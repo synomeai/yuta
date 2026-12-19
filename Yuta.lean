@@ -1,1 +1,1 @@
-import Yuta.Kernel.Scope
+import Yuta.Kernel.Check

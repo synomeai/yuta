@@ -6,4 +6,4 @@ name = "Yuta"
 
 [[lean_lib]]
 name = "KernelTests"
-roots = ["Tests.Binding"]
+roots = ["Tests.Binding", "Tests.Check"]
