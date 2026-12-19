@@ -17,6 +17,9 @@ def rename (ρ : Ren) : Expr → Expr
   | .pi k b a t => .pi k b (rename ρ a) (rename (upRen ρ) t)
   | .lam b a t => .lam b (rename ρ a) (rename (upRen ρ) t)
   | .app f x => .app (rename ρ f) (rename ρ x)
+  | .sigma b d a t => .sigma b d (rename ρ a) (rename (upRen ρ) t)
+  | .pair a x y => .pair (rename ρ a) (rename ρ x) (rename ρ y)
+  | .unpack x t => .unpack (rename ρ x) (rename (upRen (upRen ρ)) t)
   | .letE b x t => .letE b (rename ρ x) (rename (upRen ρ) t)
 
 /-- Substitution images live outside the new binder. Shift their free variables. -/
@@ -31,6 +34,9 @@ def subst (σ : Sub) : Expr → Expr
   | .pi k b a t => .pi k b (subst σ a) (subst (upSub σ) t)
   | .lam b a t => .lam b (subst σ a) (subst (upSub σ) t)
   | .app f x => .app (subst σ f) (subst σ x)
+  | .sigma b d a t => .sigma b d (subst σ a) (subst (upSub σ) t)
+  | .pair a x y => .pair (subst σ a) (subst σ x) (subst σ y)
+  | .unpack x t => .unpack (subst σ x) (subst (upSub (upSub σ)) t)
   | .letE b x t => .letE b (subst σ x) (subst (upSub σ) t)
 
 def single (a : Expr) : Sub

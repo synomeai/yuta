@@ -32,6 +32,10 @@ inductive Expr where
   | pi (calls : Usage) (param : Binder) (domain codomain : Expr)
   | lam (param : Binder) (domain body : Expr)
   | app (fn arg : Expr)
+  | sigma (first second : Binder) (domain family : Expr)
+  | pair (annotation fst snd : Expr)
+  /-- In body, 0 is the second component and 1 is the first. -/
+  | unpack (value body : Expr)
   | letE (binder : Binder) (value body : Expr)
   deriving Repr, DecidableEq
 

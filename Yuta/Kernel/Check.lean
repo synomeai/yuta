@@ -1,12 +1,12 @@
 import Yuta.Kernel.Typing
 
-/-! Executable M0.2 fragment. Exact syntactic conversion and one built-in
+/-! Executable M0.3 fragment. Exact syntactic conversion and one built-in
     type name only. A scope check alone does not establish typability. -/
 namespace Yuta.Check
 open Expr
 
 inductive Error where
-  | depthLimit | unsupportedLet | unknown | unbound | expectedSort | expectedPi | mismatch
+  | expectedSigma | escapingIndex | depthLimit | unsupportedLet | unknown | unbound | expectedSort | expectedPi | mismatch
   | erasedAccess | linearAccess | usage | capture | reuse | phase
   deriving DecidableEq, Repr
 
@@ -36,6 +36,7 @@ private def productSort (u : Universe) : Universe → Universe
   | .type i => .type (max (level u) i)
 
 private def reusable : Expr → Bool
+  | .sigma b s .. => b.usage == .unrestricted && s.usage == .unrestricted
   | .const "Nat" | .sort _ | .pi .unrestricted .. => true
   | _ => false
 
@@ -97,6 +98,35 @@ private def infer : Nat → Ctx → Position → Expr → Result Info
     if rx.ty != a then throw .mismatch
     if b.usage == .unrestricted && !rx.uses.isEmpty then throw .capture
     return ⟨instantiate t x, rf.uses ++ rx.uses⟩
+  | fuel+1, c, p, .sigma b s a t => do
+    if p != .index then throw .phase
+    let u ← (← infer fuel c .index a).universe
+    validBinder b a u
+    let v ← (← infer fuel ((b,a)::c) .index t).universe
+    validBinder s t v
+    return ⟨.sort (.type (max (level u) (level v))), []⟩
+  | fuel+1, c, p, .pair ann x y => do
+    let .sigma b s a t := ann | throw .expectedSigma
+    let _ ← (← infer fuel c .index ann).universe
+    let rx ← infer fuel c (argument p b a) x
+    if rx.ty != a then throw .mismatch
+    if b.usage == .unrestricted && !rx.uses.isEmpty then throw .capture
+    let ty := instantiate t x
+    let ry ← infer fuel c (argument p s ty) y
+    if ry.ty != ty then throw .mismatch
+    if s.usage == .unrestricted && !ry.uses.isEmpty then throw .capture
+    return ⟨ann, rx.uses ++ ry.uses⟩
+  | fuel+1, c, p, .unpack x body => do
+    let rx ← infer fuel c p x
+    let .sigma b s a t := rx.ty | throw .expectedSigma
+    let r ← infer fuel ((s,t)::(b,a)::c) p body
+    let tail ← r.unbind s
+    let outer ← Info.unbind ⟨r.ty, tail⟩ b
+    -- Lower the result under both binders, then check the inverse.
+    -- Any reference to a local component makes the round trip fail.
+    let result := rename (· - 2) r.ty
+    if rename (· + 2) result != r.ty then throw .escapingIndex
+    return ⟨result, rx.uses ++ outer⟩
   | _+1, _, _, .letE .. => throw .unsupportedLet
 
 def formation (a : Expr) (depth : Nat := 512) : Result Universe := do
@@ -141,7 +171,10 @@ private theorem family_iff (a : Expr) : typeValued a = true ↔ Family a := by
 
 private theorem reusable_sound {a : Expr} (h : reusable a = true) : Reusable a := by
   unfold reusable at h
-  split at h <;> first | constructor | contradiction
+  split at h
+  · simp at h
+    exact .both h.1 h.2
+  all_goals first | constructor | contradiction
 
 private theorem bind_ok {α β : Type} (m : Result α) (k : α → Result β) (r : β) :
     (m >>= k) = .ok r ↔ ∃ a, m = .ok a ∧ k a = .ok r := by
@@ -213,6 +246,17 @@ private theorem unbind_sound {b : Binder} {r : Info} {xs}
   subst xs
   exact ⟨by unfold demand; grind, demand_unbind _⟩
 
+private theorem demand_add (xs ys : List Nat) :
+    demand (xs ++ ys) = add (demand xs) (demand ys) := by
+  funext i
+  simp [demand, add]
+
+private theorem share_sound {b : Binder} {xs : List Nat}
+    (h : ¬(b.usage == .unrestricted && !xs.isEmpty) = true) :
+    b.usage = .unrestricted → demand xs = zero := by
+  rw [demand_zero]
+  grind
+
 private theorem infer_sound {c : Ctx} {p e r depth} (h : infer depth c p e = .ok r) :
     HasType c p e r.ty (demand r.uses) := by
   induction depth generalizing c p e r with
@@ -252,6 +296,68 @@ private theorem infer_sound {c : Ctx} {p e r depth} (h : infer depth c p e = .ok
       simp only [hs]
       exact .pi (domain_sound (ih ha) hu) (binder_sound hb)
         (domain_sound (ih ht) hv) (by grind)
+    | sigma b s a t =>
+      rw [infer] at h
+      split at h
+      · contradiction
+      have : p = .index := by grind
+      subst p
+      simp only [bind_ok, pure_ok] at h
+      obtain ⟨ra,ha,u,hu,⟨⟩,hb,rt,ht,v,hv,⟨⟩,hs,rfl⟩ := h
+      have eq : level = rank := by funext w; cases w <;> rfl
+      simp only [eq]
+      exact .sigma (domain_sound (ih ha) hu) (binder_sound hb)
+        (domain_sound (ih ht) hv) (binder_sound hs)
+    | pair ann x y =>
+      cases ann <;> rw [infer] at h <;> try contradiction
+      rename_i b s a t
+      simp only [bind_ok] at h
+      obtain ⟨ra,ha,v,hv,rx,hx,h⟩ := h
+      split at h
+      · contradiction
+      have ex : rx.ty = a := by grind
+      split at h
+      · contradiction
+      rename_i sx
+      simp only [bind_ok] at h
+      obtain ⟨ry,hy,h⟩ := h
+      split at h
+      · contradiction
+      have ey : ry.ty = instantiate t x := by grind
+      split at h
+      · contradiction
+      rename_i sy
+      rw [pure_ok] at h
+      subst r
+      have dx := ih hx
+      have dy := ih hy
+      rw [ex] at dx
+      rw [ey] at dy
+      simp only [demand_add]
+      exact .pair (domain_sound (ih ha) hv) (arg_pos ..) dx (share_sound sx)
+        (arg_pos ..) dy (share_sound sy)
+    | unpack x body =>
+      simp only [infer, bind_ok] at h
+      obtain ⟨rx,hx,h⟩ := h
+      split at h
+      · rename_i b s a t he
+        simp only [bind_ok] at h
+        obtain ⟨ry,hy,tail,ht,outer,ho,h⟩ := h
+        split at h
+        · contradiction
+        have er : rename (· + 2) (rename (· - 2) ry.ty) = ry.ty := by grind
+        rw [pure_ok] at h
+        subst r
+        have dx := ih hx
+        have dy := ih hy
+        rw [he] at dx
+        rw [← er] at dy
+        obtain ⟨ps,es⟩ := unbind_sound ht
+        obtain ⟨pb,eb⟩ := unbind_sound ho
+        simp only [es] at pb eb
+        simp only [demand_add, eb]
+        exact .unpack dx dy pb ps
+      · contradiction
     | lam b a t =>
       simp only [infer, bind_ok, pure_ok] at h
       obtain ⟨ra, ha, u, hu, ⟨⟩, hb, rt, ht, xs, hx, raTy, hTy, v, hv, rfl⟩ := h
@@ -278,9 +384,7 @@ private theorem infer_sound {c : Ctx} {p e r depth} (h : infer depth c p e = .ok
         have dx := ih hx
         rw [he] at df
         rw [ha] at dx
-        have plus : demand (rf.uses ++ rx.uses) = add (demand rf.uses) (demand rx.uses) := by
-          funext i; simp [demand, add]
-        simp only [plus]
+        simp only [demand_add]
         apply HasType.app df (arg_pos p b a) dx
         rw [demand_zero]
         grind

@@ -1,6 +1,6 @@
 import Yuta.Kernel.Scope
 
-/-! Declarative M0.2 fragment. No inference code or error handling.
+/-! Declarative M0.3 fragment. No inference code or error handling.
     A demand records how many times each linear assumption is used.
     It does not specify an order of visits or an implementation data structure. -/
 namespace Yuta
@@ -27,6 +27,8 @@ def Family : Expr → Prop
 inductive Reusable : Expr → Prop where
   | nat : Reusable (.const "Nat")
   | sort : Reusable (.sort u)
+  | both {b d : Binder} (h : b.usage = Usage.unrestricted) (i : d.usage = Usage.unrestricted) :
+      Reusable (.sigma b d a t)
   | fn : Reusable (.pi .unrestricted b a t)
 
 def Admits (b : Binder) (a : Expr) (u : Universe) : Prop :=
@@ -51,6 +53,10 @@ def product : Universe → Universe → Universe
   | .prop, .type j => .type j
   | .type i, .type j => .type (max i j)
 
+def rank : Universe → Nat
+  | .prop => 0
+  | .type i => i
+
 /-- Context, position, expression, type, local linear demand. -/
 inductive HasType : Context → Position → Expr → Expr → Demand → Prop where
   | sort : HasType c .index (.sort u) (.sort (next u)) zero
@@ -62,6 +68,22 @@ inductive HasType : Context → Position → Expr → Expr → Demand → Prop w
       (range : HasType ((b,a)::c) .index t (.sort v) zero)
       (proof : v = .prop → b.phase ≠ .exist ∧ k ≠ .linear) :
       HasType c .index (.pi k b a t) (.sort (product u v)) zero
+  | sigma (domain : HasType c .index a (.sort u) zero)
+      (first : Admits b a u)
+      (family : HasType ((b,a)::c) .index t (.sort v) zero)
+      (second : Admits s t v) :
+      HasType c .index (.sigma b s a t) (.sort (.type (max (rank u) (rank v)))) zero
+  | pair (formed : HasType c .index (.sigma b s a t) (.sort u) zero)
+      (px : Argument p b a q) (xok : HasType c q x a d)
+      (sx : b.usage = .unrestricted → d = zero)
+      (py : Argument p s (instantiate t x) r) (yok : HasType c r y (instantiate t x) e)
+      (sy : s.usage = .unrestricted → e = zero) :
+      HasType c p (.pair (.sigma b s a t) x y) (.sigma b s a t) (add d e)
+  | unpack (pkg : HasType c p x (.sigma b s a t) d)
+      (body : HasType ((s,t)::(b,a)::c) p y (rename (· + 2) result) e)
+      (first : b.usage = .linear → e 1 = 1)
+      (second : s.usage = .linear → e 0 = 1) :
+      HasType c p (.unpack x y) result (add d (fun i => e (i+2)))
   | lam (domain : HasType c .index a (.sort u) zero)
       (binder : Admits b a u)
       (term : HasType ((b,a)::c) p body t d)
@@ -84,13 +106,20 @@ def Closed (p : Position) (e a : Expr) : Prop :=
 theorem HasType.index_zero {c p e a d} (h : HasType c p e a d)
     (hp : p = .index) : d = zero := by
   induction h with
-  | sort | nat | pi => rfl
+  | sort | nat | pi | sigma => rfl
   | var _ allowed =>
     funext j
     simp [charge, zero]
     exact fun h => ((allowed.2 h).1 hp).elim
   | lam _ _ _ _ _ _ _ ih _ =>
     rw [ih hp]
+    rfl
+  | pair _ px _ _ py _ _ _ ix iy =>
+    rw [ix (px.resolve_right (fun h => h.1 hp)).2,
+        iy (py.resolve_right (fun h => h.1 hp)).2]
+    rfl
+  | unpack _ _ _ _ ix iy =>
+    rw [ix hp, iy hp]
     rfl
   | app _ pos _ _ ihf ihx =>
     have hq := pos.resolve_right (fun h => h.1 hp)
@@ -107,7 +136,7 @@ private theorem add_support {d e : Demand} {i} (h : add d e i ≠ 0) :
 theorem HasType.support {c p e a d} (h : HasType c p e a d) :
     ∀ i, d i ≠ 0 → ∃ b t, c[i]? = some (b,t) ∧ b.usage = .linear := by
   induction h with
-  | sort | nat | pi => simp [zero]
+  | sort | nat | pi | sigma => simp [zero]
   | var entry _ =>
     intro j hj
     unfold charge at hj
@@ -119,7 +148,10 @@ theorem HasType.support {c p e a d} (h : HasType c p e a d) :
   | lam _ _ _ _ _ _ _ ih _ =>
     intro i hi
     exact ih (i+1) hi
-  | app _ _ _ _ ihf ihx =>
+  | unpack _ _ _ _ ix iy =>
+    intro i hi
+    exact (add_support hi).elim (ix i) (iy (i+2))
+  | pair _ _ _ _ _ _ _ _ ihf ihx | app _ _ _ _ ihf ihx =>
     intro i hi
     exact (add_support hi).elim (ihf i) (ihx i)
 
@@ -129,7 +161,10 @@ theorem HasType.in_scope {c p e a d} (h : HasType c p e a d) :
   | sort | nat => rfl
   | var entry _ =>
     exact decide_eq_true (List.getElem?_eq_some_iff.mp entry).choose
-  | pi _ _ _ _ ha ht | lam _ _ _ _ _ _ ha ht _ =>
+  | pair _ _ _ _ _ _ _ ha hx hy =>
+    exact Bool.and_eq_true_iff.mpr ⟨Bool.and_eq_true_iff.mpr ⟨ha,hx⟩,hy⟩
+  | unpack _ _ _ _ hx hy => exact Bool.and_eq_true_iff.mpr ⟨hx,hy⟩
+  | sigma _ _ _ _ ha ht | pi _ _ _ _ ha ht | lam _ _ _ _ _ _ ha ht _ =>
     exact Bool.and_eq_true_iff.mpr ⟨ha, ht⟩
   | app _ _ _ _ hf hx => exact Bool.and_eq_true_iff.mpr ⟨hf, hx⟩
 
