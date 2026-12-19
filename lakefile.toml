@@ -1,0 +1,9 @@
+name = "yuta"
+defaultTargets = ["Yuta", "KernelTests"]
+
+[[lean_lib]]
+name = "Yuta"
+
+[[lean_lib]]
+name = "KernelTests"
+roots = ["Tests.Binding"]
