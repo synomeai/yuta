@@ -1,16 +1,12 @@
-import Yuta.Kernel.Scope
+import Yuta.Kernel.Typing
 
 /-! Executable M0.2 fragment. Exact syntactic conversion and one built-in
     type name only. A scope check alone does not establish typability. -/
 namespace Yuta.Check
 open Expr
 
-inductive Position where
-  | run | proof | index
-  deriving DecidableEq, Repr
-
 inductive Error where
-  | unsupportedLet | unknown | unbound | expectedSort | expectedPi | mismatch
+  | depthLimit | unsupportedLet | unknown | unbound | expectedSort | expectedPi | mismatch
   | erasedAccess | linearAccess | usage | capture | reuse | phase
   deriving DecidableEq, Repr
 
@@ -66,46 +62,251 @@ private def lookupLocal (c : Ctx) (p : Position) (i : Nat) : Result Info := do
   -- The stored type is relative to the context just before this binder.
   return ⟨rename (fun j => j+i+1) a, if b.usage == .linear then [i] else []⟩
 
-private def infer (c : Ctx) (p : Position) : Expr → Result Info
-  | .sort u => do
+/-- Rechecking an inferred function type can recurse outside the source
+    syntax. Exhaustion is inconclusive, distinct from a typing error. -/
+private def infer : Nat → Ctx → Position → Expr → Result Info
+  | 0, _, _, _ => throw .depthLimit
+  | _+1, _, p, .sort u => do
     if p != .index then throw .phase
     return ⟨.sort (.type (match u with | .prop => 0 | .type i => i+1)), []⟩
-  | .const "Nat" => do
+  | _+1, _, p, .const n => do
+    if n != "Nat" then throw .unknown
     if p != .index then throw .phase
     return ⟨.sort (.type 0), []⟩
-  | .const _ => throw .unknown
-  | .var i => lookupLocal c p i
-  | .pi calls b a t => do
+  | _+1, c, p, .var i => lookupLocal c p i
+  | fuel+1, c, p, .pi calls b a t => do
     if p != .index then throw .phase
-    let u ← (← infer c .index a).universe
+    let u ← (← infer fuel c .index a).universe
     validBinder b a u
-    let v ← (← infer ((b,a)::c) .index t).universe
+    let v ← (← infer fuel ((b,a)::c) .index t).universe
     if v == .prop && (b.phase == .exist || calls == .linear) then throw .phase
     return ⟨.sort (productSort u v), []⟩
-  | .lam b a body => do
-    let u ← (← infer c .index a).universe
+  | fuel+1, c, p, .lam b a body => do
+    let u ← (← infer fuel c .index a).universe
     validBinder b a u
-    let r ← infer ((b,a)::c) p body
+    let r ← infer fuel ((b,a)::c) p body
     let used ← r.unbind b
     let calls := if used.isEmpty then Usage.unrestricted else Usage.linear
-    return ⟨.pi calls b a r.ty, used⟩
-  | .app f x => do
-    let rf ← infer c p f
+    let ty := Expr.pi calls b a r.ty
+    let _ ← (← infer fuel c .index ty).universe
+    return ⟨ty, used⟩
+  | fuel+1, c, p, .app f x => do
+    let rf ← infer fuel c p f
     let .pi _ b a t := rf.ty | throw .expectedPi
-    let rx ← infer c (argument p b a) x
+    let rx ← infer fuel c (argument p b a) x
     if rx.ty != a then throw .mismatch
     if b.usage == .unrestricted && !rx.uses.isEmpty then throw .capture
     return ⟨instantiate t x, rf.uses ++ rx.uses⟩
-  | .letE .. => throw .unsupportedLet
+  | _+1, _, _, .letE .. => throw .unsupportedLet
 
-def formation (a : Expr) : Result Universe := do
-  (← infer [] .index a).universe
+def formation (a : Expr) (depth : Nat := 512) : Result Universe := do
+  (← infer depth [] .index a).universe
 
-def check (p : Position) (e expected : Expr) : Result Unit := do
-  let u ← formation expected
+def check (p : Position) (e expected : Expr) (depth : Nat := 512) : Result Unit := do
+  let u ← formation expected depth
   if p == .run && (u == .prop || typeValued expected) then throw .phase
-  let r ← infer [] p e
+  let r ← infer depth [] p e
   if r.ty != expected then throw .mismatch
   if !r.uses.isEmpty then throw .usage
+
+end Yuta.Check
+
+namespace Yuta.Check
+open Typing Expr
+
+private def demand (xs : List Nat) : Demand := fun i => xs.count i
+
+private theorem demand_zero (xs : List Nat) : demand xs = zero ↔ xs = [] := by
+  cases xs with
+  | nil => exact iff_of_true rfl rfl
+  | cons x xs =>
+    constructor
+    · intro h
+      have hx := congrFun h x
+      simp [demand, zero] at hx
+    · simp
+
+private theorem demand_unbind (xs : List Nat) :
+    demand ((xs.filter (· != 0)).map Nat.pred) = fun i => demand xs (i+1) := by
+  funext i
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    cases x <;> simp [demand, List.count_cons] at ih ⊢
+    exact ih
+    rw [ih]
+
+private theorem family_iff (a : Expr) : typeValued a = true ↔ Family a := by
+  induction a <;> simp [typeValued, Family, *]
+
+private theorem reusable_sound {a : Expr} (h : reusable a = true) : Reusable a := by
+  unfold reusable at h
+  split at h <;> first | constructor | contradiction
+
+private theorem bind_ok {α β : Type} (m : Result α) (k : α → Result β) (r : β) :
+    (m >>= k) = .ok r ↔ ∃ a, m = .ok a ∧ k a = .ok r := by
+  cases m <;> simp [Bind.bind, Except.bind]
+
+private theorem pure_ok {α : Type} (x r : α) :
+    (pure x : Result α) = .ok r ↔ x = r := by change Except.ok x = (Except.ok r : Result α) ↔ _; simp
+
+private theorem throw_ok {α : Type} (e : Error) (r : α) :
+    (throw e : Result α) = .ok r ↔ False := by
+  change Except.error e = (Except.ok r : Result α) ↔ False
+  simp
+
+private theorem binder_sound {b : Binder} {a : Expr} {u : Universe}
+    (h : validBinder b a u = .ok ()) : Admits b a u := by
+  simp only [validBinder] at h
+  split at h
+  · contradiction
+  split at h
+  · contradiction
+  simp [Admits, ← family_iff]
+  grind [reusable_sound]
+
+private theorem arg_pos (p : Position) (b : Binder) (a : Expr) :
+    Argument p b a (argument p b a) := by
+  unfold argument Argument
+  cases b.phase <;> simp [← family_iff] <;> grind
+
+private theorem lookup_sound {c : Ctx} {p i r}
+    (h : lookupLocal c p i = .ok r) :
+    HasType c p (.var i) r.ty (demand r.uses) := by
+  unfold lookupLocal at h
+  split at h
+  · rename_i b a entry
+    simp only at h
+    split at h
+    · contradiction
+    split at h
+    · contradiction
+    rw [pure_ok] at h
+    subst r
+    have same : demand (if b.usage == .linear then [i] else []) = charge b i := by
+      funext j
+      cases hb : b.usage <;> simp [demand, charge, hb, List.count_singleton] <;> grind
+    simp only [same]
+    apply HasType.var entry
+    simp [Access]
+    grind
+  · contradiction
+
+private theorem domain_sound {c a} {r : Info} {u} (ha : HasType c .index a r.ty (demand r.uses))
+    (h : Info.universe r = .ok u) : HasType c .index a (.sort u) zero := by
+  have eq : r.ty = .sort u := by
+    unfold Info.universe at h
+    split at h
+    · rw [pure_ok] at h; subst u; assumption
+    · contradiction
+  rw [ha.index_zero rfl, eq] at ha
+  exact ha
+
+private theorem unbind_sound {b : Binder} {r : Info} {xs}
+    (h : r.unbind b = .ok xs) :
+    (b.usage = .linear → demand r.uses 0 = 1) ∧
+    demand xs = fun i => demand r.uses (i+1) := by
+  simp only [Info.unbind] at h
+  split at h
+  · contradiction
+  rw [pure_ok] at h
+  subst xs
+  exact ⟨by unfold demand; grind, demand_unbind _⟩
+
+private theorem infer_sound {c : Ctx} {p e r depth} (h : infer depth c p e = .ok r) :
+    HasType c p e r.ty (demand r.uses) := by
+  induction depth generalizing c p e r with
+  | zero => rw [infer] at h; contradiction
+  | succ fuel ih =>
+    cases e with
+    | sort u =>
+      cases u <;> cases p <;> simp [infer, pure_ok] at h <;> first | contradiction | subst r; exact .sort
+    | const n =>
+      simp only [infer] at h
+      split at h
+      · contradiction
+      split at h
+      · contradiction
+      rw [pure_ok] at h
+      subst r
+      have : p = .index := by grind
+      have hn : n = "Nat" := by grind
+      subst p n
+      exact .nat
+    | var => rw [infer] at h; exact lookup_sound h
+    | letE => rw [infer] at h; contradiction
+    | pi k b a t =>
+      rw [infer] at h
+      split at h
+      · contradiction
+      have : p = .index := by grind
+      subst p
+      simp only [bind_ok] at h
+      obtain ⟨ra, ha, u, hu, ⟨⟩, hb, rt, ht, v, hv, h⟩ := h
+      split at h
+      · contradiction
+      rw [pure_ok] at h
+      subst r
+      have hs : productSort u v = product u v := by
+        cases u <;> cases v <;> simp [productSort, level, product]
+      simp only [hs]
+      exact .pi (domain_sound (ih ha) hu) (binder_sound hb)
+        (domain_sound (ih ht) hv) (by grind)
+    | lam b a t =>
+      simp only [infer, bind_ok, pure_ok] at h
+      obtain ⟨ra, ha, u, hu, ⟨⟩, hb, rt, ht, xs, hx, raTy, hTy, v, hv, rfl⟩ := h
+      obtain ⟨paid, tail⟩ := unbind_sound hx
+      simp only [tail]
+      apply HasType.lam (domain_sound (ih ha) hu) (binder_sound hb) (ih ht) (domain_sound (ih hTy) hv) paid
+      rw [← tail, demand_zero]
+      cases xs <;> simp
+    | app f x =>
+      simp only [infer, bind_ok] at h
+      obtain ⟨rf,hf,h⟩ := h
+      split at h
+      · rename_i k b a t he
+        simp only [bind_ok] at h
+        obtain ⟨rx, hx, h⟩ := h
+        split at h
+        · contradiction
+        have ha : rx.ty = a := by grind
+        split at h
+        · contradiction
+        rw [pure_ok] at h
+        subst r
+        have df := ih hf
+        have dx := ih hx
+        rw [he] at df
+        rw [ha] at dx
+        have plus : demand (rf.uses ++ rx.uses) = add (demand rf.uses) (demand rx.uses) := by
+          funext i; simp [demand, add]
+        simp only [plus]
+        apply HasType.app df (arg_pos p b a) dx
+        rw [demand_zero]
+        grind
+      · contradiction
+
+theorem formation_sound {a u depth} (h : formation a depth = .ok u) :
+    HasType [] .index a (.sort u) zero := by
+  simp only [formation, bind_ok] at h
+  obtain ⟨r, hr, hu⟩ := h
+  exact domain_sound (infer_sound hr) hu
+
+theorem check_sound {p e a depth} (h : check p e a depth = .ok ()) : Closed p e a := by
+  simp only [check, bind_ok] at h
+  obtain ⟨u, hu, h⟩ := h
+  split at h
+  · contradiction
+  simp only [bind_ok] at h
+  obtain ⟨r, hr, h⟩ := h
+  split at h
+  · contradiction
+  split at h
+  · contradiction
+  have eq : r.ty = a := by grind
+  have noUses : demand r.uses = zero := (demand_zero _).mpr (by grind)
+  have deriv := infer_sound hr
+  rw [eq, noUses] at deriv
+  exact ⟨u, formation_sound hu, by rw [← family_iff]; grind, deriv⟩
 
 end Yuta.Check

@@ -121,4 +121,23 @@ private def delayTy (calls : Usage) := pi .unrestricted ghost (.sort .prop)
 #guard result (check .run delay (delayTy .linear)) == none
 #guard result (check .run delay (delayTy .unrestricted)) == some .mismatch
 
+-- A lambda returning the captured proof h : P has a linear call
+-- contract. That Pi is invalid in Prop even when immediately applied.
+private def hiddenProof := lam ghost (.sort .prop) (lam ghost natTy
+  (lam token (.var 1) (app (lam ghost natTy (.var 1)) (.var 1))))
+private def hiddenTy := pi .unrestricted ghost (.sort .prop)
+  (pi .unrestricted ghost natTy (pi .unrestricted token (.var 1) (.var 2)))
+#guard result (formation hiddenTy) == none
+#guard result (formation (pi .unrestricted ghost (.sort .prop)
+  (pi .linear ghost natTy (.var 1)))) == some .phase
+#guard result (check .proof hiddenProof hiddenTy) == some .phase
+#guard result (check .proof (lam ghost (.sort .prop) (lam ghost natTy
+  (lam token (.var 1) (.var 0)))) hiddenTy) == none
+#guard result (check .run keep keepTy 1) == some .depthLimit
+#guard result (check .run keep keepTy 16) == none
+
+-- Derive the public judgment from the actual checker on a closed example.
+example : Yuta.Typing.Closed .run keep keepTy :=
+  check_sound (depth := 16) (by rfl)
+
 end Tests.Check
