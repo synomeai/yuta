@@ -7,3 +7,8 @@ name = "Yuta"
 [[lean_lib]]
 name = "KernelTests"
 roots = ["Tests.Binding", "Tests.Check", "Tests.Sigma", "Tests.Boundaries", "Tests.Contracts", "Tests.TypeView", "Tests.Axes", "Tests.Architecture", "Tests.PublicUse", "Tests.Specialization", "Tests.Facts", "Tests.Call", "Tests.Preservation"]
+
+# Independent experiments. Keep the production targets unchanged.
+[[lean_lib]]
+name = "PilotTests"
+roots = ["research.Pi", "research.Gates"]
