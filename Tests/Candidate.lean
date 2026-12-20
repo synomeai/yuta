@@ -93,4 +93,47 @@ def proofId : Code := .lam .unrestricted idx (.sort .prop)
 def needConversion : Code :=
   .lam .unrestricted lin wrapped (.app id1 (.var 0))
 #guard fails needConversion .mismatch
+
+-- Same raw package as the second historical counterexample after substitution.
+open Yuta.Pilot.Package
+def schema : Schema := ⟨ghost,live,.pi .linear idx .nat fn,fn⟩
+def first (k : Usage) : Code := .lam k idx .nat idN
+example : Expr.pair schema.annotation (raw (first .linear)) (raw idN) =
+    Tests.Preservation.opened := rfl
+
+def packs (s : Schema) (x y : Code) := match pack 32 s x y with
+  | .ok _ => true
+  | .error _ => false
+#guard packs schema (first .linear) idN
+#guard !(packs schema (first .unrestricted) idN)
+
+-- A hidden type and a linear value of precisely that type.
+def existential : Schema := ⟨dataArg,lin,small,.var 0⟩
+#guard packs existential fn idN
+#guard !(packs existential fn id1)
+#guard !(packs existential small idN)
+
+def clientResult (e : Code) := match consume 32 existential fn idN e with
+  | .ok ty => some ty.val
+  | .error _ => none
+#guard clientResult (.var 0) == some many
+#guard clientResult idN == none
+-- An abstract A is not known to be a function inside the client.
+#guard clientResult (.app (.var 0) (.var 0)) == none
+
+-- An identity of the hidden type needs no knowledge of its definition.
+def opaqueUse : Code := .app (.lam .unrestricted lin (.var 1) (.var 0)) (.var 0)
+#guard clientResult opaqueUse == some many
+
+private def oldError (e : Code) (a : Expr) :=
+  match Yuta.Check.check .run (raw e) a with
+  | .ok _ => none
+  | .error err => some err
+#guard oldError before many == none
+#guard oldError after many == some .linearAccess
+#guard oldError (make .linear idN) result == some .mismatch
+#guard oldError needConversion (.pi .unrestricted lin Gates.wrapped n) == some .mismatch
+#guard oldError (send lin) (.pi .unrestricted lin n (.pi .linear live (raw sink) n)) ==
+  some .linearAccess
+
 end Tests.Candidate

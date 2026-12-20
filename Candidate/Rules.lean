@@ -286,19 +286,21 @@ theorem plug (v : Has g x a r) (s : safe b.usage r) (sup : Supply g b x) :
     simp only [charge] at w ⊢
     split at w <;> simp only [*, ite_true, ite_false] <;> exact w
 
+theorem replace_inside (s : safe b.usage r) (d : Bag) :
+    (inside b d).flatMap (replace r) = r ++ d := by
+  simp only [inside, List.flatMap_append, List.flatMap_map, replace, charge]
+  have hd : d.flatMap (fun i => [i]) = d := by induction d <;> simp_all
+  rw [hd]
+  split
+  · simp [replace]
+  · rw [s (by cases hb : b.usage <;> simp_all)]
+    rfl
+
 theorem beta (body : Has ((b,a)::g) e t (inside b d))
     (v : Has g x a r) (s : safe b.usage r) (sup : Supply g b x) :
     Has g (instantiate e x) (instantiate t x) (d ++ r) := by
   have w := body.sub (plug v s sup)
-  have eq : (inside b d).flatMap (replace r) = r ++ d := by
-    simp only [inside, List.flatMap_append, List.flatMap_map, replace, charge]
-    have hd : d.flatMap (fun i => [i]) = d := by induction d <;> simp_all
-    rw [hd]
-    split
-    · simp [replace]
-    · rw [s (by cases hb : b.usage <;> simp_all)]
-      rfl
-  rw [eq] at w
+  rw [replace_inside s] at w
   exact w.perm List.perm_append_comm
 
 
