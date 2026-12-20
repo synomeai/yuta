@@ -14,7 +14,7 @@ yuta は、大きなソフトウェアの部品を一つずつ交換しながら
 
 ## 正式な開発候補
 
-[置換を中心とする論理核](docs/candidate.md) を独立して開発しています。`lake build Candidate` で Π の検査器と健全性証明、`lake build CandidateTests` で現行核との比較例を確認できます。現行核と既定のビルドは比較のため維持しています。
+[置換を中心とする論理核](docs/candidate.md) を独立して開発しています。`lake build Candidate` で Π と第一級の Σ の検査器と健全性証明、`lake build CandidateTests` で現行核との比較例を確認できます。現行核と既定のビルドは比較のため維持しています。
 
 ## 現在の設計課題
 

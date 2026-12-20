@@ -1,7 +1,7 @@
 import Candidate.Check
+import Candidate.Sigma
 
-/-! A derived dependent package boundary. Neither arbitrary first-class
-    Sigma terms nor projection of a package to machine code is assumed. -/
+/-! Earlier closed-package API. Uses the same two-slot substitution as Sigma. -/
 namespace Yuta.Pilot.Package
 open Expr Checker
 
@@ -29,8 +29,7 @@ structure Fields (g : Ctx) (s : Schema) (x y : Expr) (p q : Bag) : Prop where
 def Accepted (s : Schema) (x y : Expr) :=
   ∃ p q, Fields [] s x y p q ∧ Complete [] (p ++ q)
 
-def openBoth (body x y : Expr) :=
-  instantiate (subst (upSub (single x)) body) y
+abbrev openBoth := openPair
 
 variable {s : Schema} {g : Ctx} {x y body t : Expr} {p q d : Bag}
 
@@ -39,12 +38,8 @@ variable {s : Schema} {g : Ctx} {x y body t : Expr} {p q d : Bag}
 theorem split (pair : Fields g s x y p q)
     (h : Has (s.ctx g) body t (inside s.second (inside s.first d))) :
     Has g (openBoth body x y) (openBoth t x y) (d ++ p ++ q) := by
-  have w := h.sub (SubOK.lift (b := s.second) (a := raw s.family)
-    (plug pair.left pair.leftUse pair.leftCap))
-  rw [extend_inside] at w
-  have z := beta w pair.right pair.rightUse pair.rightCap
-  rw [replace_inside pair.leftUse] at z
-  exact z.perm (List.perm_append_comm.append_right _)
+  exact substitutePair pair.left pair.leftUse pair.leftCap
+    pair.right pair.rightUse pair.rightCap h
 
 def form (fuel : Nat) (s : Schema) : Except Error (Cert (Well (s.ctx []))) := do
   let u ← asSort (← infer fuel [] .nil s.domain)

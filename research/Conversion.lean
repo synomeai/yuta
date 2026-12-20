@@ -24,7 +24,7 @@ theorem atHead (s : Head x y) (q : Has g x t d) : Has g y t d := by
     cases s with
     | beta => exact preserve (.app f v safe sup)
     | left h => exact .app (ih h) v safe sup
-  | sort | nat | var | pi | lam => cases s
+  | sort | nat | var | pi | lam | sigma | pair | unpack => cases s
 
 theorem step (s : Step x y) (q : Has g x t d) :
     Has g y t d ∧ (Fact g c x ↔ Fact g c y) := by
@@ -51,7 +51,7 @@ theorem step (s : Step x y) (q : Has g x t d) :
     | head h =>
       have q := Has.app f v safe sup
       exact ⟨atHead h q,Fact.head h q⟩
-  | sort | nat | var | lam =>
+  | sort | nat | var | lam | sigma | pair | unpack =>
     cases s with
     | head h => cases h
 
@@ -190,6 +190,11 @@ def Last (g : Ctx) (e a : Expr) : Prop :=
   | .var i => lookup g i = some a
   | .pi _ b s t => ∃ v w, Has g s (.sort v) [] ∧ Has ((b,s)::g) t (.sort w) [] ∧
       a = .sort (product v w)
+  | .sigma b _ s t => ∃ v w, Has g s (.sort v) [] ∧ Has ((b,s)::g) t (.sort w) [] ∧
+      a = .sort (sumSort v w)
+  | .pair ann _ _ => a = ann
+  | .unpack x y => ∃ b s u t d r, Has g x (.sigma b s u t) d ∧
+      Has ((s,t)::(b,u)::g) y (liftTwo a) r
   | .lam b s t => ∃ k z d, Has ((b,s)::g) t z d ∧ a = .pi k b s z
   | .app f x => ∃ k b s t d, Has g f (.pi k b s t) d ∧ a = instantiate t x
   | _ => False
@@ -199,14 +204,22 @@ theorem last (q : Has g e a d) : Last g e a := by
   | sort | nat => rfl
   | var v => exact slotLookup v
   | pi l _ r _ _ => exact ⟨_,_,l,r,rfl⟩
+  | sigma l _ r _ _ _ => exact ⟨_,_,l,r,rfl⟩
+  | pair => rfl
+  | unpack f _ h _ _ _ => exact ⟨_,_,_,_,_,_,f,h⟩
   | lam _ _ _ h _ _ _ _ => exact ⟨_,_,_,h,rfl⟩
   | app f _ _ _ _ _ => exact ⟨_,_,_,_,_,f,rfl⟩
   | perm _ _ ih => exact ih
 
+theorem Shape.ren (q : Shape t u) (ρ : Ren) : Shape (rename ρ t) (rename ρ u) := by
+  induction q generalizing ρ with
+  | same => exact .same
+  | fn _ ih => exact .fn (ih (upRen ρ))
+
 theorem agreement (p : Has g e a d) (q : Has g e a' r) : Shape a a' := by
   induction p generalizing a' r with
   | perm _ _ ih => exact ih q
-  | sort | nat =>
+  | sort | nat | pair =>
     have v := last q
     simp only [Last] at v
     rw [v]
@@ -221,6 +234,16 @@ theorem agreement (p : Has g e a d) (q : Has g e a' r) : Shape a a' := by
     cases f v
     cases g w
     exact .same
+  | sigma _ _ _ _ f g =>
+    obtain ⟨_,_,v,w,rfl⟩ := last q
+    cases f v
+    cases g w
+    exact .same
+  | unpack _ _ _ ix _ ie =>
+    obtain ⟨_,_,_,_,_,_,v,w⟩ := last q
+    cases ix v
+    have z := (ie w).ren (fun i => i - 2)
+    rwa [lowerTwo,lowerTwo] at z
   | lam _ _ _ _ _ _ _ ih =>
     obtain ⟨_,_,_,v,rfl⟩ := last q
     exact .fn (ih v)
@@ -259,6 +282,12 @@ theorem structural (p : Emit g e x) {R : Links}
   | app _ _ _ _ f x => exact .app (f links) (x links)
   | skip _ _ _ _ _ f => exact .skip (f links)
 
+  | both _ _ _ _ l r => exact .both (l links) (r links)
+  | first _ _ _ _ _ l => exact .first (l links)
+  | second _ _ _ _ _ r => exact .second (r links)
+  | neither => exact .neither
+  | unpack _ _ _ l r => exact .unpack (l links) (r links)
+
 theorem unique (p : Emit g e x) (q : Emit g e y) : x = y := by
   induction p generalizing y with
   | var h =>
@@ -280,6 +309,22 @@ theorem unique (p : Emit g e x) (q : Emit g e y) : x = y := by
     cases q with
     | app f' w _ _ => rw [binderUnique f f',w] at h; contradiction
     | skip _ _ _ _ u => exact ih u
+
+  | both h w _ _ l r =>
+    cases q <;> simp_all
+    all_goals congr 1 <;> first | apply l; assumption | apply r; assumption
+  | first h w _ _ _ l =>
+    cases q <;> simp_all
+    all_goals congr 1; apply l; assumption
+  | second h w _ _ _ r =>
+    cases q <;> simp_all
+    all_goals congr 1; apply r; assumption
+  | neither => cases q <;> simp_all
+  | unpack p _ _ l r =>
+    cases q with
+    | unpack f u v =>
+      cases agreement p f
+      rw [l u,r v]
 
 -- Interface with a primitive consuming a ghost argument. Both source
 -- contexts type the same call. Only the ghost slot may disappear.

@@ -1,3 +1,4 @@
+import Candidate.Projection
 import research.Pi
 
 /-! Pre-checker experiments. None of these observations adds a rule to Has. -/
@@ -138,6 +139,14 @@ def candidate (g : Ctx) : Expr → Hints → Option Expr
     let .sort u ← candidate g a l | none
     let .sort v ← candidate ((b,a)::g) t r | none
     return .sort (product u v)
+  | .sigma b _ a t, .pair l r => do
+    let .sort u ← candidate g a l | none
+    let .sort v ← candidate ((b,a)::g) t r | none
+    return .sort (sumSort u v)
+  | .pair ann _ _, .leaf => some ann
+  | .unpack x e, .pair l r => do
+    let .sigma b s a t ← candidate g x l | none
+    return rename (fun i => i - 2) (← candidate ((s,t)::(b,a)::g) e r)
   | .lam b a e, .call k h => do
     return .pi k b a (← candidate ((b,a)::g) e h)
   | .app f v, .pair l _ => do
@@ -153,6 +162,15 @@ theorem recover (q : Has g e a d) : ∃ h, candidate g e h = some a := by
     obtain ⟨i,hi⟩ := l
     obtain ⟨j,hj⟩ := r
     exact ⟨.pair i j,by simp [candidate,hi,hj]⟩
+  | sigma _ _ _ _ l r =>
+    obtain ⟨i,hi⟩ := l
+    obtain ⟨j,hj⟩ := r
+    exact ⟨.pair i j,by simp [candidate,hi,hj]⟩
+  | pair => exact ⟨.leaf,rfl⟩
+  | unpack _ _ _ ix _ ie =>
+    obtain ⟨i,hi⟩ := ix
+    obtain ⟨j,hj⟩ := ie
+    exact ⟨.pair i j,by simp [candidate,hi,hj,lowerTwo]⟩
   | @lam _ _ _ _ _ _ _ _ k _ _ _ _ _ _ _ body =>
     obtain ⟨i,hi⟩ := body
     exact ⟨.call k i,by simp [candidate,hi]⟩
@@ -178,6 +196,7 @@ end
 -- P4. Structural projection given keep/drop decisions. A separate typing
 -- pass MUST justify application decisions and check erased linear demands.
 -- Runtime lambdas carry only a fixed dummy domain.
+open Conversion
 abbrev Links := Nat → Nat → Prop
 inductive Keep (R : Links) : Nat → Nat → Prop where
   | here : Keep R 0 0
@@ -193,8 +212,24 @@ inductive Project : Links → Expr → Expr → Prop where
   | app : Project R f u → Project R x v → Project R (.app f x) (.app u v)
   | skip : Project R f u → Project R (.app f x) u
 
+  | both : Project R x u → Project R y v → Project R (.pair a x y) (twoFields u v)
+  | first : Project R x u → Project R (.pair a x y) (oneField u)
+  | second : Project R y v → Project R (.pair a x y) (oneField v)
+  | neither : Project R (.pair a x y) zeroFields
+  | unpack : Project R x u → Project R (.lam b a (.lam s t e)) v →
+      Project R (.unpack x e) (.app u v)
+
 variable {e t x y : Expr}
 variable {R S : Links} {ρ τ : Ren} {σ δ : Sub}
+
+theorem renOne : rename ρ (oneField x) = oneField (rename ρ x) := by
+  simp only [oneField,wrap,rename,rename_rename]; rfl
+theorem renTwo : rename ρ (twoFields x y) = twoFields (rename ρ x) (rename ρ y) := by
+  simp only [twoFields,wrap,rename,rename_rename]; rfl
+theorem subOne : subst σ (oneField x) = oneField (subst σ x) := by
+  simp only [oneField,wrap,subst,subst_rename,rename_subst]; rfl
+theorem subTwo : subst σ (twoFields x y) = twoFields (subst σ x) (subst σ y) := by
+  simp only [twoFields,wrap,subst,subst_rename,rename_subst]; rfl
 
 theorem Project.ren (q : Project R e t)
     (p : ∀ i j, R i j → S (ρ i) (τ j)) :
@@ -214,6 +249,17 @@ theorem Project.ren (q : Project R e t)
     | there w => exact .there (p _ _ w)
   | app _ _ f v => exact .app (f p) (v p)
   | skip _ f => exact .skip (f p)
+  | both _ _ l r =>
+    rw [renTwo]
+    exact .both (l p) (r p)
+  | first _ l =>
+    rw [renOne]
+    exact .first (l p)
+  | second _ r =>
+    rw [renOne]
+    exact .second (r p)
+  | neither => exact .neither
+  | unpack _ _ l r => exact .unpack (l p) (r p)
 
 theorem Project.sub (q : Project R e t)
     (p : ∀ i j, R i j → Project S (σ i) (δ j)) :
@@ -236,6 +282,17 @@ theorem Project.sub (q : Project R e t)
       exact r
   | app _ _ f v => exact .app (f p) (v p)
   | skip _ f => exact .skip (f p)
+  | both _ _ l r =>
+    rw [subTwo]
+    exact .both (l p) (r p)
+  | first _ l =>
+    rw [subOne]
+    exact .first (l p)
+  | second _ r =>
+    rw [subOne]
+    exact .second (r p)
+  | neither => exact .neither
+  | unpack _ _ l r => exact .unpack (l p) (r p)
 
 theorem liveSub (body : Project (Keep R) e t) (arg : Project R x y) :
     Project R (instantiate e x) (instantiate t y) := by

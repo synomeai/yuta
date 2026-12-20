@@ -136,4 +136,99 @@ private def oldError (e : Code) (a : Expr) :=
 #guard oldError (send lin) (.pi .unrestricted lin n (.pi .linear live (raw sink) n)) ==
   some .linearAccess
 
+
+-- First-class Sigma. Check both sides of the old captured redex through infer.
+def ann : Code := .sigma ghost live (.pi .linear idx .nat fn) fn
+def mk (v : Code) : Code := .pair ann (.lam .linear idx .nat v) idN
+def captured : Code := .app (.lam .unrestricted ghost fn (mk (.var 1))) idN
+example : raw captured = Tests.Preservation.captured := rfl
+example : raw (mk idN) = Tests.Preservation.opened := rfl
+#guard accepts captured Tests.Preservation.ann
+#guard accepts (mk idN) Tests.Preservation.ann
+#guard emitted captured (some (Conversion.oneField ident))
+#guard emitted (mk idN) (some (Conversion.oneField ident))
+#guard fails (.pair ann (first .unrestricted) idN) .mismatch
+
+def box : Code := .sigma dataArg lin small (.var 0)
+def boxed : Code := .pair box fn idN
+def rebuilt : Code := .pair box (.var 1) (.var 0)
+def relay : Code := .lam .unrestricted lin box (.unpack (.var 0) box rebuilt)
+#guard accepts box (.sort (.type 1))
+#guard accepts relay (.pi .unrestricted lin (raw box) (raw box))
+#guard accepts (.app relay boxed) (raw box)
+#guard accepts (.unpack boxed box rebuilt) (raw box)
+#guard emitted boxed (some (Conversion.oneField ident))
+#guard emitted (.unpack boxed box rebuilt)
+  (some (.app (Conversion.oneField ident) (Conversion.wrap (Conversion.oneField (.var 0)))))
+example : Accept [] (raw boxed) (raw box) :=
+  accepted_unpack (check_sound (code := .unpack boxed box rebuilt) (fuel := 32) (by rfl))
+#guard fails (.pair box fn id1) .mismatch
+#guard fails (.unpack boxed fn (.var 0)) .mismatch
+#guard fails (.unpack boxed (.var 1) (.var 0)) .unbound
+#guard fails (.unpack boxed fn idN) .usage
+#guard fails (.lam .unrestricted live box (.var 0)) .missingFact
+#guard fails (.pair fn idN idN) .expectedSigma
+#guard fails (.unpack idN fn idN) .expectedSigma
+
+-- Both slots linear. Swap them, duplicate one, or drop both.
+def duo : Code := .sigma lin lin fn fn
+def bothFn : Code := .pair duo idN idN
+def swap := Code.lam .unrestricted lin duo
+  (.unpack (.var 0) duo (.pair duo (.var 0) (.var 1)))
+#guard accepts swap (.pi .unrestricted lin (raw duo) (raw duo))
+#guard emitted bothFn (some (Conversion.twoFields ident ident))
+#guard fails (.unpack bothFn duo (.pair duo (.var 0) (.var 0))) .usage
+#guard fails (.unpack bothFn fn idN) .usage
+#guard accepts (.lam .unrestricted live (.sigma live live fn fn) (.var 0))
+  (.pi .unrestricted live (.sigma live live many many) (.sigma live live many many))
+-- A live linear value cannot disappear in a ghost field.
+def hide (b : Binder) : Code := .lam .unrestricted b fn (.pair (.sigma ghost live fn fn) (.var 0) idN)
+#guard emitted (hide lin) none
+#guard emitted (hide ghost) (some (Conversion.oneField ident))
+#guard emitted (.pair (.sigma live ghost fn fn) idN idN) (some (Conversion.oneField ident))
+#guard emitted (.pair (.sigma ghost ghost fn fn) idN idN) (some Conversion.zeroFields)
+
+-- Unknown F : Nat → Type. The second slot depends on the retained length.
+def family : Code := .pi .unrestricted idx .nat small
+def buffer (i : Nat) : Code := .sigma live lin .nat (.app (.var (i+1)) (.var 0))
+def forward (b : Binder) : Code :=
+  .lam .unrestricted b family (.lam .unrestricted lin (buffer 0)
+    (.unpack (.var 0) (buffer 1) (.pair (buffer 3) (.var 1) (.var 0))))
+def forwardTy := Expr.pi .unrestricted dataArg (raw family)
+  (.pi .unrestricted lin (raw (buffer 0)) (raw (buffer 1)))
+#guard accepts (forward dataArg) forwardTy
+#guard fails (forward idx) .missingFact
+-- Nested decomposition must move each slot, including the outer one.
+def nestedPair : Code := .sigma lin lin duo fn
+def deep : Code := .lam .unrestricted lin nestedPair
+  (.unpack (.var 0) nestedPair
+    (.unpack (.var 1) nestedPair (.pair nestedPair (.pair duo (.var 1) (.var 0)) (.var 2))))
+#guard accepts deep (.pi .unrestricted lin (raw nestedPair) (raw nestedPair))
+
+def op : Code := .pi .linear lin .nat .nat
+def hidden : Code := .lam .unrestricted lin op (.pair (.sigma ghost live op fn)
+  (.lam .linear lin .nat (.app (.var 1) (.var 0))) idN)
+example : raw hidden = Tests.Preservation.hiddenOp := rfl
+#guard emitted hidden none
+def composed : Code := .lam .unrestricted live .nat
+  (.unpack (.pair (.sigma lin live fn .nat) idN (.var 0)) .nat (.app (.var 1) (.var 0)))
+def comp (v : Code) := Code.app (.lam .unrestricted idx small idN)
+  (.app (.lam .unrestricted idx fn .nat) v)
+def compBefore := Code.app (.lam .unrestricted live fn (comp (.var 0))) composed
+example : raw compBefore = Tests.Preservation.composedSource := rfl
+example : raw (comp composed) = Tests.Preservation.composedTarget := rfl
+#guard accepts compBefore many
+#guard accepts (comp composed) many
+#guard oldError (comp composed) many == some .linearAccess
+
+-- n and m are both Nat. A buffer F(n) cannot be tagged with m.
+def withLength (lengthSlot : Nat) : Code :=
+  .lam .unrestricted dataArg family (.lam .unrestricted live .nat
+    (.lam .unrestricted live .nat
+      (.lam .unrestricted lin (.app (.var 2) (.var 1))
+        (.pair (buffer 3) (.var lengthSlot) (.var 0)))))
+#guard accepts (withLength 2) (.pi .unrestricted dataArg (raw family)
+  (.pi .unrestricted live n (.pi .unrestricted live n
+    (.pi .unrestricted lin (.app (.var 2) (.var 1)) (raw (buffer 3))))))
+#guard fails (withLength 1) .mismatch
 end Tests.Candidate

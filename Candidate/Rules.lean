@@ -79,6 +79,9 @@ inductive Provider : Expr → Prop where
 inductive Fact : Ctx → Cap → Expr → Prop where
   | nat : Fact g c (.const "Nat")
   | sort : Fact g .share (.sort u)
+  | sigmaV : Fact g .value (.sigma b s a t)
+  | sigmaS {b s : Binder} : b.usage = .unrestricted → s.usage = .unrestricted →
+      Fact g .share (.sigma b s a t)
   | fn : Fact g .share (.pi .unrestricted b a t)
   | result : Fact ((b,a)::g) .value t → Fact g .value (.pi k b a t)
   | param : Slot g i b a → asks b c → Fact g c (.var i)
@@ -97,6 +100,18 @@ structure Allowed (g : Ctx) (b : Binder) (a : Expr) (u : Universe) : Prop where
   copy : b.usage = .unrestricted → u ≠ .prop → Fact g .share a
   repr : b.phase = .exist → u ≠ .prop ∧ Fact g .value a
 
+def level : Universe → Nat
+  | .prop => 0
+  | .type i => i
+
+def sumSort (u v : Universe) := Universe.type (max (level u) (level v))
+def liftTwo (e : Expr) := rename Nat.succ (rename Nat.succ e)
+
+theorem lowerTwo (e : Expr) : rename (fun i => i - 2) (liftTwo e) = e := by
+  unfold liftTwo
+  rw [rename_rename,rename_rename]
+  exact rename_id e
+
 -- The call contract is chosen in the derivation, never recomputed from captures.
 inductive Has : Ctx → Expr → Expr → Bag → Prop where
   | sort : Has g (.sort u) (.sort (next u)) []
@@ -111,6 +126,16 @@ inductive Has : Ctx → Expr → Expr → Bag → Prop where
       Has g (.lam b a e) (.pi k b a t) d
   | app : Has g f (.pi k b a t) d → Has g x a r → safe b.usage r → Supply g b x →
       Has g (.app f x) (instantiate t x) (d ++ r)
+  | sigma : Has g a (.sort u) [] → Allowed g b a u →
+      Has ((b,a)::g) t (.sort v) [] → Allowed ((b,a)::g) s t v →
+      Has g (.sigma b s a t) (.sort (sumSort u v)) []
+  | pair : Has g (.sigma b s a t) (.sort u) [] →
+      Has g x a d → safe b.usage d → Supply g b x →
+      Has g y (instantiate t x) r → safe s.usage r → Supply g s y →
+      Has g (.pair (.sigma b s a t) x y) (.sigma b s a t) (d ++ r)
+  | unpack : Has g x (.sigma b s a t) d → Has g z (.sort u) [] →
+      Has ((s,t)::(b,a)::g) e (liftTwo z) (inside s (inside b r)) →
+      Has g (.unpack x e) z (d ++ r)
   | perm : Has g e a d → d.Perm r → Has g e a r
 
 inductive Well : Ctx → Prop where
@@ -163,6 +188,8 @@ theorem Fact.ren (v : Fact g c a) (p : RenOK g h ρ) : Fact h c (rename ρ a) :=
   | nat => exact .nat
   | sort => exact .sort
   | fn => exact .fn
+  | sigmaV => exact .sigmaV
+  | sigmaS l r => exact .sigmaS l r
   | result _ ih => exact .result (ih p.lift)
   | param q w => exact .param (p q) w
   | family _ ih => exact .family (ih p.lift)
@@ -173,6 +200,11 @@ theorem Allowed.ren (v : Allowed g b a u) (p : RenOK g h ρ) :
     Allowed h b (rename ρ a) u :=
   ⟨v.basic.imp_right (fun q => ⟨q.1,q.2.ren⟩), fun l n => (v.copy l n).ren p,
    fun l => ⟨(v.repr l).1, (v.repr l).2.ren p⟩⟩
+
+theorem map_inside (ρ : Ren) (b : Binder) (d : Bag) :
+    (inside b d).map (upRen ρ) = inside b (d.map ρ) := by
+  simp only [inside,List.map_append,List.map_map,charge]
+  split <;> rfl
 
 theorem Has.ren (q : Has g e a d) (p : RenOK g h ρ) :
     Has h (rename ρ e) (rename ρ a) (d.map ρ) := by
@@ -192,6 +224,20 @@ theorem Has.ren (q : Has g e a d) (p : RenOK g h ρ) :
   | app _ _ arg sup f x =>
     rw [rename_open, List.map_append]
     exact .app (f p) (x p) (fun l => by simp [arg l]) (fun c w => (sup c w).ren p)
+  | sigma _ l _ r ia it => exact .sigma (ia p) (l.ren p) (it p.lift) (r.ren p.lift)
+  | pair _ _ l lx _ r ry ann ix iy =>
+    have v := iy p
+    rw [rename_open] at v
+    rw [List.map_append]
+    exact .pair (ann p) (ix p) (fun h => by simp [l h]) (fun c w => (lx c w).ren p)
+      v (fun h => by simp [r h]) (fun c w => (ry c w).ren p)
+  | unpack _ _ _ ix iz ie =>
+    have v := ie (RenOK.lift p.lift)
+    rw [map_inside,map_inside] at v
+    rw [List.map_append]
+    refine .unpack (ix p) (iz p) ?_
+    simp only [liftTwo,rename_rename] at v ⊢
+    exact v
   | perm _ w ih => exact .perm (ih p) (w.map ρ)
 
 -- m gives the demands of the substitution images for linear slots.
@@ -228,6 +274,8 @@ theorem Fact.sub (v : Fact g c a) (p : SubOK g h σ m) : Fact h c (subst σ a) :
   | nat => exact .nat
   | sort => exact .sort
   | fn => exact .fn
+  | sigmaV => exact .sigmaV
+  | sigmaS l r => exact .sigmaS l r
   | result _ ih => exact .result (ih p.lift)
   | param q w => exact (p q).2 _ w
   | family _ ih => exact .family (ih p.lift)
@@ -258,6 +306,20 @@ theorem Has.sub (q : Has g e a d) (p : SubOK g h σ m) :
   | app _ _ arg sup f x =>
     rw [subst_instantiate, List.flatMap_append]
     exact .app (f p) (x p) (fun l => by simp [arg l]) (fun c w => (sup c w).sub p)
+  | sigma _ l _ r ia it => exact .sigma (ia p) (l.sub p) (it p.lift) (r.sub p.lift)
+  | pair _ _ l lx _ r ry ann ix iy =>
+    have v := iy p
+    rw [subst_instantiate] at v
+    rw [List.flatMap_append]
+    exact .pair (ann p) (ix p) (fun h => by simp [l h]) (fun c w => (lx c w).sub p)
+      v (fun h => by simp [r h]) (fun c w => (ry c w).sub p)
+  | unpack _ _ _ ix iz ie =>
+    have v := ie (SubOK.lift p.lift)
+    rw [extend_inside,extend_inside] at v
+    rw [List.flatMap_append]
+    refine .unpack (ix p) (iz p) ?_
+    simp only [liftTwo,subst_rename,rename_subst] at v ⊢
+    exact v
   | perm _ w ih => exact .perm (ih p) (w.flatMap_right m)
 
 def replace (r : Bag) : Nat → Bag

@@ -4,7 +4,7 @@ namespace Yuta.Pilot.Checker
 open Expr
 
 inductive Error where
-  | unbound | mismatch | expectedSort | expectedPi | usage | capture
+  | expectedSigma | unbound | mismatch | expectedSort | expectedPi | usage | capture
   | provider | phase | missingFact | exhausted
   deriving Repr, DecidableEq
 
@@ -45,6 +45,10 @@ instance (b : Binder) (c : Cap) : Decidable (asks b c) := by
 def fact : Nat → (g : Ctx) → (c : Cap) → (a : Expr) → Except Error (Cert (Fact g c a))
   | 0, _, _, _ => .error .exhausted
   | _+1, _, _, .const "Nat" => .ok ⟨.nat⟩
+  | _+1, _, .value, .sigma .. => .ok ⟨.sigmaV⟩
+  | _+1, _, .share, .sigma b s _ _ =>
+    if h : b.usage = .unrestricted ∧ s.usage = .unrestricted then .ok ⟨.sigmaS h.1 h.2⟩
+    else .error .missingFact
   | _+1, _, .share, .sort _ => .ok ⟨.sort⟩
   | _+1, _, .share, .pi .unrestricted _ _ _ => .ok ⟨.fn⟩
   | k+1, g, .value, .pi _ b a t => do
