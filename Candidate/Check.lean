@@ -34,6 +34,9 @@ structure Checked (g : Ctx) (e : Expr) where
   uses : Bag
   sound : Has g e ty uses
   output : Output g e
+  -- Reuse the reconstructed subtree. The equality prevents a cached
+  -- expression from diverging from the term in the typing derivation.
+  term : {v : Expr // v = e}
 
 variable {g : Ctx} {e a f x : Expr}
 
@@ -51,8 +54,8 @@ def transfer (fuel : Nat) (b : Binder) (a : Expr) (v : Checked g x) :
     Except Error (Cert (Has g x a v.uses ∧ safe b.usage v.uses ∧ Supply g b x)) := do
   if eq : v.ty = a then
     if h : safe b.usage v.uses then
-      let cap ← supply fuel g b x
-      return ⟨eq ▸ v.sound,h,cap.down⟩
+      let cap ← supply fuel g b v.term.val
+      return ⟨eq ▸ v.sound,h,by simpa only [v.term.property] using cap.down⟩
     else throw .capture
   else throw .mismatch
 
@@ -63,9 +66,10 @@ def invoke (fuel : Nat) (fn : Checked g f) (arg : Checked g x) :
     let checked ← transfer fuel b a arg
     have hf : Has g f (.pi k b a t) fn.uses := h ▸ fn.sound
     have hx := checked.down.1
-    return ⟨instantiate t x,fn.uses ++ arg.uses,
-      Has.app hf hx checked.down.2.1 checked.down.2.2,
-      applyOut b arg.uses hf hx fn.output arg.output⟩
+    return ⟨instantiate t arg.term.val,fn.uses ++ arg.uses,
+      by rw [arg.term.property]; exact Has.app hf hx checked.down.2.1 checked.down.2.2,
+      applyOut b arg.uses hf hx fn.output arg.output,
+      ⟨.app fn.term.val arg.term.val,by rw [fn.term.property,arg.term.property]⟩⟩
   | _ => throw .expectedPi
 
 def close (wf : Well g) (k : Usage) (b : Binder) (form : Has g a (.sort u) [])
@@ -76,7 +80,8 @@ def close (wf : Well g) (k : Usage) (b : Binder) (form : Has g a (.sort u) [])
     if cap : safe k d then
       return ⟨.pi k b a body.ty,d,by
         obtain ⟨_,ret⟩ := regular body.sound (.bind wf form ok)
-        exact .lam form ok ret (body.sound.perm count) cap,lambdaOut body.output⟩
+        exact .lam form ok ret (body.sound.perm count) cap,lambdaOut body.output,
+        ⟨.lam b a body.term.val,by rw [body.term.property]⟩⟩
     else throw .capture
   else throw .usage
 
@@ -88,7 +93,8 @@ def buildPair (fuel : Nat) (ann : Expr) (form : Has g ann (.sort u) [])
     let j ← transfer fuel s (instantiate t x) r
     return ⟨_,l.uses ++ r.uses,
       .pair form i.down.1 i.down.2.1 i.down.2.2 j.down.1 j.down.2.1 j.down.2.2,
-      pairOut b s a t l.uses r.uses i.down.1 j.down.1 l.output r.output⟩
+      pairOut b s a t l.uses r.uses i.down.1 j.down.1 l.output r.output,
+      ⟨.pair (.sigma b s a t) l.term.val r.term.val,by rw [l.term.property,r.term.property]⟩⟩
   all_goals exact .error .expectedSigma
 
 def splitPair (wf : Well g) (pkg : Checked g x) (ret : Has g z (.sort u) [])
@@ -103,23 +109,26 @@ def splitPair (wf : Well g) (pkg : Checked g x) (ret : Has g z (.sort u) [])
       if valid : v.uses.Perm (inside s (inside b d)) then
         have out : Has ((s,t)::(b,a)::g) (raw body) (liftTwo z) v.uses := eq ▸ v.sound
         return ⟨z,pkg.uses ++ d,.unpack src ret (out.perm valid),
-          unpackOut src pkg.output v.output⟩
+          unpackOut src pkg.output v.output,
+          ⟨.unpack pkg.term.val v.term.val,by rw [pkg.term.property,v.term.property]⟩⟩
       else throw .usage
     else throw .mismatch
   | _ => throw .expectedSigma
 
 -- The input tree bounds recursion. Fuel limits only the search for facts.
 def infer (fuel : Nat) (g : Ctx) (wf : Well g) : (e : Code) → Result (Checked g (raw e))
-  | .sort u => .ok ⟨.sort (next u),[],.sort,none⟩
-  | .nat => .ok ⟨.sort (.type 0),[],.nat,none⟩
+  | .sort u => .ok ⟨.sort (next u),[],.sort,none,⟨.sort u,rfl⟩⟩
+  | .nat => .ok ⟨.sort (.type 0),[],.nat,none,⟨.const "Nat",rfl⟩⟩
   | .var i => do
     let p ← entry g i
-    return ⟨p.val.2,charge p.val.1 i,.var p.property,variableOut g i⟩
+    return ⟨p.val.2,charge p.val.1 i,.var p.property,variableOut g i,⟨.var i,rfl⟩⟩
   | .pi _k b a t => do
     let u ← asSort (← infer fuel g wf a)
     let ok ← allowed fuel g b (raw a) u.val
-    let v ← asSort (← infer fuel ((b,raw a)::g) (.bind wf u.property ok.down) t)
-    return ⟨.sort (product u.val v.val),[],.pi u.property ok.down v.property,none⟩
+    let cod ← infer fuel ((b,raw a)::g) (.bind wf u.property ok.down) t
+    let v ← asSort cod
+    return ⟨.sort (product u.val v.val),[],.pi u.property ok.down v.property,none,
+      ⟨.pi _k b (raw a) cod.term.val,by rw [cod.term.property]; rfl⟩⟩
   | .lam k b a e => do
     let u ← asSort (← infer fuel g wf a)
     let ok ← allowed fuel g b (raw a) u.val
@@ -133,9 +142,11 @@ def infer (fuel : Nat) (g : Ctx) (wf : Well g) : (e : Code) → Result (Checked 
   | .sigma b s a t => do
     let u ← asSort (← infer fuel g wf a)
     let l ← allowed fuel g b (raw a) u.val
-    let v ← asSort (← infer fuel ((b,raw a)::g) (.bind wf u.property l.down) t)
+    let cod ← infer fuel ((b,raw a)::g) (.bind wf u.property l.down) t
+    let v ← asSort cod
     let r ← allowed fuel ((b,raw a)::g) s (raw t) v.val
-    return ⟨.sort (sumSort u.val v.val),[],.sigma u.property l.down v.property r.down,none⟩
+    return ⟨.sort (sumSort u.val v.val),[],.sigma u.property l.down v.property r.down,none,
+      ⟨.sigma b s (raw a) cod.term.val,by rw [cod.term.property]; rfl⟩⟩
   | .pair ann x y => do
     let u ← asSort (← infer fuel g wf ann)
     let l ← infer fuel g wf x
