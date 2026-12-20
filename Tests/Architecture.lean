@@ -34,8 +34,8 @@ def twice := lam ghost propositions (lam ghost combine (lam ghost (.var 1)
   (app (app (.var 1) (.var 0)) (.var 0))))
 def discardTy := arr ghost propositions (arr ghost (.var 0) (arr live natTy natTy))
 def discardFact := lam ghost propositions (lam ghost (.var 0) (lam live natTy (.var 0)))
-#guard result (check .proof twice twiceTy) == some .reuse
-#guard result (check .run discardFact discardTy) == some .reuse
+#guard ok (check .proof twice twiceTy)
+#guard ok (check .run discardFact discardTy)
 
 -- H18. Compare an abstract proposition and an abstract small type as
 -- carriers for a capability. The two outputs are both linear.
@@ -53,8 +53,10 @@ def smuggle (s : Expr) := lam ghost s (lam live natTy (lam token (.var 1)
   (pair (sigma ghost live (.var 2) natTy) (.var 0) (.var 1))))
 #guard [propositions, smallU].all fun s =>
   result (check .run (copyTerm s token token) (copyTy s token token)) == some .usage
-#guard [propositions, smallU].all fun s =>
-  result (check .run (copyTerm s ghost token) (copyTy s ghost token)) == some .reuse
+#guard ok (check .run (copyTerm propositions ghost token) (copyTy propositions ghost token))
+#guard result (check .run (copyTerm smallU ghost token) (copyTy smallU ghost token)) == some .reuse
+#guard result (check .run viaLemma (copyTy propositions token token)) == some .capture
+#guard result (check .run (smuggle propositions) (smuggleTy propositions)) == some .capture
 #guard ok (check .run (repack live token) (repackTy live token))
 
 -- H19. Keep the proof obligation separate from runtime permission.

@@ -17,11 +17,11 @@ def edit(s, before, after):
     return s.replace(before, after)
 
 
-facts = edit(base, 'b.usage == .unrestricted⟩', 'b.usage == .unrestricted && u != .prop⟩')
-# Negative control: incorrectly assume that an erased field can never
-# carry linear demand. This should admit a hidden affine/linear escape.
-unsafe = edit(facts, 'if b.usage == .unrestricted && !rx.uses.isEmpty then throw .capture\n    supply fuel c x b.requires\n    let ty',
-              'if b.phase != .erase && b.usage == .unrestricted && !rx.uses.isEmpty then throw .capture\n    supply fuel c x b.requires\n    let ty')
+before = edit(base, 'b.usage == .unrestricted && u != .prop⟩', 'b.usage == .unrestricted⟩')
+# Negative control: hide demand only at the first erased field.
+# Keep the original demand in the result and check the provider normally.
+unsafe = edit(base, 'transfer fuel c b x rx.uses\n    let ty',
+              'transfer fuel c b x (if b.phase == .erase then [] else rx.uses)\n    let ty')
 
 def observe(condition):
     return edit(base, '  if b.usage == .linear &&\n      (p == .index',
@@ -31,7 +31,7 @@ def observe(condition):
 
 cases = {
     "Current": base,
-    "Facts": facts,
+    "BeforeFacts": before,
     "Unsafe": unsafe,
     "ObserveAny": observe("true"),
     "ObserveNat": observe('a == .const "Nat"'),
@@ -39,7 +39,7 @@ cases = {
 
 # A result of depthLimit, unbound, etc. must never count as a deliberate refusal.
 def tests(name):
-    fact = name in ("Facts", "Unsafe")
+    fact = name != "BeforeFacts"
     nat = name in ("ObserveNat", "ObserveAny")
     lib = 'open Tests.Sigma Tests.Architecture Tests.Axes\n'
     checks = [

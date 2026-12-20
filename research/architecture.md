@@ -6,6 +6,8 @@
 
 [回帰試験](../Tests/Architecture.lean) と [規則の比較](compare.py) を使った。核の変更は行っていない。設計提案は [次の核で守る境界](../docs/contracts.md) にまとめた。
 
+M0.35c で下表の Facts を採用した。現在の比較スクリプトでは初回の Current に相当する共有規則を BeforeFacts、初回の Facts を Current と呼ぶ。ObserveAny と ObserveNat も現在の共有規則を使う。[追加の検査例](../Tests/Facts.lean) では証拠を作る式の使用量も調べる。
+
 ## 再現方法と保証範囲
 
 ```sh

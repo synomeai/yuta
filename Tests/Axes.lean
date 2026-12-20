@@ -51,7 +51,7 @@ def bundle (s : Binder) := sigma live s natTy natTy
 def theoremWith (b : Binder) := arr ghost (.sort .prop) (arr b (.var 0) natTy)
 #guard result (formation (theoremWith live)) == some .phase
 #guard result (formation (theoremWith lin)) == some .phase
-#guard result (formation (theoremWith ghost)) == some .reuse
+#guard ok (formation (theoremWith ghost))
 #guard ok (formation (theoremWith token))
 #guard (formation propId).toOption == some .prop
 #guard ok (formation (arr ghost propId natTy))

@@ -1,7 +1,7 @@
 import Yuta.Kernel.Scope
 import Yuta.Kernel.View
 
-/-! Declarative M0.35b fragment. No inference code or error handling.
+/-! Declarative M0.35c fragment. No inference code or error handling.
     A demand records how many times each linear assumption is used.
     It does not specify an order of visits or an implementation data structure. -/
 namespace Yuta
@@ -70,7 +70,13 @@ def Allows (c : Context) (a : Expr) (need : Requirement) : Prop :=
 def Admits (c : Context) (b : Binder) (a : Expr) (u : Universe) : Prop :=
   (b.phase = .exist → u ≠ .prop) ∧
   (b.requires ≠ {} → provider a = true) ∧
-  Allows c a ⟨b.phase == .exist, b.usage == .unrestricted⟩
+  (u = .prop ∨ Allows c a ⟨b.phase == .exist, b.usage == .unrestricted⟩)
+
+/-- A fact may be bound freely, but never used at runtime. This does
+    not authorize any particular proof expression to enter the binder. -/
+theorem fact_admits (c : Context) (a : Expr) (usage : Usage) :
+    Admits c ⟨.erase, usage, {}⟩ a .prop := by
+  simp [Admits]
 
 /-- A lambda family must meet its promise under an arbitrary index.
     A forwarded abstract family can use only the enclosing promise. -/
@@ -129,7 +135,7 @@ theorem Supplies.admitted {b : Binder} (plain : b.requires = {})
     (sup : Supplies c x ⟨b.phase == .exist, b.usage == .unrestricted⟩)
     (seen : TypeView.Observes x a) (ty : ∀ k d t, a ≠ lam k d t) :
     Admitted c b x (.type i) :=
-  ⟨a, seen, by simp, by simp [plain], sup.atType seen ty⟩
+  ⟨a, seen, by simp, by simp [plain], .inr (sup.atType seen ty)⟩
 
 def Positioned (c : Context) (p : Position) (b : Binder) (a : Expr) (q : Position) :=
   OnView a (fun v => Argument p b v q ∧
@@ -152,6 +158,17 @@ def rank : Universe → Nat
   | .prop => 0
   | .type i => i
 
+/-- One rule for application and both fields of a pair, including
+    erased proofs. The demand belongs to the entire supplied expression. -/
+def Transfer (c : Context) (b : Binder) (x : Expr) (d : Demand) : Prop :=
+  (b.usage = .unrestricted → d = zero) ∧ Supplies c x b.requires
+
+theorem Transfer.linear_only {b : Binder} (h : Transfer c b x d)
+    (used : d i ≠ 0) : b.usage = .linear := by
+  cases u : b.usage with
+  | linear => rfl
+  | unrestricted => exact (used (congrFun (h.1 u) i)).elim
+
 /-- Context, position, expression, type, local linear demand. -/
 inductive HasType : Context → Position → Expr → Expr → Demand → Prop where
   | sort : HasType c .index (.sort u) (.sort (next u)) zero
@@ -170,9 +187,9 @@ inductive HasType : Context → Position → Expr → Expr → Demand → Prop w
       HasType c .index (.sigma b s a t) (.sort (.type (max (rank u) (rank v)))) zero
   | pair (formed : HasType c .index (.sigma b s a t) (.sort u) zero)
       (px : Positioned c p b a q) (xok : HasType c q x a d)
-      (sx : (b.usage = .unrestricted → d = zero) ∧ Supplies c x b.requires)
+      (sx : Transfer c b x d)
       (py : Positioned c p s (instantiate t x) r) (yok : HasType c r y (instantiate t x) e)
-      (sy : (s.usage = .unrestricted → e = zero) ∧ Supplies c y s.requires) :
+      (sy : Transfer c s y e) :
       HasType c p (.pair (.sigma b s a t) x y) (.sigma b s a t) (add d e)
   | unpack (pkg : HasType c p x (.sigma b s a t) d)
       (body : HasType ((s,t)::(b,a)::c) p y (rename (· + 2) result) e)
@@ -188,7 +205,7 @@ inductive HasType : Context → Position → Expr → Expr → Demand → Prop w
       HasType c p (.lam b a body) (.pi k b a t) (fun i => d (i+1))
   | app (fn : HasType c p f (.pi k b a t) d)
       (position : Positioned c p b a q) (arg : HasType c q x a e)
-      (safe : (b.usage = .unrestricted → e = zero) ∧ Supplies c x b.requires) :
+      (safe : Transfer c b x e) :
       HasType c p (.app f x) (instantiate t x) (add d e)
 
 /-- Only closed judgments with an independently formed expected type are exported. -/

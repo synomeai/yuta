@@ -1,6 +1,6 @@
 import Yuta.Kernel.Typing
 
-/-! Executable M0.35b fragment. Exact syntactic conversion and one built-in
+/-! Executable M0.35c fragment. Exact syntactic conversion and one built-in
     type name only. A scope check alone does not establish typability. -/
 namespace Yuta.Check
 open Expr
@@ -57,7 +57,7 @@ private def validBinder (depth : Nat) (c : Ctx) (b : Binder) (raw : Expr) (u : U
   let a ← observe depth raw
   if b.phase == .exist && u == .prop then throw .phase
   if b.requires != {} && !Typing.provider a then throw .expectedProvider
-  allows c a ⟨b.phase == .exist, b.usage == .unrestricted⟩
+  allows c a ⟨b.phase == .exist, b.usage == .unrestricted && u != .prop⟩
 
 private def supply : Nat → Ctx → Expr → Requirement → Result Unit
   | 0, _, _, _ => throw .depthLimit
@@ -67,6 +67,11 @@ private def supply : Nat → Ctx → Expr → Requirement → Result Unit
     match v with
     | .lam b a t => supply n ((b,a)::c) t need
     | _ => allows c v need
+
+private def transfer (depth : Nat) (c : Ctx) (b : Binder) (x : Expr) (uses : List Nat) :
+    Result Unit := do
+  if b.usage == .unrestricted && !uses.isEmpty then throw .capture
+  supply depth c x b.requires
 
 private def route (p : Position) (b : Binder) (domain : Expr) : Position :=
   if p == .index || typeValued domain then .index
@@ -120,8 +125,7 @@ private def infer : Nat → Ctx → Position → Expr → Result Info
     let .pi _ b a t := rf.ty | throw .expectedPi
     let rx ← infer fuel c (← argument fuel c p b a) x
     if rx.ty != a then throw .mismatch
-    if b.usage == .unrestricted && !rx.uses.isEmpty then throw .capture
-    supply fuel c x b.requires
+    transfer fuel c b x rx.uses
     return ⟨instantiate t x, rf.uses ++ rx.uses⟩
   | fuel+1, c, p, .sigma b s a t => do
     if p != .index then throw .phase
@@ -135,13 +139,11 @@ private def infer : Nat → Ctx → Position → Expr → Result Info
     let _ ← (← infer fuel c .index ann).universe
     let rx ← infer fuel c (← argument fuel c p b a) x
     if rx.ty != a then throw .mismatch
-    if b.usage == .unrestricted && !rx.uses.isEmpty then throw .capture
-    supply fuel c x b.requires
+    transfer fuel c b x rx.uses
     let ty := instantiate t x
     let ry ← infer fuel c (← argument fuel c p s ty) y
     if ry.ty != ty then throw .mismatch
-    if s.usage == .unrestricted && !ry.uses.isEmpty then throw .capture
-    supply fuel c y s.requires
+    transfer fuel c s y ry.uses
     return ⟨ann, rx.uses ++ ry.uses⟩
   | fuel+1, c, p, .unpack x body => do
     let rx ← infer fuel c p x
@@ -258,7 +260,12 @@ private theorem binder_sound {b : Binder} {a : Expr} {u : Universe}
   · contradiction
   split at h
   · contradiction
-  exact ⟨by grind, by grind, allows_sound h⟩
+  refine ⟨by grind, by grind, ?_⟩
+  cases u with
+  | prop => exact .inl rfl
+  | type i =>
+    rw [show (Universe.type i != Universe.prop) = true from rfl, Bool.and_true] at h
+    exact .inr (allows_sound h)
 
 private theorem arg_pos {b : Binder} (h : argument fuel c p b a = .ok q) :
     Positioned c p b a q := by
@@ -320,11 +327,12 @@ private theorem demand_add (xs ys : List Nat) :
   funext i
   simp [demand, add]
 
-private theorem share_sound {b : Binder} {xs : List Nat}
-    (h : ¬(b.usage == .unrestricted && !xs.isEmpty) = true) :
-    b.usage = .unrestricted → demand xs = zero := by
-  rw [demand_zero]
-  grind
+private theorem transfer_sound (h : transfer fuel c b x xs = .ok ()) :
+    Transfer c b x (demand xs) := by
+  unfold transfer at h
+  split at h
+  · contradiction
+  exact ⟨by rw [demand_zero]; grind, supply_sound h⟩
 
 private theorem infer_sound {c : Ctx} {p e r depth} (h : infer depth c p e = .ok r) :
     HasType c p e r.ty (demand r.uses) := by
@@ -385,17 +393,11 @@ private theorem infer_sound {c : Ctx} {p e r depth} (h : infer depth c p e = .ok
       split at h
       · contradiction
       have ex : rx.ty = a := by grind
-      split at h
-      · contradiction
-      rename_i sx
       simp only [bind_ok] at h
       obtain ⟨⟨⟩,supX,w,hw,ry,hy,h⟩ := h
       split at h
       · contradiction
       have ey : ry.ty = instantiate t x := by grind
-      split at h
-      · contradiction
-      rename_i sy
       simp only [bind_ok, pure_ok] at h
       obtain ⟨⟨⟩,supY,h⟩ := h
       subst r
@@ -404,8 +406,8 @@ private theorem infer_sound {c : Ctx} {p e r depth} (h : infer depth c p e = .ok
       rw [ex] at dx
       rw [ey] at dy
       simp only [demand_add]
-      exact .pair (domain_sound (ih ha) hv) (arg_pos hq) dx ⟨share_sound sx, supply_sound supX⟩
-        (arg_pos hw) dy ⟨share_sound sy, supply_sound supY⟩
+      exact .pair (domain_sound (ih ha) hv) (arg_pos hq) dx (transfer_sound supX)
+        (arg_pos hw) dy (transfer_sound supY)
     | unpack x body =>
       simp only [infer, bind_ok] at h
       obtain ⟨rx,hx,h⟩ := h
@@ -446,8 +448,6 @@ private theorem infer_sound {c : Ctx} {p e r depth} (h : infer depth c p e = .ok
         split at h
         · contradiction
         have ha : rx.ty = a := by grind
-        split at h
-        · contradiction
         simp only [bind_ok, pure_ok] at h
         obtain ⟨⟨⟩,supX,h⟩ := h
         subst r
@@ -456,9 +456,7 @@ private theorem infer_sound {c : Ctx} {p e r depth} (h : infer depth c p e = .ok
         rw [he] at df
         rw [ha] at dx
         simp only [demand_add]
-        refine HasType.app df (arg_pos hq) dx ⟨?_, supply_sound supX⟩
-        rw [demand_zero]
-        grind
+        exact HasType.app df (arg_pos hq) dx (transfer_sound supX)
       · contradiction
 
 theorem formation_sound {a u depth} (h : formation a depth = .ok u) :
