@@ -27,17 +27,52 @@ inductive Slot : Ctx → Nat → Binder → Expr → Prop where
   | here : Slot ((b,a)::g) 0 b (rename Nat.succ a)
   | there : Slot g i b a → Slot (p::g) (i+1) b (rename Nat.succ a)
 
--- Only a type or a family returning a type can publish guarantees.
-inductive Provider : Expr → Prop where
-  | type : Provider (.sort (.type i))
-  | fn : Provider t → Provider (.pi k b a t)
-
 inductive Cap where
   | value | share
 
 def asks (b : Binder) : Cap → Prop
   | .value => b.requires.value = true
   | .share => b.requires.share = true
+
+-- One weak-head step. No reduction of arguments or private symbols.
+inductive Head : Expr → Expr → Prop where
+  | beta : Head (.app (.lam b a e) x) (instantiate e x)
+  | left : Head f f' → Head (.app f x) (.app f' x)
+
+theorem Head.unique (l : Head t x) (r : Head t y) : x = y := by
+  induction l generalizing y with
+  | beta =>
+    cases r with
+    | beta => rfl
+    | left h => cases h
+  | left h ih =>
+    cases r with
+    | beta => cases h
+    | left h' => rw [ih h']
+
+theorem rename_open (ρ : Ren) (t x : Expr) :
+    rename ρ (instantiate t x) = instantiate (rename (upRen ρ) t) (rename ρ x) := by
+  unfold instantiate
+  rw [rename_subst, subst_rename]
+  congr 1
+  funext i
+  cases i <;> rfl
+
+theorem Head.ren (s : Head t x) (ρ : Ren) : Head (rename ρ t) (rename ρ x) := by
+  induction s with
+  | beta => rw [rename_open]; exact .beta
+  | left _ ih => exact .left ih
+
+theorem Head.sub (s : Head t x) (σ : Sub) : Head (subst σ t) (subst σ x) := by
+  induction s with
+  | beta => rw [subst_instantiate]; exact .beta
+  | left _ ih => exact .left ih
+
+-- Only a type or a family returning a type can publish guarantees.
+inductive Provider : Expr → Prop where
+  | type : Provider (.sort (.type i))
+  | fn : Provider t → Provider (.pi k b a t)
+  | expand : Head (.app f x) z → Provider z → Provider (.app f x)
 
 -- Shape evidence is always paired with typing at the use site.
 -- For families the guarantee concerns every result, not the closure.
@@ -49,6 +84,7 @@ inductive Fact : Ctx → Cap → Expr → Prop where
   | param : Slot g i b a → asks b c → Fact g c (.var i)
   | family : Fact ((b,a)::g) c t → Fact g c (.lam b a t)
   | atIndex : Fact g c f → Fact g c (.app f x)
+  | expand : Head (.app f x) z → Fact g c z → Fact g c (.app f x)
 
 def Supply (g : Ctx) (b : Binder) (x : Expr) := ∀ c, asks b c → Fact g c x
 
@@ -98,11 +134,13 @@ theorem Provider.ren (v : Provider a) : Provider (rename ρ a) := by
   induction v generalizing ρ with
   | type => exact .type
   | fn _ ih => exact .fn ih
+  | expand s _ ih => exact .expand (s.ren ρ) ih
 
 theorem Provider.sub (v : Provider a) : Provider (subst σ a) := by
   induction v generalizing σ with
   | type => exact .type
   | fn _ ih => exact .fn ih
+  | expand s _ ih => exact .expand (s.sub σ) ih
 
 def RenOK (g h : Ctx) (ρ : Ren) :=
   ∀ {i b a}, Slot g i b a → Slot h (ρ i) b (rename ρ a)
@@ -129,19 +167,12 @@ theorem Fact.ren (v : Fact g c a) (p : RenOK g h ρ) : Fact h c (rename ρ a) :=
   | param q w => exact .param (p q) w
   | family _ ih => exact .family (ih p.lift)
   | atIndex _ ih => exact .atIndex (ih p)
+  | expand s _ ih => exact .expand (s.ren ρ) (ih p)
 
 theorem Allowed.ren (v : Allowed g b a u) (p : RenOK g h ρ) :
     Allowed h b (rename ρ a) u :=
   ⟨v.basic.imp_right (fun q => ⟨q.1,q.2.ren⟩), fun l n => (v.copy l n).ren p,
    fun l => ⟨(v.repr l).1, (v.repr l).2.ren p⟩⟩
-
-theorem rename_open (ρ : Ren) (t x : Expr) :
-    rename ρ (instantiate t x) = instantiate (rename (upRen ρ) t) (rename ρ x) := by
-  unfold instantiate
-  rw [rename_subst, subst_rename]
-  congr 1
-  funext i
-  cases i <;> rfl
 
 theorem Has.ren (q : Has g e a d) (p : RenOK g h ρ) :
     Has h (rename ρ e) (rename ρ a) (d.map ρ) := by
@@ -201,6 +232,7 @@ theorem Fact.sub (v : Fact g c a) (p : SubOK g h σ m) : Fact h c (subst σ a) :
   | param q w => exact (p q).2 _ w
   | family _ ih => exact .family (ih p.lift)
   | atIndex _ ih => exact .atIndex (ih p)
+  | expand s _ ih => exact .expand (s.sub σ) (ih p)
 
 theorem Allowed.sub (v : Allowed g b a u) (p : SubOK g h σ m) :
     Allowed h b (subst σ a) u :=
@@ -337,6 +369,24 @@ theorem Fact.beta (v : Fact g c (.app (.lam b a e) x))
   | atIndex f =>
     cases f with
     | family body => exact body.sub (plug arg s sup)
+  | expand step w => rw [step.unique .beta] at w; exact w
+
+theorem functionPart (q : Has g (.app e x) t d) : ∃ a r, Has g e a r := by
+  generalize he : Expr.app e x = z at q
+  induction q <;> cases he
+  case app _ f _ _ _ _ => exact ⟨_,_,f⟩
+  case perm _ _ ih => exact ih rfl
+
+theorem Fact.head (s : Head a y) (q : Has g a t d) : Fact g c a ↔ Fact g c y := by
+  induction s generalizing d t with
+  | beta => exact ⟨fun w => w.beta q, fun w => .expand .beta w⟩
+  | left h ih =>
+    obtain ⟨_,_,fn⟩ := functionPart q
+    refine ⟨?_,fun w => .expand (.left h) w⟩
+    intro v
+    cases v with
+    | atIndex f => exact .atIndex ((ih fn).mp f)
+    | expand step w => rw [step.unique (.left h)] at w; exact w
 
 namespace Examples
 def lin : Binder := ⟨.exist,.linear,{}⟩

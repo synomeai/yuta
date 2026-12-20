@@ -13,7 +13,16 @@ theorem typedWrapped : Accept [] wrapped U := by
     Has.lam .sort ok .sort (Has.var .here) (fun _ => rfl)
   exact ⟨.nil,[],Has.app f .nat (fun _ => rfl) (empty rfl),.refl _⟩
 
-theorem rawMismatch (k : Cap) : Fact [] k n ∧ ¬ Fact [] k wrapped := by
+inductive Raw : Ctx → Cap → Expr → Prop where
+  | nat : Raw g c (.const "Nat")
+  | sort : Raw g .share (.sort u)
+  | fn : Raw g .share (.pi .unrestricted b a t)
+  | result : Raw ((b,a)::g) .value t → Raw g .value (.pi k b a t)
+  | param : Slot g i b a → asks b c → Raw g c (.var i)
+  | family : Raw ((b,a)::g) c t → Raw g c (.lam b a t)
+  | atIndex : Raw g c f → Raw g c (.app f x)
+
+theorem rawMismatch (k : Cap) : Raw [] k n ∧ ¬ Raw [] k wrapped := by
   refine ⟨.nat,fun h => ?_⟩
   cases h with
   | atIndex f =>
@@ -77,7 +86,7 @@ theorem underPiTyped : Accept [] (.pi .unrestricted live n wrapped) U := by
     Has.app f .nat (fun _ => rfl) (empty rfl)
   exact ⟨.nil,[],Has.pi .nat liveOK ret,.refl _⟩
 
-theorem underPi : ¬ Seen [] .value (.pi .unrestricted live n wrapped) := by
+theorem underPi : ¬ ∃ z, Reach (.pi .unrestricted live n wrapped) z ∧ Raw [] .value z := by
   rintro ⟨z,r,f⟩
   cases r with
   | step s _ => cases s
