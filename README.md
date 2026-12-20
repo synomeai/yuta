@@ -28,3 +28,4 @@ lake build
 - [境界の予備実験](research/boundaries.md) では、読み取った値の保持と関数の呼び出し契約を調べました。
 - [H01〜H05](research/hypotheses.md) に、線形性・消去・定義の展開について確認した反例と限界をまとめています。
 - [H06〜H10](research/post-sigma.md) に、依存対を加えた後の検査結果と簡約の反例をまとめています。
+- [H11〜H15](research/contracts.md) で、呼び出し契約の制限と型の簡約を比較しました。
