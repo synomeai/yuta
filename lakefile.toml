@@ -11,7 +11,7 @@ roots = ["Tests.Binding", "Tests.Check", "Tests.Sigma", "Tests.Boundaries", "Tes
 # Independent experiments. Keep the production targets unchanged.
 [[lean_lib]]
 name = "PilotTests"
-roots = ["research.Pi", "research.Gates", "research.Conversion", "research.Ownership", "research.Worlds", "research.Simulation", "research.Cost", "research.Workload", "research.ConversionGate", "research.ConvertRules", "research.ConvertAgreement", "research.ConvertSimulation"]
+roots = ["research.Pi", "research.Gates", "research.Conversion", "research.Ownership", "research.Worlds", "research.Simulation", "research.Cost", "research.Workload", "research.Lookup", "research.ConversionGate", "research.ConvertRules", "research.ConvertAgreement", "research.ConvertSimulation"]
 
 [[lean_lib]]
 name = "Candidate"
@@ -23,3 +23,7 @@ roots = ["Tests.Candidate", "Tests.ProofSharing", "Tests.Ownership", "Tests.Simu
 [[lean_exe]]
 name = "r4bench"
 root = "research.R4Bench"
+
+[[lean_exe]]
+name = "lookupbench"
+root = "research.LookupBench"
