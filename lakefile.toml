@@ -11,7 +11,7 @@ roots = ["Tests.Binding", "Tests.Check", "Tests.Sigma", "Tests.Boundaries", "Tes
 # Independent experiments. Keep the production targets unchanged.
 [[lean_lib]]
 name = "PilotTests"
-roots = ["research.Pi", "research.Gates", "research.Conversion", "research.Ownership", "research.Worlds", "research.Simulation", "research.Cost", "research.Workload", "research.Lookup", "research.Index", "research.IndexCost", "research.Context", "research.Congruence", "research.Sharing", "research.Usage", "research.Dependency", "research.Mixed", "research.LegacyCapture", "research.CapturePolicy", "research.Reuse", "research.ReuseBoundary", "research.Acquisition", "research.OpenHandoff", "research.StatefulAcquire", "research.LinkedAllocation", "research.Strategy", "research.Principles", "research.ClientTree", "research.ContractClient", "research.ContractSwap", "research.AbstractClient", "research.Composition", "research.LinearLink", "research.StateSwap", "research.K5", "research.K6", "research.K6Binding", "research.K6Handoff", "research.K6Branch", "research.K6Evidence", "research.K6Sigma", "research.K6Capability", "research.K6Library", "research.K70Borrow", "research.K70Rights", "research.K70Sharing", "research.K70Records", "research.K71", "research.K72", "research.K73", "research.K74", "research.Observation", "research.KripkePilot", "research.HeadMachine", "research.StoreBoundary", "research.Capabilities", "research.ConversionGate", "research.ConvertRules", "research.ConvertAgreement", "research.ConvertSimulation"]
+roots = ["research.Pi", "research.Gates", "research.Conversion", "research.Ownership", "research.Worlds", "research.Simulation", "research.Cost", "research.Workload", "research.Lookup", "research.Index", "research.IndexCost", "research.Context", "research.Congruence", "research.Sharing", "research.Usage", "research.Dependency", "research.Mixed", "research.LegacyCapture", "research.CapturePolicy", "research.Reuse", "research.ReuseBoundary", "research.Acquisition", "research.OpenHandoff", "research.StatefulAcquire", "research.LinkedAllocation", "research.Strategy", "research.Principles", "research.ClientTree", "research.ContractClient", "research.ContractSwap", "research.AbstractClient", "research.Composition", "research.LinearLink", "research.StateSwap", "research.K5", "research.K6", "research.K6Binding", "research.K6Handoff", "research.K6Branch", "research.K6Evidence", "research.K6Sigma", "research.K6Capability", "research.K6Library", "research.K70Borrow", "research.K70Rights", "research.K70Sharing", "research.K70Records", "research.K71", "research.K72", "research.K73", "research.K74", "research.K75", "research.K75Family", "research.Observation", "research.KripkePilot", "research.HeadMachine", "research.StoreBoundary", "research.Capabilities", "research.ConversionGate", "research.ConvertRules", "research.ConvertAgreement", "research.ConvertSimulation"]
 
 [[lean_lib]]
 name = "Candidate"
@@ -41,7 +41,7 @@ name = "K7"
 
 [[lean_lib]]
 name = "K7Tests"
-roots = ["Tests.K7", "Tests.K70", "Tests.K71", "Tests.K72", "Tests.K73", "Tests.K74"]
+roots = ["Tests.K7", "Tests.K70", "Tests.K71", "Tests.K72", "Tests.K73", "Tests.K74", "Tests.K75"]
 
 [[lean_exe]]
 name = "k7bench"
