@@ -71,12 +71,17 @@ def tests(name):
     return lib
 
 
-parts = ['import Tests.Architecture']
-for name, src in cases.items():
-    parts.extend([f'namespace Yuta.Probe{name}', 'open Expr', 'open Check (Position)',
-                  src, tests(name), f'end Yuta.Probe{name}'])
-with TemporaryDirectory() as temp:
-    path = Path(temp) / 'Variants.lean'
-    path.write_text('\n'.join(parts))
-    run(['lake', 'env', 'lean', str(path)], cwd=root, check=True)
-print('All isolated variants matched their expected successes and error categories.')
+def run_variants(module, variants, make_tests):
+    parts = [f'import {module}']
+    for name, src in variants.items():
+        parts.extend([f'namespace Yuta.Probe{name}', 'open Expr', 'open Check (Position)',
+                      src, make_tests(name), f'end Yuta.Probe{name}'])
+    with TemporaryDirectory() as temp:
+        path = Path(temp) / 'Variants.lean'
+        path.write_text('\n'.join(parts))
+        run(['lake', 'env', 'lean', str(path)], cwd=root, check=True)
+    print('All isolated variants matched their expected successes and error categories.')
+
+
+if __name__ == '__main__':
+    run_variants('Tests.Architecture', cases, tests)
