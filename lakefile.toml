@@ -11,14 +11,14 @@ roots = ["Tests.Binding", "Tests.Check", "Tests.Sigma", "Tests.Boundaries", "Tes
 # Independent experiments. Keep the production targets unchanged.
 [[lean_lib]]
 name = "PilotTests"
-roots = ["research.Pi", "research.Gates", "research.Conversion", "research.Ownership", "research.Worlds", "research.Simulation", "research.Cost", "research.Workload", "research.Lookup", "research.Index", "research.IndexCost", "research.Context", "research.ConversionGate", "research.ConvertRules", "research.ConvertAgreement", "research.ConvertSimulation"]
+roots = ["research.Pi", "research.Gates", "research.Conversion", "research.Ownership", "research.Worlds", "research.Simulation", "research.Cost", "research.Workload", "research.Lookup", "research.Index", "research.IndexCost", "research.Context", "research.Congruence", "research.ConversionGate", "research.ConvertRules", "research.ConvertAgreement", "research.ConvertSimulation"]
 
 [[lean_lib]]
 name = "Candidate"
 
 [[lean_lib]]
 name = "CandidateTests"
-roots = ["Tests.Candidate", "Tests.ProofSharing", "Tests.Ownership", "Tests.Simulation", "Tests.Elaborate", "Tests.ConvertPi", "Tests.ConvertSigma", "Tests.ConvertCheck", "Tests.Expressiveness", "Tests.Index", "Tests.Context"]
+roots = ["Tests.Candidate", "Tests.ProofSharing", "Tests.Ownership", "Tests.Simulation", "Tests.Elaborate", "Tests.ConvertPi", "Tests.ConvertSigma", "Tests.ConvertCheck", "Tests.Expressiveness", "Tests.Index", "Tests.Context", "Tests.Congruence"]
 
 [[lean_exe]]
 name = "r4bench"
