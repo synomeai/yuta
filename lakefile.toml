@@ -11,7 +11,7 @@ roots = ["Tests.Binding", "Tests.Check", "Tests.Sigma", "Tests.Boundaries", "Tes
 # Independent experiments. Keep the production targets unchanged.
 [[lean_lib]]
 name = "PilotTests"
-roots = ["research.Pi", "research.Gates", "research.Conversion", "research.Ownership", "research.Worlds", "research.Simulation", "research.Cost", "research.Workload", "research.Lookup", "research.Index", "research.IndexCost", "research.Context", "research.Congruence", "research.Sharing", "research.Usage", "research.Dependency", "research.Mixed", "research.LegacyCapture", "research.CapturePolicy", "research.Reuse", "research.ReuseBoundary", "research.Acquisition", "research.OpenHandoff", "research.StatefulAcquire", "research.StoreBoundary", "research.Capabilities", "research.ConversionGate", "research.ConvertRules", "research.ConvertAgreement", "research.ConvertSimulation"]
+roots = ["research.Pi", "research.Gates", "research.Conversion", "research.Ownership", "research.Worlds", "research.Simulation", "research.Cost", "research.Workload", "research.Lookup", "research.Index", "research.IndexCost", "research.Context", "research.Congruence", "research.Sharing", "research.Usage", "research.Dependency", "research.Mixed", "research.LegacyCapture", "research.CapturePolicy", "research.Reuse", "research.ReuseBoundary", "research.Acquisition", "research.OpenHandoff", "research.StatefulAcquire", "research.LinkedAllocation", "research.StoreBoundary", "research.Capabilities", "research.ConversionGate", "research.ConvertRules", "research.ConvertAgreement", "research.ConvertSimulation"]
 
 [[lean_lib]]
 name = "Candidate"
@@ -33,4 +33,4 @@ name = "K2"
 
 [[lean_lib]]
 name = "K2Tests"
-roots = ["Tests.K2", "Tests.K2Typing", "Tests.K2Resources", "Tests.K2Convert", "Tests.K2Adversarial", "Tests.K2CapturePolicy", "Tests.K3Boundaries", "Tests.K3Laws", "Tests.K4Reuse", "Tests.K4Acquisition", "Tests.K4Open", "Tests.K4Stateful"]
+roots = ["Tests.K2", "Tests.K2Typing", "Tests.K2Resources", "Tests.K2Convert", "Tests.K2Adversarial", "Tests.K2CapturePolicy", "Tests.K3Boundaries", "Tests.K3Laws", "Tests.K4Reuse", "Tests.K4Acquisition", "Tests.K4Open", "Tests.K4Stateful", "Tests.K4Outcome", "Tests.K3Head"]

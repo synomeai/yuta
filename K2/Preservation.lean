@@ -132,9 +132,9 @@ theorem projectBeta (b : Mode) (f : Plan (n+1)) (x : Plan n) :
         simp [emit,z]
     exact ⟨_,emitSub e w,rfl⟩
 
-theorem Flow.beta (h : Flow Γ (.app (.lam k b A body) x) d p)
-    (typed : Typed Γ (.app (.lam k b A body) x) B) (ok : OK (modes Γ) d) :
-    ∃ e q, Flow Γ (inst body x) e q ∧ OK (modes Γ) e ∧ Below e d ∧ Simulates b p q := by
+theorem Flow.betaFrame {frame : Demand n} (h : Flow Γ (.app (.lam k b A body) x) d p)
+    (typed : Typed Γ (.app (.lam k b A body) x) B) (ok : OK (modes Γ) (fun i => frame i + d i)) :
+    ∃ e q, Flow Γ (inst body x) e q ∧ OK (modes Γ) (fun i => frame i + e i) ∧ Below e d ∧ Simulates b p q := by
   cases typed with
   | app f path arg eq =>
     cases h with
@@ -146,12 +146,20 @@ theorem Flow.beta (h : Flow Γ (.app (.lam k b A body) x) d p)
         obtain ⟨_,rfl⟩ := same
         have w := fun b => plugImages (b := b) arg (eq.trans path.asJoin.components.1.symm)
         cases fn with
-        | lam term range _ =>
-          have result := term.subst (plugTransport (w _) fx (fun h => argumentDup h (consumptionUpper ok.2)))
+        | @lam _ _ _ _ _ v _ _ term range _ =>
+          simp only [combine,← Rig.aa] at ok
+          have framed : OK (modes Γ) (combine _ (fun i => frame i + outer v i) _) := ok
+          have result := term.subst (plugTransport (w _) fx (fun h => argumentDup h (consumptionUpper framed.2)))
           rw [plugAct] at result
-          refine ⟨_,_,result,combine_safe ok range,?_,projectBeta _ _ _⟩
+          refine ⟨_,_,result,by simpa only [Rig.aa,outer] using combine_safe framed range,?_,projectBeta _ _ _⟩
           intro i c
           exact addMono _ _ _ _ (Nat.le_refl _) (mulMono _ _ _ _ (range c).2 (Nat.le_refl _))
+
+theorem Flow.beta (h : Flow Γ (.app (.lam k b A body) x) d p)
+    (typed : Typed Γ (.app (.lam k b A body) x) B) (ok : OK (modes Γ) d) :
+    ∃ e q, Flow Γ (inst body x) e q ∧ OK (modes Γ) e ∧ Below e d ∧ Simulates b p q := by
+  simpa only [Rig.za] using h.betaFrame (frame := fun _ => 0) typed
+    (by simpa only [Rig.za] using ok)
 
 theorem Summary.beta (h : Summary Γ (.app (.lam k b A body) x) B d p) :
     ∃ U e q, Join U B ∧ Summary Γ (inst body x) U e q ∧ Below e d ∧ Simulates b p q ∧
