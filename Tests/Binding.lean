@@ -3,8 +3,8 @@ import Yuta
 namespace Tests.Binding
 open Yuta Yuta.Expr
 
-private def ghost : Binder := ⟨.erase, .unrestricted⟩
-private def lin : Binder := ⟨.exist, .linear⟩
+private def ghost : Binder := ⟨.erase, .unrestricted, {}⟩
+private def lin : Binder := ⟨.exist, .linear, {}⟩
 private def natTy := Expr.const "Nat"
 private def familyTy := pi .unrestricted ghost natTy (.sort (.type 0))
 

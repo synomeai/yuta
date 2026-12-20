@@ -21,10 +21,14 @@ def observation (b : Binder) := (readAtRuntime b, discard b)
 #guard result (check .run (lam token natTy (lam live natTy (.var 0)))
   (arr token natTy (arr live natTy natTy))) == some .usage
 
--- Exhaustive: these two observations distinguish all existing Binder values.
-theorem distinct_modes (x y : Binder) (h : observation x = observation y) : x = y := by
-  obtain ⟨p,u⟩ := x
-  obtain ⟨q,v⟩ := y
+-- Exhaustive: these two observations distinguish the four modes on ordinary values.
+theorem distinct_modes (x y : Binder) (hx : x.requires = {}) (hy : y.requires = {})
+    (h : observation x = observation y) : x = y := by
+  obtain ⟨p,u,r⟩ := x
+  obtain ⟨q,v,s⟩ := y
+  change r = _ at hx
+  change s = _ at hy
+  subst r s
   cases p <;> cases q <;> cases u <;> cases v <;> first | rfl | contradiction
 
 -- Same sort, same mode, same parameter type and result. Different closure capability.

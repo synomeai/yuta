@@ -17,11 +17,11 @@ def edit(s, before, after):
     return s.replace(before, after)
 
 
-facts = edit(base, '&& !reusable a then', '&& u != .prop && !reusable a then')
+facts = edit(base, 'b.usage == .unrestricted⟩', 'b.usage == .unrestricted && u != .prop⟩')
 # Negative control: incorrectly assume that an erased field can never
 # carry linear demand. This should admit a hidden affine/linear escape.
-unsafe = edit(facts, 'if b.usage == .unrestricted && !rx.uses.isEmpty then throw .capture\n    let ty',
-              'if b.phase != .erase && b.usage == .unrestricted && !rx.uses.isEmpty then throw .capture\n    let ty')
+unsafe = edit(facts, 'if b.usage == .unrestricted && !rx.uses.isEmpty then throw .capture\n    supply fuel c x b.requires\n    let ty',
+              'if b.phase != .erase && b.usage == .unrestricted && !rx.uses.isEmpty then throw .capture\n    supply fuel c x b.requires\n    let ty')
 
 def observe(condition):
     return edit(base, '  if b.usage == .linear &&\n      (p == .index',
@@ -61,7 +61,7 @@ def tests(name):
         ('check .run processValue processTy', 'ok'),
         ('check .run beforeRaw callerTy', 'ok' if nat else 'linearAccess'),
         ('check .run afterRaw callerTy', 'ok' if name == 'ObserveAny' else 'linearAccess'),
-        ('formation (specialize propositions)', 'ok'),
+        ('formation (specialize propositions)', 'phase'),
         ('formation (instantiate endo propositions)', 'phase'),
     ]
     print(name, len(checks), "checks", flush=True)

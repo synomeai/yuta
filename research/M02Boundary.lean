@@ -5,8 +5,8 @@ import Yuta
 namespace Research.M02
 open Yuta Yuta.Expr Yuta.Check
 
-def free : Binder := ⟨.exist, .unrestricted⟩
-def lin : Binder := ⟨.exist, .linear⟩
+def free : Binder := ⟨.exist, .unrestricted, {}⟩
+def lin : Binder := ⟨.exist, .linear, {}⟩
 def natTy := Expr.const "Nat"
 
 def arrows : Nat → Expr

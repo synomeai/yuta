@@ -83,22 +83,22 @@ def aliasNat := app (lam ghost (.sort (.type 0)) natTy) natTy
 #guard whnf 8 (sigma live lin natTy redexTy) == some (sigma live lin natTy redexTy)
 
 -- H15. Independently of the algorithm, what must a future type equality
--- preserve? Relate views with congruent Pi/Sigma and arbitrary *neutral*
+-- preserve? Relate views with congruent Pi/Sigma and equally constrained *neutral*
 -- leaves. A leaf equality must be justified by a separate conversion rule.
 -- This is a necessary interface invariant, NOT a type equality checker.
 inductive Neutral : Expr → Prop where
   | var : Neutral (.var i)
   | app : Neutral f → Neutral (.app f x)
 
+open Yuta.Typing
+
 inductive Aligned : Expr → Expr → Prop where
   | same : Aligned a a
-  | neutral : Neutral x → Neutral y → Aligned x y
+  | neutral : Neutral x → Neutral y → (∀ c, headEntry c x = headEntry c y) → Aligned x y
   | pi : Aligned a a' → Aligned t t' →
       Aligned (.pi k b a t) (.pi k b a' t')
   | sigma : Aligned a a' → Aligned t t' →
       Aligned (.sigma b s a t) (.sigma b s a' t')
-
-open Yuta.Typing
 
 private theorem neutral_opaque {x} (h : Neutral x) :
     ¬ Family x ∧ ¬ Reusable x := by
@@ -109,7 +109,7 @@ theorem aligned_policy {a b} (h : Aligned a b) :
     (Family a ↔ Family b) ∧ (Reusable a ↔ Reusable b) := by
   induction h with
   | same => exact ⟨Iff.rfl, Iff.rfl⟩
-  | neutral hx hy =>
+  | neutral hx hy _ =>
     obtain ⟨f, r⟩ := neutral_opaque hx
     obtain ⟨g, s⟩ := neutral_opaque hy
     simp [f, r, g, s]
@@ -120,9 +120,46 @@ theorem aligned_policy {a b} (h : Aligned a b) :
     refine ⟨Iff.rfl, ?_⟩
     constructor <;> intro h <;> cases h <;> exact .both (by assumption) (by assumption)
 
-theorem aligned_binder {a b} (h : Aligned a b) (param : Binder) (u : Universe) :
-    Admits param a u ↔ Admits param b u := by
-  simp only [Admits, (aligned_policy h).1, (aligned_policy h).2]
+private theorem same_head {c d : Context}
+    (e : ∀ i, headShape c (.var i) = headShape d (.var i)) (x : Expr) :
+    headShape c x = headShape d x := by
+  induction x with
+  | var i => exact e i
+  | app _ _ ih _ => exact ih
+  | _ => rfl
+
+private theorem shape_ctx (x : Expr) {c d : Context}
+    (e : ∀ i, headShape c (.var i) = headShape d (.var i)) :
+    valueShape c x = valueShape d x := by
+  induction x generalizing c d with
+  | pi k b a t _ ih =>
+    apply ih (c := (b,a)::c) (d := (b,a)::d)
+    intro i
+    cases i with
+    | zero => rfl
+    | succ i => exact e i
+  | _ => simp only [valueShape, same_head e]
+
+theorem aligned_conditions (h : Aligned a b) (c : Context) :
+    valueShape c a = valueShape c b ∧ assumed c a = assumed c b ∧
+    resultSort a = resultSort b := by
+  induction h generalizing c with
+  | same => simp
+  | neutral hx hy he =>
+    specialize he c
+    cases hx <;> cases hy <;> simp only [valueShape, resultSort, assumed, headShape, he, and_self]
+  | pi _ _ da ih =>
+    refine ⟨Eq.trans (ih _).1 (shape_ctx _ ?_), rfl, (ih c).2.2⟩
+    intro i
+    cases i with
+    | zero => simp [headShape,headEntry,(da c).2.2]
+    | succ => rfl
+  | sigma => exact ⟨rfl,rfl,rfl⟩
+
+theorem aligned_binder {a b} (h : Aligned a b) (c : Context) (param : Binder) (u : Universe) :
+    Admits c param a u ↔ Admits c param b u := by
+  obtain ⟨r,s,p⟩ := aligned_conditions h c
+  simp only [Admits, Allows, provider, r, s, p, (aligned_policy h).2]
 
 theorem aligned_argument {a b} (h : Aligned a b) (p q : Position) (param : Binder) :
     Argument p param a q ↔ Argument p param b q := by
@@ -145,11 +182,11 @@ def hide (t : Expr) := app (lam ghost natTy t) (.var 0)
 example : ¬ Aligned (arr live natTy natTy) (pi .linear live natTy natTy) := by
   intro h
   cases h with
-  | neutral h _ => cases h
+  | neutral h _ _ => cases h
 example : ¬ Aligned (sigma live lin natTy natTy) (sigma live token natTy natTy) := by
   intro h
   cases h with
-  | neutral h _ => cases h
+  | neutral h _ _ => cases h
 
 -- Short syntax with a longer head reduction. Formation of the source
 -- can succeed even when there is too little fuel to decide reuse.

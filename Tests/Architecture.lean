@@ -17,13 +17,13 @@ def idAt (s : Expr) := lam ghost s (lam token (.var 0) (.var 0))
 #guard ok (check .proof (idAt smallU) (abstractId smallU))
 
 -- Formation before and after specializing an execution binder with Prop.
--- Both Prop and Nat have type Type₀. This is a counterexample to unrestricted
--- type substitution for the *current* specialization rule.
+-- Both Prop and Nat have type Type₀. This is a regression for the original
+-- specialization counterexample. Both sides must reject Prop.
 def endo := arr lin (.var 0) (.var 1)
-def specialize (a : Expr) := app (lam ghost smallU endo) a
+def specialize (a : Expr) := app (lam dataParam smallU endo) a
 #guard ok (formation (specialize natTy))
 #guard ok (formation (instantiate endo natTy))
-#guard ok (formation (specialize propositions))
+#guard result (formation (specialize propositions)) == some .phase
 #guard result (formation (instantiate endo propositions)) == some .phase
 
 -- H17. Use an arbitrary mathematical assumption twice via a supplied lemma:
@@ -40,9 +40,10 @@ def discardFact := lam ghost propositions (lam ghost (.var 0) (lam live natTy (.
 -- H18. Compare an abstract proposition and an abstract small type as
 -- carriers for a capability. The two outputs are both linear.
 def copies (b : Binder) := sigma b b (.var 1) (.var 2)
-def copyTy (s : Expr) (input output : Binder) := arr ghost s
+def carrier (s : Expr) := if s == smallU then dataParam else ghost
+def copyTy (s : Expr) (input output : Binder) := arr (carrier s) s
   (arr input (.var 0) (copies output))
-def copyTerm (s : Expr) (input output : Binder) := lam ghost s
+def copyTerm (s : Expr) (input output : Binder) := lam (carrier s) s
   (lam input (.var 0) (pair (copies output) (.var 0) (.var 0)))
 def viaLemma := lam ghost propositions (lam token (.var 0)
   (app (app (copyTerm propositions ghost token) (.var 1)) (.var 0)))
@@ -69,8 +70,10 @@ def decode : Usage × Count → Option Binder
   | (.linear, .once) => some lin
   | (.unrestricted, .any) => some live
   | _ => none
-theorem roundTrip (b : Binder) : decode (code b) = some b := by
-  obtain ⟨p,u⟩ := b
+theorem roundTrip (b : Binder) (plain : b.requires = {}) : decode (code b) = some b := by
+  obtain ⟨p,u,r⟩ := b
+  change r = _ at plain
+  subst r
   cases p <;> cases u <;> rfl
 
 theorem runtime_insufficient :
@@ -136,31 +139,31 @@ theorem explicitCancel (n : Nat) :
 -- after instantiation as a reference oracle for this one-redex fragment.
 def phantom := natTy
 def keepsGhost := arr token (.var 0) (.var 1)
-def bodyOk (body a : Expr) :=
-  ok (formation (app (lam ghost smallU body) a)) &&
+def bodyOk (b : Binder) (body a : Expr) :=
+  ok (formation (app (lam b smallU body) a)) &&
   ok (formation (instantiate body a))
-#guard [endo, phantom, keepsGhost].all fun t => bodyOk t natTy
-#guard !bodyOk endo propositions
-#guard bodyOk phantom propositions
-#guard bodyOk keepsGhost propositions
+#guard bodyOk dataParam endo natTy && [phantom, keepsGhost].all fun t => bodyOk ghost t natTy
+#guard !bodyOk dataParam endo propositions
+#guard bodyOk ghost phantom propositions
+#guard bodyOk ghost keepsGhost propositions
 
 -- Explicitly consuming a linear ticket by invoking a supplied operation
 -- works for both commit and cancel. Without either operation it cannot
 -- silently be dropped. An issuer must supply the meaning of cancel.
 def action := arr token (.var 0) natTy
-def finish (which : Nat) := lam ghost smallU (lam live action
+def finish (which : Nat) := lam dataParam smallU (lam live action
   (lam live (rename Nat.succ action) (lam token (.var 2)
     (app (.var which) (.var 0)))))
-def finishTy := arr ghost smallU (arr live action
+def finishTy := arr dataParam smallU (arr live action
   (arr live (rename Nat.succ action) (arr token (.var 2) natTy)))
 #guard ok (check .run (finish 2) finishTy)
 #guard ok (check .run (finish 1) finishTy)
 
--- The abstract argument T is chosen by the caller. At this stage the
--- old representation gives no way to assume duplicability of unknown T.
+-- The abstract argument T is chosen by the caller. An unqualified T
+-- promises neither runtime use nor duplicability.
 def inType (t : Expr) := arr ghost smallU t
 def genericDupTy := inType (arr live (.var 0) (sigma lin lin (.var 1) (.var 2)))
-#guard result (formation genericDupTy) == some .reuse
+#guard result (formation genericDupTy) == some .phase
 
 -- H20. Under F, take, h the runtime expression take h consumes both
 -- linear inputs. The identity also mentions its argument as the index

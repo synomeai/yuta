@@ -7,10 +7,11 @@ private def result {α : Type} : Except Yuta.Check.Error α → Option Yuta.Chec
   | .ok _ => none
   | .error e => some e
 
-private def ghost : Binder := ⟨.erase, .unrestricted⟩
-private def token : Binder := ⟨.erase, .linear⟩
-private def lin : Binder := ⟨.exist, .linear⟩
-private def free : Binder := ⟨.exist, .unrestricted⟩
+private def dataParam : Binder := ⟨.erase, .unrestricted, { value := true }⟩
+private def ghost : Binder := ⟨.erase, .unrestricted, {}⟩
+private def token : Binder := ⟨.erase, .linear, {}⟩
+private def lin : Binder := ⟨.exist, .linear, {}⟩
+private def free : Binder := ⟨.exist, .unrestricted, {}⟩
 private def natTy := Expr.const "Nat"
 private def type0 := Expr.sort (.type 0)
 private def familyTy := pi .unrestricted ghost natTy type0
@@ -18,10 +19,10 @@ private def fn (a b : Expr) := pi .unrestricted free a b
 private def atIndex (f i : Nat) := app (.var f) (.var i)
 
 -- Π (F : Nat → Type₀) (n : Nat), F(n) ⊸ F(n)
-private def keepTy := pi .unrestricted ghost familyTy
+private def keepTy := pi .unrestricted dataParam familyTy
   (pi .unrestricted ghost natTy
     (pi .unrestricted lin (atIndex 1 0) (atIndex 2 1)))
-private def keep := lam ghost familyTy
+private def keep := lam dataParam familyTy
   (lam ghost natTy (lam lin (atIndex 1 0) (.var 0)))
 #guard (formation keepTy).toOption == some (.type 1)
 #guard result (check .run keep keepTy) == none
@@ -31,13 +32,13 @@ private def keep := lam ghost familyTy
 #guard result (formation (.const "Missing")) == some .unknown
 
 -- The two open indices n and m are distinct even when the family is opaque.
-private def mismatchTy := pi .unrestricted ghost familyTy
+private def mismatchTy := pi .unrestricted dataParam familyTy
   (pi .unrestricted ghost natTy (pi .unrestricted ghost natTy
     (pi .unrestricted lin (atIndex 2 1) (atIndex 3 1))))
-private def wrong := lam ghost familyTy (lam ghost natTy (lam ghost natTy
+private def wrong := lam dataParam familyTy (lam ghost natTy (lam ghost natTy
   (lam lin (atIndex 2 1) (.var 0))))
 #guard result (check .run wrong mismatchTy) == some .mismatch
-#guard result (formation (pi .unrestricted ghost familyTy
+#guard result (formation (pi .unrestricted dataParam familyTy
   (pi .unrestricted lin natTy (atIndex 1 0)))) == some .linearAccess
 #guard result (check .run (lam ghost natTy (.var 0))
   (pi .unrestricted ghost natTy natTy)) == some .erasedAccess
@@ -98,9 +99,9 @@ private def constNat := lam ghost natTy natTy
 private def specialized := pi .unrestricted ghost natTy
   (pi .unrestricted lin (app constNat (.var 0)) (app constNat (.var 1)))
 #guard result (check .run (app keep constNat) specialized) == none
-private def polyId := lam ghost type0 (lam lin (.var 0) (.var 0))
+private def polyId := lam dataParam type0 (lam lin (.var 0) (.var 0))
 #guard result (check .run (app polyId natTy) (pi .unrestricted lin natTy natTy)) == none
-#guard result (check .run polyId (pi .unrestricted ghost type0
+#guard result (check .run polyId (pi .unrestricted dataParam type0
   (pi .unrestricted lin (.var 0) (.var 1)))) == none
 #guard result (check .run (app polyId type0) (pi .unrestricted lin natTy natTy)) == some .mismatch
 

@@ -9,17 +9,18 @@ def result {α : Type} : Except Yuta.Check.Error α → Option Yuta.Check.Error
   | .error e => some e
 
 def natTy := Expr.const "Nat"
-def live : Binder := ⟨.exist, .unrestricted⟩
-def ghost : Binder := ⟨.erase, .unrestricted⟩
-def lin : Binder := ⟨.exist, .linear⟩
-def token : Binder := ⟨.erase, .linear⟩
+def live : Binder := ⟨.exist, .unrestricted, {}⟩
+def dataParam : Binder := ⟨.erase, .unrestricted, { value := true }⟩
+def ghost : Binder := ⟨.erase, .unrestricted, {}⟩
+def lin : Binder := ⟨.exist, .linear, {}⟩
+def token : Binder := ⟨.erase, .linear, {}⟩
 def arr := pi .unrestricted
 def family := arr ghost natTy (.sort (.type 0))
 def atN (f n : Nat) := app (.var f) (.var n)
 def pkg (f : Nat) (b : Binder := live) (s : Binder := lin) :=
   sigma b s natTy (atN (f+1) 0)
-def wrapTy (t : Expr) := arr ghost family t
-def wrap (x : Expr) := lam ghost family x
+def wrapTy (t : Expr) := arr dataParam family t
+def wrap (x : Expr) := lam dataParam family x
 
 -- A producer knows F, n and x : F(n), but not the eventual client.
 def storeTy (b s : Binder) := wrapTy (arr b natTy
@@ -98,10 +99,10 @@ def swap := lam lin two (unpack (.var 0) (pair two (.var 0) (.var 1)))
   unpack (.var 1) (app (.var 3) (.var 0))
 -- Stored CPS encoding. R : Type₀ is chosen later by the consumer.
 -- Both abstractions capture the payload, so both are one-shot.
-def church (f : Nat) := pi .linear ghost (.sort (.type 0))
+def church (f : Nat) := pi .linear dataParam (.sort (.type 0))
   (pi .linear lin (handler (f+1) live (.var 2)) (.var 1))
 def saveCps := wrap (lam live natTy (lam lin (atN 1 0)
-  (lam ghost (.sort (.type 0)) (lam lin (handler 3 live (.var 2))
+  (lam dataParam (.sort (.type 0)) (lam lin (handler 3 live (.var 2))
     (app (app (.var 0) (.var 3)) (.var 2))))))
 def saveCpsTy := wrapTy (arr live natTy (arr lin (atN 1 0) (church 2)))
 #guard result (check .run saveCps saveCpsTy) == none

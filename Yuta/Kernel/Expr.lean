@@ -17,9 +17,17 @@ inductive Usage where
   | unrestricted
   deriving Repr, DecidableEq
 
+/-- Conditions on the types supplied by a type or family parameter.
+    The parameter itself remains erased. -/
+structure Requirement where
+  value : Bool := false
+  share : Bool := false
+  deriving Repr, DecidableEq
+
 structure Binder where
   phase : Phase
   usage : Usage
+  requires : Requirement := {}
   deriving Repr, DecidableEq
 
 /-- Raw syntax. Variables count all intervening binders, including erased ones.
