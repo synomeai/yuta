@@ -1,4 +1,5 @@
 import Tests.K2Convert
+import research.LegacyCapture
 
 namespace Yuta.K2.Tests.Probes
 open Mixed Resources
@@ -13,18 +14,18 @@ def before : Term 0 :=
 def after : Term 0 :=
   .lam .many .ghostReuse U (.app (ignored .once) (.lam .many .reuse U (.var 1)))
 example : Step before after := .bodyLam (.arg .beta)
-#guard Conv.compile 8 .nil before == some rid
+#guard Legacy.compile 8 .nil before == some rid
 #guard (Conv.infer 8 .nil after).isSome
-#guard (Conv.scan 8 .nil after).isNone
-#guard (Conv.check 8 .nil after).isNone
+#guard (Legacy.scan 8 .nil after).isNone
+#guard (Legacy.check 8 .nil after).isNone
 
 def last : Term 0 := .lam .many .ghostReuse U (.lam .once .linear U (.var 0))
 example : Step after last := .bodyLam .beta
 example : Step before last := .bodyLam .beta
-#guard Conv.compile 8 .nil last == some rid
+#guard Legacy.compile 8 .nil last == some rid
 
 -- The failed intermediate check is not a normalization timeout.
-theorem noFlowAfter {v p} : ¬ Conv.Flow .nil after v p := by
+theorem noFlowAfter {v p} : ¬ Legacy.Flow .nil after v p := by
   intro h
   cases h with
   | lam inner _ _ =>
@@ -36,10 +37,10 @@ theorem noFlowAfter {v p} : ¬ Conv.Flow .nil after v p := by
         have impossible := (repeat_iff _ _).mp (cap rfl) 0 1
         rcases impossible with bad|bad <;> contradiction
 
-theorem lost : (∃ A p, Conv.Accepted .nil before A p) ∧ Step before after ∧
-    (∀ A p, ¬ Conv.Accepted .nil after A p) := by
-  obtain ⟨A,p,h,_⟩ := Conv.compileSound
-    (show Conv.compile 8 .nil before = some rid by rfl)
+theorem lost : (∃ A p, Legacy.Accepted .nil before A p) ∧ Step before after ∧
+    (∀ A p, ¬ Legacy.Accepted .nil after A p) := by
+  obtain ⟨A,p,h,_⟩ := Legacy.compileSound
+    (show Legacy.compile 8 .nil before = some rid by rfl)
   refine ⟨⟨A,p,h⟩,.bodyLam (.arg .beta),?_⟩
   intro B q ok
   obtain ⟨_,bad,_⟩ := ok.use
@@ -131,10 +132,11 @@ def left (c : Choice) := sample c (.app
 def right (c : Choice) := sample c (.lam c.returned .reuse U (.var 1))
 theorem sampledStep (c : Choice) : Step (left c) (right c) := .bodyLam (.arg .beta)
 
-def accepted (t : Term 0) := (Conv.check 12 .nil t).isSome
+-- Historical census. K2CapturePolicy reruns it with the current checker.
+def accepted (t : Term 0) := (Legacy.check 12 .nil t).isSome
 def losses := choices.filter fun c => accepted (left c) && !accepted (right c)
 def bothCompiled := choices.filter fun c =>
-  (Conv.compile 12 .nil (left c)).isSome && (Conv.compile 12 .nil (right c)).isSome
+  (Legacy.compile 12 .nil (left c)).isSome && (Legacy.compile 12 .nil (right c)).isSome
 
 def layersOf : Nat → List (List Calls)
   | 0 => [[]]
@@ -149,12 +151,12 @@ def stackOK (ks : List Calls) :=
     ((Conv.check 16 ticket h).isSome == expected)
 
 def rawDiff := bothCompiled.filter fun c =>
-  Conv.compile 12 .nil (left c) != Conv.compile 12 .nil (right c)
+  Legacy.compile 12 .nil (left c) != Legacy.compile 12 .nil (right c)
 
 -- Exercise the retained outer lambda with the same closed runtime argument.
 -- No equality claim for arbitrary inputs or unreduced code.
 def observe (t : Term 0) : Option (Conv.Code 0) := do
-  let f ← Conv.compile 12 .nil t
+  let f ← Legacy.compile 12 .nil t
   Conv.Code.run 8 (.app f rid)
 
 #guard choices.length == 256
@@ -169,8 +171,8 @@ def observe (t : Term 0) : Option (Conv.Code 0) := do
 #guard rawDiff.all fun c => observe (left c) == some rid && observe (right c) == some rid
 #guard bothCompiled.all fun c =>
   if c.slot == .reuse then observe (left c) == some rid && observe (right c) == some rid
-  else (Conv.compile 12 .nil (left c)).bind (Conv.Code.run 8) == some rid &&
-    (Conv.compile 12 .nil (right c)).bind (Conv.Code.run 8) == some rid
+  else (Legacy.compile 12 .nil (left c)).bind (Conv.Code.run 8) == some rid &&
+    (Legacy.compile 12 .nil (right c)).bind (Conv.Code.run 8) == some rid
 #guard stacks.length == 63 && stacks.all stackOK
 
 end Yuta.K2.Tests.Probes

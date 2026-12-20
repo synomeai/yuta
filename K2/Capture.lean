@@ -42,4 +42,22 @@ theorem noCapture {G : Env n} {v : Demand n} (p : Repeatable G v)
   rcases lin with h|h <;> rw [h] <;>
     rcases (show c = 0 ∨ c = 1 by omega) with rfl|rfl <;> decide
 
+-- Local duplicability. The original two-channel demand is never masked.
+def Dup (G : Env n) (v : Demand n) :=
+  ∀ i, (hi (G i)).get 0 = .many ∨ (v i).get 0 = 0
+
+instance (G : Env n) (v : Demand n) : Decidable (Dup G v) := by unfold Dup; infer_instance
+
+variable {G : Env n} {v : Demand n}
+
+theorem Dup.zero (h : Dup G v) (i : Fin n) (lin : G i = .linear ∨ G i = .erased) :
+    v i = 0 := by
+  have z := (h i).resolve_left (by rcases lin with e|e <;> rw [e] <;> decide)
+  apply Grade.ext
+  intro c
+  have ord := (v i).ordered 0 c (by omega)
+  rw [z] at ord
+  generalize (v i).get c = x at *
+  cases x <;> first | rfl | contradiction
+
 end Yuta.Mixed

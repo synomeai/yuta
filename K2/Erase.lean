@@ -84,15 +84,9 @@ theorem Accepted.noninterference {A : Term n} (h : Accepted Γ t A p) (ρ τ : L
   apply flow.agree
   intro i ne
   apply same
-  have bound := upper i 1
-  simp only [Function.comp_apply] at bound
-  generalize modes Γ i = b at *
-  cases b <;> first | rfl | skip
-  all_goals
-    have z := Nat.eq_zero_of_le_zero (show _ ≤ 0 from bound)
-    revert ne
-    generalize (d i).get 1 = x at *
-    cases x <;> first | contradiction | exact fun h => (h rfl).elim
+  cases e : live (modes Γ i) with
+  | true => rfl
+  | false => exact False.elim (ne (visibleUpper upper i e))
 
 def compile (fuel : Nat) (Γ : Ctx n) (t : Term n) : Option (Code (width Γ)) := do
   let (_,p) ← check fuel Γ t

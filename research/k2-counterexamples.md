@@ -1,6 +1,6 @@
 # K3 前の反例探索　消去されるクロージャと β 簡約
 
-現行 K2 の閉じた項で、Conv.Accepted が一段の Step で失われる。型は推論できるが、資源使用の証拠 Flow を構成できなくなる。[検証コード](../Tests/K2Adversarial.lean) の lost と noFlowAfter で証明した。その後の[修正候補の比較](capture-policy.md) は独立模型で行った。
+K2e の閉じた項で、Conv.Accepted が一段の Step で失われる。型は推論できるが、資源使用の証拠 Flow を構成できなくなる。[検証コード](../Tests/K2Adversarial.lean) の lost と noFlowAfter で証明した。[修正候補の比較](capture-policy.md) を経て K2f で解消済み。以下は旧規則の記録で、現在は Legacy 名前空間で再現する。
 
 ## 同じ式をどこから簡約するか
 

@@ -42,7 +42,7 @@ inductive Uses : {n : Nat} → Ctx n → Term n → Demand n → Prop where
   | pi : Uses Γ (.pi k b A B) (fun _ => 0)
   | var (i) : Uses Γ (.var i) (basis i)
   | lam : Uses (.bind Γ b A) t v → Within b (v 0) →
-      (k = .many → Repeatable (modes Γ) (outer v)) →
+      (k = .many → Dup (modes Γ) (outer v)) →
       Uses Γ (.lam k b A t) (outer v)
   | app : Has Γ f (.pi k b A B) → Uses Γ f u → Uses Γ x v →
       Uses Γ (.app f x) (combine b u v)
@@ -56,7 +56,7 @@ def measure {n : Nat} (Γ : Ctx n) : Term n → Option (Demand n)
     match measure (.bind Γ b A) t with
     | none => none
     | some v =>
-      if Within b (v 0) ∧ (k = .many → Free (modes Γ) (outer v)) then some (outer v)
+      if Within b (v 0) ∧ (k = .many → Dup (modes Γ) (outer v)) then some (outer v)
       else none
   | .app f x =>
     match infer Γ f, measure Γ f, measure Γ x with
@@ -68,8 +68,7 @@ theorem Uses.complete (p : Uses Γ t d) : measure Γ t = some d := by
   | univ | pi | var => rfl
   | lam _ w cap ih =>
     simp only [measure,ih]
-    have ok := fun h => (repeat_iff _ _).mp (cap h)
-    simp [w]; exact ok
+    simp [w]; exact cap
   | app h _ _ a x => simp [measure,K2.complete h,a,x]
 
 theorem measureSound (e : measure Γ t = some d) : Uses Γ t d := by
@@ -83,7 +82,7 @@ theorem measureSound (e : measure Γ t = some d) : Uses Γ t d := by
     split at e <;> try contradiction
     rename_i ok
     cases e
-    exact .lam (ih ‹_›) ok.1 (fun h => (repeat_iff _ _).mpr (ok.2 h))
+    exact .lam (ih ‹_›) ok.1 ok.2
   | app _ _ a x =>
     rw [measure] at e
     split at e <;> try contradiction
@@ -119,7 +118,7 @@ theorem reusable_no_capture {a : Term n} {body : Term (n+1)}
     (p : Uses Γ (.lam .many b a body) d) (i : Fin n)
     (h : modes Γ i = .linear ∨ modes Γ i = .erased) : d i = 0 := by
   cases p with
-  | lam _ _ cap => exact noCapture (cap rfl) i h
+  | lam _ _ cap => exact (cap rfl).zero i h
 
 theorem Within.exact {b : Mode} {q : D} (w : Within b q)
     (lin : b = .linear ∨ b = .erased) : q = lo b := by
@@ -173,5 +172,64 @@ theorem combine_safe {G : Env n} {u v : Demand n} {b : Mode} {q : D}
       (ok.1 i c) ((hi (G i)).get c) (ok.2 i c)
       (by rcases (show c = 0 ∨ c = 1 by omega) with rfl|rfl <;> cases G i <;> decide)
   exact ⟨fun i c => (h i c).1, fun i c => (h i c).2⟩
+
+variable {G : Env n} {v : Demand n}
+
+-- Unlike runtime visibility, consumption bounds descend into erased arguments.
+def ConsumptionOK (G : Env n) (v : Demand n) :=
+  ∀ i, rank ((v i).get 0) ≤ rank ((hi (G i)).get 0)
+
+theorem consumptionUpper (h : Below v (hi ∘ G)) : ConsumptionOK G v :=
+  fun i => h i 0
+
+theorem consumptionBody {b : Mode} {w : Demand (n+1)}
+    (h : ConsumptionOK G (outer w)) (arg : Within b (w 0)) :
+    ConsumptionOK (extendEnv b G) w := by
+  intro i
+  cases i using Fin.cases with
+  | zero => exact (arg 0).2
+  | succ j => exact h j
+
+theorem consumptionApp {b : Mode} {u : Demand n} (h : ConsumptionOK G (combine b u v)) :
+    ConsumptionOK G u ∧ ConsumptionOK G v := by
+  have parts (i : Fin n) :
+      rank ((u i).get 0) ≤ rank ((hi (G i)).get 0) ∧
+      rank ((v i).get 0) ≤ rank ((hi (G i)).get 0) := by
+    have a : rank ((u i).get 0 + (hi b).get 0 * (v i).get 0) ≤ rank ((hi (G i)).get 0) := h i
+    have mono (x y : Q) :
+        rank x ≤ rank (x + (hi b).get 0 * y) ∧ rank y ≤ rank (x + (hi b).get 0 * y) := by
+      cases b <;> cases x <;> cases y <;> decide
+    exact ⟨Nat.le_trans (mono _ _).1 a,Nat.le_trans (mono _ _).2 a⟩
+  exact ⟨fun i => (parts i).1,fun i => (parts i).2⟩
+
+-- If a parameter can be repeated, a well-budgeted application cannot
+-- supply an argument consuming a linear slot. This uses consumption only.
+theorem argumentDup {u : Demand n} {b : Mode} (many : (hi b).get 0 = .many)
+    (h : ConsumptionOK G (combine b u v)) : Dup G v := by
+  intro i
+  have a : rank ((u i).get 0 + (hi b).get 0 * (v i).get 0) ≤ rank ((hi (G i)).get 0) := h i
+  rw [many] at a
+  generalize (u i).get 0 = x at *
+  generalize (v i).get 0 = y at *
+  generalize (hi (G i)).get 0 = z at *
+  cases x <;> cases y <;> cases z <;> first | decide | contradiction
+
+-- Substituting into a reusable closure: either the bound variable was
+-- linear and cannot be captured, or its image must be duplicable.
+theorem captureSub {u : Demand (n+1)} {b : Mode}
+    (h : Dup (extendEnv b G) u) (image : (hi b).get 0 = .many → Dup G v) :
+    Dup G (fun i => u i.succ + u 0 * v i) := by
+  intro i
+  rcases h i.succ with free|zero
+  · exact .inl free
+  · rcases h 0 with many|absent
+    · rcases image many i with allow|z
+      · exact .inl allow
+      · right
+        change (u i.succ).get 0 + (u 0).get 0 * (v i).get 0 = 0
+        rw [zero,z,Rig.mc _ 0,Rig.zm,Rig.za]
+    · right
+      change (u i.succ).get 0 + (u 0).get 0 * (v i).get 0 = 0
+      rw [zero,absent,Rig.zm,Rig.za]
 
 end Yuta.K2

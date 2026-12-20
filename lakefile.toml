@@ -11,7 +11,7 @@ roots = ["Tests.Binding", "Tests.Check", "Tests.Sigma", "Tests.Boundaries", "Tes
 # Independent experiments. Keep the production targets unchanged.
 [[lean_lib]]
 name = "PilotTests"
-roots = ["research.Pi", "research.Gates", "research.Conversion", "research.Ownership", "research.Worlds", "research.Simulation", "research.Cost", "research.Workload", "research.Lookup", "research.Index", "research.IndexCost", "research.Context", "research.Congruence", "research.Sharing", "research.Usage", "research.Dependency", "research.Mixed", "research.CapturePolicy", "research.Reuse", "research.StoreBoundary", "research.Capabilities", "research.ConversionGate", "research.ConvertRules", "research.ConvertAgreement", "research.ConvertSimulation"]
+roots = ["research.Pi", "research.Gates", "research.Conversion", "research.Ownership", "research.Worlds", "research.Simulation", "research.Cost", "research.Workload", "research.Lookup", "research.Index", "research.IndexCost", "research.Context", "research.Congruence", "research.Sharing", "research.Usage", "research.Dependency", "research.Mixed", "research.LegacyCapture", "research.CapturePolicy", "research.Reuse", "research.StoreBoundary", "research.Capabilities", "research.ConversionGate", "research.ConvertRules", "research.ConvertAgreement", "research.ConvertSimulation"]
 
 [[lean_lib]]
 name = "Candidate"
