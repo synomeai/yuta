@@ -30,3 +30,4 @@ lake build
 - [H06〜H10](research/post-sigma.md) に、依存対を加えた後の検査結果と簡約の反例をまとめています。
 - [H11〜H15](research/contracts.md) で、呼び出し契約の制限と型の簡約を比較しました。
 - [三軸の再検討](research/axes.md) で、ソートと束縛の役割、抽象命題を再利用する際の課題を整理しました。
+- [H16〜H21](research/architecture.md) と [次の設計案](docs/contracts.md) で、抽象型の具体化、事実と権限の区別、線形な値への依存を扱っています。
