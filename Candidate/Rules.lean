@@ -68,11 +68,13 @@ theorem Head.sub (s : Head t x) (σ : Sub) : Head (subst σ t) (subst σ x) := b
   | beta => rw [subst_instantiate]; exact .beta
   | left _ ih => exact .left ih
 
--- Only a type or a family returning a type can publish guarantees.
-inductive Provider : Expr → Prop where
-  | type : Provider (.sort (.type i))
-  | fn : Provider t → Provider (.pi k b a t)
-  | expand : Head (.app f x) z → Provider z → Provider (.app f x)
+-- The flag says whether the client requires runtime representation.
+-- A proposition or predicate may publish share, never value.
+inductive Provider (runtime : Bool) : Expr → Prop where
+  | type : Provider runtime (.sort (.type i))
+  | prop : runtime = false → Provider runtime (.sort .prop)
+  | fn : Provider runtime t → Provider runtime (.pi k b a t)
+  | expand : Head (.app f x) z → Provider runtime z → Provider runtime (.app f x)
 
 -- Shape evidence is always paired with typing at the use site.
 -- For families the guarantee concerns every result, not the closure.
@@ -96,8 +98,8 @@ theorem empty {b : Binder} {x : Expr} {g : Ctx} (h : b.requires = {}) : Supply g
   cases c <;> simp [asks,h] at hc
 
 structure Allowed (g : Ctx) (b : Binder) (a : Expr) (u : Universe) : Prop where
-  basic : b.requires = {} ∨ (b.phase = .erase ∧ Provider a)
-  copy : b.usage = .unrestricted → u ≠ .prop → Fact g .share a
+  basic : b.requires = {} ∨ (b.phase = .erase ∧ Provider b.requires.value a)
+  copy : b.usage = .unrestricted → Fact g .share a
   repr : b.phase = .exist → u ≠ .prop ∧ Fact g .value a
 
 def level : Universe → Nat
@@ -155,15 +157,17 @@ def Complete (g : Ctx) (d : Bag) := d.Perm (budget g)
 variable {g h : Ctx} {e a : Expr} {d : Bag} {b : Binder} {u : Universe}
   {ρ : Ren} {σ : Sub} {m : Nat → Bag}
 
-theorem Provider.ren (v : Provider a) : Provider (rename ρ a) := by
+theorem Provider.ren (v : Provider runtime a) : Provider runtime (rename ρ a) := by
   induction v generalizing ρ with
   | type => exact .type
+  | prop h => exact .prop h
   | fn _ ih => exact .fn ih
   | expand s _ ih => exact .expand (s.ren ρ) ih
 
-theorem Provider.sub (v : Provider a) : Provider (subst σ a) := by
+theorem Provider.sub (v : Provider runtime a) : Provider runtime (subst σ a) := by
   induction v generalizing σ with
   | type => exact .type
+  | prop h => exact .prop h
   | fn _ ih => exact .fn ih
   | expand s _ ih => exact .expand (s.sub σ) ih
 
@@ -198,7 +202,7 @@ theorem Fact.ren (v : Fact g c a) (p : RenOK g h ρ) : Fact h c (rename ρ a) :=
 
 theorem Allowed.ren (v : Allowed g b a u) (p : RenOK g h ρ) :
     Allowed h b (rename ρ a) u :=
-  ⟨v.basic.imp_right (fun q => ⟨q.1,q.2.ren⟩), fun l n => (v.copy l n).ren p,
+  ⟨v.basic.imp_right (fun q => ⟨q.1,q.2.ren⟩), fun l => (v.copy l).ren p,
    fun l => ⟨(v.repr l).1, (v.repr l).2.ren p⟩⟩
 
 theorem map_inside (ρ : Ren) (b : Binder) (d : Bag) :
@@ -284,7 +288,7 @@ theorem Fact.sub (v : Fact g c a) (p : SubOK g h σ m) : Fact h c (subst σ a) :
 
 theorem Allowed.sub (v : Allowed g b a u) (p : SubOK g h σ m) :
     Allowed h b (subst σ a) u :=
-  ⟨v.basic.imp_right (fun q => ⟨q.1,q.2.sub⟩), fun l n => (v.copy l n).sub p,
+  ⟨v.basic.imp_right (fun q => ⟨q.1,q.2.sub⟩), fun l => (v.copy l).sub p,
    fun l => ⟨(v.repr l).1, (v.repr l).2.sub p⟩⟩
 
 theorem extend_inside (b : Binder) (d : Bag) (m : Nat → Bag) :
@@ -452,4 +456,46 @@ theorem Fact.head (s : Head a y) (q : Has g a t d) : Fact g c a ↔ Fact g c y :
     | atIndex f => exact .atIndex ((ih fn).mp f)
     | expand step w => rw [step.unique (.left h)] at w; exact w
 
+variable {s : Binder}
+
+/-- The sort matters for runtime eligibility. Sharing has one rule. -/
+theorem basicAllowed (plain : b.requires = {}) :
+    Allowed g b a u ↔
+      (b.usage = .unrestricted → Fact g .share a) ∧
+      (b.phase = .exist → u ≠ .prop ∧ Fact g .value a) :=
+  ⟨fun ok => ⟨ok.copy,ok.repr⟩, fun h => ⟨.inl plain,h.1,h.2⟩⟩
+
+/-- Free binders must be justified before and after abstract specialization,
+    even if the argument is erased and the type is a proposition. -/
+theorem Allowed.sharedAfter (ok : Allowed g b a u) (free : b.usage = .unrestricted)
+    (p : SubOK g h σ m) : Fact h .share (subst σ a) :=
+  (ok.sub p).copy free
+
+theorem Allowed.onceLinear (ok : Allowed g b (.pi .linear s a t) u) :
+    b.usage = .linear := by
+  cases w : b.usage with
+  | linear => rfl
+  | unrestricted => cases ok.copy w
+
+theorem Allowed.proofErased (ok : Allowed g b a .prop) : b.phase = .erase := by
+  cases w : b.phase with
+  | erase => rfl
+  | exist => exact False.elim ((ok.repr w).1 rfl)
+
+/-- The context itself cannot introduce a free one-shot assumption. -/
+theorem Slot.allowed (wf : Well g) (v : Slot g i b a) : ∃ u, Allowed g b a u := by
+  induction v with
+  | here =>
+    cases wf with
+    | bind _ _ ok => exact ⟨_,ok.ren (ρ := Nat.succ) (fun q => .there q)⟩
+  | there _ ih =>
+    cases wf with
+    | bind prior _ _ =>
+      obtain ⟨_,ok⟩ := ih prior
+      exact ⟨_,ok.ren (ρ := Nat.succ) (fun q => .there q)⟩
+
+theorem Slot.onceLinear (wf : Well g) (v : Slot g i b (.pi .linear s a t)) :
+    b.usage = .linear := by
+  obtain ⟨_,ok⟩ := v.allowed wf
+  exact ok.onceLinear
 end Yuta.Pilot

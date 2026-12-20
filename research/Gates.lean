@@ -9,7 +9,7 @@ open Expr Examples
 def wrapped := app (lam idx U (.var 0)) n
 theorem typedWrapped : Accept [] wrapped U := by
   have ok : Allowed [] idx U (.type 1) :=
-    ⟨.inl rfl,fun _ _ => .sort,by intro h; contradiction⟩
+    ⟨.inl rfl,fun _ => .sort,by intro h; contradiction⟩
   have f : Has [] (lam idx U (.var 0)) (pi .unrestricted idx U U) [] :=
     Has.lam .sort ok .sort (Has.var .here) (fun _ => rfl)
   exact ⟨.nil,[],Has.app f .nat (fun _ => rfl) (empty rfl),.refl _⟩
@@ -80,7 +80,7 @@ theorem repaired (k : Cap) : Seen [] k wrapped := ⟨n,.step .beta .refl,.nat⟩
 -- A root-only strategy misses a redex in the codomain.
 theorem underPiTyped : Accept [] (.pi .unrestricted live n wrapped) U := by
   have ok : Allowed [(live,n)] idx U (.type 1) :=
-    ⟨.inl rfl,fun _ _ => .sort,by intro h; contradiction⟩
+    ⟨.inl rfl,fun _ => .sort,by intro h; contradiction⟩
   have f : Has [(live,n)] (lam idx U (.var 0)) (pi .unrestricted idx U U) [] :=
     Has.lam .sort ok .sort (Has.var .here) (fun _ => rfl)
   have ret : Has [(live,n)] wrapped U [] :=
@@ -109,8 +109,8 @@ theorem axes (p : Phase) (k : Usage) :
     useAs g a p k ↔
       (p = .exist → Fact g .value a) ∧ (k = .unrestricted → Fact g .share a) := by
   constructor
-  · exact fun h => ⟨fun hp => (h.repr hp).2,fun hk => h.copy hk (by decide)⟩
-  · exact fun h => ⟨.inl rfl,fun hk _ => h.2 hk,fun hp => ⟨by decide,h.1 hp⟩⟩
+  · exact fun h => ⟨fun hp => (h.repr hp).2,fun hk => h.copy hk⟩
+  · exact fun h => ⟨.inl rfl,fun hk => h.2 hk,fun hp => ⟨by decide,h.1 hp⟩⟩
 
 theorem independent : (Fact [] .value once ∧ ¬ Fact [] .share once) ∧
     (Fact [] .share (.sort .prop) ∧ ¬ Fact [] .value (.sort .prop)) := by

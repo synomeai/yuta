@@ -17,9 +17,9 @@ def ident := lam live n (.var 0)
 theorem linOK : Allowed g lin n (.type 0) :=
   ⟨.inl rfl, by intro h; contradiction, fun _ => ⟨by decide, .nat⟩⟩
 theorem liveOK : Allowed g live n (.type 0) :=
-  ⟨.inl rfl, fun _ _ => .nat, fun _ => ⟨by decide, .nat⟩⟩
+  ⟨.inl rfl, fun _ => .nat, fun _ => ⟨by decide, .nat⟩⟩
 theorem manyOK : Allowed g live many (.type 0) :=
-  ⟨.inl rfl, fun _ _ => .fn, fun _ => ⟨by decide, .result .nat⟩⟩
+  ⟨.inl rfl, fun _ => .fn, fun _ => ⟨by decide, .result .nat⟩⟩
 theorem manyTy : Has g many U [] := Has.pi .nat liveOK .nat
 theorem identity : Has g ident many [] :=
   Has.lam .nat liveOK .nat (Has.var .here) (fun _ => rfl)
@@ -31,9 +31,9 @@ def fam := pi .unrestricted idx L U
 def env : Ctx := [(idx,fam)]
 theorem lTy : Has g L U [] := Has.pi .nat linOK .nat
 theorem lOK : Allowed g idx L (.type 0) :=
-  ⟨.inl rfl, fun _ _ => .fn, by intro h; contradiction⟩
+  ⟨.inl rfl, fun _ => .fn, by intro h; contradiction⟩
 theorem envOK : Well env :=
-  .bind .nil (.pi lTy lOK .sort) ⟨.inl rfl, fun _ _ => .fn, by intro h; contradiction⟩
+  .bind .nil (.pi lTy lOK .sort) ⟨.inl rfl, fun _ => .fn, by intro h; contradiction⟩
 theorem index_before : Accept env (app (lam idx L (app (.var 1) (.var 0))) idL) U := by
   have f : Has ((idx,L)::env) (.var 1) fam [] := Has.var (.there .here)
   have y : Has ((idx,L)::env) (.var 0) L [] := Has.var .here
@@ -50,7 +50,7 @@ def poly := lam idx U (lam ghost (.var 0) (.var 0))
 def cod := pi .unrestricted ghost (.var 0) (.var 1)
 theorem spec_before : Accept [] (app poly n) (pi .unrestricted ghost n n) := by
   have ok : Allowed [] idx U (.type 1) :=
-    ⟨.inl rfl, fun _ _ => .sort, by intro h; contradiction⟩
+    ⟨.inl rfl, fun _ => .sort, by intro h; contradiction⟩
   have z : Allowed [(idx,U)] ghost (.var 0) (.type 0) :=
     ⟨.inl rfl, by intro h; contradiction, by intro h; contradiction⟩
   have A : Has [(idx,U)] (.var 0) U [] := Has.var .here
@@ -114,14 +114,14 @@ theorem cannot_reuse_capture : ¬ Accept resource (lam live n (.var 1)) many := 
   exact cannot_drop all
 
 -- A proof of P → P under an abstract proposition P.
-theorem proofId : Accept [(idx,.sort .prop)] (lam idx (.var 0) (.var 0))
-    (pi .unrestricted idx (.var 0) (.var 1)) := by
+theorem proofId : Accept [(idx,.sort .prop)] (lam ghost (.var 0) (.var 0))
+    (pi .unrestricted ghost (.var 0) (.var 1)) := by
   have p : Has [(idx,.sort .prop)] (.var 0) (.sort .prop) [] := Has.var .here
-  have q : Has [(idx,.var 0),(idx,.sort .prop)] (.var 1) (.sort .prop) [] :=
+  have q : Has [(ghost,.var 0),(idx,.sort .prop)] (.var 1) (.sort .prop) [] :=
     Has.var (.there .here)
-  have ok : Allowed [(idx,.sort .prop)] idx (.var 0) .prop :=
-    ⟨.inl rfl, fun _ h => (h rfl).elim, by intro h; contradiction⟩
-  exact ⟨.bind .nil .sort ⟨.inl rfl, fun _ _ => .sort, by intro h; contradiction⟩,
+  have ok : Allowed [(idx,.sort .prop)] ghost (.var 0) .prop :=
+    ⟨.inl rfl, by intro h; contradiction, by intro h; contradiction⟩
+  exact ⟨.bind .nil .sort ⟨.inl rfl, fun _ => .sort, by intro h; contradiction⟩,
     [], Has.lam p ok q (Has.var .here) (fun _ => rfl), .refl _⟩
 
 
@@ -133,9 +133,9 @@ def familyTy := pi .unrestricted idx n U
 def constant (a : Expr) := lam idx n a
 
 theorem dataOK : Allowed g dataArg U (.type 1) :=
-  ⟨.inr ⟨rfl,.type⟩, fun _ _ => .sort, by intro h; contradiction⟩
+  ⟨.inr ⟨rfl,.type⟩, fun _ => .sort, by intro h; contradiction⟩
 theorem bothOK : Allowed g both U (.type 1) :=
-  ⟨.inr ⟨rfl,.type⟩, fun _ _ => .sort, by intro h; contradiction⟩
+  ⟨.inr ⟨rfl,.type⟩, fun _ => .sort, by intro h; contradiction⟩
 theorem onceTy : Has g once U [] := Has.pi .nat liveOK .nat
 theorem onceValue : Supply g dataArg once := by
   intro c w
@@ -152,10 +152,10 @@ theorem onceNotShared : ¬ Supply g both once := by
 theorem abstractLinear : Allowed [(dataArg,U)] lin (.var 0) (.type 0) :=
   ⟨.inl rfl, by intro h; contradiction, fun _ => ⟨by decide,.param .here rfl⟩⟩
 theorem abstractFree : Allowed [(both,U)] live (.var 0) (.type 0) :=
-  ⟨.inl rfl, fun _ _ => .param .here rfl, fun _ => ⟨by decide,.param .here rfl⟩⟩
+  ⟨.inl rfl, fun _ => .param .here rfl, fun _ => ⟨by decide,.param .here rfl⟩⟩
 theorem noBorrow : ¬ Allowed [(dataArg,U),(both,U)] live (.var 0) (.type 0) := by
   intro p
-  cases p.copy rfl (by decide) with
+  cases p.copy rfl with
   | param s w => cases s; contradiction
 
 def client := lam dataArg U (lam lin (.var 0) (.var 0))
@@ -176,9 +176,9 @@ theorem useNat : Accept [] (lam lin n (.var 0)) (pi .unrestricted lin n n) :=
   specialize (a := n) .nat (fun _ _ => .nat)
 
 theorem indexOK : Allowed g idx n (.type 0) :=
-  ⟨.inl rfl,fun _ _ => .nat,by intro h; contradiction⟩
+  ⟨.inl rfl,fun _ => .nat,by intro h; contradiction⟩
 theorem familyOK : Allowed g both familyTy (.type 1) :=
-  ⟨.inr ⟨rfl,.fn .type⟩, fun _ _ => .fn, by intro h; contradiction⟩
+  ⟨.inr ⟨rfl,.fn .type⟩, fun _ => .fn, by intro h; contradiction⟩
 theorem reusableProvider : Has [] (constant once) familyTy [] :=
   Has.lam .nat indexOK .sort onceTy (fun _ => rfl)
 theorem familyValue : Supply [] dataArg (constant once) :=
@@ -203,7 +203,7 @@ theorem fieldTy : Has inputs field U [] := by
   have i : Has inputs (.var 0) n [] := Has.var .here
   exact Has.app f i (fun _ => rfl) (empty rfl)
 theorem fieldAllowed : Allowed inputs live field (.type 0) :=
-  ⟨.inl rfl,fun _ _ => .atIndex (.param (.there .here) rfl),
+  ⟨.inl rfl,fun _ => .atIndex (.param (.there .here) rfl),
    fun _ => ⟨by decide,.atIndex (.param (.there .here) rfl)⟩⟩
 theorem fieldWell : Well ((live,field)::inputs) :=
   .bind (.bind (.bind .nil (.pi .nat indexOK .sort) familyOK) .nat indexOK)
@@ -224,7 +224,7 @@ theorem specializedField : Allowed [(idx,n)] live (app natFamily (.var 0)) (.typ
 theorem specializedTy : Has [(idx,n)] (app natFamily (.var 0)) U [] :=
   fieldTy.sub familySub
 theorem reducedField : Fact [(idx,n)] .share n :=
-  Fact.beta (specializedField.copy rfl (by decide)) specializedTy
+  Fact.beta (specializedField.copy rfl) specializedTy
 
 -- Sharing a sort does not give a runtime representation.
 def shareOnly : Binder := { idx with requires := ⟨false,true⟩ }

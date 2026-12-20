@@ -27,15 +27,17 @@ def reduce : (e : Expr) → Option {z // Head e z}
     return ⟨.app z.val x,.left z.property⟩
   | _ => none
 
-def provider : Nat → (a : Expr) → Except Error (Cert (Provider a))
+def provider (runtime : Bool) : Nat → (a : Expr) → Except Error (Cert (Provider runtime a))
   | 0, _ => .error .exhausted
   | _+1, .sort (.type _) => .ok ⟨.type⟩
+  | _+1, .sort .prop =>
+    if h : runtime = false then .ok ⟨.prop h⟩ else .error .provider
   | k+1, .pi _ _ _ t => do
-    let h ← provider k t
+    let h ← provider runtime k t
     return ⟨.fn h.down⟩
   | k+1, .app f x => do
     let some z := reduce (.app f x) | throw .provider
-    let h ← provider k z.val
+    let h ← provider runtime k z.val
     return ⟨.expand z.property h.down⟩
   | _+1, _ => .error .provider
 
@@ -84,15 +86,15 @@ def allowed (fuel : Nat) (g : Ctx) (b : Binder) (a : Expr) (u : Universe) :
     Except Error (Cert (Allowed g b a u)) := do
   let basic ← whenNeeded (P := b.requires ≠ {}) fun _ => do
     if h : b.phase = .erase then
-      let p ← provider fuel a
+      let p ← provider b.requires.value fuel a
       pure (Cert.mk (And.intro h p.down))
     else throw .provider
-  let copy ← whenNeeded (P := b.usage = .unrestricted ∧ u ≠ .prop) fun _ =>
+  let copy ← whenNeeded (P := b.usage = .unrestricted) fun _ =>
     fact fuel g .share a
   let repr ← whenNeeded (P := b.phase = .exist) fun _ => do
     if h : u ≠ .prop then
       let p ← fact fuel g .value a
       pure (Cert.mk (And.intro h p.down))
     else throw .phase
-  return ⟨⟨by by_cases h : b.requires = {}; exact .inl h; exact .inr (basic.down h),fun l n => copy.down ⟨l,n⟩,repr.down⟩⟩
+  return ⟨⟨by by_cases h : b.requires = {}; exact .inl h; exact .inr (basic.down h),copy.down,repr.down⟩⟩
 end Yuta.Pilot.Checker

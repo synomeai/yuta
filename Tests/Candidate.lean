@@ -83,9 +83,9 @@ def emitted (e : Code) (out : Option Expr) := match project 32 e with
 #guard emitted specializeNat (some ident)
 -- Proof of P → P, abstracted over P.
 def proofId : Code := .lam .unrestricted idx (.sort .prop)
-  (.lam .unrestricted idx (.var 0) (.var 0))
+  (.lam .unrestricted ghost (.var 0) (.var 0))
 #guard accepts proofId (.pi .unrestricted idx (.sort .prop)
-  (.pi .unrestricted idx (.var 0) (.var 1)))
+  (.pi .unrestricted ghost (.var 0) (.var 1)))
 #guard emitted proofId none
 
 -- Public conditions are computed at the binder, but there is no general

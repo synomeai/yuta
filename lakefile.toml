@@ -18,4 +18,4 @@ name = "Candidate"
 
 [[lean_lib]]
 name = "CandidateTests"
-roots = ["Tests.Candidate"]
+roots = ["Tests.Candidate", "Tests.ProofSharing"]

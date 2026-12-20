@@ -78,13 +78,13 @@ theorem common (l : Has g x t d) (r : Has g y t d) (p : Path x z) (q : Path y z)
     Fact g c x ↔ Fact g c y :=
   (path p l).2.trans (path q r).2.symm
 
-theorem providerStep (s : Step x y) : Provider x ↔ Provider y := by
+theorem providerStep (s : Step x y) : Provider runtime x ↔ Provider runtime y := by
   induction s with
   | head h =>
     constructor
     · intro p
       cases p with
-      | type | fn => cases h
+      | type | prop | fn => cases h
       | expand r w => rw [h.unique r]; exact w
     · intro p
       cases h with
@@ -95,28 +95,28 @@ theorem providerStep (s : Step x y) : Provider x ↔ Provider y := by
     · intro p; cases p with | fn v => exact ih.mp v |> Provider.fn
     · intro p; cases p with | fn v => exact ih.mpr v |> Provider.fn
 
-theorem providerPath (s : Path x y) : Provider x ↔ Provider y := by
+theorem providerPath (s : Path x y) : Provider runtime x ↔ Provider runtime y := by
   induction s with
   | refl => rfl
   | step h _ ih => exact (providerStep h).trans ih
 
 theorem allowedPath (s : Path x y) (q : Has g x (.sort u) []) :
     Allowed g b x u ↔ Allowed g b y u := by
-  have pv := providerPath s
+  have pv := providerPath (runtime := b.requires.value) s
   have val := (path (c := .value) s q).2
   have sh := (path (c := .share) s q).2
   constructor
   · intro h
     exact ⟨h.basic.imp_right (fun w => ⟨w.1,pv.mp w.2⟩),
-      fun l n => sh.mp (h.copy l n),fun l => ⟨(h.repr l).1,val.mp (h.repr l).2⟩⟩
+      fun l => sh.mp (h.copy l),fun l => ⟨(h.repr l).1,val.mp (h.repr l).2⟩⟩
   · intro h
     exact ⟨h.basic.imp_right (fun w => ⟨w.1,pv.mpr w.2⟩),
-      fun l n => sh.mpr (h.copy l n),fun l => ⟨(h.repr l).1,val.mpr (h.repr l).2⟩⟩
+      fun l => sh.mpr (h.copy l),fun l => ⟨(h.repr l).1,val.mpr (h.repr l).2⟩⟩
 
 def aliasU := app (lam idx (.sort (.type 1)) (.var 0)) U
 theorem aliasOK : Allowed [] dataArg aliasU (.type 1) := by
   have ok : Allowed [] idx (.sort (.type 1)) (.type 2) :=
-    ⟨.inl rfl,fun _ _ => .sort,by intro h; contradiction⟩
+    ⟨.inl rfl,fun _ => .sort,by intro h; contradiction⟩
   have f : Has [] (lam idx (.sort (.type 1)) (.var 0))
       (.pi .unrestricted idx (.sort (.type 1)) (.sort (.type 1))) [] :=
     Has.lam .sort ok .sort (Has.var .here) (fun _ => rfl)
@@ -134,7 +134,7 @@ def spine := app (app (lam idx U (lam idx U (.var 0))) n) n
 
 theorem spineTy : Has [] spine U [] := by
   have ok {ctx : Ctx} : Allowed ctx idx U (.type 1) :=
-    ⟨.inl rfl,fun _ _ => .sort,by intro h; contradiction⟩
+    ⟨.inl rfl,fun _ => .sort,by intro h; contradiction⟩
   have inner : Has [(idx,U)] (lam idx U (.var 0)) (.pi .unrestricted idx U U) [] :=
     Has.lam .sort ok .sort (Has.var .here) (fun _ => rfl)
   have outer : Has [] (lam idx U (lam idx U (.var 0)))
@@ -332,7 +332,7 @@ def sinkTy := pi .unrestricted ghost n n
 def inputsFor (b : Binder) : Ctx := [(live,sinkTy),(b,n)]
 def send := app (.var 0) (.var 1)
 theorem sinkOK : Allowed g live sinkTy (.type 0) :=
-  ⟨.inl rfl,fun _ _ => .fn,fun _ => ⟨by decide,.result .nat⟩⟩
+  ⟨.inl rfl,fun _ => .fn,fun _ => ⟨by decide,.result .nat⟩⟩
 theorem sinkForm : Has g sinkTy U [] :=
   Has.pi .nat ⟨.inl rfl,by intro h; contradiction,by intro h; contradiction⟩ .nat
 theorem sourceLive : Accept (inputsFor lin) send n := by
