@@ -1,1 +1,1 @@
-import K2.Reduction
+import K2.Infer
