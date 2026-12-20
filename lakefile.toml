@@ -27,3 +27,10 @@ root = "research.R4Bench"
 [[lean_exe]]
 name = "lookupbench"
 root = "research.LookupBench"
+
+[[lean_lib]]
+name = "K2"
+
+[[lean_lib]]
+name = "K2Tests"
+roots = ["Tests.K2"]

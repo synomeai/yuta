@@ -1,0 +1,112 @@
+import K2.Budget
+
+/-! Scope-safe terms. 0 is always the most recent variable.
+    Types, indices and bodies share the same syntax and substitution. -/
+namespace Yuta.K2
+open Mixed
+
+inductive Term : Nat → Type where
+  | univ (level : Nat) : Term n
+  | var (i : Fin n) : Term n
+  | pi (mode : Mode) (domain : Term n) (body : Term (n+1)) : Term n
+  | lam (mode : Mode) (domain : Term n) (body : Term (n+1)) : Term n
+  | app (fn arg : Term n) : Term n
+
+abbrev Ren (n m : Nat) := Fin n → Fin m
+abbrev Sub (n m : Nat) := Fin n → Term m
+variable {n m p : Nat}
+
+def up (ρ : Ren n m) : Ren (n+1) (m+1) :=
+  Fin.cases 0 (fun i => (ρ i).succ)
+
+def ren {n m : Nat} (ρ : Ren n m) : Term n → Term m
+  | .univ l => .univ l
+  | .var i => .var (ρ i)
+  | .pi b a t => .pi b (ren ρ a) (ren (up ρ) t)
+  | .lam b a t => .lam b (ren ρ a) (ren (up ρ) t)
+  | .app f x => .app (ren ρ f) (ren ρ x)
+
+def wk (a : Term n) : Term (n+1) := ren Fin.succ a
+
+def under (σ : Sub n m) : Sub (n+1) (m+1) :=
+  Fin.cases (.var 0) (fun i => wk (σ i))
+
+def sub {n m : Nat} (σ : Sub n m) : Term n → Term m
+  | .univ l => .univ l
+  | .var i => σ i
+  | .pi b a t => .pi b (sub σ a) (sub (under σ) t)
+  | .lam b a t => .lam b (sub σ a) (sub (under σ) t)
+  | .app f x => .app (sub σ f) (sub σ x)
+
+def single (a : Term n) : Sub (n+1) n := Fin.cases a Term.var
+def inst (t : Term (n+1)) (a : Term n) := sub (single a) t
+
+theorem up_id : up (id : Ren n n) = id := by
+  funext i; cases i using Fin.cases <;> rfl
+
+theorem up_comp (θ : Ren m p) (ρ : Ren n m) :
+    up θ ∘ up ρ = up (θ ∘ ρ) := by
+  funext i; cases i using Fin.cases <;> rfl
+
+@[simp] theorem ren_id (a : Term n) : ren id a = a := by
+  induction a <;> simp [ren,up_id, *]
+
+theorem ren_ren (θ : Ren m p) (ρ : Ren n m) (a : Term n) :
+    ren θ (ren ρ a) = ren (θ ∘ ρ) a := by
+  induction a generalizing m p <;> simp [ren, *,up_comp]
+
+theorem under_var : under (Term.var : Sub n n) = Term.var := by
+  funext i; cases i using Fin.cases <;> rfl
+
+@[simp] theorem sub_id (a : Term n) : sub Term.var a = a := by
+  induction a <;> simp [sub,under_var, *]
+
+theorem sub_ren (σ : Sub m p) (ρ : Ren n m) (a : Term n) :
+    sub σ (ren ρ a) = sub (σ ∘ ρ) a := by
+  have law {i j k} (s : Sub j k) (r : Ren i j) : under s ∘ up r = under (s ∘ r) := by
+    funext x; cases x using Fin.cases <;> rfl
+  induction a generalizing m p <;> simp [ren,sub, *]
+
+theorem ren_sub (θ : Ren m p) (σ : Sub n m) (a : Term n) :
+    ren θ (sub σ a) = sub (ren θ ∘ σ) a := by
+  have law {i j k} (r : Ren j k) (s : Sub i j) :
+      ren (up r) ∘ under s = under (ren r ∘ s) := by
+    funext x
+    cases x using Fin.cases with
+    | zero => rfl
+    | succ x =>
+      change ren (up r) (wk (s x)) = wk (ren r (s x))
+      unfold wk
+      rw [ren_ren,ren_ren]; rfl
+  induction a generalizing m p <;> simp [ren,sub, *]
+
+theorem sub_wk (σ : Sub n m) (a : Term n) :
+    sub (under σ) (wk a) = wk (sub σ a) := by
+  unfold wk; rw [sub_ren,ren_sub]; rfl
+
+theorem under_comp (τ : Sub m p) (σ : Sub n m) :
+    sub (under τ) ∘ under σ = under (sub τ ∘ σ) := by
+  funext i
+  cases i using Fin.cases with
+  | zero => rfl
+  | succ i => exact sub_wk τ (σ i)
+
+theorem sub_sub (τ : Sub m p) (σ : Sub n m) (a : Term n) :
+    sub τ (sub σ a) = sub (sub τ ∘ σ) a := by
+  induction a generalizing m p <;> simp [sub, *,under_comp]
+
+@[simp] theorem inst_wk (a x : Term n) : inst (wk a) x = a := by
+  unfold inst wk
+  rw [sub_ren]
+  exact sub_id a
+
+theorem sub_inst (σ : Sub n m) (t : Term (n+1)) (a : Term n) :
+    sub σ (inst t a) = inst (sub (under σ) t) (sub σ a) := by
+  unfold inst; rw [sub_sub,sub_sub]
+  apply congrArg (fun f => sub f t)
+  funext i
+  cases i using Fin.cases with
+  | zero => rfl
+  | succ i => exact (inst_wk (σ i) (sub σ a)).symm
+
+end Yuta.K2
