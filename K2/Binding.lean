@@ -5,11 +5,16 @@ import K2.Budget
 namespace Yuta.K2
 open Mixed
 
+-- The invocation contract belongs to the function, not its argument.
+inductive Calls where
+  | once | many
+  deriving DecidableEq, Repr
+
 inductive Term : Nat → Type where
   | univ (level : Nat) : Term n
   | var (i : Fin n) : Term n
-  | pi (mode : Mode) (domain : Term n) (body : Term (n+1)) : Term n
-  | lam (mode : Mode) (domain : Term n) (body : Term (n+1)) : Term n
+  | pi (calls : Calls) (mode : Mode) (domain : Term n) (body : Term (n+1)) : Term n
+  | lam (calls : Calls) (mode : Mode) (domain : Term n) (body : Term (n+1)) : Term n
   | app (fn arg : Term n) : Term n
 
 abbrev Ren (n m : Nat) := Fin n → Fin m
@@ -22,8 +27,8 @@ def up (ρ : Ren n m) : Ren (n+1) (m+1) :=
 def ren {n m : Nat} (ρ : Ren n m) : Term n → Term m
   | .univ l => .univ l
   | .var i => .var (ρ i)
-  | .pi b a t => .pi b (ren ρ a) (ren (up ρ) t)
-  | .lam b a t => .lam b (ren ρ a) (ren (up ρ) t)
+  | .pi k b a t => .pi k b (ren ρ a) (ren (up ρ) t)
+  | .lam k b a t => .lam k b (ren ρ a) (ren (up ρ) t)
   | .app f x => .app (ren ρ f) (ren ρ x)
 
 def wk (a : Term n) : Term (n+1) := ren Fin.succ a
@@ -34,8 +39,8 @@ def under (σ : Sub n m) : Sub (n+1) (m+1) :=
 def sub {n m : Nat} (σ : Sub n m) : Term n → Term m
   | .univ l => .univ l
   | .var i => σ i
-  | .pi b a t => .pi b (sub σ a) (sub (under σ) t)
-  | .lam b a t => .lam b (sub σ a) (sub (under σ) t)
+  | .pi k b a t => .pi k b (sub σ a) (sub (under σ) t)
+  | .lam k b a t => .lam k b (sub σ a) (sub (under σ) t)
   | .app f x => .app (sub σ f) (sub σ x)
 
 def single (a : Term n) : Sub (n+1) n := Fin.cases a Term.var

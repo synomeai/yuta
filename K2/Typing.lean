@@ -9,16 +9,16 @@ inductive Has : {n : Nat} → Ctx n → Term n → Term n → Prop where
   | univ : Has Γ (.univ i) (.univ (i+1))
   | var (i) : Has Γ (.var i) (lookup Γ i)
   | pi : Has Γ A (.univ i) → Has (.bind Γ b A) B (.univ j) →
-      Has Γ (.pi b A B) (.univ (max i j))
-  | lam : Has Γ A (.univ i) → Has (.bind Γ b A) t B → Has Γ (.lam b A t) (.pi b A B)
-  | app : Has Γ f (.pi b A B) → Has Γ x A → Has Γ (.app f x) (inst B x)
+      Has Γ (.pi k b A B) (.univ (max i j))
+  | lam : Has Γ A (.univ i) → Has (.bind Γ b A) t B → Has Γ (.lam k b A t) (.pi k b A B)
+  | app : Has Γ f (.pi k b A B) → Has Γ x A → Has Γ (.app f x) (inst B x)
 
 inductive WF : {n : Nat} → Ctx n → Prop where
   | nil : WF .nil
   | bind : WF Γ → Has Γ A (.univ i) → WF (.bind Γ b A)
 
 variable {n m p : Nat} {Γ : Ctx n} {Δ : Ctx m} {Θ : Ctx p}
-  {A t x : Term n} {b : Mode} {B body : Term (n+1)} {σ : Sub n m}
+  {A t x : Term n} {b : Mode} {k : Calls} {B body : Term (n+1)} {σ : Sub n m}
 
 def Checked (Γ : Ctx n) (t A : Term n) := WF Γ ∧ Has Γ t A
 
@@ -74,7 +74,7 @@ theorem plug (h : Has Γ x A) : Images (.bind Γ b A) Γ (single x) := by
     change Has Γ (.var i) (inst (wk (lookup Γ i)) x)
     rw [inst_wk]; exact .var _
 
-theorem beta (h : Has Γ (.app (.lam b A body) x) t) : Has Γ (inst body x) t := by
+theorem beta (h : Has Γ (.app (.lam k b A body) x) t) : Has Γ (inst body x) t := by
   cases h with
   | app f a =>
     cases f with

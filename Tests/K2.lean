@@ -13,16 +13,16 @@ example : lookup more 2 = .univ 0 := rfl
 
 -- Substitute a free x for the outer variable. The inner variable remains
 -- bound and the inserted x must not be captured by the lambda.
-example : inst (.lam .linear (.var 0) (.app (.var 1) (.var 0))) (.var (0 : Fin 1)) =
-    .lam .linear (.var 0) (.app (.var 1) (.var 0)) := rfl
+example : inst (.lam .many .linear (.var 0) (.app (.var 1) (.var 0))) (.var (0 : Fin 1)) =
+    .lam .many .linear (.var 0) (.app (.var 1) (.var 0)) := rfl
 
 -- Π A : Type. Π x : A. A and its identity body.
-def idTy : Term 0 := .pi .ghostReuse (.univ 0) (.pi .linear (.var 0) (.var 1))
-def poly : Term 0 := .lam .ghostReuse (.univ 0) (.lam .linear (.var 0) (.var 0))
-example (A : Term 0) : Step (.app poly A) (.lam .linear A (.var 0)) := .beta
-example (x A : Term n) : Step (.app (.lam .linear A (.var 0)) x) x := .beta
-example (A : Term n) : Step (.pi .linear A (.app (.lam .linear (wk A) (.var 0)) (.var 0)))
-    (.pi .linear A (.var 0)) := .bodyPi .beta
+def idTy : Term 0 := .pi .many .ghostReuse (.univ 0) (.pi .many .linear (.var 0) (.var 1))
+def poly : Term 0 := .lam .many .ghostReuse (.univ 0) (.lam .many .linear (.var 0) (.var 0))
+example (A : Term 0) : Step (.app poly A) (.lam .many .linear A (.var 0)) := .beta
+example (x A : Term n) : Step (.app (.lam .many .linear A (.var 0)) x) x := .beta
+example (A : Term n) : Step (.pi .many .linear A (.app (.lam .many .linear (wk A) (.var 0)) (.var 0)))
+    (.pi .many .linear A (.var 0)) := .bodyPi .beta
 
 -- Renaming preserves types and modes but adding a required slot violates
 -- the lower bound, even with no variables on the source side.

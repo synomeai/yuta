@@ -6,17 +6,17 @@ deriving instance DecidableEq for Term
 def infer {n : Nat} (Γ : Ctx n) : Term n → Option (Term n)
   | .univ i => some (.univ (i+1))
   | .var i => some (lookup Γ i)
-  | .pi b A B =>
+  | .pi _ b A B =>
     match infer Γ A, infer (.bind Γ b A) B with
     | some (.univ i), some (.univ j) => some (.univ (max i j))
     | _, _ => none
-  | .lam b A t =>
+  | .lam k b A t =>
     match infer Γ A, infer (.bind Γ b A) t with
-    | some (.univ _), some B => some (.pi b A B)
+    | some (.univ _), some B => some (.pi k b A B)
     | _, _ => none
   | .app f x =>
     match infer Γ f, infer Γ x with
-    | some (.pi _ A B), some C => if C = A then some (inst B x) else none
+    | some (.pi _ _ A B), some C => if C = A then some (inst B x) else none
     | _, _ => none
 
 variable {n : Nat} {Γ : Ctx n} {t A : Term n}
@@ -28,11 +28,11 @@ theorem sound (e : infer Γ t = some A) : Has Γ t A := by
   induction t with
   | univ => simp only [infer,Option.some.injEq] at e; subst A; exact .univ
   | var => simp only [infer,Option.some.injEq] at e; subst A; exact .var _
-  | pi _ _ _ l r =>
+  | pi _ _ _ _ l r =>
     rw [infer] at e
     split at e <;> try contradiction
     cases e; exact .pi (l ‹_›) (r ‹_›)
-  | lam _ _ _ l r =>
+  | lam _ _ _ _ l r =>
     rw [infer] at e
     split at e <;> try contradiction
     cases e; exact .lam (l ‹_›) (r ‹_›)

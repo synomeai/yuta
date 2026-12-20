@@ -4,11 +4,11 @@ namespace Yuta.K2
 
 -- Raw computation for conversion. No typing or operational permission follows.
 inductive Step : {n : Nat} → Term n → Term n → Prop where
-  | beta : Step (.app (.lam b A t) x) (inst t x)
-  | domainPi : Step A A' → Step (.pi b A t) (.pi b A' t)
-  | bodyPi : Step t t' → Step (.pi b A t) (.pi b A t')
-  | domainLam : Step A A' → Step (.lam b A t) (.lam b A' t)
-  | bodyLam : Step t t' → Step (.lam b A t) (.lam b A t')
+  | beta : Step (.app (.lam k b A t) x) (inst t x)
+  | domainPi : Step A A' → Step (.pi k b A t) (.pi k b A' t)
+  | bodyPi : Step t t' → Step (.pi k b A t) (.pi k b A t')
+  | domainLam : Step A A' → Step (.lam k b A t) (.lam k b A' t)
+  | bodyLam : Step t t' → Step (.lam k b A t) (.lam k b A t')
   | fn : Step f f' → Step (.app f x) (.app f' x)
   | arg : Step x x' → Step (.app f x) (.app f x')
 
