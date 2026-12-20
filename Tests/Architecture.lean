@@ -18,7 +18,7 @@ def idAt (s : Expr) := lam ghost s (lam token (.var 0) (.var 0))
 
 -- Formation before and after specializing an execution binder with Prop.
 -- Both Prop and Nat have type Type₀. This is a counterexample to unrestricted
--- type substitution for the *current* syntactic phase test.
+-- type substitution for the *current* specialization rule.
 def endo := arr lin (.var 0) (.var 1)
 def specialize (a : Expr) := app (lam ghost smallU endo) a
 #guard ok (formation (specialize natTy))
@@ -182,7 +182,7 @@ def propFamily := lam ghost natTy propositions
 def specializedClient (f : Expr) :=
   arr ghost natTy (arr lin (app f (.var 0)) (app f (.var 1)))
 #guard ok (check .index propFamily family)
-#guard ok (check .run (app processValue propFamily) (specializedClient propFamily))
+#guard result (check .run (app processValue propFamily) (specializedClient propFamily)) == some .phase
 #guard result (formation (arr ghost natTy (arr lin propositions propositions))) == some .phase
 
 -- Relevant: no existing usage admits repeated use and rules out zero.

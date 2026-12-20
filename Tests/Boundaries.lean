@@ -74,17 +74,16 @@ def repackStep (s : Binder) (reduce : Bool) :=
 def redexTy := app fixed (.var 0)
 def beforeTy := arr ghost natTy (arr live redexTy natTy)
 def afterTy := arr ghost natTy (arr live (instantiate natTy (.var 0)) natTy)
-#guard result (formation beforeTy) == some .reuse
+#guard result (formation beforeTy) == none
 #guard result (formation afterTy) == none
 #guard result (formation (arr ghost natTy (arr lin redexTy natTy))) == none
 #guard result (check .run (store ghost lin) (storeTy live lin)) == some .mismatch
 #guard result (check .run (store live token) (storeTy live lin)) == some .mismatch
 
--- A hidden universe is allowed as the domain of an execution binder
--- until beta exposes the sort. This matters for phase checks as well.
+-- A hidden universe is rejected just like an exposed sort.
 def hiddenType := app (lam ghost natTy (.sort (.type 0))) (.var 0)
 def exposedType := instantiate (.sort (.type 0)) (.var 0)
-#guard result (formation (arr ghost natTy (arr lin hiddenType natTy))) == none
+#guard result (formation (arr ghost natTy (arr lin hiddenType natTy))) == some .phase
 #guard result (formation (arr ghost natTy (arr lin exposedType natTy))) == some .phase
 #guard result (formation (arr ghost natTy (arr ghost exposedType natTy))) == none
 

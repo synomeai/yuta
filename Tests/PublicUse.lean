@@ -22,7 +22,7 @@ def permit (b : Binder) (a : Expr) : Option Bool :=
 
 def offer (a : Expr) : Option Offer := do
   guard ((formation a).toOption == some (.type 0))
-  let h ← Tests.TypeView.view 16 a
+  let h ← Yuta.TypeView.view 16 a
   return ⟨← permit lin h, ← permit ghost h⟩
 
 inductive Need where
@@ -71,21 +71,21 @@ def constantOffer : Expr → Option Offer
 #guard constantOffer propFamily == some ⟨false,true⟩
 #guard constantOffer (.lam ghost natTy (.var 0)) == none
 
--- A hidden computation inside the provider still confuses the old kernel.
+-- Hidden computations must agree on both sides of the interface.
 -- An offer must not be trusted independently from the conversion rules.
 def delayedNat := app (lam ghost smallU natTy) natTy
 #guard offer delayedNat == offer natTy
-#guard !compare delayedNat .duplicate
-#guard result (formation (instantiate (request .duplicate) delayedNat)) == some .reuse
+#guard compare delayedNat .duplicate
+#guard result (formation (instantiate (request .duplicate) delayedNat)) == none
 def delayedProp := app (lam ghost smallU propositions) natTy
 #guard offer delayedProp == offer propositions
-#guard !compare delayedProp .move
-#guard ok (formation (instantiate (request .move) delayedProp))
+#guard compare delayedProp .move
+#guard result (formation (instantiate (request .move) delayedProp)) == some .phase
 
 -- For these two examples, forcing the same head view at the point of use
 -- restores agreement. Neither is evidence for general normalization.
 #guard [delayedNat, delayedProp].all fun a =>
-  match Tests.TypeView.view 16 a with
-  | some h => offer a == offer h && clients.all (compare h)
+  match Yuta.TypeView.view 16 a with
+  | some h => offer a == offer h && clients.all (compare h) && clients.all (compare a)
   | none => false
 end Tests.PublicUse

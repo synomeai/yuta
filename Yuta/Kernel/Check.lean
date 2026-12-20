@@ -1,6 +1,6 @@
 import Yuta.Kernel.Typing
 
-/-! Executable M0.3 fragment. Exact syntactic conversion and one built-in
+/-! Executable M0.35a fragment. Exact syntactic conversion and one built-in
     type name only. A scope check alone does not establish typability. -/
 namespace Yuta.Check
 open Expr
@@ -41,19 +41,26 @@ private def reusable : Expr → Bool
   | _ => false
 
 /-- Type parameters and type-valued families are checked at index position.
-    This test is syntactic while conversion is syntactic. -/
+    Input is the observed type, not the raw domain. -/
 private def typeValued : Expr → Bool
   | .sort _ => true
   | .pi _ _ _ t => typeValued t
   | _ => false
 
-private def validBinder (b : Binder) (a : Expr) (u : Universe) : Result Unit := do
+private def observe (depth : Nat) (a : Expr) : Result Expr :=
+  match TypeView.view depth a with
+  | none => throw .depthLimit
+  | some v => pure v
+
+private def validBinder (depth : Nat) (b : Binder) (raw : Expr) (u : Universe) : Result Unit := do
+  let a ← observe depth raw
   if b.phase == .exist && (u == .prop || typeValued a) then throw .phase
   if b.usage == .unrestricted && !reusable a then throw .reuse
 
-private def argument (p : Position) (b : Binder) (domain : Expr) : Position :=
-  if p == .index || typeValued domain then .index
-  else if b.phase == .erase then .proof else p
+private def argument (depth : Nat) (p : Position) (b : Binder) (raw : Expr) : Result Position := do
+  let domain ← observe depth raw
+  return if p == .index || typeValued domain then .index
+         else if b.phase == .erase then .proof else p
 
 private def lookupLocal (c : Ctx) (p : Position) (i : Nat) : Result Info := do
   let some (b, a) := c[i]? | throw .unbound
@@ -78,13 +85,13 @@ private def infer : Nat → Ctx → Position → Expr → Result Info
   | fuel+1, c, p, .pi calls b a t => do
     if p != .index then throw .phase
     let u ← (← infer fuel c .index a).universe
-    validBinder b a u
+    validBinder fuel b a u
     let v ← (← infer fuel ((b,a)::c) .index t).universe
     if v == .prop && (b.phase == .exist || calls == .linear) then throw .phase
     return ⟨.sort (productSort u v), []⟩
   | fuel+1, c, p, .lam b a body => do
     let u ← (← infer fuel c .index a).universe
-    validBinder b a u
+    validBinder fuel b a u
     let r ← infer fuel ((b,a)::c) p body
     let used ← r.unbind b
     let calls := if used.isEmpty then Usage.unrestricted else Usage.linear
@@ -94,25 +101,25 @@ private def infer : Nat → Ctx → Position → Expr → Result Info
   | fuel+1, c, p, .app f x => do
     let rf ← infer fuel c p f
     let .pi _ b a t := rf.ty | throw .expectedPi
-    let rx ← infer fuel c (argument p b a) x
+    let rx ← infer fuel c (← argument fuel p b a) x
     if rx.ty != a then throw .mismatch
     if b.usage == .unrestricted && !rx.uses.isEmpty then throw .capture
     return ⟨instantiate t x, rf.uses ++ rx.uses⟩
   | fuel+1, c, p, .sigma b s a t => do
     if p != .index then throw .phase
     let u ← (← infer fuel c .index a).universe
-    validBinder b a u
+    validBinder fuel b a u
     let v ← (← infer fuel ((b,a)::c) .index t).universe
-    validBinder s t v
+    validBinder fuel s t v
     return ⟨.sort (.type (max (level u) (level v))), []⟩
   | fuel+1, c, p, .pair ann x y => do
     let .sigma b s a t := ann | throw .expectedSigma
     let _ ← (← infer fuel c .index ann).universe
-    let rx ← infer fuel c (argument p b a) x
+    let rx ← infer fuel c (← argument fuel p b a) x
     if rx.ty != a then throw .mismatch
     if b.usage == .unrestricted && !rx.uses.isEmpty then throw .capture
     let ty := instantiate t x
-    let ry ← infer fuel c (argument p s ty) y
+    let ry ← infer fuel c (← argument fuel p s ty) y
     if ry.ty != ty then throw .mismatch
     if s.usage == .unrestricted && !ry.uses.isEmpty then throw .capture
     return ⟨ann, rx.uses ++ ry.uses⟩
@@ -134,7 +141,8 @@ def formation (a : Expr) (depth : Nat := 512) : Result Universe := do
 
 def check (p : Position) (e expected : Expr) (depth : Nat := 512) : Result Unit := do
   let u ← formation expected depth
-  if p == .run && (u == .prop || typeValued expected) then throw .phase
+  let v ← observe depth expected
+  if p == .run && (u == .prop || typeValued v) then throw .phase
   let r ← infer depth [] p e
   if r.ty != expected then throw .mismatch
   if !r.uses.isEmpty then throw .usage
@@ -188,9 +196,19 @@ private theorem throw_ok {α : Type} (e : Error) (r : α) :
   change Except.error e = (Except.ok r : Result α) ↔ False
   simp
 
+private theorem observe_sound (h : observe depth a = .ok v) : TypeView.Observes a v := by
+  unfold observe at h
+  split at h
+  · contradiction
+  rw [pure_ok] at h
+  subst v
+  exact TypeView.view_sound (by assumption)
+
 private theorem binder_sound {b : Binder} {a : Expr} {u : Universe}
-    (h : validBinder b a u = .ok ()) : Admits b a u := by
-  simp only [validBinder] at h
+    (h : validBinder fuel b a u = .ok ()) : Admitted b a u := by
+  simp only [validBinder, bind_ok] at h
+  obtain ⟨v, hv, h⟩ := h
+  refine ⟨v, observe_sound hv, ?_⟩
   split at h
   · contradiction
   split at h
@@ -198,9 +216,12 @@ private theorem binder_sound {b : Binder} {a : Expr} {u : Universe}
   simp [Admits, ← family_iff]
   grind [reusable_sound]
 
-private theorem arg_pos (p : Position) (b : Binder) (a : Expr) :
-    Argument p b a (argument p b a) := by
-  unfold argument Argument
+private theorem arg_pos {b : Binder} (h : argument fuel p b a = .ok q) :
+    Positioned p b a q := by
+  simp only [argument, bind_ok, pure_ok] at h
+  obtain ⟨v, hv, rfl⟩ := h
+  refine ⟨v, observe_sound hv, ?_⟩
+  unfold Argument
   cases b.phase <;> simp [← family_iff] <;> grind
 
 private theorem lookup_sound {c : Ctx} {p i r}
@@ -312,7 +333,7 @@ private theorem infer_sound {c : Ctx} {p e r depth} (h : infer depth c p e = .ok
       cases ann <;> rw [infer] at h <;> try contradiction
       rename_i b s a t
       simp only [bind_ok] at h
-      obtain ⟨ra,ha,v,hv,rx,hx,h⟩ := h
+      obtain ⟨ra,ha,v,hv,q,hq,rx,hx,h⟩ := h
       split at h
       · contradiction
       have ex : rx.ty = a := by grind
@@ -320,7 +341,7 @@ private theorem infer_sound {c : Ctx} {p e r depth} (h : infer depth c p e = .ok
       · contradiction
       rename_i sx
       simp only [bind_ok] at h
-      obtain ⟨ry,hy,h⟩ := h
+      obtain ⟨w,hw,ry,hy,h⟩ := h
       split at h
       · contradiction
       have ey : ry.ty = instantiate t x := by grind
@@ -334,8 +355,8 @@ private theorem infer_sound {c : Ctx} {p e r depth} (h : infer depth c p e = .ok
       rw [ex] at dx
       rw [ey] at dy
       simp only [demand_add]
-      exact .pair (domain_sound (ih ha) hv) (arg_pos ..) dx (share_sound sx)
-        (arg_pos ..) dy (share_sound sy)
+      exact .pair (domain_sound (ih ha) hv) (arg_pos hq) dx (share_sound sx)
+        (arg_pos hw) dy (share_sound sy)
     | unpack x body =>
       simp only [infer, bind_ok] at h
       obtain ⟨rx,hx,h⟩ := h
@@ -372,7 +393,7 @@ private theorem infer_sound {c : Ctx} {p e r depth} (h : infer depth c p e = .ok
       split at h
       · rename_i k b a t he
         simp only [bind_ok] at h
-        obtain ⟨rx, hx, h⟩ := h
+        obtain ⟨q, hq, rx, hx, h⟩ := h
         split at h
         · contradiction
         have ha : rx.ty = a := by grind
@@ -385,7 +406,7 @@ private theorem infer_sound {c : Ctx} {p e r depth} (h : infer depth c p e = .ok
         rw [he] at df
         rw [ha] at dx
         simp only [demand_add]
-        apply HasType.app df (arg_pos p b a) dx
+        apply HasType.app df (arg_pos hq) dx
         rw [demand_zero]
         grind
       · contradiction
@@ -398,7 +419,7 @@ theorem formation_sound {a u depth} (h : formation a depth = .ok u) :
 
 theorem check_sound {p e a depth} (h : check p e a depth = .ok ()) : Closed p e a := by
   simp only [check, bind_ok] at h
-  obtain ⟨u, hu, h⟩ := h
+  obtain ⟨u, hu, v, hv, h⟩ := h
   split at h
   · contradiction
   simp only [bind_ok] at h
@@ -411,6 +432,6 @@ theorem check_sound {p e a depth} (h : check p e a depth = .ok ()) : Closed p e 
   have noUses : demand r.uses = zero := (demand_zero _).mpr (by grind)
   have deriv := infer_sound hr
   rw [eq, noUses] at deriv
-  exact ⟨u, formation_sound hu, by rw [← family_iff]; grind, deriv⟩
+  exact ⟨u, formation_sound hu, ⟨v, observe_sound hv, by simp only [← family_iff]; grind⟩, deriv⟩
 
 end Yuta.Check

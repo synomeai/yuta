@@ -5,25 +5,7 @@ import Tests.Boundaries
 namespace Tests.TypeView
 open Yuta Yuta.Expr Yuta.Check Tests.Sigma Tests.Boundaries
 
--- Only beta at the head of an application spine. No delta, eta or let.
-def whnf : Nat → Expr → Option Expr
-  | 0, _ => none
-  | n+1, .app f x => do
-    let h ← whnf n f
-    match h with
-    | .lam _ _ body => whnf n (instantiate body x)
-    | _ => some (.app h x)
-  | _+1, t => some t
-
--- Inspect Pi codomains as well: checking only the outermost constructor
--- misses functions returning a hidden sort. Domains are observed separately.
-def view : Nat → Expr → Option Expr
-  | 0, _ => none
-  | n+1, t => do
-    let h ← whnf (n+1) t
-    match h with
-    | .pi k b a r => return .pi k b a (← view n r)
-    | _ => some h
+open Yuta.TypeView
 
 -- Check an open type under i : Nat before observing it. A linear erased
 -- binder permits either data or sorts without requiring reusability.
@@ -55,7 +37,8 @@ def test (observe : Nat → Expr → Option Expr) (n : Nat) (b : Binder) (a : Ex
 -- H13 counterexample: inspecting the outer Pi only.
 def inner := arr ghost natTy hiddenType
 def innerExposed := arr ghost natTy exposedType
-#guard test whnf 8 lin inner == .verdict none
+#guard whnf 8 inner == some inner
+#guard view 8 inner == some innerExposed
 #guard test whnf 8 lin innerExposed == .verdict (some .phase)
 #guard test view 8 lin inner == .verdict (some .phase)
 #guard test view 8 lin inner == test view 8 lin innerExposed
@@ -69,8 +52,31 @@ def bad := app fixed (.sort (.type 0))
 -- can reject a domain inside a Pi before the pass starts. The shared view
 -- must be called *during* binder formation.
 def nested := arr live redexTy natTy
-#guard test view 8 lin nested == .badSource
+#guard test view 8 lin nested == .verdict none
 #guard test view 8 lin (arr live natTy natTy) == .verdict none
+
+-- Exercise the kernel directly without first rewriting the input in a test.
+#guard result (formation (arr ghost natTy (arr lin inner natTy))) == some .phase
+#guard result (formation (arr ghost natTy nested)) == none
+#guard result (formation (arr live bad natTy)) == some .mismatch
+#guard result (formation (sigma ghost live natTy redexTy)) == none
+#guard result (formation (sigma ghost lin natTy hiddenType)) == some .phase
+
+-- A hidden sort in a parameter routes its argument to index position.
+-- An erased linear variable cannot be consumed there, even in a proof.
+def hidden := app (lam ghost (.sort (.type 0)) exposedType) natTy
+def applyHidden := lam token hidden
+  (app (lam token hidden (.var 0)) (.var 0))
+#guard result (check .proof applyHidden (arr token hidden hidden)) == some .linearAccess
+def packHidden := sigma ghost token (.sort (.type 0)) hidden
+#guard result (check .proof (lam token hidden (pair packHidden natTy (.var 0)))
+  (arr token hidden packHidden)) == some .linearAccess
+#guard result (check .run (.const "unknown") hidden) == some .phase
+#guard result (check .proof (.const "unknown") hidden) == some .unknown
+
+-- Observation does not introduce general conversion.
+def aliasNat := app (lam ghost (.sort (.type 0)) natTy) natTy
+#guard result (check .run (lam live natTy (.var 0)) (arr live aliasNat aliasNat)) == some .mismatch
 
 -- Do not compute under opaque heads or inside a Sigma unnecessarily.
 #guard whnf 8 (app (.var 1) redexTy) == some (app (.var 1) redexTy)
@@ -122,7 +128,7 @@ theorem aligned_argument {a b} (h : Aligned a b) (p q : Position) (param : Binde
     Argument p param a q ↔ Argument p param b q := by
   simp only [Argument, (aligned_policy h).1]
 
--- Exercise the old binder checker after exposing the relevant constructors.
+-- Exercise the binder checker after exposing the relevant constructors.
 -- The expression a is closed, so wrapping it does not capture the new i.
 def samples := [natTy, exposedType, arr live natTy natTy, pi .linear live natTy natTy,
   sigma live live natTy natTy, sigma live lin natTy natTy,
@@ -144,5 +150,16 @@ example : ¬ Aligned (sigma live lin natTy natTy) (sigma live token natTy natTy)
   intro h
   cases h with
   | neutral h _ => cases h
+
+-- Short syntax with a longer head reduction. Formation of the source
+-- can succeed even when there is too little fuel to decide reuse.
+def U := Expr.sort (.type 0)
+def doubleFn := lam ghost (arr ghost U U)
+  (lam ghost U (app (.var 1) (app (.var 1) (.var 0))))
+def longHead := app (app doubleFn (app doubleFn (app doubleFn
+  (app doubleFn (lam ghost U (.var 0)))))) natTy
+#guard result (formation longHead 16) == none
+#guard result (formation (arr live longHead natTy) 17) == some .depthLimit
+#guard result (formation (arr live longHead natTy) 64) == none
 
 end Tests.TypeView

@@ -1,6 +1,7 @@
 import Yuta.Kernel.Scope
+import Yuta.Kernel.View
 
-/-! Declarative M0.3 fragment. No inference code or error handling.
+/-! Declarative M0.35a fragment. No inference code or error handling.
     A demand records how many times each linear assumption is used.
     It does not specify an order of visits or an implementation data structure. -/
 namespace Yuta
@@ -44,6 +45,23 @@ def Argument (p : Position) (b : Binder) (a : Expr) (q : Position) : Prop :=
   (p ≠ .index ∧ ¬ Family a ∧
     ((b.phase = .erase ∧ q = .proof) ∨ (b.phase = .exist ∧ q = p)))
 
+def OnView (a : Expr) (policy : Expr → Prop) : Prop :=
+  ∃ v, TypeView.Observes a v ∧ policy v
+
+theorem OnView.beta_iff (policy : Expr → Prop) :
+    OnView (app (lam b d t) x) policy ↔ OnView (instantiate t x) policy := by
+  simp only [OnView, TypeView.Observes.beta_iff]
+
+def Admitted (b : Binder) (a : Expr) (u : Universe) :=
+  OnView a (fun v => Admits b v u)
+
+def Positioned (p : Position) (b : Binder) (a : Expr) (q : Position) :=
+  OnView a (fun v => Argument p b v q)
+
+theorem Positioned.index (h : Positioned p b a q) (hp : p = .index) : q = .index := by
+  obtain ⟨_, _, arg⟩ := h
+  exact (arg.resolve_right (fun h => h.1 hp)).2
+
 def next : Universe → Universe
   | .prop => .type 0
   | .type n => .type (n+1)
@@ -64,19 +82,19 @@ inductive HasType : Context → Position → Expr → Expr → Demand → Prop w
   | var (entry : c[i]? = some (b,a)) (allowed : Access p b) :
       HasType c p (.var i) (rename (fun j => j + i + 1) a) (charge b i)
   | pi (domain : HasType c .index a (.sort u) zero)
-      (binder : Admits b a u)
+      (binder : Admitted b a u)
       (range : HasType ((b,a)::c) .index t (.sort v) zero)
       (proof : v = .prop → b.phase ≠ .exist ∧ k ≠ .linear) :
       HasType c .index (.pi k b a t) (.sort (product u v)) zero
   | sigma (domain : HasType c .index a (.sort u) zero)
-      (first : Admits b a u)
+      (first : Admitted b a u)
       (family : HasType ((b,a)::c) .index t (.sort v) zero)
-      (second : Admits s t v) :
+      (second : Admitted s t v) :
       HasType c .index (.sigma b s a t) (.sort (.type (max (rank u) (rank v)))) zero
   | pair (formed : HasType c .index (.sigma b s a t) (.sort u) zero)
-      (px : Argument p b a q) (xok : HasType c q x a d)
+      (px : Positioned p b a q) (xok : HasType c q x a d)
       (sx : b.usage = .unrestricted → d = zero)
-      (py : Argument p s (instantiate t x) r) (yok : HasType c r y (instantiate t x) e)
+      (py : Positioned p s (instantiate t x) r) (yok : HasType c r y (instantiate t x) e)
       (sy : s.usage = .unrestricted → e = zero) :
       HasType c p (.pair (.sigma b s a t) x y) (.sigma b s a t) (add d e)
   | unpack (pkg : HasType c p x (.sigma b s a t) d)
@@ -85,21 +103,21 @@ inductive HasType : Context → Position → Expr → Expr → Demand → Prop w
       (second : s.usage = .linear → e 0 = 1) :
       HasType c p (.unpack x y) result (add d (fun i => e (i+2)))
   | lam (domain : HasType c .index a (.sort u) zero)
-      (binder : Admits b a u)
+      (binder : Admitted b a u)
       (term : HasType ((b,a)::c) p body t d)
       (formed : HasType c .index (.pi k b a t) (.sort v) zero)
       (paid : b.usage = .linear → d 0 = 1)
       (calls : k = Usage.unrestricted ↔ (fun i => d (i+1)) = zero) :
       HasType c p (.lam b a body) (.pi k b a t) (fun i => d (i+1))
   | app (fn : HasType c p f (.pi k b a t) d)
-      (position : Argument p b a q) (arg : HasType c q x a e)
+      (position : Positioned p b a q) (arg : HasType c q x a e)
       (safe : b.usage = .unrestricted → e = zero) :
       HasType c p (.app f x) (instantiate t x) (add d e)
 
 /-- Only closed judgments with an independently formed expected type are exported. -/
 def Closed (p : Position) (e a : Expr) : Prop :=
   ∃ u, HasType [] .index a (.sort u) zero ∧
-    (p = .run → u ≠ .prop ∧ ¬ Family a) ∧ HasType [] p e a zero
+    OnView a (fun v => p = .run → u ≠ .prop ∧ ¬ Family v) ∧ HasType [] p e a zero
 
 
 /-- Type-level references never consume linear assumptions. -/
@@ -115,15 +133,14 @@ theorem HasType.index_zero {c p e a d} (h : HasType c p e a d)
     rw [ih hp]
     rfl
   | pair _ px _ _ py _ _ _ ix iy =>
-    rw [ix (px.resolve_right (fun h => h.1 hp)).2,
-        iy (py.resolve_right (fun h => h.1 hp)).2]
+    rw [ix (px.index hp),
+        iy (py.index hp)]
     rfl
   | unpack _ _ _ _ ix iy =>
     rw [ix hp, iy hp]
     rfl
   | app _ pos _ _ ihf ihx =>
-    have hq := pos.resolve_right (fun h => h.1 hp)
-    rw [ihf hp, ihx hq.2]
+    rw [ihf hp, ihx (pos.index hp)]
     rfl
 
 private theorem add_support {d e : Demand} {i} (h : add d e i ≠ 0) :
