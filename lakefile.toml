@@ -34,3 +34,15 @@ name = "K2"
 [[lean_lib]]
 name = "K2Tests"
 roots = ["Tests.K2", "Tests.K2Typing", "Tests.K2Resources", "Tests.K2Convert", "Tests.K2Adversarial", "Tests.K2CapturePolicy", "Tests.K3Boundaries", "Tests.K3Laws", "Tests.K4Reuse", "Tests.K4Acquisition", "Tests.K4Open", "Tests.K4Stateful", "Tests.K4Outcome", "Tests.K3Head", "Tests.Strategy", "Tests.StrategyLaws", "Tests.ClientTree", "Tests.Identity", "Tests.ContractClient", "Tests.ContractSwap", "Tests.AbstractClient", "Tests.Composition", "Tests.LinearLink", "Tests.StateSwap", "Tests.Evolution", "Tests.K5", "Tests.K6", "Tests.K6Binding", "Tests.K6Handoff", "Tests.K6Branch", "Tests.K6Next"]
+
+# Primitive dependent pairs, compared against the unchanged K2 candidate.
+[[lean_lib]]
+name = "K7"
+
+[[lean_lib]]
+name = "K7Tests"
+roots = ["Tests.K7"]
+
+[[lean_exe]]
+name = "k7bench"
+root = "research.K7Bench"
