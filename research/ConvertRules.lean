@@ -1,8 +1,8 @@
 import research.ConversionGate
 
-/-! R4a. Independent Π judgment. Share binding, demands, capability facts
+/-! R4a–b. Independent Π and Σ judgment. Share binding, demands, capability facts
     and the head relation with the candidate, never its typing derivations. -/
-namespace Yuta.Pilot.R4a
+namespace Yuta.Pilot.R4
 open Expr Gate
 
 theorem chain (p : Spine a b) (q : Spine b c) : Spine a c := by
@@ -52,6 +52,16 @@ inductive Deriv : Ctx → Expr → Expr → Bag → Prop where
       Deriv g (.lam b a e) (.pi k b a t) d
   | app : Deriv g f (.pi k b a t) d → Deriv g x a r → safe b.usage r → Supply g b x →
       Deriv g (.app f x) (instantiate t x) (d ++ r)
+  | sigma : Deriv g a (.sort u) [] → Allowed g b a u →
+      Deriv ((b,a)::g) t (.sort v) [] → Allowed ((b,a)::g) s t v →
+      Deriv g (.sigma b s a t) (.sort (sumSort u v)) []
+  | pair : Deriv g (.sigma b s a t) (.sort u) [] →
+      Deriv g x a d → safe b.usage d → Supply g b x →
+      Deriv g y (instantiate t x) r → safe s.usage r → Supply g s y →
+      Deriv g (.pair (.sigma b s a t) x y) (.sigma b s a t) (d ++ r)
+  | unpack : Deriv g x (.sigma b s a t) d → Deriv g z (.sort u) [] →
+      Deriv ((s,t)::(b,a)::g) e (liftTwo z) (inside s (inside b r)) →
+      Deriv g (.unpack x e) z (d ++ r)
   | conv : Deriv g e a d → Deriv g a (.sort u) [] → Deriv g t (.sort u) [] →
       Meet a t → Deriv g e t d
   | perm : Deriv g e a d → d.Perm r → Deriv g e a r
@@ -81,6 +91,20 @@ theorem Deriv.ren (q : Deriv g e a d) (p : RenOK g h ρ) :
   | app _ _ arg sup f x =>
     rw [rename_open, List.map_append]
     exact .app (f p) (x p) (fun l => by simp [arg l]) (fun c w => (sup c w).ren p)
+  | sigma _ l _ r ia it => exact .sigma (ia p) (l.ren p) (it p.lift) (r.ren p.lift)
+  | pair _ _ l lx _ r ry ann ix iy =>
+    have v := iy p
+    rw [rename_open] at v
+    rw [List.map_append]
+    exact .pair (ann p) (ix p) (fun h => by simp [l h]) (fun c w => (lx c w).ren p)
+      v (fun h => by simp [r h]) (fun c w => (ry c w).ren p)
+  | unpack _ _ _ ix iz ie =>
+    have v := ie (RenOK.lift p.lift)
+    rw [map_inside,map_inside] at v
+    rw [List.map_append]
+    refine .unpack (ix p) (iz p) ?_
+    simp only [liftTwo,rename_rename] at v ⊢
+    exact v
   | conv _ _ _ eq ie ia it => exact .conv (ie p) (ia p) (it p) (renameMeet eq ρ)
   | perm _ w ih => exact .perm (ih p) (w.map ρ)
 
@@ -141,6 +165,20 @@ theorem Deriv.sub (q : Deriv g e a d) (p : Images g h σ m) :
   | app _ _ arg sup f x =>
     rw [subst_instantiate, List.flatMap_append]
     exact .app (f p) (x p) (fun l => by simp [arg l]) (fun c w => factSub (sup c w) p)
+  | sigma _ l _ r ia it => exact .sigma (ia p) (allowedSub l p) (it p.lift) (allowedSub r p.lift)
+  | pair _ _ l lx _ r ry ann ix iy =>
+    have v := iy p
+    rw [subst_instantiate] at v
+    rw [List.flatMap_append]
+    exact .pair (ann p) (ix p) (fun h => by simp [l h]) (fun c w => factSub (lx c w) p)
+      v (fun h => by simp [r h]) (fun c w => factSub (ry c w) p)
+  | unpack _ _ _ ix iz ie =>
+    have v := ie (Images.lift p.lift)
+    rw [extend_inside,extend_inside] at v
+    rw [List.flatMap_append]
+    refine .unpack (ix p) (iz p) ?_
+    simp only [liftTwo,subst_rename,rename_subst] at v ⊢
+    exact v
   | conv _ _ _ eq ie ia it => exact .conv (ie p) (ia p) (it p) (stable eq σ)
   | perm _ w ih => exact .perm (ih p) (w.flatMap_right m)
 
@@ -218,7 +256,7 @@ theorem head (s : Head e x) (v : Deriv g e t d) : Deriv g x t d := by
     cases s with
     | beta => exact preserve (.app f v safe sup)
     | left h => exact .app (ih h) v safe sup
-  | sort | nat | var | pi | lam => cases s
+  | sort | nat | var | pi | lam | sigma | pair | unpack => cases s
 
 theorem acceptedHead (v : Valid g e t) (s : Head e x) : Valid g x t := by
   obtain ⟨wf,_,q,p⟩ := v
@@ -251,7 +289,9 @@ theorem piResult (q : Deriv g (.pi k b a t) x d) : Form ((b,a)::g) t := by
 
 theorem regular (q : Deriv g e a d) (wf : WF g) : Form g a := by
   induction q with
-  | sort | nat | pi => exact ⟨_,.sort⟩
+  | sort | nat | pi | sigma => exact ⟨_,.sort⟩
+  | pair h _ _ _ _ _ _ _ _ _ => exact ⟨_,h⟩
+  | unpack _ t _ _ _ _ => exact ⟨_,t⟩
   | var s => exact slotForm s wf
   | lam h ok t _ _ _ _ _ => exact ⟨_,.pi h ok t⟩
   | app _ v s sup ih _ =>
@@ -336,7 +376,8 @@ theorem variableView (p : Deriv g (.var i) t d) :
 -- Count term occurrences, excluding indices and annotations.
 def uses : Expr → Nat → Nat
   | .var j, i => if j = i then 1 else 0
-  | .app f x, i => uses f i + uses x i
+  | .unpack x e, i => uses x i + uses e (i+2)
+  | .app f x, i | .pair _ f x, i => uses f i + uses x i
   | .lam _ _ e, i => uses e (i+1)
   | _, _ => 0
 
@@ -369,7 +410,11 @@ theorem countUses (p : Deriv g e t d) (s : Slot g i b a) (lin : b.usage = .linea
       simp [charge,lin,uses]
     · simp [uses,eq,charge]
       split <;> simp [eq]
-  | app _ _ _ _ f x => rw [List.count_append, f s lin, x s lin]; rfl
+  | unpack _ _ _ ix _ ie =>
+    have q := ie (.there (.there s)) lin
+    rw [countInside,countInside] at q
+    rw [List.count_append,ix s lin,q]; rfl
+  | app _ _ _ _ f x | pair _ _ _ _ _ _ _ _ f x => rw [List.count_append, f s lin, x s lin]; rfl
   | lam _ _ _ _ _ _ _ ih =>
     have q := ih (.there s) lin
     rw [countInside] at q
@@ -389,4 +434,47 @@ theorem boundOnce (p : Deriv g (.lam b a e) t d) (lin : b.usage = .linear) :
   case perm _ _ ih => exact ih rfl
   case conv ih => exact ih rfl
 
-end Yuta.Pilot.R4a
+section
+variable {g : Ctx} {b s : Binder} {a t x y e z ann : Expr} {d r p q : Bag}
+
+theorem substitutePair
+    (l : Deriv g x a p) (sl : safe b.usage p) (cl : Supply g b x)
+    (h : Deriv g y (instantiate t x) q) (sh : safe s.usage q) (ch : Supply g s y)
+    (body : Deriv ((s,t)::(b,a)::g) e z (inside s (inside b d))) :
+    Deriv g (openPair e x y) (openPair z x y) (d ++ p ++ q) := by
+  have w := body.sub (Images.lift (b := s) (a := t) (plug l sl cl))
+  rw [extend_inside] at w
+  have v := beta w h sh ch
+  rw [replace_inside sl] at v
+  exact v.perm (List.perm_append_comm.append_right _)
+
+
+theorem pairView (v : Deriv g (.pair ann x y) z r) (m : Meet z (.sigma b s a t)) :
+    ann = .sigma b s a t ∧ ∃ p q, Deriv g x a p ∧ safe b.usage p ∧ Supply g b x ∧
+      Deriv g y (instantiate t x) q ∧ safe s.usage q ∧ Supply g s y ∧ (p ++ q).Perm r := by
+  generalize he : Expr.pair ann x y = u at v
+  induction v <;> cases he
+  case pair =>
+    obtain ⟨rfl,rfl,rfl,rfl⟩ := sigmaRigid m
+    exact ⟨rfl,_,_,by assumption,by assumption,by assumption,by assumption,by assumption,
+      by assumption,.refl _⟩
+  case perm p _ ih =>
+    obtain ⟨eq,_,_,l,sl,cl,h,sh,ch,pq⟩ := ih m rfl
+    exact ⟨eq,_,_,l,sl,cl,h,sh,ch,pq.trans p⟩
+  case conv _ _ eq _ _ _ ih => exact ih (trans eq m) rfl
+
+theorem preserveUnpack (v : Deriv g (.unpack (.pair ann x y) e) z r) :
+    Deriv g (openPair e x y) z r := by
+  generalize he : Expr.unpack (.pair ann x y) e = u at v
+  induction v <;> cases he
+  case unpack _ _ pkg _ body _ =>
+    obtain ⟨_,_,_,l,sl,cl,h,sh,ch,pq⟩ := pairView pkg ⟨_,.refl,.refl⟩
+    have w := substitutePair l sl cl h sh ch body
+    rw [openLift,List.append_assoc] at w
+    exact w.perm (List.perm_append_comm.trans (pq.append_right _))
+  case perm p _ ih => exact (ih rfl).perm p
+
+  case conv l r eq _ _ _ ih => exact .conv (ih rfl) l r eq
+
+end
+end Yuta.Pilot.R4

@@ -1,8 +1,8 @@
-import research.ConvertPi
+import research.ConvertRules
 import Tests.Elaborate
 
 namespace Tests.ConvertPi
-open Yuta Yuta.Expr Yuta.Pilot Yuta.Pilot.Gate Yuta.Pilot.R4a Yuta.Pilot.Checker
+open Yuta Yuta.Expr Yuta.Pilot Yuta.Pilot.Gate Yuta.Pilot.R4 Yuta.Pilot.Checker
 
 variable {g : Ctx} {t x : Expr} {d : Bag}
 
@@ -147,7 +147,7 @@ def bad := Expr.app (.lam arg U N) (.var 0)
 example : Meet bad N := ⟨N,.step .beta .refl,.refl⟩
 theorem malformed : ¬ Deriv [] bad t d := by
   intro h
-  obtain ⟨_,v,_⟩ := R4a.argument h
+  obtain ⟨_,v,_⟩ := R4.argument h
   obtain ⟨_,_,s,_⟩ := variableView v
   cases s
 

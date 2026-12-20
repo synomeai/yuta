@@ -11,11 +11,11 @@ roots = ["Tests.Binding", "Tests.Check", "Tests.Sigma", "Tests.Boundaries", "Tes
 # Independent experiments. Keep the production targets unchanged.
 [[lean_lib]]
 name = "PilotTests"
-roots = ["research.Pi", "research.Gates", "research.Conversion", "research.Ownership", "research.Worlds", "research.Simulation", "research.Cost", "research.ConversionGate", "research.ConvertPi"]
+roots = ["research.Pi", "research.Gates", "research.Conversion", "research.Ownership", "research.Worlds", "research.Simulation", "research.Cost", "research.ConversionGate", "research.ConvertRules", "research.ConvertAgreement", "research.ConvertSimulation"]
 
 [[lean_lib]]
 name = "Candidate"
 
 [[lean_lib]]
 name = "CandidateTests"
-roots = ["Tests.Candidate", "Tests.ProofSharing", "Tests.Ownership", "Tests.Simulation", "Tests.Elaborate", "Tests.ConvertPi"]
+roots = ["Tests.Candidate", "Tests.ProofSharing", "Tests.Ownership", "Tests.Simulation", "Tests.Elaborate", "Tests.ConvertPi", "Tests.ConvertSigma"]
