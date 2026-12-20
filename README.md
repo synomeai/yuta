@@ -29,3 +29,4 @@ lake build
 - [H01〜H05](research/hypotheses.md) に、線形性・消去・定義の展開について確認した反例と限界をまとめています。
 - [H06〜H10](research/post-sigma.md) に、依存対を加えた後の検査結果と簡約の反例をまとめています。
 - [H11〜H15](research/contracts.md) で、呼び出し契約の制限と型の簡約を比較しました。
+- [三軸の再検討](research/axes.md) で、ソートと束縛の役割、抽象命題を再利用する際の課題を整理しました。
