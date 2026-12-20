@@ -1,3 +1,4 @@
+import Candidate.Sigma
 import research.ConversionGate
 
 /-! R4a–b. Independent Π and Σ judgment. Share binding, demands, capability facts

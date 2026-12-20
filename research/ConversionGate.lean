@@ -1,4 +1,4 @@
-import Candidate
+import Candidate.Elaborate
 
 /-! Preflight only. No extension of Has or of the checker. -/
 namespace Yuta.Pilot.Gate

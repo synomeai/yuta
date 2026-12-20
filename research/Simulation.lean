@@ -1,5 +1,6 @@
+import Candidate.Sigma
 import research.Conversion
-import Candidate
+import Candidate.Elaborate
 
 /-! R3. Forward simulation for pure weak-head evaluation of Π and Σ.
     No termination assumption and no reduction under a binder. -/
