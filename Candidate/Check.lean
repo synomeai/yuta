@@ -97,6 +97,19 @@ def buildPair (fuel : Nat) (ann : Expr) (form : Has g ann (.sort u) [])
       ⟨.pair (.sigma b s a t) l.term.val r.term.val,by rw [l.term.property,r.term.property]⟩⟩
   all_goals exact .error .expectedSigma
 
+def finishSplit {b s : Binder} {a t body : Expr} (pkg : Checked g x)
+    (src : Has g x (.sigma b s a t) pkg.uses) (ret : Has g z (.sort u) [])
+    (v : Checked ((s,t)::(b,a)::g) body) : Result (Checked g (.unpack x body)) := do
+    if eq : v.ty = liftTwo z then
+      let d := (v.uses.filter (· >= 2)).map (· - 2)
+      if valid : v.uses.Perm (inside s (inside b d)) then
+        have out : Has ((s,t)::(b,a)::g) body (liftTwo z) v.uses := eq ▸ v.sound
+        return ⟨z,pkg.uses ++ d,.unpack src ret (out.perm valid),
+          unpackOut src pkg.output v.output,
+          ⟨.unpack pkg.term.val v.term.val,by rw [pkg.term.property,v.term.property]⟩⟩
+      else throw .usage
+    else throw .mismatch
+
 def splitPair (wf : Well g) (pkg : Checked g x) (ret : Has g z (.sort u) [])
     (body : Code) (visit : (ctx : Ctx) → Well ctx → Result (Checked ctx (raw body))) :
     Result (Checked g (.unpack x (raw body))) := do
@@ -104,15 +117,7 @@ def splitPair (wf : Well g) (pkg : Checked g x) (ret : Has g z (.sort u) [])
   | .sigma b s a t =>
     have src : Has g x (.sigma b s a t) pkg.uses := h ▸ pkg.sound
     let v ← visit _ (extendSigma wf src)
-    if eq : v.ty = liftTwo z then
-      let d := (v.uses.filter (· >= 2)).map (· - 2)
-      if valid : v.uses.Perm (inside s (inside b d)) then
-        have out : Has ((s,t)::(b,a)::g) (raw body) (liftTwo z) v.uses := eq ▸ v.sound
-        return ⟨z,pkg.uses ++ d,.unpack src ret (out.perm valid),
-          unpackOut src pkg.output v.output,
-          ⟨.unpack pkg.term.val v.term.val,by rw [pkg.term.property,v.term.property]⟩⟩
-      else throw .usage
-    else throw .mismatch
+    finishSplit pkg src ret v
   | _ => throw .expectedSigma
 
 -- The input tree bounds recursion. Fuel limits only the search for facts.

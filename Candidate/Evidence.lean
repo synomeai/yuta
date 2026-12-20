@@ -5,7 +5,7 @@ open Expr
 
 inductive Error where
   | expectedSigma | unbound | mismatch | expectedSort | expectedPi | usage | capture
-  | provider | phase | missingFact | exhausted
+  | provider | phase | missingFact | exhausted | conversionRequired
   deriving Repr, DecidableEq
 
 abbrev Result (α : Type) := Except Error α

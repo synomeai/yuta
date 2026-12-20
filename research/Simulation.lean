@@ -380,4 +380,12 @@ theorem erasedAgreement {σ τ δ : Sub} {m n : Nat → Bag}
     l = r :=
   (unique outL (substitute body left)).trans (unique (substitute body right) outR)
 
+-- R3 applies to the exact artifact, including terms with no raw derivation.
+theorem elaboratedRun (v : Elab.Artifact c) {p : {r // Emit [] v.term r}}
+    (_out : v.output = some p)
+    (run : Runs v.term x) : Accept [] x v.ty ∧ ∃ r, Steps p.val r ∧ Emit [] x r := by
+  obtain ⟨wf,_,h,all⟩ := v.sound
+  obtain ⟨t,rest⟩ := forward run h p.property
+  exact ⟨⟨wf,_,t,all⟩,rest⟩
+
 end Yuta.Pilot.Simulation
