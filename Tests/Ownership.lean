@@ -37,6 +37,22 @@ def useIssuer (calls : Usage) (slot : Binder) : Code :=
 #guard fails (useIssuer .linear ghost) .usage
 #guard fails (useIssuer .linear idx) .missingFact
 
+-- Two different assumptions can authorize identical projected code.
+def sameOutput : Bool :=
+  match project 32 issuedTwice, project 32 (useIssuer .unrestricted idx) with
+  | .ok (_,some a), .ok (_,some b) => a == b
+  | _,_ => false
+#guard sameOutput
+
+-- Two abstract providers with identical signatures are independent.
+-- The enclosing binders supply F, G, p, and h : F p.
+def provider (family : Nat) : Code :=
+  .lam .unrestricted idx own (.lam .unrestricted idx own
+    (.lam .unrestricted live .nat (.lam .unrestricted ghost (atAddr 2 0)
+      (mkHandle family 1 (.var 0)))))
+#guard (check 32 (provider 3)).isOk
+#guard fails (provider 2) .mismatch
+
 -- An address with a generation tag. Even when the address agrees, the
 -- second index must be the same one as in the proof.
 def ownGen : Code := .pi .unrestricted idx .nat own
