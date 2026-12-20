@@ -1,7 +1,7 @@
 import Tests.Sigma
 
-/-! H06–H10 are probes of the current checker. A guard expecting mismatch
-    for a reduced term records a counterexample, not a permanent requirement. -/
+/-! H06–H10 regression checks, including the original contract before
+    and after the two reductions. -/
 namespace Tests.Boundaries
 open Yuta Yuta.Check Yuta.Expr Tests.Sigma
 
@@ -23,7 +23,9 @@ def splitAfter := lam live natTy (openPair captureFirst (.var 0) (.var 0))
 #guard betaAfter == splitAfter
 #guard result (check .run betaBefore (contract .linear)) == none
 #guard result (check .run splitBefore (contract .linear)) == none
-#guard result (check .run betaAfter (contract .linear)) == some .mismatch
+#guard result (check .run betaAfter (contract .linear)) == none
+#guard result (check .run splitAfter (contract .linear)) == none
+#guard result (check .run betaBefore (contract .unrestricted)) == some .mismatch
 #guard result (check .run splitAfter (contract .unrestricted)) == none
 #guard result (check .run splitBefore (contract .unrestricted)) == some .mismatch
 

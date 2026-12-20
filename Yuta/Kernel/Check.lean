@@ -1,6 +1,6 @@
 import Yuta.Kernel.Typing
 
-/-! Executable M0.35c fragment. Exact syntactic conversion and one built-in
+/-! Executable M0.35d fragment. Directional call checking and one built-in
     type name only. A scope check alone does not establish typability. -/
 namespace Yuta.Check
 open Expr
@@ -92,6 +92,14 @@ private def lookupLocal (c : Ctx) (p : Position) (i : Nat) : Result Info := do
   -- The stored type is relative to the context just before this binder.
   return ⟨rename (fun j => j+i+1) a, if b.usage == .linear then [i] else []⟩
 
+/-- Exact comparison stays cheap. Only a changed runtime contract
+    requires a formation check. Internal linear slots cannot be indices. -/
+private def expectType (p : Position) (eligible : Bool) (e actual target : Expr)
+    (form : Unit → Result Universe) : Result Unit := do
+  if actual == target then return ()
+  if p != .run || !eligible || !Call.accepts e actual target then throw .mismatch
+  let _ ← form ()
+
 /-- Rechecking an inferred function type can recurse outside the source
     syntax. Exhaustion is inconclusive, distinct from a typing error. -/
 private def infer : Nat → Ctx → Position → Expr → Result Info
@@ -123,8 +131,9 @@ private def infer : Nat → Ctx → Position → Expr → Result Info
   | fuel+1, c, p, .app f x => do
     let rf ← infer fuel c p f
     let .pi _ b a t := rf.ty | throw .expectedPi
-    let rx ← infer fuel c (← argument fuel c p b a) x
-    if rx.ty != a then throw .mismatch
+    let q ← argument fuel c p b a
+    let rx ← infer fuel c q x
+    expectType q (b.usage == .linear) x rx.ty a (fun _ => do (← infer fuel c .index a).universe)
     transfer fuel c b x rx.uses
     return ⟨instantiate t x, rf.uses ++ rx.uses⟩
   | fuel+1, c, p, .sigma b s a t => do
@@ -137,12 +146,14 @@ private def infer : Nat → Ctx → Position → Expr → Result Info
   | fuel+1, c, p, .pair ann x y => do
     let .sigma b s a t := ann | throw .expectedSigma
     let _ ← (← infer fuel c .index ann).universe
-    let rx ← infer fuel c (← argument fuel c p b a) x
-    if rx.ty != a then throw .mismatch
+    let q ← argument fuel c p b a
+    let rx ← infer fuel c q x
+    expectType q (b.usage == .linear) x rx.ty a (fun _ => do (← infer fuel c .index a).universe)
     transfer fuel c b x rx.uses
     let ty := instantiate t x
-    let ry ← infer fuel c (← argument fuel c p s ty) y
-    if ry.ty != ty then throw .mismatch
+    let w ← argument fuel c p s ty
+    let ry ← infer fuel c w y
+    expectType w (s.usage == .linear) y ry.ty ty (fun _ => do (← infer fuel c .index ty).universe)
     transfer fuel c s y ry.uses
     return ⟨ann, rx.uses ++ ry.uses⟩
   | fuel+1, c, p, .unpack x body => do
@@ -166,7 +177,7 @@ def check (p : Position) (e expected : Expr) (depth : Nat := 512) : Result Unit 
   let v ← observe depth expected
   if p == .run && (u == .prop || !Typing.valueShape [] v) then throw .phase
   let r ← infer depth [] p e
-  if r.ty != expected then throw .mismatch
+  expectType p true e r.ty expected (fun _ => pure u)
   if !r.uses.isEmpty then throw .usage
 
 end Yuta.Check
@@ -334,11 +345,33 @@ private theorem transfer_sound (h : transfer fuel c b x xs = .ok ()) :
   · contradiction
   exact ⟨by rw [demand_zero]; grind, supply_sound h⟩
 
+private theorem expect_sound (term : HasType c p e a d)
+    (h : expectType p allowed e a t form = .ok ())
+    (formed : ∀ u, form () = .ok u → HasType c .index t (.sort u) zero) :
+    HasType c p e t d := by
+  unfold expectType at h
+  split at h
+  · have : a = t := by grind
+    exact this ▸ term
+  split at h
+  · contradiction
+  simp only [bind_ok] at h
+  obtain ⟨u,hu,_⟩ := h
+  have hp : p = .run := by grind
+  subst p
+  exact .restrict term (Call.accepts_sound (by grind)) (formed u hu)
+
 private theorem infer_sound {c : Ctx} {p e r depth} (h : infer depth c p e = .ok r) :
     HasType c p e r.ty (demand r.uses) := by
   induction depth generalizing c p e r with
   | zero => rw [infer] at h; contradiction
   | succ fuel ih =>
+    have rechecked (a : Expr) (u : Universe)
+        (hu : (do (← infer fuel c .index a).universe) = .ok u) :
+        HasType c .index a (.sort u) zero := by
+      simp only [bind_ok] at hu
+      obtain ⟨r,hr,h⟩ := hu
+      exact domain_sound (ih hr) h
     cases e with
     | sort u =>
       cases u <;> cases p <;> simp [infer, pure_ok] at h <;> first | contradiction | subst r; exact .sort
@@ -388,23 +421,10 @@ private theorem infer_sound {c : Ctx} {p e r depth} (h : infer depth c p e = .ok
     | pair ann x y =>
       cases ann <;> rw [infer] at h <;> try contradiction
       rename_i b s a t
-      simp only [bind_ok] at h
-      obtain ⟨ra,ha,v,hv,q,hq,rx,hx,h⟩ := h
-      split at h
-      · contradiction
-      have ex : rx.ty = a := by grind
-      simp only [bind_ok] at h
-      obtain ⟨⟨⟩,supX,w,hw,ry,hy,h⟩ := h
-      split at h
-      · contradiction
-      have ey : ry.ty = instantiate t x := by grind
       simp only [bind_ok, pure_ok] at h
-      obtain ⟨⟨⟩,supY,h⟩ := h
-      subst r
-      have dx := ih hx
-      have dy := ih hy
-      rw [ex] at dx
-      rw [ey] at dy
+      obtain ⟨ra,ha,v,hv,q,hq,rx,hx,⟨⟩,ex,⟨⟩,supX,w,hw,ry,hy,⟨⟩,ey,⟨⟩,supY,rfl⟩ := h
+      have dx := expect_sound (ih hx) ex (rechecked _)
+      have dy := expect_sound (ih hy) ey (rechecked _)
       simp only [demand_add]
       exact .pair (domain_sound (ih ha) hv) (arg_pos hq) dx (transfer_sound supX)
         (arg_pos hw) dy (transfer_sound supY)
@@ -443,18 +463,11 @@ private theorem infer_sound {c : Ctx} {p e r depth} (h : infer depth c p e = .ok
       obtain ⟨rf,hf,h⟩ := h
       split at h
       · rename_i k b a t he
-        simp only [bind_ok] at h
-        obtain ⟨q, hq, rx, hx, h⟩ := h
-        split at h
-        · contradiction
-        have ha : rx.ty = a := by grind
         simp only [bind_ok, pure_ok] at h
-        obtain ⟨⟨⟩,supX,h⟩ := h
-        subst r
+        obtain ⟨q,hq,rx,hx,⟨⟩,ex,⟨⟩,supX,rfl⟩ := h
         have df := ih hf
-        have dx := ih hx
         rw [he] at df
-        rw [ha] at dx
+        have dx := expect_sound (ih hx) ex (rechecked _)
         simp only [demand_add]
         exact HasType.app df (arg_pos hq) dx (transfer_sound supX)
       · contradiction
@@ -471,15 +484,15 @@ theorem check_sound {p e a depth} (h : check p e a depth = .ok ()) : Closed p e 
   split at h
   · contradiction
   simp only [bind_ok] at h
-  obtain ⟨r, hr, h⟩ := h
+  obtain ⟨r, hr, ⟨⟩, he, h⟩ := h
   split at h
   · contradiction
-  split at h
-  · contradiction
-  have eq : r.ty = a := by grind
   have noUses : demand r.uses = zero := (demand_zero _).mpr (by grind)
-  have deriv := infer_sound hr
-  rw [eq, noUses] at deriv
+  have deriv := expect_sound (infer_sound hr) he (by
+    intro w hw
+    rw [pure_ok] at hw
+    exact hw ▸ formation_sound hu)
+  rw [noUses] at deriv
   exact ⟨u, formation_sound hu, ⟨v, observe_sound hv, by grind⟩, deriv⟩
 
 end Yuta.Check

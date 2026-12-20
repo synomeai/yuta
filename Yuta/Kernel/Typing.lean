@@ -1,7 +1,8 @@
 import Yuta.Kernel.Scope
+import Yuta.Kernel.Call
 import Yuta.Kernel.View
 
-/-! Declarative M0.35c fragment. No inference code or error handling.
+/-! Declarative M0.35d fragment. No inference code or error handling.
     A demand records how many times each linear assumption is used.
     It does not specify an order of visits or an implementation data structure. -/
 namespace Yuta
@@ -31,6 +32,15 @@ inductive Reusable : Expr → Prop where
   | both {b d : Binder} (h : b.usage = Usage.unrestricted) (i : d.usage = Usage.unrestricted) :
       Reusable (.sigma b d a t)
   | fn : Reusable (.pi .unrestricted b a t)
+
+theorem reusable_source (h : Call.Fits e a t) (r : Reusable t) : Reusable a := by
+  cases h with
+  | same => exact r
+  | limit => cases r
+  | under hc _ =>
+    cases r
+    rw [hc rfl]
+    exact .fn
 
 /-- Read the final sort of a telescope when visible. -/
 def resultSort : Expr → Option Universe
@@ -208,6 +218,10 @@ inductive HasType : Context → Position → Expr → Expr → Demand → Prop w
       (safe : Transfer c b x e) :
       HasType c p (.app f x) (instantiate t x) (add d e)
 
+  /-- Narrowing changes neither the term nor its linear demand. -/
+  | restrict (term : HasType c .run e a d) (fits : Call.Fits e a t)
+      (formed : HasType c .index t (.sort u) zero) : HasType c .run e t d
+
 /-- Only closed judgments with an independently formed expected type are exported. -/
 def Closed (p : Position) (e a : Expr) : Prop :=
   ∃ u, HasType [] .index a (.sort u) zero ∧
@@ -218,6 +232,7 @@ def Closed (p : Position) (e a : Expr) : Prop :=
 theorem HasType.index_zero {c p e a d} (h : HasType c p e a d)
     (hp : p = .index) : d = zero := by
   induction h with
+  | restrict => contradiction
   | sort | nat | pi | sigma => rfl
   | var _ allowed =>
     funext j
@@ -247,6 +262,7 @@ private theorem add_support {d e : Demand} {i} (h : add d e i ≠ 0) :
 theorem HasType.support {c p e a d} (h : HasType c p e a d) :
     ∀ i, d i ≠ 0 → ∃ b t, c[i]? = some (b,t) ∧ b.usage = .linear := by
   induction h with
+  | restrict _ _ _ ih _ => exact ih
   | sort | nat | pi | sigma => simp [zero]
   | var entry _ =>
     intro j hj
@@ -269,6 +285,7 @@ theorem HasType.support {c p e a d} (h : HasType c p e a d) :
 theorem HasType.in_scope {c p e a d} (h : HasType c p e a d) :
     inScope c.length e = true := by
   induction h with
+  | restrict _ _ _ ih _ => exact ih
   | sort | nat => rfl
   | var entry _ =>
     exact decide_eq_true (List.getElem?_eq_some_iff.mp entry).choose

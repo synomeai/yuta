@@ -1,6 +1,6 @@
 import Tests.Boundaries
 
-/-! H11, H12 and H14. All generated terms are checked by the unchanged kernel.
+/-! H11, H12 and H14. The original probes now run against M0.35d.
     The experimental policy below has no authority to certify a yuta term. -/
 namespace Tests.Contracts
 open Yuta Yuta.Expr Yuta.Check Tests.Sigma Tests.Boundaries
@@ -105,9 +105,9 @@ def limit (e : Expr) := app (lam lin many delegateBody) e
 #guard result (check .run (lam live many (limit (.var 0))) varTarget) == none
 #guard result (check .run (lam live factory (lam live natTy
   (limit (app (.var 1) (.var 0))))) (appTy once)) == none
--- Reducing the wrapper removes its linear binder. Syntax-only preservation fails.
+-- Reducing the wrapper removes its linear binder. The expected type now preserves the restriction.
 def limitReduced := instantiate delegateBody ident
-#guard result (check .run limitReduced once) == some .mismatch
+#guard result (check .run limitReduced once) == none
 #guard result (check .run limitReduced many) == none
 #guard certifyCall .limit limitReduced many once
 #guard !certifyCall .same limitReduced many once
@@ -122,7 +122,7 @@ def boxedProducer (e : Expr) := wrap (lam live natTy
   (lam live (callback 1 .unrestricted) (pair (boxed 2 .linear) (.var 1) e)))
 def boxedTy := wrapTy (arr live natTy
   (arr live (callback 1 .unrestricted) (boxed 2 .linear)))
-#guard result (check .run (boxedProducer (.var 0)) boxedTy) == some .mismatch
+#guard result (check .run (boxedProducer (.var 0)) boxedTy) == none
 #guard result (check .run (boxedProducer adaptDep) boxedTy) == none
 #guard result (formation (wrapTy (arr live (boxed 0 .linear) natTy))) == some .reuse
 
