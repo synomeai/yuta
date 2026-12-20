@@ -12,3 +12,10 @@ roots = ["Tests.Binding", "Tests.Check", "Tests.Sigma", "Tests.Boundaries", "Tes
 [[lean_lib]]
 name = "PilotTests"
 roots = ["research.Pi", "research.Gates", "research.Conversion"]
+
+[[lean_lib]]
+name = "Candidate"
+
+[[lean_lib]]
+name = "CandidateTests"
+roots = ["Tests.Candidate"]

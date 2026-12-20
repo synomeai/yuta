@@ -1,3 +1,4 @@
+import Candidate.Projection
 import research.Gates
 
 namespace Yuta.Pilot.Conversion
@@ -230,25 +231,6 @@ theorem agreement (p : Has g e a d) (q : Has g e a' r) : Shape a a' := by
 theorem binderUnique (p : Has g e (.pi k b a t) d) (q : Has g e (.pi l b' a' u) r) :
     b = b' := (agreement p q).inv.1
 end
-
--- Project from the original expression. Use only in conjunction with Has.
-def position : Ctx → Nat → Option Nat
-  | [], _ => none
-  | (b,_)::_, 0 => if b.phase == .exist then some 0 else none
-  | (b,_)::g, i+1 => (position g i).map (fun j => if b.phase == .exist then j+1 else j)
-
-def Hidden (g : Ctx) (d : Bag) :=
-  ∀ i ∈ d, ∃ b a, g[i]? = some (b,a) ∧ b.phase = .erase
-
-inductive Emit : Ctx → Expr → Expr → Prop where
-  | var : position g i = some j → Emit g (.var i) (.var j)
-  | lam {b : Binder} : b.phase = .exist → Emit ((b,a)::g) e t →
-      Emit g (.lam b a e) (.lam live n t)
-  | ghost {b : Binder} : b.phase = .erase → Emit ((b,a)::g) e t → Emit g (.lam b a e) t
-  | app : Has g f (.pi k b a t) d → b.phase = .exist →
-      Emit g f u → Emit g x v → Emit g (.app f x) (.app u v)
-  | skip : Has g f (.pi k b a t) d → b.phase = .erase → Has g x a r → Hidden g r →
-      Emit g f u → Emit g (.app f x) u
 
 variable {g : Ctx} {e a x y : Expr} {d : Bag}
 
