@@ -1,0 +1,268 @@
+import Init
+
+/-! Single heap, exclusive whole cells, sequential transitions. Logical
+    generations and ownership maps are ghost state. No kernel imports. -/
+namespace Research.Ownership
+
+abbrev Addr := Nat
+abbrev Gen := Nat
+structure Cell where
+  gen : Gen
+  value : Option Nat
+  deriving DecidableEq, Repr
+
+abbrev Heap := Addr → Cell
+abbrev Rights := Addr → Option Gen
+
+def put {α : Type} (m : Addr → α) (p : Addr) (v : α) : Addr → α :=
+  fun i => if i = p then v else m i
+
+def empty : Heap := fun _ => ⟨0,none⟩
+def noneHeld : Rights := fun _ => none
+def ticket (p : Addr) (g : Gen) := put noneHeld p (some g)
+def active (h : Heap) (p : Addr) := (h p).value.map fun _ => (h p).gen
+
+-- Every live address is assigned to exactly one side with the current tag.
+def Join (a b out : Rights) : Prop :=
+  ∀ p, (a p = none ∧ b p = out p) ∨ (b p = none ∧ a p = out p)
+
+def Valid (h : Heap) (localPart frame : Rights) := Join localPart frame (active h)
+
+section
+variable {h : Heap} {a b c f : Rights} {p q : Addr} {g j : Gen} {v w : Nat}
+
+theorem initial : Valid empty noneHeld noneHeld := fun _ => .inl ⟨rfl,rfl⟩
+
+theorem Join.comm (s : Join a b c) : Join b a c := fun i => (s i).symm
+
+theorem Join.exclusive (s : Join a b c) (l : a p = some g) : b p = none ∧ c p = some g := by
+  rcases s p with ⟨z,_⟩ | ⟨z,u⟩
+  · rw [z] at l; contradiction
+  · exact ⟨z,u.symm.trans l⟩
+
+theorem noDouble (s : Join a b c) (l : a p = some g) (r : b p = some j) : False := by
+  rw [(s.exclusive l).1] at r; contradiction
+
+-- A reusable way to mint a ticket in any frame is inconsistent.
+theorem noMint (p : Addr) (g : Gen) : ¬ (∀ h f, Valid h noneHeld f →
+    Valid h (ticket p g) f) := by
+  intro mint
+  have s := mint empty noneHeld initial
+  have l : ticket p g p = some g := by simp [ticket,put]
+  have bad : none = some g := (Join.exclusive s l).2
+  contradiction
+
+-- Pure logical separation of two exact fragments.
+def Sep (P Q : Rights → Prop) (r : Rights) :=
+  ∃ a b, Join a b r ∧ P a ∧ Q b
+
+def Own (p : Addr) (g : Gen) (r : Rights) := r = ticket p g
+
+theorem separated (s : Sep (Own p g) (Own q j) a) : p ≠ q := by
+  obtain ⟨l,r,h,u,v⟩ := s
+  unfold Own at u v
+  subst l r
+  intro eq
+  subst q
+  exact noDouble (p := p) (g := g) (j := j) h (by simp [ticket,put]) (by simp [ticket,put])
+
+-- Exact characterization of simultaneous ownership. The forward
+-- direction ignores tags: generations do not allow two current owners.
+theorem compatible : (∃ r, Sep (Own p g) (Own q j) r) ↔ p ≠ q := by
+  constructor
+  · rintro ⟨_,s⟩
+    exact separated s
+  · intro ne
+    refine ⟨put (ticket q j) p (some g),ticket p g,ticket q j,?_,rfl,rfl⟩
+    intro i
+    by_cases e : i = p
+    · subst i; exact .inr ⟨by simp [ticket,put,ne,noneHeld],by simp [ticket,put]⟩
+    · exact .inl ⟨by simp [ticket,put,e,noneHeld],by simp [put,e]⟩
+
+-- Transfer the whole ticket from one component to another; the heap stays put.
+theorem transfer (s : Valid h a f) (l : a p = some g) :
+    Valid h (put a p none) (put f p (some g)) := by
+  intro i
+  by_cases e : i = p
+  · subst i
+    exact .inl ⟨by simp [put],by simp [put,(Join.exclusive s l).2]⟩
+  · simpa [put,e] using s i
+
+-- The allocator inspects the current heap. It never assumes a free address.
+def alloc (h : Heap) (a : Rights) (p : Addr) (v : Nat) : Option (Heap × Rights) :=
+  if (h p).value.isSome then none
+  else some (put h p ⟨(h p).gen,some v⟩, put a p (some (h p).gen))
+
+theorem allocValid (s : Valid h a f) (ok : alloc h a p v = some (h',b)) :
+    Valid h' b f ∧ b p = some (h p).gen ∧ (h' p).value = some v ∧
+    (∀ i, i ≠ p → h' i = h i ∧ b i = a i) := by
+  unfold alloc at ok
+  cases hv : (h p).value with
+  | some x => simp [hv] at ok
+  | none =>
+    simp [hv] at ok
+    obtain ⟨rfl,rfl⟩ := ok
+    have z : f p = none := by
+      rcases s p with ⟨_,u⟩ | ⟨u,_⟩
+      · simpa [active,hv] using u
+      · exact u
+    refine ⟨?_,by simp [put],by simp [put],fun i e => by simp [put,e]⟩
+    intro i
+    by_cases e : i = p
+    · subst i; exact .inr ⟨z,by simp [put,active]⟩
+    · simpa [put,e,active] using s i
+
+theorem noReissue (ok : alloc h a p v = some (h',b)) : alloc h' b p w = none := by
+  unfold alloc at ok
+  split at ok
+  · contradiction
+  · cases ok; simp [alloc,put]
+
+theorem current (s : Valid h a f) (l : a p = some g) :
+    (h p).gen = g ∧ ∃ v, (h p).value = some v := by
+  have r := (Join.exclusive s l).2
+  unfold active at r
+  cases hv : (h p).value with
+  | none => simp [hv] at r
+  | some v => exact ⟨by simpa [hv] using r, v,rfl⟩
+
+-- The caller discharges l from its own part; a frame ticket cannot be used.
+def free (h : Heap) (p : Addr) := put h p ⟨(h p).gen + 1,none⟩
+
+theorem release (s : Valid h a f) (l : a p = some g) :
+    Valid (free h p) (put a p none) f := by
+  intro i
+  by_cases e : i = p
+  · subst i
+    exact .inl ⟨by simp [put],by simp [free,put,active,(Join.exclusive s l).1]⟩
+  · simpa [free,put,e,active] using s i
+
+theorem reuse (s : Valid h a f) (l : a p = some g)
+    (ok : alloc (free h p) (put a p none) p v = some (h',b)) :
+    Valid h' b f ∧ b p = some (g+1) ∧ b p ≠ some g := by
+  obtain ⟨inv,r,_⟩ := allocValid (release s l) ok
+  simp [free,put,(current s l).1] at r
+  exact ⟨inv,r,by simp [r]⟩
+
+def write (h : Heap) (p : Addr) (v : Nat) := put h p ⟨(h p).gen,some v⟩
+
+theorem writeValid (s : Valid h a f) (l : a p = some g) (v : Nat) :
+    Valid (write h p v) a f := by
+  intro i
+  by_cases e : i = p
+  · subst i
+    exact .inr ⟨(Join.exclusive s l).1,by simp [write,put,active,l,(current s l).1]⟩
+  · simpa [write,put,e,active] using s i
+
+-- Swap moves only the data, never the generations or authority.
+def exchange (h : Heap) (p q : Addr) :=
+  put (put h p ⟨(h p).gen,(h q).value⟩) q ⟨(h q).gen,(h p).value⟩
+
+theorem swapValid (s : Valid h a f) (l : a p = some g) (r : a q = some j)
+    (ne : p ≠ q) :
+    Valid (exchange h p q) a f ∧
+    (exchange h p q p).value = (h q).value ∧
+    (exchange h p q q).value = (h p).value ∧
+    (∀ i, i ≠ p → i ≠ q → exchange h p q i = h i) := by
+  obtain ⟨_,v,hv⟩ := current s l
+  obtain ⟨_,w,hw⟩ := current s r
+  refine ⟨?_,by simp [exchange,put,ne],by simp [exchange,put],
+    fun i x y => by simp [exchange,put,x,y]⟩
+  have eq : exchange h p q = write (write h p w) q v := by
+    simp [exchange,write,hv,hw]
+    simp [put,Ne.symm ne]
+  rw [eq]
+  exact writeValid (writeValid s l w) r v
+
+-- Use a separating precondition to discharge aliasing without an extra
+-- user-facing inequality. The rest of the heap can be arbitrary.
+theorem swapSeparated (s : Valid h a f) (pre : Sep (Own p g) (Own q j) a) :
+    Valid (exchange h p q) a f ∧ (exchange h p q p).value = (h q).value ∧
+    (exchange h p q q).value = (h p).value ∧
+    (∀ i, i ≠ p → i ≠ q → exchange h p q i = h i) := by
+  have ne := separated pre
+  obtain ⟨u,v,join,l,r⟩ := pre
+  unfold Own at l r
+  subst u v
+  have hp : ticket p g p = some g := by simp [ticket,put]
+  have hq : ticket q j q = some j := by simp [ticket,put]
+  exact swapValid s (join.exclusive hp).2 (join.comm.exclusive hq).2 ne
+
+-- The two results of replaying the same snapshot each validate in isolation.
+-- They cannot both be used as fragments of a single valid world.
+theorem replay (p : Addr) (v : Nat) :
+    ∃ h a, alloc empty noneHeld p v = some (h,a) ∧ Valid h a noneHeld ∧
+      (∀ b, ¬ Join a a b) := by
+  have ok : alloc empty noneHeld p v =
+      some (put empty p ⟨0,some v⟩,ticket p 0) := rfl
+  obtain ⟨inv,l,_⟩ := allocValid initial ok
+  exact ⟨_,_,ok,inv,fun _ j => noDouble j l l⟩
+
+end
+
+-- Legal transitions of a client with fixed external frame. Transfers between
+-- clients are handled separately by transfer, since they change that split.
+inductive Step : Heap → Rights → Heap → Rights → Prop where
+  | issue : alloc h a p v = some (h',b) → Step h a h' b
+  | store : a p = some g → Step h a (write h p v) a
+  | dispose : a p = some g → Step h a (free h p) (put a p none)
+  | swap : a p = some g → a q = some j → p ≠ q → Step h a (exchange h p q) a
+
+inductive Trace : Heap → Rights → Heap → Rights → Prop where
+  | done : Trace h a h a
+  | more : Step h a h' b → Trace h' b h'' c → Trace h a h'' c
+
+variable {h : Heap} {a b f : Rights} {p : Addr} {g : Gen}
+theorem preserves (one : Step h a h' b) (s : Valid h a f) :
+    Valid h' b f ∧ (∀ i k, f i = some k → h' i = h i) ∧
+    (∀ i, (h i).gen ≤ (h' i).gen) := by
+  cases one with
+  | @issue _ _ p _ _ _ ok =>
+    obtain ⟨inv,l,_,rest⟩ := allocValid s ok
+    refine ⟨inv,fun i k r => (rest i (fun e => by subst i; exact noDouble inv l r)).1,?_⟩
+    intro i
+    by_cases e : i = p
+    · subst i; exact Nat.le_of_eq (current inv l).1.symm
+    · rw [(rest i e).1]; exact Nat.le_refl _
+  | @store _ _ _ p _ l =>
+    refine ⟨writeValid s l _,?_,?_⟩
+    · intro i k r
+      have ne : i ≠ p := fun e => by subst i; exact noDouble s l r
+      simp [write,put,ne]
+    · intro i; by_cases e : i = p <;> simp [write,put,e]
+  | @dispose _ _ _ p l =>
+    refine ⟨release s l,?_,?_⟩
+    · intro i k r
+      have ne : i ≠ p := fun e => by subst i; exact noDouble s l r
+      simp [free,put,ne]
+    · intro i; by_cases e : i = p <;> simp [free,put,e]
+  | @swap _ _ _ p q _ l r ne =>
+    obtain ⟨inv,_,_,rest⟩ := swapValid s l r ne
+    refine ⟨inv,?_,?_⟩
+    · intro i k t
+      exact rest i (fun e => by subst i; exact noDouble s l t)
+        (fun e => by subst i; exact noDouble s r t)
+    · intro i
+      by_cases ip : i = p <;> by_cases iq : i = q <;> simp [exchange,put,ip,iq,ne]
+
+theorem traceValid (run : Trace h a h' b) (s : Valid h a f) :
+    Valid h' b f ∧ (∀ i k, f i = some k → h' i = h i) ∧
+    (∀ i, (h i).gen ≤ (h' i).gen) := by
+  induction run with
+  | done => exact ⟨s,fun _ _ _ => rfl,fun _ => Nat.le_refl _⟩
+  | more one _ ih =>
+    obtain ⟨inv,untouched,mono⟩ := preserves one s
+    obtain ⟨final,still,later⟩ := ih inv
+    exact ⟨final,fun i k r => (still i k r).trans (untouched i k r),
+      fun i => Nat.le_trans (mono i) (later i)⟩
+
+theorem neverRevived (s : Valid h a f) (l : a p = some g)
+    (run : Trace (free h p) (put a p none) h' b) :
+    active h' p ≠ some g := by
+  have later := (traceValid run (release s l)).2.2 p
+  simp [free,put,(current s l).1] at later
+  unfold active
+  cases (h' p).value <;> simp
+  exact Nat.ne_of_gt later
+
+end Research.Ownership
