@@ -33,4 +33,4 @@ name = "K2"
 
 [[lean_lib]]
 name = "K2Tests"
-roots = ["Tests.K2", "Tests.K2Typing", "Tests.K2Resources", "Tests.K2Convert"]
+roots = ["Tests.K2", "Tests.K2Typing", "Tests.K2Resources", "Tests.K2Convert", "Tests.K2Adversarial"]
