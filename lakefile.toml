@@ -227,7 +227,7 @@ roots = ["Tests.GuardedAuthority"]
 
 [[lean_lib]]
 name = "YutaRun"
-roots = ["YutaRun.Machine", "YutaRun.Projection", "YutaRun.Store", "YutaRun.Package", "YutaRun.Packed"]
+roots = ["YutaRun.Project", "YutaRun.Entry", "YutaRun.Machine", "YutaRun.Projection", "YutaRun.Store", "YutaRun.Package", "YutaRun.Packed"]
 
 [[lean_exe]]
 name = "yuta6"

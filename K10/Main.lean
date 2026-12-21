@@ -1,10 +1,16 @@
 import K10
+import YutaRun.Project
 open Yuta.K10
 
-private def usage := "usage: yuta check FILE.yuta | yuta run FILE.yuta ARG ..."
+private def usage := "usage: yuta check|build PROJECT.yutap | yuta run PROJECT.yutap BYTE ... | yuta check|run FILE.yuta [ARG ...]"
 
 def main (args : List String) : IO UInt32 := do
   let cmd :: file :: inputs := args | IO.eprintln usage; return 2
+  if file.endsWith ".yutap" then
+    unless cmd == "run" || ((cmd == "check" || cmd == "build") && inputs.isEmpty) do
+      IO.eprintln usage
+      return 2
+    return ← YutaRun.Project.run cmd file inputs
   unless cmd == "run" || (cmd == "check" && inputs.isEmpty) do
     IO.eprintln usage
     return 2

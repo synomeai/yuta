@@ -192,3 +192,15 @@ def parse (src : String) : Except String (List Block) :=
   (ws *> many block <* eof).run src |>.map Array.toList
 
 end YutaLang
+
+namespace YutaLang
+open Std.Internal.Parsec Std.Internal.Parsec.String
+
+def parseFile (file src : String) : Except String (List Block) :=
+  match (ws *> many block <* eof) ⟨src, src.startPos⟩ with
+  | .success _ bs => .ok bs.toList
+  | .error it e =>
+    let lines := (it.1.sliceTo it.2).toString.splitOn "\n"
+    .error s!"{file}:{lines.length}:{(lines.getLast?.getD "").length+1}: {e}"
+
+end YutaLang

@@ -29,7 +29,7 @@ def emit : {n : Nat} → Plan n → Option Code
   | _, .split _ _ p t => return .split (← emit p) (← emit t)
 
 inductive Origin where
-  | request | left | right
+  | request | left | right | input (position : Nat)
   deriving DecidableEq, Repr
 
 inductive Value where
