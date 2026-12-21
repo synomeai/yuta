@@ -77,15 +77,37 @@ private def contract (base op : String) (facts : List Fact) : String :=
     "                    index P: " ++ String.intercalate " " params ++ " U0,\n" ++
     "                    linear h: P(" ++ expected ++ ")):\n    P(" ++ actual ++ ");\n}\n"
 
-def recover (base : String) (sources : List String) (fuel : Nat) : E (String × Report) := do
+-- A richer vocabulary than whole-output equality. These are diagnostics,
+-- not extra laws silently inserted into the receiver's contract.
+private def properties (facts : List Fact) : List String := Id.run do
+  let fields := facts.flatMap fun f =>
+    [(f.reply ++ ".spare",f.spare),(f.reply ++ ".left",f.left),(f.reply ++ ".right",f.right)]
+  let mut result := fields.map fun (key,v) => key ++ "=" ++ v
+  for (a,x) in fields do
+    for (b,y) in fields do
+      if a.startsWith "Granted." && b.startsWith "Denied." && x == y then
+        result := result ++ [a ++ "=" ++ b]
+  return result
+
+private def inspectSources (base : String) (sources : List String) (fuel : Nat) :
+    E (String × List (Term 0 × List Fact)) := do
   let [.spec "Store" fields] ← parse base | throw "expected Spec Store interface"
   let [op] := fields.filter (·.mode.isSome) | throw "supply only the operation signature"
   unless op.mode == some (.pass .reuse) do throw "expected reusable operation"
   let samples ← sources.mapM (describe fuel (.spec "Store" fields) op.name)
+  return (op.name,samples)
+
+def compareSources (base : String) (sources : List String) (fuel : Nat) : E (List String) := do
+  let (_,samples) ← inspectSources base sources fuel
+  let first::others := samples.map (fun s => properties s.2) | throw "missing implementation"
+  return common first others
+
+def recover (base : String) (sources : List String) (fuel : Nat) : E (String × Report) := do
+  let (op,samples) ← inspectSources base sources fuel
   let first::others := samples | throw "missing implementation"
   let facts := common first.2 (others.map Prod.snd)
   if facts.isEmpty then throw "no shared whole-branch law"
-  let src := contract base op.name facts
+  let src := contract base op facts
   let mut stats := ["descriptive only: " ++ String.intercalate "," (facts.map (·.reply))]
   for f in first.2 do
     unless facts.contains f do stats := stats ++ [s!"disagreement: {f.reply}"]

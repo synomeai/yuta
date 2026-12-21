@@ -239,7 +239,7 @@ roots = ["Tests.Run"]
 
 [[lean_lib]]
 name = "YutaGen"
-roots = ["YutaGen.Search", "YutaGen.Accounting", "YutaGen.Generate", "YutaGen.Probe", "YutaGen.Recover"]
+roots = ["YutaGen.Search", "YutaGen.Accounting", "YutaGen.Generate", "YutaGen.Probe", "YutaGen.Recover", "YutaGen.Relation", "YutaGen.Guided"]
 
 [[lean_exe]]
 name = "yuta7"

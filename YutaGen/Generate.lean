@@ -1,4 +1,4 @@
-import YutaGen.Search
+import YutaGen.Guided
 
 namespace YutaGen
 open YutaCore YutaLang
@@ -126,7 +126,7 @@ structure Report where
 -- A checked single-operation provider can fill the first slot verbatim.
 -- The remaining holes follow exactly the usual search and final recheck.
 def complete (src : String) (fuel : Nat)
-    (fixed : Option (String × Term 0) := none) : E Report := do
+    (fixed : Option (String × Term 0) := none) (guided := false) : E Report := do
   let [.spec name fields] ← parse src | throw "expected exactly one Spec"
   let spec ← prepareSpec fuel name fields
   let mut drafts := [Draft.mk spec.defs [] []]
@@ -139,16 +139,31 @@ def complete (src : String) (fuel : Nat)
     drafts := [⟨(op.name,value)::spec.defs,[],[]⟩]
     stats := [s!"{op.name}: supplied"]
     pending := [j]
+  let mut guidedBatch := none
+  if guided && fixed.isNone then
+    if let [i,j] := pending then
+      let op := spec.tel.slots i
+      let law := spec.tel.slots j
+      if !evidence op && evidence law then
+        let ty ← lower spec.defs [] 0 op.signature
+        let obligation ← lower spec.defs [op.name] 1 law.signature
+        guidedBatch := Guided.guide fuel ty obligation
+    stats := [match guidedBatch with
+      | some batch => s!"guided: diagonal probes={batch.probes} retained={batch.terms.length}"
+      | none => "guided: fallback"]
   for i in pending do
     let s := spec.tel.slots i
     let mut next := []
     let mut count := 0
     for d in drafts do
       let ty ← lower d.defs [] 0 s.signature
-      let terms ← candidates fuel ty
+      let terms ← match guidedBatch with
+        | some batch => pure batch.terms
+        | none => candidates fuel ty
       count := count + terms.length
       for t in terms do
         if let some x ← extend fuel spec.defs d s ty t then next := x::next
+    guidedBatch := none
     stats := stats ++ [s!"{s.name}: goals={drafts.length} candidates={count} checked={next.length}"]
     drafts := next.reverse
   let mut results := []

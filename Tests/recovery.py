@@ -39,6 +39,24 @@ def verify(case, target=None, code=0):
                 case / "Guarantees.yuta", code=code)
 
 
+def differential(d, spec, name, count, fallback=False, reference=None):
+    out = d/("guided-" + name)
+    if reference is None:
+        reference = d/("reference-" + name)
+        call("yuta7",spec,reference,code=0 if count else 3)
+    log = call("yuta7","--guided",spec,out,code=0 if count else 3)
+    marker = "guided: fallback" if fallback else f"diagonal probes=6 retained={count}"
+    assert marker in log, log
+    if not count:
+        assert not out.exists() and not reference.exists()
+        return
+    assert len(list(out.iterdir())) == len(list(reference.iterdir())) == count
+    for case in out.iterdir():
+        verify(case)
+        for f in case.iterdir():
+            assert f.read_bytes() == (reference/case.name/f.name).read_bytes()
+
+
 def test(d):
     # Two structurally different implementations under an independently fixed contract.
     assert "violates" not in infer(d/"one", OLD)
@@ -95,6 +113,7 @@ def test(d):
         descriptions.add(desc.read_bytes())
         rebuilt = d/f"regen{n}"
         assert "verified=1" in call("yuta7", desc, rebuilt)
+        differential(d,desc,str(n),1,reference=rebuilt)
         verify(rebuilt/"1",desc)
         # Check against the original law, not the reverse tool's own second output.
         verify(rebuilt/"1",TARGET,0 if ok == tuple("lvr") and no == tuple("vlr") else 1)
@@ -104,6 +123,36 @@ def test(d):
     assert "disagreement: Granted" in infer(d/"onlyNo", OLD, paths["vlr","vlr"])
     assert "verified=6" in call("yuta7", d/"onlyNo/1/Buffer.yuta", d/"onlyNoRebuilt")
     assert "no shared" in infer(d/"none",OLD,paths["vlr","lvr"],code=1)
+    # A partial property can survive a disagreement on a whole branch.
+    def compare(*impl):
+        return set(call("yuta7","--compare-store",API,*impl).splitlines()[1:])
+    assert compare(OLD,BAD) == {"Granted.spare=l","Granted.left=v","Granted.right=r",
+                               "Denied.right=r","Granted.right=Denied.right"}
+    # All unary outputs vary, but the two replies are correlated.
+    assert compare(paths["vlr","vlr"],paths["lrv","lrv"]) == {
+        "Granted."+field+"=Denied."+field for field in ("spare","left","right")}
+    assert not compare(*paths.values())
+    differential(d,law,"weak",6,reference=d/"weak")
+    differential(d,d/"onlyNo/1/Buffer.yuta","onlyno",6,reference=d/"onlyNoRebuilt")
+    # An equation comparing BOTH holes is not separable. Applying diagonal
+    # tests here would accept every pair, even when only six are equal.
+    coupled = d/"coupled.yuta"
+    granted = "edit(A,C,Granted,t,v,pack(Cells(A),l,r))"
+    text = law.read_text().split("linear h:")[0]
+    coupled.write_text(text+"linear h: P("+granted+")): P("+granted.replace("Granted","Denied")+");\n}\n")
+    differential(d,coupled,"coupled",6,fallback=True)
+    # Repeated input with conflicting demands. Never conflate unknown and zero.
+    impossible = d/"conflict.yuta"
+    impossible.write_text(TARGET.read_text().replace("edit(A,C,Denied","edit(A,C,Granted"))
+    differential(d,impossible,"conflict",0)
+    assert "unknown" in call("yuta7","--fuel",0,"--guided",TARGET,d/"low",code=1)
+    assert not (d/"low").exists()
+    # Actual selector behavior, not spelling, determines which rule is constrained.
+    reverse = d/"swap.yuta"
+    reverse.write_text(TARGET.read_text().replace("yes(U0)","temp(U0)").replace(
+        "no(U0)","yes(U0)").replace("temp(U0)","no(U0)"))
+    differential(d,reverse,"swap",1)
+    print("Guided search agrees on 36 contracts, both projections, coupled law, conflict and swapped selectors.")
     # Names are not extraction rules. Reject malformed inputs before describing them.
     api, renamed = d/"api",d/"renamed"
     api.write_text(API.read_text().replace("edit(", "transfer("))
