@@ -252,3 +252,7 @@ root = "YutaRun.Persistent"
 [[lean_lib]]
 name = "BranchReview"
 roots = ["research.B20", "research.BranchReview"]
+
+[[lean_lib]]
+name = "ResourceAI"
+roots = ["research.ResourceAI", "research.ResourceBridge"]
