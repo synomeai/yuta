@@ -27,6 +27,8 @@
 
 ## A1 の最初の作業
 
+[最終設計レビュー](core-review.md) で K10.Zero の構文と置換証明を継承すると決定した。A1.1 は Calls と Mode の依存を切り離してから既存の証明を移す。A1.2 で文脈形成を明示し、A1.3 で全置換像の共有許可を資源走査から独立に扱う。A2 では型推論内部の未判定も保持する。
+
 | 順序 | 実装・証明する対象 | 正例と拒否例 |
 |---|---|---|
 | A1.1 | [Zero の項](../K10/Zero/Syntax.lean)を基に宇宙、変数、Π、ラムダ、適用、Σ、pack、split を定義。名前変更・持上げ・同時置換を実装し、恒等と合成を証明 | split の本体では二変数、結果型では一変数を束縛する。外側の変数を代入しても捕捉しない。範囲外の変数を構築できない |
@@ -67,7 +69,7 @@ A1 の完了時には最小断片の判断を Lean で定義し、構文上の�
 リポジトリ直下で次を実行する。これらは比較用の試作である。
 
 ```sh
-lake build K10Tests K11Tests Hypotheses testExchange deliver
+lake build CoreReview K10Tests K11Tests Hypotheses testExchange deliver
 lake exe testExchange
 bash Tests/delivery.sh
 python3 research/foundations/check.py all

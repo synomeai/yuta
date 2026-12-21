@@ -172,3 +172,7 @@ root = "K11.DeliverMain"
 [[lean_exe]]
 name = "testExchange"
 root = "Tests.Exchange"
+
+[[lean_lib]]
+name = "CoreReview"
+roots = ["research.CoreContracts", "Tests.CoreReview"]
