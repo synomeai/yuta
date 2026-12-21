@@ -7,15 +7,31 @@ inductive Tree (α : Type) where
   | pair (l r : Tree α)
   deriving Repr, Inhabited
 
-abbrev Ty := Tree String
+inductive Ty where
+  | leaf (x : String)
+  | pair (a b : Ty)
+  | arrow (a b : Ty)
+  deriving Inhabited
+
+inductive Expr where
+  | var (x : String)
+  | pair (a b : Expr)
+  | call (fnName : String) (x : Expr)
+  deriving Inhabited
+
 inductive Body where
-  | ret (v : Tree String)
+  | ret (v : Expr)
   | split (p x y : String) (body : Body)
   deriving Inhabited
 
 structure Param where
   name : String
   ty : Option Ty -- none binds an erased type parameter
+
+structure Law where
+  name : String
+  args : List String
+  rhs : Body
 
 structure Source where
   spec : String
@@ -25,6 +41,9 @@ structure Source where
   impl : String
   args : List String
   body : Body
+  law : Option Law
+  proofOnly : Bool
+  proofName : Option String
 
 private def sym (s : String) : Parser Unit := skipString s *> ws
 private def part (c : Char) := c.isAlphanum || c == '_'
@@ -33,7 +52,7 @@ private def kw (s : String) : Parser Unit :=
 private def name : Parser String := do
   let c ← satisfy fun c => c.isAlpha || c == '_'
   let s := String.singleton c ++ (← manyChars (satisfy part))
-  if ["Spec","Impl","Proof","fn","linear","Type","split","as"].contains s then
+  if ["Spec","Impl","Proof","fn","linear","Type","split","as","Eq","refl"].contains s then
     fail s!"reserved name '{s}'"
   ws
   return s
@@ -57,11 +76,41 @@ private partial def tree (p : Parser α) : Parser (Tree α) := do
 
 def argument := ws *> tree (digits <* ws) <* eof
 
+private partial def tyP : Parser Ty := do
+  let t ← if (← peek?) == some '(' then do
+    sym "("
+    let a ← tyP
+    sym ","
+    let b ← tyP
+    sym ")"
+    pure (Ty.pair a b)
+  else pure (Ty.leaf (← name))
+  if (← peek?) == some '-' then
+    sym "->"
+    return .arrow t (← tyP)
+  return t
+
+private partial def exprP : Parser Expr := do
+  if (← peek?) == some '(' then
+    sym "("
+    let a ← exprP
+    sym ","
+    let b ← exprP
+    sym ")"
+    return .pair a b
+  let f ← name
+  if (← peek?) == some '(' then
+    sym "("
+    let a ← exprP
+    sym ")"
+    return .call f a
+  return .var f
+
 private def param : Parser Param := do
   let linear ← (kw "linear" *> pure true) <|> pure false
   let x ← name
   sym ":"
-  if linear then return ⟨x,some (← tree name)⟩
+  if linear then return ⟨x,some (← tyP)⟩
   kw "Type"
   return ⟨x,none⟩
 
@@ -78,7 +127,33 @@ private partial def bodyP : Parser Body := do
     let b ← bodyP
     sym "}"
     return .split p x y b
-  return .ret (← tree name)
+  return .ret (← exprP)
+
+private def lawP (op : String) : Parser Law := do
+  kw "fn"
+  let law ← name
+  if law == op then fail "duplicate Spec member"
+  sym ":"
+  kw "Eq"
+  sym "("
+  let lhs ← name
+  if lhs != op then fail s!"expected law about '{op}'"
+  sym ","
+  kw "fn"
+  let xs ← argsOf name
+  sym "{"
+  let b ← bodyP
+  sym "}"
+  sym ")"
+  sym ";"
+  return ⟨law,xs,b⟩
+
+private def target (role expected : String) : Parser Unit := do
+  sym ":"
+  kw role
+  sym "."
+  let x ← name
+  if x != expected then fail s!"unknown {role}.{x}"
 
 def source : Parser Source := do
   ws
@@ -89,16 +164,13 @@ def source : Parser Source := do
   let op ← name
   let ps ← argsOf param
   sym ":"
-  let result ← tree name
+  let result ← tyP
   sym ";"
+  let law ← if (← peek?) == some '}' then pure none else some <$> lawP op
   sym "}"
-  kw "Impl"
+  let proofOnly ← (kw "Proof" *> pure true) <|> (kw "Impl" *> pure false)
   let i ← name
-  sym ":"
-  kw "Spec"
-  sym "."
-  let target ← name
-  if target != s then fail s!"unknown Spec.{target}"
+  target "Spec" s
   sym "{"
   kw "fn"
   let fnName ← name
@@ -108,6 +180,22 @@ def source : Parser Source := do
   let b ← bodyP
   sym "}"
   sym "}"
+  let proofName ← if let some l := law then do
+    if proofOnly then fail "an implementation law requires Impl"
+    kw "Proof"
+    let proof ← name
+    if proof == s || proof == i then fail "duplicate Proof name"
+    target "Impl" i
+    sym "{"
+    kw "fn"
+    let field ← name
+    if field != l.name then fail s!"expected proof of '{l.name}'"
+    sym "{"
+    kw "refl"
+    sym "}"
+    sym "}"
+    pure (some proof)
+  else pure none
   eof
-  return ⟨s,op,ps,result,i,xs,b⟩
+  return ⟨s,op,ps,result,i,xs,b,law,proofOnly,proofName⟩
 end Yuta.K10

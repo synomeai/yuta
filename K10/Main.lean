@@ -10,8 +10,9 @@ def main (args : List String) : IO UInt32 := do
     return 2
   try
     let src ← IO.FS.readFile file
-    let result := build src >>= fun p =>
-      if cmd == "check" then .ok s!"checked {p.label}" else execute p inputs
+    let result :=
+      if cmd == "check" then verify src |>.map (fun p => s!"checked {p.label}")
+      else evaluate src inputs
     match result with
     | .ok output => IO.println output; return 0
     | .error msg => IO.eprintln s!"{file}: {msg}"; return 1
