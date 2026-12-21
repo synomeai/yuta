@@ -119,6 +119,7 @@ inductive IR where
   | typeOnly
   | v (i : Nat)
   | lam (b : IR)
+  | capture (keep : List Bool) (b : IR)
   | ghost (b : IR)
   | app (f x : IR)
   | tag (j : Nat) (xs : List IR)
@@ -130,6 +131,11 @@ inductive Val where
   | closure (code : IR) (saved : List Val)
   | tag (j : Nat) (xs : List Val)
   deriving Inhabited, Repr
+
+-- K9.5h. Keep indices stable even when dropping references. An all-dead
+-- environment can be dropped in full; the next binder still starts at 0.
+def retain (mask : List Bool) (g : List Val) : List Val :=
+  if mask.any id then mask.zipWith (fun keep x => if keep then x else .empty) g else []
 
 -- Evaluation of a child reuses the lexical environment, without
 -- appending the tree being visited to every closure.
@@ -145,6 +151,7 @@ def run : Nat → List Val → IR → Result Val
       if let .empty := x then throw .erased
       return x
     | .lam b => return .closure b g
+    | .capture mask b => return .closure b (retain mask g)
     | .ghost b => run n (.empty :: g) b
     | .app f x =>
       let .closure b s ← run n g f | throw .invalid

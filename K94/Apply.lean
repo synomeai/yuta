@@ -14,7 +14,8 @@ variable {e : Env} {n : Nat} {g : Context} {f x : T} {p q : Info}
 
 theorem reuseApp (hf : judge e n g f = .ok p) (hx : judge e n g x = .ok q) :
     judge e (n+1) g (.app f x) = joinApp e n p q x := by
-  rw [judge]
+  unfold judge at *
+  rw [judgeWith]
   simp only [hf,hx]
   rfl
 
@@ -61,7 +62,8 @@ theorem assemblePair {e : Env} {g : Context} {n : Nat} {a x y : T}
     judge e (n+1) g (.pack a x y) = .ok
       ⟨a,add (scale b p.uses) (scale c q.uses),.tag 0
         [if live b then p.ir else .hole,if live c then q.ir else .hole]⟩ := by
-  rw [judge]
+  unfold judge at *
+  rw [judgeWith]
   simp only [ha,hx,hy,head]
   change (sortOf e n s >>= fun _ =>
     equal e n p.ty l >>= fun _ => equal e n q.ty (plug e [x] r) >>= fun _ => pure _) = _

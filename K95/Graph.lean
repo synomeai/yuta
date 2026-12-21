@@ -52,7 +52,7 @@ def test (n : Nat) (p : Plan) : Result Bool := do
 def nodes : Nat → IR → Nat
   | 0,_ => 0
   | n+1,b => match b with
-    | .lam a | .ghost a => 1 + nodes n a
+    | .lam a | .capture _ a | .ghost a => 1 + nodes n a
     | .app f x => 1 + nodes n f + nodes n x
     | .cases _ a bs => 1 + nodes n a + (bs.map (fun x => nodes n x.2)).sum
     | .tag _ xs => 1 + (xs.map (nodes n)).sum

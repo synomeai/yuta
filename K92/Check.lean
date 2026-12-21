@@ -129,10 +129,13 @@ def eliminate (e : Env) (n : Nat) (go : Judge) (g : Context) (d : Nat)
   return ⟨plug e (is ++ [x]) m,add r.uses (if fold then scale .reuse v else v),
     .cases fold r.ir codes⟩
 
-def judge (e : Env) : Nat → Judge
+-- Read runtime upper bounds before erasing case and fold binders.
+def runtimeMask (u : Uses) : List Bool := u.map fun x => x.2.get 1 != 0
+
+def judgeWith (e : Env) (trim : Bool) : Nat → Judge
   | 0,_,_ => throw .budget
   | n+1,g,t => do
-    let go := judge e n
+    let go := judgeWith e trim n
     let staticInfo := fun a => Info.mk a (nilUse g) .typeOnly
     match t with
     | .u l => return staticInfo (.u (l+1))
@@ -152,7 +155,8 @@ def judge (e : Env) : Nat → Judge
       let y ← go ctx x
       let u ← discharge ctx y.uses 1
       if k == .many then free g u
-      return ⟨.pi k b a y.ty,u,if live b then .lam y.ir else .ghost y.ir⟩
+      return ⟨.pi k b a y.ty,u,if !live b then .ghost y.ir
+        else if trim then .capture (runtimeMask u) y.ir else .lam y.ir⟩
     | .app f x =>
       let fn ← go g f
       let .pi _ b a t ← nf e n fn.ty | throw .mismatch
@@ -184,6 +188,10 @@ def judge (e : Env) : Nat → Judge
       let v := T.pack (liftT e 2 p.ty) (.v 1) (.v 0)
       equal e n q.ty (specialize e 2 [v] m)
       return ⟨plug e [x] m,add p.uses (← discharge ctx q.uses 2),.cases false p.ir [(2,q.ir)]⟩
+
+-- Preserve the original emitter as the reference implementation.
+abbrev judge (e : Env) := judgeWith e false
+
 end Yuta.K92
 
 namespace Yuta.K92
