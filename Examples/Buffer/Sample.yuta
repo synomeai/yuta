@@ -1,0 +1,10 @@
+Impl Sample {
+    fn sample() {
+        acquire(3) as buf;
+        borrow(buf) as (a, b);
+        read(a, 0);
+        read(b, 2);
+        return(a, b) as restored;
+        release(restored);
+    }
+}
