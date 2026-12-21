@@ -1,0 +1,3 @@
+Proof Together : Spec.Compose for Impl.First, Impl.Second {
+  fn roundTrip(x, P, h) { h }
+}

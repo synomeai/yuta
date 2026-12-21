@@ -1,0 +1,3 @@
+Proof RebuildLaw : Spec.Buffer for Impl.Rebuild {
+  fn writeLeft(left, right, P, h) { h }
+}

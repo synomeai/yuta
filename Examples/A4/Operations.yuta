@@ -1,0 +1,6 @@
+Impl First : Spec.Compose {
+  fn first(a) { a }
+}
+Impl Second : Spec.Compose {
+  fn second(b) { b }
+}

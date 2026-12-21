@@ -1,0 +1,7 @@
+Impl Rebuild : Spec.Buffer {
+  fn edit(input) {
+    (lam many linear p: Cells.
+      split(p, whole: Cells, left, right, pack(Cells, U0, right)))
+    (split(input, original: Cells, x, y, pack(Cells, x, y)))
+  }
+}

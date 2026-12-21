@@ -1,0 +1,3 @@
+Proof Reflexive : Spec.Identity {
+  fn identity(P, h) { h }
+}
