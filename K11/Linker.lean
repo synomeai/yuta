@@ -71,6 +71,13 @@ private def read (base : Bool) (s : Scope) (src : String) : Except String Scope 
   items.foldlM (fun acc item =>
     (addDecl base acc item).mapError fun msg => s!"{item.2.label}: {msg}") s
 
+-- A component may be checked before all application obligations are closed.
+-- Parse each source separately: declaration boundaries cannot cross files.
+def fragment (foundation : String) (parts : List String) : Except String Unit := do
+  let shared ← read true {} foundation
+  let _ ← parts.foldlM (read false) shared
+  return ()
+
 -- Consumers supply the entry and obligations, independently of the candidate.
 -- A prepared closure retains its own checked scope. No ambient cache or
 -- candidate declaration can substitute a different specification.

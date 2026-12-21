@@ -147,7 +147,7 @@ root = "K10.CompareMain"
 
 [[lean_lib]]
 name = "K11"
-roots = ["K11.Conversion","K11.Environment","K11.Interaction","K11.Fold","K11.Order","K11.Guarantee","K11.Composition","K11.Linker"]
+roots = ["K11.Conversion","K11.Environment","K11.Interaction","K11.Fold","K11.Order","K11.Guarantee","K11.Composition","K11.Linker","K11.Delivery"]
 
 [[lean_exe]]
 name = "k11"
@@ -155,7 +155,7 @@ root = "K11.Main"
 
 [[lean_lib]]
 name = "K11Tests"
-roots = ["Tests.K11","Tests.K118","Tests.Linker"]
+roots = ["Tests.K11","Tests.K118","Tests.Linker","Tests.Delivery"]
 
 [[lean_lib]]
 name = "Hypotheses"
@@ -164,3 +164,7 @@ roots = ["K11.H.Typed","K11.H.World","K11.H.Refine","K11.H.Link","Tests.Hypothes
 [[lean_exe]]
 name = "verifyBuffer"
 root = "K11.VerifyBuffer"
+
+[[lean_exe]]
+name = "deliver"
+root = "K11.DeliverMain"
