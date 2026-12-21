@@ -192,3 +192,11 @@ roots = ["Tests.CoreSubstitution", "Tests.CoreFormation", "Tests.CoreUsage", "Te
 [[lean_lib]]
 name = "YutaCoreCompare"
 roots = ["Tests.CoreCompare", "Tests.CoreUsageCompare"]
+
+[[lean_lib]]
+name = "YutaCheck"
+roots = ["YutaCheck.Conversion", "YutaCheck.Infer", "YutaCheck.Check"]
+
+[[lean_lib]]
+name = "YutaCheckTests"
+roots = ["Tests.Checker"]
