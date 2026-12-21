@@ -1,0 +1,11 @@
+Impl Retry {
+    fn deliver(ticket) {
+        submit(ticket) {
+            accepted => done;
+            refused(next) => submit(next) {
+                accepted => done;
+                refused(last) => return(last);
+            }
+        }
+    }
+}
