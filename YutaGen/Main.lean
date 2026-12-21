@@ -1,3 +1,4 @@
+import YutaGen.Recover
 import YutaGen.Probe
 
 open YutaGen System
@@ -11,11 +12,20 @@ def main (args : List String) : IO UInt32 := do
     rest := xs
   let observe := rest.head? == some "--probe-store"
   if observe then rest := rest.drop 1
-  let [src,dst] := rest | IO.eprintln "usage: yuta7 [--fuel N] [--probe-store] SPEC OUTPUT"; return 2
-  let text ← IO.FS.readFile src
-  match generate text fuel with
+  if observe && rest.length != 2 then IO.eprintln "expected SPEC OUTPUT"; return 2
+  let usage := "usage: yuta7 [--fuel N] ([--probe-store] SPEC OUTPUT | --infer-store INTERFACE OUTPUT IMPL...)"
+  let (dst,result) ← match rest with
+    | "--infer-store" :: base :: dst :: x :: xs => do
+      let sources ← (x::xs).mapM (fun p => IO.FS.readFile (FilePath.mk p))
+      pure (dst,Recover.recover (← IO.FS.readFile base) sources fuel)
+    | "--infer-store" :: _ => IO.eprintln usage; return 2
+    | [src,dst] => do
+      let text ← IO.FS.readFile src
+      pure (dst,(generate text fuel).map (text,·))
+    | _ => IO.eprintln usage; return 2
+  match result with
   | .error e => IO.eprintln e; return 1
-  | .ok report =>
+  | .ok (text,report) =>
     for stat in report.stats do IO.println stat
     if report.results.isEmpty then
       IO.eprintln "no solution within search rules"

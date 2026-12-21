@@ -85,12 +85,12 @@ private def requiresImpl (g : Telescope) : Bool :=
   indices.any fun i => evidence (g.slots i) && indices.any fun j =>
     !evidence (g.slots j) && YutaLink.mentions (lookup g.ctx i) j
 
-def Draft.files (d : Draft) (name : String) (dependent : Bool) : List (String × String) := Id.run do
+def Draft.files (d : Draft) (name : String) (dependent : Bool) (provider := "Write") : List (String × String) := Id.run do
   let mut fs := []
   if !d.impl.isEmpty then
     fs := [("Write.yuta","Impl Write : Spec." ++ name ++ " {\n" ++ String.join d.impl ++ "}\n")]
   if !d.proof.isEmpty then
-    let targets := if dependent then " for Impl.Write" else ""
+    let targets := if dependent then " for Impl." ++ provider else ""
     fs := fs ++ [("Guarantees.yuta","Proof Guarantees : Spec." ++ name ++ targets ++
       " {\n" ++ String.join d.proof ++ "}\n")]
   return fs
@@ -123,12 +123,23 @@ structure Report where
   stats : List String
   results : List Solution
 
-def generate (src : String) (fuel := 16) : E Report := do
+-- A checked single-operation provider can fill the first slot verbatim.
+-- The remaining holes follow exactly the usual search and final recheck.
+def complete (src : String) (fuel : Nat)
+    (fixed : Option (String × Term 0) := none) : E Report := do
   let [.spec name fields] ← parse src | throw "expected exactly one Spec"
   let spec ← prepareSpec fuel name fields
   let mut drafts := [Draft.mk spec.defs [] []]
   let mut stats := []
-  for i in (List.finRange spec.tel.n).reverse do
+  let mut pending := (List.finRange spec.tel.n).reverse
+  if let some (_,value) := fixed then
+    let [i,j] := pending | throw "expected an operation and its law"
+    let op := spec.tel.slots i
+    unless !evidence op && evidence (spec.tel.slots j) do throw "expected operation before evidence"
+    drafts := [⟨(op.name,value)::spec.defs,[],[]⟩]
+    stats := [s!"{op.name}: supplied"]
+    pending := [j]
+  for i in pending do
     let s := spec.tel.slots i
     let mut next := []
     let mut count := 0
@@ -142,11 +153,17 @@ def generate (src : String) (fuel := 16) : E Report := do
     drafts := next.reverse
   let mut results := []
   for d in drafts do
-    let files := d.files name (requiresImpl spec.tel)
+    let files ← match fixed with
+      | none => pure (d.files name (requiresImpl spec.tel))
+      | some (source,_) => do
+        let [.provider p] ← parse source | throw "expected one provider"
+        pure (("Write.yuta",source)::d.files name (requiresImpl spec.tel) p.name)
     let providers ← files.mapM (fun (_,text) => parse text)
     let pkg ← load fuel (.spec name fields :: providers.flatten) name
     let out ← assemble fuel pkg (pkg.providers.map (·.label))
     results := ⟨files,out⟩ :: results
   return ⟨spec.defs,stats,results.reverse⟩
+
+def generate (src : String) (fuel := 16) : E Report := complete src fuel
 
 end YutaGen
