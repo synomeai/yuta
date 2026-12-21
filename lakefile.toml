@@ -260,3 +260,7 @@ roots = ["research.ResourceAI", "research.ResourceBridge"]
 [[lean_lib]]
 name = "ConstructionReview"
 roots = ["research.ConstructionSpec", "research.ConstructionCases"]
+
+[[lean_lib]]
+name = "RequirementReview"
+roots = ["research.Requirement", "research.RequirementLaws", "research.RequirementCases"]
