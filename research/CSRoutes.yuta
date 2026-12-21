@@ -1,0 +1,20 @@
+Impl Skip : Spec.Restore {
+  fn run(A,input) { input }
+}
+Proof SkipLaw : Spec.Restore for Impl.Skip {
+  fn roundTrip(A,x,y,P,h) { h }
+}
+Impl IndexOnly : Spec.Restore {
+  fn run(A,input) {
+    (lam index hint: Pair(A). input)(flip(A,input))
+  }
+}
+Proof IndexLaw : Spec.Restore for Impl.IndexOnly {
+  fn roundTrip(A,x,y,P,h) { h }
+}
+Impl Once : Spec.Restore {
+  fn run(A,input) { flip(A,input) }
+}
+Proof Wrong : Spec.Restore for Impl.Once {
+  fn roundTrip(A,x,y,P,h) { h }
+}
