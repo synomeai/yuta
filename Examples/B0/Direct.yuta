@@ -1,0 +1,8 @@
+Impl Direct : Spec.Flip {
+  fn flip(A,pair) {
+    split(pair, w: Pair(A), l, r, pack(Pair(A),r,l))
+  }
+}
+Proof DirectLaw : Spec.Flip for Impl.Direct {
+  fn law(A,x,y,P,h) { h }
+}

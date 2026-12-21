@@ -1,0 +1,5 @@
+Proof RoundTrip : Spec.Restore for Impl.Twice {
+  fn roundTrip(A,x,y,P,h) {
+    law(A,x,y,lam index p: Pair(A). P(flip(A,p)),law(A,y,x,P,h))
+  }
+}

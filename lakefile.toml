@@ -203,7 +203,7 @@ roots = ["Tests.Checker"]
 
 [[lean_lib]]
 name = "YutaLink"
-roots = ["YutaLink.Environment", "YutaLink.Link"]
+roots = ["YutaLink.Environment", "YutaLink.Link", "YutaLink.Component"]
 
 [[lean_lib]]
 name = "YutaLinkTests"
@@ -211,7 +211,7 @@ roots = ["Tests.Link"]
 
 [[lean_lib]]
 name = "YutaLang"
-roots = ["YutaLang.Parser", "YutaLang.Lower", "YutaLang.Resolve"]
+roots = ["YutaLang.Parser", "YutaLang.Lower", "YutaLang.Resolve", "YutaLang.Open"]
 
 [[lean_exe]]
 name = "yuta4"
@@ -219,7 +219,7 @@ root = "YutaLang.Main"
 
 [[lean_lib]]
 name = "YutaLangTests"
-roots = ["Tests.Language"]
+roots = ["Tests.Language", "Tests.Open"]
 
 [[lean_lib]]
 name = "YutaAuthorityTests"

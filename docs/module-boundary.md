@@ -4,6 +4,8 @@
 
 これは本体の構文を決める前の設計案である。[Lean 模型](../research/ModuleBoundary.lean) は現在の YutaCore と YutaLink に接続した。新たな公理、核の推論規則、構文、実行命令は導入していない。
 
+[B0](b0.md) で定義と一般定理を [YutaLink/Component.lean](../YutaLink/Component.lean) に移した。研究ファイルには反例を残した。
+
 ## 例から始める
 
 二つの値を入れ替える Flip という契約がある。値を二度入れ替えて返す利用側 Restore を、別の人が作る。ここでいう利用側も、さらに別の人に操作を提供する部品である。

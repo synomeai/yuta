@@ -1,0 +1,7 @@
+Spec Flip {
+  fn Pair(index A: U0): U0 = sig linear linear l: A. A;
+  fn reuse flip(many index A: U0, linear pair: Pair(A)): Pair(A);
+  fn ghost law(many index A: U0, index x: A, index y: A,
+               index P: pi index pair: Pair(A). U0,
+               linear h: P(pack(Pair(A),y,x))): P(flip(A,pack(Pair(A),x,y)));
+}

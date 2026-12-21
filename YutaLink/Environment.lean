@@ -80,13 +80,21 @@ def exclusive : Mode → Bool
 def key (alloc : Allocation) (ds : Table n) (i : Fin n) :=
   alloc (ds i).stamp.revision
 
+-- Previous declarations are expanded before final checking. A reusable
+-- ghost may only flow into another erased declaration. In particular it
+-- cannot become executable by specializing its implementation.
+def canExpand (consumer source : Mode) : Bool :=
+  source == .pass .reuse ||
+    (source == .pass .ghostReuse &&
+      (consumer == .pass .erased || consumer == .pass .ghostReuse))
+
 /-- Pins cover both source and signature, before any reduction. -/
 structure Audited (g : Ctx n) (ds : Table n) (alloc : Allocation) : Prop where
   visible : ∀ i j, (mentions (ds i).source j || mentions (lookup g i) j) = true →
     ((ds i).pins j).isSome = true
   ordered : ∀ i j, ((ds i).pins j).isSome = true → i < j
   current : ∀ i j, ((ds i).pins j).isSome = true → (ds i).pins j = some (ds j).stamp
-  reusable : ∀ i j, mentions (ds i).source j = true → modes g j = .pass .reuse
+  reusable : ∀ i j, mentions (ds i).source j = true → canExpand (modes g i) (modes g j) = true
   unique : ∀ i j, (key alloc ds i).isSome = true → key alloc ds i = key alloc ds j → i = j
   linear : ∀ i, (key alloc ds i).isSome = true → exclusive (modes g i) = true
   rebuilt : ∀ i, sub (images ds) (ds i).source = images ds i
@@ -102,12 +110,37 @@ def audit (g : Ctx n) (ds : Table n) (alloc : Allocation) :
   let c ← requireP (∀ i j, ((ds i).pins j).isSome = true →
     (ds i).pins j = some (ds j).stamp) .stale
   let r ← requireP (∀ i j, mentions (ds i).source j = true →
-    modes g j = .pass .reuse) .linearImport
+    canExpand (modes g i) (modes g j) = true) .linearImport
   let u ← requireP (∀ i j, (key alloc ds i).isSome = true →
     key alloc ds i = key alloc ds j → i = j) .collision
   let l ← requireP (∀ i, (key alloc ds i).isSome = true →
     exclusive (modes g i) = true) .nonLinearKey
   let b ← requireP (∀ i, sub (images ds) (ds i).source = images ds i) .image
   return ⟨v.down,o.down,c.down,r.down,u.down,l.down,b.down⟩
+
+-- Only expansion of bodies is relevant here. A type dependency or a
+-- conservative pin is not evidence that a value is read at run time.
+inductive BodyPath (ds : Table n) : Fin n → Fin n → Prop where
+  | direct {i j} : mentions (ds i).source j = true → BodyPath ds i j
+  | step {i j k} : BodyPath ds i j → BodyPath ds j k → BodyPath ds i k
+
+theorem Audited.livePath {g : Ctx n} {ds : Table n} {alloc : Allocation}
+    (a : Audited g ds alloc) {i j : Fin n} (path : BodyPath ds i j)
+    (live : (modes g i).live = true) : modes g j = .pass .reuse := by
+  induction path with
+  | @direct i j e =>
+    have ok := a.reusable i j e
+    have only : ∀ x y : Mode, x.live = true → canExpand x y = true → y = .pass .reuse := by
+      intro x y l h
+      simp only [canExpand, Bool.or_eq_true, Bool.and_eq_true, beq_iff_eq] at h
+      rcases h with h | ⟨_,rfl|rfl⟩
+      · exact h
+      · contradiction
+      · contradiction
+    exact only _ _ live ok
+  | step _ _ ih jh =>
+    apply jh
+    rw [ih live]
+    rfl
 
 end YutaLink

@@ -1,0 +1,3 @@
+Impl Twice : Spec.Restore {
+  fn run(A,input) { flip(A,flip(A,input)) }
+}

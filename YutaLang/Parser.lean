@@ -160,7 +160,10 @@ private def body : Parser Body := do
   sym "}"
   return ⟨x,ps,v⟩
 
-private def implRef := kw "Impl" *> sym "." *> ident
+private def providerRef : Parser String := do
+  let role ← (kw "Impl" *> pure "Impl.") <|> (kw "Proof" *> pure "Proof.")
+  sym "."
+  return role ++ (← ident)
 
 private def block : Parser Block := do
   if (← optional (kw "Spec")).isSome then
@@ -176,8 +179,8 @@ private def block : Parser Block := do
   sym "."
   let s ← ident
   let usingImpl ← if (← optional (kw "for")).isSome then do
-    let i ← implRef
-    let more ← many (sym "," *> implRef)
+    let i ← providerRef
+    let more ← many (sym "," *> providerRef)
     pure (i :: more.toList)
   else pure []
   sym "{"
