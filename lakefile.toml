@@ -182,11 +182,12 @@ roots = ["research.CoreContracts", "Tests.CoreReview"]
 name = "YutaCore"
 roots = ["YutaCore.Syntax", "YutaCore.Substitution", "YutaCore.Context",
   "YutaCore.Conversion", "YutaCore.Typing", "YutaCore.Preservation", "YutaCore.Formation",
-  "YutaCore.Grades", "YutaCore.Sharing", "YutaCore.Usage", "YutaCore.UsageLaws"]
+  "YutaCore.Grades", "YutaCore.Sharing", "YutaCore.Usage", "YutaCore.UsageLaws",
+  "YutaCore.Matrix", "YutaCore.PlanSub", "YutaCore.Integration"]
 
 [[lean_lib]]
 name = "YutaCoreTests"
-roots = ["Tests.CoreSubstitution", "Tests.CoreFormation", "Tests.CoreUsage"]
+roots = ["Tests.CoreSubstitution", "Tests.CoreFormation", "Tests.CoreUsage", "Tests.CoreIntegration"]
 
 [[lean_lib]]
 name = "YutaCoreCompare"
