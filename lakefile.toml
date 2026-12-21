@@ -248,3 +248,7 @@ root = "YutaGen.Main"
 [[lean_exe]]
 name = "yuta8"
 root = "YutaRun.Persistent"
+
+[[lean_lib]]
+name = "BranchReview"
+roots = ["research.B20", "research.BranchReview"]
