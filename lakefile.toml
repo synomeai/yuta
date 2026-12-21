@@ -92,7 +92,7 @@ name = "K10"
 
 [[lean_lib]]
 name = "K10Tests"
-roots = ["Tests.K10", "Tests.K101", "Tests.K101Pilot", "Tests.K102Exchange", "Tests.K102Retry", "Tests.K103Storage", "Tests.K104Completion", "Tests.K105Buffer", "Tests.K106", "Tests.Phases", "Tests.Zero", "Tests.ZeroBoundaries", "Tests.ZeroRescan"]
+roots = ["Tests.K10", "Tests.K101", "Tests.K101Pilot", "Tests.K102Exchange", "Tests.K102Retry", "Tests.K103Storage", "Tests.K104Completion", "Tests.K105Buffer", "Tests.K106", "Tests.K106Compare", "Tests.Phases", "Tests.Zero", "Tests.ZeroBoundaries", "Tests.ZeroRescan"]
 
 [[lean_exe]]
 name = "yuta"
@@ -140,3 +140,7 @@ root = "K10.CompletionCost"
 [[lean_exe]]
 name = "k105"
 root = "K10.BufferMain"
+
+[[lean_exe]]
+name = "k106compare"
+root = "K10.CompareMain"

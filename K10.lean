@@ -64,7 +64,7 @@ private def lower (out : Ty) (body : Body) (s : Scope) (Γ : Ctx s.length) (xs :
     return (.pi .once .linear A B,.lam .once .linear A t)
 
 -- One checked closed term for either a function or a pure proof.
-private def lowerClosed (d : Source) (xs : List String) (body : Body) :=
+def lowerClosed (d : Source) (xs : List String) (body : Body) :=
   lower d.result body [] .nil xs d.params
 
 -- Leibniz transport over closed functions. The predicate is an erased
