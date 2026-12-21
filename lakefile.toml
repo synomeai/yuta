@@ -156,3 +156,7 @@ root = "K11.Main"
 [[lean_lib]]
 name = "K11Tests"
 roots = ["Tests.K11","Tests.K118"]
+
+[[lean_lib]]
+name = "Hypotheses"
+roots = ["K11.H.Typed","K11.H.World","K11.H.Refine","K11.H.Link","Tests.Hypotheses"]
