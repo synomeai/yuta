@@ -76,10 +76,13 @@ structure DeclF (ρ : Type) where
   ty : RawF ρ
   body : RawF ρ
 
-def sourceWith {ρ : Type} (readMode : Parser ρ) : Parser (List (DeclF ρ)) := do
+inductive Role | spec | impl | proof deriving DecidableEq, Repr
+
+def taggedWith {ρ : Type} (readMode : Parser ρ) : Parser (List (Role × DeclF ρ)) := do
   ws
   let blocks ← many do
-    kw "Spec" <|> kw "Impl" <|> kw "Proof"
+    let role ← (kw "Spec" *> pure Role.spec) <|> (kw "Impl" *> pure Role.impl) <|>
+      (kw "Proof" *> pure Role.proof)
     sym "{"
     let ds ← many do
       kw "fn"
@@ -92,10 +95,13 @@ def sourceWith {ρ : Type} (readMode : Parser ρ) : Parser (List (DeclF ρ)) := 
       pure (DeclF.mk x a b)
     sym "}"
     if ds.isEmpty then fail "empty block"
-    pure ds.toList
+    pure (ds.toList.map fun d => (role,d))
   eof
   if blocks.isEmpty then fail "no declarations"
   return blocks.toList.flatten
+
+def sourceWith {ρ : Type} (readMode : Parser ρ) : Parser (List (DeclF ρ)) :=
+  (fun ds => ds.map Prod.snd) <$> taggedWith readMode
 
 abbrev Decl := DeclF Mode
 def expr := parseExpr mode

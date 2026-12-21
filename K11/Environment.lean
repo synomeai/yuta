@@ -49,10 +49,10 @@ theorem budgets_exact {n m : Nat} (u : UseTree.Tree n) (g : Ctx m) (f : Fin m �
       | succ k => exact r k
     · exact fun h => ⟨h 0,fun k => h k.succ⟩
 
-def compile (g : Public) (d : Self.DeclF Mode) : Except String (Entry g) := do
+def compileWith (localDefs : Z.Defs) (g : Public) (d : Self.DeclF Mode) : Except String (Entry g) := do
   if g.names.contains d.label then throw "duplicate"
-  let a ← Z.lower [] g.names g.size d.ty
-  let t ← Z.lower [] g.names g.size d.body
+  let a ← Z.lower localDefs g.names g.size d.ty
+  let t ← Z.lower localDefs g.names g.size d.body
   let some (.univ _) := norm <$> inferWith norm g.ctx a | throw "expected type or unresolved conversion"
   unless contracts a do throw "contract"
   if ht : contracts t then
@@ -81,6 +81,8 @@ def compile (g : Public) (d : Self.DeclF Mode) : Except String (Entry g) := do
             else throw "import budget"
         else throw "nonshareable export"
   else throw "contract"
+
+def compile (g : Public) (d : Self.DeclF Mode) := compileWith [] g d
 
 structure Object where
   api : Public

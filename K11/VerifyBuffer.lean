@@ -1,4 +1,4 @@
-import K11.Environment
+import K11.Linker
 
 /- Experimental driver for a fixed, independently supplied obligation.
    Use the same parsed declaration in K11 and the local transparent scope.
@@ -11,7 +11,8 @@ def proof := include_str "../Examples/VerifiedBuffer/Proof.yuta"
 def model := include_str "../Examples/VerifiedBuffer/Model.yuta"
 def replaceSrc := include_str "../Examples/VerifiedBuffer/Replace.yuta"
 def state := include_str "../Examples/VerifiedBuffer/StateSpec.yuta"
-def proof2 := include_str "../Examples/VerifiedBuffer/StateProof.yuta"
+def proof2 := (include_str "../Examples/VerifiedBuffer/Specialize.yuta") ++
+  (include_str "../Examples/VerifiedBuffer/StateProof.yuta")
 def entry := include_str "../Examples/VerifiedBuffer/Run.yuta"
 def direct := include_str "../Examples/Environment/WriteLeft.yuta"
 def splitSrc := include_str "../Examples/Environment/WriteSplit.yuta"
@@ -97,15 +98,58 @@ def selfTest : IO Unit := do
   | _ => throw (IO.userError "expected a mismatch at the executable entry")
   IO.println "rejected: reversed entry, swapped target, wrong role/goal, missing/duplicate/invalid evidence, unchanged head"
 
+def entrySpec := include_str "../Examples/Link/Entry.yuta"
+def common := include_str "../Examples/VerifiedBuffer/Specialize.yuta"
+def finish := include_str "../Examples/Link/Finish.yuta"
+def base := spec ++ model ++ replaceSrc ++ state ++ entrySpec ++ common
+def targets := [("WriteLeft","edit"),("LeftState","runEdit")]
+
+@[noinline] def prep (text : String) := Linker.prepare text "runEdit" targets
+@[noinline] def useLink (f : Linker.Link) (text : String) := f text
+
+def benchLink : IO Unit := do
+  -- Read at runtime so the optimizer cannot share the two pure preparations.
+  let input ← IO.mkRef base
+  let start ← IO.monoMsNow
+  let shared ← IO.ofExcept (prep (← input.get))
+  IO.println s!"shared preparation {(← IO.monoMsNow) - start} ms"
+  let ds ← IO.ofExcept (definitions replaceSrc)
+  for (tag,src) in [("direct",direct),("split",splitSrc)] do
+    let candidate := src ++ proof ++ entry ++ finish
+    let t ← IO.monoMsNow
+    let c ← IO.ofExcept (useLink shared candidate)
+    unless testCode c.code do throw (IO.userError "shared result")
+    let u ← IO.monoMsNow
+    let fresh ← IO.ofExcept (prep (← input.get))
+    let ready ← IO.monoMsNow
+    let d ← IO.ofExcept (useLink fresh candidate)
+    unless testCode d.code do throw (IO.userError "fresh result")
+    unless c.term = d.term do throw (IO.userError "fresh and shared differ")
+    let v ← IO.monoMsNow
+    let old ← IO.ofExcept (verify ds src proof)
+    unless testCode old do throw (IO.userError "baseline result")
+    let w ← IO.monoMsNow
+    IO.println s!"{tag}: reused={u-t} fresh={v-u} (prep={ready-u}) baseline={w-v} ms"
+  let bad := direct.replace "write(x,data),y" "write(y,data),x"
+  let reversed := entry.replace ",x,y,value)" ",y,x,value)"
+  for (label,text) in [("target",bad ++ proof ++ entry ++ finish),
+      ("entry",direct ++ proof ++ reversed ++ finish),
+      ("missing",direct ++ proof ++ entry),
+      ("override",direct ++ proof ++ entry ++ common ++ finish)] do
+    match shared text with
+    | .ok _ => throw (IO.userError s!"accepted {label}")
+    | .error e => IO.println s!"{label}: {e}"
+
 end Yuta.K11.VerifiedBuffer
 
 open Yuta.K11.VerifiedBuffer
 def main (args : List String) : IO Unit := do
   match args with
   | [] => selfTest
+  | ["--compare"] => benchLink
   | [impl,cert] =>
     let ds ← IO.ofExcept (definitions replaceSrc)
     let c ← IO.ofExcept (verify ds (← IO.FS.readFile impl) (← IO.FS.readFile cert))
     let some [a,b,t,r,s] := execute c 10 11 20 21 99 | throw (IO.userError "runtime error")
     IO.println s!"verified WriteLeft + Preserves, old={a} left=({b},{t}) right=({r},{s})"
-  | _ => throw (IO.userError "usage: verifyBuffer [IMPL.yuta PROOF.yuta]")
+  | _ => throw (IO.userError "usage: verifyBuffer [--compare | IMPL.yuta PROOF.yuta]")

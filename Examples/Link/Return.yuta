@@ -1,0 +1,8 @@
+Impl {
+  fn keep : Id = lam many index A:U0. lam once linear x:A. x;
+}
+Proof {
+  fn same : Same(keep) =
+    lam many index A:U0. lam many index x:A.
+    lam once index P:pi many index z:A. U0. lam once linear h:P(x). h;
+}

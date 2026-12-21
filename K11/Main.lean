@@ -1,18 +1,37 @@
 import K11.Composition
+import K11.Linker
 open Yuta.K11 Yuta.K10.Compare
 
 @[noinline] def bench (s : String) : Except String Nat := do
   let ds ← Yuta.K11.build s
   return ds.codes.length
 
+private def joinFiles (files : List String) : IO String := do
+  if files.isEmpty then throw (IO.userError "missing source files")
+  return String.intercalate "\n" (← files.mapM fun (f : String) => IO.FS.readFile f)
+
+private def checkLink (args : List String) : IO Unit := do
+  let usage := IO.userError "usage: k11 link ENTRY LAW:TARGET... --base FILE... --candidate FILE..."
+  let entry :: rest := args | throw usage
+  let goals ← (rest.takeWhile (· != "--base")).mapM fun text => do
+    let [law,target] := text.splitOn ":" | throw usage
+    return (law,target)
+  let "--base" :: files := rest.drop goals.length | throw usage
+  let base := files.takeWhile (· != "--candidate")
+  let "--candidate" :: candidate := files.drop base.length | throw usage
+  let link ← IO.ofExcept (Linker.prepare (← joinFiles base) entry goals)
+  let _ ← IO.ofExcept (link (← joinFiles candidate))
+  IO.println s!"linked {entry}, checked {goals.length} requested obligations"
+
 def main (args : List String) : IO Unit := do
   if let cmd :: rest := args then
+    if cmd == "link" then return ← checkLink rest
     let (input,files) ← match cmd,rest with
       | "check",files => pure (none,files)
       | "run",arg::files | "prove-trace",arg::files => do
         let some x := arg.toNat? | throw (IO.userError "expected Nat")
         pure (some x,files)
-      | _,_ => throw (IO.userError "usage: k11 [check FILE... | run NAT FILE... | prove-trace DEPTH FILE...]")
+      | _,_ => throw (IO.userError "usage: k11 [link ENTRY LAW:TARGET... --base FILE... --candidate FILE... | check FILE... | run NAT FILE... | prove-trace DEPTH FILE...]")
     if files.isEmpty then throw (IO.userError "missing source")
     let mut o : Object := ⟨empty,[]⟩
     for file in files do

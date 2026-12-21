@@ -25,7 +25,7 @@ lake exe verifyBuffer Examples/Environment/WriteSplit.yuta Examples/VerifiedBuff
 | [Model.yuta](../Examples/VerifiedBuffer/Model.yuta)・[Replace.yuta](../Examples/VerifiedBuffer/Replace.yuta) | 非空バッファの型と、古い先頭も返す線形な更新実装 |
 | [StateSpec.yuta](../Examples/VerifiedBuffer/StateSpec.yuta) | Preserves(f) は更新結果を古い先頭、新しい先頭、元の末尾、元の右全体で指定する |
 | [Run.yuta](../Examples/VerifiedBuffer/Run.yuta) | 実行入口 runEdit。edit に具体的な更新実装を渡す |
-| [StateProof.yuta](../Examples/VerifiedBuffer/StateProof.yuta) | 任意の f に対して WriteLeft(f) から Preserves(f) を導き、最後に runEdit の結果まで照合する |
+| [Specialize.yuta](../Examples/VerifiedBuffer/Specialize.yuta)・[StateProof.yuta](../Examples/VerifiedBuffer/StateProof.yuta) | 任意の f に対して WriteLeft(f) から Preserves(f) を導き、最後に runEdit の結果まで照合する |
 | [VerifyBuffer.lean](../K11/VerifyBuffer.lean) | 検査対象の固定、宣言の接続、検査器と VM の呼出し、回帰試験 |
 
 ## なぜ同じ証明で通るか
@@ -58,3 +58,5 @@ K11 の公開環境には実装本体がなく、既存のパーサもブロッ�
 この方法はバッファ例に特化したドライバである。一般の k11 check に証明義務の充足判定を追加したわけではない。今回の測定ではネイティブ版でも一実装あたり検査と四入力の実行で約 3.7〜4.0 秒を要した。全展開を前提に大規模化する前に、共通証明を一度確認して結論だけを取り込む方式と比較する。
 
 今回 yuta で検査したのは純粋な要求と値の更新である。前回のハンドル解決、世代管理、別名拒否、実ストアの分離、K7 での意味保存は独立した課題。新しい実行経路について K7 の結果は有限例で検査した。yuta の型付けから任意の K7 実行結果を保証する一般定理は未証明である。
+
+[共通証明の共有実験](linker.md) で specialize を独立ファイルに分離した。専用経路は二ファイルを順に読み、比較対象として維持している。

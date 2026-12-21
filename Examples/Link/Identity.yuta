@@ -1,0 +1,6 @@
+Spec {
+  fn Id : U1 = pi many index A:U0. pi once linear x:A. A;
+  fn Same : pi many index f:Id. U1 =
+    lam many index f:Id. pi many index A:U0. pi many index x:A.
+    pi once index P:pi many index z:A. U0. pi once linear h:P(x). P(f(A,x));
+}

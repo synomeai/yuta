@@ -1,0 +1,12 @@
+Proof {
+  fn specialize : pi many index f:Edit. pi once reuse law:WriteLeft(f). Preserves(f) =
+    lam many index f:Edit. lam once reuse law:WriteLeft(f).
+    lam many index V:U0. lam many index T:U0.
+    lam many index old:V. lam many index tail:T.
+    lam many index right:Buf(V,T). lam many index value:V.
+    lam once index P:pi many index r:Result(V,T). U0.
+    lam once linear h:P(pack(Result(V,T),
+      pack(Changed(V,T),old,pack(Buf(V,T),value,tail)),right)).
+      law(Buf(V,T),V,Changed(V,T),replaceHead(V,T),
+        pack(Buf(V,T),old,tail),right,value,P,h);
+}
