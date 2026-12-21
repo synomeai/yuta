@@ -1,0 +1,15 @@
+Impl {
+  fn mixed : pi many index A:U0. pi once index tag:A. pi once ghost f:Op(A).
+      pi once erase h:A. pi once linear x:A.
+      sig index linear i:A. sig erase linear cert:Parts(Op(A),Op(A)). Lease(A,A) =
+    lam many index A:U0. lam once index tag:A. lam once ghost f:Op(A).
+      lam once erase h:A. lam once linear x:A.
+      pack(sig index linear i:A. sig erase linear cert:Parts(Op(A),Op(A)). Lease(A,A),
+        tag,pack(sig erase linear cert:Parts(Op(A),Op(A)). Lease(A,A),
+          pack(Parts(Op(A),Op(A)),f,f),pack(Lease(A,A),x,h)));
+  fn relay : pi many index A:U0. pi many index R:Response(A).
+      pi once linear p:sig index linear i:A. R(i). sig index linear j:A. R(j) =
+    lam many index A:U0. lam many index R:Response(A).
+      lam once linear p:sig index linear i:A. R(i).
+      split(p,sig index linear j:A. R(j),i,y,pack(sig index linear j:A. R(j),i,y));
+}

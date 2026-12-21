@@ -6,14 +6,16 @@ import K7
 namespace Yuta.K10.Self
 open Std.Internal.Parsec Std.Internal.Parsec.String K7 Mixed
 
-inductive Raw where
+inductive RawF (ρ : Type) where
   | ref (x : String)
-  | bind (lam : Bool) (calls : Calls) (mode : Mode) (x : String) (a b : Raw)
-  | sig (u v : Mode) (x : String) (a b : Raw)
-  | app (f a : Raw)
-  | pack (s a b : Raw)
-  | split (p result : Raw) (x y : String) (body : Raw)
+  | bind (lam : Bool) (calls : Calls) (mode : ρ) (x : String) (a b : RawF ρ)
+  | sig (u v : ρ) (x : String) (a b : RawF ρ)
+  | app (f a : RawF ρ)
+  | pack (s a b : RawF ρ)
+  | split (p result : RawF ρ) (x y : String) (body : RawF ρ)
   deriving Inhabited
+
+abbrev Raw := RawF Mode
 
 def ident : Parser String := do
   let x ← name
@@ -24,57 +26,57 @@ def mode : Parser Mode :=
   (kw "linear" *> pure .linear) <|> (kw "erase" *> pure .erased) <|>
   (kw "reuse" *> pure .reuse) <|> (kw "ghost" *> pure .ghostReuse)
 
-partial def expr : Parser Raw := do
+partial def parseExpr {ρ : Type} (readMode : Parser ρ) : Parser (RawF ρ) := do
   if (← optional (kw "pack")) |>.isSome then
     sym "("
-    let a ← expr
+    let a ← parseExpr readMode
     sym ","
-    let b ← expr
+    let b ← parseExpr readMode
     sym ","
-    let c ← expr
+    let c ← parseExpr readMode
     sym ")"
     return .pack a b c
   if (← optional (kw "split")) |>.isSome then
     sym "("
-    let t ← expr
+    let t ← parseExpr readMode
     sym ","
-    let r ← expr
+    let r ← parseExpr readMode
     sym ","
     let x ← ident
     sym ","
     let y ← ident
     if x == y then fail "duplicate field"
     sym ","
-    let b ← expr
+    let b ← parseExpr readMode
     sym ")"
     return .split t r x y b
   let k ← optional ((kw "lam" *> pure true) <|> (kw "pi" *> pure false))
   if let some lam := k then
     let c ← (kw "once" *> pure Calls.once) <|> (kw "many" *> pure Calls.many)
-    let u ← mode
+    let u ← readMode
     let x ← ident
     sym ":"
-    let a ← expr
+    let a ← parseExpr readMode
     sym "."
-    return .bind lam c u x a (← expr)
+    return .bind lam c u x a (← parseExpr readMode)
   if (← optional (kw "sig")) |>.isSome then
-    let u ← mode
-    let v ← mode
+    let u ← readMode
+    let v ← readMode
     let x ← ident
     sym ":"
-    let a ← expr
+    let a ← parseExpr readMode
     sym "."
-    return .sig u v x a (← expr)
+    return .sig u v x a (← parseExpr readMode)
   let x ← name
-  let args ← if (← peek?) == some '(' then argsOf expr else pure []
-  return args.foldl Raw.app (.ref x)
+  let args ← if (← peek?) == some '(' then argsOf (parseExpr readMode) else pure []
+  return args.foldl RawF.app (.ref x)
 
-structure Decl where
+structure DeclF (ρ : Type) where
   label : String
-  ty : Raw
-  body : Raw
+  ty : RawF ρ
+  body : RawF ρ
 
-def source : Parser (List Decl) := do
+def sourceWith {ρ : Type} (readMode : Parser ρ) : Parser (List (DeclF ρ)) := do
   ws
   let blocks ← many do
     kw "Spec" <|> kw "Impl" <|> kw "Proof"
@@ -83,17 +85,21 @@ def source : Parser (List Decl) := do
       kw "fn"
       let x ← ident
       sym ":"
-      let a ← expr
+      let a ← parseExpr readMode
       sym "="
-      let b ← expr
+      let b ← parseExpr readMode
       sym ";"
-      pure (Decl.mk x a b)
+      pure (DeclF.mk x a b)
     sym "}"
     if ds.isEmpty then fail "empty block"
     pure ds.toList
   eof
   if blocks.isEmpty then fail "no declarations"
   return blocks.toList.flatten
+
+abbrev Decl := DeclF Mode
+def expr := parseExpr mode
+def source := sourceWith mode
 
 abbrev Defs := List (String × Term 0)
 
