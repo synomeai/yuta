@@ -180,11 +180,12 @@ roots = ["research.CoreContracts", "Tests.CoreReview"]
 # A1: the standalone core must build without the research targets.
 [[lean_lib]]
 name = "YutaCore"
-roots = ["YutaCore.Syntax", "YutaCore.Substitution"]
+roots = ["YutaCore.Syntax", "YutaCore.Substitution", "YutaCore.Context",
+  "YutaCore.Conversion", "YutaCore.Typing", "YutaCore.Preservation", "YutaCore.Formation"]
 
 [[lean_lib]]
 name = "YutaCoreTests"
-roots = ["Tests.CoreSubstitution"]
+roots = ["Tests.CoreSubstitution", "Tests.CoreFormation"]
 
 [[lean_lib]]
 name = "YutaCoreCompare"
