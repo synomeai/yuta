@@ -120,3 +120,7 @@ name = "Foundations"
 [[lean_exe]]
 name = "f6bench"
 root = "Foundations.Bench"
+
+[[lean_exe]]
+name = "f12"
+root = "Foundations.Main"
