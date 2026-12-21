@@ -183,7 +183,7 @@ name = "YutaCore"
 roots = ["YutaCore.Syntax", "YutaCore.Substitution", "YutaCore.Context",
   "YutaCore.Conversion", "YutaCore.Typing", "YutaCore.Preservation", "YutaCore.Formation",
   "YutaCore.Grades", "YutaCore.Sharing", "YutaCore.Usage", "YutaCore.UsageLaws",
-  "YutaCore.Matrix", "YutaCore.PlanSub", "YutaCore.Integration"]
+  "YutaCore.Matrix", "YutaCore.PlanSub", "YutaCore.Integration", "YutaCore.Bounds", "YutaCore.Family"]
 
 [[lean_lib]]
 name = "YutaCoreTests"
@@ -195,15 +195,15 @@ roots = ["Tests.CoreCompare", "Tests.CoreUsageCompare"]
 
 [[lean_lib]]
 name = "YutaCheck"
-roots = ["YutaCheck.Conversion", "YutaCheck.Infer", "YutaCheck.Check"]
+roots = ["YutaCheck.Conversion", "YutaCheck.Infer", "YutaCheck.Check", "YutaCheck.Family"]
 
 [[lean_lib]]
 name = "YutaCheckTests"
-roots = ["Tests.Checker"]
+roots = ["Tests.Checker", "Tests.Family"]
 
 [[lean_lib]]
 name = "YutaLink"
-roots = ["YutaLink.Environment", "YutaLink.Link", "YutaLink.Component"]
+roots = ["YutaLink.Environment", "YutaLink.Link", "YutaLink.Component", "YutaLink.Family"]
 
 [[lean_lib]]
 name = "YutaLinkTests"
