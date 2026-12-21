@@ -106,6 +106,19 @@ theorem coverage (r : Registry) (names : Map) (n i : Nat) (ts qs : List T) :
           rw [show i+1+j = i+j.succ by omega]
           exact h (j+1) _ _ x y
 
+-- Keep selection explicit so the preservation proof can identify each image.
+def selectTerms (r : Registry) (n : Nat) :
+    List (Key × Mode) → List Key → List Port → Check (List T)
+  | _,[],[] => .ok []
+  | seen,k::ks,p::ps => do
+    let x ← choose r k
+    kernel (equal r.publicEnv n x.ty p.ty)
+    if seen.any (fun (a,b) => a == k && !(K7.many b && K7.many p.mode)) then
+      throw (.conflict k)
+    let tail ← selectTerms r n ((k,p.mode)::seen) ks ps
+    return x.term :: tail
+  | _,_,_ => .error .arity
+
 -- Recompute every law from the selected terms. Proof terms are checked
 -- against the client's public view. No cached success is an input.
 def assemble (ps : Assembly) (c : Client) (binding : List Key)
@@ -113,15 +126,7 @@ def assemble (ps : Assembly) (c : Client) (binding : List Key)
   let r ← build ps n
   let u ← prepare r c n
   if binding.length != u.ports.length || proofs.length != u.laws.length then throw .arity
-  let mut terms := []
-  let mut seen : List (Key × Mode) := []
-  for (k,p) in binding.zip u.ports do
-    let x ← choose r k
-    kernel (equal r.publicEnv n x.ty p.ty)
-    if seen.any (fun (a,b) => a == k && !(K7.many b && K7.many p.mode)) then
-      throw (.conflict k)
-    seen := (k,p.mode) :: seen
-    terms := terms ++ [x.term]
+  let terms ← selectTerms r n [] binding u.ports
   let close := plug r.full terms
   let goals := u.laws.map close
   verifyAll r u.names n 0 goals proofs
