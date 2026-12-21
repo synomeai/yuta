@@ -15,37 +15,46 @@ def rejects (src why : String) : Bool :=
   match load src defs with
   | .error msg => msg == why
   | _ => false
-#guard rejects "Proof { fn falseLaw : pi many ghost A:U0. pi many ghost B:U0. Transport(A,B) =
-  lam many ghost A:U0. lam many ghost B:U0. reflexive(A); }" "falseLaw: signature mismatch"
-#guard rejects "Impl { fn reuseToken : pi many ghost R:U0. pi once reuse r:R. R =
-  lam many ghost R:U0. lam once reuse r:R. r; }" "reuseToken: contract"
-#guard rejects "Impl { fn copy : pi many ghost R:U0. pi once linear r:R. Parts(R,R) =
-  lam many ghost R:U0. lam once linear r:R. pack(Parts(R,R),r,r); }" "copy: K7 rejected term"
-#guard rejects "Impl { fn leak : pi many ghost R:U0. pi once erase r:R. R =
-  lam many ghost R:U0. lam once erase r:R. r; }" "leak: K7 rejected term"
-#guard rejects "Impl { fn forge : pi many ghost A:U0. pi many ghost R:U0.
+def falseLawSrc := "Proof { fn falseLaw : pi many ghost A:U0. pi many ghost B:U0. Transport(A,B) =
+  lam many ghost A:U0. lam many ghost B:U0. reflexive(A); }"
+#guard rejects falseLawSrc "falseLaw: signature mismatch"
+def reuseTokenSrc := "Impl { fn reuseToken : pi many ghost R:U0. pi once reuse r:R. R =
+  lam many ghost R:U0. lam once reuse r:R. r; }"
+#guard rejects reuseTokenSrc "reuseToken: contract"
+def copySrc := "Impl { fn copy : pi many ghost R:U0. pi once linear r:R. Parts(R,R) =
+  lam many ghost R:U0. lam once linear r:R. pack(Parts(R,R),r,r); }"
+#guard rejects copySrc "copy: K7 rejected term"
+def leakSrc := "Impl { fn leak : pi many ghost R:U0. pi once erase r:R. R =
+  lam many ghost R:U0. lam once erase r:R. r; }"
+#guard rejects leakSrc "leak: K7 rejected term"
+def forgeSrc := "Impl { fn forge : pi many ghost A:U0. pi many ghost R:U0.
     pi once linear t:Lease(A,R). Lease(A,Parts(R,R)) =
   lam many ghost A:U0. lam many ghost R:U0. lam once linear t:Lease(A,R).
     split(t,Lease(A,Parts(R,R)),x,h,pack(Lease(A,Parts(R,R)),x,pack(Parts(R,R),h,h))); }"
-  "forge: K7 rejected term"
-#guard rejects "Impl { fn discard : pi many ghost A:U0. pi many ghost R:U0.
+#guard rejects forgeSrc "forge: K7 rejected term"
+def discardSrc := "Impl { fn discard : pi many ghost A:U0. pi many ghost R:U0.
     pi once linear t:Lease(A,R). A =
   lam many ghost A:U0. lam many ghost R:U0. lam once linear t:Lease(A,R).
-    split(t,A,x,h,x); }" "discard: K7 rejected term"
-#guard rejects "Impl { fn lie : pi many ghost A:U0. pi many ghost S:Law(A).
+    split(t,A,x,h,x); }"
+#guard rejects discardSrc "discard: K7 rejected term"
+def lieSrc := "Impl { fn lie : pi many ghost A:U0. pi many ghost S:Law(A).
     pi once reuse i:Op(A). pi once reuse j:Op(A). pi once erase h:S(i). Real(A,S) =
   lam many ghost A:U0. lam many ghost S:Law(A). lam once reuse i:Op(A).
-    lam once reuse j:Op(A). lam once erase h:S(i). pack(Real(A,S),j,h); }" "lie: K7 rejected term"
+    lam once reuse j:Op(A). lam once erase h:S(i). pack(Real(A,S),j,h); }"
+#guard rejects lieSrc "lie: K7 rejected term"
 
-#guard rejects "Impl { fn unjustified : pi many ghost A:U0. pi many ghost T:Law(A).
+def unjustifiedSrc := "Impl { fn unjustified : pi many ghost A:U0. pi many ghost T:Law(A).
     pi once linear p:Real(A,T). Real(A,T) =
   lam many ghost A:U0. lam many ghost T:Law(A). lam once linear p:Real(A,T).
-    split(p,Real(A,T),i,h,pack(Real(A,T),double(A,i),h)); }" "unjustified: K7 rejected term"
-#guard rejects "Spec { fn lifted : pi many ghost A:U0. pi many ghost T:Law(A). Law(A) =
+    split(p,Real(A,T),i,h,pack(Real(A,T),double(A,i),h)); }"
+#guard rejects unjustifiedSrc "unjustified: K7 rejected term"
+def liftedSrc := "Spec { fn lifted : pi many ghost A:U0. pi many ghost T:Law(A). Law(A) =
   lam many ghost A:U0. lam many ghost T:Law(A). lam many ghost i:Op(A).
-    T(double(A,i)); }" "lifted: K7 rejected term"
-#guard rejects "Spec { fn constant : pi many ghost A:U0. Response(A) =
-  lam many ghost A:U0. lam many linear c:A. A; }" "constant: K7 rejected term"
+    T(double(A,i)); }"
+#guard rejects liftedSrc "lifted: K7 rejected term"
+def constantSrc := "Spec { fn constant : pi many ghost A:U0. Response(A) =
+  lam many ghost A:U0. lam many linear c:A. A; }"
+#guard rejects constantSrc "constant: K7 rejected term"
 
 -- The specialized and abstract versions agree after beta, including the type.
 -- The unreduced explicit type arguments charge c extra logical uses.
