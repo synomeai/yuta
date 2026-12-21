@@ -227,7 +227,7 @@ roots = ["Tests.GuardedAuthority"]
 
 [[lean_lib]]
 name = "YutaRun"
-roots = ["YutaRun.Machine", "YutaRun.Projection", "YutaRun.Store"]
+roots = ["YutaRun.Machine", "YutaRun.Projection", "YutaRun.Store", "YutaRun.Package", "YutaRun.Packed"]
 
 [[lean_exe]]
 name = "yuta6"
@@ -244,3 +244,7 @@ roots = ["YutaGen.Search", "YutaGen.Accounting", "YutaGen.Generate", "YutaGen.Pr
 [[lean_exe]]
 name = "yuta7"
 root = "YutaGen.Main"
+
+[[lean_exe]]
+name = "yuta8"
+root = "YutaRun.Persistent"
