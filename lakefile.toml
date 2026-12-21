@@ -224,3 +224,15 @@ roots = ["Tests.Language"]
 [[lean_lib]]
 name = "YutaAuthorityTests"
 roots = ["Tests.GuardedAuthority"]
+
+[[lean_lib]]
+name = "YutaRun"
+roots = ["YutaRun.Machine", "YutaRun.Projection", "YutaRun.Store"]
+
+[[lean_exe]]
+name = "yuta6"
+root = "YutaRun.Main"
+
+[[lean_lib]]
+name = "YutaRunTests"
+roots = ["Tests.Run"]

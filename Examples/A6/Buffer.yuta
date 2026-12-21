@@ -1,0 +1,20 @@
+Spec Store {
+  fn Cells(index A: U0): U0 = sig linear linear left: A. A;
+  fn Receipt(index A: U0): U0 = sig linear linear spare: A. Cells(A);
+  fn State(index A: U0, index C: U0): U0 = sig erase linear ticket: C. Receipt(A);
+  fn Step(index A: U0, index C: U0): U0 =
+    pi many erase ticket: C. pi linear value: A. pi linear input: Cells(A). State(A,C);
+  fn Branch(index R: U0): U2 = pi many index unit: U1. R;
+  fn Reply : U2 = pi index R: U0. pi reuse yes: Branch(R). pi reuse no: Branch(R). R;
+  fn Granted(index R: U0, reuse yes: Branch(R), reuse no: Branch(R)): R = yes(U0);
+  fn Denied(index R: U0, reuse yes: Branch(R), reuse no: Branch(R)): R = no(U0);
+
+  fn reuse edit(many index A: U0, index C: U0, linear reply: Reply, erase ticket: C,
+                linear value: A, linear input: Cells(A)): State(A,C);
+
+  fn erase outcomes(index A: U0, index C: U0, index t: C, index v: A, index l: A, index r: A,
+                    index P: pi index ok: State(A,C). pi index no: State(A,C). U0,
+                    linear h: P(pack(State(A,C),t,pack(Receipt(A),l,pack(Cells(A),v,r))),
+                                pack(State(A,C),t,pack(Receipt(A),v,pack(Cells(A),l,r))))):
+    P(edit(A,C,Granted,t,v,pack(Cells(A),l,r)),edit(A,C,Denied,t,v,pack(Cells(A),l,r)));
+}

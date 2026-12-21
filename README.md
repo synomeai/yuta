@@ -14,9 +14,21 @@ yuta は、大きなソフトウェアの部品を一つずつ交換しながら
 
 ## 本体開発の現在地
 
-A0 で[基本設計](docs/architecture.md)と[開発計画](docs/plan.md)を決定しました。[A1.3](docs/a13.md) で型付けに資源使用と消去の判断を加え、受理された項の使用量と計画の一意性を証明しました。[A1.4](docs/a14.md) で型付き置換と資源判断を統合しました。[A2](docs/a2.md) で検査器を実装し、成功から受理条件を導く証明を追加しました。[A3](docs/a3.md) で同じ利用側に異なる実装を結合し、結合後の受理を証明しました。[A4](docs/a4.md) で Spec・Impl・Proof を別ファイルに記述できるようになりました。[A5](docs/a5.md) では権限の返却と拒否後の再試行を yuta で検査しました。次は A6 の実行と配布です。本体の正式リリースはまだありません。
+A0 で[基本設計](docs/architecture.md)と[開発計画](docs/plan.md)を決定しました。[A1.3](docs/a13.md) で型付けに資源使用と消去の判断を加え、受理された項の使用量と計画の一意性を証明しました。[A1.4](docs/a14.md) で型付き置換と資源判断を統合しました。[A2](docs/a2.md) で検査器を実装し、成功から受理条件を導く証明を追加しました。[A3](docs/a3.md) で同じ利用側に異なる実装を結合し、結合後の受理を証明しました。[A4](docs/a4.md) で Spec・Impl・Proof を別ファイルに記述できるようになりました。[A5](docs/a5.md) では権限の返却と拒否後の再試行を yuta で検査しました。[A6](docs/a6.md) では配布した二セル更新を別プロセスで再検査して実行できます。次は A7 の補完です。本体の正式リリースはまだありません。
 
 本体と単体試験は `lake build YutaCore YutaCoreTests YutaCheck YutaCheckTests YutaLink YutaLinkTests`、K10.Zero との対応証明は `lake build YutaCoreCompare` で検査できます。
+
+## A6 で二セル更新を試す
+
+```sh
+lake build yuta6
+d=$(mktemp -d)
+.lake/build/bin/yuta6 pack Examples/A6 "$d/package"
+.lake/build/bin/yuta6 init "$d/state" 7 8 9 12 37
+.lake/build/bin/yuta6 run "$d/package" "$d/state" 7 8 9 retry 45
+```
+
+[実行と配布の説明](docs/a6.md) に、受け取り側が照合する内容と実行環境に残る前提をまとめました。
 
 ## A4 で仕様と実装を検査する
 
