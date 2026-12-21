@@ -144,3 +144,15 @@ root = "K10.BufferMain"
 [[lean_exe]]
 name = "k106compare"
 root = "K10.CompareMain"
+
+[[lean_lib]]
+name = "K11"
+roots = ["K11.Conversion","K11.Environment","K11.Interaction","K11.Fold","K11.Order","K11.Guarantee"]
+
+[[lean_exe]]
+name = "k11"
+root = "K11.Main"
+
+[[lean_lib]]
+name = "K11Tests"
+roots = ["Tests.K11"]

@@ -1,0 +1,5 @@
+Impl {
+  fn run : pi many index A:U0. pi many linear x:A. A =
+    lam many index A:U0. lam many linear x:A.
+      roundtrip(A,lam many linear y:A. y,lam many linear z:A. z,x);
+}

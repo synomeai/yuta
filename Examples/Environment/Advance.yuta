@@ -1,0 +1,10 @@
+Impl {
+  fn advance : pi many index N:U0. pi many index s:pi many index i:N. N.
+    pi many index P:pi many index i:N. U0.
+    pi once reuse step:pi many index i:N. pi once linear p:P(i). P(s(i)).
+    pi once index i:N. pi once linear x:P(i). P(s(i)) =
+    lam many index N:U0. lam many index s:pi many index i:N. N.
+    lam many index P:pi many index i:N. U0.
+    lam once reuse step:pi many index i:N. pi once linear p:P(i). P(s(i)).
+    lam once index i:N. lam once linear x:P(i). step(i,x);
+}

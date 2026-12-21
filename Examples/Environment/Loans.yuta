@@ -1,0 +1,21 @@
+Impl {
+  fn recover : pi many index A:U0. pi many index O:U0. pi many index L:U0. pi many index R:U0.
+    pi once erase back:pi once linear a:L. pi once linear b:R. O.
+    pi once erase parts:sig linear linear l:L. R. pi once linear x:A. sig linear erase v:A. O =
+    lam many index A:U0. lam many index O:U0. lam many index L:U0. lam many index R:U0.
+    lam once erase back:pi once linear a:L. pi once linear b:R. O.
+    lam once erase parts:sig linear linear l:L. R. lam once linear x:A.
+    pack(sig linear erase v:A. O,x,split(parts,O,l,r,back(l,r)));
+}
+Impl {
+  fn borrowReturn : pi many index A:U0. pi many index O:U0. pi many index L:U0. pi many index R:U0.
+    pi once erase lend:pi once linear o:O. sig linear linear l:L. R.
+    pi once erase back:pi once linear a:L. pi once linear b:R. O.
+    pi once linear t:sig linear erase x:A. O. sig linear erase v:A. O =
+    lam many index A:U0. lam many index O:U0. lam many index L:U0. lam many index R:U0.
+    lam once erase lend:pi once linear o:O. sig linear linear l:L. R.
+    lam once erase back:pi once linear a:L. pi once linear b:R. O.
+    lam once linear t:sig linear erase x:A. O.
+    split(t,sig linear erase v:A. O,x,h,
+      recover(A,O,L,R,back,lend(h),x));
+}
