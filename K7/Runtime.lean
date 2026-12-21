@@ -21,6 +21,21 @@ def layout : {n : Nat} → Ctx n → Layout n
   | _, .nil => Fin.elim0
   | _, .bind Γ b _ => extend (live b) (layout Γ)
 
+def directLayout : {n : Nat} → Ctx n → Layout n
+  | _, .nil => Fin.elim0
+  | _, .bind Γ b _ =>
+    if live b then slot (some 0) (fun i => (directLayout Γ i).map Nat.succ)
+    else slot none (directLayout Γ)
+
+@[csimp] theorem layout_direct : @layout = @directLayout := by
+  funext n g
+  induction g with
+  | nil => rfl
+  | bind g b a ih =>
+    rw [layout,directLayout,ih]
+    unfold extend
+    split <;> funext i <;> cases i using Fin.cases <;> rfl
+
 def emit {n : Nat} (ρ : Layout n) : Plan n → Option Code
   | .missing => none
   | .var i => (ρ i).map .var

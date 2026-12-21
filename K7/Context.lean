@@ -19,6 +19,36 @@ def lookup : {n : Nat} → Ctx n → Fin n → Term n
   | _, .nil => Fin.elim0
   | _, .bind g _ a => Fin.cases (wk a) (wk ∘ lookup g)
 
+-- Fin.cases uses induction. In a strict executable it can evaluate earlier
+-- indices recursively even though only the immediate predecessor is needed.
+def slot {α : Type} (z : α) (s : Fin n → α) : Fin (n+1) → α
+  | ⟨0,_⟩ => z
+  | ⟨i+1,h⟩ => s ⟨i,Nat.lt_of_succ_lt_succ h⟩
+
+def directModes : {n : Nat} → Ctx n → Env n
+  | _, .nil => Fin.elim0
+  | _, .bind g b _ => slot b (directModes g)
+
+def directLookup : {n : Nat} → Ctx n → Fin n → Term n
+  | _, .nil => Fin.elim0
+  | _, .bind g _ a => slot (wk a) (wk ∘ directLookup g)
+
+@[csimp] theorem modes_direct : @modes = @directModes := by
+  funext n g
+  induction g with
+  | nil => rfl
+  | bind g b a ih =>
+    rw [modes,directModes,ih]
+    funext i; cases i using Fin.cases <;> rfl
+
+@[csimp] theorem lookup_direct : @lookup = @directLookup := by
+  funext n g
+  induction g with
+  | nil => rfl
+  | bind g b a ih =>
+    rw [lookup,directLookup,ih]
+    funext i; cases i using Fin.cases <;> rfl
+
 structure Preserves (Γ : Ctx n) (Δ : Ctx m) (ρ : Ren n m) : Prop where
   mode : ∀ i, modes Δ (ρ i) = modes Γ i
   ty : ∀ i, lookup Δ (ρ i) = ren ρ (lookup Γ i)
