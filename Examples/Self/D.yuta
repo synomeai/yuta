@@ -1,0 +1,43 @@
+Spec {
+  fn Op : pi many ghost A:U0. U0 = lam many ghost A:U0. pi many linear x:A. A;
+  fn Law : pi many ghost A:U0. U1 = lam many ghost A:U0. pi many ghost i:Op(A). U0;
+  fn Real : pi many ghost A:U0. pi many ghost S:Law(A). U0 =
+    lam many ghost A:U0. lam many ghost S:Law(A). sig reuse erase i:Op(A). S(i);
+  fn Refines : pi many ghost A:U0. pi many ghost S:Law(A). pi many ghost T:Law(A). U0 =
+    lam many ghost A:U0. lam many ghost S:Law(A). lam many ghost T:Law(A).
+      pi once ghost i:Op(A). pi once linear h:S(i). T(i);
+}
+Proof {
+  fn chain : pi many ghost A:U0. pi many ghost S:Law(A). pi many ghost T:Law(A). pi many ghost V:Law(A).
+      pi once linear f:Refines(A,S,T). pi once linear g:Refines(A,T,V). Refines(A,S,V) =
+    lam many ghost A:U0. lam many ghost S:Law(A). lam many ghost T:Law(A). lam many ghost V:Law(A).
+      lam once linear f:Refines(A,S,T). lam once linear g:Refines(A,T,V).
+      lam once ghost i:Op(A). lam once linear h:S(i). g(i,f(i,h));
+}
+Impl {
+  fn adapt : pi many ghost A:U0. pi many ghost S:Law(A). pi many ghost T:Law(A).
+      pi once erase f:Refines(A,S,T). pi once linear p:Real(A,S). Real(A,T) =
+    lam many ghost A:U0. lam many ghost S:Law(A). lam many ghost T:Law(A).
+      lam once erase f:Refines(A,S,T). lam once linear p:Real(A,S).
+      split(p,Real(A,T),i,h,pack(Real(A,T),i,f(i,h)));
+}
+Impl {
+  fn reissue : pi many ghost A:U0. pi many ghost S:Law(A).
+      pi once linear p:Real(A,S). Real(A,S) =
+    lam many ghost A:U0. lam many ghost S:Law(A). lam once linear p:Real(A,S).
+      adapt(A,S,S,lam once ghost i:Op(A). lam once linear h:S(i). h,p);
+}
+Impl {
+  fn double : pi many ghost A:U0. pi many reuse i:Op(A). Op(A) =
+    lam many ghost A:U0. lam many reuse i:Op(A). lam many linear x:A. i(i(x));
+}
+Spec {
+  fn Pre : pi many ghost A:U0. pi many ghost T:Law(A). U0 =
+    lam many ghost A:U0. lam many ghost T:Law(A). sig reuse erase i:Op(A). T(double(A,i));
+}
+Impl {
+  fn transform : pi many ghost A:U0. pi many ghost T:Law(A).
+      pi once linear p:Pre(A,T). Real(A,T) =
+    lam many ghost A:U0. lam many ghost T:Law(A). lam once linear p:Pre(A,T).
+      split(p,Real(A,T),i,h,pack(Real(A,T),double(A,i),h));
+}

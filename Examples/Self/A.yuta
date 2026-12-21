@@ -1,0 +1,27 @@
+Spec {
+  fn Pred : U1 = pi many ghost X:U0. U0;
+  fn Transport : pi many ghost A:U0. pi many ghost B:U0. U1 =
+    lam many ghost A:U0. lam many ghost B:U0.
+      pi once ghost P:Pred. pi once linear h:P(A). P(B);
+  fn Equiv : pi many ghost A:U0. pi many ghost B:U0. U1 =
+    lam many ghost A:U0. lam many ghost B:U0.
+      sig linear linear f:Transport(A,B). Transport(B,A);
+}
+Proof {
+  fn reflexive : pi many ghost A:U0. Transport(A,A) =
+    lam many ghost A:U0. lam once ghost P:Pred. lam once linear h:P(A). h;
+  fn transitive : pi many ghost A:U0. pi many ghost B:U0. pi many ghost C:U0.
+      pi once linear p:Transport(A,B). pi once linear q:Transport(B,C). Transport(A,C) =
+    lam many ghost A:U0. lam many ghost B:U0. lam many ghost C:U0.
+      lam once linear p:Transport(A,B). lam once linear q:Transport(B,C).
+      lam once ghost P:Pred. lam once linear h:P(A). q(P,p(P,h));
+  fn congruent : pi many ghost F:Pred. pi many ghost A:U0. pi many ghost B:U0.
+      pi once linear p:Transport(A,B). Transport(F(A),F(B)) =
+    lam many ghost F:Pred. lam many ghost A:U0. lam many ghost B:U0.
+      lam once linear p:Transport(A,B). lam once ghost P:Pred.
+      lam once linear h:P(F(A)). p(lam many ghost X:U0. P(F(X)),h);
+  fn symmetric : pi many ghost A:U0. pi many ghost B:U0.
+      pi once linear e:Equiv(A,B). Equiv(B,A) =
+    lam many ghost A:U0. lam many ghost B:U0.
+      lam once linear e:Equiv(A,B). split(e,Equiv(B,A),p,q,pack(Equiv(B,A),q,p));
+}

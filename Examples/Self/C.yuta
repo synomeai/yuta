@@ -1,0 +1,66 @@
+Spec {
+  fn Command : pi many ghost A:U0. U0 = lam many ghost A:U0. pi many linear x:A. A;
+  fn Response : pi many ghost C:U0. U1 =
+    lam many ghost C:U0. pi many linear c:C. U0;
+  fn Handler : pi many ghost C:U0. pi many ghost R:Response(C). pi many ghost X:U0. U0 =
+    lam many ghost C:U0. lam many ghost R:Response(C). lam many ghost X:U0.
+      pi many linear c:C. pi once linear k:pi once linear r:R(c). X. X;
+  fn Program : pi many ghost C:U0. pi many ghost R:Response(C). pi many ghost A:U0. U1 =
+    lam many ghost C:U0. lam many ghost R:Response(C). lam many ghost A:U0.
+      pi once ghost X:U0. pi once reuse op:Handler(C,R,X).
+      pi once linear done:pi once linear a:A. X. X;
+}
+Impl {
+  fn ret : pi many ghost C:U0. pi many ghost R:Response(C). pi many ghost A:U0.
+      pi once linear a:A. Program(C,R,A) =
+    lam many ghost C:U0. lam many ghost R:Response(C). lam many ghost A:U0.
+      lam once linear a:A. lam once ghost X:U0. lam once reuse op:Handler(C,R,X).
+      lam once linear done:pi once linear y:A. X. done(a);
+  fn request : pi many ghost C:U0. pi many ghost R:Response(C).
+      pi once linear c:C. Program(C,R,R(c)) =
+    lam many ghost C:U0. lam many ghost R:Response(C).
+      lam once linear c:C. lam once ghost X:U0. lam once reuse op:Handler(C,R,X).
+      lam once linear done:pi once linear y:R(c). X. op(c,done);
+  fn bind : pi many ghost C:U0. pi many ghost R:Response(C). pi many ghost A:U0. pi many ghost B:U0.
+      pi once linear p:Program(C,R,A). pi once linear k:pi once linear a:A. Program(C,R,B). Program(C,R,B) =
+    lam many ghost C:U0. lam many ghost R:Response(C). lam many ghost A:U0. lam many ghost B:U0.
+      lam once linear p:Program(C,R,A). lam once linear k:pi once linear a:A. Program(C,R,B).
+      lam once ghost X:U0. lam once reuse op:Handler(C,R,X).
+      lam once linear done:pi once linear b:B. X.
+      p(X,op,lam once linear a:A. k(a,X,op,done));
+  fn twice : pi many ghost A:U0. pi many ghost R:Response(Command(A)).
+      pi once reuse c:Command(A). pi once reuse d:Command(A).
+      pi once linear finish:pi once linear r:R(c). pi once linear s:R(d). A.
+      Program(Command(A),R,A) =
+    lam many ghost A:U0. lam many ghost R:Response(Command(A)).
+      lam once reuse c:Command(A). lam once reuse d:Command(A).
+      lam once linear finish:pi once linear r:R(c). pi once linear s:R(d). A.
+      bind(Command(A),R,R(c),A,request(Command(A),R,c),lam once linear r:R(c).
+        bind(Command(A),R,R(d),A,request(Command(A),R,d),lam once linear s:R(d).
+          ret(Command(A),R,A,finish(r,s))));
+}
+Impl {
+  fn direct : pi many ghost C:U0. pi many ghost R:Response(C).
+      pi once linear c:C. Program(C,R,R(c)) =
+    lam many ghost C:U0. lam many ghost R:Response(C).
+      lam once linear c:C. lam once ghost X:U0. lam once reuse op:Handler(C,R,X).
+      lam once linear done:pi once linear y:R(c). X.
+      op(c,lam once linear r:R(c). done(r));
+}
+Spec {
+  fn Uniform : pi many ghost A:U0. U1 =
+    lam many ghost A:U0. pi once ghost X:U0.
+      pi once reuse op:pi many linear c:A. pi once linear k:pi once linear r:A. X. X.
+      pi once linear done:pi once linear a:A. X. X;
+}
+Impl {
+  fn roundtrip : pi many ghost A:U0. pi once linear x:A. Uniform(A) =
+    lam many ghost A:U0. lam once linear x:A. lam once ghost X:U0.
+      lam once reuse op:pi many linear c:A. pi once linear k:pi once linear r:A. X. X.
+      lam once linear done:pi once linear a:A. X.
+      op(x,lam once linear r:A. op(r,done));
+  fn runEcho : pi many ghost A:U0. pi once linear x:A. A =
+    lam many ghost A:U0. lam once linear x:A.
+      roundtrip(A,x,A,lam many linear c:A. lam once linear k:pi once linear r:A. A. k(c),
+        lam once linear a:A. a);
+}

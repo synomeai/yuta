@@ -1,0 +1,22 @@
+Spec {
+  fn Lease : pi many ghost A:U0. pi many ghost R:U0. U0 =
+    lam many ghost A:U0. lam many ghost R:U0. sig linear erase x:A. R;
+  fn Parts : pi many ghost L:U0. pi many ghost R:U0. U0 =
+    lam many ghost L:U0. lam many ghost R:U0. sig linear linear l:L. R;
+}
+Impl {
+  fn move : pi many ghost A:U0. pi many ghost R:U0. pi many ghost S:U0.
+      pi once erase f:pi once linear r:R. S. pi once linear t:Lease(A,R). Lease(A,S) =
+    lam many ghost A:U0. lam many ghost R:U0. lam many ghost S:U0.
+      lam once erase f:pi once linear r:R. S. lam once linear t:Lease(A,R).
+      split(t,Lease(A,S),x,h,pack(Lease(A,S),x,f(h)));
+  fn borrowReturn : pi many ghost A:U0. pi many ghost R:U0. pi many ghost L:U0. pi many ghost K:U0.
+      pi once erase lend:pi once linear r:R. Parts(L,K).
+      pi once erase back:pi once linear l:L. pi once linear k:K. R.
+      pi once linear t:Lease(A,R). Lease(A,R) =
+    lam many ghost A:U0. lam many ghost R:U0. lam many ghost L:U0. lam many ghost K:U0.
+      lam once erase lend:pi once linear r:R. Parts(L,K).
+      lam once erase back:pi once linear l:L. pi once linear k:K. R.
+      lam once linear t:Lease(A,R).
+      move(A,R,R,lam once linear r:R. split(lend(r),R,l,k,back(l,k)),t);
+}
