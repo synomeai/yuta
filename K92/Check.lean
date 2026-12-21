@@ -44,7 +44,7 @@ def permits (e : Env) (n : Nat) (b : Mode) (a : T) : Result Unit := do
   | .u _ | .pi .many .. => pure ()
   | .fam d _ _ =>
     let D ← get e d
-    demand (D.params.isEmpty && D.indices.isEmpty && D.ctors.all fun c => c.fields.isEmpty && c.kids.isEmpty) .capture
+    demand (D.params.isEmpty && D.indices.isEmpty && !D.ctors.isEmpty && D.ctors.all fun c => c.fields.isEmpty && c.kids.isEmpty) .capture
   | _ => throw .capture
 
 abbrev Judge := Context → T → Result Info

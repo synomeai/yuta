@@ -24,13 +24,13 @@ structure Ctor where
   fields : List (Mode × T) := []
   kids : List (List T) := []
   result : List T := []
-  deriving Inhabited
+  deriving Inhabited, BEq
 
 structure Decl where
   params : List T := []
   indices : List T := []
   ctors : List Ctor
-  deriving Inhabited
+  deriving Inhabited, BEq
 
 abbrev Env := List Decl
 def slots (c : Ctor) (fold : Bool) :=
