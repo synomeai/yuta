@@ -1,0 +1,8 @@
+Impl {
+  fn replaceHead : pi many index V:U0. pi many index T:U0.
+      pi once linear x:Buf(V,T). pi once linear value:V. Changed(V,T) =
+    lam many index V:U0. lam many index T:U0.
+    lam once linear x:Buf(V,T). lam once linear value:V.
+      split(x,Changed(V,T),old,tail,
+        pack(Changed(V,T),old,pack(Buf(V,T),value,tail)));
+}

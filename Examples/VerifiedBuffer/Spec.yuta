@@ -1,0 +1,16 @@
+Spec {
+  fn Edit : U1 =
+    pi many index A:U0. pi many index D:U0. pi many index B:U0.
+    pi once linear write:pi once linear h:A. pi once linear d:D. B.
+    pi once linear x:A. pi once linear y:A. pi once linear data:D.
+    sig linear linear req:B. A;
+
+  fn WriteLeft : pi many index f:Edit. U1 =
+    lam many index f:Edit.
+    pi many index A:U0. pi many index D:U0. pi many index B:U0.
+    pi many index write:pi once linear h:A. pi once linear d:D. B.
+    pi many index x:A. pi many index y:A. pi many index data:D.
+    pi once index P:pi many index result:sig linear linear req:B. A. U0.
+    pi once linear h:P(pack(sig linear linear req:B. A,write(x,data),y)).
+    P(f(A,D,B,write,x,y,data));
+}
