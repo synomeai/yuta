@@ -14,7 +14,7 @@ yuta は、大きなソフトウェアの部品を一つずつ交換しながら
 
 ## 本体開発の現在地
 
-A0 で[基本設計](docs/architecture.md)と[開発計画](docs/plan.md)を決定しました。[A1.2](docs/a12.md) で文脈と型付けを定義し、束縛下を含む型保存を証明しました。次は A1.3 の資源使用と消去です。本体の正式リリースはまだありません。
+A0 で[基本設計](docs/architecture.md)と[開発計画](docs/plan.md)を決定しました。[A1.3](docs/a13.md) で型付けに資源使用と消去の判断を加え、受理された項の使用量と計画の一意性を証明しました。次は A1.4 の置換との統合です。本体の正式リリースはまだありません。
 
 本体と単体試験は `lake build YutaCore YutaCoreTests`、K10.Zero との対応証明は `lake build YutaCoreCompare` で検査できます。
 
