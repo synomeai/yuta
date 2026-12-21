@@ -1,0 +1,7 @@
+Spec Identity {
+    fn id(A: Type, linear x: A): A;
+}
+
+Impl Direct : Spec.Identity {
+    fn id(x) { x }
+}

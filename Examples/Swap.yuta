@@ -1,0 +1,7 @@
+Spec Swap {
+    fn swap(A: Type, B: Type, linear x: A, linear y: B): (B, A);
+}
+
+Impl Direct : Spec.Swap {
+    fn swap(x, y) { (y, x) }
+}
