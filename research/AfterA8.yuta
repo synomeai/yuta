@@ -1,0 +1,8 @@
+Spec Share {
+  fn ghost id(many index P: U0, linear h: P): P;
+  fn erase client(index P: U0, linear h: P): P;
+}
+Proof Both : Spec.Share {
+  fn id(P,h) { h }
+  fn client(P,h) { id(P,h) }
+}
