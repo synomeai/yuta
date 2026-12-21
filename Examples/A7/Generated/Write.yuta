@@ -1,0 +1,18 @@
+Impl Write : Spec.Store {
+  fn edit(A, C, reply, ticket, value, input) {
+    reply((pi once erase x0: C. (pi once linear x1: A. (pi once linear x2: Cells(A). State(A, C)))),
+      (lam many index x0: U1.
+        (lam once erase x1: C.
+        (lam once linear x2: A.
+        (lam once linear x3: Cells(A).
+          split(x3, whole0: State(A, C), x4, x5, pack(State(A, C), x1, pack(Receipt(A), x4, pack(Cells(A), x2, x5)))))))),
+      (lam many index x0: U1.
+        (lam once erase x1: C.
+        (lam once linear x2: A.
+        (lam once linear x3: Cells(A).
+          split(x3, whole0: State(A, C), x4, x5, pack(State(A, C), x1, pack(Receipt(A), x2, pack(Cells(A), x4, x5)))))))),
+      ticket,
+      value,
+      input)
+  }
+}

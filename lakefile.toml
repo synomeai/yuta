@@ -236,3 +236,11 @@ root = "YutaRun.Main"
 [[lean_lib]]
 name = "YutaRunTests"
 roots = ["Tests.Run"]
+
+[[lean_lib]]
+name = "YutaGen"
+roots = ["YutaGen.Search", "YutaGen.Accounting", "YutaGen.Generate", "YutaGen.Probe"]
+
+[[lean_exe]]
+name = "yuta7"
+root = "YutaGen.Main"
