@@ -42,6 +42,8 @@ lake exe yuta run Examples/Swap.yuta 12 37
 
 ## どこから読むか
 
+[基礎研究の索引](research/foundations/README.md)から、F19〜R1 の仮説、反例、Lean 証明と有限実験をたどれます。[研究計画](research/foundations/plan.md)に未解決の問いと採用条件を記載しています。
+
 [K9.9a・c・e](research/k99.md)では、拒否時にデータを壊しても通る仕様を例に、不足する要求を見つけ、実装と証明を組み立てます。
 
 [K9.8d.1〜4](research/k98d.md)では、型変換を含む全組検査と同じ解を、部分項の検査結果を共有して求めます。
