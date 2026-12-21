@@ -14,9 +14,11 @@ yuta は、大きなソフトウェアの部品を一つずつ交換しながら
 
 ## 本体開発の現在地
 
-A0 で[基本設計](docs/architecture.md)と[開発計画](docs/plan.md)を決定しました。次は A1 の論理核です。以下のコマンドは設計の根拠になった試作を実行します。本体の正式リリースはまだありません。
+A0 で[基本設計](docs/architecture.md)と[開発計画](docs/plan.md)を決定しました。A1.1 で項の構文と置換を本体に移し、次は A1.2 の文脈形成と型付けです。本体の正式リリースはまだありません。
 
-## 最初のプログラムを実行する
+本体と単体試験は `lake build YutaCore YutaCoreTests`、K10.Zero との対応証明は `lake build YutaCoreCompare` で検査できます。
+
+## 試作で最初のプログラムを実行する
 
 ```sh
 lake exe yuta check Examples/Swap.yuta

@@ -176,3 +176,16 @@ root = "Tests.Exchange"
 [[lean_lib]]
 name = "CoreReview"
 roots = ["research.CoreContracts", "Tests.CoreReview"]
+
+# A1: the standalone core must build without the research targets.
+[[lean_lib]]
+name = "YutaCore"
+roots = ["YutaCore.Syntax", "YutaCore.Substitution"]
+
+[[lean_lib]]
+name = "YutaCoreTests"
+roots = ["Tests.CoreSubstitution"]
+
+[[lean_lib]]
+name = "YutaCoreCompare"
+roots = ["Tests.CoreCompare"]
