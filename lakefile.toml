@@ -113,3 +113,10 @@ root = "K10.RetryMain"
 [[lean_exe]]
 name = "k103"
 root = "K10.StorageMain"
+
+[[lean_lib]]
+name = "Foundations"
+
+[[lean_exe]]
+name = "f6bench"
+root = "Foundations.Bench"
