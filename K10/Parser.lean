@@ -45,11 +45,11 @@ structure Source where
   proofOnly : Bool
   proofName : Option String
 
-private def sym (s : String) : Parser Unit := skipString s *> ws
+def sym (s : String) : Parser Unit := skipString s *> ws
 private def part (c : Char) := c.isAlphanum || c == '_'
-private def kw (s : String) : Parser Unit :=
+def kw (s : String) : Parser Unit :=
   attempt (skipString s *> notFollowedBy (satisfy part)) *> ws
-private def name : Parser String := do
+def name : Parser String := do
   let c ← satisfy fun c => c.isAlpha || c == '_'
   let s := String.singleton c ++ (← manyChars (satisfy part))
   if ["Spec","Impl","Proof","fn","linear","Type","split","as","Eq","refl"].contains s then
@@ -57,7 +57,7 @@ private def name : Parser String := do
   ws
   return s
 
-private def argsOf (p : Parser α) : Parser (List α) := do
+def argsOf (p : Parser α) : Parser (List α) := do
   sym "("
   let x ← p
   let xs ← many (sym "," *> p)
@@ -106,7 +106,7 @@ private partial def exprP : Parser Expr := do
     return .call f a
   return .var f
 
-private def param : Parser Param := do
+def param : Parser Param := do
   let linear ← (kw "linear" *> pure true) <|> pure false
   let x ← name
   sym ":"
@@ -114,7 +114,7 @@ private def param : Parser Param := do
   kw "Type"
   return ⟨x,none⟩
 
-private partial def bodyP : Parser Body := do
+partial def bodyP : Parser Body := do
   if ← (kw "split" *> pure true) <|> pure false then
     let p ← name
     kw "as"
@@ -148,14 +148,20 @@ private def lawP (op : String) : Parser Law := do
   sym ";"
   return ⟨law,xs,b⟩
 
-private def target (role expected : String) : Parser Unit := do
+def target (role expected : String) : Parser Unit := do
   sym ":"
   kw role
   sym "."
   let x ← name
   if x != expected then fail s!"unknown {role}.{x}"
 
-def source : Parser Source := do
+structure Signature where
+  spec : String
+  op : String
+  params : List Param
+  result : Ty
+
+def signature : Parser Signature := do
   ws
   kw "Spec"
   let s ← name
@@ -166,8 +172,17 @@ def source : Parser Source := do
   sym ":"
   let result ← tyP
   sym ";"
+  return ⟨s,op,ps,result⟩
+
+def specification : Parser (Signature × Option Law) := do
+  let d ← signature
+  let op := d.op
   let law ← if (← peek?) == some '}' then pure none else some <$> lawP op
   sym "}"
+  return (d,law)
+
+def source : Parser Source := do
+  let (⟨s,op,ps,result⟩,law) ← specification
   let proofOnly ← (kw "Proof" *> pure true) <|> (kw "Impl" *> pure false)
   let i ← name
   target "Spec" s

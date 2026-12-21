@@ -1,0 +1,4 @@
+Spec Swap {
+    fn swap(A: Type, linear x: A, linear y: A): (A, A);
+    fn exchanges: Eq(swap, fn (x, y) { (y, x) });
+}
