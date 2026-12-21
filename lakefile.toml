@@ -200,3 +200,11 @@ roots = ["YutaCheck.Conversion", "YutaCheck.Infer", "YutaCheck.Check"]
 [[lean_lib]]
 name = "YutaCheckTests"
 roots = ["Tests.Checker"]
+
+[[lean_lib]]
+name = "YutaLink"
+roots = ["YutaLink.Environment", "YutaLink.Link"]
+
+[[lean_lib]]
+name = "YutaLinkTests"
+roots = ["Tests.Link"]

@@ -14,9 +14,9 @@ yuta は、大きなソフトウェアの部品を一つずつ交換しながら
 
 ## 本体開発の現在地
 
-A0 で[基本設計](docs/architecture.md)と[開発計画](docs/plan.md)を決定しました。[A1.3](docs/a13.md) で型付けに資源使用と消去の判断を加え、受理された項の使用量と計画の一意性を証明しました。[A1.4](docs/a14.md) で型付き置換と資源判断を統合しました。[A2](docs/a2.md) で検査器を実装し、成功から受理条件を導く証明を追加しました。次は A3 の宣言環境と部品の結合です。本体の正式リリースはまだありません。
+A0 で[基本設計](docs/architecture.md)と[開発計画](docs/plan.md)を決定しました。[A1.3](docs/a13.md) で型付けに資源使用と消去の判断を加え、受理された項の使用量と計画の一意性を証明しました。[A1.4](docs/a14.md) で型付き置換と資源判断を統合しました。[A2](docs/a2.md) で検査器を実装し、成功から受理条件を導く証明を追加しました。[A3](docs/a3.md) で同じ利用側に異なる実装を結合し、結合後の受理を証明しました。次は A4 の言語と宣言への変換です。本体の正式リリースはまだありません。
 
-本体と単体試験は `lake build YutaCore YutaCoreTests YutaCheck YutaCheckTests`、K10.Zero との対応証明は `lake build YutaCoreCompare` で検査できます。
+本体と単体試験は `lake build YutaCore YutaCoreTests YutaCheck YutaCheckTests YutaLink YutaLinkTests`、K10.Zero との対応証明は `lake build YutaCoreCompare` で検査できます。
 
 ## 試作で最初のプログラムを実行する
 
