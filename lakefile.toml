@@ -159,4 +159,4 @@ roots = ["Tests.K11","Tests.K118"]
 
 [[lean_lib]]
 name = "Hypotheses"
-roots = ["K11.H.Typed","K11.H.World","K11.H.Refine","K11.H.Link","Tests.Hypotheses","K11.H.Dialog","Tests.Dialog"]
+roots = ["K11.H.Typed","K11.H.World","K11.H.Refine","K11.H.Link","Tests.Hypotheses","K11.H.Dialog","Tests.Dialog","K11.H.Boundary","Tests.Boundary"]
