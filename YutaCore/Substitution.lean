@@ -12,6 +12,13 @@ variable {n m p : Nat}
 def up (ρ : Ren n m) : Ren (n+1) (m+1) :=
   Fin.cases 0 (fun i => (ρ i).succ)
 
+private def upFast {n m} (ρ : Ren n m) (i : Fin (n+1)) : Fin (m+1) :=
+  if h : i.val = 0 then 0 else (ρ ⟨i.val-1,by omega⟩).succ
+
+@[csimp] private theorem upFast_eq : @up = @upFast := by
+  funext n m r i
+  cases i using Fin.cases <;> rfl
+
 def ren {n m : Nat} (ρ : Ren n m) : Term n → Term m
   | .univ l => .univ l
   | .var i => .var (ρ i)
@@ -26,6 +33,13 @@ def wk (a : Term n) : Term (n+1) := ren Fin.succ a
 
 def under (σ : Sub n m) : Sub (n+1) (m+1) :=
   Fin.cases (.var 0) (fun i => wk (σ i))
+
+private def underFast {n m} (σ : Sub n m) (i : Fin (n+1)) : Term (m+1) :=
+  if h : i.val = 0 then .var 0 else wk (σ ⟨i.val-1,by omega⟩)
+
+@[csimp] private theorem underFast_eq : @under = @underFast := by
+  funext n m s i
+  cases i using Fin.cases <;> rfl
 
 def sub {n m : Nat} (σ : Sub n m) : Term n → Term m
   | .univ l => .univ l

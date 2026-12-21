@@ -22,6 +22,21 @@ def lookup : {n : Nat} → Ctx n → Fin n → Term n
   | _, .nil => Fin.elim0
   | _, .bind g _ a => Fin.cases (wk a) (wk ∘ lookup g)
 
+private def lookupFast : {n : Nat} → Ctx n → Fin n → Term n
+  | _, .nil => Fin.elim0
+  | _, .bind g _ a => fun i =>
+    -- Delay weakening until the selected branch is known.
+    Fin.cases (fun _ : Unit => wk a) (fun j _ => wk (lookupFast g j)) i ()
+
+@[csimp] private theorem lookupFast_eq : @lookup = @lookupFast := by
+  funext n g i
+  induction g with
+  | nil => exact Fin.elim0 i
+  | bind g b a ih =>
+    cases i using Fin.cases with
+    | zero => rfl
+    | succ j => exact congrArg wk (ih j)
+
 structure Preserves (Γ : Ctx n) (Δ : Ctx m) (ρ : Ren n m) : Prop where
   mode : ∀ i, modes Δ (ρ i) = modes Γ i
   ty : ∀ i, lookup Δ (ρ i) = ren ρ (lookup Γ i)
