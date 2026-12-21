@@ -1,0 +1,5 @@
+Proof Guarantees : Spec.Guarded for Impl.Write {
+  fn success(Own,w,k,g,t,left,right,P,h) { h }
+  fn refusal(Own,w,k,g,t,left,right,P,h) { h }
+  fn retry(Own,w,k,g,t,left,right,P,h) { h }
+}

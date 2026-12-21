@@ -220,3 +220,7 @@ root = "YutaLang.Main"
 [[lean_lib]]
 name = "YutaLangTests"
 roots = ["Tests.Language"]
+
+[[lean_lib]]
+name = "YutaAuthorityTests"
+roots = ["Tests.GuardedAuthority"]

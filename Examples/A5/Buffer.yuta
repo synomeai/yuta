@@ -1,0 +1,35 @@
+Spec Guarded {
+  fn Cells : U2 = sig reuse linear left: U1. U1;
+  fn Authority : U2 =
+    pi many index world: U1. pi many index key: U1. pi many index gen: U1. U0;
+  fn State(index C: U0): U2 = sig erase linear ticket: C. Cells;
+  fn Step(index C: U0): U2 = pi many erase ticket: C. pi linear input: Cells. State(C);
+
+  fn Branch(index R: U2): U2 = pi many index unit: U1. R;
+  fn Reply : U3 =
+    pi index R: U2. pi reuse yes: Branch(R). pi reuse no: Branch(R). R;
+  fn Granted(index R: U2, reuse yes: Branch(R), reuse no: Branch(R)): R = yes(U0);
+  fn Denied(index R: U2, reuse yes: Branch(R), reuse no: Branch(R)): R = no(U0);
+
+  fn resume(index C: U0, linear next: Step(C), linear previous: State(C)): State(C) =
+    split(previous, whole: State(C), recovered, cells, next(recovered,cells));
+
+  fn reuse edit(many index Own: Authority, index w: U1, index k: U1, index g: U1,
+                linear reply: Reply, erase ticket: Own(w,k,g), linear input: Cells):
+    State(Own(w,k,g));
+
+  fn erase outcomes(index Own: Authority, index w: U1, index k: U1, index g: U1,
+                    index t: Own(w,k,g), index left: U1, index right: U1,
+                    index P: pi index ok: State(Own(w,k,g)).
+                             pi index refused: State(Own(w,k,g)).
+                             pi index retried: State(Own(w,k,g)). U0,
+                    linear h: P(pack(State(Own(w,k,g)), t, pack(Cells,U0,right)),
+                                pack(State(Own(w,k,g)), t, pack(Cells,left,right)),
+                                pack(State(Own(w,k,g)), t, pack(Cells,U0,right)))):
+    P(edit(Own,w,k,g,Granted,t,pack(Cells,left,right)),
+      edit(Own,w,k,g,Denied,t,pack(Cells,left,right)),
+      resume(Own(w,k,g),
+        lam many erase tok: Own(w,k,g). lam linear data: Cells.
+          edit(Own,w,k,g,Granted,tok,data),
+        edit(Own,w,k,g,Denied,t,pack(Cells,left,right))));
+}

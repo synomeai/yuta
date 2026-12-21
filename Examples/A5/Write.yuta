@@ -1,0 +1,13 @@
+Impl Write : Spec.Guarded {
+  fn edit(Own,w,k,g,reply,ticket,input) {
+    reply(Step(Own(w,k,g)),
+      lam many index unit: U1.
+        lam many erase t: Own(w,k,g). lam linear old: Cells.
+          split(old, whole: State(Own(w,k,g)), left, right,
+            pack(State(Own(w,k,g)), t, pack(Cells,U0,right))),
+      lam many index unit: U1.
+        lam many erase t: Own(w,k,g). lam linear old: Cells.
+          pack(State(Own(w,k,g)), t, old),
+      ticket, input)
+  }
+}
