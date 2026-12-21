@@ -41,7 +41,7 @@ name = "K7"
 
 [[lean_lib]]
 name = "K7Tests"
-roots = ["Tests.K7", "Tests.K70", "Tests.K71", "Tests.K72", "Tests.K73", "Tests.K74", "Tests.K75", "Tests.K76", "Tests.K77", "Tests.K78", "Tests.K79", "Tests.K710", "Tests.K80", "Tests.K81", "Tests.K9", "Tests.K91", "Tests.K91Next", "Tests.Transform", "Tests.T7Algebra", "Tests.K92", "Tests.K93", "Tests.K93Next", "Tests.K94", "Tests.K95", "Tests.K95Next"]
+roots = ["Tests.K7", "Tests.K70", "Tests.K71", "Tests.K72", "Tests.K73", "Tests.K74", "Tests.K75", "Tests.K76", "Tests.K77", "Tests.K78", "Tests.K79", "Tests.K710", "Tests.K80", "Tests.K81", "Tests.K9", "Tests.K91", "Tests.K91Next", "Tests.Transform", "Tests.T7Algebra", "Tests.K92", "Tests.K93", "Tests.K93Next", "Tests.K94", "Tests.K95", "Tests.K95Next", "Tests.K96"]
 
 [[lean_exe]]
 name = "k7bench"
@@ -66,3 +66,6 @@ name = "K95"
 [[lean_exe]]
 name = "k95bench"
 root = "research.K95Bench"
+
+[[lean_lib]]
+name = "K96"
