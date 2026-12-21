@@ -1,4 +1,4 @@
-import K11.Interaction
+import K11.Composition
 open Yuta.K11 Yuta.K10.Compare
 
 @[noinline] def bench (s : String) : Except String Nat := do
@@ -9,16 +9,20 @@ def main (args : List String) : IO Unit := do
   if let cmd :: rest := args then
     let (input,files) ← match cmd,rest with
       | "check",files => pure (none,files)
-      | "run",arg::files => do
+      | "run",arg::files | "prove-trace",arg::files => do
         let some x := arg.toNat? | throw (IO.userError "expected Nat")
         pure (some x,files)
-      | _,_ => throw (IO.userError "usage: k11 [check FILE... | run NAT FILE...]")
+      | _,_ => throw (IO.userError "usage: k11 [check FILE... | run NAT FILE... | prove-trace DEPTH FILE...]")
     if files.isEmpty then throw (IO.userError "missing source")
     let mut o : Object := ⟨empty,[]⟩
     for file in files do
       let ds ← IO.ofExcept (Yuta.K10.Z.parse.run (← IO.FS.readFile file))
       o ← IO.ofExcept (ds.foldlM add o)
     if let some x := input then
+      if cmd == "prove-trace" then
+        let _ ← IO.ofExcept (Composition.verify o x)
+        IO.println s!"verified depth={x} events={2^(x+1)}"
+        return
       let some y := call o x | throw (IO.userError "expected a live unary entry")
       IO.println s!"result={y} nodes={cost o}"
     else IO.println s!"checked={o.api.size} emitted={o.codes.length} nodes={cost o}"

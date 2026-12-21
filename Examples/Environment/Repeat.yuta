@@ -1,0 +1,7 @@
+Impl {
+  fn repeat : pi many index A:U0. pi many reuse a:pi many linear x:A. A.
+      pi many reuse b:pi many linear x:A. A. pi many linear x:A. A =
+    lam many index A:U0. lam many reuse a:pi many linear x:A. A.
+      lam many reuse b:pi many linear x:A. A. lam many linear x:A.
+        roundtrip(A,a,b,roundtrip(A,a,b,x));
+}

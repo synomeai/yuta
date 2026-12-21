@@ -3,10 +3,10 @@ import K11.Interaction
 namespace Yuta.K11.Guarantee
 open K7 Interaction
 
-def send : Code := .lam (.lam (.app (.var 1) (.var 0)))
-def pair : Code := .lam (.lam (.lam (.app
+@[match_pattern] def send : Code := .lam (.lam (.app (.var 1) (.var 0)))
+@[match_pattern] def pair : Code := .lam (.lam (.lam (.app
   (.app (.var 3) (.var 1)) (.app (.app (.var 3) (.var 2)) (.var 0)))))
-def direct : Code := .lam (.lam (.lam (.app (.var 1) (.app (.var 2) (.var 0)))))
+@[match_pattern] def direct : Code := .lam (.lam (.lam (.app (.var 1) (.app (.var 2) (.var 0)))))
 
 def invoke (f : Code) (a b : Nat) (v : Value) :=
   do
