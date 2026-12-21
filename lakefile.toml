@@ -92,7 +92,7 @@ name = "K10"
 
 [[lean_lib]]
 name = "K10Tests"
-roots = ["Tests.K10", "Tests.K101", "Tests.K101Pilot"]
+roots = ["Tests.K10", "Tests.K101", "Tests.K101Pilot", "Tests.K102Exchange"]
 
 [[lean_exe]]
 name = "yuta"
@@ -101,3 +101,7 @@ root = "K10.Main"
 [[lean_exe]]
 name = "k101"
 root = "K10.PilotMain"
+
+[[lean_exe]]
+name = "k102f"
+root = "K10.ExchangeMain"

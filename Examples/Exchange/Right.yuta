@@ -1,0 +1,12 @@
+Spec DetailRight {
+    fn move(A: Type, linear a: A, linear b: A, linear c: A): (A, (A, A));
+    fn order: Eq(move, fn (a, b, c) { (c, (a, b)) });
+}
+
+Impl Right : Spec.DetailRight {
+    fn move(a, b, c) { (c, (a, b)) }
+}
+
+Proof EvidenceRight : Impl.Right {
+    fn order { refl }
+}

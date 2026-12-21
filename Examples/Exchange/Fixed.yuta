@@ -1,0 +1,12 @@
+Spec DetailFixed {
+    fn move(A: Type, linear a: A, linear b: A, linear c: A): (A, (A, A));
+    fn order: Eq(move, fn (a, b, c) { (b, (a, c)) });
+}
+
+Impl Fixed : Spec.DetailFixed {
+    fn move(a, b, c) { (b, (a, c)) }
+}
+
+Proof EvidenceFixed : Impl.Fixed {
+    fn order { refl }
+}
