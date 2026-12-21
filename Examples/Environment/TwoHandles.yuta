@@ -1,0 +1,6 @@
+Impl {
+  fn both : pi many index A:U0. pi once linear x:A. pi once linear y:A.
+      sig linear linear first:A. A =
+    lam many index A:U0. lam once linear x:A. lam once linear y:A.
+      pack(sig linear linear first:A. A,x,y);
+}
