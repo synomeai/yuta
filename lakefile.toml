@@ -272,4 +272,4 @@ roots = ["research.Requirement", "research.RequirementLaws", "research.Requireme
 [[lean_lib]]
 name = "ExtensionReview"
 roots = ["research.ExtensionSyntax", "research.ExtensionRun", "research.ExtensionFlow",
-  "research.ExtensionWorld", "research.ExtensionLaw", "research.ExtensionDerived", "research.FrameReview", "research.InductiveReview", "research.InductiveCases", "research.GeneratedRows", "research.GeneratedExamples"]
+  "research.ExtensionWorld", "research.ExtensionLaw", "research.ExtensionDerived", "research.FrameReview", "research.InductiveReview", "research.InductiveCases", "research.GeneratedRows", "research.GeneratedExamples", "research.RuntimeFamily", "research.ElimPrinciples"]
