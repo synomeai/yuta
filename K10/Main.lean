@@ -1,3 +1,4 @@
+import YutaLang.LocalProof
 import YutaLang.Symbolic
 import YutaLang.Replay
 import YutaLang.Laws
@@ -8,6 +9,7 @@ open Yuta.K10
 private def usage := "usage: yuta compose SPEC IMPL PROOF FIRST SECOND ... | yuta replay SPEC LIB IMPL PROOF [INPUT] | yuta verify SPEC IMPL PROOF [FUNCTION INPUT] | yuta check|build PROJECT.yutap | yuta run PROJECT.yutap BYTE ... | yuta check|build|run FILE.yuta [ARG ...]"
 
 def main (args : List String) : IO UInt32 := do
+  if let "local"::rest := args then return ← YutaLang.LocalProof.cli rest
   let cmd :: file :: inputs := args | IO.eprintln usage; return 2
   if cmd == "compose" then
     let impl::proof::chain := inputs | IO.eprintln usage; return 2

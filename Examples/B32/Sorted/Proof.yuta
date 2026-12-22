@@ -1,0 +1,10 @@
+Proof Derived : Spec.Order for Impl.Linked {
+  fn arrange {
+    compare left(0, 1);
+    compare middle(1, 2);
+    compare left(0, 1);
+    compare right(2, 3);
+    compare middle(1, 2);
+    compare left(0, 1);
+  }
+}

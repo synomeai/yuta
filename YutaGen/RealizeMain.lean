@@ -1,7 +1,9 @@
+import YutaGen.Prove
 import YutaGen.Discover
 import YutaGen.Realize
 
 def main (args : List String) : IO UInt32 := do
+  if let "prove"::rest := args then return ← YutaGen.Prove.cli rest
   if let "search"::rest := args then return ← YutaGen.Discover.cli rest
   let args := if args.length == 2 then args ++ ["direct"] else args
   let [src,dir,mode] := args | IO.eprintln "usage: yuta-gen SPEC NEW_DIR [direct|rebuild]"; return 2

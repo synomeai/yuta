@@ -1,0 +1,22 @@
+Proof Derived : Spec.FormatSummary for Impl.Linked {
+  fn path0 {
+    use missing(0);
+    use rejected(1);
+  }
+  fn path1 {
+    use unknown(1);
+    use rejected(2);
+  }
+  fn path2 {
+    use unknown(2);
+    use rejected(2);
+  }
+  fn path3 {
+    use truncated(3);
+    use rejected(3);
+  }
+  fn path4 {
+    use success(4);
+    use accepted(0);
+  }
+}

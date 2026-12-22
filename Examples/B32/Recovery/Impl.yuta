@@ -1,0 +1,3 @@
+Impl Linked : Spec.FormatSummary {
+  fn composed(input0) { recover(upgrade(input0)) }
+}

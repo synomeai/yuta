@@ -437,7 +437,7 @@ def connect (a b : Stage) : E Stage := do
   throw s!"incompatible handoff {a.cod.label} → {b.dom.label} (type, parameter or layout)"
 
 -- A single path ending in the bound input witnesses exactly one use.
-private def calls (arg : String) (expr : Node) : E (List String) :=
+def calls (arg : String) (expr : Node) : E (List String) :=
   go expr []
 where
   go : Node → List String → E (List String)
@@ -481,6 +481,17 @@ private def finish : Nat → Library → List Pending → E Library
 structure Project where
   families : List Family
   library : Library
+
+-- Attach a client to the exact stages checked by the receiver. Keep the
+-- provider's names and closure environments, without recompiling its rows.
+def Project.attach (p : Project) (owner : String) (s : Signature)
+    (arg : String) (chain : List String) : E Project := do
+  unique "client declaration" (["_",s.fn,arg] ++ p.library.map Prod.fst ++
+    p.families.flatMap Family.names)
+  let a ← key owner p.families s.input
+  let b ← key owner p.families s.output
+  let stage ← link p.library ⟨s.fn,a,b,chain⟩
+  return {p with library := (s.fn,stage)::p.library}
 
 def Key.fields (k : Key) (j : Tag k.root.decl) : E (List Key) := do
   if let some rows := k.root.envelope then

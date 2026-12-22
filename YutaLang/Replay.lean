@@ -16,7 +16,7 @@ structure Target where
   sig : Signature
   laws : List (String × Claim)
 
-private def natP : Parser Nat := do
+def natP : Parser Nat := do
   let n ← many1Chars (satisfy Char.isDigit)
   ws
   let some i := n.toNat? | fail "expected index"
@@ -38,7 +38,7 @@ private def claimP (fn : String) : Parser (String × Claim) := do
   sym ";"
   return (name,claim)
 
-private def targetP : Parser Target := do
+def targetP : Parser Target := do
   let owner ← header
   kw "use"
   kw "Spec"
