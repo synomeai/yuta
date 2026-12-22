@@ -1,0 +1,6 @@
+Proof Composition : Spec.Weak for Impl.Found {
+  fn arrange {
+    apply clear(1);
+    discharge(first, second, third);
+  }
+}

@@ -1,6 +1,8 @@
+import YutaGen.Discover
 import YutaGen.Realize
 
 def main (args : List String) : IO UInt32 := do
+  if let "search"::rest := args then return ← YutaGen.Discover.cli rest
   let args := if args.length == 2 then args ++ ["direct"] else args
   let [src,dir,mode] := args | IO.eprintln "usage: yuta-gen SPEC NEW_DIR [direct|rebuild]"; return 2
   unless ["direct","rebuild"].contains mode do IO.eprintln "expected direct or rebuild"; return 2

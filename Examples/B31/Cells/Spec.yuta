@@ -1,0 +1,21 @@
+Spec Cells {
+  inductive Bit { Low; High; }
+  inductive Row { Quad(Bit, Bit, Bit, Bit); }
+  fn reuse clear(linear r: Row): Row;
+  fn reuse left(linear r: Row): Row;
+  fn reuse middle(linear r: Row): Row;
+  fn reuse right(linear r: Row): Row;
+  law reset : clear(Quad(a, b, c, d)) = Quad(Low, Low, Low, Low);
+  law leftLowLow : left(Quad(Low, Low, c, d)) = Quad(Low, Low, c, d);
+  law leftLowHigh : left(Quad(Low, High, c, d)) = Quad(Low, High, c, d);
+  law leftHighLow : left(Quad(High, Low, c, d)) = Quad(Low, High, c, d);
+  law leftHighHigh : left(Quad(High, High, c, d)) = Quad(High, High, c, d);
+  law middleLowLow : middle(Quad(a, Low, Low, d)) = Quad(a, Low, Low, d);
+  law middleLowHigh : middle(Quad(a, Low, High, d)) = Quad(a, Low, High, d);
+  law middleHighLow : middle(Quad(a, High, Low, d)) = Quad(a, Low, High, d);
+  law middleHighHigh : middle(Quad(a, High, High, d)) = Quad(a, High, High, d);
+  law rightLowLow : right(Quad(a, b, Low, Low)) = Quad(a, b, Low, Low);
+  law rightLowHigh : right(Quad(a, b, Low, High)) = Quad(a, b, Low, High);
+  law rightHighLow : right(Quad(a, b, High, Low)) = Quad(a, b, Low, High);
+  law rightHighHigh : right(Quad(a, b, High, High)) = Quad(a, b, High, High);
+}

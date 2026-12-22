@@ -1,0 +1,56 @@
+Proof Laws : Spec.Cells for Impl.Direct {
+  fn reset {
+    whole Quad(Low, Low, Low, Low);
+    fields Quad(Low, Low, Low, High);
+    fields Quad(Low, Low, High, Low);
+    fields Quad(Low, Low, High, High);
+    fields Quad(Low, High, Low, Low);
+    fields Quad(Low, High, Low, High);
+    fields Quad(Low, High, High, Low);
+    fields Quad(Low, High, High, High);
+    fields Quad(High, Low, Low, Low);
+    fields Quad(High, Low, Low, High);
+    fields Quad(High, Low, High, Low);
+    fields Quad(High, Low, High, High);
+    fields Quad(High, High, Low, Low);
+    fields Quad(High, High, Low, High);
+    fields Quad(High, High, High, Low);
+    fields Quad(High, High, High, High);
+  }
+  fn leftLowLow {
+    whole Quad(Low, Low, c, d);
+  }
+  fn leftLowHigh {
+    whole Quad(Low, High, c, d);
+  }
+  fn leftHighLow {
+    fields Quad(High, Low, c, d);
+  }
+  fn leftHighHigh {
+    whole Quad(High, High, c, d);
+  }
+  fn middleLowLow {
+    whole Quad(a, Low, Low, d);
+  }
+  fn middleLowHigh {
+    whole Quad(a, Low, High, d);
+  }
+  fn middleHighLow {
+    fields Quad(a, High, Low, d);
+  }
+  fn middleHighHigh {
+    whole Quad(a, High, High, d);
+  }
+  fn rightLowLow {
+    whole Quad(a, b, Low, Low);
+  }
+  fn rightLowHigh {
+    whole Quad(a, b, Low, High);
+  }
+  fn rightHighLow {
+    fields Quad(a, b, High, Low);
+  }
+  fn rightHighHigh {
+    whole Quad(a, b, High, High);
+  }
+}

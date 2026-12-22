@@ -24,6 +24,8 @@ s=Examples/B30/Format.yuta
 .lake/build/bin/yuta verify "$s" "$d/out/Impl.yuta" "$d/out/Proof.yuta" upgrade 'Cons(V1, Nil)'
 ```
 
+[結果の条件だけを指定して部品の合成順を探す例](docs/b31.md) では、同じ部品から要求に応じて異なる実装と証明を生成します。
+
 ## 自分のプログラムを実行する
 
 [B1 の使い方](docs/b1.md)に沿って、仕様と実装を .yuta に、実行する関数と提供者の選択を .yutap に書けます。

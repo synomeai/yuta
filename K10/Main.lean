@@ -1,12 +1,31 @@
+import YutaLang.Replay
 import YutaLang.Laws
 import K10
 import YutaRun.Project
 open Yuta.K10
 
-private def usage := "usage: yuta verify SPEC IMPL PROOF [FUNCTION INPUT] | yuta check|build PROJECT.yutap | yuta run PROJECT.yutap BYTE ... | yuta check|build|run FILE.yuta [ARG ...]"
+private def usage := "usage: yuta replay SPEC LIB IMPL PROOF [INPUT] | yuta verify SPEC IMPL PROOF [FUNCTION INPUT] | yuta check|build PROJECT.yutap | yuta run PROJECT.yutap BYTE ... | yuta check|build|run FILE.yuta [ARG ...]"
 
 def main (args : List String) : IO UInt32 := do
   let cmd :: file :: inputs := args | IO.eprintln usage; return 2
+  if cmd == "replay" then
+    let lib::impl::proof::rest := inputs | IO.eprintln usage; return 2
+    try
+      let t := YutaLang.Replay.prepare (← IO.FS.readFile file) (← YutaLang.Replay.readLibrary lib)
+      let code ← IO.FS.readFile impl
+      let cert ← IO.FS.readFile proof
+      let result := t.bind fun task => do
+        let project ← YutaLang.Replay.verify task code cert
+        match rest with
+        | [] => return s!"verified {task.target.owner} on {task.dom.values.size} inputs"
+        | [x] => YutaLang.Rows.invoke 256 65536 project task.target.sig.fn x
+        | _ => throw usage
+      match result with
+      | .error e => IO.eprintln e; return 1
+      | .ok value => IO.println value; return 0
+    catch e =>
+      IO.eprintln e
+      return 1
   if cmd == "verify" then
     let impl::proof::rest := inputs | IO.eprintln usage; return 2
     try

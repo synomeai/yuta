@@ -54,7 +54,7 @@ where
     sym "}"
     return ⟨owner,ds.toList,ss.toList,ls.toList⟩
 
-private def implP (s : Contract) : Parser File := do
+def implP (s : Contract) : Parser File := do
   kw "Impl"
   let impl ← nameP
   sym ":"

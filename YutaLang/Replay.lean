@@ -1,0 +1,226 @@
+import YutaLang.Laws
+
+/-! Composition certificates for finite homogeneous rows. The receiver
+checks the components and the linked program, without running search. -/
+namespace YutaLang.Replay
+open Rows Std.Internal.Parsec Std.Internal.Parsec.String
+
+inductive Claim where
+  | le (a b : Nat)
+  | permutation
+  deriving BEq
+
+structure Target where
+  owner : String
+  source : String
+  sig : Signature
+  laws : List (String × Claim)
+
+private def natP : Parser Nat := do
+  let n ← many1Chars (satisfy Char.isDigit)
+  ws
+  let some i := n.toNat? | fail "expected index"
+  return i
+
+private def claimP (fn : String) : Parser (String × Claim) := do
+  kw "law"
+  let name ← nameP
+  sym ":"
+  let perm ← (kw "permutation" *> pure true) <|> (kw "le" *> pure false)
+  sym "("
+  unless (← nameP) == fn do fail "wrong law target"
+  let claim ← if perm then pure Claim.permutation else do
+    sym ","
+    let a ← natP
+    sym ","
+    pure (Claim.le a (← natP))
+  sym ")"
+  sym ";"
+  return (name,claim)
+
+private def targetP : Parser Target := do
+  let owner ← header
+  kw "use"
+  kw "Spec"
+  sym "."
+  let source ← nameP
+  sym ";"
+  let sig ← signatureP
+  let laws ← many (claimP sig.fn)
+  sym "}"
+  return ⟨owner,source,sig,laws.toList⟩
+
+structure Domain where
+  texts : Array String
+  values : Array (List Nat)
+
+-- One constructor containing a fixed number of fields of one enum.
+-- The order of the enum declaration defines le.
+private def domain (lib : File) (s : Signature) : E Domain := do
+  let .call ty [] := s.input | throw "expected closed input"
+  unless s.input == s.output do throw "expected an endomorphism"
+  let some dt := lib.types.find? (·.name == ty) | throw "unknown row"
+  let [.call ctor fields] := dt.ctors | throw "expected a single constructor"
+  let .call key [] :: _ := fields | throw "expected nonempty row"
+  unless dt.params.isEmpty && fields.all (· == .call key []) do throw "expected homogeneous row"
+  let some en := lib.types.find? (·.name == key) | throw "unknown enumeration"
+  unless en.params.isEmpty && en.ctors.all (fun | .call _ xs => xs.isEmpty) do
+    throw "expected finite enumeration"
+  let names := en.ctors.map fun | .call name _ => name
+  if fields.length > 16 || names.length ^ fields.length > 256 then
+    throw "unresolved: finite domain budget exceeded"
+  let mut rows := [[]]
+  for _ in fields do
+    rows := rows.flatMap fun row => (List.range names.length).map (·::row)
+  let texts := rows.map fun row =>
+    ctor ++ "(" ++ String.intercalate ", " (row.map fun i => names[i]!) ++ ")"
+  return ⟨texts.toArray,rows.toArray⟩
+
+structure Rule where
+  name : String
+  table : Array Nat
+  preserves : Bool
+
+structure Task where
+  target : Target
+  lib : File
+  dom : Domain
+  rules : List Rule
+
+def readLibrary (dir : System.FilePath) : IO (E (File × Project)) := do
+  return Laws.verify (← IO.FS.readFile (dir / "Spec.yuta"))
+    (← IO.FS.readFile (dir / "Impl.yuta")) (← IO.FS.readFile (dir / "Proof.yuta"))
+
+def transition (d : Domain) (p : Project) (name : String) : E Rule := do
+  let mut table := #[]
+  let mut ok := true
+  for i in [:d.texts.size] do
+    let output ← invoke 256 65536 p name d.texts[i]!
+    let j := d.texts.idxOf output
+    if j >= d.values.size then throw "result outside finite domain"
+    table := table.push j
+    if d.values[i]!.mergeSort != d.values[j]!.mergeSort then ok := false
+  return ⟨name,table,ok⟩
+
+def prepare (src : String) (library : E (File × Project)) : E Task := do
+  let t ← (ws *> targetP <* eof).run src
+  let (lib,p) ← library
+  unless t.source == lib.spec do throw "wrong component library"
+  if t.laws.isEmpty then throw "missing obligations"
+  unique "law" (t.laws.map Prod.fst)
+  let dom ← domain lib t.sig
+  let width := dom.values[0]!.length
+  for (_,claim) in t.laws do
+    if let .le i j := claim then
+      unless i < width && j < width do throw "position outside row"
+  let applicable := lib.signatures.filter fun s =>
+    s.input == t.sig.input && s.output == t.sig.output
+  let rules ← applicable.mapM fun s => transition dom p s.fn
+  return ⟨t,lib,dom,rules⟩
+
+def Task.conserve (t : Task) := t.target.laws.any (·.2 == .permutation)
+
+def ordered (t : Task) (i : Nat) := t.target.laws.all fun
+  | (_, .permutation) => true
+  | (_, .le a b) => decide (t.dom.values[i]![a]! ≤ t.dom.values[i]![b]!)
+
+private def proofP (t : Target) (provider : String) : Parser (List (String × Nat)) := do
+  kw "Proof"
+  let _ ← nameP
+  sym ":"
+  kw "Spec"
+  sym "."
+  unless (← nameP) == t.owner do fail "wrong specification"
+  kw "for"
+  kw "Impl"
+  sym "."
+  unless (← nameP) == provider do fail "wrong provider"
+  sym "{"
+  kw "fn"
+  unless (← nameP) == t.sig.fn do fail "wrong derivation"
+  sym "{"
+  let steps ← many (do
+    kw "apply"
+    let name ← nameP
+    sym "("
+    let count ← natP
+    sym ")"
+    sym ";"
+    pure (name,count))
+  kw "discharge"
+  unless (← args nameP) == t.laws.map Prod.fst do fail "wrong obligations"
+  sym ";"
+  sym "}"
+  sym "}"
+  return steps.toList
+
+def verify (t : Task) (impl proof : String) : E Project := do
+  let s := t.target
+  let f ← (ws *> Laws.implP ⟨s.owner,[],[s.sig],[]⟩ <* eof).run impl
+  let [⟨fn,arg,.calls expr⟩] := f.definitions | throw "expected one composite"
+  unless fn == s.sig.fn do throw "wrong entry"
+  let steps ← (ws *> proofP s f.impl <* eof).run proof
+  let mut term := Node.call arg []
+  -- Keep the input/output correspondence, even though the search may
+  -- quotient by image. Check each transition on the actual linked path.
+  let mut trace := List.range t.dom.values.size
+  for (name,count) in steps do
+    let some r := t.rules.find? (·.name == name) | throw s!"unknown rule {name}"
+    if t.conserve && !r.preserves then throw s!"{name} fails local permutation"
+    term := .call name [term]
+    trace := trace.map fun i => r.table[i]!
+    unless trace.eraseDups.length == count do throw "wrong image size"
+  unless term == expr do throw "derivation and implementation disagree"
+  let linked ← compileProject 256 {t.lib with
+    signatures := t.lib.signatures ++ [s.sig]
+    definitions := t.lib.definitions ++ f.definitions}
+  let actual ← transition t.dom linked fn
+  unless actual.table.toList == trace do throw "composition disagrees with execution"
+  if t.conserve && !actual.preserves then throw "permutation failed"
+  unless trace.all (ordered t) do throw "ordering failed"
+  return linked
+
+end YutaLang.Replay
+
+namespace YutaLang.Replay.Semantics
+
+-- Generic justification of the search quotient. A fixed continuation
+-- observes only the current value. A predicate on the original AND final
+-- values would not satisfy this premise.
+def imageOf {A B : Type} (f : A → B) (y : B) := ∃ x, f x = y
+
+theorem sameContinuations {A B C : Type} (f g : A → B)
+    (h : ∀ y, imageOf f y ↔ imageOf g y) (k : B → C) (goal : C → Prop) :
+    (∀ x, goal (k (f x))) ↔ (∀ x, goal (k (g x))) := by
+  constructor
+  · intro ok x
+    obtain ⟨a,e⟩ := (h (g x)).mpr ⟨x,rfl⟩
+    rw [← e]
+    exact ok a
+  · intro ok x
+    obtain ⟨a,e⟩ := (h (f x)).mp ⟨x,rfl⟩
+    rw [← e]
+    exact ok a
+
+-- Input-sensitive invariants can be factored out when every rule
+-- preserves the same observation, such as the multiset of elements.
+theorem preserveChain {A B : Type} (obs : A → B) (rules : List (A → A))
+    (localLaw : ∀ f ∈ rules, ∀ x, obs (f x) = obs x) (x : A) :
+    obs (rules.foldl (fun a f => f a) x) = obs x := by
+  induction rules generalizing x with
+  | nil => rfl
+  | cons f fs ih =>
+    rw [List.foldl_cons,ih (fun g hg => localLaw g (List.mem_cons_of_mem _ hg))]
+    exact localLaw f (by simp) x
+
+theorem imageInsufficient :
+    (∀ y, imageOf (id : Bool → Bool) y ↔ imageOf Bool.not y) ∧
+    ¬ (∀ x : Bool, (!x) = x) := by
+  constructor
+  · intro y
+    exact ⟨fun _ => ⟨!y,by simp⟩,fun _ => ⟨y,rfl⟩⟩
+  · intro h
+    have := h true
+    contradiction
+
+end YutaLang.Replay.Semantics

@@ -1,0 +1,3 @@
+Impl Found : Spec.Weak {
+  fn arrange(input0) { clear(input0) }
+}
