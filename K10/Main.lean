@@ -1,13 +1,25 @@
+import YutaLang.Symbolic
 import YutaLang.Replay
 import YutaLang.Laws
 import K10
 import YutaRun.Project
 open Yuta.K10
 
-private def usage := "usage: yuta replay SPEC LIB IMPL PROOF [INPUT] | yuta verify SPEC IMPL PROOF [FUNCTION INPUT] | yuta check|build PROJECT.yutap | yuta run PROJECT.yutap BYTE ... | yuta check|build|run FILE.yuta [ARG ...]"
+private def usage := "usage: yuta compose SPEC IMPL PROOF FIRST SECOND ... | yuta replay SPEC LIB IMPL PROOF [INPUT] | yuta verify SPEC IMPL PROOF [FUNCTION INPUT] | yuta check|build PROJECT.yutap | yuta run PROJECT.yutap BYTE ... | yuta check|build|run FILE.yuta [ARG ...]"
 
 def main (args : List String) : IO UInt32 := do
   let cmd :: file :: inputs := args | IO.eprintln usage; return 2
+  if cmd == "compose" then
+    let impl::proof::chain := inputs | IO.eprintln usage; return 2
+    try
+      let result := YutaLang.Symbolic.compose (← IO.FS.readFile file)
+        (← IO.FS.readFile impl) (← IO.FS.readFile proof) chain
+      match result with
+      | .error e => IO.eprintln e; return 1
+      | .ok src => IO.print src; return 0
+    catch e =>
+      IO.eprintln e
+      return 1
   if cmd == "replay" then
     let lib::impl::proof::rest := inputs | IO.eprintln usage; return 2
     try

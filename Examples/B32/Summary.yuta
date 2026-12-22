@@ -1,0 +1,12 @@
+Spec FormatSummary {
+  inductive Byte { V1; V2; Data; }
+  inductive List(A) { Nil; Cons(A, List(A)); }
+  inductive Reason { Missing; Unknown; Truncated; }
+  inductive Result { Ok(List(Byte)); Err(Reason, List(Byte)); }
+  fn reuse composed(linear input: List(Byte)): List(Byte);
+  law path0 : composed(Nil) = Nil;
+  law path1 : composed(Cons(V2, v0)) = Cons(V2, v0);
+  law path2 : composed(Cons(Data, v0)) = Cons(Data, v0);
+  law path3 : composed(Cons(V1, Nil)) = Cons(V1, Nil);
+  law path4 : composed(Cons(V1, Cons(v0, v1))) = Cons(V2, Cons(v0, v1));
+}
