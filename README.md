@@ -23,6 +23,13 @@ lake build yuta
 # (2, (3, 1))
 ```
 
+[帰納型の使い方](docs/b26.md)では、自分で定義した型に対して case と fold を実行できます。
+
+```sh
+.lake/build/bin/yuta run Examples/B26/Double.yuta 'Succ(Succ(Zero))'
+# Succ(Succ(Succ(Succ(Zero))))
+```
+
 ## 提供者を選ぶ前に検査する
 
 [B0](docs/b0.md) では交換の法則を仮定して、二度の交換で元に戻ることを検査できます。提供者の実装と証明は後で選択できます。

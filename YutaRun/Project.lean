@@ -1,3 +1,4 @@
+import YutaLang.Rows
 import YutaRun.Entry
 
 namespace YutaRun.Project
@@ -87,6 +88,20 @@ def run (cmd file : String) (xs : List String) : IO UInt32 := do
       let src ← try IO.FS.readFile path catch e =>
         IO.eprintln s!"{f.loc}: {e}"
         return 1
+      if Rows.recognizes src then
+        let result : Except String String := do
+          unless cfg.files.length == 1 && cfg.input.isNone do
+            throw "inductive project requires a single source and no from directive"
+          let f ← Rows.parseRows src
+          unless cfg.target.name == f.spec && cfg.target.args == ["Impl." ++ f.impl] do
+            throw s!"{cfg.target.loc}: expected target {f.spec} Impl.{f.impl}"
+          let some entry := cfg.entry | throw "missing entry"
+          unless entry.name == f.fn && entry.args == ["input"] do
+            throw s!"{entry.loc}: expected entry {f.fn} input"
+          Rows.process cmd f xs
+        match result with
+        | .ok msg => IO.println msg; return 0
+        | .error msg => IO.eprintln s!"{path}: {msg}"; return 1
       match parseFile path.toString src with
       | .error e => IO.eprintln e; return 1
       | .ok bs => blocks := blocks ++ bs

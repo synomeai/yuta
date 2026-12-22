@@ -1,0 +1,13 @@
+Spec Signals {
+  inductive Signal { Stop; Wait; Go; }
+  fn reuse next(linear light: Signal): Signal;
+}
+Impl Traffic : Spec.Signals {
+  fn next(x) {
+    case x {
+      Wait => Stop;
+      Go => Wait;
+      Stop => Go;
+    }
+  }
+}

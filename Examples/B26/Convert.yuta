@@ -1,0 +1,15 @@
+Spec Sequence {
+  inductive Bit { Off; On; }
+  inductive List(A) { Nil; Cons(A, List(A)); }
+  inductive Stack(A) { Empty; Push(Stack(A), A); }
+  fn reuse convert(linear xs: List(Bit)): Stack(Bit);
+}
+
+Impl Collect : Spec.Sequence {
+  fn convert(xs) {
+    fold xs {
+      Cons(x, rest) => Push(rest, x);
+      Nil => Empty;
+    }
+  }
+}

@@ -1,0 +1,16 @@
+Spec Natural {
+  inductive Nat {
+    Zero;
+    Succ(Nat);
+  }
+  fn reuse pred(linear n: Nat): Nat;
+}
+
+Impl Predecessor : Spec.Natural {
+  fn pred(n) {
+    case n {
+      Zero => Zero;
+      Succ(previous) => previous;
+    }
+  }
+}

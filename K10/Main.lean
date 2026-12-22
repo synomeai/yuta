@@ -2,7 +2,7 @@ import K10
 import YutaRun.Project
 open Yuta.K10
 
-private def usage := "usage: yuta check|build PROJECT.yutap | yuta run PROJECT.yutap BYTE ... | yuta check|run FILE.yuta [ARG ...]"
+private def usage := "usage: yuta check|build PROJECT.yutap | yuta run PROJECT.yutap BYTE ... | yuta check|build|run FILE.yuta [ARG ...]"
 
 def main (args : List String) : IO UInt32 := do
   let cmd :: file :: inputs := args | IO.eprintln usage; return 2
@@ -11,13 +11,16 @@ def main (args : List String) : IO UInt32 := do
       IO.eprintln usage
       return 2
     return ← YutaRun.Project.run cmd file inputs
-  unless cmd == "run" || (cmd == "check" && inputs.isEmpty) do
+  unless cmd == "run" || ((cmd == "check" || cmd == "build") && inputs.isEmpty) do
     IO.eprintln usage
     return 2
   try
     let src ← IO.FS.readFile file
     let result :=
-      if cmd == "check" then verify src |>.map (fun p => s!"checked {p.label}")
+      if YutaLang.Rows.recognizes src then
+        (YutaLang.Rows.parseRows src).bind fun f => YutaLang.Rows.process cmd f inputs
+      else if cmd == "build" then .error "build requires a .yutap or an inductive Spec"
+      else if cmd == "check" then verify src |>.map (fun p => s!"checked {p.label}")
       else evaluate src inputs
     match result with
     | .ok output => IO.println output; return 0

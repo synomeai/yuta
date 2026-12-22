@@ -45,9 +45,9 @@ inductive Block where
   | spec (name : String) (fields : List Field)
   | provider (p : Provider)
 
-private def sym (s : String) : Parser Unit := skipString s *> ws
+def sym (s : String) : Parser Unit := skipString s *> ws
 private def part (c : Char) := c.isAlphanum || c == '_'
-private def kw (s : String) : Parser Unit :=
+def kw (s : String) : Parser Unit :=
   attempt (skipString s *> notFollowedBy (satisfy part)) *> ws
 
 private def word : Parser String := do
@@ -57,7 +57,7 @@ private def word : Parser String := do
   return x
 
 private def univIndex (s : String) := if s.startsWith "U" then (s.drop 1).toString.toNat? else none
-private def ident : Parser String := do
+def ident : Parser String := do
   let x ← word
   if (univIndex x).isSome || ["Spec","Impl","Proof","fn","for","pack","split","sig","lam","pi",
     "once","many","index","erase","linear","ghost","reuse"].contains x then fail s!"reserved {x}"
@@ -71,7 +71,7 @@ private def mode : Parser Mode :=
 private def calls : Parser Calls :=
   (kw "many" *> pure .many) <|> (kw "once" *> pure .once) <|> pure .once
 
-private def args (p : Parser α) : Parser (List α) := do
+def args (p : Parser α) : Parser (List α) := do
   if (← peek?) != some '(' then return []
   sym "("
   let x ← p

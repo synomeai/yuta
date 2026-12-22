@@ -92,7 +92,7 @@ structure Table (t : Task d ds) where
 instance {t : Task d ds} : CoeFun (Table t) (fun _ => (j : Tag d) → Branch (localCtx t j)) :=
   ⟨Table.rows⟩
 
-private def collect : {n : Nat} → {B : Fin n → Type} →
+def collect : {n : Nat} → {B : Fin n → Type} →
     ((i : Fin n) → E (B i)) → E ((i : Fin n) → B i)
   | 0,_,_ => .ok (fun i => Fin.elim0 i)
   | _+1,_,f => do
@@ -100,13 +100,17 @@ private def collect : {n : Nat} → {B : Fin n → Type} →
     let b ← collect (fun i => f i.succ)
     return fun i => Fin.cases a b i
 
-def prepare (fuel : Nat) (t : Task d ds) (src : Source t) : E (Table t) := do
+def prepareNamed (fuel : Nat) (t : Task d ds) (src : Source t)
+    (diagnostic : Tag d → String → String) : E (Table t) := do
   let g := Ctx.bind (scope (d::ds)) .index t.selfTy
   let _ ← (YutaCheck.context fuel g).mapError reprStr
   let form ← (YutaCheck.formation fuel g t.motive).mapError reprStr
   let ok ← (YutaCheck.validate fuel t.motive).mapError reprStr
-  let rows ← collect (B := fun i => Branch (localCtx t i)) (fun i => branch fuel (localCtx t i) (src i))
+  let rows ← collect (B := fun i => Branch (localCtx t i)) (fun i => (branch fuel (localCtx t i) (src i)).mapError (diagnostic i))
   return ⟨form.down,ok.down,rows⟩
+
+def prepare (fuel : Nat) (t : Task d ds) (src : Source t) : E (Table t) :=
+  prepareNamed fuel t src (fun _ e => e)
 
 -- Check the complete selector and the erased sentinel, not just the tag.
 def unpack (d : Decl) : Value → E (Tag d × List Value)
