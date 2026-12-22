@@ -7,7 +7,7 @@ import K10
 import YutaRun.Project
 open Yuta.K10
 
-private def usage := "usage: yuta goals SPEC IMPL | yuta compose SPEC IMPL PROOF FIRST SECOND ... | yuta replay SPEC LIB IMPL PROOF [INPUT] | yuta verify SPEC IMPL PROOF [FUNCTION INPUT] | yuta check|build PROJECT.yutap | yuta run PROJECT.yutap BYTE ... | yuta check|build|run FILE.yuta [ARG ...]"
+private def usage := "usage: yuta goals SPEC IMPL [--set ?name TERM | --binding ?name whole|fields]... | yuta compose SPEC IMPL PROOF FIRST SECOND ... | yuta replay SPEC LIB IMPL PROOF [INPUT] | yuta verify SPEC IMPL PROOF [FUNCTION INPUT] | yuta check|build PROJECT.yutap | yuta run PROJECT.yutap BYTE ... | yuta check|build|run FILE.yuta [ARG ...]"
 
 def main (args : List String) : IO UInt32 := do
   if let "goals"::rest := args then return ← YutaLang.Goals.cli rest

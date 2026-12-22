@@ -81,7 +81,7 @@ def main(tmp):
     for bad in ["?", "?_", "?a ?b", "?a(tail)", "? rest", "?fn", "tail"]:
         path.write_text(DRAFT.replace("?rest", bad))
         check("goals", FORMAT, path, status=1)
-    for bad in [DRAFT.replace("Cons(x, ?rest)", "Cons(?head, ?rest)"),
+    for bad in [DRAFT.replace("Cons(x, ?rest)", "Cons(?rest, ?rest)"),
                 DRAFT.replace("Cons(V2, Cons(x", "Cons(V1, Cons(x"),
                 DRAFT.replace("Ok(ys) => ys;", "Ok(ys) => Nil;"),
                 DRAFT.replace("Ok(ys) => ys;", ""),

@@ -1,0 +1,7 @@
+Spec Routing {
+  inductive Mark { A; B; }
+  inductive Pair { Both(Mark, Mark); }
+  fn reuse route(linear m: Mark): Pair;
+  law left : route(A) = Both(A, A);
+  law right : route(B) = Both(B, B);
+}

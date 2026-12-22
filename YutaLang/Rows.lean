@@ -563,6 +563,13 @@ private def emitLeaf (fuel : Nat) (base : Scope) (vars : List (String × Key))
   let some c := YutaRun.emit p.val | throw "no runtime projection"
   return c
 
+-- Check alternative right-hand sides in isolation. Pattern coverage and
+-- binding agreement are still checked by compileProject on a representative.
+def checkResult (fuel : Nat) (fs : List Family) (vars : List (String × Key))
+    (out : Key) (expr : Node) : E Unit := do
+  let _ ← emitLeaf fuel (← makeScope fuel fs) vars out expr
+  return ()
+
 private structure Clause where
   pats : List Node
   bound : List (String × Key)
