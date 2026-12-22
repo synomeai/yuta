@@ -1,0 +1,14 @@
+Spec WithFlip {
+  fn Pair(index A: U0): U0 = sig linear linear l: A. A;
+  fn reuse withFlip(many index A: U0, index B: U0,
+    linear p: Pair(A), linear k: pi linear q: Pair(A). B): B;
+  fn erase beta(index A: U0, index B: U0, index x: A, index y: A,
+    index k: pi linear q: Pair(A). B, index P: pi index b: B. U0,
+    linear h: P(k(pack(Pair(A),y,x)))): P(withFlip(A,B,pack(Pair(A),x,y),k));
+}
+Impl ViaFlip : Spec.WithFlip {
+  fn withFlip(A,B,p,k) { k(flip(A,p)) }
+}
+Proof ViaLaw : Spec.WithFlip for Impl.ViaFlip {
+  fn beta(A,B,x,y,k,P,h) { law(A,x,y,lam index q: Pair(A). P(k(q)),h) }
+}

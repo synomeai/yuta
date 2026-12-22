@@ -264,3 +264,8 @@ roots = ["research.ConstructionSpec", "research.ConstructionCases"]
 [[lean_lib]]
 name = "RequirementReview"
 roots = ["research.Requirement", "research.RequirementLaws", "research.RequirementCases"]
+
+[[lean_lib]]
+name = "ExtensionReview"
+roots = ["research.ExtensionSyntax", "research.ExtensionRun", "research.ExtensionFlow",
+  "research.ExtensionWorld", "research.ExtensionLaw", "research.ExtensionDerived"]
