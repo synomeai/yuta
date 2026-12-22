@@ -1,0 +1,31 @@
+Impl Direct : Spec.Summary {
+  fn step(source0) {
+    case source0 {
+      Add(Low, Q0) => Q1;
+      Add(High, Q0) => Q2;
+      Add(Low, Q1) => Q3;
+      Add(High, Q1) => Q5;
+      Add(Low, Q2) => Q4;
+      Add(High, Q2) => Q6;
+      Add(Low, Q3) => Q3;
+      Add(High, Q3) => Q5;
+      Add(Low, Q4) => Q3;
+      Add(High, Q4) => Q5;
+      Add(Low, Q5) => Q4;
+      Add(High, Q5) => Q6;
+      Add(Low, Q6) => Q4;
+      Add(High, Q6) => Q6;
+    }
+  }
+  fn finish(source0) {
+    case source0 {
+      Q0 => Empty;
+      Q1 => Empty;
+      Q2 => Empty;
+      Q3 => LowOut;
+      Q4 => HighOut;
+      Q5 => LowOut;
+      Q6 => HighOut;
+    }
+  }
+}
