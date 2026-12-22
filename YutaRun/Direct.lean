@@ -211,13 +211,13 @@ theorem decreases {d x v} (edge : Child d x v) : sizeOf x < sizeOf v := by
 theorem wellFounded (d : Decl) : WellFounded (Child d) :=
   Subrelation.wf (fun h => decreases h) (measure (fun v : Value => sizeOf v)).wf
 
-private def headSlot : Code → Nat
+def headSlot : Code → Nat
   | .slot i => i
   | .lam _ b => headSlot b
   | .app f _ => headSlot f
   | _ => 0
 
-private theorem tagOf (d : Decl) (j : Tag d) :
+theorem tagOf (d : Decl) (j : Tag d) :
     headSlot (selector d j) = d.shape.rows.length - 1 - j.val := by
   have binders (k : Nat) (c : Code) : headSlot (lams k c) = headSlot c := by
     induction k <;> simp [lams,headSlot, *]
