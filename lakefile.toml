@@ -272,7 +272,7 @@ roots = ["research.Requirement", "research.RequirementLaws", "research.Requireme
 [[lean_lib]]
 name = "ExtensionReview"
 roots = ["research.ExtensionSyntax", "research.ExtensionRun", "research.ExtensionFlow",
-  "research.ExtensionWorld", "research.ExtensionLaw", "research.ExtensionDerived", "research.FrameReview", "research.InductiveReview", "research.InductiveCases", "research.GeneratedRows", "research.GeneratedExamples", "research.RuntimeFamily", "research.ElimPrinciples", "research.IndexedRows", "research.PublicRows", "research.RowExchange", "research.RecursiveGoal"]
+  "research.ExtensionWorld", "research.ExtensionLaw", "research.ExtensionDerived", "research.FrameReview", "research.InductiveReview", "research.InductiveCases", "research.GeneratedRows", "research.GeneratedExamples", "research.RuntimeFamily", "research.ElimPrinciples", "research.IndexedRows", "research.PublicRows", "research.RowExchange", "research.RecursiveGoal", "research.RecursiveReplay", "research.DiscoverGoal"]
 
 [[lean_exe]]
 name = "yuta-gen"
