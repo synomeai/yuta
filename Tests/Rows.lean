@@ -122,3 +122,51 @@ def malformed (src : String) (fn : String) (make : Key → YutaRun.Value) :=
   if h : 1 < d.shape.rows.length then node d ⟨1,h⟩ [.absent] else .absent
 
 end Tests.Rows.Composition
+
+namespace Tests.Rows.Failure
+open YutaLang.Rows Composition
+
+def upgrade := include_str "../Examples/B28/Upgrade.yuta"
+def invalid := "Cons(Data, Cons(V1, Cons(Data, Nil)))"
+def valid := "Cons(V1, Cons(Data, Cons(V1, Nil)))"
+def updated := "Cons(V2, Cons(Data, Cons(V1, Nil)))"
+
+#guard invokeFn upgrade "upgrade" "Nil" == some "Err(Missing, Nil)"
+#guard invokeFn upgrade "upgrade" "Cons(V1, Nil)" == some "Err(Truncated, Cons(V1, Nil))"
+#guard invokeFn upgrade "upgrade" invalid == some ("Err(Unknown, " ++ invalid ++ ")")
+#guard invokeFn upgrade "upgrade" valid == some ("Ok(" ++ updated ++ ")")
+#guard invokeFn upgrade "tryUpgrade" invalid == some invalid
+#guard invokeFn upgrade "tryUpgrade" valid == some updated
+#guard invokeFn upgrade "recover" "Err(Truncated, Cons(V1, Nil))" == some "Cons(V1, Nil)"
+#guard invokeFn upgrade "recover" "Err(Cons(V1, Nil), Truncated)" == none
+#guard invokeFn upgrade "recover" "Ok(Cons(Missing, Nil))" == none
+#guard invokeFn upgrade "upgrade" "Cons(V1)" == none
+#guard invokeFn upgrade "upgrade" "Cons(V1, V2)" == none
+
+-- Coverage, field order, nominal typing, and exclusive access to the input.
+#guard rejects (upgrade.replace "Cons(V1, Nil) => Err(Truncated, xs);" "")
+#guard rejects (upgrade.replace "Cons(Data, _)" "Cons(V2, _)")
+#guard rejects (upgrade.replace "Cons(V2, _)" "Cons(t, _)")
+#guard rejects (upgrade.replace "Cons(V1, Nil)" "Cons(Unknown, Nil)")
+#guard rejects (upgrade.replace "Err(Unknown, xs)" "Err(xs, Unknown)")
+#guard rejects (upgrade.replace "Ok(Cons(V2, Cons(x, tail)))" "Ok(Cons(V2, tail))")
+#guard rejects (upgrade.replace "Ok(Cons(V2, Cons(x, tail)))" "Ok(Cons(x, Cons(x, tail)))")
+#guard rejects (upgrade.replace "Ok(Cons(V2, Cons(x, tail)))" "Ok(Cons(x, xs))")
+#guard rejects (upgrade.replace "Cons(V2, _)" "Cons(V2, xs)")
+#guard rejects (upgrade.replace "Err(Unknown, xs)" "Err(Unknown, Nil)")
+#guard rejects (upgrade.replace "Err(Unknown, xs)" "Err(Unknown, _)")
+#guard rejects (upgrade.replace "Err(Unknown, original) => original;" "")
+#guard rejects (upgrade.replace "Err(Reason, List(Byte))" "Err(Reason, Result)")
+#guard rejects (upgrade.replace "Err(Reason, List(Byte))" "Err(Reason, List(Reason))")
+#guard rejects (upgrade.replace "case xs" "fold xs")
+#guard !((parseRows upgrade).bind fun f => do
+  invoke 1 100 (← compileProject 256 f) "upgrade" valid).isOk
+
+-- Same signature and linear usage, but deliberately corrupt the header.
+-- Exchanging implementations needs a relational law about the original.
+def corrupt := upgrade.replace "Cons(Data, _) => Err(Unknown, xs)"
+  "Cons(Data, tail) => Err(Unknown, Cons(V1, tail))"
+#guard !rejects corrupt
+#guard invokeFn corrupt "tryUpgrade" "Cons(Data, Nil)" == some "Cons(V1, Nil)"
+
+end Tests.Rows.Failure

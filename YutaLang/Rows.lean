@@ -20,8 +20,10 @@ structure DataDecl where
 
 structure Arm where
   name : String
-  vars : List String
+  patterns : List Node
   body : Node
+
+def Arm.vars (a : Arm) := a.patterns.map fun | .call n _ => n
 
 structure Signature where
   fn : String
@@ -64,7 +66,7 @@ private def dataP : Parser DataDecl := do
 
 private def armP : Parser Arm := do
   let name ← nameP
-  let vars ← args nameP
+  let vars ← args nodeP
   sym "=>"
   let t ← nodeP
   sym ";"
@@ -132,10 +134,17 @@ def parseRows (src : String) : E File :=
     let lines := (it.1.sliceTo it.2).toString.splitOn "\n"
     .error s!"{lines.length}:{(lines.getLast?.getD "").length+1}: {e}"
 
-structure Family where
+structure Base where
   name : String
   ctors : List String
   decl : Decl
+
+structure Atom where
+  root : Base
+  arg : Option Base
+
+structure Family extends Base where
+  envelope : Option (List (List Atom)) := none
 
 def Family.names (f : Family) := f.ctors ++ [f.name]
 
@@ -155,7 +164,7 @@ def declare (dt : DataDecl) : E Family := do
     names := name::names
   let d ← (YutaRun.Direct.check ⟨!dt.params.isEmpty,rows.reverse⟩).mapError
     fun e => s!"{dt.name}: {e}"
-  return ⟨dt.name,names.reverse,d⟩
+  return ⟨⟨dt.name,names.reverse,d⟩,none⟩
 
 def findFamily (fs : List Family) (x : String) : E Family := do
   let some f := fs.find? (·.name == x) | throw s!"unknown type {x}"
@@ -164,13 +173,26 @@ def findFamily (fs : List Family) (x : String) : E Family := do
 def resolveType (fs : List Family) (x : Node) : E (Family × Option Family) := do
   let .call name ps := x
   let f ← findFamily fs name
-  match f.decl.shape.parameter,ps with
+  match f.decl.shape.parameter && f.envelope.isNone,ps with
   | false,[] => return (f,none)
   | true,[.call p []] =>
     let a ← findFamily fs p
-    if a.decl.shape.parameter then throw s!"{p}: expected a closed, nullary parameter type"
+    if a.decl.shape.parameter || a.envelope.isSome then throw s!"{p}: expected a closed, nullary parameter type"
     return (f,some a)
   | _,_ => throw s!"{name}: wrong type arguments"
+
+-- Closed sums may refer to earlier ordinary families. The Direct layout
+-- supplies selectors only. Each field's actual type is retained separately.
+def declareIn (fs : List Family) (dt : DataDecl) : E Family := do
+  if !dt.params.isEmpty || dt.ctors.all (fun | .call _ xs => xs.all (· == .call dt.name [])) then return ← declare dt
+  let rows ← dt.ctors.mapM fun | .call _ xs => xs.mapM fun x => do
+    let (r,a) ← resolveType fs x
+    if r.envelope.isSome then throw s!"{dt.name}: nested closed sums are not supported"
+    return (⟨r.toBase,a.map (·.toBase)⟩ : Atom)
+  let d ← YutaRun.Direct.check ⟨true,rows.map fun xs => xs.map fun _ => .param⟩
+  return ⟨⟨dt.name,dt.ctors.map (fun | .call n _ => n),d⟩,some rows⟩
+
+def plain (fs : List Family) := fs.filter (·.envelope.isNone)
 
 -- Every family contributes constructors in declaration order followed
 -- by its abstract head. Input and payload are installed first.
@@ -290,14 +312,14 @@ private def branches (fuel : Nat) (l : Layout) (fn : String) (kind : Kind)
   return ⟨l,t,tab⟩
 
 private def declarations (f : File) : E (List Family) := do
-  let fs ← f.types.mapM declare
+  let fs ← f.types.foldlM (fun fs dt => do return fs ++ [← declareIn fs dt]) []
   let names := f.signatures.map (·.fn)
   if names.isEmpty then throw "missing function signature"
-  unique "declaration" (fs.flatMap Family.names ++ names)
+  unique "declaration" ("_" :: (fs.flatMap Family.names ++ names))
   unique "implementation" (f.definitions.map (·.fn))
   for d in f.definitions do
     unless names.contains d.fn do throw s!"undeclared function {d.fn}"
-    if names.contains d.arg || (fs.flatMap Family.names).contains d.arg then
+    if d.arg == "_" || names.contains d.arg || (fs.flatMap Family.names).contains d.arg then
       throw s!"{d.fn}: argument shadows a declaration"
   return fs
 
@@ -305,7 +327,12 @@ private def declarations (f : File) : E (List Family) := do
 def compileFile (fuel : Nat) (f : File) : E Checked := do
   let fs ← declarations f
   let [s] := f.signatures | throw "expected one signature"
-  let [⟨_,_,.branches k arms⟩] := f.definitions | throw "expected one branch table"
+  let [⟨_,arg,.branches k arms⟩] := f.definitions | throw "expected one branch table"
+  if fs.any (·.envelope.isSome) then throw "closed sums require compileProject"
+  for arm in arms do
+    for pat in arm.patterns do
+      let .call x [] := pat | throw "nested patterns require compileProject"
+      if x == "_" || x == arg then throw "invalid field"
   branches fuel (← layout fs s) s.fn k arms
 
 def execute (fuel : Nat) (p : Checked) (arg : String) : E String := do
@@ -317,7 +344,7 @@ def execute (fuel : Nat) (p : Checked) (arg : String) : E String := do
   let v ← pipeline input p.table fuel
   render l fuel l.result v
 
-deriving instance DecidableEq for Shape, Decl, Family
+deriving instance DecidableEq for Shape, Decl, Base, Atom, Family
 
 -- Identity is scoped to a closed Spec. Constructor order is part of the
 -- representation. Positions in a particular VM frame are not.
@@ -336,9 +363,25 @@ def Key.payload (k : Key) (v : Value) : Prop :=
   | none => False
   | some a => Built a.decl (fun _ => False) v
 
-def Packet (k : Key) := {v : Value // Built k.root.decl k.payload v}
+def Atom.asKey (a : Atom) (owner : String) : Key :=
+  ⟨owner,⟨a.root,none⟩,a.arg.map (⟨·,none⟩)⟩
 
-def certify (k : Key) (fuel : Nat) (v : Value) : E (Packet k) := do
+def Key.Basic (k : Key) := Built k.root.decl k.payload
+
+def Fits (owner : String) : List Atom → List Value → Prop
+  | [],[] => True
+  | a::as',x::xs => (a.asKey owner).Basic x ∧ Fits owner as' xs
+  | _,_ => False
+
+def Key.Valid (k : Key) (v : Value) : Prop :=
+  match k.root.envelope with
+  | none => k.Basic v
+  | some rows => ∃ j xs fields, v = node k.root.decl j xs ∧
+      rows[j.val]? = some fields ∧ xs.length = (row k.root.decl j).length ∧ Fits k.owner fields xs
+
+def Packet (k : Key) := {v : Value // k.Valid v}
+
+private def basic (k : Key) (fuel : Nat) (v : Value) : E (PLift (k.Basic v)) := do
   let test := fun x => match k.arg with
     | none => false
     | some a => accepts a.decl (fun _ => false) fuel x
@@ -349,8 +392,33 @@ def certify (k : Key) (fuel : Nat) (v : Value) : E (Packet k) := do
     | none => simp
     | some a => exact accepts_sound (fun _ h => Bool.false_ne_true h) fuel x
   if h : accepts k.root.decl test fuel v then
-    return ⟨v,accepts_sound sound fuel v h⟩
+    return ⟨accepts_sound sound fuel v h⟩
   throw s!"{k.root.name}: invalid representation or depth exhausted"
+
+private def certifyFields (owner : String) (fuel : Nat) :
+    (as' : List Atom) → (xs : List Value) → E (PLift (Fits owner as' xs))
+  | [],[] => .ok ⟨trivial⟩
+  | a::ts,x::xs => do
+    let head ← basic (a.asKey owner) fuel x
+    let tail ← certifyFields owner fuel ts xs
+    return ⟨head.down,tail.down⟩
+  | _,_ => .error "field count mismatch"
+
+def certify (k : Key) (fuel : Nat) (v : Value) : E (Packet k) := do
+  match h : k.root.envelope with
+  | none =>
+    let b ← basic k fuel v
+    return ⟨v,by rw [Key.Valid,h]; exact b.down⟩
+  | some rows =>
+    match e : unpack k.root.decl v with
+    | .error msg => throw msg
+    | .ok (j,xs) =>
+      match f : rows[j.val]? with
+      | none => throw "missing field types"
+      | some fields =>
+        let ok ← certifyFields k.owner fuel fields xs
+        have eq := unpack_sound e
+        return ⟨v,by rw [Key.Valid,h]; exact ⟨j,xs,fields,eq.1,f,eq.2,ok.down⟩⟩
 
 structure Stage where
   dom : Key
@@ -414,6 +482,149 @@ structure Project where
   families : List Family
   library : Library
 
+def Key.fields (k : Key) (j : Tag k.root.decl) : E (List Key) := do
+  if let some rows := k.root.envelope then
+    let some fields := rows[j.val]? | throw "missing field types"
+    return fields.map (·.asKey k.owner)
+  (row k.root.decl j).mapM fun
+    | .child => pure k
+    | .param => do
+      let some a := k.arg | throw "missing type argument"
+      return ⟨k.owner,a,none⟩
+
+def Key.expr (k : Key) : Expr :=
+  match k.arg with
+  | none => .ref k.root.name
+  | some a => .app (.ref k.root.name) (.ref a.name)
+
+-- Keep the ordinary family frame. Closed sums add abstract heads and
+-- constructor slots with the precise type of each linear argument.
+private structure Scope where
+  n : Nat
+  ctx : Ctx n
+  names : List String
+  values : List Value
+
+private def Scope.add (g : Scope) (x : String) (m : Mode) (ty : Expr) : E Scope := do
+  let a ← lower [] g.names g.n ty
+  return ⟨_,.bind g.ctx m a,x::g.names,g.values⟩
+
+private def makeScope (fuel : Nat) (fs : List Family) : E Scope := do
+  let ds := (plain fs).map (·.decl)
+  let mut g : Scope := ⟨_,scope ds,(plain fs).flatMap Family.names,frame ds⟩
+  for f in fs do
+    if let some rows := f.envelope then
+      g ← g.add f.name .index (.univ 0)
+      g := {g with values := .absent::g.values}
+      for j in List.finRange f.decl.shape.rows.length do
+        let some fields := rows[j.val]? | throw "missing row"
+        let some name := f.ctors[j.val]? | throw "missing constructor"
+        let body := fields.foldr (fun a t =>
+          Expr.bind false .once YutaRun.Binary.lin "" (a.asKey "").expr t) (.ref f.name)
+        g ← g.add name YutaRun.Binary.reuse (.bind false .many .index "" (.univ 1) body)
+        g := {g with values := maker f.decl j :: g.values}
+  let _ ← (YutaCheck.context fuel g.ctx).mapError reprStr
+  return g
+
+private partial def buildExpr (locals : List String) (k : Key) : Node → E Expr
+  | .call name xs => do
+    if locals.contains name then
+      unless xs.isEmpty do throw "cannot apply a field"
+      return .ref name
+    let i := k.root.ctors.idxOf name
+    if h : i < k.root.decl.shape.rows.length then
+      let fields ← k.fields ⟨i,h⟩
+      unless fields.length == xs.length do throw s!"{name}: wrong arity"
+      let args ← (fields.zip xs).mapM fun (a,x) => buildExpr locals a x
+      let p := match k.arg with | some a => Expr.ref a.name | none => Expr.univ 0
+      return args.foldl Expr.app (.app (.ref name) p)
+    throw s!"expected a {k.label} constructor or bound field, found {name}"
+
+private def emitLeaf (fuel : Nat) (base : Scope) (vars : List (String × Key))
+    (out : Key) (expr : Node) : E YutaRun.Code := do
+  let g ← vars.foldlM (fun g (x,k) => g.add x YutaRun.Binary.lin k.expr) base
+  let _ ← (YutaCheck.context fuel g.ctx).mapError reprStr
+  let t ← lower [] g.names g.n (← buildExpr (vars.map Prod.fst) out expr)
+  let a ← lower [] g.names g.n out.expr
+  let p ← (YutaCheck.certify fuel g.ctx t a).mapError reprStr
+  let some c := YutaRun.emit p.val | throw "no runtime projection"
+  return c
+
+private structure Clause where
+  pats : List Node
+  bound : List (String × Key)
+  body : Node
+
+private abbrev Decision := Value → List Value → List Value → E Value
+
+-- Every column either binds a field in every remaining arm or splits on
+-- all its constructors. No fallback arm may swallow a missing branch.
+private def decideCases (fuel : Nat) (base : Scope) (arg : String) (a b : Key) :
+    Nat → List Key → List Clause → E Decision
+  | 0,_,_ => .error "pattern budget exhausted"
+  | _+1,[],cs => do
+    let [c] := cs | throw "overlapping or missing branches"
+    unless c.pats.isEmpty do throw "extra patterns"
+    let vars := c.bound.reverse
+    let names := vars.map Prod.fst
+    unique "pattern variable" (names.filter (· != "_"))
+    if names.contains arg then throw "field shadows input"
+    let whole := occurrences arg c.body > 0
+    if whole && names.any (· != "_") then throw "returning the input requires _ for every field"
+    if !whole && names.contains "_" then throw "cannot discard a linear field"
+    let code ← emitLeaf fuel base (if whole then [(arg,a)] else vars) b c.body
+    return fun original _ bound =>
+      YutaRun.eval fuel ((if whole then [original] else bound) ++ base.values) code
+  | n+1,k::ks,cs => do
+    if cs.isEmpty then throw "missing branch"
+    let mut binds := []
+    let mut splits := []
+    for c in cs do
+      let .call name xs :: tail := c.pats | throw "missing pattern"
+      if k.root.ctors.contains name then
+        splits := (name,xs,{c with pats := tail})::splits
+      else
+        if !xs.isEmpty || base.names.contains name then throw s!"unexpected pattern {name}"
+        binds := {c with pats := tail, bound := (name,k)::c.bound}::binds
+    if splits.isEmpty then
+      let next ← decideCases fuel base arg a b n ks binds
+      return fun original todo bound => do
+        let v::vs := todo | throw "missing field"
+        next original vs (v::bound)
+    unless binds.isEmpty do throw "mixed variable and constructor patterns"
+    let choices ← collect (n := k.root.decl.shape.rows.length) (B := fun _ => Decision) fun j => do
+      let some name := k.root.ctors[j.val]? | throw "unknown tag"
+      let fields ← k.fields j
+      let mut sub := []
+      for (x,xs,c) in splits do
+        if name == x then
+          unless xs.length == fields.length do throw s!"{name}: wrong pattern arity"
+          sub := {c with pats := xs ++ c.pats}::sub
+      if sub.isEmpty then throw s!"missing branch {name}"
+      (decideCases fuel base arg a b n (fields ++ ks) sub).mapError fun e => s!"{name}: {e}"
+    return fun original todo bound => do
+      let v::vs := todo | throw "missing scrutinee"
+      let (j,xs) ← unpack k.root.decl v
+      choices j original (xs ++ vs) bound
+
+private def caseStage (fuel : Nat) (fs : List Family) (arg : String) (a b : Key)
+    (arms : List Arm) : E Stage := do
+  let base ← makeScope fuel fs
+  let cs ← arms.mapM fun arm => do
+    unless a.root.ctors.contains arm.name do throw s!"unknown branch {arm.name}"
+    return (⟨[.call arm.name arm.patterns],[],arm.body⟩ : Clause)
+  let tree ← decideCases fuel base arg a b fuel [a] cs
+  return ⟨a,b,1,fun x => do certify b fuel (← tree x.val [x.val] [])⟩
+
+private def display : Nat → Key → Value → E String
+  | 0,_,_ => throw "output depth exhausted"
+  | n+1,k,v => do
+    let (j,xs) ← unpack k.root.decl v
+    let some name := k.root.ctors[j.val]? | throw "unknown tag"
+    if xs.isEmpty then return name
+    let args ← ((← k.fields j).zip xs).mapM fun (t,x) => display n t x
+    return name ++ "(" ++ String.intercalate ", " args ++ ")"
+
 def compileProject (fuel : Nat) (f : File) : E Project := do
   let fs ← declarations f
   let mut lib := []
@@ -424,10 +635,17 @@ def compileProject (fuel : Nat) (f : File) : E Project := do
     let b ← key f.spec fs s.output
     match d.body with
     | .branches k arms =>
-      let p ← branches fuel (← layout fs s) s.fn k arms
-      let stage : Stage := ⟨a,b,1,fun x => do
-        let v ← YutaRun.Direct.Elim.run p.table fuel x.val
-        certify b fuel v⟩
+      let stage ← (do
+        if k = Kind.inspect then return ← caseStage fuel fs d.arg a b arms
+        if a.root.envelope.isSome || b.root.envelope.isSome then throw "use case for closed sums"
+        for arm in arms do
+          for pat in arm.patterns do
+            let .call x [] := pat | throw "nested patterns require case"
+            if x == "_" || x == d.arg then throw "expected a fresh linear field"
+        let p ← branches fuel (← layout (plain fs) s) s.fn k arms
+        return (⟨a,b,1,fun x => do
+          let v ← YutaRun.Direct.Elim.run p.table fuel x.val
+          certify b fuel v⟩ : Stage)).mapError (fun e => s!"{s.fn}: {e}")
       lib := (s.fn,stage)::lib
     | .calls expr =>
       let deps ← calls d.arg expr
@@ -461,14 +679,22 @@ def invoke (fuel budget : Nat) (p : Project) (fn arg : String) : E String := do
   let s ← lookup p.library fn
   if s.cost > budget then throw s!"{fn}: call budget exceeded ({s.cost} > {budget})"
   let tree ← (ws *> nodeP <* eof).run arg
-  let l := s.dom.ioLayout p.families
-  let term ← lower [] l.names (width (l.root.decl::l.ds)) (← expand l [] tree)
-  let pay := s.dom.inputSupply p.families fuel
-  let task ← mkTask l .inspect
-  let input ← (produce fuel task pay term).mapError fun e => s!"input: {e}"
-  let x ← evaluated input fuel
+  let x ← (show E (Packet s.dom) from do
+    if h : s.dom.root.envelope = none then
+      let fs := plain p.families
+      let l := s.dom.ioLayout fs
+      let term ← lower [] l.names (width (l.root.decl::l.ds)) (← expand l [] tree)
+      let pay := s.dom.inputSupply fs fuel
+      let task ← mkTask l .inspect
+      let input ← produce fuel task pay term
+      let v ← evaluated input fuel
+      return ⟨v.val,by rw [Key.Valid,h]; exact v.property⟩
+    else
+      let g ← makeScope fuel p.families
+      let c ← emitLeaf fuel g [] s.dom tree
+      certify s.dom fuel (← YutaRun.eval fuel g.values c)).mapError (fun e => s!"input: {e}")
   let y ← s.apply x
-  render (s.cod.ioLayout p.families) fuel s.cod.root y.val
+  display fuel s.cod y.val
 
 def process (cmd : String) (f : File) (args : List String)
     (selected : Option String := none) : E String := do
