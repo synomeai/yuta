@@ -1,0 +1,7 @@
+Spec IdentitySummary {
+  inductive Bit { A; B; }
+  inductive Box { One(Bit); }
+  fn reuse composed(linear input: Box): Box;
+  law path0 : composed(One(B)) = One(A);
+  law path1 : composed(One(A)) = One(B);
+}

@@ -23,7 +23,7 @@ private def findChain {α : Type} [BEq α] (initial : α)
     queue := next.toList
   throw "unresolved: proof search depth limit"
 
-private def recognize (n : Nat) (enum : List String) (gs : List Laws.Goal) :
+def recognize (n : Nat) (enum : List String) (gs : List Laws.Goal) :
     Option (Nat × Nat) := Id.run do
   for a in [:n] do
     for b in [:n] do
@@ -55,7 +55,7 @@ private def search (t : Task) : E (List String) := do
       | (_, .permutation) => true
       | (_, .le i j) => m[i]![j]!
 
-private def derive (t : Task) (chain : List String) : E String := do
+def derive (t : Task) (chain : List String) : E String := do
   let mut text := "Proof Derived : Spec." ++ t.owner ++ " for Impl.Linked {\n"
   match t.goal with
   | .equations gs =>
@@ -87,8 +87,7 @@ private def derive (t : Task) (chain : List String) : E String := do
     text := text ++ "  }\n"
   return text ++ "}\n"
 
-def generate (t : Task) (chain : List String) : E (String × String) := do
-  let chain ← if chain.isEmpty then search t else pure chain
+def issue (t : Task) (chain : List String) (proof : String) : E (String × String) := do
   let names := t.sig.fn :: (t.lib.signatures.map (·.fn) ++ t.lib.types.flatMap fun d =>
     d.name :: d.ctors.map fun | .call x _ => x)
   let some arg := (List.range (names.length+1)).map (fun i => s!"input{i}") |>.find?
@@ -96,9 +95,12 @@ def generate (t : Task) (chain : List String) : E (String × String) := do
   let expr := chain.foldl (fun x name => name ++ "(" ++ x ++ ")") arg
   let code := "Impl Linked : Spec." ++ t.owner ++ " {\n  fn " ++ t.sig.fn ++
     "(" ++ arg ++ ") { " ++ expr ++ " }\n}\n"
-  let proof ← derive t chain
   let _ ← verify t code proof
   return (code,proof)
+
+def generate (t : Task) (chain : List String) : E (String × String) := do
+  let chain ← if chain.isEmpty then search t else pure chain
+  issue t chain (← derive t chain)
 
 def cli (args : List String) : IO UInt32 := do
   let target::spec::impl::proof::dir::rest := args |

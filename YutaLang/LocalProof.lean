@@ -17,6 +17,20 @@ structure Task where
   rules : List Goal
   goal : Obligation
 
+def coverage (s : Contract) (sig : Signature) (gs : List Goal)
+    (fs : List Rows.Family) : E Unit := do
+  -- Check the proposed partition independently of the path proofs.
+  -- Reconstructing each input checks coverage, overlap and linearity.
+  let arms := gs.map fun g =>
+    let .call x xs := g.input
+    (⟨x,xs,g.input⟩ : Arm)
+  let avoid := fs.flatMap Family.names ++ [sig.fn] ++ gs.flatMap (·.vars)
+  let some arg := (List.range (avoid.length+1)).map (fun i => s!"cover{i}") |>.find?
+    (fun x => !avoid.contains x) | throw "no fresh binder"
+  let _ ← compileProject 256 ⟨s.owner,"Coverage",s.types,[{sig with output := sig.input}],
+    [⟨sig.fn,arg,.branches .inspect arms⟩]⟩
+  return ()
+
 def prepare (target spec impl proof : String) : E Task := do
   let (lib,project) ← Laws.verify spec impl proof
   let rules ← goals (← readSpec spec)
@@ -46,16 +60,7 @@ def prepare (target spec impl proof : String) : E Task := do
     let actual ← lib.types.foldlM (fun fs d => do return fs ++ [← declareIn fs d]) []
     unless fs = actual do throw "incompatible type declarations"
     let gs ← goals s
-    -- Check the proposed partition independently of the path proofs.
-    -- Reconstructing each input checks coverage, overlap and linearity.
-    let arms := gs.map fun g =>
-      let .call x xs := g.input
-      (⟨x,xs,g.input⟩ : Arm)
-    let avoid := fs.flatMap Family.names ++ [sig.fn] ++ gs.flatMap (·.vars)
-    let some arg := (List.range (avoid.length+1)).map (fun i => s!"cover{i}") |>.find?
-      (fun x => !avoid.contains x) | throw "no fresh binder"
-    let _ ← compileProject 256 ⟨s.owner,"Coverage",s.types,[{sig with output := sig.input}],
-      [⟨sig.fn,arg,.branches .inspect arms⟩]⟩
+    coverage s sig gs fs
     return ⟨s.owner,sig,lib,project,rules,.equations gs⟩
 
 -- Only instantiate quantified variables of the local lemma. A variable
@@ -148,12 +153,14 @@ def comparator (enum : List String) (a b : Nat) (g : Goal) : Bool := Id.run do
 
 
 inductive Step where
+  | onInput (pattern : Node)
   | use (law : String) (index : Nat)
   | compare (fn : String) (a b : Nat)
   | permute (fn : String)
   deriving BEq
 
 private def stepP : Parser Step := do
+  if (← optional (kw "on")).isSome then return .onInput (← nodeP)
   if (← optional (kw "use")).isSome then
     let name ← nameP
     sym "("
@@ -249,6 +256,30 @@ private def checkOrder (t : Task) (n : Nat) (enum : List String)
     if let .le i j := c then
       unless readFact facts i j do throw s!"{law}: order unresolved ({i}, {j})"
 
+-- Refinements are propositions about a partition of the original domain.
+-- Check that partition independently; an arbitrary sample is not a split.
+private def refined (t : Task) (gs : List Goal) (ps : List (String × List Step)) :
+    E (List (Goal × List Step)) := do
+  if !ps.any (fun p => match p.2 with | .onInput _ :: _ => true | _ => false) then
+    unless ps.length == gs.length do throw "incomplete path proof"
+    return ← (ps.zip gs).mapM fun ((law,steps),g) => do
+      unless law == g.law do throw "wrong path proof"
+      pure (g,steps)
+  let mut laws := []
+  let mut paths := []
+  for (name,steps) in ps, i in [:ps.length] do
+    let .onInput x :: rest := steps | throw "missing input refinement"
+    let some g := gs.find? (fun g => g.law == name && (applyLaw g x).isSome)
+      | throw s!"{name}: outside target pattern"
+    let some y := applyLaw g x | throw "cannot instantiate target"
+    laws := (⟨s!"branch{i}",t.sig.fn,x,y,none⟩ : Law)::laws
+    paths := (⟨name,t.sig.fn,x,y,[]⟩,rest)::paths
+  let s : Contract := ⟨t.owner,t.lib.types,[t.sig],laws.reverse⟩
+  let pieces ← goals s
+  unless pieces.length == ps.length do throw "input refinement must bind all live fields"
+  coverage s t.sig pieces t.project.families
+  return paths.reverse
+
 def verify (t : Task) (impl proof : String) : E Project := do
   let f ← (ws *> implP ⟨t.owner,[],[t.sig],[]⟩ <* eof).run impl
   let [⟨fn,arg,.calls expr⟩] := f.definitions | throw "expected one chain"
@@ -263,9 +294,9 @@ def verify (t : Task) (impl proof : String) : E Project := do
     unless x == fn do throw "wrong derivation"
     checkOrder t n enum claims chain steps
   | .equations gs =>
-    unless ps.length == gs.length do throw "incomplete path proof"
-    for ((law,steps),g) in ps.zip gs do
-      unless law == g.law && steps.length == chain.length do throw "wrong path proof"
+    for (g,steps) in ← refined t gs ps do
+      let law := g.law
+      unless steps.length == chain.length do throw "wrong path proof"
       let mut v := g.input
       for (name,st) in chain.zip steps do
         let .use l i := st | throw "expected a local equation"

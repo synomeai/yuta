@@ -67,11 +67,11 @@ def join (avoid : List String) (a b : Clause) : E (Option Clause) := do
   validate c
   return some c
 
-private partial def showNode : Node → String
+partial def showNode : Node → String
   | .call x [] => x
   | .call x xs => x ++ "(" ++ String.intercalate ", " (xs.map showNode) ++ ")"
 
-private def emitSpec (s : Contract) (dom cod : Node) (cs : List Clause)
+def emitSpec (s : Contract) (dom cod : Node) (cs : List Clause)
     (avoid : List String) : E String := do
   let some fn := ("composed" :: (List.range (avoid.length+1)).map (fun i => s!"composed{i}")).find?
     (fun x => !avoid.contains x) | throw "cannot choose function name"

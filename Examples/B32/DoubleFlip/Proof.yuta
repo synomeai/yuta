@@ -1,0 +1,12 @@
+Proof Backward : Spec.Identity for Impl.Linked {
+  fn identity {
+    on One(B);
+    use onB(1);
+    use onA(0);
+  }
+  fn identity {
+    on One(A);
+    use onA(0);
+    use onB(1);
+  }
+}

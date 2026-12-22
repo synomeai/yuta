@@ -1,0 +1,8 @@
+Proof Laws : Spec.Flip for Impl.Direct {
+  fn onA {
+    fields One(A);
+  }
+  fn onB {
+    fields One(B);
+  }
+}

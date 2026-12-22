@@ -1,8 +1,12 @@
+import YutaGen.Backward
 import YutaGen.Prove
 import YutaGen.Discover
 import YutaGen.Realize
 
 def main (args : List String) : IO UInt32 := do
+  if let "need-spec"::rest := args then return ← YutaGen.Backward.cli "need-spec" rest
+  if let "need"::rest := args then return ← YutaGen.Backward.cli "need" rest
+  if let "backward"::rest := args then return ← YutaGen.Backward.cli "backward" rest
   if let "prove"::rest := args then return ← YutaGen.Prove.cli rest
   if let "search"::rest := args then return ← YutaGen.Discover.cli rest
   let args := if args.length == 2 then args ++ ["direct"] else args

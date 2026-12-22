@@ -1,0 +1,6 @@
+Spec Identity {
+  inductive Bit { A; B; }
+  inductive Box { One(Bit); }
+  fn reuse same(linear x: Box): Box;
+  law identity : same(One(v)) = One(v);
+}

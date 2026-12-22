@@ -1,0 +1,3 @@
+Impl Linked : Spec.Identity {
+  fn same(input0) { flip(flip(input0)) }
+}
