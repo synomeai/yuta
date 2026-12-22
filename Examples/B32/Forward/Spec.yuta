@@ -1,0 +1,20 @@
+Spec Forward {
+  inductive Bit { Low; High; }
+  inductive State { Q0; Q1; Q2; Q3; }
+  inductive Input { Add(Bit, State); }
+  inductive Answer { Empty; LowOut; HighOut; }
+  fn reuse step(linear p: Input): State;
+  fn reuse finish(linear s: State): Answer;
+  law row00 : step(Add(Low, Q0)) = Q1;
+  law row01 : step(Add(High, Q0)) = Q1;
+  law row10 : step(Add(Low, Q1)) = Q2;
+  law row11 : step(Add(High, Q1)) = Q3;
+  law row20 : step(Add(Low, Q2)) = Q2;
+  law row21 : step(Add(High, Q2)) = Q2;
+  law row30 : step(Add(Low, Q3)) = Q3;
+  law row31 : step(Add(High, Q3)) = Q3;
+  law out0 : finish(Q0) = Empty;
+  law out1 : finish(Q1) = Empty;
+  law out2 : finish(Q2) = LowOut;
+  law out3 : finish(Q3) = HighOut;
+}
