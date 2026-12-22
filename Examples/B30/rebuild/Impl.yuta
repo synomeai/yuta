@@ -1,0 +1,19 @@
+Impl Rebuild : Spec.Format {
+  fn upgrade(source0) {
+    case source0 {
+      Nil => Err(Missing, Nil);
+      Cons(V2, rest) => Err(Unknown, Cons(V2, rest));
+      Cons(Data, rest) => Err(Unknown, Cons(Data, rest));
+      Cons(V1, Nil) => Err(Truncated, Cons(V1, Nil));
+      Cons(V1, Cons(x, tail)) => Ok(Cons(V2, Cons(x, tail)));
+    }
+  }
+  fn recover(source0) {
+    case source0 {
+      Ok(ys) => ys;
+      Err(Missing, original) => original;
+      Err(Unknown, original) => original;
+      Err(Truncated, original) => original;
+    }
+  }
+}

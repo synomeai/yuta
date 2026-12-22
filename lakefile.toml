@@ -211,7 +211,7 @@ roots = ["Tests.Link"]
 
 [[lean_lib]]
 name = "YutaLang"
-roots = ["YutaLang.Parser", "YutaLang.Lower", "YutaLang.Resolve", "YutaLang.Open", "YutaLang.Rows"]
+roots = ["YutaLang.Parser", "YutaLang.Lower", "YutaLang.Resolve", "YutaLang.Open", "YutaLang.Rows", "YutaLang.Laws"]
 
 [[lean_exe]]
 name = "yuta4"
@@ -239,7 +239,7 @@ roots = ["Tests.Run", "Tests.Case", "Tests.Join", "Tests.Meaning", "Tests.Inline
 
 [[lean_lib]]
 name = "YutaGen"
-roots = ["YutaGen.Search", "YutaGen.Accounting", "YutaGen.Generate", "YutaGen.Probe", "YutaGen.Recover", "YutaGen.Relation", "YutaGen.Guided"]
+roots = ["YutaGen.Search", "YutaGen.Accounting", "YutaGen.Generate", "YutaGen.Probe", "YutaGen.Recover", "YutaGen.Relation", "YutaGen.Guided", "YutaGen.Realize"]
 
 [[lean_exe]]
 name = "yuta7"
@@ -273,3 +273,7 @@ roots = ["research.Requirement", "research.RequirementLaws", "research.Requireme
 name = "ExtensionReview"
 roots = ["research.ExtensionSyntax", "research.ExtensionRun", "research.ExtensionFlow",
   "research.ExtensionWorld", "research.ExtensionLaw", "research.ExtensionDerived", "research.FrameReview", "research.InductiveReview", "research.InductiveCases", "research.GeneratedRows", "research.GeneratedExamples", "research.RuntimeFamily", "research.ElimPrinciples", "research.IndexedRows", "research.PublicRows", "research.RowExchange"]
+
+[[lean_exe]]
+name = "yuta-gen"
+root = "YutaGen.RealizeMain"

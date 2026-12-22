@@ -1,0 +1,212 @@
+import YutaLang.Rows
+
+/-! Replay of universally quantified constructor equations. No generator import. -/
+namespace YutaLang.Laws
+open Rows Std.Internal.Parsec Std.Internal.Parsec.String
+
+structure Law where
+  name : String
+  fn : String
+  lhs : Node
+  rhs : Node
+  guardNe : Option (String × String)
+
+structure Contract where
+  owner : String
+  types : List DataDecl
+  sigs : List Signature
+  laws : List Law
+
+structure Step where
+  whole : Bool
+  input : Node
+
+structure Evidence where
+  law : String
+  steps : List Step
+
+private def lawP : Parser Law := do
+  kw "law"
+  let name ← nameP
+  sym ":"
+  let fn ← nameP
+  sym "("
+  let lhs ← nodeP
+  sym ")"
+  sym "="
+  let rhs ← nodeP
+  let guardNe ← optional (do
+    kw "when"
+    let x ← nameP
+    sym "!="
+    let y ← nameP
+    return (x,y))
+  sym ";"
+  return ⟨name,fn,lhs,rhs,guardNe⟩
+
+def readSpec (src : String) : E Contract := (ws *> specP <* eof).run src
+where
+  specP : Parser Contract := do
+    let owner ← header
+    let ds ← many dataP
+    let ss ← many signatureP
+    let ls ← many lawP
+    sym "}"
+    return ⟨owner,ds.toList,ss.toList,ls.toList⟩
+
+private def implP (s : Contract) : Parser File := do
+  kw "Impl"
+  let impl ← nameP
+  sym ":"
+  kw "Spec"
+  sym "."
+  unless (← nameP) == s.owner do fail "wrong specification"
+  sym "{"
+  let ds ← many definitionP
+  sym "}"
+  return ⟨s.owner,impl,s.types,s.sigs,ds.toList⟩
+
+private def stepP : Parser Step := do
+  let whole ← (kw "whole" *> pure true) <|> (kw "fields" *> pure false)
+  let x ← nodeP
+  sym ";"
+  return ⟨whole,x⟩
+
+private def evidenceP : Parser Evidence := do
+  kw "fn"
+  let x ← nameP
+  sym "{"
+  let steps ← many stepP
+  sym "}"
+  return ⟨x,steps.toList⟩
+
+private def proofP (f : File) : Parser (List Evidence) := do
+  kw "Proof"
+  let _ ← nameP
+  sym ":"
+  kw "Spec"
+  sym "."
+  unless (← nameP) == f.spec do fail "wrong proof specification"
+  kw "for"
+  kw "Impl"
+  sym "."
+  unless (← nameP) == f.impl do fail "wrong proof provider"
+  sym "{"
+  let es ← many evidenceP
+  sym "}"
+  return es.toList
+
+partial def replace (fromTerm toTerm : Node) (t : Node) : Node :=
+  if t == fromTerm then toTerm else
+  match t with
+  | .call x xs => .call x (xs.map (replace fromTerm toTerm))
+
+-- Free pattern variables are universally quantified at their field types.
+private partial def variables (names : List String) (k : Key) :
+    Node → E (List (String × Key))
+  | .call x xs => do
+    let i := k.root.ctors.idxOf x
+    if h : i < k.root.decl.shape.rows.length then
+      let fields ← k.fields ⟨i,h⟩
+      unless fields.length == xs.length do throw s!"wrong arity for {x}"
+      return (← (fields.zip xs).mapM fun (field,t) => variables names field t).flatten
+    unless xs.isEmpty && !names.contains x && x != "_" && x.toList.head?.any Char.isLower do
+      throw s!"invalid pattern variable or constructor {x}"
+    return [(x,k)]
+
+private partial def checkRhs (vars : List (String × Key)) (k : Key) : Node → E Unit
+  | .call x xs => do
+    if let some a := vars.lookup x then
+      unless a = k ∧ xs.isEmpty = true do throw s!"wrong field type {x}"
+      return
+    let i := k.root.ctors.idxOf x
+    if h : i < k.root.decl.shape.rows.length then
+      let types ← k.fields ⟨i,h⟩
+      unless types.length == xs.length do throw s!"wrong arity for {x}"
+      for (ty,t) in types.zip xs do checkRhs vars ty t
+    else throw s!"unknown field or incorrect constructor {x}"
+
+structure Goal where
+  law : String
+  fn : String
+  input : Node
+  output : Node
+  vars : List String
+
+def goals (s : Contract) : E (List Goal) := do
+  let fs ← s.types.foldlM (fun fs dt => do return fs ++ [← declareIn fs dt]) []
+  let names := fs.flatMap Family.names ++ s.sigs.map (·.fn)
+  unique "declaration" ("_"::names)
+  unique "law" (s.laws.map (·.name))
+  if s.sigs.isEmpty then throw "no operations"
+  for sig in s.sigs do
+    unless s.laws.any (·.fn == sig.fn) do throw s!"unresolved operation {sig.fn}"
+  let mut result := []
+  for l in s.laws do
+    let some sig := s.sigs.find? (·.fn == l.fn) | throw s!"unknown operation {l.fn}"
+    let a ← key s.owner fs sig.input
+    let b ← key s.owner fs sig.output
+    let .call head _ := l.lhs
+    unless a.root.ctors.contains head do throw s!"{l.name}: constructor pattern required"
+    let vs ← variables names a l.lhs
+    let ns := vs.map Prod.fst
+    unique "quantified variable" ns
+    checkRhs vs b l.rhs
+    if let some (x,_) := l.guardNe then
+      unless ns.contains x do throw s!"unknown guard variable {x}"
+    -- Split a finite field if a guard observes it, or if constructing the
+    -- result would otherwise silently discard a linear input.
+    let mut pending : List Goal := [⟨l.name,l.fn,l.lhs,l.rhs,ns⟩]
+    for (x,k) in vs do
+      let excluded := l.guardNe.bind fun (v,c) => if v == x then some c else none
+      let unused := replace (.call x []) (.call "_" []) l.rhs == l.rhs
+      if excluded.isSome || unused then
+        unless k.root.decl.shape.rows.all List.isEmpty do
+          throw s!"{l.name}: unresolved linear field {x}, only finite enumerations can split"
+        if let some c := excluded then
+          unless k.root.ctors.contains c do throw s!"unknown guard constructor {c}"
+        let choices := k.root.ctors.filter (fun v => some v != excluded)
+        if choices.isEmpty then throw s!"{l.name}: vacuous guard"
+        if pending.length * choices.length > 4096 then
+          throw s!"{l.name}: unresolved (case split budget exhausted)"
+        pending := pending.flatMap fun g => choices.map fun v =>
+          let sub := replace (.call x []) (.call v [])
+          {g with input := sub g.input, output := sub g.output, vars := g.vars.erase x}
+    result := pending.reverse ++ result
+  return result.reverse
+
+-- Each certificate reduces an actual arm on a symbolic input. Whole
+-- input aliases are expanded before comparing the two constructor trees.
+private def replay (g : Goal) (arg : String) (step : Step) (arm : Arm) : E Unit := do
+  unless step.input == g.input do throw "proof has the wrong instantiation"
+  let pat := Node.call arm.name arm.patterns
+  let expected := if step.whole then
+      g.vars.foldl (fun t x => replace (.call x []) (.call "_" []) t) g.input
+    else g.input
+  unless pat == expected do throw "proof does not match branch"
+  if g.vars.contains arg then throw "input aliases a quantified variable"
+  let body := replace (.call arg []) g.input arm.body
+  unless (arm.body != body) == step.whole do throw "wrong evidence for linear binding"
+  unless body == g.output do throw "symbolic result violates law"
+
+def verify (spec impl proof : String) : E (File × Project) := do
+  let s ← readSpec spec
+  let gs ← goals s
+  let f ← (ws *> implP s <* eof).run impl
+  let es ← (ws *> proofP f <* eof).run proof
+  let project ← compileProject 256 f
+  unless es.map (·.law) == s.laws.map (·.name) do throw "proof must cover every law in order"
+  let mut steps := []
+  for e in es do
+    let sub := gs.filter (·.law == e.law)
+    unless sub.length == e.steps.length do throw s!"{e.law}: incomplete proof"
+    steps := steps ++ sub.zip e.steps
+  for d in f.definitions do
+    let .branches .inspect arms := d.body | throw "equation proofs require case"
+    let obligations := steps.filter (·.1.fn == d.fn)
+    unless arms.length == obligations.length do throw s!"{d.fn}: uncovered branch"
+    for ((g,step),arm) in obligations.zip arms do
+      (replay g d.arg step arm).mapError fun e => s!"{g.law}: {e}"
+  return (f,project)
+
+end YutaLang.Laws

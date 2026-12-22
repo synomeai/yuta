@@ -12,6 +12,18 @@ yuta は、大きなソフトウェアの部品を一つずつ交換しながら
 
 新版の書き手だけを変更したとき、旧版の証明が変更箇所に依存しなければ再利用したい。読み手を変更したときは両方の証明への影響を調べたい。どちらの場合も、最初から検査したときと同じ判定を得ることが目標です。
 
+## 仕様だけから実装と証明を作る
+
+[入力する仕様](Examples/B30/Format.yuta) に、変換が成功する条件と失敗時に返す原本を書きます。構築子の等式で指定できる範囲で、実装と証明を一緒に生成できます。[二実装の比較と制限](docs/b30.md)
+
+```sh
+lake build yuta yuta-gen
+d=$(mktemp -d)
+s=Examples/B30/Format.yuta
+.lake/build/bin/yuta-gen "$s" "$d/out"
+.lake/build/bin/yuta verify "$s" "$d/out/Impl.yuta" "$d/out/Proof.yuta" upgrade 'Cons(V1, Nil)'
+```
+
 ## 自分のプログラムを実行する
 
 [B1 の使い方](docs/b1.md)に沿って、仕様と実装を .yuta に、実行する関数と提供者の選択を .yutap に書けます。

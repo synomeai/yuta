@@ -46,16 +46,16 @@ structure File where
   signatures : List Signature
   definitions : List Definition
 
-private def nameP : Parser String := do
+def nameP : Parser String := do
   let x ← ident
   if ["inductive","case","fold"].contains x then fail s!"reserved {x}"
   return x
 
-private partial def nodeP : Parser Node := do
+partial def nodeP : Parser Node := do
   let name ← nameP
   return .call name (← args nodeP)
 
-private def dataP : Parser DataDecl := do
+def dataP : Parser DataDecl := do
   kw "inductive"
   let name ← nameP
   let ps ← args nameP
@@ -72,12 +72,12 @@ private def armP : Parser Arm := do
   sym ";"
   return ⟨name,vars,t⟩
 
-private def header : Parser String := kw "Spec" *> nameP <* sym "{"
+def header : Parser String := kw "Spec" *> nameP <* sym "{"
 
 def recognizes (src : String) : Bool :=
   (ws *> header *> kw "inductive").run src |>.isOk
 
-private def signatureP : Parser Signature := do
+def signatureP : Parser Signature := do
   kw "fn"
   kw "reuse"
   let fn ← nameP
@@ -92,7 +92,7 @@ private def signatureP : Parser Signature := do
   sym ";"
   return ⟨fn,dom,cod⟩
 
-private def definitionP : Parser Definition := do
+def definitionP : Parser Definition := do
   kw "fn"
   let fn ← nameP
   sym "("
