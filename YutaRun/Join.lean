@@ -23,33 +23,40 @@ def checkedCaller : E Code := do
 
 -- A packet takes a suspended handler per constructor. Only the selected
 -- handler is forced, even when a constructor has no fields.
-private def send (k : Code) (args : List Code) := args.foldl Code.app (.app k .absent)
+def send (k : Code) (args : List Code) := args.foldl Code.app (.app k .absent)
 
-private def packet (p : Port t) (j : Slot p.header) : Code :=
+def packet (p : Port t) (j : Slot p.header) : Code :=
   let n := (Family.decl p.header.family).constructors.length
   let a := p.atSlot j
   let args := (List.finRange a.n).reverse.map fun i =>
     if (modes a.ctx i).live then Code.slot (n+i.val) else .absent
-  Nat.repeat (Code.lam true) n (send (.slot (n-1-j.val)) args)
+  (List.finRange n).foldr (fun _ => Code.lam true) (send (.slot (n-1-j.val)) args)
 
-private def handler (a : Interface) (body : Code) : Code :=
-  .lam false ((List.finRange a.n).foldl
-    (fun k i => .lam (modes a.ctx i).live k) body)
+def handler (a : Interface) (body : Code) : Code :=
+  .lam false ((List.finRange a.n).reverse.foldr
+    (fun i k => .lam (modes a.ctx i).live k) body)
 
-private def consume (p : Port t) (row : Slot p.header → E Code) : E Code := do
-  let ks ← (List.finRange (Family.decl p.header.family).constructors.length).mapM fun j => do
-    return handler (p.atSlot j) (← row j)
-  return .lam true (ks.foldl Code.app (.slot 0))
+def receiver (p : Port t) (row : Slot p.header → Code) : Code :=
+  let ks := (List.finRange (Family.decl p.header.family).constructors.length).map fun j =>
+    handler (p.atSlot j) (row j)
+  .lam true (ks.foldl Code.app (.slot 0))
 
-def stage (f : Switch p q) : E Code :=
-  consume p fun j => do
-    let b := f j
-    let a := q.atSlot b.dest
-    let args ← (List.finRange a.n).reverse.mapM fun i => do
-      if !(modes a.ctx i).live then return Code.absent
-      let some c := emit (b.send.plan i) | throw "edge projection"
-      return c
-    return send (handler a (packet q b.dest)) args
+def field (f : Switch p q) (j : Slot p.header) (i : Fin (q.atSlot (f j).dest).n) :
+    E Code := do
+  if !(modes (q.atSlot (f j).dest).ctx i).live then return .absent
+  let some c := emit ((f j).send.plan i) | throw "edge projection"
+  return c
+
+def stageBody (f : Switch p q)
+    (args : (j : Slot p.header) → Fin (q.atSlot (f j).dest).n → Code)
+    (j : Slot p.header) : Code :=
+  let a := q.atSlot (f j).dest
+  send (handler a (packet q (f j).dest)) ((List.finRange a.n).reverse.map (args j))
+
+def stage (f : Switch p q) : E Code := do
+  let args ← Case.collect (F := fun j => Fin (q.atSlot (f j).dest).n → Code)
+    fun j => Case.collect (F := fun _ => Code) (field f j)
+  return receiver p (stageBody f args)
 
 -- The index ties each intermediate interface to both adjacent stages.
 inductive Path : Port t → Port t → Type where
@@ -117,9 +124,12 @@ structure Compiled (e : Elim h M) (path : Path p (port e)) where
   private mk ::
   code : Code
 
+def terminal (e : Elim h M) (last : Case.Program e) : Code :=
+  receiver (port e) last.code
+
 def compile (e : Elim h M) (path : Path p (port e)) : E (Compiled e path) := do
   let last ← Case.compile e
-  let k ← consume (port e) (pure ∘ last.code)
+  let k := terminal e last
   return ⟨← path.lower k⟩
 
 def run {e : Elim h M} {h' : Header t} {M' : Motive h'} {s : Elim h' M'}

@@ -12,7 +12,7 @@ structure Program (e : Elim h M) where
   code : Slot h → Code
   emitted : ∀ j, emit (e.arm j).plan = some (code j)
 
-private def collect {F : Fin n → Type} (f : (i : Fin n) → E (F i)) :
+def collect {F : Fin n → Type} (f : (i : Fin n) → E (F i)) :
     E ((i : Fin n) → F i) :=
   match n with
   | 0 => .ok fun i => Fin.elim0 i
