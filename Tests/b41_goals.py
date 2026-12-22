@@ -94,6 +94,14 @@ def main(tmp):
     text = (DIRECT / "Impl.yuta").read_text()
     nullary = inspect(FORMAT, path, text.replace("Err(Missing, source0)", "Err(Missing, ?e)"))
     assert {a["binding"] for a in nullary["alternatives"]} == {"whole","fields"}
+    # Same symbolic result, but the term and the proof must agree on binding.
+    assert nullary["requiredResult"] == "Nil"
+    evidence = tmp / "evidence.yuta"
+    for term, required in [("source0", "whole"), ("Nil", "fields")]:
+        path.write_text(text.replace("Err(Missing, source0)", f"Err(Missing, {term})"))
+        for binding in ("whole", "fields"):
+            evidence.write_text(proof.read_text().replace("whole Nil;", f"{binding} Nil;"))
+            check("verify", FORMAT, path, evidence, status=0 if binding == required else 1)
     whole = inspect(FORMAT, path, text.replace("Err(Unknown, source0)", "Err(Unknown, ?xs)", 1))
     assert whole["alternatives"] == [{"binding":"whole", "context":[
         {"mode":"linear","name":"source0","type":"Format.List(Byte)","required":1,"used":0}]}]
