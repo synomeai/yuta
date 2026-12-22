@@ -93,3 +93,5 @@ lake env lean -DwarningAsError=true research/GradeContracts.lean
 lake env lean -DwarningAsError=true research/GradeCases.lean
 python3 research/grade_contracts.py
 ```
+
+第六の契約については [使用経路・捕捉・交換の検証](mixed-use.md) を参照。

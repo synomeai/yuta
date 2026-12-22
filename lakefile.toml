@@ -255,7 +255,7 @@ roots = ["research.B20", "research.BranchReview"]
 
 [[lean_lib]]
 name = "GradeReview"
-roots = ["research.GradeContracts", "research.GradeCases"]
+roots = ["research.GradeContracts", "research.GradeCases", "research.MixedUse"]
 
 [[lean_lib]]
 name = "ResourceAI"
