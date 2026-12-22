@@ -254,6 +254,10 @@ name = "BranchReview"
 roots = ["research.B20", "research.BranchReview"]
 
 [[lean_lib]]
+name = "GradeReview"
+roots = ["research.GradeContracts", "research.GradeCases"]
+
+[[lean_lib]]
 name = "ResourceAI"
 roots = ["research.ResourceAI", "research.ResourceBridge"]
 
