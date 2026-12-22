@@ -227,7 +227,7 @@ roots = ["Tests.GuardedAuthority"]
 
 [[lean_lib]]
 name = "YutaRun"
-roots = ["YutaRun.Project", "YutaRun.Entry", "YutaRun.Machine", "YutaRun.Projection", "YutaRun.Store", "YutaRun.Package", "YutaRun.Packed", "YutaRun.Case", "YutaRun.Join", "YutaRun.Meaning", "YutaRun.Dispatch", "YutaRun.Pipeline", "YutaRun.Substitute", "YutaRun.Inline", "YutaRun.Ready", "YutaRun.Derive", "YutaRun.Realization", "YutaRun.Residual", "YutaRun.Guarantees"]
+roots = ["YutaRun.Project", "YutaRun.Entry", "YutaRun.Machine", "YutaRun.Projection", "YutaRun.Store", "YutaRun.Package", "YutaRun.Packed", "YutaRun.Case", "YutaRun.Join", "YutaRun.Meaning", "YutaRun.Dispatch", "YutaRun.Pipeline", "YutaRun.Substitute", "YutaRun.Inline", "YutaRun.Ready", "YutaRun.Derive", "YutaRun.Realization", "YutaRun.Residual", "YutaRun.Guarantees", "YutaRun.Binary"]
 
 [[lean_exe]]
 name = "yuta6"
@@ -235,7 +235,7 @@ root = "YutaRun.Main"
 
 [[lean_lib]]
 name = "YutaRunTests"
-roots = ["Tests.Run", "Tests.Case", "Tests.Join", "Tests.Meaning", "Tests.Inline", "Tests.Ready", "Tests.Derive", "Tests.Realization", "Tests.Residual", "Tests.Guarantees"]
+roots = ["Tests.Run", "Tests.Case", "Tests.Join", "Tests.Meaning", "Tests.Inline", "Tests.Ready", "Tests.Derive", "Tests.Realization", "Tests.Residual", "Tests.Guarantees", "Tests.Binary"]
 
 [[lean_lib]]
 name = "YutaGen"
