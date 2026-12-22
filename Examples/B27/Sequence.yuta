@@ -1,0 +1,24 @@
+Spec Sequence {
+  inductive Bit { Off; On; }
+  inductive List(A) { Nil; Cons(A, List(A)); }
+  inductive Stack(A) { Empty; Push(Stack(A), A); }
+  fn reuse roundTrip(linear xs: List(Bit)): List(Bit);
+  fn reuse toStack(linear xs: List(Bit)): Stack(Bit);
+  fn reuse toList(linear s: Stack(Bit)): List(Bit);
+}
+
+Impl Collect : Spec.Sequence {
+  fn toStack(xs) {
+    fold xs {
+      Cons(x, rest) => Push(rest, x);
+      Nil => Empty;
+    }
+  }
+  fn toList(s) {
+    fold s {
+      Empty => Nil;
+      Push(rest, x) => Cons(x, rest);
+    }
+  }
+  fn roundTrip(xs) { toList(toStack(xs)) }
+}

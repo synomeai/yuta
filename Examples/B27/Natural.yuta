@@ -1,0 +1,15 @@
+Spec Natural {
+  inductive Nat { Zero; Succ(Nat); }
+  fn reuse quadruple(linear n: Nat): Nat;
+  fn reuse double(linear n: Nat): Nat;
+}
+
+Impl Arithmetic : Spec.Natural {
+  fn quadruple(n) { double(double(n)) }
+  fn double(n) {
+    fold n {
+      Zero => Zero;
+      Succ(previous) => Succ(Succ(previous));
+    }
+  }
+}

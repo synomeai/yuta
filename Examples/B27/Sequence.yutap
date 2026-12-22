@@ -1,0 +1,3 @@
+source Sequence.yuta
+target Sequence Impl.Collect
+entry roundTrip input
