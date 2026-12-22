@@ -7,7 +7,7 @@ open Binary (lin)
 set_option maxRecDepth 8192
 set_option maxHeartbeats 2500000
 
-def predTask : Task natD [] := ⟨.inspect,.univ 0,ns.ty (.univ 0)⟩
+def predTask : Task natD [] := .constant .inspect (.univ 0) (ns.ty (.univ 0))
 def copyTask : Task natD [] := {predTask with kind := .fold}
 def predSrc : Source predTask := fun j => match j with
   | ⟨0,_⟩ => numeral 0
@@ -35,8 +35,8 @@ def rawChild : Source copyTask := fun j => match j with
 -- Shared state type List Nat in the tail of both declaration scopes.
 def state : Term 9 := .app (.var 5) (.var 8)
 def action : Term 9 := .pi .once lin state (wk state)
-def lists : Task listD [listD,natD] := ⟨.fold,(.var 8 : Term 9),action⟩
-def trees : Task treeD [listD,natD] := ⟨.fold,(.var 8 : Term 9),action⟩
+def lists : Task listD [listD,natD] := .constant .fold (.var 8 : Term 9) action
+def trees : Task treeD [listD,natD] := .constant .fold (.var 8 : Term 9) action
 def prepend (op a x acc : Term n) : Term n := .app (.app (.app op a) x) acc
 
 def listSrc : Source lists := fun j => match j with

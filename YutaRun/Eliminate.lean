@@ -11,32 +11,50 @@ inductive Kind where | inspect | fold deriving DecidableEq, Repr
 structure Task (d : Decl) (ds : List Decl) where
   kind : Kind
   param : Term (width (d::ds))
-  result : Term (width (d::ds))
+  motive : Term (width (d::ds)+1)
 
 variable {d : Decl} {ds : List Decl}
 
--- Keep the result type under the same weakening as the fields.
+def Task.constant (kind : Kind) (param result : Term (width (d::ds))) : Task d ds :=
+  ⟨kind,param,wk result⟩
+
+def Task.selfTy (t : Task d ds) := (top d ds).ty t.param
+def Task.output (t : Task d ds) (x : Term (width (d::ds))) := inst t.motive x
+
+@[simp] theorem constantOutput (k : Kind) (p r x : Term (width (d::ds))) :
+    (Task.constant (d := d) (ds := ds) k p r).output x = r := inst_wk r x
+
+-- 'parent' is the constructor applied to the fields seen so far.
+-- The motive's newest variable always denotes the scrutinee.
 structure Local where
   n : Nat
   ctx : Ctx n
   param : Term n
   selfTy : Term n
-  result : Term n
+  motive : Term (n+1)
+  parent : Term n
 
-def Local.push (g : Local) (b : Mode) (a : Term g.n) : Local :=
-  ⟨_, .bind g.ctx b a, wk g.param, wk g.selfTy, wk g.result⟩
+def Local.result (g : Local) := inst g.motive g.parent
+
+def Local.field (g : Local) (b : Mode) (a : Term g.n) : Local :=
+  ⟨_, .bind g.ctx b a, wk g.param, wk g.selfTy, ren (up Fin.succ) g.motive,
+    .app (wk g.parent) (.var 0)⟩
 
 def extend (k : Kind) (g : Local) : Field → Local
-  | .param => g.push lin g.param
+  | .param => g.field lin g.param
   | .child => match k with
-    | .inspect => g.push lin g.selfTy
-    | .fold => (g.push .index g.selfTy).push lin (wk g.result)
+    | .inspect => g.field lin g.selfTy
+    | .fold =>
+      let c := g.field .index g.selfTy
+      -- g.motive in this context is M(child), not M(recursive result).
+      ⟨_,.bind c.ctx lin g.motive,wk c.param,wk c.selfTy,
+        ren (up Fin.succ) c.motive,wk c.parent⟩
 
-def initial (t : Task d ds) : Local :=
-  ⟨_,scope (d::ds),t.param,(top d ds).ty t.param,t.result⟩
+def initial (t : Task d ds) (j : Tag d) : Local :=
+  ⟨_,scope (d::ds),t.param,t.selfTy,t.motive,(top d ds).start j t.param⟩
 
 def localCtx (t : Task d ds) (j : Tag d) :=
-  (row d j).foldl (extend t.kind) (initial t)
+  (row d j).foldl (extend t.kind) (initial t j)
 
 abbrev Source (t : Task d ds) := (j : Tag d) → Term (localCtx t j).n
 
@@ -66,7 +84,13 @@ def branch (fuel : Nat) (g : Local) (body : Term g.n) : E (Branch g) := do
   | some c => return ⟨body,p.val,p.property,c,h⟩
   | none => throw "branch has no runtime projection"
 
-abbrev Table (t : Task d ds) := (j : Tag d) → Branch (localCtx t j)
+structure Table (t : Task d ds) where
+  formed : IsType (.bind (scope (d::ds)) .index t.selfTy) t.motive
+  valid : Valid t.motive
+  rows : (j : Tag d) → Branch (localCtx t j)
+
+instance {t : Task d ds} : CoeFun (Table t) (fun _ => (j : Tag d) → Branch (localCtx t j)) :=
+  ⟨Table.rows⟩
 
 private def collect : {n : Nat} → {B : Fin n → Type} →
     ((i : Fin n) → E (B i)) → E ((i : Fin n) → B i)
@@ -77,8 +101,12 @@ private def collect : {n : Nat} → {B : Fin n → Type} →
     return fun i => Fin.cases a b i
 
 def prepare (fuel : Nat) (t : Task d ds) (src : Source t) : E (Table t) := do
-  let _ ← (YutaCheck.context fuel (.bind (scope (d::ds)) .index (initial t).selfTy)).mapError reprStr
-  collect (fun i => branch fuel (localCtx t i) (src i))
+  let g := Ctx.bind (scope (d::ds)) .index t.selfTy
+  let _ ← (YutaCheck.context fuel g).mapError reprStr
+  let form ← (YutaCheck.formation fuel g t.motive).mapError reprStr
+  let ok ← (YutaCheck.validate fuel t.motive).mapError reprStr
+  let rows ← collect (B := fun i => Branch (localCtx t i)) (fun i => branch fuel (localCtx t i) (src i))
+  return ⟨form.down,ok.down,rows⟩
 
 -- Check the complete selector and the erased sentinel, not just the tag.
 def unpack (d : Decl) : Value → E (Tag d × List Value)
