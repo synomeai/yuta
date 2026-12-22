@@ -1,0 +1,11 @@
+Proof Laws : Spec.Parcel for Impl.Direct {
+  fn empty {
+    whole Nil;
+  }
+  fn full {
+    whole Cons(h, t);
+  }
+  fn receive {
+    fields Sealed(xs);
+  }
+}

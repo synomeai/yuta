@@ -30,7 +30,27 @@ def recognize (n : Nat) (enum : List String) (gs : List Laws.Goal) :
       if a != b && gs.all (comparator enum a b) then return some (a,b)
   return none
 
-private def search (t : Task) : E (List String) := do
+-- A pending goal belongs to one already checked Task. Replay the chosen
+-- spine from its source each time, never accept a serialized state as evidence.
+private def focus {α : Type} [BEq α] (initial : α)
+    (moves : List (String × (α → Option α))) (done : α → Bool)
+    (describe : α → String) (chosen : List String) (inspectOnly : Bool) :
+    E (List String × String) := do
+  let mut current := initial
+  for name in chosen do
+    let some (_,step) := moves.find? (·.1 == name)
+      | throw s!"no eligible rule {name}"
+    let some v := step current | throw s!"cannot apply {name} to {describe current}"
+    current := v
+  let report := describe current
+  if inspectOnly then return (chosen, report)
+  if !chosen.isEmpty && done current then return (chosen, report)
+  match findChain current moves done with
+  | .error e => throw (e ++ "\n" ++ report)
+  | .ok tail => return (chosen ++ tail, report)
+
+private def search (t : Task) (chosen : List String := []) (inspectOnly := false) :
+    E (List String × String) := do
   match t.goal with
   | .equations gs =>
     let start := (t.sig.input,gs.map (·.input))
@@ -40,7 +60,13 @@ private def search (t : Task) : E (List String) := do
         guard (ty == s.input)
         let ys ← vs.mapM fun v => rules.findSome? (fun r => applyLaw r v)
         some (s.output,ys))
-    findChain start moves (fun (ty,vs) => ty == t.sig.output && vs == gs.map (·.output))
+    let describe := fun (ty, vs) =>
+      let rows := (gs.zip vs).map fun (g,v) =>
+        s!"{g.law}: ?next({Symbolic.showNode v}) = {Symbolic.showNode g.output}"
+      s!"?next : linear {Symbolic.showNode ty} → {Symbolic.showNode t.sig.output}\n" ++
+        String.intercalate "\n" rows
+    focus start moves (fun (ty,vs) => ty == t.sig.output && vs == gs.map (·.output))
+      describe chosen inspectOnly
   | .order n enum claims =>
     let initial := matrix n (fun i j => i == j)
     let mut moves : List (String × (Array (Array Bool) → Option (Array (Array Bool)))) := []
@@ -51,9 +77,12 @@ private def search (t : Task) : E (List String) := do
         moves := (s.fn,fun m => some (match indices with
           | none => initial
           | some (a,b) => propagate n m (a,b)))::moves
-    findChain initial moves.reverse fun m => claims.all fun
-      | (_, .permutation) => true
-      | (_, .le i j) => m[i]![j]!
+    let missing := fun (m : Array (Array Bool)) => claims.filterMap fun
+      | (_, .permutation) => none
+      | (name, .le i j) => if m[i]![j]! then none else some s!"{name}: le({i}, {j})"
+    focus initial moves.reverse (fun m => (missing m).isEmpty)
+      (fun m => "permutation-preserving steps only; currently missing: " ++
+        String.intercalate ", " (missing m)) chosen inspectOnly
 
 def derive (t : Task) (chain : List String) : E String := do
   let mut text := "Proof Derived : Spec." ++ t.owner ++ " for Impl.Linked {\n"
@@ -99,12 +128,27 @@ def issue (t : Task) (chain : List String) (proof : String) : E (String × Strin
   return (code,proof)
 
 def generate (t : Task) (chain : List String) : E (String × String) := do
-  let chain ← if chain.isEmpty then search t else pure chain
+  let chain ← match chain with
+    | [] => pure (← search t).1
+    | "--after" :: steps => pure (← search t steps).1
+    | _ => pure chain
   issue t chain (← derive t chain)
+
+def refineCli (args : List String) : IO UInt32 := do
+  let target::spec::impl::proof::steps := args |
+    IO.eprintln "usage: yuta-gen refine TARGET SPEC IMPL PROOF [FN ...]"; return 2
+  try
+    let t ← load target spec impl proof
+    match t.bind (search · steps true) with
+    | .error e => IO.eprintln e; return 1
+    | .ok (_,report) => IO.println report; return 0
+  catch e =>
+    IO.eprintln e
+    return 1
 
 def cli (args : List String) : IO UInt32 := do
   let target::spec::impl::proof::dir::rest := args |
-    IO.eprintln "usage: yuta-gen prove TARGET SPEC IMPL PROOF OUT [FN ...]"; return 2
+    IO.eprintln "usage: yuta-gen prove TARGET SPEC IMPL PROOF OUT [--after] [FN ...]"; return 2
   try
     let path := System.FilePath.mk dir
     if ← path.pathExists then IO.eprintln "output directory already exists"; return 1
