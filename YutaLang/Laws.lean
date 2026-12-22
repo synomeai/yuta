@@ -54,7 +54,7 @@ where
     sym "}"
     return ⟨owner,ds.toList,ss.toList,ls.toList⟩
 
-def implP (s : Contract) : Parser File := do
+def implWith (rhs : Parser Node) (s : Contract) : Parser File := do
   kw "Impl"
   let impl ← nameP
   sym ":"
@@ -62,9 +62,11 @@ def implP (s : Contract) : Parser File := do
   sym "."
   unless (← nameP) == s.owner do fail "wrong specification"
   sym "{"
-  let ds ← many definitionP
+  let ds ← many (definitionWith rhs)
   sym "}"
   return ⟨s.owner,impl,s.types,s.sigs,ds.toList⟩
+
+def implP := implWith nodeP
 
 private def stepP : Parser Step := do
   let whole ← (kw "whole" *> pure true) <|> (kw "fields" *> pure false)
@@ -102,7 +104,7 @@ partial def replace (fromTerm toTerm : Node) (t : Node) : Node :=
   | .call x xs => .call x (xs.map (replace fromTerm toTerm))
 
 -- Free pattern variables are universally quantified at their field types.
-private partial def variables (names : List String) (k : Key) :
+partial def variables (names : List String) (k : Key) :
     Node → E (List (String × Key))
   | .call x xs => do
     let i := k.root.ctors.idxOf x
@@ -177,7 +179,7 @@ def goals (s : Contract) : E (List Goal) := do
 
 -- Each certificate reduces an actual arm on a symbolic input. Whole
 -- input aliases are expanded before comparing the two constructor trees.
-private def replay (g : Goal) (arg : String) (step : Step) (arm : Arm) : E Unit := do
+def replay (g : Goal) (arg : String) (step : Step) (arm : Arm) : E Unit := do
   unless step.input == g.input do throw "proof has the wrong instantiation"
   let pat := Node.call arm.name arm.patterns
   let expected := if step.whole then

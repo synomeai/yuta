@@ -64,11 +64,11 @@ def dataP : Parser DataDecl := do
   sym "}"
   return ⟨name,ps,cs.toList⟩
 
-private def armP : Parser Arm := do
+private def armP (rhs : Parser Node) : Parser Arm := do
   let name ← nameP
   let vars ← args nodeP
   sym "=>"
-  let t ← nodeP
+  let t ← rhs
   sym ";"
   return ⟨name,vars,t⟩
 
@@ -92,7 +92,7 @@ def signatureP : Parser Signature := do
   sym ";"
   return ⟨fn,dom,cod⟩
 
-def definitionP : Parser Definition := do
+def definitionWith (rhs : Parser Node) : Parser Definition := do
   kw "fn"
   let fn ← nameP
   sym "("
@@ -104,12 +104,14 @@ def definitionP : Parser Definition := do
     | some kind => do
       unless (← nameP) == arg do fail s!"expected scrutinee {arg}"
       sym "{"
-      let arms ← many armP
+      let arms ← many (armP rhs)
       sym "}"
       pure (Body.branches kind arms.toList)
     | none => do pure (Body.calls (← nodeP))
   sym "}"
   return ⟨fn,arg,body⟩
+
+def definitionP : Parser Definition := definitionWith nodeP
 
 private def fileP : Parser File := do
   let spec ← header
@@ -287,7 +289,7 @@ structure Checked where
 
 -- Explanatory counts for this first-order grammar only. They never
 -- decide acceptance: the typed branch checker is authoritative.
-private partial def occurrences (v : String) : Node → Nat
+partial def occurrences (v : String) : Node → Nat
   | .call x xs => xs.foldl (fun n a => n + occurrences v a) (if x == v then 1 else 0)
 
 private def diagnostic (fn : String) (arms : List Arm) (name err : String) : String := Id.run do
