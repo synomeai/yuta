@@ -203,7 +203,7 @@ roots = ["Tests.Checker", "Tests.Family"]
 
 [[lean_lib]]
 name = "YutaLink"
-roots = ["YutaLink.Environment", "YutaLink.Link", "YutaLink.Component", "YutaLink.Family", "YutaLink.Case"]
+roots = ["YutaLink.Environment", "YutaLink.Link", "YutaLink.Component", "YutaLink.Family", "YutaLink.Case", "YutaLink.Join"]
 
 [[lean_lib]]
 name = "YutaLinkTests"
@@ -227,7 +227,7 @@ roots = ["Tests.GuardedAuthority"]
 
 [[lean_lib]]
 name = "YutaRun"
-roots = ["YutaRun.Project", "YutaRun.Entry", "YutaRun.Machine", "YutaRun.Projection", "YutaRun.Store", "YutaRun.Package", "YutaRun.Packed", "YutaRun.Case"]
+roots = ["YutaRun.Project", "YutaRun.Entry", "YutaRun.Machine", "YutaRun.Projection", "YutaRun.Store", "YutaRun.Package", "YutaRun.Packed", "YutaRun.Case", "YutaRun.Join"]
 
 [[lean_exe]]
 name = "yuta6"
@@ -235,7 +235,7 @@ root = "YutaRun.Main"
 
 [[lean_lib]]
 name = "YutaRunTests"
-roots = ["Tests.Run", "Tests.Case"]
+roots = ["Tests.Run", "Tests.Case", "Tests.Join"]
 
 [[lean_lib]]
 name = "YutaGen"
