@@ -1,0 +1,38 @@
+Proof Laws : Spec.Plan for Impl.Direct {
+  fn gate0row0 {
+    fields Both(Low, Low);
+  }
+  fn gate0row1 {
+    fields Both(Low, High);
+  }
+  fn gate0row2 {
+    fields Both(High, Low);
+  }
+  fn gate0row3 {
+    fields Both(High, High);
+  }
+  fn gate1row0 {
+    fields Both(Low, Low);
+  }
+  fn gate1row1 {
+    fields Both(Low, High);
+  }
+  fn gate1row2 {
+    fields Both(High, Low);
+  }
+  fn gate1row3 {
+    fields Both(High, High);
+  }
+  fn gate2row0 {
+    fields Both(Low, Low);
+  }
+  fn gate2row1 {
+    fields Both(Low, High);
+  }
+  fn gate2row2 {
+    fields Both(High, Low);
+  }
+  fn gate2row3 {
+    fields Both(High, High);
+  }
+}
