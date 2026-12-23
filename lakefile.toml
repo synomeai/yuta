@@ -292,4 +292,4 @@ root = "research.Proposal"
 
 [[lean_lib]]
 name = "OpenProgramReview"
-roots = ["research.ToolchainContract", "research.OpenProgram"]
+roots = ["research.ToolchainContract", "research.OpenProgram", "research.Revision"]
