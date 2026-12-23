@@ -1,0 +1,3 @@
+Proof Correct : Spec.Branch for Impl.Exchange {
+  fn exchange { fields Give(l, x, r); }
+}

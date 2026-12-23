@@ -1,0 +1,7 @@
+Impl Exchange : Spec.Branch {
+  fn join(args) {
+    case args {
+      Give(l, x, r) => Node(r, x, l);
+    }
+  }
+}

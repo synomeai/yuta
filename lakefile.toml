@@ -293,3 +293,7 @@ root = "research.Proposal"
 [[lean_lib]]
 name = "OpenProgramReview"
 roots = ["research.ToolchainContract", "research.OpenProgram", "research.Revision", "research.BasisChange"]
+
+[[lean_lib]]
+name = "CompositionReview"
+roots = ["research.CompositionBoundary", "research.DataMirror", "research.B50", "research.B50Replay"]
