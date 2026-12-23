@@ -422,20 +422,28 @@ def certify (k : Key) (fuel : Nat) (v : Value) : E (Packet k) := do
         have eq := unpack_sound e
         return ⟨v,by rw [Key.Valid,h]; exact ⟨j,xs,fields,eq.1,f,eq.2,ok.down⟩⟩
 
+-- Charge the branches actually taken. Structural depth and VM depth
+-- remain separate limits. Sharing a callee never resets this counter.
+abbrev Execution := StateT Nat E
+
 structure Stage where
   dom : Key
   cod : Key
-  cost : Nat
-  apply : Packet dom → E (Packet cod)
+  execute : Packet dom → Execution (Packet cod)
+
+def Stage.call (s : Stage) (x : Packet s.dom) : Execution (Packet s.cod) := do
+  let n+1 ← get | throw "call budget exceeded"
+  set n
+  s.execute x
 
 def Key.label (k : Key) : String :=
   k.owner ++ "." ++ k.root.name ++ (k.arg.map (fun a => "(" ++ a.name ++ ")")).getD ""
 
 def connect (a b : Stage) : E Stage := do
   if h : a.cod = b.dom then
-    return ⟨a.dom,b.cod,a.cost+b.cost,fun x => do
-      let y ← a.apply x
-      b.apply (h ▸ y)⟩
+    return ⟨a.dom,b.cod,fun x => do
+      let y ← a.execute x
+      b.call (h ▸ y)⟩
   throw s!"incompatible handoff {a.cod.label} → {b.dom.label} (type, parameter or layout)"
 
 -- A single path ending in the bound input witnesses exactly one use.
@@ -462,23 +470,11 @@ def lookup (lib : Library) (name : String) : E Stage := do
 -- Each closure references its callees. Cost counts dynamic calls, so a
 -- short acyclic graph cannot silently request exponentially many calls.
 private def link (lib : Library) (p : Pending) : E Stage := do
-  let start : Stage := ⟨p.dom,p.dom,1,fun x => .ok x⟩
+  let start : Stage := ⟨p.dom,p.dom,fun x => pure x⟩
   let chain ← p.deps.foldlM (fun acc name => do
     connect acc (← lookup lib name)) start
   unless chain.cod = p.cod do throw s!"expected {p.cod.label}, found {chain.cod.label}"
   return chain
-
-private def finish : Nat → Library → List Pending → E Library
-  | _,lib,[] => .ok lib
-  | 0,_,_ => .error "unresolved calls"
-  | n+1,lib,ps => do
-    let (ready,waiting) := ps.partition fun p =>
-      p.deps.all fun name => (lib.lookup name).isSome
-    if ready.isEmpty then throw s!"cyclic dependencies among {ps.map (·.name)}"
-    let layer ← ready.mapM fun p => do
-      let stage ← (link lib p).mapError fun e => s!"{p.name}: {e}"
-      return (p.name,stage)
-    finish n (layer ++ lib) waiting
 
 structure Project where
   families : List Family
@@ -539,29 +535,106 @@ private def makeScope (fuel : Nat) (fs : List Family) : E Scope := do
   let _ ← (YutaCheck.context fuel g.ctx).mapError reprStr
   return g
 
-private partial def buildExpr (locals : List String) (k : Key) : Node → E Expr
+-- A function reference is resolved to the checked stage before checking
+-- its argument. The same slot is used by lowering and execution.
+private structure Context where
+  base : Scope
+  functions : Library
+
+private def contextFor (base : Scope) (lib : Library) : E Context := do
+  let mut g := base
+  for (name,s) in lib.reverse do
+    let ty := Expr.bind false .many YutaRun.Binary.lin "" s.dom.expr s.cod.expr
+    g ← g.add name YutaRun.Binary.reuse ty
+    g := {g with values := .absent::g.values}
+  return ⟨g,lib⟩
+
+private def expectKey (actual expected : Key) : E Unit := do
+  unless actual = expected do
+    throw s!"incompatible handoff {actual.label} → {expected.label} (type, parameter or layout)"
+
+private partial def resolveExpr (lib : Library) (vars : List (String × Key))
+    (k : Key) : Node → E Expr
   | .call name xs => do
-    if locals.contains name then
+    if let some ty := vars.lookup name then
       unless xs.isEmpty do throw "cannot apply a field"
+      expectKey ty k
       return .ref name
+    if let some f := lib.lookup name then
+      let [x] := xs | throw s!"{name}: expected one linear argument"
+      expectKey f.cod k
+      return .app (.ref name) (← resolveExpr lib vars f.dom x)
     let i := k.root.ctors.idxOf name
     if h : i < k.root.decl.shape.rows.length then
       let fields ← k.fields ⟨i,h⟩
       unless fields.length == xs.length do throw s!"{name}: wrong arity"
-      let args ← (fields.zip xs).mapM fun (a,x) => buildExpr locals a x
+      let args ← (fields.zip xs).mapM fun (a,x) => resolveExpr lib vars a x
       let p := match k.arg with | some a => Expr.ref a.name | none => Expr.univ 0
       return args.foldl Expr.app (.app (.ref name) p)
-    throw s!"expected a {k.label} constructor or bound field, found {name}"
+    throw s!"unknown constructor or field {name} for {k.label}"
+
+-- Partition a checked first-order VM expression at external call slots.
+-- Each cut appends one result to the frame. No substitution of source text
+-- and no changes to the VM or its ordinary constructor representation.
+private structure Cut where
+  callee : Stage
+  argument : YutaRun.Code
+
+private def partitionCalls (start width : Nat) (lib : Library) :
+    YutaRun.Code → StateT (Array Cut) E YutaRun.Code
+  | .app f x => do
+    if let .slot i := f then
+      if start ≤ i then
+        if let some (_,callee) := lib[i-start]? then
+          let argument ← partitionCalls start width lib x
+          let n := (← get).size
+          modify (·.push ⟨callee,argument⟩)
+          return .slot (width+n)
+    return .app (← partitionCalls start width lib f) (← partitionCalls start width lib x)
+  | .slot i => do
+    if i ≥ width || (start ≤ i && i < start + lib.length) then
+      throw "unexpected free function or invalid slot"
+    return .slot i
+  | .absent => pure .absent
+  | _ => throw "expected a first-order expression"
+
+private structure Leaf where
+  code : YutaRun.Code
+  cuts : Array Cut
+
+private def Leaf.run (p : Leaf) (fuel : Nat) (env : List Value) : Execution Value := do
+  let mut g := env
+  for cut in p.cuts do
+    let x ← YutaRun.eval fuel g cut.argument
+    let y ← cut.callee.call (← certify cut.callee.dom fuel x)
+    g := g ++ [y.val]
+  YutaRun.eval fuel g p.code
+
+private structure CheckedRhs where
+  n : Nat
+  g : Ctx n
+  term : Term n
+  expected : Term n
+  plan : {p // Accepted g term expected p}
+
+private def checkedRhs (fuel : Nat) (ctx : Context) (vars : List (String × Key))
+    (out : Key) (expr : Node) : E CheckedRhs := do
+  let rhs ← resolveExpr ctx.functions vars out expr
+  let g ← vars.foldlM (fun g (x,k) => g.add x YutaRun.Binary.lin k.expr) ctx.base
+  let t ← lower [] g.names g.n rhs
+  let a ← lower [] g.names g.n out.expr
+  let p ← (YutaCheck.certify fuel g.ctx t a).mapError reprStr
+  return ⟨g.n,g.ctx,t,a,p⟩
+
+private def CheckedRhs.emit (ctx : Context) (rhs : CheckedRhs) : E Leaf := do
+  let some c := YutaRun.emit rhs.plan.val | throw "no runtime projection"
+  let (code,cuts) ← partitionCalls (rhs.n - ctx.base.n) rhs.n ctx.functions c #[]
+  return ⟨code,cuts⟩
 
 private def emitLeaf (fuel : Nat) (base : Scope) (vars : List (String × Key))
     (out : Key) (expr : Node) : E YutaRun.Code := do
-  let g ← vars.foldlM (fun g (x,k) => g.add x YutaRun.Binary.lin k.expr) base
-  let _ ← (YutaCheck.context fuel g.ctx).mapError reprStr
-  let t ← lower [] g.names g.n (← buildExpr (vars.map Prod.fst) out expr)
-  let a ← lower [] g.names g.n out.expr
-  let p ← (YutaCheck.certify fuel g.ctx t a).mapError reprStr
-  let some c := YutaRun.emit p.val | throw "no runtime projection"
-  return c
+  let rhs ← checkedRhs fuel ⟨base,[]⟩ vars out expr
+  return (← rhs.emit ⟨base,[]⟩).code
 
 -- Check alternative right-hand sides in isolation. Pattern coverage and
 -- binding agreement are still checked by compileProject on a representative.
@@ -570,32 +643,39 @@ def checkResult (fuel : Nat) (fs : List Family) (vars : List (String × Key))
   let _ ← emitLeaf fuel (← makeScope fuel fs) vars out expr
   return ()
 
+-- Under the current unary surface grammar a body is an open construction.
+-- Every result retains its actual checked term and plan. A split's routes
+-- determine BOTH the branch context and the runtime argument order.
+private inductive BodyTerm where
+  | result (whole : Bool) (rhs : CheckedRhs)
+  | bindField (next : BodyTerm)
+  | elim (k : Key) (routes : Tag k.root.decl → List Bool)
+      (arms : Tag k.root.decl → BodyTerm)
+
 private structure Clause where
   pats : List Node
   bound : List (String × Key)
   body : Node
 
-private abbrev Decision := Value → List Value → List Value → E Value
+private def buildResult (fuel : Nat) (ctx : Context) (arg : String) (a b : Key)
+    (vars : List (String × Key)) (whole : Bool) (expr : Node) : E BodyTerm := do
+  let names := vars.map Prod.fst
+  unique "pattern variable" (names.filter (· != "_"))
+  if names.contains arg then throw "field shadows input"
+  if whole && names.any (· != "_") then throw "returning the input requires _ for every field"
+  if !whole && names.contains "_" then throw "cannot discard a linear field"
+  return .result whole (← checkedRhs fuel ctx (if whole then [(arg,a)] else vars) b expr)
 
--- Every column either binds a field in every remaining arm or splits on
--- all its constructors. No fallback arm may swallow a missing branch.
-private def decideCases (fuel : Nat) (base : Scope) (arg : String) (a b : Key) :
-    Nat → List Key → List Clause → E Decision
-  | 0,_,_ => .error "pattern budget exhausted"
-  | _+1,[],cs => do
+-- A recursive step changes the field's type to the result type. Nested
+-- pattern splits are inspections, never further recursion requests.
+private def buildPatterns (fuel : Nat) (ctx : Context) (d : Definition) (a b : Key)
+    (arms : List Arm) : Nat → Kind → List Key → List Clause → E BodyTerm
+  | 0,_,_,_ => .error "pattern budget exhausted"
+  | _+1,_,[],cs => do
     let [c] := cs | throw "overlapping or missing branches"
     unless c.pats.isEmpty do throw "extra patterns"
-    let vars := c.bound.reverse
-    let names := vars.map Prod.fst
-    unique "pattern variable" (names.filter (· != "_"))
-    if names.contains arg then throw "field shadows input"
-    let whole := occurrences arg c.body > 0
-    if whole && names.any (· != "_") then throw "returning the input requires _ for every field"
-    if !whole && names.contains "_" then throw "cannot discard a linear field"
-    let code ← emitLeaf fuel base (if whole then [(arg,a)] else vars) b c.body
-    return fun original _ bound =>
-      YutaRun.eval fuel ((if whole then [original] else bound) ++ base.values) code
-  | n+1,k::ks,cs => do
+    buildResult fuel ctx d.arg a b c.bound.reverse (occurrences d.arg c.body > 0) c.body
+  | n+1,kind,k::ks,cs => do
     if cs.isEmpty then throw "missing branch"
     let mut binds := []
     let mut splits := []
@@ -604,37 +684,75 @@ private def decideCases (fuel : Nat) (base : Scope) (arg : String) (a b : Key) :
       if k.root.ctors.contains name then
         splits := (name,xs,{c with pats := tail})::splits
       else
-        if !xs.isEmpty || base.names.contains name then throw s!"unexpected pattern {name}"
+        if !xs.isEmpty || ctx.base.names.contains name then throw s!"unexpected pattern {name}"
         binds := {c with pats := tail, bound := (name,k)::c.bound}::binds
     if splits.isEmpty then
-      let next ← decideCases fuel base arg a b n ks binds
-      return fun original todo bound => do
-        let v::vs := todo | throw "missing field"
-        next original vs (v::bound)
+      return .bindField (← buildPatterns fuel ctx d a b arms n .inspect ks binds)
     unless binds.isEmpty do throw "mixed variable and constructor patterns"
-    let choices ← collect (n := k.root.decl.shape.rows.length) (B := fun _ => Decision) fun j => do
+    let routes := fun j => (row k.root.decl j).map fun f => kind == .fold && f == .child
+    let choices ← collect (n := k.root.decl.shape.rows.length) (B := fun _ => BodyTerm) fun j => do
       let some name := k.root.ctors[j.val]? | throw "unknown tag"
       let fields ← k.fields j
+      unless fields.length == (routes j).length do throw "invalid field layout"
+      let types := ((routes j).zip fields).map fun (down,t) => if down then b else t
       let mut sub := []
       for (x,xs,c) in splits do
         if name == x then
           unless xs.length == fields.length do throw s!"{name}: wrong pattern arity"
           sub := {c with pats := xs ++ c.pats}::sub
       if sub.isEmpty then throw s!"missing branch {name}"
-      (decideCases fuel base arg a b n (fields ++ ks) sub).mapError fun e => s!"{name}: {e}"
-    return fun original todo bound => do
-      let v::vs := todo | throw "missing scrutinee"
-      let (j,xs) ← unpack k.root.decl v
-      choices j original (xs ++ vs) bound
+      (buildPatterns fuel ctx d a b arms n .inspect (types ++ ks) sub).mapError fun e =>
+        if kind == .fold then diagnostic d.fn arms name e else s!"{name}: {e}"
+    return .elim k routes choices
 
-private def caseStage (fuel : Nat) (fs : List Family) (arg : String) (a b : Key)
-    (arms : List Arm) : E Stage := do
-  let base ← makeScope fuel fs
-  let cs ← arms.mapM fun arm => do
-    unless a.root.ctors.contains arm.name do throw s!"unknown branch {arm.name}"
-    return (⟨[.call arm.name arm.patterns],[],arm.body⟩ : Clause)
-  let tree ← decideCases fuel base arg a b fuel [a] cs
-  return ⟨a,b,1,fun x => do certify b fuel (← tree x.val [x.val] [])⟩
+private def buildTerm (fuel : Nat) (ctx : Context) (d : Definition) (a b : Key) : E BodyTerm := do
+  match d.body with
+  | .calls expr =>
+    return .bindField (.result false (← checkedRhs fuel ctx [(d.arg,a)] b expr))
+  | .branches kind arms =>
+    if kind == .fold then
+      if a.root.envelope.isSome || b.root.envelope.isSome then throw "use case for closed sums"
+      unique "branch" (arms.map (·.name))
+      for arm in arms do
+        if occurrences d.arg arm.body > 0 then throw "original input unavailable in fold"
+        for pat in arm.patterns do
+          let .call x [] := pat | throw "nested patterns require case"
+          if x == "_" || x == d.arg || ctx.base.names.contains x then throw "expected a fresh linear field"
+    let cs ← arms.mapM fun arm => do
+      unless a.root.ctors.contains arm.name do throw s!"unknown branch {arm.name}"
+      return (⟨[.call arm.name arm.patterns],[],arm.body⟩ : Clause)
+    buildPatterns fuel ctx d a b arms fuel kind [a] cs
+
+private abbrev Decision := Nat → Value → List Value → List Value → Execution Value
+
+private def dispatch (k : Key) (routes : Tag k.root.decl → List Bool)
+    (arms : Tag k.root.decl → Decision) : Decision
+  | 0,_,_,_ => throw "structural depth exhausted"
+  | n+1,original,todo,bound => do
+    let v::vs := todo | throw "missing scrutinee"
+    let (j,xs) ← unpack k.root.decl v
+    unless xs.length == (routes j).length do throw "invalid field layout"
+    let ys ← ((routes j).zip xs).mapM fun (down,x) => do
+      if !YutaRun.Meaning.live x then throw "absent field"
+      if down then dispatch k routes arms n x [x] [] else pure x
+    arms j (n+1) original (ys ++ vs) bound
+
+private def BodyTerm.emit (ctx : Context) : BodyTerm → E Decision
+  | .result whole rhs => do
+    let leaf ← rhs.emit ctx
+    return fun fuel original todo bound => do
+      unless todo.isEmpty do throw "unexpected fields"
+      leaf.run fuel ((if whole then [original] else bound) ++ ctx.base.values)
+  | .bindField next => do
+    let go ← next.emit ctx
+    return fun fuel original todo bound => do
+      let v::vs := todo | throw "missing field"
+      go fuel original vs (v::bound)
+  | .elim k routes arms => do
+    let choices ← collect (n := k.root.decl.shape.rows.length) (B := fun _ => Decision)
+      fun j => (arms j).emit ctx
+    return dispatch k routes choices
+
 
 private def display : Nat → Key → Value → E String
   | 0,_,_ => throw "output depth exhausted"
@@ -645,34 +763,46 @@ private def display : Nat → Key → Value → E String
     let args ← ((← k.fields j).zip xs).mapM fun (t,x) => display n t x
     return name ++ "(" ++ String.intercalate ", " args ++ ")"
 
+private partial def references (names : List String) : Node → List String
+  | .call n xs => (if names.contains n then [n] else []) ++ xs.flatMap (references names)
+
+private def buildStage (fuel : Nat) (ctx : Context) (d : Definition) (a b : Key) : E Stage := do
+  let term ← buildTerm fuel ctx d a b
+  let run ← term.emit ctx
+  return ⟨a,b,fun x => do
+    let v ← run fuel x.val [x.val] []
+    liftM (certify b fuel v)⟩
+
 def compileProject (fuel : Nat) (f : File) : E Project := do
   let fs ← declarations f
-  let mut lib := []
-  let mut ps := []
-  for s in f.signatures do
+  let names := f.signatures.map (·.fn)
+  let mut pending ← f.signatures.mapM fun s => do
     let some d := f.definitions.find? (·.fn == s.fn) | throw s!"missing implementation {s.fn}"
     let a ← key f.spec fs s.input
     let b ← key f.spec fs s.output
-    match d.body with
-    | .branches k arms =>
-      let stage ← (do
-        if k = Kind.inspect then return ← caseStage fuel fs d.arg a b arms
-        if a.root.envelope.isSome || b.root.envelope.isSome then throw "use case for closed sums"
+    let deps ← match d.body with
+      | .calls expr => pure (references names expr)
+      | .branches _ arms => do
         for arm in arms do
-          for pat in arm.patterns do
-            let .call x [] := pat | throw "nested patterns require case"
-            if x == "_" || x == d.arg then throw "expected a fresh linear field"
-        let p ← branches fuel (← layout (plain fs) s) s.fn k arms
-        return (⟨a,b,1,fun x => do
-          let v ← YutaRun.Direct.Elim.run p.table fuel x.val
-          certify b fuel v⟩ : Stage)).mapError (fun e => s!"{s.fn}: {e}")
-      lib := (s.fn,stage)::lib
-    | .calls expr =>
-      let deps ← calls d.arg expr
-      for name in deps do
-        unless f.signatures.any (·.fn == name) do throw s!"{s.fn}: unknown function {name}"
-      ps := (⟨s.fn,a,b,deps⟩ : Pending)::ps
-  return ⟨fs,← finish ps.length lib ps⟩
+          unless (arm.patterns.flatMap (references names)).isEmpty do
+            throw s!"{s.fn}: field shadows a function"
+        pure (arms.flatMap fun arm => references names arm.body)
+    return (d,a,b,deps.eraseDups)
+  let mut lib : Library := []
+  let base ← makeScope fuel fs
+  for _ in [:names.length] do
+    if pending.isEmpty then break
+    let (ready,rest) := pending.partition fun (_,_,_,deps) =>
+      deps.all fun name => (lib.lookup name).isSome
+    if ready.isEmpty then throw s!"cyclic dependencies among {pending.map fun p => p.1.fn}"
+    for (d,a,b,deps) in ready do
+      let used ← deps.mapM fun name => do return (name,← lookup lib name)
+      let ctx ← contextFor base used
+      let stage ← (buildStage fuel ctx d a b).mapError fun e =>
+        if e.startsWith (d.fn ++ "/") then e else s!"{d.fn}: {e}"
+      lib := (d.fn,stage)::lib
+    pending := rest
+  return ⟨fs,lib⟩
 
 private def Key.ioLayout (k : Key) (fs : List Family) : Layout :=
   let rest := fs.filter fun x => x.name != k.root.name && some x.name != k.arg.map (·.name)
@@ -697,7 +827,6 @@ private def evaluated {d : Decl} {ds : List Decl} {t : Task d ds} {P : Value →
 
 def invoke (fuel budget : Nat) (p : Project) (fn arg : String) : E String := do
   let s ← lookup p.library fn
-  if s.cost > budget then throw s!"{fn}: call budget exceeded ({s.cost} > {budget})"
   let tree ← (ws *> nodeP <* eof).run arg
   let x ← (show E (Packet s.dom) from do
     if h : s.dom.root.envelope = none then
@@ -713,7 +842,7 @@ def invoke (fuel budget : Nat) (p : Project) (fn arg : String) : E String := do
       let g ← makeScope fuel p.families
       let c ← emitLeaf fuel g [] s.dom tree
       certify s.dom fuel (← YutaRun.eval fuel g.values c)).mapError (fun e => s!"input: {e}")
-  let y ← s.apply x
+  let (y,_) ← s.call x budget
   display fuel s.cod y.val
 
 def process (cmd : String) (f : File) (args : List String)

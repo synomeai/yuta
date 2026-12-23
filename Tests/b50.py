@@ -28,7 +28,7 @@ def test(tmp):
     cli('verify', cases, alt, cp)
     cli('verify', spec, alt, general, reject='uncovered branch')
     cli('verify', cases, alt, proof, reject='wrong proof provider')
-    # The same term is legal as a complete function but cannot yet fill this fold.
+    # Compare a call to the checked join with its inline equivalent.
     def candidate(s):
         path = tmp / 'candidate.yuta'
         path.write_text(s)
@@ -45,7 +45,10 @@ def test(tmp):
     inline = candidate(with_fold)
     cli('check', inline)
     called = with_fold.replace('Node(l, x, r) => Node(r, x, l)', 'Node(l, x, r) => join(Give(l, x, r))')
-    cli('check', candidate(called), reject='unknown constructor or field join')
+    value = 'Node(Node(Empty, On, Node(Empty, Off, Empty)), Off, Empty)'
+    expected = cli('run', inline, 'mirror', value)
+    assert expected == 'Node(Empty, Off, Node(Node(Empty, Off, Empty), On, Empty))'
+    assert cli('run', candidate(called), 'mirror', value) == expected
     outputs = {}
     for a, b in product('lr', repeat=2):
         result = f'Node({a}, x, {b})'

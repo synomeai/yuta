@@ -170,3 +170,58 @@ def corrupt := upgrade.replace "Cons(Data, _) => Err(Unknown, xs)"
 #guard invokeFn corrupt "tryUpgrade" "Cons(Data, Nil)" == some "Cons(V1, Nil)"
 
 end Tests.Rows.Failure
+
+namespace Tests.Rows.Rhs
+open YutaLang.Rows
+
+-- Both operations are forward references. swap and keep have identical
+-- types, so swapping their slots would typecheck but change the answer.
+def src := "Spec Maps {
+  inductive Bit { Off; On; }
+  inductive Flag { Low; High; }
+  inductive Duo { Both(Bit, Bit); }
+  fn reuse pair(linear d: Duo): Duo;
+  fn reuse wrap(linear x: Bit): Duo;
+  fn reuse swap(linear x: Bit): Bit;
+  fn reuse keep(linear x: Bit): Bit;
+}
+Impl Example : Spec.Maps {
+  fn pair(d) { case d { Both(x, y) => Both(swap(x), keep(y)); } }
+  fn wrap(x) { Both(keep(swap(x)), Off) }
+  fn swap(x) { case x { On => Off; Off => On; } }
+  fn keep(x) { x }
+}"
+
+def runWith (s fn arg : String) (budget : Nat) := (parseRows s).bind fun f => do
+  invoke 128 budget (← compileProject 128 f) fn arg
+
+#guard (runWith src "pair" "Both(Off, Off)" 3).toOption == some "Both(On, Off)"
+#guard (runWith src "wrap" "On" 3).toOption == some "Both(Off, Off)"
+#guard (runWith src "pair" "Both(Off, Off)" 2).toOption == none
+#guard rejects (src.replace "keep(y)" "keep(x)")
+#guard rejects (src.replace "keep(y)" "keep")
+#guard rejects (src.replace "keep(y)" "keep(y, Off)")
+#guard rejects (src.replace "keep(y)" "keep(Low)")
+#guard rejects (src.replace "Both(x, y)" "Both(x, wrap)")
+#guard rejects (src.replace "On => Off" "On => swap(On)")
+#guard rejects ((src.replace "On => Off" "On => keep(On)").replace "fn keep(x) { x }" "fn keep(x) { swap(x) }")
+#guard !rejects (src.replace "On => Off" "On => keep(On)")
+#guard (runWith (src.replace "On => Off" "On => keep(On)") "swap" "Off" 1).toOption == some "On"
+
+def count := "Spec Counts {
+  inductive Nat { Z; S(Nat); }
+  fn reuse inc(linear x: Nat): Nat;
+  fn reuse walk(linear x: Nat): Nat;
+}
+Impl Step : Spec.Counts {
+  fn walk(x) { fold x { Z => Z; S(n) => inc(inc(n)); } }
+  fn inc(x) { S(x) }
+}"
+
+#guard (runWith count "walk" "S(S(Z))" 5).toOption == some "S(S(S(S(Z))))"
+#guard (runWith count "walk" "S(S(Z))" 4).toOption == none
+#guard (runWith (count.replace "fold x" "case x") "walk" "S(S(Z))" 3).toOption == some "S(S(S(Z)))"
+#guard rejects (count.replace "inc(inc(n))" "walk(n)")
+#guard rejects (count.replace "inc(inc(n))" "inc(Z)")
+
+end Tests.Rows.Rhs

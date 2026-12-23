@@ -71,7 +71,7 @@ def audit(tmp, strict):
     probe("ring.chain", ["run",file("chain",program(rs,ri)),"relay",arg], want=result)
     branch = "fn relay(req) { case req { Push(q, x) => step(Push(q, x)); Pop(q) => step(Pop(q)); } }"
     probe("ring.branch", ["run",file("branch",program(rs,ri.replace(via,branch))),"relay",arg],
-          want=result,gap="expected a RingTwo.Result constructor or bound field, found step")
+          want=result)
     # No declaration means no type for the helper. Never silently make it public.
     verify("ring.undeclared", (s,ri,h), reject="undeclared function relay")
     verify("ring.public-no-law", (rs,ri,h), reject="unresolved operation relay")
@@ -111,9 +111,8 @@ def audit(tmp, strict):
             expr = "join(Give(l, x, r))" if use else "Node(r, x, l)"
             src = tree.rstrip()[:-1] + "fn turn(t) { " + op + " t { Empty => Empty; Node(l, x, r) => " + expr + "; } } }"
             label = "tree."+op+(".call" if use else ".inline")
-            problem = "unknown constructor or field join" if op == "fold" else "constructor or bound field, found join"
             probe(label, ["run",file(label,src),"turn","Node(Node(Empty, On, Empty), Off, Empty)"],
-                  want="Node(Empty, Off, Node(Empty, On, Empty))",gap=problem if use else None)
+                  want="Node(Empty, Off, Node(Empty, On, Empty))")
 
     # The callee works standalone and nested in an ordinary call chain.
     seq = (ROOT / "Examples/Data/List.yuta").read_text()
@@ -121,8 +120,7 @@ def audit(tmp, strict):
     probe("list.chain", ["run",file("list",seq),"swapBack",value],want=value)
     called = seq.replace("Cons(y, Cons(x, rest))", "mark(Cons(x, Cons(y, rest)))")
     probe("list.branch", ["run",file("branchList",called),"swapFirst",value],
-          want="Cons(On, Cons(On, Cons(On, Cons(Off, Nil))))",
-          gap="constructor or bound field, found mark")
+          want="Cons(On, Cons(On, Cons(On, Cons(Off, Nil))))")
     # No recursive position here: isolate the proof route from induction.
     bs = """Spec Bits {
   inductive Bit { Off; On; }

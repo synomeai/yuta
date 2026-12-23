@@ -121,7 +121,8 @@ def probes(tmp):
     Impl Unary : Spec.Plus {
       fn add(n, m) { fold n { Zero => m; Succ(k) => Succ(k); } }
     }""", 'expected: )')
-    bad(arith.replace('Succ(Succ(doubled))', 'increment(increment(doubled))'), 'unknown constructor or field increment')
+    path.write_text(arith.replace('Succ(Succ(doubled))', 'increment(increment(doubled))'))
+    assert cli('run', path, 'twice', 'Succ(Zero)') == 'Succ(Succ(Zero))'
     bad(file('Tree').read_text().replace('Node(r, x, l)', 'Node(r, x, r)'), linear)
     count = """Spec Measure {
       inductive Nat { Zero; Succ(Nat); }
