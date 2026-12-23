@@ -373,3 +373,7 @@ root = "research.B62.Bench"
 [[lean_exe]]
 name = "threadtests"
 root = "Tests.B62"
+
+[[lean_lib]]
+name = "SequenceStudy"
+roots = ["research.B62Lib.Library"]

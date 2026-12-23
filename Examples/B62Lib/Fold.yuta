@@ -1,0 +1,31 @@
+Spec Fold {
+  fn Step(index C: U0, index X: U0): U0 =
+    pi many linear c: C. pi once linear acc: X. X;
+  fn Jobs(index C: U0): U1 =
+    pi once index X: U0. pi once reuse op: Step(C,X). pi once linear z: X. X;
+  fn reuse empty(many index C: U0): Jobs(C);
+  fn reuse append(many index C: U0, linear prev: Jobs(C), linear item: C): Jobs(C);
+  fn reuse run(many index C: U0, index X: U0, linear xs: Jobs(C),
+               reuse op: Step(C,X), linear z: X): X;
+  fn ghost start(many index C: U0, index X: U0, index op: Step(C,X), index z:X,
+                 index P: pi index x:X. U0, linear h:P(z)):
+    P(run(C,X,empty(C),op,z));
+  fn ghost extend(many index C: U0, index X: U0, index xs: Jobs(C), index c:C,
+                  index op: Step(C,X), index z:X, index P: pi index x:X. U0,
+                  linear h:P(op(c,run(C,X,xs,op,z)))):
+    P(run(C,X,append(C,xs,c),op,z));
+}
+Impl Functional : Spec.Fold {
+  fn empty(C) {
+    lam once index X: U0. lam once reuse op: Step(C,X). lam once linear z: X. z
+  }
+  fn append(C,prev,item) {
+    lam once index X: U0. lam once reuse op: Step(C,X). lam once linear z: X.
+      op(item,prev(X,op,z))
+  }
+  fn run(C,X,xs,op,z) { xs(X,op,z) }
+}
+Proof Equations : Spec.Fold for Impl.Functional {
+  fn start(C,X,op,z,P,h) { h }
+  fn extend(C,X,xs,c,op,z,P,h) { h }
+}

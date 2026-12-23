@@ -67,8 +67,53 @@ def suite (f : Rows.File) : E Nat := do
     throw "unexpected call budget across reaction"
   return count
 
+-- Test encodings are kept outside the language and the implementation.
+def initial (m : Model) : String :=
+  let label := if m.head then "1" else "0"
+  match m.pages with
+  | [] => "E" ++ label
+  | [a] => s!"O{label}({a})"
+  | [a,b] => if m.head then s!"F1({b},{a})" else s!"F0({a},{b})"
+  | _ => "invalid"
+
+def history (m : Model) (ops : List String) : String :=
+  ops.foldl (fun prev x => if x == "-" then s!"Get({prev})" else s!"Put({prev},{x})") (initial m)
+
+def result (m : Model) : String :=
+  let log := m.events.foldl (fun h e =>
+    if e == "Stored" then s!"Saved({h})"
+    else if e == "Vacant" then s!"Miss({h})"
+    else if e == "Handled(Busy)" then s!"Retried({h})"
+    else if e.startsWith "Busy(" then s!"Refused({h}, {(e.drop 5).toString}"
+    else s!"Read({h}, {(e.drop 6).toString}") "Nil"
+  s!"End({state m}, {log})"
+
+def library (f : Rows.File) (hand : Rows.File) (depth : Nat) : E Nat := do
+  let p ← Rows.compileProject 256 f
+  let (_,ds) ← Thread.compile hand
+  let mut count := 0
+  for retry in [false,true] do
+    let d ← driver ds retry
+    for head in [false,true] do
+      for xs in (List.range 3).flatMap (words pages) do
+        let m : Model := ⟨head,xs,[]⟩
+        for ops in (List.range (depth+1)).flatMap (words ("-"::pages)) do
+          let source := batch (state m :: ops.map fun x => if x == "-" then "Pop" else s!"Push({x})")
+          let after := ops.foldl (update retry) m
+          let standard ← invoke d source
+          let actual ← Rows.invoke 256 65536 p d.name (history m ops)
+          unless standard == batch (state after :: after.events) && actual == result after do
+            throw s!"{source}: {actual} expected {result after} / {standard}"
+          count := count + 1
+  return count
+
 end B62Test
 
-def main : IO Unit := do
+def main (args : List String) : IO Unit := do
   let f ← IO.ofExcept (YutaLang.Rows.parseRows (← IO.FS.readFile "Examples/B62/Ring.yuta"))
+  if let ["library",n] := args then
+    let g ← IO.ofExcept (YutaLang.Rows.parseRows (← IO.FS.readFile "Examples/B62Lib/History.yuta"))
+    let some depth := n.toNat? | throw (IO.userError "expected depth")
+    IO.println s!"{← IO.ofExcept (B62Test.library g f depth)} histories checked against library"
+    return
   IO.println s!"{← IO.ofExcept (B62Test.suite f)} histories checked on both paths"

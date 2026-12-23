@@ -155,9 +155,10 @@ structure Base where
   ctors : List String
   decl : Decl
 
-structure Atom where
-  root : Base
-  arg : Option Base
+-- Preserve the entire layout of an earlier closed declaration. Forgetting
+-- inner fields would accept a different type with the same selector.
+inductive Atom where
+  | mk (root : Base) (arg : Option Base) (rows : Option (List (List Atom)))
 
 structure Family extends Base where
   envelope : Option (List (List Atom)) := none
@@ -203,8 +204,7 @@ def declareIn (fs : List Family) (dt : DataDecl) : E Family := do
   if !dt.params.isEmpty || dt.ctors.all (fun | .call _ xs => xs.all (· == .call dt.name [])) then return ← declare dt
   let rows ← dt.ctors.mapM fun | .call _ xs => xs.mapM fun x => do
     let (r,a) ← resolveType fs x
-    if r.envelope.isSome then throw s!"{dt.name}: nested closed sums are not supported"
-    return (⟨r.toBase,a.map (·.toBase)⟩ : Atom)
+    return (⟨r.toBase,a.map (·.toBase),r.envelope⟩ : Atom)
   let d ← YutaRun.Direct.check ⟨true,rows.map fun xs => xs.map fun _ => .param⟩
   return ⟨⟨dt.name,dt.ctors.map (fun | .call n _ => n),d⟩,some rows⟩
 
@@ -360,7 +360,39 @@ def execute (fuel : Nat) (p : Checked) (arg : String) : E String := do
   let v ← pipeline input p.table fuel
   render l fuel l.result v
 
-deriving instance DecidableEq for Shape, Decl, Base, Atom, Family
+deriving instance DecidableEq for Shape, Decl, Base
+-- Nested families require structural equality down to every field.
+namespace LayoutEq
+mutual
+def atomEq : (a b : Atom) → Decidable (a=b)
+  | .mk x u xs,.mk y v ys => by
+    rw [Atom.mk.injEq]
+    letI := optEq xs ys
+    infer_instance
+def optEq : (a b : Option (List (List Atom))) → Decidable (a=b)
+  | none,none => isTrue rfl
+  | none,some _ | some _,none => isFalse (by intro h; contradiction)
+  | some x,some y => by rw [Option.some.injEq]; exact rowsEq x y
+def rowsEq : (a b : List (List Atom)) → Decidable (a=b)
+  | [],[] => isTrue rfl
+  | [],_::_ | _::_,[] => isFalse (by intro h; contradiction)
+  | x::xs,y::ys => by
+    rw [List.cons.injEq]
+    letI := rowEq x y
+    letI := rowsEq xs ys
+    exact instDecidableAnd
+def rowEq : (a b : List Atom) → Decidable (a=b)
+  | [],[] => isTrue rfl
+  | [],_::_ | _::_,[] => isFalse (by intro h; contradiction)
+  | x::xs,y::ys => by
+    rw [List.cons.injEq]
+    letI := atomEq x y
+    letI := rowEq xs ys
+    exact instDecidableAnd
+end
+end LayoutEq
+instance : DecidableEq Atom := LayoutEq.atomEq
+deriving instance DecidableEq for Family
 
 -- Identity is scoped to a closed Spec. Constructor order is part of the
 -- representation. Positions in a particular VM frame are not.
@@ -380,20 +412,22 @@ def Key.payload (k : Key) (v : Value) : Prop :=
   | some a => Built a.decl (fun _ => False) v
 
 def Atom.asKey (a : Atom) (owner : String) : Key :=
-  ⟨owner,⟨a.root,none⟩,a.arg.map (⟨·,none⟩)⟩
+  match a with | .mk root arg rows => ⟨owner,⟨root,rows⟩,arg.map (⟨·,none⟩)⟩
 
 def Key.Basic (k : Key) := Built k.root.decl k.payload
 
-def Fits (owner : String) : List Atom → List Value → Prop
-  | [],[] => True
-  | a::as',x::xs => (a.asKey owner).Basic x ∧ Fits owner as' xs
-  | _,_ => False
-
-def Key.Valid (k : Key) (v : Value) : Prop :=
-  match k.root.envelope with
-  | none => k.Basic v
-  | some rows => ∃ j xs fields, v = node k.root.decl j xs ∧
-      rows[j.val]? = some fields ∧ xs.length = (row k.root.decl j).length ∧ Fits k.owner fields xs
+mutual
+inductive Key.Valid : Key → Value → Prop where
+  | plain {k : Key} {v} : k.root.envelope = none → k.Basic v → Key.Valid k v
+  | group {k : Key} {v rows fields} {j : Tag k.root.decl} {xs : List Value} :
+      k.root.envelope = some rows → v = node k.root.decl j xs →
+      rows[j.val]? = some fields → xs.length = (row k.root.decl j).length →
+      Fits k.owner fields xs → Key.Valid k v
+inductive Fits : String → List Atom → List Value → Prop where
+  | nil {o} : Fits o [] []
+  | cons {o a ts x xs} : Key.Valid (Atom.asKey a o) x → Fits o ts xs →
+      Fits o (a::ts) (x::xs)
+end
 
 def Packet (k : Key) := {v : Value // k.Valid v}
 
@@ -411,20 +445,20 @@ private def basic (k : Key) (fuel : Nat) (v : Value) : E (PLift (k.Basic v)) := 
     return ⟨accepts_sound sound fuel v h⟩
   throw s!"{k.root.name}: invalid representation or depth exhausted"
 
-private def certifyFields (owner : String) (fuel : Nat) :
+private def certifyFields (owner : String) (go : (k : Key) → (v : Value) → E (PLift (k.Valid v))) :
     (as' : List Atom) → (xs : List Value) → E (PLift (Fits owner as' xs))
-  | [],[] => .ok ⟨trivial⟩
+  | [],[] => .ok ⟨.nil⟩
   | a::ts,x::xs => do
-    let head ← basic (a.asKey owner) fuel x
-    let tail ← certifyFields owner fuel ts xs
-    return ⟨head.down,tail.down⟩
+    let head ← go (a.asKey owner) x
+    let tail ← certifyFields owner go ts xs
+    return ⟨.cons head.down tail.down⟩
   | _,_ => .error "field count mismatch"
 
-def certify (k : Key) (fuel : Nat) (v : Value) : E (Packet k) := do
+private def validateAt (fuel : Nat) (k : Key) (v : Value) : E (PLift (k.Valid v)) := do
   match h : k.root.envelope with
   | none =>
     let b ← basic k fuel v
-    return ⟨v,by rw [Key.Valid,h]; exact b.down⟩
+    return ⟨.plain h b.down⟩
   | some rows =>
     match e : unpack k.root.decl v with
     | .error msg => throw msg
@@ -432,9 +466,14 @@ def certify (k : Key) (fuel : Nat) (v : Value) : E (Packet k) := do
       match f : rows[j.val]? with
       | none => throw "missing field types"
       | some fields =>
-        let ok ← certifyFields k.owner fuel fields xs
+        let n+1 := fuel | throw "nested field depth exhausted"
+        let ok ← certifyFields k.owner (validateAt n) fields xs
         have eq := unpack_sound e
-        return ⟨v,by rw [Key.Valid,h]; exact ⟨j,xs,fields,eq.1,f,eq.2,ok.down⟩⟩
+        return ⟨.group (j := j) h eq.1 f eq.2 ok.down⟩
+termination_by fuel
+
+def certify (k : Key) (fuel : Nat) (v : Value) : E (Packet k) := do
+  return ⟨v,(← validateAt fuel k v).down⟩
 
 -- Charge the branches actually taken. Structural depth and VM depth
 -- remain separate limits. Sharing a callee never resets this counter.
@@ -725,13 +764,12 @@ private def buildTerm (fuel : Nat) (ctx : Context) (d : Definition) (a b : Key) 
     return .bindField (.result false (← checkedRhs fuel ctx [(d.arg,a)] b expr))
   | .branches kind arms =>
     if kind == .fold then
-      if a.root.envelope.isSome || b.root.envelope.isSome then throw "use case for closed sums"
+      if a.root.envelope.isSome then throw "use case for closed sums"
       unique "branch" (arms.map (·.name))
       for arm in arms do
         if occurrences d.arg arm.body > 0 then throw "original input unavailable in fold"
-        for pat in arm.patterns do
-          let .call x [] := pat | throw "nested patterns require case"
-          if x == "_" || x == d.arg || ctx.base.names.contains x then throw "expected a fresh linear field"
+    -- buildPatterns inspects each recursive result at b, never at a.
+    -- Nested inspections do not introduce additional recursive calls.
     let cs ← arms.mapM fun arm => do
       unless a.root.ctors.contains arm.name do throw s!"unknown branch {arm.name}"
       return (⟨[.call arm.name arm.patterns],[],arm.body⟩ : Clause)
@@ -944,7 +982,7 @@ def invoke (fuel budget : Nat) (p : Project) (fn arg : String) : E String := do
       let task ← mkTask l .inspect
       let input ← produce fuel task pay term
       let v ← evaluated input fuel
-      return ⟨v.val,by rw [Key.Valid,h]; exact v.property⟩
+      return ⟨v.val,.plain h v.property⟩
     else
       let g ← makeScope fuel p.families
       let c ← emitLeaf fuel g [] s.dom tree

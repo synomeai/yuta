@@ -1,0 +1,5 @@
+source Respond.yuta
+source Select.yuta
+target Select Impl.Client
+from Choice Impl.Branch
+entry run byte Accepted input

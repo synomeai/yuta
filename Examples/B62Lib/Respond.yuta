@@ -1,0 +1,9 @@
+Spec Choice {
+  fn K(index X: U0): U0 = pi many linear x: X. X;
+  fn Reply: U1 = pi once index X: U0. pi once reuse yes: K(X). pi once reuse no: K(X). K(X);
+  fn reuse respond(many index X: U0, linear reply: Reply,
+                   reuse yes: K(X), reuse no: K(X), linear state: X): X;
+}
+Impl Branch : Spec.Choice {
+  fn respond(X,reply,yes,no,state) { reply(X,yes,no,state) }
+}

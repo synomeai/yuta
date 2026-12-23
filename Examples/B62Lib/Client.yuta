@@ -1,0 +1,13 @@
+Spec Client {
+  fn Both(index A: U0, index B: U0): U0 = sig linear linear fst: A. B;
+  fn reuse run(many index A: U0, linear state: A, linear hist: A,
+               linear first: A, linear second: A): Both(A,Both(A,Both(A,A)));
+}
+Impl SwapIn : Spec.Client {
+  fn run(A,state,hist,first,second) {
+    advance(A,A,Both(A,A),
+      advance(A,A,A,pack(Both(A,A),state,hist),
+        lam once linear s:A. pack(Both(A,A),first,s)),
+      lam once linear s:A. pack(Both(A,A),second,s))
+  }
+}

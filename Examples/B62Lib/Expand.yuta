@@ -1,0 +1,12 @@
+Spec Expand {
+  fn Pair(index A: U0): U0 = sig linear linear x: A. A;
+  fn reuse run(many index A: U0, linear s:A, linear h:A, linear x:A, linear y:A):
+    Pair(Pair(A));
+}
+Impl Grow : Spec.Expand {
+  fn run(A,s,h,x,y) {
+    advance(A,Pair(A),lam index t:Pair(A). A,A,pack(Pair(A),s,h),
+      lam once linear a:A.
+        pack(sig linear linear t:Pair(A). A,pack(Pair(A),a,x),y))
+  }
+}

@@ -126,9 +126,37 @@ def profile : IO Unit := do
     time "listBudget" n 1 p.val fun a => (List.finRange q.env.n).all fun i => decide (Fits (modes q.env.g i) (a.demand i))
     time "budget" n 1 p.val fun a => decide (Budget q.env.g a.demand)
 
+-- Compare the same alternating requests. The input is materialized before
+-- the execution-only timer, using the same typed constructor boundary.
+def library : IO Unit := do
+  let f ← demand (Rows.parseRows (← IO.FS.readFile "Examples/B62Lib/History.yuta"))
+  let g ← demand (Rows.parseRows (← IO.FS.readFile "Examples/B62/Ring.yuta"))
+  IO.println "case,length,repeats,min_ns,median_ns,max_ns"
+  time "compile-library" 1 1 f fun source => (Rows.compileProject 256 source).isOk
+  time "compile-batch" 1 1 g fun source => (Thread.compile source).isOk
+  let p ← demand (Rows.compileProject 256 f)
+  let stage ← demand (Rows.lookup p.library "run")
+  let (_,ds) ← demand (Thread.compile g)
+  let some d := ds.find? (·.name == "run") | throw (IO.userError "no driver")
+  for n in [2,8,16,32,64,128] do
+    let src := (List.range (n/2)).foldl (fun s _ => s!"Get(Put({s},A))") "E0"
+    let arg := "Batch(Empty0" ++ String.join (List.replicate (n/2) ",Push(A),Pop") ++ ")"
+    let tree ← demand (Rows.nodeP.run src)
+    let packet ← demand (Rows.certify stage.dom 256 (← demand (Thread.literal 256 stage.dom tree)))
+    let (state,cs) ← demand (Thread.input d arg)
+    let reps := max 1 (64/n)
+    let (result,_) ← demand (stage.call packet 65536)
+    time "one-result-check" n (max 8 reps) result.val fun v =>
+      (Rows.certify stage.cod 256 v).isOk
+    time "library-run" n reps packet fun x => (stage.call x 65536).isOk
+    time "batch-run" n reps cs fun cmds => (Thread.run d state cmds 65536).isOk
+    time "library-total" n reps src fun x => (Rows.invoke 256 65536 p "run" x).isOk
+    time "batch-total" n reps arg fun x => (Thread.invoke d x).isOk
+
 end Bench
 
 def main (args : List String) : IO Unit := do
   if args == ["compare"] then Bench.compare
   else if args == ["profile"] then Bench.profile
+  else if args == ["library"] then Bench.library
   else Bench.bench "Examples/B62/Ring.yuta"
