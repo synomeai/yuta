@@ -301,3 +301,7 @@ roots = ["research.CompositionBoundary", "research.DataMirror", "research.B50", 
 [[lean_lib]]
 name = "IntegratedReview"
 roots = ["research.B51.Syntax", "research.B51.Conversion", "research.B51.Check", "research.B51.Typing", "research.B51.Run", "research.B51.Usage", "research.B51.Examples", "research.B51.Bridge"]
+
+[[lean_lib]]
+name = "DerivedReview"
+roots = ["research.B52.Schema", "research.B52.Execution", "research.B52.Resource", "research.B52.Bridge", "research.B52.Examples"]
