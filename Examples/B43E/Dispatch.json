@@ -1,0 +1,12 @@
+{
+  "variables": ["cpu0", "cpu1", "running", "queued", "permit", "layout", "reader", "audit"],
+  "factors": [
+    ["equal", "cpu0", "cpu1"],
+    ["allow", ["cpu0", "running", "queued", "permit"], [[0,0,1,0], [1,1,0,1]]],
+    ["equal", "layout", "reader"],
+    ["fixed", "audit", 1]
+  ],
+  "protected": ["cpu0", "cpu1"],
+  "askable": ["cpu0", "cpu1"],
+  "authority": {"cpu0":"agent", "cpu1":"agent"}
+}
