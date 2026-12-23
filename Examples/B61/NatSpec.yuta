@@ -1,0 +1,6 @@
+Spec Natural {
+  inductive Nat { Zero; Succ(Nat); }
+  fn reuse same(linear x: Nat): Nat;
+  law base : same(Zero) = Zero;
+  law step : same(Succ(k)) = Succ(k);
+}

@@ -211,7 +211,7 @@ roots = ["Tests.Link"]
 
 [[lean_lib]]
 name = "YutaLang"
-roots = ["YutaLang.Parser", "YutaLang.Lower", "YutaLang.Resolve", "YutaLang.Open", "YutaLang.Rows", "YutaLang.Equation", "YutaLang.Laws", "YutaLang.Replay", "YutaLang.Symbolic", "YutaLang.LocalProof", "YutaLang.Relation", "YutaLang.Goals", "YutaLang.Draft", "YutaLang.Compare"]
+roots = ["YutaLang.Parser", "YutaLang.Lower", "YutaLang.Resolve", "YutaLang.Open", "YutaLang.Rows", "YutaLang.Equation", "YutaLang.Derivation", "YutaLang.Laws", "YutaLang.Obligations", "YutaLang.Replay", "YutaLang.Symbolic", "YutaLang.LocalProof", "YutaLang.Relation", "YutaLang.Goals", "YutaLang.Draft", "YutaLang.Compare"]
 
 [[lean_exe]]
 name = "yuta4"

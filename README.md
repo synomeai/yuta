@@ -78,11 +78,12 @@ d=Examples/B0
 
 ## 現在の開発目標
 
-[B6.0　yuta だけでリングバッファを作る](docs/b60.md)。容量 2 の一操作を既存の CLI で検査・実行できる。[B6.1b](docs/b61b.md) で通常本体・case・fold から宣言済みの関数を呼べるようになった。[UK1.1 / B6.1c](docs/uk11.md) で内部関数を追加し、公開仕様を保った分割実装を実行できる。[B6.1d](docs/b61d.md) では元の公開仕様と証明をそのまま使い、分割実装を検証できる。
+[B6.0　yuta だけでリングバッファを作る](docs/b60.md)。容量 2 の一操作を既存の CLI で検査・実行できる。[B6.1b](docs/b61b.md) で通常本体・case・fold から宣言済みの関数を呼べるようになった。[UK1.1 / B6.1c](docs/uk11.md) で内部関数を追加し、公開仕様を保った分割実装を実行できる。[B6.1d](docs/b61d.md) では元の公開仕様と証明をそのまま使い、分割実装を検証できる。[B6.1e](docs/b61e.md) から帰納型の構築子等式では Proof を省略できる。自動証明で残った要求は型付き JSON で受け取れる。
 
 ```sh
 lake build yuta
 d=Examples/B60
+.lake/build/bin/yuta verify "$d/Spec.yuta" Examples/B61/Impl.yuta --run step 'Pop(Full1(C, B))'
 .lake/build/bin/yuta verify "$d/Spec.yuta" "$d/Impl.yuta" "$d/Proof.yuta" step 'Pop(Full1(C, B))'
 # Taken(One0(C), B)
 ```

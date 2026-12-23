@@ -1,3 +1,4 @@
+import YutaLang.Obligations
 import YutaLang.Compare
 import YutaLang.Draft
 import YutaLang.LocalProof
@@ -8,7 +9,7 @@ import K10
 import YutaRun.Project
 open Yuta.K10
 
-private def usage := "usage: yuta compare OLD NEW [OPTIONS] | yuta draft SPEC IMPL [OPTIONS] | yuta goals SPEC IMPL [--set ?name TERM | --binding ?name whole|fields]... | yuta compose SPEC IMPL PROOF FIRST SECOND ... | yuta replay SPEC LIB IMPL PROOF [INPUT] | yuta verify SPEC IMPL PROOF [FUNCTION INPUT] | yuta check|run SPEC --impl IMPL [FUNCTION INPUT] | yuta check|build PROJECT.yutap | yuta run PROJECT.yutap BYTE ... | yuta check|build|run FILE.yuta [ARG ...]"
+private def usage := "usage: yuta compare OLD NEW [OPTIONS] | yuta draft SPEC IMPL [OPTIONS] | yuta goals SPEC IMPL [--set ?name TERM | --binding ?name whole|fields]... | yuta compose SPEC IMPL PROOF FIRST SECOND ... | yuta replay SPEC LIB IMPL PROOF [INPUT] | yuta verify SPEC IMPL [--run FUNCTION INPUT | PROOF [FUNCTION INPUT]] | yuta check|run SPEC --impl IMPL [FUNCTION INPUT] | yuta check|build PROJECT.yutap | yuta run PROJECT.yutap BYTE ... | yuta check|build|run FILE.yuta [ARG ...]"
 
 def main (args : List String) : IO UInt32 := do
   if let "compare"::rest := args then return ← YutaLang.Compare.cli rest
@@ -46,14 +47,25 @@ def main (args : List String) : IO UInt32 := do
       IO.eprintln e
       return 1
   if cmd == "verify" then
-    let impl::proof::rest := inputs | IO.eprintln usage; return 2
+    let impl::options := inputs | IO.eprintln usage; return 2
+    let (proof,rest) ← match options with
+      | [] => pure (none,[])
+      | ["--run",name,input] => pure (none,[name,input])
+      | ["--run"] | ["--run",_] => IO.eprintln usage; return 2
+      | path::rest => do
+        unless rest.isEmpty || rest.length == 2 do IO.eprintln usage; return 2
+        pure (some path,rest)
     try
       let spec ← IO.FS.readFile file
       let code ← IO.FS.readFile impl
-      let cert ← IO.FS.readFile proof
-      match YutaLang.Laws.verify spec code cert with
+      let cert ← proof.mapM IO.FS.readFile
+      match YutaLang.Laws.verifyWith spec code cert with
       | .error e => IO.eprintln e; return 1
-      | .ok (f,project) =>
+      | .ok (.openGoals s i pending) =>
+        let (json,status) := YutaLang.Laws.diagnostics s i pending
+        IO.println json.compress
+        return status
+      | .ok (.verified f project) =>
         if rest.isEmpty then
           IO.println s!"verified Spec.{f.spec} Impl.{f.impl}"
           return 0

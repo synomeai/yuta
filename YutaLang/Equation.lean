@@ -40,6 +40,7 @@ where
 -- with the same substitution on input and output. Errors retain spent fuel.
 inductive Stop where
   | need (x : String) (k : Key)
+  | exhausted (message : String)
   | failed (message : String)
 
 abbrev Work := ExceptT Stop (StateM Nat)
@@ -49,7 +50,7 @@ abbrev Env := List (String × Op)
 private abbrev Branch := Nat → Node → List Node → List Node → Work Answer
 
 private def tick : Work Unit := do
-  let n+1 ← get | throw (.failed "unresolved: replay budget exhausted")
+  let n+1 ← get | throw (.exhausted "unresolved: replay budget exhausted")
   set n
 
 -- Resolve names once at construction time against this function's exact
@@ -70,7 +71,7 @@ private def compileExpr (env : Env) : Spine → Result (List Node → Work Node)
 
 private def eliminate (k : Key) (routes : YutaRun.Direct.Tag k.root.decl → List Bool)
     (arms : YutaRun.Direct.Tag k.root.decl → Branch) : Branch
-  | 0,_,_,_ => throw (.failed "unresolved: replay depth exhausted")
+  | 0,_,_,_ => throw (.exhausted "unresolved: replay depth exhausted")
   | n+1,original,todo,bound => do
     tick
     let .call name xs::rest := todo | throw (.failed "missing scrutinee")

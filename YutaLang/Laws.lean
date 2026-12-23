@@ -1,4 +1,4 @@
-import YutaLang.Equation
+import YutaLang.Derivation
 import Std.Data.HashMap.Basic
 
 /-! Replay of universally quantified constructor equations. No generator import. -/
@@ -96,11 +96,6 @@ private def proofP (f : File) : Parser (List Evidence) := do
   sym "}"
   return es.toList
 
-partial def replace (fromTerm toTerm : Node) (t : Node) : Node :=
-  if t == fromTerm then toTerm else
-  match t with
-  | .call x xs => .call x (xs.map (replace fromTerm toTerm))
-
 -- Free pattern variables are universally quantified at their field types.
 partial def variables (names : List String) (k : Key) :
     Node → E (List (String × Key))
@@ -125,13 +120,6 @@ private partial def checkRhs (vars : List (String × Key)) (k : Key) : Node → 
       unless types.length == xs.length do throw s!"wrong arity for {x}"
       for (ty,t) in types.zip xs do checkRhs vars ty t
     else throw s!"unknown field or incorrect constructor {x}"
-
-structure Goal where
-  law : String
-  fn : String
-  input : Node
-  output : Node
-  vars : List String
 
 def goals (s : Contract) : E (List Goal) := do
   let fs ← s.types.foldlM (fun fs dt => do return fs ++ [← declareIn fs dt]) []
@@ -270,38 +258,13 @@ def processImpl (cmd spec impl : String) (args : List String) : E String := do
   let result ← Rows.process cmd f args
   return if cmd == "check" then result ++ " (laws unverified)" else result
 
--- Only split a variable that the checked eliminator actually observed.
--- Every split decreases the number of remaining quantified variables.
 def discharge (op : Equation.Op) (whole : Bool) (g : Goal) : E Unit := do
-  let (_,_) ← visit (g.vars.length+1) g 65536 4096
-where
-  visit : Nat → Goal → Nat → Nat → E (Nat × Nat)
-    | 0,_,_,_ => throw "unresolved: no progress in replay"
-    | n+1,item,budget,left => do
-      let (answer,remaining) := (op item.input).run budget
-      match answer with
-      | .ok (out,mode) =>
-        unless mode == whole do throw "wrong evidence for linear binding"
-        unless out == item.output do throw "symbolic result violates law"
-        return (remaining,left)
-      | .error (.failed msg) => throw msg
-      | .error (.need x k) =>
-        unless item.vars.contains x do throw s!"unexpected symbol {x}"
-        unless !k.root.ctors.isEmpty && k.root.decl.shape.rows.all List.isEmpty do
-          throw s!"unresolved: need constructor or induction for {x} : {k.label}"
-        unless k.root.ctors.length ≤ left do throw "unresolved: replay split budget exhausted"
-        k.root.ctors.foldlM (fun (fuel,slots) name => do
-          let sub := replace (.call x []) (.call name [])
-          let part := {item with input := sub item.input, output := sub item.output,
-                                 vars := item.vars.erase x}
-          visit n part fuel slots) (remaining,left-k.root.ctors.length)
+  let _ ← Derivation.requireMode (← Derivation.derive op g) whole
+  return ()
 
-def verify (spec impl proof : String) : E (File × Project) := do
-  let s ← readSpec spec
-  let gs ← goals s
-  let f ← (ws *> implP s <* eof).run impl
+private def alignSteps (s : Contract) (f : File) (gs : List Goal)
+    (proof : String) : E (List (Goal × Step)) := do
   let es ← (ws *> proofP f <* eof).run proof
-  let (project,ops) ← interpretProject 256 f Equation.derive
   let names := (s.types.flatMap fun t => t.name :: t.ctors.map fun | .call c _ => c)
     ++ s.sigs.map (·.fn)
   let proofs ← pairBy "proof must cover every law" s.laws es (·.name) (·.law)
@@ -317,6 +280,29 @@ def verify (spec impl proof : String) : E (File × Project) := do
     let matches' ← pairBy s!"{law.name}: proof has the wrong instantiation" sub e.steps
       (fun g => shape names g.input) (fun st => shape names st.input)
     steps := matches' ++ steps
+  return steps
+
+structure Requirement where
+  source : Derivation.Pending
+  dom : Key
+  cod : Key
+  context : List (String × Key)
+
+-- Unfinished verification cannot expose the executable project.
+inductive Outcome where
+  | verified (file : File) (project : Project)
+  | openGoals (spec impl : String) (pending : List Requirement)
+
+def verifyWith (spec impl : String) (proof : Option String) : E Outcome := do
+  let s ← readSpec spec
+  let gs ← goals s
+  let f ← (ws *> implP s <* eof).run impl
+  let steps ← match proof with
+    | some text => do pure ((← alignSteps s f gs text).map fun (g,e) => (g,some e.whole))
+    | none => pure (gs.map fun g => (g,none))
+  let (project,ops) ← interpretProject 256 f Equation.derive
+  let names := project.families.flatMap Family.names ++ f.exports
+  let mut pending := []
   -- The public partition is an obligation in its own right. A total
   -- implementation must never compensate for an omitted or overlapping law.
   for sig in s.sigs do
@@ -324,8 +310,27 @@ def verify (spec impl proof : String) : E (File × Project) := do
     (coverage s sig (obligations.map Prod.fst) project.families).mapError fun e =>
       s!"{sig.fn}: invalid law coverage: {e}"
     let some op := ops.lookup sig.fn | throw s!"missing operation {sig.fn}"
-    for (g,step) in obligations do
-      (discharge op step.whole g).mapError fun e => s!"{g.law}: {e}"
-  return (f,project)
+    for (g,mode) in obligations do
+      match mode with
+      | some b => (discharge op b g).mapError fun e => s!"{g.law}: {e}"
+      | none =>
+        let r ← Derivation.derive op g
+        match Derivation.infer r with
+        | .inl _ => pure ()
+        | .inr problems =>
+          let dom ← key s.owner project.families sig.input
+          let cod ← key s.owner project.families sig.output
+          for h in problems.val do
+            let ctx ← variables names dom h.goal.input
+            checkRhs ctx cod h.goal.output
+            pending := (⟨h,dom,cod,ctx⟩ : Requirement)::pending
+  if pending.isEmpty then return .verified f project
+  return .openGoals f.spec f.impl pending.reverse
+
+def verify (spec impl proof : String) : E (File × Project) := do
+  let .verified f p ← verifyWith spec impl (some proof) | throw "unresolved explicit proof"
+  return (f,p)
+
+def verifyAuto (spec impl : String) : E Outcome := verifyWith spec impl none
 
 end YutaLang.Laws

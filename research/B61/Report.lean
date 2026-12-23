@@ -1,40 +1,11 @@
 import research.B61.Auto
-import YutaLang.Symbolic
+import YutaLang.Obligations
 import Lean.Data.Json
 
 namespace B61.Auto
-open YutaLang YutaLang.Rows YutaLang.Laws YutaLang.Symbolic
+open YutaLang YutaLang.Derivation YutaLang.Rows YutaLang.Laws YutaLang.Symbolic
 open Std.Internal.Parsec Std.Internal.Parsec.String
 open Lean (Json toJson)
-
--- Diagnostic export only. Keep nominal keys until the last presentation step.
-structure Requirement where
-  source : Pending
-  dom : Key
-  cod : Key
-  context : List (String × Key)
-
-def Requirement.json (r : Requirement) : Json :=
-  let g := r.source.goal
-  Json.mkObj [
-    ("operation",toJson g.fn),("law",toJson g.law),
-    ("reason",toJson r.source.reason),("domain",toJson r.dom.label),
-    ("codomain",toJson r.cod.label),("input",toJson (showNode g.input)),
-    ("expected",toJson (showNode g.output)),
-    ("actual",toJson (r.source.actual.map showNode)),
-    ("variables",Json.mkObj (r.context.map fun (x,k) => (x,toJson k.label)))]
-
--- Diagnostic fallback only. Use the actual executable on a complete,
--- bounded product. Never treat a successful sample as a complete proof.
-def finite (r : Requirement) (limit : Nat) : Option (List Goal) := do
-  guard (r.source.reason == "symbolic mismatch")
-  let mut xs := [r.source.goal]
-  for (x,k) in r.context do
-    guard (!k.root.ctors.isEmpty && k.root.decl.shape.rows.all List.isEmpty)
-    guard (xs.length * k.root.ctors.length ≤ limit)
-    xs := xs.flatMap fun g => k.root.ctors.map (Check.specialize g x)
-  guard (xs.all (·.vars.isEmpty))
-  return xs
 
 def observe (p : Project) (g : Goal) : E Node := do
   let text ← invoke 256 65536 p g.fn (showNode g.input)
@@ -60,7 +31,7 @@ def analyze (spec impl : String) : E Json := do
     let dom ← key s.owner p.families sig.input
     let cod ← key s.owner p.families sig.output
     for g in sub do
-      let (r,_) ← (visit op (g.vars.length+1) g).run (65536,4096)
+      let r ← derive op g
       splits := splits + r.log.splits
       leaves := leaves + r.log.modes.length
       if r.log.pending.isEmpty then
@@ -73,14 +44,14 @@ def analyze (spec impl : String) : E Json := do
       for h in r.log.pending do
         let ctx ← variables names dom h.goal.input
         let r : Requirement := ⟨h,dom,cod,ctx⟩
-        if let some xs := finite r (64-trials) then
-          for part in xs do
+        if let some xs := r.enumerate (64-trials) then
+          for (part,_) in xs do
             trials := trials + 1
             match observe p part with
-            | .error e => pending := ⟨⟨part,"execution unavailable: " ++ e,none⟩,dom,cod,[]⟩::pending
+            | .error e => pending := ⟨⟨part,.budget ("execution unavailable: " ++ e),none⟩,dom,cod,[]⟩::pending
             | .ok v =>
               unless v == part.output do
-                pending := ⟨⟨part,"ground mismatch",some v⟩,dom,cod,[]⟩::pending
+                pending := ⟨⟨part,.mismatch,some v⟩,dom,cod,[]⟩::pending
         else pending := r :: pending
   let mut proof : Option String := none
   if pending.isEmpty && mixed.isEmpty && trials == 0 then

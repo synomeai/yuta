@@ -1,6 +1,6 @@
 import YutaLang.Laws
 
--- External acceptance test only. The product is loaded from three .yuta files.
+-- External acceptance test only. Both paths use the same sources, only one takes a Proof.
 -- Reference state: FIFO contents in logical order, plus the physical read index.
 namespace B60
 def pages := ["A","B","C"]
@@ -15,8 +15,7 @@ def compare (p : YutaLang.Rows.Project) (req want : String) : Except String Unit
   let got ← YutaLang.Rows.invoke 256 65536 p "step" req
   unless got == want do throw s!"{req} returned {got}, expected {want}"
 
-def test (spec impl proof : String) : Except String Nat := do
-  let (_,p) ← YutaLang.Laws.verify spec impl proof
+def transitions (p : YutaLang.Rows.Project) : Except String Nat := do
   let mut count := 0
   let words := [[]] ++ pages.map (fun x => [x]) ++
     pages.flatMap (fun x => pages.map fun y => [x,y])
@@ -34,6 +33,13 @@ def test (spec impl proof : String) : Except String Nat := do
       compare p s!"Pop({q})" expected
       count := count + 1
   unless count == 104 do throw "incomplete coverage"
+  return count
+
+def test (spec impl proof : String) : Except String Nat := do
+  let (_,p) ← YutaLang.Laws.verify spec impl proof
+  let .verified _ auto ← YutaLang.Laws.verifyAuto spec impl | throw "unresolved automatic verification"
+  let count ← transitions p
+  unless (← transitions auto) == count do throw "coverage differs"
   let reversed := impl.replace "Taken(One0(a), b)" "Taken(One0(b), a)"
   let duplicated := impl.replace "Busy(Full0(a, b), x)" "Busy(Full0(a, b), b)"
   let missing := proof.replace "fn take1 { fields Pop(Full1(a, b)); }" ""
@@ -48,5 +54,5 @@ def main : IO Unit := do
   for dir in ["B60","B61"] do
     let impl ← IO.FS.readFile ("Examples/" ++ dir ++ "/Impl.yuta")
     match B60.test (← read "Spec") impl (← read "Proof") with
-    | .ok n => IO.println s!"{dir} passed {n} transitions and 3 negative checks"
+    | .ok n => IO.println s!"{dir} passed {n} transitions per proof mode and 3 negative checks"
     | .error e => throw (IO.userError e)
