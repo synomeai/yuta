@@ -24,6 +24,8 @@ theorem grade_one (k : Key) (p : Routes) (c : Tag k.decl → YutaCore.Q)
   · contradiction
 
 -- Erased positions keep a slot, but never get the logical child.
+namespace Eval
+variable (save : Code → List Value → List Value)
 mutual
 def run : Nat → List Value → Code → E Value
   | 0,_,_ => .error "fuel"
@@ -33,7 +35,7 @@ def run : Nat → List Value → Code → E Value
       | some v => return v
       | none => throw "scope"
     | .skip => return .skip
-    | .lam b => return .closure b g
+    | .lam b => return .closure b (save b g)
     | .app f x => call n (← run n g f) (← run n g x)
     | .pair x y => return .pair (← run n g x) (← run n g y)
     | .split t b =>
@@ -60,6 +62,11 @@ def visit : Nat → (k : Key) → Routes → (Tag k.decl → Code) → List Valu
     else throw "foreign family"
   | _,_,_,_,_,_ => .error "fold or fuel"
 end
+end Eval
+
+abbrev run := Eval.run (fun _ g => g)
+abbrev call := Eval.call (fun _ g => g)
+abbrev visit := Eval.visit (fun _ g => g)
 
 def quoteData : Nat → Value → E (Term 0)
   | n+1,.node k j xs => do

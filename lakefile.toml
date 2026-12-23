@@ -309,3 +309,7 @@ roots = ["research.B52.Schema", "research.B52.Execution", "research.B52.Resource
 [[lean_lib]]
 name = "UnifiedReview"
 roots = ["research.B53.Syntax", "research.B53.Conversion", "research.B53.Typing", "research.B53.Check", "research.B53.Run", "research.B53.Examples", "research.B53.Bridge"]
+
+[[lean_lib]]
+name = "PlanReview"
+roots = ["research.B53.Capture", "research.B53.Thread", "research.B53.Certificate", "research.B53.Extension", "research.B53.Replay"]
