@@ -17,20 +17,6 @@ structure Task where
   rules : List Goal
   goal : Obligation
 
-def coverage (s : Contract) (sig : Signature) (gs : List Goal)
-    (fs : List Rows.Family) : E Unit := do
-  -- Check the proposed partition independently of the path proofs.
-  -- Reconstructing each input checks coverage, overlap and linearity.
-  let arms := gs.map fun g =>
-    let .call x xs := g.input
-    (⟨x,xs,g.input⟩ : Arm)
-  let avoid := fs.flatMap Family.names ++ [sig.fn] ++ gs.flatMap (·.vars)
-  let some arg := (List.range (avoid.length+1)).map (fun i => s!"cover{i}") |>.find?
-    (fun x => !avoid.contains x) | throw "no fresh binder"
-  let _ ← compileProject 256 ⟨s.owner,"Coverage",s.types,[{sig with output := sig.input}],
-    [⟨sig.fn,arg,.branches .inspect arms⟩],[]⟩
-  return ()
-
 def prepare (target spec impl proof : String) : E Task := do
   let (lib,project) ← Laws.verify spec impl proof
   let rules ← goals (← readSpec spec)

@@ -26,7 +26,7 @@ def test(tmp):
     cli('check', src)
     cli('verify', spec, impl, proof)
     cli('verify', cases, alt, cp)
-    cli('verify', spec, alt, general, reject='uncovered branch')
+    cli('verify', spec, alt, general)
     cli('verify', cases, alt, proof, reject='wrong proof provider')
     # Compare a call to the checked join with its inline equivalent.
     def candidate(s):

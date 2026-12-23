@@ -4,35 +4,7 @@ namespace B61
 open YutaLang.Rows
 abbrev Result := Except String
 
--- Recover the first-order spine from the accepted kernel term, not Node
--- text. Only constructors have an initial index application in this grammar.
-inductive Spine where
-  | field (i : Nat)
-  | ctor (name : String) (fields : List Spine)
-  | call (name : String) (arg : Spine)
-  deriving Inhabited
-
-def decode (c : Construction) (r : CheckedRhs) (size : Nat) : Result Spine := do
-  unless r.n == size + c.slots.length do throw "frame mismatch"
-  go (spineSize r.term + 1) r.term []
-where
-  spineSize : YutaCore.Term r.n → Nat
-    | .app f x => 1 + spineSize f + spineSize x
-    | _ => 1
-  go : Nat → YutaCore.Term r.n → List (YutaCore.Term r.n) → Result Spine
-    | 0,_,_ => throw "spine depth"
-    | n+1,.app f x,xs => go n f (x::xs)
-    | n+1,.var i,xs => do
-      if i.val < size then
-        unless xs.isEmpty do throw "applied field"
-        return .field i.val
-      let some name := c.slots[i.val-size]? | throw "unknown slot"
-      if c.dependencies.contains name then
-        let [x] := xs | throw "call arity"
-        return .call name (← go n x [])
-      let _::args := xs | throw "missing constructor index"
-      return .ctor name (← args.mapM fun x => go n x [])
-    | _,_,_ => throw "outside the first-order grammar"
+export YutaLang.Equation (Spine decode)
 
 def safe : BodyTerm → Prop
   | .result _ r => YutaCore.HasType r.g r.term r.expected ∧

@@ -1,4 +1,4 @@
-import YutaLang.Rows
+import YutaLang.Equation
 import Std.Data.HashMap.Basic
 
 /-! Replay of universally quantified constructor equations. No generator import. -/
@@ -247,6 +247,20 @@ def replay (g : Goal) (arg : String) (whole : Bool) (arm : Arm) : E Unit := do
   unless (arm.body != body) == whole do throw "wrong evidence for linear binding"
   unless body == g.output do throw "symbolic result violates law"
 
+def coverage (s : Contract) (sig : Signature) (gs : List Goal)
+    (fs : List Rows.Family) : E Unit := do
+  -- Check the proposed partition independently of the path proofs.
+  -- Reconstructing each input checks coverage, overlap and linearity.
+  let arms := gs.map fun g =>
+    let .call x xs := g.input
+    (⟨x,xs,g.input⟩ : Arm)
+  let avoid := fs.flatMap Family.names ++ [sig.fn] ++ gs.flatMap (·.vars)
+  let some arg := (List.range (avoid.length+1)).map (fun i => s!"cover{i}") |>.find?
+    (fun x => !avoid.contains x) | throw "no fresh binder"
+  let _ ← compileProject 256 ⟨s.owner,"Coverage",s.types,[{sig with output := sig.input}],
+    [⟨sig.fn,arg,.branches .inspect arms⟩],[]⟩
+  return ()
+
 -- Typecheck a split implementation while its proof is still pending.
 -- A successful result never creates a proof or a verified library.
 def processImpl (cmd spec impl : String) (args : List String) : E String := do
@@ -256,12 +270,38 @@ def processImpl (cmd spec impl : String) (args : List String) : E String := do
   let result ← Rows.process cmd f args
   return if cmd == "check" then result ++ " (laws unverified)" else result
 
+-- Only split a variable that the checked eliminator actually observed.
+-- Every split decreases the number of remaining quantified variables.
+def discharge (op : Equation.Op) (whole : Bool) (g : Goal) : E Unit := do
+  let (_,_) ← visit (g.vars.length+1) g 65536 4096
+where
+  visit : Nat → Goal → Nat → Nat → E (Nat × Nat)
+    | 0,_,_,_ => throw "unresolved: no progress in replay"
+    | n+1,item,budget,left => do
+      let (answer,remaining) := (op item.input).run budget
+      match answer with
+      | .ok (out,mode) =>
+        unless mode == whole do throw "wrong evidence for linear binding"
+        unless out == item.output do throw "symbolic result violates law"
+        return (remaining,left)
+      | .error (.failed msg) => throw msg
+      | .error (.need x k) =>
+        unless item.vars.contains x do throw s!"unexpected symbol {x}"
+        unless !k.root.ctors.isEmpty && k.root.decl.shape.rows.all List.isEmpty do
+          throw s!"unresolved: need constructor or induction for {x} : {k.label}"
+        unless k.root.ctors.length ≤ left do throw "unresolved: replay split budget exhausted"
+        k.root.ctors.foldlM (fun (fuel,slots) name => do
+          let sub := replace (.call x []) (.call name [])
+          let part := {item with input := sub item.input, output := sub item.output,
+                                 vars := item.vars.erase x}
+          visit n part fuel slots) (remaining,left-k.root.ctors.length)
+
 def verify (spec impl proof : String) : E (File × Project) := do
   let s ← readSpec spec
   let gs ← goals s
   let f ← (ws *> implP s <* eof).run impl
   let es ← (ws *> proofP f <* eof).run proof
-  let project ← compileProject 256 f
+  let (project,ops) ← interpretProject 256 f Equation.derive
   let names := (s.types.flatMap fun t => t.name :: t.ctors.map fun | .call c _ => c)
     ++ s.sigs.map (·.fn)
   let proofs ← pairBy "proof must cover every law" s.laws es (·.name) (·.law)
@@ -277,12 +317,15 @@ def verify (spec impl proof : String) : E (File × Project) := do
     let matches' ← pairBy s!"{law.name}: proof has the wrong instantiation" sub e.steps
       (fun g => shape names g.input) (fun st => shape names st.input)
     steps := matches' ++ steps
-  for d in f.definitions do
-    unless f.exports.contains d.fn do continue
-    let .branches .inspect arms := d.body | throw "equation proofs require case"
-    let obligations := steps.filter (·.1.fn == d.fn)
-    for (arm,_,g,step) in ← align names d.arg arms obligations do
-      (replay g d.arg step.whole arm).mapError fun e => s!"{g.law}: {e}"
+  -- The public partition is an obligation in its own right. A total
+  -- implementation must never compensate for an omitted or overlapping law.
+  for sig in s.sigs do
+    let obligations := steps.filter (·.1.fn == sig.fn)
+    (coverage s sig (obligations.map Prod.fst) project.families).mapError fun e =>
+      s!"{sig.fn}: invalid law coverage: {e}"
+    let some op := ops.lookup sig.fn | throw s!"missing operation {sig.fn}"
+    for (g,step) in obligations do
+      (discharge op step.whole g).mapError fun e => s!"{g.law}: {e}"
   return (f,project)
 
 end YutaLang.Laws

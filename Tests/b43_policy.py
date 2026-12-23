@@ -16,8 +16,7 @@ def reject(*args, reason):
 
 
 def native(d):
-    # Both arms satisfy the original symbolic identity. Splitting its variable
-    # changes the proof obligations expected by verify, not the function.
+    # Keep the proof symbolic. Replay must check both arms internally.
     identity = ROOT/"Examples/B32/Identity.yuta"
     split = d/"Split.yuta"
     proof = d/"Proof.yuta"
@@ -32,7 +31,10 @@ def native(d):
     run(VM,"check",raw)
     for v in ("One(A)","One(B)"):
         assert run(VM,"run",raw,v)==v
-    reject(VM,"verify",identity,split,proof,reason="uncovered branch")
+    run(VM,"verify",identity,split,proof)
+    provider("One(A) => One(A); One(B) => One(A);")
+    reject(VM,"verify",identity,split,proof,reason="symbolic result violates law")
+    provider("One(A) => One(A); One(B) => One(B);")
     proof.write_text(proof.read_text().replace("fields One(v);","fields One(A); fields One(B);"))
     reject(VM,"verify",identity,split,proof,reason="incomplete proof")
 
@@ -67,7 +69,7 @@ def native(d):
                          ("apply right(9);" if len(steps)==2 else "")+" discharge(first, preserve); } }")
         answers.append(run(VM,"replay",spec,base/"Cells",split,proof,"Quad(High, Low, High, Low)"))
     assert answers == ["Quad(Low, High, High, Low)","Quad(Low, High, Low, High)"]
-    print("native: split identity and double flip rejected; partial order accepts",answers)
+    print("native: split identity accepted, broken arm and double flip rejected; partial order accepts",answers)
 
 
 def stateful(d):

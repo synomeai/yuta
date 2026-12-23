@@ -216,7 +216,7 @@ def intermediate (t : Task) (state : State) : E String := do
   let s ← Laws.readSpec src
   let [sig] := s.sigs | throw "missing intermediate operation"
   let gs ← Laws.goals s
-  (coverage s sig gs t.project.families).mapError fun e =>
+  (Laws.coverage s sig gs t.project.families).mapError fun e =>
     s!"not a total disjoint equation partition: {e}; inspect alternatives with need"
   return src
 

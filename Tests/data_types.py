@@ -100,7 +100,7 @@ def probes(tmp):
             path.write_text(wrong(impl.read_text()))
             cli('verify', spec, path, proof, reject='symbolic result violates law')
         if name == 'Nat':
-            # Both implementations compute the identity. Only case has a law checker.
+            # Both implementations compute the identity. The fold still needs induction on the unknown predecessor.
             identity = tmp / 'Spec.yuta'
             identity.write_text(spec.read_text().replace('= k;', '= Succ(k);'))
             copy = impl.read_text().replace('=> k;', '=> Succ(k);')
@@ -110,7 +110,7 @@ def probes(tmp):
             path.write_text(identity.read_text().split('law floor')[0] + '}\n' + folded)
             cli('check', path)
             path.write_text(folded)
-            cli('verify', identity, path, proof, reject='equation proofs require case')
+            cli('verify', identity, path, proof, reject='unresolved: need constructor or induction')
 
     linear = 'each linear field must be used once'
     arith = file('Nat').read_text()

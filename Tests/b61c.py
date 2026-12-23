@@ -74,8 +74,8 @@ def main(tmp):
     probe("check", SPEC, "--impl", SPLIT, want="checked Spec.RingTwo Impl.Slots entry step (laws unverified)")
     probe("run", SPEC, "--impl", SPLIT, "Pop(Full1(C,B))", want="Taken(One0(C), B)")
     probe("run", SPEC, "--impl", SPLIT, "take", "Empty0", reject="unknown function take")
-    # B6.1d will need to justify the six cases hidden by Pop(q).
-    probe("verify", SPEC, SPLIT, PROOF, reject="uncovered branch")
+    # Six laws flow through the same private take(q).
+    probe("verify", SPEC, SPLIT, PROOF, want="verified Spec.RingTwo Impl.Slots")
     src.write_text(BASE.read_text().rstrip()[:-1] + "fn reuse h(linear x: Page): Page { x } }")
     probe("verify", SPEC, src, PROOF, "h", "A", reject="unknown function h")
     src.write_text(src.read_text().replace("Page { x }", "Page { A }"))

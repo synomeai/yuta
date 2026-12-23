@@ -136,11 +136,10 @@ def audit(tmp, strict):
     ws = ws.rstrip()[:-1] + "law a : relay(Off) = Off; law b : relay(On) = On; }"
     wh = bh.rstrip()[:-1] + "fn a { fields Off; } fn b { fields On; } }"
     probe("bit.chain-run", ["run",file("relay",program(ws,wi)),"relay","On"],want="On")
-    verify("bit.chain-proof", (ws,wi,wh), "relay","On",want="On",
-           gap="equation proofs require case")
+    verify("bit.chain-proof", (ws,wi,wh), "relay","On",want="On")
     fold = bi.replace("case b", "fold b")
     probe("bit.fold-run", ["run",file("bit",program(bs,fold)),"On"],want="On")
-    verify("bit.fold-proof", (bs,fold,bh), "keep","On",want="On",gap="equation proofs require case")
+    verify("bit.fold-proof", (bs,fold,bh), "keep","On",want="On")
     print(counts)
     if strict and counts["gap"]:
         raise SystemExit("remaining capability gaps")

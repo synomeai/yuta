@@ -45,6 +45,8 @@ end B60
 
 def main : IO Unit := do
   let read := fun name => IO.FS.readFile ("Examples/B60/" ++ name ++ ".yuta")
-  match B60.test (← read "Spec") (← read "Impl") (← read "Proof") with
-  | .ok n => IO.println s!"B6.0 passed {n} transitions and 3 negative checks"
-  | .error e => throw (IO.userError e)
+  for dir in ["B60","B61"] do
+    let impl ← IO.FS.readFile ("Examples/" ++ dir ++ "/Impl.yuta")
+    match B60.test (← read "Spec") impl (← read "Proof") with
+    | .ok n => IO.println s!"{dir} passed {n} transitions and 3 negative checks"
+    | .error e => throw (IO.userError e)
