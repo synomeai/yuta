@@ -22,6 +22,7 @@ private structure Site where
   defn : Definition
   arm : Arm
   goal : Goal
+  original : Goal
   dom : Key
   cod : Key
   fields : List (String × Key)
@@ -93,7 +94,7 @@ private def checkRow (s : Site) (terms : Assignment) : E Row := do
   let body := terms.foldl (fun t p => replace (.call p.1 []) p.2 t) s.arm.body
   let arg := s.defn.arg
   let whole := occurrences arg body > 0
-  replay s.goal arg ⟨whole,s.goal.input⟩ {s.arm with body}
+  replay s.goal arg whole {s.arm with body}
   let vars := if whole then [(arg,s.dom)] else s.fields
   for (name,_) in vars do
     unless occurrences name body == 1 do throw s!"{name}: expected one use"
@@ -137,6 +138,8 @@ private def analyze (fs : List Family) (s : Site) (holes : List Slot) (pins : Pi
   -- Never discard a row on a checker error (including fuel exhaustion)
   -- and then report a different row as forced.
   for r in live do checkResult 256 fs r.vars s.cod r.body
+  -- Hidden fields are symbolic law variables, not names available to a hole.
+  let displayTarget := fun t => (showNode t).replace "#" ""
   let mut reports := []
   for h in holes, (k,t) in targets do
     let values := (live.filterMap fun r => (r.terms.lookup h.name).map showNode).eraseDups
@@ -144,11 +147,11 @@ private def analyze (fs : List Family) (s : Site) (holes : List Slot) (pins : Pi
       else if values.length == 1 then "forced" else "deferred"
     reports := Json.mkObj [("hole",toJson h.name), ("line",toJson h.line),
       ("column",toJson h.col), ("endColumn",toJson (h.col + h.name.length)),
-      ("expected",toJson k.label), ("requiredResult",toJson (showNode t)),
+      ("expected",toJson k.label), ("requiredResult",toJson (displayTarget t)),
       ("state",toJson state), ("candidates",toJson values)] :: reports
   let info := [("function",toJson s.defn.fn), ("argument",toJson arg),
     ("pattern",toJson (showNode (.call s.arm.name s.arm.patterns))),
-    ("law",toJson g.law), ("input",toJson (showNode g.input)), ("output",toJson (showNode g.output))]
+    ("law",toJson g.law), ("input",toJson (showNode s.original.input)), ("output",toJson (showNode s.original.output))]
   -- Preserve the B4.1 single-slot fields. Context here counts all unfilled
   -- positions together; each row also attributes uses to individual holes.
   let legacy := match holes,targets with
@@ -158,7 +161,7 @@ private def analyze (fs : List Family) (s : Site) (holes : List Slot) (pins : Pi
         Json.mkObj [("binding",toJson b),("context",contextJson vars body)]
       [("hole",toJson h.name), ("line",toJson h.line), ("column",toJson h.col),
        ("endColumn",toJson (h.col + h.name.length)), ("expected",toJson k.label),
-       ("requiredResult",toJson (showNode t)), ("alternatives",toJson alts)] ++ info
+       ("requiredResult",toJson (displayTarget t)), ("alternatives",toJson alts)] ++ info
     | _,_ => []
   let group := Json.mkObj ([("holes",toJson reports.reverse),
     ("rows",toJson (live.map fun r => rowJson r body))] ++ info)
@@ -187,13 +190,14 @@ def inspect (spec src path : String) (pins : Pins := {}) : E Json := do
     let a ← key f.spec fs sig.input
     let b ← key f.spec fs sig.output
     let mut filled := []
-    for (arm,g) in arms.zip laws do
+    for (arm,original,g,_) in ← align names d.arg arms (laws.map (·,())) do
       let localHoles := holes.filter fun h => occurrences h.name arm.body > 0
       if localHoles.isEmpty then
-        replay g d.arg ⟨occurrences d.arg arm.body > 0,g.input⟩ arm
+        replay g d.arg (occurrences d.arg arm.body > 0) arm
         filled := arm :: filled
       else
-        let site := Site.mk d arm g a b (← variables names a g.input)
+        let typed ← variables names a original.input
+        let site := Site.mk d arm g original a b (g.vars.zip (typed.map Prod.snd))
         let (sample,group,old) ← (analyze fs site localHoles pins).mapError
           fun e => s!"{d.fn}/{g.law}: {e}"
         seen := seen + localHoles.length

@@ -1,4 +1,5 @@
 import YutaLang.Rows
+import Std.Data.HashMap.Basic
 
 /-! Replay of universally quantified constructor equations. No generator import. -/
 namespace YutaLang.Laws
@@ -177,18 +178,76 @@ def goals (s : Contract) : E (List Goal) := do
     result := pending.reverse ++ result
   return result.reverse
 
+-- A closed constructor pattern has a unique tree of constructor names and
+-- binder positions. Identifiers cannot contain the delimiters or '#'.
+-- This is a local lookup key only, never a replacement for typed replay.
+private partial def shape (names : List String) : Node → String
+  | .call x xs =>
+    if xs.isEmpty && !names.contains x then "#"
+    else x ++ "(" ++ String.intercalate "," (xs.map (shape names)) ++ ")"
+
+private partial def binders (names : List String) : Node → List String
+  | .call x xs =>
+    if xs.isEmpty && !names.contains x then [x]
+    else xs.flatMap (binders names)
+
+-- Consume entries once. Never resolve an overlap by choosing the first row.
+def pairBy (err : String) (as : List α) (bs : List β)
+    (ka : α → String) (kb : β → String) : E (List (α × β)) := do
+  let mut index : Std.HashMap String β := {}
+  for b in bs do
+    let k := kb b
+    if index.contains k then throw s!"{err}: duplicate {k}"
+    index := index.insert k b
+  let mut out := []
+  for a in as do
+    let k := ka a
+    let some b := index[k]? | throw s!"{err}: unmatched {k}"
+    index := index.erase k
+    out := (a,b) :: out
+  unless index.isEmpty do throw s!"{err}: unused entries"
+  return out.reverse
+
+-- Simultaneous substitution: a permutation such as x ↦ y, y ↦ x must
+-- never be implemented as two sequential textual replacements.
+private partial def renameLeaves (env : List (String × String)) : Node → Node
+  | .call x [] => .call ((env.lookup x).getD x) []
+  | .call c xs => .call c (xs.map (renameLeaves env))
+
+-- Preserve the original goal for certificates. Only expression synthesis
+-- and replay use the implementation's local names.
+def align (names : List String) (arg : String) (arms : List Arm)
+    (items : List (Goal × α)) : E (List (Arm × Goal × Goal × α)) := do
+  let pairs ← pairBy "uncovered branch" arms items
+    (fun a => shape names (.call a.name a.patterns)) (fun item => shape names item.1.input)
+  pairs.mapM fun (arm,g,data) => do
+    let xs := binders names (.call arm.name arm.patterns)
+    unless xs.length == g.vars.length do throw "wrong binder count"
+    if xs.contains arg then throw "field shadows input"
+    if xs.contains "_" then
+      unless xs.all (· == "_") do throw "mixed whole and field binders"
+      -- Hidden binders are inaccessible to the arm, even if the argument
+      -- happens to have the same spelling as a variable in the law.
+      let fresh := g.vars.map fun x => "#" ++ x
+      let env := g.vars.zip fresh
+      return (arm,g,{g with vars := fresh, input := renameLeaves env g.input,
+                            output := renameLeaves env g.output},data)
+    unique "field binder" xs
+    let env := g.vars.zip xs
+    return (arm,g,{g with vars := xs, input := renameLeaves env g.input,
+                          output := renameLeaves env g.output},data)
+
 -- Each certificate reduces an actual arm on a symbolic input. Whole
 -- input aliases are expanded before comparing the two constructor trees.
-def replay (g : Goal) (arg : String) (step : Step) (arm : Arm) : E Unit := do
-  unless step.input == g.input do throw "proof has the wrong instantiation"
+def replay (g : Goal) (arg : String) (whole : Bool) (arm : Arm) : E Unit := do
   let pat := Node.call arm.name arm.patterns
-  let expected := if step.whole then
+  let expected := if whole then
       g.vars.foldl (fun t x => replace (.call x []) (.call "_" []) t) g.input
     else g.input
   unless pat == expected do throw "proof does not match branch"
   if g.vars.contains arg then throw "input aliases a quantified variable"
   let body := replace (.call arg []) g.input arm.body
-  unless (arm.body != body) == step.whole do throw "wrong evidence for linear binding"
+  unless (arm.body != body) == whole do throw "wrong evidence for linear binding"
   unless body == g.output do throw "symbolic result violates law"
 
 def verify (spec impl proof : String) : E (File × Project) := do
@@ -197,18 +256,26 @@ def verify (spec impl proof : String) : E (File × Project) := do
   let f ← (ws *> implP s <* eof).run impl
   let es ← (ws *> proofP f <* eof).run proof
   let project ← compileProject 256 f
-  unless es.map (·.law) == s.laws.map (·.name) do throw "proof must cover every law in order"
+  let names := (s.types.flatMap fun t => t.name :: t.ctors.map fun | .call c _ => c)
+    ++ s.sigs.map (·.fn)
+  let proofs ← pairBy "proof must cover every law" s.laws es (·.name) (·.law)
   let mut steps := []
-  for e in es do
-    let sub := gs.filter (·.law == e.law)
-    unless sub.length == e.steps.length do throw s!"{e.law}: incomplete proof"
-    steps := steps ++ sub.zip e.steps
+  for (law,e) in proofs do
+    let sub := gs.filter (·.law == law.name)
+    unless sub.length == e.steps.length do throw s!"{law.name}: incomplete proof"
+    for step in e.steps do
+      let xs := binders names step.input
+      unique "proof variable" xs
+      unless xs.all (fun x => x.toList.head?.any Char.isLower) do
+        throw "invalid proof variable"
+    let matches' ← pairBy s!"{law.name}: proof has the wrong instantiation" sub e.steps
+      (fun g => shape names g.input) (fun st => shape names st.input)
+    steps := matches' ++ steps
   for d in f.definitions do
     let .branches .inspect arms := d.body | throw "equation proofs require case"
     let obligations := steps.filter (·.1.fn == d.fn)
-    unless arms.length == obligations.length do throw s!"{d.fn}: uncovered branch"
-    for ((g,step),arm) in obligations.zip arms do
-      (replay g d.arg step arm).mapError fun e => s!"{g.law}: {e}"
+    for (arm,_,g,step) in ← align names d.arg arms obligations do
+      (replay g d.arg step.whole arm).mapError fun e => s!"{g.law}: {e}"
   return (f,project)
 
 end YutaLang.Laws
