@@ -329,3 +329,7 @@ roots = ["research.B55.Composition", "research.B55.Refinement", "research.B55.Co
 [[lean_lib]]
 name = "RecursionReview"
 roots = ["research.B56.Program", "research.B56.Machine", "research.B56.Transfer", "research.B56.Stream", "research.B56.Sharing", "research.B56.Tests"]
+
+[[lean_lib]]
+name = "ResumptionReview"
+roots = ["research.B57.Pause", "research.B57.Cursor", "research.B57.Provider", "research.B57.Execution", "research.B57.Service", "research.B57.Tests"]
