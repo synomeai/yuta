@@ -341,3 +341,7 @@ roots = ["research.B61.Shared", "research.B61.Transfer", "research.B61.Tests"]
 [[lean_lib]]
 name = "KernelCandidateReview"
 roots = ["research.UK0.Elimination", "research.UK0.Schema", "research.UK0.Telescope", "research.UK0.Tests"]
+
+[[lean_lib]]
+name = "EnvironmentReview"
+roots = ["research.UK1.Foundation", "research.UK1.Boundary", "research.UK1.Receiver", "research.UK1.Identity"]
