@@ -1,0 +1,8 @@
+[
+  ["State", "C"],
+  ["advance", ["lam", "s", "C", ["app", "step", "s"]]],
+  ["start", "seed"],
+  ["inv", "P"],
+  ["pre", "base"],
+  ["post", ["app", ["lam", "h", ["app", "P", ["app", "step", "seed"]], "h"], "next"]]
+]

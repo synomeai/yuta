@@ -284,4 +284,8 @@ root = "YutaGen.RealizeMain"
 
 [[lean_lib]]
 name = "PolicyReview"
-roots = ["research.PolicyRefinement", "research.OpenPolicy"]
+roots = ["research.PolicyRefinement", "research.OpenPolicy", "research.Receive"]
+
+[[lean_exe]]
+name = "proposal-review"
+root = "research.Proposal"

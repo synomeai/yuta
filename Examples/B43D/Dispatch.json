@@ -1,0 +1,7 @@
+[
+  ["Thread", "T"],
+  ["running", "ready"],
+  ["queued", "current"],
+  ["Policy", "R"],
+  ["permit", "ticket"]
+]
