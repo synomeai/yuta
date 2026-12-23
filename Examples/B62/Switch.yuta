@@ -1,0 +1,37 @@
+Spec Switch {
+  inductive Log { WasOff; WasOn; TurnedOff(Log); TurnedOn(Log); SawOff(Log); SawOn(Log); }
+  inductive Script(T) { From(T); Toggle(Script(T)); Read(Script(T)); }
+  fn reuse run(linear xs: Script(Log)): Log;
+}
+
+Impl Trace : Spec.Switch {
+  fn run(xs) {
+    fold xs {
+      From(q) => q;
+      Toggle(q) => toggle(q);
+      Read(q) => read(q);
+    }
+  }
+
+  fn reuse toggle(linear q: Log): Log {
+    case q {
+      WasOff => TurnedOn(q);
+      WasOn => TurnedOff(q);
+      TurnedOff(_) => TurnedOn(q);
+      TurnedOn(_) => TurnedOff(q);
+      SawOff(_) => TurnedOn(q);
+      SawOn(_) => TurnedOff(q);
+    }
+  }
+
+  fn reuse read(linear q: Log): Log {
+    case q {
+      WasOff => SawOff(q);
+      WasOn => SawOn(q);
+      TurnedOff(_) => SawOff(q);
+      TurnedOn(_) => SawOn(q);
+      SawOff(_) => SawOff(q);
+      SawOn(_) => SawOn(q);
+    }
+  }
+}

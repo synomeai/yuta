@@ -353,3 +353,7 @@ roots = ["research.B61.Auto", "research.B61.Intro"]
 [[lean_exe]]
 name = "evidence-review"
 root = "research.B61.Report"
+
+[[lean_lib]]
+name = "StatefulReview"
+roots = ["research.B62.State"]
