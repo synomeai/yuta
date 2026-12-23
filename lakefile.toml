@@ -357,3 +357,7 @@ root = "research.B61.Report"
 [[lean_lib]]
 name = "StatefulReview"
 roots = ["research.B62.State"]
+
+[[lean_lib]]
+name = "StateContextReview"
+roots = ["research.ST.Context","research.ST.Interaction","research.ST.Trials","research.ST.Kernel"]
