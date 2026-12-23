@@ -345,3 +345,11 @@ roots = ["research.UK0.Elimination", "research.UK0.Schema", "research.UK0.Telesc
 [[lean_lib]]
 name = "EnvironmentReview"
 roots = ["research.UK1.Foundation", "research.UK1.Boundary", "research.UK1.Receiver", "research.UK1.Identity"]
+
+[[lean_lib]]
+name = "EvidenceReview"
+roots = ["research.B61.Auto", "research.B61.Intro"]
+
+[[lean_exe]]
+name = "evidence-review"
+root = "research.B61.Report"
