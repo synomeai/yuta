@@ -305,3 +305,7 @@ roots = ["research.B51.Syntax", "research.B51.Conversion", "research.B51.Check",
 [[lean_lib]]
 name = "DerivedReview"
 roots = ["research.B52.Schema", "research.B52.Execution", "research.B52.Resource", "research.B52.Bridge", "research.B52.Examples"]
+
+[[lean_lib]]
+name = "UnifiedReview"
+roots = ["research.B53.Syntax", "research.B53.Conversion", "research.B53.Typing", "research.B53.Check", "research.B53.Run", "research.B53.Examples", "research.B53.Bridge"]
