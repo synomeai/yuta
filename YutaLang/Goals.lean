@@ -211,7 +211,7 @@ def inspect (spec src path : String) (pins : Pins := {}) : E Json := do
     ("spec",toJson f.spec), ("impl",toJson f.impl), ("groups",toJson groups.reverse),
     ("pendingProofs",toJson (s.laws.map (·.name)))] ++ legacy)
 
-private def parsePins : List String → E Pins
+def parsePins : List String → E Pins
   | [] => pure {}
   | "--set"::name::term::rest => do
     let t ← (ws *> nodeP <* eof).run term
