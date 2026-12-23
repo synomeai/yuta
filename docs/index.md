@@ -40,6 +40,8 @@ B4.2 の前に再検査した Lean ファイルは研究側の `research/math/Un
 
 - [B4.2b〜f　未完成のまま何を約束できるか](b42bf.md)
 
+- [B4.2g　補完の関係を yuta の型で表す](b42g.md)
+
 - [B3.2k　依存型・線形性・消去を扱う共通 Elaborator](b32k.md)
 - [B3.2l　依存する要求をいつ解くか](b32l.md)
 
