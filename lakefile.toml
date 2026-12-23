@@ -211,7 +211,7 @@ roots = ["Tests.Link"]
 
 [[lean_lib]]
 name = "YutaLang"
-roots = ["YutaLang.Parser", "YutaLang.Lower", "YutaLang.Resolve", "YutaLang.Open", "YutaLang.Rows", "YutaLang.Equation", "YutaLang.Derivation", "YutaLang.Laws", "YutaLang.Obligations", "YutaLang.Replay", "YutaLang.Symbolic", "YutaLang.LocalProof", "YutaLang.Relation", "YutaLang.Goals", "YutaLang.Draft", "YutaLang.Compare"]
+roots = ["YutaLang.Parser", "YutaLang.Lower", "YutaLang.Resolve", "YutaLang.Open", "YutaLang.Rows", "YutaLang.Thread", "YutaLang.Equation", "YutaLang.Derivation", "YutaLang.Laws", "YutaLang.Obligations", "YutaLang.Replay", "YutaLang.Symbolic", "YutaLang.LocalProof", "YutaLang.Relation", "YutaLang.Goals", "YutaLang.Draft", "YutaLang.Compare"]
 
 [[lean_exe]]
 name = "yuta4"
@@ -361,3 +361,15 @@ roots = ["research.B62.State"]
 [[lean_lib]]
 name = "StateContextReview"
 roots = ["research.ST.Context","research.ST.Interaction","research.ST.Trials","research.ST.Kernel"]
+
+[[lean_lib]]
+name = "ThreadReview"
+roots = ["research.B62.Direct"]
+
+[[lean_exe]]
+name = "threadbench"
+root = "research.B62.Bench"
+
+[[lean_exe]]
+name = "threadtests"
+root = "Tests.B62"

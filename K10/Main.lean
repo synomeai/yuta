@@ -1,3 +1,4 @@
+import YutaLang.Thread
 import YutaLang.Obligations
 import YutaLang.Compare
 import YutaLang.Draft
@@ -99,7 +100,7 @@ def main (args : List String) : IO UInt32 := do
     let src ← IO.FS.readFile file
     let result :=
       if YutaLang.Rows.recognizes src then
-        (YutaLang.Rows.parseRows src).bind fun f => YutaLang.Rows.process cmd f inputs
+        (YutaLang.Rows.parseRows src).bind fun f => YutaLang.Thread.process cmd f inputs
       else if cmd == "build" then .error "build requires a .yutap or an inductive Spec"
       else if cmd == "check" then verify src |>.map (fun p => s!"checked {p.label}")
       else evaluate src inputs

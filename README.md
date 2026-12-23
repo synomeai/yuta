@@ -88,6 +88,15 @@ d=Examples/B60
 # Taken(One0(C), B)
 ```
 
+[B6.2a〜e](docs/b62.md) では、[リングバッファ](Examples/B62/Ring.yuta) に初期状態と操作列を渡せる。満杯時に返されたページだけを再投入する例も、同じ step を使う。
+
+```sh
+.lake/build/bin/yuta run Examples/B62/Ring.yuta run 'Batch(Empty0, Push(A), Pop)'
+# Batch(Empty1, Stored, Taken(A))
+.lake/build/bin/yuta run Examples/B62/Ring.yuta retry 'Batch(Full0(A,B), Push(C))'
+# Batch(Full1(C, B), Handled(Busy), Taken(A), Stored)
+```
+
 ## 以前の計画
 
 [実用版の計画案](docs/practical.md) は、提供者を決めずに利用側を検査するところから、別の人の実装を受け取って旧データを変換するところまでを扱います。今の処理系で動く例と、今後追加する機能を区別しています。

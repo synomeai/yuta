@@ -327,7 +327,7 @@ private def branches (fuel : Nat) (l : Layout) (fn : String) (kind : Kind)
     diagnostic fn arms (l.root.ctors[j.val]?.getD "?") e
   return ⟨l,t,tab⟩
 
-private def declarations (f : File) : E (List Family) := do
+def declarations (f : File) : E (List Family) := do
   let fs ← f.types.foldlM (fun fs dt => do return fs ++ [← declareIn fs dt]) []
   let names := f.allSigs.map (·.fn)
   if f.signatures.isEmpty then throw "missing function signature"
@@ -768,7 +768,7 @@ private def BodyTerm.emit (ctx : Context) : BodyTerm → E Decision
     return dispatch k routes choices
 
 
-private def display : Nat → Key → Value → E String
+def display : Nat → Key → Value → E String
   | 0,_,_ => throw "output depth exhausted"
   | n+1,k,v => do
     let (j,xs) ← unpack k.root.decl v

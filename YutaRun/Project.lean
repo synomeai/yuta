@@ -1,4 +1,4 @@
-import YutaLang.Rows
+import YutaLang.Thread
 import YutaRun.Entry
 
 namespace YutaRun.Project
@@ -98,7 +98,7 @@ def run (cmd file : String) (xs : List String) : IO UInt32 := do
           let some entry := cfg.entry | throw "missing entry"
           unless entry.args == ["input"] do
             throw s!"{entry.loc}: expected entry FUNCTION input"
-          Rows.process cmd f xs (some entry.name)
+          Thread.process cmd f xs (some entry.name)
         match result with
         | .ok msg => IO.println msg; return 0
         | .error msg => IO.eprintln s!"{path}: {msg}"; return 1

@@ -18,6 +18,23 @@ def modes : {n : Nat} → Ctx n → Env n
   | _, .bind g b _ => extendEnv b (modes g)
 
 -- Results live in the entire context, including the declaration itself.
+-- Runtime lookup follows just the chosen predecessor. Keep the original
+-- declarative equations for reduction, proofs and checker correctness.
+private def modeAt : {n : Nat} → Ctx n → Fin n → Mode
+  | _, .nil, i => Fin.elim0 i
+  | _, .bind g b _, i =>
+    if h : i.val = 0 then b else modeAt g ⟨i.val-1,by omega⟩
+
+@[csimp] private theorem modeAt_eq : @modes = @modeAt := by
+  funext n g
+  induction g with
+  | nil => funext i; exact Fin.elim0 i
+  | bind g b a ih =>
+    funext i
+    cases i using Fin.cases with
+    | zero => rfl
+    | succ i => exact congrFun ih i
+
 def lookup : {n : Nat} → Ctx n → Fin n → Term n
   | _, .nil => Fin.elim0
   | _, .bind g _ a => Fin.cases (wk a) (wk ∘ lookup g)
