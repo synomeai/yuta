@@ -1,0 +1,21 @@
+Spec RingTwo {
+  inductive Page { A; B; C; }
+  inductive Ring(T) { Empty0; Empty1; One0(T); One1(T); Full0(T, T); Full1(T, T); }
+  inductive Request { Push(Ring(Page), Page); Pop(Ring(Page)); }
+  inductive Result { Stored(Ring(Page)); Busy(Ring(Page), Page); Taken(Ring(Page), Page); Vacant(Ring(Page)); }
+
+  fn reuse step(linear req: Request): Result;
+
+  law first0 : step(Push(Empty0, x)) = Stored(One0(x));
+  law first1 : step(Push(Empty1, x)) = Stored(One1(x));
+  law fill0 : step(Push(One0(a), x)) = Stored(Full0(a, x));
+  law fill1 : step(Push(One1(b), x)) = Stored(Full1(x, b));
+  law reject0 : step(Push(Full0(a, b), x)) = Busy(Full0(a, b), x);
+  law reject1 : step(Push(Full1(a, b), x)) = Busy(Full1(a, b), x);
+  law empty0 : step(Pop(Empty0)) = Vacant(Empty0);
+  law empty1 : step(Pop(Empty1)) = Vacant(Empty1);
+  law last0 : step(Pop(One0(a))) = Taken(Empty1, a);
+  law last1 : step(Pop(One1(b))) = Taken(Empty0, b);
+  law take0 : step(Pop(Full0(a, b))) = Taken(One1(b), a);
+  law take1 : step(Pop(Full1(a, b))) = Taken(One0(a), b);
+}

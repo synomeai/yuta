@@ -76,7 +76,18 @@ d=Examples/B0
 .lake/build/bin/yuta4 --from Flip Restore Impl.Twice Proof.RoundTrip -- "$d/Flip.yuta" "$d/Restore.yuta" "$d/Twice.yuta" "$d/RoundTrip.yuta"
 ```
 
-## 次に作るもの
+## 現在の開発目標
+
+[B6.0　yuta だけでリングバッファを作る](docs/b60.md)。容量 2 の一操作を既存の CLI で検査・実行できる。次は分岐の中から別の関数を呼び、同じ法則で検査する。
+
+```sh
+lake build yuta
+d=Examples/B60
+.lake/build/bin/yuta verify "$d/Spec.yuta" "$d/Impl.yuta" "$d/Proof.yuta" step 'Pop(Full1(C, B))'
+# Taken(One0(C), B)
+```
+
+## 以前の計画
 
 [実用版の計画案](docs/practical.md) は、提供者を決めずに利用側を検査するところから、別の人の実装を受け取って旧データを変換するところまでを扱います。今の処理系で動く例と、今後追加する機能を区別しています。
 
