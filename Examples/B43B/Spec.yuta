@@ -1,0 +1,19 @@
+Spec PagePolicy {
+  inductive Free { Both; Only0; Only1; Neither; }
+  inductive Request { Take(Free); Release0(Free); Release1(Free); }
+  inductive Reply { Got0; Got1; Busy; Released; Invalid; }
+  inductive Choices { One(Reply, Free); Either(Reply, Free, Reply, Free); }
+  fn reuse allowed(linear input: Request): Choices;
+  law choose : allowed(Take(Both)) = Either(Got0, Only1, Got1, Only0);
+  law last0 : allowed(Take(Only0)) = One(Got0, Neither);
+  law last1 : allowed(Take(Only1)) = One(Got1, Neither);
+  law empty : allowed(Take(Neither)) = One(Busy, Neither);
+  law twice0 : allowed(Release0(Both)) = One(Invalid, Both);
+  law twice1 : allowed(Release1(Both)) = One(Invalid, Both);
+  law again0 : allowed(Release0(Only0)) = One(Invalid, Only0);
+  law again1 : allowed(Release1(Only1)) = One(Invalid, Only1);
+  law back0 : allowed(Release0(Neither)) = One(Released, Only0);
+  law back1 : allowed(Release1(Neither)) = One(Released, Only1);
+  law all0 : allowed(Release0(Only1)) = One(Released, Both);
+  law all1 : allowed(Release1(Only0)) = One(Released, Both);
+}

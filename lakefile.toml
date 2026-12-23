@@ -281,3 +281,7 @@ roots = ["research.RemainingBridge"]
 [[lean_exe]]
 name = "yuta-gen"
 root = "YutaGen.RealizeMain"
+
+[[lean_lib]]
+name = "PolicyReview"
+roots = ["research.PolicyRefinement"]

@@ -1,0 +1,24 @@
+Spec Allocator {
+  inductive State { S0; S1; S2; S3; }
+  inductive Op { Take(State); Release0(State); Release1(State); }
+  inductive Result { Got0(State); Got1(State); Busy(State); Released(State); Invalid(State); }
+  fn reuse step(linear cmd: Op): Result;
+}
+Impl High : Spec.Allocator {
+  fn step(cmd) {
+    case cmd {
+      Take(S0) => Got1(S2);
+      Take(S1) => Got1(S3);
+      Take(S2) => Got0(S3);
+      Take(S3) => Busy(S3);
+      Release0(S0) => Invalid(S0);
+      Release0(S1) => Released(S0);
+      Release0(S2) => Invalid(S2);
+      Release0(S3) => Released(S2);
+      Release1(S0) => Invalid(S0);
+      Release1(S1) => Invalid(S1);
+      Release1(S2) => Released(S0);
+      Release1(S3) => Released(S1);
+    }
+  }
+}
