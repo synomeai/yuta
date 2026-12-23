@@ -610,7 +610,7 @@ private def Leaf.run (p : Leaf) (fuel : Nat) (env : List Value) : Execution Valu
     g := g ++ [y.val]
   YutaRun.eval fuel g p.code
 
-private structure CheckedRhs where
+structure CheckedRhs where
   n : Nat
   g : Ctx n
   term : Term n
@@ -646,7 +646,7 @@ def checkResult (fuel : Nat) (fs : List Family) (vars : List (String × Key))
 -- Under the current unary surface grammar a body is an open construction.
 -- Every result retains its actual checked term and plan. A split's routes
 -- determine BOTH the branch context and the runtime argument order.
-private inductive BodyTerm where
+inductive BodyTerm where
   | result (whole : Bool) (rhs : CheckedRhs)
   | bindField (next : BodyTerm)
   | elim (k : Key) (routes : Tag k.root.decl → List Bool)
@@ -766,14 +766,25 @@ private def display : Nat → Key → Value → E String
 private partial def references (names : List String) : Node → List String
   | .call n xs => (if names.contains n then [n] else []) ++ xs.flatMap (references names)
 
-private def buildStage (fuel : Nat) (ctx : Context) (d : Definition) (a b : Key) : E Stage := do
-  let term ← buildTerm fuel ctx d a b
+-- Read-only observation of the same construction used by the executable.
+-- A record is not an import certificate. There is no public path from a
+-- user-supplied BodyTerm to a checked Stage.
+structure Construction where
+  name : String
+  slots : List String
+  dependencies : List String
+  body : BodyTerm
+  stage : Stage
+
+private def buildStage (fuel : Nat) (ctx : Context) (term : BodyTerm) (a b : Key) : E Stage := do
   let run ← term.emit ctx
   return ⟨a,b,fun x => do
     let v ← run fuel x.val [x.val] []
     liftM (certify b fuel v)⟩
 
-def compileProject (fuel : Nat) (f : File) : E Project := do
+private def compileWith (fuel : Nat) (f : File) (init : α)
+    (observe : α → Construction → α) : E (Project × α) := do
+  let mut acc := init
   let fs ← declarations f
   let names := f.signatures.map (·.fn)
   let mut pending ← f.signatures.mapM fun s => do
@@ -798,11 +809,20 @@ def compileProject (fuel : Nat) (f : File) : E Project := do
     for (d,a,b,deps) in ready do
       let used ← deps.mapM fun name => do return (name,← lookup lib name)
       let ctx ← contextFor base used
-      let stage ← (buildStage fuel ctx d a b).mapError fun e =>
+      let term ← (buildTerm fuel ctx d a b).mapError fun e =>
         if e.startsWith (d.fn ++ "/") then e else s!"{d.fn}: {e}"
+      let stage ← buildStage fuel ctx term a b
+      acc := observe acc ⟨d.fn,ctx.base.names,deps,term,stage⟩
       lib := (d.fn,stage)::lib
     pending := rest
-  return ⟨fs,lib⟩
+  return (⟨fs,lib⟩,acc)
+
+def compileProject (fuel : Nat) (f : File) : E Project := do
+  return (← compileWith fuel f () fun _ _ => ()).1
+
+def inspectProject (fuel : Nat) (f : File) : E (Project × List Construction) := do
+  let (p,cs) ← compileWith fuel f [] fun xs c => c::xs
+  return (p,cs.reverse)
 
 private def Key.ioLayout (k : Key) (fs : List Family) : Layout :=
   let rest := fs.filter fun x => x.name != k.root.name && some x.name != k.arg.map (·.name)

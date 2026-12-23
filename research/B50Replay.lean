@@ -51,7 +51,7 @@ def visit (s : Stage) : Nat → Value → Except String Value
     | 1,[l,x,r] =>
       let arg ← make s.dom.root.decl 0 [← visit s n l,x,← visit s n r]
       let pkt ← certify s.dom 256 arg
-      return (← s.apply pkt).val
+      return (← s.call pkt 1).1.val
     | _,_ => throw "unexpected tree"
 
 def decode (s : Stage) : Nat → Value → Except String Tree

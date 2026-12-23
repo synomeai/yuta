@@ -63,9 +63,10 @@ def tree : B50Replay.Tree → Term 0
 
 def test : E Unit := do
   let f ← parseRows src
-  match compileProject 256 f with
-  | .ok _ => throw "baseline now accepts join: update comparison"
-  | .error msg => unless msg.contains "unknown constructor or field join" do throw msg
+  -- Since B6.1b the product must accept and run the same call.
+  let project ← compileProject 256 f
+  let y ← YutaLang.Rows.invoke 256 128 project "mirror" "Node(Node(Empty, On, Empty), Off, Empty)"
+  unless y == "Node(Empty, Off, Node(Empty, On, Empty))" do throw "product mirror"
   let via ← build src
   let direct ← build (src.replace "join(Give(l, x, r))" "Node(r, x, l)")
   -- Compare the functions themselves, not only their finite input tables.
