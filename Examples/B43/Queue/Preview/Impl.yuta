@@ -1,0 +1,8 @@
+Impl SingleSlot : Spec.PageQueue {
+  fn offer(req) {
+    case req {
+      Empty(incoming) => Enqueued(incoming);
+      Full(current, incoming) => Busy(current, incoming);
+    }
+  }
+}

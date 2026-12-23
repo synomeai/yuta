@@ -1,0 +1,8 @@
+Impl Route : Spec.Routing {
+  fn route(src) {
+    case src {
+      A => Both(A, A);
+      B => Both(B, B);
+    }
+  }
+}
