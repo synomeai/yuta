@@ -297,3 +297,7 @@ roots = ["research.ToolchainContract", "research.OpenProgram", "research.Revisio
 [[lean_lib]]
 name = "CompositionReview"
 roots = ["research.CompositionBoundary", "research.DataMirror", "research.B50", "research.B50Replay"]
+
+[[lean_lib]]
+name = "IntegratedReview"
+roots = ["research.B51.Syntax", "research.B51.Conversion", "research.B51.Check", "research.B51.Typing", "research.B51.Run", "research.B51.Usage", "research.B51.Examples", "research.B51.Bridge"]
