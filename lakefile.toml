@@ -289,3 +289,7 @@ roots = ["research.PolicyRefinement", "research.OpenPolicy", "research.Receive"]
 [[lean_exe]]
 name = "proposal-review"
 root = "research.Proposal"
+
+[[lean_lib]]
+name = "OpenProgramReview"
+roots = ["research.ToolchainContract", "research.OpenProgram"]
