@@ -211,7 +211,7 @@ roots = ["Tests.Link"]
 
 [[lean_lib]]
 name = "YutaLang"
-roots = ["YutaLang.Parser", "YutaLang.Lower", "YutaLang.Resolve", "YutaLang.Open", "YutaLang.Rows", "YutaLang.Laws", "YutaLang.Replay", "YutaLang.Symbolic", "YutaLang.LocalProof", "YutaLang.Relation", "YutaLang.Goals", "YutaLang.Draft"]
+roots = ["YutaLang.Parser", "YutaLang.Lower", "YutaLang.Resolve", "YutaLang.Open", "YutaLang.Rows", "YutaLang.Laws", "YutaLang.Replay", "YutaLang.Symbolic", "YutaLang.LocalProof", "YutaLang.Relation", "YutaLang.Goals", "YutaLang.Draft", "YutaLang.Compare"]
 
 [[lean_exe]]
 name = "yuta4"
@@ -292,4 +292,4 @@ root = "research.Proposal"
 
 [[lean_lib]]
 name = "OpenProgramReview"
-roots = ["research.ToolchainContract", "research.OpenProgram", "research.Revision"]
+roots = ["research.ToolchainContract", "research.OpenProgram", "research.Revision", "research.BasisChange"]

@@ -124,7 +124,7 @@ def ordered (t : Task) (i : Nat) := t.target.laws.all fun
   | (_, .permutation) => true
   | (_, .le a b) => decide (t.dom.values[i]![a]! ≤ t.dom.values[i]![b]!)
 
-private def proofP (t : Target) (provider : String) : Parser (List (String × Nat)) := do
+def proofP (t : Target) (provider : String) : Parser (List (String × Nat)) := do
   kw "Proof"
   let _ ← nameP
   sym ":"
