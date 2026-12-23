@@ -74,10 +74,31 @@ inductive Code where
   | node (k : Key) (j : Tag k.decl) (xs : Pos k j → Code)
   | fold (k : Key) (p : Routes) (arms : Tag k.decl → Code) (x : Code)
 
+-- B5.4 keeps the checked calling convention until target selection.
+-- missing is a logical term with no data representation, never a call slot.
+inductive IR where
+  | missing | off | var (i : Nat) | lam (live : Bool) (body : IR) | app (f x : IR)
+  | pair (x y : IR) | split (x body : IR)
+  | node (k : Key) (j : Tag k.decl) (xs : Pos k j → IR)
+  | fold (k : Key) (p : Routes) (arms : Tag k.decl → IR) (x : IR)
+
+-- The legacy evaluation remains available for differential tests.
+def IR.forget : IR → Code
+  | .missing | .off => .skip
+  | .var i => .var i
+  | .lam _ b => .lam b.forget
+  | .app f x => .app f.forget x.forget
+  | .pair x y => .pair x.forget y.forget
+  | .split x t => .split x.forget t.forget
+  | .node k j xs => .node k j fun i => (xs i).forget
+  | .fold k p bs x => .fold k p (fun j => (bs j).forget) x.forget
+
 structure Info (n : Nat) where
   ty : Term n
   use : Demand n := fun _ => 0
-  code : Code := .skip
+  ir : IR := .missing
+
+def Info.code (a : Info n) := a.ir.forget
 
 structure Scope (n : Nat) where
   ty : Fin n → Term n
@@ -100,7 +121,7 @@ def capture (g : Scope n) (d : Demand n) : E Unit := do
   for i in List.finRange n do
     unless (g.mode i).weight.get 0 == .many || (d i).get 0 == 0 do throw "repeated capture"
 
-def emit (b : Mode) (p : Info n) := if b.live then p.code else Code.skip
+def emit (b : Mode) (p : Info n) := if b.live then p.ir else IR.off
 
 -- In this table all payloads are pure naturals and children of the same
 -- pure family. This rule must not be extended to opaque capabilities.
@@ -139,13 +160,13 @@ def infer (table : List Decl) (active : Bool) (g : Scope n) (t : Term n) : E (In
     bindUse active b (p.use 0)
     let d := fun i => p.use (Fin.succ i)
     if active && c == .many then capture g d
-    return ⟨.pi c b A p.ty,d,.lam p.code⟩
+    return ⟨.pi c b A p.ty,d,.lam b.live p.ir⟩
   | .app f x =>
     let p ← infer table active g f
     let .pi _ b A B := reduce 40 p.ty | throw "expected function"
     let q ← infer table (active && b.consumes) g x
     same q.ty A
-    return ⟨inst B x, fun i => p.use i + b.weight * q.use i,.app p.code (emit b q)⟩
+    return ⟨inst B x, fun i => p.use i + b.weight * q.use i,.app p.ir (emit b q)⟩
   | .pack S x y =>
     let _ ← level (← infer table false g S).ty
     let .sigma a b A B := reduce 40 S | throw "expected sigma"
@@ -160,7 +181,7 @@ def infer (table : List Decl) (active : Bool) (g : Scope n) (t : Term n) : E (In
     let q ← infer table active ((g.push a A).push b B) t
     same q.ty (expose (.sigma a b A B) M)
     bindUse active a (q.use 1); bindUse active b (q.use 0)
-    return ⟨inst M x,fun i => p.use i + q.use i.succ.succ,.split p.code q.code⟩
+    return ⟨inst M x,fun i => p.use i + q.use i.succ.succ,.split p.ir q.ir⟩
   | .node k j xs =>
     valid table k
     let ps ← YutaRun.Direct.Elim.collect (B := fun _ : Pos k j => Info n) fun i => do
@@ -168,7 +189,7 @@ def infer (table : List Decl) (active : Bool) (g : Scope n) (t : Term n) : E (In
       same a.ty (.ref (if (row k.decl j).get i == .param then natK else k))
       return a
     return ⟨.ref k,fun v => (List.finRange _).foldl (fun d i => d + (ps i).use v) 0,
-      .node k j (fun i => (ps i).code)⟩
+      .node k j (fun i => (ps i).ir)⟩
   | .elim k p M arms x =>
     valid table k
     let .pi .many .index A (.univ _) := reduce 40 (← infer table false g M).ty
@@ -181,7 +202,7 @@ def infer (table : List Decl) (active : Bool) (g : Scope n) (t : Term n) : E (In
       same a.ty (methodTy k p M j)
       return a
     return ⟨.app M x,fun i => v.use i + charge k p (fun j => (ps j).use i),
-      .fold k p (fun j => (ps j).code) v.code⟩
+      .fold k p (fun j => (ps j).ir) v.ir⟩
 end B53
 
 namespace B53

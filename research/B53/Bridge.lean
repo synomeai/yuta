@@ -46,7 +46,7 @@ def clientEnv : String → Option (Term 7)
 def provider (body : Term (n+5)) : Term n :=
   .lam .many lin argsTy (.split (.var 0) (.ref T) (.split (.var 0) (.ref T) body))
 
-private def build (file : String) : E (Term 0) := do
+def build (file : String) : E (Term 0) := do
   let f ← parseRows file
   let [⟨"join","args",.branches .inspect [a]⟩,
        ⟨"mirror","t",.branches .fold [z,b]⟩] := f.definitions | throw "unexpected declarations"

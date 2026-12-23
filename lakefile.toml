@@ -317,3 +317,7 @@ roots = ["research.B53.Capture", "research.B53.Thread", "research.B53.Certificat
 [[lean_lib]]
 name = "ExecutionReview"
 roots = ["research.ExecutionReview.Support", "research.ExecutionReview.Interface", "research.ExecutionReview.Observation", "research.ExecutionReview.History"]
+
+[[lean_lib]]
+name = "BackendReview"
+roots = ["research.B54.Lower", "research.B54.Binding", "research.B54.Differential", "research.B54.World"]
