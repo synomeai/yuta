@@ -321,3 +321,7 @@ roots = ["research.ExecutionReview.Support", "research.ExecutionReview.Interface
 [[lean_lib]]
 name = "BackendReview"
 roots = ["research.B54.Lower", "research.B54.Binding", "research.B54.Differential", "research.B54.World"]
+
+[[lean_lib]]
+name = "StrategyReview"
+roots = ["research.B55.Composition", "research.B55.Refinement", "research.B55.Cost", "research.B55.Tests"]

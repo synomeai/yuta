@@ -36,8 +36,8 @@ def table := [B53.natK.decl,K.decl]
 def info (j : Job) : Info 0 := ⟨.ref K,Fin.elim0,ir j⟩
 def env : B53.Scope 0 := ⟨Fin.elim0,Fin.elim0⟩
 
-theorem allOK (n : Nat) (f : Fin n → E (Info 0)) (g : Fin n → Info 0)
-    (h : ∀ i, f i = .ok (g i)) : collect (B := fun _ => Info 0) f = .ok g := by
+theorem allOK {α : Type} (n : Nat) (f : Fin n → E α) (g : Fin n → α)
+    (h : ∀ i, f i = .ok (g i)) : collect (B := fun _ => α) f = .ok g := by
   induction n with
   | zero => rw [collect]; congr 1; funext i; exact Fin.elim0 i
   | succ n ih =>
