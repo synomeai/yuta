@@ -48,6 +48,8 @@ s=Examples/B30/Format.yuta
 
 ## 自分のプログラムを実行する
 
+[自然数・リスト・木の例と実行手順](docs/data-types.md)
+
 [B1 の使い方](docs/b1.md)に沿って、仕様と実装を .yuta に、実行する関数と提供者の選択を .yutap に書けます。
 
 ```sh

@@ -1,0 +1,25 @@
+Spec Sequences {
+  inductive Bit { Off; On; }
+  inductive List(A) { Nil; Cons(A, List(A)); }
+
+  fn reuse swapFirst(linear xs: List(Bit)): List(Bit);
+  fn reuse mark(linear xs: List(Bit)): List(Bit);
+  fn reuse swapBack(linear xs: List(Bit)): List(Bit);
+}
+
+Impl Bits : Spec.Sequences {
+  fn swapFirst(xs) {
+    case xs {
+      Nil => Nil;
+      Cons(x, Nil) => Cons(x, Nil);
+      Cons(x, Cons(y, rest)) => Cons(y, Cons(x, rest));
+    }
+  }
+  fn mark(xs) {
+    fold xs {
+      Nil => Nil;
+      Cons(x, marked) => Cons(On, Cons(x, marked));
+    }
+  }
+  fn swapBack(xs) { swapFirst(swapFirst(xs)) }
+}

@@ -1,0 +1,8 @@
+Impl Unary : Spec.Arithmetic {
+  fn predecessor(n) {
+    case n {
+      Zero => Zero;
+      Succ(k) => k;
+    }
+  }
+}

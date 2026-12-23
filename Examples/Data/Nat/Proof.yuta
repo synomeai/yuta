@@ -1,0 +1,4 @@
+Proof PredLaws : Spec.Arithmetic for Impl.Unary {
+  fn floor { fields Zero; }
+  fn cancel { fields Succ(k); }
+}

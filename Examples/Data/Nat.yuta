@@ -1,0 +1,30 @@
+Spec Arithmetic {
+  inductive Nat { Zero; Succ(Nat); }
+
+  fn reuse increment(linear n: Nat): Nat;
+  fn reuse predecessor(linear n: Nat): Nat;
+  fn reuse twice(linear n: Nat): Nat;
+  fn reuse oddNumber(linear n: Nat): Nat;
+}
+
+Impl Unary : Spec.Arithmetic {
+  fn increment(n) {
+    case n {
+      Zero => Succ(Zero);
+      Succ(k) => Succ(Succ(k));
+    }
+  }
+  fn predecessor(n) {
+    case n {
+      Zero => Zero;
+      Succ(k) => k;
+    }
+  }
+  fn twice(n) {
+    fold n {
+      Zero => Zero;
+      Succ(doubled) => Succ(Succ(doubled));
+    }
+  }
+  fn oddNumber(n) { increment(twice(n)) }
+}

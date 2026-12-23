@@ -1,0 +1,15 @@
+Spec BitLength {
+  inductive Nat { Zero; Succ(Nat); }
+  inductive Bits { End; PutOff(Bits); PutOn(Bits); }
+  fn reuse length(linear xs: Bits): Nat;
+}
+
+Impl Count : Spec.BitLength {
+  fn length(xs) {
+    fold xs {
+      End => Zero;
+      PutOff(n) => Succ(n);
+      PutOn(n) => Succ(n);
+    }
+  }
+}
