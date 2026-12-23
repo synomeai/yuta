@@ -13,3 +13,5 @@ import research.UK1.Identity
 #print axioms UK1.Draft.safeAfter
 #print axioms UK1.Identity.signaturePin
 #print axioms UK1.Receiver.fixed
+#print axioms YutaLang.Rows.lookup_restrict
+#print axioms YutaLang.Rows.receiveProject_pin

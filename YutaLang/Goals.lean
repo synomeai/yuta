@@ -176,6 +176,7 @@ def inspect (spec src path : String) (pins : Pins := {}) : E Json := do
   let s ← readSpec spec
   let gs ← goals s
   let f ← (ws *> implWith draftP s <* eof).run src
+  unless f.internalSigs.isEmpty do throw "internal declarations unsupported in this mode"
   let fs ← f.types.foldlM (fun fs dt => do return fs ++ [← declareIn fs dt]) []
   let names := fs.flatMap Family.names ++ f.signatures.map (·.fn)
   let mut groups := []

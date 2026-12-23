@@ -11,10 +11,10 @@ def render (i : Nat) : List String → String
   | [a,b] => if i == 0 then s!"Full0({a}, {b})" else s!"Full1({b}, {a})"
   | _ => "invalid"
 
-def run : E Nat := do
+def run (impl : String := B61.impl) : E Nat := do
   let spec ← YutaLang.Laws.readSpec B61.spec
   let [decls,_] := B61.spec.splitOn "law first0" | throw "fixture"
-  let r : Request := ⟨"ring",decls ++ "}\n" ++ B61.impl,["step"]⟩
+  let r : Request := ⟨"ring",decls ++ "}\n" ++ impl,["step"]⟩
   let wrong := {r with src := r.src.replace "Taken(One0(a), b)" "Taken(One0(b), a)"}
   let .error "wrong basis" := receive r wrong [] | throw "stale"
   let good ← receive r r []
@@ -46,6 +46,6 @@ def run : E Nat := do
 end UK1.Ring
 
 def main : IO Unit := do
-  match UK1.Ring.run with
+  match UK1.Ring.run (include_str "../../Examples/B61/Impl.yuta") with
   | .ok n => IO.println s!"UK1: {n} FIFO / stage / replay matches, 12 laws, stale and reordered cases detected"
   | .error e => throw (IO.userError e)

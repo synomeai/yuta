@@ -8,11 +8,7 @@ open YutaLang.Rows
 open Std.Internal.Parsec Std.Internal.Parsec.String
 
 abbrev E := Except String
-structure Request where
-  origin : String
-  src : String
-  exports : List String
-  deriving DecidableEq
+abbrev Request := SourcePin
 
 -- This is a restricted public execution and observation API, not secrecy
 -- against a caller inspecting source or the Lean representation.
@@ -21,47 +17,36 @@ structure View where
   replay : String → Node → E Node
   unfoldBody : String → E BodyTerm
 
-private def assemble (r : Request) (transparent : List String) : E View := do
-  let f ← parseRows r.src
-  let (p,cs) ← inspectProject 256 f
-  unless transparent.all r.exports.contains do throw "not public"
-  let ops ← B61.link cs r.exports
-  -- cs is topologically ordered by the receiver. Only a transitively
-  -- closed subset can be unfolded. Execution may use opaque providers.
-  let reveal := cs.foldl (fun (seen : List String) c =>
-    if transparent.contains c.name && c.dependencies.all seen.contains then
-      c.name :: seen else seen) []
+private def symbolic (c : Construction) (deps : B61.Env) : E B61.Op := do
+  let go ← B61.replay c deps c.body
+  return fun x => go 256 x [x] []
+
+def receive (expected incoming : Request) (transparent : List String) : E View := do
+  let (p,ops) ← receiveProject 256 expected incoming transparent symbolic
   let visible := fun name => do
-    unless r.exports.contains name do throw "hidden"
+    let some op := ops.lookup name | throw "hidden"
+    return op
   return {
     run := fun name x => do
-      visible name
+      let _ ← visible name
       invoke 256 1024 p name x
     replay := fun name x => do
-      visible name
-      let some f := ops.lookup name | throw "missing"
-      f x
+      (← visible name).value x
     unfoldBody := fun name => do
-      visible name
+      let op ← visible name
       unless transparent.contains name do throw "opaque"
-      let c ← B61.find cs name
-      -- Conservative rule. Bodies referring to private declarations
-      -- cannot be exported together with a public unfolding permission.
-      unless reveal.contains name do throw "opaque dependency"
-      return c.body
+      let some body := op.unfolding | throw "opaque dependency"
+      return body
   }
-
--- Transparency is set by the recipient, never read from the incoming pin.
-def receive (expected incoming : Request) (transparent : List String) : E View :=
-  if expected = incoming then assemble expected transparent else throw "wrong basis"
 
 theorem acceptedOrigin {expected incoming : Request} {t : List String} {v : View}
     (h : receive expected incoming t = .ok v) :
-    expected = incoming ∧ assemble expected t = .ok v := by
-  unfold receive at h
-  split at h
-  · exact ⟨by assumption,h⟩
-  · contradiction
+    expected = incoming ∧ receive expected expected t = .ok v := by
+  have eq : expected = incoming := by
+    cases he : receiveProject 256 expected incoming t symbolic with
+    | error e => simp [receive, he, bind, Except.bind] at h
+    | ok p => exact receiveProject_pin he
+  exact ⟨eq,eq ▸ h⟩
 
 -- Equality of the construction, not extensional equality of independent
 -- implementations or a general simulation of replay by VM evaluation.
@@ -121,4 +106,46 @@ def test : E Unit := do
   if (receive bad bad []).isOk then throw "unchecked private body"
 
 #guard test.isOk
+
+-- Actual Impl-local declarations. No export list, spelling change or
+-- same-shaped replacement can grant a private capability to the client.
+def closedSource := "Spec S {
+  inductive Bit { O; I; }
+  inductive Flag { No; Yes; }
+  inductive Box(T) { Put(T); }
+  fn reuse entry(linear x: Bit): Bit;
+}
+Impl Library : Spec.S {
+  fn entry(x) { mid(x) }
+  fn reuse mid(linear y: Bit): Bit { last(y) }
+  fn reuse last(linear z: Bit): Bit { case z { O => I; I => O; } }
+  fn reuse spare(linear b: Box(Flag)): Box(Flag) { b }
+}"
+
+def privateTest : E Unit := do
+  let r : Request := ⟨"lib",closedSource,["entry"]⟩
+  let v ← receive r r ["entry"]
+  agree v "entry" "O" "I"
+  let .error "opaque dependency" := v.unfoldBody "entry" | throw "transitive exposure"
+  for name in ["mid","last","spare"] do
+    let fake := {r with exports := [name]}
+    let .error "not public" := receive fake fake [] | throw "private export"
+    if (v.run name "O").isOk || (v.replay name (.call "O" [])).isOk then throw "private call"
+  let other := {r with src := closedSource.replace "O => I" "O => O"}
+  let .error "wrong basis" := receive r other [] | throw "stale body"
+  agree (← receive other other []) "entry" "O" "O"
+  let ty := {r with src := closedSource.replace "No; Yes;" "Yes; No;"}
+  let .error "wrong basis" := receive r ty [] | throw "stale type dependency"
+  let (p,cs) ← inspectProject 256 (← parseRows r.src)
+  unless p.library.map Prod.fst == ["entry"] && cs.length == 4 do throw "exports"
+  let spare ← B61.find cs "spare"
+  unless spare.stage.dom.arg.map (·.name) == some "Flag" do throw "lost parameter"
+  let bit := Node.call "Bit" []
+  if (p.attach "S" ⟨"client",bit,bit⟩ "x" ["mid"]).isOk then throw "private link"
+  if (p.attach "Other" ⟨"client",bit,bit⟩ "x" ["entry"]).isOk then throw "foreign owner"
+  let q ← p.attach "S" ⟨"last",bit,bit⟩ "x" ["entry","entry"]
+  unless (← invoke 256 64 q "last" "O") == "O" &&
+         (← invoke 256 64 q "entry" "O") == "I" do throw "client rebound hidden provider"
+
+#guard privateTest.isOk
 end UK1.Receiver

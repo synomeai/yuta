@@ -84,6 +84,7 @@ structure Rule where
 structure Task where
   target : Target
   lib : File
+  project : Project
   dom : Domain
   rules : List Rule
 
@@ -116,7 +117,7 @@ def prepare (src : String) (library : E (File × Project)) : E Task := do
   let applicable := lib.signatures.filter fun s =>
     s.input == t.sig.input && s.output == t.sig.output
   let rules ← applicable.mapM fun s => transition dom p s.fn
-  return ⟨t,lib,dom,rules⟩
+  return ⟨t,lib,p,dom,rules⟩
 
 def Task.conserve (t : Task) := t.target.laws.any (·.2 == .permutation)
 
@@ -157,6 +158,7 @@ def proofP (t : Target) (provider : String) : Parser (List (String × Nat)) := d
 def verify (t : Task) (impl proof : String) : E Project := do
   let s := t.target
   let f ← (ws *> Laws.implP ⟨s.owner,[],[s.sig],[]⟩ <* eof).run impl
+  unless f.internalSigs.isEmpty do throw "internal declarations unsupported in this mode"
   let [⟨fn,arg,.calls expr⟩] := f.definitions | throw "expected one composite"
   unless fn == s.sig.fn do throw "wrong entry"
   let steps ← (ws *> proofP s f.impl <* eof).run proof
@@ -171,9 +173,7 @@ def verify (t : Task) (impl proof : String) : E Project := do
     trace := trace.map fun i => r.table[i]!
     unless trace.eraseDups.length == count do throw "wrong image size"
   unless term == expr do throw "derivation and implementation disagree"
-  let linked ← compileProject 256 {t.lib with
-    signatures := t.lib.signatures ++ [s.sig]
-    definitions := t.lib.definitions ++ f.definitions}
+  let linked ← t.project.attach t.lib.spec s.sig arg (← Rows.calls arg expr)
   let actual ← transition t.dom linked fn
   unless actual.table.toList == trace do throw "composition disagrees with execution"
   if t.conserve && !actual.preserves then throw "permutation failed"

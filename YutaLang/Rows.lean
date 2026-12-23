@@ -45,6 +45,10 @@ structure File where
   types : List DataDecl
   signatures : List Signature
   definitions : List Definition
+  internalSigs : List Signature := []
+
+def File.allSigs (f : File) := f.signatures ++ f.internalSigs
+def File.exports (f : File) := f.signatures.map (·.fn)
 
 def nameP : Parser String := do
   let x ← ident
@@ -77,27 +81,35 @@ def header : Parser String := kw "Spec" *> nameP <* sym "{"
 def recognizes (src : String) : Bool :=
   (ws *> header *> kw "inductive").run src |>.isOk
 
-def signatureP : Parser Signature := do
-  kw "fn"
+private def typedHead : Parser (Signature × String) := do
   kw "reuse"
   let fn ← nameP
   sym "("
   kw "linear"
-  let _ ← nameP
+  let arg ← nameP
   sym ":"
   let dom ← nodeP
   sym ")"
   sym ":"
-  let cod ← nodeP
-  sym ";"
-  return ⟨fn,dom,cod⟩
+  return (⟨fn,dom,← nodeP⟩,arg)
 
-def definitionWith (rhs : Parser Node) : Parser Definition := do
+def signatureP : Parser Signature := do
   kw "fn"
-  let fn ← nameP
-  sym "("
-  let arg ← nameP
-  sym ")"
+  let (s,_) ← typedHead
+  sym ";"
+  return s
+
+private def definitionWith (rhs : Parser Node) : Parser (Definition × Option Signature) := do
+  kw "fn"
+  let head ← optional typedHead
+  let (fn,arg) ← match head with
+    | some (s,arg) => pure (s.fn,arg)
+    | none => do
+      let fn ← nameP
+      sym "("
+      let arg ← nameP
+      sym ")"
+      pure (fn,arg)
   sym "{"
   let k ← optional ((kw "case" *> pure Kind.inspect) <|> (kw "fold" *> pure Kind.fold))
   let body ← match k with
@@ -109,9 +121,14 @@ def definitionWith (rhs : Parser Node) : Parser Definition := do
       pure (Body.branches kind arms.toList)
     | none => do pure (Body.calls (← nodeP))
   sym "}"
-  return ⟨fn,arg,body⟩
+  return (⟨fn,arg,body⟩,head.map Prod.fst)
 
-def definitionP : Parser Definition := definitionWith nodeP
+def implementation (rhs : Parser Node) (spec impl : String) (types : List DataDecl)
+    (sigs : List Signature) : Parser File := do
+  sym "{"
+  let ds := (← many (definitionWith rhs)).toList
+  sym "}"
+  return ⟨spec,impl,types,sigs,ds.map Prod.fst,ds.filterMap Prod.snd⟩
 
 private def fileP : Parser File := do
   let spec ← header
@@ -124,10 +141,7 @@ private def fileP : Parser File := do
   kw "Spec"
   sym "."
   unless (← nameP) == spec do fail s!"expected Spec.{spec}"
-  sym "{"
-  let defs ← many definitionP
-  sym "}"
-  return ⟨spec,impl,types.toList,sigs.toList,defs.toList⟩
+  implementation nodeP spec impl types.toList sigs.toList
 
 def parseRows (src : String) : E File :=
   match (ws *> fileP <* eof) ⟨src,src.startPos⟩ with
@@ -315,8 +329,8 @@ private def branches (fuel : Nat) (l : Layout) (fn : String) (kind : Kind)
 
 private def declarations (f : File) : E (List Family) := do
   let fs ← f.types.foldlM (fun fs dt => do return fs ++ [← declareIn fs dt]) []
-  let names := f.signatures.map (·.fn)
-  if names.isEmpty then throw "missing function signature"
+  let names := f.allSigs.map (·.fn)
+  if f.signatures.isEmpty then throw "missing function signature"
   unique "declaration" ("_" :: (fs.flatMap Family.names ++ names))
   unique "implementation" (f.definitions.map (·.fn))
   for d in f.definitions do
@@ -328,7 +342,7 @@ private def declarations (f : File) : E (List Family) := do
 -- Single-table access for the raw handoff comparison in CallBoundary.
 def compileFile (fuel : Nat) (f : File) : E Checked := do
   let fs ← declarations f
-  let [s] := f.signatures | throw "expected one signature"
+  let [s] := f.allSigs | throw "expected one signature"
   let [⟨_,arg,.branches k arms⟩] := f.definitions | throw "expected one branch table"
   if fs.any (·.envelope.isSome) then throw "closed sums require compileProject"
   for arm in arms do
@@ -782,12 +796,38 @@ private def buildStage (fuel : Nat) (ctx : Context) (term : BodyTerm) (a b : Key
     let v ← run fuel x.val [x.val] []
     liftM (certify b fuel v)⟩
 
-private def compileWith (fuel : Nat) (f : File) (init : α)
-    (observe : α → Construction → α) : E (Project × α) := do
+-- One table per elaboration. A dependency chooses both an executable
+-- stage and the consumer's interpretation of that very same definition.
+private structure Binding (α : Type) where
+  stage : Stage
+  view : α
+
+def restrict (exports : List String) (env : List (String × α)) :=
+  env.filter fun entry => exports.contains entry.1
+
+theorem lookup_restrict (exports : List String) (env : List (String × α)) (name : String) :
+    (restrict exports env).lookup name =
+      if exports.contains name then env.lookup name else none := by
+  induction env with
+  | nil => simp [restrict]
+  | cons a tail ih =>
+    rcases a with ⟨x,v⟩
+    unfold restrict at *
+    by_cases h : name = x
+    · subst x
+      rw [List.filter_cons]; cases hx : exports.contains name <;> simp only [hx, Bool.false_eq_true, ite_false, ite_true, ih, List.lookup, beq_self_eq_true]
+    · have ne : (name == x) = false := by simp [h]
+      rw [List.filter_cons]; cases hx : exports.contains x <;> simp only [Bool.false_eq_true,
+        ite_false, ite_true, ih, List.lookup, ne]
+
+private def compileWith (fuel : Nat) (f : File) (init : β)
+    (observe : β → Construction → β)
+    (derive : Construction → List (String × α) → E α) :
+    E (Project × β × List (String × α)) := do
   let mut acc := init
   let fs ← declarations f
-  let names := f.signatures.map (·.fn)
-  let mut pending ← f.signatures.mapM fun s => do
+  let names := f.allSigs.map (·.fn)
+  let mut pending ← f.allSigs.mapM fun s => do
     let some d := f.definitions.find? (·.fn == s.fn) | throw s!"missing implementation {s.fn}"
     let a ← key f.spec fs s.input
     let b ← key f.spec fs s.output
@@ -799,7 +839,7 @@ private def compileWith (fuel : Nat) (f : File) (init : α)
             throw s!"{s.fn}: field shadows a function"
         pure (arms.flatMap fun arm => references names arm.body)
     return (d,a,b,deps.eraseDups)
-  let mut lib : Library := []
+  let mut lib : List (String × Binding α) := []
   let base ← makeScope fuel fs
   for _ in [:names.length] do
     if pending.isEmpty then break
@@ -807,22 +847,69 @@ private def compileWith (fuel : Nat) (f : File) (init : α)
       deps.all fun name => (lib.lookup name).isSome
     if ready.isEmpty then throw s!"cyclic dependencies among {pending.map fun p => p.1.fn}"
     for (d,a,b,deps) in ready do
-      let used ← deps.mapM fun name => do return (name,← lookup lib name)
-      let ctx ← contextFor base used
+      let used ← deps.mapM fun name => do
+        let some b := lib.lookup name | throw s!"missing dependency {name}"
+        return (name,b)
+      let ctx ← contextFor base (used.map fun (n,b) => (n,b.stage))
       let term ← (buildTerm fuel ctx d a b).mapError fun e =>
         if e.startsWith (d.fn ++ "/") then e else s!"{d.fn}: {e}"
       let stage ← buildStage fuel ctx term a b
-      acc := observe acc ⟨d.fn,ctx.base.names,deps,term,stage⟩
-      lib := (d.fn,stage)::lib
+      let c : Construction := ⟨d.fn,ctx.base.names,deps,term,stage⟩
+      let view ← derive c (used.map fun (n,b) => (n,b.view))
+      acc := observe acc c
+      lib := (d.fn,⟨stage,view⟩)::lib
     pending := rest
-  return (⟨fs,lib⟩,acc)
+  let visible := restrict f.exports lib
+  return (⟨fs,visible.map fun (n,b) => (n,b.stage)⟩,acc,
+    visible.map fun (n,b) => (n,b.view))
+
+-- Only caller-selected source is accepted. No external stages or bindings.
+def interpretProject (fuel : Nat) (f : File)
+    (derive : Construction → List (String × α) → E α) : E (Project × List (String × α)) := do
+  let (p,_,vs) ← compileWith fuel f () (fun _ _ => ()) derive
+  return (p,vs)
 
 def compileProject (fuel : Nat) (f : File) : E Project := do
-  return (← compileWith fuel f () fun _ _ => ()).1
+  return (← interpretProject fuel f fun _ _ => pure ()).1
 
+-- Diagnostic access to the full source, never an import path.
 def inspectProject (fuel : Nat) (f : File) : E (Project × List Construction) := do
-  let (p,cs) ← compileWith fuel f [] fun xs c => c::xs
+  let (p,cs,_) ← compileWith fuel f [] (fun xs c => c::xs) (fun _ _ => pure ())
   return (p,cs.reverse)
+
+-- A receiver may narrow the public interface further. Origin is a local
+-- choice, not a signature. Pin the complete source, including type-only
+-- dependencies and all opaque bodies. Never deserialize a Stage.
+structure SourcePin where
+  origin : String
+  src : String
+  exports : List String
+  deriving DecidableEq
+
+structure Observed (α : Type) where
+  value : α
+  unfolding : Option BodyTerm
+
+def receiveProject (fuel : Nat) (expected incoming : SourcePin) (transparent : List String)
+    (derive : Construction → List (String × α) → E α) :
+    E (Project × List (String × Observed α)) := do
+  unless expected = incoming do throw "wrong basis"
+  let f ← parseRows incoming.src
+  unique "export" expected.exports
+  unless expected.exports.all f.exports.contains && transparent.all expected.exports.contains do
+    throw "not public"
+  let (p,vs) ← interpretProject (α := Observed α) fuel f fun c deps => do
+    let v ← derive c (deps.map fun (n,b) => (n,b.value))
+    let openBody := transparent.contains c.name && deps.all (·.2.unfolding.isSome)
+    return ⟨v,if openBody then some c.body else none⟩
+  return ({p with library := restrict expected.exports p.library},restrict expected.exports vs)
+
+theorem receiveProject_pin {fuel : Nat} {r s : SourcePin} {t : List String}
+    {d : Construction → List (String × α) → E α} {v}
+    (h : receiveProject fuel r s t d = .ok v) : r = s := by
+  by_cases ne : r = s
+  · exact ne
+  simp [receiveProject, ne, bind, Except.bind] at h
 
 private def Key.ioLayout (k : Key) (fs : List Family) : Layout :=
   let rest := fs.filter fun x => x.name != k.root.name && some x.name != k.arg.map (·.name)

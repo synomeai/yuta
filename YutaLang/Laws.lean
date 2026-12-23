@@ -62,10 +62,7 @@ def implWith (rhs : Parser Node) (s : Contract) : Parser File := do
   kw "Spec"
   sym "."
   unless (← nameP) == s.owner do fail "wrong specification"
-  sym "{"
-  let ds ← many (definitionWith rhs)
-  sym "}"
-  return ⟨s.owner,impl,s.types,s.sigs,ds.toList⟩
+  implementation rhs s.owner impl s.types s.sigs
 
 def implP := implWith nodeP
 
@@ -250,6 +247,15 @@ def replay (g : Goal) (arg : String) (whole : Bool) (arm : Arm) : E Unit := do
   unless (arm.body != body) == whole do throw "wrong evidence for linear binding"
   unless body == g.output do throw "symbolic result violates law"
 
+-- Typecheck a split implementation while its proof is still pending.
+-- A successful result never creates a proof or a verified library.
+def processImpl (cmd spec impl : String) (args : List String) : E String := do
+  let s ← readSpec spec
+  let _ ← goals s
+  let f ← (ws *> implP s <* eof).run impl
+  let result ← Rows.process cmd f args
+  return if cmd == "check" then result ++ " (laws unverified)" else result
+
 def verify (spec impl proof : String) : E (File × Project) := do
   let s ← readSpec spec
   let gs ← goals s
@@ -272,6 +278,7 @@ def verify (spec impl proof : String) : E (File × Project) := do
       (fun g => shape names g.input) (fun st => shape names st.input)
     steps := matches' ++ steps
   for d in f.definitions do
+    unless f.exports.contains d.fn do continue
     let .branches .inspect arms := d.body | throw "equation proofs require case"
     let obligations := steps.filter (·.1.fn == d.fn)
     for (arm,_,g,step) in ← align names d.arg arms obligations do

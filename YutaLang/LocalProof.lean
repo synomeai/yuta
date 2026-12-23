@@ -28,7 +28,7 @@ def coverage (s : Contract) (sig : Signature) (gs : List Goal)
   let some arg := (List.range (avoid.length+1)).map (fun i => s!"cover{i}") |>.find?
     (fun x => !avoid.contains x) | throw "no fresh binder"
   let _ ← compileProject 256 ⟨s.owner,"Coverage",s.types,[{sig with output := sig.input}],
-    [⟨sig.fn,arg,.branches .inspect arms⟩]⟩
+    [⟨sig.fn,arg,.branches .inspect arms⟩],[]⟩
   return ()
 
 def prepare (target spec impl proof : String) : E Task := do
@@ -282,6 +282,7 @@ private def refined (t : Task) (gs : List Goal) (ps : List (String × List Step)
 
 def verify (t : Task) (impl proof : String) : E Project := do
   let f ← (ws *> implP ⟨t.owner,[],[t.sig],[]⟩ <* eof).run impl
+  unless f.internalSigs.isEmpty do throw "internal declarations unsupported in this mode"
   let [⟨fn,arg,.calls expr⟩] := f.definitions | throw "expected one chain"
   unless fn == t.sig.fn do throw "wrong operation"
   let chain ← Rows.calls arg expr

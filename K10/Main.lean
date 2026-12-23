@@ -8,7 +8,7 @@ import K10
 import YutaRun.Project
 open Yuta.K10
 
-private def usage := "usage: yuta compare OLD NEW [OPTIONS] | yuta draft SPEC IMPL [OPTIONS] | yuta goals SPEC IMPL [--set ?name TERM | --binding ?name whole|fields]... | yuta compose SPEC IMPL PROOF FIRST SECOND ... | yuta replay SPEC LIB IMPL PROOF [INPUT] | yuta verify SPEC IMPL PROOF [FUNCTION INPUT] | yuta check|build PROJECT.yutap | yuta run PROJECT.yutap BYTE ... | yuta check|build|run FILE.yuta [ARG ...]"
+private def usage := "usage: yuta compare OLD NEW [OPTIONS] | yuta draft SPEC IMPL [OPTIONS] | yuta goals SPEC IMPL [--set ?name TERM | --binding ?name whole|fields]... | yuta compose SPEC IMPL PROOF FIRST SECOND ... | yuta replay SPEC LIB IMPL PROOF [INPUT] | yuta verify SPEC IMPL PROOF [FUNCTION INPUT] | yuta check|run SPEC --impl IMPL [FUNCTION INPUT] | yuta check|build PROJECT.yutap | yuta run PROJECT.yutap BYTE ... | yuta check|build|run FILE.yuta [ARG ...]"
 
 def main (args : List String) : IO UInt32 := do
   if let "compare"::rest := args then return ← YutaLang.Compare.cli rest
@@ -61,6 +61,17 @@ def main (args : List String) : IO UInt32 := do
         match YutaLang.Rows.invoke 256 65536 project name input with
         | .error e => IO.eprintln e; return 1
         | .ok value => IO.println value; return 0
+    catch e =>
+      IO.eprintln e
+      return 1
+  if let "--impl"::impl::rest := inputs then
+    unless cmd == "run" || (cmd == "check" && rest.isEmpty) do
+      IO.eprintln usage
+      return 2
+    try
+      match YutaLang.Laws.processImpl cmd (← IO.FS.readFile file) (← IO.FS.readFile impl) rest with
+      | .error e => IO.eprintln e; return 1
+      | .ok result => IO.println result; return 0
     catch e =>
       IO.eprintln e
       return 1
