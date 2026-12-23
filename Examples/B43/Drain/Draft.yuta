@@ -1,0 +1,14 @@
+Impl SingleSlot : Spec.QueueCycle {
+  fn offer(req) {
+    case req {
+      Empty(incoming) => Enqueued(incoming);
+      Full(current, incoming) => Busy(?kept, ?returned);
+    }
+  }
+  fn drain(result) {
+    case result {
+      Enqueued(page) => Taken(?taken);
+      Busy(current, incoming) => TakenWithReturn(?removed, ?retry);
+    }
+  }
+}

@@ -107,6 +107,27 @@ class Local(unittest.TestCase):
             self.generate(QUEUE,run=lambda _: (1,"","budget"))
         self.assertFalse(self.out.exists())
 
+    def test_queue_cycle(self):
+        if not BINARY:
+            self.skipTest("pass --yuta to run the queue cycle")
+        folder=BASE/"Drain"
+        result=self.generate(folder)
+        self.assertEqual(result["status"],"proposed")
+        self.assertEqual(len(result["terms"]),5)
+        cmd=[BINARY,"verify",folder/"Spec.yuta",self.out/"Impl.yuta",self.out/"Proof.yuta"]
+        def call(name,arg):
+            return subprocess.check_output(cmd+[name,arg],text=True).strip()
+        for x in ("P0","P1"):
+            self.assertEqual(call("drain",call("offer",f"Empty({x})")),f"Taken({x})")
+            for y in ("P0","P1"):
+                receipt=call("drain",call("offer",f"Full({x}, {y})"))
+                self.assertEqual(receipt,f"TakenWithReturn({x}, {y})")
+        # A requested duplicate must never produce a verified proposal.
+        self.out=self.path/"duplicate"
+        with self.assertRaises(b43.Pending):
+            self.generate(folder,[("--set","?retry","current")])
+        self.assertFalse(self.out.exists())
+
     def test_independent_yuta(self):
         if not BINARY:
             self.skipTest("pass --yuta to test against the actual recipient")

@@ -1,0 +1,12 @@
+Spec QueueCycle {
+  inductive Page { P0; P1; }
+  inductive Request { Empty(Page); Full(Page, Page); }
+  inductive Result { Enqueued(Page); Busy(Page, Page); }
+  inductive Receipt { Taken(Page); TakenWithReturn(Page, Page); }
+  fn reuse offer(linear req: Request): Result;
+  fn reuse drain(linear result: Result): Receipt;
+  law accept : offer(Empty(incoming)) = Enqueued(incoming);
+  law refuse : offer(Full(current, incoming)) = Busy(current, incoming);
+  law take : drain(Enqueued(page)) = Taken(page);
+  law recover : drain(Busy(current, incoming)) = TakenWithReturn(current, incoming);
+}
