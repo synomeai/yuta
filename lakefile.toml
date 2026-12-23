@@ -337,3 +337,7 @@ roots = ["research.B57.Pause", "research.B57.Cursor", "research.B57.Provider", "
 [[lean_lib]]
 name = "BodyTermReview"
 roots = ["research.B61.Shared", "research.B61.Transfer", "research.B61.Tests"]
+
+[[lean_lib]]
+name = "KernelCandidateReview"
+roots = ["research.UK0.Elimination", "research.UK0.Schema", "research.UK0.Telescope", "research.UK0.Tests"]
