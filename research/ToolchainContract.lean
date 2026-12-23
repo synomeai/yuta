@@ -53,3 +53,55 @@ theorem lostChoice : ¬ Keeps both fixed := by
   exact Bool.false_ne_true (hx.symm.trans he)
 
 end ToolchainContract
+
+namespace ToolchainContract
+variable {O : Type}
+
+/-- Apply an additional condition without changing the receiver's observation. -/
+def narrow (G : Goal O) (c : G.Answer → Prop) : Goal O :=
+  ⟨G.Answer, fun x => G.accepts x ∧ c x, G.observe⟩
+
+def includeStep (G : Goal O) (c : G.Answer → Prop) : Step G (narrow G c) :=
+  ⟨id, fun _ h => ⟨h.1, rfl⟩⟩
+
+/-- B4.3e: a batch of pins c may be committed iff every supported
+    observation has some (possibly different) completion satisfying c. -/
+theorem safeIff (G : Goal O) (c : G.Answer → Prop) :
+    Keeps G (narrow G c) ↔
+    ∀ x, G.accepts x → ∃ y, G.accepts y ∧ c y ∧ G.observe y = G.observe x := by
+  constructor
+  · intro h x hx
+    obtain ⟨y, hy, e⟩ := h _ ⟨x, hx, rfl⟩
+    exact ⟨y, hy.1, hy.2, e⟩
+  · rintro h _ ⟨x,hx,rfl⟩
+    obtain ⟨y,hy,hc,e⟩ := h x hx
+    exact ⟨y, ⟨hy,hc⟩, e⟩
+
+-- The second decision must be justified in the residual goal.
+theorem sequential (G : Goal O) (c d : G.Answer → Prop)
+    (first : Keeps G (narrow G c))
+    (next : Keeps (narrow G c) (narrow (narrow G c) d)) :
+    ∀ o, Possible G o ↔ Possible (narrow (narrow G c) d) o :=
+  sameOptions ((includeStep G c).thenStep (includeStep (narrow G c) d))
+    (composeKeeps first next)
+
+def parity : Goal Bool := ⟨Bool × Bool, fun _ => True, fun p => xor p.1 p.2⟩
+def leftZero : parity.Answer → Prop := fun x : Bool × Bool => x.1 = false
+def rightZero : parity.Answer → Prop := fun x : Bool × Bool => x.2 = false
+
+theorem staleDecisions :
+    Keeps parity (narrow parity leftZero) ∧
+    Keeps parity (narrow parity rightZero) ∧
+    ¬ Keeps (narrow parity leftZero) (narrow (narrow parity leftZero) rightZero) := by
+  refine ⟨?_, ?_, ?_⟩
+  · intro o _
+    exact ⟨(false,o), ⟨trivial,rfl⟩, by cases o <;> rfl⟩
+  · intro o _
+    exact ⟨(o,false), ⟨trivial,rfl⟩, by cases o <;> rfl⟩
+  · intro h
+    obtain ⟨x, hx, e⟩ := h true ⟨(false,true), ⟨trivial,rfl⟩, rfl⟩
+    change xor x.1 x.2 = true at e
+    rw [show x.1 = false from hx.1.2, show x.2 = false from hx.2] at e
+    exact Bool.false_ne_true e
+
+end ToolchainContract
