@@ -1,4 +1,4 @@
-import research.B62.Direct
+import research.B62Lib.Local
 
 namespace B62Test
 open YutaLang YutaLang.Thread B62.Direct
@@ -88,12 +88,13 @@ def result (m : Model) : String :=
     else s!"Read({h}, {(e.drop 6).toString}") "Nil"
   s!"End({state m}, {log})"
 
-def library (f : Rows.File) (hand : Rows.File) (depth : Nat) : E Nat := do
+def library (f : Rows.File) (hand : Rows.File) (code : YutaRun.Code) (depth : Nat) : E Nat := do
   let p ← Rows.compileProject 256 f
-  let (_,ds) ← Thread.compile hand
+  let (_,ds) ← Thread.compileWith hand (fun _ => .ok code)
   let mut count := 0
   for retry in [false,true] do
     let d ← driver ds retry
+    let stage ← Rows.lookup p.library d.name
     for head in [false,true] do
       for xs in (List.range 3).flatMap (words pages) do
         let m : Model := ⟨head,xs,[]⟩
@@ -102,8 +103,9 @@ def library (f : Rows.File) (hand : Rows.File) (depth : Nat) : E Nat := do
           let after := ops.foldl (update retry) m
           let standard ← invoke d source
           let actual ← Rows.invoke 256 65536 p d.name (history m ops)
-          unless standard == batch (state after :: after.events) && actual == result after do
-            throw s!"{source}: {actual} expected {result after} / {standard}"
+          let sealedResult ← LocalStudy.replay d stage.cod source
+          unless sealedResult == actual && standard == batch (state after :: after.events) && actual == result after do
+            throw s!"{source}: {actual} / {sealedResult} expected {result after} / {standard}"
           count := count + 1
   return count
 
@@ -114,6 +116,14 @@ def main (args : List String) : IO Unit := do
   if let ["library",n] := args then
     let g ← IO.ofExcept (YutaLang.Rows.parseRows (← IO.FS.readFile "Examples/B62Lib/History.yuta"))
     let some depth := n.toNat? | throw (IO.userError "expected depth")
-    IO.println s!"{← IO.ofExcept (B62Test.library g f depth)} histories checked against library"
+    let src ← IO.FS.readFile "Examples/B62Lib/Thread.yuta"
+    let code ← IO.ofExcept (LocalStudy.fromSource src)
+    let bad := YutaRun.Code.pair (.lam false (.lam false (.lam false (.lam true
+      (.lam true (.split (.slot 1) (.split (.app (.slot 2) (.slot 1))
+        (.pair (.slot 1) (.pair (.slot 2) (.slot 0)))))))))) .absent
+    if (LocalStudy.extract bad).isOk || (LocalStudy.extract code).isOk ||
+        (LocalStudy.fromSource (src.replace "{ proof }" "{ s }")).isOk then
+      throw (IO.userError "invalid frame, ABI or proof accepted")
+    IO.println s!"{← IO.ofExcept (B62Test.library g f code depth)} histories checked against library and certified replay"
     return
   IO.println s!"{← IO.ofExcept (B62Test.suite f)} histories checked on both paths"

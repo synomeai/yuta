@@ -1,4 +1,4 @@
-import YutaLang.Rows
+import YutaLang.Certified
 
 /- Thread a single linear state through an input sequence. Batch is a
    boundary view over a checked stage, not a new kernel type constructor. -/
@@ -127,9 +127,29 @@ def prepare (p : Project) (sig : Signature) (d : Definition) (code : YutaRun.Cod
   return ⟨sig.fn,op,s,rs,code⟩
 
 -- Inputs are checked against their exact field keys, before any action runs.
+-- Ordinary recursive inputs retain a proof for each child. Payloads cross
+-- their own declaration boundary. Closed sums still use the existing checker.
+def literalPlain (budget : Nat) : Nat → (k : Key) → Node → E (Seal k budget)
+  | 0,_,_ => throw "batch field depth exceeded"
+  | n+1,k,.call name xs => do
+    if k.root.envelope.isSome then throw "expected plain family"
+    let j ← tagOf k name
+    let fs := row k.root.decl j
+    unless fs.length == xs.length do throw s!"{name}: wrong arity"
+    let fields ← (fs.zip xs).mapM fun (role,x) => do
+      match role with
+      | .child => return Piece.child (← literalPlain budget n k x)
+      | .param =>
+        let some a := k.arg | throw "missing type argument"
+        return Piece.param (← literalPlain budget n ⟨k.owner,a,none⟩ x).val
+    enclose j fields
+
 def literal : Nat → Key → Node → E V
   | 0,_,_ => throw "batch field depth exceeded"
   | n+1,k,.call name xs => do
+    if h : k.root.envelope = none then
+      let s ← literalPlain 256 (n+1) k (.call name xs)
+      return (← s.packet h).val
     let j ← tagOf k name
     let ts ← k.fields j
     unless ts.length == xs.length do throw s!"{name}: wrong arity"

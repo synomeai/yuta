@@ -153,10 +153,65 @@ def library : IO Unit := do
     time "library-total" n reps src fun x => (Rows.invoke 256 65536 p "run" x).isOk
     time "batch-total" n reps arg fun x => (Thread.invoke d x).isOk
 
+
+open YutaLang.Rows YutaRun.Direct
+
+-- Same growing value, same 255 budget at every prefix. No rendering or IO.
+def growing (k : Key) (nilTag next : Tag k.root.decl) (n : Nat) (reuse : Bool) : E V := do
+  if reuse then
+    if h : k.root.envelope = none then
+      let mut s : Seal k 255 ← enclose nilTag []
+      let _ ← s.packet h
+      for _ in [:n] do
+        s ← enclose next [.child s]
+        let _ ← s.packet h
+      return s.val
+    throw "expected plain log"
+  let mut v := (← certify k 255 (node k.root.decl nilTag [])).val
+  for _ in [:n] do
+    v := (← certify k 255 (node k.root.decl next [v])).val
+  return v
+
+def verifyLocal (k : Key) : E Unit := do
+  let nilTag ← tagOf k "Nil"
+  let next ← tagOf k "Saved"
+  let read ← tagOf k "Read"
+  let some page := k.arg | throw "missing page"
+  let s : Seal k 255 ← enclose nilTag []
+  let other := {k with owner := k.owner ++ "_other"}
+  let different := {k with root := {k.root with ctors := k.root.ctors.reverse}}
+  let changed := {k with arg := some {page with name := "OtherPage"}}
+  unless (s.move k).isOk && !(s.move other).isOk && !(s.move different).isOk &&
+      !(s.move changed).isOk do throw "incorrect reuse"
+  unless !(enclose next [.child s,.child s]).isOk &&
+      !(enclose next [.param s.val] : E (Seal k 255)).isOk &&
+      !(enclose read [.child s,.param .absent]).isOk &&
+      !(certify k 255 (node k.root.decl next [.absent])).isOk do throw "bad field"
+  -- The selector of a different nominal family can have identical bits.
+  unless (certify other 255 s.val).isOk do throw "expected representation alias"
+  for n in [0,1,2,8,32,127,253,254,255,256] do
+    for reuse in [false,true] do
+      unless (growing k nilTag next n reuse).isOk == (n < 255) do throw "depth mismatch"
+
+def localBench : IO Unit := do
+  let f ← demand (Rows.parseRows (← IO.FS.readFile "Examples/B62Lib/History.yuta"))
+  let p ← demand (Rows.compileProject 256 f)
+  let a := (← demand (Rows.lookup p.library "run")).cod
+  let [_,k] ← demand (a.fields (← demand (tagOf a "End"))) | throw (IO.userError "layout")
+  demand (verifyLocal k)
+  let nilTag ← demand (tagOf k "Nil")
+  let next ← demand (tagOf k "Saved")
+  IO.println "case,length,repeats,min_ns,median_ns,max_ns"
+  for n in [8,16,32,64,128,254] do
+    for reuse in [false,true] do
+      time (if reuse then "local" else "full") n (max 2 (1024/n)) n fun len =>
+        (growing k nilTag next len reuse).isOk
+
 end Bench
 
 def main (args : List String) : IO Unit := do
   if args == ["compare"] then Bench.compare
   else if args == ["profile"] then Bench.profile
   else if args == ["library"] then Bench.library
+  else if args == ["local"] then Bench.localBench
   else Bench.bench "Examples/B62/Ring.yuta"

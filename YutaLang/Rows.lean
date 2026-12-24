@@ -475,6 +475,20 @@ termination_by fuel
 def certify (k : Key) (fuel : Nat) (v : Value) : E (Packet k) := do
   return ⟨v,(← validateAt fuel k v).down⟩
 
+theorem certify_plain (k : Key) (fuel : Nat) (v : Value) (p : k.root.envelope = none) :
+    (certify k fuel v).isOk = accepts k.root.decl (fun x => match k.arg with
+      | none => false
+      | some a => accepts a.decl (fun _ => false) fuel x) fuel v := by
+  rcases k with ⟨owner,⟨root,env⟩,arg⟩
+  change env = none at p
+  subst env
+  unfold certify
+  rw [validateAt]
+  simp only [basic, bind, Except.bind]
+  by_cases h : accepts root.decl (fun x => match arg with
+    | none => false
+    | some a => accepts a.decl (fun _ => false) fuel x) fuel v = true <;> simp [h] <;> rfl
+
 -- Charge the branches actually taken. Structural depth and VM depth
 -- remain separate limits. Sharing a callee never resets this counter.
 abbrev Execution := StateT Nat E
