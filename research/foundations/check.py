@@ -29,8 +29,8 @@ def inventory():
         parent = page.parent.parent if page.name == "README.md" else page.parent
         if f"({page.relative_to(parent)})" not in (parent / "README.md").read_text():
             raise SystemExit(f"Unindexed research page: {page}")
-    for page in [BASE/"README.md", BASE/"plan.md", ROOT/"docs/plan.md",
-                 ROOT/"docs/b22-extension.md", ROOT/"README.md", *pages]:
+    for page in [BASE/"README.md", BASE/"plan.md", ROOT/"docs/index.md",
+                 ROOT/"README.md", *pages]:
         for link in re.findall(r"\]\(([^)]+)\)", page.read_text()):
             if "://" in link or link.startswith("#"):
                 continue

@@ -4,7 +4,7 @@
 
 初回の核では、利用側が実行時に扱う型族に、実行時の値を持たない型を返す定義を渡せてしまう。型の同一性に簡約を加える前に解決したい。
 
-[回帰試験](../../../Tests/Architecture.lean) と [規則の比較](../../scripts/compare.py) を使った。核の変更は行っていない。設計提案は [次の核で守る境界](../../../docs/contracts.md) にまとめた。
+[回帰試験](../../../Tests/Architecture.lean) と [規則の比較](../../scripts/compare.py) を使った。核の変更は行っていない。設計提案は 次の核で守る境界(`docs/contracts.md`) にまとめた。
 
 M0.35c で下表の Facts を採用した。現在の比較スクリプトでは初回の Current に相当する共有規則を BeforeFacts、初回の Facts を Current と呼ぶ。ObserveAny と ObserveNat も現在の共有規則を使う。[追加の検査例](../../../Tests/Facts.lean) では証拠を作る式の使用量も調べる。
 

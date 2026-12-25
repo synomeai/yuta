@@ -20,7 +20,7 @@ B0 の Restore(`Examples/B0/Restore.yuta`) は対を受け取って元の対を�
 
 ## CS1・CS2　構成を先に選んで、何を証明するか
 
-[モジュール境界](module-boundary.md)の型付き要求文脈を使う。入力 I、中間 M、出力 O に対し、Via は I から M を作る部品と M から O を作る部品を保持する。Via.fill は本体の chain により項・型・消去計画を一緒に置換する。Via.noDrop は出力全体を使わなくてよい場合に入力全体も不使用でよいことを示す。任意の部品は入力側に恒等部品を挟める（trivialFactor）。分解の存在だけで実際の製造過程を証明することはできない。結合の仕方自体が重要なら、分解を保持した候補を検査する。
+モジュール境界(`docs/module-boundary.md`)の型付き要求文脈を使う。入力 I、中間 M、出力 O に対し、Via は I から M を作る部品と M から O を作る部品を保持する。Via.fill は本体の chain により項・型・消去計画を一緒に置換する。Via.noDrop は出力全体を使わなくてよい場合に入力全体も不使用でよいことを示す。任意の部品は入力側に恒等部品を挟める（trivialFactor）。分解の存在だけで実際の製造過程を証明することはできない。結合の仕方自体が重要なら、分解を保持した候補を検査する。
 
 候補を C、許された実行条件を W、観測を B とし、D(c)(w,b) はその条件で観測が可能という関係とする。構成条件 P と振る舞いの条件 L を次の形でまとめる。
 
@@ -103,7 +103,7 @@ python3 research/scripts/construction_finite.py
 
 - [F4〜F7](../research/notes/f/f4-f7.md) の同じ中間証拠を共有する条件と [F8〜F12](../research/notes/f/f8-f12.md) の環境の区別を、同じ候補 c、同じ世界 w、同じ中間値 y に反映した。
 - [K9.5](../research/notes/k/k95.md) の共有と再計算、[K9.7](../research/notes/k/k97.md) の公開観測、[実行世界](world-semantics.md) の資源同一性に従い、同じ型や入出力から同じ実体を推定しない。
-- [K9.9](../research/notes/k/k99.md) の入力間の一様性と [B8](../research/foundations/notes/yuta_b8.md) の方策の量化順序を受け、実装を世界ごとに選び直さない。[A7.6](a76.md) の仕様推論には候補集合へ戻したときに増える候補を反例として提示する方法が使える。
+- [K9.9](../research/notes/k/k99.md) の入力間の一様性と [B8](../research/foundations/notes/yuta_b8.md) の方策の量化順序を受け、実装を世界ごとに選び直さない。A7.6(`docs/a76.md`) の仕様推論には候補集合へ戻したときに増える候補を反例として提示する方法が使える。
 - [構築と振る舞いの接続](../research/foundations/notes/yuta_bridge.md) の観測による区別を公開構成にも適用した。[B7](../research/foundations/notes/yuta_b7.md) の進行性と [B9](../research/foundations/notes/yuta_b9.md) の情報到達時刻は、結果の集合だけでは扱えない。
 
 次の実装候補は、結合器が保持する選択記録と、実行側が示す操作履歴を別々に検査する試験である。提供者だけを変えた場合、呼出しだけを消した場合、同じ提供者を二重に生成した場合を分ける。B2 の帰納型や使用量の規則は、この研究を理由には変更しない。

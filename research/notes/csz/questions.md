@@ -11,12 +11,12 @@
 | P1 数学的基礎 | [F19](../../foundations/notes/yuta_f19.md) は関係・制約・戦略を比較。[Primitives](../../foundations/notes/yuta_primitives.md)・[R1](../../foundations/notes/yuta_r1.md) は観測と選択権の限界を示した | 比較を最初から繰り返さない。最小性を主張するなら、必要な判断と許す翻訳を先に固定する |
 | P2 等しさと交換 | [CS41〜48](construction/semantic-type.md) と [Z3](integration/z3.md) で試験・将来観測による同値、[Z5補論](integration/z5-type.md) で同型付けの反例 | 「同じ型なら交換可」は反証済み。新たに比較するなら、具体的な利用側で変換可能性と VM 観測が一致する範囲 |
 | P3 型・項・証明 | [CS9〜16](../../../docs/requirements.md)・[Z5](integration/z5.md)・[Z5補論](integration/z5-type.md) で依存対への往復と証拠省略の条件を検証 | 三分割の必然性は再調査不要。未解決なのは個別の外部保証を yuta の型族へ写せるか |
-| P4 再帰と停止 | [基礎 B6](../../foundations/notes/yuta_b6.md) の継続対話と[本体 B2.5b・c](../../../docs/b25bc.md) の依存除去・構造的減少が関連 | 構造的再帰を超える常駐処理と証明の正規化を同じ言語でどう隔離・接続するか |
+| P4 再帰と停止 | [基礎 B6](../../foundations/notes/yuta_b6.md) の継続対話と本体 B2.5b・c(`docs/b25bc.md`) の依存除去・構造的減少が関連 | 構造的再帰を超える常駐処理と証明の正規化を同じ言語でどう隔離・接続するか |
 | P5 資源・所有権 | [T〜X](resources/README.md) で使用量・義務保存・捕捉、[Z4](integration/z4.md) で順序の反例、[混合使用](../../../docs/mixed-use.md) で束縛追加の条件 | E6 で実際の別名・権限移譲・回収を含めて消去後の実行と対応させる |
 | P6 時間・進行性 | [基礎 B7](../../foundations/notes/yuta_b7.md)〜[B9](../../foundations/notes/yuta_b9.md) は進行保証・分業・通信と期限を扱った | E7・E8・E10 でスケジューラの仮定、期限、完了通知を実行モデルへ結び付ける |
 | P7 最小情報 | [CS25〜32](construction/change-boundaries.md)・[CS33〜40](construction/protocol.md)・[Z2](integration/z2.md)・[Z3](integration/z3.md) で境界と最小情報。複数の正答では最も粗い解が存在しない例もある | 決定的な質問の分類は再証明しない。部分観測や移行時の情報制約を変えるときに再開 |
 | P8 仕様の妥当性 | [Z5](integration/z5.md) で実現可能性と空虚な精緻化を区別。[Z2 E3](integration/z2.md) で整列と要素保存を分けた | 仕様が人の意図に十分かは別問題。意図の違いを区別する反例を仕様作成者に提示できるか |
-| P9 実機までの保証 | [本体 B2.2](../../../docs/b22-review.md)・[B2.5](../../../docs/b25.md)・[Z5補論](integration/z5-type.md) に VM での成果と限界がある | まず2セルの状態契約から実行コードまで。VM から実機までの保証はさらに別の課題 |
+| P9 実機までの保証 | 本体 B2.2(`docs/b22-review.md`)・B2.5(`docs/b25.md`)・[Z5補論](integration/z5-type.md) に VM での成果と限界がある | まず2セルの状態契約から実行コードまで。VM から実機までの保証はさらに別の課題 |
 | P10 数学的総括 | [Basis](../../foundations/notes/yuta_basis.md)・[Bridge](../../foundations/notes/yuta_bridge.md)・[CS1〜8](../../../docs/construction-spec.md) と[総覧](README.md) | 総括はここへ追記。唯一の数学的定義が導かれたとは扱わない |
 
 ## 古い保留項目の読み替え
