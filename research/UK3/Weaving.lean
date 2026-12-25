@@ -22,6 +22,11 @@ def place (φ : String → String) (images : List (String × Expr)) : SigMap :=
 
 def agree (a b : Expr) : E Unit := if a == b then .ok () else same a b
 
+/-- Whether a declaration was given the body `t`, perhaps written differently. -/
+def sameBody (ds : List (String × Expr)) : Source → Expr → E Unit
+  | .definition u,t => if u == t then .ok () else agree (expand ds u) (expand ds t)
+  | _,_ => .error "not a definition"
+
 /-- Whether a term names a global in `ks`. -/
 def mentions (ks : String → Bool) : Expr → Bool
   | .univ _ | .var _ => false
@@ -59,12 +64,14 @@ def weaveOne (r : Reading) (s : Weaving) (a : Entry) : E Weaving :=
     match s.env.globals.find? (·.name == a.name) with
     | some b =>
       -- Two parts may contain the same declaration, but not two under one name.
-      -- One part may name a definition where the other, which had a hole there,
-      -- has its unfolded body.
-      if b.binding.ty == ty && b.binding.mode == a.binding.mode &&
-          (match b.source with | .definition u => u == t || expand s.table u == expand s.table t | _ => false) then
-        .ok {s with images := (a.name,.global a.name)::s.images}
-      else .error s!"{a.name} has two different meanings"
+      -- They may have written it differently: where one part had a hole, the
+      -- other knew what fills it.
+      match if b.binding.mode == a.binding.mode then agree b.binding.ty ty else .error "" with
+      | .error _ => .error s!"{a.name} has two different meanings"
+      | .ok _ =>
+        match sameBody s.table b.source t with
+        | .error _ => .error s!"{a.name} has two different meanings"
+        | .ok _ => .ok {s with images := (a.name,.global a.name)::s.images}
     | none =>
       let stays := r.folded a.name || r.free a.name
       match if stays then agree ty (expand s.table ty) else .ok () with

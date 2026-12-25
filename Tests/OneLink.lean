@@ -76,13 +76,33 @@ Library Use {
   type Coin { Coin(Bit); }
   law coin(once c: Coin): turn(wrap(c)) == wrap(c) { same(wrap(c)) }
 }"
+
+/-- `reply` and `hold` are written over the hole `step`. `Cl` knew only the
+hole and `Hp` knew what fills it, so the two write them differently. -/
+def shared := "Spec P {
+  data B { A; C; }
+  data State;
+  fn start: State;
+  fn step(s: State): (B, State);
+  fn reply(s: State): B { let (r, t) = step(s); r }
+  fn hold(ghost s: State, h: reply(s) == C): reply(s) == C { h }
+  law keep(ghost s: State): reply(s) == C;
+}
+Impl H : P {
+  data State { S0; }
+  fn start { S0 }
+  fn step(s) { (C, S0) }
+}
+Proof Hp : P for H { law keep(s) { refl } }
+Library Cl { use P; fn first: B { reply(start) } 
+  law again(ghost s: State): reply(s) == C { hold(s, keep(s)) } }"
 end OneLink
 
 def main (args : List String) : IO Unit := do
   let mut count := 0
   let programs := OneLink.programs ++ if args == ["long"] then [("Codegen",["Spec","Direct","Proof"])] else []
   for (dir,names) in programs do count := count + (← OneLink.check dir names)
-  for text in [OneLink.numbered,OneLink.uncounted] do
+  for text in [OneLink.numbered,OneLink.uncounted,OneLink.shared] do
     let w ← IO.ofExcept (do return Surface.Built.world (← Surface.build (← Surface.parse "text" text)) : Except String Surface.World)
     IO.ofExcept w.audit
     if text == OneLink.uncounted && !w.unspent.any (·.1 == "OneOk.same[Use.Coin]") then

@@ -243,18 +243,21 @@ theorem weaveOneSound {r : Reading} {s s' : Weaving} {a : Entry} {es : List Entr
     split at ok
     · rename_i b found
       split at ok
-      · split at ok
-        case isFalse => contradiction
-        rename_i eq
-        cases ok
-        simp only [Bool.and_eq_true,beq_iff_eq] at eq
-        refine ⟨⟨g.closed,g.base,g.trusted,g.table⟩,?_⟩
-        have name : b.name = a.name := by have := List.find?_some found; simpa using this
-        have im := Image.global (List.mem_of_find?_eq_some found)
-        rw [eq.1.1,eq.1.2,name] at im
-        rw [placeCons]
-        exact .cons w fresh ty im
-      · simp at ok
+      · contradiction
+      rename_i eq
+      split at ok
+      · contradiction
+      cases ok
+      split at eq
+      case isFalse => contradiction
+      rename_i mode
+      refine ⟨⟨g.closed,g.base,g.trusted,g.table⟩,?_⟩
+      have name : b.name = a.name := by have := List.find?_some found; simpa using this
+      obtain ⟨j,rest⟩ := Image.global (List.mem_of_find?_eq_some found)
+      rw [eq_of_beq mode,name] at rest
+      rw [name] at j
+      rw [placeCons]
+      exact .cons w fresh ty ⟨agreeConverts eq j,rest⟩
     · rename_i none_
       split at ok
       · contradiction

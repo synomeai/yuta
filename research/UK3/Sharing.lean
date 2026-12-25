@@ -239,11 +239,11 @@ theorem weaveOneShares {r : Reading} {s s' : Weaving} {a : Entry} (cl : (place r
     · contradiction
     split at ok
     · split at ok
-      · split at ok
-        case isFalse => contradiction
-        cases ok
-        exact ⟨⟨l.globals,l.table⟩,globCons im .global⟩
-      · simp at ok
+      · contradiction
+      split at ok
+      · contradiction
+      cases ok
+      exact ⟨⟨l.globals,l.table⟩,globCons im .global⟩
     · split at ok
       · contradiction
       cases ok
