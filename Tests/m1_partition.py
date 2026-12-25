@@ -86,12 +86,12 @@ def partitions(n):
 
 
 def surface():
-    files = sorted((ROOT / "Surface").glob("*.lean"))
-    names = [file.stem for file in files]
-    assert len(names) == 10, "Review enumeration size and the source set"
-    imports = {(i,names.index(line.split()[1].split('.')[1]))
-               for i,file in enumerate(files) for line in file.read_text().splitlines()
-               if line.startswith("import Surface.")}
+    # The ten files and their imports when docs/m1-boundaries.md was written.
+    # The number of partitions grows too fast to follow every later file.
+    names = "Check Link Machine Main Parse Reread Syntax Terms Types World".split()
+    recorded = ("Check:Terms Link:Check Link:Machine Main:Reread"
+                " Parse:Syntax Reread:Link Terms:Types Types:World World:Parse")
+    imports = {tuple(map(names.index,edge.split(":"))) for edge in recorded.split()}
     scores = defaultdict(list)
     examined = 0
     for p in partitions(len(names)):

@@ -172,15 +172,9 @@ def textAgainstTerm : Err (Bool × Bool) := do
   let some bit := w.insts.find? (short ·.ref.key == "Bit") | throw "Bit"
   let on := bit.ctors.lookup "On"
   let filler := lams h.ctx.reverse (.intro bit.family (on.getD 9) [])
-  let go := rename [] [(h.key,filler)]
-  let mut env := {w.env with globals := []}
-  for e in w.env.globals.reverse do
-    if e.name == h.key then
-      discard <| env.extend {e with source := .definition filler}
-    else
-      let source := match e.source with | .definition t => .definition (go t) | s => s
-      env ← env.extend ⟨e.name,⟨e.binding.mode,go e.binding.ty⟩,source⟩
-  env.audit
+  -- One hole is filled and one body is checked; the rest is not read again.
+  let env ← UK3.fillOne (fun _ => false) w.revealed h.key filler
+  UK3.survey (fun _ => false) env
   return (text,true)
 
 def main (args : List String) : IO Unit := do

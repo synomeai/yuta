@@ -17,27 +17,23 @@ law both(index t: Tape): (P(t), Q(t)) { (p(t), q(t)) }
 
 ## 仕組み
 
-`UK2.infer` は `index` の引数を `live = false` で調べ、使用量を0とする。証明 `p : T` を、定数関数の `index` の引数として環境に置く。
+証明 `p : T` を、`UK2.infer` の `live = false` で推論し、型が法則 `T` と一致することを確かめる。`live = false` は、`index` の引数を調べるときに核が使うのと同じ検査で、使用量を0とする。
 
-```text
-(λ (index _ : T). nothing) p : nothing
-```
-
-証明が、同じように調べた別の法則 `q : S` を名前で使うときは、外側に `(λ (index q : S). …) q` を足す。監査 `Env.audit` は変えていないので、この項も、ほかの定義と同じく最初から検査される。環境の組み立ては [World.lean](../Surface/World.lean) の `World.audited`。
+部品の検査 `UK3.survey` は、この種の法則だけを `live = false` で推論し、ほかの定義は `Env.extend` で検査する。名前の一覧は [World.lean](../Surface/World.lean) の `World.lawOnly`。はじめは証明を定数関数の引数に包んで `Env.audit` に渡していたが、[UK-H21](uk-linking.md) で直接調べる形に替えた。
 
 ## 証明したこと
 
 | 内容 | Lean の名前 |
 |---|---|
 | 監査に通った環境で、何も消費しない検査は、構築子のない型の閉じた項を受理しない | `UK3.unspentConsistency` |
-| 上の形の項に型が付けば、包んだ証明 `p` は法則 `T` の型を持つ。外側の束縛を簡約した後も同じ | `UK3.held` |
-| だから、上の形で偽の法則の証明を環境に置くことはできない | `UK3.heldConsistency` |
+| 部品の検査に通れば、数えなかった証明にも法則の型が付く | `UK3.surveySound` |
+| 数えなかった証明を含む環境でも、つないだ後に、構築子のない型に項は付かない | `UK3.Good.consistent` |
 
-`sorry` はなく、公理は `propext`、`Classical.choice`、`Quot.sound` だけである([Unspent.lean](../research/UK3/Unspent.lean))。
+`sorry` はなく、公理は `propext`、`Classical.choice`、`Quot.sound` だけである([Unspent.lean](../research/UK3/Unspent.lean)、[Weave.lean](../research/UK3/Weave.lean))。
 
 根拠は、型の判断 `UK3.Judges` が使用量を含まず、強正規化と無矛盾性がこの判断だけで成り立つことにある。
 
-`Surface/` が証明をこの形に包む処理と、名前から束縛への置き換えの正しさは証明していない。包み方を誤れば監査が拒否するか、法則と違う型になる。法則の型は照合(Reread)が元の文と比べる。
+法則の型が元の文どおりかは、照合(Reread)が見る。
 
 ## 残した検査
 

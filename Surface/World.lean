@@ -1,6 +1,7 @@
 import Surface.Parse
 import research.UK2.Request
 import research.UK2.Normalization
+import research.UK3.Weaving
 
 /-! Names in scope and the kernel declarations made so far. Everything here
 produces kernel terms; nothing here decides whether a term is accepted. -/
@@ -103,7 +104,7 @@ structure World where
   holes : List Hole := []
   env : Env := {}
   /-- Laws whose proofs were checked without counting uses, newest first, with
-  type and proof. In `env` each is an unknown constant; see `World.audited`. -/
+  type and proof. In `env` each is an unknown constant; see `World.revealed`. -/
   unspent : List (String × Expr × Expr) := []
   /-- Laws of a Spec with a single-use parameter. Only laws may use them, so
   that their proofs need not count uses either. -/
@@ -178,14 +179,6 @@ partial def namesFamily (k : String) : Expr → Bool
   | .pack a t u | .split a t u => [a,t,u].any (namesFamily k)
   | .elim i _ m bs x => i == k || (m::x::bs).any (namesFamily k)
   | _ => false
-
-/-- Whether `t` takes apart a value of family `k`. -/
-partial def opensFamily (k : String) : Expr → Bool
-  | .fam _ xs | .intro _ _ xs => xs.any (opensFamily k)
-  | .pi _ _ a t | .lam _ _ a t | .sigma _ _ a t | .app a t => opensFamily k a || opensFamily k t
-  | .pack a t u | .split a t u => [a,t,u].any (opensFamily k)
-  | .elim i _ m bs x => i == k || (m::x::bs).any (opensFamily k)
-  | .var _ | .univ _ | .global _ => false
 
 /-- `t` as a function of `x`, under one new binder. -/
 def abstractAt (x t : Expr) : Expr := replace (lift 1 x) (.var 0) 0 (lift 1 t)
@@ -410,19 +403,11 @@ def typeOf (s : Scope) (t : Expr) : M Expr := do
   normal (← infer (← get).env limit false s.ctx (← full t)).ty
 
 /-! Laws checked where nothing is consumed. The proof of such a law may mention
-a single-use value any number of times, since it is never run. The kernel has
-the rule already: an index argument is checked without counting. So the proof
-is kept as the index argument of a constant function, and the unchanged audit
-checks it there. -/
+a single-use value any number of times, since it is never run. In `env` the law
+is an unknown constant, and `unspent` holds its proof. -/
 
 /-- Whether a term names a constant with property `p`. -/
-partial def anyGlobal (p : String → Bool) : Expr → Bool
-  | .global k => p k
-  | .pi _ _ a t | .lam _ _ a t | .sigma _ _ a t | .app a t => anyGlobal p a || anyGlobal p t
-  | .pack a t u | .split a t u => [a,t,u].any (anyGlobal p)
-  | .fam _ xs | .intro _ _ xs => xs.any (anyGlobal p)
-  | .elim _ _ m bs x => (m::x::bs).any (anyGlobal p)
-  | .var _ | .univ _ => false
+def anyGlobal : (String → Bool) → Expr → Bool := UK3.mentions
 
 def namesAny (ks : List String) : Expr → Bool := anyGlobal ks.contains
 
@@ -430,48 +415,18 @@ def namesAny (ks : List String) : Expr → Bool := anyGlobal ks.contains
 the holes whose filler may be such a proof. -/
 def World.lawOnly (w : World) : List String := w.unspent.map (·.1) ++ w.lawHoles
 
-/-- Turn the constants `ks`, newest first, into the variables just outside `t`. -/
-def bindGlobals (ks : List String) (d : Nat) : Expr → Expr
-  | .global k => match ks.idxOf? k with
-    | some i => .var (d+i)
-    | none => .global k
-  | .var i => .var (if i < d then i else i+ks.length)
-  | .univ l => .univ l
-  | .pi k b a t => .pi k b (bindGlobals ks d a) (bindGlobals ks (d+1) t)
-  | .lam k b a t => .lam k b (bindGlobals ks d a) (bindGlobals ks (d+1) t)
-  | .sigma b c a t => .sigma b c (bindGlobals ks d a) (bindGlobals ks (d+1) t)
-  | .app f x => .app (bindGlobals ks d f) (bindGlobals ks d x)
-  | .pack s x y => .pack (bindGlobals ks d s) (bindGlobals ks d x) (bindGlobals ks d y)
-  | .split x m t => .split (bindGlobals ks d x) (bindGlobals ks (d+1) m) (bindGlobals ks (d+2) t)
-  | .fam i xs => .fam i (xs.map (bindGlobals ks d))
-  | .intro i j xs => .intro i j (xs.map (bindGlobals ks d))
-  | .elim i r m bs x => .elim i r (bindGlobals ks d m) (bs.map (bindGlobals ks d)) (bindGlobals ks d x)
+/-- The declarations with every proof in its place. -/
+def World.revealed (w : World) : Env :=
+  {w.env with globals := w.env.globals.map fun e => match w.unspent.find? (·.1 == e.name) with
+    | some (_,_,t) => {e with source := .definition t}
+    | none => e}
 
-/-- `(fun (index _ : ty) => nothing) proof`, inside one such binder for every
-other proof that this one names. -/
-def World.witness (w : World) (key : String) : Err Expr := do
-  let all := w.unspent.reverse
-  -- Older proofs come first, and a proof names only older ones.
-  let (needs,_) := w.unspent.foldl (fun (acc,want) (k,ty,t) =>
-    if !want.contains k then (acc,want) else
-    let more := (all.map (·.1)).filter fun j => j != k && (namesAny [j] ty || namesAny [j] t)
-    ((k,ty,t)::acc,more ++ want)) (([] : List (String × Expr × Expr)),[key])
-  unless (needs.getLast?.map (·.1)) == some key do throw s!"{short key} has no proof"
-  let rec nest : List (String × Expr × Expr) → List String → Expr
-    | [],_ => .intro "nothing" 0 []
-    | (k,ty,t)::rest,ks => .app (.lam .many .index (bindGlobals ks 0 ty) (nest rest (k::ks))) (bindGlobals ks 0 t)
-  return nest needs []
-
-/-- The declarations as the kernel audits them: each law checked without
-counting is replaced by the constant function that holds its proof. -/
-def World.audited (w : World) : Err Env := do
-  if w.unspent.isEmpty then return w.env
-  let names := w.unspent.map (·.1)
-  let env := {w.env with globals := w.env.globals.filter fun e => !names.contains e.name}
-  let env ← if (env.families.lookup "nothing").isSome then pure env else declareData env "nothing" ⟨[],[⟨[],[]⟩]⟩
-  let held ← names.mapM fun k => return ⟨k,⟨reuse,.fam "nothing" []⟩,.definition (← w.witness k)⟩
-  return {env with globals := held ++ env.globals}
-
-def World.audit (w : World) (closed : Bool := true) : Err Unit := do (← w.audited).audit closed
+/-- Let the kernel check every declaration again, from the oldest. What this
+establishes is `UK3.surveySound`. -/
+def World.audit (w : World) (closed : Bool := true) : Err Unit := do
+  if closed then
+    if let some e := w.revealed.globals.find? fun e => !(e.source matches .definition _) then
+      throw s!"nothing fills {e.name}"
+  UK3.survey (w.lawOnly.contains ·) w.revealed
 
 end Surface

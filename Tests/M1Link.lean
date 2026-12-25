@@ -59,20 +59,21 @@ def auditCase (folder : String) (names : List String) : IO Nat := do
     ms := ms ++ (← IO.ofExcept (Surface.parse path (← IO.FS.readFile path)))
   let ps ← IO.ofExcept (splitParts ms)
   let sorted ← IO.ofExcept (order (ps.filterMap (·.spec)) (ps.length+1) ps [])
-  let mut l : Linked := {}
+  let (w,placed) ← IO.ofExcept (link sorted)
   let mut hits := 0
-  for p in sorted do
-    l ← IO.ofExcept (l.add p)
+  let mut count := 0
+  for l in placed do
     unless l.globals.all (fun g => fixedAt 0 g.2) do
       throw (IO.userError s!"open provider in {folder}")
-    for e in p.world.env.globals do
+    count := count + l.globals.length
+    for e in l.part.world.env.globals do
       let .definition t := e.source | continue
       for body in [e.binding.ty,t] do
         let got := Surface.rename l.fams l.globals body
         unless got == viaSlots l.fams l.globals body do throw (IO.userError e.name)
         if got != Surface.rename l.fams [] body then hits := hits+1
-  IO.ofExcept l.world.audit
-  IO.println s!"{folder}/{names}: {l.globals.length} bindings, {hits} changed terms"
+  IO.ofExcept w.audit
+  IO.println s!"{folder}/{names}: {count} bindings, {hits} changed terms"
   return hits
 
 def main : IO Unit := do

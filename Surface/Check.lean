@@ -49,7 +49,7 @@ would let anything follow from a value of it, but its filler may have values.
 So no accepted term may take one apart, however the term was made. -/
 def World.keepsHidden (w : World) : Err Unit := do
   let hidden := (w.insts.filter (·.opaque_)).map (·.family)
-  let opens := fun t => hidden.any (opensFamily · t)
+  let opens := fun t => !UK3.avoids (hidden.contains ·) t
   for e in w.env.globals do
     let body := match e.source with | .definition t => [t] | _ => []
     if (e.binding.ty :: body).any opens then throw s!"{short e.name} depends on what fills a hidden type"

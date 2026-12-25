@@ -431,12 +431,12 @@ root = "Surface.Main"
 
 [[lean_lib]]
 name = "SurfaceTests"
-roots = ["Tests.OneCodegen", "Tests.OneReread", "Tests.OneGenerate", "Tests.OneLexer"]
+roots = ["Tests.OneCodegen", "Tests.OneReread", "Tests.OneGenerate", "Tests.OneLexer", "Tests.OneLink"]
 
 # UK-H13: one action for substitution, holes, definitions and linking.
 [[lean_lib]]
 name = "SignatureReview"
-roots = ["research.UK3.SigMap", "research.UK3.Morphism", "research.UK3.MorphismUsage", "research.UK3.MorphismLaws", "research.UK3.MorphismUses"]
+roots = ["research.UK3.SigMap", "research.UK3.Morphism", "research.UK3.MorphismUsage", "research.UK3.MorphismLaws", "research.UK3.MorphismUses", "research.UK3.Weaving", "research.UK3.Weave", "research.UK3.Sharing"]
 
 [[lean_exe]]
 name = "signature-search"
@@ -476,3 +476,11 @@ roots = ["research.M1.Normalize", "research.M1.Conversion", "research.M1.Decisio
   "research.M1.Foundation", "research.M1.Header", "research.M1.FamilyAudit",
   "research.M1.Audit", "research.M1.AuditTests", "research.M1.Unified", "research.M1.UnifiedTests",
   "research.M1.Preservation", "research.M1.PreservationTests"]
+
+[[lean_exe]]
+name = "one-link"
+root = "Tests.OneLink"
+
+[[lean_exe]]
+name = "weave-search"
+root = "Tests.WeaveSearch"

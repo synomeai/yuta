@@ -27,32 +27,5 @@ theorem unspentConsistency {d : Env} {n key ix t p} {f : Family} (ok : d.audit t
     (h : infer d n false [] t = .ok p) (e : same p.ty (.fam key ix) = .ok ()) : False :=
   uninhabited ok found empty (convert (sound d n h) e)
 
-private theorem heldProof {d g t A} (j : Judges d g t A) :
-    ∀ {k b T u p}, t = .app (.lam k b T u) p → Judges d g p T := by
-  induction j using Judges.rec (motive_2 := fun _ _ _ _ _ => True)
-      (motive_3 := fun _ _ _ _ _ => True) with
-  | conv _ _ ih => exact ih
-  | app fn view args _ _ =>
-    intro k b T u p e
-    cases e
-    obtain ⟨_,_,eq⟩ := fn.shape
-    have dom := (Join.pi (eq.trans view.meaning)).2.2.1
-    cases args with
-    | cons x _ => exact .conv (by simpa only [runEmpty,id_eq] using x) (.joined dom.symm)
-  | _ => first | trivial | (intros; contradiction)
-
--- What the environment keeps for such a law is `(fun _ : T => c) proof`,
--- under one binder of the same kind for each proof that it names. Firing
--- those binders leaves the law and its proof, still typed.
-theorem held {d : Env} {w A k b T u p} (ok : d.audit true = .ok ())
-    (j : Judges d [] w A) (r : Star w (.app (.lam k b T u) p)) : Judges d [] p T :=
-  heldProof (multiType (Env.auditScoped ok) j r) rfl
-
-theorem heldConsistency {d : Env} {w A k b u p key ix} {f : Family} (ok : d.audit true = .ok ())
-    (found : family d key = .ok f) (empty : f.rows = []) (j : Judges d [] w A)
-    (r : Star w (.app (.lam k b (.fam key ix) u) p)) : False :=
-  uninhabited ok found empty (held ok j r)
-
 #print axioms unspentConsistency
-#print axioms heldConsistency
 end UK3
