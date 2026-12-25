@@ -40,18 +40,19 @@ theorem interchangeable (a b : Normalizer) : a = b := by
   funext t sn
   exact Subtype.ext (normalUnique (a t sn).property (b t sn).property)
 
-def same (a b : Expr) (x : SN a) (y : SN b) : Bool := nf a x == nf b y
+def same (a b : Expr) (x : SN a) (y : SN b) : Bool := a == b || nf a x == nf b y
 
 theorem exactJoin {a b} (x : SN a) (y : SN b) :
     same a b x y = true ↔ Join a b := by
   obtain ⟨p,u⟩ := reaches x
   obtain ⟨q,v⟩ := reaches y
-  rw [same,beq_iff_eq]
+  rw [same,Bool.or_eq_true,beq_iff_eq,beq_iff_eq]
   constructor
-  · intro e
-    exact ⟨_,p,e.symm ▸ q⟩
+  · rintro (rfl | e)
+    · exact .refl _
+    · exact ⟨_,p,e.symm ▸ q⟩
   · intro j
-    exact unique (p.join.symm.trans (j.trans q.join)) u v
+    exact .inr (unique (p.join.symm.trans (j.trans q.join)) u v)
 
 theorem exactConversion {a b} (x : SN a) (y : SN b) :
     same a b x y = true ↔ Converts a b :=

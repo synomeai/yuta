@@ -60,6 +60,14 @@ def headR (ok : Ready d) (w : Formed d g) {t : Expr} (r : Answer d g t) : Real (
     exact ⟨fun e => e ▸ (show Head d g t (nf a sn) from ⟨w,typed,stableOfSettled n⟩),
       fun h => stableUnique (typeUnique typed h.2.1) (stableOfSettled n) h.2.2⟩
 
+/-- The type of an application is computed at once, since each step above asks for
+its normal form. -/
+def settle (ok : Ready d) (w : Formed d g) {t : Expr} : Answer d g t → Answer d g t
+  | .no bad => .no bad
+  | .yes a j u =>
+    have path := (reaches (typeSN ok w u)).1
+    .yes (nf a (typeSN ok w u)) (j.conv path.join) (stepType ok u path)
+
 def shareR (ok : Ready d) (w : Formed d g) (b : Binder) (u : TypeOf d g b.ty) :
     Decidable (MayShare d g b) := by
   unfold MayShare
@@ -171,7 +179,7 @@ def walk (ok : c.Ready) {g : Ctx} (w : Formed c.sig g) : (t : Expr) → Walk c g
   | .app f x =>
     let f' := walk ok w f
     let x' := walk ok w x
-    ⟨.app f'.out x'.out,by rw [SigMap.act,f'.eq,x'.eq],applyChecked ok.sig w f'.ans x'.ans,fun h live => by
+    ⟨.app f'.out x'.out,by rw [SigMap.act,f'.eq,x'.eq],settle ok.sig w (applyChecked ok.sig w f'.ans x'.ans),fun h live => by
       have p : Has c.sig g f'.out ∧ Has c.sig g x'.out := by
         obtain ⟨_,j⟩ := h
         obtain ⟨_,_,_,_,a,b⟩ := needs j
@@ -272,7 +280,7 @@ def walk (ok : c.Ready) {g : Ctx} (w : Formed c.sig g) : (t : Expr) → Walk c g
     let ws := Each.build bs fun b _ => walk ok w b
     let x' := walk ok w x
     ⟨.elim k p m'.out (outs ws) x'.out,by rw [SigMap.act,outsEq,m'.eq,x'.eq]; rfl,
-     elimAnswer ok.sig w k p _ _ _ m'.ans (answers ws) x'.ans,fun h live => by
+     settle ok.sig w (elimAnswer ok.sig w k p _ _ _ m'.ans (answers ws) x'.ans),fun h live => by
       rw [Allow,← m'.eq,← x'.eq]
       exact seqWith (lookup _) fun f found => guardR inferInstance fun _ => by
         have q : Has c.sig g m'.out ∧ Has c.sig g x'.out ∧ ∀ z ∈ f.shape.rows.zipIdx.zip (p.zip (outs ws)), Has c.sig g z.2.2 := by

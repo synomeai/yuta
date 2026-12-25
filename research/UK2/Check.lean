@@ -129,6 +129,23 @@ def charge (plans : List (List Mode × Info)) (i : Nat) : D :=
   if h : YutaUsage.rank r ≤ YutaUsage.rank l then YutaUsage.pair l r h
   else (Mode.pass .reuse).weight
 
+/-- The same, asking each branch for its count once. Otherwise every level of
+nested branches multiplies the work. -/
+def chargeOnce (plans : List (List Mode × Info)) (i : Nat) : D :=
+  let used := plans.map fun (bs,p) => (bs,p.use i)
+  let cost := fun c : Fin 2 =>
+    if used.all (fun (_,u) => u.get c == 0) then 0
+    else if used.all (fun (bs,u) => YutaUsage.rank (u.get c) + descentCost bs c == 1) then 1 else .many
+  let l := cost 0
+  let r := cost 1
+  if h : YutaUsage.rank r ≤ YutaUsage.rank l then YutaUsage.pair l r h
+  else (Mode.pass .reuse).weight
+
+@[csimp] theorem charge_once : @charge = @chargeOnce := by
+  funext plans i
+  simp only [charge,chargeOnce,cost,List.all_map]
+  rfl
+
 def infer (d : Env) : Nat → Bool → Ctx → Expr → E Info
   | 0,_,_,_ => throw checkingExhausted
   | n+1,active,g,t => do
