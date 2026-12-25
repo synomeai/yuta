@@ -57,8 +57,11 @@ theorem replacementPreserves {α : Sort _} (client : Normalizer → α) (a b : N
 /-- Changing the certified implementation cannot change the conversion test. -/
 theorem replaceComparison (alg : Normalizer) {t u} (x : SN t) (y : SN u) :
     ((alg t x).val == (alg u y).val) = true ↔ Converts t u := by
-  rw [interchangeable alg certified]
-  exact exactConversion x y
+  rw [interchangeable alg certified,← exactConversion x y,same,Bool.or_eq_true]
+  refine ⟨.inr,?_⟩
+  rintro (e | e)
+  · cases eq_of_beq e; exact beq_self_eq_true _
+  · exact e
 
 -- The machine always answers, and what it shows is the runtime projection.
 theorem machineProjection {d : Env} {q : UK2.Request} {t} (closed : q.ctx = []) (h : q.check d t = .ok ())

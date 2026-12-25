@@ -452,7 +452,7 @@ def profile (free : String → Bool) (d : Env) : IO Unit := do
 linked result. -/
 def environments (all : List Surface.Module) : Except String (List (String × List String × Env)) := do
   let parts ← Surface.splitParts all
-  let one := fun (name : String) (w : Surface.World) => (name,w.lawOnly,w.revealed)
+  let one := fun (name : String) (w : Surface.World) => (name,w.lawOnly,w.env.toEnv)
   let mut out := parts.flatMap fun p =>
     one s!"part {p.spec.getD "-"}" p.world :: p.trials.map fun (k,w) => one s!"trial {k}" w
   if let .ok b := Surface.build all then

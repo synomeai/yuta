@@ -28,7 +28,7 @@ private def fields (n : Names) (bits : List Bool) : E Expr := do
   chain n "NoFields" "Field" (← bits.mapM fun r => return [← bit n r])
 
 /-- A checked term, as data for the generator in yuta. -/
-private partial def quote (n : Names) (d : Env) (t : Expr) : E Expr := do
+private partial def quote (n : Names) (d : UK2.Env) (t : Expr) : E Expr := do
   let go := quote n d
   match t with
   | .var i => make n "Var" [← nat n i]
@@ -48,7 +48,7 @@ private partial def quote (n : Names) (d : Env) (t : Expr) : E Expr := do
 
 /-- Code of the Lean generator, as data of the one in yuta. The names of
 the families are not part of it. -/
-private partial def code (n : Names) (d : Env) (t : Expr) (c : Code) : E Expr := do
+private partial def code (n : Names) (d : UK2.Env) (t : Expr) (c : Code) : E Expr := do
   match c,t with
   | .slot i,_ => make n "Slot" [← nat n i]
   | .absent,_ => make n "Absent" []

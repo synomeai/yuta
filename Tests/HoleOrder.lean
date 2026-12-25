@@ -173,7 +173,7 @@ def textAgainstTerm : Err (Bool × Bool) := do
   let on := bit.ctors.lookup "On"
   let filler := lams h.ctx.reverse (.intro bit.family (on.getD 9) [])
   -- One hole is filled and one body is checked; the rest is not read again.
-  let env ← UK3.fillOne (fun _ => false) w.revealed h.key filler
+  let env ← UK3.fillOne (fun _ => false) w.env h.key filler
   UK3.survey (fun _ => false) env
   return (text,true)
 

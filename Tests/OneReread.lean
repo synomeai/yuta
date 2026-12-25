@@ -103,7 +103,6 @@ def suite (paths : List String) (most : Nat) : IO Tally := do
       let globals := w.env.globals.map fun g => if g.name == k then {g with binding := {g.binding with ty := t}} else g
       r := trial s!"{k}: {repr t}" all {w with
         env := {w.env with globals}
-        unspent := w.unspent.map fun (j,a,p) => (j,if j == k then t else a,p)
         fns := w.fns.map fun (j,(e : FnEntry)) => (j,if j == k then {e with state := .done {f with ty := t}} else e)} r
     r := trial s!"{k} unchecked" all {w with env := {w.env with globals := w.env.globals.filter (·.name != k)}} r
   for (k,info,f) in w.env.families do
