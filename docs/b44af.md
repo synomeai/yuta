@@ -1,8 +1,10 @@
 # B4.4a〜f　撤回しても、使える仕事を残す
 
+> この文書で使うファイルやコマンドの一部は、旧核と一緒に 2026-12-25 に外した。タグ `archive/old-kernel` で読める。[外したものと失われた機能](removed-commands.md)
+
 > この文書で使うコマンドや試験の一部は 2026-12-25 に外した。タグ `archive/old-commands` で動かせる。[外したコマンドと代わり](removed-commands.md)
 
-[未完成状態](open-program.md) · [分岐右辺の本体 CLI](b44.md) · [Lean 証明](../research/Revision.lean) · [研究用の再検査器](../research/scripts/revision.py) · [検証](../Tests/b44_revision.py)
+[未完成状態](open-program.md) · [分岐右辺の本体 CLI](b44.md) · Lean 証明(`research/Revision.lean`) · [研究用の再検査器](../research/scripts/revision.py) · 検証(`Tests/b44_revision.py`)
 
 **決定の本文と、その本文を今の組合せで使えるという判断を分ける。** 保存側を取り消しても、復元側のソースや証明を消さない。提供者のいない部分は要求に戻し、依存する判断を保留する。新しい提供者が来たら、保留した証明を新しい相手に使えるか検査する。
 
@@ -10,7 +12,7 @@
 
 ## a・b　失効、保留、再利用を区別する
 
-[依存する宣言の実例](../research/RequirementCodec.yuta) で、二値の対を保存・復元する。Save と Read は順序を維持し、SaveRev と ReadRev はそれぞれ反転する。法則 inverse は二操作を組み合わせると元に戻ること。証拠の本文は同じ h でも提供元の組に依存する。別に [容量1のキュー](../Examples/B43/Queue/Spec.yuta) が満杯のときの返却順序を検査した。
+依存する宣言の実例(`research/RequirementCodec.yuta`) で、二値の対を保存・復元する。Save と Read は順序を維持し、SaveRev と ReadRev はそれぞれ反転する。法則 inverse は二操作を組み合わせると元に戻ること。証拠の本文は同じ h でも提供元の組に依存する。別に [容量1のキュー](../Examples/B43/Queue/Spec.yuta) が満杯のときの返却順序を検査した。
 
 | 変更 | 残すもの | 再検査の結果 |
 |---|---|---|

@@ -1,8 +1,0 @@
-source ../B0/Flip.yuta
-source ../B0/Restore.yuta
-source ../B0/Twice.yuta
-source ../B0/RoundTrip.yuta
-source ../B0/Rebuild.yuta
-target Restore Impl.Twice Proof.RoundTrip
-from Flip Impl.Rebuild Proof.RebuildLaw
-entry run byte input

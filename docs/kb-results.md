@@ -1,5 +1,7 @@
 # KB1〜KB19　要求の補完と検証境界
 
+> この文書で使うファイルやコマンドの一部は、旧核と一緒に 2026-12-25 に外した。タグ `archive/old-kernel` で読める。[外したものと失われた機能](removed-commands.md)
+
 2026-12-24。 [設計と検証項目](kb-boundaries.md) ／ [試験入口](../research/KB/run.py)
 
 ## 再現
@@ -14,7 +16,7 @@ UK1 の二つのモジュールを一時ディレクトリで再構築し、Lean
 
 ## KB1〜KB12
 
-[First.lean](../research/KB/First.lean) と [cli.py](../research/KB/cli.py) を参照。Base の実装識別子は自然数であり、holds の実装が正しいことは仮定している。
+`research/KB/First.lean` と [cli.py](../research/KB/cli.py) を参照。Base の実装識別子は自然数であり、holds の実装が正しいことは仮定している。
 
 | ID | 確認内容 | 限界 |
 |---|---|---|
@@ -35,7 +37,7 @@ KB9 では旧入力と新入力の順序付き組を比較した。名前固定�
 
 ## KB13〜KB18
 
-[Boundary.lean](../research/KB/Boundary.lean) は [UK1](uk10.md) の Rule、Stable、pull、chain と現行の資源検査を使う。定理の依存公理は実行時に表示する。
+`research/KB/Boundary.lean` は [UK1](uk10.md) の Rule、Stable、pull、chain と現行の資源検査を使う。定理の依存公理は実行時に表示する。
 
 | ID | 結論と根拠 |
 |---|---|
@@ -48,7 +50,7 @@ KB9 では旧入力と新入力の順序付き組を比較した。名前固定�
 
 ## KB19　置換合成の費用
 
-[Bench.lean](../research/KB/Bench.lean) の Lean 評価で2線形スロットの恒等・交換を30系列、5回。各段の両スロットで項と計画を期待値に照合。時間は30系列一組の中央値。C は二つの値を取り出し、元の関数と外延的に一致することを証明してから置き換える。
+`research/KB/Bench.lean` の Lean 評価で2線形スロットの恒等・交換を30系列、5回。各段の両スロットで項と計画を期待値に照合。時間は30系列一組の中央値。C は二つの値を取り出し、元の関数と外延的に一致することを証明してから置き換える。
 
 | 段数 | A 毎段 certify (ms) | B chain (ms) | C chain と保存 (ms) |
 |---:|---:|---:|---:|

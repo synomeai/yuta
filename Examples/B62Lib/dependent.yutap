@@ -1,5 +1,0 @@
-source Dependent.yuta
-source Expand.yuta
-target Expand Impl.Grow
-from Transition Impl.Steps Proof.Transfer
-entry run byte input input input input

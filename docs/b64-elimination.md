@@ -1,8 +1,10 @@
 # B6.4b 追加検証　依存消去・線形性・消去を両立させる条件
 
+> この文書で使うファイルやコマンドの一部は、旧核と一緒に 2026-12-25 に外した。タグ `archive/old-kernel` で読める。[外したものと失われた機能](removed-commands.md)
+
 **再帰するか、実行時に子の所有権を渡すかは別の判断になる。** 証明のために子をたどり、実行では元の子をそのまま渡せる。その証明を作るときに、子を添字として参照するだけで済むことが条件になる。
 
-[前回の共通消去原理](b64-common.md)は一つの子を持つ型について、依存消去から計算式を導いた。今回は [UK0 の消去原理](../research/UK0/Elimination.lean) と [既存の使用量の定理](../research/ElimPrinciples.lean) を利用し、複数の直接の子を持てる有限木まで広げた。[Joint.lean](../research/B64Elim/Joint.lean) が一般定理、[Examples.lean](../research/B64Elim/Examples.lean) が構成例・反例・既存検査器での確認を含む。
+[前回の共通消去原理](b64-common.md)は一つの子を持つ型について、依存消去から計算式を導いた。今回は [UK0 の消去原理](../research/UK0/Elimination.lean) と 既存の使用量の定理(`research/ElimPrinciples.lean`) を利用し、複数の直接の子を持てる有限木まで広げた。`research/B64Elim/Joint.lean` が一般定理、`research/B64Elim/Examples.lean` が構成例・反例・既存検査器での確認を含む。
 
 ## どの意味で最小か
 
@@ -75,4 +77,4 @@ lake env lean -DwarningAsError=true research/B64Elim/Examples.lean
 
 一般定理は純粋で全域的な有限木の意味模型に対するもの。実行に必要なタグは残し、資源は保存する設定とした。全ての yuta の項について、受理済み計画から System.Local や VM の意味保存を自動的に得る定理はまだない。非停止、外部効果、解放を含む資源遷移、実行費用は対象外。
 
-次の数学的課題は、実際の検査済みの枝から実行時の引き渡しを導出し、消去を伴う一段の計算が一致することを示すこと。既存の [Elim.realizes](../YutaRun/Eliminate.lean) に接続するため、まず子を保持し証明だけを消す一枝を扱う。B6.4c の実装はこの検証に含めていない。
+次の数学的課題は、実際の検査済みの枝から実行時の引き渡しを導出し、消去を伴う一段の計算が一致することを示すこと。既存の Elim.realizes(`YutaRun/Eliminate.lean`) に接続するため、まず子を保持し証明だけを消す一枝を扱う。B6.4c の実装はこの検証に含めていない。

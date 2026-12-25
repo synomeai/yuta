@@ -1,6 +1,6 @@
 # 以前の例の行き先
 
-2026-12-25。以前の書き方の例を[一つの言葉](language.md)に書き直した結果。新しい例は [Examples/One](../Examples/One) にある。以前の例は、`yuta-old` とその試験がまだ使うので残してある。
+2026-12-25。以前の書き方の例を[一つの言葉](language.md)に書き直した結果。新しい例は [Examples/One](../Examples/One) にある。以前の例は、`yuta-old` とその試験が使うものを残した。旧核だけで動いた例(A4〜A7、B0、B1、VerifiedBuffer、B62Lib の部品、`.yutap`)は外し、タグ `archive/old-kernel` に残した。
 
 ## 比べ方
 
@@ -32,7 +32,7 @@
 
 ## 書き直していないもの
 
-- 型理論の項を直接書いて、古い核の規則を調べた例(Self、Zero、Link、VerifiedBuffer、Completion、Exchange、Environment の一部)。言葉としての機能は上の例にある。古い核と一緒に外す。
+- 型理論の項を直接書いて、古い核の規則を調べた例(Self、Zero、Link、VerifiedBuffer、Completion、Exchange、Environment の一部)。言葉としての機能は上の例にある。VerifiedBuffer は外した。ほかは K10 と K11 の試作の試験が読むので残した。
 - 機能がまだ `yuta-old` にしかないもの。仕様からの生成、動いている状態の交換、二つの仕様の比較、候補の探索。
 
 ## 書き直して見つかった処理系の誤りと不足

@@ -5,8 +5,7 @@ cd "$(dirname "$0")/.."
 export PATH="$HOME/.elan/bin:$PATH"
 export ELAN_TOOLCHAIN="$(cat lean-toolchain)"
 unset PYTHONOPTIMIZE
-lake build yuta Yuta KernelTests InductionReview RepresentationReview
-bash Tools/verify-compose.sh
+lake build yuta-old Yuta KernelTests InductionReview RepresentationReview
 for test in Tests/b63.py Tests/b64.py Tests/b64b.py Tests/b64common.py Tests/b64c.py Tests/b64c1.py Tests/b64c2.py Tests/b64d.py Tests/b64ef.py; do
   echo "Running $test"
   python3 "$test"

@@ -1,6 +1,8 @@
 # 未完成のソフトウェアをどう共有するか
 
-[処理系の設計](toolchain.md) · [Lean の検証](../research/OpenProgram.lean) · [実際の分岐での試験](../Tests/open_program.py)
+> この文書で使うファイルやコマンドの一部は、旧核と一緒に 2026-12-25 に外した。タグ `archive/old-kernel` で読める。[外したものと失われた機能](removed-commands.md)
+
+[処理系の設計](toolchain.md) · Lean の検証(`research/OpenProgram.lean`) · [実際の分岐での試験](../Tests/open_program.py)
 
 **採用案**　利用側の基準を固定し、残りの回答を元の成果物へ組み戻す構造を共有する。編集時には、どれを明示的に選んだかも残す。各道具が計算した候補、確定値、待ち行列を同格の正本にすると、一つの変更に対して異なる答えが残り得る。
 
@@ -99,9 +101,9 @@ resume、outcomeResume、squash は判定の再開、観測の再開、連続す
 
 ## 本体とつなぐ場所
 
-- [要求文脈](requirements.md) の依存列が回答の型を与える。型だけでは消費回数を決められない。[ContextGoals](../research/ContextGoals.lean) の局所的な使用条件と誰が埋めてよいかの区別を保つ。
-- [Component](../YutaLink/Component.lean) の f : Component I T は I から T を実現する。残りの回答 a : Component empty I を chain a f で元に戻せる。Checked.replay はこの具体的な型で再開の一致、Checked.entry は合成後の項、依存する型、計画の Accepted を証明した。使用量と消去の条件は既存の fill が担う。
-- この断片の Component は宣言の選択履歴を忘れる。提供元の同一性や外部権限を区別するときは [Product](../YutaLink/Link.lean) の選択・配分情報まで完成品に含める。公開予算全体を満たす Component の条件を、特定の一入口だけで足りる局所穴に無条件で課さない。
+- [要求文脈](requirements.md) の依存列が回答の型を与える。型だけでは消費回数を決められない。ContextGoals(`research/ContextGoals.lean`) の局所的な使用条件と誰が埋めてよいかの区別を保つ。
+- Component(`YutaLink/Component.lean`) の f : Component I T は I から T を実現する。残りの回答 a : Component empty I を chain a f で元に戻せる。Checked.replay はこの具体的な型で再開の一致、Checked.entry は合成後の項、依存する型、計画の Accepted を証明した。使用量と消去の条件は既存の fill が担う。
+- この断片の Component は宣言の選択履歴を忘れる。提供元の同一性や外部権限を区別するときは Product(`YutaLink/Link.lean`) の選択・配分情報まで完成品に含める。公開予算全体を満たす Component の条件を、特定の一入口だけで足りる局所穴に無条件で課さない。
 - [B3.2l](b32l.md) の探索順、[B4.3e](b43e.md) の決定図や最適な質問順は交換可能な計算。別の生成器に替えても同じ明示的な決定を再検査できるようにする。実行世界からの応答は事前に埋められる設計判断と区別し、必要なら因果的な戦略を回答にする。
 
 ## 検証範囲と次の実装

@@ -2,7 +2,6 @@
 from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
-from shutil import copyfile
 
 root = Path(__file__).resolve().parents[1]
 cli = root / ".lake/build/bin/yuta-old"
@@ -20,7 +19,6 @@ def check(*args, fail=False):
 
 def replay(source, proof, target, fail=False):
     check(cli, "check", source)
-    check(cli, "check", proof.with_name("check.yutap"))
     generated = check("lake", "env", "lean", "--run", study / "Export.lean",
                       source, proof, study / "FIFO.lean.in")
     target.write_text(generated)
@@ -55,9 +53,6 @@ with TemporaryDirectory() as tmp:
         bad.write_text(src.replace(old, new))
         replay(bad, proof, target, fail=True)
         print("rejected", name, flush=True)
-    copyfile(example / "check.yutap", d / "check.yutap")
-    (d / "Proof.yuta").write_text(proof.read_text().replace("capRec(one,more)", "capRec(more,one)"))
-    check(cli, "check", d / "check.yutap", fail=True)
     # Probe a recursive law directly in the ordinary Rows verifier.
     spec, impl = src.split("Impl Rotation")
     spec = spec.split("  fn reuse run")[0] + """  law base : init(One) = Ring(Z,Z,Z,S(Z),Empty,Empty,Nil);
@@ -69,4 +64,4 @@ with TemporaryDirectory() as tmp:
         "fn run(xs)", "fn reuse run(linear xs: Script(Page)): Phase"))
     assert "unknown field or incorrect constructor init" in check(
         cli, "verify", d / "Spec.yuta", d / "Impl.yuta", fail=True)
-    print("proof mutation rejected, recursive RHS limitation reproduced")
+    print("recursive RHS limitation reproduced")

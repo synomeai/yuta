@@ -38,9 +38,6 @@ def main(tmp):
     src.write_text(SRC)
     probe("run", src, "O", want="O")
     probe("run", src, "a", "O", reject="unknown function a")
-    p = tmp / "Hidden.yutap"
-    p.write_text("source Lib.yuta\ntarget S Impl.Lib\nentry b input\n")
-    probe("check", p, reject="unknown function b")
     for old, new, err in [
         ("Iden(z)", "go(z)", "cyclic dependencies"),
         ("{ t }", "{ spare(t) }", "cyclic dependencies"),

@@ -2,7 +2,6 @@
 from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
-from shutil import copytree
 
 root = Path(__file__).resolve().parents[1]
 ex = root / "Examples/B62Lib"
@@ -17,14 +16,6 @@ def check(*args, want=None, reject=None, status=0):
     if reject:
         assert reject in p.stderr + p.stdout, p
 
-
-for name, values, expected in [
-        ("demo", "1 0 2 3", "(3, (2, (1, 0)))"),
-        ("dependent", "1 0 2 3", "((1, 2), (3, 0))"),
-        ("fold", "1 2 3", "(2, (3, 1))"),
-        ("Accepted", "1 2", "(1, 2)"),
-        ("Refused", "1 2", "(2, 1)")]:
-    check("run", ex / (name + ".yutap"), *values.split(), want=expected)
 
 history = ex / "History.yuta"
 src = history.read_text()
@@ -54,15 +45,6 @@ with TemporaryDirectory() as tmp:
         assert old in src
         bad.write_text(src.replace(old, new, 1))
         check("check", bad, reject=diagnostic, status=1)
-    copytree(ex, d / "cases")
-    f = d / "cases/Fold.yuta"
-    f.write_text(f.read_text().replace("op(item,prev(X,op,z))", "op(item,op(item,prev(X,op,z)))"))
-    check("check", d / "cases/fold.yutap", reject="mismatch", status=1)
-    # Changing the stated equation too still cannot duplicate a linear command.
-    f.write_text(f.read_text().replace("h:P(op(c,run(C,X,xs,op,z)))",
-                                       "h:P(op(c,op(c,run(C,X,xs,op,z))))"))
-    check("check", d / "cases/fold.yutap", reject="binder", status=1)
-
     # Expose only three small observation contexts, leaving the original
     # recursive implementations intact. These laws do not quantify over scripts.
     s, i = src.split("Impl Slots")
@@ -92,4 +74,4 @@ with TemporaryDirectory() as tmp:
     check("check", a, "--impl", b)
     check("verify", a, b, reject="recovered", status=1)
 
-print("library: links, linearity, nested data, coverage, response laws and wrong tag checked")
+print("library: linearity, nested data, coverage, response laws and wrong tag checked")

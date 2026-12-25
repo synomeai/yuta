@@ -1,3 +1,0 @@
-source Mirror.yuta
-target Documents Impl.Reflect
-entry mirror input

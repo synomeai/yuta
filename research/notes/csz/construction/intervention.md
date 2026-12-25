@@ -4,7 +4,7 @@
 
 **仕様ごとに、構成を観測だけで判定できる境界がある。** 「どの提供者を使ったか」と「交換したら結果が変わるか」は別の問いである。後者を検査するには変更を含む実験が有効だが、変更後の全実行を観測しても前者が決まる保証はない。
 
-[CS1〜8](../../../../docs/construction-spec.md) の公開情報と [CS9〜16](../../../../docs/requirements.md) の部品間の法則を引き継ぐ。今回の[一般証明](../../../CSZ/Intervention.lean)・[反例と Codec](../../../CSZ/InterventionCases.lean)・[全列挙](../../../scripts/intervention_finite.py)は研究用である。論理核の変更、新しい表層構文、実機上の介入は含まない。
+[CS1〜8](../../../../docs/construction-spec.md) の公開情報と [CS9〜16](../../../../docs/requirements.md) の部品間の法則を引き継ぐ。今回の一般証明(`research/CSZ/Intervention.lean`)・反例と Codec(`research/CSZ/InterventionCases.lean`)・[全列挙](../../../scripts/intervention_finite.py)は研究用である。論理核の変更、新しい表層構文、実機上の介入は含まない。
 
 ## 一つの判断を追う
 

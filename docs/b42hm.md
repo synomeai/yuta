@@ -1,6 +1,8 @@
 # B4.2h〜m　補完をどこまで自動で決めてよいか
 
-[内部表現](b42g.md) · [核の検証](../research/CompletionSafety.lean) · [関係の演算](../research/CompletionAlgebra.lean) · [核の項](../research/CompletionInternalOps.lean) · [有限検算](../Tests/b42_approx.py)
+> この文書で使うファイルやコマンドの一部は、旧核と一緒に 2026-12-25 に外した。タグ `archive/old-kernel` で読める。[外したものと失われた機能](removed-commands.md)
+
+[内部表現](b42g.md) · 核の検証(`research/CompletionSafety.lean`) · [関係の演算](../research/CompletionAlgebra.lean) · 核の項(`research/CompletionInternalOps.lean`) · [有限検算](../Tests/b42_approx.py)
 
 **B4.3 へ進む。** 論理核の規則は維持する。補完器が一組を提案する場合は検査できた具体的な証拠を添える。選択が必然だと表示する場合は、他の解を取りこぼしていない根拠も必要になる。研究模型と本体の接続範囲を以下に示す。
 
@@ -83,7 +85,7 @@ $$
 
 ## m　yuta 自身でどこまで書けたか
 
-[CompletionInternalOps](../research/CompletionInternalOps.lean) の joined と transferred は YutaCore の空文脈での Accepted の証明。Lean は核の構文木を組み立てるために使用し、検査は既存の YutaCheck で行った。
+CompletionInternalOps(`research/CompletionInternalOps.lean`) の joined と transferred は YutaCore の空文脈での Accepted の証明。Lean は核の構文木を組み立てるために使用し、検査は既存の YutaCheck で行った。
 
 1. 同じ中間値 y に対する二つの証拠を受け取り、$\Sigma(y:_{index} A).\,R(x,y)\otimes S(y,z)$ を作る。ここで ⊗ は二つの線形欄を持つ Σ の略記。証拠をそれぞれ一度使う。y を x と取り違えると mismatch、添字 y を実行用の線形欄に格上げすると binder で拒否された。
 2. 二つの証拠変換と元の証拠を一度ずつ使う $(A\multimap B)\multimap(B\multimap C)\multimap A\multimap C$ を構築した。個々の交換に必要な変換は別途提供する。

@@ -1,9 +1,0 @@
-Impl {
-  fn runEdit : pi many index V:U0. pi many index T:U0.
-    pi once linear x:Buf(V,T). pi once linear y:Buf(V,T).
-    pi once linear value:V. Result(V,T) =
-    lam many index V:U0. lam many index T:U0.
-    lam once linear x:Buf(V,T). lam once linear y:Buf(V,T).
-    lam once linear value:V.
-      edit(Buf(V,T),V,Changed(V,T),replaceHead(V,T),x,y,value);
-}

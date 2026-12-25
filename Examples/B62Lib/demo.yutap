@@ -1,5 +1,0 @@
-source Thread.yuta
-source Client.yuta
-target Client Impl.SwapIn
-from Sequence Impl.Steps Proof.Transfer
-entry run byte input input input input

@@ -8,9 +8,9 @@
 
 [一つの言葉での書き方](language.md)　Spec、Impl、Proof を同じ構文で書く。コマンドは `yuta`。ほかの記録に出てくる以前の書き方のコマンドは `yuta-old` に変わった。
 
-[外したコマンドと、失われた機能](removed-commands.md)　実装の列挙、法則の推測、再送、配布物の作成など。作り直すときの出発点。
+[外したコマンドと、失われた機能](removed-commands.md)　実装の列挙、法則の推測、再送、配布物の作成、状態の保存と復旧など。作り直すときの出発点。
 
-[旧核から UK への移行の調査](uk-migration.md)　旧核に頼る経路、UK に足りないもの、移す順番の案。
+[旧核から UK への移行の記録](uk-migration.md)　旧核を外すまでの手順、外したファイルと定理、UK に足りないもの。
 
 [UK の強正規化と無矛盾性の証明](uk-normalization.md)　全構文の停止性と無矛盾性、証明の仕組み、先行研究。
 
@@ -164,7 +164,7 @@
 | 保証をどう実例で試すか | E9、OS1〜7、applications/README.md | [バッファの局所更新](buffer.md)・[失敗時の返却](dialog-boundary.md) |
 | 解を一つ得ることと全候補の保存の違いは何か | mathematical-foundations.md 第13〜15章、math-audit.md、construction/elaboration.md | [補完の数学](math.md)・[保留と再開](b32l.md) |
 
-B4.2 の前に再検査した Lean ファイルは研究側の `research/math/Unify.lean`、本体の [UsageLaws](../YutaCore/UsageLaws.lean)、[Integration](../YutaCore/Integration.lean)、[ContextGoals](../research/ContextGoals.lean)、[Propagation](../research/Propagation.lean)。各リポジトリのビルド済み依存物を使い、対象ファイルを Lean で再検査した。研究側44記録全体の再実行は含まない。
+B4.2 の前に再検査した Lean ファイルは研究側の `research/math/Unify.lean`、本体の UsageLaws(`YutaCore/UsageLaws.lean`)、Integration(`YutaCore/Integration.lean`)、ContextGoals(`research/ContextGoals.lean`)、[Propagation](../research/Propagation.lean)。各リポジトリのビルド済み依存物を使い、対象ファイルを Lean で再検査した。研究側44記録全体の再実行は含まない。
 
 ## 本体の原記録を問いから探す
 

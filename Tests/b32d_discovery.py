@@ -1,8 +1,6 @@
-"""Independent finite oracle for DiscoverGoal, plus actual fold regressions."""
+"""Independent finite oracle for goal discovery (docs/b32d.md)."""
 from collections import Counter
 from itertools import product
-from pathlib import Path
-from subprocess import check_output
 
 
 def binary():
@@ -53,34 +51,6 @@ def unary():
     print("unary rounds", dict(sorted(rounds.items())))
 
 
-def programs():
-    root = Path(__file__).resolve().parents[1]
-    folder = root / 'Examples/B32/Recursive'
-    for name, args in [('Sequence', []), ('Documents', ['Examples/B26/Mirror.yuta'])]:
-        actual = check_output(['lake', 'env', 'lean', '--run', 'research/RecursiveGoal.lean', *args],
-                              cwd=root, timeout=60)
-        assert actual == (folder / (name + '.yuta')).read_bytes()
-
-    def execute(name, fn, x):
-        return check_output([root / '.lake/build/bin/yuta-old', 'run', folder / (name + '.yuta'),
-                             fn, x], text=True, timeout=15).strip()
-
-    xs = ['Nil']
-    for _ in range(4):
-        xs = ['Nil'] + [f'Cons({b}, {t})' for b, t in product(['Off','On'], xs)]
-    atoms = ['Blank', 'Text(A)', 'Text(B)', 'Text(C)']
-    trees = atoms + [f'Join({l}, {m}, {r})' for l, m, r in product(atoms, 'ABC', atoms)]
-    trees += [f'Join({trees[-2]}, C, {trees[6]})',
-              'Join(Blank, A, Join(Text(B), C, Join(Blank, B, Text(A))))']
-    for name, inputs in [('Sequence', xs), ('Documents', trees)]:
-        for x in inputs:
-            assert execute(name, 'roundTrip', x) == x
-        print(name, len(inputs))
-    assert execute('Documents', 'write', 'Join(Text(A), B, Blank)') == 'Join(Blank, B, Text(A))'
-    assert execute('Sequence', 'write', 'Cons(On, Cons(Off, Nil))') == 'Push(Push(Empty, Off), On)'
-
-
 if __name__ == '__main__':
     unary()
     binary()
-    programs()

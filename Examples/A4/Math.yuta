@@ -1,3 +1,0 @@
-Spec Identity {
-  fn erase identity(index P: U0, linear h: P): P;
-}

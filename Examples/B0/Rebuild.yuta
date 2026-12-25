@@ -1,9 +1,0 @@
-Impl Rebuild : Spec.Flip {
-  fn flip(A,pair) {
-    (lam linear p: Pair(A). split(p, w: Pair(A), l, r, pack(Pair(A),r,l)))
-      (split(pair, u: Pair(A), a, b, pack(Pair(A),a,b)))
-  }
-}
-Proof RebuildLaw : Spec.Flip for Impl.Rebuild {
-  fn law(A,x,y,P,h) { h }
-}

@@ -1,5 +1,7 @@
 # KB　Kernel・Verifier・Elaborator・Solver の責務と数学的な契約
 
+> この文書で使うファイルやコマンドの一部は、旧核と一緒に 2026-12-25 に外した。タグ `archive/old-kernel` で読める。[外したものと失われた機能](removed-commands.md)
+
 2026-12-24　設計提案。KB1〜KB12 は検証候補であり、実装済みの機能や証明済みの定理には個別に参照先を付けた。
 
 [処理系の設計](toolchain.md) · [未完成プログラム](open-program.md) · [UK1.0](uk10.md) · [UK1.1](uk11.md) · [B6.1e](b61e.md) · [B6.4b](b64b.md)
@@ -55,14 +57,14 @@ check(E, Γ, t, A, fuel)
   → Accepted(CheckedTerm) | Rejected(Diagnostic) | Unknown(Reason)
 ```
 
-未解決の探索変数を含まない項を検査する。明示された仮定を持つ文脈での検査は可能。CheckedTerm は環境、文脈、項、期待型、使用量、消去計画とその根拠を結び付ける。現行の [Check.lean](../YutaCheck/Check.lean) では certify が計画と Accepted の証拠を返す。計画の demand が使用量に対応する。
+未解決の探索変数を含まない項を検査する。明示された仮定を持つ文脈での検査は可能。CheckedTerm は環境、文脈、項、期待型、使用量、消去計画とその根拠を結び付ける。現行の `YutaCheck/Check.lean` では certify が計画と Accepted の証拠を返す。計画の demand が使用量に対応する。
 
 | ID | 要求する保証 | 現状と境界 |
 |---|---|---|
 | K1 | 受理なら $\Gamma\vdash t:A\triangleright d,P$ | 現行の check について sound が Accepted を導く |
 | K2 | 同じ文脈と項で二度成功すれば、型は合流し、使用量と計画は一致 | agree が Join と需要・計画の等式を与える |
-| K3 | 適格な置換で型付けと資源条件を保存 | [Substitution.lean](../YutaCore/Substitution.lean) と [Component.fill](../YutaLink/Component.lean) が基盤。型だけでなく捕捉・供給・共有の条件が要る |
-| K4 | 簡約で型を保存し、資源の変化が規則に従う | [Preservation.lean](../YutaCore/Preservation.lean) の対象範囲と拡張後の規則を区別する |
+| K3 | 適格な置換で型付けと資源条件を保存 | `YutaCore/Substitution.lean` と Component.fill(`YutaLink/Component.lean`) が基盤。型だけでなく捕捉・供給・共有の条件が要る |
+| K4 | 簡約で型を保存し、資源の変化が規則に従う | `YutaCore/Preservation.lean` の対象範囲と拡張後の規則を区別する |
 | K5 | 消去で公開観測を保存 | 計画の適格性と、実行系での意味保存を別々に証明する |
 | K6 | 公理のない対象体系で閉じた矛盾の証明が存在しない | 型検査アルゴリズムの sound だけでは導けないメタ定理 |
 
@@ -91,7 +93,7 @@ $$\mathrm{Verified}_B(S)=\sum_{i:A_S}\sum_{p:P_S(i)}\mathrm{Admissible}_B(i,p)$$
 | V5 | 型・資源・共有条件を満たす部品を合成すると、合成後の要求も成立する |
 | V6 | 適格なキャッシュによる増分検証と完全検証は、両方が判定を完了すれば同じ意味上の結果を返す |
 
-個々の証拠が正しくても同じ線形資源を二つの部品へ供給できるとは限らない。V2 と全体の資源監査を併用する。[Environment.lean](../YutaLink/Environment.lean) と [Component.lean](../YutaLink/Component.lean) の audit、chain、合成則が出発点になる。
+個々の証拠が正しくても同じ線形資源を二つの部品へ供給できるとは限らない。V2 と全体の資源監査を併用する。`YutaLink/Environment.lean` と `YutaLink/Component.lean` の audit、chain、合成則が出発点になる。
 
 ## 5. Elaborator の契約
 
@@ -145,7 +147,7 @@ Queue の構築子を Empty と Snoc(q,x)、動機を $P(q)=\mathrm{FrontOK}(q)$
 
 | 経路 | 現行の根拠 | 統合時の注意 |
 |---|---|---|
-| [Lower](../YutaLang/Lower.lean)・[Resolve](../YutaLang/Resolve.lean) | assemble の Output が閉じた項、型、計画、Accepted を保持 | 期待型が元の仕様に対応することを結び付ける |
+| Lower(`YutaLang/Lower.lean`)・Resolve(`YutaLang/Resolve.lean`) | assemble の Output が閉じた項、型、計画、Accepted を保持 | 期待型が元の仕様に対応することを結び付ける |
 | [Laws](../YutaLang/Laws.lean)・[Derivation](../YutaLang/Derivation.lean) | verifyWith が被覆と構築子等式を検査。Valid は記号再生の分岐を扱う | Outcome.verified の File と Project から全法則の根拠を追跡できるようにする |
 | [Induction](../YutaLang/Induction.lean) | markedInduction と checkClause が帰納仮説と枝の検査を支える。verify の成功出力は文字列 | どの観測をどの実装について検査したかを型付きの結果に残す |
 

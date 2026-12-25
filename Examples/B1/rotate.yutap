@@ -1,3 +1,0 @@
-source Rotate.yuta
-target Triple Impl.Cycle
-entry rotate byte input

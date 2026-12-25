@@ -1,6 +1,8 @@
 # B4.2b〜f　未完成のまま何を約束できるか
 
-[前提となる定義](b42a.md) · [Lean 模型](../research/CompletionBoundary.lean) · [本体での有限実験](../Tests/b42_boundary.py)
+> この文書で使うファイルやコマンドの一部は、旧核と一緒に 2026-12-25 に外した。タグ `archive/old-kernel` で読める。[外したものと失われた機能](removed-commands.md)
+
+[前提となる定義](b42a.md) · Lean 模型(`research/CompletionBoundary.lean`) · [本体での有限実験](../Tests/b42_boundary.py)
 
 **設計判断**　開発途中の共通の操作を「今の構築に対して、残りの選択に課す条件を求める」とする。元の仕様、途中まで決めた構築、相手に公開した契約は個別に保持する。この三つを混ぜると、ある完成例が通っただけで残りを任せられると誤認する。
 
@@ -18,7 +20,7 @@ $$
 
 ## c　型付き置換は補完のどこを担うか
 
-[本体の Integration](../YutaCore/Integration.lean) に接続した typedResidual は、受理済みの項と各段で適格な二つの置換を前提とする。最終項と消去計画への任意の述語 P について、合成した置換の受理と P の成立を一緒に要求することは、段階的に置換した項と計画に P を要求することと同値になる。
+本体の Integration(`YutaCore/Integration.lean`) に接続した typedResidual は、受理済みの項と各段で適格な二つの置換を前提とする。最終項と消去計画への任意の述語 P について、合成した置換の受理と P の成立を一緒に要求することは、段階的に置換した項と計画に P を要求することと同値になる。
 
 $$
 t[\sigma][\tau]=t[\tau\circ\sigma],\qquad

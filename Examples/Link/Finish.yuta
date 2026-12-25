@@ -1,3 +1,0 @@
-Proof {
-  fn preserves : LeftState(runEdit) = specialize(edit,correct);
-}

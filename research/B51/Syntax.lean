@@ -1,4 +1,4 @@
-import YutaCore.Syntax
+import YutaUsage.Mode
 
 /- B5.1 independent fork. Scoped substitution and parallel beta/split
    cases adapted from YutaCore/{Syntax,Substitution,Conversion}. -/

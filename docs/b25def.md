@@ -1,10 +1,12 @@
 # B2.5d〜f　Vector の添字、公開範囲、表現交換
 
+> この文書で使うファイルやコマンドの一部は、旧核と一緒に 2026-12-25 に外した。タグ `archive/old-kernel` で読める。[外したものと失われた機能](removed-commands.md)
+
 宣言内で、構築する論理値、利用者に許す操作と法則、実行時の格納形式を別々に指定する。同じ長さで要素が違う二つの値を区別するかは、公開する操作で決まる。既存の除去原理と出力契約で試した。
 
 ## d　添字を構造から計算できる場合
 
-[IndexedRows.lean](../research/IndexedRows.lean) の Fiber は木 t と fold alg t = i の証拠からなる。子の添字と通常欄から親の添字を決定する alg を与える。eliminate は動機 M(i,t) を M(fold alg t,t) にして既存の elim に渡す。添字が同じ子に対しても構造は減少する。
+`research/IndexedRows.lean` の Fiber は木 t と fold alg t = i の証拠からなる。子の添字と通常欄から親の添字を決定する alg を与える。eliminate は動機 M(i,t) を M(fold alg t,t) にして既存の elim に渡す。添字が同じ子に対しても構造は減少する。
 
 Vector A n では Nil の長さは 0、Cons は尾の長さに 1 を足す。Cons が長さ 0 の場合を排除できる。本体では A を固定し、V : Nat → Type と次の操作を抽象宣言として検査した。
 
@@ -18,7 +20,7 @@ cons : (index n : Nat) → (linear x : A) → (linear tail : V n) → V (succ n)
 
 ## e　公開型と抽象型を同じ宣言に置く条件
 
-[PublicRows.lean](../research/PublicRows.lean) の Signature は名目的なキーごとに API を持ち、Package が表現型、構築、観測、観測の正しさを供給する。同じ API の二つのキーを同一視しない。既存のモジュールローダーの変更はない。
+`research/PublicRows.lean` の Signature は名目的なキーごとに API を持ち、Package が表現型、構築、観測、観測の正しさを供給する。同じ API の二つのキーを同一視しない。既存のモジュールローダーの変更はない。
 
 | 公開内容 | 同一とみなせる条件 | 許される変更の例 |
 |---|---|---|
@@ -31,7 +33,7 @@ factors は、観測で区別できない入力に同じ答えを返すことと
 
 ## f　実行時表現の交換
 
-[RowExchange.lean](../research/RowExchange.lean) で同じ要素列に対し、Direct のセレクタクロージャと、VM の入れ子の対を使用した。Codec は空、追加、一段の分解と二つの計算規則を持つ。対の構築は pairRuns で VM の Runs に接続した。表現間の変換と走査は Lean 側で実行する。
+`research/RowExchange.lean` で同じ要素列に対し、Direct のセレクタクロージャと、VM の入れ子の対を使用した。Codec は空、追加、一段の分解と二つの計算規則を持つ。対の構築は pairRuns で VM の Runs に接続した。表現間の変換と走査は Lean 側で実行する。
 
 - computes は任意の Codec と要素列について、十分な深さで任意の右 fold の結果が列の fold と一致することを示す。replace は e の API を通じた観測に適用する。
 - bridge は論理的なリスト木とセレクタ値、長さ、ペイロードの対応を証明する。indexedExchange は任意の長さ n の Vector で両方向の移行が要素と順序を保つことを示す。n+1 は十分な実行深さであり、消去した変数を実行時に読み出していない。

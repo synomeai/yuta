@@ -1,15 +1,17 @@
 # CS1〜CS8　構成から仕様を書く
 
+> この文書で使うファイルやコマンドの一部は、旧核と一緒に 2026-12-25 に外した。タグ `archive/old-kernel` で読める。[外したものと失われた機能](removed-commands.md)
+
 **同じ実装に対して、どの部品をどう結ぶかと、結んだ結果に何を要求するかを記述できるようにする。** どちらから書き始めてもよい。構成を指定するほど交換の自由は減る。利用者が依存する区別だけを公開する。
 
 ## 一つの仕様に三つの実装
 
-[B0 の Restore](../Examples/B0/Restore.yuta) は対を受け取って元の対を返す。利用側に Flip を提供して、三通りの方法で実現した。[本体を通す試験](../research/ConstructionCases.lean) は同じ公開契約で利用側を検査し、Direct と Rebuild を後から結合する。
+B0 の Restore(`Examples/B0/Restore.yuta`) は対を受け取って元の対を返す。利用側に Flip を提供して、三通りの方法で実現した。本体を通す試験(`research/ConstructionCases.lean`) は同じ公開契約で利用側を検査し、Direct と Rebuild を後から結合する。
 
 | run の実装 | Flip を提供 | 検査済みの項に flip が出現 | 消去計画が flip を読む | roundTrip |
 |---|---|---|---|---|
-| [Twice](../Examples/B0/Twice.yuta) で二回交換 | 可 | あり | あり | 受理 |
-| [IndexOnly](../research/CSRoutes.yuta) で添字引数にだけ渡す | 可 | あり | なし | 受理 |
+| Twice(`Examples/B0/Twice.yuta`) で二回交換 | 可 | あり | あり | 受理 |
+| IndexOnly(`research/CSRoutes.yuta`) で添字引数にだけ渡す | 可 | あり | なし | 受理 |
 | Skip でそのまま返す | 可 | なし | なし | 受理 |
 
 3 実装 × 2 提供者 × 3 入力で、両要素の値と由来を計 18 回確認した。同値の二要素も含む。Once で一度だけ交換し、同じ証拠を返そうとすると型不一致になった。Flip の操作は再利用可能で、呼ばなくてもよい。対の線形性は三例すべてが守る。
@@ -95,7 +97,7 @@ lake env lean -DwarningAsError=true research/ConstructionCases.lean
 python3 research/scripts/construction_finite.py
 ```
 
-[一般定理と反例](../research/ConstructionSpec.lean) は本体から独立した研究ターゲットに置いた。依存方向は研究から本体へのみ。新しい構文や論理核の規則は追加していない。
+一般定理と反例(`research/ConstructionSpec.lean`) は本体から独立した研究ターゲットに置いた。依存方向は研究から本体へのみ。新しい構文や論理核の規則は追加していない。
 
 ## 過去の研究から引き継いだ判断
 

@@ -1,9 +1,0 @@
-Spec Buffer {
-  fn Cells : U2 = sig reuse linear left: U1. U1;
-  fn reuse edit(many linear input: Cells): Cells;
-
-  fn erase writeLeft(index left: U1, index right: U1,
-                     index P: pi many index pair: Cells. U0,
-                     linear h: P(pack(Cells, U0, right))):
-    P(edit(pack(Cells, left, right)));
-}

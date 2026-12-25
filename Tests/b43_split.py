@@ -8,8 +8,7 @@ from itertools import product,combinations
 from pathlib import Path
 from time import perf_counter
 
-from b43_interrupt import OBS, KEEP, SWITCH, refine, partitions
-from b43_sources import ROOT
+from b43_interrupt import ROOT, OBS, KEEP, SWITCH, refine, partitions
 sys.path.insert(0, str(ROOT / "research" / "scripts"))
 from completion_split import Arena, Limit, analyze, messages
 

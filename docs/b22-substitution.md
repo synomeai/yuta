@@ -1,5 +1,7 @@
 # B2.2k　置換と値の束縛が一致する条件
 
+> この文書で使うファイルやコマンドの一部は、旧核と一緒に 2026-12-25 に外した。タグ `archive/old-kernel` で読める。[外したものと失われた機能](removed-commands.md)
+
 **部品の結合は型付き置換で定義し、実行時には値を一度評価して環境に渡す。** 現在の純粋な VM では、置換する計算が必要な値を供給できるとき、この二つの方法で同じ結果を観測できる。実行時にコードを全展開する必要はない。
 
 ## 違いが現れる最小例
@@ -24,7 +26,7 @@ p は元の項の消去計画、s は各変数に入れる計画、d は置換�
 
 読み得る位置にはラムダ内部の自由変数を含む。実行時に消す引数やフィールドは含まない。消した証拠の論理的な使用義務は引き続き型検査で課す。Ready は十分条件であり、使わない実在引数まで先に評価する処理系が必ず準備に成功するとは主張しない。
 
-[Substitute.lean](../YutaRun/Substitute.lean) の substitute は、置換後のコードの生成成功と、以下の双方向の対応を証明する。
+`YutaRun/Substitute.lean` の substitute は、置換後のコードの生成成功と、以下の双方向の対応を証明する。
 
 $$
 (g,\mathrm{emit}(p))\Downarrow x
@@ -42,7 +44,7 @@ Same はこの対応を持つ関数同士を関係づける。Same.observe に�
 
 ## 検査済みの多段分岐
 
-[Inline.lean](../YutaRun/Inline.lean) は実際の Case.prepare と各段の Forward から値の供給を導く。消去位置の読み出し禁止は検査済みの Call.noLeak から得る。flat_input は列ごとの置換と部品の合成をつなぐ。単一の置換で使う Same と共有 VM の Related は共通の成功観測 Obs を介して合成する。
+`YutaRun/Inline.lean` は実際の Case.prepare と各段の Forward から値の供給を導く。消去位置の読み出し禁止は検査済みの Call.noLeak から得る。flat_input は列ごとの置換と部品の合成をつなぐ。単一の置換で使う Same と共有 VM の Related は共通の成功観測 Obs を介して合成する。
 
 | 定理 | 前提と結論 |
 | --- | --- |
@@ -62,7 +64,7 @@ Same はこの対応を持つ関数同士を関係づける。Same.observe に�
 
 ## 再現
 
-[Tests/Inline.lean](../Tests/Inline.lean) に、コードの異なるクロージャ、依存対の分解とラムダの下の添字、消去フィールド、評価の遅延と深さ制限の例を収録した。
+`Tests/Inline.lean` に、コードの異なるクロージャ、依存対の分解とラムダの下の添字、消去フィールド、評価の遅延と深さ制限の例を収録した。
 
 ```sh
 lake build YutaRun YutaRunTests ExtensionReview

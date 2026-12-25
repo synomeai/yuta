@@ -1,5 +1,0 @@
-source ../A6/Buffer.yuta
-source ../A6/Write.yuta
-source ../A6/Guarantees.yuta
-target Store Impl.Write Proof.Guarantees
-entry edit byte byte Granted erased input input

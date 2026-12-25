@@ -1,12 +1,14 @@
 # Kernel 公開 API 第1版　型付き要求と置換
 
-[KB 設計](kb-boundaries.md) ／ [KB1〜19](kb-results.md) ／ [KB20〜26](kb20-26.md) ／ [実行例](../Tests/KernelAPI.lean)
+> この文書で使うファイルやコマンドの一部は、旧核と一緒に 2026-12-25 に外した。タグ `archive/old-kernel` で読める。[外したものと失われた機能](removed-commands.md)
+
+[KB 設計](kb-boundaries.md) ／ [KB1〜19](kb-results.md) ／ [KB20〜26](kb20-26.md) ／ 実行例(`Tests/KernelAPI.lean`)
 
 ## 対象
 
 Lean から `import YutaCheck.Kernel` で利用する。公開名は `YutaKernel`。この版の対象は YutaCore.Term の項、期待型、文脈、型付き置換。既存の帰納族と case の専用 API、Rows の記号実行、未解決の探索変数、VM との意味保存はこの版に含めない。
 
-[Requirement.lean](../YutaCore/Requirement.lean) が数学的な対象と合成則を定義し、[Kernel.lean](../YutaCheck/Kernel.lean) が判定する。両方とも YutaLink や研究用モジュールを import しない。提供元の選択、リビジョン、依存宣言、共有キー、全要求の網羅性は上位層が検査する。
+`YutaCore/Requirement.lean` が数学的な対象と合成則を定義し、`YutaCheck/Kernel.lean` が判定する。両方とも YutaLink や研究用モジュールを import しない。提供元の選択、リビジョン、依存宣言、共有キー、全要求の網羅性は上位層が検査する。
 
 ## 一件の要求
 
@@ -43,7 +45,7 @@ def request : Requirement 0 := ⟨.nil, .univ 1⟩
 - ident と chain は置換の恒等と合成。left_id、right_id、associative が成立する。
 - Condition は追加の受理条件を表す述語族。Condition.pull は部分的な補完後の条件を返す。pull_chain と pull_ident は段階補完との一致を保証する。任意の条件の決定可能性は仮定しない。
 
-[Link.lean](../YutaLink/Link.lean) は入口と提供項の検査に check を使う。[Component.lean](../YutaLink/Component.lean) の従来の certify は checkSubstitution に委譲し、失敗をリンク層のエラーに変換する。[Open.lean](../YutaLang/Open.lean) では外部契約付きの項を Requirement.fill で構築する。公開インターフェースだけから提供元の監査結果は復元できないため、リンク時の Product は別に保持する。
+`YutaLink/Link.lean` は入口と提供項の検査に check を使う。`YutaLink/Component.lean` の従来の certify は checkSubstitution に委譲し、失敗をリンク層のエラーに変換する。`YutaLang/Open.lean` では外部契約付きの項を Requirement.fill で構築する。公開インターフェースだけから提供元の監査結果は復元できないため、リンク時の Product は別に保持する。
 
 ## 検査
 

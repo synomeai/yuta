@@ -36,9 +36,9 @@
 
 ## 証明を読むときの区別
 
-- **本体に対する定理**では YutaCore や YutaRun の実定義と仮定を見る。例は [Pair.resourceGap](../../CSZ/Z5Type.lean)。
+- **本体に対する定理**では YutaCore や YutaRun の実定義と仮定を見る。例は Pair.resourceGap(`research/CSZ/Z5Type.lean`)。
 - **数学モデルの定理**では対象範囲を見る。例は [State.corresponds](../../CSZ/Z5State.lean)。決定的な部分状態変換での結果を実メモリに移すには対応証明が要る。
-- **具体例と有限検算**では入力範囲を見る。例は [Buffer の検査](../../CSZ/Z5System.lean)と[有限状態の列挙](../../scripts/z5_type_finite.py)。
+- **具体例と有限検算**では入力範囲を見る。例は Buffer の検査(`research/CSZ/Z5System.lean`)と[有限状態の列挙](../../scripts/z5_type_finite.py)。
 - **採用判断**は[基本設計](../../../docs/architecture.md)と[本体の計画](../../../docs/plan.md)で確認する。証明があることと本体への採用は区別する。
 
 ## 次に記録を追加するとき

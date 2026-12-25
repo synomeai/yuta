@@ -1,9 +1,6 @@
 """Static resource experiments for B2.0. Run with python3, no packages."""
 from itertools import product
 from collections import Counter
-from pathlib import Path
-from subprocess import run
-from tempfile import TemporaryDirectory
 
 Q = range(3)  # 2 represents many
 D = [(l, r) for l in Q for r in Q if l >= r]
@@ -220,29 +217,9 @@ def size():
               n, 4**n, 3**n, a, b)
 
 
-def actual_cli():
-    root = Path(__file__).resolve().parents[2]
-    src = root / 'research/BranchRoute.yuta'
-    cli = root / '.lake/build/bin/yuta-old'
-    with TemporaryDirectory() as tmp:
-        project = Path(tmp) / 'run.yutap'
-        (Path(tmp) / src.name).write_bytes(src.read_bytes())
-        for impl, tag in product(('Capture', 'PassOnce'), ('Keep', 'Flip')):
-            project.write_text(f'source {src.name}\ntarget Route Impl.{impl}\n'
-                               f'entry route byte {tag} input\n')
-            result = run([cli, 'run', project, '11', '23'], text=True, capture_output=True)
-            if impl == 'Capture':
-                assert result.returncode == 1 and 'Fault.capture' in result.stderr, result
-            else:
-                assert result.returncode == 0, result
-                assert result.stdout.strip() == ('(11, 23)' if tag == 'Keep' else '(23, 11)')
-    print('B1: rejected reusable captures and ran both linear routes')
-
-
 if __name__ == '__main__':
     domain()
     exhaustive()
     predicates()
     scenarios()
     size()
-    actual_cli()

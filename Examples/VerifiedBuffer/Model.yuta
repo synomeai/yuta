@@ -1,8 +1,0 @@
-Spec {
-  fn Buf : pi many index V:U0. pi many index T:U0. U0 =
-    lam many index V:U0. lam many index T:U0. sig linear linear head:V. T;
-  fn Changed : pi many index V:U0. pi many index T:U0. U0 =
-    lam many index V:U0. lam many index T:U0. sig linear linear old:V. Buf(V,T);
-  fn Result : pi many index V:U0. pi many index T:U0. U0 =
-    lam many index V:U0. lam many index T:U0. sig linear linear left:Changed(V,T). Buf(V,T);
-}

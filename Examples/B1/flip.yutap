@@ -1,4 +1,0 @@
-source ../B0/Flip.yuta
-source ../B0/Direct.yuta
-target Flip Impl.Direct Proof.DirectLaw
-entry flip byte input

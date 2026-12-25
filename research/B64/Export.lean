@@ -1,5 +1,5 @@
-import YutaLang.Parser
-import YutaLang.Rows
+import YutaUsage.Matrix
+import YutaLang.Display
 open YutaLang.Rows
 
 -- Interpret the monomorphic B63 instance. Constructors are prefixed to

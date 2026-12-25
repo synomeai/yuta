@@ -1,5 +1,0 @@
-Impl Direct : Spec.Buffer {
-  fn edit(input) {
-    split(input, whole: Cells, left, right, pack(Cells, U0, right))
-  }
-}

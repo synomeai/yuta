@@ -1,8 +1,0 @@
-Proof {
-  fn correct : WriteLeft(edit) =
-    lam many index A:U0. lam many index D:U0. lam many index B:U0.
-    lam many index write:pi once linear h:A. pi once linear d:D. B.
-    lam many index x:A. lam many index y:A. lam many index data:D.
-    lam once index P:pi many index result:sig linear linear req:B. A. U0.
-    lam once linear h:P(pack(sig linear linear req:B. A,write(x,data),y)). h;
-}

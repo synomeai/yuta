@@ -1,3 +1,0 @@
-Proof DirectLaw : Spec.Buffer for Impl.Direct {
-  fn writeLeft(left, right, P, h) { h }
-}

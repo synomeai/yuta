@@ -1,5 +1,0 @@
-source Fold.yuta
-source Program.yuta
-target Actions Impl.Rotate
-from Fold Impl.Functional Proof.Equations
-entry rotate byte input

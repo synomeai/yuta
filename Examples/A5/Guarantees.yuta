@@ -1,3 +1,0 @@
-Proof Guarantees : Spec.Guarded for Impl.Write {
-  fn outcomes(Own,w,k,g,t,left,right,P,h) { h }
-}

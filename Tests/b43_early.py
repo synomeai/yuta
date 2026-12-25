@@ -1,8 +1,7 @@
 """Independent table oracles for precommitment and residual interfaces."""
 import sys
 from itertools import product
-from b43_sources import ROOT
-from b43_interrupt import OBS, refine, KEEP, SWITCH
+from b43_interrupt import ROOT, OBS, refine, KEEP, SWITCH
 sys.path.insert(0, str(ROOT / "research" / "scripts"))
 from early_commit import independent_plan, Arena, from_contract, early, plan, interface, rebuild
 

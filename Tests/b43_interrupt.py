@@ -3,24 +3,19 @@ from functools import lru_cache
 from itertools import product
 from pathlib import Path
 from tempfile import TemporaryDirectory
-
-from b43_sources import ROOT, BIN, accepted
 from subprocess import run
 
-GEN = BIN.with_name("yuta-gen")
-VM = BIN.with_name("yuta-old")
+ROOT = Path(__file__).resolve().parents[1]
+GEN = ROOT/".lake/build/bin/yuta-gen"
+VM = ROOT/".lake/build/bin/yuta-old"
 OBS = list(product(("Masked","Open"),("Lower","Equal","Higher"),("Early","Expired")))
 KEEP = ("current","ready")
 SWITCH = ("ready","current")
 
 
-def moves():
-    choices = [[("Thread","T"),("running",x),("queued",y)]
-               for x,y in product(("current","ready"),repeat=2)]
-    rows = accepted("pair",choices)
-    actions = {(dict(q)["running"],dict(q)["queued"]) for q,_ in rows}
-    assert actions=={KEEP,SWITCH}
-    return actions
+# The two ways to give two linear roles one thread each. The removed kernel
+# accepted exactly these among the four assignments (docs/b43d.md).
+MOVES = {KEEP,SWITCH}
 
 
 def refine(actions,level):
@@ -133,7 +128,7 @@ def invoke(*args,ok=True):
 
 
 def test(d):
-    actions=moves()
+    actions=MOVES
     split_test(actions)
     rows=[]
     for i in range(5):

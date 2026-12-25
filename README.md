@@ -34,7 +34,7 @@ d=Examples/One/Format
 
 ## 以前の書き方(`yuta-old`)
 
-ここから下は、統一する前の書き方の記録です。コマンドは `yuta-old` です。仕様からの生成(`yuta-gen`)、動いている状態の交換、二つの仕様の比較、候補の探索は、まだこちらにしかありません。古い核と一緒に外す予定です。
+ここから下は、統一する前の書き方の記録です。コマンドは `yuta-old` です。仕様からの生成(`yuta-gen`)、動いている状態の交換、二つの仕様の比較、候補の探索は、まだこちらにしかありません。古い核は使いません。
 
 [部品を交換して実行する](docs/p0.md) には、利用側の仕様と現在・候補の実装を渡します。候補が要求を満たすと確認できた場合だけ、その候補で実行します。
 
@@ -85,31 +85,12 @@ s=Examples/B30/Format.yuta
 
 [自然数・リスト・木の例と実行手順](docs/data-types.md)
 
-[B1 の使い方](docs/b1.md)に沿って、仕様と実装を .yuta に、実行する関数と提供者の選択を .yutap に書けます。
-
-```sh
-lake build yuta-old
-.lake/build/bin/yuta-old check Examples/B1/rotate.yutap
-.lake/build/bin/yuta-old run Examples/B1/rotate.yutap 1 2 3
-# (2, (3, 1))
-```
-
 [帰納型の使い方](docs/b26.md)では、自分で定義した型に対して case と fold を実行できます。
 
 ```sh
+lake build yuta-old
 .lake/build/bin/yuta-old run Examples/B26/Double.yuta 'Succ(Succ(Zero))'
 # Succ(Succ(Succ(Succ(Zero))))
-```
-
-## 提供者を選ぶ前に検査する
-
-[B0](docs/b0.md) では交換の法則を仮定して、二度の交換で元に戻ることを検査できます。提供者の実装と証明は後で選択できます。
-
-```sh
-lake build yuta-old
-sed 's/^from Flip.*/from Flip/' Examples/B1/restore.yutap > Examples/B1/open.yutap
-.lake/build/bin/yuta-old check Examples/B1/open.yutap
-# checked Spec.Flip -> Spec.Restore; requires Spec.Flip: [flip, law]
 ```
 
 ## 現在の開発目標
@@ -141,34 +122,13 @@ d=Examples/B60
 
 A0 で[基本設計](docs/architecture.md)と[開発計画](docs/plan.md)を決定しました。[A1.3](docs/a13.md) で型付けに資源使用と消去の判断を加え、受理された項の使用量と計画の一意性を証明しました。[A1.4](docs/a14.md) で型付き置換と資源判断を統合しました。[A2](docs/a2.md) で検査器を実装し、成功から受理条件を導く証明を追加しました。[A3](docs/a3.md) で同じ利用側に異なる実装を結合し、結合後の受理を証明しました。[A4](docs/a4.md) で Spec・Impl・Proof を別ファイルに記述できるようになりました。[A5](docs/a5.md) では権限の返却と拒否後の再試行を yuta で検査しました。[A6](docs/a6.md) では配布した二セル更新を別プロセスで再検査して実行できます。[A7](docs/a7.md)(生成のコマンドは[外した](docs/removed-commands.md))では仕様から実装と証明を生成し、拒否条件が抜けた場合の反例も調べられます。[A7.6〜A7.12](docs/a76.md) では既存の実装から法則と証明を抽出し、再生成した実装で旧データを読み書きしました。[A7.13〜A7.18](docs/a713.md) では証明義務から生成候補を絞り、複数の実装に共通するセル間の関係を調べられます。[A8](docs/a8.md) で独立した利用側から、保存形式の移行・実装交換・応答消失後の照会を試せます。本体の正式リリースはまだありません。
 
-本体と単体試験は `lake build YutaCore YutaCoreTests YutaCheck YutaCheckTests YutaLink YutaLinkTests`、K10.Zero との対応証明は `lake build YutaCoreCompare` で検査できます。
-
-## A6 で二セル更新を試す
-
-```sh
-lake build yuta6
-d=$(mktemp -d)
-.lake/build/bin/yuta6 pack Examples/A6 "$d/package"
-.lake/build/bin/yuta6 init "$d/state" 7 8 9 12 37
-.lake/build/bin/yuta6 run "$d/package" "$d/state" 7 8 9 retry 45
-```
-
-[実行と配布の説明](docs/a6.md) に、受け取り側が照合する内容と実行環境に残る前提をまとめました。
-
-## A4 で仕様と実装を検査する
-
-```sh
-lake build yuta-old
-.lake/build/bin/yuta-old check Examples/B1/flip.yutap
-```
-
-[記法と実装交換の例](docs/a4.md) には、実装を必要としない証明や複数の操作をまとめて証明する例もあります。
+2026-12-25 に、A1〜A8 と B0〜B1 の核、部品の接続、保存と復旧のコマンドを外しました。検査と証明は [UK 系の核](docs/theory.md)だけで行います。外したものはタグ `archive/old-kernel` で読めます([外したものと失われた機能](docs/removed-commands.md))。
 
 ## 試作で最初のプログラムを実行する
 
 ```sh
-lake exe yuta check Examples/Swap.yuta
-lake exe yuta run Examples/Swap.yuta 12 37
+lake exe yuta-old check Examples/Swap.yuta
+lake exe yuta-old run Examples/Swap.yuta 12 37
 # (37, 12)
 ```
 

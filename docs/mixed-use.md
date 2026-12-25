@@ -1,5 +1,7 @@
 # 第六の束縛 (ω,1) は何を約束するか
 
+> この文書で使うファイルやコマンドの一部は、旧核と一緒に 2026-12-25 に外した。タグ `archive/old-kernel` で読める。[外したものと失われた機能](removed-commands.md)
+
 [UG の契約解釈](grade-contracts.md) を採用する場合、これは「実行側に一つの使用経路を要求し、消去側への追加の使用を許す」という**引数の利用契約**になる。論理上の ω は、この値に関する証明をいくらでも書けるという意味より強い。消去される項へ値そのものを何度でも渡せる。
 
 ## 一つの関数を渡す例
@@ -16,7 +18,7 @@
 
 ## 経路はどこまで追えるか
 
-[MixedUse](../research/MixedUse.lean) で六要素の任意の需要について次を証明した。M は Accept mix、G は Accept ghost。
+MixedUse(`research/MixedUse.lean`) で六要素の任意の需要について次を証明した。M は Accept mix、G は Accept ghost。
 
 - exactly により M(d) は実行成分が 1 と同値。
 - route により M(a+b) は M(a) と G(b)、または G(a) と M(b) に分かれる。両者は排他的。有限和なら一つの寄与だけが実行側に残る。

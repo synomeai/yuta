@@ -5,7 +5,7 @@ export PATH="$HOME/.elan/bin:$PATH"
 export ELAN_TOOLCHAIN="$(cat lean-toolchain)"
 export PYTHONDONTWRITEBYTECODE=1
 unset PYTHONOPTIMIZE
-lake build yuta yuta-gen UK35Review UK4Review UKModelReview
+lake build yuta-old yuta-gen UK35Review UK4Review UKModelReview
 lake env lean -DwarningAsError=true Tests/P0Exchange.lean
 lake env lean -DwarningAsError=true Tests/UKBoundary.lean
 python3 Tests/boundary.py

@@ -1,20 +1,13 @@
 import YutaLang.Model
 import YutaLang.Induction
 import YutaLang.Thread
-import YutaLang.Obligations
-import YutaLang.Compare
 import YutaLang.Draft
 import YutaLang.LocalProof
-import YutaLang.Symbolic
-import YutaLang.Replay
-import YutaLang.Execute
 import YutaLang.Exchange
-import research.UK4.Agreement
 import K10
-import YutaRun.Project
 open Yuta.K10
 
-private def usage := "usage: yuta exchange SPEC OLD NEW [--proofs OLD_PROOF NEW_PROOF] [--run FUNCTION INPUT] | yuta exchange --linked OLD NEW [--run FUNCTION INPUT] | yuta induct --auto SPEC SOURCE | yuta induct [--goals] SPEC SOURCE PROOF | yuta compare OLD NEW [OPTIONS] | yuta draft SPEC IMPL [OPTIONS] | yuta goals SPEC IMPL [--set ?name TERM | --binding ?name whole|fields]... | yuta compose SPEC IMPL PROOF FIRST SECOND ... | yuta replay SPEC LIB IMPL PROOF [INPUT] | yuta verify SPEC IMPL [--run FUNCTION INPUT | PROOF [FUNCTION INPUT | --batch FUNCTION]] | yuta check|run SPEC --impl IMPL [FUNCTION INPUT] | yuta check|build PROJECT.yutap | yuta run PROJECT.yutap BYTE ... | yuta check|build|run FILE.yuta [ARG ...]"
+private def usage := "usage: yuta exchange SPEC OLD NEW [--proofs OLD_PROOF NEW_PROOF] [--run FUNCTION INPUT] | yuta exchange --linked OLD NEW [--run FUNCTION INPUT] | yuta induct --auto SPEC SOURCE | yuta induct [--goals] SPEC SOURCE PROOF | yuta compare OLD NEW [OPTIONS] | yuta draft SPEC IMPL [OPTIONS] | yuta goals SPEC IMPL [--set ?name TERM | --binding ?name whole|fields]... | yuta compose SPEC IMPL PROOF FIRST SECOND ... | yuta replay SPEC LIB IMPL PROOF [INPUT] | yuta verify SPEC IMPL [--run FUNCTION INPUT | PROOF [FUNCTION INPUT | --batch FUNCTION]] | yuta check|run SPEC --impl IMPL [FUNCTION INPUT] | yuta check|build|run FILE.yuta [ARG ...]"
 
 def main (args : List String) : IO UInt32 := do
   if let "exchange"::rest := args then
@@ -101,11 +94,6 @@ def main (args : List String) : IO UInt32 := do
     catch e =>
       IO.eprintln e
       return 1
-  if file.endsWith ".yutap" then
-    unless cmd == "run" || ((cmd == "check" || cmd == "build") && inputs.isEmpty) do
-      IO.eprintln usage
-      return 2
-    return ← YutaRun.Project.run cmd file inputs
   unless cmd == "run" || ((cmd == "check" || cmd == "build") && inputs.isEmpty) do
     IO.eprintln usage
     return 2
@@ -114,7 +102,7 @@ def main (args : List String) : IO UInt32 := do
     let result :=
       if YutaLang.Rows.recognizes src then
         (YutaLang.Rows.parseRows src).bind fun f => YutaLang.Thread.process cmd f inputs
-      else if cmd == "build" then .error "build requires a .yutap or an inductive Spec"
+      else if cmd == "build" then .error "build requires an inductive Spec"
       else if cmd == "check" then verify src |>.map (fun p => s!"checked {p.label}")
       else evaluate src inputs
     match result with

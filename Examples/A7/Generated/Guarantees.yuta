@@ -1,5 +1,0 @@
-Proof Guarantees : Spec.Store for Impl.Write {
-  fn outcomes(A, C, t, v, l, r, P, h) {
-    h
-  }
-}

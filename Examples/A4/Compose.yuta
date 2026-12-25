@@ -1,6 +1,0 @@
-Spec Compose {
-  fn reuse first(many linear a: U1): U1;
-  fn reuse second(many linear b: U1): U1;
-  fn erase roundTrip(index x: U1, index P: pi many index y: U1. U0,
-                     linear h: P(x)): P(second(first(x)));
-}

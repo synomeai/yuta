@@ -1,6 +1,6 @@
 # 外したコマンドと、失われた機能
 
-2026-12-25 に、以前の世代のコマンドを外した。今の `yuta` にない機能を、作り直すときの出発点として記録する。
+2026-12-25 に、以前の世代のコマンドを外し、続けて旧核とそれを使うコマンドも外した。今の `yuta` にない機能を、作り直すときの出発点として記録する。
 
 外す直前の状態はタグ `archive/old-commands` にある。ファイルは `git show archive/old-commands:YutaGen/Recover.lean` のように読める。動かすときは別のフォルダに取り出してビルドする。
 
@@ -32,11 +32,38 @@ cd ../yuta-old && lake build yuta7 k102 k103 k104 k105 deliver k11
 
 | 外したもの | 代わり |
 |---|---|
-| `yuta4` | `yuta check PROJECT.yutap`。提供者を決めない検査は `from` の行に Spec の名前だけを書く。検査の予算を変える `--fuel` はなくなった |
-| `testExchange` | `yuta exchange` と `python3 Tests/exchange.py` |
+| `yuta4` | [一つの言葉](language.md)の `yuta` に Spec と使う側を渡す。以前の代わりだった `.yutap` も外した |
+| `testExchange` | `yuta-old exchange` と `python3 Tests/exchange.py` |
 | `k101`、`k102f`、`k106`、`k106compare`、`verifyBuffer` | 後の世代で置き換わった試作。結果は [K10.6](k106-results.md) などの記録に残る |
 | 計測用の `r4bench`、`lookupbench`、`k7bench`、`k91bench`、`k95bench`、`k98cost`、`k98profile`、`k104cost`、`f6bench` | なし。測った値は各記録に残る |
 
-## 残したもの
+## 旧核と一緒に失われた機能
 
-`yuta6` と `yuta8` は、状態をファイルに保存し、中断から復旧し、旧形式から移行する。今の `yuta` に代わりはないが、[旧核を消すとき](uk-migration.md#旧核を消す手順)に一緒に外す。使い方は [A6](a6.md) と [A8](a8.md)。
+2026-12-25 に、古い検査の核(`YutaCore`、`YutaCheck`、`YutaLink`)と、それを使っていたコマンドを外した。直前の状態はタグ `archive/old-kernel` にある。
+
+```sh
+git worktree add ../yuta-old-kernel archive/old-kernel
+cd ../yuta-old-kernel && lake build yuta-old yuta6 yuta8
+```
+
+| 機能 | コマンド | できたこと | 限界 | タグの中の場所と説明 |
+|---|---|---|---|---|
+| 状態の保存 | `yuta6` | 検査した部品を別のプロセスに渡し、受け取り側が検査し直してから、ファイルの二セルを更新する | 契約は二セルの更新に固定 | `YutaRun/Package.lean`、`Store.lean`。[A6](a6.md) |
+| 中断からの復旧 | `yuta8 recover` | 書き込みの応答が失われたとき、確定したか、していないか、判定できないかを後から調べる | 保存先は1つのファイル。電源断への耐性は確かめていない | `YutaRun/Persistent.lean`。[A8](a8.md) |
+| 旧形式からの移行 | `yuta8 migrate` | 旧形式のデータを、読み出す値を変えずに新形式へ移す | `store-v1` から `v2` だけ | `YutaRun/Packed.lean`。[A8](a8.md) |
+| `.yutap` の接続 | `yuta check`、`run PROJECT.yutap` | 仕様、実装、証明のファイルと、使う提供者を1つのファイルで指定する。提供者を決めずに利用側だけを検査することもできる | 項を直接書く構文 | `YutaRun/Project.lean`、`YutaLink/`、`YutaLang/Resolve.lean`、`Open.lean`。[B0](b0.md)、[B1](b1.md) |
+| 項を直接書く構文 | 上の全部 | 型や関数を引数に取る関数を、型理論の項で書く | 帰納型を直接は書けない | `YutaLang/Lower.lean` |
+
+部品の接続と、型を引数に取る関数は、[一つの言葉](language.md)の `yuta` で書ける。保存、復旧、移行に代わるものはない。生成は `yuta-gen` が残っている。
+
+**保存と復旧を作り直すときの要点。** 次の動作は `Tests/persistent8.py` と `Tests/delivery6.py`(どちらもタグの中)が確かめていた。
+
+- 受け取った部品を、書き込みの前に受け取り側の仕様で検査し直す。部品の側が仕様を選べないようにする。
+- 拒否されたら状態を変えない。成功したら世代を一つ進め、古い世代の要求を断る。
+- 新しい内容を別のファイルに書き、読み直して一致を確かめてから置き換える。途中のファイルが残っていれば、次の操作の前に復旧を求める。
+- 書き込みの途中で止まっても、確定したかどうかを後から判定できる。判定できないときは再送しない。
+- 旧形式のデータを移すときは、変換の前後で読み出す値が同じことを確かめてから置き換える。
+
+新しい言葉では、世代と権限を線形な型で、保存先への要求と応答を約束の側の型で表し、ファイルを扱う部分だけを実行環境に置くのが出発点になる。
+
+外した定理と、代わりに UK にある定理は [移行の記録](uk-migration.md#外したファイル) にまとめた。

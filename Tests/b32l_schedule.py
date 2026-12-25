@@ -2,9 +2,6 @@
 from collections import defaultdict, deque
 from dataclasses import dataclass
 from itertools import permutations, product
-from pathlib import Path
-from subprocess import run
-from tempfile import TemporaryDirectory
 
 
 @dataclass(frozen=True)
@@ -130,49 +127,6 @@ MODES = ("fifo", "lifo", "small")
 ORDERS = ("first", "last", "fewest")
 
 
-def pair_rules(rows):
-    # Left typing, dependent right typing and packed budget. Never use
-    # the oracle's fourth column for propagation.
-    return [Rule(("x", "y"), *(frozenset(k for k, v in rows.items() if v[i] == mark)
-                               for mark in "1?")) for i in range(3)]
-
-
-def compare_pairs(data):
-    count = 0
-    for i in range(625):
-        rows = dict(zip(product(range(2), repeat=2), data[str(i)], strict=True))
-        expected = {k for k,v in rows.items() if v[3] == "1"}
-        count += len(expected)
-        for mode, order in product(MODES, ORDERS):
-            s = Store(dict(x=range(2), y=range(2)), pair_rules(rows), mode)
-            assert s.solve(order) == (expected, set())
-    print("625 mode combinations, 2500 placements, accepted", count, "9 schedules")
-    fuel = [pair_rules(dict(zip([(0,0),(1,0)], data["dep"+str(i)], strict=True))) for i in range(2)]
-    for mode in MODES:
-        s = Store(dict(x=[0,1], y=[0]), fuel[0], mode)
-        assert s.solve() == (set(), {(1,0)}) and s.settle() == "pending"
-        for i in (1,2):
-            s.resume(i, fuel[1][i])
-        assert s.solve() == Store(dict(x=[0,1], y=[0]), fuel[1], mode).solve() == ({(1,0)},set())
-        try:
-            s.resume(1, fuel[0][1])
-        except ValueError:
-            pass
-        else:
-            raise AssertionError("stale domains were reused")
-    print("dependent conversion pending → solved; downgrade rejected")
-    # Compare eager relational pruning and waiting for type instantiation.
-    # Dependent checking has not run yet at this point in the simulated schedule.
-    ty = fuel[1][1]
-    guarded = Rule(ty.scope, ty.yes, ty.unknown, ("x",))
-    delayed = Store(dict(x=[0,1], y=[0]), [guarded], "fifo")
-    eager = Store(dict(x=[0,1], y=[0]), [ty], "fifo")
-    assert delayed.settle() == "branch" and eager.settle() == "solved"
-    assert delayed.solve() == eager.solve() == ({(1,0)}, set())
-    assert delayed.stats["suspended"] == 1 and delayed.stats["wake"] == 2
-    print("wait for type: 1 suspension, 2 branch-local wakeups, 1 accepted")
-
-
 def cycles():
     # Every edge has support in an odd binary inequality cycle. No global solution.
     neq = frozenset([(0,1),(1,0)])
@@ -194,62 +148,5 @@ def cycles():
     print("odd cycle, mutual suspension and late fact passed")
 
 
-def pipeline(arcs, goals, oracle, tried):
-    # Layer j contains abstract order matrices numbered by the Lean exporter.
-    domains = {f"op{i}": {row[1] for row in rows} for i,rows in arcs.items()}
-    domains["s0"] = {0}
-    rules = []
-    for i, rows in arcs.items():
-        domains[f"s{i+1}"] = {row[2] for row in rows}
-        rules.append(Rule((f"s{i}", f"op{i}", f"s{i+1}"), frozenset(rows)))
-    rules.append(Rule((f"s{len(arcs)}",), frozenset((g,) for g in goals)))
-    fixed = None
-    for mode, order in product(MODES, ORDERS):
-        s = Store(domains, rules, mode)
-        assert s.settle(1) == "paused"
-        assert s.settle() == "branch"
-        if fixed is None:
-            fixed = s.d.copy()
-        assert s.d == fixed
-        solutions, pending = s.solve(order)
-        paths = {x[:len(arcs)] for x in solutions}
-        assert not pending and paths == oracle and s.d == fixed
-        print(mode, order, "splits", s.stats["branches"], "rules", s.stats["steps"],
-              "row tests", s.stats["rows"])
-    print("oracle", tried, "arcs", sum(map(len, arcs.values())), "accepted", len(oracle))
-    target = Path("Examples/B31/Order.yuta")
-    lib = [target.parent / "Cells" / name for name in ("Spec.yuta","Impl.yuta","Proof.yuta")]
-    with TemporaryDirectory() as tmp:
-        for j, path in enumerate(sorted(paths)):
-            d = Path(tmp)/str(j)
-            run([".lake/build/bin/yuta-gen","prove",target,*lib,d,*path],check=True,capture_output=True)
-            run([".lake/build/bin/yuta-old","local",target,*lib,d],check=True,capture_output=True)
-
-
-def main():
-    facts = run(["lake","env","lean","--run","Tests/b32l_facts.lean"],
-                text=True,stdout=-1,check=True).stdout
-    data, arcs, answers, goals = defaultdict(list), defaultdict(list), set(), set()
-    for line in facts.splitlines():
-        tag,*fields = line.split()
-        if tag == "pair":
-            data[fields[0]].append(fields[1])
-        elif tag == "arc":
-            i,j,op,k = fields
-            arcs[int(i)].append((int(j),op,int(k)))
-        elif tag == "answer":
-            answers.add(tuple(fields))
-        elif tag == "goal":
-            goals.add(int(fields[0]))
-        elif tag == "tried":
-            tried = int(fields[0])
-        else:
-            raise ValueError(line)
-    assert tried == 1024 and len(answers) == 5
-    cycles()
-    compare_pairs(data)
-    pipeline(arcs, goals, answers, tried)
-
-
 if __name__ == "__main__":
-    main()
+    cycles()

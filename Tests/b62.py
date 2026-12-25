@@ -63,9 +63,4 @@ with TemporaryDirectory() as tmp:
     impl.write_text("Impl Slots" + base.rstrip() + "\n}\n")
     assert impl.read_text() == (root / "Examples/B61/Impl.yuta").read_text()
     check("verify", "Examples/B60/Spec.yuta", impl, want="verified Spec.RingTwo Impl.Slots")
-    proj = d / "Ring.yutap"
-    (d / "Ring.yuta").write_text(src)
-    proj.write_text("source Ring.yuta\ntarget RingTwo Impl.Slots\nentry retry input\n")
-    check("run", proj, "Batch(Full1(C,B),Push(A))",
-          want="Batch(Full0(C, A), Handled(Busy), Taken(B), Stored)")
 print("B6.2 CLI and stage laws passed")

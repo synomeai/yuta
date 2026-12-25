@@ -1,17 +1,19 @@
 # B6.4b 追加検証　型検査から消去と資源保存を導く
 
+> この文書で使うファイルやコマンドの一部は、旧核と一緒に 2026-12-25 に外した。タグ `archive/old-kernel` で読める。[外したものと失われた機能](removed-commands.md)
+
 **既存の検査器による受理から、実行コードを生成できた全計画の消去に関する定理と、線形な部分言語の資源保存定理を導けた。** プログラムごとに枝の収支や消去前後の一致を仮定していない。入力値の由来、実行の成功、資源として数えるものは結論の適用範囲を決める。
 
-[前回の検証](b64-elimination.md)は、有限木の各枝で成立すべき条件を与えた。今回は実際の [YutaCheck.check](../YutaCheck/Check.lean) と [VM](../YutaRun/Machine.lean) の間を対象にした。Kernel、型検査器、VM の規則は変更していない。
+[前回の検証](b64-elimination.md)は、有限木の各枝で成立すべき条件を与えた。今回は実際の YutaCheck.check(`YutaCheck/Check.lean`) と VM(`YutaRun/Machine.lean`) の間を対象にした。Kernel、型検査器、VM の規則は変更していない。
 
 ## どこまで自動で分かるか
 
 | 結論 | 入力する事実 | 使った定理 |
 |---|---|---|
-| 消去された環境欄を変えても観測結果が変わらない | 受理、コード生成、実行用の欄の対応、一方の実行成功 | [observable](../research/B64Derive/Projection.lean) |
-| 証拠を含む計画の評価を消去後の VM で再現できる | 受理、コード生成、入力の対応、消去前の評価成功 | [eraseChecked](../research/B64Derive/Simulation.lean) |
-| 資源ごとの重みが実行後も保存される | 受理、コード生成、対象構文、入力資源の条件、VM 実行成功 | [conserved](../research/B64Derive/Conservation.lean) |
-| 上の二つ目と三つ目を同時に得る | 消去前の評価成功から VM の成功も導く | [automatic、branchAutomatic](../research/B64Derive/Boundary.lean) |
+| 消去された環境欄を変えても観測結果が変わらない | 受理、コード生成、実行用の欄の対応、一方の実行成功 | observable(`research/B64Derive/Projection.lean`) |
+| 証拠を含む計画の評価を消去後の VM で再現できる | 受理、コード生成、入力の対応、消去前の評価成功 | eraseChecked(`research/B64Derive/Simulation.lean`) |
+| 資源ごとの重みが実行後も保存される | 受理、コード生成、対象構文、入力資源の条件、VM 実行成功 | conserved(`research/B64Derive/Conservation.lean`) |
+| 上の二つ目と三つ目を同時に得る | 消去前の評価成功から VM の成功も導く | automatic、branchAutomatic(`research/B64Derive/Boundary.lean`) |
 
 automatic の対象構文の判定 fragment は検査器が返した Plan だけから計算できる。fragmentIff はこの判定と証明に用いた構文条件 Plain の一致を示す。branchAutomatic では既存の Direct.Elim.Branch が持つ checked と emitted をそのまま利用した。CLI での自動実行機能は追加していない。
 

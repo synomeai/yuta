@@ -62,7 +62,7 @@ lake exe k101 infer "$d/Reader.yuta"
 lake exe k101 move "$d/Move.yuta"
 lake exe k101 require "$d/Reference.yuta" "$d/Reader.yuta" > "$tmp/required.yuta"
 lake exe k101 impl "$tmp/required.yuta" > "$tmp/provider.yuta"
-lake exe yuta run "$tmp/provider.yuta" 1 2
+lake exe yuta-old run "$tmp/provider.yuta" 1 2
 ```
 
 最後の提供側単独の結果は (1, 2)。[Lean 試験](../../../Tests/K101Pilot.lean)では 22 件の判定と三入力の一意性の例が通った。誤った実装、参照先違い、複製、型・形の不一致も含む。CLI 試験(`Tests/k101_cli.py`)では未完成の四入力を通常の検査器が拒否し、補完後に検査と実行が通った。三入力で利用側と目標を各 6 順列に変えた 36 組すべてで、提供側の実行結果を利用側に渡し、目標の実行結果と独立に計算した期待値の両方に一致した。

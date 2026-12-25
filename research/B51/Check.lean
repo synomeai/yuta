@@ -1,5 +1,4 @@
 import research.B51.Conversion
-import YutaCore.Usage
 
 namespace B51
 open YutaUsage (Mode Calls Demand D Fits)
