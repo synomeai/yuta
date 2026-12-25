@@ -413,4 +413,12 @@ mutant(pairs, "Suc(right(b))", "right(b)", "the two sides differ")
 mutant(pairs, "law apart(a: Value, b: Value, e: Two(a, b) == Unit)", "law apart(a: Value, b: Value, e: Two(a, b) == a)",
        "absurd needs an equation between two different constructors")
 
+# The lexer: its three laws, and lexers that lose a character, or cut in the wrong place.
+lexer = [HERE / "Lexer" / f"{n}.yuta" for n in ("Spec", "Direct", "Proof")]
+accepts(lexer, says="checked")
+for old, new, reason in (("Cut(Put(c, w), ps)", "Cut(w, ps)", "the two sides differ"),
+                         ("from(r, start(c))", "from(r, Full)", "does not occur in the goal"),
+                         ("from(r, n)", "from(r, m)", "does not occur in the goal")):
+    mutant(lexer[1], old, new, reason, before=lexer[:1], after=lexer[2:])
+
 print("one language: passed")

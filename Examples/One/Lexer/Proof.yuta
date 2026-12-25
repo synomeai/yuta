@@ -1,0 +1,79 @@
+Proof Correct : Lexer for Direct {
+  // What `from` returns is the rest of a piece and the pieces after it.
+  fn paste(a: Cut): Text { match a { Cut(w, ps) => join(w, show(ps)); } }
+  fn fits(m: Mode, a: Cut): Answer {
+    match a { Cut(w, ps) => match goes(w, m, ps) { No => No; Yes => longest(ps); }; }
+  }
+
+  law whole_from(t: Text, m: Mode): paste(from(t, m)) == t {
+    match t {
+      End => refl;
+      Put(c, r) => match next(m, c) {
+        Go(n) => { let h = whole_from(r, n); match from(r, n) { Cut(w, ps) => { rewrite h; refl }; } };
+        Stop => { let h = whole_from(r, start(c)); match from(r, start(c)) { Cut(w, ps) => { rewrite h; refl }; } };
+      };
+    }
+  }
+  law tidy_from(t: Text, m: Mode): fits(m, from(t, m)) == Yes {
+    match t {
+      End => refl;
+      Put(c, r) => match next(m, c) as e {
+        Go(n) => { let h = tidy_from(r, n); match from(r, n) { Cut(w, ps) => { rewrite e; h }; } };
+        Stop => { let h = tidy_from(r, start(c)); match from(r, start(c)) { Cut(w, ps) => { rewrite e; h }; } };
+      };
+    }
+  }
+  law only_from(t: Text, m: Mode, a: Cut, e: paste(a) == t, f: fits(m, a) == Yes): from(t, m) == a {
+    match t {
+      End => match a {
+        Cut(End, None) => refl;
+        Cut(End, Piece(d, w, ps)) => absurd(e);
+        Cut(Put(d, w), ps) => absurd(e);
+      };
+      Put(c, r) => match a {
+        Cut(End, None) => absurd(e);
+        Cut(End, Piece(d, w, ps)) => {
+          let (same, rest) = inject(e);
+          rewrite <- same;
+          match next(m, d) {
+            Go(n) => absurd(f);
+            Stop => { rewrite only_from(r, start(d), Cut(w, ps), rest, f); refl };
+          }
+        };
+        Cut(Put(d, w), ps) => {
+          let (same, rest) = inject(e);
+          rewrite <- same;
+          match next(m, d) {
+            Go(n) => { rewrite only_from(r, n, Cut(w, ps), rest, f); refl };
+            Stop => absurd(f);
+          }
+        };
+      };
+    }
+  }
+
+  // Nothing continues a full piece, so the first rest is empty.
+  law first(t: Text): from(t, Full) == Cut(End, cut(t)) {
+    match t {
+      End => refl;
+      Put(c, r) => match from(r, start(c)) { Cut(w, ps) => refl; };
+    }
+  }
+  law whole(t) {
+    let h = whole_from(t, Full);
+    match t {
+      End => refl;
+      Put(c, r) => match from(r, start(c)) { Cut(w, ps) => h; };
+    }
+  }
+  law tidy(t) {
+    match t {
+      End => refl;
+      Put(c, r) => { let h = tidy_from(r, start(c)); match from(r, start(c)) { Cut(w, ps) => h; } };
+    }
+  }
+  law only(t, ps, e, f) {
+    let g: fits(Full, Cut(End, ps)) == Yes = match ps { None => refl; Piece(c, w, r) => f; };
+    rewrite only_from(t, Full, Cut(End, ps), e, g); refl
+  }
+}

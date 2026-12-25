@@ -1,0 +1,14 @@
+// One pass over the text. The rest of the piece being read comes back with the pieces after it.
+Impl Direct : Lexer {
+  data Cut { Cut(Text, Pieces); }
+  fn cut(t) { match from(t, Full) { Cut(w, ps) => ps; } }
+  fn from(t: Text, m: Mode): Cut {
+    match t {
+      End => Cut(End, None);
+      Put(c, r) => match next(m, c) {
+        Go(n) => match from(r, n) { Cut(w, ps) => Cut(Put(c, w), ps); };
+        Stop => match from(r, start(c)) { Cut(w, ps) => Cut(End, Piece(c, w, ps)); };
+      };
+    }
+  }
+}

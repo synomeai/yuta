@@ -431,7 +431,7 @@ root = "Surface.Main"
 
 [[lean_lib]]
 name = "SurfaceTests"
-roots = ["Tests.OneCodegen", "Tests.OneReread", "Tests.OneGenerate"]
+roots = ["Tests.OneCodegen", "Tests.OneReread", "Tests.OneGenerate", "Tests.OneLexer"]
 
 # UK-H13: one action for substitution, holes, definitions and linking.
 [[lean_lib]]

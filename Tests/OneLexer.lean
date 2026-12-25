@@ -1,0 +1,128 @@
+import Surface.Link
+
+/-! The lexer written in yuta (`Examples/One/Lexer`) must read every text as
+`Surface.lex` does: the same tokens at the same places, or the same complaint.
+yuta proves that its way of cutting the text is the only one its rules allow;
+this checks that the rules are those of the Lean version. -/
+namespace Tests.OneLexer
+open Surface UK2 UK2.Expr
+open Machine (Value)
+
+/-- The family and the tag of each constructor, by its name in the source. -/
+abbrev Names := List (String × String × Nat)
+
+private def make (n : Names) (c : String) (xs : List Expr) : E Expr := do
+  let some (k,j) := n.lookup c | throw s!"no constructor {c}"
+  return .intro k j xs
+
+private def title (n : Names) : Value → E (String × List Value)
+  | .node k j xs => do
+    let some (c,_) := n.find? (·.2 == (k,j)) | throw "unknown constructor"
+    return (c,xs)
+  | _ => throw "expected data"
+
+private partial def num (n : Names) (i : Nat) : E Expr := do
+  if i == 0 then make n "Null" [] else
+  make n (if i % 2 == 0 then "Even" else "Odd") [← num n (i/2)]
+
+private partial def nat (n : Names) (v : Value) : E Nat := do
+  match ← title n v with
+  | ("Null",[]) => return 0
+  | ("Even",[r]) => return 2 * (← nat n r)
+  | ("Odd",[r]) => return 2 * (← nat n r) + 1
+  | _ => throw "expected a number"
+
+private def signs : List (Char × String) :=
+  [('o',"O"),('\n',"Line"),('=',"Equal"),('-',"Dash"),('<',"Less"),('>',"Greater"),('/',"Slash")]
+
+private def kind (c : Char) : String :=
+  if letter c || c == '_' then "Letter" else if c.isDigit || c == '\'' then "Digit"
+  else if c.isWhitespace then "Blank" else if "{}()[],;:?".contains c then "Mark" else "Strange"
+
+private def quote (n : Names) (c : Char) : E Expr := do
+  match signs.lookup c with
+  | some s => make n s []
+  | none => make n (kind c) [← num n c.toNat]
+
+private def text (n : Names) (s : String) : E Expr := do
+  s.toList.foldrM (fun c r => do make n "Put" [← quote n c,r]) (← make n "End" [])
+
+private def char (n : Names) (v : Value) : E Char := do
+  match ← title n v with
+  | (s,[]) => match signs.find? (·.2 == s) with | some (c,_) => pure c | none => throw s!"unknown sign {s}"
+  | (_,[k]) => return Char.ofNat (← nat n k)
+  | _ => throw "expected a character"
+
+private partial def chars (n : Names) (v : Value) : E (List Char) := do
+  match ← title n v with
+  | ("End",[]) => return []
+  | ("Put",[c,r]) => return (← char n c) :: (← chars n r)
+  | _ => throw "expected text"
+
+/-- The tokens, or the first piece that no program may contain. -/
+private partial def tokens (n : Names) (file : String) (out : Array Tok) (v : Value) : E (Err (Array Tok)) := do
+  match ← title n v with
+  | ("Last",[l,c]) => return .ok (out.push ⟨⟨file,← nat n l,← nat n c⟩,"",false⟩)
+  | ("More",[t,r]) =>
+    let ("Token",[l,c,d,w]) ← title n t | throw "expected a token"
+    let p : Pos := ⟨file,← nat n l,← nat n c⟩
+    let (d,w,(k,_)) := (← char n d,← chars n w,← title n d)
+    if ["Strange","Digit"].contains k || (w.isEmpty && ["Dash","Less","Greater","Slash"].contains k) then
+      return fail p s!"unexpected character '{d}'"
+    tokens n file (out.push ⟨p,String.ofList (d::w),k == "Letter" || k == "O"⟩) r
+  | _ => throw "expected tokens"
+
+private def same : Err (Array Tok) → Err (Array Tok) → Bool
+  | .ok a,.ok b => a.size == b.size && (a.zip b).all fun (x,y) => x.pos == y.pos && x.text == y.text && x.word == y.word
+  | .error a,.error b => a == b
+  | _,_ => false
+
+def load : IO World := do
+  let mut all : List Module := []
+  for f in ["Spec","Direct"] do
+    let path := s!"Examples/One/Lexer/{f}.yuta"
+    all := all ++ (← IO.ofExcept (parse path (← IO.FS.readFile path)))
+  let r : Err Built := build all
+  return (← IO.ofExcept r).world
+
+def compare (w : World) (n : Names) (cut : Expr) (file src : String) : IO Bool := do
+  let made : E Bool := do
+    let mine ← tokens n file #[] (← Machine.load w.env (.app cut (← text n src)))
+    return same mine (lex file src)
+  match made with
+  | .ok true => return (lex file src).isOk
+  | .ok false => throw (IO.userError s!"{file}: the two lexers differ on {(repr src).pretty.take 200}")
+  | .error e => throw (IO.userError s!"{file}: {e}")
+
+/-- Short texts, most of them with signs that touch. -/
+def noise (count : Nat) : List String := Id.run do
+  let from_ := "ooab1'_=-<>//\n\n  {:?.+é漢×".toList
+  let mut seed := 7
+  let mut all := []
+  for i in List.range count do
+    let mut s := []
+    for _ in List.range (i % 13) do
+      seed := (seed * 1103515245 + 12345) % 2147483648
+      s := (from_[seed / 65536 % from_.length]?.getD 'o') :: s
+    all := String.ofList s :: all
+  return all
+
+def run : IO Unit := do
+  let w ← load
+  let names : Names := w.insts.flatMap fun i => i.ctors.map fun (c,j) => (c,i.family,j)
+  let some cut := w.defs.lookup "Lexer.lex" | throw (IO.userError "the lexer is missing")
+  let mut (files,size) := (0,0)
+  for path in ← System.FilePath.walkDir "Examples" do
+    unless path.extension == some "yuta" do continue
+    let src ← IO.FS.readFile path
+    discard <| compare w names cut path.toString src
+    (files,size) := (files+1,size+src.length)
+  let mut (read,refused) := (0,0)
+  for s in noise 5000 do
+    if ← compare w names cut "noise" s then read := read+1 else refused := refused+1
+  IO.println s!"{files} files, {size} characters: the lexer in yuta and the one in Lean agree"
+  IO.println s!"{read+refused} short texts: the same, {refused} of them refused at the same place"
+
+end Tests.OneLexer
+
+def main : IO Unit := Tests.OneLexer.run

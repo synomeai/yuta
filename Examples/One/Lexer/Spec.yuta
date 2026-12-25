@@ -1,0 +1,81 @@
+// How the text of a program is cut into words and signs.
+Spec Lexer {
+  // Binary, the lowest digit first.
+  data Num { Null; Even(Num); Odd(Num); }
+  // What a character is for the lexer. `o` and the signs that can make a pair stand apart.
+  data Char {
+    Letter(Num); O; Digit(Num);
+    Blank(Num); Line;
+    Equal; Dash; Less; Greater; Slash;
+    Mark(Num);
+    Strange(Num);
+  }
+  data Text { End; Put(Char, Text); }
+  // A piece has at least one character.
+  data Pieces { None; Piece(Char, Text, Pieces); }
+
+  // What has been read of a piece decides how it can go on.
+  data Mode { Full; Word; Note; After(Pair); }
+  data Pair { Equals; Dashes; Back; Slashes; }
+  data Step { Stop; Go(Mode); }
+  fn start(c: Char): Mode {
+    match c {
+      Letter(n) => Word; O => Word;
+      Equal => After(Equals); Dash => After(Dashes); Less => After(Back); Slash => After(Slashes);
+      _ => Full;
+    }
+  }
+  fn next(m: Mode, c: Char): Step {
+    match m {
+      Full => Stop;
+      Word => match c { Letter(n) => Go(Word); O => Go(Word); Digit(n) => Go(Word); _ => Stop; };
+      Note => match c { Line => Stop; _ => Go(Note); };
+      After(Equals) => match c { Equal => Go(Full); Greater => Go(Full); _ => Stop; };
+      After(Dashes) => match c { Greater => Go(Full); O => Go(Full); _ => Stop; };
+      After(Back) => match c { Dash => Go(Full); _ => Stop; };
+      After(Slashes) => match c { Slash => Go(Note); _ => Stop; };
+    }
+  }
+
+  fn join(a: Text, b: Text): Text { match a { End => b; Put(c, r) => Put(c, join(r, b)); } }
+  fn show(ps: Pieces): Text { match ps { None => End; Piece(c, w, r) => Put(c, join(w, show(r))); } }
+
+  // Each piece is as long as it can be: it goes on to its end, and not into the next one.
+  data Answer { No; Yes; }
+  fn stops(m: Mode, ps: Pieces): Answer {
+    match ps { None => Yes; Piece(c, w, r) => match next(m, c) { Stop => Yes; Go(n) => No; }; }
+  }
+  fn goes(w: Text, m: Mode, ps: Pieces): Answer {
+    match w { End => stops(m, ps); Put(c, r) => match next(m, c) { Stop => No; Go(n) => goes(r, n, ps); }; }
+  }
+  fn longest(ps: Pieces): Answer {
+    match ps { None => Yes; Piece(c, w, r) => match goes(w, start(c), r) { No => No; Yes => longest(r); }; }
+  }
+
+  fn cut(t: Text): Pieces;
+  law whole(t: Text): show(cut(t)) == t;
+  law tidy(t: Text): longest(cut(t)) == Yes;
+  // No other way to cut the text has both properties.
+  law only(t: Text, ps: Pieces, e: show(ps) == t, f: longest(ps) == Yes): cut(t) == ps;
+
+  // The parser reads the pieces that are not blank, each with its line and column.
+  data Token { Token(Num, Num, Char, Text); }
+  data Tokens { Last(Num, Num); More(Token, Tokens); }
+  fn more(n: Num): Num { match n { Null => Odd(Null); Even(r) => Odd(r); Odd(r) => Even(more(r)); } }
+  fn past(w: Text, col: Num): Num { match w { End => col; Put(c, r) => past(r, more(col)); } }
+  fn place(ps: Pieces, line: Num, col: Num): Tokens {
+    match ps {
+      None => Last(line, col);
+      Piece(c, w, r) => match c {
+        Line => place(r, more(line), Odd(Null));
+        Blank(n) => place(r, line, more(col));
+        Slash => match w {
+          End => More(Token(line, col, c, w), place(r, line, more(col)));
+          Put(d, x) => place(r, line, col);
+        };
+        _ => More(Token(line, col, c, w), place(r, line, past(w, more(col))));
+      };
+    }
+  }
+  fn lex(t: Text): Tokens { place(cut(t), Odd(Null), Odd(Null)) }
+}
