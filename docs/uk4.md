@@ -38,7 +38,7 @@ branchLive は成功した分岐の生存スロットと検査済み文脈の一
 
 `norm` は実行時に消える引数も計算するが、検査に通った項の強正規化([証明](uk-normalization.md))により、こちらも必ず止まる。したがって十分な燃料では実行と `norm` の両方が結果を返し、値が一致する(`UK4.Agreement.settles`)。一方、必要な燃料の量は示していないので、既定の燃料で足りない場合は予算切れになる。
 
-`UK4.Agreement.direct` は照合を省いた `invoke` である。`directSound` により、返した値は核の簡約が届く値と一致する。`yuta verify` の実行は `direct` を使う。交換の実行と公開モデルの実行は `invoke` のままである。
+`UK4.Agreement.direct` は照合を省いた `invoke` である。`directSound` により、返した値は核の簡約が届く値と一致する。`yuta verify` と、単独ファイルの `run` の実行は `direct` を使う。交換の実行、`replay` の実行、公開モデルの実行は `invoke` のままである。
 
 ## e・g　受入試験と移行範囲
 
@@ -51,7 +51,7 @@ branchLive は成功した分岐の生存スロットと検査済み文脈の一
 
 別にリストからスタックへの fold、二つの子を持つ木の再帰反転、ネストした case からの入力全体の復元を確認した。UK3.5 の過去の検査に出る「0 dynamic」は当時の閉項生成器についての値である。
 
-[K10/Main.lean](../K10/Main.lean) の yuta verify で自動・明示証拠ともに同じ Bridge.checkSource を使う。未解決なら診断を返し、実行指定時に UK4.prepare と UK4.Agreement.direct を使う。verify の旧 Rows.invoke 呼び出しを削除した。独立な replay、run --impl、プロジェクト形式などは移行対象に含めていない。検査のたびに宣言環境と証拠を作り直すコストがある。プロセスをまたぐキャッシュは導入していない。
+[K10/Main.lean](../K10/Main.lean) の yuta verify で自動・明示証拠ともに同じ Bridge.checkSource を使う。未解決なら診断を返し、実行指定時に UK4.prepare と UK4.Agreement.direct を使う。verify の旧 Rows.invoke 呼び出しを削除した。replay と run --impl も UK に[移行](uk-migration.md)した。プロジェクト形式はまだ旧核を使う。検査のたびに宣言環境と証拠を作り直すコストがある。プロセスをまたぐキャッシュは導入していない。
 
 ## f・BL1〜4　部分再利用
 

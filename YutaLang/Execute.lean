@@ -1,4 +1,4 @@
-import research.UK4.Driver
+import research.UK4.Agreement
 
 /-! Commands on one source, without laws. The project is checked by UK and
 runs on the UK4 machine. -/
@@ -14,7 +14,7 @@ def process (cmd : String) (f : File) (args : List String)
   let label := s!"Spec.{f.spec} Impl.{f.impl} " ++ match entry with
     | some name => s!"entry {name}"
     | none => s!"{p.exports.length} functions"
-  let run := fun name arg => do (← UK4.prepare p name).invoke arg
+  let run := fun name arg => do UK4.Agreement.direct (← UK4.prepare p name) arg
   match cmd,args with
   | "run",[arg] =>
     let some name := entry | throw "select a function before the constructor expression"
