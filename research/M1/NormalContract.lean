@@ -1,6 +1,38 @@
 import research.M1.Audit
 import research.UK3.RunAgrees
 
+namespace M1.Direct
+open UK2
+
+private theorem planMore {α n m} (p : Plan α) (v : α)
+    (more : ∀ q x, old n q = .ok x → old m q = .ok x)
+    (h : test n p = .ok v) : test m p = .ok v := by
+  induction p with
+  | done => exact h
+  | ask q k ih =>
+    rw [test,UK3.bindOK] at h ⊢
+    obtain ⟨x,e,r⟩ := h
+    exact ⟨x,more q x e,ih x r⟩
+
+private theorem queryMore {n m} (le : n ≤ m) (q : Query) (x : Out q)
+    (h : old n q = .ok x) : old m q = .ok x := by
+  induction n generalizing m q with
+  | zero => cases q <;> contradiction
+  | succ n ih =>
+    cases m with
+    | zero => omega
+    | succ m =>
+      rw [unfoldOld] at h ⊢
+      exact planMore _ _ (ih (Nat.le_of_succ_le_succ le)) h
+
+-- Even for raw terms, a successful evaluation remains successful.
+theorem computeMore {n m t u} (h : computeAt n t = .ok u) (le : n ≤ m) :
+    computeAt m t = .ok u :=
+  queryMore (Nat.succ_le_succ le) (.normalize t) u h
+
+#print axioms computeMore
+end M1.Direct
+
 namespace M1.Total
 open UK2 UK3
 
