@@ -189,6 +189,10 @@ draft({"?b": "?step"}, "written twice")
 draft({**one, **some, **cells}, "checked", code=0)
 draft({**one, **some, **cells, "Suc(a) { refl }": "Suc(a) { ?last }"}, "unfinished", "⊢ Suc(a) == Suc(a)")
 
+# A function that cannot be compared with its translation is not accepted.
+draft({**one, **some, **cells, "  law suc": "  fn at_zero(f: Nat -> Nat): Nat { f(Zero) }\n"
+       "  fn odd(a: Nat): Nat { at_zero(fn(x) { match x { Zero => a; Suc(k) => k; } }) }\n  law suc"}, "give this function a name")
+
 # A Spec hole takes the same form. An Impl without its Proof is unfinished.
 rejects(ring[:2], "nothing fills Circular.history")
 rejects(ring[:2], "⊢ observe(init(c)) == Model(None, Nil)")

@@ -1,4 +1,4 @@
-import Surface.Link
+import Surface.Reread
 open Surface
 
 private def usage := "usage: yuta1 FILE.yuta ... [--run FUNCTION (INPUT ... | -)]"
@@ -20,6 +20,7 @@ def main (args : List String) : IO UInt32 := do
   unless owed.isEmpty do
     IO.println ("unfinished\n" ++ "\n".intercalate (owed.map Hole.show))
     return 1
+  if let .error e := Reread.compare all w then IO.eprintln e; return 1
   match rest with
   | [] =>
     IO.println (if missing.isEmpty then "checked" else s!"checked, open: {", ".intercalate (missing.map Prod.snd)}")

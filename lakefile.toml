@@ -509,7 +509,7 @@ roots = ["Tests.ToolchainFrame", "Tests.ToolchainReach"]
 # One surface language for Spec, Impl and Proof (UK-H10).
 [[lean_lib]]
 name = "Surface"
-roots = ["Surface.Syntax", "Surface.Parse", "Surface.World", "Surface.Types", "Surface.Terms", "Surface.Check", "Surface.Machine", "Surface.Link"]
+roots = ["Surface.Syntax", "Surface.Parse", "Surface.World", "Surface.Types", "Surface.Terms", "Surface.Check", "Surface.Machine", "Surface.Link", "Surface.Reread"]
 
 [[lean_exe]]
 name = "yuta1"
@@ -517,4 +517,4 @@ root = "Surface.Main"
 
 [[lean_lib]]
 name = "SurfaceTests"
-roots = ["Tests.OneCodegen"]
+roots = ["Tests.OneCodegen", "Tests.OneReread"]
