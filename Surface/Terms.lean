@@ -481,10 +481,15 @@ where
   go (s : Scope) (goal : Expr) (n : Nat) : List Expr → M Expr
     | [] => k s goal n
     | call::rest => do
-      let some i := waitsFor call | go s goal n rest
+      unless waits call do return ← go s goal n rest
       let ty ← typeOf s call
       if anyVar (fun _ => true) ty then return ← go s goal n rest
-      let mode := if ((s.ctx[i]?).map (·.mode)) == some reuse then reuse else .index
+      -- The name may be used in the proof as often as what it is made of.
+      let free := fun (i : Nat) => ((s.ctx[i]?).map (·.mode)) == some reuse
+      let known : Bool := match call with
+        | .elim _ _ _ _ (.var i) => free i
+        | _ => (List.range s.ctx.length).all fun i => free i || !uses i call
+      let mode := if known then reuse else .index
       let same ← eqType ty (.var 0) (lift 1 call)
       let .fam q all := same | throw "expected an equation"
       let s' := (s.push ⟨mode,ty⟩ "").push ⟨reuse,same⟩ ""
@@ -779,22 +784,17 @@ partial def check (s : Scope) (e : Syn) (want : Expr) : M Expr := do
   | .cases p x e arms => do
     let (v,a) ← proofOf s x none
     let v ← if s.law then s.speakValue (← normal (← full v)) a else pure v
-    if e != "" then
-      -- Prove it for every value equal to `x`, then use it at `x` itself.
-      let a ← normal a
-      let x ← s.speakValue (← normal (← full v)) a
-      let m ← defaultMode {s with law := false} a
-      let same ← eqType (lift 1 a) (lift 1 x) (.var 0)
-      let .fam q _ := same | failAt p "missing equation"
-      let ix := match a with | .fam _ ix => ix | _ => []
-      let s' := (s.push ⟨m,a⟩ "").push ⟨reuse,same⟩ e
-      let body ← matrix s' (lift 1 (abstractAt x goal)) [.var 1] (arms.map fun (q,b) => ⟨[q],[],b,q.pos⟩) p
-      return apps (.lam .once m a (.lam .once reuse same body)) [v,.intro q 0 (ix ++ [x])]
+    let arms := arms.map fun (q,b) => (⟨[q],[],b,q.pos⟩ : Rule)
     -- With a name for a waiting call, what is known about it follows into the cases.
-    let calls := if s.proving && (waitsFor v).isSome then [v] else []
-    nameCalls.go (fun s goal n => do
-      let v := if n == 0 then v else ((s.waiting.head?.map (·.name)).getD v)
-      matrix s goal [v] (arms.map fun (q,b) => ⟨[q],[],b,q.pos⟩) p) s goal 0 calls
+    if s.proving && waits v then
+      let v ← s.speakValue v (← normal a)
+      return ← nameCalls.go (fun s goal n => do
+        let some w := if n == 0 then none else s.waiting.head? | matched s goal v a e arms p
+        if e == "" then return ← matrix s goal [w.name] arms p
+        let (h,same) ← flip s w.proof (← eqType w.type w.name w.call)
+        let body ← matrix (s.push ⟨reuse,same⟩ e) (lift 1 goal) [lift 1 w.name] arms p
+        return .app (.lam .once reuse same body) h) s goal 0 [v]
+    matched s goal v a e arms p
   | .bind p u pat ty x body => do
     let (v,a) ← match ty with
       | some t => do
@@ -831,6 +831,8 @@ partial def check (s : Scope) (e : Syn) (want : Expr) : M Expr := do
     if hidden then
       let plain := s.spell goal
       return ← s.spelled goal (do rewriteGoal h a plain (← check s body (replace x y 0 plain)))
+    -- The goal knows it already.
+    if x == y then return ← check s body goal
     let next := replace x y 0 goal
     if next == goal then
       return ← undecided s p goal [x] s!"{← pretty s x} does not occur in the goal {← pretty s goal}"
@@ -860,6 +862,20 @@ partial def check (s : Scope) (e : Syn) (want : Expr) : M Expr := do
     | none => failAt x.pos s!"absurd needs an equation between two different constructors, but this is {← pretty s a}"
   | .same p .. | .arrow p .. => failAt p "a type cannot be used as a value here"
   | _ => inferred s e goal
+
+/-- Match a value, with the equation `e` between it and each pattern if that has a name. -/
+partial def matched (s : Scope) (goal v a : Expr) (e : String) (arms : List Rule) (p : Pos) : M Expr := do
+  if e == "" then return ← matrix s goal [v] arms p
+  -- Prove it for every value equal to `x`, then use it at `x` itself.
+  let a ← normal a
+  let x ← s.speakValue (← normal (← full v)) a
+  let m ← defaultMode {s with law := false} a
+  let same ← eqType (lift 1 a) (lift 1 x) (.var 0)
+  let .fam q _ := same | failAt p "missing equation"
+  let ix := match a with | .fam _ ix => ix | _ => []
+  let s' := (s.push ⟨m,a⟩ "").push ⟨reuse,same⟩ e
+  let body ← matrix s' (lift 1 (abstractAt x goal)) [.var 1] arms p
+  return apps (.lam .once m a (.lam .once reuse same body)) [v,.intro q 0 (ix ++ [x])]
 
 /-- A proof, about the names that the goal uses for waiting calls. -/
 partial def proofOf (s : Scope) (e : Syn) (want : Option Expr) : M (Expr × Expr) := do
