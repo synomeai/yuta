@@ -1,0 +1,22 @@
+{
+  "contracts": {
+    "raw": 64,
+    "feasible": 49,
+    "model_classes": 17,
+    "refinement_pairs": 3136,
+    "vacuous_disagreements": 368,
+    "composition": 194481,
+    "associativity": 262144
+  },
+  "observations": {
+    "properties": 16,
+    "pointwise": 10
+  },
+  "evidence": {
+    "tables": 256,
+    "endpoint_tables": 16,
+    "lossless_within_table": 81,
+    "observation_checks": 65536,
+    "observations_preserved": 38416
+  }
+}

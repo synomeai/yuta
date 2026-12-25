@@ -1,0 +1,194 @@
+{
+  "E1": {
+    "accepted": 16,
+    "rejected": 96,
+    "ambiguous_views": 16,
+    "yes": [
+      0,
+      0,
+      0
+    ],
+    "no": [
+      0,
+      0,
+      2
+    ]
+  },
+  "E2": {
+    "accepted": 34,
+    "rejected": 266,
+    "ambiguous_views": 34,
+    "yes": [
+      [
+        0
+      ],
+      1,
+      0
+    ],
+    "no": [
+      [
+        0
+      ],
+      0,
+      0
+    ]
+  },
+  "E3": {
+    "accepted": 40,
+    "rejected": 780,
+    "ambiguous_views": 39,
+    "yes": [
+      [
+        0
+      ],
+      [
+        0
+      ]
+    ],
+    "no": [
+      [
+        0
+      ],
+      [
+        1
+      ]
+    ]
+  },
+  "E4": {
+    "accepted": 8,
+    "rejected": 56,
+    "ambiguous_views": 2,
+    "yes": [
+      [
+        0,
+        0
+      ],
+      0,
+      1,
+      [
+        0,
+        0
+      ]
+    ],
+    "no": [
+      [
+        0,
+        0
+      ],
+      0,
+      0,
+      [
+        0,
+        0
+      ]
+    ]
+  },
+  "E5": {
+    "accepted": 6,
+    "rejected": 54,
+    "ambiguous_views": 6,
+    "yes": [
+      0,
+      0,
+      [
+        "C"
+      ]
+    ],
+    "no": [
+      0,
+      1,
+      [
+        "C"
+      ]
+    ]
+  },
+  "E6": {
+    "accepted": 4,
+    "rejected": 36,
+    "ambiguous_views": 2,
+    "yes": [
+      "A",
+      "B"
+    ],
+    "no": [
+      "A",
+      "A"
+    ]
+  },
+  "E7": {
+    "accepted": 7,
+    "rejected": 334,
+    "ambiguous_views": 2,
+    "yes": [
+      "A",
+      "a"
+    ],
+    "no": [
+      "A",
+      "b"
+    ]
+  },
+  "E8": {
+    "accepted": 4,
+    "rejected": 50,
+    "ambiguous_views": 4,
+    "yes": [
+      0,
+      [
+        null,
+        0,
+        null
+      ]
+    ],
+    "no": [
+      0,
+      [
+        null,
+        1,
+        null
+      ]
+    ]
+  },
+  "E9": {
+    "accepted": 6,
+    "rejected": 30,
+    "ambiguous_views": 1,
+    "yes": [
+      [
+        0,
+        1,
+        2
+      ],
+      [
+        0,
+        1,
+        2
+      ]
+    ],
+    "no": [
+      [
+        0,
+        1,
+        2
+      ],
+      [
+        0,
+        2,
+        1
+      ]
+    ]
+  },
+  "E10": {
+    "accepted": 3,
+    "rejected": 118,
+    "ambiguous_views": 1,
+    "yes": [
+      "D",
+      "S"
+    ],
+    "no": [
+      "S",
+      "D"
+    ]
+  }
+}

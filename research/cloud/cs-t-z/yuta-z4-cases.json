@@ -1,0 +1,54 @@
+{
+  "wires": {
+    "matrix_and_erasure": 37485,
+    "grades": [
+      [
+        0,
+        0
+      ],
+      [
+        1,
+        0
+      ],
+      [
+        1,
+        1
+      ],
+      [
+        2,
+        0
+      ],
+      [
+        2,
+        1
+      ],
+      [
+        2,
+        2
+      ]
+    ],
+    "nested": 53125
+  },
+  "E4": {
+    "tests": 32,
+    "distinct_and_swapped": 12
+  },
+  "E6": {
+    "tests": 12,
+    "groups": 3,
+    "ambiguous": [
+      {
+        "WAB": false,
+        "AWB": false,
+        "ABW": true,
+        "WBA": false,
+        "BWA": false,
+        "BAW": true
+      }
+    ]
+  },
+  "E9": {
+    "pairs": 576,
+    "compatible": 24
+  }
+}

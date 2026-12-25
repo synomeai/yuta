@@ -7,6 +7,7 @@
 | `*.lean`、`*.yuta` | 単独の実験。モジュール名が `lakefile.toml` と import に使われるため、直下に置く |
 | `B*/`、`UK*/`、`ST/`、`KB/` など | 複数ファイルからなる実験 |
 | [foundations](foundations/README.md) | 基礎研究の Lean・Python・ノート |
+| [cloud](cloud/README.md) | クラウドに残っていた過去の研究資料。本体には未統合 |
 | [notes](#ノート) | 実験の説明と判断の記録 |
 | `scripts/` | Python の有限探索と計測。リポジトリ直下から実行する |
 | `data/` | 計測結果の CSV |

@@ -1,0 +1,64 @@
+{
+  "states": {
+    "commands": 25,
+    "posts": 256,
+    "replacement_tests": 2500,
+    "vacuous": 475,
+    "total_and_preserved": 841,
+    "wp_sequence": 500000
+  },
+  "pairs": [
+    {
+      "slots": [
+        0,
+        0
+      ],
+      "uses": [
+        2,
+        0
+      ],
+      "linear": false,
+      "preserves_order": false
+    },
+    {
+      "slots": [
+        0,
+        1
+      ],
+      "uses": [
+        1,
+        1
+      ],
+      "linear": true,
+      "preserves_order": true
+    },
+    {
+      "slots": [
+        1,
+        0
+      ],
+      "uses": [
+        1,
+        1
+      ],
+      "linear": true,
+      "preserves_order": false
+    },
+    {
+      "slots": [
+        1,
+        1
+      ],
+      "uses": [
+        0,
+        2
+      ],
+      "linear": false,
+      "preserves_order": false
+    }
+  ],
+  "modules": {
+    "comparisons": 36,
+    "distinct_plans": 20
+  }
+}
