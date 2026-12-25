@@ -97,11 +97,11 @@ H で始まる番号が5つの別の系列で使われていたため、系列�
 | M1-B5 | 型と使用量から共有と捕捉を復元できるか | 型と使用量だけでは反証。局所検査後は同時予算で成立 | [結果](phase-b.md)。noAccountClassifier、afterFactor。タグ `archive/M1-B5` |
 | M1-B6 | 要求から必要な依存を復元できるか | 有限直積で最小依存あり。制約された領域に反例 | [結果](phase-b.md)。support_iff、noLeast。タグ `archive/M1-B6` |
 | M1-B7 | 二つの部分要求を独立に分けられる条件 | 既存五モードで下限ゼロと同値 | [結果](phase-b.md)。independentMode、residualCriterion。タグ `archive/M1-B7` |
-| M1-BP5 | 資源契約の識別試験を実際の項で実現できるか | 同一型の三項で一変数の残余を完全識別 | [結果](phase-b-prime.md)。exactTests、restricted。タグ `archive/M1-BP5` |
-| M1-BP4 | 資源代数を変えても残る原理は何か | 結合則は必要十分。有限上限では二回と任意回は別 | [結果](phase-b-prime.md)。staging、finiteCap、twiceInsufficient。タグ `archive/M1-BP4` |
-| M1-BP3 | 共有と捕捉を複製可能性から導出できるか | 捕捉の同値と共有証拠の必要条件を導出 | [結果](phase-b-prime.md)。arbitrary、triggerOnly。タグ `archive/M1-BP3` |
-| M1-BP2 | 単一と同時の出力規則を一つに統合できるか | 出力条件を統合し旧定義と同値 | [結果](phase-b-prime.md)。single、batch。タグ `archive/M1-BP2` |
 | M1-BP1 | 判断の再構成に必要な情報 | 受理の証拠は復元可能。監査・許可省略に反例 | [結果](phase-b-prime.md)。reconstruct、uniqueBill。タグ `archive/M1-BP1` |
+| M1-BP2 | 単一と同時の出力規則を一つに統合できるか | 出力条件を統合し旧定義と同値 | [結果](phase-b-prime.md)。single、batch。タグ `archive/M1-BP2` |
+| M1-BP3 | 共有と捕捉を複製可能性から導出できるか | 捕捉の同値と共有証拠の必要条件を導出 | [結果](phase-b-prime.md)。arbitrary、triggerOnly。タグ `archive/M1-BP3` |
+| M1-BP4 | 資源代数を変えても残る原理は何か | 結合則は必要十分。有限上限では二回と任意回は別 | [結果](phase-b-prime.md)。staging、finiteCap、twiceInsufficient。タグ `archive/M1-BP4` |
+| M1-BP5 | 資源契約の識別試験を実際の項で実現できるか | 同一型の三項で一変数の残余を完全識別 | [結果](phase-b-prime.md)。exactTests、restricted。タグ `archive/M1-BP5` |
 
 ## UK 系　統合論理核
 
