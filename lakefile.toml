@@ -316,6 +316,7 @@ roots = ["research.CSZ.Boundary"]
 name = "TestsExtra"
 roots = [
   "Tests.DeepRecursion",
+  "Tests.KeepSearch",
   "Tests.Patterns",
   "Tests.UKBoundary",
   "Tests.UKHandoff",
