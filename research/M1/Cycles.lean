@@ -58,7 +58,8 @@ theorem uniqueButCycles :
   | some x => cases x <;> decide
 
 def part (name : String) (uses : List String) : Surface.Part :=
-  ⟨some name,uses.map fun s => {pos := {},role := .spec,name := s,items := []},{}⟩
+  {spec := some name, world := {},
+    modules := uses.map fun s => {pos := {},role := .spec,name := s,items := []}}
 
 #eval show IO Unit from do
   let a := part "A" ["B"]

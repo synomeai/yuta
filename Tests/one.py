@@ -230,6 +230,20 @@ with tempfile.TemporaryDirectory() as d:
         path.write_text(HIDDEN % body)
         rejects([path], reason)
 
+# What fills a type hole has the usage and the indices that its users were told.
+FILL = "Spec Q { data N { Z; S(N); } data M { Y; } data P(n: N); type R; } %s Library U { use Q; fn two(index n: N, p: P(n)): N { Z } }"
+with tempfile.TemporaryDirectory() as d:
+    path = pathlib.Path(d) / "Fill.yuta"
+    for body, reason in [
+        ("data P(n: N) { A(index n: N): P(n); } data R { B; }", "checked"),
+        ("type P(n: N) { A(index n: N): P(n); } type R { B; }", "cannot fill it"),
+        ("data P(m: M) { A(index m: M): P(m); } type R { B; }", "indices"),
+        ("data P { A; } type R { B; }", "indices"),
+    ]:
+        path.write_text(FILL % ("Impl I : Q { %s }" % body))
+        code, out = call([path])
+        assert reason in out and (code == 0) == (reason == "checked"), (body, out)
+
 # Type parameters: checked once, at types nobody knows.
 FLIP = """Spec Flip { fn flip[T, U](p: (T, U)): (U, T);
   law back[T, U](x: T, y: U): flip(flip((x, y))) == (x, y); }

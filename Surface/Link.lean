@@ -36,6 +36,13 @@ def splitParts (all : List Module) : Err (List Part) := do
     let ms := all.filter fun m => seen.contains m.name
     let missing := (openHoles ms).filter fun (_,x) => x.startsWith (spec ++ ".")
     if let some (p,x) := missing.find? fun (_,x) => isUpper (short x) then fail p s!"nothing fills {x}"
+    -- Users may copy and drop a value of an open `data`, so a resource cannot fill it.
+    for hole in (all.filter (·.name == spec)).flatMap (·.items) do
+      let .data h := hole | continue
+      for item in fill.flatMap (·.items) do
+        let .data d := item | continue
+        if h.ctors.isNone && h.name == d.name && h.info && !d.info then
+          fail d.pos s!"{spec} says data {d.name}, so a type of resources cannot fill it"
     let (w,trials) ← checkAll (← load ms (fill.map (spec,·.name)) true)
     out := out ++ [⟨some spec,ms,w,trials⟩]
   let users := all.filter fun m => m.of.isNone &&
@@ -102,6 +109,9 @@ def Linked.add (l : Linked) (p : Part) : Err Linked := do
       let some j := out.insts.find? fun j => j.ref.args == i.ref.args &&
           j.ref.key == fillType out hole && j.ref.key != hole
         | throw s!"nothing fills {i.ref.show true}"
+      let some (_,given,g) := out.env.families.find? (·.1 == j.family) | throw s!"nothing fills {i.ref.show true}"
+      unless f.indices.map (rename fams globals) == g.indices && (given || !info) do
+        throw s!"{j.ref.show true} does not have the indices or the usage of {i.ref.show true}"
       fams := (k,j.family)::fams
       continue
     let shape := renameFamily (rename fams globals) f
