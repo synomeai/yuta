@@ -167,13 +167,13 @@ def prove (d : Env) (g : Ctx) (a t u : Expr) : UK2.E (Evidence d g a t u) := do
 structure Equation (d : Env) (g : Ctx) (a t u : Expr) extends Evidence d g a t u where
   source : Request.check ⟨g,a⟩ d t = .ok ()
   target : Request.check ⟨g,a⟩ d u = .ok ()
-  reduces : norm 512 (expanded d t) = .ok u
+  reduces : computeAt 512 (expanded d t) = .ok u
 
 def compareLaw (d : Env) (g : Ctx) (a t u : Expr) :
     UK2.E (Option (Equation d g a t u)) := do
   let x ← UK35.settlePart d ⟨g,a⟩ t
   let y ← UK35.settlePart d ⟨g,a⟩ u
-  match r : norm 512 (expanded d t) with
+  match r : computeAt 512 (expanded d t) with
   | .error err => throw err
   | .ok v =>
     if eq : (v == u) = true then

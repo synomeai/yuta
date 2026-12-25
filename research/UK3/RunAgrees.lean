@@ -100,7 +100,7 @@ theorem stripSucc {n t body} (h : strip (n+1) t = .ok body) :
 theorem evalLam {m g k b a t v} (h : Val.eval m g (.lam k b a t) = .ok v) : v = .fn g k b a t := by
   cases m with
   | zero => exact absurd h noThrow
-  | succ m => simp only [Val.eval,Except.ok.injEq] at h; exact h.symm
+  | succ m => simp only [Val.eval,Val.evalLayer,pureOK] at h; exact h.symm
 
 theorem enterSame {m n key p mot bs codes body}
     {g : List Value} {env : List Val}
@@ -120,7 +120,7 @@ theorem enterSame {m n key p mot bs codes body}
     | cons => simp at len
     | nil =>
       cases sx
-      simp only [List.zip_nil_right,enter,Val.feed,Except.ok.injEq] at en fe
+      simp only [List.zip_nil_right,enter,Val.feed,pureOK,Except.ok.injEq] at en fe
       simp only [width,strip,Except.ok.injEq] at st
       subst frame; subst v; subst t
       exact ⟨q,env',sh,ev⟩
@@ -209,7 +209,7 @@ theorem same (n : Nat) :
           · exact absurd em noThrow
           · rename_i x _ e
             simp only [pureOK] at em; subst a
-            simp only [Val.eval,Except.ok.injEq] at ek; subst v
+            simp only [Val.eval,Val.evalLayer,pureOK] at ek; subst v
             exact sg.get e _
         · exact gone em
       | global => simp only [genAt] at ge; exact absurd ge noThrow
@@ -226,7 +226,7 @@ theorem same (n : Nat) :
         obtain ⟨cf,gf,cx,gx,rfl⟩ := ge
         simp only [evalAt,bindOK] at em
         obtain ⟨vf,ef,em⟩ := em
-        simp only [Val.eval,bindOK] at ek
+        simp only [Val.eval,Val.evalLayer,bindOK] at ek
         obtain ⟨kf,hf,kx,hx,ek⟩ := ek
         have sf := ev _ _ _ _ _ _ _ _ _ gf sg ef hf
         cases vf with
@@ -236,7 +236,7 @@ theorem same (n : Nat) :
           have sx := ev _ _ _ _ _ _ _ _ _ gx sg ex hx
           cases sf with
           | stuck s =>
-            cases kf <;> simp only [Stuck] at s <;> simp only [Val.call,Except.ok.injEq] at ek <;>
+            cases kf <;> simp only [Stuck] at s <;> simp only [Val.call,pureOK] at ek <;>
               (subst v; exact .stuck trivial)
           | fn gb sh => exact ev _ _ _ _ _ _ _ _ _ gb (.cons sx sh) em ek
         | _ => exact absurd em noThrow
@@ -251,7 +251,7 @@ theorem same (n : Nat) :
             obtain ⟨cs,gs,rfl⟩ := ge
             simp only [evalAt,bindOK,pureOK] at em
             obtain ⟨as,es,rfl⟩ := em
-            simp only [Val.eval,bindOK,pureOK] at ek
+            simp only [Val.eval,Val.evalLayer,bindOK,pureOK] at ek
             obtain ⟨vs,ks,rfl⟩ := ek
             have len : row.fields.length = xs.length := by simpa using len
             suffices H : ∀ (fs : List Field) xs cs as vs, fs.length = xs.length →
@@ -296,12 +296,12 @@ theorem same (n : Nat) :
           obtain ⟨cx,gx,cy,gy,rfl⟩ := ge
           simp only [evalAt,bindOK,pureOK] at em
           obtain ⟨ax,⟨wx,ex,nx⟩,ay,⟨wy,ey,ny⟩,rfl⟩ := em
-          simp only [Val.eval,bindOK,pureOK] at ek
+          simp only [Val.eval,Val.evalLayer,bindOK,pureOK] at ek
           obtain ⟨ks,hs,kx,hx,ky,hy,rfl⟩ := ek
           cases m with
           | zero => exact absurd hs noThrow
           | succ m =>
-          simp only [Val.eval,Except.ok.injEq] at hs
+          simp only [Val.eval,Val.evalLayer,pureOK] at hs
           subst ks
           have part : ∀ {b code c w a t v}, kept b code = .ok c → code = genAt d l live t →
               evalAt n g c = .ok w → (if (w.isAbsent && !c.isAbsent) = true then
@@ -328,7 +328,7 @@ theorem same (n : Nat) :
         obtain ⟨cx,gx,ct,gt,rfl⟩ := ge
         simp only [evalAt,bindOK] at em
         obtain ⟨vx,ex,em⟩ := em
-        simp only [Val.eval,bindOK] at ek
+        simp only [Val.eval,Val.evalLayer,bindOK] at ek
         obtain ⟨kx,hx,ek⟩ := ek
         have sx := ev _ _ _ _ _ _ _ _ _ gx sg ex hx
         cases vx with
@@ -349,7 +349,7 @@ theorem same (n : Nat) :
           obtain ⟨codes,gs,cx,gx,rfl⟩ := ge
           simp only [evalAt,bindOK] at em
           obtain ⟨vx,ex,em⟩ := em
-          simp only [Val.eval,bindOK] at ek
+          simp only [Val.eval,Val.evalLayer,bindOK] at ek
           obtain ⟨kx,hx,ek⟩ := ek
           simp only [Bool.and_eq_true,beq_iff_eq] at len
           exact di _ _ _ _ _ _ _ _ _ _ _ _ sg ⟨f,l,live,fam,len.1,len.2,gs⟩
@@ -364,10 +364,10 @@ theorem same (n : Nat) :
       | node k' j xs =>
         cases sx with
         | stuck s =>
-          cases x' <;> simp only [Stuck] at s <;> simp only [Val.dispatch,Except.ok.injEq] at ek <;>
+          cases x' <;> simp only [Stuck] at s <;> simp only [Val.dispatch,Val.dispatchLayer,pureOK] at ek <;>
             (subst v; exact .stuck trivial)
         | @node _ _ _ ys f row fam rowAt len sxs =>
-          simp only [Val.dispatch] at ek
+          simp only [Val.dispatch,Val.dispatchLayer] at ek
           split at ek
           · rename_i b bits e
             obtain ⟨rfl,ba,pa,size⟩ := UK3.Compute.armSome e
@@ -396,7 +396,7 @@ theorem same (n : Nat) :
                 bits' xs ys b' m g env kf frame v (by omega) sxs sg st hf en ek
               exact ev _ _ _ _ _ _ _ _ _ ga se em eb
             · exact absurd em noThrow
-          · simp only [Except.ok.injEq] at ek; subst v; exact .stuck trivial
+          · simp only [pureOK] at ek; subst v; exact .stuck trivial
       | _ => exact absurd em noThrow
 
 /-! ### Showing the result -/
@@ -410,7 +410,7 @@ theorem stuckHidden {v m l e u w} (s : Stuck v) (h : Val.readback m e v = .ok u)
   cases m with
   | zero => exact absurd h noThrow
   | succ m =>
-    cases v <;> simp only [Stuck] at s <;> simp only [Val.readback,bindOK,pureOK] at h
+    cases v <;> simp only [Stuck] at s <;> simp only [Val.readback,Val.readLayer,bindOK,pureOK] at h
     all_goals first
       | (subst u; exact absurd p noThrow)
       | (obtain ⟨_,_,rfl⟩ := h; exact absurd p noThrow)
@@ -498,7 +498,7 @@ theorem shown (n : Nat) : ∀ m l e x v u a b, Same d x v → viewAt d n x = .ok
       cases l with
       | zero => exact absurd hp noThrow
       | succ l =>
-      simp only [Val.readback,bindOK,pureOK] at hr
+      simp only [Val.readback,Val.readLayer,bindOK,pureOK] at hr
       obtain ⟨us,hr,rfl⟩ := hr
       simp only [viewAt,bindOK,fam,Except.ok.injEq,exists_eq_left',rowAt,pureOK] at hv
       obtain ⟨as,hv,rfl⟩ := hv
@@ -515,12 +515,12 @@ theorem shown (n : Nat) : ∀ m l e x v u a b, Same d x v → viewAt d n x = .ok
       cases l with
       | zero => exact absurd hp noThrow
       | succ l =>
-      simp only [Val.readback,bindOK,pureOK] at hr
+      simp only [Val.readback,Val.readLayer,bindOK,pureOK] at hr
       obtain ⟨us,hs,ux,hx,uy,hy,rfl⟩ := hr
       cases m with
       | zero => exact absurd hs noThrow
       | succ m =>
-      simp only [Val.readback,bindOK,pureOK] at hs
+      simp only [Val.readback,Val.readLayer,bindOK,pureOK] at hs
       obtain ⟨_,_,_,_,rfl⟩ := hs
       simp only [viewAt,bindOK,pureOK] at hv
       obtain ⟨as,hv,rfl⟩ := hv

@@ -103,12 +103,12 @@ structure Faithful (cs : List Construction) (c : Construction) (t : Expr) where
   closed : lift 1 t = t
   equations : List Clause
   source : clauses cs c t = .ok equations
-  holds : ∀ e ∈ equations, norm 512 e.lhs = .ok e.rhs
+  holds : ∀ e ∈ equations, computeAt 512 e.lhs = .ok e.rhs
 
-private def settle : (es : List Clause) → E (PLift (∀ e ∈ es, norm 512 e.lhs = .ok e.rhs))
+private def settle : (es : List Clause) → E (PLift (∀ e ∈ es, computeAt 512 e.lhs = .ok e.rhs))
   | [] => .ok ⟨by simp⟩
   | e::es =>
-    match h : norm 512 e.lhs with
+    match h : computeAt 512 e.lhs with
     | .error msg => .error msg
     | .ok v =>
       if eq : (v == e.rhs) = true then do
