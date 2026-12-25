@@ -76,8 +76,7 @@ theorem fundamental {d g t a} (ad : Adequate d T) (j : Types d g t a) :
   induction j using Types.rec
     (motive_2 := fun g seen bs xs _ => ∀ s, Valid T H s g →
       Args (Means T H) (seen.map (run s)) (tel (raises s seen.length) bs) (xs.map (run s)))
-    (motive_3 := fun g _ Ps _ t b _ => ∀ s, Valid T H s g → Wrapped Ps.length (run s t) (run s b))
-    (motive_4 := fun g n Ps key ps m cs _ => ps.length = n → Ps.length = n → (∀ z ∈ cs, scopedTel 0 (z.1.1.fields.map (Field.binding key)) = true ∧
+    (motive_3 := fun g n Ps key ps m cs _ => ps.length = n → Ps.length = n → (∀ z ∈ cs, scopedTel 0 (z.1.1.fields.map (Field.binding key)) = true ∧
         rowClosed z.1.1 = true ∧ n ≤ z.1.1.fields.length) → ∀ s, Valid T H s g →
       ∀ z ∈ cs, ∃ sc P b₀, branchScope n key (ps.map (run s)) z.1.1 z.2.1 (run s m) = .ok sc ∧
         Means T H (sc.expected key z.1.2 z.1.1 (run s m)) P ∧ P b₀ ∧ Wrapped n (run s z.2.2) b₀) with
@@ -306,8 +305,8 @@ theorem fundamental {d g t a} (ad : Adequate d T) (j : Types d g t a) :
       rw [← this m,len]
     rw [← List.map_take,kept.result,← ly,paramValues (by rw [ly]; exact kept.length le)]
     exact .refl _
-  | elim found routes arms _ w len _ _ _ r wr l z =>
-    rename_i key f g x ty ix m m₀ lv p bs _ _ _ _
+  | elim found routes arms _ w len i _ _ r l z =>
+    rename_i key f g x ty ix m lv p bs _ _ _
     intro s v
     obtain ⟨tf,_,un,sc,_⟩ := ad.fams _ _ found
     have le := uniformLength un
@@ -318,9 +317,9 @@ theorem fundamental {d g t a} (ad : Adequate d T) (j : Types d g t a) :
     obtain ⟨f',I,ys,tf',tame,sub,near,⟨ps,F,fine⟩,rfl⟩ := px'.ofFam ne
     cases tf.symm.trans tf'
     have lps : (f.shape.indices.take f.params).length = f.params := by simp [le]
-    have wm := wr s v
-    rw [lps] at wm
     obtain ⟨Pm,tm,hm⟩ := l s v
+    rw [runGiven] at tm
+    obtain ⟨m₀,Pm,tm,hm,wm⟩ := unveil good (by rw [typesLength,lps]) (by simpa using len) (i.run s) tm hm
     have fixed := motiveFixed sc le s lv
     rw [runSub,List.length_reverse,len,fixed,List.map_reverse,List.map_take] at tm
     have at_ : Meet ((ix.map (run s)).take f.params) ps := (near.take _).trans fine.1
@@ -368,24 +367,17 @@ theorem fundamental {d g t a} (ad : Adequate d T) (j : Types d g t a) :
     obtain ⟨P,p,m⟩ := i s v
     rw [runSub] at p
     exact .cons p m (k s v)
-  | bare => exact .bare
-  | under _ _ _ i k =>
-    rename_i s v
-    obtain ⟨P,p,m⟩ := i s v
-    rw [runUniv] at p
-    cases p.ofUniv.1
-    rw [runLam,show UK3.run (up s) (lift 1 _) = _ from runLift s 1 _]
-    exact .under (levelIff.mp m).1 (k s v)
   | empty => rename_i h; cases h
-  | branch scope _ _ _ w i k =>
+  | branch scope w _ _ i k =>
     rename_i len lps loc s v z h
     cases h with
     | head =>
       obtain ⟨a,b,c⟩ := loc _ (List.mem_cons_self ..)
       obtain ⟨sc,ok,eq⟩ := scopeRun a b len c scope s _
       obtain ⟨P,p,m⟩ := i s v
-      rw [eq] at p
-      exact ⟨sc,P,_,ok,p,m,lps ▸ w s v⟩
+      rw [runGiven,eq] at p
+      obtain ⟨b₀,Q,q,h,w⟩ := unveil good (by rw [typesLength,lps]) (by simpa using len) (w.run s) p m
+      exact ⟨sc,Q,b₀,ok,q,h,w⟩
     | tail _ h => exact k len lps (fun x hx => loc x (List.mem_cons_of_mem _ hx)) s v z h
 end
 end Param

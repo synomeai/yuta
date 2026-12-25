@@ -152,8 +152,8 @@ partial def genElim (d : Table) (g : Ctx) (goal : Expr) (n : Nat) : G Expr := do
     | i+1,.pi c b a t => .lam c b a (lams i t)
     | _,t => t
   -- The unused binders, typed as the parameters are.
-  let wrap := fun (t : Expr) => ((f.shape.indices.take f.params).zipIdx.foldr (fun (a,i) t => .lam .many .index (subst (ps.take i).reverse a) (lift 1 t)) t)
-  let m := wrap (lams (ix.length-f.params+1) (subst ps.reverse (motiveTy k f 0)))
+  let wrap := fun (c : YutaUsage.Calls) (t : Expr) => ((f.shape.indices.take f.params).zipIdx.foldr (fun (a,i) t => .lam c .index (subst (ps.take i).reverse a) (lift 1 t)) t)
+  let m := wrap .many (lams (ix.length-f.params+1) (subst ps.reverse (motiveTy k f 0)))
   let mut routes := []
   let mut arms := []
   for (r,j) in f.shape.rows.zipIdx do
@@ -161,7 +161,7 @@ partial def genElim (d : Table) (g : Ctx) (goal : Expr) (n : Nat) : G Expr := do
     let .ok sc := branchScope f.params k ps r bits m | failure
     let arm ← gen d (sc.ctx ++ g) (sc.goal k j r m) (n-1)
     routes := routes ++ [bits]
-    arms := arms ++ [wrap (sc.abstractBody arm)]
+    arms := arms ++ [wrap .once (sc.abstractBody arm)]
   return .elim k routes m arms x
 
 partial def gen (d : Table) (g : Ctx) (goal : Expr) (n : Nat) : G Expr := do

@@ -94,31 +94,16 @@ def motiveTy (key : String) (f : Decl) (l : Nat) : Expr :=
   let xs := (List.range f.shape.indices.length).reverse.map Expr.var
   (f.shape.indices.drop f.params).foldr (Expr.pi .many .index) (.pi .many .index (.fam key xs) (.univ l))
 
-/-- Motives and branches begin with one erased binder for each parameter and
-never use it: `n` binders off, with their types. -/
-def unwrap : Nat → Expr → E (List Expr × Expr)
-  | 0,t => .ok ([],t)
-  | n+1,.lam _ .index a t => do
-    let t' := subst [.univ 0] t
-    unless lift 1 t' == t do throw "a parameter is used through its binder"
-    let (as,b) ← unwrap n t'
-    return (a::as,b)
-  | _,_ => .error "expected a binder for each parameter"
+/-- Functions into `t` that are handed the parameters `ps`, of types `Ps`, once more. -/
+def given (k : Calls) : (seen Ps ps : List Expr) → Expr → Expr
+  | seen,P::Ps,p::ps,t => .pi k .index (subst seen P) (lift 1 (given k (p::seen) Ps ps t))
+  | _,_,_,t => t
 
-/-- Those binders have the types `Ps` of the parameters `ps`. -/
-def binders (sortOf : Expr → E Nat) : (seen Ps ps as : List Expr) → E Unit
-  | _,[],[],[] => return
-  | seen,P::Ps,p::ps,a::as => do
-    discard <| sortOf a
-    same a (subst seen P)
-    binders sortOf (p::seen) Ps ps as
-  | _,_,_,_ => throw "arity"
-
-/-- What stands under those binders. -/
-def bare (sortOf : Expr → E Nat) (Ps ps : List Expr) (t : Expr) : E Expr := do
-  let (as,b) ← unwrap Ps.length t
-  binders sortOf [] Ps ps as
-  return b
+/-- `n` binders that nobody uses. -/
+def idle : Nat → Expr → Bool
+  | 0,_ => true
+  | n+1,.lam _ _ _ t => lift 1 (subst [.univ 0] t) == t && idle n (subst [.univ 0] t)
+  | _,_ => false
 
 def infer (d : Sig) : Nat → Bool → Ctx → Expr → E Info
   | 0,_,_,_ => throw checkingExhausted
@@ -185,13 +170,15 @@ def infer (d : Sig) : Nat → Bool → Ctx → Expr → E Info
       unless k == id do throw "wrong subject"
       let ps := ix.take f.params
       unless ps.length == f.params do throw "arity"
-      let bare := bare (sortOf g) (f.shape.indices.take f.params) ps
-      let land ← compute (← go false g (← bare m)).ty
-      same land (subst ps.reverse (motiveTy id f (motiveLevel land)))
+      let given := fun k t => given k [] (f.shape.indices.take f.params) ps t
+      unless idle f.params m do throw "a parameter is used through its binder"
+      let land ← compute (← go false g m).ty
+      same land (given .many (subst ps.reverse (motiveTy id f (motiveLevel land))))
       let plans ← ((f.shape.rows.zipIdx).zip (routes.zip bs)).mapM fun ((row,j),(bits,b)) => do
+        unless idle f.params b do throw "a parameter is used through its binder"
         let scope ← branchScope f.params id ps row bits m
-        let q ← check (← bare b)
-        same q.ty (scope.expected id j row m)
+        let q ← check b
+        same q.ty (given .once (scope.expected id j row m))
         return (scope.recursive,q)
       return ⟨apps m (ix ++ [x]),fun i => p.use i + charge plans i⟩
 

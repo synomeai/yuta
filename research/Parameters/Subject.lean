@@ -123,6 +123,11 @@ theorem parShift {t : Expr} : ∀ {d u}, Par (shiftAt d t) u → ∃ v, u = shif
 
 theorem parLift {t u} (h : Par (lift 1 t) u) : ∃ v, u = lift 1 v ∧ Par t v := parShift (d := 0) h
 
+theorem Idle.par {n t u} (h : Idle n t) (p : Par t u) : Idle n u := by
+  induction h generalizing u with
+  | zero => exact .zero
+  | succ _ ih => cases p with | lam _ b => obtain ⟨_,rfl,q⟩ := parLift b; exact .succ (ih q)
+
 /-! ## Changing types inside a derivation -/
 section
 variable {d : Sig} {g : Ctx}
@@ -211,7 +216,7 @@ def Form (d : Sig) (g : Ctx) (T : Expr) : Expr → Prop
 
 theorem Types.form {t a} (j : Types d g t a) : Form d g a t := by
   induction j using Types.rec (motive_2 := fun _ _ _ _ _ => True)
-      (motive_3 := fun _ _ _ _ _ _ _ => True) (motive_4 := fun _ _ _ _ _ _ _ _ => True) with
+      (motive_3 := fun _ _ _ _ _ _ _ _ => True) with
   | lam _ h _ _ => exact ⟨_,h,.refl _⟩
   | pack _ h l _ _ => exact ⟨_,_,_,_,h,l,.refl _⟩
   | intro f r h _ => exact ⟨_,_,f,r,h,.refl _⟩
@@ -247,52 +252,35 @@ theorem pairType (sig : Tidy d) {S x y U b c A B t m} (f : Types d g (.pack S x 
         fun h => (Par.same _).inst (.cons (.pack h (.same _) (.same _)) .nil)
       exact j.cast ⟨_,r.map (fun s => UK2.subst [.pack s x y] m) aux,l.map (fun s => UK2.subst [.pack s x y] m) aux⟩
 
-/-! ## Unused binders in a typed term -/
+/-- A function that is handed parameters equal to `ps`. -/
+theorem applyGiven {k} : ∀ {Ps ps : List Expr} {seen past ys f a}, Types d g f (given k seen Ps ps a) →
+    Insts d g past (Ps.map Binder.index) ys → Meet seen past → Meet ps ys → Types d g (apps f ys) a
+  | [],_,_,_,_,_,_,h,i,_,_ => by cases i; simpa [given,apps] using h
+  | P::Ps,_,_,_,_,_,_,h,.cons x r,m,.cons z zs => by
+    rw [given] at h
+    have one := Types.app h (.refl _) (.cons (by simpa using x.cast (m.inst P).symm) .nil)
+    rw [dropOne] at one
+    have done := applyGiven one r (.cons z m) zs
+    exact done
 
-/-- A term under unused binders is a function of parameters equal to `ps`, and it ignores them. -/
-theorem Wraps.typed (sig : Tidy d) {n : Nat} : ∀ {seen Ps ps t b B}, Ps.length = n → Wraps d g seen Ps ps t b → Types d g b B →
-    ∃ T, Types d g t T ∧ ∀ {f ys past}, Types d g f T → Insts d g past (Ps.map Binder.index) ys → Meet seen past → Meet ps ys →
-      Types d g (apps f ys) B := by
-  induction n with
-  | zero =>
-    intro seen Ps ps t b B e w j
-    cases w with
-    | bare => exact ⟨_,j,fun h i _ _ => by cases i; exact h⟩
-    | under => simp at e
-  | succ n ih =>
-    intro seen Ps ps t b B e w j
-    cases w with
-    | bare => simp at e
-    | @under _ a l _ P _ p _ t _ k ty eq w =>
-      obtain ⟨T,typed,use⟩ := ih (by simpa using e) w j
-      refine ⟨.pi k .index a (lift 1 T),.lam ty (weaken sig typed _),?_⟩
-      intro f ys past h i m z
-      cases i with
-      | cons x r =>
-        cases z with
-        | cons z zs =>
-          have x' := x.cast (((m.inst P).symm).trans eq.symm)
-          have one := Types.app h (.refl _) (.cons (by simpa using x') .nil)
-          rw [dropOne] at one
-          have done := use one r (.cons z m) zs
-          exact done
-
-theorem Wraps.length {seen Ps ps t b} (w : Wraps d g seen Ps ps t b) : Ps.length = ps.length := by
-  induction Ps generalizing seen ps t with
-  | nil => cases w; rfl
-  | cons P Ps ih => cases w with | under _ _ w => simp [ih w]
+theorem givenJoin {k a b} (h : Join a b) : ∀ (seen Ps ps : List Expr), Join (given k seen Ps ps a) (given k seen Ps ps b)
+  | _,[],_ => by simpa [given] using h
+  | _,_::_,[] => by simpa [given] using h
+  | seen,P::Ps,p::ps => by
+    simp only [given]
+    exact (givenJoin h (p::seen) Ps ps).map (fun t => .pi k .index (UK2.subst seen P) (lift 1 t)) fun p => .pi (.same _) (p.shifted 1)
 
 /-! ## What `elim` does to a constructor -/
 
 theorem selected {n Ps key ps m} {cs : Cases} (ok : Arms d g n Ps key ps m cs) {row j bits arm} (mem : ((row,j),bits,arm) ∈ cs) :
-    ∃ s b, branchScope n key ps row bits m = .ok s ∧ Wraps d g [] Ps ps arm b ∧ Types d g b (s.expected key j row m) := by
+    ∃ s, branchScope n key ps row bits m = .ok s ∧ Types d g arm (given .once [] Ps ps (s.expected key j row m)) := by
   induction cs with
   | nil => contradiction
   | cons c cs ih =>
     cases ok with
-    | branch scope w term rest =>
+    | branch scope _ term rest =>
       rcases List.mem_cons.mp mem with eq | tail
-      · cases eq; exact ⟨_,_,scope,w,term⟩
+      · cases eq; exact ⟨_,scope,term⟩
       · exact ih rest tail
 
 theorem Meet.size {xs ys} (h : Meet xs ys) : xs.length = ys.length := by
@@ -305,14 +293,15 @@ structure Elimination (d : Sig) (g : Ctx) (key : String) (p : Routes) (m : Expr)
   routes : p.length = f.shape.rows.length
   arms : bs.length = f.shape.rows.length
   size : ps.length = f.params
-  motive : ∃ m₀ l, Wraps d g [] (f.shape.indices.take f.params) ps m m₀ ∧ Types d g m₀ (UK2.subst ps.reverse (motiveTy key f l))
+  bare : Idle f.params m
+  motive : ∃ l, Types d g m (given .many [] (f.shape.indices.take f.params) ps (UK2.subst ps.reverse (motiveTy key f l)))
   methods : Arms d g f.params (f.shape.indices.take f.params) key ps m (f.shape.rows.zipIdx.zip (p.zip bs))
 
 theorem Elimination.at {key p m bs f ps ix x ty} (E : Elimination d g key p m bs f ps) (j : Types d g x ty)
     (v : Join ty (.fam key ix)) (h : ix.take f.params = ps) : Types d g (.elim key p m bs x) (apps m (ix ++ [x])) := by
   subst h
-  obtain ⟨_,_,w,mt⟩ := E.motive
-  exact .elim E.found E.routes E.arms j v E.size w mt E.methods
+  obtain ⟨_,mt⟩ := E.motive
+  exact .elim E.found E.routes E.arms j v E.size E.bare mt E.methods
 
 structure Prefix (d : Sig) (g : Ctx) (s : Branch) (seen actual : List Expr) : Prop where
   width : actual.length = s.ctx.length
@@ -424,7 +413,7 @@ theorem armType (sig : Tidy d) {key p m bs f ps j xs ty ix arm bits} (E : Elimin
   have lands := lands.trans v
   have mem := List.mem_of_getElem? tag
   have z : f.shape.rows.zipIdx[j]? = some (row,j) := by simp [tag]
-  obtain ⟨s,b,scope,w,body⟩ := selected E.methods (List.mem_of_getElem? (zipAt z (zipAt r a)))
+  obtain ⟨s,scope,body⟩ := selected E.methods (List.mem_of_getElem? (zipAt z (zipAt r a)))
   obtain ⟨tele,closed,le⟩ := sig.neat E.found mem
   have un := (sig.fams _ _ E.found).1
   have kept := uniformRow un mem
@@ -443,8 +432,7 @@ theorem armType (sig : Tidy d) {key p m bs f ps j xs ty ix arm bits} (E : Elimin
   have names : (row.fields.take f.params).map (Field.binding key) = (f.shape.indices.take f.params).map Binder.index := by
     rw [kept.fields,List.map_map]; rfl
   rw [names] at front
-  obtain ⟨T,typed,use⟩ := w.typed sig rfl body
-  have fn := use typed front .nil near.symm
+  have fn := applyGiven body front .nil near.symm
   rw [List.append_nil] at back
   have back := back.move near.reverse
   have pre : Prefix d g {originals := ps.reverse} ([] ++ ps.reverse) [] :=
@@ -518,8 +506,7 @@ variable {d : Sig}
 theorem parallelType (sig : Tidy d) {g t a} (j : Types d g t a) {u} (p : Par t u) : Types d g u a := by
   induction j using Types.rec
     (motive_2 := fun g seen bs xs _ => ∀ {ys past}, Pars xs ys → Meet seen past → Insts d g past bs ys)
-    (motive_3 := fun g seen Ps ps t b _ => ∀ {t'}, Par t t' → ∃ b', Par b b' ∧ Wraps d g seen Ps ps t' b')
-    (motive_4 := fun g n Ps key ps m cs _ => ∀ {m' ds}, Par m m' → CasePar cs ds → ps.length = n →
+    (motive_3 := fun g n Ps key ps m cs _ => ∀ {m' ds}, Par m m' → CasePar cs ds → ps.length = n →
       (∀ z ∈ cs, Neat key n z.1.1) → Arms d g n Ps key ps m' ds) generalizing u with
   | var e => cases p; exact .var e
   | global e => cases p; exact .global e
@@ -558,17 +545,15 @@ theorem parallelType (sig : Tidy d) {g t a} (j : Types d g t a) {u} (p : Par t u
     | intro xs =>
       apply Types.cast (.intro f tag (ih xs .nil))
       exact ((Pars.meet xs).reverse.insts _).symm.fam _
-  | elim f routes arms _ v len _ _ _ hx hw hm hs =>
+  | elim f routes arms _ v len i _ _ hx hm hs =>
     have neat := neatZip (fun _ => sig.neat f)
     cases p with
     | elim a b x =>
-      obtain ⟨_,q,w⟩ := hw a
-      apply Types.cast (.elim f routes (b.size.symm.trans arms) (hx x) v len w (hm q) (hs a (zipPar b _ _) len (neat _ _)))
+      apply Types.cast (.elim f routes (b.size.symm.trans arms) (hx x) v len (i.par a) (hm a) (hs a (zipPar b _ _) len (neat _ _)))
       unfold apps; rw [List.foldl_append,List.foldl_append]
       exact (Par.app (a.spine (.same _)) x).join.symm
     | iota a b xs arm path _ =>
-      obtain ⟨_,q,w⟩ := hw a
-      apply Types.cast (armType sig ⟨f,routes,b.size.symm.trans arms,len,⟨_,_,w,hm q⟩,hs a (zipPar b _ _) len (neat _ _)⟩
+      apply Types.cast (armType sig ⟨f,routes,b.size.symm.trans arms,len,i.par a,⟨_,hm a⟩,hs a (zipPar b _ _) len (neat _ _)⟩
         (hx (.intro xs)) v rfl arm path)
       unfold apps; rw [List.foldl_append,List.foldl_append]
       exact (Par.app (a.spine (.same _)) (.intro xs)).join.symm
@@ -577,22 +562,13 @@ theorem parallelType (sig : Tidy d) {g t a} (j : Types d g t a) {u} (p : Par t u
     rename_i _ _ h k
     cases h with
     | cons a b => exact .cons ((l a).cast (k.inst _)) (r b (.cons a.join k))
-  | bare => rename_i _ h; exact ⟨_,h,.bare⟩
-  | under _ eq _ ha hw =>
-    rename_i _ h
-    cases h with
-    | lam a b =>
-      obtain ⟨_,rfl,b2⟩ := parLift b
-      obtain ⟨_,q,w⟩ := hw b2
-      exact ⟨_,q,.under (ha a) (a.join.symm.trans eq) w⟩
   | empty => rename_i _ _ _ h _ _; cases h; exact .empty
-  | branch scope _ _ _ hw hb rest =>
+  | branch scope i _ _ hb rest =>
     rename_i _ _ p h len loc
     cases h with
     | cons a b =>
-      obtain ⟨_,q,w⟩ := hw a
       obtain ⟨_,e,u⟩ := scopeMeet (loc _ (List.mem_cons_self ..)) len scope p.join (.refl _) _
-      exact .branch e w ((hb q).cast u) (rest p b len (fun x hx => loc x (List.mem_cons_of_mem _ hx)))
+      exact .branch e (i.par a) ((hb a).cast (givenJoin u ..)) (rest p b len (fun x hx => loc x (List.mem_cons_of_mem _ hx)))
 
 theorem multiType (sig : Tidy d) {g t a u} (j : Types d g t a) (p : Star t u) : Types d g u a := by
   induction p with

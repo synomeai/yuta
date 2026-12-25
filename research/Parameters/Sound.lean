@@ -40,37 +40,6 @@ theorem familyFound {k f} (h : family d k = .ok f) : d.find k = some f := by
   · cases h; assumption
   · contradiction
 
-theorem wrapping {d : Sig} {n : Nat} (ih : Sound d n) {g Ps ps seen t as b} (h : unwrap Ps.length t = .ok (as,b))
-    (w : binders (fun a => do sortLevel (← infer d n false g a).ty) seen Ps ps as = .ok ()) : Wraps d g seen Ps ps t b := by
-  induction Ps generalizing seen ps t as with
-  | nil =>
-    rw [List.length_nil,unwrap] at h
-    cases h
-    cases ps with
-    | nil => exact .bare
-    | cons => simp [binders,throw] at w
-  | cons P Ps rec =>
-    rw [List.length_cons] at h
-    unfold unwrap at h
-    split at h
-    · contradiction
-    · rename_i a t e
-      cases e
-      by_cases e : (lift 1 (UK2.subst [.univ 0] t) == t) = true
-      · simp only [e,ite_true,bindOK,pureOK] at h
-        obtain ⟨⟨as',b'⟩,r,e'⟩ := h
-        cases e'
-        cases ps with
-        | nil => simp [binders,throw] at w
-        | cons p ps =>
-          simp only [binders,discardOK,bindOK] at w
-          obtain ⟨_,⟨l,p,i,e₁⟩,_,s,w⟩ := w
-          obtain ⟨_,x,y⟩ := common s
-          rw [← eq_of_beq e]
-          exact .under (.conv (ih i) (level e₁)) ((computed x).trans (computed y).symm) (rec r w)
-      · simp [e,bindOK,throw,throwThe,MonadExceptOf.throw] at h
-    · contradiction
-
 theorem needed {α β} {c : Prop} [Decidable c] {x : E α} {y : β → E α} {e a}
     (h : (if c then x else (throw e : E β) >>= y) = .ok a) : c ∧ x = .ok a := by
   split at h
@@ -93,27 +62,25 @@ theorem each {α} {f : α → E Unit} {xs : List α} (h : xs.forM f = .ok ()) : 
     | head => exact a
     | tail _ m => exact ih b y m
 
-theorem bared (ih : Sound d n) {g Ps ps t b}
-    (h : bare (fun a => do sortLevel (← infer d n false g a).ty) Ps ps t = .ok b) : Wraps d g [] Ps ps t b := by
-  simp only [bare,bindOK,pureOK] at h
-  obtain ⟨⟨as,b'⟩,r,_,all,rfl⟩ := h
-  exact wrapping ih r all
-
 theorem branches (ih : Sound d n) {live g k Ps key ps m plans} {cs : Cases}
     (ok : (cs.mapM fun x => do
+      unless idle k x.2.2 do throw "a parameter is used through its binder"
       let s ← branchScope k key ps x.1.1 x.2.1 m
-      let b ← bare (fun a => do sortLevel (← infer d n false g a).ty) Ps ps x.2.2
-      let q ← infer d n live g b
-      same q.ty (s.expected key x.1.2 x.1.1 m)
+      let q ← infer d n live g x.2.2
+      same q.ty (given .once [] Ps ps (s.expected key x.1.2 x.1.1 m))
       pure (s.recursive,q)) = .ok plans) : Arms d g k Ps key ps m cs := by
   induction cs generalizing plans with
   | nil => exact .empty
   | cons x xs rec =>
     obtain ⟨⟨row,j⟩,bits,b⟩ := x
     rw [List.mapM_cons] at ok
-    simp only [bindOK,pureOK] at ok
-    obtain ⟨_,⟨_,scope,_,peel,_,term,_,eq,_⟩,_,tail,_⟩ := ok
-    exact .branch scope (bared ih peel) (convert (ih term) eq) (rec tail)
+    rw [bindOK] at ok
+    obtain ⟨_,one,ok⟩ := ok
+    obtain ⟨skip,one⟩ := needed one
+    simp only [bindOK,pureOK] at one ok
+    obtain ⟨_,scope,_,term,_,eq,_⟩ := one
+    obtain ⟨_,tail,_⟩ := ok
+    exact .branch scope (idle_iff.mp skip) (convert (ih term) eq) (rec tail)
 
 theorem sound (d : Sig) (n : Nat) : Sound d n := by
   induction n with
@@ -187,27 +154,29 @@ theorem sound (d : Sig) (n : Nat) : Sound d n := by
       · contradiction
     case elim =>
       obtain ⟨_,f,h⟩ := h
-      split at h
-      · rename_i coverage
-        simp at coverage
-        simp only [bindOK] at h
-        obtain ⟨_,x,_,ty,h⟩ := h
-        split at h
-        · split at h
-          · rename_i key
-            have e := eq_of_beq key
-            subst_vars
-            split at h
-            · rename_i len
-              simp only [bindOK] at h
-              obtain ⟨_,peel,_,m,_,land,_,eq,_,plans,h⟩ := h
-              cases h
-              exact .elim (familyFound f) coverage.1 coverage.2 (ih x) (computed ty) (eq_of_beq len) (bared ih peel)
-                (convert (.conv (ih m) (computed land)) eq) (branches ih plans)
-            · contradiction
-          · contradiction
-        · contradiction
-      · contradiction
+      obtain ⟨coverage,h⟩ := needed h
+      simp at coverage
+      rw [bindOK] at h
+      obtain ⟨_,x,h⟩ := h
+      rw [bindOK] at h
+      obtain ⟨ty,e,h⟩ := h
+      cases ty <;> try contradiction
+      obtain ⟨key,h⟩ := needed h
+      cases eq_of_beq key
+      obtain ⟨_,h⟩ := needed h
+      obtain ⟨len,h⟩ := needed h
+      obtain ⟨skip,h⟩ := needed h
+      rw [bindOK] at h
+      obtain ⟨_,m,h⟩ := h
+      rw [bindOK] at h
+      obtain ⟨_,land,h⟩ := h
+      rw [bindOK] at h
+      obtain ⟨_,eq,h⟩ := h
+      rw [bindOK] at h
+      obtain ⟨_,plans,h⟩ := h
+      cases h
+      exact .elim (familyFound f) coverage.1 coverage.2 (ih x) (computed e) (eq_of_beq len) (idle_iff.mp skip)
+        (convert (.conv (ih m) (computed land)) eq) (branches ih plans)
 
 theorem kind {d g a small why} (h : isType d g a small why = .ok ()) : ∃ l, Types d g a (.univ l) ∧ (small = true → l = 0) := by
   simp only [isType,bindOK] at h

@@ -56,10 +56,6 @@ theorem inputsSkip (key : String) (p : Routes) (m b : Expr) (bs : List Expr) {ys
   rw [lt] at this
   rw [cut,h,this]; unfold apps; rw [List.foldl_append]
 
-theorem dropOne (x t : Expr) : UK2.subst [x] (lift 1 t) = t := by
-  have := dropPrefix [x] [] t
-  simpa using this
-
 theorem SN.lifted {t : Expr} (h : SN t) : SN (lift 1 t) :=
   reflectPlug (xs := [.univ 0]) (by rw [dropOne]; exact h)
 
@@ -99,6 +95,38 @@ include good
 
 theorem meansTame : Tame (Means T H) :=
   ⟨fun h j => h.join good j,fun h k => h.unique good k,fun h => h.candidate good⟩
+
+/-- What an idle function does is a member of the type it lands in. -/
+theorem unveil {k n} : ∀ {seen Ps ps t A P}, Ps.length = n → ps.length = n → Idle n t → Means T H (given k seen Ps ps A) P → P t →
+    ∃ b Q, Means T H A Q ∧ Q b ∧ Wrapped n t b := by
+  induction n with
+  | zero =>
+    intro seen Ps ps t A P a b _ m h
+    cases Ps with
+    | nil =>
+      have m : Means T H A P := by cases ps <;> simpa [given] using m
+      exact ⟨t,P,m,h,.bare⟩
+    | cons => simp at a
+  | succ n ih =>
+    intro seen Ps ps t A P a b i m h
+    cases Ps with
+    | nil => simp at a
+    | cons A₀ Ps => cases ps with
+      | nil => simp at b
+      | cons p ps =>
+        cases i with
+        | @succ _ u _ _ a₀ i =>
+          have s := (Means.candidate good m).strong h
+          rw [given] at m
+          obtain ⟨P',R,dom,tot,cod,rfl⟩ := m.ofPi
+          have x := (Means.candidate good dom).var 0
+          obtain ⟨Q,q⟩ := tot _ x
+          have m' := cod _ _ q
+          rw [dropOne] at m'
+          have hu := (Means.candidate good m').closed (h _ x _ q) .beta
+          rw [dropOne] at hu
+          obtain ⟨b,Q',mb,hb,w⟩ := ih (by simpa using a) (by simpa using b) i m' hu
+          exact ⟨b,Q',mb,hb,.under (SN.child s .lamL) w⟩
 
 theorem Args.apply {k seen bs xs} (h : Args (Means T H) seen bs xs) (a : Expr) {f P}
     (t : Means T H (UK2.subst seen (tele k bs a)) P) (m : P f) :

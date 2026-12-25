@@ -5,6 +5,28 @@ without a checker. A visible body unfolds before these rules are used. -/
 namespace Param
 open UK2 UK3 Expr
 
+/-- `n` binders that nobody uses. A motive and a branch are handed the
+parameters again, and what they do may not depend on that copy. -/
+inductive Idle : Nat → Expr → Prop where
+  | zero : Idle 0 t
+  | succ : Idle n t → Idle (n+1) (.lam k b a (lift 1 t))
+
+theorem dropOne (x t : Expr) : UK2.subst [x] (lift 1 t) = t := by
+  have := dropPrefix [x] [] t
+  simpa using this
+
+theorem idle_iff {n t} : idle n t = true ↔ Idle n t := by
+  induction n generalizing t with
+  | zero => simp [idle]; exact .zero
+  | succ n ih =>
+    constructor
+    · intro h
+      cases t <;> simp only [idle,Bool.and_eq_true,beq_iff_eq] at h <;> try contradiction
+      rw [← h.1]; exact .succ (ih.mp h.2)
+    · intro h
+      cases h with
+      | succ h => simp only [idle,dropOne,beq_self_eq_true,Bool.true_and]; exact ih.mpr h
+
 mutual
 inductive Types (d : Sig) : Ctx → Expr → Expr → Prop where
   | var : g[i]? = some b → Types d g (.var i) (lift (i+1) b.ty)
@@ -23,23 +45,16 @@ inductive Types (d : Sig) : Ctx → Expr → Expr → Prop where
   /-- The parameters `ps` are read from the type of the subject. -/
   | elim : d.find key = some f → routes.length = f.shape.rows.length → bs.length = f.shape.rows.length →
       Types d g x ty → Join ty (.fam key ix) → (ix.take f.params).length = f.params →
-      Wraps d g [] (f.shape.indices.take f.params) (ix.take f.params) m m₀ → Types d g m₀ (UK2.subst (ix.take f.params).reverse (motiveTy key f l)) →
+      Idle f.params m → Types d g m (given .many [] (f.shape.indices.take f.params) (ix.take f.params) (UK2.subst (ix.take f.params).reverse (motiveTy key f l))) →
       Arms d g f.params (f.shape.indices.take f.params) key (ix.take f.params) m (f.shape.rows.zipIdx.zip (routes.zip bs)) →
       Types d g (.elim key routes m bs x) (apps m (ix ++ [x]))
   | conv : Types d g t a → Join a b → Types d g t b
 inductive Insts (d : Sig) : Ctx → List Expr → Ctx → List Expr → Prop where
   | nil : Insts d g seen [] []
   | cons : Types d g x (UK2.subst seen b.ty) → Insts d g (x::seen) bs xs → Insts d g seen (b::bs) (x::xs)
-/-- `t` is `b` under one erased binder for each parameter `ps` of type `Ps`,
-none of them used. The binder has the type of the parameter, so `t` may be
-applied to the parameters. -/
-inductive Wraps (d : Sig) : Ctx → List Expr → List Expr → List Expr → Expr → Expr → Prop where
-  | bare : Wraps d g seen [] [] t t
-  | under : Types d g a (.univ l) → Join a (UK2.subst seen P) → Wraps d g (p::seen) Ps ps t b →
-      Wraps d g seen (P::Ps) (p::ps) (.lam k .index a (lift 1 t)) b
 inductive Arms (d : Sig) : Ctx → Nat → List Expr → String → List Expr → Expr → Cases → Prop where
   | empty : Arms d g n Ps key ps m []
-  | branch : branchScope n key ps row bits m = .ok s → Wraps d g [] Ps ps arm b → Types d g b (s.expected key j row m) →
+  | branch : branchScope n key ps row bits m = .ok s → Idle n arm → Types d g arm (given .once [] Ps ps (s.expected key j row m)) →
       Arms d g n Ps key ps m rest → Arms d g n Ps key ps m (((row,j),bits,arm)::rest)
 end
 
@@ -227,6 +242,45 @@ theorem scopeRun {n key ps row bits m sc} (fields : scopedTel 0 (row.fields.map 
     simpa [len] using sd)
   refine ⟨b,scopeOf x y grow,rel.expected closed ?_ key j m⟩
   simp at l; omega
+
+def types (s : Sub) : List Expr → List Expr
+  | [] => []
+  | a::as => run s a :: types (up s) as
+
+theorem telIndex (s : Sub) (as : List Expr) : tel s (as.map Binder.index) = (types s as).map Binder.index := by
+  induction as generalizing s with
+  | nil => rfl
+  | cons a as ih => simp only [List.map_cons,tel,types,ih]; rfl
+
+theorem indexInj {as bs : List Expr} (h : as.map Binder.index = bs.map Binder.index) : as = bs := by
+  have := congrArg (List.map Binder.ty) h
+  simpa [Function.comp_def,Binder.index] using this
+
+theorem typesTake (s : Sub) (n : Nat) (as : List Expr) : types s (as.take n) = (types s as).take n := by
+  induction as generalizing s n with
+  | nil => simp [types]
+  | cons a as ih => cases n <;> simp [types,ih]
+
+theorem typesLength (s : Sub) (as : List Expr) : (types s as).length = as.length := by
+  induction as generalizing s with
+  | nil => rfl
+  | cons a as ih => simp [types,ih]
+
+theorem runGiven (s : Sub) (k) (seen Ps ps : List Expr) (t : Expr) :
+    run s (given k seen Ps ps t) = given k (seen.map (run s)) (types (raises s seen.length) Ps) (ps.map (run s)) (run s t) := by
+  induction Ps generalizing seen ps with
+  | nil => simp [given,types]
+  | cons P Ps ih =>
+    cases ps with
+    | nil => simp [given,types]
+    | cons p ps =>
+      simp only [given,types,List.map_cons,runPi,runSub,show ∀ t, run (up s) (lift 1 t) = lift 1 (run s t) from runLift s 1,ih]
+      rfl
+
+theorem Idle.run {n t} (h : Idle n t) (s : Sub) : Idle n (run s t) := by
+  induction h with
+  | zero => exact .zero
+  | succ _ ih => rw [runLam,show ∀ t, UK3.run (up s) (lift 1 t) = lift 1 (UK3.run s t) from runLift s 1]; exact .succ ih
 
 /-! ## What scoping gives -/
 

@@ -23,24 +23,6 @@ theorem Declared.tidy {d} (h : Declared d) : Tidy d := by
   exact ⟨fun k c h => (ad.consts k c h).1,fun k f h => by
     obtain ⟨_,_,un,sc,_⟩ := ad.fams k f h; exact ⟨un,sc⟩⟩
 
-def types (s : Sub) : List Expr → List Expr
-  | [] => []
-  | a::as => run s a :: types (up s) as
-
-theorem telIndex (s : Sub) (as : List Expr) : tel s (as.map Binder.index) = (types s as).map Binder.index := by
-  induction as generalizing s with
-  | nil => rfl
-  | cons a as ih => simp only [List.map_cons,tel,types,ih]; rfl
-
-theorem indexInj {as bs : List Expr} (h : as.map Binder.index = bs.map Binder.index) : as = bs := by
-  have := congrArg (List.map Binder.ty) h
-  simpa [Function.comp_def,Binder.index] using this
-
-theorem typesTake (s : Sub) (n : Nat) (as : List Expr) : types s (as.take n) = (types s as).take n := by
-  induction as generalizing s n with
-  | nil => simp [types]
-  | cons a as ih => cases n <;> simp [types,ih]
-
 theorem uniformRows {n : Nat} {f : Family} {row} (h : uniform n f = true) (m : row ∈ f.rows) : n ≤ row.fields.length :=
   (uniformRow h m).length (uniformLength h)
 
@@ -105,6 +87,19 @@ theorem onMotive {θ : SigMap} {key l} {f f' : Decl} (p : f'.params = f.params)
   simp only [fold,same,p]
   simp [SigMap.act,List.map_map,Function.comp_def,List.map_drop]
 
+theorem actGiven {θ : SigMap} (cl : θ.Closed) (k) (seen Ps ps : List Expr) (t : Expr) :
+    θ.act (given k seen Ps ps t) = given k (seen.map θ.act) (Ps.map θ.act) (ps.map θ.act) (θ.act t) := by
+  induction Ps generalizing seen ps with
+  | nil => simp [given]
+  | cons P Ps ih => cases ps with
+    | nil => simp [given]
+    | cons p ps => simp only [given,List.map_cons,SigMap.act,SigMap.actSub cl,SigMap.actLift cl,ih]
+
+theorem Idle.act {n t} (h : Idle n t) {θ : SigMap} (cl : θ.Closed) : Idle n (θ.act t) := by
+  induction h with
+  | zero => exact .zero
+  | succ _ ih => rw [SigMap.act,SigMap.actLift cl]; exact .succ ih
+
 section
 variable {d e : Sig} {θ : SigMap}
 
@@ -119,10 +114,7 @@ theorem acts (w : Sends d e θ) (sig : Tidy e) (P : Sub → Ctx → Ctx → Prop
   induction j using Types.rec
     (motive_2 := fun g seen bs xs _ => ∀ {s h}, P s (g.map θ.binder) h →
       Insts e h ((seen.map θ.act).map (run s)) (tel (raises s seen.length) (bs.map θ.binder)) ((xs.map θ.act).map (run s)))
-    (motive_3 := fun g seen Ps ps t b _ => ∀ {s h}, P s (g.map θ.binder) h →
-      Wraps e h ((seen.map θ.act).map (run s)) (types (raises s seen.length) (Ps.map θ.act)) ((ps.map θ.act).map (run s))
-        (run s (θ.act t)) (run s (θ.act b)))
-    (motive_4 := fun g n Ps key ps m cs _ => ps.length = n → (∀ z ∈ θ.cases cs, Neat (θ.fam key) n z.1.1) →
+    (motive_3 := fun g n Ps key ps m cs _ => ps.length = n → (∀ z ∈ θ.cases cs, Neat (θ.fam key) n z.1.1) →
       ∀ {s h}, P s (g.map θ.binder) h →
       Arms e h n (types s (Ps.map θ.act)) (θ.fam key) ((ps.map θ.act).map (run s)) (run s (θ.act m)) (transformCases s (θ.cases cs))) with
   | @var g i b found =>
@@ -199,7 +191,7 @@ theorem acts (w : Sends d e θ) (sig : Tidy e) (P : Sub → Ctx → Ctx → Prop
       rw [Function.comp_apply,runSub,len,fixedRun (List.all_eq_true.mp closed a ha),List.map_reverse]
     rw [SigMap.act,SigMap.act,runIntro,runFam,out]
     exact .intro found' tag' z
-  | @elim key f g x ty ix m m₀ l routes bs found routes' arms _ view len _ _ _ hx hw hm hs =>
+  | @elim key f g x ty ix m l routes bs found routes' arms _ view len i _ _ hx hm hs =>
     intro s h p
     obtain ⟨f',found',np,ix',rows⟩ := w.families _ _ found
     have v := joined s view
@@ -209,10 +201,8 @@ theorem acts (w : Sends d e θ) (sig : Tidy e) (P : Sub → Ctx → Ctx → Prop
     have ps : ∀ s, types s ((f.shape.indices.take f.params).map θ.act) = f'.shape.indices.take f'.params := by
       intro s
       rw [List.map_take,typesTake,← ix',sig.indices found',np]
-    have w' := hw p
-    simp only [List.map_nil,List.length_nil,raises,ps] at w'
     have m' := hm p
-    rw [SigMap.actSub cl,runSub,onMotive np ix',List.length_map,List.length_reverse,len,← np,sig.motive found',
+    rw [actGiven cl,runGiven,List.map_nil,List.map_nil,List.length_nil,show raises s 0 = s from rfl,ps,SigMap.actSub cl,runSub,onMotive np ix',List.length_map,List.length_reverse,len,← np,sig.motive found',
       List.map_reverse,List.map_reverse,np] at m'
     have z := hs len (by
       rw [SigMap.casesZip,← rows,← np]; exact neatZip (fun _ => sig.neat found') _ _) p
@@ -220,7 +210,7 @@ theorem acts (w : Sends d e θ) (sig : Tidy e) (P : Sub → Ctx → Ctx → Prop
     rw [SigMap.act,SigMap.actApps,runElim,runApps]
     simp only [List.map_append,List.map_cons,List.map_nil]
     refine .elim found' (by simpa [rows] using routes') (by simpa [rows] using arms) (hx p) v
-      (by rw [take]; simp [np]; simpa using len) (by rw [take]; exact w') (l := l) (by rw [take]; exact m') ?_
+      (by rw [take]; simp [np]; simpa using len) (np ▸ (i.act cl).run s) (l := l) (by rw [take,np]; exact m') ?_
     rw [take,np]; rw [np] at z; exact z
   | conv _ eq ih => intro s h p; exact .conv (ih p) (joined s eq)
   | nil => exact .nil
@@ -229,25 +219,14 @@ theorem acts (w : Sends d e θ) (sig : Tidy e) (P : Sub → Ctx → Ctx → Prop
     have a := head p
     rw [SigMap.actSub cl,runSub,List.length_map] at a
     exact .cons a (tail p)
-  | bare => exact .bare
-  | under _ eq _ ha tail =>
-    rename_i s h p
-    have a := ha p
-    have v := joined s eq
-    rw [SigMap.actSub cl,runSub,List.length_map] at v
-    simp only [SigMap.act,runUniv] at a
-    rw [SigMap.act,SigMap.actLift cl,runLam,show ∀ t, run (up s) (lift 1 t) = lift 1 (run s t) from runLift s 1]
-    exact .under a v (tail p)
   | empty => exact .empty
-  | branch scope _ _ _ wr head tail =>
+  | branch scope i _ _ head tail =>
     rename_i len loc s h p
     obtain ⟨a,b,c⟩ := loc _ (List.mem_cons_self ..)
     obtain ⟨_,sc,eq⟩ := scopeRun a b (by simpa using len) c (onScope cl scope) s _
     have x := head p
-    rw [SigMap.onExpected cl,eq] at x
-    have y := wr p
-    simp only [List.map_nil,List.length_nil,raises] at y
-    exact .branch sc y x (tail len (fun x hx => loc x (List.mem_cons_of_mem _ hx)) p)
+    rw [actGiven cl,runGiven,SigMap.onExpected cl,eq] at x
+    exact .branch sc ((i.act cl).run s) x (tail len (fun x hx => loc x (List.mem_cons_of_mem _ hx)) p)
 end
 
 variable {d : Sig}

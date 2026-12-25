@@ -22,7 +22,7 @@ def Origin (d : Sig) (g : Ctx) (a : Expr) : Expr → Prop
 
 theorem Types.origin {d g t a} (h : Types d g t a) : ∃ b, Origin d g b t ∧ Join b a := by
   induction h using Types.rec (motive_2 := fun _ _ _ _ _ => True)
-    (motive_3 := fun _ _ _ _ _ _ _ => True) (motive_4 := fun _ _ _ _ _ _ _ _ => True) with
+    (motive_3 := fun _ _ _ _ _ _ _ _ => True) with
   | conv _ v ih => obtain ⟨_,l,r⟩ := ih; exact ⟨_,l,r.trans v⟩
   | var e | global e => exact ⟨_,⟨_,e,rfl⟩,.refl _⟩
   | pi l r _ _ | sigma l r _ _ => exact ⟨_,⟨_,_,l,r,rfl⟩,.refl _⟩
@@ -35,7 +35,7 @@ theorem Types.origin {d g t a} (h : Types d g t a) : ∃ b, Origin d g b t ∧ J
 
 theorem typeUnique {d g t a b} (j : Types d g t a) (k : Types d g t b) : Join a b := by
   induction j using Types.rec (motive_2 := fun _ _ _ _ _ => True)
-      (motive_3 := fun _ _ _ _ _ _ _ => True) (motive_4 := fun _ _ _ _ _ _ _ _ => True) generalizing b with
+      (motive_3 := fun _ _ _ _ _ _ _ _ => True) generalizing b with
   | conv _ v ih => exact v.symm.trans (ih k)
   | var h | global h => obtain ⟨_,⟨_,e,rfl⟩,p⟩ := k.origin; cases h.symm.trans e; exact p
   | univ | pack | split | fam => obtain ⟨_,e,p⟩ := k.origin; simp only [Origin] at e; subst_vars; exact p
