@@ -9,16 +9,20 @@ def Images (d : Env) (ds : Table) :=
 -- A fresh declaration cannot change the meaning of a previously checked term.
 def Fresh (es : List Entry) (key : String) := ∀ e ∈ es, e.name ≠ key
 
-theorem unaffected {d g t a} (j : Judges d g t a) {key} (h : Fresh d.globals key)
-    (ds : Table) (u : Expr) : expand ((key,u)::ds) t = expand ds t := by
+/-- A name that was not declared cannot occur. -/
+theorem _root_.UK3.SigMap.unaffected {t a : Expr} {key : String} {d g} (j : Judges d g t a)
+    (fresh : Delta.Fresh d.globals key) (θ : SigMap) (x : Expr) :
+    SigMap.act ⟨θ.fam,fun k => if k = key then x else θ.glob k⟩ t = θ.act t := by
+  let η : SigMap := ⟨θ.fam,fun k => if k = key then x else θ.glob k⟩
+  change η.act t = θ.act t
   induction j using Judges.rec
-    (motive_2 := fun _ _ _ xs _ => xs.map (expand ((key,u)::ds)) = xs.map (expand ds))
-    (motive_3 := fun _ _ _ cs _ => (cs.map (fun x => x.2.2)).map (expand ((key,u)::ds)) =
-      (cs.map (fun x => x.2.2)).map (expand ds)) with
-  | global mem e =>
-    have neq := h _ (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp mem))
+    (motive_2 := fun _ _ _ xs _ => xs.map η.act = xs.map θ.act)
+    (motive_3 := fun _ _ _ cs _ => (cs.map (fun x => x.2.2)).map η.act =
+      (cs.map (fun x => x.2.2)).map θ.act) with
+  | global mem eq =>
+    have neq := fresh _ (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp mem))
     subst_vars
-    simp [expand,List.lookup_cons,beq_eq_false_iff_ne.mpr neq]
+    simp [SigMap.act,η,neq]
   | elim f routes arms _ _ _ _ l r w =>
     have cut : ∀ (rs : List (Row × Nat)) (p : Routes) (bs : List Expr),
         rs.length = bs.length → p.length = bs.length →
@@ -30,8 +34,14 @@ theorem unaffected {d g t a} (j : Judges d g t a) {key} (h : Fresh d.globals key
         intro p bs h k
         cases p <;> cases bs <;> simp_all
     rw [cut _ _ _ (by simpa using arms.symm) (routes.trans arms.symm)] at w
-    rw [expand,expand,l,r,w]
-  | _ => simp_all only [expand,List.map_cons,List.map_nil,List.cons.injEq]
+    simp only [SigMap.act,l,r,w]
+    rfl
+  | _ => simp_all only [SigMap.act,List.map_cons,List.map_nil,List.cons.injEq] <;> rfl
+
+theorem unaffected {d g t a} (j : Judges d g t a) {key} (h : Fresh d.globals key)
+    (ds : Table) (u : Expr) : expand ((key,u)::ds) t = expand ds t := by
+  rw [← SigMap.actTable,← SigMap.actTable,SigMap.tableCons]
+  exact SigMap.unaffected j h _ u
 
 theorem extendInfo {d e out body} (h : Env.extend d e = .ok out)
     (src : e.source = .definition body) : Fresh d.globals e.name ∧

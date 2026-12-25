@@ -30,45 +30,20 @@ theorem bound {d g t a} (j : Judges d g t a) (s : Sub) :
   | _ => simp_all only [List.length_cons,raises,runUniv,runGlobal,runPi,runLam,runSigma,
        runApp,runPack,runSplit,runFam,runIntro,List.map_cons,List.map_nil,List.cons.injEq]
 
-abbrev Table := List (String × Expr)
 def Closed (ds : Table) := ∀ key e, ds.lookup key = some e → ∀ s, run s e = e
 
-theorem natural {ds : Table} (closed : Closed ds) (s r : Sub)
-    (stable : ∀ n i, expand ds (lift n (s i)) = lift n (r i)) (t : Expr) :
-    expand ds (run s t) = run r (expand ds t) := by
-  suffices ∀ d, expand ds (mapVars (atDepth s) d t) =
-      mapVars (atDepth r) d (expand ds t) from this 0
-  induction t using Expr.rec
-    (motive_2 := fun xs => ∀ d,
-     (xs.map (mapVars (atDepth s) d)).map (expand ds) =
-     (xs.map (expand ds)).map (mapVars (atDepth r) d)) with
-  | var => intro d; simp only [mapVars,expand]; split <;> simp [expand,atDepth,stable]
-  | global key =>
-    intro d
-    simp only [mapVars,expand]
-    cases e : ds.lookup key with
-    | none => simp [mapVars]
-    | some v => rw [← runUnder]; exact (closed key v e _).symm
-  | _ => intros; simp only [mapVars,expand,List.map_nil,List.map_cons, *]
+/-! A table of definitions is an action, so its laws are those of `SigMap`. -/
 
-theorem expandLift {ds : Table} (closed : Closed ds) (n t) :
-    expand ds (lift n t) = lift n (expand ds t) := by
-  rw [← runShift]
-  apply natural closed
-  intros; simp [lift,mapVars,expand]
+theorem closedTable {ds : Table} (cl : Closed ds) : (SigMap.table ds).Closed := by
+  intro key s
+  simp only [SigMap.table]
+  cases e : ds.lookup key with
+  | none => exact runGlobal _ _
+  | some v => exact cl key v e s
 
-theorem expandRun {ds : Table} (closed : Closed ds) (s t) :
-    expand ds (run s t) = run (expand ds ∘ s) (expand ds t) :=
-  natural closed _ _ (fun n i => expandLift closed n (s i)) _
-
-theorem expandSub {ds : Table} (closed : Closed ds) (xs t) :
+theorem expandSub {ds : Table} (cl : Closed ds) (xs t) :
     expand ds (UK2.subst xs t) = UK2.subst (xs.map (expand ds)) (expand ds t) := by
-  rw [← runPlug,← runPlug,expandRun closed]
-  congr 1
-  funext i
-  simp only [Function.comp_apply,plug,List.getElem?_map,List.length_map]
-  cases xs[i]? <;> simp [expand]
-
+  simpa only [SigMap.table_eq] using SigMap.actSub (closedTable cl) xs t
 
 theorem extendBody {d e out body} (h : Env.extend d e = .ok out)
     (src : e.source = .definition body) : Judges d [] body e.binding.ty := by
@@ -97,7 +72,9 @@ theorem addClosed {ds : Table} (cl : Closed ds) {d e out} (h : Env.extend d e = 
       let z : Sub := fun _ => .univ 0
       have z0 : run z body = body := bound (extendBody h src) z
       have z1 : run z (expand ds body) = expand ds body := by
-        rw [← natural cl z z (by intros; simp [lift,z,mapVars,expand]),z0]
+        have k := SigMap.natural (closedTable cl) z z (by intros; simp [lift,z,mapVars,SigMap.act]) body
+        rw [z0,SigMap.table_eq] at k
+        exact k.symm
       rw [← z1,runRun]
       have id : run s ∘ z = z := funext fun _ => runUniv _ _
       rw [id]
@@ -150,33 +127,17 @@ theorem checkedClosed {q : Request} {d t} (ok : q.check d t = .ok ()) :
 
 theorem expandApps (ds : Table) (t : Expr) (xs : List Expr) :
     expand ds (apps t xs) = apps (expand ds t) (xs.map (expand ds)) := by
-  induction xs generalizing t <;> simp_all [apps,expand]
+  simpa only [SigMap.table_eq] using SigMap.actApps (θ := .table ds) t xs
 
 theorem expandInputs (ds : Table) (key p m bs xs bits) :
     (inputs key p m bs xs bits).map (expand ds) =
       inputs key p (expand ds m) (bs.map (expand ds)) (xs.map (expand ds)) bits := by
-  induction xs generalizing bits with
-  | nil => simp [inputs]
-  | cons x xs ih =>
-    cases bits with
-    | nil => simp [inputs]
-    | cons bit bits => unfold inputs at *; cases bit <;> simp [ih,expand]
+  have k := SigMap.actInputs (θ := .table ds) key p m bs xs bits
+  rwa [SigMap.table_eq] at k
 
--- Parallel contraction remains valid after global expansion. In particular
--- newly exposed head redexes need not be contracted by the same step.
 theorem expandPar {ds : Table} (cl : Closed ds) {t u} (p : Par t u) :
     Par (expand ds t) (expand ds u) := by
-  induction p using Par.rec
-      (motive_2 := fun xs ys _ => Pars (xs.map (expand ds)) (ys.map (expand ds))) with
-  | global => exact .same _
-  | beta _ _ h k =>
-    rw [expand,expand,expandSub cl]; exact .beta h k
-  | pair _ _ _ h k l =>
-    rw [expand,expand,expandSub cl]; exact .pair h k l
-  | iota _ _ _ arm route len a b c =>
-    rw [expand,expand,expandApps,expandInputs]
-    exact .iota a b c (by simp [arm]) route (by simpa using len)
-  | _ => simp only [expand,List.map_cons,List.map_nil]; constructor <;> assumption
+  simpa only [SigMap.table_eq] using SigMap.par (closedTable cl) p
 
 theorem expandStar {ds : Table} (cl : Closed ds) {t u} (p : Star t u) :
     Star (expand ds t) (expand ds u) := p.map _ (expandPar cl)

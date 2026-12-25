@@ -8,24 +8,6 @@ open YutaUsage (D Q Mode Fits Rig rank)
 
 variable {d e : Env}
 
-/-- The table of definitions as an action. -/
-def SigMap.table (ds : Delta.Table) : SigMap := ⟨id,fun k => (ds.lookup k).getD (.global k)⟩
-
-theorem SigMap.actTable (ds : Delta.Table) (t : Expr) : (SigMap.table ds).act t = expand ds t := by
-  induction t using Expr.rec
-    (motive_2 := fun xs => xs.map (SigMap.table ds).act = xs.map (expand ds)) <;>
-    simp_all [SigMap.act,expand,SigMap.table]
-
-theorem tableCons (ds : Delta.Table) (key : String) (x : Expr) :
-    SigMap.table ((key,x)::ds) = ⟨(SigMap.table ds).fam,fun k => if k = key then x else (SigMap.table ds).glob k⟩ := by
-  unfold SigMap.table
-  congr 1
-  funext k
-  by_cases h : k = key
-  · simp [h]
-  · have ne : (k == key) = false := beq_eq_false_iff_ne.mpr h
-    simp [List.lookup_cons,h,ne]
-
 /-- A term that no table changes mentions no global. -/
 theorem SigMap.actClean {t : Expr} (clean : ∀ ds, expand ds t = t) (φ : String → String)
     (g g' : String → Expr) : SigMap.act ⟨φ,g⟩ t = SigMap.act ⟨φ,g'⟩ t := by
@@ -88,15 +70,6 @@ theorem sameFamilies (ok : d.audit true = .ok ()) :
     funext x; cases x <;> simp [SigMap.field,SigMap.binder,act]
   have row : SigMap.row ⟨id,.global⟩ = id := by funext r; simp [SigMap.row,act,fld]
   exact ⟨f,found,by simp [act],by simp [row]⟩
-
-theorem avoidsNone (t : Expr) : avoids (fun _ => false) t = true := by
-  induction t using Expr.rec
-    (motive_2 := fun xs => ∀ x ∈ xs, avoids (fun _ => false) x = true) <;>
-    simp_all [avoids]
-  rename_i mem
-  rcases mem with rfl | mem
-  · assumption
-  · simp_all
 
 theorem wireZeros (n : Nat) (u : Uses) : wire (List.replicate n zero) u = zero := by
   induction n generalizing u with
@@ -186,7 +159,7 @@ theorem unfolding (ok : d.audit true = .ok ()) :
         apply ih (a::es) (Delta.add ds a) out tail
         rw [Delta.add,src]
         simp only
-        rw [tableCons,List.length_cons,List.replicate_succ,← SigMap.actTable]
+        rw [SigMap.tableCons,List.length_cons,List.replicate_succ,← SigMap.actTable]
         have image := w.morphism.spends sig (counts _ _ run) (avoidsNone _) w.closedFlow (captureUpper cap)
         rw [wireZeros] at image
         exact .cons w fresh ty (w.morphism.typed sig (convert (sound _ _ run) same) (avoidsNone _))

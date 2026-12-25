@@ -109,6 +109,8 @@ roots = [
   "research.UK25.Payload",
   "research.UK25.Projection",
   "research.UK3.Action",
+  "research.UK3.SigMap",
+  "research.UK3.SigAction",
   "research.UK2.Compute",
   "research.UK3.Compute",
   "research.UK3.Unspent",
@@ -373,7 +375,7 @@ roots = ["Tests.NormalizerBoundary", "Tests.OneCodegen", "Tests.OneReread", "Tes
 # UK-H13: one action for substitution, holes, definitions and linking.
 [[lean_lib]]
 name = "SignatureReview"
-roots = ["research.UK3.SigMap", "research.UK3.Morphism", "research.UK3.MorphismUsage", "research.UK3.MorphismLaws", "research.UK3.MorphismUses", "research.UK3.Weaving", "research.UK3.Weave", "research.UK3.Sharing"]
+roots = ["research.UK3.Morphism", "research.UK3.MorphismUsage", "research.UK3.MorphismLaws", "research.UK3.MorphismUses", "research.UK3.Weaving", "research.UK3.Weave", "research.UK3.Sharing"]
 
 [[lean_exe]]
 name = "signature-search"

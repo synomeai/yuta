@@ -206,35 +206,6 @@ inductive Filled (d e : Env) (abs : String → Bool) : List Entry → SigMap →
       (a.binding.mode.weight.get 0 = .many → Capture (resources e []) v) →
       Filled d e abs (a::es) ⟨θ.fam,fun k => if k = a.name then x else θ.glob k⟩ (v::vs)
 
-/-- A name that was not declared cannot occur. -/
-theorem SigMap.unaffected {t a : Expr} {key : String} (j : Judges d g t a)
-    (fresh : Delta.Fresh d.globals key) (θ : SigMap) (x : Expr) :
-    SigMap.act ⟨θ.fam,fun k => if k = key then x else θ.glob k⟩ t = θ.act t := by
-  let η : SigMap := ⟨θ.fam,fun k => if k = key then x else θ.glob k⟩
-  change η.act t = θ.act t
-  induction j using Judges.rec
-    (motive_2 := fun _ _ _ xs _ => xs.map η.act = xs.map θ.act)
-    (motive_3 := fun _ _ _ cs _ => (cs.map (fun x => x.2.2)).map η.act =
-      (cs.map (fun x => x.2.2)).map θ.act) with
-  | global mem eq =>
-    have neq := fresh _ (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp mem))
-    subst_vars
-    simp [SigMap.act,η,neq]
-  | elim f routes arms _ _ _ _ l r w =>
-    have cut : ∀ (rs : List (Row × Nat)) (p : Routes) (bs : List Expr),
-        rs.length = bs.length → p.length = bs.length →
-        ((rs.zip (p.zip bs)).map (fun x => x.2.2)) = bs := by
-      intro rs
-      induction rs with
-      | nil => intros p bs h _; cases bs <;> simp_all
-      | cons x xs ih =>
-        intro p bs h k
-        cases p <;> cases bs <;> simp_all
-    rw [cut _ _ _ (by simpa using arms.symm) (routes.trans arms.symm)] at w
-    simp only [SigMap.act,l,r,w]
-    rfl
-  | _ => simp_all only [SigMap.act,List.map_cons,List.map_nil,List.cons.injEq] <;> rfl
-
 namespace Filled
 variable {es : List Entry} {vs : List Uses} {ρ : SigMap}
 

@@ -36,11 +36,6 @@ theorem Par.exposed (h : Par t u) (s) : Par (exposePair s t) (exposePair s u) :=
     · simp [lift,mapVars]
   rw [rep]; exact h.sub (fun _ => .same _)
 
-theorem idRun : run Expr.var = id := by
-  have h := runShift 0
-  funext x
-  exact (congrFun h x).trans (lift_zero x)
-
 theorem changeDomain (sig : Signature d) {m} (p : Join a b)
     (j : Judges d (⟨m,a⟩::g) t u) : Judges d (⟨m,b⟩::g) t u := by
   have w : Maps d Expr.var (⟨m,a⟩::g) (⟨m,b⟩::g) := by
