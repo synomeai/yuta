@@ -2,6 +2,8 @@
 
 [仮説と検証結果の一覧](hypotheses.md)　成立・反証・条件付き・未決着と、その根拠を引く。
 
+[仮説検証の進め方](../experiments/README.md)　本体と分けた作業場所と手順。
+
 [研究フォルダの案内](../research/README.md)　ノート・実験・スクリプトをファイルの種類から探す。
 
 [KB　Kernel・Verifier・Elaborator・Solver の責務と数学的な契約](kb-boundaries.md)
