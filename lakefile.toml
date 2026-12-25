@@ -437,3 +437,8 @@ roots = ["research.UK3.SigMap", "research.UK3.Morphism", "research.UK3.MorphismU
 [[lean_exe]]
 name = "signature-search"
 root = "Tests.SignatureSearch"
+
+# UK-H16. One relation for exchange, migration and compilation.
+[[lean_lib]]
+name = "RefinementReview"
+roots = ["research.M1.Refinement"]
