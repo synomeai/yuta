@@ -185,7 +185,7 @@ def elimAnswer (ok : d.audit true = .ok ()) (sc : Schema d) (w : Formed d g)
               obtain ⟨ix,l⟩ := (inv j).2.2.2.1
               obtain ⟨_,u,t⟩ := r.1.join.symm.trans (typeUnique ok v l)
               obtain ⟨ys,q,_⟩ := t.fam m
-              exact ⟨ys,(starQuiet u r.2).trans q⟩
+              exact ⟨ys,(Compute.starSettled u r.2).trans q⟩
             cases n : nf T sn with
             | fam key ix =>
               if eq : key = k then

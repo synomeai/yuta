@@ -49,10 +49,6 @@ end Real
 open Real
 variable {d : Env}
 
-theorem uniqueQuiet {a b} (p : Join a b) (x : quiet a = true) (y : quiet b = true) : a = b := by
-  obtain ⟨_,r,s⟩ := p
-  exact (starQuiet r x).trans (starQuiet s y).symm
-
 def normalR (ok : d.audit true = .ok ()) (g : Ctx) (a : Expr) : Real (Normal d g a) := by
   have sc := auditedSchema ok
   cases contextOK ok sc g with
@@ -66,7 +62,7 @@ def normalR (ok : d.audit true = .ok ()) (g : Ctx) (a : Expr) : Real (Normal d g
       refine ⟨some (nf a sn),fun y => ?_⟩
       rw [Option.some.injEq]
       exact ⟨fun e => e ▸ (show Normal d g a (nf a sn) from ⟨w,⟨l,j⟩,r,n⟩),
-        fun h => uniqueQuiet (r.join.symm.trans h.2.2.1.join) n h.2.2.2⟩
+        fun h => Compute.unique (r.join.symm.trans h.2.2.1.join) n h.2.2.2⟩
 
 def headR (ok : d.audit true = .ok ()) (g : Ctx) (t : Expr) : Real (Head d g t) := by
   have sc := auditedSchema ok
@@ -82,7 +78,7 @@ def headR (ok : d.audit true = .ok ()) (g : Ctx) (t : Expr) : Real (Head d g t) 
       refine ⟨some (nf a sn),fun y => ?_⟩
       rw [Option.some.injEq]
       exact ⟨fun e => e ▸ (show Head d g t (nf a sn) from ⟨w,typed,n⟩),
-        fun h => uniqueQuiet (typeUnique ok typed h.2.1) n h.2.2⟩
+        fun h => Compute.unique (typeUnique ok typed h.2.1) n h.2.2⟩
 
 def shareR (ok : d.audit true = .ok ()) (g : Ctx) (b : Binder) : Decidable (MayShare d g b) := by
   unfold MayShare

@@ -109,7 +109,7 @@ def splitChecked (ok : d.audit true = .ok ()) (w : Formed d g)
       obtain ⟨_,b,c,_,_,k,p,_⟩ := inv h
       obtain ⟨_,l,z⟩ := r.1.join.symm.trans ((typeUnique ok j k).trans p)
       obtain ⟨U,V,e,_,_⟩ := z.sigma
-      exact ⟨b,c,U,V,(starQuiet l r.2).trans e⟩
+      exact ⟨b,c,U,V,(Compute.starSettled l r.2).trans e⟩
     cases e : nf X sn with
     | sigma b c A B =>
       let P := Expr.sigma b c A B

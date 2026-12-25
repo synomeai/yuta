@@ -1,8 +1,9 @@
 import research.UK25.Projection
+import research.UK2.Compute
 
 /-! A small machine for checked functions, with function values. It reads the
-binder modes only to leave out what must not exist at run time. Its results are
-compared with the kernel's by the caller; it has no correctness proof yet. -/
+binder modes only to leave out what must not exist at run time. A result it
+shows is the kernel's (`Surface.Machine.agrees`). -/
 namespace Surface.Machine
 open UK2 UK2.Expr UK25
 
@@ -26,21 +27,43 @@ inductive Value where
   | fn (frame : List Value) (body : Code)
   deriving Inhabited
 
-private def strip : Nat → Expr → E Expr
+def strip : Nat → Expr → E Expr
   | 0,t => .ok t
   | n+1,.lam _ _ _ t => strip n t
   | _,_ => throw "expected an abstract branch"
 
-/-- `live` says which slots hold a value. -/
-partial def gen (d : Env) (live : List Bool) (t : Expr) : E Code := do
-  let go := gen d live
+def Code.isAbsent : Code → Bool | .absent => true | _ => false
+def Value.isAbsent : Value → Bool | .absent => true | _ => false
+
+/-- What a pair keeps is read later without its type, so a part that should
+exist must. -/
+def kept (live : Bool) (code : E Code) : E Code := do
+  if !live then return .absent
+  let c ← code
+  if c.isAbsent then throw "a part of a pair does not exist at run time"
+  return c
+
+/-- The slots that a constructor's fields add to the frame, newest first. A
+recursive field is replaced by its result. -/
+def slots (k : String) (fields : List (Field × Bool)) : List Bool :=
+  fields.foldl (fun g (f,r) =>
+    let l := (f.binding k).mode.live
+    if r then l::false::g else l::g) []
+
+def tooDeep : String := "the machine ran too deep"
+
+/-- `live` says which slots hold a value. The number bounds the depth. -/
+def genAt (d : Env) : Nat → List Bool → Expr → E Code
+  | 0,_,_ => throw tooDeep
+  | n+1,live,t => do
+  let go := genAt d n live
   match t with
   | .var i => if live[i]? == some true then return .slot i else return .absent
-  | .lam _ b _ t => return .fn (← gen d (b.live :: live) t)
+  | .lam _ b _ t => return .fn (← genAt d n (b.live :: live) t)
   | .app f x => return .call (← go f) (← go x)
   | .pack (.sigma b c _ _) x y =>
-    return .pair (← if b.live then go x else pure .absent) (← if c.live then go y else pure .absent)
-  | .split x _ t => return .split (← go x) (← gen d (true::true::live) t)
+    return .pair (← kept b.live (go x)) (← kept c.live (go y))
+  | .split x _ t => return .split (← go x) (← genAt d n (true::true::live) t)
   | .intro k j xs =>
     let some row := (← family d k).rows[j]? | throw "unknown constructor"
     unless row.fields.length == xs.length do throw "constructor arity"
@@ -50,57 +73,70 @@ partial def gen (d : Env) (live : List Bool) (t : Expr) : E Code := do
     let f ← family d k
     unless routes.length == bs.length && f.rows.length == bs.length do throw "branch count"
     let arms ← ((f.rows.zip routes).zip bs).mapM fun ((row,bits),b) => do
-      let slots := (row.fields.zip bits).foldl (fun g (f,r) =>
-        let l := (f.binding k).mode.live
-        if r then l::false::g else l::g) []
-      gen d (slots ++ live) (← strip slots.length b)
+      let s := slots k (row.fields.zip bits)
+      genAt d n (s ++ live) (← strip s.length b)
     return .elim routes arms (← go x)
   | .fam .. | .pi .. | .sigma .. | .univ _ => return .absent
   | .global k => throw s!"{k} is still a name"
   | .pack .. => throw "pair without its type"
 
+def gen (d : Env) := genAt d limit
+
+/-- The frame of an arm: each field, a recursive one replaced by its result. -/
+def enter (again : Value → E Value) : List (Value × Bool) → List Value → E (List Value)
+  | [],g => .ok g
+  | (x,false)::xs,g => enter again xs (x::g)
+  | (x,true)::xs,g => do enter again xs ((← again x)::.absent::g)
+
 mutual
-partial def eval (g : List Value) (c : Code) : E Value := do
-  match c with
-  | .slot i =>
-    match g[i]? with
-    | some .absent | none => throw "read a value that does not exist at run time"
-    | some v => return v
-  | .absent => return .absent
-  | .node k j xs => return .node k j (← xs.mapM (eval g))
-  | .pair x y => return .pair (← eval g x) (← eval g y)
-  | .split x body =>
-    let .pair a b ← eval g x | throw "expected a pair"
-    eval (b::a::g) body
-  | .fn body => return .fn g body
-  | .call f x => apply (← eval g f) (← eval g x)
-  | .elim routes arms x => dispatch g routes arms (← eval g x)
+def evalAt : Nat → List Value → Code → E Value
+  | 0,_,_ => throw tooDeep
+  | n+1,g,c => do
+    let part := fun c => do
+      let v ← evalAt n g c
+      if v.isAbsent && !c.isAbsent then throw "a part of a pair does not exist at run time"
+      return v
+    match c with
+    | .slot i =>
+      match g[i]? with
+      | some .absent | none => throw "read a value that does not exist at run time"
+      | some v => return v
+    | .absent => return .absent
+    | .node k j xs => return .node k j (← xs.mapM (evalAt n g))
+    | .pair x y => return .pair (← part x) (← part y)
+    | .split x body =>
+      let .pair a b ← evalAt n g x | throw "expected a pair"
+      evalAt n (b::a::g) body
+    | .fn body => return .fn g body
+    | .call f x =>
+      let .fn h body ← evalAt n g f | throw "expected a function"
+      evalAt n ((← evalAt n g x)::h) body
+    | .elim routes arms x => dispatchAt n g routes arms (← evalAt n g x)
 
-partial def apply (f x : Value) : E Value := do
-  let .fn g body := f | throw "expected a function"
-  eval (x::g) body
-
-partial def dispatch (g : List Value) (routes : List (List Bool)) (arms : List Code) (v : Value) : E Value := do
-  let .node _ j xs := v | throw "expected a constructor"
-  let some bits := routes[j]? | throw "unknown constructor"
-  let some arm := arms[j]? | throw "unknown constructor"
-  let frame ← (xs.zip bits).foldlM (fun acc (x,r) => do
-    if r then return (← dispatch g routes arms x)::.absent::acc else return x::acc) g
-  eval frame arm
+def dispatchAt : Nat → List Value → List (List Bool) → List Code → Value → E Value
+  | 0,_,_,_,_ => throw tooDeep
+  | n+1,g,routes,arms,v => do
+    let .node _ j xs := v | throw "expected a constructor"
+    let some bits := routes[j]? | throw "unknown constructor"
+    let some arm := arms[j]? | throw "unknown constructor"
+    evalAt n (← enter (dispatchAt n g routes arms) (xs.zip bits) g) arm
 end
 
-partial def load (d : Env) (t : Expr) : E Value := do eval [] (← gen d [] t)
+def load (d : Env) (t : Expr) : E Value := do evalAt limit [] (← gen d [] t)
 
 /-- The visible part of a result. -/
-partial def view (d : Env) : Value → E View
-  | .node k j xs => do
-    let some row := (← family d k).rows[j]? | throw "unknown constructor"
-    let live := (row.fields.zip xs).filter fun (f,_) => (f.binding k).mode.live
-    return .node k j (← live.mapM (view d ∘ Prod.snd))
-  | .pair x y => do
-    let shown := [x,y].filter fun | .absent => false | _ => true
-    return .pair (← shown.mapM (view d))
-  | .fn .. => throw "the result is a function"
-  | .absent => throw "the result does not exist at run time"
+def viewAt (d : Env) : Nat → Value → E View
+  | 0,_ => throw tooDeep
+  | n+1,v => match v with
+    | .node k j xs => do
+      let some row := (← family d k).rows[j]? | throw "unknown constructor"
+      let live := (row.fields.zip xs).filter fun (f,_) => (f.binding k).mode.live
+      return .node k j (← live.mapM fun (_,x) => viewAt d n x)
+    | .pair x y => do
+      return .pair (← ([x,y].filter fun v => !v.isAbsent).mapM (viewAt d n))
+    | .fn .. => throw "the result is a function"
+    | .absent => throw "the result does not exist at run time"
+
+def view (d : Env) := viewAt d limit
 
 end Surface.Machine

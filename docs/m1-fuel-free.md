@@ -14,7 +14,7 @@ verify ok sc g t a = true ↔ Formed d g ∧ TypeOf d g a ∧ Judges d g t a
 
 | 段階 | 証明したこと | 実装 |
 |---|---|---|
-| 正規化 | `SN t` から整礎再帰で `nf` を計算する。旧 `norm` が成功したときの値とは常に一致する。燃料の存在は証明にだけ使う | [Normalize](../research/M1/Normalize.lean) |
+| 正規化 | `SN t` があれば、本番と同じ `UK2.compute` で `nf` を計算する。十分な上限があることは証明にだけ使う(`UK3.Compute.ends`、UK-H23)。旧 `norm` が成功したときの値とは常に一致する | [Normalize](../research/M1/Normalize.lean) |
 | 変換 | 両辺が強正規化するなら正規形の一致と `Join`、`Converts` は同値。到達可能性と正規形であることも示す | [Conversion](../research/M1/Conversion.lean) |
 | 型合成 | `Answer.yes` は型と導出と型の形成を、`no` はどの型も付かない証明を返す。型の一意性から別の期待型との比較を正当化する | [Decision](../research/M1/Decision.lean)、[Unpack](../research/M1/Unpack.lean) |
 | 宣言と文脈 | 引数を順に代入し、分岐の要求を生成する。構文の大きさで再帰し、文脈・期待型・項を検査する | [Schema](../research/M1/Schema.lean)、[Infer](../research/M1/Infer.lean) |

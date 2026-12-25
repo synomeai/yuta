@@ -67,7 +67,7 @@ theorem normSettled {n t u} (h : norm n t = .ok u) : settled u = true := by
         have s := ih c
         simp [settled, *]
 
-theorem agrees {n t u w} (h : compute t = .ok u) (k : norm n t = .ok w) : u = w :=
+theorem agrees {b n t u w} (h : computeAt b t = .ok u) (k : norm n t = .ok w) : u = w :=
   unique ((star h).join.symm.trans (normStar k).join) (correct h).2 (normSettled k)
 
 #print axioms agrees

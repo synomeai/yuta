@@ -14,9 +14,9 @@ def found {α : Type} (a : Option α) : Rule α := fun x => a = some x
 infixr:55 " >>>= " => thenR
 
 def Normal (d : Env) (g : Ctx) (a : Expr) : Rule Expr := fun n =>
-  Formed d g ∧ TypeOf d g a ∧ Star a n ∧ quiet n = true
+  Formed d g ∧ TypeOf d g a ∧ Star a n ∧ Compute.settled n = true
 def Head (d : Env) (g : Ctx) (t : Expr) : Rule Expr := fun n =>
-  Formed d g ∧ Judges d g t n ∧ quiet n = true
+  Formed d g ∧ Judges d g t n ∧ Compute.settled n = true
 
 def MayShare (d : Env) (g : Ctx) (b : Binder) : Prop :=
   if b.mode == .pass .reuse || b.mode == .pass .ghostReuse then
@@ -244,7 +244,7 @@ theorem opaqueDenied :
   simp only [MayShare] at h
   split at h
   · obtain ⟨n,⟨_,_,r,_⟩,shape⟩ := h
-    have e := starQuiet r (by rw [quiet])
+    have e := Compute.starSettled r (by rw [Compute.settled])
     subst n; contradiction
   · rename_i ne
     exact ne (by decide)

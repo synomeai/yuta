@@ -1,3 +1,4 @@
+import research.UK3.ComputeEnds
 import research.UK3.Registered
 import research.UK3.Canonical
 
@@ -113,6 +114,14 @@ theorem checkedHalts {q : Request} {d t} (h : q.check d t = .ok ()) :
   obtain ⟨b,u,p⟩ := (checkedStrong h).2.halts
   exact ⟨b,u,checkedNormal h p,fun _ le => normMonotone p le⟩
 
+-- The checker compares types with `computeAt`. It answers on every accepted
+-- term, open or closed, once its bound is large enough.
+theorem checkedComputes {q : Request} {d t} (h : q.check d t = .ok ()) :
+    ∃ b u, Star t u ∧ Compute.settled u = true ∧ ∀ n ≥ b, computeAt n t = .ok u := by
+  obtain ⟨b,u,p⟩ := Compute.ends (checkedStrong h).1
+  obtain ⟨s,n⟩ := Compute.correct (p b (Nat.le_refl _))
+  exact ⟨b,u,s,n,p⟩
+
 -- Every closed accepted term computes to a value of the shape of its type.
 theorem canonicity {q : Request} {d t} (closed : q.ctx = []) (h : q.check d t = .ok ()) :
     ∃ b u, Canonical.Value {d with globals := []} (expanded d q.expected) u ∧
@@ -130,6 +139,7 @@ theorem consistency {d : Env} {key ix t} {f : Family} (found : family d key = .o
 #print axioms strongNormalization
 #print axioms checkedStrong
 #print axioms checkedHalts
+#print axioms checkedComputes
 #print axioms canonicity
 #print axioms consistency
 end UK3

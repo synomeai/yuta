@@ -82,7 +82,7 @@ def asSort (ok : d.audit true = .ok ()) (w : Formed d g) (ans : Answer d g t) :
     have fail : (∀ l, nf a s ≠ .univ l) → ¬ TypeOf d g t := by
       rintro ne ⟨l,v⟩
       obtain ⟨_,p,q⟩ := r.1.join.symm.trans (typeUnique ok j v)
-      exact ne l ((starQuiet p r.2).trans (starQuiet q (by simp [quiet])).symm)
+      exact ne l ((Compute.starSettled p r.2).trans (Compute.starSettled q (by simp [Compute.settled])).symm)
     cases e : nf a s with
     | univ l => exact .yes l (j.conv (.joined (e ▸ r.1.join)))
     | _ => exact .no (fail (by intro l; simp [e]))
@@ -111,7 +111,7 @@ def applyChecked (ok : d.audit true = .ok ()) (w : Formed d g)
       obtain ⟨k,b,A,B,l,_⟩ := inv p
       obtain ⟨_,z,v⟩ := r.1.join.symm.trans (typeUnique ok j l)
       obtain ⟨C,D,e,_,_⟩ := v.pi
-      exact ⟨k,b,C,D,(starQuiet z r.2).trans e⟩
+      exact ⟨k,b,C,D,(Compute.starSettled z r.2).trans e⟩
     cases e : nf ty s with
     | pi k b A B =>
       have toPi : Star ty (.pi k b A B) := e ▸ r.1
@@ -165,7 +165,7 @@ def packChecked (ok : d.audit true = .ok ()) (w : Formed d g)
       obtain ⟨m,n,_,_,j,_,_⟩ := (packNeeds p).2
       obtain ⟨_,a,b⟩ := path.1.join.symm.trans j
       obtain ⟨C,D,e,_,_⟩ := b.sigma
-      exact ⟨m,n,C,D,(starQuiet a path.2).trans e⟩
+      exact ⟨m,n,C,D,(Compute.starSettled a path.2).trans e⟩
     cases e : nf s sn with
     | sigma m n A B =>
       have red : Star s (.sigma m n A B) := e ▸ path.1

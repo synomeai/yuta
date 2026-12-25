@@ -439,14 +439,14 @@ theorem stable {t u} (p : Par t u) (n : settled t = true) : t = u := by
     rw [l n.1.1.2,r n.1.2,s n.2]
   | intro _ l | fam _ l => rw [l (by simpa only [settled] using n)]
 
+theorem starSettled {t u} (p : Star t u) (n : settled t = true) : t = u := by
+  induction p with
+  | refl => rfl
+  | cons q _ ih => cases stable q n; exact ih n
+
 theorem unique {a b} (p : Join a b) (l : settled a = true) (r : settled b = true) : a = b := by
-  have go : ∀ {t u}, Star t u → settled t = true → t = u := by
-    intro t u p n
-    induction p with
-    | refl => rfl
-    | cons q _ ih => cases stable q n; exact ih n
   obtain ⟨_,u,v⟩ := p
-  exact (go u l).trans (go v r).symm
+  exact (starSettled u l).trans (starSettled v r).symm
 
 /-- What `readback` returns has no step left, and the kernel reaches it. -/
 def Read (t : Expr) (r : E Expr) := ∀ u, r = .ok u → Star t u ∧ settled u = true
@@ -658,15 +658,15 @@ theorem read (n : Nat) : ∀ d v, Fine d v → Read (term d v) (readback n d v) 
 
 /-! ### The normal form -/
 
-theorem correct {t u} (h : compute t = .ok u) : Star t u ∧ settled u = true := by
-  simp only [compute,bindOK] at h
+theorem correct {n t u} (h : computeAt n t = .ok u) : Star t u ∧ settled u = true := by
+  simp only [computeAt,bindOK] at h
   obtain ⟨v,a,b⟩ := h
-  obtain ⟨a,a'⟩ := (sound 0 limit).1 [] trivial t v a
+  obtain ⟨a,a'⟩ := (sound 0 n).1 [] trivial t v a
   rw [scopeNil] at a'
-  obtain ⟨b,b'⟩ := read limit 0 v a _ b
+  obtain ⟨b,b'⟩ := read n 0 v a _ b
   exact ⟨a'.trans b,b'⟩
 
-theorem star {t u} (h : compute t = .ok u) : Star t u := (correct h).1
+theorem star {n t u} (h : computeAt n t = .ok u) : Star t u := (correct h).1
 
 #print axioms correct
 end UK3.Compute

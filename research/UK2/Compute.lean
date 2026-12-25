@@ -112,11 +112,14 @@ def readback : Nat → Nat → Val → E Expr
       return .elim k p (← shut g m) (← bs.mapM (shut g)) (← go x)
 end Val
 
-/-- Bounds the depth of the recursion, not the number of steps. Accepted terms
-terminate without it; it is large enough not to matter for them in practice. -/
+/-- The normal form, as `norm` computes it (`UK3.Compute.agrees`). The bound is
+on the depth of the recursion, not on the number of steps. -/
+def computeAt (n : Nat) (t : Expr) : E Expr := do Val.readback n 0 (← Val.eval n [] t)
+
+/-- Every accepted term has a bound that is enough (`UK3.Compute.ends`). This
+one is large enough not to matter in practice. -/
 def limit : Nat := 1 <<< 40
 
-/-- The normal form, as `norm` computes it (`UK3.Compute.agrees`). -/
-def compute (t : Expr) : E Expr := do Val.readback limit 0 (← Val.eval limit [] t)
+abbrev compute := computeAt limit
 
 end UK2
