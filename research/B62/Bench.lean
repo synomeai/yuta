@@ -1,6 +1,6 @@
 import research.B62.Direct
 
-open YutaLang YutaLang.Thread YutaCore YutaUsage B62.Direct
+open YutaLang B62.Stage YutaCore YutaUsage B62.Direct
 
 namespace Bench
 
@@ -94,23 +94,23 @@ def bench (path : String) : IO Unit := do
   time "ordinary-frame" 1 100 Frame.term (fun t => (Frame.compile t).isOk)
   time "direct-frame" 1 10000 (canonical 1) (fun w => (primitive w).isOk)
   let f ← demand (Rows.parseRows (← IO.FS.readFile path))
-  let (batch,normal) := f.signatures.partition (Thread.lifted f)
+  let (batch,normal) := f.signatures.partition (B62.Stage.lifted f)
   let fs := batch.map (·.fn)
   let base := {f with signatures := normal, definitions := f.definitions.filter fun d => !fs.contains d.fn}
   time "project-step" 1 1 base fun src => (Rows.compileProject 256 src).isOk
   time "project-ordinary" 1 1 (f,Frame.term) fun (src,t) =>
-    (Thread.compileWith src (fun _ => Frame.compile t)).isOk
+    (B62.Stage.compileWith src (fun _ => Frame.compile t)).isOk
   time "project-direct" 1 1 (f,canonical 1) fun (src,w) =>
-    (Thread.compileWith src (fun _ => primitive w)).isOk
-  let (_,ds) ← demand (Thread.compile f)
+    (B62.Stage.compileWith src (fun _ => primitive w)).isOk
+  let (_,ds) ← demand (B62.Stage.compile f)
   let some d := ds.find? (·.name == "run") | throw (IO.userError "missing run")
-  let (_,alts) ← demand (Thread.compileWith f (fun _ => primitive (canonical 1)))
+  let (_,alts) ← demand (B62.Stage.compileWith f (fun _ => primitive (canonical 1)))
   let some alt := alts.find? (·.name == "run") | throw (IO.userError "missing alternative")
   for n in [2,8,64,512,4096] do
     let x := "Batch(Empty0" ++ String.join (List.replicate (n/2) ",Push(A),Pop") ++ ")"
     let (s,cs) ← demand (input d x)
     time "parse-input" n (max 1 (128/n)) x fun arg => (input d arg).isOk
-    time "run" n (max 1 (128/n)) cs fun cmds => (Thread.run d s cmds 65536).isOk
+    time "run" n (max 1 (128/n)) cs fun cmds => (B62.Stage.run d s cmds 65536).isOk
     time "batch-total" n (max 1 (128/n)) x fun arg => (invoke d arg).isOk
     time "direct-run" n (max 1 (128/n)) cs fun cmds => (B62.Direct.execute alt s cmds 65536).isOk
     time "direct-total" n (max 1 (128/n)) x fun arg => (invokeDirect alt arg).isOk
@@ -133,25 +133,25 @@ def library : IO Unit := do
   let g ← demand (Rows.parseRows (← IO.FS.readFile "Examples/B62/Ring.yuta"))
   IO.println "case,length,repeats,min_ns,median_ns,max_ns"
   time "compile-library" 1 1 f fun source => (Rows.compileProject 256 source).isOk
-  time "compile-batch" 1 1 g fun source => (Thread.compile source).isOk
+  time "compile-batch" 1 1 g fun source => (B62.Stage.compile source).isOk
   let p ← demand (Rows.compileProject 256 f)
   let stage ← demand (Rows.lookup p.library "run")
-  let (_,ds) ← demand (Thread.compile g)
+  let (_,ds) ← demand (B62.Stage.compile g)
   let some d := ds.find? (·.name == "run") | throw (IO.userError "no driver")
   for n in [2,8,16,32,64,128] do
     let src := (List.range (n/2)).foldl (fun s _ => s!"Get(Put({s},A))") "E0"
     let arg := "Batch(Empty0" ++ String.join (List.replicate (n/2) ",Push(A),Pop") ++ ")"
     let tree ← demand (Rows.nodeP.run src)
-    let packet ← demand (Rows.certify stage.dom 256 (← demand (Thread.literal 256 stage.dom tree)))
-    let (state,cs) ← demand (Thread.input d arg)
+    let packet ← demand (Rows.certify stage.dom 256 (← demand (B62.Stage.literal 256 stage.dom tree)))
+    let (state,cs) ← demand (B62.Stage.input d arg)
     let reps := max 1 (64/n)
     let (result,_) ← demand (stage.call packet 65536)
     time "one-result-check" n (max 8 reps) result.val fun v =>
       (Rows.certify stage.cod 256 v).isOk
     time "library-run" n reps packet fun x => (stage.call x 65536).isOk
-    time "batch-run" n reps cs fun cmds => (Thread.run d state cmds 65536).isOk
+    time "batch-run" n reps cs fun cmds => (B62.Stage.run d state cmds 65536).isOk
     time "library-total" n reps src fun x => (Rows.invoke 256 65536 p "run" x).isOk
-    time "batch-total" n reps arg fun x => (Thread.invoke d x).isOk
+    time "batch-total" n reps arg fun x => (B62.Stage.invoke d x).isOk
 
 
 open YutaLang.Rows YutaRun.Direct

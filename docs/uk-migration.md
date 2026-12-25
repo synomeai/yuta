@@ -23,8 +23,9 @@
 | 1 | 済み。使用量の代数は `YutaUsage/`、VM の命令と値は `YutaRun/Code.lean` に分けた |
 | 2 | 済み。構文と名前解決は `YutaLang/Source.lean`、UK2 への変換は `UK2/Bridge`、照合は `UK2/Correspond` |
 | 3 | 済み。`verify`、`replay`、`exchange`、`induct`、`compare` は旧核を import しない |
-| 4 | 済み。`goals`、`draft`、`compose`、`local`、`--impl` と、状態の構文を使わない単独ファイルの `run`、`check` も UK で検査し、UK4 で実行する |
-| 5〜6 | 未着手 |
+| 4 | 済み。`goals`、`draft`、`compose`、`local`、`--impl` と、単独ファイルの `run`、`check` も UK で検査し、UK4 で実行する |
+| 5 | 作業中。専用の状態とスレッドの構文(`Batch`、`thread`)は済み。1回の操作ごとに UK で検査した呼び出しを行い、返った状態を次に渡す。`.yutap` の部品の接続と高階関数が残る |
+| 6 | 未着手 |
 
 `verify` と `run` の実行は、VM の値と核の計算が一致するという [証明](uk4.md) を使い、入力ごとの照合をしない。変換結果の照合と、呼び出しの型と使用量の検査は毎回行う。
 
@@ -56,7 +57,6 @@
 
 | 経路 | 今の流れ |
 |---|---|
-| 単独ファイルのうち、専用の状態とスレッドの構文を使うもの | `YutaLang.Thread` が `YutaLang.Rows`(旧核による検査と実行)を使う |
 | `.yutap` のプロジェクトと `build` | `YutaRun.Project`。部品の接続に `YutaLink` を使う |
 | 開いた仕様、証明を引数に取るモジュール | `YutaLang.Open`、`Lower`、`Resolve` |
 | `yuta-gen` のうち、古い探索器と実行器を使う部分 | `YutaGen/Search`、`Guided`、`Generate`、`Accounting`、`Recover`、`Probe` |
@@ -77,7 +77,6 @@
 | 不足 | 影響する経路 |
 |---|---|
 | 線形な欄と閉じた型引数以外を持つデータの変換 | 一般の型引数や、複数回使える欄を持つ `.yuta` |
-| 専用の状態とスレッドの構文(B6.2) | `Thread` を通る `run`、`check`、`build` |
 | 高階関数と、帰納型を直接受け取る入口のコード生成。UK4 が扱うのは一階の関数 | `run`、`build` |
 | 部品の接続と永続データ(`YutaLink`、`YutaRun.Persistent` に当たるもの) | `.yutap`、`build` |
 | 推論512段、型の比較96段という固定の上限 | 大きいプログラム |

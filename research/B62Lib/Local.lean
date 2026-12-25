@@ -1,10 +1,10 @@
-import YutaLang.Thread
+import research.B62.Stage
 import YutaLang.Resolve
 import research.B62.Direct
 
 namespace LocalStudy
 open YutaLang YutaRun.Direct YutaRun.Direct.Elim YutaRun.Meaning
-open YutaLang.Rows YutaLang.Thread
+open YutaLang.Rows B62.Stage
 
 -- Only the checked VM fragment crosses the two front ends.
 def extract (code : YutaRun.Code) : E YutaRun.Code := do
@@ -20,17 +20,17 @@ def fromSource (src : String) : E YutaRun.Code := do
   extract code
 
 theorem identical {c v} (h : extract c = .ok v) (f : Rows.File) :
-    Thread.compileWith f (fun _ => .ok v) = Thread.compile f := by
+    B62.Stage.compileWith f (fun _ => .ok v) = B62.Stage.compile f := by
   unfold extract at h
   simp only [bind,Except.bind,pure,Except.pure] at h
   repeat' first | split at h | contradiction
   all_goals
-    simp_all [Thread.compile,B62.Direct.sameCode]
+    simp_all [B62.Stage.compile,B62.Direct.sameCode]
 
 end LocalStudy
 
 namespace LocalStudy
-open YutaLang YutaLang.Thread YutaLang.Rows YutaRun.Direct
+open YutaLang B62.Stage YutaLang.Rows YutaRun.Direct
 open B62.Direct
 
 -- Compare the entire body before cutting the action with the specialized

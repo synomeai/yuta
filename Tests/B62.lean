@@ -1,7 +1,8 @@
-import research.B62Lib.Local
+import YutaLang.Thread
+import YutaLang.Replay
 
 namespace B62Test
-open YutaLang YutaLang.Thread B62.Direct
+open YutaLang YutaLang.Thread
 
 -- Reference model stores only logical order and head; physical slots are
 -- reconstructed solely for comparison at the public boundary.
@@ -37,18 +38,16 @@ def words (keys : List String) : Nat → List (List String)
   | n+1 => (words keys n).flatMap fun xs => keys.map (·::xs)
 
 def batch (args : List String) := "Batch(" ++ String.intercalate ", " args ++ ")"
-def driver (ds : List Driver) (retry : Bool) : E Driver := do
+def driver {p} (ds : List (Driver p)) (retry : Bool) : E (Driver p) := do
   let name := if retry then "retry" else "run"
   let some d := ds.find? (·.name == name) | throw "missing driver"
   return d
 
 def suite (f : Rows.File) : E Nat := do
-  let (_,a) ← Thread.compile f
-  let (_,b) ← Thread.compileWith f fun _ => primitive (canonical 1)
+  let ⟨_,a⟩ ← Thread.compile f
   let mut count := 0
   for retry in [false,true] do
     let d ← driver a retry
-    let p ← driver b retry
     for head in [false,true] do
       for xs in (List.range 3).flatMap (words pages) do
         let m : Model := ⟨head,xs,[]⟩
@@ -57,14 +56,9 @@ def suite (f : Rows.File) : E Nat := do
           let endState := ops.foldl (update retry) m
           let want := batch (state endState :: endState.events)
           let result ← invoke d source
-          let result' ← invokeDirect p source
-          unless result == want && result' == want do
-            throw s!"{d.name} {source}: {result} / {result'} expected {want}"
+          unless result == want do
+            throw s!"{d.name} {source}: {result} expected {want}"
           count := count+1
-  let d ← driver a true
-  unless (invoke d "Batch(Full0(A,B),Push(C))" 4).isOk &&
-      !(invoke d "Batch(Full0(A,B),Push(C))" 3).isOk do
-    throw "unexpected call budget across reaction"
   return count
 
 -- Test encodings are kept outside the language and the implementation.
@@ -88,24 +82,20 @@ def result (m : Model) : String :=
     else s!"Read({h}, {(e.drop 6).toString}") "Nil"
   s!"End({state m}, {log})"
 
-def library (f : Rows.File) (hand : Rows.File) (code : YutaRun.Code) (depth : Nat) : E Nat := do
-  let p ← Rows.compileProject 256 f
-  let (_,ds) ← Thread.compileWith hand (fun _ => .ok code)
+-- The same behaviour written as ordinary folds, without the notation.
+def library (f : Rows.File) (depth : Nat) : E Nat := do
+  let p ← UK35.Bridge.compile f
   let mut count := 0
   for retry in [false,true] do
-    let d ← driver ds retry
-    let stage ← Rows.lookup p.library d.name
+    let op ← UK4.prepare p (if retry then "retry" else "run")
     for head in [false,true] do
       for xs in (List.range 3).flatMap (words pages) do
         let m : Model := ⟨head,xs,[]⟩
         for ops in (List.range (depth+1)).flatMap (words ("-"::pages)) do
-          let source := batch (state m :: ops.map fun x => if x == "-" then "Pop" else s!"Push({x})")
           let after := ops.foldl (update retry) m
-          let standard ← invoke d source
-          let actual ← Rows.invoke 256 65536 p d.name (history m ops)
-          let sealedResult ← LocalStudy.replay d stage.cod source
-          unless sealedResult == actual && standard == batch (state after :: after.events) && actual == result after do
-            throw s!"{source}: {actual} / {sealedResult} expected {result after} / {standard}"
+          let actual ← UK4.Agreement.direct op (history m ops)
+          unless actual == result after do
+            throw s!"{history m ops}: {actual} expected {result after}"
           count := count + 1
   return count
 
@@ -116,14 +106,6 @@ def main (args : List String) : IO Unit := do
   if let ["library",n] := args then
     let g ← IO.ofExcept (YutaLang.Rows.parseRows (← IO.FS.readFile "Examples/B62Lib/History.yuta"))
     let some depth := n.toNat? | throw (IO.userError "expected depth")
-    let src ← IO.FS.readFile "Examples/B62Lib/Thread.yuta"
-    let code ← IO.ofExcept (LocalStudy.fromSource src)
-    let bad := YutaRun.Code.pair (.lam false (.lam false (.lam false (.lam true
-      (.lam true (.split (.slot 1) (.split (.app (.slot 2) (.slot 1))
-        (.pair (.slot 1) (.pair (.slot 2) (.slot 0)))))))))) .absent
-    if (LocalStudy.extract bad).isOk || (LocalStudy.extract code).isOk ||
-        (LocalStudy.fromSource (src.replace "{ proof }" "{ s }")).isOk then
-      throw (IO.userError "invalid frame, ABI or proof accepted")
-    IO.println s!"{← IO.ofExcept (B62Test.library g f code depth)} histories checked against library and certified replay"
+    IO.println s!"{← IO.ofExcept (B62Test.library g depth)} histories checked against library"
     return
-  IO.println s!"{← IO.ofExcept (B62Test.suite f)} histories checked on both paths"
+  IO.println s!"{← IO.ofExcept (B62Test.suite f)} histories checked"

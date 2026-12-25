@@ -1,10 +1,10 @@
-import YutaLang.Thread
+import research.B62.Stage
 
 /- Direct state rule for the homogeneous linear fragment. The input state
    and reply references are explicit to allow independent negative tests.
    Every op has type S ⊸ S ⊗ R. A different S, H, R is allowed per program. -/
 namespace B62.Direct
-open YutaLang YutaLang.Thread YutaCore YutaUsage
+open YutaLang B62.Stage YutaCore YutaUsage
 
 structure Wiring where
   sources : List Nat
@@ -80,7 +80,7 @@ theorem allLengths (step : S → C → S × Sigma Payload) (s : S) (xs : List C)
 end B62.Direct
 
 namespace B62.Direct
-open YutaLang YutaLang.Thread
+open YutaLang B62.Stage
 
 -- Alternative primitive: constructor-indexed slots instead of the VM stack.
 -- Both candidates share the boundary checker and atomic operation. This

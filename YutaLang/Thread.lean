@@ -1,43 +1,13 @@
-import YutaLang.Certified
 import YutaLang.Execute
 
-/- Thread a single linear state through an input sequence. Batch is a
-   boundary view over a checked stage, not a new kernel type constructor. -/
+/- Thread a single linear state through an input sequence. Batch is notation
+   for the boundary. Every operation is one checked call of an exported
+   function, and the state it returns is the input of the next call. -/
 namespace YutaLang.Thread
-open Rows YutaCore YutaUsage YutaRun.Direct YutaRun.Direct.Elim
+open Rows YutaRun.Direct
+open UK25 (View)
 open Std.Internal.Parsec Std.Internal.Parsec.String
 
-namespace Frame
-def lin := Mode.pass .linear
-def pair (s r : Term n) : Term n := .sigma lin lin s (wk r)
--- S H R, acc : S ⊗ H, action : S ⊸ S ⊗ R
-def ctx : Ctx 5 :=
-  .bind (.bind (.bind (.bind (.bind .nil .index (.univ 0)) .index (.univ 0))
-    .index (.univ 0)) lin (pair (.var 2) (.var 1))) lin
-    (.pi .once lin (.var 3) (pair (.var 4) (.var 2)))
-def out : Term 5 := pair (.var 4) (pair (.var 2) (.var 3))
-
-def expand (state : Term 7) (reply history : Term 9) : Term 5 :=
-  .split (.var 1) (wk out)
-    (.split (.app (.var 2) state) (wk (wk (wk out)))
-      (.pack (wk (wk (wk (wk out)))) (.var 1)
-        (.pack (pair (.var 6) (.var 7)) reply history)))
-
-def term := expand (.var 1) (.var 0) (.var 2)
-def compile (t : Term 5) : E YutaRun.Code := do
-  let p ← (YutaKernel.check 2 ⟨ctx,out⟩ t).mapError reprStr
-  let some code := YutaRun.emit p.val | throw "thread has no execution plan"
-  return code
-
--- Only the application crosses the checked Stage boundary. Evaluate the
--- continuation using precisely the slots of the emitted split.
-def tailCode (c : YutaRun.Code) : E YutaRun.Code := do
-  let .split (.slot 1) (.split (.app (.slot 2) (.slot 1)) k) := c
-    | throw "invalid linear call boundary"
-  return k
-end Frame
-
-abbrev V := YutaRun.Value
 def tagOf (k : Key) (name : String) : E (Tag k.root.decl) := do
   let n := k.root.ctors.idxOf name
   if h : n < k.root.decl.shape.rows.length then return ⟨n,h⟩
@@ -48,10 +18,11 @@ def tailFields (k : Key) (j : Tag k.root.decl) (state : Key) : E (List Key) := d
   unless s == state do throw s!"expected state {state.label}, got {s.label}"
   return rest
 
-def shape (op : Stage) : E Key := do
-  let some first := op.dom.root.ctors.head? | throw "empty request type"
-  let s::_ ← op.dom.fields (← tagOf op.dom first) | throw "missing state field"
-  for k in [op.dom,op.cod] do
+-- The first field of every request and every response is the state.
+def shape (dom cod : Key) : E Key := do
+  let some first := dom.root.ctors.head? | throw "empty request type"
+  let s::_ ← dom.fields (← tagOf dom first) | throw "missing state field"
+  for k in [dom,cod] do
     if k.root.envelope.isNone then throw s!"{k.label}: expected closed constructor rows"
     for c in k.root.ctors do
       let _ ← tailFields k (← tagOf k c) s
@@ -75,11 +46,11 @@ theorem usesAll_perm {xs : List Nat} {n : Nat} (h : usesAll xs n = true) :
   rw [← e]
   exact (List.mergeSort_perm _ _).symm
 
-def reaction (op : Stage) (s : Key) (rule : Node) : E Reaction := do
+def reaction (dom cod s : Key) (rule : Node) : E Reaction := do
   let .call "on" (.call trigger params :: body) := rule
     | throw "expected on(Reply(fields), Commands...)"
   if body.isEmpty then throw "empty reaction"
-  let fields ← tailFields op.cod (← tagOf op.cod trigger) s
+  let fields ← tailFields cod (← tagOf cod trigger) s
   unless params.length == fields.length do throw "wrong response arity"
   let names ← params.mapM fun
     | .call x [] => pure x
@@ -89,7 +60,7 @@ def reaction (op : Stage) (s : Key) (rule : Node) : E Reaction := do
   let mut actions := []
   for cmd in body do
     let .call name args := cmd
-    let types ← tailFields op.dom (← tagOf op.dom name) s
+    let types ← tailFields dom (← tagOf dom name) s
     unless types.length == args.length do throw s!"{name}: wrong request arity"
     let mut slots := []
     for (a,t) in args.zip types do
@@ -103,183 +74,142 @@ def reaction (op : Stage) (s : Key) (rule : Node) : E Reaction := do
     throw "each response field must be transferred exactly once"
   return ⟨trigger,actions.reverse⟩
 
-structure Driver where
+structure Driver (p : UK35.Bridge.Project) where
   name : String
-  op : Stage
+  op : UK4.Program p
   state : Key
   rules : List Reaction
-  code : YutaRun.Code
 
-def prepare (p : Project) (sig : Signature) (d : Definition) (code : YutaRun.Code) :
-    E Driver := do
+namespace Driver
+variable {p : UK35.Bridge.Project}
+def dom (d : Driver p) := d.op.op.input
+def cod (d : Driver p) := d.op.op.output
+end Driver
+
+def prepare (p : UK35.Bridge.Project) (sig : Signature) (d : Definition) : E (Driver p) := do
   let .calls (.call "thread" (.call x [] :: .call fn [] :: rules)) := d.body
     | throw "expected thread(input, operation, ...)"
   unless x == d.arg && x != fn do throw "ambiguous or missing thread input"
-  let op ← lookup p.library fn
+  let op ← UK4.prepare p fn
+  let (dom,cod) := (op.op.input,op.op.output)
   let .call "Batch" [a] := sig.input | throw "expected Batch(Request)"
   let .call "Batch" [b] := sig.output | throw "expected Batch(Result)"
-  unless (← key op.dom.owner p.families a) == op.dom &&
-      (← key op.cod.owner p.families b) == op.cod do throw "incompatible batch signature"
-  let s ← shape op
-  let rs ← rules.mapM (reaction op s)
+  unless (← key dom.owner p.source.families a) == dom &&
+      (← key cod.owner p.source.families b) == cod do throw "incompatible batch signature"
+  let s ← shape dom cod
+  let rs ← rules.mapM (reaction dom cod s)
   unique "reaction" (rs.map (·.trigger))
-  if !rs.isEmpty && op.cod.root.ctors.contains "Handled" then
+  if !rs.isEmpty && cod.root.ctors.contains "Handled" then
     throw "Handled is reserved for transferred responses"
-  return ⟨sig.fn,op,s,rs,code⟩
-
--- Inputs are checked against their exact field keys, before any action runs.
--- Ordinary recursive inputs retain a proof for each child. Payloads cross
--- their own declaration boundary. Closed sums still use the existing checker.
-def literalPlain (budget : Nat) : Nat → (k : Key) → Node → E (Seal k budget)
-  | 0,_,_ => throw "batch field depth exceeded"
-  | n+1,k,.call name xs => do
-    if k.root.envelope.isSome then throw "expected plain family"
-    let j ← tagOf k name
-    let fs := row k.root.decl j
-    unless fs.length == xs.length do throw s!"{name}: wrong arity"
-    let fields ← (fs.zip xs).mapM fun (role,x) => do
-      match role with
-      | .child => return Piece.child (← literalPlain budget n k x)
-      | .param =>
-        let some a := k.arg | throw "missing type argument"
-        return Piece.param (← literalPlain budget n ⟨k.owner,a,none⟩ x).val
-    enclose j fields
-
-def literal : Nat → Key → Node → E V
-  | 0,_,_ => throw "batch field depth exceeded"
-  | n+1,k,.call name xs => do
-    if h : k.root.envelope = none then
-      let s ← literalPlain 256 (n+1) k (.call name xs)
-      return (← s.packet h).val
-    let j ← tagOf k name
-    let ts ← k.fields j
-    unless ts.length == xs.length do throw s!"{name}: wrong arity"
-    let vs ← (ts.zip xs).mapM fun (t,x) => literal n t x
-    return (← certify k 256 (node k.root.decl j vs)).val
+  return ⟨sig.fn,op,s,rs⟩
 
 structure Request where
   name : String
-  args : List V
+  args : List UK2.Expr
 
-def input (d : Driver) (src : String) : E (V × List Request) := do
+-- Inputs are checked against their exact field keys, before any action runs.
+def input {p} (d : Driver p) (src : String) : E (UK2.Expr × List Request) := do
   let .call "Batch" (initial :: xs) ← (ws *> nodeP <* eof).run src
     | throw "expected Batch(initial, operations...)"
-  let s ← literal 256 d.state initial
+  let tree := UK35.Pipeline.encode [] 256
+  let s ← tree d.state initial
   let cmds ← xs.mapM fun (.call name args) => do
-    let ts ← tailFields d.op.dom (← tagOf d.op.dom name) d.state
+    let ts ← tailFields d.dom (← tagOf d.dom name) d.state
     unless ts.length == args.length do throw s!"{name}: wrong arity"
-    return Request.mk name (← (ts.zip args).mapM fun (t,x) => literal 256 t x)
+    return Request.mk name (← (ts.zip args).mapM fun (t,x) => tree t x)
   return (s,cmds)
 
--- Keep the checker's witness for the exact response layout. The proof
--- retains no reference to the state in the emitted history.
-structure Reply (k : Key) where
+-- The source syntax has only live fields, so a result is again a term. The
+-- next call checks its type, a missing field could not pass unnoticed.
+def quote : View → E UK2.Expr
+  | .node k j xs => return .intro k j (← xs.mapM quote)
+  | .pair _ => throw "expected constructor"
+
+-- A reply carries only its payload, never the state. It keeps the call that
+-- produced it, whose result `UK4.Agreement.executeDenotes` relates to UK.
+structure Reply {p} (d : Driver p) (fuel : Nat) where
   name : String
-  args : List V
-  typed : ∃ (j : Tag k.root.decl) (s : V),
-    k.root.ctors[j.val]? = some name ∧ k.Valid (node k.root.decl j (s::args))
+  tag : Tag d.cod.root.decl
+  args : List View
+  call : ∃ x s, d.op.execute x fuel = .ok (.node d.cod.label tag.val (s::args))
 
-def step (d : Driver) (s : V) (c : Request) : Execution (V × Reply d.op.cod) := do
-  let j ← tagOf d.op.dom c.name
-  let x ← certify d.op.dom 256 (node d.op.dom.root.decl j (s::c.args))
-  let y ← d.op.call x
-  match e : unpack d.op.cod.root.decl y.val with
+def step {p} (d : Driver p) (fuel : Nat) (s : UK2.Expr) (c : Request) :
+    E (UK2.Expr × Reply d fuel) := do
+  let j ← tagOf d.dom c.name
+  let x := UK2.Expr.intro d.dom.label j.val (s::c.args)
+  match e : d.op.execute x fuel with
   | .error err => throw err
-  | .ok (_,[]) => throw "missing successor"
-  | .ok (i,t::args) =>
-    match f : d.op.cod.root.ctors[i.val]? with
-    | none => throw "missing response tag"
-    | some name =>
-      return (t,⟨name,args,i,t,f,by rw [← (unpack_sound e).1]; exact y.property⟩)
+  | .ok (.node k i (t::args)) =>
+    if h : k = d.cod.label ∧ i < d.cod.root.decl.shape.rows.length then
+      let some name := d.cod.root.ctors[i]? | throw "missing response tag"
+      return (← quote t,⟨name,⟨i,h.2⟩,args,x,t,by rw [e]; simp only [h.1]⟩)
+    throw "wrong result family"
+  | .ok _ => throw "missing successor"
 
-def follow {k : Key} (r : Reaction) (y : Reply k) : E (List Request) :=
+def follow (r : Reaction) (args : List View) : E (List Request) :=
   r.actions.mapM fun a => do
     let args ← a.slots.mapM fun i => do
-      let some x := y.args[i]? | throw "missing payload"
-      return x
+      let some x := args[i]? | throw "missing payload"
+      quote x
     return ⟨a.name,args⟩
 
--- A reply carries only its payload. The state is never stored in the log.
--- The tag selects the dependent layout; a handled reply leaves a tag only.
-structure Mark where
-  name : String
-  moved : Bool
+-- A handled reply leaves its tag only. Its payload went into new requests.
+inductive Entry {p} (d : Driver p) (fuel : Nat) where
+  | reply (r : Reply d fuel)
+  | handled (name : String)
 
-structure Acc where
-  state : V
-  history : V
-  marks : List Mark
-
-def keep (code : YutaRun.Code) (t h : V) (ms : List Mark) (m : Mark)
-    (payload : List V) : E Acc := do
-  let r := payload.foldr YutaRun.Value.pair (.atom .request 0)
-  let .pair s log ← YutaRun.eval 16 [r,t,h] code | throw "invalid frame result"
-  return ⟨s,log,m::ms⟩
-
-def run (d : Driver) (s : V) (xs : List Request) : Execution Acc := do
-  let mut a : Acc := ⟨s,.atom .left 0,[]⟩
+-- Newest entry first.
+def run {p} (d : Driver p) (fuel : Nat) (s : UK2.Expr) (xs : List Request) :
+    E (UK2.Expr × List (Entry d fuel)) := do
+  let mut state := s
+  let mut log := []
   for c in xs do
-    let (t,y) ← step d a.state c
-    if let some rule := d.rules.find? (·.trigger == y.name) then
-      let pending ← follow rule y
-      a ← keep d.code t a.history a.marks ⟨y.name,true⟩ []
-      for cmd in pending do
-        let (u,z) ← step d a.state cmd
-        a ← keep d.code u a.history a.marks ⟨z.name,false⟩ z.args
-    else
-      a ← keep d.code t a.history a.marks ⟨y.name,false⟩ y.args
-  return a
+    let (t,y) ← step d fuel state c
+    state := t
+    let some rule := d.rules.find? (·.trigger == y.name) | log := .reply y :: log; continue
+    log := .handled y.name :: log
+    for cmd in ← follow rule y.args do
+      let (u,z) ← step d fuel state cmd
+      state := u
+      log := .reply z :: log
+  return (state,log)
 
-def render (d : Driver) (a : Acc) : E String := do
-  let mut h := a.history
-  let mut replies := []
-  for m in a.marks do
-    let .pair r tail := h | throw "empty history"
-    h := tail
-    if m.moved then
-      replies := ("Handled(" ++ m.name ++ ")") :: replies
-    else
-      let ts ← tailFields d.op.cod (← tagOf d.op.cod m.name) d.state
-      let mut v := r
-      let mut args := []
-      for k in ts do
-        let .pair x rest := v | throw "missing response field"
-        args := (← display 256 k x)::args
-        v := rest
-      let .atom .request 0 := v | throw "unexpected response field"
-      let suffix := if args.isEmpty then "" else "(" ++ String.intercalate ", " args.reverse ++ ")"
-      replies := (m.name ++ suffix)::replies
-  let .atom .left 0 := h | throw "extra history"
-  return "Batch(" ++ String.intercalate ", " ((← display 256 d.state a.state)::replies) ++ ")"
+def Entry.render {p} {d : Driver p} {fuel : Nat} : Entry d fuel → E String
+  | .handled name => return s!"Handled({name})"
+  | .reply r => do
+    let ts ← tailFields d.cod r.tag d.state
+    unless ts.length == r.args.length do throw "unexpected response field"
+    if ts.isEmpty then return r.name
+    let args ← (ts.zip r.args).mapM fun (t,x) => UK4.render 256 t x
+    return r.name ++ "(" ++ String.intercalate ", " args ++ ")"
 
-def invoke (d : Driver) (arg : String) (budget := 65536) : E String := do
+-- `fuel` bounds each call. The number of calls is fixed by the input.
+def invoke {p} (d : Driver p) (arg : String) (fuel := 2048) : E String := do
   let (s,xs) ← input d arg
-  let (a,_) ← run d s xs budget
-  render d a
+  let (t,log) ← run d fuel s xs
+  let final ← UK4.render 256 d.state (← UK25.payload p.env 256 t)
+  return "Batch(" ++ String.intercalate ", " (final :: (← log.reverse.mapM Entry.render)) ++ ")"
 
 def lifted (f : Rows.File) (sig : Signature) : Bool :=
   !f.types.any (·.name == "Batch") && match sig.input with
     | .call "Batch" _ => true
     | _ => false
 
-def compileWith (f : Rows.File) (frameCode : Unit → E YutaRun.Code) : E (Rows.Project × List Driver) := do
+def compile (f : Rows.File) : E ((p : UK35.Bridge.Project) × List (Driver p)) := do
   let (ss,normal) := f.signatures.partition (lifted f)
   let _ ← Rows.declarations f
   let names := ss.map (·.fn)
   let (batch,ds) := f.definitions.partition fun d => names.contains d.fn
-  let p ← compileProject 256 {f with signatures := normal, definitions := ds}
-  let code ← Frame.tailCode (← frameCode ())
+  let p ← UK35.Bridge.compile {f with signatures := normal, definitions := ds}
   let drivers ← ss.mapM fun sig => do
     let some d := batch.find? (·.fn == sig.fn) | throw s!"missing {sig.fn}"
-    prepare p sig d code
-  return (p,drivers)
-
-def compile (f : Rows.File) := compileWith f (fun _ => Frame.compile Frame.term)
+    prepare p sig d
+  return ⟨p,drivers⟩
 
 def process (cmd : String) (f : Rows.File) (args : List String)
     (selected : Option String := none) : E String := do
   unless f.signatures.any (lifted f) do return ← Execute.process cmd f args selected
-  let (p,ds) ← compile f
+  let ⟨p,ds⟩ ← compile f
   if let some e := selected then
     unless f.exports.contains e do throw s!"unknown entry {e}"
   match cmd,args with
@@ -294,7 +224,7 @@ def process (cmd : String) (f : Rows.File) (args : List String)
         pure (d.name,x)
       | _,_ => throw "expected [entry] Batch(initial, operations...)"
     if let some d := ds.find? (·.name == name) then invoke d arg
-    else Rows.invoke 256 65536 p name arg
+    else UK4.Agreement.direct (← UK4.prepare p name) arg
   | _,_ => throw "expected check, build or run"
 
 end YutaLang.Thread

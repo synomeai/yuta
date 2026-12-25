@@ -434,7 +434,7 @@ roots = ["research.ST.Context","research.ST.Interaction","research.ST.Trials","r
 
 [[lean_lib]]
 name = "ThreadReview"
-roots = ["research.B62.Direct"]
+roots = ["research.B62.Stage", "research.B62.Direct"]
 
 [[lean_exe]]
 name = "threadbench"
