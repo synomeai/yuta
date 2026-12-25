@@ -45,11 +45,12 @@ def reachable(entry):
 legacy = "lp_yuta_UK2_Env_audit"
 if legacy not in reachable("accept"):
     raise RuntimeError("control failed to detect the previous audit")
-for entry in ("audit", "accepts", "addFamily", "addGlobal", "checkIn"):
+for entry in ("nf", "normalizeIn", "normalizeTyped", "audit", "accepts", "addFamily", "addGlobal", "checkIn"):
     names = reachable(entry)
     bad = [n for n in names if n not in literals and re.match(
-        r"lp_yuta_UK2_(Env_(audit|extend|rebuild)|limit|infer|compute|norm|same|registerFamily)(?:$|_)", n
+        r"lp_yuta_UK2_(Env_(audit|extend|rebuild)|limit|infer|computeAt|compute|Val_(eval|dispatch|readback)|norm|same|registerFamily)(?:$|_)", n
     ) or "1099511627776" in bodies.get(n, "")]
-    if bad or "lp_yuta_UK2_computeAt" not in names:
-        raise RuntimeError(f"inspect {entry}: forbidden calls {bad}, or missing computeAt")
-    print(f"{entry}: computeAt reachable, no fixed-bound call found")
+    bad += [n for n in names if re.match(r"lp_yuta_M1_(Total_seek|Direct_(test|old))(?:$|_)", n)]
+    if bad or not any("M1_Direct_solve" in n for n in names):
+        raise RuntimeError(f"inspect {entry}: forbidden calls {bad}, or missing Direct.solve")
+    print(f"{entry}: Direct.solve reachable, no legacy evaluator or retry")

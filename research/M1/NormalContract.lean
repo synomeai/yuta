@@ -1,0 +1,79 @@
+import research.M1.Audit
+import research.UK3.RunAgrees
+
+namespace M1.Total
+open UK2 UK3
+
+theorem replacementPreserves {α : Sort _} (client : Normalizer → α) (a b : Normalizer) :
+    client a = client b := congrArg client (interchangeable a b)
+
+/-- Changing the certified implementation cannot change the conversion test. -/
+theorem replaceComparison (alg : Normalizer) {t u} (x : SN t) (y : SN u) :
+    ((alg t x).val == (alg u y).val) = true ↔ Converts t u := by
+  rw [interchangeable alg certified]
+  exact exactConversion x y
+
+-- Same term and environment. The machine only shows the runtime projection.
+theorem machineProjection {d : Env} {t x a b l} (sn : SN t)
+    (run : Surface.Machine.load d t = .ok x) (showed : Surface.Machine.view d x = .ok a)
+    (proj : UK25.payload d l (nf t sn) = .ok b) : a = b := by
+  obtain ⟨_,e⟩ := computed sn
+  exact Surface.Machine.agrees run showed e proj
+
+-- Even a closed accepted universe is absent at runtime.
+theorem cannotShowAll :
+    accepts {} ⟨[],.univ 1⟩ (.univ 0) = true ∧
+    ¬ ∃ x a, Surface.Machine.load {} (.univ 0) = .ok x ∧
+      Surface.Machine.view {} x = .ok a := by
+  constructor
+  · apply (accepts_iff ..).mpr
+    exact ⟨builtEmpty,.nil,⟨_,.univ⟩,.univ,trivial,⟨UK3.zero,by rw [Allow]; rfl⟩,
+      UK3.zero,by rw [Allow]; rfl,fun i => Fin.elim0 i⟩
+  · rintro ⟨x,a,h,k⟩
+    have e : Surface.Machine.load {} (.univ 0) = .ok .absent := rfl
+    cases Except.ok.inj (h.symm.trans e)
+    contradiction
+
+namespace Raw
+open UK3.Discarded
+
+theorem dupNormal : Irreducible dup := by
+  intro u r
+  cases r with
+  | lamL a => cases a
+  | lamR b => cases b with
+    | appL a => cases a
+    | appR a => cases a
+
+theorem onlyLoop {u} (r : Red omega u) : u = omega := by
+  cases r with
+  | beta => simp [omega,dup,UK2.subst,mapVars,lift]
+  | appL a | appR a => exact (dupNormal _ a).elim
+
+theorem stuck {u} (s : Star omega u) : u = omega := by
+  suffices ∀ t v, Reds t v → t = omega → v = omega from this _ _ s.reds rfl
+  intro t v r
+  induction r with
+  | refl => exact id
+  | cons a _ ih => rintro rfl; exact ih (onlyLoop a)
+
+-- No *total* function producing a genuine normal form on every raw Expr.
+theorem noRaw : ¬ ∃ f : Expr → Expr, ∀ t, Normalizes t (f t) := by
+  rintro ⟨f,h⟩
+  obtain ⟨s,n⟩ := h omega
+  rw [stuck s] at n
+  exact n _ (headRed spin)
+
+-- Reachability with no distinct reduct alone is insufficient outside SN.
+theorem stableLoop : StableForm omega ∧ ¬ Irreducible omega :=
+  ⟨fun r => (stuck r).symm,fun h => h _ (headRed spin)⟩
+end Raw
+
+#print axioms uniqueNF
+#print axioms normalizeIn_iff
+#print axioms interchangeable
+#print axioms replaceComparison
+#print axioms machineProjection
+#print axioms cannotShowAll
+#print axioms Raw.noRaw
+end M1.Total
