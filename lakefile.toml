@@ -475,4 +475,5 @@ roots = ["research.M1.Direct", "research.M1.Normalize", "research.M1.Conversion"
   "research.M1.Realize", "research.M1.AdmissionTests", "research.M1.LayerTests",
   "research.M1.Foundation", "research.M1.Header", "research.M1.FamilyAudit",
   "research.M1.Audit", "research.M1.AuditTests", "research.M1.Unified", "research.M1.UnifiedTests",
-  "research.M1.Preservation", "research.M1.PreservationTests", "research.M1.NormalContract", "research.M1.DirectTests"]
+  "research.M1.Preservation", "research.M1.PreservationTests", "research.M1.NormalContract", "research.M1.DirectTests",
+  "research.M1.Batch", "research.M1.BatchTests"]

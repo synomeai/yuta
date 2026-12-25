@@ -194,29 +194,24 @@ def budgetR (frame : Ctx) (u : Uses) : Decidable (InBudget frame u) := by
   unfold InBudget
   infer_instance
 
-def permitted (ok : Ready d) (q : Request) (t : Expr) :
-    Decidable (∃ u, Allow d q.ctx true t u ∧ InBudget (resources d q.ctx) u) := by
-  exact satisfies (allowR ok q.ctx true t) (budgetR (resources d q.ctx))
+-- The context decisions can be shared across every output.
+def factorWith (ok : Ready d) (g : Ctx) (formed : Decidable (Formed d g))
+    (frame : Decidable (FrameOK d g)) (a t : Expr) : Real (Factor d g a t) := by
+  cases formed with
+  | isFalse bad => exact impossible fun _ p => bad p.1.1
+  | isTrue w =>
+    have test := (complete ok.toBasis ok.schema w t a).trans (and_iff_right w).symm
+    exact guardR (decidable_of_iff _ test) fun _ =>
+      guardR frame fun _ =>
+      guardR (existsR (allowR ok g false a)) fun _ => allowR ok g true t
+
+def factorR (ok : Ready d) (g : Ctx) :=
+  factorWith ok g (contextOK ok.toBasis ok.schema g) (frameR ok g)
 
 def decideRequest (ok : Ready d) (q : Request) (t : Expr) :
     Decidable (RequestOK d q t) := by
-  cases e : verify ok.toBasis ok.schema q.ctx t q.expected with
-  | false =>
-    apply isFalse
-    rintro ⟨f,u,j,_⟩
-    rw [(verifyComplete ok.toBasis ok.schema _ _ _).mpr ⟨f,u,j⟩] at e
-    contradiction
-  | true =>
-    obtain ⟨f,u,j⟩ := (verifyComplete ok.toBasis ok.schema _ _ _).mp e
-    cases frameR ok q.ctx with
-    | isFalse h => exact .isFalse fun p => h p.2.2.2.1
-    | isTrue frame =>
-      cases existsR (allowR ok q.ctx false q.expected) with
-      | isFalse h => exact .isFalse fun p => h p.2.2.2.2.1
-      | isTrue goal =>
-        cases permitted ok q t with
-        | isFalse h => exact .isFalse fun p => h p.2.2.2.2.2
-        | isTrue a => exact .isTrue ⟨f,u,j,frame,goal,a⟩
+  rw [request_factor]
+  exact satisfies (factorR ok q.ctx q.expected t) (budgetR (resources d q.ctx))
 
 def admitIn (ok : d.audit true = .ok ()) (q : Request) (t : Expr) :
     Decidable (Admits d q t) := by
