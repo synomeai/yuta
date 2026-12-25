@@ -88,6 +88,19 @@ theorem Upper.reusable (h : Upper g (times b.mode.weight u)) (he : b.mode.weight
   revert le
   cases (u i).get 0 <;> cases c.mode.weight.get 0 <;> decide
 
+/-- The resources that are not type-only. -/
+def Paid (frame : Ctx) (i : Nat) := ∀ b, frame[i]? = some b → b.mode.consumes = true
+
+theorem Upper.live (h : Upper g u) : Live (Paid g) u := by
+  intro i n b e
+  have k := h i b e
+  cases m : b.mode with
+  | pass => rfl
+  | index =>
+    rw [m] at k
+    revert k n
+    cases (u i).get 0 <;> decide
+
 -- At a type-only variable we need a typed image but no resource derivation.
 structure Partial (d : Env) (s : Sub) (g h : Ctx) (F : Uses → Uses) : Prop where
   typed : Maps d s g h
@@ -109,63 +122,16 @@ theorem Partial.next (sig : Signature d) (p : Partial d s g h F) (a : Binder) :
 
 theorem partialMove (sig : Signature d) {t} (j : Spends d g t u)
     (w : Partial d s g h F) (hi : Upper (resources d g) u) : Spends d h (run s t) (F u) := by
-  induction j using Spends.rec
-    (motive_2 := fun g modes xs u _ => ∀ {s h F}, Partial d s g h F → Upper (resources d g) u →
-      Actuals d h modes (xs.map (run s)) (F u))
-    (motive_3 := fun g key cs u _ => ∀ {s h F}, Partial d s g h F → Upper (resources d g) u →
-      Alternatives d h key (transformCases s cs) (F u)) generalizing s h F with
-  | @var g i b e =>
-    rw [runVar]
-    apply w.images i b e
-    have m : (resources d g)[i]? = some b := by
-      rw [resources,List.getElem?_append_left (List.getElem?_eq_some_iff.mp e).choose]; exact e
-    have k := hi i b m
-    simp only [delta,beq_self_eq_true,ite_true] at k
-    cases eq : b.mode with
-    | pass => rfl
-    | index => rw [eq] at k; contradiction
-  | global mem eq => rw [runGlobal,w.policy.globals _ _ mem]; exact .global mem eq
-  | univ => rw [runUniv,w.policy.linear.empty]; exact .univ
-  | pi => rw [runPi,w.policy.linear.empty]; exact .pi
-  | sigma => rw [runSigma,w.policy.linear.empty]; exact .sigma
-  | fam => rw [runFam,w.policy.linear.empty]; exact .fam
-  | lam _ close capture body =>
-    rw [runLam]
-    exact .lam (body (w.next sig _) (hi.bind close)) close (fun k => w.policy.capture _ (capture k))
-  | app fn view _ _ l r =>
-    rw [runApp,w.policy.linear.add]
-    have v := view.mapped s
-    rw [runPi] at v
-    exact .app (substitution sig fn w.typed) v (l w hi.left) (r w hi.right)
-  | pack view _ ih =>
-    rw [runPack]
-    have v := view.mapped s
-    rw [runSigma] at v
-    exact .pack v (ih w hi)
-  | split term view _ _ l r x body =>
-    rw [runSplit,w.policy.linear.add]
-    have v := view.mapped s
-    rw [runSigma] at v
-    exact .split (substitution sig term w.typed) v (x w hi.left)
-      (body ((w.next sig _).next sig _) ((hi.right.bind l).bind r)) l r
-  | intro f row _ args => rw [runIntro]; exact .intro f row (args w hi)
-  | elim f p b _ _ x arms =>
-    rw [runElim,w.policy.linear.add]
-    have a := arms w hi.right
-    rw [transformZip] at a
-    exact .elim f p (by simpa) (x w hi.left) a
-  | nil =>
-    rename_i _ _ _ z _
-    rw [z.policy.linear.empty]
-    exact .nil
-  | cons _ _ x xs =>
-    rename_i _ _ _ z k
-    rw [z.policy.linear.add,z.policy.linear.scale]
-    exact .cons (fun c => x c z (k.left.arg c)) (xs z k.right)
-  | empty => exact .empty
-  | branch scope _ paid _ arm rest =>
-    rename_i _ _ _ z k
-    exact .branch scope (arm z (k.arm paid)) (z.policy.linear.arms paid) (rest z k)
+  have c : Carries d d {} s g h F (Paid (resources d g)) := by
+    refine ⟨?_,w.policy.linear,w.policy.capture,?_,?_⟩
+    · simpa only [SigMap.binderUnit,List.map_id] using w.typed
+    · intro i b e n
+      exact w.images i b e (n b (by
+        rw [resources,List.getElem?_append_left (List.getElem?_eq_some_iff.mp e).choose]; exact e))
+    · intro a i mem _
+      rw [w.policy.globals _ _ mem]
+      exact .global mem rfl
+  simpa only [SigMap.actUnit,id_eq] using c.spends (Sends.unit sig) sig j (avoidsNone t) hi.live
 
 def replaceTop (x u : Uses) := plus (times (u 0) x) (tail u)
 theorem replaceLinear (x) : Linear (replaceTop x) where
@@ -181,11 +147,10 @@ theorem replaceLinear (x) : Linear (replaceTop x) where
     change (a * u 0) * x i + a * u (i+1) = a * (u 0 * x i + u (i+1))
     rw [Rig.ma,Rig.dist]
   arms := by
-    intro ms u v k i c
-    change FitsArm _ ((u 0).get c * (x i).get c + (u (i+1)).get c)
-      ((v 0).get c * (x i).get c + (v (i+1)).get c)
-    rw [Rig.mc,Rig.mc (v 0 |>.get c)]
-    exact ((k 0 c).scale _).add (k (i+1) c)
+    intro J ms u v k i c
+    have e := ((k 0 c).scale ((x i).get c)).add (k (i+1) c)
+    simp only [Rig.mc ((x i).get c)] at e
+    exact e
 
 theorem replaceInsert (x u) : replaceTop x (insert u) = u := by
   funext i; change 0 * x i + u i = _; rw [Rig.zm,Rig.za]
@@ -278,6 +243,41 @@ theorem changeTwo (sig : Signature d) {m n A B C E t} (eq : Join A B) (eq' : Joi
       | i+2 => exact .var e
   simpa only [idRun,id_eq] using spendSub sig use w
 
+/-- The bills of the arms after a step: the same slots, each using less. -/
+inductive Lighter : Bills → Bills → Prop where
+  | nil : Lighter [] []
+  | cons {ms : List Mode} {a b : Uses} {ps qs : Bills} : Within a b → Lighter ps qs →
+      Lighter ((ms,a)::ps) ((ms,b)::qs)
+
+theorem Lighter.back {ps qs} (h : Lighter ps qs) {p} (m : p ∈ ps) :
+    ∃ u, (p.1,u) ∈ qs ∧ Within p.2 u := by
+  induction h with
+  | nil => contradiction
+  | cons a _ ih =>
+    rcases List.mem_cons.mp m with rfl|m
+    · exact ⟨_,List.mem_cons_self ..,a⟩
+    · obtain ⟨u,m,w⟩ := ih m; exact ⟨u,List.mem_cons_of_mem _ m,w⟩
+theorem Lighter.forth {ps qs} (h : Lighter ps qs) {q} (m : q ∈ qs) :
+    ∃ v, (q.1,v) ∈ ps ∧ Within v q.2 := by
+  induction h with
+  | nil => contradiction
+  | cons a _ ih =>
+    rcases List.mem_cons.mp m with rfl|m
+    · exact ⟨_,List.mem_cons_self ..,a⟩
+    · obtain ⟨u,m,w⟩ := ih m; exact ⟨u,List.mem_cons_of_mem _ m,w⟩
+
+/-- A step in an arm leaves the total of the elimination as it was. -/
+theorem Lighter.bill {ps qs k} (h : Lighter ps qs) (b : Bill qs k) : Bill ps k := by
+  intro i c
+  refine ⟨fun ⟨p,m⟩ => ?_,fun one => ?_⟩
+  · obtain ⟨u,m,w⟩ := h.back m
+    exact pays w (b.pays m) i c
+  · obtain ⟨⟨q,m⟩,e⟩ := (b i c).2 one
+    obtain ⟨v,m,w⟩ := h.forth m
+    refine ⟨⟨_,m⟩,?_⟩
+    simp only at e ⊢
+    rw [(w i c).2 (by rw [e]; decide),e]
+
 def Reduced (d : Env) (g : Ctx) (t : Expr) (u : Uses) :=
   ∃ v, Spends d g t v ∧ Within v u
 
@@ -352,7 +352,7 @@ theorem parallelFrom (sc : d.scoped = true) (names : UniqueNames d.globals) {t a
     (motive_2 := fun g _ bs xs _ => ∀ {ys u}, Pars xs ys → Actuals d g (bs.map Binder.mode) xs u →
       Upper (resources d g) u → ∃ v, Actuals d g (bs.map Binder.mode) ys v ∧ Within v u)
     (motive_3 := fun g key _ cs _ => ∀ {ds u}, CasePar cs ds → Alternatives d g key cs u →
-      Upper (resources d g) u → Alternatives d g key ds u) generalizing u t' with
+      (∀ p ∈ u, Upper (resources d g) p.2) → ∃ v, Alternatives d g key ds v ∧ Lighter v u) generalizing u t' with
   | var | global | univ => cases p; exact ⟨_,use,self _⟩
   | pi => cases use; cases p; exact ⟨_,.pi,self _⟩
   | sigma => cases use; cases p; exact ⟨_,.sigma,self _⟩
@@ -421,18 +421,18 @@ theorem parallelFrom (sc : d.scoped = true) (names : UniqueNames d.globals) {t a
         exact ⟨_,.intro f tag args',h⟩
   | elim f routes arms motive subj view methods _ l r =>
     cases use with
-    | elim other _ _ val choices =>
+    | elim other _ _ val choices bill =>
       rw [f] at other; cases other
       cases p with
       | elim a b x =>
         obtain ⟨_,val',h⟩ := l x val hi.left
-        have alt := r (zipPar b _ _) choices hi.right
-        exact ⟨_,.elim f routes (b.size.symm.trans arms) val' alt,add h (self _)⟩
+        obtain ⟨_,alt,light⟩ := r (zipPar b _ _) choices fun _ m => hi.right.arm (bill.pays m)
+        exact ⟨_,.elim f routes (b.size.symm.trans arms) val' alt (light.bill bill),add h (self _)⟩
       | iota a b xs arm path _ =>
         obtain ⟨_,val',h⟩ := l (.intro xs) val hi.left
-        have alt := r (zipPar b _ _) choices hi.right
+        obtain ⟨_,alt,light⟩ := r (zipPar b _ _) choices fun _ m => hi.right.arm (bill.pays m)
         have ty := parallelType sc (.elim f routes arms motive subj view methods) (.elim a b (.intro xs))
-        obtain ⟨_,out,bound⟩ := armCosts sc ty (.elim f routes (b.size.symm.trans arms) val' alt) arm path
+        obtain ⟨_,out,bound⟩ := armCosts sc ty (.elim f routes (b.size.symm.trans arms) val' alt (light.bill bill)) arm path
         exact ⟨_,out,trans bound (add h (self _))⟩
   | nil =>
     rename_i _ _ par a _
@@ -448,15 +448,16 @@ theorem parallelFrom (sc : d.scoped = true) (names : UniqueNames d.globals) {t a
         · obtain ⟨_,v,k⟩ := head x (paid c) (upper.left.arg c)
           exact ⟨_,.cons (fun _ => v) rest',add (scale _ k) h⟩
         · exact ⟨_,.cons (fun e => False.elim (c e)) rest',add (self _) h⟩
-  | empty => rename_i _ _ par _ _; cases par; exact .empty
+  | empty => rename_i _ _ par a _; cases par; cases a; exact ⟨_,.empty,.nil⟩
   | branch _ _ _ l r =>
     rename_i _ _ par a upper
     cases par with
     | cons x xs =>
       cases a with
-      | branch scope paid bill rest =>
-        obtain ⟨_,pay',h⟩ := l x paid (upper.arm bill)
-        exact .branch scope pay' (pays h bill) (r xs rest upper)
+      | branch scope paid rest =>
+        obtain ⟨_,pay',h⟩ := l x paid (upper _ (List.mem_cons_self ..))
+        obtain ⟨_,rest',k⟩ := r xs rest fun _ m => upper _ (List.mem_cons_of_mem _ m)
+        exact ⟨_,.branch scope pay' rest',.cons h k⟩
 
 theorem parallel (ok : d.audit true = .ok ()) {t a t'} (j : Judges d g t a)
     (p : Par t t') (use : Spends d g t u) (hi : Upper (resources d g) u) :

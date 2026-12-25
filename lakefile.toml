@@ -109,6 +109,8 @@ roots = [
   "research.UK25.Payload",
   "research.UK25.Projection",
   "research.UK3.Action",
+  "research.UK3.SigMap",
+  "research.UK3.SigAction", "research.UK3.Evidence",
   "research.UK2.Compute",
   "research.UK3.Compute",
   "research.UK3.Unspent",
@@ -373,7 +375,7 @@ roots = ["Tests.NormalizerBoundary", "Tests.OneCodegen", "Tests.OneReread", "Tes
 # UK-H13: one action for substitution, holes, definitions and linking.
 [[lean_lib]]
 name = "SignatureReview"
-roots = ["research.UK3.SigMap", "research.UK3.Morphism", "research.UK3.MorphismUsage", "research.UK3.MorphismLaws", "research.UK3.MorphismUses", "research.UK3.Weaving", "research.UK3.Weave", "research.UK3.Sharing"]
+roots = ["research.UK3.Morphism", "research.UK3.MorphismUsage", "research.UK3.MorphismLaws", "research.UK3.MorphismUses", "research.UK3.Weaving", "research.UK3.Weave", "research.UK3.Sharing"]
 
 [[lean_exe]]
 name = "signature-search"
@@ -412,7 +414,7 @@ roots = ["research.M1.Direct", "research.M1.Normalize", "research.M1.Conversion"
   "research.M1.Realize", "research.M1.AdmissionTests", "research.M1.LayerTests",
   "research.M1.Foundation", "research.M1.Header", "research.M1.FamilyAudit",
   "research.M1.Audit", "research.M1.AuditTests", "research.M1.Unified", "research.M1.UnifiedTests",
-  "research.M1.Preservation", "research.M1.PreservationTests", "research.M1.NormalContract", "research.M1.DirectTests",
+  "research.M1.Preservation", "research.M1.Production", "research.M1.PreservationTests", "research.M1.NormalContract", "research.M1.DirectTests",
   "research.M1.Batch", "research.M1.BatchTests", "research.M1.Residual", "research.M1.RequirementComposition",
   "research.M1.ClientContract", "research.M1.FiniteContract", "research.M1.PolicyBoundary",
   "research.M1.Dependencies", "research.M1.Separation", "research.M1.PhaseBTests",

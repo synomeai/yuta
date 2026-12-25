@@ -1,4 +1,5 @@
 import research.UK3.Connection
+import research.UK3.SigAction
 namespace UK3
 open UK2
 
@@ -36,105 +37,178 @@ theorem localZip {key f} (h : ∀ row ∈ Family.rows f, LocalRow key row)
   intro z mem
   exact h _ (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp (List.of_mem_zip mem).1))
 
-variable {d : Env}
-theorem transport (sig : Signature d) (P : Sub → Ctx → Ctx → Prop)
-    (var : ∀ {s g h}, P s g h → Maps d s g h)
+/-- The signature half of an action `(θ,s)` from `d` to `e`. A family listed in
+`abs` is a type hole: it has no constructors in `d`, and any family with the
+same indices may fill it. The image of a global is needed in every context,
+since weakening is itself an instance of the action. -/
+structure Sends (d e : Env) (abs : String → Bool) (θ : SigMap) : Prop where
+  closed : θ.Closed
+  globals : ∀ a i, (a,i) ∈ d.globals.zipIdx → ∀ (s : Sub) h,
+    Judges e h (θ.glob a.name) (run s (θ.act a.binding.ty))
+  families : ∀ key f, family d key = .ok f → ∃ f', family e (θ.fam key) = .ok f' ∧
+    f'.indices = f.indices.map θ.act ∧
+    (if abs key then f.rows = [] else f'.rows = f.rows.map θ.row)
+
+theorem mem_zip_arm {rs : List (Row × Nat)} {p : Routes} {bs : List Expr} {z}
+    (h : z ∈ rs.zip (p.zip bs)) : z.2.2 ∈ bs := (List.of_mem_zip (List.of_mem_zip h).2).2
+
+section
+variable {d e : Env} {abs : String → Bool} {θ : SigMap}
+
+theorem Sends.unit (sig : Signature d) : Sends d d (fun _ => false) {} := by
+  refine ⟨fun _ _ => runGlobal _ _,?_,fun key f h => ⟨f,h,by simp [SigMap.actUnit],by simp [SigMap.rowUnit]⟩⟩
+  intro a i mem s h
+  rw [SigMap.actUnit,id_eq,sig.globals _ _ mem]
+  exact .global mem rfl
+
+theorem Sends.row (w : Sends d e abs θ) {key} {f : Family} {j : Nat} {r : Row}
+    (found : family d key = .ok f) (tag : f.rows[j]? = some r) :
+    ∃ f', family e (θ.fam key) = .ok f' ∧ f'.rows[j]? = some (θ.row r) := by
+  obtain ⟨f',found',_,rows⟩ := w.families key f found
+  refine ⟨f',found',?_⟩
+  split at rows
+  · simp [rows] at tag
+  · simp [rows,tag]
+
+/-- Typing is preserved by filling the globals by `θ` and the variables by `s`
+at once. Weakening, substitution, holes, definitions and linking are instances.
+`P` is the invariant of `s`: renamings first, then all typed substitutions. -/
+theorem acts (w : Sends d e abs θ) (sig : Signature e) (P : Sub → Ctx → Ctx → Prop)
+    (var : ∀ {s g h}, P s g h → Maps e s g h)
     (extend : ∀ {s g h}, P s g h → ∀ b, P (up s) (b::g) (onBinder s b::h))
-    {g t a} (j : Judges d g t a) :
-    ∀ {s h}, P s g h → Judges d h (run s t) (run s a) := by
+    {g t a} (j : Judges d g t a) (ok : avoids abs t = true) :
+    ∀ {s h}, P s (g.map θ.binder) h → Judges e h (run s (θ.act t)) (run s (θ.act a)) := by
+  have cl := w.closed
   induction j using Judges.rec
-    (motive_2 := fun g seen bs xs _ => ∀ {s h}, P s g h →
-      Inst d h (seen.map (run s)) (tel (raises s seen.length) bs) (xs.map (run s)))
-    (motive_3 := fun g key m cs _ => (∀ z ∈ cs, LocalRow key z.1.1) → ∀ {s h}, P s g h →
-      Methods d h key (run s m) (transformCases s cs)) with
-  | var found => intro s h w; rw [runVar]; exact var w _ _ found
+    (motive_2 := fun g seen bs xs _ => (∀ x ∈ xs, avoids abs x = true) →
+      ∀ {s h}, P s (g.map θ.binder) h →
+      Inst e h ((seen.map θ.act).map (run s)) (tel (raises s seen.length) (bs.map θ.binder))
+        ((xs.map θ.act).map (run s)))
+    (motive_3 := fun g key m cs _ => (∀ z ∈ cs, avoids abs z.2.2 = true) →
+      (∀ z ∈ θ.cases cs, LocalRow (θ.fam key) z.1.1) → ∀ {s h}, P s (g.map θ.binder) h →
+      Methods e h (θ.fam key) (run s (θ.act m)) (transformCases s (θ.cases cs))) with
+  | @var g i b found =>
+    intro s h p
+    rw [SigMap.act,SigMap.actLift cl,runVar]
+    exact var p i (θ.binder b) (by simp [found])
   | global mem eq =>
-    intro s h w
-    rw [runGlobal,sig.globals _ _ mem]
-    exact .global mem eq
-  | univ => intro s h w; simp only [runUniv]; exact .univ
+    intro s h p
+    subst eq
+    rw [SigMap.act,cl]
+    exact w.globals _ _ mem _ _
+  | univ => intro s h p; simp only [SigMap.act,runUniv]; exact .univ
   | pi _ _ l r =>
-    intro s h w
-    rw [runPi,runUniv]
-    simp only [runUniv] at l r
-    exact .pi (l w) (r (extend w _))
+    intro s h p
+    simp only [avoids,Bool.and_eq_true] at ok
+    simp only [SigMap.act,runUniv,runPi] at l r ⊢
+    exact .pi (l ok.1 p) (r ok.2 (extend p _))
   | sigma _ _ l r =>
-    intro s h w
-    rw [runSigma,runUniv]
-    simp only [runUniv] at l r
-    exact .sigma (l w) (r (extend w _))
+    intro s h p
+    simp only [avoids,Bool.and_eq_true] at ok
+    simp only [SigMap.act,runUniv,runSigma] at l r ⊢
+    exact .sigma (l ok.1 p) (r ok.2 (extend p _))
   | lam _ _ l r =>
-    intro s h w
-    rw [runLam,runPi]
-    simp only [runUniv] at l
-    exact .lam (l w) (r (extend w _))
+    intro s h p
+    simp only [avoids,Bool.and_eq_true] at ok
+    simp only [SigMap.act,runUniv,runLam,runPi] at l ⊢
+    exact .lam (l ok.1 p) (r ok.2 (extend p _))
   | app _ view _ l r =>
-    intro s h w
-    have v := view.mapped s
-    rw [runPi] at v
-    rw [runApp,runSub]
-    exact .app (l w) v (r w)
+    intro s h p
+    simp only [avoids,Bool.and_eq_true] at ok
+    have v := (SigMap.view cl view).mapped s
+    rw [SigMap.act,runPi] at v
+    rw [SigMap.act,SigMap.actSub cl,runApp,runSub]
+    exact .app (l ok.1 p) v (r (by simp [ok.2]) p)
   | pack _ view _ l r =>
-    intro s h w
-    have v := view.mapped s
-    rw [runSigma] at v
-    rw [runPack]
-    simp only [runUniv] at l
-    exact .pack (l w) v (r w)
-  | split _ view _ _ x m e =>
-    intro s h w
-    have v := view.mapped s
-    rw [runSigma] at v
-    rw [runSplit,runSub]
-    have body := e (extend (extend w _) _)
-    rw [runExpose] at body
-    simp only [runUniv] at m
-    exact .split (x w) v (m (extend w _)) body
-  | fam f _ r =>
-    intro s h w
-    rw [runFam,runUniv]
-    have z := r w
-    simp only [List.length_nil,raises,sig.indices _ _ f] at z
-    exact .fam f z
+    intro s h p
+    simp only [avoids,Bool.and_eq_true] at ok
+    have v := (SigMap.view cl view).mapped s
+    rw [SigMap.act,runSigma] at v
+    simp only [SigMap.act,runUniv,runPack] at l ⊢
+    exact .pack (l ok.1.1 p) v (r (by simp [ok.1.2,ok.2]) p)
+  | split _ view _ _ x m b =>
+    intro s h p
+    simp only [avoids,Bool.and_eq_true] at ok
+    have v := (SigMap.view cl view).mapped s
+    rw [SigMap.act,runSigma] at v
+    rw [SigMap.act,SigMap.actSub cl,runSplit,runSub]
+    have body := b ok.2 (extend (extend p _) _)
+    rw [SigMap.actExpose cl,runExpose] at body
+    simp only [SigMap.act,runUniv] at m
+    exact .split (x ok.1.1 p) v (m ok.1.2 (extend p _)) body
+  | @fam key f g xs found _ r =>
+    intro s h p
+    obtain ⟨f',found',ix,_⟩ := w.families _ _ found
+    have z := r (by simpa [avoids] using ok) p
+    have eq : (f.indices.map Binder.index).map θ.binder = f'.indices.map Binder.index := by
+      rw [ix]; simp [List.map_map,Function.comp_def,SigMap.binder,Binder.index]
+    simp only [List.map_nil,List.length_nil,raises,eq,sig.indices _ _ found'] at z
+    simp only [SigMap.act,runFam,runUniv]
+    exact .fam found' z
   | @intro key f j row g xs found tag args r =>
-    intro s h w
-    have loc := sig.rows _ _ found _ (List.mem_of_getElem? tag)
-    have z := r w
-    simp only [List.length_nil,raises,loc.1] at z
-    rw [runIntro,runFam]
-    have len : xs.reverse.length = row.fields.length := by simpa using instLength args
-    have eq : (row.result.map (UK2.subst xs.reverse)).map (run s) =
-        row.result.map (UK2.subst (xs.map (run s)).reverse) := by
-      rw [List.map_map]
+    intro s h p
+    obtain ⟨f',found',tag'⟩ := w.row found tag
+    have loc := sig.rows _ _ found' _ (List.mem_of_getElem? tag')
+    have z := r (by simpa [avoids] using ok) p
+    have eq : (row.fields.map (Field.binding key)).map θ.binder =
+        (θ.row row).fields.map (Field.binding (θ.fam key)) := by
+      simp [SigMap.row,List.map_map,Function.comp_def,SigMap.fieldBinding]
+    simp only [List.map_nil,List.length_nil,raises,eq,loc.1] at z
+    have len : (xs.map θ.act).reverse.length = (θ.row row).fields.length := by
+      simpa [SigMap.row] using instLength args
+    have out : (((row.result.map (UK2.subst xs.reverse)).map θ.act).map (run s)) =
+        (θ.row row).result.map (UK2.subst ((xs.map θ.act).map (run s)).reverse) := by
+      have e : (row.result.map (UK2.subst xs.reverse)).map θ.act =
+          (θ.row row).result.map (UK2.subst (xs.map θ.act).reverse) := by
+        simp [SigMap.row,List.map_map,Function.comp_def,SigMap.actSub cl,List.map_reverse]
+      rw [e,List.map_map]
       apply List.map_congr_left
       intro a ha
       rw [Function.comp_apply,runSub,len,loc.2.1 _ _ ha,List.map_reverse]
-    rw [eq]
-    exact .intro found tag z
-  | elim f p b _ _ view _ m x arms =>
-    intro s h w
-    have v := view.mapped s
-    rw [runFam] at v
-    have a := m w
-    rw [sig.motive _ _ f] at a
-    have z := arms (localZip (sig.rows _ _ f) _ _) w
-    rw [transformZip] at z
-    rw [runElim,runApps,List.map_append,List.map_cons,List.map_nil]
-    exact .elim f p (by simpa) a (x w) v z
-  | conv _ eq ih => intro s h w; exact .conv (ih w) (eq.mapped s)
+    rw [SigMap.act,SigMap.act,runIntro,runFam,out]
+    exact .intro found' tag' z
+  | @elim key f routes bs g m lv x ty ix found routes' arms _ _ view _ hm hx hs =>
+    intro s h p
+    simp only [avoids,Bool.and_eq_true,Bool.not_eq_true',List.all_map,List.all_eq_true,
+      Function.comp_apply,id_eq] at ok
+    obtain ⟨f',found',ix',rows⟩ := w.families _ _ found
+    simp only [ok.1.1.1,Bool.false_eq_true,ite_false] at rows
+    have v := (SigMap.view cl view).mapped s
+    rw [SigMap.act,runFam] at v
+    have m' := hm ok.1.1.2 p
+    rw [SigMap.onMotive ix',sig.motive _ _ found'] at m'
+    have z := hs (fun z mem => ok.1.2 _ (mem_zip_arm mem)) (by
+      rw [SigMap.casesZip,← rows]; exact localZip (sig.rows _ _ found') _ _) p
+    rw [SigMap.casesZip,← rows,transformZip] at z
+    rw [SigMap.act,SigMap.actApps,runElim,runApps]
+    simp only [List.map_append,List.map_cons,List.map_nil]
+    exact .elim found' (by simpa [rows] using routes') (by simpa [rows] using arms) m' (hx ok.2 p) v z
+  | conv _ eq ih => intro s h p; exact .conv (ih ok p) ((SigMap.converts cl eq).mapped s)
   | nil => exact .nil
   | cons _ _ head tail =>
-    rename_i s h w
-    have a := head w
-    rw [runSub] at a
-    exact .cons a (tail w)
+    rename_i ok s h p
+    have a := head (ok _ (List.mem_cons_self ..)) p
+    rw [SigMap.actSub cl,runSub,List.length_map] at a
+    exact .cons a (tail (fun x mem => ok x (List.mem_cons_of_mem _ mem)) p)
   | empty => exact .empty
-  | @branch key row bits m b g arm j rest scope _ _ head tail =>
-    rename_i loc s h w
-    obtain ⟨_,ok,eq⟩ := (loc _ (List.mem_cons_self ..)).2.2 _ _ _ scope s j
-    have a := head w
-    rw [eq] at a
-    exact .branch ok a (tail (fun x hx => loc x (List.mem_cons_of_mem _ hx)) w)
+  | branch scope _ _ head tail =>
+    rename_i ok loc s h p
+    obtain ⟨_,sc,eq⟩ := (loc _ (List.mem_cons_self ..)).2.2 _ _ _ (SigMap.onScope cl scope) s _
+    have a := head (ok _ (List.mem_cons_self ..)) p
+    rw [SigMap.onExpected cl,eq] at a
+    exact .branch sc a (tail (fun x mem => ok x (List.mem_cons_of_mem _ mem))
+      (fun x hx => loc x (List.mem_cons_of_mem _ hx)) p)
+end
+
+variable {d : Env}
+/-- The identity on signatures: renamings and substitutions. -/
+theorem transport (sig : Signature d) (P : Sub → Ctx → Ctx → Prop)
+    (var : ∀ {s g h}, P s g h → Maps d s g h)
+    (extend : ∀ {s g h}, P s g h → ∀ b, P (up s) (b::g) (onBinder s b::h))
+    {g t a} (j : Judges d g t a) {s h} (p : P s g h) : Judges d h (run s t) (run s a) := by
+  have k := acts (Sends.unit sig) sig P var extend j (avoidsNone t) (s := s) (h := h)
+  simp only [SigMap.actUnit,SigMap.binderUnit,List.map_id,id_eq] at k
+  exact k p
 
 def Ren (s : Sub) (g h : Ctx) :=
   ∀ i b, g[i]? = some b → ∃ j c, h[j]? = some c ∧ s i = .var j ∧
@@ -187,6 +261,24 @@ theorem mapsNext (sig : Signature d) {s g h} (w : Maps d s g h) (a : Binder) :
 theorem substitution (sig : Signature d) {s g h t a} (j : Judges d g t a)
     (w : Maps d s g h) : Judges d h (run s t) (run s a) :=
   transport sig (Maps d) (fun r => r) (mapsNext sig) j w
+
+/-- Both halves of the action at once. -/
+theorem Sends.at {e : Env} {abs : String → Bool} {θ : SigMap} (w : Sends d e abs θ) (sig : Signature e)
+    {s g h t a} (j : Judges d g t a) (ok : avoids abs t = true) (m : Maps e s (g.map θ.binder) h) :
+    Judges e h (run s (θ.act t)) (run s (θ.act a)) :=
+  acts w sig (Maps e) (fun r => r) (mapsNext sig) j ok m
+
+theorem idRun : run Expr.var = id := by
+  have h : Expr.var = plug [] := by funext i; simp [plug]
+  rw [h,runPlug,runEmpty]
+
+/-- Only the globals are filled. -/
+theorem Sends.typed {e : Env} {abs : String → Bool} {θ : SigMap} (w : Sends d e abs θ) (sig : Signature e)
+    {g t a} (j : Judges d g t a) (ok : avoids abs t = true) :
+    Judges e (g.map θ.binder) (θ.act t) (θ.act a) := by
+  have m : Maps e Expr.var (g.map θ.binder) (g.map θ.binder) := by
+    intro i b f; rw [idRun]; exact .var f
+  simpa only [idRun,id_eq] using w.at sig j ok m
 
 #print axioms substitution
 end UK3

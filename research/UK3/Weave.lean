@@ -177,7 +177,7 @@ theorem Placed.body {free abs es θ a} (w : Placed d e abs es θ) (sig : Signatu
 
 theorem placeCons (φ : String → String) (ds : Delta.Table) (key : String) (x : Expr) :
     place φ ((key,x)::ds) = ⟨(place φ ds).fam,fun k => if k = key then x else (place φ ds).glob k⟩ := by
-  have h := tableCons ds key x
+  have h := SigMap.tableCons ds key x
   have g := congrArg SigMap.glob h
   exact congrArg (SigMap.mk φ) g
 

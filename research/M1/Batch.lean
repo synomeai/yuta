@@ -142,11 +142,10 @@ def checkNamed (d : Env) (g : Ctx) (goals answers : Slots) : Bool :=
 theorem checkNamed_iff {xs ys} : checkNamed d g xs ys = true ↔ NamedBatchOK d g xs ys := by
   simp only [checkNamed,NamedBatchOK,Bool.and_eq_true,decide_eq_true_eq,checkBatch_iff,and_assoc]
 
--- Unchanged siblings may be outside Core.
 inductive OutputSteps : List Expr → List Expr → Prop where
   | nil : OutputSteps [] []
   | keep : OutputSteps xs ys → OutputSteps (t::xs) (t::ys)
-  | step : Core t → Star t r → OutputSteps xs ys → OutputSteps (t::xs) (r::ys)
+  | step : Star t r → OutputSteps xs ys → OutputSteps (t::xs) (r::ys)
 
 theorem Factors.reduce {rs extra} (v : Built d) (p : Factors d g as ts u)
     (s : OutputSteps ts rs) (b : InBudget (resources d g) (plus u extra)) :
@@ -160,10 +159,10 @@ theorem Factors.reduce {rs extra} (v : Built d) (p : Factors d g as ts u)
     | keep more =>
       obtain ⟨_,q,k⟩ := ih more rest
       exact ⟨_,.cons head q,Usage.add (Usage.self _) k⟩
-    | step c red more =>
+    | step red more =>
       obtain ⟨f,ty,j,frame,goal,paid⟩ := head
       rw [plusAssoc] at b
-      obtain ⟨_,z,h,_⟩ := contextualReduction v f c (fuse j paid) b red
+      obtain ⟨_,z,h,_⟩ := contextualReduction v f (fuse j paid) b red
       obtain ⟨_,q,k⟩ := ih more rest
       exact ⟨_,.cons ⟨f,ty,z.project.1,frame,goal,z.project.2⟩ q,
         Usage.add (within_iff_clients.mpr h) k⟩

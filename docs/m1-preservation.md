@@ -38,12 +38,14 @@ Pays 自体が既存の資源規則を含む。三つの等級や二つのチャ
 
 ## [N6](m1-unified.md) からの進展
 
-- allAccounts は全構文で、周囲と合わせて予算に収まる項の任意の有限 Star 簡約について、同じ型と Spends の証拠、以前の全資源試験と全加算予算の保存を与える。部分項だけで全予算を使い切る前提は要らない。
-- Core は変数、宇宙、Π、Σ 型、ラムダ、適用に閉じた範囲。すべてのモードを許す。Permit は共有可能な形への Join を保持し、正規化後に MayShare を復元する。Clean はこれを各束縛に求める。
-- この範囲で contextualReduction は同じ主張を Unified に強化する。readmission は受理された項が同じ要求で再受理されることを証明する。大域参照、対の構築と分解、帰納型関連の構文についての再受理は未証明。
-- unifiedSubstitution は Built、置換先の Formed、Assignment、全置換像の Clean を仮定して使用量 F(u) での Unified を与える。置換先の予算には別途 Safe または個別の予算証明が要る。
+- `account_iff`: `Built` な環境と形成された文脈では、`∃ u, Unified d g t a u ∧ InBudget u` と、`Evident t ∧ ∃ u, Account d g t a u` は同値。統合判断は、型、`Spends`、予算、共有の印に分けて運べる。
+- `readmission`: 受理された項の任意の有限簡約は、同じ要求で受理される。全構文で成り立つ。以前は変数、宇宙、Π、Σ 型、ラムダ、適用に限っていた。
+- 広げられた理由は、除去の合計の規則を `Bill` に締めたことにある。以前の `Pays` だけの規則では、枝が全部再帰するときに使わない変数へ1回の使用を課せた(`paysLoose`)。検査器の合計は `Bill` を満たす最小のもの(`chargeLeast`)なので、簡約後の `Spends` から検査器の計算へ戻れる。検査器の計算式 `charge` は変えていない。
+- `unifiedSubstitution`: `Assignment` と、置換する項の共有の印から、使用量 `z`、`Within z (F u)` の統合判断を得る。予算は別に要る。
+- `RequestOK.fill`: 穴を残して受理された要求は、穴を埋めた後も受理される。隠した型を中身に替えると共有できなくなる場合があるので、印を保つ条件 `Marks` が要る(反例 `marksNeeded`)。
+- `production`: 本番の検査器が通した要求は `accepts` も通す([Production.lean](../research/M1/Production.lean))。
 
 [PreservationTests.lean](../research/M1/PreservationTests.lean) の captureGap は外側の予算を外した Unified の β 保存を反証する。再利用可能な仮引数を複数回呼べる関数に捕捉させ、線形変数を渡すと簡約後に捕捉条件を破る。元の項は予算違反であり、受理からの反例ではない。
 substitutionGap は Assignment と Safe だけで Unified が保存されるという主張を反証する。使用量ゼロの型の内部に根拠のない再利用を置ける。
 
-再検査は `bash Tools/verify-total.sh`。本番の判定規則は変更していない。
+本番の判定規則は変更していない。

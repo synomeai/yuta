@@ -11,10 +11,6 @@ variable {d e f : Env} {θ η : SigMap}
 
 /-! Morphisms and substitutions compose -/
 
-theorem SigMap.actId (t : Expr) : SigMap.act {} t = t := by
-  induction t using Expr.rec (motive_2 := fun xs => xs.map (SigMap.act {}) = xs) <;>
-    simp_all [SigMap.act]
-
 theorem SigMap.actComp (η θ : SigMap) (t : Expr) : (η.comp θ).act t = η.act (θ.act t) := by
   induction t using Expr.rec
     (motive_2 := fun xs => xs.map (η.comp θ).act = (xs.map θ.act).map η.act) with

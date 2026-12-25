@@ -12,10 +12,6 @@ structure Wire (d : Env) (g h : Ctx) where
 
 variable {d : Env} {g h k l : Ctx}
 
-theorem runId : run Expr.var = id := by
-  have e : Expr.var = plug [] := by funext i; simp [plug]
-  rw [e, runPlug, runEmpty]
-
 def unit (d : Env) (g : Ctx) : Wire d g g where
   sub := Expr.var
   cost := id
@@ -23,7 +19,7 @@ def unit (d : Env) (g : Ctx) : Wire d g g where
     refine ⟨?_,⟨⟨rfl,fun _ _ => rfl,fun _ _ => rfl,fun p => p⟩,
       fun _ _ _ => rfl,fun _ c => c⟩,fun _ _ e => .var e⟩
     intro i b e
-    rw [runId]
+    rw [idRun]
     exact .var e
   safe := fun _ p => p
 
@@ -41,7 +37,7 @@ def join (sig : Signature d) (a : Wire d g h) (b : Wire d h k) : Wire d g k wher
     · exact ⟨by simp [pa.linear.empty,pb.linear.empty],
         fun u v => by simp [pa.linear.add,pb.linear.add],
         fun x u => by simp [pa.linear.scale,pb.linear.scale],
-        fun p => pb.linear.arms (pa.linear.arms p)⟩
+        fun {_ _ _ _} p => pb.linear.arms (pa.linear.arms p)⟩
     · intro e i mem
       simp only [Function.comp_apply,pa.globals e i mem,pb.globals e i mem]
     · exact fun i v e => spendSub (F := b.cost) (u := a.cost (delta i)) sig (ia i v e) b.valid
@@ -54,7 +50,7 @@ theorem leftId : join sig (unit d g) a = a :=
   wireEq (by funext i; simp [join,unit]) rfl
 
 theorem rightId : join sig a (unit d h) = a :=
-  wireEq (by funext i; simp [join,unit,runId]) rfl
+  wireEq (by funext i; simp [join,unit,idRun]) rfl
 
 theorem assoc (c : Wire d k l) : join sig (join sig a b) c = join sig a (join sig b c) :=
   wireEq (by funext i; simp [join,runRun]) rfl

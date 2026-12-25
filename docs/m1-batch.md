@@ -46,7 +46,7 @@ BatchOK d g As ts =
 | Factors.length、Factors.unique | 列長が一致し、Built の下で合計使用量は一意 |
 | factors_append、append_iff | 同じ位置で列を分割・再結合できる。各部分の導出があれば合否は合計予算だけで決まる |
 | checkNamed_iff | 名前付き提出は要求名が重複せず、提出名の列が順序込みで一致し、かつ BatchOK のときだけ受理 |
-| batch_readmission | [N7](m1-preservation.md) の Core に属する出力を有限簡約しても再受理。変更しない出力は全構文を許す |
+| batch_readmission | [N7](m1-preservation.md) により、出力を有限簡約しても再受理。全構文 |
 
 利用側が要求の型列と名前を固定する。位置だけの checkBatch は同じ項を複数回提出できる。名前での欠落・重複・取り違えも拒否したい場合は checkNamed を使う。名前を並べ替える処理は行わない。
 

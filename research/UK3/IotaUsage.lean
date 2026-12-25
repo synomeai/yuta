@@ -50,7 +50,7 @@ theorem spendList {seen modes xs f u v}
         simpa [apps] using ih tail rest next call
 
 theorem growCosts {f : Family} (el : Elimination d g key p m bs f)
-    {k : Uses} (arms : Alternatives d g key (f.rows.zipIdx.zip (p.zip bs)) k)
+    {ps} {k : Uses} (arms : Alternatives d g key (f.rows.zipIdx.zip (p.zip bs)) ps) (bill : Bill ps k)
     {fs bits xs s out u vs v}
     (scope : grow key m s fs bits = .ok out)
     (src : Actuals d g ((fs.map (Field.binding key)).map Binder.mode) xs u)
@@ -87,7 +87,7 @@ theorem growCosts {f : Family} (el : Elimination d g key p m bs f)
             rw [grow] at scope
             let y := Expr.elim key p m bs x
             have py : mode.consumes = true → Spends d g y (plus w k) :=
-              fun h => .elim el.found el.routes el.arms (px h) arms
+              fun h => .elim el.found el.routes el.arms (px h) arms bill
             have a := appendActual pre (Actuals.cons (b := .index) (u := zero) (x := x)
               (by simp [Mode.consumes]) (Actuals.cons (b := mode) py .nil))
             rw [show times Mode.index.weight zero = zero from rfl,zeroPlus,plusZero,scaleAdd,
@@ -128,19 +128,19 @@ theorem built {row bits s} (ok : branchScope key row bits m = .ok s) :
     exact ⟨h,he.1.1⟩
   · contradiction
 
-theorem branchPaid {cs : Cases} {k} (ok : Alternatives d g key cs k) {row j bits arm s}
+theorem branchPaid {cs : Cases} {k} {ps} (ok : Alternatives d g key cs ps) (bill : ∀ p ∈ ps, Pays p.1 p.2 k) {row j bits arm s}
     (mem : ((row,j),bits,arm) ∈ cs) (scope : branchScope key row bits m = .ok s) :
     ∃ w, Spends d g arm w ∧ Pays s.recursive w k := by
-  induction cs with
+  induction cs generalizing ps with
   | nil => contradiction
   | cons c cs ih =>
     cases ok with
-    | branch h term pay rest =>
+    | branch h term rest =>
       rcases List.mem_cons.mp mem with eq | tail
       · cases eq
         rw [sameRec (built scope).1 (built h).1 rfl]
-        exact ⟨_,term,pay⟩
-      · exact ih rest tail
+        exact ⟨_,term,bill _ (List.mem_cons_self ..)⟩
+      · exact ih rest (fun p m => bill p (List.mem_cons_of_mem _ m)) tail
 
 theorem chargeEq (k : Uses) (ms : List Mode) (i : Nat) (c : Fin 2) :
     rank (((calls k ms) i).get c) = min 2 (descentCost ms c * rank ((k i).get c)) := by
@@ -201,32 +201,32 @@ theorem Within.budget {u v frame} (h : Within v u) (ok : InBudget frame u) :
   rw [z _ (by omega)]
   exact Nat.zero_le _
 
-theorem payBranch (sc : RowScopes d) {j : Nat} {xs f w k bits fn} {row : Row}
+theorem payBranch (sc : RowScopes d) {j : Nat} {xs f w ps k bits fn} {row : Row}
     (el : Elimination d g key p m bs f)
     (tag : f.rows[j]? = some row)
     (args : Inst d g [] (row.fields.map (Field.binding key)) xs)
     (src : Actuals d g ((row.fields.map (Field.binding key)).map Binder.mode) xs w)
-    (arms : Alternatives d g key (f.rows.zipIdx.zip (p.zip bs)) k)
+    (arms : Alternatives d g key (f.rows.zipIdx.zip (p.zip bs)) ps) (bill : Bill ps k)
     (arm : bs[j]? = some fn) (route : p[j]? = some bits) :
     ∃ v, Spends d g (apps fn (inputs key p m bs xs bits)) v ∧ Within v (plus w k) := by
   have z : f.rows.zipIdx[j]? = some (row,j) := by simp [tag]
   have mem := List.mem_of_getElem? (zipAt z (zipAt route arm))
   obtain ⟨s,scope,fn⟩ := selected el.methods mem
-  obtain ⟨_,pay,cap⟩ := branchPaid arms mem scope
+  obtain ⟨_,pay,cap⟩ := branchPaid arms (fun _ => bill.pays) mem scope
   obtain ⟨growOK,_⟩ := built scope
   have init : Prefix d g {} [] [] := ⟨rfl,rfl,.nil⟩
   have typed := (argumentsGrow el (seen := []) growOK
     (sc _ _ el.found row (List.mem_of_getElem? tag)).1 args init).typed
   rw [List.append_nil,List.reverse_reverse] at typed
-  have use := growCosts el arms (v := zero) (vs := []) growOK src (by rw [zeroPlus]; exact .nil)
+  have use := growCosts el arms bill (v := zero) (vs := []) growOK src (by rw [zeroPlus]; exact .nil)
   rw [List.nil_append,zeroPlus] at use
   refine ⟨_,spendList typed use (s.goal key j row m) ?_ pay,withinCharge cap w⟩
   simpa [arrows,Branch.expected,List.foldr_reverse] using fn
 
-theorem payStep (sc : RowScopes d) {j xs f a n k u}
+theorem payStep (sc : RowScopes d) {j xs f a n ps k u}
     (el : Elimination d g key p m bs f)
     (subj : infer d n true g (.intro key j xs) = .ok a)
-    (arms : Alternatives d g key (f.rows.zipIdx.zip (p.zip bs)) k)
+    (arms : Alternatives d g key (f.rows.zipIdx.zip (p.zip bs)) ps) (bill : Bill ps k)
     (red : step (.elim key p m bs (.intro key j xs)) = some u) :
     ∃ v, Spends d g u v ∧ Within v (plus a.use k) := by
   obtain ⟨row,tag,args,_⟩ := introInfo el.found subj
@@ -249,7 +249,7 @@ theorem payStep (sc : RowScopes d) {j xs f a n k u}
   obtain ⟨_,len⟩ := built scope
   rw [dispatch arm route (len.trans (by simpa using (instLength args).symm))] at red
   cases red
-  exact payBranch sc el tag args src arms arm route
+  exact payBranch sc el tag args src arms bill arm route
 
 theorem inferPayment (sc : RowScopes d) {n x a u}
     (ok : infer d n true g (.elim key p m bs x) = .ok a)
@@ -277,7 +277,7 @@ theorem inferPayment (sc : RowScopes d) {n x a u}
               obtain ⟨_,arms,h⟩ := h
               cases h
               exact payStep sc ⟨found,coverage.1,coverage.2,
-                ⟨_,convert (.conv (sound d n mot) (.computed land)) conv⟩,methods (sound d n) arms⟩ subj (countMethods (counts d n) arms) red
+                ⟨_,convert (.conv (sound d n mot) (.computed land)) conv⟩,methods (sound d n) arms⟩ subj (countMethods (counts d n) arms) (chargeBill _) red
             · contradiction
           · contradiction
         · contradiction

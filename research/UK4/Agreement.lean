@@ -599,31 +599,6 @@ open UK2 UK25 UK3
 
 /-! ### A public name expands to the body that was compiled -/
 
-private theorem unaffected {d : Env} {g t a} (j : Judges d g t a) {key}
-    (h : Delta.Fresh d.globals key) (ds : Delta.Table) (u : Expr) :
-    expand ((key,u)::ds) t = expand ds t := by
-  induction j using Judges.rec
-    (motive_2 := fun _ _ _ xs _ => xs.map (expand ((key,u)::ds)) = xs.map (expand ds))
-    (motive_3 := fun _ _ _ cs _ => (cs.map (fun x => x.2.2)).map (expand ((key,u)::ds)) =
-      (cs.map (fun x => x.2.2)).map (expand ds)) with
-  | global mem e =>
-    have neq := h _ (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp mem))
-    subst_vars
-    simp [expand,List.lookup_cons,beq_eq_false_iff_ne.mpr neq]
-  | elim f routes arms _ _ _ _ l r w =>
-    have cut : ∀ (rs : List (Row × Nat)) (p : Routes) (bs : List Expr),
-        rs.length = bs.length → p.length = bs.length →
-        ((rs.zip (p.zip bs)).map (fun x => x.2.2)) = bs := by
-      intro rs
-      induction rs with
-      | nil => intros p bs h _; cases bs <;> simp_all
-      | cons x xs ih =>
-        intro p bs h k
-        cases p <;> cases bs <;> simp_all
-    rw [cut _ _ _ (by simpa using arms.symm) (routes.trans arms.symm)] at w
-    rw [expand,expand,l,r,w]
-  | _ => simp_all only [expand,List.map_cons,List.map_nil,List.cons.injEq]
-
 private def Bodies (es : List Entry) (ds : Delta.Table) :=
   ∀ z ∈ es, ∀ body, z.source = .definition body →
     ds.lookup z.name = some (expand ds body) ∧
@@ -657,8 +632,8 @@ private theorem bodies {d : Env} : ∀ (rest es : List Entry) (ds : Delta.Table)
       | inl same =>
         subst z
         rw [src] at hz; cases hz
-        exact ⟨by simp [unaffected ty fresh],
-          fun k hk t u => unaffected ty (fun a m => hk a (List.mem_cons_of_mem _ m)) t u⟩
+        exact ⟨by simp [Delta.unaffected ty fresh],
+          fun k hk t u => Delta.unaffected ty (fun a m => hk a (List.mem_cons_of_mem _ m)) t u⟩
       | inr old =>
         obtain ⟨l,r⟩ := inv z old b hz
         refine ⟨?_,fun k hk => r k (fun a m => hk a (List.mem_cons_of_mem _ m))⟩

@@ -21,12 +21,12 @@ theorem armCosts {d g key p m bs j xs u bits arm A} (ok : d.scoped = true)
   obtain ⟨_,_,found,tag,args,_⟩ := subj.shape
   rw [el.found] at found; cases found
   cases use with
-  | elim f _ _ h arms =>
+  | elim f _ _ h arms bill =>
     rw [el.found] at f; cases f
     cases h with
     | intro fi t src =>
       rw [el.found] at fi; cases fi
       rw [tag] at t; cases t
-      exact payBranch (rowScopes ok) el tag args src arms a r
+      exact payBranch (rowScopes ok) el tag args src arms bill a r
 #print axioms armCosts
 end UK3
