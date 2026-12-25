@@ -13,23 +13,22 @@ syntax:
   translated term has to compute to the right side of each one.
 
 Unknown values are fresh constants, not variables, so nothing here moves
-between contexts. A stuck match splits the equation into one for each
-constructor. Shared with the translation are the parser, which modules a name
+between contexts. A stuck match splits the comparison into one for each
+constructor. A case that hands a proof of `Z == S(Z)` to `absurd` cannot
+happen, so there is nothing to compare in it. A `fn(x) { ... }` that takes `x`
+apart has no single equation; it stays a constant that remembers its source,
+and is compared at an unknown `x` where the kernel term has a function. Shared with the translation are the parser, which modules a name
 may come from, the table of type instances and the kernel's `norm`. How it
 turns matches, recursion and groups into eliminators is not consulted. -/
 namespace Surface.Reread
 open UK2 UK2.Expr Surface
 open YutaUsage (Mode)
 
-/-- One way through the matches: what the opened values turned out to be. -/
-structure Case where
-  env : Env
-  next : Nat := 0
-  facts : List (Expr × Expr) := []
-
 inductive Stop where
   | wrong (msg : String)
   | open_ (value type : Expr)
+  /-- What is known in this case is contradictory. -/
+  | never
 
 structure View where
   w : World
@@ -38,6 +37,25 @@ structure View where
   tps : List (String × TRef) := []
   vars : List (String × Expr × Expr) := []
   law : Bool := false
+
+/-- A `fn(...)` that is compared where the kernel term has a function. -/
+structure Waiting where
+  name : String
+  view : View
+  pos : Pos
+  params : List Param
+  body : Syn
+  type : Expr
+
+/-- One way through the matches: what the opened values turned out to be.
+Reading again after a value was opened makes the same constants under the same
+names, so `parts`, which name its fields, are counted apart. -/
+structure Case where
+  env : Env
+  next : Nat := 0
+  parts : Nat := 0
+  facts : List (Expr × Expr) := []
+  waiting : List Waiting := []
 
 abbrev R := ReaderT View (StateT Case (Except Stop))
 
@@ -75,14 +93,28 @@ private def settle (t : Expr) : R Expr := do
     t := next
   throw (.wrong "the equations of a case do not settle")
 
-private def fresh (a : Expr) : R Expr := do
-  let s ← get
-  let x := s!"${s.next}"
-  set {s with next := s.next+1, env := {s.env with globals := ⟨x,⟨reuse,a⟩,.external⟩ :: s.env.globals}}
+private def known (x : String) (a : Expr) : R Expr := do
+  modify fun s => {s with env := {s.env with globals := ⟨x,⟨reuse,a⟩,.external⟩ :: s.env.globals}}
   return .global x
 
+private def fresh (a : Expr) : R Expr := do
+  let n := (← get).next
+  modify fun s => {s with next := n+1}
+  known s!"${n}" a
+
+/-- A field of a value that was opened. -/
+private def part (a : Expr) : R Expr := do
+  let n := (← get).parts
+  modify fun s => {s with parts := n+1}
+  known s!"$part{n}" a
+
+private def waits (t : Expr) : R Bool :=
+  return namesAny ((← get).waiting.map (·.name)) t
+
 /-- `t` under one new binder that stands for the constant `c`. -/
-private def bindIn (c t : Expr) : Expr := replace (lift 1 c) (.var 0) 0 (lift 1 t)
+private def bindIn (c t : Expr) : R Expr := do
+  if ← waits t then throw (.wrong "a match inside fn(...) cannot be compared in a type; give this function a name")
+  return replace (lift 1 c) (.var 0) 0 (lift 1 t)
 
 /-! Types -/
 
@@ -102,20 +134,23 @@ private def typeNamed (x : String) : R (Option (DataDecl × String)) := do
       return some (d,(by_.map (·.name)).getD m ++ "." ++ x)
   return none
 
-private partial def refOf (e : Syn) : R (Option TRef) := do
-  let .name _ x ts := e | return none
-  if let some t := (← read).tps.lookup x then return some t
-  let some (_,key) ← typeNamed x | return none
-  let args ← ts.mapM fun t => do
-    let some r ← refOf t | wrong t.pos "expected a type"
-    return r
-  return some (.mk key args)
-
 private def instNamed (p : Pos) (t : TRef) : R Inst := do
   let some i := (← read).w.insts.find? (·.ref == t) | wrong p s!"{t.show false} was not translated"
   return i
 
 /-- Whether a type, as written here, is information. -/
+private partial def refIsInfo (p : Pos) : TRef → R Bool
+  | .pair b c x y => return (b == .index || (← refIsInfo p x)) && (c == .index || (← refIsInfo p y))
+  | .fn once .. => return !once
+  | t => do
+    let i ← instNamed p t
+    let v ← read
+    -- A `type` hole hides that data fills it.
+    let hides := fun (m : Module) => match m.items.find? (·.name == short t.key) with
+      | some (.data d) => !d.info && d.ctors.isNone && v.w.fillers.contains (m.name,i.owner)
+      | _ => false
+    return i.info && (v.mods.contains i.owner || !v.all.any hides)
+
 private partial def isInfo (e : Syn) : R Bool := do
   match e with
   | .same .. => return true
@@ -123,7 +158,7 @@ private partial def isInfo (e : Syn) : R Bool := do
   | .arrow _ once .. => return !once
   | .call _ f _ => isInfo f
   | .name _ x _ =>
-    if let some t := (← read).tps.lookup x then return (← instNamed e.pos t).info
+    if let some t := (← read).tps.lookup x then return ← refIsInfo e.pos t
     return ((← typeNamed x).map (·.1.info)).getD false
   | _ => return false
 
@@ -131,6 +166,34 @@ private def modeOf (u : Option Mode) (e : Syn) (law : Bool) : R Mode := do
   if let some m := u then return m
   if ← isInfo e then return reuse
   return if law then .index else lin
+
+/-- The closed type that an argument in brackets names. -/
+private partial def refOf (e : Syn) : R (Option TRef) := do
+  let given := fun (t : Syn) => do
+    let some r ← refOf t | wrong t.pos "expected a type"
+    return r
+  let one := fun (a : Param) (rest : Syn) => do
+    let some t := a.ty | wrong a.pos "missing type"
+    if a.name != "" && (rest.refs []).contains a.name then wrong a.pos "a type argument depends on a value"
+    return (← modeOf a.usage t false,← given t)
+  match e with
+  | .name _ x ts =>
+    if let some t := (← read).tps.lookup x then return some t
+    let some (_,key) ← typeNamed x | return none
+    return some (.mk key (← ts.mapM given))
+  | .tuple _ a t =>
+    let (m,x) ← one a t
+    return some (.pair m (← modeOf none t false) x (← given t))
+  | .arrow p once (a::ps) t =>
+    let rest := if ps.isEmpty then t else .arrow p false ps t
+    let (m,x) ← one a rest
+    let inner ← given rest
+    -- After a single-use argument the rest of the function is single-use.
+    let tight := fun
+      | .fn _ n y z => TRef.fn true n y z
+      | t => t
+    return some (.fn once m x (if !ps.isEmpty && (once || !YutaUsage.unrestricted m) then tight inner else inner))
+  | _ => return none
 
 /-- The kernel family that means equality at a type: two sides and the single
 constructor `refl`, whose sides are the same. -/
@@ -153,8 +216,17 @@ private def equalityAt (p : Pos) (a : Expr) : R (String × List Expr) := do
 private def within (vars : List (String × Expr × Expr)) (x : R α) : R α :=
   withReader (fun v => {v with vars := vars ++ v.vars}) x
 
+private def nameOf : Param → String
+  | .mk _ _ "" (some (.name _ x [])) => x
+  | a => a.name
+
 mutual
 private partial def type (e : Syn) : R Expr := do
+  try written e catch
+    | .never => wrong e.pos "absurd cannot be used in a type"
+    | s => throw s
+
+private partial def written (e : Syn) : R Expr := do
   match e with
   | .same p a b =>
     let (x,y,t) ← try
@@ -162,6 +234,7 @@ private partial def type (e : Syn) : R Expr := do
         pure (x,(← term b (some t)).1,t)
       catch
         | .open_ v a => throw (.open_ v a)
+        | .never => throw .never
         | .wrong _ => do
           let (y,t) ← term b none
           pure ((← term a (some t)).1,y,t)
@@ -175,7 +248,7 @@ private partial def type (e : Syn) : R Expr := do
     let m ← modeOf a.usage b false
     let c ← fresh x
     let y ← within [(a.name,c,x)] (type t)
-    return .sigma m (← within [(a.name,c,x)] (modeOf none t false)) x (bindIn c y)
+    return .sigma m (← within [(a.name,c,x)] (modeOf none t false)) x (← bindIn c y)
   | .call p f xs =>
     let some r ← refOf f | wrong p "expected a type"
     family_ p r xs
@@ -185,6 +258,11 @@ private partial def type (e : Syn) : R Expr := do
   | _ => wrong e.pos "expected a type"
 
 private partial def family_ (p : Pos) (r : TRef) (xs : List Syn) : R Expr := do
+  if !r.named && !xs.isEmpty then wrong p "too many indices"
+  match r with
+  | .pair b c x y => return .sigma b c (← family_ p x []) (lift 1 (← family_ p y []))
+  | .fn once m x y => return .pi (if once then .once else .many) m (← family_ p x []) (lift 1 (← family_ p y []))
+  | .mk .. =>
   let i ← instNamed p r
   let f ← ofE (family (← get).env i.family)
   let mut done := i.sort
@@ -204,7 +282,7 @@ private partial def params (ps : List Param) (law once : Bool) (out : List Expr 
     let m ← modeOf a.usage t law
     let c ← fresh x
     let rest ← within [(a.name,c,x)] (params ps law (once || !YutaUsage.unrestricted m) out (seen ++ [c]))
-    return .pi (if once then .once else .many) m x (bindIn c rest)
+    return .pi (if once then .once else .many) m x (← bindIn c rest)
 
 /-- The value and the type of a source term. A match that depends on an
 unknown value stops here and asks for the cases of that value. -/
@@ -221,6 +299,11 @@ private partial def term (e : Syn) (want : Option Expr) : R (Expr × Expr) := do
     function p x ts [] want
   | .call p (.name q x ts) xs =>
     if let some (f,a) := (← read).vars.lookup x then return ← apply p f a xs
+    if let ("absurd",[x]) := (x,xs) then
+      let .fam k all ← settle (← term x none).2 | wrong p "absurd needs an equation"
+      let (true,.intro _ i _::.intro _ j _::_) := (isEq k,all.drop (all.length-2)) | wrong p "absurd needs two constructors"
+      if i == j then wrong p "absurd needs two different constructors"
+      throw .never
     if isUpper x then return ← build q x xs want
     function q x ts xs want
   | .call p f xs =>
@@ -239,6 +322,10 @@ private partial def term (e : Syn) (want : Option Expr) : R (Expr × Expr) := do
       pure [(eq,Expr.intro k 0 (ix ++ [v]),Expr.fam k (ix ++ [v,v]))]
     for (q,b) in arms do
       if let some vars ← bindPat q v a then return ← within (same ++ vars) (term b want)
+    if arms.isEmpty then
+      if let .fam k ix ← settle a then
+        if let some i := (← read).w.instOf k ix then
+          if !i.opaque_ && (← ofE (family (← get).env k)).rows.isEmpty then throw .never
     wrong p "no case fits this value"
   | .lam p ps body =>
     let some g := want | wrong p "a function needs a type here"
@@ -266,17 +353,25 @@ private partial def term (e : Syn) (want : Option Expr) : R (Expr × Expr) := do
 private partial def lambda (p : Pos) (ps : List Param) (body : Syn) (g : Expr) : R (Expr × Expr) := do
   match ps with
   | [] => term body (some g)
-  | a::ps =>
+  | a::rest =>
     let .pi k m x t ← settle g | wrong p "a function of another type"
-    let name := match a with | .mk _ _ "" (some (.name _ n [])) => n | _ => a.name
     let c ← fresh x
+    let later : R (Expr × Expr) := do
+      let f ← fresh g
+      let .global name := f | wrong p "fn"
+      let w : Waiting := ⟨name,← read,p,ps,body,g⟩
+      modify fun s => {s with waiting := w::s.waiting}
+      return (f,g)
     try
-      let (b,_) ← within [(name,c,x)] (lambda p ps body (subst [c] t))
-      return (.lam k m x (bindIn c b),g)
+      let (b,_) ← within [(nameOf a,c,x)] (lambda p rest body (subst [c] t))
+      if ← waits b then later else return (.lam k m x (← bindIn c b),g)
     catch
-      | .open_ v a =>
-        if replace c (.univ 0) 0 v == v then throw (.open_ v a)
-        wrong p "a match on the parameter of fn(...) cannot be compared; give this function a name"
+      | .open_ v a => do
+        -- Only a value that was there before this function can be opened outside it.
+        let env := (← get).env
+        if c == v || anyGlobal (fun x => .global x == c || !env.globals.any (·.name == x)) v then later
+        else throw (.open_ v a)
+      | .never => later
       | s => throw s
 
 private partial def apply (p : Pos) (f a : Expr) (xs : List Syn) : R (Expr × Expr) := do
@@ -291,24 +386,40 @@ private partial def apply (p : Pos) (f a : Expr) (xs : List Syn) : R (Expr × Ex
 /-- A constructor, by the type it is expected to build. -/
 private partial def build (p : Pos) (c : String) (xs : List Syn) (want : Option Expr) : R (Expr × Expr) := do
   let v ← read
-  let inst ← match want with
+  match want with
     | some g => do
       let .fam k ix ← settle g | wrong p s!"{c} builds another type"
       let some i := v.w.instOf k ix | wrong p s!"{c} builds another type"
-      pure i
+      buildIn p c xs i false
     | none => do
       let owner := v.mods.findSome? fun m => (v.all.find? (·.name == m)).bind fun mod =>
         mod.items.findSome? fun
           | .data d => if (d.ctors.getD []).any (·.name == c) then some (m ++ "." ++ d.name) else none
           | _ => none
       let some key := owner | wrong p s!"unknown constructor {c}"
-      instNamed p (.mk key [])
+      -- Type parameters are the ones that fit the fields.
+      let mut fits : List (Expr × Expr) := []
+      for i in v.w.insts do
+        if i.ref.key == key then
+          let r ← try some <$> buildIn p c xs i true catch
+            | .wrong _ => pure none
+            | s => throw s
+          fits := fits ++ r.toList
+      match fits with
+      | [r] => return r
+      | [] => wrong p s!"{c} was not translated for these fields"
+      | _ => wrong p s!"the type of {c} is not clear here"
+
+private partial def buildIn (p : Pos) (c : String) (xs : List Syn) (inst : Inst) (strict : Bool) : R (Expr × Expr) := do
   let some (_,j) := inst.ctors.find? (·.1 == c) | wrong p s!"{c} builds another type"
   let some row := (← ofE (family (← get).env inst.family)).rows[j]? | wrong p "missing constructor"
   unless row.fields.length == xs.length do wrong p "field count"
   let mut seen : List Expr := []
   for (x,f) in xs.zip row.fields do
-    seen := (← term x (some (subst seen (f.binding inst.family).ty))).1 :: seen
+    let a := subst seen (f.binding inst.family).ty
+    let (t,b) ← term x (some a)
+    if strict then unless (← settle b) == (← settle a) do wrong x.pos "a field of another type"
+    seen := t :: seen
   return (.intro inst.family j seen.reverse,.fam inst.family (row.result.map (subst seen)))
 
 /-- A declared function, after the holes are filled. Type parameters that
@@ -335,23 +446,25 @@ private partial def function (p : Pos) (x : String) (ts : List Syn) (xs : List S
   if d.tparams.isEmpty then
     let some f := known base | wrong p s!"{x} was not translated"
     return ← call f
-  let keys ← if !ts.isEmpty then do
-      let args ← ts.mapM fun t => do
-        let some r ← refOf t | wrong t.pos "expected a type"
-        return r.show true
-      pure [base ++ "[" ++ ", ".intercalate args ++ "]"]
-    else pure ((v.w.fns.map (·.1)).filter fun k => k.startsWith (base ++ "["))
+  let given ← ts.mapM fun t => do
+    let some r ← refOf t | wrong t.pos "expected a type"
+    return r
+  let keys := v.w.fns.filterMap fun (k,(e : FnEntry)) =>
+    if k.startsWith (base ++ "[") && (ts.isEmpty || e.tps.map (·.2) == given) then some k else none
   let mut fits : List (Expr × Expr) := []
   for key in keys do
     let some f := known key | continue
     let r ← try some <$> call f catch
-      | .open_ v a => throw (.open_ v a)
       | .wrong _ => pure none
+      | s => throw s
     let some (t,a) := r | continue
     let ok ← match want with
       | some g => do pure ((← settle a) == (← settle g))
       | none => pure true
-    if ok then fits := fits ++ [(t,a)]
+    -- Two parts of a program may each have made the function at one type.
+    if ok then
+      let known ← fits.anyM fun (u,_) => do return (← settle u) == (← settle t)
+      unless known do fits := fits ++ [(t,a)]
   match fits with
   | [r] => return r
   | [] => wrong p s!"{x} was not translated for these arguments"
@@ -407,8 +520,8 @@ private def shapes (v a : Expr) : R (List (R Unit)) := do
   match a with
   | .sigma b c s t =>
     return [do
-      let x ← fresh s
-      let y ← fresh (subst [x] t)
+      let x ← part s
+      let y ← part (subst [x] t)
       learn (.pack (.sigma b c s t) x y)]
   | .fam k ix =>
     let f ← ofE (family (← get).env k)
@@ -416,7 +529,7 @@ private def shapes (v a : Expr) : R (List (R Unit)) := do
     return f.rows.zipIdx.filterMap fun (row,j) =>
       if !inst.ctors.any (·.2 == j) then none else some do
         let mut seen : List Expr := []
-        for f in row.fields do seen := (← fresh (subst seen (f.binding k).ty)) :: seen
+        for f in row.fields do seen := (← part (subst seen (f.binding k).ty)) :: seen
         for (r,i) in row.result.zip ix do
           unless ← agree i (subst seen r) do throw (.wrong "$impossible")
         learn (.intro k j seen.reverse)
@@ -427,7 +540,7 @@ private partial def everywhere (n : Nat) (x : R Unit) : R Unit := do
   let start ← get
   let v ← read
   match (x.run v).run start with
-  | .ok _ => return
+  | .ok _ | .error .never => return
   | .error (.wrong m) => throw (.wrong m)
   | .error (.open_ t a) =>
     let m+1 := n | throw (.wrong "too many nested cases to compare")
@@ -436,16 +549,61 @@ private partial def everywhere (n : Nat) (x : R Unit) : R Unit := do
       match (shape.run v).run start with
       | .error (.wrong "$impossible") => continue
       | .error s => throw s
-      | .ok (_,s) => set s; everywhere m x
+      | .ok (_,s) => set {s with next := start.next}; everywhere m x
+    set start
 
-private partial def equal (a l r : Expr) : R Bool := do
+/-- The source of a waiting function, at the argument `x`. -/
+private def called (f : Waiting) (x : Expr) : R Expr := do
+  let a::ps := f.params | throw (.wrong "fn")
+  let .pi _ _ d t ← settle f.type | throw (.wrong "fn")
+  let (r,_) ← withReader (fun _ => f.view) (within [(nameOf a,x,d)] (lambda f.pos ps f.body (subst [x] t)))
+  return r
+
+/-- Whether the kernel term `l` computes to the source term `r`. Only `r` can
+have waiting functions in it. -/
+private partial def equal (l r : Expr) : R Bool := do
   let l ← settle l
   let r ← settle r
   if l == r then return true
+  let find := fun (r : Expr) => do
+    let .global k := r | return none
+    return (← get).waiting.find? (·.name == k)
+  if let some f ← find r then
+    let .pi _ _ d _ ← settle f.type | return false
+    let c ← fresh d
+    return ← holds do equal (.app l c) (← called f c)
+  unless ← waits r do return false
+  let all := fun (xs ys : List Expr) => do
+    return xs.length == ys.length && (← (xs.zip ys).allM fun (x,y) => equal x y)
+  let under := fun (a x y : Expr) => do
+    let c ← fresh a
+    holds (equal (subst [c] x) (subst [c] y))
+  match l,r with
+  | .lam k b a t,.lam j c x y | .pi k b a t,.pi j c x y =>
+    return k == j && b == c && a == x && (← under a t y)
+  | .fam k xs,.fam j ys => return k == j && (← all xs ys)
+  | .intro k i xs,.intro j n ys => return k == j && i == n && (← all xs ys)
+  | .pack a x y,.pack b u v => return a == b && (← all [x,y] [u,v])
+  | .elim k i m bs x,.elim j n o cs y => return k == j && i == n && (← all (m::x::bs) (o::y::cs))
+  | _,.app g y =>
+    if let some f ← find g then return ← equal l (← called f y)
+    let .app f x := l | return false
+    all [f,x] [g,y]
+  | _,_ => return false
+where
+  /-- In every case. An impossible case of `x` ends here, not in the caller. -/
+  holds (x : R Bool) : R Bool := do
+    try everywhere 64 do unless ← x do throw (.wrong "")
+        return true
+    catch _ => return false
+
+/-- Compare two terms of type `a`, functions at an unknown argument. -/
+private partial def equalAt (a l r : Expr) : R Bool := do
+  if ← equal l r then return true
   match ← settle a with
   | .pi _ _ x t =>
     let c ← fresh x
-    equal (subst [c] t) (.app l c) (.app r c)
+    equalAt (subst [c] t) (.app l c) (.app r c)
   | _ => return false
 
 /-- Several families may mean the same equality. -/
@@ -501,29 +659,49 @@ private def data (i : Inst) (d : DataDecl) : R Unit := do
         within [(a.name,v,x)] (fields rest (v::seen))
     fields (c.fields.zip row.fields) []
 
+private def alike (p : Pos) (source kernel : Expr) : R Unit := do
+  let one := oneEquality (← get).env
+  unless ← equal (one (← settle kernel)) (one (← settle source)) do
+    wrong p s!"translated to something else:\n  source {← pretty source}\n  kernel {← pretty kernel}"
+
 /-- Compare the type of a declaration, then the equations of its body.
 `says` is the declaration that gives the types: the hole, if there is one. -/
-private def declaration (f : FnInfo) (says d : FnDecl) (own : View) : R Unit := do
+private partial def declaration (f : FnInfo) (says d : FnDecl) (own : View) : R Unit := do
   let some out := says.out | wrong says.pos "missing type"
   let start ← get
-  let read_ ← params says.params says.law false fun _ => type out
-  let read_ := if f.thunk then .pi .many .index (.fam "nothing" []) (lift 1 read_) else read_
   -- What the kernel has checked is the entry, not our own record of it.
   let some entry := start.env.globals.find? (·.name == f.key) | wrong d.pos s!"{d.name} was not checked"
   let held := (← read).w.unspent.any fun (k,ty,_) => k == f.key && ty == f.ty
   unless entry.binding.ty == f.ty && (d.body.isNone || held || entry.source matches .definition _) do
     wrong d.pos s!"{d.name} was checked at another type"
-  unless ← sameType read_ entry.binding.ty do
-    wrong d.pos s!"{d.name} was translated to something else:\n  source {← pretty read_}\n  kernel {← pretty entry.binding.ty}"
+  -- Parameter by parameter, so that a match in a type can depend on them.
+  let rec says_ (ps : List Param) (once : Bool) (out : Syn) (a : Expr) : R Unit := do
+    match ps,out with
+    | [],.arrow _ once ps out => says_ ps once out a
+    | [],_ => alike d.pos (← type out) a
+    | b::ps,_ =>
+      let some t := b.ty | wrong b.pos "missing type"
+      let x ← type t
+      let m ← modeOf b.usage t says.law
+      let .pi k n y e ← settle a | wrong d.pos s!"{d.name} has fewer parameters"
+      alike b.pos x y
+      unless k == (if once then .once else .many) && n == m do wrong b.pos s!"{b.name} is used differently"
+      let c ← fresh x
+      within [(b.name,c,x)] (says_ ps (once || !YutaUsage.unrestricted m) out (subst [c] e))
+  everywhere 64 do
+    if f.thunk then
+      let .pi .many .index (.fam "nothing" []) a := entry.binding.ty | wrong d.pos "missing type"
+      says_ [] false out (subst [nothing] a)
+    else says_ says.params false out entry.binding.ty
   if says.law then return
   let some body := d.body | return
   let some whole := (← read).w.defs.lookup f.key | wrong d.pos s!"{d.name} has no translation"
+  let names := d.params.map nameOf
   set start
-  let names := d.params.map fun a => match a with | .mk _ _ "" (some (.name _ x [])) => x | a => a.name
   let rec enter : List String → Expr → Expr → List (String × Expr × Expr) → R Unit
     | [],a,t,vars => everywhere 64 do
       let (r,_) ← withReader (fun _ => {own with vars}) (term body (some a))
-      unless ← equal a t r do
+      unless ← equalAt a t r do
         wrong d.pos s!"{d.name} was translated to something else:\n  source {← pretty r}\n  kernel {← pretty t}"
     | x::xs,a,t,vars => do
       let .pi _ _ b e ← settle a | wrong d.pos "missing parameter"
@@ -540,7 +718,8 @@ def compare (all : List Module) (w : World) (only : Option String := none) : Err
   let go := fun (v : View) (x : R Unit) => match (x.run v).run {env := w.env} with
     | .ok _ => (pure () : Err Unit)
     | .error (.wrong m) => throw s!"the translation differs from its source, or could not be compared: {m}"
-    | .error (.open_ ..) => throw "a match in a type cannot be compared"
+    | .error (.open_ ..) => throw "a match in this type cannot be compared"
+    | .error .never => throw "absurd cannot be used in a type"
   for m in all do
     let base : View := {w, all, mods := visible all m}
     for item in m.items do

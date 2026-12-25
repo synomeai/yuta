@@ -90,25 +90,37 @@ def renameFamily (go : Expr → Expr) (f : Family) : Family :=
 /-- Follow every hole in a type, `List[Queue.Page]` to `List[Chain.Page]`. -/
 partial def fillRef (w : World) : TRef → TRef
   | .mk k as => .mk (fillType w k) (as.map (fillRef w))
+  | .pair b c x y => .pair b c (fillRef w x) (fillRef w y)
+  | .fn once m x y => .fn once m (fillRef w x) (fillRef w y)
 
 structure Linked where
   world : World := {}
   fams : List (String × String) := []
   globals : List (String × Expr) := []
 
+/-- Run a step of the translation in the linked world. A hole with type
+parameters may be used at types that its own part never mentions, so what
+fills it is made here, and the audit after linking checks it. -/
+def atUse (what : String) (w : World) (x : M α) : Err (α × World) :=
+  match x.run w with
+  | .ok r => return r
+  | .error m => throw s!"what fills {what} does not work at these types: {m}"
+
 /-- Add one checked part. Unknowns become the terms that were linked before. -/
 def Linked.add (l : Linked) (p : Part) : Err Linked := do
   let w := p.world
-  let mut out := l.world
+  let mut out := {l.world with
+    types := l.world.types ++ w.types.filter fun (k,_) => !l.world.types.any (·.1 == k)
+    fillers := (l.world.fillers ++ w.fillers).eraseDups}
   let mut fams := l.fams
   let mut globals := l.globals
   for (k,info,f) in w.env.families.reverse do
     if (fams.lookup k).isSome then continue
     if let some i := w.insts.find? fun i => i.family == k && i.opaque_ then
-      let hole := i.ref.key
-      let some j := out.insts.find? fun j => j.ref.args == i.ref.args &&
-          j.ref.key == fillType out hole && j.ref.key != hole
-        | throw s!"nothing fills {i.ref.show true}"
+      let ref := fillRef out i.ref
+      if ref.key == i.ref.key then throw s!"nothing fills {i.ref.show true}"
+      let (j,next) ← atUse (i.ref.show false) out (instance_ check synth ref)
+      out := next
       let some (_,given,g) := out.env.families.find? (·.1 == j.family) | throw s!"nothing fills {i.ref.show true}"
       unless f.indices.map (rename fams globals) == g.indices && (given || !info) do
         throw s!"{j.ref.show true} does not have the indices or the usage of {i.ref.show true}"
@@ -124,7 +136,10 @@ def Linked.add (l : Linked) (p : Part) : Err Linked := do
         if ref == i.ref then none else
         (out.insts.find? (·.ref == ref)).bind fun j =>
           out.env.families.find? fun (n,_,g) => n == j.family && g == shape
-    let mut name := (twin.map Prod.fst).getD k
+    -- An equation is named after its type, so it is found again when a hole is
+    -- filled at a type that only this part uses.
+    let own := if isEq k then ((fams.lookup (k.drop 1).toString).map ("=" ++ ·)).getD k else k
+    let mut name := (twin.map Prod.fst).getD own
     let mut known := twin.isSome
     -- Equations at closed types are numbered separately in each part.
     while !known && (out.env.families.lookup name).isSome do
@@ -132,14 +147,15 @@ def Linked.add (l : Linked) (p : Part) : Err Linked := do
       else if isEq k then name := name ++ "'"
       else throw s!"{k} has two different meanings"
     fams := (k,name)::fams
+    if let some (a,_) := w.equalities.find? (·.2 == k) then
+      let a ← compute (rename fams globals a)
+      if (out.equalities.lookup a).isNone then out := {out with equalities := (a,name)::out.equalities}
     unless known do
       out := {out with env := ← if info then declareData out.env name shape else declare out.env name shape}
   out := {out with
     insts := out.insts ++ w.insts.filterMap (fun i =>
       let ref := fillRef out i.ref
-      if i.opaque_ || out.insts.any (·.ref == ref) then none else some {i with ref, family := (fams.lookup i.family).getD i.family, sort := i.sort.map (rename fams globals)})
-    types := out.types ++ w.types.filter fun (k,_) => !out.types.any (·.1 == k)
-    fillers := (out.fillers ++ w.fillers).eraseDups}
+      if i.opaque_ || out.insts.any (·.ref == ref) then none else some {i with ref, family := (fams.lookup i.family).getD i.family, sort := i.sort.map (rename fams globals)})}
   for e in w.env.globals.reverse do
     if (globals.lookup e.name).isSome || out.env.globals.any (·.name == e.name) then continue
     let go := rename fams globals
@@ -161,16 +177,21 @@ def Linked.add (l : Linked) (p : Part) : Err Linked := do
           env := ← out.env.extend ⟨e.name,⟨reuse,ty⟩,.external⟩
           unspent := (e.name,ty,t)::out.unspent}
         continue
-      let some (f : FnEntry) := out.fns.lookup e.name | throw s!"nothing fills {e.name}"
-      let .done f := f.state | throw s!"nothing fills {e.name}"
+      let some (used : FnEntry) := w.fns.lookup e.name | throw s!"nothing fills {e.name}"
+      let base := if used.tps.isEmpty then e.name else (e.name.splitOn "[").head!
+      unless out.fns.any (·.1 == base) do throw s!"nothing fills {e.name}"
+      let (f,next) ← atUse (short e.name) out (demand used.decl.pos base (used.tps.map fun (_,t) => fillRef out t))
+      out := next
       UK2.same f.ty (go e.binding.ty)
       globals := (e.name,(out.defs.lookup f.key).getD (.global f.key))::globals
   let state := fun (e : FnEntry) => match e.state with
-    | .done f => {e with state := .done {f with ty := rename fams globals f.ty}}
+    | .done f => {e with
+        state := .done {f with ty := rename fams globals f.ty}
+        tps := e.tps.map fun (x,t) => (x,fillRef out t)}
     | _ => e
   let shapes := w.shapes.map fun f => {f with body := rename fams globals f.body, small := f.small.map (·.map (rename fams globals))}
   return ⟨{out with
-    fns := out.fns ++ (w.fns.filter fun (k,_) => !out.fns.any (·.1 == k)).map fun (k,e) => (k,state e)
+    fns := out.fns ++ (w.fns.filter fun (k,_) => !out.fns.any (·.1 == k) && (globals.lookup k).isNone).map fun (k,e) => (k,state e)
     shapes := out.shapes ++ shapes.filter fun f => !out.shapes.any (·.key == f.key)},fams,globals⟩
 
 /-- What the authors of a part still have to give: the holes in its bodies,

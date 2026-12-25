@@ -1,0 +1,7 @@
+// A container known only by its laws. It works for every type of content.
+Spec Box {
+  type Box[T];
+  fn wrap[T](x: T): Box[T];
+  fn open[T](b: Box[T]): T;
+  law opens[T](index x: T): open(wrap(x)) == x;
+}

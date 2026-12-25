@@ -15,6 +15,14 @@ structure Tok where
 
 private def symbols := ["==","=>","->","-o","<-"]
 
+/-- Letters of names: Latin, small Greek, kana, Han and Hangul. Signs and
+combining marks are left out, since equal looking names would differ. -/
+def letter (c : Char) : Bool :=
+  let within := fun (a b : Nat) => a ≤ c.toNat && c.toNat ≤ b
+  c.isAlpha || (within 0xC0 0x24F && c != '×' && c != '÷') || within 0x3B1 0x3C9 ||
+    within 0x3041 0x3096 || within 0x30A1 0x30FA || c == 'ー' || c == '々' ||
+    within 0x4E00 0x9FFF || within 0xAC00 0xD7A3
+
 partial def lex (file src : String) : Err (Array Tok) :=
   go src.toList {file, line := 1, col := 1} #[]
 where
@@ -24,8 +32,8 @@ where
     | '/'::'/'::cs,p,out => go (cs.dropWhile (· != '\n')) p out
     | c::cs,p,out =>
       if c.isWhitespace then go cs {p with col := p.col+1} out
-      else if c.isAlpha || c == '_' then
-        let w := (c::cs).takeWhile fun c => c.isAlphanum || c == '_' || c == '\''
+      else if letter c || c == '_' then
+        let w := (c::cs).takeWhile fun c => letter c || c.isDigit || c == '_' || c == '\''
         go ((c::cs).drop w.length) {p with col := p.col+w.length} (out.push ⟨p,String.ofList w,true⟩)
       else match cs with
         | d::rest =>

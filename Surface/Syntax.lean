@@ -19,14 +19,20 @@ inductive Pat where
   | tuple (p : Pos) (a b : Pat)
   deriving Inhabited, Repr
 
-/-- A type name with its closed arguments, such as `List[Page]`. The name is
-qualified by its module. -/
+/-- A closed type, as an argument of another one: a name qualified by its
+module, such as `List[Page]`, a pair or a function. Usage is written out, so
+equal types are equal here. A function of several parameters is nested. -/
 inductive TRef where
   | mk (key : String) (args : List TRef)
+  | pair (b c : Mode) (x y : TRef)
+  | fn (once : Bool) (m : Mode) (x y : TRef)
   deriving BEq, Repr, Inhabited
 
-def TRef.key : TRef → String | .mk k _ => k
-def TRef.args : TRef → List TRef | .mk _ a => a
+/-- Empty for a pair or a function. -/
+def TRef.key : TRef → String | .mk k _ => k | _ => ""
+def TRef.args : TRef → List TRef | .mk _ a => a | .pair _ _ x y | .fn _ _ x y => [x,y]
+partial def TRef.size (t : TRef) : Nat := t.args.foldl (fun n a => n + a.size) 1
+def TRef.named : TRef → Bool | .mk .. => true | _ => false
 
 mutual
 inductive Syn where

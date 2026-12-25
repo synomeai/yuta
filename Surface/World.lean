@@ -10,12 +10,19 @@ open YutaUsage (Mode Calls)
 
 def reuse : Mode := .pass .reuse
 
-/-- The part after the module name. -/
-def short (key : String) : String := (key.splitOn ".").getLast!
+/-- The name in the source, without its module and its type arguments. -/
+def short (key : String) : String := ((key.splitOn "[").head!.splitOn ".").getLast!
 
+def modeName (m : Mode) : String := ((usages.find? (·.2 == m)).map Prod.fst).getD ""
+
+/-- In full, the text tells different types apart. -/
 partial def TRef.show (full : Bool) : TRef → String
+  | .pair b c x y => s!"({part b x}, {part c y})"
+  | .fn once m x y => s!"(({if m == lin then "once " ++ x.show full else part m x}) {if once then "-o" else "->"} {y.show full})"
   | .mk k [] => if full then k else short k
   | .mk k as => (if full then k else short k) ++ "[" ++ ", ".intercalate (as.map (TRef.show full)) ++ "]"
+where
+  part (m : Mode) (t : TRef) := (if full then modeName m ++ " " else "") ++ t.show full
 
 /-- Types that refer to each other share one kernel family, told apart by a
 leading sort index. -/
@@ -336,14 +343,16 @@ the rule already: an index argument is checked without counting. So the proof
 is kept as the index argument of a constant function, and the unchanged audit
 checks it there. -/
 
-/-- Whether a term names one of `ks`. -/
-partial def namesAny (ks : List String) : Expr → Bool
-  | .global k => ks.contains k
-  | .pi _ _ a t | .lam _ _ a t | .sigma _ _ a t | .app a t => namesAny ks a || namesAny ks t
-  | .pack a t u | .split a t u => [a,t,u].any (namesAny ks)
-  | .fam _ xs | .intro _ _ xs => xs.any (namesAny ks)
-  | .elim _ _ m bs x => (m::x::bs).any (namesAny ks)
+/-- Whether a term names a constant with property `p`. -/
+partial def anyGlobal (p : String → Bool) : Expr → Bool
+  | .global k => p k
+  | .pi _ _ a t | .lam _ _ a t | .sigma _ _ a t | .app a t => anyGlobal p a || anyGlobal p t
+  | .pack a t u | .split a t u => [a,t,u].any (anyGlobal p)
+  | .fam _ xs | .intro _ _ xs => xs.any (anyGlobal p)
+  | .elim _ _ m bs x => (m::x::bs).any (anyGlobal p)
   | .var _ | .univ _ => false
+
+def namesAny (ks : List String) : Expr → Bool := anyGlobal ks.contains
 
 /-- Laws that only other laws may use: the proofs that nothing counted, and
 the holes whose filler may be such a proof. -/

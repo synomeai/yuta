@@ -24,19 +24,54 @@ def fillType (w : World) (key : String) : String :=
     | [] => key
   | _ => key
 
+/-- Whether a `type` hole hides what this declaration is. Then its values stay
+resources for everyone who cannot see what fills the hole. -/
+def hiddenHole (w : World) (mods : List String) (key : String) : Bool :=
+  let owner := (key.splitOn ".").head!
+  !mods.contains owner && w.fillers.any fun (hole,by_) => by_ == owner &&
+    (w.types.find? (·.1 == hole ++ "." ++ short key)).any fun (_,d,_) => !d.info
+
+/-- What `isInfo` says of a type, before it is declared. -/
+def refInfo (w : World) (mods : List String) : TRef → Bool
+  | .mk key _ => (w.types.find? (·.1 == key)).any (fun (_,d,_) => d.info) && !hiddenHole w mods key
+  | .pair b c x y => (b == .index || refInfo w mods x) && (c == .index || refInfo w mods y)
+  | .fn once .. => !once
+
 partial def typeRef (s : Scope) (e : Syn) : M (Option TRef) := do
-  if let .known t := e then return some t
-  let .name p x targs := e | return none
-  if let some t := s.tps.lookup x then return some t
-  let w ← get
-  let some (key,d,_) := findType w s.mods x | return none
-  unless d.tparams.length == targs.length do
-    failAt p s!"{x} takes {d.tparams.length} type parameters, but {targs.length} were given"
-  let args ← targs.mapM fun a => do
-    match ← typeRef s a with
-    | some t => pure t
-    | none => failAt a.pos "a type parameter must be the name of a data type"
-  return some (.mk (if d.ctors.isNone then fillType w key else key) args)
+  let mode := fun (u : Option Mode) (t : TRef) => do
+    return u.getD (if refInfo (← get) s.mods t then reuse else lin)
+  let part := fun (a : Param) (rest : Syn) => do
+    let some t := a.ty | failAt a.pos "missing type"
+    if a.name != "" && (rest.refs []).contains a.name then
+      failAt a.pos s!"a type argument cannot depend on the value {a.name}"
+    argument s t
+  match e with
+  | .known t => return some t
+  | .tuple _ a b =>
+    let x ← part a b
+    let y ← argument s b
+    return some (.pair (← mode a.usage x) (← mode none y) x y)
+  | .arrow _ once ps out =>
+    let rec go (once : Bool) : List Param → M TRef
+      | [] => argument s out
+      | a::ps => do
+        let x ← part a (.arrow {} false ps out)
+        let m ← mode a.usage x
+        return .fn once m x (← go (once || !YutaUsage.unrestricted m) ps)
+    return some (← go once ps)
+  | .name p x targs => do
+    if let some t := s.tps.lookup x then return some t
+    let w ← get
+    let some (key,d,_) := findType w s.mods x | return none
+    unless d.tparams.length == targs.length do
+      failAt p s!"{x} takes {d.tparams.length} type parameters, but {targs.length} were given"
+    let args ← targs.mapM (argument s)
+    return some (.mk (if d.ctors.isNone then fillType w key else key) args)
+  | _ => return none
+where
+  argument (s : Scope) (a : Syn) : M TRef := do
+    let some t ← typeRef s a | failAt a.pos "a type argument must be a type without values in it"
+    return t
 
 def lookupDecl (t : TRef) : M (DataDecl × List String) := do
   let some (_,d) := (← get).types.find? (·.1 == t.key) | throw s!"unknown type {t.show false}"
@@ -48,6 +83,7 @@ def declScope (t : TRef) : M (DataDecl × Scope) := do
 
 /-- Data types named in the constructors and indices of a type. -/
 partial def mentioned (t : TRef) : M (List TRef) := do
+  unless t.named do return t.args
   let (d,s) ← declScope t
   let fields := (d.ctors.getD []).flatMap (·.fields)
   let results := (d.ctors.getD []).filterMap (·.result)
@@ -69,24 +105,22 @@ partial def reachable (todo seen : List TRef) : M (List TRef) := do
   | [] => return seen.reverse
   | t::ts =>
     if seen.contains t then reachable ts seen else
-    if seen.length > 200 then throw s!"type {t.show false} expands without end"
+    if seen.length > 200 || t.size > 2000 then
+      throw s!"type {(seen.getLast?.getD t).show false} expands without end"
     reachable (ts ++ (← mentioned t)) (t::seen)
 
 def mentions (u t : TRef) : M Bool :=
   return (← reachable (← mentioned u) []).contains t
 
-/-- Information may be used any number of times. A type hole declared with
-`type` stays a resource for everyone who cannot see what fills it. -/
+/-- Information may be used any number of times. -/
 def isInfo (mods : List String) (a : Expr) : M Bool := do
   let w ← get
-  unless shareShape w.env.data (← normal a) do return false
-  if let .fam k ix := a then
-    if let some i := w.instOf k ix then
-      unless mods.contains i.owner do
-        let x := short i.ref.key
-        return !w.fillers.any fun (hole,by_) => by_ == i.owner &&
-          (w.types.find? (·.1 == hole ++ "." ++ x)).any fun (_,d,_) => !d.info
-  return true
+  let a ← normal a
+  let rec shown : Expr → Bool
+    | .fam k ix => !(w.instOf k ix).any fun i => hiddenHole w mods i.ref.key
+    | .sigma b c x y => (b == .index || shown x) && (c == .index || shown y)
+    | _ => true
+  return shareShape w.env.data a && shown a
 
 def defaultMode (s : Scope) (a : Expr) : M Mode := do
   if ← isInfo s.mods a then return reuse
@@ -104,7 +138,9 @@ def eqFamily (a : Expr) : M (String × List Expr) := do
       match w.equalities.lookup a with
       | some k => pure (k,[],[a])
       | none =>
-        let k := s!"=#{w.equalities.length}"
+        let mut n := w.equalities.length
+        while (w.env.families.lookup s!"=#{n}").isSome do n := n+1
+        let k := s!"=#{n}"
         set {w with equalities := (a,k)::w.equalities}
         pure (k,[],[a])
   let w ← get
@@ -149,7 +185,7 @@ partial def elabType (term : Checker) (synth : Synth) (s0 : Scope) (e : Syn) : M
   | .call p f xs =>
     let some t ← typeRef s f | failAt p "expected a type"
     applied term synth s p t xs
-  | .known t => applied term synth s {} t []
+  | .known t => refType term synth t
   | .name p x _ =>
     match ← typeRef s e with
     | some t => applied term synth s p t []
@@ -157,6 +193,7 @@ partial def elabType (term : Checker) (synth : Synth) (s0 : Scope) (e : Syn) : M
   | _ => failAt e.pos "expected a type"
 
 partial def applied (term : Checker) (synth : Synth) (s : Scope) (p : Pos) (t : TRef) (xs : List Syn) : M Expr := do
+  if xs.isEmpty && !t.named then return ← refType term synth t
   let i ← instance_ term synth t
   let f : Family ← family (← get).env i.family
   let wanted := f.indices.drop i.sort.length
@@ -166,6 +203,14 @@ partial def applied (term : Checker) (synth : Synth) (s : Scope) (p : Pos) (t : 
   for (x,a) in xs.zip wanted do
     done := (← full (← term s x (subst done a)))::done
   return .fam i.family done.reverse
+
+/-- The kernel type of a closed type. -/
+partial def refType (term : Checker) (synth : Synth) (t : TRef) : M Expr := do
+  match t with
+  | .mk .. => applied term synth {mods := []} {} t []
+  | .pair b c x y => return .sigma b c (← refType term synth x) (lift 1 (← refType term synth y))
+  | .fn once m x y =>
+    return .pi (if once then .once else .many) m (← refType term synth x) (lift 1 (← refType term synth y))
 
 /-- Enter parameters, oldest first. The result lists their binders in order. -/
 partial def telescope (term : Checker) (synth : Synth) (s : Scope) : List Param → M (Scope × List Binder)
@@ -186,7 +231,8 @@ partial def pis (once : Bool) : List Binder → Expr → Expr
 /-- Declare a type on first use, with every type it depends on. -/
 partial def instance_ (term : Checker) (synth : Synth) (t : TRef) : M Inst := do
   if let some i := (← get).insts.find? (·.ref == t) then return i
-  let all ← reachable [t] []
+  unless t.named do throw s!"{t.show false} has no constructors"
+  let all := (← reachable [t] []).filter (·.named)
   let group ← all.filterM fun u => return u == t || (← mentions u t)
   for u in all do
     unless group.contains u do discard <| instance_ term synth u

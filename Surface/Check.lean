@@ -11,7 +11,8 @@ private def usesOf (m : Module) : List String := m.items.filterMap fun
 
 /-- The modules whose names a module may write, nearest first. -/
 def visible (all : List Module) (m : Module) : List String :=
-  go 16 [m.name] []
+  -- Each module is opened once, so the names it adds bound the work.
+  go (all.foldl (fun n m => n + (usesOf m).length + 2) 1) [m.name] []
 where
   go : Nat → List String → List String → List String
     | 0,_,seen | _,[],seen => seen.reverse

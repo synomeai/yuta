@@ -1,0 +1,9 @@
+Impl Twice : Box {
+  type Cover[T] { Cover(T); }
+  type Box[T] { Box(Cover[T]); }
+  fn wrap[T](x) { Box(Cover(x)) }
+  fn open[T](b) { match b { Box(Cover(x)) => x; } }
+}
+Proof TwiceProof : Box for Twice {
+  law opens[T](x) { refl }
+}

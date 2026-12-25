@@ -373,23 +373,38 @@ def countedHole (key : String) : M Bool := do
 partial def learn (w : World) (ps : List String) (t : Syn) (a : Expr) (acc : List (String × TRef)) :
     List (String × TRef) :=
   match t,a with
-  | .name _ x ts,.fam k ix =>
-    match w.instOf k ix with
-    | none => acc
-    | some i =>
-      if ps.contains x && ts.isEmpty then
-        if (acc.lookup x).isSome || i.sort != ix then acc else (x,i.ref)::acc
-      else refs ts i.ref.args acc
+  | .name _ x ts,a =>
+    if ps.contains x && ts.isEmpty then
+      if (acc.lookup x).isSome then acc else
+      match closed a with | some r => (x,r)::acc | none => acc
+    else match a with
+      | .fam k ix => match w.instOf k ix with
+        | some i => refs ts i.ref.args acc
+        | none => acc
+      | _ => acc
   | .arrow _ _ bs t,_ => arrow bs t a acc
   | .tuple _ x t,.sigma _ _ a b =>
     learn w ps t b (match x.ty with | some x => learn w ps x a acc | none => acc)
   | _,_ => acc
 where
+  closed (a : Expr) : Option TRef :=
+    let under := fun (t : Expr) => if uses 0 t then none else closed (lower 1 0 t)
+    match a with
+    | .fam k ix => (w.instOf k ix).bind fun i => if i.sort == ix then some i.ref else none
+    | .sigma b c x y => return .pair b c (← closed x) (← under y)
+    | .pi k m x y => return .fn (k == .once) m (← closed x) (← under y)
+    | _ => none
   refs : List Syn → List TRef → List (String × TRef) → List (String × TRef)
-    | .name _ x []::ts,r::rs,acc =>
-      refs ts rs (if ps.contains x && (acc.lookup x).isNone then (x,r)::acc else acc)
-    | .name _ _ us::ts,r::rs,acc => refs ts rs (refs us r.args acc)
+    | t::ts,r::rs,acc => refs ts rs (one t r acc)
     | _,_,acc => acc
+  one (t : Syn) (r : TRef) (acc : List (String × TRef)) : List (String × TRef) :=
+    match t,r with
+    | .name _ x [],r => if ps.contains x && (acc.lookup x).isNone then (x,r)::acc else acc
+    | .name _ _ us,.mk _ rs => refs us rs acc
+    | .tuple _ x t,.pair _ _ a b => one t b (match x.ty with | some x => one x a acc | none => acc)
+    | .arrow p _ (x::xs) t,.fn _ _ a b =>
+      one (if xs.isEmpty then t else .arrow p false xs t) b (match x.ty with | some x => one x a acc | none => acc)
+    | _,_ => acc
   arrow : List Param → Syn → Expr → List (String × TRef) → List (String × TRef)
     | [],t,a,acc => learn w ps t a acc
     | b::bs,t,.pi _ _ x a,acc =>
@@ -445,6 +460,16 @@ def undecided (s : Scope) (p : Pos) (goal : Expr) (also : List Expr) (why : Stri
   let w ← get
   if (goal::also).any (unsettled w) then leave s p "" goal (.waiting why) else failAt p why
 
+/-- The name of a function at some types, registered on first use. -/
+def instanceKey (base : String) (targs : List TRef) : M String := do
+  if targs.isEmpty then return base
+  let key := base ++ "[" ++ ", ".intercalate (targs.map (TRef.show true)) ++ "]"
+  let w ← get
+  if (w.fns.lookup key).isNone then
+    let some (generic : FnEntry) := w.fns.lookup base | throw s!"unknown name {short base}"
+    set {w with fns := w.fns ++ [(key,{generic with tps := generic.decl.tparams.zip targs, state := .pending})]}
+  return key
+
 mutual
 partial def check (s : Scope) (e : Syn) (want : Expr) : M Expr := do
   let goal ← normal want
@@ -482,7 +507,9 @@ partial def check (s : Scope) (e : Syn) (want : Expr) : M Expr := do
       let m ← match u with | some m => pure m | none => defaultMode {s with law := false} a
       let b : Binder := ⟨m,a⟩
       return .app (.lam .once m a (← check (s.push b n) body (lift 1 goal))) v
-    | .wild _ => failAt p "a value bound to '_' is never used; remove the line"
+    | .wild _ => do
+      let m ← match u with | some m => pure m | none => defaultMode {s with law := false} a
+      return .app (.lam .once m a (← check (s.push ⟨m,a⟩ "") body (lift 1 goal))) v
     | _ => matrix s goal [v] [⟨[pat],[],body,p⟩] p
   | .rewrite p back e body => do
     let (h,a) ← synth s e none
@@ -622,15 +649,21 @@ partial def guess (s : Scope) (p : Pos) (x : String) (xs : List Syn) (want : Opt
   if d.tparams.isEmpty then return []
   let mut found : List (String × TRef) := []
   if let (some a,some t) := (want,d.out) then found := learn w d.tparams t (← normal a) found
-  for (b,x) in d.params.zip xs do
-    if d.tparams.all fun t => (found.lookup t).isSome then break
-    if let some t := b.ty then
-      let a ← try some <$> (fun r => r.2) <$> synth s.still x none catch _ => pure none
-      if let some a := a then found := learn w d.tparams t (← normal a) found
+  found ← fit s d.tparams (d.params.zip xs |>.filterMap fun (b,x) => b.ty.map (·,x)) found
   let missing := d.tparams.filter fun t => (found.lookup t).isNone
   unless missing.isEmpty do
     failAt p s!"the type parameter {", ".intercalate missing} of {x} is not clear here; write {x}[...]"
   return d.tparams.map fun t => .known ((found.lookup t).getD default)
+
+/-- Read type parameters off values whose types are declared with them. -/
+partial def fit (s : Scope) (ps : List String) (xs : List (Syn × Syn)) (found : List (String × TRef)) :
+    M (List (String × TRef)) := do
+  let mut found := found
+  for (t,x) in xs do
+    if ps.all fun t => (found.lookup t).isSome then break
+    let a ← try some <$> (fun r => r.2) <$> synth s.still x none catch _ => pure none
+    if let some a := a then found := learn (← get) ps t (← normal a) found
+  return found
 
 partial def selfCall (s : Scope) (p : Pos) (x : String) (xs : List Syn) : M (Expr × Expr) := do
   let sites := s.sites.filter (·.fn == x)
@@ -662,9 +695,12 @@ partial def construct (s : Scope) (p : Pos) (f : Syn) (xs : List Syn) (want : Op
         k.startsWith (m ++ ".") && (d.ctors.getD []).any (·.name == c)
       match owners with
       | (k,d,_)::rest =>
-        unless d.tparams.isEmpty && rest.isEmpty do
+        let fields := ((d.ctors.getD []).find? (·.name == c)).elim [] (·.fields)
+        let found ← if rest.isEmpty then
+            fit s d.tparams (fields.zip xs |>.filterMap fun (b,x) => b.ty.map (·,x)) [] else pure []
+        unless rest.isEmpty && d.tparams.all fun t => (found.lookup t).isSome do
           failAt p s!"the type of {c} is not clear here; write 'let x: Type = ...'"
-        instance_ check synth (.mk k [])
+        instance_ check synth (.mk k (d.tparams.map fun t => (found.lookup t).getD default))
       | [] => failAt p s!"unknown constructor {c}"
   if inst.opaque_ || !s.mods.contains inst.owner then
     failAt p s!"the contents of {inst.ref.show false} are not public here"
@@ -810,7 +846,7 @@ partial def resolveFn (s : Scope) (p : Pos) (e : Syn) : M FnInfo := do
   let args ← targs.mapM fun a => do
     match ← typeRef s a with
     | some t => pure t
-    | none => failAt a.pos "a type parameter must be the name of a data type"
+    | none => failAt a.pos "a type argument must be a type without values in it"
   demand p key args
 
 /-- Elaborate a function on first use, together with the functions that call
@@ -820,10 +856,7 @@ partial def demand (p : Pos) (base : String) (targs : List TRef) : M FnInfo := d
   let some generic := w.fns.lookup base | failAt p s!"unknown name {base}"
   unless generic.decl.tparams.length == targs.length do
     failAt p s!"{short base} takes {generic.decl.tparams.length} type parameters; write {short base}[...]"
-  let key := if targs.isEmpty then base else
-    base ++ "[" ++ ", ".intercalate (targs.map (TRef.show true)) ++ "]"
-  if (w.fns.lookup key).isNone then
-    modify fun w => {w with fns := w.fns ++ [(key,{generic with tps := generic.decl.tparams.zip targs, state := .pending})]}
+  let key ← instanceKey base targs
   let some entry := (← get).fns.lookup key | failAt p "unknown name"
   match entry.state with
   | .done f => return f
@@ -929,8 +962,14 @@ partial def define (key base : String) (entry : FnEntry) : M FnInfo := do
     let term ← lams bs <$> single entry names bs out body
     finish key d names ty term
   else
-    unless entry.tps.isEmpty do failAt d.pos "generic functions cannot call each other in a circle yet"
-    together (base::mates)
+    -- They share their type parameters, so all are made at the same types.
+    let targs := entry.tps.map (·.2)
+    let group ← (base::mates).mapM fun k => do
+      let some (e : FnEntry) := w.fns.lookup k | failAt d.pos s!"unknown name {short k}"
+      unless e.decl.tparams.length == targs.length do
+        failAt e.decl.pos s!"{short base} and {short k} call each other, so they need the same type parameters"
+      return (← instanceKey k targs,k)
+    together group
     let some {state := .done f, ..} := (← get).fns.lookup key | failAt d.pos "missing definition"
     return f
 
@@ -1228,13 +1267,14 @@ where
     | .hole .. => []
 
 /-- Functions or laws that call each other. The recursion returns all of
-their results at once; a function reads its own. -/
-partial def together (keys : List String) : M Unit := do
-  let tasks ← keys.mapM fun key => do
+their results at once; a function reads its own. Each has its name
+at the types it is made for, and its name in the source. -/
+partial def together (group : List (String × String)) : M Unit := do
+  let tasks ← group.mapM fun (key,base) => do
     let some entry := (← get).fns.lookup key | throw s!"unknown name {key}"
     setState key .busy
     let d := entry.decl
-    let (names,bs,out) ← signature key key entry
+    let (names,bs,out) ← signature key base entry
     let s := (names.zip bs).foldl (fun s (x,b) => s.push b x)
       ({mods := entry.scope, tps := entry.tps, law := d.law} : Scope)
     let some (.cases p (.name _ x []) _ arms) := d.body

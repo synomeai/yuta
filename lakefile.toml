@@ -116,6 +116,7 @@ roots = [
   "research.UK2.Compute",
   "research.UK3.Compute",
   "research.UK3.Unspent",
+  "research.UK3.Apart",
   "research.UK3.ArmCosts",
   "research.UK3.Budget",
   "research.UK3.Check",

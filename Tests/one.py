@@ -37,11 +37,11 @@ def mutant(path, old, new, reason, before=(), after=()):
         rejects([*before, bad, *after], reason)
 
 
-WORDS, LAWS, DESK, COMPILER, TAPE = (HERE / f"{n}.yuta" for n in ("Words", "Laws", "Desk", "Compiler", "Count"))
+WORDS, LAWS, DESK, COMPILER, TAPE, LOCAL, NEST = (HERE / f"{n}.yuta" for n in ("Words", "Laws", "Desk", "Compiler", "Count", "Local", "Nest"))
 FRAME, QUEUE = HERE / "Frame", HERE / "Queue"
 
 # One module at a time.
-for f in (WORDS, LAWS, DESK, COMPILER, TAPE):
+for f in (WORDS, LAWS, DESK, COMPILER, TAPE, LOCAL, NEST):
     accepts([f], says="checked")
 
 for name, inputs, out in [
@@ -55,6 +55,9 @@ for name, inputs, out in [
     ("tails", ["Cons(Open, Cons(Close, Nil))"], "Cons(Cons(Close, Nil), Cons(Nil, Cons(Nil, Nil)))"),
 ]:
     accepts([WORDS], name, *inputs, says=out)
+accepts([LOCAL], "lower", "Suc(Zero)", "Cons(Zero, Cons(Suc(Suc(Zero)), Nil))", says="Cons(Suc(Zero), Cons(Suc(Zero), Nil))")
+accepts([LOCAL], "table", "Cons(Suc(Zero), Nil)", "Cons(Zero, Cons(Suc(Suc(Zero)), Nil))",
+        says="Cons(Cons(Suc(Zero), Cons(Suc(Suc(Zero)), Nil)), Nil)")
 accepts([COMPILER], "exec", "Push(Suc(Zed), Push(Suc(Suc(Zed)), Sum(Halt)))", "Bottom",
         says="Top(Suc(Suc(Suc(Zed))), Bottom)")
 accepts([DESK], "clear", "Full(Cell(Ink), Full(Cell(Blank), Empty))",
@@ -79,6 +82,9 @@ for path, old, new, reason in [
     (DESK, "Full(write(c, Blank), clear(r))", "clear(r)", "exactly once"),
     (TAPE, "Mark(r) => rewrite end(r); refl", "Mark(r) => refl", "the two sides differ"),
     (TAPE, "sizes(t, t))", "sizes(t, Blank))", "type mismatch"),
+    (LOCAL, "e: a == Suc(b)", "e: a == b", "two different constructors"),
+    (LOCAL, "No => Yes; Yes => No; } {", "No => No; Yes => No; } {", "the two sides differ"),
+    (LOCAL, "x: Never", "x: Bit", "no cases"),
     (DESK, "write(d, p)", "write(c, p)", "exactly once"),
     (DESK, "type Slots {", "data Box { Box(Cell); } type Slots {", "holds a resource"),
 ]:
@@ -96,6 +102,20 @@ mutant(FRAME / "Direct.yuta", "Child => Live(Dead(g))", "Child => Live(g)", "the
 mutant(FRAME / "Direct.yuta", "fn frame(fs)", "fn frame(once fs)", "used differently", [spec])
 mutant(FRAME / "Direct.yuta", "law layout(fs) {", "law layout(fs): frame(fs) == frame(fs) {", "the Spec says", [spec])
 mutant(FRAME / "Direct.yuta", "law layout", "law other", "Frame has no other", [spec])
+
+# A box for every type, filled at types that only its user has.
+box = [HERE / "Box" / f"{n}.yuta" for n in ("Spec", "Twice", "Client")]
+accepts([box[0], box[2]])
+accepts(box, says="checked")
+accepts(box, "through", "Coin(Yes)", says="Coin(Yes)")
+accepts(box, "deep", "Yes", says="No")
+accepts(box, "keep", "Coin(Yes)", says="(<Box>, No)")
+mutant(box[1], "=> x; }", "=> open(b); }", "open", [box[0]], [box[2]])
+mutant(box[2], "rewrite opens(flip(b));", "", "the two sides differ", [box[0]])
+accepts([NEST], "steps", "Suc(Zero)", says="Suc(Zero)")
+accepts([NEST], "count", "Node(Yes, Cons(Node(No, Nil), Nil))", says="(Suc(Suc(Zero)), Suc(Suc(Zero)))")
+mutant(NEST, "rewrite sames(r, n); ", "", "does not occur")
+mutant(NEST, "fn tags(a: List[Nat], b: List[Bit]): List[(Nat, Bit)]", "fn tags(a: List[Nat], b: List[Bit]): List[(Bit, Nat)]", "type")
 
 # The lending desk: two programs that keep different records.
 desk = HERE / "Lending"
@@ -376,7 +396,8 @@ draft({DRAFT: empty % "match x { }"}, "this match has no cases")
 
 # A function that cannot be compared with its translation is not accepted.
 draft({**one, **some, **cells, "  law suc": "  fn at_zero(f: Nat -> Nat): Nat { f(Zero) }\n"
-       "  fn odd(a: Nat): Nat { at_zero(fn(x) { match x { Zero => a; Suc(k) => k; } }) }\n  law suc"}, "give this function a name")
+       "  fn odd(a: Nat, h: (n: Nat) -> at_zero(fn(x) { match x { Zero => n; Suc(k) => k; } }) == n): Nat { a }\n  law suc"},
+      "give this function a name")
 
 # A Spec hole takes the same form. An Impl without its Proof is unfinished.
 rejects(ring[:2], "nothing fills Circular.history")

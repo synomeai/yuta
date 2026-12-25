@@ -55,6 +55,27 @@ def spread (most : Nat) (xs : List α) : List α :=
 def trial (name : String) (all : List Module) (w : World) (r : Tally) : Tally :=
   if (Reread.compare all w).isOk then {r with missed := name :: r.missed} else {r with noticed := r.noticed+1}
 
+/-- Calls that reach every case of a function that has an impossible one. A
+change in the impossible case cannot be noticed, and never matters. -/
+def reached : List (String × List (List String)) :=
+  [("Local.pred",[["Suc(Zero)","Zero","refl"],["Suc(Suc(Zero))","Suc(Zero)","refl"],
+    ["Suc(Suc(Suc(Zero)))","Suc(Suc(Zero))","refl"]])]
+
+/-- Whether two terms give the same answers wherever `key` can be called. -/
+def sameCalls (w : World) (key : String) (t u : Expr) : Bool :=
+  (reached.lookup key).any fun calls => calls.all fun xs =>
+    let call : M Bool := do
+      let some (e : FnEntry) := w.fns.lookup key | return false
+      let .done f := e.state | return false
+      let (args,_) ← xs.foldlM (fun (args,ty) src => do
+        let .pi _ _ a b ← normal ty | throw "arity"
+        let x ← full (← check {mods := e.scope} (← parseTerm src) a)
+        return (args ++ [x],subst [x] b)) (([] : List Expr),f.ty)
+      return (← normal (apps t args)) == (← normal (apps u args))
+    match call.run w with
+    | .ok (b,_) => b
+    | .error _ => false
+
 def suite (paths : List String) (most : Nat) : IO Tally := do
   let (all,w) ← load paths
   let mut r : Tally := {}
@@ -62,6 +83,7 @@ def suite (paths : List String) (most : Nat) : IO Tally := do
     for t' in spread most (changes w 0 t) do
       -- An unreachable branch, or a function that ignores its input.
       if (norm 512 t').toOption == (norm 512 t).toOption then r := {r with equal := r.equal+1}; continue
+      if sameCalls w k t t' then r := {r with equal := r.equal+1}; continue
       r := trial s!"{k}: {repr t'}" all {w with defs := w.defs.map fun (j,u) => (j,if j == k then t' else u)} r
   for (k,e) in w.fns do
     let e : FnEntry := e
@@ -94,7 +116,7 @@ def suite (paths : List String) (most : Nat) : IO Tally := do
   return r
 
 def main : IO Unit := do
-  let work ← [(["Words"],12),(["Laws"],6),(["Count"],12),(["Compiler"],12),(["Desk"],12),(["Frame/Spec","Frame/Direct"],12),
+  let work ← [(["Words"],12),(["Laws"],6),(["Count"],12),(["Local"],60),(["Nest"],12),(["Box/Spec","Box/Twice","Box/Client"],12),(["Compiler"],12),(["Desk"],12),(["Frame/Spec","Frame/Direct"],12),
     (["Lending/Spec","Lending/Promise","Lending/Slips"],2),(["Queue/Spec","Queue/Chain","Queue/Client"],12),
     (["Machine/Spec","Machine/Counter"],12),(["Policy/Spec","Policy/Recent"],12),(["Guarded"],12),(["Lending/Shelf"],6),
     (["Sort/Spec","Sort/Direct"],6)].mapM fun (p,n) =>

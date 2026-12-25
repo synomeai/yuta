@@ -1,0 +1,42 @@
+// Pairs and functions as type arguments, and functions with type parameters
+// that call each other.
+Library Nest {
+  data Nat { Zero; Suc(Nat); }
+  data Bit { No; Yes; }
+  data List[T] { Nil; Cons(T, List[T]); }
+  data Rose[T] { Node(T, List[Rose[T]]); }
+
+  fn add(a: Nat, b: Nat): Nat { match a { Zero => b; Suc(k) => Suc(add(k, b)); } }
+
+  fn zip[A, B](a: List[A], b: List[B]): List[(A, B)] {
+    match a {
+      Nil => Nil;
+      Cons(x, r) => match b { Nil => Nil; Cons(y, q) => Cons((x, y), zip(r, q)); };
+    }
+  }
+  fn lefts[A, B](l: List[(A, B)]): List[A] { match l { Nil => Nil; Cons((x, y), r) => Cons(x, lefts(r)); } }
+  fn tags(a: List[Nat], b: List[Bit]): List[(Nat, Bit)] { zip(a, b) }
+  fn names(l: List[(Nat, Bit)]): List[Nat] { lefts(l) }
+
+  fn all(l: List[Nat -> Nat], a: Nat): Nat { match l { Nil => a; Cons(f, r) => all(r, f(a)); } }
+  fn steps(b: Nat): Nat { all(Cons(fn(x) { add(x, b) }, Cons(fn(x) { match x { Zero => b; Suc(k) => k; } }, Nil)), b) }
+
+  fn size[T](t: Rose[T]): Nat { match t { Node(x, ts) => Suc(sizes(ts)); } }
+  fn sizes[T](ts: List[Rose[T]]): Nat { match ts { Nil => Zero; Cons(t, r) => add(size(t), sizes(r)); } }
+  fn depth[T](t: Rose[T], n: Nat): Nat { match t { Node(x, ts) => Suc(depths(ts, n)); } }
+  fn depths[T](ts: List[Rose[T]], n: Nat): Nat { match ts { Nil => n; Cons(t, r) => depth(t, depths(r, n)); } }
+  fn count(t: Rose[Bit]): (Nat, Nat) { (size(t), depth(t, Zero)) }
+
+  law same[T](t: Rose[T], index n: Nat): depth(t, n) == add(size(t), n) {
+    match t { Node(x, ts) => rewrite sames(ts, n); refl; }
+  }
+  law sames[T](ts: List[Rose[T]], index n: Nat): depths(ts, n) == add(sizes(ts), n) {
+    match ts {
+      Nil => refl;
+      Cons(t, r) => rewrite sames(r, n); rewrite same(t, add(sizes(r), n)); rewrite assoc(size(t), sizes(r), n); refl;
+    }
+  }
+  law assoc(index a: Nat, index b: Nat, index c: Nat): add(add(a, b), c) == add(a, add(b, c)) {
+    match a { Zero => refl; Suc(k) => rewrite assoc(k, b, c); refl; }
+  }
+}
