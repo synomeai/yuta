@@ -111,7 +111,7 @@ theorem unfoldOld (q : Query) : old (n+1) q = test n (body q) := by
     cases v <;> simp only [Out,old,Val.readback,Val.readLayer,body,testBind,testPure,testRead,testEv,testMap]
   | dispatch g k p m bs v =>
     cases v <;> simp only [Out,body,old,Val.dispatch,Val.dispatchLayer] <;> try rfl
-    split <;> rename_i eq <;> simp only [eq,testBind,testEv,testFeed] <;> rfl
+    split <;> first | rfl | simp only [testBind,testEv,testFeed]
   | eval g t =>
     cases t <;> simp only [Out,old,Val.eval,Val.evalLayer,body,testBind,testPure,testMap,testEv,testBranch,
       testApply,eachMap] <;> try rfl
