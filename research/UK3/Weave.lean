@@ -21,17 +21,17 @@ variable {d e : Env}
 /-- `b` is a term for `a` that may stand where a global of mode `m` stood. -/
 def Image (e : Env) (m : Mode) (x a : Expr) : Prop := Judges e [] x a ∧ ∃ v,
   (m.consumes = true → Spends e [] x v) ∧ (m.weight.get 0 = .many → Capture (resources e []) v) ∧
-    Usage.Upper (resources e []) v
+    Usage.Upper (resources e []) v ∧ (m.weight.get 1 ≠ 0 → Ghost (resources e []) v)
 
 /-- Every global has a type, and every definition has its type. A counted
 definition captures only what may be used many times. -/
 inductive Trusted (free : String → Bool) (d : Env) : List Entry → Prop where
   | nil : Trusted free d []
   | cons {a es} : Trusted free d es → Delta.Fresh es a.name →
-      (∃ s, Judges {d with globals := es} [] a.binding.ty s) →
+      (∃ l, Judges {d with globals := es} [] a.binding.ty (.univ l)) →
       (∀ body, a.source = .definition body → Judges {d with globals := es} [] body a.binding.ty ∧
         (free a.name = false → ∃ v, Spends {d with globals := es} [] body v ∧
-          Capture (resources {d with globals := es} []) v)) →
+          Capture (resources {d with globals := es} []) v ∧ Ghost (resources {d with globals := es} []) v)) →
       Trusted free d (a::es)
 
 theorem Trusted.suffix {free ys} : ∀ xs, Trusted free d (xs++ys) → Trusted free d ys
@@ -39,35 +39,66 @@ theorem Trusted.suffix {free ys} : ∀ xs, Trusted free d (xs++ys) → Trusted f
   | _::xs,.cons h _ _ _ => suffix xs h
 
 theorem extendFacts {a out} (h : Env.extend d a = .ok out) : Delta.Fresh d.globals a.name ∧
-    (∃ s, Judges d [] a.binding.ty s) ∧ out = {d with globals := a::d.globals} := by
+    (∃ l, Judges d [] a.binding.ty (.univ l)) ∧ out = {d with globals := a::d.globals} := by
+  unfold Env.extend at h
   cases src : a.source with
   | definition body =>
-    obtain ⟨fresh,ty,eq⟩ := Delta.extendInfo h src
-    exact ⟨fresh,ty,eq⟩
-  | _ =>
-    unfold Env.extend at h
     simp only [src] at h
     split at h
     · contradiction
     · rename_i no
       simp only [bindOK,pureOK] at h
-      obtain ⟨_,t,_,_,_,_,eq⟩ := h
-      exact ⟨by simpa [Delta.Fresh,List.any_eq_true] using no,⟨_,UK3.sound d _ t⟩,eq.symm⟩
+      obtain ⟨_,t,_,v,_,_,_,_,_,_,_,_,eq⟩ := h
+      obtain ⟨l,s⟩ := discardOK.mp v
+      exact ⟨by simpa [Delta.Fresh,List.any_eq_true] using no,⟨l,(UK3.sound d _ t).conv (level s)⟩,eq.symm⟩
+  | _ =>
+    simp only [src] at h
+    split at h
+    · contradiction
+    · rename_i no
+      simp only [bindOK,pureOK] at h
+      obtain ⟨_,t,_,v,_,_,eq⟩ := h
+      obtain ⟨l,s⟩ := discardOK.mp v
+      exact ⟨by simpa [Delta.Fresh,List.any_eq_true] using no,⟨l,(UK3.sound d _ t).conv (level s)⟩,eq.symm⟩
 
 inductive Placed (d e : Env) (abs : String → Bool) : List Entry → SigMap → Prop where
   | nil : Families d e abs φ → Placed d e abs [] ⟨φ,.global⟩
   | cons {es θ a x} : Placed d e abs es θ → Delta.Fresh es a.name →
-      (∃ s, Judges {d with globals := es} [] a.binding.ty s) →
+      (∃ l, Judges {d with globals := es} [] a.binding.ty (.univ l)) →
       Image e a.binding.mode x (θ.act a.binding.ty) →
       Placed d e abs (a::es) ⟨θ.fam,fun k => if k = a.name then x else θ.glob k⟩
 
-theorem Placed.filled {abs es θ} (w : Placed d e abs es θ) : ∃ vs, Filled d e abs es θ vs := by
+/-- The image of a global that runs reads nothing absent at run time. -/
+inductive Runs (e : Env) : List Entry → List Uses → Prop where
+  | nil : Runs e [] []
+  | cons {a es v vs} : (a.binding.mode.weight.get 1 ≠ 0 → Ghost (resources e []) v) → Runs e es vs →
+      Runs e (a::es) (v::vs)
+
+theorem Ghost.wired {es : List Entry} {vs : List Uses} (hs : Runs e es vs) :
+    ∀ {u}, Ghost (resources {d with globals := es} []) u → Ghost (resources e []) (wire vs u) := by
+  have none : ∀ x y : Q, x = 0 ∨ y = 0 → x * y = 0 := by intro x y; cases x <;> cases y <;> decide
+  induction hs with
+  | nil => intros _ _ _ _ _ _; rfl
+  | @cons a es v vs h _ ih =>
+    intro u g i b found dead
+    have rest := ih (u := tail u) (fun j c at_ => g (j+1) c (by simpa [resources] using at_)) i b found dead
+    have here : (u 0).get 1 * (v i).get 1 = 0 := by
+      by_cases z : a.binding.mode.weight.get 1 = 0
+      · exact none _ _ (.inl (g 0 a.binding (by simp [resources]) z))
+      · exact none _ _ (.inr (h z i b found dead))
+    change (u 0).get 1 * (v i).get 1 + (wire vs (tail u) i).get 1 = 0
+    rw [here,rest]; rfl
+
+theorem Placed.filled {abs es θ} (w : Placed d e abs es θ) : ∃ vs, Filled d e abs es θ vs ∧
+    ∀ {u}, Ghost (resources {d with globals := es} []) u → Ghost (resources e []) (wire vs u) := by
+  suffices ∃ vs, Filled d e abs es θ vs ∧ Runs e es vs by
+    obtain ⟨vs,f,h⟩ := this; exact ⟨vs,f,Ghost.wired h⟩
   induction w with
-  | nil h => exact ⟨_,.nil h⟩
+  | nil h => exact ⟨_,.nil h,.nil⟩
   | cons _ fresh ty im ih =>
-    obtain ⟨vs,w⟩ := ih
-    obtain ⟨j,v,use,cap,_⟩ := im
-    exact ⟨v::vs,.cons w fresh ty j use cap⟩
+    obtain ⟨vs,w,h⟩ := ih
+    obtain ⟨j,v,use,cap,_,run⟩ := im
+    exact ⟨v::vs,.cons w fresh (ty.elim fun _ j => ⟨_,j⟩) j use cap,.cons run h⟩
 
 /-! A new global does not disturb older ones -/
 
@@ -104,7 +135,7 @@ theorem Image.global {e : Env} {b : Entry} (mem : b ∈ e.globals) :
     intro j ne
     have : delta i j = 0 := by simp [delta,Ne.symm ne]
     rw [this]; rfl
-  refine ⟨.global at_ rfl,if b.binding.mode.consumes then delta i else zero,?_,?_,?_⟩
+  refine ⟨.global at_ rfl,if b.binding.mode.consumes then delta i else zero,?_,?_,?_,?_⟩
   · intro use
     simpa [use] using Spends.global (g := []) at_ rfl
   · intro many j c found
@@ -125,12 +156,19 @@ theorem Image.global {e : Env} {b : Entry} (mem : b ∈ e.globals) :
         | pass k => cases k <;> decide
       · simp only [use,ite_true]; rw [away eq]; exact Nat.zero_le _
     · simp only [use]; exact Nat.zero_le _
+  · intro runs j c found dead
+    by_cases eq : j = i
+    · exact absurd (here found eq ▸ dead) runs
+    · have : delta i j = 0 := by simp [delta,Ne.symm eq]
+      split
+      · rw [this]; rfl
+      · rfl
 
 theorem Image.grow {m x t} {a : Entry} (sig : Signature {e with globals := a::e.globals}) (h : Image e m x t) :
     Image {e with globals := a::e.globals} m x t := by
-  obtain ⟨j,v,use,cap,up⟩ := h
+  obtain ⟨j,v,use,cap,up,run⟩ := h
   have id := SigMap.actId
-  refine ⟨?_,insert v,?_,fun k => growFlow.capture v (cap k),?_⟩
+  refine ⟨?_,insert v,?_,fun k => growFlow.capture v (cap k),?_,?_⟩
   · simpa [id] using growMorphism.typed (a := t) sig j (avoidsNone _)
   · intro c
     simpa [id] using growMorphism.spends sig (use c) (avoidsNone _) growFlow up
@@ -138,6 +176,10 @@ theorem Image.grow {m x t} {a : Entry} (sig : Signature {e with globals := a::e.
     cases i with
     | zero => exact Nat.zero_le _
     | succ i => exact up i b (by simpa [resources] using found)
+  · intro r i b found dead
+    cases i with
+    | zero => rfl
+    | succ i => exact run r i b (by simpa [resources] using found) dead
 
 theorem Placed.grow {abs es θ} {a : Entry} (sig : Signature {e with globals := a::e.globals})
     (w : Placed d e abs es θ) : Placed d {e with globals := a::e.globals} abs es θ := by
@@ -161,19 +203,19 @@ theorem Trusted.signature {free} (base : ({e with globals := []} : Env).audit tr
 /-- One checked body, moved. -/
 theorem Placed.body {free abs es θ a} (w : Placed d e abs es θ) (sig : Signature e)
     (h : Trusted free d (a::es)) (okTy : avoids abs a.binding.ty = true) :
-    (∃ s, Judges e [] (θ.act a.binding.ty) s) ∧
+    (∃ l, Judges e [] (θ.act a.binding.ty) (.univ l)) ∧
     ∀ body, a.source = .definition body → avoids abs body = true →
       Judges e [] (θ.act body) (θ.act a.binding.ty) ∧
-      (free a.name = false → ∃ v, Spends e [] (θ.act body) v ∧ Capture (resources e []) v) := by
-  obtain ⟨vs,f⟩ := w.filled
+      (free a.name = false → ∃ v, Spends e [] (θ.act body) v ∧ Capture (resources e []) v ∧ Ghost (resources e []) v) := by
+  obtain ⟨vs,f,ghost⟩ := w.filled
   cases h with
   | cons _ fresh ty def_ =>
     obtain ⟨s,j⟩ := ty
-    refine ⟨⟨_,f.morphism.typed sig j okTy⟩,fun body src ok => ?_⟩
+    refine ⟨⟨s,by simpa [SigMap.act] using f.morphism.typed sig j okTy⟩,fun body src ok => ?_⟩
     obtain ⟨j,use⟩ := def_ body src
     refine ⟨f.morphism.typed sig j ok,fun no => ?_⟩
-    obtain ⟨v,s,cap⟩ := use no
-    exact ⟨_,f.morphism.spends sig s ok f.closedFlow (captureUpper cap),f.closedFlow.capture v cap⟩
+    obtain ⟨v,s,cap,dead⟩ := use no
+    exact ⟨_,f.morphism.spends sig s ok f.closedFlow (captureUpper cap),f.closedFlow.capture v cap,ghost dead⟩
 
 theorem placeCons (φ : String → String) (ds : Delta.Table) (key : String) (x : Expr) :
     place φ ((key,x)::ds) = ⟨(place φ ds).fam,fun k => if k = key then x else (place φ ds).glob k⟩ := by
@@ -186,7 +228,7 @@ theorem Placed.image {abs es θ} (w : Placed d e abs es θ) :
   induction w with
   | nil => simp
   | @cons es θ a x old fresh ty im ih =>
-    obtain ⟨vs,f⟩ := old.filled
+    obtain ⟨vs,f,_⟩ := old.filled
     intro b mem
     rcases List.mem_cons.mp mem with rfl | mem
     · obtain ⟨_,j⟩ := ty
@@ -214,7 +256,7 @@ theorem weaveOneSound {r : Reading} {s s' : Weaving} {a : Entry} {es : List Entr
     Good r.free s' ∧ Placed d s'.env r.hidden (a::es) (place r.fam s'.images) := by
   have sig : Signature s.env := g.trusted.signature g.base
   have fresh : Delta.Fresh es a.name := by cases h; assumption
-  have ty : ∃ s, Judges {d with globals := es} [] a.binding.ty s := by cases h; assumption
+  have ty : ∃ l, Judges {d with globals := es} [] a.binding.ty (.univ l) := by cases h; assumption
   have fill : ∀ {key} {b : Entry}, s.env.globals.find? (·.name == key) = some b →
       b.binding.mode = a.binding.mode → agree (expand s.table b.binding.ty) ((place r.fam s.images).act a.binding.ty) = .ok () →
       Placed d s.env r.hidden (a::es) (place r.fam ((a.name,expand s.table (.global b.name))::s.images)) := by
@@ -305,9 +347,9 @@ theorem weaveOneSound {r : Reading} {s s' : Weaving} {a : Entry} {es : List Entr
           have twice : Trusted r.free s.env (a'::s.env.globals) := .cons g.trusted freshE ⟨_,tyJ⟩ (by
             intro b eq; cases eq; exact ⟨tJ,tU⟩)
           obtain ⟨j,use⟩ := (g.table.body sig twice (avoidsNone _)).2 _ rfl (avoidsNone _)
-          obtain ⟨v,su,cap⟩ := use no
+          obtain ⟨v,su,cap,dead⟩ := use no
           rw [← SigMap.actTable]
-          exact Image.grow sig' ⟨j,v,fun _ => su,fun _ => cap,captureUpper cap⟩
+          exact Image.grow sig' ⟨j,v,fun _ => su,fun _ => cap,captureUpper cap,fun _ => dead⟩
       · rw [placeCons]
         exact .cons (w.grow sig') fresh ty im
   · rename_i src
@@ -590,20 +632,20 @@ theorem Trusted.widen {free} {e' : Env} (fam : ∀ key f, family e key = .ok f �
     have sig := ih.signature base
     have m := widenMorphism fam es
     obtain ⟨u,ty⟩ := ty
-    refine .cons ih fresh ⟨u,by simpa [id] using m.typed sig ty (avoidsNone _)⟩ fun b src => ?_
+    refine .cons ih fresh ⟨u,by simpa [id,SigMap.act] using m.typed sig ty (avoidsNone _)⟩ fun b src => ?_
     obtain ⟨j,use⟩ := body b src
     refine ⟨by simpa [id] using m.typed sig j (avoidsNone _),fun no => ?_⟩
     obtain ⟨v,s,cap⟩ := use no
-    exact ⟨v,by simpa [id] using m.spends sig s (avoidsNone _) (widenFlow es []) (captureUpper cap),cap⟩
+    exact ⟨v,by simpa [id] using m.spends sig s (avoidsNone _) (widenFlow es []) (captureUpper cap.1),cap⟩
 
 theorem Image.widen {e' : Env} (fam : ∀ key f, family e key = .ok f → family e' key = .ok f)
     (sig : Signature {e' with globals := e.globals}) {m x t} (h : Image e m x t) :
     Image {e' with globals := e.globals} m x t := by
   have id := SigMap.actId
   have w := widenMorphism (e' := e') fam e.globals
-  obtain ⟨j,v,use,cap,up⟩ := h
+  obtain ⟨j,v,use,cap,up,run⟩ := h
   exact ⟨by simpa [id] using w.typed sig j (avoidsNone _),v,
-    fun c => by simpa [id] using w.spends sig (use c) (avoidsNone _) (widenFlow e.globals []) up,cap,up⟩
+    fun c => by simpa [id] using w.spends sig (use c) (avoidsNone _) (widenFlow e.globals []) up,cap,up,run⟩
 
 theorem Placed.widen {e' : Env} (fam : ∀ key f, family e key = .ok f → family e' key = .ok f)
     (base : ({e' with globals := []} : Env).audit true = .ok ())
@@ -621,7 +663,7 @@ theorem Placed.widen {e' : Env} (fam : ∀ key f, family e key = .ok f → famil
         have new := t.widen fam base
         obtain ⟨u,ty⟩ := ty
         exact .cons (ih t eq) fresh
-          ⟨u,by simpa [SigMap.actId] using (widenMorphism fam es).typed (new.signature base) ty (avoidsNone _)⟩
+          ⟨u,by simpa [SigMap.actId,SigMap.act] using (widenMorphism fam es).typed (new.signature base) ty (avoidsNone _)⟩
           (im.widen fam sig)
   exact all t rfl w
 
@@ -762,13 +804,13 @@ theorem fillInSound {free : String → Bool} {key x} (base : ({d with globals :=
         have m := like.morphism (d := d)
         refine ⟨.cons h' (like.fresh f) ?_ ?_,by simp only [Alike,List.map_cons]; rw [like]⟩
         · obtain ⟨s,j⟩ := t
-          exact ⟨_,by simpa [SigMap.actId] using m.typed sig j (avoidsNone _)⟩
+          exact ⟨s,by simpa [SigMap.actId,SigMap.act] using m.typed sig j (avoidsNone _)⟩
         · intro body src
           obtain ⟨j,use⟩ := b body src
           refine ⟨by simpa [SigMap.actId] using m.typed sig j (avoidsNone _),fun no => ?_⟩
-          obtain ⟨v,s,cap⟩ := use no
+          obtain ⟨v,s,cap,dead⟩ := use no
           exact ⟨v,by simpa [SigMap.actId] using m.spends sig s (avoidsNone _) like.flow (captureUpper cap),
-            like.flow.capture v cap⟩
+            like.flow.capture v cap,like.resources (d := d) [] ▸ dead⟩
 
 theorem fillOneSound {free : String → Bool} {key x} {out : Env}
     (base : ({d with globals := []} : Env).audit true = .ok ()) (h : Trusted free d d.globals)

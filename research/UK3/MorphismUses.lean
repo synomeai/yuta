@@ -84,7 +84,9 @@ private theorem kept {u : Uses} {xs : List (Entry × Nat)} {v}
         x.1.binding.close true r
         pure (ForInStep.yield PUnit.unit)
       else pure (ForInStep.yield PUnit.unit) : E PUnit) = .ok v) :
-    ∀ x ∈ xs, (u x.2).get 0 = 0 ∨ x.1.binding.mode.weight.get 0 = .many := by
+    ∀ x ∈ xs, ((u x.2).get 0 = 0 ∨ x.1.binding.mode.weight.get 0 = .many) ∧
+      (x.1.binding.mode.weight.get 1 = 0 → (u x.2).get 1 = 0) := by
+  have low : ∀ a b : Q, rank a ≤ rank b → b = 0 → a = 0 := by intro a b; cases a <;> cases b <;> decide
   induction xs with
   | nil => simp
   | cons x xs ih =>
@@ -93,31 +95,37 @@ private theorem kept {u : Uses} {xs : List (Entry × Nat)} {v}
     by_cases z : (u x.2).get 0 = 0
     · simp [z] at head
       cases head
-      exact List.forall_mem_cons.mpr ⟨.inl z,ih tail⟩
+      exact List.forall_mem_cons.mpr ⟨⟨.inl z,fun _ => low _ _ ((u x.2).ordered 0 1 (by decide)) z⟩,ih tail⟩
     · by_cases m : x.1.binding.mode.weight.get 0 = .many
-      · have : ∃ s, r = .yield s := by
+      · have : (∃ s, r = .yield s) ∧ Fits x.1.binding.mode (u x.2) := by
           simp only [bne_iff_ne,ne_eq,z,not_false_eq_true,ite_true,m,beq_self_eq_true,bindOK,pureOK] at head
-          obtain ⟨_,_,_,_,rfl⟩ := head
-          exact ⟨_,rfl⟩
-        obtain ⟨_,rfl⟩ := this
-        exact List.forall_mem_cons.mpr ⟨.inr m,ih tail⟩
+          obtain ⟨_,fits,eq⟩ := head
+          exact ⟨⟨_,eq.symm⟩,closed fits⟩
+        obtain ⟨⟨_,rfl⟩,fits⟩ := this
+        exact List.forall_mem_cons.mpr ⟨⟨.inr m,low _ _ (fits 1).2⟩,ih tail⟩
       · simp [z,m,throw] at head
         contradiction
 
+/-- At run time `u` reads no global that is absent at run time. -/
+def Ghost (frame : Ctx) (u : Uses) :=
+  ∀ i b, frame[i]? = some b → b.mode.weight.get 1 = 0 → (u i).get 1 = 0
+
 theorem extendUse {a out body} (h : Env.extend d a = .ok out) (src : a.source = .definition body) :
     ∃ p, infer d limit true [] body = .ok p ∧ same p.ty a.binding.ty = .ok () ∧
-      Capture (resources d []) p.use := by
+      Capture (resources d []) p.use ∧ Ghost (resources d []) p.use := by
   unfold Env.extend at h
   simp only [src] at h
   split at h
   · contradiction
   · simp only [bindOK] at h
     obtain ⟨_,_,_,_,_,_,p,run,_,eq,_,loop,_⟩ := h
-    refine ⟨p,run,eq,?_⟩
-    intro i b found
-    simp only [resources,List.nil_append,List.getElem?_map,Option.map_eq_some_iff] at found
-    obtain ⟨x,found,rfl⟩ := found
-    exact (kept loop (x,i) (List.mem_zipIdx_iff_getElem?.mpr found)).symm
+    have each : ∀ i b, (resources d [])[i]? = some b →
+        (b.mode.weight.get 0 = .many ∨ (p.use i).get 0 = 0) ∧ (b.mode.weight.get 1 = 0 → (p.use i).get 1 = 0) := by
+      intro i b found
+      simp only [resources,List.nil_append,List.getElem?_map,Option.map_eq_some_iff] at found
+      obtain ⟨x,found,rfl⟩ := found
+      exact (kept loop (x,i) (List.mem_zipIdx_iff_getElem?.mpr found)).imp_left Or.symm
+    exact ⟨p,run,eq,fun i b f => (each i b f).1,fun i b f => (each i b f).2⟩
 
 theorem captureUpper {g : Ctx} {u : Uses} (h : Capture g u) : Usage.Upper g u := by
   intro i b found
@@ -153,7 +161,7 @@ theorem unfolding (ok : d.audit true = .ok ()) :
         obtain ⟨_,check,eq⟩ := x
         cases eq
         obtain ⟨fresh,ty,eq⟩ := Delta.extendInfo check src
-        obtain ⟨p,run,same,cap⟩ := extendUse check src
+        obtain ⟨p,run,same,cap,_⟩ := extendUse check src
         rw [eq] at tail
         simp only [List.reverse_cons,List.append_assoc,List.singleton_append,List.foldl_cons]
         apply ih (a::es) (Delta.add ds a) out tail

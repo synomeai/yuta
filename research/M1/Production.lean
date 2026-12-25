@@ -211,7 +211,7 @@ private theorem declared {d out : Env} {xs : FamilyList} (no : d.globals = [])
     obtain ⟨x,y,z⟩ := ih no data old (fun x m => sc x (List.mem_cons_of_mem _ m)) tail
     exact ⟨x,y,by rw [z,shape]; simp⟩
 
-private theorem auditFamilies (ok : d.audit true = .ok ()) :
+theorem auditFamilies (ok : d.audit true = .ok ()) :
     Families d.families ∧ d.data = dataFor d.families := by
   have sc := (Bool.and_eq_true _ _ |>.mp (Env.auditScoped ok)).2
   unfold Env.audit at ok
@@ -259,26 +259,34 @@ private theorem auditDeclared (ok : d.audit true = .ok ()) : ∀ a ∈ d.globals
   intro a m
   exact go _ [] h a (List.mem_reverse.mpr m)
 
+/-- One more definition, from the declarative judgments alone. -/
+theorem Entries.define {fs : FamilyList} {es : List Entry} {e : Entry} {body : Expr} (old : Entries fs es)
+    (fresh : UK3.Delta.Fresh es e.name) (fix : fixedAt 0 e.binding.ty = true)
+    (src : e.source = .definition body) (ty : TypeOf (prefixEnv fs es) [] e.binding.ty)
+    (j : Judges (prefixEnv fs es) [] body e.binding.ty)
+    (use : ∃ u, Spends (prefixEnv fs es) [] body u ∧ CapturesOnlyReusable es u)
+    (m : Declared (dataFor fs) e) : Entries fs (e::es) := by
+  have v : Grounds (prefixEnv fs es) := Built.grounds ⟨rfl,old⟩
+  obtain ⟨u,s,cap⟩ := use
+  obtain ⟨z,p,k⟩ := ((m.body _ src).price v .nil j).2 s
+  refine ⟨old,fresh,fix,ty,shareAt m.binding v .nil ty,
+    (m.type.price v .nil ty.choose_spec).1,body,src,j,z,p,?_⟩
+  intro i used
+  have lt : i.val < es.length := i.isLt
+  have at_ : (es[i.val],i.val) ∈ es.zipIdx := by simp [List.mem_zipIdx_iff_getElem?,lt]
+  have h := cap _ at_ (fun zero => used (by
+    have := (k i.val 0).2 (by rw [zero]; decide)
+    rw [this,zero]))
+  exact ⟨h.1,Usage.fits k i.val h.2⟩
+
 private theorem entriesOf {fs : FamilyList} {es : List Entry} (fam : Families fs)
     (defs : Definitions (prefixEnv fs) es) (fix : ∀ e ∈ es, fixedAt 0 e.binding.ty = true)
     (marks : ∀ e ∈ es, Declared (dataFor fs) e) : Entries fs es := by
   induction defs with
   | empty => exact fam
   | @define es e body _ fresh src ty j _ use ih =>
-    have old := ih (fun x m => fix x (List.mem_cons_of_mem _ m)) fun x m => marks x (List.mem_cons_of_mem _ m)
-    have v : Grounds (prefixEnv fs es) := Built.grounds ⟨rfl,old⟩
-    have m := marks e (List.mem_cons_self ..)
-    obtain ⟨u,s,cap⟩ := use
-    obtain ⟨z,p,k⟩ := ((m.body _ src).price v .nil j).2 s
-    refine ⟨old,fresh,fix e (List.mem_cons_self ..),ty,shareAt m.binding v .nil ty,
-      (m.type.price v .nil ty.choose_spec).1,body,src,j,z,p,?_⟩
-    intro i used
-    have lt : i.val < es.length := i.isLt
-    have at_ : (es[i.val],i.val) ∈ es.zipIdx := by simp [List.mem_zipIdx_iff_getElem?,lt]
-    have h := cap _ at_ (fun zero => used (by
-      have := (k i.val 0).2 (by rw [zero]; decide)
-      rw [this,zero]))
-    exact ⟨h.1,Usage.fits k i.val h.2⟩
+    exact (ih (fun x m => fix x (List.mem_cons_of_mem _ m)) fun x m => marks x (List.mem_cons_of_mem _ m)).define
+      fresh (fix e (List.mem_cons_self ..)) src ty j use (marks e (List.mem_cons_self ..))
 
 /-- The bounded audit is sound for the unbounded one. -/
 theorem auditBuilt (ok : d.audit true = .ok ()) : Built d := by
