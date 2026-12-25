@@ -203,7 +203,7 @@ def motiveOf (ok : d.audit true = .ok ()) (sc : Schema d) (w : Formed d g)
     | isFalse bad =>
       refine .none fun ⟨i,z⟩ => bad ?_
       obtain ⟨_,u,q⟩ := r.1.join.symm.trans (typeUnique ok j z)
-      have e := starQuiet u r.2
+      have e := Compute.starSettled u r.2
       have h : l = i := Lands.level (e ▸ (motiveLands k f i).star q)
       rw [h]; exact z
 
