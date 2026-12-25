@@ -319,6 +319,8 @@ roots = ["research.CSZ.Boundary"]
 name = "TestsExtra"
 roots = [
   "Tests.DeepRecursion",
+  "Tests.HiddenExchange",
+  "Tests.HiddenSearch",
   "Tests.KeepSearch",
   "Tests.Patterns",
   "Tests.UKBoundary",
@@ -405,6 +407,11 @@ roots = ["Tests.SignatureSearch", "research.UK3.Patches", "research.M1.Parallel"
 [[lean_lib]]
 name = "MachineReview"
 roots = ["research.UK3.Runs"]
+
+# UK-H34: clients of a hidden type cannot tell related implementations apart.
+[[lean_lib]]
+name = "HiddenTypes"
+roots = ["research.UK3.Hidden", "research.UK3.Abstraction", "research.UK3.Interchange"]
 
 # M1-N1: executable normalization and the UK3 typing decision.
 [[lean_lib]]
