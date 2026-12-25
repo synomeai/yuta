@@ -426,3 +426,8 @@ root = "Tests.OneLink"
 [[lean_exe]]
 name = "weave-search"
 root = "Tests.WeaveSearch"
+
+# UK-H26: the production checker and M1.Total on the same declarations.
+[[lean_exe]]
+name = "one-kernels"
+root = "Tests.OneKernels"
