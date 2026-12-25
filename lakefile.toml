@@ -433,3 +433,7 @@ roots = ["research.Declarations.Judgment", "research.Declarations.Usage", "resea
 [[lean_exe]]
 name = "declaration-search"
 root = "Tests.DeclarationSearch"
+
+[[lean_exe]]
+name = "declaration-digits"
+root = "Tests.DeclarationDigits"
