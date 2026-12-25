@@ -148,8 +148,10 @@ Draft.yuta:4:75: ?rest
 | 中身を隠した交換 | [キュー](../Examples/One/Queue/Spec.yuta) の2部品を、同じ使う側のプログラムとつないで実行。中身をのぞく使う側は拒否 |
 | いちばん大きい証明 | [リングバッファ](../Examples/One/Ring/Spec.yuta) の5つの法則が合格。検査は約0.7秒(以前の書き方では約54秒)。278件の操作列の結果が、配列で計算した期待値と一致 |
 | 書きかけのプログラム | 穴の表示、待つ等式、1回だけの値の分け方、最後まで埋めたときの受理を [Tests/one.py](../Tests/one.py) で確認 |
-| 訳し間違いの発見 | 16の例で、変換後の関数、法則、型を一か所ずつ変えた1228件を、照合がすべて見つけた([試験](../Tests/OneReread.lean))。結果に影響しない変更15件は数えていない |
+| 訳し間違いの発見 | 17の例で、変換後の関数、法則、型を一か所ずつ変えた1365件を、照合がすべて見つけた([試験](../Tests/OneReread.lean))。結果に影響しない変更18件は数えていない |
 | 中身を隠した部品の上の証明 | [Sort](../Examples/One/Sort/Order.yuta) は、並べ替えの部品の法則だけを使って「結果が整列し、中身が変わらない」を示す。[Machine](../Examples/One/Machine/Spec.yuta) は、1回の操作が模型と合うなら、どんな操作列でも合うことを、機械の中身を知らずに示す |
+| 互いに参照する型の法則 | [Pairs](../Examples/One/Pairs.yuta) で、同時の証明、`inject`、`absurd` を確認 |
+| yuta で書いた処理系の部品 | [コード生成](yuta-codegen.md) を yuta で書き、実行結果が元の値と同じことを yuta で証明 |
 | 以前の処理系との比較 | 自動で書き直した56組の968回の実行結果が一致([詳細](one-examples.md)) |
 | 誤りの拒否 | わざと間違えた例を [Tests/one.py](../Tests/one.py) で全部拒否 |
 
@@ -171,6 +173,7 @@ Draft.yuta:4:75: ?rest
 - 照合できない式は拒否する。引数の型の中の、さらに内側の関数の型で、`fn(x) {}` の引数を `match` した場合。補助の関数に分ければ書ける。
 - 照合そのものの正しさは証明していない。
 - 実行機械が結果を示せば核の計算と一致することは証明した([評価の実装](evaluators.md))。検査に通った呼び出しで必ず結果を返すことは、まだ証明していない。
+- 大きい証明の速い検査。コード生成の証明は約2分半かかる。
 - 穴を埋める候補を自動で探すこと。穴ごとに分かるのは、使えるものと求める型まで。
 - 資源を返す再帰を、`data` の上でそのまま書くこと。核の「再帰の結果は部品と同じ使い方になる」という規則による。`fn mk(n: N, u: U): R` のように、使わない引数を呼ぶたびに渡せば書ける。
 - 添字付きの型の `match` で、添字が式のときに、その場合に分かる等式を自動では使わない。
@@ -184,6 +187,8 @@ lake build yuta SurfaceTests
 python3 Tests/one.py
 python3 Tests/one_limits.py
 python3 Tests/long.py
+python3 Tests/codegen.py
 lake env lean --run Tests/OneCodegen.lean
 lake env lean --run Tests/OneReread.lean
+lake env lean --run Tests/OneGenerate.lean
 ```

@@ -1,0 +1,229 @@
+// Code for a machine, and what it must do: the code gives what the term means.
+Spec Codegen {
+  data Nat { Zero; Suc(Nat); }
+  data Bit { Off; On; }
+
+  // A checked term. A bit says whether that value exists at run time.
+  data Term {
+    Var(Nat);
+    Type;
+    Lam(Bit, Term);
+    App(Term, Term);
+    Pack(Bit, Term, Bit, Term);
+    Split(Term, Term);
+    Intro(Nat, Args);
+    Elim(Arms, Term);
+  }
+  data Args { NoArgs; Arg(Bit, Term, Args); }
+  data Arms { NoArms; Arm(Fields, Term, Arms); }
+  // For each field: does it exist, and does the arm take its result instead.
+  data Fields { NoFields; Field(Bit, Bit, Fields); }
+
+  data Code {
+    Slot(Nat);
+    Absent;
+    Fn(Code);
+    Call(Code, Code);
+    Pair(Code, Code);
+    Open(Code, Code);
+    Node(Nat, Codes);
+    Fold(Cases, Code);
+  }
+  data Codes { NoCodes; More(Code, Codes); }
+  data Cases { NoCases; Case(Fields, Code, Cases); }
+  data Live { Outer; Has(Bit, Live); }
+
+  fn gen(l: Live, t: Term): Code;
+
+  // What a term means: a value, with functions kept as terms.
+  data Value { Gone; Tree(Nat, Values); Both(Value, Value); Closure(Env, Bit, Term); }
+  data Values { NoValues; And(Value, Values); }
+  data Env { Empty; Bind(Bit, Value, Env); }
+  data Result { Fail; Ok(Value); }
+  data Results { Fails; Oks(Values); }
+  data Scope { Lost; In(Env); }
+  data Choice { None; Some(Fields, Term); }
+
+  fn read(g: Env, i: Nat): Result {
+    match g {
+      Empty => Ok(Gone);
+      Bind(b, v, r) => match i {
+        Zero => match b { Off => Ok(Gone); On => there(v); };
+        Suc(j) => read(r, j);
+      };
+    }
+  }
+  fn there(v: Value): Result {
+    match v { Gone => Fail; Tree(j, vs) => Ok(Tree(j, vs)); Both(a, b) => Ok(Both(a, b)); Closure(g, b, t) => Ok(Closure(g, b, t)); }
+  }
+  fn pick(a: Arms, j: Nat): Choice {
+    match a { NoArms => None; Arm(f, t, r) => match j { Zero => Some(f, t); Suc(i) => pick(r, i); }; }
+  }
+  // What does not exist at run time means nothing.
+  fn keep(b: Bit, t: Term): Term { match b { Off => Type; On => t; } }
+  fn mean(n: Nat, g: Env, t: Term): Result {
+    match n {
+      Zero => Fail;
+      Suc(m) => match t {
+        Var(i) => read(g, i);
+        Type => Ok(Gone);
+        Lam(b, u) => Ok(Closure(g, b, u));
+        App(f, x) => match mean(m, g, f) {
+          Ok(Closure(h, b, u)) => match mean(m, g, x) { Ok(v) => mean(m, Bind(b, v, h), u); Fail => Fail; };
+          _ => Fail;
+        };
+        Pack(a, x, b, y) => match mean(m, g, keep(a, x)) {
+          Ok(v) => match mean(m, g, keep(b, y)) { Ok(w) => Ok(Both(v, w)); Fail => Fail; };
+          Fail => Fail;
+        };
+        Split(x, u) => match mean(m, g, x) {
+          Ok(Both(v, w)) => mean(m, Bind(On, w, Bind(On, v, g)), u);
+          _ => Fail;
+        };
+        Intro(j, xs) => match means(m, g, xs) { Oks(vs) => Ok(Tree(j, vs)); Fails => Fail; };
+        Elim(a, x) => match mean(m, g, x) { Ok(v) => choose(m, g, a, v); Fail => Fail; };
+      };
+    }
+  }
+  fn means(n: Nat, g: Env, xs: Args): Results {
+    match n {
+      Zero => Fails;
+      Suc(m) => match xs {
+        NoArgs => Oks(NoValues);
+        Arg(b, x, r) => match mean(m, g, keep(b, x)) {
+          Ok(v) => match means(m, g, r) { Oks(vs) => Oks(And(v, vs)); Fails => Fails; };
+          Fail => Fails;
+        };
+      };
+    }
+  }
+  fn choose(n: Nat, g: Env, a: Arms, v: Value): Result {
+    match n {
+      Zero => Fail;
+      Suc(m) => match v {
+        Tree(j, vs) => match pick(a, j) {
+          Some(f, t) => match enter(m, g, a, f, vs, g) { In(h) => mean(m, h, t); Lost => Fail; };
+          None => Fail;
+        };
+        _ => Fail;
+      };
+    }
+  }
+  // `g` is the scope of the whole fold, `h` the scope built so far.
+  fn enter(n: Nat, g: Env, a: Arms, f: Fields, vs: Values, h: Env): Scope {
+    match n {
+      Zero => Lost;
+      Suc(m) => match f {
+        NoFields => match vs { NoValues => In(h); And(v, r) => Lost; };
+        Field(b, again, s) => match vs {
+          NoValues => Lost;
+          And(v, r) => match again {
+            Off => enter(m, g, a, s, r, Bind(b, v, h));
+            On => match choose(m, g, a, v) {
+              Ok(w) => enter(m, g, a, s, r, Bind(b, w, Bind(Off, Gone, h)));
+              Fail => Lost;
+            };
+          };
+        };
+      };
+    }
+  }
+
+  // The machine. A frame has no bits: the code knows what it may read.
+  data Held { Void; Knot(Nat, Helds); Two(Held, Held); Fun(Frame, Code); }
+  data Helds { NoHelds; Also(Held, Helds); }
+  data Frame { Bottom; Push(Held, Frame); }
+  data Out { Stop; Out(Held); }
+  data Outs { Stops; Outs(Helds); }
+  data Place { Nowhere; At(Frame); }
+  data Way { NoWay; Way(Fields, Code); }
+
+  fn load(g: Frame, i: Nat): Out {
+    match g { Bottom => Out(Void); Push(v, r) => match i { Zero => held(v); Suc(j) => load(r, j); }; }
+  }
+  fn held(v: Held): Out {
+    match v { Void => Stop; Knot(j, vs) => Out(Knot(j, vs)); Two(a, b) => Out(Two(a, b)); Fun(g, c) => Out(Fun(g, c)); }
+  }
+  fn find(a: Cases, j: Nat): Way {
+    match a { NoCases => NoWay; Case(f, c, r) => match j { Zero => Way(f, c); Suc(i) => find(r, i); }; }
+  }
+  fn run(n: Nat, g: Frame, c: Code): Out {
+    match n {
+      Zero => Stop;
+      Suc(m) => match c {
+        Slot(i) => load(g, i);
+        Absent => Out(Void);
+        Fn(u) => Out(Fun(g, u));
+        Call(f, x) => match run(m, g, f) {
+          Out(Fun(h, u)) => match run(m, g, x) { Out(v) => run(m, Push(v, h), u); Stop => Stop; };
+          _ => Stop;
+        };
+        Pair(x, y) => match run(m, g, x) {
+          Out(v) => match run(m, g, y) { Out(w) => Out(Two(v, w)); Stop => Stop; };
+          Stop => Stop;
+        };
+        Open(x, u) => match run(m, g, x) { Out(Two(v, w)) => run(m, Push(w, Push(v, g)), u); _ => Stop; };
+        Node(j, xs) => match runs(m, g, xs) { Outs(vs) => Out(Knot(j, vs)); Stops => Stop; };
+        Fold(a, x) => match run(m, g, x) { Out(v) => jump(m, g, a, v); Stop => Stop; };
+      };
+    }
+  }
+  fn runs(n: Nat, g: Frame, xs: Codes): Outs {
+    match n {
+      Zero => Stops;
+      Suc(m) => match xs {
+        NoCodes => Outs(NoHelds);
+        More(x, r) => match run(m, g, x) {
+          Out(v) => match runs(m, g, r) { Outs(vs) => Outs(Also(v, vs)); Stops => Stops; };
+          Stop => Stops;
+        };
+      };
+    }
+  }
+  fn jump(n: Nat, g: Frame, a: Cases, v: Held): Out {
+    match n {
+      Zero => Stop;
+      Suc(m) => match v {
+        Knot(j, vs) => match find(a, j) {
+          Way(f, c) => match step(m, g, a, f, vs, g) { At(h) => run(m, h, c); Nowhere => Stop; };
+          NoWay => Stop;
+        };
+        _ => Stop;
+      };
+    }
+  }
+  fn step(n: Nat, g: Frame, a: Cases, f: Fields, vs: Helds, h: Frame): Place {
+    match n {
+      Zero => Nowhere;
+      Suc(m) => match f {
+        NoFields => match vs { NoHelds => At(h); Also(v, r) => Nowhere; };
+        Field(b, again, s) => match vs {
+          NoHelds => Nowhere;
+          Also(v, r) => match again {
+            Off => step(m, g, a, s, r, Push(v, h));
+            On => match jump(m, g, a, v) {
+              Out(w) => step(m, g, a, s, r, Push(w, Push(Void, h)));
+              Stop => Nowhere;
+            };
+          };
+        };
+      };
+    }
+  }
+
+  // A value of the machine for each meaning: functions carry their code.
+  fn bits(g: Env): Live { match g { Empty => Outer; Bind(b, v, r) => Has(b, bits(r)); } }
+  fn holds(v: Value): Held {
+    match v {
+      Gone => Void;
+      Tree(j, vs) => Knot(j, hold_all(vs));
+      Both(a, b) => Two(holds(a), holds(b));
+      Closure(g, b, t) => Fun(frame(g), gen(Has(b, bits(g)), t));
+    }
+  }
+  fn hold_all(vs: Values): Helds { match vs { NoValues => NoHelds; And(v, r) => Also(holds(v), hold_all(r)); } }
+  fn frame(g: Env): Frame { match g { Empty => Bottom; Bind(b, v, r) => Push(holds(v), frame(r)); } }
+  fn out(r: Result): Out { match r { Fail => Stop; Ok(v) => Out(holds(v)); } }
+
+  law same(n: Nat, g: Env, t: Term): run(n, frame(g), gen(bits(g), t)) == out(mean(n, g, t));
+}

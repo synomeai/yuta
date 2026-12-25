@@ -1,0 +1,135 @@
+Proof Correct : Codegen for Direct {
+  law only_keep(b: Bit, x: Term, l: Live): only(b, code(x, l)) == code(keep(b, x), l) {
+    match b { Off => refl; On => refl; }
+  }
+  law held_there(v: Value): held(holds(v)) == out(there(v)) {
+    match v { Gone => refl; Tree(j, vs) => refl; Both(a, b) => refl; Closure(g, b, t) => refl; }
+  }
+  // `r` is what is left of the scope after `i` steps of looking for a name.
+  law reads(r: Env, i: Nat, index m: Nat, h: Frame, w: Nat, e: load(h, w) == load(frame(r), i)):
+      run(Suc(m), h, slot(bits(r), i, w)) == out(read(r, i)) {
+    match r {
+      Empty => refl;
+      Bind(b, v, s) => match i {
+        Zero => match b { Off => refl; On => rewrite e; held_there(v); };
+        Suc(j) => reads(s, j, m, h, w, e);
+      };
+    }
+  }
+  fn way(c: Choice, l: Live): Way {
+    match c { None => NoWay; Some(f, t) => Way(f, code(t, opened(f, l))); }
+  }
+  law finds(a: Arms, j: Nat, l: Live): find(cases(a, l), j) == way(pick(a, j), l) {
+    match a { NoArms => refl; Arm(f, t, r) => match j { Zero => refl; Suc(i) => finds(r, i, l); }; }
+  }
+  fn place(s: Scope): Place { match s { Lost => Nowhere; In(h) => At(frame(h)); } }
+  fn all_out(r: Results): Outs { match r { Fails => Stops; Oks(vs) => Outs(hold_all(vs)); } }
+
+  // The scope that an arm runs in has the names that its code was made for.
+  law named(n: Nat, g: Env, a: Arms, f: Fields, vs: Values, h: Env, k: Env, e: enter(n, g, a, f, vs, h) == In(k)):
+      bits(k) == opened(f, bits(h)) {
+    match n {
+      Zero => absurd(e);
+      Suc(m) => match f {
+        NoFields => match vs { NoValues => { rewrite inject(e); refl }; And(v, r) => absurd(e); };
+        Field(b, again, s) => match vs {
+          NoValues => absurd(e);
+          And(v, r) => match again {
+            Off => named(m, g, a, s, r, Bind(b, v, h), k, e);
+            On => match choose(m, g, a, v) {
+              Ok(w) => named(m, g, a, s, r, Bind(b, w, Bind(Off, Gone, h)), k, e);
+              Fail => absurd(e);
+            };
+          };
+        };
+      };
+    }
+  }
+
+  law same(n: Nat, g: Env, t: Term): run(n, frame(g), code(t, bits(g))) == out(mean(n, g, t)) {
+    match n {
+      Zero => refl;
+      Suc(m) => match t {
+        Var(i) => reads(g, i, m, frame(g), i, refl);
+        Type => refl;
+        Lam(b, u) => refl;
+        App(f, x) => { rewrite same(m, g, f); match mean(m, g, f) {
+          Fail => refl;
+          Ok(Gone) => refl;
+          Ok(Tree(j, vs)) => refl;
+          Ok(Both(v, w)) => refl;
+          Ok(Closure(h, b, u)) => { rewrite same(m, g, x); match mean(m, g, x) {
+            Fail => refl;
+            Ok(v) => same(m, Bind(b, v, h), u);
+          } };
+        } };
+        Pack(a, x, b, y) => {
+          rewrite only_keep(a, x, bits(g)); rewrite only_keep(b, y, bits(g));
+          rewrite same(m, g, keep(a, x)); match mean(m, g, keep(a, x)) {
+            Fail => refl;
+            Ok(v) => { rewrite same(m, g, keep(b, y)); match mean(m, g, keep(b, y)) { Fail => refl; Ok(w) => refl; } };
+          }
+        };
+        Split(x, u) => { rewrite same(m, g, x); match mean(m, g, x) {
+          Fail => refl;
+          Ok(Gone) => refl;
+          Ok(Tree(j, vs)) => refl;
+          Ok(Closure(h, b, u)) => refl;
+          Ok(Both(v, w)) => same(m, Bind(On, w, Bind(On, v, g)), u);
+        } };
+        Intro(j, xs) => { rewrite alls(m, g, xs); match means(m, g, xs) { Fails => refl; Oks(vs) => refl; } };
+        Elim(a, x) => { rewrite same(m, g, x); match mean(m, g, x) { Fail => refl; Ok(v) => jumps(m, g, a, v); } };
+      };
+    }
+  }
+  law alls(n: Nat, g: Env, xs: Args): runs(n, frame(g), codes(xs, bits(g))) == all_out(means(n, g, xs)) {
+    match n {
+      Zero => refl;
+      Suc(m) => match xs {
+        NoArgs => refl;
+        Arg(b, x, r) => {
+          rewrite only_keep(b, x, bits(g)); rewrite same(m, g, keep(b, x)); match mean(m, g, keep(b, x)) {
+            Fail => refl;
+            Ok(v) => { rewrite alls(m, g, r); match means(m, g, r) { Fails => refl; Oks(vs) => refl; } };
+          }
+        };
+      };
+    }
+  }
+  law jumps(n: Nat, g: Env, a: Arms, v: Value): jump(n, frame(g), cases(a, bits(g)), holds(v)) == out(choose(n, g, a, v)) {
+    match n {
+      Zero => refl;
+      Suc(m) => match v {
+        Gone => refl;
+        Both(x, y) => refl;
+        Closure(h, b, t) => refl;
+        Tree(j, vs) => { rewrite finds(a, j, bits(g)); match pick(a, j) {
+          None => refl;
+          Some(f, t) => { rewrite steps(m, g, a, f, vs, g); match enter(m, g, a, f, vs, g) as c {
+            Lost => refl;
+            In(h) => { rewrite <- named(m, g, a, f, vs, g, h, c); same(m, h, t) };
+          } };
+        } };
+      };
+    }
+  }
+  law steps(n: Nat, g: Env, a: Arms, f: Fields, vs: Values, h: Env):
+      step(n, frame(g), cases(a, bits(g)), f, hold_all(vs), frame(h)) == place(enter(n, g, a, f, vs, h)) {
+    match n {
+      Zero => refl;
+      Suc(m) => match f {
+        NoFields => match vs { NoValues => refl; And(v, r) => refl; };
+        Field(b, again, s) => match vs {
+          NoValues => refl;
+          And(v, r) => match again {
+            Off => steps(m, g, a, s, r, Bind(b, v, h));
+            On => { rewrite jumps(m, g, a, v); match choose(m, g, a, v) {
+              Fail => refl;
+              Ok(w) => steps(m, g, a, s, r, Bind(b, w, Bind(Off, Gone, h)));
+            } };
+          };
+        };
+      };
+    }
+  }
+}
