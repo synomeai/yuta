@@ -9,6 +9,7 @@ import YutaLang.Symbolic
 import YutaLang.Replay
 import YutaLang.Execute
 import YutaLang.Exchange
+import research.UK4.Agreement
 import K10
 import YutaRun.Project
 open Yuta.K10
@@ -83,7 +84,7 @@ def main (args : List String) : IO UInt32 := do
           IO.println s!"verified Spec.{p.spec} Impl.{p.impl}"
           return 0
         let [name,input] := rest | IO.eprintln usage; return 2
-        match (UK4.prepare p name).bind (fun op => op.invoke input) with
+        match (UK4.prepare p name).bind (fun op => UK4.Agreement.direct op input) with
         | .error e => IO.eprintln e; return 1
         | .ok value => IO.println value; return 0
     catch e =>
