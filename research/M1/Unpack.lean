@@ -91,13 +91,13 @@ namespace M1.Total
 open UK2 UK3
 variable {d : Env} {g : Ctx}
 
-def splitChecked (ok : d.audit true = .ok ()) (w : Formed d g)
+def splitChecked (ok : Basis d) (w : Formed d g)
     {x m t : Expr} (arg : Answer d g x)
     (motive : ∀ {g'}, Formed d g' → Answer d g' m)
     (body : ∀ {g'}, Formed d g' → Answer d g' t) :
     Answer d g (.split x m t) := by
   have inv : Has d g (.split x m t) → Needs d g (.split x m t) := fun ⟨_,j⟩ => needs j
-  have sig := signature (Env.auditScoped ok)
+  have sig := signature (ok.scopeOK)
   cases arg with
   | no bad =>
     exact .no fun h => by obtain ⟨_,_,_,_,_,j,_⟩ := inv h; exact bad ⟨_,j⟩
@@ -107,7 +107,7 @@ def splitChecked (ok : d.audit true = .ok ()) (w : Formed d g)
     have must : Has d g (.split x m t) → ∃ b c A B, nf X sn = .sigma b c A B := by
       intro h
       obtain ⟨_,b,c,_,_,k,p,_⟩ := inv h
-      obtain ⟨_,l,z⟩ := r.1.join.symm.trans ((typeUnique ok j k).trans p)
+      obtain ⟨_,l,z⟩ := r.1.join.symm.trans ((uniqueByNames ok.names j k).trans p)
       obtain ⟨U,V,e,_,_⟩ := z.sigma
       exact ⟨b,c,U,V,(Compute.starSettled l r.2).trans e⟩
     cases e : nf X sn with
@@ -122,7 +122,7 @@ def splitChecked (ok : d.audit true = .ok ()) (w : Formed d g)
           TypeOf d (.index P::g) m ∧ Judges d (⟨c,B⟩::⟨b,A⟩::g) t (exposePair P m) := by
         intro h
         obtain ⟨_,_,_,_,_,k,p,⟨l,z⟩,v⟩ := inv h
-        have a := (typeUnique ok k j).trans red.join
+        have a := (uniqueByNames ok.names k j).trans red.join
         obtain ⟨rfl,rfl,left,right⟩ := (p.symm.trans a).sigma
         exact ⟨⟨l,changeDomain sig a z⟩,(changeTwo sig left right v).conv (.joined (exposeEq a m))⟩
       have wm : Formed d (.index P::g) := by obtain ⟨_,h⟩ := ty; exact .cons w h

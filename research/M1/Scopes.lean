@@ -182,11 +182,10 @@ theorem growTyped {k f m l s} {fs : List Field} {bits out ps}
           exact next (x.descend (s.ih m ix)) [mode] (.cons (.cons form ux) hyp) ⟨_,rfl⟩ v
 
 
-theorem validSchema (ok : ValidEnv d) : Schema d := by
-  have sc := scope_iff.mpr ok.scope
+theorem schemaOf (sc : d.scoped = true) (reg : Registered d.families)
+    (globals : ∀ a ∈ d.globals, TypeOf d [] a.binding.ty) : Schema d := by
   have sig := signature sc
-  have reg := ok.families
-  refine ⟨fun _ _ a mem => closedType sig (globalTypes ok a mem),?_,?_,?_,?_,?_,?_⟩
+  refine ⟨fun _ _ a mem => closedType sig (globals a mem),?_,?_,?_,?_,?_,?_⟩
   · intro g _ k f h
     obtain ⟨_,w,i,_⟩ := older reg h
     exact typedTel sig (typedIndices w i) (by simp [Maps])
@@ -228,16 +227,25 @@ theorem validSchema (ok : ValidEnv d) : Schema d := by
     cases h.symm.trans l
     exact ⟨_,useMotive j args z⟩
 
-theorem auditedSchema (ok : d.audit true = .ok ()) : Schema d :=
-  validSchema (auditSound ok)
+structure Ready (d : Env) : Prop extends Basis d where
+  schema : Schema d
+
+theorem validSchema (ok : ValidEnv d) : Schema d :=
+  schemaOf (scope_iff.mpr ok.scope) ok.families (globalTypes ok)
 
 #print axioms validSchema
 
-def decideType (ok : d.audit true = .ok ()) := verify ok (auditedSchema ok)
+theorem auditedSchema (ok : d.audit true = .ok ()) : Schema d :=
+  validSchema (auditSound ok)
+
+theorem Ready.legacy (ok : d.audit true = .ok ()) : Ready d :=
+  ⟨Basis.legacy ok,auditedSchema ok⟩
+
+def decideType (ok : d.audit true = .ok ()) := verify (Basis.legacy ok) (auditedSchema ok)
 
 theorem decideType_iff (ok : d.audit true = .ok ()) (g : Ctx) (t a : Expr) :
     decideType ok g t a = true ↔ Formed d g ∧ TypeOf d g a ∧ Judges d g t a :=
-  verifyComplete ok (auditedSchema ok) g t a
+  verifyComplete (Basis.legacy ok) (auditedSchema ok) g t a
 
 #print axioms auditedSchema
 #print axioms decideType_iff

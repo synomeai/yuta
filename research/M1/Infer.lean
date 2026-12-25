@@ -3,7 +3,7 @@ namespace M1.Total
 open UK2 UK3
 
 variable {d : Env} {g : Ctx}
-def infer {g : Ctx} (ok : d.audit true = .ok ()) (sc : Schema d) (w : Formed d g) :
+def infer {g : Ctx} (ok : Basis d) (sc : Schema d) (w : Formed d g) :
     (t : Expr) → Answer d g t
   | .univ i => .yes (.univ (i+1)) .univ ⟨_,.univ⟩
   | .var i => by
@@ -57,13 +57,13 @@ termination_by t => sizeOf t
 decreasing_by
   all_goals first | decreasing_tactic | (have := List.sizeOf_lt_of_mem (by assumption); simp_wf; omega)
 
-def check (ok : d.audit true = .ok ()) (sc : Schema d) (w : Formed d g)
+def check (ok : Basis d) (sc : Schema d) (w : Formed d g)
     (t a : Expr) : Bool :=
   match asSort ok w (infer ok sc w a), infer ok sc w t with
   | .yes _ u,.yes _ _ v => same _ _ (typeSN ok w v) (rawSN ok w u)
   | _,_ => false
 
-theorem complete (ok : d.audit true = .ok ()) (sc : Schema d) (w : Formed d g)
+theorem complete (ok : Basis d) (sc : Schema d) (w : Formed d g)
     (t a : Expr) :
     check ok sc w t a = true ↔ TypeOf d g a ∧ Judges d g t a := by
   unfold check
@@ -76,7 +76,7 @@ theorem complete (ok : d.audit true = .ok ()) (sc : Schema d) (w : Formed d g)
       exact ⟨fun e => ⟨⟨l,u⟩,(exactTarget ok j _ _).mp e⟩,
         fun e => (exactTarget ok j _ _).mpr e.2⟩
 
-def contextOK (ok : d.audit true = .ok ()) (sc : Schema d) :
+def contextOK (ok : Basis d) (sc : Schema d) :
     (g : Ctx) → Decidable (Formed d g)
   | [] => .isTrue .nil
   | b :: g => by
@@ -87,12 +87,12 @@ def contextOK (ok : d.audit true = .ok ()) (sc : Schema d) :
       | yes _ j => exact .isTrue (.cons w j)
       | no bad => exact .isFalse fun | .cons _ j => bad ⟨_,j⟩
 
-def verify (ok : d.audit true = .ok ()) (sc : Schema d) (g : Ctx) (t a : Expr) : Bool :=
+def verify (ok : Basis d) (sc : Schema d) (g : Ctx) (t a : Expr) : Bool :=
   match contextOK ok sc g with
   | .isTrue w => check ok sc w t a
   | .isFalse _ => false
 
-theorem verifyComplete (ok : d.audit true = .ok ()) (sc : Schema d) (g : Ctx) (t a : Expr) :
+theorem verifyComplete (ok : Basis d) (sc : Schema d) (g : Ctx) (t a : Expr) :
     verify ok sc g t a = true ↔ Formed d g ∧ TypeOf d g a ∧ Judges d g t a := by
   unfold verify
   cases contextOK ok sc g with
@@ -103,11 +103,11 @@ theorem verifyComplete (ok : d.audit true = .ok ()) (sc : Schema d) (g : Ctx) (t
 
 theorem emptyOK : Env.audit {} true = .ok () := by rfl
 
-def closed (t a : Expr) : Bool := check emptyOK emptySchema .nil t a
+def closed (t a : Expr) : Bool := check (Basis.legacy emptyOK) emptySchema .nil t a
 
 theorem closedComplete (t a : Expr) :
     closed t a = true ↔ TypeOf {} [] a ∧ Judges {} [] t a :=
-  complete emptyOK emptySchema .nil t a
+  complete (Basis.legacy emptyOK) emptySchema .nil t a
 
 #print axioms complete
 #print axioms closedComplete

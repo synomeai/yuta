@@ -75,7 +75,7 @@ theorem Join.levels {i j} (h : Join (.univ i) (.univ j)) : i = j := by
   have e := h.unique (by simp [normal]) (by simp [normal])
   exact Expr.univ.inj e
 
-theorem typeUnique {d g t a b} (ok : d.audit true = .ok ())
+theorem uniqueByNames {d g t a b} (ok : UniqueNames d.globals)
     (j : Judges d g t a) (k : Judges d g t b) : Join a b := by
   induction j using Judges.rec (motive_2 := fun _ _ _ _ _ => True)
       (motive_3 := fun _ _ _ _ _ => True) generalizing b with
@@ -85,7 +85,7 @@ theorem typeUnique {d g t a b} (ok : d.audit true = .ok ())
     cases h.symm.trans e; exact p
   | global h e =>
     obtain ⟨_,⟨_,m,f,rfl⟩,p⟩ := origin k
-    cases auditNames ok _ (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp h)) _ m (e.trans f.symm)
+    cases ok _ (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp h)) _ m (e.trans f.symm)
     exact p
   | univ | pack | split | fam => obtain ⟨_,e,p⟩ := origin k; simp only [Origin] at e; subst_vars; exact p
   | pi _ _ l r | sigma _ _ l r =>
@@ -110,6 +110,10 @@ theorem typeUnique {d g t a b} (ok : d.audit true = .ok ())
     rw [List.foldl_append,List.foldl_append]
     exact ((v.meaning.symm.trans ((ih x).trans r.meaning)).fam _).app (.refl _)
   | _ => trivial
+
+theorem typeUnique {d g t a b} (ok : d.audit true = .ok ())
+    (j : Judges d g t a) (k : Judges d g t b) : Join a b :=
+  uniqueByNames (auditNames ok) j k
 
 #print axioms typeUnique
 end UK3

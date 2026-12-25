@@ -1,0 +1,55 @@
+"""Regression check for fixed-bound calls in Lean's generated C (not a proof)."""
+import re
+from pathlib import Path
+
+ir = Path(__file__).resolve().parents[1] / ".lake/build/ir/research"
+symbol = re.compile(r"\blp_yuta_[A-Za-z0-9_]+")
+definition = re.compile(
+    r"^(?:LEAN_EXPORT |static )?[\w*]+ ((?:_init_)?lp_yuta_\w+)\([^;\n]*\)\s*\{", re.M
+)
+# Shared immutable constructor literals can be named after unrelated
+# functions. In UK-H24 restrictVars reuses infer's literal for Type 0.
+literal = re.compile(r"^static const lean_object\* (lp_yuta_\w+) = .*&_?\1_value;", re.M)
+literals = set()
+bodies = {}
+for folder in ("M1", "UK2"):
+    for source in (ir / folder).glob("*.c"):
+        code = source.read_text()
+        literals.update(literal.findall(code))
+        for match in definition.finditer(code):
+            start = match.end()
+            depth = 1
+            for end in range(start, len(code)):
+                if code[end] == "{":
+                    depth += 1
+                elif code[end] == "}":
+                    depth -= 1
+                    if depth == 0:
+                        break
+            bodies[match[1].removeprefix("_init_")] = code[start:end]
+
+
+def reachable(entry):
+    root = "lp_yuta_M1_Total_" + entry
+    if root not in bodies:
+        raise RuntimeError(f"missing compiled entry {root}")
+    seen, pending = set(), [root]
+    while pending:
+        name = pending.pop()
+        if name not in seen:
+            seen.add(name)
+            pending.extend(symbol.findall(bodies.get(name, "")))
+    return seen
+
+
+legacy = "lp_yuta_UK2_Env_audit"
+if legacy not in reachable("accept"):
+    raise RuntimeError("control failed to detect the previous audit")
+for entry in ("audit", "accepts", "addFamily", "addGlobal", "checkIn"):
+    names = reachable(entry)
+    bad = [n for n in names if n not in literals and re.match(
+        r"lp_yuta_UK2_(Env_(audit|extend|rebuild)|limit|infer|compute|norm|same|registerFamily)(?:$|_)", n
+    ) or "1099511627776" in bodies.get(n, "")]
+    if bad or "lp_yuta_UK2_computeAt" not in names:
+        raise RuntimeError(f"inspect {entry}: forbidden calls {bad}, or missing computeAt")
+    print(f"{entry}: computeAt reachable, no fixed-bound call found")

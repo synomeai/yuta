@@ -472,4 +472,6 @@ roots = ["research.M1.Normalize", "research.M1.Conversion", "research.M1.Decisio
   "research.M1.Unpack", "research.M1.Schema", "research.M1.Infer",
   "research.M1.Enumeration", "research.M1.TotalTests",
   "research.M1.Declarations", "research.M1.Scopes", "research.M1.Validity", "research.M1.AuditSound", "research.M1.Admission",
-  "research.M1.Realize", "research.M1.AdmissionTests", "research.M1.LayerTests"]
+  "research.M1.Realize", "research.M1.AdmissionTests", "research.M1.LayerTests",
+  "research.M1.Foundation", "research.M1.Header", "research.M1.FamilyAudit",
+  "research.M1.Audit", "research.M1.AuditTests"]

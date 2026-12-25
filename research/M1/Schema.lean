@@ -32,14 +32,14 @@ theorem emptySchema : Schema {} := by
   all_goals intro _ _ k f h; simp [family,throw,throwThe] at h
 
 variable {d : Env} {g : Ctx}
-def against (ok : d.audit true = .ok ()) (w : Formed d g) {x a} (u : TypeOf d g a)
+def against (ok : Basis d) (w : Formed d g) {x a} (u : TypeOf d g a)
     (r : Answer d g x) : Decidable (Judges d g x a) := by
   cases r with
   | no n => exact .isFalse fun j => n ⟨_,j⟩
   | yes t j v =>
     exact decidable_of_iff _ (exactTarget ok j (typeSN ok w v) (typeSN ok w u))
 
-def args (ok : d.audit true = .ok ()) (w : Formed d g) :
+def args (ok : Basis d) (w : Formed d g) :
     (seen : List Expr) → (bs : Ctx) → Telescope d g seen bs →
     (xs : List Expr) → (∀ x ∈ xs, Answer d g x) → Decidable (Inst d g seen bs xs)
   | _,[],_,[],_ => .isTrue .nil
@@ -52,7 +52,7 @@ def args (ok : d.audit true = .ok ()) (w : Formed d g) :
       | isTrue tail => exact .isTrue (.cons j tail)
       | isFalse n => exact .isFalse fun h => by cases h with | cons _ z => exact n z
 
-def methods (ok : d.audit true = .ok ()) (sc : Schema d) (w : Formed d g)
+def methods (ok : Basis d) (sc : Schema d) (w : Formed d g)
     {k f m} {l} (found : family d k = .ok f) (mot : Judges d g m (motiveTy k f l)) :
     (cs : UK3.Cases) →
     (∀ r i bits a, ((r,i),bits,a) ∈ cs → f.rows[i]? = some r) →
@@ -118,7 +118,7 @@ def globalAnswer (sc : Schema d) (w : Formed d g) (k : String) : Answer d g (.gl
     exact .yes _ (.global mem (eq_of_beq hit))
       (sc.globalType g w b (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp mem)))
 
-def familyAnswer (ok : d.audit true = .ok ()) (sc : Schema d) (w : Formed d g)
+def familyAnswer (ok : Basis d) (sc : Schema d) (w : Formed d g)
     (k : String) (xs : List Expr) (ask : ∀ x ∈ xs, Answer d g x) : Answer d g (.fam k xs) := by
   cases e : family d k with
   | error _ =>
@@ -129,7 +129,7 @@ def familyAnswer (ok : d.audit true = .ok ()) (sc : Schema d) (w : Formed d g)
     | isFalse bad =>
       exact .no fun j => by obtain ⟨_,h,a⟩ := declNeeds j; cases e.symm.trans h; exact bad a
 
-def constructorAnswer (ok : d.audit true = .ok ()) (sc : Schema d) (w : Formed d g)
+def constructorAnswer (ok : Basis d) (sc : Schema d) (w : Formed d g)
     (k : String) (i : Nat) (xs : List Expr) (ask : ∀ x ∈ xs, Answer d g x) :
     Answer d g (.intro k i xs) := by
   cases e : family d k with
@@ -190,7 +190,7 @@ inductive MotiveAnswer (d : Env) (g : Ctx) (k : String) (f : Family) (m : Expr) 
   | none (h : ¬ ∃ l, Judges d g m (motiveTy k f l))
   | some (l : Nat) (h : Judges d g m (motiveTy k f l))
 
-def motiveOf (ok : d.audit true = .ok ()) (sc : Schema d) (w : Formed d g)
+def motiveOf (ok : Basis d) (sc : Schema d) (w : Formed d g)
     {k f m} (found : family d k = .ok f) (r : Answer d g m) : MotiveAnswer d g k f m := by
   cases r with
   | no n => exact .none fun ⟨_,j⟩ => n ⟨_,j⟩
@@ -202,12 +202,12 @@ def motiveOf (ok : d.audit true = .ok ()) (sc : Schema d) (w : Formed d g)
     | isTrue z => exact .some l z
     | isFalse bad =>
       refine .none fun ⟨i,z⟩ => bad ?_
-      obtain ⟨_,u,q⟩ := r.1.join.symm.trans (typeUnique ok j z)
+      obtain ⟨_,u,q⟩ := r.1.join.symm.trans (uniqueByNames ok.names j z)
       have e := Compute.starSettled u r.2
       have h : l = i := Lands.level (e ▸ (motiveLands k f i).star q)
       rw [h]; exact z
 
-def elimAnswer (ok : d.audit true = .ok ()) (sc : Schema d) (w : Formed d g)
+def elimAnswer (ok : Basis d) (sc : Schema d) (w : Formed d g)
     (k : String) (p : Routes) (m : Expr) (bs : List Expr) (x : Expr)
     (mot : Answer d g m) (arms : ∀ t ∈ bs, Answer d g t) (arg : Answer d g x) :
     Answer d g (.elim k p m bs x) := by
@@ -237,7 +237,7 @@ def elimAnswer (ok : d.audit true = .ok ()) (sc : Schema d) (w : Formed d g)
             have must : Has d g (.elim k p m bs x) → ∃ ix, nf T sn = .fam k ix := by
               intro j
               obtain ⟨ix,l⟩ := (inv j).2.2.2.1
-              obtain ⟨_,u,t⟩ := r.1.join.symm.trans (typeUnique ok v l)
+              obtain ⟨_,u,t⟩ := r.1.join.symm.trans (uniqueByNames ok.names v l)
               obtain ⟨ys,q,_⟩ := t.fam m
               exact ⟨ys,(Compute.starSettled u r.2).trans q⟩
             cases n : nf T sn with

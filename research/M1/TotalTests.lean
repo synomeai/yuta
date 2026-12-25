@@ -41,7 +41,7 @@ theorem unformedTarget : Judges {} [] (.univ 0) fake ∧ ¬ SN fake := by
 theorem targetRequired : Judges {} [] (.univ 0) fake ∧ closed (.univ 0) fake = false := by
   refine ⟨unformedTarget.1, Bool.eq_false_iff.mpr ?_⟩
   intro h
-  exact unformedTarget.2 (typeSN emptyOK .nil ((closedComplete _ _).mp h).1)
+  exact unformedTarget.2 (typeSN (Basis.legacy emptyOK) .nil ((closedComplete _ _).mp h).1)
 
 -- Sharing is a separate permission. A variable type grants no evidence of reuse.
 def opaqueReuse := pi .many .index (.univ 0) (pi .many (.pass .reuse) (.var 0) (.univ 0))
@@ -63,11 +63,11 @@ def deep : Nat → Expr
   | n+1 => .pi .many .index (.univ 0) (deep n)
 
 def runTests (audit : env.audit true = .ok ()) : E Unit := do
-  let checkBit := M1.Total.check audit formed .nil
+  let checkBit := M1.Total.check (Basis.legacy audit) formed .nil
   let .error "sharing requires evidence" := Request.check ⟨[],.univ 1⟩ {} opaqueReuse
     | throw "expected reuse failure"
-  unless verify audit formed [Binder.index bit] (.var 0) bit do throw "open term"
-  if verify audit formed [Binder.index (.var 0)] bit (.univ 0) then throw "invalid context"
+  unless verify (Basis.legacy audit) formed [Binder.index bit] (.var 0) bit do throw "open term"
+  if verify (Basis.legacy audit) formed [Binder.index (.var 0)] bit (.univ 0) then throw "invalid context"
   let ty := sigma lin .index bit bit
   let pair := pack ty z o
   let mot := lam .many .index bit bit
@@ -87,13 +87,13 @@ def runTests (audit : env.audit true = .ok ()) : E Unit := do
      (Discarded.omega,bit,false),(.univ 0,fake,false)]
   for (t,a,ok) in trials do
     unless checkBit t a == ok do throw s!"unexpected result for {repr t} at {repr a}"
-  let .yes _ j _ := M1.Total.infer audit formed .nil casesOk | throw "missing eliminator"
-  unless nf casesOk (rawSN audit .nil j) == o do throw "iota"
-  let .yes _ p _ := M1.Total.infer audit formed .nil globalZero | throw "missing global"
-  unless expandedNF audit .nil p == z && nf globalZero (rawSN audit .nil p) == globalZero do
+  let .yes _ j _ := M1.Total.infer (Basis.legacy audit) formed .nil casesOk | throw "missing eliminator"
+  unless nf casesOk (rawSN (Basis.legacy audit) .nil j) == o do throw "iota"
+  let .yes _ p _ := M1.Total.infer (Basis.legacy audit) formed .nil globalZero | throw "missing global"
+  unless expandedNF audit .nil p == z && nf globalZero (rawSN (Basis.legacy audit) .nil p) == globalZero do
     throw "raw vs expanded"
-  let .yes _ q _ := M1.Total.infer audit formed .nil (.split pair bit (.var 1)) | throw "split"
-  unless nf _ (rawSN audit .nil q) == z do throw "pair reduction"
+  let .yes _ q _ := M1.Total.infer (Basis.legacy audit) formed .nil (.split pair bit (.var 1)) | throw "split"
+  unless nf _ (rawSN (Basis.legacy audit) .nil q) == z do throw "pair reduction"
   unless closed opaqueReuse (.univ 1) do throw "type layer"
   let a := tower 128
   let .error _ := UK2.norm 96 a | throw "norm 96 reached the result"

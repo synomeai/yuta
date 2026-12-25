@@ -7,14 +7,24 @@ open UK2 UK3
 
 variable {d : Env} {g : Ctx} {t a : Expr}
 
-theorem rawSN (ok : d.audit true = .ok ()) (w : Formed d g) (j : Judges d g t a) : SN t :=
-  SN.reflect (expand (definitions d)) (Red.expand (Delta.audit ok)) (typedSN ok w j)
+/-- Minimal evidence for the type algorithm, independent of any audit procedure. -/
+structure Basis (d : Env) : Prop where
+  scopeOK : d.scoped = true
+  names : UniqueNames d.globals
+  strong : ∀ {g t a}, Formed d g → Judges d g t a → SN t
+
+theorem Basis.legacy (ok : d.audit true = .ok ()) : Basis d :=
+  ⟨Env.auditScoped ok,auditNames ok,fun w j =>
+    SN.reflect (expand (definitions d)) (Red.expand (Delta.audit ok)) (typedSN ok w j)⟩
+
+theorem rawSN (ok : Basis d) (w : Formed d g) (j : Judges d g t a) : SN t :=
+  ok.strong w j
 
 /-- Independent of how the candidate's first type was obtained. -/
-theorem exactTarget (ok : d.audit true = .ok ()) (j : Judges d g t a)
+theorem exactTarget (ok : Basis d) (j : Judges d g t a)
     {b} (x : SN a) (y : SN b) :
     same a b x y = true ↔ Judges d g t b :=
-  ⟨fun e => j.conv ((exactConversion x y).mp e),fun e => (exactJoin x y).mpr (typeUnique ok j e)⟩
+  ⟨fun e => j.conv ((exactConversion x y).mp e),fun e => (exactJoin x y).mpr (uniqueByNames ok.names j e)⟩
 
 def Has (d : Env) (g : Ctx) (t : Expr) := ∃ a, Judges d g t a
 
@@ -43,13 +53,13 @@ theorem needs (j : Judges d g t a) : Needs d g t := by
     | cons x _ => exact ⟨_,_,_,_,j.conv (.joined v.meaning),by simpa using x⟩
   | _ => trivial
 
-theorem typeSN (ok : d.audit true = .ok ()) (w : Formed d g) (u : TypeOf d g a) : SN a := by
+theorem typeSN (ok : Basis d) (w : Formed d g) (u : TypeOf d g a) : SN a := by
   obtain ⟨_,j⟩ := u
   exact rawSN ok w j
 
-theorem lookupType (ok : d.audit true = .ok ()) (w : Formed d g)
+theorem lookupType (ok : Basis d) (w : Formed d g)
     {i b} (e : g[i]? = some b) : TypeOf d g (lift (i+1) b.ty) := by
-  have sig := signature (Env.auditScoped ok)
+  have sig := signature (ok.scopeOK)
   induction w generalizing i with
   | nil => simp at e
   | @cons g l c _ j ih =>
@@ -72,7 +82,7 @@ inductive SortAnswer (d : Env) (g : Ctx) (t : Expr) where
   | yes (l : Nat) (typed : Judges d g t (.univ l))
   | no (refute : ¬ TypeOf d g t)
 
-def asSort (ok : d.audit true = .ok ()) (w : Formed d g) (ans : Answer d g t) :
+def asSort (ok : Basis d) (w : Formed d g) (ans : Answer d g t) :
     SortAnswer d g t := by
   cases ans with
   | no h => exact .no fun ⟨_,j⟩ => h ⟨_,j⟩
@@ -81,7 +91,7 @@ def asSort (ok : d.audit true = .ok ()) (w : Formed d g) (ans : Answer d g t) :
     have r := reaches s
     have fail : (∀ l, nf a s ≠ .univ l) → ¬ TypeOf d g t := by
       rintro ne ⟨l,v⟩
-      obtain ⟨_,p,q⟩ := r.1.join.symm.trans (typeUnique ok j v)
+      obtain ⟨_,p,q⟩ := r.1.join.symm.trans (uniqueByNames ok.names j v)
       exact ne l ((Compute.starSettled p r.2).trans (Compute.starSettled q (by simp [Compute.settled])).symm)
     cases e : nf a s with
     | univ l => exact .yes l (j.conv (.joined (e ▸ r.1.join)))
@@ -92,12 +102,12 @@ theorem piParts {k b A B} (u : TypeOf d g (.pi k b A B)) :
   obtain ⟨_,j⟩ := u
   exact needs j
 
-theorem stepType (ok : d.audit true = .ok ()) (u : TypeOf d g a) {b} (r : Star a b) :
+theorem stepType (ok : Basis d) (u : TypeOf d g a) {b} (r : Star a b) :
     TypeOf d g b := by
   obtain ⟨l,j⟩ := u
-  exact ⟨l,multiType (Env.auditScoped ok) j r⟩
+  exact ⟨l,multiType (ok.scopeOK) j r⟩
 
-def applyChecked (ok : d.audit true = .ok ()) (w : Formed d g)
+def applyChecked (ok : Basis d) (w : Formed d g)
     {f x} (fn : Answer d g f) (arg : Answer d g x) : Answer d g (.app f x) := by
   have inv : Has d g (.app f x) → ∃ k b a e, Judges d g f (.pi k b a e) ∧ Judges d g x a :=
     fun ⟨_,j⟩ => needs j
@@ -109,7 +119,7 @@ def applyChecked (ok : d.audit true = .ok ()) (w : Formed d g)
     have must : Has d g (.app f x) → ∃ k b a e, nf ty s = .pi k b a e := by
       intro p
       obtain ⟨k,b,A,B,l,_⟩ := inv p
-      obtain ⟨_,z,v⟩ := r.1.join.symm.trans (typeUnique ok j l)
+      obtain ⟨_,z,v⟩ := r.1.join.symm.trans (uniqueByNames ok.names j l)
       obtain ⟨C,D,e,_,_⟩ := v.pi
       exact ⟨k,b,C,D,(Compute.starSettled z r.2).trans e⟩
     cases e : nf ty s with
@@ -124,12 +134,12 @@ def applyChecked (ok : d.audit true = .ok ()) (w : Formed d g)
           refine .yes (UK2.subst [x] B) (.app j (.joined toPi.join)
             (.cons (by simpa using good) .nil)) ?_
           obtain ⟨l,z⟩ := parts.2
-          have res := applyOne (signature (Env.auditScoped ok)) z good
+          have res := applyOne (signature (ok.scopeOK)) z good
           exact ⟨l,by simpa [UK2.subst,mapVars] using res⟩
         · apply Answer.no
           intro p
           obtain ⟨_,_,_,_,l,z⟩ := inv p
-          have domains := (toPi.join.symm.trans (typeUnique ok j l)).pi.2.2.1
+          have domains := (toPi.join.symm.trans (uniqueByNames ok.names j l)).pi.2.2.1
           exact eq ((exactTarget ok v _ _).mpr (z.conv (.joined domains.symm)))
     | _ => exact .no fun p => by obtain ⟨_,_,_,_,h⟩ := must p; rw [e] at h; contradiction
 
@@ -152,7 +162,7 @@ theorem packNeeds {s x y} (h : Has d g (.pack s x y)) :
       cases tail with
       | cons z _ => exact ⟨by simpa using l,z⟩
 
-def packChecked (ok : d.audit true = .ok ()) (w : Formed d g)
+def packChecked (ok : Basis d) (w : Formed d g)
     {s x y} (sr : SortAnswer d g s) (l : Answer d g x) (r : Answer d g y) :
     Answer d g (.pack s x y) := by
   cases sr with
@@ -170,7 +180,7 @@ def packChecked (ok : d.audit true = .ok ()) (w : Formed d g)
     | sigma m n A B =>
       have red : Star s (.sigma m n A B) := e ▸ path.1
       have parts : TypeOf d g A ∧ TypeOf d (⟨m,A⟩::g) B :=
-        needs (multiType (Env.auditScoped ok) js red)
+        needs (multiType (ok.scopeOK) js red)
       have inv : Has d g (.pack s x y) → Judges d g x A ∧ Judges d g y (UK2.subst [x] B) := by
         intro p
         obtain ⟨_,_,_,_,j,u,v⟩ := (packNeeds p).2
@@ -183,7 +193,7 @@ def packChecked (ok : d.audit true = .ok ()) (w : Formed d g)
         · have ax := (exactTarget ok j _ _).mp hit
           have wb : TypeOf d g (UK2.subst [x] B) := by
             obtain ⟨i,p⟩ := parts.2
-            exact ⟨i,by simpa [UK2.subst,mapVars] using applyOne (signature (Env.auditScoped ok)) p ax⟩
+            exact ⟨i,by simpa [UK2.subst,mapVars] using applyOne (signature (ok.scopeOK)) p ax⟩
           cases r with
           | no bad => exact .no fun p => bad ⟨_,(inv p).2⟩
           | yes Y k v =>

@@ -4,8 +4,7 @@ import research.UK3.ComputeEnds
 namespace M1.Total
 open UK2 UK3 UK3.Compute
 
-/-- Try larger bounds until one is enough. The first is `UK2.limit`, so in
-practice this is one call of `UK2.compute`. -/
+/-- Try larger bounds until one is enough. The seed is only a scheduling hint. -/
 def seek (r : Nat → E α) (h : Ends r) (n : Nat) : {v // ∃ m, r m = .ok v} :=
   match e : r n with
   | .ok v => ⟨v,n,e⟩
@@ -22,8 +21,18 @@ theorem computedFrom (n : Nat) {t} (sn : SN t) : ∃ m, computeAt m t = .ok (nfF
 
 /-- The normal form of a term that is known to terminate. The bound that is
 enough occurs only in the proof. -/
-def nf (t : Expr) (sn : SN t) : Expr := nfFrom limit t sn
-theorem computed {t} (sn : SN t) : ∃ n, computeAt n t = .ok (nf t sn) := computedFrom limit sn
+def nf (t : Expr) (sn : SN t) : Expr := nfFrom 1 t sn
+theorem computed {t} (sn : SN t) : ∃ n, computeAt n t = .ok (nf t sn) := computedFrom 1 sn
+
+theorem seedIndependent (m n : Nat) {t} (sn : SN t) :
+    nfFrom m t sn = nfFrom n t sn := by
+  obtain ⟨_,a⟩ := computedFrom m sn
+  obtain ⟨_,b⟩ := computedFrom n sn
+  obtain ⟨x,r⟩ := correct a
+  obtain ⟨y,s⟩ := correct b
+  exact unique (x.join.symm.trans y.join) r s
+
+#print axioms seedIndependent
 
 theorem agrees {t u n} (sn : SN t) (e : norm n t = .ok u) : nf t sn = u := by
   obtain ⟨_,p⟩ := computed sn

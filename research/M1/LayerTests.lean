@@ -1,5 +1,5 @@
 import Lean
-import research.M1.Realize
+import research.M1.Audit
 
 open Lean
 
@@ -23,5 +23,18 @@ run_cmd do
     ``UK2.infer, ``UK2.norm, ``UK2.limit, ``UK2.compute, ``UK2.computeAt,
     ``UK2.shareShape, ``UK2.Binder.validate, ``UK2.Request.check, ``UK3.Compute.settled,
     ``M1.Total.infer, ``M1.Total.nf, ``M1.Total.decideType, ``M1.Total.acceptIn, ``M1.Total.accept]
-  for root in [``M1.Total.ValidEnv, ``UK3.Judges, ``M1.Total.Allow, ``M1.Total.Admits] do
+  for root in [``M1.Total.ValidEnv, ``UK3.Judges, ``M1.Total.Allow, ``M1.Total.Admits, ``M1.Total.Built] do
     if let .error msg := checkLayer (← getEnv) blocked [] {} root then throwError msg
+
+-- The algorithm may use computeAt with a growing bound. It must never
+-- invoke a fixed-cap entry point, including indirectly through the audit.
+run_cmd do
+  let blocked := NameSet.ofList [
+    ``UK2.Env.audit, ``UK2.Env.rebuild, ``UK2.Env.extend, ``UK2.registerFamily,
+    ``UK2.infer, ``UK2.norm, ``UK2.limit, ``UK2.compute, ``UK2.Binder.validate,
+    ``UK2.Request.check, ``M1.Total.accept]
+  for root in [``M1.Total.audit, ``M1.Total.accepts, ``M1.Total.addFamily,
+      ``M1.Total.addGlobal, ``M1.Total.checkIn] do
+    if let .error msg := checkLayer (← getEnv) blocked [] {} root then throwError msg
+  if let .ok _ := checkLayer (← getEnv) blocked [] {} ``M1.Total.admitIn then
+    throwError "the bounded prerequisite of admitIn must be detected"

@@ -108,11 +108,14 @@ def FrameOK (d : Env) : Ctx → Prop
   | [] => True
   | b::g => FrameOK d g ∧ MayShare d g b ∧ ∃ u, Allow d g false b.ty u
 
-def Admits (d : Env) (q : Request) (t : Expr) :=
-  ValidEnv d ∧ Formed d q.ctx ∧ TypeOf d q.ctx q.expected ∧
+def RequestOK (d : Env) (q : Request) (t : Expr) :=
+  Formed d q.ctx ∧ TypeOf d q.ctx q.expected ∧
   Judges d q.ctx t q.expected ∧ FrameOK d q.ctx ∧
   (∃ u, Allow d q.ctx false q.expected u) ∧
   ∃ u, Allow d q.ctx true t u ∧ InBudget (resources d q.ctx) u
+
+def Admits (d : Env) (q : Request) (t : Expr) :=
+  ValidEnv d ∧ RequestOK d q t
 
 
 variable {d : Env} {g : Ctx}

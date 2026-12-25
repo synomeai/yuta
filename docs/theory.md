@@ -112,6 +112,8 @@ K2、K7、K10 は旧核より前の試作である。`K10/Main.lean` は `yuta-o
 | 固定した推論上限で、正しい要求をすべて受理する | `M1.Total.Trials.everyLimit`、`productionGap` | **反証**。任意の固定上限に対して深い Π 型の反例がある |
 | 監査済み環境で型判定と文脈・期待型の形成および型付けが同値 | `M1.Total.auditedSchema`、`decideType_iff` | 証明済み。環境監査から Schema を導出 |
 | 監査済み環境で型・資源・共有・捕捉を合わせた Admits と新検査器の受理が同値 | `M1.Total.acceptIn_iff`、`accept_iff`、`soundAcceptance` | 証明済み。環境の監査には既存の上限が残る |
+| 空環境から正しく拡張したことと、固定上限なしの閉じた監査が成功することは同値 | `M1.Total.audit_iff`、`Built.valid` | 証明済み。ValidEnv だけでは定義内部の共有条件が不足する |
+| 新しい監査を含む受理と Built ∧ Admits が同値 | `M1.Total.accepts_admits`、`checkIn_iff` | 証明済み。[N5](m1-audit.md) では監査の固定上限も不要。CLI は従来の経路 |
 
 UK-H17 で以前の推論512段、型の比較96段の制限が緩和された。推論の固定上限の反例は、比較に使う `UK2.compute` の停止性とは独立である。`UK2.compute` は、検査に通った項では、十分な上限で必ず結果を返す(`UK3.checkedComputes`)。新検査器は研究用で、本番の受理から統合判断への含意は未証明。[燃料なしの型判定](m1-fuel-free.md)、[統合判断と検査器](m1-admission.md)
 
@@ -233,7 +235,7 @@ UK-H17 で以前の推論512段、型の比較96段の制限が緩和された�
 ## 次に示すと効果が大きいもの
 
 1. **ソースから UK2 への変換の正しさ。** これがないと、UK の定理は書いたプログラムについての保証にならない。
-2. **検査の完全性。** 型の付く項が必ず止まることを使える。燃料なしの判定器では示した(`M1.Total.verifyComplete`)。`ValidEnv` から `Schema` を導くこと(`validSchema`)と、監査済み環境で使用量・共有・捕捉まで含めた判定(`acceptIn_iff`)も示した。固定の上限を持つ `UK2.infer` では成り立たない(`productionGap`)。残るのは、本番が通した項が `Admits` を満たすことと、上限を十分大きくすれば逆も成り立つこと。後者に要る、`UK2.compute` が型の付く項で必ず結果を返すことは示した(`UK3.Compute.ends`)。
+2. **検査の完全性。** 型の付く項が必ず止まることを使える。燃料なしの判定器では示した(`M1.Total.verifyComplete`)。`ValidEnv` から `Schema` を導くこと(`validSchema`)と、監査済み環境で使用量・共有・捕捉まで含めた判定(`acceptIn_iff`)も示した。固定の上限を持つ `UK2.infer` では成り立たない(`productionGap`)。N5 では閉じた監査も含めて固定上限を除いた。残るのは、本番が通した項が `Admits` を満たすことと、環境の全宣言が `Built` を満たす場合に上限を十分大きくすれば逆も成り立つこと。後者に要る、`UK2.compute` が型の付く項で必ず結果を返すことは示した(`UK3.Compute.ends`)。
 
 ## ビルドの対象
 

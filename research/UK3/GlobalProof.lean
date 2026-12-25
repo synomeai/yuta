@@ -9,7 +9,7 @@ def Images (d : Env) (ds : Table) :=
 -- A fresh declaration cannot change the meaning of a previously checked term.
 def Fresh (es : List Entry) (key : String) := ∀ e ∈ es, e.name ≠ key
 
-private theorem unaffected {d g t a} (j : Judges d g t a) {key} (h : Fresh d.globals key)
+theorem unaffected {d g t a} (j : Judges d g t a) {key} (h : Fresh d.globals key)
     (ds : Table) (u : Expr) : expand ((key,u)::ds) t = expand ds t := by
   induction j using Judges.rec
     (motive_2 := fun _ _ _ xs _ => xs.map (expand ((key,u)::ds)) = xs.map (expand ds))
