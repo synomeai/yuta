@@ -15,17 +15,17 @@ Spec Codegen {
     Elim(Arms, Term);
   }
   data Args { NoArgs; Arg(Bit, Term, Args); }
+  // An arm is a function of the fields of its constructor.
   data Arms { NoArms; Arm(Fields, Term, Arms); }
-  // For each field: does it exist, does the arm take its result, and does the
-  // field itself exist beside that result.
-  data Fields { NoFields; Field(Bit, Bit, Bit, Fields); }
+  // For each field: does the arm take the result of the fold on it as well.
+  data Fields { NoFields; Field(Bit, Fields); }
 
   data Code {
     Slot(Nat);
     Absent;
     Fn(Code);
     Call(Code, Code);
-    Pair(Code, Code);
+    Pair(Bit, Code, Bit, Code);
     Open(Code, Code);
     Node(Nat, Codes);
     Fold(Cases, Code);
@@ -36,26 +36,23 @@ Spec Codegen {
 
   fn gen(l: Live, t: Term): Code;
 
-  // What a term means: a value, with functions kept as terms.
-  data Value { Gone; Tree(Nat, Values); Both(Value, Value); Closure(Env, Bit, Term); }
+  // What a term means: a value, with functions kept as terms. `Gone` does not
+  // exist at run time, and neither does what is computed from it.
+  data Value { Gone; Tree(Nat, Values); Both(Bit, Value, Bit, Value); Closure(Env, Bit, Term); }
   data Values { NoValues; And(Value, Values); }
   data Env { Empty; Bind(Bit, Value, Env); }
   data Result { Fail; Ok(Value); }
   data Results { Fails; Oks(Values); }
-  data Scope { Lost; In(Env); }
   data Choice { None; Some(Fields, Term); }
 
   fn read(g: Env, i: Nat): Result {
     match g {
       Empty => Ok(Gone);
       Bind(b, v, r) => match i {
-        Zero => match b { Off => Ok(Gone); On => there(v); };
+        Zero => match b { Off => Ok(Gone); On => Ok(v); };
         Suc(j) => read(r, j);
       };
     }
-  }
-  fn there(v: Value): Result {
-    match v { Gone => Fail; Tree(j, vs) => Ok(Tree(j, vs)); Both(a, b) => Ok(Both(a, b)); Closure(g, b, t) => Ok(Closure(g, b, t)); }
   }
   fn pick(a: Arms, j: Nat): Choice {
     match a { NoArms => None; Arm(f, t, r) => match j { Zero => Some(f, t); Suc(i) => pick(r, i); }; }
@@ -70,20 +67,27 @@ Spec Codegen {
         Type => Ok(Gone);
         Lam(b, u) => Ok(Closure(g, b, u));
         App(f, x) => match mean(m, g, f) {
-          Ok(Closure(h, b, u)) => match mean(m, g, x) { Ok(v) => mean(m, Bind(b, v, h), u); Fail => Fail; };
-          _ => Fail;
+          Ok(h) => match mean(m, g, x) { Ok(v) => apply(m, h, v); Fail => Fail; };
+          Fail => Fail;
         };
         Pack(a, x, b, y) => match mean(m, g, keep(a, x)) {
-          Ok(v) => match mean(m, g, keep(b, y)) { Ok(w) => Ok(Both(v, w)); Fail => Fail; };
+          Ok(v) => match mean(m, g, keep(b, y)) { Ok(w) => Ok(Both(a, v, b, w)); Fail => Fail; };
           Fail => Fail;
         };
         Split(x, u) => match mean(m, g, x) {
-          Ok(Both(v, w)) => mean(m, Bind(On, w, Bind(On, v, g)), u);
-          _ => Fail;
+          Ok(Both(a, v, b, w)) => mean(m, Bind(On, w, Bind(On, v, g)), u);
+          Ok(_) => Ok(Gone);
+          Fail => Fail;
         };
         Intro(j, xs) => match means(m, g, xs) { Oks(vs) => Ok(Tree(j, vs)); Fails => Fail; };
         Elim(a, x) => match mean(m, g, x) { Ok(v) => choose(m, g, a, v); Fail => Fail; };
       };
+    }
+  }
+  fn apply(n: Nat, f: Value, v: Value): Result {
+    match n {
+      Zero => Fail;
+      Suc(m) => match f { Closure(h, b, u) => mean(m, Bind(b, v, h), u); _ => Ok(Gone); };
     }
   }
   fn means(n: Nat, g: Env, xs: Args): Results {
@@ -103,26 +107,29 @@ Spec Codegen {
       Zero => Fail;
       Suc(m) => match v {
         Tree(j, vs) => match pick(a, j) {
-          Some(f, t) => match enter(m, g, a, f, vs, g) { In(h) => mean(m, h, t); Lost => Fail; };
-          None => Fail;
+          Some(f, t) => match mean(m, g, t) { Ok(h) => feed(m, g, a, f, vs, h); Fail => Fail; };
+          None => Ok(Gone);
         };
-        _ => Fail;
+        _ => Ok(Gone);
       };
     }
   }
-  // `g` is the scope of the whole fold, `h` the scope built so far.
-  fn enter(n: Nat, g: Env, a: Arms, f: Fields, vs: Values, h: Env): Scope {
+  // Gives `h` the fields, and after a recursive one the result of the fold on it.
+  fn feed(n: Nat, g: Env, a: Arms, f: Fields, vs: Values, h: Value): Result {
     match n {
-      Zero => Lost;
+      Zero => Fail;
       Suc(m) => match f {
-        NoFields => match vs { NoValues => In(h); And(v, r) => Lost; };
-        Field(b, again, beside, s) => match vs {
-          NoValues => Lost;
-          And(v, r) => match again {
-            Off => enter(m, g, a, s, r, Bind(b, v, h));
-            On => match choose(m, g, a, v) {
-              Ok(w) => enter(m, g, a, s, r, Bind(b, w, Bind(beside, v, h)));
-              Fail => Lost;
+        NoFields => Ok(h);
+        Field(again, s) => match vs {
+          NoValues => Ok(h);
+          And(v, r) => match apply(m, h, v) {
+            Fail => Fail;
+            Ok(k) => match again {
+              Off => feed(m, g, a, s, r, k);
+              On => match choose(m, g, a, v) {
+                Fail => Fail;
+                Ok(w) => match apply(m, k, w) { Fail => Fail; Ok(q) => feed(m, g, a, s, r, q); };
+              };
             };
           };
         };
@@ -131,19 +138,15 @@ Spec Codegen {
   }
 
   // The machine. A frame has no bits: the code knows what it may read.
-  data Held { Void; Knot(Nat, Helds); Two(Held, Held); Fun(Frame, Code); }
+  data Held { Void; Knot(Nat, Helds); Two(Bit, Held, Bit, Held); Fun(Frame, Code); }
   data Helds { NoHelds; Also(Held, Helds); }
   data Frame { Bottom; Push(Held, Frame); }
   data Out { Stop; Out(Held); }
   data Outs { Stops; Outs(Helds); }
-  data Place { Nowhere; At(Frame); }
   data Way { NoWay; Way(Fields, Code); }
 
   fn load(g: Frame, i: Nat): Out {
-    match g { Bottom => Out(Void); Push(v, r) => match i { Zero => held(v); Suc(j) => load(r, j); }; }
-  }
-  fn held(v: Held): Out {
-    match v { Void => Stop; Knot(j, vs) => Out(Knot(j, vs)); Two(a, b) => Out(Two(a, b)); Fun(g, c) => Out(Fun(g, c)); }
+    match g { Bottom => Out(Void); Push(v, r) => match i { Zero => Out(v); Suc(j) => load(r, j); }; }
   }
   fn find(a: Cases, j: Nat): Way {
     match a { NoCases => NoWay; Case(f, c, r) => match j { Zero => Way(f, c); Suc(i) => find(r, i); }; }
@@ -156,17 +159,27 @@ Spec Codegen {
         Absent => Out(Void);
         Fn(u) => Out(Fun(g, u));
         Call(f, x) => match run(m, g, f) {
-          Out(Fun(h, u)) => match run(m, g, x) { Out(v) => run(m, Push(v, h), u); Stop => Stop; };
-          _ => Stop;
-        };
-        Pair(x, y) => match run(m, g, x) {
-          Out(v) => match run(m, g, y) { Out(w) => Out(Two(v, w)); Stop => Stop; };
+          Out(h) => match run(m, g, x) { Out(v) => enter(m, h, v); Stop => Stop; };
           Stop => Stop;
         };
-        Open(x, u) => match run(m, g, x) { Out(Two(v, w)) => run(m, Push(w, Push(v, g)), u); _ => Stop; };
+        Pair(a, x, b, y) => match run(m, g, x) {
+          Out(v) => match run(m, g, y) { Out(w) => Out(Two(a, v, b, w)); Stop => Stop; };
+          Stop => Stop;
+        };
+        Open(x, u) => match run(m, g, x) {
+          Out(Two(a, v, b, w)) => run(m, Push(w, Push(v, g)), u);
+          Out(_) => Out(Void);
+          Stop => Stop;
+        };
         Node(j, xs) => match runs(m, g, xs) { Outs(vs) => Out(Knot(j, vs)); Stops => Stop; };
         Fold(a, x) => match run(m, g, x) { Out(v) => jump(m, g, a, v); Stop => Stop; };
       };
+    }
+  }
+  fn enter(n: Nat, f: Held, v: Held): Out {
+    match n {
+      Zero => Stop;
+      Suc(m) => match f { Fun(h, u) => run(m, Push(v, h), u); _ => Out(Void); };
     }
   }
   fn runs(n: Nat, g: Frame, xs: Codes): Outs {
@@ -186,25 +199,28 @@ Spec Codegen {
       Zero => Stop;
       Suc(m) => match v {
         Knot(j, vs) => match find(a, j) {
-          Way(f, c) => match step(m, g, a, f, vs, g) { At(h) => run(m, h, c); Nowhere => Stop; };
-          NoWay => Stop;
+          Way(f, c) => match run(m, g, c) { Out(h) => pass(m, g, a, f, vs, h); Stop => Stop; };
+          NoWay => Out(Void);
         };
-        _ => Stop;
+        _ => Out(Void);
       };
     }
   }
-  fn step(n: Nat, g: Frame, a: Cases, f: Fields, vs: Helds, h: Frame): Place {
+  fn pass(n: Nat, g: Frame, a: Cases, f: Fields, vs: Helds, h: Held): Out {
     match n {
-      Zero => Nowhere;
+      Zero => Stop;
       Suc(m) => match f {
-        NoFields => match vs { NoHelds => At(h); Also(v, r) => Nowhere; };
-        Field(b, again, beside, s) => match vs {
-          NoHelds => Nowhere;
-          Also(v, r) => match again {
-            Off => step(m, g, a, s, r, Push(v, h));
-            On => match jump(m, g, a, v) {
-              Out(w) => step(m, g, a, s, r, Push(w, Push(v, h)));
-              Stop => Nowhere;
+        NoFields => Out(h);
+        Field(again, s) => match vs {
+          NoHelds => Out(h);
+          Also(v, r) => match enter(m, h, v) {
+            Stop => Stop;
+            Out(k) => match again {
+              Off => pass(m, g, a, s, r, k);
+              On => match jump(m, g, a, v) {
+                Stop => Stop;
+                Out(w) => match enter(m, k, w) { Stop => Stop; Out(q) => pass(m, g, a, s, r, q); };
+              };
             };
           };
         };
@@ -218,7 +234,7 @@ Spec Codegen {
     match v {
       Gone => Void;
       Tree(j, vs) => Knot(j, hold_all(vs));
-      Both(a, b) => Two(holds(a), holds(b));
+      Both(a, v, b, w) => Two(a, holds(v), b, holds(w));
       Closure(g, b, t) => Fun(frame(g), gen(Has(b, bits(g)), t));
     }
   }

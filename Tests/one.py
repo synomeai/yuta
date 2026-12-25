@@ -63,6 +63,17 @@ accepts([COMPILER], "exec", "Push(Suc(Zed), Push(Suc(Suc(Zed)), Sum(Halt)))", "B
 accepts([DESK], "clear", "Full(Cell(Ink), Full(Cell(Blank), Empty))",
         says="Full(Cell(Blank), Full(Cell(Blank), Empty))")
 
+# A ghost value may be computed with where the result is a ghost too; nothing of it is there at run time.
+with tempfile.TemporaryDirectory() as d:
+    path = pathlib.Path(d) / "Case.yuta"
+    path.write_text("""Library Case {
+  data Nat { Zero; Suc(Nat); }
+  fn pred(n: Nat): Nat { match n { Zero => Zero; Suc(k) => k; } }
+  fn keep(ghost p: Nat, n: Nat): Nat { n }
+  fn outer(ghost p: Nat, n: Nat): Nat { keep(pred(p), n) }
+}""")
+    accepts([path], "outer", "Suc(Zero)", "Suc(Zero)", says="Suc(Zero)")
+
 # Wrong programs and wrong proofs.
 for path, old, new, reason in [
     (WORDS, "_ => Bad;", "", "no case for Open"),

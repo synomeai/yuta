@@ -371,7 +371,7 @@ root = "Surface.Main"
 
 [[lean_lib]]
 name = "SurfaceTests"
-roots = ["Tests.NormalizerBoundary", "Tests.OneCodegen", "Tests.OneReread", "Tests.OneGenerate", "Tests.OneLexer", "Tests.OneLink", "Tests.OneIncrement", "Tests.OneParser"]
+roots = ["Tests.NormalizerBoundary", "Tests.OneCodegen", "Tests.OneReread", "Tests.OneGenerate", "Tests.OneLexer", "Tests.OneLink", "Tests.OneMachine", "Tests.OneIncrement", "Tests.OneParser"]
 
 # UK-H13: one action for substitution, holes, definitions and linking.
 [[lean_lib]]
@@ -403,7 +403,7 @@ roots = ["Tests.SignatureSearch", "research.UK3.Patches", "research.M1.Parallel"
 # UK-H23: the machine behind `yuta --run` shows what the kernel computes.
 [[lean_lib]]
 name = "MachineReview"
-roots = ["research.UK3.RunAgrees"]
+roots = ["research.UK3.Runs"]
 
 # M1-N1: executable normalization and the UK3 typing decision.
 [[lean_lib]]
