@@ -62,7 +62,7 @@ def renamed(tmp):
         Ops start enqueue dequeue init run push pop front advance eval seed cap
         pred script first put get total returned issued fifo observe Rel correct
         items events initForm pushOK popOK readOK eventsOK putTotal getTotal
-        seedOK simulation balance initial history resources latePut lateGet
+        seedOK simulation track ledger recordPair balance initial history resources latePut lateGet
         Saved Read Nil Refused Miss First None Wait Pending Write Scan Visit
         Add Input take grow offer finish
     """.split()
@@ -93,6 +93,7 @@ def mutations(tmp):
         (spec, "pair(nilList,Nil)", "pair(nilList,Miss(Nil))"),
         (spec, "arm(Read(t,x),plus(returned(t),oneN))", "arm(Read(t,x),returned(t))"),
         (proof, "cat(items(q),items(w))", "cat(items(w),items(q))"),
+        (spec, "cat(items(q),items(w))", "cat(items(w),items(q))"),
         (tree, "Done(Fork(l,r))", "Done(Fork(r,l))"),
     ]
     for path, before, after in edits:
@@ -112,11 +113,11 @@ def mutations(tmp):
         (proof, "Impl.Rotation", "Impl.Other", ""),
         (proof, "prove(initial,simplify(initForm,observe,items,events));", "", "missing proof"),
         (proof, "prove(history,", "prove(other,", "unknown law"),
-        (proof, "shape(Queue,Empty,Snoc(Queue(T),T))", "shape(Queue,Empty)", "changed interface"),
+        (spec, "shape(Queue,Empty,Snoc(Queue(T),T))", "shape(Queue,Empty)", "changed interface"),
         (proof, "facts(a,l,u,v,byEq)", "facts(a,u,l,v,byEq)", "error:"),
         (proof, "pushOK,popOK", "pushOK,pushOK", "error:"),
-        (proof, "using(balance,cap)", "using(balance,pred)", "error:"),
-        (proof, "induct(p)", "assume(p)", "unsupported proof step"),
+        (proof, "balance(cap(k),h)", "balance(pred(k),h)", "error:"),
+        (proof, "inductionOn(p,", "assume(p,", "error:"),
     ]:
         bad = tmp / path.name
         assert old in path.read_text()

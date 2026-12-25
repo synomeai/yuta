@@ -1,0 +1,19 @@
+Library Length(E,N,Zero,Succ) {
+  define(selectList,args(xs(Seq),y(N)),Seq,matchOn(y,arm(Zero,nilList),arm(Succ(k),xs)));
+  lemma(emptyBySize,args(xs(Seq)),forallOne(p,same(size(xs),Zero),same(xs,nilList)),
+    derive(splitOn(xs,
+      arm(nilList,takeArg(h,discardEq(h,convert))),
+      arm(cons(x,t),takeArg(h,consume(x,consume(t,byEq(cong(z,selectList(cons(x,t),z),h)))))))));
+  lemma(joint,args(indexArg(x,E),xs(Seq)),
+    forallOne(n,N,tensor(existsOf(v,TruthBit,same(less(size(xs),n),v)),
+                         same(size(cat(xs,singleton(x))),Succ(size(xs))))),
+    derive(inductionOn(xs,
+      arm(nilList,takeArg(n,splitOn(n,
+        arm(Zero,give(give(noBit,convert),convert)),
+        arm(Succ(k),consume(k,give(give(yesBit,convert),convert)))))),
+      arm(cons(h,t,ih),eachCase(h,takeArg(n,splitOn(n,
+        arm(Zero,unpack(ih(Zero),d,q,
+          give(unpack(d,b,e,eachCase(b,discardEq(e,give(noBit,convert)))),
+               byEq(cong(z,Succ(z),q))))),
+        arm(Succ(k),unpack(ih(k),d,q,give(d,byEq(cong(z,Succ(z),q))))))))))));
+}

@@ -16,7 +16,7 @@ def receipt (w : World) (name : String) (t : Expr) : E (Receipt w name) := do
   | none => throw s!"unknown goal {name}"
   | some a =>
     let s ← UK35.solvePart w.d ⟨[],a⟩ t
-    return ⟨a,h,s,← replay w.d a s.val 512⟩
+    return ⟨a,h,s,← context "replay" (replay w.d a s.val 512)⟩
 
 theorem Receipt.sound {w : World} {name : String} (x : Receipt w name) :
     w.goals.lookup name = some x.ty ∧ w.d.audit true = .ok () ∧

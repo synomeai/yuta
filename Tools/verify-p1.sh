@@ -7,6 +7,8 @@ export PYTHONDONTWRITEBYTECODE=1
 unset PYTHONOPTIMIZE
 lake build yuta yuta-gen UK35Review UK4Review UKModelReview
 lake env lean -DwarningAsError=true Tests/P0Exchange.lean
+lake env lean -DwarningAsError=true Tests/UKBoundary.lean
+python3 Tests/boundary.py
 python3 Tests/exchange.py
 python3 Tests/b61d.py
 python3 Tests/b61e.py

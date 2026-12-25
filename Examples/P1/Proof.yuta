@@ -1,9 +1,4 @@
 Proof Simulation : Spec.Circular for Impl.Rotation {
-  shape(Queue,Empty,Snoc(Queue(T),T));
-  define(items,args(q(Queue)),Seq,
-    matchOn(q,arm(Empty,nilList),arm(Snoc(t,x),cat(items(t),singleton(x)))));
-  define(observe,args(s(State)),pairOf(Seq,Log),
-    matchOn(s,arm(Ring(i,j,b,e,q,w,h),pair(cat(items(q),items(w)),h))));
   define(Rel,args(n(number),s(State),m(pairOf(Seq,Log))),truth,
     matchOn(s,arm(Ring(i,j,b,e,q,w,h),
       both(same(n,plus(plus(i,oneN),j)),
@@ -12,6 +7,38 @@ Proof Simulation : Spec.Circular for Impl.Rotation {
       both(implies(holds(less(zeroN,e)),same(items(w),nilList)),
            same(m,pair(cat(items(q),items(w)),h)))))))));
 
+  lemma(putTotal,args(n(number),m(pairOf(Seq,Log)),x(Page)),
+    same(total(put(n,m,x)),plus(total(m),oneN)),
+    derive(eachCase(x,unpack(m,xs,h,
+      unpack(joint(x,xs,n),d,q,unpack(d,b,e,
+        transport(e,eachCase(b,transport(q,induct(h))))))))));
+  lemma(getTotal,args(m(pairOf(Seq,Log))),same(total(get(m)),total(m)),
+    derive(unpack(m,xs,h,splitOn(xs,
+      arm(nilList,induct(h)),
+      arm(cons(x,t),consume(x,consume(t,induct(h))))))));
+  lemma(recordPair,args(m(pairOf(Seq,Log))),
+    existsShared(xs,Seq,existsShared(h,Log,same(m,pair(xs,h)))),
+    derive(unpack(m,l,r,retain(l,ys,retain(r,k,give(ys,give(k,convert)))))));
+  lemma(ledger,args(reuseArg(n,number),p(Ops)),
+    tensor(existsShared(xs,Seq,existsShared(h,Log,same(fifo(n,p),pair(xs,h)))),
+           same(total(fifo(n,p)),issued(p))),
+    derive(inductionOn(p,
+      arm(start,give(recordPair(pair(nilList,Nil)),convert)),
+      arm(enqueue(t,ih,x),eachCase(x,unpack(ih,state,old,
+        unpack(state,xs,rest,unpack(rest,h,eq,
+          transportWith(eq,old,before,give(
+            unpack(joint(x,xs,n),decision,q,unpack(decision,b,e,
+              discardEq(q,transport(e,splitOn(b,
+                arm(noBit,recordPair(pair(xs,Refused(h,x)))),
+                arm(yesBit,recordPair(pair(cat(xs,singleton(x)),Saved(h))))))))),
+            transport(putTotal(n,pair(xs,h),x),transport(before,convert))))))))),
+      arm(dequeue(t,ih),unpack(ih,state,old,unpack(state,xs,rest,unpack(rest,h,eq,
+        transportWith(eq,old,before,give(
+          recordPair(get(pair(xs,h))),
+          transport(getTotal(pair(xs,h)),transport(before,convert)))))))))));
+  lemma(balance,args(n(number),p(Ops)),same(total(fifo(n,p)),issued(p)),
+    derive(retain(n,k,unpack(ledger(k,p),state,result,
+      unpack(state,xs,rest,unpack(rest,h,eq,discardEq(eq,result)))))));
   lemma(initForm,args(c(Capacity)),same(init(c),Ring(Z,pred(c),Z,S(pred(c)),Empty,Empty,Nil)),
     foldEquation);
   prove(initial,simplify(initForm,observe,items,events));
@@ -33,7 +60,7 @@ Proof Simulation : Spec.Circular for Impl.Rotation {
                 cancelLt(size(items(w)),plus(size(items(w)),S(d)),j),
                 lessExtra(items(w),d),assoc(items(q),items(w),singleton(x)))))),
         next(k,haveEq(hw,applyTrue(v),
-            haveEq(room,cancel(change(u,addSucc(zeroN,j),addZero(j))),cases(b,
+            haveEq(room,cong(z,previous(z),change(u,addSucc(zeroN,j),addZero(j))),cases(b,
                 build(exact(a),exact(l),rw(snoc(items(q),x),addSucc(size(items(q)),k),room,addSucc(zeroN,j),addZero(j)),
                   under(rw(hw)),
                   rw(byEq,a,hw,appendNil(items(q)),addSucc(i,j),rev(room),
@@ -48,9 +75,9 @@ Proof Simulation : Spec.Circular for Impl.Rotation {
                   build(exact(a),exact(l),rw(addZero(e),ne),exact(v),
                     rw(byEq,hf,hw)))))),
           branch(args(t,x),
-            haveEq(smaller,cancel(change(u,hf,addSucc(size(items(t)),e),addSucc(zeroN,j),addZero(j))),cases(j,
-                haveEq(he,rightZero(size(items(t)),e,smaller),
-                  haveEq(ht,emptyBySize(items(t),leftZero(size(items(t)),e,smaller)),
+            haveEq(smaller,cong(z,previous(z),change(u,hf,addSucc(size(items(t)),e),addSucc(zeroN,j),addZero(j))),cases(j,
+                haveEq(he,applyEq(rightZero,size(items(t)),e,byEq(smaller)),
+                  haveEq(ht,applyEq(emptyBySize,items(t),byEq(change(smaller,he))),
                     build(rw(a,addSucc(zeroN,i),addZero(i)),rw(ht,he),rw(l,addSucc(zeroN,i),addZero(i)),
                       under(rw(ht)),
                       rw(byEq,hf,ht,appendNil(items(w)))))),
@@ -61,25 +88,26 @@ Proof Simulation : Spec.Circular for Impl.Rotation {
     inductionEq);
   define(correct,args(c(Capacity),p(Ops)),truth,
     existsOf(s,State,both(same(run(script(c,p)),Live(s)),Rel(cap(c),s,fifo(cap(c),p)))));
-  lemma(simulation,args(c(Capacity),p(Ops)),correct(c,p),
-    simulate(script,eval,seedOK,initForm,pred,pushOK,popOK));
-
+  use(HistorySteps,Capacity,Ops,State,Page,start,enqueue,dequeue,
+    Rel,cap,fifo,eval,script,Live,push,Add,pop,run,init,
+    initForm,pred,seedOK,pushOK,popOK,track,correct,simulation);
   lemma(readOK,args(n(number),s(State),m(pairOf(Seq,Log)),r(Rel(n,s,m))),
     same(observe(s),m),
     project);
   lemma(eventsOK,args(n(number),s(State),m(pairOf(Seq,Log)),r(Rel(n,s,m))),
     same(events(s),rightOf(m)),
     project);
-  prove(history,observeBy(simulation,rules(readOK,eventsOK)));
+  prove(history,
+    derive(retain(c,k,unpack(track(k,p),s,rest,unpack(rest,r,facts,
+      unpack(facts,ins,more,unpack(more,del,done,
+        give(s,give(done,give(eventsOK(cap(k),s,fifo(cap(k),p),r),
+                              readOK(cap(k),s,fifo(cap(k),p),r)))))))))));
 
-  lemma(putTotal,args(n(number),m(pairOf(Seq,Log)),x(Page)),
-    same(total(put(n,m,x)),plus(total(m),oneN)),
-    guardedPair);
-  lemma(getTotal,args(m(pairOf(Seq,Log))),same(total(get(m)),total(m)),
-    pairEquation);
-  lemma(balance,args(n(number),p(Ops)),same(total(fifo(n,p)),issued(p)),
-    carry(induct(p),fifo,base,guarded(putTotal),step(getTotal)));
-  prove(resources,observeBy(simulation,rules(readOK,eventsOK),using(balance,cap)));
+  prove(resources,
+    derive(retain(c,k,retain(p,h,unpack(track(k,h),s,rest,unpack(rest,r,facts,
+      unpack(facts,ins,more,unpack(more,del,done,
+        give(s,give(done,transport(readOK(cap(k),s,fifo(cap(k),h),r),
+          transport(eventsOK(cap(k),s,fifo(cap(k),h),r),balance(cap(k),h)))))))))))));
 
   prove(latePut,witness);
   prove(lateGet,witness);

@@ -13,6 +13,8 @@ Spec Circular {
   use(Natural,number,Z,S);
   use(Sequence,Page,number,S);
   use(Order,number,Z,S);
+  use(Arithmetic,number,Z,S);
+  use(Length,Page,number,Z,S);
   data(Ops,start,enqueue(Ops,Page),dequeue(Ops));
   define(pred,args(c(Capacity)),number,
     matchOn(c,arm(One,zeroN),arm(More(k),plus(pred(k),oneN))));
@@ -34,6 +36,12 @@ Spec Circular {
               arm(enqueue(t,x),put(n,fifo(n,t),x)),
               arm(dequeue(t),get(fifo(n,t)))));
 
+  shape(State,Ring(Count,Count,Count,Count,Queue(Page),Queue(Page),Log(Page)));
+  shape(Queue,Empty,Snoc(Queue(T),T));
+  define(items,args(q(Queue)),Seq,
+    matchOn(q,arm(Empty,nilList),arm(Snoc(t,x),cat(items(t),singleton(x)))));
+  define(observe,args(s(State)),pairOf(Seq,Log),
+    matchOn(s,arm(Ring(i,j,b,e,q,w,h),pair(cat(items(q),items(w)),h))));
   field(events,State,Log(Page));
   define(issued,args(p(Ops)),number,
     matchOn(p,arm(start,zeroN),arm(enqueue(t,x),plus(issued(t),oneN)),arm(dequeue(t),issued(t))));

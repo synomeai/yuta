@@ -1,0 +1,28 @@
+Library HistorySteps(Param,History,State,Element,Base,Insert,Remove,
+    Inv,Bound,Model,Eval,Trace,Live,Write,Input,Read,Run,Init,
+    Initial,Count,Seed,WriteOK,ReadOK,Track,Correct,Simulation) {
+  lemma(Track,args(reuseArg(c,Param),p(History)),
+    existsOf(s,State,
+      sharedPair(Inv(Bound(c),s,Model(Bound(c),p)),
+      sharedPair(forallIndex(y,Element,same(Eval(Trace(c,Insert(p,y))),Live(Write(Input(s,y))))),
+      sharedPair(same(Eval(Trace(c,Remove(p))),Live(Read(s))),
+                 same(Run(Trace(c,p)),Live(s)))))),
+    derive(using(WriteOK,ReadOK),inductionOn(p,
+      arm(Base,give(Init(c),give(
+        transport(Initial(c),byFields(solveBy(Count(c)))),
+        pointwise(Seed(c))))),
+      arm(Insert(t,ih,x),eachCase(x,
+        unpack(ih,s,rest,unpack(rest,r,facts,unpack(facts,ins,more,
+          give(Write(Input(s,x)),give(
+            WriteOK(Bound(c),s,Model(Bound(c),t),x,r),
+            pointwise(ins(x))))))))),
+      arm(Remove(t,ih),
+        unpack(ih,s,rest,unpack(rest,r,facts,unpack(facts,ins,more,unpack(more,del,done,
+          give(Read(s),give(
+            ReadOK(Bound(c),s,Model(Bound(c),t),r),
+            pointwise(del)))))))))));
+  lemma(Simulation,args(c(Param),p(History)),Correct(c,p),
+    derive(retain(c,k,unpack(Track(k,p),s,rest,unpack(rest,r,facts,
+      unpack(facts,ins,more,unpack(more,del,done,
+        byFields(give(s,give(done,r))))))))));
+}

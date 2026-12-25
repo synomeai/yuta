@@ -85,7 +85,7 @@ def declareShape (d : Env) (k : String) (f : Family) (eligible := true) : E Env 
 -- candidates. Replay the registry in declaration order. The original
 -- implementation project, field modes and global signatures stay unchanged.
 def mathEnvironment (i : Input) : E Env := do
-  let shapes := (i.spec ++ i.evidence).filterMap fun
+  let shapes := i.spec.filterMap fun
     | .call "shape" (.call x []::_) | .call "natural" (.call x []::_) => some x
     | _ => none
   let mut d : Env := {}
@@ -114,13 +114,8 @@ def base (i : Input) : E World := do
     let bool := fam "$bit" []
     let flag := fun b => intro "$bit" b []
     let d ← declareData d "$holds" ⟨[bool],[⟨[],[flag 1]⟩]⟩
-    let decisions : List Row := [⟨[],[flag 0]⟩,⟨[],[flag 1]⟩]
-    let d ← declareData d "$decision" ⟨[bool],decisions⟩
     w := {w with d, types := ("number",a)::w.types}
     w ← w.register "TruthBit" "$bit" ["noBit","yesBit"]
-    if let some p := i.codec.param then
-      let el ← w.typeName p
-      w := {w with types := ("$element",el)::w.types}
   return w
 
 structure Scope where
@@ -163,8 +158,7 @@ partial def lower (w : World) (s : Scope) (node : Node) (out : Option Expr := no
   let .call name args := node
   let go := fun n => lower w s n none none
   if let some t := s.vars.lookup name then
-    unless args.isEmpty do throw "applied local"
-    return t
+    return apps t (← args.mapM go)
   match name,args with
   | "matchOn",x::arms =>
     let some result := out | throw "match needs result type"
@@ -203,11 +197,20 @@ partial def lower (w : World) (s : Scope) (node : Node) (out : Option Expr := no
             next := {next with calls := (call,slot)::next.calls}
       return scope.abstractBody (← lower w next body (some result))
     return elim k routes m bs v
-  | "existsOf",[v,t,p] =>
+  | "forallOne",[v,t,p] | "forallIndex",[v,t,p] =>
+    let a ← match w.ty t with
+      | .ok ty => pure ty
+      | .error _ => go t
+    let x ← identOf v
+    if (s.vars.lookup x).isSome then throw "shadowed parameter"
+    let b ← lower w (s.extend [.index a] [(x,.var 0)]) p
+    return if name == "forallOne" then pi .once lin a b else pi .many .index a b
+  | "sharedPair",[x,y] => return sigma shared shared (← go x) (lift 1 (← go y))
+  | "existsOf",[v,t,p] | "existsShared",[v,t,p] =>
     let a ← w.ty t
     let x ← identOf v
     if (s.vars.lookup x).isSome then throw "shadowed witness"
-    return sigma lin lin a (← lower w (s.extend [.index a] [(x,.var 0)]) p)
+    return sigma (if name == "existsShared" then shared else lin) lin a (← lower w (s.extend [.index a] [(x,.var 0)]) p)
   | "tensor",[x,y] => return sigma lin lin (← go x) (lift 1 (← go y))
   | "both",[x,y] =>
     let a ← go x
@@ -342,9 +345,9 @@ def goal (w : World) (n args body : Node) : E World := do
 
 def context (label : String) (r : E α) : E α := r.mapError (fun m => label ++ ": " ++ m)
 
-def build (i : Input) : E World := do
-  let mut w ← base i
-  for cmd in i.spec ++ i.evidence do
+private def elaborate (i : Input) (initial : World) (commands : List Node) : E World := do
+  let mut w := initial
+  for cmd in commands do
     match cmd with
     | .call "data" (n::cs) => w ← dataDecl w n cs
     | .call "field" [n,a,b] => w ← projectField w i n a b
@@ -353,7 +356,7 @@ def build (i : Input) : E World := do
     | .call "natural" _ | .call "shape" _ | .call "specialize" _ | .call "law" _
     | .call "lemma" _ | .call "prove" _ => pure ()
     | _ => throw "unsupported declaration"
-  for cmd in i.spec ++ i.evidence do
+  for cmd in commands do
     match cmd with
     | .call "law" [n,_,args,b] | .call "lemma" [n,args,b,_] =>
       if b matches .call "matchOn" _ then
@@ -368,5 +371,25 @@ def build (i : Input) : E World := do
     | _ => pure ()
   w.d.audit
   return w
+
+-- Freeze receiver goals before making any private term or proof visible.
+def build (i : Input) : E World := do
+  let full ← base i
+  let names := i.spec.filterMap fun
+    | .call "shape" (.call n []::_) | .call "natural" (.call n []::_) => some n
+    | _ => none
+  let visible := fun (k : String) => k == "$bit" ||
+    i.project.keys.any (fun key => key.label == k && names.contains key.root.name)
+  let (pub,priv) := full.terms.partition (fun t => i.file.exports.contains t.1)
+  let (tags,hidden) := full.tags.partition (fun t => visible t.1)
+  let (types,privateTypes) := full.types.partition (fun t => match t.2 with
+    | .fam key _ => visible key
+    | _ => false)
+  let receiver ← elaborate i {full with terms := pub,tags,types} i.spec
+  for (n,_) in privateTypes do
+    if (receiver.types.lookup n).isSome then throw s!"private type collision {n}"
+  let mut w := {receiver with tags := receiver.tags ++ hidden,types := receiver.types ++ privateTypes}
+  for (n,t) in priv do w ← w.put n t
+  elaborate i w i.evidence
 
 end UKModel.Lower

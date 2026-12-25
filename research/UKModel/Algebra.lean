@@ -1,4 +1,6 @@
-import research.UKModel.Simulation
+import research.UKModel.Equations
+import research.UKModel.Instances
+import research.UKModel.Methods
 
 namespace UKModel.Lower
 open UK2 UK2.Expr
@@ -51,54 +53,40 @@ def Equation.change (p byEq : Equation) : E Equation := do
   if p.ty == goal then return p
   return {p with x,y,proof := backward byEq.key byEq.a (abstractAt byEq.x p.ty) byEq.reverse.proof p.proof}
 
-structure Algebra where
-  w : World
-  n : String
-  plus : Expr
-  size : Expr
-  listKey : String
 
-def algebra (w : World) : E Algebra := do
-  let .fam n [] ← w.typeName "number" | throw "expected natural numbers"
-  let size ← symbol w "size"
-  let .lam _ _ (.fam key []) _ := size | throw "expected size domain"
-  return ⟨w,n,← symbol w "plus",size,key⟩
-
-namespace Algebra
-def num (a : Algebra) := fam a.n []
-def zero (a : Algebra) := intro a.n 0 []
-def succ (a : Algebra) (x : Expr) := intro a.n 1 [x]
-def add (a : Algebra) (x y : Expr) := apps a.plus [x,y]
-def len (a : Algebra) (x : Expr) := app a.size x
-def seq (a : Algebra) := fam a.listKey []
-def empty (a : Algebra) := intro a.listKey 0 []
-
--- Injectivity of successor follows by congruence with predecessor.
-def cancelSucc (a : Algebra) (p : Equation) : E Equation := do
-  let pred := lam .once lin a.num (elim a.n [[],[false]] (lam .many .index a.num a.num)
-    [a.zero,lam .once lin a.num (.var 0)] (.var 0))
-  p.map a.w a.num (app pred)
+def symbol (w : World) (name : String) : E Expr := do
+  let some f := w.terms.lookup name | throw s!"missing {name}"
+  return f
 
 
-def zeroParts (a : Algebra) (x y : Expr) (p : Equation) : E (Equation × Equation) := do
-  let eq ← eqKey a.w a.num
-  let prop := fun z => fam eq [a.add x z,a.zero]
-  let left := fun z => fam eq [z,a.zero]
-  let u := Expr.global "$ind"
-  let m := lam .many .index a.num (abstractAt u (pi .once lin (prop u) (lift 1 (left u))))
-  let base := lam .once lin (prop a.zero)
-    (backward eq a.num (left a.zero) (.var 0) (reflAt eq a.zero))
-  let succ := a.succ (.var 0)
-  let premise := fam eq [a.succ (a.add (lift 1 x) (.var 0)),a.zero]
-  let observe := fun z => elim a.n [[],[false]] (lam .many .index a.num a.num)
-    [a.zero,lam .once lin a.num (lift 1 succ)] z
-  let q ← asEquation a.w (lift 1 premise) (.var 0)
-  let t ← q.map a.w a.num (fun z => lift 1 (observe (.global "$hole")) |> replaceAt (.global "$hole") z 0)
-  let act ← atArgument a.w a.n (.var 1) (left (lift 1 succ)) t.proof
-  let step := lam .once lin a.num (lam .once lin premise act)
-  let proof := app (elim a.n [[],[false]] m [base,step] y) p.proof
-  let py ← asEquation a.w (left y) proof
-  return (← p.change py,py)
+-- Prove a telescope of continuations using the same verified equation.
+partial def continuations (w : World) (ty eq proof : Expr) : E Expr := do
+  match ty with
+  | .sigma _ _ a b =>
+    let p ← continuations w a eq proof
+    return pack ty p (← continuations w (subst [p] b) eq proof)
+  | .pi k mode a b =>
+    return lam k mode a (← continuations w b (lift 1 eq) (lift 1 proof))
+  | _ => useEquality w (← norm 96 ty) proof (← norm 96 eq)
 
-end Algebra
+-- Distribute a structural equality proof through products and functions.
+partial def solveFields (w : World) (k : String) (x ty : Expr) : E Expr := do
+  match ty with
+  | .sigma _ _ a b =>
+    let p ← solveFields w k x a
+    return pack ty p (← solveFields w k x (subst [p] b))
+  | .pi c b a t => return lam c b a (← solveFields w k (lift 1 x) t)
+  | _ =>
+    if let .ok t := byConversion w ty then return t
+    equationFold w k x ty
+
+-- Extract a component of a right-associated tree of reusable facts.
+def selectFact : Nat → Expr → Expr → E (Expr × Expr)
+  | 0,.sigma _ _ t _,v => pure (t,.split v (lift 1 t) (.var 1))
+  | n+1,.sigma _ _ _ r,v => do
+    let tail := subst [.univ 0] r
+    selectFact n tail (.split v (lift 1 tail) (.var 0))
+  | 0,t,v => pure (t,v)
+  | _,_,_ => throw "missing continuation"
+
 end UKModel.Lower

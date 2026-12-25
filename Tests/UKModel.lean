@@ -60,16 +60,24 @@ def linearCounterexample (w : World) (put get : Part) : E Unit := do
   same (← infer w.d 512 false [] t).ty claim
   reject "active use of history index" "binder usage" (Lower.receipt w "balance" t)
 
+def fromSource (w : World) (i : Input) (ps : Lemmas) (name : String) : E Part := do
+  for cmd in i.evidence do
+    if let .call "lemma" [.call key [],args,_,code] := cmd then
+      if key == name then return (← generate w ps key args code).part
+  throw s!"missing lemma {name}"
+
 def closed (w : World) (i : Input) : E Unit := do
   unless w.goals.length == i.laws.length + i.evidence.countP (· matches .call "lemma" _) do throw "changed fixture"
   let init ← initial w
   discard <| inductionEq w "seedOK"
   discard <| indexedInduction w "first"
-  let get := (← pairEquation w "getTotal").part
-  let put := (← guardedPair w "putTotal").part
+  let joint ← fromSource w i [] "joint"
+  let get ← fromSource w i [] "getTotal"
+  let put ← fromSource w i [("joint",joint)] "putTotal"
   linearCounterexample w put get
-  let step := StepRule.mk put true (some (← snocGuard w))
-  discard <| carryFold w "balance" (← symbol w "fifo") [none,some step,some ⟨get,false,none⟩]
+  let record ← fromSource w i [] "recordPair"
+  let ledger ← fromSource w i [("recordPair",record),("joint",joint),("putTotal",put),("getTotal",get)] "ledger"
+  discard <| fromSource w i [("ledger",ledger)] "balance"
   let mut accepted := [("initial",init.term)]
   for name in ["latePut","lateGet"] do
     accepted := (name,(← witness w name).part.term)::accepted
@@ -119,7 +127,7 @@ def projectionOrder : E Unit := do
     inductive Record { Before(Shade,Flag); After(Flag,Shade); }
     fn reuse keep(linear r: Record): Record; }
     Impl Direct : Spec.Sample { fn keep(r) { r } }"
-  let spec := "Spec Sample { model; operation(keep,Record,Record); field(color,Record,Shade);
+  let spec := "Spec Sample { model; shape(Shade,Dark,Pale); shape(Flag,Off,On); shape(Record,Before(Shade,Flag),After(Flag,Shade)); operation(keep,Record,Record); field(color,Record,Shade);
     law(refl,keep,args(r(Record)),same(color(keep(r)),color(r))); }"
   let proof := "Proof Trivial : Spec.Sample for Impl.Direct { prove(refl,reflexive); }"
   let ⟨w,_,_⟩ ← verifyAll (← readInput spec impl proof)
@@ -138,10 +146,10 @@ def negative (w : World) : E Unit := do
   reject "incorrect capacity" "type mismatch" (initial (← model fifo bad))
   let swap ← mutate tree "Done(Fork(l,r))" "Done(Fork(r,l))"
   reject "swapped children" "missing consequence" (inductionEq (← treeModel swap) "rebuild")
-  let observation ← mutate source "pair(cat(items(q),items(w)),h))));" "pair(cat(items(w),items(q)),h))));"
-  reject "changed observation" "type mismatch" (projectInvariant (← model fifo ring observation) "readOK")
+  let observation ← mutate fifo "pair(cat(items(q),items(w)),h))));" "pair(cat(items(w),items(q)),h))));"
+  reject "changed observation" "type mismatch" (projectInvariant (← model observation) "readOK")
   reject "ambiguous field" "expected a unique" (model (fifo.replace "field(events,State,Log(Page))" "field(events,State,Count)"))
-  reject "recursive call on parent" "items: unknown" (model fifo ring (source.replace "items(t),singleton" "items(q),singleton"))
+  reject "recursive call on parent" "items: unknown" (model (fifo.replace "items(t),singleton" "items(q),singleton"))
   let first ← mutate ring "First(Snoc(t,x),y)" "First(Snoc(t,y),x)"
   reject "wrong queue head" "missing consequence" (indexedInduction (← model fifo first) "first")
   let broken ← mutate ring "Live(s) => Invalid(s);" "Live(s) => Live(s);"

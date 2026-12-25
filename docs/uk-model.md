@@ -1,5 +1,7 @@
 # P2 前の検証　モデルを統合核の証明項に還元する
 
+以下は専用生成器の廃止前の検証記録。補題数も当時の値。現行の配置と置換後の検査経路は[第8節](uk-unification.md)を参照。
+
 2026-12-25。**公開法則 5/5、補助補題 11/11 が、元のソースから生成した型に対する閉じた UK2 証明として通った。** [Model.lean](../YutaLang/Model.lean) は、公開義務を満たした後に同じプロジェクトの UK4 実行を呼ぶ。P2 の増分再利用はまだ行わない。
 
 ## 完了判定
@@ -35,7 +37,7 @@
 
 [Instances.lean](../research/UKModel/Instances.lean) では返り値を添字に持つ帰納仮説を消去し、任意のキューで first を証明した。具体例用の検査は操作前の Rel の証拠と操作後の Rel の証拠を別々に要求する。前提が偽の例を成功と数えない。
 
-[Guard.lean](../research/UKModel/Guard.lean) は列を一度消費し、長さと上限の比較結果を場合分けする証拠と、末尾に一要素追加した長さが一つ増える等式を同時に作る。[Equations.lean](../research/UKModel/Equations.lean) の帰納法と組み合わせ、任意の引数に対して次を再検査した。
+旧 Guard.lean（現在は [Std/Length.yuta](../Std/Length.yuta)） は列を一度消費し、長さと上限の比較結果を場合分けする証拠と、末尾に一要素追加した長さが一つ増える等式を同時に作る。[Equations.lean](../research/UKModel/Equations.lean) の帰納法と組み合わせ、任意の引数に対して次を再検査した。
 
 - total(put(n,m,x)) = total(m) + 1
 - total(get(m)) = total(m)
@@ -46,9 +48,9 @@
 
 反例は、履歴 p について収支の等式だけを仮定し、次の段階で fifo(n,p) を再計算する項である。以前の p は添字でしか参照できず、能動的な使用で binder usage となる。[テスト](../Tests/UKModel.lean) は数学的な型の一致と能動的な使用の拒否を両方確認する。
 
-1. **balance**　[Carry.lean](../research/UKModel/Carry.lean) は履歴の代わりに、列 xs、履歴ログ h、fifo(n,p) = (xs,h) の等式を入れた依存対と、収支の等式を一緒に返す。各枝は前の対を一度分解し、putTotal または getTotal で次の収支を導く。末尾で収支だけを取り出す。
+1. **balance**　旧 Carry.lean（現在は [Examples/P1/Proof.yuta](../Examples/P1/Proof.yuta)） は履歴の代わりに、列 xs、履歴ログ h、fifo(n,p) = (xs,h) の等式を入れた依存対と、収支の等式を一緒に返す。各枝は前の対を一度分解し、putTotal または getTotal で次の収支を導く。末尾で収支だけを取り出す。
 2. **pushOK と popOK**　[Proof.yuta](../Examples/P1/Proof.yuta) が状態の分解、場合分け、使用する等式を指定する。[Steps.lean](../research/UKModel/Steps.lean) は場合分けの対象を含む前提をまとめて一般化する。[Algebra.lean](../research/UKModel/Algebra.lean) が連結長、後続子の単射性、比較の相殺、空列の判定などを帰納法と等式移送で導く。取り出しでは first の結果に沿って観測式も書き換える。
-3. **simulation**　[Simulation.lean](../research/UKModel/Simulation.lean) は線形な状態 s、Rel、各操作をもう一つ続けたときの評価等式、現在の実行結果の等式を保持する。次の操作の数と引数は履歴型の構築子から得る。初期化の証明と二つの保存補題を実際に適用し、最終状態と証拠を返す。
+3. **simulation**　旧 Simulation.lean（現在は [Std/History.yuta](../Std/History.yuta)） は線形な状態 s、Rel、各操作をもう一つ続けたときの評価等式、現在の実行結果の等式を保持する。次の操作の数と引数は履歴型の構築子から得る。初期化の証明と二つの保存補題を実際に適用し、最終状態と証拠を返す。
 4. **公開法則**　history は simulation の証人から readOK と eventsOK を適用する。resources はさらに balance を同じ容量と操作列に適用する。必要な数学的入力は再構築した値との同一性を用いて移送する。いずれも外部仮定を登録しない。
 
 共有の対象は構造を確認したデータに限る。Spec または Proof の shape と natural を実装と照合し、証明環境で storedSafe、declareData、audit を通す。共有する値を線形引数から得る場合は構造帰納法で「再構築した値と元の値の等式」を作る。実行用の宣言環境や引数モードには手を加えない。任意の線形資源を複製できるという結論は得られない。

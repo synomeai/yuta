@@ -9,43 +9,16 @@ def requirePart (ps : Lemmas) (name : String) : E Part := do
   let some p := ps.lookup name | throw s!"unproved premise {name}"
   return p
 
-def simulate (w : World) (ps : Lemmas) (name script evalFn seed init count : String)
-    (methods : List Node) : E (Receipt w name) := do
-  let rules ← methods.mapM fun n => do requirePart ps (← identOf n)
-  let s ← prepareSim w name (← symbol w script) (← symbol w evalFn) (rules.map Part.expected)
-  let cond ← simulation w name s (← requirePart ps seed) (← requirePart ps init) (← symbol w count)
-  let args ← rules.mapM fun r => do
-    let .lam _ b a t := r.term | throw "expected closed method"
-    return lam .many b a t
-  receipt w name (apps cond.part.term args)
-
-def observeBy (w : World) (ps : Lemmas) (name src : String) (rules extra : List Node) : E (Receipt w name) := do
-  let source ← requirePart ps src
-  let rs ← rules.mapM fun n => do requirePart ps (← identOf n)
-  let (g,goal) := openPi (← target w name)
-  let xs := (List.range g.length).reverse.map Expr.var
-  if extra.isEmpty then
-    let p ← consequence w src name rs
-    return ← receipt w name (closeLam g (apps p.part.term (xs ++ [apps source.term xs])))
-  let [.call "using" [.call lemmaName [],.call fn []]] := extra | throw "additional premise"
-  let [h,c] := g | throw "expected two arguments"
-  let rule ← requirePart ps lemmaName
-  let f ← symbol w fn
-  let eq ← specialize rule.expected [app f (.var 1),.var 0]
-  let p ← consequence w src name rs [eq]
-  let body := apps p.part.term [.var 3,.var 1,apps source.term [.var 3,.var 1],
-    apps rule.term [app f (.var 3),.var 1]]
-  let ctx := abstractAt (.var 5) (lift 4 goal)
-  let right := backward (← eqKey w h.ty) h.ty (abstractAt (.var 4) (subst [.var 3] ctx)) (.var 0) body
-  let left := backward (← eqKey w c.ty) c.ty ctx (.var 2) right
-  let result := Expr.split (app (← rebuildData w 32 c.ty) (.var 1)) (lift 1 goal)
-    (.split (app (← rebuildData w 32 h.ty) (.var 2)) (lift 3 goal) left)
-  receipt w name (closeLam g result)
-
 private def direct (w : World) (ps : Lemmas) (name : String) (args script : Node) :
     E (Receipt w name) := do
-  let (g,claim) := openPi (← target w name)
   let (_,scope) ← telescope w args
+  let ty ← target w name
+  let (all,_) := openPi ty
+  let g := all.drop (all.length - scope.g.length)
+  let mut claim := ty
+  for _ in g do
+    let .pi _ _ _ b := claim | throw "parameters"
+    claim := b
   let s := {scope with g}
   let useRule := applyLemma w s ps
   let rewriteWith := fun (scope : Scope) (rs : List Node) (goal : Expr) (finish : Expr → E Expr) => do
@@ -55,7 +28,20 @@ private def direct (w : World) (ps : Lemmas) (name : String) (args script : Node
       let eq ← asEquation w p.expected p.term
       return if rev then eq.reverse else eq
     rewriteProof eqs goal finish
+  if let .call "derive" [.call "using" ns,code] := script then
+    let names ← ns.mapM identOf
+    unless names.eraseDups == names do throw "duplicate method"
+    let methods ← names.mapM fun key => do
+      let p ← requirePart ps key
+      let .pi _ b a r := p.expected | throw "expected function"
+      let .lam _ _ _ u := p.term | throw "expected abstraction"
+      return (Binder.mk shared (pi .many b a r),lam .many b a u)
+    let ctx := (methods.map Prod.fst).reverse
+    let vars := names.zip ((List.range ctx.length).reverse.map fun j => Expr.var (j+g.length))
+    let body ← Tactic.term ⟨w,g ++ ctx,s.vars ++ vars,[],ps,claim⟩ code
+    return ← receipt w name (apps (closeLam (g ++ ctx) body) (methods.map Prod.snd))
   let body ← match script with
+    | .call "derive" [code] => Tactic.term ⟨w,g,s.vars,[],ps,claim⟩ code
     | .call "induct" (n::arms) => do
       let some (.var i) := s.vars.lookup (← identOf n) | throw "unknown induction variable"
       let some ⟨_,.fam k []⟩ := g[i]? | throw "induction domain"
@@ -93,22 +79,7 @@ def generate (w : World) (ps : Lemmas) (name : String) (args script : Node) : E 
   | .call "indexedInduction" [] => indexedInduction w name
   | .call "preserve" _ => preservation w name args script ps
   | .call "inductionEq" [] => inductionEq w name
-  | .call "simulate" (.call s []::.call e []::.call a []::.call b []::.call c []::rs) =>
-    simulate w ps name s e a b c rs
   | .call "project" [] => projectInvariant w name
-  | .call "observeBy" (.call src []::.call "rules" rs::extra) => observeBy w ps name src rs extra
-  | .call "guardedPair" [] => guardedPair w name
-  | .call "pairEquation" [] => pairEquation w name
-  | .call "carry" (.call "induct" [x]::.call fn []::steps) =>
-    let .call "args" [_,.call k _] := args | throw "expected two arguments"
-    unless (← identOf x) == k do throw "wrong induction variable"
-    let rules ← steps.mapM fun step => do
-      match step with
-      | .call "base" [] => pure none
-      | .call "guarded" [p] => return some (StepRule.mk (← requirePart ps (← identOf p)) true (some (← snocGuard w)))
-      | .call "step" [p] => return some (StepRule.mk (← requirePart ps (← identOf p)) false none)
-      | _ => throw "unknown fold method"
-    carryFold w name (← symbol w fn) rules
   | .call "witness" [] => witness w name
   | .call "reflexive" [] =>
     let ([b],claim) := openPi (← target w name) | throw "unary equality"
@@ -129,7 +100,7 @@ def verifyIn (i : Input) (w : World) : E (Covered i w) := do
         pure (name,a,t)
       | _ => continue
     let p ← context name (generate w ps name args script)
-    ps := (name,p.part)::ps
+    ps := (name,⟨p.ty,p.normalized.term⟩)::ps
     checked := ⟨name,p⟩::checked
   let get := fun (name : String) => do
     for ⟨n,r⟩ in checked do

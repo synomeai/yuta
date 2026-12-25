@@ -1,4 +1,4 @@
-"""Research probes. Report whether the unbound-reference counterexample is still open."""
+"""Regression tests for receiver scope and dependency elimination."""
 from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
@@ -31,12 +31,15 @@ def translate(folder):
     (f, p), (g, q) = paths
     switched = invoke("exchange", spec, f, g, "--proofs", p, q, "--run", "act", "Off")
     for r in [*results, switched]:
-        assert r.returncode in [0, 1], r
-    if switched.returncode == 0:
-        assert [r.stdout.strip() for r in results] == ["Off", "On"], results
-        assert switched.stdout.strip() == "On", switched
-    print("provider-defined reference", [(r.returncode, r.stdout.strip()) for r in results],
-          "exchange", switched.returncode, switched.stdout.strip())
+        assert r.returncode == 1 and "reference" in r.stderr and not r.stdout, r
+    # A private implementation helper must not fill the same hole either.
+    private = folder / "Helper.yuta"
+    private.write_text(f.read_text().replace("fn act(x)", "fn reuse reference(linear b: Bit): Bit { b } fn act(x)").replace("Off => Off;", "Off => reference(Off);"))
+    private_proof = folder / "PrivateProof.yuta"
+    private_proof.write_text("Proof TestProof : Spec.Example for Impl.Test { prove(required,induct(x)); }")
+    private_result = invoke("verify", spec, private, private_proof)
+    assert private_result.returncode == 1 and "unknown or ambiguous symbol reference" in private_result.stderr, private_result
+    print("unbound reference refused from both Proof and private Impl")
     # Control: receiver owns the meaning, provider supplies only the proof.
     spec.write_text(contract.replace("law(", "define(reference,args(x(Bit)),Bit,x); law("))
     proof = """Proof TestProof : Spec.Example for Impl.Test { prove(required,induct(x)); }"""
@@ -74,11 +77,11 @@ def joint(folder):
     source = root / "Examples/P1/FIFO.yuta"
     spec = folder / "Joint.yuta"
     spec.write_text(source.read_text().replace("data(Ops,", """
-      use(Reflection,TruthBit,Page,number,S);
+      use(Attempt,TruthBit,Page,number,S);
       data(Ops,"""))
-    lib = folder / "Reflection.yuta"
+    lib = folder / "Attempt.yuta"
     text = (ex / "Reflection.yuta").read_text()
-    lib.write_text(text.replace("combine(reflect(b),snoc(xs,x)));", """combine(reflect(b),snoc(xs,x)));
+    lib.write_text(text.replace("Library Reflection", "Library Attempt").replace("lemma(joint,", "lemma(separate,").replace("combine(reflect(b),snoc(xs,x)));", """combine(reflect(b),snoc(xs,x)));
       lemma(fromInputs,args(reuseArg(xs,Seq),indexArg(x,E),n(number)),
         tensor(existsOf(v,B,same(less(size(xs),n),v)),same(size(cat(xs,singleton(x))),Succ(size(xs)))),
         combine(reflect(less(size(xs),n)),snoc(xs,x)));"""))

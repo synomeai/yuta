@@ -74,7 +74,9 @@ abbrev Libraries := List (String × String)
 
 -- Bundled library sources are parsed and replayed for each import.
 def standard : Libraries :=
-  [("Order",include_str "../Std/Order.yuta"),("Peano",include_str "../Std/Peano.yuta"),("Natural",include_str "../Std/Natural.yuta"),
+  [("Arithmetic",include_str "../Std/Arithmetic.yuta"),("Length",include_str "../Std/Length.yuta"),
+   ("HistorySteps",include_str "../Std/History.yuta"),
+   ("Order",include_str "../Std/Order.yuta"),("Peano",include_str "../Std/Peano.yuta"),("Natural",include_str "../Std/Natural.yuta"),
    ("Sequence",include_str "../Std/Sequence.yuta")]
 
 private def libraryP := do
@@ -94,8 +96,11 @@ private partial def avoidCapture (keys : List String) (node : Node) : E Unit := 
     | "args",args => args.mapM fun
       | .call "indexArg" [x,_] | .call "reuseArg" [x,_] => identOf x
       | .call x _ => pure x
-    | "arm",.call _ fields::_ => fields.mapM identOf
-    | "lambda",x::_ | "existsOf",x::_ => do pure [← identOf x]
+    | "arm",.call _ fields::_ =>
+      pure (fields.filterMap fun | .call n [] => some n | _ => none)
+    | "lambda",x::_ | "existsOf",x::_ | "existsShared",x::_ | "forallOne",x::_ | "forallIndex",x::_
+    | "transportWith",_::_::x::_ | "takeArg",x::_ | "cong",x::_ | "shareEq",_::x::_ | "retain",_::x::_ => do pure [← identOf x]
+    | "unpack",[_,x,y,_] => do pure [← identOf x,← identOf y]
     | _,_ => pure []
   if bound.any keys.contains then throw "library parameter capture"
   for child in xs do avoidCapture keys child
@@ -153,8 +158,16 @@ def readInput (spec src proof : String) (libs := standard) : E Input := do
   cmds := cmds.reverse
   let f ← parseRows src
   unless owner == f.spec do throw "wrong specification"
-  let evidence := imported.reverse ++ (← (ws *> certificate f <* eof).run proof)
-  let e ← encoding f (cmds ++ evidence)
+  let mut proofDecls := imported
+  for cmd in ← (ws *> certificate f <* eof).run proof do
+    match cmd with
+    | .call "use" (.call key []::args) =>
+      if seen.contains key then throw "duplicate library"
+      seen := key::seen
+      for decl in ← instantiateLibrary libs key args do proofDecls := decl::proofDecls
+    | _ => proofDecls := cmd::proofDecls
+  let evidence := proofDecls.reverse
+  let e ← encoding f cmds
   let project ← UK35.Bridge.compile f
   let mut signatures := []
   let mut laws := []
@@ -175,6 +188,7 @@ def readInput (spec src proof : String) (libs := standard) : E Input := do
     | .call "natural" [_,_,_] | .call "specialize" [_] | .call "shape" (_::_) => pure ()
     | .call "define" [_,_,_,_] | .call "data" (_::_) => pure ()
     | .call x _ => throw s!"invalid model declaration {x}"
+  for cmd in cmds do avoidCapture signatures cmd
   let names := laws.map Prod.fst
   unique "model law" names
   unique "public signature" signatures
@@ -183,7 +197,7 @@ def readInput (spec src proof : String) (libs := standard) : E Input := do
   let mut proved := []
   for cmd in evidence do
     match cmd with
-    | .call "lemma" [_,_,_,_] | .call "shape" (_::_) => pure ()
+    | .call "lemma" [_,_,_,_] => pure ()
     | .call "prove" [n,_] =>
       let x ← identOf n
       let some _ := laws.lookup x | throw s!"unknown law {x}"
