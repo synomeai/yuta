@@ -30,30 +30,4 @@ def induction (d : Env) (key : String) : E Part := do
   discard <| replay d ty cert 512
   return ⟨ty,cert⟩
 
--- Parse the P1 data declaration using the production Node grammar. This
--- experiment supports one closed enumeration and direct recursion.
--- No claims about the remaining model commands follow from this projection.
-open YutaLang YutaLang.Rows Std.Internal.Parsec Std.Internal.Parsec.String in
-def history (spec : String) : UK2.E Unit := do
-  let cmds ← UKModel.commands spec
-  let [.call _ (.call id [] :: ctors)] := cmds.filter (fun | .call n _ => n == "data")
-    | throw "expected a single data declaration"
-  let fields := ctors.flatMap (fun | .call _ xs => xs)
-  let [arg] := (fields.filter (· != .call id [])).eraseDups
-    | throw "expected a single payload type"
-  let [.call _ (.call payload [] :: values)] := cmds.filter
-      (fun | .call n xs => n == "shape" && xs.head? == some arg)
-    | throw "expected a closed enum"
-  unless !values.isEmpty && values.all (fun | .call _ args => args.isEmpty) do throw "unsupported payload"
-  let d ← declareData {} payload ⟨[],values.map fun _ => ⟨[],[]⟩⟩
-  let rows ← ctors.mapM fun ctor => do
-    let .call _ fields := ctor
-    let fs ← fields.mapM fun x => do
-      if x == .call id [] then return Field.child lin []
-      if x == .call payload [] then return Field.stored ⟨shared,.fam payload []⟩
-      throw "unsupported field"
-    return Row.mk fs []
-  let d ← declare d id ⟨[],rows⟩
-  discard <| induction d id
-
 end UKModel

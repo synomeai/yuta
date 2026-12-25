@@ -1,3 +1,4 @@
+import YutaLang.ModelInput
 import research.UK4.Driver
 import Lean
 
@@ -6,51 +7,9 @@ import Lean
 namespace YutaLang.Model
 open Rows Std.Internal.Parsec Std.Internal.Parsec.String
 
-private def marker := do
-  let owner ← header
-  kw "model"
-  sym ";"
-  return owner
-
-def recognizes (s : String) := (ws *> marker).run s |>.isOk
-
-private def commands := do
-  let xs ← many (nodeP <* sym ";")
-  sym "}"
-  return xs.toList
-
-private def contract := do
-  let owner ← marker
-  return (owner, ← commands)
-
-private def certificate (f : File) := do
-  kw "Proof"
-  discard nameP
-  sym ":"
-  kw "Spec"
-  sym "."
-  kw f.spec
-  kw "for"
-  kw "Impl"
-  sym "."
-  kw f.impl
-  sym "{"
-  commands
-
-private def identOf : Node → E String
-  | .call n [] => pure n
-  | _ => throw "expected a name"
-
 private def idn (x : String) := "y_" ++ x
 private def app (f : String) (xs : List String) :=
   if xs.isEmpty then f else "(" ++ String.intercalate " " (f::xs) ++ ")"
-
--- An implementation uses its own vocabulary, even if a constructor happens
--- to have the same spelling as a model combinator.
-structure Encoding where
-  param : Option String
-  unary : Option (String × String × String)
-  ctors : List (String × String)
 
 private def Encoding.name (e : Encoding) (x : String) : String :=
   match e.unary with
@@ -224,92 +183,38 @@ structure Plan where
   goals : List String
   encoding : Encoding
 
-private def encoding (f : File) (spec : List Node) : E Encoding := do
-  let mut param := none
-  let mut unary := none
-  for cmd in spec do
-    match cmd with
-    | .call "specialize" [a] =>
-      let name ← identOf a
-      unless param.isNone && f.types.any (fun t => t.name == name && t.params.isEmpty) do
-        throw "invalid specialization"
-      param := some name
-    | .call "natural" [t,z,s] =>
-      let n ← identOf t
-      let a ← identOf z
-      let b ← identOf s
-      unless unary.isNone && f.types.any (fun d => d.name == n && d.params.isEmpty &&
-          d.ctors == [z,.call b [t]]) do throw "expected unary natural"
-      unary := some (n,a,b)
-    | .call "shape" (name::cs) =>
-      let x ← identOf name
-      unless f.types.any (fun t => t.name == x && t.ctors == cs) do throw s!"changed interface: {x}"
-    | _ => pure ()
-  return ⟨param,unary,f.types.flatMap (fun t => t.ctors.map fun | .call x _ => (x,t.name))⟩
-
 -- A receiver can require a direct projection of a uniquely typed field.
 -- Proof authors cannot replace the returned event stream by a computed one.
 private def projection (e : Encoding) (f : File) (name domain field : Node) : E String := do
   let t ← identOf domain
-  let some d := f.types.find? (·.name == t) | throw "unknown projection domain"
-  unless d.params.isEmpty do throw "expected a closed projection domain"
   let mut out := "def " ++ idn (← identOf name) ++ " (state : " ++ e.name t ++ ") : " ++
     (← e.ty field) ++ " := match state with"
-  for .call ctor xs in d.ctors do
-    unless xs.count field == 1 do throw "expected a unique observable field"
-    let pat := app (e.name ctor) (xs.map fun x => if x == field then "value" else "_")
+  for row in ← selectFields f domain field do
+    let pat := app (e.name row.ctor) ((List.range row.width).map fun i =>
+      if i == row.position then "value" else "_")
     out := out ++ " | " ++ pat ++ " => value"
   return out ++ "\n"
 
-private partial def mentions (fn : String) : Node → Bool
-  | .call x xs => (x == fn && xs.length == 1) || xs.any (mentions fn)
-
 private def plan (spec src proof : String) : E Plan := do
-  let (owner,cmds) ← (ws *> contract <* eof).run spec
-  let f ← parseRows src
-  unless owner == f.spec do throw "wrong specification"
-  let evidence ← (ws *> certificate f <* eof).run proof
-  let e ← encoding f cmds
-  let (project,cs) ← UK35.Bridge.compileWithTrace f
+  let ⟨f,cmds,evidence,e,project,cs,laws⟩ ← readInput spec src proof
   let mut text := "set_option autoImplicit false\nset_option Elab.async false\nset_option maxHeartbeats 2000000\n"
   text := text ++ (← encodeTypes e f)
   for c in cs do text := text ++ (← encodeOp e f c.name)
-  let mut signatures := []
-  let mut laws := []
-  let mut exports := []
   for cmd in cmds do
     match cmd with
-    | .call "operation" [n,a,b] =>
-      let fn ← identOf n
-      unless f.signatures.any (fun t => t.fn == fn && t.input == a && t.output == b) do
-        throw s!"changed signature: {fn}"
-      signatures := fn::signatures
     | .call "field" [n,domain,ty] => text := text ++ (← projection e f n domain ty)
-    | .call "law" [n,entry,b,t] =>
-      let fn ← identOf entry
-      unless f.exports.contains fn && mentions fn t do throw s!"law must use exported {fn}"
-      laws := laws ++ [(← identOf n,b,t)]
-      exports := fn::exports
-    | .call "natural" [_,_,_] | .call "specialize" [_] | .call "shape" (_::_) => pure ()
-    | _ => text := text ++ (← declaration e cmd)
+    | .call "define" _ | .call "data" _ => text := text ++ (← declaration e cmd)
+    | _ => pure ()
   let names := laws.map Prod.fst
-  unique "model law" names
-  unique "public signature" signatures
-  unless f.exports.all signatures.contains do throw "missing public signature"
-  unless f.exports.all exports.contains do throw "missing law for public operation"
-  let mut proved := []
   for cmd in evidence do
     match cmd with
     | .call "lemma" [n,b,t,p] => text := text ++ (← theoremText e (← identOf n) b t p)
     | .call "prove" [n,p] =>
       let x ← identOf n
       let some (b,t) := laws.lookup x | throw s!"unknown law {x}"
-      if proved.contains x then throw s!"duplicate proof {x}"
       text := text ++ (← theoremText e x b t p)
-      proved := x::proved
     | .call "define" _ => text := text ++ (← declaration e cmd)
     | .call x _ => throw s!"unexpected proof declaration {x}"
-  for x in names do unless proved.contains x do throw s!"missing proof {x}"
   return ⟨project,text,names,e⟩
 
 open Lean in

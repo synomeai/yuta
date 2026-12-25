@@ -275,7 +275,7 @@ roots = [
 
 [[lean_lib]]
 name = "YutaLang"
-roots = ["YutaLang.Parser", "YutaLang.Lower", "YutaLang.Resolve", "YutaLang.Open", "YutaLang.Rows", "YutaLang.Certified", "YutaLang.Thread", "YutaLang.Equation", "YutaLang.InductionTerm", "YutaLang.Induction", "YutaLang.Derivation", "YutaLang.Laws", "YutaLang.Obligations", "YutaLang.Replay", "YutaLang.Symbolic", "YutaLang.LocalProof", "YutaLang.Relation", "YutaLang.Goals", "YutaLang.Draft", "YutaLang.Compare", "YutaLang.Exchange", "YutaLang.Model"]
+roots = ["YutaLang.Parser", "YutaLang.Lower", "YutaLang.Resolve", "YutaLang.Open", "YutaLang.Rows", "YutaLang.Certified", "YutaLang.Thread", "YutaLang.Equation", "YutaLang.InductionTerm", "YutaLang.Induction", "YutaLang.Derivation", "YutaLang.Laws", "YutaLang.Obligations", "YutaLang.Replay", "YutaLang.Symbolic", "YutaLang.LocalProof", "YutaLang.Relation", "YutaLang.Goals", "YutaLang.Draft", "YutaLang.Compare", "YutaLang.Exchange", "YutaLang.ModelInput", "YutaLang.Model"]
 
 [[lean_exe]]
 name = "yuta4"
@@ -484,4 +484,4 @@ roots = ["research.UK4.MeaningRun", "research.UK4.Review", "research.UK4.Increme
 
 [[lean_lib]]
 name = "UKModelReview"
-roots = ["research.UKModel.Replay", "research.UKModel.Operations", "research.UKModel.Trace", "Tests.UKModel"]
+roots = ["research.UKModel.Replay", "research.UKModel.Operations", "research.UKModel.Trace", "research.UKModel.Lower", "research.UKModel.Certificates", "research.UKModel.Instances", "research.UKModel.Methods", "research.UKModel.View", "research.UKModel.Equations", "research.UKModel.Guard", "research.UKModel.Coverage", "Tests.UKModel"]
