@@ -84,6 +84,9 @@ H で始まる番号が5つの別の系列で使われていたため、系列�
 | M1-K6 | 判断に必要な最小依存を観測から復元できる | 条件付き | [結果](m1-boundaries.md)。有限独立な変更で一意。連動する変更に反例。型検査とコード生成の依存を区別。タグ `archive/M1-K6` |
 | M1-K7 | 要求から部品境界と最小インターフェースが定まる | 条件付き | [結果](m1-boundaries.md)。独立な最細分割を証明。Queue の8構成と Surface の全115,975分割を比較。タグ `archive/M1-K7` |
 | M1-N1 | 強正規化から燃料なしの変換・型検査を導ける | 条件付き | [結果](m1-fuel-free.md)。全12構文で型判定の必要十分条件を証明。環境に監査と Schema を仮定。共有の拒否は別。タグ `archive/M1-N1` |
+| M1-N2 | 環境監査から Schema が導ける | 成立 | [結果](m1-admission.md)。監査済みの全環境で auditedSchema、decideType_iff。タグ `archive/M1-N2` |
+| M1-N3 | 型・資源・共有・捕捉を統合した宣言的判断を定義できる | 成立 | [結果](m1-admission.md)。Admits から Judges・Spends・InBudget を導出。共有と捕捉の反例も証明。タグ `archive/M1-N3` |
+| M1-N4 | 統合判断と実行可能な検査器の合否が一致する | 新検査器で成立 | [結果](m1-admission.md)。新検査器は accept_iff。現行 Request.check の完全性は productionGap で反証。タグ `archive/M1-N4` |
 
 ## UK 系　統合論理核
 
