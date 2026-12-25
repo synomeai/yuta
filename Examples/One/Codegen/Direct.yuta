@@ -7,7 +7,7 @@ Impl Direct : Codegen {
       Type => Absent;
       Lam(b, u) => Fn(code(u, Has(b, l)));
       App(f, x) => Call(code(f, l), code(x, l));
-      Pack(a, x, b, y) => Pair(only(a, code(x, l)), only(b, code(y, l)));
+      Pack(a, x, b, y) => Pair(a, only(a, code(x, l)), b, only(b, code(y, l)));
       Split(x, u) => Open(code(x, l), code(u, Has(On, Has(On, l))));
       Intro(j, xs) => Node(j, codes(xs, l));
       Elim(a, x) => Fold(cases(a, l), code(x, l));
@@ -17,13 +17,7 @@ Impl Direct : Codegen {
     match xs { NoArgs => NoCodes; Arg(b, x, r) => More(only(b, code(x, l)), codes(r, l)); }
   }
   fn cases(a: Arms, l: Live): Cases {
-    match a { NoArms => NoCases; Arm(f, t, r) => Case(f, code(t, opened(f, l)), cases(r, l)); }
-  }
-  fn opened(f: Fields, l: Live): Live {
-    match f {
-      NoFields => l;
-      Field(b, again, beside, r) => match again { Off => opened(r, Has(b, l)); On => opened(r, Has(b, Has(beside, l))); };
-    }
+    match a { NoArms => NoCases; Arm(f, t, r) => Case(f, code(t, l), cases(r, l)); }
   }
   fn only(b: Bit, c: Code): Code { match b { Off => Absent; On => c; } }
   fn slot(l: Live, i: Nat, whole: Nat): Code {

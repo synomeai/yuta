@@ -22,6 +22,23 @@ where
       | none => go n xs (x::seen)
       | some m => go n (xs ++ usesOf m ++ m.via.toList ++ m.of.toList) (x::seen)
 
+/-- The modules of `ms` that declare a name. A hole and what fills it are one. -/
+def declaring (all : List Module) (ms : List String) (x : String) : List String :=
+  let found := all.filterMap fun m => do
+    guard (ms.contains m.name)
+    return (m,← m.items.find? fun i => !(i matches .use ..) && i.name == x)
+  let isHole := fun | Item.data d => d.ctors.isNone | .fn d => d.body.isNone | .use .. => false
+  (found.filter fun (m,i) => !(isHole i && found.any fun (n,_) => n.of == some m.name)).map (·.1.name)
+
+/-- A name means what its own module declares, or else the only declaration in
+sight. How a module is reached makes no difference. -/
+def settled (all : List Module) (m : Module) (p : Pos) (who : String) (names : List String) : Err Unit := do
+  let sight := visible all m
+  for x in names.eraseDups do
+    if m.items.any fun i => !(i matches .use ..) && i.name == x then continue
+    if let ks@(_::_::_) := declaring all sight x then
+      fail p s!"{who} uses {x}, which is declared in {" and in ".intercalate ks}; rename one, or declare {x} in {m.name}"
+
 def load (all : List Module) (fillers : List (String × String)) (assume : Bool) : Err World := do
   let mut w : World := {fillers, assume}
   for m in all do
@@ -32,6 +49,7 @@ def load (all : List Module) (fillers : List (String × String)) (assume : Bool)
     let names := m.items.filterMap fun | .use .. => none | i => some i.name
     for i in m.items do
       unless (names.filter (· == i.name)).length < 2 do fail i.pos s!"{i.name} is declared twice in {m.name}"
+      settled all m i.pos i.name i.refs
       let key := m.name ++ "." ++ i.name
       match i with
       | .use .. => pure ()

@@ -26,6 +26,18 @@ ACCEPTED = [
     ('a part beside its result, of any type',
      'fn rec[A](n: N, z: A, s: (N, A) -> A): A { match n { Z => z; S(k) => s(k, rec[A](k, z, s)); } } fn sum(n: N): N { rec[N](n, Z, fn(k, h) { add(k, h) }) }',
      ['sum', 'S(S(S(Z)))'], 'S(S(S(Z)))'),
+    ('two functions, each two steps down',
+     'fn ev(n: N): B { match n { Z => T; S(m) => match m { Z => F; S(k) => od(m); }; } } fn od(n: N): B { match n { Z => F; S(m) => match m { Z => T; S(k) => od(k); }; } }',
+     ['ev', 'S(S(S(S(S(Z)))))'], 'F'),
+    ('a call at any depth',
+     'fn f(n: N): N { match n { S(S(S(S(k)))) => add(f(k), f(S(S(S(k))))); _ => S(Z); } }',
+     ['f', 'S(S(S(S(S(Z)))))'], 'S(S(S(Z)))'),
+    ('a value to use once, passed on unchanged',
+     'type R { R(N); } fn f(n: N, r: R): R { match n { Z => r; S(k) => f(k, r); } }',
+     [], None),
+    ('a deep recursion that returns a resource',
+     'type R { R(N); } fn f(n: N, r: R): R { match n { Z => r; S(m) => match m { Z => r; S(k) => f(k, r); }; } }',
+     [], None),
     ('absurd fn',
      'fn f(a: N, e: Z == S(a)): N { absurd(e) }',
      [], None),
@@ -405,6 +417,58 @@ REFUSED = [
     ('a part used once, beside its result',
      'type R { E; C(N, R); } type W { P(R, R); } fn twice(r: R): W { match r { E => P(E, E); C(n, t) => match twice(t) { P(a, b) => P(t, C(n, a)); }; } }',
      'twice does not use every value as declared'),
+    ('a deep recursion that goes up',
+     'fn f(n: N): N { match n { Z => Z; S(m) => match m { Z => Z; S(k) => f(S(S(k))); }; } }',
+     'f may call itself only on a part of the value it matches first'),
+    ('a deep recursion on another value',
+     'fn f(n: N, b: N): N { match n { Z => Z; S(m) => match b { Z => Z; S(k) => f(k, b); }; } }',
+     'f may call itself only on a part of the value it matches first'),
+    ('a deep recursion on a value to use once',
+     'type R { E; C(N, R); } fn f(r: R): N { match r { E => Z; C(n, t) => match t { E => n; C(m, q) => f(q); }; } }',
+     'f may call itself only on a direct part'),
+    ('a deep law that is wrong',
+     'fn half(n: N): N { match n { Z => Z; S(m) => match m { Z => Z; S(k) => S(half(k)); }; } } law l(n: N): half(n) == n { match n { Z => refl; S(m) => match m { Z => refl; S(k) => { rewrite l(k); refl }; }; } }',
+     'the two sides differ'),
+]
+
+# UK-H35: found by comparing the source with its own meaning.
+NAT = "data N { Z; S(N); }"
+ACCEPTED += [
+    ("a filler names its type parameters itself",
+     f"Spec Q {{ {NAT} data B {{ T; F; }} fn swap[A, C](p: (A, C)): (C, A); }} Impl I : Q {{ fn swap[C, A](p) {{ let (x, y) = p; (y, x) }} }}"
+     " Library U { use Q; fn go(n: N, b: B): (B, N) { swap((n, b)) } }", ["go", "Z", "T"], "(T, Z)"),
+    ("a law moves a value while a function runs",
+     f"Library U {{ {NAT} data V(N) {{ E: V(Z); C(n: N, V(n)): V(S(n)); }} fn add(a: N, b: N): N {{ match a {{ Z => b; S(k) => S(add(k, b)); }} }}"
+     " law zero(a: N): add(a, Z) == a { match a { Z => refl; S(k) => { rewrite zero(k); refl } } }"
+     " fn cut(n: N, v: V(add(n, Z))): V(n) { rewrite <- zero(n); v } }", ["cut", "S(Z)", "C(Z, E)"], "C(Z, E)"),
+    ("a function reads a value off a law",
+     f"Library U {{ {NAT} law next(n: N): (m: N, m == S(n)) {{ (S(n), refl) }} fn f(n: N): N {{ let (m, p) = next(n); m }} }}",
+     ["f", "Z"], "S(Z)"),
+    ("a name for all other cases of a recursion",
+     f"Library U {{ {NAT} fn f(n: N, a: N): N {{ match n {{ S(S(k)) => f(k, a); a => a; }} }} }}", ["f", "S(S(S(Z)))", "Z"], "S(Z)"),
+    ("a first arm that takes everything",
+     f"Library U {{ {NAT} fn f(n: N, a: N): N {{ match n {{ _ => a; S(k) => f(k, a); }} }} }}", ["f", "S(Z)", "S(S(Z))"], "S(S(Z))"),
+]
+
+A = f"Library A {{ {NAT} fn one: N {{ S(Z) }} }} Library B {{ use A; fn one: N {{ Z }} }} "
+TWO = "f uses one, which is declared in "
+REFUSED += [
+    ("two used modules declare the name", A + "Library M { use B; use A; fn f: N { one } }", TWO + "A and in B"),
+    ("one module is nearer", A + "Library M { use B; fn f: N { one } }", TWO + "A and in B"),
+    ("in the other order", A + "Library M { use A; use B; fn f: N { one } }", TWO + "A and in B"),
+    ("two types", "Library A { data N { Z; } } Library B { data N { Z; } } Library M { use A; use B; fn f(n: N): N { n } }", "f uses N, which is declared in A and in B"),
+    ("the function to run", A, "one is declared in A and in B; write A.one", "one"),
+    ("a name in the input", A + "Library M { use A; use B; fn f(n: N): N { n } }", "the input uses one, which is declared in A and in B", "f", "one"),
+]
+ACCEPTED += [
+    ("the name is not used", A + "Library M { use B; use A; fn f: N { Z } }", ["f"], "Z"),
+    ("the module declares it", A + "Library M { use B; use A; fn one: N { S(S(Z)) } fn f: N { one } }", [], "checked"),
+    ("a parameter hides both", A + "Library M { use B; use A; fn f(one: N): N { one } fn g: (N -> N) { fn(one) { one } } }", ["f", "Z"], "Z"),
+    ("run a function by its module", A, ["A.one"], "S(Z)"),
+    ("and the other one", A, ["B.one"], "Z"),
+    ("one declaration by two ways", A + "Library C { use A; } Library D { use A; use C; fn f: N { S(Z) } }", ["f"], "S(Z)"),
+    ("an inner parameter has the name of the function",
+     f"Library U {{ {NAT} fn on(g: N -> N): N {{ g(Z) }} fn f(n: N): N {{ on(fn(f) {{ S(f) }}) }} }}", ["f", "Z"], "S(Z)"),
 ]
 
 
@@ -424,8 +488,8 @@ def accepted(case):
 
 
 def refused(case):
-    name, program, reason = case
-    code, out = call(program)
+    name, program, reason, *run = case
+    code, out = call(program, run)
     assert code == 1 and reason in out, (name, out)
 
 

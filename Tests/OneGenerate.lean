@@ -24,6 +24,9 @@ private def bit (n : Names) (b : Bool) : E Expr := make n (if b then "On" else "
 private def chain (n : Names) (nil cons : String) (xs : List (List Expr)) : E Expr :=
   xs.foldrM (fun x r => make n cons (x ++ [r])) =<< make n nil []
 
+private def fields (n : Names) (bits : List Bool) : E Expr := do
+  chain n "NoFields" "Field" (← bits.mapM fun r => return [← bit n r])
+
 /-- A checked term, as data for the generator in yuta. -/
 private partial def quote (n : Names) (d : Env) (t : Expr) : E Expr := do
   let go := quote n d
@@ -37,38 +40,26 @@ private partial def quote (n : Names) (d : Env) (t : Expr) : E Expr := do
     let some row := (← family d k).rows[j]? | throw "unknown constructor"
     let xs ← (row.fields.zip xs).mapM fun (f,x) => do return [← bit n (f.binding k).mode.live,← go x]
     make n "Intro" [← nat n j,← chain n "NoArgs" "Arg" xs]
-  | .elim k routes _ bs x =>
-    let arms ← (((← family d k).rows.zip routes).zip bs).mapM fun ((row,bits),b) => do
-      let fields ← (row.fields.zip bits).mapM fun (f,r) => do return [← bit n (f.binding k).mode.live,← bit n r,← bit n (keep (f.binding k).mode).live]
-      let rec strip : Nat → Expr → E Expr
-        | 0,t => pure t
-        | m+1,.lam _ _ _ t => strip m t
-        | _,_ => throw "expected an abstract branch"
-      return [← chain n "NoFields" "Field" fields,← go (← strip (bits.map fun r => if r then 2 else 1).sum b)]
+  | .elim _ routes _ bs x =>
+    let arms ← (routes.zip bs).mapM fun (bits,b) => do return [← fields n bits,← go b]
     make n "Elim" [← chain n "NoArms" "Arm" arms,← go x]
   | .fam .. | .pi .. | .sigma .. | .univ _ => make n "Type" []
   | _ => throw "not a closed term"
 
-/-- Code of the Lean generator, as data of the one in yuta. The bits of the
-fields come from the family; the Lean code keeps only its name. -/
+/-- Code of the Lean generator, as data of the one in yuta. The names of
+the families are not part of it. -/
 private partial def code (n : Names) (d : Env) (t : Expr) (c : Code) : E Expr := do
   match c,t with
   | .slot i,_ => make n "Slot" [← nat n i]
   | .absent,_ => make n "Absent" []
   | .fn c,.lam _ _ _ t => make n "Fn" [← code n d t c]
   | .call f x,.app g y => make n "Call" [← code n d g f,← code n d y x]
-  | .pair x y,.pack _ u v => make n "Pair" [← code n d u x,← code n d v y]
+  | .pair l r x y,.pack _ u v => make n "Pair" [← bit n l,← code n d u x,← bit n r,← code n d v y]
   | .split x b,.split y _ t => make n "Open" [← code n d y x,← code n d t b]
   | .node _ j cs,.intro _ _ ts =>
     make n "Node" [← nat n j,← chain n "NoCodes" "More" (← (cs.zip ts).mapM fun (c,t) => return [← code n d t c])]
-  | .elim routes cs x,.elim k _ _ bs y =>
-    let arms ← (((← family d k).rows.zip routes).zip (cs.zip bs)).mapM fun ((row,bits),c,b) => do
-      let fields ← (row.fields.zip bits).mapM fun (f,r) => do return [← bit n (f.binding k).mode.live,← bit n r,← bit n (keep (f.binding k).mode).live]
-      let rec strip : Nat → Expr → E Expr
-        | 0,t => pure t
-        | m+1,.lam _ _ _ t => strip m t
-        | _,_ => throw "expected an abstract branch"
-      return [← chain n "NoFields" "Field" fields,← code n d (← strip (bits.map fun r => if r then 2 else 1).sum b) c]
+  | .elim routes cs x,.elim _ _ _ bs y =>
+    let arms ← (routes.zip (cs.zip bs)).mapM fun (bits,c,b) => do return [← fields n bits,← code n d b c]
     make n "Fold" [← chain n "NoCases" "Case" arms,← code n d y x]
   | _,_ => throw "the code has another shape than the term"
 

@@ -1,4 +1,6 @@
+import Std.Data.HashMap
 import Surface.Link
+import research.UK3.Similar
 
 /-! Read the source a second time and compare it with what the kernel checked.
 
@@ -37,6 +39,8 @@ structure View where
   tps : List (String × TRef) := []
   vars : List (String × Expr × Expr) := []
   law : Bool := false
+  /-- What each function name stands for, with its place among the globals. -/
+  bodies : UK3.Names.Bodies := fun _ => none
 
 /-- A `fn(...)` that is compared where the kernel term has a function. -/
 structure Waiting where
@@ -321,7 +325,12 @@ private partial def term (e : Syn) (want : Option Expr) : R (Expr × Expr) := do
       let (k,ix) ← equalityAt p (← settle a)
       pure [(eq,Expr.intro k 0 (ix ++ [v]),Expr.fam k (ix ++ [v,v]))]
     for (q,b) in arms do
-      if let some vars ← bindPat q v a then return ← within (same ++ vars) (term b want)
+      if let some vars ← bindPat q v a then
+        -- A recursion goes by cases even where its first arm takes everything.
+        if q matches .var .. | .wild _ then
+          if let .fam k ix ← settle a then
+            if !((← settle v) matches .intro ..) && arms.any (·.1 matches .ctor ..) then throw (.open_ (← settle v) (.fam k ix))
+        return ← within (same ++ vars) (term b want)
     if arms.isEmpty then
       if let .fam k ix ← settle a then
         if let some i := (← read).w.instOf k ix then
@@ -556,9 +565,26 @@ private def called (f : Waiting) (x : Expr) : R Expr := do
   let (r,_) ← withReader (fun _ => f.view) (within [(nameOf a,x,d)] (lambda f.pos ps f.body (subst [x] t)))
   return r
 
+/-- How many steps to compare by names, before both sides are unfolded. -/
+private def steps : Nat := 1000
+
+/-- The term with the values that this case has opened, not computed. -/
+private def opened (t : Expr) : R Expr := do
+  let facts := (← get).facts.filter (·.1 matches .global _)
+  let mut t := t
+  for _ in List.range 64 do
+    let next := facts.foldl (fun t (x,y) => replace x y 0 t) t
+    if next == t then return t
+    t := next
+  return t
+
 /-- Whether the kernel term `l` computes to the source term `r`. Only `r` can
 have waiting functions in it. -/
 private partial def equal (l r : Expr) : R Bool := do
+  -- Unfolding every name can make a term that no memory holds, so names are
+  -- compared first. A yes is what full normal forms would say
+  -- (`UK3.Names.similarTells`); a no says nothing.
+  if (UK3.Names.similar (← read).bodies 400 (← opened l) (← opened r) steps).1 then return true
   let l ← settle l
   let r ← settle r
   if l == r then return true
@@ -689,6 +715,8 @@ private partial def declaration (f : FnInfo) (says d : FnDecl) (own : View) : R 
   if says.law then return
   let some body := d.body | return
   let some whole := (← read).w.defs.lookup f.key | wrong d.pos s!"{d.name} has no translation"
+  -- What runs has every name unfolded. Where the entry says the same, its name will do.
+  let whole := if (own.bodies f.key).isSome then .global f.key else whole
   let names := d.params.map nameOf
   set start
   let rec enter : List String → Expr → Expr → List (String × Expr × Expr) → R Unit
@@ -702,26 +730,39 @@ private partial def declaration (f : FnInfo) (says d : FnDecl) (own : View) : R 
       enter xs (subst [c] e) (.app t c) ((x,c,b)::vars)
   enter names f.ty whole []
 
+/-- The checked bodies of the functions, the oldest numbered lowest: only those
+that are what runs once every name in them is unfolded. Laws are never unfolded. -/
+private def bodiesOf (w : World) : UK3.Names.Bodies :=
+  let defs := Std.HashMap.ofList w.defs
+  let all := w.env.globals.reverse.zipIdx.foldl (fun (m : Std.HashMap String (Thunk (Option (Nat × Expr)))) (e,i) =>
+    match e.source, defs[e.name]? with
+    | .definition t, some u => m.insert e.name (.mk fun _ => if expand w.defs t == u then some (i,t) else none)
+    | _, _ => m) {}
+  fun k => all[k]?.bind (·.get)
+
 /-- Read modules again and compare them with the world they were checked in.
-`only` is one function with type parameters, at unknown types. -/
+`only` is one function with type parameters, read at unknown types with all that
+it uses at them. -/
 def compare (all : List Module) (w : World) (only : Option String := none) : Err Unit := do
   let go := fun (v : View) (x : R Unit) => match (x.run v).run {env := w.env} with
     | .ok _ => (pure () : Err Unit)
     | .error (.wrong m) => throw s!"the translation differs from its source, or could not be compared: {m}"
     | .error (.open_ ..) => throw "a match in this type cannot be compared"
     | .error .never => throw "absurd cannot be used in a type"
+  let bodies := bodiesOf w
+  -- What `only` uses at the unknown types was made for it alone.
+  let mine := fun (ts : List TRef) => only.all fun key => ts.any (·.anyKey (·.startsWith (key ++ ".")))
   for m in all do
-    let base : View := {w, all, mods := visible all m}
+    let base : View := {w, all, mods := visible all m, bodies}
     for item in m.items do
       let key := m.name ++ "." ++ item.name
-      if only.any (· != key) then continue
       match item with
       | .use .. => pure ()
       | .data d =>
         if d.ctors.isNone then continue
-        if d.tparams.isEmpty && !w.insts.any (·.ref.key == key) then fail d.pos s!"{d.name} was not translated"
+        if only.isNone && d.tparams.isEmpty && !w.insts.any (·.ref.key == key) then fail d.pos s!"{d.name} was not translated"
         for i in w.insts do
-          if i.ref.key == key then
+          if i.ref.key == key && mine i.ref.args then
             go {base with tps := d.tparams.zip i.ref.args} (data i d)
       | .fn d =>
         -- The Spec says what a filler must be, in the names of the Spec.
@@ -732,13 +773,14 @@ def compare (all : List Module) (w : World) (only : Option String := none) : Err
         let (says,view) := match hole with
           | some (s,h) => (h,{base with mods := visible all s})
           | none => (d,base)
-        let mut found := (!d.tparams.isEmpty && only.isNone) || d.body.isNone
+        let mut found := (if only.isNone then !d.tparams.isEmpty else only != some key) || d.body.isNone
         for (k,e) in w.fns do
           let e : FnEntry := e
           let .done f := e.state | continue
           unless k == key || k.startsWith (key ++ "[") do continue
-          unless f.key == k do continue
-          go {view with tps := e.tps, law := d.law} (declaration f says d {base with tps := e.tps})
+          unless f.key == k && mine (e.tps.map (·.2)) do continue
+          let given := (says.tparams.zip (e.tps.map (·.2)))
+          go {view with tps := given, law := d.law} (declaration f says d {base with tps := e.tps})
           found := true
         unless found do fail d.pos s!"{d.name} was not translated"
 

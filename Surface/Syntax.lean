@@ -32,6 +32,7 @@ inductive TRef where
 def TRef.key : TRef → String | .mk k _ => k | _ => ""
 def TRef.args : TRef → List TRef | .mk _ a => a | .pair _ _ x y | .fn _ _ x y => [x,y]
 partial def TRef.size (t : TRef) : Nat := t.args.foldl (fun n a => n + a.size) 1
+partial def TRef.anyKey (p : String → Bool) (t : TRef) : Bool := p t.key || t.args.any (anyKey p)
 def TRef.named : TRef → Bool | .mk .. => true | _ => false
 
 mutual
@@ -62,6 +63,11 @@ def Param.pos : Param → Pos | .mk p .. => p
 def Param.usage : Param → Option Mode | .mk _ u .. => u
 def Param.name : Param → String | .mk _ _ x _ => x
 def Param.ty : Param → Option Syn | .mk _ _ _ t => t
+
+/-- The parameters of `fn(x) { ... }`, where a lone name is the parameter and not its type. -/
+def asNames (ps : List Param) : List Param := ps.map fun
+  | .mk p u "" (some (.name _ x [])) => .mk p u x none
+  | a => a
 
 def Syn.pos : Syn → Pos
   | .known _ => {}
@@ -147,7 +153,8 @@ partial def Syn.refs (bound : List String) : Syn → List String
   | .name _ x ts => (if bound.contains x then [] else [x]) ++ ts.flatMap (refs bound)
   | .call _ f xs => f.refs bound ++ xs.flatMap (refs bound)
   | .same _ a b => a.refs bound ++ b.refs bound
-  | .arrow _ _ ps t | .lam _ ps t => tel bound ps t
+  | .arrow _ _ ps t => tel bound ps t
+  | .lam _ ps t => tel bound (asNames ps) t
   | .tuple _ a b => tel bound [a] b
   | .cases _ x e arms => x.refs bound ++ arms.flatMap fun (p,b) => pat p ++ b.refs (e :: p.binds ++ bound)
   | .bind _ _ p t x b => (t.map (refs bound)).getD [] ++ x.refs bound ++ pat p ++ b.refs (p.binds ++ bound)

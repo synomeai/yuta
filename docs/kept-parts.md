@@ -42,7 +42,7 @@
 | `UK3.iotaSafety` | `elim` の計算の1段で、型と使用量の上限が保たれる |
 | `UK3.checkedSubstitution`、`UK3.consistency` | 代入での保存、無矛盾性 |
 | `UK4.Agreement.agreement` | 生成したコードの結果が、核の計算と一致する |
-| `Surface.Machine.agrees` | `--run` の機械の結果が、核の計算と一致する |
+| `Surface.Machine.runs` | `--run` の機械が必ず結果を返し、核の計算と一致する |
 | `M1.Total.acceptIn_iff` | 燃料なしの判定が、宣言的な規則と一致する |
 
 生成したコードには、部品と結果の両方をフレームに置く欄の種類 `both` を足した。`UK4.Agreement.agreement` は、この種類を含めた証明である。yuta で書いたコード生成でも、欄の印を1つ増やして `same` を証明し直した。
@@ -66,13 +66,29 @@
 | 掛け算 | 22 | 2,740 | 697 |
 | べき乗 | 33 | 6,446 | 1,647 |
 
-直接の部品で呼ぶ再帰は今の変換のままにし、`S(S(k))` の `k` のような深い部品で呼ぶときだけ `Below` を使うのがよい。この変換はまだない。
+そこで、直接の部品だけで呼ぶ再帰は今の変換のままにし、`S(S(k))` の `k` のような深い部品で呼ぶときだけ、部品ごとの結果も持つ動機を使う。どちらにするかは、書いた呼び出しの引数を見て決める。
+
+```
+D(x)          = (Unit -> P(x), Unit -> Parts(x))
+Parts(C(..))  = 再帰で訪れる部品 y ごとの D(y) の組
+```
+
+`Parts` は `x` についての `match` で計算する。`x` が変数の間、その型は止まって共有できないので、`Unit ->` に包む。枝の中で部品を `match` すると、その部品の `D` も計算が進み、さらに内側の部品の結果を取り出せる。
+
+- 何段でも、途中の値 `S(k)` でも呼べる。`fib(Suc(k))` のように、式で書いてもよい。
+- 互いに呼び合う関数、添字付きの型、変わる引数、2段ずつ進む帰納法の証明も、同じ動機で扱う。
+- `half(S(S(k))) == S(half(k))` は `refl` で通る。
+- 書きかけの穴には、そこで呼べる部品と、その結果の型が全部出る。
+- 1回だけ使う値(`type`)の上では使えない。部品と結果を一緒に使えないからである。
+
+例は [Deep.yuta](../Examples/One/Deep.yuta)。検査は約0.07秒で、変換後の項を変えた163件を[照合](one-limits.md)がすべて見つけた。変換そのものの正しさは証明していない。できた項を核が毎回検査する。
 
 ## 再現
 
 ```sh
 lake build UK3Review UK4Review M1TotalReview Tests.DeepRecursion Tests.KeepSearch
 lake env lean --run Tests/KeepSearch.lean 100000
+python3 Tests/one.py
 python3 Tests/one_limits.py
 python3 Tests/codegen.py
 ```

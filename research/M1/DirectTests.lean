@@ -41,14 +41,14 @@ def tests : E String := do
   compare p ctx ty splitOpen splitOpen
   compare p [] (pi .once lin N N) (lam .once lin N (app (lam .once lin N (var 0)) (var 0)))
     (lam .once lin N (var 0))
-  -- This annotation computes to a sigma, but genAt matches it syntactically.
+  -- This annotation computes to a sigma, which the machine finds as well.
   let ann := app (lam .many .index (.univ 0) (var 0)) ty
   let pair := pack ann zero (succ zero)
   compare p [] ty pair (pack ty zero (succ zero))
-  let .error "pair without its type" := Surface.Machine.load d pair | throw "generator changed"
   let some u := normalizeIn p ⟨[],ty⟩ pair | throw "missing normal pair"
   let v ← Surface.Machine.view d (← Surface.Machine.load d u)
   unless v == (← UK25.payload d 8 u) do throw "normalized pair mismatch"
+  unless v == (← Surface.Machine.view d (← Surface.Machine.load d pair)) do throw "pair mismatch"
   let unused : Ctx := [⟨lin,N⟩]
   unless normalizeTyped p unused zero == some zero do throw "typed but under budget"
   if (normalizeIn p ⟨unused,N⟩ zero).isSome then throw "typing is not admission"

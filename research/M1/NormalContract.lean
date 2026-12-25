@@ -1,5 +1,5 @@
 import research.M1.Audit
-import research.UK3.RunAgrees
+import research.UK3.Runs
 
 namespace M1.Direct
 open UK2
@@ -60,12 +60,15 @@ theorem replaceComparison (alg : Normalizer) {t u} (x : SN t) (y : SN u) :
   rw [interchangeable alg certified]
   exact exactConversion x y
 
--- Same term and environment. The machine only shows the runtime projection.
-theorem machineProjection {d : Env} {t x a b l} (sn : SN t)
-    (run : Surface.Machine.load d t = .ok x) (showed : Surface.Machine.view d x = .ok a)
-    (proj : UK25.payload d l (nf t sn) = .ok b) : a = b := by
+-- The machine always answers, and what it shows is the runtime projection.
+theorem machineProjection {d : Env} {q : UK2.Request} {t} (closed : q.ctx = []) (h : q.check d t = .ok ())
+    (sn : SN (expanded d t)) :
+    ∃ c v, (∃ n, ∀ m ≥ n, Surface.Machine.genAt d m [] (expanded d t) = .ok c) ∧
+      (∃ n, ∀ m ≥ n, Surface.Machine.evalAt m [] c = .ok v) ∧
+      ∀ l b, Surface.Machine.viewAt d l v = .ok b ↔ UK25.payload d l (nf (expanded d t) sn) = .ok b := by
+  obtain ⟨c,v,gen,ev,sh⟩ := Surface.Machine.runs closed h
   obtain ⟨_,e⟩ := computed sn
-  exact Surface.Machine.agrees run showed e proj
+  exact ⟨c,v,gen,ev,fun _ _ => sh _ _ _ _ e⟩
 
 -- Even a closed accepted universe is absent at runtime.
 theorem cannotShowAll :

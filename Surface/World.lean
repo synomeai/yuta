@@ -120,6 +120,20 @@ def failAt (p : Pos) (msg : String) : M α := throw s!"{p.show}: {msg}"
 
 def normal (t : Expr) : M Expr := compute t
 
+/-- The normal form, written out in at most as many steps as the state allows.
+Evaluation shares what it finds; writing the result out does not. -/
+def readBriefly : Nat → Nat → Val → StateT Nat E Expr
+  | 0,_,_ => throw "too large"
+  | n+1,d,v => do
+    if (← get) == 0 then throw "too large"
+    modify (· - 1)
+    Val.readLayer (fun g t => (Val.eval limit g t : E Val)) (readBriefly n) List.mapM List.mapM d v
+
+/-- The normal form, unless it is large. -/
+def brief (t : Expr) : Option Expr :=
+  let read : StateT Nat E Expr := do readBriefly limit 0 (← (Val.eval limit [] t : E Val))
+  (read.run 20000).toOption.map Prod.fst
+
 def full (t : Expr) : M Expr := return expand (← get).defs t
 
 def isEq (k : String) : Bool := k.startsWith "="
@@ -274,6 +288,20 @@ partial def World.print (w : World) (names : List String) (t : Expr) : String :=
 
 /-! Local scope. Variables are kernel terms, so a matched variable can be
 replaced by the constructor it turned out to be. -/
+/-- How a recursion that keeps the results of all smaller values is read. Its
+result for `x` gives what the functions return for `x`, then the same for each
+part of `x` that the recursion visits. -/
+structure Course where
+  routes : List (List Bool)
+  /-- The type of the values that this function takes. -/
+  sort : Expr
+  /-- Whether the parts may have other types as well. -/
+  shared : Bool
+  /-- How many results a value has, and which one belongs to this function. -/
+  count : Nat
+  pick : Nat
+  deriving Inhabited
+
 structure RecSite where
   fn : String
   /-- Position of the argument that gets smaller. -/
@@ -283,6 +311,8 @@ structure RecSite where
   open_ : List Nat
   part : Expr
   result : Expr
+  /-- Set when a part of `part` will do as well. -/
+  course : Option Course := none
   deriving Inhabited
 
 /-- A call that waits for the value of a variable, such as `f(n, _)` with

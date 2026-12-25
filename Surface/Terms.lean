@@ -15,6 +15,19 @@ where
     | b::bs,t => .lam (if once then .once else .many) b.mode b.ty
         (go (once || !YutaUsage.unrestricted b.mode) bs t)
 
+def nothing : Expr := .intro "nothing" 0 []
+def unit : Expr := .fam "nothing" []
+
+def makeUnit : M Unit := do
+  let w ← get
+  if (w.env.families.lookup "nothing").isNone then
+    set {w with env := ← w.env.family "nothing" true ⟨[],[⟨[],[]⟩]⟩}
+
+/-- A value of the type, or the type, that is only made when it is asked for.
+Whatever the type, a function that may be called many times may be copied. -/
+def later (x : Expr) : Expr := .lam .many .index unit (lift 1 x)
+def laterType (a : Expr) : Expr := .pi .many .index unit (lift 1 a)
+
 /-- Only a type whose constructors are known here can be taken apart. -/
 def public_ (s : Scope) (k : String) (ix : List Expr) (p : Pos) : M Unit := do
   let some inst := (← get).instOf k ix | failAt p "cannot match a value of this type"
@@ -292,6 +305,43 @@ def giveBack (k : String) (f : Family) (motive v : Expr) : M Expr := do
     return b.abstractBody (.intro k j b.originals.reverse)
   return .elim k bits motive arms v
 
+/-- Whether every part that a recursion visits may be used many times. -/
+def reusableParts (f : Family) (routes : List (List Bool)) : Bool :=
+  (f.rows.zip routes).all fun (row,bits) => (row.fields.zip bits).all fun
+    | (.child m _,true) => m == reuse
+    | _ => true
+
+/-- The motive that keeps, beside the results of a value, those of every part
+that the recursion visits. What the parts have is computed by a match on the
+value. While the value is a variable that match waits, so it is given `later`. -/
+def courseMotive (k : String) (f : Family) (routes : List (List Bool)) (motive : Expr) : M Expr := do
+  makeUnit
+  let slots := (List.range f.indices.length).reverse.map Expr.var
+  let inside := fun (t : Expr) => f.indices.foldr (.lam .many .index) (.lam .many .index (.fam k slots) t)
+  let both := fun (a parts : Expr) => Expr.sigma reuse reuse (laterType a) (lift 1 (laterType parts))
+  let large := inside (.univ 0)
+  let arms ← (f.rows.zipIdx.zip routes).mapM fun ((row,_),bits) => do
+    let b ← branchScope k row bits large
+    let own := b.originals.reverse
+    let visited := (row.fields.zip (bits.zip (own.zip b.slots))).zipIdx.filterMap fun
+      | ((.child _ ix,true,x,parts),i) =>
+        some (both (apps (lift b.ctx.length motive) (ix.map (subst (own.take i).reverse) ++ [x])) parts)
+      | _ => none
+    return b.abstractBody (visited.foldr (fun a t => .sigma reuse reuse a (lift 1 t)) unit)
+  let all := both (apps (lift (slots.length+1) motive) (slots.map (lift 1) ++ [.var 0]))
+    (.elim k routes large arms (.var 0))
+  return inside all
+
+/-- What one branch of such a recursion gives, from the result there. -/
+def courseBody (goal body : Expr) (visited : List Expr) : M Expr := do
+  let .sigma _ _ _ (.pi _ _ _ parts) := goal | throw "recursion"
+  let rec go : Expr → List Expr → M Expr
+    | .sigma b c a t,x::xs => return .pack (.sigma b c a t) x (← go (lower 1 0 t) xs)
+    | _,[] => return nothing
+    | _,_ => throw "recursion"
+  let parts ← go (lower 2 0 parts) visited
+  return .pack goal (later body) (later parts)
+
 /-- The goal of one branch after entering its fields. -/
 def branchGoal (b : Branch) (k : String) (j : Nat) (row : Row) (motive : Expr) : M Expr :=
   normal (b.goal k j row motive)
@@ -456,28 +506,28 @@ structure Task where
   grouped : Bool := false
   deriving Inhabited
 
-/-- What the recursion returned for one field of the matched value. -/
-structure Result where
-  task : Task
-  field : Nat
-  part : Expr
-  value : Expr
-  deriving Inhabited
-
-def Result.map (r : Result) (f : Expr → Expr) : Result := {r with part := f r.part, value := f r.value}
-
 def Task.slot (t : Task) (q : Nat) : Nat := t.scope.ctx.length-1-q
 def Task.subject (t : Task) : Expr := .var (t.slot t.at_)
 
-def Task.site (t : Task) (part result : Expr) : RecSite :=
-  ⟨t.name,t.at_,t.names.length,t.open_,part,result⟩
-
-def Result.site (r : Result) : RecSite := r.task.site r.part r.value
+def Task.site (t : Task) (part result : Expr) (course : Option Course := none) : RecSite :=
+  ⟨t.name,t.at_,t.names.length,t.open_,part,result,course⟩
 
 /-- Parameters that change between calls, by name, as seen in a deeper scope. -/
 def Task.changing (t : Task) (s : Scope) : List (String × Expr) :=
   t.open_.map fun q => (t.names[q]?.getD "",
     if t.grouped then .var 1000000 else lift (s.ctx.length - t.scope.ctx.length) (.var (t.slot q)))
+
+/-- Whether some call is not on a part right under the first match. The calls
+of a recursion with only the direct results have to be. -/
+def deepCalls (tasks : List Task) (calls : String → Syn → List (List Syn × List String)) : Bool :=
+  tasks.any fun t => t.arms.any fun r =>
+    let direct := match r.pats with
+      | [.ctor _ _ args] => args.filterMap fun (p : Pat) => match p with | .var _ x => some x | _ => none
+      | _ => []
+    tasks.any fun u => (calls u.name r.body).any fun (xs,bound) => match (xs[u.at_]? : Option Syn) with
+      | some (.name _ x []) => !direct.contains x || bound.contains x
+      | some x => !x.open_
+      | none => false
 
 /-- What the recursion returns: the result, as a function of the parameters
 that change between calls. -/
@@ -553,6 +603,47 @@ where
       arrow bs t a (match b.ty with | some b => learn w ps b x acc | none => acc)
     | _,_,_,acc => acc
 
+/-- `x` and the parts of it that the recursion visits, as far as `x` is known,
+each with the visited part to take at every step on the way. -/
+partial def visitedParts (routes : List (List Bool)) (x : Expr) : List (Expr × List Nat) :=
+  (x,[]) :: match x with
+  | .intro _ j xs =>
+    let parts := (xs.zip (routes[j]?.getD [])).filterMap fun (x,r) => if r then some x else none
+    parts.zipIdx.flatMap fun (x,i) => (visitedParts routes x).map fun (y,path) => (y,i :: path)
+  | _ => []
+
+/-- Follow the path from a result, whose type is `a`. -/
+partial def alongPath (x a : Expr) (path : List Nat) : M Expr := do
+  let .sigma _ _ own rest ← normal a | throw "recursion"
+  match path with
+  | [] => return .app (.split x (lift 1 own) (.var 1)) nothing
+  | i::path => do
+    let .pi _ _ _ parts := lower 1 0 rest | throw "recursion"
+    let mut x := Expr.app (.split x rest (.var 0)) nothing
+    let mut a := lower 1 0 parts
+    for _ in List.range i do
+      let .sigma _ _ _ t := a | throw "recursion"
+      x := .split x t (.var 0)
+      a := lower 1 0 t
+    let .sigma _ _ this _ := a | throw "recursion"
+    alongPath (.split x (lift 1 this) (.var 1)) this path
+
+/-- Read one of the `n` results that a value has together. -/
+partial def component (type : M Expr) (n : Nat) (x : Expr) (m : Nat) : M Expr := do
+  if n ≤ 1 then return x
+  let .sigma _ _ a t ← normal (← type) | throw "group"
+  if m == 0 then return .split x (lift 1 a) (.var 1)
+  component (return lower 1 0 t) (n-1) (.split x t (.var 0)) (m-1)
+
+/-- The smaller values that a call may be about, each with its result. -/
+def RecSite.all (s : Scope) (r : RecSite) : M (List (Expr × M Expr)) := do
+  let some c := r.course | return [(r.part,return r.result)]
+  -- Types that refer to each other share a family.
+  let own ← (visitedParts c.routes r.part).filterM fun (x,_) => do return !c.shared || (← typeOf s x) == c.sort
+  return own.map fun (x,path) => (x,do
+    let all ← alongPath r.result (← typeOf s r.result) path
+    component (typeOf s all) c.count all c.pick)
+
 /-- The names that a hole may use, as its author sees them. -/
 def inScope (s : Scope) : M (List String) := do
   let mut seen : List String := []
@@ -563,9 +654,9 @@ def inScope (s : Scope) : M (List String) := do
     let some a ← (some <$> typeOf s t) <|> pure none | continue
     let value ← if t matches .var _ then pure "" else pure s!" = {← pretty s t}"
     out := s!"{x}{value}: {← pretty s a}" :: out
-  for r in s.sites do
-    let some a ← (some <$> typeOf s r.result) <|> pure none | continue
-    let part ← pretty s r.part
+  for (r,x,result) in (← s.sites.flatMapM fun r => return (← r.all s).map (r,·)) do
+    let some a ← (some <$> (typeOf s =<< result)) <|> pure none | continue
+    let part ← pretty s x
     let args := ", ".intercalate ((List.range r.arity).map fun q => if q == r.at_ then part else "_")
     out := out ++ [s!"{r.fn}({args}): {← pretty s a}"]
   return out
@@ -856,14 +947,20 @@ partial def selfCall (s : Scope) (p : Pos) (x : String) (xs : List Syn) : M (Exp
   let sites := s.sites.filter (·.fn == x)
   let some first := sites.head? | failAt p s!"unknown function {x}"
   unless xs.length == first.arity do failAt p s!"{x} takes {first.arity} arguments, but {xs.length} were given"
-  let smaller : M (Option RecSite) := do
-    let some (.name _ v []) := xs[first.at_]? | return none
-    let some t := s.vars.lookup v | return none
-    return sites.find? (·.part == t)
-  let some site ← smaller
-    | failAt p s!"{x} may call itself only on a direct part of the value it matches first"
+  let smaller : M (Option (RecSite × Expr)) := do
+    let some arg := xs[first.at_]? | return none
+    for r in sites do
+      let t ← match arg,r.course with
+        | .name _ v [],_ => pure (s.vars.lookup v)
+        | _,some c => if arg.open_ then pure none else
+          try some <$> (normal =<< full =<< check s.still arg c.sort) catch _ => pure none
+        | _,none => pure none
+      if let some (_,result) := (← r.all s).find? (some ·.1 == t) then return some (r,← result)
+    return none
+  let some (site,result) ← smaller
+    | failAt p s!"{x} may call itself only on {if first.course.isNone then "a direct part" else "a part"} of the value it matches first"
   let rest := site.open_.filterMap (xs[·]?)
-  applyArgs s p x site.result (← typeOf s site.result) rest
+  applyArgs s p x result (← typeOf s result) rest
 
 partial def construct (s : Scope) (p : Pos) (f : Syn) (xs : List Syn) (want : Option Expr) :
     M (Expr × Expr) := do
@@ -1210,7 +1307,7 @@ partial def finish (key : String) (d : FnDecl) (names : List String) (ty term : 
         | 0,t => some t
         | n+1,.lam _ _ _ t => strip n t
         | _,_ => none
-      if let some t := strip names.length (← normal whole) then
+      if let some t := (brief whole).bind (strip names.length) then
         let trivial := match t with | .var _ | .intro .. => true | _ => false
         unless trivial do
           let rec small : Expr → List (List Expr)
@@ -1292,7 +1389,10 @@ partial def single (key : String) (entry : FnEntry) (names : List String) (bs : 
     unless anchors.contains (slot q) do
       let ty := (s.ctx[slot q]?.map (·.ty)).getD default
       let depends := (anchors ++ open_.map slot).any fun j => j > slot q && uses (j-slot q-1) ty
-      if !fixed q || depends then open_ := open_ ++ [q]
+      -- A recursion that may run many times cannot hold a value to use once.
+      let once := fun (i : Nat) => s.ctx[i]?.any (!YutaUsage.unrestricted ·.mode)
+      let held := once (slot q) && !once (slot r)
+      if !fixed q || depends || held then open_ := open_ ++ [q]
   nameCalls s (slot r :: open_.map slot) out fun s out _ => do
   let task : Task := ⟨d.name,d.law,names,s,r,open_,out,arms.map fun (q,b) => ⟨[q],[],b,q.pos⟩,p,false⟩
   return apps (← recurse task) (open_.map (.var ∘ task.slot))
@@ -1312,26 +1412,33 @@ partial def recurse (t : Task) : M Expr := do
     | .stored _ => none)
   let motive ← motiveOf k shapes (← typeOf s goal) t.subject goal
   let routes ← routesTo f shapes own
+  let deep := reusableParts f routes && deepCalls [t] fun x e => selfCalls x [] e
+  let all ← if deep then courseMotive k f routes motive else pure motive
   let arms ← (f.rows.zipIdx.zip routes).mapM fun ((row,j),bits) => do
-    let b ← branchScope k row bits motive
+    let b ← branchScope k row bits all
     let own := b.originals.reverse
-    if (solveAll shapes (← row.result.mapM normal)).isNone then return b.abstractBody (.intro k j own)
+    let visited := (b.slots.zip bits).filterMap fun (x,r) => if r then some x else none
+    let close := fun (e : Expr) => do
+      if !deep then return b.abstractBody e
+      return b.abstractBody (← courseBody (← branchGoal b k j row all) e visited)
+    if (solveAll shapes (← row.result.mapM normal)).isNone then return ← close (.intro k j own)
     let g ← branchGoal b k j row motive
     let title := ((inst.ctors.find? (·.2 == j)).map Prod.fst).getD ""
     let s' := s.enter b.ctx (branchNames s.ctx.length t.arms 0 title bits)
-    let results := (row.fields.zip (bits.zip (b.originals.reverse.zip b.slots))).zipIdx.filterMap fun
-      | ((_,true,x,slot),i) => some ⟨t,i,x,slot⟩
-      | _ => none
-    return b.abstractBody (← arm t inst k j s' g own results)
-  return .elim k routes motive arms t.subject
+    let course := if deep then some ⟨routes,.fam k ix,false,1,0⟩ else none
+    let sites := (bits.zip (own.zip b.slots)).filterMap fun (r,x,slot) =>
+      if r then some (t.site x slot course) else none
+    close (← arm t inst k j s' g own sites)
+  let whole := Expr.elim k routes all arms t.subject
+  if deep then alongPath whole (← normal (apps all (ix ++ [t.subject]))) [] else return whole
 
-/-- One branch of a recursion. `results` pairs each smaller part with what the
+/-- One branch of a recursion. `sites` pairs each smaller part with what the
 recursion returned for it. -/
 partial def arm (t : Task) (inst : Inst) (k : String) (j : Nat) (s : Scope) (goal : Expr)
-    (fields : List Expr) (results : List Result) : M Expr := do
+    (fields : List Expr) (sites : List RecSite) : M Expr := do
   let some (name,_) := inst.ctors.find? (·.2 == j) | failAt t.pos "match"
   let n := fields.length
-  let s := {s with sites := results.map Result.site}
+  let s := {s with sites}
   nameCalls s [] goal fun s goal d => openParams s (t.changing s) goal (fields.map (lift d)) fun s goal fields => do
     -- Give the matched parameter its constructor and run the source cases.
     let whole := Expr.intro k j fields
@@ -1340,7 +1447,12 @@ partial def arm (t : Task) (inst : Inst) (k : String) (j : Nat) (s : Scope) (goa
     let x := lift depth t.subject
     let move := if info && !t.grouped then replace x whole 0 else id
     let s := if t.grouped && info then {s with vars := (t.names[t.at_]?.getD "",whole)::s.vars} else s.mapTerms move
-    let rows ← openRows inst t.arms 0 name n (move ∘ lift (if t.grouped then 0 else depth))
+    let rows := (← t.arms.mapM fun r => do
+      let opened ← openRows inst [r] 0 name n (move ∘ lift (if t.grouped then 0 else depth))
+      -- A name for the whole value means the constructor that it is here.
+      return opened.map fun q => match r.col 0 with
+        | some (.var _ x) => {q with vars := (x,whole)::q.vars}
+        | _ => q).flatten
     if rows.isEmpty then failAt t.pos s!"no case for {name}"
     matrix s goal fields rows t.pos
 
@@ -1364,13 +1476,15 @@ where
       (if x == f && !bound.contains f then [(xs,bound)] else go bound (.name p x ts)) ++ xs.flatMap (go bound)
     | .call _ g xs => go bound g ++ xs.flatMap (go bound)
     | .same _ a b => go bound a ++ go bound b
-    | .arrow _ _ ps t | .lam _ ps t =>
-      ps.flatMap (fun a => (a.ty.map (go bound)).getD []) ++ go (ps.map Param.name ++ bound) t
+    | .arrow _ _ ps t => tel bound ps t
+    | .lam _ ps t => tel bound (asNames ps) t
     | .tuple _ a t => (a.ty.map (go bound)).getD [] ++ go (a.name::bound) t
     | .cases _ x e arms => go bound x ++ arms.flatMap fun (q,b) => go (e :: q.binds ++ bound) b
     | .bind _ _ q t x b => (t.map (go bound)).getD [] ++ go bound x ++ go (q.binds ++ bound) b
     | .rewrite _ _ e b => go bound e ++ go bound b
     | .hole .. => []
+  tel (bound : List String) (ps : List Param) (t : Syn) : List (List Syn × List String) :=
+    ps.flatMap (fun a => (a.ty.map (go bound)).getD []) ++ go (ps.map Param.name ++ bound) t
 
 /-- Functions or laws that call each other. The recursion returns all of
 their results at once; a function reads its own. Each has its name
@@ -1410,6 +1524,7 @@ partial def groupBodies (tasks : List Task) : M (List Expr) := do
   -- depending on the value.
   let sorts := (kinds.map (·.2)).eraseDups
   let of := fun (ix : List Expr) => (tasks.zip kinds).filterMap fun (t,(_,jx)) => if ix == jx then some t else none
+  let place := fun (i : Nat) (ix : List Expr) => (kinds.take i).countP fun (_,jx) => ix == jx
   let bodies ← sorts.mapM fun ix => do
     let results := (of ix).map fun t => lower t.scope.ctx.length 1 (abstractAt t.subject t.motive)
     let some last := results.getLast? | throw "empty group"
@@ -1418,34 +1533,40 @@ partial def groupBodies (tasks : List Task) : M (List Expr) := do
   let routes := f.rows.map fun row => row.fields.map fun
     | .child _ ix => sorts.contains row.result && sorts.contains ix
     | .stored _ => false
+  let deep := reusableParts f routes && deepCalls tasks fun x e => selfCalls x [] e
+  let all ← if deep then courseMotive k f routes motive else pure motive
   let arms ← (f.rows.zipIdx.zip routes).mapM fun ((row,j),bits) => do
-    let b ← branchScope k row bits motive
+    let b ← branchScope k row bits all
     let own := b.originals.reverse
+    let visited := (b.slots.zip bits).filterMap fun (x,r) => if r then some x else none
+    let close := fun (e : Expr) => do
+      if !deep then return b.abstractBody e
+      return b.abstractBody (← courseBody (← branchGoal b k j row all) e visited)
     let mine := of row.result
-    let some t0 := mine.head? | return b.abstractBody (.intro k j own)
+    let some t0 := mine.head? | return ← close (.intro k j own)
     let g ← branchGoal b k j row motive
     let some inst := (← get).instOf k row.result | failAt first.pos s!"{t0.name} cannot match this value"
     let title := ((inst.ctors.find? (·.2 == j)).map Prod.fst).getD ""
     let base : Scope := {mods := [], law := first.law}
     let s := base.enter b.ctx (branchNames 0 (mine.flatMap (·.arms)) 0 title bits)
-    let slots := (row.fields.zip (bits.zip (own.zip b.slots))).zipIdx.filterMap fun
-      | ((.child _ ci,true,x,slot),i) => some (ci,(⟨t0,i,x,slot⟩ : Result))
-      | _ => none
-    let values ← slots.flatMapM fun (ci,r) => do
-      let ts := of ci
-      ts.zipIdx.mapM fun (t,m) => do
-        return ({r with task := t, value := ← component (typeOf s r.value) ts.length r.value m} : Result)
+    let sites ← (row.fields.zip (bits.zip (own.zip b.slots))).flatMapM fun
+      | (.child _ ci,true,x,slot) => do
+        -- Deeper parts may have another type, so any function may be called.
+        if deep then
+          return (tasks.zip kinds).zipIdx.map fun ((t,(_,ix)),i) =>
+            t.site x slot (some ⟨routes,.fam k ix,true,(of ix).length,place i ix⟩)
+        (of ci).zipIdx.mapM fun (t,m) => do
+          return t.site x (← component (typeOf s slot) (of ci).length slot m)
+      | _ => return []
     let terms ← (mine.zip (parts mine.length g)).mapM fun (t,g) => do
       let names := branchNames 0 t.arms 0 title bits
       let s := {s with mods := t.scope.mods, tps := t.scope.tps, inside := t.scope.inside, names}
-      ownEntry s g (← arm t inst k j s g own values)
-    return b.abstractBody (packs g terms)
+      ownEntry s g (← arm t inst k j s g own sites)
+    close (packs g terms)
   (tasks.zip kinds).zipIdx.mapM fun ((t,(_,ix)),i) => do
-    let ts := of ix
-    let m := ((tasks.zip kinds).take i).countP fun (_,(_,jx)) => ix == jx
-    let whole := Expr.elim k routes motive arms t.subject
-    let type ← normal (apps motive (ix ++ [t.subject]))
-    component (return type) ts.length whole m
+    let whole := Expr.elim k routes all arms t.subject
+    let whole ← if deep then alongPath whole (← normal (apps all (ix ++ [t.subject]))) [] else pure whole
+    component (normal (apps motive (ix ++ [t.subject]))) (of ix).length whole (place i ix)
 where
   parts : Nat → Expr → List Expr
     | n+2,.sigma _ _ a t => a :: parts (n+1) (lower 1 0 t)
@@ -1455,11 +1576,5 @@ where
     | _,x::_ => x
     | _,[] => default
 
-/-- Read one of the `n` results that a value has together. -/
-partial def component (type : M Expr) (n : Nat) (x : Expr) (m : Nat) : M Expr := do
-  if n ≤ 1 then return x
-  let .sigma _ _ a t ← normal (← type) | throw "group"
-  if m == 0 then return .split x (lift 1 a) (.var 1)
-  component (return lower 1 0 t) (n-1) (.split x t (.var 0)) (m-1)
 end
 end Surface

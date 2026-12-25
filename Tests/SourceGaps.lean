@@ -1,0 +1,83 @@
+import Surface.Reread
+
+/-! What reading the source again does not see. Each trial checks one program
+and then reads another in its place; `passes` says that the two were not told
+apart. -/
+namespace Tests.SourceGaps
+open Surface UK2 UK2.Expr
+
+def head := "Library M { data N { Z; S(N); } data B { T; F; } type R { K; } data L[A] { E; C(A, L[A]); } "
+
+def passes (kernel source : String) : IO Bool := do
+  let all ← IO.ofExcept (parse "kernel" (head ++ kernel ++ " }"))
+  let other ← IO.ofExcept (parse "source" (head ++ source ++ " }"))
+  let b ← IO.ofExcept (build all)
+  IO.ofExcept (Reread.everything all b)
+  match Reread.everything other {b with trials := b.trials.map fun (_,k,w) => (other,k,w)} with
+  | .ok _ => return true
+  | .error _ => return false
+
+def tell (x : String) (expected seen : Bool) : IO Unit := do
+  IO.println s!"{x}: {if seen then "seen" else "not seen"}"
+  unless seen == expected do throw (IO.userError "this was expected otherwise")
+
+def trials : List (String × Bool × String × String) := [
+  ("same",false,"fn f(n: N): N { match n { Z => Z; S(k) => f(k); } }","fn f(n: N): N { match n { Z => Z; S(k) => f(k); } }"),
+  ("other result",true,"fn f(n: N): N { match n { Z => Z; S(k) => f(k); } }","fn f(n: N): N { match n { Z => Z; S(k) => S(f(k)); } }"),
+  ("never returns",false,"fn f(n: N): N { match n { Z => Z; S(k) => f(k); } }","fn f(n: N): N { match n { Z => Z; S(k) => f(S(k)); } }"),
+  ("false refl, then absurd",true,"fn f(n: N): N { n }","fn f(n: N): N { let e: Z == S(Z) = refl; absurd(e) }"),
+  ("let of another type",true,"fn f(n: N): N { n }","fn f(n: N): N { let e: B = Z; n }"),
+  ("let of another type, used",false,"fn f(n: N): N { n }","fn f(n: N): N { let e: B = n; e }"),
+  ("resource dropped",true,"fn f(r: R, n: N): N { match r { K => n; } }","fn f(r: R, n: N): N { n }"),
+  ("resource used twice",true,"fn f(r: R): (R, R) { match r { K => (K, K); } }","fn f(r: R): (R, R) { (r, r) }"),
+  ("proof of a law",false,"law f(n: N): n == n { refl }","law f(n: N): n == n { absurd(n) }"),
+  ("wrong rewrite",false,"fn f(n: N, e: n == Z): N { n }","fn f(n: N, e: n == Z): N { rewrite e; n }"),
+  ("arm that is never reached",false,"fn f(n: N): N { match n { Z => Z; S(k) => k; } }","fn f(n: N): N { match n { Z => Z; S(k) => k; _ => T; } }")]
+
+/-- `app` returns its second argument. -/
+def swapApp (w : World) : World :=
+  let change := fun (k : String) (t : Expr) => match k.startsWith "M.app[",t with
+    | true,.lam a b c (.lam d e f _) => .lam a b c (.lam d e f (.var 0))
+    | _,_ => t
+  {w with defs := w.defs.map fun (k,t) => (k,change k t)}
+
+def swapRows (w : World) : World :=
+  let change := fun (k : String) (f : Family) => if k.startsWith "M.L[" then {f with rows := f.rows.reverse} else f
+  {w with env := {w.env with families := w.env.families.map fun (k,i,f) => (k,i,change k f)}}
+
+/-- Change a world instead of a source: a table entry that both readers use,
+and declarations made at an unknown type. -/
+def tables : IO Unit := do
+  let src := head ++ "fn app[A](a: L[A], b: L[A]): L[A] { match a { E => b; C(x, r) => C(x, app(r, b)); } }
+    law end_[A](a: L[A]): app(a, E) == a { match a { E => refl; C(x, r) => { rewrite end_(r); refl } } }
+    fn g[A](p: A): A { p } fn h(r: R): R { g(r) } fn i(n: N): N { g(n) } }"
+  let all ← IO.ofExcept (parse "kernel" src)
+  let b ← IO.ofExcept (build all)
+  IO.ofExcept (Reread.everything all b)
+  let say := fun (x : String) (r : Err Unit) => tell x true !r.isOk
+  let flip := {b.world with insts := b.world.insts.map fun i => {i with info := !i.info}}
+  say "whether a type is information, in the table" (Reread.compare all flip)
+  for (ms,key,w) in b.trials do
+    unless key == "M.end_" do continue
+    say "another function under the same name, at an unknown type" (Reread.compare ms (swapApp w) (some key))
+    say "other constructors at an unknown type" (Reread.compare ms (swapRows w) (some key))
+
+/-- A law proved at an unknown type, about a function that is another one there. -/
+def unknown : IO Unit := do
+  let program := fun app => head ++ "fn app[A](a: L[A], b: L[A]): L[A] " ++ app ++ " law same[A](a: L[A]): app(a, E) == a { match a { E => refl; C(x, r) => { rewrite same(r); refl } } } }"
+  let written ← IO.ofExcept (parse "source" (program "{ match a { E => b; C(x, r) => C(x, app(r, b)); } }"))
+  let made ← IO.ofExcept (parse "kernel" ((program "{ a }").replace "{ rewrite same(r); refl }" "refl"))
+  let b ← IO.ofExcept (build made)
+  for (_,key,w) in b.trials do
+    if key == "M.same" then
+      tell "a law about another function, at an unknown type" true !(Reread.compare written w (some key)).isOk
+
+/-- In `trials`, whether the second reading notices. -/
+def main : IO Unit := do
+  for (x,seen,a,b) in trials do tell x seen (!(← passes a b))
+  tables
+  unknown
+
+end Tests.SourceGaps
+
+def main := Tests.SourceGaps.main

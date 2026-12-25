@@ -15,17 +15,22 @@ private def printed (ms : List Module) : String := "\n".intercalate (ms.map Modu
 
 private def unfinished (owed : List Hole) : String := "unfinished\n" ++ "\n".intercalate (owed.map Hole.show)
 
-/-- Run a function of a checked program. -/
+/-- Run a function of a checked program, written `f` or `Module.f`. -/
 private def runs (all : List Module) (b : Built) : List String → Run Unit
   | [] => return
   | f::inputs => do
-    let some key := (all.map (·.name ++ "." ++ f)).find? fun k => b.world.fns.any (·.1 == k)
-      | throw s!"unknown function {f}"
+    let known := all.filter fun m => b.world.fns.any fun (k,_) => k == f && k.startsWith (m.name ++ ".") || k == m.name ++ "." ++ f
+    let some home := known.head? | throw s!"unknown function {f}"
+    if let ks@(_::_::_) := declaring all (known.map (·.name)) f then
+      throw s!"{f} is declared in {" and in ".intercalate ks}; write {home.name}.{f}"
+    let key := if (f.splitOn ".").length > 1 then f else home.name ++ "." ++ f
     -- `-` reads one call from each line, with a tab between its inputs.
     let mut calls := [inputs]
     if inputs == ["-"] then
       let text ← (← IO.getStdin).readToEnd
       calls := (text.splitOn "\n").filter (· != "") |>.map (·.splitOn "\t")
+    for src in calls.flatten do
+      MonadExcept.ofExcept (settled all home {file := "input", line := 1, col := 1} "the input" ((← MonadExcept.ofExcept (parseTerm src)).refs []))
     for c in calls do IO.println (← MonadExcept.ofExcept (run b.world key c))
 
 private def check (files rest : List String) : Run UInt32 := do
