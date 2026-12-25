@@ -664,12 +664,14 @@ partial def construct (s : Scope) (p : Pos) (f : Syn) (xs : List Syn) (want : Op
   let some row := (← family (← get).env inst.family).rows[tag]? | failAt p "missing constructor"
   unless row.fields.length == xs.length do
     failAt p s!"{c} takes {row.fields.length} fields, but {xs.length} were given"
+  -- Expanding every field at every level would be quadratic in a deep value.
+  let dependent := (row.result ++ row.fields.map fun f => (f.binding inst.family).ty).any (anyVar fun _ => true)
   let mut seen : List Expr := []
   let mut out : List Expr := []
   for (x,fd) in xs.zip row.fields do
     let b := fd.binding inst.family
     let v ← check {s with live := s.live && b.mode.consumes} x (subst seen b.ty)
-    seen := (← full v)::seen
+    seen := (← if dependent then full v else pure v)::seen
     out := out ++ [v]
   return (.intro inst.family tag out,.fam inst.family (row.result.map (subst seen)))
 

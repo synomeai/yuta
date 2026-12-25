@@ -113,6 +113,7 @@ roots = [
   "research.UK2.Syntax",
   "research.UK25.Projection",
   "research.UK3.Action",
+  "research.UK3.Closed",
   "research.UK3.ArmCosts",
   "research.UK3.Budget",
   "research.UK3.Check",
@@ -310,7 +311,7 @@ roots = ["research.UK25.Ownership", "research.UK25.Tests"]
 
 [[lean_lib]]
 name = "UK3Review"
-roots = ["research.UK3.TotalArms", "research.UK3.TotalPrograms", "research.UK3.Certificate", "research.UK3.Canonical", "research.UK3.CanonicalTests", "research.UK3.Strong", "research.UK3.Reducible", "research.UK3.ReducibleTests", "research.UK3.Families", "research.UK3.Elimination", "research.UK3.Fundamental", "research.UK3.Registered", "research.UK3.Normalization", "research.UK3.NormalizationTests", "research.UK3.Tests"]
+roots = ["research.UK3.TotalArms", "research.UK3.TotalPrograms", "research.UK3.Certificate", "research.UK3.Canonical", "research.UK3.CanonicalTests", "research.UK3.Strong", "research.UK3.Reducible", "research.UK3.ReducibleTests", "research.UK3.Families", "research.UK3.Elimination", "research.UK3.Fundamental", "research.UK3.Registered", "research.UK3.Normalization", "research.UK3.NormalizationTests", "research.UK3.ClosedLaws", "research.UK3.Tests"]
 
 [[lean_lib]]
 name = "UK35Review"
@@ -436,4 +437,22 @@ roots = ["research.UK3.SigMap", "research.UK3.Morphism", "research.UK3.MorphismU
 
 [[lean_exe]]
 name = "signature-search"
-root = "Tests.SignatureSearch"
+root = "Tests.SignatureMain"
+
+# UK-H16. One relation for exchange, migration and compilation.
+[[lean_lib]]
+name = "RefinementReview"
+roots = ["research.M1.Refinement"]
+
+# UK-H15: does the order of filling holes matter?
+[[lean_exe]]
+name = "hole-order"
+root = "Tests.HoleOrder"
+
+[[lean_exe]]
+name = "hole-merge"
+root = "Tests.HoleMerge"
+
+[[lean_lib]]
+name = "HoleTests"
+roots = ["Tests.SignatureSearch", "research.UK3.Patches", "research.M1.Parallel"]

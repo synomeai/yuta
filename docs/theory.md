@@ -124,6 +124,7 @@ K2、K7、K10 は旧核より前の試作である。`K10/Main.lean` は `yuta-o
 | 合う代入どうしを合成しても合う | `UKModel.Unification.composeAssignments` | 証明済み |
 | 二段に分けて部品を埋めても、型と使用量を保つ | `UKModel.Unification.staged` | 仮定付き。各段の代入が合うこと |
 | シグネチャの射(代入、穴埋め、定義の展開、部品の接続)は型と使用量を保つ | `UK3.Morphism.typed`、`UK3.Filled.preserves` | 仮定付き。[射の条件](uk-substitution.md#射であるための条件) |
+| 共通の未完成シグネチャで別々に検査した中身は、どの順に合わせても同じ項になり、型と使用量を保つ | `UK3.anyOrder`、`UK3.Merged.accepted` | 仮定付き。循環しないこと、未知の型を elim しないこと、環境の `Signature`。[穴を埋める順序](uk-hole-order.md) |
 | 部品の操作が1つの置換で表せることと、後からの結合と順序を入れ替えられることは同値 | `M1.Wiring.characterize` | 証明済み |
 | 引数の列を途中で分けて検査しても、まとめて検査した結果と同じ | `UKModel.Unification.cutArgs` | 証明済み |
 
@@ -175,6 +176,8 @@ K2、K7、K10 は旧核より前の試作である。`K10/Main.lean` は `yuta-o
 | 内容 | Lean の名前 | 状態 |
 |---|---|---|
 | 正規化してから値を読むことと、計算しながら読むことは一致する | `UK3.Observation.earlyEq` | 証明済み |
+| 閉じた項を環境で評価した結果には、核の簡約で届く | `UK3.Closed.evalStar` | 証明済み |
+| 検査に通った閉じた項では、環境による評価と `UK2.norm` がどちらも結果を返せば同じ項になる | `UK3.Closed.agrees` | 証明済み |
 | 共通の簡約先を持つ項は、評価できれば同じ結果になる | `UK3.Delta.resultCoherent` | 証明済み |
 | 停止の判定に通った項では、VM の結果が正規形の値と一致する | `UK3.Termination.certifiedExecution` | 仮定付き。コードが生成できていること(`Ready`) |
 | UK4 のコンパイラの出力は、項の意味を解釈した結果と一致する | `UK4.Meaning.compileSound` | 証明済み |
@@ -189,8 +192,9 @@ K2、K7、K10 は旧核より前の試作である。`K10/Main.lean` は `yuta-o
 | 編集を重ねた問い合わせの再利用は、毎回の再計算と一致する | `UK4.Increment.Q.historyEq` | 証明済み |
 | 公開モデルの法則の証明は、UK の検査に通っている | `UKModel.Lower.Receipt.sound` | 証明済み |
 | 同じ公開モデルに従う二つの実装は、どの操作列でも同じ観測を返す | `UKModel.Unification.exchange` | 仮定付き。モデルの応答が一意で、有限の証明書が検査に通り、操作の代表が全操作を覆い、両方がモデルを保つこと |
+| 同じ仕様を満たし、必ず答える部品は、仕様の応答が履歴ごとに一意なら履歴が一致する。次の状態の一意性は要らない | `M1.Refinement.exchange` | 証明済み |
 
-詳しい文書: [UK3.5](uk35.md)、[UK4](uk4.md)、[公開モデル](uk-model.md)
+詳しい文書: [入力の深さの上限](input-size.md)、[UK3.5](uk35.md)、[UK4](uk4.md)、[公開モデル](uk-model.md)
 
 ## 11. 旧核
 

@@ -473,7 +473,7 @@ def all : List (String × E Bool) := [("merged branches",merged),("comparison bu
 #guard all.all fun (_,r) => r.toOption == some true
 end Directed
 
-def main (args : List String) : IO Unit := do
+def SignatureSearch.cli (args : List String) : IO Unit := do
   let kind := match args[0]? with | some "vars" => Kind.vars | some "bodies" => .bodies | some "defs" => .defs | some "link" => .link | _ => .both
   let mu := match args[1]? with
     | some "unweighted" => Mutation.unweighted | some "exact" => .exact | some "elimAbstract" => .elimAbstract
