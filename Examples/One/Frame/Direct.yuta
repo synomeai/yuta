@@ -1,0 +1,22 @@
+Impl Direct : Frame {
+  fn frame(fs) {
+    match fs { None => Outer; Then(r, f) => place(frame(r), f); }
+  }
+  fn place(g: Slots, f: Field): Slots {
+    match f {
+      Kept => Live(g);
+      Child => Live(Dead(g));
+      Erased => Dead(g);
+      ErasedChild => Dead(Dead(g));
+    }
+  }
+}
+Proof ByDirect : Frame for Direct {
+  law layout(fs) {
+    match fs {
+      None => refl;
+      Then(r, f) => rewrite layout(r);
+        match f { Kept => refl; Child => refl; Erased => refl; ErasedChild => refl; };
+    }
+  }
+}

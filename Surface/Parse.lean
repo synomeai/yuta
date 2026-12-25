@@ -1,0 +1,271 @@
+import Surface.Syntax
+
+namespace Surface
+open YutaUsage (Mode)
+
+abbrev Err := Except String
+
+def fail (p : Pos) (msg : String) : Err α := .error s!"{p.show}: {msg}"
+
+structure Tok where
+  pos : Pos
+  text : String
+  word : Bool := false
+  deriving Inhabited, Repr
+
+private def symbols := ["==","=>","->","-o","<-"]
+
+partial def lex (file src : String) : Err (Array Tok) :=
+  go src.toList {file, line := 1, col := 1} #[]
+where
+  go : List Char → Pos → Array Tok → Err (Array Tok)
+    | [],p,out => .ok (out.push ⟨p,"",false⟩)
+    | '\n'::cs,p,out => go cs {p with line := p.line+1, col := 1} out
+    | '/'::'/'::cs,p,out => go (cs.dropWhile (· != '\n')) p out
+    | c::cs,p,out =>
+      if c.isWhitespace then go cs {p with col := p.col+1} out
+      else if c.isAlpha || c == '_' then
+        let w := (c::cs).takeWhile fun c => c.isAlphanum || c == '_' || c == '\''
+        go ((c::cs).drop w.length) {p with col := p.col+w.length} (out.push ⟨p,String.ofList w,true⟩)
+      else match cs with
+        | d::rest =>
+          let two := String.ofList [c,d]
+          if symbols.contains two then go rest {p with col := p.col+2} (out.push ⟨p,two,false⟩)
+          else one c cs p out
+        | [] => one c cs p out
+  one (c : Char) (cs : List Char) (p : Pos) (out : Array Tok) : Err (Array Tok) :=
+    if "{}()[],;:=".contains c then go cs {p with col := p.col+1} (out.push ⟨p,c.toString,false⟩)
+    else fail p s!"unexpected character '{c}'"
+
+abbrev P := StateT (Array Tok × Nat) Err
+
+private def peekAt (k : Nat) : P Tok := do
+  let (ts,i) ← get
+  return ts[i+k]?.getD ts.back!
+private def peek : P Tok := peekAt 0
+private def next : P Tok := do
+  let t ← peek
+  modify fun (ts,i) => (ts,i+1)
+  return t
+private def is (s : String) : P Bool := return (← peek).text == s
+private def eat (s : String) : P Bool := do
+  if ← is s then discard next; return true
+  return false
+private def describe (t : Tok) := if t.text == "" then "the end of the file" else s!"'{t.text}'"
+private def want (s : String) : P Unit := do
+  unless ← eat s do
+    let t ← peek
+    fail t.pos s!"expected '{s}' before {describe t}"
+
+def usages : List (String × Mode) := [("once",.pass .linear),("reuse",.pass .reuse),
+  ("index",.index),("erase",.pass .erased),("ghost",.pass .ghostReuse)]
+
+private def keywords := ["data","type","fn","law","use","match","as","let","rewrite","Spec","Impl",
+  "Proof","Library","for"] ++ usages.map Prod.fst
+
+private def ident : P (Pos × String) := do
+  let t ← next
+  unless t.word && !keywords.contains t.text do fail t.pos s!"expected a name before {describe t}"
+  return (t.pos,t.text)
+
+private partial def sepBy (close : String) (item : P α) : P (List α) := do
+  if ← eat close then return []
+  let x ← item
+  if ← eat close then return [x]
+  want ","
+  return x :: (← sepBy close item)
+
+private partial def pattern : P Pat := do
+  if ← is "(" then
+    let p := (← next).pos
+    let rec nest : List Pat → P Pat
+      | [] => fail p "empty parentheses"
+      | [a] => return a
+      | a::ps => return .tuple p a (← nest ps)
+    return ← nest (← sepBy ")" pattern)
+  let (p,x) ← ident
+  if x == "_" then return .wild p
+  unless isUpper x do return .var p x
+  let args ← if ← eat "(" then sepBy ")" pattern else pure []
+  return .ctor p x args
+
+private def usage : P (Option Mode) := do
+  match usages.lookup (← peek).text with
+  | some m => discard next; return some m
+  | none => return none
+
+mutual
+partial def expr : P Syn := do
+  let a ← sum
+  let t ← peek
+  if ← eat "==" then return .same t.pos a (← sum)
+  let once := t.text == "-o"
+  if once || t.text == "->" then
+    discard next
+    return .arrow t.pos once [.mk a.pos none "" (some a)] (← expr)
+  return a
+
+partial def sum : P Syn := do
+  let t ← peek
+  match t.text with
+  | "match" =>
+    discard next
+    let x ← sum
+    let e ← if ← eat "as" then Prod.snd <$> ident else pure ""
+    want "{"
+    return .cases t.pos x e (← arms)
+  | "{" => block
+  | "fn" =>
+    discard next
+    want "("
+    let ps ← sepBy ")" param
+    return .lam t.pos ps (← block)
+  | "(" => parens
+  | _ =>
+    let (p,x) ← ident
+    let ts ← if ← eat "[" then sepBy "]" expr else pure []
+    let mut f := Syn.name p x ts
+    while (← is "(") do
+      let q := (← next).pos
+      f := .call q f (← sepBy ")" expr)
+    return f
+
+/-- `(a, b)` is a pair or a pair type, by the type expected of it. A
+parenthesised list before an arrow is a parameter list. -/
+partial def parens : P Syn := do
+  let p := (← next).pos
+  let ps ← sepBy ")" param
+  let t ← peek
+  if t.text == "->" || t.text == "-o" then
+    discard next
+    return .arrow p (t.text == "-o") ps (← expr)
+  match ps with
+  | [.mk _ none "" (some a)] => return a
+  | [] => fail p "empty parentheses"
+  | _ => nest p ps
+where
+  nest (p : Pos) : List Param → P Syn
+    | [.mk _ none "" (some a)] => return a
+    | a::ps => return .tuple p a (← nest p ps)
+    | [] => fail p "empty parentheses"
+
+partial def param : P Param := do
+  let p := (← peek).pos
+  let u ← usage
+  if (← peek).word && (← peekAt 1).text == ":" then
+    let (_,x) ← ident
+    want ":"
+    return .mk p u x (some (← expr))
+  return .mk p u "" (some (← expr))
+
+partial def arms : P (List (Pat × Syn)) := do
+  if ← eat "}" then return []
+  let q ← pattern
+  want "=>"
+  let b ← body
+  unless ← is "}" do want ";"
+  return (q,b) :: (← arms)
+
+partial def block : P Syn := do
+  want "{"
+  let b ← body
+  want "}"
+  return b
+
+partial def body : P Syn := do
+  let t ← peek
+  match t.text with
+  | "let" =>
+    discard next
+    let u ← usage
+    let q ← pattern
+    let ty ← if ← eat ":" then some <$> expr else pure none
+    want "="
+    let x ← expr
+    want ";"
+    return .bind t.pos u q ty x (← body)
+  | "rewrite" =>
+    discard next
+    let back ← eat "<-"
+    let e ← expr
+    want ";"
+    return .rewrite t.pos back e (← body)
+  | _ => expr
+end
+
+/-- In a declaration a lone name is the parameter, not its type. -/
+private def declared : P Param := do
+  let .mk p u x t ← param
+  match x,t with
+  | "",some (.name _ y []) => if isUpper y then return .mk p u x t else return .mk p u y none
+  | _,_ => return .mk p u x t
+
+private def tparams : P (List String) := do
+  if ← eat "[" then sepBy "]" (Prod.snd <$> ident) else return []
+
+private partial def ctors : P (List Ctor) := do
+  if ← eat "}" then return []
+  let (p,x) ← ident
+  unless isUpper x do fail p s!"constructor {x} must start with a capital letter"
+  let fields ← if ← eat "(" then sepBy ")" param else pure []
+  let result ← if ← eat ":" then some <$> expr else pure none
+  want ";"
+  return ⟨p,x,fields,result⟩ :: (← ctors)
+
+private def item : P Item := do
+  let t ← next
+  match t.text with
+  | "use" => let (p,x) ← ident; want ";"; return .use p x
+  | "data" | "type" =>
+    let (p,x) ← ident
+    unless isUpper x do fail p s!"type {x} must start with a capital letter"
+    let ts ← tparams
+    let ix ← if ← eat "(" then sepBy ")" declared else pure []
+    let cs ← if ← eat ";" then pure none else want "{"; some <$> ctors
+    return .data ⟨p,x,t.text == "data",ts,ix,cs⟩
+  | "fn" | "law" =>
+    let (p,x) ← ident
+    if isUpper x then fail p s!"function {x} must start with a small letter"
+    let ts ← tparams
+    let ps ← if ← eat "(" then sepBy ")" declared else pure []
+    let out ← if ← eat ":" then some <$> expr else pure none
+    let b ← if ← eat ";" then pure none else some <$> block
+    return .fn ⟨p,x,t.text == "law",ts,ps,out,b⟩
+  | _ => fail t.pos s!"expected data, type, fn, law or use before {describe t}"
+
+private partial def items : P (List Item) := do
+  if ← eat "}" then return []
+  let x ← item
+  return x :: (← items)
+
+private def moduleP : P Module := do
+  let t ← next
+  let role ← match t.text with
+    | "Spec" => pure Role.spec
+    | "Impl" => pure .impl
+    | "Proof" => pure .proof
+    | "Library" => pure .library
+    | _ => fail t.pos s!"expected Spec, Impl, Proof or Library before {describe t}"
+  let (_,x) ← ident
+  let of ← if ← eat ":" then (some ∘ Prod.snd) <$> ident else pure none
+  let via ← if ← eat "for" then (some ∘ Prod.snd) <$> ident else pure none
+  if (role == .impl || role == .proof) && of.isNone then
+    fail t.pos s!"{t.text} {x} must name the Spec it fills, as in '{t.text} {x} : Name'"
+  want "{"
+  return ⟨t.pos,role,x,of,via,← items⟩
+
+private partial def modules : P (List Module) := do
+  if (← peek).text == "" then return []
+  let m ← moduleP
+  return m :: (← modules)
+
+def parse (file src : String) : Err (List Module) := do
+  (·.1) <$> modules.run (← lex file src,0)
+
+def parseTerm (src : String) : Err Syn := do
+  let (e,ts,i) ← expr.run (← lex "input" src,0)
+  let t := ts[i]?.getD ts.back!
+  unless t.text == "" do fail t.pos s!"unexpected {describe t}"
+  return e
+
+end Surface

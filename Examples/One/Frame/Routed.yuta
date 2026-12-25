@@ -1,0 +1,35 @@
+Impl Routed : Frame {
+  data Routes { Start; Keep(Routes); Erase(Routes); Recurse(Routes); Skip(Routes); }
+  fn frame(fs) { place(routes(fs)) }
+  fn routes(fs: Fields): Routes {
+    match fs {
+      None => Start;
+      Then(r, Kept) => Keep(routes(r));
+      Then(r, Child) => Recurse(routes(r));
+      Then(r, Erased) => Erase(routes(r));
+      Then(r, ErasedChild) => Skip(routes(r));
+    }
+  }
+  fn place(r: Routes): Slots {
+    match r {
+      Start => Outer;
+      Keep(g) => Live(place(g));
+      Erase(g) => Dead(place(g));
+      Recurse(g) => Live(Dead(place(g)));
+      Skip(g) => Dead(Dead(place(g)));
+    }
+  }
+}
+Proof ByRouted : Frame for Routed {
+  law layout(fs) {
+    match fs {
+      None => refl;
+      Then(r, f) => match f {
+        Kept => rewrite layout(r); refl;
+        Child => rewrite layout(r); refl;
+        Erased => rewrite layout(r); refl;
+        ErasedChild => rewrite layout(r); refl;
+      };
+    }
+  }
+}

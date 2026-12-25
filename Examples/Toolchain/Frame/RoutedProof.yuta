@@ -1,0 +1,9 @@
+Proof ByRouted : Spec.Frame for Impl.Routed {
+  prove(layout,derive(inductionOn(fs,
+    arm(None,convert),
+    arm(Then(g,ih,f),splitOn(f,
+      arm(Kept,byEq(cong(z,Live(z),ih))),
+      arm(Child,byEq(cong(z,Live(Dead(z)),ih))),
+      arm(Erased,byEq(cong(z,Dead(z),ih))),
+      arm(ErasedChild,byEq(cong(z,Dead(Dead(z)),ih))))))));
+}

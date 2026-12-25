@@ -1,0 +1,23 @@
+Spec Frame {
+  inductive Field { Kept; Child; Erased; ErasedChild; }
+  inductive Fields(T) { None; Then(Fields(T),T); }
+  inductive Slots { Outer; Live(Slots); Dead(Slots); }
+  inductive Step { Place(Slots,Field); }
+  fn reuse frame(linear fs: Fields(Field)): Slots;
+}
+Impl Direct : Spec.Frame {
+  fn frame(fs) {
+    fold fs {
+      None => Outer;
+      Then(g,f) => place(Place(g,f));
+    }
+  }
+  fn reuse place(linear s: Step): Slots {
+    case s {
+      Place(g,Kept) => Live(g);
+      Place(g,Child) => Live(Dead(g));
+      Place(g,Erased) => Dead(g);
+      Place(g,ErasedChild) => Dead(Dead(g));
+    }
+  }
+}

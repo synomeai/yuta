@@ -1,0 +1,92 @@
+// Proof shapes: induction with other laws about the parts, induction over types
+// that refer to each other, predicates, hypotheses, witnesses.
+Library Laws {
+  data Nat { Zero; Suc(Nat); }
+  data Bit { No; Yes; }
+  data List[T] { Nil; Cons(T, List[T]); }
+  data Tree { Leaf(Nat); Fork(Trees); }
+  data Trees { Empty; Grow(Tree, Trees); }
+  data Le(a: Nat, b: Nat) {
+    Zeros(index n: Nat): Le(Zero, n);
+    Sucs(index m: Nat, index n: Nat, Le(m, n)): Le(Suc(m), Suc(n));
+  }
+
+  fn append[T](a: List[T], b: List[T]): List[T] {
+    match a { Nil => b; Cons(x, r) => Cons(x, append(r, b)); }
+  }
+  fn reverse[T](a: List[T]): List[T] {
+    match a { Nil => Nil; Cons(x, r) => append(reverse(r), Cons(x, Nil)); }
+  }
+  fn map[T, U](f: T -> U, a: List[T]): List[U] {
+    match a { Nil => Nil; Cons(x, r) => Cons(f(x), map(f, r)); }
+  }
+  law append_nil[T](a: List[T]): append(a, Nil) == a {
+    match a { Nil => refl; Cons(x, r) => rewrite append_nil(r); refl; }
+  }
+  law append_assoc[T](a: List[T], index b: List[T], index c: List[T]):
+      append(append(a, b), c) == append(a, append(b, c)) {
+    match a { Nil => refl; Cons(x, r) => rewrite append_assoc(r, b, c); refl; }
+  }
+  // The law about append is used at reverse(r), so r itself is needed.
+  law reverse_append[T](a: List[T], b: List[T]):
+      reverse(append(a, b)) == append(reverse(b), reverse(a)) {
+    match a {
+      Nil => rewrite append_nil(reverse(b)); refl;
+      Cons(x, r) =>
+        rewrite reverse_append(r, b);
+        rewrite append_assoc(reverse(b), reverse(r), Cons(x, Nil));
+        refl;
+    }
+  }
+  law reverse_twice[T](a: List[T]): reverse(reverse(a)) == a {
+    match a {
+      Nil => refl;
+      Cons(x, r) =>
+        rewrite reverse_append(reverse(r), Cons(x, Nil));
+        rewrite reverse_twice(r);
+        refl;
+    }
+  }
+  law for_nat(a: List[Nat]): reverse(reverse(a)) == a { reverse_twice(a) }
+
+  fn not(b: Bit): Bit { match b { No => Yes; Yes => No; } }
+  fn even(n: Nat): Bit { match n { Zero => Yes; Suc(m) => odd(m); } }
+  fn odd(n: Nat): Bit { match n { Zero => No; Suc(m) => even(m); } }
+  law not_even(n: Nat): not(even(n)) == odd(n) {
+    match n { Zero => refl; Suc(m) => not_odd(m); }
+  }
+  law not_odd(n: Nat): not(odd(n)) == even(n) {
+    match n { Zero => refl; Suc(m) => not_even(m); }
+  }
+
+  fn flip(t: Tree): Tree { match t { Leaf(n) => Leaf(n); Fork(ts) => Fork(flips(ts)); } }
+  fn flips(ts: Trees): Trees { match ts { Empty => Empty; Grow(t, r) => Grow(flip(t), flips(r)); } }
+  fn count(t: Tree): Nat { match t { Leaf(n) => Suc(Zero); Fork(ts) => counts(ts); } }
+  fn counts(ts: Trees): Nat { match ts { Empty => Zero; Grow(t, r) => add(count(t), counts(r)); } }
+  fn add(a: Nat, b: Nat): Nat { match a { Zero => b; Suc(m) => Suc(add(m, b)); } }
+  law flip_count(t: Tree): count(flip(t)) == count(t) {
+    match t { Leaf(n) => refl; Fork(ts) => flips_count(ts); }
+  }
+  law flips_count(ts: Trees): counts(flips(ts)) == counts(ts) {
+    match ts {
+      Empty => refl;
+      Grow(t, r) => rewrite flip_count(t); rewrite flips_count(r); refl;
+    }
+  }
+
+  law le_refl(n: Nat): Le(n, n) {
+    match n { Zero => Zeros(Zero); Suc(m) => Sucs(m, m, le_refl(m)); }
+  }
+  law le_suc(index a: Nat, index b: Nat, h: Le(a, b)): Le(a, Suc(b)) {
+    match h { Zeros(n) => Zeros(Suc(n)); Sucs(m, n, k) => Sucs(m, Suc(n), le_suc(m, n, k)); }
+  }
+  law same_map[T, U](index f: T -> U, index g: T -> U, h: (x: T) -> f(x) == g(x), a: List[T]):
+      map(f, a) == map(g, a) {
+    match a {
+      Nil => refl;
+      Cons(x, r) => rewrite h(x); rewrite same_map(f, g, h, r); refl;
+    }
+  }
+  law halves(n: Nat): (m: Nat, add(Zero, m) == n) { (n, refl) }
+  law use_pair(n: Nat): (add(Zero, n) == n, even(Zero) == Yes) { (refl, refl) }
+}

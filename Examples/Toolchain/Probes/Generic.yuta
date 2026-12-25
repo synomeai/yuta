@@ -1,0 +1,7 @@
+Spec Try {
+  inductive Letter { A; B; }
+  inductive Word(T) { End; Next(Word(T),T); }
+  inductive Result(T) { Ok(T); Bad; }
+  fn reuse read(linear w: Word(Letter)): Result(Word(Letter));
+}
+Impl I : Spec.Try { fn read(w) { Ok(w) } }

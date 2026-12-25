@@ -1,0 +1,6 @@
+Spec Join {
+  inductive List { Nil; X(List); Y(List); }
+  inductive Pair { Two(List,List); }
+  fn reuse join(linear p: Pair): List;
+}
+Impl I : Spec.Join { fn join(p) { fold p { Two(Nil,b) => b; Two(X(a),b) => X(join(Two(a,b))); Two(Y(a),b) => Y(join(Two(a,b))); } } }

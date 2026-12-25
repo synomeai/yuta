@@ -1,0 +1,30 @@
+// A compiler for sums and its correctness, for every later program and stack.
+Library Compiler {
+  data Num { Zed; Suc(Num); }
+  data Term { Lit(Num); Add(Term, Term); }
+  data Code { Halt; Push(Num, Code); Sum(Code); }
+  data Stack { Bottom; Top(Num, Stack); }
+
+  fn add(a: Num, b: Num): Num { match b { Zed => a; Suc(k) => Suc(add(a, k)); } }
+  fn value(t: Term): Num { match t { Lit(n) => n; Add(a, b) => add(value(a), value(b)); } }
+  fn compile(t: Term, k: Code): Code {
+    match t { Lit(n) => Push(n, k); Add(a, b) => compile(a, compile(b, Sum(k))); }
+  }
+  fn plus(s: Stack): Stack {
+    match s { Top(b, Top(a, r)) => Top(add(a, b), r); _ => Bottom; }
+  }
+  fn exec(c: Code, s: Stack): Stack {
+    match c { Halt => s; Push(n, k) => exec(k, Top(n, s)); Sum(k) => exec(k, plus(s)); }
+  }
+
+  law correct(t: Term, index k: Code, index s: Stack):
+      exec(compile(t, k), s) == exec(k, Top(value(t), s)) {
+    match t {
+      Lit(n) => refl;
+      Add(a, b) =>
+        rewrite correct(a, compile(b, Sum(k)), s);
+        rewrite correct(b, Sum(k), Top(value(a), s));
+        refl;
+    }
+  }
+}

@@ -1,0 +1,14 @@
+// A queue whose state is known by name only.
+Spec Queue {
+  data Page { A; B; C; }
+  data Rest { End; Held(Rest, Page); }
+  data View { Empty(Rest); Front(Page, Rest); }
+
+  type State;
+  fn start: State;
+  fn put(s: State, x: Page): State;
+  fn close(s: State): Rest;
+
+  law starts: close(start) == End;
+  law puts(once s: State, index x: Page): close(put(s, x)) == Held(close(s), x);
+}

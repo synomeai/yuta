@@ -1,0 +1,34 @@
+Spec Frame {
+  inductive Field { Kept; Child; Erased; ErasedChild; }
+  inductive Fields(T) { None; Then(Fields(T),T); }
+  inductive Slots { Outer; Live(Slots); Dead(Slots); }
+  inductive Routes { Start; Keep(Routes); Erase(Routes); Recurse(Routes); Skip(Routes); }
+  inductive Step { Route(Routes,Field); }
+  fn reuse frame(linear fs: Fields(Field)): Slots;
+}
+Impl Routed : Spec.Frame {
+  fn frame(fs) { layout(routes(fs)) }
+  fn reuse routes(linear fs: Fields(Field)): Routes {
+    fold fs {
+      None => Start;
+      Then(r,f) => route(Route(r,f));
+    }
+  }
+  fn reuse route(linear s: Step): Routes {
+    case s {
+      Route(r,Kept) => Keep(r);
+      Route(r,Child) => Recurse(r);
+      Route(r,Erased) => Erase(r);
+      Route(r,ErasedChild) => Skip(r);
+    }
+  }
+  fn reuse layout(linear r: Routes): Slots {
+    fold r {
+      Start => Outer;
+      Keep(g) => Live(g);
+      Erase(g) => Dead(g);
+      Recurse(g) => Live(Dead(g));
+      Skip(g) => Dead(Dead(g));
+    }
+  }
+}

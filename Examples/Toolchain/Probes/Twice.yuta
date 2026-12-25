@@ -1,0 +1,6 @@
+Spec Dup {
+  inductive Term { Unit; Up(Term); }
+  inductive Pair { Two(Term,Term); }
+  fn reuse dup(linear p: Term): Pair;
+}
+Impl I : Spec.Dup { fn dup(p) { Two(p,p) } }

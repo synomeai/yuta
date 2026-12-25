@@ -1,0 +1,14 @@
+// Resources: a cell is used exactly once, its page any number of times.
+Library Desk {
+  data Page { Blank; Ink; }
+  type Cell { Cell(Page); }
+  type Slots { Empty; Full(Cell, Slots); }
+
+  fn write(c: Cell, p: Page): Cell { match c { Cell(old) => Cell(p); } }
+  fn read(c: Cell): (Page, Cell) { match c { Cell(p) => (p, Cell(p)); } }
+  fn clear(s: Slots): Slots {
+    match s { Empty => Empty; Full(c, r) => Full(write(c, Blank), clear(r)); }
+  }
+  fn copy(c: Cell): Cell { let (p, d) = read(c); write(d, p) }
+  law copied(once c: Cell): copy(c) == c { match c { Cell(p) => refl; } }
+}

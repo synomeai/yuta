@@ -1,0 +1,20 @@
+// Where the generated code finds each field of a matched constructor.
+Spec Frame {
+  data Field { Kept; Child; Erased; ErasedChild; }
+  data Fields { None; Then(Fields, Field); }
+  data Slots { Outer; Live(Slots); Dead(Slots); }
+
+  fn frame(fs: Fields): Slots;
+
+  // The same scope in two steps: the original of a child, then its binder.
+  fn original(g: Slots, f: Field): Slots {
+    match f { Child => Dead(g); ErasedChild => Dead(g); _ => g; }
+  }
+  fn binder(g: Slots, f: Field): Slots {
+    match f { Kept => Live(g); Child => Live(g); _ => Dead(g); }
+  }
+  fn scope(fs: Fields): Slots {
+    match fs { None => Outer; Then(r, f) => binder(original(scope(r), f), f); }
+  }
+  law layout(fs: Fields): frame(fs) == scope(fs);
+}

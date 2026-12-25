@@ -1,0 +1,17 @@
+// The oldest page is kept apart from the later ones.
+Impl Tagged : Queue {
+  type State { Idle; Busy(Page, Rest); }
+  fn start { Idle }
+  fn put(s, x) {
+    match s { Idle => Busy(x, End); Busy(o, later) => Busy(o, Held(later, x)); }
+  }
+  fn close(s) { match s { Idle => End; Busy(o, later) => under(o, later); } }
+  // Put a page below every later one.
+  fn under(o: Page, later: Rest): Rest {
+    match later { End => Held(End, o); Held(r, x) => Held(under(o, r), x); }
+  }
+}
+Proof ByTagged : Queue for Tagged {
+  law starts { refl }
+  law puts(s, x) { match s { Idle => refl; Busy(o, later) => refl; } }
+}

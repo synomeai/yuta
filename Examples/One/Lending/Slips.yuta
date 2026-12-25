@@ -1,0 +1,90 @@
+// Keep one pile of slips, the newest on top, and search it for a book.
+Impl Slips : Lending {
+  data Slips { End; Slip(Slips, Book, Member); }
+  data Found { Absent; Found(Member); }
+
+  fn run(p) { let (s, h) = work(p); Closing(holder(find(s, Novel)), holder(find(s, Atlas)), h) }
+  fn work(p: Script): (Slips, Log) {
+    match p {
+      Open => (End, Nil);
+      Lend(q, b, m) => borrow(work(q), b, m);
+      Return(q, b) => restore(work(q), b);
+    }
+  }
+  fn borrow(c: (Slips, Log), b: Book, m: Member): (Slips, Log) {
+    let (s, h) = c;
+    match find(s, b) { Absent => (Slip(s, b, m), Lent(h)); Found(k) => (s, Busy(h, m)); }
+  }
+  fn restore(c: (Slips, Log), b: Book): (Slips, Log) {
+    let (s, h) = c;
+    match find(s, b) { Absent => (s, Missing(h)); Found(k) => (tear(s, b), Back(h, k)); }
+  }
+  fn find(s: Slips, b: Book): Found {
+    match s { End => Absent; Slip(r, c, m) => pick(b, c, Found(m), find(r, b)); }
+  }
+  // Take every slip of a book out of the pile.
+  fn tear(s: Slips, b: Book): Slips {
+    match s { End => End; Slip(r, c, m) => keep(b, c, tear(r, b), m); }
+  }
+  fn keep(b: Book, c: Book, r: Slips, m: Member): Slips {
+    match (b, c) { (Novel, Novel) => r; (Atlas, Atlas) => r; _ => Slip(r, c, m); }
+  }
+  fn pick(b: Book, c: Book, same: Found, other: Found): Found {
+    match (b, c) { (Novel, Novel) => same; (Atlas, Atlas) => same; _ => other; }
+  }
+  fn holder(f: Found): Slot { match f { Absent => Free; Found(m) => Held(m); } }
+}
+Proof BySlips : Lending for Slips {
+  use Promise;
+
+  // Tearing out one book removes it and leaves the other alone.
+  law torn_novel(s: Slips): (find(tear(s, Novel), Novel) == Absent, find(tear(s, Novel), Atlas) == find(s, Atlas)) {
+    match s {
+      End => (refl, refl);
+      Slip(r, Novel, m) => torn_novel(r);
+      Slip(r, Atlas, m) => let (gone, kept) = torn_novel(r); (gone, refl);
+    }
+  }
+  law torn_atlas(s: Slips): (find(tear(s, Atlas), Atlas) == Absent, find(tear(s, Atlas), Novel) == find(s, Novel)) {
+    match s {
+      End => (refl, refl);
+      Slip(r, Atlas, m) => torn_atlas(r);
+      Slip(r, Novel, m) => let (gone, kept) = torn_atlas(r); (gone, refl);
+    }
+  }
+  fn report(c: (Slips, Log)): Report {
+    let (s, h) = c;
+    Closing(holder(find(s, Novel)), holder(find(s, Atlas)), h)
+  }
+  law borrowed(c: (Slips, Log), b: Book, m: Member): report(borrow(c, b, m)) == lend(report(c), b, m) {
+    let (s, h) = c;
+    match b {
+      Novel => match find(s, Novel) as e { Absent => refl; Found(k) => rewrite e; refl; };
+      Atlas => match find(s, Atlas) as e { Absent => refl; Found(k) => rewrite e; refl; };
+    }
+  }
+  law restored(c: (Slips, Log), b: Book): report(restore(c, b)) == give_back(report(c), b) {
+    let (s, h) = c;
+    match b {
+      Novel => match find(s, Novel) as e {
+        Absent => rewrite e; refl;
+        Found(k) => let (gone, kept) = torn_novel(s); rewrite gone; rewrite kept; refl;
+      };
+      Atlas => match find(s, Atlas) as e {
+        Absent => rewrite e; refl;
+        Found(k) => let (gone, kept) = torn_atlas(s); rewrite gone; rewrite kept; refl;
+      };
+    }
+  }
+  law history(p) {
+    match p {
+      Open => refl;
+      Lend(q, b, m) => rewrite borrowed(work(q), b, m); rewrite history(q); refl;
+      Return(q, b) => rewrite restored(work(q), b); rewrite history(q); refl;
+    }
+  }
+  law until_returned(p, m, w, n) {
+    rewrite history(Lend(after(Lend(p, Novel, m), w), Novel, n));
+    refused(p, m, w, n)
+  }
+}

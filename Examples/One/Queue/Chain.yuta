@@ -1,0 +1,10 @@
+Impl Chain : Queue {
+  type State { Chain(Rest); }
+  fn start { Chain(End) }
+  fn put(s, x) { match s { Chain(r) => Chain(Held(r, x)); } }
+  fn close(s) { match s { Chain(r) => r; } }
+}
+Proof ByChain : Queue for Chain {
+  law starts { refl }
+  law puts(s, x) { match s { Chain(r) => refl; } }
+}

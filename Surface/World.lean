@@ -1,0 +1,275 @@
+import Surface.Parse
+import research.UK2.Request
+import research.UK2.Normalization
+
+/-! Names in scope and the kernel declarations made so far. Everything here
+produces kernel terms; nothing here decides whether a term is accepted. -/
+namespace Surface
+open UK2 UK2.Expr
+open YutaUsage (Mode Calls)
+
+def reuse : Mode := .pass .reuse
+
+/-- The part after the module name. -/
+def short (key : String) : String := (key.splitOn ".").getLast!
+
+partial def TRef.show (full : Bool) : TRef → String
+  | .mk k [] => if full then k else short k
+  | .mk k as => (if full then k else short k) ++ "[" ++ ", ".intercalate (as.map (TRef.show full)) ++ "]"
+
+/-- Types that refer to each other share one kernel family, told apart by a
+leading sort index. -/
+structure Inst where
+  ref : TRef
+  owner : String
+  family : String
+  sort : List Expr := []
+  info : Bool
+  /-- Constructor names with their kernel tags. -/
+  ctors : List (String × Nat)
+  /-- No constructors are known, because the hole was not filled. -/
+  opaque_ : Bool := false
+  deriving Inhabited
+
+structure FnInfo where
+  key : String
+  names : List String
+  law : Bool
+  ty : Expr
+  /-- A resource without parameters is made afresh at each mention, so the
+  kernel sees a function of nothing. -/
+  thunk : Bool := false
+  deriving Inhabited
+
+inductive State where
+  | pending | busy | done (f : FnInfo)
+  deriving Inhabited
+
+/-- One declared function name. `scope` lists the modules it may see. -/
+structure FnEntry where
+  decl : FnDecl
+  scope : List String
+  tps : List (String × TRef) := []
+  state : State := .pending
+  deriving Inhabited
+
+/-- A known function as conversion sees it. `small` lists, for each parameter,
+the constants worth trying when a call has simplified past recognition. -/
+structure Shape where
+  key : String
+  arity : Nat
+  body : Expr
+  small : List (List Expr) := []
+  deriving Inhabited
+
+structure World where
+  env : Env := {}
+  types : List (String × DataDecl × List String) := []
+  insts : List Inst := []
+  fns : List (String × FnEntry) := []
+  /-- Which module fills the holes of a given module. -/
+  fillers : List (String × String) := []
+  /-- Whether a missing filler leaves an unknown instead of an error. -/
+  assume : Bool := false
+  /-- Bodies used by conversion, with earlier functions expanded. -/
+  defs : List (String × Expr) := []
+  /-- Normal bodies under their parameters, used only to print terms. -/
+  shapes : List Shape := []
+  equalities : List (Expr × String) := []
+  /-- When printing for these modules, types they cannot open stay closed. -/
+  readers : Option (List String) := none
+  /-- Set when a branch uses a recursive part itself, not only its result. -/
+  needPart : Bool := false
+  deriving Inhabited
+
+abbrev M := StateT World Err
+
+def failAt (p : Pos) (msg : String) : M α := throw s!"{p.show}: {msg}"
+
+def normal (t : Expr) : M Expr := norm 512 t
+
+def full (t : Expr) : M Expr := return expand (← get).defs t
+
+def isEq (k : String) : Bool := k.startsWith "="
+
+/-- Remove `n` unused binders below `cut`. -/
+def lower (n cut : Nat) : Expr → Expr := mapVars (fun d i => .var (i-n+d)) cut
+
+def anyVar (p : Nat → Bool) (t : Expr) : Bool :=
+  mapVars (fun d i => if p i then .univ 0 else .var (i+d)) 0 t != t
+
+def uses (i : Nat) : Expr → Bool := anyVar (· == i)
+
+/-- Replace every occurrence of `x`, including under binders. -/
+partial def replace (x y : Expr) (d : Nat) (e : Expr) : Expr :=
+  if e == lift d x then lift d y else
+  let go := replace x y d
+  let under := replace x y (d+1)
+  match e with
+  | .pi k b a t => .pi k b (go a) (under t)
+  | .lam k b a t => .lam k b (go a) (under t)
+  | .sigma b c a t => .sigma b c (go a) (under t)
+  | .app f v => .app (go f) (go v)
+  | .pack a u v => .pack (go a) (go u) (go v)
+  | .split v m b => .split (go v) (under m) (replace x y (d+2) b)
+  | .fam i vs => .fam i (vs.map go)
+  | .intro i j vs => .intro i j (vs.map go)
+  | .elim i r m bs v => .elim i r (go m) (bs.map go) (go v)
+  | t => t
+
+partial def namesFamily (k : String) : Expr → Bool
+  | .fam i xs | .intro i _ xs => i == k || xs.any (namesFamily k)
+  | .pi _ _ a t | .lam _ _ a t | .sigma _ _ a t | .app a t => namesFamily k a || namesFamily k t
+  | .pack a t u | .split a t u => [a,t,u].any (namesFamily k)
+  | .elim i _ m bs x => i == k || (m::x::bs).any (namesFamily k)
+  | _ => false
+
+/-- `t` as a function of `x`, under one new binder. -/
+def abstractAt (x t : Expr) : Expr := replace (lift 1 x) (.var 0) 0 (lift 1 t)
+
+def pairUp (xs : List α) (ys : List β) : Option (List (α × β)) :=
+  if xs.length == ys.length then some (xs.zip ys) else none
+
+/-! Printing. A stuck call is stored as its unfolded body, so messages match
+subterms against the known bodies to recover the source name. -/
+partial def matchShape (n : Nat) (d : Nat) (pat t : Expr) (acc : List (Nat × Expr)) :
+    Option (List (Nat × Expr)) := do
+  let many := fun (ps ts : List Expr) acc => do
+    (← pairUp ps ts).foldlM (fun acc (p,t) => matchShape n d p t acc) acc
+  match pat,t with
+  | .var i,_ =>
+    if i < d then guard (t == .var i); return acc
+    guard (i-d < n)
+    guard (!anyVar (· < d) t)
+    let v := lower d 0 t
+    match acc.lookup (i-d) with
+    | some u => guard (u == v); return acc
+    | none => return (i-d,v)::acc
+  | .univ i,.univ j => guard (i == j); return acc
+  | .global i,.global j => guard (i == j); return acc
+  | .pi _ b a t,.pi _ c x y | .lam _ b a t,.lam _ c x y =>
+    guard (b == c); matchShape n (d+1) t y (← matchShape n d a x acc)
+  | .sigma b c a t,.sigma e f x y =>
+    guard (b == e && c == f); matchShape n (d+1) t y (← matchShape n d a x acc)
+  | .app a t,.app x y => many [a,t] [x,y] acc
+  | .pack a b c,.pack x y z => many [a,b,c] [x,y,z] acc
+  | .split a m b,.split x k y =>
+    matchShape n (d+2) b y (← matchShape n (d+1) m k (← matchShape n d a x acc))
+  | .fam i xs,.fam j ys => guard (i == j); many xs ys acc
+  | .intro i a xs,.intro j b ys => guard (i == j && a == b); many xs ys acc
+  | .elim i p m bs x,.elim j q k cs y => guard (i == j && p == q); many (m::x::bs) (k::y::cs) acc
+  | _,_ => none
+
+/-- Recover the arguments that turn a known body into `t`. -/
+def Shape.solve (f : Shape) (t : Expr) : Option (List Expr) := do
+  let direct := do
+    let found ← matchShape f.arity 0 f.body t []
+    (List.range f.arity).reverse.mapM fun i => found.lookup i
+  if direct.isSome then return ← direct
+  let (.elim i p _ _ (.var x),.elim j q _ _ y) := (f.body,t) | none
+  guard (i == j && p == q && x < f.arity && f.arity ≤ 4)
+  let choices := f.small.zipIdx.map fun (xs,k) => if f.arity-1-k == x then [y] else xs
+  let rows := choices.foldr (fun xs acc => xs.flatMap fun x => acc.map (x :: ·)) [[]]
+  rows.find? fun xs => match norm 512 (subst xs.reverse f.body) with
+    | .ok u => u == t
+    | .error _ => false
+
+def World.instOf (w : World) (k : String) (ix : List Expr) : Option Inst :=
+  w.insts.find? fun i => i.family == k && i.sort.isPrefixOf ix
+
+def World.ctorName (w : World) (k : String) (j : Nat) : String :=
+  ((w.insts.filter (·.family == k)).findSome? fun i =>
+    (i.ctors.find? (·.2 == j)).map Prod.fst).getD s!"{k}#{j}"
+
+private def args (xs : List String) := if xs.isEmpty then "" else "(" ++ ", ".intercalate xs ++ ")"
+
+partial def World.print (w : World) (names : List String) (t : Expr) : String :=
+  let go := w.print names
+  let fresh := s!"x{names.length}"
+  let under := w.print (fresh::names)
+  match t with
+  | .var i => names[i]?.getD s!"#{i}"
+  | .univ _ => "Type"
+  | .global k => short k
+  | .fam k xs =>
+    if isEq k then
+      match xs.reverse with
+      | b::a::_ => s!"{go a} == {go b}"
+      | _ => k
+    else match w.instOf k xs with
+      | some i => i.ref.show false ++ args ((xs.drop i.sort.length).map go)
+      | none => k
+  | .intro k j xs =>
+    if isEq k then "refl" else
+    let owner := w.insts.find? fun i => i.family == k && i.ctors.any (·.2 == j)
+    match w.readers,owner with
+    | some mods,some i => if mods.contains i.owner then w.ctorName k j ++ args (xs.map go) else s!"<{short i.ref.key}>"
+    | _,_ => w.ctorName k j ++ args (xs.map go)
+  | _ =>
+    let folded := w.shapes.findSome? fun f => do
+      return short f.key ++ args ((← f.solve t).map go)
+    folded.getD <| match t with
+      | .pi _ _ a b => s!"({fresh}: {go a}) -> {under b}"
+      | .sigma _ _ a b => s!"({fresh}: {go a}, {under b})"
+      | .lam _ _ _ b => s!"fn({fresh}) " ++ "{ " ++ under b ++ " }"
+      | .app .. =>
+        let rec spine : Expr → List Expr → Expr × List Expr
+          | .app f x,xs => spine f (x::xs)
+          | f,xs => (f,xs)
+        let (f,xs) := spine t []
+        go f ++ args ((xs.filter fun x => !(x matches .intro "nothing" ..)).map go)
+      | .pack _ x y => s!"({go x}, {go y})"
+      | .split x _ _ => s!"(open {go x})"
+      | .elim _ _ _ _ x => s!"(match {go x} ...)"
+      | _ => "?"
+
+/-! Local scope. Variables are kernel terms, so a matched variable can be
+replaced by the constructor it turned out to be. -/
+structure RecSite where
+  fn : String
+  /-- Position of the argument that gets smaller. -/
+  at_ : Nat
+  arity : Nat
+  /-- Positions that the recursive result still takes. -/
+  open_ : List Nat
+  part : Expr
+  result : Expr
+  deriving Inhabited
+
+structure Scope where
+  mods : List String
+  tps : List (String × TRef) := []
+  ctx : Ctx := []
+  names : List String := []
+  vars : List (String × Expr) := []
+  sites : List RecSite := []
+  /-- False inside types and index arguments, where nothing is consumed. -/
+  live : Bool := true
+  law : Bool := false
+  deriving Inhabited
+
+def Scope.mapTerms (s : Scope) (f : Expr → Expr) : Scope :=
+  {s with
+    vars := s.vars.map fun (x,t) => (x,f t)
+    sites := s.sites.map fun r => {r with part := f r.part, result := f r.result}}
+
+/-- Enter binders, newest first, without naming them. -/
+def Scope.enter (s : Scope) (bs : Ctx) (names : List String) : Scope :=
+  {s.mapTerms (lift bs.length) with ctx := bs ++ s.ctx, names := names ++ s.names}
+
+def Scope.push (s : Scope) (b : Binder) (x : String) : Scope :=
+  let t := s.enter [b] [if x == "" || x == "_" then s!"x{s.ctx.length}" else x]
+  if x == "" || x == "_" then t else {t with vars := (x,.var 0)::t.vars}
+
+def Scope.still (s : Scope) : Scope := {s with live := false}
+
+def pretty (s : Scope) (t : Expr) : M String := do
+  let w ← get
+  return w.print s.names (((norm 512 t).toOption).getD t)
+
+def typeOf (s : Scope) (t : Expr) : M Expr := do
+  if let .var i := t then
+    if let some b := s.ctx[i]? then return ← normal (lift (i+1) b.ty)
+  normal (← infer (← get).env 512 false s.ctx (← full t)).ty
+
+end Surface

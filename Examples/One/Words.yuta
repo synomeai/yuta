@@ -1,0 +1,43 @@
+// The shapes a language processor needs, in one language.
+Library Words {
+  data Letter { A; B; }
+  data Word { End; Next(Word, Letter); }
+  data Token { Open; Close; Name(Word); }
+  data List[T] { Nil; Cons(T, List[T]); }
+  data Result[T] { Ok(T); Bad; }
+  data Two { Two(Word, Word); }
+  data Node { Call(Letter, Nodes); }
+  data Nodes { None; More(Node, Nodes); }
+
+  fn join(a: List[Token], b: List[Token]): List[Token] {
+    match a {
+      Nil => b;
+      Cons(t, r) => Cons(t, join(r, b));
+    }
+  }
+  fn skip(x: Word, y: Word): Word { y }
+  fn twice(w: Word): (Word, Word) { (w, w) }
+  fn double(w: Word): Two { Two(w, w) }
+  fn name(t: Token): Result[Word] {
+    match t { Name(w) => Ok(w); _ => Bad; }
+  }
+  fn rev(a: List[Token], done: List[Token]): List[Token] {
+    match a {
+      Nil => done;
+      Cons(t, r) => rev(r, Cons(t, done));
+    }
+  }
+  fn swap(n: Node): Node { match n { Call(x, ns) => Call(flip(x), swaps(ns)); } }
+  fn swaps(ns: Nodes): Nodes {
+    match ns { None => None; More(n, r) => More(swap(n), swaps(r)); }
+  }
+  fn flip(x: Letter): Letter { match x { A => B; B => A; } }
+  // Uses the rest of the list beside the recursive result.
+  fn tails(a: List[Token]): List[List[Token]] {
+    match a { Nil => Cons(Nil, Nil); Cons(t, r) => Cons(r, tails(r)); }
+  }
+
+  law join_nil(a: List[Token]): join(a, Nil) == a {
+    match a { Nil => refl; Cons(t, r) => rewrite join_nil(r); refl; }
+  }
+}

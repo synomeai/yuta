@@ -1,0 +1,56 @@
+// Keep one slot for each book, as the Spec does.
+Impl Slots : Lending {
+  fn run(p) {
+    match p {
+      Open => Closing(Free, Free, Nil);
+      Lend(q, b, m) => borrow(b, run(q), m);
+      Return(q, b) => restore(b, run(q));
+    }
+  }
+  fn borrow(b: Book, r: Report, m: Member): Report {
+    match r {
+      Closing(x, y, h) => match b {
+        Novel => match x { Free => Closing(Held(m), y, Lent(h)); Held(k) => Closing(x, y, Busy(h, m)); };
+        Atlas => match y { Free => Closing(x, Held(m), Lent(h)); Held(k) => Closing(x, y, Busy(h, m)); };
+      };
+    }
+  }
+  fn restore(b: Book, r: Report): Report {
+    match r {
+      Closing(x, y, h) => match b {
+        Novel => match x { Free => Closing(x, y, Missing(h)); Held(k) => Closing(Free, y, Back(h, k)); };
+        Atlas => match y { Free => Closing(x, y, Missing(h)); Held(k) => Closing(x, Free, Back(h, k)); };
+      };
+    }
+  }
+}
+Proof BySlots : Lending for Slots {
+  use Promise;
+  law borrowed(r: Report, b: Book, m: Member): borrow(b, r, m) == lend(r, b, m) {
+    match (b, r) {
+      (Novel, Closing(Free, y, h)) => refl;
+      (Novel, Closing(Held(k), y, h)) => refl;
+      (Atlas, Closing(x, Free, h)) => refl;
+      (Atlas, Closing(x, Held(k), h)) => refl;
+    }
+  }
+  law restored(r: Report, b: Book): restore(b, r) == give_back(r, b) {
+    match (b, r) {
+      (Novel, Closing(Free, y, h)) => refl;
+      (Novel, Closing(Held(k), y, h)) => refl;
+      (Atlas, Closing(x, Free, h)) => refl;
+      (Atlas, Closing(x, Held(k), h)) => refl;
+    }
+  }
+  law history(p) {
+    match p {
+      Open => refl;
+      Lend(q, b, m) => rewrite history(q); borrowed(desk(q), b, m);
+      Return(q, b) => rewrite history(q); restored(desk(q), b);
+    }
+  }
+  law until_returned(p, m, w, n) {
+    rewrite history(Lend(after(Lend(p, Novel, m), w), Novel, n));
+    refused(p, m, w, n)
+  }
+}
