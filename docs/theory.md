@@ -115,6 +115,7 @@ K2、K7、K10 は旧核より前の試作である。`K10/Main.lean` は `yuta-o
 | 空環境から正しく拡張したことと、固定上限なしの閉じた監査が成功することは同値 | `M1.Total.audit_iff`、`Built.valid` | 証明済み。ValidEnv だけでは定義内部の共有条件が不足する |
 | 新しい監査を含む受理と Built ∧ Admits が同値 | `M1.Total.accepts_admits`、`checkIn_iff` | 証明済み。[N5](m1-audit.md) では監査の固定上限も不要。CLI は従来の経路 |
 | 型と使用量の同時導出は Judges ∧ Allow と同値。受理からの有限簡約で型・予算・Within が保存される | `M1.Total.unified_iff`、`acceptedReduction` | [N6](m1-unified.md) で証明済み。簡約後の再受理は未証明 |
+| 資源の全分岐試験を保存することと Within は同値。有限簡約で同じ要求に再受理される | `M1.Total.within_iff_clients`、`readmission` | [N7](m1-preservation.md)。再受理は変数・宇宙・Π・Σ型・ラムダ・適用の範囲 |
 
 UK-H17 で以前の推論512段、型の比較96段の制限が緩和された。推論の固定上限の反例は、比較に使う `UK2.compute` の停止性とは独立である。`UK2.compute` は、検査に通った項では、十分な上限で必ず結果を返す(`UK3.checkedComputes`)。新検査器は研究用で、本番の受理から統合判断への含意は未証明。[燃料なしの型判定](m1-fuel-free.md)、[統合判断と検査器](m1-admission.md)
 
