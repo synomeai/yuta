@@ -203,45 +203,30 @@ def Fine (n : Nat) (I : Rel) (f : Family) (ps xs : List Expr) : Prop :=
 
 /-- The index and field types, once the parameters are `ps`. -/
 def Frame (n : Nat) (I : Rel) (key : String) (f : Family) (ps : List Expr) : Prop :=
-  TelOK I ps.reverse ((f.indices.drop n).map Binder.index) ∧
+  ps.length = n ∧ TelOK I ps.reverse ((f.indices.drop n).map Binder.index) ∧
   ∀ row ∈ f.rows, RowOK I (Data n I key f) (Fine n I f ps) row.result ps.reverse (row.fields.drop n)
 
+/-- `ps` need not be the parameters that are written: they join with them. -/
 def Shape (n : Nat) (I : Rel) (key : String) (f : Family) (xs : List Expr) : Prop :=
-  Frame n I key f (xs.take n) ∧ Args I (xs.take n).reverse ((f.indices.drop n).map Binder.index) (xs.drop n)
+  ∃ ps, Frame n I key f ps ∧ Fine n I f ps xs
 
 section
 variable {n : Nat} {I J : Rel} {key : String} {f : Family}
 
-theorem TelOK.move (T : Tame I) {bs seen past} (h : TelOK I seen bs) (p : Meet seen past) : TelOK I past bs := by
-  induction bs generalizing seen past with
-  | nil => trivial
-  | cons b bs ih =>
-    obtain ⟨⟨Q,q⟩,t⟩ := h
-    exact ⟨⟨Q,T.join q (p.inst _)⟩,fun Q x q hx => ih (t Q x (T.join q (p.inst _).symm) hx) (.cons (.refl _) p)⟩
-
 theorem Fine.move (T : Tame I) {ps qs xs ys} (h : Fine n I f ps xs) (p : Meet ps qs) (q : Pars xs ys) : Fine n I f qs ys :=
   ⟨((Pars.meet q).symm.take n).trans (h.1.trans p),Args.join T h.2 p.reverse (Pars.takes q n).2⟩
 
-theorem RowOK.par (T : Tame I) {ps qs res fs seen past} (m : Meet ps qs)
-    (h : RowOK I (Data n I key f) (Fine n I f ps) res seen fs) (p : Pars seen past) :
-    RowOK I (Data n I key f) (Fine n I f qs) res past fs := by
-  induction fs generalizing seen past with
-  | nil => exact Fine.move T h m (p.mapSubst _)
-  | cons x fs ih =>
-    cases x with
-    | stored b =>
-      obtain ⟨⟨Q,q⟩,t⟩ := h
-      have j := (Pars.meet p).inst b.ty
-      exact ⟨⟨Q,T.join q j⟩,fun Q x q hx => ih (t Q x (T.join q j.symm) hx) (.cons (.same _) p)⟩
-    | child c ix =>
-      refine ⟨Fine.move T h.1 m (p.mapSubst _),fun x hx => ih (h.2 x ?_) (.cons (.same _) p)⟩
-      rw [dataStable ((Pars.meet p).insts _)]; exact hx
-
-theorem Frame.par (T : Tame I) {ps qs} (h : Frame n I key f ps) (p : Pars ps qs) : Frame n I key f qs :=
-  ⟨TelOK.move T h.1 (Pars.meet p).reverse,fun row m => RowOK.par T (Pars.meet p) (h.2 row m) p.reverse⟩
-
 theorem Shape.par (T : Tame I) {xs ys} (h : Shape n I key f xs) (p : Pars xs ys) : Shape n I key f ys :=
-  ⟨h.1.par T (Pars.takes p n).1,Args.join T h.2 (Pars.meet (Pars.takes p n).1).reverse (Pars.takes p n).2⟩
+  let ⟨ps,F,g⟩ := h
+  ⟨ps,F,g.move T (.refl _) p⟩
+
+/-- Seen from joining values, fields have the same members. -/
+theorem Fields.moveBy {D : List Expr → Pred} (T : Tame I) (st : ∀ {ix iy x}, Meet ix iy → D ix x → D iy x)
+    {seen past fs xs} (h : Fields I D seen fs xs) (p : Meet seen past) : Fields I D past fs xs := by
+  induction h generalizing past with
+  | nil => exact .nil
+  | stored q hx _ ih => exact .stored (T.join q (p.inst _)) hx (ih (.cons (.refl _) p))
+  | child hx _ ih => exact .child (st (p.insts _) hx) (ih (.cons (.refl _) p))
 
 /-- Two readings that agree on types give a family the same members. -/
 theorem Fields.agree {D E : List Expr → Pred} (U : Tame J)
@@ -276,19 +261,10 @@ theorem Data.agree (T : Tame I) (U : Tame J) (same : ∀ {A P Q}, I A P → J A 
   have a := a.trans e
   have fs' : Fields I (fun ix y => Data n I key f ix y ∧ (Meet (ix.take n) ps → Data n J key f ix y)) ps.reverse
       (row.fields.drop n) (ys.drop n) := by
-    have : ∀ {seen past fs xs}, Meet seen past →
-        Fields I (fun ix y => Data n I key f ix y ∧ (Meet (ix.take n) ps → Data n J key f ix y)) seen fs xs →
-        Fields I (fun ix y => Data n I key f ix y ∧ (Meet (ix.take n) ps → Data n J key f ix y)) past fs xs := by
-      intro seen past fs xs p h
-      induction h generalizing past with
-      | nil => exact .nil
-      | stored q hx _ ih => exact .stored (T.join q (p.inst _)) hx (ih (.cons (.refl _) p))
-      | child hx _ ih =>
-        refine .child ⟨by rw [← dataStable (p.insts _)]; exact hx.1,fun z => ?_⟩ (ih (.cons (.refl _) p))
-        rw [← dataStable (p.insts _)]
-        exact hx.2 (((p.insts _).take n).trans z)
-    exact this a.reverse fs
-  have out := Fields.agree (E := fun _ _ => True) U same fs' m.reverse (h.2 row mem) (k.2 row mem)
+    refine Fields.moveBy T (fun p h => ⟨by rw [← dataStable p]; exact h.1,fun z => ?_⟩) fs a.reverse
+    rw [← dataStable p]
+    exact h.2 ((p.take n).trans z)
+  have out := Fields.agree (E := fun _ _ => True) U same fs' m.reverse (h.2.2 row mem) (k.2.2 row mem)
     fun ix x z d => ⟨d.1,d.2 z,trivial⟩
   exact Fields.join U out (a.trans m).symm.reverse (.same _)
 end

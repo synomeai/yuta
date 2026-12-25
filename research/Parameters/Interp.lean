@@ -182,9 +182,12 @@ theorem Interp.unique (good : H.Good) (h : Interp T H S ok A P) (k : Interp T H 
   | @fam _ f xs I a ne c d s ih =>
     obtain ⟨f',J,ys,a',c',d',m,s',rfl⟩ := k.ofFam ne
     cases a.symm.trans a'
+    obtain ⟨ps,F,g⟩ := s
+    obtain ⟨qs,G,g'⟩ := s'
+    have e := (m.symm.take _).trans g.1
     funext t
-    exact propext ⟨Data.agree c c' (fun p q => ih _ _ p (d' _ _ q)) s.1 s'.1 (m.take _) (.refl _),
-      Data.agree c' c (fun p q => (ih _ _ q (d' _ _ p)).symm) s'.1 s.1 (m.symm.take _) (m.take _)⟩
+    exact propext ⟨Data.agree c c' (fun p q => ih _ _ p (d' _ _ q)) F G (e.symm.trans g'.1) g.1,
+      Data.agree c' c (fun p q => (ih _ _ q (d' _ _ p)).symm) G F (g'.1.symm.trans e) ((m.take _).trans g'.1)⟩
   | sigma R p t _ i j =>
     obtain ⟨P',R',p',t',q',rfl⟩ := k.ofSigma
     cases i p'

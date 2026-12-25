@@ -36,8 +36,12 @@ def uniformFields (n : Nat) : Nat → List Field → Bool
   | _,[] => true
   | d,.stored _::fs => uniformFields n (d+1) fs
   | d,.child _ ix::fs => ix.take n == paramVars n d && uniformFields n (d+1) fs
+def isParams : List Expr → List Field → Bool
+  | [],[] => true
+  | a::as,.stored b::fs => decide (b.mode = .index) && b.ty == a && isParams as fs
+  | _,_ => false
 def uniform (n : Nat) (f : Family) : Bool := n ≤ f.indices.length && f.rows.all fun r =>
-  r.fields.take n == (f.indices.take n).map (fun a => .stored (.index a)) &&
+  isParams (f.indices.take n) (r.fields.take n) &&
   uniformFields n 0 (r.fields.drop n) && r.result.take n == paramVars n (r.fields.length-n)
 
 /-- May values of this type be copied? `free i` says so for a type variable. -/
