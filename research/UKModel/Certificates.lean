@@ -12,12 +12,6 @@ def specialize (a : Expr) (args : List Expr) : E Expr :=
     let .pi _ _ _ b := t | throw "too many arguments"
     return subst [x] b) a
 
--- Recheck only against the receiver's goal. The producer never chooses the
--- type under which its output is recorded.
-def certify (w : World) (name : String) (t : Expr) : E Part := do
-  let r ← receipt w name t
-  return ⟨r.ty,r.solution.val⟩
-
 -- Structural replacement beneath binders, with the pattern and its
 -- replacement both relative to the outer context.
 partial def replaceAt (x y : Expr) (depth : Nat) (e : Expr) : Expr :=
@@ -65,19 +59,19 @@ def useEquality (w : World) (goal proof eq : Expr) : E Expr := do
   let body ← byConversion w (subst [y] ctx)
   return backward k a ctx proof body
 
-def unary (w : World) (name : String) : E Part := do
+def unary (w : World) (name : String) : E (Receipt w name) := do
   let .pi _ _ (.fam key []) (.fam eq [.app fn (.var 0),rhs]) ← target w name
     | throw "expected equality of unary fold"
   let some (a,_) := w.equalities.find? (·.2 == eq) | throw "not equality"
   let spec := lam .once lin (.fam key []) rhs
   let part ← foldAgreement w.d key eq a fn spec
-  certify w name part.term
+  receipt w name part.term
 
-def simplify (w : World) (name : String) (lemmaPart : Part) : E Part := do
+def simplify (w : World) (name : String) (lemmaPart : Part) : E (Receipt w name) := do
   let .pi _ b a body ← target w name | throw "expected function"
   let .pi _ _ _ eq := lemmaPart.expected | throw "expected unary lemma"
   let t ← useEquality w body (app lemmaPart.term (.var 0)) eq
-  certify w name (lam .once b a t)
+  receipt w name (lam .once b a t)
 
 
 def openPi : Expr → Ctx × Expr
@@ -102,7 +96,7 @@ partial def projectEvidence (w : World) (a goal : Expr) : E Expr := do
       return .split (.var 0) (lift 1 goal) p
   | _ => useEquality w goal (.var 0) a
 
-def projectInvariant (w : World) (name : String) : E Part := do
+def projectInvariant (w : World) (name : String) : E (Receipt w name) := do
   let (g,body) := openPi (← target w name)
   let ⟨_,.fam k ix⟩::rest := g | throw "expected predicate"
   let f ← family w.d k
@@ -114,7 +108,7 @@ def projectInvariant (w : World) (name : String) : E Part := do
     let want ← norm 96 (goal.scope.goal k j row m)
     projectEvidence w (← norm 96 (lift 1 b.ty)) want
   let arms := (goals.zip bs).map fun (goal,p) => goal.scope.abstractBody p
-  certify w name (closeLam g (elim k (Selection.inspect.routes f) m arms (.var 0)))
+  receipt w name (closeLam g (elim k (Selection.inspect.routes f) m arms (.var 0)))
 
 -- Search for a constructor witness. Case split at the first non-recursive
 -- inspection of a computed value, not on the input history producing it.
@@ -149,13 +143,13 @@ def witnessByCases (w : World) : Nat → Ctx → Expr → E Expr
       return ob.scope.abstractBody body
     return elim key (Selection.inspect.routes f) m arms subject
 
-def witness (w : World) (name : String) : E Part := do
+def witness (w : World) (name : String) : E (Receipt w name) := do
   let (g,b) := openPi (← target w name)
-  certify w name (closeLam g (← witnessByCases w 16 g b))
+  receipt w name (closeLam g (← witnessByCases w 16 g b))
 
 
 -- A conditional result is deliberately a different object from a closed
--- certificate. It cannot enter certify without the missing arguments.
+-- certificate. It cannot enter receipt without the missing arguments.
 structure Conditional where
   premises : List Expr
   part : Part
@@ -227,7 +221,7 @@ where
 
 -- Structural induction with arbitrarily many recursive positions and
 -- single enumeration payloads. All branch goals come from the motive.
-def inductionEq (w : World) (name : String) : E Part := do
+def inductionEq (w : World) (name : String) : E (Receipt w name) := do
   let .pi _ b a@(.fam k []) claim ← target w name | throw "expected unary goal"
   let m := lam .many .index a claim
   let goals ← obligations w.d [] k .recurse m
@@ -247,7 +241,7 @@ def inductionEq (w : World) (name : String) : E Part := do
         facts := (← norm 96 (lift (i+1) binder.ty),.var i)::facts
     conclude w facts want
   let arms := (goals.zip bs).map fun (goal,p) => goal.scope.abstractBody p
-  certify w name (lam .once b a (elim k (Selection.recurse.routes f) m arms (.var 0)))
+  receipt w name (lam .once b a (elim k (Selection.recurse.routes f) m arms (.var 0)))
 
 
 end UKModel.Lower

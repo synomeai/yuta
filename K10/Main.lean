@@ -15,7 +15,7 @@ open Yuta.K10
 
 private def usage := "usage: yuta exchange SPEC OLD NEW [--proofs OLD_PROOF NEW_PROOF] [--run FUNCTION INPUT] | yuta exchange --linked OLD NEW [--run FUNCTION INPUT] | yuta induct --auto SPEC SOURCE | yuta induct [--goals] SPEC SOURCE PROOF | yuta compare OLD NEW [OPTIONS] | yuta draft SPEC IMPL [OPTIONS] | yuta goals SPEC IMPL [--set ?name TERM | --binding ?name whole|fields]... | yuta compose SPEC IMPL PROOF FIRST SECOND ... | yuta replay SPEC LIB IMPL PROOF [INPUT] | yuta verify SPEC IMPL [--run FUNCTION INPUT | PROOF [FUNCTION INPUT | --batch FUNCTION]] | yuta check|run SPEC --impl IMPL [FUNCTION INPUT] | yuta check|build PROJECT.yutap | yuta run PROJECT.yutap BYTE ... | yuta check|build|run FILE.yuta [ARG ...]"
 
-unsafe def main (args : List String) : IO UInt32 := do
+def main (args : List String) : IO UInt32 := do
   if let "exchange"::rest := args then
     return ← YutaLang.Exchange.cli rest fun spec =>
       if !YutaLang.Model.recognizes spec then none else some fun s a b request => do

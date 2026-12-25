@@ -1,10 +1,11 @@
 import research.UK35.Bridge
 import research.UK2.Preserve
 
-/- Experimental certificates, not a production acceptance path. No Model
-   elaborator, generated Lean propositions or external proof search. -/
+/- Proof generators return ordinary UK2 terms. No generated Lean propositions. -/
 namespace UKModel
 open UK2 UK2.Expr
+
+def shared := YutaCore.Mode.pass .reuse
 
 def reject {α : Type} (label reason : String) (r : E α) : E Unit := do
   match r with

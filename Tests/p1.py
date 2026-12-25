@@ -1,5 +1,6 @@
 """Replay public laws before executing. Mutated candidates must not emit a result."""
 from pathlib import Path
+import re
 from subprocess import run
 from tempfile import TemporaryDirectory
 
@@ -34,7 +35,7 @@ def exercise():
     assert len(actual) == len(rows) == 278
     for (n, k, x, state), got in zip(rows, actual):
         assert got == f"Live({state})", (n, k, x, got, state)
-    print("P1: 278 verified prefixes, physical slots / VM / UK observation / proof model", flush=True)
+    print("P1: 278 verified prefixes, physical slots / VM / UK observation after UK2 replay", flush=True)
     assert verify(*tree_args, "copy", "Fork(Leaf(Red),Leaf(Blue))") == "Done(Fork(Leaf(Red), Leaf(Blue)))"
 
 
@@ -51,6 +52,30 @@ def exchange():
             else:
                 assert p.returncode == 1 and not p.stdout, p
     print("P1: tree direct / fold exchange and stale proofs passed")
+
+
+def renamed(tmp):
+    # Keep the mathematical primitives and proof instructions intact.
+    names = """
+        Circular Rotation Ring State Queue Page A B C Snoc Empty Count Z S
+        Capacity One More Log View Offer Invalid Seed Live Grow Begin Put Get
+        Ops start enqueue dequeue init run push pop front advance eval seed cap
+        pred script first put get total returned issued fifo observe Rel correct
+        items events initForm pushOK popOK readOK eventsOK putTotal getTotal
+        seedOK simulation balance initial history resources latePut lateGet
+        Saved Read Nil Refused Miss First None Wait Pending Write Scan Visit
+        Add Input take grow offer finish
+    """.split()
+    tokens = re.compile(r"\b(" + "|".join(names) + r")\b")
+    paths = []
+    for path in (spec, ring, proof):
+        dest = tmp / ("alt" + path.name)
+        dest.write_text(tokens.sub(lambda m: "alt" + m.group(), path.read_text()))
+        paths.append(dest)
+    assert verify(*paths, "altrun", "altPut(altBegin,altB)") == (
+        "altLive(altRing(altZ, altZ, altZ, altZ, "
+        "altSnoc(altEmpty, altB), altEmpty, altSaved(altNil)))")
+    print("P1: renamed declarations, methods and laws passed", flush=True)
 
 
 def mutations(tmp):
@@ -87,6 +112,10 @@ def mutations(tmp):
         (proof, "Impl.Rotation", "Impl.Other", ""),
         (proof, "prove(initial,simplify(initForm,observe,items,events));", "", "missing proof"),
         (proof, "prove(history,", "prove(other,", "unknown law"),
+        (proof, "shape(Queue,Empty,Snoc(Queue(T),T))", "shape(Queue,Empty)", "changed interface"),
+        (proof, "facts(a,l,u,v,byEq)", "facts(a,u,l,v,byEq)", "error:"),
+        (proof, "pushOK,popOK", "pushOK,pushOK", "error:"),
+        (proof, "using(balance,cap)", "using(balance,pred)", "error:"),
         (proof, "induct(p)", "assume(p)", "unsupported proof step"),
     ]:
         bad = tmp / path.name
@@ -101,3 +130,4 @@ if __name__ == "__main__":
     exchange()
     with TemporaryDirectory() as tmp:
         mutations(Path(tmp))
+        renamed(Path(tmp))

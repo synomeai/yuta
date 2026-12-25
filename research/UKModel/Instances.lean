@@ -104,7 +104,7 @@ def refineEvidence (w : World) (ctx : Ctx) (hyp : Expr) (goal : Expr) : E Expr :
     return ob.scope.abstractBody (intro p tag (values ++ [eq]))
   return elim k (Selection.inspect.routes f) m arms hyp
 
-def indexedInduction (w : World) (name : String) : E Part := do
+def indexedInduction (w : World) (name : String) : E (Receipt w name) := do
   let .pi _ mode a@(.fam k []) body ← target w name | throw "expected unary data"
   let f ← family w.d k
   let m := lam .many .index a body
@@ -120,6 +120,6 @@ def indexedInduction (w : World) (name : String) : E Part := do
       refineEvidence w tail (.var 0) (subst [intro el l []] goal)
     let t := elim el (Selection.inspect.routes enum) (lift 1 motive) (bs.map (lift 1)) (.var 0)
     return ob.scope.abstractBody t
-  certify w name (lam .once mode a (elim k (Selection.recurse.routes f) m arms (.var 0)))
+  receipt w name (lam .once mode a (elim k (Selection.recurse.routes f) m arms (.var 0)))
 
 end UKModel.Lower

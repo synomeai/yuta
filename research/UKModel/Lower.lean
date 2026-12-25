@@ -1,5 +1,5 @@
 import YutaLang.ModelInput
-import research.UKModel.Operations
+import research.UKModel.Replay
 
 namespace UKModel.Lower
 open UK2 UK2.Expr YutaLang.Model
@@ -76,8 +76,30 @@ def projectField (w : World) (i : Input) (n a b : Node) : E World := do
     discard <| replay w.d ty proof 512
   w.put (← identOf n) project
 
+-- Infer structural sharing only for eligible mathematical declarations.
+-- The same stored-field check applies to lists, predicates and user data.
+def declareShape (d : Env) (k : String) (f : Family) (eligible := true) : E Env :=
+  if eligible && (storedSafe d.data (f.rows.flatMap Row.fields)).isOk then
+    declareData d k f
+  else declare d k f
+
+-- Only explicitly checked inductive shapes and the explicit natural encoding are
+-- candidates. Replay the registry in declaration order. The original
+-- implementation project, field modes and global signatures stay unchanged.
+def mathEnvironment (i : Input) : E Env := do
+  let shapes := (i.spec ++ i.evidence).filterMap fun
+    | .call "shape" (.call x []::_) | .call "natural" (.call x []::_) => some x
+    | _ => none
+  let mut d : Env := {}
+  for (k,isData,f) in i.project.env.families.reverse do
+    let selected := i.project.keys.any fun key => key.label == k && shapes.contains key.root.name
+    d ← if isData then declareData d k f else declareShape d k f selected
+  let out := {d with globals := i.project.env.globals}
+  out.audit
+  return out
+
 def base (i : Input) : E World := do
-  let mut w : World := {d := i.project.env}
+  let mut w : World := {d := ← mathEnvironment i}
   for k in i.project.keys do
     let some decl := i.file.types.find? (·.name == k.root.name) | throw "family"
     if let some arg := k.arg then
@@ -99,6 +121,7 @@ def base (i : Input) : E World := do
     let decisions : List Row := [⟨[],[flag 0]⟩,⟨[],[flag 1]⟩]
     let d ← declareData d "$decision" ⟨[bool],decisions⟩
     w := {w with d, types := ("number",a)::w.types}
+    w ← w.eqFor bool
     w ← w.put "zeroN" zero
     w ← w.put "oneN" (succ zero)
     let recN := fun out baseCase stepCase x => elim k [[],[true]] (lam .many .index a out)
@@ -113,7 +136,7 @@ def base (i : Input) : E World := do
     if let some p := i.codec.param then
       let el ← w.typeName p
       let l := fam "$list" []
-      let d ← declare w.d "$list" ⟨[],[⟨[],[]⟩,⟨[.stored ⟨lin,el⟩,.child lin []],[]⟩]⟩
+      let d ← declareShape w.d "$list" ⟨[],[⟨[],[]⟩,⟨[.stored ⟨lin,el⟩,.child lin []],[]⟩]⟩
       w ← World.register {w with d, types := ("$element",el)::w.types} "$list" "$list" ["nilList","cons"]
       let recL := fun out b t x => elim "$list" [[],[false,true]] (lam .many .index l out)
         [b,lam .once lin el (lam .once .index l (lam .once lin out t))] x
@@ -265,7 +288,7 @@ def dataDecl (w : World) (n : Node) (ctors : List Node) : E World := do
       if a == n then return Field.child lin []
       return Field.stored ⟨lin,← w.ty a⟩
     return Row.mk fs []
-  let d ← declare w.d key ⟨[],rows⟩
+  let d ← declareShape w.d key ⟨[],rows⟩
   World.register {w with d} x key (ctors.map fun | .call c _ => c)
 
 -- A predicate defined by cases has one evidence constructor per arm.
@@ -295,14 +318,16 @@ def predicate (w : World) (name : String) (params : List String) (s : Scope) (bo
         let vars := (ns.zip ys) ++ [(x,value)] ++ ((other.map Prod.fst).zip os)
         let tel := other.map Prod.snd ++ ts
         let evidence ← lower w ⟨tel.reverse.map Binder.index,vars,[]⟩ b
-        return Row.mk ((tel.map fun t => Field.stored (.index t)) ++ [.stored ⟨lin,evidence⟩])
+        let paramsOnly := other.map fun (_,t) => Field.stored (.index t)
+        let exposed := ts.map fun t => Field.stored
+          (if shareShape w.d.data t then ⟨shared,t⟩ else .index t)
+        return Row.mk (paramsOnly ++ exposed ++ [.stored ⟨evidenceMode w evidence,evidence⟩])
           (indices.map (lift 1))
     | _ => do
       let evidence ← lower w s body
       pure [Row.mk (fields ++ [.stored ⟨lin,evidence⟩]) (xs.map (lift 1))]
   let f : Family := ⟨types,rows⟩
-  let d ← if (storedSafe w.d.data (rows.flatMap Row.fields)).isOk then
-    declareData w.d key f else declare w.d key f
+  let d ← declareShape w.d key f
   return {w with d, predicates := (name,key)::w.predicates}
 
 def definition (w : World) (n args t body : Node) : E World := do

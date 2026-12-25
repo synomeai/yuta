@@ -68,7 +68,7 @@ def snocGuard (w : World) : E Part := do
 -- Apply the joint result to an equation over a guarded pair. Constructor
 -- computation picks the branches. Induction on the other component finishes
 -- the residual equation, including successor through addition.
-def guardedPair (w : World) (name : String) : E Part := do
+def guardedPair (w : World) (name : String) : E (Receipt w name) := do
   let guardProof ← snocGuard w
   let (g,post) := openPi (← target w name)
   let [⟨_,.fam payload []⟩,⟨_,pairTy@(.sigma _ _ _ (.fam other []))⟩,_] := g
@@ -96,6 +96,6 @@ def guardedPair (w : World) (name : String) : E Part := do
   let arms := f.rows.zipIdx.map fun (_,j) => replaceAt (.var 0) (intro payload j []) 0 body
   let result := elim payload (Selection.inspect.routes f)
     (lam .many .index (fam payload []) (abstractAt (.var 0) post)) arms (.var 0)
-  certify w name (closeLam g result)
+  receipt w name (closeLam g result)
 
 end UKModel.Lower

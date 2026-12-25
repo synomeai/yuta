@@ -33,14 +33,17 @@ def publicNames (i : YutaLang.Model.Input) := i.laws.map Prod.fst
 abbrev Covered (i : YutaLang.Model.Input) (w : World) :=
   (n : {n // n ∈ publicNames i}) → Receipt w n.val
 
-def collect (w : World) (candidates : Table) (names : List String) :
+def Receipt.part {w : World} {name : String} (r : Receipt w name) : Part :=
+  ⟨r.ty,r.solution.val⟩
+
+-- The producer must supply a receipt indexed by the exact requested name.
+def collect (w : World) (get : (name : String) → E (Receipt w name)) (names : List String) :
     E ((n : {n // n ∈ names}) → Receipt w n.val) :=
   match names with
   | [] => .ok (fun n => False.elim (List.not_mem_nil n.property))
   | x::xs => do
-    let some t := candidates.lookup x | throw s!"open goal {x}"
-    let head ← receipt w x t
-    let rest ← collect w candidates xs
+    let head ← get x
+    let rest ← collect w get xs
     return fun n => if h : n.val = x then h.symm ▸ head else
       rest ⟨n.val,(List.mem_cons.mp n.property).resolve_left h⟩
 
@@ -48,7 +51,11 @@ def complete (i : YutaLang.Model.Input) (candidates : Table) :
     E (Σ w : World, (_ : build i = .ok w) ×' Covered i w) := do
   match h : build i with
   | .error e => throw e
-  | .ok w => return ⟨w,h,← collect w candidates (publicNames i)⟩
+  | .ok w =>
+    let get := fun name => do
+      let some t := candidates.lookup name | throw s!"open goal {name}"
+      receipt w name t
+    return ⟨w,h,← collect w get (publicNames i)⟩
 
 #print axioms Receipt.sound
 end UKModel.Lower

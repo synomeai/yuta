@@ -3,14 +3,8 @@ import research.UKModel.Certificates
 namespace UKModel.Lower
 open UK2 UK2.Expr
 
--- Reduce a universally quantified claim to the kernel's actual constructor
--- obligations. A parameter consumed at the root becomes an index on descent.
--- No method is installed as an axiom or global.
-def reduceClaim (w : World) (name : String) : E Conditional := do
-  let claim ← target w name
-  let (g,body) := openPi claim
-  let ⟨_,.fam key ix⟩::params := g | throw "expected final family argument"
-  let f ← family w.d key
+def indexedMotive (key : String) (f : Family) (ix : List Expr) (body : Expr) :
+    E (List Nat × Expr) := do
   let indices ← ix.mapM fun x => do
     let .var i := x | throw "expected variable indices"
     return i
@@ -21,6 +15,17 @@ def reduceClaim (w : World) (name : String) : E Conditional := do
     else .var (d+j+ix.length)) 0 body
   let indexed := f.indices.foldr (fun a t => lam .many .index a t)
     (lam .many .index (fam key ((List.range ix.length).reverse.map Expr.var)) mBody)
+  return (indices,indexed)
+
+-- Reduce a universally quantified claim to the kernel's actual constructor
+-- obligations. A parameter consumed at the root becomes an index on descent.
+-- No method is installed as an axiom or global.
+def reduceClaim (w : World) (name : String) : E Conditional := do
+  let claim ← target w name
+  let (g,body) := openPi claim
+  let ⟨_,.fam key ix⟩::params := g | throw "expected final family argument"
+  let f ← family w.d key
+  let (_,indexed) ← indexedMotive key f ix body
   let goals ← obligations w.d params key .recurse indexed
   let mut methods : Ctx := []
   let mut requirements := []

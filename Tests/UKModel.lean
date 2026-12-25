@@ -1,7 +1,6 @@
-import research.UKModel.Guard
+import research.UKModel.Driver
 import research.UKModel.View
 import research.UKModel.Trace
-import research.UKModel.Instances
 
 namespace UKModel.Tests
 open Lower UK2 YutaLang.Model
@@ -24,7 +23,7 @@ def treeModel (impl : String) : E World := do
     (include_str "../Examples/P1/TreeProof.yuta"))
 
 def initial (w : World) : E Part := do
-  simplify w "initial" (← unary w "initForm")
+  return (← simplify w "initial" (← unary w "initForm").part).part
 
 
 -- Test the mathematical induction independently of resource admissibility.
@@ -59,30 +58,32 @@ def linearCounterexample (w : World) (put get : Part) : E Unit := do
     return ob.scope.abstractBody p
   let t := closeLam [hist,bound] (.elim k (Selection.recurse.routes f) (lift 1 m) (arms.map (lift 1)) (.var 0))
   same (← infer w.d 512 false [] t).ty claim
-  reject "active use of history index" "binder usage" (certify w "balance" t)
+  reject "active use of history index" "binder usage" (Lower.receipt w "balance" t)
 
 def closed (w : World) (i : Input) : E Unit := do
   unless w.goals.length == 16 do throw "changed fixture"
   let init ← initial w
   discard <| inductionEq w "seedOK"
   discard <| indexedInduction w "first"
-  let get ← pairEquation w "getTotal"
-  let put ← guardedPair w "putTotal"
+  let get := (← pairEquation w "getTotal").part
+  let put := (← guardedPair w "putTotal").part
   linearCounterexample w put get
+  let step := StepRule.mk put true (some (← snocGuard w))
+  discard <| carryFold w "balance" (← symbol w "fifo") [none,some step,some ⟨get,false,none⟩]
   let mut accepted := [("initial",init.term)]
   for name in ["latePut","lateGet"] do
-    accepted := (name,(← witness w name).term)::accepted
+    accepted := (name,(← witness w name).part.term)::accepted
   reject "partial public coverage" "open goal history" (complete i accepted)
   for (name,n) in [("pushOK",1),("popOK",1),("simulation",3),("balance",3)] do
     let method ← reduceClaim w name
     unless method.premises.length == n do throw "unexpected methods"
-  let rules ← ["readOK","eventsOK"].mapM (projectInvariant w)
+  let rules ← ["readOK","eventsOK"].mapM fun n => do return (← projectInvariant w n).part
   let h ← consequence w "simulation" "history" rules
   let some cap := w.terms.lookup "cap" | throw "cap"
   let eq ← specialize (← target w "balance") [.app cap (.var 1),.var 0]
   let r ← consequence w "simulation" "resources" rules [eq]
   for (name,cond) in [("history",h),("resources",r)] do
-    reject "conditional certificate as closed proof" "type mismatch" (certify w name cond.part.term)
+    reject "conditional certificate as closed proof" "type mismatch" (Lower.receipt w name cond.part.term)
   let .fam k [] ← w.typeName "Ops" | throw "operations"
   discard <| induction w.d k
   let some events := w.terms.lookup "events" | throw "projection"
@@ -121,7 +122,7 @@ def projectionOrder : E Unit := do
   let spec := "Spec Sample { model; operation(keep,Record,Record); field(color,Record,Shade);
     law(refl,keep,args(r(Record)),same(color(keep(r)),color(r))); }"
   let proof := "Proof Trivial : Spec.Sample for Impl.Direct { prove(refl,reflexive); }"
-  let w ← model spec impl proof
+  let ⟨w,_,_⟩ ← verifyAll (← readInput spec impl proof)
   for (ctor,values,color) in [("Before",["Pale","On"],"Pale"),("After",["Off","Dark"],"Dark")] do
     let value := Node.call ctor (values.map fun x => .call x [])
     let actual ← lower w {} (.call "color" [.call "keep" [value]])
@@ -164,7 +165,7 @@ def negative (w : World) : E Unit := do
   let tr ← IO.ofExcept (readInput (include_str "../Examples/P1/Tree.yuta") tree
     (include_str "../Examples/P1/TreeProof.yuta"))
   let cert ← IO.ofExcept (inductionEq (← IO.ofExcept (build tr)) "rebuild")
-  discard <| IO.ofExcept (complete tr [("rebuild",cert.term)])
+  discard <| IO.ofExcept (complete tr [("rebuild",cert.part.term)])
   IO.println "Closed and conditional proofs checked"
   IO.ofExcept (negative w)
   IO.println "Mutation checks passed"

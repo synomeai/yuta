@@ -43,7 +43,6 @@ def identOf : Node → E String
 structure Encoding where
   param : Option String
   unary : Option (String × String × String)
-  ctors : List (String × String)
 
 private def encoding (f : File) (spec : List Node) : E Encoding := do
   let mut param := none
@@ -66,7 +65,7 @@ private def encoding (f : File) (spec : List Node) : E Encoding := do
       let x ← identOf name
       unless f.types.any (fun t => t.name == x && t.ctors == cs) do throw s!"changed interface: {x}"
     | _ => pure ()
-  return ⟨param,unary,f.types.flatMap (fun t => t.ctors.map fun | .call x _ => (x,t.name))⟩
+  return ⟨param,unary⟩
 
 private partial def mentions (fn : String) : Node → Bool
   | .call x xs => (x == fn && xs.length == 1) || xs.any (mentions fn)
@@ -77,7 +76,6 @@ structure Input where
   evidence : List Node
   codec : Encoding
   project : UK35.Bridge.Project
-  calls : List Construction
   laws : List (String × Node × Node)
 
 def readInput (spec src proof : String) : E Input := do
@@ -85,8 +83,8 @@ def readInput (spec src proof : String) : E Input := do
   let f ← parseRows src
   unless owner == f.spec do throw "wrong specification"
   let evidence ← (ws *> certificate f <* eof).run proof
-  let e ← encoding f cmds
-  let (project,cs) ← UK35.Bridge.compileWithTrace f
+  let e ← encoding f (cmds ++ evidence)
+  let project ← UK35.Bridge.compile f
   let mut signatures := []
   let mut laws := []
   let mut exports := []
@@ -114,7 +112,7 @@ def readInput (spec src proof : String) : E Input := do
   let mut proved := []
   for cmd in evidence do
     match cmd with
-    | .call "lemma" [_,_,_,_] => pure ()
+    | .call "lemma" [_,_,_,_] | .call "shape" (_::_) => pure ()
     | .call "prove" [n,_] =>
       let x ← identOf n
       let some _ := laws.lookup x | throw s!"unknown law {x}"
@@ -123,7 +121,7 @@ def readInput (spec src proof : String) : E Input := do
     | .call "define" [_,_,_,_] => pure ()
     | .call x _ => throw s!"unexpected proof declaration {x}"
   for x in names do unless proved.contains x do throw s!"missing proof {x}"
-  return ⟨f,cmds,evidence,e,project,cs,laws⟩
+  return ⟨f,cmds,evidence,e,project,laws⟩
 
 structure Projection where
   ctor : String

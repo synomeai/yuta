@@ -3,7 +3,6 @@ namespace UKModel
 open UK2 UK2.Expr
 
 -- These are ordinary shareable mathematical values, not capabilities.
-def shared := YutaCore.Mode.pass .reuse
 def N := fam "N" []
 def z := intro "N" 0 []
 def s (x : Expr) := intro "N" 1 [x]

@@ -18,7 +18,15 @@ def resolveFields (w : World) (g : Ctx) (goal : Expr) : E Expr := do
     else facts := (t,Expr.var i)::facts
   let mut p ← match facts with
     | [(a,x)] => useEquality w goal x a
-    | _ => conclude w facts goal
+    | _ => do
+      if let .ok q := byConversion w goal then
+        let mut r := q
+        for (ty,x) in facts do
+          let .fam eq [_,_] := ty | throw "expected equation"
+          let some (a,_) := w.equalities.find? (·.2 == eq) | throw "not an equality"
+          r := backward eq a (lift 1 goal) x r
+        pure r
+      else conclude w facts goal
   for (i,k,f) in enums do
     let m := lam .many .index (fam k []) (abstractAt (.var i) goal)
     let arms := f.rows.zipIdx.map fun (_,j) => replaceAt (.var i) (intro k j []) 0 p
@@ -45,7 +53,7 @@ def atArgument (w : World) (key : String) (x goal p : Expr) : E Expr := do
 
 -- Split a pair, inspect its first component, and use induction on the
 -- second. Neither the pair type nor its constructors are fixture names.
-def pairEquation (w : World) (name : String) : E Part := do
+def pairEquation (w : World) (name : String) : E (Receipt w name) := do
   let .pi _ mode a@(.sigma _ _ (.fam k []) (.fam l [])) claim ← target w name
     | throw "expected pair law"
   let t ← norm 96 (exposePair a claim)
@@ -61,6 +69,6 @@ def pairEquation (w : World) (name : String) : E Part := do
       p ← atArgument w id (.var i) goal p
     return ob.abstractBody p
   let term := lam .once mode a (.split (.var 0) claim (elim k bits m bs (.var 1)))
-  certify w name term
+  receipt w name term
 
 end UKModel.Lower
