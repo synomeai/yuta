@@ -53,17 +53,32 @@ def checkArgsFrom (check : Bool → Expr → E Info) (active : Bool) :
 def checkArgs (check : Bool → Expr → E Info) (active : Bool) :=
   checkArgsFrom check active []
 
--- A kept field is passed once with its contract. Descent replaces that
--- permission with an index and a result under the original contract.
-def Binder.descend (b : Binder) (ih : Expr) : Ctx :=
-  [⟨b.mode,ih⟩,.index b.ty]
+-- What is left of a field once a recursive result was made from it: a field
+-- that may be used many times stays as it is, any other is now an index.
+def keep (b : Mode) : Mode := if YutaUsage.unrestricted b then b else .index
 
-theorem descentDemand (b : Binder) (ih : Expr) (x y : D) :
-    (Binder.index b.ty).scale x + (Binder.mk b.mode ih).scale y = b.scale y :=
-  YutaUsage.Rig.za _
+-- A kept field is passed once with its contract. Descent gives a result under
+-- the original contract, and what is left of the field.
+def Binder.descend (b : Binder) (ih : Expr) : Ctx :=
+  [⟨b.mode,ih⟩,⟨keep b.mode,b.ty⟩]
+
+theorem keepConsumes {b : Mode} (h : (keep b).consumes = true) : b.consumes = true := by
+  cases b with
+  | index => exact h
+  | pass _ => rfl
+
+-- Passing the field to both costs what passing it to the result costs.
+theorem keepDemand (b : Mode) (x : D) : (keep b).weight * x + b.weight * x = b.weight * x := by
+  apply YutaUsage.Grade.ext
+  intro i
+  change (keep b).weight.get i * x.get i + b.weight.get i * x.get i = b.weight.get i * x.get i
+  generalize x.get i = q
+  rcases (show i = 0 ∨ i = 1 by omega) with rfl|rfl <;> cases b with
+  | index => cases q <;> rfl
+  | pass p => cases p <;> cases q <;> rfl
 
 theorem splitDemand (b : Binder) (ih : Expr) :
-    (b.descend ih).map Binder.mode = [b.mode,.index] := rfl
+    (b.descend ih).map Binder.mode = [b.mode,keep b.mode] := rfl
 
 theorem erasedNoRuntime (b : Binder) (h : b.mode.live = false) (u : D) :
     (b.scale u).get 1 = 0 := by

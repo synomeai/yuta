@@ -95,7 +95,7 @@ theorem onGrow (cl : Closed ds) {fs bits s t m}
           simp only [Field.binding,expand,Expr.fam.injEq,true_and] at first
           rw [onPush cl] at z
           simp only [Binder.descend,List.map_cons,List.map_nil,onBinding,Branch.arg,
-            Binder.index,expandSub cl,expand,first,onIH cl _ _ _ first] at z ⊢
+            expandSub cl,expand,first,onIH cl _ _ _ first] at z ⊢
           exact z
 
 theorem layoutFixed (cl : Closed ds) (bits : List Bool) :

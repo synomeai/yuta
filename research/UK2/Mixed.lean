@@ -88,7 +88,7 @@ def runAll : E Unit := do
 
 #eval runAll
 #guard runAll.isOk
-#print axioms UK2.descentDemand
+#print axioms UK2.keepDemand
 #print axioms UK2.erasedNoRuntime
 #print axioms UK2.linearDescent
 end UK2.Mixed

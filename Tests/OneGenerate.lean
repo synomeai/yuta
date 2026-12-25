@@ -39,7 +39,7 @@ private partial def quote (n : Names) (d : Env) (t : Expr) : E Expr := do
     make n "Intro" [← nat n j,← chain n "NoArgs" "Arg" xs]
   | .elim k routes _ bs x =>
     let arms ← (((← family d k).rows.zip routes).zip bs).mapM fun ((row,bits),b) => do
-      let fields ← (row.fields.zip bits).mapM fun (f,r) => do return [← bit n (f.binding k).mode.live,← bit n r]
+      let fields ← (row.fields.zip bits).mapM fun (f,r) => do return [← bit n (f.binding k).mode.live,← bit n r,← bit n (keep (f.binding k).mode).live]
       let rec strip : Nat → Expr → E Expr
         | 0,t => pure t
         | m+1,.lam _ _ _ t => strip m t
@@ -63,7 +63,7 @@ private partial def code (n : Names) (d : Env) (t : Expr) (c : Code) : E Expr :=
     make n "Node" [← nat n j,← chain n "NoCodes" "More" (← (cs.zip ts).mapM fun (c,t) => return [← code n d t c])]
   | .elim routes cs x,.elim k _ _ bs y =>
     let arms ← (((← family d k).rows.zip routes).zip (cs.zip bs)).mapM fun ((row,bits),c,b) => do
-      let fields ← (row.fields.zip bits).mapM fun (f,r) => do return [← bit n (f.binding k).mode.live,← bit n r]
+      let fields ← (row.fields.zip bits).mapM fun (f,r) => do return [← bit n (f.binding k).mode.live,← bit n r,← bit n (keep (f.binding k).mode).live]
       let rec strip : Nat → Expr → E Expr
         | 0,t => pure t
         | m+1,.lam _ _ _ t => strip m t

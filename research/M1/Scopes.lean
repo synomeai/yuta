@@ -167,17 +167,17 @@ theorem growTyped {k f m l s} {fs : List Field} {bits out ps}
           have ux : Judges d (s.ctx ++ g) x.ty (.univ 0) := u
           have eq : x.ty = .fam k (ix.map (UK2.subst s.originals)) := by
             simp [x,Branch.arg,← runPlug]
-          have y := weaken sig ux (Binder.index x.ty)
+          have y := weaken sig ux ⟨keep x.mode,x.ty⟩
           rw [eq,← runShift,runFam,runUniv,runShift] at y
           obtain ⟨_,hf,args⟩ := declNeeds ⟨_,y⟩
           cases h.symm.trans hf
-          have mm := movedMotive sig h j (Binder.index x.ty::s.ctx)
-          have vx := Judges.var (d := d) (g := Binder.index x.ty::(s.ctx ++ g))
-            (i := 0) (b := Binder.index x.ty) rfl
-          rw [show (Binder.index x.ty).ty = x.ty from rfl,eq,← runShift,runFam,runShift] at vx
+          have mm := movedMotive sig h j (⟨keep x.mode,x.ty⟩::s.ctx)
+          have vx := Judges.var (d := d) (g := ⟨keep x.mode,x.ty⟩::(s.ctx ++ g))
+            (i := 0) (b := ⟨keep x.mode,x.ty⟩) rfl
+          rw [show (Binder.mk (keep x.mode) x.ty).ty = x.ty from rfl,eq,← runShift,runFam,runShift] at vx
           rw [eq] at mm
           have why := useMotive mm args vx
-          have hyp : Judges d (Binder.index x.ty::(s.ctx ++ g)) (s.ih m ix) (.univ l) := by
+          have hyp : Judges d (⟨keep x.mode,x.ty⟩::(s.ctx ++ g)) (s.ih m ix) (.univ l) := by
             simpa [Branch.ih,eq,List.map_map,Function.comp_def] using why
           exact next (x.descend (s.ih m ix)) [mode] (.cons (.cons form ux) hyp) ⟨_,rfl⟩ v
 

@@ -44,11 +44,11 @@ def kept (live : Bool) (code : E Code) : E Code := do
   return c
 
 /-- The slots that a constructor's fields add to the frame, newest first. A
-recursive field is replaced by its result. -/
+recursive field adds its result, and stays if it may be used many times. -/
 def slots (k : String) (fields : List (Field × Bool)) : List Bool :=
   fields.foldl (fun g (f,r) =>
     let l := (f.binding k).mode.live
-    if r then l::false::g else l::g) []
+    if r then l::(keep (f.binding k).mode).live::g else l::g) []
 
 def tooDeep : String := "the machine ran too deep"
 
@@ -82,11 +82,11 @@ def genAt (d : Env) : Nat → List Bool → Expr → E Code
 
 def gen (d : Env) := genAt d limit
 
-/-- The frame of an arm: each field, a recursive one replaced by its result. -/
+/-- The frame of an arm: each field, a recursive one with its result. -/
 def enter (again : Value → E Value) : List (Value × Bool) → List Value → E (List Value)
   | [],g => .ok g
   | (x,false)::xs,g => enter again xs (x::g)
-  | (x,true)::xs,g => do enter again xs ((← again x)::.absent::g)
+  | (x,true)::xs,g => do enter again xs ((← again x)::x::g)
 
 mutual
 def evalAt : Nat → List Value → Code → E Value

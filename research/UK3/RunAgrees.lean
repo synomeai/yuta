@@ -82,7 +82,7 @@ theorem slotsWidth (k : String) (zs : List (Field × Bool)) :
     (slots k zs).length = width (zs.map Prod.snd) := by
   suffices H : ∀ g : List Bool, (zs.foldl (fun g (f,r) =>
       let l := (f.binding k).mode.live
-      if r then l::false::g else l::g) g).length = g.length + width (zs.map Prod.snd) by
+      if r then l::(keep (f.binding k).mode).live::g else l::g) g).length = g.length + width (zs.map Prod.snd) by
     simpa [slots] using H []
   induction zs with
   | nil => simp [width]
@@ -153,7 +153,7 @@ theorem enterSame {m n key p mot bs codes body}
         cases evalLam e
         simp only at e2
         exact rec xs xs' w m _ _ f2 frame v len sx
-          (.cons (ih x x' a y s ea ey) (.cons .absent sh)) st2 e2 en fe
+          (.cons (ih x x' a y s ea ey) (.cons s sh)) st2 e2 en fe
 
 /-! ### Evaluation -/
 
