@@ -437,9 +437,22 @@ roots = ["research.UK3.SigMap", "research.UK3.Morphism", "research.UK3.MorphismU
 
 [[lean_exe]]
 name = "signature-search"
-root = "Tests.SignatureSearch"
+root = "Tests.SignatureMain"
 
 # UK-H16. One relation for exchange, migration and compilation.
 [[lean_lib]]
 name = "RefinementReview"
 roots = ["research.M1.Refinement"]
+
+# UK-H15: does the order of filling holes matter?
+[[lean_exe]]
+name = "hole-order"
+root = "Tests.HoleOrder"
+
+[[lean_exe]]
+name = "hole-merge"
+root = "Tests.HoleMerge"
+
+[[lean_lib]]
+name = "HoleTests"
+roots = ["Tests.SignatureSearch", "research.UK3.Patches", "research.M1.Parallel"]

@@ -124,6 +124,7 @@ K2、K7、K10 は旧核より前の試作である。`K10/Main.lean` は `yuta-o
 | 合う代入どうしを合成しても合う | `UKModel.Unification.composeAssignments` | 証明済み |
 | 二段に分けて部品を埋めても、型と使用量を保つ | `UKModel.Unification.staged` | 仮定付き。各段の代入が合うこと |
 | シグネチャの射(代入、穴埋め、定義の展開、部品の接続)は型と使用量を保つ | `UK3.Morphism.typed`、`UK3.Filled.preserves` | 仮定付き。[射の条件](uk-substitution.md#射であるための条件) |
+| 共通の未完成シグネチャで別々に検査した中身は、どの順に合わせても同じ項になり、型と使用量を保つ | `UK3.anyOrder`、`UK3.Merged.accepted` | 仮定付き。循環しないこと、未知の型を elim しないこと、環境の `Signature`。[穴を埋める順序](uk-hole-order.md) |
 | 部品の操作が1つの置換で表せることと、後からの結合と順序を入れ替えられることは同値 | `M1.Wiring.characterize` | 証明済み |
 | 引数の列を途中で分けて検査しても、まとめて検査した結果と同じ | `UKModel.Unification.cutArgs` | 証明済み |
 
