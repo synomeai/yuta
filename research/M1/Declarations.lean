@@ -43,41 +43,20 @@ theorem closedType (sig : Signature d) {a} (h : TypeOf d [] a) : TypeOf d g a :=
   have z : Maps d Expr.var [] g := by simp [Maps]
   exact ⟨l,by simpa [runIdentity] using substitution sig j z⟩
 
-theorem globalTypes (ok : d.audit true = .ok ()) : ∀ a ∈ d.globals, TypeOf d [] a.binding.ty := by
-  obtain ⟨out,h⟩ := Delta.familyPrefix ok
-  have aux : ∀ (xs : List Entry) (env : Env), forIn xs env Delta.extendOne = .ok out →
-      env.families = d.families → xs.reverse ++ env.globals = d.globals →
-      ∀ a ∈ xs, TypeOf d [] a.binding.ty := by
-    intro xs
-    induction xs with
-    | nil => simp
-    | cons e xs ih =>
-      intro env h fams full a mem
-      rw [List.forIn_cons,bindOK] at h
-      obtain ⟨_,x,tail⟩ := h
-      unfold Delta.extendOne at x
-      cases src : e.source with
-      | moduleInput | external => rw [src] at x; contradiction
-      | definition body =>
-        simp only [src,Bool.not_true,Bool.false_eq_true,ite_false,bindOK] at x
-        obtain ⟨_,check,eq⟩ := x
-        cases eq
-        obtain ⟨_,_,rfl⟩ := Delta.extendInfo check src
-        simp only [List.reverse_cons,List.append_assoc,List.singleton_append] at full
-        rcases List.mem_cons.mp mem with rfl | m
-        · have inc : Includes env d :=
-            ⟨by simp [family,fams],fun z hz => by rw [← full]; simp [hz]⟩
-          unfold Env.extend at check
-          simp only [src] at check
-          split at check
-          · contradiction
-          simp only [bindOK,pureOK] at check
-          obtain ⟨_,j,l,v,_⟩ := check
-          obtain ⟨i,u⟩ := discardOK.mp v
-          exact ⟨i,inc.judge ((sound _ _ j).conv (level u))⟩
-        · exact ih _ tail fams full _ m
-  simpa using aux _ _ h rfl (by simp)
-
+theorem globalTypes (valid : ValidEnv d) : ∀ a ∈ d.globals, TypeOf d [] a.binding.ty := by
+  suffices aux : ∀ es, Definitions {d with globals := []} es → es ⊆ d.globals →
+      ∀ a ∈ es, TypeOf d [] a.binding.ty from aux _ valid.globals (fun _ p => p)
+  intro es defs
+  induction defs with
+  | empty => simp
+  | @define es e body _ _ _ ty _ _ _ ih =>
+    intro sub a mem
+    have tail : es ⊆ d.globals := fun _ h => sub (List.mem_cons_of_mem _ h)
+    rcases List.mem_cons.mp mem with rfl | m
+    · have inc : Includes {d with globals := es} d := ⟨fun _ _ h => h,fun _ h => tail h⟩
+      obtain ⟨l,j⟩ := ty
+      exact ⟨l,inc.judge j⟩
+    · exact ih tail a m
 
 theorem older {k f} (reg : Registered d.families) (h : family d k = .ok f) :
     ∃ e, Includes e d ∧ IndexTyped e [] f.indices ∧

@@ -1,4 +1,4 @@
-import research.M1.Scopes
+import research.M1.Validity
 
 namespace M1.Total
 open UK2 UK3
@@ -14,13 +14,13 @@ def found {α : Type} (a : Option α) : Rule α := fun x => a = some x
 infixr:55 " >>>= " => thenR
 
 def Normal (d : Env) (g : Ctx) (a : Expr) : Rule Expr := fun n =>
-  Formed d g ∧ TypeOf d g a ∧ Star a n ∧ Compute.settled n = true
+  Formed d g ∧ TypeOf d g a ∧ Star a n ∧ StableForm n
 def Head (d : Env) (g : Ctx) (t : Expr) : Rule Expr := fun n =>
-  Formed d g ∧ Judges d g t n ∧ Compute.settled n = true
+  Formed d g ∧ Judges d g t n ∧ StableForm n
 
 def MayShare (d : Env) (g : Ctx) (b : Binder) : Prop :=
   if b.mode == .pass .reuse || b.mode == .pass .ghostReuse then
-    ∃ n, Normal d g b.ty n ∧ shareShape d.data n = true
+    ∃ n, Normal d g b.ty n ∧ Shareable d.data n
   else True
 
 def FreeCapture (frame : Ctx) (u : Uses) :=
@@ -109,7 +109,7 @@ def FrameOK (d : Env) : Ctx → Prop
   | b::g => FrameOK d g ∧ MayShare d g b ∧ ∃ u, Allow d g false b.ty u
 
 def Admits (d : Env) (q : Request) (t : Expr) :=
-  d.audit true = .ok () ∧ Formed d q.ctx ∧ TypeOf d q.ctx q.expected ∧
+  ValidEnv d ∧ Formed d q.ctx ∧ TypeOf d q.ctx q.expected ∧
   Judges d q.ctx t q.expected ∧ FrameOK d q.ctx ∧
   (∃ u, Allow d q.ctx false q.expected u) ∧
   ∃ u, Allow d q.ctx true t u ∧ InBudget (resources d q.ctx) u
@@ -245,7 +245,7 @@ theorem opaqueDenied :
   split at h
   · obtain ⟨n,⟨_,_,r,_⟩,shape⟩ := h
     have e := Compute.starSettled r (by rw [Compute.settled])
-    subst n; contradiction
+    subst n; simp [Shareable] at shape
   · rename_i ne
     exact ne (by decide)
 

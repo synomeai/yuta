@@ -88,7 +88,7 @@ theorem deepAllows (n : Nat) (g : Ctx) (live : Bool) :
     exact ⟨by simp [MayShare],UK3.zero,by rw [Allow]; rfl,UK3.zero,ih _ _,rfl⟩
 
 theorem deepAdmits (n : Nat) : Admits {} ⟨[],.univ 1⟩ (deep n) :=
-  ⟨emptyOK,.nil,⟨_,.univ⟩,deepJudges n [],trivial,⟨UK3.zero,by rw [Allow]; rfl⟩,
+  ⟨emptyValid,.nil,⟨_,.univ⟩,deepJudges n [],trivial,⟨UK3.zero,by rw [Allow]; rfl⟩,
     UK3.zero,deepAllows n [] true,fun i => Fin.elim0 i⟩
 
 theorem depthBound (n : Nat) (g : Ctx) (live : Bool) (p : Info) :
@@ -104,7 +104,7 @@ theorem depthBound (n : Nat) (g : Ctx) (live : Bool) (p : Info) :
 
 theorem everyLimit (n : Nat) :
     ∃ t, accept {} ⟨[],.univ 1⟩ t = true ∧ ∀ p, UK2.infer {} n true [] t ≠ .ok p :=
-  ⟨deep n,(accept_iff _ _ _).mpr (deepAdmits n),depthBound n [] true⟩
+  ⟨deep n,(accept_iff _ _ _).mpr ⟨emptyOK,deepAdmits n⟩,depthBound n [] true⟩
 
 theorem productionGap :
     ∃ t, accept {} ⟨[],.univ 1⟩ t = true ∧ Request.check ⟨[],.univ 1⟩ {} t ≠ .ok () := by

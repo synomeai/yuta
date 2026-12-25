@@ -138,15 +138,12 @@ theorem Join.fam {key xs ys} (p : Join (.fam key xs) (.fam key ys)) (m) :
 theorem View.meaning {a b} (p : View a b) : Join a b := by
   induction p with
   | joined h => exact h
-  | normed h => exact (normStar h).join
   | mapped _ s ih => exact ih.runBoth s
   | refl => exact .refl _
 
 theorem Converts.meaning {a b} (p : Converts a b) : Join a b := by
   induction p with
   | joined h => exact h
-  | reduced h => exact (normStar h).join
-  | common h k => exact ⟨_,normStar h,normStar k⟩
   | mapped _ s ih => exact ih.runBoth s
   | app _ _ l r => exact l.app r
   | refl => exact .refl _

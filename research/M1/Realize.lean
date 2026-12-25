@@ -1,3 +1,5 @@
+import research.M1.Scopes
+import research.M1.AuditSound
 import research.M1.Admission
 namespace M1.Total
 open UK2 UK3
@@ -61,8 +63,8 @@ def normalR (ok : d.audit true = .ok ()) (g : Ctx) (a : Expr) : Real (Normal d g
       obtain ⟨r,n⟩ := reaches sn
       refine ⟨some (nf a sn),fun y => ?_⟩
       rw [Option.some.injEq]
-      exact ⟨fun e => e ▸ (show Normal d g a (nf a sn) from ⟨w,⟨l,j⟩,r,n⟩),
-        fun h => Compute.unique (r.join.symm.trans h.2.2.1.join) n h.2.2.2⟩
+      exact ⟨fun e => e ▸ (show Normal d g a (nf a sn) from ⟨w,⟨l,j⟩,r,stableOfSettled n⟩),
+        fun h => stableUnique (r.join.symm.trans h.2.2.1.join) (stableOfSettled n) h.2.2.2⟩
 
 def headR (ok : d.audit true = .ok ()) (g : Ctx) (t : Expr) : Real (Head d g t) := by
   have sc := auditedSchema ok
@@ -77,8 +79,8 @@ def headR (ok : d.audit true = .ok ()) (g : Ctx) (t : Expr) : Real (Head d g t) 
       have typed := j.conv (.joined r.join)
       refine ⟨some (nf a sn),fun y => ?_⟩
       rw [Option.some.injEq]
-      exact ⟨fun e => e ▸ (show Head d g t (nf a sn) from ⟨w,typed,n⟩),
-        fun h => Compute.unique (typeUnique ok typed h.2.1) n h.2.2⟩
+      exact ⟨fun e => e ▸ (show Head d g t (nf a sn) from ⟨w,typed,stableOfSettled n⟩),
+        fun h => stableUnique (typeUnique ok typed h.2.1) (stableOfSettled n) h.2.2⟩
 
 def shareR (ok : d.audit true = .ok ()) (g : Ctx) (b : Binder) : Decidable (MayShare d g b) := by
   unfold MayShare
@@ -89,11 +91,11 @@ def shareR (ok : d.audit true = .ok ()) (g : Ctx) (b : Binder) : Decidable (MayS
       exact .isFalse fun ⟨x,h,_⟩ => by rw [(r.iff_run x).mpr h] at e; contradiction
     | some x =>
       by_cases h : shareShape d.data x = true
-      · exact .isTrue ⟨x,(r.iff_run _).mp e,h⟩
+      · exact .isTrue ⟨x,(r.iff_run _).mp e,(shareShape_iff _ _).mp h⟩
       · apply isFalse
         rintro ⟨y,z,a⟩
         cases Option.some.inj (e.symm.trans ((r.iff_run _).mpr z))
-        exact h a
+        exact h ((shareShape_iff _ _).mpr a)
   · exact .isTrue trivial
 
 def lamR (d : Env) (g : Ctx) (live : Bool) (k : YutaUsage.Calls) (b : Mode) (u : Uses) :
@@ -221,7 +223,7 @@ def admitIn (ok : d.audit true = .ok ()) (q : Request) (t : Expr) :
       | isTrue goal =>
         cases permitted ok q t with
         | isFalse h => exact .isFalse fun p => h p.2.2.2.2.2.2
-        | isTrue a => exact .isTrue ⟨ok,f,u,j,frame,goal,a⟩
+        | isTrue a => exact .isTrue ⟨auditSound ok,f,u,j,frame,goal,a⟩
 def acceptIn (ok : d.audit true = .ok ()) (q : Request) (t : Expr) : Bool :=
   @decide _ (admitIn ok q t)
 
@@ -229,23 +231,27 @@ theorem acceptIn_iff (ok : d.audit true = .ok ()) (q : Request) (t : Expr) :
     acceptIn ok q t = true ↔ Admits d q t :=
   @decide_eq_true_iff _ (admitIn ok q t)
 
-def admitR (d : Env) (q : Request) (t : Expr) : Decidable (Admits d q t) := by
-  cases ok : d.audit true with
-  | error => exact .isFalse fun h => by have := h.1; rw [ok] at this; contradiction
-  | ok a =>
-    cases a
-    exact admitIn ok q t
-
-def accept (d : Env) (q : Request) (t : Expr) : Bool := @decide _ (admitR d q t)
+-- The bounded audit is a prerequisite of this entry point only.
+def accept (d : Env) (q : Request) (t : Expr) : Bool :=
+  match ok : d.audit true with
+  | .error _ => false
+  | .ok () => acceptIn ok q t
 
 theorem accept_iff (d : Env) (q : Request) (t : Expr) :
-    accept d q t = true ↔ Admits d q t := by
+    accept d q t = true ↔ d.audit true = .ok () ∧ Admits d q t := by
   unfold accept
-  exact @decide_eq_true_iff _ (admitR d q t)
+  split
+  · rename_i h
+    simp [h]
+  · rename_i h
+    simp [h,acceptIn_iff]
+
+theorem accept_sound {q t} (h : accept d q t = true) : Admits d q t :=
+  ((accept_iff _ _ _).mp h).2
 
 theorem soundAcceptance {q t} (h : accept d q t = true) :
     Judges d q.ctx t q.expected ∧ ∃ u, Spends d q.ctx t u ∧ InBudget (resources d q.ctx) u :=
-  consequences ((accept_iff _ _ _).mp h)
+  consequences (accept_sound h)
 
 #print axioms accept_iff
 #print axioms soundAcceptance

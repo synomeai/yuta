@@ -8,15 +8,12 @@ open UK2
 -- redex appears in a domain. No additional rule for typing terms.
 inductive View : Expr → Expr → Prop where
   | joined : Join a b → View a b
-  | normed : norm n a = .ok b → View a b
   | refl : View a a
   | mapped : View a b → (s : Sub) → View (run s a) (run s b)
 
 inductive Converts : Expr → Expr → Prop where
   | joined : Join a b → Converts a b
-  | common : norm n a = .ok t → norm n b = .ok t → Converts a b
   | mapped : Converts a b → (s : Sub) → Converts (run s a) (run s b)
-  | reduced : norm n a = .ok b → Converts a b
   | app : Converts f g → Converts a b → Converts (.app f a) (.app g b)
   | refl : Converts a a
 abbrev Cases := List ((Row × Nat) × List Bool × Expr)

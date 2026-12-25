@@ -1,3 +1,4 @@
+import research.M1.AuditSound
 import research.M1.Declarations
 namespace M1.Total
 open UK2 UK3
@@ -181,10 +182,10 @@ theorem growTyped {k f m l s} {fs : List Field} {bits out ps}
           exact next (x.descend (s.ih m ix)) [mode] (.cons (.cons form ux) hyp) ⟨_,rfl⟩ v
 
 
-theorem auditedSchema (ok : d.audit true = .ok ()) : Schema d := by
-  have sc := Env.auditScoped ok
+theorem validSchema (ok : ValidEnv d) : Schema d := by
+  have sc := scope_iff.mpr ok.scope
   have sig := signature sc
-  have reg := auditRegistered ok
+  have reg := ok.families
   refine ⟨fun _ _ a mem => closedType sig (globalTypes ok a mem),?_,?_,?_,?_,?_,?_⟩
   · intro g _ k f h
     obtain ⟨_,w,i,_⟩ := older reg h
@@ -226,6 +227,11 @@ theorem auditedSchema (ok : d.audit true = .ok ()) : Schema d := by
     obtain ⟨_,l,args⟩ := declNeeds ⟨_,y⟩
     cases h.symm.trans l
     exact ⟨_,useMotive j args z⟩
+
+theorem auditedSchema (ok : d.audit true = .ok ()) : Schema d :=
+  validSchema (auditSound ok)
+
+#print axioms validSchema
 
 def decideType (ok : d.audit true = .ok ()) := verify ok (auditedSchema ok)
 

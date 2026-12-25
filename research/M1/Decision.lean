@@ -1,3 +1,4 @@
+import research.M1.Validity
 import research.M1.Conversion
 import research.UK3.Principal
 
@@ -15,7 +16,6 @@ theorem exactTarget (ok : d.audit true = .ok ()) (j : Judges d g t a)
     same a b x y = true ↔ Judges d g t b :=
   ⟨fun e => j.conv ((exactConversion x y).mp e),fun e => (exactJoin x y).mpr (typeUnique ok j e)⟩
 
-def TypeOf (d : Env) (g : Ctx) (a : Expr) := ∃ l, Judges d g a (.univ l)
 def Has (d : Env) (g : Ctx) (t : Expr) := ∃ a, Judges d g t a
 
 -- Inversion keeps the premises relevant for negative answers.
