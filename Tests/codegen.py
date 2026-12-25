@@ -1,6 +1,6 @@
 """The code generator written in yuta: its proof is accepted, and wrong generators are not.
 
-The proof takes a few minutes, so this is apart from `one.py`.
+The proof takes half a minute, so this is apart from `one.py`.
 """
 import pathlib
 import subprocess
@@ -18,12 +18,13 @@ def verdict(direct):
     return p.returncode, (p.stdout + p.stderr).strip()
 
 
-# What does not exist at run time gets code, and the slots of a scope are counted wrongly.
+# What does not exist at run time gets code, a wrong slot is read, a pair gets a
+# wrong bit, and an arm is compiled in another scope.
 for old, new, law, why in [
     ("Off => Absent; On => c;", "Off => c; On => c;", "only_keep", "the two sides differ"),
-    ("On => Slot(whole)", "On => Slot(Zero)", "reads", "does not occur in the goal"),
-    ("opened(r, Has(b, Has(beside, l)))", "opened(r, Has(b, l))", "named", "type mismatch"),
-    ("opened(r, Has(b, Has(beside, l)))", "opened(r, Has(b, Has(On, l)))", "named", "type mismatch"),
+    ("On => Slot(whole)", "On => Slot(Zero)", "reads", "type mismatch"),
+    ("Pair(a, only", "Pair(b, only", "same", "the two sides differ"),
+    ("Case(f, code(t, l)", "Case(f, code(t, Has(On, l))", "finds", "the two sides differ"),
 ]:
     source = DIRECT.read_text()
     assert source.count(old) == 1, old

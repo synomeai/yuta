@@ -42,7 +42,7 @@
 | `UK3.iotaSafety` | `elim` の計算の1段で、型と使用量の上限が保たれる |
 | `UK3.checkedSubstitution`、`UK3.consistency` | 代入での保存、無矛盾性 |
 | `UK4.Agreement.agreement` | 生成したコードの結果が、核の計算と一致する |
-| `Surface.Machine.agrees` | `--run` の機械の結果が、核の計算と一致する |
+| `Surface.Machine.runs` | `--run` の機械が必ず結果を返し、核の計算と一致する |
 | `M1.Total.acceptIn_iff` | 燃料なしの判定が、宣言的な規則と一致する |
 
 生成したコードには、部品と結果の両方をフレームに置く欄の種類 `both` を足した。`UK4.Agreement.agreement` は、この種類を含めた証明である。yuta で書いたコード生成でも、欄の印を1つ増やして `same` を証明し直した。

@@ -93,7 +93,7 @@
 | 接続の実装の誤りを、核がもう一度見つける | 実行する関数そのものについての定理と、`OneLink.lean` の監査 |
 | 元の文との照合(Reread)、機械と核の計算の比較 | 変わらない |
 
-`Env.audit` の成功を前提にする定理(`UK3.checkedStrong`、`UK4.Agreement`)は、つないだ環境には直接は使えない。停止と無矛盾性には上の `Good` の定理がある。実行機械と核の計算の一致(`Surface.Machine.agrees`、[UK-H23](evaluators.md))は監査を前提にしないので、つないだ環境でもそのまま言える。`yuta --run` は今も入力ごとに2つの計算を比べる。
+`Env.audit` の成功を前提にする定理(`UK3.checkedStrong`、`UK4.Agreement`)は、つないだ環境には直接は使えない。停止と無矛盾性には上の `Good` の定理がある。実行機械が必ず結果を返し、核の計算と一致することは、つないだ環境についても別に証明した(`Surface.Machine.runsLinked`、[評価の実装](evaluators.md))。`yuta --run` は今も入力ごとに2つの計算を比べる。
 
 入力を読んで新しい型が要るときは、以前と同じく全体を監査する。
 

@@ -11,7 +11,7 @@
 | c　内部燃料と再試行のない正規化 | SN が与えられた項で成立 | Direct.ready、wf、solve、agrees、nfSpec。実行時の評価・分岐・再構成に深さ予算がない |
 | d　Surface と共有 | 検証済み環境で成立。全生項への無条件の拡張は反証 | normalizeTyped_iff、normalizeIn_iff、Raw.noRaw。現行 CLI 本体は未移行 |
 | e　正規化器の交換 | 同一の宣言的契約のもとで成立 | interchangeable、replacementPreserves、replaceComparison。時間、メモリ、上限付きの失敗結果までは含まない |
-| f　実行機械を消去後の計算として扱う | 結果の一致は条件付き。全受理項の表示可能性は反証 | machineProjection、cannotShowAll、計算で Σ 型になる組の試験。実行機械を削除する根拠はない |
+| f　実行機械を消去後の計算として扱う | 全受理項で機械は値を返し、表示は一致する。全受理項の表示可能性は反証 | machineProjection、cannotShowAll、計算で Σ 型になる組の試験。実行機械を削除する根拠はない |
 
 ## a　「変化しない」と「簡約できない」の違い
 
@@ -50,7 +50,7 @@
 
 ## f　同じ項を渡すだけでは実行できない
 
-機械の load と view が成功し、同じ環境で nf の結果を payload に射影できたとき、両者は等しい。UK-H23 の Surface.Machine.agrees を新しい正規形に接続した。型の宇宙は受理されても消去され、機械に表示可能な結果がない。
+検査に通った閉じた項では機械が必ず値を返し、その表示は nf の結果を payload に射影したものと一致する。Surface.Machine.runs を新しい正規形に接続した。型の宇宙は受理されても消去され、機械に表示可能な結果がない。
 
 さらに、N を自然数の族、S を二つの線形な N の組の型とする。型注釈を S の代わりに (λ A. A) S と書いた組を試した。判定器は型を計算して組を受理する。現行の genAt は注釈の構文が直接 sigma である場合だけ処理できるので、元の組には pair without its type を返す。正規化後の組では表示と payload が一致した。これは核項を直接与えた試験であり、同じ項を現行の表層が出力することは前提にしていない。
 
