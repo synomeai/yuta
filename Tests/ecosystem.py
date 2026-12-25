@@ -36,7 +36,7 @@ def composition(tmp):
 """
     client.write_text(src)
     run(files, want="checked")
-    run([*files, client], failure="type mismatch")
+    run([*files, client], failure="pipe uses List, which is declared in Sequences and in Spine")
     bit = "  data Bit { Off; On; }"
     seq = "  data List[A] { Nil; Cons(A, List[A]); }"
     shared = tmp / "Data.yuta"
