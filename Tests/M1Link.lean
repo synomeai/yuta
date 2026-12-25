@@ -71,7 +71,7 @@ def auditCase (folder : String) (names : List String) : IO Nat := do
         let got := Surface.rename l.fams l.globals body
         unless got == viaSlots l.fams l.globals body do throw (IO.userError e.name)
         if got != Surface.rename l.fams [] body then hits := hits+1
-  IO.ofExcept (l.world.env.audit)
+  IO.ofExcept l.world.audit
   IO.println s!"{folder}/{names}: {l.globals.length} bindings, {hits} changed terms"
   return hits
 

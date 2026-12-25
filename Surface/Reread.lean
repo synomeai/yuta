@@ -510,7 +510,8 @@ private def declaration (f : FnInfo) (says d : FnDecl) (own : View) : R Unit := 
   let read_ := if f.thunk then .pi .many .index (.fam "nothing" []) (lift 1 read_) else read_
   -- What the kernel has checked is the entry, not our own record of it.
   let some entry := start.env.globals.find? (·.name == f.key) | wrong d.pos s!"{d.name} was not checked"
-  unless entry.binding.ty == f.ty && (d.body.isNone || entry.source matches .definition _) do
+  let held := (← read).w.unspent.any fun (k,ty,_) => k == f.key && ty == f.ty
+  unless entry.binding.ty == f.ty && (d.body.isNone || held || entry.source matches .definition _) do
     wrong d.pos s!"{d.name} was checked at another type"
   unless ← sameType read_ entry.binding.ty do
     wrong d.pos s!"{d.name} was translated to something else:\n  source {← pretty read_}\n  kernel {← pretty entry.binding.ty}"

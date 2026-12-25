@@ -72,6 +72,7 @@ def suite (paths : List String) (most : Nat) : IO Tally := do
       let globals := w.env.globals.map fun g => if g.name == k then {g with binding := {g.binding with ty := t}} else g
       r := trial s!"{k}: {repr t}" all {w with
         env := {w.env with globals}
+        unspent := w.unspent.map fun (j,a,p) => (j,if j == k then t else a,p)
         fns := w.fns.map fun (j,(e : FnEntry)) => (j,if j == k then {e with state := .done {f with ty := t}} else e)} r
     r := trial s!"{k} unchecked" all {w with env := {w.env with globals := w.env.globals.filter (·.name != k)}} r
   for (k,info,f) in w.env.families do
@@ -93,7 +94,7 @@ def suite (paths : List String) (most : Nat) : IO Tally := do
   return r
 
 def main : IO Unit := do
-  let work ← [(["Words"],12),(["Laws"],6),(["Compiler"],12),(["Desk"],12),(["Frame/Spec","Frame/Direct"],12),
+  let work ← [(["Words"],12),(["Laws"],6),(["Count"],12),(["Compiler"],12),(["Desk"],12),(["Frame/Spec","Frame/Direct"],12),
     (["Lending/Spec","Lending/Promise","Lending/Slips"],2),(["Queue/Spec","Queue/Chain","Queue/Client"],12),
     (["Machine/Spec","Machine/Counter"],12),(["Policy/Spec","Policy/Recent"],12),(["Guarded"],12),(["Lending/Shelf"],6),
     (["Sort/Spec","Sort/Direct"],6)].mapM fun (p,n) =>

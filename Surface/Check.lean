@@ -52,6 +52,8 @@ def World.keepsHidden (w : World) : Err Unit := do
   for e in w.env.globals do
     let body := match e.source with | .definition t => [t] | _ => []
     if (e.binding.ty :: body).any opens then throw s!"{short e.name} depends on what fills a hidden type"
+  for (k,ty,t) in w.unspent do
+    if [ty,t].any opens then throw s!"{short k} depends on what fills a hidden type"
   for (k,_,f) in w.env.families do
     if (f.indices ++ f.rows.flatMap fun r => r.result ++ r.fields.map fun
         | .stored b => b.ty
@@ -70,7 +72,7 @@ def generic (key : String) (d : FnDecl) : M (String × World) := do
       modify fun w => {w with types := w.types ++ types}
       discard <| demand d.pos key (types.map fun (k,_) => .mk k [])
       let w ← get
-      w.env.audit false
+      w.audit false
       w.keepsHidden
     return (trial.run start).map Prod.snd
   let found ← match ← attempt false,← attempt true with
@@ -90,7 +92,7 @@ def checkAll (w : World) : Err (World × List (String × World)) := do
       if e.decl.tparams.isEmpty then discard <| demand e.decl.pos key []
     (w.fns.filter fun (_,e) => !e.decl.tparams.isEmpty).mapM fun (key,e) => generic key e.decl
   let (trials,w) ← work.run w
-  w.env.audit (!w.assume && w.holes.isEmpty)
+  w.audit (!w.assume && w.holes.isEmpty)
   w.keepsHidden
   return (w,trials)
 

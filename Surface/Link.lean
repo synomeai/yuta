@@ -155,6 +155,13 @@ def Linked.add (l : Linked) (p : Part) : Err Linked := do
         | .error m,none => throw s!"{short e.name}: {m}"
       out := {out with env, defs := match whole with | some t => (e.name,t)::out.defs | none => out.defs}
     | _ =>
+      if let some (_,ty,t) := w.unspent.find? (·.1 == e.name) then
+        let (ty,t) := (go ty,go t)
+        UK2.same (← infer out.env 512 false [] t).ty ty
+        out := {out with
+          env := ← out.env.extend ⟨e.name,⟨reuse,ty⟩,.external⟩
+          unspent := (e.name,ty,t)::out.unspent}
+        continue
       let some (f : FnEntry) := out.fns.lookup e.name | throw s!"nothing fills {e.name}"
       let .done f := f.state | throw s!"nothing fills {e.name}"
       UK2.same f.ty (go e.binding.ty)
@@ -198,7 +205,7 @@ def build (all : List Module) : Err Built := do
   if let (p,x)::_ := holes then fail p s!"nothing fills {x}"
   let mut l : Linked := {}
   for p in parts do l ← l.add p
-  l.world.env.audit
+  l.world.audit
   return ⟨{l.world with fillers := all.filterMap fun m => m.of.map (·,m.name)},[],trials⟩
 
 /-! Running. The machine and the kernel compute the same call, and must agree. -/
@@ -237,7 +244,7 @@ def run (w : World) (key : String) (inputs : List String) : Err String := do
     ty := subst [x] t
   let env := world.env
   -- `build` has audited the declarations. Reading an input may add types.
-  if env.families.length != w.env.families.length || env.globals.length != w.env.globals.length then env.audit
+  if env.families.length != w.env.families.length || env.globals.length != w.env.globals.length then world.audit
   -- An input may be any size. `infer` descends the term, which is finite, and
   -- `Closed.normalize` gives the kernel's normal form (`UK3.Closed.agrees`).
   let p ← infer env UK3.Closed.enough true [] source

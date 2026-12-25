@@ -37,11 +37,11 @@ def mutant(path, old, new, reason, before=(), after=()):
         rejects([*before, bad, *after], reason)
 
 
-WORDS, LAWS, DESK, COMPILER = (HERE / f"{n}.yuta" for n in ("Words", "Laws", "Desk", "Compiler"))
+WORDS, LAWS, DESK, COMPILER, TAPE = (HERE / f"{n}.yuta" for n in ("Words", "Laws", "Desk", "Compiler", "Count"))
 FRAME, QUEUE = HERE / "Frame", HERE / "Queue"
 
 # One module at a time.
-for f in (WORDS, LAWS, DESK, COMPILER):
+for f in (WORDS, LAWS, DESK, COMPILER, TAPE):
     accepts([f], says="checked")
 
 for name, inputs, out in [
@@ -77,9 +77,10 @@ for path, old, new, reason in [
     (LAWS, "Sucs(m, m, le_refl(m))", "Zeros(Suc(m))", "expected"),
     (LAWS, "Fork(Trees); }", "Fork(Trees); Twig(Trees -> Nat); }", "may hold Tree itself"),
     (DESK, "Full(write(c, Blank), clear(r))", "clear(r)", "exactly once"),
+    (TAPE, "Mark(r) => rewrite end(r); refl", "Mark(r) => refl", "the two sides differ"),
+    (TAPE, "sizes(t, t))", "sizes(t, Blank))", "type mismatch"),
     (DESK, "write(d, p)", "write(c, p)", "exactly once"),
     (DESK, "type Slots {", "data Box { Box(Cell); } type Slots {", "holds a resource"),
-    (DESK, "law copied(once c: Cell)", "law copied(c: Cell)", "exactly once"),
 ]:
     mutant(path, old, new, reason)
 
@@ -228,6 +229,39 @@ with tempfile.TemporaryDirectory() as d:
         ("law bad(p: Page, h: p == page): Z == O { absurd(h) }", "absurd needs"),
     ]:
         path.write_text(HIDDEN % body)
+        rejects([path], reason)
+
+# A proof is never run, so it may use a single-use value any number of times.
+# Functions keep the count, and may not lean on a proof that did not.
+COUNT = """Spec Q { data N { Z; O; } data V(n: N) { V: V(Z); } type State; fn st: State; fn g(s: State): State; fn v(s: State): N;
+  law a(once s: State): v(g(s)) == Z; %s }
+Impl I : Q { type State { A; B(State); } fn st { A } fn g(s) { B(s) } fn v(s) { match s { A => Z; B(r) => v(r); } } }
+Proof P : Q for I { law zero(index s: State): v(s) == Z { match s { A => refl; B(r) => zero(r); } }
+  law a(s) { let e = zero(s); zero(s) } %s }
+Library U { use Q; type C { C; D(C); } fn size(c: C): N { match c { C => Z; D(r) => size(r); } }
+  law none(index c: C): size(c) == Z { match c { C => refl; D(r) => none(r); } }
+  law both(once s: State): (v(g(s)) == Z, v(g(s)) == Z) { (a(s), a(s)) }
+  law on(index s: State): v(g(g(s))) == Z { let (x, y) = both(g(s)); y }
+  fn go: N { v(g(st)) } %s }"""
+PUB = "law pub(index s: State): v(g(s)) == Z;"
+with tempfile.TemporaryDirectory() as d:
+    path = pathlib.Path(d) / "Count.yuta"
+    path.write_text(COUNT % ("", "", ""))
+    accepts([path], "go", says="Z")
+    for spec_, proof, body, reason in [
+        ("", "", "law bad(index c: C): Z == O { match c { C => refl; D(r) => bad(r); } }", "the two sides differ"),
+        ("", "", "law bad(index c: C): Z == O { match c { C => bad(c); D(r) => bad(r); } }", "depends on itself"),
+        ("", "", "law bad(index c: C): Z == O { match c { D(r) => bad(r); } }", "no case for C"),
+        ("", "", "law bad(index s: State): Z == O { match s { } }", "no cases"),
+        ("", "", "law bad(index s: State): (v(s) == Z, v(s) == O) { (a(s), a(s)) }", "type mismatch"),
+        ("", "", "fn dup(c: C): (C, C) { (c, c) }", "exactly once"),
+        ("", "", "fn drop(c: C): N { Z }", "exactly once"),
+        ("", "", "fn cast(index c: C, x: V(size(c))): V(Z) { rewrite <- none(c); x }", "only laws may use it"),
+        ("", "", "law via(index c: C): size(c) == Z { none(c) } fn cast(index c: C, x: V(size(c))): V(Z) { rewrite <- via(c); x }", "only laws may use it"),
+        ("", "", "fn cast(once s: State, x: V(v(g(s)))): V(Z) { rewrite <- a(s); x }", "only laws may use it"),
+        (PUB, "law pub(s) { zero(s) }", "", "its proof must count every use"),
+    ]:
+        path.write_text(COUNT % (spec_, proof, body))
         rejects([path], reason)
 
 # What fills a type hole has the usage and the indices that its users were told.

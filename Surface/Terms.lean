@@ -357,8 +357,17 @@ def Task.motive (t : Task) (part : Bool) : M Expr := do
 def explain (d : FnDecl) (m : String) : String :=
   if m == "binder usage" || m == "capture" then
     s!"{d.name} does not use every value as declared. A 'once' value must be used exactly once, " ++
-    "and an 'index' value only in types and laws; in a law, write 'once' to match on a resource"
+    "and an 'index' value only in types and laws"
   else s!"{d.name} was rejected by the kernel: {m.take 400}"
+
+/-- Whether this law fills a law of a Spec that functions may use. -/
+def countedHole (key : String) : M Bool := do
+  let w ← get
+  let base := (key.splitOn "[").head!
+  let [owner,x] := base.splitOn "." | return false
+  return w.fillers.any fun (hole,by_) => by_ == owner &&
+    (w.fns.lookup (hole ++ "." ++ x)).any fun (e : FnEntry) => e.decl.body.isNone &&
+      !e.decl.params.any fun p => p.usage == some lin
 
 /-- Compare a declared type with an actual one, to learn its parameters. -/
 partial def learn (w : World) (ps : List String) (t : Syn) (a : Expr) (acc : List (String × TRef)) :
@@ -891,6 +900,7 @@ partial def define (key base : String) (entry : FnEntry) : M FnInfo := do
       let (names,bs,out) ← signature key base entry
       let (thunk,ty,_) ← delay names (pis false bs out) default
       let env ← (← get).env.extend ⟨key,⟨reuse,ty⟩,.external⟩
+      if d.law && bs.any (·.mode == lin) then modify fun w => {w with lawHoles := key::w.lawHoles}
       let s := (names.zip bs).foldl (fun s (x,b) => s.push b x) ({mods := entry.scope, law := d.law} : Scope)
       let h : Hole := {
         key, pos := d.pos, kind := .assumed, names := s.names, ctx := s.ctx, goal := out
@@ -930,12 +940,31 @@ partial def finish (key : String) (d : FnDecl) (names : List String) (ty term : 
   let mode := if shareShape w.env.data ty then reuse else lin
   let whole := expand w.defs term
   let w ← share d w ⟨key,⟨mode,ty⟩,.definition whole⟩
-  let attempt := if d.law then w.env.extend ⟨key,⟨mode,ty⟩,.definition whole⟩ else
+  let borrowed := w.lawOnly.filter fun k => namesAny [k] ty || namesAny [k] whole
+  if let some k := if d.law then none else borrowed.head? then
+    failAt d.pos s!"{d.name} is a function, but it uses the law {short k}, whose proof does not count single-use values; only laws may use it"
+  let attempt := if d.law then
+      if borrowed.isEmpty then w.env.extend ⟨key,⟨mode,ty⟩,.definition whole⟩ else .error "binder usage"
+    else
     match w.env.extend ⟨key,⟨mode,ty⟩,.definition term⟩ with
     | .ok e => .ok e
     | .error _ => w.env.extend ⟨key,⟨mode,ty⟩,.definition whole⟩
   match attempt with
-  | .error m => failAt d.pos (explain d m)
+  | .error m => do
+    unless d.law && mode == reuse do failAt d.pos (explain d m)
+    -- A proof is never run, so it may be checked where nothing is consumed.
+    let proof : Err Env := do
+      same (← infer w.env 512 false [] whole).ty ty
+      w.env.extend ⟨key,⟨reuse,ty⟩,.external⟩
+    let env ← match proof with
+      | .ok env => pure env
+      | .error m => failAt d.pos (explain d m)
+    if ← countedHole key then
+      failAt d.pos s!"{d.name} fills a law that functions may use, so its proof must count every use; {explain d m}"
+    set {w with env, unspent := (key,ty,whole)::w.unspent}
+    let f : FnInfo := ⟨key,names,d.law,ty,thunk⟩
+    setState key (.done f)
+    return f
   | .ok env =>
     set {w with env, defs := if d.law then w.defs else (key,whole)::w.defs}
     unless d.law do
