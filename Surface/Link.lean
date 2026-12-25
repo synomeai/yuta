@@ -56,21 +56,19 @@ def order (specs : List String) : Nat → List Part → List Part → Err (List 
     let some p := todo.find? ready | throw "Specs are filled in a circle"
     order specs n (todo.filter fun q => q.spec != p.spec) (p::done)
 
-partial def rename (fams : List (String × String)) (globals : List (String × Expr)) (t : Expr) : Expr :=
-  let go := rename fams globals
-  let key := fun k => (fams.lookup k).getD k
-  match t with
-  | .global k => (globals.lookup k).getD t
-  | .pi k b a t => .pi k b (go a) (go t)
-  | .lam k b a t => .lam k b (go a) (go t)
-  | .app f x => .app (go f) (go x)
-  | .sigma b c a t => .sigma b c (go a) (go t)
-  | .pack s x y => .pack (go s) (go x) (go y)
-  | .split x m t => .split (go x) (go m) (go t)
-  | .fam k xs => .fam (key k) (xs.map go)
-  | .intro k j xs => .intro (key k) j (xs.map go)
-  | .elim k r m bs x => .elim (key k) r (go m) (bs.map go) (go x)
-  | t => t
+def rename (fams : List (String × String)) (globals : List (String × Expr)) : Expr → Expr
+  | .global k => (globals.lookup k).getD (.global k)
+  | .pi k b a t => .pi k b (rename fams globals a) (rename fams globals t)
+  | .lam k b a t => .lam k b (rename fams globals a) (rename fams globals t)
+  | .app f x => .app (rename fams globals f) (rename fams globals x)
+  | .sigma b c a t => .sigma b c (rename fams globals a) (rename fams globals t)
+  | .pack s x y => .pack (rename fams globals s) (rename fams globals x) (rename fams globals y)
+  | .split x m t => .split (rename fams globals x) (rename fams globals m) (rename fams globals t)
+  | .fam k xs => .fam ((fams.lookup k).getD k) (xs.map (rename fams globals))
+  | .intro k j xs => .intro ((fams.lookup k).getD k) j (xs.map (rename fams globals))
+  | .elim k r m bs x => .elim ((fams.lookup k).getD k) r (rename fams globals m) (bs.map (rename fams globals)) (rename fams globals x)
+  | .var i => .var i
+  | .univ l => .univ l
 
 def renameFamily (go : Expr → Expr) (f : Family) : Family :=
   let binder := fun b : Binder => {b with ty := go b.ty}

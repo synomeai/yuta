@@ -2,7 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 lake build M1Review Surface.Link
-for f in research/UK2/Acceptance research/M1/{Receiver,Boundary,Controls,Composition} Tests/M1Imports Tests/M1Composition; do
+for f in research/UK2/Acceptance research/M1/{Receiver,Boundary,Controls,Composition} \
+    research/M1/{Abstract,Component,ComponentLimits,Simulation,Sharing,Cycles,LinkAgreement} \
+    Tests/{M1Imports,M1Composition,M1Link}; do
   output=$(lake env lean -DwarningAsError=true "$f.lean") || {
     printf '%s\n' "$output" >&2
     exit 1
