@@ -179,7 +179,7 @@ theorem composeAssignments {d : Env} {g h k : Ctx} {s r : Sub} {F G : Uses → U
   · have f := a.2.1.linear
     have j := b.2.1.linear
     exact ⟨by simp [f.empty,j.empty],by intros; simp [f.add,j.add],
-      by intros; simp [f.scale,j.scale],fun p => j.arms (f.arms p)⟩
+      by intros; simp [f.scale,j.scale],fun {_ _ _ _} p => j.arms (f.arms p)⟩
   · intro e i mem
     exact (congrArg G (a.2.1.globals e i mem)).trans (b.2.1.globals e i mem)
   · exact fun u cap => b.2.1.capture _ (a.2.1.capture u cap)

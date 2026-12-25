@@ -109,8 +109,8 @@ theorem carry {e : Env} {abs : String → Bool} {θ : SigMap} (w : Sends d e abs
     (motive_2 := fun g modes xs u _ => (∀ x ∈ xs, avoids abs x = true) →
       ∀ {s h F N}, P s g h F N → Live N u → Actuals e h modes ((xs.map θ.act).map (run s)) (F u))
     (motive_3 := fun g key cs u _ => (∀ z ∈ cs, avoids abs z.2.2 = true) →
-      ∀ {s h F N}, P s g h F N → Live N u →
-      Alternatives e h (θ.fam key) (transformCases s (θ.cases cs)) (F u)) with
+      ∀ {s h F N}, P s g h F N → (∀ p ∈ u, Live N p.2) →
+      Alternatives e h (θ.fam key) (transformCases s (θ.cases cs)) (through F u)) with
   | @var g i b found =>
     intro s h F N p l
     rw [SigMap.act,runVar]
@@ -158,16 +158,17 @@ theorem carry {e : Env} {abs : String → Bool} {θ : SigMap} (w : Sends d e abs
     refine .intro found' tag' ?_
     rw [fieldModes]
     exact args (by simpa [avoids] using ok) p n
-  | @elim key f0 p bs g x u m v found lp lb _ _ hx hs =>
+  | elim found lp lb _ _ bill hx hs =>
     intro s h F N q n
     simp only [avoids,Bool.and_eq_true,Bool.not_eq_true',List.all_map,List.all_eq_true,
       Function.comp_apply,id_eq] at ok
     obtain ⟨f',found',_,rows⟩ := w.families _ _ found
     simp only [ok.1.1.1,Bool.false_eq_true,ite_false] at rows
-    have z := hs (fun z mem => ok.1.2 _ (mem_zip_arm mem)) q n.right
+    have z := hs (fun z mem => ok.1.2 _ (mem_zip_arm mem)) q (fun _ mem => n.right.arm (bill.pays mem))
     rw [SigMap.casesZip,← rows,transformZip] at z
     rw [SigMap.act,runElim,(unpack q).linear.add]
     exact .elim found' (by simpa [rows] using lp) (by simpa [rows] using lb) (hx ok.2 q n.left) z
+      ((unpack q).linear.bill bill)
   | nil =>
     rename_i _ s h F N p _
     rw [(unpack p).linear.empty]
@@ -178,10 +179,10 @@ theorem carry {e : Env} {abs : String → Bool} {θ : SigMap} (w : Sends d e abs
     exact .cons (fun c => x c (ok _ (List.mem_cons_self ..)) p (n.left.arg c))
       (xs (fun x mem => ok x (List.mem_cons_of_mem _ mem)) p n.right)
   | empty => exact .empty
-  | branch scope _ paid _ arm rest =>
+  | branch scope _ _ arm rest =>
     rename_i ok s h F N p n
-    exact .branch (SigMap.onScope cl scope) (arm (ok _ (List.mem_cons_self ..)) p (n.arm paid))
-      ((unpack p).linear.arms paid) (rest (fun x mem => ok x (List.mem_cons_of_mem _ mem)) p n)
+    exact .branch (b := θ.branch _) (SigMap.onScope cl scope) (arm (ok _ (List.mem_cons_self ..)) p (n _ (List.mem_cons_self ..)))
+      (rest (fun x mem => ok x (List.mem_cons_of_mem _ mem)) p fun q mem => n q (List.mem_cons_of_mem _ mem))
 
 theorem deltaHead (l : Linear F) : extend F (delta 0) = delta 0 := by
   have z : tail (delta 0) = zero := by funext i; simp [delta,tail,zero]

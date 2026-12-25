@@ -20,9 +20,7 @@ def provide (t : Expr) (ty : Judges {} [] t (.univ 1)) (u : Spends {} [] t zero)
     · intro x y; funext i
       change (0 : YutaUsage.D) = x * 0
       rw [YutaUsage.Rig.mc, YutaUsage.Rig.zm]
-    · intro ms b k _ i c _
-      change 0 + _ * 0 = (0 : Nat)
-      simp
+    · exact fun {_ _ _ _} _ _ _ => .zero
     · intro e i h; contradiction
     · intro _ _ i b h; simp [resources] at h
     · exact fun _ _ _ => u

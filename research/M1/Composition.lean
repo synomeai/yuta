@@ -37,7 +37,7 @@ def join (sig : Signature d) (a : Wire d g h) (b : Wire d h k) : Wire d g k wher
     · exact ⟨by simp [pa.linear.empty,pb.linear.empty],
         fun u v => by simp [pa.linear.add,pb.linear.add],
         fun x u => by simp [pa.linear.scale,pb.linear.scale],
-        fun p => pb.linear.arms (pa.linear.arms p)⟩
+        fun {_ _ _ _} p => pb.linear.arms (pa.linear.arms p)⟩
     · intro e i mem
       simp only [Function.comp_apply,pa.globals e i mem,pb.globals e i mem]
     · exact fun i v e => spendSub (F := b.cost) (u := a.cost (delta i)) sig (ia i v e) b.valid

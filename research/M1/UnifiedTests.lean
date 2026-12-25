@@ -82,9 +82,7 @@ theorem unsafeSubstitution :
   · intro a u; funext i
     change 0 = a * 0
     rw [YutaUsage.Rig.mc,YutaUsage.Rig.zm]
-  · intro ms b k _ i c
-    change FitsArm _ 0 0
-    simp [FitsArm,show YutaUsage.rank 0 = 0 by rfl]
+  · exact fun {_ _ _ _} _ _ _ => .zero
   · intro e i z; simp at z
   · exact fun _ _ _ _ _ => .inr rfl
   · rw [runVar]; rintro ⟨_,_,s,w⟩; cases s; exact bad w

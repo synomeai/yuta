@@ -104,13 +104,14 @@ theorem wireLinear (vs : List Uses) : Linear (wire vs) where
       rw [Rig.dist,Rig.ma]
   arms := by
     induction vs with
-    | nil => intro _ _ _ _ i c; change FitsArm _ 0 0; simp [FitsArm,show rank 0 = 0 by rfl]
+    | nil => intro _ _ _ _ _ i c; exact .zero
     | cons v vs ih =>
-      intro ms b k paid i c
-      have tl := ih (b := tail b) (k := tail k) (fun j => paid (j+1)) i c
+      intro J ms b k paid i c
+      have tl := ih (b := fun j => tail (b j)) (k := tail k) (fun j => paid (j+1)) i c
       have hd := (paid 0 c).scale ((v i).get c)
-      rw [Rig.mc,Rig.mc ((v i).get c)] at hd
-      exact hd.add tl
+      have e := hd.add tl
+      simp only [Rig.mc ((v i).get c)] at e
+      exact e
 
 theorem tailHead : tail (delta 0) = zero := by funext i; simp [delta,tail,zero]
 theorem tailDelta (i) : tail (delta (i+1)) = delta i := by funext j; simp [delta,tail]

@@ -160,26 +160,21 @@ theorem actualSpends {bs xs v}
       exact .cons (fun c => ih _ (by simp) _ (by simpa [c] using h))
         (rec t fun y hy => ih y (by simp [hy]))
 
-theorem armsSpend {k m rs p xs ps plans}
+theorem armsSpend {k m rs p xs ps}
     (a : arms k m true rs p xs (fun x _ b => Allow d g b x) ps)
-    (ih : ∀ x ∈ xs, ∀ u, Allow d g true x u → Spends d g x u) (sub : ps ⊆ plans) :
-    Alternatives d g k (rs.zip (p.zip xs)) (charge plans) := by
+    (ih : ∀ x ∈ xs, ∀ u, Allow d g true x u → Spends d g x u) :
+    Alternatives d g k (rs.zip (p.zip xs)) (bills ps) := by
   induction rs generalizing p xs ps with
-  | nil => exact .empty
+  | nil =>
+    cases p <;> cases xs <;> try exact False.elim a
+    change [] = ps at a; subst ps; exact .empty
   | cons z rs rec =>
     obtain ⟨r,i⟩ := z
-    cases p with
-    | nil => cases xs <;> exact .empty
-    | cons bits p =>
-      cases xs with
-      | nil => exact .empty
-      | cons x xs =>
-        rw [arms] at a
-        obtain ⟨s,h,u,j,w,t,e⟩ := a
-        unfold yields at e; subst ps
-        exact .branch (fromSome h) (ih _ (by simp) _ j)
-          (fun i c => (captureCost (sub (List.mem_cons_self ..)) i c).2)
-          (rec t (fun y hy => ih _ (by simp [hy])) (fun _ mem => sub (List.mem_cons_of_mem _ mem)))
+    cases p <;> cases xs <;> try exact False.elim a
+    rw [arms] at a
+    obtain ⟨s,h,u,j,w,t,e⟩ := a
+    unfold yields at e; subst ps
+    exact .branch (fromSome h) (ih _ (by simp) _ j) (rec t fun y hy => ih _ (by simp [hy]))
 
 theorem viaPi_inv {p q v} (h : viaPi p q v) :
     ∃ k b a e, p (.pi k b a e) ∧ q b v := by
@@ -237,7 +232,7 @@ theorem spends {g t u} (p : Allow d g true t u) : Spends d g t u := by
   case elim =>
     obtain ⟨_,h,⟨l,r⟩,_,_,_,x,_,a,e⟩ := p
     unfold yields at e; subst u
-    exact .elim (fromSome h) l r (spends x) (armsSpend a (fun _ _ _ s => spends s) (by simp))
+    exact .elim (fromSome h) l r (spends x) (armsSpend a fun _ _ _ s => spends s) (chargeBill _)
 termination_by sizeOf t
 decreasing_by
   all_goals first | decreasing_tactic | (have := List.sizeOf_lt_of_mem (by assumption); simp_wf; omega)
