@@ -1,4 +1,4 @@
-import research.Declarations.Judgment
+import research.Declarations.Usage
 
 /-! A closed column unfolds to an environment that the present theorems speak
 of. So every term over it terminates, and no family without constructors has
@@ -29,6 +29,8 @@ inductive Column : Env → Prop where
   | const {d θ a l ds} : Column d → View d.globals θ → Delta.Fresh d.globals a.name →
       Types d θ [] a.binding.ty (.univ l) →
       (∀ t, body a = some t → Types d θ [] t a.binding.ty) →
+      (∀ t, body a = some t → a.binding.mode.consumes = true →
+        ∃ u, Costs d θ [] t u ∧ Usage.Upper (resources d []) u) →
       Column ⟨d.families,a::d.globals,ds⟩
 
 /-! Order -/
@@ -75,7 +77,7 @@ theorem Column.ordered {d} (h : Column d) :
   | empty => exact ⟨.nil,by simp⟩
   | data _ _ _ _ ix rows ih =>
     exact ⟨ih.1,List.forall_mem_cons.mpr ⟨⟨ix.within,fun r m => (rows r m).within.1,fun r m => (rows r m).within.2⟩,ih.2⟩⟩
-  | const _ _ fresh ty b ih =>
+  | const _ _ fresh ty b _ ih =>
     exact ⟨.cons ih.1 fresh ty.within fun t e => (b t e).within,fun z m => (ih.2 z m).mono⟩
 
 /-! Bodies are closed terms -/
@@ -110,7 +112,7 @@ theorem Column.closes {d} (h : Column d) : (full d.globals).Closed := by
   induction h with
   | empty => exact fun k s => runGlobal _ _
   | data _ _ _ _ _ _ ih => exact ih
-  | const _ _ _ _ b ih =>
+  | const _ _ _ _ b _ ih =>
     intro k s
     rw [full]
     split
@@ -297,12 +299,12 @@ theorem Column.flat {d} (h : Column d) (c : Complete d) : Flat d := by
       refine ⟨flatFamily (full d.globals) g,?_,by simp [flatFamily],by simp [flatFamily]⟩
       rw [fam]
       exact flatFound (d := ⟨(key,share,f)::d.families,d.globals,ds⟩) found
-  | @const d θ a l ds h v fresh ty b ih =>
+  | @const d θ a l ds h v fresh ty b paid ih =>
     have old := ih fun x m => c x (List.mem_cons_of_mem _ m)
     have r := v.refine h.ordered.1 (fullFam _) (fullCovers h.ordered.1 θ)
     have sig := old.signature
     obtain ⟨t,e⟩ := c a (List.mem_cons_self ..)
-    have next := (Column.const (ds := ds) h v fresh ty b)
+    have next := (Column.const (ds := ds) h v fresh ty b paid)
     have same : Decl.flat ⟨d.families,a::d.globals,ds⟩ = Decl.flat d := by
       unfold Decl.flat
       congr 1
@@ -325,6 +327,54 @@ theorem Column.flat {d} (h : Column d) (c : Complete d) : Flat d := by
       have here := flatFound (d := ⟨d.families,a::d.globals,ds⟩) found
       rw [same] at here
       exact ⟨flatFamily (full (a::d.globals)) g,by rw [fullFam]; exact here,by simp [flatFamily],by simp [flatFamily]⟩
+
+/-! The count -/
+
+theorem nothing : Linear fun _ => zero := by
+  refine ⟨rfl,fun _ _ => (zeroPlus zero).symm,fun a _ => (scaleZero a).symm,?_⟩
+  intro _ _ _ _ i c; change FitsArm _ 0 0; simp [FitsArm,show YutaUsage.rank 0 = 0 by rfl]
+
+/-- An unfolded constant that may run costs nothing. -/
+theorem Column.free {d} (h : Column d) (c : Complete d) : ∀ e, M1.Total.Includes (Decl.flat d) e →
+    e.globals = [] → Signature e → Flow d e (full d.globals) [] (fun _ => zero) := by
+  suffices ∀ e, M1.Total.Includes (Decl.flat d) e → e.globals = [] → Signature e →
+      ∀ a ∈ d.globals, a.binding.mode.consumes = true → Spends e [] ((full d.globals).glob a.name) zero by
+    intro e i n s
+    exact ⟨nothing,by simp,fun a j m u => this e i n s a (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp m)) u,
+      fun _ _ _ _ _ => .inr rfl⟩
+  induction h with
+  | empty => simp
+  | @data d θ key share f ds h v fresh sc ix rows ih =>
+    intro e i
+    refine ih c e ⟨fun k g m => i.fam k g ?_,by simp [Decl.flat]⟩
+    have free : (Decl.flat d).families.lookup key = none := by rw [Decl.flat,flatFind,fresh]; rfl
+    exact (includes (b := share) (f := flatFamily (full d.globals) f) free).fam k g m
+  | @const d θ a l ds h v fresh ty b paid ih =>
+    have c' : Complete d := fun x m => c x (List.mem_cons_of_mem _ m)
+    have r := v.refine h.ordered.1 (fullFam _) (fullCovers h.ordered.1 θ)
+    obtain ⟨t,e'⟩ := c a (List.mem_cons_self ..)
+    have same : Decl.flat ⟨d.families,a::d.globals,ds⟩ = Decl.flat d := by
+      unfold Decl.flat
+      congr 1
+      exact List.map_congr_left fun z m => by simp only; rw [flatKept fresh (h.ordered.2 z m)]
+    intro e i n s
+    rw [same] at i
+    have old := ih c' e i n s
+    intro x m use
+    rcases List.mem_cons.mp m with rfl | m
+    · obtain ⟨u,j,up⟩ := paid t e' use
+      have w := (h.flat c').morphism
+      have w' : Morphism d e (fun _ => false) (full d.globals) := by
+        refine ⟨w.closed,fun a m => i.judge (w.globals a m),fun k g found => ?_⟩
+        obtain ⟨g',q,z⟩ := w.families k g found
+        exact ⟨g',i.fam _ _ q,z⟩
+      have f : Flow d e (full d.globals) [] (fun _ => zero) :=
+        ⟨nothing,by simp,fun a j m u => old a (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp m)) u,
+          fun _ _ _ _ _ => .inr rfl⟩
+      rw [full,e']
+      simpa using j.flat w' s r f up
+    · rw [full,e']
+      simpa [fresh x m] using old x m use
 
 /-! What follows for every view of a closed column -/
 
@@ -350,6 +400,19 @@ variable {d : Env} {θ : SigMap} {g : Ctx} {t a : Expr}
 theorem Column.judges (h : Column d) (c : Complete d) (v : View d.globals θ) (j : Types d θ g t a) :
     Judges (Decl.flat d) (g.map (full d.globals).binder) ((full d.globals).act t) ((full d.globals).act a) :=
   j.flat (h.flat c).morphism (h.flat c).signature (v.refine h.ordered.1 (fullFam _) (fullCovers h.ordered.1 θ))
+
+/-- The local demands stay, and the constants leave none. -/
+theorem Column.spends {u : Uses} (h : Column d) (c : Complete d) (v : View d.globals θ) (j : Costs d θ g t u)
+    (hi : Usage.Upper (resources d g) u) :
+    Spends (Decl.flat d) (g.map (full d.globals).binder) ((full d.globals).act t)
+      (fun i => if i < g.length then u i else 0) := by
+  have k := h.flat c
+  have f := h.free c _ ⟨fun _ _ m => m,fun _ m => m⟩ rfl k.signature
+  have out := j.flat k.morphism k.signature (v.refine h.ordered.1 (fullFam _) (fullCovers h.ordered.1 θ))
+    (f.over h.closes k.signature g) hi
+  have e : besides (fun _ => zero) g.length u = fun i => if i < g.length then u i else 0 := by
+    funext i; rw [besidesAt]; rfl
+  rwa [e] at out
 
 /-- Typed terms terminate, whatever the view, before and after unfolding. -/
 theorem Column.strong (h : Column d) (c : Complete d) (v : View d.globals θ) (w : Forms d θ g)
@@ -389,6 +452,7 @@ theorem Column.consistent (h : Column d) (c : Complete d) (v : View d.globals θ
   simp [flatFamily,empty] at r
 
 #print axioms Column.flat
+#print axioms Column.spends
 #print axioms Column.strong
 #print axioms Column.canonical
 #print axioms Column.consistent
