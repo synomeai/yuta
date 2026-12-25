@@ -1,0 +1,6 @@
+Library Reflection(B,E,N,Succ) {
+  lemma(reflect,args(b(B)),existsOf(v,B,same(b,v)),auto);
+  lemma(joint,args(b(B),xs(Seq),indexArg(x,E)),
+    tensor(existsOf(v,B,same(b,v)),same(size(cat(xs,singleton(x))),Succ(size(xs)))),
+    combine(reflect(b),snoc(xs,x)));
+}
