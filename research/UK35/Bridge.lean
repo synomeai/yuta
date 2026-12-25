@@ -78,8 +78,7 @@ private def deriveView (c : Construction) (deps : List (String × List Construct
   return merge (deps.flatMap Prod.snd) ++ [c]
 
 private def assemble (f : File) (p : YutaLang.Rows.Project)
-    (views : List (String × List Construction)) : E Project := do
-  let cs := merge (views.flatMap Prod.snd)
+    (cs : List Construction) : E Project := do
   let (t,_) ← translate cs
   let ops ← cs.mapM (witness t.env)
   let exports ← p.library.mapM fun (name,s) => do
@@ -91,10 +90,16 @@ private def assemble (f : File) (p : YutaLang.Rows.Project)
     (fun i => verifyLayout t.env t.keys (t.keys.get i))
   return ⟨f.spec,f.impl,p,t.env,t.keys,layouts,exports⟩
 
+-- Preserve the exact dependency order used to build the executable.
+-- Model replay must not run a second resolver or include unselected helpers.
+def compileWithTrace (f : File) : E (Project × List Construction) := do
+  let (p,views) ← YutaLang.Rows.interpretProject 256 f deriveView
+  let cs := merge (views.flatMap Prod.snd)
+  return (← assemble f p cs,cs)
+
 -- This entry point is for source-only checking without a law contract.
 def compile (f : File) : E Project := do
-  let (p,views) ← YutaLang.Rows.interpretProject 256 f deriveView
-  assemble f p views
+  return (← compileWithTrace f).1
 
 -- With laws, only a successful replay can reach assembly.
 inductive Outcome where
@@ -103,7 +108,7 @@ inductive Outcome where
 
 def checkSource (spec impl : String) (proof : Option String) : E Outcome := do
   match ← YutaLang.Laws.verifyAlong spec impl proof deriveView with
-  | .verified f p views => return .verified (← assemble f p views)
+  | .verified f p views => return .verified (← assemble f p (merge (views.flatMap Prod.snd)))
   | .openGoals s i gs => return .pending s i gs
 
 def verify (spec impl : String) (proof : Option String) : E Project := do

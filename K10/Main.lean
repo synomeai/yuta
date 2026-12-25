@@ -1,3 +1,4 @@
+import YutaLang.Model
 import YutaLang.Induction
 import YutaLang.Thread
 import YutaLang.Obligations
@@ -12,10 +13,14 @@ import K10
 import YutaRun.Project
 open Yuta.K10
 
-private def usage := "usage: yuta exchange SPEC OLD NEW [--proofs OLD_PROOF NEW_PROOF] [--run FUNCTION INPUT] | yuta exchange --linked OLD NEW [--run FUNCTION INPUT] | yuta induct --auto SPEC SOURCE | yuta induct [--goals] SPEC SOURCE PROOF | yuta compare OLD NEW [OPTIONS] | yuta draft SPEC IMPL [OPTIONS] | yuta goals SPEC IMPL [--set ?name TERM | --binding ?name whole|fields]... | yuta compose SPEC IMPL PROOF FIRST SECOND ... | yuta replay SPEC LIB IMPL PROOF [INPUT] | yuta verify SPEC IMPL [--run FUNCTION INPUT | PROOF [FUNCTION INPUT]] | yuta check|run SPEC --impl IMPL [FUNCTION INPUT] | yuta check|build PROJECT.yutap | yuta run PROJECT.yutap BYTE ... | yuta check|build|run FILE.yuta [ARG ...]"
+private def usage := "usage: yuta exchange SPEC OLD NEW [--proofs OLD_PROOF NEW_PROOF] [--run FUNCTION INPUT] | yuta exchange --linked OLD NEW [--run FUNCTION INPUT] | yuta induct --auto SPEC SOURCE | yuta induct [--goals] SPEC SOURCE PROOF | yuta compare OLD NEW [OPTIONS] | yuta draft SPEC IMPL [OPTIONS] | yuta goals SPEC IMPL [--set ?name TERM | --binding ?name whole|fields]... | yuta compose SPEC IMPL PROOF FIRST SECOND ... | yuta replay SPEC LIB IMPL PROOF [INPUT] | yuta verify SPEC IMPL [--run FUNCTION INPUT | PROOF [FUNCTION INPUT | --batch FUNCTION]] | yuta check|run SPEC --impl IMPL [FUNCTION INPUT] | yuta check|build PROJECT.yutap | yuta run PROJECT.yutap BYTE ... | yuta check|build|run FILE.yuta [ARG ...]"
 
-def main (args : List String) : IO UInt32 := do
-  if let "exchange"::rest := args then return ← YutaLang.Exchange.cli rest
+unsafe def main (args : List String) : IO UInt32 := do
+  if let "exchange"::rest := args then
+    return ← YutaLang.Exchange.cli rest fun spec =>
+      if !YutaLang.Model.recognizes spec then none else some fun s a b request => do
+        let (some ca,some cb) := (a.proof,b.proof) | IO.eprintln "model proofs required"; return 3
+        YutaLang.Model.verify s b.source cb request (some (a.source,ca))
   if let "induct"::rest := args then return ← YutaLang.Induction.cli rest
   if let "compare"::rest := args then return ← YutaLang.Compare.cli rest
   if let "draft"::rest := args then return ← YutaLang.Draft.cli rest
@@ -64,6 +69,9 @@ def main (args : List String) : IO UInt32 := do
       let spec ← IO.FS.readFile file
       let code ← IO.FS.readFile impl
       let cert ← proof.mapM IO.FS.readFile
+      if YutaLang.Model.recognizes spec then
+        let some proof := cert | IO.eprintln "model proof required"; return 3
+        return ← YutaLang.Model.verify spec code proof rest
       match UK35.Bridge.checkSource spec code cert with
       | .error e => IO.eprintln e; return 1
       | .ok (.pending s i pending) =>

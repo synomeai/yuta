@@ -1,0 +1,54 @@
+Spec Circular {
+  model;
+  specialize(Page);
+  operation(init,Capacity,State);
+  operation(run,Script(Page),Phase);
+  natural(Count,Z,S);
+  shape(Page,A,B,C);
+  shape(Capacity,One,More(Capacity));
+  shape(Script,Begin,Grow(Script(T)),Put(Script(T),T),Get(Script(T)));
+  shape(Log,Nil,Saved(Log(T)),Refused(Log(T),T),Read(Log(T),T),Miss(Log(T)));
+  shape(Phase,Seed(Capacity),Live(State),Invalid(State));
+
+  data(Ops,start,enqueue(Ops,Page),dequeue(Ops));
+  define(pred,args(c(Capacity)),number,
+    matchOn(c,arm(One,zeroN),arm(More(k),plus(pred(k),oneN))));
+  define(cap,args(c(Capacity)),number,plus(pred(c),oneN));
+  define(seed,args(c(Capacity)),Script,
+    matchOn(c,arm(One,Begin),arm(More(k),Grow(seed(k)))));
+  define(script,args(c(Capacity),p(Ops)),Script,
+    matchOn(p,arm(start,seed(c)),arm(enqueue(t,x),Put(script(c,t),x)),arm(dequeue(t),Get(script(c,t)))));
+
+  define(put,args(n(number),m(pairOf(listOf(Page),Log)),x(Page)),pairOf(listOf(Page),Log),
+    choose(less(size(leftOf(m)),n),
+      pair(cat(leftOf(m),singleton(x)),Saved(rightOf(m))),
+      pair(leftOf(m),Refused(rightOf(m),x))));
+  define(get,args(m(pairOf(listOf(Page),Log))),pairOf(listOf(Page),Log),
+    matchOn(m,arm(pair(nilList,h),pair(nilList,Miss(h))),
+              arm(pair(cons(x,xs),h),pair(xs,Read(h,x)))));
+  define(fifo,args(n(number),p(Ops)),pairOf(listOf(Page),Log),
+    matchOn(p,arm(start,pair(nilList,Nil)),
+              arm(enqueue(t,x),put(n,fifo(n,t),x)),
+              arm(dequeue(t),get(fifo(n,t)))));
+
+  field(events,State,Log(Page));
+  define(issued,args(p(Ops)),number,
+    matchOn(p,arm(start,zeroN),arm(enqueue(t,x),plus(issued(t),oneN)),arm(dequeue(t),issued(t))));
+  define(returned,args(h(Log)),number,
+    matchOn(h,arm(Nil,zeroN),arm(Saved(t),returned(t)),arm(Miss(t),returned(t)),
+      arm(Refused(t,x),plus(returned(t),oneN)),arm(Read(t,x),plus(returned(t),oneN))));
+  define(total,args(m(pairOf(listOf(Page),Log))),number,
+    plus(size(leftOf(m)),returned(rightOf(m))));
+
+  law(initial,init,args(c(Capacity)),both(same(events(init(c)),Nil),same(observe(init(c)),pair(nilList,Nil))));
+  law(history,run,args(c(Capacity),p(Ops)),
+    existsOf(s,State,both(same(run(script(c,p)),Live(s)),
+      both(same(events(s),rightOf(fifo(cap(c),p))),same(observe(s),fifo(cap(c),p))))));
+  law(resources,run,args(c(Capacity),p(Ops)),
+    existsOf(s,State,both(same(run(script(c,p)),Live(s)),
+      same(plus(size(leftOf(observe(s))),returned(events(s))),issued(p)))));
+  law(latePut,run,args(c(Capacity),p(Ops),x(Page)),
+    existsOf(s,State,same(run(Grow(Put(script(c,p),x))),Invalid(s))));
+  law(lateGet,run,args(c(Capacity),p(Ops)),
+    existsOf(s,State,same(run(Grow(Get(script(c,p)))),Invalid(s))));
+}

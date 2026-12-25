@@ -1,0 +1,5 @@
+Proof Copy : Spec.Traversal for Impl.Rebuild {
+  prove(rebuild,steps(induct(t),
+    next(args(x),reflexive),
+    next(args(l,r,ih,jh),simplify(copy,ih,jh))));
+}

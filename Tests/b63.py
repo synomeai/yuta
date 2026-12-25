@@ -70,39 +70,40 @@ def cases():
             yield n, k, script, state
 
 
-if sys.argv[1:] == ["--vm"]:
-    rows = "".join(f"{script}\tLive({state})\n" for _, _, script, state in cases())
-    run(["lake", "env", "lean", "--run", "Tests/B63VM.lean"], cwd=root,
-        input=rows, text=True, check=True, timeout=600)
-    sys.exit(0)
+if __name__ == '__main__':
+    if sys.argv[1:] == ["--vm"]:
+        rows = "".join(f"{script}\tLive({state})\n" for _, _, script, state in cases())
+        run(["lake", "env", "lean", "--run", "Tests/B63VM.lean"], cwd=root,
+            input=rows, text=True, check=True, timeout=600)
+        sys.exit(0)
 
 
-call("check", ring)
-for entry in ("init", "run"):
-    call("run", ring, entry, "Zero", error="unknown constructor")
-assert call("run", ring, "run", "Grow(Put(Begin,A))").startswith("Invalid(")
-total = 0
-for n, k, script, state in cases():
-    if k == 0:
-        assert call("run", ring, "init", unary(n - 1, "More", "One")) == state
-    got = call("run", ring, "run", script)
-    assert got == f"Live({state})", (n, k, script, state, got)
-    total += 1
+    call("check", ring)
+    for entry in ("init", "run"):
+        call("run", ring, entry, "Zero", error="unknown constructor")
+    assert call("run", ring, "run", "Grow(Put(Begin,A))").startswith("Invalid(")
+    total = 0
+    for n, k, script, state in cases():
+        if k == 0:
+            assert call("run", ring, "init", unary(n - 1, "More", "One")) == state
+        got = call("run", ring, "run", script)
+        assert got == f"Live({state})", (n, k, script, state, got)
+        total += 1
 
-with TemporaryDirectory() as tmp:
-    bad = Path(tmp) / "Bad.yuta"
-    src = ring.read_text()
-    for old, new, error in [
-        ("Begin; Grow(Script(T));", "Start(Capacity);", "field must be the parameter"),
-        ("Snoc(q,x)", "Snoc(Snoc(q,x),x)", "Fault.budget"),
-        ("Refused(h,x)", "Miss(h)", "Fault.budget"),
-    ]:
-        assert old in src
-        bad.write_text(src.replace(old, new, 1))
-        call("check", bad, error=error)
-    # Swapping the segments incorrectly preserves linear usage.
-    bad.write_text(src.replace("S(b),w,t,Read", "S(b),t,w,Read"))
-    call("check", bad)
-    script, state = list(trace(2, "AB-C--"))[-1]
-    assert call("run", bad, "run", script) != f"Live({state})"
-print(f"B6.3: {total} prefixes, 4 capacities, invalid inputs and mutations checked")
+    with TemporaryDirectory() as tmp:
+        bad = Path(tmp) / "Bad.yuta"
+        src = ring.read_text()
+        for old, new, error in [
+            ("Begin; Grow(Script(T));", "Start(Capacity);", "field must be the parameter"),
+            ("Snoc(q,x)", "Snoc(Snoc(q,x),x)", "Fault.budget"),
+            ("Refused(h,x)", "Miss(h)", "Fault.budget"),
+        ]:
+            assert old in src
+            bad.write_text(src.replace(old, new, 1))
+            call("check", bad, error=error)
+        # Swapping the segments incorrectly preserves linear usage.
+        bad.write_text(src.replace("S(b),w,t,Read", "S(b),t,w,Read"))
+        call("check", bad)
+        script, state = list(trace(2, "AB-C--"))[-1]
+        assert call("run", bad, "run", script) != f"Live({state})"
+    print(f"B6.3: {total} prefixes, 4 capacities, invalid inputs and mutations checked")

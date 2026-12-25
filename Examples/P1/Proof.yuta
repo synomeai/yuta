@@ -1,0 +1,90 @@
+Proof Simulation : Spec.Circular for Impl.Rotation {
+  define(items,args(q(Queue)),listOf(Page),
+    matchOn(q,arm(Empty,nilList),arm(Snoc(t,x),cat(items(t),singleton(x)))));
+  define(observe,args(s(State)),pairOf(listOf(Page),Log),
+    matchOn(s,arm(Ring(i,j,b,e,q,w,h),pair(cat(items(q),items(w)),h))));
+  define(Rel,args(n(number),s(State),m(pairOf(listOf(Page),Log))),truth,
+    matchOn(s,arm(Ring(i,j,b,e,q,w,h),
+      both(same(n,plus(plus(i,oneN),j)),
+      both(same(plus(size(items(w)),b),i),
+      both(same(plus(size(items(q)),e),plus(oneN,j)),
+      both(implies(less(zeroN,e),same(items(w),nilList)),
+           same(m,pair(cat(items(q),items(w)),h)))))))));
+
+  lemma(initForm,args(c(Capacity)),same(init(c),Ring(Z,pred(c),Z,S(pred(c)),Empty,Empty,Nil)),
+    steps(induct(c),next(args,reflexive),next(args(k,ih),simplify(init,ih,pred))));
+  prove(initial,simplify(initForm,observe,items,events));
+  lemma(first,args(q(Queue)),matchOn(front(q),
+    arm(None,same(items(q),nilList)),arm(First(t,x),same(items(q),cons(x,items(t))))),
+    steps(induct(q),next(args,reflexive),
+      next(args(t,x,ih),each(record(f,front(t)),each(atHyp(ih,f),simplify(front,f,visit,items,ih))))));
+
+  lemma(pushOK,args(n(number),s(State),m(pairOf(listOf(Page),Log)),x(Page),r(Rel(n,s,m))),
+    Rel(n,push(Add(s,x)),put(n,m,x)),
+    steps(unpack(s,i,j,b,e,q,w,h),unpack(r,a,l,u,v,byEq),cases(e),
+      next(args,each(cases(b),each(simplify(Rel,push,put,items,appendAssoc),arith))),
+      next(args(k),steps(useArith(hw,v),atHyp(l,hw),
+        deriveBy(room,less(size(items(q)),n),arith),
+        each(cases(b),each(simplify(Rel,push,put,items,hw,room),arith))))));
+
+  lemma(popOK,args(n(number),s(State),m(pairOf(listOf(Page),Log)),r(Rel(n,s,m))),
+    Rel(n,pop(s),get(m)),
+    steps(unpack(s,i,j,b,e,q,w,h),unpack(r,a,l,u,v,byEq),
+      derive(hf,first(q)),record(f,front(q)),
+      next(args,steps(atHyp(hf,f),atHyp(u,hf),useArith(hw,v),atHyp(l,hw),
+        each(cases(j),each(simplify(pop,f,advance,Rel,get,hf,hw,items),arith)))),
+      next(args(t,x),steps(atHyp(hf,f),atHyp(u,hf),cases(j),
+        next(args,steps(deriveBy(he,same(e,zeroN),arith),
+          deriveBy(ht,same(items(t),nilList),emptyBySize),
+          each(simplify(pop,f,advance,Rel,get,hf,ht,he),arith))),
+        next(args(k),steps(simplify(pop,f,advance,Rel,get,hf),
+          combine,next(args,arith),combine,next(args,arith),combine,next(args,arith),finishWith(v)))))));
+
+  lemma(seedOK,args(c(Capacity)),same(eval(seed(c)),Seed(c)),
+    steps(induct(c),next(args,reflexive),next(args(k,ih),simplify(seed,eval,ih,grow))));
+  define(correct,args(c(Capacity),p(Ops)),truth,
+    existsOf(s,State,both(same(run(script(c,p)),Live(s)),Rel(cap(c),s,fifo(cap(c),p)))));
+  lemma(simulation,args(c(Capacity),p(Ops)),correct(c,p),
+    steps(induct(p),
+      next(args,steps(expand(correct),witness(init(c)),combine,
+        next(args,simplify(script,run,seedOK,finish)),
+        simplify(initForm,Rel,items,fifo,cap,addComm))),
+      next(args(t,x,ih),steps(expand(correct),unpack(ih,s,hs,r),
+        witness(push(Add(s,x))),combine,
+        next(args,steps(expand(run),each(record(h,eval(script(c,t))),
+          each(atHyp(hs,h,finish),each(replaceVar(s),simplify(script,eval,h,offer,finish)))))),
+        simplify(fifo),finishWith(pushOK(cap(c),s,fifo(cap(c),t),x,r)))),
+      next(args(t,ih),steps(expand(correct),unpack(ih,s,hs,r),
+        witness(pop(s)),combine,
+        next(args,steps(expand(run),each(record(h,eval(script(c,t))),
+          each(atHyp(hs,h,finish),each(replaceVar(s),simplify(script,eval,h,take,finish)))))),
+        simplify(fifo),finishWith(popOK(cap(c),s,fifo(cap(c),t),r))))));
+
+  lemma(readOK,args(n(number),s(State),m(pairOf(listOf(Page),Log)),r(Rel(n,s,m))),
+    same(observe(s),m),steps(unpack(s,i,j,b,e,q,w,h),unpack(r,a,l,u,v,byEq),reflexive));
+  lemma(eventsOK,args(n(number),s(State),m(pairOf(listOf(Page),Log)),r(Rel(n,s,m))),
+    same(events(s),rightOf(m)),steps(unpack(s,i,j,b,e,q,w,h),unpack(r,a,l,u,v,byEq),reflexive));
+  prove(history,steps(unpack(simulation(c,p),s,hs,r),witness(s),combine,
+    next(args,finishWith(hs)),combine,next(args,finishWith(eventsOK(cap(c),s,fifo(cap(c),p),r))),
+    finishWith(readOK(cap(c),s,fifo(cap(c),p),r))));
+
+  lemma(putTotal,args(n(number),m(pairOf(listOf(Page),Log)),x(Page)),
+    same(total(put(n,m,x)),plus(total(m),oneN)),
+    steps(unpack(m,xs,h),expand(put),each(decideCase(room,less(size(xs),n)),
+      each(simplify(room,total,returned),arith))));
+  lemma(getTotal,args(m(pairOf(listOf(Page),Log))),same(total(get(m)),total(m)),
+    steps(unpack(m,xs,h),each(cases(xs),each(simplify(get,total,returned),arith))));
+  lemma(balance,args(n(number),p(Ops)),same(total(fifo(n,p)),issued(p)),
+    steps(induct(p),next(args,reflexive),
+      next(args(t,x,ih),simplify(fifo,issued,putTotal,ih)),
+      next(args(t,ih),simplify(fifo,issued,getTotal,ih))));
+  prove(resources,steps(unpack(history(c,p),s,hs,he,hm),witness(s),combine,
+    next(args,finishWith(hs)),rewrite(he,hm),finishWith(balance(cap(c),p))));
+
+  prove(latePut,steps(unpack(simulation(c,p),s,hs,r),witness(push(Add(s,x))),expand(run),
+    each(record(h,eval(script(c,p))),each(atHyp(hs,h,finish),
+      each(replaceVar(s),simplify(eval,h,offer,finish,grow))))));
+  prove(lateGet,steps(unpack(simulation(c,p),s,hs,r),witness(pop(s)),expand(run),
+    each(record(h,eval(script(c,p))),each(atHyp(hs,h,finish),
+      each(replaceVar(s),simplify(eval,h,take,finish,grow))))));
+}

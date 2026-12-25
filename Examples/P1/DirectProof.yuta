@@ -1,0 +1,3 @@
+Proof Identity : Spec.Traversal for Impl.Direct {
+  prove(rebuild,reflexive);
+}

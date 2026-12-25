@@ -76,7 +76,9 @@ private def usage : IO UInt32 := do
   IO.eprintln "usage: yuta exchange (SPEC OLD NEW [--proofs OLD_PROOF NEW_PROOF] | --linked OLD NEW) [--run FUNCTION INPUT]"
   return 2
 
-def cli (args : List String) : IO UInt32 := do
+abbrev ModelReplay := String → Offer → Offer → List String → IO UInt32
+
+def cli (args : List String) (model? : String → Option ModelReplay := fun _ => none) : IO UInt32 := do
   let (paths,run) := args.span (· != "--run")
   let request ← match run with
     | [] => pure none
@@ -102,6 +104,7 @@ def cli (args : List String) : IO UInt32 := do
     let spec ← IO.FS.readFile specPath
     let old : Offer := ⟨← IO.FS.readFile a,p⟩
     let new : Offer := ⟨← IO.FS.readFile b,q⟩
+    if let some replay := model? spec then return ← replay spec old new (run.drop 1)
     match select spec old new with
     | .error (code,e) => IO.eprintln e; return code
     | .ok r =>

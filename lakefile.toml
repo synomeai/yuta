@@ -96,6 +96,7 @@ roots = ["Tests.K10", "Tests.K101", "Tests.K101Pilot", "Tests.K102Exchange", "Te
 
 [[lean_exe]]
 name = "yuta"
+supportInterpreter = true
 root = "K10.Main"
 
 [[lean_exe]]
@@ -274,7 +275,7 @@ roots = [
 
 [[lean_lib]]
 name = "YutaLang"
-roots = ["YutaLang.Parser", "YutaLang.Lower", "YutaLang.Resolve", "YutaLang.Open", "YutaLang.Rows", "YutaLang.Certified", "YutaLang.Thread", "YutaLang.Equation", "YutaLang.InductionTerm", "YutaLang.Induction", "YutaLang.Derivation", "YutaLang.Laws", "YutaLang.Obligations", "YutaLang.Replay", "YutaLang.Symbolic", "YutaLang.LocalProof", "YutaLang.Relation", "YutaLang.Goals", "YutaLang.Draft", "YutaLang.Compare", "YutaLang.Exchange"]
+roots = ["YutaLang.Parser", "YutaLang.Lower", "YutaLang.Resolve", "YutaLang.Open", "YutaLang.Rows", "YutaLang.Certified", "YutaLang.Thread", "YutaLang.Equation", "YutaLang.InductionTerm", "YutaLang.Induction", "YutaLang.Derivation", "YutaLang.Laws", "YutaLang.Obligations", "YutaLang.Replay", "YutaLang.Symbolic", "YutaLang.LocalProof", "YutaLang.Relation", "YutaLang.Goals", "YutaLang.Draft", "YutaLang.Compare", "YutaLang.Exchange", "YutaLang.Model"]
 
 [[lean_exe]]
 name = "yuta4"
