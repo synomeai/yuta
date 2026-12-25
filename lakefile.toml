@@ -434,3 +434,24 @@ root = "Tests.WeaveSearch"
 [[lean_exe]]
 name = "one-kernels"
 root = "Tests.OneKernels"
+
+# UK-H27. One dependent column of declarations, tried outside the kernel.
+[[lean_lib]]
+name = "Declarations"
+roots = ["research.Declarations.Judgment", "research.Declarations.Usage", "research.Declarations.Closed", "research.Declarations.Filling", "research.Declarations.Unfolding", "research.Declarations.Lazy", "research.Declarations.Column", "research.Declarations.Evidence", "Tests.DeclarationState", "Tests.DeclarationCases"]
+
+[[lean_lib]]
+name = "Parameters"
+roots = ["research.Parameters.Check", "research.Parameters.Meaning", "research.Parameters.Interp", "research.Parameters.Rules", "research.Parameters.Eliminate", "research.Parameters.Fundamental", "research.Parameters.Strong", "research.Parameters.Sound", "Tests.ParameterCases"]
+
+[[lean_exe]]
+name = "parameter-search"
+root = "Tests.ParameterSearch"
+
+[[lean_exe]]
+name = "declaration-search"
+root = "Tests.DeclarationSearch"
+
+[[lean_exe]]
+name = "declaration-digits"
+root = "Tests.DeclarationDigits"
