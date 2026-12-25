@@ -62,6 +62,8 @@ def reached : List (String × List (List String)) :=
     ["Suc(Suc(Suc(Zero)))","Suc(Suc(Zero))","refl"]]),
    ("Pairs.read",[["Empty","Zero"],["Bind(Two(Unit, Unit), Empty)","Zero"],["Bind(Unit, Bind(Shut(Empty), Empty))","Suc(Zero)"]]),
    ("Large.head[Large.Nat]",[["Cons(Zero, Nil)","refl"],["Cons(Suc(Zero), Cons(Zero, Nil))","refl"]]),
+   ("Large.join[Large.Rose[Large.Nat]]",[["Nil","Cons(Node(Zero, Nil), Nil)"],
+    ["Cons(Node(Zero, Nil), Cons(Node(Suc(Zero), Nil), Nil))","Cons(Node(Zero, Cons(Node(Zero, Nil), Nil)), Nil)"]]),
    ("Large.open",[["End","Ticket(Zero)"],["And(Leaf(Ticket(Zero)), End)","Ticket(Suc(Zero))"],
     ["And(Fork(And(Leaf(Ticket(Suc(Zero))), End)), And(Leaf(Ticket(Zero)), End))","Ticket(Zero)"]]),
    ("Indexed.zip[Indexed.Nat, Indexed.Bit]",[["Zero","None","None"],

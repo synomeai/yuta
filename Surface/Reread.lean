@@ -717,11 +717,8 @@ private partial def declaration (f : FnInfo) (says d : FnDecl) (own : View) : R 
   if says.law then return
   let some body := d.body | return
   let some whole := (← read).w.defs.lookup f.key | wrong d.pos s!"{d.name} has no translation"
-  -- What runs has every name unfolded. The entry says the same with names.
-  let defs := (← read).w.defs
-  let whole := match entry.source with
-    | .definition t => if expand defs t == whole then t else whole
-    | _ => whole
+  -- What runs has every name unfolded. Where the entry says the same, its name will do.
+  let whole := if (own.bodies f.key).isSome then .global f.key else whole
   let names := d.params.map nameOf
   set start
   let rec enter : List String → Expr → Expr → List (String × Expr × Expr) → R Unit
@@ -738,15 +735,15 @@ private partial def declaration (f : FnInfo) (says d : FnDecl) (own : View) : R 
     enter names a (.app whole nothing) []
   else enter names f.ty whole []
 
-/-- The checked bodies of the functions, the oldest numbered lowest. Laws are
-never unfolded. -/
+/-- The checked bodies of the functions, the oldest numbered lowest: only those
+that are what runs once every name in them is unfolded. Laws are never unfolded. -/
 private def bodiesOf (w : World) : UK3.Names.Bodies :=
   let defs := Std.HashMap.ofList w.defs
-  let all := w.env.globals.reverse.zipIdx.foldl (fun (m : Std.HashMap String (Nat × Expr)) (e,i) =>
-    match e.source with
-    | .definition t => if defs.contains e.name then m.insert e.name (i,t) else m
-    | _ => m) {}
-  fun k => all[k]?
+  let all := w.env.globals.reverse.zipIdx.foldl (fun (m : Std.HashMap String (Thunk (Option (Nat × Expr)))) (e,i) =>
+    match e.source, defs[e.name]? with
+    | .definition t, some u => m.insert e.name (.mk fun _ => if expand w.defs t == u then some (i,t) else none)
+    | _, _ => m) {}
+  fun k => all[k]?.bind (·.get)
 
 /-- Read modules again and compare them with the world they were checked in.
 `only` is one function with type parameters, at unknown types. -/
