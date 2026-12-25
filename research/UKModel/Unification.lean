@@ -73,6 +73,68 @@ theorem factors {X Y : Type} (view : X → Y) (valid : X → Prop) :
   · rintro ⟨test,h⟩ x y eq
     rw [h x,h y,eq]
 
+-- The checker normalizes the annotation and reserves one level of fuel
+-- for pack. Expose both obligations before applying the shared budget.
+open UK3 in
+theorem packedSolution {d : Env} {g : Ctx} {s a e x y : Expr} {b c : YutaCore.Mode}
+    (shape : norm 96 s = .ok (.sigma b c a e)) :
+    Request.check ⟨g,s⟩ d (.pack s x y) = .ok () ↔
+      Request.form ⟨g,s⟩ d true = .ok () ∧
+      (∃ t l, infer d 511 false g s = .ok t ∧ sortLevel t.ty = .ok l) ∧
+      same s s = .ok () ∧
+      ∃ p r, infer d 511 b.consumes g x = .ok p ∧
+        same p.ty (UK2.subst [] a) = .ok () ∧
+        infer d 511 c.consumes g y = .ok r ∧
+        same r.ty (UK2.subst [x] e) = .ok () ∧
+        InBudget (resources d g) (fun i => b.weight * p.use i + (c.weight * r.use i + 0)) := by
+  rw [acceptance]
+  unfold Request.measure Request.measureAt
+  rw [show 512 = 511 + 1 from rfl]
+  simp only [bindOK,pureOK]
+  conv => lhs; enter [1, u, 1, 1, z, 2, 1, p, 1]; rw [infer]
+  simp only [shape, checkArgs,checkArgsFrom,bindOK,pureOK,Binder.scale,Bool.true_and,
+    discardOK,Except.ok.injEq, exists_eq_left']
+  constructor
+  · rintro ⟨_,⟨_,form,_,⟨_,⟨l,t,st,sl⟩,_,⟨p,h,_,a',_,⟨r,j,_,e',rfl⟩,rfl⟩,rfl⟩,_,ss,rfl⟩,fit⟩
+    exact ⟨form,⟨t,l,st,sl⟩,ss,p,r,h,a',j,e',fit⟩
+  · rintro ⟨form,⟨t,l,st,sl⟩,ss,p,r,h,a',j,e',fit⟩
+    exact ⟨_,⟨(),form,_,⟨.unit,⟨l,t,st,sl⟩,_,⟨p,h,(),a',_,⟨r,j,(),e',rfl⟩,rfl⟩,rfl⟩,(),ss,rfl⟩,fit⟩
+
+-- Hiding a field preserves a specified receiver predicate exactly when
+-- that predicate cannot distinguish valid completions of the other fields.
+theorem forgetField {X Y : Type} (ok law : X → Y → Prop) :
+    (∀ x y z, ok x y → ok x z → (law x y ↔ law x z)) ↔
+    ∃ test : X → Prop, ∀ x y, ok x y → (law x y ↔ test x) := by
+  let view := fun t : {t : X × Y // ok t.1 t.2} => t.val.1
+  let valid := fun t : {t : X × Y // ok t.1 t.2} => law t.val.1 t.val.2
+  constructor
+  · intro h
+    obtain ⟨test,k⟩ := (factors view valid).mp (by
+      rintro ⟨⟨x,y⟩,p⟩ ⟨⟨x',z⟩,q⟩ (rfl : x = x')
+      exact h x y z p q)
+    exact ⟨test,fun x y p => k ⟨(x,y),p⟩⟩
+  · rintro ⟨test,h⟩ x y z hy hz
+    exact (h x y hy).trans (h x z hz).symm
+
+-- Equal inputs to a classifier must give equal answers. Even knowing
+-- the candidate and its entire local demand need not reveal its client.
+theorem noLocalRole {X Y : Type} (localView : X → Y) (role : X → Prop)
+    {x y : X} (h : localView x = localView y) (a : role x) (b : ¬role y) :
+    ¬∃ test : Y → Prop, ∀ t, role t ↔ test (localView t) := by
+  intro k
+  exact b (((factors localView role).mpr k x y h).mp a)
+
+-- Concrete obstruction. The same local request and mode accompany
+-- two contracts. Even unique determination by the law is non-local.
+theorem localAmbiguity (q : Request) (m : YutaCore.Mode) (candidate : Expr) (u : Uses) :
+    ¬∃ test : (Request × YutaCore.Mode × Expr × Uses) → Prop,
+      ∀ law : Bool → Prop, (∃ b, law b ∧ ∀ a, law a → a = b) ↔ test (q,m,candidate,u) := by
+  apply noLocalRole (fun _ : Bool → Prop => (q,m,candidate,u))
+    (fun law => ∃ b, law b ∧ ∀ a, law a → a = b) (x := fun b => b = false) (y := fun b => b = b) rfl
+  · exact ⟨false,rfl,fun _ h => h⟩
+  · rintro ⟨b,_,h⟩
+    exact Bool.false_ne_true ((h false rfl).trans (h true rfl).symm)
+
 open PolicyRefinement
 
 -- Refine same_observations: closure only on certified reachable covers,
@@ -139,6 +201,10 @@ theorem fixedObservation {d e : Env} {q : Request} (s : Solution d q)
 #print axioms searchImage
 #print axioms together
 #print axioms publicSolutions
+#print axioms packedSolution
+#print axioms forgetField
+#print axioms noLocalRole
+#print axioms localAmbiguity
 #print axioms factors
 #print axioms exchange
 end UKModel.Unification

@@ -27,6 +27,29 @@ def resourceTests : E Unit := do
   reject "same demand twice" "binder usage" (UK35.discharge d [b,b] [p,p])
   reject "wrong type" "type mismatch" (UK35.discharge d [b] [⟨.univ 0,p.term⟩])
 
+-- Same erased bit, same term, same resource demand. An equation may
+-- constrain the bit, or merely refer to it. Both examples are closed.
+def roleTests : E Unit := do
+  let d ← table
+  let off : YutaCore.Mode := .pass .erased
+  let req := fun rhs => sigma off .index bit (fam "EqB" [.var 0,rhs])
+  let fixed := req (val 0)
+  let free := req (.var 0)
+  let build := fun s x => pack s x (reflAt "EqB" x)
+  for s in [fixed,free] do
+    let t := build s (val 0)
+    discard <| Request.fill ⟨[],s⟩ d t
+    unless (← UK25.observe d s t) == .pair [] do throw "unexpected payload"
+  discard <| Request.fill ⟨[],free⟩ d (build free (val 1))
+  reject "erased choice still matters" "type mismatch"
+    (Request.fill ⟨[],fixed⟩ d (build fixed (val 1)))
+  -- Retaining equality evidence is permitted by the kernel.
+  let kept := sigma lin lin bit (fam "EqB" [.var 0,.var 0])
+  let t := build kept (val 0)
+  discard <| Request.fill ⟨[],kept⟩ d t
+  unless (← UK25.observe d kept t) == .pair [.node "B" 0 [],.node "EqB" 0 []] do
+    throw "expected a retained equality constructor"
+
 def synthesisTests : E Unit := do
   let d ← table
   let fn := pi .once lin bit bit
@@ -124,6 +147,8 @@ def modelTests : E Unit := do
 #eval show IO Unit from do
   IO.ofExcept resourceTests
   IO.println "UK2: joint budget counterexamples passed"
+  IO.ofExcept roleTests
+  IO.println "UK2: erased choices and retained equality evidence passed"
   IO.ofExcept synthesisTests
   IO.println "UK2: shared search and receiver-relative exchange passed"
   IO.ofExcept modelTests
