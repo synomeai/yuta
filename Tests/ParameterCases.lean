@@ -51,6 +51,10 @@ def sum (x : Expr) := elim "L" [[false],[false,false,true]] (lam .many .index (u
 -- The same function does not apply to a list of tokens.
 #guard no (judge N (sum (cons T (intro "T" 0 []) (nil T)))) "type mismatch"
 
+-- A branch may not name the copy of the parameter that reduction hands it.
+#guard no (judge (univ 0) (elim "L" [[false],[false,false,false]] (lam .many .index (univ 0) (lam .many .index (L N) (univ 0)))
+  [lam .once .index (univ 0) (.var 0),lam .once .index (univ 0) (lam .once .index N (lam .once .index (L N) N))] (nil N))) "through its binder"
+
 -- One equality for every type: transport, and symmetry.
 #guard ok (judge (Eq N (add2 (s z) z) (s z)) (intro "=" 0 [N,s z]))
 #guard no (judge (Eq N z (s z)) (intro "=" 0 [N,z])) "type mismatch"

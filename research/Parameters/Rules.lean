@@ -52,8 +52,6 @@ def RowTypes (d : Table) (all : List Expr) (result : List Expr) : Ctx → List F
   | g,.stored b::fs => Types d g b.ty (.univ 0) ∧ RowTypes d all result (b::g) fs
   | g,.child m ix::fs => Insts d g [] (all.map Binder.index) ix ∧ RowTypes d all result (⟨m,.fam self ix⟩::g) fs
 
-def context (n : Nat) (f : Family) : Ctx := ((f.indices.take n).map Binder.index).reverse
-
 inductive Declared : Table → Prop where
   | nil : Declared []
   | cons : Declared d → d.find f.name = none → f.name ≠ self → uniform f.params f.shape = true →

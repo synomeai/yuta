@@ -144,16 +144,16 @@ partial def genElim (d : Table) (g : Ctx) (goal : Expr) (n : Nat) : G Expr := do
   let .fam k ix := a | failure
   let some f := d.find k | failure
   let ps := ix.take f.params
-  let .ok mt := motiveTy k f ps 0 | failure
   let body := match x,ix.length == f.params with
     | .var i,true => mapVars (fun d j => if j == i+1 then .var d else .var (j+d)) 0 (lift 1 goal)
     | _,_ => lift 1 goal
   let rec lams : Nat → Expr → Expr
-    | 0,_ => univ 0
-    | 1,.pi c b a _ => .lam c b a (lift ix.length (univ 0) |> fun _ => mapVars (fun d j => if j == 0 then .var d else .var (j+ix.length+d)) 0 body)
+    | 1,.pi c b a _ => .lam c b a (mapVars (fun d j => if j == 0 then .var d else .var (j+(ix.length-f.params)+d)) 0 body)
     | i+1,.pi c b a t => .lam c b a (lams i t)
     | _,t => t
-  let m := lams (ix.length+1) mt
+  -- The unused binders, typed as the parameters are.
+  let wrap := fun (t : Expr) => ((f.shape.indices.take f.params).zipIdx.foldr (fun (a,i) t => .lam .many .index (subst (ps.take i).reverse a) (lift 1 t)) t)
+  let m := wrap (lams (ix.length-f.params+1) (subst ps.reverse (motiveTy k f 0)))
   let mut routes := []
   let mut arms := []
   for (r,j) in f.shape.rows.zipIdx do
@@ -161,7 +161,7 @@ partial def genElim (d : Table) (g : Ctx) (goal : Expr) (n : Nat) : G Expr := do
     let .ok sc := branchScope f.params k ps r bits m | failure
     let arm ← gen d (sc.ctx ++ g) (sc.goal k j r m) (n-1)
     routes := routes ++ [bits]
-    arms := arms ++ [sc.abstractBody arm]
+    arms := arms ++ [wrap (sc.abstractBody arm)]
   return .elim k routes m arms x
 
 partial def gen (d : Table) (g : Ctx) (goal : Expr) (n : Nat) : G Expr := do

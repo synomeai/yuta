@@ -82,6 +82,12 @@ def unwrap : Nat → Expr → E (List Expr × Expr)
     return (a::as,b)
   | _,_ => .error "expected a binder for each parameter"
 
+/-- What stands under those binders, once their types are types. -/
+def bare (sortOf : Expr → E Nat) (n : Nat) (t : Expr) : E Expr := do
+  let (as,b) ← unwrap n t
+  as.forM fun a => discard <| sortOf a
+  return b
+
 def infer (d : Table) : Nat → Bool → Ctx → Expr → E Info
   | 0,_,_,_ => throw checkingExhausted
   | n+1,active,g,t => do
@@ -144,10 +150,8 @@ def infer (d : Table) : Nat → Bool → Ctx → Expr → E Info
       let .fam k ix ← compute p.ty | throw "expected family"
       unless k == id do throw "wrong subject"
       let ps := ix.take f.params
-      let bare := fun t => do
-        let (as,b) ← unwrap f.params t
-        for a in as do discard <| sortOf g a
-        return b
+      unless ps.length == f.params do throw "arity"
+      let bare := bare (sortOf g) f.params
       let land ← compute (← go false g (← bare m)).ty
       same land (subst ps.reverse (motiveTy id f (motiveLevel land)))
       let plans ← ((f.shape.rows.zipIdx).zip (routes.zip bs)).mapM fun ((row,j),(bits,b)) => do
@@ -161,34 +165,44 @@ def infer (d : Table) : Nat → Bool → Ctx → Expr → E Info
 inductive Mutation where | none | uniform | small | share | stored
   deriving BEq
 
+def isType (d : Table) (g : Ctx) (a : Expr) (small : Bool) (why : String) : E Unit := do
+  let l ← sortLevel (← infer d limit false g a).ty
+  unless !small || l == 0 do throw why
+
+/-- The types of the parameters, then those of the indices. -/
+def telescope (d : Table) (small : Bool) : Ctx → List Expr → E Unit
+  | _,[] => .ok ()
+  | g,a::as => do
+    isType d g a small "an index lives above Type"
+    telescope d small (.index a::g) as
+
+/-- The fields of one constructor after the parameters, `i` binders deep. -/
+def fields (d : Table) (f : Decl) (mu : Mutation) (result : List Expr) : Nat → Ctx → List Field → E Unit
+  | _,g,[] => discard <| checkArgs (fun live => infer d limit live g) false (f.shape.indices.map Binder.index) result
+  | i,g,x::fs => do
+    let b := x.binding self
+    match x with
+    | .stored b => isType d g b.ty (mu != .small) "a field lives above Type"
+    | .child _ ix => discard <| checkArgs (fun live => infer d limit live g) false (f.shape.indices.map Binder.index) ix
+    let d' : Table := {f with name := self}::d
+    validate d' b
+    if f.share.isSome && b.mode != .index && mu != .stored then
+      -- Under `i` binders, parameter `j` is variable `i-1-j`.
+      let free := fun v => v < i && i-1-v < f.params && (f.share.getD []).contains (i-1-v)
+      unless shares d' limit free (← compute b.ty) do throw "opaque resource in data"
+    fields d f mu result (i+1) (b::g) fs
+
+def context (n : Nat) (f : Family) : Ctx := ((f.indices.take n).map Binder.index).reverse
+
 def accept (d : Table) (f : Decl) (mu : Mutation := .none) : E Unit := do
   if f.name == self || (d.find f.name).isSome then throw "name is taken"
   unless mu == .uniform || uniform f.params f.shape do throw "a parameter changes"
   unless familyScoped f.name f.shape do throw "unbound variable"
   let n := f.params
-  let mut g : Ctx := []
-  for (a,i) in f.shape.indices.zipIdx do
-    let l ← sortLevel (← infer d limit false g a).ty
-    unless i < n || l == 0 || mu == .small do throw "an index lives above Type"
-    g := .index a::g
+  telescope d false [] (f.shape.indices.take n)
+  telescope d (mu != .small) (context n f.shape) (f.shape.indices.drop n)
   if let some s := f.share then unless s.all (· < n) do throw "sharing names a parameter"
-  let d' : Table := {f with name := self}::d
-  for row in f.shape.rows do
-    let mut h : Ctx := []
-    for (x,i) in row.fields.zipIdx do
-      -- Under `i` fields, parameter `j` is variable `i-1-j`.
-      let free := fun v => v < i && ((f.share.getD []).contains (i-1-v)) && i-1-v < n
-      let b := x.binding self
-      match x with
-      | .stored _ =>
-        let l ← sortLevel (← infer d limit false h b.ty).ty
-        unless i < n || l == 0 || mu == .small do throw "a field lives above Type"
-      | .child _ ix => discard <| checkArgs (fun live => infer d limit live h) false (f.shape.indices.map Binder.index) ix
-      validate d' b
-      if f.share.isSome && b.mode != .index && mu != .stored then
-        unless shares d' limit free (← compute b.ty) do throw "opaque resource in data"
-      h := b::h
-    discard <| checkArgs (fun live => infer d limit live h) false (f.shape.indices.map Binder.index) row.result
+  f.shape.rows.forM fun row => fields d f mu row.result n (context n f.shape) (row.fields.drop n)
 
 def add (d : Table) (f : Decl) (mu : Mutation := .none) : E Table := do accept d f mu; return f::d
 end Param
