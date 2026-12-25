@@ -453,15 +453,20 @@ ACCEPTED += [
 A = f"Library A {{ {NAT} fn one: N {{ S(Z) }} }} Library B {{ use A; fn one: N {{ Z }} }} "
 TWO = "f uses one, which is declared in "
 REFUSED += [
-    ("two used modules declare the name", A + "Library M { use B; use A; fn f: N { one } }", TWO + "B and in A"),
+    ("two used modules declare the name", A + "Library M { use B; use A; fn f: N { one } }", TWO + "A and in B"),
+    ("one module is nearer", A + "Library M { use B; fn f: N { one } }", TWO + "A and in B"),
     ("in the other order", A + "Library M { use A; use B; fn f: N { one } }", TWO + "A and in B"),
     ("two types", "Library A { data N { Z; } } Library B { data N { Z; } } Library M { use A; use B; fn f(n: N): N { n } }", "f uses N, which is declared in A and in B"),
+    ("the function to run", A, "one is declared in A and in B; write A.one", "one"),
+    ("a name in the input", A + "Library M { use A; use B; fn f(n: N): N { n } }", "the input uses one, which is declared in A and in B", "f", "one"),
 ]
 ACCEPTED += [
     ("the name is not used", A + "Library M { use B; use A; fn f: N { Z } }", ["f"], "Z"),
     ("the module declares it", A + "Library M { use B; use A; fn one: N { S(S(Z)) } fn f: N { one } }", [], "checked"),
     ("a parameter hides both", A + "Library M { use B; use A; fn f(one: N): N { one } fn g: (N -> N) { fn(one) { one } } }", ["f", "Z"], "Z"),
-    ("one module is nearer", A + "Library M { use B; fn f: N { one } }", ["f"], "Z"),
+    ("run a function by its module", A, ["A.one"], "S(Z)"),
+    ("and the other one", A, ["B.one"], "Z"),
+    ("one declaration by two ways", A + "Library C { use A; } Library D { use A; use C; fn f: N { S(Z) } }", ["f"], "S(Z)"),
     ("an inner parameter has the name of the function",
      f"Library U {{ {NAT} fn on(g: N -> N): N {{ g(Z) }} fn f(n: N): N {{ on(fn(f) {{ S(f) }}) }} }}", ["f", "Z"], "S(Z)"),
 ]
@@ -483,8 +488,8 @@ def accepted(case):
 
 
 def refused(case):
-    name, program, reason = case
-    code, out = call(program)
+    name, program, reason, *run = case
+    code, out = call(program, run)
     assert code == 1 and reason in out, (name, out)
 
 

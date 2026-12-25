@@ -22,29 +22,22 @@ where
       | none => go n xs (x::seen)
       | some m => go n (xs ++ usesOf m ++ m.via.toList ++ m.of.toList) (x::seen)
 
-/-- What a module opens itself. -/
-private def opens (m : Module) : List String := usesOf m ++ m.via.toList ++ m.of.toList
+/-- The modules of `ms` that declare a name. A hole and what fills it are one. -/
+def declaring (all : List Module) (ms : List String) (x : String) : List String :=
+  let found := all.filterMap fun m => do
+    guard (ms.contains m.name)
+    return (m,← m.items.find? fun i => !(i matches .use ..) && i.name == x)
+  let isHole := fun | Item.data d => d.ctors.isNone | .fn d => d.body.isNone | .use .. => false
+  (found.filter fun (m,i) => !(isHole i && found.any fun (n,_) => n.of == some m.name)).map (·.1.name)
 
-/-- The modules that a name may come from: its own, or else all that declare it
-in the fewest steps from here. A hole and what fills it are one name. -/
-def origins (all : List Module) (m : Module) (x : String) : List String :=
-  go all.length [m.name] [m.name]
-where
-  item (n : String) : Option Item := (all.find? (·.name == n)).bind fun m =>
-    m.items.find? fun i => !(i matches .use ..) && i.name == x
-  hole (n : String) : Bool := match item n with
-    | some (.data d) => d.ctors.isNone
-    | some (.fn d) => d.body.isNone
-    | _ => false
-  go : Nat → List String → List String → List String
-    | 0,_,_ => []
-    | n+1,level,seen =>
-      let found := level.filter fun k => (item k).isSome
-      let filled := (all.filter (found.contains ·.name)).filterMap (·.of)
-      let found := found.filter fun k => !(hole k && filled.contains k)
-      if !found.isEmpty then found else
-      let next := (level.flatMap fun k => ((all.find? (·.name == k)).map opens).getD []).eraseDups.filter (!seen.contains ·)
-      go n next (seen ++ next)
+/-- A name means what its own module declares, or else the only declaration in
+sight. How a module is reached makes no difference. -/
+def settled (all : List Module) (m : Module) (p : Pos) (who : String) (names : List String) : Err Unit := do
+  let sight := visible all m
+  for x in names.eraseDups do
+    if m.items.any fun i => !(i matches .use ..) && i.name == x then continue
+    if let ks@(_::_::_) := declaring all sight x then
+      fail p s!"{who} uses {x}, which is declared in {" and in ".intercalate ks}; rename one, or declare {x} in {m.name}"
 
 def load (all : List Module) (fillers : List (String × String)) (assume : Bool) : Err World := do
   let mut w : World := {fillers, assume}
@@ -56,9 +49,7 @@ def load (all : List Module) (fillers : List (String × String)) (assume : Bool)
     let names := m.items.filterMap fun | .use .. => none | i => some i.name
     for i in m.items do
       unless (names.filter (· == i.name)).length < 2 do fail i.pos s!"{i.name} is declared twice in {m.name}"
-      for x in i.refs.eraseDups do
-        if let ks@(_::_::_) := origins all m x then
-          fail i.pos s!"{i.name} uses {x}, which is declared in {" and in ".intercalate ks}; rename one, or declare {x} in {m.name}"
+      settled all m i.pos i.name i.refs
       let key := m.name ++ "." ++ i.name
       match i with
       | .use .. => pure ()
