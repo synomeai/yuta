@@ -563,6 +563,9 @@ private def called (f : Waiting) (x : Expr) : R Expr := do
   let (r,_) ← withReader (fun _ => f.view) (within [(nameOf a,x,d)] (lambda f.pos ps f.body (subst [x] t)))
   return r
 
+/-- How many steps to compare by names, before both sides are unfolded. -/
+private def steps : Nat := 1000
+
 /-- The term with the values that this case has opened, not computed. -/
 private def opened (t : Expr) : R Expr := do
   let facts := (← get).facts.filter (·.1 matches .global _)
@@ -579,7 +582,7 @@ private partial def equal (l r : Expr) : R Bool := do
   -- Unfolding every name can make a term that no memory holds, so names are
   -- compared first. A yes is what full normal forms would say
   -- (`UK3.Names.similarTells`); a no says nothing.
-  if (UK3.Names.similar (← read).bodies 400 (← opened l) (← opened r) UK3.Names.budget).1 then return true
+  if (UK3.Names.similar (← read).bodies 400 (← opened l) (← opened r) steps).1 then return true
   let l ← settle l
   let r ← settle r
   if l == r then return true
@@ -714,7 +717,11 @@ private partial def declaration (f : FnInfo) (says d : FnDecl) (own : View) : R 
   if says.law then return
   let some body := d.body | return
   let some whole := (← read).w.defs.lookup f.key | wrong d.pos s!"{d.name} has no translation"
-  let whole := match entry.source with | .definition t => t | _ => whole
+  -- What runs has every name unfolded. The entry says the same with names.
+  let defs := (← read).w.defs
+  let whole := match entry.source with
+    | .definition t => if expand defs t == whole then t else whole
+    | _ => whole
   let names := d.params.map nameOf
   set start
   let rec enter : List String → Expr → Expr → List (String × Expr × Expr) → R Unit
