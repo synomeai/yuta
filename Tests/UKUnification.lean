@@ -50,6 +50,79 @@ def roleTests : E Unit := do
   unless (← UK25.observe d kept t) == .pair [.node "B" 0 [],.node "EqB" 0 []] do
     throw "expected a retained equality constructor"
 
+-- Two independent occurrences of the same closed problem. A patch fills
+-- empty fields, leaving already supplied solutions alone. No extra checker.
+section Symmetry
+variable {X : Type}
+
+def swapSlots (p : Bool → X) : Bool → X := fun i => p (!i)
+def fillSlots (p r : Bool → Option X) := fun i => (p i).or (r i)
+def allFilled (p : Bool → Option X) := ∀ i, (p i).isSome = true
+
+-- A symmetry of the *whole* partial-solution structure, even if a role
+-- selector knows every completion. This model uses independent slots only.
+theorem slotSymmetry (p r : Bool → Option X) :
+    swapSlots (swapSlots p) = p ∧
+    swapSlots (fillSlots p r) = fillSlots (swapSlots p) (swapSlots r) ∧
+    (allFilled (swapSlots p) ↔ allFilled p) := by
+  refine ⟨by funext i; simp [swapSlots],rfl,?_,fun h i => h (!i)⟩
+  intro h i
+  simpa [swapSlots] using h (!i)
+
+-- Even an assignment of roles to actual checked solutions, allowed to
+-- depend on both values, cannot always pick exactly one role invariantly.
+theorem noExclusiveRoles {d : Env} {q : Request} (x : Solution d q)
+    (role : (Bool → Solution d q) → Bool → Prop)
+    (natural : ∀ p i, role (swapSlots p) (!i) ↔ role p i) :
+    ¬∀ p, role p false ↔ ¬role p true := by
+  intro unique
+  let p := fun _ : Bool => x
+  have same : role p true ↔ role p false := natural p false
+  have eq := same.trans (unique p)
+  exact (fun h => (eq.mp h) h) (eq.mpr (fun h => (eq.mp h) h))
+
+-- A receiver observation breaks the symmetry. Only independence on
+-- admissible completions justifies omitting a coordinate.
+theorem differentClients {d : Env} {q : Request} (x y : Solution d q) (diff : x.val ≠ y.val) :
+    (∃ read : Solution d q → Expr, ∀ a _b : Solution d q, a.val = read a) ∧
+    ¬∃ read : Solution d q → Expr, ∀ a b : Solution d q, b.val = read a := by
+  refine ⟨⟨Subtype.val,fun _ _ => rfl⟩,?_⟩
+  rintro ⟨read,h⟩
+  exact diff ((h x x).trans (h x y).symm)
+
+end Symmetry
+
+#print axioms slotSymmetry
+#print axioms noExclusiveRoles
+#print axioms differentClients
+
+def residualTests : E Unit := do
+  let d ← table
+  let inspect := fun live => infer d 511 live []
+  let x := val 1
+  let y := val 0
+  let e := reflAt "EqB" x
+  let first : Binder := ⟨lin,bit⟩
+  let last := Binder.index (fam "EqB" [.var 1,.var 0])
+  let fields := [first,first,last]
+  -- Both prefixes typecheck. Only the matching prefix accepts this proof.
+  discard <| checkArgs inspect true [first,first] [x,y]
+  discard <| checkArgs inspect true fields [x,x,e]
+  discard <| checkArgsFrom inspect true [x,x] [last] [e]
+  reject "residual law changed" "type mismatch"
+    (checkArgsFrom inspect true [y,x] [last] [e])
+  reject "same law in one pass" "type mismatch" (checkArgs inspect true fields [x,y,e])
+  -- Distinguish the order of the two substitutions with an asymmetric law.
+  let ordered := Binder.index (fam "EqB" [.var 1,x])
+  discard <| checkArgsFrom inspect true [y,x] [ordered] [e]
+  reject "reversed prefix" "type mismatch" (checkArgsFrom inspect true [x,y] [ordered] [e])
+  let pair := sigma lin lin bit bit
+  for a in [x,y] do
+    for b in [x,y] do
+      let out ← UK25.observe d pair (pack pair a b)
+      unless out == .pair [.node "B" (if a == x then 1 else 0) [],
+          .node "B" (if b == x then 1 else 0) []] do throw "pair observation"
+
 def synthesisTests : E Unit := do
   let d ← table
   let fn := pi .once lin bit bit
@@ -149,6 +222,8 @@ def modelTests : E Unit := do
   IO.println "UK2: joint budget counterexamples passed"
   IO.ofExcept roleTests
   IO.println "UK2: erased choices and retained equality evidence passed"
+  IO.ofExcept residualTests
+  IO.println "UK2: dependent residuals, order and four independent pairs passed"
   IO.ofExcept synthesisTests
   IO.println "UK2: shared search and receiver-relative exchange passed"
   IO.ofExcept modelTests
