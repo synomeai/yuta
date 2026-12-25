@@ -272,6 +272,7 @@ roots = [
   "research.UK35.BridgeLayout",
   "research.UK35.Interface",
   "research.UK35.Reuse",
+  "research.UK4.Agreement",
   "research.UK4.Driver",
   "research.UK4.Machine",
   "research.UK4.Meaning",
