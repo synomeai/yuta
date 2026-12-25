@@ -1,7 +1,7 @@
 """Give the programs of `one.py` and `one_limits.py` to both checkers (UK-H26).
 
     lake build yuta one-kernels
-    python3 Tests/one_kernels.py CHANGES SEED [skip=CONDITION]
+    python3 Tests/one_kernels.py CHANGES SEED [skip=CONDITION] [columns]
 
 Each program that `yuta` accepts is one process with its own output. With
 CHANGES = 0 nothing is changed. The linked proofs of one parser take most of
@@ -18,7 +18,10 @@ import threading
 
 HERE = pathlib.Path(__file__).resolve().parent
 LIMIT = 1800
-BIN = HERE.parent / ".lake/build/bin/one-kernels"
+# `columns` compares the checker for the new declarations instead (UK-H27).
+COLUMNS = "columns" in sys.argv
+ARGS = [x for x in sys.argv[1:] if x != "columns"]
+BIN = HERE.parent / ".lake/build/bin" / ("column-kernels" if COLUMNS else "one-kernels")
 sys.path.insert(0, str(HERE))
 real, lock, programs = subprocess.run, threading.Lock(), {}
 
@@ -46,7 +49,7 @@ with tempfile.TemporaryDirectory() as d:
         for j, text in enumerate(texts):
             (here / f"{j:02}.yuta").write_text(text)
         try:
-            p = real([BIN, *sys.argv[1:], here], capture_output=True, text=True, timeout=LIMIT)
+            p = real([BIN, *ARGS, here], capture_output=True, text=True, timeout=LIMIT)
         except subprocess.TimeoutExpired:
             return texts[0].splitlines()[0], None
         assert p.returncode == 0, p.stderr
@@ -61,7 +64,7 @@ with tempfile.TemporaryDirectory() as d:
                 continue
             # M1 has no unknown constants and no uncounted laws, so whole
             # environments with them are apart from real differences.
-            bad = [x for x in out.splitlines() if x.startswith("SPLIT") and not ("whole" in x and ("unknowns" in x or "laws" in x))]
+            bad = [x for x in out.splitlines() if x.startswith("SPLIT") and (COLUMNS or not ("whole" in x and ("unknowns" in x or "laws" in x)))]
             splits += len(bad)
             print(out, end="", flush=True)
 print(f"{len(programs)} programs, {splits} differences, unfinished: {unfinished}")

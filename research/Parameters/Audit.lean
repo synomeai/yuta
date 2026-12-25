@@ -631,6 +631,37 @@ def itemR (D : Declared c.sig) (v : c.Ready) : (i : Item) → Decidable (ItemOK 
   | .data f => familyR D v f
   | .const s => constR v s
 
+/-! ## A term in a context -/
+
+/-- The context with the visible bodies in place. -/
+def Column.ctx (c : Column) (g : Ctx) : Ctx := g.map c.view.binder
+
+def FrameOK (c : Column) : Ctx → Prop
+  | [] => True
+  | b::g => FrameOK c g ∧ TypeOK c (c.ctx g) b.ty ∧ MayShare c.sig (c.ctx g) (c.view.binder b)
+
+theorem FrameOK.formed {g} (h : FrameOK c g) : Formed c.sig (c.ctx g) := by
+  induction g with
+  | nil => exact .nil
+  | cons b g ih => obtain ⟨f,⟨⟨_,j⟩,_⟩,_⟩ := h; exact .cons (ih f) j
+
+def RequestOK (c : Column) (q : Request) (t : Expr) :=
+  FrameOK c q.ctx ∧ TypeOK c (c.ctx q.ctx) q.expected ∧
+  Types c.sig (c.ctx q.ctx) (c.view.act t) (c.view.act q.expected) ∧
+  ∃ u, Allow c (c.ctx q.ctx) true t u ∧ InBudget (resources c (c.ctx q.ctx)) u
+
+def frameR (v : c.Ready) : (g : Ctx) → Decidable (FrameOK c g)
+  | [] => .isTrue trivial
+  | b::g => both (frameR v g) fun f => both (typeR v f.formed b.ty) fun ty => shareR v.sig f.formed (c.view.binder b) ty.1
+
+def requestR (v : c.Ready) (q : Request) (t : Expr) : Decidable (RequestOK c q t) :=
+  both (frameR v q.ctx) fun f => both (typeR v f.formed q.expected) fun ty =>
+  let r := walk v f.formed t
+  both (match against v.sig f.formed ty.1 r.ans with
+      | .isTrue j => .isTrue (r.eq ▸ j)
+      | .isFalse bad => .isFalse (r.eq ▸ bad))
+    fun j => satisfies (r.use (by rw [r.eq]; exact ⟨_,j⟩) _) fun u => by unfold InBudget; infer_instance
+
 /-- A column that was checked. The evidence is erased when it runs. -/
 abbrev Checked := {c : Column // Built c}
 

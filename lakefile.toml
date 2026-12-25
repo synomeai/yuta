@@ -455,3 +455,7 @@ root = "Tests.DeclarationSearch"
 [[lean_exe]]
 name = "declaration-digits"
 root = "Tests.DeclarationDigits"
+
+[[lean_exe]]
+name = "column-kernels"
+root = "Tests.ColumnKernels"
