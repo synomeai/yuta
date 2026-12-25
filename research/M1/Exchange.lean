@@ -1,9 +1,9 @@
 import research.M1.ComponentLimits
-import research.M1.Simulation
+import research.PolicyRefinement
 import research.UK3.MorphismLaws
 
 namespace M1.Exchange
-open UK2 UK3 Wiring Observation PolicyRefinement
+open UK2 UK3 Wiring PolicyRefinement
 variable {d : Env} {g h k l : Ctx} (sig : Signature d)
   {O : Type} (obs : ∀ g h, Wire d g h → O)
 
@@ -45,18 +45,22 @@ theorem viaClients (a b : Wire d g h) :
   · exact fun e i p j q => e i j p q
   · exact fun e i j p q => e i p j q
 
+-- A machine with its own private state type for each wired program.
+structure Behavior (A O : Type) where
+  State : Type
+  start : State
+  step : Machine State A O
+
 theorem simulations {A B : Type} (ev : ∀ i j, Wire d i j → Behavior A B)
     (a b : Wire d g h) :
     Eqv sig (fun i j w => observe (ev i j w).step (ev i j w).start) a b ↔
     ∀ i j (p : Wire d i g) (q : Wire d h j),
       let x := ev i j (join sig (join sig p a) q)
       let y := ev i j (join sig (join sig p b) q)
-      ∃ R, Sim x.step y.step R ∧ R x.start y.start := by
-  constructor
-  · intro e i j p q
-    exact (iffSim _ _).mp (congrFun (e i j p q))
-  · intro e i j p q
-    exact funext ((iffSim _ _).mpr (e i j p q))
+      ∃ R, Sim (graph x.step) (graph y.step) Eq Eq R ∧ R x.start y.start := by
+  simp only [← machineSim]
+  exact forall_congr' fun i => forall_congr' fun j => forall_congr' fun p =>
+    forall_congr' fun q => ⟨congrFun,funext⟩
 
 -- An actual Wire example: two safe exports, only the first is currently inspected.
 namespace Pair
@@ -148,4 +152,39 @@ theorem stageObs {η θ : SigMap} (cl : η.Closed) (s r : Sub) (t : Expr) (see :
 #print axioms simulations
 #print axioms Pair.hidden
 #print axioms stageObs
+end M1.Exchange
+
+/- K8 is the same relation for another system: the state is a component and
+   the operations are the connections around it. -/
+namespace M1.Exchange
+open UK2 UK3 Wiring PolicyRefinement
+variable {d : Env} (sig : Signature d) {O : Type} (obs : ∀ g h, Wire d g h → O)
+
+abbrev Part (d : Env) := Σ g h, Wire d g h
+abbrev Around (d : Env) := Σ i g h j, Wire d i g × Wire d h j
+
+inductive Connect : Policy (Part d) (Around d) O
+  | mk {i g h j} (w : Wire d g h) (p : Wire d i g) (q : Wire d h j) :
+    Connect ⟨g,h,w⟩ ⟨i,g,h,j,p,q⟩ (obs i j (join sig (join sig p w) q))
+      ⟨i,j,join sig (join sig p w) q⟩
+
+theorem asSystem {g h} (a b : Wire d g h) :
+    Eqv sig obs a b ↔ Incl (Connect sig obs) ⟨g,h,a⟩ (Connect sig obs) ⟨g,h,b⟩ := by
+  constructor
+  · intro e
+    refine Sim.included (R := fun x y => ∃ g h, ∃ a b : Wire d g h,
+      x = ⟨g,h,a⟩ ∧ y = ⟨g,h,b⟩ ∧ Eqv sig obs a b) ?_ ⟨g,h,a,b,rfl,rfl,e⟩
+    rintro _ _ ⟨g,h,a,b,rfl,rfl,e⟩ _ _ rfl _ _ ⟨_,p,q⟩
+    refine ⟨_,_,.mk b p q,e _ _ p q,_,_,_,_,rfl,rfl,?_⟩
+    intro i j x y
+    have k := e i j (join sig x p) (join sig q y)
+    simp only [assoc] at k ⊢
+    exact k
+  · intro inc i j p q
+    obtain ⟨_,step,_⟩ := inc [(⟨i,g,h,j,p,q⟩,_)] ⟨_,.mk a p q,trivial⟩
+    generalize e : obs i j (join sig (join sig p a) q) = o at step
+    cases step
+    rfl
+
+#print axioms asSystem
 end M1.Exchange

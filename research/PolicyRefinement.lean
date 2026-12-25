@@ -9,32 +9,9 @@ abbrev Machine (C A O : Type) := C → A → O × C
 def Preserves (p : Policy S A O) (f : Machine C A O) (view : C → S) (c : C) : Prop :=
   ∀ a, p (view c) a (f c a).1 (view (f c a).2)
 
--- The safety statement includes the claimed abstraction at every prefix.
-def Follows (p : Policy S A O) (f : Machine C A O) (view : C → S) :
-    C → List A → Prop
-  | _, [] => True
-  | c, a::as => p (view c) a (f c a).1 (view (f c a).2) ∧
-      Follows p f view (f c a).2 as
-
 inductive Reach (f : Machine C A O) (start : C) : C → Prop
   | init : Reach f start start
   | step {c} : Reach f start c → (a : A) → Reach f start (f c a).2
-
-theorem local_iff_all (p : Policy S A O) (f : Machine C A O) (v : C → S) (start : C) :
-    (∀ c, Reach f start c → Preserves p f v c) ↔
-    (∀ as, Follows p f v start as) := by
-  constructor
-  · intro step as
-    suffices ∀ c, Reach f start c → Follows p f v c as from this start .init
-    induction as with
-    | nil => exact fun _ _ => True.intro
-    | cons a as ih => exact fun c h => ⟨step c h a, ih _ (.step h a)⟩
-  · intro all c reach a
-    have atC : ∀ xs, Follows p f v c xs := by
-      induction reach with
-      | init => exact all
-      | step _ b ih => exact fun xs => (ih (b::xs)).2
-    exact (atC [a]).1
 
 -- A deterministic policy fixes observable traces only on the same abstract
 -- state. A relational policy can admit different traces from that state.
@@ -44,28 +21,6 @@ def Functional (p : Policy S A O) : Prop :=
 def observe (f : Machine C A O) : C → List A → List O
   | _, [] => []
   | c, a::as => (f c a).1 :: observe f (f c a).2 as
-
-theorem same_observations {p : Policy S A O} (det : Functional p)
-    {f : Machine C A O} {g : Machine D A O} {v : C → S} {w : D → S}
-    (hf : ∀ c, Preserves p f v c) (hg : ∀ d, Preserves p g w d)
-    (c : C) (d : D) (eq : v c = w d) (xs : List A) :
-    observe f c xs = observe g d xs := by
-  induction xs generalizing c d with
-  | nil => rfl
-  | cons a as ih =>
-    have h := hf c a
-    rw [eq] at h
-    obtain ⟨out,next⟩ := det _ _ _ _ _ _ h (hg d a)
-    simp only [observe, out, ih _ _ next]
-
--- The new machine must be safe from the migrated state (including states
--- not reached from its own default initialization).
-theorem after_migration {p : Policy S A O} {g : Machine D A O}
-    (v : C → S) (w : D → S) (move : C → D)
-    (same : ∀ c, w (move c) = v c)
-    (safe : ∀ c d, Reach g (move c) d → Preserves p g w d) (c : C) :
-    w (move c) = v c ∧ ∀ xs, Follows p g w (move c) xs :=
-  ⟨same c, (local_iff_all p g w _).mp (safe c)⟩
 
 end PolicyRefinement
 
@@ -77,38 +32,237 @@ variable {S C A O : Type}
 def NextUnique (p : Policy S A O) : Prop :=
   ∀ s a o t t', p s a o t → p s a o t' → t = t'
 
-def Permitted (p : Policy S A O) : S → List A → List O → Prop
-  | _, [], [] => True
-  | s, a::as, o::os => ∃ t, p s a o t ∧ Permitted p t as os
-  | _, _, _ => False
-
-def Simulation (p : Policy S A O) (f : Machine C A O) (r : S → C → Prop) : Prop :=
-  ∀ s c, r s c → ∀ a, ∃ t, p s a (f c a).1 t ∧ r t (f c a).2
-
-theorem trace_sound {p : Policy S A O} {f : Machine C A O} {r : S → C → Prop}
-    (sim : Simulation p f r) {s c} (h : r s c) (xs : List A) :
-    Permitted p s xs (observe f c xs) := by
-  induction xs generalizing s c with
-  | nil => exact True.intro
-  | cons a as ih =>
-    obtain ⟨t,ok,rel⟩ := sim s c h a
-    exact ⟨t,ok,ih rel⟩
-
--- Completeness for total deterministic implementations. The witness here
--- relates states by every future observation, without a finite-state bound.
-theorem trace_complete {p : Policy S A O} (det : NextUnique p) (f : Machine C A O) :
-    Simulation p f (fun s c => ∀ xs, Permitted p s xs (observe f c xs)) := by
-  intro s c h a
-  obtain ⟨t,ok,_⟩ := h [a]
-  refine ⟨t,ok,?_⟩
-  intro xs
-  obtain ⟨u,other,rest⟩ := h (a::xs)
-  have e := det _ _ _ _ _ ok other
-  exact e.symm ▸ rest
-
 end PolicyRefinement
 
--- Without NextUnique, a run-by-run witness can anticipate the next input.
+/- UK-H16 and later. One relation for exchange, migration and compilation.
+   A policy is read as a system: s, a ↦ the possible (response, next state).
+   No step means no response, for example exhausted fuel. A refusal that a
+   client may rely on is a response of its own. -/
+namespace PolicyRefinement
+variable {S T U A B C O P Q : Type}
+
+/-! ## The relation -/
+
+-- Every step of the left is answered on the right. Inputs and responses are
+-- compared by relations, so the two sides need not share either type.
+def Sim (p : Policy S A O) (q : Policy T B P) (In : A → B → Prop) (Out : O → P → Prop)
+    (R : S → T → Prop) : Prop :=
+  ∀ s t, R s t → ∀ a b, In a b → ∀ o s', p s a o s' → ∃ u t', q t b u t' ∧ Out o u ∧ R s' t'
+
+def seq (R : S → T → Prop) (Q : T → U → Prop) (s : S) (u : U) := ∃ t, R s t ∧ Q t u
+
+theorem Sim.compose {p : Policy S A O} {q : Policy T B P} {r : Policy U C Q}
+    {In : A → B → Prop} {In' : B → C → Prop} {Out : O → P → Prop} {Out' : P → Q → Prop}
+    {R : S → T → Prop} {R' : T → U → Prop}
+    (x : Sim p q In Out R) (y : Sim q r In' Out' R') :
+    Sim p r (seq In In') (seq Out Out') (seq R R') := by
+  rintro s u ⟨t,h,k⟩ a c ⟨b,i,j⟩ o s' step
+  obtain ⟨v,t',step',e,h'⟩ := x s t h a b i o s' step
+  obtain ⟨w,u',step'',e',k'⟩ := y t u k b c j v t' step'
+  exact ⟨w,u',step'',⟨v,e,e'⟩,t',h',k'⟩
+
+def Hist (p : Policy S A O) : S → List (A × O) → Prop
+  | _, [] => True
+  | s, (a,o)::h => ∃ t, p s a o t ∧ Hist p t h
+
+inductive Along (R : A → B → Prop) : List A → List B → Prop
+  | nil : Along R [] []
+  | cons {a b as bs} : R a b → Along R as bs → Along R (a::as) (b::bs)
+
+-- Responses along a history, for any inputs the relation admits.
+theorem Sim.histories {p : Policy S A O} {q : Policy T B P} {In : A → B → Prop}
+    {Out : O → P → Prop} {R : S → T → Prop} (sim : Sim p q In Out R)
+    {s t} (r : R s t) {h : List (A × O)} (run : Hist p s h)
+    {bs : List B} (ins : Along (fun e b => In e.1 b) h bs) :
+    ∃ k, Hist q t k ∧ k.map Prod.fst = bs ∧ Along (fun e d => Out e.2 d.2) h k := by
+  induction h generalizing s t bs with
+  | nil => cases ins; exact ⟨[],trivial,rfl,.nil⟩
+  | cons e h ih =>
+    obtain ⟨a,o⟩ := e
+    cases ins with
+    | cons i rest =>
+      obtain ⟨s',step,run⟩ := run
+      obtain ⟨u,t',step',e,r'⟩ := sim s t r a _ i o s' step
+      obtain ⟨k,run',m,l⟩ := ih r' run rest
+      exact ⟨(_,u)::k,⟨t',step',run'⟩,by simp [m],.cons e l⟩
+
+-- Versions with different operations: agreement survives a chain exactly on
+-- the operations that every version in the chain has.
+def on (I : A → Prop) (a b : A) := a = b ∧ I a
+
+theorem interfaces {p : Policy S A O} {q : Policy T A O} {r : Policy U A O}
+    {I J : A → Prop} {R : S → T → Prop} {R' : T → U → Prop}
+    (x : Sim p q (on I) Eq R) (y : Sim q r (on J) Eq R') :
+    Sim p r (on fun a => I a ∧ J a) Eq (seq R R') := by
+  rintro s u k a _ ⟨rfl,i,j⟩ o s' step
+  obtain ⟨w,u',step',⟨_,rfl,rfl⟩,k'⟩ := x.compose y s u k a a ⟨a,⟨rfl,i⟩,rfl,j⟩ o s' step
+  exact ⟨o,u',step',rfl,k'⟩
+
+/-! ## One use of the state: histories -/
+
+def Incl (p : Policy S A O) (s : S) (q : Policy T A O) (t : T) :=
+  ∀ h, Hist p s h → Hist q t h
+
+theorem Incl.trans {p : Policy S A O} {q : Policy T A O} {r : Policy U A O} {s t u}
+    (x : Incl p s q t) (y : Incl q t r u) : Incl p s r u := fun h k => y h (x h k)
+
+theorem Sim.included {p : Policy S A O} {q : Policy T A O} {R : S → T → Prop}
+    (sim : Sim p q Eq Eq R) {s t} (r : R s t) : Incl p s q t := by
+  intro h
+  induction h generalizing s t with
+  | nil => exact fun _ => trivial
+  | cons e h ih =>
+    rintro ⟨s',step,run⟩
+    obtain ⟨_,t',step',rfl,r'⟩ := sim s t r e.1 _ rfl e.2 s' step
+    exact ⟨t',step',ih r' run⟩
+
+/-! ## Exchange: two implementations below one specification -/
+
+theorem Hist.snoc {p : Policy S A O} {s : S} {h : List (A × O)} {a : A} {o : O} :
+    Hist p s (h ++ [(a,o)]) → Hist p s h := by
+  induction h generalizing s with
+  | nil => exact fun _ => trivial
+  | cons e h ih => rintro ⟨t,step,run⟩; exact ⟨t,step,ih run⟩
+
+-- After a history that really happens, some step is possible for every input.
+def Answers (p : Policy S A O) (s : S) :=
+  ∀ h, Hist p s h → ∀ a, ∃ o, Hist p s (h ++ [(a,o)])
+
+-- Only responses have to be determined, and only along possible histories.
+def Determined (p : Policy S A O) (s : S) :=
+  ∀ h a o o', Hist p s (h ++ [(a,o)]) → Hist p s (h ++ [(a,o')]) → o = o'
+
+theorem exchange {f : Policy S A O} {g : Policy T A O} {p : Policy U A O} {s t u}
+    (left : Incl f s p u) (right : Incl g t p u) (det : Determined p u) (live : Answers g t) :
+    Incl f s g t := by
+  intro h
+  suffices ∀ n (h : List (A × O)), h.length = n → Hist f s h → Hist g t h from this _ h rfl
+  intro n
+  induction n with
+  | zero => intro h len _; cases List.length_eq_zero_iff.mp len; trivial
+  | succ n ih =>
+    intro h len run
+    have ne : h ≠ [] := by rintro rfl; simp at len
+    obtain ⟨k,⟨a,o⟩,rfl⟩ := (List.eq_nil_or_concat h).resolve_left ne
+    simp only [List.concat_eq_append] at run len ⊢
+    obtain ⟨o',run'⟩ := live k (ih k (by simpa using len) run.snoc) a
+    cases det k a o o' (left _ run) (right _ run')
+    exact run'
+
+-- `Functional` also fixes the next state of the specification.
+theorem determined {p : Policy S A O} (det : Functional p) (s : S) : Determined p s := by
+  intro h
+  induction h generalizing s with
+  | nil =>
+    rintro a o o' ⟨t,x,_⟩ ⟨t',y,_⟩
+    exact (det _ _ _ _ _ _ x y).1
+  | cons e h ih =>
+    rintro a o o' ⟨t,x,run⟩ ⟨t',y,run'⟩
+    cases (det _ _ _ _ _ _ x y).2
+    exact ih t a o o' run run'
+
+-- A total deterministic machine as a system.
+def graph (f : Machine S A O) : Policy S A O := fun s a o t => f s a = (o,t)
+
+theorem histGraph (f : Machine S A O) (s : S) (h : List (A × O)) :
+    Hist (graph f) s h ↔ observe f s (h.map Prod.fst) = h.map Prod.snd := by
+  induction h generalizing s with
+  | nil => simp [Hist,observe]
+  | cons e h ih =>
+    simp only [Hist,graph,List.map_cons,observe,List.cons.injEq]
+    constructor
+    · rintro ⟨t,step,run⟩
+      rw [step]; exact ⟨rfl,(ih t).mp run⟩
+    · rintro ⟨out,run⟩
+      exact ⟨(f s e.1).2,by rw [← out],(ih _).mpr run⟩
+
+theorem runsAll (f : Machine S A O) (s : S) (xs : List A) :
+    ∃ h, h.map Prod.fst = xs ∧ Hist (graph f) s h := by
+  induction xs generalizing s with
+  | nil => exact ⟨[],rfl,trivial⟩
+  | cons a xs ih =>
+    obtain ⟨h,rfl,run⟩ := ih (f s a).2
+    exact ⟨(a,(f s a).1)::h,rfl,_,rfl,run⟩
+
+def Same (f : Machine S A O) (g : Machine T A O) (s : S) (t : T) :=
+  ∀ xs, observe f s xs = observe g t xs
+
+-- Between such machines inclusion is equality of all observations.
+theorem machines (f : Machine S A O) (g : Machine T A O) (s : S) (t : T) :
+    Incl (graph f) s (graph g) t ↔ Same f g s t := by
+  constructor
+  · intro inc xs
+    obtain ⟨h,rfl,run⟩ := runsAll f s xs
+    exact ((histGraph f s h).mp run).trans ((histGraph g t h).mp (inc h run)).symm
+  · intro same h run
+    exact (histGraph g t h).mpr ((same _).symm.trans ((histGraph f s h).mp run))
+
+/-! ## Which relation to exhibit -/
+
+-- If the response fixes the next state on the right, inclusion of histories
+-- is itself a simulation, hence the largest one.
+theorem complete {p : Policy S A O} {q : Policy T A O} (one : NextUnique q) :
+    Sim p q Eq Eq (fun s t => Incl p s q t) := by
+  rintro s t inc a _ rfl o s' step
+  obtain ⟨t',step',_⟩ := inc [(a,o)] ⟨s',step,trivial⟩
+  refine ⟨o,t',step',rfl,?_⟩
+  intro h run
+  obtain ⟨t'',other,rest⟩ := inc ((a,o)::h) ⟨s',step,run⟩
+  cases one _ _ _ _ _ step' other
+  exact rest
+
+theorem simIff {p : Policy S A O} {q : Policy T A O} (one : NextUnique q) (s : S) (t : T) :
+    Incl p s q t ↔ ∃ R, Sim p q Eq Eq R ∧ R s t :=
+  ⟨fun inc => ⟨_,complete one,inc⟩,fun ⟨_,sim,r⟩ => sim.included r⟩
+
+theorem graphNext (f : Machine S A O) : NextUnique (graph f) := by
+  intro s a o t t' x y
+  exact congrArg Prod.snd ((show f s a = (o,t) from x).symm.trans y)
+
+theorem machineSim (f : Machine S A O) (g : Machine T A O) (s : S) (t : T) :
+    Same f g s t ↔ ∃ R, Sim (graph f) (graph g) Eq Eq R ∧ R s t :=
+  (machines f g s t).symm.trans (simIff (graphNext g) s t)
+
+theorem graphAnswers (f : Machine S A O) (s : S) : Answers (graph f) s := by
+  intro h
+  induction h generalizing s with
+  | nil => exact fun _ a => ⟨(f s a).1,_,rfl,trivial⟩
+  | cons e h ih =>
+    rintro ⟨t,step,run⟩ a
+    exact (ih t run a).imp fun _ k => ⟨t,step,k⟩
+
+-- A chosen abstraction, followed at every state the machine can reach, is a
+-- simulation by a function. The relation names the abstraction; inclusion of
+-- histories alone would forget it.
+def Tracked (f : Machine S A O) (start : S) (v : S → T) (s : S) (t : T) :=
+  Reach f start s ∧ v s = t
+
+theorem viewSim (p : Policy T A O) (f : Machine S A O) (v : S → T) (start : S) :
+    (∀ s, Reach f start s → Preserves p f v s) ↔
+    Sim (graph f) p Eq Eq (Tracked f start v) := by
+  constructor
+  · rintro all s _ ⟨reach,rfl⟩ a _ rfl o s' (step : f s a = _)
+    have k := all s reach a
+    have r := Reach.step reach a
+    rw [step] at k r
+    exact ⟨o,v s',k,rfl,r,rfl⟩
+  · intro sim s reach a
+    obtain ⟨_,_,step,rfl,_,rfl⟩ := sim s _ ⟨reach,rfl⟩ a _ rfl _ _ rfl
+    exact step
+
+#print axioms Sim.compose
+#print axioms Sim.histories
+#print axioms interfaces
+#print axioms exchange
+#print axioms determined
+#print axioms machines
+#print axioms complete
+#print axioms machineSim
+#print axioms viewSim
+end PolicyRefinement
+
+-- Without NextUnique, a run-by-run witness can anticipate the next input:
+-- histories are included, yet no simulation exists even for a machine.
 namespace PolicyRefinement.Lookahead
 def guess : Policy (Option Bool) Bool Unit := fun s a _ t =>
   match s with
@@ -116,19 +270,18 @@ def guess : Policy (Option Bool) Bool Unit := fun s a _ t =>
   | some b => a = b ∧ t = none
 def echoUnit : Machine Unit Bool Unit := fun _ _ => ((), ())
 
-theorem everyTrace (xs : List Bool) :
-    Permitted guess none xs (observe echoUnit () xs) := by
-  match xs with
-  | [] => exact True.intro
-  | [_] => exact ⟨some false,⟨false,rfl⟩,True.intro⟩
-  | _::a::rest => exact ⟨some a,⟨a,rfl⟩,none,⟨rfl,rfl⟩,everyTrace rest⟩
+theorem included : ∀ h, Hist guess none h
+  | [] => trivial
+  | [_] => ⟨some false,⟨false,rfl⟩,trivial⟩
+  | _::(a,_)::rest => ⟨some a,⟨a,rfl⟩,none,⟨rfl,rfl⟩,included rest⟩
 
-theorem noSimulation (r : Option Bool → Unit → Prop) (init : r none ()) :
-    ¬ Simulation guess echoUnit r := by
-  intro sim
-  obtain ⟨s,first,h⟩ := sim none () init false
-  obtain ⟨b,rfl⟩ := first
-  obtain ⟨_,next,_⟩ := sim (some b) () h (!b)
-  have e : (!b) = b := next.1
+theorem noSimulation : Incl (graph echoUnit) () guess none ∧
+    ¬ ∃ R, Sim (graph echoUnit) guess Eq Eq R ∧ R () none := by
+  refine ⟨fun h _ => included h,?_⟩
+  rintro ⟨R,sim,r⟩
+  obtain ⟨_,_,⟨b,rfl⟩,_,k⟩ := sim _ _ r false _ rfl () () rfl
+  obtain ⟨_,_,⟨e,_⟩,_⟩ := sim _ _ k (!b) _ rfl () () rfl
   cases b <;> contradiction
+
+#print axioms noSimulation
 end PolicyRefinement.Lookahead

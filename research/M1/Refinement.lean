@@ -1,87 +1,13 @@
-import research.M1.Simulation
+import research.PolicyRefinement
+import research.UK4.Agreement
 
 /- UK-H16. One definition for exchange, migration and compilation.
-   A system is PolicyRefinement.Policy: s, a ↦ the possible (response, next
-   state). No step means no response, for example exhausted fuel. A refusal
-   that a client may rely on is a response of its own. -/
+   The relation, its composition and the exchange theorem are in
+   PolicyRefinement. This file has what clients see, migration, compilation
+   and operations that take functions. -/
 namespace M1.Refinement
 open PolicyRefinement
 variable {S T U A B C O P Q : Type}
-
-/-! ## The relation -/
-
--- Every step of the left is answered on the right. Inputs and responses are
--- compared by relations, so the two sides need not share either type.
-def Sim (p : Policy S A O) (q : Policy T B P) (In : A → B → Prop) (Out : O → P → Prop)
-    (R : S → T → Prop) : Prop :=
-  ∀ s t, R s t → ∀ a b, In a b → ∀ o s', p s a o s' → ∃ u t', q t b u t' ∧ Out o u ∧ R s' t'
-
-def seq (R : S → T → Prop) (Q : T → U → Prop) (s : S) (u : U) := ∃ t, R s t ∧ Q t u
-
-theorem Sim.compose {p : Policy S A O} {q : Policy T B P} {r : Policy U C Q}
-    {In : A → B → Prop} {In' : B → C → Prop} {Out : O → P → Prop} {Out' : P → Q → Prop}
-    {R : S → T → Prop} {R' : T → U → Prop}
-    (x : Sim p q In Out R) (y : Sim q r In' Out' R') :
-    Sim p r (seq In In') (seq Out Out') (seq R R') := by
-  rintro s u ⟨t,h,k⟩ a c ⟨b,i,j⟩ o s' step
-  obtain ⟨v,t',step',e,h'⟩ := x s t h a b i o s' step
-  obtain ⟨w,u',step'',e',k'⟩ := y t u k b c j v t' step'
-  exact ⟨w,u',step'',⟨v,e,e'⟩,t',h',k'⟩
-
-def Hist (p : Policy S A O) : S → List (A × O) → Prop
-  | _, [] => True
-  | s, (a,o)::h => ∃ t, p s a o t ∧ Hist p t h
-
-inductive Along (R : A → B → Prop) : List A → List B → Prop
-  | nil : Along R [] []
-  | cons {a b as bs} : R a b → Along R as bs → Along R (a::as) (b::bs)
-
--- Responses along a history, for any inputs the relation admits.
-theorem Sim.histories {p : Policy S A O} {q : Policy T B P} {In : A → B → Prop}
-    {Out : O → P → Prop} {R : S → T → Prop} (sim : Sim p q In Out R)
-    {s t} (r : R s t) {h : List (A × O)} (run : Hist p s h)
-    {bs : List B} (ins : Along (fun e b => In e.1 b) h bs) :
-    ∃ k, Hist q t k ∧ k.map Prod.fst = bs ∧ Along (fun e d => Out e.2 d.2) h k := by
-  induction h generalizing s t bs with
-  | nil => cases ins; exact ⟨[],trivial,rfl,.nil⟩
-  | cons e h ih =>
-    obtain ⟨a,o⟩ := e
-    cases ins with
-    | cons i rest =>
-      obtain ⟨s',step,run⟩ := run
-      obtain ⟨u,t',step',e,r'⟩ := sim s t r a _ i o s' step
-      obtain ⟨k,run',m,l⟩ := ih r' run rest
-      exact ⟨(_,u)::k,⟨t',step',run'⟩,by simp [m],.cons e l⟩
-
--- Versions with different operations: agreement survives a chain exactly on
--- the operations that every version in the chain has.
-def on (I : A → Prop) (a b : A) := a = b ∧ I a
-
-theorem interfaces {p : Policy S A O} {q : Policy T A O} {r : Policy U A O}
-    {I J : A → Prop} {R : S → T → Prop} {R' : T → U → Prop}
-    (x : Sim p q (on I) Eq R) (y : Sim q r (on J) Eq R') :
-    Sim p r (on fun a => I a ∧ J a) Eq (seq R R') := by
-  rintro s u k a _ ⟨rfl,i,j⟩ o s' step
-  obtain ⟨w,u',step',⟨_,rfl,rfl⟩,k'⟩ := x.compose y s u k a a ⟨a,⟨rfl,i⟩,rfl,j⟩ o s' step
-  exact ⟨o,u',step',rfl,k'⟩
-
-/-! ## One use of the state: histories -/
-
-def Incl (p : Policy S A O) (s : S) (q : Policy T A O) (t : T) :=
-  ∀ h, Hist p s h → Hist q t h
-
-theorem Incl.trans {p : Policy S A O} {q : Policy T A O} {r : Policy U A O} {s t u}
-    (x : Incl p s q t) (y : Incl q t r u) : Incl p s r u := fun h k => y h (x h k)
-
-theorem Sim.included {p : Policy S A O} {q : Policy T A O} {R : S → T → Prop}
-    (sim : Sim p q Eq Eq R) {s t} (r : R s t) : Incl p s q t := by
-  intro h
-  induction h generalizing s t with
-  | nil => exact fun _ => trivial
-  | cons e h ih =>
-    rintro ⟨s',step,run⟩
-    obtain ⟨_,t',step',rfl,r'⟩ := sim s t r e.1 _ rfl e.2 s' step
-    exact ⟨t',step',ih r' run⟩
 
 -- The states the right-hand side may be in, given what has been observed.
 def post (q : Policy T A O) (K : T → Prop) (a : A) (o : O) (t' : T) := ∃ t, K t ∧ q t a o t'
@@ -185,7 +111,7 @@ theorem linearClients (p : Policy S A O) (q : Policy T A O) (s : S) (t : T) :
   · intro all h run
     exact (scripted h t).mp (all _ (scriptLinear h) _ ((scripted h s).mpr run))
 
-theorem Sim.sees {p : Policy S A O} {q : Policy T A O} {R : S → T → Prop}
+theorem simSees {p : Policy S A O} {q : Policy T A O} {R : S → T → Prop}
     (sim : Sim p q Eq Eq R) (c : Client A O) {s t l} (r : R s t) (see : Sees p c s l) :
     Sees q c t l := by
   induction c generalizing s t l with
@@ -205,7 +131,7 @@ theorem copyingClients (p : Policy S A O) (q : Policy T A O)
     (∃ R, Sim p q Eq Eq R ∧ R s t) ↔ ∀ c : Client A O, ∀ l, Sees p c s l → Sees q c t l := by
   constructor
   · rintro ⟨R,sim,r⟩ c l see
-    exact sim.sees c r see
+    exact simSees sim c r see
   · intro all
     refine ⟨fun s t => ∀ c : Client A O, ∀ l, Sees p c s l → Sees q c t l,?_,all⟩
     rintro s t all a _ rfl o s' step
@@ -280,84 +206,24 @@ theorem copyingMatters :
       obtain ⟨_,_,h,rfl,_⟩ := sim _ _ r' () () rfl false false rfl
       cases h.1
 
-/-! ## Exchange: two implementations below one specification -/
+/-! ## Exchange -/
 
-theorem Hist.snoc {p : Policy S A O} {s : S} {h : List (A × O)} {a : A} {o : O} :
-    Hist p s (h ++ [(a,o)]) → Hist p s h := by
-  induction h generalizing s with
-  | nil => exact fun _ => trivial
-  | cons e h ih => rintro ⟨t,step,run⟩; exact ⟨t,step,ih run⟩
-
--- After a history that really happens, some step is possible for every input.
-def Answers (p : Policy S A O) (s : S) :=
-  ∀ h, Hist p s h → ∀ a, ∃ o, Hist p s (h ++ [(a,o)])
-
--- Only responses have to be determined, and only along possible histories.
-def Determined (p : Policy S A O) (s : S) :=
-  ∀ h a o o', Hist p s (h ++ [(a,o)]) → Hist p s (h ++ [(a,o')]) → o = o'
-
-theorem exchange {f : Policy S A O} {g : Policy T A O} {p : Policy U A O} {s t u}
-    (left : Incl f s p u) (right : Incl g t p u) (det : Determined p u) (live : Answers g t) :
-    Incl f s g t := by
-  intro h
-  suffices ∀ n (h : List (A × O)), h.length = n → Hist f s h → Hist g t h from this _ h rfl
-  intro n
-  induction n with
-  | zero => intro h len _; cases List.length_eq_zero_iff.mp len; trivial
-  | succ n ih =>
-    intro h len run
-    have ne : h ≠ [] := by rintro rfl; simp at len
-    obtain ⟨k,⟨a,o⟩,rfl⟩ := (List.eq_nil_or_concat h).resolve_left ne
-    simp only [List.concat_eq_append] at run len ⊢
-    obtain ⟨o',run'⟩ := live k (ih k (by simpa using len) run.snoc) a
-    cases det k a o o' (left _ run) (right _ run')
-    exact run'
-
--- The condition of UKModel.Unification.exchange is stronger: it also fixes
--- the next state of the specification.
-theorem determined {p : Policy S A O} (det : Functional p) (s : S) : Determined p s := by
-  intro h
-  induction h generalizing s with
-  | nil =>
-    rintro a o o' ⟨t,x,_⟩ ⟨t',y,_⟩
-    exact (det _ _ _ _ _ _ x y).1
-  | cons e h ih =>
-    rintro a o o' ⟨t,x,run⟩ ⟨t',y,run'⟩
-    cases (det _ _ _ _ _ _ x y).2
-    exact ih t a o o' run run'
-
--- A total deterministic machine as a system. Inclusion is then the existing
--- equality of observations, so M1.Observation covers this case.
-def graph (f : Machine S A O) : Policy S A O := fun s a o t => f s a = (o,t)
-
-theorem histGraph (f : Machine S A O) (s : S) (h : List (A × O)) :
-    Hist (graph f) s h ↔ observe f s (h.map Prod.fst) = h.map Prod.snd := by
-  induction h generalizing s with
-  | nil => simp [Hist,observe]
-  | cons e h ih =>
-    simp only [Hist,graph,List.map_cons,observe,List.cons.injEq]
-    constructor
-    · rintro ⟨t,step,run⟩
-      rw [step]; exact ⟨rfl,(ih t).mp run⟩
-    · rintro ⟨out,run⟩
-      exact ⟨(f s e.1).2,by rw [← out],(ih _).mpr run⟩
-
-theorem runsAll (f : Machine S A O) (s : S) (xs : List A) :
-    ∃ h, h.map Prod.fst = xs ∧ Hist (graph f) s h := by
-  induction xs generalizing s with
-  | nil => exact ⟨[],rfl,trivial⟩
-  | cons a xs ih =>
-    obtain ⟨h,rfl,run⟩ := ih (f s a).2
-    exact ⟨(a,(f s a).1)::h,rfl,_,rfl,run⟩
-
-theorem machines (f : Machine S A O) (g : Machine T A O) (s : S) (t : T) :
-    Incl (graph f) s (graph g) t ↔ Observation.Same f g s t := by
-  constructor
-  · intro inc xs
-    obtain ⟨h,rfl,run⟩ := runsAll f s xs
-    exact ((histGraph f s h).mp run).trans ((histGraph g t h).mp (inc h run)).symm
-  · intro same h run
-    exact (histGraph g t h).mpr ((same _).symm.trans ((histGraph f s h).mp run))
+-- `exchange` itself is in PolicyRefinement. Its condition on the
+-- specification cannot be dropped.
+-- UK-H3 promises only the result of a whole sequence of operations. That is
+-- the case of one operation per sequence and no visible state, so the client
+-- needs no relation between private states.
+theorem wholeRuns {f g m : A → O} (hf : ∀ a, f a = m a) (hg : ∀ a, g a = m a) :
+    Same (fun (_ : Unit) a => (f a,())) (fun (_ : Unit) a => (g a,())) () () := by
+  have one (k : A → O) (h : ∀ a, k a = m a) :
+      Incl (graph fun (_ : Unit) a => (k a,())) () (graph fun (_ : Unit) a => (m a,())) () := by
+    refine Sim.included (R := fun _ _ => True) ?_ trivial
+    rintro _ _ _ a _ rfl o _ step
+    exact ⟨o,(),(by simpa only [graph,h] using step),rfl,trivial⟩
+  refine (machines _ _ _ _).mp (exchange (one f hf) (one g hg) ?_ (graphAnswers _ _))
+  refine determined ?_ ()
+  intro _ _ _ _ _ _ x y
+  exact Prod.mk.inj ((show _ = _ from x).symm.trans y)
 
 theorem sharedSpecOnly : ∃ (p f g : Policy Unit Unit Bool),
     Incl f () p () ∧ Incl g () p () ∧ Answers f () ∧ Answers g () ∧ ¬ Incl f () g () := by
@@ -568,7 +434,9 @@ def admitted (a : Program p) := on fun x : UK2.Expr => ∃ i, Admitted a x i
 theorem compiler (a : Program p) :
     Sim (source a) (target a) (admitted a) Eq Eq ∧
     Sim (target a) (source a) (admitted a) Eq Eq ∧
-    ∀ x i, Admitted a x i → ∃ v, source a () x v () ∧ target a () x v () := by
+    ∀ x i, Admitted a x i → ∃ v N, ∀ n ≥ N,
+      (UK2.norm n (UK2.expanded p.env (a.source x))).bind (UK25.payload p.env n) = .ok v ∧
+      a.execute x n = .ok v := by
   refine ⟨?_,?_,?_⟩
   · rintro _ _ rfl x _ ⟨rfl,i,h⟩ v _ ⟨n,u,k,j⟩
     obtain ⟨w,N,all⟩ := converse a h k
@@ -585,8 +453,9 @@ theorem compiler (a : Program p) :
     exact ⟨v,(),⟨N,u,norm,view⟩,rfl,rfl⟩
   · intro x i h
     obtain ⟨u,w,N,all⟩ := settles a h
-    obtain ⟨norm,exec,view⟩ := all N (Nat.le_refl _)
-    exact ⟨w,⟨N,u,norm,view⟩,N,exec⟩
+    refine ⟨w,N,fun n le => ?_⟩
+    obtain ⟨norm,exec,view⟩ := all n le
+    rw [norm]; exact ⟨view,exec⟩
 end UK4
 
 /-! ## Operations that take functions -/
@@ -628,16 +497,11 @@ theorem arrowSpan {R : S → T → Prop} {R' : T → U → Prop} (l : T → S) (
     cases (hr t u).mp k
     exact (Classical.choose_spec (mid t)).2
 
-#print axioms Sim.compose
-#print axioms Sim.histories
-#print axioms interfaces
 #print axioms tracksIff
 #print axioms linearClients
 #print axioms copyingClients
 #print axioms copyingMatters
-#print axioms exchange
-#print axioms determined
-#print axioms machines
+#print axioms wholeRuns
 #print axioms sharedSpecOnly
 #print axioms Safe.twice
 #print axioms Fresh.notTwice

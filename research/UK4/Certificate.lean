@@ -44,14 +44,31 @@ def certify [DecidableEq C] (f : Machine C A O) (start : C) (inv : C → Prop)
     (cover : ∀ a, a ∈ actions) : Option (PLift (∀ c, Reach f start c → inv c)) :=
   if h : check f start inv states actions then some ⟨sound cover h⟩ else none
 
--- Use the existing policy theorem for all finite traces. No new reachability
--- or trace semantics is needed for the certificate.
-theorem follows {S : Type} {p : Policy S A O} {view : C → S}
-    [DecidableEq C] [DecidablePred inv] (cover : ∀ a, a ∈ actions)
+-- The certificate gives a simulation by the claimed abstraction, hence
+-- the policy allows every finite history.
+theorem simulates {S : Type} {p : Policy S A O} {view : C → S}
+    [DecidableEq C] [DecidablePred inv]
+    (cover : ∀ c ∈ states, ∀ a, ∃ b ∈ actions, (f c a).2 = (f c b).2)
     (h : check f start inv states actions = true)
     (step : ∀ c, inv c → Preserves p f view c) :
-    ∀ xs, Follows p f view start xs :=
-  (local_iff_all _ _ _ _).mp (fun c r => step c (sound cover h c r))
+    Sim (graph f) p Eq Eq (Tracked f start view) ∧ Incl (graph f) start p (view start) :=
+  have sim := (viewSim p f view start).mp fun c r => step c (soundBy cover h c r)
+  ⟨sim,sim.included ⟨.init,rfl⟩⟩
+
+-- Two implementations with different private states, each checked against
+-- one specification on its own finite certificate, are observed alike.
+theorem exchange {D S : Type} [DecidableEq C] [DecidableEq D] {p : Policy S A O}
+    {g : Machine D A O} {v : C → S} {w : D → S} {d : D}
+    (det : Determined p (v start)) (same : v start = w d)
+    [DecidablePred inv] {J : D → Prop} [DecidablePred J] {ds : List D} {bs : List A}
+    (left : check f start inv states actions = true) (right : check g d J ds bs = true)
+    (lc : ∀ x ∈ states, ∀ a, ∃ b ∈ actions, (f x a).2 = (f x b).2)
+    (rc : ∀ x ∈ ds, ∀ a, ∃ b ∈ bs, (g x a).2 = (g x b).2)
+    (lp : ∀ x, inv x → Preserves p f v x) (rp : ∀ x, J x → Preserves p g w x) :
+    Same f g start d :=
+  (machines f g start d).mp <| PolicyRefinement.exchange
+    (simulates lc left lp).2 (same ▸ (simulates rc right rp).2)
+    det (graphAnswers g d)
 
 def replay (f : Machine C A O) (start : C) (xs : List A) : C :=
   xs.foldl (fun c a => (f c a).2) start
@@ -88,7 +105,8 @@ theorem counterExact [DecidableEq C] [DecidablePred inv] (c : C) :
   exact ⟨xs,by simp [counter,h,bad]⟩
 
 #print axioms soundBy
-#print axioms follows
+#print axioms simulates
+#print axioms exchange
 #print axioms counterExact
 
 end UK4.Certificate

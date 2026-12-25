@@ -108,11 +108,16 @@ def rel : Array (Array Bool) := {witness}
 def p : Policy S A O := fun s a o t => (o,t) ∈ allowed[s.val]![a.val]!
 def f : Machine C A O := fun c a => transitions[c.val]![a.val]!
 def r (s : S) (c : C) := rel[s.val]![c.val]! = true
-theorem checked : Simulation p f r := by
-  unfold Simulation p r f
+theorem steps : ∀ s c, r s c → ∀ a, ∃ t, p s a (f c a).1 t ∧ r t (f c a).2 := by
+  unfold p r f
   decide
-example (xs : List A) : Permitted p 0 xs (observe f {states.index(start)} xs) :=
-  trace_sound checked (by unfold r; decide) xs
+theorem checked : Sim (graph f) p Eq Eq (fun c s => r s c) := by
+  rintro c s k a _ rfl o d (step : f c a = _)
+  obtain ⟨t,x,y⟩ := steps s c k a
+  rw [step] at x y
+  exact ⟨o,t,x,rfl,y⟩
+example : Incl (graph f) {states.index(start)} p 0 :=
+  checked.included (by unfold r; decide)
 """)
     run("lake", "env", "lean", src)
 

@@ -222,33 +222,6 @@ end Completion
 
 open PolicyRefinement
 
--- Refine same_observations: closure only on certified reachable covers,
--- different private state types, and actions covered by transition images.
-theorem exchange {C D S A O : Type} [DecidableEq C] [DecidableEq D]
-    {p : Policy S A O} (det : Functional p)
-    {f : Machine C A O} {g : Machine D A O} {v : C → S} {w : D → S}
-    {c : C} {d : D} (start : v c = w d)
-    {I : C → Prop} {J : D → Prop} [DecidablePred I] [DecidablePred J]
-    {cs : List C} {ds : List D} {as bs : List A}
-    (left : UK4.Certificate.check f c I cs as = true)
-    (right : UK4.Certificate.check g d J ds bs = true)
-    (lc : ∀ x ∈ cs, ∀ a, ∃ b ∈ as, (f x a).2 = (f x b).2)
-    (rc : ∀ x ∈ ds, ∀ a, ∃ b ∈ bs, (g x a).2 = (g x b).2)
-    (lp : ∀ x, I x → Preserves p f v x)
-    (rp : ∀ x, J x → Preserves p g w x) (xs : List A) :
-    observe f c xs = observe g d xs := by
-  suffices ∀ x y, Reach f c x → Reach g d y → v x = w y →
-      observe f x xs = observe g y xs from this c d .init .init start
-  induction xs with
-  | nil => intros; rfl
-  | cons a tail ih =>
-    intro x y rx ry eq
-    have l := lp x (UK4.Certificate.soundBy lc left x rx) a
-    have r := rp y (UK4.Certificate.soundBy rc right y ry) a
-    rw [eq] at l
-    obtain ⟨out,next⟩ := det _ _ _ _ _ _ l r
-    simp only [observe,out,ih _ _ (.step rx a) (.step ry a) next]
-
 -- A single tested input cannot determine the other observation, even
 -- restricted to the two implementations satisfying f(true) = true.
 theorem weakLaw :
@@ -296,5 +269,4 @@ theorem fixedObservation {d e : Env} {q : Request} (s : Solution d q)
 #print axioms regroup
 #print axioms staged
 #print axioms factors
-#print axioms exchange
 end UKModel.Unification

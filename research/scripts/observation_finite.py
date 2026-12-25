@@ -690,8 +690,131 @@ def crash():
     b.report('holds')
 
 
+# --- 9 以前の交換の定理 -------------------------------------------------
+
+def monoids():
+    """単位元が 0 の、大きさ 3 以下のモノイドと、2点の写像全部のモノイド。"""
+    for n in (1, 2, 3):
+        cells = [(i, j) for i in range(1, n) for j in range(1, n)]
+        for row in it.product(range(n), repeat=len(cells)):
+            m = {(0, i): i for i in range(n)} | {(i, 0): i for i in range(n)} | dict(zip(cells, row))
+            if all(m[m[x, y], z] == m[x, m[y, z]] for x, y, z in it.product(range(n), repeat=3)):
+                yield n, m
+    maps = [(0, 1), (1, 0), (0, 0), (1, 1)]
+    yield 4, {(i, j): maps.index(tuple(maps[j][maps[i][x]] for x in OUT)) for i in range(4) for j in range(4)}
+
+
+def earlier():
+    print('9. 以前の交換の定理を Sim で言い直せるか')
+    det = list(deterministic(2, 1))
+    pol = [tuple(tuple(c for c in row) for row in p) for p in it.product(
+        [(c,) for c in subsets(it.product(OUT, range(2)))], repeat=2)]
+    views = list(it.product(range(2), repeat=2))
+    keeps = lambda p, f, v, c: all((o, v[t]) in p[v[c]][0] for o, t in f[c][0])
+    single = lambda p, s: len(p[s][0]) <= 1
+    a = Tally('抽象化 v の下で全接頭辞が仕様に従う = 到達範囲での v のグラフが Sim')
+    b = Tally('履歴の包含だけから、指定した抽象化 v の下で仕様に従うことが出る')
+    c = Tally('仕様の次の状態が応答で決まれば、履歴の包含 = Sim の存在')
+    d = Tally('対照: 次の状態が決まらなくても、履歴の包含 = Sim の存在')
+    good = {}
+    for p, f in it.product(pol, det):
+        inc = included(f, 0, p, 0)
+        sim = (0, 0) in largest(f, p)
+        narrow = all(len({t for q, t in p[s][0] if q == o}) <= 1 for s in range(2) for o in OUT)
+        if narrow:
+            c.add(inc == sim)
+        for v in views:
+            if v[0] != 0:
+                continue
+            old = all(keeps(p, f, v, x) for x in reach(f, 0))
+            graph = {(x, v[x]) for x in reach(f, 0)}
+            a.add(old == is_sim(f, p, graph))
+            if inc:
+                b.add(old, lambda: (show(f), show(p), v))
+            if old:
+                good.setdefault(p, set()).add((f, v))
+    a.report('holds')
+    b.report('fails')
+    # 操作が1つなら決定的な機械の履歴は1本なので、差は出ない。操作2つ、出力1つ、仕様3状態で調べる。
+    still = ((frozenset([(0, 0)]),) * 2,)
+    to = [frozenset((0, t) for t in c) for c in subsets(range(3))]
+    for row in it.product(to, repeat=5):
+        p = ((row[0], row[0]), row[1:3], row[3:5])
+        inc, sim = included(still, 0, p, 0), (0, 0) in largest(still, p)
+        if any(len(c) > 1 for r in p for c in r):
+            d.add(inc == sim, lambda: (show(still), show(p)))
+        else:
+            c.add(inc == sim)
+    c.report('holds')
+    d.report('fails')
+
+    e = Tally('以前の exchange の前提 → 新しい exchange の前提と結論')
+    g = Tally('新しい exchange の前提 → 以前の exchange の前提')
+    for p, fs in good.items():
+        old = all(single(p, s) for s in range(2))
+        # 履歴ごとに応答が一意: あり得る状態の集合から見て、応答が高々1つ
+        seen, todo, new = set(), [frozenset([0])], True
+        while todo:
+            k = todo.pop()
+            if k in seen or not k:
+                continue
+            seen.add(k)
+            outs = {o for s in k for o, _ in p[s][0]}
+            new &= len(outs) <= 1
+            todo += [frozenset(t for s in k for q, t in p[s][0] if q == o) for o in outs]
+        for (f, _), (h, _) in it.product(fs, fs):
+            if old:
+                e.add(new and included(f, 0, h, 0))
+            if new:
+                assert included(f, 0, h, 0)
+                g.add(old, lambda: ('仕様 ' + show(p)))
+    e.report('holds')
+    g.report('fails')
+
+    # M1-K4b と K8。部品はモノイドの元、接続は積、観測は積の後の値。
+    h = Tally('両側の接続で観測が一致(K8) = 「接続」を操作とする系の履歴の一致')
+    i = Tally('後ろの接続だけで一致(K4b) = 後ろの接続だけを操作とする系の履歴の一致')
+    j = Tally('後ろの接続だけで一致すれば、両側の接続でも一致する')
+    k = Tally('生成元による接続だけを操作にしても、両側の一致と同じ')
+    l = Tally('対照: 今の観測が一致すれば、両側の接続でも一致する')
+    for n, m in monoids():
+        X = range(n)
+        gens = min((g for r in range(n + 1) for g in it.combinations(X, r)
+                    if closure(m, g) == set(X)), key=len)
+        for obs in it.product(OUT, repeat=n):
+            def system(labels):
+                return tuple(tuple(frozenset([(obs[m[m[u, w], v]], m[m[u, w], v])]) for u, v in labels) for w in X)
+            whole = system(list(it.product(X, X)))
+            right = system([(0, v) for v in X])
+            few = system([(0, 0)] + [(u, 0) for u in gens] + [(0, v) for v in gens])
+            for x, y in it.product(X, X):
+                both = all(obs[m[m[u, x], v]] == obs[m[m[u, y], v]] for u, v in it.product(X, X))
+                back = all(obs[m[x, v]] == obs[m[y, v]] for v in X)
+                h.add(both == included(whole, x, whole, y))
+                i.add(back == included(right, x, right, y))
+                k.add(both == included(few, x, few, y))
+                if back:
+                    j.add(both, lambda: (n, obs, x, y))
+                if obs[x] == obs[y]:
+                    l.add(both, lambda: (n, obs, x, y))
+    h.report('holds')
+    i.report('holds')
+    j.report('fails')
+    k.report('holds')
+    l.report('fails')
+
+
+def closure(m, gens):
+    out = {0}
+    while True:
+        more = out | {m[x, g] for x in out for g in gens}
+        if more == out:
+            return out
+        out = more
+
+
 ALL = dict(total=total, choice=choice, spec=spec, migrate=migrate,
-           interface=interface, higher=higher, compiler=compiler, crash=crash)
+           interface=interface, higher=higher, compiler=compiler, crash=crash, earlier=earlier)
 
 if __name__ == '__main__':
     for name in sys.argv[1:] or ALL:
