@@ -1,5 +1,5 @@
 import Tests.UKHandoff
-import General
+import research.GeneralPrinciple.General
 
 namespace General.Bridge
 open UKModel.Handoff UK2

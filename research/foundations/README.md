@@ -1,6 +1,6 @@
 # yuta 基礎研究の索引
 
-本体の優先順位は[開発計画](../../docs/plan.md)、次の仮説と判断基準は[研究計画](plan.md)に記録する。現在は R1 まで検証。R2 は下書き。既存の research/notes/r4/r4.md 系列とは別に管理する。
+本体の優先順位は[開発計画](../../docs/plan.md)、全系列の結論は[研究総覧](../notes/csz/README.md)、初期の仮説と判断基準は[当時の研究計画](plan.md)に記録する。現在は R1 まで検証。R2 は下書きで、決定的な履歴の研究は [Z3](../notes/csz/integration/z3.md) に進んだ。既存の research/notes/r4/r4.md 系列とは別に管理する。
 
 交換の判断には B2・B4・B6、実行時の保証には B7〜B9、最小コアの再検討には Primitives・R1 から読む。
 

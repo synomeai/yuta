@@ -21,13 +21,22 @@ def inventory():
         for f in folder.glob("*" + suffix):
             if f"({f.relative_to(BASE)})" not in index:
                 raise SystemExit(f"Unindexed file: {f}")
-    for page in [BASE/"README.md", BASE/"plan.md", ROOT/"docs/plan.md", ROOT/"README.md"]:
+    hub = ROOT / "research/notes/csz"
+    pages = sorted(hub.rglob("*.md"))
+    for page in pages:
+        if page == hub / "README.md":
+            continue
+        parent = page.parent.parent if page.name == "README.md" else page.parent
+        if f"({page.relative_to(parent)})" not in (parent / "README.md").read_text():
+            raise SystemExit(f"Unindexed research page: {page}")
+    for page in [BASE/"README.md", BASE/"plan.md", ROOT/"docs/plan.md",
+                 ROOT/"docs/b22-extension.md", ROOT/"README.md", *pages]:
         for link in re.findall(r"\]\(([^)]+)\)", page.read_text()):
             if "://" in link or link.startswith("#"):
                 continue
             if not (page.parent/link.split("#")[0]).exists():
                 raise SystemExit(f"Missing link: {page.name} -> {link}")
-    print("Index and local links OK", flush=True)
+    print(f"Index and local links OK ({len(pages)} research pages)", flush=True)
 
 def run(*cmd, env=None):
     print("+", *cmd, flush=True)

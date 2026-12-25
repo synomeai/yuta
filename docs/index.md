@@ -6,6 +6,8 @@
 
 [旧核から UK への移行の調査](uk-migration.md)　旧核に頼る経路、UK に足りないもの、移す順番の案。
 
+[CS・T〜Z の研究総覧](../research/notes/csz/README.md)　部品の境界、資源、仕様と証明の統合についての結論と反例。
+
 [研究フォルダの案内](../research/README.md)　ノート・実験・スクリプトをファイルの種類から探す。
 
 [KB　Kernel・Verifier・Elaborator・Solver の責務と数学的な契約](kb-boundaries.md)

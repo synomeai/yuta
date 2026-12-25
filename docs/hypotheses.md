@@ -376,7 +376,30 @@ H01〜H05 は Python の有限模型による実験である。
 | CS14 | 意図に合う仕様の条件を書ける | 条件付き | 証明 `adequate`、`possible`。意図の自動獲得は扱わない |
 | CS15 | 変換と状態の対応を合成できる | 条件付き | 証明 `thenMove`、`thenLive`。観測の包含だけでは結果のない変換が通る |
 
+## CS17〜Z5　部品の境界、資源、統合
+
+クラウドの記録から2026-12-25に統合した。元の文書は番号の範囲ごとに一つの問いを扱うので、ここでも中心の主張だけを載せる。証明の多くは数学の模型についてのもので、本体についての結果はその旨を書いた。全体の要約は [研究総覧](../research/notes/csz/README.md)、残る問いは [既存研究との重複と未解決点](../research/notes/csz/questions.md) にある。
+
+| 番号 | 主張 | 結果 | 根拠と条件 |
+|---|---|---|---|
+| [CS17〜24](../research/notes/csz/construction/intervention.md) | 部品を交換して観測すれば、どの提供者を使ったかまで分かる | 反証 | 証明 `noOrigin`。局所の試験で足りる条件は `localToGlobal` |
+| [CS25〜32](../research/notes/csz/construction/change-boundaries.md) | 独立に更新できる境界を、許す操作と保証から求められる | 条件付き | 証明 `split`、`autonomousCut`。各部品の責任の分け方は別に決める |
+| [CS33〜40](../research/notes/csz/construction/protocol.md) | 将来の変更に備える最小の返答を求められる | 条件付き | 証明 `readyIff`、`least`。問い合わせ方法、送信側、許す仕様の範囲を固定する |
+| [CS41〜48](../research/notes/csz/construction/semantic-type.md) | 前の検査を再利用しても、本体のリンクの結果は全再検査と一致する | 条件付き | 証明 `exactLink`。準備済みの同じ利用側に限る |
+| [T1〜8](../research/notes/csz/resources/type-origins.md) | 依存、線形性、消去、資源を同じ形で合成して検査できる | 条件付き | 証明 `largestDomain`、`exactFits`。必要な入力はそれぞれ違い、共通の最小の公理は出ない |
+| [U1〜3](../research/notes/csz/resources/usage-trace.md) | 使用量を集計してから置換しても、履歴を置換した結果と一致する | 条件付き | 証明 `exact`。分岐の相関を捨てた区間では近似になる |
+| [U4](../research/notes/csz/resources/usage-trace.md) | 使用量だけで状態の安全性を検査できる | 反証 | 使用量が同じでも、返却と書き込みの順で合否が変わる |
+| [V1〜8](../research/notes/csz/resources/obligations.md) | 線形な入力を一度使えば、その資源の義務は終わる | 反証 | 受け取って返すだけの関数。義務の保存は `conserved` |
+| [W1〜8](../research/notes/csz/resources/future.md) | 型検査から、将来の資源の移譲を導ける | 条件付き | 証明 `fundamental`、`checked`。線形な束縛と消去の範囲。再利用には反例がある |
+| [X1〜8](../research/notes/csz/resources/permissions.md) | 実装の本体から、公開する契約を一意に決められる | 反証 | 同じ恒等関数に四つの契約を付けられる |
+| [Z2](../research/notes/csz/integration/z2.md) | 検査に要る情報と、実行に残す情報は同じである | 反証 | 配列の長さの申告値は検査にだけ要る |
+| [Z3](../research/notes/csz/integration/z3.md) | 将来の観測から、最小の状態を構成できる | 条件付き | 証明 `distinguish`、`simulate`、`lower`。観測結果が一つに決まる場合。正答が複数あると最小のものがない例がある |
+| [Z4](../research/notes/csz/integration/z4.md) | 合成から、同時置換を復元できる | 条件付き | 複数の出力を任意の組で配線し、一つずつ取り出せる場合。値を複製する権利は出ない |
+| [Z5](../research/notes/csz/integration/z5.md) | Spec、Impl、Proof の三区分は数学的に必然である | 反証 | 一つの検証済み成果物にまとめても情報を保てる |
+| [Z5補論](../research/notes/csz/integration/z5-type.md) | 仕様、実装、証明の関係を、依存型と項で表せる | 条件付き | 本体で証明 `introduce`、`obligations`。条件を型族として書ける場合 |
+| [Z5補論](../research/notes/csz/integration/z5-type.md) | 期待する型を選び直すだけで、必要な保証をすべて検査できる | 反証 | 本体で証明 `resourceGap`。線形な使用と重複した使用で、型の合否がすべて同じになる |
+
 ## 載せていないもの
 
 - **番号や判定の表がない検討**　B1〜B5、ST、K1〜K7 の個別の実験など。[研究・開発索引](index.md) と [research の案内](../research/README.md) から探す。
-- **過去のクラウド研究と基礎研究**　[cloud](../research/cloud/README.md) と [foundations](../research/foundations/README.md) にある。現在の本体と照合していない。
+- **クラウドに残っていた初期の記録と基礎研究**　[cloud](../research/cloud/README.md) と [foundations](../research/foundations/README.md) にある。現在の本体と照合していない。

@@ -484,3 +484,104 @@ roots = ["research.UK4.MeaningRun", "research.UK4.Review", "research.UK4.Increme
 [[lean_lib]]
 name = "UKModelReview"
 roots = ["research.UKModel.Replay", "research.UKModel.Operations", "research.UKModel.Trace", "research.UKModel.Lower", "research.UKModel.Certificates", "research.UKModel.Instances", "research.UKModel.Methods", "research.UKModel.View", "research.UKModel.Equations", "research.UKModel.Algebra", "research.UKModel.Steps", "research.UKModel.Driver", "research.UKModel.Coverage", "Tests.UKModel", "research.UKModel.Unification", "Tests.UKUnification"]
+
+# CS17-48, T-Z5: ported from the cloud research records.
+[[lean_lib]]
+name = "ProtocolReview"
+roots = ["research.CSZ.Protocol", "research.CSZ.ProtocolCases", "research.CSZ.ProtocolTables"]
+
+[[lean_lib]]
+name = "InterventionReview"
+roots = ["research.CSZ.Intervention", "research.CSZ.InterventionCases"]
+
+[[lean_lib]]
+name = "IncrementalReview"
+roots = ["research.CSZ.SemanticType", "research.CSZ.Incremental", "research.CSZ.IncrementalCases"]
+
+[[lean_lib]]
+name = "OriginsReview"
+roots = ["research.CSZ.Origins", "research.CSZ.OriginGrades", "research.CSZ.OriginCases"]
+
+[[lean_lib]]
+name = "UsageTraceReview"
+roots = ["research.CSZ.UsageTrace", "research.CSZ.UsageFlow", "research.CSZ.UsageJoint", "research.CSZ.UsageVM", "research.CSZ.UsageFactor", "research.CSZ.UsageCases"]
+
+[[lean_lib]]
+name = "ObligationReview"
+roots = ["research.CSZ.Obligation", "research.CSZ.ObligationVM"]
+
+[[lean_lib]]
+name = "FutureReview"
+roots = ["research.CSZ.Future", "research.CSZ.FuturePlan", "research.CSZ.FutureCases"]
+
+[[lean_lib]]
+name = "PermissionReview"
+roots = ["research.CSZ.Permission", "research.CSZ.PermissionVM", "research.CSZ.PermissionCases"]
+
+[[lean_lib]]
+name = "Z1Review"
+roots = ["research.CSZ.Z1"]
+
+[[lean_lib]]
+name = "Z2Review"
+roots = ["research.CSZ.Z2", "research.CSZ.Z2Cases", "research.CSZ.Z2Bridge"]
+
+[[lean_lib]]
+name = "Z3Review"
+roots = ["research.CSZ.Z3", "research.CSZ.Z3Cases", "research.CSZ.Z3Grades"]
+
+[[lean_lib]]
+name = "Z4Review"
+roots = ["research.CSZ.Z4", "research.CSZ.Z4Core", "research.CSZ.Z4Cases"]
+
+[[lean_lib]]
+name = "Z5Review"
+roots = ["research.CSZ.Z5", "research.CSZ.Z5Evidence", "research.CSZ.Z5Cases"]
+
+[[lean_lib]]
+name = "Z5TypeReview"
+roots = ["research.CSZ.Z5Type", "research.CSZ.Z5State", "research.CSZ.Z5System"]
+
+[[lean_lib]]
+name = "BoundaryReview"
+roots = ["research.CSZ.Boundary", "research.CSZ.BoundaryCases"]
+
+# Modules that no other target reached.
+[[lean_lib]]
+name = "B64Review"
+roots = ["Examples.B64D.Verify", "research.B64.Export", "research.B64C.Replay", "research.B64Common.ReadProof"]
+
+[[lean_lib]]
+name = "TestsExtra"
+roots = ["Tests.B63VM", "Tests.B64C2", "Tests.P0Exchange", "Tests.UKBoundary", "Tests.UKHandoff", "Tests.UKResidualExchange", "Tests.b32k_run", "Tests.b32l_facts"]
+
+[[lean_lib]]
+name = "KBReview"
+roots = ["research.KB.Api", "research.KB.Bench", "research.KB.Boundary", "research.KB.Demo", "research.KB.First", "research.KB.Open", "research.KB.Wide"]
+
+[[lean_lib]]
+name = "GeneralPrincipleReview"
+roots = ["research.GeneralPrinciple.General", "research.GeneralPrinciple.Handoff"]
+
+[[lean_lib]]
+name = "ResearchExtra"
+roots = ["research.AfterA8", "research.CallBoundary", "research.K92Demo", "research.K96Demo", "research.M02Boundary", "research.ModuleBoundary", "research.Separate"]
+
+[[lean_lib]]
+name = "UKAudit"
+roots = ["research.UK0.Audit", "research.UK1.Audit", "research.UK1.Ring", "research.UK2.VerifyIdentity"]
+
+# Foundation studies use flat module names, so they need their own source folder.
+[[lean_lib]]
+name = "FoundationStudies"
+srcDir = "research/foundations/lean"
+roots = ["YutaB2", "YutaB2Tests", "YutaB3", "YutaB3Tests", "YutaB4", "YutaB4Tests", "YutaB5", "YutaB5Tests", "YutaB6", "YutaB6Tests", "YutaB7", "YutaB7Tests", "YutaB8", "YutaB8Tests", "YutaB9", "YutaB9Tests", "YutaBasis", "YutaBridge", "YutaBridgeTests", "YutaBufferObservation", "YutaF19", "YutaF20", "YutaF21", "YutaPrimitives", "YutaR1", "YutaR1Tests"]
+
+[[lean_lib]]
+name = "FoundationDrafts"
+srcDir = "research/foundations/drafts"
+roots = ["YutaR2"]
+
+[[lean_lib]]
+name = "CloudModels"
+roots = ["research.cloud.foundations.YutaCoreModel", "research.cloud.foundations.YutaPermissionCheck", "research.cloud.foundations.YutaProgramBoundary"]

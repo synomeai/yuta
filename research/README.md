@@ -5,14 +5,18 @@
 | 場所 | 内容 |
 |---|---|
 | `*.lean`、`*.yuta` | 単独の実験。モジュール名が `lakefile.toml` と import に使われるため、直下に置く |
-| `B*/`、`UK*/`、`ST/`、`KB/` など | 複数ファイルからなる実験 |
+| `B*/`、`UK*/`、`CSZ/`、`ST/`、`KB/` など | 複数ファイルからなる実験 |
 | [foundations](foundations/README.md) | 基礎研究の Lean・Python・ノート |
-| [cloud](cloud/README.md) | クラウドに残っていた過去の研究資料。本体には未統合 |
+| [cloud](cloud/README.md) | クラウドに残っていた過去の研究資料のうち、独立した記録として残すもの |
 | [notes](#ノート) | 実験の説明と判断の記録 |
 | `scripts/` | Python の有限探索と計測。リポジトリ直下から実行する |
 | `data/` | 計測結果の CSV |
 
 ## ノート
+
+### CS・T〜Z 系列　部品の境界、資源、統合
+
+[研究総覧](notes/csz/README.md)から、[構成と変更](notes/csz/construction/README.md)、[型と資源](notes/csz/resources/README.md)、[統合](notes/csz/integration/README.md)の各ノートへ進める。Lean は `CSZ/`、有限探索は `scripts/` にある。
 
 ### K 系列　論理核の実験
 
