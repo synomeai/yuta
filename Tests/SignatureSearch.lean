@@ -416,9 +416,9 @@ def merged : E Bool := do
   let q ← both one [] (θ.act t)
   return use p 0 == (.many,.many) && use p 1 == (.many,.many) && use q 0 == (1,1)
 
-/-- Accepted before and well typed after, but the comparison budget of 96 is
-spent by a computation that the hole had kept stuck. -/
-def fuel : E Bool := do
+/-- Filling a hole releases a computation it had kept stuck. The comparison
+follows it past 96 steps, where the old fixed budget gave up. -/
+def released : E Bool := do
   let d ← table
   let ty := fun x => pi .many .index N (eqn x x)
   let f := Expr.app (.global "f") z
@@ -430,7 +430,8 @@ def fuel : E Bool := do
   let p ← both d [] body
   UK2.same p.ty (pi .many lin N N)
   let θ : SigMap := {glob := fun _ => body}
-  return match UK2.same (θ.act r.ty) (θ.act (ty f)) with | .error m => isFuel m | _ => false
+  UK2.same (θ.act r.ty) (θ.act (ty f))
+  return (norm 96 (θ.act r.ty)).toOption.isNone
 
 /-- A reusable hole filled with a single-use resource. -/
 def linearFiller : E Bool := do
@@ -468,7 +469,7 @@ def typeConstant : E Bool := do
   discard <| both d [] (θ.act t)
   return stuck
 
-def all : List (String × E Bool) := [("merged branches",merged),("comparison budget",fuel),
+def all : List (String × E Bool) := [("merged branches",merged),("released computation",released),
   ("single-use filler",linearFiller),("empty family",emptyHole),("type constant",typeConstant)]
 #guard all.all fun (_,r) => r.toOption == some true
 end Directed

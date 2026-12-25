@@ -1,6 +1,5 @@
 import Surface.Check
 import Surface.Machine
-import research.UK3.Closed
 
 /-! Filling holes. A module that uses a Spec is checked with that Spec's holes
 unknown, so it cannot depend on what fills them. Linking then puts the fillers
@@ -157,7 +156,7 @@ def Linked.add (l : Linked) (p : Part) : Err Linked := do
     | _ =>
       if let some (_,ty,t) := w.unspent.find? (·.1 == e.name) then
         let (ty,t) := (go ty,go t)
-        UK2.same (← infer out.env 512 false [] t).ty ty
+        UK2.same (← infer out.env limit false [] t).ty ty
         out := {out with
           env := ← out.env.extend ⟨e.name,⟨reuse,ty⟩,.external⟩
           unspent := (e.name,ty,t)::out.unspent}
@@ -237,7 +236,7 @@ def run (w : World) (key : String) (inputs : List String) : Err String := do
     ty := t
     source := .app source nothing
   for src in inputs do
-    let .pi _ _ a t ← norm 512 ty | throw "arity"
+    let .pi _ _ a t ← compute ty | throw "arity"
     let (x,w') ← (do full (← check {mods := e.scope} (← parseTerm src) a) : M Expr).run world
     world := w'
     source := .app source x
@@ -245,13 +244,11 @@ def run (w : World) (key : String) (inputs : List String) : Err String := do
   let env := world.env
   -- `build` has audited the declarations. Reading an input may add types.
   if env.families.length != w.env.families.length || env.globals.length != w.env.globals.length then world.audit
-  -- An input may be any size. `infer` descends the term, which is finite, and
-  -- `Closed.normalize` gives the kernel's normal form (`UK3.Closed.agrees`).
-  let p ← infer env UK3.Closed.enough true [] source
+  let p ← infer env limit true [] source
   UK2.same p.ty ty
   let value ← Machine.view env (← Machine.load env source)
-  let answer ← UK3.Closed.normalize env source
-  unless value == (← UK25.payload env UK3.Closed.enough answer) do throw "the machine and the kernel disagree"
+  let answer ← compute source
+  unless value == (← UK25.payload env limit answer) do throw "the machine and the kernel disagree"
   -- What fills a type hole stays hidden in the output as well.
   return {world with readers := some e.scope, shapes := []}.print [] answer
 

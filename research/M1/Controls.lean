@@ -17,7 +17,7 @@ inductive Skip where
 def weak (skip : Skip) (d : Env) (g : Ctx) (a t : Expr) : E Unit := do
   unless skip == .formation do
     Request.form ⟨g,a⟩ d (skip != .auditClosure)
-  let info ← if skip == .inference then pure (Info.mk a zero) else infer d 512 true g t
+  let info ← if skip == .inference then pure (Info.mk a zero) else infer d limit true g t
   unless skip == .comparison do same info.ty a
   unless skip == .budget do
     let frame := resources d g

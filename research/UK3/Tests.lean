@@ -24,7 +24,7 @@ def regression : E Unit := do
   let d ← table
   let q := Request.mk [] (atN (s z))
   let bad := exampleTerm 1 nilV
-  unless (← norm 96 bad) == nilV do throw "wrong witness"
+  unless (← compute bad) == nilV do throw "wrong witness"
   reject (q.check d nilV) "type mismatch"
   reject (q.check d bad) "type mismatch"
   let good := consV z nilV
@@ -105,17 +105,49 @@ def limits : E Unit := do
   let t := app (lam .once lin N (deep (.var 0))) (deep z)
   q.check d t
   let some u := step t | throw "missing beta"
-  let .unknown _ := q.assess d u | throw "expected inconclusive check"
-  let .accepted _ := q.assess d u 1100 | throw "expected retry success"
+  let .unknown _ := q.assess d u 256 | throw "expected inconclusive check"
+  let .accepted _ := q.assess d u | throw "expected retry success"
   let .rejected _ := q.assess d nilV | throw "expected definite mismatch"
   let indexed := Request.mk [] (atN (Nat.repeat s 100 z))
-  let .unknown _ := indexed.assess d nilV | throw "conversion timeout"
+  -- Comparing the two indices used to run out of its fixed budget here.
+  let .rejected _ := indexed.assess d nilV | throw "expected a deep mismatch"
   let .unknown _ := classify (norm 0 t) | throw "normalization timeout"
+
+/-- Comparison has no practical step limit, so it must only ever see terms
+that were already typed. Each request hides a diverging term somewhere, and
+each would hang if a comparison came before the check of its operands. -/
+def diverging : E Unit := do
+  let d ← table
+  let u := Expr.univ 0
+  let dup := Expr.lam .many .index u (.app (.var 0) (.var 0))
+  let omega := app dup dup
+  -- Converts to a universe, but only by discarding the diverging argument.
+  let fake := app (.lam .many .index u (.univ 1)) omega
+  let old := Request.mk [] N
+  let rejects := fun (q : Request) (d : Env) (t : Expr) => do
+    if (q.check d t).isOk then throw s!"accepted a diverging term in {repr t}"
+    if (q.solve d 2 [t] 64).isOk then throw "searched for a diverging goal"
+  for bad in [omega,fake] do
+    rejects ⟨[],bad⟩ d u
+    rejects ⟨[.index bad],N⟩ d z
+    rejects ⟨[],atN bad⟩ d nilV
+    rejects ⟨[],pi .many .index bad N⟩ d (.lam .many .index bad z)
+    for t in [bad,.app bad z,.app (.lam .many .index bad z) z,.pack bad z z,
+        .split bad N z,.elim "N" [[],[true]] bad [z,s (.var 0)] z,
+        .elim "N" [[],[true]] (.lam .many .index N N) [bad,bad] bad,s bad] do
+      if (old.check d t).isOk then throw s!"accepted a diverging term in {repr t}"
+    if (d.extend ⟨"w",⟨.index,bad⟩,.external⟩).isOk then throw "declared a diverging type"
+    if (d.extend ⟨"w",⟨.index,N⟩,.definition bad⟩).isOk then throw "defined a diverging term"
+    rejects old {d with globals := ⟨"w",⟨.index,bad⟩,.external⟩::d.globals} (.global "w")
+    if (declare d "W" ⟨[bad],[]⟩).isOk then throw "declared a diverging index"
+    if (declare d "W" ⟨[],[⟨[.stored (.index bad)],[]⟩]⟩).isOk then throw "declared a diverging field"
+    if (declareData d "W" ⟨[],[⟨[.stored ⟨lin,bad⟩],[]⟩]⟩).isOk then throw "declared diverging data"
 
 #eval declarations
 #eval combined
 #eval limits
-#guard [declarations,combined,limits].all Except.isOk
+#eval diverging
+#guard [declarations,combined,limits,diverging].all Except.isOk
 #print axioms noSwap
 end UK3.Tests
 

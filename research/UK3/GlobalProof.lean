@@ -43,7 +43,7 @@ theorem extendInfo {d e out body} (h : Env.extend d e = .ok out)
   · rename_i no
     simp only [bindOK,pureOK] at h
     obtain ⟨_,a,_,_,_,_,_,_,_,_,_,_,eq⟩ := h
-    exact ⟨by simpa [Fresh,List.any_eq_true] using no,⟨_,sound d 512 a⟩,eq.symm⟩
+    exact ⟨by simpa [Fresh,List.any_eq_true] using no,⟨_,sound d _ a⟩,eq.symm⟩
 
 -- This invariant persists as the verified prefix grows. It also protects
 -- the *types* of old definitions when a new name is entered in the table.

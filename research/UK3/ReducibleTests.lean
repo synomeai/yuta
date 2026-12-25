@@ -40,7 +40,7 @@ def sig := sigma .index .index (.univ 0) (.univ 0)
 def first := split (pack sig B B) (.univ 0) (.var 1)
 def inType := pi .once lin first first
 #guard (do Request.check {ctx := [], expected := .univ 0} (← boolEnv) inType : E Unit).isOk
-#guard (norm 96 first).toOption == some B
+#guard (compute first).toOption == some B
 
 -- The normalizer agrees on the accepted self application.
 #guard (norm 20 (selfUse 3)).toOption == some (idAt 3)

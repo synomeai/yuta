@@ -41,7 +41,7 @@ def Field.binding (id : String) : Field → Binder
   | .child mode xs => ⟨mode,.fam id xs⟩
 
 def sortLevel (a : Expr) : E Nat := do
-  let .univ l ← norm 96 a | throw "expected universe"
+  let .univ l ← compute a | throw "expected universe"
   return l
 
 def motiveTy (id : String) (f : Family) : Expr :=
@@ -160,16 +160,16 @@ def infer (d : Env) : Nat → Bool → Ctx → Expr → E Info
       return ⟨.pi k b a p.ty,fun i => p.use (i+1)⟩
     | .app f x =>
       let p ← check f
-      let .pi _ b a e ← norm 96 p.ty | throw "expected pi"
+      let .pi _ b a e ← compute p.ty | throw "expected pi"
       let uses ← args [⟨b,a⟩] [x]
       return ⟨subst [x] e, fun i => p.use i + uses i⟩
     | .pack s x y =>
       discard <| sortOf g s
-      let .sigma b c a e ← norm 96 s | throw "expected sigma"
+      let .sigma b c a e ← compute s | throw "expected sigma"
       return ⟨s,← args [⟨b,a⟩,⟨c,e⟩] [x,y]⟩
     | .split x m e =>
       let p ← check x
-      let .sigma b c a u ← norm 96 p.ty | throw "expected pair"
+      let .sigma b c a u ← compute p.ty | throw "expected pair"
       discard <| sortOf (.index p.ty::g) m
       let q ← go active (⟨c,u⟩::⟨b,a⟩::g) e
       same q.ty (exposePair p.ty m)
@@ -190,7 +190,7 @@ def infer (d : Env) : Nat → Bool → Ctx → Expr → E Info
       unless routes.length == f.rows.length && bs.length == f.rows.length do throw "coverage"
       same (← go false g m).ty (motiveTy id f)
       let p ← check x
-      let .fam k ix ← norm 96 p.ty | throw "expected family"
+      let .fam k ix ← compute p.ty | throw "expected family"
       unless k == id do throw "wrong subject"
       let plans ← ((f.rows.zipIdx).zip (routes.zip bs)).mapM fun ((row,j),(bits,b)) => do
         let scope ← branchScope id row bits m
@@ -212,15 +212,15 @@ def registerFamily (d : Env) (id : String) (f : Family) (transparent : Bool) : E
   if (d.families.lookup id).isSome then throw "duplicate family"
   let mut ctx : Ctx := []
   for a in f.indices do
-    same (← infer d 256 false ctx a).ty (.univ 0)
+    same (← infer d limit false ctx a).ty (.univ 0)
     ctx := .index a::ctx
   for row in f.rows do
     let mut g : Ctx := []
     for a in row.fields do
       let b := a.binding id
       match a with
-      | .stored _ => same (← infer d 256 false g b.ty).ty (.univ 0)
-      | .child _ ix => discard <| checkArgs (fun live => infer d 256 live g) false (f.indices.map Binder.index) ix
+      | .stored _ => same (← infer d limit false g b.ty).ty (.univ 0)
+      | .child _ ix => discard <| checkArgs (fun live => infer d limit live g) false (f.indices.map Binder.index) ix
       -- A recursive hypothesis for sharing is valid only at direct
       -- child positions. Stored fields still see just the older registry.
       let registry := match a with
@@ -228,7 +228,7 @@ def registerFamily (d : Env) (id : String) (f : Family) (transparent : Bool) : E
         | .stored .. => d.data
       b.validate registry
       g := b::g
-    discard <| checkArgs (fun live => infer d 256 live g) false
+    discard <| checkArgs (fun live => infer d limit live g) false
       (f.indices.map Binder.index) row.result
   return {d with families := (id,false,f)::d.families}
 
@@ -242,7 +242,7 @@ def storedSafe (data : List String) : List Field → E Unit
   | .child .. :: fs => storedSafe data fs
   | .stored b :: fs => do
     if b.mode != .index then
-      unless shareShape data (← norm 96 b.ty) do throw "opaque resource in data"
+      unless shareShape data (← compute b.ty) do throw "opaque resource in data"
     storedSafe data fs
 
 def declareData (d : Env) (id : String) (f : Family) : E Env := do
@@ -278,10 +278,10 @@ theorem declaredRows {d out : Env} {id : String} {f : Family} (transparent : Boo
 -- Definitions can capture only reusable dependencies.
 def Env.extend (d : Env) (e : Entry) : E Env := do
   if d.globals.any (·.name == e.name) then throw "duplicate global"
-  discard <| sortLevel (← infer d 512 false [] e.binding.ty).ty
+  discard <| sortLevel (← infer d limit false [] e.binding.ty).ty
   e.binding.validate d.data
   if let .definition body := e.source then
-    let p ← infer d 512 true [] body
+    let p ← infer d limit true [] body
     same p.ty e.binding.ty
     for (dep,i) in d.globals.zipIdx do
       let u := p.use i

@@ -10,7 +10,7 @@ run_cmd do
         root == `YutaCheck || root == `YutaRun || root == `YutaLang ||
         root == `YutaGen || root == `YutaLink then
       unless [`research.M1.Receiver, `research.UK2.Acceptance, `research.UK2.Check,
-          `research.UK2.Binder, `research.UK2.Syntax, `YutaUsage.Grades,
+          `research.UK2.Binder, `research.UK2.Compute, `research.UK2.Syntax, `YutaUsage.Grades,
           `YutaUsage.Mode].contains m do
         throwError "unexpected receiver dependency: {m}"
   for n in [`UK2.Request.solve, `UK2.derive, `UK2.Receipt.replay] do

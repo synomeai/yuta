@@ -79,7 +79,7 @@ private def propose (d : Env) : Nat → Ctx → Expr → List Expr → TryTerm �
     let n+1 ← get | return none
     set n
     let typed := fun x => do
-      let p ← infer d 512 false g x
+      let p ← infer d limit false g x
       same p.ty a
     let candidates := seeds ++ (List.range g.length).map Expr.var ++
       d.globals.map (fun e => Expr.global e.name)
@@ -87,7 +87,7 @@ private def propose (d : Env) : Nat → Ctx → Expr → List Expr → TryTerm �
       if (typed x).isOk then
         if let some t ← tryNext accept x then return some t
     let fuel+1 := depth | return none
-    let .ok ty := norm 96 a | return none
+    let .ok ty := compute a | return none
     match ty with
     | .pi k b x y =>
       propose d fuel (⟨b,x⟩::g) y [] (fun body => tryNext accept (.lam k b x body))

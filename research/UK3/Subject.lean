@@ -1,4 +1,5 @@
 import research.UK3.Spine
+import research.UK3.Meaning
 namespace UK3
 open UK2 Expr
 variable {d : Env} {g : Ctx} {key : String} {p : Routes} {m : Expr} {bs : List Expr}
@@ -30,29 +31,6 @@ theorem zipAt {α β : Type} {xs : List α} {ys : List β} {x y} {i : Nat}
       | zero => simp_all
       | succ i => exact ih (by simpa using a) (by simpa using b)
 
-theorem convertedArgs {n xs ys} (h : List.mapM (norm n) xs = .ok ys) {a b : Expr}
-    (eq : Converts a b) : Converts (apps a xs) (apps b ys) := by
-  induction xs generalizing ys a b with
-  | nil => simp only [List.mapM_nil,pureOK] at h; subst ys; exact eq
-  | cons x xs ih =>
-    rw [List.mapM_cons] at h
-    simp only [bindOK,pureOK] at h
-    obtain ⟨_,v,_,tail,rfl⟩ := h
-    exact ih tail (.app eq (.reduced v))
-
-theorem indicesNorm {n key xs ys}
-    (h : norm n (.fam key xs) = .ok (.fam key ys)) :
-    ∃ k, List.mapM (norm k) xs = .ok ys := by
-  cases n with
-  | zero => rw [norm] at h; contradiction
-  | succ n =>
-    rw [norm] at h
-    simp only [step,bindOK,pureOK] at h
-    obtain ⟨_,a,_,rfl,e⟩ := h
-    simp [Pure.pure,Except.pure] at e
-    subst ys
-    exact ⟨n,a⟩
-
 theorem introInfo {n live j xs f a} (found : family d key = .ok f)
     (h : infer d n live g (.intro key j xs) = .ok a) :
     ∃ row, f.rows[j]? = some row ∧ Inst d g [] (row.fields.map (Field.binding key)) xs ∧
@@ -75,7 +53,7 @@ theorem introInfo {n live j xs f a} (found : family d key = .ok f)
 theorem iotaTyped (sc : RowScopes d) {j xs f a live n ix u}
     (el : Elimination d g key p m bs f)
     (subj : infer d n live g (.intro key j xs) = .ok a)
-    (ty : norm 96 a.ty = .ok (.fam key ix))
+    (ty : compute a.ty = .ok (.fam key ix))
     (red : step (.elim key p m bs (.intro key j xs)) = some u) :
     Judges d g u (apps m (ix ++ [.intro key j xs])) := by
   obtain ⟨row,tag,args,eq⟩ := introInfo el.found subj
@@ -101,11 +79,10 @@ theorem iotaTyped (sc : RowScopes d) {j xs f a live n ix u}
   rw [dispatch arm route len] at red
   cases red
   rw [eq] at ty
-  obtain ⟨_,normal⟩ := indicesNorm ty
-  refine .conv term ?_
+  refine .conv term (.joined ?_)
   unfold apps
   rw [List.foldl_append,List.foldl_append]
-  exact .app (convertedArgs normal .refl) .refl
+  exact ((Compute.star ty).join.fam m).app (.refl _)
 
 theorem inferIota (sc : RowScopes d) {n live x a u}
     (ok : infer d n live g (.elim key p m bs x) = .ok a)
@@ -144,6 +121,6 @@ theorem checkedIota {q : Request} (sc : RowScopes d) {x u}
     (ok : q.check d (.elim key p m bs x) = .ok ())
     (red : step (.elim key p m bs x) = some u) : Judges d q.ctx u q.expected := by
   obtain ⟨_,_,_,typed,a,b,_⟩ := accepted ok
-  exact .conv (inferIota sc typed red) (.common a b)
+  exact .conv (inferIota sc typed red) (.both a b)
 #print axioms checkedIota
 end UK3

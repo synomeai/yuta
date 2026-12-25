@@ -76,7 +76,7 @@ open UK2
 
 theorem storedEvidence {data fs} (ok : storedSafe data fs = .ok ()) {b : Binder}
     (mem : Field.stored b ∈ fs) (paid : b.mode ≠ .index) :
-    ∃ a, norm 96 b.ty = .ok a ∧ shareShape data a = true := by
+    ∃ a, compute b.ty = .ok a ∧ shareShape data a = true := by
   induction fs with
   | nil => contradiction
   | cons f fs ih =>
@@ -85,7 +85,7 @@ theorem storedEvidence {data fs} (ok : storedSafe data fs = .ok ()) {b : Binder}
     | stored x =>
       rw [storedSafe] at ok
       split at ok
-      · cases h : norm 96 x.ty with
+      · cases h : compute x.ty with
         | error => rw [h] at ok; contradiction
         | ok a =>
           simp only [h,Bind.bind,Except.bind] at ok
@@ -102,7 +102,7 @@ theorem storedEvidence {data fs} (ok : storedSafe data fs = .ok ()) {b : Binder}
 theorem reusableStorage {d out key f} (ok : declareData d key f = .ok out)
     {row : Row} (r : row ∈ f.rows) {b : Binder} (mem : Field.stored b ∈ row.fields)
     (paid : b.mode ≠ .index) :
-    ∃ a, norm 96 b.ty = .ok a ∧ shareShape d.data a = true :=
+    ∃ a, compute b.ty = .ok a ∧ shareShape d.data a = true :=
   storedEvidence (declaredStorage ok) (List.mem_flatMap.mpr ⟨row,r,mem⟩) paid
 
 #print axioms reusableStorage

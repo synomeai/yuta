@@ -1,4 +1,4 @@
-import research.UK3.Parallel
+import research.UK3.Compute
 import research.UK3.Check
 import research.UK3.Action
 namespace UK3
@@ -59,6 +59,12 @@ inductive Methods (d : Env) : Ctx → String → Expr → Cases → Prop where
       Methods d g key m rest → Methods d g key m (((row,j),bits,arm)::rest)
 end
 
+-- The checker compares with `compute`. The kernel's own steps reach its result.
+theorem View.computed {a b} (h : compute a = .ok b) : View a b := .joined (Compute.star h).join
+theorem Converts.computed {a b} (h : compute a = .ok b) : Converts a b := .joined (Compute.star h).join
+theorem Converts.both {a b t} (l : compute a = .ok t) (r : compute b = .ok t) : Converts a b :=
+  .joined ⟨t,Compute.star l,Compute.star r⟩
+
 theorem bindOK {α β : Type} {u : E α} {f : α → E β} {b : β} :
     (u >>= f) = .ok b ↔ ∃ a, u = .ok a ∧ f a = .ok b := by
   cases u <;> simp [Bind.bind,Except.bind]
@@ -71,7 +77,7 @@ def Sound (d : Env) (n : Nat) := ∀ {live g t p}, infer d n live g t = .ok p �
 theorem convert {g t a b} (j : Judges d g t a) (h : same a b = .ok ()) : Judges d g t b :=
   by
     obtain ⟨_,l,r⟩ := common h
-    exact .conv j (.common l r)
+    exact .conv j (.both l r)
 
 theorem arguments (ih : Sound d n) {live g seen bs xs u}
     (ok : checkArgsFrom (fun l => infer d n l g) live seen bs xs = .ok u) :
@@ -94,7 +100,7 @@ theorem level {a l} (h : sortLevel a = .ok l) : Converts a (.univ l) := by
   obtain ⟨v,h,e⟩ := h
   split at e
   · cases e
-    exact .common h (show norm 96 (.univ _) = _ from rfl)
+    exact .computed h
   · contradiction
 
 theorem discardOK {α : Type} {u : E α} {v : PUnit} :
@@ -159,7 +165,7 @@ theorem sound (d : Env) (n : Nat) : Sound d n := by
       · rw [bindOK] at h
         obtain ⟨_,u,h⟩ := h
         cases h
-        exact .app (ih a) (.normed ty) (arguments ih u)
+        exact .app (ih a) (.computed ty) (arguments ih u)
       · contradiction
     case pack =>
       obtain ⟨_,⟨_,_,a,l⟩,_,ty,h⟩ := h
@@ -167,14 +173,14 @@ theorem sound (d : Env) (n : Nat) : Sound d n := by
       · rw [bindOK] at h
         obtain ⟨_,u,h⟩ := h
         cases h
-        exact .pack (.conv (ih a) (level l)) (.normed ty) (arguments ih u)
+        exact .pack (.conv (ih a) (level l)) (.computed ty) (arguments ih u)
       · contradiction
     case split =>
       obtain ⟨_,x,_,ty,h⟩ := h
       split at h
       · simp only [bindOK,pureOK,discardOK] at h
         obtain ⟨_,⟨_,_,m,l⟩,_,e,_,eq,_,_,_,_,rfl⟩ := h
-        exact .split (ih x) (.normed ty) (.conv (ih m) (level l)) (convert (ih e) eq)
+        exact .split (ih x) (.computed ty) (.conv (ih m) (level l)) (convert (ih e) eq)
       · contradiction
     case fam =>
       obtain ⟨_,f,_,⟨_,u⟩,rfl⟩ := h
@@ -203,7 +209,7 @@ theorem sound (d : Env) (n : Nat) : Sound d n := by
             rw [bindOK] at h
             obtain ⟨_,plans,h⟩ := h
             cases h
-            exact .elim f coverage.1 coverage.2 (convert (ih m) eq) (ih x) (.normed ty) (methods ih plans)
+            exact .elim f coverage.1 coverage.2 (convert (ih m) eq) (ih x) (.computed ty) (methods ih plans)
           · contradiction
         · contradiction
       · contradiction
@@ -211,6 +217,6 @@ theorem sound (d : Env) (n : Nat) : Sound d n := by
 theorem checkedType {q : Request} {t : Expr} (h : q.check d t = .ok ()) :
     Judges d q.ctx t q.expected := by
   obtain ⟨_,_,_,i,l,r,_⟩ := accepted h
-  exact .conv (sound d 512 i) (.common l r)
+  exact .conv (sound d _ i) (.both l r)
 #print axioms checkedType
 end UK3

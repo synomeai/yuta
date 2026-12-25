@@ -1,4 +1,5 @@
-"""Inputs of real size: a lexer and a bracket checker written in yuta read whole .yuta files."""
+"""Inputs of real size: a lexer and a bracket checker written in yuta read whole .yuta files,
+and the kernel follows the same computations inside laws."""
 import pathlib
 import re
 import subprocess
@@ -13,7 +14,7 @@ KINDS = {**{ord(c): "Blank" for c in "\t\n "},
          **{c: "Letter" for c in CHARS if chr(c).isalnum() or chr(c) in "_'"}}
 
 
-def program():
+def program(laws=""):
     kinds = " ".join(f"C{c} => {KINDS.get(c, 'Mark')};" for c in CHARS)
     return """Library Long {
   data Char { %s }
@@ -51,8 +52,9 @@ def program():
       };
     }
   }
+%s
 }
-""" % (" ".join(f"C{c};" for c in CHARS), kinds)
+""" % (" ".join(f"C{c};" for c in CHARS), kinds, laws)
 
 
 def text(s):
@@ -89,4 +91,19 @@ with tempfile.TemporaryDirectory() as d:
     out, spent = run(path, "nested", text(deep), "Flat")
     assert out == "Yes"
     print(f"brackets 3000 deep: {spent:.2f} s")
+    # Checked by the kernel alone: a law that computes on 1000 characters, a computation that
+    # branches on its stack at every character, and a constant 2000 characters long.
+    s = (ROOT / "Examples/One/Laws.yuta").read_text()[:1000]
+    laws = (f"law read: lex({text(s)}, End) == {tokens(s)} {{ refl }}",
+            f"law closed: nested({text('([a]b)' * 150)}, Flat) == Yes {{ refl }}",
+            f"fn long: Text {{ {text('ab' * 1000)} }}")
+    for law in laws:
+        path.write_text(program(law))
+        start = time.time()
+        p = subprocess.run([BIN, path], capture_output=True, text=True, timeout=60)
+        assert p.returncode == 0, (law[:60], p.stderr[:300])
+        print(f"{law.split(':')[0]}: {time.time() - start:.2f} s")
+    path.write_text(program(laws[1].replace("== Yes", "== No")))
+    p = subprocess.run([BIN, path], capture_output=True, text=True, timeout=60)
+    assert p.returncode != 0 and len(p.stderr) < 10000, "a false law was accepted"
 print("long inputs: passed")

@@ -78,7 +78,7 @@ theorem extendBody {d e out body} (h : Env.extend d e = .ok out)
   · contradiction
   · simp only [bindOK] at h
     obtain ⟨_,_,_,_,_,_,_,a,_,b,_⟩ := h
-    exact convert (sound d 512 a) b
+    exact convert (sound d _ a) b
 
 def add (ds : Table) (e : Entry) : Table :=
   match e.source with

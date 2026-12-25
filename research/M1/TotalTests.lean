@@ -96,17 +96,19 @@ def runTests (audit : env.audit true = .ok ()) : E Unit := do
   unless nf _ (rawSN audit .nil q) == z do throw "pair reduction"
   unless closed opaqueReuse (.univ 1) do throw "type layer"
   let a := tower 128
-  let .error why := UK2.same a (.univ 1) | throw "conversion limit not triggered"
-  unless why == conversionExhausted && closed (.univ 0) a do throw "conversion beyond 96"
+  let .error _ := UK2.norm 96 a | throw "norm 96 reached the result"
+  UK2.same a (.univ 1)
+  unless closed (.univ 0) a do throw "conversion beyond 96"
   let t := deep 540
-  let .error why := UK2.infer {} 512 true [] t | throw "inference limit not triggered"
+  let .error why := UK2.infer {} 512 true [] t | throw "infer 512 reached the result"
   unless why == checkingExhausted && closed t (.univ 1) do throw "inference beyond 512"
+  UK2.Request.check ⟨[],.univ 1⟩ {} t
 
 #eval show IO Unit from do
   match h : env.audit true with
   | .ok () => IO.ofExcept (runTests h)
   | .error m => throw (IO.userError m)
-  IO.println "M1-N1: 24 judgments, beta/iota/split, globals, both budget controls passed"
+  IO.println "M1-N1: 24 judgments, beta/iota/split, globals, terms past the old budgets passed"
 #print axioms reuseJudgment
 #print axioms targetRequired
 end M1.Total.Tests

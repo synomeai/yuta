@@ -954,7 +954,7 @@ partial def finish (key : String) (d : FnDecl) (names : List String) (ty term : 
     unless d.law && mode == reuse do failAt d.pos (explain d m)
     -- A proof is never run, so it may be checked where nothing is consumed.
     let proof : Err Env := do
-      same (← infer w.env 512 false [] whole).ty ty
+      same (← infer w.env limit false [] whole).ty ty
       w.env.extend ⟨key,⟨reuse,ty⟩,.external⟩
     let env ← match proof with
       | .ok env => pure env

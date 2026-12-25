@@ -195,18 +195,18 @@ theorem registerTyped {d key f b out} (h : Env.globals d = [])
     intro a g r z
     simp only [bindOK,pureOK] at z
     obtain ⟨_,i,_,e,rfl⟩ := z
-    exact ⟨convert (sound d 256 i) e,rfl⟩
+    exact ⟨convert (sound d _ i) e,rfl⟩
   · apply rowLoop rs
     intro row _ _ hrow
     simp only [bindOK,pureOK,discardOK] at hrow
     obtain ⟨_,fs,_,⟨_,r⟩,rfl⟩ := hrow
-    refine ⟨fieldLoop ?_ fs (arguments (sound d 256) r),_,rfl⟩
+    refine ⟨fieldLoop ?_ fs (arguments (sound d _) r),_,rfl⟩
     intro a g r z
     cases a <;> simp only [bindOK,pureOK,discardOK] at z
     · obtain ⟨_,i,_,e,_,_,rfl⟩ := z
-      exact ⟨convert (sound d 256 i) e,rfl⟩
+      exact ⟨convert (sound d _ i) e,rfl⟩
     · obtain ⟨_,⟨_,i⟩,_,_,rfl⟩ := z
-      exact ⟨arguments (sound d 256) i,rfl⟩
+      exact ⟨arguments (sound d _) i,rfl⟩
 
 private def declareOne (x : String × Bool × Family) (d : Env) : E (ForInStep Env) := do
   let next ← if x.2.1 then declareData d x.1 x.2.2 else declare d x.1 x.2.2

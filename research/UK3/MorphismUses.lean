@@ -132,7 +132,7 @@ private theorem kept {u : Uses} {xs : List (Entry × Nat)} {v}
         contradiction
 
 theorem extendUse {a out body} (h : Env.extend d a = .ok out) (src : a.source = .definition body) :
-    ∃ p, infer d 512 true [] body = .ok p ∧ same p.ty a.binding.ty = .ok () ∧
+    ∃ p, infer d limit true [] body = .ok p ∧ same p.ty a.binding.ty = .ok () ∧
       Capture (resources d []) p.use := by
   unfold Env.extend at h
   simp only [src] at h
@@ -187,9 +187,9 @@ theorem unfolding (ok : d.audit true = .ok ()) :
         rw [Delta.add,src]
         simp only
         rw [tableCons,List.length_cons,List.replicate_succ,← SigMap.actTable]
-        have image := w.morphism.spends sig (counts _ 512 run) (avoidsNone _) w.closedFlow (captureUpper cap)
+        have image := w.morphism.spends sig (counts _ _ run) (avoidsNone _) w.closedFlow (captureUpper cap)
         rw [wireZeros] at image
-        exact .cons w fresh ty (w.morphism.typed sig (convert (sound _ 512 run) same) (avoidsNone _))
+        exact .cons w fresh ty (w.morphism.typed sig (convert (sound _ _ run) same) (avoidsNone _))
           (fun _ => image) (fun _ _ _ _ => .inr rfl)
   obtain ⟨out,start⟩ := Delta.familyPrefix ok
   have w := go d.globals.reverse [] [] out start (.nil (sameFamilies ok))
@@ -201,7 +201,7 @@ theorem unfolding (ok : d.audit true = .ok ()) :
 theorem expandedUse {q : Request} {t} (h : q.check d t = .ok ()) :
     let g := q.ctx.map (Delta.onBinding (definitions d))
     Judges {d with globals := []} g (expanded d t) (expanded d q.expected) ∧
-    ∃ p, infer d 512 true q.ctx t = .ok p ∧
+    ∃ p, infer d limit true q.ctx t = .ok p ∧
       Spends {d with globals := []} g (expanded d t) (fun i => if i < g.length then p.use i else 0) ∧
       InBudget (resources {d with globals := []} g) (fun i => if i < g.length then p.use i else 0) := by
   obtain ⟨form,p,a,run,na,ne,budget⟩ := accepted h
@@ -211,7 +211,7 @@ theorem expandedUse {q : Request} {t} (h : q.check d t = .ok ()) :
     signature (by simpa only [Env.scoped,List.all_nil,Bool.true_and] using (Bool.and_eq_true _ _ |>.mp sc).2)
   have w := unfolding ok
   have typed := (checkedType h)
-  obtain ⟨x,y⟩ := w.preserves sig typed (counts d 512 run) (avoidsNone t) (Usage.upperBudget budget)
+  obtain ⟨x,y⟩ := w.preserves sig typed (counts d _ run) (avoidsNone t) (Usage.upperBudget budget)
   have z := besidesBudget (e := {d with globals := []}) (θ := SigMap.table (definitions d))
     (vs := List.replicate d.globals.length zero) (by intro _ _ i; exact i.elim0) budget
   have g : q.ctx.map (SigMap.table (definitions d)).binder = q.ctx.map (Delta.onBinding (definitions d)) :=

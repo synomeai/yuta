@@ -95,7 +95,7 @@ theorem SameInterface.batch (g : Ctx) (ps : List Part) (n : Nat) :
 
 theorem SameInterface.inspect (q : Request) (t : Expr) :
     q.check d t = q.check e t := by
-  exact h.batch old fresh q.ctx [⟨q.expected,t⟩] 512
+  exact h.batch old fresh q.ctx [⟨q.expected,t⟩] limit
 
 -- A new proof of check success with the very same term, no target check.
 def replayOpaque {q : Request} (s : Solution d q) : Solution e q :=

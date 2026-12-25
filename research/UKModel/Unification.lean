@@ -77,19 +77,19 @@ theorem factors {X Y : Type} (view : X → Y) (valid : X → Prop) :
 -- for pack. Expose both obligations before applying the shared budget.
 open UK3 in
 theorem packedSolution {d : Env} {g : Ctx} {s a e x y : Expr} {b c : YutaUsage.Mode}
-    (shape : norm 96 s = .ok (.sigma b c a e)) :
+    (shape : compute s = .ok (.sigma b c a e)) :
     Request.check ⟨g,s⟩ d (.pack s x y) = .ok () ↔
       Request.form ⟨g,s⟩ d true = .ok () ∧
-      (∃ t l, infer d 511 false g s = .ok t ∧ sortLevel t.ty = .ok l) ∧
+      (∃ t l, infer d (limit-1) false g s = .ok t ∧ sortLevel t.ty = .ok l) ∧
       same s s = .ok () ∧
-      ∃ p r, infer d 511 b.consumes g x = .ok p ∧
+      ∃ p r, infer d (limit-1) b.consumes g x = .ok p ∧
         same p.ty (UK2.subst [] a) = .ok () ∧
-        infer d 511 c.consumes g y = .ok r ∧
+        infer d (limit-1) c.consumes g y = .ok r ∧
         same r.ty (UK2.subst [x] e) = .ok () ∧
         InBudget (resources d g) (fun i => b.weight * p.use i + (c.weight * r.use i + 0)) := by
   rw [acceptance]
   unfold Request.measure Request.measureAt
-  rw [show 512 = 511 + 1 from rfl]
+  rw [show limit = (limit-1) + 1 from rfl]
   simp only [bindOK,pureOK]
   conv => lhs; enter [1, u, 1, 1, z, 2, 1, p, 1]; rw [infer]
   simp only [shape, checkArgs,checkArgsFrom,bindOK,pureOK,Binder.scale,Bool.true_and,

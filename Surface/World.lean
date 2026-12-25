@@ -121,7 +121,7 @@ abbrev M := StateT World Err
 
 def failAt (p : Pos) (msg : String) : M α := throw s!"{p.show}: {msg}"
 
-def normal (t : Expr) : M Expr := norm 512 t
+def normal (t : Expr) : M Expr := compute t
 
 def full (t : Expr) : M Expr := return expand (← get).defs t
 
@@ -213,7 +213,7 @@ def Shape.solve (f : Shape) (t : Expr) : Option (List Expr) := do
   guard (i == j && p == q && x < f.arity && f.arity ≤ 4)
   let choices := f.small.zipIdx.map fun (xs,k) => if f.arity-1-k == x then [y] else xs
   let rows := choices.foldr (fun xs acc => xs.flatMap fun x => acc.map (x :: ·)) [[]]
-  rows.find? fun xs => match norm 512 (subst xs.reverse f.body) with
+  rows.find? fun xs => match compute (subst xs.reverse f.body) with
     | .ok u => u == t
     | .error _ => false
 
@@ -314,7 +314,7 @@ def Scope.still (s : Scope) : Scope := {s with live := false}
 
 def pretty (s : Scope) (t : Expr) : M String := do
   let w ← get
-  return w.print s.names (((norm 512 t).toOption).getD t)
+  return w.print s.names (((compute t).toOption).getD t)
 
 /-- Whether a term is still unknown because of a hole in a body. -/
 partial def unsettled (w : World) : Expr → Bool
@@ -328,7 +328,7 @@ partial def unsettled (w : World) : Expr → Bool
 def typeOf (s : Scope) (t : Expr) : M Expr := do
   if let .var i := t then
     if let some b := s.ctx[i]? then return ← normal (lift (i+1) b.ty)
-  normal (← infer (← get).env 512 false s.ctx (← full t)).ty
+  normal (← infer (← get).env limit false s.ctx (← full t)).ty
 
 /-! Laws checked where nothing is consumed. The proof of such a law may mention
 a single-use value any number of times, since it is never run. The kernel has

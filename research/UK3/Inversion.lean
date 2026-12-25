@@ -149,24 +149,4 @@ theorem Join.sigma {k m A B k' m' C D} (p : Join (.sigma k m A B) (.sigma k' m' 
   obtain ⟨_,_,f,u,v⟩ := t.sigma
   cases e.symm.trans f
   exact ⟨rfl,rfl,⟨_,l,u⟩,⟨_,r,v⟩⟩
-
-theorem Star.fam {key xs} (p : Star (.fam key xs) t) (m) :
-    ∃ ys, t = .fam key ys ∧ Star (apps m xs) (apps m ys) := by
-  generalize e : Expr.fam key xs = z at p
-  induction p generalizing xs with
-  | refl => exact ⟨_,e.symm,.refl⟩
-  | cons h _ ih =>
-    cases e
-    cases h with
-    | fam r =>
-      obtain ⟨_,eq,u⟩ := ih rfl
-      exact ⟨_,eq,.cons ((Par.same _).spine r) u⟩
-
-theorem Join.fam {key xs ys} (p : Join (.fam key xs) (.fam key ys)) (m) :
-    Join (apps m xs) (apps m ys) := by
-  obtain ⟨_,s,t⟩ := p
-  obtain ⟨_,e,l⟩ := s.fam m
-  obtain ⟨_,f,u⟩ := t.fam m
-  cases e.symm.trans f
-  exact ⟨_,l,u⟩
 end UK3

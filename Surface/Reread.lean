@@ -68,9 +68,9 @@ private partial def unmoved (t : Expr) : Expr :=
 
 private def settle (t : Expr) : R Expr := do
   let facts := (← get).facts
-  let mut t ← ofE (norm 512 (unmoved (← ofE (norm 512 (expand (← read).w.defs t)))))
+  let mut t ← ofE (compute (unmoved (← ofE (compute (expand (← read).w.defs t)))))
   for _ in List.range 64 do
-    let next ← ofE (norm 512 (facts.foldl (fun t (x,y) => replace x y 0 t) t))
+    let next ← ofE (compute (facts.foldl (fun t (x,y) => replace x y 0 t) t))
     if next == t then return t
     t := next
   throw (.wrong "the equations of a case do not settle")

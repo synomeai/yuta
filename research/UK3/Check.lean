@@ -3,13 +3,13 @@ namespace UK3
 open UK2
 
 theorem common {a b : Expr} (h : same a b = .ok ()) :
-    ∃ t, norm 96 a = .ok t ∧ norm 96 b = .ok t := by
+    ∃ t, compute a = .ok t ∧ compute b = .ok t := by
   unfold same at h
-  cases ha : norm 96 a with
+  cases ha : compute a with
   | error e => rw [ha] at h; contradiction
   | ok x =>
     rw [ha] at h
-    cases hb : norm 96 b with
+    cases hb : compute b with
     | error e => rw [hb] at h; contradiction
     | ok y =>
       rw [hb] at h
@@ -18,8 +18,8 @@ theorem common {a b : Expr} (h : same a b = .ok ()) :
       · simp [Bind.bind,Except.bind,eq,throw] at h
 
 theorem sharing {a b : Expr} (h : same a b = .ok ()) (data : List String) :
-    (norm 96 a).toOption.map (shareShape data) =
-    (norm 96 b).toOption.map (shareShape data) := by
+    (compute a).toOption.map (shareShape data) =
+    (compute b).toOption.map (shareShape data) := by
   obtain ⟨_,ha,hb⟩ := common h
   rw [ha,hb]
 
@@ -42,8 +42,8 @@ theorem inventory {q : Request} {d : Env} {t : Expr} (h : q.check d t = .ok ()) 
     · contradiction
 
 theorem accepted {q : Request} {d : Env} {t : Expr} (h : q.check d t = .ok ()) :
-    q.form d true = .ok () ∧ ∃ p a, infer d 512 true q.ctx t = .ok p ∧
-      norm 96 p.ty = .ok a ∧ norm 96 q.expected = .ok a ∧
+    q.form d true = .ok () ∧ ∃ p a, infer d limit true q.ctx t = .ok p ∧
+      compute p.ty = .ok a ∧ compute q.expected = .ok a ∧
       ∀ i : Fin (resources d q.ctx).length,
         YutaUsage.Fits ((resources d q.ctx).get i).mode (p.use i.val) := by
   obtain ⟨u,m,b⟩ := inventory h
@@ -52,7 +52,7 @@ theorem accepted {q : Request} {d : Env} {t : Expr} (h : q.check d t = .ok ()) :
   | error => rw [f] at m; contradiction
   | ok v =>
     refine ⟨rfl,?_⟩
-    cases r : infer d 512 true q.ctx t with
+    cases r : infer d limit true q.ctx t with
     | error => simp [Bind.bind,Except.bind,f,r] at m
     | ok p =>
       cases s : same p.ty q.expected with

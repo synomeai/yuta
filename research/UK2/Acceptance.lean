@@ -11,10 +11,10 @@ def Request.form (q : Request) (d : Env) (closed : Bool := true) : E Unit := do
   d.audit closed
   let mut g : Ctx := []
   for b in q.ctx.reverse do
-    discard <| sortLevel (← infer d 512 false g b.ty).ty
+    discard <| sortLevel (← infer d limit false g b.ty).ty
     b.validate d.data
     g := b::g
-  discard <| sortLevel (← infer d 512 false g q.expected).ty
+  discard <| sortLevel (← infer d limit false g q.expected).ty
 
 -- Concurrent obligations share a context. Charge the whole batch before
 -- discharging any of its slots. Branches of one elim remain alternatives.
@@ -28,7 +28,7 @@ def Request.measureAt (limit : Nat) (q : Request) (d : Env) (t : Expr) (closed :
   same p.ty q.expected
   return p.use
 
-abbrev Request.measure := Request.measureAt 512
+abbrev Request.measure := Request.measureAt limit
 
 def resources (d : Env) (g : Ctx) := g ++ d.globals.map Entry.binding
 
@@ -52,7 +52,7 @@ def batchAt (limit : Nat) (d : Env) (g : Ctx) (parts : List Part) (closed : Bool
   throw "binder usage"
 
 abbrev checkBatch (d : Env) (g : Ctx) (parts : List Part) (closed := true) :=
-  batchAt 512 d g parts closed
+  batchAt limit d g parts closed
 
 def Request.inspect (q : Request) (d : Env) (t : Expr) (closed : Bool) : E Unit := do
   discard <| checkBatch d q.ctx [⟨q.expected,t⟩] closed
@@ -73,7 +73,7 @@ def classify {α : Type} : E α → Verdict α
       .unknown msg
     else .rejected msg
 
-def Request.assess (q : Request) (d : Env) (t : Expr) (limit := 512) :
+def Request.assess (q : Request) (d : Env) (t : Expr) (limit := UK2.limit) :
     Verdict {v // batchAt limit d q.ctx [⟨q.expected,t⟩] true = .ok v} :=
   match batchAt limit d q.ctx [⟨q.expected,t⟩] true with
   | .ok v => .accepted ⟨v,rfl⟩

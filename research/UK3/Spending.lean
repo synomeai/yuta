@@ -161,7 +161,7 @@ theorem counts (d : Env) (n : Nat) : Counts d n := by
       · rw [bindOK] at h
         obtain ⟨_,u,h⟩ := h
         cases h
-        exact .app (sound d n a) (.normed ty) (ih a) (countArgs ih u)
+        exact .app (sound d n a) (.computed ty) (ih a) (countArgs ih u)
       · contradiction
     case pack =>
       obtain ⟨_,_,_,ty,h⟩ := h
@@ -169,14 +169,14 @@ theorem counts (d : Env) (n : Nat) : Counts d n := by
       · rw [bindOK] at h
         obtain ⟨_,u,h⟩ := h
         cases h
-        exact .pack (.normed ty) (countArgs ih u)
+        exact .pack (.computed ty) (countArgs ih u)
       · contradiction
     case split =>
       obtain ⟨_,x,_,ty,h⟩ := h
       split at h
       · simp only [bindOK,pureOK] at h
         obtain ⟨_,_,_,e,_,_,_,l,_,r,rfl⟩ := h
-        exact .split (sound d n x) (.normed ty) (ih x) (ih e) (closed l) (closed r)
+        exact .split (sound d n x) (.computed ty) (ih x) (ih e) (closed l) (closed r)
       · contradiction
     case fam =>
       obtain ⟨_,_,_,_,rfl⟩ := h

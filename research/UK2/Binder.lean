@@ -1,4 +1,4 @@
-import research.UK2.Syntax
+import research.UK2.Compute
 
 namespace UK2
 open YutaUsage (D Mode Fits)
@@ -33,10 +33,10 @@ def shareShape (data : List String) : Expr → Bool
 
 def Binder.validate (b : Binder) (data : List String) : E Unit := do
   if b.mode == .pass .reuse || b.mode == .pass .ghostReuse then
-    unless shareShape data (← norm 96 b.ty) do throw "sharing requires evidence"
+    unless shareShape data (← compute b.ty) do throw "sharing requires evidence"
 
 def same (a b : Expr) : E Unit := do
-  unless (← norm 96 a) == (← norm 96 b) do throw s!"type mismatch: {repr a} vs {repr b}"
+  unless (← compute a) == (← compute b) do throw s!"type mismatch: {repr a} vs {repr b}"
 
 -- Application, pair introduction and constructor introduction all use this
 -- rule. Even an index with zero resource cost must pass the type check.

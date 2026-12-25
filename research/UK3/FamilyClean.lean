@@ -26,9 +26,9 @@ theorem noGlobals {d g t a} (j : Judges d g t a) (h : d.globals = [])
   | _ => simp_all only [expand,List.map_cons,List.map_nil,List.cons.injEq]
 
 private theorem noGlobalsArgs {d : Env} {g xs bs u}
-    (ok : checkArgs (fun live => infer d 256 live g) false bs xs = .ok u)
+    (ok : checkArgs (fun live => infer d limit live g) false bs xs = .ok u)
     (h : d.globals = []) (ds : List (String × Expr)) : xs.map (expand ds) = xs := by
-  have j : Inst d g [] bs xs := arguments (sound d 256) ok
+  have j : Inst d g [] bs xs := arguments (sound d _) ok
   clear ok
   generalize e : ([] : List Expr) = past at j
   clear e
@@ -73,7 +73,7 @@ private theorem reg {d key f b out} (h : Env.globals d = [])
     intro a g r z
     simp only [bindOK,pureOK] at z
     obtain ⟨_,i,_,_,rfl⟩ := z
-    exact ⟨noGlobals (sound d 256 i) h ds,_,rfl⟩
+    exact ⟨noGlobals (sound d _ i) h ds,_,rfl⟩
   · apply forAll rs
     intro row _ _ hrow
     simp only [bindOK,pureOK,discardOK] at hrow
@@ -83,7 +83,7 @@ private theorem reg {d key f b out} (h : Env.globals d = [])
     intro a g r z
     cases a <;> simp only [bindOK,pureOK,discardOK] at z
     · obtain ⟨_,i,_,_,_,_,rfl⟩ := z
-      exact ⟨noGlobals (sound d 256 i) h ds,_,rfl⟩
+      exact ⟨noGlobals (sound d _ i) h ds,_,rfl⟩
     · obtain ⟨_,⟨_,i⟩,_,_,rfl⟩ := z
       exact ⟨by simp [Field.binding,expand,noGlobalsArgs i h ds],_,rfl⟩
 

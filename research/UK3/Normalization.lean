@@ -84,7 +84,7 @@ theorem checkedForm {q : Request} {d t} (h : q.check d t = .ok ()) :
   · intro b g r z
     simp only [bindOK,pureOK,discardOK] at z
     obtain ⟨_,i,_,⟨_,s⟩,_,_,rfl⟩ := z
-    exact ⟨⟨_,.conv (sound d 512 i) (level s)⟩,rfl⟩
+    exact ⟨⟨_,.conv (sound d _ i) (level s)⟩,rfl⟩
 
 -- Expanding definitions never removes a reduction step.
 theorem Red.expand {ds : Delta.Table} (cl : Delta.Closed ds) {t u} (h : Red t u) :

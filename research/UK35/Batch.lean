@@ -22,17 +22,17 @@ theorem Checked.sound (x : Checked d g p) :
   simp only [Request.measure,Request.measureAt,Request.form,bindOK,pureOK] at h
   obtain ⟨_,⟨_,audit,_⟩,_,i,_,eq,hu⟩ := h
   rw [← hu]
-  exact ⟨audit,convert (UK3.sound d 512 i) eq,counts d 512 i⟩
+  exact ⟨audit,convert (UK3.sound d _ i) eq,counts d _ i⟩
 
 def Checked.rebase (x : Checked d g p) (h : SameInterface d e)
     (fresh : e.audit true = .ok ()) : Checked e g p :=
-  ⟨x.demand,(h.measure x.sound.1 fresh _ 512 _).symm.trans x.checked⟩
+  ⟨x.demand,(h.measure x.sound.1 fresh _ limit _).symm.trans x.checked⟩
 
 -- The continuation law allows arbitrary regrouping and appending of cached
 -- segments. No source term is traversed when composing these witnesses.
 structure Segment (d : Env) (g : Ctx) (ps : List Part) where
   demand : Uses
-  law : ∀ u, measureParts 512 d g true u ps = .ok (plus u demand)
+  law : ∀ u, measureParts limit d g true u ps = .ok (plus u demand)
 
 def Checked.single (x : Checked d g p) : Segment d g [p] where
   demand := x.demand
@@ -45,13 +45,13 @@ def empty (d : Env) (g : Ctx) : Segment d g [] :=
   ⟨zero,fun u => by rw [plusZero]; rfl⟩
 
 private theorem appendMeasure (d : Env) (g : Ctx) (ps qs : List Part) (u : Uses) :
-    measureParts 512 d g true u (ps ++ qs) =
-      (measureParts 512 d g true u ps >>= fun v => measureParts 512 d g true v qs) := by
+    measureParts limit d g true u (ps ++ qs) =
+      (measureParts limit d g true u ps >>= fun v => measureParts limit d g true v qs) := by
   induction ps generalizing u with
   | nil => rfl
   | cons p ps ih =>
     rw [List.cons_append,measureParts,measureParts]
-    cases Request.measureAt 512 ⟨g,p.expected⟩ d p.term true with
+    cases Request.measureAt limit ⟨g,p.expected⟩ d p.term true with
     | error => rfl
     | ok next => exact ih _
 
@@ -116,13 +116,13 @@ theorem dischargeExact (env : Env) (ctx : Ctx) (parts : List Part)
 
 private theorem measureFailure (env : Env) (ctx : Ctx) (parts : List Part)
     (msg : String) (h : measureGroup env ctx parts = .error msg) (u : Uses) :
-    measureParts 512 env ctx true u parts = .error msg := by
+    measureParts limit env ctx true u parts = .error msg := by
   induction parts generalizing u with
   | nil => simp [measureGroup,pure,Except.pure] at h
   | cons p ps ih =>
     rw [measureGroup] at h
     rw [measureParts]
-    cases e : Request.measureAt 512 ⟨ctx,p.expected⟩ env p.term true with
+    cases e : Request.measureAt limit ⟨ctx,p.expected⟩ env p.term true with
     | error m =>
       have f : inspect env ctx p = .error m := by
         unfold inspect

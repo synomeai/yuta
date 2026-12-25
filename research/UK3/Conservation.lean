@@ -188,7 +188,7 @@ theorem conservation {q : Request} {t} (ok : q.check d t = .ok ())
   unfold Request.measure Request.measureAt at measured
   simp only [bindOK,pureOK] at measured
   obtain ⟨_,_,_,chk,_,_,rfl⟩ := measured
-  exact spendSub (signature (checkedEnv ok)) (counts d 512 chk) w
+  exact spendSub (signature (checkedEnv ok)) (counts d _ chk) w
 
 #print axioms conservation
 end UK3

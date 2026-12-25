@@ -486,7 +486,7 @@ theorem multiSafety {q : Request} {d t t'} (ok : q.check d t = .ok ()) (p : Star
   unfold Request.form at form
   rw [bindOK] at form
   obtain ⟨_,audit,_⟩ := form
-  obtain ⟨v,use,bound⟩ := Usage.multi audit (checkedType ok) p (counts d 512 chk)
+  obtain ⟨v,use,bound⟩ := Usage.multi audit (checkedType ok) p (counts d _ chk)
     (Usage.upperBudget budget)
   exact ⟨v,original,use,bound,bound.budget budget⟩
 
