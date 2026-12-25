@@ -146,7 +146,7 @@ def adapt (old : Cache UK4.compile) (s : Source) (fuel : Nat) : Cache UK4.compil
     let jobs := inputs receipt.verified.project fuel
     ⟨some ⟨s,receipt⟩, jobs.filterMap fun j => old.entries.findSome? (retarget · j)⟩
 
-theorem adaptedExact (old : Cache UK4.compile) (s : Source) (r : Receiver) (fuel : Nat) :
+theorem adaptedExact (old : Cache UK4.compile) (s : Source) (r : Receiver ε) (fuel : Nat) :
     (incremental UK4.compile (adapt old s fuel) s r fuel).map (·.report.results) =
       rebuild UK4.compile s r fuel :=
   exact _ _ _ _

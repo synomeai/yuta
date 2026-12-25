@@ -1,5 +1,4 @@
 import research.UK35.Pipeline
-import YutaLink.Link
 
 namespace UK4.Increment
 open UK2 UK35.Bridge
@@ -22,27 +21,20 @@ structure Source where
   proof : Option String
   deriving DecidableEq
 
--- The receiver supplies its *current* registry, choices and allocation.
--- YutaLink checks the separate deployment obligations. Their correspondence
--- to external resources cannot be inferred from Rows source alone.
-structure Receiver where
+-- The receiver supplies the verdict of its *current* deployment check: the
+-- registry, choices and allocation it holds now. How these correspond to
+-- external resources cannot be inferred from Rows source alone, so the check
+-- and its problems stay a parameter.
+structure Receiver (ε : Type) where
   owner : String
   provider : String
-  n : Nat
-  fuel : Nat
-  client : YutaLink.Client n
-  registry : YutaLink.Registry n
-  choice : YutaLink.Choice n
-  allocation : YutaLink.Allocation
+  link : Except ε Unit
 
-def Receiver.link (r : Receiver) :=
-  YutaLink.link r.fuel r.client r.registry r.choice r.allocation
-
-inductive Failure where
+inductive Failure (ε : Type) where
   | source (msg : String)
   | provider
   | usage (msg : String)
-  | link (problem : YutaLink.Problem)
+  | link (problem : ε)
   deriving Repr, DecidableEq
 
 -- Cache keys are derived from the verified definitions. Once definitions
@@ -161,8 +153,8 @@ structure Snapshot (emit : Backend α) where
 
 def Snapshot.cache (x : Snapshot emit) : Cache emit := ⟨some x.source,x.report.entries⟩
 
-def incremental (emit : Backend α) (old : Cache emit) (s : Source) (r : Receiver)
-    (fuel : Nat) : Except Failure (Snapshot emit) := do
+def incremental (emit : Backend α) (old : Cache emit) (s : Source) (r : Receiver ε)
+    (fuel : Nat) : Except (Failure ε) (Snapshot emit) := do
   let receipt ← (resolve s old.source).mapError Failure.source
   let p := receipt.verified.project
   unless r.owner == p.spec && r.provider == p.impl do throw .provider
@@ -172,8 +164,8 @@ def incremental (emit : Backend α) (old : Cache emit) (s : Source) (r : Receive
 
 -- Fresh source verification, full traversal of the exported budget, new
 -- receiver checks, then direct compilation of every visible operation.
-def rebuild (emit : Backend α) (s : Source) (r : Receiver) (fuel : Nat) :
-    Except Failure (List (String × E α)) := do
+def rebuild (emit : Backend α) (s : Source) (r : Receiver ε) (fuel : Nat) :
+    Except (Failure ε) (List (String × E α)) := do
   let v ← (verify s).mapError Failure.source
   let p := v.project
   unless r.owner == p.spec && r.provider == p.impl do throw .provider
@@ -181,7 +173,7 @@ def rebuild (emit : Backend α) (s : Source) (r : Receiver) (fuel : Nat) :
   let _ ← (r.link.mapError Failure.link)
   return clean emit (inputs p fuel)
 
-theorem exact (old : Cache emit) (s : Source) (r : Receiver) (fuel : Nat) :
+theorem exact (old : Cache emit) (s : Source) (r : Receiver ε) (fuel : Nat) :
     (incremental emit old s r fuel).map (·.report.results) = rebuild emit s r fuel := by
   unfold incremental rebuild
   rw [← resolveEq s old.source]

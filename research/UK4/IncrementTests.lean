@@ -1,10 +1,10 @@
 import research.UK4.Dependencies
 import research.UK4.Increment
 import research.UK4.Machine
-import Tests.Link
+import research.UK35.Allocation
 
 namespace UK4.Increment.Tests
-open YutaLink.Tests
+open UK35
 
 private def source : Source := ⟨"Spec S {
   inductive Bit { O; I; }
@@ -26,15 +26,13 @@ private def source : Source := ⟨"Spec S {
 }"⟩
 
 def check : UK2.E Unit := do
-  let sig := YutaCore.Term.sigma (n := 2) lin lin (.univ 1) (.univ 1)
-  let c ← (YutaLink.prepare 0 slots (.pack sig (.var 1) (.var 0)) sig).mapError reprStr
-  let r : Receiver := ⟨"S","P",2,0,c,store,choose 1 2,fun i => some ⟨0,i⟩⟩
+  let r : Receiver Allocation.Problem := ⟨"S","P",Allocation.check Allocation.distinct⟩
   let cold ← (incremental UK4.compile {} source r 64).mapError reprStr
   let warm ← (incremental UK4.compile cold.cache source r 64).mapError reprStr
   unless (reuse source cold.cache.source).isSome && cold.report.hits == 0 &&
       warm.report.hits == 2 do throw "cache"
   let .error (.link .collision) := incremental UK4.compile warm.cache source
-    {r with allocation := fun _ => some ⟨0,0⟩} 64 | throw "alias"
+    {r with link := Allocation.check Allocation.shared} 64 | throw "alias"
   let .error .provider := incremental UK4.compile warm.cache source
     {r with provider := "Other"} 64 | throw "provider"
   let changed := {source with impl := source.impl.replace ": Bit { x }" ": Bit { case x { O => I; I => O; } }"}
@@ -59,7 +57,7 @@ def check : UK2.E Unit := do
   unless broad.report.hits == 0 && fine.report.hits == 2 do
     throw s!"unexpected family invalidation {broad.report.hits}/{fine.report.hits}"
   let .error (.link .collision) := incremental UK4.compile narrow extra
-    {r with allocation := fun _ => some ⟨0,0⟩} 64 | throw "partial hit bypassed link"
+    {r with link := Allocation.check Allocation.shared} 64 | throw "partial hit bypassed link"
   let some old := result.report.entries.find? (·.key.name == "id") | throw "missing dependency"
   if (retarget old {old.key with families := []}).isSome then throw "removed family"
   let last ← (incremental UK4.compile result.cache next r 0).mapError reprStr

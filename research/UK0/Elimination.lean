@@ -1,4 +1,4 @@
-import research.InductiveReview
+import research.InductiveTree
 import YutaUsage.Mode
 
 /- The semantic eliminator. Original children in the motive are indices.

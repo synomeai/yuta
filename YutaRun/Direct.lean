@@ -36,26 +36,6 @@ theorem ctorSub (d : Decl) (j : Tag d) (f : Term n) (σ : Sub n m) :
   simp only [sub,fieldsSub,instanceTy]
   split <;> simp only [sub,sub_wk] <;> rfl
 
--- A parameter interpretation can impose an application-specific invariant.
--- Only direct children participate in the recursive premise.
-inductive Built (d : Decl) (P : Value → Prop) : Value → Prop where
-  | make (j : Tag d) (xs : List Value)
-      (arity : xs.length = (row d j).length)
-      (payload : ∀ x, (.param,x) ∈ (row d j).zip xs → P x ∧ live x = true)
-      (kids : ∀ x, (.child,x) ∈ (row d j).zip xs → Built d P x) :
-      Built d P (node d j xs)
-
-theorem smaller (d : Decl) (j : Tag d) (xs : List Value) {x : Value}
-    (h : (Field.child,x) ∈ (row d j).zip xs) : sizeOf x < sizeOf (node d j xs) := by
-  have mem : x ∈ xs := List.of_mem_zip h |>.2
-  have cap : x ∈ xs.reverse ++ [.absent] := List.mem_append_left _ (List.mem_reverse.mpr mem)
-  have lt := List.sizeOf_lt_of_mem cap
-  unfold node
-  simp only [Value.closure.sizeOf_spec]
-  omega
-
-theorem Built.liveValue {d P x} (h : Built d P x) : live x = true := by cases h; rfl
-
 -- Multiple declarations share one scope. Equal shapes still get fresh heads.
 def addRows (d : Decl) (g : Ctx n) :
     (k : Nat) → k ≤ d.shape.rows.length → Ctx (n+1+k)
@@ -156,25 +136,6 @@ theorem introduced {g f cs vs P} {d : Decl} {j : Tag d}
     (children : ∀ x, (.child,x) ∈ (row d j).zip vs → Built d P x) :
     ∃ v, Built d P v ∧ ∃ fuel, ∀ k ≥ fuel, eval k g (cs.foldl Code.app (.app f .absent)) = .ok v :=
   ⟨_,.make j vs arity fields children,(construct op args arity).eventually⟩
-
--- The predecessor relation is on the real VM values, not a trusted
--- user-supplied height. The parameter values are not recursive premises.
-def Child (d : Decl) (x v : Value) :=
-  ∃ j xs, v = node d j xs ∧ (.child,x) ∈ (row d j).zip xs
-
-theorem decreases {d x v} (edge : Child d x v) : sizeOf x < sizeOf v := by
-  obtain ⟨j,xs,rfl,h⟩ := edge
-  exact smaller d j xs h
-
-theorem wellFounded (d : Decl) : WellFounded (Child d) :=
-  Subrelation.wf (fun h => decreases h) (measure (fun v : Value => sizeOf v)).wf
-
-theorem Built.child {d P x v} (h : Built d P v) (edge : Child d x v) : Built d P x := by
-  obtain ⟨k,ys,hk,hx⟩ := edge
-  cases h with
-  | make j xs _ _ kids =>
-    obtain ⟨rfl,rfl⟩ := injective hk
-    exact kids x hx
 
 -- A plan for an already supplied constructor with all its linear fields.
 def applyFields (p : Plan n) (ps : List (Plan n)) :=

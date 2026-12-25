@@ -25,7 +25,7 @@
 | 3 | 済み。`verify`、`replay`、`exchange`、`induct`、`compare` は旧核を import しない |
 | 4 | 済み。`goals`、`draft`、`compose`、`local`、`--impl` と、単独ファイルの `run`、`check` も UK で検査し、UK4 で実行する |
 | 5 | 作業中。専用の状態とスレッドの構文(`Batch`、`thread`)は済み。1回の操作ごとに UK で検査した呼び出しを行い、返った状態を次に渡す。`.yutap` の部品の接続と高階関数は、下の「構文の統一」の後に進める |
-| 6 | 一部済み。UK2、UK2.5、UK3 は試験も含めて旧核を import しない。以前の世代のコマンドは `yuta6` と `yuta8` を除いて [外した](removed-commands.md)。`yuta-gen` は旧核を使わない |
+| 6 | 一部済み。UK2、UK2.5、UK3 と、その後に作った UK のフォルダは試験も含めて旧核を import しない。以前の世代のコマンドは `yuta6` と `yuta8` を除いて [外した](removed-commands.md)。`yuta-gen` は旧核を使わない |
 
 `verify` と `run` の実行は、VM の値と核の計算が一致するという [証明](uk4.md) を使い、入力ごとの照合をしない。変換結果の照合と、呼び出しの型と使用量の検査は毎回行う。
 
@@ -69,14 +69,15 @@
 
 ## UK 自身が使っている旧核の部品
 
-使用量の代数(`Q`、`D`、`Mode`、`Calls`、`Fits`、行列)と VM の命令は、どちらの核にも属さない場所へ移した。`UK2`、`UK25`、`UK3`、`UK35` の本体と、`UK4` の実行部分は、旧核の型付けと検査器を import しない。残っているのは次のとおり。
+使用量の代数(`Q`、`D`、`Mode`、`Calls`、`Fits`、行列)と VM の命令は、どちらの核にも属さない場所へ移した。`UK0`、`UK2`、`UK25`、`UK3`、`UK35`、`UK4`、`UKModel` は、試験も含めて旧核を import しない。[uk_paths.py](../Tests/uk_paths.py) がこれを検査する。最後まで残っていた三つは次のように分けた。
 
-| 使う側 | 使っているもの | 扱い |
+| 使う側 | 以前使っていたもの | 今 |
 |---|---|---|
-| `UK4/Increment` | `YutaLink.Link` | 段5で、UK の部品の接続に置き換える |
-| `UK35/Tests`、`UK35/Review` | 旧核の部品の例 | `YutaLink` と一緒に外す |
-| `UK0/Elimination` | `YutaRun.Direct` の宣言の模型 | 旧核を使う `YutaRun.Binary` を通して import している。模型を分ければ残せる |
-| `UK1`、`KB`、`ST` | `YutaLink.Component` についての定理と試験 | 今の部品の接続を対象にした結果なので、`YutaLink` と一緒に外す |
+| `UK4/Increment` | `YutaLink.Link` の結合検査 | 受け取り側の検査の結果を引数に取る。`exact` はどの検査についても成り立つ |
+| `UK35/Tests`、`UK35/Review`、`UK4/IncrementTests` | `Tests/Link` の2スロットの例 | [Allocation.lean](../research/UK35/Allocation.lean) の小さい模型。二つのスロットに同じ資源を割り当てると拒否する |
+| `UK0/Elimination` | `YutaRun.Direct` の宣言の模型 | 木と畳み込みを [InductiveTree.lean](../research/InductiveTree.lean) に、VM の値の表現を [Layout.lean](../YutaRun/Layout.lean) に分けた |
+
+`UK1`、`KB`、`ST` の大部分は `YutaLink.Component` などの旧核の部品についての定理なので、旧核と一緒に外す。
 
 旧核との比較だった `UK2/Embedding`、`UK3/Typed`、`UK25/Flow` と、`UK0` の試作(`Schema`、`Telescope`、`Tests`、`Audit`)は外した。八構文の置換と簡約が型と使用量を保存することは、UK3 が全構文について旧核を使わずに証明している。外したファイルは `git show archive/old-kernel-proofs:research/UK3/Typed.lean` のように読める。
 
@@ -92,19 +93,45 @@
 
 変換と実行の制限の出典は [UK3.5 の統合](uk35-integration.md) と [UK4](uk4.md)。
 
-## 旧核を消す条件
+## 旧核を消す手順
 
-`YutaCore` と `YutaCheck` を消すのは、次のすべてがそろってからにする。
+既存の例を統一した構文に書き直し、`yuta` を今の `yuta1` に入れ替えてから、次をまとめて外す。外す直前にタグ `archive/old-kernel` を付ける。
 
-1. 統一した構文が、項を直接書く古い構文を置き換えている。
-2. `.yutap` の部品の接続が UK の上で動いている。
-3. **状態の保存と復旧を UK で作り直している。** `yuta6` と `yuta8` の次の動作を、[persistent8.py](../Tests/persistent8.py) と [delivery6.py](../Tests/delivery6.py) と同じ試験で確かめる。
-   - 受け取った部品を、書き込みの前に受け取り側の仕様で検査し直す。
-   - 拒否されたら状態を変えない。成功したら世代を一つ進め、古い世代の要求を断る。
-   - 書き込みの途中で止まっても、確定したかどうかを後から判定できる。判定できないときは再送しない。
-   - 旧形式のデータを、読み出す値を変えずに新形式へ移す。
+- `YutaCore`、`YutaCheck`、`YutaLink`
+- 項を直接書く古い構文(`YutaLang` の `Lower`、`Open`、`Resolve`、`Rows`、`Certified`)と、古い生成器
+- `.yutap` の部品の接続と `build`
+- `yuta6` と `yuta8`
 
-作り直しが済んだら `yuta6` と `yuta8` も外す。
+書き直していない古い例は、UK だけで動くなら残し、動かなければタグに移す。
+
+状態の保存と復旧、旧形式からの移行、部品の接続、生成は、いったん失われる。UK で作り直すのを待たない。外すときに [失われた機能](removed-commands.md) へ、タグの名前と作り直すときの要点を書く。保存と復旧の要点は次のとおり。
+
+- 受け取った部品を、書き込みの前に受け取り側の仕様で検査し直す。
+- 拒否されたら状態を変えない。成功したら世代を一つ進め、古い世代の要求を断る。
+- 書き込みの途中で止まっても、確定したかどうかを後から判定できる。判定できないときは再送しない。
+- 旧形式のデータを、読み出す値を変えずに新形式へ移す。
+
+終わったと言える条件は、`YutaCore`、`YutaCheck`、`YutaLink` を import するファイルが0件で、全体のビルドと試験が通ることとする。
+
+### 一緒に外れるもの
+
+ba66320 の後で数えると、887個の Lean ファイルのうち260個が旧核に依存する(旧核自身の29個を含む)。
+
+| 置き場所 | ファイル | 主な内容 |
+|---|---|---|
+| `YutaCore`、`YutaCheck`、`YutaLink` | 29 | 旧核の本体。型付け、簡約、検査、部品の結合 |
+| `YutaRun` | 26 | 旧核の項からのコード生成、`.yutap`、保存と復旧 |
+| `YutaLang` | 5 | 古い構文 |
+| `K10/Main` | 1 | `YutaRun.Project` を呼ぶ入口。`yuta` の入れ替えで不要になる |
+| `Tests` | 31 | 上の試験 |
+| `research/CSZ` | 34 | CS17-Z5 の研究のうち、旧核の型と使用量の上に書いた部分 |
+| `research/UK1`、`KB`、`ST` | 17 | 部品の境界と、資源の移り変わりの比較 |
+| `research/B20`〜`B64Derive` | 66 | B2〜B6 の実験 |
+| `research/` 直下と `ExecutionReview` | 51 | 生成、拡張、要求、再帰についての実験 |
+
+- **残せるもの。** 次の15個は旧核の import を消すだけでコンパイルできるので残す。`B51` の `Check`、`Conversion`、`Examples`、`Run`、`Syntax`、`Typing`、`B57` の `Cursor`、`Provider`、`Service`、`B64/Export`、`CSZ` の `Boundary`、`Protocol`、`ProtocolTables`、`Z5State`、`ST/Trials`。
+- **失われる定理。** 残りの245個に約1470個の定理がある。多いのは `CSZ` の308、`YutaCore` の170、`YutaRun` の146、`B53` の86。
+- **[理論の地図](theory.md) との関係。** §1〜§10 の定理は旧核に頼っていないので、すべて残る。失われるのは §11 の旧核の定理である。合流、型の保存、型の一意性、代入、検査器の正しさは、UK について別に証明したもの(`UK3.confluence`、`UK3.multiType`、`UK3.typeUnique`、`UK3.substitution` など)がある。使用量の計画の一意性(`YutaCore.Accepted.unique`)に当たる定理はない。UK は使用量を関数 `measure` で計算するので、値は一つに決まる。
 
 ## 移す順番
 
@@ -115,7 +142,7 @@
 | 3 | `verify`、`replay`、`exchange`、`induct`、`compare` を新しい変換に切り替える | 既存の試験の受理、拒否、実行結果が変わらない。旧核だけが拒否していた例を洗い出す |
 | 4 | `goals`、`draft`、`compose`、`local`、`--impl` を移す | 同じ試験が通る |
 | 5 | 状態とスレッドを UK4 に加え、単独ファイルを移す。部品の接続と高階関数は統一した構文の上に加える | 同じ試験が通る |
-| 6 | 状態の保存と復旧を UK で作り直し、旧核を外す | `YutaCore` と `YutaCheck` を import するファイルがない |
+| 6 | 例の書き直しと `yuta` の入れ替えの後で、旧核を外す | `YutaCore` と `YutaCheck` を import するファイルがない |
 
 5 が最も大きく、UK に機能を足す作業になる。
 

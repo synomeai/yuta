@@ -131,6 +131,7 @@ roots = ["Tests.Link"]
 name = "YutaUnified"
 roots = [
   "research.InductiveReview",
+  "research.InductiveTree",
   "research.UK0.Elimination",
   "research.UK2.Binder",
   "research.UK2.Correspond",
@@ -180,6 +181,7 @@ roots = [
   "research.UK3.Translation",
   "research.UK3.Transport",
   "research.UK3.Unique",
+  "research.UK35.Allocation",
   "research.UK35.Batch",
   "research.UK35.Bridge",
   "research.UK35.BridgeLayout",

@@ -1,7 +1,6 @@
 import research.UK35.Pipeline
 import Tests.B60
-import Tests.Link
-
+import research.UK35.Allocation
 
 namespace UK35.Review
 open UK2 YutaLang.Rows YutaLang.Laws UK35.Pipeline
@@ -52,7 +51,7 @@ end UK35.Review
 #eval UK35.Review.regression
 
 namespace UK35.Review
-open UK35.Pipeline UK35.Incremental YutaLink.Tests
+open UK35.Pipeline UK35.Incremental
 
 -- Exercise a cache hit and a fresh receiver failure with identical jobs.
 -- The two-slot receiver is an external gate, not inferred from these Bit laws.
@@ -63,11 +62,11 @@ def cacheGate : UK2.E Unit := do
   let p := (← verifyProject spec impl none).project
   let x ← p.apply "id" (.intro "S.Bit" 0 [])
   let jobs : List Job := [⟨"id",x.part.expected,x.part.term,64,p.impl,0,[x.part.term],[]⟩]
-  let fresh := fun _ : Unit => aliases (fun i => some ⟨0,i⟩)
+  let fresh := fun _ : Unit => Allocation.check Allocation.distinct
   let .ok cold := afterLink fresh ([] : List (Row p.env)) p.env jobs | throw "receiver"
   let .ok warm := afterLink fresh cold p.env jobs | throw "warm receiver"
   unless warm.map (·.reused) == [true] do throw "expected cache hit"
-  let .error .collision := afterLink (fun _ => aliases (fun _ => some ⟨0,0⟩)) warm p.env jobs
+  let .error .collision := afterLink (fun _ => Allocation.check Allocation.shared) warm p.env jobs
     | throw "reused against a conflicting allocation"
   if (verifyProject (spec.replace "id(O) = O" "id(O) = I") impl none).isOk then
     throw "accepted changed law"

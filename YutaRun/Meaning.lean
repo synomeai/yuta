@@ -1,11 +1,8 @@
 import YutaRun.Projection
+import YutaRun.Layout
 
 namespace YutaRun.Meaning
 open YutaCore YutaUsage
-
-def live : Value → Bool
-  | .absent => false
-  | _ => true
 
 -- Finite successful computations, independent of the VM depth limit.
 inductive Runs : List Value → Code → Value → Prop where

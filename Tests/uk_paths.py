@@ -35,10 +35,12 @@ for package, names in PATHS.items():
     for name in names:
         assert imports(f"{package}.{name}"), name
         assert not (found := chain(f"{package}.{name}")), found
-# UK2, UK2.5 and UK3 with their tests, M1 and the single language. The other UK folders still use YutaLink.
-for folder in ["research/UK2", "research/UK25", "research/UK3", "research/M1", "Surface"]:
+# The kernel with its tests, M1 and the single language.
+for folder in ["research/UK2", "research/UK25", "research/UK3", "research/UK35", "research/UK4",
+               "research/UK0", "research/UKModel", "research/M1", "Surface"]:
     files = sorted((ROOT / folder).glob("*.lean"))
     assert files, folder
     for file in files:
         assert not (found := chain(f"{folder.replace('/', '.')}.{file.stem}")), found
+assert not (found := chain("Tests.UKBoundary")), found
 print("no old kernel module on the checking, proof and execution paths")

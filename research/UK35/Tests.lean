@@ -1,4 +1,4 @@
-import Tests.Link
+import research.UK35.Allocation
 import research.UK35.Reuse
 import research.UK2.Tests
 
@@ -93,18 +93,15 @@ def boundary : E Unit := do
 end UK35.Tests
 
 namespace UK35.Tests
-open YutaLink.Tests
+open Allocation
 
 -- Fix the entire symbolic program, provider choice, revisions and bodies.
 -- Any predicate of this static input is constant as the allocation varies.
 theorem externalAllocationMatters :
-    ¬ ∃ verdict : Option YutaLink.Problem, ∀ alloc, status (aliases alloc) = verdict := by
+    ¬ ∃ verdict : Except Problem Unit, ∀ alloc, check alloc = verdict := by
   rintro ⟨v,h⟩
-  have distinct : status (aliases (fun i => some ⟨0,i⟩)) = none := by rfl
-  have same : status (aliases (fun _ => some ⟨0,0⟩)) = some .collision := by rfl
-  rw [h] at distinct same
-  cases distinct
-  contradiction
+  have clash : check distinct = check shared := (h _).trans (h _).symm
+  cases clash
 
 #print axioms externalAllocationMatters
 end UK35.Tests
