@@ -52,17 +52,11 @@ open UK2 UK2.Tests Expr
 
 -- A different normal constructor cannot replace the input, at any fuel.
 theorem noSwap {d q} (r : Result d q z) : r.term ≠ s z := by
-  have h := r.computed
-  cases n : r.fuel with
-  | zero => rw [n] at h; contradiction
-  | succ n =>
-    rw [n] at h
-    simp only [expanded,z,expand,List.map_nil,norm,step,List.mapM_nil] at h
-    have eq : r.term = z := (Except.ok.inj
-      (show (Except.ok z : E Expr) = .ok r.term from h)).symm
-    rw [eq]
-    intro bad
-    cases bad
+  have h := r.reached
+  simp only [expanded,z,expand,List.map_nil] at h
+  rw [← h.stable (by simp [normal])]
+  intro bad
+  cases bad
 
 def declarations : E Unit := do
   let d ← table
@@ -111,7 +105,7 @@ def limits : E Unit := do
   let indexed := Request.mk [] (atN (Nat.repeat s 100 z))
   -- Comparing the two indices used to run out of its fixed budget here.
   let .rejected _ := indexed.assess d nilV | throw "expected a deep mismatch"
-  let .unknown _ := classify (norm 0 t) | throw "normalization timeout"
+  let .unknown _ := classify (computeAt 0 t) | throw "normalization timeout"
 
 /-- Comparison has no practical step limit, so it must only ever see terms
 that were already typed. Each request hides a diverging term somewhere, and
@@ -395,7 +389,7 @@ private def hiddenExample : E Unit := do
   let f := Expr.lam .once lin a (.var 0)
   let t := Expr.pack ty (.app f (.app f (.univ 0))) (.univ 0)
   Request.check ⟨[],ty⟩ {} t
-  let .error msg := norm 3 t | throw "expected full normalization to exhaust fuel"
+  let .error msg := computeAt 3 t | throw "expected full normalization to exhaust fuel"
   unless msg == conversionExhausted do throw msg
   unless (← early {} 3 3 t) == .pair [] do throw "unexpected live data"
   unless (← UK25.observe {} ty t 8) == .pair [] do throw "different observation"

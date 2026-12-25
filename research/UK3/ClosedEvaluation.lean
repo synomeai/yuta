@@ -1,6 +1,6 @@
 import research.UK3.Translation
 import research.UK3.FamilyClean
-import research.UK3.Observation
+import research.UK25.Payload
 
 namespace UK3
 open UK2
@@ -38,26 +38,25 @@ theorem expandedMulti {q : Request} {t u} (h : q.check d t = .ok ())
   simpa only [Env.scoped,List.all_nil,Bool.true_and] using (Bool.and_eq_true _ _ |>.mp (checkedEnv h)).2
 
 theorem expandedNorm {q : Request} {t u n} (h : q.check d t = .ok ())
-    (p : norm n (expanded d t) = .ok u) :
+    (p : computeAt n (expanded d t) = .ok u) :
     Judges {d with globals := []} (q.ctx.map (onBinding (definitions d))) u (expanded d q.expected) :=
-  expandedMulti h (normStar p)
+  expandedMulti h (Compute.star p)
 
 theorem resultType {q : Request} {t} (r : Result d q t) :
     Judges {d with globals := []} [] r.term (expanded d q.expected) := by
-  have h := expandedNorm r.input r.computed
+  have h := expandedMulti r.input r.reached
   rw [r.closed,List.map_nil] at h
   exact h
 
 theorem resultCoherent {q : Request} {t u} (p : Join t u) (r : Result d q t) (s : Result d q u) :
     r.term = s.term := by
   have j := expandJoin (checkedClosed r.input) p
-  exact (((normStar r.computed).join.symm.trans j).trans (normStar s.computed).join).unique
+  exact ((r.reached.join.symm.trans j).trans s.reached.join).unique
     r.stable s.stable
 
 theorem observationCoherent {q : Request} {t u} (p : Join t u) (r : Result d q t)
     (s : Result d q u) (k : Nat) :
-    Observation.early d r.fuel k (expanded d t) = Observation.early d s.fuel k (expanded d u) := by
-  rw [Observation.replayEq r.toReplay k,Observation.replayEq s.toReplay k]
+    UK25.payload d k r.term = UK25.payload d k s.term := by
   exact congrArg (UK25.payload d k) (resultCoherent p r s)
 
 #print axioms auditedExpansion

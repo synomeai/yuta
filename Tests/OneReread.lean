@@ -89,7 +89,7 @@ def suite (paths : List String) (most : Nat) : IO Tally := do
   for (k,t) in w.defs do
     for t' in spread most (changes w 0 t) do
       -- An unreachable branch, or a function that ignores its input.
-      if (norm 512 t').toOption == (norm 512 t).toOption then r := {r with equal := r.equal+1}; continue
+      if (computeAt 512 t').toOption == (computeAt 512 t).toOption then r := {r with equal := r.equal+1}; continue
       if sameCalls w k t t' then r := {r with equal := r.equal+1}; continue
       r := trial s!"{k}: {repr t'}" all {w with defs := w.defs.map fun (j,u) => (j,if j == k then t' else u)} r
   for (k,e) in w.fns do
@@ -97,7 +97,7 @@ def suite (paths : List String) (most : Nat) : IO Tally := do
     let .done f := e.state | continue
     if !f.law || f.key != k then continue
     for t in spread most (changes w 0 f.ty) do
-      if (norm 512 t).toOption == (norm 512 f.ty).toOption then r := {r with equal := r.equal+1}; continue
+      if (computeAt 512 t).toOption == (computeAt 512 f.ty).toOption then r := {r with equal := r.equal+1}; continue
       let globals := w.env.globals.map fun g => if g.name == k then {g with binding := {g.binding with ty := t}} else g
       r := trial s!"{k}: {repr t}" all {w with
         env := {w.env with globals}

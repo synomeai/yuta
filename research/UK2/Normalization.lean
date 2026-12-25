@@ -1,56 +1,72 @@
-import research.UK2.Request
+import research.UK2.Expansion
+import research.UK3.Compute
+
+namespace UK3
+open UK2
+
+-- A route in the target list was already present in the source.
+theorem Pars.source {xs ys} (p : Pars xs ys) {j : Nat} {y} (h : ys[j]? = some y) :
+    ∃ x, xs[j]? = some x := by
+  have lt := (List.getElem?_eq_some_iff.mp h).choose
+  rw [← p.size] at lt
+  exact ⟨_,List.getElem?_eq_getElem lt⟩
+
+theorem Par.stable {t u} (p : Par t u) (n : normal t = true) : t = u := by
+  induction p using Par.rec (motive_2 := fun xs ys _ => (xs.map normal).all id = true → xs = ys) with
+  | iota _ bs xs arm path len _ _ _ =>
+    obtain ⟨_,e⟩ := bs.source arm
+    have h := headStable _ n
+    rw [dispatch e path (len.trans xs.size.symm)] at h
+    contradiction
+  | beta | pair => have h := headStable _ n; contradiction
+  | univ | var | global | nil => rfl
+  | cons _ _ l r =>
+    rename_i k
+    simp only [List.map_cons,List.all_cons,id_eq,Bool.and_eq_true] at k
+    rw [l k.1,r k.2]
+  | pi _ _ l r | lam _ _ l r | sigma _ _ l r =>
+    simp only [normal,Bool.and_eq_true] at n
+    rw [l n.1,r n.2]
+  | app _ _ l r =>
+    simp only [normal,Bool.and_eq_true] at n
+    rw [l n.1.2,r n.2]
+  | pack _ _ _ l r s =>
+    simp only [normal,Bool.and_eq_true] at n
+    rw [l n.1.1,r n.1.2,s n.2]
+  | split _ _ _ l r s | elim _ _ _ l r s =>
+    simp only [normal,Bool.and_eq_true] at n
+    rw [l n.1.1.2,r n.1.2,s n.2]
+  | intro _ l | fam _ l => rw [l (by simpa only [normal] using n)]
+
+theorem Star.stable {t u} (p : Star t u) (n : normal t = true) : t = u := by
+  induction p with
+  | refl => rfl
+  | cons l _ ih => cases l.stable n; exact ih n
+
+theorem Join.unique {a b} (p : Join a b) (l : normal a = true) (r : normal b = true) : a = b := by
+  obtain ⟨_,u,v⟩ := p
+  exact (u.stable l).trans (v.stable r).symm
+
+/-- A certificate about the source itself. It can be produced by any
+    reduction strategy and is independent of the checker and its limits. -/
+structure NormalForm (source : Expr) where
+  term : Expr
+  reached : Star source term
+  stable : normal term = true
+
+theorem NormalForm.unique {t} (x y : NormalForm t) : x.term = y.term :=
+  (confluence x.reached y.reached).unique x.stable y.stable
+
+end UK3
+
 namespace UK2
 open Expr
 
--- Only closed definitions already expanded against their declaration prefix
--- are substituted. Local indices are therefore unchanged under binders.
-def expand (defs : List (String × Expr)) : Expr → Expr
-  | .global s => (defs.lookup s).getD (.global s)
-  | .pi k b a t => .pi k b (expand defs a) (expand defs t)
-  | .lam k b a t => .lam k b (expand defs a) (expand defs t)
-  | .app f x => .app (expand defs f) (expand defs x)
-  | .sigma b c a t => .sigma b c (expand defs a) (expand defs t)
-  | .pack s x y => .pack (expand defs s) (expand defs x) (expand defs y)
-  | .split x m t => .split (expand defs x) (expand defs m) (expand defs t)
-  | .fam id xs => .fam id (xs.map (expand defs))
-  | .intro id j xs => .intro id j (xs.map (expand defs))
-  | .elim id bits m bs x =>
-    .elim id bits (expand defs m) (bs.map (expand defs)) (expand defs x)
-  | t => t
-
-def normal : Expr → Bool
-  | .global _ => false
-  | .var _ | .univ _ => true
-  | .pi _ _ a b | .lam _ _ a b | .sigma _ _ a b => normal a && normal b
-  | .app f x => (step (.app f x)).isNone && normal f && normal x
-  | .pack a x y => normal a && normal x && normal y
-  | .split x m t => (step (.split x m t)).isNone && normal x && normal m && normal t
-  | .intro _ _ xs | .fam _ xs => (xs.map normal).all id
-  | .elim k p m bs x =>
-    (step (.elim k p m bs x)).isNone && normal m && (bs.map normal).all id && normal x
-
-theorem headStable (t : Expr) (h : normal t = true) : step t = none := by
-  cases t <;> try rfl
-  all_goals simp [normal] at h
-  all_goals first | exact h.1.1.1 | exact h.1.1
-
--- The same declaration prefix expands both the source and its type.
-def definitions (d : Env) : List (String × Expr) :=
-  d.globals.reverse.foldl (fun defs e => match e.source with
-    | .definition body => (e.name,expand defs body)::defs
-    | _ => defs) []
-
-def expanded (d : Env) (t : Expr) := expand (definitions d) t
-
 -- Only run after a closed request or a whole batch has passed its budget.
 -- There are no slots left after expansion, so the usage bound is vacuous.
-structure Replay (d : Env) (a t : Expr) where
-  fuel : Nat
-  term : Expr
+structure Replay (d : Env) (a t : Expr) extends UK3.NormalForm (expanded d t) where
   original : Request.check ⟨[],expanded d a⟩ {d with globals := []} (expanded d t) = .ok ()
-  computed : norm fuel (expanded d t) = .ok term
   checked : Request.check ⟨[],expanded d a⟩ {d with globals := []} term = .ok ()
-  stable : normal term = true
 
 def replay (d : Env) (a t : Expr) (fuel : Nat) : E (Replay d a t) := do
   let goal := Request.mk [] (expanded d a)
@@ -58,13 +74,13 @@ def replay (d : Env) (a t : Expr) (fuel : Nat) : E (Replay d a t) := do
   match src : goal.check env (expanded d t) with
   | .error msg => throw msg
   | .ok _ =>
-    match run : norm fuel (expanded d t) with
+    match run : computeAt fuel (expanded d t) with
     | .error msg => throw msg
     | .ok u =>
       if hn : normal u then
         match hu : goal.check env u with
         | .error msg => throw msg
-        | .ok _ => return ⟨fuel,u,src,run,hu,hn⟩
+        | .ok _ => return ⟨⟨u,UK3.Compute.star run,hn⟩,src,hu⟩
       else throw "residual redex"
 
 -- Spend the original frame once, before expanding any executable.
@@ -79,11 +95,9 @@ structure Result (d : Env) (q : Request) (t : Expr) extends Replay d q.expected 
 
 def Result.target {d : Env} {q : Request} {t : Expr} (_ : Result d q t) := expanded d q.expected
 
-theorem Result.unique {d : Env} {q : Request} {t : Expr} (x y : Result d q t)
-    (sameFuel : x.fuel = y.fuel) : x.term = y.term := by
-  have h := x.computed
-  rw [sameFuel,y.computed] at h
-  exact (Except.ok.inj h).symm
+theorem Result.unique {d : Env} {q : Request} {t : Expr} (x y : Result d q t) :
+    x.term = y.term :=
+  x.toNormalForm.unique y.toNormalForm
 
 def evaluate (d : Env) (q : Request) (t : Expr) (fuel : Nat) : E (Result d q t) := do
   if ctx : q.ctx = [] then
@@ -142,33 +156,16 @@ inductive Chain : Expr → Prop where
   | identity (k : String) {x} : Chain x → Chain (.app (.lam .once lin (.fam k []) (.var 0)) x)
 
 theorem chainNormal {t} (h : Chain t) :
-    ∃ u bound, normal u = true ∧ ∀ n ≥ bound, norm n t = .ok u := by
+    ∃ u, normal u = true ∧ UK3.Star t u := by
   induction h with
-  | base k j =>
-    refine ⟨.intro k j [],1,by simp [normal],?_⟩
-    rintro (_|n) hn
-    · omega
-    · rfl
+  | base k j => exact ⟨_,by simp [normal],.refl⟩
   | link k j _ ih =>
-    obtain ⟨u,b,ok,ih⟩ := ih
-    refine ⟨.intro k j [u],b+1,by simp [normal,ok],?_⟩
-    rintro (_|n) hn
-    · omega
-    · simp [norm,step,ih n (by omega)]; rfl
-  | @identity a x hx ih =>
-    obtain ⟨u,b,ok,ih⟩ := ih
-    refine ⟨u,b+1,ok,?_⟩
-    rintro (_|n) hn
-    · omega
-    · have identity : lift 0 x = x := by
-        have aux (t : Expr) (h : Chain t) : lift 0 t = t := by
-          induction h with
-          | base => simp [lift,mapVars]
-          | link k j _ rec => simp [lift,mapVars] at rec ⊢; exact rec
-          | identity k _ rec => simp [lift,mapVars] at rec ⊢; exact rec
-        exact aux x hx
-      simp only [norm,step,subst,mapVars,List.getElem?_cons_zero, Nat.sub_zero, Nat.lt_irrefl, ↓reduceIte]
-      rw [identity]
-      exact ih n (by omega)
+    obtain ⟨u,n,p⟩ := ih
+    exact ⟨.intro k j [u],by simp [normal,n],p.map (fun x => .intro k j [x])
+      (fun e => .intro (.cons e .nil))⟩
+  | identity k _ ih =>
+    obtain ⟨u,n,p⟩ := ih
+    refine ⟨u,n,.cons (.beta (.same _) (.same _)) ?_⟩
+    simpa [subst,mapVars,UK3.lift_zero] using p
 end UK2
 #print axioms UK2.chainNormal

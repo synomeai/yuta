@@ -7,7 +7,7 @@ open YutaUsage (Mode Calls)
 
 def compare (p : Checked) (g : Ctx) (ty t expected : Expr) : E Unit := do
   let some u := normalizeIn p ⟨g,ty⟩ t | throw s!"rejected {repr t}"
-  unless u == expected && u == (← computeAt 1024 t) && u == (← UK2.norm 1024 t) do
+  unless u == expected && u == (← computeAt 1024 t) do
     throw s!"disagreement on {repr t}"
   unless normalizeIn p ⟨g,ty⟩ u == some u do throw "not idempotent on fixture"
 

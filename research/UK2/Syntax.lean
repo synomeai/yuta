@@ -98,22 +98,4 @@ def step : Expr → Option Expr
 def conversionExhausted := "conversion budget exhausted"
 def checkingExhausted := "checking budget exhausted"
 
-def norm : Nat → Expr → E Expr
-  | 0,_ => throw conversionExhausted
-  | n+1,t => do
-    let go := norm n
-    if let some u := step t then return ← go u
-    let u ← match t with
-      | .pi k b a e => pure (Expr.pi k b (← go a) (← go e))
-      | .lam k b a e => pure (.lam k b (← go a) (← go e))
-      | .app f x => pure (.app (← go f) (← go x))
-      | .sigma b c a e => pure (.sigma b c (← go a) (← go e))
-      | .pack s x y => pure (.pack (← go s) (← go x) (← go y))
-      | .split x m e => pure (.split (← go x) (← go m) (← go e))
-      | .fam i xs => pure (.fam i (← xs.mapM go))
-      | .intro i j xs => pure (.intro i j (← xs.mapM go))
-      | .elim i p m bs x => pure (.elim i p (← go m) (← bs.mapM go) (← go x))
-      | _ => pure t
-    if let some v := step u then go v else return u
-
 end UK2

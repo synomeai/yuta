@@ -14,7 +14,7 @@ theorem computed {t} (sn : SN t) : ∃ n, computeAt n t = .ok (nf t sn) := by
   have e := h n (Nat.le_refl _)
   exact ⟨n,by rw [nf,Direct.agrees sn e]; exact e⟩
 
-theorem agrees {t u n} (sn : SN t) (e : norm n t = .ok u) : nf t sn = u := by
+theorem agrees {t u n} (sn : SN t) (e : computeAt n t = .ok u) : nf t sn = u := by
   obtain ⟨_,p⟩ := computed sn
   exact Compute.agrees p e
 

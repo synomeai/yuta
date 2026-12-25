@@ -2,12 +2,12 @@
 
 [同名の M1-N7](m1-preservation.md) は部品の契約と保存性の研究。本稿では正規化の六つの仮説を扱う。2026-12-26 の作業ツリーでの結果。
 
-**M1.Total の型推論、変換、環境監査、要求判定に必要な正規化を、内部燃料と再試行のない一つの実装に切り替えた。** 旧評価器は互換性と停止性の証明、および未移行の経路に残る。Surface の全入力と消去後の実行まで同じ全域関数にする主張には反例がある。
+**M1.Total の型推論、変換、環境監査、要求判定に必要な正規化を、内部燃料と再試行のない一つの実装に切り替えた。** 旧 UK2.norm は削除した。深さ制限付きの computeAt は同じ評価規則を使う。Surface の全入力と消去後の実行まで同じ全域関数にする主張には反例がある。
 
 | 仮説 | 判定 | 根拠 |
 |---|---|---|
 | a　判定器と独立に正規形を定義 | 成立 | Normalizes、uniqueNF、Raw.stableLoop、LayerTests |
-| b　旧 norm に依存する主要定理を移行 | M1 の主要経路で成立 | reaches、resolvedNormal、expandedNormal、canonicalResult、noEmpty。旧 UK3 の norm の実行を明記した定理は残す |
+| b　旧 norm に依存する主要定理を移行 | M1 の主要経路で成立 | reaches、resolvedNormal、expandedNormal、canonicalResult、noEmpty。UK3 の定理も到達性または computeAt に移行した |
 | c　内部燃料と再試行のない正規化 | SN が与えられた項で成立 | Direct.ready、wf、solve、agrees、nfSpec。実行時の評価・分岐・再構成に深さ予算がない |
 | d　Surface と共有 | 検証済み環境で成立。全生項への無条件の拡張は反証 | normalizeTyped_iff、normalizeIn_iff、Raw.noRaw。現行 CLI 本体は未移行 |
 | e　正規化器の交換 | 同一の宣言的契約のもとで成立 | interchangeable、replacementPreserves、replaceComparison。時間、メモリ、上限付きの失敗結果までは含まない |
@@ -25,11 +25,11 @@
 
 | 構成 | 役割 |
 |---|---|
-| old、test、unfoldOld | 証明用の参照。旧実装の深さ n+1 の一段は、body 内の要求を深さ n で解いたものと一致 |
+| old、test、unfoldOld | 証明用の参照。深さ制限付き経路の深さ n+1 の一段は、body 内の要求を深さ n で解いたものと一致 |
 | Child、accessible | 親が成功する各深さについて、子が一段小さい深さで成功する関係。ある深さで成功すればその関係で Acc が得られる |
 | ready | SN.below と Compute.ends から得られる成功の存在を、根の Acc に移す。成功する具体的な深さを実行時に求めない |
 | walk、solve | 実際に選ばれた子だけを整礎再帰で処理する。継続に使う子の答えが任意の成功した旧計算と一致するため、後続の呼び出しの下降も正当化できる |
-| Direct.agrees、Total.agrees | 同じ入力について computeAt または norm が成功した全ての深さで、新しい結果との一致を保証 |
+| Direct.agrees、Total.agrees | 同じ入力について computeAt が成功した全ての深さで、新しい結果との一致を保証 |
 
 旧版は 1、3、7、… と上限を増やして先頭から実行し直した。新しい [nf](../research/M1/Normalize.lean) にはこのループがない。seek、nfFrom、computedFrom、seedIndependent は廃止した。M1.Total.nf の呼び出し方は維持した。証明の中では旧計算の成功を定量化しているため、理論の構築から深さという概念まで削除したとは言えない。呼び出しのたびに異なる証明を実行したり、証明から数値を取り出したりする処理はない。
 
@@ -64,7 +64,7 @@ lake build Surface.Versions research.M1.NormalContract
 lake env lean -DwarningAsError=true --run Tests/SurfaceAuditProbe.lean
 ```
 
-- [DirectTests](../research/M1/DirectTests.lean) は五つのモード・二つの呼出しモード・32 入力から受理された β 192 件、再帰除去 80 件、添字付き Vec、大域名、開いた除去と組分解、束縛下、計算される組の型を比較した。期待値、computeAt 1024、norm 1024 と一致し、試験対象で再正規化しても同じ結果になった。1024 は旧実装との比較用にだけ指定した。
+- [DirectTests](../research/M1/DirectTests.lean) は五つのモード・二つの呼出しモード・32 入力から受理された β 192 件、再帰除去 80 件、添字付き Vec、大域名、開いた除去と組分解、束縛下、計算される組の型を比較した。期待値、computeAt 1024 と一致し、試験対象で再正規化しても同じ結果になった。1024 は深さ制限付き経路との比較用にだけ指定した。
 - [生成 C の検査](../Tests/m1_audit_paths.py) は旧 accept から旧監査を検出する対照を残し、nf、normalizeIn、normalizeTyped、audit、accepts、addFamily、addGlobal、checkIn から Direct.solve の展開先を検出し、旧評価器・再試行への参照を調べる。間接呼び出しまで網羅する証明ではない。
 - [Surface の試験](../Tests/SurfaceAuditProbe.lean) は Format の二実装、Count、Queue の二実装で引数型と呼び出し結果を両経路で照合する。入力を読む処理、原文照合、比較用の旧計算と CLI 実行、機械、payload には依然として上限がある。本番の Surface.normal、探索、旧 UK2 の入口は変更していない。
 - 停止証明は物理メモリ、スタック、実行時間の上限を与えない。Plan と継続の割り当てを含む性能は別途比較が必要。

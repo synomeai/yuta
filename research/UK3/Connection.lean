@@ -36,9 +36,9 @@ theorem canonicalTarget {d key ix t} (v : Canonical d key ix t) :
   exact h
 
 theorem canonicalOrigin {d key ix t} (v : Canonical d key ix t) :
-    norm v.result.fuel (expanded d t) = .ok (.intro key v.tag.val v.args) := by
+    Star (expanded d t) (.intro key v.tag.val v.args) := by
   rw [← v.form]
-  exact v.result.computed
+  exact v.result.reached
 
 #print axioms declaredBranch
 #print axioms canonicalOrigin

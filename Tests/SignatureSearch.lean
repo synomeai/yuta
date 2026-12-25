@@ -45,7 +45,7 @@ def families (sb : List Field := [.stored ⟨lin,fam "S" []⟩]) (holes := true)
   let d ← if holes then declareData d "D" ⟨[],[]⟩ else pure d
   declare d "SB" ⟨[],[⟨sb,[]⟩]⟩
 
-def nm (t : Expr) : G Expr := match norm 48 t with | .ok t => pure t | _ => failure
+def nm (t : Expr) : G Expr := match computeAt 48 t with | .ok t => pure t | _ => failure
 
 def entryTypes (d : Env) (g : Ctx) : List (Expr × Expr) :=
   g.zipIdx.map (fun (b,i) => (.var i,lift (i+1) b.ty)) ++ d.globals.map fun e => (.global e.name,e.binding.ty)
@@ -343,7 +343,7 @@ def attempt (kind : Kind) (mu : Mutation) (count : Stats → Stats) : G (Stats �
     let ends := fun (f : Mode → D) => push fun j => ((frame[j]?).map fun b => f b.mode).getD 0
     let safe := fitsAll (resources e h) (ends Mode.low) && fitsAll (resources e h) (ends Mode.weight)
     let touched := t' != t
-    let unstuck := match norm 48 t,norm 48 t' with | .ok a,.ok b => move a != b | _,_ => false
+    let unstuck := match computeAt 48 t,computeAt 48 t' with | .ok a,.ok b => move a != b | _,_ => false
     let acc := fun s : Stats => {s with
       generated := s.generated+1, accepted := s.accepted+1, morphism := s.morphism+1
       touched := s.touched + if touched then 1 else 0, unstuck := s.unstuck + if unstuck then 1 else 0}
@@ -431,7 +431,7 @@ def released : E Bool := do
   UK2.same p.ty (pi .many lin N N)
   let θ : SigMap := {glob := fun _ => body}
   UK2.same (θ.act r.ty) (θ.act (ty f))
-  return (norm 96 (θ.act r.ty)).toOption.isNone
+  return (computeAt 96 (θ.act r.ty)).toOption.isNone
 
 /-- A reusable hole filled with a single-use resource. -/
 def linearFiller : E Bool := do

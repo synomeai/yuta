@@ -38,7 +38,7 @@ def reductions : E Unit := do
   let ty := sigma lin lin N fnTy
   let bad := pack ty t x
   let req : Request := ⟨[⟨lin,fnTy⟩],ty⟩
-  req.check d (← norm 96 bad)
+  req.check d (← computeAt 96 bad)
   reject (req.reduce d bad 96) "binder usage"
   reject (req.cut d ⟨shared,fnTy⟩ (pack ty z (.var 1)) x) "binder usage"
 

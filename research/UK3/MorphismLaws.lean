@@ -177,7 +177,7 @@ theorem Filled.fill {A : String → Bool} {es : List Entry} {vs : List Uses} (w 
 
 /-! Normal forms are not preserved -/
 
-theorem stuckOpens : ∃ (θ : SigMap) (t : Expr), θ.Closed ∧ (∃ u, norm 9 t = .ok u ∧ u = t) ∧
+theorem stuckOpens : ∃ (θ : SigMap) (t : Expr), θ.Closed ∧ (∃ u, computeAt 9 t = .ok u ∧ u = t) ∧
     step (θ.act t) ≠ none := by
   refine ⟨{glob := fun _ => .lam .many .index (.univ 0) (.var 0)},.app (.global "f") (.univ 0),?_,?_,?_⟩
   · intro _ _; simp [up]

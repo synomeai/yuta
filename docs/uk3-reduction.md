@@ -25,9 +25,9 @@ $$
 
 ## 3　型変換と合流性
 
-[Parallel.lean](../research/UK3/Parallel.lean) では β、依存対の分解、ι を並行簡約 Par として定義した。経路による再帰引数の挿入を含めて置換との整合性を証明し、一段のダイヤモンド性から有限列の合流性を得た。[Meaning.lean](../research/UK3/Meaning.lean) の `normStar` は正規化に成功した計算を Star に移す。View と Converts に共通の簡約先を持つ場合を加え、全規則がこの関係を保つことを証明した。これは宣言的な変換の拡張であり、実行時の型比較手順は変わらない。
+[Parallel.lean](../research/UK3/Parallel.lean) では β、依存対の分解、ι を並行簡約 Par として定義した。経路による再帰引数の挿入を含めて置換との整合性を証明し、一段のダイヤモンド性から有限列の合流性を得た。[Compute.lean](../research/UK3/Compute.lean) の `Compute.star` は正規化に成功した計算を Star に移す。View と Converts に共通の簡約先を持つ場合を加え、全規則がこの関係を保つことを証明した。これは宣言的な変換の拡張であり、実行時の型比較手順は変わらない。
 
-[Unique.lean](../research/UK3/Unique.lean) で normal 判定に通った項が並行簡約で変わらないことを証明した。`uniqueReplay` は異なる計算予算でも成功した再生結果が一致すると示す。停止性、変換判定の完全性、すべての型の意味論的モデルまでは含まない。
+[Normalization.lean](../research/UK2/Normalization.lean) で normal 判定に通った項が並行簡約で変わらないことを証明した。`uniqueReplay` は異なる計算予算でも成功した再生結果が一致すると示す。停止性、変換判定の完全性、すべての型の意味論的モデルまでは含まない。
 
 ## 4　大域定義の展開
 
@@ -42,17 +42,16 @@ $$
 
 ## 5　早期消去と観測
 
-[Observation.lean](../research/UK3/Observation.lean) の `earlyEq` は、任意の項 t、評価予算 n、投影予算 k について以下を示す。
+[Observation.lean](../research/UK3/Observation.lean) の `earlyEq` は、強正規化する項 t が正規形 u に到達するなら、ある深さ b 以降で、任意の投影予算 k について以下が成り立つと示す。
 
 $$
-\operatorname{norm}_n(t)=\mathrm{ok}(u)
-\implies
+\forall n \ge b,\ \forall k,\quad
 \operatorname{early}_{d,n,k}(t)=\operatorname{payload}_{d,k}(u).
 $$
 
 early は先頭簡約を進め、構築子と依存対では実行時に残る欄だけを再帰的に観測する。対の型の判定と、先頭で進めない一般の部分項では通常の正規化器を使う。観測は一次データの族、タグ、欄の順序と対の構造に限る。VM コード全体の消去、実行時間、割当量の同値は扱わない。消去する欄にも入力時の検査と線形性の義務がある。
 
-`observed` が公開の観測手順と接続する。`Delta.observationCoherent` は共通の簡約先を持つ二項について、両方の評価が成功し投影予算が同じなら、評価予算が違っても早期観測が一致すると示す。
+`observed` が公開の観測手順と接続する。`Delta.observationCoherent` は共通の簡約先を持つ二項について、両方の評価が成功し投影予算が同じなら、正規形の投影が一致する。十分な深さでの早期観測の一致は replayEq と組み合わせて得ると示す。
 
 逆向きには反例がある。両欄が添字の依存対の内部に恒等関数の二重適用を置く。予算 3 では通常の正規化が枯渇しても早期観測は空の対を返す。予算 8 の通常観測は同じ対を返す。型検査成功を含めて hiddenExample で固定した。
 

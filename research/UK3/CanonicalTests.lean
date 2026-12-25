@@ -29,11 +29,11 @@ def accepted : UK2.E Bool := do
 
 #guard accepted.toOption == some true
 
--- Expansion cannot be dropped: a definition is stuck for 'norm' and is not
+-- Expansion cannot be dropped: a definition is stuck for 'computeAt' and is not
 -- a constructor, although it is a closed term of type N.
-example : norm 5 (global "c") = .ok (global "c") := rfl
+example : computeAt 5 (global "c") = .ok (global "c") := rfl
 example : normal (global "c") = false := by simp [normal]
-#guard (do return (← norm 5 (expanded (← table) (global "c"))) == zero : UK2.E Bool).toOption == some true
+#guard (do return (← computeAt 5 (expanded (← table) (global "c"))) == zero : UK2.E Bool).toOption == some true
 
 example : ¬ Join zero one := fun h =>
   absurd (h.unique (by simp [zero,normal]) (by simp [zero,one,normal])) (by simp [zero,one])

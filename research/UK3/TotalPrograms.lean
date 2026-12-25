@@ -8,7 +8,7 @@ open UK2
 -- A terminating syntactic test, independent of compiler success. Its fuel
 -- bounds traversal depth, not execution. Unlike gen, this traverses every
 -- argument, including indices and erased fields, and retained annotations.
--- The normalizer immediately contracts direct calls and pair elimination,
+-- The reduction witness may contract direct calls and pair elimination,
 -- so annotations discarded at those steps impose no condition.
 def direct : Nat → Expr → Bool
   | 0,_ => false
@@ -89,17 +89,18 @@ theorem directRun {n t} (ok : direct n t = true) {s : Sub} (h : ∀ i, Total (s 
 theorem directTotal {n t} (ok : direct n t = true) : Total t := by
   simpa only [idRun,id_eq] using directRun ok (s := Expr.var) Total.var
 
--- No assumption about the successful completion of observe, norm, or
+-- No assumption about the successful completion of observe, computeAt, or
 -- replay. The source check inside compile pays all erased obligations.
 theorem dynamicTotal {d a t m b n} (ok : Dynamic.compile d a t m = .ok b)
     (source : direct n (expanded d t) = true) :
     ∃ u bound, normal u = true ∧
       Judges {d with globals := []} [] u (expanded d a) ∧
-      (∀ k ≥ bound, norm k (expanded d t) = .ok u) ∧
+      (∀ k ≥ bound, computeAt k (expanded d t) = .ok u) ∧
       (∀ k v, UK25.payload d k u = .ok v → Dynamic.execute b k = .ok v) := by
-  obtain ⟨u,bound,stable,done⟩ := directTotal source
+  obtain ⟨u,bound,stable,done⟩ := (directTotal source).expandedComputes (Dynamic.checked ok)
   have eq := done bound (Nat.le_refl _)
   refine ⟨u,bound,stable,Delta.expandedNorm (Dynamic.checked ok) eq,done,?_⟩
+  have sn := (checkedStrong (Dynamic.checked ok)).2
   intro k v view
   unfold Dynamic.compile at ok
   rw [bindOK] at ok
@@ -107,7 +108,8 @@ theorem dynamicTotal {d a t m b n} (ok : Dynamic.compile d a t m = .ok b)
   have base : Dynamic.Frame d [] (plug []) [] := by intro i e; simp at e
   obtain ⟨x,e,_,r⟩ := Dynamic.safe base m gen b.depth (Nat.le_refl _)
   rw [runPlug,runEmpty,id_eq] at r
-  have l := r ((Observation.earlyEq eq d k).trans view)
+  obtain ⟨i,p⟩ := Observation.earlyEq sn (Compute.star eq) stable d
+  have l := r ((p i (Nat.le_refl _) k).trans view)
   exact bindOK.mpr ⟨_,e,by rw [l]; rfl⟩
 
 #print axioms directRun
@@ -127,13 +129,15 @@ private def omitted : Expr :=
 
 theorem genInsufficient : ¬ (∀ {d m t}, (Dynamic.gen d m [] t).isOk = true → Total t) := by
   intro h
-  obtain ⟨u,b,_,e⟩ := h (d := {}) (m := 2) (t := omitted) (by rfl)
-  have ok := e (b+1) (by omega)
-  rw [norm.eq_def] at ok
-  simp only [omitted,step,bindOK] at ok
-  obtain ⟨_,_,_,x,_⟩ := ok
-  rw [Negative.timesOut] at x
-  contradiction
+  obtain ⟨u,n,e⟩ := h (d := {}) (m := 2) (t := omitted) (by rfl)
+  have shape : ∀ {t v}, Star t v → ∀ {s x y}, t = Expr.pack s x y → ∃ a b c, v = Expr.pack a b c := by
+    intro t v p
+    induction p with
+    | refl => intro s x y eq; exact ⟨_,_,_,eq⟩
+    | cons r _ ih => rintro s x y rfl; cases r; exact ih rfl
+  obtain ⟨a,b,c,rfl⟩ := shape e rfl
+  simp only [normal,Bool.and_eq_true] at n
+  exact Negative.noNormal e.reds.packParts.2.1.star n.1.2
 
 -- An open annotation under the second component, a call, and a split.
 #guard direct 8 (.app (.lam .once lin (.univ 1)

@@ -434,7 +434,7 @@ theorem Trusted.unfold {free es} (base : ({e with globals := []} : Env).audit tr
 once its definitions are unfolded. -/
 theorem Good.canonical {free} {s : Weaving} (g : Good free s) {t a} (j : Judges s.env [] t a) :
     ∃ τ : SigMap, Morphism s.env {s.env with globals := []} (fun _ => false) τ ∧
-      ∃ b u, Canonical.Value {s.env with globals := []} (τ.act a) u ∧ ∀ n ≥ b, norm n (τ.act t) = .ok u := by
+      ∃ b u, Canonical.Value {s.env with globals := []} (τ.act a) u ∧ ∀ n ≥ b, computeAt n (τ.act t) = .ok u := by
   obtain ⟨_,m,_⟩ := g.trusted.unfold g.base g.closed
   exact ⟨_,m,Morphism.canonical (e := {s.env with globals := []}) g.base m j (avoidsNone _)⟩
 

@@ -315,3 +315,8 @@ theorem ends {t} (sn : SN t) : Ends fun n => computeAt n t := by
 
 #print axioms ends
 end UK3.Compute
+
+theorem UK3.SN.halts {t} (h : UK3.SN t) : UK3.Halts t := by
+  obtain ⟨n,u,e⟩ := UK3.Compute.ends h
+  exact ⟨n,u,e n (Nat.le_refl _)⟩
+#print axioms UK3.SN.halts

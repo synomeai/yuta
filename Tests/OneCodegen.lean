@@ -35,7 +35,7 @@ private def compare (w : World) (key : String) (inputs : List String) : Err Unit
     source := .app source x
     frame := some (← UK25.payload w.env 256 x) :: frame
   let code ← UK4.gen world.env 512 (frame.map Option.isSome) (straighten body)
-  let answer ← UK25.payload world.env 256 (← norm 512 source)
+  let answer ← UK25.payload world.env 256 (← computeAt 512 source)
   unless (← UK4.eval 2048 frame code) == answer do throw "UK4 disagrees"
   unless (← Machine.view world.env (← Machine.load world.env source)) == answer do
     throw "the machine disagrees"

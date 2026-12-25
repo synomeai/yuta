@@ -234,14 +234,15 @@ theorem Morphism.canonical {A : String → Bool} {θ : SigMap} (ok : e.audit tru
     (w : Morphism d {e with globals := []} A θ) {t a} (j : Judges d [] t a)
     (av : avoids A t = true) :
     ∃ b u, Canonical.Value {e with globals := []} (θ.act a) u ∧
-      ∀ n ≥ b, norm n (θ.act t) = .ok u := by
+      ∀ n ≥ b, computeAt n (θ.act t) = .ok u := by
   have sc : Env.scoped {e with globals := []} = true := by
     simpa only [Env.scoped,List.all_nil,Bool.true_and] using (Bool.and_eq_true _ _ |>.mp (Env.auditScoped ok)).2
   have k := w.typed (signature sc) j av
-  obtain ⟨b,u,p⟩ := (strongNormalization ok .nil k).halts
-  have r := multiType sc k (normStar p)
+  obtain ⟨b,u,all⟩ := Compute.ends (strongNormalization ok .nil k)
+  have p := all b (Nat.le_refl _)
+  have r := multiType sc k (Compute.star p)
   have n : normal u = true := completeForm p (Delta.noGlobals r rfl)
-  exact ⟨b,u,Canonical.value r n,fun _ le => normMonotone p le⟩
+  exact ⟨b,u,Canonical.value r n,all⟩
 
 #print axioms unfolding
 #print axioms expandedUse

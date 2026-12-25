@@ -110,9 +110,9 @@ theorem checkedStrong {q : Request} {d t} (h : q.check d t = .ok ()) :
   exact ⟨s.reflect _ (Red.expand (Delta.checkedClosed h)),s⟩
 
 theorem checkedHalts {q : Request} {d t} (h : q.check d t = .ok ()) :
-    ∃ b u, normal u = true ∧ ∀ n ≥ b, norm n (expanded d t) = .ok u := by
-  obtain ⟨b,u,p⟩ := (checkedStrong h).2.halts
-  exact ⟨b,u,checkedNormal h p,fun _ le => normMonotone p le⟩
+    ∃ b u, normal u = true ∧ ∀ n ≥ b, computeAt n (expanded d t) = .ok u := by
+  obtain ⟨b,u,p⟩ := Compute.ends (checkedStrong h).2
+  exact ⟨b,u,checkedNormal h (p b (Nat.le_refl _)),p⟩
 
 -- The checker compares types with `computeAt`. It answers on every accepted
 -- term, open or closed, once its bound is large enough.
@@ -125,7 +125,7 @@ theorem checkedComputes {q : Request} {d t} (h : q.check d t = .ok ()) :
 -- Every closed accepted term computes to a value of the shape of its type.
 theorem canonicity {q : Request} {d t} (closed : q.ctx = []) (h : q.check d t = .ok ()) :
     ∃ b u, Canonical.Value {d with globals := []} (expanded d q.expected) u ∧
-      ∀ n ≥ b, norm n (expanded d t) = .ok u := by
+      ∀ n ≥ b, computeAt n (expanded d t) = .ok u := by
   obtain ⟨b,u,_,p⟩ := checkedHalts h
   exact ⟨b,u,Canonical.checkedValue closed h (p b (Nat.le_refl _)),p⟩
 

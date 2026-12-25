@@ -43,7 +43,7 @@ def inType := pi .once lin first first
 #guard (compute first).toOption == some B
 
 -- The normalizer agrees on the accepted self application.
-#guard (norm 20 (selfUse 3)).toOption == some (idAt 3)
+#guard (computeAt 20 (selfUse 3)).toOption == some (idAt 3)
 
 -- Attacks on elimination into universes.  U is a unit, E is empty, R is a
 -- resource (not data), and Is b has one constructor, at the first Boolean.

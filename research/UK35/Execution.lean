@@ -51,13 +51,11 @@ theorem selectFailure (s : Solution d ⟨[],p.expected⟩) (same : s.val = p.ter
     cases h
     simp [other]
 
--- Store the equation connecting the actual replay and the actual projected
--- value. No assumption that normalisation or data projection always succeeds.
+-- The projection depth is separate from the mathematical normal form.
 structure Report (d : Env) (p : Part) (m n : Nat) where
   input : Request.check ⟨[],p.expected⟩ d p.term = .ok ()
   backend : Backend d p m
   replayed : Replay d p.expected p.term
-  replayEq : replay d p.expected p.term n = .ok replayed
   value : UK25.View
   projected : UK25.payload d n replayed.term = .ok value
 
@@ -65,12 +63,12 @@ def run (x : Checked d [] p) (budget : InBudget (resources d []) x.demand) (m n 
     Except Failure (Report d p m n) := do
   let s := x.close budget
   let b ← select (p := p) s rfl m
-  match h : replay d p.expected p.term n with
+  match replay d p.expected p.term n with
   | .error msg => throw (replayFailure msg)
   | .ok r =>
     match v : UK25.payload d n r.term with
     | .error msg => throw (projectionFailure msg)
-    | .ok w => return ⟨s.property,b,r,h,w,v⟩
+    | .ok w => return ⟨s.property,b,r,w,v⟩
 
 def Report.dynamic (r : Report d p m n) : Bool :=
   match r.backend with
@@ -81,32 +79,18 @@ def Report.execute (r : Report d p m n) : E UK25.View :=
   match r.backend with
   | .dynamic a => Dynamic.execute a.block n
   | .data _ => do
-    let b ← Machine.lower d n n (expanded d p.term)
+    let b ← Machine.residual d n r.replayed.term
     Machine.run b n b.depth
-
-theorem Report.observed (r : Report d p m n) :
-    UK25.observe d p.expected p.term n = .ok r.value := by
-  unfold UK25.observe
-  rw [bindOK]
-  refine ⟨⟨r.replayed,rfl,r.input⟩,?_,r.projected⟩
-  unfold evaluate
-  split
-  · split
-    · rename_i h
-      rw [r.input] at h
-      contradiction
-    · exact bindOK.mpr ⟨_,r.replayEq,rfl⟩
-  · contradiction
 
 theorem Report.correct (r : Report d p m n) : r.execute = .ok r.value := by
   unfold execute
   split
   · rename_i a _
-    exact a.observe r.observed
-  · have h := Machine.observation r.observed
-    unfold Machine.execute Machine.compile at h
-    rw [r.input] at h
-    exact h
+    obtain ⟨_,e,h⟩ := UK3.Execution.dynamicResult a.generated (checkedStrong r.input).2
+      r.replayed.reached r.replayed.stable r.projected (Nat.le_refl _)
+    exact bindOK.mpr ⟨_,e,by rw [h n (Nat.le_refl _)]; rfl⟩
+  · obtain ⟨b,l,h⟩ := Machine.residualSim d n r.projected
+    exact bindOK.mpr ⟨b,l,bindOK.mpr ⟨_,b.execute [] (Nat.le_refl _),by rw [h]; rfl⟩⟩
 
 -- A ground computation law records the full normal form, including erased
 -- indices, rather than a potentially ambiguous projection.
@@ -122,14 +106,13 @@ def Report.prove (r : Report d p m n) (rhs : Expr) : Except Failure (Law d p rhs
 variable {rhs : Expr}
 
 theorem Law.holds (l : Law d p rhs) :
-    norm l.evidence.fuel (expanded d p.term) = .ok rhs := by
-  exact l.evidence.computed.trans (congrArg Except.ok l.conclusion)
+    Star (expanded d p.term) rhs ∧ normal rhs = true := by
+  rw [← l.conclusion]
+  exact ⟨l.evidence.reached,l.evidence.stable⟩
 
--- A successful run implements the equation even when the original law
--- witness used another normalisation bound.
 theorem Law.vm (l : Law d p rhs) (r : Report d p m n) :
     r.execute = UK25.payload d n rhs := by
-  have same := normUnique r.replayed.computed l.holds
+  have same := (confluence r.replayed.reached l.holds.1).unique r.replayed.stable l.holds.2
   exact r.correct.trans (r.projected.symm.trans (congrArg (UK25.payload d n) same))
 
 -- Transport requires a freshly audited interface and matching dependencies of

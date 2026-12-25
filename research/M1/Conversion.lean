@@ -40,24 +40,6 @@ theorem interchangeable (a b : Normalizer) : a = b := by
   funext t sn
   exact Subtype.ext (normalUnique (a t sn).property (b t sn).property)
 
-theorem resolvedNormal {t} (f : settled t = true) (cl : ∀ ds, expand ds t = t) :
-    normal t = true := by
-  induction t using Expr.rec
-    (motive_2 := fun xs => (xs.map settled).all id = true →
-      (∀ ds, xs.map (expand ds) = xs) → (xs.map normal).all id = true) with
-  | global k => have := cl [(k,.univ 0)]; simp [expand] at this
-  | nil => rfl
-  | var | univ => simp [normal]
-  | cons =>
-    simp only [List.map_cons,List.cons.injEq,forall_and,List.all_cons,id_eq,
-      Bool.and_eq_true] at *
-    grind
-  | _ =>
-    simp only [settled,normal,Bool.and_eq_true,expand,Expr.pi.injEq,Expr.lam.injEq,
-      Expr.sigma.injEq,Expr.app.injEq,Expr.pack.injEq,Expr.split.injEq,Expr.fam.injEq,
-      Expr.intro.injEq,Expr.elim.injEq,forall_and,true_and] at *
-    grind
-
 def same (a b : Expr) (x : SN a) (y : SN b) : Bool := nf a x == nf b y
 
 theorem exactJoin {a b} (x : SN a) (y : SN b) :

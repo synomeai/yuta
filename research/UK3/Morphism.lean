@@ -90,9 +90,9 @@ theorem star (cl : θ.Closed) {t u} (p : Star t u) : Star (θ.act t) (θ.act u) 
 theorem join (cl : θ.Closed) {t u} (p : Join t u) : Join (θ.act t) (θ.act u) := p.map _ (par cl)
 
 /-- Normalizing before or after the action gives convertible results. -/
-theorem normalize (cl : θ.Closed) {n m t u v} (a : norm n t = .ok u)
-    (b : norm m (θ.act t) = .ok v) : Join (θ.act u) v :=
-  confluence (star cl (normStar a)) (normStar b)
+theorem normalize (cl : θ.Closed) {n m t u v} (a : computeAt n t = .ok u)
+    (b : computeAt m (θ.act t) = .ok v) : Join (θ.act u) v :=
+  confluence (star cl (Compute.star a)) (Compute.star b)
 
 /-! Declarations -/
 

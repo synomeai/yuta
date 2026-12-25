@@ -499,10 +499,10 @@ theorem multiSafety {q : Request} {d t t'} (ok : q.check d t = .ok ()) (p : Star
     (Usage.upperBudget budget)
   exact ⟨v,original,use,bound,bound.budget budget⟩
 
-theorem normSafety {q : Request} {d t t' n} (ok : q.check d t = .ok ()) (p : norm n t = .ok t') :
+theorem normSafety {q : Request} {d t t' n} (ok : q.check d t = .ok ()) (p : computeAt n t = .ok t') :
     Judges d q.ctx t' q.expected ∧ ∃ before after,
       q.measure d t true = .ok before ∧ Spends d q.ctx t' after ∧ Within after before ∧
-      InBudget (resources d q.ctx) after := multiSafety ok (normStar p)
+      InBudget (resources d q.ctx) after := multiSafety ok (Compute.star p)
 
 #print axioms multiSafety
 #print axioms normSafety

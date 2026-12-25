@@ -195,7 +195,7 @@ theorem expandedConversion {q : Request} {d t a b}
 
 theorem commuting {d q t u} (r : Result d q t) (p : Star t u) :
     Join (expanded d u) r.term :=
-  confluence (expandedSteps r.input p) (normStar r.computed)
+  confluence (expandedSteps r.input p) r.reached
 
 #print axioms checkedClosed
 #print axioms expandedConversion

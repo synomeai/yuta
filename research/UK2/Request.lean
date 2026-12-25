@@ -4,7 +4,7 @@ namespace UK2
 
 structure Reduction (d : Env) (q : Request) (source : Expr) where
   term : Expr
-  computed : step source = some term ∨ ∃ n, norm n source = .ok term
+  computed : step source = some term ∨ ∃ n, computeAt n source = .ok term
   before : Budgeted (resources d q.ctx)
   after : Budgeted (resources d q.ctx)
   original : checkBatch d q.ctx [⟨q.expected,source⟩] = .ok before
@@ -19,13 +19,13 @@ def Request.reduction (q : Request) (d : Env) (t : Expr) (fuel : Nat) (single :=
   match src : checkBatch d q.ctx [⟨q.expected,t⟩] with
   | .error e => throw e
   | .ok pre =>
-    let value ← (show E {u // step t = some u ∨ ∃ n, norm n t = .ok u} from do
+    let value ← (show E {u // step t = some u ∨ ∃ n, computeAt n t = .ok u} from do
       if single then
         match h : step t with
         | none => throw "no head reduction"
         | some v => return ⟨v,Or.inl h⟩
       else
-        match h : norm fuel t with
+        match h : computeAt fuel t with
         | .error e => throw e
         | .ok v => return ⟨v,Or.inr ⟨fuel,h⟩⟩)
     let u := value.val

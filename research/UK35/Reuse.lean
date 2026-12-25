@@ -110,9 +110,9 @@ def reuseReplay (x : Replay d a t) (i : SameInterface d e)
     (deps : current d e t = true) (goal : current d e a = true) : Replay e a t := by
   have env : {d with globals := []} = {e with globals := []} := by
     simp only [i.families,i.data]
-  refine ⟨x.fuel,x.term,?_,?_,?_,x.stable⟩
+  refine ⟨⟨x.term,?_,x.stable⟩,?_,?_⟩
+  · rw [← currentSound deps]; exact x.reached
   · rw [← env,← currentSound deps,← currentSound goal]; exact x.original
-  · rw [← currentSound deps]; exact x.computed
   · rw [← env,← currentSound goal]; exact x.checked
 
 #print axioms currentSound
@@ -167,11 +167,11 @@ open UK2 UK3
 -- The evaluator budgets may differ. Keep the observation depth fixed.
 theorem preservedView {d e a t} (i : SameInterface d e)
     (deps : current d e t = true) (l : Replay d a t) (r : Replay e a t) (k : Nat) :
-    Observation.early d l.fuel k (expanded d t) =
-      Observation.early e r.fuel k (expanded e t) := by
-  have h := l.computed
-  rw [currentSound deps] at h
-  rw [Observation.replayEq l,Observation.replayEq r,sameProjection i.families,normUnique h r.computed]
+    UK25.payload d k l.term = UK25.payload e k r.term := by
+  have h : Star (expanded e t) l.term := by
+    rw [← currentSound deps]
+    exact l.reached
+  rw [sameProjection i.families,(confluence h r.reached).unique l.stable r.stable]
 
 #print axioms preservedView
 end UK35

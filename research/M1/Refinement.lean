@@ -426,7 +426,7 @@ open UK4 UK4.Agreement
 variable {p : UK35.Project}
 
 def source (a : Program p) : Policy Unit UK2.Expr UK25.View := fun _ x v _ =>
-  ∃ n u, UK2.norm n (UK2.expanded p.env (a.source x)) = .ok u ∧ UK25.payload p.env n u = .ok v
+  ∃ n u, UK2.computeAt n (UK2.expanded p.env (a.source x)) = .ok u ∧ UK25.payload p.env n u = .ok v
 def target (a : Program p) : Policy Unit UK2.Expr UK25.View := fun _ x v _ =>
   ∃ n, a.execute x n = .ok v
 def admitted (a : Program p) := on fun x : UK2.Expr => ∃ i, Admitted a x i
@@ -435,7 +435,7 @@ theorem compiler (a : Program p) :
     Sim (source a) (target a) (admitted a) Eq Eq ∧
     Sim (target a) (source a) (admitted a) Eq Eq ∧
     ∀ x i, Admitted a x i → ∃ v N, ∀ n ≥ N,
-      (UK2.norm n (UK2.expanded p.env (a.source x))).bind (UK25.payload p.env n) = .ok v ∧
+      (UK2.computeAt n (UK2.expanded p.env (a.source x))).bind (UK25.payload p.env n) = .ok v ∧
       a.execute x n = .ok v := by
   refine ⟨?_,?_,?_⟩
   · rintro _ _ rfl x _ ⟨rfl,i,h⟩ v _ ⟨n,u,k,j⟩
