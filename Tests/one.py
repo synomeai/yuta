@@ -404,4 +404,13 @@ rejects(ring[:2], "nothing fills Circular.history")
 rejects(ring[:2], "⊢ observe(init(c)) == Model(None, Nil)")
 rejects(ring[:2], "nothing fills Circular.initial", "init", "One")
 
+# Types that refer to each other: laws proved together, and recursion on a resource.
+pairs = HERE / "Pairs.yuta"
+accepts([pairs], says="checked")
+accepts([pairs], "flip", "Push(Unit, Push(Two(Unit, Unit), None))", "None",
+        says="Push(Two(Unit, Unit), Push(Unit, None))")
+mutant(pairs, "Suc(right(b))", "right(b)", "the two sides differ")
+mutant(pairs, "law apart(a: Value, b: Value, e: Two(a, b) == Unit)", "law apart(a: Value, b: Value, e: Two(a, b) == a)",
+       "absurd needs an equation between two different constructors")
+
 print("one language: passed")

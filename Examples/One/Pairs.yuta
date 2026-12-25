@@ -1,0 +1,49 @@
+// Types that refer to each other, and laws that are proved together.
+Library Pairs {
+  data Nat { Zero; Suc(Nat); }
+  data Value { Unit; Two(Value, Value); Shut(Scope); }
+  data Scope { Empty; Bind(Value, Scope); }
+
+  fn copy(v: Value): Value {
+    match v { Unit => Unit; Two(a, b) => Two(copy(a), copy(b)); Shut(g) => Shut(copies(g)); }
+  }
+  fn copies(g: Scope): Scope { match g { Empty => Empty; Bind(v, r) => Bind(copy(v), copies(r)); } }
+  // The part `v` is a value of another type than `g`, and used as it is.
+  fn read(g: Scope, i: Nat): Value {
+    match g { Empty => Unit; Bind(v, r) => match i { Zero => v; Suc(j) => read(r, j); }; }
+  }
+
+  // Both sides are values of a type that shares its family with another.
+  law copy_same(v: Value): copy(v) == v {
+    match v {
+      Unit => refl;
+      Two(a, b) => rewrite copy_same(a); rewrite copy_same(b); refl;
+      Shut(g) => rewrite copies_same(g); refl;
+    }
+  }
+  law copies_same(g: Scope): copies(g) == g {
+    match g { Empty => refl; Bind(v, r) => rewrite copy_same(v); rewrite copies_same(r); refl; }
+  }
+  law first(a: Value, b: Value, c: Value, d: Value, e: Two(a, b) == Two(c, d)): a == c {
+    let (l, r) = inject(e); l
+  }
+  law apart(a: Value, b: Value, e: Two(a, b) == Unit): a == b { absurd(e) }
+
+  // Each law looks at the parts beside the hypotheses about them.
+  fn left(v: Value): Nat { match v { Unit => Zero; Two(a, b) => Suc(right(b)); Shut(g) => Zero; } }
+  fn right(v: Value): Nat { match v { Unit => Zero; Two(a, b) => Suc(left(b)); Shut(g) => Zero; } }
+  law sides(v: Value): left(copy(v)) == right(v) {
+    match v {
+      Unit => refl;
+      Two(a, b) => rewrite <- turned(b); match copy(b) { Unit => refl; Two(x, y) => refl; Shut(g) => refl; };
+      Shut(g) => refl;
+    }
+  }
+  law turned(v: Value): right(copy(v)) == left(v) {
+    match v { Unit => refl; Two(a, b) => rewrite sides(b); refl; Shut(g) => refl; }
+  }
+
+  // Recursion on a resource, with an argument that changes.
+  type Stack { None; Push(once x: Value, Stack); }
+  fn flip(s: Stack, t: Stack): Stack { match s { None => t; Push(x, r) => flip(r, Push(x, t)); } }
+}

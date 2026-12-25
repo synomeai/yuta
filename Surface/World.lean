@@ -121,7 +121,7 @@ structure World where
   /-- When printing for these modules, types they cannot open stay closed. -/
   readers : Option (List String) := none
   /-- Set when a branch uses a recursive part itself, not only its result. -/
-  needPart : Bool := false
+  firstTry : Bool := false
   deriving Inhabited
 
 abbrev M := StateT World Err
@@ -142,9 +142,20 @@ def anyVar (p : Nat → Bool) (t : Expr) : Bool :=
 
 def uses (i : Nat) : Expr → Bool := anyVar (· == i)
 
+/-- A cheap test that two terms may be equal, before comparing them whole. -/
+def sameHead : Expr → Expr → Bool
+  | .elim i _ _ _ x,.elim j _ _ _ y => i == j && sameHead x y
+  | .intro i j _,.intro k l _ => j == l && i == k
+  | .fam i _,.fam j _ => i == j
+  | .app f _,.app g _ => sameHead f g
+  | .split x _ _,.split y _ _ => sameHead x y
+  | .pi ..,.pi .. | .lam ..,.lam .. | .sigma ..,.sigma .. | .pack ..,.pack .. => true
+  | .var _,.var _ | .global _,.global _ | .univ _,.univ _ => true
+  | _,_ => false
+
 /-- Replace every occurrence of `x`, including under binders. -/
 partial def replace (x y : Expr) (d : Nat) (e : Expr) : Expr :=
-  if e == lift d x then lift d y else
+  if sameHead e x && e == lift d x then lift d y else
   let go := replace x y d
   let under := replace x y (d+1)
   match e with
@@ -292,6 +303,27 @@ structure RecSite where
   result : Expr
   deriving Inhabited
 
+/-- A call that waits for the value of a variable, such as `f(n, _)` with
+unknown `n`, spelled out in full. A law speaks of it as the variable `name`,
+with `proof : name == call`. -/
+structure Waiting where
+  name : Expr
+  call : Expr
+  proof : Expr
+  type : Expr
+  deriving Inhabited
+
+/-- Whether the name still stands for an unknown result. Matching the result
+puts a constructor there. -/
+def Waiting.unknown (w : Waiting) : Bool := w.name matches .var _
+
+/-- How to say things: the name for a call that waits, or the call once its
+variable is known, since it can go on then. -/
+def Waiting.better (w : Waiting) : Option (Bool × Expr × Expr) :=
+  if w.call matches .elim _ _ _ _ (.var _) then some (true,w.call,w.name)
+  else if w.unknown then some (false,w.name,w.call)
+  else none
+
 structure Scope where
   mods : List String
   tps : List (String × TRef) := []
@@ -302,12 +334,27 @@ structure Scope where
   /-- False inside types and index arguments, where nothing is consumed. -/
   live : Bool := true
   law : Bool := false
+  waiting : List Waiting := []
+  /-- The declaration that this belongs to. -/
+  inside : String := ""
   deriving Inhabited
 
 def Scope.mapTerms (s : Scope) (f : Expr → Expr) : Scope :=
   {s with
     vars := s.vars.map fun (x,t) => (x,f t)
-    sites := s.sites.map fun r => {r with part := f r.part, result := f r.result}}
+    sites := s.sites.map fun r => {r with part := f r.part, result := f r.result}
+    waiting := s.waiting.map fun w => ⟨f w.name,f w.call,f w.proof,f w.type⟩}
+
+/-- What to replace in this scope, and by what, with the equation for it.
+Calls that can go on come first. A name may occur in a later call, so the
+others go from the oldest to the newest. -/
+def Scope.sayings (s : Scope) : List (Waiting × Bool × Expr × Expr) :=
+  let all := s.waiting.reverse.filterMap fun w => w.better.map (w,·)
+  all.filter (!·.2.1) ++ all.filter (·.2.1)
+
+/-- Write the waiting calls out again. -/
+def Scope.spell (s : Scope) (t : Expr) : Expr :=
+  s.waiting.foldl (fun t w => if w.unknown then replace w.name w.call 0 t else t) t
 
 /-- Enter binders, newest first, without naming them. -/
 def Scope.enter (s : Scope) (bs : Ctx) (names : List String) : Scope :=
@@ -317,11 +364,15 @@ def Scope.push (s : Scope) (b : Binder) (x : String) : Scope :=
   let t := s.enter [b] [if x == "" || x == "_" then s!"x{s.ctx.length}" else x]
   if x == "" || x == "_" then t else {t with vars := (x,.var 0)::t.vars}
 
-def Scope.still (s : Scope) : Scope := {s with live := false}
+def Scope.still (s : Scope) : Scope := {s with live := false, inside := ""}
+
+/-- Whether a proof is written here, not a type or an index argument, whose
+terms must stay as they compute. -/
+def Scope.proving (s : Scope) : Bool := s.law && s.inside != ""
 
 def pretty (s : Scope) (t : Expr) : M String := do
   let w ← get
-  return w.print s.names (((compute t).toOption).getD t)
+  return w.print s.names (((compute (s.spell t)).toOption).getD t)
 
 /-- Whether a term is still unknown because of a hole in a body. -/
 partial def unsettled (w : World) : Expr → Bool
