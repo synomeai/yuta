@@ -428,7 +428,7 @@ root = "Tests.WeaveSearch"
 # UK-H27. One dependent column of declarations, tried outside the kernel.
 [[lean_lib]]
 name = "Declarations"
-roots = ["research.Declarations.Judgment", "research.Declarations.Usage", "research.Declarations.Closed", "research.Declarations.Column", "Tests.DeclarationCases"]
+roots = ["research.Declarations.Judgment", "research.Declarations.Usage", "research.Declarations.Closed", "research.Declarations.Filling", "research.Declarations.Column", "Tests.DeclarationCases"]
 
 [[lean_exe]]
 name = "declaration-search"

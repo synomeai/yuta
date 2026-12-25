@@ -122,4 +122,38 @@ def node := intro "G" 0 [intro "G" 1 []]
   (intro "ListX" 1 [global "s",intro "ListX" 0 []]))
 -- But the list inside the group and the list over the hidden type stay two types.
 #guard no (judge true [sorts,group,filled,listX true] (fam "ListX" []) (intro "G" 1 [])) "type mismatch"
+-- An index that is a hole is a neutral term. A case stays unless its index is
+-- refuted, and what the case says about the hole is an equation.
+def succ (t : Expr) := intro "N" 1 [t]
+def empty : Declaration := .data "E" true ⟨[],[]⟩
+def at_ : Declaration := .data "At" true ⟨[N],[⟨[],[global "s"]⟩]⟩
+def sHole := con "s" reuse N
+def sIs (t : Expr) := con "s" reuse N (some t)
+def At (i : Expr) := fam "At" [i]
+/-- `At(S(Z)) → s == S(Z)`: the case is kept and gives the equation. -/
+def says := lam .many lin (At (succ z)) (elim "At" [[]]
+  (lam .many .index N (lam .many .index (At (.var 0)) (eqn (global "s") (.var 1)))) [intro "=N" 0 [global "s"]] (.var 0))
+def saysTy := pi .many lin (At (succ z)) (eqn (global "s") (succ z))
+/-- `At(S(Z)) → E`: right where `s` is seen to be `Z`, and nowhere else. -/
+def refutes := lam .many lin (At (succ z)) (elim "At" [[]]
+  (lam .many .index N (lam .many .index (At (.var 0)) (elim "N" [[],[false]] (lam .many .index N (univ 0))
+    [fam "O" [],lam .once lin N (fam "E" [])] (.var 1)))) [intro "O" 0 []] (.var 0))
+def refutesTy := pi .many lin (At (succ z)) (fam "E" [])
+#guard ok (judge false [sHole,empty,at_] saysTy says)
+#guard ok (judge true [sIs z,empty,at_] saysTy says)
+#guard ok (judge true [sIs (succ z),empty,at_] saysTy says)
+#guard no (judge false [sHole,empty,at_] refutesTy refutes) "type mismatch"
+#guard ok (judge true [sIs z,empty,at_] refutesTy refutes)
+#guard no (judge true [sIs (succ z),empty,at_] refutesTy refutes) "type mismatch"
+#guard no (judge false [sIs z,empty,at_] refutesTy refutes) "type mismatch"
+-- A case cannot be left out, even one that is refuted.
+def drops := lam .many lin (At (succ z)) (elim "At" [] (lam .many .index N (lam .many .index (At (.var 0)) (fam "E" []))) [] (.var 0))
+#guard no (judge true [sIs z,empty,at_] refutesTy drops) "coverage"
+-- Two cases that differ only while the holes are unknown: both stay.
+def both : Declaration := .data "At" true ⟨[N],[⟨[],[global "s"]⟩,⟨[],[global "r"]⟩]⟩
+def rIs (t : Expr) := con "r" reuse N (some t)
+def tag := lam .many lin (At z) (elim "At" [[],[]] (lam .many .index N (lam .many .index (At (.var 0)) N)) [z,succ z] (.var 0))
+#guard ok (judge false [sHole,con "r" reuse N,both] (pi .many lin (At z) N) tag)
+#guard ok (judge true [sIs z,rIs z,both] (pi .many lin (At z) N) tag)
+#guard ok (judge true [sIs z,rIs (succ z),both] (pi .many lin (At z) N) tag)
 end DeclarationCases
