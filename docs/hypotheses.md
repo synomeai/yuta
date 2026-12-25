@@ -76,6 +76,7 @@ H で始まる番号が5つの別の系列で使われていたため、系列�
 | UK-H3 | 先頭の項を非公開にしても残りの解を保てる | 未決着 | 未着手 | |
 | UK-H4 | 検査に通ったプログラムと入力では、UK4 の実行結果と `UK2.norm` の計算結果が一致する | 成立 | 証明 `UK4.Agreement.agreement`、`complete`、`converse`、`observeAgrees`。実行の停止も示す。`norm` の停止は示さない。タグ `archive/UK-H4` | [UK4](uk4.md) の d 節 |
 | UK-H5 | UK3 の型の付く閉じた正規形は、型に応じた形をしている(Π なら λ、Σ なら組、帰納族なら構築子、宇宙なら型) | 成立 | 証明 `UK3.Canonical.value`。環境についての前提は要らない。大域参照は正規形に数えず、先に定義へ展開する(`checkedValue`)。系 `emptyUnreachable`、`equalityValue`、`certifiedEmpty`。実験のタグは `archive/UK-H5` | 無矛盾性には強正規化がまだ要る |
+| UK-H6 | 型を止まる項の集まりとして読む論理関係で、宇宙の階層を区切らずに、UK3 の型付き項の強正規化を Lean で証明できる | 条件付き | 証明 `UK3.strongNormalization`、`checkedNormalizes`。宇宙、変数、Π、λ、適用だけの項に限る。強正規化から `UK2.norm` の停止を導く `UK3.SN.halts` は全構文で成立。Σ、帰納族、大域参照は未証明。登録は結果と同時に行った。タグ `archive/UK-H6` | [強正規化の下調べ](uk-normalization.md) |
 
 ### UKU　受理の統一
 
