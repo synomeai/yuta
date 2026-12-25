@@ -1,10 +1,10 @@
-import research.Declarations.Column
+import Tests.DeclarationState
 
 /-! UK-H27. Cases written out: what the shape of a declaration must allow, and
 what it must refuse. `ok` and `no` are checked when this file is built. -/
 namespace DeclarationCases
 open Decl
-open UK2 (Expr E)
+open UK2 (Expr E lin)
 open UK2.Expr
 open YutaUsage (Mode)
 
@@ -13,21 +13,21 @@ def N := fam "N" []
 def T := fam "T" []
 def z := intro "N" 0 []
 def eqn (a b : Expr) := fam "=N" [a,b]
-def nat : Declaration := .data "N" true ⟨[],[⟨[],[]⟩,⟨[.child lin []],[]⟩]⟩
-def token : Declaration := .data "T" false ⟨[],[⟨[],[]⟩]⟩
-def two : Declaration := .data "O" true ⟨[],[⟨[],[]⟩,⟨[],[]⟩]⟩
-def same : Declaration := .data "=N" true ⟨[N,N],[⟨[.stored (.index N)],[.var 0,.var 0]⟩]⟩
-def con (k : String) (m : Mode) (a : Expr) (t : Option Expr := none) (share := false) : Declaration :=
-  .const ⟨k,⟨m,a⟩,t,share⟩
+def nat : Item := .data "N" true ⟨[],[⟨[],[]⟩,⟨[.child lin []],[]⟩]⟩
+def token : Item := .data "T" false ⟨[],[⟨[],[]⟩]⟩
+def two : Item := .data "O" true ⟨[],[⟨[],[]⟩,⟨[],[]⟩]⟩
+def same : Item := .data "=N" true ⟨[N,N],[⟨[.stored (.index N)],[.var 0,.var 0]⟩]⟩
+def con (k : String) (m : Mode) (a : Expr) (t : Option Expr := none) (share := false) : Item :=
+  given k m a t share
 def X := global "X"
 /-- Later declarations may compute with a body exactly when `see` holds. -/
-def column (see : Bool) (xs : List Declaration) : E Env :=
+def column (see : Bool) (xs : List Item) : E State :=
   ([nat,token,two,same] ++ xs).foldlM (fun d x => d.add x see) {}
-def judge (see : Bool) (xs : List Declaration) (a t : Expr) : E Unit := do
+def judge (see : Bool) (xs : List Item) (a t : Expr) : E Unit := do
   let d ← column see xs
-  let p ← infer d 512 true [] t
-  Decl.same d p.ty a
-  for (g,i) in d.globals.zipIdx do
+  let p ← d.infer 512 true [] t
+  d.same p.ty a
+  for (g,i) in d.env.globals.zipIdx do
     unless decide (YutaUsage.Fits g.binding.mode (p.use i)) do throw "budget"
 def ok (x : E α) : Bool := x.isOk
 def no (x : E α) (why : String) : Bool := match x with | .ok _ => false | .error m => (m.splitOn why).length > 1
@@ -53,8 +53,8 @@ def ruinToday := lam .many lin (fam "X" []) (elim "X" [] (lam .many .index (fam 
 -- family can, since every family is rebuilt before the first constant.
 def element := con "s" lin X
 def shared := con "X" .index (univ 0) none true
-def listX (share : Bool) : Declaration := .data "ListX" share ⟨[],[⟨[],[]⟩,⟨[.stored ⟨lin,X⟩,.child lin []],[]⟩]⟩
-def reach : Declaration := .data "Reach" true ⟨[X],[⟨[],[global "s"]⟩]⟩
+def listX (share : Bool) : Item := .data "ListX" share ⟨[],[⟨[],[]⟩,⟨[.stored ⟨lin,X⟩,.child lin []],[]⟩]⟩
+def reach : Item := .data "Reach" true ⟨[X],[⟨[],[global "s"]⟩]⟩
 #guard ok (column false [hidden,element,listX false,reach])
 def late : E UK2.Env := do
   let d ← today
@@ -111,9 +111,9 @@ def useCopy := lam .many lin T (app (global "copy") (.var 0))
   con "B.yx" reuse (global "A.X") (some (global "A.ax")),con "A.ay" reuse (global "A.X") (some (global "B.yx"))])
 
 -- A type that is one part of a group fills a hidden type without indices.
-def sorts : Declaration := .data "Sort" true ⟨[],[⟨[],[]⟩,⟨[],[]⟩]⟩
+def sorts : Item := .data "Sort" true ⟨[],[⟨[],[]⟩,⟨[],[]⟩]⟩
 def sort (i : Nat) := intro "Sort" i []
-def group : Declaration := .data "G" true ⟨[fam "Sort" []],
+def group : Item := .data "G" true ⟨[fam "Sort" []],
   [⟨[.child reuse [sort 1]],[sort 0]⟩,⟨[],[sort 1]⟩,⟨[.child reuse [sort 0],.child reuse [sort 1]],[sort 1]⟩]⟩
 def filled := con "X" .index (univ 0) (some (fam "G" [sort 0])) true
 def node := intro "G" 0 [intro "G" 1 []]
@@ -125,8 +125,8 @@ def node := intro "G" 0 [intro "G" 1 []]
 -- An index that is a hole is a neutral term. A case stays unless its index is
 -- refuted, and what the case says about the hole is an equation.
 def succ (t : Expr) := intro "N" 1 [t]
-def empty : Declaration := .data "E" true ⟨[],[]⟩
-def at_ : Declaration := .data "At" true ⟨[N],[⟨[],[global "s"]⟩]⟩
+def empty : Item := .data "E" true ⟨[],[]⟩
+def at_ : Item := .data "At" true ⟨[N],[⟨[],[global "s"]⟩]⟩
 def sHole := con "s" reuse N
 def sIs (t : Expr) := con "s" reuse N (some t)
 def At (i : Expr) := fam "At" [i]
@@ -150,7 +150,7 @@ def refutesTy := pi .many lin (At (succ z)) (fam "E" [])
 def drops := lam .many lin (At (succ z)) (elim "At" [] (lam .many .index N (lam .many .index (At (.var 0)) (fam "E" []))) [] (.var 0))
 #guard no (judge true [sIs z,empty,at_] refutesTy drops) "coverage"
 -- Two cases that differ only while the holes are unknown: both stay.
-def both : Declaration := .data "At" true ⟨[N],[⟨[],[global "s"]⟩,⟨[],[global "r"]⟩]⟩
+def both : Item := .data "At" true ⟨[N],[⟨[],[global "s"]⟩,⟨[],[global "r"]⟩]⟩
 def rIs (t : Expr) := con "r" reuse N (some t)
 def tag := lam .many lin (At z) (elim "At" [[],[]] (lam .many .index N (lam .many .index (At (.var 0)) N)) [z,succ z] (.var 0))
 #guard ok (judge false [sHole,con "r" reuse N,both] (pi .many lin (At z) N) tag)

@@ -20,14 +20,16 @@ def RowTypes (d : Env) (θ : SigMap) (key : String) (f : Family) (result : List 
 /-- One entry of the column. -/
 inductive Item where
   | data (key : String) (share : Bool) (f : Family)
-  | const (a : Entry)
+  /-- `share` claims that the values of this type may be copied. -/
+  | const (a : Entry) (share : Bool := false)
 
 /-- The tables that a column, newest first, stands for. -/
 def env : List Item → Env
   | [] => {}
   | .data key share f::s => ⟨(key,share,f)::(env s).families,(env s).globals,
       if share then key::(env s).data else (env s).data⟩
-  | .const a::s => ⟨(env s).families,a::(env s).globals,(env s).data⟩
+  | .const a share::s => ⟨(env s).families,a::(env s).globals,
+      if share then a.name::(env s).data else (env s).data⟩
 
 /-- Each declaration is checked in some view of the older ones. -/
 inductive Column : List Item → Prop where
@@ -36,12 +38,12 @@ inductive Column : List Item → Prop where
       familyScoped key f = true → IndexTypes (env s) θ [] f.indices →
       (∀ row ∈ f.rows, RowTypes (env s) θ key f row.result [] row.fields) →
       Column (.data key share f::s)
-  | const {s θ a l} : Column s → View (env s).globals θ → Delta.Fresh (env s).globals a.name →
+  | const {s θ a share l} : Column s → View (env s).globals θ → Delta.Fresh (env s).globals a.name →
       Types (env s) θ [] a.binding.ty (.univ l) →
       (∀ t, body a = some t → Types (env s) θ [] t a.binding.ty) →
       (∀ t, body a = some t → a.binding.mode.consumes = true →
         ∃ u, Costs (env s) θ [] t u ∧ Usage.Upper (resources (env s) []) u) →
-      Column (.const a::s)
+      Column (.const a share::s)
 
 /-! Order -/
 
@@ -312,14 +314,14 @@ theorem Column.flat {s} (h : Column s) (c : Complete (env s)) : Flat (env s) := 
       refine ⟨flatFamily (full (env s).globals) g,?_,by simp [flatFamily],by simp [flatFamily]⟩
       rw [fam]
       exact flatFound (d := ⟨(key,share,f)::(env s).families,(env s).globals,ds⟩) found
-  | @const s θ a l h v fresh ty b paid ih =>
+  | @const s θ a share l h v fresh ty b paid ih =>
     simp only [env] at c ⊢
-    generalize (env s).data = ds at c ⊢
+    generalize (if share = true then a.name::(env s).data else (env s).data) = ds at c ⊢
     have old := ih fun x m => c x (List.mem_cons_of_mem _ m)
     have r := v.refine h.ordered.1 (fullFam _) (fullCovers h.ordered.1 θ)
     have sig := old.signature
     obtain ⟨t,e⟩ := c a (List.mem_cons_self ..)
-    have next := (Column.const h v fresh ty b paid)
+    have next := (Column.const (share := share) h v fresh ty b paid)
     have same : Decl.flat ⟨(env s).families,a::(env s).globals,ds⟩ = Decl.flat (env s) := by
       unfold Decl.flat
       congr 1
@@ -366,9 +368,9 @@ theorem Column.free {s} (h : Column s) (c : Complete (env s)) : ∀ e, M1.Total.
     refine ih c e ⟨fun k g m => i.fam k g ?_,by simp [Decl.flat]⟩
     have free : (Decl.flat (env s)).families.lookup key = none := by rw [Decl.flat,flatFind,fresh]; rfl
     exact (includes (b := share) (f := flatFamily (full (env s).globals) f) free).fam k g m
-  | @const s θ a l h v fresh ty b paid ih =>
+  | @const s θ a share l h v fresh ty b paid ih =>
     simp only [env] at c ⊢
-    generalize (env s).data = ds at c ⊢
+    generalize (if share = true then a.name::(env s).data else (env s).data) = ds at c ⊢
     have c' : Complete (env s) := fun x m => c x (List.mem_cons_of_mem _ m)
     have r := v.refine h.ordered.1 (fullFam _) (fullCovers h.ordered.1 θ)
     obtain ⟨t,e'⟩ := c a (List.mem_cons_self ..)

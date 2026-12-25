@@ -12,11 +12,11 @@ inductive Fills : List Item → List Item → Prop where
   | nil : Fills [] []
   | data : Fills s t → (env t).families.lookup key = none →
       Fills (.data key share f::s) (.data key share f::t)
-  | const : Fills s t → Delta.Fresh (env t).globals a.name → Fills (.const a::s) (.const a::t)
+  | const : Fills s t → Delta.Fresh (env t).globals a.name → Fills (.const a share::s) (.const a share::t)
   | fill : Fills s t → Delta.Fresh (env t).globals a.name → b.name = a.name → b.binding = a.binding →
       body a = none → body b = some x → View (env t).globals σ → Types (env t) σ [] x a.binding.ty →
       (a.binding.mode.consumes = true → ∃ u, Costs (env t) σ [] x u ∧ Usage.Upper (resources (env t) []) u) →
-      Fills (.const a::s) (.const b::t)
+      Fills (.const a share::s) (.const b share::t)
   | newData : Fills s t → View (env t).globals σ → (env t).families.lookup key = none →
       familyScoped key f = true → IndexTypes (env t) σ [] f.indices →
       (∀ row ∈ f.rows, RowTypes (env t) σ key f row.result [] row.fields) →
@@ -25,7 +25,7 @@ inductive Fills : List Item → List Item → Prop where
       Types (env t) σ [] a.binding.ty (.univ l) → (∀ x, body a = some x → Types (env t) σ [] x a.binding.ty) →
       (∀ x, body a = some x → a.binding.mode.consumes = true →
         ∃ u, Costs (env t) σ [] x u ∧ Usage.Upper (resources (env t) []) u) →
-      Fills s (.const a::t)
+      Fills s (.const a share::t)
 
 variable {d e : Env} {s t : List Item} {θ σ : SigMap}
 
@@ -167,9 +167,9 @@ theorem Fills.column (w : Fills s t) (h : Column s) : Column t := by
       have new := ih h
       have r := v.refine h.ordered.1 (fullFam _) (new.covers w θ)
       exact .data new new.view fresh sc (ix.grow w.grows new.closes r) fun row m => (rows row m).grow w.grows new.closes r
-  | @const s t a w fresh ih =>
+  | @const s t a share w fresh ih =>
     cases h with
-    | @const _ θ _ l h v _ ty b paid =>
+    | @const _ θ _ _ l h v _ ty b paid =>
       have new := ih h
       have r := v.refine h.ordered.1 (fullFam _) (new.covers w θ)
       refine .const new new.view fresh (ty.grow w.grows new.closes r) (fun x q => (b x q).grow w.grows new.closes r) ?_
@@ -177,9 +177,9 @@ theorem Fills.column (w : Fills s t) (h : Column s) : Column t := by
       obtain ⟨u,j,up⟩ := paid x q use
       obtain ⟨F,l⟩ := w.longer
       exact ⟨_,j.grow w.grows new.closes r l.moves,by simpa [resources] using l.upper u (by simpa [resources] using up)⟩
-  | @fill s t a b x σ w fresh n ty none some v j paid ih =>
+  | @fill s t a b x σ share w fresh n ty none some v j paid ih =>
     cases h with
-    | @const _ θ _ l h v' _ sort _ _ =>
+    | @const _ θ _ _ l h v' _ sort _ _ =>
       have new := ih h
       have r := v'.refine h.ordered.1 (fullFam _) (new.covers w θ)
       have back := v.refine new.ordered.1 (fullFam _) (fullCovers new.ordered.1 σ)

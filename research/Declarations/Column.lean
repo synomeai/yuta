@@ -1,388 +1,626 @@
-import research.UK3.SigMap
+import research.Declarations.Filling
 
-/-! An experiment: one dependent column of declarations. The kernel of UK2 is
-copied with three changes. A family may mention older constants, a constant may
-claim that its values can be copied, and a view decides which bodies conversion
-may use. Nothing in the production kernel imports this file. -/
+/-! A checker for one column of declarations. Next to the kernel of UK2 there
+are three changes: conversion unfolds the bodies that a view shows, a constant
+may claim that its values can be copied, and a constant of mode `index` may have
+a body. What is accepted is a `Column`. -/
 namespace Decl
-open UK2 (Expr E lift subst mapVars apps exposePair step compute limit checkingExhausted)
-open YutaUsage (Mode Calls D Fits)
-def lin := Mode.pass .linear
+open UK2 UK3
+open YutaUsage (Mode Fits)
 
--- Types are scoped over the preceding bindings. A telescope is supplied
--- oldest first; the local context stores its reverse.
-structure Binder where
-  mode : Mode
-  ty : Expr
-  deriving BEq, Repr
-
-abbrev Ctx := List Binder
-abbrev Uses := Nat → D
-structure Info where
-  ty : Expr
-  use : Uses := fun _ => 0
-
-def Binder.index (a : Expr) : Binder := ⟨.index,a⟩
-def Binder.scale (b : Binder) (u : D) := b.mode.weight * u
-def Binder.close (b : Binder) (active : Bool) (u : D) : E Unit := do
-  if active then unless Fits b.mode u do throw "binder usage"
-
--- Family identifiers refer only to earlier declarations. A direct recursive
--- position has its own syntax, with no arbitrary self occurrence in a type.
-inductive Field where
-  | stored (binding : Binder)
-  | child (mode : Mode) (indices : List Expr)
-  deriving BEq
-structure Row where
-  fields : List Field
-  result : List Expr := []
-  deriving BEq
-structure Family where
-  indices : List Expr
-  rows : List Row
-  deriving BEq
-
-/-- `mode = .index` is a declaration that only types and proofs may use. Its
-body is checked where nothing is consumed, like an argument in that position. -/
-structure Entry where
-  name : String
-  binding : Binder
-  body : Option Expr := none
-  /-- For a type former: its values may be copied. -/
-  share : Bool := false
-/-- `defs` has the bodies that this view may see, unfolded. -/
-structure Env where
-  families : List (String × Bool × Family) := []
-  globals : List Entry := []
-  data : List String := []
-  defs : List (String × Expr) := []
-
-def Env.act (d : Env) (t : Expr) : Expr :=
-  UK3.SigMap.act ⟨id,fun k => (d.defs.lookup k).getD (.global k)⟩ t
-/-- Conversion with the visible definitions. -/
-def Env.red (d : Env) (t : Expr) : E Expr := UK2.compute (d.act t)
--- Only previously checked transparent data may participate. An erased
--- field still holds a logical resource; an index grants no permission.
+/-- Values of a type former that made the claim may be copied at every instance. -/
 def claimed (data : List String) : Expr → Bool
   | .global id => data.contains id
   | .app f _ => claimed data f
   | _ => false
 
-def shareShape (data : List String) : Expr → Bool
+def shares (data : List String) : Expr → Bool
   | .univ _ | .pi .many .. => true
   | .fam id _ | .global id => data.contains id
   | .app f _ => claimed data f
-  | .sigma b c a e =>
-    (b == .index || shareShape data a) && (c == .index || shareShape data e)
+  | .sigma b c a e => (b == .index || shares data a) && (c == .index || shares data e)
   | _ => false
 
-def Binder.validate (b : Binder) (d : Env) : E Unit := do
+section
+variable (d : Env) (θ : SigMap)
+
+def red (t : Expr) : E Expr := compute (θ.act t)
+
+def validate (b : Binder) (data : List String := d.data) : E Unit := do
   if b.mode == .pass .reuse || b.mode == .pass .ghostReuse then
-    unless shareShape d.data (← d.red b.ty) do throw "sharing requires evidence"
+    unless shares data (← red θ b.ty) do throw "sharing requires evidence"
 
-def same (d : Env) (a b : Expr) : E Unit := do
-  unless (← d.red a) == (← d.red b) do throw s!"type mismatch: {repr a} vs {repr b}"
+def same (a b : Expr) : E Unit := do
+  unless (← red θ a) == (← red θ b) do throw s!"type mismatch: {repr a} vs {repr b}"
 
--- Application, pair introduction and constructor introduction all use this
--- rule. Even an index with zero resource cost must pass the type check.
-def checkArgsFrom (d : Env) (check : Bool → Expr → E Info) (active : Bool) :
-    List Expr → List Binder → List Expr → E Uses
+def checkArgs (check : Bool → Expr → E Info) (active : Bool) : List Expr → List Binder → List Expr → E Uses
   | _,[],[] => return fun _ => 0
   | seen,b::bs,x::xs => do
     let p ← check (active && b.mode.consumes) x
-    same d p.ty (subst seen b.ty)
-    let rest ← checkArgsFrom d check active (x::seen) bs xs
+    same θ p.ty (UK2.subst seen b.ty)
+    let rest ← checkArgs check active (x::seen) bs xs
     return fun i => b.scale (p.use i) + rest i
   | _,_,_ => throw "arity"
 
-def checkArgs (d : Env) (check : Bool → Expr → E Info) (active : Bool) :=
-  checkArgsFrom d check active []
-
--- A kept field is passed once with its contract. Descent replaces that
--- permission with an index and a result under the original contract.
-def Binder.descend (b : Binder) (ih : Expr) : Ctx :=
-  [⟨b.mode,ih⟩,.index b.ty]
-
-
-def descentCost (modes : List Mode) (channel : Fin 2) :=
-  (modes.map fun m => YutaUsage.rank (m.weight.get channel)).sum
-
-def family (d : Env) (i : String) : E Family := do
-  let some (_,f) := d.families.lookup i | throw s!"unknown family {i}"
-  return f
-
-def Field.binding (id : String) : Field → Binder
-  | .stored b => b
-  | .child mode xs => ⟨mode,.fam id xs⟩
-
-def sortLevel (d : Env) (a : Expr) : E Nat := do
-  let .univ l ← d.red a | throw "expected universe"
+def level (a : Expr) : E Nat := do
+  let .univ l ← red θ a | throw "expected universe"
   return l
 
-/-- The universe that a motive of this type lands in. -/
-def motiveLevel : Expr → Nat
-  | .pi _ _ _ e => motiveLevel e
-  | .univ l => l
-  | _ => 0
-
-def motiveTy (id : String) (f : Family) (l : Nat := 0) : Expr :=
-  let xs := (List.range f.indices.length).reverse.map Expr.var
-  f.indices.foldr (Expr.pi .many .index)
-    (.pi .many .index (.fam id xs) (.univ l))
-
--- The checker and Rows adapter use the same scoped expansion.
-structure Branch where
-  ctx : Ctx := []
-  originals : List Expr := []
-  slots : List Expr := []
-  recursive : List Mode := []
-
-def Branch.push (s : Branch) (added : Ctx) (recModes : List Mode) : Branch :=
-  let shift := lift added.length
-  {ctx := added ++ s.ctx
-   originals := .var (added.length-1) :: s.originals.map shift
-   slots := s.slots.map shift ++ [.var 0]
-   recursive := recModes ++ s.recursive}
-
-def Branch.arg (s : Branch) (b : Binder) : Binder :=
-  {b with ty := subst s.originals b.ty}
-
-def Branch.ih (s : Branch) (m : Expr) (ix : List Expr) :=
-  apps (lift (s.ctx.length+1) m)
-    (ix.map (fun x => lift 1 (subst s.originals x)) ++ [.var 0])
-
-def grow (id : String) (m : Expr) : Branch → List Field → List Bool → E Branch
-  | s,[],[] => .ok s
-  | s,f::fs,false::rs => grow id m (s.push [s.arg (f.binding id)] []) fs rs
-  | s,.child b ix::fs,true::rs =>
-    let x := s.arg ⟨b,.fam id ix⟩
-    grow id m (s.push (x.descend (s.ih m ix)) [b]) fs rs
-  | _,.stored _::_,true::_ => throw "recursion on stored field"
-  | _,_,_ => throw "route length"
-
-def buildScope (id : String) (row : Row) (bits : List Bool) (m : Expr) : E Branch :=
-  grow id m {} row.fields bits
-
--- The layout is newest first. A recursive field adds its IH at slot zero.
-def layout : List Bool → Nat × List Expr
-  | [] => (0,[])
-  | r::rs =>
-    let (n,vs) := layout rs
-    let w := if r then 2 else 1
-    (w+n,.var (w-1)::vs.map (lift w))
-
-def branchScope (id : String) (row : Row) (bits : List Bool) (m : Expr) : E Branch := do
-  let s ← buildScope id row bits m
-  let (width,vars) := layout bits.reverse
-  if bits.length == row.fields.length && s.ctx.length == width &&
-      s.originals == vars then return s
-  throw "branch layout"
-
-def Branch.abstractBody (scope : Branch) (body : Expr) : Expr :=
-  scope.ctx.foldl (fun t b => Expr.lam .once b.mode b.ty t) body
-
-def Branch.goal (scope : Branch) (id : String) (j : Nat) (row : Row) (m : Expr) : Expr :=
-  apps (lift scope.ctx.length m)
-    (row.result.map (subst scope.originals) ++ [.intro id j scope.originals.reverse])
-
-def Branch.expected (scope : Branch) (id : String) (j : Nat) (row : Row) (m : Expr) : Expr :=
-  scope.ctx.foldl (fun t b => .pi .once b.mode b.ty t) (scope.goal id j row m)
-
-def methodTy (id : String) (j : Nat) (row : Row) (bits : List Bool) (m : Expr) : E Expr := do
-  return (← branchScope id row bits m).expected id j row m
-
--- With linear external capture the branch demand plus the weighted cost of
--- descents must be exactly one on every branch. All-zero is also safe.
-def cost (plans : List (List Mode × Info)) (i : Nat) (c : Fin 2) : YutaUsage.Q :=
-  if plans.all (fun (_,p) => (p.use i).get c == 0) then 0
-  else if plans.all (fun (bs,p) => YutaUsage.rank ((p.use i).get c) + descentCost bs c == 1)
-    then 1 else .many
-
-def charge (plans : List (List Mode × Info)) (i : Nat) : D :=
-  let l := cost plans i 0
-  let r := cost plans i 1
-  if h : YutaUsage.rank r ≤ YutaUsage.rank l then YutaUsage.pair l r h
-  else (Mode.pass .reuse).weight
-
-def infer (d : Env) : Nat → Bool → Ctx → Expr → E Info
+def infer : Nat → Bool → Ctx → Expr → E Info
   | 0,_,_,_ => throw checkingExhausted
   | n+1,active,g,t => do
-    let go := infer d n
-    let check := go active g
-    let args := checkArgs d (fun live => go live g) active
-    let indices := fun types xs => checkArgs d (fun live => go live g) false
-      (List.map Binder.index types) xs
-    let sortOf := fun ctx a => do sortLevel d (← go false ctx a).ty
+    let check := infer n active g
+    let args := checkArgs θ (fun live => infer n live g) active []
+    let sortOf := fun ctx a => do level θ (← infer n false ctx a).ty
     match t with
     | .var i =>
-      let some binding := g[i]? | throw "unbound index"
-      return ⟨lift (i+1) binding.ty, fun j => if active && i == j then 1 else 0⟩
+      let some b := g[i]? | throw "unbound index"
+      return ⟨lift (i+1) b.ty,fun j => if active && i == j then 1 else 0⟩
     | .global id =>
-      let some (entry,i) := d.globals.zipIdx.find? (fun (e,_) => e.name == id)
-        | throw "unknown global"
-      -- Global slots follow the locals, so ordinary binder discharge
-      -- shifts their demands just as it shifts an outer local.
-      return ⟨entry.binding.ty,fun j => if active && j == g.length+i then 1 else 0⟩
+      let some (e,i) := d.globals.zipIdx.find? (fun (e,_) => e.name == id) | throw "unknown global"
+      return ⟨e.binding.ty,fun j => if active && j == g.length+i then 1 else 0⟩
     | .univ l => return {ty := .univ (l+1)}
-    | .pi _ b a e | .sigma b _ a e =>
+    | .pi _ b a e =>
       let l ← sortOf g a
-      (Binder.mk b a).validate d
+      validate d θ ⟨b,a⟩
       let r ← sortOf (⟨b,a⟩::g) e
-      if let .sigma _ c .. := t then (Binder.mk c e).validate d
+      return {ty := .univ (max l r)}
+    | .sigma b c a e =>
+      let l ← sortOf g a
+      validate d θ ⟨b,a⟩
+      let r ← sortOf (⟨b,a⟩::g) e
+      validate d θ ⟨c,e⟩
       return {ty := .univ (max l r)}
     | .lam k b a e =>
-      discard <| sortOf g a
-      (Binder.mk b a).validate d
-      let p ← go active (⟨b,a⟩::g) e
+      let _ ← sortOf g a
+      validate d θ ⟨b,a⟩
+      let p ← infer n active (⟨b,a⟩::g) e
       (Binder.mk b a).close active (p.use 0)
-      if active && k == .many then
-        for (binding,i) in (g ++ d.globals.map Entry.binding).zipIdx do
-          unless binding.mode.weight.get 0 == .many || (p.use (i+1)).get 0 == 0 do throw "capture"
+      unless !(active && k == .many) || (resources d g).zipIdx.all fun (c,i) =>
+        c.mode.weight.get 0 == .many || (p.use (i+1)).get 0 == 0 do throw "capture"
       return ⟨.pi k b a p.ty,fun i => p.use (i+1)⟩
     | .app f x =>
       let p ← check f
-      let .pi _ b a e ← d.red p.ty | throw "expected pi"
+      let .pi _ b a e ← red θ p.ty | throw "expected pi"
       let uses ← args [⟨b,a⟩] [x]
-      return ⟨subst [x] e, fun i => p.use i + uses i⟩
+      return ⟨UK2.subst [x] e,fun i => p.use i + uses i⟩
     | .pack s x y =>
-      discard <| sortOf g s
-      let .sigma b c a e ← d.red s | throw "expected sigma"
+      let _ ← sortOf g s
+      let .sigma b c a e ← red θ s | throw "expected sigma"
       return ⟨s,← args [⟨b,a⟩,⟨c,e⟩] [x,y]⟩
     | .split x m e =>
       let p ← check x
-      let .sigma b c a u ← d.red p.ty | throw "expected pair"
-      discard <| sortOf (.index p.ty::g) m
-      let q ← go active (⟨c,u⟩::⟨b,a⟩::g) e
-      same d q.ty (exposePair p.ty m)
+      let .sigma b c a u ← red θ p.ty | throw "expected pair"
+      let _ ← sortOf (.index p.ty::g) m
+      let q ← infer n active (⟨c,u⟩::⟨b,a⟩::g) e
+      same θ q.ty (exposePair p.ty m)
       (Binder.mk b a).close active (q.use 1)
       (Binder.mk c u).close active (q.use 0)
-      return ⟨subst [x] m,fun i => p.use i + q.use (i+2)⟩
+      return ⟨UK2.subst [x] m,fun i => p.use i + q.use (i+2)⟩
     | .fam id xs =>
       let f ← family d id
-      discard <| indices f.indices xs
+      let _ ← checkArgs θ (fun live => infer n live g) false [] (f.indices.map Binder.index) xs
       return {ty := .univ 0}
     | .intro id j xs =>
       let f ← family d id
       let some row := f.rows[j]? | throw "invalid constructor"
       let u ← args (row.fields.map (Field.binding id)) xs
-      return ⟨.fam id (row.result.map (subst xs.reverse)),u⟩
+      return ⟨.fam id (row.result.map (UK2.subst xs.reverse)),u⟩
     | .elim id routes m bs x =>
       let f ← family d id
       unless routes.length == f.rows.length && bs.length == f.rows.length do throw "coverage"
-      let land ← d.red (← go false g m).ty
-      same d land (motiveTy id f (motiveLevel land))
+      let p ← infer n false g m
+      let land ← red θ p.ty
+      same θ p.ty (motiveTy id f (motiveLevel land))
       let p ← check x
-      let .fam k ix ← d.red p.ty | throw "expected family"
+      let .fam k ix ← red θ p.ty | throw "expected family"
       unless k == id do throw "wrong subject"
       let plans ← ((f.rows.zipIdx).zip (routes.zip bs)).mapM fun ((row,j),(bits,b)) => do
         let scope ← branchScope id row bits m
-        let want := scope.expected id j row m
         let q ← check b
-        same d q.ty want
+        same θ q.ty (scope.expected id j row m)
         return (scope.recursive,q)
       return ⟨apps m (ix ++ [x]),fun i => p.use i + charge plans i⟩
+end
 
--- Fix a declaration under the projection onto its own telescope.
-def restrictVars (n d i : Nat) : Expr :=
-  if i < n then .var (i+d) else .univ 0
+/-! Declarations -/
 
-def rowClosed (row : Row) := row.result.all fun t =>
-  mapVars (restrictVars row.fields.length) 0 t == t
+section
+variable (d : Env) (θ : SigMap)
 
-def registerFamily (d : Env) (id : String) (f : Family) (transparent : Bool) : E Env := do
-  unless f.rows.all rowClosed do throw "unbound index in result"
-  if (d.families.lookup id).isSome then throw "duplicate family"
-  let mut ctx : Ctx := []
-  for a in f.indices do
-    same d (← infer d limit false ctx a).ty (.univ 0)
-    ctx := .index a::ctx
-  for row in f.rows do
-    let mut g : Ctx := []
-    for a in row.fields do
-      let b := a.binding id
-      match a with
-      | .stored _ => same d (← infer d limit false g b.ty).ty (.univ 0)
-      | .child _ ix => discard <| checkArgs d (fun live => infer d limit live g) false (f.indices.map Binder.index) ix
-      -- A recursive hypothesis for sharing is valid only at direct
-      -- child positions. Stored fields still see just the older registry.
-      let registry := match a with
-        | .child .. => if transparent then id::d.data else d.data
-        | .stored .. => d.data
-      b.validate {d with data := registry}
-      g := b::g
-    discard <| checkArgs d (fun live => infer d limit live g) false
-      (f.indices.map Binder.index) row.result
-  return {d with families := (id,false,f)::d.families}
+def indices : Ctx → List Expr → E Unit
+  | _,[] => return
+  | g,a::as => do
+    same θ (← infer d θ limit false g a).ty (.univ 0)
+    indices (.index a::g) as
 
-def declare (d : Env) (id : String) (f : Family) : E Env :=
-  registerFamily d id f false
+def fields (key : String) (f : Family) (share : Bool) (result : List Expr) : Ctx → List Field → E Unit
+  | g,[] => do
+    let _ ← checkArgs θ (fun live => infer d θ limit live g) false [] (f.indices.map Binder.index) result
+  | g,.stored b::fs => do
+    same θ (← infer d θ limit false g b.ty).ty (.univ 0)
+    validate d θ b
+    if share && b.mode != .index then
+      unless shares d.data (← red θ b.ty) do throw "opaque resource in data"
+    fields key f share result (b::g) fs
+  | g,.child m ix::fs => do
+    let _ ← checkArgs θ (fun live => infer d θ limit live g) false [] (f.indices.map Binder.index) ix
+    validate d θ ⟨m,.fam key ix⟩ (if share then key::d.data else d.data)
+    fields key f share result (⟨m,.fam key ix⟩::g) fs
 
-
-def storedSafe (d : Env) : List Field → E Unit
-  | [] => .ok ()
-  | .child .. :: fs => storedSafe d fs
-  | .stored b :: fs => do
-    if b.mode != .index then
-      unless shareShape d.data (← d.red b.ty) do throw "opaque resource in data"
-    storedSafe d fs
+/-- A type former `Δ → Type`. -/
+def former : Expr → Bool
+  | .univ 0 => true
+  | .pi _ _ _ t => former t
+  | _ => false
+/-- Every instance of a type former in normal form can be copied. -/
+def everywhere (data : List String) : Expr → Expr → Bool
+  | .pi _ _ _ a,.lam _ _ _ t => everywhere data a t
+  | .pi ..,t => claimed data t
+  | _,t => shares data t
 
 /-- Which condition an experiment leaves out. -/
 inductive Mutation where
-  | none | noClaim | liveLaw | noStored | emptyType | noOrder
+  | none | noClaim | liveLaw | noStored
   deriving BEq, Repr
 
-inductive Declaration where
-  | data (key : String) (share : Bool) (f : Family)
-  | const (e : Entry)
+def fresh (key : String) : Bool := !(d.globals.any (·.name == key) || (d.families.lookup key).isSome)
 
-def Env.has (d : Env) (k : String) : Bool :=
-  d.globals.any (·.name == k) || (d.families.lookup k).isSome
+/-- What an entry must satisfy over the older ones, seen through `θ`. -/
+def accept (mu : Mutation := .none) : Item → E Unit
+  | .data key share f => do
+    unless fresh d key do throw "duplicate name"
+    unless familyScoped key f do throw "unbound declaration variable"
+    indices d θ [] f.indices
+    f.rows.forM fun row => fields d θ key f (share && mu != .noStored) row.result [] row.fields
+  | .const a share => do
+    unless fresh d a.name do throw "duplicate name"
+    let _ ← level θ (← infer d θ limit false [] a.binding.ty).ty
+    validate d θ a.binding
+    let ty ← red θ a.binding.ty
+    if share then unless former ty do throw "only a type can be shared"
+    if let some t := body a then
+      let p ← infer d θ limit a.binding.mode.consumes [] t
+      same θ p.ty a.binding.ty
+      unless mu == .liveLaw || (resources d []).zipIdx.all fun (b,i) =>
+        (p.use i).get 0 == 0 || (b.mode.weight.get 0 == .many && decide (Fits b.mode (p.use i))) do throw "global capture"
+      if share && mu != .noClaim then
+        unless everywhere d.data ty (← red θ t) do throw "the type holds a resource"
+end
 
-/-- A type former `Δ → Type` whose every instance can be copied. -/
-def former (d : Env) : Expr → E Bool
-  | .univ 0 => return true
-  | .pi _ _ _ t => former d t
-  | _ => return false
-def allShare (d : Env) : Nat → Expr → E Bool
-  | n+1,.pi _ _ _ t => allShare d n t
-  | 0,t => return shareShape d.data t
-  | n+1,.lam _ _ _ t => allShare d n t
-  | _+1,t => return claimed d.data t
-def arity : Expr → Nat
-  | .pi _ _ _ t => arity t + 1
-  | _ => 0
+/-- An entry as a view shows it. -/
+def mask (p : String → Bool) (a : Entry) : Entry := if p a.name then a else {a with source := .external}
 
-/-- Add one declaration. `visible` says whether later declarations in this view
-may compute with the body. -/
-def Env.add (d : Env) (x : Declaration) (visible : Bool) (mu : Mutation := .none) : E Env := do
-  match x with
-  | .data key share f =>
-    if d.has key then throw "duplicate name"
-    let next ← registerFamily d key f share
-    if share then
-      unless mu == .noStored do storedSafe d (f.rows.flatMap Row.fields)
-      return {next with families := (key,true,f)::d.families, data := key::d.data}
-    return next
-  | .const e =>
-    if d.has e.name then throw "duplicate name"
-    discard <| sortLevel d (← infer d limit false [] e.binding.ty).ty
-    e.binding.validate d
-    let ty ← d.red e.binding.ty
-    if e.share then
-      unless ← former d ty do throw "only a type can be shared"
-    let mut defs := d.defs
-    if let some t := e.body then
-      let live := e.binding.mode.consumes
-      let p ← infer d limit live [] t
-      same d p.ty e.binding.ty
-      for (dep,i) in d.globals.zipIdx do
-        let u := p.use i
-        if u.get 0 != 0 && !(mu == .liveLaw) then
-          unless dep.binding.mode.weight.get 0 == .many do throw "global capture"
-          dep.binding.close true u
-      if e.share && mu != .noClaim then
-        unless ← allShare d (arity ty) (← d.red t) do throw "the type holds a resource"
-      if visible then defs := (e.name,d.act t)::defs
-    return {d with globals := e::d.globals, defs, data := if e.share then e.name::d.data else d.data}
+/-- The view that shows the bodies of `p`. -/
+def sight (p : String → Bool) (es : List Entry) : SigMap := full (es.map (mask p))
 
+/-! Soundness -/
+
+section
+variable {p : String → Bool}
+
+@[simp] theorem maskName (a : Entry) : (mask p a).name = a.name := by unfold mask; split <;> rfl
+@[simp] theorem maskBinding (a : Entry) : (mask p a).binding = a.binding := by unfold mask; split <;> rfl
+theorem maskBody (a : Entry) : body (mask p a) = if p a.name then body a else none := by
+  unfold mask; split <;> simp [body]
+theorem maskSome {a : Entry} {x} (h : body (mask p a) = some x) : body a = some x := by
+  rw [maskBody] at h; split at h
+  · exact h
+  · contradiction
+
+theorem sightBody {k x} : ∀ {es}, bodyOf (es.map (mask p)) k = some x → bodyOf es k = some x
+  | [],h => by simp [bodyOf] at h
+  | a::es,h => by
+    simp only [List.map_cons,bodyOf,maskName] at h ⊢
+    split
+    · rename_i n; rw [ite_eq_left n] at h; exact maskSome h
+    · rename_i n; rw [ite_eq_right n] at h; exact sightBody h
+
+theorem maskFresh {es k} : Delta.Fresh (es.map (mask p)) k ↔ Delta.Fresh es k := by simp [Delta.Fresh]
+
+theorem maskOrder {es} (o : Ordered es) : Ordered (es.map (mask p)) := by
+  have w : ∀ {es t}, Within es t → Within (es.map (mask p)) t := fun h k f => h k (maskFresh.mp f)
+  induction o with
+  | nil => exact .nil
+  | cons _ f t b ih =>
+    exact .cons ih (by simpa using maskFresh.mpr f) (by simpa using w t) fun x e => w (b x (maskSome e))
+
+theorem Column.sight {s} (h : Column s) (p) : View (env s).globals (sight p (env s).globals) := by
+  have cl : (Decl.sight p (env s).globals).Closed := by
+    unfold Decl.sight
+    induction h with
+    | empty => exact fun k s => runGlobal _ _
+    | data _ _ _ _ _ _ ih => exact ih
+    | @const s θ a share l h _ _ _ b _ ih =>
+      intro k r
+      simp only [env,List.map_cons]
+      rw [full]
+      split
+      · rename_i t e
+        simp only [maskName]
+        by_cases q : k = a.name
+        · simp only [q,ite_true]
+          exact SigMap.keepsClosed ih (fun s => (b t (maskSome e)).bound s) r
+        · simp only [q,ite_false]
+          exact ih k r
+      · exact ih k r
+  have v := fullView (maskOrder (p := p) h.ordered.1) cl
+  refine ⟨v.fam,v.closed,fun k => ?_⟩
+  rcases v.glob k with e | ⟨t,e,q⟩
+  · exact .inl e
+  · exact .inr ⟨t,sightBody e,q⟩
+end
+
+variable {d : Env} {θ : SigMap} {n : Nat}
+
+/-- Unfolding in a view is complete after one pass. -/
+structure Settled (θ : SigMap) : Prop where
+  closed : θ.Closed
+  twice : ∀ t, θ.act (θ.act t) = θ.act t
+
+theorem View.settled {es θ} (o : Ordered es) (v : View es θ) : Settled θ := by
+  refine ⟨v.closed,v.refine o v.fam fun k t b h => ?_⟩
+  rcases v.glob k with e | ⟨u,e,q⟩
+  · exact (h e).elim
+  · rw [b] at e; cases e; exact q
+
+theorem Settled.shows {a b} (s : Settled θ) (h : red θ a = .ok b) : Same θ a b := by
+  have p := Compute.star h
+  have q := SigMap.star s.closed p
+  rw [s.twice] at q
+  exact ⟨_,q,.refl⟩
+
+theorem sameOK {a b} (h : same θ a b = .ok ()) : Same θ a b := by
+  unfold same at h
+  simp only [bindOK] at h
+  obtain ⟨x,p,y,q,h⟩ := h
+  split at h
+  · rename_i e
+    have e := eq_of_beq e; subst e
+    exact ⟨x,Compute.star p,Compute.star q⟩
+  · contradiction
+
+theorem levelOK {a l} (s : Settled θ) (h : level θ a = .ok l) : Same θ a (.univ l) := by
+  unfold level at h
+  rw [bindOK] at h
+  obtain ⟨v,h,e⟩ := h
+  split at e
+  · cases e; exact s.shows h
+  · contradiction
+
+def Typed (d : Env) (θ : SigMap) (n : Nat) := ∀ {live g t p}, infer d θ n live g t = .ok p → Types d θ g t p.ty
+def Counted (d : Env) (θ : SigMap) (n : Nat) := ∀ {g t p}, infer d θ n true g t = .ok p → Costs d θ g t p.use
+
+theorem argsTyped (ih : Typed d θ n) {live g seen bs xs u}
+    (ok : checkArgs θ (fun l => infer d θ n l g) live seen bs xs = .ok u) : Insts d θ g seen bs xs := by
+  induction bs generalizing seen xs u with
+  | nil => cases xs with
+    | nil => exact .nil
+    | cons => simp [checkArgs,throw] at ok
+  | cons b bs rec =>
+    cases xs with
+    | nil => simp [checkArgs,throw] at ok
+    | cons x xs =>
+      simp only [checkArgs,bindOK,pureOK] at ok
+      obtain ⟨_,a,_,h,_,tail,_⟩ := ok
+      exact .cons (.conv (ih a) (sameOK h)) (rec tail)
+
+theorem armsTyped (ih : Typed d θ n) {live g key m plans} {cs : Cases}
+    (ok : (cs.mapM fun x => do
+      let s ← branchScope key x.1.1 x.2.1 m
+      let q ← infer d θ n live g x.2.2
+      same θ q.ty (s.expected key x.1.2 x.1.1 m)
+      pure (s.recursive,q)) = .ok plans) : Arms d θ g key m cs := by
+  induction cs generalizing plans with
+  | nil => exact .empty
+  | cons x xs rec =>
+    obtain ⟨⟨row,j⟩,bits,b⟩ := x
+    rw [List.mapM_cons] at ok
+    simp only [bindOK,pureOK] at ok
+    obtain ⟨_,⟨_,scope,_,term,_,eq,_⟩,_,tail,_⟩ := ok
+    exact .branch scope (.conv (ih term) (sameOK eq)) (rec tail)
+
+theorem typed (d : Env) (s : Settled θ) (n : Nat) : Typed d θ n := by
+  induction n with
+  | zero => intro live g t p h; rw [infer] at h; contradiction
+  | succ n ih =>
+    intro live g t p h
+    cases t <;> simp only [infer,bindOK,pureOK] at h
+    case univ => subst p; exact .univ
+    case var =>
+      split at h
+      · rename_i e; cases h; exact .var e
+      · contradiction
+    case global =>
+      split at h
+      · rename_i e
+        cases h
+        have m := List.mem_of_find?_eq_some e
+        exact .global (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp m)) (eq_of_beq (by simpa using List.find?_some e))
+      · contradiction
+    case pi =>
+      obtain ⟨_,⟨_,a,l⟩,_,_,_,⟨_,b,r⟩,rfl⟩ := h
+      exact .pi (.conv (ih a) (levelOK s l)) (.conv (ih b) (levelOK s r))
+    case sigma =>
+      obtain ⟨_,⟨_,a,l⟩,_,_,_,⟨_,b,r⟩,_,_,rfl⟩ := h
+      exact .sigma (.conv (ih a) (levelOK s l)) (.conv (ih b) (levelOK s r))
+    case lam =>
+      obtain ⟨_,⟨_,a,l⟩,_,_,_,b,_,_,h⟩ := h
+      split at h
+      · cases h; exact .lam (.conv (ih a) (levelOK s l)) (ih b)
+      · contradiction
+    case app =>
+      obtain ⟨_,a,_,ty,h⟩ := h
+      split at h
+      · rw [bindOK] at h
+        obtain ⟨_,u,h⟩ := h
+        cases h
+        exact .app (ih a) (s.shows ty) (argsTyped ih u)
+      · contradiction
+    case pack =>
+      obtain ⟨_,⟨_,a,l⟩,_,ty,h⟩ := h
+      split at h
+      · rw [bindOK] at h
+        obtain ⟨_,u,h⟩ := h
+        cases h
+        exact .pack (.conv (ih a) (levelOK s l)) (s.shows ty) (argsTyped ih u)
+      · contradiction
+    case split =>
+      obtain ⟨_,x,_,ty,h⟩ := h
+      split at h
+      · simp only [bindOK,pureOK] at h
+        obtain ⟨_,⟨_,m,l⟩,_,e,_,eq,_,_,_,_,rfl⟩ := h
+        exact .split (ih x) (s.shows ty) (.conv (ih m) (levelOK s l)) (.conv (ih e) (sameOK eq))
+      · contradiction
+    case fam =>
+      obtain ⟨_,f,_,u,rfl⟩ := h
+      exact .fam f (argsTyped ih u)
+    case intro =>
+      obtain ⟨_,f,h⟩ := h
+      split at h
+      · rename_i row
+        rw [bindOK] at h
+        obtain ⟨_,u,h⟩ := h
+        cases h
+        exact .intro f row (argsTyped ih u)
+      · contradiction
+    case elim =>
+      obtain ⟨_,f,h⟩ := h
+      split at h
+      · rename_i coverage
+        simp at coverage
+        simp only [bindOK] at h
+        obtain ⟨_,m,_,land,_,eq,_,x,_,ty,h⟩ := h
+        split at h
+        · split at h
+          · rename_i key
+            have e := eq_of_beq key
+            subst_vars
+            rw [bindOK] at h
+            obtain ⟨_,plans,h⟩ := h
+            cases h
+            exact .elim f coverage.1 coverage.2 (.conv (ih m) (sameOK eq)) (ih x) (s.shows ty) (armsTyped ih plans)
+          · contradiction
+        · contradiction
+      · contradiction
+
+theorem argsCounted (ih : Counted d θ n) {g seen bs xs u}
+    (ok : checkArgs θ (fun l => infer d θ n l g) true seen bs xs = .ok u) :
+    Args d θ g (bs.map Binder.mode) xs u := by
+  induction bs generalizing seen xs u with
+  | nil =>
+    cases xs <;> simp [checkArgs] at ok
+    cases ok
+    exact .nil
+  | cons b bs rec =>
+    cases xs with
+    | nil => simp [checkArgs,throw] at ok
+    | cons x xs =>
+      simp only [checkArgs,bindOK,pureOK] at ok
+      obtain ⟨p,a,_,_,v,h,rfl⟩ := ok
+      exact .cons (u := p.use) (fun live => ih (by simpa [live] using a)) (rec h)
+
+theorem armsCounted (ih : Counted d θ n) {g key m plans} {cs : Cases}
+    (ok : (cs.mapM fun x => do
+      let s ← branchScope key x.1.1 x.2.1 m
+      let q ← infer d θ n true g x.2.2
+      same θ q.ty (s.expected key x.1.2 x.1.1 m)
+      pure (s.recursive,q)) = .ok plans) : Choices d θ g key cs (charge plans) := by
+  suffices aux : ∀ (zs : Cases) ps, (zs.mapM fun x => do
+      let s ← branchScope key x.1.1 x.2.1 m
+      let q ← infer d θ n true g x.2.2
+      same θ q.ty (s.expected key x.1.2 x.1.1 m)
+      pure (s.recursive,q)) = .ok ps → ps ⊆ plans → Choices d θ g key zs (charge plans) from aux _ _ ok (by simp)
+  intro zs
+  induction zs with
+  | nil => intros; exact .empty
+  | cons x xs rec =>
+    intro ps h sub
+    obtain ⟨⟨row,j⟩,bits,b⟩ := x
+    rw [List.mapM_cons] at h
+    simp only [bindOK,pureOK] at h
+    obtain ⟨_,⟨s,scope,q,term,_,_,rfl⟩,_,rest,rfl⟩ := h
+    exact .branch scope (ih term) (fun i c => (captureCost (sub (List.mem_cons_self ..)) i c).2)
+      (rec _ rest (fun _ mem => sub (List.mem_cons_of_mem _ mem)))
+
+theorem counted (d : Env) (s : Settled θ) (n : Nat) : Counted d θ n := by
+  induction n with
+  | zero => intro g t p h; rw [infer] at h; contradiction
+  | succ n ih =>
+    intro g t p h
+    cases t <;> simp only [infer,bindOK,pureOK] at h
+    case univ => subst p; exact .univ
+    case var =>
+      split at h
+      · rename_i e; cases h; exact .var e
+      · contradiction
+    case global =>
+      split at h
+      · rename_i e
+        cases h
+        have r := Costs.global (θ := θ) (g := g) (List.mem_of_find?_eq_some e) (eq_of_beq (by simpa using List.find?_some e))
+        have flip : ∀ i, delta i = (fun j => if true && j == i then 1 else 0) := by
+          intro i; funext j; simp [delta]; split <;> split <;> first | rfl | grind
+        rw [flip] at r
+        exact r
+      · contradiction
+    case pi => obtain ⟨_,_,_,_,_,_,rfl⟩ := h; exact .pi
+    case sigma => obtain ⟨_,_,_,_,_,_,_,_,rfl⟩ := h; exact .sigma
+    case lam k b a t =>
+      obtain ⟨_,_,_,_,v,body,_,ok,h⟩ := h
+      split at h
+      · rename_i all
+        cases h
+        refine .lam (ih body) (closed ok) ?_
+        intro m i c found
+        subst m
+        simp only [Bool.true_and,beq_self_eq_true,Bool.not_true,Bool.false_or,List.all_eq_true] at all
+        have := all (c,i) (List.mem_zipIdx_iff_getElem?.mpr found)
+        change _ ∨ (v.use (i+1)).get 0 = 0
+        simpa using this
+      · contradiction
+    case app =>
+      obtain ⟨_,a,_,ty,h⟩ := h
+      split at h
+      · rw [bindOK] at h
+        obtain ⟨_,u,h⟩ := h
+        cases h
+        exact .app (typed d s n a) (s.shows ty) (ih a) (argsCounted ih u)
+      · contradiction
+    case pack =>
+      obtain ⟨_,_,_,ty,h⟩ := h
+      split at h
+      · rw [bindOK] at h
+        obtain ⟨_,u,h⟩ := h
+        cases h
+        exact .pack (s.shows ty) (argsCounted ih u)
+      · contradiction
+    case split =>
+      obtain ⟨_,x,_,ty,h⟩ := h
+      split at h
+      · simp only [bindOK,pureOK] at h
+        obtain ⟨_,_,_,e,_,_,_,l,_,r,rfl⟩ := h
+        exact .split (typed d s n x) (s.shows ty) (ih x) (ih e) (closed l) (closed r)
+      · contradiction
+    case fam => obtain ⟨_,_,_,_,rfl⟩ := h; exact .fam
+    case intro =>
+      obtain ⟨_,f,h⟩ := h
+      split at h
+      · rename_i row
+        rw [bindOK] at h
+        obtain ⟨_,u,h⟩ := h
+        cases h
+        exact .intro f row (argsCounted ih u)
+      · contradiction
+    case elim =>
+      obtain ⟨_,f,h⟩ := h
+      split at h
+      · rename_i coverage
+        simp at coverage
+        simp only [bindOK] at h
+        obtain ⟨_,_,_,_,_,_,_,x,_,_,h⟩ := h
+        split at h
+        · split at h
+          · rw [bindOK] at h
+            obtain ⟨_,plans,h⟩ := h
+            cases h
+            exact .elim f coverage.1 coverage.2 (ih x) (armsCounted ih plans)
+          · contradiction
+        · contradiction
+      · contradiction
+
+theorem indicesOK (s : Settled θ) : ∀ {as g}, indices d θ g as = .ok () → IndexTypes d θ g as
+  | [],_,_ => trivial
+  | _::_,_,h => by
+    simp only [indices,bindOK] at h
+    obtain ⟨_,i,_,e,h⟩ := h
+    exact ⟨.conv (typed d s _ i) (sameOK e),indicesOK s h⟩
+
+theorem fieldsOK (s : Settled θ) {key f share result} : ∀ {fs g}, fields d θ key f share result g fs = .ok () →
+    RowTypes d θ key f result g fs
+  | [],_,h => by
+    simp only [fields,bindOK] at h
+    obtain ⟨_,h,_⟩ := h
+    exact argsTyped (typed d s _) h
+  | .stored _::_,_,h => by
+    simp only [fields,bindOK] at h
+    obtain ⟨_,i,_,e,_,_,h⟩ := h
+    refine ⟨.conv (typed d s _ i) (sameOK e),fieldsOK (share := share) s ?_⟩
+    split at h
+    · simp only [bindOK] at h
+      obtain ⟨_,_,h⟩ := h
+      split at h
+      · exact h
+      · contradiction
+    · exact h
+  | .child _ _::_,_,h => by
+    simp only [fields,bindOK] at h
+    obtain ⟨_,i,_,_,h⟩ := h
+    exact ⟨argsTyped (typed d s _) i,fieldsOK s h⟩
+
+theorem freshOK {key} (h : fresh d key = true) : Delta.Fresh d.globals key ∧ d.families.lookup key = none := by
+  simp only [fresh,Bool.not_eq_true',Bool.or_eq_false_iff,List.any_eq_false,beq_iff_eq] at h
+  exact ⟨h.1,by simpa using h.2⟩
+
+theorem allOK {α : Type} {f : α → E PUnit} : ∀ {xs : List α}, xs.forM f = .ok () → ∀ x ∈ xs, f x = .ok ()
+  | [],_ => by simp
+  | x::xs,h => by
+    change (f x >>= fun _ => xs.forM f) = _ at h
+    rw [bindOK] at h
+    obtain ⟨_,a,b⟩ := h
+    exact List.forall_mem_cons.mpr ⟨a,allOK b⟩
+
+/-- What the checker accepts, in any view of the older entries, is a column. -/
+theorem Column.accept {s x} (h : Column s) (v : View (env s).globals θ) (ok : accept (env s) θ .none x = .ok ()) :
+    Column (x::s) := by
+  have t := v.settled h.ordered.1
+  cases x with
+  | data key share f =>
+    simp only [Decl.accept] at ok
+    split at ok <;> try contradiction
+    split at ok <;> try contradiction
+    rename_i new sc
+    rw [bindOK] at ok
+    obtain ⟨_,ix,rows⟩ := ok
+    exact .data h v (freshOK new).2 sc (indicesOK t ix) fun row m => fieldsOK t (allOK rows row m)
+  | const a share =>
+    simp only [Decl.accept] at ok
+    split at ok <;> try contradiction
+    rename_i new
+    simp only [bindOK] at ok
+    obtain ⟨p,i,l,e,_,_,ty,_,ok⟩ := ok
+    have rest : ∀ x, body a = some x → Types (env s) θ [] x a.binding.ty ∧
+        (a.binding.mode.consumes = true → ∃ u, Costs (env s) θ [] x u ∧ Usage.Upper (resources (env s) []) u) := by
+      intro x q
+      rw [q] at ok
+      have ok : ∃ p, infer (env s) θ limit a.binding.mode.consumes [] x = .ok p ∧ same θ p.ty a.binding.ty = .ok () ∧
+          ((resources (env s) []).zipIdx.all fun (b,i) =>
+            (p.use i).get 0 == 0 || (b.mode.weight.get 0 == .many && decide (Fits b.mode (p.use i)))) = true := by
+        split at ok
+        · split at ok
+          · simp only [bindOK] at ok
+            obtain ⟨p,i,_,e,ok⟩ := ok
+            split at ok
+            · rename_i all; exact ⟨p,i,e,by simpa [show (Mutation.none == Mutation.liveLaw) = false from rfl] using all⟩
+            · contradiction
+          · contradiction
+        · simp only [bindOK] at ok
+          obtain ⟨p,i,_,e,ok⟩ := ok
+          split at ok
+          · rename_i all; exact ⟨p,i,e,by simpa [show (Mutation.none == Mutation.liveLaw) = false from rfl] using all⟩
+          · contradiction
+      obtain ⟨p,i,e,all⟩ := ok
+      refine ⟨.conv (typed _ t _ i) (sameOK e),fun use => ⟨p.use,counted _ t _ (use ▸ i),?_⟩⟩
+      intro j b found
+      have := (List.all_eq_true.mp all) (b,j) (List.mem_zipIdx_iff_getElem?.mpr found)
+      simp only [Bool.or_eq_true,Bool.and_eq_true,beq_iff_eq] at this
+      rcases this with z | ⟨m,_⟩
+      · rw [z]; exact Nat.zero_le _
+      · rw [m]; cases (p.use j).get 0 <;> decide
+    exact .const h v (freshOK new).1 (.conv (typed _ t _ i) (levelOK t e)) (fun x q => (rest x q).1) fun x q => (rest x q).2
+
+#print axioms typed
+#print axioms counted
+#print axioms Column.sight
+#print axioms Column.accept
 end Decl
