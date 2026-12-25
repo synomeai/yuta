@@ -46,7 +46,7 @@ def entryTypes (d : State) (g : Ctx) : List (Expr × Expr) :=
   g.zipIdx.map (fun (b,i) => (.var i,lift (i+1) b.ty)) ++ d.env.globals.map fun e => (.global e.name,e.binding.ty)
 
 def modeFor (d : State) (a : Expr) : G Mode := do
-  if shares d.env.data (← nm d a) then oneOf [reuse,reuse,lin,ghost,.index,erased] else oneOf [lin,lin,.index,erased]
+  if shares d.env.data (claims d.col) (← nm d a) then oneOf [reuse,reuse,lin,ghost,.index,erased] else oneOf [lin,lin,.index,erased]
 def calls : G Calls := oneOf [.many,.many,.once]
 
 mutual
@@ -238,7 +238,7 @@ def lower (t : Expr) : Expr := subst [z] t
 
 def showDecl : Item → String
   | .data k s f => s!"data {k} share={s} {repr f.indices} " ++ toString (f.rows.map fun r => (r.fields.map (fun | .stored b => s!"{repr b}" | .child m xs => s!"child {repr m} {repr xs}"),repr r.result))
-  | .const e s => s!"{e.name} share={s} {repr e.binding} := {repr (body e)}"
+  | .const e s => s!"{e.name} share={repr s} {repr e.binding} := {repr (body e)}"
 
 def attempt (mu : Mutation) (size : Nat) : G (Stats × Option String) := do
   let .ok b := base | failure

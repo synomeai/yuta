@@ -8,27 +8,34 @@ namespace Decl
 open UK2 UK3
 open YutaUsage (Mode Fits)
 
-/-- Values of a type former that made the claim may be copied at every instance. -/
-def claimed (data : List String) : Expr → Bool
-  | .global id => data.contains id
-  | .app f _ => claimed data f
-  | _ => false
+abbrev Claims := List (String × Nat)
 
-def shares (data : List String) : Expr → Bool
+/-- The constants of a column that claim to be copyable, with the number of their arguments. -/
+def claims : List Item → Claims
+  | [] => []
+  | .const a (some n)::s => (a.name,n)::claims s
+  | _::s => claims s
+
+/-- `t` applied to `n` more arguments is a constant with its claim. -/
+def claimed (cl : Claims) : Expr → Nat → Bool
+  | .global id,n => cl.lookup id == some n
+  | .app f _,n => claimed cl f (n+1)
+  | _,_ => false
+
+def shares (data : List String) (cl : Claims) : Expr → Bool
   | .univ _ | .pi .many .. => true
-  | .fam id _ | .global id => data.contains id
-  | .app f _ => claimed data f
-  | .sigma b c a e => (b == .index || shares data a) && (c == .index || shares data e)
-  | _ => false
+  | .fam id _ => data.contains id
+  | .sigma b c a e => (b == .index || shares data cl a) && (c == .index || shares data cl e)
+  | t => claimed cl t 0
 
 section
-variable (d : Env) (θ : SigMap)
+variable (d : Env) (cl : Claims) (θ : SigMap)
 
 def red (t : Expr) : E Expr := compute (θ.act t)
 
 def validate (b : Binder) (data : List String := d.data) : E Unit := do
   if b.mode == .pass .reuse || b.mode == .pass .ghostReuse then
-    unless shares data (← red θ b.ty) do throw "sharing requires evidence"
+    unless shares data cl (← red θ b.ty) do throw "sharing requires evidence"
 
 def same (a b : Expr) : E Unit := do
   unless (← red θ a) == (← red θ b) do throw s!"type mismatch: {repr a} vs {repr b}"
@@ -62,18 +69,18 @@ def infer : Nat → Bool → Ctx → Expr → E Info
     | .univ l => return {ty := .univ (l+1)}
     | .pi _ b a e =>
       let l ← sortOf g a
-      validate d θ ⟨b,a⟩
+      validate d cl θ ⟨b,a⟩
       let r ← sortOf (⟨b,a⟩::g) e
       return {ty := .univ (max l r)}
     | .sigma b c a e =>
       let l ← sortOf g a
-      validate d θ ⟨b,a⟩
+      validate d cl θ ⟨b,a⟩
       let r ← sortOf (⟨b,a⟩::g) e
-      validate d θ ⟨c,e⟩
+      validate d cl θ ⟨c,e⟩
       return {ty := .univ (max l r)}
     | .lam k b a e =>
       let _ ← sortOf g a
-      validate d θ ⟨b,a⟩
+      validate d cl θ ⟨b,a⟩
       let p ← infer n active (⟨b,a⟩::g) e
       (Binder.mk b a).close active (p.use 0)
       unless !(active && k == .many) || (resources d g).zipIdx.all fun (c,i) =>
@@ -126,38 +133,38 @@ end
 /-! Declarations -/
 
 section
-variable (d : Env) (θ : SigMap)
+variable (d : Env) (cl : Claims) (θ : SigMap)
 
 def indices : Ctx → List Expr → E Unit
   | _,[] => return
   | g,a::as => do
-    same θ (← infer d θ limit false g a).ty (.univ 0)
+    same θ (← infer d cl θ limit false g a).ty (.univ 0)
     indices (.index a::g) as
 
 def fields (key : String) (f : Family) (share : Bool) (result : List Expr) : Ctx → List Field → E Unit
   | g,[] => do
-    let _ ← checkArgs θ (fun live => infer d θ limit live g) false [] (f.indices.map Binder.index) result
+    let _ ← checkArgs θ (fun live => infer d cl θ limit live g) false [] (f.indices.map Binder.index) result
   | g,.stored b::fs => do
-    same θ (← infer d θ limit false g b.ty).ty (.univ 0)
-    validate d θ b
+    same θ (← infer d cl θ limit false g b.ty).ty (.univ 0)
+    validate d cl θ b
     if share && b.mode != .index then
-      unless shares d.data (← red θ b.ty) do throw "opaque resource in data"
+      unless shares d.data cl (← red θ b.ty) do throw "opaque resource in data"
     fields key f share result (b::g) fs
   | g,.child m ix::fs => do
-    let _ ← checkArgs θ (fun live => infer d θ limit live g) false [] (f.indices.map Binder.index) ix
-    validate d θ ⟨m,.fam key ix⟩ (if share then key::d.data else d.data)
+    let _ ← checkArgs θ (fun live => infer d cl θ limit live g) false [] (f.indices.map Binder.index) ix
+    validate d cl θ ⟨m,.fam key ix⟩ (if share then key::d.data else d.data)
     fields key f share result (⟨m,.fam key ix⟩::g) fs
 
-/-- A type former `Δ → Type`. -/
-def former : Expr → Bool
-  | .univ 0 => true
-  | .pi _ _ _ t => former t
-  | _ => false
-/-- Every instance of a type former in normal form can be copied. -/
-def everywhere (data : List String) : Expr → Expr → Bool
-  | .pi _ _ _ a,.lam _ _ _ t => everywhere data a t
-  | .pi ..,t => claimed data t
-  | _,t => shares data t
+/-- A type former `Δ → Type` with `n` arguments. -/
+def former : Nat → Expr → Bool
+  | 0,.univ 0 => true
+  | n+1,.pi _ _ _ t => former n t
+  | _,_ => false
+/-- With `n` more arguments, `t` is a type whose values can be copied. -/
+def everywhere (data : List String) (cl : Claims) : Nat → Expr → Bool
+  | 0,t => shares data cl t
+  | n+1,.lam _ _ _ t => everywhere data cl n t
+  | n+1,t => claimed cl t (n+1)
 
 /-- Which condition an experiment leaves out. -/
 inductive Mutation where
@@ -171,21 +178,21 @@ def accept (mu : Mutation := .none) : Item → E Unit
   | .data key share f => do
     unless fresh d key do throw "duplicate name"
     unless familyScoped key f do throw "unbound declaration variable"
-    indices d θ [] f.indices
-    f.rows.forM fun row => fields d θ key f (share && mu != .noStored) row.result [] row.fields
+    indices d cl θ [] f.indices
+    f.rows.forM fun row => fields d cl θ key f (share && mu != .noStored) row.result [] row.fields
   | .const a share => do
     unless fresh d a.name do throw "duplicate name"
-    let _ ← level θ (← infer d θ limit false [] a.binding.ty).ty
-    validate d θ a.binding
+    let _ ← level θ (← infer d cl θ limit false [] a.binding.ty).ty
+    validate d cl θ a.binding
     let ty ← red θ a.binding.ty
-    if share then unless former ty do throw "only a type can be shared"
+    if let some n := share then unless former n ty do throw "only a type can be shared"
     if let some t := body a then
-      let p ← infer d θ limit a.binding.mode.consumes [] t
+      let p ← infer d cl θ limit a.binding.mode.consumes [] t
       same θ p.ty a.binding.ty
       unless mu == .liveLaw || (resources d []).zipIdx.all fun (b,i) =>
         (p.use i).get 0 == 0 || (b.mode.weight.get 0 == .many && decide (Fits b.mode (p.use i))) do throw "global capture"
-      if share && mu != .noClaim then
-        unless everywhere d.data ty (← red θ t) do throw "the type holds a resource"
+      if let some n := share then
+        unless mu == .noClaim || everywhere d.data cl n (← red θ t) do throw "the type holds a resource"
 end
 
 /-- An entry as a view shows it. -/
@@ -251,7 +258,7 @@ theorem Column.sight {s} (h : Column s) (p) : View (env s).globals (sight p (env
   · exact .inr ⟨t,sightBody e,q⟩
 end
 
-variable {d : Env} {θ : SigMap} {n : Nat}
+variable {d : Env} {cl : Claims} {θ : SigMap} {n : Nat}
 
 /-- Unfolding in a view is complete after one pass. -/
 structure Settled (θ : SigMap) : Prop where
@@ -288,11 +295,11 @@ theorem levelOK {a l} (s : Settled θ) (h : level θ a = .ok l) : Same θ a (.un
   · cases e; exact s.shows h
   · contradiction
 
-def Typed (d : Env) (θ : SigMap) (n : Nat) := ∀ {live g t p}, infer d θ n live g t = .ok p → Types d θ g t p.ty
-def Counted (d : Env) (θ : SigMap) (n : Nat) := ∀ {g t p}, infer d θ n true g t = .ok p → Costs d θ g t p.use
+def Typed (d : Env) (cl : Claims) (θ : SigMap) (n : Nat) := ∀ {live g t p}, infer d cl θ n live g t = .ok p → Types d θ g t p.ty
+def Counted (d : Env) (cl : Claims) (θ : SigMap) (n : Nat) := ∀ {g t p}, infer d cl θ n true g t = .ok p → Costs d θ g t p.use
 
-theorem argsTyped (ih : Typed d θ n) {live g seen bs xs u}
-    (ok : checkArgs θ (fun l => infer d θ n l g) live seen bs xs = .ok u) : Insts d θ g seen bs xs := by
+theorem argsTyped (ih : Typed d cl θ n) {live g seen bs xs u}
+    (ok : checkArgs θ (fun l => infer d cl θ n l g) live seen bs xs = .ok u) : Insts d θ g seen bs xs := by
   induction bs generalizing seen xs u with
   | nil => cases xs with
     | nil => exact .nil
@@ -305,10 +312,10 @@ theorem argsTyped (ih : Typed d θ n) {live g seen bs xs u}
       obtain ⟨_,a,_,h,_,tail,_⟩ := ok
       exact .cons (.conv (ih a) (sameOK h)) (rec tail)
 
-theorem armsTyped (ih : Typed d θ n) {live g key m plans} {cs : Cases}
+theorem armsTyped (ih : Typed d cl θ n) {live g key m plans} {cs : Cases}
     (ok : (cs.mapM fun x => do
       let s ← branchScope key x.1.1 x.2.1 m
-      let q ← infer d θ n live g x.2.2
+      let q ← infer d cl θ n live g x.2.2
       same θ q.ty (s.expected key x.1.2 x.1.1 m)
       pure (s.recursive,q)) = .ok plans) : Arms d θ g key m cs := by
   induction cs generalizing plans with
@@ -320,7 +327,7 @@ theorem armsTyped (ih : Typed d θ n) {live g key m plans} {cs : Cases}
     obtain ⟨_,⟨_,scope,_,term,_,eq,_⟩,_,tail,_⟩ := ok
     exact .branch scope (.conv (ih term) (sameOK eq)) (rec tail)
 
-theorem typed (d : Env) (s : Settled θ) (n : Nat) : Typed d θ n := by
+theorem typed (d : Env) (s : Settled θ) (n : Nat) : Typed d cl θ n := by
   induction n with
   | zero => intro live g t p h; rw [infer] at h; contradiction
   | succ n ih =>
@@ -404,8 +411,8 @@ theorem typed (d : Env) (s : Settled θ) (n : Nat) : Typed d θ n := by
         · contradiction
       · contradiction
 
-theorem argsCounted (ih : Counted d θ n) {g seen bs xs u}
-    (ok : checkArgs θ (fun l => infer d θ n l g) true seen bs xs = .ok u) :
+theorem argsCounted (ih : Counted d cl θ n) {g seen bs xs u}
+    (ok : checkArgs θ (fun l => infer d cl θ n l g) true seen bs xs = .ok u) :
     Args d θ g (bs.map Binder.mode) xs u := by
   induction bs generalizing seen xs u with
   | nil =>
@@ -420,15 +427,15 @@ theorem argsCounted (ih : Counted d θ n) {g seen bs xs u}
       obtain ⟨p,a,_,_,v,h,rfl⟩ := ok
       exact .cons (u := p.use) (fun live => ih (by simpa [live] using a)) (rec h)
 
-theorem armsCounted (ih : Counted d θ n) {g key m plans} {cs : Cases}
+theorem armsCounted (ih : Counted d cl θ n) {g key m plans} {cs : Cases}
     (ok : (cs.mapM fun x => do
       let s ← branchScope key x.1.1 x.2.1 m
-      let q ← infer d θ n true g x.2.2
+      let q ← infer d cl θ n true g x.2.2
       same θ q.ty (s.expected key x.1.2 x.1.1 m)
       pure (s.recursive,q)) = .ok plans) : Choices d θ g key cs (charge plans) := by
   suffices aux : ∀ (zs : Cases) ps, (zs.mapM fun x => do
       let s ← branchScope key x.1.1 x.2.1 m
-      let q ← infer d θ n true g x.2.2
+      let q ← infer d cl θ n true g x.2.2
       same θ q.ty (s.expected key x.1.2 x.1.1 m)
       pure (s.recursive,q)) = .ok ps → ps ⊆ plans → Choices d θ g key zs (charge plans) from aux _ _ ok (by simp)
   intro zs
@@ -443,7 +450,7 @@ theorem armsCounted (ih : Counted d θ n) {g key m plans} {cs : Cases}
     exact .branch scope (ih term) (fun i c => (captureCost (sub (List.mem_cons_self ..)) i c).2)
       (rec _ rest (fun _ mem => sub (List.mem_cons_of_mem _ mem)))
 
-theorem counted (d : Env) (s : Settled θ) (n : Nat) : Counted d θ n := by
+theorem counted (d : Env) (s : Settled θ) (n : Nat) : Counted d cl θ n := by
   induction n with
   | zero => intro g t p h; rw [infer] at h; contradiction
   | succ n ih =>
@@ -529,14 +536,14 @@ theorem counted (d : Env) (s : Settled θ) (n : Nat) : Counted d θ n := by
         · contradiction
       · contradiction
 
-theorem indicesOK (s : Settled θ) : ∀ {as g}, indices d θ g as = .ok () → IndexTypes d θ g as
+theorem indicesOK (s : Settled θ) : ∀ {as g}, indices d cl θ g as = .ok () → IndexTypes d θ g as
   | [],_,_ => trivial
   | _::_,_,h => by
     simp only [indices,bindOK] at h
     obtain ⟨_,i,_,e,h⟩ := h
     exact ⟨.conv (typed d s _ i) (sameOK e),indicesOK s h⟩
 
-theorem fieldsOK (s : Settled θ) {key f share result} : ∀ {fs g}, fields d θ key f share result g fs = .ok () →
+theorem fieldsOK (s : Settled θ) {key f share result} : ∀ {fs g}, fields d cl θ key f share result g fs = .ok () →
     RowTypes d θ key f result g fs
   | [],_,h => by
     simp only [fields,bindOK] at h
@@ -571,7 +578,7 @@ theorem allOK {α : Type} {f : α → E PUnit} : ∀ {xs : List α}, xs.forM f =
     exact List.forall_mem_cons.mpr ⟨a,allOK b⟩
 
 /-- What the checker accepts, in any view of the older entries, is a column. -/
-theorem Column.accept {s x} (h : Column s) (v : View (env s).globals θ) (ok : accept (env s) θ .none x = .ok ()) :
+theorem Column.accept {s x} (h : Column s) (v : View (env s).globals θ) (ok : accept (env s) cl θ .none x = .ok ()) :
     Column (x::s) := by
   have t := v.settled h.ordered.1
   cases x with
@@ -593,7 +600,7 @@ theorem Column.accept {s x} (h : Column s) (v : View (env s).globals θ) (ok : a
         (a.binding.mode.consumes = true → ∃ u, Costs (env s) θ [] x u ∧ Usage.Upper (resources (env s) []) u) := by
       intro x q
       rw [q] at ok
-      have ok : ∃ p, infer (env s) θ limit a.binding.mode.consumes [] x = .ok p ∧ same θ p.ty a.binding.ty = .ok () ∧
+      have ok : ∃ p, infer (env s) cl θ limit a.binding.mode.consumes [] x = .ok p ∧ same θ p.ty a.binding.ty = .ok () ∧
           ((resources (env s) []).zipIdx.all fun (b,i) =>
             (p.use i).get 0 == 0 || (b.mode.weight.get 0 == .many && decide (Fits b.mode (p.use i)))) = true := by
         split at ok

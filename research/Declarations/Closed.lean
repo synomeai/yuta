@@ -20,16 +20,15 @@ def RowTypes (d : Env) (θ : SigMap) (key : String) (f : Family) (result : List 
 /-- One entry of the column. -/
 inductive Item where
   | data (key : String) (share : Bool) (f : Family)
-  /-- `share` claims that the values of this type may be copied. -/
-  | const (a : Entry) (share : Bool := false)
+  /-- `share = some n` claims that with `n` arguments this is a type whose values may be copied. -/
+  | const (a : Entry) (share : Option Nat := none)
 
 /-- The tables that a column, newest first, stands for. -/
 def env : List Item → Env
   | [] => {}
   | .data key share f::s => ⟨(key,share,f)::(env s).families,(env s).globals,
       if share then key::(env s).data else (env s).data⟩
-  | .const a share::s => ⟨(env s).families,a::(env s).globals,
-      if share then a.name::(env s).data else (env s).data⟩
+  | .const a _::s => ⟨(env s).families,a::(env s).globals,(env s).data⟩
 
 /-- Each declaration is checked in some view of the older ones. -/
 inductive Column : List Item → Prop where
@@ -316,7 +315,7 @@ theorem Column.flat {s} (h : Column s) (c : Complete (env s)) : Flat (env s) := 
       exact flatFound (d := ⟨(key,share,f)::(env s).families,(env s).globals,ds⟩) found
   | @const s θ a share l h v fresh ty b paid ih =>
     simp only [env] at c ⊢
-    generalize (if share = true then a.name::(env s).data else (env s).data) = ds at c ⊢
+    generalize (env s).data = ds at c ⊢
     have old := ih fun x m => c x (List.mem_cons_of_mem _ m)
     have r := v.refine h.ordered.1 (fullFam _) (fullCovers h.ordered.1 θ)
     have sig := old.signature
@@ -370,7 +369,7 @@ theorem Column.free {s} (h : Column s) (c : Complete (env s)) : ∀ e, M1.Total.
     exact (includes (b := share) (f := flatFamily (full (env s).globals) f) free).fam k g m
   | @const s θ a share l h v fresh ty b paid ih =>
     simp only [env] at c ⊢
-    generalize (if share = true then a.name::(env s).data else (env s).data) = ds at c ⊢
+    generalize (env s).data = ds at c ⊢
     have c' : Complete (env s) := fun x m => c x (List.mem_cons_of_mem _ m)
     have r := v.refine h.ordered.1 (fullFam _) (fullCovers h.ordered.1 θ)
     obtain ⟨t,e'⟩ := c a (List.mem_cons_self ..)
