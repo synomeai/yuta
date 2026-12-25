@@ -313,6 +313,14 @@ structure Waiting where
   type : Expr
   deriving Inhabited
 
+/-- The variable that a call waits for. The recursion may return a function,
+applied to the arguments that change, and that function may have a name. -/
+def waitsFor : Expr → Option Nat
+  | .app (.var i) _ => some i
+  | .elim _ _ _ _ (.var i) => some i
+  | .app f _ => waitsFor f
+  | _ => none
+
 /-- Whether the name still stands for an unknown result. Matching the result
 puts a constructor there. -/
 def Waiting.unknown (w : Waiting) : Bool := w.name matches .var _
@@ -320,7 +328,7 @@ def Waiting.unknown (w : Waiting) : Bool := w.name matches .var _
 /-- How to say things: the name for a call that waits, or the call once its
 variable is known, since it can go on then. -/
 def Waiting.better (w : Waiting) : Option (Bool × Expr × Expr) :=
-  if w.call matches .elim _ _ _ _ (.var _) then some (true,w.call,w.name)
+  if (waitsFor w.call).isSome then some (true,w.call,w.name)
   else if w.unknown then some (false,w.name,w.call)
   else none
 

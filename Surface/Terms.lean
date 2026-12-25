@@ -472,7 +472,7 @@ where
   go (s : Scope) (goal : Expr) (n : Nat) : List Expr → M Expr
     | [] => k s goal n
     | call::rest => do
-      let .elim _ _ _ _ (.var i) := call | go s goal n rest
+      let some i := waitsFor call | go s goal n rest
       let ty ← typeOf s call
       if anyVar (fun _ => true) ty then return ← go s goal n rest
       let mode := if ((s.ctx[i]?).map (·.mode)) == some reuse then reuse else .index
@@ -780,7 +780,11 @@ partial def check (s : Scope) (e : Syn) (want : Expr) : M Expr := do
       let s' := (s.push ⟨m,a⟩ "").push ⟨reuse,same⟩ e
       let body ← matrix s' (lift 1 (abstractAt x goal)) [.var 1] (arms.map fun (q,b) => ⟨[q],[],b,q.pos⟩) p
       return apps (.lam .once m a (.lam .once reuse same body)) [v,.intro q 0 (ix ++ [x])]
-    matrix s goal [v] (arms.map fun (q,b) => ⟨[q],[],b,q.pos⟩) p
+    -- With a name for a waiting call, what is known about it follows into the cases.
+    let calls := if s.proving && (waitsFor v).isSome then [v] else []
+    nameCalls.go (fun s goal n => do
+      let v := if n == 0 then v else ((s.waiting.head?.map (·.name)).getD v)
+      matrix s goal [v] (arms.map fun (q,b) => ⟨[q],[],b,q.pos⟩) p) s goal 0 calls
   | .bind p u pat ty x body => do
     let (v,a) ← match ty with
       | some t => do

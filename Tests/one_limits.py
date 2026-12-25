@@ -17,6 +17,12 @@ fn add(a: N, b: N): N { match a { Z => b; S(k) => S(add(k, b)); } }"""
 
 # Name, program, inputs of a run, and its answer.
 ACCEPTED = [
+    ('what is known before a match',
+     'Library B { data N { Z; S(N); } data C { C(N, N); } data A { No; Yes; } fn from(t: N, m: N): C { match t { Z => C(Z, Z); S(r) => match from(r, m) { C(a, b) => C(Z, S(b)); }; } } fn fits(a: C): A { match a { C(x, y) => match x { Z => Yes; S(k) => No; }; } } law f(t: N, m: N): fits(from(t, m)) == Yes { match t { Z => refl; S(r) => match from(r, m) { C(a, b) => refl; }; } } law g(t: N): fits(from(t, Z)) == Yes { let h = f(t, Z); match t { Z => refl; S(r) => match from(r, Z) { C(a, b) => h; }; } } }',
+     [], None),
+    ('the same with an argument that changes',
+     'Library B { data N { Z; S(N); } data C { C(N, N); } data A { No; Yes; } fn up(m: N): N { match m { Z => S(Z); S(k) => k; } } fn from(t: N, m: N): C { match t { Z => C(m, Z); S(r) => match from(r, up(m)) { C(a, b) => C(Z, S(b)); }; } } fn goes(m: N, x: N, y: N): A { match x { Z => Yes; S(k) => match m { Z => Yes; S(j) => goes(j, k, y); }; } } fn fits(m: N, a: C): A { match a { C(x, y) => goes(m, x, y); } } law g(t: N, m: N, h: fits(up(m), from(t, up(m))) == Yes): fits(up(m), from(t, up(m))) == Yes { match from(t, up(m)) { C(a, b) => h; } } }',
+     [], None),
     ('absurd fn',
      'fn f(a: N, e: Z == S(a)): N { absurd(e) }',
      [], None),
