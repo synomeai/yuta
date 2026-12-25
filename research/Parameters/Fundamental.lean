@@ -18,8 +18,11 @@ theorem Valid.snoc {T H s g a b x P} (v : Valid T H s g) (h : Means T H (run s a
     rw [show lift (i+1+1) c.ty = lift 1 (lift (i+1) c.ty) from (lift_add _ _ _).symm,snocLift]
     exact q
 
-/-- Whatever the parameters of a declared family are, its fields have meanings. -/
-def Adequate (d T : Table) := ∀ key f, d.find key = some f → T.find key = some f ∧ key ≠ self ∧
+/-- Whatever the parameters of a declared family are, its fields have meanings.
+The type of a constant has a meaning, and a constant is in every meaning. -/
+structure Adequate (d : Sig) (T : Table) : Prop where
+  consts : ∀ key c, d.hole? key = some c → fixedAt 0 c.binding.ty = true ∧ ∃ P, Means T {} c.binding.ty P
+  fams : ∀ key f, d.find key = some f → T.find key = some f ∧ key ≠ self ∧
   uniform f.params f.shape = true ∧ familyScoped key f.shape = true ∧
   ∀ H, Hole.Good H → ∀ ps, Args (Means T H) [] ((f.shape.indices.take f.params).map Binder.index) ps →
     Frame f.params (Small T) key f.shape ps
@@ -79,6 +82,11 @@ theorem fundamental {d g t a} (ad : Adequate d T) (j : Types d g t a) :
       ∀ z ∈ cs, ∃ sc P b₀, branchScope n key (ps.map (run s)) z.1.1 z.2.1 (run s m) = .ok sc ∧
         Means T H (sc.expected key z.1.2 z.1.1 (run s m)) P ∧ P b₀ ∧ Wrapped n (run s z.2.2) b₀) with
   | var e => intro s v; rw [runVar]; exact v _ _ e
+  | global e =>
+    intro s _
+    obtain ⟨fix,P,p⟩ := ad.consts _ _ e
+    rw [show run s _ = _ from fixedRun fix s,runGlobal]
+    exact ⟨P,p.mono (fun _ _ => ⟨trivial,rfl⟩) noneValid,(p.candidate noHole).expand rfl fun _ r => nomatch r⟩
   | univ =>
     rename_i l
     intro s _
@@ -244,7 +252,7 @@ theorem fundamental {d g t a} (ad : Adequate d T) (j : Types d g t a) :
   | fam found _ ih =>
     rename_i key f _ xs _
     intro s v
-    obtain ⟨tf,ne,un,sc,ad⟩ := ad _ _ found
+    obtain ⟨tf,ne,un,sc,ad⟩ := ad.fams _ _ found
     have h := ih s v
     simp only [familyScoped,Bool.and_eq_true] at sc
     have still : tel s (f.shape.indices.map Binder.index) = _ := fixedTel sc.1.2 s
@@ -262,7 +270,7 @@ theorem fundamental {d g t a} (ad : Adequate d T) (j : Types d g t a) :
   | intro found tag args ih =>
     rename_i key f j row g xs
     intro s v
-    obtain ⟨tf,ne,un,sc,ad⟩ := ad _ _ found
+    obtain ⟨tf,ne,un,sc,ad⟩ := ad.fams _ _ found
     have mem := List.mem_of_getElem? tag
     have kept := uniformRow un mem
     have le := uniformLength un
@@ -301,12 +309,12 @@ theorem fundamental {d g t a} (ad : Adequate d T) (j : Types d g t a) :
   | elim found routes arms _ w len _ _ _ r wr l z =>
     rename_i key f g x ty ix m m₀ lv p bs _ _ _ _
     intro s v
-    obtain ⟨tf,_,un,sc,_⟩ := ad _ _ found
+    obtain ⟨tf,_,un,sc,_⟩ := ad.fams _ _ found
     have le := uniformLength un
     obtain ⟨P,px,hx⟩ := r s v
     have px' := px.join good (w.runBoth s)
     rw [runFam] at px'
-    have ne : key ≠ self := (ad _ _ found).2.1
+    have ne : key ≠ self := (ad.fams _ _ found).2.1
     obtain ⟨f',I,ys,tf',tame,sub,near,⟨ps,F,fine⟩,rfl⟩ := px'.ofFam ne
     cases tf.symm.trans tf'
     have wm := wr s v

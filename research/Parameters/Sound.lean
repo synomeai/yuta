@@ -5,8 +5,8 @@ namespace Param
 open UK2 UK3 Expr
 
 theorem computed {a b} (h : compute a = .ok b) : Join a b := (Compute.star h).join
-def Sound (d : Table) (n : Nat) := ∀ {live g t p}, infer d n live g t = .ok p → Types d g t p.ty
-variable {d : Table} {n : Nat}
+def Sound (d : Sig) (n : Nat) := ∀ {live g t p}, infer d n live g t = .ok p → Types d g t p.ty
+variable {d : Sig} {n : Nat}
 
 theorem convert {g t a b} (j : Types d g t a) (h : same a b = .ok ()) : Types d g t b := by
   obtain ⟨_,l,r⟩ := common h
@@ -105,7 +105,7 @@ theorem branches (ih : Sound d n) {live g k key ps m plans} {cs : Cases}
     obtain ⟨_,⟨_,scope,_,peel,_,term,_,eq,_⟩,_,tail,_⟩ := ok
     exact .branch scope (bared ih peel) (convert (ih term) eq) (rec tail)
 
-theorem sound (d : Table) (n : Nat) : Sound d n := by
+theorem sound (d : Sig) (n : Nat) : Sound d n := by
   induction n with
   | zero => intro live g t p h; rw [infer] at h; contradiction
   | succ n ih =>
@@ -119,7 +119,12 @@ theorem sound (d : Table) (n : Nat) : Sound d n := by
         cases h
         exact .var e
       · contradiction
-    case global => contradiction
+    case global =>
+      split at h
+      · rename_i e
+        cases h
+        exact .global e
+      · contradiction
     case pi =>
       obtain ⟨_,⟨_,a,l⟩,_,_,_,⟨_,b,r⟩,rfl⟩ := h
       exact .pi (.conv (ih a) (level l)) (.conv (ih b) (level r))
@@ -245,10 +250,13 @@ theorem rowTypes {d f res i g fs} (h : fields d f .none res i g fs = .ok ()) : R
       · obtain ⟨_,_,h⟩ := bindOK.mp h; exact ih (needed h).2
       · exact ih h
 
-theorem accepted {d f} (D : Declared d) (h : accept d f = .ok ()) : Declared (f::d) := by
+theorem free {d k} (h : ¬ taken d k = true) : Fresh d k := by
+  simp only [taken,Bool.or_eq_true,not_or,beq_iff_eq,Bool.not_eq_true,Option.isSome_eq_false_iff,Option.isNone_iff_eq_none] at h
+  exact ⟨h.1.1,h.1.2,h.2⟩
+
+theorem accepted {d f} (D : Declared d) (h : accept d f = .ok ()) : Declared (d.data f) := by
   unfold accept at h
   obtain ⟨fresh,h⟩ := refused h
-  simp only [Bool.or_eq_true,not_or,beq_iff_eq,Bool.not_eq_true,Option.isSome_eq_false_iff,Option.isNone_iff_eq_none] at fresh
   obtain ⟨un,h⟩ := needed h
   obtain ⟨sc,h⟩ := needed h
   simp only [bindOK] at h
@@ -261,14 +269,29 @@ theorem accepted {d f} (D : Declared d) (h : accept d f = .ok ()) : Declared (f:
     cases u : uniform f.params f.shape with
     | true => rfl
     | false => rw [u] at un; exact absurd un (by decide)
-  exact .cons D fresh.2 fresh.1 un sc (paramTypes ps) (indexTypes is) fun row m => rowTypes (each rows row m)
+  exact .data D (free fresh) un sc (paramTypes ps) (indexTypes is) fun row m => rowTypes (each rows row m)
 
-/-- Every table that the checker built is declared. -/
 theorem built {d f d'} (D : Declared d) (h : add d f = .ok d') : Declared d' := by
   simp only [add,bindOK,pureOK] at h
   obtain ⟨_,a,rfl⟩ := h
   exact accepted D a
 
-theorem halts {d n live t p} (D : Declared d) (h : infer d n live [] t = .ok p) : SN t := strong D (sound d n h)
+theorem assumed {d c d'} (D : Declared d) (h : assume d c = .ok d') : Declared d' := by
+  unfold assume at h
+  obtain ⟨fresh,h⟩ := refused h
+  obtain ⟨fix,h⟩ := needed h
+  simp only [bindOK] at h
+  obtain ⟨_,ty,_,_,h⟩ := h
+  obtain ⟨l,t,_⟩ := kind ty
+  have eq : d.const c = d' := by
+    split at h
+    · obtain ⟨_,_,h⟩ := bindOK.mp h
+      exact Except.ok.inj (needed h).2
+    · exact Except.ok.inj h
+  subst eq
+  exact .const D (free fresh) fix t
+
+theorem halts {d n live g t p} (D : Declared d) (w : Formed d g) (h : infer d n live g t = .ok p) : SN t :=
+  strong D w (sound d n h)
 #print axioms halts
 end Param

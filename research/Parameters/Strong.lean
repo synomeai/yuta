@@ -1,12 +1,13 @@
 import research.Parameters.Fundamental
 import research.UK3.Registered
 
-/-! Declared families have meanings at every choice of parameters, so typed
-terms terminate. -/
+/-! Declared families have meanings at every choice of parameters, and types of
+constants have one, so typed terms terminate over any column, also when it
+still has constants without a body. -/
 namespace Param
 open UK2 UK3 Expr
 
-theorem findCons {d : Table} {f : Decl} {k g} (h : Table.find (f::d) k = some g) :
+theorem Table.findCons {d : Table} {f : Decl} {k g} (h : Table.find (f::d) k = some g) :
     (f.name = k ∧ g = f) ∨ (f.name ≠ k ∧ d.find k = some g) := by
   unfold Table.find at h
   rw [List.find?_cons] at h
@@ -15,7 +16,7 @@ theorem findCons {d : Table} {f : Decl} {k g} (h : Table.find (f::d) k = some g)
   · rename_i e; exact .inr ⟨fun x => by simp [x] at e,h⟩
 
 section
-variable {d T : Table} {H : Hole} (good : H.Good) (ad : Adequate d T)
+variable {d : Sig} {T : Table} {H : Hole} (good : H.Good) (ad : Adequate d T)
 include good ad
 
 theorem smallOf {g a seen} (j : Types d g a (.univ 0)) (v : Valid T H (plug seen) g) :
@@ -99,7 +100,7 @@ theorem uniformChildren {n k : Nat} {fs : List Field} (h : uniformFields n k fs 
       rw [ih h' i m ix (by simpa using e),show k+1+i = k+(i+1) by omega]
 
 section
-variable {d T : Table} (ad : Adequate d T) {f : Decl} {ps : List Expr}
+variable {d : Sig} {T : Table} (ad : Adequate d T) {f : Decl} {ps : List Expr}
   (len : ps.length = f.params) (le : f.params ≤ f.shape.indices.length)
   (closed : scopedTel 0 (f.shape.indices.map Binder.index) = true)
   (tele : TelOK (Small T) ps.reverse ((f.shape.indices.drop f.params).map Binder.index))
@@ -146,20 +147,36 @@ theorem rowsOK {res} : ∀ {fs g own}, RowTypes d f.shape.indices res g fs → u
       exact v.snoc (by rw [runFam,runPlug]; exact .hole i) hx
 end
 
-theorem adequate {d : Table} (h : Declared d) : ∀ {T : Table}, (∀ k f, d.find k = some f → T.find k = some f) → Adequate d T := by
+theorem adequate {d : Sig} (h : Declared d) : ∀ {T : Table}, (∀ k f, d.find k = some f → T.find k = some f) → Adequate d T := by
   induction h with
-  | nil => intro T _ key f h; simp [Table.find] at h
-  | @cons d f _ fresh ne un sc params indices rows ih =>
-    intro T sub key f' found
+  | nil => intro T _; exact ⟨fun _ _ h => by simp [Sig.hole?] at h,fun _ _ h => by simp [Sig.find,Table.find] at h⟩
+  | @const d c l _ fresh fix ty ih =>
+    intro T sub
+    have ad := ih sub
+    refine ⟨fun k e h => ?_,ad.fams⟩
+    unfold Sig.hole? Sig.const at h
+    rw [List.find?_cons] at h
+    split at h
+    · cases h
+      obtain ⟨_,p,m⟩ := fundamental noHole ad ty (plug []) fun _ _ e => by simp at e
+      rw [runUniv] at p
+      cases p.ofUniv.1
+      rw [runPlug,runEmpty] at m
+      obtain ⟨_,P,p,_⟩ := m.means (H := {})
+      exact ⟨fix,P,p⟩
+    · exact ad.consts k e h
+  | @data d f _ fresh un sc params indices rows ih =>
+    intro T sub
     have old : ∀ k g, d.find k = some g → T.find k = some g := by
       intro k g h
       refine sub k g ?_
-      have : f.name ≠ k := by rintro rfl; rw [fresh] at h; cases h
-      unfold Table.find at h ⊢
+      have : f.name ≠ k := by rintro rfl; rw [fresh.2.1] at h; cases h
+      unfold Sig.find Table.find Sig.data at *
       rw [List.find?_cons,show (f.name == k) = false by simpa using this]; exact h
     have ad := ih old
-    rcases findCons found with ⟨rfl,rfl⟩ | ⟨_,h⟩
-    · refine ⟨sub _ _ found,ne,un,sc,fun K gk ps a => ?_⟩
+    refine ⟨ad.consts,fun key f' found => ?_⟩
+    rcases Table.findCons found with ⟨rfl,rfl⟩ | ⟨_,h⟩
+    · refine ⟨sub _ _ found,fresh.1,un,sc,fun K gk ps a => ?_⟩
       have le := uniformLength un
       have len : ps.length = f'.params := by have := a.length; simp at this; omega
       have closed : scopedTel 0 (f'.shape.indices.map Binder.index) = true := by
@@ -174,24 +191,53 @@ theorem adequate {d : Table} (h : Declared d) : ∀ {T : Table}, (∀ k f, d.fin
       have := rowsOK ad len le closed tele (own := []) (rows row mem) kept.children
         (by rw [kept.result]; simp) (by simpa using v (childGood T f' ps))
       simpa using this
-    · exact ad key f' h
+    · exact ad.fams key f' h
 
-/-- Every typed term terminates, in any context whose variables stand for themselves. -/
-theorem strong {d : Table} (h : Declared d) {t a} (j : Types d [] t a) : SN t := by
-  obtain ⟨P,p,m⟩ := fundamental noHole (adequate h fun _ _ x => x) j (plug []) fun _ _ e => by simp at e
-  rw [runPlug,runEmpty] at m
+/-- Every variable belongs to the meaning of its type, wherever the context stands. -/
+theorem Formed.valid {d : Sig} {T : Table} (ad : Adequate d T) {g} (w : Formed d g) :
+    ∀ k, Valid T {} (fun i => .var (i+k)) g := by
+  have under : ∀ k t, run (fun i => .var (i+k)) (lift 1 t) = run (fun i => .var (i+(k+1))) t := by
+    intro k t
+    rw [← runShift,runRun]
+    congr 1; funext i
+    simp only [Function.comp_apply,runVar]
+    congr 1; omega
+  induction w with
+  | nil => intro _ _ _ e; simp at e
+  | @cons g b l _ j ih =>
+    intro k i c e
+    cases i with
+    | zero =>
+      cases e
+      obtain ⟨_,p,m⟩ := fundamental noHole ad j _ (ih (k+1))
+      rw [runUniv] at p
+      cases p.ofUniv.1
+      obtain ⟨_,P,p,_⟩ := m.means (H := {})
+      exact ⟨P,by rw [under]; exact p,(p.candidate noHole).var _⟩
+    | succ i =>
+      obtain ⟨P,p,_⟩ := ih (k+1) i c e
+      refine ⟨P,?_,(p.candidate noHole).var _⟩
+      rw [show lift (i+1+1) c.ty = lift 1 (lift (i+1) c.ty) from (lift_add _ _ _).symm,under]
+      exact p
+
+/-- Every typed term terminates, in any well formed context and over any
+column. Constants without a body are allowed everywhere. -/
+theorem strong {d : Sig} (h : Declared d) {g t a} (w : Formed d g) (j : Types d g t a) : SN t := by
+  have ad := adequate h (T := d.fams) fun _ _ x => x
+  obtain ⟨P,p,m⟩ := fundamental noHole ad j _ (w.valid ad 0)
+  rw [show (fun i => Expr.var (i+0)) = Expr.var from rfl,idRun,id_eq] at m
   exact (p.candidate noHole).strong m
 
 /-- No closed term of a family without constructors computes to a constructor.
 That a closed normal term is a constructor needs preservation of types, which
 is not shown here. -/
-theorem noConstructor {d : Table} (h : Declared d) {key f xs t} (found : d.find key = some f) (none : f.shape.rows = [])
+theorem noConstructor {d : Sig} (h : Declared d) {key f xs t} (found : d.find key = some f) (none : f.shape.rows = [])
     (j : Types d [] t (.fam key xs)) : ∀ i ys, ¬ Reds t (.intro key i ys) := by
   intro i ys r
-  have ad := adequate h fun _ _ x => x
+  have ad := adequate h (T := d.fams) fun _ _ x => x
   obtain ⟨P,p,m⟩ := fundamental noHole ad j (plug []) fun _ _ e => by simp at e
   rw [runPlug,runEmpty] at m p
-  obtain ⟨f',I,_,found',_,_,_,_,rfl⟩ := p.ofFam (ad _ _ found).2.1
+  obtain ⟨f',I,_,found',_,_,_,_,rfl⟩ := p.ofFam (ad.fams _ _ found).2.1
   cases found.symm.trans found'
   obtain ⟨row,tag,_⟩ := m.unfold.2 i ys r
   rw [none] at tag

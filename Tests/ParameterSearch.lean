@@ -98,13 +98,13 @@ def z := intro "N" 0 []
 def s (x : Expr) := intro "N" 1 [x]
 def par (a : Expr) : Field := .stored (.index a)
 
-def base : Table := ([⟨"N",0,some [],[],[⟨[],[]⟩,⟨[.child lin []],[]⟩]⟩,
+def base : Table := Sig.fams <| ([⟨"N",0,some [],[],[⟨[],[]⟩,⟨[.child lin []],[]⟩]⟩,
   ⟨"T",0,none,[],[⟨[],[]⟩]⟩,
   ⟨"L",1,some [0],[univ 0],[⟨[par (univ 0)],[.var 0]⟩,⟨[par (univ 0),.stored ⟨lin,.var 0⟩,.child lin [.var 1]],[.var 2]⟩]⟩,
   ⟨"V",1,some [0],[univ 0,N],[⟨[par (univ 0)],[.var 0,z]⟩,
     ⟨[par (univ 0),.stored (.index N),.stored ⟨lin,.var 1⟩,.child lin [.var 2,.var 1]],[.var 3,s (.var 2)]⟩]⟩,
   ⟨"=",2,some [],[univ 0,.var 0,.var 1],[⟨[par (univ 0),par (.var 0)],[.var 1,.var 0,.var 0]⟩]⟩] : List Decl).foldl
-    (fun d f => match add d f with | .ok d => d | .error _ => []) []
+    (fun d f => match add d f with | .ok d => d | .error _ => {}) {}
 
 def nm (t : Expr) : G Expr := match UK2.computeAt 300 t with | .ok t => pure t | _ => failure
 def types (g : Ctx) : List (Expr × Expr) := g.zipIdx.map fun (b,i) => (.var i,lift (i+1) b.ty)
@@ -259,7 +259,7 @@ def attempt (mu : Mutation) (size : Nat) : G (Stats × Option String) := do
     st := {st with proposed := st.proposed+1}
     match add d f mu with
     | .error _ => continue
-    | .ok d' => d := d'; st := {st with accepted := st.accepted+1, withParams := st.withParams + if f.params > 0 then 1 else 0}
+    | .ok d' => d := d'.fams; st := {st with accepted := st.accepted+1, withParams := st.withParams + if f.params > 0 then 1 else 0}
   let ch := forget mu d
   for _ in List.range 10 do
     let some (a,t) ← (some <$> (do let a ← genTy ch false [] 2; return (a,← gen ch [] a 4))) <|> pure none | continue

@@ -27,7 +27,7 @@ def eq : Decl := ⟨"=",2,some [],[univ 0,.var 0,.var 1],[⟨[p (univ 0),p (.var
 def Eq (a x y : Expr) := fam "=" [a,x,y]
 def pair : Decl := ⟨"P",2,some [0,1],[univ 0,univ 0],
   [⟨[p (univ 0),p (univ 0),.stored ⟨lin,.var 1⟩,.stored ⟨lin,.var 1⟩],[.var 3,.var 2]⟩]⟩
-def table (ds : List Decl) : E Table := ([nat,token,list,eq,pair] ++ ds).foldlM (fun d f => add d f) []
+def table (ds : List Decl) : E Sig := ([nat,token,list,eq,pair] ++ ds).foldlM (fun d f => add d f) {}
 def judge (a t : Expr) (ds : List Decl := []) : E Unit := do
   let d ← table ds
   discard <| infer d 512 false [] a
@@ -155,4 +155,31 @@ def labels (x : Expr) := elim "Tr" [[false,true],[],[true,true]] (ix B (ix (Tr (
 def leaf (n : Expr) := node n none'
 #guard ok (judge N (labels (node (s z) (ofL (cons Tree (leaf (s z)) (cons Tree (leaf z) (nil Tree)))))) [two,tree])
 #guard (UK2.compute (labels (node (s z) (ofL (cons Tree (leaf (s z)) (cons Tree (leaf z) (nil Tree))))))).toOption == some (s (s z))
+
+/-! ## Constants without a body, in one column with the families -/
+inductive Item where | data (f : Decl) | const (c : Const)
+def column (is : List Item) : E Sig := do
+  is.foldlM (fun d i => match i with | .data f => add d f | .const c => assume d c) (← table [])
+def given (is : List Item) (a t : Expr) : E Unit := do
+  let d ← column is
+  discard <| infer d 512 false [] a
+  UK2.same (← infer d 512 true [] t).ty a
+def State := global "State"
+def state (share : Option Nat) : Item := .const ⟨"State",.index (univ 0),share⟩
+def start : Item := .const ⟨"start",⟨reuse,State⟩,none⟩
+/-- An index names a constant that nobody has filled. -/
+def reachS : Item := .data ⟨"Reach",0,none,[State],[⟨[],[global "start"]⟩]⟩
+#guard ok (given [state (some 0),start,reachS] (fam "Reach" [global "start"]) (intro "Reach" 0 []))
+#guard no (given [state (some 0),reachS,start] N z) "unknown global"
+#guard no (given [state none,start] N z) "sharing requires evidence"
+-- `List State`, and one family of lists for the hole and for `N`.
+#guard ok (given [state (some 0),start] (L State) (cons State (global "start") (nil State)))
+-- An unknown type has no cases, and an unknown value is not a constructor.
+#guard no (given [state (some 0),start] N (elim "N" [[],[false]] (lam .many .index N N) [z,lam .once lin N (.var 0)] (global "start"))) "expected family"
+#guard no (given [.const ⟨"n",⟨reuse,N⟩,none⟩] (Eq N (global "n") z) (intro "=" 0 [N,z])) "type mismatch"
+-- A constant of mode `index` counts nothing, so no term that runs may use it.
+def F := global "F"
+#guard no (column [.const ⟨"F",.index (pi .many .index (univ 0) (univ 0)),none⟩,.data ⟨"D",0,none,[],[⟨[.stored ⟨lin,app F (fam "D" [])⟩],[]⟩]⟩]) "unknown family"
+#guard ok (column [.const ⟨"F",.index (pi .many .index (univ 0) (univ 0)),some 1⟩,.const ⟨"v",⟨reuse,app F N⟩,none⟩])
+#guard no (column [.const ⟨"F",.index (pi .many .index (univ 0) (univ 0)),some 0⟩]) "only a type"
 end ParameterCases

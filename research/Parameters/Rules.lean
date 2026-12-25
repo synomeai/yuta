@@ -1,13 +1,14 @@
 import research.Parameters.Interp
 
-/-! The typing rules for families with parameters, without a checker. Global
-names are left out: a closed column unfolds before these rules are used. -/
+/-! The typing rules for families with parameters and constants without a body,
+without a checker. A visible body unfolds before these rules are used. -/
 namespace Param
 open UK2 UK3 Expr
 
 mutual
-inductive Types (d : Table) : Ctx → Expr → Expr → Prop where
+inductive Types (d : Sig) : Ctx → Expr → Expr → Prop where
   | var : g[i]? = some b → Types d g (.var i) (lift (i+1) b.ty)
+  | global : d.hole? key = some c → Types d g (.global key) c.binding.ty
   | univ : Types d g (.univ l) (.univ (l+1))
   | pi : Types d g a (.univ l) → Types d (⟨b,a⟩::g) e (.univ r) → Types d g (.pi k b a e) (.univ (max l r))
   | sigma : Types d g a (.univ l) → Types d (⟨b,a⟩::g) e (.univ r) → Types d g (.sigma b c a e) (.univ (max l r))
@@ -26,39 +27,48 @@ inductive Types (d : Table) : Ctx → Expr → Expr → Prop where
       Arms d g f.params key (ix.take f.params) m (f.shape.rows.zipIdx.zip (routes.zip bs)) →
       Types d g (.elim key routes m bs x) (apps m (ix ++ [x]))
   | conv : Types d g t a → Join a b → Types d g t b
-inductive Insts (d : Table) : Ctx → List Expr → Ctx → List Expr → Prop where
+inductive Insts (d : Sig) : Ctx → List Expr → Ctx → List Expr → Prop where
   | nil : Insts d g seen [] []
   | cons : Types d g x (UK2.subst seen b.ty) → Insts d g (x::seen) bs xs → Insts d g seen (b::bs) (x::xs)
 /-- `Wraps n t b`: `t` is `b` under `n` binders that it does not use. -/
-inductive Wraps (d : Table) : Ctx → Nat → Expr → Expr → Prop where
+inductive Wraps (d : Sig) : Ctx → Nat → Expr → Expr → Prop where
   | bare : Wraps d g 0 t t
   | under : Types d g a (.univ l) → Wraps d g n t b → Wraps d g (n+1) (.lam k c a (lift 1 t)) b
-inductive Arms (d : Table) : Ctx → Nat → String → List Expr → Expr → Cases → Prop where
+inductive Arms (d : Sig) : Ctx → Nat → String → List Expr → Expr → Cases → Prop where
   | empty : Arms d g n key ps m []
   | branch : branchScope n key ps row bits m = .ok s → Wraps d g n arm b → Types d g b (s.expected key j row m) →
       Arms d g n key ps m rest → Arms d g n key ps m (((row,j),bits,arm)::rest)
 end
 
+inductive Formed (d : Sig) : Ctx → Prop where
+  | nil : Formed d []
+  | cons : Formed d g → Types d g b.ty (.univ l) → Formed d (b::g)
+
 /-- Index types, after the parameters. -/
-def IndexTypes (d : Table) : Ctx → List Expr → Prop
+def IndexTypes (d : Sig) : Ctx → List Expr → Prop
   | _,[] => True
   | g,a::as => Types d g a (.univ 0) ∧ IndexTypes d (.index a::g) as
-def ParamTypes (d : Table) : Ctx → List Expr → Prop
+def ParamTypes (d : Sig) : Ctx → List Expr → Prop
   | _,[] => True
   | g,a::as => (∃ l, Types d g a (.univ l)) ∧ ParamTypes d (.index a::g) as
 /-- In the types of later fields a child is an element of an unknown type. -/
-def RowTypes (d : Table) (all : List Expr) (result : List Expr) : Ctx → List Field → Prop
+def RowTypes (d : Sig) (all : List Expr) (result : List Expr) : Ctx → List Field → Prop
   | g,[] => Insts d g [] (all.map Binder.index) result
   | g,.stored b::fs => Types d g b.ty (.univ 0) ∧ RowTypes d all result (b::g) fs
   | g,.child m ix::fs => Insts d g [] (all.map Binder.index) ix ∧ RowTypes d all result (⟨m,.fam self ix⟩::g) fs
 
-inductive Declared : Table → Prop where
-  | nil : Declared []
-  | cons : Declared d → d.find f.name = none → f.name ≠ self → uniform f.params f.shape = true →
+def Fresh (d : Sig) (k : String) := k ≠ self ∧ d.find k = none ∧ d.hole? k = none
+
+/-- A column: each declaration may mention every older one. -/
+inductive Declared : Sig → Prop where
+  | nil : Declared {}
+  | data : Declared d → Fresh d f.name → uniform f.params f.shape = true →
       familyScoped f.name f.shape = true → ParamTypes d [] (f.shape.indices.take f.params) →
       IndexTypes d (context f.params f.shape) (f.shape.indices.drop f.params) →
       (∀ row ∈ f.shape.rows, RowTypes d f.shape.indices row.result (context f.params f.shape) (row.fields.drop f.params)) →
-      Declared (f::d)
+      Declared (d.data f)
+  | const : Declared d → Fresh d c.name → fixedAt 0 c.binding.ty = true → Types d [] c.binding.ty (.univ l) →
+      Declared (d.const c)
 
 /-! ## Substitution does not disturb declarations -/
 
