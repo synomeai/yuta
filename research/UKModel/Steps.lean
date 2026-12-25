@@ -52,7 +52,7 @@ partial def equation (t : Tactic) (n : Node) : E Equation := do
     asEquation t.w (← specialize rule.expected vs) (apps rule.term vs)
   | .call "applyTrue" (x::xs) =>
     let (ty,p) ← t.fact x
-    let .pi _ _ pre post ← norm 96 ty | throw "implication"
+    let .pi _ _ pre post ← computeAt 96 ty | throw "implication"
     let arg ← rewriteProof (← xs.mapM go) pre (fun _ => pure (intro "$holds" 0 []))
     asEquation t.w (subst [arg] post) (app p arg)
   | _ =>
@@ -84,9 +84,9 @@ def proveFields (t : Tactic) : List Node → E Expr
     return pack t.goal p (← proveFields {t with goal := subst [p] b} xs)
 
 def introduce (t : Tactic) (cmds : List Node) : E Expr := do
-  let .fam k ix ← norm 96 t.goal | throw "expected predicate"
+  let .fam k ix ← computeAt 96 t.goal | throw "expected predicate"
   let (j,args,post) ← introduction t.w k ix
-  let p ← proveFields {t with goal := ← norm 96 post} cmds
+  let p ← proveFields {t with goal := ← computeAt 96 post} cmds
   return intro k j (args ++ [p])
 
 -- Generalize hypotheses containing the scrutinized value. No premise
@@ -127,7 +127,7 @@ def inspectResult (t : Tactic) (rule : String) (arg : Node) (name : String)
   let some part := t.rules.lookup rule | throw "unknown inspection rule"
   let x ← t.value arg
   let .fam key [_,result] ← specialize part.expected [x] | throw "expected result relation"
-  let result ← norm 96 result
+  let result ← computeAt 96 result
   let f ← family t.w.d key
   let [a,b] := f.indices | throw "expected two indices"
   let e ← eqKey t.w a
@@ -140,7 +140,7 @@ def inspectResult (t : Tactic) (rule : String) (arg : Node) (name : String)
     let .call "branch" [.call "args" ns,body] := cmd | throw "result branch"
     let width := ob.scope.ctx.length
     unless ns.length+2 == width do throw "result arity"
-    let .pi _ _ pre post ← norm 96 (ob.scope.goal key j row holder) | throw "result predicate"
+    let .pi _ _ pre post ← computeAt 96 (ob.scope.goal key j row holder) | throw "result predicate"
     let t' := t.extend (⟨shared,pre⟩::ob.scope.ctx)
     let bnd::_ := ob.scope.ctx | throw "result equation"
     let p ← asEquation t.w (lift 2 bnd.ty) (.var 1)
@@ -198,7 +198,7 @@ partial def term (t : Tactic) (cmd : Node) : E Expr := do
     let p ← t.part z
     let .sigma b c l r := p.expected | throw "expected pair premise"
     let m := abstractAt p.term goal
-    let scope ← t.bindScope [⟨c,r⟩,⟨b,l⟩] [x,y] (← norm 96 (exposePair p.expected m))
+    let scope ← t.bindScope [⟨c,r⟩,⟨b,l⟩] [x,y] (← computeAt 96 (exposePair p.expected m))
     return .split p.term m (← scope.term body)
   | .call "retain" [z,.call x [],body] =>
     let v ← t.part z
@@ -221,9 +221,9 @@ partial def term (t : Tactic) (cmd : Node) : E Expr := do
     let s ← t.bindScope [⟨shared,lift 1 p.ty⟩,⟨shared,p.ty⟩] [x,x ++ "$copy"] (lift 2 goal)
     return .split pair (lift 1 goal) (← s.term body)
   | .call "byFields" [body] =>
-    let .fam key ix ← norm 96 goal | throw "expected predicate"
+    let .fam key ix ← computeAt 96 goal | throw "expected predicate"
     let (j,args,a) ← introduction w key ix
-    return intro key j (args ++ [← sub (← norm 96 a) body])
+    return intro key j (args ++ [← sub (← computeAt 96 a) body])
   | .call "consume" [x,p] =>
     let v ← t.part x
     let .fam k [] := v.expected | throw "expected data"
@@ -232,25 +232,25 @@ partial def term (t : Tactic) (cmd : Node) : E Expr := do
     let h ← t.equation e
     let p ← t.part v
     let implication := pi .once lin p.expected (lift 1 goal)
-    let m := abstractAt h.x (← norm 96 implication)
-    let .pi c b a r ← norm 96 (subst [h.y] m) | throw "expected implication"
+    let m := abstractAt h.x (← computeAt 96 implication)
+    let .pi c b a r ← computeAt 96 (subst [h.y] m) | throw "expected implication"
     let u ← (← t.bindScope [⟨b,a⟩] [x] r).term body
     return app (backward h.key h.a m h.proof (lam c b a u)) p.term
   | .call "transport" [e,p] | .call "discardEq" [e,p] =>
     let h ← t.equation e
-    let goal ← norm 96 goal
+    let goal ← computeAt 96 goal
     let ctx := if cmd matches .call "discardEq" _ then lift 1 goal
       else abstractAt h.x goal
-    return backward h.key h.a ctx h.proof (← sub (← norm 96 (subst [h.y] ctx)) p)
+    return backward h.key h.a ctx h.proof (← sub (← computeAt 96 (subst [h.y] ctx)) p)
   | .call "byEq" [e] => return (← t.equation e).proof
   | .call "pointwise" [e] =>
     let h ← t.equation e
-    let goal ← norm 96 goal
+    let goal ← computeAt 96 goal
     continuations w goal h.ty h.proof
   | .call "solveBy" [x] =>
     let v ← t.part x
     let .fam key [] := v.expected | throw "expected data"
-    solveFields w key (← norm 96 v.term) goal
+    solveFields w key (← computeAt 96 v.term) goal
   | .call "induct" [x] =>
     let v ← t.part x
     let .fam key [] := v.expected | throw "expected data"
@@ -269,7 +269,7 @@ partial def term (t : Tactic) (cmd : Node) : E Expr := do
     else branches w key arms
     let obs ← obligations w.d t.ctx key choice m
     let bs ← ((obs.zip rows).zip f.rows.zipIdx).mapM fun ((ob,(ns,body)),row,j) => do
-      let a ← norm 96 (ob.scope.goal key j row m)
+      let a ← computeAt 96 (ob.scope.goal key j row m)
       let s ← t.bindScope ob.scope.ctx ns a
       if op == "eachCase" then
         let val := intro key j []
@@ -300,7 +300,7 @@ def preservation (w : World) (name : String) (args script : Node)
   let facts ← fs.zipIdx.mapM fun (x,j) => do
     let (ty,v) ← selectFact j (lift 1 b.ty) (.var 0)
     return (← identOf x,ty,v)
-  let post ← norm 96 (ob.scope.goal k 0 row m)
+  let post ← computeAt 96 (ob.scope.goal k 0 row m)
   let t : Tactic := ⟨w,ob.scope.ctx ++ rest,vars ++ more,facts,rules,post⟩
   let p ← t.run cmd
   let arm := ob.scope.abstractBody p

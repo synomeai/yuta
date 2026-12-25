@@ -1,5 +1,5 @@
 import research.UK3.NormalForm
-import research.UK3.Certificate
+import research.UK3.Principal
 
 namespace UK3
 open UK2
@@ -211,9 +211,9 @@ theorem reachedValue {q : Request} (closed : q.ctx = []) (ok : q.check d t = .ok
   exact value j n
 
 theorem checkedValue {q : Request} {n} (closed : q.ctx = [])
-    (ok : q.check d t = .ok ()) (run : norm n (expanded d t) = .ok u) :
+    (ok : q.check d t = .ok ()) (run : computeAt n (expanded d t) = .ok u) :
     Value {d with globals := []} (expanded d q.expected) u :=
-  reachedValue closed ok (normStar run) (checkedNormal ok run)
+  reachedValue closed ok (Compute.star run) (checkedNormal ok run)
 
 -- A closed term accepted at an empty family reaches no normal form. This
 -- is not yet consistency: normalization would have to exclude the term.
@@ -231,27 +231,16 @@ theorem emptyUnreachable {key ix} {f : Family} (found : family d key = .ok f)
 
 theorem emptyDiverges {key ix} {f : Family} (found : family d key = .ok f)
     (empty : f.rows = []) (ok : Request.check ⟨[],.fam key ix⟩ d t = .ok ()) (n : Nat) :
-    norm n (expanded d t) ≠ .ok u := by
+    computeAt n (expanded d t) ≠ .ok u := by
   intro run
-  have bad := emptyUnreachable found empty ok (normStar run)
+  have bad := emptyUnreachable found empty ok (Compute.star run)
   rw [checkedNormal ok run] at bad
   contradiction
-
--- Consistency for the terms admitted by the termination certificate.
-theorem certifiedEmpty {key ix n} {f : Family} (found : family d key = .ok f) (empty : f.rows = [])
-    (ok : Request.check ⟨[],.fam key ix⟩ d t = .ok ()) :
-    Termination.certifies n (expanded d t) = false := by
-  cases h : Termination.certifies n (expanded d t) with
-  | false => rfl
-  | true =>
-    obtain ⟨u,i,_,run⟩ := Termination.certified h
-    exact absurd (run i (Nat.le_refl _)) (emptyDiverges found empty ok i)
 
 #print axioms value
 #print axioms equalityValue
 #print axioms checkedValue
 #print axioms emptyUnreachable
 #print axioms emptyDiverges
-#print axioms certifiedEmpty
 end Canonical
 end UK3

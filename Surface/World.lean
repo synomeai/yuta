@@ -1,6 +1,6 @@
 import Surface.Parse
 import research.UK2.Request
-import research.UK2.Normalization
+import research.UK2.Expansion
 
 /-! Names in scope and the kernel declarations made so far. Everything here
 produces kernel terms; nothing here decides whether a term is accepted. -/

@@ -41,7 +41,7 @@ K2、K7、K10 は旧核より前の試作である。`K10/Main.lean` は `yuta-o
 | 内容 | Lean の名前 | 状態 |
 |---|---|---|
 | 先頭の一段の計算(β、組の分解、除去) | `UK2.step` | 定義 |
-| 上限回数付きの正規化 | `UK2.norm` | 定義 |
+| 上限回数付きの正規化 | `UK2.computeAt` | 定義 |
 | 並行簡約、その繰り返し、共通の簡約先を持つこと | `UK3.Par`、`UK3.Star`、`UK3.Join` | 定義 |
 | 正規化の結果は、簡約を繰り返して届く | `UK3.normStar` | 証明済み |
 | 一段の並行簡約で分かれても合流する | `UK3.diamond` | 証明済み |
@@ -159,12 +159,12 @@ UK-H17 で以前の推論512段、型の比較96段の制限が緩和された�
 | 停止の判定に通った項は必ず止まる | `UK3.Termination.certified` | 証明済み |
 | 検査と停止の判定の両方に通れば、止まり、型と使用量を保つ | `UK3.Termination.certifiedSafety` | 証明済み |
 | 構築子のない型を持つ閉じた項は、構築子の形の値に評価されない | `UK2.emptyBoundary` | 証明済み |
-| 強正規化する項では、`UK2.norm` が有限の上限で結果を返す | `UK3.SN.halts` | 証明済み |
+| 強正規化する項では、`UK2.computeAt` が有限の上限で結果を返す | `UK3.SN.halts` | 証明済み |
 | 定義を展開した型の付く項は、どの順で計算しても必ず止まる(強正規化) | `UK3.strongNormalization` | 仮定付き。環境が監査に通り、文脈の各型にも型が付くこと |
 | 検査に通った項は、定義の展開の前でも後でも、どの順で計算しても必ず止まる | `UK3.checkedStrong` | 証明済み |
-| 検査に通った項の定義を展開すれば、`UK2.norm` は十分な上限で必ず正規形を返す | `UK3.checkedHalts` | 証明済み |
+| 検査に通った項の定義を展開すれば、`UK2.computeAt` は十分な上限で必ず正規形を返す | `UK3.checkedHalts` | 証明済み |
 | 強正規化する項どうしでは、正規形が一致することと、型変換でつながることは同じ | `M1.Total.exactConversion` | 証明済み |
-| 強正規化する項の正規形は、`UK2.norm` が結果を返せばそれと一致する | `M1.Total.agrees` | 証明済み |
+| 強正規化する項の正規形は、`UK2.computeAt` が結果を返せばそれと一致する | `M1.Total.agrees` | 証明済み |
 | 検査に通った閉じた項は、型に応じた形の値に必ず計算される | `UK3.canonicity` | 証明済み |
 | 型の付く閉じた正規形は、型に応じた形をしている(Π なら λ、Σ なら組、帰納族なら構築子、宇宙なら型) | `UK3.Canonical.value` | 証明済み |
 | 検査に通った閉じた項は、定義を展開して正規形に届けば、その形をしている | `UK3.Canonical.checkedValue`、`reachedValue` | 証明済み |
@@ -178,7 +178,7 @@ UK-H17 で以前の推論512段、型の比較96段の制限が緩和された�
 
 停止の判定 `UK3.Termination.certifies` は、通れば止まると言えるが、止まる項をすべて通すわけではない。`checkedHalts` により、検査に通った項ではこの判定がなくても停止が分かる。ただし、必要な上限の大きさを前もって計算する定理はない。
 
-ここでの正規形 `UK2.normal` は大域参照を含まない。`UK2.norm` は大域参照を展開しないので、定義を展開せずに計算すると `global "c"` のまま止まることがある。これは構築子の形ではないため、展開は省けない。
+ここでの正規形 `UK2.normal` は大域参照を含まない。`UK2.computeAt` は大域参照を展開しないので、定義を展開せずに計算すると `global "c"` のまま止まることがある。これは構築子の形ではないため、展開は省けない。
 
 無矛盾性は、停止と閉じた正規形の形から導いた。構築子のない型の閉じた項があるとすれば、それは計算が終わらない項に限られる(`emptyDiverges`)。検査に通った項は必ず止まるので、そのような項はない。環境に足した定義や帰納族は、監査に通っている限り何でもよい。これは Lean の中での証明であり、Lean 自体が矛盾しないことに依存する。
 
@@ -190,16 +190,16 @@ UK-H17 で以前の推論512段、型の比較96段の制限が緩和された�
 |---|---|---|
 | 正規化してから値を読むことと、計算しながら読むことは一致する | `UK3.Observation.earlyEq` | 証明済み |
 | 型の比較と照合に使う `UK2.compute` の結果には、核の簡約で届き、結果は正規形である | `UK3.Compute.correct` | 証明済み |
-| `UK2.compute` と `UK2.norm` がどちらも結果を返せば、同じ項になる。開いた項でもよい | `UK3.Compute.agrees` | 証明済み |
+| 異なる深さの `UK2.computeAt` がどちらも結果を返せば、同じ項になる。開いた項でもよい | `UK3.Compute.agrees` | 証明済み |
 | 検査に通った項では、上限を十分大きくすれば `UK2.compute` が必ず結果を返す | `UK3.checkedComputes`、`UK3.Compute.ends` | 証明済み |
 | `yuta --run` の実行機械と `UK2.compute` がどちらも結果を示せば、同じ結果である | `Surface.Machine.agrees` | 証明済み |
 | 共通の簡約先を持つ項は、評価できれば同じ結果になる | `UK3.Delta.resultCoherent` | 証明済み |
 | 停止の判定に通った項では、VM の結果が正規形の値と一致する | `UK3.Termination.certifiedExecution` | 仮定付き。コードが生成できていること(`Ready`) |
 | UK4 のコンパイラの出力は、項の意味を解釈した結果と一致する | `UK4.Meaning.compileSound` | 証明済み |
 | 検査に通った呼び出しでは、UK4 のコードは十分な燃料で必ず値を返し、核の簡約も同じ値のデータに届く | `UK4.Agreement.complete` | 証明済み |
-| 実行と `UK2.norm` がどちらも結果を返せば、同じ値になる | `UK4.Agreement.agreement`、`UK4.Agreement.observeAgrees` | 証明済み |
-| `UK2.norm` が結果を返せば、実行も十分な燃料で同じ値を返す | `UK4.Agreement.converse` | 証明済み |
-| 検査に通った呼び出しでは、実行と `UK2.norm` の両方が十分な燃料で必ず結果を返し、値が一致する | `UK4.Agreement.settles` | 証明済み |
+| 実行と `UK2.computeAt` がどちらも結果を返せば、同じ値になる | `UK4.Agreement.agreement`、`UK4.Agreement.observeAgrees` | 証明済み |
+| `UK2.computeAt` が結果を返せば、実行も十分な燃料で同じ値を返す | `UK4.Agreement.converse` | 証明済み |
+| 検査に通った呼び出しでは、実行と `UK2.computeAt` の両方が十分な燃料で必ず結果を返し、値が一致する | `UK4.Agreement.settles` | 証明済み |
 | `invoke` が成功した入力では、VM と UK2 の結果が一致する | `UK4.Program.invoke_success` | 証明済み |
 | 部品ごとの検査をまとめた結果は、一括検査と一致する | `UK35.Segment.exactCheck`、`UK35.dischargeAll` | 証明済み |
 | 公開部分が同じ環境へは、検査に通った解を検査なしで移せる | `UK35.SameInterface.inference`、`UK35.replayOpaque` | 証明済み |

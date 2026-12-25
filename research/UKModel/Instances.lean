@@ -49,7 +49,7 @@ def witnessIn : Expr → Option Expr
 def construct (w : World) : Nat → Expr → E Expr
   | 0,_ => throw "evidence depth"
   | fuel+1,goal => do
-    let a ← norm 512 goal
+    let a ← computeAt 512 goal
     match a with
     | .sigma _ _ l r =>
       let p ← match witnessIn r with
@@ -91,13 +91,13 @@ def instanceAt (w : World) (name : String) (args : List Expr) : E Unit := do
 def refineAll (w : World) (ctx : Ctx) (goal : Expr) (facts : Facts) :
     List Nat → E Expr
   | [] => do
-    let .fam k ix ← norm 96 goal | throw "expected indexed goal"
+    let .fam k ix ← computeAt 96 goal | throw "expected indexed goal"
     let (j,vs,post) ← introduction w k ix
-    let result ← conclude w facts (← norm 96 post)
+    let result ← conclude w facts (← computeAt 96 post)
     return intro k j (vs ++ [result])
   | i::rest => do
     let hyp := Expr.var i
-    let .fam k ix ← norm 96 (← infer w.d 512 false ctx hyp).ty | throw "expected evidence"
+    let .fam k ix ← computeAt 96 (← infer w.d 512 false ctx hyp).ty | throw "expected evidence"
     let f ← family w.d k
     let mut body := lift (ix.length+1) goal
     for (x,j) in ix.zipIdx.reverse do
@@ -107,11 +107,11 @@ def refineAll (w : World) (ctx : Ctx) (goal : Expr) (facts : Facts) :
     let m := f.indices.foldr (lam .many .index) (lam .many .index subject body)
     let goals ← obligations w.d ctx k .inspect m
     let arms ← (goals.zip f.rows.zipIdx).mapM fun (ob,row,j) => do
-      let post ← norm 96 (ob.scope.goal k j row m)
+      let post ← computeAt 96 (ob.scope.goal k j row m)
       let n := ob.scope.ctx.length
       let mut next := facts.map fun (a,t) => (lift n a,lift n t)
       if let b::_ := ob.scope.ctx then
-        next := (← norm 96 (lift 1 b.ty),.var 0)::next
+        next := (← computeAt 96 (lift 1 b.ty),.var 0)::next
       let p ← refineAll w (ob.scope.ctx ++ ctx) post next (rest.map (·+n))
       return ob.scope.abstractBody p
     return elim k (Selection.inspect.routes f) m arms hyp
@@ -124,7 +124,7 @@ def indexedInduction (w : World) (name : String) : E (Receipt w name) := do
   let m := lam .many .index a body
   let goals ← obligations w.d [] k .recurse m
   let arms ← (goals.zip f.rows.zipIdx).mapM fun (ob,row,j) => do
-    let goal ← norm 96 (ob.scope.goal k j row m)
+    let goal ← computeAt 96 (ob.scope.goal k j row m)
     let ids := ob.scope.ctx.zipIdx.filterMap fun (b,i) => if b.mode == .index then none else some i
     return ob.scope.abstractBody (← refineAll w ob.scope.ctx goal [] ids)
   receipt w name (lam .once mode a (elim k (Selection.recurse.routes f) m arms (.var 0)))

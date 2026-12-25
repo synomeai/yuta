@@ -18,7 +18,7 @@ constructor. A case that hands a proof of `Z == S(Z)` to `absurd` cannot
 happen, so there is nothing to compare in it. A `fn(x) { ... }` that takes `x`
 apart has no single equation; it stays a constant that remembers its source,
 and is compared at an unknown `x` where the kernel term has a function. Shared with the translation are the parser, which modules a name
-may come from, the table of type instances and the kernel's `norm`. How it
+may come from, the table of type instances and the kernel's `computeAt`. How it
 turns matches, recursion and groups into eliminators is not consulted. -/
 namespace Surface.Reread
 open UK2 UK2.Expr Surface

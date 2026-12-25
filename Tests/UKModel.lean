@@ -38,14 +38,14 @@ def linearCounterexample (w : World) (put get : Part) : E Unit := do
   let goals ← obligations w.d [bound] k .recurse m
   let modelFn ← symbol w "fifo"
   let arms ← (goals.zip f.rows.zipIdx).mapM fun (ob,row,j) => do
-    let post ← norm 96 (ob.scope.goal k j row m)
+    let post ← computeAt 96 (ob.scope.goal k j row m)
     let width := ob.scope.ctx.length
     if width == 0 then return ← byConversion w post
     let n := Expr.var width
     let prev := UK2.apps modelFn [n,.var (width-1)]
     let (rule,args) := if width == 2 then (get,[prev]) else (put,[n,prev,.var 0])
     let ih := Expr.var (width-2)
-    let ihTy ← norm 96 (← infer w.d 512 false (ob.scope.ctx ++ [bound]) ih).ty
+    let ihTy ← computeAt 96 (← infer w.d 512 false (ob.scope.ctx ++ [bound]) ih).ty
     let ctx := (ob.scope.ctx ++ [bound]).zipIdx.map fun (b,i) =>
       if args.contains (.var i) then b else Binder.index b.ty
     -- Drop the old IH binder. The new premise is indexed by the retained value.
@@ -53,7 +53,7 @@ def linearCounterexample (w : World) (put get : Part) : E Unit := do
       else if j == width-2 then .univ 0 else .var (j+d-1)) 0
     discard <| retainedStep w (ctx.eraseIdx (width-2)) (dropIH post) (dropIH ihTy)
       (dropIH prev) rule (args.map dropIH)
-    let eq ← norm 96 (← specialize rule.expected args)
+    let eq ← computeAt 96 (← specialize rule.expected args)
     let p ← conclude w [(eq,UK2.apps rule.term args),(ihTy,ih)] post
     return ob.scope.abstractBody p
   let t := closeLam [hist,bound] (.elim k (Selection.recurse.routes f) (lift 1 m) (arms.map (lift 1)) (.var 0))
@@ -101,7 +101,7 @@ def path (w : World) (capacity : Nat) (steps : String) : E Unit := do
   let val := fun x => Node.call x []
   let c := Nat.repeat (fun t => Node.call "More" [t]) (capacity-1) (val "One")
   let arg ← lower w {} c
-  let n ← norm 256 (← lower w {} (.call "cap" [c]))
+  let n ← computeAt 256 (← lower w {} (.call "cap" [c]))
   let mut p := val "start"
   for op in steps.toList ++ ['.'] do
     let history ← lower w {} p
@@ -109,9 +109,9 @@ def path (w : World) (capacity : Nat) (steps : String) : E Unit := do
       context law (instanceAt w law [arg,history])
     context "balance" (instanceAt w "balance" [n,history])
     if op == '.' then break
-    let phase ← norm 512 (← lower w {} (.call "run" [.call "script" [c,p]]))
+    let phase ← computeAt 512 (← lower w {} (.call "run" [.call "script" [c,p]]))
     let .intro _ _ [state] := phase | throw "expected live state"
-    let m ← norm 512 (← lower w {} (.call "fifo" [.call "cap" [c],p]))
+    let m ← computeAt 512 (← lower w {} (.call "fifo" [.call "cap" [c],p]))
     if op == '-' then
       context "popOK" (instanceAt w "popOK" [n,state,m])
       p := .call "dequeue" [p]

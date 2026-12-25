@@ -59,16 +59,17 @@ theorem runs {b : Dynamic.Block} (gen : Dynamic.gen d m [] t = .ok b)
   exact ⟨x,u,r⟩
 
 theorem dynamicResult {b : Dynamic.Block} (gen : Dynamic.gen d m [] t = .ok b)
-    (ev : norm n t = .ok u) (data : UK25.payload d k u = .ok v)
+    (sn : SN t) (ev : Star t u) (nf : normal u = true) (data : UK25.payload d k u = .ok v)
     {fuel} (le : b.depth ≤ fuel) :
     ∃ x, YutaRun.eval fuel [] b.code = .ok x ∧ ∀ j ≥ k, Machine.read j x = some v := by
   obtain ⟨x,l,r⟩ := runs gen le
-  exact ⟨x,l,fun _ ge => r ((Observation.earlyEq ev d _).trans (payloadMore data ge))⟩
+  obtain ⟨b,h⟩ := Observation.earlyEq sn ev nf d
+  exact ⟨x,l,fun _ ge => r ((h b (Nat.le_refl _) _).trans (payloadMore data ge))⟩
 
 -- No replay or post-normalization type check is assumed.
 theorem hybridResult (ok : Request.check ⟨[],a⟩ d t = .ok ())
-    (ev : norm n (expanded d t) = .ok u) (data : UK25.payload d k u = .ok v)
-    (budget : Nat) (hn : n ≤ budget) (hk : k ≤ budget) (compiler : Nat)
+    (budget : Nat) (ev : computeAt budget (expanded d t) = .ok u) (data : UK25.payload d k u = .ok v)
+    (hk : k ≤ budget) (compiler : Nat)
     (ready : Dynamic.Ready d a t compiler) :
     Dynamic.hybrid d a t compiler budget = .ok v := by
   unfold Dynamic.hybrid
@@ -77,31 +78,31 @@ theorem hybridResult (ok : Request.check ⟨[],a⟩ d t = .ok ())
     unfold Dynamic.compile at gen
     rw [bindOK] at gen
     obtain ⟨_,_,p⟩ := gen
-    obtain ⟨_,l,r⟩ := dynamicResult p ev data (Nat.le_refl _)
+    obtain ⟨_,l,r⟩ := dynamicResult p (checkedStrong ok).2 (Compute.star ev) (checkedNormal ok ev) data (Nat.le_refl _)
     exact bindOK.mpr ⟨_,l,by rw [r _ hk]; rfl⟩
   · simp only [fallback,ite_true]
-    have early := (Observation.earlyEq (normMonotone ev hn) d budget).trans (payloadMore data hk)
-    obtain ⟨p,l,r⟩ := Machine.lowerSim d budget budget early
-    have c : Machine.compile d a t budget = .ok p := bindOK.mpr ⟨_,ok,l⟩
+    obtain ⟨p,l,r⟩ := Machine.residualSim d budget (payloadMore data hk)
+    have c : Machine.compile d a t budget = .ok p :=
+      bindOK.mpr ⟨_,ok,bindOK.mpr ⟨_,ev,l⟩⟩
     exact bindOK.mpr ⟨p,c,bindOK.mpr ⟨_,p.execute [] (Nat.le_refl _),by rw [r]; rfl⟩⟩
 
 theorem totalExecution (ok : Request.check ⟨[],a⟩ d t = .ok ())
     (total : Termination.Total (expanded d t))
     (data : ∀ w, Star (expanded d t) w → normal w = true → ∃ j y, UK25.payload d j w = .ok y) :
     ∃ w y bound, Judges {d with globals := []} [] w (expanded d a) ∧ normal w = true ∧
-      ∀ i ≥ bound, norm i (expanded d t) = .ok w ∧ UK25.payload d i w = .ok y ∧
+      ∀ i ≥ bound, computeAt i (expanded d t) = .ok w ∧ UK25.payload d i w = .ok y ∧
         ∀ compiler, Dynamic.Ready d a t compiler → Dynamic.hybrid d a t compiler i = .ok y := by
-  obtain ⟨w,i,nf,h⟩ := total
+  obtain ⟨w,i,nf,h⟩ := total.expandedComputes ok
   have e := h i (Nat.le_refl _)
-  obtain ⟨j,y,p⟩ := data w (normStar e) nf
+  obtain ⟨j,y,p⟩ := data w (Compute.star e) nf
   exact ⟨w,y,max i j,Delta.expandedNorm ok e,nf,fun _ le =>
-    ⟨h _ (by omega),payloadMore p (by omega),hybridResult ok e p _ (by omega) (by omega)⟩⟩
+    ⟨h _ (by omega),payloadMore p (by omega),hybridResult ok _ (h _ (by omega)) p (by omega)⟩⟩
 
 theorem totalSafety {q : Request} (ok : q.check d t = .ok ()) (total : Termination.Total t) :
-    ∃ w i before after, normal w = true ∧ (∀ j ≥ i, norm j t = .ok w) ∧
+    ∃ w i before after, normal w = true ∧ (∀ j ≥ i, computeAt j t = .ok w) ∧
       Judges d q.ctx w q.expected ∧ q.measure d t true = .ok before ∧
       Spends d q.ctx w after ∧ Within after before ∧ InBudget (resources d q.ctx) after := by
-  obtain ⟨w,i,nf,h⟩ := total
+  obtain ⟨w,i,nf,h⟩ := total.computes ok
   obtain ⟨ty,b,c,l,r⟩ := normSafety ok (h i (Nat.le_refl _))
   exact ⟨w,i,b,c,nf,h,ty,l,r⟩
 

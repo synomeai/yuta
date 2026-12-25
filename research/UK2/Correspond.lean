@@ -13,7 +13,7 @@ kernel has to compute the left side to exactly the right side:
   argument supplies the child, which the source cannot name, and its result.
 
 Nothing here uses the resolved bodies of the translation (`BodyTerm`, `Spine`).
-Shared with it are the parser, the resolution of types to `Key`s and `norm`. -/
+Shared with it are the parser, the resolution of types to `Key`s and `computeAt`. -/
 namespace UK2.Bridge
 open YutaLang.Rows
 

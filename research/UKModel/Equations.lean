@@ -68,7 +68,7 @@ def resolveFields (w : World) (g : Ctx) (goal : Expr) : E Expr := do
   let mut payloads := []
   for (b,i) in g.zipIdx do
     if b.mode == .index then continue
-    let t ← norm 96 (lift (i+1) b.ty)
+    let t ← computeAt 96 (lift (i+1) b.ty)
     if let .fam k [] := t then
       let f ← family w.d k
       payloads := (i,k,f)::payloads
@@ -104,7 +104,7 @@ def equationFold (w : World) (k : String) (x claim : Expr)
   let m := lam .many .index (fam k []) (abstractAt x claim)
   let arms ← (f.rows.zipIdx.zip (Selection.recurse.routes f)).mapM fun ((r,j),bits) => do
     let ob ← branchScope k r bits m
-    let goal ← norm 96 (ob.goal k j r m)
+    let goal ← computeAt 96 (ob.goal k j r m)
     let t ← finish j ob goal
     return ob.abstractBody t
   return elim k (Selection.recurse.routes f) m arms x

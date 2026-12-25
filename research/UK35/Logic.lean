@@ -4,35 +4,26 @@ import research.UK3.TotalPrograms
 namespace UK35.Logic
 open UK2 UK3 UK3.Termination
 
--- A unary logical relation for the actual fuelled normalizer. The predicate
+-- A unary logical relation for normal forms. The predicate
 -- can inspect the normal argument, e.g. to choose a dependent result family.
 structure Eval (t v : Expr) : Prop where
   stable : normal v = true
-  runs : ∃ n, norm n t = .ok v
+  reached : Star t v
 
 def Realizes (P : Expr → Prop) (t : Expr) := ∃ v, Eval t v ∧ P v
 
 variable {t u v f x a b : Expr} {P : Expr → Prop} {Q : Expr → Expr → Prop}
 
-theorem Eval.total (e : Eval t v) : Total t := by
-  obtain ⟨n,h⟩ := e.runs
-  exact ⟨v,n,e.stable,fun _ le => normMonotone h le⟩
+theorem Eval.total (e : Eval t v) : Total t := ⟨v,e.stable,e.reached⟩
 
-theorem Eval.value (n : normal v = true) : Eval v v := by
-  obtain ⟨i,h⟩ := readback n
-  exact ⟨n,i,h i (Nat.le_refl _)⟩
+theorem Eval.value (n : normal v = true) : Eval v v := ⟨n,.refl⟩
 
-theorem Eval.head (s : step t = some u) (e : Eval u v) : Eval t v := by
-  obtain ⟨i,h⟩ := e.runs
-  refine ⟨e.stable,i+1,?_⟩
-  rw [norm.eq_def]
-  simp only [s,h]
+theorem Eval.head (s : step t = some u) (e : Eval u v) : Eval t v :=
+  ⟨e.stable,.cons (headPar s) e.reached⟩
 
 def Body (P : Expr → Prop) (Q : Expr → Expr → Prop) (b : Expr) :=
   ∀ {x v}, Eval x v → P v → Realizes (Q v) (UK2.subst [x] b)
 
--- The normalizer contracts an exposed lambda before visiting its body.
--- A computed head instead normalizes both operands before contraction.
 structure Function (P : Expr → Prop) (Q : Expr → Expr → Prop) (f : Expr) : Prop where
   direct : ∀ {k m a b}, f = .lam k m a b → Body P Q b
   computed : ∃ k m a b, Eval f (.lam k m a b) ∧ Body P Q b
@@ -55,20 +46,10 @@ theorem Function.apply (fn : Function P Q f) (e : Eval x v) (p : P v) :
     obtain ⟨w,r,q⟩ := fn.direct h e p
     subst f
     exact ⟨w,.head rfl r,q⟩
-  have stuck : step (.app f x) = none := by
-    cases f <;> try rfl
-    exact False.elim (exposed ⟨_,_,_,_,rfl⟩)
   obtain ⟨k,m,a,b,h,g⟩ := fn.computed
   obtain ⟨w,r,q⟩ := g (.value e.stable) p
-  obtain ⟨i,hi⟩ := h.runs
-  obtain ⟨j,hj⟩ := e.runs
-  obtain ⟨l,hl⟩ := r.runs
-  let n := i+j+l
-  refine ⟨w,⟨r.stable,n+1,?_⟩,q⟩
-  rw [norm.eq_def]
-  simp only [stuck,bindOK,pureOK]
-  exact ⟨_,normMonotone hi (show i ≤ n by omega),_,
-    normMonotone hj (show j ≤ n by omega),_,rfl,normMonotone hl (show l ≤ n by omega)⟩
+  exact ⟨w,⟨r.stable,(Compute.starApp h.reached e.reached).trans
+    (.cons (.beta (.same _) (.same _)) r.reached)⟩,q⟩
 
 theorem identity {k m} (n : normal a = true) (P : Expr → Prop) :
     Function P (fun y z => z = y) (.lam k m a (.var 0)) := by
@@ -80,61 +61,29 @@ theorem identity {k m} (n : normal a = true) (P : Expr → Prop) :
 variable {key : String} {p : Routes} {bs : List Expr} {m : Expr}
 
 -- Lift recursiveTotal from a literal constructor tree to computed subjects.
--- The arm contract is required on the normalized methods, precisely the
--- methods dispatched after normalizing a non-constructor scrutinee.
-theorem computedFold (stuck : step (.elim key p m bs t) = none)
-    (motive : Total m) (methods : AllTotal bs)
-    (accept : ∀ cs n, bs.mapM (norm n) = .ok cs → Arms p cs ∧
+theorem computedFold (motive : Total m) (methods : AllTotal bs)
+    (accept : ∀ cs, Compute.Stars bs cs → (cs.map normal).all id = true → Arms p cs ∧
       Realizes (Tree key p cs) t) : Total (.elim key p m bs t) := by
-  obtain ⟨m',i,_,mi⟩ := motive
-  obtain ⟨cs,j,_,cj⟩ := methods.uniform
-  obtain ⟨arms,x,e,tree⟩ := accept cs j (cj j (Nat.le_refl _))
-  obtain ⟨l,hl⟩ := e.runs
-  obtain ⟨w,b,normalW,r⟩ := (recursiveTotal m' arms tree).2
-  have red : ∃ z, step (.elim key p m' cs x) = some z := by
-    cases tree with
-    | node route found fields =>
-      have len : ∀ {bits xs}, Fields key p cs bits xs → bits.length = xs.length := by
-        intro bits xs h
-        induction h using Fields.rec (motive_1 := fun _ _ => True) with
-        | node => trivial
-        | nil => rfl
-        | plain _ _ ih => exact congrArg Nat.succ ih
-        | recur _ _ _ ih => exact congrArg Nat.succ ih
-      exact ⟨_,dispatch found route (len fields)⟩
-  obtain ⟨z,red⟩ := red
-  refine ⟨w,i+j+l+b+1,normalW,?_⟩
-  rintro (_|n) ge
-  · omega
-  have endStep := r (n+1) (by omega)
-  rw [norm.eq_def] at endStep ⊢
-  simp only [red] at endStep
-  simp only [stuck,bindOK,pureOK]
-  exact ⟨_,mi n (by omega),_,cj n (by omega),_,normMonotone hl (show l ≤ n by omega),
-    _,rfl,by rw [red]; exact endStep⟩
+  obtain ⟨m',_,mi⟩ := motive
+  obtain ⟨cs,n,cj⟩ := methods.uniform
+  obtain ⟨arms,x,e,tree⟩ := accept cs cj n
+  obtain ⟨w,f,r⟩ := (recursiveTotal m' arms tree).2
+  exact ⟨w,f,(Compute.starElim mi cj e.reached).trans r⟩
 
-end UK35.Logic
-
-namespace UK35.Logic
-open UK2 UK3 UK3.Termination
-
-private theorem unchanged {bs cs : List Expr} {n}
-    (h : ∀ b ∈ bs, normal b = true) (e : bs.mapM (norm n) = .ok cs) : cs = bs := by
-  induction bs generalizing cs with
-  | nil => cases e; rfl
-  | cons b bs ih =>
-    simp only [List.mapM_cons,bindOK,pureOK] at e
-    obtain ⟨b',e,bs',f,rfl⟩ := e
-    obtain ⟨i,r⟩ := (Eval.value (h b (by simp))).runs
-    rw [normUnique e r, ih (fun t ht => h t (by simp [ht])) f]
+private theorem unchanged {bs cs : List Expr}
+    (h : ∀ b ∈ bs, normal b = true) (e : Compute.Stars bs cs) : cs = bs := by
+  induction e with
+  | nil => rfl
+  | cons p _ ih =>
+    rw [← p.stable (h _ (by simp)),ih (fun t ht => h t (by simp [ht]))]
 
 theorem applyFold {key p bs m f x v P Q}
     (fn : Function P Q f) (arg : Eval x v) (input : P v)
     (layout : ∀ u, Q v u → Tree key p bs u) (motive : Total m)
     (values : ∀ b ∈ bs, normal b = true) (arms : Arms p bs) :
     Total (.elim key p m bs (.app f x)) := by
-  apply computedFold rfl motive (fun b mem => Total.ofNormal (values b mem))
-  intro cs n h
+  apply computedFold motive (fun b mem => Total.ofNormal (values b mem))
+  intro cs h _
   rw [unchanged values h]
   obtain ⟨u,e,q⟩ := fn.apply arg input
   exact ⟨arms,u,e,layout u q⟩
@@ -143,8 +92,8 @@ theorem applyFold {key p bs m f x v P Q}
 -- synthesis. Discharge the budget before using subject reduction.
 theorem checkedTotal {d g a t} (c : Checked d g ⟨a,t⟩)
     (fit : InBudget (resources d g) c.demand) (h : Total t) :
-    ∃ u n, normal u = true ∧ Judges d g u a ∧ ∀ k ≥ n, norm k t = .ok u := by
-  obtain ⟨u,n,r,e⟩ := h
+    ∃ u n, normal u = true ∧ Judges d g u a ∧ ∀ k ≥ n, computeAt k t = .ok u := by
+  obtain ⟨u,n,r,e⟩ := h.computes (c.solo.mpr fit)
   exact ⟨u,n,r,checkedNorm (c.solo.mpr fit) (e n (Nat.le_refl _)),e⟩
 
 -- A higher-order producer (id id) is itself an application. Neither this

@@ -1,4 +1,4 @@
-import research.UK3.Compute
+import research.UK2.Normalization
 import research.UK3.Check
 import research.UK3.Action
 namespace UK3

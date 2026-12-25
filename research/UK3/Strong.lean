@@ -1,8 +1,6 @@
-import research.UK3.Fuel
+import research.UK3.Unique
 import research.UK3.Reduction
 
--- One-step reduction in any position, strong normalization, and the link
--- from strong normalization to the actual normalizer UK2.norm.
 namespace UK3
 open UK2 Expr
 
@@ -264,171 +262,34 @@ theorem headRed {t u} (h : step t = some u) : Red t u := by
             · simp [step,guard,a,r,len] at h; contradiction
       · simp [step,guard,e] at h; contradiction
 
--- The normalizer returns an answer at some finite budget.
-def Halts (t : Expr) := ∃ b u, norm b t = .ok u
+def Halts (t : Expr) := ∃ b u, computeAt b t = .ok u
 
-theorem haltsAll {xs : List Expr} (h : ∀ x ∈ xs, Halts x) : ∃ b ys, xs.mapM (norm b) = .ok ys := by
-  suffices H : ∃ b ys, ∀ n ≥ b, xs.mapM (norm n) = .ok ys by
-    obtain ⟨b,ys,h⟩ := H; exact ⟨b,ys,h b (Nat.le_refl _)⟩
-  induction xs with
-  | nil => exact ⟨0,[],fun _ _ => rfl⟩
-  | cons x xs ih =>
-    obtain ⟨i,y,p⟩ := h x (List.mem_cons_self ..)
-    obtain ⟨j,ys,q⟩ := ih (fun _ m => h _ (List.mem_cons_of_mem _ m))
-    refine ⟨max i j,y::ys,fun n le => ?_⟩
-    simp [List.mapM_cons,normMonotone p (show i ≤ n by omega),q n (by omega)]; rfl
-
-theorem mapMMonotone {b n} {xs ys : List Expr} (h : xs.mapM (norm b) = .ok ys) (le : b ≤ n) :
-    xs.mapM (norm n) = .ok ys := by
-  induction xs generalizing ys with
-  | nil => exact h
-  | cons x xs ih =>
-    simp only [List.mapM_cons,bindOK,pureOK] at h ⊢
-    obtain ⟨_,a,_,b,rfl⟩ := h
-    exact ⟨_,normMonotone a le,_,ih b,rfl⟩
-
-theorem mapMReds {b} {xs ys : List Expr} (h : xs.mapM (norm b) = .ok ys) : RedsL xs ys := by
-  induction xs generalizing ys with
-  | nil => cases h; intro _ _; exact .refl
-  | cons x xs ih =>
-    simp only [List.mapM_cons,bindOK,pureOK] at h
-    obtain ⟨_,a,_,b,rfl⟩ := h
-    exact .cons (normStar a).reds (ih b)
-
--- A strongly normalizing term is normalized by the actual strategy, which
--- also visits erased arguments and annotations. The converse direction and
--- the version from mere existence of a normal form are not available.
-theorem SN.halts {t} (h : SN t) : Halts t := by
-  have acc := h.below.transGen
-  induction acc with
-  | intro t _ ih =>
-    cases e : step t with
-    | some u =>
-      obtain ⟨b,w,p⟩ := ih u (.single (.inl (headRed e))) (h.red (headRed e))
-      exact ⟨b+1,w,by rw [norm.eq_def]; simp only [e]; exact p⟩
-    | none =>
-      have sub : ∀ {s}, Child s t → Halts s := fun c => ih _ (.single (.inr c)) (h.child c)
-      -- After the children are normalized, one more head step may appear.
-      have finish : ∀ z, Reds t z → ∃ b w, ∀ n ≥ b, (match step z with
-          | some v => norm n v | _ => pure z) = .ok w := by
-        intro z r
-        cases s : step z with
-        | none => exact ⟨0,z,fun _ _ => rfl⟩
-        | some v =>
-          have k : Relation.TransGen Below v t := by
-            have : ∀ {a c}, Reds a c → Red c v → Relation.TransGen Below v a := by
-              intro a c r
-              induction r with
-              | refl => exact fun l => .single (.inl l)
-              | cons x _ i => exact fun l => .tail (i l) (.inl x)
-            exact this r (headRed s)
-          obtain ⟨b,w,p⟩ := ih v k ((h.reds r).red (headRed s))
-          exact ⟨b,w,fun n le => normMonotone p le⟩
-      cases t with
-      | univ | var | global => exact ⟨1,_,by rw [norm.eq_def]; rfl⟩
-      | pi k b a t =>
-        obtain ⟨i,x,p⟩ := sub .piL
-        obtain ⟨j,y,q⟩ := sub .piR
-        obtain ⟨l,w,f⟩ := finish (.pi k b x y)
-          (((normStar p).reds.map (fun w => .pi _ _ w _) .piL).trans
-            ((normStar q).reds.map (fun w => .pi _ _ _ w) .piR))
-        refine ⟨max i (max j l)+1,w,?_⟩
-        rw [norm.eq_def]; simp only [e,bindOK,pureOK]
-        exact ⟨_,normMonotone p (by omega),_,normMonotone q (by omega),_,rfl,f l (Nat.le_refl l)⟩
-      | sigma k b a t =>
-        obtain ⟨i,x,p⟩ := sub .sigmaL
-        obtain ⟨j,y,q⟩ := sub .sigmaR
-        obtain ⟨l,w,f⟩ := finish (.sigma k b x y)
-          (((normStar p).reds.map (fun w => .sigma _ _ w _) .sigmaL).trans
-            ((normStar q).reds.map (fun w => .sigma _ _ _ w) .sigmaR))
-        refine ⟨max i (max j l)+1,w,?_⟩
-        rw [norm.eq_def]; simp only [e,bindOK,pureOK]
-        exact ⟨_,normMonotone p (by omega),_,normMonotone q (by omega),_,rfl,f l (Nat.le_refl l)⟩
-      | lam k b a t =>
-        obtain ⟨i,x,p⟩ := sub .lamL
-        obtain ⟨j,y,q⟩ := sub .lamR
-        obtain ⟨l,w,f⟩ := finish (.lam k b x y)
-          (((normStar p).reds.map (fun w => .lam _ _ w _) .lamL).trans
-            ((normStar q).reds.map (fun w => .lam _ _ _ w) .lamR))
-        refine ⟨max i (max j l)+1,w,?_⟩
-        rw [norm.eq_def]; simp only [e,bindOK,pureOK]
-        exact ⟨_,normMonotone p (by omega),_,normMonotone q (by omega),_,rfl,f l (Nat.le_refl l)⟩
-      | app a t =>
-        obtain ⟨i,x,p⟩ := sub .appL
-        obtain ⟨j,y,q⟩ := sub .appR
-        obtain ⟨l,w,f⟩ := finish (.app x y)
-          (((normStar p).reds.map (fun w => .app w _) .appL).trans
-            ((normStar q).reds.map (fun w => .app _ w) .appR))
-        refine ⟨max i (max j l)+1,w,?_⟩
-        rw [norm.eq_def]; simp only [e,bindOK,pureOK]
-        refine ⟨_,normMonotone p (by omega),_,normMonotone q (by omega),_,rfl,f _ ?_⟩
-        omega
-      | pack s a t =>
-        obtain ⟨i,x,p⟩ := sub .packS
-        obtain ⟨j,y,q⟩ := sub .packL
-        obtain ⟨k,z,r⟩ := sub .packR
-        obtain ⟨l,w,f⟩ := finish (.pack x y z)
-          ((((normStar p).reds.map (fun w => .pack w _ _) .packS).trans
-            ((normStar q).reds.map (fun w => .pack _ w _) .packL)).trans
-            ((normStar r).reds.map (fun w => .pack _ _ w) .packR))
-        refine ⟨max i (max j (max k l))+1,w,?_⟩
-        rw [norm.eq_def]; simp only [e,bindOK,pureOK]
-        exact ⟨_,normMonotone p (by omega),_,normMonotone q (by omega),_,normMonotone r (by omega),
-          _,rfl,f l (Nat.le_refl l)⟩
-      | split s a t =>
-        obtain ⟨i,x,p⟩ := sub .splitX
-        obtain ⟨j,y,q⟩ := sub .splitM
-        obtain ⟨k,z,r⟩ := sub .splitT
-        obtain ⟨l,w,f⟩ := finish (.split x y z)
-          ((((normStar p).reds.map (fun w => .split w _ _) .splitX).trans
-            ((normStar q).reds.map (fun w => .split _ w _) .splitM)).trans
-            ((normStar r).reds.map (fun w => .split _ _ w) .splitT))
-        refine ⟨max i (max j (max k l))+1,w,?_⟩
-        rw [norm.eq_def]; simp only [e,bindOK,pureOK]
-        refine ⟨_,normMonotone p (by omega),_,normMonotone q (by omega),_,normMonotone r (by omega),
-          _,rfl,f _ ?_⟩
-        omega
-      | fam key xs =>
-        obtain ⟨i,ys,p⟩ := haltsAll (fun x m => sub (.fam m))
-        obtain ⟨l,w,f⟩ := finish (.fam key ys) (mapMReds p (.fam key) .fam)
-        refine ⟨max i l+1,w,?_⟩
-        rw [norm.eq_def]; simp only [e,bindOK,pureOK]
-        exact ⟨_,mapMMonotone p (by omega),_,rfl,f l (Nat.le_refl l)⟩
-      | intro key j xs =>
-        obtain ⟨i,ys,p⟩ := haltsAll (fun x m => sub (.intro m))
-        obtain ⟨l,w,f⟩ := finish (.intro key j ys) (mapMReds p (.intro key j) .intro)
-        refine ⟨max i l+1,w,?_⟩
-        rw [norm.eq_def]; simp only [e,bindOK,pureOK]
-        exact ⟨_,mapMMonotone p (by omega),_,rfl,f l (Nat.le_refl l)⟩
-      | elim key ps m bs t =>
-        obtain ⟨i,x,p⟩ := sub .elimM
-        obtain ⟨j,ys,q⟩ := haltsAll (fun x m => sub (.elimB m))
-        obtain ⟨k,z,r⟩ := sub .elimX
-        obtain ⟨l,w,f⟩ := finish (.elim key ps x ys z)
-          ((((normStar p).reds.map (fun w => .elim _ _ w _ _) .elimM).trans
-            (mapMReds q (fun w => .elim _ _ _ w _) .elimB)).trans
-            ((normStar r).reds.map (fun w => .elim _ _ _ _ w) .elimX))
-        refine ⟨max i (max j (max k l))+1,w,?_⟩
-        rw [norm.eq_def]; simp only [e,bindOK,pureOK]
-        refine ⟨_,normMonotone p (by omega),_,mapMMonotone q (by omega),_,normMonotone r (by omega),
-          _,rfl,f _ ?_⟩
-        omega
-
-#print axioms SN.halts
-
--- Having a normal form is not enough for the strategy of UK2.norm. The
--- normalizer enters both operands of an application whose head is not yet
--- a lambda, so a discarded argument can still make it run forever.
 namespace Discarded
 def dup := lam .many .index (.univ 0) (.app (.var 0) (.var 0))
 def omega := app dup dup
 def drop := app (.app (.lam .many .index (.univ 0) (.lam .many .index (.univ 0) (.var 1))) (.univ 0)) omega
 
 theorem spin : step omega = some omega := by simp [omega,dup,step,UK2.subst,mapVars,lift]
-theorem spins (n) : norm n omega = .error conversionExhausted := by
+private def self := Val.fn [] .many .index (.univ 0) (.app (.var 0) (.var 0))
+
+private theorem bodySpins (n) :
+    Val.eval n [self] (.app (.var 0) (.var 0)) = .error conversionExhausted := by
   induction n with
   | zero => rfl
-  | succ n ih => rw [norm.eq_def]; simp only [spin]; exact ih
+  | succ n ih =>
+    cases n with
+    | zero => rfl
+    | succ n => exact ih
+
+theorem evalSpins (n) : Val.eval n [] omega = .error conversionExhausted := by
+  match n with
+  | 0 | 1 => rfl
+  | n+2 => exact bodySpins (n+1)
+
+theorem spins (n) : computeAt n omega = .error conversionExhausted := by
+  unfold computeAt
+  rw [evalSpins]
+  rfl
 
 theorem hasNormal : Reds drop (.univ 0) := by
   refine .cons (.appL .beta) (.cons (u := .univ 0) ?_ .refl)
@@ -445,9 +306,8 @@ theorem neverHalts : ¬ Halts drop := by
   cases n with
   | zero => cases h
   | succ n =>
-    rw [norm.eq_def] at h
-    simp only [drop,step,bindOK,spins] at h
-    obtain ⟨_,_,_,b,_⟩ := h
+    simp only [computeAt,drop,Val.eval,Val.evalLayer,bindOK,evalSpins] at h
+    obtain ⟨_,⟨_,_,_,b,_⟩,_⟩ := h
     cases b
 #print axioms neverHalts
 end Discarded

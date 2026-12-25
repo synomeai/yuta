@@ -42,7 +42,7 @@ def backward (key : String) (a ctx e body : Expr) : Expr :=
   app (elim key [[false]] m [base] e) body
 
 partial def byConversion (w : World) (a : Expr) : E Expr := do
-  match ← norm 96 a with
+  match ← computeAt 96 a with
   | .fam key [x,y] =>
     unless w.equalities.any (·.2 == key) do throw "not an equality"
     same x y
@@ -105,8 +105,8 @@ def projectInvariant (w : World) (name : String) : E (Receipt w name) := do
   let goals ← obligations w.d [] k .inspect m
   let bs ← (goals.zip f.rows.zipIdx).mapM fun (goal,row,j) => do
     let b::_ := goal.scope.ctx | throw "empty evidence"
-    let want ← norm 96 (goal.scope.goal k j row m)
-    projectEvidence w (← norm 96 (lift 1 b.ty)) want
+    let want ← computeAt 96 (goal.scope.goal k j row m)
+    projectEvidence w (← computeAt 96 (lift 1 b.ty)) want
   let arms := (goals.zip bs).map fun (goal,p) => goal.scope.abstractBody p
   receipt w name (closeLam g (elim k (Selection.inspect.routes f) m arms (.var 0)))
 
@@ -124,7 +124,7 @@ def blocker : Expr → Option Expr
 def witnessByCases (w : World) : Nat → Ctx → Expr → E Expr
   | 0,_,_ => throw "case depth exhausted"
   | fuel+1,g,t => do
-    let goal ← norm 96 t
+    let goal ← computeAt 96 t
     let .sigma _ _ _ (.fam eq [lhs,.intro _ tag [.var 0]]) := goal
       | throw "expected constructor witness"
     let v := subst [.univ 0] lhs
@@ -133,7 +133,7 @@ def witnessByCases (w : World) : Nat → Ctx → Expr → E Expr
       unless j == tag do throw "constructor mismatch"
       return pack goal x (reflAt eq v)
     let some subject := blocker v | throw "no structural split"
-    let .fam key [] ← norm 96 (← infer w.d 512 true g subject).ty | throw "expected data"
+    let .fam key [] ← computeAt 96 (← infer w.d 512 true g subject).ty | throw "expected data"
     let ty := fam key []
     let m := lam .many .index ty (abstractAt subject goal)
     let f ← family w.d key
@@ -169,7 +169,7 @@ partial def conclude (w : World) (facts : Facts) (a : Expr) : E Expr := do
         let b := subst [y] c
         if b != a then
           let rest := facts.filter (·.1 != f)
-          if let .ok q := conclude w rest (← norm 96 b) then return backward k ty c p q
+          if let .ok q := conclude w rest (← computeAt 96 b) then return backward k ty c p q
   throw "missing consequence"
 
 -- Eliminate an indexed simulation witness, retain the actual linear
@@ -192,19 +192,19 @@ def consequence (w : World) (fromName toName : String) (rules : List Part)
   let m := closeIndex g (lam .many .index src (lift 1 claim))
   let [ob] ← obligations w.d [] k .inspect m | throw "coverage"
   let extras := es.map fun b => {b with ty := lift 1 b.ty}
-  let bodyGoal ← norm 96 (ob.scope.goal k 0 row m)
+  let bodyGoal ← computeAt 96 (ob.scope.goal k 0 row m)
   let (_,result) := openPi bodyGoal
   let .sigma _ _ _ post := result | throw "expected existential"
   -- In the inner split the binders are evidence, equation, pair, witness.
-  let mut facts : Facts := [(← norm 96 (mapVars (fun d j => .var (d + if j == 0 then 3 else j+n+4)) 0 hs),.var 1)]
+  let mut facts : Facts := [(← computeAt 96 (mapVars (fun d j => .var (d + if j == 0 then 3 else j+n+4)) 0 hs),.var 1)]
   let indices := args.map (mapVars (fun d j => .var (d + if j == 0 then 1 else if j == 1 then 3 else j+n+3)) 0)
   for rule in rules do
     let t := apps rule.term (indices ++ [.var 0])
     let (_,b) := openPi rule.expected
-    facts := (← norm 96 (subst (.var 0::indices.reverse) b),t)::facts
+    facts := (← computeAt 96 (subst (.var 0::indices.reverse) b),t)::facts
   for (e,j) in extra.zipIdx do
-    facts := (← norm 96 (lift (n+5) e),.var (4+n-1-j))::facts
-  let want ← norm 96 (subst [.var 3] (mapVars (fun d j => .var (d+j+4)) 1 post))
+    facts := (← computeAt 96 (lift (n+5) e),.var (4+n-1-j))::facts
+  let want ← computeAt 96 (subst [.var 3] (mapVars (fun d j => .var (d+j+4)) 1 post))
   let answer ← conclude w facts want
   let pair := pack (lift 4 result) (.var 3) answer
   let inner := Expr.split (.var 0) (lift 3 result) pair

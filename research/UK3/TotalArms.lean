@@ -1,5 +1,4 @@
 import research.UK3.Termination
-import research.UK3.Fuel
 
 namespace UK3.Termination
 open UK2
@@ -68,87 +67,6 @@ private theorem normalRename {s} (r : Renaming s) (t : Expr) : normal (run s t) 
   | nil => rfl
   | global | univ => simp [normal]
 
-private theorem mapRename {n} (ih : ∀ {s t u}, Renaming s → norm n t = .ok u →
-    norm n (run s t) = .ok (run s u)) {s} (r : Renaming s) {xs ys}
-    (h : List.mapM (norm n) xs = .ok ys) :
-    List.mapM (norm n) (xs.map (run s)) = .ok (ys.map (run s)) := by
-  induction xs generalizing ys with
-  | nil => cases h; rfl
-  | cons x xs rec =>
-    simp only [List.mapM_cons,bindOK,pureOK] at h
-    obtain ⟨y,a,z,b,rfl⟩ := h
-    simp only [List.map_cons,List.mapM_cons,bindOK,pureOK]
-    exact ⟨_,ih r a,_,rec b,rfl⟩
-
-private theorem normRename {n s t u} (r : Renaming s) (h : norm n t = .ok u) :
-    norm n (run s t) = .ok (run s u) := by
-  induction n generalizing s t u with
-  | zero => contradiction
-  | succ n ih =>
-    rw [norm.eq_def] at h ⊢
-    simp only [stepRename r]
-    cases e : step t with
-    | some v =>
-      simp only [e] at h
-      simp only [Option.map_some]
-      exact ih r h
-    | none =>
-      have finish : ∀ z, (match step z with | some v => norm n v | _ => pure z) = .ok u →
-          (match step (run s z) with | some v => norm n v | _ => pure (run s z)) = .ok (run s u) := by
-        intro z q
-        rw [stepRename r]
-        cases w : step z <;> simp only [w,Option.map_none,Option.map_some] at q ⊢
-        · cases q; rfl
-        · exact ih r q
-      simp only [e] at h
-      simp only [Option.map_none]
-      cases t <;> simp only [runPi,runSigma,runLam,runApp,runPack,runSplit,runFam,runIntro,runElim,
-        runUniv,runGlobal,bindOK,pureOK] at h ⊢
-      case var i =>
-        obtain ⟨z,eq,q⟩ := h
-        have k := finish z q
-        subst z
-        obtain ⟨j,z⟩ := r i
-        rw [runVar,z]
-        simp only [bindOK,pureOK]
-        exact ⟨_,rfl,by simp only [runVar,z] at k; exact k⟩
-      case global | univ =>
-        obtain ⟨z,eq,q⟩ := h
-        have k := finish z q
-        subst z
-        exact ⟨_,rfl,by simp only [runGlobal,runUniv] at k; exact k⟩
-      case pi | lam | sigma =>
-        obtain ⟨_,a,_,b,z,eq,q⟩ := h
-        have k := finish z q
-        subst z
-        exact ⟨_,ih r a,_,ih (raised r) b,_,rfl,by simp only [runPi,runLam,runSigma] at k; exact k⟩
-      case app =>
-        obtain ⟨_,a,_,b,z,eq,q⟩ := h
-        have k := finish z q
-        subst z
-        exact ⟨_,ih r a,_,ih r b,_,rfl,by simp only [runApp] at k; exact k⟩
-      case pack =>
-        obtain ⟨_,a,_,b,_,c,z,eq,q⟩ := h
-        have k := finish z q
-        subst z
-        exact ⟨_,ih r a,_,ih r b,_,ih r c,_,rfl,by simp only [runPack] at k; exact k⟩
-      case split =>
-        obtain ⟨_,a,_,b,_,c,z,eq,q⟩ := h
-        have k := finish z q
-        subst z
-        exact ⟨_,ih r a,_,ih (raised r) b,_,ih (raised (raised r)) c,_,rfl,
-          by simp only [runSplit] at k; exact k⟩
-      case intro | fam =>
-        obtain ⟨_,a,z,eq,q⟩ := h
-        have k := finish z q
-        subst z
-        exact ⟨_,mapRename ih r a,_,rfl,by simp only [runIntro,runFam] at k; exact k⟩
-      case elim =>
-        obtain ⟨_,a,_,b,_,c,z,eq,q⟩ := h
-        have k := finish z q
-        subst z
-        exact ⟨_,ih r a,_,mapRename ih r b,_,ih r c,_,rfl,by simp only [runElim] at k; exact k⟩
-
 -- The grammar is closed under binders and arbitrary-length field lists.
 -- Variables can use the inputs and IHs in any order. Resource constraints
 -- remain the responsibility of Request.check.
@@ -178,21 +96,16 @@ theorem Method.template {n t} (h : Method n t) : Template t := by
 
 private structure ToNF (x y : Expr) : Prop where
   stable : normal y = true
-  someFuel : ∃ n, norm n x = .ok y
+  reached : Star x y
 
-private theorem ToNF.total {x y} (h : ToNF x y) : Total x := by
-  obtain ⟨n,z⟩ := h.someFuel
-  exact ⟨y,n,h.stable,fun _ le => normMonotone z le⟩
-
-private theorem ToNF.refl {x} (h : normal x = true) : ToNF x x := by
-  obtain ⟨n,k⟩ := readback h
-  exact ⟨h,n,k n (Nat.le_refl _)⟩
+private theorem ToNF.total {x y} (h : ToNF x y) : Total x := ⟨y,h.stable,h.reached⟩
+private theorem ToNF.refl {x} (h : normal x = true) : ToNF x x := ⟨h,.refl⟩
 
 private theorem ToNF.liftOne {x y} (h : ToNF x y) : ToNF (lift 1 x) (lift 1 y) := by
-  rw [← runShift]
+  have p := h.reached.map (lift 1) (fun e => e.shifted 1)
+  rw [← runShift] at p ⊢
   have r : Renaming (fun i => .var (i+1)) := fun i => ⟨_,rfl⟩
-  obtain ⟨n,k⟩ := h.someFuel
-  exact ⟨(normalRename r y).trans h.stable,n,normRename r k⟩
+  exact ⟨(normalRename r y).trans h.stable,p⟩
 
 private theorem upNF {s r : Sub} (h : ∀ i, ToNF (s i) (r i)) (i) : ToNF (up s i) (up r i) := by
   cases i with
@@ -203,56 +116,60 @@ private theorem onTemplate {t} (h : Template t) {s r : Sub} (e : ∀ i, ToNF (s 
     ToNF (run s t) (run r t) := by
   induction h using Template.rec (motive_2 := fun xs _ => ∀ {s r : Sub}, (∀ i, ToNF (s i) (r i)) →
       ((xs.map (run r)).map normal).all id = true ∧
-      ∃ n, ∀ m ≥ n, (xs.map (run s)).mapM (norm m) = .ok (xs.map (run r))) generalizing s r with
+      Compute.Stars (xs.map (run s)) (xs.map (run r))) generalizing s r with
   | var => rw [runVar,runVar]; exact e _
   | univ => rw [runUniv,runUniv]; exact .refl (by simp [normal])
-  | pi _ _ a b | lam _ _ a b | sigma _ _ a b =>
-    obtain ⟨p,i,x⟩ := a e
-    obtain ⟨q,j,y⟩ := b (upNF e)
-    have k := normMonotone x (Nat.le_max_left i j)
-    have l := normMonotone y (Nat.le_max_right i j)
-    simp only [runPi,runSigma,runLam]
-    refine ⟨by simp [normal,p,q],max i j+1,?_⟩
-    rw [norm.eq_def]
-    simp only [step,bindOK,pureOK]
-    exact ⟨_,k,_,l,_,rfl,rfl⟩
+  | pi _ _ a b =>
+    obtain ⟨p,x⟩ := a e
+    obtain ⟨q,y⟩ := b (upNF e)
+    simp only [runPi]
+    exact ⟨by simp [normal,p,q],(x.map (.pi _ _ · _) (fun h => .pi h (.same _))).trans
+      (y.map (.pi _ _ _ ·) (fun h => .pi (.same _) h))⟩
+  | lam _ _ a b =>
+    obtain ⟨p,x⟩ := a e
+    obtain ⟨q,y⟩ := b (upNF e)
+    simp only [runLam]
+    exact ⟨by simp [normal,p,q],(x.map (.lam _ _ · _) (fun h => .lam h (.same _))).trans
+      (y.map (.lam _ _ _ ·) (fun h => .lam (.same _) h))⟩
+  | sigma _ _ a b =>
+    obtain ⟨p,x⟩ := a e
+    obtain ⟨q,y⟩ := b (upNF e)
+    simp only [runSigma]
+    exact ⟨by simp [normal,p,q],(x.map (.sigma _ _ · _) (fun h => .sigma h (.same _))).trans
+      (y.map (.sigma _ _ _ ·) (fun h => .sigma (.same _) h))⟩
   | pack _ _ _ a b c =>
-    obtain ⟨p,i,x⟩ := a e
-    obtain ⟨q,j,y⟩ := b e
-    obtain ⟨r',k,z⟩ := c e
+    obtain ⟨p,x⟩ := a e
+    obtain ⟨q,y⟩ := b e
+    obtain ⟨r',z⟩ := c e
     rw [runPack,runPack]
-    refine ⟨by simp [normal,p,q,r'],i+j+k+1,?_⟩
-    rw [norm.eq_def]
-    simp only [step,bindOK,pureOK]
-    exact ⟨_,normMonotone x (by omega),_,normMonotone y (by omega),_,normMonotone z (by omega),_,rfl,rfl⟩
-  | intro _ ih | fam _ ih =>
-    obtain ⟨p,i,x⟩ := ih e
-    simp only [runIntro,runFam]
-    refine ⟨by simp only [normal,p],i+1,?_⟩
-    rw [norm.eq_def]
-    simp only [step,bindOK,pureOK]
-    exact ⟨_,x i (Nat.le_refl _),_,rfl,rfl⟩
-  | nil => exact ⟨rfl,0,fun _ _ => rfl⟩
+    exact ⟨by simp [normal,p,q,r'],Compute.starPack x y z⟩
+  | fam _ a =>
+    obtain ⟨p,x⟩ := a e
+    rw [runFam,runFam]
+    exact ⟨by simpa only [normal] using p,x.under _ (fun h => .fam h)⟩
+  | intro _ a =>
+    obtain ⟨p,x⟩ := a e
+    rw [runIntro,runIntro]
+    exact ⟨by simpa only [normal] using p,x.under _ (fun h => .intro h)⟩
+  | nil => exact ⟨rfl,.nil⟩
   | cons _ _ l k =>
     rename_i s r e
-    obtain ⟨p,i,x⟩ := l e
-    obtain ⟨q,j,y⟩ := k e
-    refine ⟨by simp only [List.map_cons,List.all_cons,id_eq,p,q]; rfl,max i j,?_⟩
-    intro m hm
-    simp only [List.map_cons,List.mapM_cons,bindOK,pureOK]
-    exact ⟨_,normMonotone x (by omega),_,y m (by omega),rfl⟩
+    obtain ⟨p,x⟩ := l e
+    obtain ⟨q,y⟩ := k e
+    exact ⟨by simp only [List.map_cons,List.all_cons,id_eq,p,q,Bool.and_self],.cons x y⟩
 
 theorem Total.shift {t} (h : Total t) (k : Nat) : Total (lift k t) := by
-  obtain ⟨v,n,hv,p⟩ := h
-  rw [← runShift]
+  obtain ⟨v,hv,p⟩ := h
   have r : Renaming (fun i => .var (i+k)) := fun i => ⟨_,rfl⟩
-  exact ⟨run (fun i => .var (i+k)) v,n,(normalRename r v).trans hv,fun m hm => normRename r (p m hm)⟩
+  refine ⟨lift k v,?_,p.map _ (fun e => e.shifted k)⟩
+  rw [← runShift]
+  exact (normalRename r v).trans hv
 
 theorem Template.total {t} (h : Template t) {s : Sub} (p : ∀ i, Total (s i)) : Total (run s t) := by
   have z : ∀ i, ∃ v, ToNF (s i) v := by
     intro i
-    obtain ⟨v,n,hv,w⟩ := p i
-    exact ⟨v,hv,n,w n (Nat.le_refl _)⟩
+    obtain ⟨v,hv,w⟩ := p i
+    exact ⟨v,hv,w⟩
   exact (onTemplate h (r := fun i => (z i).choose) (fun i => (z i).choose_spec)).total
 
 private def PartialArm (n : Nat) (f : Expr) :=
@@ -279,8 +196,8 @@ private theorem prependNormal {x : Expr} {s : Sub}
   | succ i => exact p _
 
 private theorem Total.output {x} (h : Total x) : ∃ y, ToNF x y := by
-  obtain ⟨y,n,p,e⟩ := h
-  exact ⟨y,p,n,e n (Nat.le_refl _)⟩
+  obtain ⟨y,p,e⟩ := h
+  exact ⟨y,p,e⟩
 
 -- The first argument is substituted before it has been evaluated.
 private theorem firstArg {n t x} (h : Method (n+1) t) (p : Total x) : PartialArm n (.app t x) := by
@@ -292,16 +209,11 @@ private theorem firstArg {n t x} (h : Method (n+1) t) (p : Total x) : PartialArm
       · exact z
       · simp [plug]; exact .refl (by simp [normal])
     have w := onTemplate b.template ok
-    obtain ⟨fuel,e⟩ := w.someFuel
-    refine ⟨body,plug [y],b,fun i => (ok i).stable,w.stable,fuel+1,?_⟩
-    rw [norm.eq_def]
-    simp only [step]
+    have e := w.reached
     rw [runPlug] at e
-    exact e
+    exact ⟨body,plug [y],b,fun i => (ok i).stable,w.stable,.cons (.beta (.same _) (.same _)) e⟩
 
--- Every later application first normalizes the entire left spine and
--- the current argument. The normalized prefix still has a lambda head.
-private theorem nextArg {n f x} (h : PartialArm (n+1) f) (blocked : step (.app f x) = none)
+private theorem nextArg {n f x} (h : PartialArm (n+1) f)
     (p : Total x) : PartialArm n (.app f x) := by
   obtain ⟨t,s,h,hs,l⟩ := h
   cases h with
@@ -309,22 +221,16 @@ private theorem nextArg {n f x} (h : PartialArm (n+1) f) (blocked : step (.app f
     obtain ⟨y,r⟩ := p.output
     have ok := prependNormal r.stable hs
     have v := onTemplate b.template (fun i => ToNF.refl (ok i))
-    obtain ⟨i,q⟩ := l.someFuel
-    obtain ⟨j,w⟩ := r.someFuel
-    obtain ⟨c,z⟩ := v.someFuel
-    refine ⟨body,prepend y s,b,ok,v.stable,i+j+c+1,?_⟩
-    rw [norm.eq_def]
-    simp only [blocked,bindOK,pureOK]
-    refine ⟨_,normMonotone q (by omega),_,normMonotone w (by omega),_,rfl,?_⟩
-    simp only [runLam,step,prependEq]
-    exact normMonotone z (by omega)
+    refine ⟨body,prepend y s,b,ok,v.stable,(Compute.starApp l.reached r.reached).trans ?_⟩
+    rw [runLam,← prependEq]
+    exact .cons (.beta (.same _) (.same _)) .refl
 
 private theorem feed {f x xs} (h : PartialArm (List.length xs) (.app f x)) (p : AllTotal xs) :
     Total (apps (.app f x) xs) := by
   induction xs generalizing f x with
   | nil => obtain ⟨_,_,_,_,z⟩ := h; exact z.total
   | cons y ys ih =>
-    exact ih (nextArg h rfl (p _ (List.mem_cons_self ..))) (fun _ v => p _ (List.mem_cons_of_mem _ v))
+    exact ih (nextArg h (p _ (List.mem_cons_self ..))) (fun _ v => p _ (List.mem_cons_of_mem _ v))
 
 theorem Method.accepts {n t} (h : Method n t) : Accepts t n := by
   intro xs e p
@@ -349,7 +255,7 @@ theorem totalFold {p bs key t} (m : Expr) (h : MethodsByShape p bs) (data : Tree
 theorem checkedFold {p bs key t m} {d : Env} {q : Request} (h : MethodsByShape p bs)
     (data : Tree key p bs t) (checked : q.check d (.elim key p m bs t) = .ok ()) :
     ∃ u b, normal u = true ∧ Judges d q.ctx u q.expected ∧
-      ∀ n ≥ b, norm n (.elim key p m bs t) = .ok u :=
+      ∀ n ≥ b, computeAt n (.elim key p m bs t) = .ok u :=
   typedFold h.arms data checked
 
 #print axioms Total.shift

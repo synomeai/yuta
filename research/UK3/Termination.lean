@@ -1,4 +1,4 @@
-import research.UK3.ClosedEvaluation
+import research.UK3.Normalization
 
 namespace UK3.Termination
 open UK2 Expr
@@ -25,18 +25,6 @@ theorem iota : step mid = some last := by rfl
 theorem recur : step last = some loop := by
   simp [last,arm,step,← runPlug,plug,loop]
   simp [arg,fn,unroll,motive,D,F,arm,up,lift,mapVars]
-theorem timesOut (n : Nat) : norm n loop = .error conversionExhausted := by
-  suffices norm n loop = .error conversionExhausted ∧ norm n mid = .error conversionExhausted ∧
-      norm n last = .error conversionExhausted from this.1
-  induction n with
-  | zero => exact ⟨rfl,rfl,rfl⟩
-  | succ n ih =>
-    constructor
-    · rw [norm.eq_def]; simp only [beta]; exact ih.2.1
-    constructor
-    · rw [norm.eq_def]; simp only [iota]; exact ih.2.2
-    · rw [norm.eq_def]; simp only [recur]; exact ih.1
-
 theorem scopeOK : bad.scoped = true := by
   simp [bad,Env.scoped,familyScoped,scopedTel,fixedAt,rowClosed,motiveTy,D,F,Field.binding,mapVars]
 
@@ -92,271 +80,6 @@ theorem typed : Judges bad [] loop D := by
   exact j
 end Negative
 
--- Totality refers to the actual normalizer, including normalization of
--- annotations. The same answer must be obtained at every sufficient fuel.
-def Total (t : Expr) := ∃ u b, normal u = true ∧ ∀ n ≥ b, norm n t = .ok u
-def AllTotal (xs : List Expr) := ∀ x ∈ xs, Total x
-
-theorem insufficient : ¬ (∀ {d t a}, Env.scoped d = true → Judges d [] t a → Total t) := by
-  intro h
-  obtain ⟨_,n,_,p⟩ := h Negative.scopeOK Negative.typed
-  have eq := p n (Nat.le_refl n)
-  rw [Negative.timesOut] at eq
-  contradiction
-
-section
-variable {a b t u x y : Expr} {xs : List Expr}
-
-theorem Total.head (red : step t = some u) (h : Total u) : Total t := by
-  obtain ⟨w,c,h,p⟩ := h
-  refine ⟨w,c+1,h,?_⟩
-  rintro (_|n) le
-  · omega
-  rw [norm.eq_def]
-  simp only [red]
-  exact p n (by omega)
-
-theorem Total.beta {k m} (h : Total (UK2.subst [x] t)) :
-    Total (.app (.lam k m a t) x) := .head rfl h
-
-theorem Total.unpack (h : Total (UK2.subst [y,x] t)) :
-    Total (.split (.pack a x y) b t) := .head rfl h
-
-theorem Total.identity {k m} (h : Total x) : Total (.app (.lam k m a (.var 0)) x) := by
-  apply Total.beta
-  rw [← runPlug,runVar]; exact h
-
-theorem Total.var (i) : Total (.var i) :=
-  ⟨.var i,1,by rw [normal],by rintro (_|n) l; omega; rfl⟩
-
-theorem Total.univ (i) : Total (.univ i) :=
-  ⟨.univ i,1,by rw [normal],by rintro (_|n) l; omega; rfl⟩
-
-theorem Total.pi {k m} (h : Total a) (r : Total t) : Total (.pi k m a t) := by
-  obtain ⟨a',i,p,q⟩ := h
-  obtain ⟨t',j,s,w⟩ := r
-  refine ⟨.pi k m a' t',max i j + 1,by simp [normal,p,s],?_⟩
-  rintro (_|n) l
-  · omega
-  simp [norm,step,q n (by omega),w n (by omega)]; rfl
-
-theorem Total.sigma {m c} (h : Total a) (r : Total t) : Total (.sigma m c a t) := by
-  obtain ⟨a',i,p,q⟩ := h
-  obtain ⟨t',j,s,w⟩ := r
-  refine ⟨.sigma m c a' t',max i j + 1,by simp [normal,p,s],?_⟩
-  rintro (_|n) l
-  · omega
-  simp [norm,step,q n (by omega),w n (by omega)]; rfl
-
-theorem Total.lam {k m} (h : Total a) (r : Total t) : Total (.lam k m a t) := by
-  obtain ⟨a',i,p,q⟩ := h
-  obtain ⟨t',j,s,w⟩ := r
-  refine ⟨.lam k m a' t',max i j + 1,by simp [normal,p,s],?_⟩
-  rintro (_|n) l
-  · omega
-  simp [norm,step,q n (by omega),w n (by omega)]; rfl
-
-theorem Total.pack (h : Total a) (r : Total x) (s : Total y) : Total (.pack a x y) := by
-  obtain ⟨a',i,p,q⟩ := h
-  obtain ⟨x',j,px,qx⟩ := r
-  obtain ⟨y',k,py,qy⟩ := s
-  refine ⟨.pack a' x' y',max i (max j k) + 1,by simp [normal,p,px,py],?_⟩
-  rintro (_|n) l
-  · omega
-  simp [norm,step,q n (by omega),qx n (by omega),qy n (by omega)]; rfl
-
-theorem AllTotal.uniform (h : AllTotal xs) :
-    ∃ ys c, (ys.map normal).all id = true ∧ ∀ n ≥ c, xs.mapM (norm n) = .ok ys := by
-  induction xs with
-  | nil => exact ⟨[],0,rfl,fun _ _ => rfl⟩
-  | cons x xs ih =>
-    obtain ⟨y,i,p,q⟩ := h x (List.mem_cons_self ..)
-    obtain ⟨ys,j,r,s⟩ := ih (fun _ ha => h _ (List.mem_cons_of_mem _ ha))
-    refine ⟨y::ys,max i j,by simp [p,r],?_⟩
-    intro n le
-    simp [List.mapM_cons,q n (by omega),s n (by omega)]; rfl
-
-theorem Total.intro {key tag} (h : AllTotal xs) : Total (.intro key tag xs) := by
-  obtain ⟨ys,i,p,q⟩ := h.uniform
-  refine ⟨.intro key tag ys,i+1,by simp [normal,p],?_⟩
-  rintro (_|n) l
-  · omega
-  simp [norm,step,q n (by omega)]; rfl
-
-theorem Total.fam {key} (h : AllTotal xs) : Total (.fam key xs) := by
-  obtain ⟨ys,i,p,q⟩ := h.uniform
-  refine ⟨.fam key ys,i+1,by simp [normal,p],?_⟩
-  rintro (_|n) l
-  · omega
-  simp [norm,step,q n (by omega)]; rfl
-
--- An arm may use arbitrary higher-order or dependent code. Its obligation
--- mentions only total arguments and the arity, not the recursive call site.
-def Accepts (arm : Expr) (width : Nat) :=
-  ∀ args : List Expr, args.length = width → AllTotal args → Total (apps arm args)
-
-def width : List Bool → Nat
-  | [] => 0
-  | false :: rest => width rest + 1
-  | true :: rest => width rest + 2
-
-end
-mutual
-inductive Tree (key : String) (p : Routes) (bs : List Expr) : Expr → Prop where
-  | node : p[j]? = some bits → bs[j]? = some arm →
-      Fields key p bs bits xs → Tree key p bs (.intro key j xs)
-inductive Fields (key : String) (p : Routes) (bs : List Expr) : List Bool → List Expr → Prop where
-  | nil : Fields key p bs [] []
-  | plain : Total x → Fields key p bs bits xs → Fields key p bs (false::bits) (x::xs)
-  | recur : Tree key p bs x → Fields key p bs bits xs → Fields key p bs (true::bits) (x::xs)
-end
-
-variable {x t : Expr} {xs : List Expr}
-theorem allCons (h : Total x) (k : AllTotal xs) : AllTotal (x::xs) := by
-  intro y hy
-  cases List.mem_cons.mp hy with
-  | inl e => exact e.symm ▸ h
-  | inr e => exact k _ e
-
-variable {key : String} {p : Routes} {bs : List Expr}
-
-def Arms (p : Routes) (bs : List Expr) :=
-  ∀ j : Nat, ∀ bits arm, p[j]? = some bits → bs[j]? = some arm → Accepts arm (width bits)
-
-theorem recursiveTotal (m : Expr) (arms : Arms p bs) (data : Tree key p bs t) :
-    Total t ∧ Total (.elim key p m bs t) := by
-  induction data using Tree.rec (motive_2 := fun bits xs _ =>
-      bits.length = xs.length ∧ AllTotal xs ∧
-      (inputs key p m bs xs bits).length = width bits ∧ AllTotal (inputs key p m bs xs bits)) with
-  | node route found _ ih =>
-    exact ⟨.intro ih.2.1, .head (dispatch found route ih.1)
-      (arms _ _ _ route found _ ih.2.2.1 ih.2.2.2)⟩
-  | nil => exact ⟨rfl,by simp [AllTotal],rfl,by simp [AllTotal,inputs]⟩
-  | plain x _ ih =>
-    exact ⟨congrArg Nat.succ ih.1,allCons x ih.2.1,congrArg Nat.succ ih.2.2.1,allCons x ih.2.2.2⟩
-  | recur _ _ x ih =>
-    exact ⟨congrArg Nat.succ ih.1,allCons x.1 ih.2.1,congrArg Nat.succ (congrArg Nat.succ ih.2.2.1),
-      allCons x.1 (allCons x.2 ih.2.2.2)⟩
-
-theorem typedFold {q : Request} {d : Env} {m : Expr} (arms : Arms p bs)
-    (data : Tree key p bs t) (checked : q.check d (.elim key p m bs t) = .ok ()) :
-    ∃ u b, normal u = true ∧ Judges d q.ctx u q.expected ∧
-      ∀ n ≥ b, norm n (.elim key p m bs t) = .ok u := by
-  obtain ⟨u,b,h,go⟩ := (recursiveTotal m arms data).2
-  exact ⟨u,b,h,checkedNorm checked (go b (Nat.le_refl _)),go⟩
-
-#print axioms insufficient
-#print axioms typedFold
-
--- Every already normal term can be read back at some finite fuel.
-theorem readback (h : normal t = true) : ∃ b, ∀ n ≥ b, norm n t = .ok t := by
-  induction t using Expr.rec (motive_2 := fun xs => (xs.map normal).all id = true →
-    ∃ b, ∀ n ≥ b, xs.mapM (norm n) = .ok xs) with
-  | univ | var => exact ⟨1,by rintro (_|n) le; omega; rfl⟩
-  | global => simp [normal] at h
-  | nil => exact ⟨0,fun _ _ => rfl⟩
-  | cons _ _ l r =>
-    rename_i h
-    simp only [List.map_cons,List.all_cons,id_eq,Bool.and_eq_true] at h
-    obtain ⟨i,u⟩ := l h.1
-    obtain ⟨j,v⟩ := r h.2
-    refine ⟨max i j,?_⟩
-    intro n le
-    simp [List.mapM_cons,u n (by omega),v n (by omega)]; rfl
-  | pi _ _ _ _ l r | sigma _ _ _ _ l r | lam _ _ _ _ l r =>
-    simp only [normal,Bool.and_eq_true] at h
-    obtain ⟨i,u⟩ := l h.1
-    obtain ⟨j,v⟩ := r h.2
-    refine ⟨max i j+1,?_⟩
-    rintro (_|n) le
-    · omega
-    simp [norm,step,u n (by omega),v n (by omega)]; rfl
-  | app f x l r =>
-    have e := headStable _ h
-    simp only [normal,Bool.and_eq_true] at h
-    obtain ⟨i,u⟩ := l h.1.2
-    obtain ⟨j,v⟩ := r h.2
-    refine ⟨max i j+1,?_⟩
-    rintro (_|n) le
-    · omega
-    rw [norm.eq_def]
-    simp only [e,u n (by omega),v n (by omega),pureOK,bindOK]
-    exact ⟨_,rfl,_,rfl,_,rfl,by rw [e]; rfl⟩
-  | intro _ _ _ l | fam _ _ l =>
-    obtain ⟨i,u⟩ := l (by simpa only [normal] using h)
-    refine ⟨i+1,?_⟩
-    rintro (_|n) le
-    · omega
-    simp [norm,step,u n (by omega)]; rfl
-  | pack _ _ _ l r s =>
-    simp only [normal,Bool.and_eq_true] at h
-    obtain ⟨i,u⟩ := l h.1.1
-    obtain ⟨j,v⟩ := r h.1.2
-    obtain ⟨k,w⟩ := s h.2
-    refine ⟨max i (max j k)+1,?_⟩
-    rintro (_|n) le
-    · omega
-    simp [norm,step,u n (by omega),v n (by omega),w n (by omega)]; rfl
-  | split _ _ _ l r s | elim _ _ _ _ _ l r s =>
-    have e := headStable _ h
-    simp only [normal,Bool.and_eq_true] at h
-    obtain ⟨i,u⟩ := l h.1.1.2
-    obtain ⟨j,v⟩ := r h.1.2
-    obtain ⟨k,w⟩ := s h.2
-    refine ⟨max i (max j k)+1,?_⟩
-    rintro (_|n) le
-    · omega
-    rw [norm.eq_def]
-    simp only [e,u n (by omega),v n (by omega),w n (by omega),pureOK,bindOK]
-    exact ⟨_,rfl,_,rfl,_,rfl,_,rfl,by rw [e]; rfl⟩
-
-theorem Total.ofNormal (h : normal t = true) : Total t := by
-  obtain ⟨b,hb⟩ := readback h
-  exact ⟨t,b,h,hb⟩
-
-theorem Accepts.nullary (h : Total t) : Accepts t 0 := by
-  intro args len _
-  cases List.length_eq_zero_iff.mp len
-  exact h
-
-theorem Accepts.unary {k m A} (h : ∀ x, Total x → Total (UK2.subst [x] t)) :
-    Accepts (.lam k m A t) 1 := by
-  rintro (_|⟨x,(_|_)⟩) len args <;> simp only [List.length_cons,List.length_nil] at len <;> try omega
-  exact Total.beta (h x (args x (List.mem_cons_self ..)))
-
--- A binary method which forwards the inductive hypothesis. The annotation
--- of its second binder can depend on the first argument.
-theorem Accepts.forward {A B} (h : ∀ x, Total x → Total (UK2.subst [x] B)) :
-    Accepts (.lam .once .index A (.lam .once lin B (.var 0))) 2 := by
-  rintro (_|⟨x,(_|⟨y,(_|_)⟩)⟩) len args <;> simp only [List.length_cons,List.length_nil] at len <;> try omega
-  obtain ⟨v,i,hv,go⟩ := h x (args x (by simp))
-  obtain ⟨z,j,hz,gy⟩ := args y (by simp)
-  obtain ⟨k,gz⟩ := readback hz
-  let f := app (.lam .once .index A (.lam .once lin B (.var 0))) x
-  have first : step f = some (.lam .once lin (UK2.subst [x] B) (.var 0)) := by
-    simp [f,step,← runPlug,up]
-  have second : step (.app (.lam .once lin v (.var 0)) z) = some z := by
-    rw [step,← runPlug,runVar]; rfl
-  refine ⟨z,max i (max j k)+4,hz,?_⟩
-  rintro (_|n) le
-  · omega
-  have lf : norm n f = .ok (.lam .once lin v (.var 0)) := by
-    match n with
-    | 0 | 1 | 2 => omega
-    | r+3 =>
-      rw [norm.eq_def]
-      simp only [first]
-      rw [norm.eq_def]
-      simp only [step,bindOK,pureOK]
-      exact ⟨_,go (r+1) (by omega),.var 0,rfl,_,rfl,rfl⟩
-  change norm (n+1) (.app f y) = .ok z
-  rw [norm.eq_def]
-  have e : step (.app f y) = none := rfl
-  simp only [e,bindOK,pureOK]
-  exact ⟨_,lf,_,gy n (by omega),_,rfl,by rw [second]; exact gz n (by omega)⟩
-
-#print axioms readback
-#print axioms Accepts.forward
 end UK3.Termination
 
 namespace UK3.Termination.Negative
@@ -415,6 +138,187 @@ theorem noNormal {u} (p : Star loop u) : ¬ normal u = true := by
 
 #print axioms noNormal
 end UK3.Termination.Negative
+
+namespace UK3.Termination
+open UK2 Expr
+
+-- Weak normalization is a mathematical property, including for raw terms.
+-- For checked terms strong normalization also gives executable convergence.
+def Total (t : Expr) := ∃ u, normal u = true ∧ Star t u
+def AllTotal (xs : List Expr) := ∀ x ∈ xs, Total x
+
+theorem insufficient : ¬ (∀ {d t a}, Env.scoped d = true → Judges d [] t a → Total t) := by
+  intro h
+  obtain ⟨_,n,p⟩ := h Negative.scopeOK Negative.typed
+  exact Negative.noNormal p n
+
+theorem Total.computes {d q t} (h : Total t) (ok : Request.check q d t = .ok ()) :
+    ∃ u b, normal u = true ∧ ∀ n ≥ b, computeAt n t = .ok u := by
+  obtain ⟨u,n,p⟩ := h
+  obtain ⟨b,v,r,f,e⟩ := checkedComputes ok
+  obtain ⟨z,l,k⟩ := confluence p r
+  rw [l.stable n,← Compute.starSettled k f] at n
+  exact ⟨v,b,n,e⟩
+
+theorem Total.expandedComputes {d q t} (h : Total (expanded d t)) (ok : Request.check q d t = .ok ()) :
+    ∃ u b, normal u = true ∧ ∀ n ≥ b, computeAt n (expanded d t) = .ok u := by
+  obtain ⟨u,n,p⟩ := h
+  obtain ⟨b,v,f,e⟩ := checkedHalts ok
+  cases (confluence p (Compute.star (e b (Nat.le_refl _)))).unique n f
+  exact ⟨_,b,n,e⟩
+
+section
+variable {a b t u x y : Expr} {xs : List Expr}
+
+theorem Total.head (red : step t = some u) (h : Total u) : Total t := by
+  obtain ⟨w,n,p⟩ := h
+  exact ⟨w,n,.cons (headPar red) p⟩
+
+theorem Total.beta {k m} (h : Total (UK2.subst [x] t)) :
+    Total (.app (.lam k m a t) x) := .head rfl h
+
+theorem Total.unpack (h : Total (UK2.subst [y,x] t)) :
+    Total (.split (.pack a x y) b t) := .head rfl h
+
+theorem Total.identity {k m} (h : Total x) : Total (.app (.lam k m a (.var 0)) x) := by
+  apply Total.beta
+  rw [← runPlug,runVar]; exact h
+
+theorem Total.ofNormal (h : normal t = true) : Total t := ⟨t,h,.refl⟩
+
+theorem Total.var (i) : Total (.var i) := .ofNormal (by rw [normal])
+theorem Total.univ (i) : Total (.univ i) := .ofNormal (by rw [normal])
+
+theorem Total.pi {k m} (h : Total a) (r : Total t) : Total (.pi k m a t) := by
+  obtain ⟨u,p,l⟩ := h
+  obtain ⟨v,q,w⟩ := r
+  exact ⟨.pi k m u v,by simp [normal,p,q],
+    (l.map (.pi k m · t) (fun e => .pi e (.same _))).trans
+      (w.map (.pi k m u ·) (fun e => .pi (.same _) e))⟩
+
+theorem Total.sigma {k m} (h : Total a) (r : Total t) : Total (.sigma k m a t) := by
+  obtain ⟨u,p,l⟩ := h
+  obtain ⟨v,q,w⟩ := r
+  exact ⟨.sigma k m u v,by simp [normal,p,q],
+    (l.map (.sigma k m · t) (fun e => .sigma e (.same _))).trans
+      (w.map (.sigma k m u ·) (fun e => .sigma (.same _) e))⟩
+
+theorem Total.lam {k m} (h : Total a) (r : Total t) : Total (.lam k m a t) := by
+  obtain ⟨u,p,l⟩ := h
+  obtain ⟨v,q,w⟩ := r
+  exact ⟨.lam k m u v,by simp [normal,p,q],
+    (l.map (.lam k m · t) (fun e => .lam e (.same _))).trans
+      (w.map (.lam k m u ·) (fun e => .lam (.same _) e))⟩
+
+theorem Total.pack (h : Total a) (r : Total x) (s : Total y) : Total (.pack a x y) := by
+  obtain ⟨u,p,l⟩ := h
+  obtain ⟨v,q,w⟩ := r
+  obtain ⟨z,n,k⟩ := s
+  exact ⟨.pack u v z,by simp [normal,p,q,n],Compute.starPack l w k⟩
+
+theorem AllTotal.uniform (h : AllTotal xs) :
+    ∃ ys, (ys.map normal).all id = true ∧ Compute.Stars xs ys := by
+  induction xs with
+  | nil => exact ⟨[],rfl,.nil⟩
+  | cons x xs ih =>
+    obtain ⟨y,p,l⟩ := h x (by simp)
+    obtain ⟨ys,q,w⟩ := ih (fun t m => h t (by simp [m]))
+    exact ⟨y::ys,by simp [p,q],.cons l w⟩
+
+theorem Total.intro {key tag} (h : AllTotal xs) : Total (.intro key tag xs) := by
+  obtain ⟨ys,n,p⟩ := h.uniform
+  exact ⟨.intro key tag ys,by simpa only [normal] using n,p.under _ (fun e => .intro e)⟩
+
+theorem Total.fam {key} (h : AllTotal xs) : Total (.fam key xs) := by
+  obtain ⟨ys,n,p⟩ := h.uniform
+  exact ⟨.fam key ys,by simpa only [normal] using n,p.under _ (fun e => .fam e)⟩
+
+-- An arm may use arbitrary higher-order or dependent code. Its obligation
+-- mentions only total arguments and the arity, not the recursive call site.
+def Accepts (arm : Expr) (width : Nat) :=
+  ∀ args : List Expr, args.length = width → AllTotal args → Total (apps arm args)
+
+def width : List Bool → Nat
+  | [] => 0
+  | false :: rest => width rest + 1
+  | true :: rest => width rest + 2
+
+end
+mutual
+inductive Tree (key : String) (p : Routes) (bs : List Expr) : Expr → Prop where
+  | node : p[j]? = some bits → bs[j]? = some arm →
+      Fields key p bs bits xs → Tree key p bs (.intro key j xs)
+inductive Fields (key : String) (p : Routes) (bs : List Expr) : List Bool → List Expr → Prop where
+  | nil : Fields key p bs [] []
+  | plain : Total x → Fields key p bs bits xs → Fields key p bs (false::bits) (x::xs)
+  | recur : Tree key p bs x → Fields key p bs bits xs → Fields key p bs (true::bits) (x::xs)
+end
+
+variable {x t : Expr} {xs : List Expr}
+theorem allCons (h : Total x) (k : AllTotal xs) : AllTotal (x::xs) := by
+  intro y hy
+  cases List.mem_cons.mp hy with
+  | inl e => exact e.symm ▸ h
+  | inr e => exact k _ e
+
+variable {key : String} {p : Routes} {bs : List Expr}
+
+def Arms (p : Routes) (bs : List Expr) :=
+  ∀ j : Nat, ∀ bits arm, p[j]? = some bits → bs[j]? = some arm → Accepts arm (width bits)
+
+theorem recursiveTotal (m : Expr) (arms : Arms p bs) (data : Tree key p bs t) :
+    Total t ∧ Total (.elim key p m bs t) := by
+  induction data using Tree.rec (motive_2 := fun bits xs _ =>
+      bits.length = xs.length ∧ AllTotal xs ∧
+      (inputs key p m bs xs bits).length = width bits ∧ AllTotal (inputs key p m bs xs bits)) with
+  | node route found _ ih =>
+    exact ⟨.intro ih.2.1, .head (dispatch found route ih.1)
+      (arms _ _ _ route found _ ih.2.2.1 ih.2.2.2)⟩
+  | nil => exact ⟨rfl,by simp [AllTotal],rfl,by simp [AllTotal,inputs]⟩
+  | plain x _ ih =>
+    exact ⟨congrArg Nat.succ ih.1,allCons x ih.2.1,congrArg Nat.succ ih.2.2.1,allCons x ih.2.2.2⟩
+  | recur _ _ x ih =>
+    exact ⟨congrArg Nat.succ ih.1,allCons x.1 ih.2.1,congrArg Nat.succ (congrArg Nat.succ ih.2.2.1),
+      allCons x.1 (allCons x.2 ih.2.2.2)⟩
+
+theorem typedFold {q : Request} {d : Env} {m : Expr} (arms : Arms p bs)
+    (data : Tree key p bs t) (checked : q.check d (.elim key p m bs t) = .ok ()) :
+    ∃ u b, normal u = true ∧ Judges d q.ctx u q.expected ∧
+      ∀ n ≥ b, computeAt n (.elim key p m bs t) = .ok u := by
+  obtain ⟨u,b,h,go⟩ := (recursiveTotal m arms data).2.computes checked
+  exact ⟨u,b,h,checkedNorm checked (go b (Nat.le_refl _)),go⟩
+
+#print axioms insufficient
+#print axioms typedFold
+
+theorem Accepts.nullary (h : Total t) : Accepts t 0 := by
+  intro args len _
+  cases List.length_eq_zero_iff.mp len
+  exact h
+
+theorem Accepts.unary {k m A} (h : ∀ x, Total x → Total (UK2.subst [x] t)) :
+    Accepts (.lam k m A t) 1 := by
+  rintro (_|⟨x,(_|_)⟩) len args <;> simp only [List.length_cons,List.length_nil] at len <;> try omega
+  exact Total.beta (h x (args x (List.mem_cons_self ..)))
+
+-- A binary method which forwards the inductive hypothesis. The annotation
+-- of its second binder can depend on the first argument.
+theorem Accepts.forward {A B} (h : ∀ x, Total x → Total (UK2.subst [x] B)) :
+    Accepts (.lam .once .index A (.lam .once lin B (.var 0))) 2 := by
+  rintro (_|⟨x,(_|⟨y,(_|_)⟩)⟩) len args <;> simp only [List.length_cons,List.length_nil] at len <;> try omega
+  obtain ⟨v,hv,go⟩ := h x (args x (by simp))
+  obtain ⟨z,hz,gy⟩ := args y (by simp)
+  let f := app (.lam .once .index A (.lam .once lin B (.var 0))) x
+  have first : step f = some (.lam .once lin (UK2.subst [x] B) (.var 0)) := by
+    simp [f,step,← runPlug,up]
+  have second : step (.app (.lam .once lin v (.var 0)) z) = some z := by
+    rw [step,← runPlug,runVar]; rfl
+  have lf : Star f (.lam .once lin v (.var 0)) :=
+    .cons (headPar first) (go.map (.lam .once lin · (.var 0)) (fun r => .lam r (.same _)))
+  exact ⟨z,hz,(Compute.starApp lf gy).trans (.cons (headPar second) .refl)⟩
+
+#print axioms Accepts.forward
+end UK3.Termination
 
 namespace UK3.Termination
 open UK2 Expr

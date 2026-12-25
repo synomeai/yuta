@@ -3,7 +3,7 @@ import research.UK3.Execution
 import research.UK3.Normalization
 
 -- Machine evaluation against the kernel's reduction, for every input.
--- Termination of the machine is proved here without termination of UK2.norm,
+-- Termination of the machine is proved here without termination of kernel evaluation,
 -- which comes from UK3.Normalization and is used only in `settles`.
 namespace UK4.Agreement
 open UK2 UK25 UK3
@@ -154,10 +154,10 @@ theorem payloadStar {n t u v} (p : Star t u) (h : payload d n t = .ok v) : paylo
   | cons a _ ih => exact ih (payloadPar a h)
 
 -- Once a term denotes a view, any completed normalization projects to it.
-theorem Denotes.norm {t u v n} (p : Denotes d t v) (h : norm n t = .ok u) (nf : normal u = true) :
+theorem Denotes.project {t u v} (p : Denotes d t v) (h : Star t u) (nf : normal u = true) :
     ∃ k, ∀ m ≥ k, payload d m u = .ok v := by
   obtain ⟨w,k,s,q⟩ := p
-  obtain ⟨z,a,b⟩ := confluence s (normStar h)
+  obtain ⟨z,a,b⟩ := confluence s h
   cases b.stable nf
   exact ⟨k,fun m le => Execution.payloadMore (payloadStar a q) le⟩
 
@@ -755,23 +755,23 @@ theorem executeDenotes (a : Program p) {x n v} (h : a.execute x n = .ok v) :
 -- If both computations finish, the normal form projects to the machine's
 -- value. Success of the projection is a conclusion.
 theorem agreement (a : Program p) {x n v m u} (h : a.execute x n = .ok v)
-    (k : norm m (expanded p.env (a.source x)) = .ok u) :
+    (k : computeAt m (expanded p.env (a.source x)) = .ok u) :
     ∃ b, ∀ j ≥ b, payload p.env j u = .ok v := by
   obtain ⟨_,adm,_⟩ := executeOK.mp h
-  exact (executeDenotes a h).norm k (checkedNormal adm.typed k)
+  exact (executeDenotes a h).project (Compute.star k) (checkedNormal adm.typed k)
 
 -- A completed kernel normalization already guarantees that the machine
 -- finishes, with the same value.
 theorem converse (a : Program p) {x i m u} (h : Admitted a x i)
-    (k : norm m (expanded p.env (a.source x)) = .ok u) :
+    (k : computeAt m (expanded p.env (a.source x)) = .ok u) :
     ∃ v N, (∀ n ≥ N, a.execute x n = .ok v ∧ payload p.env n u = .ok v) := by
   obtain ⟨v,N,run,d⟩ := complete a h
-  obtain ⟨M,q⟩ := d.norm k (checkedNormal h.typed k)
+  obtain ⟨M,q⟩ := d.project (Compute.star k) (checkedNormal h.typed k)
   exact ⟨v,max N M,fun n le => ⟨run n (by omega),q n (by omega)⟩⟩
 
 -- Both computations finish on every admitted input, with the same value.
 theorem settles (a : Program p) {x i} (h : Admitted a x i) :
-    ∃ u v N, ∀ n ≥ N, norm n (expanded p.env (a.source x)) = .ok u ∧
+    ∃ u v N, ∀ n ≥ N, computeAt n (expanded p.env (a.source x)) = .ok u ∧
       a.execute x n = .ok v ∧ payload p.env n u = .ok v := by
   obtain ⟨b,u,_,k⟩ := checkedHalts h.typed
   obtain ⟨v,N,q⟩ := converse a h (k b (Nat.le_refl _))
@@ -782,7 +782,7 @@ theorem observeAgrees (a : Program p) {x n v depth w} (h : a.execute x n = .ok v
   unfold observe at k
   rw [bindOK] at k
   obtain ⟨r,_,k⟩ := k
-  obtain ⟨b,q⟩ := (executeDenotes a h).norm r.computed r.stable
+  obtain ⟨b,q⟩ := (executeDenotes a h).project r.reached r.stable
   exact Except.ok.inj ((q _ (Nat.le_max_left b depth)).symm.trans
     (Execution.payloadMore k (Nat.le_max_right b depth)))
 

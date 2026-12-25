@@ -20,10 +20,10 @@ private partial def checkLayer (env : Environment) (blocked : NameSet) (path : L
 run_cmd do
   let blocked := NameSet.ofList [
     ``UK2.Env.audit, ``UK2.Env.rebuild, ``UK2.Env.extend, ``UK2.registerFamily,
-    ``UK2.infer, ``UK2.norm, ``UK2.limit, ``UK2.compute, ``UK2.computeAt,
+    ``UK2.infer, ``UK2.limit, ``UK2.compute, ``UK2.computeAt,
     ``UK2.shareShape, ``UK2.Binder.validate, ``UK2.Request.check, ``UK3.Compute.settled,
     ``M1.Total.infer, ``M1.Total.nf, ``M1.Total.decideType, ``M1.Total.acceptIn, ``M1.Total.accept]
-  for root in [``M1.Total.ValidEnv, ``UK3.Judges, ``M1.Total.Allow, ``M1.Total.Admits, ``M1.Total.Built,
+  for root in [``UK3.NormalForm, ``M1.Total.ValidEnv, ``UK3.Judges, ``M1.Total.Allow, ``M1.Total.Admits, ``M1.Total.Built,
       ``M1.Total.Unified, ``M1.Total.Normalizes, ``M1.Total.Factor, ``M1.Total.BatchOK, ``M1.Total.NamedBatchOK] do
     if let .error msg := checkLayer (← getEnv) blocked [] {} root then throwError msg
 
@@ -32,7 +32,7 @@ run_cmd do
 run_cmd do
   let blocked := NameSet.ofList [
     ``UK2.Env.audit, ``UK2.Env.rebuild, ``UK2.Env.extend, ``UK2.registerFamily,
-    ``UK2.infer, ``UK2.norm, ``UK2.limit, ``UK2.compute, ``UK2.Binder.validate,
+    ``UK2.infer, ``UK2.limit, ``UK2.compute, ``UK2.Binder.validate,
     ``UK2.Request.check, ``M1.Total.accept]
   for root in [``M1.Total.normalizeIn, ``M1.Total.normalizeTyped, ``M1.Total.audit, ``M1.Total.accepts, ``M1.Total.addFamily,
       ``M1.Total.addGlobal, ``M1.Total.checkIn, ``M1.Total.checkBatch, ``M1.Total.checkBatchIn, ``M1.Total.checkNamed] do

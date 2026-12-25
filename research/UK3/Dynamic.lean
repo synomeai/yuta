@@ -17,7 +17,7 @@ def fork (x y : Block) : Block := ⟨.pair x.code y.code,max x.depth y.depth + 1
 def fields : List Block → Block
   | [] => absent
   | b::bs => fork b (fields bs)
-def build (lab : Data) (bs : List Block) := fork ⟨lab.code,lab.depth⟩ (fields bs)
+def build (lab : Machine.Data) (bs : List Block) := fork ⟨lab.code,lab.depth⟩ (fields bs)
 def call (live : Bool) (x t : Block) : Block :=
   ⟨.app (.lam live t.code) x.code,max 1 (max x.depth t.depth) + 1⟩
 def unpack (x y t : Block) : Block :=
@@ -233,13 +233,8 @@ theorem pairRel {b c A B x y a}
   rw [runPack,runSigma,Observation.early.eq_def] at e
   simp only [step,bindOK] at e
   obtain ⟨_,z,w⟩ := e
-  cases n with
-  | zero => contradiction
-  | succ n =>
-    rw [norm.eq_def] at z
-    simp only [step,bindOK,pureOK] at z
-    obtain ⟨_,_,_,_,_,rfl,z⟩ := z
-    cases z
+  obtain ⟨_,_,rfl,_⟩ := (Compute.star z).sigma
+  ·
     simp only [Observation.pair,bindOK,pureOK] at w
     obtain ⟨_,h,rfl⟩ := w
     have eq : (visible b x ++ visible c y).map (run s) =
@@ -338,7 +333,8 @@ theorem observation {a t m b n v} (ok : compile d a t m = .ok b)
   have base : Frame d [] (plug []) [] := by intro i e; simp at e
   obtain ⟨x,u,_,r⟩ := safe base m h N le
   rw [runPlug,runEmpty,id_eq] at r
-  exact ⟨_,u,r (Observation.observed ref)⟩
+  obtain ⟨_,e⟩ := Observation.observed ref
+  exact ⟨_,u,r e⟩
 
 theorem checked {a t m b} (ok : compile d a t m = .ok b) :
     Request.check ⟨[],a⟩ d t = .ok () := by

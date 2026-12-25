@@ -21,7 +21,7 @@ theorem apart {d : Env} {key A t k i xs k' j ys} (ok : d.audit true = .ok ())
   have sc : Env.scoped {d with globals := []} = true := by
     simpa only [Env.scoped,List.all_nil,Bool.true_and] using (Bool.and_eq_true _ _ |>.mp (Env.auditScoped ok)).2
   obtain ⟨b,u,run⟩ := (strongNormalization ok .nil h).halts
-  have h' := multiType sc h (normStar run)
+  have h' := multiType sc h (Compute.star run)
   simp only [expanded,UK2.expand,List.map_cons,List.map_nil] at h'
   have good : normal u = true := completeForm run (Delta.noGlobals h' rfl)
   obtain ⟨_,l,r⟩ := Canonical.equalityValue (d := {d with globals := []}) found h' good

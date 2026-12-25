@@ -56,15 +56,15 @@ def reduceClaim (w : World) (name : String) : E Conditional := do
 -- retained witness. The caller must still provide it at each descent.
 def retainedStep (w : World) (g : Ctx) (goal ih state : Expr)
     (rule : Part) (args : List Expr) : E Conditional := do
-  let a ← norm 96 (← infer w.d 512 false g state).ty
+  let a ← computeAt 96 (← infer w.d 512 false g state).ty
   let some (_,eq) := w.equalities.find? (·.1 == a) | throw "missing equality for retained result"
-  let prev ← norm 96 state
+  let prev ← computeAt 96 state
   let atResult := fun t => replaceAt (lift 1 prev) (.var 0) 0 (lift 1 t)
   let premise := fam eq [lift 1 prev,.var 0]
   let ih' := atResult ih
   let values := args.map fun x => if x == state then Expr.var 2 else lift 3 x
   let head ← specialize rule.expected values
-  let facts := [(← norm 96 head,apps rule.term values),(lift 2 ih',Expr.var 0)]
+  let facts := [(← computeAt 96 head,apps rule.term values),(lift 2 ih',Expr.var 0)]
   let p ← conclude w facts (lift 2 (atResult goal))
   let t := backward eq a (abstractAt (lift 3 prev) (lift 3 goal)) (.var 1) p
   let ctx := [Binder.mk lin (lift 1 ih'),⟨lin,premise⟩,⟨lin,a⟩] ++ g

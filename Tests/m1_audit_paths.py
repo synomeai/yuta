@@ -45,7 +45,7 @@ def reachable(entry):
 legacy = "lp_yuta_UK2_Env_audit"
 if legacy not in reachable("accept"):
     raise RuntimeError("control failed to detect the previous audit")
-for entry in ("nf", "normalizeIn", "normalizeTyped", "audit", "accepts", "addFamily", "addGlobal", "checkIn", "checkBatch", "checkBatchIn", "checkNamed"):
+for entry in ("nf", "normalCertificate", "normalizeIn", "normalizeTyped", "audit", "accepts", "addFamily", "addGlobal", "checkIn", "checkBatch", "checkBatchIn", "checkNamed", "prepare", "finishBatch"):
     names = reachable(entry)
     bad = [n for n in names if n not in literals and re.match(
         r"lp_yuta_UK2_(Env_(audit|extend|rebuild)|limit|infer|computeAt|compute|Val_(eval|dispatch|readback)|norm|same|registerFamily)(?:$|_)", n
@@ -54,3 +54,20 @@ for entry in ("nf", "normalizeIn", "normalizeTyped", "audit", "accepts", "addFam
     if bad or not any("M1_Direct_solve" in n for n in names):
         raise RuntimeError(f"inspect {entry}: forbidden calls {bad}, or missing Direct.solve")
     print(f"{entry}: Direct.solve reachable, no legacy evaluator or retry")
+
+
+# Keep the inventory of direct references small across all compiled project
+# modules. Deleted sources can leave stale C behind in incremental builds.
+# Proof-only uses disappear during erasure. Surface also checks imports in Lean.
+project = Path(__file__).resolve().parents[1]
+references = set()
+legacy_symbol = re.compile(r"\blp_yuta_UK2_norm(?:___|\b)")
+for source in ir.parent.rglob("*.c"):
+    module = source.relative_to(ir.parent).with_suffix(".lean")
+    if (project / module).is_file() and legacy_symbol.search(source.read_text()):
+        references.add(module.as_posix())
+if "lp_yuta_UK2_computeAt" not in bodies:
+    raise RuntimeError("missing evaluator control, rebuild M1TotalReview")
+if references:
+    raise RuntimeError(f"unexpected UK2.norm references: {sorted(references)}")
+print("No UK2.norm references in generated project C")

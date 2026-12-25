@@ -14,19 +14,19 @@ UK3 の検査に通った項は必ず計算が終わり、矛盾は証明でき�
 | 内容 | Lean の名前 |
 |---|---|
 | 検査に通った項は、定義の展開の前でも後でも強正規化する | `UK3.checkedStrong` |
-| 検査に通った項の定義を展開すれば、`UK2.norm` は十分な上限で必ず同じ正規形を返す | `UK3.checkedHalts` |
+| 検査に通った項の定義を展開すれば、`UK2.computeAt` は十分な上限で必ず同じ正規形を返す | `UK3.checkedHalts` |
 | 検査に通った閉じた項は、型に応じた形の値に計算される | `UK3.canonicity` |
 | 構築子のない型の閉じた項は、検査に通らない | `UK3.consistency` |
 | 監査に通った環境で、整った文脈の上で型の付く、定義を展開した項は強正規化する | `UK3.strongNormalization` |
-| 検査に通った呼び出しでは、UK4 の実行と `UK2.norm` の両方が結果を返し、値が一致する | `UK4.Agreement.settles` |
-| 強正規化する項では、`UK2.norm` が有限の上限で結果を返す | `UK3.SN.halts` |
-| 正規形があるだけでは、`UK2.norm` は止まるとは限らない(型のない項の反例) | `UK3.Discarded.neverHalts` |
+| 検査に通った呼び出しでは、UK4 の実行と `UK2.computeAt` の両方が結果を返し、値が一致する | `UK4.Agreement.settles` |
+| 強正規化する項では、`UK2.computeAt` が有限の上限で結果を返す | `UK3.SN.halts` |
+| 正規形があるだけでは、`UK2.computeAt` は止まるとは限らない(型のない項の反例) | `UK3.Discarded.neverHalts` |
 
 `sorry` はなく、公理は `propext`、`Classical.choice`、`Quot.sound` だけである。
 
 | ファイル | 内容 |
 |---|---|
-| [Strong.lean](../research/UK3/Strong.lean) | 一段の簡約、強正規化、`UK2.norm` の停止との関係 |
+| [Strong.lean](../research/UK3/Strong.lean) | 一段の簡約、強正規化、未検査の自己適用の反例 |
 | [Reducible.lean](../research/UK3/Reducible.lean) | 型の解釈と、宇宙の階層 |
 | [Families.lean](../research/UK3/Families.lean) | 帰納族の解釈 |
 | [Elimination.lean](../research/UK3/Elimination.lean) | 帰納族の除去 |
@@ -43,11 +43,11 @@ UK3 の検査に通った項は必ず計算が終わり、矛盾は証明でき�
 
 ## 必要なのは強正規化
 
-`UK2.norm` は、先頭の計算ができないとき、適用の関数と引数の両方を先に正規化する。このため、後で捨てられる引数の計算にも入る。
+`UK2.computeAt` は、適用の関数と引数の両方を値に評価してから本体へ進む。このため、後で捨てられる引数の計算にも入る。
 
-たとえば `(λx. λy. x) A Ω` は、`Ω` を捨てれば `A` になる。しかし `UK2.norm` は `Ω` の計算に入り、終わらない(`UK3.Discarded.neverHalts`)。`Ω` には型が付かないので、これは検査に通る反例ではない。
+たとえば `(λx. λy. x) A Ω` は、`Ω` を捨てれば `A` になる。しかし `UK2.computeAt` は `Ω` の計算に入り、終わらない(`UK3.Discarded.neverHalts`)。`Ω` には型が付かないので、これは検査に通る反例ではない。
 
-無矛盾性だけなら、正規形に届く計算の順番が一つあれば足りる(`UK3.Canonical.emptyUnreachable`)。`UK2.norm` の停止も示すために、どの順番でも止まる強正規化を証明した。`UK3.SN.halts` が両者をつなぐ。
+無矛盾性だけなら、正規形に届く計算の順番が一つあれば足りる(`UK3.Canonical.emptyUnreachable`)。`UK2.computeAt` の停止も示すために、どの順番でも止まる強正規化を証明した。`UK3.SN.halts` が両者をつなぐ。
 
 ## 証明の仕組み
 

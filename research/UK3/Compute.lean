@@ -1,9 +1,7 @@
 import research.UK3.Parallel
-import research.UK2.Normalization
+import research.UK2.Expansion
 
-/-! `UK2.compute` returns a normal form that the reduction rules reach. By
-confluence it is the one that `UK2.norm` returns, so comparing types with it
-means the same thing. -/
+/-! Successful closure evaluation yields a reachable, settled term. -/
 namespace UK3.Compute
 open UK2 Expr UK2.Val
 

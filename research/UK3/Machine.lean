@@ -150,8 +150,8 @@ def lower (d : Env) : Nat → Nat → Expr → E Data
     if let some u := step t then return ← lower d n (k+1) u
     match t with
     | .intro key j xs => emitNode d (lower d n k) key j xs
-    | .pack s x y => emitPair (lower d n k) (← norm n s) x y
-    | _ => residual d (k+1) (← norm (n+1) t)
+    | .pack s x y => emitPair (lower d n k) (← computeAt n s) x y
+    | _ => residual d (k+1) (← computeAt (n+1) t)
 
 -- Relate successful observations to emitted programs via the VM decoder.
 def Sim (k : Nat) (go : Expr → E Data) (observe : Expr → E UK25.View) :=
@@ -248,7 +248,7 @@ theorem lowerSim (d : Env) (n k : Nat) : Sim k (lower d n k) (Observation.early 
 -- from the actual instruction tree, independently of source normalization.
 def compile (d : Env) (a t : Expr) (n : Nat) : E Data := do
   Request.check ⟨[],a⟩ d t
-  lower d n n (expanded d t)
+  residual d n (← computeAt n (expanded d t))
 
 def run (p : Data) (k fuel : Nat) : E UK25.View := do
   let x ← eval fuel [] p.code
@@ -266,14 +266,41 @@ theorem checked {d a t n p} (h : compile d a t n = .ok p) :
   obtain ⟨_,e,_⟩ := h
   exact e
 
+-- The budget belongs to this particular execution, not its certificate.
+private theorem replayRun {d a t n r} (ok : replay d a t n = .ok r) :
+    computeAt n (expanded d t) = .ok r.term := by
+  unfold replay at ok
+  simp only at ok
+  split at ok
+  · contradiction
+  split at ok
+  · contradiction
+  · rename_i u e
+    split at ok
+    · split at ok
+      · contradiction
+      · cases ok; exact e
+    · contradiction
+
+private theorem evaluated {d q t n r} (ok : evaluate d q t n = .ok r) :
+    computeAt n (expanded d t) = .ok r.term := by
+  unfold evaluate at ok
+  split at ok
+  · split at ok
+    · contradiction
+    · simp only [bindOK,pureOK] at ok
+      obtain ⟨r,h,rfl⟩ := ok
+      exact replayRun h
+  · contradiction
+
 theorem compiled {d a t n v} (h : UK25.observe d a t n = .ok v) :
     ∃ p, compile d a t n = .ok p ∧
       ∀ fuel ≥ p.depth, run p n fuel = .ok v := by
-  obtain ⟨p,l,r⟩ := lowerSim d n n (Observation.observed h)
   unfold UK25.observe at h
   rw [bindOK] at h
-  obtain ⟨res,_,_⟩ := h
-  refine ⟨p,bindOK.mpr ⟨_,res.input,l⟩,?_⟩
+  obtain ⟨res,ev,proj⟩ := h
+  obtain ⟨p,l,r⟩ := residualSim d n proj
+  refine ⟨p,bindOK.mpr ⟨_,res.input,bindOK.mpr ⟨_,evaluated ev,l⟩⟩,?_⟩
   intro fuel e
   unfold run
   rw [bindOK]

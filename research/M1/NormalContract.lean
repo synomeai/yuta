@@ -4,6 +4,21 @@ import research.UK3.RunAgrees
 namespace M1.Total
 open UK2 UK3
 
+/-- A checked, expanded request can produce the very same certificate
+    directly, without running a bounded interpreter or replaying a trace. -/
+def normalCertificate {d q t} (ok : Request.check q d t = .ok ()) :
+    UK3.NormalForm (expanded d t) :=
+  let sn := (checkedStrong ok).2
+  ⟨nf _ sn,(reaches sn).1,by
+    obtain ⟨p,f⟩ := reaches sn
+    exact resolvedNormal f (Delta.noGlobals (Delta.expandedMulti ok p) rfl)⟩
+
+theorem certificateAgrees {d q t} (r : Result d q t) :
+    (normalCertificate r.input).term = r.term :=
+  (normalCertificate r.input).unique r.toNormalForm
+
+#print axioms certificateAgrees
+
 theorem replacementPreserves {α : Sort _} (client : Normalizer → α) (a b : Normalizer) :
     client a = client b := congrArg client (interchangeable a b)
 

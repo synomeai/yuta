@@ -96,7 +96,7 @@ def runTests (audit : env.audit true = .ok ()) : E Unit := do
   unless nf _ (rawSN (Basis.legacy audit) .nil q) == z do throw "pair reduction"
   unless closed opaqueReuse (.univ 1) do throw "type layer"
   let a := tower 128
-  let .error _ := UK2.norm 96 a | throw "norm 96 reached the result"
+  let .error _ := UK2.computeAt 96 a | throw "computeAt 96 reached the result"
   UK2.same a (.univ 1)
   unless closed (.univ 0) a do throw "conversion beyond 96"
   let t := deep 540

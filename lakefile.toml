@@ -108,9 +108,11 @@ roots = [
   "research.UK2.Acceptance",
   "research.UK2.Derive",
   "research.UK2.Hypothesis",
+  "research.UK2.Expansion",
   "research.UK2.Normalization",
   "research.UK2.Request",
   "research.UK2.Syntax",
+  "research.UK25.Payload",
   "research.UK25.Projection",
   "research.UK3.Action",
   "research.UK2.Compute",
@@ -127,7 +129,6 @@ roots = [
   "research.UK3.Execution",
   "research.UK3.Expansion",
   "research.UK3.FamilyClean",
-  "research.UK3.Fuel",
   "research.UK3.GlobalProof",
   "research.UK3.Inversion",
   "research.UK3.Iota",
@@ -431,7 +432,7 @@ root = "Surface.Main"
 
 [[lean_lib]]
 name = "SurfaceTests"
-roots = ["Tests.OneCodegen", "Tests.OneReread", "Tests.OneGenerate", "Tests.OneLexer"]
+roots = ["Tests.NormalizerBoundary", "Tests.OneCodegen", "Tests.OneReread", "Tests.OneGenerate", "Tests.OneLexer"]
 
 # UK-H13: one action for substitution, holes, definitions and linking.
 [[lean_lib]]

@@ -1,8 +1,6 @@
 import research.UK2.Syntax
 
-/-! Normal forms by evaluation. `norm` normalizes a function body before the
-arguments are known, so a function that branches on an accumulator takes
-exponential time, and its limit counts the longest chain of steps. Here a body
+/-! Normal forms by evaluation. A function body
 waits, with its environment, until its arguments are there. What depends on a
 variable is a stuck value, and `readback` opens the remaining binders. -/
 namespace UK2
@@ -133,7 +131,7 @@ def readback : Nat → Nat → Val → E Expr
   | n+1,d,v => readLayer (eval n) (readback n) List.mapM List.mapM d v
 end Val
 
-/-- The normal form, as `norm` computes it (`UK3.Compute.agrees`). The bound is
+/-- Successful evaluations agree across bounds (`UK3.Compute.agrees`). The bound is
 on the depth of the recursion, not on the number of steps. -/
 def computeAt (n : Nat) (t : Expr) : E Expr := do Val.readback n 0 (← Val.eval n [] t)
 

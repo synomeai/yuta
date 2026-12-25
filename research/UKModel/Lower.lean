@@ -128,7 +128,7 @@ def Scope.extend (s : Scope) (g : Ctx) (vs : Table) : Scope :=
     s.calls.map (fun (x,t) => (x,lift g.length t))⟩
 
 def typeAt (w : World) (s : Scope) (t : Expr) : E Expr := do
-  norm 96 (← infer w.d 512 false s.g t).ty
+  computeAt 96 (← infer w.d 512 false s.g t).ty
 
 def branches (w : World) (key : String) (arms : List Node) : E (List (List String × Node)) := do
   let some names := w.tags.lookup key | throw "missing constructors"

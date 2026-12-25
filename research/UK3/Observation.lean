@@ -1,4 +1,4 @@
-import research.UK3.Judgment
+import research.UK3.Normalization
 import research.UK25.Projection
 
 namespace UK3.Observation
@@ -28,137 +28,123 @@ def early (d : Env) : Nat → Nat → Expr → E UK25.View
     if let some u := step t then return ← early d n (k+1) u
     match t with
     | .intro key j xs => node d (early d n k) key j xs
-    | .pack s x y => pair (early d n k) (← norm n s) x y
-    | _ => payload d (k+1) (← norm (n+1) t)
+    | .pack s x y => pair (early d n k) (← computeAt n s) x y
+    | _ => payload d (k+1) (← computeAt (n+1) t)
 
 variable {d : Env} {n k : Nat}
-
-private theorem through {go out : Expr → E UK25.View}
-    (ih : ∀ {x y}, norm n x = .ok y → go x = out y)
-    {xs ys} (h : List.mapM (norm n) xs = .ok ys) : xs.mapM go = ys.mapM out := by
-  induction xs generalizing ys with
-  | nil => cases h; rfl
-  | cons a xs rec =>
-    simp only [List.mapM_cons,bindOK,pureOK] at h
-    obtain ⟨b,x,bs,l,rfl⟩ := h
-    rw [List.mapM_cons,List.mapM_cons,ih x,rec l]
 
 def args (key : String) (fs : List Field) (xs : List Expr) :=
   retained ((fs.zip xs).map fun (b,x) => ((b.binding key).mode,x))
 
-private theorem keep {xs ys} (h : List.mapM (norm n) xs = .ok ys)
-    (key : String) (fs : List Field) :
-    xs.length = ys.length ∧ (args key fs xs).mapM (norm n) = .ok (args key fs ys) := by
-  induction xs generalizing ys fs with
-  | nil => cases h; simp [args,retained]; rfl
-  | cons a xs rec =>
-    simp only [List.mapM_cons,bindOK,pureOK] at h
-    obtain ⟨b,x,bs,l,rfl⟩ := h
-    refine ⟨by simp [(rec l fs).1],?_⟩
+-- Projection can discard fields before evaluation. Its cost need not
+-- coincide with the depth of closure evaluation.
+private def Matches (d : Env) (t : Expr) :=
+  ∃ u, Star t u ∧ Compute.settled u = true ∧
+    ∃ b, ∀ n ≥ b, ∀ k, early d n k t = payload d k u
+
+private theorem fields {xs : List Expr} (h : ∀ x ∈ xs, Matches d x) :
+    ∃ ys, Compute.Stars xs ys ∧ (ys.map Compute.settled).all id = true ∧
+      xs.length = ys.length ∧ ∃ b, ∀ n ≥ b, ∀ k key fs,
+        (args key fs xs).mapM (early d n k) = (args key fs ys).mapM (payload d k) := by
+  induction xs with
+  | nil => exact ⟨[],.nil,rfl,rfl,0,by intros; simp [args,retained]⟩
+  | cons x xs ih =>
+    obtain ⟨y,p,f,i,e⟩ := h x (by simp)
+    obtain ⟨ys,q,g,len,j,r⟩ := ih (fun a m => h a (by simp [m]))
+    refine ⟨y::ys,.cons p q,by simp only [List.map_cons,List.all_cons,id_eq,f,g,Bool.and_self],
+      congrArg Nat.succ len,max i j,?_⟩
+    intro n le k key fs
     cases fs with
     | nil => rfl
-    | cons f fs =>
-      have tail := (rec l fs).2
-      change (visible (f.binding key).mode a ++ args key fs xs).mapM (norm n) =
-        .ok (visible (f.binding key).mode b ++ args key fs bs)
-      cases e : (f.binding key).mode.live <;> simp [visible,e,List.mapM_cons,x,tail] <;> rfl
+    | cons b fs =>
+      change (visible (b.binding key).mode x ++ args key fs xs).mapM _ =
+        (visible (b.binding key).mode y ++ args key fs ys).mapM _
+      cases l : (b.binding key).mode.live <;>
+        simp only [visible,l,ite_true,Bool.false_eq_true,ite_false,List.nil_append,
+          List.cons_append,List.mapM_cons,e n (by omega),r n (by omega)]
 
-private theorem nodeEq {go out : Expr → E UK25.View}
-    (ih : ∀ {x y}, norm n x = .ok y → go x = out y)
-    {xs ys} (h : List.mapM (norm n) xs = .ok ys) (key j) :
-    node d go key j xs = node d out key j ys := by
-  unfold node
-  congr 1
-  funext f
-  split
-  · rename_i row _
-    obtain ⟨sz,l⟩ := keep h key row.fields
-    have e := through ih l
-    unfold args at e
-    simp only [sz,e]
-  · rfl
+private theorem matchesSN {t} (sn : SN t) : Matches d t := by
+  have a := sn.below
+  induction a with
+  | intro t _ ih =>
+    cases red : step t with
+    | some u =>
+      obtain ⟨v,p,f,b,r⟩ := ih u (.inl (headRed red)) (sn.red (headRed red))
+      refine ⟨v,.cons (headPar red) p,f,b+1,?_⟩
+      rintro (_|n) le (_|k)
+      · omega
+      · omega
+      · rfl
+      · rw [early.eq_def]; simp only [red]; exact r n (by omega) _
+    | none =>
+      obtain ⟨b,u,done⟩ := Compute.ends sn
+      obtain ⟨p,f⟩ := Compute.correct (done b (Nat.le_refl _))
+      cases t
+      case intro key j xs _ =>
+        obtain ⟨ys,q,g,len,i,r⟩ := fields (d := d) (xs := xs)
+          (fun x m => ih x (.inr (.intro m)) (sn.child (.intro m)))
+        refine ⟨.intro key j ys,q.under _ (fun e => .intro e),
+          by simpa only [Compute.settled] using g,i+1,?_⟩
+        rintro (_|n) le (_|k)
+        · omega
+        · omega
+        · rfl
+        · rw [early.eq_def]
+          simp only [step]
+          change node d (early d n k) key j xs = node d (payload d k) key j ys
+          simp only [node,len]
+          congr 1
+          funext fam
+          split
+          · rename_i row _
+            have eq := r n (by omega) k key row.fields
+            unfold args at eq
+            simp only [eq]
+          · rfl
+      case pack s x y _ =>
+        obtain ⟨i,s',hs⟩ := Compute.ends (sn.child .packS)
+        obtain ⟨ps,fs⟩ := Compute.correct (hs i (Nat.le_refl _))
+        obtain ⟨x',px,fx,j,ex⟩ := ih x (.inr .packL) (sn.child .packL)
+        obtain ⟨y',py,fy,l,ey⟩ := ih y (.inr .packR) (sn.child .packR)
+        refine ⟨.pack s' x' y',Compute.starPack ps px py,by simp [Compute.settled,fs,fx,fy],i+j+l+1,?_⟩
+        rintro (_|n) le (_|k)
+        · omega
+        · omega
+        · rfl
+        · rw [early.eq_def]
+          simp only [step,hs n (by omega)]
+          change pair (early d n k) s' x y = payload d (k+1) (.pack s' x' y')
+          cases s' <;> simp only [payload,pair] <;> try rfl
+          case sigma b c _ _ =>
+            cases eb : b.live <;> cases ec : c.live <;>
+              simp only [visible,eb,ec,ite_true,Bool.false_eq_true,ite_false,
+                List.nil_append,List.cons_append,List.mapM_cons,List.mapM_nil,ex n (by omega),ey n (by omega)]
+      all_goals
+        refine ⟨u,p,f,b+1,?_⟩
+        rintro (_|n) le (_|k)
+        · omega
+        · omega
+        · rfl
+        · rw [early.eq_def]; simp only [red,done (n+1) (by omega)]; rfl
 
-private theorem pairEq {go out : Expr → E UK25.View}
-    (ih : ∀ {x y}, norm n x = .ok y → go x = out y)
-    {x y x' y'} (h : norm n x = .ok x') (l : norm n y = .ok y') (s) :
-    pair go s x y = pair out s x' y' := by
-  cases s <;> try rfl
-  case sigma b c _ _ =>
-    simp only [pair]
-    have e : (visible b x ++ visible c y).mapM (norm n) = .ok (visible b x' ++ visible c y') := by
-      cases u : b.live <;> cases v : c.live <;>
-        simp [visible,u,v,List.mapM_cons,h,l] <;> rfl
-    rw [through ih e]
+theorem earlyEq {t u} (sn : SN t) (path : Star t u) (nf : normal u = true) (d : Env) :
+    ∃ b, ∀ n ≥ b, ∀ k, early d n k t = payload d k u := by
+  obtain ⟨v,q,f,h⟩ := matchesSN (d := d) sn
+  obtain ⟨z,l,r⟩ := confluence path q
+  rw [(l.stable nf).trans (Compute.starSettled r f).symm]
+  exact h
 
--- One-sided simulation: a successful full normalization suffices.
--- The projected result on either side includes possible projection errors.
-theorem earlyEq {t u} (h : norm n t = .ok u) (d : Env) (k : Nat) :
-    early d n k t = payload d k u := by
-  induction n generalizing k t u with
-  | zero => contradiction
-  | succ n ih =>
-    cases k with
-    | zero => rfl
-    | succ k =>
-      rw [early.eq_def]
-      cases e : step t with
-      | some v =>
-        rw [norm.eq_def] at h
-        simp only [e] at h ⊢
-        exact ih h _
-      | none =>
-        simp only [e]
-        cases t <;> try (rw [h]; rfl)
-        case intro key j xs =>
-          rw [norm.eq_def] at h
-          simp only [e,bindOK,pureOK] at h
-          obtain ⟨ys,l,_,rfl,last⟩ := h
-          cases last
-          exact nodeEq (fun p => ih p k) l key j
-        case pack s x y =>
-          rw [norm.eq_def] at h
-          simp only [e,bindOK,pureOK] at h
-          obtain ⟨s',hs,x',hx,y',hy,_,rfl,last⟩ := h
-          cases last
-          simp only [hs]
-          have p := pairEq (fun p => ih p k) hx hy s'
-          cases s' <;> exact p
-
-theorem replayEq {a t} (r : Replay d a t) (k) :
-    early d r.fuel k (expanded d t) = payload d k r.term :=
-  earlyEq r.computed d k
-
-private theorem replayFuel {a t r} (ok : replay d a t n = .ok r) : r.fuel = n := by
-  unfold replay at ok
-  simp only at ok
-  split at ok
-  · contradiction
-  split at ok
-  · contradiction
-  split at ok
-  · split at ok
-    · contradiction
-    · cases ok; rfl
-  · contradiction
-
-private theorem resultFuel {q t r} (ok : evaluate d q t n = .ok r) : r.fuel = n := by
-  unfold evaluate at ok
-  split at ok
-  · split at ok
-    · contradiction
-    · simp only [bindOK,pureOK] at ok
-      obtain ⟨r,h,rfl⟩ := ok
-      exact replayFuel h
-  · contradiction
+theorem replayEq {a t} (r : Replay d a t) :
+    ∃ b, ∀ n ≥ b, ∀ k, early d n k (expanded d t) = payload d k r.term :=
+  earlyEq (checkedStrong r.original).1 r.reached r.stable d
 
 theorem observed {a t v} (ok : observe d a t n = .ok v) :
-    early d n n (expanded d t) = .ok v := by
+    ∃ b, early d b n (expanded d t) = .ok v := by
   unfold observe at ok
   rw [bindOK] at ok
-  obtain ⟨r,e,h⟩ := ok
-  have p := replayEq r.toReplay n
-  rw [resultFuel e] at p
-  exact p.trans h
+  obtain ⟨r,_,h⟩ := ok
+  obtain ⟨b,p⟩ := replayEq r.toReplay
+  exact ⟨b,(p b (Nat.le_refl _) n).trans h⟩
 
 #print axioms earlyEq
 #print axioms observed

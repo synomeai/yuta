@@ -19,7 +19,7 @@ def Equation.up (p : Equation) (i : Nat) : Equation :=
   {p with x := lift i p.x, y := lift i p.y, proof := lift i p.proof}
 
 def asEquation (w : World) (ty proof : Expr) : E Equation := do
-  let .fam k [x,y] ← norm 96 ty | throw "expected equation"
+  let .fam k [x,y] ← computeAt 96 ty | throw "expected equation"
   let some (a,_) := w.equalities.find? (·.2 == k) | throw "not equality"
   return ⟨a,k,x,y,proof⟩
 
@@ -35,10 +35,10 @@ def Equation.map (p : Equation) (w : World) (a : Expr) (f : Expr → Expr) : E E
   asEquation w (fam k [f p.x,f p.y]) t
 
 def rewriteGoal (p : Equation) (goal : Expr) :=
-  norm 96 (replaceAt p.x p.y 0 goal)
+  computeAt 96 (replaceAt p.x p.y 0 goal)
 
 def rewriteProof (ps : List Equation) (goal : Expr) (finish : Expr → E Expr) : E Expr := do
-  let a ← norm 96 goal
+  let a ← computeAt 96 goal
   match ps with
   | [] => finish a
   | p::rest =>
@@ -67,7 +67,7 @@ partial def continuations (w : World) (ty eq proof : Expr) : E Expr := do
     return pack ty p (← continuations w (subst [p] b) eq proof)
   | .pi k mode a b =>
     return lam k mode a (← continuations w b (lift 1 eq) (lift 1 proof))
-  | _ => useEquality w (← norm 96 ty) proof (← norm 96 eq)
+  | _ => useEquality w (← computeAt 96 ty) proof (← computeAt 96 eq)
 
 -- Distribute a structural equality proof through products and functions.
 partial def solveFields (w : World) (k : String) (x ty : Expr) : E Expr := do

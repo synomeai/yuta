@@ -21,12 +21,12 @@
 
 ## 停止性を自動判定できる範囲
 
-[Termination.lean](../research/UK3/Termination.lean) の Total は、正規形 u と下限 b が存在し、任意の n ≥ b で実際の norm が u を返すという性質である。[Fuel.lean](../research/UK3/Fuel.lean) は成功後の予算増加で結果が不変であること、[NormalForm.lean](../research/UK3/NormalForm.lean) は検査済みの項を展開した後に正規化が成功すれば normal 判定にも合格することを示す。
+[Termination.lean](../research/UK3/Termination.lean) の Total は、有限回の簡約で正規形に到達できるという性質である。未検査の項には弱正規化だけを主張する。検査済みの項には checkedStrong と Compute.ends を使い、十分な深さで computeAt が同じ結果を返すことを示す。
 
-`certifies depth t` は次の二経路で停止性を確認する。depth は構文を調べる深さであり、実行に必要な予算とは独立している。偽の場合は未判定とする。
+`certifies depth t` は次の二経路で正規形への到達性を確認する。depth は構文を調べる深さであり、実行に必要な予算とは独立している。偽の場合は未判定とする。
 
-1. [direct](../research/UK3/TotalPrograms.lean) は変数、宇宙、Π、Σ、λ、対、族、構築子、直接の λ 適用、直接の対分解を扱う。directRun は自由変数を任意の全域項に置換しても停止することを示す。VM で消す欄も正規化器が訪れる場合は調べる。
-2. 外側が帰納型消去なら、対象の有限木と経路の整合性、非再帰欄の direct、各分岐が経路から決まる引数数を受け取ることを調べる。[Method.accepts](../research/UK3/TotalArms.lean) により、分岐の注釈と結果を変数、宇宙、Π、Σ、λ、対、族、構築子から作る場合、任意の全域引数列での停止を導ける。引数の個数、木の深さ、直接再帰欄の個数、族名は固定していない。
+1. [direct](../research/UK3/TotalPrograms.lean) は変数、宇宙、Π、Σ、λ、対、族、構築子、直接の λ 適用、直接の対分解を扱う。directRun は自由変数を任意の弱正規化する項に置換しても正規形に到達することを示す。VM で消す欄も正規化器が訪れる場合は調べる。
+2. 外側が帰納型消去なら、対象の有限木と経路の整合性、非再帰欄の direct、各分岐が経路から決まる引数数を受け取ることを調べる。[Method.accepts](../research/UK3/TotalArms.lean) により、分岐の注釈と結果を変数、宇宙、Π、Σ、λ、対、族、構築子から作る場合、弱正規化する任意の引数列での正規形への到達を導ける。引数の個数、木の深さ、直接再帰欄の個数、族名は固定していない。
 
 これらは十分条件である。分岐内部で任意の高階関数を呼ぶ場合や別の消去を実行する場合には個別の全域性の根拠が必要になる。この判定とは別に、検査に通った項はどの簡約順序でも止まることを後に証明した(`UK3.checkedStrong`、[強正規化と無矛盾性の証明](uk-normalization.md))。
 
@@ -39,7 +39,7 @@
 
 [Dynamic.lean](../research/UK3/Dynamic.lean) は生存変数、直接の λ 適用、明示的な Σ 型を持つ対とその直接分解、構築子の入れ子を扱う。変数を slot、適用を app と lam、分解を split に変換する。消去する引数や分解位置には absent を置く。消えた変数の読み出しは生成時に拒否する。safe の証明では開いた環境の変数の対応を一つずつ拡張し、外側の変数や対の左右を取り違えないことを確認する。
 
-[UK3.5f](uk35-integration.md) 以降、動的生成が明示的に対象外を返したときだけ hybrid が [Machine.lean](../research/UK3/Machine.lean) の特殊化経路を使う。予算不足や内部エラーは hybridError によりそのまま返す。特殊化経路はコンパイル時に先頭簡約を進め、データの構造と生存欄を VM 命令に変換する。任意の再帰消去や高階呼び出しそのものを VM 上で実行する保証はない。
+[UK3.5f](uk35-integration.md) 以降、動的生成が明示的に対象外を返したときだけ hybrid が [Machine.lean](../research/UK3/Machine.lean) の特殊化経路を使う。予算不足や内部エラーは hybridError によりそのまま返す。特殊化経路はコンパイル時に computeAt で正規形を求め、データの構造と生存欄を VM 命令に変換する。任意の再帰消去や高階呼び出しそのものを VM 上で実行する保証はない。
 
 [Execution.lean](../research/UK3/Execution.lean) はソース評価、投影、コード生成、VM の予算を区別する。dynamicResult では命令木の深さ以上の任意の VM 予算で実行が成功し、投影の予算を増やしても同じ観測値を復号できる。hybridResult は生成成功または明示的な対象外を示す Ready と、正規化と投影の結果から両経路を接続する。再生後の型検査成功を前提にしていない。
 

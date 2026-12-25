@@ -111,7 +111,7 @@ theorem certified {n t} (ok : certifies n t = true) : Total t := by
 
 theorem certifiedSafety {d q t n} (ok : Request.check q d t = .ok ())
     (shape : certifies n t = true) :
-    ∃ w i before after, normal w = true ∧ (∀ j ≥ i, norm j t = .ok w) ∧
+    ∃ w i before after, normal w = true ∧ (∀ j ≥ i, computeAt j t = .ok w) ∧
       Judges d q.ctx w q.expected ∧ q.measure d t true = .ok before ∧
       Spends d q.ctx w after ∧ Within after before ∧ InBudget (resources d q.ctx) after :=
   Execution.totalSafety ok (certified shape)
@@ -127,13 +127,29 @@ open UK2
 theorem certifiedExecution {d a t n} (ok : Request.check ⟨[],a⟩ d t = .ok ())
     (shape : certifies n (expanded d t) = true) :
     ∃ w i, normal w = true ∧ Judges {d with globals := []} [] w (expanded d a) ∧
-      (∀ j ≥ i, norm j (expanded d t) = .ok w) ∧
+      (∀ j ≥ i, computeAt j (expanded d t) = .ok w) ∧
       ∀ k v, UK25.payload d k w = .ok v → ∀ budget ≥ max i k, ∀ compiler,
         Dynamic.Ready d a t compiler → Dynamic.hybrid d a t compiler budget = .ok v := by
-  obtain ⟨w,i,nf,h⟩ := certified shape
+  obtain ⟨w,i,nf,h⟩ := (certified shape).expandedComputes ok
   have e := h i (Nat.le_refl _)
   exact ⟨w,i,nf,Delta.expandedNorm ok e,h,fun _ _ p _ le =>
-    Execution.hybridResult ok e p _ (by omega) (by omega)⟩
+    Execution.hybridResult ok _ (h _ (by omega)) p (by omega)⟩
 
 #print axioms certifiedExecution
 end UK3.Termination
+
+namespace UK3.Canonical
+open UK2
+variable {d : Env} {t : Expr}
+-- Consistency for the terms admitted by the termination certificate.
+theorem certifiedEmpty {key ix n} {f : Family} (found : family d key = .ok f) (empty : f.rows = [])
+    (ok : Request.check ⟨[],.fam key ix⟩ d t = .ok ()) :
+    Termination.certifies n (expanded d t) = false := by
+  cases h : Termination.certifies n (expanded d t) with
+  | false => rfl
+  | true =>
+    obtain ⟨u,nf,path⟩ := Termination.certified h
+    rw [emptyUnreachable found empty ok path] at nf
+    contradiction
+#print axioms certifiedEmpty
+end UK3.Canonical

@@ -74,7 +74,7 @@ def inspectView (v : Views) (k : String) : E Unit := do
   let arms ← (goals.zip f.rows.zipIdx).mapM fun (ob,row,j) => do
     let t := intro tag j []
     let result := ob.scope.goal vk j row m
-    let .sigma _ _ _ tail ← norm 96 result | throw "expected a result pair"
+    let .sigma _ _ _ tail ← computeAt 96 result | throw "expected a result pair"
     let keep := intro vk j ob.scope.originals.reverse
     return ob.scope.abstractBody (pack result t (pack (subst [t] tail) (reflAt eq t) keep))
   let term := lam .once .index a (lam .once lin va
