@@ -340,9 +340,6 @@ structure Scope where
   waiting : List Waiting := []
   /-- The declaration that this belongs to. -/
   inside : String := ""
-  /-- Whether the next match of a function hands its branches evidence about
-  the indices, as every match of a law does. -/
-  keep : Bool := false
   deriving Inhabited
 
 def Scope.mapTerms (s : Scope) (f : Expr → Expr) : Scope :=

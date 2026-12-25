@@ -200,7 +200,7 @@ constructor `refl`, whose sides are the same. -/
 private def equalityAt (p : Pos) (a : Expr) : R (String × List Expr) := do
   let env := (← get).env
   let (ix,types) ← match a with
-    | .fam k ix => do
+    | .fam k ix => if ix.any isSort then pure ([],[a]) else do
       let f ← ofE (family env k)
       pure (ix,f.indices ++ [.fam k ((List.range ix.length).reverse.map .var)])
     | _ => pure ([],[a])

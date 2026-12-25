@@ -73,7 +73,6 @@ Proof Correct : Parser for Direct {
                 rewrite <- a; rewrite <- b;
                 rewrite whole(m, q, r, u, s, h);
                 rewrite whole(m, p, ts, c, r, g);
-                rewrite f;
                 rewrite right(m, p, ts, c, r, g);
                 right(m, q, r, u, s, h)
               };

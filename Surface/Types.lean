@@ -126,23 +126,22 @@ def defaultMode (s : Scope) (a : Expr) : M Mode := do
   if ← isInfo s.mods a then return reuse
   return if s.law then .index else lin
 
-/-- The type of a fully applied family, for equality and printing. -/
+/-- Whether this index only says which one of several types is meant. -/
+def isSort : Expr → Bool
+  | .intro k _ [] => k.startsWith "sort "
+  | _ => false
+
+/-- The equality family of a type. A type with indices shares it with the same
+type at other indices. Types that refer to each other are different types. -/
 def eqFamily (a : Expr) : M (String × List Expr) := do
   let w ← get
   let (key,ix,types) ← match a with
-    | .fam k ix => do
+    | .fam k ix => if ix.any isSort then closed w a else do
       let f ← family w.env k
       pure ("=" ++ k,ix,f.indices ++ [fam k ((List.range ix.length).reverse.map .var)])
     | _ =>
       if anyVar (fun _ => true) a then throw "equality at this type is not supported"
-      match w.equalities.lookup a with
-      | some k => pure (k,[],[a])
-      | none =>
-        let mut n := w.equalities.length
-        while (w.env.families.lookup s!"=#{n}").isSome do n := n+1
-        let k := s!"=#{n}"
-        set {w with equalities := (a,k)::w.equalities}
-        pure (k,[],[a])
+      closed w a
   let w ← get
   if (w.env.families.lookup key).isNone then
     let some last := types.getLast? | throw "equality"
@@ -152,6 +151,14 @@ def eqFamily (a : Expr) : M (String × List Expr) := do
     let env ← declareData w.env key ⟨types ++ [lift 1 last],[⟨stored,result⟩]⟩
     set {w with env}
   return (key,ix)
+where
+  closed (w : World) (a : Expr) : M (String × List Expr × List Expr) := do
+    if let some k := w.equalities.lookup a then return (k,[],[a])
+    let mut n := w.equalities.length
+    while (w.env.families.lookup s!"=#{n}").isSome do n := n+1
+    let k := s!"=#{n}"
+    set {w with equalities := (a,k)::w.equalities}
+    return (k,[],[a])
 
 def eqType (a x y : Expr) : M Expr := do
   let (k,ix) ← eqFamily (← normal a)

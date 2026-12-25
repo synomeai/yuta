@@ -405,6 +405,9 @@ rejects(ring[:2], "⊢ observe(init(c)) == Model(None, Nil)")
 rejects(ring[:2], "nothing fills Circular.initial", "init", "One")
 
 # Types that refer to each other: laws proved together, and recursion on a resource.
+indexed = HERE / "Indexed.yuta"
+accepts([indexed], says="checked")
+accepts([indexed], "pairs", says="More(Suc(Zero), (Zero, On), More(Zero, (Suc(Zero), Off), None))")
 pairs = HERE / "Pairs.yuta"
 accepts([pairs], says="checked")
 accepts([pairs], "flip", "Push(Unit, Push(Two(Unit, Unit), None))", "None",

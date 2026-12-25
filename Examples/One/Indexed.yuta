@@ -1,0 +1,43 @@
+// Values whose type says something about them, and matches that use it.
+Library Indexed {
+  data Nat { Zero; Suc(Nat); }
+  data Bit { On; Off; }
+  data Never { }
+  data Vec[T](n: Nat) { None: Vec[T](Zero); More(index n: Nat, T, Vec[T](n)): Vec[T](Suc(n)); }
+  data Le(a: Nat, b: Nat) {
+    Least(index b: Nat): Le(Zero, b);
+    Next(index a: Nat, index b: Nat, Le(a, b)): Le(Suc(a), Suc(b));
+  }
+  type Ticket { Ticket(Nat); }
+  type Pile[T](n: Nat) { Done: Pile[T](Zero); Top(index n: Nat, T, Pile[T](n)): Pile[T](Suc(n)); }
+
+  // The length is `Suc(n)`, so there is no case for `None`.
+  fn head[T](index n: Nat, v: Vec[T](Suc(n))): T { match v { More(m, x, r) => x; } }
+  fn tail[T](index n: Nat, v: Vec[T](Suc(n))): Vec[T](n) { match v { More(m, x, r) => r; } }
+  fn next[T](index n: Nat, v: Vec[T](Suc(Suc(n)))): T { head(n, tail(Suc(n), v)) }
+  law whole[T](index n: Nat, v: Vec[T](Suc(n))): More(n, head(n, v), tail(n, v)) == v { match v { More(m, x, r) => refl; } }
+
+  // Both have the same length, so the second match has one case.
+  fn zip[T, U](index n: Nat, v: Vec[T](n), w: Vec[U](n)): Vec[(T, U)](n) {
+    match v { None => None; More(k, x, r) => match w { More(j, y, q) => More(k, (x, y), zip(k, r, q)); }; }
+  }
+  fn pairs: Vec[(Nat, Bit)](Suc(Suc(Zero))) {
+    zip(Suc(Suc(Zero)), More(Suc(Zero), Zero, More(Zero, Suc(Zero), None)), More(Suc(Zero), On, More(Zero, Off, None)))
+  }
+
+  // Proofs by the ways in which a statement can have come about.
+  law smaller(a: Nat, b: Nat, h: Le(Suc(a), Suc(b))): Le(a, b) { match h { Next(x, y, r) => r; } }
+  law least(a: Nat, h: Le(a, Zero)): a == Zero { match h { Least(b) => refl; } }
+  law bottom(a: Nat, h: Le(Suc(a), Zero)): Never { match h { } }
+  law through(a: Nat, b: Nat, c: Nat, h: Le(a, b), k: Le(b, c)): Le(a, c) {
+    match h {
+      Least(y) => Least(c);
+      Next(x, y, r) => match k { Next(u, w, q) => Next(x, w, through(x, y, w, r, q)); };
+    }
+  }
+
+  // Resources in the value, and beside it, are still used once.
+  fn take(index n: Nat, p: Pile[Ticket](Suc(n)), c: Ticket): (Ticket, Pile[Ticket](n), Ticket) {
+    match p { Top(m, x, r) => (x, r, c); }
+  }
+}
