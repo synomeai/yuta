@@ -59,8 +59,10 @@ def weaveOne (r : Reading) (s : Weaving) (a : Entry) : E Weaving :=
     match s.env.globals.find? (·.name == a.name) with
     | some b =>
       -- Two parts may contain the same declaration, but not two under one name.
+      -- One part may name a definition where the other, which had a hole there,
+      -- has its unfolded body.
       if b.binding.ty == ty && b.binding.mode == a.binding.mode &&
-          (match b.source with | .definition u => u == t | _ => false) then
+          (match b.source with | .definition u => u == t || expand s.table u == expand s.table t | _ => false) then
         .ok {s with images := (a.name,.global a.name)::s.images}
       else .error s!"{a.name} has two different meanings"
     | none =>
