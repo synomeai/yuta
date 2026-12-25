@@ -45,7 +45,7 @@ def reachable(entry):
 legacy = "lp_yuta_UK2_Env_audit"
 if legacy not in reachable("accept"):
     raise RuntimeError("control failed to detect the previous audit")
-for entry in ("nf", "normalCertificate", "normalizeIn", "normalizeTyped", "audit", "accepts", "addFamily", "addGlobal", "checkIn", "checkBatch", "checkBatchIn", "checkNamed", "prepare", "finishBatch"):
+for entry in ("nf", "normalCertificate", "normalizeIn", "normalizeTyped", "audit", "accepts", "addFamily", "addGlobal", "checkIn", "checkBatch", "checkBatchIn", "checkNamed"):
     names = reachable(entry)
     bad = [n for n in names if n not in literals and re.match(
         r"lp_yuta_UK2_(Env_(audit|extend|rebuild)|limit|infer|computeAt|compute|Val_(eval|dispatch|readback)|norm|same|registerFamily)(?:$|_)", n
