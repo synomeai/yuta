@@ -230,7 +230,6 @@ roots = [
   "research.UK2.Normalization",
   "research.UK2.Request",
   "research.UK2.Syntax",
-  "research.UK25.Flow",
   "research.UK25.Projection",
   "research.UK3.Action",
   "research.UK3.ArmCosts",
@@ -407,11 +406,11 @@ roots = ["research.B57.Pause", "research.B57.Cursor", "research.B57.Provider", "
 
 [[lean_lib]]
 name = "BodyTermReview"
-roots = ["research.B61.Replay", "research.B61.Shared", "research.B61.Transfer", "research.B61.Tests"]
+roots = ["research.B61.Replay", "research.B61.Shared", "research.B61.Transfer", "research.B61.Samples", "research.B61.Tests"]
 
 [[lean_lib]]
 name = "KernelCandidateReview"
-roots = ["research.UK0.Schema", "research.UK0.Telescope", "research.UK0.Tests"]
+roots = ["research.UK0.Elimination"]
 
 [[lean_lib]]
 name = "EnvironmentReview"
@@ -471,7 +470,7 @@ roots = ["research.B64D.Representation", "research.B65.Fixed"]
 
 [[lean_lib]]
 name = "UK2Review"
-roots = ["research.UK2.Embedding", "research.UK2.Tests", "research.UK2.CorrespondTests", "research.UK2.Mixed", "research.UK2.Simulation", "research.UK2.Preserve", "research.UK2.GeneralTests", "research.UK2.Boundary", "research.UK2.EndToEnd"]
+roots = ["research.UK2.Tests", "research.UK2.CorrespondTests", "research.UK2.Mixed", "research.UK2.Simulation", "research.UK2.Preserve", "research.UK2.GeneralTests", "research.UK2.Boundary", "research.UK2.EndToEnd"]
 
 [[lean_lib]]
 name = "UK25Review"
@@ -479,7 +478,7 @@ roots = ["research.UK25.Ownership", "research.UK25.Tests"]
 
 [[lean_lib]]
 name = "UK3Review"
-roots = ["research.UK3.Typed", "research.UK3.TotalArms", "research.UK3.TotalPrograms", "research.UK3.Certificate", "research.UK3.Canonical", "research.UK3.CanonicalTests", "research.UK3.Strong", "research.UK3.Reducible", "research.UK3.ReducibleTests", "research.UK3.Families", "research.UK3.Elimination", "research.UK3.Fundamental", "research.UK3.Registered", "research.UK3.Normalization", "research.UK3.NormalizationTests", "research.UK3.Tests"]
+roots = ["research.UK3.TotalArms", "research.UK3.TotalPrograms", "research.UK3.Certificate", "research.UK3.Canonical", "research.UK3.CanonicalTests", "research.UK3.Strong", "research.UK3.Reducible", "research.UK3.ReducibleTests", "research.UK3.Families", "research.UK3.Elimination", "research.UK3.Fundamental", "research.UK3.Registered", "research.UK3.Normalization", "research.UK3.NormalizationTests", "research.UK3.Tests"]
 
 [[lean_lib]]
 name = "UK35Review"
@@ -577,7 +576,7 @@ roots = ["research.AfterA8", "research.CallBoundary", "research.K92Demo", "resea
 
 [[lean_lib]]
 name = "UKAudit"
-roots = ["research.UK0.Audit", "research.UK1.Audit", "research.UK1.Ring", "research.UK2.VerifyIdentity"]
+roots = ["research.UK1.Audit", "research.UK1.Ring", "research.UK2.VerifyIdentity"]
 
 # Foundation studies use flat module names, so they need their own source folder.
 [[lean_lib]]

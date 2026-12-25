@@ -91,3 +91,31 @@ theorem silentSlot {d : Env} {q : Request} {t : Expr} (p : Reduction d q t)
   generalize (p.after.val i.val).get 1 = x at *
   cases x <;> first | rfl | exact False.elim ((by decide : ¬ _) h)
 end UK25
+
+namespace UK25
+open YutaUsage
+
+-- Control-flow choice is distinct from simultaneous consumption.
+theorem exclusive (x y : D) (ok : Fits (.pass .linear) (x+y)) :
+    (x = 1 ∧ y = 0) ∨ (x = 0 ∧ y = 1) := by
+  have one : ∀ a b : Q, rank (a+b) = 1 → (a = 1 ∧ b = 0) ∨ (a = 0 ∧ b = 1) := by intro a b; cases a <;> cases b <;> decide
+  have either (c : Fin 2) := one (x.get c) (y.get c)
+    (Nat.le_antisymm (ok c).2 (ok c).1)
+  have a := x.ordered 0 1 (by decide)
+  have b := y.ordered 0 1 (by decide)
+  rcases either 0 with ⟨x0,y0⟩|⟨x0,y0⟩ <;> rcases either 1 with ⟨x1,y1⟩|⟨x1,y1⟩
+  · left
+    constructor <;> apply Grade.ext <;> intro i <;> rcases (show i = 0 ∨ i = 1 by omega) with rfl|rfl
+    exact x0
+    exact x1
+    exact y0
+    exact y1
+  · rw [y0,y1] at b; contradiction
+  · rw [x0,x1] at a; contradiction
+  · right
+    constructor <;> apply Grade.ext <;> intro i <;> rcases (show i = 0 ∨ i = 1 by omega) with rfl|rfl
+    exact x0
+    exact x1
+    exact y0
+    exact y1
+end UK25

@@ -20,7 +20,7 @@
 ## 2　実装した範囲
 
 - [Syntax.lean](../research/UK2/Syntax.lean) が既存八構文、宣言参照、族、構築子、除去を一つの Expr に載せる。動機と各枝を通常の λ として表し、共通の置換で β、対の分解、ι を計算する。変換の予算切れは受理しない。
-- [Embedding.lean](../research/UK2/Embedding.lean) の roundTrip と faithful は任意の既存の項について復元と埋め込みの単射性を示す。旧検査器と新検査器の判定同値は未証明。
+- 旧核の項を埋め込む Embedding.lean は、旧核との比較用だったので 2026-12-25 に外した。タグ `archive/old-kernel-proofs` に残っている。
 - [Check.lean](../research/UK2/Check.lean) は先行宣言だけを使って通常欄を形成し、直接再帰だけを child として許す。先行欄を後続欄の型と戻り添字に代入する。再帰した子の元の値は index。動機の値域は U0。[UK2.G1](uk2g1.md) で線形固定を外し、帰納仮説に子の使用条件を継承させた。
 - [Bridge.lean](../research/UK2/Bridge.lean) は同一プロジェクト内の検査済み構築記録を読み、右辺を共通項に変換する。関数全体を再び型検査し、使用量も計算し直す。題材別の分岐は持たない。全入力をそのまま別名で返す枝は未対応で明示的に拒否する。
 

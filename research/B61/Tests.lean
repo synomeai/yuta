@@ -1,13 +1,8 @@
 import research.B61.Transfer
+import research.B61.Samples
 namespace B61
 open YutaLang.Rows
 open Std.Internal.Parsec Std.Internal.Parsec.String
-
-def natural := include_str "../../Examples/Data/Nat.yuta"
-def lists := include_str "../../Examples/Data/List.yuta"
-def trees := include_str "../../Examples/Data/Tree.yuta"
-def spec := include_str "../../Examples/B60/Spec.yuta"
-def impl := include_str "../../Examples/B60/Impl.yuta"
 
 def read (s : String) := (nodeP <* eof).run s
 def find (cs : List Construction) (name : String) : Result Construction := do

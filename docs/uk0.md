@@ -4,6 +4,8 @@
 
 ここでいう最小性は、yuta が必要とする型検査、線形な値の受け渡し、消去、開いた項の計算、部品交換を維持しながら、同じ事実を二か所で独立に決めずに済むことを指す。あらゆる型理論に対する独立性や最小性の証明は主張しない。
 
+この文書の試作のうち Schema.lean、Telescope.lean、Tests.lean、Audit.lean は、UK2 と UK3 に置き換わったので 2026-12-25 に外した。タグ `archive/old-kernel-proofs` の `research/UK0/` で読める。残した [Elimination.lean](../research/UK0/Elimination.lean) が依存除去の意味の証明である。
+
 ## まず、何を宣言から決められないか
 
 次の二つの定義は、自然数の宣言を共有する。各枝の右辺も同じである。
@@ -13,7 +15,7 @@ fn pred(n) { case n { Z => Z; S(x) => x; } }
 fn zero(n) { fold n { Z => Z; S(x) => x; } }
 ~~~
 
-どちらも x は Nat で一度使われ、実行時に一つ渡される。入力 S(S(Z)) のとき pred は S(Z)、zero は Z を返す。[本体での反例](../research/UK0/Tests.lean) で両方の右辺が同じ変数スロットを参照することも調べた。
+どちらも x は Nat で一度使われ、実行時に一つ渡される。入力 S(S(Z)) のとき pred は S(Z)、zero は Z を返す。本体での反例(Tests.lean) で両方の右辺が同じ変数スロットを参照することも調べた。
 
 違いは **x が子そのものか、子について同じ要求を解いた結果か** にある。型、使用量、消去後に値があるかだけでは決まらない。構築者が選んだ再帰位置を、検査できる形で項に残す。表面では case と fold から選択を補える。探索が決定してもよい。
 
@@ -51,7 +53,7 @@ $$D;Γ ⊢ t : A \qquad D;Γ ⊢ t \rightsquigarrow P \qquad \mathrm{Fits}(Γ,\m
 
 再帰する子の所有権は再帰呼び出しに渡る。結果 r を元の子と同時に使えるようにはしない。証明専用の結果を消去する場合は、その結果と消去される計算の資源収支を追加で検査する。UK0 の欄模型は実行用の線形結果まで。
 
-例えば Node(l,x,r) の左のみ再帰すると、枝は l の添字、M(l) の結果、x、元の r を受け取る。結果型は M(Node(l,x,r))。新しい結果を l の位置に代入すると、動機の参照先を壊す。[Telescope.lean](../research/UK0/Telescope.lean) は、束縛を一本増やした後に元の参照を一つずらす。この操作を含めて次を証明した。
+例えば Node(l,x,r) の左のみ再帰すると、枝は l の添字、M(l) の結果、x、元の r を受け取る。結果型は M(Node(l,x,r))。新しい結果を l の位置に代入すると、動機の参照先を壊す。Telescope.lean は、束縛を一本増やした後に元の参照を一つずらす。この操作を含めて次を証明した。
 
 $$\mathrm{sub}\;τ\;(\mathrm{method}\;σ\;T)=\mathrm{method}\;(\mathrm{sub}\;τ\circ σ)\;T$$
 
@@ -83,9 +85,9 @@ pairShape は二つ目の欄が一つ目に依存する単一構築子から、�
 
 ## 今回の検証結果と限界
 
-[Schema.lean](../research/UK0/Schema.lean) では、通常欄がそれぞれ独立した型とモードを持てる。再帰ビットの欠落・余剰・通常欄への再帰を拒否する。originalOrder で元の欄の型列が順序を含めて復元できること、accounting で追加の束縛数が再帰位置数になること、recover で生成したタグ付きの列から再帰選択を復元できることを証明した。同時に、元の位置ごとに実行値が一つあるかだけに射影すると、再帰選択が消えることも証明した。natural は型ラベルの写像と生成の可換性。写像の単射性は含まない。
+Schema.lean では、通常欄がそれぞれ独立した型とモードを持てる。再帰ビットの欠落・余剰・通常欄への再帰を拒否する。originalOrder で元の欄の型列が順序を含めて復元できること、accounting で追加の束縛数が再帰位置数になること、recover で生成したタグ付きの列から再帰選択を復元できることを証明した。同時に、元の位置ごとに実行値が一つあるかだけに射影すると、再帰選択が消えることも証明した。natural は型ラベルの写像と生成の可換性。写像の単射性は含まない。
 
-[Tests.lean](../research/UK0/Tests.lean) は既存の .yuta を本体で検査し、その構築記録から候補の規則で局所文脈を組み直した。局所変数の個数、順序付きの型、モード、計画の読み出し、結果型を比較した。
+Tests.lean は既存の .yuta を本体で検査し、その構築記録から候補の規則で局所文脈を組み直した。局所変数の個数、順序付きの型、モード、計画の読み出し、結果型を比較した。
 
 | 題材 | 照合した結果位置 |
 |---|---:|
@@ -116,7 +118,7 @@ UK1 を B6.1c と一緒に進め、製品開発を止めない。UK2 で題材�
 lake build KernelCandidateReview BodyTermReview UnifiedReview PlanReview YutaCoreTests YutaCheckTests YutaLangTests YutaRunTests yuta yuta-gen
 lake env lean --run Tests/B60.lean
 python3 -B Tests/b61a.py
-lake env lean research/UK0/Audit.lean
+lake env lean research/UK0/Elimination.lean
 ~~~
 
-主要定理の依存公理は [Audit.lean](../research/UK0/Audit.lean) で確認する。過去の [B5.3 の置換・ι](../research/B53/Typing.lean) と [B5.4 の実行実験](b54.md) は出発点であり、新候補全体への証明の移植はまだ行っていない。
+主要定理の依存公理は Elimination.lean の末尾で表示する。過去の [B5.3 の置換・ι](../research/B53/Typing.lean) と [B5.4 の実行実験](b54.md) は出発点であり、新候補全体への証明の移植はまだ行っていない。

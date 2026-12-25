@@ -24,12 +24,16 @@
 | 2 | 済み。構文と名前解決は `YutaLang/Source.lean`、UK2 への変換は `UK2/Bridge`、照合は `UK2/Correspond` |
 | 3 | 済み。`verify`、`replay`、`exchange`、`induct`、`compare` は旧核を import しない |
 | 4 | 済み。`goals`、`draft`、`compose`、`local`、`--impl` と、単独ファイルの `run`、`check` も UK で検査し、UK4 で実行する |
-| 5 | 作業中。専用の状態とスレッドの構文(`Batch`、`thread`)は済み。1回の操作ごとに UK で検査した呼び出しを行い、返った状態を次に渡す。`.yutap` の部品の接続と高階関数が残る |
-| 6 | 未着手 |
+| 5 | 作業中。専用の状態とスレッドの構文(`Batch`、`thread`)は済み。1回の操作ごとに UK で検査した呼び出しを行い、返った状態を次に渡す。`.yutap` の部品の接続と高階関数は、下の「構文の統一」の後に進める |
+| 6 | 一部済み。UK2、UK2.5、UK3 は試験も含めて旧核を import しない |
 
 `verify` と `run` の実行は、VM の値と核の計算が一致するという [証明](uk4.md) を使い、入力ごとの照合をしない。変換結果の照合と、呼び出しの型と使用量の検査は毎回行う。
 
-段3と4の経路が旧核を読み込まないことは [uk_paths.py](../Tests/uk_paths.py) で検査する。
+段3と4の経路と、UK2、UK2.5、UK3 の全ファイルが旧核を読み込まないことは [uk_paths.py](../Tests/uk_paths.py) で検査する。
+
+### 構文の統一
+
+2026-12-25 に、Spec、Impl、Proof を書く言語を一つにすると決めた。項を直接書く古い構文(`Lower`、`Resolve`、`Open`)は UK に移植せず、統一した構文に置き換えて外す。仮説は [UK-H10](hypotheses.md#検証中の仮説) に登録した。新しい構文、UK2 への変換、部品の接続はその作業で扱い、ここでは構文に関係しない旧核の部分を外す。
 
 ### 照合の仕組み
 
@@ -69,8 +73,11 @@
 | 使う側 | 使っているもの | 扱い |
 |---|---|---|
 | `UK4/Increment` | `YutaLink.Link` | 段5で、UK の部品の接続に置き換える |
-| `UK2/Embedding`、`UK3/Typed`、`UK25/Flow` | 旧核の項と型付け | 旧核との比較なので、旧核と一緒に外す |
-| `UK0`、`UK1` | 旧核の配置と検査器 | 以前の試作なので、旧核と一緒に外すか、記録だけ残す |
+| `UK35/Tests`、`UK35/Review` | 旧核の部品の例 | `YutaLink` と一緒に外す |
+| `UK0/Elimination` | `YutaRun.Direct` の宣言の模型 | 旧核を使う `YutaRun.Binary` を通して import している。模型を分ければ残せる |
+| `UK1`、`KB`、`ST` | `YutaLink.Component` についての定理と試験 | 今の部品の接続を対象にした結果なので、`YutaLink` と一緒に外す |
+
+旧核との比較だった `UK2/Embedding`、`UK3/Typed`、`UK25/Flow` と、`UK0` の試作(`Schema`、`Telescope`、`Tests`、`Audit`)は外した。八構文の置換と簡約が型と使用量を保存することは、UK3 が全構文について旧核を使わずに証明している。外したファイルは `git show archive/old-kernel-proofs:research/UK3/Typed.lean` のように読める。
 
 ## UK に足りないもの
 
@@ -92,7 +99,7 @@
 | 2 | Rows から構文と名前解決を切り出し、旧核を使わずに UK2 の項を作る変換を加える | 既存の例で、今の変換と同じ UK2 の項になる |
 | 3 | `verify`、`replay`、`exchange`、`induct`、`compare` を新しい変換に切り替える | 既存の試験の受理、拒否、実行結果が変わらない。旧核だけが拒否していた例を洗い出す |
 | 4 | `goals`、`draft`、`compose`、`local`、`--impl` を移す | 同じ試験が通る |
-| 5 | 状態、スレッド、部品の接続、高階関数を UK4 に加え、`.yutap` と単独ファイルを移す | 同じ試験が通る |
+| 5 | 状態とスレッドを UK4 に加え、単独ファイルを移す。部品の接続と高階関数は統一した構文の上に加える | 同じ試験が通る |
 | 6 | 生成器を移し、旧核と以前の世代のコマンドを外す | `YutaCore` と `YutaCheck` を import するファイルがない |
 
 5 が最も大きく、UK に機能を足す作業になる。

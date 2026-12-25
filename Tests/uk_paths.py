@@ -1,4 +1,4 @@
-"""The checking, proof and execution paths must not import the old kernel."""
+"""The checking, proof and execution paths, and the kernel itself, must not import the old kernel."""
 from pathlib import Path
 import re
 
@@ -35,4 +35,10 @@ for package, names in PATHS.items():
     for name in names:
         assert imports(f"{package}.{name}"), name
         assert not (found := chain(f"{package}.{name}")), found
+# UK2, UK2.5 and UK3 with their tests. The other UK folders still use YutaLink.
+for folder in ["UK2", "UK25", "UK3", "M1"]:
+    files = sorted((ROOT / "research" / folder).glob("*.lean"))
+    assert files, folder
+    for file in files:
+        assert not (found := chain(f"research.{folder}.{file.stem}")), found
 print("no old kernel module on the checking, proof and execution paths")

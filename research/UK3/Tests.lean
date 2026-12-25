@@ -7,7 +7,6 @@ import research.UK3.Certificate
 import research.UK3.ClosedEvaluation
 import research.UK3.Budget
 import research.UK25.Tests
-import research.UK3.Typed
 import research.UK3.Check
 import research.UK3.Iota
 

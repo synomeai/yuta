@@ -1,6 +1,6 @@
-import research.UK2.Embedding
 import research.UK2.Bridge
-import research.B61.Tests
+import YutaLang.Laws
+import research.B61.Samples
 
 namespace UK2.Tests
 open Std.Internal.Parsec Std.Internal.Parsec.String
@@ -96,25 +96,17 @@ def test : E Unit := do
   same (← check zero).ty N
   same pred (s z)
   same zero z
-  -- Closed old terms covering all eight old forms.
-  let id : YutaCore.Term 0 :=
-    .lam .once .index (.univ 0) (.lam .once lin (.var 0) (.var 0))
-  let pair : YutaCore.Term 0 :=
-    .sigma lin lin (.pi .once .index (.univ 0) (.pi .once lin (.var 0) (.var 1)))
-      (.pi .once .index (.univ 0) (.pi .once lin (.var 0) (.var 1)))
-  let old : YutaCore.Term 0 :=
-    .split (.pack pair id id)
-      (.sigma lin lin (.pi .once .index (.univ 0) (.pi .once lin (.var 0) (.var 1)))
-        (.pi .once .index (.univ 0) (.pi .once lin (.var 0) (.var 1))))
-      (.pack (.sigma lin lin (.pi .once .index (.univ 0) (.pi .once lin (.var 0) (.var 1)))
-        (.pi .once .index (.univ 0) (.pi .once lin (.var 0) (.var 1))))
-        (.var 0) (.var 1))
-  same (← check (embed old)).ty (embed pair)
-  same (embed old) (embed (.pack pair id id))
-  let applied : YutaCore.Term 0 := .app (.lam .once lin (.univ 1) (.var 0)) (.univ 0)
-  same (← check (embed applied)).ty (.univ 1)
-  same (embed applied) (.univ 0)
-  reject (check (embed (.app id (.univ 0)))) "type mismatch"
+  -- Closed terms covering the eight forms without declarations.
+  let idType := pi .once .index (.univ 0) (pi .once lin (.var 0) (.var 1))
+  let id := lam .once .index (.univ 0) (lam .once lin (.var 0) (.var 0))
+  let pair := sigma lin lin idType idType
+  let opened := Expr.split (pack pair id id) pair (pack pair (.var 0) (.var 1))
+  same (← check opened).ty pair
+  same opened (pack pair id id)
+  let applied := app (lam .once lin (.univ 1) (.var 0)) (.univ 0)
+  same (← check applied).ty (.univ 1)
+  same applied (.univ 0)
+  reject (check (app id (.univ 0))) "type mismatch"
 #eval test
 #guard test.isOk
 end UK2.Tests

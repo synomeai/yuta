@@ -1,4 +1,3 @@
-import research.UK25.Flow
 import research.UK25.Projection
 import research.UK25.Ownership
 import research.UK2.EndToEnd
@@ -104,12 +103,6 @@ def assembly : E Unit := do
 #guard [reductions,projection,assembly].all Except.isOk
 end UK25.Tests
 
-#print axioms UK25.typedFlow
-#print axioms UK25.Flow.budget
-#print axioms UK25.Flow.comp
-#print axioms UK25.Flow.capture
-#print axioms UK25.Flow.silent
-#print axioms UK25.lowerNecessary
 #print axioms UK25.exclusive
 #print axioms UK25.fixedSlot
 #print axioms UK25.silentSlot
