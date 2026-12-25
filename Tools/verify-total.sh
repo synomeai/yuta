@@ -4,7 +4,8 @@ cd "$(dirname "$0")/.."
 lake build M1TotalReview
 for name in Direct Normalize Conversion Decision Unpack Schema Infer Enumeration TotalTests \
     Declarations Scopes Admission Realize AdmissionTests \
-    Foundation Header FamilyAudit Audit AuditTests LayerTests Unified UnifiedTests Preservation PreservationTests NormalContract DirectTests Batch BatchTests; do
+    Foundation Header FamilyAudit Audit AuditTests LayerTests Unified UnifiedTests Preservation PreservationTests NormalContract DirectTests Batch BatchTests \
+    Residual RequirementComposition ClientContract FiniteContract PolicyBoundary Dependencies Separation PhaseBTests; do
   result=$(lake env lean -DwarningAsError=true "research/M1/$name.lean") || {
     printf '%s\n' "$result" >&2
     exit 1

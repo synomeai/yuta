@@ -116,6 +116,7 @@ K2、K7、K10 は旧核より前の試作である。`K10/Main.lean` は `yuta-o
 | 空環境から正しく拡張したことと、固定上限なしの閉じた監査が成功することは同値 | `M1.Total.audit_iff`、`Built.valid` | 証明済み。ValidEnv だけでは定義内部の共有条件が不足する |
 | 新しい監査を含む受理と Built ∧ Admits が同値 | `M1.Total.accepts_admits`、`checkIn_iff` | 証明済み。[N5](m1-audit.md) では監査の固定上限も不要。CLI は従来の経路 |
 | 同時要求の成功と BatchOK が同値。一出力では accepts と一致 | `M1.Total.checkBatch_iff`、`singleton_eq` | [A10](m1-batch.md) で証明済み。共通文脈の独立な非空要求列 |
+| 検査済み先頭列から後続の最弱条件を計算し、一括判定と同じ合否を得る | `M1.Total.exactPart`、`finish_eq`、`stagedBatch` | [Phase B](phase-b.md) で証明済み。A10 の共通文脈と位置順の列 |
 | 型と使用量の同時導出は Judges ∧ Allow と同値。受理からの有限簡約で型・予算・Within が保存される | `M1.Total.unified_iff`、`acceptedReduction` | [N6](m1-unified.md) で証明済み。簡約後の再受理は未証明 |
 | 資源の全分岐試験を保存することと Within は同値。有限簡約で同じ要求に再受理される | `M1.Total.within_iff_clients`、`readmission` | [N7](m1-preservation.md)。再受理は変数・宇宙・Π・Σ型・ラムダ・適用の範囲 |
 
