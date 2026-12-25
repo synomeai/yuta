@@ -46,7 +46,7 @@ def entryTypes (d : State) (g : Ctx) : List (Expr × Expr) :=
   g.zipIdx.map (fun (b,i) => (.var i,lift (i+1) b.ty)) ++ d.env.globals.map fun e => (.global e.name,e.binding.ty)
 
 def modeFor (d : State) (a : Expr) : G Mode := do
-  if shares d.env.data (claims d.col) (← nm d a) then oneOf [reuse,reuse,lin,ghost,.index,erased] else oneOf [lin,lin,.index,erased]
+  if shares d.env.data (claims d.col) d.bodies 100 a then oneOf [reuse,reuse,lin,ghost,.index,erased] else oneOf [lin,lin,.index,erased]
 def calls : G Calls := oneOf [.many,.many,.once]
 
 mutual

@@ -9,19 +9,20 @@ structure State where
   seen : List String := []
   env : UK2.Env := {}
   view : UK3.SigMap := {}
+  bodies : Bodies := fun _ => none
 
 def State.make (col : List Item) (seen : List String) : State :=
   let d := Decl.env col
-  ⟨col,seen,d,sight seen.contains d.globals⟩
+  ⟨col,seen,d,sight seen.contains d.globals,Decl.bodies seen.contains d.globals⟩
 def State.act (s : State) (t : Expr) : Expr := s.view.act t
-def State.infer (s : State) (n : Nat) (live : Bool) (g : Ctx) (t : Expr) : E Info := Decl.infer s.env (claims s.col) s.view n live g t
-def State.same (s : State) (a b : Expr) : E Unit := Decl.same s.view a b
+def State.infer (s : State) (n : Nat) (live : Bool) (g : Ctx) (t : Expr) : E Info := Decl.infer s.env (claims s.col) s.view s.bodies n live g t
+def State.same (s : State) (a b : Expr) : E Unit := equal s.view s.bodies a b
 /-- Show only the bodies that `keep` names. -/
 def State.hide (s : State) (keep : List String) : State := .make s.col (s.seen.filter keep.contains)
 
 /-- Add an entry. `visible` says whether later entries in this view may compute with its body. -/
 def State.add (s : State) (x : Item) (visible : Bool) (mu : Mutation := .none) : E State := do
-  accept s.env (claims s.col) s.view mu x
+  accept s.env (claims s.col) s.view s.bodies mu x
   return .make (x::s.col) <| match visible,x with
     | true,.const a _ => a.name::s.seen
     | _,_ => s.seen
