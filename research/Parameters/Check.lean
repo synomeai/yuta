@@ -3,8 +3,8 @@ import research.UK2.Check
 /-! Families with parameters: `data D (Δ) : Ix → Type`, tried outside the
 kernel. The syntax and every reduction stay those of UK2. A parameter is a
 leading index that no constructor changes. So `intro` carries the parameters,
-and a branch receives them again as arguments that it has no reason to use.
-Only their types may live above `Type`, because `elim` keeps them fixed. -/
+and a branch and a motive receive them again, as arguments that they may not
+use: `elim` keeps the parameters fixed. Only the types of parameters may live above `Type`. -/
 namespace Param
 open UK2
 open YutaUsage (Mode Calls D Fits)
@@ -57,29 +57,26 @@ def validate (d : Table) (b : Binder) : E Unit := do
   if b.mode == .pass .reuse || b.mode == .pass .ghostReuse then
     unless shares d limit (fun _ => false) (← compute b.ty) do throw "sharing requires evidence"
 
-/-- A binding whose value is already fixed: its binder is there, unused. -/
-def Branch.fix (s : Branch) (b : Binder) (p : Expr) : Branch :=
-  {ctx := s.arg b :: s.ctx
-   originals := lift (s.ctx.length+1) p :: s.originals.map (lift 1)
-   slots := s.slots.map (lift 1) ++ [.var 0]
-   recursive := s.recursive}
-
-def start : Branch → List Binder → List Expr → E Branch
-  | s,[],[] => .ok s
-  | s,b::bs,p::ps => start (Branch.fix s b p) bs ps
-  | _,_,_ => .error "parameters"
-
 /-- The binders of a branch whose parameters are `ps`. -/
 def branchScope (n : Nat) (key : String) (ps : List Expr) (row : Row) (bits : List Bool) (m : Expr) : E Branch := do
-  let s ← start {} ((row.fields.take n).map (Field.binding key)) ps
   unless bits.take n == List.replicate n false && bits.length == row.fields.length do throw "route length"
-  grow key m s (row.fields.drop n) (bits.drop n)
+  grow key m {originals := ps.reverse} (row.fields.drop n) (bits.drop n)
 
-/-- The type of a motive whose parameters are `ps`. -/
-def motiveTy (key : String) (f : Decl) (ps : List Expr) (l : Nat) : E Expr := do
-  let s ← start {} ((f.shape.indices.take f.params).map .index) ps
-  let s := (f.shape.indices.drop f.params).foldl (fun s a => s.push [s.arg (.index a)] []) s
-  return (Binder.index (.fam key s.originals.reverse) :: s.ctx).foldl (fun t b => .pi .many b.mode b.ty t) (.univ l)
+/-- The type of a motive, with the parameters as variables. -/
+def motiveTy (key : String) (f : Decl) (l : Nat) : Expr :=
+  let xs := (List.range f.shape.indices.length).reverse.map Expr.var
+  (f.shape.indices.drop f.params).foldr (Expr.pi .many .index) (.pi .many .index (.fam key xs) (.univ l))
+
+/-- Motives and branches begin with one binder for each parameter and never
+use it: `n` binders off, with their types. -/
+def unwrap : Nat → Expr → E (List Expr × Expr)
+  | 0,t => .ok ([],t)
+  | n+1,.lam _ _ a t => do
+    let t' := subst [.univ 0] t
+    unless lift 1 t' == t do throw "a parameter is used through its binder"
+    let (as,b) ← unwrap n t'
+    return (a::as,b)
+  | _,_ => .error "expected a binder for each parameter"
 
 def infer (d : Table) : Nat → Bool → Ctx → Expr → E Info
   | 0,_,_,_ => throw checkingExhausted
@@ -143,11 +140,15 @@ def infer (d : Table) : Nat → Bool → Ctx → Expr → E Info
       let .fam k ix ← compute p.ty | throw "expected family"
       unless k == id do throw "wrong subject"
       let ps := ix.take f.params
-      let land ← compute (← go false g m).ty
-      same land (← motiveTy id f ps (motiveLevel land))
+      let bare := fun t => do
+        let (as,b) ← unwrap f.params t
+        for a in as do discard <| sortOf g a
+        return b
+      let land ← compute (← go false g (← bare m)).ty
+      same land (subst ps.reverse (motiveTy id f (motiveLevel land)))
       let plans ← ((f.shape.rows.zipIdx).zip (routes.zip bs)).mapM fun ((row,j),(bits,b)) => do
         let scope ← branchScope f.params id ps row bits m
-        let q ← check b
+        let q ← check (← bare b)
         same q.ty (scope.expected id j row m)
         return (scope.recursive,q)
       return ⟨apps m (ix ++ [x]),fun i => p.use i + charge plans i⟩
