@@ -108,23 +108,23 @@ def FrameOK (d : Env) : Ctx → Prop
   | [] => True
   | b::g => FrameOK d g ∧ MayShare d g b ∧ ∃ u, Allow d g false b.ty u
 
-def RequestOK (d : Env) (q : Request) (t : Expr) :=
-  Formed d q.ctx ∧ TypeOf d q.ctx q.expected ∧
-  Judges d q.ctx t q.expected ∧ FrameOK d q.ctx ∧
-  (∃ u, Allow d q.ctx false q.expected u) ∧
-  ∃ u, Allow d q.ctx true t u ∧ InBudget (resources d q.ctx) u
+-- One set of local obligations. A caller either records the demand
+-- for composition or checks it against the whole frame immediately.
+def Output (d : Env) (g : Ctx) (a t : Expr) (close : Rule Uses → Prop) :=
+  Formed d g ∧ TypeOf d g a ∧ Judges d g t a ∧ FrameOK d g ∧
+  (∃ v, Allow d g false a v) ∧ close (Allow d g true t)
 
--- An output contributes a demand. Only the enclosing request closes the budget.
 def Factor (d : Env) (g : Ctx) (a t : Expr) : Rule Uses :=
-  require (Formed d g ∧ TypeOf d g a ∧ Judges d g t a) <|
-  require (FrameOK d g) <|
-  require (∃ v, Allow d g false a v) (Allow d g true t)
+  fun u => Output d g a t (fun r => r u)
+
+def RequestOK (d : Env) (q : Request) (t : Expr) :=
+  Output d q.ctx q.expected t fun r => ∃ u, r u ∧ InBudget (resources d q.ctx) u
 
 theorem request_factor (d : Env) (q : Request) (t : Expr) :
     RequestOK d q t ↔ ∃ u, Factor d q.ctx q.expected t u ∧ InBudget (resources d q.ctx) u := by
   constructor
-  · rintro ⟨f,a,j,h,e,u,p,b⟩; exact ⟨u,⟨⟨f,a,j⟩,h,e,p⟩,b⟩
-  · rintro ⟨u,⟨⟨f,a,j⟩,h,e,p⟩,b⟩; exact ⟨f,a,j,h,e,u,p,b⟩
+  · rintro ⟨f,a,j,h,e,u,p,b⟩; exact ⟨u,⟨f,a,j,h,e,p⟩,b⟩
+  · rintro ⟨u,⟨f,a,j,h,e,p⟩,b⟩; exact ⟨f,a,j,h,e,u,p,b⟩
 
 def Admits (d : Env) (q : Request) (t : Expr) :=
   ValidEnv d ∧ RequestOK d q t

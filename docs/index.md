@@ -47,6 +47,7 @@ git show archive/old-docs:docs/b32h.md
 - [M1-N6](m1-unified.md)　型と使用量の同時導出。[M1-N7](m1-preservation.md)　部品の契約の導出。[M1-N7a〜f](m1-direct-normalization.md)　正規化の統合。
 - [M1-A10](m1-batch.md)　同時要求と合計予算。
 - [Phase B](phase-b.md)　全体の要求から部分の契約を導く。最弱条件、有限化、必要な依存、独立分割。
+- [Phase B′](phase-b-prime.md)　受理の再構成、捕捉と反復、資源代数、実際の利用文脈。
 
 ## 仕様と部品の境界
 

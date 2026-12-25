@@ -198,12 +198,13 @@ def budgetR (frame : Ctx) (u : Uses) : Decidable (InBudget frame u) := by
 def factorWith (ok : Ready d) (g : Ctx) (formed : Decidable (Formed d g))
     (frame : Decidable (FrameOK d g)) (a t : Expr) : Real (Factor d g a t) := by
   cases formed with
-  | isFalse bad => exact impossible fun _ p => bad p.1.1
+  | isFalse bad => exact impossible fun _ p => bad p.1
   | isTrue w =>
     have test := (complete ok.toBasis ok.schema w t a).trans (and_iff_right w).symm
-    exact guardR (decidable_of_iff _ test) fun _ =>
+    let raw := guardR (decidable_of_iff _ test) fun _ =>
       guardR frame fun _ =>
       guardR (existsR (allowR ok g false a)) fun _ => allowR ok g true t
+    exact ⟨raw.run,fun u => (raw.iff_run u).trans (by simp only [require,Factor,Output,and_assoc])⟩
 
 def factorR (ok : Ready d) (g : Ctx) :=
   factorWith ok g (contextOK ok.toBasis ok.schema g) (frameR ok g)

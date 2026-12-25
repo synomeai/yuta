@@ -415,7 +415,9 @@ roots = ["research.M1.Direct", "research.M1.Normalize", "research.M1.Conversion"
   "research.M1.Preservation", "research.M1.PreservationTests", "research.M1.NormalContract", "research.M1.DirectTests",
   "research.M1.Batch", "research.M1.BatchTests", "research.M1.Residual", "research.M1.RequirementComposition",
   "research.M1.ClientContract", "research.M1.FiniteContract", "research.M1.PolicyBoundary",
-  "research.M1.Dependencies", "research.M1.Separation", "research.M1.PhaseBTests"]
+  "research.M1.Dependencies", "research.M1.Separation", "research.M1.PhaseBTests",
+  "research.M1.Reconstruction", "research.M1.OutputReview", "research.M1.Repetition",
+  "research.M1.BudgetAlgebra", "research.M1.ProbeTerms", "research.M1.PrimeTests"]
 
 [[lean_exe]]
 name = "one-link"
