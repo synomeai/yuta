@@ -1,5 +1,6 @@
 import research.M1.Unified
 import research.UK3.MorphismUses
+import research.UK3.Evidence
 
 namespace M1.Total
 open UK2 UK3
@@ -7,84 +8,34 @@ open YutaUsage (Mode Fits Q D rank)
 
 variable {d : Env} {g h : Ctx} {a t r : Expr} {u : Uses} {b : Mode}
 
--- The shape of a sharing witness survives both operations. A witness need
--- not remain normal after substitution, so store a join rather than stability.
-def Permit (d : Env) (b : Mode) (a : Expr) :=
-  (b == .pass .reuse || b == .pass .ghostReuse) = true →
-    ∃ n, Join a n ∧ Shareable d.data n
+/-! ## Marks
 
-theorem permitOf (p : MayShare d g ⟨b,a⟩) : Permit d b a := by
+`UK3.Evident` says that every mark in a term is justified. It is what the
+checker tests at the binders, and it is kept by every action and every step. -/
+
+theorem shareOf (p : MayShare d g ⟨b,a⟩) : Share d.data ⟨b,a⟩ := by
   intro e
   unfold MayShare at p; rw [ite_eq_left e] at p
   obtain ⟨n,h,s⟩ := p
-  exact ⟨n,h.2.2.1.join,s⟩
+  exact ⟨n,h.2.2.1,(shareShape_iff _ _).mpr s⟩
 
-theorem shareRun {a : Expr} {ds : List String} (x : Shareable ds a) (s : Sub) :
-    Shareable ds (run s a) := by
-  cases a <;> try (change False at x; contradiction)
-  case pi k _ _ _ => cases k <;> rw [runPi] <;> exact x
-  case sigma =>
-    rw [Shareable] at x
-    rw [runSigma,Shareable]
-    exact ⟨x.1.imp_right (fun z => shareRun z _),x.2.imp_right (fun z => shareRun z _)⟩
-  case fam => simpa only [runFam,Shareable] using x
-  case univ => rw [runUniv]; trivial
-termination_by sizeOf a
+/-- What the proofs below use of an environment. Both audits provide it. -/
+structure Grounds (d : Env) : Prop extends Ready d where
+  distinct : (d.globals.map Entry.name).Nodup
 
-theorem shareStep {a r : Expr} {ds : List String} (x : Shareable ds a) (p : Par a r) :
-    Shareable ds r := by
-  cases a <;> try (change False at x; contradiction)
-  case pi k _ _ _ => cases p; cases k <;> exact x
-  case sigma =>
-    rw [Shareable] at x
-    cases p with
-    | sigma l m =>
-      rw [Shareable]
-      exact ⟨x.1.imp_right (fun z => shareStep z l),x.2.imp_right (fun z => shareStep z m)⟩
-  case fam => cases p; exact x
-  case univ => cases p; trivial
-termination_by sizeOf a
+theorem Built.grounds (v : Built d) : Grounds d := ⟨v.foundation.ready,v.globalUnique⟩
 
-theorem Permit.move (p : Permit d b a) (s : Sub) : Permit d b (run s a) := by
-  intro e; obtain ⟨_,j,x⟩ := p e; exact ⟨_,j.runBoth s,shareRun x s⟩
-
-theorem Permit.change (p : Permit d b a) (j : Join a r) : Permit d b r := by
-  intro e; obtain ⟨_,k,x⟩ := p e; exact ⟨_,j.symm.trans k,x⟩
-
-theorem Permit.recover (p : Permit d b a) (v : Built d) (w : Formed d g)
+theorem shareAt (p : Share d.data ⟨b,a⟩) (v : Grounds d) (w : Formed d g)
     (j : TypeOf d g a) : MayShare d g ⟨b,a⟩ := by
   unfold MayShare; split
   · rename_i e
     obtain ⟨n,m,x⟩ := p e
-    obtain ⟨s,z⟩ := reaches (typeSN v.foundation.ready.toBasis w j)
+    obtain ⟨s,z⟩ := reaches (typeSN v.toBasis w j)
     have stable : StableForm _ := stableOfSettled z
-    refine ⟨_,⟨w,j,s,stable⟩,?_⟩
-    obtain ⟨y,l,k⟩ := m.symm.trans s.join
-    rw [stable k]
-    clear m k
-    induction l with
-    | refl => exact x
-    | cons t _ ih => exact ih (shareStep x t)
+    refine ⟨_,⟨w,j,s,stable⟩,(shareShape_iff _ _).mp ?_⟩
+    obtain ⟨y,l,k⟩ := m.join.symm.trans s.join
+    rw [stable k]; exact shapeStar l x
   · trivial
-
-/-! ## Terms whose sharing marks are justified
-
-Only binders carry a mark. Every constructor is covered, and the property is
-kept by the action of a signature morphism with a substitution, and by steps. -/
-
-inductive Clean (d : Env) : Expr → Prop where
-  | var : Clean d (.var i)
-  | global : Clean d (.global key)
-  | univ : Clean d (.univ i)
-  | pi : Permit d B A → Clean d A → Clean d e → Clean d (.pi k B A e)
-  | sigma : Permit d B A → Permit d c e → Clean d A → Clean d e → Clean d (.sigma B c A e)
-  | lam : Permit d B A → Clean d A → Clean d e → Clean d (.lam k B A e)
-  | app : Clean d f → Clean d x → Clean d (.app f x)
-  | pack : Clean d s → Clean d x → Clean d y → Clean d (.pack s x y)
-  | split : Clean d x → Clean d m → Clean d e → Clean d (.split x m e)
-  | fam : (∀ x ∈ xs, Clean d x) → Clean d (.fam key xs)
-  | intro : (∀ x ∈ xs, Clean d x) → Clean d (.intro key j xs)
-  | elim : Clean d m → (∀ x ∈ bs, Clean d x) → Clean d x → Clean d (.elim key p m bs x)
 
 private theorem actualEach {ms xs u} (p : actual l ms xs (fun x _ b => Allow d g b x) u) :
     ∀ x ∈ xs, ∃ l' v, Allow d g l' x v := by
@@ -112,179 +63,47 @@ private theorem armsEach {k m rs p xs ps} (q : arms k m l rs p xs (fun x _ b => 
     · exact ⟨_,_,h⟩
     · exact ih t y mem
 
-theorem cleanOf {g l t u} (p : Allow d g l t u) : Clean d t := by
+theorem evidentOf {g l t u} (p : Allow d g l t u) : Evident d.data t := by
   cases t <;> rw [Allow] at p
   case univ => exact .univ
   case var => exact .var
   case global => exact .global
-  case pi => obtain ⟨m,_,x,_,y,_⟩ := p; exact .pi (permitOf m) (cleanOf x) (cleanOf y)
+  case pi => obtain ⟨m,_,x,_,y,_⟩ := p; exact .pi (shareOf m) (evidentOf x) (evidentOf y)
   case sigma =>
     obtain ⟨m,n,_,x,_,y,_⟩ := p
-    exact .sigma (permitOf m) (permitOf n) (cleanOf x) (cleanOf y)
-  case lam => obtain ⟨m,_,x,_,y,_⟩ := p; exact .lam (permitOf m) (cleanOf x) (cleanOf y)
-  case app => obtain ⟨_,_,_,_,_,_,x,_,y,_⟩ := viaPi_inv p; exact .app (cleanOf x) (cleanOf y)
+    exact .sigma (shareOf m) (shareOf n) (evidentOf x) (evidentOf y)
+  case lam => obtain ⟨m,_,x,_,y,_⟩ := p; exact .lam (shareOf m) (evidentOf x) (evidentOf y)
+  case app => obtain ⟨_,_,_,_,_,_,x,_,y,_⟩ := viaPi_inv p; exact .app (evidentOf x) (evidentOf y)
   case pack =>
     obtain ⟨_,_,_,_,_,_,s,_,x,_,y,_⟩ := viaPair_inv p
-    exact .pack (cleanOf s) (cleanOf x) (cleanOf y)
+    exact .pack (evidentOf s) (evidentOf x) (evidentOf y)
   case split =>
     obtain ⟨_,_,_,_,_,_,x,_,m,_,t,_⟩ := viaPair_inv p
-    exact .split (cleanOf x) (cleanOf m) (cleanOf t)
+    exact .split (evidentOf x) (evidentOf m) (evidentOf t)
   case fam =>
     obtain ⟨_,_,_,a,_⟩ := p
-    exact .fam fun x mem => by obtain ⟨_,_,h⟩ := actualEach a x mem; exact cleanOf h
+    exact .fam fun x mem => by obtain ⟨_,_,h⟩ := actualEach a x mem; exact evidentOf h
   case intro =>
     obtain ⟨_,_,_,_,a⟩ := p
-    exact .intro fun x mem => by obtain ⟨_,_,h⟩ := actualEach a x mem; exact cleanOf h
+    exact .intro fun x mem => by obtain ⟨_,_,h⟩ := actualEach a x mem; exact evidentOf h
   case elim =>
     obtain ⟨_,_,_,_,m,_,x,_,a,_⟩ := p
-    exact .elim (cleanOf m) (fun y mem => by obtain ⟨_,_,h⟩ := armsEach a y mem; exact cleanOf h)
-      (cleanOf x)
+    exact .elim (evidentOf m) (fun y mem => by obtain ⟨_,_,h⟩ := armsEach a y mem; exact evidentOf h)
+      (evidentOf x)
 termination_by sizeOf t
 decreasing_by
   all_goals first | decreasing_tactic | (have := List.sizeOf_lt_of_mem (by assumption); simp_wf; omega)
-
-theorem shareAct {e : Env} {θ : SigMap} (data : ∀ k ∈ d.data, θ.fam k ∈ e.data)
-    {a : Expr} (x : Shareable d.data a) : Shareable e.data (θ.act a) := by
-  cases a <;> try (change False at x; contradiction)
-  case pi k _ _ _ => rw [SigMap.act]; cases k <;> exact x
-  case sigma =>
-    rw [Shareable] at x
-    rw [SigMap.act,Shareable]
-    exact ⟨x.1.imp_right (shareAct data),x.2.imp_right (shareAct data)⟩
-  case fam => rw [SigMap.act]; exact data _ x
-  case univ => rw [SigMap.act]; trivial
-termination_by sizeOf a
 
 /-- What a signature morphism must do so that marks stay justified. The second
 part is a real condition: a hidden type marked as data can be filled by a type
 that must not be copied. -/
 structure Marks (d e : Env) (θ : SigMap) : Prop where
   closed : θ.Closed
-  data : ∀ k ∈ d.data, θ.fam k ∈ e.data
-  globals : ∀ k, Clean e (θ.glob k)
+  data : ∀ k, d.data.contains k = true → e.data.contains (θ.fam k) = true
+  globals : ∀ k, Evident e.data (θ.glob k)
 
 theorem Marks.unit (d : Env) : Marks d d {} :=
   ⟨fun _ _ => runGlobal _ _,fun _ h => h,fun _ => .global⟩
-
-theorem Permit.act {e : Env} {θ : SigMap} (w : Marks d e θ) (p : Permit d b a) :
-    Permit e b (θ.act a) := by
-  intro h
-  obtain ⟨_,j,x⟩ := p h
-  exact ⟨_,SigMap.join w.closed j,shareAct w.data x⟩
-
-theorem Clean.act {e : Env} {θ : SigMap} (w : Marks d e θ) (P : Sub → Prop)
-    (v : ∀ {s}, P s → ∀ i, Clean e (s i)) (next : ∀ {s}, P s → P (up s))
-    {t} (x : Clean d t) : ∀ {s}, P s → Clean e (run s (θ.act t)) := by
-  have move : ∀ {b a} (s : Sub), Permit d b a → Permit e b (run s (θ.act a)) :=
-    fun s p => (p.act w).move s
-  induction x with
-  | var => intro s p; rw [SigMap.act,runVar]; exact v p _
-  | global => intro s p; rw [SigMap.act,w.closed]; exact w.globals _
-  | univ => intro s p; rw [SigMap.act,runUniv]; exact .univ
-  | app _ _ i j => intro s p; rw [SigMap.act,runApp]; exact .app (i p) (j p)
-  | pi m _ _ i j => intro s p; rw [SigMap.act,runPi]; exact .pi (move _ m) (i p) (j (next p))
-  | sigma m n _ _ i j =>
-    intro s p; rw [SigMap.act,runSigma]; exact .sigma (move _ m) (move _ n) (i p) (j (next p))
-  | lam m _ _ i j => intro s p; rw [SigMap.act,runLam]; exact .lam (move _ m) (i p) (j (next p))
-  | pack _ _ _ i j k => intro s p; rw [SigMap.act,runPack]; exact .pack (i p) (j p) (k p)
-  | split _ _ _ i j k =>
-    intro s p; rw [SigMap.act,runSplit]; exact .split (i p) (j (next p)) (k (next (next p)))
-  | fam _ i =>
-    intro s p; rw [SigMap.act,runFam]
-    exact .fam (by simpa using fun x mem => i x mem p)
-  | intro _ i =>
-    intro s p; rw [SigMap.act,runIntro]
-    exact .intro (by simpa using fun x mem => i x mem p)
-  | elim _ _ _ i j k =>
-    intro s p; rw [SigMap.act,runElim]
-    exact .elim (i p) (by simpa using fun x mem => j x mem p) (k p)
-
-/-- Marks under a signature morphism followed by a substitution. -/
-theorem Clean.move {e : Env} {θ : SigMap} {s : Sub} (w : Marks d e θ) (x : Clean d t)
-    (z : ∀ i, Clean e (s i)) : Clean e (run s (θ.act t)) := by
-  have rename : ∀ {t} (f : Nat → Nat), Clean e t → Clean e (run (fun i => .var (f i)) t) := by
-    intro t f x
-    have h := x.act (Marks.unit e) (fun s => ∃ f : Nat → Nat, s = fun i => .var (f i))
-      (by rintro _ ⟨f,rfl⟩ i; exact .var)
-      (by
-        rintro _ ⟨f,rfl⟩
-        refine ⟨fun i => Nat.casesOn i 0 (fun k => f k + 1),?_⟩
-        funext n; cases n <;> simp [up,lift,mapVars] <;> rfl) ⟨f,rfl⟩
-    simpa only [SigMap.actUnit,id_eq] using h
-  refine x.act w (fun s => ∀ i, Clean e (s i)) (fun p => p) ?_ z
-  intro s p i
-  cases i with
-  | zero => exact .var
-  | succ j => rw [up,← runShift]; exact rename _ (p j)
-
-theorem Clean.sub {s : Sub} (x : Clean d t) (z : ∀ i, Clean d (s i)) : Clean d (run s t) := by
-  simpa only [SigMap.actUnit,id_eq] using x.move (Marks.unit d) z
-
-private theorem Clean.plugged {xs : List Expr} (x : Clean d t) (z : ∀ y ∈ xs, Clean d y) :
-    Clean d (UK2.subst xs t) := by
-  rw [← runPlug]
-  apply x.sub
-  intro i
-  unfold plug
-  cases h : xs[i]? with
-  | none => exact .var
-  | some => exact z _ (List.mem_of_getElem? h)
-
-private theorem Clean.apps {xs : List Expr} (x : Clean d t) (z : ∀ y ∈ xs, Clean d y) :
-    Clean d (UK2.apps t xs) := by
-  induction xs generalizing t with
-  | nil => exact x
-  | cons y ys ih =>
-    exact ih (.app x (z _ (List.mem_cons_self ..))) fun _ m => z _ (List.mem_cons_of_mem _ m)
-
-theorem Clean.step (x : Clean d t) (p : Par t r) : Clean d r := by
-  induction p using Par.rec
-    (motive_2 := fun xs ys _ => (∀ x ∈ xs, Clean d x) → ∀ y ∈ ys, Clean d y) with
-  | var => exact .var
-  | global => exact .global
-  | univ => exact .univ
-  | app _ _ i j => cases x with | app f y => exact .app (i f) (j y)
-  | lam l _ i j => cases x with | lam m a e => exact .lam (m.change l.join) (i a) (j e)
-  | pi l _ i j => cases x with | pi m a e => exact .pi (m.change l.join) (i a) (j e)
-  | sigma l k i j => cases x with
-    | sigma m n a e => exact .sigma (m.change l.join) (n.change k.join) (i a) (j e)
-  | pack _ _ _ i j k => cases x with | pack a b c => exact .pack (i a) (j b) (k c)
-  | split _ _ _ i j k => cases x with | split a b c => exact .split (i a) (j b) (k c)
-  | fam _ i => cases x with | fam a => exact .fam (i a)
-  | intro _ i => cases x with | intro a => exact .intro (i a)
-  | elim _ _ _ i j k => cases x with | elim a b c => exact .elim (i a) (j b) (k c)
-  | beta _ _ i j =>
-    cases x with
-    | app f y => cases f with | lam _ _ b => exact (i b).plugged (by simpa using j y)
-  | pair _ _ _ i j k =>
-    cases x with
-    | split a _ c => cases a with | pack _ a b => exact (i c).plugged (by simpa using ⟨k b,j a⟩)
-  | iota _ _ _ arm _ _ i j k =>
-    cases x with
-    | elim m bs x =>
-      cases x with
-      | intro xs =>
-        refine (j bs _ (List.mem_of_getElem? arm)).apps ?_
-        intro y mem
-        obtain ⟨⟨z,r⟩,at_,mem⟩ := List.mem_flatMap.mp mem
-        have z := k xs z (List.of_mem_zip at_).1
-        simp only at mem
-        split at mem <;> simp only [List.mem_cons,List.not_mem_nil,or_false] at mem
-        · rcases mem with rfl|rfl
-          · exact z
-          · exact .elim (i m) (j bs) z
-        · subst mem; exact z
-  | nil => rename_i mem; contradiction
-  | cons _ _ i j =>
-    rename_i h y mem
-    rcases List.mem_cons.mp mem with rfl|mem
-    · exact i (h _ (List.mem_cons_self ..))
-    · exact j (fun _ m => h _ (List.mem_cons_of_mem _ m)) y mem
-
-theorem Clean.reduce (x : Clean d t) (p : Star t r) : Clean d r := by
-  induction p with
-  | refl => exact x
-  | cons l _ i => exact i (x.step l)
 
 /-! ## The checker's bill is the least account -/
 
@@ -394,9 +213,9 @@ theorem paysLoose : ∃ (plans : Plans) (k : Uses),
 
 /-! ## Every account is readmitted, for the whole syntax -/
 
-private theorem typeHead (v : Built d) (w : Formed d g) (j : Judges d g t a) :
+private theorem typeHead (v : Grounds d) (w : Formed d g) (j : Judges d g t a) :
     ∃ n, Head d g t n ∧ Join a n := by
-  have ok := v.foundation.ready
+  have ok := v.toReady
   cases infer ok.toBasis ok.schema w t with
   | no bad => exact False.elim (bad ⟨_,j⟩)
   | yes A f ty =>
@@ -404,9 +223,9 @@ private theorem typeHead (v : Built d) (w : Formed d g) (j : Judges d g t a) :
     have typed := f.conv (.joined p.join)
     exact ⟨_,⟨w,typed,stableOfSettled z⟩,uniqueByNames ok.names j typed⟩
 
-private theorem termNormal (v : Built d) (w : Formed d g) (ty : TypeOf d g a) :
+private theorem termNormal (v : Grounds d) (w : Formed d g) (ty : TypeOf d g a) :
     ∃ n, Normal d g a n ∧ Join a n := by
-  obtain ⟨p,z⟩ := reaches (typeSN v.foundation.ready.toBasis w ty)
+  obtain ⟨p,z⟩ := reaches (typeSN v.toBasis w ty)
   exact ⟨_,⟨w,ty,p,stableOfSettled z⟩,p.join⟩
 
 private theorem stablePi {n k} (h : Join (.pi k b a t) n) (st : StableForm n) :
@@ -421,19 +240,20 @@ private theorem stableSigma {n c} (h : Join (.sigma b c a t) n) (st : StableForm
   obtain ⟨x,y,eq,_,_⟩ := l.sigma
   exact ⟨x,y,(st r).trans eq⟩
 
-private theorem Entries.position {fs es a i} (v : Entries fs es) :
+private theorem position {es : List Entry} {a i} (v : (es.map Entry.name).Nodup) :
     ∀ n, (a,i) ∈ es.zipIdx n → (es.zipIdx n).find? (fun z => z.1.name == a.name) = some (a,i) := by
   induction es with
   | nil => intro _ h; simp at h
   | cons b es ih =>
     intro n h
+    rw [List.map_cons,List.nodup_cons] at v
     rw [List.zipIdx_cons] at h ⊢
     rcases List.mem_cons.mp h with e|h
     · cases e; simp
     · have old : a ∈ es := (List.mem_zipIdx h).2.2 ▸ List.getElem_mem _
-      have ne : b.name ≠ a.name := fun e => v.2.1 a old e.symm
+      have ne : b.name ≠ a.name := fun e => v.1 (e ▸ List.mem_map_of_mem old)
       rw [List.find?_cons_of_neg (by simpa using ne)]
-      exact ih v.1 _ h
+      exact ih v.2 _ h
 
 private theorem famArgs {key xs} (j : Judges d g (.fam key xs) a) :
     ∃ f, family d key = .ok f ∧ Inst d g [] (f.indices.map Binder.index) xs := by
@@ -527,10 +347,10 @@ private theorem Priced.arms {key m rs p bs} (ms : Methods d g key m (rs.zip (p.z
           rw [sameRec (built other).1 (built sc).1 rfl]
           exact .cons k l
 
-theorem Clean.price (v : Built d) (x : Clean d t) :
+theorem _root_.UK3.Evident.price (v : Grounds d) (x : Evident d.data t) :
     ∀ {g a}, Formed d g → Judges d g t a → Priced d g t := by
-  have names := v.foundation.names
-  have sig := signature v.foundation.scopeOK
+  have names := v.names
+  have sig := signature v.scopeOK
   induction x with
   | var =>
     intro g a w j
@@ -544,7 +364,7 @@ theorem Clean.price (v : Built d) (x : Clean d t) :
         Allow d g live (.global key) (delta (g.length+i)) := by
       intro e i mem name live
       subst name
-      rw [Allow]; exact ⟨_,v.2.position 0 mem,rfl⟩
+      rw [Allow]; exact ⟨_,position v.distinct 0 mem,rfl⟩
     constructor
     · obtain ⟨i,e,mem,name⟩ : ∃ i e, (e,i) ∈ d.globals.zipIdx ∧ e.name = key := by
         clear named w
@@ -565,17 +385,17 @@ theorem Clean.price (v : Built d) (x : Clean d t) :
   | pi m _ _ i k | sigma m _ _ _ i k =>
     intro g a w j
     obtain ⟨⟨_,l⟩,_,r⟩ := needs j
-    have f := m.recover v w ⟨_,l⟩
+    have f := shareAt m v w ⟨_,l⟩
     obtain ⟨_,p⟩ := (i w l).1
     obtain ⟨_,q⟩ := (k (.cons w l) r).1
     refine .free (fun live => ?_) fun s => by cases s; rfl
     rw [Allow]
     first | exact ⟨f,_,p,_,q,rfl⟩
-          | exact ⟨f,Permit.recover (by assumption) v (.cons w l) ⟨_,r⟩,_,p,_,q,rfl⟩
+          | exact ⟨f,shareAt (by assumption) v (.cons w l) ⟨_,r⟩,_,p,_,q,rfl⟩
   | lam m _ _ i k =>
     intro g a w j
     obtain ⟨⟨_,l⟩,_,r⟩ := needs j
-    have f := m.recover v w ⟨_,l⟩
+    have f := shareAt m v w ⟨_,l⟩
     obtain ⟨_,p⟩ := (i w l).1
     have body := k (.cons w l) r
     constructor
@@ -642,9 +462,9 @@ theorem Clean.price (v : Built d) (x : Clean d t) :
     obtain ⟨_,h,z⟩ := typeHead v w jx
     obtain ⟨A',B',rfl⟩ := stableSigma (e.symm.trans z) h.2.2
     obtain ⟨_,_,ea,eb⟩ := (e.symm.trans z).sigma
-    have basis := v.foundation.ready.toBasis
+    have basis := v.toBasis
     have ty : TypeOf d g (.sigma b c A' B') := by
-      cases infer basis v.foundation.ready.schema w _ with
+      cases infer basis v.schema w _ with
       | no bad => exact False.elim (bad ⟨_,jx⟩)
       | yes X f u =>
         obtain ⟨p,s⟩ := reaches (typeSN basis w u)
@@ -716,18 +536,18 @@ theorem Clean.price (v : Built d) (x : Clean d t) :
 being admitted by the checker are the same. -/
 theorem account_iff (v : Built d) (w : Formed d g) :
     (∃ u, Unified d g t a u ∧ InBudget (resources d g) u) ↔
-      Clean d t ∧ ∃ u, Account d g t a u := by
+      Evident d.data t ∧ ∃ u, Account d g t a u := by
   constructor
-  · rintro ⟨u,j,b⟩; exact ⟨cleanOf j.project.2,u,initial j b⟩
+  · rintro ⟨u,j,b⟩; exact ⟨evidentOf j.project.2,u,initial j b⟩
   · rintro ⟨c,u,j,s,b⟩
-    obtain ⟨z,p,k⟩ := (c.price v w j).2 s
+    obtain ⟨z,p,k⟩ := (c.price v.grounds w j).2 s
     exact ⟨z,fuse j p,k.budget b⟩
 
 theorem unifiedReduction (v : Built d) (w : Formed d g)
     (j : Unified d g t a u) (budget : InBudget (resources d g) u) (p : Star t r) :
     ∃ z, Unified d g r a z ∧ InBudget (resources d g) z ∧ Within z u := by
   obtain ⟨z,⟨ty,s,bud⟩,k⟩ := preserve v (initial j budget) p
-  obtain ⟨y,q,l⟩ := (((cleanOf j.project.2).reduce p).price v w ty).2 s
+  obtain ⟨y,q,l⟩ := (((evidentOf j.project.2).reduce p).price v.grounds w ty).2 s
   exact ⟨y,fuse ty q,l.budget bud,Usage.trans l k⟩
 
 /-- Every reduct of an accepted term is accepted. -/
@@ -739,32 +559,32 @@ theorem readmission {q : Request} (ok : accepts d q t = true)
 
 theorem unifiedSubstitution (v : Built d) (w : Formed d h)
     (j : Unified d g t a u) {s F} (xs : Assignment d s g h F)
-    (images : ∀ i, Clean d (s i)) :
+    (images : ∀ i, Evident d.data (s i)) :
     ∃ z, Unified d h (run s t) (run s a) z ∧ Within z (F u) := by
   have sig := signature v.foundation.scopeOK
   have ty := substitution sig j.project.1 xs.1
   have used := spendSub sig (spends j.project.2) xs
-  obtain ⟨z,p,k⟩ := (((cleanOf j.project.2).sub images).price v w ty).2 used
+  obtain ⟨z,p,k⟩ := (((evidentOf j.project.2).sub images).price v.grounds w ty).2 used
   exact ⟨z,fuse ty p,k⟩
 
 /-! ## Filling holes needs no second check -/
 
-private theorem frameEach {b} (f : FrameOK d g) (m : b ∈ g) : Permit d b.mode b.ty ∧ Clean d b.ty := by
+private theorem frameEach {b} (f : FrameOK d g) (m : b ∈ g) : Share d.data b ∧ Evident d.data b.ty := by
   induction g with
   | nil => contradiction
   | cons c g ih =>
     obtain ⟨rest,s,_,p⟩ := f
     rcases List.mem_cons.mp m with rfl|m
-    · exact ⟨permitOf s,cleanOf p⟩
+    · exact ⟨shareOf s,evidentOf p⟩
     · exact ih rest m
 
-private theorem frameOf (v : Built d) (w : Formed d g)
-    (each : ∀ b ∈ g, Permit d b.mode b.ty ∧ Clean d b.ty) : FrameOK d g := by
+theorem frameOf (v : Grounds d) (w : Formed d g)
+    (each : ∀ b ∈ g, Share d.data b ∧ Evident d.data b.ty) : FrameOK d g := by
   induction w with
   | nil => trivial
   | cons w j ih =>
     obtain ⟨p,c⟩ := each _ (List.mem_cons_self ..)
-    exact ⟨ih fun _ m => each _ (List.mem_cons_of_mem _ m),p.recover v w ⟨_,j⟩,(c.price v w j).1⟩
+    exact ⟨ih fun _ m => each _ (List.mem_cons_of_mem _ m),shareAt p v w ⟨_,j⟩,(c.price v w j).1⟩
 
 /-- A request accepted with holes is accepted after filling them, by the
 conditions of `Filled`, `Marks` and the budget alone. The source environment
@@ -790,24 +610,24 @@ theorem RequestOK.fill {e : Env} {abs : String → Bool} {θ : SigMap} {vs : Lis
   have ty' : Judges e (g.map θ.binder) (θ.act a) (.univ l) := by
     simpa only [SigMap.act] using w.morphism.typed sig ty aa
   obtain ⟨j',s'⟩ := w.preserves sig j (spends pt) at_ (Usage.upperBudget b)
-  have act : ∀ {x}, Clean d x → Clean e (θ.act x) := fun c => by
-    simpa only [idRun,id_eq] using c.move (s := .var) m fun _ => .var
-  obtain ⟨_,p,k⟩ := ((act (cleanOf pt)).price v wf' j').2 s'
-  refine ⟨wf',⟨l,ty'⟩,j',frameOf v wf' ?_,((act (cleanOf pa)).price v wf' ty').1,_,p,k.budget (pays _ b)⟩
+  have act : ∀ {x}, Evident d.data x → Evident e.data (θ.act x) := fun c =>
+    c.move m.closed m.data m.globals
+  obtain ⟨_,p,k⟩ := ((act (evidentOf pt)).price v.grounds wf' j').2 s'
+  refine ⟨wf',⟨l,ty'⟩,j',frameOf v.grounds wf' ?_,((act (evidentOf pa)).price v.grounds wf' ty').1,_,p,k.budget (pays _ b)⟩
   intro b mem
   change b ∈ g.map θ.binder at mem
   obtain ⟨c,here,rfl⟩ := List.mem_map.mp mem
   obtain ⟨x,y⟩ := frameEach frame here
-  exact ⟨x.act m,act y⟩
+  exact ⟨x.move m.closed m.data,act y⟩
 
 /-- `Marks.data` cannot be dropped: filling a hidden copyable type by one that
 is not copyable makes a justified mark unjustified. -/
 theorem marksNeeded : ∃ (d e : Env) (θ : SigMap) (a : Expr), θ.Closed ∧
-    Permit d (.pass .reuse) a ∧ ¬ Permit e (.pass .reuse) (θ.act a) := by
+    Share d.data ⟨.pass .reuse,a⟩ ∧ ¬ Share e.data ⟨.pass .reuse,θ.act a⟩ := by
   refine ⟨{data := ["S"]},{},{},.fam "S" [],fun _ _ => runGlobal _ _,?_,?_⟩
-  · exact fun _ => ⟨_,.refl _,List.mem_cons_self ..⟩
+  · exact fun _ => ⟨_,.refl,rfl⟩
   · intro h
-    obtain ⟨n,⟨m,l,r⟩,x⟩ := h rfl
+    obtain ⟨n,l,x⟩ := h rfl
     have keep : ∀ {t m}, Star t m → t = .fam "S" [] → m = .fam "S" [] := by
       intro t m p
       induction p with
@@ -815,12 +635,6 @@ theorem marksNeeded : ∃ (d e : Env) (θ : SigMap) (a : Expr), θ.Closed ∧
       | cons s _ ih => intro e; subst e; cases s with | fam xs => cases xs; exact ih rfl
     have e := keep l (by simp [SigMap.act])
     subst e
-    have down : ∀ {t m}, Star t m → Shareable [] t → Shareable [] m := by
-      intro t m p
-      induction p with
-      | refl => exact id
-      | cons s _ ih => exact fun x => ih (shareStep x s)
-    have bad := down r x
     contradiction
 
 #print axioms RequestOK.fill
@@ -893,7 +707,7 @@ theorem contextualReduction {d : Env} {g : Ctx} {t a r : Expr} {u extra : Uses}
     ∃ z, Unified d g r a z ∧ PreservesClients u z ∧
       ∀ rest, InBudget (resources d g) (plus u rest) → InBudget (resources d g) (plus z rest) := by
   obtain ⟨z,ty,s,k,_⟩ := allAccounts v j budget p
-  obtain ⟨y,q,l⟩ := (((cleanOf j.project.2).reduce p).price v w ty).2 s
+  obtain ⟨y,q,l⟩ := (((evidentOf j.project.2).reduce p).price v.grounds w ty).2 s
   have all := Usage.trans l (within_iff_clients.mpr k)
   exact ⟨y,fuse ty q,within_iff_clients.mp all,fun rest => (Usage.add all (Usage.self rest)).budget⟩
 
