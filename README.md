@@ -21,6 +21,12 @@ lake build yuta
 .lake/build/bin/yuta exchange Examples/B60/Spec.yuta Examples/B60/Impl.yuta Examples/B61/Impl.yuta --run step 'Pop(Full1(C,B))'
 ~~~
 
+[P1 の帰納証明](docs/p1.md) では、任意の正容量と有限操作列について、FIFO の順序・全応答・資源収支を検査します。次の例は容量1のバッファに A を投入して取り出します。
+
+~~~sh
+.lake/build/bin/yuta verify Examples/P1/FIFO.yuta Examples/B63/Ring.yuta Examples/P1/Proof.yuta run 'Get(Put(Begin,A))'
+~~~
+
 ## AI エージェントと開発する
 
 Spec・Impl・Proof はすべて AI に書かせられます。利用側は守りたい法則と、その意味を決める依存先を別に保持し、提案された実装をその基準で検査します。[B4.0 の設計と実験](docs/b40.md)では、入口の仕様を一字も変えずに整列の結果が逆転する例を確認できます。
