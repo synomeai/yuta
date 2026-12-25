@@ -37,6 +37,25 @@ inductive Wrapped : Nat → Expr → Expr → Prop where
   | bare : Wrapped 0 t t
   | under : SN a → Wrapped n t b → Wrapped (n+1) (.lam k c a (lift 1 t)) b
 
+/-- A parameter has no recursive result: the first `n` arguments of a branch are the parameters themselves. -/
+theorem inputsSkip (key : String) (p : Routes) (m b : Expr) (bs : List Expr) {ys : List Expr} {bits : List Bool} {n : Nat}
+    (ly : n ≤ ys.length) (h : bits.take n = List.replicate n false) :
+    apps (apps b (ys.take n)) (inputs key p m bs (ys.drop n) (bits.drop n)) = apps b (inputs key p m bs ys bits) := by
+  have plain : ∀ (us : List Expr), inputs key p m bs us (List.replicate us.length false) = us := by
+    intro us; induction us with
+    | nil => rfl
+    | cons u us ih => simpa [inputs,List.replicate_succ] using ih
+  have lt : (ys.take n).length = n := by simp; omega
+  have lb : (bits.take n).length = n := by rw [h]; simp
+  have cut : inputs key p m bs ys bits = inputs key p m bs (ys.take n) (bits.take n) ++
+      inputs key p m bs (ys.drop n) (bits.drop n) := by
+    conv => lhs; rw [← List.take_append_drop n ys,← List.take_append_drop n bits]
+    unfold inputs
+    rw [List.zip_append (by rw [lt,lb]),List.flatMap_append]
+  have := plain (ys.take n)
+  rw [lt] at this
+  rw [cut,h,this]; unfold apps; rw [List.foldl_append]
+
 theorem dropOne (x t : Expr) : UK2.subst [x] (lift 1 t) = t := by
   have := dropPrefix [x] [] t
   simpa using this
@@ -304,21 +323,7 @@ theorem eliminate {p m bs}
   obtain ⟨Q',q',n⟩ := Args.apply good a (k := .once) (s.goal key j row m) (P := B) (by
     rw [runEmpty]
     simpa [tele,Branch.expected,List.foldr_reverse] using tb) hb''
-  have whole : apps (apps b (ys.take f.params)) (inputs key p m bs (ys.drop f.params) (bits.drop f.params)) =
-      apps b (inputs key p m bs ys bits) := by
-    have plain : ∀ (us : List Expr), inputs key p m bs us (List.replicate us.length false) = us := by
-      intro us; induction us with
-      | nil => rfl
-      | cons u us ih => simpa [inputs,List.replicate_succ] using ih
-    have cut : inputs key p m bs ys bits = inputs key p m bs (ys.take f.params) (bits.take f.params) ++
-        inputs key p m bs (ys.drop f.params) (bits.drop f.params) := by
-      conv => lhs; rw [← List.take_append_drop f.params ys,← List.take_append_drop f.params bits]
-      unfold inputs
-      rw [List.zip_append (by simp; omega),List.flatMap_append]
-    rw [cut,b1]
-    have := plain (ys.take f.params)
-    rw [lt] at this
-    rw [this]; unfold apps; rw [List.foldl_append]
+  have whole := inputsSkip key p m b bs ly b1
   rw [whole] at n
   rw [List.append_nil] at q'
   have lz : (qs ++ ys.drop f.params).length = row.fields.length := by
