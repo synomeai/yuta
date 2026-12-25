@@ -1,8 +1,10 @@
 import research.UK4.Driver
 import research.UK3.Execution
+import research.UK3.Normalization
 
 -- Machine evaluation against the kernel's reduction, for every input.
--- Termination of the machine is proved here. Termination of UK2.norm is not.
+-- Termination of the machine is proved here without termination of UK2.norm,
+-- which comes from UK3.Normalization and is used only in `settles`.
 namespace UK4.Agreement
 open UK2 UK25 UK3
 
@@ -767,6 +769,14 @@ theorem converse (a : Program p) {x i m u} (h : Admitted a x i)
   obtain ⟨M,q⟩ := d.norm k (checkedNormal h.typed k)
   exact ⟨v,max N M,fun n le => ⟨run n (by omega),q n (by omega)⟩⟩
 
+-- Both computations finish on every admitted input, with the same value.
+theorem settles (a : Program p) {x i} (h : Admitted a x i) :
+    ∃ u v N, ∀ n ≥ N, norm n (expanded p.env (a.source x)) = .ok u ∧
+      a.execute x n = .ok v ∧ payload p.env n u = .ok v := by
+  obtain ⟨b,u,_,k⟩ := checkedHalts h.typed
+  obtain ⟨v,N,q⟩ := converse a h (k b (Nat.le_refl _))
+  exact ⟨u,v,max b N,fun n le => ⟨k n (by omega),q n (by omega)⟩⟩
+
 theorem observeAgrees (a : Program p) {x n v depth w} (h : a.execute x n = .ok v)
     (k : observe p.env a.target (a.source x) depth = .ok w) : v = w := by
   unfold observe at k
@@ -803,6 +813,7 @@ theorem directSound (a : Program p) {text fuel r} (h : direct a text fuel = .ok 
 #print axioms complete
 #print axioms agreement
 #print axioms converse
+#print axioms settles
 #print axioms observeAgrees
 #print axioms directSound
 end UK4.Agreement

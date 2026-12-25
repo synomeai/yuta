@@ -1,7 +1,7 @@
 import research.UK3.Reducible
 
--- The theorem applies to real accepted programs, and the four usual sources
--- of non-termination are refused by the audited checker.
+-- Accepted programs with nested universes, and the four usual sources
+-- of non-termination, which the audited checker refuses.
 namespace UK3.ReducibleTests
 open UK2 Expr YutaUsage
 
@@ -17,7 +17,6 @@ def selfUse (l : Nat) := app (app (idAt (l+1)) (idTy l)) (idAt l)
 #guard ((request 0).check {} (idAt 0)).isOk
 #guard ((request 7).check {} (idAt 7)).isOk
 #guard ((request 3).check {} (selfUse 3)).isOk
-#guard functional (selfUse 3)
 
 -- Type l is not a member of itself, and levels are not cumulative.
 #guard rejects (Request.check {ctx := [], expected := .univ 0} {} (.univ 0)) "type mismatch"

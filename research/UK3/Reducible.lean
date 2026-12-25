@@ -1,8 +1,8 @@
 import research.UK3.Strong
 
--- Strong normalization of the function and universe fragment of UK3, for
--- every level of the universe hierarchy at once. Types are interpreted by a
--- relation in Prop, so no Lean universe is spent per object universe.
+-- Types are interpreted as sets of strongly normalizing terms, for every
+-- level of the universe hierarchy at once. The interpretation is a relation
+-- in Prop, so no Lean universe is spent per object universe.
 namespace UK3
 open UK2 Expr
 
@@ -30,32 +30,64 @@ theorem strongCandidate : Candidate SN := ⟨id,SN.red,fun _ h => .intro _ h⟩
 def Arrow (P : Pred) (R : Expr → Pred → Prop) : Pred :=
   fun f => ∀ x, P x → ∀ Q, R x Q → Q (.app f x)
 
--- S gives the members of each universe; ok says which levels may occur.
-inductive Interp (S : Nat → Pred) (ok : Nat → Prop) : Expr → Pred → Prop where
-  | inert : inert A = true → (∀ B, ¬ Red A B) → Interp S ok A SN
-  | univ : ok k → Interp S ok (.univ k) (S k)
-  | pi (R : Expr → Pred → Prop) : Interp S ok a P → (∀ x, P x → ∃ Q, R x Q) →
-      (∀ x Q, R x Q → Interp S ok (UK2.subst [x] e) Q) →
-      Interp S ok (.pi k b a e) (Arrow P R)
-  | step : Red A B → Interp S ok B P → Interp S ok A P
+-- The type annotation of a pair is tracked, because the type of a pair
+-- elimination mentions the pair together with that annotation.
+def Both (T : Expr) (P : Pred) (R : Expr → Pred → Prop) : Pred :=
+  fun t => SN t ∧ ∀ s x y, Reds t (.pack s x y) → Join s T ∧ P x ∧ ∀ Q, R x Q → Q y
+
+-- The meaning of declared families. Universes contain only known ones, while
+-- a local context may also mention the family that is being declared.
+structure Model where
+  known : String → Prop
+  data : String → List Expr → Pred
+  index : String → List Expr → Prop
+
+structure Model.Good (M : Model) : Prop where
+  candidate : ∀ key xs, Candidate (M.data key xs)
+  stable : ∀ {key xs ys}, Join (.fam key xs) (.fam key ys) → M.data key xs = M.data key ys
+  index : ∀ {key xs ys}, M.index key xs → Pars xs ys → M.index key ys
+
+-- S gives the members of each universe; ok and kn say which levels and
+-- which families may occur.
+inductive Interp (M : Model) (S : Nat → Pred) (ok : Nat → Prop) (kn : String → Prop) :
+    Expr → Pred → Prop where
+  | inert : inert A = true → (∀ B, ¬ Red A B) → Interp M S ok kn A SN
+  | univ : ok k → Interp M S ok kn (.univ k) (S k)
+  | pi (R : Expr → Pred → Prop) : Interp M S ok kn a P → (∀ x, P x → ∃ Q, R x Q) →
+      (∀ x Q, R x Q → Interp M S ok kn (UK2.subst [x] e) Q) →
+      Interp M S ok kn (.pi k b a e) (Arrow P R)
+  | sigma (R : Expr → Pred → Prop) : Interp M S ok kn a P → (∀ x, P x → ∃ Q, R x Q) →
+      (∀ x Q, R x Q → Interp M S ok kn (UK2.subst [x] e) Q) →
+      Interp M S ok kn (.sigma b c a e) (Both (.sigma b c a e) P R)
+  | fam : kn key → M.index key xs → Interp M S ok kn (.fam key xs) (M.data key xs)
+  | step : Red A B → Interp M S ok kn B P → Interp M S ok kn A P
 
 section
-variable {S S' : Nat → Pred} {ok ok' : Nat → Prop} {A B a e : Expr} {P Q : Pred}
+variable {M N : Model} {S S' : Nat → Pred} {ok ok' : Nat → Prop} {kn kn' : String → Prop} {A B a e : Expr} {P Q : Pred}
 
-theorem Interp.mono (h : Interp S ok A P) (w : ∀ k, ok k → ok' k ∧ S k = S' k) :
-    Interp S' ok' A P := by
+theorem Interp.mono (h : Interp M S ok kn A P) (w : ∀ k, ok k → ok' k ∧ S k = S' k)
+    (z : ∀ k, kn k → kn' k ∧ M.data k = N.data k ∧ M.index k = N.index k) :
+    Interp N S' ok' kn' A P := by
   induction h with
   | inert a b => exact .inert a b
   | univ h => rw [(w _ h).2]; exact .univ (w _ h).1
   | pi R _ t _ i j => exact .pi R i t j
+  | sigma R _ t _ i j => exact .sigma R i t j
+  | fam h i => obtain ⟨a,b,c⟩ := z _ h; rw [b]; exact .fam a (c ▸ i)
   | step r _ ih => exact .step r ih
 
-theorem Interp.back (r : Reds A B) (h : Interp S ok B P) : Interp S ok A P := by
+theorem Interp.back (r : Reds A B) (h : Interp M S ok kn B P) : Interp M S ok kn A P := by
   induction r with
   | refl => exact h
   | cons a _ ih => exact .step a (ih h)
 
-theorem Interp.par (h : Interp S ok A P) (r : Par A B) : Interp S ok B P := by
+theorem Both.agree {T T' : Expr} (h : Join T T') (P : Pred) (R : Expr → Pred → Prop) :
+    Both T P R = Both T' P R := by
+  have : ∀ {T T'}, Join T T' → ∀ t, Both T P R t → Both T' P R t := fun j t h =>
+    ⟨h.1,fun s x y r => ⟨(h.2 s x y r).1.trans j,(h.2 s x y r).2⟩⟩
+  funext t; exact propext ⟨this h t,this h.symm t⟩
+
+theorem Interp.par (good : M.Good) (h : Interp M S ok kn A P) (r : Par A B) : Interp M S ok kn B P := by
   induction h generalizing B with
   | inert a b =>
     cases r.reds with
@@ -65,40 +97,48 @@ theorem Interp.par (h : Interp S ok A P) (r : Par A B) : Interp S ok B P := by
   | pi R _ t _ i j =>
     cases r with
     | pi l r => exact .pi R (i l) t (fun x Q m => j x Q m (r.inst (.same [x])))
+  | sigma R _ t _ i j =>
+    rw [Both.agree r.join]
+    cases r with
+    | sigma l r => exact .sigma R (i l) t (fun x Q m => j x Q m (r.inst (.same [x])))
+  | fam h i =>
+    rename_i key _
+    cases r with
+    | fam r => rw [good.stable (key := key) (Par.fam r).join]; exact .fam h (good.index i r)
   | step s _ ih =>
     obtain ⟨_,l,k⟩ := diamond s.par r
     exact .back k.reds (ih l)
 
-theorem Interp.star (h : Interp S ok A P) (r : Star A B) : Interp S ok B P := by
+theorem Interp.star (good : M.Good) (h : Interp M S ok kn A P) (r : Star A B) : Interp M S ok kn B P := by
   induction r with
   | refl => exact h
-  | cons a _ ih => exact ih (h.par a)
+  | cons a _ ih => exact ih (h.par good a)
 
 -- Conversion through a common reduct, with no typing premise on B.
-theorem Interp.join (h : Interp S ok A P) (r : Join A B) : Interp S ok B P := by
+theorem Interp.join (good : M.Good) (h : Interp M S ok kn A P) (r : Join A B) : Interp M S ok kn B P := by
   obtain ⟨_,l,k⟩ := r
-  exact .back k.reds (h.star l)
+  exact .back k.reds (h.star good l)
 
-theorem Interp.ofInert (h : Interp S ok A P) (i : UK3.inert A = true) (n : ∀ B, ¬ Red A B) :
+theorem Interp.ofInert (h : Interp M S ok kn A P) (i : UK3.inert A = true) (n : ∀ B, ¬ Red A B) :
     P = SN := by
   cases h with
   | inert => rfl
-  | univ | pi => simp [UK3.inert] at i
+  | univ | pi | sigma | fam => simp [UK3.inert] at i
   | step r => exact absurd r (n _)
 
-theorem Interp.ofUniv {k} (h : Interp S ok (.univ k) P) : P = S k ∧ ok k := by
+theorem Interp.ofUniv {k} (h : Interp M S ok kn (.univ k) P) : P = S k ∧ ok k := by
   cases h with
   | inert i => simp [UK3.inert] at i
   | univ h => exact ⟨rfl,h⟩
   | step r => cases r
 
-theorem Interp.ofPi {k b} (h : Interp S ok (.pi k b a e) P) : ∃ P' R, Interp S ok a P' ∧
-    (∀ x, P' x → ∃ Q, R x Q) ∧ (∀ x Q, R x Q → Interp S ok (UK2.subst [x] e) Q) ∧
+theorem Interp.ofPi {k b} (h : Interp M S ok kn (.pi k b a e) P) : ∃ P' R, Interp M S ok kn a P' ∧
+    (∀ x, P' x → ∃ Q, R x Q) ∧ (∀ x Q, R x Q → Interp M S ok kn (UK2.subst [x] e) Q) ∧
     P = Arrow P' R := by
   generalize eq : Expr.pi k b a e = A at h
   induction h generalizing a e with
   | inert i => subst eq; simp [UK3.inert] at i
-  | univ => cases eq
+  | univ | sigma | fam => cases eq
   | pi R p t q => cases eq; exact ⟨_,R,p,t,q,rfl⟩
   | step r _ ih =>
     subst eq
@@ -108,7 +148,42 @@ theorem Interp.ofPi {k b} (h : Interp S ok (.pi k b a e) P) : ∃ P' R, Interp S
       obtain ⟨P',R,p,t,q,u⟩ := ih rfl
       exact ⟨P',R,p,t,fun x Q m => .back (r.par.inst (.same [x])).reds (q x Q m),u⟩
 
-theorem Interp.unique (h : Interp S ok A P) (k : Interp S ok A Q) : P = Q := by
+theorem Interp.ofSigma {b c} (h : Interp M S ok kn (.sigma b c a e) P) : ∃ P' R, Interp M S ok kn a P' ∧
+    (∀ x, P' x → ∃ Q, R x Q) ∧ (∀ x Q, R x Q → Interp M S ok kn (UK2.subst [x] e) Q) ∧
+    P = Both (.sigma b c a e) P' R := by
+  generalize eq : Expr.sigma b c a e = A at h
+  induction h generalizing a e with
+  | inert i => subst eq; simp [UK3.inert] at i
+  | univ | pi | fam => cases eq
+  | sigma R p t q => cases eq; exact ⟨_,R,p,t,q,rfl⟩
+  | step r _ ih =>
+    subst eq
+    have j := r.par.join
+    cases r with
+    | sigmaL r =>
+      obtain ⟨P',R,p,t,q,u⟩ := ih rfl
+      exact ⟨P',R,.step r p,t,q,u.trans (Both.agree j.symm _ _)⟩
+    | sigmaR r =>
+      obtain ⟨P',R,p,t,q,u⟩ := ih rfl
+      exact ⟨P',R,p,t,fun x Q m => .back (r.par.inst (.same [x])).reds (q x Q m),
+        u.trans (Both.agree j.symm _ _)⟩
+
+theorem Interp.ofFam (good : M.Good) {key xs} (h : Interp M S ok kn (.fam key xs) P) :
+    P = M.data key xs ∧ kn key ∧ ∃ ys, Star (.fam key xs) (.fam key ys) ∧ M.index key ys := by
+  generalize eq : Expr.fam key xs = A at h
+  induction h generalizing xs with
+  | inert i => subst eq; simp [UK3.inert] at i
+  | univ | pi | sigma => cases eq
+  | fam h i => cases eq; exact ⟨rfl,h,_,.refl,i⟩
+  | step r _ ih =>
+    subst eq
+    have j := r.par
+    cases r with
+    | fam r =>
+      obtain ⟨p,k,ys,s,i⟩ := ih rfl
+      exact ⟨p.trans (good.stable j.join.symm),k,ys,.cons j s,i⟩
+
+theorem Interp.unique (good : M.Good) (h : Interp M S ok kn A P) (k : Interp M S ok kn A Q) : P = Q := by
   induction h generalizing Q with
   | inert i n => exact (k.ofInert i n).symm
   | univ => exact k.ofUniv.1.symm
@@ -126,20 +201,45 @@ theorem Interp.unique (h : Interp S ok A P) (k : Interp S ok A Q) : P = Q := by
       obtain ⟨Q',r'⟩ := t' x m
       cases j x Q r (q' x Q' r')
       exact h x m _ r'
-  | step r _ ih => exact ih (k.par r.par)
+  | fam => exact (k.ofFam good).1.symm
+  | sigma R p t _ i j =>
+    obtain ⟨P',R',p',t',q',rfl⟩ := k.ofSigma
+    cases i p'
+    funext f
+    apply propext
+    constructor
+    · refine fun h => ⟨h.1,fun s x y r => ⟨(h.2 s x y r).1,(h.2 s x y r).2.1,fun Q rq => ?_⟩⟩
+      obtain ⟨_,m,n⟩ := h.2 s x y r
+      obtain ⟨Q',r'⟩ := t x m
+      cases j x Q' r' (q' x Q rq)
+      exact n _ r'
+    · refine fun h => ⟨h.1,fun s x y r => ⟨(h.2 s x y r).1,(h.2 s x y r).2.1,fun Q rq => ?_⟩⟩
+      obtain ⟨_,m,n⟩ := h.2 s x y r
+      obtain ⟨Q',r'⟩ := t' x m
+      cases j x Q rq (q' x Q' r')
+      exact n _ r'
+  | step r _ ih => exact ih (k.par good r.par)
 
-theorem Interp.agree (h : Interp S ok A P) (k : Interp S ok B Q) (j : Join A B) : P = Q :=
-  (h.join j).unique k
+theorem Interp.agree (good : M.Good) (h : Interp M S ok kn A P) (k : Interp M S ok kn B Q) (j : Join A B) : P = Q :=
+  (h.join good j).unique good k
 
 theorem argument (t : Expr) {x y} (r : Red x y) : Par (UK2.subst [x] t) (UK2.subst [y] t) :=
   (Par.same t).inst (.cons r.par .nil)
 
-theorem Interp.candidate (h : Interp S ok A P) (c : ∀ k, ok k → Candidate (S k)) :
+theorem Interp.candidate (good : M.Good) (h : Interp M S ok kn A P) (c : ∀ k, ok k → Candidate (S k)) :
     Candidate P := by
   induction h with
   | inert => exact strongCandidate
   | univ h => exact c _ h
   | step _ _ ih => exact ih
+  | fam => exact good.candidate _ _
+  | sigma R p t q cp cq =>
+    refine ⟨fun h => h.1,fun h r => ⟨h.1.red r,fun s x y w => h.2 s x y (.cons r w)⟩,?_⟩
+    intro f i m
+    refine ⟨.intro _ fun u r => (m u r).1,fun s x y r => ?_⟩
+    cases r with
+    | refl => simp [UK3.inert] at i
+    | cons r w => exact (m _ r).2 s x y w
   | pi R p t q cp cq =>
     refine ⟨?_,?_,?_⟩
     · intro f m
@@ -159,7 +259,7 @@ theorem Interp.candidate (h : Interp S ok A P) (c : ∀ k, ok k → Candidate (S
         | appR r =>
           have hx' := cp.closed hx r
           obtain ⟨Q',rq'⟩ := t _ hx'
-          cases ((q _ _ rq).par (argument _ r)).unique (q _ _ rq')
+          cases ((q _ _ rq).par good (argument _ r)).unique good (q _ _ rq')
           exact ih _ r hx' _ rq'
 
 theorem Candidate.beta (c : Candidate Q) {k b x} (ha : SN a) (he : SN e) (hx : SN x)
@@ -180,25 +280,31 @@ theorem Candidate.beta (c : Candidate Q) {k b x} (ha : SN a) (he : SN e) (hx : S
         | appR r => exact ix _ r (c.many m (argument e r).reds)
 end
 
--- Level n contains the strongly normalizing types built from levels below n.
-def Level (n : Nat) : Pred := fun T =>
-  SN T ∧ ∃ Q, Interp (fun k X => ∃ _ : k < n, Level k X) (· < n) T Q
+-- Level n contains the strongly normalizing types built from known families
+-- and from levels below n.
+def Level (M : Model) (n : Nat) : Pred := fun T =>
+  SN T ∧ ∃ Q, Interp M (fun k X => ∃ _ : k < n, Level M k X) (· < n) M.known T Q
 termination_by n
 
-theorem below (n) {k} (h : k < n) : (fun X => ∃ _ : k < n, Level k X) = Level k := by
+theorem below (M n) {k} (h : k < n) : (fun X => ∃ _ : k < n, Level M k X) = Level M k := by
   funext X; exact propext ⟨fun ⟨_,x⟩ => x,fun x => ⟨h,x⟩⟩
 
-theorem levelIff {n T} : Level n T ↔ SN T ∧ ∃ Q, Interp Level (· < n) T Q := by
+theorem levelIff {M : Model} {n T} :
+    Level M n T ↔ SN T ∧ ∃ Q, Interp M (Level M) (· < n) M.known T Q := by
   rw [Level]
   constructor
-  · rintro ⟨s,Q,h⟩; exact ⟨s,Q,h.mono fun k l => ⟨l,below n l⟩⟩
-  · rintro ⟨s,Q,h⟩; exact ⟨s,Q,h.mono fun k l => ⟨l,(below n l).symm⟩⟩
+  · rintro ⟨s,Q,h⟩; exact ⟨s,Q,h.mono (fun k l => ⟨l,below M n l⟩) fun _ k => ⟨k,rfl,rfl⟩⟩
+  · rintro ⟨s,Q,h⟩; exact ⟨s,Q,h.mono (fun k l => ⟨l,(below M n l).symm⟩) fun _ k => ⟨k,rfl,rfl⟩⟩
 
-theorem levelCandidate (n) : Candidate (Level n) := by
+section
+variable {M : Model} (good : M.Good)
+include good
+
+theorem levelCandidate (n) : Candidate (Level M n) := by
   refine ⟨fun h => (levelIff.mp h).1,?_,?_⟩
   · intro t u h r
     obtain ⟨s,Q,i⟩ := levelIff.mp h
-    exact levelIff.mpr ⟨s.red r,Q,i.par r.par⟩
+    exact levelIff.mpr ⟨s.red r,Q,i.par good r.par⟩
   · intro t i h
     refine levelIff.mpr ⟨.intro _ fun u r => (levelIff.mp (h u r)).1,?_⟩
     by_cases e : ∃ u, Red t u
@@ -207,195 +313,18 @@ theorem levelCandidate (n) : Candidate (Level n) := by
       exact ⟨Q,.step r q⟩
     · exact ⟨SN,.inert i fun u r => e ⟨u,r⟩⟩
 
--- The interpretation used for open judgments allows every level, so no
--- common bound over infinitely many instances is ever needed.
-abbrev Means := Interp Level (fun _ => True)
+end
 
-theorem Means.candidate {A P} (h : Means A P) : Candidate P :=
-  Interp.candidate h fun k _ => levelCandidate k
+-- The interpretation used for open judgments allows every level and every
+-- family, so no common bound over infinitely many instances is needed.
+abbrev Means (M : Model) := Interp M (Level M) (fun _ => True) (fun _ => True)
 
-def Valid (s : Sub) (g : Ctx) := ∀ (i : Nat) (b : Binder), g[i]? = some b →
-  ∃ P, Means (run s (lift (i+1) b.ty)) P ∧ P (s i)
+theorem Means.candidate {M : Model} (good : M.Good) {A P} (h : Means M A P) : Candidate P :=
+  Interp.candidate good h fun k _ => levelCandidate good k
 
-def snoc (s : Sub) (x : Expr) : Sub
-  | 0 => x
-  | i+1 => s i
-
-theorem snocLift (s : Sub) (x t : Expr) : run (snoc s x) (lift 1 t) = run s t := by
-  rw [← runShift,runRun]; congr 1; funext i; simp [snoc]
-
-theorem snocUp (s : Sub) (x t : Expr) :
-    UK2.subst [x] (run (up s) t) = run (snoc s x) t := by
-  rw [← runPlug,runRun]; congr 1; funext i
-  cases i with
-  | zero => simp [up,plug,snoc]
-  | succ i =>
-    simp only [Function.comp_apply,up,snoc]
-    rw [runPlug]
-    have h := cancel [x] 0 (s i)
-    rw [lift_zero] at h
-    exact h
-
-theorem Valid.snoc {s g a b x P} (v : Valid s g) (h : Means (run s a) P) (m : P x) :
-    Valid (UK3.snoc s x) (⟨b,a⟩::g) := by
-  intro i c e
-  cases i with
-  | zero => cases e; exact ⟨P,by rw [Nat.zero_add,snocLift]; exact h,m⟩
-  | succ i =>
-    obtain ⟨Q,q,n⟩ := v i c e
-    refine ⟨Q,?_,n⟩
-    rw [show lift (i+1+1) c.ty = lift 1 (lift (i+1) c.ty) from (lift_add _ _ _).symm,snocLift]
-    exact q
-
--- Terms built from universes, variables and functions. The types met along
--- the derivation are not restricted.
-def functional : Expr → Bool
-  | .univ _ | .var _ => true
-  | .pi _ _ a t | .lam _ _ a t => functional a && functional t
-  | .app f x => functional f && functional x
-  | _ => false
-
-theorem fundamental {d g t a} (j : Judges d g t a) (f : functional t = true) :
-    ∀ s, Valid s g → ∃ P, Means (run s a) P ∧ P (run s t) := by
-  induction j using Judges.rec
-    (motive_2 := fun g seen bs xs _ => ∀ b x, seen = [] → bs = [b] → xs = [x] → functional x = true →
-      ∀ s, Valid s g → ∃ P, Means (run s b.ty) P ∧ P (run s x))
-    (motive_3 := fun _ _ _ _ _ => True) with
-  | var e => intro s v; rw [runVar]; exact v _ _ e
-  | univ =>
-    rename_i l
-    intro s _
-    simp only [runUniv]
-    exact ⟨_,.univ trivial,levelIff.mpr ⟨.intro _ fun _ r => (nomatch r),_,.univ (Nat.lt_succ_self l)⟩⟩
-  | pi _ _ l r =>
-    rename_i i _ u j _ _ _
-    simp only [functional,Bool.and_eq_true] at f
-    intro s v
-    simp only [runUniv,runPi]
-    obtain ⟨_,p,m⟩ := l f.1 s v
-    rw [runUniv] at p
-    cases p.ofUniv.1
-    obtain ⟨sa,P,hp⟩ := levelIff.mp m
-    have hP : Means _ P := hp.mono fun _ _ => ⟨trivial,rfl⟩
-    have body : ∀ x, P x → Level j (UK2.subst [x] (run (up s) u)) := by
-      intro x hx
-      obtain ⟨_,q,m⟩ := r f.2 (snoc s x) (v.snoc hP hx)
-      rw [runUniv] at q
-      cases q.ofUniv.1
-      rw [snocUp]; exact m
-    refine ⟨_,.univ trivial,levelIff.mpr ⟨?_,?_⟩⟩
-    · have se := (levelIff.mp (body _ (hP.candidate.var 0))).1.reflect _
-        (fun r => by rw [← runPlug]; exact r.run _)
-      clear body m hp hP
-      generalize run s _ = a at sa
-      generalize run (up s) _ = e at se
-      induction sa generalizing e with
-      | intro a ha ia =>
-        induction se with
-        | intro e he ie =>
-          refine .intro _ fun u r => ?_
-          cases r with
-          | piL r => exact ia _ r _ (.intro _ he)
-          | piR r => exact ie _ r
-    · refine ⟨_,.pi (fun x Q => P x ∧ Interp Level (· < max i j) (UK2.subst [x] (run (up s) u)) Q)
-        (hp.mono fun _ h => ⟨by omega,rfl⟩) ?_ fun _ _ h => h.2⟩
-      intro x hx
-      obtain ⟨_,Q,q⟩ := levelIff.mp (body x hx)
-      exact ⟨Q,hx,q.mono fun _ h => ⟨by omega,rfl⟩⟩
-  | lam _ _ l r =>
-    rename_i e u _ _ _
-    simp only [functional,Bool.and_eq_true] at f
-    intro s v
-    simp only [runPi,runLam]
-    obtain ⟨_,p,m⟩ := l f.1 s v
-    rw [runUniv] at p
-    cases p.ofUniv.1
-    obtain ⟨sa,P,hp⟩ := levelIff.mp m
-    have hP : Means _ P := hp.mono fun _ _ => ⟨trivial,rfl⟩
-    have body : ∀ x, P x → ∃ Q, Means (UK2.subst [x] (run (up s) u)) Q ∧
-        Q (UK2.subst [x] (run (up s) e)) := by
-      intro x hx
-      obtain ⟨Q,q,m⟩ := r f.2 (snoc s x) (v.snoc hP hx)
-      rw [snocUp,snocUp]; exact ⟨Q,q,m⟩
-    refine ⟨_,.pi (fun x Q => P x ∧ Means (UK2.subst [x] (run (up s) u)) Q) hP
-      (fun x hx => (body x hx).imp fun _ h => ⟨hx,h.1⟩) fun _ _ h => h.2,?_⟩
-    rintro x hx Q ⟨_,q⟩
-    obtain ⟨Q',q',n⟩ := body x hx
-    cases q.unique q'
-    obtain ⟨_,q₀,n₀⟩ := body _ (hP.candidate.var 0)
-    have se := (q₀.candidate.strong n₀).reflect _ (fun r => by rw [← runPlug]; exact r.run _)
-    exact q.candidate.beta sa se (hP.candidate.strong hx) n
-  | app _ w _ l r =>
-    simp only [functional,Bool.and_eq_true] at f
-    intro s v
-    obtain ⟨P,p,m⟩ := l f.1 s v
-    obtain ⟨X,x,n⟩ := r _ _ rfl rfl rfl f.2 s v
-    have p' := p.join (w.meaning.runBoth s)
-    rw [runPi] at p'
-    obtain ⟨P',R,a,t,q,rfl⟩ := p'.ofPi
-    cases a.unique x
-    obtain ⟨Q,hQ⟩ := t _ n
-    refine ⟨Q,?_,by rw [runApp]; exact m _ n _ hQ⟩
-    rw [runSub]
-    exact q _ _ hQ
-  | conv _ c ih =>
-    intro s v
-    obtain ⟨P,p,m⟩ := ih f s v
-    exact ⟨P,p.join (c.meaning.runBoth s),m⟩
-  | global | sigma | pack | split | fam | intro | elim => simp [functional] at f
-  | nil => rename_i e _ _ _ _; cases e
-  | cons _ _ i _ =>
-    rename_i e₁ e₂ e₃ f s v
-    subst e₁; cases e₂; cases e₃
-    simpa using i f s v
-  | empty | branch => trivial
-
--- Every type in the context is itself typed over the older entries.
-inductive Formed (d : Env) : Ctx → Prop where
-  | nil : Formed d []
-  | cons : Formed d g → functional a = true → Judges d g a (.univ l) → Formed d (⟨b,a⟩::g)
-
-theorem runIdentity (t : Expr) : run (fun i => .var i) t = t := by
-  have h := congrFun (runShift 0) t
-  simpa [lift_zero] using h
-
-theorem Formed.valid {d g} (h : Formed d g) : ∀ k, Valid (fun i => .var (i+k)) g := by
-  induction h with
-  | nil => intro _ i _ e; simp at e
-  | @cons _ _ _ b _ f j ih =>
-    intro k
-    have v := ih (k+1)
-    obtain ⟨_,p,m⟩ := fundamental j f _ v
-    rw [runUniv] at p
-    cases p.ofUniv.1
-    obtain ⟨_,P,q⟩ := levelIff.mp m
-    have q' : Means _ P := q.mono fun _ _ => ⟨trivial,rfl⟩
-    have e := v.snoc (b := b) q' (q'.candidate.var k)
-    have eq : snoc (fun i => .var (i+(k+1))) (.var k) = fun i => .var (i+k) := by
-      funext i
-      cases i with
-      | zero => simp [snoc]
-      | succ i => simp only [snoc]; congr 1; omega
-    rw [eq] at e
-    exact e
-
-theorem strongNormalization {d g t a} (w : Formed d g) (j : Judges d g t a)
-    (f : functional t = true) : SN t := by
-  obtain ⟨P,p,m⟩ := fundamental j f _ (w.valid 0)
-  have h := p.candidate.strong m
-  rwa [show (fun i => Expr.var (i+0)) = fun i => .var i from rfl,runIdentity] at h
-
-theorem normalizes {d g t a} (w : Formed d g) (j : Judges d g t a) (f : functional t = true) :
-    ∃ b u, ∀ n ≥ b, norm n t = .ok u := by
-  obtain ⟨b,u,h⟩ := (strongNormalization w j f).halts
-  exact ⟨b,u,fun _ le => normMonotone h le⟩
-
--- Stated for the actual checker, on closed requests.
-theorem checkedNormalizes {d : Env} {q : Request} {t : Expr} (closed : q.ctx = [])
-    (ok : q.check d t = .ok ()) (f : functional t = true) :
-    ∃ b u, ∀ n ≥ b, norm n t = .ok u :=
-  normalizes (closed ▸ .nil) (checkedType ok) f
-
-#print axioms strongNormalization
-#print axioms checkedNormalizes
+theorem Level.means {M : Model} {n T} (h : Level M n T) : SN T ∧ ∃ P, Means M T P ∧
+    ∀ m, n ≤ m → Interp M (Level M) (· < m) M.known T P := by
+  obtain ⟨s,P,p⟩ := levelIff.mp h
+  exact ⟨s,P,p.mono (fun _ _ => ⟨trivial,rfl⟩) (fun _ _ => ⟨trivial,rfl,rfl⟩),
+    fun m le => p.mono (fun k (l : k < n) => ⟨Nat.lt_of_lt_of_le l le,rfl⟩) (fun _ k => ⟨k,rfl,rfl⟩)⟩
 end UK3

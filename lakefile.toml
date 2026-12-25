@@ -478,7 +478,7 @@ roots = ["research.UK25.Ownership", "research.UK25.Tests"]
 
 [[lean_lib]]
 name = "UK3Review"
-roots = ["research.UK3.Typed", "research.UK3.TotalArms", "research.UK3.TotalPrograms", "research.UK3.Certificate", "research.UK3.Canonical", "research.UK3.CanonicalTests", "research.UK3.Strong", "research.UK3.Reducible", "research.UK3.ReducibleTests", "research.UK3.Tests"]
+roots = ["research.UK3.Typed", "research.UK3.TotalArms", "research.UK3.TotalPrograms", "research.UK3.Certificate", "research.UK3.Canonical", "research.UK3.CanonicalTests", "research.UK3.Strong", "research.UK3.Reducible", "research.UK3.ReducibleTests", "research.UK3.Families", "research.UK3.Elimination", "research.UK3.Fundamental", "research.UK3.Registered", "research.UK3.Normalization", "research.UK3.NormalizationTests", "research.UK3.Tests"]
 
 [[lean_lib]]
 name = "UK35Review"
