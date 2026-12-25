@@ -1,0 +1,5 @@
+Proof Direct : Spec.Lending for Impl.Slots {
+  prove(history,inductionEq);
+  prove(untilReturned,derive(retain(p,p1,retain(m,m1,retain(w,w1,retain(n,n1,
+    transport(history(LendNovel(after(LendNovel(p1,m1),w1),n1)),refused(p1,m1,w1,n1))))))));
+}

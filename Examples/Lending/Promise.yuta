@@ -1,0 +1,31 @@
+Library Promise {
+  data(Meanwhile,Soon,ThenLendNovel(Meanwhile,Member),ThenLendAtlas(Meanwhile,Member),ThenReturnAtlas(Meanwhile));
+  define(after,args(p(Script),w(Meanwhile)),Script,
+    matchOn(w,arm(Soon,p),
+      arm(ThenLendNovel(v,k),LendNovel(after(p,v),k)),
+      arm(ThenLendAtlas(v,k),LendAtlas(after(p,v),k)),
+      arm(ThenReturnAtlas(v),ReturnAtlas(after(p,v)))));
+  lemma(form,args(r(Report)),
+    existsOf(x,Slot,existsOf(y,Slot,existsOf(h,Log,same(r,Closing(x,y,h))))),
+    derive(splitOn(r,arm(Closing(x,y,h),give(x,give(y,give(h,convert)))))));
+  lemma(taken,args(reuseArg(p,Script),reuseArg(m,Member),w(Meanwhile)),
+    existsOf(k,Member,existsOf(y,Slot,existsOf(h,Log,
+      same(desk(after(LendNovel(p,m),w)),Closing(Held(k),y,h))))),
+    derive(inductionOn(w,
+      arm(Soon,unpack(form(desk(p)),x,r1,unpack(r1,y,r2,unpack(r2,h,e,transport(e,splitOn(x,
+        arm(Free,give(m,give(y,give(Lent(h),convert)))),
+        arm(Held(k),give(k,give(y,give(Busy(h,m),convert)))))))))),
+      arm(ThenLendNovel(v,ih,n),unpack(ih,k,r1,unpack(r1,y,r2,unpack(r2,h,e,transport(e,
+        give(k,give(y,give(Busy(h,n),convert)))))))),
+      arm(ThenLendAtlas(v,ih,n),unpack(ih,k,r1,unpack(r1,y,r2,unpack(r2,h,e,transport(e,splitOn(y,
+        arm(Free,give(k,give(Held(n),give(Lent(h),convert)))),
+        arm(Held(j),give(k,give(Held(j),give(Busy(h,n),convert)))))))))),
+      arm(ThenReturnAtlas(v,ih),unpack(ih,k,r1,unpack(r1,y,r2,unpack(r2,h,e,transport(e,splitOn(y,
+        arm(Free,give(k,give(Free,give(Missing(h),convert)))),
+        arm(Held(j),give(k,give(Free,give(Back(h,j),convert)))))))))))));
+  lemma(refused,args(reuseArg(p,Script),reuseArg(m,Member),reuseArg(w,Meanwhile),n(Member)),
+    existsOf(k,Member,existsOf(y,Slot,existsOf(h,Log,
+      same(desk(LendNovel(after(LendNovel(p,m),w),n)),Closing(Held(k),y,Busy(h,n)))))),
+    derive(unpack(taken(p,m,w),k,r1,unpack(r1,y,r2,unpack(r2,h,e,transport(e,
+      give(k,give(y,give(h,eachCase(n,convert))))))))));
+}

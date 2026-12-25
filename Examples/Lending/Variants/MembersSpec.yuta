@@ -1,0 +1,41 @@
+Spec Lending {
+  model;
+  specialize(Member);
+  operation(run,Script(Member),Report);
+  shape(Member,Visitor,After(Member));
+  shape(Slot,Free,Held(Member));
+  shape(Script,Open,LendNovel(Script(T),T),LendAtlas(Script(T),T),
+    ReturnNovel(Script(T)),ReturnAtlas(Script(T)));
+  shape(Log,Nil,Lent(Log(T)),Busy(Log(T),T),Back(Log(T),T),Missing(Log(T)));
+  shape(Report,Closing(Slot,Slot,Log(Member)));
+
+  define(lendNovel,args(r(Report),m(Member)),Report,
+    matchOn(r,arm(Closing(x,y,h),matchOn(x,
+      arm(Free,Closing(Held(m),y,Lent(h))),
+      arm(Held(k),Closing(Held(k),y,Busy(h,m)))))));
+  define(lendAtlas,args(r(Report),m(Member)),Report,
+    matchOn(r,arm(Closing(x,y,h),matchOn(y,
+      arm(Free,Closing(x,Held(m),Lent(h))),
+      arm(Held(k),Closing(x,Held(k),Busy(h,m)))))));
+  define(returnNovel,args(r(Report)),Report,
+    matchOn(r,arm(Closing(x,y,h),matchOn(x,
+      arm(Free,Closing(Free,y,Missing(h))),
+      arm(Held(k),Closing(Free,y,Back(h,k)))))));
+  define(returnAtlas,args(r(Report)),Report,
+    matchOn(r,arm(Closing(x,y,h),matchOn(y,
+      arm(Free,Closing(x,Free,Missing(h))),
+      arm(Held(k),Closing(x,Free,Back(h,k)))))));
+  define(desk,args(p(Script)),Report,
+    matchOn(p,arm(Open,Closing(Free,Free,Nil)),
+      arm(LendNovel(q,m),lendNovel(desk(q),m)),
+      arm(LendAtlas(q,m),lendAtlas(desk(q),m)),
+      arm(ReturnNovel(q),returnNovel(desk(q))),
+      arm(ReturnAtlas(q),returnAtlas(desk(q)))));
+
+  law(history,run,args(p(Script)),same(run(p),desk(p)));
+
+  use(Promise);
+  law(untilReturned,run,args(p(Script),m(Member),w(Meanwhile),n(Member)),
+    existsOf(k,Member,existsOf(y,Slot,existsOf(h,Log,
+      same(run(LendNovel(after(LendNovel(p,m),w),n)),Closing(Held(k),y,Busy(h,n)))))));
+}

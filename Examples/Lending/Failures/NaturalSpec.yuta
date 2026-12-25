@@ -1,0 +1,33 @@
+Spec Lending {
+  model;
+  operation(run,Script,Report);
+  shape(Member,Ann,Bob,Cy);
+  shape(Book,Novel,Atlas);
+  shape(Slot,Free,Held(Member));
+  shape(Script,Open,Lend(Script,Book,Member),Return(Script,Book));
+  shape(Log,Nil,Lent(Log),Busy(Log,Member),Back(Log,Member),Missing(Log));
+  shape(Report,Closing(Slot,Slot,Log));
+
+  define(lend,args(r(Report),b(Book),m(Member)),Report,
+    matchOn(r,arm(Closing(x,y,h),matchOn(b,
+      arm(Novel,matchOn(x,
+        arm(Free,Closing(Held(m),y,Lent(h))),
+        arm(Held(k),Closing(Held(k),y,Busy(h,m))))),
+      arm(Atlas,matchOn(y,
+        arm(Free,Closing(x,Held(m),Lent(h))),
+        arm(Held(k),Closing(x,Held(k),Busy(h,m)))))))));
+  define(giveBack,args(r(Report),b(Book)),Report,
+    matchOn(r,arm(Closing(x,y,h),matchOn(b,
+      arm(Novel,matchOn(x,
+        arm(Free,Closing(Free,y,Missing(h))),
+        arm(Held(k),Closing(Free,y,Back(h,k))))),
+      arm(Atlas,matchOn(y,
+        arm(Free,Closing(x,Free,Missing(h))),
+        arm(Held(k),Closing(x,Free,Back(h,k)))))))));
+  define(desk,args(p(Script)),Report,
+    matchOn(p,arm(Open,Closing(Free,Free,Nil)),
+      arm(Lend(q,b,m),lend(desk(q),b,m)),
+      arm(Return(q,b),giveBack(desk(q),b))));
+
+  law(history,run,args(p(Script)),same(run(p),desk(p)));
+}

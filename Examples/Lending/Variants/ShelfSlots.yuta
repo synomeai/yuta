@@ -1,0 +1,51 @@
+Spec Shelf {
+  inductive Member { Ann; Bob; Cy; }
+  inductive Slot { Free; Held(Member); }
+  inductive Row(T) { Edge; FreeThen(Row(T)); HeldThen(Row(T),T); }
+  inductive Script(T) { Open; Next(Script(T)); Prev(Script(T)); Lend(Script(T),T); Return(Script(T)); }
+  inductive Log(T) { Nil; Lent(Log(T)); Busy(Log(T),T); Back(Log(T),T); Missing(Log(T)); }
+  inductive Report { At(Row(Member),Slot,Row(Member),Log(Member)); }
+  inductive Ask { Asked(Report,Member); }
+  inductive Push { Put(Row(Member),Slot); }
+  fn reuse run(linear xs: Script(Member)): Report;
+}
+Impl Zipper : Spec.Shelf {
+  fn run(xs) {
+    fold xs {
+      Open => At(Edge,Free,Edge,Nil);
+      Next(r) => right(r);
+      Prev(r) => left(r);
+      Lend(r,m) => borrow(Asked(r,m));
+      Return(r) => restore(r);
+    }
+  }
+  fn reuse push(linear a: Push): Row(Member) {
+    case a { Put(r,Free) => FreeThen(r); Put(r,Held(m)) => HeldThen(r,m); }
+  }
+  fn reuse right(linear r: Report): Report {
+    case r {
+      At(l,x,Edge,h) => At(push(Put(l,x)),Free,Edge,h);
+      At(l,x,FreeThen(t),h) => At(push(Put(l,x)),Free,t,h);
+      At(l,x,HeldThen(t,k),h) => At(push(Put(l,x)),Held(k),t,h);
+    }
+  }
+  fn reuse left(linear r: Report): Report {
+    case r {
+      At(Edge,x,s,h) => At(Edge,x,s,h);
+      At(FreeThen(t),x,s,h) => At(t,Free,push(Put(s,x)),h);
+      At(HeldThen(t,k),x,s,h) => At(t,Held(k),push(Put(s,x)),h);
+    }
+  }
+  fn reuse borrow(linear a: Ask): Report {
+    case a {
+      Asked(At(l,Free,s,h),m) => At(l,Held(m),s,Lent(h));
+      Asked(At(l,Held(k),s,h),m) => At(l,Held(k),s,Busy(h,m));
+    }
+  }
+  fn reuse restore(linear r: Report): Report {
+    case r {
+      At(l,Free,s,h) => At(l,Free,s,Missing(h));
+      At(l,Held(k),s,h) => At(l,Free,s,Back(h,k));
+    }
+  }
+}
