@@ -1,40 +1,10 @@
-import YutaLang.Rows
+import YutaLang.Source
 
 /- Replay closed first-order calls on open constructor inputs. The only
-   runtime bindings used here are those supplied by interpretProject. -/
+   runtime bindings used here are those supplied by Elaborated.interpret. -/
 namespace YutaLang.Equation
 open Rows
 abbrev Result := Except String
-
--- Recover the first-order spine from the accepted kernel term, not Node
--- text. Only constructors have an initial index application in this grammar.
-inductive Spine where
-  | field (i : Nat)
-  | ctor (name : String) (fields : List Spine)
-  | call (name : String) (arg : Spine)
-  deriving Inhabited
-
-def decode (c : Construction) (r : CheckedRhs) (size : Nat) : Result Spine := do
-  unless r.n == size + c.slots.length do throw "frame mismatch"
-  go (spineSize r.term + 1) r.term []
-where
-  spineSize : YutaCore.Term r.n → Nat
-    | .app f x => 1 + spineSize f + spineSize x
-    | _ => 1
-  go : Nat → YutaCore.Term r.n → List (YutaCore.Term r.n) → Result Spine
-    | 0,_,_ => throw "spine depth"
-    | n+1,.app f x,xs => go n f (x::xs)
-    | n+1,.var i,xs => do
-      if i.val < size then
-        unless xs.isEmpty do throw "applied field"
-        return .field i.val
-      let some name := c.slots[i.val-size]? | throw "unknown slot"
-      if c.dependencies.contains name then
-        let [x] := xs | throw "call arity"
-        return .call name (← go n x [])
-      let _::args := xs | throw "missing constructor index"
-      return .ctor name (← args.mapM fun x => go n x [])
-    | _,_,_ => throw "outside the first-order grammar"
 
 -- Report the first demanded unknown. The caller must prove every alternative
 -- with the same substitution on input and output. Errors retain spent fuel.
@@ -218,7 +188,7 @@ private theorem elimLift {env : Env} (k : Key)
 
 private def replay (c : Construction) (env : Env) : BodyTerm → Result (CheckedBranch env)
   | .result whole r => do
-    let f ← compileExpr env (← decode c r (r.n-c.slots.length))
+    let f ← compileExpr env r.spine
     return ⟨fun _ original todo bound => do
       unless todo.isEmpty do throw (.failed "unused fields")
       return (← f.val (if whole then [original] else bound),whole), by
@@ -250,7 +220,7 @@ abbrev CheckedOp (env : Env) := {op : Op // Ready env → Stable op}
 
 def checkedDerive (c : Construction) (deps : Env) : Result (CheckedOp deps) := do
   if let .bindField (.result false r) := c.body then
-    if let .call name (.field 0) ← decode c r 1 then
+    if let .call name (.field 0) := r.spine then
       match h : deps.lookup name with
       | none => throw "missing forwarding target"
       | some target => return ⟨forward target,fun ready s x =>
@@ -266,7 +236,7 @@ open YutaRun.Direct
 
 def checkedClause (c : Construction) (deps : Env) (tag : Nat) : Result (CheckedOp deps) := do
   let .elim k routes arms := c.body | throw "expected a fold"
-  unless k == c.stage.dom do throw "fold domain mismatch"
+  unless k == c.dom do throw "fold domain mismatch"
   if h : tag < k.root.decl.shape.rows.length then
     let j := (⟨tag,h⟩ : Tag k.root.decl)
     let down := (row k.root.decl j).map (· == .child)

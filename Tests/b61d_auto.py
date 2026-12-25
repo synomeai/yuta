@@ -66,7 +66,7 @@ def suite(d):
         ok = all(values[j:j+2].count("src") < 2 for j in (0,2))
         result = test(s,i,"rechecked" if ok else "invalid")
         if not ok:
-            assert "budget" in result
+            assert "must be used once" in result
         for a,b in product(("whole","fields"),repeat=2):
             p = read("B42/Proof").replace("whole A",a+" A").replace("fields B",b+" B")
             match = ok and a+" A;" in result["proof"] and b+" B;" in result["proof"]

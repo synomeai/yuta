@@ -159,7 +159,7 @@ def opaqueCall (name : String) : Equation.Op := fun x => pure (call ("#" ++ name
 def scriptCheck (cs : List Construction) : E Unit := do
   let some c := cs.find? (·.name == "eval") | throw "eval"
   let tags := ["Begin","Grow","Put","Get"]
-  unless c.stage.dom.root.ctors == tags do throw "script cases"
+  unless c.dom.root.ctors == tags do throw "script cases"
   let ops ← buildOps cs (["init","push","pop","eval"].map fun f => (f,opaqueCall f))
   let branch := fun (i : Nat) (args : List Node) => do
     let op ← Equation.foldClause c ops i
@@ -201,7 +201,7 @@ def verifyRing (src publicSpec layout : String) : E Nat := do
   let signature := fun (t : Signature) => (t.fn,t.input,t.output)
   unless f.exports == ["init","run"] && f.types.map dataShape == types.map dataShape &&
       f.allSigs.map signature == sigs.map signature do throw "unexpected interface"
-  let (_,cs) ← inspectProject 256 f
+  let cs := (← elaborate 256 f).constructions
   discard <| Induction.cached
     "Spec Circular { law init : Capacity => State equals Ring(Z,k,Z,S(k),Empty,Empty,Nil) where k : Count { One => Z; More(x) => S(x); } }" src none
   discard <| Induction.cached

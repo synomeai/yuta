@@ -1,8 +1,13 @@
 import Std.Internal.Parsec.String
-import YutaCore.Syntax
+import YutaUsage.Mode
 
 namespace YutaLang
-open YutaCore YutaUsage Std.Internal.Parsec Std.Internal.Parsec.String
+open YutaUsage Std.Internal.Parsec Std.Internal.Parsec.String
+
+abbrev E := Except String
+
+def unique (label : String) (xs : List String) : E Unit := do
+  unless xs.Nodup do throw s!"duplicate {label}"
 
 inductive Expr where
   | ref (name : String)
@@ -19,6 +24,9 @@ structure Param where
   mode : Mode
   name : String
   ty : Expr
+
+def bindParams (lam : Bool) (ps : List Param) (t : Expr) : Expr :=
+  ps.foldr (fun p r => .bind lam p.calls p.mode p.name p.ty r) t
 
 structure Field where
   name : String

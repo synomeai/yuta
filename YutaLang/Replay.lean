@@ -1,10 +1,12 @@
-import research.UK35.Bridge
+import research.UK4.Driver
 import YutaLang.Laws
 
 /-! Composition certificates for finite homogeneous rows. The receiver
 checks the components and the linked program, without running search. -/
 namespace YutaLang.Replay
-open Rows Std.Internal.Parsec Std.Internal.Parsec.String
+open Rows
+open UK35.Bridge (Project)
+open Std.Internal.Parsec Std.Internal.Parsec.String
 
 inductive Claim where
   | le (a b : Nat)
@@ -84,32 +86,37 @@ structure Rule where
 
 structure Task where
   target : Target
-  lib : File
   project : Project
   dom : Domain
   rules : List Rule
 
-def readLibrary (dir : System.FilePath) : IO (E (File × Project)) := do
+def Task.lib (t : Task) := t.project.source.file
+
+def readLibrary (dir : System.FilePath) : IO (E Project) := do
   let spec ← IO.FS.readFile (dir / "Spec.yuta")
   let impl ← IO.FS.readFile (dir / "Impl.yuta")
   let proof ← IO.FS.readFile (dir / "Proof.yuta")
-  return UK35.Bridge.checkSourceWith spec impl (some proof)
-    (fun f p => pure (f,p.product)) (fun _ _ _ => throw "unresolved explicit proof")
+  return UK35.Bridge.verify spec impl (some proof)
+
+def run (p : Project) (name input : String) : E String := do
+  (← UK4.prepare p name).invoke input
 
 def transition (d : Domain) (p : Project) (name : String) : E Rule := do
+  let op ← UK4.prepare p name
   let mut table := #[]
   let mut ok := true
   for i in [:d.texts.size] do
-    let output ← invoke 256 65536 p name d.texts[i]!
+    let output ← op.invoke d.texts[i]!
     let j := d.texts.idxOf output
     if j >= d.values.size then throw "result outside finite domain"
     table := table.push j
     if d.values[i]!.mergeSort != d.values[j]!.mergeSort then ok := false
   return ⟨name,table,ok⟩
 
-def prepare (src : String) (library : E (File × Project)) : E Task := do
+def prepare (src : String) (library : E Project) : E Task := do
   let t ← (ws *> targetP <* eof).run src
-  let (lib,p) ← library
+  let p ← library
+  let lib := p.source.file
   unless t.source == lib.spec do throw "wrong component library"
   if t.laws.isEmpty then throw "missing obligations"
   unique "law" (t.laws.map Prod.fst)
@@ -121,7 +128,7 @@ def prepare (src : String) (library : E (File × Project)) : E Task := do
   let applicable := lib.signatures.filter fun s =>
     s.input == t.sig.input && s.output == t.sig.output
   let rules ← applicable.mapM fun s => transition dom p s.fn
-  return ⟨t,lib,p,dom,rules⟩
+  return ⟨t,p,dom,rules⟩
 
 def Task.conserve (t : Task) := t.target.laws.any (·.2 == .permutation)
 
@@ -163,8 +170,8 @@ def proofP (t : Target) (provider : String) : Parser (List (String × Nat)) := d
 -- trace, defines a finite subset of legal results. Check membership of
 -- the actual linked UK2 application, with a witness selected by the trace.
 private def certify (t : Task) (steps : List (String × Nat)) (trace : List Nat) : E Unit := do
-  let p ← UK35.Bridge.compile t.lib
-  let k ← key t.lib.spec p.product.families t.target.sig.input
+  let p := t.project
+  let k ← key t.lib.spec p.source.families t.target.sig.input
   let a := UK2.Bridge.ty k
   let values ← t.dom.texts.toList.mapM fun s => do
     UK35.Pipeline.encode [] 256 k (← (ws *> nodeP <* eof).run s)
@@ -205,7 +212,7 @@ def verify (t : Task) (impl proof : String) : E Project := do
     trace := trace.map fun i => r.table[i]!
     unless trace.eraseDups.length == count do throw "wrong image size"
   unless term == expr do throw "derivation and implementation disagree"
-  let linked ← t.project.attach t.lib.spec s.sig arg (← Rows.calls arg expr)
+  let linked ← t.project.link s.sig arg (← Rows.calls arg expr)
   let actual ← transition t.dom linked fn
   unless actual.table.toList == trace do throw "composition disagrees with execution"
   if t.conserve && !actual.preserves then throw "permutation failed"

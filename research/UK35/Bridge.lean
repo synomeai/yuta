@@ -4,7 +4,7 @@ import research.UK35.Batch
 
 namespace UK35.Bridge
 open UK2 UK3
-open YutaLang.Rows (Key Construction File)
+open YutaLang.Rows (Key Construction File Elaborated)
 open UK2.Bridge (ty signature translate)
 
 structure Call (d : Env) where
@@ -37,8 +37,8 @@ deriving instance DecidableEq for Source, Entry
 private def witness (d : Env) (c : Construction) : E (Definition d) := do
   let some entry := d.globals.find? (·.name == c.name) | throw "missing operation"
   let .definition t := entry.source | throw "missing body"
-  let a := c.stage.dom
-  let b := c.stage.cod
+  let a := c.dom
+  let b := c.cod
   if h : d.globals.find? (·.name == c.name) =
       some ⟨c.name,⟨.pass .reuse,signature a b⟩,.definition t⟩ then
     return ⟨c.name,a,b,t,← UK35.inspect d [] ⟨signature a b,t⟩,h⟩
@@ -47,7 +47,7 @@ private def witness (d : Env) (c : Construction) : E (Definition d) := do
 structure Project where
   spec : String
   impl : String
-  product : YutaLang.Rows.Project
+  source : Elaborated
   env : Env
   keys : List Key
   layouts : (i : Fin keys.length) → Layout env keys (keys.get i)
@@ -74,13 +74,14 @@ private def deriveView (c : Construction) (deps : List (String × List Construct
   unless deps.map Prod.fst == c.dependencies do throw "dependency order"
   return merge (deps.flatMap Prod.snd) ++ [c]
 
-private def assemble (f : File) (p : YutaLang.Rows.Project)
-    (cs : List Construction) : E Project := do
+private def assemble (p : Elaborated) (cs : List Construction) : E Project := do
+  let f := p.file
   let (t,_) ← translate cs
   let ops ← cs.mapM (witness t.env)
-  let exports ← p.library.mapM fun (name,s) => do
+  let exports ← f.exports.reverse.mapM fun name => do
     let some op := ops.find? (·.name == name) | throw "missing export"
-    unless op.input == s.dom && op.output == s.cod do throw "export key mismatch"
+    let c ← p.operation name
+    unless op.input == c.dom && op.output == c.cod do throw "export key mismatch"
     return op
   let layouts ← YutaRun.Direct.Elim.collect (n := t.keys.length)
     (B := fun i => Layout t.env t.keys (t.keys.get i))
@@ -90,13 +91,42 @@ private def assemble (f : File) (p : YutaLang.Rows.Project)
 -- Preserve the exact dependency order used to build the executable.
 -- Model replay must not run a second resolver or include unselected helpers.
 def compileWithTrace (f : File) : E (Project × List Construction) := do
-  let (p,views) ← YutaLang.Rows.interpretProject 256 f deriveView
-  let cs := merge (views.flatMap Prod.snd)
-  return (← assemble f p cs,cs)
+  let p ← YutaLang.Rows.elaborate 256 f
+  let cs := merge ((← p.interpret deriveView).flatMap Prod.snd)
+  return (← assemble p cs,cs)
 
 -- This entry point is for source-only checking without a law contract.
 def compile (f : File) : E Project := do
   return (← compileWithTrace f).1
+
+private partial def renameCall (old new : String) : YutaLang.Rows.Node → YutaLang.Rows.Node
+  | .call n xs => .call (if n == old then new else n) (xs.map (renameCall old new))
+
+-- A private helper has no name outside its source. `#` cannot be written in
+-- a source, and elaboration has already refused binders that shadow helpers.
+private def hide (f : File) (name : String) : File :=
+  let new := "#" ++ name
+  let go := renameCall name new
+  {f with
+    internalSigs := f.internalSigs.map fun s => if s.fn == name then {s with fn := new} else s
+    definitions := f.definitions.map fun d => {d with
+      fn := if d.fn == name then new else d.fn
+      body := match d.body with
+        | .calls t => .calls (go t)
+        | .branches k arms => .branches k (arms.map fun a => {a with body := go a.body})}}
+
+-- Add a client which composes public operations. The whole source is compiled
+-- again, so the client and its providers share one checked environment.
+def Project.link (p : Project) (s : YutaLang.Rows.Signature) (arg : String)
+    (chain : List String) : E Project := do
+  let f := p.source.file
+  YutaLang.unique "client declaration" (["_",s.fn,arg] ++ f.exports ++
+    p.source.families.flatMap YutaLang.Rows.Family.names)
+  for name in chain do discard <| p.source.operation name
+  let f := if f.internalSigs.any (·.fn == s.fn) then hide f s.fn else f
+  let f := if f.internalSigs.any (·.fn == arg) then hide f arg else f
+  let body := chain.foldl (fun t n => YutaLang.Rows.Node.call n [t]) (.call arg [])
+  compile {f with signatures := s::f.signatures, definitions := ⟨s.fn,arg,.calls body⟩::f.definitions}
 
 end UK35.Bridge
 
@@ -151,11 +181,11 @@ def compareLaw (d : Env) (g : Ctx) (a t u : Expr) :
         (Expr.eqb_iff v u).mp eq ▸ r⟩
     return none
 
-private def validate (d : Env) (p : YutaLang.Rows.Project) (names : List String) :
+private def validate (d : Env) (p : Elaborated) (names : List String) :
     Nat → Goal → UK2.E (Bool × Nat)
   | 0,_ => throw "unresolved: kernel case budget"
   | fuel+1,goal => do
-    let op ← lookup p.library goal.fn
+    let op ← p.operation goal.fn
     let vs ← variables names op.dom goal.input
     unless vs.map Prod.fst == goal.vars do throw "variable ordering"
     let g : Ctx := vs.map fun x => ⟨lin,UK2.Bridge.ty x.2⟩
@@ -174,7 +204,7 @@ private def validate (d : Env) (p : YutaLang.Rows.Project) (names : List String)
 termination_by n _ => n
 decreasing_by exact Nat.lt_succ_of_le (Nat.min_le_left _ _)
 
-def mismatches (d : Env) (project : YutaLang.Rows.Project) (spec : Contract) :
+def mismatches (d : Env) (project : Elaborated) (spec : Contract) :
     UK2.E (List String) := do
   let names := project.families.flatMap Family.names ++ spec.sigs.map (·.fn)
   let mut failed := []
@@ -192,18 +222,18 @@ inductive Outcome where
   | pending (spec impl : String) (goals : List YutaLang.Laws.Requirement)
 
 def checkSourceWith (spec impl : String) (proof : Option String)
-    (verified : YutaLang.Rows.File → Project → E α)
+    (verified : Project → E α)
     (pending : String → String → List YutaLang.Laws.Requirement → E α) : E α := do
   match ← YutaLang.Laws.verifyAlong spec impl proof deriveView with
-  | .verified f p views =>
-    let project ← assemble f p (merge (views.flatMap Prod.snd))
+  | .verified p views =>
+    let project ← assemble p (merge (views.flatMap Prod.snd))
     let failed ← UK35.Pipeline.mismatches project.env p (← YutaLang.Laws.readSpec spec)
     unless failed.isEmpty do throw s!"unresolved: kernel equations {failed}"
-    verified f project
+    verified project
   | .openGoals s i gs => pending s i gs
 
 def checkSource (spec impl : String) (proof : Option String) : E Outcome :=
-  checkSourceWith spec impl proof (fun _ p => pure (.verified p))
+  checkSourceWith spec impl proof (fun p => pure (.verified p))
     (fun s i gs => pure (.pending s i gs))
 
 def verify (spec impl : String) (proof : Option String) : E Project := do

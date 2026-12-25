@@ -106,18 +106,27 @@ private def word (orders : Orders) : Nat → Node → E (List String)
       let some x := xs[i]? | throw "field index"
       word orders n x).flatten
 
-open YutaRun.Direct YutaRun
+open YutaRun.Direct UK25
 
 def marker : YutaRun.Direct.Field → Node
   | .child => .call "ih" []
   | .param => .call "field" []
 
+-- Runtime trees of one declaration. Parameters may satisfy any invariant P.
+-- Only direct children participate in the recursive premise.
+inductive Built (id : String) (d : Decl) (P : View → Prop) : View → Prop where
+  | make (j : Tag d) (xs : List View)
+      (arity : xs.length = (row d j).length)
+      (payload : ∀ x, (.param,x) ∈ (row d j).zip xs → P x)
+      (kids : ∀ x, (.child,x) ∈ (row d j).zip xs → Built id d P x) :
+      Built id d P (.node id j xs)
+
 -- The very same marker vector used by the certificate parser justifies
 -- structural induction over Built. The motive can depend on the value.
-theorem markedInduction {d : Decl} {P : Value → Prop} (M : Value → Prop)
-    (step : ∀ (j : Tag d) (xs : List Value), Built d P (node d j xs) →
+theorem markedInduction {id : String} {d : Decl} {P : View → Prop} (M : View → Prop)
+    (step : ∀ (j : Tag d) (xs : List View), Built id d P (.node id j xs) →
       (∀ x, (Node.call "ih" [],x) ∈ ((row d j).map marker).zip xs → M x) →
-      M (node d j xs)) {v : Value} (hv : Built d P v) : M v := by
+      M (.node id j xs)) {v : View} (hv : Built id d P v) : M v := by
   induction hv with
   | make j xs len payload kids ih =>
     apply step j xs (.make j xs len payload kids)
@@ -133,11 +142,11 @@ theorem markedInduction {d : Decl} {P : Value → Prop} (M : Value → Prop)
 
 -- Both observers instantiate this motive. Each IH is restricted to the
 -- direct child marked by the declaration, independently of the observations.
-theorem observed {d : Decl} {P : Value → Prop} {W : Type}
-    (L R : Value → W) (E : W → W → Prop)
-    (step : ∀ (j : Tag d) (xs : List Value), Built d P (node d j xs) →
+theorem observed {id : String} {d : Decl} {P : View → Prop} {W : Type}
+    (L R : View → W) (E : W → W → Prop)
+    (step : ∀ (j : Tag d) (xs : List View), Built id d P (.node id j xs) →
       (∀ x, (Node.call "ih" [],x) ∈ ((row d j).map marker).zip xs → E (L x) (R x)) →
-      E (L (node d j xs)) (R (node d j xs))) {v : Value} (hv : Built d P v) :
+      E (L (.node id j xs)) (R (.node id j xs))) {v : View} (hv : Built id d P v) :
     E (L v) (R v) :=
   markedInduction (fun x => E (L x) (R x)) step hv
 
@@ -333,7 +342,8 @@ def inspect (spec src cert : String) (partialProof : Bool := false) : E Outcome 
   let f ← parseRows src
   unless law.owner == f.spec do throw "wrong specification"
   let steps ← (ws *> proofP f law <* eof).run cert
-  let (project,cs) ← inspectProject 256 f
+  let project ← elaborate 256 f
+  let cs := project.constructions
   let a ← key f.spec project.families law.dom
   let b ← key f.spec project.families law.cod
   unless a.root.envelope.isNone && a.root.decl.shape.rows.any (·.contains .child) do
@@ -374,7 +384,7 @@ def inspect (spec src cert : String) (partialProof : Bool := false) : E Outcome 
       let some op := env.lookup name | throw "missing checked dependency"
       return (name,op)
     if c.name == law.fn then
-      unless c.stage.dom == a && c.stage.cod == b do throw "wrong fold signature"
+      unless c.dom == a && c.cod == b do throw "wrong fold signature"
       let shape := InductionTerm.scheme a.root.decl.shape.rows
       let mut goals := []
       let mut evidence := []

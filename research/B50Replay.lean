@@ -1,7 +1,8 @@
-import YutaLang.Laws
+import research.UK35.Bridge
+import YutaLang.Rows
 
-/-! Experiment only: a Lean traversal calling the exact Stage returned by
-    Laws.verify. The fixture fixes the layouts; it is not a generic linker. -/
+/-! Experiment only: a Lean traversal calling the Stage that the old kernel
+    emits for a verified source. The fixture fixes the layouts; it is not a generic linker. -/
 namespace B50Replay
 open YutaRun.Direct.Elim YutaLang YutaLang.Rows YutaRun.Direct YutaRun
 
@@ -13,8 +14,8 @@ def proof := include_str "../Examples/B50/Proof.yuta"
 def casesProof := include_str "../Examples/B50/CasesProof.yuta"
 
 def getStage (s i p : String) : Except String Stage := do
-  let (_,project) ← Laws.verify s i p
-  lookup project.library "join"
+  let f := (← UK35.Bridge.verify s i (some p)).source.file
+  lookup (← compileProject 256 f).library "join"
 
 def make (d : Decl) (tag : Nat) (xs : List Value) : Except String Value := do
   if h : tag < d.shape.rows.length then return node d ⟨tag,h⟩ xs

@@ -36,7 +36,7 @@ check("run", history, "retry", "Put(F0(A,B),C)",
 check("run", history, "run", "Get(Get(Get(Put(Get(Put(Put(Put(E0,A),B),C)),C))))",
       want="End(Empty1, Miss(Read(Read(Saved(Read(Refused(Saved(Saved(Nil)), C), A)), B), C)))")
 check("run", history, "run", "Get(" * 256 + "E0" + ")" * 256,
-      reject="depth exhausted", status=1)
+      reject="constructor depth", status=1)
 
 with TemporaryDirectory() as tmp:
     d = Path(tmp)
@@ -45,8 +45,8 @@ with TemporaryDirectory() as tmp:
         ("Put(End(q,h), x)", "Put(End(q,q), x)", "duplicate"),
         ("Put(End(q,h), x)", "Put(End(q,_), x)", "discard"),
         ("Put(End(q,h), x)", "Put(Put(q,h), x)", "unexpected pattern"),
-        ("End(q, Saved(h))", "End(q, Nil)", "Fault.budget"),
-        ("Read(h,x)", "Read(Read(h,x),x)", "Fault.budget"),
+        ("End(q, Saved(h))", "End(q, Nil)", "must be used once"),
+        ("Read(h,x)", "Read(Read(h,x),x)", "must be used once"),
         ("Await(step(Push(q,x)), h)", "Await(step(Push(q,x)), q)", "incompatible"),
         ("End(Empty0, Nil)", "End(Empty0, xs)", "original input"),
         ("Await(Result,Log(Page))", "Await(Request,Log(Page))", "unexpected pattern"),

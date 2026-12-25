@@ -171,7 +171,7 @@ def back (t : Task) (state : State) (s : Signature) : E State := do
   let need ← match state.need,t.goal with
     | .equations rs,.equations _ => do
       if rs.length * rules.length > 65536 then throw "unresolved: inverse pair budget"
-      let avoid := t.sig.fn :: t.project.families.flatMap Rows.Family.names
+      let avoid := t.sig.fn :: t.project.source.families.flatMap Rows.Family.names
       let mut out := #[]
       for r in rs do
         for g in rules, i in [:rules.length] do
@@ -211,12 +211,12 @@ def retreat (t : Task) (chain : List String) : E State := do
 -- only if the ENTIRE relation passes the total disjoint partition check.
 def intermediate (t : Task) (state : State) : E String := do
   let .equations rs := state.need | throw "order predicates are not constructor equations"
-  let avoid := t.project.families.flatMap Rows.Family.names ++ t.lib.signatures.map (·.fn)
+  let avoid := t.project.source.families.flatMap Rows.Family.names ++ t.lib.signatures.map (·.fn)
   let src ← emitSpec ⟨t.owner,t.lib.types,[],[]⟩ t.sig.input state.ty (rs.map (·.relation)) avoid
   let s ← Laws.readSpec src
   let [sig] := s.sigs | throw "missing intermediate operation"
   let gs ← Laws.goals s
-  (Laws.coverage s sig gs t.project.families).mapError fun e =>
+  (Laws.coverage s sig gs t.project.source.families).mapError fun e =>
     s!"not a total disjoint equation partition: {e}; inspect alternatives with need"
   return src
 

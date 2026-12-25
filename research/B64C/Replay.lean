@@ -101,7 +101,8 @@ def sym (s : String) : Node := .call s []
 
 def verify (src : String) : E String := do
   let f ← parseRows src
-  let (project,cs) ← inspectProject 256 f
+  let project ← elaborate 256 f
+  let cs := project.constructions
   let fam := fun s => key f.spec project.families (sym s)
   let cap ← fam "Capacity"
   let st ← fam "State"
@@ -116,7 +117,7 @@ def verify (src : String) : E String := do
     unless fields.length == 7 && fields.take 4 == [num,num,num,num] do
       throw "expected four counters"
   let some c := cs.find? (·.name == "init") | throw "missing init"
-  unless c.stage.dom == cap && c.stage.cod == st && c.dependencies.isEmpty do
+  unless c.dom == cap && c.cod == st && c.dependencies.isEmpty do
     throw "expected direct Capacity to State fold"
   let base ← Equation.foldClause c [] 0
   let step ← Equation.foldClause c [] 1

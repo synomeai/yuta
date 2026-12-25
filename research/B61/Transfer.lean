@@ -35,21 +35,21 @@ def method (c : Construction) (k : Key) (ops : Providers) :
     let .bindField next := t | throw "nested inspection"
     return .lam calls mode A (← method c k ops m B (.var 0::ys) next)
   | _+1,_,xs,.result false r => do
-    encode c.stage.dom k ops xs (← decode c r xs.length)
+    encode c.dom k ops xs r.spine
   | _,_,_,_ => throw "unsupported branch"
 
 def table (k : Key) := [natK.decl,k.decl]
 
 def transfer (c : Construction) (ops : Providers) : Result (Term 0) := do
-  let a := c.stage.dom
-  unless a = c.stage.cod do throw "different endpoints"
+  let a := c.dom
+  unless a = c.cod do throw "different endpoints"
   if a.root.envelope.isSome then throw "heterogeneous fields"
   if let some p := a.arg then
     unless p.decl.shape.rows.all List.isEmpty do throw "non-enumeration"
   let k : Key := ⟨1,a.root.decl⟩
   let t ← match c.body with
     | .bindField (.result false r) =>
-      encode a k ops ([.var 0] : List (Term 1)) (← decode c r 1)
+      encode a k ops ([.var 0] : List (Term 1)) r.spine
     | .elim root routes arms => do
       if h : root = a then
         let p := List.ofFn routes
@@ -70,7 +70,7 @@ def spine : Node → Spine
   | .call name xs => .ctor name (xs.map spine)
 
 def differential (c : Construction) (op : Term 0) (x y : Node) : Result Unit := do
-  let a := c.stage.dom
+  let a := c.dom
   let k : Key := ⟨1,a.root.decl⟩
   let read := fun v => encode a k [] ([] : List (Term 0)) (spine v)
   B54.Differential.compare (table k) (.app op (← read x)) (← read y)

@@ -106,8 +106,8 @@ def mutations(tmp):
         verify(*(changed if a == path else a for a in args), error="error:")
     print(f"P1: {len(edits)} well-formed changes rejected", flush=True)
     for path, old, new, why in [
-        (ring, "Snoc(q,x)", "Snoc(Snoc(q,x),x)", "budget"),
-        (ring, "Refused(h,x)", "Miss(h)", "budget"),
+        (ring, "Snoc(q,x)", "Snoc(Snoc(q,x),x)", "must be used once"),
+        (ring, "Refused(h,x)", "Miss(h)", "must be used once"),
         (spec, "operation(init,Capacity,State)", "operation(init,Count,State)", "changed signature"),
         (spec, "shape(Page,A,B,C)", "shape(Page,B,A,C)", "changed interface"),
         (proof, "Impl.Rotation", "Impl.Other", ""),

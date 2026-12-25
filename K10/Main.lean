@@ -7,7 +7,7 @@ import YutaLang.Draft
 import YutaLang.LocalProof
 import YutaLang.Symbolic
 import YutaLang.Replay
-import YutaLang.Laws
+import YutaLang.Execute
 import YutaLang.Exchange
 import K10
 import YutaRun.Project
@@ -48,7 +48,7 @@ def main (args : List String) : IO UInt32 := do
         let project ← YutaLang.Replay.verify task code cert
         match rest with
         | [] => return s!"verified {task.target.owner} on {task.dom.values.size} inputs"
-        | [x] => YutaLang.Rows.invoke 256 65536 project task.target.sig.fn x
+        | [x] => YutaLang.Replay.run project task.target.sig.fn x
         | _ => throw usage
       match result with
       | .error e => IO.eprintln e; return 1
@@ -94,7 +94,7 @@ def main (args : List String) : IO UInt32 := do
       IO.eprintln usage
       return 2
     try
-      match YutaLang.Laws.processImpl cmd (← IO.FS.readFile file) (← IO.FS.readFile impl) rest with
+      match YutaLang.Execute.processImpl cmd (← IO.FS.readFile file) (← IO.FS.readFile impl) rest with
       | .error e => IO.eprintln e; return 1
       | .ok result => IO.println result; return 0
     catch e =>

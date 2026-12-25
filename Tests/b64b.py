@@ -22,7 +22,7 @@ with TemporaryDirectory() as tmp:
     changed = Path(tmp) / "Changed.yuta"
     for fixture, index, old, new, reason in [
         (front, 1, "First(Snoc(t,x),y)", "First(Snoc(t,y),x)", "front/Snoc: order mismatch"),
-        (front, 1, "First(Snoc(t,x),y)", "First(Snoc(t,x),x)", "Fault.budget"),
+        (front, 1, "First(Snoc(t,x),y)", "First(Snoc(t,x),x)", "must be used once"),
         (front, 0, "word(y,t)", "word(t,y)", "order mismatch"),
         (front, 0, "word(y,t)", "word(y,y)", "use each field exactly once"),
         (front, 0, "word(y,t)", "word(y)", "use each field exactly once"),

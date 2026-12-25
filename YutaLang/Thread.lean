@@ -1,4 +1,5 @@
 import YutaLang.Certified
+import YutaLang.Execute
 
 /- Thread a single linear state through an input sequence. Batch is a
    boundary view over a checked stage, not a new kernel type constructor. -/
@@ -277,7 +278,7 @@ def compile (f : Rows.File) := compileWith f (fun _ => Frame.compile Frame.term)
 
 def process (cmd : String) (f : Rows.File) (args : List String)
     (selected : Option String := none) : E String := do
-  unless f.signatures.any (lifted f) do return ← Rows.process cmd f args selected
+  unless f.signatures.any (lifted f) do return ← Execute.process cmd f args selected
   let (p,ds) ← compile f
   if let some e := selected then
     unless f.exports.contains e do throw s!"unknown entry {e}"

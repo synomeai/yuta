@@ -1,21 +1,24 @@
 import research.B61.Auto
 import YutaLang.Obligations
 import Lean.Data.Json
+import YutaLang.Replay
 
 namespace B61.Auto
 open YutaLang YutaLang.Derivation YutaLang.Rows YutaLang.Laws YutaLang.Symbolic
 open Std.Internal.Parsec Std.Internal.Parsec.String
 open Lean (Json toJson)
 
-def observe (p : Project) (g : Goal) : E Node := do
-  let text ← invoke 256 65536 p g.fn (showNode g.input)
+def observe (p : UK35.Bridge.Project) (g : Goal) : E Node := do
+  let text ← Replay.run p g.fn (showNode g.input)
   (ws *> nodeP <* eof).run text
 
 def analyze (spec impl : String) : E Json := do
   let s ← readSpec spec
   let gs ← goals s
   let f ← (ws *> implP s <* eof).run impl
-  let (p,ops) ← interpretProject 256 f Equation.derive
+  let project ← UK35.Bridge.compile f
+  let p := project.source
+  let ops ← p.interpret Equation.derive
   let names := p.families.flatMap Family.names ++ f.exports
   let mut pending : List Requirement := []
   let mut mixed := []
@@ -47,7 +50,7 @@ def analyze (spec impl : String) : E Json := do
         if let some xs := r.enumerate (64-trials) then
           for (part,_) in xs do
             trials := trials + 1
-            match observe p part with
+            match observe project part with
             | .error e => pending := ⟨⟨part,.budget ("execution unavailable: " ++ e),none⟩,dom,cod,[]⟩::pending
             | .ok v =>
               unless v == part.output do
@@ -62,7 +65,7 @@ def analyze (spec impl : String) : E Json := do
         if name == l.name then text := text ++ "    " ++ line ++ "\n"
       text := text ++ "  }\n"
     text := text ++ "}\n"
-    let _ ← (verify spec impl text).mapError fun e => "legacy replay failed: " ++ e
+    let _ ← (UK35.Bridge.verify spec impl (some text)).mapError fun e => "legacy replay failed: " ++ e
     proof := some text
   let status := if pending.any (·.source.reason == "ground mismatch") then "counterexample"
                 else if !pending.isEmpty then "pending"

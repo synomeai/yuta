@@ -1,4 +1,5 @@
 import YutaLang.Symbolic
+import YutaLang.Execute
 import YutaRun.Handoff
 
 /-! B3.2d pilot. The one goal is read(write(x)) = x. Only a typed reader
@@ -184,7 +185,7 @@ private def inverseArm (wire data : Family) (a : Arm) : E Arm := do
 -- Independent local replay. Substitute the proposed writer's output
 -- slots into the reader's actual branch, using IH only at child slots.
 def replay (file : File) : E (List (String × List String)) := do
-  let project ← compileProject 256 file
+  let project ← UK35.Bridge.compile file
   let [r,w,c] := file.signatures | throw "expected three signatures"
   let [⟨rn,_,.branches .fold rs⟩,⟨wn,_,.branches .fold ws⟩,⟨cn,arg,.calls calls⟩] :=
     file.definitions | throw "expected two folds and a client"
@@ -192,7 +193,7 @@ def replay (file : File) : E (List (String × List String)) := do
       calls == .call rn [.call wn [.call arg []]] && r.output == w.input &&
       r.input == w.output && c.input == w.input && c.output == w.input do
     throw "wrong roundtrip"
-  let reader ← lookup project.library rn
+  let reader ← project.source.operation rn
   let wire := reader.dom.root
   let data := reader.cod.root
   ws.mapM fun arm => do
@@ -214,10 +215,10 @@ def replay (file : File) : E (List (String × List String)) := do
 
 def derive (src : String) : E File := do
   let file ← parseRows src
-  let project ← compileProject 256 file
+  let project ← UK35.Bridge.compile file
   let [r] := file.signatures | throw "expected one reader"
   let [⟨_,arg,.branches .fold arms⟩] := file.definitions | throw "expected fold"
-  let reader ← lookup project.library r.fn
+  let reader ← project.source.operation r.fn
   let wire := reader.dom.root
   let data := reader.cod.root
   let candidates := arms.filterMap fun arm => (inverseArm wire data arm).toOption
@@ -244,7 +245,7 @@ Impl Reader : Spec.Sequence {
 
 def tree := include_str "../Examples/B26/Mirror.yuta"
 def applyTo (src x : String) : E String := do
-  process "run" (← derive src) ["roundTrip",x]
+  YutaLang.Execute.process "run" (← derive src) ["roundTrip",x]
 
 #guard (applyTo reader "Nil").toOption == some "Nil"
 #guard (applyTo reader "Cons(Off, Cons(On, Nil))").toOption == some "Cons(Off, Cons(On, Nil))"
@@ -264,9 +265,9 @@ def wrong (dup : Bool) : E File := do
     | _ => d
   return {f with definitions := defs}
 
-#guard ((wrong false).bind (compileProject 256)).isOk
+#guard ((wrong false).bind UK35.Bridge.compile).isOk
 #guard !((wrong false).bind replay).isOk
-#guard !((wrong true).bind (compileProject 256)).isOk
+#guard !((wrong true).bind UK35.Bridge.compile).isOk
 
 -- A one-layer reader may have several encodings or miss a constructor.
 def aliases := (reader.replace "Empty;" "Empty; Other;").replace "Empty => Nil;" "Empty => Nil; Other => Nil;"
@@ -275,13 +276,13 @@ def aliases := (reader.replace "Empty;" "Empty; Other;").replace "Empty => Nil;"
 
 
 -- Right inverse does not imply preservation of the wire representation.
-#guard ((derive aliases).bind fun f => process "run" f ["read","Other"]).toOption == some "Nil"
-#guard ((derive aliases).bind fun f => process "run" f ["write","Nil"]).toOption == some "Empty"
+#guard ((derive aliases).bind fun f => YutaLang.Execute.process "run" f ["read","Other"]).toOption == some "Nil"
+#guard ((derive aliases).bind fun f => YutaLang.Execute.process "run" f ["write","Nil"]).toOption == some "Empty"
 
 -- A valid reader that emits two constructors per step is outside this
 -- pilot's synthesis rules. This alone is not evidence of impossibility.
 def nested := reader.replace "Cons(x, t)" "Cons(x, Cons(On, t))"
-#guard ((parseRows nested).bind (compileProject 256)).isOk
+#guard ((parseRows nested).bind UK35.Bridge.compile).isOk
 #guard !(derive nested).isOk
 
 end RecursiveGoal

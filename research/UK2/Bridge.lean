@@ -1,14 +1,10 @@
-import research.UK2.Check
-import YutaLang.Equation
+import research.UK2.Correspond
 namespace UK2.Bridge
 open YutaLang.Rows
-open YutaLang.Equation (Spine)
 
 structure Table where
   env : Env := {}
   keys : List Key := []
-
-def ty (k : Key) := Expr.fam k.label []
 
 def register : Nat → Table → Key → E Table
   | 0,_,_ => throw "layout depth"
@@ -43,8 +39,8 @@ def fromSpine (cs : List Construction) (vars : List Expr)  : Nat → Key → Spi
     return x
   | n+1,k,.call f x => do
     let some a := cs.find? (·.name == f) | throw "unknown call"
-    unless a.stage.cod == k do throw "call codomain"
-    return .app (.global f) (← fromSpine cs vars n a.stage.dom x)
+    unless a.cod == k do throw "call codomain"
+    return .app (.global f) (← fromSpine cs vars n a.dom x)
   | n+1,k,.ctor name xs => do
     let some j := (List.finRange k.root.decl.shape.rows.length).find?
       (fun i => k.root.ctors[i.val]? == some name) | throw "constructor outside family"
@@ -79,8 +75,7 @@ def body (d : Env) (cs : List Construction) (c : Construction) :
   | .result whole r,todo,bound,path => do
     unless todo.isEmpty do throw "unconsumed pattern"
     let bound ← if whole then do pure [← rebuild path bound.reverse] else pure bound
-    let rhs ← YutaLang.Equation.decode c r bound.length
-    return (← fromSpine cs bound 512 c.stage.cod rhs,1)
+    return (← fromSpine cs bound 512 c.cod r.spine,1)
   | .bindField next,todo,bound,path => do
     let x::xs := todo | throw "missing binder"
     body d cs c next xs (x::bound) path
@@ -89,7 +84,7 @@ def body (d : Env) (cs : List Construction) (c : Construction) :
     let mut bs := []
     let mut bits := []
     let mut count := 0
-    let m := Expr.lam .many .index (ty k) (ty c.stage.cod)
+    let m := Expr.lam .many .index (ty k) (ty c.cod)
     let f ← family d k.label
     for j in List.finRange k.root.decl.shape.rows.length do
       let some row := f.rows[j.val]? | throw "missing branch"
@@ -103,21 +98,21 @@ def body (d : Env) (cs : List Construction) (c : Construction) :
       count := count + n
     return (.elim k.label bits.reverse m bs.reverse x,count)
 
--- Rows.typedHead admits reusable operations with one linear input.
-def signature (a b : Key) := Expr.pi .many lin (ty a) (ty b)
-
 -- Both the source-wide diagnostic and the exported dependency closure use
--- this one conversion. Callers choose the visible set before translation.
+-- this one conversion. Each term is compared with its source definition before
+-- it is installed. Callers choose the visible set before translation.
 def translate (cs : List Construction) : E (Table × Nat) := do
   let mut t : Table := {}
   let mut count := 0
   for c in cs do
-    t ← register 64 t c.stage.dom
-    t ← register 64 t c.stage.cod
+    t ← register 64 t c.dom
+    t ← register 64 t c.cod
     let (e,n) ← body t.env cs c c.body [.var 0] [] []
-    let a := ty c.stage.dom
-    let want := signature c.stage.dom c.stage.cod
-    let entry : Entry := ⟨c.name,⟨.pass .reuse,want⟩,.definition (.lam .many lin a e)⟩
+    let a := ty c.dom
+    let want := signature c.dom c.cod
+    let fn := Expr.lam .many lin a e
+    let _ ← compare cs c fn n
+    let entry : Entry := ⟨c.name,⟨.pass .reuse,want⟩,.definition fn⟩
     t := {t with env := ← t.env.extend entry}
     count := count + n
   t.env.audit
@@ -125,6 +120,5 @@ def translate (cs : List Construction) : E (Table × Nat) := do
 
 -- Diagnostic coverage includes unused internals. Do not expose them.
 def recheck (f : File) : E Nat := do
-  let (_,cs) ← inspectProject 256 f
-  return (← translate cs).2
+  return (← translate (← elaborate 256 f).constructions).2
 end UK2.Bridge

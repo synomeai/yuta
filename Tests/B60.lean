@@ -1,4 +1,4 @@
-import YutaLang.Laws
+import YutaLang.Replay
 
 -- External acceptance test only. Both paths use the same sources, only one takes a Proof.
 -- Reference state: FIFO contents in logical order, plus the physical read index.
@@ -11,8 +11,8 @@ def render (head : Nat) (xs : List String) : String :=
   | [a,b] => if head == 0 then s!"Full0({a}, {b})" else s!"Full1({b}, {a})"
   | _ => "out-of-domain"
 
-def compare (p : YutaLang.Rows.Project) (req want : String) : Except String Unit := do
-  let got ← YutaLang.Rows.invoke 256 65536 p "step" req
+def compare (p : UK35.Bridge.Project) (req want : String) : Except String Unit := do
+  let got ← YutaLang.Replay.run p "step" req
   unless got == want do throw s!"{req} returned {got}, expected {want}"
 
 def transitionsWith (check : String → String → Except String Unit) : Except String Nat := do
@@ -35,11 +35,11 @@ def transitionsWith (check : String → String → Except String Unit) : Except 
   unless count == 104 do throw "incomplete coverage"
   return count
 
-def transitions (p : YutaLang.Rows.Project) := transitionsWith (compare p)
+def transitions (p : UK35.Bridge.Project) := transitionsWith (compare p)
 
 def test (spec impl proof : String) : Except String Nat := do
-  let (_,p) ← YutaLang.Laws.verify spec impl proof
-  let .verified _ auto ← YutaLang.Laws.verifyAuto spec impl | throw "unresolved automatic verification"
+  let p ← UK35.Bridge.verify spec impl (some proof)
+  let auto ← UK35.Bridge.verify spec impl none
   let count ← transitions p
   unless (← transitions auto) == count do throw "coverage differs"
   let reversed := impl.replace "Taken(One0(a), b)" "Taken(One0(b), a)"
@@ -47,7 +47,7 @@ def test (spec impl proof : String) : Except String Nat := do
   let missing := proof.replace "fn take1 { fields Pop(Full1(a, b)); }" ""
   unless reversed != impl && duplicated != impl && missing != proof do throw "mutation mismatch"
   for (code,cert) in [(reversed,proof),(duplicated,proof),(impl,missing)] do
-    if (YutaLang.Laws.verify spec code cert).isOk then throw "accepted mutation"
+    if (UK35.Bridge.verify spec code (some cert)).isOk then throw "accepted mutation"
   return count
 end B60
 

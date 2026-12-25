@@ -1,33 +1,32 @@
 import YutaLang.Induction
-import research.B64Derive.Boundary
+import research.UK3.Judgment
 
 namespace B64C2
-open YutaCore YutaUsage YutaRun YutaLang.InductionTerm B64Derive
+open UK2 UK25 YutaLang.InductionTerm
 
 -- The erased member can hold an arbitrarily large proof, but the active
--- member is paid for exactly once. No full proof evaluation is required.
+-- member is paid for exactly once. No proof evaluation is required.
 theorem projection {c : Certificate} (e : Erased c) :
-    e.checked.val.noLeak ∧ e.checked.val.demand 0 = (Mode.pass .linear).weight ∧
-    e.checked.val.reads 1 = false ∧ emit e.checked.val = some runtime :=
-  ⟨e.checked.property.usage.noLeak,e.checked.property.exact 0 rfl,
-    e.checked.property.silent 1 rfl,e.projection⟩
+    UK3.Judges {} frame (attached c) (attachedType c.type) ∧
+    (∀ i : Fin 2, (e.uses.val 0).get i = 1) ∧ (e.uses.val 1).get 1 = 0 := by
+  refine ⟨UK3.checkedType (q := ⟨frame,attachedType c.type⟩) ?_,e.once,e.silent⟩
+  simp [Request.check,Request.inspect,e.checked,discard,Functor.discard,
+    Functor.mapConst,Except.map]
 
-theorem preserve {c : Certificate} (e : Erased c) {v : Value} {x : Full}
-    (sim : Sim true x v) (proof : Full) {μ : Measure} {w : Nat} (ov : Own μ v w)
-    (k : Nat) (h : List Value) :
-    ∃ code, emit e.checked.val = some code ∧
-      eval (k+2) (v::h) code = .ok (.pair v .absent) ∧
-      Sim true (.pair liveMode erasedMode x proof) (.pair v .absent) ∧
-      Own μ (.pair v .absent) w := by
-  refine ⟨runtime,e.projection,?_,.pair sim .off,?_⟩
-  · cases sim <;> rfl
-  · exact Own.pair ov .absent
+-- Whatever value stands beside it, the proof never reaches the observation.
+theorem preserve (d : Env) (n : Nat) (a t x proof : Expr) {v : View}
+    (value : payload d n x = .ok v) :
+    payload d (n+1) (.pack (.sigma liveMode erasedMode a t) x proof) = .ok (.pair [v]) := by
+  simp [payload,visible,YutaUsage.Mode.live,value,Functor.map,Except.map,Bind.bind,
+    Except.bind,Pure.pure,Except.pure]
 
 -- Filling a scoped term hole must preserve its original type and budget.
-theorem fillSafe {h : Hole} {t : Term h.n} {p : h.request.Solution t}
+theorem fillSafe {h : Hole} {t : Expr} {p : Solution {} h.request}
     (_ : h.fill t = .ok p) :
-    HasType h.request.ctx t h.request.expected ∧ Budget h.request.ctx p.val.demand ∧
-      p.val.noLeak :=
-  ⟨p.property.typed,p.property.budget,p.property.usage.noLeak⟩
+    UK3.Judges {} h.request.ctx p.val h.request.expected ∧
+      ∃ u, h.request.measure {} p.val true = .ok u ∧
+        ∀ i : Fin (resources {} h.request.ctx).length,
+          YutaUsage.Fits ((resources {} h.request.ctx).get i).mode (u i.val) :=
+  ⟨UK3.checkedType p.property,UK3.inventory p.property⟩
 
 end B64C2

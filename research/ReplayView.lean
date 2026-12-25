@@ -28,8 +28,8 @@ def analyze (t : Task) (limit : Nat) : Except String (Nat × List (List String))
   let images := (List.finRange n).map fun x => tests.val.map fun w => goal (run step w x)
   return (images.eraseDups.length,tests.val.map fun w => w.map fun i => rules[i].name)
 
-def library := Laws.verify (include_str "../Examples/B31/Cells/Spec.yuta")
-    (include_str "../Examples/B31/Cells/Impl.yuta") (include_str "../Examples/B31/Cells/Proof.yuta")
+def library := UK35.Bridge.verify (include_str "../Examples/B31/Cells/Spec.yuta")
+    (include_str "../Examples/B31/Cells/Impl.yuta") (some (include_str "../Examples/B31/Cells/Proof.yuta"))
 def strong := prepare (include_str "../Examples/B31/Order.yuta") library
 def weak := prepare (include_str "../Examples/B31/Weak.yuta") library
 

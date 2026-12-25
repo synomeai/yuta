@@ -4,23 +4,8 @@ namespace B61
 open YutaLang.Rows
 abbrev Result := Except String
 
-export YutaLang.Equation (Spine decode)
+export YutaLang.Rows (Spine)
 
-def safe : BodyTerm → Prop
-  | .result _ r => YutaCore.HasType r.g r.term r.expected ∧
-      YutaCore.Budget r.g r.plan.val.demand ∧ r.plan.val.noLeak
-  | .bindField t => safe t
-  | .elim _ _ arms => ∀ j, safe (arms j)
-
--- Local obligations, not correctness of the selection or the VM.
-theorem everyLeaf (t : BodyTerm) : safe t := by
-  induction t with
-  | result _ r => exact ⟨r.plan.property.typed,r.plan.property.budget,r.plan.property.usage.noLeak⟩
-  | bindField _ h => exact h
-  | elim _ _ _ h => exact h
-
--- Independently interpret open constructor equations. Opaque symbols can
--- flow through fields, but we cannot split an unknown constructor.
 abbrev Op := Node → Result Node
 abbrev Env := List (String × Op)
 abbrev Branch := Nat → Node → List Node → List Node → Result Node
@@ -50,10 +35,9 @@ def eliminate (k : Key) (routes : YutaRun.Direct.Tag k.root.decl → List Bool)
 
 def replay (c : Construction) (env : Env) : BodyTerm → Result Branch
   | .result whole r => do
-    let expr ← decode c r (r.n-c.slots.length)
     return fun _ original todo bound => do
       unless todo.isEmpty do throw "unused fields"
-      interpret env (if whole then [original] else bound) expr
+      interpret env (if whole then [original] else bound) r.spine
   | .bindField next => do
     let go ← replay c env next
     return fun n orig todo bound => do

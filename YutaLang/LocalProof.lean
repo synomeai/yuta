@@ -2,7 +2,9 @@ import YutaLang.Replay
 import YutaLang.Symbolic
 
 namespace YutaLang.LocalProof
-open Rows Laws Std.Internal.Parsec Std.Internal.Parsec.String
+open Rows Laws
+open UK35.Bridge (Project)
+open Std.Internal.Parsec Std.Internal.Parsec.String
 
 -- A small proof calculus for a checked, named, unary dataflow path.
 inductive Obligation where
@@ -12,13 +14,15 @@ inductive Obligation where
 structure Task where
   owner : String
   sig : Signature
-  lib : File
   project : Project
   rules : List Goal
   goal : Obligation
 
+def Task.lib (t : Task) := t.project.source.file
+
 def prepare (target spec impl proof : String) : E Task := do
-  let (lib,project) ← Laws.verify spec impl proof
+  let project ← UK35.Bridge.verify spec impl (some proof)
+  let lib := project.source.file
   let rules ← goals (← readSpec spec)
   match (ws *> Replay.targetP <* eof).run target with
   | .ok t =>
@@ -38,7 +42,7 @@ def prepare (target spec impl proof : String) : E Task := do
     for (_,c) in t.laws do
       if let .le a b := c then
         unless a < fields.length && b < fields.length do throw "position outside row"
-    return ⟨t.owner,t.sig,lib,project,rules,.order fields.length enum t.laws⟩
+    return ⟨t.owner,t.sig,project,rules,.order fields.length enum t.laws⟩
   | .error _ =>
     let s ← readSpec target
     let [sig] := s.sigs | throw "expected one composite"
@@ -47,7 +51,7 @@ def prepare (target spec impl proof : String) : E Task := do
     unless fs = actual do throw "incompatible type declarations"
     let gs ← goals s
     coverage s sig gs fs
-    return ⟨s.owner,sig,lib,project,rules,.equations gs⟩
+    return ⟨s.owner,sig,project,rules,.equations gs⟩
 
 -- Only instantiate quantified variables of the local lemma. A variable
 -- of the caller may NOT be specialized to fit the lemma.
@@ -263,7 +267,7 @@ private def refined (t : Task) (gs : List Goal) (ps : List (String × List Step)
   let s : Contract := ⟨t.owner,t.lib.types,[t.sig],laws.reverse⟩
   let pieces ← goals s
   unless pieces.length == ps.length do throw "input refinement must bind all live fields"
-  coverage s t.sig pieces t.project.families
+  coverage s t.sig pieces t.project.source.families
   return paths.reverse
 
 def verify (t : Task) (impl proof : String) : E Project := do
@@ -273,7 +277,7 @@ def verify (t : Task) (impl proof : String) : E Project := do
   unless fn == t.sig.fn do throw "wrong operation"
   let chain ← Rows.calls arg expr
   if chain.isEmpty then throw "empty chain"
-  let linked ← t.project.attach t.lib.spec t.sig arg chain
+  let linked ← t.project.link t.sig arg chain
   let ps ← (ws *> proofP t f.impl <* eof).run proof
   match t.goal with
   | .order n enum claims =>
@@ -310,7 +314,7 @@ def cli (args : List String) : IO UInt32 := do
       let linked ← verify task code cert
       match rest with
       | [] => return s!"verified {task.owner}.{task.sig.fn} by local composition"
-      | [x] => invoke 256 65536 linked task.sig.fn x
+      | [x] => Replay.run linked task.sig.fn x
       | _ => throw "expected zero or one input"
     match result with
     | .ok s => IO.println s; return 0

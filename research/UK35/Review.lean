@@ -14,11 +14,11 @@ def splitText := include_str "../../Examples/B61/Impl.yuta"
 
 def readTree (s : String) := (nodeP <* eof).run s
 
--- The original product VM and the new backend must both agree with the
+-- The UK4 machine and the residual backend must both agree with the
 -- independent FIFO model. Treat a backend change as a coverage change.
 def transition (p : UK35.Bridge.Project) (req want : String) : UK2.E Unit := do
-  B60.compare p.product req want
-  let s ← lookup p.product.library "step"
+  B60.compare p req want
+  let s ← p.source.operation "step"
   let arg ← encode [] 64 s.dom (← readTree req)
   let expected ← encode [] 64 s.cod (← readTree want)
   let x ← p.apply "step" arg
@@ -36,8 +36,8 @@ def ring (impl : String) : UK2.E Nat := do
   let bad := impl.replace "Taken(One0(a), b)" "Taken(One0(b), a)"
   if (Pipeline.verifyProject specText bad (some proofText)).isOk then throw "product accepted swapped fields"
   let q ← UK35.Bridge.compile (← (implP spec <* eof).run bad)
-  unless (← mismatches q.env q.product spec) == ["take1"] do throw "mutation survived"
-  let s ← lookup p.product.library "step"
+  unless (← mismatches q.env q.source spec) == ["take1"] do throw "mutation survived"
+  let s ← p.source.operation "step"
   let x ← p.apply "step" (← encode [] 64 s.dom (← readTree "Pop(Full1(C, B))"))
   let r ← (Execution.run x.checked x.budget 256 256).mapError reprStr
   let l ← (r.prove (← encode [] 64 s.cod (← readTree "Taken(One0(C), B)"))).mapError reprStr

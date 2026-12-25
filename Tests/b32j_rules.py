@@ -57,7 +57,7 @@ def replay(tmp):
     loss = tmp / "Loss.yuta"
     loss.write_text(parcel[2].read_text().replace("Cons(B, xs)", "Cons(B, Nil)"))
     call(GEN, "prove", *parcel[:2], loss, parcel[3], tmp / "loss", "--after", "seal",
-         reject="Fault.budget")
+         reject="must be used once")
     assert not (tmp / "loss").exists()
 
 

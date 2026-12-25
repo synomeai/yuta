@@ -245,18 +245,9 @@ def coverage (s : Contract) (sig : Signature) (gs : List Goal)
   let avoid := fs.flatMap Family.names ++ [sig.fn] ++ gs.flatMap (·.vars)
   let some arg := (List.range (avoid.length+1)).map (fun i => s!"cover{i}") |>.find?
     (fun x => !avoid.contains x) | throw "no fresh binder"
-  let _ ← compileProject 256 ⟨s.owner,"Coverage",s.types,[{sig with output := sig.input}],
+  let _ ← elaborate 256 ⟨s.owner,"Coverage",s.types,[{sig with output := sig.input}],
     [⟨sig.fn,arg,.branches .inspect arms⟩],[]⟩
   return ()
-
--- Typecheck a split implementation while its proof is still pending.
--- A successful result never creates a proof or a verified library.
-def processImpl (cmd spec impl : String) (args : List String) : E String := do
-  let s ← readSpec spec
-  let _ ← goals s
-  let f ← (ws *> implP s <* eof).run impl
-  let result ← Rows.process cmd f args
-  return if cmd == "check" then result ++ " (laws unverified)" else result
 
 def discharge (op : Equation.Op) (whole : Bool) (g : Goal) : E Unit := do
   let _ ← Derivation.requireMode (← Derivation.derive op g) whole
@@ -288,16 +279,11 @@ structure Requirement where
   cod : Key
   context : List (String × Key)
 
--- Unfinished verification cannot expose the executable project.
-inductive Outcome where
-  | verified (file : File) (project : Project)
-  | openGoals (spec impl : String) (pending : List Requirement)
-
 -- A second interpretation observes the same resolved bindings as replay.
 -- Even an observer that stores executable stages cannot return them through
--- the pending branch. Public names are restricted by interpretProject.
+-- the pending branch. Public names are restricted by Elaborated.interpret.
 inductive Along (α : Type) where
-  | verified (file : File) (project : Project) (views : List (String × α))
+  | verified (project : Elaborated) (views : List (String × α))
   | openGoals (spec impl : String) (pending : List Requirement)
 
 def verifyAlong (spec impl : String) (proof : Option String)
@@ -308,7 +294,8 @@ def verifyAlong (spec impl : String) (proof : Option String)
   let steps ← match proof with
     | some text => do pure ((← alignSteps s f gs text).map fun (g,e) => (g,some e.whole))
     | none => pure (gs.map fun g => (g,none))
-  let (project,ops) ← interpretProject (α := Equation.Op × α) 256 f fun c deps => do
+  let project ← elaborate 256 f
+  let ops ← project.interpret (α := Equation.Op × α) fun c deps => do
     let op ← Equation.derive c (deps.map fun (n,x) => (n,x.1))
     let view ← derive c (deps.map fun (n,x) => (n,x.2))
     return (op,view)
@@ -335,18 +322,7 @@ def verifyAlong (spec impl : String) (proof : Option String)
             let ctx ← variables names dom h.goal.input
             checkRhs ctx cod h.goal.output
             pending := (⟨h,dom,cod,ctx⟩ : Requirement)::pending
-  if pending.isEmpty then return .verified f project (ops.map fun (n,x) => (n,x.2))
+  if pending.isEmpty then return .verified project (ops.map fun (n,x) => (n,x.2))
   return .openGoals f.spec f.impl pending.reverse
-
-def verifyWith (spec impl : String) (proof : Option String) : E Outcome := do
-  match ← verifyAlong spec impl proof (fun _ _ => pure ()) with
-  | .verified f p _ => return .verified f p
-  | .openGoals s i pending => return .openGoals s i pending
-
-def verify (spec impl proof : String) : E (File × Project) := do
-  let .verified f p ← verifyWith spec impl (some proof) | throw "unresolved explicit proof"
-  return (f,p)
-
-def verifyAuto (spec impl : String) : E Outcome := verifyWith spec impl none
 
 end YutaLang.Laws

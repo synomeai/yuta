@@ -1,5 +1,6 @@
 import research.UK35.Bridge
 import research.UK2.Tests
+import YutaLang.Replay
 
 namespace UK35.Bridge.Tests
 open UK2 Expr
@@ -65,7 +66,7 @@ def routes : E Unit := do
   let x ← p.apply "convert" data
   let normal ← evaluate p.env ⟨[],x.part.expected⟩ x.part.term 96
   same normal.term (.intro op.output.label 1 [.intro op.output.label 0 [],bit])
-  let result ← YutaLang.Rows.invoke 256 256 p.product "convert" "Cons(On,Nil)"
+  let result ← YutaLang.Replay.run p "convert" "Cons(On,Nil)"
   unless result == "Push(Empty, On)" do throw s!"product returned {result}"
 
 #eval keys
@@ -90,7 +91,7 @@ def pending : E Unit := do
   let impl := "Impl Lamp : Spec.Light { fn keep(x) { x } }"
   let _ ← verify spec impl none
   let bad := spec.replace "= Dark;" "= Bright;"
-  let .openGoals _ _ [_] ← YutaLang.Laws.verifyAuto bad impl | throw "expected one outstanding law"
+  let .pending _ _ [_] ← checkSource bad impl none | throw "expected one outstanding law"
   reject (verify bad impl none) "unresolved laws"
   let proof := "Proof P : Spec.Light for Impl.Lamp {
     fn low { fields Dark; }

@@ -1,4 +1,4 @@
-import YutaLang.Laws
+import research.UK35.Bridge
 
 /-! Sequential composition of verified first-order constructor equations.
 Only the endpoints survive. Each meeting is checked before projecting. -/
@@ -90,7 +90,7 @@ def emitSpec (s : Contract) (dom cod : Node) (cs : List Clause)
 
 def compose (spec impl proof : String) (chain : List String)
     (pairLimit : Nat := 65536) (clauseLimit : Nat := 4096) : E String := do
-  let (file,_) ← verify spec impl proof
+  let file := (← UK35.Bridge.verify spec impl (some proof)).source.file
   let s ← readSpec spec
   let gs ← goals s
   let avoid := file.signatures.map (·.fn) ++ file.types.flatMap (fun d =>

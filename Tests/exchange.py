@@ -41,7 +41,7 @@ def direct(tmp):
     check(spec, bad, b, *explicit, *good, code=1, contains="current: take1")
     check(spec, a, bad, *good, code=1, contains="counterexample")
     bad.write_text(b.read_text().replace("Busy(Full0(a, b), x)", "Busy(Full0(a, b), b)"))
-    check(spec, a, bad, *good, code=1, contains="budget")
+    check(spec, a, bad, *good, code=1, contains="must be used once")
     bad.write_text(b.read_text().replace("Impl Slots", "Impl Other"))
     check(spec, a, bad, *explicit, *good, code=1, contains="wrong proof provider")
     check(spec, a, bad, *good, contains="Vacant(Empty0)")

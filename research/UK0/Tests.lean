@@ -1,12 +1,13 @@
 import research.UK0.Schema
 import research.B61.Tests
+import YutaLang.Replay
 
 namespace UK0
 open YutaLang.Rows
 open Std.Internal.Parsec Std.Internal.Parsec.String
 
 -- Compare the candidate with the actual product branch scopes. This
--- checks field counts and plans, not the soundness of an arbitrary VM.
+-- checks field types and use counts, not the soundness of an arbitrary VM.
 def slotType : Slot Ref → Option Ref
   | .source b a => if b.live then some a else none
   | .result a => some a
@@ -14,17 +15,12 @@ def slotType : Slot Ref → Option Ref
 def revisit (c : Construction) (out : Ref) : BodyTerm → List Ref → List Ref → Except String Nat
   | .result whole r,todo,bound => do
     unless todo.isEmpty do throw "unconsumed patterns"
-    let locals := if whole then [Ref.mk out.environment c.stage.dom] else bound
-    unless r.n == c.slots.length + locals.length do throw "scope"
-    let names := List.replicate locals.length "_" ++ c.slots
-    unless r.expected == (← YutaLang.lower [] names r.n out.key.expr) do throw "result type"
-    for i in List.finRange r.n do
-      if i.val < locals.length then
-        let some x := locals[i.val]? | throw "field index"
-        let expected ← YutaLang.lower [] names r.n x.key.expr
-        unless YutaCore.lookup r.g i == expected do throw "field type"
-        unless YutaCore.modes r.g i == .pass .linear do throw "field mode"
-        unless r.plan.val.reads i do throw "unread runtime field"
+    let locals := if whole then [Ref.mk out.environment c.dom] else bound
+    unless r.vars.length == locals.length do throw "scope"
+    unless r.out == out.key do throw "result type"
+    unless r.vars.reverse.map Prod.snd == locals.map Ref.key do throw "field type"
+    unless (List.range locals.length).all (r.spine.count · == 1) do
+      throw "field used other than once"
     return 1
   | .bindField t,todo,bound => do
     let x::xs := todo | throw "empty scope"
@@ -41,10 +37,10 @@ def revisit (c : Construction) (out : Ref) : BodyTerm → List Ref → List Ref 
     return total
 
 def observe (f : File) : Except String Nat := do
-  let (_,cs) ← inspectProject 256 f
+  let cs := (← elaborate 256 f).constructions
   let mut total := 0
   for c in cs do
-    total := total + (← revisit c ⟨7,c.stage.cod⟩ c.body [⟨7,c.stage.dom⟩] [])
+    total := total + (← revisit c ⟨7,c.cod⟩ c.body [⟨7,c.dom⟩] [])
   return total
 
 def samples : Except String (List Nat) := do
@@ -54,18 +50,18 @@ def samples : Except String (List Nat) := do
   return ns ++ [← observe ring]
 
 def counterexamples : Except String Unit := do
-  let (_,cs) ← inspectProject 256 (← parseRows B61.lists)
-  let (_,ds) ← inspectProject 256 (← parseRows (B61.lists.replace "Bit" "Flag"))
-  let a : Ref := ⟨1,(← B61.find cs "mark").stage.dom⟩
-  let b : Ref := ⟨1,(← B61.find ds "mark").stage.dom⟩
+  let cs := (← elaborate 256 (← parseRows B61.lists)).constructions
+  let ds := (← elaborate 256 (← parseRows (B61.lists.replace "Bit" "Flag"))).constructions
+  let a : Ref := ⟨1,(← B61.find cs "mark").dom⟩
+  let b : Ref := ⟨1,(← B61.find ds "mark").dom⟩
   if a = b then throw "nominal alias"
   let fields := fun (x : Ref) => do
     let j::[] := (List.finRange x.key.root.decl.shape.rows.length).drop 1 | throw "list"
     x.row j
   if (← fields a) = (← fields b) then throw "parameter lost"
   let spec ← YutaLang.Laws.readSpec B61.spec
-  let (_,rs) ← inspectProject 256 (← (YutaLang.Laws.implP spec <* eof).run B61.impl)
-  let req : Ref := ⟨2,(← B61.find rs "step").stage.dom⟩
+  let rs := (← elaborate 256 (← (YutaLang.Laws.implP spec <* eof).run B61.impl)).constructions
+  let req : Ref := ⟨2,(← B61.find rs "step").dom⟩
   let j::_ := List.finRange req.key.root.decl.shape.rows.length | throw "tag"
   let [.stored _ r,.stored _ p] ← req.row j | throw "request layout"
   if r = p || r.key.root.name != "Ring" || p.key.root.name != "Page" then throw "payload"
@@ -80,13 +76,14 @@ def ambiguous : Except String Unit := do
   let src := "Spec N { inductive Nat { Z; S(Nat); } fn reuse f(linear n: Nat): Nat; }
     Impl I : Spec.N { fn f(n) { case n { Z => Z; S(x) => x; } } }"
   for (code,want) in [(src,"S(Z)"),(src.replace "case n" "fold n","Z")] do
-    let (p,cs) ← inspectProject 256 (← parseRows code)
-    unless (← invoke 256 10 p "f" "S(S(Z))") == want do throw "wrong recursion"
+    let p ← UK35.Bridge.compile (← parseRows code)
+    let cs := p.source.constructions
+    unless (← YutaLang.Replay.run p "f" "S(S(Z))") == want do throw "wrong recursion"
     let c ← B61.find cs "f"
     let .elim k routes arms := c.body | throw "elimination"
     let [_,j] := List.finRange k.root.decl.shape.rows.length | throw "tag"
     let .bindField (.result false r) := arms j | throw "branch"
-    let .field 0 ← B61.decode c r 1 | throw "not identity"
+    let .field 0 := r.spine | throw "not identity"
     let some slots := derive 0 0 [.child] (routes j) | throw "plan"
     unless presence slots == [true] do
       throw "unexpected projection"

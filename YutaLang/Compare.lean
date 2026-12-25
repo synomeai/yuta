@@ -31,7 +31,7 @@ structure Basis where
   bags : Array (List Nat)
 
 private def basis (s : Snapshot) : E Basis := do
-  let t ← prepare s.spec (Laws.verify s.dep s.code s.evidence)
+  let t ← prepare s.spec (UK35.Bridge.verify s.dep s.code (some s.evidence))
   let mut enabled := t.dom.texts.map fun _ => true
   if let some raw := s.inputs then
     let xs : List String ← Lean.fromJson? (← Json.parse raw)

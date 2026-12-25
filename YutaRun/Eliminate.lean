@@ -6,8 +6,6 @@ namespace YutaRun.Direct.Elim
 open YutaCore YutaUsage Meaning
 open Binary (lin)
 
-inductive Kind where | inspect | fold deriving DecidableEq, Repr
-
 structure Task (d : Decl) (ds : List Decl) where
   kind : Kind
   param : Term (width (d::ds))
@@ -92,14 +90,6 @@ structure Table (t : Task d ds) where
 instance {t : Task d ds} : CoeFun (Table t) (fun _ => (j : Tag d) → Branch (localCtx t j)) :=
   ⟨Table.rows⟩
 
-def collect : {n : Nat} → {B : Fin n → Type} →
-    ((i : Fin n) → E (B i)) → E ((i : Fin n) → B i)
-  | 0,_,_ => .ok (fun i => Fin.elim0 i)
-  | _+1,_,f => do
-    let a ← f 0
-    let b ← collect (fun i => f i.succ)
-    return fun i => Fin.cases a b i
-
 def prepareNamed (fuel : Nat) (t : Task d ds) (src : Source t)
     (diagnostic : Tag d → String → String) : E (Table t) := do
   let g := Ctx.bind (scope (d::ds)) .index t.selfTy
@@ -111,26 +101,6 @@ def prepareNamed (fuel : Nat) (t : Task d ds) (src : Source t)
 
 def prepare (fuel : Nat) (t : Task d ds) (src : Source t) : E (Table t) :=
   prepareNamed fuel t src (fun _ e => e)
-
--- Check the complete selector and the erased sentinel, not just the tag.
-def unpack (d : Decl) : Value → E (Tag d × List Value)
-  | .closure true c cap => do
-    let i := d.shape.rows.length - 1 - headSlot c
-    if h : i < d.shape.rows.length then
-      let j : Tag d := ⟨i,h⟩
-      match cap.reverse with
-      | .absent::xs =>
-        if c = selector d j ∧ xs.length = (row d j).length then return (j,xs)
-        throw "wrong selector or arity"
-      | _ => throw "missing erased sentinel"
-    else throw "invalid tag"
-  | _ => .error "expected a constructor"
-
-theorem unpackNode (j : Tag d) (xs : List Value) (len : xs.length = (row d j).length) :
-    unpack d (node d j xs) = .ok (j,xs) := by
-  have h := j.isLt
-  have e : d.shape.rows.length - 1 - (d.shape.rows.length - 1 - j.val) = j.val := by omega
-  simp [unpack,node,tagOf,e,h,len,pure,Except.pure]
 
 def inputs (k : Kind) (descend : Value → E Value) :
     List (Field × Value) → List Value → E (List Value)

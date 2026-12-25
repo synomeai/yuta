@@ -37,7 +37,7 @@ private def check : E Unit := do
   reject (Execution.run c.checked c.budget 0 64) (.budget "compilation budget")
   reject (Execution.run c.checked c.budget 64 0) (.budget conversionExhausted)
   discard ((law.reuse p.env).mapError reprStr)
-  if (YutaLang.Laws.verify spec change proof).isOk then throw "stale product proof"
+  if (UK35.Bridge.verify spec change (some proof)).isOk then throw "stale product proof"
   let s ← YutaLang.Laws.readSpec spec
   let b ← UK35.Bridge.compile (← (YutaLang.Laws.implP s).run change)
   let some _ := compareTables p.env b.env | throw "interface should match"

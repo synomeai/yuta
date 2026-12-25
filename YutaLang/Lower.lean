@@ -4,7 +4,6 @@ import YutaLink.Link
 namespace YutaLang
 open YutaCore YutaUsage YutaLink
 
-abbrev E := Except String
 abbrev Defs := List (String × Term 0)
 
 def lower (ds : Defs) (xs : List String) (n : Nat) : Expr → E (Term n)
@@ -24,9 +23,6 @@ def lower (ds : Defs) (xs : List String) (n : Nat) : Expr → E (Term n)
   | .pack s x y => return .pack (← lower ds xs n s) (← lower ds xs n x) (← lower ds xs n y)
   | .split p w m x y t => do
     return .split (← lower ds xs n p) (← lower ds (w::xs) (n+1) m) (← lower ds (y::x::xs) (n+2) t)
-
-def bindParams (lam : Bool) (ps : List Param) (t : Expr) : Expr :=
-  ps.foldr (fun p r => .bind lam p.calls p.mode p.name p.ty r) t
 
 structure Slot where
   name : String
@@ -62,9 +58,6 @@ structure OpenSpec where
   defs : Defs
   tel : Telescope
   client : Client tel.n
-
-def unique (label : String) (xs : List String) : E Unit := do
-  unless xs.Nodup do throw s!"duplicate {label}"
 
 def prepareSpec (fuel : Nat) (name : String) (fields : List Field) : E OpenSpec := do
   unique "fn" (fields.map (·.name))

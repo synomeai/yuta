@@ -95,8 +95,8 @@ if __name__ == '__main__':
         src = ring.read_text()
         for old, new, error in [
             ("Begin; Grow(Script(T));", "Start(Capacity);", "field must be the parameter"),
-            ("Snoc(q,x)", "Snoc(Snoc(q,x),x)", "Fault.budget"),
-            ("Refused(h,x)", "Miss(h)", "Fault.budget"),
+            ("Snoc(q,x)", "Snoc(Snoc(q,x),x)", "must be used once"),
+            ("Refused(h,x)", "Miss(h)", "must be used once"),
         ]:
             assert old in src
             bad.write_text(src.replace(old, new, 1))

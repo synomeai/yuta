@@ -29,18 +29,22 @@ def paths (sigs : List Rows.Signature) (prev : Option Rows.Node) :
 
 def complete (lib : Library) (goal cert : Option String) (slots : List String) :
     E (Search String Product) := do
-  let (f,_) ← Laws.verify lib.spec lib.impl lib.proof
+  let f := (← UK35.Bridge.verify lib.spec lib.impl (some lib.proof)).source.file
   if goal.isNone && slots.contains "?" then
     throw "unresolved: fix a target or the implementation before inferring laws"
   if slots.isEmpty || slots.length > 12 ||
       f.signatures.length ^ (slots.filter (· == "?")).length > 1024 then
     throw "unresolved: experiment candidate budget"
+  -- The provider does not depend on the path. Check it once per fixed goal.
+  let fixed ← goal.mapM fun s => prepare s lib.spec lib.impl lib.proof
   let proposals : Search String Product := do
     let path ← paths f.signatures none slots
     let target ← match goal with
       | some s => pure s
       | none => attempt (Symbolic.compose lib.spec lib.impl lib.proof path)
-    let task ← attempt (prepare target lib.spec lib.impl lib.proof)
+    let task ← match fixed with
+      | some t => pure t
+      | none => attempt (prepare target lib.spec lib.impl lib.proof)
     let proof ← match cert with
       | some h => pure h
       | none => attempt (YutaGen.Prove.derive task path)

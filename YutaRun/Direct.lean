@@ -1,35 +1,11 @@
 import YutaRun.Binary
+import YutaRun.Layout
 
 /-! B2.3b: first-order, strictly positive declarations with zero or one
 parameter. The only recursive reference is a linear, immediate child. -/
 namespace YutaRun.Direct
 open YutaCore YutaUsage Meaning
 open Binary (lin reuse arrow)
-
-inductive Field where
-  | param | child
-  deriving DecidableEq, Repr
-
-structure Shape where
-  parameter : Bool
-  rows : List (List Field)
-  deriving Repr
-
-def Shape.valid (d : Shape) : Bool :=
-  d.rows.any (fun row => !row.contains .child) &&
-    (d.parameter || d.rows.all (fun row => !row.contains .param))
-
--- Requiring a base row is a policy for this inhabited-data fragment.
--- Strict positivity follows from the field grammar, independently of this check.
-structure Decl where
-  shape : Shape
-  valid : shape.valid = true
-
-def check (d : Shape) : E Decl :=
-  if h : d.valid then .ok ⟨d,h⟩ else .error "no base row or unbound parameter"
-
-abbrev Tag (d : Decl) := Fin d.shape.rows.length
-def row (d : Decl) (j : Tag d) := d.shape.rows.get j
 
 -- Every prefix which has received a field is one-shot, even when the
 -- remaining fields are shareable. The constructor itself may be reused.
@@ -59,24 +35,6 @@ theorem ctorSub (d : Decl) (j : Tag d) (f : Term n) (σ : Sub n m) :
   unfold ctorTy
   simp only [sub,fieldsSub,instanceTy]
   split <;> simp only [sub,sub_wk] <;> rfl
-
-def lams : Nat → Code → Code
-  | 0,c => c
-  | k+1,c => .lam true (lams k c)
-
--- Scott selector. Each handler is forced with one erased argument, then
--- receives fields in declaration order. The captured list is newest first.
-def selector (d : Decl) (j : Tag d) : Code :=
-  let count := d.shape.rows.length
-  let start := Code.app (.slot (count - 1 - j.val)) .absent
-  let args := (List.range (row d j).length).reverse
-  lams (count-1) (args.foldl (fun c i => .app c (.slot (count+i))) start)
-
-def node (d : Decl) (j : Tag d) (xs : List Value) :=
-  Value.closure true (selector d j) (xs.reverse ++ [.absent])
-
-def maker (d : Decl) (j : Tag d) : Value :=
-  .closure false (lams (row d j).length (.lam true (selector d j))) []
 
 -- A parameter interpretation can impose an application-specific invariant.
 -- Only direct children participate in the recursive premise.
@@ -210,34 +168,6 @@ theorem decreases {d x v} (edge : Child d x v) : sizeOf x < sizeOf v := by
 
 theorem wellFounded (d : Decl) : WellFounded (Child d) :=
   Subrelation.wf (fun h => decreases h) (measure (fun v : Value => sizeOf v)).wf
-
-def headSlot : Code → Nat
-  | .slot i => i
-  | .lam _ b => headSlot b
-  | .app f _ => headSlot f
-  | _ => 0
-
-theorem tagOf (d : Decl) (j : Tag d) :
-    headSlot (selector d j) = d.shape.rows.length - 1 - j.val := by
-  have binders (k : Nat) (c : Code) : headSlot (lams k c) = headSlot c := by
-    induction k <;> simp [lams,headSlot, *]
-  have spine (xs : List Nat) (c : Code) :
-      headSlot (xs.foldl (fun f i => .app f (.slot (d.shape.rows.length+i))) c) = headSlot c := by
-    induction xs generalizing c with
-    | nil => rfl
-    | cons i xs ih => rw [List.foldl_cons,ih]; rfl
-  unfold selector
-  rw [binders,spine]
-  rfl
-
-theorem injective {d : Decl} {j k : Tag d} {xs ys : List Value}
-    (e : node d j xs = node d k ys) : j = k ∧ xs = ys := by
-  obtain ⟨_,code,cap⟩ := Value.closure.inj e
-  have h := congrArg headSlot code
-  rw [tagOf,tagOf] at h
-  have a := j.isLt
-  have b := k.isLt
-  exact ⟨Fin.ext (by omega),by simpa using congrArg List.reverse (List.append_cancel_right cap)⟩
 
 theorem Built.child {d P x v} (h : Built d P v) (edge : Child d x v) : Built d P x := by
   obtain ⟨k,ys,hk,hx⟩ := edge

@@ -1,4 +1,5 @@
 import research.RecursiveGoal
+import YutaLang.Rows
 import research.GeneratedRows
 
 /-! B3.2d.1–2. A decidable certificate over actual emitted branch code.

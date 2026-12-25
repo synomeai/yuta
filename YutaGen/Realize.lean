@@ -1,4 +1,4 @@
-import YutaLang.Laws
+import research.UK35.Bridge
 
 namespace YutaGen.Realize
 open YutaLang YutaLang.Rows YutaLang.Laws
@@ -48,7 +48,7 @@ def generate (src : String) (reuseInput : Bool) : E (String × String) := do
         printNode p.step.input ++ ";\n"
     proof := proof ++ "  }\n"
   proof := proof ++ "}\n"
-  let _ ← (verify src impl proof).mapError fun e => s!"unresolved construction: {e}"
+  let _ ← (UK35.Bridge.verify src impl (some proof)).mapError fun e => s!"unresolved construction: {e}"
   return (impl,proof)
 
 end YutaGen.Realize

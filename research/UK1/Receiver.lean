@@ -139,7 +139,7 @@ def privateTest : E Unit := do
   let (p,cs) ← inspectProject 256 (← parseRows r.src)
   unless p.library.map Prod.fst == ["entry"] && cs.length == 4 do throw "exports"
   let spare ← B61.find cs "spare"
-  unless spare.stage.dom.arg.map (·.name) == some "Flag" do throw "lost parameter"
+  unless spare.dom.arg.map (·.name) == some "Flag" do throw "lost parameter"
   let bit := Node.call "Bit" []
   if (p.attach "S" ⟨"client",bit,bit⟩ "x" ["mid"]).isOk then throw "private link"
   if (p.attach "Other" ⟨"client",bit,bit⟩ "x" ["entry"]).isOk then throw "foreign owner"

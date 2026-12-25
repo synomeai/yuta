@@ -1,7 +1,8 @@
 import YutaLang.Rows
+import YutaLang.Execute
 
 namespace Tests.Rows
-open YutaLang.Rows
+open YutaLang.Rows YutaLang.Execute
 
 def pred := include_str "../Examples/B26/Pred.yuta"
 def twice := include_str "../Examples/B26/Double.yuta"
@@ -54,7 +55,7 @@ def signal := include_str "../Examples/B26/Signal.yuta"
 end Tests.Rows
 
 namespace Tests.Rows.Composition
-open YutaLang.Rows
+open YutaLang.Rows YutaLang.Execute
 
 def nat := include_str "../Examples/B27/Natural.yuta"
 def seqSrc := include_str "../Examples/B27/Sequence.yuta"

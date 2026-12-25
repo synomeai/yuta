@@ -70,7 +70,7 @@ def suite(tmp):
     assert issue["input"]=="Pop(Full1(A, B))" and issue["actual"]=="Taken(One0(B), A)"
     assert issue["expected"]=="Taken(One0(A), B)"
     check(s,save("Illegal",i.read_text().replace("Taken(One0(a), b)","Taken(One0(a), a)")),
-          code=1,error="budget")
+          code=1,error="must be used once")
     check(save("Missing",s.read_text().split("  law take1")[0]+"}"),i,code=1,error="invalid law coverage")
 
     # A valid, closed input must not run if a different input remains open.

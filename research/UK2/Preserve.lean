@@ -32,13 +32,14 @@ def identityProof (d : Env) (id eqName : String) (fn : Expr) : E Expr := do
 
 def verifyIdentity (src : String) : E Expr := do
   let file ← YutaLang.Rows.parseRows src
-  let (_,cs) ← YutaLang.Rows.inspectProject 256 file
+  let cs := (← YutaLang.Rows.elaborate 256 file).constructions
   let [c] := cs | throw "expected one closed function"
-  unless c.stage.dom == c.stage.cod do throw "expected endomorphism"
-  let t ← Bridge.register 64 {} c.stage.dom
-  let (e,_) ← Bridge.body t.env cs c c.body [.var 0] [] []
-  let a := Bridge.ty c.stage.dom
+  unless c.dom == c.cod do throw "expected endomorphism"
+  let t ← Bridge.register 64 {} c.dom
+  let (e,n) ← Bridge.body t.env cs c c.body [.var 0] [] []
+  let a := Bridge.ty c.dom
   let fn := lam .many lin a e
+  discard <| Bridge.compare cs c fn n
   discard <| Request.fill ⟨[],pi .many lin a a⟩ t.env fn
-  identityProof t.env c.stage.dom.label "Identity" fn
+  identityProof t.env c.dom.label "Identity" fn
 end UK2

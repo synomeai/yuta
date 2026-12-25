@@ -20,7 +20,7 @@ def ring (src : String) : E Nat := do
   let bad := src.replace "Taken(One0(a), b)" "Taken(One0(b), a)"
   if (UK35.Bridge.verify spec bad (some proof)).isOk then throw "stale proof accepted"
   B60.transitionsWith fun req want => do
-    B60.compare p.product req want
+    B60.compare p req want
     let actual ← a.invoke req
     unless actual == want do throw s!"{req} returned {actual}, expected {want}"
 

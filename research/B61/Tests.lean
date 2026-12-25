@@ -19,7 +19,7 @@ def checkSample (src : String) (samples : List (String × String × String × Bo
   let env ← link cs (cs.map (·.name))
   let mut ops : Providers := []
   for c in cs do
-    if let .ok op := transfer c ops then ops := (c.name,c.stage.dom,op)::ops
+    if let .ok op := transfer c ops then ops := (c.name,c.dom,op)::ops
   for (fn,x,y,can) in samples do
     let some f := env.lookup fn | throw "unknown entry"
     let a ← read x
@@ -51,7 +51,7 @@ def collision : Result Unit := do
   let (_,ys) ← inspectProject 256 (← parseRows (lists.replace "Bit" "Flag"))
   let x ← find xs "mark"
   let y ← find ys "mark"
-  if (connect x.stage y.stage).isOk then throw "nominal collision"
+  if x.cod == y.dom then throw "nominal collision"
   unless (← transfer x []) == (← transfer y []) do throw "encoding changed"
 
 -- A negative control: deliberately replace an earlier definition while

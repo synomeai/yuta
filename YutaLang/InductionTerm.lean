@@ -1,11 +1,12 @@
-import YutaLang.Lower
-import YutaCheck.Kernel
-import YutaRun.Direct
+import YutaLang.Parser
+import YutaRun.Shape
+import research.UK25.Projection
 
 /- Conditional proof of induction. The eliminator and the local laws are
    explicit arguments. No equality or eliminator is assumed by the kernel. -/
 namespace YutaLang.InductionTerm
-open YutaCore YutaUsage
+open YutaUsage
+open UK2 (Binder Budgeted Ctx Request Solution checkBatch resources)
 
 private def ix (x : String) (a : Expr) : Param := ⟨.once,.index,x,a⟩
 private def lin (x : String) (a : Expr) : Param := ⟨.once,.pass .linear,x,a⟩
@@ -60,64 +61,77 @@ def scheme (rows : List (List YutaRun.Direct.Field)) : Scheme := Id.run do
   let body := arms.foldl (fun t a => Expr.app t a.proof) (Expr.app (.ref "elim") m)
   return ⟨params,arms.map (·.localLaw),bindParams false [d] (goal (.ref "d")),body⟩
 
+-- Names become indices, newest first. Nothing else changes.
+def lower (xs : List String) : Expr → E UK2.Expr
+  | .univ i => return .univ i
+  | .ref x => do
+    let i := xs.idxOf x
+    unless i < xs.length do throw s!"unknown name {x}"
+    return .var i
+  | .bind lam k b x a t => do
+    let a ← lower xs a
+    let t ← lower (x::xs) t
+    return if lam then .lam k b a t else .pi k b a t
+  | .sig b c x a t => return .sigma b c (← lower xs a) (← lower (x::xs) t)
+  | .app f x => return .app (← lower xs f) (← lower xs x)
+  | .pack s x y => return .pack (← lower xs s) (← lower xs x) (← lower xs y)
+  | .split p w m x y t => do
+    return .split (← lower xs p) (← lower (w::xs) m) (← lower (y::x::xs) t)
+
 structure Certificate where
-  type : Term 0
-  term : Term 0
-  checked : (Requirement.mk .nil type).Solution term
+  type : UK2.Expr
+  term : UK2.Expr
+  checked : (Request.mk [] type).check {} term = .ok ()
 
 def certify (s : Scheme) : E Certificate := do
   let ps := s.parameters ++ s.branches
-  let a ← lower [] [] 0 (bindParams false ps s.result)
-  let t ← lower [] [] 0 (bindParams true ps s.body)
-  let p ← (YutaKernel.check 512 ⟨.nil,a⟩ t).mapError fun e => s!"induction term: {repr e}"
-  return ⟨a,t,p⟩
-
-open YutaRun (emit Code)
+  let a ← lower [] (bindParams false ps s.result)
+  let t ← lower [] (bindParams true ps s.body)
+  match h : (Request.mk [] a).check {} t with
+  | .ok () => return ⟨a,t,h⟩
+  | .error e => throw s!"induction term: {e}"
 
 -- Package a checked closed proof beside one arbitrary linear value.
--- The first two slots are A : U0, x : A.
+-- The context is A : U0, x : A, newest first.
 abbrev liveMode := Mode.pass .linear
 abbrev erasedMode := Mode.pass .erased
-def frame : Ctx 2 := .bind (.bind .nil .index (.univ 0)) liveMode (.var 0)
-def attachedType (a : Term 0) : Term 2 :=
-  .sigma liveMode erasedMode (.var 1) (ren Fin.elim0 a)
-def attached (c : Certificate) : Term 2 :=
-  .pack (attachedType c.type) (.var 0) (ren Fin.elim0 c.term)
-
-def runtime : Code := .pair (.slot 0) .absent
+def frame : Ctx := [⟨liveMode,.var 0⟩,⟨.index,.univ 0⟩]
+def attachedType (a : UK2.Expr) : UK2.Expr := .sigma liveMode erasedMode (.var 1) (UK2.lift 3 a)
+def attached (c : Certificate) : UK2.Expr :=
+  .pack (attachedType c.type) (.var 0) (UK2.lift 2 c.term)
 
 structure Erased (c : Certificate) where
-  checked : (Requirement.mk frame (attachedType c.type)).Solution (attached c)
-  projection : emit checked.val = some runtime
+  uses : Budgeted (resources {} frame)
+  checked : checkBatch {} frame [⟨attachedType c.type,attached c⟩] = .ok uses
+  once : ∀ c : Fin 2, (uses.val 0).get c = 1
+  silent : (uses.val 1).get 1 = 0
 
-def erase (c : Certificate) : E (Erased c) := do
-  let p ← (YutaKernel.check 512 ⟨frame,attachedType c.type⟩ (attached c)).mapError
-    fun e => s!"induction erasure: {repr e}"
-  if h : emit p.val = some runtime then return ⟨p,h⟩
-  else throw "proof changed runtime projection"
-
+def erase (c : Certificate) : E (Erased c) :=
+  match h : checkBatch {} frame [⟨attachedType c.type,attached c⟩] with
+  | .error e => throw s!"induction erasure: {e}"
+  | .ok u =>
+    if p : (∀ c : Fin 2, (u.val 0).get c = 1) ∧ (u.val 1).get 1 = 0 then return ⟨u,h,p.1,p.2⟩
+    else throw "proof changed runtime projection"
 
 -- Each missing branch is a scoped requirement under the generic signature.
 -- Do not assume the local law itself or the eliminator in that scope.
 structure Hole where
-  n : Nat
   names : List String
-  request : Requirement n
-  formed : request.Formed
+  request : Request
+  formed : request.form {} = .ok ()
 
-def Hole.fill (h : Hole) (t : Term h.n) : E (h.request.Solution t) :=
-  (YutaKernel.check 512 h.request t).mapError reprStr
+def Hole.fill (h : Hole) (t : UK2.Expr) : E (Solution {} h.request) := h.request.fill {} t
 
 def branchHole (s : Scheme) (i : Nat) : E Hole := do
   let some b := s.branches[i]? | throw "unknown induction branch"
-  let mut scope : (n : Nat) × Ctx n × List String := ⟨0,.nil,[]⟩
+  let mut ctx : Ctx := []
+  let mut names := []
   for p in s.parameters.dropLast do
-    let ⟨n,ctx,names⟩ := scope
-    let a ← lower [] names n p.ty
-    scope := ⟨n+1,.bind ctx p.mode a,p.name::names⟩
-  let ⟨n,ctx,names⟩ := scope
-  let q : Requirement n := ⟨ctx,← lower [] names n b.ty⟩
-  let h ← (YutaKernel.checkRequirement 512 q).mapError reprStr
-  return ⟨n,names,q,h.down⟩
+    ctx := ⟨p.mode,← lower names p.ty⟩::ctx
+    names := p.name::names
+  let q : Request := ⟨ctx,← lower names b.ty⟩
+  match h : q.form {} with
+  | .ok () => return ⟨names,q,h⟩
+  | .error e => throw e
 
 end YutaLang.InductionTerm

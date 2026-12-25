@@ -110,7 +110,7 @@ structure Pins where
   terms : Assignment := []
   bindings : List (String × String) := []
 
-private def analyze (fs : List Family) (s : Site) (holes : List Slot) (pins : Pins) :
+private def analyze (s : Site) (holes : List Slot) (pins : Pins) :
     E (Arm × Json × List (String × Json)) := do
   let g := s.goal
   let body := s.arm.body
@@ -137,7 +137,7 @@ private def analyze (fs : List Family) (s : Site) (holes : List Slot) (pins : Pi
   let first::_ := live | throw s!"conflicting assignments for {base.map Prod.fst}"
   -- Never discard a row on a checker error (including fuel exhaustion)
   -- and then report a different row as forced.
-  for r in live do checkResult 256 fs r.vars s.cod r.body
+  for r in live do checkResult r.vars s.cod r.body
   -- Hidden fields are symbolic law variables, not names available to a hole.
   let displayTarget := fun t => (showNode t).replace "#" ""
   let mut reports := []
@@ -199,7 +199,7 @@ def inspect (spec src path : String) (pins : Pins := {}) : E Json := do
       else
         let typed ← variables names a original.input
         let site := Site.mk d arm g original a b (g.vars.zip (typed.map Prod.snd))
-        let (sample,group,old) ← (analyze fs site localHoles pins).mapError
+        let (sample,group,old) ← (analyze site localHoles pins).mapError
           fun e => s!"{d.fn}/{g.law}: {e}"
         seen := seen + localHoles.length
         if holes.length == 1 then legacy := old
@@ -207,7 +207,7 @@ def inspect (spec src path : String) (pins : Pins := {}) : E Json := do
         filled := sample :: filled
     defs := {d with body := .branches .inspect filled.reverse} :: defs
   unless seen == holes.length do throw "expected holes only in case results"
-  let _ ← compileProject 256 {f with definitions := defs.reverse}
+  let _ ← UK35.Bridge.compile {f with definitions := defs.reverse}
   return Json.mkObj ([("status",toJson "pending"), ("file",toJson path),
     ("spec",toJson f.spec), ("impl",toJson f.impl), ("groups",toJson groups.reverse),
     ("pendingProofs",toJson (s.laws.map (·.name)))] ++ legacy)

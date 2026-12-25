@@ -221,6 +221,7 @@ roots = [
   "research.InductiveReview",
   "research.UK0.Elimination",
   "research.UK2.Binder",
+  "research.UK2.Correspond",
   "research.UK2.Bridge",
   "research.UK2.Check",
   "research.UK2.Derive",
@@ -279,7 +280,7 @@ roots = [
 
 [[lean_lib]]
 name = "YutaLang"
-roots = ["YutaLang.Parser", "YutaLang.Lower", "YutaLang.Resolve", "YutaLang.Open", "YutaLang.Rows", "YutaLang.Certified", "YutaLang.Thread", "YutaLang.Equation", "YutaLang.InductionTerm", "YutaLang.Induction", "YutaLang.Derivation", "YutaLang.Laws", "YutaLang.Obligations", "YutaLang.Replay", "YutaLang.Symbolic", "YutaLang.LocalProof", "YutaLang.Relation", "YutaLang.Goals", "YutaLang.Draft", "YutaLang.Compare", "YutaLang.Exchange", "YutaLang.ModelInput", "YutaLang.Model"]
+roots = ["YutaLang.Parser", "YutaLang.Source", "YutaLang.Display", "YutaLang.Execute", "YutaLang.Lower", "YutaLang.Resolve", "YutaLang.Open", "YutaLang.Rows", "YutaLang.Certified", "YutaLang.Thread", "YutaLang.Equation", "YutaLang.InductionTerm", "YutaLang.Induction", "YutaLang.Derivation", "YutaLang.Laws", "YutaLang.Obligations", "YutaLang.Replay", "YutaLang.Symbolic", "YutaLang.LocalProof", "YutaLang.Relation", "YutaLang.Goals", "YutaLang.Draft", "YutaLang.Compare", "YutaLang.Exchange", "YutaLang.ModelInput", "YutaLang.Model"]
 
 [[lean_exe]]
 name = "yuta4"
@@ -295,7 +296,7 @@ roots = ["Tests.GuardedAuthority"]
 
 [[lean_lib]]
 name = "YutaRun"
-roots = ["YutaRun.Project", "YutaRun.Entry", "YutaRun.Code", "YutaRun.Machine", "YutaRun.Projection", "YutaRun.Store", "YutaRun.Package", "YutaRun.Packed", "YutaRun.Case", "YutaRun.Join", "YutaRun.Meaning", "YutaRun.Dispatch", "YutaRun.Pipeline", "YutaRun.Substitute", "YutaRun.Inline", "YutaRun.Ready", "YutaRun.Derive", "YutaRun.Realization", "YutaRun.Residual", "YutaRun.Guarantees", "YutaRun.Binary", "YutaRun.Direct", "YutaRun.Eliminate", "YutaRun.Handoff", "YutaRun.Boundary"]
+roots = ["YutaRun.Project", "YutaRun.Entry", "YutaRun.Code", "YutaRun.Shape", "YutaRun.Layout", "YutaRun.Machine", "YutaRun.Projection", "YutaRun.Store", "YutaRun.Package", "YutaRun.Packed", "YutaRun.Case", "YutaRun.Join", "YutaRun.Meaning", "YutaRun.Dispatch", "YutaRun.Pipeline", "YutaRun.Substitute", "YutaRun.Inline", "YutaRun.Ready", "YutaRun.Derive", "YutaRun.Realization", "YutaRun.Residual", "YutaRun.Guarantees", "YutaRun.Binary", "YutaRun.Direct", "YutaRun.Eliminate", "YutaRun.Handoff", "YutaRun.Boundary"]
 
 [[lean_exe]]
 name = "yuta6"
@@ -468,7 +469,7 @@ roots = ["research.B64D.Representation", "research.B65.Fixed"]
 
 [[lean_lib]]
 name = "UK2Review"
-roots = ["research.UK2.Embedding", "research.UK2.Tests", "research.UK2.Mixed", "research.UK2.Simulation", "research.UK2.Preserve", "research.UK2.GeneralTests", "research.UK2.Boundary", "research.UK2.EndToEnd"]
+roots = ["research.UK2.Embedding", "research.UK2.Tests", "research.UK2.CorrespondTests", "research.UK2.Mixed", "research.UK2.Simulation", "research.UK2.Preserve", "research.UK2.GeneralTests", "research.UK2.Boundary", "research.UK2.EndToEnd"]
 
 [[lean_lib]]
 name = "UK25Review"

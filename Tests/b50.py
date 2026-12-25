@@ -53,7 +53,7 @@ def test(tmp):
     for a, b in product('lr', repeat=2):
         result = f'Node({a}, x, {b})'
         cli('check', candidate(code.replace('Node(r, x, l)', result)),
-            reject='Fault.budget' if a == b else None)
+            reject='must be used once' if a == b else None)
         if a != b:
             cli('verify', spec, candidate(impl.read_text().replace('Node(r, x, l)', result)),
                 proof, reject=None if a == 'r' else 'symbolic result violates law')

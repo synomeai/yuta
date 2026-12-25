@@ -15,7 +15,7 @@ structure Verified (spec impl : String) (proof : Option String) where
   contract : Contract
   parsed : readSpec spec = .ok contract
   resolved : UK35.Bridge.verify spec impl proof = .ok project
-  equations : mismatches project.env project.product contract = .ok []
+  equations : mismatches project.env project.source contract = .ok []
 
 def verifyProject (spec impl : String) (proof : Option String) :
     UK2.E (Verified spec impl proof) :=
@@ -25,7 +25,7 @@ def verifyProject (spec impl : String) (proof : Option String) :
     match r : UK35.Bridge.verify spec impl proof with
     | .error e => .error e
     | .ok p =>
-      match m : mismatches p.env p.product s with
+      match m : mismatches p.env p.source s with
       | .error e => .error e
       | .ok [] => .ok ⟨p,s,h,r,m⟩
       | .ok xs => .error s!"failed symbolic equations: {xs}"
