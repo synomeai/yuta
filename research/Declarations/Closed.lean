@@ -17,21 +17,31 @@ def RowTypes (d : Env) (θ : SigMap) (key : String) (f : Family) (result : List 
   | g,.child m ix::fs => Insts d θ g [] (f.indices.map Binder.index) ix ∧
       RowTypes d θ key f result (⟨m,.fam key ix⟩::g) fs
 
-/-- Declarations in the order in which they were made. Each is checked in some
-view of the older ones. `data` lists the names whose values may be copied; it
-plays no part in typing. -/
-inductive Column : Env → Prop where
-  | empty : Column {}
-  | data {d θ key share f ds} : Column d → View d.globals θ → d.families.lookup key = none →
-      familyScoped key f = true → IndexTypes d θ [] f.indices →
-      (∀ row ∈ f.rows, RowTypes d θ key f row.result [] row.fields) →
-      Column ⟨(key,share,f)::d.families,d.globals,ds⟩
-  | const {d θ a l ds} : Column d → View d.globals θ → Delta.Fresh d.globals a.name →
-      Types d θ [] a.binding.ty (.univ l) →
-      (∀ t, body a = some t → Types d θ [] t a.binding.ty) →
+/-- One entry of the column. -/
+inductive Item where
+  | data (key : String) (share : Bool) (f : Family)
+  | const (a : Entry)
+
+/-- The tables that a column, newest first, stands for. -/
+def env : List Item → Env
+  | [] => {}
+  | .data key share f::s => ⟨(key,share,f)::(env s).families,(env s).globals,
+      if share then key::(env s).data else (env s).data⟩
+  | .const a::s => ⟨(env s).families,a::(env s).globals,(env s).data⟩
+
+/-- Each declaration is checked in some view of the older ones. -/
+inductive Column : List Item → Prop where
+  | empty : Column []
+  | data {s θ key share f} : Column s → View (env s).globals θ → (env s).families.lookup key = none →
+      familyScoped key f = true → IndexTypes (env s) θ [] f.indices →
+      (∀ row ∈ f.rows, RowTypes (env s) θ key f row.result [] row.fields) →
+      Column (.data key share f::s)
+  | const {s θ a l} : Column s → View (env s).globals θ → Delta.Fresh (env s).globals a.name →
+      Types (env s) θ [] a.binding.ty (.univ l) →
+      (∀ t, body a = some t → Types (env s) θ [] t a.binding.ty) →
       (∀ t, body a = some t → a.binding.mode.consumes = true →
-        ∃ u, Costs d θ [] t u ∧ Usage.Upper (resources d []) u) →
-      Column ⟨d.families,a::d.globals,ds⟩
+        ∃ u, Costs (env s) θ [] t u ∧ Usage.Upper (resources (env s) []) u) →
+      Column (.const a::s)
 
 /-! Order -/
 
@@ -71,10 +81,10 @@ theorem FamilyWithin.mono {es a f} (h : FamilyWithin es f) : FamilyWithin (a::es
   | stored => exact Within.mono this
   | child => exact fun y k => (this y k).mono
 
-theorem Column.ordered {d} (h : Column d) :
-    Ordered d.globals ∧ ∀ z ∈ d.families, FamilyWithin d.globals z.2.2 := by
+theorem Column.ordered {s} (h : Column s) :
+    Ordered (env s).globals ∧ ∀ z ∈ (env s).families, FamilyWithin (env s).globals z.2.2 := by
   induction h with
-  | empty => exact ⟨.nil,by simp⟩
+  | empty => exact ⟨.nil,by simp [env]⟩
   | data _ _ _ _ ix rows ih =>
     exact ⟨ih.1,List.forall_mem_cons.mpr ⟨⟨ix.within,fun r m => (rows r m).within.1,fun r m => (rows r m).within.2⟩,ih.2⟩⟩
   | const _ _ fresh ty b _ ih =>
@@ -108,12 +118,13 @@ theorem SigMap.keepsClosed {ρ : SigMap} (cl : ρ.Closed) {t} (h : ∀ s, run s 
   have id : run s ∘ z = z := funext fun _ => runUniv _ _
   rw [id]
 
-theorem Column.closes {d} (h : Column d) : (full d.globals).Closed := by
+theorem Column.closes {s} (h : Column s) : (full (env s).globals).Closed := by
   induction h with
   | empty => exact fun k s => runGlobal _ _
   | data _ _ _ _ _ _ ih => exact ih
   | const _ _ _ _ b _ ih =>
     intro k s
+    simp only [env]
     rw [full]
     split
     · rename_i t e
@@ -123,11 +134,11 @@ theorem Column.closes {d} (h : Column d) : (full d.globals).Closed := by
       · exact ih k s
     · exact ih k s
 
-theorem Column.view {d} (h : Column d) : View d.globals (full d.globals) := fullView h.ordered.1 h.closes
+theorem Column.view {s} (h : Column s) : View (env s).globals (full (env s).globals) := fullView h.ordered.1 h.closes
 
 /-- What one view accepts, the view of everything accepts. -/
-theorem Column.reveal {d θ g t a} (h : Column d) (v : View d.globals θ) (j : Types d θ g t a) :
-    Types d (full d.globals) g t a :=
+theorem Column.reveal {s θ g t a} (h : Column s) (v : View (env s).globals θ) (j : Types (env s) θ g t a) :
+    Types (env s) (full (env s).globals) g t a :=
   j.grow ⟨fun _ _ h => h,fun a m => ⟨a,m,rfl,rfl⟩⟩ h.closes
     (v.refine h.ordered.1 (fullFam _) (fullCovers h.ordered.1 _))
 
@@ -276,19 +287,21 @@ theorem includes {d : Env} {key b} {f : Family} (fresh : d.families.lookup key =
   simpa [List.lookup_cons,ne] using h
 
 /-- A closed column is, unfolded, an environment of the present kernel. -/
-theorem Column.flat {d} (h : Column d) (c : Complete d) : Flat d := by
+theorem Column.flat {s} (h : Column s) (c : Complete (env s)) : Flat (env s) := by
   induction h with
   | empty =>
-    refine ⟨trivial,rfl,⟨fun k s => runGlobal _ _,by simp,?_⟩⟩
-    intro k f h; simp [family] at h
-  | @data d θ key share f ds h v fresh sc ix rows ih =>
+    refine ⟨trivial,rfl,⟨fun k s => runGlobal _ _,by simp [env],?_⟩⟩
+    intro k f h; simp [family,env] at h
+  | @data s θ key share f h v fresh sc ix rows ih =>
+    simp only [env] at c ⊢
+    generalize (if share = true then key::(env s).data else (env s).data) = ds at c ⊢
     have old := ih c
     have r := v.refine h.ordered.1 (fullFam _) (fullCovers h.ordered.1 θ)
     have sig := old.signature
-    have fam := fullFam d.globals
-    have free : (Decl.flat d).families.lookup key = none := by rw [Decl.flat,flatFind,fresh]; rfl
-    have inc : M1.Total.Includes (Decl.flat d) (Decl.flat ⟨(key,share,f)::d.families,d.globals,ds⟩) := includes free
-    refine ⟨⟨old.registered,free,Decl.flat d,rfl,rfl,ix.flat old.morphism sig r,?_⟩,?_,?_⟩
+    have fam := fullFam (env s).globals
+    have free : (Decl.flat (env s)).families.lookup key = none := by rw [Decl.flat,flatFind,fresh]; rfl
+    have inc : M1.Total.Includes (Decl.flat (env s)) (Decl.flat ⟨(key,share,f)::(env s).families,(env s).globals,ds⟩) := includes free
+    refine ⟨⟨old.registered,free,Decl.flat (env s),rfl,rfl,ix.flat old.morphism sig r,?_⟩,?_,?_⟩
     · intro row' m'
       obtain ⟨row,m,rfl⟩ := List.mem_map.mp m'
       exact (rows row m).flat old.morphism sig fam r
@@ -296,16 +309,18 @@ theorem Column.flat {d} (h : Column d) (c : Complete d) : Flat d := by
       simp only [Env.scoped,Decl.flat,List.all_nil,Bool.true_and,List.map_cons,List.all_cons,Bool.and_eq_true] at this ⊢
       exact ⟨scopedFlat h.closes fam sc,this⟩
     · refine ⟨h.closes,fun a m => inc.judge (old.morphism.globals a m),fun k g found => ?_⟩
-      refine ⟨flatFamily (full d.globals) g,?_,by simp [flatFamily],by simp [flatFamily]⟩
+      refine ⟨flatFamily (full (env s).globals) g,?_,by simp [flatFamily],by simp [flatFamily]⟩
       rw [fam]
-      exact flatFound (d := ⟨(key,share,f)::d.families,d.globals,ds⟩) found
-  | @const d θ a l ds h v fresh ty b paid ih =>
+      exact flatFound (d := ⟨(key,share,f)::(env s).families,(env s).globals,ds⟩) found
+  | @const s θ a l h v fresh ty b paid ih =>
+    simp only [env] at c ⊢
+    generalize (env s).data = ds at c ⊢
     have old := ih fun x m => c x (List.mem_cons_of_mem _ m)
     have r := v.refine h.ordered.1 (fullFam _) (fullCovers h.ordered.1 θ)
     have sig := old.signature
     obtain ⟨t,e⟩ := c a (List.mem_cons_self ..)
-    have next := (Column.const (ds := ds) h v fresh ty b paid)
-    have same : Decl.flat ⟨d.families,a::d.globals,ds⟩ = Decl.flat d := by
+    have next := (Column.const h v fresh ty b paid)
+    have same : Decl.flat ⟨(env s).families,a::(env s).globals,ds⟩ = Decl.flat (env s) := by
       unfold Decl.flat
       congr 1
       exact List.map_congr_left fun z m => by simp only; rw [flatKept fresh (h.ordered.2 z m)]
@@ -318,15 +333,15 @@ theorem Column.flat {d} (h : Column d) (c : Complete d) : Flat d := by
         simpa using (b t e).flat old.morphism sig r
       · have ne := fresh x m
         obtain ⟨es,w⟩ := h.ordered
-        have tw : Within d.globals x.binding.ty := by
+        have tw : Within (env s).globals x.binding.ty := by
           exact Ordered.types es x m
         rw [fullKeeps fresh tw,full,e]
         simpa [ne] using old.morphism.globals x m
     · intro k g found
       obtain ⟨f',q,_,_⟩ := old.morphism.families k g found
-      have here := flatFound (d := ⟨d.families,a::d.globals,ds⟩) found
+      have here := flatFound (d := ⟨(env s).families,a::(env s).globals,ds⟩) found
       rw [same] at here
-      exact ⟨flatFamily (full (a::d.globals)) g,by rw [fullFam]; exact here,by simp [flatFamily],by simp [flatFamily]⟩
+      exact ⟨flatFamily (full (a::(env s).globals)) g,by rw [fullFam]; exact here,by simp [flatFamily],by simp [flatFamily]⟩
 
 /-! The count -/
 
@@ -335,44 +350,48 @@ theorem nothing : Linear fun _ => zero := by
   intro _ _ _ _ i c; change FitsArm _ 0 0; simp [FitsArm,show YutaUsage.rank 0 = 0 by rfl]
 
 /-- An unfolded constant that may run costs nothing. -/
-theorem Column.free {d} (h : Column d) (c : Complete d) : ∀ e, M1.Total.Includes (Decl.flat d) e →
-    e.globals = [] → Signature e → Flow d e (full d.globals) [] (fun _ => zero) := by
-  suffices ∀ e, M1.Total.Includes (Decl.flat d) e → e.globals = [] → Signature e →
-      ∀ a ∈ d.globals, a.binding.mode.consumes = true → Spends e [] ((full d.globals).glob a.name) zero by
-    intro e i n s
-    exact ⟨nothing,by simp,fun a j m u => this e i n s a (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp m)) u,
+theorem Column.free {s} (h : Column s) (c : Complete (env s)) : ∀ e, M1.Total.Includes (Decl.flat (env s)) e →
+    e.globals = [] → Signature e → Flow (env s) e (full (env s).globals) [] (fun _ => zero) := by
+  suffices ∀ e, M1.Total.Includes (Decl.flat (env s)) e → e.globals = [] → Signature e →
+      ∀ a ∈ (env s).globals, a.binding.mode.consumes = true → Spends e [] ((full (env s).globals).glob a.name) zero by
+    intro e i n sg
+    exact ⟨nothing,by simp,fun a j m u => this e i n sg a (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp m)) u,
       fun _ _ _ _ _ => .inr rfl⟩
   induction h with
-  | empty => simp
-  | @data d θ key share f ds h v fresh sc ix rows ih =>
+  | empty => simp [env]
+  | @data s θ key share f h v fresh sc ix rows ih =>
+    simp only [env] at c ⊢
+    generalize (if share = true then key::(env s).data else (env s).data) = ds at c ⊢
     intro e i
     refine ih c e ⟨fun k g m => i.fam k g ?_,by simp [Decl.flat]⟩
-    have free : (Decl.flat d).families.lookup key = none := by rw [Decl.flat,flatFind,fresh]; rfl
-    exact (includes (b := share) (f := flatFamily (full d.globals) f) free).fam k g m
-  | @const d θ a l ds h v fresh ty b paid ih =>
-    have c' : Complete d := fun x m => c x (List.mem_cons_of_mem _ m)
+    have free : (Decl.flat (env s)).families.lookup key = none := by rw [Decl.flat,flatFind,fresh]; rfl
+    exact (includes (b := share) (f := flatFamily (full (env s).globals) f) free).fam k g m
+  | @const s θ a l h v fresh ty b paid ih =>
+    simp only [env] at c ⊢
+    generalize (env s).data = ds at c ⊢
+    have c' : Complete (env s) := fun x m => c x (List.mem_cons_of_mem _ m)
     have r := v.refine h.ordered.1 (fullFam _) (fullCovers h.ordered.1 θ)
     obtain ⟨t,e'⟩ := c a (List.mem_cons_self ..)
-    have same : Decl.flat ⟨d.families,a::d.globals,ds⟩ = Decl.flat d := by
+    have same : Decl.flat ⟨(env s).families,a::(env s).globals,ds⟩ = Decl.flat (env s) := by
       unfold Decl.flat
       congr 1
       exact List.map_congr_left fun z m => by simp only; rw [flatKept fresh (h.ordered.2 z m)]
-    intro e i n s
+    intro e i n sg
     rw [same] at i
-    have old := ih c' e i n s
+    have old := ih c' e i n sg
     intro x m use
     rcases List.mem_cons.mp m with rfl | m
     · obtain ⟨u,j,up⟩ := paid t e' use
       have w := (h.flat c').morphism
-      have w' : Morphism d e (fun _ => false) (full d.globals) := by
+      have w' : Morphism (env s) e (fun _ => false) (full (env s).globals) := by
         refine ⟨w.closed,fun a m => i.judge (w.globals a m),fun k g found => ?_⟩
         obtain ⟨g',q,z⟩ := w.families k g found
         exact ⟨g',i.fam _ _ q,z⟩
-      have f : Flow d e (full d.globals) [] (fun _ => zero) :=
+      have f : Flow (env s) e (full (env s).globals) [] (fun _ => zero) :=
         ⟨nothing,by simp,fun a j m u => old a (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp m)) u,
           fun _ _ _ _ _ => .inr rfl⟩
       rw [full,e']
-      simpa using j.flat w' s r f up
+      simpa using j.flat w' sg r f up
     · rw [full,e']
       simpa [fresh x m] using old x m use
 
@@ -395,16 +414,16 @@ inductive Forms (d : Env) (θ : SigMap) : Ctx → Prop where
   | nil : Forms d θ []
   | cons : Forms d θ g → Types d θ g b.ty (.univ l) → Forms d θ (b::g)
 
-variable {d : Env} {θ : SigMap} {g : Ctx} {t a : Expr}
+variable {s : List Item} {θ : SigMap} {g : Ctx} {t a : Expr}
 
-theorem Column.judges (h : Column d) (c : Complete d) (v : View d.globals θ) (j : Types d θ g t a) :
-    Judges (Decl.flat d) (g.map (full d.globals).binder) ((full d.globals).act t) ((full d.globals).act a) :=
+theorem Column.judges (h : Column s) (c : Complete (env s)) (v : View (env s).globals θ) (j : Types (env s) θ g t a) :
+    Judges (Decl.flat (env s)) (g.map (full (env s).globals).binder) ((full (env s).globals).act t) ((full (env s).globals).act a) :=
   j.flat (h.flat c).morphism (h.flat c).signature (v.refine h.ordered.1 (fullFam _) (fullCovers h.ordered.1 θ))
 
 /-- The local demands stay, and the constants leave none. -/
-theorem Column.spends {u : Uses} (h : Column d) (c : Complete d) (v : View d.globals θ) (j : Costs d θ g t u)
-    (hi : Usage.Upper (resources d g) u) :
-    Spends (Decl.flat d) (g.map (full d.globals).binder) ((full d.globals).act t)
+theorem Column.spends {u : Uses} (h : Column s) (c : Complete (env s)) (v : View (env s).globals θ) (j : Costs (env s) θ g t u)
+    (hi : Usage.Upper (resources (env s) g) u) :
+    Spends (Decl.flat (env s)) (g.map (full (env s).globals).binder) ((full (env s).globals).act t)
       (fun i => if i < g.length then u i else 0) := by
   have k := h.flat c
   have f := h.free c _ ⟨fun _ _ m => m,fun _ m => m⟩ rfl k.signature
@@ -415,24 +434,24 @@ theorem Column.spends {u : Uses} (h : Column d) (c : Complete d) (v : View d.glo
   rwa [e] at out
 
 /-- Typed terms terminate, whatever the view, before and after unfolding. -/
-theorem Column.strong (h : Column d) (c : Complete d) (v : View d.globals θ) (w : Forms d θ g)
-    (j : Types d θ g t a) : SN t ∧ SN ((full d.globals).act t) := by
+theorem Column.strong (h : Column s) (c : Complete (env s)) (v : View (env s).globals θ) (w : Forms (env s) θ g)
+    (j : Types (env s) θ g t a) : SN t ∧ SN ((full (env s).globals).act t) := by
   have k := h.flat c
-  have formed : Formed (Decl.flat d) (g.map (full d.globals).binder) := by
+  have formed : Formed (Decl.flat (env s)) (g.map (full (env s).globals).binder) := by
     clear j
     induction w with
     | nil => exact .nil
     | cons _ j ih => exact .cons ih (by simpa [SigMap.act,SigMap.binder] using h.judges c v j)
-  have sc : (Decl.flat d).families.all (fun x => familyScoped x.1 x.2.2) = true := by
+  have sc : (Decl.flat (env s)).families.all (fun x => familyScoped x.1 x.2.2) = true := by
     have := k.scopes; simp only [Env.scoped,Bool.and_eq_true] at this; exact this.2
   have s := strongOver (modelGood _) k.signature rfl
     (adequate k.registered sc rfl (modelGood _) fun _ h => ⟨h,rfl,rfl⟩) (rowScopes k.scopes) formed (h.judges c v j)
   exact ⟨s.reflect _ (Red.act h.closes),s⟩
 
 /-- A closed term computes to a value of the shape of its type. -/
-theorem Column.canonical (h : Column d) (c : Complete d) (v : View d.globals θ) (j : Types d θ [] t a) :
-    ∃ b u, Canonical.Value (Decl.flat d) ((full d.globals).act a) u ∧
-      ∀ n ≥ b, computeAt n ((full d.globals).act t) = .ok u := by
+theorem Column.canonical (h : Column s) (c : Complete (env s)) (v : View (env s).globals θ) (j : Types (env s) θ [] t a) :
+    ∃ b u, Canonical.Value (Decl.flat (env s)) ((full (env s).globals).act a) u ∧
+      ∀ n ≥ b, computeAt n ((full (env s).globals).act t) = .ok u := by
   have k := h.flat c
   have q := h.judges c v j
   obtain ⟨b,u,p⟩ := Compute.ends (h.strong c v .nil j).2
@@ -442,8 +461,8 @@ theorem Column.canonical (h : Column d) (c : Complete d) (v : View d.globals θ)
   exact ⟨b,u,Canonical.value r (completeForm e (Delta.noGlobals r rfl)),p⟩
 
 /-- No closed term has the type of a family without constructors. -/
-theorem Column.consistent (h : Column d) (c : Complete d) (v : View d.globals θ) {key ix} {f : Family}
-    (found : family d key = .ok f) (empty : f.rows = []) : ¬Types d θ [] t (.fam key ix) := by
+theorem Column.consistent (h : Column s) (c : Complete (env s)) (v : View (env s).globals θ) {key ix} {f : Family}
+    (found : family (env s) key = .ok f) (empty : f.rows = []) : ¬Types (env s) θ [] t (.fam key ix) := by
   intro j
   obtain ⟨_,u,w,_⟩ := h.canonical c v j
   rw [SigMap.act,fullFam] at w
