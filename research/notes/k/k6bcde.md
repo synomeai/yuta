@@ -1,6 +1,6 @@
 # K6b〜K6e　取得した値を安全に渡すために必要な規則
 
-[前段の分岐](k6a.md)・[回帰試験](../../../Tests/K6Next.lean)・[基本設計](../../../docs/architecture.md)
+[前段の分岐](k6a.md)・[回帰試験](../../../Tests/K6Next.lean)・基本設計(`docs/architecture.md`)
 
 ## 先に決めること
 

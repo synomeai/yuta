@@ -1,4 +1,4 @@
-"""Independent finite oracle for goal discovery (docs/b32d.md)."""
+"""Independent finite oracle for goal discovery (docs/b32d.md, tag archive/old-docs)."""
 from collections import Counter
 from itertools import product
 
