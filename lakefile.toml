@@ -432,7 +432,7 @@ roots = ["research.Declarations.Judgment", "research.Declarations.Usage", "resea
 
 [[lean_lib]]
 name = "Parameters"
-roots = ["research.Parameters.Check", "research.Parameters.Meaning", "research.Parameters.Interp", "research.Parameters.Rules", "Tests.ParameterCases"]
+roots = ["research.Parameters.Check", "research.Parameters.Meaning", "research.Parameters.Interp", "research.Parameters.Rules", "research.Parameters.Eliminate", "research.Parameters.Fundamental", "research.Parameters.Strong", "Tests.ParameterCases"]
 
 [[lean_exe]]
 name = "parameter-search"
