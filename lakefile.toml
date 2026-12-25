@@ -481,3 +481,7 @@ roots = ["research.UK35.Tests", "Tests.B60", "research.UK35.Review", "research.U
 [[lean_lib]]
 name = "UK4Review"
 roots = ["research.UK4.MeaningRun", "research.UK4.Review", "research.UK4.Increment", "research.UK4.IncrementTests", "research.UK4.IncrementQuery", "research.UK4.Certificate", "research.UK4.Contracts", "research.UK4.Dependencies"]
+
+[[lean_lib]]
+name = "UKModelReview"
+roots = ["research.UKModel.Replay", "research.UKModel.Operations", "research.UKModel.Trace", "Tests.UKModel"]
