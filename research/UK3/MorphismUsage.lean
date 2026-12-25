@@ -41,92 +41,21 @@ theorem Flow.next (cl : θ.Closed) (sig : Signature e) (w : Flow d e θ g F) (b 
 
 namespace Morphism
 
-theorem fieldModes (key : String) (r : Row) :
-    ((θ.row r).fields.map (Field.binding (θ.fam key))).map Binder.mode =
-      (r.fields.map (Field.binding key)).map Binder.mode := by
-  simp [SigMap.row,List.map_map,Function.comp_def,SigMap.fieldBinding,SigMap.binder]
-
 /-- The usage half of the same theorem. -/
 theorem spends (w : Morphism d e abs θ) (sig : Signature e) {t u} (j : Spends d g t u)
     (ok : avoids abs t = true) (f : Flow d e θ g F) (hi : Usage.Upper (resources d g) u) :
     Spends e (g.map θ.binder) (θ.act t) (F u) := by
-  have cl := w.closed
-  induction j using Spends.rec
-    (motive_2 := fun g modes xs u _ => ∀ {F}, (∀ x ∈ xs, avoids abs x = true) → Flow d e θ g F →
-      Usage.Upper (resources d g) u → Actuals e (g.map θ.binder) modes (xs.map θ.act) (F u))
-    (motive_3 := fun g key cs u _ => ∀ {F}, (∀ z ∈ cs, avoids abs z.2.2 = true) → Flow d e θ g F →
-      Usage.Upper (resources d g) u → Alternatives e (g.map θ.binder) (θ.fam key) (θ.cases cs) (F u))
-    generalizing F with
-  | @var g i b found =>
-    rw [SigMap.act,f.vars i b found]
-    exact .var (b := θ.binder b) (by simp [found])
-  | @global a i key g mem eq =>
-    subst key
-    rw [SigMap.act]
-    apply f.globals a i mem
-    have m : (resources d g)[g.length+i]? = some a.binding := by
+  have c : Carries d e θ Expr.var g (g.map θ.binder) F (Usage.Paid (resources d g)) := by
+    refine ⟨?_,f.linear,f.capture,?_,?_⟩
+    · intro i b h; rw [idRun]; exact .var h
+    · intro i b h _
+      rw [f.vars i b h]
+      exact .var (b := θ.binder b) (by simp [h])
+    · intro a i mem n
+      refine f.globals a i mem (n _ ?_)
       rw [resources,List.getElem?_append_right (by omega)]
       simp [List.mem_zipIdx_iff_getElem?.mp mem]
-    have k := hi _ _ m
-    simp only [delta,beq_self_eq_true,ite_true] at k
-    cases eq : a.binding.mode with
-    | pass => rfl
-    | index => rw [eq] at k; contradiction
-  | univ => rw [f.linear.empty]; simp only [SigMap.act]; exact .univ
-  | pi => rw [f.linear.empty]; simp only [SigMap.act]; exact .pi
-  | sigma => rw [f.linear.empty]; simp only [SigMap.act]; exact .sigma
-  | fam => rw [f.linear.empty]; simp only [SigMap.act]; exact .fam
-  | lam _ close capture body =>
-    simp only [avoids,Bool.and_eq_true] at ok
-    simp only [SigMap.act]
-    exact .lam (body ok.2 (f.next cl sig _) (hi.bind close)) close (fun k => f.capture _ (capture k))
-  | app fn view _ _ l r =>
-    simp only [avoids,Bool.and_eq_true] at ok
-    have v := SigMap.join cl view.meaning
-    rw [SigMap.act] at v
-    rw [SigMap.act,f.linear.add]
-    exact .app (w.typed sig fn ok.1) (.joined v) (l ok.1 f hi.left) (r (by simp [ok.2]) f hi.right)
-  | pack view _ ih =>
-    simp only [avoids,Bool.and_eq_true] at ok
-    have v := SigMap.join cl view.meaning
-    simp only [SigMap.act] at v ⊢
-    exact .pack (.joined v) (ih (by simp [ok.1.2,ok.2]) f hi)
-  | split term view _ _ l r x body =>
-    simp only [avoids,Bool.and_eq_true] at ok
-    have v := SigMap.join cl view.meaning
-    rw [SigMap.act] at v
-    rw [SigMap.act,f.linear.add]
-    exact .split (w.typed sig term ok.1.1) (.joined v) (x ok.1.1 f hi.left)
-      (body ok.2 ((f.next cl sig _).next cl sig _) ((hi.right.bind l).bind r)) l r
-  | intro found tag _ args =>
-    obtain ⟨f',found',tag'⟩ := w.row found tag
-    rw [SigMap.act]
-    refine .intro found' tag' ?_
-    rw [fieldModes]
-    exact args (by simpa [avoids] using ok) f hi
-  | @elim key f0 p bs g x u m v found lp lb _ _ hx hs =>
-    simp only [avoids,Bool.and_eq_true,Bool.not_eq_true',List.all_map,List.all_eq_true,
-      Function.comp_apply,id_eq] at ok
-    obtain ⟨f',found',_,rows⟩ := w.families _ _ found
-    simp only [ok.1.1.1,Bool.false_eq_true,ite_false] at rows
-    have z := hs (fun z mem => ok.1.2 _ (mem_zip_arm mem)) f hi.right
-    rw [SigMap.casesZip,← rows] at z
-    rw [SigMap.act,f.linear.add]
-    exact .elim found' (by simpa [rows] using lp) (by simpa [rows] using lb) (hx ok.2 f hi.left) z
-  | nil =>
-    rename_i _ f _
-    rw [f.linear.empty]
-    exact .nil
-  | cons _ _ x xs =>
-    rename_i _ ok f hi
-    rw [f.linear.add,f.linear.scale]
-    exact .cons (fun c => x c (ok _ (List.mem_cons_self ..)) f (hi.left.arg c))
-      (xs (fun x mem => ok x (List.mem_cons_of_mem _ mem)) f hi.right)
-  | empty => exact .empty
-  | branch scope _ paid _ arm rest =>
-    rename_i _ ok f hi
-    exact .branch (SigMap.onScope cl scope) (arm (ok _ (List.mem_cons_self ..)) f (hi.arm paid))
-      (f.linear.arms paid) (rest (fun x mem => ok x (List.mem_cons_of_mem _ mem)) f hi)
+  simpa only [idRun,id_eq] using c.spends (w.sends sig) sig j ok hi.live
 
 #print axioms spends
 end Morphism

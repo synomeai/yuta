@@ -88,6 +88,19 @@ theorem Upper.reusable (h : Upper g (times b.mode.weight u)) (he : b.mode.weight
   revert le
   cases (u i).get 0 <;> cases c.mode.weight.get 0 <;> decide
 
+/-- The resources that are not type-only. -/
+def Paid (frame : Ctx) (i : Nat) := ∀ b, frame[i]? = some b → b.mode.consumes = true
+
+theorem Upper.live (h : Upper g u) : Live (Paid g) u := by
+  intro i n b e
+  have k := h i b e
+  cases m : b.mode with
+  | pass => rfl
+  | index =>
+    rw [m] at k
+    revert k n
+    cases (u i).get 0 <;> decide
+
 -- At a type-only variable we need a typed image but no resource derivation.
 structure Partial (d : Env) (s : Sub) (g h : Ctx) (F : Uses → Uses) : Prop where
   typed : Maps d s g h
@@ -109,63 +122,16 @@ theorem Partial.next (sig : Signature d) (p : Partial d s g h F) (a : Binder) :
 
 theorem partialMove (sig : Signature d) {t} (j : Spends d g t u)
     (w : Partial d s g h F) (hi : Upper (resources d g) u) : Spends d h (run s t) (F u) := by
-  induction j using Spends.rec
-    (motive_2 := fun g modes xs u _ => ∀ {s h F}, Partial d s g h F → Upper (resources d g) u →
-      Actuals d h modes (xs.map (run s)) (F u))
-    (motive_3 := fun g key cs u _ => ∀ {s h F}, Partial d s g h F → Upper (resources d g) u →
-      Alternatives d h key (transformCases s cs) (F u)) generalizing s h F with
-  | @var g i b e =>
-    rw [runVar]
-    apply w.images i b e
-    have m : (resources d g)[i]? = some b := by
-      rw [resources,List.getElem?_append_left (List.getElem?_eq_some_iff.mp e).choose]; exact e
-    have k := hi i b m
-    simp only [delta,beq_self_eq_true,ite_true] at k
-    cases eq : b.mode with
-    | pass => rfl
-    | index => rw [eq] at k; contradiction
-  | global mem eq => rw [runGlobal,w.policy.globals _ _ mem]; exact .global mem eq
-  | univ => rw [runUniv,w.policy.linear.empty]; exact .univ
-  | pi => rw [runPi,w.policy.linear.empty]; exact .pi
-  | sigma => rw [runSigma,w.policy.linear.empty]; exact .sigma
-  | fam => rw [runFam,w.policy.linear.empty]; exact .fam
-  | lam _ close capture body =>
-    rw [runLam]
-    exact .lam (body (w.next sig _) (hi.bind close)) close (fun k => w.policy.capture _ (capture k))
-  | app fn view _ _ l r =>
-    rw [runApp,w.policy.linear.add]
-    have v := view.mapped s
-    rw [runPi] at v
-    exact .app (substitution sig fn w.typed) v (l w hi.left) (r w hi.right)
-  | pack view _ ih =>
-    rw [runPack]
-    have v := view.mapped s
-    rw [runSigma] at v
-    exact .pack v (ih w hi)
-  | split term view _ _ l r x body =>
-    rw [runSplit,w.policy.linear.add]
-    have v := view.mapped s
-    rw [runSigma] at v
-    exact .split (substitution sig term w.typed) v (x w hi.left)
-      (body ((w.next sig _).next sig _) ((hi.right.bind l).bind r)) l r
-  | intro f row _ args => rw [runIntro]; exact .intro f row (args w hi)
-  | elim f p b _ _ x arms =>
-    rw [runElim,w.policy.linear.add]
-    have a := arms w hi.right
-    rw [transformZip] at a
-    exact .elim f p (by simpa) (x w hi.left) a
-  | nil =>
-    rename_i _ _ _ z _
-    rw [z.policy.linear.empty]
-    exact .nil
-  | cons _ _ x xs =>
-    rename_i _ _ _ z k
-    rw [z.policy.linear.add,z.policy.linear.scale]
-    exact .cons (fun c => x c z (k.left.arg c)) (xs z k.right)
-  | empty => exact .empty
-  | branch scope _ paid _ arm rest =>
-    rename_i _ _ _ z k
-    exact .branch scope (arm z (k.arm paid)) (z.policy.linear.arms paid) (rest z k)
+  have c : Carries d d {} s g h F (Paid (resources d g)) := by
+    refine ⟨?_,w.policy.linear,w.policy.capture,?_,?_⟩
+    · simpa only [SigMap.binderUnit,List.map_id] using w.typed
+    · intro i b e n
+      exact w.images i b e (n b (by
+        rw [resources,List.getElem?_append_left (List.getElem?_eq_some_iff.mp e).choose]; exact e))
+    · intro a i mem _
+      rw [w.policy.globals _ _ mem]
+      exact .global mem rfl
+  simpa only [SigMap.actUnit,id_eq] using c.spends (Sends.unit sig) sig j (avoidsNone t) hi.live
 
 def replaceTop (x u : Uses) := plus (times (u 0) x) (tail u)
 theorem replaceLinear (x) : Linear (replaceTop x) where
