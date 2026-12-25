@@ -1,4 +1,6 @@
+import Std.Data.HashMap
 import Surface.Link
+import research.UK3.Similar
 
 /-! Read the source a second time and compare it with what the kernel checked.
 
@@ -37,6 +39,8 @@ structure View where
   tps : List (String × TRef) := []
   vars : List (String × Expr × Expr) := []
   law : Bool := false
+  /-- What each function name stands for, with its place among the globals. -/
+  bodies : UK3.Names.Bodies := fun _ => none
 
 /-- A `fn(...)` that is compared where the kernel term has a function. -/
 structure Waiting where
@@ -559,9 +563,23 @@ private def called (f : Waiting) (x : Expr) : R Expr := do
   let (r,_) ← withReader (fun _ => f.view) (within [(nameOf a,x,d)] (lambda f.pos ps f.body (subst [x] t)))
   return r
 
+/-- The term with the values that this case has opened, not computed. -/
+private def opened (t : Expr) : R Expr := do
+  let facts := (← get).facts.filter (·.1 matches .global _)
+  let mut t := t
+  for _ in List.range 64 do
+    let next := facts.foldl (fun t (x,y) => replace x y 0 t) t
+    if next == t then return t
+    t := next
+  return t
+
 /-- Whether the kernel term `l` computes to the source term `r`. Only `r` can
 have waiting functions in it. -/
 private partial def equal (l r : Expr) : R Bool := do
+  -- Unfolding every name can make a term that no memory holds, so names are
+  -- compared first. A yes is what full normal forms would say
+  -- (`UK3.Names.similarTells`); a no says nothing.
+  if (UK3.Names.similar (← read).bodies 400 (← opened l) (← opened r) UK3.Names.budget).1 then return true
   let l ← settle l
   let r ← settle r
   if l == r then return true
@@ -696,6 +714,7 @@ private partial def declaration (f : FnInfo) (says d : FnDecl) (own : View) : R 
   if says.law then return
   let some body := d.body | return
   let some whole := (← read).w.defs.lookup f.key | wrong d.pos s!"{d.name} has no translation"
+  let whole := match entry.source with | .definition t => t | _ => whole
   let names := d.params.map nameOf
   set start
   let rec enter : List String → Expr → Expr → List (String × Expr × Expr) → R Unit
@@ -712,6 +731,16 @@ private partial def declaration (f : FnInfo) (says d : FnDecl) (own : View) : R 
     enter names a (.app whole nothing) []
   else enter names f.ty whole []
 
+/-- The checked bodies of the functions, the oldest numbered lowest. Laws are
+never unfolded. -/
+private def bodiesOf (w : World) : UK3.Names.Bodies :=
+  let defs := Std.HashMap.ofList w.defs
+  let all := w.env.globals.reverse.zipIdx.foldl (fun (m : Std.HashMap String (Nat × Expr)) (e,i) =>
+    match e.source with
+    | .definition t => if defs.contains e.name then m.insert e.name (i,t) else m
+    | _ => m) {}
+  fun k => all[k]?
+
 /-- Read modules again and compare them with the world they were checked in.
 `only` is one function with type parameters, at unknown types. -/
 def compare (all : List Module) (w : World) (only : Option String := none) : Err Unit := do
@@ -720,8 +749,9 @@ def compare (all : List Module) (w : World) (only : Option String := none) : Err
     | .error (.wrong m) => throw s!"the translation differs from its source, or could not be compared: {m}"
     | .error (.open_ ..) => throw "a match in this type cannot be compared"
     | .error .never => throw "absurd cannot be used in a type"
+  let bodies := bodiesOf w
   for m in all do
-    let base : View := {w, all, mods := visible all m}
+    let base : View := {w, all, mods := visible all m, bodies}
     for item in m.items do
       let key := m.name ++ "." ++ item.name
       if only.any (· != key) then continue

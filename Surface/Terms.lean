@@ -1244,7 +1244,7 @@ partial def finish (key : String) (d : FnDecl) (names : List String) (ty term : 
         | 0,t => some t
         | n+1,.lam _ _ _ t => strip n t
         | _,_ => none
-      if let some t := strip (if thunk then 1 else names.length) (← normal whole) then
+      if let some t := (brief whole).bind (strip (if thunk then 1 else names.length)) then
         let trivial := match t with | .var _ | .intro .. => true | _ => false
         unless trivial do
           let rec small : Expr → List (List Expr)

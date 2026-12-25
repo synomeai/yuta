@@ -113,6 +113,7 @@ roots = [
   "research.UK3.SigAction", "research.UK3.Evidence",
   "research.UK2.Compute",
   "research.UK3.Compute",
+  "research.UK3.Similar",
   "research.UK3.Unspent",
   "research.UK3.Apart",
   "research.UK3.ArmCosts",
