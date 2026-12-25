@@ -640,6 +640,12 @@ private partial def resolveExpr (lib : Library) (vars : List (String × Key))
       return args.foldl Expr.app (.app (.ref name) p)
     throw s!"unknown constructor or field {name} for {k.label}"
 
+-- Proof observations permit repeated indices, but no function calls.
+-- Reuse the implementation's constructor, field and type resolution.
+def checkConstructorExpr (vars : List (String × Key)) (k : Key) (t : Node) : E Unit := do
+  let _ ← resolveExpr [] vars k t
+  pure ()
+
 -- Partition a checked first-order VM expression at external call slots.
 -- Each cut appends one result to the frame. No substitution of source text
 -- and no changes to the VM or its ordinary constructor representation.

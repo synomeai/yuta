@@ -24,7 +24,7 @@ def expand (state : Term 7) (reply history : Term 9) : Term 5 :=
 
 def term := expand (.var 1) (.var 0) (.var 2)
 def compile (t : Term 5) : E YutaRun.Code := do
-  let p ← (YutaCheck.certify 2 ctx t out).mapError reprStr
+  let p ← (YutaKernel.check 2 ⟨ctx,out⟩ t).mapError reprStr
   let some code := YutaRun.emit p.val | throw "thread has no execution plan"
   return code
 

@@ -1,0 +1,56 @@
+Spec Representation {
+  fn Equal(index A:U0, index a:A, index b:A): U1 =
+    pi once index P:(pi index x:A. U0). pi once linear h:P(a). P(b);
+  fn Rel(index S:U0, index M:U0, index Valid:pi index s:S. U0,
+    index read:pi index s:S. M, index s:S, index m:M): U1 =
+    sig linear linear ok:Valid(s). Equal(M,read(s),m);
+
+  fn Witness(index S: U0, index M: U0, index R: pi index s:S. pi index m:M. U1,
+             index m:M): U1 =
+    sig linear erase s:S. R(s,m);
+
+  fn reuse advance(many index S: U0, index M: U0, index I: U0,
+    index R: pi index s:S. pi index m:M. U1,
+    index specStep: pi index m:M. pi index i:I. M,
+    index m:M, index i:I,
+    linear state: Witness(S,M,R,m),
+    linear actual: pi once linear s:S. S,
+    erase keep: pi once index s:S. pi once erase h:R(s,m).
+      R(actual(s),specStep(m,i))):
+    Witness(S,M,R,specStep(m,i));
+
+  fn ghost transport(many index S:U0, index M:U0, index Valid:pi index s:S. U0,
+    index read:pi index s:S. M, index s:S, index m:M, index P:pi index x:M. U0,
+    linear relation:Rel(S,M,Valid,read,s,m), linear client:P(m)):
+    sig linear linear ok:Valid(s). P(read(s));
+
+  fn ghost history(many index S: U0, index M: U0, index I: U0, index H: U0,
+    index R: pi index s:S. pi index m:M. U1,
+    index begin:H, index add: pi index p:H. pi index i:I. H,
+    index concrete: pi index p:H. S, index model: pi index p:H. M,
+    linear induction: pi once index P:(pi index p:H. U1).
+      pi once linear b:P(begin).
+      pi once reuse f:(pi many index p:H. pi once index i:I.
+        pi once linear ih:P(p). P(add(p,i))).
+      pi once index p:H. P(p),
+    linear init:R(concrete(begin),model(begin)),
+    reuse step: pi many index p:H. pi once index i:I.
+      pi once linear h:R(concrete(p),model(p)). R(concrete(add(p,i)),model(add(p,i)))):
+    pi once index p:H. R(concrete(p),model(p));
+}
+Impl Transfer : Spec.Representation {
+  fn advance(S,M,I,R,specStep,m,i,state,actual,keep) {
+    split(state, whole:Witness(S,M,R,specStep(m,i)), s, h,
+      pack(Witness(S,M,R,specStep(m,i)),actual(s),keep(s,h)))
+  }
+}
+Proof Simulation : Spec.Representation {
+  fn transport(S,M,Valid,read,s,m,P,relation,client) {
+    split(relation, whole:(sig linear linear ok:Valid(s). P(read(s))), ok, eq,
+      pack((sig linear linear h:Valid(s). P(read(s))),ok,eq(lam index x:M. pi once linear u:P(x). P(read(s)),
+        lam once linear v:P(read(s)). v,client)))
+  }
+  fn history(S,M,I,H,R,begin,add,concrete,model,induction,init,step) {
+    induction(lam index p:H. R(concrete(p),model(p)),init,step)
+  }
+}

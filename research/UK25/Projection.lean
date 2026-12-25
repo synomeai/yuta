@@ -1,0 +1,93 @@
+import research.UK2.Normalization
+import research.UK25.Flow
+namespace UK25
+open UK2
+
+-- The observation is data only. It includes constructor identity and
+-- ordering. It says nothing about timing, allocation or closures.
+inductive View where
+  | node (family : String) (tag : Nat) (fields : List View)
+  | pair (fields : List View)
+  deriving BEq, Repr
+
+def visible (m : YutaCore.Mode) (x : Expr) := if m.live then [x] else []
+
+def retained (xs : List (YutaCore.Mode × Expr)) :=
+  xs.flatMap fun (m,x) => visible m x
+
+def payload (d : Env) : Nat → Expr → E View
+  | 0,_ => throw "projection budget"
+  | n+1,t => do
+    let go := payload d n
+    match t with
+    | .intro id j xs =>
+      let f ← family d id
+      let some row := f.rows[j]? | throw "tag"
+      unless row.fields.length == xs.length do throw "arity"
+      let args := retained ((row.fields.zip xs).map fun (b,x) => ((b.binding id).mode,x))
+      return .node id j (← args.mapM go)
+    | .pack (.sigma b c _ _) x y =>
+      return .pair (← (visible b x ++ visible c y).mapM go)
+    | _ => throw "expected first-order data"
+
+def observe (d : Env) (a t : Expr) (fuel : Nat := 256) : E View := do
+  let checked ← evaluate d ⟨[],a⟩ t fuel
+  payload d fuel checked.term
+
+theorem hidden (m : YutaCore.Mode) (off : m.live = false) (x y : Expr) :
+    visible m x = visible m y := by simp [visible,off]
+
+-- For a common family of observations, transport and projection commute.
+-- This never licenses dropping the input proof's linear obligations.
+theorem moveView {A R : Type} {a b : A} (P : A → Type)
+    (erase : ∀ i, P i → R) (p : Basis.Path a b) (x : P a) :
+    erase b (Basis.move P p x) = erase a x := Basis.project P erase p x
+
+-- Equality of runtime images for arbitrary field lists. The binder
+-- sequence and alignment are fixed; only live fields need equal inputs.
+abbrev Fields := List (YutaCore.Mode × Expr)
+inductive Agree : Fields → Fields → Prop where
+  | nil : Agree [] []
+  | cons {m : YutaCore.Mode} {x y : Expr} {xs ys : Fields} :
+    (m.live = true → x = y) → Agree xs ys → Agree ((m,x)::xs) ((m,y)::ys)
+
+theorem erasedFields {xs ys : Fields} (h : Agree xs ys) : retained xs = retained ys := by
+  induction h with
+  | nil => rfl
+  | @cons m x y xs ys e _ ih =>
+    change visible m x ++ retained xs = visible m y ++ retained ys
+    rw [ih]
+    cases hm : m.live with
+    | false => rw [hidden m hm x y]
+    | true => rw [e hm]
+end UK25
+
+namespace UK25
+open UK2 YutaCore
+-- Connect the executable pre/post checks to the resource theorem. A
+-- fixed contract (index, linear, erased) has equal lower and upper bounds.
+theorem fixedSlot {d : Env} {q : Request} {t : Expr} (p : Reduction d q t)
+    (i : Fin (resources d q.ctx).length)
+    (fixed : let m := ((resources d q.ctx).get i).mode
+             m.low = m.weight) :
+    p.before.val i.val = p.after.val i.val := by
+  apply Grade.ext
+  intro c
+  have a := (p.before.property i c).2
+  have b := (p.after.property i c).1
+  dsimp only at fixed
+  rw [fixed] at b
+  have f := Nat.le_trans a b
+  have e := Nat.le_antisymm f (p.bound i c)
+  generalize (p.before.val i.val).get c = x at e
+  generalize (p.after.val i.val).get c = y at e
+  cases x <;> cases y <;> first | rfl | contradiction
+
+theorem silentSlot {d : Env} {q : Request} {t : Expr} (p : Reduction d q t)
+    (i : Fin (resources d q.ctx).length) (off : (p.before.val i.val).get 1 = 0) :
+    (p.after.val i.val).get 1 = 0 := by
+  have h := p.bound i 1
+  rw [off] at h
+  generalize (p.after.val i.val).get 1 = x at *
+  cases x <;> first | rfl | exact False.elim ((by decide : ¬ _) h)
+end UK25

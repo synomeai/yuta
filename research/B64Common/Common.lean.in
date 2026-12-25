@@ -1,0 +1,170 @@
+-- Input: B64 definitions emitted from the checked B63 implementation.
+namespace Common
+
+-- One base and one recursive child plus a payload (Unit when absent).
+-- Exposure must recover the original constructor and fields.
+inductive Layer {D X : Type} (z : D) (s : D → X → D) : D → Type where
+  | base : Layer z s z
+  | step (d : D) (x : X) : Layer z s (s d x)
+
+structure Spine (D X : Type) where
+  z : D
+  s : D → X → D
+  expose : (d : D) → Layer z s d
+  atBase : expose z = .base
+  atStep : ∀ d x, expose (s d x) = .step d x
+  rank : D → Nat
+  decreases : ∀ d x, rank d < rank (s d x)
+
+variable {D X W : Type}
+universe u
+
+def elim (a : Spine D X) (M : D → Sort u) (base : M a.z)
+    (step : ∀ d x, M d → M (a.s d x)) (d : D) : M d :=
+  match a.expose d with
+  | .base => base
+  | .step q x => step q x (elim a M base step q)
+termination_by a.rank d
+decreasing_by exact a.decreases q x
+
+theorem elimBase (a : Spine D X) (M : D → Sort u) (b : M a.z)
+    (k : ∀ d x, M d → M (a.s d x)) : elim a M b k a.z = b := by
+  rw [elim]
+  exact a.atBase
+
+theorem elimStep (a : Spine D X) (M : D → Sort u) (b : M a.z)
+    (k : ∀ d x, M d → M (a.s d x)) (d : D) (x : X) :
+    elim a M b k (a.s d x) = k d x (elim a M b k d) := by
+  rw [elim]
+  exact a.atStep d x
+
+def fold (a : Spine D X) (b : W) (f : W → X → W) : D → W :=
+  elim a (fun _ => W) b (fun _ x acc => f acc x)
+
+def inspect (a : Spine D X) (b : W) (f : D → X → W) : D → W :=
+  elim a (fun _ => W) b (fun q x _ => f q x)
+
+theorem foldStep (a : Spine D X) (b : W) (f : W → X → W) (d : D) (x : X) :
+    fold a b f (a.s d x) = f (fold a b f d) x :=
+  elimStep a (fun _ => W) b (fun _ y acc => f acc y) d x
+
+theorem inspectStep (a : Spine D X) (b : W) (f : D → X → W) (d : D) (x : X) :
+    inspect a b f (a.s d x) = f d x :=
+  elimStep a (fun _ => W) b (fun q y _ => f q y) d x
+
+-- Both sides advance by the same function. The only proof of equality
+-- at a recursive child comes from the dependent motive of elim.
+theorem agree (a : Spine D X) (L R : D → W) (next : W → X → W)
+    (base : L a.z = R a.z)
+    (left : ∀ d x, L (a.s d x) = next (L d) x)
+    (right : ∀ d x, next (R d) x = R (a.s d x)) :
+    ∀ d, L d = R d :=
+  let v_D := D
+  let v_X := X
+  let v_s := a.s
+  let v_L := L
+  let v_R := R
+  let v_next := next
+  let v_E : W → W → Prop := Eq
+  let v_elim := @elim D X a
+  let v_trans := fun (x y z : W) (h : x = y) (g : y = z) => h.trans g
+  let v_congr := fun (x y : W) (t : X) (h : x = y) => congrArg (fun w => next w t) h
+  let v_base := base
+  let v_left := left
+  let v_right := right
+  __YUTA_PROOF__
+
+noncomputable def queues : Spine Queue Page where
+  z := cEmpty
+  s := cSnoc
+  expose
+    | cEmpty => .base
+    | cSnoc t x => .step t x
+  atBase := rfl
+  atStep := fun _ _ => rfl
+  rank := sizeOf
+  decreases := by intros; simp; omega
+
+noncomputable def capacities : Spine Capacity Unit where
+  z := cOne
+  s := fun c _ => cMore c
+  expose
+    | cOne => .base
+    | cMore c => .step c ()
+  atBase := rfl
+  atStep := fun _ _ => rfl
+  rank := sizeOf
+  decreases := by intros; simp
+
+def items : Queue → List Page
+  | cEmpty => []
+  | cSnoc t x => items t ++ [x]
+
+def readView : View → List Page
+  | cNone => []
+  | cFirst t y => y :: items t
+
+def capacity : Capacity → Nat
+  | cOne => 1
+  | cMore c => capacity c + 1
+
+def counters : State → Nat × Nat × Nat × Nat
+  | cRing i j b e _ _ _ => (i,1+j,b,e)
+
+def target (c : Capacity) := (0,capacity c,0,capacity c)
+def bump (v : Nat × Nat × Nat × Nat) (_ : Unit) :=
+  (v.1,v.2.1+1,v.2.2.1,v.2.2.2+1)
+
+theorem order : ∀ q, readView (front q) = items q := by
+  refine agree queues (fun q => readView (front q)) items (fun w x => w ++ [x])
+    rfl ?_ (fun _ _ => rfl)
+  intro q x
+  change readView (front (cSnoc q x)) = readView (front q) ++ [x]
+  cases h : front q <;> simp [front,h,visit,readView,items]
+
+theorem arithmetic : ∀ c, counters (init c) = target c := by
+  refine agree capacities (fun c => counters (init c)) target bump rfl ?_ (fun _ _ => rfl)
+  intro c x
+  change counters (init (cMore c)) = bump (counters (init c)) x
+  cases h : init c <;> simp [init,h,counters,bump,Nat.add_assoc]
+
+-- The same checked proof body also works for the full constructor equality.
+def initialState (c : Capacity) : State :=
+  cRing 0 (capacity c - 1) 0 (capacity c) cEmpty cEmpty cNil
+
+def growState : State → Unit → State
+  | cRing i j b e q w h, _ => cRing i (j+1) b (e+1) q w h
+
+theorem entire : ∀ c, init c = initialState c := by
+  refine agree capacities init initialState growState rfl ?_ ?_
+  · intro c x
+    change init (cMore c) = growState (init c) x
+    cases h : init c <;> simp [init,h,growState]
+  · intro c x
+    change growState (initialState c) x = initialState (cMore c)
+    have pos : 0 < capacity c := by cases c <;> simp [capacity]
+    simp [initialState,growState,capacity,Nat.sub_add_cancel pos]
+
+-- A weak observation does not determine the sequence.
+theorem weakOrder : ∀ q, (readView (front q)).length = (items q).length := by
+  refine agree queues (fun q => (readView (front q)).length) (fun q => (items q).length)
+    (fun n _ => n+1) rfl ?_ ?_
+  · intro q x
+    change (readView (front (cSnoc q x))).length = (readView (front q)).length + 1
+    cases h : front q <;> simp [front,h,visit,readView,items]
+  · intro q x
+    change (items q).length + 1 = (items (cSnoc q x)).length
+    simp [items]
+
+theorem weakCapacity : ∀ c, (counters (init c)).2.2.2 = capacity c := by
+  refine agree capacities (fun c => (counters (init c)).2.2.2) capacity (fun n _ => n+1)
+    rfl ?_ (fun _ _ => rfl)
+  intro c x
+  change (counters (init (cMore c))).2.2.2 = (counters (init c)).2.2.2 + 1
+  cases h : init c <;> simp [init,h,counters]
+
+#print axioms order
+#print axioms arithmetic
+#print axioms entire
+end Common
+end B64

@@ -1,0 +1,38 @@
+Spec Induction {
+  fn ghost fifo(many index Cap: U0, index Q: U0, index X: U0, index Ops: U0,
+    index oneC: Cap, index moreC: pi index c:Cap. Cap,
+    index nilQ: Q, index snocQ: pi index q:Q. pi index x:X. Q,
+    index start: Ops, index put: pi index p:Ops. pi index x:X. Ops,
+    index get: pi index p:Ops. Ops,
+    index Initial: pi index c:Cap. U0, index Front: pi index q:Q. U0,
+    index Correct: pi index c:Cap. pi index p:Ops. U0,
+    linear capRec: pi once linear a:Initial(oneC).
+      pi once linear b:(pi once index c:Cap. pi once linear ih:Initial(c). Initial(moreC(c))).
+      pi once index c:Cap. Initial(c),
+    linear one: Initial(oneC),
+    linear more: pi once index c:Cap. pi once linear ih:Initial(c). Initial(moreC(c)),
+    linear queueRec: pi once linear a:Front(nilQ).
+      pi once linear b:(pi once index q:Q. pi once index x:X. pi once linear ih:Front(q). Front(snocQ(q,x))).
+      pi once index q:Q. Front(q),
+    linear empty: Front(nilQ),
+    linear snoc: pi once index q:Q. pi once index x:X. pi once linear ih:Front(q). Front(snocQ(q,x)),
+    linear beginOK: pi once linear h:(pi once index c:Cap. Initial(c)).
+      pi once index c:Cap. Correct(c,start),
+    linear enqueueOK: pi once index c:Cap. pi once index p:Ops. pi once index x:X.
+      pi once linear ih:Correct(c,p). Correct(c,put(p,x)),
+    linear dequeueOK: pi once linear h:(pi once index q:Q. Front(q)).
+      pi once index c:Cap. pi once index p:Ops. pi once linear ih:Correct(c,p). Correct(c,get(p)),
+    linear opsRec: pi once linear a:(pi once index c:Cap. Correct(c,start)).
+      pi once linear b:(pi once index c:Cap. pi once index p:Ops. pi once index x:X.
+        pi once linear ih:Correct(c,p). Correct(c,put(p,x))).
+      pi once linear d:(pi once index c:Cap. pi once index p:Ops.
+        pi once linear ih:Correct(c,p). Correct(c,get(p))).
+      pi once index c:Cap. pi once index p:Ops. Correct(c,p)):
+    pi once index c:Cap. pi once index p:Ops. Correct(c,p);
+}
+Proof Simulation : Spec.Induction {
+  fn fifo(Cap,Q,X,Ops,oneC,moreC,nilQ,snocQ,start,put,get,Initial,Front,Correct,
+          capRec,one,more,queueRec,empty,snoc,beginOK,enqueueOK,dequeueOK,opsRec) {
+    opsRec(beginOK(capRec(one,more)),enqueueOK,dequeueOK(queueRec(empty,snoc)))
+  }
+}

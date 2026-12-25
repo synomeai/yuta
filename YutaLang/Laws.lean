@@ -293,14 +293,25 @@ inductive Outcome where
   | verified (file : File) (project : Project)
   | openGoals (spec impl : String) (pending : List Requirement)
 
-def verifyWith (spec impl : String) (proof : Option String) : E Outcome := do
+-- A second interpretation observes the same resolved bindings as replay.
+-- Even an observer that stores executable stages cannot return them through
+-- the pending branch. Public names are restricted by interpretProject.
+inductive Along (α : Type) where
+  | verified (file : File) (project : Project) (views : List (String × α))
+  | openGoals (spec impl : String) (pending : List Requirement)
+
+def verifyAlong (spec impl : String) (proof : Option String)
+    (derive : Construction → List (String × α) → E α) : E (Along α) := do
   let s ← readSpec spec
   let gs ← goals s
   let f ← (ws *> implP s <* eof).run impl
   let steps ← match proof with
     | some text => do pure ((← alignSteps s f gs text).map fun (g,e) => (g,some e.whole))
     | none => pure (gs.map fun g => (g,none))
-  let (project,ops) ← interpretProject 256 f Equation.derive
+  let (project,ops) ← interpretProject (α := Equation.Op × α) 256 f fun c deps => do
+    let op ← Equation.derive c (deps.map fun (n,x) => (n,x.1))
+    let view ← derive c (deps.map fun (n,x) => (n,x.2))
+    return (op,view)
   let names := project.families.flatMap Family.names ++ f.exports
   let mut pending := []
   -- The public partition is an obligation in its own right. A total
@@ -309,7 +320,7 @@ def verifyWith (spec impl : String) (proof : Option String) : E Outcome := do
     let obligations := steps.filter (·.1.fn == sig.fn)
     (coverage s sig (obligations.map Prod.fst) project.families).mapError fun e =>
       s!"{sig.fn}: invalid law coverage: {e}"
-    let some op := ops.lookup sig.fn | throw s!"missing operation {sig.fn}"
+    let some (op,_) := ops.lookup sig.fn | throw s!"missing operation {sig.fn}"
     for (g,mode) in obligations do
       match mode with
       | some b => (discharge op b g).mapError fun e => s!"{g.law}: {e}"
@@ -324,8 +335,13 @@ def verifyWith (spec impl : String) (proof : Option String) : E Outcome := do
             let ctx ← variables names dom h.goal.input
             checkRhs ctx cod h.goal.output
             pending := (⟨h,dom,cod,ctx⟩ : Requirement)::pending
-  if pending.isEmpty then return .verified f project
+  if pending.isEmpty then return .verified f project (ops.map fun (n,x) => (n,x.2))
   return .openGoals f.spec f.impl pending.reverse
+
+def verifyWith (spec impl : String) (proof : Option String) : E Outcome := do
+  match ← verifyAlong spec impl proof (fun _ _ => pure ()) with
+  | .verified f p _ => return .verified f p
+  | .openGoals s i pending => return .openGoals s i pending
 
 def verify (spec impl proof : String) : E (File × Project) := do
   let .verified f p ← verifyWith spec impl (some proof) | throw "unresolved explicit proof"

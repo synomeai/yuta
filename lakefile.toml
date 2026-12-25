@@ -183,7 +183,7 @@ name = "YutaCore"
 roots = ["YutaCore.Syntax", "YutaCore.Substitution", "YutaCore.Context",
   "YutaCore.Conversion", "YutaCore.Typing", "YutaCore.Preservation", "YutaCore.Formation",
   "YutaCore.Grades", "YutaCore.Sharing", "YutaCore.Usage", "YutaCore.UsageLaws",
-  "YutaCore.Matrix", "YutaCore.PlanSub", "YutaCore.Integration", "YutaCore.Bounds", "YutaCore.Family", "YutaCore.Case"]
+  "YutaCore.Matrix", "YutaCore.PlanSub", "YutaCore.Integration", "YutaCore.Requirement", "YutaCore.Bounds", "YutaCore.Family", "YutaCore.Case"]
 
 [[lean_lib]]
 name = "YutaCoreTests"
@@ -195,11 +195,11 @@ roots = ["Tests.CoreCompare", "Tests.CoreUsageCompare"]
 
 [[lean_lib]]
 name = "YutaCheck"
-roots = ["YutaCheck.Conversion", "YutaCheck.Infer", "YutaCheck.Check", "YutaCheck.Family", "YutaCheck.Case"]
+roots = ["YutaCheck.Conversion", "YutaCheck.Infer", "YutaCheck.Check", "YutaCheck.Kernel", "YutaCheck.Family", "YutaCheck.Case"]
 
 [[lean_lib]]
 name = "YutaCheckTests"
-roots = ["Tests.Checker", "Tests.Family"]
+roots = ["Tests.Checker", "Tests.KernelAPI", "Tests.Family"]
 
 [[lean_lib]]
 name = "YutaLink"
@@ -209,9 +209,72 @@ roots = ["YutaLink.Environment", "YutaLink.Link", "YutaLink.Component", "YutaLin
 name = "YutaLinkTests"
 roots = ["Tests.Link"]
 
+# Modules used by the CLI. Keep the existing module names for proof imports.
+[[lean_lib]]
+name = "YutaUnified"
+roots = [
+  "research.InductiveReview",
+  "research.UK0.Elimination",
+  "research.UK2.Binder",
+  "research.UK2.Bridge",
+  "research.UK2.Check",
+  "research.UK2.Derive",
+  "research.UK2.Hypothesis",
+  "research.UK2.Normalization",
+  "research.UK2.Request",
+  "research.UK2.Syntax",
+  "research.UK25.Flow",
+  "research.UK25.Projection",
+  "research.UK3.Action",
+  "research.UK3.ArmCosts",
+  "research.UK3.Budget",
+  "research.UK3.Check",
+  "research.UK3.ClosedEvaluation",
+  "research.UK3.Connection",
+  "research.UK3.Conservation",
+  "research.UK3.Dynamic",
+  "research.UK3.Execution",
+  "research.UK3.Expansion",
+  "research.UK3.FamilyClean",
+  "research.UK3.Fuel",
+  "research.UK3.GlobalProof",
+  "research.UK3.Inversion",
+  "research.UK3.Iota",
+  "research.UK3.IotaUsage",
+  "research.UK3.Judgment",
+  "research.UK3.Linear",
+  "research.UK3.Machine",
+  "research.UK3.Meaning",
+  "research.UK3.NormalForm",
+  "research.UK3.Observation",
+  "research.UK3.Parallel",
+  "research.UK3.Principal",
+  "research.UK3.Reduction",
+  "research.UK3.ResourceSteps",
+  "research.UK3.Resources",
+  "research.UK3.Scope",
+  "research.UK3.Signature",
+  "research.UK3.Spending",
+  "research.UK3.Spine",
+  "research.UK3.Subject",
+  "research.UK3.Substitution",
+  "research.UK3.Termination",
+  "research.UK3.Translation",
+  "research.UK3.Transport",
+  "research.UK3.Unique",
+  "research.UK35.Batch",
+  "research.UK35.Bridge",
+  "research.UK35.BridgeLayout",
+  "research.UK35.Interface",
+  "research.UK35.Reuse",
+  "research.UK4.Driver",
+  "research.UK4.Machine",
+  "research.UK4.Meaning",
+]
+
 [[lean_lib]]
 name = "YutaLang"
-roots = ["YutaLang.Parser", "YutaLang.Lower", "YutaLang.Resolve", "YutaLang.Open", "YutaLang.Rows", "YutaLang.Certified", "YutaLang.Thread", "YutaLang.Equation", "YutaLang.Derivation", "YutaLang.Laws", "YutaLang.Obligations", "YutaLang.Replay", "YutaLang.Symbolic", "YutaLang.LocalProof", "YutaLang.Relation", "YutaLang.Goals", "YutaLang.Draft", "YutaLang.Compare"]
+roots = ["YutaLang.Parser", "YutaLang.Lower", "YutaLang.Resolve", "YutaLang.Open", "YutaLang.Rows", "YutaLang.Certified", "YutaLang.Thread", "YutaLang.Equation", "YutaLang.InductionTerm", "YutaLang.Induction", "YutaLang.Derivation", "YutaLang.Laws", "YutaLang.Obligations", "YutaLang.Replay", "YutaLang.Symbolic", "YutaLang.LocalProof", "YutaLang.Relation", "YutaLang.Goals", "YutaLang.Draft", "YutaLang.Compare", "YutaLang.Exchange"]
 
 [[lean_exe]]
 name = "yuta4"
@@ -272,7 +335,7 @@ roots = ["research.Requirement", "research.RequirementLaws", "research.Requireme
 [[lean_lib]]
 name = "ExtensionReview"
 roots = ["research.ExtensionSyntax", "research.ExtensionRun", "research.ExtensionFlow",
-  "research.ExtensionWorld", "research.ExtensionLaw", "research.ExtensionDerived", "research.FrameReview", "research.InductiveReview", "research.InductiveCases", "research.GeneratedRows", "research.GeneratedExamples", "research.RuntimeFamily", "research.ElimPrinciples", "research.IndexedRows", "research.PublicRows", "research.RowExchange", "research.RecursiveGoal", "research.RecursiveReplay", "research.DiscoverGoal", "research.DiscoverView", "research.GeneratedLemmas", "research.ReplayView", "research.Residual", "research.FoundState", "research.Remaining", "research.RemainingDirection", "research.RemainingLaw", "research.ResidualPlan", "research.PlannedCircuit", "research.SymbolicStream", "research.PlannedStream", "research.RequirementRules", "research.HoleSearch", "research.HoleCases", "research.HoleRules", "research.Propagation", "research.RecipientBasis", "research.ContextGoals", "research.ContextCases", "research.OpenCorrectness", "research.CompletionBoundary", "research.InternalCompletion", "research.CompletionSafety", "research.CompletionAlgebra", "research.CompletionInternalOps"]
+  "research.ExtensionWorld", "research.ExtensionLaw", "research.ExtensionDerived", "research.FrameReview", "research.InductiveCases", "research.GeneratedRows", "research.GeneratedExamples", "research.RuntimeFamily", "research.ElimPrinciples", "research.IndexedRows", "research.PublicRows", "research.RowExchange", "research.RecursiveGoal", "research.RecursiveReplay", "research.DiscoverGoal", "research.DiscoverView", "research.GeneratedLemmas", "research.ReplayView", "research.Residual", "research.FoundState", "research.Remaining", "research.RemainingDirection", "research.RemainingLaw", "research.ResidualPlan", "research.PlannedCircuit", "research.SymbolicStream", "research.PlannedStream", "research.RequirementRules", "research.HoleSearch", "research.HoleCases", "research.HoleRules", "research.Propagation", "research.RecipientBasis", "research.ContextGoals", "research.ContextCases", "research.OpenCorrectness", "research.CompletionBoundary", "research.InternalCompletion", "research.CompletionSafety", "research.CompletionAlgebra", "research.CompletionInternalOps"]
 
 [[lean_lib]]
 name = "RemainingBridgeReview"
@@ -340,7 +403,7 @@ roots = ["research.B61.Replay", "research.B61.Shared", "research.B61.Transfer", 
 
 [[lean_lib]]
 name = "KernelCandidateReview"
-roots = ["research.UK0.Elimination", "research.UK0.Schema", "research.UK0.Telescope", "research.UK0.Tests"]
+roots = ["research.UK0.Schema", "research.UK0.Telescope", "research.UK0.Tests"]
 
 [[lean_lib]]
 name = "EnvironmentReview"
@@ -377,3 +440,43 @@ root = "Tests.B62"
 [[lean_lib]]
 name = "SequenceStudy"
 roots = ["research.B62Lib.Library", "research.B62Lib.Local"]
+
+[[lean_lib]]
+name = "JointEliminationReview"
+roots = ["research.B64Elim.Joint", "research.B64Elim.Examples"]
+
+[[lean_lib]]
+name = "AutomaticErasureReview"
+roots = ["research.B64Derive.Projection", "research.B64Derive.Simulation", "research.B64Derive.Conservation", "research.B64Derive.Boundary"]
+
+[[lean_lib]]
+name = "CompositionSafetyReview"
+roots = ["research.B64Compose.Chain", "research.B64Compose.Shape", "research.B64Compose.Routing", "research.B64Compose.Network", "research.B64Compose.Tests"]
+
+[[lean_lib]]
+name = "InductionReview"
+roots = ["research.B64C2.Safety"]
+
+[[lean_lib]]
+name = "RepresentationReview"
+roots = ["research.B64D.Representation", "research.B65.Fixed"]
+
+[[lean_lib]]
+name = "UK2Review"
+roots = ["research.UK2.Embedding", "research.UK2.Tests", "research.UK2.Mixed", "research.UK2.Simulation", "research.UK2.Preserve", "research.UK2.GeneralTests", "research.UK2.Boundary", "research.UK2.EndToEnd"]
+
+[[lean_lib]]
+name = "UK25Review"
+roots = ["research.UK25.Ownership", "research.UK25.Tests"]
+
+[[lean_lib]]
+name = "UK3Review"
+roots = ["research.UK3.Typed", "research.UK3.TotalArms", "research.UK3.TotalPrograms", "research.UK3.Certificate", "research.UK3.Tests"]
+
+[[lean_lib]]
+name = "UK35Review"
+roots = ["research.UK35.Tests", "Tests.B60", "research.UK35.Review", "research.UK35.BridgeTests", "research.UK35.Execution", "research.UK35.Logic", "research.UK35.Incremental", "research.UK35.ExecutionTests", "research.UK35.Pipeline"]
+
+[[lean_lib]]
+name = "UK4Review"
+roots = ["research.UK4.MeaningRun", "research.UK4.Review", "research.UK4.Increment", "research.UK4.IncrementTests", "research.UK4.IncrementQuery", "research.UK4.Certificate", "research.UK4.Contracts", "research.UK4.Dependencies"]

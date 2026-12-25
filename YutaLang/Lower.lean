@@ -76,7 +76,7 @@ def prepareSpec (fuel : Nat) (name : String) (fields : List Field) : E OpenSpec 
     | none, some v =>
       let t ← lower defs [] 0 (bindParams true f.params v)
       let a ← lower defs [] 0 (bindParams false f.params f.ty)
-      let _ ← (YutaCheck.check fuel .nil t a).mapError fun e => s!"{f.name}: {repr e}"
+      let _ ← (YutaKernel.check fuel ⟨.nil,a⟩ t).mapError fun e => s!"{f.name}: {repr e}"
       defs := (f.name,t)::defs
     | some m, none => slots := slots ++ [⟨f.name,m,f.params,f.ty⟩]
     | _, _ => throw s!"{f.name}: expected a mode for a requirement or a body for a definition"

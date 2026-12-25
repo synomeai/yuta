@@ -17,7 +17,7 @@ structure Snapshot where
   evidence : String
   inputs : Option String
 
-private def read (dir : System.FilePath) (inputs : Option String) : IO Snapshot := do
+def read (dir : System.FilePath) (inputs : Option String) : IO Snapshot := do
   let lib := dir / "Library"
   return ⟨← IO.FS.readFile (dir / "Spec.yuta"), ← IO.FS.readFile (dir / "Impl.yuta"),
     ← IO.FS.readFile (dir / "Proof.yuta"), ← IO.FS.readFile (lib / "Spec.yuta"),
@@ -148,7 +148,7 @@ private def adapt (src dst : Task) (s : Snapshot) : E String := do
   let _ ← Replay.verify dst s.impl proof
   return proof
 
-private def against (old : Basis) (new : Task) (ids : Array Nat) (table : Rule) : Json := Id.run do
+private def violations (old : Basis) (new : Task) (ids : Array Nat) (table : Rule) : Nat × Json := Id.run do
   let mut failures := 0
   let mut witness := Json.null
   for i in [:ids.size] do
@@ -157,7 +157,28 @@ private def against (old : Basis) (new : Task) (ids : Array Nat) (table : Rule) 
     if !allowed old i j then
       if failures == 0 then witness := pair old i j
       failures := failures+1
-  return Json.mkObj [("failures",toJson failures),("example",witness)]
+  return (failures,witness)
+
+private def against (old : Basis) (new : Task) (ids : Array Nat) (table : Rule) : Json :=
+  let (failures,witness) := violations old new ids table
+  Json.mkObj [("failures",toJson failures),("example",witness)]
+
+-- Only expose an output from the very transition table audited against the
+-- receiver. No caller-selected subset, reread of files or fallback to old code.
+def exchange (old new : Snapshot) (request : Option (String × String)) :
+    E (Option String) := do
+  if old.inputs.isSome || new.inputs.isSome then throw "exchange requires the full domain"
+  let a ← (basis old).mapError ("current: " ++ ·)
+  let b ← (basis new).mapError ("candidate: " ++ ·)
+  let ids ← correspondence a.task b.task
+  let _ ← (runTable a.task old.impl old.proof).mapError ("current: " ++ ·)
+  let table ← (runTable b.task new.impl new.proof).mapError ("candidate: " ++ ·)
+  let (count,first) := violations a b.task ids table
+  if count != 0 then throw s!"receiver violations: {count}, first: {first.compress}"
+  let some (name,x) := request | return none
+  unless name == table.name do throw "unknown linked entry"
+  let some i := b.task.dom.texts.findIdx? (· == x) | throw "unknown named input"
+  return some b.task.dom.texts[table.table[i]!]!
 
 -- Compare all named inputs even if the comparison assumptions are narrower.
 private def behavior (a b : Task) (ids : Array Nat) (x y : Rule) : Json := Id.run do

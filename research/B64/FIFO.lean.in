@@ -1,0 +1,144 @@
+-- Appended to the definitions derived from the checked Rows source.
+def pred : Capacity → Nat
+  | cOne => 0
+  | cMore c => pred c + 1
+
+def items : Queue → List Page
+  | cEmpty => []
+  | cSnoc q x => items q ++ [x]
+
+abbrev Model := List Page × Log
+
+def put (n : Nat) (m : Model) (x : Page) : Model :=
+  if m.1.length < n then (m.1 ++ [x], cSaved m.2)
+  else (m.1, cRefused m.2 x)
+
+def get : Model → Model
+  | ([],h) => ([],cMiss h)
+  | (x::xs,h) => (xs,cRead h x)
+
+def Rel (n : Nat) (s : State) (m : Model) : Prop :=
+  match s with
+  | cRing i j b e q w h =>
+    n = i + 1 + j ∧ (items w).length + b = i ∧
+    (items q).length + e = 1 + j ∧ (0 < e → items w = []) ∧
+    m = (items q ++ items w,h)
+
+def Initial (c : Capacity) : Prop :=
+  init c = cRing 0 (pred c) 0 (pred c + 1) cEmpty cEmpty cNil
+
+theorem one : Initial cOne := rfl
+theorem more (c : Capacity) (ih : Initial c) : Initial (cMore c) := by
+  unfold Initial at *
+  simp [init,ih,pred]
+
+def FrontOK (q : Queue) : Prop :=
+  match front q with
+  | cNone => items q = []
+  | cFirst t x => items q = x :: items t
+
+theorem empty : FrontOK cEmpty := rfl
+theorem snoc (q : Queue) (x : Page) (ih : FrontOK q) : FrontOK (cSnoc q x) := by
+  unfold FrontOK at *
+  cases h : front q <;> simp [h] at ih <;> simp [front,h,visit,items,ih]
+
+theorem pushOK {n : Nat} {s : State} {m : Model} (x : Page) (r : Rel n s m) :
+    Rel n (push (cAdd s x)) (put n m x) := by
+  obtain ⟨i,j,b,e,q,w,h⟩ := s
+  obtain ⟨a,l,u,v,rfl⟩ := r
+  cases e with
+  | zero =>
+    cases b <;> simp [Rel,push,put,items,List.append_assoc] <;>
+      omega
+  | succ e =>
+    have hw := v (by omega)
+    simp [hw] at l
+    have room : (items q).length < n := by omega
+    cases b <;> simp [Rel,push,put,items,hw,room] <;> omega
+
+theorem popOK (first : ∀ q, FrontOK q) {n : Nat} {s : State} {m : Model}
+    (r : Rel n s m) : Rel n (pop s) (get m) := by
+  obtain ⟨i,j,b,e,q,w,h⟩ := s
+  obtain ⟨a,l,u,v,rfl⟩ := r
+  have hf := first q
+  unfold FrontOK at hf
+  cases f : front q with
+  | cNone =>
+    simp [f] at hf
+    simp [hf] at u
+    have hw := v (by omega)
+    simp [hw] at l
+    cases j <;> simp [pop,f,advance,Rel,get,hf,hw,items] <;> omega
+  | cFirst t x =>
+    simp [f] at hf
+    simp [hf] at u
+    cases j with
+    | zero =>
+      have he : e = 0 := by omega
+      have ht : items t = [] := List.length_eq_zero_iff.mp (by omega)
+      simp [pop,f,advance,Rel,get,hf,ht,he] <;> omega
+    | succ j =>
+      simp [pop,f,advance,Rel,get,hf]
+      exact ⟨by omega,by omega,by omega,v⟩
+
+inductive Ops where
+  | start
+  | enqueue (prev : Ops) (x : Page)
+  | dequeue (prev : Ops)
+open Ops
+
+def seed : Capacity → Script
+  | cOne => cBegin
+  | cMore c => cGrow (seed c)
+
+def script (c : Capacity) : Ops → Script
+  | start => seed c
+  | enqueue p x => cPut (script c p) x
+  | dequeue p => cGet (script c p)
+
+def fifo (n : Nat) : Ops → Model
+  | start => ([],cNil)
+  | enqueue p x => put n (fifo n p) x
+  | dequeue p => get (fifo n p)
+
+def Correct (c : Capacity) (p : Ops) : Prop :=
+  ∃ s, run (script c p) = cLive s ∧ Rel (pred c + 1) s (fifo (pred c + 1) p)
+
+theorem beginOK (initial : ∀ c, Initial c) (c : Capacity) : Correct c start := by
+  have hs : eval (seed c) = cSeed c := by
+    induction c with
+    | cOne => rfl
+    | cMore c ih => simp [seed,eval,ih,grow]
+  refine ⟨init c,by simp [script,run,hs,finish],?_⟩
+  have hi := initial c
+  unfold Initial at hi
+  simp [hi,Rel,items,fifo,Nat.add_comm]
+
+theorem enqueueOK (c : Capacity) (p : Ops) (x : Page) (ih : Correct c p) :
+    Correct c (enqueue p x) := by
+  obtain ⟨s,hs,r⟩ := ih
+  refine ⟨_,?_,pushOK x r⟩
+  unfold run at *
+  cases h : eval (script c p) <;> simp [h,finish] at hs <;>
+    subst s <;> simp [script,eval,h,offer,finish]
+
+theorem dequeueOK (first : ∀ q, FrontOK q) (c : Capacity) (p : Ops) (ih : Correct c p) :
+    Correct c (dequeue p) := by
+  obtain ⟨s,hs,r⟩ := ih
+  refine ⟨_,?_,popOK first r⟩
+  unfold run at *
+  cases h : eval (script c p) <;> simp [h,finish] at hs <;>
+    subst s <;> simp [script,eval,h,take,finish]
+
+theorem capRec (a : Initial cOne) (b : ∀ c, Initial c → Initial (cMore c)) :
+    ∀ c, Initial c := Capacity.rec (motive := Initial) a b
+
+theorem queueRec (a : FrontOK cEmpty)
+    (b : ∀ q x, FrontOK q → FrontOK (cSnoc q x)) :
+    ∀ q, FrontOK q := Queue.rec (motive := FrontOK) a b
+
+theorem opsRec (a : ∀ c, Correct c start)
+    (b : ∀ c p x, Correct c p → Correct c (enqueue p x))
+    (d : ∀ c p, Correct c p → Correct c (dequeue p)) :
+    ∀ c p, Correct c p :=
+  fun c => Ops.rec (motive := Correct c) (a c) (b c) (d c)

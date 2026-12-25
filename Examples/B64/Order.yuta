@@ -1,0 +1,8 @@
+Spec Circular {
+  law front : Queue(Page) => View preserves Page {
+    Empty => word;
+    Snoc(q,x) => word(q,x);
+    None => word;
+    First(t,y) => word(y,t);
+  }
+}

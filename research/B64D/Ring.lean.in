@@ -1,0 +1,236 @@
+
+namespace B64
+open B64D State Log Write Phase Ops Page
+set_option autoImplicit false
+
+-- none means Get; some x means Put x. Only the response history is public.
+abbrev Request := Option Page
+
+def spec (n : Nat) : Machine Model Request Log where
+  start := ([],cNil)
+  step m i := match i with | none => get m | some x => put n m x
+  view := Prod.snd
+
+def historyOf : State → Log
+  | cRing _ _ _ _ _ _ h => h
+
+def ring (c : Capacity) : Machine State Request Log where
+  start := init c
+  step s i := match i with | none => pop s | some x => push (cAdd s x)
+  view := historyOf
+
+theorem represents (c : Capacity) :
+    Laws (ring c) (spec (pred c + 1)) (Rel (pred c + 1)) where
+  init := by
+    change Rel _ (init c) ([],cNil)
+    have h := capRec one more c
+    unfold Initial at h
+    simp [h,Rel,items,Nat.add_comm]
+  keep := by
+    intro s m h i
+    cases i with
+    | none => exact popOK (queueRec empty snoc) h
+    | some x => exact pushOK x h
+  see := by
+    rintro ⟨i,j,b,e,q,w,l⟩ m h
+    obtain ⟨_,_,_,_,rfl⟩ := h
+    rfl
+
+-- An independent representation: the most recently accepted item comes first.
+structure Back where
+  data : List Page
+  log : Log
+
+def backwards (n : Nat) : Machine Back Request Log where
+  start := ⟨[],cNil⟩
+  step s i := match i with
+    | some x => if s.data.length < n then ⟨x::s.data,cSaved s.log⟩
+                else ⟨s.data,cRefused s.log x⟩
+    | none => match s.data.reverse with
+      | [] => ⟨[],cMiss s.log⟩
+      | x::xs => ⟨xs.reverse,cRead s.log x⟩
+  view := Back.log
+
+def backRel (s : Back) (m : Model) := m = (s.data.reverse,s.log)
+
+theorem reversed (n : Nat) : Laws (backwards n) (spec n) backRel where
+  init := rfl
+  keep := by
+    rintro ⟨xs,l⟩ m rfl i
+    cases i with
+    | none => cases h : xs.reverse <;> simp [backRel,backwards,spec,h,get]
+    | some x =>
+      by_cases h : xs.length < n <;> simp [backRel,backwards,spec,put,h]
+  see := by rintro s m rfl; rfl
+
+theorem interchangeable (c : Capacity) (xs : List Request) :
+    (ring c).trace (ring c).start xs =
+    (backwards (pred c + 1)).trace (backwards (pred c + 1)).start xs :=
+  exchange (represents c) (reversed _) (represents c).init (reversed _).init xs
+
+-- Connect the independent implementation to the actual exported run entry.
+def requests : Ops → List Request
+  | start => []
+  | enqueue p x => requests p ++ [some x]
+  | dequeue p => requests p ++ [none]
+
+theorem specRun (n : Nat) (p : Ops) :
+    (spec n).run (spec n).start (requests p) = fifo n p := by
+  induction p with
+  | start => rfl
+  | enqueue p x ih | dequeue p ih =>
+    unfold Machine.run at *
+    rw [requests,List.foldl_append,ih]
+    rfl
+
+theorem exported (c : Capacity) (p : Ops) :
+    ∃ s, run (script c p) = cLive s ∧
+      historyOf s = (backwards (pred c + 1)).observe (requests p) := by
+  obtain ⟨s,hs,r⟩ := simulation c p
+  refine ⟨s,hs,?_⟩
+  have read := (represents c).see r
+  rw [← specRun] at read
+  exact read.trans ((exactCriterion _ _).mp ⟨⟨_,reversed _⟩⟩ (requests p)).symm
+
+-- All returned elements remain on the caller side of the ownership boundary.
+def returned : Log → List Page
+  | cNil => []
+  | cMiss h | cSaved h => returned h
+  | cRead h x | cRefused h x => returned h ++ [x]
+
+def stock (m : Model) := returned m.2 ++ m.1
+def owned : State → List Page
+  | cRing _ _ _ _ q w h => returned h ++ (items q ++ items w)
+def give (i : Request) := i.toList
+
+theorem balance (n : Nat) (m : Model) (i : Request) :
+    (stock ((spec n).step m i)).Perm (stock m ++ give i) := by
+  obtain ⟨xs,h⟩ := m
+  cases i with
+  | none => cases xs <;> simp [spec,stock,get,returned,give]
+  | some x =>
+    by_cases a : xs.length < n
+    · simp [spec,stock,put,a,returned,give]
+    · simp only [spec,stock,put,a,ite_false,returned,give,Option.toList,List.append_assoc]
+      exact (List.perm_append_comm (l₁ := [x]) (l₂ := xs)).append_left _
+
+theorem bridge (n : Nat) (s : State) (m : Model) (h : Rel n s m) :
+    owned s = stock m := by
+  cases s
+  obtain ⟨_,_,_,_,rfl⟩ := h
+  rfl
+
+theorem inventory (c : Capacity) (xs : List Request) :
+    (owned ((ring c).run (ring c).start xs)).Perm (incoming give xs) := by
+  have h := represents c
+  have eq := resources h owned stock give
+    (fun s m r => (bridge _ s m r) ▸ List.Perm.refl _) (balance _) h.init xs
+  rw [bridge _ _ _ h.init] at eq
+  exact eq
+
+#print axioms interchangeable
+#print axioms exported
+#print axioms inventory
+end B64
+
+namespace B64
+open B64D State Log Page
+set_option autoImplicit false
+
+-- Rel decomposes into a private invariant and one abstract reading.
+def readState : State → Model
+  | cRing _ _ _ _ q w h => (items q ++ items w,h)
+
+def validLayout (n : Nat) : State → Prop
+  | cRing i j b e q w _ =>
+    n = i + 1 + j ∧ (items w).length + b = i ∧
+    (items q).length + e = 1 + j ∧ (0 < e → items w = [])
+
+theorem factor (n : Nat) (s : State) (m : Model) :
+    Rel n s m ↔ validLayout n s ∧ readState s = m := by
+  cases s
+  simp only [Rel,validLayout,readState,and_assoc,eq_comm]
+
+theorem sizeBound (n : Nat) (s : State) (m : Model) (r : Rel n s m) :
+    m.1.length ≤ n := by
+  cases s
+  obtain ⟨a,b,c,_,rfl⟩ := r
+  simp only [List.length_append]
+  omega
+
+-- Full reuse, including a client that decides after seeing a response.
+theorem sameClient (c : Capacity) {A : Type} (client : Client Request Log A) :
+    client.eval (ring c) (ring c).start =
+      client.eval (backwards (pred c+1)) (backwards (pred c+1)).start :=
+  ((represents c).client (represents c).init client).trans
+    ((reversed _).client (reversed _).init client).symm
+
+-- With only length visible, a stack and a FIFO agree on every history.
+def lengthOnly (p : Machine Model Request Log) : Machine Model Request Nat :=
+  ⟨p.start,p.step,fun m => m.1.length⟩
+
+def stack (n : Nat) : Machine Model Request Log where
+  start := ([],cNil)
+  step m i := match i with
+    | none => get m
+    | some x => if m.1.length < n then (x::m.1,cSaved m.2)
+                else (m.1,cRefused m.2 x)
+  view := Prod.snd
+
+theorem weak (n : Nat) :
+    Laws (lengthOnly (stack n)) (lengthOnly (spec n)) (fun s m => s.1.length = m.1.length) where
+  init := rfl
+  see := fun h => h
+  keep := by
+    rintro ⟨xs,l⟩ ⟨ys,r⟩ h i
+    change xs.length = ys.length at h
+    cases i with
+    | none =>
+      cases xs <;> cases ys <;> simp_all [lengthOnly,stack,spec,get]
+    | some x =>
+      by_cases e : ys.length < n <;> simp [lengthOnly,stack,spec,put,h,e]
+
+def counter : List Request := [some cA,some cB,none]
+
+theorem wrongOrder : ¬ Nonempty (Representation (stack 2) (spec 2)) := by
+  intro h
+  have bad : cRead (cSaved (cSaved cNil)) cB = cRead (cSaved (cSaved cNil)) cA :=
+    (exactCriterion _ _).mp h counter
+  cases bad
+
+-- Vacant vs Saved is invisible even when every queue value is visible.
+def lie (n : Nat) : Machine Model Request Log where
+  start := ([],cNil)
+  step m i := match i,m.1 with
+    | none,[] => ([],cSaved m.2)
+    | _,_ => (spec n).step m i
+  view := Prod.snd
+
+def contents (p : Machine Model Request Log) : Machine Model Request (List Page) :=
+  ⟨p.start,p.step,Prod.fst⟩
+
+theorem weakHistory (n : Nat) :
+    Laws (contents (lie n)) (contents (spec n)) (fun s m => s.1 = m.1) where
+  init := rfl
+  see := fun h => h
+  keep := by
+    rintro ⟨xs,l⟩ ⟨ys,r⟩ h i
+    change xs = ys at h
+    subst ys
+    cases i with
+    | none => cases xs <;> rfl
+    | some x =>
+      by_cases e : xs.length < n <;> simp [contents,lie,spec,put,e]
+
+theorem wrongHistory (n : Nat) : ¬ Nonempty (Representation (lie n) (spec n)) := by
+  intro h
+  have bad : cSaved cNil = cMiss cNil := (exactCriterion _ _).mp h [none]
+  cases bad
+
+#print axioms factor
+#print axioms sameClient
+#print axioms weak
+#print axioms wrongOrder
+#print axioms weakHistory
+#print axioms wrongHistory
+end B64

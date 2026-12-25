@@ -1,0 +1,7 @@
+Spec Traversal {
+  law copy : Tree(Item) => Result preserves Item {
+    Leaf(x) => word(x);
+    Fork(l,r) => word(l,r);
+    Done(t) => word(t);
+  }
+}

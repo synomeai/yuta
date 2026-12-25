@@ -50,7 +50,7 @@ def CheckedModule.entry (c : CheckedModule) : Client c.input.tel.n :=
   let m := c.mapping
   let x := c.output.client
   ⟨c.input.client.contract, sub m.term x.entry, sub m.term x.expected, x.plan.replace m.plan,
-    m.fill x.checked⟩
+    (Requirement.fill m (a := x.expected) (t := x.entry) x.solution).property⟩
 
 -- Only provider blocks are accepted here. Their signatures and names are
 -- resolved against the very same interface that was used at prepareOpen.

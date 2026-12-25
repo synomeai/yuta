@@ -1,4 +1,5 @@
 import YutaLink.Environment
+import YutaCheck.Kernel
 
 namespace YutaLink
 open YutaCore
@@ -10,8 +11,12 @@ structure Client (n : Nat) where
   plan : Plan n
   checked : Accepted contract entry expected plan
 
+def Client.requirement (x : Client n) : Requirement n := ⟨x.contract,x.expected⟩
+
+def Client.solution (x : Client n) : x.requirement.Solution x.entry := ⟨x.plan,x.checked⟩
+
 def prepare (fuel : Nat) (g : Ctx n) (t a : Term n) : Result (Client n) := do
-  let p ← (YutaCheck.certify fuel g t a).mapError Problem.checker
+  let p ← (YutaKernel.check fuel ⟨g,a⟩ t).mapError Problem.checker
   return ⟨g,t,a,p.val,p.property⟩
 
 /-- The public contract and consumer are fixed before choosing any provider. -/
@@ -32,8 +37,7 @@ def link (fuel : Nat) (client : Client n) (registry : Registry n)
   let ds : Table n := fun i => (chosen i).val
   let a ← audit client.contract ds resources
   let ps ← collect fun i =>
-    (YutaCheck.certify fuel .nil (images ds i)
-      (sub (images ds) (lookup client.contract i))).mapError Problem.checker
+    (YutaKernel.check fuel ⟨.nil,sub (images ds) (lookup client.contract i)⟩ (images ds i)).mapError Problem.checker
   return ⟨ds,fun i => (ps i).val,fun i => (chosen i).property,a.down,fun i => (ps i).property⟩
 
 namespace Product

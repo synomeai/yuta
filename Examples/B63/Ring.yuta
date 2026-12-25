@@ -1,0 +1,95 @@
+Spec Circular {
+  inductive Page { A; B; C; }
+  inductive Count { Z; S(Count); }
+  inductive Capacity { One; More(Capacity); }
+  inductive Queue(T) { Empty; Snoc(Queue(T),T); }
+  inductive Log(T) { Nil; Saved(Log(T)); Refused(Log(T),T); Read(Log(T),T); Miss(Log(T)); }
+  inductive Script(T) { Begin; Grow(Script(T)); Put(Script(T),T); Get(Script(T)); }
+  inductive State { Ring(Count,Count,Count,Count,Queue(Page),Queue(Page),Log(Page)); }
+  inductive View { None; First(Queue(Page),Page); }
+  inductive Pending { Wait(Count,Count,Count,Count,View,Queue(Page),Log(Page)); }
+  inductive Phase { Seed(Capacity); Live(State); Invalid(State); }
+  inductive Input { Offer(Phase,Page); }
+  inductive Write { Add(State,Page); }
+  inductive Scan { Visit(View,Page); }
+  fn reuse init(linear n: Capacity): State;
+  fn reuse run(linear xs: Script(Page)): Phase;
+}
+Impl Rotation : Spec.Circular {
+  fn run(xs) { finish(eval(xs)) }
+  fn reuse eval(linear xs: Script(Page)): Phase {
+    fold xs {
+      Begin => Seed(One);
+      Grow(p) => grow(p);
+      Put(p,x) => offer(Offer(p,x));
+      Get(p) => take(p);
+    }
+  }
+  fn reuse grow(linear p: Phase): Phase {
+    case p {
+      Seed(n) => Seed(More(n));
+      Live(s) => Invalid(s);
+      Invalid(s) => Invalid(s);
+    }
+  }
+  fn reuse finish(linear p: Phase): Phase {
+    case p {
+      Seed(n) => Live(init(n));
+      Live(s) => Live(s);
+      Invalid(s) => Invalid(s);
+    }
+  }
+  fn reuse offer(linear a: Input): Phase {
+    case a {
+      Offer(Seed(n),x) => Live(push(Add(init(n),x)));
+      Offer(Live(s),x) => Live(push(Add(s,x)));
+      Offer(Invalid(Ring(i,j,b,e,q,w,h)),x) => Invalid(Ring(i,j,b,e,q,w,Refused(h,x)));
+    }
+  }
+  fn reuse take(linear p: Phase): Phase {
+    case p {
+      Seed(n) => Live(pop(init(n)));
+      Live(s) => Live(pop(s));
+      Invalid(s) => Invalid(s);
+    }
+  }
+  fn reuse push(linear a: Write): State {
+    case a {
+      Add(Ring(i,j,Z,S(e),q,w,h),x) => Ring(i,j,Z,e,Snoc(q,x),w,Saved(h));
+      Add(Ring(i,j,S(b),S(e),q,w,h),x) => Ring(i,j,S(b),e,Snoc(q,x),w,Saved(h));
+      Add(Ring(i,j,S(b),Z,q,w,h),x) => Ring(i,j,b,Z,q,Snoc(w,x),Saved(h));
+      Add(Ring(i,j,Z,Z,q,w,h),x) => Ring(i,j,Z,Z,q,w,Refused(h,x));
+    }
+  }
+  fn reuse pop(linear s: State): State {
+    case s {
+      Ring(i,j,b,e,q,w,h) => advance(Wait(i,j,b,e,front(q),w,h));
+    }
+  }
+  fn init(n) {
+    fold n {
+      One => Ring(Z,Z,Z,S(Z),Empty,Empty,Nil);
+      More(Ring(i,j,b,e,q,w,h)) => Ring(i,S(j),b,S(e),q,w,h);
+    }
+  }
+  fn reuse front(linear q: Queue(Page)): View {
+    fold q {
+      Empty => None;
+      Snoc(v,x) => visit(Visit(v,x));
+    }
+  }
+  fn reuse visit(linear a: Scan): View {
+    case a {
+      Visit(None,x) => First(Empty,x);
+      Visit(First(t,y),x) => First(Snoc(t,x),y);
+    }
+  }
+  fn reuse advance(linear p: Pending): State {
+    case p {
+      Wait(i,Z,b,e,None,w,h) => Ring(i,Z,b,e,Empty,w,Miss(h));
+      Wait(i,S(j),b,e,None,w,h) => Ring(i,S(j),b,e,Empty,w,Miss(h));
+      Wait(i,Z,b,e,First(t,x),w,h) => Ring(Z,i,e,S(b),w,t,Read(h,x));
+      Wait(i,S(j),b,e,First(t,x),w,h) => Ring(S(i),j,S(b),e,t,w,Read(h,x));
+    }
+  }
+}

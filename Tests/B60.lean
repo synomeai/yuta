@@ -15,7 +15,7 @@ def compare (p : YutaLang.Rows.Project) (req want : String) : Except String Unit
   let got ← YutaLang.Rows.invoke 256 65536 p "step" req
   unless got == want do throw s!"{req} returned {got}, expected {want}"
 
-def transitions (p : YutaLang.Rows.Project) : Except String Nat := do
+def transitionsWith (check : String → String → Except String Unit) : Except String Nat := do
   let mut count := 0
   let words := [[]] ++ pages.map (fun x => [x]) ++
     pages.flatMap (fun x => pages.map fun y => [x,y])
@@ -25,15 +25,17 @@ def transitions (p : YutaLang.Rows.Project) : Except String Nat := do
       for x in pages do
         let expected := if xs.length == 2 then s!"Busy({q}, {x})"
                         else s!"Stored({render head (xs ++ [x])})"
-        compare p s!"Push({q}, {x})" expected
+        check s!"Push({q}, {x})" expected
         count := count + 1
       let expected := match xs with
         | [] => s!"Vacant({q})"
         | x::ys => s!"Taken({render (1-head) ys}, {x})"
-      compare p s!"Pop({q})" expected
+      check s!"Pop({q})" expected
       count := count + 1
   unless count == 104 do throw "incomplete coverage"
   return count
+
+def transitions (p : YutaLang.Rows.Project) := transitionsWith (compare p)
 
 def test (spec impl proof : String) : Except String Nat := do
   let (_,p) ← YutaLang.Laws.verify spec impl proof

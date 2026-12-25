@@ -1,0 +1,6 @@
+Proof Order : Spec.Traversal for Impl.Rebuild {
+  fn copy {
+    induct Leaf(field);
+    induct Fork(ih,ih);
+  }
+}

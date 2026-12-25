@@ -1,0 +1,13 @@
+Spec Navigation {
+  inductive Trail { Origin; Left(Trail); Right(Trail); }
+  fn reuse replay(linear path: Trail): Trail;
+}
+Impl Walk : Spec.Navigation {
+  fn replay(path) {
+    fold path {
+      Origin => Origin;
+      Left(p) => Left(p);
+      Right(p) => Right(p);
+    }
+  }
+}

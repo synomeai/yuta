@@ -1,0 +1,45 @@
+
+namespace B64
+open B64D Log
+set_option autoImplicit false
+
+-- Keep the response log in the observer, outside the fixed storage.
+def fixed {n : Nat} (p : 0 < n) : Machine (Fixed.Ring Page n × Log) Request Log where
+  start := (Fixed.init p,cNil)
+  step s i := match i with
+    | some x =>
+      let (r,y) := Fixed.put s.1 x
+      (r,match y with | none => cSaved s.2 | some z => cRefused s.2 z)
+    | none =>
+      let (r,y) := Fixed.get s.1
+      (r,match y with | none => cMiss s.2 | some z => cRead s.2 z)
+  view := Prod.snd
+
+def fixedRel {n : Nat} (s : Fixed.Ring Page n × Log) (m : Model) :=
+  Fixed.Valid s.1 m.1 ∧ s.2 = m.2
+
+theorem fixedLaws {n : Nat} (p : 0 < n) : Laws (fixed p) (spec n) fixedRel where
+  init := ⟨Fixed.initial p,rfl⟩
+  see := fun h => h.2
+  keep := by
+    rintro ⟨r,l⟩ ⟨xs,h⟩ ⟨v,e⟩ i
+    change l = h at e
+    subst h
+    change Fixed.Valid r xs at v
+    cases i with
+    | some x =>
+      have a := Fixed.putOK v x
+      split at a <;> rename_i b <;>
+        simp [fixedRel,fixed,spec,put,b,a.1,a.2]
+    | none =>
+      obtain ⟨a,b⟩ := Fixed.getOK v
+      cases xs <;> simp [fixedRel,fixed,spec,get,b] <;> exact a
+
+theorem fixedTrace (c : Capacity) (xs : List Request) :
+    (ring c).trace (ring c).start xs =
+    (fixed (Nat.succ_pos (pred c))).trace (fixed (Nat.succ_pos (pred c))).start xs :=
+  exchange (represents c) (fixedLaws _) (represents c).init (fixedLaws _).init xs
+
+#print axioms fixedLaws
+#print axioms fixedTrace
+end B64
