@@ -315,6 +315,7 @@ roots = ["research.CSZ.Boundary"]
 [[lean_lib]]
 name = "TestsExtra"
 roots = [
+  "Tests.DeepRecursion",
   "Tests.Patterns",
   "Tests.UKBoundary",
   "Tests.UKHandoff",

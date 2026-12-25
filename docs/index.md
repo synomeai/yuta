@@ -32,7 +32,7 @@ git show archive/old-docs:docs/b32h.md
 - [接続](uk-linking.md)　つないだ後の監査を省いた UK-H21。
 - [穴を埋める順序](uk-hole-order.md)　並行に埋めた穴を合わせられる条件と、作業の決まり。UK-H15。
 - [観測の統一](uk-observation.md)　交換、状態の移行、コンパイラの正しさを1つの関係で扱う UK-H16。
-- [使用回数を数えない法則](uk-uncounted.md)　UK-H18。[型を返す match](large-elimination.md)　UK-H24。
+- [使用回数を数えない法則](uk-uncounted.md)　UK-H18。[型を返す match](large-elimination.md)　UK-H24。[待っている match の型の共有](shared-matches.md)　核の共有の規則を広げる検証と、今の核で書く深い再帰。UK-H25。
 - 保存則: [全体](uk3.md)、[置換](uk3-substitution.md)、[簡約](uk3-reduction.md)、[資源と実行](uk3-execution.md)、[計算の証拠](uk3g1-9.md)
 - 共通項の再利用と実行: [UK3.5](uk35.md)、[再生と実行の接続](uk35-integration.md)、[UK4](uk4.md)
 - 統一仮説: [受理の統一](uk-unification.md)、[部分解の引き継ぎ](uk-handoff.md)、[交換後に何が解けるか](uk-residual-exchange.md)、[モデルを証明項に還元する](uk-model.md)
