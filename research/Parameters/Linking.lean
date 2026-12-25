@@ -1,4 +1,6 @@
 import research.Parameters.Renaming
+import research.UK3.Weave
+import Std.Data.HashMap
 
 /-! A column `d` linked into a column `e`: each declaration of `d` has its image
 in `e`. A step either adds the image of the next declaration, which is accepted
@@ -789,4 +791,141 @@ theorem Linked.const (L : Linked d e θ abs) (D : Built d) (E : Built e) {s : Sl
 #print axioms Linked.data
 #print axioms Linked.const
 end
+
+/-! ## Linking -/
+
+deriving instance ReflBEq, LawfulBEq for Const
+deriving instance ReflBEq, LawfulBEq for Slot
+deriving instance ReflBEq, LawfulBEq for Decl
+deriving instance BEq, ReflBEq, LawfulBEq for Sig
+deriving instance BEq, ReflBEq, LawfulBEq for Column
+
+/-- What the names of a column have become. The others stay as they are. -/
+structure Names where
+  fams : Std.HashMap String String := {}
+  consts : Std.HashMap String String := {}
+
+def Names.map (n : Names) : SigMap := ⟨fun k => n.fams.getD k k,fun k => .global (n.consts.getD k k)⟩
+def Names.fam (n : Names) (k l : String) : Names := {n with fams := n.fams.insert k l}
+def Names.const (n : Names) (k l : String) : Names := {n with consts := n.consts.insert k l}
+
+/-- `d` is linked into `e`, as far as `d` goes. The families in `abs` are hidden in `d`. -/
+structure Placing (abs : String → Bool) (d e : Column) where
+  names : Names := {}
+  ok : Linked d e names.map abs
+
+namespace Placing
+variable {abs : String → Bool} {d e : Column}
+
+def start : Placing abs {} e := ⟨{},fun _ => ⟨_,rfl⟩,by simp [Sig.find,Table.find],by simp [Column.slot?]⟩
+
+theorem aimFam (p : Placing abs d e) (D : Built d) (E : Built e) {k} (l : String) (fresh : d.sig.find k = none) :
+    Linked d e (p.names.fam k l).map abs := by
+  refine p.ok.grow D E E.tidy ⟨fun _ _ h => h,fun _ _ h => h,fun _ _ h => h⟩ (fun _ => ⟨_,rfl⟩) (fun _ _ _ => rfl) (fun j f h => ?_)
+    (fun _ _ h => .inl h) fun _ _ h => .inl h
+  have ne : k ≠ j := by rintro rfl; rw [fresh] at h; cases h
+  simp only [Names.map,Names.fam,Std.HashMap.getD_insert,beq_eq_false_iff_ne.mpr ne]; rfl
+
+theorem aimConst (p : Placing abs d e) (D : Built d) (E : Built e) {k} (l : String) (fresh : d.slot? k = none) :
+    Linked d e (p.names.const k l).map abs := by
+  refine p.ok.grow D E E.tidy ⟨fun _ _ h => h,fun _ _ h => h,fun _ _ h => h⟩ (fun _ => ⟨_,rfl⟩) (fun j f h => ?_) (fun _ _ _ => rfl)
+    (fun _ _ h => .inl h) fun _ _ h => .inl h
+  have ne : k ≠ j := by rintro rfl; rw [fresh] at h; cases h
+  simp only [Names.map,Names.const,Std.HashMap.getD_insert,beq_eq_false_iff_ne.mpr ne]; rfl
+
+instance (S : Option (List Nat)) (f' : Decl) : Decidable (∀ T, S = some T → ∃ S', f'.share = some S' ∧ ∀ i ∈ S', i ∈ T) :=
+  option S fun T => match h : f'.share with
+    | none => .isFalse (by simp)
+    | some S' => decidable_of_iff (∀ i ∈ S', i ∈ T) (by simp)
+
+instance famR (e : Sig) (η : SigMap) (k : String) (f : Decl) : Decidable (FamAt e η abs k f) :=
+  match h : e.find (η.fam k) with
+  | none => .isFalse (by rintro ⟨_,x,_⟩; rw [h] at x; cases x)
+  | some f' =>
+    letI same : ∀ (xs ys : List Expr), Decidable (xs = ys) := fun xs ys => decidable_of_iff _ (beq_iff_eq (a := xs) (b := ys))
+    letI rows : ∀ (xs ys : List Row), Decidable (xs = ys) := fun xs ys => decidable_of_iff _ (beq_iff_eq (a := xs) (b := ys))
+    decidable_of_iff (f'.params = f.params ∧ f'.shape.indices = f.shape.indices.map η.act ∧
+      (if abs k then f.shape.rows = [] else f'.shape.rows = f.shape.rows.map η.row) ∧
+      ∀ S, f.share = some S → ∃ S', f'.share = some S' ∧ ∀ i ∈ S', i ∈ S)
+      ⟨fun x => ⟨f',h,x⟩,fun ⟨_,a,x⟩ => by rw [h] at a; cases a; exact x⟩
+
+/-- The next family of `d` is the family `k` of `e`. -/
+def meetData (p : Placing abs d e) (D : Built d) (E : Built e) (f : Decl) (ok : FamilyOK d f) (k : String) :
+    Option (Placing abs (d.push (.data f)) e) :=
+  let n := p.names.fam f.name k
+  if h : FamAt e.sig (image e n.map) abs f.name (SigMap.decl d.view f) then
+    some ⟨n,(p.aimFam D E k (ok.1.1.old D.ready).2.1).meetData D E h⟩
+  else none
+
+/-- A declaration of `e` that needs no check, and `d` linked up to its origin. -/
+structure Next (abs : String → Bool) (d e : Column) where
+  item : Item
+  ok : ItemOK e item
+  placing : Placing abs d (e.push item)
+
+/-- The next family of `d` is declared in `e`, with the name `k`. -/
+def addData (p : Placing abs d e) (D : Built d) (E : Built e) (f : Decl) (ok : FamilyOK d f) (k : String) :
+    Option (Next abs (d.push (.data f)) e) :=
+  let n := p.names.fam f.name k
+  have name : n.map.fam f.name = k := by simp [n,Names.map,Names.fam]
+  if h : dataAvoids abs f = true ∧ abs f.name = false ∧ e.Fresh k then
+    have both := (p.aimFam D E k (ok.1.1.old D.ready).2.1).data D E ok h.1 h.2.1 (by rw [name]; exact h.2.2)
+    some ⟨.data (dataOf n.map f),both.1,n,both.2⟩
+  else none
+
+def slotR (E : Built e) (n : Names) (s : Slot) (ty : TypeOf e.sig [] ((image e n.map).act s.binding.ty)) :
+    Option (PLift (SlotAt e n.map abs s)) :=
+  let k := n.consts.getD s.name s.name
+  match f : e.slot? k with
+  | none => none
+  | some b =>
+    if m : s.binding.mode.consumes = true → b.binding.mode = s.binding.mode then
+      match body : s.body with
+      | some t =>
+        if h : avoids abs t = true ∧ (e.view.glob k == (image e n.map).act t) = true then
+          some ⟨k,b,rfl,f,m,by rw [body]; exact ⟨h.1,eq_of_beq h.2⟩⟩
+        else none
+      | none =>
+        if c : s.share = none then
+          match against E.ready.sig .nil ty (nameAnswer E.ready k) with
+          | .isTrue j => some ⟨k,b,rfl,f,m,by rw [body]; exact ⟨c,by rwa [SigMap.act] at j⟩⟩
+          | .isFalse _ => none
+        else none
+    else none
+
+/-- The next constant of `d` is the constant `k` of `e`. -/
+def meetConst (p : Placing abs d e) (D : Built d) (E : Built e) (s : Slot) (ok : ConstOK d s) (k : String) :
+    Option (Placing abs (d.push (.const s)) e) :=
+  let n := p.names.const s.name k
+  have L := p.aimConst D E k ok.1.2.2
+  if pure : avoids abs s.binding.ty = true then
+    have R := L.renames D E
+    have ty : TypeOf e.sig [] ((image e n.map).act (d.view.act s.binding.ty)) := by
+      obtain ⟨l,j⟩ := ok.2.2.1.1
+      have := R.sends.typed E.tidy (avoidsView R.clean pure) j
+      rw [SigMap.act] at this; exact ⟨l,this⟩
+    (slotR (abs := abs) E n (s.sight d.view) ty).map fun h => ⟨n,L.meetConst D E h.down⟩
+  else none
+
+/-- The next constant of `d` is declared in `e`, with the name `k`. -/
+def addConst (p : Placing abs d e) (D : Built d) (E : Built e) (s : Slot) (ok : ConstOK d s) (k : String) :
+    Option (Next abs (d.push (.const s)) e) :=
+  let n := p.names.const s.name k
+  have name : n.map.glob s.name = .global k := by simp [n,Names.map,Names.const]
+  letI : Decidable (∀ t, s.body = some t → avoids abs t = true) := option _ fun _ => inferInstance
+  if h : avoids abs s.binding.ty = true ∧ (∀ t, s.body = some t → avoids abs t = true) ∧ s.share = none ∧ e.Fresh k then
+    have both := (p.aimConst D E k ok.1.2.2).const D E ok name h.1 h.2.1 h.2.2.1 h.2.2.2
+    some ⟨.const (constOf n.map k s),both.1,n,both.2⟩
+  else none
+
+/-- `e` was extended meanwhile. The columns are compared by address, as `e` is
+still part of the history. -/
+def follow (p : Placing abs d e) (D : Built d) : {e' : Column} → History e' → Option (Placing abs d e')
+  | e',h =>
+    if e'.sig.fams.length+e'.slots.length ≤ e.sig.fams.length+e.slots.length then
+      if same : (withPtrEq e e' (fun _ => e == e') fun h => by subst h; simp) = true then some ((eq_of_beq (a := e) (b := e') same) ▸ p) else none
+    else match h with
+      | .nil => none
+      | .push h i ok => (p.follow D h).map fun q => ⟨q.names,q.ok.push D h.built ok⟩
+end Placing
 end Param

@@ -632,7 +632,7 @@ private partial def equalAt (a l r : Expr) : R Bool := do
 /-- Several families may mean the same equality. -/
 private def oneEquality (env : UK2.Env) (t : Expr) : Expr :=
   let eqs := env.families.reverse.filter (isEq ·.1)
-  rename (eqs.filterMap fun (k,_,f) => (eqs.find? (·.2.2 == f)).map fun (j,_) => (k,j)) t
+  (⟨fun k => ((eqs.filterMap fun (k,_,f) => (eqs.find? (·.2.2 == f)).map fun (j,_) => (k,j)).lookup k).getD k,.global⟩ : UK3.SigMap).act t
 
 private def sameType (a b : Expr) : R Bool := do
   let env := (← get).env

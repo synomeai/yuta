@@ -1,9 +1,9 @@
 import Surface.Link
 
-/-! `UK3.weave` accepts a link without inferring any body again. This checks
-the outcome the long way: the whole linked program must pass `World.audit`,
-which infers every declaration from the start (UK-H21). With `long`, the code
-generator is checked too; compile this file for that. -/
+/-! Linking renames what was accepted and does not check it again
+(`Param.Linked.data`, `Param.Linked.const`). This checks the outcome the long
+way: every declaration of the linked program must be accepted from the start.
+With `long`, the code generator is checked too; compile this file for that. -/
 namespace OneLink
 open Surface UK2
 
@@ -16,6 +16,16 @@ def programs : List (String × List String) := [
   ("Sort",["Spec","Direct","Order"]),("Machine",["Spec","Counter"]),
   ("Ring",["Spec","Rotation","Proof"]),("Box",["Spec","Twice","Client"])]
 
+def items : {c : Param.Column} → Param.History c → List Param.Item
+  | _,.nil => []
+  | _,.push h i _ => items h ++ [i]
+
+/-- How many declarations the kernel accepts again. -/
+def again (w : World) : IO Nat := do
+  let is := items w.env.log
+  unless (Param.acceptAll is).isSome do throw (IO.userError "linked, but not accepted again")
+  return is.length
+
 def check (dir : String) (names : List String) : IO Nat := do
   let mut all := []
   for n in names do
@@ -23,10 +33,8 @@ def check (dir : String) (names : List String) : IO Nat := do
     all := all ++ (← IO.ofExcept (parse path (← IO.FS.readFile path)))
   let parts ← IO.ofExcept (splitParts all)
   let (w,placed) ← IO.ofExcept (link (← IO.ofExcept (order (parts.filterMap (·.spec)) (parts.length+1) parts [])))
-  unless placed.any (!·.globals.isEmpty) do throw (IO.userError s!"{dir}: nothing linked")
-  match w.audit with
-  | .ok _ => return w.env.globals.length
-  | .error m => throw (IO.userError s!"{dir} {names} linked, but {m}")
+  unless placed.any (!·.names.consts.isEmpty) do throw (IO.userError s!"{dir}: nothing linked")
+  again w
 
 /-- The proof numbers its equations before the Spec does, so `=#0` is an
 equation of bits in one part and of numbers in the other. -/
@@ -104,7 +112,7 @@ def main (args : List String) : IO Unit := do
   for (dir,names) in programs do count := count + (← OneLink.check dir names)
   for text in [OneLink.numbered,OneLink.uncounted,OneLink.shared] do
     let w ← IO.ofExcept (do return Surface.Built.world (← Surface.build (← Surface.parse "text" text)) : Except String Surface.World)
-    IO.ofExcept w.audit
-    if text == OneLink.uncounted && !w.unspent.any (·.1 == "OneOk.same[Use.Coin]") then
-      throw (IO.userError s!"no uncounted law was made: {w.unspent.map (·.1)}")
+    count := count + (← OneLink.again w)
+    if text == OneLink.uncounted && !w.lawOnly.contains "OneOk.same[Use.Coin]" then
+      throw (IO.userError s!"no uncounted law was made: {w.lawOnly}")
   IO.println s!"linked programs: {programs.length}, declarations checked again: {count}"

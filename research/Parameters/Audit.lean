@@ -375,6 +375,15 @@ inductive Built : Column → Prop where
   | nil : Built {}
   | push {c i} : Built c → ItemOK c i → Built (c.push i)
 
+/-- How a column was made, newest first. The older columns are still there. -/
+inductive History : Column → Type where
+  | nil : History {}
+  | push (h : History c) (i : Item) (ok : ItemOK c i) : History (c.push i)
+
+theorem History.built {c} : History c → Built c
+  | .nil => .nil
+  | .push h _ ok => .push h.built ok
+
 section
 variable {c : Column} {g : Ctx}
 
