@@ -23,6 +23,26 @@ UK2 は構文と検査器、UK3 はその性質の証明、UK3.5 は検査結果
 
 K2、K7、K10 は旧核より前の試作である。その結果は [K2](k2.md) などの各文書にあり、この地図には含めない。
 
+## 全体の一本の道
+
+後の段は前の段だけを使う。矢印の向きは Lean の定理が実際に参照している向きと同じで、取り出し方は依存の一覧(定数ごとの参照)による。
+
+| 段 | 内容 | 前の段から使うもの | 主定理 |
+|---|---|---|---|
+| 0 | 使用量の代数。`D = Q × Q`、加法、`ρ·`、順序 `Within`、分岐の合計 `Bill` | なし | `Linear.bill` |
+| 1 | 構文と2つの作用。代入 `σ` とシグネチャの射 `θ` | なし | `fusion`、`confluence` |
+| 2 | 判断。型 `d;g ⊢ t : a`(`Judges`)、使用量 `t ▷ u`(`Spends`)、共有の印(`Evident`) | 0、1 | `sound`、`counts`、`inferEvident` |
+| 3 | 作用の定理。`t ↦ (θ·t)[σ]` が3つの判断を保つ | 2 | `acts`、`carry`、`Evident.move`、`Evident.sub` |
+| 4 | 簡約が3つの判断を保つ | 3、`confluence` | `multiType`、`Usage.multiFrom`、`Evident.reduce` |
+| 5 | 論理関係。強正規化、標準形、無矛盾性 | 3、4 | `strongNormalization`、`canonicity`、`consistency` |
+| 6 | 判定可能性。最小の使用量と、受理の必要十分条件 | 4、5 | `exactConversion`、`chargeLeast`、`accepts_iff`、`account_iff` |
+| 7 | 受理が保たれること | 3、4、6 | `readmission`、`RequestOK.fill`、`production` |
+| 8 | 接続と穴埋め。段3の `θ` の例 | 3 | `weaveSound`、`weaveShares`、`Filled.preserves` |
+| 9 | 実行と核の計算の一致 | 4、5 | `UK4.Agreement.settles`、`Surface.Machine.agrees` |
+| 10 | 部品の交換。状態機械の模型の上の理論で、段1〜9とはまだつながっていない | なし | `Sim.compose`、`exchange`、`linearClients`、`copyingClients` |
+
+弱化、代入、大域定義の展開、穴埋め、接続は、段3の `(θ,σ)` の選び方の違いである。型の側は `acts`、使用量の側は `carry` の、それぞれ1回の帰納法から全部を導く。使用量の側では、重み付きの和 `F` が `Linear`(零、和、`ρ·`、`Bill` を保つ)であることだけを使う。
+
 ## 1. 構文と置換
 
 | 内容 | Lean の名前 | 状態 |
@@ -60,7 +80,11 @@ K2、K7、K10 は旧核より前の試作である。その結果は [K2](k2.md)
 | 使い方の指定と、使用量がそれに収まること | `YutaUsage.Mode`、`YutaUsage.Fits` | 定義 |
 | 項が変数をどれだけ使うか | `UK3.Spends` | 定義 |
 | 使用量の全体が文脈の指定に収まること | `UK3.InBudget` | 定義 |
-| 除去で計算する使用量は、必要な条件を満たす最小のもの | `UK3.leastCharge` | 証明済み |
+| 1つの除去の合計 `k` が枝の使用量に合うこと。どの枝も `k` に収まり、`k` がちょうど1回なら1回使う枝がある | `UK3.Bill` | 定義 |
+| 重み付きの和は `Bill` を保つ | `UK3.Linear.bill` | 証明済み |
+| 検査器が計算する合計は、`Bill` を満たすもののうち `Within` で最小 | `M1.Total.chargeLeast` | 証明済み |
+| 枝が収まることだけを条件にしても、0、1、複数回の階数では同じ合計が最小 | `UK3.leastCharge` | 証明済み |
+| 枝が収まるだけで合計を決めると、使わない変数に1回の使用を課せる | `M1.Total.paysLoose` | 反例。`Bill` の2つ目の条件が要る理由 |
 
 詳しい文書: [使用量の代数](grade-contracts.md)、[UK3.G1〜G9](uk3g1-9.md)
 
@@ -117,15 +141,22 @@ K2、K7、K10 は旧核より前の試作である。その結果は [K2](k2.md)
 | 新しい監査を含む受理と Built ∧ Admits が同値 | `M1.Total.accepts_admits`、`checkIn_iff` | 証明済み。[N5](m1-audit.md) では監査の固定上限も不要。CLI は従来の経路 |
 | 同時要求の成功と BatchOK が同値。一出力では accepts と一致 | `M1.Total.checkBatch_iff`、`singleton_eq` | [A10](m1-batch.md) で証明済み。共通文脈の独立な非空要求列 |
 | 検査済み先頭列から後続の最弱条件を計算し、一括判定と同じ合否を得る | `M1.Total.exactPart`、`finish_eq`、`stagedBatch` | [Phase B](phase-b.md) で証明済み。A10 の共通文脈と位置順の列 |
-| 型と使用量の同時導出は Judges ∧ Allow と同値。受理からの有限簡約で型・予算・Within が保存される | `M1.Total.unified_iff`、`acceptedReduction` | [N6](m1-unified.md) で証明済み。簡約後の再受理は未証明 |
-| 資源の全分岐試験を保存することと Within は同値。有限簡約で同じ要求に再受理される | `M1.Total.within_iff_clients`、`readmission` | [N7](m1-preservation.md)。再受理は変数・宇宙・Π・Σ型・ラムダ・適用の範囲 |
+| 型と使用量の同時導出は Judges ∧ Allow と同値。受理からの有限簡約で型・予算・Within が保存される | `M1.Total.unified_iff`、`acceptedReduction` | [N6](m1-unified.md) で証明済み |
+| 資源の全分岐試験を保存することと Within は同値 | `M1.Total.within_iff_clients` | [N7](m1-preservation.md) で証明済み |
+| 統合判断が予算内で成り立つことと、共有の印、型、`Spends`、予算が別々に成り立つことは同値 | `M1.Total.account_iff` | 証明済み。`Built` な環境と、形成された文脈 |
+| 受理された項を何段簡約しても、同じ要求に受理される | `M1.Total.readmission` | 証明済み。全構文 |
+| 穴を残して受理された要求は、穴を埋めた後も受理される | `M1.Total.RequestOK.fill` | 仮定付き。埋めた環境が `Built`、未知の型を elim しない、共有の印を保つ(`Marks`)、予算を保つ。印の条件が要ることは反例 `marksNeeded` |
+| 本番の検査器が通した要求は、`accepts` も通す | `M1.Total.production` | 証明済み。環境の監査も含む(`auditBuilt`)。逆は固定の上限では偽(`productionGap`) |
 
-UK-H17 で以前の推論512段、型の比較96段の制限が緩和された。推論の固定上限の反例は、比較に使う `UK2.compute` の停止性とは独立である。`UK2.compute` は、検査に通った項では、十分な上限で必ず結果を返す(`UK3.checkedComputes`)。新検査器は研究用で、本番の受理から統合判断への含意は未証明。[燃料なしの型判定](m1-fuel-free.md)、[統合判断と検査器](m1-admission.md)
+UK-H17 で以前の推論512段、型の比較96段の制限が緩和された。推論の固定上限の反例は、比較に使う `UK2.compute` の停止性とは独立である。`UK2.compute` は、検査に通った項では、十分な上限で必ず結果を返す(`UK3.checkedComputes`)。新検査器は研究用だが、本番が通したものは必ず通す(`production`)ので、受理について示した定理は本番の受理にも使える。[燃料なしの型判定](m1-fuel-free.md)、[統合判断と検査器](m1-admission.md)
 
 ## 7. 代入と部品の合成
 
 | 内容 | Lean の名前 | 状態 |
 |---|---|---|
+| 代入とシグネチャの射の作用は型を保つ。次の `weaken`、`substitution`、`Morphism.typed` はこの系 | `UK3.acts` | 証明済み |
+| 同じ作用は、重み付きの和にした使用量を保つ。`weakenUse`、`spendSub`、`Morphism.spends` はこの系 | `UK3.carry` | 証明済み |
+| 同じ作用は共有の印を保つ | `UK3.Evident.move`、`UK3.Evident.sub` | 証明済み |
 | 文脈に変数を足しても型は保たれる | `UK3.weaken` | 証明済み |
 | 型の合う代入は型を保つ | `UK3.substitution`、`UK3.checkedSubstitution` | 証明済み |
 | 使用量も合う代入なら、型と使用量の両方を保つ | `UK3.conservation`、`UK3.preservation` | 仮定付き。代入の型と使用量が合うこと |
@@ -150,6 +181,7 @@ UK-H17 で以前の推論512段、型の比較96段の制限が緩和された�
 | 何段計算しても型を保つ | `UK3.multiType`、`UK3.checkedMulti` | 証明済み |
 | 何段計算しても、使用量は増えず、文脈に収まる | `UK3.multiSafety` | 証明済み |
 | 正規化の結果についても同じ | `UK3.normSafety` | 証明済み |
+| 何段計算しても、共有の印は残る | `UK3.Evident.reduce` | 証明済み |
 | 大域参照を定義に置き換えても型を保つ | `UK3.Delta.auditedExpansion` | 証明済み |
 | 置き換えた後に計算しても型を保つ | `UK3.Delta.expandedMulti` | 証明済み |
 
@@ -239,10 +271,17 @@ UK-H17 で以前の推論512段、型の比較96段の制限が緩和された�
 
 旧核から UK への一本化については [移行の記録](uk-migration.md) に書いた。
 
-## 次に示すと効果が大きいもの
+## ギャップと、埋める順
 
-1. **ソースから UK2 への変換の正しさ。** これがないと、UK の定理は書いたプログラムについての保証にならない。
-2. **検査の完全性。** 型の付く項が必ず止まることを使える。燃料なしの判定器では示した(`M1.Total.verifyComplete`)。`ValidEnv` から `Schema` を導くこと(`validSchema`)と、監査済み環境で使用量・共有・捕捉まで含めた判定(`acceptIn_iff`)も示した。固定の上限を持つ `UK2.infer` では成り立たない(`productionGap`)。N5 では閉じた監査も含めて固定上限を除いた。残るのは、本番が通した項が `Admits` を満たすことと、環境の全宣言が `Built` を満たす場合に上限を十分大きくすれば逆も成り立つこと。後者に要る、`UK2.compute` が型の付く項で必ず結果を返すことは示した(`UK3.Compute.ends`)。
+前の定理の結論が、次の定理の前提に届いていない箇所である。小さい順ではなく、依存の順に並べる。
+
+1. **接続した環境の `Built`。** `weaveSound` は型と使用量を、`weaveShares` は共有の印を与えるが、`Built` は結論にない。各定義に `RequestOK.fill` を使い、宣言の列に沿った帰納法で導く。届けば、接続した部品にも段5〜7の全部が使える。
+2. **`Surface.Machine` の全域性。** `Surface.Machine.agrees` は、機械と `UK2.compute` の両方が結果を示したときの一致だけを言う。検査に通った項で機械が必ず結果を返すことは、UK4 の機械(`UK4.Agreement.complete`)にしかなく、`yuta --run` はその機械を使わない。必要な補題は、機械の値と項の間の論理関係 `v ∼ t : a` と、その基本定理である。
+3. **上限を大きくしたときの本番の完全性。** `accepts d q t = true → ∃ n, 上限 n の本番の検査が通る`。型の比較の側は `UK3.Compute.ends` で足りる。残るのは、推論の上限についての単調性と、項の深さによる上界である。
+4. **隠した型のパラメトリシティ。** 段10の交換は状態機械の利用側についての定理で、yuta の項である利用側には届かない。段5の解釈 `Interp : Expr → (Expr → Prop) → Prop` を2項関係 `Expr → Expr → Prop` に替え、隠した族 `S` に任意の関係 `R` を割り当てる。要る補題は、2項の `Candidate`、解釈の一意性と `Join` での不変性、基本定理 `d;g ⊢ t : a ⟹ (t[σ₁], t[σ₂]) ∈ ⟦a⟧`、公開の族では `R` が等しさになること、`Sim` の関係を `R` に選べることの5つ。
+5. **`.yuta` から UK2 への変換。** 変換の仕様になる関係 `Elab Γ e t a` と、元の構文の評価 `e ⇓ v` がまだ定義されていない。定義の後に、照合が通れば `Elab` が成り立つこと、`Elab` の結果が `Join` を除いて一意であること、`e ⇓ v` と `t` の簡約が対応することを示す。最後に2とつなぐと、ソースから実行結果までが1つの定理になる。
+
+未解決の宣言(`.external`)を含む環境は、段6と7の対象外である。扱い方は宣言 Σ の形([UK-H27](hypotheses.md))で変わる。
 
 ## ビルドの対象
 
