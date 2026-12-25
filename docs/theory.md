@@ -109,10 +109,11 @@ K2、K7、K10 は旧核より前の試作である。`K10/Main.lean` は `yuta-o
 | 検査に通れば、使用量も文脈に収まる | `UK3.inventory` | 証明済み |
 | 検査に通ることと、使用量を計算できて収まることは同じ | `UKModel.Unification.acceptance` | 証明済み |
 | 検査に通った解は、環境、型、使用量のすべてを満たす | `UKModel.Unification.sound` | 証明済み |
-| §5の規則で型が付く項は、必ず `UK2.infer` に通る | なし | **未証明** |
-| 燃料のない別の判定器 `M1.Total.verify` が通すことは、文脈と型が形成され、その項に型が付くことと同じ | `M1.Total.verifyComplete` | 仮定付き。環境が監査に通り、`Schema` を満たすこと。空の環境では仮定なし(`closedComplete`) |
+| 固定した推論上限で、正しい要求をすべて受理する | `M1.Total.Trials.everyLimit`、`productionGap` | **反証**。任意の固定上限に対して深い Π 型の反例がある |
+| 監査済み環境で型判定と文脈・期待型の形成および型付けが同値 | `M1.Total.auditedSchema`、`decideType_iff` | 証明済み。環境監査から Schema を導出 |
+| 型・資源・共有・捕捉を合わせた Admits と新検査器の受理が同値 | `M1.Total.acceptIn_iff`、`accept_iff`、`soundAcceptance` | 証明済み。環境の監査には既存の上限が残る |
 
-`UK2.infer` の行は、検査器が正しい項を拒否しないという性質(完全性)である。以前あった推論512段、型の比較96段の打ち切りは、UK-H17 でなくなった。残る障害は、比較に使う `UK2.compute` が型の付く項で必ず結果を返すことが未証明であること。`M1.Total.verify` は本番の検査器ではなく、使用量と共有の条件も判定に含まない。[燃料なしの型判定](m1-fuel-free.md)
+UK-H17 で以前の推論512段、型の比較96段の制限が緩和された。推論の固定上限の反例は、比較に使う `UK2.compute` の停止性とは独立である。新検査器は研究用で、本番の受理から統合判断への含意は未証明。[燃料なしの型判定](m1-fuel-free.md)、[統合判断と検査器](m1-admission.md)
 
 ## 7. 代入と部品の合成
 
