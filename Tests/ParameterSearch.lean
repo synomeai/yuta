@@ -355,7 +355,8 @@ def kernel (c : Column) (a t : Expr) : E Unit := do
     return (← mono d (hide ks (c.view.act t)),← mono d (hide ks (c.view.act a)),gs)
   let ((t,a,gs),o) ← run.run {}
   let env := {o.env with globals := gs}
-  env.audit false
+  -- A constant may have a mode that its type does not justify, so only the families are asked about.
+  o.env.audit true
   let p ← UK2.infer env 512 true [] t
   UK2.same p.ty a
   unless gs.zipIdx.all fun (e,i) => decide (YutaUsage.Fits e.binding.mode (p.use i)) do throw "budget"

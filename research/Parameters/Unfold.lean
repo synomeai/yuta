@@ -352,7 +352,7 @@ theorem Fills.body {c : Column} {F} (v : c.Ready) (f : Fills c F) {s : Slot} {t 
     ∃ G, Fills (c.push (.const s)) G := by
   obtain ⟨w,free,image⟩ : ∃ w, Reusable (frame c.sig []) w ∧
       (s.binding.mode.consumes = true → Spends (flat c.sig) [] (c.view.act t) w) := by
-    obtain ⟨⟨_,u,allow,cap⟩,_⟩ := ok.2.2.2.2.2 t b
+    obtain ⟨⟨_,u,allow,cap⟩,_⟩ := ok.2.2.2.2 t b
     cases m : s.binding.mode.consumes with
     | false => exact ⟨zero,reusableZero,fun h => by contradiction⟩
     | true =>

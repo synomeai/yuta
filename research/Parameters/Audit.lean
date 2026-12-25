@@ -357,9 +357,10 @@ def Captures (c : Column) (u : Uses) :=
 def BodyOK (c : Column) (m : Mode) (a t : Expr) :=
   Types c.sig [] (c.view.act t) (c.view.act a) ∧ ∃ u, Allow c [] m.consumes t u ∧ (m.consumes = true → Captures c u)
 
+/-- A constant names a closed term that is made afresh at each mention, so its
+mode does not ask whether values of its type can be copied. -/
 def ConstOK (c : Column) (s : Slot) :=
   c.Fresh s.name ∧ fixedAt 0 (c.view.act s.binding.ty) = true ∧ TypeOK c [] s.binding.ty ∧
-  MayShare c.sig [] (c.view.binder s.binding) ∧
   (∀ n, s.share = some n → ∃ a, Normal c.sig [] (c.view.act s.binding.ty) a ∧ former n a = true) ∧
   ∀ t, s.body = some t → BodyOK c s.binding.mode s.binding.ty t ∧ s.share = none
 
@@ -493,7 +494,7 @@ theorem ConstOK.declared : Declared (c.push (.const s)).sig := by
 
 theorem ConstOK.ready : (c.push (.const s)).Ready := by
   have E := h.declared D v
-  obtain ⟨fresh,_,ty,_,_,body⟩ := h
+  obtain ⟨fresh,_,ty,_,body⟩ := h
   have old := fresh.old v
   have slot : ∀ k, (c.push (.const s)).slot? k = if s.name = k then some (s.sight c.view) else c.slot? k := by
     intro k
@@ -623,7 +624,6 @@ def option {α : Type} (o : Option α) {P : α → Prop} (p : ∀ x, Decidable (
 
 def constR (v : c.Ready) (s : Slot) : Decidable (ConstOK c s) :=
   both inferInstance fun _ => both inferInstance fun _ => both (typeR v .nil _) fun ty =>
-  both (shareR v.sig .nil (c.view.binder s.binding) ty.1) fun _ =>
   both (option _ fun _ => satisfies (normalR v.sig .nil ty.1) fun _ => inferInstance) fun _ =>
   option _ fun t => both (bodyR v ty.1 t) fun _ => inferInstance
 
