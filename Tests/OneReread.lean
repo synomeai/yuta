@@ -60,7 +60,10 @@ change in the impossible case cannot be noticed, and never matters. -/
 def reached : List (String × List (List String)) :=
   [("Local.pred",[["Suc(Zero)","Zero","refl"],["Suc(Suc(Zero))","Suc(Zero)","refl"],
     ["Suc(Suc(Suc(Zero)))","Suc(Suc(Zero))","refl"]]),
-   ("Pairs.read",[["Empty","Zero"],["Bind(Two(Unit, Unit), Empty)","Zero"],["Bind(Unit, Bind(Shut(Empty), Empty))","Suc(Zero)"]])]
+   ("Pairs.read",[["Empty","Zero"],["Bind(Two(Unit, Unit), Empty)","Zero"],["Bind(Unit, Bind(Shut(Empty), Empty))","Suc(Zero)"]]),
+   ("Large.head[Large.Nat]",[["Cons(Zero, Nil)","refl"],["Cons(Suc(Zero), Cons(Zero, Nil))","refl"]]),
+   ("Large.open",[["End","Ticket(Zero)"],["And(Leaf(Ticket(Zero)), End)","Ticket(Suc(Zero))"],
+    ["And(Fork(And(Leaf(Ticket(Suc(Zero))), End)), And(Leaf(Ticket(Zero)), End))","Ticket(Zero)"]])]
 
 /-- Whether two terms give the same answers wherever `key` can be called. -/
 def sameCalls (w : World) (key : String) (t u : Expr) : Bool :=
@@ -117,7 +120,7 @@ def suite (paths : List String) (most : Nat) : IO Tally := do
   return r
 
 def main : IO Unit := do
-  let work ← [(["Words"],12),(["Laws"],6),(["Count"],12),(["Local"],60),(["Nest"],12),(["Box/Spec","Box/Twice","Box/Client"],12),(["Compiler"],12),(["Desk"],12),(["Frame/Spec","Frame/Direct"],12),
+  let work ← [(["Words"],12),(["Laws"],6),(["Count"],12),(["Local"],60),(["Nest"],12),(["Large"],12),(["Box/Spec","Box/Twice","Box/Client"],12),(["Compiler"],12),(["Desk"],12),(["Frame/Spec","Frame/Direct"],12),
     (["Lending/Spec","Lending/Promise","Lending/Slips"],2),(["Queue/Spec","Queue/Chain","Queue/Client"],12),
     (["Machine/Spec","Machine/Counter"],12),(["Policy/Spec","Policy/Recent"],12),(["Guarded"],12),(["Lending/Shelf"],6),(["Pairs"],12),
     (["Sort/Spec","Sort/Direct"],6)].mapM fun (p,n) =>
