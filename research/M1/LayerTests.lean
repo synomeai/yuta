@@ -1,5 +1,5 @@
 import Lean
-import research.M1.Audit
+import research.M1.Unified
 
 open Lean
 
@@ -23,7 +23,8 @@ run_cmd do
     ``UK2.infer, ``UK2.norm, ``UK2.limit, ``UK2.compute, ``UK2.computeAt,
     ``UK2.shareShape, ``UK2.Binder.validate, ``UK2.Request.check, ``UK3.Compute.settled,
     ``M1.Total.infer, ``M1.Total.nf, ``M1.Total.decideType, ``M1.Total.acceptIn, ``M1.Total.accept]
-  for root in [``M1.Total.ValidEnv, ``UK3.Judges, ``M1.Total.Allow, ``M1.Total.Admits, ``M1.Total.Built] do
+  for root in [``M1.Total.ValidEnv, ``UK3.Judges, ``M1.Total.Allow, ``M1.Total.Admits, ``M1.Total.Built,
+      ``M1.Total.Unified] do
     if let .error msg := checkLayer (← getEnv) blocked [] {} root then throwError msg
 
 -- The algorithm may use computeAt with a growing bound. It must never

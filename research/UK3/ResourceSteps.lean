@@ -344,10 +344,9 @@ theorem Reduced.weaken {t} (p : Reduced d g t u) (h : Within u v) : Reduced d g 
   obtain ⟨_,x,k⟩ := p
   exact ⟨_,x,trans k h⟩
 
-theorem parallel (ok : d.audit true = .ok ()) {t a t'} (j : Judges d g t a)
+theorem parallelFrom (sc : d.scoped = true) (names : UniqueNames d.globals) {t a t'} (j : Judges d g t a)
     (p : Par t t') (use : Spends d g t u) (hi : Upper (resources d g) u) :
     Reduced d g t' u := by
-  have sc := Env.auditScoped ok
   have sig := signature sc
   induction j using Judges.rec
     (motive_2 := fun g _ bs xs _ => ∀ {ys u}, Pars xs ys → Actuals d g (bs.map Binder.mode) xs u →
@@ -370,7 +369,7 @@ theorem parallel (ok : d.audit true = .ok ()) {t a t'} (j : Judges d g t a)
   | app fn view args l r =>
     cases use with
     | app other alternate fUse paid =>
-      obtain ⟨_,eq,_,_⟩ := (view.meaning.symm.trans ((typeUnique ok fn other).trans alternate.meaning)).pi
+      obtain ⟨_,eq,_,_⟩ := (view.meaning.symm.trans ((uniqueByNames names fn other).trans alternate.meaning)).pi
       cases eq
       cases p with
       | app f x =>
@@ -397,7 +396,7 @@ theorem parallel (ok : d.audit true = .ok ()) {t a t'} (j : Judges d g t a)
     cases use with
     | split other alternate val body close1 close0 =>
       obtain ⟨rfl,rfl,e,f⟩ := (alternate.meaning.symm.trans
-        ((typeUnique ok other subj).trans view.meaning)).sigma
+        ((uniqueByNames names other subj).trans view.meaning)).sigma
       have cur := changeTwo sig e f body
       cases p with
       | split x _ z =>
@@ -459,14 +458,24 @@ theorem parallel (ok : d.audit true = .ok ()) {t a t'} (j : Judges d g t a)
         obtain ⟨_,pay',h⟩ := l x paid (upper.arm bill)
         exact .branch scope pay' (pays h bill) (r xs rest upper)
 
-theorem multi (ok : d.audit true = .ok ()) {t a t'} (j : Judges d g t a)
+theorem parallel (ok : d.audit true = .ok ()) {t a t'} (j : Judges d g t a)
+    (p : Par t t') (use : Spends d g t u) (hi : Upper (resources d g) u) :
+    Reduced d g t' u :=
+  parallelFrom (Env.auditScoped ok) (auditNames ok) j p use hi
+
+theorem multiFrom (sc : d.scoped = true) (names : UniqueNames d.globals) {t a t'} (j : Judges d g t a)
     (p : Star t t') (use : Spends d g t u) (hi : Upper (resources d g) u) :
     Reduced d g t' u := by
   induction p generalizing u with
   | refl => exact ⟨_,use,self _⟩
   | cons l _ ih =>
-    obtain ⟨_,s,h⟩ := parallel ok j l use hi
-    exact (ih (parallelType (Env.auditScoped ok) j l) s (hi.lower h)).weaken h
+    obtain ⟨_,s,h⟩ := parallelFrom sc names j l use hi
+    exact (ih (parallelType sc j l) s (hi.lower h)).weaken h
+
+theorem multi (ok : d.audit true = .ok ()) {t a t'} (j : Judges d g t a)
+    (p : Star t t') (use : Spends d g t u) (hi : Upper (resources d g) u) :
+    Reduced d g t' u :=
+  multiFrom (Env.auditScoped ok) (auditNames ok) j p use hi
 
 end Usage
 
