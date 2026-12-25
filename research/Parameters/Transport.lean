@@ -3,8 +3,8 @@ import research.UK3.SigAction
 
 /-! Typing survives a map `θ` of the declarations together with a map `s` of
 the variables. Weakening, substitution, filling a hole, unfolding and linking
-are instances. A type that is a hole is a constant here, so no family has to
-be set apart as abstract. -/
+are instances. A type whose constructors are not known may get some, if no term
+takes a value of it apart. -/
 namespace Param
 open UK2 UK3 Expr
 
@@ -63,6 +63,23 @@ structure Sends (d e : Sig) (θ : SigMap) : Prop where
   families : ∀ key f, d.find key = some f → ∃ f', e.find (θ.fam key) = some f' ∧ f'.params = f.params ∧
     f'.shape.indices = f.shape.indices.map θ.act ∧ f'.shape.rows = f.shape.rows.map θ.row
 
+/-- As `Sends`, where the families in `abs` have no constructors yet. -/
+structure Links (abs : String → Bool) (d e : Sig) (θ : SigMap) : Prop where
+  closed : θ.Closed
+  consts : ∀ k c, d.hole? k = some c → ∀ (s : Sub) h, Types e h (θ.glob k) (run s (θ.act c.binding.ty))
+  families : ∀ key f, d.find key = some f → ∃ f', e.find (θ.fam key) = some f' ∧ f'.params = f.params ∧
+    f'.shape.indices = f.shape.indices.map θ.act ∧
+    (if abs key then f.shape.rows = [] else f'.shape.rows = f.shape.rows.map θ.row)
+
+/-- Every constructor is known. -/
+def nothing (_ : String) : Bool := false
+
+theorem avoidsNone (t : Expr) : avoids nothing t = true := by
+  induction t using Expr.rec (motive_2 := fun xs => (xs.map (avoids nothing)).all id = true) with
+  | _ => simp_all [avoids,nothing]
+
+theorem Sends.links {d e θ} (w : Sends d e θ) : Links nothing d e θ := ⟨w.closed,w.consts,w.families⟩
+
 theorem Sends.unit {d} (t : Tidy d) : Sends d d {} := by
   refine ⟨fun _ _ => runGlobal _ _,?_,fun key f h => ⟨f,h,rfl,by simp [SigMap.actUnit],by simp [SigMap.rowUnit]⟩⟩
   intro k c h s g
@@ -101,76 +118,88 @@ theorem Idle.act {n t} (h : Idle n t) {θ : SigMap} (cl : θ.Closed) : Idle n (�
   | succ _ ih => rw [SigMap.act,SigMap.actLift cl]; exact .succ ih
 
 section
-variable {d e : Sig} {θ : SigMap}
+variable {d e : Sig} {θ : SigMap} {abs : String → Bool}
 
-theorem acts (w : Sends d e θ) (sig : Tidy e) (P : Sub → Ctx → Ctx → Prop)
+theorem acts (w : Links abs d e θ) (sig : Tidy e) (P : Sub → Ctx → Ctx → Prop)
     (var : ∀ {s g h}, P s g h → Maps e s g h)
     (extend : ∀ {s g h}, P s g h → ∀ b, P (up s) (b::g) (onBinder s b::h))
     {g t a} (j : Types d g t a) :
-    ∀ {s h}, P s (g.map θ.binder) h → Types e h (run s (θ.act t)) (run s (θ.act a)) := by
+    avoids abs t = true → ∀ {s h}, P s (g.map θ.binder) h → Types e h (run s (θ.act t)) (run s (θ.act a)) := by
   have cl := w.closed
   have joined : ∀ {a b} (s : Sub), Join a b → Join (run s (θ.act a)) (run s (θ.act b)) :=
     fun s v => (SigMap.join cl v).runBoth s
   induction j using Types.rec
-    (motive_2 := fun g seen bs xs _ => ∀ {s h}, P s (g.map θ.binder) h →
+    (motive_2 := fun g seen bs xs _ => (xs.map (avoids abs)).all id = true → ∀ {s h}, P s (g.map θ.binder) h →
       Insts e h ((seen.map θ.act).map (run s)) (tel (raises s seen.length) (bs.map θ.binder)) ((xs.map θ.act).map (run s)))
-    (motive_3 := fun g n Ps key ps m cs _ => ps.length = n → (∀ z ∈ θ.cases cs, Neat (θ.fam key) n z.1.1) →
+    (motive_3 := fun g n Ps key ps m cs _ => (∀ z ∈ cs, avoids abs z.2.2 = true) → ps.length = n → (∀ z ∈ θ.cases cs, Neat (θ.fam key) n z.1.1) →
       ∀ {s h}, P s (g.map θ.binder) h →
       Arms e h n (types s (Ps.map θ.act)) (θ.fam key) ((ps.map θ.act).map (run s)) (run s (θ.act m)) (transformCases s (θ.cases cs))) with
   | @var g i b found =>
-    intro s h p
+    intro _ s h p
     rw [SigMap.act,SigMap.actLift cl,runVar]
     exact var p i (θ.binder b) (by simp [found])
-  | global h => intro s h' p; rw [SigMap.act,cl]; exact w.consts _ _ h _ _
-  | univ => intro s h p; simp only [SigMap.act,runUniv]; exact .univ
+  | global h => intro _ s h' p; rw [SigMap.act,cl]; exact w.consts _ _ h _ _
+  | univ => intro _ s h p; simp only [SigMap.act,runUniv]; exact .univ
   | pi _ _ l r =>
-    intro s h p
+    intro ok s h p
+    simp only [avoids,Bool.and_eq_true] at ok
     simp only [SigMap.act,runUniv,runPi] at l r ⊢
-    exact .pi (l p) (r (extend p _))
+    exact .pi (l ok.1 p) (r ok.2 (extend p _))
   | sigma _ _ l r =>
-    intro s h p
+    intro ok s h p
+    simp only [avoids,Bool.and_eq_true] at ok
     simp only [SigMap.act,runUniv,runSigma] at l r ⊢
-    exact .sigma (l p) (r (extend p _))
+    exact .sigma (l ok.1 p) (r ok.2 (extend p _))
   | lam _ _ l r =>
-    intro s h p
+    intro ok s h p
+    simp only [avoids,Bool.and_eq_true] at ok
     simp only [SigMap.act,runUniv,runLam,runPi] at l ⊢
-    exact .lam (l p) (r (extend p _))
+    exact .lam (l ok.1 p) (r ok.2 (extend p _))
   | app _ view _ l r =>
-    intro s h p
+    intro ok s h p
+    simp only [avoids,Bool.and_eq_true] at ok
     have v := joined s view
     rw [SigMap.act,runPi] at v
     rw [SigMap.act,SigMap.actSub cl,runApp,runSub]
-    exact .app (l p) v (r p)
+    exact .app (l ok.1 p) v (r (by simp [ok.2]) p)
   | pack _ view _ l r =>
-    intro s h p
+    intro ok s h p
+    simp only [avoids,Bool.and_eq_true] at ok
     have v := joined s view
     rw [SigMap.act,runSigma] at v
     simp only [SigMap.act,runUniv,runPack] at l ⊢
-    exact .pack (l p) v (r p)
+    exact .pack (l ok.1.1 p) v (r (by simp [ok.1.2,ok.2]) p)
   | split _ view _ _ x m b =>
-    intro s h p
+    intro ok s h p
+    simp only [avoids,Bool.and_eq_true] at ok
     have v := joined s view
     rw [SigMap.act,runSigma] at v
     rw [SigMap.act,SigMap.actSub cl,runSplit,runSub]
-    have body := b (extend (extend p _) _)
+    have body := b ok.2 (extend (extend p _) _)
     rw [SigMap.actExpose cl,runExpose] at body
     simp only [SigMap.act,runUniv] at m
-    exact .split (x p) v (m (extend p _)) body
+    exact .split (x ok.1.1 p) v (m ok.1.2 (extend p _)) body
   | @fam key f g xs found _ r =>
-    intro s h p
+    intro ok s h p
+    rw [avoids] at ok
     obtain ⟨f',found',_,ix,_⟩ := w.families _ _ found
-    have z := r p
+    have z := r ok p
     have eq : (f.shape.indices.map Binder.index).map θ.binder = f'.shape.indices.map Binder.index := by
       rw [ix]; simp [List.map_map,Function.comp_def,SigMap.binder,Binder.index]
     simp only [List.map_nil,List.length_nil,raises,eq,telIndex,sig.indices found'] at z
     simp only [SigMap.act,runFam,runUniv]
     exact .fam found' z
   | @intro key f j row g xs found tag args r =>
-    intro s h p
+    intro ok s h p
+    rw [avoids] at ok
     obtain ⟨f',found',_,_,rows⟩ := w.families _ _ found
+    have rows : f'.shape.rows = f.shape.rows.map θ.row := by
+      split at rows
+      · rw [rows] at tag; simp at tag
+      · exact rows
     have tag' : f'.shape.rows[j]? = some (θ.row row) := by simp [rows,tag]
     obtain ⟨tele,closed,_⟩ := sig.neat found' (List.mem_of_getElem? tag')
-    have z := r p
+    have z := r ok p
     have eq : (row.fields.map (Field.binding key)).map θ.binder =
         (θ.row row).fields.map (Field.binding (θ.fam key)) := by
       simp [SigMap.row,List.map_map,Function.comp_def,SigMap.fieldBinding]
@@ -192,8 +221,11 @@ theorem acts (w : Sends d e θ) (sig : Tidy e) (P : Sub → Ctx → Ctx → Prop
     rw [SigMap.act,SigMap.act,runIntro,runFam,out]
     exact .intro found' tag' z
   | @elim key f g x ty ix m l routes bs found routes' arms _ view len i _ _ hx hm hs =>
-    intro s h p
+    intro ok s h p
+    simp only [avoids,Bool.and_eq_true] at ok
+    obtain ⟨⟨⟨no,okM⟩,okB⟩,okX⟩ := ok
     obtain ⟨f',found',np,ix',rows⟩ := w.families _ _ found
+    rw [ite_eq_right (by simpa using no)] at rows
     have v := joined s view
     rw [SigMap.act,runFam] at v
     have take : ((ix.map θ.act).map (run s)).take f'.params = ((ix.take f.params).map θ.act).map (run s) := by
@@ -201,32 +233,34 @@ theorem acts (w : Sends d e θ) (sig : Tidy e) (P : Sub → Ctx → Ctx → Prop
     have ps : ∀ s, types s ((f.shape.indices.take f.params).map θ.act) = f'.shape.indices.take f'.params := by
       intro s
       rw [List.map_take,typesTake,← ix',sig.indices found',np]
-    have m' := hm p
+    have m' := hm okM p
     rw [actGiven cl,runGiven,List.map_nil,List.map_nil,List.length_nil,show raises s 0 = s from rfl,ps,SigMap.actSub cl,runSub,onMotive np ix',List.length_map,List.length_reverse,len,← np,sig.motive found',
       List.map_reverse,List.map_reverse,np] at m'
-    have z := hs len (by
+    have z := hs (fun z mem => List.all_eq_true.mp okB _ (List.mem_map_of_mem
+      (List.of_mem_zip (List.of_mem_zip mem).2).2)) len (by
       rw [SigMap.casesZip,← rows,← np]; exact neatZip (fun _ => sig.neat found') _ _) p
     rw [SigMap.casesZip,← rows,transformZip,ps] at z
     rw [SigMap.act,SigMap.actApps,runElim,runApps]
     simp only [List.map_append,List.map_cons,List.map_nil]
-    refine .elim found' (by simpa [rows] using routes') (by simpa [rows] using arms) (hx p) v
+    refine .elim found' (by simpa [rows] using routes') (by simpa [rows] using arms) (hx okX p) v
       (by rw [take]; simp [np]; simpa using len) (np ▸ (i.act cl).run s) (l := l) (by rw [take,np]; exact m') ?_
     rw [take,np]; rw [np] at z; exact z
-  | conv _ eq ih => intro s h p; exact .conv (ih p) (joined s eq)
-  | nil => exact .nil
+  | conv _ eq ih => intro ok s h p; exact .conv (ih ok p) (joined s eq)
+  | nil => rename_i s h p; exact .nil
   | cons _ _ head tail =>
-    rename_i s h p
-    have a := head p
+    rename_i ok s h p
+    simp only [List.map_cons,List.all_cons,id_eq,Bool.and_eq_true] at ok
+    have a := head ok.1 p
     rw [SigMap.actSub cl,runSub,List.length_map] at a
-    exact .cons a (tail p)
+    exact .cons a (tail ok.2 p)
   | empty => exact .empty
   | branch scope i _ _ head tail =>
-    rename_i len loc s h p
+    rename_i ok len loc s h p
     obtain ⟨a,b,c⟩ := loc _ (List.mem_cons_self ..)
     obtain ⟨_,sc,eq⟩ := scopeRun a b (by simpa using len) c (onScope cl scope) s _
-    have x := head p
+    have x := head (ok _ (List.mem_cons_self ..)) p
     rw [actGiven cl,runGiven,SigMap.onExpected cl,eq] at x
-    exact .branch sc ((i.act cl).run s) x (tail len (fun x hx => loc x (List.mem_cons_of_mem _ hx)) p)
+    exact .branch sc ((i.act cl).run s) x (tail (fun z m => ok z (List.mem_cons_of_mem _ m)) len (fun x hx => loc x (List.mem_cons_of_mem _ hx)) p)
 end
 
 variable {d : Sig}
@@ -234,7 +268,7 @@ variable {d : Sig}
 theorem transport (sig : Tidy d) (P : Sub → Ctx → Ctx → Prop) (var : ∀ {s g h}, P s g h → Maps d s g h)
     (extend : ∀ {s g h}, P s g h → ∀ b, P (up s) (b::g) (onBinder s b::h))
     {g t a} (j : Types d g t a) {s h} (p : P s g h) : Types d h (run s t) (run s a) := by
-  have k := acts (Sends.unit sig) sig P var extend j (s := s) (h := h)
+  have k := acts (Sends.unit sig).links sig P var extend j (avoidsNone t) (s := s) (h := h)
   simp only [SigMap.actUnit,SigMap.binderUnit,List.map_id,id_eq] at k
   exact k p
 
@@ -264,7 +298,11 @@ theorem substitution (sig : Tidy d) {s g h t a} (j : Types d g t a) (w : Maps d 
 
 theorem Sends.at {e : Sig} {θ : SigMap} (w : Sends d e θ) (sig : Tidy e) {s g h t a} (j : Types d g t a)
     (m : Maps e s (g.map θ.binder) h) : Types e h (run s (θ.act t)) (run s (θ.act a)) :=
-  acts w sig (Maps e) (fun r => r) (mapsNext sig) j m
+  acts w.links sig (Maps e) (fun r => r) (mapsNext sig) j (avoidsNone t) m
+
+theorem Links.at {e : Sig} {θ : SigMap} {abs} (w : Links abs d e θ) (sig : Tidy e) {s g h t a} (j : Types d g t a)
+    (ok : avoids abs t = true) (m : Maps e s (g.map θ.binder) h) : Types e h (run s (θ.act t)) (run s (θ.act a)) :=
+  acts w sig (Maps e) (fun r => r) (mapsNext sig) j ok m
 
 /-- Only the declarations change. -/
 theorem Sends.typed {e : Sig} {θ : SigMap} (w : Sends d e θ) (sig : Tidy e) {g t a} (j : Types d g t a) :

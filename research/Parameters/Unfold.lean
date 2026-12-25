@@ -247,7 +247,7 @@ structure Fills (c : Column) (F : Uses → Uses) : Prop where
     Spends (flat c.sig) [] (c.view.glob a.name) (F (delta i))
 
 theorem Moves.unfold {c : Column} (v : c.Ready) : Moves c (flat c.sig) c.view {} :=
-  ⟨Sends.unit v.sig.tidy,v.sig.tidy,flatClosed _,rfl,fun t => by rw [flatAct,SigMap.actId]⟩
+  ⟨(Sends.unit v.sig.tidy).links,fun _ => avoidsNone _,v.sig.tidy,flatClosed _,rfl,fun t => by rw [flatAct,SigMap.actId]⟩
 
 /-- `N` after passing the binders of `g`. -/
 def beneath (N : Nat → Prop) : Ctx → Nat → Prop
@@ -292,7 +292,7 @@ theorem Fills.over {c : Column} {F} (f : Fills c F) (g : Ctx) {u} (h : Budget (r
 /-- The account of a term with names is one of the term with the bodies. -/
 theorem Fills.spends {c : Column} {F} (v : c.Ready) (f : Fills c F) {g t u} (j : Spends c g t u)
     (hi : Usage.Upper (resources c g) u) : Spends (flat c.sig) g (c.view.act t) (besides F g.length u) := by
-  simpa only [idRun,id_eq] using (f.carries v g).spends (Moves.unfold v) v.closed j (paidBeneath hi.live)
+  simpa only [idRun,id_eq] using (f.carries v g).spends (Moves.unfold v) v.closed j (avoidsNone t) (paidBeneath hi.live)
 
 /-! ## Every accepted column has such a map -/
 
@@ -301,13 +301,13 @@ theorem flatMove {d e : Sig} {F} (w : Sends d e {}) (tidy : Tidy e) (lin : Linea
     (cap : ∀ u, Capture (frame d []) u → Capture (frame e []) (F u))
     (names : ∀ a i, (a,i) ∈ (flat d).slots.zipIdx → ∃ b j, (b,j) ∈ (flat e).slots.zipIdx ∧ b.name = a.name ∧ F (delta i) = delta j)
     {t u} (j : Spends (flat d) [] t u) : Spends (flat e) [] t (F u) := by
-  have m : Moves (flat d) (flat e) {} {} := ⟨w,tidy,flatClosed _,rfl,fun t => by simp only [flatAct,SigMap.actId]⟩
+  have m : Moves (flat d) (flat e) {} {} := ⟨w.links,fun _ => avoidsNone _,tidy,flatClosed _,rfl,fun t => by simp only [flatAct,SigMap.actId]⟩
   have c : Carries (flat d) (flat e) {} {} Expr.var [] [] F (fun _ => True) := by
     refine ⟨fun i b e => by simp at e,lin,cap,fun i b e => by simp at e,fun a i mem _ => ?_⟩
     obtain ⟨b,j,x,y,z⟩ := names a i mem
     rw [runGlobal,List.length_nil,Nat.zero_add,z]
     simpa using Spends.global (g := []) x y
-  simpa only [SigMap.actId,idRun,id_eq] using c.spends m (fun _ _ => runGlobal _ _) j Live.all
+  simpa only [SigMap.actId,idRun,id_eq] using c.spends m (fun _ _ => runGlobal _ _) j (avoidsNone t) Live.all
 
 theorem idLinear : Linear (id : Uses → Uses) := ⟨rfl,fun _ _ => rfl,fun _ _ => rfl,fun h => h⟩
 
