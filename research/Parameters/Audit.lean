@@ -339,7 +339,9 @@ def HeadOK (c : Column) (f : Decl) :=
 def FamilyOK (c : Column) (f : Decl) := HeadOK c f ∧
   ∀ r ∈ f.shape.rows, RowOK (c.open f) f r.result f.params (context f.params (SigMap.decl c.view f).shape) (r.fields.drop f.params)
 
-/-- With `n` more arguments, `t` is a type whose values can be copied. -/
+/-- With `n` more arguments, `t` is a type whose values can be copied. A hole
+that claims so may only be filled by such a term. A visible body answers for
+itself, so its constant claims nothing. -/
 def everywhere (d : Sig) : Nat → Expr → Bool
   | 0,t => copies d (fun _ => false) t
   | n+1,.lam _ _ _ t => everywhere d n t
@@ -359,8 +361,7 @@ def ConstOK (c : Column) (s : Slot) :=
   c.Fresh s.name ∧ fixedAt 0 (c.view.act s.binding.ty) = true ∧ TypeOK c [] s.binding.ty ∧
   MayShare c.sig [] (c.view.binder s.binding) ∧
   (∀ n, s.share = some n → ∃ a, Normal c.sig [] (c.view.act s.binding.ty) a ∧ former n a = true) ∧
-  ∀ t, s.body = some t → BodyOK c s.binding.mode s.binding.ty t ∧
-    ∀ n, s.share = some n → ∃ a, Star (c.view.act t) a ∧ M1.Total.StableForm a ∧ everywhere c.sig n a = true
+  ∀ t, s.body = some t → BodyOK c s.binding.mode s.binding.ty t ∧ s.share = none
 
 def ItemOK (c : Column) : Item → Prop
   | .data f => FamilyOK c f
@@ -624,8 +625,7 @@ def constR (v : c.Ready) (s : Slot) : Decidable (ConstOK c s) :=
   both inferInstance fun _ => both inferInstance fun _ => both (typeR v .nil _) fun ty =>
   both (shareR v.sig .nil (c.view.binder s.binding) ty.1) fun _ =>
   both (option _ fun _ => satisfies (normalR v.sig .nil ty.1) fun _ => inferInstance) fun _ =>
-  option _ fun t => both (bodyR v ty.1 t) fun h =>
-    option _ fun n => onNormal (rawSN v.sig .nil h.1) (everywhere c.sig n · = true) fun _ => inferInstance
+  option _ fun t => both (bodyR v ty.1 t) fun _ => inferInstance
 
 def itemR (D : Declared c.sig) (v : c.Ready) : (i : Item) → Decidable (ItemOK c i)
   | .data f => familyR D v f

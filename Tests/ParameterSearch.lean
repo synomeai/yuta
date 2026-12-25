@@ -301,7 +301,7 @@ without constructors, and the kernel must accept what is left with its count. -/
 axiom ready (c : Column) : c.Ready
 axiom declared (c : Column) : Declared c.sig
 
-inductive Slip where | none | capture | share deriving BEq
+inductive Slip where | none | capture deriving BEq
 
 /-- `slip` leaves one condition out, to see that the search notices. -/
 def push (slip : Slip) (c : Column) (i : Item) : Option Column :=
@@ -309,7 +309,7 @@ def push (slip : Slip) (c : Column) (i : Item) : Option Column :=
   match i with
   | .data f => if (familyR (declared c) (ready c) f).decide then some (c.push i) else .none
   | .const s =>
-    if ok s || (slip == .capture && ok {s with binding.mode := .index}) || (slip == .share && ok {s with share := .none})
+    if ok s || (slip == .capture && ok {s with binding.mode := .index})
     then some (c.push i) else .none
 
 /-- A hidden type is a family for the kernel. -/
@@ -385,7 +385,7 @@ def attemptColumn (slip : Slip) : G (ColStats × Option String) := do
         return (⟨m,a⟩,{name := k, binding := ⟨m,subst names a⟩})
       | 2 =>
         let t ← genTy d true g 1
-        return (.index (univ 0),{name := k, binding := .index (univ 0), share := if ← chance 50 then some 0 else .none, body := some (subst names t)})
+        return (.index (univ 0),{name := k, binding := .index (univ 0), body := some (subst names t)})
       | _ =>
         let a ← genTy d true g 2
         let t ← gen d g a 3
@@ -426,7 +426,7 @@ end ParameterSearch
 
 def main (args : List String) : IO UInt32 := do
   let [mu,seed,rounds] := args | return 2
-  if let some slip := [("columns",ParameterSearch.Slip.none),("columns-capture",.capture),("columns-share",.share)].lookup mu then
+  if let some slip := [("columns",ParameterSearch.Slip.none),("columns-capture",.capture)].lookup mu then
     let s ← ParameterSearch.columns slip seed.toNat! rounds.toNat!
     return if slip == .none && s.bad > 0 then 1 else 0
   let some m := [("none",Param.Mutation.none),("uniform",.uniform),("small",.small),("share",.share),("stored",.stored)].lookup mu | return 2
