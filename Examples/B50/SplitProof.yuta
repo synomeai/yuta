@@ -1,3 +1,0 @@
-Proof Correct : Spec.Branch for Impl.Split {
-  fn exchange { fields Give(l, x, r); }
-}

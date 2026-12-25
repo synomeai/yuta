@@ -1,9 +1,0 @@
-Spec Traversal {
-  inductive Item { Red; Blue; }
-  inductive Tree(T) { Leaf(T); Fork(Tree(T),Tree(T)); }
-  inductive Result { Done(Tree(Item)); }
-  fn reuse copy(linear t: Tree(Item)): Result;
-}
-Impl Direct : Spec.Traversal {
-  fn copy(t) { Done(t) }
-}

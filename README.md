@@ -32,87 +32,25 @@ d=Examples/One/Format
 .lake/build/bin/yuta $d/Spec.yuta $d/Draft.yuta
 ~~~
 
-## 以前の書き方(`yuta-old`)
+## 穴を埋める、比べる、交換する
 
-ここから下は、統一する前の書き方の記録です。コマンドは `yuta-old` です。仕様からの生成(`yuta-gen`)、動いている状態の交換、二つの仕様の比較、候補の探索は、まだこちらにしかありません。古い核は使いません。
-
-[部品を交換して実行する](docs/p0.md) には、利用側の仕様と現在・候補の実装を渡します。候補が要求を満たすと確認できた場合だけ、その候補で実行します。
+書きかけの所に入る式や証明は、処理系に探させられます。見つかった候補は、人が書いたものと同じ検査を通ったときだけ表示します。[使い方と限界](docs/one-search.md)
 
 ~~~sh
-lake build yuta-old
-.lake/build/bin/yuta-old exchange Examples/B60/Spec.yuta Examples/B60/Impl.yuta Examples/B61/Impl.yuta --run step 'Pop(Full1(C,B))'
+d=Examples/One/Queue
+# 仕様から実装と証明を作る
+.lake/build/bin/yuta Examples/One/Format/Spec.yuta --fill
+# 二つの仕様のどちらが強いかを調べる
+.lake/build/bin/yuta --compare OLD.yuta -- NEW.yuta
+# 動いている部品の状態を、新しい部品に移して続ける
+.lake/build/bin/yuta --exchange $d/Spec.yuta $d/Chain.yuta -- $d/Spec.yuta $d/Tagged.yuta \
+  -- $d/Move.yuta --run live A B C
+# Held(Held(Held(End, A), B), C)
 ~~~
 
-[P1 の帰納証明](docs/p1.md) では、任意の正容量と有限操作列について、FIFO の順序・全応答・資源収支を検査します。次の例は容量1のバッファに A を投入して取り出します。
+Spec・Impl・Proof はすべて AI に書かせられます。守りたい法則と、その意味を決める依存先は利用側が別に持ち、提案された実装をその仕様で検査します。仕様の側を変えられると結果が逆転する例は [B4.0](docs/b40.md) にあります。
 
-~~~sh
-.lake/build/bin/yuta-old verify Examples/P1/FIFO.yuta Examples/B63/Ring.yuta Examples/P1/Proof.yuta run 'Get(Put(Begin,A))'
-~~~
-
-## AI エージェントと開発する
-
-Spec・Impl・Proof はすべて AI に書かせられます。利用側は守りたい法則と、その意味を決める依存先を別に保持し、提案された実装をその基準で検査します。[B4.0 の設計と実験](docs/b40.md)では、入口の仕様を一字も変えずに整列の結果が逆転する例を確認できます。
-
-書きかけの分岐に `?rest` と書くと、`yuta goals SPEC IMPL` で期待型と、残り一回使う必要がある入力を確認できます。[B4.1 の実例と再検査](docs/b41.md)
-
-[複数の穴を扱う B4.2](docs/b42.md) では、式と証拠を同時に選べる組を表示します。`--set` で式を、`--binding` で証拠の方式を指定すると、残る候補を確認できます。
-
-[yuta draft](docs/b44.md) で、式や証拠の提案を試し、決定 ID を指定して採用・撤回できます。明示した決定だけを保存し、再開時に元の草稿から検査し直します。
-
-[yuta compare](docs/b45.md) で有限の整列仕様と依存先を比較し、以前の証明を使えるか、新しい組合せが旧保証を守るかを調べられます。
-
-[B4.3 の局所補完](docs/b43.md) では、候補の組を一つ選び、実装と証明をまとめて検査します。容量1のキューへの投入と取り出しを例に試せます。
-
-## 仕様だけから実装と証明を作る
-
-[入力する仕様](Examples/B30/Format.yuta) に、変換が成功する条件と失敗時に返す原本を書きます。構築子の等式で指定できる範囲で、実装と証明を一緒に生成できます。[二実装の比較と制限](docs/b30.md)
-
-```sh
-lake build yuta-old yuta-gen
-d=$(mktemp -d)
-s=Examples/B30/Format.yuta
-.lake/build/bin/yuta-gen "$s" "$d/out"
-.lake/build/bin/yuta-old verify "$s" "$d/out/Impl.yuta" "$d/out/Proof.yuta" upgrade 'Cons(V1, Nil)'
-```
-
-[結果の条件だけを指定して部品の合成順を探す例](docs/b31.md) では、同じ部品から要求に応じて異なる実装と証明を生成します。
-
-[局所証明を合成する例](docs/b32b.md) では、全入力を列挙せずに可変長列の変換や並べ替えの証明を作ります。
-
-[中間仕様を逆算する例](docs/b32c.md) では、最終仕様と後段から必要な場合分けを導き、実装と証明を生成します。
-
-## 自分のプログラムを実行する
-
-[自然数・リスト・木の例と実行手順](docs/data-types.md)
-
-[帰納型の使い方](docs/b26.md)では、自分で定義した型に対して case と fold を実行できます。
-
-```sh
-lake build yuta-old
-.lake/build/bin/yuta-old run Examples/B26/Double.yuta 'Succ(Succ(Zero))'
-# Succ(Succ(Succ(Succ(Zero))))
-```
-
-## 現在の開発目標
-
-[B6.0　yuta だけでリングバッファを作る](docs/b60.md)。容量 2 の一操作を既存の CLI で検査・実行できる。[B6.1b](docs/b61b.md) で通常本体・case・fold から宣言済みの関数を呼べるようになった。[UK1.1 / B6.1c](docs/uk11.md) で内部関数を追加し、公開仕様を保った分割実装を実行できる。[B6.1d](docs/b61d.md) では元の公開仕様と証明をそのまま使い、分割実装を検証できる。[B6.1e](docs/b61e.md) から帰納型の構築子等式では Proof を省略できる。自動証明で残った要求は型付き JSON で受け取れる。
-
-```sh
-lake build yuta-old
-d=Examples/B60
-.lake/build/bin/yuta-old verify "$d/Spec.yuta" Examples/B61/Impl.yuta --run step 'Pop(Full1(C, B))'
-.lake/build/bin/yuta-old verify "$d/Spec.yuta" "$d/Impl.yuta" "$d/Proof.yuta" step 'Pop(Full1(C, B))'
-# Taken(One0(C), B)
-```
-
-[B6.2a〜e](docs/b62.md) では、[リングバッファ](Examples/B62/Ring.yuta) に初期状態と操作列を渡せる。満杯時に返されたページだけを再投入する例も、同じ step を使う。
-
-```sh
-.lake/build/bin/yuta-old run Examples/B62/Ring.yuta run 'Batch(Empty0, Push(A), Pop)'
-# Batch(Empty1, Stored, Taken(A))
-.lake/build/bin/yuta-old run Examples/B62/Ring.yuta retry 'Batch(Full0(A,B), Push(C))'
-# Batch(Full1(C, B), Handled(Busy), Taken(A), Stored)
-```
+以前の構文と、そのコマンド `yuta-old`、`yuta-gen` は 2026-12-25 に外しました。タグ `archive/yuta-old` で読めます。[外したものと代わり](docs/removed-commands.md)
 
 ## 以前の計画
 
@@ -124,13 +62,7 @@ A0 で[基本設計](docs/architecture.md)と[開発計画](docs/plan.md)を決�
 
 2026-12-25 に、A1〜A8 と B0〜B1 の核、部品の接続、保存と復旧のコマンドを外しました。検査と証明は [UK 系の核](docs/theory.md)だけで行います。外したものはタグ `archive/old-kernel` で読めます([外したものと失われた機能](docs/removed-commands.md))。
 
-## 試作で最初のプログラムを実行する
-
-```sh
-lake exe yuta-old check Examples/Swap.yuta
-lake exe yuta-old run Examples/Swap.yuta 12 37
-# (37, 12)
-```
+## 試作の記録
 
 [K10.0 の使い方と制限](docs/k10.md)に、型と線形性を検査する三つの例があります。[K10.1](docs/k101.md) では同じ型の引数の交換を法則で確認し、実装を伴わない証明と関数合成も検査できます。
 

@@ -1,6 +1,0 @@
-Proof Head : Spec.Circular for Impl.Rotation {
-  fn front {
-    induct Empty;
-    induct Snoc(ih,field);
-  }
-}

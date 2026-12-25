@@ -1,5 +1,7 @@
 # yuta v5 の完成条件と実装順序
 
+> この文書で使うコマンド(`yuta-old`、`yuta-gen`)とファイルの一部は、以前の構文と一緒に 2026-12-25 に外した。タグ `archive/yuta-old` で読める。[外したものと代わり](removed-commands.md)
+
 2026-12-25。ローカル main の 99bc266 に未コミットの変更を含めて照合した。以下は既存の受入条件を一つのリリース判定にまとめたもの。初期計画のすべてを必須にする決定はない。
 
 **完成の目標(2026-12-25 に決定)　yuta を作った人以外が、`.yuta` だけで部品を作り、交換して検査できる。** [P3](#p3b66-と-v5-の出荷判定) がこの目標の判定に当たる。`.yuta` から核への変換が正しいことの一般証明と、yuta 自身を部品として組み立てること([toolchain](toolchain.md))は、v5 の完成には含めず、後から足す条件とする。
@@ -32,18 +34,18 @@
 | 出典 | 引き継ぐ条件 | 現在の証拠と不足 |
 |---|---|---|
 | 初期計画 9387626 の docs/plan.md、[旧 M1〜6](plan-pre-a0.md) | 線形な抽象値の複製・脱落を拒否。提供者を替えても利用者の保証を維持。全検査と部分検査を比較 | rotate と既存部品の検査例は動く。実際の交換で仮定・証拠・未解決項目まで比較する試験が必要 |
-| [基本設計](architecture.md)、[本体計画 A0〜8](plan.md) | Spec 単独の整合性、実装の存在、法則の証明を区別。複数の実装と証明を外で選ぶ。小さな検査核を維持 | [Main](../K10/Main.lean) から複数の検査経路に分かれる。製品でどの経路が受理を決めるか確定する |
+| [基本設計](architecture.md)、[本体計画 A0〜8](plan.md) | Spec 単独の整合性、実装の存在、法則の証明を区別。複数の実装と証明を外で選ぶ。小さな検査核を維持 | Main(`K10/Main.lean`) から複数の検査経路に分かれる。製品でどの経路が受理を決めるか確定する |
 | [生成](b40.md)、[README](../README.md) | 自動生成した候補も再検査。解けない要求を明示 | Format の生成・再検査と B6.1e の証明省略を維持。任意の Spec からの完全自動生成は要求しない |
 | [B6 の製品目標](b60.md)、[B6.2](b62.md)、[B6.3](b63.md) | 一操作から任意長の履歴、容量の値渡し、資源の返却へ進む | 参照実装あり。容量ごとのコード生成は不要。有限試験は帰納証明の回帰試験に使う |
 | [B6.4](b64ef.md)、[UK0](uk0.md)、[UK4](uk4.md) | 同じ宣言と証拠を検査・消去・実行で使う | 容量 2 の法則に続き [P1](p1.md) で任意容量の5法則を再検査。全構文の変換証明は未完 |
-| [B6.5 と B6.6](b60.md) | 固定領域の第2実装、配布物を使う第三者による交換 | [固定長モデル](../research/B65/Fixed.lean) と [履歴一致](../research/B65/Exchange.lean.in) がある。実メモリへの対応と独立利用は未確認 |
+| [B6.5 と B6.6](b60.md) | 固定領域の第2実装、配布物を使う第三者による交換 | [固定長モデル](../research/B65/Fixed.lean) と 履歴一致(`research/B65/Exchange.lean.in`) がある。実メモリへの対応と独立利用は未確認 |
 
 旧計画の writer・reader、純粋な定理、線形な並べ替えは回帰例として残す。リングだけで通る規則を見逃さないため、帰納法には木、結合には別の利用側も使う。既存の研究 ID を維持し、同じ判定を行う第二の核を増やさない。
 
 ## P0 着手時の検査経路と残る境界
 
-- [verify](../YutaLang/Laws.lean) は UK35 の宣言構築を使い、実行指定時には [UK4.Driver](../research/UK4/Driver.lean) に接続する。[Thread](../YutaLang/Thread.lean) 経由の通常の run、実装単独の実行、プロジェクト(`YutaRun/Project.lean`)、[induct](../YutaLang/Induction.lean) の成功にはそれぞれ異なる意味がある。単独実行を法則の検証済みと表示しない。
-- [FIFO](../Examples/B64D/FIFO.yuta) と [Layout](../Examples/B64D/Layout.yuta) は [専用の検査用実装](../Examples/B64D/Verify.lean) が読む。通常の check は両方とも fn を要求して失敗し、FIFO と Ring の verify も構文段階で止まる。P1 は [公開モデル](../Examples/P1/FIFO.yuta) と [実装側証明](../Examples/P1/Proof.yuta) を使い、この試験用記法には依存しない。
+- verify(`YutaLang/Laws.lean`) は UK35 の宣言構築を使い、実行指定時には [UK4.Driver](../research/UK4/Driver.lean) に接続する。Thread(`YutaLang/Thread.lean`) 経由の通常の run、実装単独の実行、プロジェクト(`YutaRun/Project.lean`)、induct(`YutaLang/Induction.lean`) の成功にはそれぞれ異なる意味がある。単独実行を法則の検証済みと表示しない。
+- FIFO(`Examples/B64D/FIFO.yuta`) と Layout(`Examples/B64D/Layout.yuta`) は 専用の検査用実装(`Examples/B64D/Verify.lean`) が読む。通常の check は両方とも fn を要求して失敗し、FIFO と Ring の verify も構文段階で止まる。P1 は 公開モデル(`Examples/P1/FIFO.yuta`) と 実装側証明(`Examples/P1/Proof.yuta`) を使い、この試験用記法には依存しない。
 - [動的実行の意味](../research/UK4/MeaningRun.lean) の対象と、核の簡約全体を区別する。`yuta verify` と `run` の実行は、VM が値を返せば核の計算と一致するという[証明](uk4.md)に基づき、入力ごとの照合をしない。`exchange` の実行は照合を続ける。深さや燃料の上限を超えたら未判定とし、証明成功にしない。実メモリ操作を二度実行しない設計が必要。
 - [増分検査](../research/UK4/Increment.lean) と [問い合わせ](../research/UK4/IncrementQuery.lean) の結果を再利用する。大域参照の規則や抽象問い合わせの定理だけから、実際の全構文・全編集の安全性は結論できない。受け取り側の資源検査も残る。
 
@@ -105,4 +107,4 @@ python3 Tests/b61e.py
 ~~~
 
 - B6.1d は受理10・拒否27。B6.1e は検証21・拒否14・使用量違反1・未解決6。上記 Pop は Taken(One0(C), B)。B6.4 の検査用実装では記号遷移40件と不正変更11件を確認。
-- 追加の一時試験では [Ring](../Examples/B63/Ring.yuta) の run を一度 UK4.prepare し、容量1・2・3・7の278接頭辞を照合した。直接 VM と invoke が各278件一致、エラー0。FIFO 仕様の証明は入力に含めていない。P0 では同じケースを Tests/b63.py --vm に恒久化した。
+- 追加の一時試験では Ring(`Examples/B63/Ring.yuta`) の run を一度 UK4.prepare し、容量1・2・3・7の278接頭辞を照合した。直接 VM と invoke が各278件一致、エラー0。FIFO 仕様の証明は入力に含めていない。P0 では同じケースを Tests/b63.py --vm に恒久化した。

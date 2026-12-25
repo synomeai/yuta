@@ -1,4 +1,6 @@
-import research.UKModel.Driver
+import research.UKModel.Replay
+import research.UK3.Conservation
+import research.UK35.Incremental
 import research.UK4.Certificate
 
 /- Pre-P2 experiments. No new judgement, syntax, replay or runtime. -/
@@ -53,13 +55,6 @@ theorem together {d : Env} {g : Ctx} {p r : Part}
       UK3.InBudget (resources d g) (UK3.plus a.demand b.demand) := by
   exact (a.single.append b.single).accepted.trans
     ⟨And.right, fun h => ⟨by simp,h⟩⟩
-
--- Project the real public receipts. Quantification is over receiver names.
-theorem publicSolutions {i : YutaLang.Model.Input} {w : Lower.World}
-    (all : Lower.Covered i w) (n : {n // n ∈ Lower.publicNames i}) :
-    ∃ a, w.goals.lookup n.val = some a ∧
-      ∃ s : Solution w.d ⟨[],a⟩, Nonempty (Replay w.d a s.val) :=
-  ⟨(all n).ty,(all n).required,(all n).solution,⟨(all n).normalized⟩⟩
 
 -- A receiver can decide a property solely from a projection iff the
 -- property is constant on every fibre. The predicate need not be computable.
@@ -258,7 +253,6 @@ theorem fixedObservation {d e : Env} {q : Request} (s : Solution d q)
 #print axioms sound
 #print axioms searchImage
 #print axioms together
-#print axioms publicSolutions
 #print axioms packedSolution
 #print axioms forgetField
 #print axioms noLocalRole

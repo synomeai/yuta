@@ -1,3 +1,0 @@
-Library Peano {
-  data(Nat,Zero,Next(Nat));
-}

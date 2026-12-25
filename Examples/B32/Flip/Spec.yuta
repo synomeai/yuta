@@ -1,7 +1,0 @@
-Spec Flip {
-  inductive Bit { A; B; }
-  inductive Box { One(Bit); }
-  fn reuse flip(linear r: Box): Box;
-  law onA : flip(One(A)) = One(B);
-  law onB : flip(One(B)) = One(A);
-}

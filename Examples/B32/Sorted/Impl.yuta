@@ -1,3 +1,0 @@
-Impl Linked : Spec.Order {
-  fn arrange(input0) { left(middle(right(left(middle(left(input0)))))) }
-}

@@ -1,19 +1,5 @@
-import research.UK2.Bridge
-import YutaLang.Laws
-import research.B61.Samples
-
-namespace UK2.Tests
-open Std.Internal.Parsec Std.Internal.Parsec.String
-def samples : E (List Nat) := do
-  let spec ← YutaLang.Laws.readSpec B61.spec
-  let ring ← (YutaLang.Laws.implP spec <* eof).run B61.impl
-  let ns ← [B61.natural,B61.lists,B61.trees].mapM fun src => do
-    Bridge.recheck (← YutaLang.Rows.parseRows src)
-  return ns ++ [← Bridge.recheck ring]
-
-#eval samples
-#guard samples.toOption == some [7,6,6,12]
-end UK2.Tests
+import research.UK2.Check
+import research.UK2.Derive
 
 namespace UK2.Tests
 open Expr
@@ -109,12 +95,4 @@ def test : E Unit := do
   reject (check (app id (.univ 0))) "type mismatch"
 #eval test
 #guard test.isOk
-end UK2.Tests
-
-namespace UK2.Tests
-def circular : E Nat := do
-  let f ← YutaLang.Rows.parseRows (include_str "../../Examples/B63/Ring.yuta")
-  Bridge.recheck f
-#eval circular
-#guard circular.toOption == some 32
 end UK2.Tests

@@ -1,5 +1,7 @@
 # Kernel 公開 API 第1版　型付き要求と置換
 
+> この文書で使うコマンド(`yuta-old`、`yuta-gen`)とファイルの一部は、以前の構文と一緒に 2026-12-25 に外した。タグ `archive/yuta-old` で読める。[外したものと代わり](removed-commands.md)
+
 > この文書で使うファイルやコマンドの一部は、旧核と一緒に 2026-12-25 に外した。タグ `archive/old-kernel` で読める。[外したものと失われた機能](removed-commands.md)
 
 [KB 設計](kb-boundaries.md) ／ [KB1〜19](kb-results.md) ／ [KB20〜26](kb20-26.md) ／ 実行例(`Tests/KernelAPI.lean`)

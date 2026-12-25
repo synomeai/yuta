@@ -124,6 +124,24 @@ theorem restored {s a} (h : restore d j s = some a) :
 #print axioms buildEq
 #print axioms exactBuild
 #print axioms restored
+
+-- Linking is a receiver decision. Invoke it on the current request before
+-- looking in the cache. The theorem is independent of the receiver's error type.
+def afterLink {d : Env} {ε α : Type} (check : Unit → Except ε α)
+    (old : List (Row d)) (e : Env) (jobs : List Job) : Except ε (List (Row e)) := do
+  discard (check ())
+  return update e old jobs
+
+theorem afterLinkEq {d : Env} {ε α : Type} (check : Unit → Except ε α)
+    (old : List (Row d)) (e : Env) (jobs : List Job) :
+    (afterLink check old e jobs).map (List.map Row.outcome) =
+      (check ()).map (fun _ => clean e jobs) := by
+  unfold afterLink
+  cases h : check () with
+  | error => rfl
+  | ok => exact congrArg Except.ok (exactBuild e old jobs)
+
+#print axioms afterLinkEq
 end UK35.Incremental
 
 namespace UK35.Incremental.Tests

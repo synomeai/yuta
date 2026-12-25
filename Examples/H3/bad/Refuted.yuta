@@ -1,3 +1,0 @@
-Proof Refuted : Spec.Queue for Impl.Chain {
-  prove(impossible,derive(takeArg(h,byEq(h))));
-}

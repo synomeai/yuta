@@ -1,5 +1,0 @@
-Proof Exchange : Spec.Sequences for Impl.Bits {
-  fn empty { fields Nil; }
-  fn singleton { fields Cons(x, Nil); }
-  fn exchange { fields Cons(x, Cons(y, rest)); }
-}

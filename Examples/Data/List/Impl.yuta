@@ -1,9 +1,0 @@
-Impl Bits : Spec.Sequences {
-  fn swapFirst(xs) {
-    case xs {
-      Nil => Nil;
-      Cons(x, Nil) => Cons(x, Nil);
-      Cons(x, Cons(y, rest)) => Cons(y, Cons(x, rest));
-    }
-  }
-}

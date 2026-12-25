@@ -37,7 +37,7 @@
 
 [型を返す match](large-elimination.md)　大きな除去を核に入れた証明と、残す制限の反例。UK-H24。
 
-[一つの言葉での書き方](language.md)　Spec、Impl、Proof を同じ構文で書く。コマンドは `yuta`。ほかの記録に出てくる以前の書き方のコマンドは `yuta-old` に変わった。
+[一つの言葉での書き方](language.md)　Spec、Impl、Proof を同じ構文で書く。コマンドは `yuta`。以前の構文と、そのコマンド `yuta-old`、`yuta-gen` は外した。ほかの記録に出てくるものはタグ `archive/yuta-old` で読める。
 
 [穴を埋める、比べる、交換する](one-search.md)　仕様からの生成、候補の探索、仕様の比較、状態の交換を1つの操作にした。UK-H22。
 

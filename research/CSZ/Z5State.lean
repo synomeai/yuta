@@ -2,9 +2,7 @@ import research.CSZ.Z5Evidence
 import research.CSZ.Z4
 import YutaUsage.Matrix
 import research.ResourceAI
-import YutaRun.Layout
 import research.CSZ.Origins
-import YutaLang.Parser
 namespace Z5Type.State
 variable {S A B : Type}
 abbrev Cmd (S A : Type) := S → Option (A × S)

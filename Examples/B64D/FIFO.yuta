@@ -1,5 +1,0 @@
-Spec FIFO {
-  initial => Model(word,Nil);
-  put => choose(same(size(xs),n),Model(xs,Refused(h,x)),Model(cat(xs,word(x)),Saved(h)));
-  get => choose(same(xs,word),Model(word,Miss(h)),Model(tail(xs),Read(h,head(xs))));
-}

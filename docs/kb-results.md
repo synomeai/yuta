@@ -1,8 +1,10 @@
 # KB1〜KB19　要求の補完と検証境界
 
+> この文書で使うコマンド(`yuta-old`、`yuta-gen`)とファイルの一部は、以前の構文と一緒に 2026-12-25 に外した。タグ `archive/yuta-old` で読める。[外したものと代わり](removed-commands.md)
+
 > この文書で使うファイルやコマンドの一部は、旧核と一緒に 2026-12-25 に外した。タグ `archive/old-kernel` で読める。[外したものと失われた機能](removed-commands.md)
 
-2026-12-24。 [設計と検証項目](kb-boundaries.md) ／ [試験入口](../research/KB/run.py)
+2026-12-24。 [設計と検証項目](kb-boundaries.md) ／ 試験入口(`research/KB/run.py`)
 
 ## 再現
 
@@ -16,7 +18,7 @@ UK1 の二つのモジュールを一時ディレクトリで再構築し、Lean
 
 ## KB1〜KB12
 
-`research/KB/First.lean` と [cli.py](../research/KB/cli.py) を参照。Base の実装識別子は自然数であり、holds の実装が正しいことは仮定している。
+`research/KB/First.lean` と cli.py(`research/KB/cli.py`) を参照。Base の実装識別子は自然数であり、holds の実装が正しいことは仮定している。
 
 | ID | 確認内容 | 限界 |
 |---|---|---|

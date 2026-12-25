@@ -423,7 +423,7 @@ theorem reflect {f : Policy S A O} {g : Policy T A O} {s t} (e : O → P)
 -- threshold appears in the statement.
 section UK4
 open UK4 UK4.Agreement
-variable {p : UK35.Bridge.Project}
+variable {p : UK35.Project}
 
 def source (a : Program p) : Policy Unit UK2.Expr UK25.View := fun _ x v _ =>
   ∃ n u, UK2.norm n (UK2.expanded p.env (a.source x)) = .ok u ∧ UK25.payload p.env n u = .ok v

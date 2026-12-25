@@ -1,9 +1,8 @@
 import research.DiscoverView
-import YutaLang.Replay
 
-/-! Replay the finite observation learner on the checked B3.1 library. -/
+/-! The observation learner of `DiscoverView` on a finite set of states. -/
 namespace ReplayView
-open DiscoverView YutaLang YutaLang.Replay
+open DiscoverView
 
 def certified {n m : Nat} (step : Fin m → Fin n → Fin n) (goal : Fin n → Bool) :
     Option {ts // Exact step goal ts} :=
@@ -15,29 +14,7 @@ def certified {n m : Nat} (step : Fin m → Fin n → Fin n) (goal : Fin n → B
   | some ts => some ⟨ts,correct step goal (fun x => by simp [xs])
       (fun a => by simp [ops]) (by simp) h⟩
 
-def analyze (t : Task) (limit : Nat) : Except String (Nat × List (List String)) := do
-  let rules := ((t.rules.filter fun r => !t.conserve || r.preserves).take limit).toArray
-  let n := t.dom.values.size
-  unless rules.all (fun r => r.table.size == n && r.table.all (· < n)) do
-    throw "table not total"
-  let step := fun (a : Fin rules.size) (x : Fin n) =>
-    let v := rules[a].table[x.val]!
-    if h : v < n then (⟨v,h⟩ : Fin n) else x
-  let goal := fun x : Fin n => ordered t x.val
-  let some tests := certified step goal | throw "learner exhausted"
-  let images := (List.finRange n).map fun x => tests.val.map fun w => goal (run step w x)
-  return (images.eraseDups.length,tests.val.map fun w => w.map fun i => rules[i].name)
-
-def library := UK35.Bridge.verify (include_str "../Examples/B31/Cells/Spec.yuta")
-    (include_str "../Examples/B31/Cells/Impl.yuta") (some (include_str "../Examples/B31/Cells/Proof.yuta"))
-def strong := prepare (include_str "../Examples/B31/Order.yuta") library
-def weak := prepare (include_str "../Examples/B31/Weak.yuta") library
-
-#guard ((strong.bind (analyze · 3)).toOption.map (fun (n,ws) => (n,ws.length))) == some (12,11)
-#guard (strong.bind (analyze · 1)).toOption == some (3,[["left"],[]])
-#guard ((weak.bind (analyze · 4)).toOption.map Prod.fst) == some 12
-
--- A goal tested for all outputs, as in B3.1, is preserved if two images
+-- A goal tested for all outputs is preserved if two images
 -- have the same set of signatures. No restriction on continuation length.
 theorem images {A Op : Type} {step : Op → A → A} {goal : A → Bool} {ts}
     (ok : Exact step goal ts) (xs ys : List A)
@@ -47,5 +24,44 @@ theorem images {A Op : Type} {step : Op → A → A} {goal : A → Bool} {ts}
   intro y hy
   obtain ⟨x,hx,e⟩ := cover y hy
   exact ((ok x y).mp e w).symm.trans (h x hx)
+
+-- Generic justification of the search quotient. A fixed continuation
+-- observes only the current value. A predicate on the original AND final
+-- values would not satisfy this premise.
+def imageOf {A B : Type} (f : A → B) (y : B) := ∃ x, f x = y
+
+theorem sameContinuations {A B C : Type} (f g : A → B)
+    (h : ∀ y, imageOf f y ↔ imageOf g y) (k : B → C) (goal : C → Prop) :
+    (∀ x, goal (k (f x))) ↔ (∀ x, goal (k (g x))) := by
+  constructor
+  · intro ok x
+    obtain ⟨a,e⟩ := (h (g x)).mpr ⟨x,rfl⟩
+    rw [← e]
+    exact ok a
+  · intro ok x
+    obtain ⟨a,e⟩ := (h (f x)).mp ⟨x,rfl⟩
+    rw [← e]
+    exact ok a
+
+-- Input-sensitive invariants can be factored out when every rule
+-- preserves the same observation, such as the multiset of elements.
+theorem preserveChain {A B : Type} (obs : A → B) (rules : List (A → A))
+    (localLaw : ∀ f ∈ rules, ∀ x, obs (f x) = obs x) (x : A) :
+    obs (rules.foldl (fun a f => f a) x) = obs x := by
+  induction rules generalizing x with
+  | nil => rfl
+  | cons f fs ih =>
+    rw [List.foldl_cons,ih (fun g hg => localLaw g (List.mem_cons_of_mem _ hg))]
+    exact localLaw f (by simp) x
+
+theorem imageInsufficient :
+    (∀ y, imageOf (id : Bool → Bool) y ↔ imageOf Bool.not y) ∧
+    ¬ (∀ x : Bool, (!x) = x) := by
+  constructor
+  · intro y
+    exact ⟨fun _ => ⟨!y,by simp⟩,fun _ => ⟨y,rfl⟩⟩
+  · intro h
+    have := h true
+    contradiction
 
 end ReplayView

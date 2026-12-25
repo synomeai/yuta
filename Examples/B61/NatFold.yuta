@@ -1,8 +1,0 @@
-Impl Recursive : Spec.Natural {
-  fn same(x) {
-    fold x {
-      Zero => Zero;
-      Succ(k) => Succ(k);
-    }
-  }
-}

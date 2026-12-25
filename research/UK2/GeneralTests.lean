@@ -4,15 +4,25 @@ import research.UK2.Simulation
 namespace UK2.GeneralTests
 open Expr UK2.Tests UK2.Mixed
 
-def trail := include_str "../../Examples/UK2/Trail.yuta"
+-- A path of unary steps, and the function that rebuilds it. Its correctness
+-- does not depend on the number of steps, only on giving each back.
+def trail (steps back : List Nat) : E (Env × Expr) := do
+  let t := fam "Trail" []
+  let f : Family := ⟨[],⟨[],[]⟩::steps.map fun _ => ⟨[.child lin []],[]⟩⟩
+  let d ← declare {} "Trail" f
+  let m := lam .many .index t t
+  let body ← derive d [⟨lin,t⟩] "Trail" .recurse m (.var 0)
+    (intro "Trail" 0 []::back.map fun j => intro "Trail" (j+1) [.var 0])
+  let fn := lam .many lin t body
+  discard <| Request.fill ⟨[],pi .many lin t t⟩ d fn
+  return (d,fn)
+
 def order : E Unit := do
-  discard <| verifyIdentity trail
-  discard <| verifyIdentity ((trail.replace "Left" "Back").replace "replay" "walk")
-  discard <| verifyIdentity (trail.replace "Right(Trail);" "Right(Trail); Wait(Trail);"
-    |>.replace "Right(p) => Right(p);" "Right(p) => Right(p); Wait(p) => Wait(p);")
-  let bad := trail.replace "Left(p) => Left(p)" "Left(p) => Right(p)"
-  discard <| Bridge.recheck (← YutaLang.Rows.parseRows bad)
-  reject (verifyIdentity bad) "type mismatch"
+  for steps in [[0,1],[0,1,2]] do
+    let (d,fn) ← trail steps steps
+    discard <| identityProof d "Trail" "Identity" fn
+  let (d,fn) ← trail [0,1] [1,1]
+  reject (identityProof d "Trail" "Identity" fn) "type mismatch"
 
 def common : E Unit := do
   let d ← equality (← table) "Equal" N

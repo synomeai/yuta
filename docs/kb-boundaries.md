@@ -1,5 +1,7 @@
 # KB　Kernel・Verifier・Elaborator・Solver の責務と数学的な契約
 
+> この文書で使うコマンド(`yuta-old`、`yuta-gen`)とファイルの一部は、以前の構文と一緒に 2026-12-25 に外した。タグ `archive/yuta-old` で読める。[外したものと代わり](removed-commands.md)
+
 > この文書で使うファイルやコマンドの一部は、旧核と一緒に 2026-12-25 に外した。タグ `archive/old-kernel` で読める。[外したものと失われた機能](removed-commands.md)
 
 2026-12-24　設計提案。KB1〜KB12 は検証候補であり、実装済みの機能や証明済みの定理には個別に参照先を付けた。
@@ -148,8 +150,8 @@ Queue の構築子を Empty と Snoc(q,x)、動機を $P(q)=\mathrm{FrontOK}(q)$
 | 経路 | 現行の根拠 | 統合時の注意 |
 |---|---|---|
 | Lower(`YutaLang/Lower.lean`)・Resolve(`YutaLang/Resolve.lean`) | assemble の Output が閉じた項、型、計画、Accepted を保持 | 期待型が元の仕様に対応することを結び付ける |
-| [Laws](../YutaLang/Laws.lean)・[Derivation](../YutaLang/Derivation.lean) | verifyWith が被覆と構築子等式を検査。Valid は記号再生の分岐を扱う | Outcome.verified の File と Project から全法則の根拠を追跡できるようにする |
-| [Induction](../YutaLang/Induction.lean) | markedInduction と checkClause が帰納仮説と枝の検査を支える。verify の成功出力は文字列 | どの観測をどの実装について検査したかを型付きの結果に残す |
+| Laws(`YutaLang/Laws.lean`)・Derivation(`YutaLang/Derivation.lean`) | verifyWith が被覆と構築子等式を検査。Valid は記号再生の分岐を扱う | Outcome.verified の File と Project から全法則の根拠を追跡できるようにする |
+| Induction(`YutaLang/Induction.lean`) | markedInduction と checkClause が帰納仮説と枝の検査を支える。verify の成功出力は文字列 | どの観測をどの実装について検査したかを型付きの結果に残す |
 
 専用の証明書を保持する場合は、その検査成功から対象命題が導かれる定理を要求する。巨大な証明項への展開を強制しない。検査済み項、記号再生の成功、VM での振る舞いを同じ保証として扱わない。
 

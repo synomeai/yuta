@@ -12,11 +12,9 @@ INCLUDE = re.compile(r'include_str\s+"([^"]+)"')
 
 
 def inputs(include_uk35=False, include_uk4=False):
-    # The Lake targets cover the modules, while the script also runs a file
-    # as an executable and passes it a separate .yuta fixture.
     todo = [Path(p) for p in (
         "lakefile.toml", "lean-toolchain", "lake-manifest.json",
-        "Tools/verify-uk2.sh", "Tools/verify-uk3.sh", "Examples/UK2/Trail.yuta",
+        "Tools/verify-uk2.sh", "Tools/verify-uk3.sh",
     )]
     packages = ["UK0", "UK2", "UK25", "UK3"]
     if include_uk4:
@@ -24,9 +22,7 @@ def inputs(include_uk35=False, include_uk4=False):
         todo.append(Path("Tools/verify-uk4.sh"))
     if include_uk35 or include_uk4:
         packages.append("UK35")
-        todo.extend(Path(p) for p in ("Tools/verify-uk35.sh", "Tests/B60.lean",
-            "Examples/B60/Spec.yuta", "Examples/B60/Proof.yuta",
-            "Examples/B60/Impl.yuta", "Examples/B61/Impl.yuta"))
+        todo.append(Path("Tools/verify-uk35.sh"))
     for package in packages:
         todo.extend(p.relative_to(ROOT) for p in (ROOT / "research" / package).glob("*.lean"))
     seen = set()

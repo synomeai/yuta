@@ -1,4 +1,0 @@
-Proof Correct : Spec.Branch for Impl.Split {
-  fn off { fields Give(l, Off, r); }
-  fn on { fields Give(l, On, r); }
-}

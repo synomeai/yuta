@@ -1,8 +1,0 @@
-Spec Order {
-  use Spec.Cells;
-  fn reuse arrange(linear r: Row): Row;
-  law first : le(arrange, 0, 1);
-  law second : le(arrange, 1, 2);
-  law third : le(arrange, 2, 3);
-  law preserve : permutation(arrange);
-}

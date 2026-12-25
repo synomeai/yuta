@@ -1,8 +1,10 @@
 # B4.2h〜m　補完をどこまで自動で決めてよいか
 
+> この文書で使うコマンド(`yuta-old`、`yuta-gen`)とファイルの一部は、以前の構文と一緒に 2026-12-25 に外した。タグ `archive/yuta-old` で読める。[外したものと代わり](removed-commands.md)
+
 > この文書で使うファイルやコマンドの一部は、旧核と一緒に 2026-12-25 に外した。タグ `archive/old-kernel` で読める。[外したものと失われた機能](removed-commands.md)
 
-[内部表現](b42g.md) · 核の検証(`research/CompletionSafety.lean`) · [関係の演算](../research/CompletionAlgebra.lean) · 核の項(`research/CompletionInternalOps.lean`) · [有限検算](../Tests/b42_approx.py)
+[内部表現](b42g.md) · 核の検証(`research/CompletionSafety.lean`) · [関係の演算](../research/CompletionAlgebra.lean) · 核の項(`research/CompletionInternalOps.lean`) · 有限検算(`Tests/b42_approx.py`)
 
 **B4.3 へ進む。** 論理核の規則は維持する。補完器が一組を提案する場合は検査できた具体的な証拠を添える。選択が必然だと表示する場合は、他の解を取りこぼしていない根拠も必要になる。研究模型と本体の接続範囲を以下に示す。
 

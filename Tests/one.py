@@ -3,7 +3,7 @@ import pathlib
 import subprocess
 import tempfile
 
-from b63 import cases
+from ring_model import cases
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 HERE = ROOT / "Examples/One"

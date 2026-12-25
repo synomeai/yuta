@@ -1,5 +1,0 @@
-Proof Rotation : Spec.Trees for Impl.Binary {
-  fn empty { fields Empty; }
-  fn fixed { fields Node(Empty, x, r); }
-  fn rotate { fields Node(Node(a, x, b), y, c); }
-}

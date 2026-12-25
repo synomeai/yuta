@@ -675,32 +675,32 @@ theorem expandGlobal {d : Env} (ok : d.audit true = .ok ()) {z : Entry} (mem : z
   change List.lookup z.name (definitions d) = some (expand (definitions d) body) at l
   simp [expanded,expand,l]
 
-theorem expandTree {n : Nat} {x : Expr} (h : UK35.Bridge.inputTree n x = true) (ds) :
+theorem expandTree {n : Nat} {x : Expr} (h : UK35.inputTree n x = true) (ds) :
     expand ds x = x := by
   induction n generalizing x with
-  | zero => simp [UK35.Bridge.inputTree] at h
+  | zero => simp [UK35.inputTree] at h
   | succ n ih =>
-    cases x <;> try (simp [UK35.Bridge.inputTree] at h; done)
+    cases x <;> try (simp [UK35.inputTree] at h; done)
     case intro k j xs =>
-      simp only [UK35.Bridge.inputTree,List.all_eq_true] at h
+      simp only [UK35.inputTree,List.all_eq_true] at h
       rw [expand]
       congr 1
       exact (List.map_congr_left fun a m => ih (h a m)).trans (List.map_id xs)
 
 /-! ### Programs -/
 
-variable {p : UK35.Bridge.Project}
+variable {p : UK35.Project}
 
 -- The three gates of `execute`. None of them runs the program.
 structure Admitted (a : Program p) (x : Expr) (i : View) : Prop where
-  tree : UK35.Bridge.inputTree 512 x = true
+  tree : UK35.inputTree 512 x = true
   typed : Request.check ⟨[],a.target⟩ p.env (a.source x) = .ok ()
   input : payload p.env 256 x = .ok i
 
 theorem executeOK {a : Program p} {x : Expr} {n : Nat} {v : View} :
     a.execute x n = .ok v ↔ ∃ i, Admitted a x i ∧ UK4.run a.code n i = .ok v := by
   unfold Program.execute
-  cases t : UK35.Bridge.inputTree 512 x with
+  cases t : UK35.inputTree 512 x with
   | false =>
     constructor
     · intro h; contradiction
@@ -787,27 +787,9 @@ theorem observeAgrees (a : Program p) {x n v depth w} (h : a.execute x n = .ok v
     (Execution.payloadMore k (Nat.le_max_right b depth)))
 
 -- The per-input comparison can never be the reason for a rejection.
-def direct (a : Program p) (text : String) (fuel := 2048) : E String := do
-  let x ← a.input text
-  render 256 a.op.output (← a.execute x fuel)
-
-theorem directAgrees (a : Program p) {text fuel depth r s} (h : direct a text fuel = .ok r)
-    (k : a.invoke text fuel depth = .ok s) : r = s := by
-  obtain ⟨x,v,hx,hv,_,hr⟩ := a.invoke_success k
-  simp only [direct,hx,hv,Bind.bind,Except.bind,hr] at h
-  exact (Except.ok.inj h).symm
-
-theorem invokeDirect (a : Program p) {text fuel depth s}
-    (k : a.invoke text fuel depth = .ok s) : direct a text fuel = .ok s := by
-  obtain ⟨x,v,hx,hv,_,hr⟩ := a.invoke_success k
-  simp only [direct,hx,hv,Bind.bind,Except.bind,hr]
-
-theorem directSound (a : Program p) {text fuel r} (h : direct a text fuel = .ok r) :
-    ∃ x v, a.input text = .ok x ∧ a.execute x fuel = .ok v ∧ render 256 a.op.output v = .ok r ∧
-      Denotes p.env (expanded p.env (a.source x)) v := by
-  simp only [direct,bindOK] at h
-  obtain ⟨x,hx,v,hv,hr⟩ := h
-  exact ⟨x,v,hx,hv,hr,executeDenotes a hv⟩
+theorem invokeDirect (a : Program p) {x fuel depth v w} (h : a.execute x fuel = .ok v)
+    (k : a.invoke x fuel depth = .ok w) : v = w :=
+  Except.ok.inj (h.symm.trans (a.invoke_success k).1)
 
 #print axioms expandGlobal
 #print axioms complete
@@ -815,5 +797,5 @@ theorem directSound (a : Program p) {text fuel r} (h : direct a text fuel = .ok 
 #print axioms converse
 #print axioms settles
 #print axioms observeAgrees
-#print axioms directSound
+#print axioms invokeDirect
 end UK4.Agreement

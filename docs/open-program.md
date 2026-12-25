@@ -1,14 +1,16 @@
 # 未完成のソフトウェアをどう共有するか
 
+> この文書で使うコマンド(`yuta-old`、`yuta-gen`)とファイルの一部は、以前の構文と一緒に 2026-12-25 に外した。タグ `archive/yuta-old` で読める。[外したものと代わり](removed-commands.md)
+
 > この文書で使うファイルやコマンドの一部は、旧核と一緒に 2026-12-25 に外した。タグ `archive/old-kernel` で読める。[外したものと失われた機能](removed-commands.md)
 
-[処理系の設計](toolchain.md) · Lean の検証(`research/OpenProgram.lean`) · [実際の分岐での試験](../Tests/open_program.py)
+[処理系の設計](toolchain.md) · Lean の検証(`research/OpenProgram.lean`) · 実際の分岐での試験(`Tests/open_program.py`)
 
 **採用案**　利用側の基準を固定し、残りの回答を元の成果物へ組み戻す構造を共有する。編集時には、どれを明示的に選んだかも残す。各道具が計算した候補、確定値、待ち行列を同格の正本にすると、一つの変更に対して異なる答えが残り得る。
 
 ## 一つ消しただけで、何が壊れるか
 
-[Routing](../Examples/B42/Draft.yuta) では入力 A に Both(A,A) を返す。A の分岐を Both(?first, ?second) と書く。現在の入力 src を丸ごと渡す場合は一度だけ使う。分解した後で定数 A を二つ作る方法もある。残る B の分岐には別の三通りがある。
+Routing(`Examples/B42/Draft.yuta`) では入力 A に Both(A,A) を返す。A の分岐を Both(?first, ?second) と書く。現在の入力 src を丸ごと渡す場合は一度だけ使う。分解した後で定数 A を二つ作る方法もある。残る B の分岐には別の三通りがある。
 
 | A の分岐に対する明示的な選択 | 現在可能な完成品 | first の指定を取り消した後 |
 |---|---:|---:|

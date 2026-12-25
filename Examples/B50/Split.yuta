@@ -1,8 +1,0 @@
-Impl Split : Spec.Branch {
-  fn join(args) {
-    case args {
-      Give(l, Off, r) => Node(r, Off, l);
-      Give(l, On, r) => Node(r, On, l);
-    }
-  }
-}

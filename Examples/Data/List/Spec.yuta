@@ -1,8 +1,0 @@
-Spec Sequences {
-  inductive Bit { Off; On; }
-  inductive List(A) { Nil; Cons(A, List(A)); }
-  fn reuse swapFirst(linear xs: List(Bit)): List(Bit);
-  law empty : swapFirst(Nil) = Nil;
-  law singleton : swapFirst(Cons(x, Nil)) = Cons(x, Nil);
-  law exchange : swapFirst(Cons(x, Cons(y, rest))) = Cons(y, Cons(x, rest));
-}

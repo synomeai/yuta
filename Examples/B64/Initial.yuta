@@ -1,8 +1,0 @@
-Spec Circular {
-  law init : Capacity => State
-    equals Ring(Z,k,Z,S(k),Empty,Empty,Nil)
-    where k : Count {
-      One => Z;
-      More(x) => S(x);
-    }
-}

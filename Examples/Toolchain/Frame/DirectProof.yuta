@@ -1,3 +1,0 @@
-Proof ByDirect : Spec.Frame for Impl.Direct {
-  prove(layout,inductionEq);
-}

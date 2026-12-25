@@ -1,7 +1,0 @@
-Spec Parse {
-  inductive Letter { A; B; }
-  inductive Nodes { Nil; Cons(Node,Nodes); }
-  inductive Node { Call(Letter,Nodes); }
-  fn reuse id(linear w: Node): Node;
-}
-Impl I : Spec.Parse { fn id(w) { w } }

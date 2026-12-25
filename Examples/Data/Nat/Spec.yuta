@@ -1,6 +1,0 @@
-Spec Arithmetic {
-  inductive Nat { Zero; Succ(Nat); }
-  fn reuse predecessor(linear n: Nat): Nat;
-  law floor : predecessor(Zero) = Zero;
-  law cancel : predecessor(Succ(k)) = k;
-}

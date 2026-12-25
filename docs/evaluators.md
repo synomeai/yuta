@@ -9,7 +9,7 @@
 | `UK3.Closed` | 閉じた項だけの環境評価 | `compute` の特別な場合。UK-H17 で削除 |
 | `M1.Total.nf` | 停止の証明を受け取り、固定上限なしで正規形を返す | `computeAt` を再利用。[N5](m1-audit.md) で開始値によらないことを証明した |
 | `Surface.Machine` | 実行時に消えるものを省いたコードと、その実行機械 | 役割が違うので残す。結果が `compute` と一致することを証明した |
-| `UK4` | 以前の処理系の、一階の関数のコンパイラと機械 | 今は消せない。下の「UK4 について」 |
+| `UK4` | 一階の関数のコンパイラと機械。以前の処理系の実行に使っていた | 今は消せない。下の「UK4 について」 |
 
 ## 証明したこと
 
@@ -41,10 +41,7 @@
 
 `UK4` は `Surface.Machine` の一階の部分に当たるが、次の理由でまだ消せない。
 
-1. 以前の処理系 `yuta-old` の `run`、`verify`、交換が使っている。
-2. 上の `complete` に当たる定理が `Surface.Machine` にない。
-3. 増分コンパイルの再利用(`UK4.Increment`、`UK4.Dependencies`)は、`UK4.gen` が読む宣言についての定理で、`Surface.Machine` に対応するものがない。`M1.Dependence` と `M1.Refinement` が使っている。
+1. 上の `complete` に当たる定理が `Surface.Machine` にない。
+2. 増分コンパイルの再利用(`UK4.Increment`、`UK4.Dependencies`)は、`UK4.gen` が読む宣言についての定理で、`Surface.Machine` に対応するものがない。`M1.Dependence` と `M1.Refinement` が使っている。
 
-`yuta-old` の機能を新しい構文に移し、2 を示せば、残るのは 3 だけになる。
-
-`UKModel` と `YutaLang` の中にある `norm 96` は、`yuta-old` のための証明の組み立てに使われている。書き直さず、`yuta-old` と一緒に消すのがよい。
+以前の処理系 `yuta-old` は 2026-12-25 に外した(UK-H22)。`UK4` の定理は、どの構文から作った環境にも使えるように、検査済みの環境([UK35.Project](../research/UK35/Project.lean))だけを前提にする形へ言い換えた。`yuta` のコマンドは `UK4` を使わない。1 を示せば、残る理由は 2 だけになる。

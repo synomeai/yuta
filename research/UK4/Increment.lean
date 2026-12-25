@@ -1,11 +1,11 @@
-import research.UK35.Pipeline
+import research.UK35.Project
 
 namespace UK4.Increment
-open UK2 UK35.Bridge
+open UK2 UK35
 
 -- The batch attaches to the current checked exports, never to old code.
 def part {d : Env} (op : Definition d) : Part :=
-  ⟨UK2.Bridge.signature op.input op.output,op.term⟩
+  ⟨signature op.mode op.input op.output,op.term⟩
 
 def segment {d : Env} : (ops : List (Definition d)) → UK35.Segment d [] (ops.map part)
   | [] => UK35.empty _ _
@@ -45,8 +45,8 @@ local instance : DecidableEq Expr := fun x y => decidable_of_iff (x == y) (Expr.
 structure Input where
   provider : String
   name : String
-  dom : YutaLang.Rows.Key
-  cod : YutaLang.Rows.Key
+  dom : Expr
+  cod : Expr
   families : List (String × Bool × Family)
   data : List String
   body : Expr
@@ -57,23 +57,23 @@ def inputs (p : Project) (fuel : Nat) := p.exports.map fun op =>
   Input.mk p.impl op.name op.input op.output p.env.families p.env.data
     (expanded p.env op.term) fuel
 
-abbrev Verified (s : Source) := UK35.Pipeline.Verified s.spec s.impl s.proof
-
-def verify (s : Source) := UK35.Pipeline.verifyProject s.spec s.impl s.proof
+-- What turns text into a project, and refuses it when a law fails, is the
+-- front end. Everything below holds for any of them.
+variable {verify : Source → E Project}
 
 -- The in-memory certificate includes the complete Spec/Impl/Proof inputs
 -- and a check equation. Even a law-only edit forces a new source check.
-structure Receipt (s : Source) where
-  verified : Verified s
-  replay : verify s = .ok verified
+structure Receipt (verify : Source → E Project) (s : Source) where
+  project : Project
+  replay : verify s = .ok project
 
-abbrev Stored := (s : Source) × Receipt s
+abbrev Stored (verify : Source → E Project) := (s : Source) × Receipt verify s
 
-def reuse (s : Source) (old : Option Stored) : Option (Receipt s) := do
+def reuse (s : Source) (old : Option (Stored verify)) : Option (Receipt verify s) := do
   let some ⟨t,r⟩ := old | none
   if eq : t = s then some (eq ▸ r) else none
 
-def resolve (s : Source) (old : Option Stored) : E (Receipt s) :=
+def resolve (s : Source) (old : Option (Stored verify)) : E (Receipt verify s) :=
   match reuse s old with
   | some r => .ok r
   | none =>
@@ -81,8 +81,8 @@ def resolve (s : Source) (old : Option Stored) : E (Receipt s) :=
     | .error msg => .error msg
     | .ok v => .ok ⟨v,h⟩
 
-theorem resolveEq (s : Source) (old : Option Stored) :
-    (resolve s old).map Receipt.verified = verify s := by
+theorem resolveEq (s : Source) (old : Option (Stored verify)) :
+    (resolve s old).map Receipt.project = verify s := by
   unfold resolve
   split
   · rename_i r _
@@ -143,20 +143,20 @@ theorem updateEq (old : List (Entry emit)) (js : List Input) :
       simp only [prepend,x.property]
     · rfl
 
-structure Cache (emit : Backend α) where
-  source : Option Stored := none
+structure Cache (verify : Source → E Project) (emit : Backend α) where
+  source : Option (Stored verify) := none
   entries : List (Entry emit) := []
 
-structure Snapshot (emit : Backend α) where
-  source : Stored
+structure Snapshot (verify : Source → E Project) (emit : Backend α) where
+  source : Stored verify
   report : Report emit
 
-def Snapshot.cache (x : Snapshot emit) : Cache emit := ⟨some x.source,x.report.entries⟩
+def Snapshot.cache (x : Snapshot verify emit) : Cache verify emit := ⟨some x.source,x.report.entries⟩
 
-def incremental (emit : Backend α) (old : Cache emit) (s : Source) (r : Receiver ε)
-    (fuel : Nat) : Except (Failure ε) (Snapshot emit) := do
+def incremental (emit : Backend α) (old : Cache verify emit) (s : Source) (r : Receiver ε)
+    (fuel : Nat) : Except (Failure ε) (Snapshot verify emit) := do
   let receipt ← (resolve s old.source).mapError Failure.source
-  let p := receipt.verified.project
+  let p := receipt.project
   unless r.owner == p.spec && r.provider == p.impl do throw .provider
   let _ ← ((segment p.exports).settle.mapError Failure.usage)
   let _ ← (r.link.mapError Failure.link)
@@ -164,30 +164,29 @@ def incremental (emit : Backend α) (old : Cache emit) (s : Source) (r : Receive
 
 -- Fresh source verification, full traversal of the exported budget, new
 -- receiver checks, then direct compilation of every visible operation.
-def rebuild (emit : Backend α) (s : Source) (r : Receiver ε) (fuel : Nat) :
+def rebuild (verify : Source → E Project) (emit : Backend α) (s : Source) (r : Receiver ε) (fuel : Nat) :
     Except (Failure ε) (List (String × E α)) := do
-  let v ← (verify s).mapError Failure.source
-  let p := v.project
+  let p ← (verify s).mapError Failure.source
   unless r.owner == p.spec && r.provider == p.impl do throw .provider
   let _ ← ((checkBatch p.env [] (p.exports.map part) true).mapError Failure.usage)
   let _ ← (r.link.mapError Failure.link)
   return clean emit (inputs p fuel)
 
-theorem exact (old : Cache emit) (s : Source) (r : Receiver ε) (fuel : Nat) :
-    (incremental emit old s r fuel).map (·.report.results) = rebuild emit s r fuel := by
+theorem exact (old : Cache verify emit) (s : Source) (r : Receiver ε) (fuel : Nat) :
+    (incremental emit old s r fuel).map (·.report.results) = rebuild verify emit s r fuel := by
   unfold incremental rebuild
   rw [← resolveEq s old.source]
   simp only [settleEq]
   cases resolve s old.source with
   | error => rfl
   | ok v =>
-    let p := v.verified.project
+    let p := v.project
     cases hb : checkBatch p.env [] (p.exports.map part) true <;>
       cases r.link <;>
       simp only [p] at hb <;>
       simp only [Bind.bind,Except.bind,Except.mapError,Except.map,hb,pure,
         Except.pure] <;>
-      (by_cases he : (r.owner == v.verified.project.spec && r.provider == v.verified.project.impl) = true <;>
+      (by_cases he : (r.owner == v.project.spec && r.provider == v.project.impl) = true <;>
         simp only [he] <;> first | rfl | exact congrArg Except.ok (updateEq old.entries _))
 
 #print axioms settleEq

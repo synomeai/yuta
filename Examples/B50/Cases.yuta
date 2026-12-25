@@ -1,8 +1,0 @@
-Spec Branch {
-  inductive Bit { Off; On; }
-  inductive Tree(A) { Empty; Node(Tree(A), A, Tree(A)); }
-  inductive Args { Give(Tree(Bit), Bit, Tree(Bit)); }
-  fn reuse join(linear args: Args): Tree(Bit);
-  law off : join(Give(l, Off, r)) = Node(r, Off, l);
-  law on : join(Give(l, On, r)) = Node(r, On, l);
-}

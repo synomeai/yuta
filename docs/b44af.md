@@ -1,5 +1,7 @@
 # B4.4a〜f　撤回しても、使える仕事を残す
 
+> この文書で使うコマンド(`yuta-old`、`yuta-gen`)とファイルの一部は、以前の構文と一緒に 2026-12-25 に外した。タグ `archive/yuta-old` で読める。[外したものと代わり](removed-commands.md)
+
 > この文書で使うファイルやコマンドの一部は、旧核と一緒に 2026-12-25 に外した。タグ `archive/old-kernel` で読める。[外したものと失われた機能](removed-commands.md)
 
 > この文書で使うコマンドや試験の一部は 2026-12-25 に外した。タグ `archive/old-commands` で動かせる。[外したコマンドと代わり](removed-commands.md)
@@ -12,7 +14,7 @@
 
 ## a・b　失効、保留、再利用を区別する
 
-依存する宣言の実例(`research/RequirementCodec.yuta`) で、二値の対を保存・復元する。Save と Read は順序を維持し、SaveRev と ReadRev はそれぞれ反転する。法則 inverse は二操作を組み合わせると元に戻ること。証拠の本文は同じ h でも提供元の組に依存する。別に [容量1のキュー](../Examples/B43/Queue/Spec.yuta) が満杯のときの返却順序を検査した。
+依存する宣言の実例(`research/RequirementCodec.yuta`) で、二値の対を保存・復元する。Save と Read は順序を維持し、SaveRev と ReadRev はそれぞれ反転する。法則 inverse は二操作を組み合わせると元に戻ること。証拠の本文は同じ h でも提供元の組に依存する。別に 容量1のキュー(`Examples/B43/Queue/Spec.yuta`) が満杯のときの返却順序を検査した。
 
 | 変更 | 残すもの | 再検査の結果 |
 |---|---|---|

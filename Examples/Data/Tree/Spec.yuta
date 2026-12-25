@@ -1,8 +1,0 @@
-Spec Trees {
-  inductive Bit { Off; On; }
-  inductive Tree(A) { Empty; Node(Tree(A), A, Tree(A)); }
-  fn reuse rotateRight(linear tree: Tree(Bit)): Tree(Bit);
-  law empty : rotateRight(Empty) = Empty;
-  law fixed : rotateRight(Node(Empty, x, r)) = Node(Empty, x, r);
-  law rotate : rotateRight(Node(Node(a, x, b), y, c)) = Node(a, x, Node(b, y, c));
-}

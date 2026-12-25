@@ -1,6 +1,0 @@
-Proof Initial : Spec.Circular for Impl.Rotation {
-  fn init {
-    induct One;
-    induct More(ih);
-  }
-}

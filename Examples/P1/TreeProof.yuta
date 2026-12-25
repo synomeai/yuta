@@ -1,3 +1,0 @@
-Proof Copy : Spec.Traversal for Impl.Rebuild {
-  prove(rebuild,inductionEq);
-}

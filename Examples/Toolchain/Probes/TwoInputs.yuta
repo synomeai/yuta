@@ -1,5 +1,0 @@
-Spec Join {
-  inductive List { Nil; X(List); Y(List); }
-  fn reuse join(linear a: List, linear b: List): List;
-}
-Impl I : Spec.Join { fn join(a,b) { fold a { Nil => b; X(r) => X(r); Y(r) => Y(r); } } }

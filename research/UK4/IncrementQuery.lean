@@ -87,7 +87,9 @@ end Q
 end UK4.Increment
 
 namespace UK4.Increment
-open UK2
+open UK2 UK35
+
+local instance : DecidableEq Expr := fun x y => decidable_of_iff (x == y) (Expr.eqb_iff x y)
 
 -- Exactly the binding and slot read by the global rule. Moving a global
 -- changes its cost coordinate, even when the binding remains identical.
@@ -129,32 +131,34 @@ inductive Key where
 inductive Answer where
   | version (rule : Nat)
   | scopes (names : List String)
-  | signature (dom cod : YutaLang.Rows.Key)
+  | signature (dom cod : Expr)
   | body (input : Input)
   | proof (spec : String) (proof : Option String)
   | demand (charges : List (String × YutaUsage.Mode × YutaUsage.Q × YutaUsage.Q))
   deriving DecidableEq
 
-structure Index where
+structure Index (verify : Source → E Project) where
   revision : Nat
   order : List String
-  modules : List (String × Stored)
+  modules : List (String × Stored verify)
 
-def Index.read (db : Index) (fuel : Nat) : Key → Option Answer
+variable {verify : Source → E Project}
+
+def Index.read (db : Index verify) (fuel : Nat) : Key → Option Answer
   | .rules => some (.version db.revision)
   | .order => some (.scopes db.order)
   | .signature s k => do
-    let p := (← db.modules.lookup s).2.verified.project
+    let p := (← db.modules.lookup s).2.project
     let x ← p.exports.find? (·.name == k)
     return .signature x.input x.output
   | .implementation s k => do
-    let p := (← db.modules.lookup s).2.verified.project
+    let p := (← db.modules.lookup s).2.project
     return .body (← (inputs p fuel).find? (·.name == k))
   | .proof s => do
     let src := (← db.modules.lookup s).1
     return .proof src.spec src.proof
   | .usage s k => do
-    let p := (← db.modules.lookup s).2.verified.project
+    let p := (← db.modules.lookup s).2.project
     let x ← p.exports.find? (·.name == k)
     let .ok _ := (segment p.exports).settle | none
     return .demand (p.env.globals.zipIdx.map fun (item,i) =>
@@ -185,7 +189,7 @@ def query (name : String) : Resolve :=
       | _ => .done (.error "missing priority")
     | _ => .done (.error "missing rules")
 
-theorem editsExact (name : String) (old : Q.Saved (query name)) (fuel : Nat) (edits : List Index) :
+theorem editsExact (name : String) (old : Q.Saved (query name)) (fuel : Nat) (edits : List (Index verify)) :
     Q.history old (edits.map (·.read fuel)) =
       edits.map (fun db => (query name).run (db.read fuel)) := by
   rw [Q.historyEq,List.map_map]
@@ -195,51 +199,3 @@ theorem editsExact (name : String) (old : Q.Saved (query name)) (fuel : Nat) (ed
 #print axioms globalReuse
 #print axioms editsExact
 end UK4.Increment
-
-namespace UK4.Increment.Tests
-
-private def moduleFor (provider : String) (flip : Bool) : UK2.E Stored := do
-  let sig := "Spec Sort { inductive Bit { O; I; }
-    fn reuse sort(linear x: Bit): Bit;
-    law first : sort(O) = O;
-    law last : sort(I) = I; }"
-  let spec := if flip then (sig.replace "= O;" "= I;").replace "sort(I) = I" "sort(I) = O" else sig
-  let body := if flip then "case x { O => I; I => O; }" else "x"
-  let impl := "Impl " ++ provider ++ " : Spec.Sort { fn sort(x) { " ++ body ++ " } }"
-  let src : Source := ⟨spec,impl,none⟩
-  return ⟨src,← resolve src none⟩
-
--- Deliberately unsound comparison, confined to this counterexample.
-private def ignoresMissing (s : Q.Saved (query "sort")) (db : Index) :=
-  s.result.2.all fun (k,v) => v.isNone || decide (db.read 64 k = v)
-
-def shadowing : UK2.E Unit := do
-  let std ← moduleFor "Standard" false
-  let loc ← moduleFor "Local" true
-  let base : Index := ⟨1,["local","standard"],[("standard",std)]⟩
-  let added := {base with modules := ("local",loc)::base.modules}
-  let first := Q.start (query "sort") (base.read 64)
-  let .ok ("standard",a) := first.result.1 | throw "standard.sort not resolved"
-  unless ignoresMissing first added && !Q.hit first (added.read 64) do
-    throw "negative dependency missing"
-  let second := Q.refresh first (added.read 64)
-  let .ok ("local",b) := second.result.1 | throw "local.sort not resolved"
-  let z := UK25.View.node "Sort.Bit" 0 []
-  unless (← run a 64 z) == z && (← run b 64 z) == .node "Sort.Bit" 1 [] do
-    throw "counterexample ineffective"
-  let priority := {added with order := ["standard","local"]}
-  if Q.hit second (priority.read 64) then throw "stale priority"
-  let .ok ("standard",_) := (Q.refresh second (priority.read 64)).result.1 | throw "order"
-  if Q.hit first ({base with revision := 2}.read 64) then throw "stale rules"
-  if Q.hit first (base.read 0) then throw "stale fuel"
-  let unrelated := {base with modules := ("other",loc)::base.modules}
-  unless Q.hit first (unrelated.read 64) do throw "unobserved edit caused miss"
-  let removed := {base with modules := []}
-  let failed := Q.refresh second (removed.read 64)
-  let .error "unknown function sort" := failed.result.1 | throw "missing lookup"
-  if Q.hit failed (base.read 64) then throw "reused failure after insertion"
-  let .ok ("standard",_) := (Q.refresh failed (base.read 64)).result.1 | throw "recovery"
-
-#eval shadowing
-#guard shadowing.isOk
-end UK4.Increment.Tests

@@ -1,4 +1,4 @@
-import research.UK35.Bridge
+import research.UK2.Normalization
 import research.UK2.Preserve
 
 /- Proof generators return ordinary UK2 terms. No generated Lean propositions. -/

@@ -1,1 +1,0 @@
-Proof X : Spec.Queue for Impl.Chain { prove(history,inductionEq); }

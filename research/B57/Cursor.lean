@@ -1,8 +1,6 @@
 import research.B57.Pause
 import research.InductiveTree
-import YutaLang.Display
 import research.B51.Typing
-import research.UK35.Bridge
 namespace B57
 open Research.K76
 inductive Answer where

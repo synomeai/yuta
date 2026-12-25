@@ -139,16 +139,18 @@ def retarget (x : Entry UK4.compile) (j : Input) : Option (Entry UK4.compile) :=
           exact valid⟩
   none
 
-def adapt (old : Cache UK4.compile) (s : Source) (fuel : Nat) : Cache UK4.compile :=
+variable {verify : Source → E UK35.Project}
+
+def adapt (old : Cache verify UK4.compile) (s : Source) (fuel : Nat) : Cache verify UK4.compile :=
   match resolve s old.source with
   | .error _ => old
   | .ok receipt =>
-    let jobs := inputs receipt.verified.project fuel
+    let jobs := inputs receipt.project fuel
     ⟨some ⟨s,receipt⟩, jobs.filterMap fun j => old.entries.findSome? (retarget · j)⟩
 
-theorem adaptedExact (old : Cache UK4.compile) (s : Source) (r : Receiver ε) (fuel : Nat) :
+theorem adaptedExact (old : Cache verify UK4.compile) (s : Source) (r : Receiver ε) (fuel : Nat) :
     (incremental UK4.compile (adapt old s fuel) s r fuel).map (·.report.results) =
-      rebuild UK4.compile s r fuel :=
+      rebuild verify UK4.compile s r fuel :=
   exact _ _ _ _
 
 theorem cachedRun (x : Entry UK4.compile) {k b a body}

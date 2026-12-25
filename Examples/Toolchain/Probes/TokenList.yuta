@@ -1,7 +1,0 @@
-Spec Lex {
-  inductive Letter { A; B; }
-  inductive List(T) { Nil; Snoc(List(T),T); }
-  inductive Token { Open; Close; Name(List(Letter)); }
-  fn reuse id(linear w: List(Token)): List(Token);
-}
-Impl I : Spec.Lex { fn id(w) { w } }

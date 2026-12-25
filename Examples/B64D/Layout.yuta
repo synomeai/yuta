@@ -1,5 +1,0 @@
-Spec Layout {
-  valid => both(same(n,sum(i,S(j))),same(sum(size(w),b),i),
-                same(sum(size(q),e),S(j)),either(same(w,word),same(e,Z)));
-  read => Model(cat(q,w),h);
-}

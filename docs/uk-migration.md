@@ -1,6 +1,6 @@
 # 旧核から UK への移行
 
-検査の核を UK に一本化した作業の記録。2026-12-25 に着手し、同じ日に旧核(`YutaCore`、`YutaCheck`、`YutaLink`)を外した。旧核を import するファイルはない。外す直前の状態はタグ `archive/old-kernel` にある。
+検査の核を UK に一本化した作業の記録。2026-12-25 に着手し、同じ日に旧核(`YutaCore`、`YutaCheck`、`YutaLink`)を外した。旧核を import するファイルはない。外す直前の状態はタグ `archive/old-kernel` にある。同じ日に、以前の構文とその変換も [外した](#以前の構文の撤去)。下の「進み具合」から「旧核の撤去」までは、旧核を外した時点の記録で、`YutaLang`、`UK2/Bridge`、`UK2/Correspond` はタグ `archive/yuta-old` で読める。
 
 核ごとに示されている定理は [理論の地図](theory.md) にある。
 
@@ -33,13 +33,13 @@
 
 ### 構文の統一
 
-2026-12-25 に、Spec、Impl、Proof を書く言語を一つにすると決めた。項を直接書く古い構文(`Lower`、`Resolve`、`Open`)は UK に移植せず、統一した構文に置き換えて外す。仮説 [UK-H10](hypotheses.md) は条件付きで成り立った。[新しい書き方](language.md)のコマンド `yuta` は旧核を import しない。2026-12-25 に入れ替え、それまでの `yuta` は `yuta-old` という名前で残した([例の行き先](one-examples.md))。この文書のほかの箇所の `yuta` は `yuta-old` を指す。新しい構文、UK2 への変換、部品の接続はその作業で扱い、ここでは構文に関係しない旧核の部分を外す。
+2026-12-25 に、Spec、Impl、Proof を書く言語を一つにすると決めた。項を直接書く古い構文(`Lower`、`Resolve`、`Open`)は UK に移植せず、統一した構文に置き換えて外す。仮説 [UK-H10](hypotheses.md) は条件付きで成り立った。[新しい書き方](language.md)のコマンド `yuta` は旧核を import しない。2026-12-25 に入れ替え、それまでの `yuta` は `yuta-old` という名前で残した([例の行き先](one-examples.md))。この文書のほかの箇所の `yuta` は `yuta-old` を指す。`yuta-old` も、残っていた4つの機能を `yuta` に移してから外した。新しい構文、UK2 への変換、部品の接続はその作業で扱い、ここでは構文に関係しない旧核の部分を外す。
 
 書いた法則、型、関数と、核が検査したものの照合は [Reread](../Surface/Reread.lean) が毎回行う。今の `yuta` の Correspond に当たる。照合できない形は受理しない([説明](language.md#書いた通りに訳されたかの照合))。
 
 ### 照合の仕組み
 
-[Correspond.lean](../research/UK2/Correspond.lean) は、元の構文の枝を一つずつ等式として読み直し、変換後の項を核の計算規則で計算した結果が右辺と完全に一致することを求める。例えば `f(x) { case x { P => e; } }` なら `f P = e` を確かめる。一致しない定義は受理しない。
+Correspond.lean(`research/UK2/Correspond.lean`) は、元の構文の枝を一つずつ等式として読み直し、変換後の項を核の計算規則で計算した結果が右辺と完全に一致することを求める。例えば `f(x) { case x { P => e; } }` なら `f P = e` を確かめる。一致しない定義は受理しない。
 
 - 照合は、変換が途中で使うデータを参照しない。変換と共有しているのは、構文解析器、型の名前の解決、核の計算 `norm` である。この三つの誤りは照合では見つからない。
 - 各等式の両辺は変数を含んだまま比べるので、個別の入力ではなく、その枝に入るすべての入力を扱う。
@@ -85,8 +85,7 @@
 
 | 不足 | 影響する経路 |
 |---|---|
-| 線形な欄と閉じた型引数以外を持つデータの変換 | 一般の型引数や、複数回使える欄を持つ `.yuta` |
-| 高階関数と、帰納型を直接受け取る入口のコード生成。UK4 が扱うのは一階の関数 | `run`、`build` |
+| `Surface.Machine` が、検査に通った呼び出しで必ず結果を返すことの証明。UK4 には `complete` がある | `yuta --run`([説明](evaluators.md#まだ言えないこと)) |
 | 永続データ(`YutaRun.Persistent` に当たるもの) | 状態の保存と復旧 |
 | 変換の正しさの証明 | 保証の全体。移行の作業そのものは止めない |
 
@@ -124,6 +123,45 @@
 - **残した15個。** `B51` の `Check`、`Conversion`、`Examples`、`Run`、`Syntax`、`Typing`、`B57` の `Cursor`、`Provider`、`Service`、`B64/Export`、`CSZ` の `Boundary`、`Protocol`、`ProtocolTables`、`Z5State`、`ST/Trials`。
 - **失われた定理。** 外した244個に約1470個の定理があった。多いのは `CSZ` の308、`YutaCore` の170、`YutaRun` の146、`B53` の86。
 - **[理論の地図](theory.md) との関係。** §1〜§10 の定理は旧核に頼っていないので、すべて残った。失われたのは §11 の旧核の定理である。合流、型の保存、型の一意性、代入、検査器の正しさは、UK について別に証明したもの(`UK3.confluence`、`UK3.multiType`、`UK3.typeUnique`、`UK3.substitution` など)がある。使用量の計画の一意性(`YutaCore.Accepted.unique`)に当たる定理はない。UK は使用量を関数 `measure` で計算するので、値は一つに決まる。
+
+## 以前の構文の撤去
+
+2026-12-25、UK-H22。仕様からの生成、候補の探索、仕様の比較、状態の交換を [`yuta` に作り直し](one-search.md)、以前の構文(`YutaLang`)、生成器(`YutaGen`)、変換(`UK2/Bridge`)、照合(`UK2/Correspond`)、コマンドの入口(`K10/Main`)と、それだけを調べる試験と例を外した。Lean ファイル63個(ほかに3個を移動)、Python ファイル59個、`.yuta` の例176個、標準ライブラリ `Std/` の7個になる。失われた機能は [外したコマンド](removed-commands.md#以前の構文と一緒に失われた機能) にある。
+
+**[理論の地図](theory.md) に載っていた定理で変わったもの**
+
+| 定理 | 変化 |
+|---|---|
+| `UKModel.Lower.Receipt.sound` | 消えた。以前の公開モデルの言語から核への変換についての定理。今の `yuta` では、法則の証明も普通の定義として核の検査を通る |
+| `UK4.Program.invoke_success` | 言い換えた。以前は入出力の文字列について、今は値について述べる。文字列への変換は以前の構文のもの |
+
+`UK4` の一致の定理(`complete`、`agreement`、`converse`、`settles`、`observeAgrees`)、`UK35` の再利用、`UK4.Increment` と `UK4.Dependencies`、`UKModel.Unification`、`M1.Refinement` は残る。以前の構文から作った環境についての定理だったものは、検査済みの環境 [UK35.Project](../research/UK35/Project.lean) か、入口の検査を引数 `verify` に取る形に一般化した。`yuta` の受理をその引数に入れて使えることは [OneIncrement](../Tests/OneIncrement.lean) で確かめている。
+
+**地図になかった定理で消えたもの**
+
+| 置き場所 | 定理 | 述べていたこと |
+|---|---|---|
+| `YutaLang.Draft` | `removeAt`、`guardedWithdraw`、`removeMany`、`replayMany` | 選択の撤回と再生 |
+| `YutaLang.Equation` | `Lift.ret`、`fail`、`seq`、`ticks`、`traverse`、`readyLib`、`replayInstance` | 以前の等式の証明の再生 |
+| `YutaLang.Exchange` | `Replacement.origin`、`Replacement.success` | 以前の `exchange` の結果の由来 |
+| `YutaLang.Induction` | `markedInduction`、`observed`、`cached_eq` | `induct` の結果とその保存 |
+| `YutaLang.Source`、`Thread` | `lookup_restrict`、`usesAll_perm` | 名前の表と、スレッドの使用量 |
+| `B61` | `Auto` の `forget`、`omission`、`legacy`、`changeBinding`、`complete`、`Check` の `accepted`、`transport`、`forwarding`、`reuseForward`、`exportLookup` | 以前の構文で証明を省略する条件 |
+| `B64C`、`B64C2` | `normalizeSound`、`projection`、`fillSafe` | 以前の構文から書き出した模型 |
+| `UK35.Bridge` | `Layout.injective`、`Layout.constructor` | 以前の構文のデータ型の配置 |
+| `UK4` | `Agreement.directAgrees`、`directSound`、`Meaning.correspondence` | 文字列の入口での実行と核の一致。値の入口では `agreement` と `converse` が残る |
+| `UKModel.Unification` | `publicSolutions` | 以前の公開モデルの解の形 |
+
+**移した定理**
+
+| 以前 | 今 | 内容 |
+|---|---|---|
+| `YutaLang/Relation` | [JointRows](../research/JointRows.lean) | 複数の穴の解を独立な表に分けられる条件 |
+| `YutaGen/Relation` | [Polarity](../research/Polarity.lean) | 生成と推測のガロア接続 |
+| `YutaGen/Backward`、`LocalProof` | [Comparators](../research/Comparators.lean) | 比較器の列の逆算と局所証明 |
+| `YutaLang/Replay` | [ReplayView](../research/ReplayView.lean) | 有限の状態での観測の学習と、続きの操作の一致 |
+| `B61/Auto` | [Observation](../research/B61/Observation.lean) | 詳細を忘れても要求を保てる条件 |
+| `B64C/Replay` | [Capacities](../research/B64C/Capacities.lean) | 容量についての一般化が、小さい容量の確認から出る条件 |
 
 ## 移した順番
 

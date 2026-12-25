@@ -1,9 +1,0 @@
-Library Measures(N) {
-  define(increment,args(x(N)),N,plus(x,oneN));
-  lemma(neutral,args(x(N)),same(plus(zeroN,x),x),exact(addZero(x)));
-  lemma(rewriteZero,args(x(N)),same(plus(zeroN,x),x),rw(neutral(x)));
-  lemma(bothInputs,args(a(N),b(N)),
-    tensor(same(plus(zeroN,a),a),same(plus(zeroN,b),b)),
-    combine(neutral(a),rewriteZero(b)));
-  lemma(solved,args(x(N)),same(plus(zeroN,x),x),auto(neutral(x)));
-}

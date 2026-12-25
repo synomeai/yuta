@@ -1,8 +1,0 @@
-Impl Direct : Spec.Flip {
-  fn flip(source0) {
-    case source0 {
-      One(A) => One(B);
-      One(B) => One(A);
-    }
-  }
-}

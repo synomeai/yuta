@@ -1,5 +1,7 @@
 # P2 前の仮説検証　受理を統一するために何を共有するか
 
+> この文書で使うコマンド(`yuta-old`、`yuta-gen`)とファイルの一部は、以前の構文と一緒に 2026-12-25 に外した。タグ `archive/yuta-old` で読める。[外したものと代わり](removed-commands.md)
+
 2026-12-25。対象は yuta v5。第1〜5節は Lean の定理、実験、設計判断の記録に限る。続く実装結果と再現手順は第6節に記す。
 
 **結論**　型付き宣言環境、文脈付きの要求、検査済みの解は、6種類の処理が最終的な証拠を受け渡すための共通形式にできる。個別に完成した解を集めれば合成も探索も交換も決まる、という強い主張には反例がある。途中の資源需要、証明すべき範囲、受信側が意味を固定する観測が必要になる。探索方法や実行可能性まで単一の判断から自動的に得られるわけではない。
@@ -51,7 +53,7 @@ searchImage は「ある深さ・候補ヒント・予算で solve が t を返�
 
 4状態・2操作の例では安全集合は {0,1,2}、初期値は 0、提案は {1,0}。状態 2 からは安全でない 3 へ進めるが、0 からは 2 へ到達しない。3状態・1操作の巡回例にも同じ生成コードを使った。両方で任意長の履歴を量化した項が fill と replay に成功。枝欠落、初期値欠落、閉性違反、安全性違反、遷移変更の5件を拒否した。テスト用の項生成であり、新しい製品経路は設けていない。
 
-- publicSolutions は実際の [P1 の Covered](../research/UKModel/Coverage.lean) から、公開名ごとの要求型、Solution、Replay を取り出せることを示す。Solution 単体から正規化の成功、公開名の網羅性を導出する定理ではない。
+- publicSolutions は実際の P1 の Covered(`research/UKModel/Coverage.lean`) から、公開名ごとの要求型、Solution、Replay を取り出せることを示す。Solution 単体から正規化の成功、公開名の網羅性を導出する定理ではない。
 - [UK4.Certificate](../research/UK4/Certificate.lean) の soundBy は任意の機械に対する Lean 上の定理。omittedAction は操作 false のみを列挙した検査に合格しても、true で危険状態に到達する反例。操作の網羅性は受信側が要求する。反例の再生は既存の counterExact を使える。
 - 任意の Lean の遷移系を UK2 に忠実に符号化できること、あるいは安全な系なら必ず有限の証明を見つけられることは示していない。有限表から UK2 への変換の全入力についての意味保存も未証明。
 
@@ -117,9 +119,9 @@ lake env lean -DwarningAsError=true Tests/UKUnification.lean
 |---|---|---|
 | 1 受理 | 通常法則、帰納法、有限 replay、model の最終証拠を UK2.Request と Solution に接続した。 | 法則の列挙、翻訳、探索と診断には表層ごとの処理が残る。 |
 | 2 合成 | [Batch.lean](../research/UK35/Batch.lean) の Checked は単体の型と使用量を持つ。Segment.append で同時使用を合算し、settlePart または discharge で文脈に照合する。 | 二つの部品が同じ a を使い b を残す例は、それぞれの型が合っても拒否。排他的な枝は各枝で検査する。 |
-| 3 宣言 | [ModelInput.lean](../YutaLang/ModelInput.lean) に model からの直接参照を追加。交換時は同じ読み込み結果で両提供者を再検査する。 | 同じ名前のライブラリを複数回適用できない。名前空間、推移的 import、版管理は範囲外。 |
-| 4 数学 | [Peano.yuta](../Std/Peano.yuta)、[Natural.yuta](../Std/Natural.yuta)、[Sequence.yuta](../Std/Sequence.yuta)、[Order.yuta](../Std/Order.yuta) に自然数・加算・列・連結・長さ・比較と計10補題を記述。 | FIFO の自然数には公開型 Count の構成子を渡す。Order は自然数符号化が用意する TruthBit と先行する列宣言を使う。 |
-| 5 証明生成 | [Driver.lean](../research/UKModel/Driver.lean) で induct、exact、rw、combine、auto を受け、既検査の補題と UK2 の探索を利用する。帰納枝でも rw が使える。 | auto の探索深さは 5。失敗は未解決。全ての証明を自動生成できる保証はない。 |
+| 3 宣言 | ModelInput.lean(`YutaLang/ModelInput.lean`) に model からの直接参照を追加。交換時は同じ読み込み結果で両提供者を再検査する。 | 同じ名前のライブラリを複数回適用できない。名前空間、推移的 import、版管理は範囲外。 |
+| 4 数学 | Peano.yuta(`Std/Peano.yuta`)、Natural.yuta(`Std/Natural.yuta`)、Sequence.yuta(`Std/Sequence.yuta`)、Order.yuta(`Std/Order.yuta`) に自然数・加算・列・連結・長さ・比較と計10補題を記述。 | FIFO の自然数には公開型 Count の構成子を渡す。Order は自然数符号化が用意する TruthBit と先行する列宣言を使う。 |
+| 5 証明生成 | Driver.lean(`research/UKModel/Driver.lean`) で induct、exact、rw、combine、auto を受け、既検査の補題と UK2 の探索を利用する。帰納枝でも rw が使える。 | auto の探索深さは 5。失敗は未解決。全ての証明を自動生成できる保証はない。 |
 | 6 回帰 | FIFO 公開5法則、補助11件、ライブラリ10件。木の複数再帰、有限整列、名前変更、提供者交換、誤証明を試験。 | FIFO の278接頭辞と整列の入出力照合は実行試験。一般定理の証明範囲とは区別する。 |
 
 ### 受理の条件
@@ -136,7 +138,7 @@ bash Tools/verify-p1.sh
 .lake/build/bin/yuta-old verify Examples/Library/Traversal.yuta Examples/B64/Tree.yuta Examples/Library/Proof.yuta
 ~~~
 
-[Traversal.yuta](../Examples/Library/Traversal.yuta) の use(Measures,Nat) は Spec と同じディレクトリの [Measures.yuta](../Examples/Library/Measures.yuta) を読む。標準4ファイルはビルドに同梱する。Library の引数は記号名の置換で、束縛変数との衝突を拒否する。許可する宣言は data、define、lemma。名前は同じモデル内で共有される。補題は記述順で検査し、後続の補題や自分自身を証明として参照できない。ライブラリの全補題を検査してから [Proof.yuta](../Examples/Library/Proof.yuta) で木の再構築と自然数の証明を合成する。
+Traversal.yuta(`Examples/Library/Traversal.yuta`) の use(Measures,Nat) は Spec と同じディレクトリの Measures.yuta(`Examples/Library/Measures.yuta`) を読む。標準4ファイルはビルドに同梱する。Library の引数は記号名の置換で、束縛変数との衝突を拒否する。許可する宣言は data、define、lemma。名前は同じモデル内で共有される。補題は記述順で検査し、後続の補題や自分自身を証明として参照できない。ライブラリの全補題を検査してから Proof.yuta(`Examples/Library/Proof.yuta`) で木の再構築と自然数の証明を合成する。
 
 通常の引数は線形。indexArg は型の添字だけに使う。reuseArg は構造上共有できる値を証明項の計算にも使う。lessExtra と lessOffset の書き換えでは加算補題に引数を渡すため、添字だけでは不足した。列の要素を列挙型から自然数に替える試験では、構成子を列挙するだけでは不足した。既存の rebuildData で値と等式を再構築し、同じ帰納法で検査した。
 
@@ -158,11 +160,11 @@ lake env lean -DwarningAsError=true Tests/UKBoundary.lean
 python3 Tests/boundary.py
 ~~~
 
-[UKBoundary.lean](../Tests/UKBoundary.lean) は3つの要求を実際の FIFO の文脈で yuta の宣言から構成する。いずれも既定の深さ5の探索では未解決となる。実験用に Lean で組み立てた UK2 項を同じ要求に対して solvePart と replay に渡して成功を検査する。これは具体的な項の検査実験である。simulate と anchored は別に Lean で証明した一般定理。[boundary.py](../Tests/boundary.py) は CLI の実験で、提供者依存の反例は診断として出力する。スクリプトの成功はこの問題の解消を意味しない。
+[UKBoundary.lean](../Tests/UKBoundary.lean) は3つの要求を実際の FIFO の文脈で yuta の宣言から構成する。いずれも既定の深さ5の探索では未解決となる。実験用に Lean で組み立てた UK2 項を同じ要求に対して solvePart と replay に渡して成功を検査する。これは具体的な項の検査実験である。simulate と anchored は別に Lean で証明した一般定理。boundary.py(`Tests/boundary.py`) は CLI の実験で、提供者依存の反例は診断として出力する。スクリプトの成功はこの問題の解消を意味しない。
 
 ### 7.1　後者の単射性と和のゼロ分解
 
-[Reasoning.yuta](../Examples/Boundary/Reasoning.yuta) で previous(S(x)) = x を帰納法で確認した。S(x) = S(y) の両辺に previous を作用させれば x = y を得る。実際に yuta から読んだ previous を UK2 の congruent に渡して検査した。左逆関数の定義と証明は yuta 内で完結する。
+Reasoning.yuta(`Examples/Boundary/Reasoning.yuta`) で previous(S(x)) = x を帰納法で確認した。S(x) = S(y) の両辺に previous を作用させれば x = y を得る。実際に yuta から読んだ previous を UK2 の congruent に渡して検査した。左逆関数の定義と証明は yuta 内で完結する。
 
 和の場合は x を添字、y を構造上共有可能な自然数、p を線形な x+y=0 の証拠とした。目標は (x=0) ⊗ (y=0)。既存の zeroParts で生成した左右の証明をそのまま組にすると p の使用量違反になる。そこで等式の消去を一度だけ行い、反射律の枝で共有可能な等式証拠の組を再構成した。その組を開き既存の導出を適用すると、元の p を線形に保ったまま検査に通る。任意の線形資源を複製できるという意味はない。y まで線形にした場合はこの試験の対象外。
 
@@ -172,7 +174,7 @@ python3 Tests/boundary.py
 
 判定対象 b に対し R(b) = Σ(v : Bit). Eq(b,v) とする。v と等式証拠を線形に扱う。既存の Decision(b) から R(b) へは判定の二枝で値と反射律を組にする。逆方向は v を場合分けして Decision(v) を作り等式で移送する。両方向の項を UK2 で検査した。合成が恒等写像になることまでは証明していない。
 
-[Reflection.yuta](../Examples/Boundary/Reflection.yuta) は b と列 xs を個別に受け取り、R(b) と末尾追加時の長さの等式を combine で構成する。FIFO で必要なのは b = less(size(xs),n) を同じ xs から得る強い要求である。既存の snocGuard の結果を一度だけ分解し、判定成分を R に変換して長さの証拠と再結合すると、この強い要求も UK2 で通る。
+Reflection.yuta(`Examples/Boundary/Reflection.yuta`) は b と列 xs を個別に受け取り、R(b) と末尾追加時の長さの等式を combine で構成する。FIFO で必要なのは b = less(size(xs),n) を同じ xs から得る強い要求である。既存の snocGuard の結果を一度だけ分解し、判定成分を R に変換して長さの証拠と再結合すると、この強い要求も UK2 で通る。
 
 一方、xs を共有可能にして reflect(less(size(xs),n)) を直接呼ぶ案は拒否された。size と less はそれぞれ単独でも現在の型で能動的に検査すると線形なフィールドを使い切らない。論理上の添字としての型付けから、実行時の線形関数として使えることは導けない。移行には動機を明示した依存消去を表層に公開し、各枝で帰納仮説を一度だけ開いて必要な結果を一緒に返せるようにする。今回の変換には既存の同時帰納法の生成器が残る。
 
@@ -180,7 +182,7 @@ python3 Tests/boundary.py
 
 任意の状態型 C, S、操作型 A、遷移 f, g、関係 R について、初期状態が R を満たし、関係する状態に同じ操作を与えると再び R を満たすなら、任意の有限操作列を処理した後も R が成立する。simulate で操作列への帰納法により証明した。観測だけでは帰納仮説として弱い場合がある。自然数の観測を n / 2、遷移を後者とすると、0 と 1 は観測が等しいが、次の 1 と 2 では異なる。
 
-[Reasoning.yuta](../Examples/Boundary/Reasoning.yuta) は Store と自然数を対応させ、2種類の操作からなる任意長の履歴で viewStore(concrete(p)) = abstractRun(p) を通常の induct で検査する。書き込み・読み出しをそれぞれ変更すると拒否される。これは関数で与えられる対応の例。FIFO の存在証人、関係、次の全操作に対する継続を同時に保持する証明には、依存対と関数を含む帰納仮説を表層から構築・分解する仕組みが要る。一般定理だけから FIFO の線形使用や出力一致は導いていない。
+Reasoning.yuta(`Examples/Boundary/Reasoning.yuta`) は Store と自然数を対応させ、2種類の操作からなる任意長の履歴で viewStore(concrete(p)) = abstractRun(p) を通常の induct で検査する。書き込み・読み出しをそれぞれ変更すると拒否される。これは関数で与えられる対応の例。FIFO の存在証人、関係、次の全操作に対する継続を同時に保持する証明には、依存対と関数を含む帰納仮説を表層から構築・分解する仕組みが要る。一般定理だけから FIFO の線形使用や出力一致は導いていない。
 
 ### 7.4　表層からの翻訳と公開法則の意味
 
@@ -227,16 +229,16 @@ anchored は既存の UK4.Increment.Q.same を用いる。受信側が決めた�
 
 ### 8.3　今回の実装範囲
 
-1. [ModelInput](../YutaLang/ModelInput.lean) と [Lower.build](../research/UKModel/Lower.lean) で、Spec の宣言と公開操作を使って法則を解決し、その後で非公開関数と Proof の定義を登録する。未定義の reference を Proof や非公開関数で補う例は拒否する。操作の出現検査だけでは法則の十分性は保証しない。
-2. [Steps](../research/UKModel/Steps.lean) に等式の合同、局所的な移送、証拠の組み直しを追加した。
+1. ModelInput(`YutaLang/ModelInput.lean`) と Lower.build(`research/UKModel/Lower.lean`) で、Spec の宣言と公開操作を使って法則を解決し、その後で非公開関数と Proof の定義を登録する。未定義の reference を Proof や非公開関数で補う例は拒否する。操作の出現検査だけでは法則の十分性は保証しない。
+2. Steps(`research/UKModel/Steps.lean`) に等式の合同、局所的な移送、証拠の組み直しを追加した。
 3. 同じ経路で帰納仮説の分解、依存対の構成、場合分けを扱う。生成した項を UK2 で検査する。
-4. [Arithmetic](../Std/Arithmetic.yuta) と [Length](../Std/Length.yuta) に単射性、和の分解、比較結果と長さの同時証明を置く。専用の判定結果型は比較実験にのみ残した。
-5. [History](../Std/History.yuta) に挿入・除去履歴の帰納法、[Proof](../Examples/P1/Proof.yuta) に Rel と資源保存の ledger を置いた。Guard、Simulation、Carry の専用生成経路を削除した。履歴ライブラリはまだ操作の形を仮定し、位置引数も多い。Lean に残る構文変換や一部の証明探索は任意の帰納型への完全な手続きではない。
+4. Arithmetic(`Std/Arithmetic.yuta`) と Length(`Std/Length.yuta`) に単射性、和の分解、比較結果と長さの同時証明を置く。専用の判定結果型は比較実験にのみ残した。
+5. History(`Std/History.yuta`) に挿入・除去履歴の帰納法、Proof(`Examples/P1/Proof.yuta`) に Rel と資源保存の ledger を置いた。Guard、Simulation、Carry の専用生成経路を削除した。履歴ライブラリはまだ操作の形を仮定し、位置引数も多い。Lean に残る構文変換や一部の証明探索は任意の帰納型への完全な手続きではない。
 6. 再現には bash Tools/verify-p1.sh を使う。境界反例、FIFO、木の交換、整列などを検査する。
 
 ### 8.4　次の実装判断
 
-現在の [FIFO](../Examples/P1/FIFO.yuta) は State を直接返し、Ring と Queue の形、items と observe を要求に含めている。[Ring](../Examples/B63/Ring.yuta) の先頭にも型の宣言がある。ここで形だけを削ると、状態を分解する既存の利用者の意味が失われる。現状は表現まで契約した例として扱う。
+現在の FIFO(`Examples/P1/FIFO.yuta`) は State を直接返し、Ring と Queue の形、items と observe を要求に含めている。Ring(`Examples/B63/Ring.yuta`) の先頭にも型の宣言がある。ここで形だけを削ると、状態を分解する既存の利用者の意味が失われる。現状は表現まで契約した例として扱う。
 
 次は、外に見せるものを操作履歴に対する実際の返却イベント列に限定した契約を試す。格納数も利用者が頼るなら、照会操作または公開の論理的な状態との対応を契約に含める。イベントの一致だけから物理的な所有権や格納数の保存は導けない。二つの異なる内部表現を同じ要求で検査し、返り値を誤る第三の実装を私的な対応関係で救えないことを試す。表現公開版と同じ契約だとは扱わない。これを一般の宣言と置換で行い、FIFO 専用規則は設けない。
 

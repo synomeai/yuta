@@ -1,8 +1,0 @@
-Proof Local : Spec.PageQueue for Impl.SingleSlot {
-  fn accept {
-    fields Empty(incoming);
-  }
-  fn refuse {
-    fields Full(current, incoming);
-  }
-}

@@ -1,6 +1,0 @@
-Spec Lex {
-  inductive Letter { A; B; }
-  inductive Word { End; Next(Word,Letter); }
-  fn reuse id(linear w: Word): Word;
-}
-Impl I : Spec.Lex { fn id(w) { w } }

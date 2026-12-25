@@ -1,4 +1,0 @@
-Proof Correct : Spec.Routing for Impl.Route {
-  fn left { whole A; }
-  fn right { fields B; }
-}

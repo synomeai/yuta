@@ -66,10 +66,6 @@ name = "K10"
 name = "K10Tests"
 roots = ["Tests.K10", "Tests.K101", "Tests.K101Pilot", "Tests.K102Exchange", "Tests.K102Retry", "Tests.K103Storage", "Tests.K104Completion", "Tests.K105Buffer", "Tests.K106", "Tests.K106Compare", "Tests.Phases", "Tests.Zero", "Tests.ZeroBoundaries", "Tests.ZeroRescan"]
 
-[[lean_exe]]
-name = "yuta-old"
-root = "K10.Main"
-
 [[lean_lib]]
 name = "Foundations"
 
@@ -102,8 +98,6 @@ roots = [
   "research.InductiveTree",
   "research.UK0.Elimination",
   "research.UK2.Binder",
-  "research.UK2.Correspond",
-  "research.UK2.Bridge",
   "research.UK2.Check",
   "research.UK2.Acceptance",
   "research.UK2.Derive",
@@ -155,53 +149,18 @@ roots = [
   "research.UK3.Unique",
   "research.UK35.Allocation",
   "research.UK35.Batch",
-  "research.UK35.Bridge",
-  "research.UK35.BridgeLayout",
+  "research.UK35.Incremental",
+  "research.UK35.Project",
   "research.UK35.Interface",
   "research.UK35.Reuse",
   "research.UK4.Agreement",
   "research.UK4.Driver",
   "research.UK4.Machine",
-  "research.UK4.Meaning",
 ]
-
-[[lean_lib]]
-name = "YutaLang"
-roots = [
-  "YutaLang.Parser",
-  "YutaLang.Source",
-  "YutaLang.Display",
-  "YutaLang.Execute",
-  "YutaLang.Thread",
-  "YutaLang.Equation",
-  "YutaLang.InductionTerm",
-  "YutaLang.Induction",
-  "YutaLang.Derivation",
-  "YutaLang.Laws",
-  "YutaLang.Obligations",
-  "YutaLang.Replay",
-  "YutaLang.Symbolic",
-  "YutaLang.LocalProof",
-  "YutaLang.Relation",
-  "YutaLang.Goals",
-  "YutaLang.Draft",
-  "YutaLang.Compare",
-  "YutaLang.Exchange",
-  "YutaLang.ModelInput",
-  "YutaLang.Model",
-]
-
-[[lean_lib]]
-name = "YutaLangTests"
-roots = ["Tests.Symbolic"]
 
 [[lean_lib]]
 name = "YutaRun"
 roots = ["YutaRun.Code", "YutaRun.Shape", "YutaRun.Layout"]
-
-[[lean_lib]]
-name = "YutaGen"
-roots = ["YutaGen.Relation", "YutaGen.Realize", "YutaGen.Discover", "YutaGen.Prove", "YutaGen.Backward"]
 
 [[lean_lib]]
 name = "ResourceAI"
@@ -225,6 +184,9 @@ roots = [
   "research.RequirementRules",
   "research.Propagation",
   "research.RecipientBasis",
+  "research.JointRows",
+  "research.Polarity",
+  "research.Comparators",
   "research.OpenCorrectness",
   "research.CompletionAlgebra",
 ]
@@ -232,10 +194,6 @@ roots = [
 [[lean_lib]]
 name = "RemainingBridgeReview"
 roots = ["research.RemainingBridge"]
-
-[[lean_exe]]
-name = "yuta-gen"
-root = "YutaGen.RealizeMain"
 
 [[lean_lib]]
 name = "PolicyReview"
@@ -265,20 +223,12 @@ name = "ResumptionReview"
 roots = ["research.B57.Pause", "research.B57.Cursor", "research.B57.Provider", "research.B57.Service"]
 
 [[lean_lib]]
-name = "BodyTermReview"
-roots = ["research.B61.Replay", "research.B61.Shared", "research.B61.Samples"]
-
-[[lean_lib]]
 name = "KernelCandidateReview"
 roots = ["research.UK0.Elimination"]
 
 [[lean_lib]]
 name = "EvidenceReview"
-roots = ["research.B61.Auto"]
-
-[[lean_exe]]
-name = "evidence-review"
-root = "research.B61.Report"
+roots = ["research.B61.Observation"]
 
 [[lean_lib]]
 name = "StatefulReview"
@@ -287,10 +237,6 @@ roots = ["research.B62.State"]
 [[lean_lib]]
 name = "StateContextReview"
 roots = ["research.ST.Trials"]
-
-[[lean_exe]]
-name = "threadtests"
-root = "Tests.B62"
 
 [[lean_lib]]
 name = "SequenceStudy"
@@ -302,11 +248,11 @@ roots = ["research.B64C2.Safety"]
 
 [[lean_lib]]
 name = "RepresentationReview"
-roots = ["research.B64D.Representation", "research.B65.Fixed"]
+roots = ["research.B64C.Capacities", "research.B64D.Representation", "research.B65.Fixed"]
 
 [[lean_lib]]
 name = "UK2Review"
-roots = ["research.UK2.Tests", "research.UK2.CorrespondTests", "research.UK2.Mixed", "research.UK2.Simulation", "research.UK2.Preserve", "research.UK2.GeneralTests", "research.UK2.Boundary", "research.UK2.EndToEnd"]
+roots = ["research.UK2.Tests", "research.UK2.Mixed", "research.UK2.Simulation", "research.UK2.Preserve", "research.UK2.GeneralTests", "research.UK2.Boundary", "research.UK2.EndToEnd"]
 
 [[lean_lib]]
 name = "UK25Review"
@@ -314,19 +260,19 @@ roots = ["research.UK25.Ownership", "research.UK25.Tests"]
 
 [[lean_lib]]
 name = "UK3Review"
-roots = ["research.UK3.TotalArms", "research.UK3.TotalPrograms", "research.UK3.Certificate", "research.UK3.Canonical", "research.UK3.CanonicalTests", "research.UK3.Strong", "research.UK3.Reducible", "research.UK3.ReducibleTests", "research.UK3.Families", "research.UK3.Elimination", "research.UK3.Fundamental", "research.UK3.Registered", "research.UK3.Normalization", "research.UK3.NormalizationTests", "research.UK3.ComputeLaws", "research.UK3.ComputeEnds", "research.UK3.Tests"]
+roots = ["research.UK3.TotalArms", "research.UK3.TotalPrograms", "research.UK3.Certificate", "research.UK3.Canonical", "research.UK3.CanonicalTests", "research.UK3.Strong", "research.UK3.Reducible", "research.UK3.ReducibleTests", "research.UK3.Families", "research.UK3.Elimination", "research.UK3.Fundamental", "research.UK3.Registered", "research.UK3.Normalization", "research.UK3.NormalizationTests", "research.UK3.ComputeLaws", "research.UK3.ComputeEnds", "research.UK3.SlotPositions", "research.UK3.Tests"]
 
 [[lean_lib]]
 name = "UK35Review"
-roots = ["research.UK35.Tests", "Tests.B60", "research.UK35.Review", "research.UK35.BridgeTests", "research.UK35.Execution", "research.UK35.Logic", "research.UK35.Incremental", "research.UK35.ExecutionTests", "research.UK35.Pipeline"]
+roots = ["research.UK35.Tests", "research.UK35.Execution", "research.UK35.Logic", "research.UK35.Incremental"]
 
 [[lean_lib]]
 name = "UK4Review"
-roots = ["research.UK4.MeaningRun", "research.UK4.Agreement", "research.UK4.Review", "research.UK4.Increment", "research.UK4.IncrementTests", "research.UK4.IncrementQuery", "research.UK4.Certificate", "research.UK4.Contracts", "research.UK4.Dependencies"]
+roots = ["research.UK4.MeaningRun", "research.UK4.Agreement", "research.UK4.Review", "research.UK4.Increment", "research.UK4.IncrementQuery", "research.UK4.Certificate", "research.UK4.Contracts", "research.UK4.Dependencies"]
 
 [[lean_lib]]
 name = "UKModelReview"
-roots = ["research.UKModel.Replay", "research.UKModel.Operations", "research.UKModel.Trace", "research.UKModel.Lower", "research.UKModel.Certificates", "research.UKModel.Instances", "research.UKModel.Methods", "research.UKModel.View", "research.UKModel.Equations", "research.UKModel.Algebra", "research.UKModel.Steps", "research.UKModel.Driver", "research.UKModel.Coverage", "Tests.UKModel", "research.UKModel.Unification", "Tests.UKUnification"]
+roots = ["research.UKModel.Replay", "research.UKModel.Operations", "research.UKModel.Trace", "research.UKModel.Unification", "Tests.UKUnification"]
 
 # CS17-48, T-Z5: ported from the cloud research records.
 [[lean_lib]]
@@ -365,17 +311,10 @@ roots = ["research.CSZ.Z5State"]
 name = "BoundaryReview"
 roots = ["research.CSZ.Boundary"]
 
-# Modules that no other target reached.
-[[lean_lib]]
-name = "B64Review"
-roots = ["Examples.B64D.Verify", "research.B64.Export", "research.B64C.Replay", "research.B64Common.ReadProof"]
-
 [[lean_lib]]
 name = "TestsExtra"
 roots = [
-  "Tests.B63VM",
-  "Tests.B64C2",
-  "Tests.P0Exchange",
+  "Tests.Patterns",
   "Tests.UKBoundary",
   "Tests.UKHandoff",
   "Tests.UKResidualExchange",
@@ -388,10 +327,6 @@ roots = ["research.GeneralPrinciple.General", "research.GeneralPrinciple.Handoff
 [[lean_lib]]
 name = "ResearchExtra"
 roots = ["research.K92Demo", "research.K96Demo", "research.M02Boundary", "research.Separate"]
-
-[[lean_lib]]
-name = "UKAudit"
-roots = ["research.UK2.VerifyIdentity"]
 
 # Foundation studies use flat module names, so they need their own source folder.
 [[lean_lib]]
@@ -431,7 +366,7 @@ root = "Surface.Main"
 
 [[lean_lib]]
 name = "SurfaceTests"
-roots = ["Tests.OneCodegen", "Tests.OneReread", "Tests.OneGenerate", "Tests.OneLexer", "Tests.OneLink"]
+roots = ["Tests.OneCodegen", "Tests.OneReread", "Tests.OneGenerate", "Tests.OneLexer", "Tests.OneLink", "Tests.OneIncrement"]
 
 # UK-H13: one action for substitution, holes, definitions and linking.
 [[lean_lib]]

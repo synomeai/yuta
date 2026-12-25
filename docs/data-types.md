@@ -1,5 +1,7 @@
 # 自然数・リスト・木で試す、yuta で関数を組み立てる力
 
+> この文書で使うコマンド(`yuta-old`、`yuta-gen`)とファイルの一部は、以前の構文と一緒に 2026-12-25 に外した。タグ `archive/yuta-old` で読める。[外したものと代わり](removed-commands.md)
+
 > この文書で使うファイルやコマンドの一部は、旧核と一緒に 2026-12-25 に外した。タグ `archive/old-kernel` で読める。[外したものと失われた機能](removed-commands.md)
 
 一番小さな例は自然数の倍算。自然数をゼロと「一つ増やす」で表す。たとえば 2 は `Succ(Succ(Zero))` になる。
@@ -19,11 +21,11 @@ fn twice(n) {
 
 | ファイル | 定義と操作 |
 | --- | --- |
-| [Nat.yuta](../Examples/Data/Nat.yuta) | 1 を足す、0 で止まる前者、倍算、2n+1 |
-| [List.yuta](../Examples/Data/List.yuta) | List(A) を Bit に具体化。先頭二要素の交換、各要素の前に On を挿入、二度交換 |
-| [Tree.yuta](../Examples/Data/Tree.yuta) | 節点に Bit を持つ二分木。左右反転、右回転、二度反転。左の子が空なら右回転は元の木を返す |
-| [Spine.yuta](../Examples/Data/Spine.yuta) | 順序を保ったままリストを右に伸びる木に変換 |
-| [BitLength.yuta](../Examples/Data/BitLength.yuta) | Off と On を別々の構築子で表した列の長さ。List(Bit) とは別の型 |
+| Nat.yuta(`Examples/Data/Nat.yuta`) | 1 を足す、0 で止まる前者、倍算、2n+1 |
+| List.yuta(`Examples/Data/List.yuta`) | List(A) を Bit に具体化。先頭二要素の交換、各要素の前に On を挿入、二度交換 |
+| Tree.yuta(`Examples/Data/Tree.yuta`) | 節点に Bit を持つ二分木。左右反転、右回転、二度反転。左の子が空なら右回転は元の木を返す |
+| Spine.yuta(`Examples/Data/Spine.yuta`) | 順序を保ったままリストを右に伸びる木に変換 |
+| BitLength.yuta(`Examples/Data/BitLength.yuta`) | Off と On を別々の構築子で表した列の長さ。List(Bit) とは別の型 |
 
 リポジトリのルートで実行する。
 
@@ -42,8 +44,8 @@ lake env lean research/DataMirror.lean
 
 ## 保証を分けて読む
 
-- [試験](../Tests/data_types.py) は 5 ファイルを check し、独立に計算した期待値と CLI の出力を比較する。自然数 0〜5 で 24 件、長さ 0〜3 の全ビット列で 75 件、節点数 0〜3 の全形状と全ラベルで 153 件。有限の 252 件である。
-- [前者](../Examples/Data/Nat/Spec.yuta)、[交換](../Examples/Data/List/Spec.yuta)、[回転](../Examples/Data/Tree/Spec.yuta) は対象関数を取り出して verify に渡す。合計 8 本の分岐等式で変数のまま残した裾や部分木も扱う。交換を恒等関数に変えると check は通り、verify は exchange で拒否する。回転による中順走査列の保存までは述べていない。
+- 試験(`Tests/data_types.py`) は 5 ファイルを check し、独立に計算した期待値と CLI の出力を比較する。自然数 0〜5 で 24 件、長さ 0〜3 の全ビット列で 75 件、節点数 0〜3 の全形状と全ラベルで 153 件。有限の 252 件である。
+- 前者(`Examples/Data/Nat/Spec.yuta`)、交換(`Examples/Data/List/Spec.yuta`)、回転(`Examples/Data/Tree/Spec.yuta`) は対象関数を取り出して verify に渡す。合計 8 本の分岐等式で変数のまま残した裾や部分木も扱う。交換を恒等関数に変えると check は通り、verify は exchange で拒否する。回転による中順走査列の保存までは述べていない。
 - `research/DataMirror.lean` は実際の Tree.yuta を読み、二重呼出しの形を確認し、同じ fold に別名を付けて B3.2d の証明器(`research/RecursiveReplay.lean`) に渡す。生成された二つの表について、任意の Built 入力と十分大きな評価予算で元に戻る証拠を含む結果が返ることを Lean で確認した。元の呼出し列全体とこの変換の同値性は未証明。恒等関数も二度で元に戻るが、左右反転の配置検査には落ちる。往復法則だけで意図を定めるのは弱い。
 
 ## どこを直すか
@@ -73,6 +75,6 @@ Rows(`YutaLang/Rows.lean`) と [B2.7](b27.md) の単項呼出し列は関数同�
 
 ### 証明と実行を同じ定義に結びつける
 
-[Laws](../YutaLang/Laws.lean) の分岐等式に、構造的に小さい入力についてだけ帰納仮説を与える。最初の目標は同一の mirror 宣言に対して、空と節点の計算規則、二度反転の帰納証明を確認すること。今回の別ファイルへの抜き出しや別名への変換を不要にする。さらに List と Tree を一度だけ宣言し、別ファイルの fromList から同じ宣言を参照して結合できることを試す。
+Laws(`YutaLang/Laws.lean`) の分岐等式に、構造的に小さい入力についてだけ帰納仮説を与える。最初の目標は同一の mirror 宣言に対して、空と節点の計算規則、二度反転の帰納証明を確認すること。今回の別ファイルへの抜き出しや別名への変換を不要にする。さらに List と Tree を一度だけ宣言し、別ファイルの fromList から同じ宣言を参照して結合できることを試す。
 
 この順なら新しい原始規則を先に増やさず、どの段階で既存の消去・使用量・実行表の表現が足りなくなるかを切り分けられる。

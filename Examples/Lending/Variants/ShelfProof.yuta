@@ -1,3 +1,0 @@
-Proof Direct : Spec.Shelf for Impl.Zipper {
-  prove(history,inductionEq);
-}

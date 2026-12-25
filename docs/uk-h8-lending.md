@@ -1,5 +1,7 @@
 # UK-H8　貸し出し管理を .yuta だけで書く
 
+> この文書で使うコマンド(`yuta-old`、`yuta-gen`)とファイルの一部は、以前の構文と一緒に 2026-12-25 に外した。タグ `archive/yuta-old` で読める。[外したものと代わり](removed-commands.md)
+
 2026-12-25。`main` の d6b6f9c で試した。この版の `verify` と `exchange` は、旧核と UK の両方の検査を通す。Lean の変更は0行。
 
 **判定は条件付き。** 約束、作りの違う2つの部品、証明を `.yuta` だけで書き、交換と不正な部品の拒否まで確かめた。ただし「どの本を、誰に」を並べた操作の履歴をそのまま書けず、本の種類を操作の名前に埋め込んだ。
@@ -10,12 +12,12 @@
 
 | ファイル | 行数 | 内容 |
 |---|---:|---|
-| [Spec.yuta](../Examples/Lending/Spec.yuta) | 41 | 操作、応答、2つの法則 |
-| [Promise.yuta](../Examples/Lending/Promise.yuta) | 31 | 「返すまで」の定義と、部品によらない補題 |
-| [Slots.yuta](../Examples/Lending/Slots.yuta) | 41 | 本ごとに借り主を持つ部品 |
-| [SlotsProof.yuta](../Examples/Lending/SlotsProof.yuta) | 5 | その証明 |
-| [Slips.yuta](../Examples/Lending/Slips.yuta) | 129 | 貸し出し票を束ね、本の票を探して抜く部品 |
-| [SlipsProof.yuta](../Examples/Lending/SlipsProof.yuta) | 53 | その証明。票は1冊に1枚までという関係を含む |
+| Spec.yuta(`Examples/Lending/Spec.yuta`) | 41 | 操作、応答、2つの法則 |
+| Promise.yuta(`Examples/Lending/Promise.yuta`) | 31 | 「返すまで」の定義と、部品によらない補題 |
+| Slots.yuta(`Examples/Lending/Slots.yuta`) | 41 | 本ごとに借り主を持つ部品 |
+| SlotsProof.yuta(`Examples/Lending/SlotsProof.yuta`) | 5 | その証明 |
+| Slips.yuta(`Examples/Lending/Slips.yuta`) | 129 | 貸し出し票を束ね、本の票を探して抜く部品 |
+| SlipsProof.yuta(`Examples/Lending/SlipsProof.yuta`) | 53 | その証明。票は1冊に1枚までという関係を含む |
 
 | 法則 | 内容 |
 |---|---|
@@ -42,16 +44,16 @@
 inductive Script { Open; Lend(Script,Book,Member); Return(Script,Book); }
 ```
 
-[再現例](../Examples/Lending/Failures/NaturalSlots.yuta) の表示は `unknown type Script`。本当の原因を示していない。2つの型引数は `expected zero or one distinct type parameter`、`Script(Op)` の Op を `Lend(Book,Member)` のような型にすると `expected a closed, nullary parameter type` になる。制限は `YutaLang/Rows.lean` の `declare`、`declareIn`、`resolveType` にあり、核の規則ではない。Spec の `data` では、`data(Ops,Opened,Lending(Ops,Slot,Member))` のように2種類の欄を持つ再帰型が検査に通る。
+再現例(`Examples/Lending/Failures/NaturalSlots.yuta`) の表示は `unknown type Script`。本当の原因を示していない。2つの型引数は `expected zero or one distinct type parameter`、`Script(Op)` の Op を `Lend(Book,Member)` のような型にすると `expected a closed, nullary parameter type` になる。制限は `YutaLang/Rows.lean` の `declare`、`declareIn`、`resolveType` にあり、核の規則ではない。Spec の `data` では、`data(Ops,Opened,Lending(Ops,Slot,Member))` のように2種類の欄を持つ再帰型が検査に通る。
 
 回避策は2つ確かめた。どちらも元の約束より狭いか、使い方が変わる。
 
 | 回避策 | 残る制限 |
 |---|---|
 | `LendNovel`、`LendAtlas` のように本ごとの操作を作る | 本を増やすたびに Spec、部品、証明を書き足す |
-| 棚の上で「次の本」「前の本」と動き、今の本を貸す([Shelf](../Examples/Lending/Variants/ShelfSpec.yuta)) | 冊数に上限はないが、番号で本を指定できない。確かめたのは1つの部品と `history` だけ |
+| 棚の上で「次の本」「前の本」と動き、今の本を貸す(Shelf(`Examples/Lending/Variants/ShelfSpec.yuta`)) | 冊数に上限はないが、番号で本を指定できない。確かめたのは1つの部品と `history` だけ |
 
-会員を番号にして人数の上限をなくす版([Members](../Examples/Lending/Variants/MembersSpec.yuta))は、Slots で両方の法則が通った。
+会員を番号にして人数の上限をなくす版(Members(`Examples/Lending/Variants/MembersSpec.yuta`))は、Slots で両方の法則が通った。
 
 ほかに次の不足がある。どれも回避できた。
 

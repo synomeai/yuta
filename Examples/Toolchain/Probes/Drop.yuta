@@ -1,6 +1,0 @@
-Spec Skip {
-  inductive Term { Unit; Up(Term); }
-  inductive Let { Bind(Term,Term); }
-  fn reuse skip(linear p: Let): Term;
-}
-Impl I : Spec.Skip { fn skip(p) { case p { Bind(x,body) => body; } } }

@@ -1,4 +1,4 @@
-import YutaLang.Relation
+import research.JointRows
 
 /-! B4.2a. C includes everything observable at acceptance. A completion
 can itself be a dependent package. none denotes an illegal assembly. -/
@@ -16,8 +16,8 @@ theorem stages (S : C → Prop) (x : A → Option C) (u : B → Option A) (b : B
 theorem fixed (S : C → Prop) (x : A → Option C) (p : A → Prop)
     [DecidablePred p] (a : A) :
     accepts S (fun i => if p i then x i else none) a ↔
-      YutaLang.Relation.residual (accepts S x) p a := by
-  by_cases h : p a <;> simp [accepts, YutaLang.Relation.residual, h]
+      JointRows.residual (accepts S x) p a := by
+  by_cases h : p a <;> simp [accepts, JointRows.residual, h]
 
 abbrev Family (C : Type) := (A : Type) → (A → Option C) → A → Prop
 

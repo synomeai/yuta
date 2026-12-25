@@ -1,6 +1,6 @@
 # 以前の例の行き先
 
-2026-12-25。以前の書き方の例を[一つの言葉](language.md)に書き直した結果。新しい例は [Examples/One](../Examples/One) にある。以前の例は、`yuta-old` とその試験が使うものを残した。旧核だけで動いた例(A4〜A7、B0、B1、VerifiedBuffer、B62Lib の部品、`.yutap`)は外し、タグ `archive/old-kernel` に残した。
+2026-12-25。以前の書き方の例を[一つの言葉](language.md)に書き直した結果。新しい例は [Examples/One](../Examples/One) にある。以前の例は外した。以前の構文の例(B26〜B64D、P1、Lending、Toolchain など)はタグ `archive/yuta-old`、旧核だけで動いた例(A4〜A7、B0、B1、VerifiedBuffer、B62Lib の部品、`.yutap`)はタグ `archive/old-kernel` で読める。
 
 ## 比べ方
 
@@ -12,7 +12,7 @@
 | 組 | 数 | 結果 |
 |---|---|---|
 | そのまま比べられた | 56 | 968回の実行結果がすべて一致。法則123個もすべて証明できた |
-| 以前は拒否、今は受理 | 7 | [Probes](../Examples/Toolchain/Probes) の「書けなかった形」6つと、貸し出しの素直な書き方。新しい例は [Words](../Examples/One/Words.yuta) と [Lending](../Examples/One/Lending/Spec.yuta)。値の複製と破棄は、`data` では許し、`type` では拒否する |
+| 以前は拒否、今は受理 | 7 | Probes(`Examples/Toolchain/Probes`) の「書けなかった形」6つと、貸し出しの素直な書き方。新しい例は [Words](../Examples/One/Words.yuta) と [Lending](../Examples/One/Lending/Spec.yuta)。値の複製と破棄は、`data` では許し、`type` では拒否する |
 | どちらも拒否 | 1 | 対の中の値に対する再帰。引数を二つに分ければ書ける([Words](../Examples/One/Words.yuta) の `join`) |
 | 変換ツールの対象外 | 9 | 別のフォルダの Spec を使う、専用の構文 `Batch` を使う、など。下の表のとおり手で書き直したか、同じ内容の例がある |
 
@@ -33,7 +33,7 @@
 ## 書き直していないもの
 
 - 型理論の項を直接書いて、古い核の規則を調べた例(Self、Zero、Link、VerifiedBuffer、Completion、Exchange、Environment の一部)。言葉としての機能は上の例にある。VerifiedBuffer は外した。ほかは K10 と K11 の試作の試験が読むので残した。
-- 機能がまだ `yuta-old` にしかないもの。仕様からの生成、動いている状態の交換、二つの仕様の比較、候補の探索。
+- 仕様からの生成、仕様の比較、交換の例。機能は作り直した。例は [キューの交換](../Examples/One/Queue/Move.yuta) と [Tests/search.py](../Tests/search.py) にある。
 
 ## 書き直して見つかった処理系の誤りと不足
 

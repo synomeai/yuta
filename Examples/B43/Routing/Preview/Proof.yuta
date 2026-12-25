@@ -1,8 +1,0 @@
-Proof Local : Spec.Routing for Impl.Route {
-  fn left {
-    fields A;
-  }
-  fn right {
-    fields B;
-  }
-}
