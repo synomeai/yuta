@@ -1,0 +1,129 @@
+import research.UKModel.Unification
+
+namespace UKModel.Unification.Tests
+open UK2 UK2.Expr
+
+def bit := fam "B" []
+def val (i : Nat) := intro "B" i []
+def enum (n : Nat) : Family := ⟨[],List.replicate n ⟨[],[]⟩⟩
+def table : E Env := do equality (← declareData {} "B" (enum 2)) "EqB" bit
+
+def resourceTests : E Unit := do
+  let d ← table
+  let b : Binder := ⟨lin,bit⟩
+  let p : Part := ⟨bit,.var 0⟩
+  let r : Part := ⟨bit,.var 1⟩
+  let one := Request.mk [b] bit
+  let two := Request.mk [b,b] bit
+  discard <| one.fill d p.term
+  reject "duplicate" "binder usage" (checkBatch d [b] [p,p])
+  reject "left alone" "binder usage" (two.fill d p.term)
+  reject "right alone" "binder usage" (two.fill d r.term)
+  let a ← UK35.inspect d [b,b] p
+  let c ← UK35.inspect d [b,b] r
+  discard <| (a.single.append c.single).settle
+  discard <| checkBatch d [b,b] [p,r]
+
+def synthesisTests : E Unit := do
+  let d ← table
+  let fn := pi .once lin bit bit
+  let idFn := lam .once lin bit (.var 0)
+  let eq := fun x y => fam "EqB" [x,y]
+  let goal := Request.mk [] fn
+  let .none ← goal.solve d 0 | throw "expected incomplete search"
+  let some impl ← goal.solve d 2 | throw "identity missing"
+  same impl.val idFn
+  let sameBit := Request.mk [] (eq (val 1) (val 1))
+  let some proof ← sameBit.solve d 2 | throw "proof missing"
+  same proof.val (reflAt "EqB" (val 1))
+  -- One problem whose first component is code and second is its dependent law.
+  let spec := sigma lin .index fn (eq (app (.var 0) (val 1)) (val 1))
+  let some both ← Request.solve ⟨[],spec⟩ d 5 | throw "joint synthesis failed"
+  discard <| replay d spec both.val 512
+  let .pack _ f _ := both.val | throw "expected a dependent pair"
+  same f idFn
+  let flip := lam .once lin bit (elim "B" [[],[]] (lam .many .index bit bit)
+    [val 1,val 0] (.var 0))
+  discard <| goal.fill d flip
+  reject "same type, broken law" "type mismatch"
+    (Request.fill ⟨[],spec⟩ d (pack spec flip proof.val))
+  -- A weak receiver law on a single input may allow different observations.
+  let keep := lam .once lin bit (elim "B" [[],[]] (lam .many .index bit bit)
+    [val 1,val 1] (.var 0))
+  discard <| Request.fill ⟨[],spec⟩ d (pack spec keep proof.val)
+  unless (← UK25.observe d bit (app keep (val 0))) == .node "B" 1 [] &&
+         (← UK25.observe d bit (app f (val 0))) == .node "B" 0 [] do
+    throw "expected a distinguishing observation"
+  -- Same opaque request under equal signatures, different expanded bodies.
+  let install := fun t => {d with globals := [⟨"op",⟨lin,fn⟩,.definition t⟩]}
+  let old := install idFn
+  let new := install flip
+  let s ← goal.fill old (.global "op")
+  let h : UK35.SameInterface old new := ⟨rfl,rfl,rfl⟩
+  match fresh : new.audit true with
+  | .error msg => throw msg
+  | .ok _ =>
+    let moved := UK35.replayOpaque h (sound s).1 fresh s
+    discard <| goal.fill new moved.val
+  same (app (expanded old s.val) (val 1)) (val 1)
+  same (app (expanded new s.val) (val 1)) (val 0)
+
+-- A finite table is test input only. The receiver fixes the state space,
+-- transitions, initial state and allowed states. A producer suggests a cover.
+def state := fam "State" []
+def tag (j : Nat) := intro "State" j []
+def hist := fam "Hist" []
+def member (k : String) (x : Expr) := fam k [x]
+def subset (xs : List Nat) : Family := ⟨[state],xs.map fun i => ⟨[],[tag i]⟩⟩
+def transition (row : List Nat) (x : Expr) :=
+  elim "State" (row.map fun _ => []) (lam .many .index state state) (row.map tag) x
+
+def finite (n start : Nat) (rows : List (List Nat)) (allowed cover : List Nat)
+    (dropLast := false) : E Unit := do
+  let d ← declare {} "State" (enum n)
+  let histories : Family := ⟨[],⟨[],[]⟩::rows.map fun _ => ⟨[.child lin []],[]⟩⟩
+  let d ← declare d "Hist" histories
+  let d ← declare d "Allowed" (subset allowed)
+  let run := lam .once lin hist (elim "Hist" (Selection.recurse.routes histories)
+    (lam .many .index hist state) (tag start::rows.map fun row =>
+      lam .once .index hist (lam .once lin state (transition row (.var 0)))) (.var 0))
+  let claim := pi .once lin hist (member "Allowed" (app run (.var 0)))
+  Request.form ⟨[],claim⟩ d
+  let d ← declare d "Cover" (subset cover)
+  let mot := lam .many .index hist (member "Cover" (app run (.var 0)))
+  -- Missing evidence deliberately produces an out-of-range constructor.
+  -- No Boolean model-checking verdict is trusted by the receiver.
+  let witness := fun i => intro "Cover" (cover.idxOf i) []
+  let byCover := fun target branches subject =>
+    elim "Cover" (cover.map fun _ => []) (lam .many .index state
+      (lam .many .index (member "Cover" (.var 0)) target)) branches subject
+  let steps := rows.map fun row =>
+    byCover (member "Cover" (transition row (.var 1)))
+      (cover.map fun i => witness (row[i]?.getD n)) (.var 0)
+  let bodies := witness start::steps
+  let ih ← derive d [⟨lin,hist⟩] "Hist" .recurse mot (.var 0)
+    (if dropLast then bodies.dropLast else bodies)
+  let result := byCover (member "Allowed" (.var 1))
+    (cover.map fun i => intro "Allowed" (allowed.idxOf i) []) ih
+  let s ← Request.fill ⟨[],claim⟩ d (lam .once lin hist result)
+  discard <| replay d claim s.val 512
+
+def modelTests : E Unit := do
+  let ops := [[1,0,2,3],[0,0,3,3]]
+  finite 4 0 ops [0,1,2] [1,0]
+  finite 3 1 [[1,2,0]] [0,1,2] [0,1,2]
+  reject "incomplete branches" "coverage" (finite 4 0 ops [0,1,2] [0,1] true)
+  reject "missing start" "invalid constructor" (finite 4 0 ops [0,1,2] [1])
+  reject "not closed" "invalid constructor" (finite 4 0 ops [0,1,2] [0])
+  reject "unsafe state" "invalid constructor" (finite 4 0 ops [0] [0,1])
+  reject "changed transition" "invalid constructor" (finite 4 0 [[3,0,2,3]] [0,1,2] [0,1])
+
+#eval show IO Unit from do
+  IO.ofExcept resourceTests
+  IO.println "UK2: joint budget counterexamples passed"
+  IO.ofExcept synthesisTests
+  IO.println "UK2: shared search and receiver-relative exchange passed"
+  IO.ofExcept modelTests
+  IO.println "UK2: history induction from finite covers passed"
+
+end UKModel.Unification.Tests

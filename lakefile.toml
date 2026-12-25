@@ -483,4 +483,4 @@ roots = ["research.UK4.MeaningRun", "research.UK4.Review", "research.UK4.Increme
 
 [[lean_lib]]
 name = "UKModelReview"
-roots = ["research.UKModel.Replay", "research.UKModel.Operations", "research.UKModel.Trace", "research.UKModel.Lower", "research.UKModel.Certificates", "research.UKModel.Instances", "research.UKModel.Methods", "research.UKModel.View", "research.UKModel.Equations", "research.UKModel.Guard", "research.UKModel.Carry", "research.UKModel.Simulation", "research.UKModel.Algebra", "research.UKModel.Steps", "research.UKModel.Driver", "research.UKModel.Coverage", "Tests.UKModel"]
+roots = ["research.UKModel.Replay", "research.UKModel.Operations", "research.UKModel.Trace", "research.UKModel.Lower", "research.UKModel.Certificates", "research.UKModel.Instances", "research.UKModel.Methods", "research.UKModel.View", "research.UKModel.Equations", "research.UKModel.Guard", "research.UKModel.Carry", "research.UKModel.Simulation", "research.UKModel.Algebra", "research.UKModel.Steps", "research.UKModel.Driver", "research.UKModel.Coverage", "Tests.UKModel", "research.UKModel.Unification", "Tests.UKUnification"]
