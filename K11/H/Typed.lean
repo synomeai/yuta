@@ -5,7 +5,7 @@ open K10 K10.Z K10.Z.Conv
 
 variable {n m p r : Nat} {g : Ctx n} {h : Ctx m} {j : Ctx p} {k : Ctx r}
 
--- H1: morphisms act in the direction of instantiation.
+-- K11-H1: morphisms act in the direction of instantiation.
 structure Inst (g : Ctx n) (h : Ctx m) where
   args : Sub n m
   typed : Maps g h args
@@ -34,7 +34,7 @@ namespace Yuta.K11.H
 open K10 K10.Z K10.Z.Conv K10.Z.Transport K10.Z.Rescan K1 Mixed K10.UseTree
 variable {n m p : Nat} {g : Ctx n} {h : Ctx m} {j : Ctx p}
 
--- H4: two independently checked edges. The second column check is local
+-- K11-H4: two independently checked edges. The second column check is local
 -- to the actual intermediate demand. No final scan or layout oracle.
 theorem twoStage {t A : Term n} {B : Term m} {C : Term p}
     (a : Inst g h) (b : Inst h j) {x q}

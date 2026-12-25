@@ -1,6 +1,6 @@
 import Tests.Axes
 
-/-! H16–H21. The baseline uses the actual kernel. Variants of the
+/-! M0-H16–M0-H21. The baseline uses the actual kernel. Variants of the
     executable rules are isolated in research/scripts/compare.py. -/
 namespace Tests.Architecture
 open Yuta Yuta.Expr Yuta.Check Tests.Sigma Tests.Axes Tests.Boundaries
@@ -8,7 +8,7 @@ open Yuta Yuta.Expr Yuta.Check Tests.Sigma Tests.Axes Tests.Boundaries
 def smallU := Expr.sort (.type 0)
 def propositions := Expr.sort .prop
 
--- H16. Keep the dependency and erase both binders in each version.
+-- M0-H16. Keep the dependency and erase both binders in each version.
 def abstractId (s : Expr) := arr ghost s (arr token (.var 0) (.var 1))
 def idAt (s : Expr) := lam ghost s (lam token (.var 0) (.var 0))
 #guard (formation (abstractId propositions)).toOption == some .prop
@@ -26,7 +26,7 @@ def specialize (a : Expr) := app (lam dataParam smallU endo) a
 #guard result (formation (specialize propositions)) == some .phase
 #guard result (formation (instantiate endo propositions)) == some .phase
 
--- H17. Use an arbitrary mathematical assumption twice via a supplied lemma:
+-- M0-H17. Use an arbitrary mathematical assumption twice via a supplied lemma:
 -- ∀ P, (P → P → P) → P → P. The type has no linear resource parameters.
 def combine := arr ghost (.var 0) (arr ghost (.var 1) (.var 2))
 def twiceTy := arr ghost propositions (arr ghost combine (arr ghost (.var 1) (.var 2)))
@@ -37,7 +37,7 @@ def discardFact := lam ghost propositions (lam ghost (.var 0) (lam live natTy (.
 #guard ok (check .proof twice twiceTy)
 #guard ok (check .run discardFact discardTy)
 
--- H18. Compare an abstract proposition and an abstract small type as
+-- M0-H18. Compare an abstract proposition and an abstract small type as
 -- carriers for a capability. The two outputs are both linear.
 def copies (b : Binder) := sigma b b (.var 1) (.var 2)
 def carrier (s : Expr) := if s == smallU then dataParam else ghost
@@ -59,7 +59,7 @@ def smuggle (s : Expr) := lam ghost s (lam live natTy (lam token (.var 1)
 #guard result (check .run (smuggle propositions) (smuggleTy propositions)) == some .capture
 #guard ok (check .run (repack live token) (repackTy live token))
 
--- H19. Keep the proof obligation separate from runtime permission.
+-- M0-H19. Keep the proof obligation separate from runtime permission.
 inductive Count where
   | none | once | any
   deriving DecidableEq
@@ -86,7 +86,7 @@ theorem runtime_insufficient :
   rw [a] at b
   contradiction
 
--- H20. An immutable snapshot can be repeated while the actual resource
+-- M0-H20. An immutable snapshot can be repeated while the actual resource
 -- is moved once. A linear input may also be consumed by an operation
 -- returning Nat: substituting that operation into a type is a separate issue.
 #guard ok (check .run (repack ghost lin) (repackTy ghost lin))
@@ -111,7 +111,7 @@ def processTy := wrapTy (arr ghost natTy (arr lin (atN 1 0) (atN 2 1)))
 def processValue := wrap (lam ghost natTy (lam lin (atN 1 0) (.var 0)))
 #guard ok (check .run processValue processTy)
 
--- H21. Count permissions for a capability in one execution path.
+-- M0-H21. Count permissions for a capability in one execution path.
 inductive Discipline where
   | exact | affine | relevant | free
   deriving DecidableEq
@@ -167,7 +167,7 @@ def inType (t : Expr) := arr ghost smallU t
 def genericDupTy := inType (arr live (.var 0) (sigma lin lin (.var 1) (.var 2)))
 #guard result (formation genericDupTy) == some .phase
 
--- H20. Under F, take, h the runtime expression take h consumes both
+-- M0-H20. Under F, take, h the runtime expression take h consumes both
 -- linear inputs. The identity also mentions its argument as the index
 -- of an unused type parameter. Raw beta puts take h in that type.
 def useTwice := app (lam ghost smallU (.var 1)) rawIndex

@@ -21,7 +21,7 @@ def agree (a : Expr) (n : Need) :=
   | _, _ => false
 
 #guard (providers ++ [delayedNat, delayedProp]).all fun a => clients.all (agree a)
--- The original unqualified H16 lambda itself lacks the premise.
+-- The original unqualified M0-H16 lambda itself lacks the premise.
 #guard result (formation (app (lam ghost smallU endo) propositions)) == some .phase
 #guard result (formation (arr dataParam natTy natTy)) == some .expectedProvider
 #guard result (formation (arr dataParam propositions natTy)) == some .expectedProvider

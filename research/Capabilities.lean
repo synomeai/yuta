@@ -2,8 +2,8 @@ import research.Sharing
 import research.Index
 import research.Dependency
 
-/-! H2. Capability evidence for formed types, not new typing rules. -/
-namespace Yuta.Pilot.H2
+/-! R4-H2. Capability evidence for formed types, not new typing rules. -/
+namespace Yuta.Pilot.R4H2
 open Expr RawEq Examples Sharing
 
 variable {g h : Ctx} {A B X F : Expr} {σ : Sub} {b : Binder} {u : Universe}
@@ -156,7 +156,7 @@ theorem valueAtFamily (q : Value g A) (e : EqTy A (.app (.var i) X)) :
     | family => exact e.atVar.1 ▸ ok
   | move _ eq ih => exact ih (eq.trans e)
 
-end Yuta.Pilot.H2
+end Yuta.Pilot.R4H2
 
 namespace Yuta.K1b.Views
 

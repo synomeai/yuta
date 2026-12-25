@@ -1,6 +1,6 @@
 import Tests.Contracts
 
-/-! Direct kernel checks, without the experimental H12 witnesses. -/
+/-! Direct kernel checks, without the experimental M0-H12 witnesses. -/
 namespace Tests.Call
 open Yuta Yuta.Check Yuta.Expr Tests.Sigma Tests.Contracts Tests.Boundaries
 

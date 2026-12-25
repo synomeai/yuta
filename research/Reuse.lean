@@ -29,7 +29,7 @@ theorem noBagShare : ¬ ∃ allow : Bag → Prop, ∀ t A d, R4.Deriv [] t A d �
   have ok := (h _ _ _ a).mpr ⟨_,.refl,.pi .unrestricted live,rfl,rfl⟩
   exact oneShot ((h _ _ _ b).mp ok)
 
-theorem noSort {A : Expr} (p : H2.Value g A) : ¬ Conv true A (.sort u) := by
+theorem noSort {A : Expr} (p : R4H2.Value g A) : ¬ Conv true A (.sort u) := by
   induction p with
   | concrete c =>
     intro e
@@ -46,16 +46,16 @@ theorem noSort {A : Expr} (p : H2.Value g A) : ¬ Conv true A (.sort u) := by
 
 -- A family signature may be shareable and classify providers without
 -- being a runtime representation for a value of the universe.
-example : Share [] U ∧ H2.Provider true U ∧ ¬ H2.Value [] U :=
+example : Share [] U ∧ R4H2.Provider true U ∧ ¬ R4H2.Value [] U :=
   ⟨⟨_,.refl,.sort _,rfl,rfl⟩,.type,fun p => noSort p (.refl _)⟩
 
 -- Allowed is recoverable from checks on the declaration and its two uses.
 def permitsBinder (g : Ctx) (p : Binder) (a : Expr) (u : Universe) :=
-  (p.requires ≠ {} → p.phase = .erase ∧ H2.Provider p.requires.value a) ∧
+  (p.requires ≠ {} → p.phase = .erase ∧ R4H2.Provider p.requires.value a) ∧
   (p.usage = .unrestricted → Share g a) ∧
-  (p.phase = .exist → u ≠ .prop ∧ H2.Value g a)
+  (p.phase = .exist → u ≠ .prop ∧ R4H2.Value g a)
 
-theorem allowed_iff : H2.Allowed g b A u ↔ permitsBinder g b A u := by
+theorem allowed_iff : R4H2.Allowed g b A u ↔ permitsBinder g b A u := by
   constructor
   · intro q; exact ⟨fun h => q.basic.resolve_left h,q.copy,q.repr⟩
   · rintro ⟨h,c,r⟩
@@ -68,7 +68,7 @@ def telescope : Params → Universe → Expr
   | [], u => .sort u
   | (k,b,a)::ps, u => .pi k b a (telescope ps u)
 
-theorem provider_iff : H2.Provider r A ↔
+theorem provider_iff : R4H2.Provider r A ↔
     ∃ ps u, Conv true A (telescope ps u) ∧ (u = .prop → r = false) := by
   constructor
   · intro p
@@ -82,7 +82,7 @@ theorem provider_iff : H2.Provider r A ↔
       obtain ⟨ps,u,q,h⟩ := ih
       exact ⟨ps,u,e.symm.trans q,h⟩
   · rintro ⟨ps,u,e,h⟩
-    apply H2.Provider.move _ e.symm
+    apply R4H2.Provider.move _ e.symm
     clear e
     induction ps with
     | nil =>
@@ -95,7 +95,7 @@ theorem provider_iff : H2.Provider r A ↔
 
 -- Projecting the *type expression* is not a representation test for
 -- its inhabitants. This says nothing against a semantic value model.
-example : H2.Value [] n ∧ ¬ ∃ t, R4.Projected [] n t := by
+example : R4H2.Value [] n ∧ ¬ ∃ t, R4.Projected [] n t := by
   refine ⟨.concrete .nat,?_⟩
   rintro ⟨t,q⟩
   cases q

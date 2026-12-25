@@ -65,7 +65,7 @@ def tagged (gen : Nat) : Code :=
 #guard (check 32 (tagged 2)).isOk
 #guard fails (tagged 1) .mismatch
 
--- The earlier H10 fixture used a type family, not a proposition.
+-- The earlier M0-H10 fixture used a type family, not a proposition.
 def typed (c : Code) : Code := match c with
   | .lam k _ _ e => .lam k dataArg family e
   | _ => c

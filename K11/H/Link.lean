@@ -13,7 +13,7 @@ theorem layers {a : World C E S} {b : World D E U} {c : World F E V}
   rintro i s v ⟨u,h,k⟩
   exact vertical (p i s u h) (compile q (f i) k)
 
--- H3 + H7: the continuation may observe private state through a
+-- K11-H3 + K11-H7: the continuation may observe private state through a
 -- representation invariant. The command prefix is fully consumed.
 def Result {X : Type} (R : S → U → Prop) (x : X × S) (y : X × U) :=
   x.1 = y.1 ∧ R x.2 y.2

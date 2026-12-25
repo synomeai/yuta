@@ -1,6 +1,6 @@
 import Tests.Sigma
 
-/-! H06–H10 regression checks, including the original contract before
+/-! M0-H06–M0-H10 regression checks, including the original contract before
     and after the two reductions. -/
 namespace Tests.Boundaries
 open Yuta Yuta.Check Yuta.Expr Tests.Sigma
@@ -10,7 +10,7 @@ open Yuta Yuta.Check Yuta.Expr Tests.Sigma
 def openPair (body x y : Expr) :=
   instantiate (instantiate body (rename Nat.succ y)) x
 
--- H06. A captured linear formal is replaced by a reusable actual.
+-- M0-H06. A captured linear formal is replaced by a reusable actual.
 def contract (k : Usage) := arr live natTy (pi k live natTy natTy)
 def captureX := lam live natTy (.var 1)
 def betaBefore := lam live natTy (app (lam lin natTy captureX) (.var 0))
@@ -36,7 +36,7 @@ def linearContract := arr lin natTy (pi .linear live natTy natTy)
 #guard result (check .run (lam lin natTy (instantiate captureX (.var 0)))
   linearContract) == none
 
--- H07. Use a fresh caller variable of each mode, always under a binder.
+-- M0-H07. Use a fresh caller variable of each mode, always under a binder.
 def idBefore (b : Binder) := lam b natTy (app (lam b natTy (.var 0)) (.var 0))
 def idAfter (b : Binder) := lam b natTy (instantiate (.var 0) (.var 0))
 #guard [lin, live, token].all fun b =>
@@ -71,7 +71,7 @@ def repackStep (s : Binder) (reduce : Bool) :=
   repackStep s true == store live s &&
   [false, true].all fun r => result (check .run (repackStep s r) (storeTy live s)) == none
 
--- H08. A prospective conversion that identifies (λ n. Nat) n with Nat
+-- M0-H08. A prospective conversion that identifies (λ n. Nat) n with Nat
 -- cannot be added only at the final type comparison.
 def redexTy := app fixed (.var 0)
 def beforeTy := arr ghost natTy (arr live redexTy natTy)
@@ -89,7 +89,7 @@ def exposedType := instantiate (.sort (.type 0)) (.var 0)
 #guard result (formation (arr ghost natTy (arr lin exposedType natTy))) == some .phase
 #guard result (formation (arr ghost natTy (arr ghost exposedType natTy))) == none
 
--- H09. Two distinct proofs of ∀ P : Prop, P ⊸ P. The second goes through
+-- M0-H09. Two distinct proofs of ∀ P : Prop, P ⊸ P. The second goes through
 -- another identity. Both are checked before any field is erased.
 def propId := arr ghost (.sort .prop) (arr token (.var 0) (.var 1))
 def witnessA := lam ghost (.sort .prop) (lam token (.var 0) (.var 0))
@@ -124,7 +124,7 @@ theorem same_projection (n : Nat) :
     runAt n (certify witnessB) = some ([n],[0]) := by
   constructor <;> rfl
 
--- H10. F is an abstract Own supplied by the caller. No constructor of
+-- M0-H10. F is an abstract Own supplied by the caller. No constructor of
 -- Own(p) is in scope. Its sole input is an erased linear assumption.
 #guard result (check .run (store live token) (storeTy live token)) == none
 #guard result (check .run (repack live token) (repackTy live token)) == none

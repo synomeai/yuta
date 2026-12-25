@@ -1,7 +1,7 @@
 import research.Capabilities
 import Tests.Sharing
 
-namespace Yuta.Pilot.H2.Tests
+namespace Yuta.Pilot.R4H2.Tests
 open Expr Examples RawEq Sharing
 abbrev oneCall := Tests.Congruence.once
 open Tests.Sharing (family atN)
@@ -117,4 +117,4 @@ example : Family [] ({value := true} : Requirement) (family oneCall) := by
   have e : EqTy (.app (family oneCall) x) oneCall := Conv.beta (t := oneCall)
   exact Result.move (A := oneCall) ⟨fun _ => .concrete (.fn .nat),by intro h; contradiction⟩ e.symm
 
-end Yuta.Pilot.H2.Tests
+end Yuta.Pilot.R4H2.Tests

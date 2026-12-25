@@ -3,7 +3,7 @@ import K11.H.World
 namespace Yuta.K11.H
 variable {C D E S U V F : Type}
 
--- H5. Only the relation on private states is exposed; failures still
+-- K11-H5. Only the relation on private states is exposed; failures still
 -- have an observable history. Synchronous matching is intentionally strong.
 inductive Related (R : S → U → Prop) : Out E S → Out E U → Prop
   | failed (es) : Related R (es,none) (es,none)
@@ -67,7 +67,7 @@ theorem spatial {W : Type} {a : World C E S} {b : World C E U}
     · simp [one,parallel,e,f]; exact .failed _
     · simp [one,parallel,e,f]; exact .done _ ⟨p,z⟩
 
--- H6: clients may choose the next command from each public reply.
+-- K11-H6: clients may choose the next command from each public reply.
 inductive Client (C E : Type)
   | stop
   | ask (cmd : C) (next : E → Client C E)
@@ -90,7 +90,7 @@ theorem contextual {a : World C E S} {b : World C E U} {R : S → U → Prop}
     · simp only [interact,l,r]
       exact prepend e (ih e z)
 
--- H7: one source command may compile to any finite target block.
+-- K11-H7: one source command may compile to any finite target block.
 def Implements (a : World C E S) (b : World D E U) (R : S → U → Prop) (emit : C → List D) :=
   ∀ c x y, R x y → Related R (one a c x) (audit b (emit c) y)
 

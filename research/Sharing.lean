@@ -1,7 +1,7 @@
 import research.Congruence
 import research.Context
 
-/-! H1. Sharing of a type, not promotion of an expression.
+/-! R4-H1. Sharing of a type, not promotion of an expression.
     Use these observations only with independent formation evidence. -/
 namespace Yuta.Pilot.Sharing
 open Expr RawEq

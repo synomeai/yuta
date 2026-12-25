@@ -1,6 +1,6 @@
 namespace Yuta.K11.H
 
--- H2: a deterministic coalgebra. Failure keeps earlier successful events.
+-- K11-H2: a deterministic coalgebra. Failure keeps earlier successful events.
 abbrev World (C E S : Type) := S → C → Option (List E × S)
 abbrev Out (E S : Type) := List E × Option S
 
@@ -36,7 +36,7 @@ theorem stop (w : World C E S) (a : List C) (s : S) (es : List E)
     (h : audit w a s = (es,none)) (b : List C) : audit w (a++b) s = (es,none) := by
   rw [append,h]; rfl
 
--- H3: the writer monad of finite command prefixes distributes over the
+-- K11-H3: the writer monad of finite command prefixes distributes over the
 -- behaviour endofunctor. The square does NOT include a unit for B.
 abbrev T (C X : Type) := List C × X
 abbrev B (E S X : Type) := S → Out E (X × S)

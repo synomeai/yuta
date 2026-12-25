@@ -1,6 +1,6 @@
 import Tests.Boundaries
 
-/-! H13 and H15. Experiments on type expressions. No untrusted input
+/-! M0-H13 and M0-H15. Experiments on type expressions. No untrusted input
     may be accepted solely because a raw reduct looks well-formed. -/
 namespace Tests.TypeView
 open Yuta Yuta.Expr Yuta.Check Tests.Sigma Tests.Boundaries
@@ -34,7 +34,7 @@ def test (observe : Nat → Expr → Option Expr) (n : Nat) (b : Binder) (a : Ex
 #guard test view 8 ghost hiddenType == .verdict none
 #guard test view 1 live redexTy == .exhausted
 
--- H13 counterexample: inspecting the outer Pi only.
+-- M0-H13 counterexample: inspecting the outer Pi only.
 def inner := arr ghost natTy hiddenType
 def innerExposed := arr ghost natTy exposedType
 #guard whnf 8 inner == some inner
@@ -82,7 +82,7 @@ def aliasNat := app (lam ghost (.sort (.type 0)) natTy) natTy
 #guard whnf 8 (app (.var 1) redexTy) == some (app (.var 1) redexTy)
 #guard whnf 8 (sigma live lin natTy redexTy) == some (sigma live lin natTy redexTy)
 
--- H15. Independently of the algorithm, what must a future type equality
+-- M0-H15. Independently of the algorithm, what must a future type equality
 -- preserve? Relate views with congruent Pi/Sigma and equally constrained *neutral*
 -- leaves. A leaf equality must be justified by a separate conversion rule.
 -- This is a necessary interface invariant, NOT a type equality checker.

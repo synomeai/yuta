@@ -1,6 +1,6 @@
 import Tests.Boundaries
 
-/-! H11, H12 and H14. The original probes now run against M0.35d.
+/-! M0-H11, M0-H12 and M0-H14. The original probes now run against M0.35d.
     The experimental policy below has no authority to certify a yuta term. -/
 namespace Tests.Contracts
 open Yuta Yuta.Expr Yuta.Check Tests.Sigma Tests.Boundaries
@@ -19,7 +19,7 @@ theorem no_promotion {a : Usage} (h : provides a .unrestricted = true) :
 theorem trans {a b c : Usage} (h : provides a b = true) (i : provides b c = true) :
     provides a c = true := by cases a <;> cases b <;> cases c <;> simp_all [provides]
 
--- H11. Recheck only the lambda spine against an expected contract.
+-- M0-H11. Recheck only the lambda spine against an expected contract.
 -- Source typing (including resource counts) and target formation are separate.
 def lambdaFits : Expr → Expr → Expr → Bool
   | .lam b _ e, .pi k u a t, .pi j v d s =>
@@ -46,7 +46,7 @@ def appTy (t : Expr) := arr live factory (arr live natTy t)
 #guard !tryLambda varSource (arr live many many) varTarget
 #guard !tryLambda appSource (appTy many) (appTy once)
 
--- H12. A candidate explicit restriction witness. Test both directions,
+-- M0-H12. A candidate explicit restriction witness. Test both directions,
 -- retaining the same argument contract, domain and dependent result.
 def step : Expr → Expr → Bool
   | .pi k b a t, .pi j d x y =>
@@ -112,7 +112,7 @@ def limitReduced := instantiate delegateBody ident
 #guard certifyCall .limit limitReduced many once
 #guard !certifyCall .same limitReduced many once
 
--- H14. A dependent package. Its handler consumes a value of F(n).
+-- M0-H14. A dependent package. Its handler consumes a value of F(n).
 def callback (f : Nat) (k : Usage) := pi k lin (atN f 0) natTy
 def boxed (f : Nat) (k : Usage) := sigma live lin natTy (callback (f+1) k)
 -- Under F, n and g : F(n) ⊸ Nat. Apply a checked one-shot adapter to g.

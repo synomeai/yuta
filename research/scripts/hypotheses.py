@@ -1,4 +1,4 @@
-"""H01-H05. Small executable countermodels, not a yuta type checker.
+"""M0-H01-H05. Small executable countermodels, not a yuta type checker.
 Run with Python 3.10 or later. All expectations run even under python -O.
 """
 from collections import Counter
@@ -11,7 +11,7 @@ def check(condition, detail):
         raise AssertionError(detail)
 
 
-# H01: the index of a handle is fixed at binding time. Reading its mutable
+# M0-H01: the index of a handle is fixed at binding time. Reading its mutable
 # storage is a different operation. A name can abbreviate either expression.
 def stable(e, env, path=()):
     op, *args = e
@@ -71,11 +71,11 @@ def h01():
         check(store[old[0]] == old[1] and store[new[0]] == new[1], "version")
         wrong_versions += int(store[new[0]] != old[1])
     check(wrong_versions == 6, "stale facts")
-    print("H01: old length wrong for updated handle in 6 of 9 pairs")
-    print("H01: 12 forms x 9 state pairs, 5 unstable wrappers missed by shallow check")
+    print("M0-H01: old length wrong for updated handle in 6 of 9 pairs")
+    print("M0-H01: 12 forms x 9 state pairs, 5 unstable wrappers missed by shallow check")
 
 
-# H02: indices in the result type are represented by free local names.
+# M0-H02: indices in the result type are represented by free local names.
 # These operations are restricted to one fresh name per binder.
 def free(t):
     op, *args = t
@@ -128,10 +128,10 @@ def h02():
                 return value, events
             direct = run(False)
             check(run(True) == direct and direct[1] == ["read", "make", "consume"], stream)
-    print("H02: 18 fixed-result clients agree; naked F(n) and wrong binder rejected")
+    print("M0-H02: 18 fixed-result clients agree; naked F(n) and wrong binder rejected")
 
 
-# H03: moving a token into a returned closure transfers its obligation.
+# M0-H03: moving a token into a returned closure transfers its obligation.
 # A wrapper delegates EACH call to the inner closure. Effects of invoking
 # the result are distinct from the parameter's usage inside a single call.
 def h03():
@@ -164,10 +164,10 @@ def h03():
     # support every use the client is promised, even if its body is hidden.
     once, many = {1}, {0, 1, 2}
     check(once <= many and not many <= once, "provider substitution")
-    print("H03: 27 cases, erased-blind 6 errors, wrapper-blind 8, full contract 0")
+    print("M0-H03: 27 cases, erased-blind 6 errors, wrapper-blind 8, full contract 0")
 
 
-# H04: two linear assumptions at distinct binder sites prove the very same P.
+# M0-H04: two linear assumptions at distinct binder sites prove the very same P.
 # Consumption is by site. Treat a sink as a proof-only operation requiring P.
 @dataclass(frozen=True)
 class Evidence:
@@ -211,11 +211,11 @@ def h04():
         if k == 1:
             check(rhs_uses == inline_uses, "linear let")
     check(divergence == [0, 2], "proof alias")
-    print("H04: unrestricted alias of linear evidence loses or repeats obligation for k=0,2")
-    print("H04: 15 proof traces, 2 valid, 2 false accepts by proposition, 1 runtime result")
+    print("M0-H04: unrestricted alias of linear evidence loses or repeats obligation for k=0,2")
+    print("M0-H04: 15 proof traces, 2 valid, 2 false accepts by proposition, 1 runtime result")
 
 
-# H05: a finite language of unary definitions: identity, zero, alias.
+# M0-H05: a finite language of unary definitions: identity, zero, alias.
 # A goal asks if writer(i) is definitionally equal to the free variable i.
 # 'blocked' means this conversion cannot discharge the goal, not a refutation.
 def conversion(env, name, fuel):
@@ -269,7 +269,7 @@ def h05():
         check(result == "equal" and len(deps) == 2 * depth, "open chain")
         chain["0", "open"] = False
         check(conversion(chain, "0", depth) == ("blocked", {("0", "open")}), "opaque stop")
-    print(f"H05: {len(states)**2} transitions, {hits} reusable, {missed} stale with body-only ({stale_success} stale successes), retry OK")
+    print(f"M0-H05: {len(states)**2} transitions, {hits} reusable, {missed} stale with body-only ({stale_success} stale successes), retry OK")
 
 
 if __name__ == "__main__":

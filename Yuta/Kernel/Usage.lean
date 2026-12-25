@@ -139,7 +139,7 @@ theorem HasType.beta_demand (h : HasType c p (Expr.app (Expr.lam b a body) x) ty
   · exact eq (ht.support i hn')
   grind
 
-/-- H20: a term carrying demand cannot be moved into an index. -/
+/-- M0-H20: a term carrying demand cannot be moved into an index. -/
 theorem HasType.no_index (h : HasType c p e a d) (used : d i ≠ 0) :
     ¬ HasType c .index e t u := by
   intro hx

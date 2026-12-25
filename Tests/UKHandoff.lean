@@ -209,6 +209,6 @@ def trial : E Unit := do
 
 #eval show IO Unit from do
   IO.ofExcept trial
-  IO.println "H2: 8 assignments × 7 handoffs and resource/substitution controls passed"
+  IO.println "UK-H2: 8 assignments × 7 handoffs and resource/substitution controls passed"
 
 end UKModel.Handoff
