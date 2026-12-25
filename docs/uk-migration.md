@@ -25,7 +25,7 @@
 | 3 | 済み。`verify`、`replay`、`exchange`、`induct`、`compare` は旧核を import しない |
 | 4 | 済み。`goals`、`draft`、`compose`、`local`、`--impl` と、単独ファイルの `run`、`check` も UK で検査し、UK4 で実行する |
 | 5 | 作業中。専用の状態とスレッドの構文(`Batch`、`thread`)は済み。1回の操作ごとに UK で検査した呼び出しを行い、返った状態を次に渡す。`.yutap` の部品の接続と高階関数は、下の「構文の統一」の後に進める |
-| 6 | 一部済み。UK2、UK2.5、UK3 は試験も含めて旧核を import しない |
+| 6 | 一部済み。UK2、UK2.5、UK3 は試験も含めて旧核を import しない。以前の世代のコマンドは `yuta6` と `yuta8` を除いて [外した](removed-commands.md)。`yuta-gen` は旧核を使わない |
 
 `verify` と `run` の実行は、VM の値と核の計算が一致するという [証明](uk4.md) を使い、入力ごとの照合をしない。変換結果の照合と、呼び出しの型と使用量の検査は毎回行う。
 
@@ -63,8 +63,7 @@
 |---|---|
 | `.yutap` のプロジェクトと `build` | `YutaRun.Project`。部品の接続に `YutaLink` を使う |
 | 開いた仕様、証明を引数に取るモジュール | `YutaLang.Open`、`Lower`、`Resolve` |
-| `yuta-gen` のうち、古い探索器と実行器を使う部分 | `YutaGen/Search`、`Guided`、`Generate`、`Accounting`、`Recover`、`Probe` |
-| 以前の世代のコマンド(`yuta4` など) | 旧核か、それより前の試作核 |
+| `yuta6` と `yuta8` | 状態の保存、中断からの復旧、旧形式からの移行。`YutaRun/Package`、`Store`、`Packed`、`Persistent` |
 
 ## UK 自身が使っている旧核の部品
 
@@ -91,6 +90,20 @@
 
 変換と実行の制限の出典は [UK3.5 の統合](uk35-integration.md) と [UK4](uk4.md)。
 
+## 旧核を消す条件
+
+`YutaCore` と `YutaCheck` を消すのは、次のすべてがそろってからにする。
+
+1. 統一した構文が、項を直接書く古い構文を置き換えている。
+2. `.yutap` の部品の接続が UK の上で動いている。
+3. **状態の保存と復旧を UK で作り直している。** `yuta6` と `yuta8` の次の動作を、[persistent8.py](../Tests/persistent8.py) と [delivery6.py](../Tests/delivery6.py) と同じ試験で確かめる。
+   - 受け取った部品を、書き込みの前に受け取り側の仕様で検査し直す。
+   - 拒否されたら状態を変えない。成功したら世代を一つ進め、古い世代の要求を断る。
+   - 書き込みの途中で止まっても、確定したかどうかを後から判定できる。判定できないときは再送しない。
+   - 旧形式のデータを、読み出す値を変えずに新形式へ移す。
+
+作り直しが済んだら `yuta6` と `yuta8` も外す。
+
 ## 移す順番
 
 | 段 | 作業 | 終わったと言える条件 |
@@ -100,7 +113,7 @@
 | 3 | `verify`、`replay`、`exchange`、`induct`、`compare` を新しい変換に切り替える | 既存の試験の受理、拒否、実行結果が変わらない。旧核だけが拒否していた例を洗い出す |
 | 4 | `goals`、`draft`、`compose`、`local`、`--impl` を移す | 同じ試験が通る |
 | 5 | 状態とスレッドを UK4 に加え、単独ファイルを移す。部品の接続と高階関数は統一した構文の上に加える | 同じ試験が通る |
-| 6 | 生成器を移し、旧核と以前の世代のコマンドを外す | `YutaCore` と `YutaCheck` を import するファイルがない |
+| 6 | 状態の保存と復旧を UK で作り直し、旧核を外す | `YutaCore` と `YutaCheck` を import するファイルがない |
 
 5 が最も大きく、UK に機能を足す作業になる。
 

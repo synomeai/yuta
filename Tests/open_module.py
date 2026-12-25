@@ -1,17 +1,21 @@
 """B0. The same consumer must survive exchange without private reduction."""
 from pathlib import Path
 from shutil import copyfile
-from subprocess import run
 from tempfile import TemporaryDirectory
 
+import manifest
+
 ROOT = Path(__file__).resolve().parents[1]
-EXE = ROOT / ".lake/build/bin/yuta4"
 SOURCE = ROOT / "Examples/B0"
 
 
 def test(d):
     def call(args, files, error=None):
-        p = run([EXE, *args, "--", *files], cwd=d, timeout=30, capture_output=True, text=True)
+        # args: [--from SPEC] TARGET PROVIDER... [--with PROVIDER...]
+        source = args[1] if args[0] == "--from" else None
+        target, *names = args[2:] if source else args
+        cut = names.index("--with") if "--with" in names else len(names)
+        p = manifest.check(target, files, names[:cut], source, names[cut+1:], cwd=d)
         if error:
             assert p.returncode == 1 and error in p.stderr, (args, p)
         else:
@@ -28,14 +32,13 @@ def test(d):
         copyfile(SOURCE/f,d/f)
     args = ["--from","Flip","Restore","Impl.Twice","Proof.RoundTrip"]
     assert "requires Spec.Flip: [flip, law]" in call(args,api)
-    call(["--fuel","0",*args],api,"unknown")
     call(args,api[:-1],"unknown Proof.RoundTrip")
     for name in ("Direct","Rebuild"):
         path = name+".yuta"
         copyfile(SOURCE/path,d/path)
         both = [*args,"--with","Impl."+name,"Proof."+name+"Law"]
-        assert "accepted Spec.Restore" in call(both,[path,*reversed(api)])
-        assert "accepted Spec.Flip" in call(["Flip",*both[-2:]],[api[0],path])
+        assert "checked Spec.Restore" in call(both,[path,*reversed(api)])
+        assert "checked Spec.Flip" in call(["Flip",*both[-2:]],[api[0],path])
     files = [*api,"Direct.yuta","Rebuild.yuta"]
     link = [*args,"--with","Impl.Direct","Proof.DirectLaw"]
     call([*args,"--with","Impl.Direct","Proof.RebuildLaw"],files,"needs Impl.Rebuild")
@@ -45,7 +48,7 @@ def test(d):
     # h would work if the concrete provider were inlined first.
     invalid = (d/api[-1]).read_text().replace(
         "law(A,x,y,lam index p: Pair(A). P(flip(A,p)),law(A,y,x,P,h))","h")
-    call(link,[*api[:-1],*write(invalid),"Direct.yuta"],"open Spec.Restore")
+    call(link,[*api[:-1],*write(invalid),"Direct.yuta"],"Restore [Impl.Twice")
     call(args,[*api[:-1],*write(invalid)],"mismatch")
     wrong = (d/"Direct.yuta").read_text().replace(
         "split(pair, w: Pair(A), l, r, pack(Pair(A),r,l))","pair")
@@ -56,7 +59,7 @@ def test(d):
 
     # Ghost references must be allowed in erased positions only.
     shared = (ROOT/"research/AfterA8.yuta").read_text()
-    assert "accepted" in call(["Share","Proof.Both"],write(shared))
+    assert "checked" in call(["Share","Proof.Both"],write(shared))
     separate = shared.replace("  fn client(P,h)", "} Proof Use : Spec.Share for Proof.Both { fn client(P,h)")
     call(["Share","Proof.Use","Proof.Both"],write(separate))
     call(["Share","Proof.Use","Proof.Both"],write(separate.replace(" for Proof.Both","")),

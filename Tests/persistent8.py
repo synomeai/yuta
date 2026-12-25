@@ -1,4 +1,4 @@
-"""Fresh receiver on each call. No yuta7, build tree or generator at runtime."""
+"""Fresh receiver on each call. No build tree or generator at runtime."""
 from pathlib import Path
 from shutil import copy2, copytree
 from subprocess import run

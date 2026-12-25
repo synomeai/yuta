@@ -1,5 +1,7 @@
 # K11.H　バッファの仕様・実装・証明を yuta で書く
 
+> この文書で使うコマンドや試験の一部は 2026-12-25 に外した。タグ `archive/old-commands` で動かせる。[外したコマンドと代わり](removed-commands.md)
+
 [前の実験](buffer.md) で Lean に書いた「左への要求を作り、右を保持する」という条件を、今回は yuta の型 WriteLeft にした。二つの実装に同じ証明を適用し、値としてのバッファ更新と実行入口まで検査した。現行の論理核に等式・命題・バッファの専用規則を追加していない。
 
 ## 再現
@@ -26,7 +28,7 @@ lake exe verifyBuffer Examples/Environment/WriteSplit.yuta Examples/VerifiedBuff
 | [StateSpec.yuta](../Examples/VerifiedBuffer/StateSpec.yuta) | Preserves(f) は更新結果を古い先頭、新しい先頭、元の末尾、元の右全体で指定する |
 | [Run.yuta](../Examples/VerifiedBuffer/Run.yuta) | 実行入口 runEdit。edit に具体的な更新実装を渡す |
 | [Specialize.yuta](../Examples/VerifiedBuffer/Specialize.yuta)・[StateProof.yuta](../Examples/VerifiedBuffer/StateProof.yuta) | 任意の f に対して WriteLeft(f) から Preserves(f) を導き、最後に runEdit の結果まで照合する |
-| [VerifyBuffer.lean](../K11/VerifyBuffer.lean) | 検査対象の固定、宣言の接続、検査器と VM の呼出し、回帰試験 |
+| VerifyBuffer.lean(`K11/VerifyBuffer.lean`) | 検査対象の固定、宣言の接続、検査器と VM の呼出し、回帰試験 |
 
 ## なぜ同じ証明で通るか
 

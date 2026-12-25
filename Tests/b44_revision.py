@@ -1,4 +1,4 @@
-"""Real yuta4 and yuta decisions, then exhaustive finite change comparisons."""
+"""Real yuta decisions, then exhaustive finite change comparisons."""
 from itertools import product
 from pathlib import Path
 from subprocess import run
@@ -8,6 +8,7 @@ import sys
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "research" / "scripts"))
 from revision import Result, Rule, verify
+import manifest
 
 BIN=ROOT/".lake/build/bin"
 SOURCE=(ROOT/"research/RequirementCodec.yuta").read_text()
@@ -18,7 +19,12 @@ EDIT=SOURCE.replace("fn encode(A,p) { p }","fn encode(A,p) { "+TWIST+" }")
 assert EDIT!=SOURCE
 
 def cli(*args):
-    out=run(args,capture_output=True,text=True,timeout=20)
+    return outcome(run(args,capture_output=True,text=True,timeout=20))
+
+def codec_check(file,w,r,p):
+    return outcome(manifest.check("Codec",[file],["Impl."+w,"Impl."+r,"Proof."+p]))
+
+def outcome(out):
     assert out.returncode in (0,1) and "budget" not in out.stderr
     return (out.returncode,out.stdout,out.stderr)
 
@@ -34,8 +40,7 @@ def oracle(d):
         file.write_text(text)
         for w,r,p in product(("Save","SaveRev"),("Read","ReadRev"),
                              ("Both","Mixed","MixedRev","Rev")):
-            a=label(cli(BIN/"yuta4","--fuel","64","Codec","Impl."+w,
-                        "Impl."+r,"Proof."+p,"--",file))
+            a=label(codec_check(file,w,r,p))
             codec[text,w,r,p]=a
             right={("Save","Read"):"Both",("Save","ReadRev"):"Mixed",
                    ("SaveRev","Read"):"MixedRev",("SaveRev","ReadRev"):"Rev"}
@@ -159,8 +164,7 @@ def live_replay(d,q):
                 text,w,r,p=key
                 file=d/"Live.yuta"
                 file.write_text(text)
-                return label(cli(BIN/"yuta4","--fuel","64","Codec","Impl."+w,
-                                 "Impl."+r,"Proof."+p,"--",file))
+                return label(codec_check(file,w,r,p))
             file=d/"Page.yuta"
             file.write_text(key)
             return label(cli(BIN/"yuta","verify",Q/"Spec.yuta",file,Q/"Preview/Proof.yuta"))

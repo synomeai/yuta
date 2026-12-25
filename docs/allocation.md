@@ -1,5 +1,7 @@
 # K11.H　線形束縛と実行時の所有権を接続する
 
+> この文書で使うコマンドや試験の一部は 2026-12-25 に外した。タグ `archive/old-commands` で動かせる。[外したコマンドと代わり](removed-commands.md)
+
 **判断**　排他的資源の同時割当てについては、束縛ごとの使用量を資源の同一性ごとに集計すれば、実行世界の分離を導ける。線形性そのものから、何を所有しているか、今それを行使できるかは決まらない。
 
 [Lean の一般定理](../K11/H/Allocation.lean)・[検査と反例](../Tests/Allocation.lean)・[yuta ソース](../Examples/Environment/TwoHandles.yuta)・[局所規則の基礎](resource-principles.md)

@@ -6,7 +6,6 @@ export ELAN_TOOLCHAIN="$(cat lean-toolchain)"
 export PYTHONDONTWRITEBYTECODE=1
 unset PYTHONOPTIMIZE
 lake build yuta yuta-gen UK3Review UK4Review
-lake exe testExchange
 lake env lean -DwarningAsError=true Tests/P0Exchange.lean
 python3 Tests/exchange.py
 python3 Tests/b45_compare.py

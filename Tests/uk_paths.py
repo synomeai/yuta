@@ -5,7 +5,7 @@ import re
 ROOT = Path(__file__).resolve().parents[1]
 PATHS = {
     "YutaLang": "Laws Replay Execute Exchange Induction Compare Goals Draft LocalProof Model Obligations Thread".split(),
-    "YutaGen": "Prove Realize Backward".split(),
+    "YutaGen": "Prove Realize Backward Discover RealizeMain".split(),
 }
 OLD = re.compile(r"Yuta(Core|Check|Link)(\.|$)")
 

@@ -1,7 +1,8 @@
-"""Regression checks against the compiled A4 reader, checker and linker."""
+"""Regression checks against the compiled reader, checker and linker."""
 from pathlib import Path
-from subprocess import run
 from tempfile import TemporaryDirectory
+
+import manifest
 
 ROOT = Path(__file__).resolve().parents[1]
 EXAMPLES = ROOT / "Examples/A5"
@@ -21,15 +22,13 @@ def check(label, expected, *, spec=SPEC, impl=IMPL, linked=False):
         body = Path(folder) / "Write.yuta"
         src.write_text(spec)
         body.write_text(impl)
-        cmd = [ROOT / ".lake/build/bin/yuta4", "Guarded"]
+        files, providers = [src], []
         if linked:
-            cmd.extend(["Impl.Write", "Proof.Guarantees"])
-        cmd.extend(["--", src])
-        if linked:
-            cmd.extend([body, PROOF])
-        result = run(cmd, text=True, capture_output=True, timeout=60)
+            files += [body, PROOF]
+            providers = ["Impl.Write", "Proof.Guarantees"]
+        result = manifest.check("Guarded", files, providers)
         message = result.stdout + result.stderr
-        success = expected in ("accepted", "open Spec")
+        success = expected in ("checked", "open Spec")
         if result.returncode != (0 if success else 1) or expected not in message:
             raise AssertionError(f"{label}: expected {expected}, got {message}")
         print(f"{label}: {expected}")
@@ -42,7 +41,7 @@ def probe(label, expected, body):
 
 
 def main():
-    check("response, refusal and retry", "accepted", linked=True)
+    check("response, refusal and retry", "checked", linked=True)
     check("silent success", "mismatch", linked=True,
           impl=replace_once(IMPL, "pack(Cells,U0,right)", "pack(Cells,left,right)"))
     check("write on refusal", "mismatch", linked=True,

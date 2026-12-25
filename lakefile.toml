@@ -20,14 +20,6 @@ name = "Candidate"
 name = "CandidateTests"
 roots = ["Tests.Candidate", "Tests.ProofSharing", "Tests.Ownership", "Tests.Simulation", "Tests.Elaborate", "Tests.ConvertPi", "Tests.ConvertSigma", "Tests.ConvertCheck", "Tests.Expressiveness", "Tests.Index", "Tests.Context", "Tests.Congruence", "Tests.Sharing", "Tests.Capabilities"]
 
-[[lean_exe]]
-name = "r4bench"
-root = "research.R4Bench"
-
-[[lean_exe]]
-name = "lookupbench"
-root = "research.LookupBench"
-
 [[lean_lib]]
 name = "K2"
 
@@ -43,14 +35,6 @@ name = "K7"
 name = "K7Tests"
 roots = ["Tests.K7", "Tests.K70", "Tests.K71", "Tests.K72", "Tests.K73", "Tests.K74", "Tests.K75", "Tests.K76", "Tests.K77", "Tests.K78", "Tests.K79", "Tests.K710", "Tests.K80", "Tests.K81", "Tests.K9", "Tests.K91", "Tests.K91Next", "Tests.Transform", "Tests.T7Algebra", "Tests.K92", "Tests.K93", "Tests.K93Next", "Tests.K94", "Tests.K95", "Tests.K95Next", "Tests.K96", "Tests.K97", "Tests.K98", "Tests.K98Batch", "Tests.K99"]
 
-[[lean_exe]]
-name = "k7bench"
-root = "research.K7Bench"
-
-[[lean_exe]]
-name = "k91bench"
-root = "research.K91Bench"
-
 [[lean_lib]]
 name = "K92"
 
@@ -63,10 +47,6 @@ name = "K94"
 [[lean_lib]]
 name = "K95"
 
-[[lean_exe]]
-name = "k95bench"
-root = "research.K95Bench"
-
 [[lean_lib]]
 name = "K96"
 
@@ -75,14 +55,6 @@ name = "K97"
 
 [[lean_lib]]
 name = "K98"
-
-[[lean_exe]]
-name = "k98cost"
-root = "research.K98Cost"
-
-[[lean_exe]]
-name = "k98profile"
-root = "research.K98Profile"
 
 [[lean_lib]]
 name = "K99"
@@ -98,60 +70,12 @@ roots = ["Tests.K10", "Tests.K101", "Tests.K101Pilot", "Tests.K102Exchange", "Te
 name = "yuta"
 root = "K10.Main"
 
-[[lean_exe]]
-name = "k101"
-root = "K10.PilotMain"
-
-[[lean_exe]]
-name = "k102f"
-root = "K10.ExchangeMain"
-
-[[lean_exe]]
-name = "k102"
-root = "K10.RetryMain"
-
-[[lean_exe]]
-name = "k103"
-root = "K10.StorageMain"
-
 [[lean_lib]]
 name = "Foundations"
 
-[[lean_exe]]
-name = "f6bench"
-root = "Foundations.Bench"
-
-[[lean_exe]]
-name = "f12"
-root = "Foundations.Main"
-
-[[lean_exe]]
-name = "k106"
-root = "K10.SelfMain"
-
-[[lean_exe]]
-name = "k104"
-root = "K10.CompletionMain"
-
-[[lean_exe]]
-name = "k104cost"
-root = "K10.CompletionCost"
-
-[[lean_exe]]
-name = "k105"
-root = "K10.BufferMain"
-
-[[lean_exe]]
-name = "k106compare"
-root = "K10.CompareMain"
-
 [[lean_lib]]
 name = "K11"
-roots = ["K11.Conversion","K11.Environment","K11.Interaction","K11.Fold","K11.Order","K11.Guarantee","K11.Composition","K11.Linker","K11.Delivery","K11.Exchange"]
-
-[[lean_exe]]
-name = "k11"
-root = "K11.Main"
+roots = ["K11.Conversion","K11.Environment","K11.Interaction","K11.Fold","K11.Order","K11.Guarantee","K11.Composition","K11.Linker","K11.Delivery"]
 
 [[lean_lib]]
 name = "K11Tests"
@@ -160,18 +84,6 @@ roots = ["Tests.K11","Tests.K118","Tests.Linker","Tests.Delivery"]
 [[lean_lib]]
 name = "Hypotheses"
 roots = ["K11.H.Typed","K11.H.World","K11.H.Refine","K11.H.Link","Tests.Hypotheses","K11.H.Dialog","Tests.Dialog","K11.H.Boundary","Tests.Boundary","K11.H.Authority","Tests.Authority","K11.H.Principles","Tests.Principles","K11.H.Allocation","Tests.Allocation","K11.H.Buffer","Tests.Buffer"]
-
-[[lean_exe]]
-name = "verifyBuffer"
-root = "K11.VerifyBuffer"
-
-[[lean_exe]]
-name = "deliver"
-root = "K11.DeliverMain"
-
-[[lean_exe]]
-name = "testExchange"
-root = "Tests.Exchange"
 
 [[lean_lib]]
 name = "CoreReview"
@@ -283,10 +195,6 @@ roots = [
 name = "YutaLang"
 roots = ["YutaLang.Parser", "YutaLang.Source", "YutaLang.Display", "YutaLang.Execute", "YutaLang.Lower", "YutaLang.Resolve", "YutaLang.Open", "YutaLang.Rows", "YutaLang.Certified", "YutaLang.Thread", "YutaLang.Equation", "YutaLang.InductionTerm", "YutaLang.Induction", "YutaLang.Derivation", "YutaLang.Laws", "YutaLang.Obligations", "YutaLang.Replay", "YutaLang.Symbolic", "YutaLang.LocalProof", "YutaLang.Relation", "YutaLang.Goals", "YutaLang.Draft", "YutaLang.Compare", "YutaLang.Exchange", "YutaLang.ModelInput", "YutaLang.Model"]
 
-[[lean_exe]]
-name = "yuta4"
-root = "YutaLang.Main"
-
 [[lean_lib]]
 name = "YutaLangTests"
 roots = ["Tests.Language", "Tests.Open", "Tests.Rows", "Tests.Symbolic"]
@@ -309,11 +217,7 @@ roots = ["Tests.Run", "Tests.Case", "Tests.Join", "Tests.Meaning", "Tests.Inline
 
 [[lean_lib]]
 name = "YutaGen"
-roots = ["YutaGen.Search", "YutaGen.Accounting", "YutaGen.Generate", "YutaGen.Probe", "YutaGen.Recover", "YutaGen.Relation", "YutaGen.Guided", "YutaGen.Realize", "YutaGen.Discover", "YutaGen.Prove", "YutaGen.Backward"]
-
-[[lean_exe]]
-name = "yuta7"
-root = "YutaGen.Main"
+roots = ["YutaGen.Relation", "YutaGen.Realize", "YutaGen.Discover", "YutaGen.Prove", "YutaGen.Backward"]
 
 [[lean_exe]]
 name = "yuta8"
