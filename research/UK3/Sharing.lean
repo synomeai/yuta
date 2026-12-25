@@ -32,7 +32,7 @@ theorem globCons {φ : String → String} {ds : Delta.Table} {x : Expr} {key} (h
   · exact h k
 
 theorem Placed.closed {d e : Env} {abs es θ} (w : Placed d e abs es θ) : θ.Closed := by
-  obtain ⟨_,f⟩ := w.filled
+  obtain ⟨_,f,_⟩ := w.filled
   exact f.morphism.closed
 
 theorem weaveOneData {r : Reading} {s s' : Weaving} {a : Entry} (ok : weaveOne r s a = .ok s') :
@@ -40,6 +40,16 @@ theorem weaveOneData {r : Reading} {s s' : Weaving} {a : Entry} (ok : weaveOne r
   have := weaveOneBase ok
   simp only [Env.mk.injEq] at this
   exact this.2.2
+
+theorem weaveAllData {r : Reading} : ∀ {rest : List Entry} {s s' : Weaving},
+    weaveAll r rest s = .ok s' → s'.env.data = s.env.data
+  | [],_,_,ok => by cases ok; rfl
+  | a::rest,s,s',ok => by
+    rw [weaveAll] at ok
+    split at ok
+    · rename_i one
+      exact (weaveAllData ok).trans (weaveOneData one)
+    · contradiction
 
 theorem weaveOneShares {r : Reading} {s s' : Weaving} {a : Entry} (cl : (place r.fam s.images).Closed)
     (tab : (place id s.table).Closed) (keep : ∀ k, d.contains k = true → s.env.data.contains (r.fam k) = true)
@@ -104,20 +114,27 @@ theorem weaveAllShares {d : Env} {r : Reading} : ∀ {rest : List Entry} {s s' :
       exact weaveAllShares g' h w' (weaveOneData one ▸ keep) (fun b m => all b (List.mem_cons_of_mem _ m)) l im ok
     · contradiction
 
-/-- After linking, every binder that may be copied still has a type that may be
-shared: in the declarations, and in the unfolded terms that run. -/
-theorem weaveShares {d : Env} {r : Reading} {s s' : Weaving} (g : Good r.free s)
+theorem weaveMarks {d : Env} {r : Reading} {s s' : Weaving} (g : Good r.free s)
     (base : ({d with globals := []} : Env).audit true = .ok ()) (h : Trusted r.free d d.globals)
-    (all : ∀ a ∈ d.globals, Declared d.data a) (l : Lawful s) (ok : weave r d s = .ok s') : Lawful s' := by
+    (all : ∀ a ∈ d.globals, Declared d.data a) (l : Lawful s) (ok : weave r d s = .ok s') :
+    Lawful s' ∧ Pictured r s' ∧ ∀ k, d.data.contains k = true → s'.env.data.contains (r.fam k) = true := by
   unfold weave at ok
   split at ok
   · rename_i fam
     have h : Trusted r.free d (d.globals.reverse.reverse++[]) := by simpa using h
     have keep := List.all_eq_true.mp (Bool.and_eq_true _ _ |>.mp fam).1
-    exact (weaveAllShares (es := []) (s := {s with images := []}) ⟨g.closed,g.base,g.trusted,g.table⟩ h
-      (.nil (familiesSound base fam)) (fun k m => keep k (by simpa using m)) (by simpa using all)
-      ⟨l.globals,l.table⟩ (fun _ => .global) ok).1
+    have keep : ∀ k, d.data.contains k = true → s.env.data.contains (r.fam k) = true := fun k m => keep k (by simpa using m)
+    obtain ⟨x,y⟩ := weaveAllShares (es := []) (s := {s with images := []}) ⟨g.closed,g.base,g.trusted,g.table⟩ h
+      (.nil (familiesSound base fam)) keep (by simpa using all) ⟨l.globals,l.table⟩ (fun _ => .global) ok
+    exact ⟨x,y,weaveAllData ok ▸ keep⟩
   · contradiction
+
+/-- After linking, every binder that may be copied still has a type that may be
+shared: in the declarations, and in the unfolded terms that run. -/
+theorem weaveShares {d : Env} {r : Reading} {s s' : Weaving} (g : Good r.free s)
+    (base : ({d with globals := []} : Env).audit true = .ok ()) (h : Trusted r.free d d.globals)
+    (all : ∀ a ∈ d.globals, Declared d.data a) (l : Lawful s) (ok : weave r d s = .ok s') : Lawful s' :=
+  (weaveMarks g base h all l ok).1
 
 /-! The check of one part, and what linking adds by itself -/
 

@@ -146,7 +146,7 @@ theorem onGrow (cl : θ.Closed) {key m fs bits s t} (h : grow key m s fs bits = 
           rw [List.map_cons,field,grow]
           have e := onArg cl s ⟨mode,.fam key ix⟩
           simp only [binder,act] at e
-          simp only [Binder.descend,List.map_cons,List.map_nil,Binder.index] at z ⊢
+          simp only [Binder.descend,List.map_cons,List.map_nil] at z ⊢
           simp only [binder,onIH cl] at z
           rw [← e]
           exact z

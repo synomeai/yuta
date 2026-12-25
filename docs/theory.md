@@ -36,7 +36,7 @@ K2、K7、K10 は旧核より前の試作である。その結果は [K2](k2.md)
 | 4 | 簡約が3つの判断を保つ | 3、`confluence` | `multiType`、`Usage.multiFrom`、`Evident.reduce` |
 | 5 | 論理関係。強正規化、標準形、無矛盾性 | 3、4 | `strongNormalization`、`canonicity`、`consistency` |
 | 6 | 判定可能性。最小の使用量と、受理の必要十分条件 | 4、5 | `exactConversion`、`chargeLeast`、`accepts_iff`、`account_iff` |
-| 7 | 受理が保たれること | 3、4、6 | `readmission`、`RequestOK.fill`、`production` |
+| 7 | 受理が保たれること | 3、4、6、8 | `readmission`、`RequestOK.fill`、`linkedRequest`、`production` |
 | 8 | 接続と穴埋め。段3の `θ` の例 | 3 | `weaveSound`、`weaveShares`、`Filled.preserves` |
 | 9 | 実行と核の計算の一致 | 4、5 | `UK4.Agreement.settles`、`Surface.Machine.agrees` |
 | 10 | 部品の交換。状態機械の模型の上の理論で、段1〜9とはまだつながっていない | なし | `Sim.compose`、`exchange`、`linearClients`、`copyingClients` |
@@ -166,6 +166,8 @@ UK-H17 で以前の推論512段、型の比較96段の制限が緩和された�
 | シグネチャの射(代入、穴埋め、定義の展開、部品の接続)は型と使用量を保つ | `UK3.Morphism.typed`、`UK3.Filled.preserves` | 仮定付き。[射の条件](uk-substitution.md#射であるための条件) |
 | 部品の検査と接続の条件が通れば、つないだ環境の全部の定義に型が付き、使用量の条件も成り立つ | `UK3.surveySound`、`UK3.weaveSound` | 証明済み |
 | つないだ環境でも、何回でも使える束縛は全部、共有の根拠を持つ | `UK3.weaveShares` | 証明済み |
+| つないだ環境は、再監査なしで `Built` である | `M1.Total.linkedBuilt` | 証明済み。使用回数を数えない法則を含まない環境 |
+| 部品の側で、穴を残して受理された要求は、つないだ後も受理される | `M1.Total.linkedRequest` | 仮定付き。未知の型を elim しない、大域の使用量が予算に収まる |
 | 穴を1つ埋めるときは、中身を穴の型に対して検査するだけでよい | `UK3.fillOneSound` | 証明済み |
 | 共通の未完成シグネチャで別々に検査した中身は、どの順に合わせても同じ項になり、型と使用量を保つ | `UK3.anyOrder`、`UK3.Merged.accepted` | 仮定付き。循環しないこと、未知の型を elim しないこと、環境の `Signature`。[穴を埋める順序](uk-hole-order.md) |
 | 部品の操作が1つの置換で表せることと、後からの結合と順序を入れ替えられることは同値 | `M1.Wiring.characterize` | 証明済み |
@@ -275,13 +277,12 @@ UK-H17 で以前の推論512段、型の比較96段の制限が緩和された�
 
 前の定理の結論が、次の定理の前提に届いていない箇所である。小さい順ではなく、依存の順に並べる。
 
-1. **接続した環境の `Built`。** `weaveSound` は型と使用量を、`weaveShares` は共有の印を与えるが、`Built` は結論にない。各定義に `RequestOK.fill` を使い、宣言の列に沿った帰納法で導く。届けば、接続した部品にも段5〜7の全部が使える。
-2. **`Surface.Machine` の全域性。** `Surface.Machine.agrees` は、機械と `UK2.compute` の両方が結果を示したときの一致だけを言う。検査に通った項で機械が必ず結果を返すことは、UK4 の機械(`UK4.Agreement.complete`)にしかなく、`yuta --run` はその機械を使わない。必要な補題は、機械の値と項の間の論理関係 `v ∼ t : a` と、その基本定理である。
-3. **上限を大きくしたときの本番の完全性。** `accepts d q t = true → ∃ n, 上限 n の本番の検査が通る`。型の比較の側は `UK3.Compute.ends` で足りる。残るのは、推論の上限についての単調性と、項の深さによる上界である。
-4. **隠した型のパラメトリシティ。** 段10の交換は状態機械の利用側についての定理で、yuta の項である利用側には届かない。段5の解釈 `Interp : Expr → (Expr → Prop) → Prop` を2項関係 `Expr → Expr → Prop` に替え、隠した族 `S` に任意の関係 `R` を割り当てる。要る補題は、2項の `Candidate`、解釈の一意性と `Join` での不変性、基本定理 `d;g ⊢ t : a ⟹ (t[σ₁], t[σ₂]) ∈ ⟦a⟧`、公開の族では `R` が等しさになること、`Sim` の関係を `R` に選べることの5つ。
-5. **`.yuta` から UK2 への変換。** 変換の仕様になる関係 `Elab Γ e t a` と、元の構文の評価 `e ⇓ v` がまだ定義されていない。定義の後に、照合が通れば `Elab` が成り立つこと、`Elab` の結果が `Join` を除いて一意であること、`e ⇓ v` と `t` の簡約が対応することを示す。最後に2とつなぐと、ソースから実行結果までが1つの定理になる。
+1. **`Surface.Machine` の全域性。** `Surface.Machine.agrees` は、機械と `UK2.compute` の両方が結果を示したときの一致だけを言う。検査に通った項で機械が必ず結果を返すことは、UK4 の機械(`UK4.Agreement.complete`)にしかなく、`yuta --run` はその機械を使わない。必要な補題は、機械の値と項の間の論理関係 `v ∼ t : a` と、その基本定理である。
+2. **上限を大きくしたときの本番の完全性。** `accepts d q t = true → ∃ n, 上限 n の本番の検査が通る`。型の比較の側は `UK3.Compute.ends` で足りる。残るのは、推論の上限についての単調性と、項の深さによる上界である。
+3. **隠した型のパラメトリシティ。** 段10の交換は状態機械の利用側についての定理で、yuta の項である利用側には届かない。段5の解釈 `Interp : Expr → (Expr → Prop) → Prop` を2項関係 `Expr → Expr → Prop` に替え、隠した族 `S` に任意の関係 `R` を割り当てる。要る補題は、2項の `Candidate`、解釈の一意性と `Join` での不変性、基本定理 `d;g ⊢ t : a ⟹ (t[σ₁], t[σ₂]) ∈ ⟦a⟧`、公開の族では `R` が等しさになること、`Sim` の関係を `R` に選べることの5つ。
+4. **`.yuta` から UK2 への変換。** 変換の仕様になる関係 `Elab Γ e t a` と、元の構文の評価 `e ⇓ v` がまだ定義されていない。定義の後に、照合が通れば `Elab` が成り立つこと、`Elab` の結果が `Join` を除いて一意であること、`e ⇓ v` と `t` の簡約が対応することを示す。最後に1とつなぐと、ソースから実行結果までが1つの定理になる。
 
-未解決の宣言(`.external`)を含む環境は、段6と7の対象外である。扱い方は宣言 Σ の形([UK-H27](hypotheses.md))で変わる。
+未解決の宣言(`.external`)を含む環境は、段6と7の対象外である。扱い方は宣言 Σ の形([UK-H27](hypotheses.md))で変わる。使用回数を数えない法則を含む環境も、`Built` が全部の定義の使用量を数えるので、段6と7の対象外である。
 
 ## ビルドの対象
 
