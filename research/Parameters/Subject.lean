@@ -404,10 +404,16 @@ theorem localDrop {key : String} {fs : List Field} {n k : Nat} (h : LocalFields 
     | nil => simp at le
     | cons f fs => have := ih h.2 (by simpa using le); rwa [show k+1+n = k+(n+1) by omega] at this
 
-theorem armType (sig : Tidy d) {key p m bs f ps j xs ty ix arm bits} (E : Elimination d g key p m bs f ps)
+/-- A constructor meets its branch: the branch takes the parameters again and
+then what `inputs` hands over. -/
+theorem armParts (sig : Tidy d) {key p m bs f ps j xs ty ix arm bits} (E : Elimination d g key p m bs f ps)
     (subj : Types d g (.intro key j xs) ty) (v : Join ty (.fam key ix)) (h : ix.take f.params = ps)
     (a : bs[j]? = some arm) (r : p[j]? = some bits) :
-    Types d g (apps arm (inputs key p m bs xs bits)) (apps m (ix ++ [.intro key j xs])) := by
+    ∃ row s, f.shape.rows[j]? = some row ∧ branchScope f.params key ps row bits m = .ok s ∧
+      Types d g arm (given .once [] (f.shape.indices.take f.params) ps (s.expected key j row m)) ∧
+      f.params ≤ xs.length ∧ xs.length = row.fields.length ∧ Meet (row.result.map (UK2.subst xs.reverse)) ix ∧ Meet (xs.take f.params) ps ∧
+      Insts d g [] ((f.shape.indices.take f.params).map Binder.index) (xs.take f.params) ∧
+      Prefix d g s ((xs.drop f.params).reverse ++ ps.reverse) (inputs key p m bs (xs.drop f.params) (bits.drop f.params)).reverse := by
   obtain ⟨_,row,found,tag,args,lands⟩ := subj.form
   rw [E.found] at found; cases found
   have lands := lands.trans v
@@ -432,15 +438,25 @@ theorem armType (sig : Tidy d) {key p m bs f ps j xs ty ix arm bits} (E : Elimin
   have names : (row.fields.take f.params).map (Field.binding key) = (f.shape.indices.take f.params).map Binder.index := by
     rw [kept.fields,List.map_map]; rfl
   rw [names] at front
-  have fn := applyGiven body front .nil near.symm
   rw [List.append_nil] at back
   have back := back.move near.reverse
   have pre : Prefix d g {originals := ps.reverse} ([] ++ ps.reverse) [] :=
     ⟨rfl,by simp only [runEmpty,List.map_id,List.nil_append],.nil⟩
   have loc := localDrop (n := f.params) (fieldsLocal tele) le
   have reach := argumentsGrow E (own := []) grow (by simpa [E.size] using loc) kept.children back pre
+  refine ⟨row,s,tag,scope,body,by omega,by omega,(Meet.of lands).2,near,front,?_⟩
+  simpa using reach
+
+theorem armType (sig : Tidy d) {key p m bs f ps j xs ty ix arm bits} (E : Elimination d g key p m bs f ps)
+    (subj : Types d g (.intro key j xs) ty) (v : Join ty (.fam key ix)) (h : ix.take f.params = ps)
+    (a : bs[j]? = some arm) (r : p[j]? = some bits) :
+    Types d g (apps arm (inputs key p m bs xs bits)) (apps m (ix ++ [.intro key j xs])) := by
+  obtain ⟨row,s,tag,scope,body,le,size,lands,near,front,reach⟩ := armParts sig E subj v h a r
+  obtain ⟨_,closed,_⟩ := sig.neat E.found (List.mem_of_getElem? tag)
+  obtain ⟨b1,_,_⟩ := scopeOK scope
+  have fn := applyGiven body front .nil near.symm
   have ar := reach.typed
-  rw [List.append_nil,List.reverse_reverse] at ar
+  rw [List.reverse_reverse] at ar
   have typed := applyList ar (s.goal key j row m) (f := apps arm (xs.take f.params)) (by
     rw [runEmpty,id_eq]
     simpa [arrows,Branch.expected,List.foldr_reverse] using fn)
@@ -451,7 +467,7 @@ theorem armType (sig : Tidy d) {key p m bs f ps j xs ty ix arm bits} (E : Elimin
     have := near.append (.refl (xs.drop f.params))
     rwa [List.take_append_drop] at this
   refine typed.cast (Meet.apps ?_ m).symm
-  exact (((Meet.of lands).2.symm.trans (near'.reverse.insts row.result)).append (.cons (near'.map (Expr.intro key j) fun p => .intro p) .nil))
+  exact ((lands.symm.trans (near'.reverse.insts row.result)).append (.cons (near'.map (Expr.intro key j) fun p => .intro p) .nil))
 end
 
 /-! ## The type of a branch follows the motive and the parameters -/
