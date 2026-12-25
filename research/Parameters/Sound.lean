@@ -40,22 +40,36 @@ theorem familyFound {k f} (h : family d k = .ok f) : d.find k = some f := by
   · cases h; assumption
   · contradiction
 
-theorem wrapping {k t as b} (h : unwrap k t = .ok (as,b)) {g} (w : ∀ a ∈ as, ∃ l, Types d g a (.univ l)) : Wraps d g k t b := by
-  induction k generalizing t as with
-  | zero => rw [unwrap] at h; cases h; exact .bare
-  | succ k ih =>
-    cases t with
-    | lam c m a t =>
-      rw [unwrap] at h
+theorem wrapping {d : Sig} {n : Nat} (ih : Sound d n) {g Ps ps seen t as b} (h : unwrap Ps.length t = .ok (as,b))
+    (w : binders (fun a => do sortLevel (← infer d n false g a).ty) seen Ps ps as = .ok ()) : Wraps d g seen Ps ps t b := by
+  induction Ps generalizing seen ps t as with
+  | nil =>
+    rw [List.length_nil,unwrap] at h
+    cases h
+    cases ps with
+    | nil => exact .bare
+    | cons => simp [binders,throw] at w
+  | cons P Ps rec =>
+    rw [List.length_cons] at h
+    unfold unwrap at h
+    split at h
+    · contradiction
+    · rename_i a t e
+      cases e
       by_cases e : (lift 1 (UK2.subst [.univ 0] t) == t) = true
       · simp only [e,ite_true,bindOK,pureOK] at h
         obtain ⟨⟨as',b'⟩,r,e'⟩ := h
         cases e'
-        obtain ⟨l,ty⟩ := w a (List.mem_cons_self ..)
-        rw [← eq_of_beq e]
-        exact .under ty (ih r fun a m => w a (List.mem_cons_of_mem _ m))
+        cases ps with
+        | nil => simp [binders,throw] at w
+        | cons p ps =>
+          simp only [binders,discardOK,bindOK] at w
+          obtain ⟨_,⟨l,p,i,e₁⟩,_,s,w⟩ := w
+          obtain ⟨_,x,y⟩ := common s
+          rw [← eq_of_beq e]
+          exact .under (.conv (ih i) (level e₁)) ((computed x).trans (computed y).symm) (rec r w)
       · simp [e,bindOK,throw,throwThe,MonadExceptOf.throw] at h
-    | _ => simp [unwrap] at h
+    · contradiction
 
 theorem needed {α β} {c : Prop} [Decidable c] {x : E α} {y : β → E α} {e a}
     (h : (if c then x else (throw e : E β) >>= y) = .ok a) : c ∧ x = .ok a := by
@@ -79,23 +93,19 @@ theorem each {α} {f : α → E Unit} {xs : List α} (h : xs.forM f = .ok ()) : 
     | head => exact a
     | tail _ m => exact ih b y m
 
-theorem bared (ih : Sound d n) {g k t b}
-    (h : bare (fun a => do sortLevel (← infer d n false g a).ty) k t = .ok b) : Wraps d g k t b := by
+theorem bared (ih : Sound d n) {g Ps ps t b}
+    (h : bare (fun a => do sortLevel (← infer d n false g a).ty) Ps ps t = .ok b) : Wraps d g [] Ps ps t b := by
   simp only [bare,bindOK,pureOK] at h
   obtain ⟨⟨as,b'⟩,r,_,all,rfl⟩ := h
-  refine wrapping r fun a m => ?_
-  have := each all a m
-  simp only [discardOK,bindOK] at this
-  obtain ⟨l,p,i,e⟩ := this
-  exact ⟨l,.conv (ih i) (level e)⟩
+  exact wrapping ih r all
 
-theorem branches (ih : Sound d n) {live g k key ps m plans} {cs : Cases}
+theorem branches (ih : Sound d n) {live g k Ps key ps m plans} {cs : Cases}
     (ok : (cs.mapM fun x => do
       let s ← branchScope k key ps x.1.1 x.2.1 m
-      let b ← bare (fun a => do sortLevel (← infer d n false g a).ty) k x.2.2
+      let b ← bare (fun a => do sortLevel (← infer d n false g a).ty) Ps ps x.2.2
       let q ← infer d n live g b
       same q.ty (s.expected key x.1.2 x.1.1 m)
-      pure (s.recursive,q)) = .ok plans) : Arms d g k key ps m cs := by
+      pure (s.recursive,q)) = .ok plans) : Arms d g k Ps key ps m cs := by
   induction cs generalizing plans with
   | nil => exact .empty
   | cons x xs rec =>

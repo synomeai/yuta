@@ -76,8 +76,8 @@ theorem fundamental {d g t a} (ad : Adequate d T) (j : Types d g t a) :
   induction j using Types.rec
     (motive_2 := fun g seen bs xs _ => ∀ s, Valid T H s g →
       Args (Means T H) (seen.map (run s)) (tel (raises s seen.length) bs) (xs.map (run s)))
-    (motive_3 := fun g n t b _ => ∀ s, Valid T H s g → Wrapped n (run s t) (run s b))
-    (motive_4 := fun g n key ps m cs _ => ps.length = n → (∀ z ∈ cs, scopedTel 0 (z.1.1.fields.map (Field.binding key)) = true ∧
+    (motive_3 := fun g _ Ps _ t b _ => ∀ s, Valid T H s g → Wrapped Ps.length (run s t) (run s b))
+    (motive_4 := fun g n Ps key ps m cs _ => ps.length = n → Ps.length = n → (∀ z ∈ cs, scopedTel 0 (z.1.1.fields.map (Field.binding key)) = true ∧
         rowClosed z.1.1 = true ∧ n ≤ z.1.1.fields.length) → ∀ s, Valid T H s g →
       ∀ z ∈ cs, ∃ sc P b₀, branchScope n key (ps.map (run s)) z.1.1 z.2.1 (run s m) = .ok sc ∧
         Means T H (sc.expected key z.1.2 z.1.1 (run s m)) P ∧ P b₀ ∧ Wrapped n (run s z.2.2) b₀) with
@@ -317,7 +317,9 @@ theorem fundamental {d g t a} (ad : Adequate d T) (j : Types d g t a) :
     have ne : key ≠ self := (ad.fams _ _ found).2.1
     obtain ⟨f',I,ys,tf',tame,sub,near,⟨ps,F,fine⟩,rfl⟩ := px'.ofFam ne
     cases tf.symm.trans tf'
+    have lps : (f.shape.indices.take f.params).length = f.params := by simp [le]
     have wm := wr s v
+    rw [lps] at wm
     obtain ⟨Pm,tm,hm⟩ := l s v
     have fixed := motiveFixed sc le s lv
     rw [runSub,List.length_reverse,len,fixed,List.map_reverse,List.map_take] at tm
@@ -327,7 +329,7 @@ theorem fundamental {d g t a} (ad : Adequate d T) (j : Types d g t a) :
       motiveAt good tf ne tame sub F at_.symm wm le tm hm (ix := ix) (x := x) a b
     have sc' := sc
     simp only [familyScoped,Bool.and_eq_true,List.all_eq_true] at sc'
-    have cs := z len (fun z hz => by
+    have cs := z len lps (fun z hz => by
       have hr := List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp (List.of_mem_zip hz).1)
       exact ⟨(sc'.2 _ hr).2,(sc'.2 _ hr).1,(uniformRow un hr).length le⟩) s v
     have pick : ∀ j row b bits, f.shape.rows[j]? = some row → bs[j]? = some b → p[j]? = some bits →
@@ -367,7 +369,7 @@ theorem fundamental {d g t a} (ad : Adequate d T) (j : Types d g t a) :
     rw [runSub] at p
     exact .cons p m (k s v)
   | bare => exact .bare
-  | under _ _ i k =>
+  | under _ _ _ i k =>
     rename_i s v
     obtain ⟨P,p,m⟩ := i s v
     rw [runUniv] at p
@@ -376,14 +378,14 @@ theorem fundamental {d g t a} (ad : Adequate d T) (j : Types d g t a) :
     exact .under (levelIff.mp m).1 (k s v)
   | empty => rename_i h; cases h
   | branch scope _ _ _ w i k =>
-    rename_i len loc s v z h
+    rename_i len lps loc s v z h
     cases h with
     | head =>
       obtain ⟨a,b,c⟩ := loc _ (List.mem_cons_self ..)
       obtain ⟨sc,ok,eq⟩ := scopeRun a b len c scope s _
       obtain ⟨P,p,m⟩ := i s v
       rw [eq] at p
-      exact ⟨sc,P,_,ok,p,m,w s v⟩
-    | tail _ h => exact k len (fun x hx => loc x (List.mem_cons_of_mem _ hx)) s v z h
+      exact ⟨sc,P,_,ok,p,m,lps ▸ w s v⟩
+    | tail _ h => exact k len lps (fun x hx => loc x (List.mem_cons_of_mem _ hx)) s v z h
 end
 end Param

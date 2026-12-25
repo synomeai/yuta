@@ -72,14 +72,6 @@ theorem Wrapped.unwrap {n t b} (w : Wrapped n t b) : ∀ xs, xs.length = n → �
       rw [dropOne] at one
       exact (one.map (fun z => apps z (xs ++ ys)) fun p => p.spine (.same _)).trans (ih xs (by simpa using l) ys)
 
-theorem Wraps.run {d g n t b} (w : Wraps d g n t b) (s : Sub)
-    (h : ∀ a l, Types d g a (.univ l) → SN (run s a)) : Wrapped n (run s t) (run s b) := by
-  induction n generalizing t with
-  | zero => cases w; exact .bare
-  | succ n ih =>
-    cases w with
-    | under a w => rw [runLam,show UK3.run (up s) (lift 1 _) = _ from runLift s 1 _]; exact .under (h _ _ a) (ih w)
-
 /-! ## Telescopes -/
 
 section

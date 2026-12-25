@@ -23,21 +23,24 @@ inductive Types (d : Sig) : Ctx → Expr → Expr → Prop where
   /-- The parameters `ps` are read from the type of the subject. -/
   | elim : d.find key = some f → routes.length = f.shape.rows.length → bs.length = f.shape.rows.length →
       Types d g x ty → Join ty (.fam key ix) → (ix.take f.params).length = f.params →
-      Wraps d g f.params m m₀ → Types d g m₀ (UK2.subst (ix.take f.params).reverse (motiveTy key f l)) →
-      Arms d g f.params key (ix.take f.params) m (f.shape.rows.zipIdx.zip (routes.zip bs)) →
+      Wraps d g [] (f.shape.indices.take f.params) (ix.take f.params) m m₀ → Types d g m₀ (UK2.subst (ix.take f.params).reverse (motiveTy key f l)) →
+      Arms d g f.params (f.shape.indices.take f.params) key (ix.take f.params) m (f.shape.rows.zipIdx.zip (routes.zip bs)) →
       Types d g (.elim key routes m bs x) (apps m (ix ++ [x]))
   | conv : Types d g t a → Join a b → Types d g t b
 inductive Insts (d : Sig) : Ctx → List Expr → Ctx → List Expr → Prop where
   | nil : Insts d g seen [] []
   | cons : Types d g x (UK2.subst seen b.ty) → Insts d g (x::seen) bs xs → Insts d g seen (b::bs) (x::xs)
-/-- `Wraps n t b`: `t` is `b` under `n` binders that it does not use. -/
-inductive Wraps (d : Sig) : Ctx → Nat → Expr → Expr → Prop where
-  | bare : Wraps d g 0 t t
-  | under : Types d g a (.univ l) → Wraps d g n t b → Wraps d g (n+1) (.lam k c a (lift 1 t)) b
-inductive Arms (d : Sig) : Ctx → Nat → String → List Expr → Expr → Cases → Prop where
-  | empty : Arms d g n key ps m []
-  | branch : branchScope n key ps row bits m = .ok s → Wraps d g n arm b → Types d g b (s.expected key j row m) →
-      Arms d g n key ps m rest → Arms d g n key ps m (((row,j),bits,arm)::rest)
+/-- `t` is `b` under one erased binder for each parameter `ps` of type `Ps`,
+none of them used. The binder has the type of the parameter, so `t` may be
+applied to the parameters. -/
+inductive Wraps (d : Sig) : Ctx → List Expr → List Expr → List Expr → Expr → Expr → Prop where
+  | bare : Wraps d g seen [] [] t t
+  | under : Types d g a (.univ l) → Join a (UK2.subst seen P) → Wraps d g (p::seen) Ps ps t b →
+      Wraps d g seen (P::Ps) (p::ps) (.lam k .index a (lift 1 t)) b
+inductive Arms (d : Sig) : Ctx → Nat → List Expr → String → List Expr → Expr → Cases → Prop where
+  | empty : Arms d g n Ps key ps m []
+  | branch : branchScope n key ps row bits m = .ok s → Wraps d g [] Ps ps arm b → Types d g b (s.expected key j row m) →
+      Arms d g n Ps key ps m rest → Arms d g n Ps key ps m (((row,j),bits,arm)::rest)
 end
 
 inductive Formed (d : Sig) : Ctx → Prop where

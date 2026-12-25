@@ -94,21 +94,30 @@ def motiveTy (key : String) (f : Decl) (l : Nat) : Expr :=
   let xs := (List.range f.shape.indices.length).reverse.map Expr.var
   (f.shape.indices.drop f.params).foldr (Expr.pi .many .index) (.pi .many .index (.fam key xs) (.univ l))
 
-/-- Motives and branches begin with one binder for each parameter and never
-use it: `n` binders off, with their types. -/
+/-- Motives and branches begin with one erased binder for each parameter and
+never use it: `n` binders off, with their types. -/
 def unwrap : Nat → Expr → E (List Expr × Expr)
   | 0,t => .ok ([],t)
-  | n+1,.lam _ _ a t => do
+  | n+1,.lam _ .index a t => do
     let t' := subst [.univ 0] t
     unless lift 1 t' == t do throw "a parameter is used through its binder"
     let (as,b) ← unwrap n t'
     return (a::as,b)
   | _,_ => .error "expected a binder for each parameter"
 
-/-- What stands under those binders, once their types are types. -/
-def bare (sortOf : Expr → E Nat) (n : Nat) (t : Expr) : E Expr := do
-  let (as,b) ← unwrap n t
-  as.forM fun a => discard <| sortOf a
+/-- Those binders have the types `Ps` of the parameters `ps`. -/
+def binders (sortOf : Expr → E Nat) : (seen Ps ps as : List Expr) → E Unit
+  | _,[],[],[] => return
+  | seen,P::Ps,p::ps,a::as => do
+    discard <| sortOf a
+    same a (subst seen P)
+    binders sortOf (p::seen) Ps ps as
+  | _,_,_,_ => throw "arity"
+
+/-- What stands under those binders. -/
+def bare (sortOf : Expr → E Nat) (Ps ps : List Expr) (t : Expr) : E Expr := do
+  let (as,b) ← unwrap Ps.length t
+  binders sortOf [] Ps ps as
   return b
 
 def infer (d : Sig) : Nat → Bool → Ctx → Expr → E Info
@@ -176,7 +185,7 @@ def infer (d : Sig) : Nat → Bool → Ctx → Expr → E Info
       unless k == id do throw "wrong subject"
       let ps := ix.take f.params
       unless ps.length == f.params do throw "arity"
-      let bare := bare (sortOf g) f.params
+      let bare := bare (sortOf g) (f.shape.indices.take f.params) ps
       let land ← compute (← go false g (← bare m)).ty
       same land (subst ps.reverse (motiveTy id f (motiveLevel land)))
       let plans ← ((f.shape.rows.zipIdx).zip (routes.zip bs)).mapM fun ((row,j),(bits,b)) => do
