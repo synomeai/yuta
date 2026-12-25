@@ -1,213 +1,60 @@
 import research.M1.Scopes
 import research.M1.AuditSound
-import research.M1.Admission
+import research.M1.Infer
 namespace M1.Total
 open UK2 UK3
-open YutaUsage (Fits Mode)
-
--- The data field is executable. Its contract relates each output to the rule.
-structure Real {α : Type} (r : Rule α) where
-  run : Option α
-  iff_run : ∀ x, run = some x ↔ r x
-
-namespace Real
-variable {α β : Type} {p : Rule α} {q : α → Rule β}
-
-def done (x : α) : Real (yields x) := ⟨some x,by simp [yields]⟩
-def lookup (x : Option α) : Real (found x) := ⟨x,fun _ => Iff.rfl⟩
-def fail : Real (reject (α := α)) := ⟨none,by simp [reject]⟩
-def impossible (h : ∀ x, ¬ p x) : Real p := ⟨none,by simp [h]⟩
-
-def seq (a : Real p) (b : ∀ x, Real (q x)) : Real (thenR p q) :=
-  ⟨a.run.bind fun x => (b x).run,by
-    intro y
-    simp only [Option.bind_eq_some_iff,iff_run,thenR]⟩
-
-def guardR {c : Prop} (test : Decidable c) (b : Unit → Real p) : Real (require c p) := by
-  cases test with
-  | isTrue h => exact ⟨(b ()).run,by simp [require,h,iff_run]⟩
-  | isFalse h => exact impossible fun _ v => h v.1
-
-def satisfies {test : α → Prop} (a : Real p) (dec : ∀ x, Decidable (test x)) :
-    Decidable (∃ x, p x ∧ test x) := by
-  cases e : a.run with
-  | none => exact .isFalse fun ⟨_,h,_⟩ => by rw [(a.iff_run _).mpr h] at e; contradiction
-  | some u =>
-    cases dec u with
-    | isTrue h => exact .isTrue ⟨u,(a.iff_run _).mp e,h⟩
-    | isFalse h =>
-      apply isFalse
-      rintro ⟨v,j,b⟩
-      cases Option.some.inj (e.symm.trans ((a.iff_run _).mpr j))
-      exact h b
-
-def existsR (a : Real p) : Decidable (∃ x, p x) := by
-  cases e : a.run with
-  | some x => exact .isTrue ⟨x,(a.iff_run x).mp e⟩
-  | none => exact .isFalse fun ⟨x,h⟩ => by rw [(a.iff_run x).mpr h] at e; contradiction
-
-def piR {p' : Rule Expr} (a : Real p') {f : Mode → Rule Uses} (b : ∀ x, Real (f x)) :
-    Real (viaPi p' f) := by
-  unfold viaPi
-  refine seq a ?_
-  intro x
-  cases x <;> first | exact fail | exact b _
-
-def pairR {p' : Rule Expr} (a : Real p') {f : Mode → Mode → Expr → Expr → Rule Uses}
-    (b : ∀ x y s t, Real (f x y s t)) : Real (viaPair p' f) := by
-  unfold viaPair
-  refine seq a ?_
-  intro x
-  cases x <;> first | exact fail | exact b _ _ _ _
-
-end Real
 open Real
-variable {d : Env}
+variable {d : Env} {g : Ctx}
 
-def normalR (ok : Ready d) (g : Ctx) (a : Expr) : Real (Normal d g a) := by
-  have sc := ok.schema
-  cases contextOK ok.toBasis sc g with
-  | isFalse h => exact impossible fun _ v => h v.1
-  | isTrue w =>
-    cases asSort ok.toBasis w (infer ok.toBasis sc w a) with
-    | no bad => exact impossible fun _ v => bad v.2.1
-    | yes l j =>
-      have sn := rawSN ok.toBasis w j
-      obtain ⟨r,n⟩ := reaches sn
-      refine ⟨some (nf a sn),fun y => ?_⟩
-      rw [Option.some.injEq]
-      exact ⟨fun e => e ▸ (show Normal d g a (nf a sn) from ⟨w,⟨l,j⟩,r,stableOfSettled n⟩),
-        fun h => stableUnique (r.join.symm.trans h.2.2.1.join) (stableOfSettled n) h.2.2.2⟩
+-- Only evaluate the continuation after proving its prerequisites.
+def both {P Q : Prop} (p : Decidable P) (q : P → Decidable Q) : Decidable (P ∧ Q) := by
+  cases p with
+  | isFalse bad => exact .isFalse fun h => bad h.1
+  | isTrue h =>
+    cases q h with
+    | isFalse bad => exact .isFalse fun a => bad a.2
+    | isTrue b => exact .isTrue ⟨h,b⟩
 
-def headR (ok : Ready d) (g : Ctx) (t : Expr) : Real (Head d g t) := by
-  have sc := ok.schema
-  cases contextOK ok.toBasis sc g with
-  | isFalse h => exact impossible fun _ v => h v.1
-  | isTrue w =>
-    cases infer ok.toBasis sc w t with
-    | no bad => exact impossible fun _ v => bad ⟨_,v.2.1⟩
-    | yes a j u =>
-      have sn := typeSN ok.toBasis w u
-      obtain ⟨r,n⟩ := reaches sn
-      have typed := j.conv (.joined r.join)
-      refine ⟨some (nf a sn),fun y => ?_⟩
-      rw [Option.some.injEq]
-      exact ⟨fun e => e ▸ (show Head d g t (nf a sn) from ⟨w,typed,stableOfSettled n⟩),
-        fun h => stableUnique (uniqueByNames ok.names typed h.2.1) (stableOfSettled n) h.2.2⟩
+/-- The demand of a term at a given type, both from one walk. -/
+def claimR (v : Ready d) (w : Formed d g) {a : Expr} (ty : TypeOf d g a) (live : Bool) (t : Expr) :
+    Real (require (Judges d g t a) (Allow d g live t)) :=
+  let r := walk v.toBasis v.schema w t
+  under (against v.toBasis w ty r.ans) fun j => r.use ⟨_,j⟩ live
 
-def shareR (ok : Ready d) (g : Ctx) (b : Binder) : Decidable (MayShare d g b) := by
-  unfold MayShare
-  split
-  · exact satisfies (normalR ok g b.ty) fun x => decidable_of_iff _ (shareShape_iff d.data x)
-  · exact .isTrue trivial
+/-- A type may be formed and charged nothing. -/
+def TypeOK (d : Env) (g : Ctx) (a : Expr) := TypeOf d g a ∧ ∃ u, Allow d g false a u
 
-def lamR (d : Env) (g : Ctx) (live : Bool) (k : YutaUsage.Calls) (b : Mode) (u : Uses) :
-    Decidable (LambdaOK d g live k b u) := by
-  unfold LambdaOK FreeCapture
-  infer_instance
+def typeR (v : Ready d) (w : Formed d g) (a : Expr) : Decidable (TypeOK d g a) :=
+  let r := walk v.toBasis v.schema w a
+  both (match r.sort v.toBasis w with | .yes i j => .isTrue ⟨i,j⟩ | .no bad => .isFalse bad)
+    fun ty => existsR (r.use (ty.elim fun _ j => ⟨_,j⟩) false)
 
+def binderR (v : Ready d) (w : Formed d g) (b : Binder) :
+    Decidable (TypeOK d g b.ty ∧ MayShare d g b) :=
+  both (typeR v w b.ty) fun h => shareR v.toBasis w b h.1
 
-def actualR (live : Bool) (ms : List Mode) (xs : List Expr) {go : ChildRules xs}
-    (child : ∀ x h b, Real (go x h b)) : Real (actual live ms xs go) := by
-  cases ms with
-  | nil =>
-    cases xs with
-    | nil => exact done _
-    | cons => exact fail
-  | cons b ms =>
-    cases xs with
-    | nil => exact fail
-    | cons x xs =>
-      rw [actual]
-      exact seq (child _ _ _) fun _ => seq (actualR live ms _ (fun y h => child y (List.mem_cons_of_mem x h)))
-        fun _ => done _
-
-def armsR (k : String) (m : Expr) (live : Bool) (rs : List (Row × Nat)) (p : Routes)
-    (xs : List Expr) {go : ChildRules xs} (child : ∀ x h b, Real (go x h b)) :
-    Real (arms k m live rs p xs go) := by
-  cases rs with
-  | nil => cases p <;> cases xs <;> first | exact fail | exact done _
-  | cons r rs =>
-    obtain ⟨r,i⟩ := r
-    cases p with
-    | nil => cases xs <;> exact fail
-    | cons bits p =>
-      cases xs with
-      | nil => exact fail
-      | cons x xs =>
-        rw [arms]
-        exact seq (lookup _) fun _ => seq (child _ _ _) fun _ =>
-          seq (armsR k m live rs p _ (fun y h => child y (List.mem_cons_of_mem x h))) fun _ => done _
-
-def allowR (ok : Ready d) (g : Ctx) (live : Bool) (t : Expr) :
-    Real (Allow d g live t) := by
-  cases t <;> rw [Allow]
-  case univ => exact done _
-  case var => exact guardR inferInstance fun _ => done _
-  case global => exact seq (lookup _) fun _ => done _
-  case pi =>
-    exact guardR (shareR ok _ _) fun _ =>
-      seq (allowR ok _ _ _) fun _ => seq (allowR ok _ _ _) fun _ => done _
-  case sigma =>
-    exact guardR (shareR ok _ _) fun _ => guardR (shareR ok _ _) fun _ =>
-      seq (allowR ok _ _ _) fun _ => seq (allowR ok _ _ _) fun _ => done _
-  case lam =>
-    exact guardR (shareR ok _ _) fun _ =>
-      seq (allowR ok _ _ _) fun _ => seq (allowR ok _ _ _) fun _ =>
-      guardR (lamR _ _ _ _ _ _) fun _ => done _
-  case app =>
-    exact piR (headR ok _ _) fun _ =>
-      seq (allowR ok _ _ _) fun _ => seq (allowR ok _ _ _) fun _ => done _
-  case pack =>
-    exact pairR (normalR ok _ _) fun _ _ _ _ =>
-      seq (allowR ok _ _ _) fun _ => seq (allowR ok _ _ _) fun _ =>
-      seq (allowR ok _ _ _) fun _ => done _
-  case split =>
-    exact pairR (headR ok _ _) fun _ _ _ _ =>
-      seq (allowR ok _ _ _) fun _ => seq (allowR ok _ _ _) fun _ =>
-      seq (allowR ok _ _ _) fun _ => guardR inferInstance fun _ => done _
-  case fam =>
-    exact seq (lookup _) fun _ =>
-      seq (actualR _ _ _ (fun x _ b => allowR ok g b x)) fun _ => done _
-  case intro =>
-    exact seq (lookup _) fun _ => seq (lookup _) fun _ =>
-      actualR _ _ _ (fun x _ b => allowR ok g b x)
-  case elim =>
-    exact seq (lookup _) fun _ => guardR inferInstance fun _ =>
-      seq (allowR ok _ _ _) fun _ => seq (allowR ok _ _ _) fun _ =>
-      seq (armsR _ _ _ _ _ _ (fun x _ b => allowR ok g b x)) fun _ => done _
-termination_by sizeOf t
-decreasing_by
-  all_goals first | decreasing_tactic | (have := List.sizeOf_lt_of_mem (by assumption); simp_wf; omega)
-
-
-def frameR (ok : Ready d) : (g : Ctx) → Decidable (FrameOK d g)
-  | [] => .isTrue trivial
-  | b::g => by
-    rw [FrameOK]
-    letI := frameR ok g
-    letI := shareR ok g b
-    letI := existsR (allowR ok g false b.ty)
-    infer_instance
+def frameR (v : Ready d) : (g : Ctx) → Decidable (Formed d g ∧ FrameOK d g)
+  | [] => .isTrue ⟨.nil,trivial⟩
+  | b::g =>
+    match frameR v g with
+    | .isFalse bad => .isFalse fun | ⟨.cons w _,f⟩ => bad ⟨w,f.1⟩
+    | .isTrue h =>
+      match binderR v h.1 b with
+      | .isFalse bad => .isFalse fun | ⟨.cons _ j,f⟩ => bad ⟨⟨⟨_,j⟩,f.2.2⟩,f.2.1⟩
+      | .isTrue k => .isTrue ⟨k.1.1.elim fun _ j => .cons h.1 j,h.2,k.2,k.1.2⟩
 
 def budgetR (frame : Ctx) (u : Uses) : Decidable (InBudget frame u) := by
   unfold InBudget
   infer_instance
 
--- The context decisions can be shared across every output.
-def factorWith (ok : Ready d) (g : Ctx) (formed : Decidable (Formed d g))
-    (frame : Decidable (FrameOK d g)) (a t : Expr) : Real (Factor d g a t) := by
-  cases formed with
-  | isFalse bad => exact impossible fun _ p => bad p.1
-  | isTrue w =>
-    have test := (complete ok.toBasis ok.schema w t a).trans (and_iff_right w).symm
-    let raw := guardR (decidable_of_iff _ test) fun _ =>
-      guardR frame fun _ =>
-      guardR (existsR (allowR ok g false a)) fun _ => allowR ok g true t
-    exact ⟨raw.run,fun u => (raw.iff_run u).trans (by simp only [require,Factor,Output,and_assoc])⟩
+-- The context decision can be shared across every output.
+def factorWith (v : Ready d) (g : Ctx) (frame : Decidable (Formed d g ∧ FrameOK d g))
+    (a t : Expr) : Real (Factor d g a t) :=
+  let r := under frame fun w => under (typeR v w.1 a) fun ty => claimR v w.1 ty.1 true t
+  ⟨r.run,fun u => (r.iff_run u).trans
+    ⟨fun ⟨⟨w,f⟩,⟨ty,e⟩,j,p⟩ => ⟨w,ty,j,f,e,p⟩,fun ⟨w,ty,j,f,e,p⟩ => ⟨⟨w,f⟩,⟨ty,e⟩,j,p⟩⟩⟩
 
-def factorR (ok : Ready d) (g : Ctx) :=
-  factorWith ok g (contextOK ok.toBasis ok.schema g) (frameR ok g)
+def factorR (v : Ready d) (g : Ctx) := factorWith v g (frameR v g)
 
 def decideRequest (ok : Ready d) (q : Request) (t : Expr) :
     Decidable (RequestOK d q t) := by
@@ -251,6 +98,6 @@ theorem soundAcceptance {q t} (h : accept d q t = true) :
 
 #print axioms accept_iff
 #print axioms soundAcceptance
-#print axioms allowR
+#print axioms factorR
 #print axioms acceptIn_iff
 end M1.Total

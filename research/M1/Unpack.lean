@@ -91,56 +91,69 @@ namespace M1.Total
 open UK2 UK3
 variable {d : Env} {g : Ctx}
 
-def splitChecked (ok : Basis d) (w : Formed d g)
-    {x m t : Expr} (arg : Answer d g x)
-    (motive : ∀ {g'}, Formed d g' → Answer d g' m)
-    (body : ∀ {g'}, Formed d g' → Answer d g' t) :
-    Answer d g (.split x m t) := by
-  have inv : Has d g (.split x m t) → Needs d g (.split x m t) := fun ⟨_,j⟩ => needs j
-  have sig := signature (ok.scopeOK)
+theorem pairScope {b c A B} (w : Formed d g) (ty : TypeOf d g (.sigma b c A B)) :
+    Formed d (⟨c,B⟩::⟨b,A⟩::g) := by
+  obtain ⟨_,p⟩ := ty
+  obtain ⟨⟨_,l⟩,⟨_,z⟩⟩ := needs p
+  exact .cons (.cons w l) z
+
+/-- The type of a term that a `split` can open, computed once. -/
+inductive PairAnswer (d : Env) (g : Ctx) (x : Expr) where
+  | yes (b c : YutaUsage.Mode) (A B : Expr) (typed : Judges d g x (.sigma b c A B))
+      (formed : TypeOf d g (.sigma b c A B)) (stable : StableForm (.sigma b c A B))
+  | no (refute : ¬ ∃ b c A B, Judges d g x (.sigma b c A B))
+
+def opens (ok : Basis d) (w : Formed d g) {x : Expr} (arg : Answer d g x) : PairAnswer d g x := by
   cases arg with
-  | no bad =>
-    exact .no fun h => by obtain ⟨_,_,_,_,_,j,_⟩ := inv h; exact bad ⟨_,j⟩
+  | no bad => exact .no fun ⟨_,_,_,_,j⟩ => bad ⟨_,j⟩
   | yes X j u =>
     let sn := typeSN ok w u
     have r := reaches sn
-    have must : Has d g (.split x m t) → ∃ b c A B, nf X sn = .sigma b c A B := by
-      intro h
-      obtain ⟨_,b,c,_,_,k,p,_⟩ := inv h
-      obtain ⟨_,l,z⟩ := r.1.join.symm.trans ((uniqueByNames ok.names j k).trans p)
-      obtain ⟨U,V,e,_,_⟩ := z.sigma
-      exact ⟨b,c,U,V,(Compute.starSettled l r.2).trans e⟩
     cases e : nf X sn with
     | sigma b c A B =>
-      let P := Expr.sigma b c A B
-      have red : Star X P := by unfold P; rw [← e]; exact r.1
-      have ty := stepType ok u red
-      have parts : TypeOf d g A ∧ TypeOf d (⟨b,A⟩::g) B := by
-        obtain ⟨_,p⟩ := ty
-        exact needs p
-      have demands : Has d g (.split x m t) →
-          TypeOf d (.index P::g) m ∧ Judges d (⟨c,B⟩::⟨b,A⟩::g) t (exposePair P m) := by
-        intro h
-        obtain ⟨_,_,_,_,_,k,p,⟨l,z⟩,v⟩ := inv h
-        have a := (uniqueByNames ok.names k j).trans red.join
-        obtain ⟨rfl,rfl,left,right⟩ := (p.symm.trans a).sigma
-        exact ⟨⟨l,changeDomain sig a z⟩,(changeTwo sig left right v).conv (.joined (exposeEq a m))⟩
-      have wm : Formed d (.index P::g) := by obtain ⟨_,h⟩ := ty; exact .cons w h
-      have wt : Formed d (⟨c,B⟩::⟨b,A⟩::g) := by
-        obtain ⟨⟨_,l⟩,⟨_,z⟩⟩ := parts
-        exact .cons (.cons w l) z
-      cases asSort ok wm (motive wm) with
-      | no bad => exact .no fun p => bad (demands p).1
-      | yes l z =>
-        cases body wt with
-        | no bad => exact .no fun p => bad ⟨_,(demands p).2⟩
-        | yes T v h =>
-          have wf := exposedType sig ty (m := m) ⟨_,z⟩
-          by_cases hit : same T _ (typeSN ok wt h) (typeSN ok wt wf) = true
-          · have pair := j.conv (.joined red.join)
-            have good := (exactTarget ok v _ _).mp hit
-            refine .yes _ (.split pair .refl z good) ⟨l,?_⟩
-            simpa [UK2.subst,mapVars] using applyOne sig z pair
-          · exact .no fun p => hit ((exactTarget ok v _ _).mpr (demands p).2)
-    | _ => exact .no fun p => by obtain ⟨_,_,_,_,h⟩ := must p; rw [e] at h; contradiction
+      have red : Star X (.sigma b c A B) := e ▸ r.1
+      exact .yes b c A B (j.conv (.joined red.join)) (stepType ok u red) (e ▸ stableOfSettled r.2)
+    | _ =>
+      refine .no fun ⟨b,c,A,B,k⟩ => ?_
+      obtain ⟨_,l,z⟩ := r.1.join.symm.trans (uniqueByNames ok.names j k)
+      obtain ⟨U,V,q,_,_⟩ := z.sigma
+      have := (Compute.starSettled l r.2).trans q
+      rw [e] at this; contradiction
+
+variable {x m t A B : Expr} {b c : YutaUsage.Mode}
+
+theorem splitPair (h : Has d g (.split x m t)) : ∃ b c A B, Judges d g x (.sigma b c A B) := by
+  obtain ⟨_,j⟩ := h
+  obtain ⟨_,b,c,A,B,k,p,_⟩ := needs j
+  exact ⟨b,c,A,B,k.conv (.joined p)⟩
+
+/-- What a `split` asks of its motive and body, at the computed pair type. -/
+theorem splitNeeds (ok : Basis d) (j : Judges d g x (.sigma b c A B))
+    (h : Has d g (.split x m t)) :
+    TypeOf d (.index (.sigma b c A B)::g) m ∧
+      Judges d (⟨c,B⟩::⟨b,A⟩::g) t (exposePair (.sigma b c A B) m) := by
+  have sig := signature (ok.scopeOK)
+  obtain ⟨_,q⟩ := h
+  obtain ⟨_,_,_,_,_,k,p,⟨l,z⟩,v⟩ := needs q
+  have a := uniqueByNames ok.names k j
+  obtain ⟨rfl,rfl,left,right⟩ := (p.symm.trans a).sigma
+  exact ⟨⟨l,changeDomain sig a z⟩,(changeTwo sig left right v).conv (.joined (exposeEq a m))⟩
+
+def splitAnswer (ok : Basis d) (w : Formed d g) (j : Judges d g x (.sigma b c A B))
+    (ty : TypeOf d g (.sigma b c A B)) (motive : SortAnswer d (.index (.sigma b c A B)::g) m)
+    (body : Answer d (⟨c,B⟩::⟨b,A⟩::g) t) : Answer d g (.split x m t) := by
+  have sig := signature (ok.scopeOK)
+  cases motive with
+  | no bad => exact .no fun p => bad (splitNeeds ok j p).1
+  | yes l z =>
+    cases body with
+    | no bad => exact .no fun p => bad ⟨_,(splitNeeds ok j p).2⟩
+    | yes T v h =>
+      have wt : Formed d (⟨c,B⟩::⟨b,A⟩::g) := pairScope w ty
+      have wf := exposedType sig ty (m := m) ⟨_,z⟩
+      by_cases hit : same T _ (typeSN ok wt h) (typeSN ok wt wf) = true
+      · have good := (exactTarget ok v _ _).mp hit
+        refine .yes _ (.split j .refl z good) ⟨l,?_⟩
+        simpa [UK2.subst,mapVars] using applyOne sig z j
+      · exact .no fun p => hit ((exactTarget ok v _ _).mpr (splitNeeds ok j p).2)
 end M1.Total

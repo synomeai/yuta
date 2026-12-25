@@ -4,21 +4,6 @@ import research.UK3.Resources
 namespace M1.Total
 open UK2 UK3
 
-theorem stableOfSettled {n} (h : Compute.settled n = true) : StableForm n :=
-  fun r => Compute.starSettled r h
-
-theorem stableUnique {a b} (j : Join a b) (l : StableForm a) (r : StableForm b) : a = b := by
-  obtain ⟨_,p,q⟩ := j
-  exact (l p).trans (r q).symm
-
-theorem shareShape_iff (ds : List String) (t : Expr) :
-    shareShape ds t = true ↔ Shareable ds t := by
-  cases t with
-  | pi k => cases k <;> simp [Shareable,shareShape]
-  | sigma b c a e => simp [Shareable,shareShape,shareShape_iff ds a,shareShape_iff ds e]
-  | _ => simp [Shareable,shareShape]
-termination_by sizeOf t
-
 private def declareOne (x : String × Bool × Family) (d : Env) : E (ForInStep Env) := do
   let next ← if x.2.1 then declareData d x.1 x.2.2 else declare d x.1 x.2.2
   return .yield next

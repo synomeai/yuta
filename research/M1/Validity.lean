@@ -63,4 +63,19 @@ structure ValidEnv (d : Env) : Prop where
   globals : Definitions {d with globals := []} d.globals
 
 theorem emptyValid : ValidEnv {} := ⟨by simp [LocalDeclarations],trivial,.empty,.empty⟩
+theorem stableOfSettled {n} (h : Compute.settled n = true) : StableForm n :=
+  fun r => Compute.starSettled r h
+
+theorem stableUnique {a b} (j : Join a b) (l : StableForm a) (r : StableForm b) : a = b := by
+  obtain ⟨_,p,q⟩ := j
+  exact (l p).trans (r q).symm
+
+theorem shareShape_iff (ds : List String) (t : Expr) :
+    shareShape ds t = true ↔ Shareable ds t := by
+  cases t with
+  | pi k => cases k <;> simp [Shareable,shareShape]
+  | sigma b c a e => simp [Shareable,shareShape,shareShape_iff ds a,shareShape_iff ds e]
+  | _ => simp [Shareable,shareShape]
+termination_by sizeOf t
+
 end M1.Total
