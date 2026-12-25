@@ -121,7 +121,7 @@ def probe : E String := do
               ok := ok+1
               if body == pack two (var 0) (var 0) && x == var 0 then dup := dup+1
               unless after do throw s!"lost admission {repr src} in {repr m}"
-              let usage := fun t => (allowR builtEmpty.foundation.ready (ctx m) true t).run
+              let usage := fun t => (factorR builtEmpty.foundation.ready (ctx m) ty t).run
               let some u := usage src | throw "no original usage"
               let some v := usage dst | throw "no residual usage"
               let mut fell := false

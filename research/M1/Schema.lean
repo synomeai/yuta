@@ -31,6 +31,32 @@ theorem emptySchema : Schema {} := by
   · intro _ _ e h; contradiction
   all_goals intro _ _ k f h; simp [family,throw,throwThe] at h
 
+/-- One result for each element. Children are visited once, and what was found
+there is read by position. -/
+inductive Each {α : Type} (P : α → Type) : List α → Type where
+  | nil : Each P []
+  | cons : P x → Each P xs → Each P (x::xs)
+
+namespace Each
+variable {α β : Type} {P Q : α → Type}
+
+def build : (xs : List α) → (∀ x ∈ xs, P x) → Each P xs
+  | [],_ => .nil
+  | x::xs,f => .cons (f x (by simp)) (build xs fun y h => f y (List.mem_cons_of_mem x h))
+
+def map (f : ∀ x, P x → Q x) : {xs : List α} → Each P xs → Each Q xs
+  | _,.nil => .nil
+  | _,.cons p ps => .cons (f _ p) (ps.map f)
+
+/-- The results for arms, next to their rows and routes. -/
+def arms : (rs : List β) → (p : List γ) → {xs : List α} → Each P xs →
+    Each (fun z : β × γ × α => P z.2.2) (rs.zip (p.zip xs))
+  | [],_,_,_ => .nil
+  | _::_,[],_,_ => .nil
+  | _::_,_::_,_,.nil => .nil
+  | _::rs,_::p,_,.cons x xs => .cons x (arms rs p xs)
+end Each
+
 variable {d : Env} {g : Ctx}
 def against (ok : Basis d) (w : Formed d g) {x a} (u : TypeOf d g a)
     (r : Answer d g x) : Decidable (Judges d g x a) := by
@@ -41,14 +67,14 @@ def against (ok : Basis d) (w : Formed d g) {x a} (u : TypeOf d g a)
 
 def args (ok : Basis d) (w : Formed d g) :
     (seen : List Expr) → (bs : Ctx) → Telescope d g seen bs →
-    (xs : List Expr) → (∀ x ∈ xs, Answer d g x) → Decidable (Inst d g seen bs xs)
+    (xs : List Expr) → Each (Answer d g) xs → Decidable (Inst d g seen bs xs)
   | _,[],_,[],_ => .isTrue .nil
   | _,[],_,_::_,_ | _,_::_,_,[],_ => .isFalse fun h => by cases h
-  | seen,b::bs,tel,x::xs,ask => by
-    cases against ok w tel.1 (ask x (by simp)) with
+  | seen,b::bs,tel,x::xs,.cons one ask => by
+    cases against ok w tel.1 one with
     | isFalse n => exact .isFalse fun h => by cases h with | cons j _ => exact n j
     | isTrue j =>
-      cases args ok w (x::seen) bs (tel.2 x j) xs (fun y h => ask y (List.mem_cons_of_mem _ h)) with
+      cases args ok w (x::seen) bs (tel.2 x j) xs ask with
       | isTrue tail => exact .isTrue (.cons j tail)
       | isFalse n => exact .isFalse fun h => by cases h with | cons _ z => exact n z
 
@@ -56,23 +82,22 @@ def methods (ok : Basis d) (sc : Schema d) (w : Formed d g)
     {k f m} {l} (found : family d k = .ok f) (mot : Judges d g m (motiveTy k f l)) :
     (cs : UK3.Cases) →
     (∀ r i bits a, ((r,i),bits,a) ∈ cs → f.rows[i]? = some r) →
-    (∀ r i bits a, ((r,i),bits,a) ∈ cs → Answer d g a) →
+    Each (fun z => Answer d g z.2.2) cs →
     Decidable (Methods d g k m cs)
   | [],_,_ => .isTrue .empty
-  | ((r,i),bits,a)::cs,rows,ask => by
+  | ((r,i),bits,a)::cs,rows,.cons one ask => by
     cases h : branchScope k r bits m with
     | error _ => exact .isFalse fun e => by cases e with | branch eq _ _ => rw [h] at eq; contradiction
     | ok s =>
       have atRow := rows r i bits a (by simp)
-      cases against ok w (sc.arm g w k f found m l mot r i atRow bits s h) (ask r i bits a (by simp)) with
+      cases against ok w (sc.arm g w k f found m l mot r i atRow bits s h) one with
       | isFalse n =>
         exact .isFalse fun e => by
           cases e with
           | branch eq j _ => cases eq.symm.trans h; exact n j
       | isTrue j =>
         cases methods ok sc w found mot cs
-          (fun r i b a e => rows r i b a (List.mem_cons_of_mem _ e))
-          (fun r i b a e => ask r i b a (List.mem_cons_of_mem _ e)) with
+          (fun r i b a e => rows r i b a (List.mem_cons_of_mem _ e)) ask with
         | isTrue rest => exact .isTrue (.branch h j rest)
         | isFalse n => exact .isFalse fun e => by cases e with | branch _ _ tail => exact n tail
 
@@ -119,7 +144,7 @@ def globalAnswer (sc : Schema d) (w : Formed d g) (k : String) : Answer d g (.gl
       (sc.globalType g w b (List.mem_of_getElem? (List.mem_zipIdx_iff_getElem?.mp mem)))
 
 def familyAnswer (ok : Basis d) (sc : Schema d) (w : Formed d g)
-    (k : String) (xs : List Expr) (ask : ∀ x ∈ xs, Answer d g x) : Answer d g (.fam k xs) := by
+    (k : String) (xs : List Expr) (ask : Each (Answer d g) xs) : Answer d g (.fam k xs) := by
   cases e : family d k with
   | error _ =>
     exact .no fun j => by obtain ⟨_,h,_⟩ := declNeeds j; rw [e] at h; contradiction
@@ -130,7 +155,7 @@ def familyAnswer (ok : Basis d) (sc : Schema d) (w : Formed d g)
       exact .no fun j => by obtain ⟨_,h,a⟩ := declNeeds j; cases e.symm.trans h; exact bad a
 
 def constructorAnswer (ok : Basis d) (sc : Schema d) (w : Formed d g)
-    (k : String) (i : Nat) (xs : List Expr) (ask : ∀ x ∈ xs, Answer d g x) :
+    (k : String) (i : Nat) (xs : List Expr) (ask : Each (Answer d g) xs) :
     Answer d g (.intro k i xs) := by
   cases e : family d k with
   | error _ =>
@@ -209,7 +234,7 @@ def motiveOf (ok : Basis d) (sc : Schema d) (w : Formed d g)
 
 def elimAnswer (ok : Basis d) (sc : Schema d) (w : Formed d g)
     (k : String) (p : Routes) (m : Expr) (bs : List Expr) (x : Expr)
-    (mot : Answer d g m) (arms : ∀ t ∈ bs, Answer d g t) (arg : Answer d g x) :
+    (mot : Answer d g m) (arms : Each (Answer d g) bs) (arg : Answer d g x) :
     Answer d g (.elim k p m bs x) := by
   cases e : family d k with
   | error _ =>
@@ -247,7 +272,7 @@ def elimAnswer (ok : Basis d) (sc : Schema d) (w : Formed d g)
                 have toFam : Join T (.fam k ix) := n ▸ r.1.join
                 cases methods ok sc w e z (f.rows.zipIdx.zip (p.zip bs))
                     (fun _ _ _ _ mem => List.mem_zipIdx_iff_getElem?.mp (List.of_mem_zip mem).1)
-                    (fun _ _ _ t mem => arms t (List.of_mem_zip (List.of_mem_zip mem).2).2) with
+                    (arms.arms _ p) with
                 | isFalse bad => exact .no fun j => bad (inv j).2.2.2.2
                 | isTrue good =>
                   exact .yes _ (.elim e a b z v (.joined toFam) good)

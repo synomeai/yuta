@@ -43,8 +43,9 @@ private def captureTrial : E Unit := do
   let later := Expr.lam .many .index (.univ 0) (.app (.app (.var 2) (.var 1)) (.var 0))
   let v := builtEmpty.foundation.ready
   for t in [now,later] do
-    unless verify v.toBasis v.schema g t b do throw "different type"
-    let some u := (allowR v g false t).run | throw "no inactive bill"
+    let .isTrue w := frameR v g | throw "context"
+    let .isTrue ty := typeR v w.1 b | throw "result type"
+    let some u := (claimR v w.1 ty.1 false t).run | throw "no inactive bill"
     for i in [:2] do
       for c in [0,1] do
         unless (u i).get c == 1 do throw "different bill"
