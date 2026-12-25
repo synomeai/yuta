@@ -408,7 +408,8 @@ roots = ["research.cloud.foundations.YutaCoreModel", "research.cloud.foundations
 name = "M1Review"
 roots = ["research.M1.Receiver", "research.M1.Boundary", "research.M1.Controls", "research.M1.Composition",
   "research.M1.Abstract", "research.M1.Component", "research.M1.ComponentLimits",
-  "research.M1.Simulation", "research.M1.Sharing", "research.M1.Cycles", "research.M1.LinkAgreement"]
+  "research.M1.Simulation", "research.M1.Sharing", "research.M1.Cycles", "research.M1.LinkAgreement",
+  "research.M1.Exchange", "research.M1.Dependence", "research.M1.Partition"]
 
 # Toolchain parts written in .yuta, checked against the Lean originals (UK-H9).
 [[lean_lib]]
