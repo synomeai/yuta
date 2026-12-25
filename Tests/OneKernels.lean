@@ -32,22 +32,44 @@ comparison must then find a difference. -/
 def also {p : Prop} (skip : String) (h : Unit → Decidable p) (name : String) (next : Unit → Stop) : Stop :=
   if skip == name then next () else need (h ()) name fun _ => next ()
 
-/-- `globalR`, with unknown constants and with laws that nothing counts. -/
-def stepM1 (skip : String) (free : String → Bool) (d : Env) (e : Entry) : Stop :=
+/-- A counted declaration that names a law which nothing counts. -/
+def spoils (free : String → Bool) (e : Entry) : Bool :=
+  !free e.name && (mentions free e.binding.ty ||
+    (match e.source with | .definition t => mentions free t | _ => false))
+
+/-- The conditions of `GlobalOK` one by one, with unknown constants and with
+laws that nothing counts. -/
+def partsM1 (skip : String) (free : String → Bool) (d : Env) (e : Entry) : Stop :=
   let v := assumed d
+  let walked := walk v.toBasis v.schema (.nil : Formed d [])
   if skip != "name" && d.globals.any (·.name == e.name) then some "name" else
   if skip != "scope" && !fixedAt 0 e.binding.ty then some "scope" else
-  need (typeR v e.binding.ty) "type" fun ty =>
-  also skip (fun _ => shareR v [] e.binding) "share" fun _ =>
-  also skip (fun _ => Real.existsR (allowR v [] false e.binding.ty)) "type use" fun _ =>
-  if skip != "free law" && !free e.name && (mentions free e.binding.ty ||
-      (match e.source with | .definition t => mentions free t | _ => false)) then some "free law" else
-  match e.source with
-  | .definition t =>
-    also skip (fun _ => against v.toBasis .nil ty (M1.Total.infer v.toBasis v.schema .nil t)) "body type" fun _ =>
-    if free e.name || skip == "capture" then need (Real.existsR (allowR v [] (!free e.name) t)) "body use" fun _ => none
-    else need (captureR v t) "body use" fun _ => none
-  | _ => none
+  let a := walked e.binding.ty
+  match a.sort v.toBasis .nil with
+  | .no _ => some "type"
+  | .yes i j =>
+    also skip (fun _ => shareR v.toBasis .nil e.binding ⟨i,j⟩) "share" fun _ =>
+    also skip (fun _ => Real.existsR (a.use ⟨_,j⟩ false)) "type use" fun _ =>
+    if skip != "free law" && spoils free e then some "free law" else
+    match e.source with
+    | .definition t =>
+      let r := walked t
+      match r.ans with
+      | .no _ => some "body type"
+      | .yes _ k _ =>
+        also skip (fun _ => against v.toBasis .nil ⟨i,j⟩ r.ans) "body type" fun _ =>
+        let use := r.use ⟨_,k⟩ (!free e.name)
+        if free e.name || skip == "capture" then need (Real.existsR use) "body use" fun _ => none
+        else need (use.satisfies (test := Captures d) fun _ => by unfold Captures; infer_instance) "body use" fun _ => none
+    | _ => none
+
+/-- `globalR` itself, wherever it applies to the declaration. -/
+def stepM1 (skip : String) (free : String → Bool) (d : Env) (e : Entry) : Stop :=
+  if skip == "" && !free e.name && !spoils free e && e.source matches .definition _ then
+    match globalR (assumed d) e with
+    | .isTrue _ => none
+    | .isFalse _ => some ((partsM1 skip free d e).getD "global")
+  else partsM1 skip free d e
 
 def said : E α → Stop
   | .ok _ => none
@@ -407,49 +429,11 @@ def compareEnv (skip : String) (ref : IO.Ref Tallies) (gen : IO.Ref StdGen) (lab
             let new : Entry := ⟨name,⟨k,ty⟩,.definition t⟩
             let _ ← judge ref "alias" false (fun _ => stepUK free here new) (fun _ => stepM1 skip free here new) fun _ => s!"{label}\n{showEntry new}\n{showEntry old}"
 
-axiom formed (d : Env) (g : Ctx) : Formed d g
-
-/-- What `allowR` asks again although the types are known: at each
-application, pair and `split`, the type of the head (`heads`) and whether the
-whole context is well formed (`contexts`). Both in nanoseconds. -/
-partial def again (d : Env) (heads contexts : IO.Ref Nat) (g : Ctx) (t : Expr) : IO Unit := do
-  let v := assumed d
-  let go := again d heads contexts
-  let head := fun (x : Expr) => do
-    let t0 ← IO.monoNanosNow
-    let ok ← IO.lazyPure fun _ => (contextOK v.toBasis v.schema g).decide
-    unless ok do IO.println "context"
-    let t1 ← IO.monoNanosNow
-    let a ← IO.lazyPure fun _ => match M1.Total.infer v.toBasis v.schema (formed d g) x with | .yes a .. => some a | .no _ => none
-    if a.isNone then IO.println "head"
-    let t2 ← IO.monoNanosNow
-    contexts.modify (· + (t1-t0))
-    heads.modify (· + (t2-t1))
-    return a.getD x
-  let shared := fun (m : Mode) (a : Expr) => do
-    if m == .pass .reuse || m == .pass .ghostReuse then discard <| head a
-  match t with
-  | .app f x => discard <| head f; go g f; go g x
-  | .pack s x y => discard <| head s; go g s; go g x; go g y
-  | .split x m e =>
-    let ty ← head x
-    go g x
-    if let .ok (.sigma b c a u) := compute ty then
-      go (.index ty::g) m
-      go (⟨c,u⟩::⟨b,a⟩::g) e
-  | .pi _ b a e | .lam _ b a e => shared b a; go g a; go (⟨b,a⟩::g) e
-  | .sigma b _ a e => shared b a; go g a; go (⟨b,a⟩::g) e
-  | .fam _ xs | .intro _ _ xs => for x in xs do go g x
-  | .elim _ _ m bs x => go g m; for b in bs do go g b
-                        go g x
-  | _ => return
-
-/-- Where `M1.Total` spends its time: the types, then the uses. -/
+/-- The time of each definition: the production checker, then `M1.Total`. -/
 def profile (free : String → Bool) (d : Env) : IO Unit := do
   let mut now := {d with globals := []}
   for e in d.globals.reverse do
     if let .definition t := e.source then
-      let v := assumed now
       let clock := fun (f : Unit → Bool) => do
         let t0 ← IO.monoNanosNow
         let b ← IO.lazyPure f
@@ -459,14 +443,8 @@ def profile (free : String → Bool) (d : Env) : IO Unit := do
       let uk ← clock fun _ => (stepUK free base e).isNone
       IO.print s!"{e.name} size {size t}: uk {uk}"
       (← IO.getStdout).flush
-      let ty ← clock fun _ => match M1.Total.infer v.toBasis v.schema .nil t with | .yes .. => true | .no _ => false
-      IO.print s!", m1 types {ty}"
-      (← IO.getStdout).flush
-      let use ← clock fun _ => (allowR v [] (!free e.name) t).run.isSome
-      let heads ← IO.mkRef 0
-      let contexts ← IO.mkRef 0
-      if size t > 300 then again now heads contexts [] t
-      IO.println s!", m1 uses {use} (again: heads {(← heads.get)/1000}us, contexts {(← contexts.get)/1000}us)"
+      let m1 ← clock fun _ => (stepM1 "" free base e).isNone
+      IO.println s!", m1 {m1}"
       (← IO.getStdout).flush
     now := pushGlobal now e
 

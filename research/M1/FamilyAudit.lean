@@ -2,15 +2,7 @@ import research.M1.Header
 
 namespace M1.Total
 open UK2 UK3
-
--- Only evaluate the continuation after proving its prerequisites.
-def both {P Q : Prop} (p : Decidable P) (q : P → Decidable Q) : Decidable (P ∧ Q) := by
-  cases p with
-  | isFalse bad => exact .isFalse fun h => bad h.1
-  | isTrue h =>
-    cases q h with
-    | isFalse bad => exact .isFalse fun a => bad a.2
-    | isTrue b => exact .isTrue ⟨h,b⟩
+open Real
 
 variable {d : Env} {k : String} {f : Family} {g : Ctx}
 
@@ -18,8 +10,7 @@ def SmallType (d : Env) (g : Ctx) (a : Expr) :=
   Judges d g a (.univ 0) ∧ ∃ u, Allow d g false a u
 
 def smallR (v : Ready d) (w : Formed d g) (a : Expr) : Decidable (SmallType d g a) :=
-  both (against v.toBasis w ⟨1,.univ⟩ (infer v.toBasis v.schema w a))
-    fun _ => Real.existsR (allowR v g false a)
+  @decidable_of_iff _ _ exists_and_left (existsR (claimR v w ⟨1,.univ⟩ false a))
 
 def IndexOK (d : Env) : Ctx → List Expr → Prop
   | _,[] => True
@@ -49,17 +40,17 @@ def FieldOK (d : Env) (k : String) (b : Bool) (g : Ctx) (a : Field) :=
    | .stored x => avoids k x.ty = true
    | .child _ ix => earlier k ix = true) ∧ Permission d k b g a
 
-def fieldR (v : Ready d) (k : String) (b : Bool) (g : Ctx) :
-    (a : Field) → Decidable (FieldOK d k b g a)
-  | .stored a => by
+def fieldR (v : Ready d) (k : String) (b : Bool) (w : Formed d g) :
+    (a : Field) → TypeOf d g (a.binding k).ty → Decidable (FieldOK d k b g a)
+  | .stored a,ty => by
     simp only [FieldOK,Permission]
-    letI := shareR v g a
+    letI := shareR v.toBasis w a ty
     letI : Decidable (∃ n, Normal d g a.ty n ∧ Shareable d.data n) := by
-      simpa [MayShare] using shareR v g ⟨.pass .reuse,a.ty⟩
+      simpa [MayShare] using shareR v.toBasis w ⟨.pass .reuse,a.ty⟩ ty
     infer_instance
-  | .child m ix => by
+  | .child m ix,ty => by
     simp only [FieldOK,Permission]
-    letI := shareR v g ⟨m,.fam k ix⟩
+    letI := shareR v.toBasis w ⟨m,.fam k ix⟩ ty
     infer_instance
 
 def RowOK (d : Env) (k : String) (b : Bool) (result : List Expr) : Ctx → List Field → Prop
@@ -70,8 +61,9 @@ def RowOK (d : Env) (k : String) (b : Bool) (result : List Expr) : Ctx → List 
 def rowR (v : Ready d) (k : String) (b : Bool) (result : List Expr) {g : Ctx} (w : Formed d g) :
     (fs : List Field) → Decidable (RowOK d k b result g fs)
   | [] => both inferInstance fun _ => smallR v w (.fam k result)
-  | a::fs => both (fieldR v k b g a) fun _ =>
-    both (smallR v w (a.binding k).ty) fun h => rowR v k b result (.cons w h.1) fs
+  | a::fs => @decidable_of_iff _ _ and_left_comm <|
+    both (smallR v w (a.binding k).ty) fun h => both (fieldR v k b w a ⟨0,h.1⟩) fun _ =>
+      rowR v k b result (.cons w h.1) fs
 
 theorem indicesBack {xs} (a : SmallType (header d k f) g (.fam k xs)) (h : earlier k xs = true) :
     Inst d g [] (f.indices.map Binder.index) xs := by

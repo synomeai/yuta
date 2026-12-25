@@ -214,11 +214,79 @@ theorem accepts_unified (d : Env) (q : Request) (t : Expr) :
   · rintro ⟨v,f,a,g,p,u,z,b⟩
     exact ⟨v,f,a,z.project.1,g,p,u,z.project.2,b⟩
 
+/-! `Allow` relates a term to at most one demand, in any context. -/
+
+def One {α : Type} (r : Rule α) := ∀ ⦃x y⦄, r x → r y → x = y
+
+namespace One
+variable {α β : Type} {p : Rule α} {q : α → Rule β}
+theorem yields {x : α} : One (yields x) := fun _ _ a b => a.symm.trans b
+theorem reject : One (reject (α := α)) := fun _ _ a => a.elim
+theorem found {x : Option α} : One (found x) := fun _ _ a b => Option.some.inj (a.symm.trans b)
+theorem thenR (a : One p) (b : ∀ x, One (q x)) : One (thenR p q) := fun _ _ ⟨_,x,u⟩ ⟨_,y,w⟩ => by
+  cases a x y; exact b _ u w
+theorem require {c : Prop} (a : One p) : One (require c p) := fun _ _ x y => a x.2 y.2
+theorem head (ok : UniqueNames d.globals) : One (Head d g t) := fun _ _ x y =>
+  stableUnique (uniqueByNames ok x.2.1 y.2.1) x.2.2 y.2.2
+theorem normal : One (Normal d g a) := fun _ _ x y =>
+  stableUnique (x.2.2.1.join.symm.trans y.2.2.1.join) x.2.2.2 y.2.2.2
+
+theorem actual {live ms xs} {go : ChildRules xs} (h : ∀ x m b, One (go x m b)) :
+    One (actual live ms xs go) := by
+  induction ms generalizing xs with
+  | nil => cases xs <;> first | exact yields | exact reject
+  | cons b ms ih =>
+    cases xs with
+    | nil => exact reject
+    | cons x xs => exact thenR (h _ _ _) fun _ => thenR (ih fun _ _ _ => h _ _ _) fun _ => yields
+
+theorem arms {k m live rs p xs} {go : ChildRules xs} (h : ∀ x m b, One (go x m b)) :
+    One (arms k m live rs p xs go) := by
+  induction rs generalizing p xs with
+  | nil => cases p <;> cases xs <;> first | exact yields | exact reject
+  | cons r rs ih =>
+    cases p <;> cases xs <;> first
+      | exact reject
+      | exact thenR found fun _ => thenR (h _ _ _) fun _ => thenR (ih fun _ _ _ => h _ _ _) fun _ => yields
+
+theorem allow (ok : UniqueNames d.globals) (g : Ctx) (live : Bool) (t : Expr) : One (Allow d g live t) := by
+  cases t <;> rw [Allow]
+  case univ => exact yields
+  case var => exact require yields
+  case global => exact thenR found fun _ => yields
+  case pi => exact require (thenR (allow ok _ _ _) fun _ => thenR (allow ok _ _ _) fun _ => yields)
+  case sigma => exact require (require (thenR (allow ok _ _ _) fun _ => thenR (allow ok _ _ _) fun _ => yields))
+  case lam => exact require (thenR (allow ok _ _ _) fun _ => thenR (allow ok _ _ _) fun _ => require yields)
+  case app =>
+    refine thenR (head ok) fun x => ?_
+    cases x <;> first
+      | exact reject
+      | exact thenR (allow ok _ _ _) fun _ => thenR (allow ok _ _ _) fun _ => yields
+  case pack =>
+    refine thenR normal fun x => ?_
+    cases x <;> first
+      | exact reject
+      | exact thenR (allow ok _ _ _) fun _ => thenR (allow ok _ _ _) fun _ =>
+          thenR (allow ok _ _ _) fun _ => yields
+  case split =>
+    refine thenR (head ok) fun x => ?_
+    cases x <;> first
+      | exact reject
+      | exact thenR (allow ok _ _ _) fun _ => thenR (allow ok _ _ _) fun _ =>
+          thenR (allow ok _ _ _) fun _ => require yields
+  case fam => exact thenR found fun _ => thenR (actual fun x _ b => allow ok g b x) fun _ => yields
+  case intro => exact thenR found fun _ => thenR found fun _ => actual fun x _ b => allow ok g b x
+  case elim => exact thenR found fun _ => require (thenR (allow ok _ _ _) fun _ => thenR (allow ok _ _ _) fun _ =>
+      thenR (arms fun x _ b => allow ok g b x) fun _ => yields)
+termination_by sizeOf t
+decreasing_by
+  all_goals first | decreasing_tactic | (have := List.sizeOf_lt_of_mem (by assumption); simp_wf; omega)
+end One
+
 theorem uniqueOutputs (v : Built d) {b w} (x : Unified d g t a u) (y : Unified d g t b w) :
     Join a b ∧ u = w := by
-  have r := allowR v.foundation.ready g true t
   exact ⟨uniqueByNames v.foundation.names x.project.1 y.project.1,
-    Option.some.inj (((r.iff_run _).mpr x.project.2).symm.trans ((r.iff_run _).mpr y.project.2))⟩
+    One.allow v.foundation.names g true t x.project.2 y.project.2⟩
 
 def Account (d : Env) (g : Ctx) (t a : Expr) (u : Uses) :=
   Judges d g t a ∧ Spends d g t u ∧ InBudget (resources d g) u

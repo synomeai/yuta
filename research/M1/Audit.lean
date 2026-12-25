@@ -21,14 +21,10 @@ def GlobalOK (d : Env) (e : Entry) :=
 
 variable {d : Env} {e : Entry}
 
-def typeR (v : Ready d) (a : Expr) : Decidable (TypeOf d [] a) := by
-  cases asSort v.toBasis .nil (infer v.toBasis v.schema .nil a) with
-  | yes i j => exact .isTrue ⟨i,j⟩
-  | no bad => exact .isFalse bad
-
-def captureR (v : Ready d) (t : Expr) :
-    Decidable (∃ u, Allow d [] true t u ∧ Captures d u) := by
-  exact Real.satisfies (allowR v [] true t) fun _ => by unfold Captures; infer_instance
+/-- A body gives its type and its demand to one walk. -/
+def bodyR (v : Ready d) {a : Expr} (ty : TypeOf d [] a) (t : Expr) : Decidable (BodyOK d a t) :=
+  @decidable_of_iff _ _ (by simp only [require,BodyOK,and_assoc,exists_and_left])
+    ((claimR v .nil ty true t).satisfies (test := Captures d) fun _ => by unfold Captures; infer_instance)
 
 def sourceR (v : Ready d) {a : Expr} (ty : TypeOf d [] a) (s : Source) :
     Decidable (∃ t, s = .definition t ∧ BodyOK d a t) := by
@@ -36,13 +32,13 @@ def sourceR (v : Ready d) {a : Expr} (ty : TypeOf d [] a) (s : Source) :
   | external | moduleInput => exact .isFalse (by simp)
   | definition t =>
     simp only [Source.definition.injEq,exists_eq_left']
-    exact both (against v.toBasis .nil ty (infer v.toBasis v.schema .nil t)) fun _ => captureR v t
+    exact bodyR v ty t
 
 def globalR (v : Ready d) (e : Entry) : Decidable (GlobalOK d e) :=
   both (allR (P := fun a : Entry => a.name ≠ e.name) (fun _ => inferInstance) d.globals) fun _ =>
-  both inferInstance fun _ => both (typeR v e.binding.ty) fun ty =>
-  both (shareR v [] e.binding) fun _ => both (Real.existsR (allowR v [] false e.binding.ty))
-    fun _ => sourceR v ty e.source
+  both inferInstance fun _ =>
+  @decidable_of_iff _ _ ⟨fun ⟨⟨⟨ty,u⟩,s⟩,b⟩ => ⟨ty,s,u,b⟩,fun ⟨ty,s,u,b⟩ => ⟨⟨⟨ty,u⟩,s⟩,b⟩⟩
+    (both (binderR v .nil e.binding) fun h => sourceR v h.1.1 e.source)
 
 theorem GlobalOK.extend (h : GlobalOK d e) (v : Foundation d) : Foundation (pushGlobal d e) := by
   obtain ⟨fresh,fix,ty,_,_,_,src,j,_⟩ := h

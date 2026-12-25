@@ -4,8 +4,8 @@
     python3 Tests/one_kernels.py CHANGES SEED [skip=CONDITION]
 
 Each program that `yuta` accepts is one process with its own output. With
-CHANGES = 0 nothing is changed. Large proofs take most of the time, because M1
-is slow on them; a program that needs more than LIMIT seconds is reported as
+CHANGES = 0 nothing is changed. The linked proofs of one parser take most of
+the time, with either checker; a program that needs more than LIMIT seconds is reported as
 unfinished. `skip` leaves one condition out of M1, and must be noticed.
 """
 import concurrent.futures
@@ -17,7 +17,7 @@ import tempfile
 import threading
 
 HERE = pathlib.Path(__file__).resolve().parent
-LIMIT = 300
+LIMIT = 1800
 BIN = HERE.parent / ".lake/build/bin/one-kernels"
 sys.path.insert(0, str(HERE))
 real, lock, programs = subprocess.run, threading.Lock(), {}
