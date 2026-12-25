@@ -224,6 +224,7 @@ roots = [
   "research.UK2.Correspond",
   "research.UK2.Bridge",
   "research.UK2.Check",
+  "research.UK2.Acceptance",
   "research.UK2.Derive",
   "research.UK2.Hypothesis",
   "research.UK2.Normalization",
@@ -592,3 +593,7 @@ roots = ["YutaR2"]
 [[lean_lib]]
 name = "CloudModels"
 roots = ["research.cloud.foundations.YutaCoreModel", "research.cloud.foundations.YutaPermissionCheck", "research.cloud.foundations.YutaProgramBoundary"]
+
+[[lean_lib]]
+name = "M1Review"
+roots = ["research.M1.Receiver", "research.M1.Boundary", "research.M1.Controls"]
