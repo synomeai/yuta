@@ -61,7 +61,7 @@ def linearCounterexample (w : World) (put get : Part) : E Unit := do
   reject "active use of history index" "binder usage" (Lower.receipt w "balance" t)
 
 def closed (w : World) (i : Input) : E Unit := do
-  unless w.goals.length == 16 do throw "changed fixture"
+  unless w.goals.length == i.laws.length + i.evidence.countP (· matches .call "lemma" _) do throw "changed fixture"
   let init ← initial w
   discard <| inductionEq w "seedOK"
   discard <| indexedInduction w "first"

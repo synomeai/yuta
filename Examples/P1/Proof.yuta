@@ -1,15 +1,15 @@
 Proof Simulation : Spec.Circular for Impl.Rotation {
   shape(Queue,Empty,Snoc(Queue(T),T));
-  define(items,args(q(Queue)),listOf(Page),
+  define(items,args(q(Queue)),Seq,
     matchOn(q,arm(Empty,nilList),arm(Snoc(t,x),cat(items(t),singleton(x)))));
-  define(observe,args(s(State)),pairOf(listOf(Page),Log),
+  define(observe,args(s(State)),pairOf(Seq,Log),
     matchOn(s,arm(Ring(i,j,b,e,q,w,h),pair(cat(items(q),items(w)),h))));
-  define(Rel,args(n(number),s(State),m(pairOf(listOf(Page),Log))),truth,
+  define(Rel,args(n(number),s(State),m(pairOf(Seq,Log))),truth,
     matchOn(s,arm(Ring(i,j,b,e,q,w,h),
       both(same(n,plus(plus(i,oneN),j)),
       both(same(plus(size(items(w)),b),i),
       both(same(plus(size(items(q)),e),plus(oneN,j)),
-      both(implies(less(zeroN,e),same(items(w),nilList)),
+      both(implies(holds(less(zeroN,e)),same(items(w),nilList)),
            same(m,pair(cat(items(q),items(w)),h)))))))));
 
   lemma(initForm,args(c(Capacity)),same(init(c),Ring(Z,pred(c),Z,S(pred(c)),Empty,Empty,Nil)),
@@ -19,7 +19,7 @@ Proof Simulation : Spec.Circular for Impl.Rotation {
     arm(None,same(items(q),nilList)),arm(First(t,x),same(items(q),cons(x,items(t))))),
     indexedInduction);
 
-  lemma(pushOK,args(n(number),s(State),m(pairOf(listOf(Page),Log)),x(Page),r(Rel(n,s,m))),
+  lemma(pushOK,args(n(number),s(State),m(pairOf(Seq,Log)),x(Page),r(Rel(n,s,m))),
     Rel(n,push(Add(s,x)),put(n,m,x)),
     preserve(args(n,m,i,j,b,e,q,w,h),facts(a,l,u,v,byEq),
       cases(e,
@@ -39,7 +39,7 @@ Proof Simulation : Spec.Circular for Impl.Rotation {
                   rw(byEq,a,hw,appendNil(items(q)),addSucc(i,j),rev(room),
                     lessOffset(items(q),i,k),appendNil(cat(items(q),singleton(x))))))))))));
 
-  lemma(popOK,args(n(number),s(State),m(pairOf(listOf(Page),Log)),r(Rel(n,s,m))),
+  lemma(popOK,args(n(number),s(State),m(pairOf(Seq,Log)),r(Rel(n,s,m))),
     Rel(n,pop(s),get(m)),
     preserve(args(n,m,i,j,b,e,q,w,h),facts(a,l,u,v,byEq),
       inspect(first,q,hf,branches(
@@ -64,18 +64,18 @@ Proof Simulation : Spec.Circular for Impl.Rotation {
   lemma(simulation,args(c(Capacity),p(Ops)),correct(c,p),
     simulate(script,eval,seedOK,initForm,pred,pushOK,popOK));
 
-  lemma(readOK,args(n(number),s(State),m(pairOf(listOf(Page),Log)),r(Rel(n,s,m))),
+  lemma(readOK,args(n(number),s(State),m(pairOf(Seq,Log)),r(Rel(n,s,m))),
     same(observe(s),m),
     project);
-  lemma(eventsOK,args(n(number),s(State),m(pairOf(listOf(Page),Log)),r(Rel(n,s,m))),
+  lemma(eventsOK,args(n(number),s(State),m(pairOf(Seq,Log)),r(Rel(n,s,m))),
     same(events(s),rightOf(m)),
     project);
   prove(history,observeBy(simulation,rules(readOK,eventsOK)));
 
-  lemma(putTotal,args(n(number),m(pairOf(listOf(Page),Log)),x(Page)),
+  lemma(putTotal,args(n(number),m(pairOf(Seq,Log)),x(Page)),
     same(total(put(n,m,x)),plus(total(m),oneN)),
     guardedPair);
-  lemma(getTotal,args(m(pairOf(listOf(Page),Log))),same(total(get(m)),total(m)),
+  lemma(getTotal,args(m(pairOf(Seq,Log))),same(total(get(m)),total(m)),
     pairEquation);
   lemma(balance,args(n(number),p(Ops)),same(total(fifo(n,p)),issued(p)),
     carry(induct(p),fifo,base,guarded(putTotal),step(getTotal)));

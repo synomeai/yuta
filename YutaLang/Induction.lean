@@ -1,3 +1,5 @@
+import research.UKModel.Equations
+import research.UKModel.Instances
 import YutaLang.Equation
 import YutaLang.InductionTerm
 import Lean.Data.Json
@@ -256,6 +258,76 @@ inductive Outcome where
       (evidence : List Witness)
   | pending (goals : List Pending)
 
+-- Lower an observer into ordinary folds. A word is represented by
+-- prefixing an arbitrary tail, so composition needs no append axiom.
+section
+open UK2 UK2.Expr UKModel.Lower
+open UK2.Bridge (ty)
+private def observer (d : UK2.Env) (input : Key) (out : UK2.Expr)
+    (branch : Nat → List UK2.Expr → UK2.E UK2.Expr) : UK2.E UK2.Expr := do
+  let k := input.label
+  let f ← family d k
+  let m := lam .many .index (ty input) out
+  let arms ← (← obligations d [] k .recurse m).zipIdx.mapM fun (ob,j) => do
+    return ob.scope.abstractBody (← branch j ob.scope.slots)
+  return lam .once lin (ty input) (elim k (Selection.recurse.routes f) m arms (.var 0))
+
+private def wordObserver (d : UK2.Env) (src payload : Key) (orders : Orders)
+    (recFn : Option UK2.Expr) : UK2.E UK2.Expr := do
+  let seq := fam "$word" []
+  observer d src (pi .once lin seq seq) fun j slots => do
+    let some name := src.root.ctors[j]? | throw "constructor"
+    let some is := orders.lookup name | throw "order"
+    let some tag := (List.finRange src.root.decl.shape.rows.length)[j]? | throw "tag"
+    let fields ← src.fields tag
+    let mut r := UK2.Expr.var 0
+    for i in is.reverse do
+      let some (v,k) := (slots.zip fields)[i]? | throw "slot"
+      let x := lift 1 v
+      r := if k == payload then intro "$word" 1 [x,r]
+        else app (if let some read := recFn then app read x else x) r
+    return lam .once lin seq r
+
+private def certifyLaw (law : Law) (cs : List Construction) (a b : Key)
+    (fs : List Rows.Family) : UK2.E Unit := do
+  let (table,_) ← UK2.Bridge.translate cs
+  let fn := expanded table.env (.global law.fn)
+  let d := table.env
+  match law.observation with
+  | .equals target binder index =>
+    let k ← key law.owner fs index
+    let read ← observer d a (ty k) fun j slots => do
+      let some tag := a.root.ctors[j]? | throw "tag"
+      let some (.call _ args,rhs) := law.orders.find? (fun | (.call n _,_) => tag == n)
+        | throw "observer"
+      let vs ← args.mapM fun | .call x _ => pure (x,k)
+      return subst slots (← UK35.Pipeline.encode vs 256 k rhs)
+    let expected ← UK35.Pipeline.encode [(binder,k)] 256 b target
+    let w ← World.eqFor {d} (ty b)
+    let some (_,eq) := w.equalities.head? | throw "equality"
+    let lawTy := pi .once lin (ty a) (fam eq [app fn (.var 0),subst [app read (.var 0)] expected])
+    discard <| inductionEq {w with goals := [(law.fn,lawTy)]} law.fn
+  | .preserves x =>
+    let payload ← key law.owner fs x
+    let orders ← ordersFor a b payload law
+    let seq := fam "$word" []
+    let d ← declare d "$word" ⟨[],[⟨[],[]⟩,⟨[.stored ⟨lin,ty payload⟩,.child lin []],[]⟩]⟩
+    let left ← wordObserver d a payload orders none
+    let right ← wordObserver d b payload orders (some left)
+    let w ← World.eqFor {d} (pi .once lin seq seq)
+    let some (_,eq) := w.equalities.head? | throw "equality"
+    let f ← family d b.label
+    let rows := f.rows.zipIdx.map fun (row,j) =>
+      let n := row.fields.length
+      let v := intro b.label j ((List.range n).reverse.map UK2.Expr.var)
+      let evidence := fam eq [app left (.var n),app right v]
+      let fields := row.fields.map fun t => Field.stored (.index (t.binding b.label).ty)
+      Row.mk (.stored (.index (ty a))::fields ++ [.stored ⟨lin,evidence⟩]) [.var (n+1),lift 1 v]
+    let d ← declare w.d "$graph" ⟨[ty a,ty b],rows⟩
+    let lawTy := pi .once lin (ty a) (fam "$graph" [.var 0,app fn (.var 0)])
+    discard <| indexedInduction {w with d,goals := [(law.fn,lawTy)]} law.fn
+end
+
 def inspect (spec src cert : String) (partialProof : Bool := false) : E Outcome := do
   let law ← (ws *> lawP <* eof).run spec
   let f ← parseRows src
@@ -323,6 +395,7 @@ def inspect (spec src cert : String) (partialProof : Bool := false) : E Outcome 
           let resume := fun candidate => checkMarkers a j [candidate] >>= check op j
           goals := Pending.mk tag reason (fields.map marker) hole a b resume :: goals
       unless goals.isEmpty do return .pending goals.reverse
+      certifyLaw law cs a b project.families
       let term ← InductionTerm.certify shape
       let silent ← InductionTerm.erase term
       return .done s!"verified {law.owner}.{law.fn}: recursive fields = {hypotheses}, symbolic cases = {evidence.length}" term silent evidence.reverse

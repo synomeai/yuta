@@ -10,11 +10,11 @@ def symbol (w : World) (name : String) : E Expr := do
 -- one element. The element is a logical parameter. No history is copied.
 def snocGuard (w : World) : E Part := do
   let a ← w.typeName "$element"
-  let list ← w.typeName "$list"
+  let len ← symbol w "size"
+  let .lam _ _ list@(.fam listKey []) _ := len | throw "expected size domain"
   let number ← w.typeName "number"
   let .fam k [] := number | throw "expected unary natural"
   let some (_,eq) := w.equalities.find? (·.1 == number) | throw "missing equality"
-  let len ← symbol w "size"
   let cmp ← symbol w "less"
   let append ← symbol w "cat"
   let one ← symbol w "singleton"
@@ -25,7 +25,7 @@ def snocGuard (w : World) : E Part := do
       (lift 1 (fam eq [app len (apps append [xs,app one x]),succ (app len xs)]))
   let each := fun xs x => pi .once lin number (result (lift 1 xs) (.var 0) (lift 1 x))
   let m := lam .many .index list (each (.var 0) (.var 1))
-  let nil := intro "$list" 0 []
+  let nil := intro listKey 0 []
   let baseM := lam .many .index number (result nil (.var 0) (.var 2))
   let baseCase := fun n j x => pack (result nil n x) (intro "$decision" j []) (reflAt eq (succ zero))
   let b0 := baseCase zero 0 (.var 1)
@@ -33,7 +33,7 @@ def snocGuard (w : World) : E Part := do
   let b1 ← atArgument w k (.var 0) (result nil (succ (.var 0)) (.var 2)) b1
   let base := lam .once lin number (elim k [[],[false]] baseM [b0,lam .once lin number b1] (.var 0))
   -- In a cons arm the context after binding n is n, IH, child, head, x.
-  let xs := intro "$list" 1 [.var 3,.var 2]
+  let xs := intro listKey 1 [.var 3,.var 2]
   let nextM := lam .many .index number (result (lift 1 xs) (.var 0) (.var 5))
   let cases ← [false,true].mapM fun more => do
     let i := if more then 1 else 0
@@ -51,14 +51,14 @@ def snocGuard (w : World) : E Part := do
   let enumKey ← match a with | .fam key [] => pure key | _ => throw "payload"
   let f ← family w.d enumKey
   unless f.rows.all (·.fields.isEmpty) do throw "expected enumeration"
-  let claim := each (intro "$list" 1 [.var 2,.var 1]) (.var 3)
+  let claim := each (intro listKey 1 [.var 2,.var 1]) (.var 3)
   let byHead := elim enumKey (Selection.inspect.routes f)
     (lam .many .index a (abstractAt (.var 2) claim))
     (f.rows.zipIdx.map fun (_,j) => replaceAt (.var 2) (intro enumKey j []) 0 step) (.var 2)
   let arm := lam .once lin a (lam .once .index list (lam .once lin
     (each (.var 0) (.var 2)) byHead))
   let fn := lam .once .index a (lam .once lin list
-    (elim "$list" [[],[false,true]] (lift 1 m) [lift 1 base,lift 1 arm] (.var 0)))
+    (elim listKey [[],[false,true]] (lift 1 m) [lift 1 base,lift 1 arm] (.var 0)))
   let ty := pi .once .index a (pi .once lin list (each (.var 0) (.var 1)))
   discard <| Request.fill ⟨[],ty⟩ w.d fn
   discard <| replay w.d ty fn 512

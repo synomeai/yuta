@@ -1,0 +1,8 @@
+Library Natural(N,Zero,Succ) {
+  define(zeroN,args,N,Zero);
+  define(oneN,args,N,Succ(Zero));
+  define(plus,args(x(N),y(N)),N,
+    matchOn(y,arm(Zero,x),arm(Succ(k),Succ(plus(x,k)))));
+  lemma(addZero,args(y(N)),same(plus(zeroN,y),y),induct(y));
+  lemma(addSucc,args(indexArg(x,N),y(N)),same(plus(Succ(x),y),Succ(plus(x,y))),induct(y));
+}

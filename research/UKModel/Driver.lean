@@ -42,6 +42,48 @@ def observeBy (w : World) (ps : Lemmas) (name src : String) (rules extra : List 
     (.split (app (← rebuildData w 32 h.ty) (.var 2)) (lift 3 goal) left)
   receipt w name (closeLam g result)
 
+private def direct (w : World) (ps : Lemmas) (name : String) (args script : Node) :
+    E (Receipt w name) := do
+  let (g,claim) := openPi (← target w name)
+  let (_,scope) ← telescope w args
+  let s := {scope with g}
+  let useRule := applyLemma w s ps
+  let rewriteWith := fun (scope : Scope) (rs : List Node) (goal : Expr) (finish : Expr → E Expr) => do
+    let eqs ← rs.mapM fun n => do
+      let rev := n matches .call "rev" [_]
+      let p ← applyLemma w scope ps (match n with | .call "rev" [x] => x | _ => n)
+      let eq ← asEquation w p.expected p.term
+      return if rev then eq.reverse else eq
+    rewriteProof eqs goal finish
+  let body ← match script with
+    | .call "induct" (n::arms) => do
+      let some (.var i) := s.vars.lookup (← identOf n) | throw "unknown induction variable"
+      let some ⟨_,.fam k []⟩ := g[i]? | throw "induction domain"
+      if arms.isEmpty then equationFold w k (.var i) claim
+      else
+        let rows ← branches w k arms
+        equationFold w k (.var i) claim fun j ob post => do
+          let some (names,.call "rw" rs) := rows[j]? | throw "expected branch rewrites"
+          unless names.length == ob.originals.length && !names.any (fun x => (s.vars.lookup x).isSome) do
+            throw "invalid branch parameters"
+          let next := s.extend ob.ctx (names.zip ob.originals.reverse)
+          rewriteWith next rs post (resolveFields w ob.ctx)
+    | .call "exact" [r] => do pure (← useRule r).term
+    | .call "rw" rs => rewriteWith s rs claim (byConversion w)
+    | .call "combine" [a,b] => do
+      let .sigma m n x y := claim | throw "expected tensor"
+      unless m == lin && n == lin do throw "expected linear fields"
+      let u := (← useRule a).term
+      let v := (← useRule b).term
+      discard <| UK35.discharge w.d g [⟨x,u⟩,⟨subst [u] y,v⟩]
+      pure (pack claim u v)
+    | .call "auto" hints => do
+      let xs ← hints.mapM fun h => do return (← useRule h).term
+      let some p ← Request.solve ⟨g,claim⟩ w.d 5 xs | throw "unresolved obligation"
+      pure p.val
+    | _ => throw "unsupported proof step"
+  receipt w name (closeLam g body)
+
 def generate (w : World) (ps : Lemmas) (name : String) (args script : Node) : E (Receipt w name) := do
   match script with
   | .call "foldEquation" [] => unary w name
@@ -73,7 +115,7 @@ def generate (w : World) (ps : Lemmas) (name : String) (args script : Node) : E 
     let .fam k [] := b.ty | throw "data"
     let t ← atArgument w k (.var 0) claim (← byConversion w claim)
     receipt w name (closeLam [b] t)
-  | _ => throw "unsupported proof step"
+  | _ => direct w ps name args script
 
 def verifyIn (i : Input) (w : World) : E (Covered i w) := do
   let mut checked : List (Σ n : String, Receipt w n) := []

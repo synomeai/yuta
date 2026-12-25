@@ -70,6 +70,64 @@ private def encoding (f : File) (spec : List Node) : E Encoding := do
 private partial def mentions (fn : String) : Node → Bool
   | .call x xs => (x == fn && xs.length == 1) || xs.any (mentions fn)
 
+abbrev Libraries := List (String × String)
+
+-- Bundled library sources are parsed and replayed for each import.
+def standard : Libraries :=
+  [("Order",include_str "../Std/Order.yuta"),("Peano",include_str "../Std/Peano.yuta"),("Natural",include_str "../Std/Natural.yuta"),
+   ("Sequence",include_str "../Std/Sequence.yuta")]
+
+private def libraryP := do
+  kw "Library"
+  let headerNode ← nodeP
+  sym "{"
+  return (headerNode,← commands)
+
+private partial def rename (sub : List (String × String)) : Node → Node
+  | .call n xs => .call ((sub.lookup n).getD n) (xs.map (rename sub))
+
+-- A formal stands for one symbol. Refuse substitution across a binder
+-- of the same name, including names introduced by constructor patterns.
+private partial def avoidCapture (keys : List String) (node : Node) : E Unit := do
+  let .call name xs := node
+  let bound ← match name,xs with
+    | "args",args => args.mapM fun
+      | .call "indexArg" [x,_] | .call "reuseArg" [x,_] => identOf x
+      | .call x _ => pure x
+    | "arm",.call _ fields::_ => fields.mapM identOf
+    | "lambda",x::_ | "existsOf",x::_ => do pure [← identOf x]
+    | _,_ => pure []
+  if bound.any keys.contains then throw "library parameter capture"
+  for child in xs do avoidCapture keys child
+
+private def instantiateLibrary (libs : Libraries) (key : String) (args : List Node) : E (List Node) := do
+  let some source := libs.lookup key | throw s!"missing library {key}"
+  let (.call label params,body) ← (ws *> libraryP <* eof).run source
+  let names ← params.mapM identOf
+  unique "library parameter" names
+  let actual ← args.mapM identOf
+  unless label == key && names.length == args.length do throw s!"library signature {key}"
+  let sub := names.zip actual
+  for cmd in body do
+    avoidCapture (names ++ actual) cmd
+    match cmd with
+    | .call "data" (_::_) => pure ()
+    | .call "define" [_,_,_,_] | .call "lemma" [_,_,_,_] => pure ()
+    | _ => throw "unsupported library declaration"
+  return body.map (rename sub)
+
+def loadLibraries (spec path : String) : IO Libraries := do
+  let (_,cmds) ← IO.ofExcept ((ws *> contract <* eof).run spec)
+  let mut libs := standard
+  for cmd in cmds do
+    if let .call "use" (.call key []::_) := cmd then
+      unless key.length > 0 && key.toList.all (fun c => c.isAlphanum || c == '_') do
+        throw (IO.userError "invalid library name")
+      if (libs.lookup key).isNone then
+        let dir := (System.FilePath.mk path).parent.getD "."
+        libs := (key,← IO.FS.readFile (dir / (key ++ ".yuta")))::libs
+  return libs
+
 structure Input where
   file : File
   spec : List Node
@@ -78,11 +136,24 @@ structure Input where
   project : UK35.Bridge.Project
   laws : List (String × Node × Node)
 
-def readInput (spec src proof : String) : E Input := do
-  let (owner,cmds) ← (ws *> contract <* eof).run spec
+def readInput (spec src proof : String) (libs := standard) : E Input := do
+  let (owner,raw) ← (ws *> contract <* eof).run spec
+  let mut cmds := []
+  let mut imported := []
+  let mut seen := []
+  for cmd in raw do
+    match cmd with
+    | .call "use" (.call key []::args) =>
+      if seen.contains key then throw "duplicate library"
+      seen := key::seen
+      for decl in ← instantiateLibrary libs key args do
+        if decl matches .call "lemma" _ then imported := decl::imported
+        else cmds := decl::cmds
+    | _ => cmds := cmd::cmds
+  cmds := cmds.reverse
   let f ← parseRows src
   unless owner == f.spec do throw "wrong specification"
-  let evidence ← (ws *> certificate f <* eof).run proof
+  let evidence := imported.reverse ++ (← (ws *> certificate f <* eof).run proof)
   let e ← encoding f (cmds ++ evidence)
   let project ← UK35.Bridge.compile f
   let mut signatures := []

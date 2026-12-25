@@ -1,0 +1,4 @@
+Proof Copy : Spec.Traversal for Impl.Rebuild {
+  prove(rebuild,inductionEq);
+  prove(paired,combine(rebuild(t),solved(x)));
+}

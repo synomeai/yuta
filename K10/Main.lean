@@ -18,9 +18,9 @@ private def usage := "usage: yuta exchange SPEC OLD NEW [--proofs OLD_PROOF NEW_
 def main (args : List String) : IO UInt32 := do
   if let "exchange"::rest := args then
     return ← YutaLang.Exchange.cli rest fun spec =>
-      if !YutaLang.Model.recognizes spec then none else some fun s a b request => do
+      if !YutaLang.Model.recognizes spec then none else some fun path s a b request => do
         let (some ca,some cb) := (a.proof,b.proof) | IO.eprintln "model proofs required"; return 3
-        YutaLang.Model.verify s b.source cb request (some (a.source,ca))
+        YutaLang.Model.verify s b.source cb request (some (a.source,ca)) path
   if let "induct"::rest := args then return ← YutaLang.Induction.cli rest
   if let "compare"::rest := args then return ← YutaLang.Compare.cli rest
   if let "draft"::rest := args then return ← YutaLang.Draft.cli rest
@@ -71,7 +71,7 @@ def main (args : List String) : IO UInt32 := do
       let cert ← proof.mapM IO.FS.readFile
       if YutaLang.Model.recognizes spec then
         let some proof := cert | IO.eprintln "model proof required"; return 3
-        return ← YutaLang.Model.verify spec code proof rest
+        return ← YutaLang.Model.verify spec code proof rest (specPath := file)
       match UK35.Bridge.checkSource spec code cert with
       | .error e => IO.eprintln e; return 1
       | .ok (.pending s i pending) =>

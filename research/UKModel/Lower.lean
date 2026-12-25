@@ -20,10 +20,8 @@ def World.typeName (w : World) (x : String) : E Expr := do
   return a
 
 def World.ty (w : World) : Node → E Expr
+  | .call "fnOf" [x,y] => do return pi .once lin (← w.ty x) (← w.ty y)
   | .call "pairOf" [x,y] => do return sigma lin lin (← w.ty x) (← w.ty y)
-  | .call "listOf" [x] => do
-    same (← w.ty x) (← w.typeName "$element")
-    w.typeName "$list"
   | .call x [] => w.typeName x
   | .call x [.call y []] => w.typeName (x ++ "(" ++ y ++ ")")
   | _ => throw "unsupported type"
@@ -112,8 +110,6 @@ def base (i : Input) : E World := do
   if let some (x,_,_) := i.codec.unary then
     let .fam k [] ← w.typeName x | throw "natural"
     let a := fam k []
-    let zero := intro k 0 []
-    let succ := fun t => intro k 1 [t]
     let d ← declareData w.d "$bit" ⟨[],[⟨[],[]⟩,⟨[],[]⟩]⟩
     let bool := fam "$bit" []
     let flag := fun b => intro "$bit" b []
@@ -121,29 +117,10 @@ def base (i : Input) : E World := do
     let decisions : List Row := [⟨[],[flag 0]⟩,⟨[],[flag 1]⟩]
     let d ← declareData d "$decision" ⟨[bool],decisions⟩
     w := {w with d, types := ("number",a)::w.types}
-    w ← w.eqFor bool
-    w ← w.put "zeroN" zero
-    w ← w.put "oneN" (succ zero)
-    let recN := fun out baseCase stepCase x => elim k [[],[true]] (lam .many .index a out)
-      [baseCase,lam .once .index a (lam .once lin out stepCase)] x
-    w ← w.put "plus" (lam .once lin a (lam .once lin a
-      (recN a (.var 1) (succ (.var 0)) (.var 0))))
-    let casesN := fun z s => elim k [[],[false]] (lam .many .index a bool)
-      [z,lam .once lin a s] (.var 0)
-    w ← w.put "less" (lam .once lin a (recN (pi .once lin a bool)
-      (lam .once lin a (casesN (flag 0) (flag 1)))
-      (lam .once lin a (casesN (flag 0) (app (.var 2) (.var 0)))) (.var 0)))
+    w ← w.register "TruthBit" "$bit" ["noBit","yesBit"]
     if let some p := i.codec.param then
       let el ← w.typeName p
-      let l := fam "$list" []
-      let d ← declareShape w.d "$list" ⟨[],[⟨[],[]⟩,⟨[.stored ⟨lin,el⟩,.child lin []],[]⟩]⟩
-      w ← World.register {w with d, types := ("$element",el)::w.types} "$list" "$list" ["nilList","cons"]
-      let recL := fun out b t x => elim "$list" [[],[false,true]] (lam .many .index l out)
-        [b,lam .once lin el (lam .once .index l (lam .once lin out t))] x
-      w ← w.put "singleton" (lam .once lin el (intro "$list" 1 [.var 0,intro "$list" 0 []]))
-      w ← w.put "size" (lam .once lin l (recL a zero (succ (.var 0)) (.var 0)))
-      w ← w.put "cat" (lam .once lin l (lam .once lin l
-        (recL l (.var 0) (intro "$list" 1 [.var 2,.var 0]) (.var 1))))
+      w := {w with types := ("$element",el)::w.types}
   return w
 
 structure Scope where
@@ -231,6 +208,7 @@ partial def lower (w : World) (s : Scope) (node : Node) (out : Option Expr := no
     let x ← identOf v
     if (s.vars.lookup x).isSome then throw "shadowed witness"
     return sigma lin lin a (← lower w (s.extend [.index a] [(x,.var 0)]) p)
+  | "tensor",[x,y] => return sigma lin lin (← go x) (lift 1 (← go y))
   | "both",[x,y] =>
     let a ← go x
     let b ← go y
@@ -249,14 +227,16 @@ partial def lower (w : World) (s : Scope) (node : Node) (out : Option Expr := no
     let u ← go x
     let .sigma _ _ a b ← typeAt w s u | throw "expected pair"
     return if name == "leftOf" then .split u a (.var 1) else .split u b (.var 0)
-  | "choose",[.call "less" [x,y],u,v] =>
-    let some cmp := w.terms.lookup "less" | throw "comparison"
+  | "choose",[b,u,v] =>
     let t ← go u
     return elim "$bit" [[],[]] (lam .many .index (fam "$bit" []) (← typeAt w s t))
-      [← go v,t] (apps cmp [← go x,← go y])
-  | "less",[x,y] =>
-    let some cmp := w.terms.lookup name | throw "comparison"
-    return fam "$holds" [apps cmp [← go x,← go y]]
+      [← go v,t] (← go b)
+  | "holds",[b] => return fam "$holds" [← go b]
+  | "lambda",[.call x [],body] =>
+    let some (.pi c mode a b) := out | throw "expected function type"
+    if (s.vars.lookup x).isSome then throw "shadowed parameter"
+    return lam c mode a (← lower w (s.extend [⟨mode,a⟩] [(x,.var 0)]) body (some b))
+  | "apply",[f,x] => return app (← go f) (← go x)
   | _,_ =>
     let xs ← args.mapM go
     if let some t := w.terms.lookup name then return apps t xs
@@ -269,13 +249,17 @@ def telescope (w : World) (args : Node) : E (List String × Scope) := do
   let mut names := []
   let mut s : Scope := {}
   for a in as do
-    let .call x [t] := a | throw "argument"
+    let (x,t,mode) ← match a with
+      | .call "indexArg" [.call x [],t] => pure (x,t,YutaCore.Mode.index)
+      | .call "reuseArg" [.call x [],t] => pure (x,t,shared)
+      | .call x [t] => pure (x,t,lin)
+      | _ => throw "argument"
     if names.contains x then throw "duplicate argument"
     let ty ← match w.ty t with
       | .ok v => pure v
       | .error _ => lower w s t
     names := names ++ [x]
-    s := s.extend [⟨lin,ty⟩] [(x,.var 0)]
+    s := s.extend [⟨mode,ty⟩] [(x,.var 0)]
   return (names,s)
 
 def quantify (g : Ctx) (body : Expr) := g.foldl (fun t b => pi .once b.mode b.ty t) body

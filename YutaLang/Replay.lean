@@ -1,3 +1,4 @@
+import research.UK35.Bridge
 import YutaLang.Laws
 
 /-! Composition certificates for finite homogeneous rows. The receiver
@@ -89,8 +90,11 @@ structure Task where
   rules : List Rule
 
 def readLibrary (dir : System.FilePath) : IO (E (File × Project)) := do
-  return Laws.verify (← IO.FS.readFile (dir / "Spec.yuta"))
-    (← IO.FS.readFile (dir / "Impl.yuta")) (← IO.FS.readFile (dir / "Proof.yuta"))
+  let spec ← IO.FS.readFile (dir / "Spec.yuta")
+  let impl ← IO.FS.readFile (dir / "Impl.yuta")
+  let proof ← IO.FS.readFile (dir / "Proof.yuta")
+  return UK35.Bridge.checkSourceWith spec impl (some proof)
+    (fun f p => pure (f,p.product)) (fun _ _ _ => throw "unresolved explicit proof")
 
 def transition (d : Domain) (p : Project) (name : String) : E Rule := do
   let mut table := #[]
@@ -155,6 +159,34 @@ def proofP (t : Target) (provider : String) : Parser (List (String × Nat)) := d
   sym "}"
   return steps.toList
 
+-- For each original input the receiver, independently of the proposed
+-- trace, defines a finite subset of legal results. Check membership of
+-- the actual linked UK2 application, with a witness selected by the trace.
+private def certify (t : Task) (steps : List (String × Nat)) (trace : List Nat) : E Unit := do
+  let p ← UK35.Bridge.compile t.lib
+  let k ← key t.lib.spec p.product.families t.target.sig.input
+  let a := UK2.Bridge.ty k
+  let values ← t.dom.texts.toList.mapM fun s => do
+    UK35.Pipeline.encode [] 256 k (← (ws *> nodeP <* eof).run s)
+  unless trace.length == values.length && !values.isEmpty do throw "coverage"
+  let chain := steps.map Prod.fst
+  let call := chain.foldl (fun x n => UK2.Expr.app (.global n) x) (UK2.Expr.var 0)
+  let frame : UK2.Ctx := [⟨UK2.lin,a⟩]
+  discard <| UK35.solvePart p.env ⟨frame,a⟩ call
+  let outputs := (List.range values.length).filter (ordered t)
+  for ((x,i),j) in values.zipIdx.zip trace do
+    let permitted := outputs.filter fun r =>
+      !t.conserve || t.dom.values[i]!.mergeSort == t.dom.values[r]!.mergeSort
+    let rows ← permitted.mapM fun r => do
+      let some y := values[r]? | throw "result index"
+      return UK2.Row.mk [] [y]
+    let d ← UK2.declare p.env "$allowed" ⟨[a],rows⟩
+    let lhs := UK2.subst [x] call
+    let some y := values[j]? | throw "result index"
+    let some _ ← UK35.Pipeline.compareLaw d [] a lhs y | throw "linked expression mismatch"
+    let q := UK2.Expr.fam "$allowed" [UK2.expanded d lhs]
+    discard <| UK35.solvePart d ⟨[],q⟩ (.intro "$allowed" (permitted.idxOf j) [])
+
 def verify (t : Task) (impl proof : String) : E Project := do
   let s := t.target
   let f ← (ws *> Laws.implP ⟨s.owner,[],[s.sig],[]⟩ <* eof).run impl
@@ -178,6 +210,7 @@ def verify (t : Task) (impl proof : String) : E Project := do
   unless actual.table.toList == trace do throw "composition disagrees with execution"
   if t.conserve && !actual.preserves then throw "permutation failed"
   unless trace.all (ordered t) do throw "ordering failed"
+  certify t steps trace
   return linked
 
 end YutaLang.Replay

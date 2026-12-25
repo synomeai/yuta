@@ -219,29 +219,4 @@ where
   closeIndex (ctx : Ctx) (term : Expr) :=
     ctx.foldl (fun t b => lam .many .index b.ty t) term
 
--- Structural induction with arbitrarily many recursive positions and
--- single enumeration payloads. All branch goals come from the motive.
-def inductionEq (w : World) (name : String) : E (Receipt w name) := do
-  let .pi _ b a@(.fam k []) claim ← target w name | throw "expected unary goal"
-  let m := lam .many .index a claim
-  let goals ← obligations w.d [] k .recurse m
-  let f ← family w.d k
-  let bs ← (goals.zip f.rows.zipIdx).mapM fun (goal,row,j) => do
-    let want ← norm 96 (goal.scope.goal k j row m)
-    if let [⟨_,.fam key []⟩] := goal.scope.ctx then
-      let enum ← family w.d key
-      unless enum.rows.all (·.fields.isEmpty) do throw "expected enumeration"
-      let motive := lam .many .index (fam key []) want
-      let cases ← enum.rows.zipIdx.mapM fun (_,i) =>
-        byConversion w (subst [intro key i []] want)
-      return elim key (Selection.inspect.routes enum) motive cases (.var 0)
-    let mut facts : Facts := []
-    for (binder,i) in goal.scope.ctx.zipIdx do
-      if binder.mode != .index then
-        facts := (← norm 96 (lift (i+1) binder.ty),.var i)::facts
-    conclude w facts want
-  let arms := (goals.zip bs).map fun (goal,p) => goal.scope.abstractBody p
-  receipt w name (lam .once b a (elim k (Selection.recurse.routes f) m arms (.var 0)))
-
-
 end UKModel.Lower

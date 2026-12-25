@@ -3,8 +3,14 @@ namespace UKModel.Lower
 open UK2 UK2.Expr YutaLang.Model
 open YutaLang.Rows (Node)
 
+def applyLemma (w : World) (s : Scope) (rules : List (String × Part)) (n : Node) : E Part := do
+  let .call key args := n
+  let some rule := rules.lookup key | throw s!"unproved premise {key}"
+  let xs ← args.mapM fun x => lower w s x
+  return ⟨← specialize rule.expected xs,apps rule.term xs⟩
+
 structure Tactic where
-  alg : Algebra
+  w : World
   ctx : Ctx
   vars : Table
   facts : List (String × Expr × Expr)
@@ -12,7 +18,6 @@ structure Tactic where
   goal : Expr
 
 namespace Tactic
-def w (t : Tactic) := t.alg.w
 def value (t : Tactic) (n : Node) := lower t.w ⟨t.ctx,t.vars,[]⟩ n
 def fact (t : Tactic) (n : Node) : E (Expr × Expr) := do
   let x ← identOf n
@@ -25,7 +30,6 @@ def extend (t : Tactic) (g : Ctx) : Tactic :=
           goal := up t.goal}
 
 partial def equation (t : Tactic) (n : Node) : E Equation := do
-  let a := t.alg
   let v := t.value
   let go := t.equation
   match n with
@@ -34,50 +38,42 @@ partial def equation (t : Tactic) (n : Node) : E Equation := do
     let mut p ← go x
     for y in xs do p ← p.change (← go y)
     return p
-  | .call "addZero" [x] => a.addZero (← v x)
-  | .call "addSucc" [x,y] => a.addSucc (← v x) (← v y)
-  | .call "cancel" [x] => a.cancelSucc (← go x)
-  | .call "appendNil" [x] => a.appendNil (← v x)
-  | .call "assoc" [x,y,z] => a.assoc (← v x) (← v y) (← v z)
-  | .call "lenCat" [x,y] => a.lenCat (← v x) (← v y)
-  | .call "snoc" [x,y] => a.lenSnoc (← v x) (← v y)
-  | .call "cancelLt" [x,y,z] => a.cancelLt (← v x) (← v y) (← v z)
-  | .call "lessSelf" [x] => a.lessSelf (← v x)
-  | .call "lessExtra" [x,y] => a.lessExtra (← v x) (← v y)
-  | .call "lessOffset" [x,y,z] => a.lessOffset (← v x) (← v y) (← v z)
-  | .call "leftZero" [x,y,p] => return (← a.zeroParts (← v x) (← v y) (← go p)).1
-  | .call "rightZero" [x,y,p] => return (← a.zeroParts (← v x) (← v y) (← go p)).2
+  | .call "cancel" [x] => (← algebra t.w).cancelSucc (← go x)
+  | .call "leftZero" [x,y,p] => return (← (← algebra t.w).zeroParts (← v x) (← v y) (← go p)).1
+  | .call "rightZero" [x,y,p] => return (← (← algebra t.w).zeroParts (← v x) (← v y) (← go p)).2
   | .call "applyTrue" (x::xs) =>
     let (ty,p) ← t.fact x
     let .pi _ _ pre post ← norm 96 ty | throw "implication"
     let arg ← rewriteProof (← xs.mapM go) pre (fun _ => pure (intro "$holds" 0 []))
     asEquation t.w (subst [arg] post) (app p arg)
   | .call "emptyBySize" [x,p] =>
+    let a ← algebra t.w
     let xs ← v x
     let eq ← go p
-    let k ← eqKey t.w Algebra.seq
-    let cond := fun z u => elim a.n [[],[false]] (lam .many .index a.num Algebra.seq)
-      [Algebra.empty,lam .once lin a.num (lift 1 u)] z
+    let k ← eqKey t.w a.seq
+    let cond := fun z u => elim a.n [[],[false]] (lam .many .index a.num a.seq)
+      [a.empty,lam .once lin a.num (lift 1 u)] z
     let test := fun z => cond z xs
-    let q ← eq.map t.w Algebra.seq test
+    let q ← eq.map t.w a.seq test
     let aux := fam k [xs,test (a.len xs)]
-    let m := lam .many .index Algebra.seq
+    let m := lam .many .index a.seq
       (fam k [.var 0,cond (a.len (.var 0)) (.var 0)])
-    let f ← family t.w.d "$list"
+    let f ← family t.w.d a.listKey
     let bs ← (f.rows.zipIdx.zip (Selection.inspect.routes f)).mapM fun ((row,j),bits) => do
-      let ob ← branchScope "$list" row bits m
-      let post ← norm 96 (ob.goal "$list" j row m)
+      let ob ← branchScope a.listKey row bits m
+      let post ← norm 96 (ob.goal a.listKey j row m)
       let mut body ← byConversion t.w post
       for (b,i) in ob.ctx.zipIdx do
         let .fam key [] := b.ty | throw "expected data"
         body ← atArgument t.w key (.var i) post body
       return ob.abstractBody body
-    let r ← asEquation t.w aux (elim "$list" (Selection.inspect.routes f) m bs xs)
-    let goal := fam k [xs,Algebra.empty]
+    let r ← asEquation t.w aux (elim a.listKey (Selection.inspect.routes f) m bs xs)
+    let goal := fam k [xs,a.empty]
     asEquation t.w goal (← rewriteProof [r,q] goal (byConversion t.w))
   | _ =>
-    let (ty,p) ← t.fact n
-    asEquation t.w ty p
+    if let .ok (ty,p) := t.fact n then return ← asEquation t.w ty p
+    let p ← applyLemma t.w ⟨t.ctx,t.vars,[]⟩ t.rules n
+    asEquation t.w p.expected p.term
 
 def finish (t : Tactic) (cmd : Node) : E Expr := do
   match cmd with
@@ -108,7 +104,7 @@ def introduce (t : Tactic) (cmds : List Node) : E Expr := do
 -- can change its type by an unchecked textual substitution.
 def splitNat (t : Tactic) (id : String) (zero : Node) (arg : String) (succ : Node)
     (run : Tactic → Node → E Expr) : E Expr := do
-  let a := t.alg
+  let a ← algebra t.w
   let x ← t.value (.call id [])
   let n := t.facts.length
   let fs := t.facts.zipIdx.map fun ((_,ty,_),i) => Binder.mk shared (lift i ty)
@@ -198,7 +194,7 @@ def preservation (w : World) (name : String) (args script : Node)
     let (ty,v) ← selectFact j (lift 1 b.ty) (.var 0)
     return (← identOf x,ty,v)
   let post ← norm 96 (ob.scope.goal k 0 row m)
-  let t : Tactic := ⟨← algebra w,ob.scope.ctx ++ rest,vars ++ more,facts,rules,post⟩
+  let t : Tactic := ⟨w,ob.scope.ctx ++ rest,vars ++ more,facts,rules,post⟩
   let p ← t.run cmd
   let arm := ob.scope.abstractBody p
   let mut body := elim k (Selection.inspect.routes f) (lift 1 m) [lift 1 arm] (.var 0)

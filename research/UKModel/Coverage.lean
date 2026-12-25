@@ -15,7 +15,7 @@ def receipt (w : World) (name : String) (t : Expr) : E (Receipt w name) := do
   match h : w.goals.lookup name with
   | none => throw s!"unknown goal {name}"
   | some a =>
-    let s ← Request.fill ⟨[],a⟩ w.d t
+    let s ← UK35.solvePart w.d ⟨[],a⟩ t
     return ⟨a,h,s,← replay w.d a s.val 512⟩
 
 theorem Receipt.sound {w : World} {name : String} (x : Receipt w name) :

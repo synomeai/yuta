@@ -23,6 +23,9 @@ def resourceTests : E Unit := do
   let c ← UK35.inspect d [b,b] r
   discard <| (a.single.append c.single).settle
   discard <| checkBatch d [b,b] [p,r]
+  discard <| UK35.discharge d [b,b] [p,r]
+  reject "same demand twice" "binder usage" (UK35.discharge d [b,b] [p,p])
+  reject "wrong type" "type mismatch" (UK35.discharge d [b] [⟨.univ 0,p.term⟩])
 
 def synthesisTests : E Unit := do
   let d ← table

@@ -55,51 +55,23 @@ structure Algebra where
   w : World
   n : String
   plus : Expr
-  cmp : Expr
-  append : Expr
   size : Expr
-  one : Expr
+  listKey : String
 
 def algebra (w : World) : E Algebra := do
   let .fam n [] ← w.typeName "number" | throw "expected natural numbers"
-  return ⟨w,n,← symbol w "plus",← symbol w "less",← symbol w "cat",← symbol w "size",← symbol w "singleton"⟩
+  let size ← symbol w "size"
+  let .lam _ _ (.fam key []) _ := size | throw "expected size domain"
+  return ⟨w,n,← symbol w "plus",size,key⟩
 
 namespace Algebra
 def num (a : Algebra) := fam a.n []
 def zero (a : Algebra) := intro a.n 0 []
 def succ (a : Algebra) (x : Expr) := intro a.n 1 [x]
 def add (a : Algebra) (x y : Expr) := apps a.plus [x,y]
-def lt (a : Algebra) (x y : Expr) := apps a.cmp [x,y]
-def cat (a : Algebra) (x y : Expr) := apps a.append [x,y]
 def len (a : Algebra) (x : Expr) := app a.size x
-def seq := fam "$list" []
-def empty := intro "$list" 0 []
-def bool := fam "$bit" []
-def flag (b : Bool) := intro "$bit" (if b then 1 else 0) []
-
--- Abstract a fresh variable before instantiating the induction. In
--- particular, induction on a numeral must not abstract other literals.
-def foldEq (a : Algebra) (out : Expr) (key : String) (x : Expr)
-    (lhs rhs : Expr → Expr) : E Equation := do
-  let eq ← eqKey a.w out
-  let u := Expr.global "$ind"
-  let goal := fam eq [lhs u,rhs u]
-  let t ← equationFold a.w key u goal
-  asEquation a.w (replaceAt u x 0 goal) (replaceAt u x 0 t)
-
-def addZero (a : Algebra) (y : Expr) :=
-  a.foldEq a.num a.n y (a.add a.zero) id
-def addSucc (a : Algebra) (x y : Expr) :=
-  a.foldEq a.num a.n y (a.add (a.succ x)) (fun t => a.succ (a.add x t))
-def appendNil (a : Algebra) (x : Expr) := a.foldEq seq "$list" x (a.cat · empty) id
-def assoc (a : Algebra) (x y z : Expr) :=
-  a.foldEq seq "$list" x (fun t => a.cat (a.cat t y) z) (fun t => a.cat t (a.cat y z))
-def lenCat (a : Algebra) (x y : Expr) :=
-  a.foldEq a.num "$list" x (fun t => a.len (a.cat t y)) (fun t => a.add (a.len y) (a.len t))
-def lenSnoc (a : Algebra) (x y : Expr) :=
-  a.foldEq a.num "$list" x (fun t => a.len (a.cat t (app a.one y))) (fun t => a.succ (a.len t))
-def cancelLt (a : Algebra) (x y z : Expr) :=
-  a.foldEq bool a.n z (fun t => a.lt (a.add x t) (a.add y t)) (fun _ => a.lt x y)
+def seq (a : Algebra) := fam a.listKey []
+def empty (a : Algebra) := intro a.listKey 0 []
 
 -- Injectivity of successor follows by congruence with predecessor.
 def cancelSucc (a : Algebra) (p : Equation) : E Equation := do
@@ -108,51 +80,6 @@ def cancelSucc (a : Algebra) (p : Equation) : E Equation := do
   p.map a.w a.num (app pred)
 
 
--- Compare a length against a sum. The extra successor may occur on
--- either side of the summand that is cancelled.
-def lessLength (a : Algebra) (xs : Expr) (bound : Expr → Expr) (b : Bool)
-    (moveSucc : Expr → E (List Equation)) : E Equation := do
-  let eq ← eqKey a.w bool
-  let goal := fun z => fam eq [a.lt (a.len z) (bound (a.len z)),flag b]
-  let u := Expr.global "$ind"
-  let m := lam .many .index seq (abstractAt u (goal u))
-  let f ← family a.w.d "$list"
-  let bs ← (f.rows.zipIdx.zip (Selection.recurse.routes f)).mapM fun ((row,j),bits) => do
-    let ob ← branchScope "$list" row bits m
-    let post ← norm 96 (ob.goal "$list" j row m)
-    if j == 0 then return ← byConversion a.w post
-    let ps ← moveSucc (a.len (.var 1))
-    let p ← rewriteProof ps post (fun t => resolveFields a.w ob.ctx t)
-    return ob.abstractBody p
-  let t := elim "$list" (Selection.recurse.routes f) m bs xs
-  asEquation a.w (goal xs) t
-
-def lessSelf (a : Algebra) (xs : Expr) := a.lessLength xs id false (fun _ => pure [])
-
-def lessExtra (a : Algebra) (xs k : Expr) :=
-  a.lessLength xs (fun n => a.add n (a.succ k)) true
-    (fun n => do return [← a.addSucc n (lift 3 k)])
-
-def lessOffset (a : Algebra) (xs b e : Expr) : E Equation := do
-  -- S b + (len xs + e) = S (b + (len xs + e)). Commute the first
-  -- successor once per descent using induction on e and on the list.
-  let eq ← eqKey a.w bool
-  let goal := fun z => fam eq [a.lt (a.len z) (a.succ (a.add b (a.add (a.len z) e))),flag true]
-  let u := Expr.global "$ind"
-  let m := lam .many .index seq (abstractAt u (goal u))
-  let f ← family a.w.d "$list"
-  let bs ← (f.rows.zipIdx.zip (Selection.recurse.routes f)).mapM fun ((row,j),bits) => do
-    let ob ← branchScope "$list" row bits m
-    let post ← norm 96 (ob.goal "$list" j row m)
-    if j == 0 then return ← byConversion a.w post
-    let p ← rewriteProof [← a.addSucc (a.len (.var 1)) (lift 3 e)] post
-      (fun t => resolveFields a.w ob.ctx t)
-    return ob.abstractBody p
-  asEquation a.w (goal xs) (elim "$list" (Selection.recurse.routes f) m bs xs)
-
--- An equation to zero forces both summands to vanish, using induction
--- into equations. In the successor case the equality selects any required
--- endpoint by a two-branch observation.
 def zeroParts (a : Algebra) (x y : Expr) (p : Equation) : E (Equation × Equation) := do
   let eq ← eqKey a.w a.num
   let prop := fun z => fam eq [a.add x z,a.zero]

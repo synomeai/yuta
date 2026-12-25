@@ -10,6 +10,9 @@ Spec Circular {
   shape(Log,Nil,Saved(Log(T)),Refused(Log(T),T),Read(Log(T),T),Miss(Log(T)));
   shape(Phase,Seed(Capacity),Live(State),Invalid(State));
 
+  use(Natural,number,Z,S);
+  use(Sequence,Page,number,S);
+  use(Order,number,Z,S);
   data(Ops,start,enqueue(Ops,Page),dequeue(Ops));
   define(pred,args(c(Capacity)),number,
     matchOn(c,arm(One,zeroN),arm(More(k),plus(pred(k),oneN))));
@@ -19,14 +22,14 @@ Spec Circular {
   define(script,args(c(Capacity),p(Ops)),Script,
     matchOn(p,arm(start,seed(c)),arm(enqueue(t,x),Put(script(c,t),x)),arm(dequeue(t),Get(script(c,t)))));
 
-  define(put,args(n(number),m(pairOf(listOf(Page),Log)),x(Page)),pairOf(listOf(Page),Log),
+  define(put,args(n(number),m(pairOf(Seq,Log)),x(Page)),pairOf(Seq,Log),
     choose(less(size(leftOf(m)),n),
       pair(cat(leftOf(m),singleton(x)),Saved(rightOf(m))),
       pair(leftOf(m),Refused(rightOf(m),x))));
-  define(get,args(m(pairOf(listOf(Page),Log))),pairOf(listOf(Page),Log),
+  define(get,args(m(pairOf(Seq,Log))),pairOf(Seq,Log),
     matchOn(m,arm(pair(nilList,h),pair(nilList,Miss(h))),
               arm(pair(cons(x,xs),h),pair(xs,Read(h,x)))));
-  define(fifo,args(n(number),p(Ops)),pairOf(listOf(Page),Log),
+  define(fifo,args(n(number),p(Ops)),pairOf(Seq,Log),
     matchOn(p,arm(start,pair(nilList,Nil)),
               arm(enqueue(t,x),put(n,fifo(n,t),x)),
               arm(dequeue(t),get(fifo(n,t)))));
@@ -37,7 +40,7 @@ Spec Circular {
   define(returned,args(h(Log)),number,
     matchOn(h,arm(Nil,zeroN),arm(Saved(t),returned(t)),arm(Miss(t),returned(t)),
       arm(Refused(t,x),plus(returned(t),oneN)),arm(Read(t,x),plus(returned(t),oneN))));
-  define(total,args(m(pairOf(listOf(Page),Log))),number,
+  define(total,args(m(pairOf(Seq,Log))),number,
     plus(size(leftOf(m)),returned(rightOf(m))));
 
   law(initial,init,args(c(Capacity)),both(same(events(init(c)),Nil),same(observe(init(c)),pair(nilList,Nil))));

@@ -93,6 +93,79 @@ theorem Checked.solo (x : Checked d g p) :
 def Checked.close (x : Checked d g p) (budget : InBudget (resources d g) x.demand) :
     Solution d ⟨g,p.expected⟩ := ⟨p.term,x.solo.mpr budget⟩
 
+-- Producer-independent boundary. Nested operands need only a relative
+-- check. The receiver settles simultaneous demands once, alternatives apart.
+def measureGroup (env : Env) (ctx : Ctx) :
+    (parts : List Part) → E (Segment env ctx parts)
+  | [] => pure (empty env ctx)
+  | a::rest => do
+    let x ← inspect env ctx a
+    return x.single.append (← measureGroup env ctx rest)
+
+def discharge (env : Env) (ctx : Ctx) (parts : List Part) :
+    E (Budgeted (resources env ctx)) := do
+  let group ← measureGroup env ctx parts
+  group.settle
+
+theorem dischargeExact (env : Env) (ctx : Ctx) (parts : List Part)
+    (group : Segment env ctx parts) (h : measureGroup env ctx parts = .ok group) :
+    discharge env ctx parts = checkBatch env ctx parts := by
+  simp only [discharge,h,Bind.bind,Except.bind]
+  exact group.exactCheck
+
+
+private theorem measureFailure (env : Env) (ctx : Ctx) (parts : List Part)
+    (msg : String) (h : measureGroup env ctx parts = .error msg) (u : Uses) :
+    measureParts 512 env ctx true u parts = .error msg := by
+  induction parts generalizing u with
+  | nil => simp [measureGroup,pure,Except.pure] at h
+  | cons p ps ih =>
+    rw [measureGroup] at h
+    rw [measureParts]
+    cases e : Request.measureAt 512 ⟨ctx,p.expected⟩ env p.term true with
+    | error m =>
+      have f : inspect env ctx p = .error m := by
+        unfold inspect
+        split <;> simp_all [Request.measure]
+      simp [f,Bind.bind,Except.bind] at h
+      subst msg
+      rfl
+    | ok x =>
+      have f : inspect env ctx p = .ok ⟨x,e⟩ := by
+        unfold inspect
+        split <;> simp_all [Request.measure]
+        rename_i u hu
+        exact Except.ok.inj (hu.symm.trans e)
+      cases r : measureGroup env ctx ps with
+      | error m =>
+        simp [f,r,Bind.bind,Except.bind] at h
+        subst msg
+        exact ih r _
+      | ok s => simp [f,r,Bind.bind,Except.bind,pure,Except.pure] at h
+
+theorem dischargeAll (env : Env) (ctx : Ctx) (parts : List Part) :
+    discharge env ctx parts = checkBatch env ctx parts := by
+  cases h : measureGroup env ctx parts with
+  | ok group => exact dischargeExact env ctx parts group h
+  | error msg =>
+    cases parts with
+    | nil => simp [measureGroup,pure,Except.pure] at h
+    | cons p ps =>
+      simp [discharge,h,checkBatch,batchAt,measureFailure env ctx _ msg h,Bind.bind,Except.bind]
+
+def settlePart (env : Env) (q : Request) (t : Expr) :
+    E { x : Checked env q.ctx ⟨q.expected,t⟩ // InBudget (resources env q.ctx) x.demand } := do
+  let x ← inspect env q.ctx ⟨q.expected,t⟩
+  if h : ∀ i : Fin (resources env q.ctx).length,
+      YutaCore.Fits ((resources env q.ctx).get i).mode (x.demand i.val) then
+    return ⟨x,h⟩
+  throw "binder usage"
+
+def solvePart (env : Env) (q : Request) (t : Expr) : E (Solution env q) := do
+  let x ← settlePart env q t
+  return x.val.close x.property
+
+#print axioms dischargeAll
 #print axioms Checked.sound
 #print axioms Segment.exactCheck
 #print axioms Segment.accepted
