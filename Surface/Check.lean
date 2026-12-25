@@ -49,11 +49,16 @@ def checkAll (w : World) : Err World := do
     for (key,d,_) in w.types do
       if d.tparams.isEmpty then
         let key := if d.ctors.isNone then fillType w key else key
-        discard <| instance_ check (.mk key [])
+        discard <| instance_ check synth (.mk key [])
     for (key,e) in w.fns do
       if e.decl.tparams.isEmpty then discard <| demand e.decl.pos key []
+    -- A function with type parameters is only read where it is used.
+    for (key,e) in (← get).fns do
+      let used := (← get).fns.any fun (k,_) => k.startsWith (key ++ "[")
+      if !e.decl.tparams.isEmpty && (e.decl.body.any Syn.open_) && e.tps.isEmpty && !used then
+        failAt e.decl.pos s!"{e.decl.name} has holes, but its type parameters are not known; use it once to see them"
   let (_,w) ← work.run w
-  w.env.audit (!w.assume)
+  w.env.audit (!w.assume && w.holes.isEmpty)
   return w
 
 end Surface

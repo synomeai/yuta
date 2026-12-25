@@ -148,16 +148,16 @@ partial def elabType (term : Checker) (synth : Synth) (s0 : Scope) (e : Syn) : M
     return .sigma m (← defaultMode {s' with law := false} y) x y
   | .call p f xs =>
     let some t ← typeRef s f | failAt p "expected a type"
-    applied term s p t xs
-  | .known t => applied term s {} t []
+    applied term synth s p t xs
+  | .known t => applied term synth s {} t []
   | .name p x _ =>
     match ← typeRef s e with
-    | some t => applied term s p t []
+    | some t => applied term synth s p t []
     | none => failAt p s!"unknown type {x}"
   | _ => failAt e.pos "expected a type"
 
-partial def applied (term : Checker) (s : Scope) (p : Pos) (t : TRef) (xs : List Syn) : M Expr := do
-  let i ← instance_ term t
+partial def applied (term : Checker) (synth : Synth) (s : Scope) (p : Pos) (t : TRef) (xs : List Syn) : M Expr := do
+  let i ← instance_ term synth t
   let f : Family ← family (← get).env i.family
   let wanted := f.indices.drop i.sort.length
   unless xs.length == wanted.length do
@@ -184,12 +184,12 @@ partial def pis (once : Bool) : List Binder → Expr → Expr
       (pis (once || !YutaUsage.unrestricted b.mode) bs t)
 
 /-- Declare a type on first use, with every type it depends on. -/
-partial def instance_ (term : Checker) (t : TRef) : M Inst := do
+partial def instance_ (term : Checker) (synth : Synth) (t : TRef) : M Inst := do
   if let some i := (← get).insts.find? (·.ref == t) then return i
   let all ← reachable [t] []
   let group ← all.filterM fun u => return u == t || (← mentions u t)
   for u in all do
-    unless group.contains u do discard <| instance_ term u
+    unless group.contains u do discard <| instance_ term synth u
   let label := "+".intercalate (group.map (TRef.show true))
   let sorted := group.length > 1
   let sortKey := "sort " ++ label
@@ -214,7 +214,6 @@ partial def instance_ (term : Checker) (t : TRef) : M Inst := do
   unless made.all (·.info == first.info) do
     throw s!"{label}: types that refer to each other must all be data or all be type"
   modify fun w => {w with insts := w.insts ++ made}
-  let noTerm : Synth := fun _ e _ => failAt e.pos "write the type of this term first"
   let mut indices : List Expr := if sorted then [.fam sortKey []] else []
   let mut rows : List Row := []
   for (u,i) in group.zip made do
@@ -222,14 +221,14 @@ partial def instance_ (term : Checker) (t : TRef) : M Inst := do
     if sorted && !d.indices.isEmpty then
       failAt d.pos "a type with indices cannot refer to another type that refers back to it"
     unless d.indices.isEmpty do
-      indices := (← telescope term noTerm s (d.indices.map fun a => .mk a.pos (some .index) a.name a.ty)).2.map (·.ty)
+      indices := (← telescope term synth s (d.indices.map fun a => .mk a.pos (some .index) a.name a.ty)).2.map (·.ty)
     -- The registry must know the index types while constructors are read.
     let old := (← get).env
     modify fun w => {w with env := {old with
       families := (label,first.info,⟨indices,[]⟩)::old.families
       data := if first.info then label::old.data else old.data}}
     for c in d.ctors.getD [] do
-      let (s',bs) ← telescope term noTerm s c.fields
+      let (s',bs) ← telescope term synth s c.fields
       let fields ← bs.mapM fun b => do
         if let .fam k ix := b.ty then
           if k == label then return Field.child b.mode ix
@@ -241,7 +240,7 @@ partial def instance_ (term : Checker) (t : TRef) : M Inst := do
           unless d.indices.isEmpty do failAt c.pos s!"write the result of {c.name}, as in '{c.name}: {d.name}(...)'"
           pure i.sort
         | some r => do
-          let .fam k ix ← elabType term noTerm s' r | failAt c.pos "wrong constructor result"
+          let .fam k ix ← elabType term synth s' r | failAt c.pos "wrong constructor result"
           unless k == label do failAt c.pos s!"{c.name} must build a {d.name}"
           pure ix
       rows := rows ++ [⟨fields,result⟩]

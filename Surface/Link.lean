@@ -33,7 +33,7 @@ def splitParts (all : List Module) : Err (List Part) := do
     let seen := (fill.flatMap (visible all)).eraseDups
     let ms := all.filter fun m => seen.contains m.name
     let missing := (openHoles ms).filter fun (_,x) => x.startsWith (spec ++ ".")
-    if let (p,x)::_ := missing then fail p s!"nothing fills {x}"
+    if let some (p,x) := missing.find? fun (_,x) => isUpper (short x) then fail p s!"nothing fills {x}"
     out := out ++ [⟨some spec,ms,← checkAll (← load ms (fill.map (spec,·.name)) true)⟩]
   let users := all.filter fun m => m.of.isNone &&
     !(m.role == .spec && specs.contains m.name)
@@ -140,23 +140,45 @@ def Linked.add (l : Linked) (p : Part) : Err Linked := do
     fns := out.fns ++ (w.fns.filter fun (k,_) => !out.fns.any (·.1 == k)).map fun (k,e) => (k,state e)
     shapes := out.shapes ++ shapes.filter fun f => !out.shapes.any (·.key == f.key)},fams,globals⟩
 
+/-- What the authors of a part still have to give: the holes in its bodies,
+and the holes of the Spec that it set out to fill. -/
+def Part.owes (p : Part) : List Hole :=
+  p.world.holes.filter fun h => match h.kind with
+    | .assumed => p.spec.any fun s => h.key.startsWith (s ++ ".")
+    | _ => true
+
 /-- Check every module. When nothing fills a hole anywhere, the holes stay
-unknown and nothing can be run. -/
-def build (all : List Module) : Err World := do
+unknown and nothing can be run. Nothing is linked while a part is unfinished. -/
+def build (all : List Module) : Err (World × List Hole) := do
   let parts ← splitParts all
   let specs := parts.filterMap (·.spec)
   let holes := openHoles all
   let parts ← order specs (parts.length+1) parts []
   if specs.isEmpty then
     let some p := parts.head? | throw "no modules"
-    return p.world
+    return (p.world,p.owes)
+  let owed := parts.flatMap Part.owes
+  if let some p := parts.head? then
+    unless owed.isEmpty do return (p.world,owed)
   if let (p,x)::_ := holes then fail p s!"nothing fills {x}"
   let mut l : Linked := {}
   for p in parts do l ← l.add p
   l.world.env.audit
-  return l.world
+  return (l.world,[])
 
 /-! Running. The machine and the kernel compute the same call, and must agree. -/
+
+/-- `Γ ⊢ ?m : A`, one variable of `Γ` on each line. -/
+def Hole.show (h : Hole) : String :=
+  let title := match h.kind with
+    | .assumed => s!"{h.pos.show}: nothing fills {h.key}"
+    | .wanted => s!"{h.pos.show}: {short h.key}"
+    | .waiting _ => s!"{h.pos.show}: decided after the other holes"
+  let budget := h.budget.filterMap fun (i,t) => match h.names[i]? with
+    | some x => some s!"  {x}: {t}"
+    | none => none
+  let why := match h.kind with | .waiting t => [s!"  now {t}"] | _ => []
+  "\n".intercalate ([title] ++ h.known.map ("    " ++ ·) ++ [s!"  ⊢ {h.asks}"] ++ budget ++ why)
 
 def run (w : World) (key : String) (inputs : List String) : Err String := do
   let some (e : FnEntry) := w.fns.lookup key | throw s!"unknown function {short key}"
@@ -179,7 +201,10 @@ def run (w : World) (key : String) (inputs : List String) : Err String := do
     source := .app source x
     ty := subst [x] t
   let env := world.env
-  Request.check ⟨[],ty⟩ env source
+  -- `build` has audited the declarations. Reading an input may add types.
+  if env.families.length != w.env.families.length || env.globals.length != w.env.globals.length then env.audit
+  let p ← infer env 512 true [] source
+  UK2.same p.ty ty
   let value ← Machine.view env (← Machine.load env source)
   let answer ← norm 512 source
   unless value == (← UK25.payload env 4096 answer) do throw "the machine and the kernel disagree"

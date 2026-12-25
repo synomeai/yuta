@@ -3,6 +3,8 @@ import pathlib
 import subprocess
 import tempfile
 
+from b63 import cases
+
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 HERE = ROOT / "Examples/One"
 BIN = ROOT / ".lake/build/bin/yuta1"
@@ -92,7 +94,7 @@ mutant(FRAME / "Direct.yuta", "Child => Live(Dead(g))", "Child => Dead(Live(g))"
 mutant(FRAME / "Direct.yuta", "Child => Live(Dead(g))", "Child => Live(g)", "the two sides differ", [spec])
 mutant(FRAME / "Direct.yuta", "fn frame(fs)", "fn frame(once fs)", "used differently", [spec])
 mutant(FRAME / "Direct.yuta", "law layout(fs) {", "law layout(fs): frame(fs) == frame(fs) {", "the Spec says", [spec])
-mutant(FRAME / "Direct.yuta", "law layout", "law other", "nothing fills Frame.layout", [spec])
+mutant(FRAME / "Direct.yuta", "law layout", "law other", "Frame has no other", [spec])
 
 # The lending desk: two programs that keep different records.
 desk = HERE / "Lending"
@@ -125,5 +127,71 @@ for body, reason in [
         user.write_text("Library User { use Queue; %s }" % body)
         rejects([spec, user], reason)
         rejects([spec, QUEUE / "Chain.yuta", user], reason)
+
+# The ring buffer, against the slots of a plain array.
+ring = [HERE / "Ring" / f"{n}.yuta" for n in ("Spec", "Rotation", "Proof")]
+rows = list(cases())
+p = subprocess.run([BIN, *ring, "--run", "run", "-"], capture_output=True, text=True, timeout=120,
+                   input="".join(x + "\n" for _, _, x, _ in rows))
+assert p.returncode == 0 and len(rows) == 278, p.stderr
+for (n, k, x, state), got in zip(rows, p.stdout.splitlines(), strict=True):
+    assert got == f"Live({state})", (n, k, x, got, state)
+accepts(ring, "init", "More(More(One))", says="Ring(Z, S(S(Z)), Z, S(S(S(Z))), Empty, Empty, Nil)")
+accepts(ring, "run", "Grow(Put(Begin, A))", says="Invalid(Ring(Z, Z, Z, Z, Snoc(Empty, A), Empty, Saved(Nil)))")
+rejects(ring, "Zero is not a constructor of Script", "run", "Zero")
+for old, new, reason in [
+    ("S(b), w, t, Read", "S(b), t, w, Read", "type mismatch"),
+    ("Snoc(q, x), w, Saved", "Snoc(Snoc(q, x), x), w, Saved", "type mismatch"),
+    ("q, w, Refused(h, x));\n    }", "q, w, Miss(h));\n    }", "type mismatch"),
+    ("Live(s) => Invalid(s)", "Live(s) => Live(s)", "the two sides differ"),
+]:
+    mutant(ring[1], old, new, reason, ring[:1], ring[2:])
+
+# Unfinished programs. A hole shows what it may use and what it must give.
+DRAFT = """Library Draft {
+  data Nat { Zero; Suc(Nat); }
+  type Cell { Cell(Nat); }
+  type Two { Two(Cell, Cell); }
+  fn add(a: Nat, b: Nat): Nat { match a { Zero => b; Suc(k) => ?step; } }
+  law suc(a: Nat): add(Suc(Zero), a) == Suc(a) { refl }
+  law zero(a: Nat): add(a, Zero) == a { match a { Zero => refl; Suc(k) => ?rest; } }
+  law some(a: Nat): (b: Nat, add(Zero, b) == Suc(a)) { (?b, ?why) }
+  fn both(a: Cell, b: Cell): Two { Two(?left, ?right) }
+  fn pick(a: Cell, b: Cell): Two { Two(a, ?other) }
+}"""
+
+
+def draft(fill, *says, code=1, never=()):
+    text = DRAFT
+    for old, new in fill.items():
+        assert old in text
+        text = text.replace(old, new)
+    with tempfile.TemporaryDirectory() as d:
+        path = pathlib.Path(d) / "Draft.yuta"
+        path.write_text(text)
+        got, out = call([path])
+    assert got == code and all(s in out for s in says) and not any(s in out for s in never), out
+
+
+one = {"?step": "Suc(add(k, b))", "?rest": "rewrite zero(k); refl"}
+some = {"?b": "Suc(a)", "?why": "refl"}
+cells = {"?left": "b", "?right": "a", "?other": "b"}
+draft({}, "unfinished", "zero(k): add(k, Zero) == k", "decided after the other holes",
+      "?b == Suc(a)", "b: use it exactly once, here or in ?right", "a: used elsewhere", "b: use it exactly once here")
+draft({"?step": one["?step"]}, "⊢ Suc(add(k, Zero)) == Suc(k)", never=["decided after"])
+draft({"?step": "Suc(b)"}, "⊢ Suc(Zero) == Suc(k)")
+draft({"?step": "b"}, "the two sides differ", never=["unfinished"])
+draft({"?b": "Suc(a)"}, "⊢ Suc(a) == Suc(a)")
+draft({"?left": "b"}, "a: use it exactly once here")
+draft({"?left": "b", "?right": "b"}, "exactly once", never=["unfinished"])
+draft({"  law suc": "  fn keep[T](x: T): T { ?kept }\n  law suc"}, "use it once to see them")
+draft({"?b": "?step"}, "written twice")
+draft({**one, **some, **cells}, "checked", code=0)
+draft({**one, **some, **cells, "Suc(a) { refl }": "Suc(a) { ?last }"}, "unfinished", "⊢ Suc(a) == Suc(a)")
+
+# A Spec hole takes the same form. An Impl without its Proof is unfinished.
+rejects(ring[:2], "nothing fills Circular.history")
+rejects(ring[:2], "⊢ observe(init(c)) == Model(None, Nil)")
+rejects(ring[:2], "nothing fills Circular.initial", "init", "One")
 
 print("one language: passed")

@@ -42,7 +42,7 @@ private def compare (w : World) (key : String) (inputs : List String) : Err Unit
 
 def main : IO Unit := do
   let path := "Examples/One/Words.yuta"
-  let w ← IO.ofExcept (build (← IO.ofExcept (parse path (← IO.FS.readFile path))))
+  let (w,_) ← IO.ofExcept (build (← IO.ofExcept (parse path (← IO.FS.readFile path))))
   for (name,inputs) in [
       ("join",["Cons(Open, Cons(Name(Next(End, A)), Nil))","Cons(Close, Nil)"]),
       ("skip",["Next(End, A)","End"]),

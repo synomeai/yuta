@@ -1,0 +1,204 @@
+Proof Simulation : Circular for Rotation {
+  // Counting.
+  law plus_zero(a: Count): plus(Z, a) == a { match a { Z => refl; S(k) => rewrite plus_zero(k); refl; } }
+  law plus_suc(a: Count, b: Count): plus(S(a), b) == S(plus(a, b)) {
+    match b { Z => refl; S(k) => rewrite plus_suc(a, k); refl; }
+  }
+  law plus_swap(a: Count, b: Count, c: Count): plus(plus(a, b), c) == plus(plus(a, c), b) {
+    match b { Z => refl; S(k) => rewrite plus_suc(plus(a, k), c); rewrite plus_swap(a, k, c); refl; }
+  }
+  law plus_none(a: Count, b: Count, e: plus(a, b) == Z): (a == Z, b == Z) {
+    match b { Z => (e, refl); S(k) => absurd(e); }
+  }
+  law plus_comm(a: Count, b: Count): plus(a, b) == plus(b, a) {
+    match b { Z => rewrite plus_zero(a); refl; S(k) => rewrite plus_suc(k, a); rewrite plus_comm(a, k); refl; }
+  }
+  law plus_left(a: Count, b: Count, c: Count): plus(a, plus(b, c)) == plus(b, plus(a, c)) {
+    match c { Z => plus_comm(a, b); S(k) => rewrite plus_left(a, b, k); refl; }
+  }
+  law less_self(a: Count): less(a, a) == No { match a { Z => refl; S(k) => less_self(k); } }
+  law less_more(a: Count, k: Count): less(a, S(plus(a, k))) == Yes {
+    match a { Z => refl; S(m) => rewrite plus_suc(m, k); less_more(m, k); }
+  }
+
+  // Lists of pages.
+  fn count(q: Queue): Count { match q { Empty => Z; Snoc(t, x) => S(count(t)); } }
+  law cat_none(xs: Pages): cat(xs, None) == xs { match xs { None => refl; First(x, r) => rewrite cat_none(r); refl; } }
+  law cat_cat(xs: Pages, ys: Pages, zs: Pages): cat(cat(xs, ys), zs) == cat(xs, cat(ys, zs)) {
+    match xs { None => refl; First(x, r) => rewrite cat_cat(r, ys, zs); refl; }
+  }
+  law size_cat(xs: Pages, ys: Pages): size(cat(xs, ys)) == plus(size(ys), size(xs)) {
+    match xs { None => refl; First(x, r) => rewrite size_cat(r, ys); refl; }
+  }
+  law size_items(q: Queue): size(items(q)) == count(q) {
+    match q {
+      Empty => refl;
+      Snoc(t, x) => rewrite size_cat(items(t), First(x, None)); rewrite size_items(t);
+        rewrite plus_suc(Z, count(t)); rewrite plus_zero(count(t)); refl;
+    }
+  }
+  law count_none(q: Queue, e: count(q) == Z): q == Empty { match q { Empty => refl; Snoc(t, x) => absurd(e); } }
+
+  // What `front` finds.
+  data Taken(q: Queue, v: View) {
+    Nothing_left: Taken(Empty, Nothing);
+    Oldest_first(q: Queue, t: Queue, x: Page,
+      count(q) == S(count(t)), items(q) == First(x, items(t))): Taken(q, Oldest(t, x));
+  }
+  law fronted(q: Queue): Taken(q, front(q)) {
+    match q {
+      Empty => Nothing_left;
+      Snoc(t, x) => match fronted(t) {
+        Nothing_left => Oldest_first(Snoc(Empty, x), Empty, x, refl, refl);
+        Oldest_first(_, r, y, c, i) => Oldest_first(Snoc(t, x), Snoc(r, x), y, { rewrite c; refl }, { rewrite i; refl });
+      };
+    }
+  }
+
+  // Either nothing has wrapped yet, or every place after the head is used.
+  data Rel(n: Count, s: State, m: Model) {
+    Straight(i: Count, j: Count, e: Count, q: Queue, h: Log,
+      plus(count(q), e) == S(j)):
+      Rel(S(plus(i, j)), Ring(i, j, i, e, q, Empty, h), Model(items(q), h));
+    Wrapped(i: Count, j: Count, b: Count, q: Queue, w: Queue, h: Log,
+      count(q) == S(j), plus(count(w), b) == i):
+      Rel(S(plus(i, j)), Ring(i, j, b, Z, q, w, h), Model(cat(items(q), items(w)), h));
+  }
+  law straight(n: Count, i: Count, j: Count, e: Count, q: Queue, h: Log,
+      a: n == S(plus(i, j)), u: plus(count(q), e) == S(j)):
+      Rel(n, Ring(i, j, i, e, q, Empty, h), Model(items(q), h)) {
+    rewrite a; Straight(i, j, e, q, h, u)
+  }
+  law wrapped(n: Count, i: Count, j: Count, b: Count, q: Queue, w: Queue, h: Log,
+      a: n == S(plus(i, j)), u: count(q) == S(j), l: plus(count(w), b) == i):
+      Rel(n, Ring(i, j, b, Z, q, w, h), Model(cat(items(q), items(w)), h)) {
+    rewrite a; Wrapped(i, j, b, q, w, h, u, l)
+  }
+  law seen(n: Count, s: State, m: Model, r: Rel(n, s, m)): observe(s) == m {
+    match r { Straight(i, j, e, q, h, u) => rewrite cat_none(items(q)); refl; Wrapped(i, j, b, q, w, h, u, l) => refl; }
+  }
+
+  law pushed(n: Count, s: State, m: Model, x: Page, r: Rel(n, s, m)):
+      Rel(n, push(s, x), put(n, m, x)) {
+    match r {
+      Straight(i, j, S(k), q, h, u) =>
+        rewrite size_items(q); rewrite <- inject(u); rewrite plus_left(i, count(q), k);
+        rewrite less_more(count(q), plus(i, k));
+        straight(S(plus(count(q), plus(i, k))), i, plus(count(q), k), k, Snoc(q, x), Saved(h),
+          { rewrite plus_left(i, count(q), k); refl }, plus_suc(count(q), k));
+      Straight(S(d), j, Z, q, h, u) =>
+        rewrite size_items(q); rewrite u; rewrite plus_suc(d, j); rewrite plus_comm(d, j); rewrite less_more(j, d);
+        wrapped(S(S(plus(j, d))), S(d), j, d, q, Snoc(Empty, x), Saved(h),
+          { rewrite plus_suc(d, j); rewrite plus_comm(d, j); refl }, u,
+          { rewrite plus_suc(Z, d); rewrite plus_zero(d); refl });
+      Straight(Z, j, Z, q, h, u) =>
+        rewrite size_items(q); rewrite u; rewrite plus_zero(j); rewrite less_self(j);
+        straight(S(j), Z, j, Z, q, Refused(h, x), { rewrite plus_zero(j); refl }, u);
+      Wrapped(i, j, S(d), q, w, h, u, l) =>
+        rewrite size_cat(items(q), items(w)); rewrite size_items(q); rewrite size_items(w); rewrite u;
+        rewrite <- l; rewrite plus_suc(plus(count(w), d), j); rewrite plus_swap(count(w), d, j);
+        rewrite less_more(plus(count(w), j), d);
+        rewrite cat_cat(items(q), items(w), First(x, None));
+        wrapped(S(S(plus(plus(count(w), j), d))), S(plus(count(w), d)), j, d, q, Snoc(w, x), Saved(h),
+          { rewrite plus_suc(plus(count(w), d), j); rewrite plus_swap(count(w), d, j); refl }, u,
+          plus_suc(count(w), d));
+      Wrapped(i, j, Z, q, w, h, u, l) =>
+        rewrite size_cat(items(q), items(w)); rewrite size_items(q); rewrite size_items(w); rewrite u;
+        rewrite <- l; rewrite less_self(plus(count(w), j));
+        Wrapped(count(w), j, Z, q, w, Refused(h, x), u, refl);
+    }
+  }
+  law popped(n: Count, s: State, m: Model, r: Rel(n, s, m)): Rel(n, pop(s), get(m)) {
+    match r {
+      Straight(i, j, e, q, h, u) => match fronted(q) {
+        Nothing_left => Straight(i, j, e, Empty, Miss(h), u);
+        Oldest_first(_, t, x, c, f) =>
+          let v: S(plus(count(t), e)) == S(j) = { rewrite <- plus_suc(count(t), e); rewrite <- c; u };
+          rewrite f;
+          match j {
+            Z => let (a, b) = plus_none(count(t), e, inject(v)); rewrite b; rewrite count_none(t, a);
+              straight(S(i), Z, i, S(i), Empty, Read(h, x), { rewrite plus_zero(i); refl }, plus_zero(S(i)));
+            S(k) => straight(S(S(plus(i, k))), S(i), k, e, t, Read(h, x), { rewrite plus_suc(i, k); refl }, inject(v));
+          };
+      };
+      Wrapped(i, j, b, q, w, h, u, l) => match fronted(q) {
+        Nothing_left => absurd(u);
+        Oldest_first(_, t, x, c, f) =>
+          let v: S(count(t)) == S(j) = { rewrite <- c; u };
+          rewrite f;
+          match j {
+            Z => rewrite count_none(t, inject(v));
+              straight(S(i), Z, i, S(b), w, Read(h, x), { rewrite plus_zero(i); refl }, { rewrite l; refl });
+            S(k) => wrapped(S(S(plus(i, k))), S(i), k, S(b), t, w, Read(h, x),
+              { rewrite plus_suc(i, k); refl }, inject(v), { rewrite l; refl });
+          };
+      };
+    }
+  }
+
+  // From a script to the machine.
+  law fresh(c: Capacity): init(c) == Ring(Z, pred(c), Z, S(pred(c)), Empty, Empty, Nil) {
+    match c { One => refl; More(k) => rewrite fresh(k); refl; }
+  }
+  law ready(c: Capacity): Rel(cap(c), init(c), Model(None, Nil)) {
+    rewrite fresh(c);
+    straight(S(pred(c)), Z, pred(c), S(pred(c)), Empty, Nil, { rewrite plus_zero(pred(c)); refl }, plus_zero(S(pred(c))))
+  }
+  law seeded(c: Capacity): eval(seed(c)) == Seed(c) { match c { One => refl; More(k) => rewrite seeded(k); refl; } }
+  data Along(c: Capacity, p: Phase, m: Model) {
+    Waiting(c: Capacity): Along(c, Seed(c), Model(None, Nil));
+    Running(c: Capacity, s: State, m: Model, Rel(cap(c), s, m)): Along(c, Live(s), m);
+  }
+  law along(c: Capacity, p: Ops): Along(c, eval(script(c, p)), fifo(cap(c), p)) {
+    match p {
+      Start => rewrite seeded(c); Waiting(c);
+      Enqueue(t, x) => match along(c, t) {
+        Waiting(_) => Running(c, push(init(c), x), put(cap(c), Model(None, Nil), x),
+          pushed(cap(c), init(c), Model(None, Nil), x, ready(c)));
+        Running(_, s, m, r) => Running(c, push(s, x), put(cap(c), m, x), pushed(cap(c), s, m, x, r));
+      };
+      Dequeue(t) => match along(c, t) {
+        Waiting(_) => Running(c, pop(init(c)), get(Model(None, Nil)), popped(cap(c), init(c), Model(None, Nil), ready(c)));
+        Running(_, s, m, r) => Running(c, pop(s), get(m), popped(cap(c), s, m, r));
+      };
+    }
+  }
+
+  law put_total(n: Count, m: Model, x: Page): total(put(n, m, x)) == S(total(m)) {
+    match m {
+      Model(xs, h) => match less(size(xs), n) {
+        Yes => rewrite size_cat(xs, First(x, None)); rewrite plus_suc(Z, size(xs)); rewrite plus_zero(size(xs));
+          plus_suc(size(xs), returned(h));
+        No => refl;
+      };
+    }
+  }
+  law get_total(m: Model): total(get(m)) == total(m) {
+    match m { Model(None, h) => refl; Model(First(x, xs), h) => rewrite plus_suc(size(xs), returned(h)); refl; }
+  }
+  law balance(n: Count, p: Ops): total(fifo(n, p)) == issued(p) {
+    match p {
+      Start => refl;
+      Enqueue(t, x) => rewrite put_total(n, fifo(n, t), x); rewrite balance(n, t); refl;
+      Dequeue(t) => rewrite get_total(fifo(n, t)); balance(n, t);
+    }
+  }
+
+  law initial(c) { rewrite fresh(c); refl }
+  law history(c, p) {
+    match along(c, p) {
+      Waiting(_) => (init(c), refl, initial(c));
+      Running(_, s, m, r) => (s, refl, seen(cap(c), s, m, r));
+    }
+  }
+  law resources(c, p) {
+    let (s, live, same) = history(c, p);
+    (s, live, { rewrite same; balance(cap(c), p) })
+  }
+  law late_put(c, p, x) {
+    match along(c, p) { Waiting(_) => (push(init(c), x), refl); Running(_, s, m, r) => (push(s, x), refl); }
+  }
+  law late_get(c, p) {
+    match along(c, p) { Waiting(_) => (pop(init(c)), refl); Running(_, s, m, r) => (pop(s), refl); }
+  }
+}

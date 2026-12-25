@@ -34,7 +34,7 @@ where
           else one c cs p out
         | [] => one c cs p out
   one (c : Char) (cs : List Char) (p : Pos) (out : Array Tok) : Err (Array Tok) :=
-    if "{}()[],;:=".contains c then go cs {p with col := p.col+1} (out.push ⟨p,c.toString,false⟩)
+    if "{}()[],;:=?".contains c then go cs {p with col := p.col+1} (out.push ⟨p,c.toString,false⟩)
     else fail p s!"unexpected character '{c}'"
 
 abbrev P := StateT (Array Tok × Nat) Err
@@ -121,6 +121,11 @@ partial def sum : P Syn := do
     let ps ← sepBy ")" param
     return .lam t.pos ps (← block)
   | "(" => parens
+  | "?" =>
+    let p := (← next).pos
+    let t ← peek
+    let near := t.word && t.pos.line == p.line && t.pos.col == p.col+1
+    if near then return .hole p (← next).text else return .hole p ""
   | _ =>
     let (p,x) ← ident
     let ts ← if ← eat "[" then sepBy "]" expr else pure []

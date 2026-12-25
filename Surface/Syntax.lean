@@ -42,6 +42,8 @@ inductive Syn where
   | cases (p : Pos) (x : Syn) (eq : String) (arms : List (Pat × Syn))
   | bind (p : Pos) (usage : Option Mode) (pat : Pat) (ty : Option Syn) (x body : Syn)
   | rewrite (p : Pos) (back : Bool) (e body : Syn)
+  /-- `?name`: a part still to be written. -/
+  | hole (p : Pos) (x : String)
 /-- A missing name is empty. A missing type comes from the hole being filled
 or from the expected function type. -/
 inductive Param where
@@ -58,7 +60,7 @@ def Param.ty : Param → Option Syn | .mk _ _ _ t => t
 def Syn.pos : Syn → Pos
   | .known _ => {}
   | .name p .. | .call p .. | .same p .. | .arrow p .. | .tuple p .. | .lam p ..
-  | .cases p .. | .bind p .. | .rewrite p .. => p
+  | .cases p .. | .bind p .. | .rewrite p .. | .hole p _ => p
 
 def Pat.pos : Pat → Pos
   | .wild p | .var p _ | .ctor p .. | .tuple p .. => p
@@ -144,6 +146,7 @@ partial def Syn.refs (bound : List String) : Syn → List String
   | .cases _ x e arms => x.refs bound ++ arms.flatMap fun (p,b) => pat p ++ b.refs (e :: p.binds ++ bound)
   | .bind _ _ p t x b => (t.map (refs bound)).getD [] ++ x.refs bound ++ pat p ++ b.refs (p.binds ++ bound)
   | .rewrite _ _ e b => e.refs bound ++ b.refs bound
+  | .hole .. => []
 where
   tel (bound : List String) : List Param → Syn → List String
     | [],t => t.refs bound
@@ -152,6 +155,16 @@ where
     | .ctor _ c xs => c :: xs.flatMap pat
     | .tuple _ a b => pat a ++ pat b
     | _ => []
+
+/-- Whether a part of the body is still to be written. -/
+partial def Syn.open_ : Syn → Bool
+  | .hole .. => true
+  | .call _ f xs => f.open_ || xs.any open_
+  | .same _ a b | .rewrite _ _ a b | .bind _ _ _ _ a b => a.open_ || b.open_
+  | .tuple _ a b => (a.ty.map open_).getD false || b.open_
+  | .lam _ _ b => b.open_
+  | .cases _ x _ arms => x.open_ || arms.any (·.2.open_)
+  | _ => false
 
 def telescopeRefs (bound : List String) (ps : List Param) (t : Syn) : List String :=
   Syn.refs.tel bound ps t

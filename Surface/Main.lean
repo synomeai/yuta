@@ -1,7 +1,7 @@
 import Surface.Link
 open Surface
 
-private def usage := "usage: yuta1 FILE.yuta ... [--run FUNCTION INPUT ...]"
+private def usage := "usage: yuta1 FILE.yuta ... [--run FUNCTION (INPUT ... | -)]"
 
 def main (args : List String) : IO UInt32 := do
   let files := args.takeWhile (· != "--run")
@@ -13,15 +13,27 @@ def main (args : List String) : IO UInt32 := do
     | .ok ms => all := all ++ ms
     | .error e => IO.eprintln e; return 1
   let missing := openHoles all
-  let result : Err String := do
-    let w ← build all
-    match rest with
-    | [] =>
-      if missing.isEmpty then return "checked" else return s!"checked, open: {", ".intercalate (missing.map Prod.snd)}"
-    | f::inputs =>
-      let some key := (all.map (·.name ++ "." ++ f)).find? fun k => w.fns.any (·.1 == k)
-        | throw s!"unknown function {f}"
-      run w key inputs
-  match result with
-  | .ok s => IO.println s; return 0
-  | .error e => IO.eprintln e; return 1
+  let result : Err (World × List Hole) := build all
+  let (w,owed) ← match result with
+    | .ok r => pure r
+    | .error e => IO.eprintln e; return 1
+  unless owed.isEmpty do
+    IO.println ("unfinished\n" ++ "\n".intercalate (owed.map Hole.show))
+    return 1
+  match rest with
+  | [] =>
+    IO.println (if missing.isEmpty then "checked" else s!"checked, open: {", ".intercalate (missing.map Prod.snd)}")
+    return 0
+  | f::inputs =>
+    let some key := (all.map (·.name ++ "." ++ f)).find? fun k => w.fns.any (·.1 == k)
+      | IO.eprintln s!"unknown function {f}"; return 1
+    -- `-` reads one call from each line, with a tab between its inputs.
+    let mut calls := [inputs]
+    if inputs == ["-"] then
+      let text ← (← IO.getStdin).readToEnd
+      calls := (text.splitOn "\n").filter (· != "") |>.map (·.splitOn "\t")
+    for c in calls do
+      match run w key c with
+      | .ok s => IO.println s
+      | .error e => IO.eprintln e; return 1
+    return 0

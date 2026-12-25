@@ -62,7 +62,36 @@ structure Shape where
   small : List (List Expr) := []
   deriving Inhabited
 
+/-- `Γ ⊢ ?m : A`, the one form of everything that is missing. It is stored as
+an unknown constant of type `Γ → A`, applied to the variables of `Γ` where it
+is used, so nothing about it is new to the kernel. -/
+inductive Missing where
+  /-- Left open by a Spec. Whoever uses it must accept every filler. -/
+  | assumed
+  /-- Written as `?m`. Its author still has to give one term. -/
+  | wanted
+  /-- A step that cannot be decided before other holes are filled. -/
+  | waiting (why : String)
+  deriving Inhabited
+
+structure Hole where
+  key : String
+  pos : Pos
+  kind : Missing
+  names : List String
+  ctx : Ctx
+  goal : Expr
+  /-- The goal and the context as text, one line for each name. -/
+  asks : String := ""
+  known : List String := []
+  /-- The variables of `ctx` that have a name in the source. -/
+  mine : List String := []
+  /-- For each single-use variable of `ctx`, who may use it. -/
+  budget : List (Nat × String) := []
+  deriving Inhabited
+
 structure World where
+  holes : List Hole := []
   env : Env := {}
   types : List (String × DataDecl × List String) := []
   insts : List Inst := []
@@ -217,7 +246,13 @@ partial def World.print (w : World) (names : List String) (t : Expr) : String :=
           | .app f x,xs => spine f (x::xs)
           | f,xs => (f,xs)
         let (f,xs) := spine t []
-        go f ++ args ((xs.filter fun x => !(x matches .intro "nothing" ..)).map go)
+        match w.holes.find? fun h => f == .global h.key && !(h.kind matches .assumed) with
+        | some h =>
+          -- The substitution that waits at a hole, for the names its author knows.
+          let known := (h.names.reverse.zip xs).filter fun (n,x) => h.mine.contains n && go x != n
+          let subst := ", ".intercalate (known.map fun (n,x) => s!"{n} := {go x}")
+          go f ++ (if subst == "" then "" else s!"[{subst}]")
+        | none => go f ++ args ((xs.filter fun x => !(x matches .intro "nothing" ..)).map go)
       | .pack _ x y => s!"({go x}, {go y})"
       | .split x _ _ => s!"(open {go x})"
       | .elim _ _ _ _ x => s!"(match {go x} ...)"
@@ -266,6 +301,15 @@ def Scope.still (s : Scope) : Scope := {s with live := false}
 def pretty (s : Scope) (t : Expr) : M String := do
   let w ← get
   return w.print s.names (((norm 512 t).toOption).getD t)
+
+/-- Whether a term is still unknown because of a hole in a body. -/
+partial def unsettled (w : World) : Expr → Bool
+  | .global k => w.holes.any fun h => h.key == k && !(h.kind matches .assumed)
+  | .pi _ _ a t | .lam _ _ a t | .sigma _ _ a t | .app a t => unsettled w a || unsettled w t
+  | .pack a t u | .split a t u => [a,t,u].any (unsettled w)
+  | .fam _ xs | .intro _ _ xs => xs.any (unsettled w)
+  | .elim _ _ m bs x => (m::x::bs).any (unsettled w)
+  | _ => false
 
 def typeOf (s : Scope) (t : Expr) : M Expr := do
   if let .var i := t then
