@@ -111,9 +111,11 @@ K2、K7、K10 は旧核より前の試作である。その結果は [K2](k2.md)
 | 検査に通った解は、環境、型、使用量のすべてを満たす | `UKModel.Unification.sound` | 証明済み |
 | 固定した推論上限で、正しい要求をすべて受理する | `M1.Total.Trials.everyLimit`、`productionGap` | **反証**。任意の固定上限に対して深い Π 型の反例がある |
 | 監査済み環境で型判定と文脈・期待型の形成および型付けが同値 | `M1.Total.auditedSchema`、`decideType_iff` | 証明済み。環境監査から Schema を導出 |
+| 強正規化する項の一意な正規形を内部燃料なしで得る | `M1.Total.nfSpec`、`uniqueNF`、`interchangeable` | [直接正規化](m1-direct-normalization.md)。全生項への一般化は Raw.noRaw が反証 |
 | 監査済み環境で型・資源・共有・捕捉を合わせた Admits と新検査器の受理が同値 | `M1.Total.acceptIn_iff`、`accept_iff`、`soundAcceptance` | 証明済み。環境の監査には既存の上限が残る |
 | 空環境から正しく拡張したことと、固定上限なしの閉じた監査が成功することは同値 | `M1.Total.audit_iff`、`Built.valid` | 証明済み。ValidEnv だけでは定義内部の共有条件が不足する |
 | 新しい監査を含む受理と Built ∧ Admits が同値 | `M1.Total.accepts_admits`、`checkIn_iff` | 証明済み。[N5](m1-audit.md) では監査の固定上限も不要。CLI は従来の経路 |
+| 同時要求の成功と BatchOK が同値。一出力では accepts と一致 | `M1.Total.checkBatch_iff`、`singleton_eq` | [A10](m1-batch.md) で証明済み。共通文脈の独立な非空要求列 |
 | 型と使用量の同時導出は Judges ∧ Allow と同値。受理からの有限簡約で型・予算・Within が保存される | `M1.Total.unified_iff`、`acceptedReduction` | [N6](m1-unified.md) で証明済み。簡約後の再受理は未証明 |
 | 資源の全分岐試験を保存することと Within は同値。有限簡約で同じ要求に再受理される | `M1.Total.within_iff_clients`、`readmission` | [N7](m1-preservation.md)。再受理は変数・宇宙・Π・Σ型・ラムダ・適用の範囲 |
 

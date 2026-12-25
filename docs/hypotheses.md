@@ -85,7 +85,9 @@ H で始まる番号が5つの別の系列で使われていたため、系列�
 | M1-N4 | 統合判断と実行可能な検査器の合否が一致する | 監査済み環境で成立 | [結果](m1-admission.md)。acceptIn_iff。任意の入力では accept_iff の右辺に監査成功が必要。現行 Request.check の完全性は productionGap で反証。タグ `archive/M1-N4` |
 | M1-N5 | 空環境から監査と要求判定の固定上限を除ける | 閉じた環境で成立 | [結果](m1-audit.md)。audit_iff、accepts_admits、checkIn_iff。旧監査の固定上限と Admits 単独に反例。タグ `archive/M1-N5` |
 | M1-N6 | 型と使用量の同時導出、置換と簡約の資源保証 | 同値と予算保存が成立。使用量の完全一致は反証 | [結果](m1-unified.md)。簡約先の Allow は一般に未証明。タグ `archive/M1-N6` |
+| M1-N7a〜f（正規化） | 内部燃料・再試行なしの正規化に統合できる | M1 で成立。全生項への拡張は反証 | [結果](m1-direct-normalization.md)。機械の表示は条件付き |
 | M1-N7 | Unified の保存と利用側の契約 | 関数断片で再受理。予算なしの簡約、Assignment と Safe のみの置換は反証 | [結果](m1-preservation.md)。資源試験の保存と Within の同値。タグ `archive/M1-N7` |
+| M1-A10 | 同時要求の宣言的判断と全域判定の必要十分性 | 共通文脈の独立な非空列で成立 | [結果](m1-batch.md)。checkBatch_iff、singleton_eq、factors_append、名前付き照合と再受理。タグ `archive/M1-A10` |
 
 ## UK 系　統合論理核
 

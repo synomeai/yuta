@@ -189,10 +189,10 @@ theorem canonicalResult (h : accepts d ⟨[],a⟩ t = true) :
     ∃ u, Star (expanded d t) u ∧ normal u = true ∧
       Canonical.Value {d with globals := []} (expanded d a) u := by
   obtain ⟨v,_,_,j,_⟩ := (accepts_iff _ _ _).mp h
-  obtain ⟨_,u,e⟩ := (sound h).2.1.halts
-  have j' := multiType v.foundation.erased (v.foundation.translate j) (normStar e)
-  have n := completeForm e (Delta.noGlobals j' rfl)
-  exact ⟨u,normStar e,n,Canonical.value j' n⟩
+  obtain ⟨red,f⟩ := reaches (sound h).2.1
+  have j' := multiType v.foundation.erased (v.foundation.translate j) red
+  have n := resolvedNormal f (Delta.noGlobals j' rfl)
+  exact ⟨_,red,n,Canonical.value j' n⟩
 
 theorem noEmpty {key ix} {f : Family} (found : family d key = .ok f) (none : f.rows = []) :
     accepts d ⟨[],.fam key ix⟩ t = false := by
@@ -325,4 +325,53 @@ theorem accepts_admits (d : Env) (q : Request) (t : Expr) :
 
 #print axioms Built.valid
 #print axioms accepts_admits
+end M1.Total
+
+namespace M1.Total
+open UK2 UK3
+
+/-- A checked caller can normalize open terms in the original signature.
+    Expansion is a separate choice, before normalization. -/
+def normalizeIn (p : Checked) (q : Request) (t : Expr) : Option Expr :=
+  if h : checkIn p q t = true then
+    some (nf t (sound ((checkIn_iff p q t).mp h)).1)
+  else none
+
+theorem normalizeIn_iff (p : Checked) (q : Request) (t u : Expr) :
+    normalizeIn p q t = some u ↔ RequestOK p.val q t ∧ Normalizes t u := by
+  have iff : checkIn p q t = true ↔ RequestOK p.val q t := by
+    rw [checkIn_iff,accepts_iff,and_iff_right p.property]
+  unfold normalizeIn
+  split
+  · rename_i h
+    rw [Option.some.injEq]
+    exact ⟨fun e => ⟨iff.mp h,e ▸ nfSpec _⟩,fun k => normalUnique (nfSpec _) k.2⟩
+  · rename_i h
+    simp [mt iff.mpr h]
+
+/-- For elaboration, where a term can be typed before the total resource
+    budget is known. This is not evidence for admission. -/
+def normalizeTyped (p : Checked) (g : Ctx) (t : Expr) : Option Expr :=
+  let v := p.property.foundation.ready
+  match contextOK v.toBasis v.schema g with
+  | .isFalse _ => none
+  | .isTrue w =>
+    match infer v.toBasis v.schema w t with
+    | .no _ => none
+    | .yes _ j _ => some (nf t (rawSN v.toBasis w j))
+
+theorem normalizeTyped_iff (p : Checked) (g : Ctx) (t u : Expr) :
+    normalizeTyped p g t = some u ↔ Formed p.val g ∧ Has p.val g t ∧ Normalizes t u := by
+  unfold normalizeTyped
+  dsimp only
+  split
+  · rename_i bad _; simp [bad]
+  · rename_i w _
+    split
+    · rename_i bad _; simp [bad]
+    · rename_i a j _ _
+      rw [Option.some.injEq]
+      exact ⟨fun e => ⟨w,⟨a,j⟩,e ▸ nfSpec _⟩,fun k => normalUnique (nfSpec _) k.2.2⟩
+
+#print axioms normalizeTyped_iff
 end M1.Total

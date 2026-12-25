@@ -74,7 +74,7 @@ def test : E Unit := do
   reject (check (.lam .once lin N (.lam .many .index N (.var 1)))) "capture"
   reject (check (.lam .once lin N z)) "binder usage"
   reject (check (.lam .once lin N (.pack (.sigma lin lin N N) (.var 0) (.var 0)))) "binder usage"
-  reject (norm 0 z) "conversion budget"
+  reject (computeAt 0 z) "conversion budget"
   -- Same method body, different recursion decision.
   let pred := elim "N" [[],[false]] m [z,successor] (s (s z))
   let zero := elim "N" [[],[true]] m [z,lam .once .index N successor] (s (s z))

@@ -146,7 +146,7 @@ theorem evalEnds {T} (acc : Acc Under T) :
       apply Ends.succ
       cases x with
       | node l j xs =>
-        simp only [Val.dispatch]
+        simp only [Val.dispatch,Val.dispatchLayer]
         split
         · rename_i b bits q
           obtain ⟨rfl,ba,pa,len⟩ := armSome q
@@ -168,25 +168,25 @@ theorem evalEnds {T} (acc : Acc Under T) :
           simp only [term,termsMap]
           exact .iota (by simp [ba]) pa (by simpa using len)
         · exact .of
-      | _ => simp only [Val.dispatch]; exact .of
+      | _ => simp only [Val.dispatch,Val.dispatchLayer]; exact .of
     refine ⟨?_,dis⟩
     intro N g t hg e
     apply Ends.succ
     have part : ∀ {s}, Child (run (scope N g) s) T → Ends fun n => eval n g s := fun c => ev hg (.single (.inr c))
     cases t with
-    | var | global | univ | lam | pi | sigma => simp only [eval]; exact .of
+    | var | global | univ | lam | pi | sigma => simp only [eval,Val.evalLayer]; exact .of
     | fam k xs =>
-      simp only [eval]; rw [runFam] at e; subst e
+      simp only [eval,Val.evalLayer]; rw [runFam] at e; subst e
       exact (eachEnds xs fun x m => part (.fam (List.mem_map_of_mem m))).bind fun _ _ _ => .of
     | intro k j xs =>
-      simp only [eval]; rw [runIntro] at e; subst e
+      simp only [eval,Val.evalLayer]; rw [runIntro] at e; subst e
       exact (eachEnds xs fun x m => part (.intro (List.mem_map_of_mem m))).bind fun _ _ _ => .of
     | pack s x y =>
-      simp only [eval]; rw [runPack] at e; subst e
+      simp only [eval,Val.evalLayer]; rw [runPack] at e; subst e
       exact (part .packS).bind fun _ _ _ => (part .packL).bind fun _ _ _ =>
         (part .packR).bind fun _ _ _ => .of
     | app f x =>
-      simp only [eval]; rw [runApp] at e; subst e
+      simp only [eval,Val.evalLayer]; rw [runApp] at e; subst e
       refine (part .appL).bind fun f' n p => (part .appR).bind fun x' m q => ?_
       obtain ⟨hf,s⟩ := (sound N n).1 g hg _ _ p
       obtain ⟨hx,r⟩ := (sound N m).1 g hg _ _ q
@@ -200,7 +200,7 @@ theorem evalEnds {T} (acc : Acc Under T) :
         exact .beta
       | _ => exact .of
     | split x m t =>
-      simp only [eval]; rw [runSplit] at e; subst e
+      simp only [eval,Val.evalLayer]; rw [runSplit] at e; subst e
       refine (part .splitX).bind fun w n p => ?_
       obtain ⟨hw,s⟩ := (sound N n).1 g hg _ _ p
       cases w with
@@ -213,7 +213,7 @@ theorem evalEnds {T} (acc : Acc Under T) :
         exact .pair
       | _ => exact .of
     | elim k p m bs x =>
-      simp only [eval]; rw [runElim] at e
+      simp only [eval,Val.evalLayer]; rw [runElim] at e
       refine (part (e ▸ .elimX)).bind fun w n q => ?_
       obtain ⟨hw,s⟩ := (sound N n).1 g hg _ _ q
       have path : Star T (.elim k p (run (scope N g) m) (bs.map (run (scope N g))) (term N w)) :=
@@ -245,47 +245,47 @@ theorem readEnds {T} (acc : Acc Under T) : ∀ d v, Fine d v → term d v = T �
     apply Ends.succ
     subst e
     cases v with
-    | free | level | global | univ => simp only [readback]; exact .of
+    | free | level | global | univ => simp only [readback,Val.readLayer]; exact .of
     | fn g k b a t =>
       simp only [Fine] at fv
       simp only [term,runLam] at run' under
-      simp only [readback]
+      simp only [readback,Val.readLayer]
       exact (run' fv .lamL).bind fun _ _ _ => (under fv .lamR).bind fun _ _ _ => .of
     | pi g k b a t =>
       simp only [Fine] at fv
       simp only [term,runPi] at run' under
-      simp only [readback]
+      simp only [readback,Val.readLayer]
       exact (run' fv .piL).bind fun _ _ _ => (under fv .piR).bind fun _ _ _ => .of
     | sigma g k b a t =>
       simp only [Fine] at fv
       simp only [term,runSigma] at run' under
-      simp only [readback]
+      simp only [readback,Val.readLayer]
       exact (run' fv .sigmaL).bind fun _ _ _ => (under fv .sigmaR).bind fun _ _ _ => .of
     | fam k xs =>
       simp only [Fine] at fv
       simp only [term,termsMap] at go
-      simp only [readback]
+      simp only [readback,Val.readLayer]
       exact (mapEnds xs fun x m => go (fineMem fv x m) (.fam (List.mem_map_of_mem m))).bind fun _ _ _ => .of
     | node k j xs =>
       simp only [Fine] at fv
       simp only [term,termsMap] at go
-      simp only [readback]
+      simp only [readback,Val.readLayer]
       exact (mapEnds xs fun x m => go (fineMem fv x m) (.intro (List.mem_map_of_mem m))).bind fun _ _ _ => .of
     | pair s x y =>
       simp only [Fine] at fv
       simp only [term] at go
-      simp only [readback]
+      simp only [readback,Val.readLayer]
       exact (go fv.1 .packS).bind fun _ _ _ => (go fv.2.1 .packL).bind fun _ _ _ =>
         (go fv.2.2 .packR).bind fun _ _ _ => .of
     | app f x =>
       simp only [Fine] at fv
       simp only [term] at go
-      simp only [readback]
+      simp only [readback,Val.readLayer]
       exact (go fv.1 .appL).bind fun _ _ _ => (go fv.2.1 .appR).bind fun _ _ _ => .of
     | split x g m t =>
       simp only [Fine] at fv
       simp only [term] at go run' under
-      simp only [readback]
+      simp only [readback,Val.readLayer]
       obtain ⟨o,o'⟩ := open_ d fv.2.1
       obtain ⟨q,q'⟩ := open_ (d+1) o
       refine (go fv.1 .splitX).bind fun x' _ _ => (under fv.2.1 .splitM).bind fun m' _ _ => ?_
@@ -300,7 +300,7 @@ theorem readEnds {T} (acc : Acc Under T) : ∀ d v, Fine d v → term d v = T �
     | elim g k p m bs x =>
       simp only [Fine] at fv
       simp only [term] at go run'
-      simp only [readback]
+      simp only [readback,Val.readLayer]
       exact (run' fv.2.1 .elimM).bind fun _ _ _ =>
         (mapEnds bs fun b m => run' fv.2.1 (.elimB (List.mem_map_of_mem m))).bind fun _ _ _ =>
         (go fv.1 .elimX).bind fun _ _ _ => .of

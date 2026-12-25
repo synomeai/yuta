@@ -30,7 +30,7 @@ private def Contract.build (c : Contract) (runtime : Bool) (d : Env) (eqName : S
     -- A trace repeatedly observes the same state. It must be shareable
     -- under this calling convention. Inputs may be consumed or shared.
     discard <| Request.measure ⟨[],a.state⟩ d a.start true
-    let .pi .many stateMode _ (.pi inner argMode _ _) ← norm 96 (← infer d 512 true [] a.step).ty
+    let .pi .many stateMode _ (.pi inner argMode _ _) ← computeAt 96 (← infer d 512 true [] a.step).ty
       | throw "expected executable step"
     unless stateMode.live && argMode.live do throw "erased step argument"
     discard <| Request.measure ⟨[],.pi .many stateMode a.state (.pi inner argMode c.input a.state)⟩ d a.step true

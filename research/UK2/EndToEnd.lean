@@ -10,7 +10,7 @@ def computation : E Unit := do
   let d ← d.extend ⟨"inc",⟨.pass .reuse,ty⟩,.definition (lam .many lin N (s (.var 0)))⟩
   let d ← d.extend ⟨"again",⟨.pass .reuse,ty⟩,.definition (.global "inc")⟩
   let run := app (global "again") z
-  unless (← norm 96 run) == run do throw "opaque conversion changed"
+  unless (← computeAt 96 run) == run do throw "opaque conversion changed"
   let answer ← dataValue d "N" [] run 32
   same answer.result.term (s z)
   reject (dataValue d "N" [] run 1) "conversion budget"
@@ -19,7 +19,7 @@ def computation : E Unit := do
   reject (dataValue d "Empty" [] z 32) "type mismatch"
   let omegaTerm := lam .once lin N (app (.var 0) (.var 0))
   let loop := app omegaTerm omegaTerm
-  reject (norm 5 loop) "conversion budget"
+  reject (computeAt 5 loop) "conversion budget"
   reject (evaluate d ⟨[],N⟩ loop 5) "expected pi"
   let fn := lam .once lin N (s (.var 0))
   let t := app fn (s z)

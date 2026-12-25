@@ -2,9 +2,9 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 lake build M1TotalReview
-for name in Normalize Conversion Decision Unpack Schema Infer Enumeration TotalTests \
+for name in Direct Normalize Conversion Decision Unpack Schema Infer Enumeration TotalTests \
     Declarations Scopes Admission Realize AdmissionTests \
-    Foundation Header FamilyAudit Audit AuditTests LayerTests Unified UnifiedTests Preservation PreservationTests; do
+    Foundation Header FamilyAudit Audit AuditTests LayerTests Unified UnifiedTests Preservation PreservationTests NormalContract DirectTests Batch BatchTests; do
   result=$(lake env lean -DwarningAsError=true "research/M1/$name.lean") || {
     printf '%s\n' "$result" >&2
     exit 1

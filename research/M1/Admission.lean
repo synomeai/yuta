@@ -114,6 +114,18 @@ def RequestOK (d : Env) (q : Request) (t : Expr) :=
   (∃ u, Allow d q.ctx false q.expected u) ∧
   ∃ u, Allow d q.ctx true t u ∧ InBudget (resources d q.ctx) u
 
+-- An output contributes a demand. Only the enclosing request closes the budget.
+def Factor (d : Env) (g : Ctx) (a t : Expr) : Rule Uses :=
+  require (Formed d g ∧ TypeOf d g a ∧ Judges d g t a) <|
+  require (FrameOK d g) <|
+  require (∃ v, Allow d g false a v) (Allow d g true t)
+
+theorem request_factor (d : Env) (q : Request) (t : Expr) :
+    RequestOK d q t ↔ ∃ u, Factor d q.ctx q.expected t u ∧ InBudget (resources d q.ctx) u := by
+  constructor
+  · rintro ⟨f,a,j,h,e,u,p,b⟩; exact ⟨u,⟨⟨f,a,j⟩,h,e,p⟩,b⟩
+  · rintro ⟨u,⟨⟨f,a,j⟩,h,e,p⟩,b⟩; exact ⟨f,a,j,h,e,u,p,b⟩
+
 def Admits (d : Env) (q : Request) (t : Expr) :=
   ValidEnv d ∧ RequestOK d q t
 

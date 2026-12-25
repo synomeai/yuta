@@ -222,7 +222,7 @@ theorem eachGood {N g} {go : Expr → E Val} (ih : ∀ t, Good N (run (scope N g
     (xs vs) (h : each go xs = .ok vs) :
     FineAll N vs ∧ vs.length = xs.length ∧ Stars (xs.map (run (scope N g))) (terms N vs) := by
   induction xs generalizing vs with
-  | nil => simp [each] at h; subst vs; exact ⟨trivial,rfl,.nil⟩
+  | nil => simp only [each,pureOK] at h; subst vs; exact ⟨trivial,rfl,.nil⟩
   | cons x xs rec =>
     simp only [each,bindOK,pureOK] at h
     obtain ⟨v,a,ws,b,rfl⟩ := h
@@ -243,7 +243,7 @@ theorem callGood {N} {ev : List Val → Expr → E Val}
     simp only [term,runLam]
     exact ⟨z,.cons (.beta (.same _) (.same _)) s⟩
   | _ =>
-    simp only [call,Except.ok.injEq] at h
+    simp only [call,pureOK] at h
     subst v
     exact ⟨by rw [Fine]; exact ⟨hf,hx,rfl⟩,by simp only [term]; exact .refl⟩
 
@@ -255,7 +255,7 @@ theorem feedGood {N key p m bs} {ap : Val → Val → E Val} {again : Val → E 
         (feed ap again f xs) := by
   intro xs
   induction xs with
-  | nil => intro f t _ hf s v h; simp [feed] at h; subst v; exact ⟨hf,by simpa [inputs,apps] using s⟩
+  | nil => intro f t _ hf s v h; simp only [feed,pureOK] at h; subst v; exact ⟨hf,by simpa [inputs,apps] using s⟩
   | cons z xs ih =>
     intro f t all hf s v h
     obtain ⟨x,r⟩ := z
@@ -308,40 +308,40 @@ theorem sound (N n : Nat) :
     · intro g hg t v h
       cases t with
       | var i =>
-        simp only [eval,Except.ok.injEq] at h; subst v
+        simp only [eval,Val.evalLayer,pureOK] at h; subst v
         exact ⟨fineAt hg i,by rw [runVar,scopeAt]; exact .refl⟩
       | global | univ =>
-        simp only [eval,Except.ok.injEq] at h; subst v
+        simp only [eval,Val.evalLayer,pureOK] at h; subst v
         exact ⟨by simp only [Fine],by simp only [term,runGlobal,runUniv]; exact .refl⟩
       | lam | pi | sigma =>
-        simp only [eval,Except.ok.injEq] at h; subst v
+        simp only [eval,Val.evalLayer,pureOK] at h; subst v
         exact ⟨by simpa only [Fine] using hg,by simp only [term]; exact .refl⟩
       | fam k xs =>
-        simp only [eval,bindOK,pureOK] at h
+        simp only [eval,Val.evalLayer,bindOK,pureOK] at h
         obtain ⟨vs,a,rfl⟩ := h
         obtain ⟨a,_,b⟩ := eachGood (ev g hg) _ _ a
         exact ⟨by simpa only [Fine] using a,by rw [runFam,term]; exact b.under (.fam k) (fun r => .fam r)⟩
       | intro k j xs =>
-        simp only [eval,bindOK,pureOK] at h
+        simp only [eval,Val.evalLayer,bindOK,pureOK] at h
         obtain ⟨vs,a,rfl⟩ := h
         obtain ⟨a,_,b⟩ := eachGood (ev g hg) _ _ a
         exact ⟨by simpa only [Fine] using a,by rw [runIntro,term]; exact b.under (.intro k j) (fun r => .intro r)⟩
       | pack s x y =>
-        simp only [eval,bindOK,pureOK] at h
+        simp only [eval,Val.evalLayer,bindOK,pureOK] at h
         obtain ⟨s',a,x',b,y',c,rfl⟩ := h
         obtain ⟨a,a'⟩ := ev g hg _ _ a
         obtain ⟨b,b'⟩ := ev g hg _ _ b
         obtain ⟨c,c'⟩ := ev g hg _ _ c
         exact ⟨by simp only [Fine]; exact ⟨a,b,c⟩,by rw [runPack,term]; exact starPack a' b' c'⟩
       | app f x =>
-        simp only [eval,bindOK] at h
+        simp only [eval,Val.evalLayer,bindOK] at h
         obtain ⟨f',a,x',b,h⟩ := h
         obtain ⟨a,a'⟩ := ev g hg _ _ a
         obtain ⟨b,b'⟩ := ev g hg _ _ b
         obtain ⟨c,c'⟩ := callGood ev f' x' a b v h
         exact ⟨c,by rw [runApp]; exact (starApp a' b').trans c'⟩
       | split x m t =>
-        simp only [eval,bindOK] at h
+        simp only [eval,Val.evalLayer,bindOK] at h
         obtain ⟨w,a,h⟩ := h
         obtain ⟨a,a'⟩ := ev g hg _ _ a
         rw [runSplit]
@@ -358,7 +358,7 @@ theorem sound (N n : Nat) :
           subst v
           exact ⟨by rw [Fine]; exact ⟨a,hg,rfl⟩,by simp only [term] at a' ⊢; exact starSplit a' .refl .refl⟩
       | elim k p m bs x =>
-        simp only [eval,bindOK] at h
+        simp only [eval,Val.evalLayer,bindOK] at h
         obtain ⟨w,a,h⟩ := h
         obtain ⟨a,a'⟩ := ev g hg _ _ a
         obtain ⟨b,b'⟩ := di g hg k p m bs w a v h
@@ -367,7 +367,7 @@ theorem sound (N n : Nat) :
     · intro g hg k p m bs x hx v h
       cases x with
       | node l j xs =>
-        simp only [Val.dispatch] at h
+        simp only [Val.dispatch,Val.dispatchLayer] at h
         split at h
         · rename_i b bits e
           obtain ⟨rfl,ba,pa,len⟩ := armSome e
@@ -388,7 +388,7 @@ theorem sound (N n : Nat) :
           cases h
           exact ⟨by rw [Fine]; exact ⟨hx,hg,by simpa only [waits] using e⟩,by simp only [term]; exact .refl⟩
       | _ =>
-        simp only [Val.dispatch,Except.ok.injEq] at h
+        simp only [Val.dispatch,Val.dispatchLayer,pureOK] at h
         subst v
         exact ⟨by rw [Fine]; exact ⟨hx,hg,by simp only [waits]⟩,by simp only [term]; exact .refl⟩
 
@@ -498,7 +498,7 @@ theorem stuckApp {n d f u} (h : readback n d f = .ok u) (no : isFn f = false) (x
   cases n with
   | zero => simp [readback] at h
   | succ n =>
-    cases f <;> simp only [readback,bindOK,pureOK] at h <;> try contradiction
+    cases f <;> simp only [readback,Val.readLayer,bindOK,pureOK] at h <;> try contradiction
     all_goals first
       | (subst u; rfl)
       | (obtain ⟨_,_,rfl⟩ := h; rfl)
@@ -531,12 +531,12 @@ theorem read (n : Nat) : ∀ d v, Fine d v → Read (term d v) (readback n d v) 
       exact ⟨a'.trans b,b'⟩
     cases v with
     | free | global | univ =>
-      simp only [readback,pureOK] at h; subst u; exact ⟨by simp only [term]; exact .refl,by simp only [settled]⟩
+      simp only [readback,Val.readLayer,pureOK] at h; subst u; exact ⟨by simp only [term]; exact .refl,by simp only [settled]⟩
     | level l =>
-      simp only [readback,pureOK] at h; subst u; exact ⟨by simp only [term]; exact .refl,by simp only [settled]⟩
+      simp only [readback,Val.readLayer,pureOK] at h; subst u; exact ⟨by simp only [term]; exact .refl,by simp only [settled]⟩
     | fn g k b a t =>
       simp only [Fine] at fv
-      simp only [readback,bindOK,pureOK] at h
+      simp only [readback,Val.readLayer,bindOK,pureOK] at h
       obtain ⟨a',⟨_,x,y⟩,t',⟨_,z,w⟩,rfl⟩ := h
       obtain ⟨p,p'⟩ := shut fv a a' (bindOK.mpr ⟨_,x,y⟩)
       obtain ⟨q,q'⟩ := under fv t t' (bindOK.mpr ⟨_,z,w⟩)
@@ -545,7 +545,7 @@ theorem read (n : Nat) : ∀ d v, Fine d v → Read (term d v) (readback n d v) 
       exact (p.map (.lam k b · _) (fun r => .lam r (.same _))).trans (q.map (.lam k b _ ·) (fun r => .lam (.same _) r))
     | pi g k b a t =>
       simp only [Fine] at fv
-      simp only [readback,bindOK,pureOK] at h
+      simp only [readback,Val.readLayer,bindOK,pureOK] at h
       obtain ⟨a',⟨_,x,y⟩,t',⟨_,z,w⟩,rfl⟩ := h
       obtain ⟨p,p'⟩ := shut fv a a' (bindOK.mpr ⟨_,x,y⟩)
       obtain ⟨q,q'⟩ := under fv t t' (bindOK.mpr ⟨_,z,w⟩)
@@ -554,7 +554,7 @@ theorem read (n : Nat) : ∀ d v, Fine d v → Read (term d v) (readback n d v) 
       exact (p.map (.pi k b · _) (fun r => .pi r (.same _))).trans (q.map (.pi k b _ ·) (fun r => .pi (.same _) r))
     | sigma g k b a t =>
       simp only [Fine] at fv
-      simp only [readback,bindOK,pureOK] at h
+      simp only [readback,Val.readLayer,bindOK,pureOK] at h
       obtain ⟨a',⟨_,x,y⟩,t',⟨_,z,w⟩,rfl⟩ := h
       obtain ⟨p,p'⟩ := shut fv a a' (bindOK.mpr ⟨_,x,y⟩)
       obtain ⟨q,q'⟩ := under fv t t' (bindOK.mpr ⟨_,z,w⟩)
@@ -563,19 +563,19 @@ theorem read (n : Nat) : ∀ d v, Fine d v → Read (term d v) (readback n d v) 
       exact (p.map (.sigma k b · _) (fun r => .sigma r (.same _))).trans (q.map (.sigma k b _ ·) (fun r => .sigma (.same _) r))
     | fam k xs =>
       simp only [Fine] at fv
-      simp only [readback,bindOK,pureOK] at h
+      simp only [readback,Val.readLayer,bindOK,pureOK] at h
       obtain ⟨us,a,rfl⟩ := h
       obtain ⟨_,p,q⟩ := mapRead (f := term d) xs (fun x m => ih d x (fineMem fv x m)) us a
       exact ⟨by rw [term,termsMap]; exact p.under (.fam k) (fun r => .fam r),by simpa only [settled] using q⟩
     | node k j xs =>
       simp only [Fine] at fv
-      simp only [readback,bindOK,pureOK] at h
+      simp only [readback,Val.readLayer,bindOK,pureOK] at h
       obtain ⟨us,a,rfl⟩ := h
       obtain ⟨_,p,q⟩ := mapRead (f := term d) xs (fun x m => ih d x (fineMem fv x m)) us a
       exact ⟨by rw [term,termsMap]; exact p.under (.intro k j) (fun r => .intro r),by simpa only [settled] using q⟩
     | pair s x y =>
       simp only [Fine] at fv
-      simp only [readback,bindOK,pureOK] at h
+      simp only [readback,Val.readLayer,bindOK,pureOK] at h
       obtain ⟨_,a,_,b,_,c,rfl⟩ := h
       obtain ⟨a,a'⟩ := ih d _ fv.1 _ a
       obtain ⟨b,b'⟩ := ih d _ fv.2.1 _ b
@@ -583,7 +583,7 @@ theorem read (n : Nat) : ∀ d v, Fine d v → Read (term d v) (readback n d v) 
       exact ⟨by rw [term]; exact starPack a b c,by simp [settled,a',b',c']⟩
     | app f x =>
       simp only [Fine] at fv
-      simp only [readback,bindOK,pureOK] at h
+      simp only [readback,Val.readLayer,bindOK,pureOK] at h
       obtain ⟨_,a,_,b,rfl⟩ := h
       have no := stuckApp a fv.2.2
       obtain ⟨a,a'⟩ := ih d _ fv.1 _ a
@@ -591,14 +591,14 @@ theorem read (n : Nat) : ∀ d v, Fine d v → Read (term d v) (readback n d v) 
       exact ⟨by rw [term]; exact starApp a b,by simp [settled,a',b',no]⟩
     | split x g m t =>
       simp only [Fine] at fv
-      simp only [readback,bindOK,pureOK] at h
+      simp only [readback,Val.readLayer,bindOK,pureOK] at h
       obtain ⟨x',a,m',⟨_,b,c⟩,w,e,t',f,rfl⟩ := h
       have no : step (.split x' m' t') = none := by
         cases n with
         | zero => simp [readback] at a
         | succ n =>
           have np := fv.2.2
-          cases x <;> simp only [readback,bindOK,pureOK] at a <;> try contradiction
+          cases x <;> simp only [readback,Val.readLayer,bindOK,pureOK] at a <;> try contradiction
           all_goals first
             | (subst x'; rfl)
             | (obtain ⟨_,_,rfl⟩ := a; rfl)
@@ -615,7 +615,7 @@ theorem read (n : Nat) : ∀ d v, Fine d v → Read (term d v) (readback n d v) 
       exact ⟨by rw [term]; exact starSplit a b (e'.trans f),by simp [settled,a',b',f',no]⟩
     | elim g k p m bs x =>
       simp only [Fine] at fv
-      simp only [readback,bindOK,pureOK] at h
+      simp only [readback,Val.readLayer,bindOK,pureOK] at h
       obtain ⟨m',⟨_,a,b⟩,bs',c,x',e,rfl⟩ := h
       obtain ⟨a,a'⟩ := shut fv.2.1 m m' (bindOK.mpr ⟨_,a,b⟩)
       obtain ⟨len,c,c'⟩ := mapRead (f := run (scope d g)) bs (fun b _ => shut fv.2.1 b) bs' c
@@ -624,7 +624,7 @@ theorem read (n : Nat) : ∀ d v, Fine d v → Read (term d v) (readback n d v) 
         | zero => simp [readback] at e
         | succ n =>
           have w := fv.2.2
-          cases x <;> simp only [readback,bindOK,pureOK] at e
+          cases x <;> simp only [readback,Val.readLayer,bindOK,pureOK] at e
           case node l j xs =>
             obtain ⟨us,q,rfl⟩ := e
             have lu := mapSize q
