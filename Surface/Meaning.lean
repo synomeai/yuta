@@ -1,0 +1,423 @@
+import Surface.Syntax
+
+/-! What a program means, read off the syntax and nothing else. No kernel term,
+declaration or check occurs here, so a translation can be held against it.
+
+A value is a tree. `evalAt n` runs an expression in at most `n` nested steps;
+`none` says that it needs more, or that it has no value. A type means which
+trees belong to it and which two of them are the same, and a proposition is a
+type whose values say nothing but that it holds. -/
+namespace Surface.Meaning
+
+inductive Val where
+  | con (c : String) (args : List Val)
+  | pair (x y : Val)
+  /-- All proofs of equations are one value. -/
+  | proof
+  /-- A function: the module it was written in, what its names mean, the
+  parameters still to come and the body. -/
+  | fn (home : String) (vars : List (String × Val)) (params : List String) (body : Syn)
+  deriving Inhabited
+
+/-- The declarations that a name can mean, nearest module first: its own, then
+those it uses, then the ones these use. -/
+def opened (all : List Module) (m : Module) : List String :=
+  m.items.filterMap (fun | .use _ x => some x | _ => none) ++ m.via.toList ++ m.of.toList
+
+def near (all : List Module) : Nat → List String → List String
+  | 0,ms => ms
+  | n+1,ms => near all n (ms ++ (ms.flatMap fun x =>
+      ((all.find? (·.name == x)).map (opened all)).getD []).filter (!ms.contains ·)).eraseDups
+
+/-- What is found first, and the module that declares it. -/
+def named (all : List Module) (home : String) (pick : Item → Option α) : Option (String × α) :=
+  (near all all.length [home]).findSome? fun x => do
+    let m ← all.find? (·.name == x)
+    return (x,← m.items.findSome? pick)
+
+/-- Everything of that name in sight, for asking whether it is the only one. -/
+def candidates (all : List Module) (home : String) (pick : Item → Option α) : List (String × α) :=
+  (near all all.length [home]).filterMap fun x => do
+    let m ← all.find? (·.name == x)
+    return (x,← m.items.findSome? pick)
+
+/-- The module that fills a hole of `spec`. -/
+def filler (all : List Module) (spec : String) (pick : Item → Option α) : Option (String × α) :=
+  all.findSome? fun m => if m.of == some spec then (m.items.findSome? pick).map (m.name,·) else none
+
+def fnItem (x : String) : Item → Option FnDecl
+  | .fn d => if d.name == x then some d else none
+  | _ => none
+
+def dataItem (x : String) : Item → Option DataDecl
+  | .data d => if d.name == x then some d else none
+  | _ => none
+
+/-- The declaration whose body runs. -/
+def body (all : List Module) (home x : String) : Option (String × FnDecl) := do
+  let (m,d) ← named all home (fnItem x)
+  if d.body.isSome then return (m,d) else filler all m (fnItem x)
+
+def paramName : Param → String
+  | .mk _ _ "" (some (.name _ x [])) => x
+  | a => a.name
+
+/-- The names that a pattern gives to the parts of a value. -/
+def fits : Pat → Val → Option (List (String × Val))
+  | .wild _,_ => some []
+  | .var _ x,v => some [(x,v)]
+  | .tuple _ a b,.pair x y => return (← fits b y) ++ (← fits a x)
+  | .tuple _ a b,.proof => return (← fits b .proof) ++ (← fits a .proof)
+  | .ctor _ c ps,.con d vs => if c == d then go ps vs else none
+  | _,_ => none
+where
+  go : List Pat → List Val → Option (List (String × Val))
+    | [],[] => some []
+    | p::ps,v::vs => return (← go ps vs) ++ (← fits p v)
+    | _,_ => none
+
+/-- The first arm that fits. -/
+def choose (arms : List (Pat × Syn)) (v : Val) : Option (List (String × Val) × Syn) :=
+  arms.findSome? fun (p,b) => (fits p v).map (·,b)
+
+mutual
+def evalAt (all : List Module) : Nat → String → List (String × Val) → Syn → Option Val
+  | 0,_,_,_ => none
+  | n+1,home,vars,e =>
+    let go := evalAt all n home vars
+    match e with
+    | .name _ x _ =>
+      match vars.lookup x with
+      | some v => some v
+      | none =>
+        if x == "refl" then some .proof
+        else if isUpper x then some (.con x [])
+        else do
+          let (m,d) ← body all home x
+          let b ← d.body
+          if d.params.isEmpty then evalAt all n m [] b else return .fn m [] (d.params.map paramName) b
+    | .call _ (.name p x ts) xs =>
+      if (vars.lookup x).isNone && x == "absurd" then none
+      else if (vars.lookup x).isNone && x == "inject" then some .proof
+      else if (vars.lookup x).isNone && isUpper x then return .con x (← xs.mapM go)
+      else do applyAt all n (← go (.name p x ts)) (← xs.mapM go)
+    | .call _ f xs => do applyAt all n (← go f) (← xs.mapM go)
+    | .lam _ ps b => some (.fn home vars (ps.map paramName) b)
+    | .tuple _ a b => return .pair (← go (← a.ty)) (← go b)
+    | .bind _ _ p _ x b => do
+      let more ← fits p (← go x)
+      evalAt all n home (more ++ vars) b
+    | .cases _ x eq arms => do
+      let (more,b) ← choose arms (← go x)
+      evalAt all n home (more ++ (if eq == "" then [] else [(eq,.proof)]) ++ vars) b
+    | .rewrite _ _ _ b => go b
+    | .same .. | .arrow .. | .known .. | .hole .. => none
+
+def applyAt (all : List Module) : Nat → Val → List Val → Option Val
+  | _,v,[] => some v
+  | 0,_,_ => none
+  | n+1,.fn home vars ps b,v::vs =>
+    match ps with
+    | [] => none
+    | [x] => do applyAt all n (← evalAt all n home ((x,v)::vars) b) vs
+    | x::ps => applyAt all n (.fn home ((x,v)::vars) ps b) vs
+  | _,.proof,_ => some .proof
+  | _,_,_ => none
+end
+
+/-- Something that may have a value. Types only name computations, so that
+reading a type never runs one. -/
+abbrev Comp := Nat → Option Val
+
+def Comp.gives (c : Comp) (v : Val) : Prop := ∃ n, c n = some v
+
+/-- `e ⇓ v`, for an expression of module `home`. -/
+def Runs (all : List Module) (home : String) (vars : List (String × Val)) (e : Syn) (v : Val) : Prop :=
+  Comp.gives (fun n => evalAt all n home vars e) v
+
+/-- A type, as written, with its names resolved. How often a value may be used
+says nothing about which values there are, so it is not part of this. -/
+inductive Ty where
+  /-- A declared type: its module and name, its type arguments and its indices. -/
+  | data (home name : String) (args : List Ty) (ix : List Comp)
+  | pi (a : Ty) (b : Comp → Ty)
+  | sigma (a : Ty) (b : Comp → Ty)
+  | eq (a : Ty) (x y : Comp)
+  /-- Not a type, or one whose equations are at an unknown type. -/
+  | bad
+  deriving Inhabited
+
+/-- What names mean inside a type. -/
+structure Names where
+  home : String
+  types : List (String × Ty) := []
+  vars : List (String × Comp × Ty) := []
+
+def Names.put (s : Names) (x : String) (c : Comp) (a : Ty) : Names := {s with vars := (x,c,a)::s.vars}
+
+def Names.run (all : List Module) (s : Names) (e : Syn) : Comp := fun n => do
+  evalAt all n s.home (← s.vars.mapM fun (x,c,_) => return (x,← c n)) e
+
+/-- Type arguments that were left out, read off the type of an argument. -/
+def learn (ps : List String) : Nat → Syn → Ty → List (String × Ty)
+  | 0,_,_ => []
+  | n+1,t,a => match t,a with
+    | .name _ x [],_ => if ps.contains x then [(x,a)] else []
+    | .name _ _ ts,.data _ _ args _ | .call _ (.name _ _ ts) _,.data _ _ args _ => (ts.zip args).flatMap fun (t,a) => learn ps n t a
+    | .arrow p o (b::bs) t,.pi x y =>
+      ((b.ty.map (learn ps n · x)).getD []) ++ learn ps n (if bs.isEmpty then t else .arrow p o bs t) (y fun _ => none)
+    | .tuple _ b t,.sigma x y => ((b.ty.map (learn ps n · x)).getD []) ++ learn ps n t (y fun _ => none)
+    | _,_ => []
+
+mutual
+/-- The type that an expression in type position means. The number bounds the
+nesting of types and signatures, never a computation. -/
+def typeAt (all : List Module) : Nat → Names → Syn → Ty
+  | 0,_,_ => .bad
+  | n+1,s,e =>
+    let go := typeAt all n s
+    let declared := fun (x : String) (ts xs : List Syn) => match named all s.home (dataItem x) with
+      | none => .bad
+      | some (m,d) =>
+        let (m,_) := if d.ctors.isSome then (m,d) else (filler all m (dataItem x)).getD (m,d)
+        .data m x (ts.map go) (xs.map (s.run all))
+    match e with
+    | .same _ a b =>
+      match inferAt all n s a,inferAt all n s b with
+      | some t,_ | none,some t => .eq t (s.run all a) (s.run all b)
+      | none,none => .bad
+    | .arrow _ _ [] t => go t
+    | .arrow p o (a::ps) t =>
+      let x := (a.ty.map go).getD .bad
+      .pi x fun c => typeAt all n (s.put a.name c x) (if ps.isEmpty then t else .arrow p o ps t)
+    | .tuple _ a t =>
+      let x := (a.ty.map go).getD .bad
+      .sigma x fun c => typeAt all n (s.put a.name c x) t
+    | .name _ x ts => match s.types.lookup x with
+      | some t => t
+      | none => declared x ts []
+    | .call _ (.name _ x ts) xs => declared x ts xs
+    | _ => .bad
+
+/-- The type of an expression that shows it. -/
+def inferAt (all : List Module) : Nat → Names → Syn → Option Ty
+  | 0,_,_ => none
+  | n+1,s,e =>
+    let known := fun (ps : List String) (ts : List Syn) (as : List Param) (xs : List Syn) =>
+      if ts.isEmpty then (as.zip xs).flatMap fun (a,x) => match a.ty,inferAt all n s x with
+        | some t,some b => learn ps n t b
+        | _,_ => []
+      else ps.zip (ts.map (typeAt all n s))
+    let result := fun (x : String) (ts xs : List Syn) => do
+      let (m,d) ← named all s.home (fnItem x)
+      let rest := d.params.drop xs.length
+      let types := known d.tparams ts d.params xs
+      let s' := (d.params.zip xs).foldl (fun (t : Names) (a,x) =>
+        t.put a.name (s.run all x) ((a.ty.map (typeAt all n t)).getD .bad)) {home := m, types}
+      let out ← d.out
+      return typeAt all n s' (if rest.isEmpty then out else .arrow d.pos false rest out)
+    let built := fun (c : String) (xs : List Syn) => do
+      let (m,d) ← named all s.home fun
+        | .data d => if (d.ctors.getD []).any (·.name == c) then some d else none
+        | _ => none
+      let k ← (d.ctors.getD []).find? (·.name == c)
+      let types := known d.tparams [] k.fields xs
+      let args := d.tparams.map fun p => (types.lookup p).getD .bad
+      let s' := (k.fields.zip xs).foldl (fun (t : Names) (a,x) =>
+        t.put a.name (s.run all x) ((a.ty.map (typeAt all n t)).getD .bad)) {home := m, types}
+      match k.result with
+      | some (.call _ _ ix) => return Ty.data m d.name args (ix.map (s'.run all))
+      | _ => return Ty.data m d.name args []
+    match e with
+    | .name _ x ts => match s.vars.lookup x with
+      | some (_,t) => some t
+      | none => if x == "refl" then none else if isUpper x then built x [] else result x ts []
+    | .call _ (.name p x ts) xs =>
+      match s.vars.lookup x with
+      | some (_,t) => along (s.run all) t xs
+      | none =>
+        if x == "absurd" || x == "inject" then none
+        else if isUpper x then built x xs else do
+          let (_,d) ← named all s.home (fnItem x)
+          let k := d.params.length
+          along (s.run all) (← result x ts (xs.take k)) (xs.drop k)
+    | .call _ f xs => do along (s.run all) (← inferAt all n s f) xs
+    | .tuple _ a b => return .sigma (← inferAt all n s (← a.ty)) (fun _ => ((inferAt all n s b).getD .bad))
+    | _ => none
+where
+  along (run : Syn → Comp) : Ty → List Syn → Option Ty
+    | t,[] => some t
+    | .pi _ b,x::xs => along run (b (run x)) xs
+    | _,_ => none
+end
+
+/-- What the declared types mean: when two trees are the same value of one. -/
+abbrev Declared := String → String → List Ty → List Comp → Val → Val → Prop
+
+/-- When two values of a type are the same. A value belongs to a type when it
+is the same as itself. Functions are the same when they agree on every
+argument, whatever their text. -/
+def Same (all : List Module) (D : Declared) : Ty → Val → Val → Prop
+  | .data m x args ix,v,w => D m x args ix v w
+  | .pi a b,f,g => ∀ v w, Same all D a v w →
+      ∃ x y, Comp.gives (applyAt all · f [v]) x ∧ Comp.gives (applyAt all · g [w]) y ∧ Same all D (b fun _ => some v) x y
+  | .sigma a b,p,q => ∃ x y u v, p = .pair x y ∧ q = .pair u v ∧ Same all D a x u ∧ Same all D (b fun _ => some x) y v
+  | .eq a x y,_,_ => ∃ v w, x.gives v ∧ y.gives w ∧ Same all D a v w
+  | .bad,_,_ => False
+
+/-- The fields of a constructor, each read after the ones before it. -/
+def Fields (all : List Module) (D : Declared) (n : Nat) : Names → List Param → List Val → List Val → (Names → Prop) → Prop
+  | s,[],[],[],k => k s
+  | s,a::as,v::vs,w::ws,k =>
+    let t := (a.ty.map (typeAt all n s)).getD .bad
+    Same all D t v w ∧ Fields all D n (s.put a.name (fun _ => some v) t) as vs ws k
+  | _,_,_,_,_ => False
+
+/-- `D` reads every declaration as it is written: a value is a constructor of
+the type with fields of their types, and it lies at the indices that the
+constructor states. `n` must be enough for every type of the program. -/
+def Reads (all : List Module) (n : Nat) (D : Declared) : Prop :=
+  ∀ m x args ix v w, D m x args ix v w ↔
+    ∃ (md : Module) (d : DataDecl) (c : Ctor) (vs ws : List Val),
+      all.find? (·.name == m) = some md ∧ md.items.findSome? (dataItem x) = some d ∧
+      (d.ctors.getD []).find? (·.name == c.name) = some c ∧ v = .con c.name vs ∧ w = .con c.name ws ∧
+      Fields all D n {home := m, types := d.tparams.zip args} c.fields vs ws fun s =>
+        match c.result with
+        | some (.call _ _ rs) => rs.length = ix.length ∧ ∀ p ∈ rs.zip ix, ∃ u, (s.run all p.1).gives u ∧ p.2.gives u
+        | _ => ix = []
+
+/-- The type that a declaration states, for given type arguments. A filler
+takes it from the hole. -/
+def stated (all : List Module) (n : Nat) (m : Module) (d : FnDecl) (args : List Ty) : Ty :=
+  let (home,d) := ((m.of.bind fun s => do
+    let h ← (← all.find? (·.name == s)).items.findSome? (fnItem d.name)
+    if h.body.isNone then return (s,h) else none).getD (m.name,d))
+  typeAt all n {home, types := d.tparams.zip args} (.arrow d.pos false d.params (d.out.getD default))
+
+/-- A law holds when some value belongs to the proposition that it states. -/
+def Holds (all : List Module) (D : Declared) (t : Ty) : Prop := ∃ v, Same all D t v v
+
+/-! ### One meaning -/
+
+/-- `y` says at least what `x` says. -/
+def Below (x y : Option α) : Prop := ∀ v, x = some v → y = some v
+
+theorem Below.refl (x : Option α) : Below x x := fun _ h => h
+theorem Below.bind {x y : Option α} {f g : α → Option β} (h : Below x y) (k : ∀ a, Below (f a) (g a)) : Below (x.bind f) (y.bind g) := by
+  intro v e
+  obtain ⟨a,p,q⟩ := Option.bind_eq_some_iff.mp e
+  rw [h a p]; exact k a v q
+theorem Below.mapM {f g : α → Option β} (k : ∀ a, Below (f a) (g a)) : ∀ xs : List α, Below (xs.mapM f) (xs.mapM g)
+  | [] => by simp [Below]
+  | x::xs => by
+    simp only [List.mapM_cons]
+    exact Below.bind (k x) fun a => Below.bind (Below.mapM k xs) fun _ => .refl _
+
+theorem more (all : List Module) : ∀ n, (∀ home vars e, Below (evalAt all n home vars e) (evalAt all (n+1) home vars e)) ∧
+    ∀ f vs, Below (applyAt all n f vs) (applyAt all (n+1) f vs)
+  | 0 => by
+    refine ⟨fun _ _ _ _ h => by simp [evalAt] at h,fun f vs v h => ?_⟩
+    cases vs <;> cases f <;> simp_all [applyAt]
+  | n+1 => by
+    obtain ⟨ev,ap⟩ := more all n
+    constructor
+    · intro home vars e
+      rw [evalAt.eq_def all (n+1),evalAt.eq_def all (n+1+1)]
+      cases e with
+      | name p x ts =>
+        dsimp only
+        split; exact .refl _
+        split; exact .refl _
+        split; exact .refl _
+        exact .bind (.refl _) fun a => .bind (.refl _) fun b => by split; exact ev _ _ _; exact .refl _
+      | call p f xs =>
+        have xs' := fun ys => Below.mapM (ev home vars) ys
+        cases f with
+        | name q x ts =>
+          dsimp only
+          split; exact .refl _
+          split; exact .refl _
+          split; exact Below.bind (xs' xs) fun _ => .refl _
+          exact Below.bind (ev _ _ _) fun _ => Below.bind (xs' xs) fun _ => ap _ _
+        | _ => exact Below.bind (ev _ _ _) fun _ => Below.bind (xs' xs) fun _ => ap _ _
+      | tuple p a b => exact .bind (.refl _) fun _ => Below.bind (ev _ _ _) fun _ => Below.bind (ev _ _ _) fun _ => .refl _
+      | bind p u q t x b => exact Below.bind (ev _ _ _) fun _ => .bind (.refl _) fun _ => ev _ _ _
+      | cases p x eq arms => exact Below.bind (ev _ _ _) fun _ => .bind (.refl _) fun _ => ev _ _ _
+      | rewrite p b e x => exact ev _ _ _
+      | _ => exact .refl _
+    · intro f vs
+      rw [applyAt.eq_def all (n+1),applyAt.eq_def all (n+1+1)]
+      cases vs with
+      | nil => exact .refl _
+      | cons v vs =>
+        cases f with
+        | fn home vars ps b =>
+          dsimp only
+          split
+          · exact .refl _
+          · exact Below.bind (ev _ _ _) fun _ => ap _ _
+          · exact ap _ _
+        | _ => exact .refl _
+
+theorem mono (all : List Module) {n m} (le : n ≤ m) : ∀ home vars e, Below (evalAt all n home vars e) (evalAt all m home vars e) := by
+  induction le with
+  | refl => intros; exact .refl _
+  | step _ ih => intro h vs e v p; exact (more all _).1 h vs e v (ih h vs e v p)
+
+/-- An expression has at most one value. -/
+theorem Runs.unique {all home vars e v w} (p : Runs all home vars e v) (q : Runs all home vars e w) : v = w := by
+  obtain ⟨n,p⟩ := p; obtain ⟨m,q⟩ := q
+  have a := mono all (Nat.le_max_left n m) home vars e v p
+  have b := mono all (Nat.le_max_right n m) home vars e w q
+  simpa using a.symm.trans b
+/-! ### What a translation must give
+
+Nothing here says how the kernel keeps its declarations. It has terms that
+apply to each other, and some terms compute to a constructor or to a pair. -/
+
+structure Target where
+  Term : Type
+  app : Term → Term → Term
+  /-- The term computes to this constructor, by its name in the source. -/
+  builds : Term → String → List Term → Prop
+  pairs : Term → Term → Term → Prop
+
+/-- Which values the terms of the declared types stand for. -/
+abbrev Target.Data (K : Target) := String → String → List Ty → List Comp → Val → K.Term → Prop
+
+/-- The term stands for the value. For functions: at every argument that some
+term stands for, the source has a value, and the applied term stands for it. A
+term for an equation says that both sides have the same value. -/
+def Target.Stands (K : Target) (all : List Module) (D : Declared) (R : K.Data) : Ty → Val → K.Term → Prop
+  | .data m x args ix,v,t => R m x args ix v t
+  | .pi a b,f,t => ∀ v u, K.Stands all D R a v u →
+      ∃ w, Comp.gives (applyAt all · f [v]) w ∧ K.Stands all D R (b fun _ => some v) w (K.app t u)
+  | .sigma a b,p,t => ∃ x y u w, p = .pair x y ∧ K.pairs t u w ∧
+      K.Stands all D R a x u ∧ K.Stands all D R (b fun _ => some x) y w
+  | .eq a x y,_,_ => ∃ v w, x.gives v ∧ y.gives w ∧ Same all D a v w
+  | .bad,_,_ => False
+
+/-- `R` reads the declarations as `Reads` does, with a term on one side. -/
+def Target.Renders (K : Target) (all : List Module) (n : Nat) (D : Declared) (R : K.Data) : Prop :=
+  ∀ m x args ix v t, R m x args ix v t ↔ D m x args ix v v ∧
+    ∃ (md : Module) (d : DataDecl) (c : Ctor) (vs : List Val) (ts : List K.Term),
+      all.find? (·.name == m) = some md ∧ md.items.findSome? (dataItem x) = some d ∧
+      (d.ctors.getD []).find? (·.name == c.name) = some c ∧ v = .con c.name vs ∧ K.builds t c.name ts ∧
+      fields {home := m, types := d.tparams.zip args} n R c.fields vs ts
+where
+  fields (s : Names) (n : Nat) (R : K.Data) : List Param → List Val → List K.Term → Prop
+    | [],[],[] => True
+    | a::as,v::vs,t::ts =>
+      let b := (a.ty.map (typeAt all n s)).getD .bad
+      K.Stands all D R b v t ∧ fields (s.put a.name (fun _ => some v) b) n R as vs ts
+    | _,_,_ => False
+
+/-- The specification. Whatever term the translation gives to a declaration
+stands for some value of the type that the source states. For a function this
+is the value that its source runs to; for a law it says that the law holds. -/
+def Target.Faithful (K : Target) (all : List Module) (n : Nat) (made : Module → FnDecl → K.Term → Prop) : Prop :=
+  ∀ D R, Reads all n D → K.Renders all n D R → ∀ m ∈ all, ∀ d, .fn d ∈ m.items → d.tparams = [] →
+    ∀ t, made m d t → ∃ v, K.Stands all D R (stated all n m d []) v t ∧
+      (d.law = false → Runs all m.name [] (.name d.pos d.name []) v)
+
+end Surface.Meaning

@@ -277,6 +277,8 @@ def run (w : World) (key : String) (inputs : List String) : Err String := do
     source := .app source x
     ty := subst [x] t
   let env := world.env
+  -- `defs` leaves laws out, but a value can pass through one: `rewrite` moves it.
+  if anyGlobal (fun _ => true) source then source := expanded env source
   -- `build` has audited the declarations. Reading an input may add types.
   if env.families.length != w.env.families.length || env.globals.length != w.env.globals.length then world.audit
   let p ← infer env limit true [] source

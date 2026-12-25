@@ -1477,7 +1477,12 @@ partial def arm (t : Task) (inst : Inst) (k : String) (j : Nat) (s : Scope) (goa
     let x := lift depth t.subject
     let move := if info && !t.grouped then replace x whole 0 else id
     let s := if t.grouped && info then {s with vars := (t.names[t.at_]?.getD "",whole)::s.vars} else s.mapTerms move
-    let rows ← openRows inst t.arms 0 name n (move ∘ lift (if t.grouped then 0 else depth))
+    let rows := (← t.arms.mapM fun r => do
+      let opened ← openRows inst [r] 0 name n (move ∘ lift (if t.grouped then 0 else depth))
+      -- A name for the whole value means the constructor that it is here.
+      return opened.map fun q => match r.col 0 with
+        | some (.var _ x) => {q with vars := (x,whole)::q.vars}
+        | _ => q).flatten
     if rows.isEmpty then failAt t.pos s!"no case for {name}"
     matrix s goal fields rows t.pos
 

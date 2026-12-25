@@ -32,6 +32,7 @@ inductive TRef where
 def TRef.key : TRef → String | .mk k _ => k | _ => ""
 def TRef.args : TRef → List TRef | .mk _ a => a | .pair _ _ x y | .fn _ _ x y => [x,y]
 partial def TRef.size (t : TRef) : Nat := t.args.foldl (fun n a => n + a.size) 1
+partial def TRef.anyKey (p : String → Bool) (t : TRef) : Bool := p t.key || t.args.any (anyKey p)
 def TRef.named : TRef → Bool | .mk .. => true | _ => false
 
 mutual

@@ -431,6 +431,25 @@ REFUSED = [
      'the two sides differ'),
 ]
 
+# UK-H35: found by comparing the source with its own meaning.
+NAT = "data N { Z; S(N); }"
+ACCEPTED += [
+    ("a filler names its type parameters itself",
+     f"Spec Q {{ {NAT} data B {{ T; F; }} fn swap[A, C](p: (A, C)): (C, A); }} Impl I : Q {{ fn swap[C, A](p) {{ let (x, y) = p; (y, x) }} }}"
+     " Library U { use Q; fn go(n: N, b: B): (B, N) { swap((n, b)) } }", ["go", "Z", "T"], "(T, Z)"),
+    ("a law moves a value while a function runs",
+     f"Library U {{ {NAT} data V(N) {{ E: V(Z); C(n: N, V(n)): V(S(n)); }} fn add(a: N, b: N): N {{ match a {{ Z => b; S(k) => S(add(k, b)); }} }}"
+     " law zero(a: N): add(a, Z) == a { match a { Z => refl; S(k) => { rewrite zero(k); refl } } }"
+     " fn cut(n: N, v: V(add(n, Z))): V(n) { rewrite <- zero(n); v } }", ["cut", "S(Z)", "C(Z, E)"], "C(Z, E)"),
+    ("a function reads a value off a law",
+     f"Library U {{ {NAT} law next(n: N): (m: N, m == S(n)) {{ (S(n), refl) }} fn f(n: N): N {{ let (m, p) = next(n); m }} }}",
+     ["f", "Z"], "S(Z)"),
+    ("a name for all other cases of a recursion",
+     f"Library U {{ {NAT} fn f(n: N, a: N): N {{ match n {{ S(S(k)) => f(k, a); a => a; }} }} }}", ["f", "S(S(S(Z)))", "Z"], "S(Z)"),
+    ("a first arm that takes everything",
+     f"Library U {{ {NAT} fn f(n: N, a: N): N {{ match n {{ _ => a; S(k) => f(k, a); }} }} }}", ["f", "S(Z)", "S(S(Z))"], "S(S(Z))"),
+]
+
 
 def call(program, run=()):
     text = program if program.startswith(("Spec", "Library")) else "Library M {\n%s\n%s\n}" % (BASE, program)
