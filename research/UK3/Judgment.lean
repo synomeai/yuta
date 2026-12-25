@@ -45,7 +45,7 @@ inductive Judges (d : Env) : Ctx → Expr → Expr → Prop where
       Inst d g [] (row.fields.map (Field.binding key)) xs →
       Judges d g (.intro key j xs) (.fam key (row.result.map (UK2.subst xs.reverse)))
   | elim : family d key = .ok f → routes.length = f.rows.length → bs.length = f.rows.length →
-      Judges d g m (motiveTy key f) → Judges d g x ty → View ty (.fam key ix) →
+      Judges d g m (motiveTy key f l) → Judges d g x ty → View ty (.fam key ix) →
       Methods d g key m (f.rows.zipIdx.zip (routes.zip bs)) →
       Judges d g (.elim key routes m bs x) (apps m (ix ++ [x]))
   | conv : Judges d g t a → Converts a b → Judges d g t b
@@ -200,7 +200,7 @@ theorem sound (d : Env) (n : Nat) : Sound d n := by
       · rename_i coverage
         simp at coverage
         simp only [bindOK] at h
-        obtain ⟨_,m,_,eq,_,x,_,ty,h⟩ := h
+        obtain ⟨_,m,_,land,_,eq,_,x,_,ty,h⟩ := h
         split at h
         · split at h
           · rename_i key
@@ -209,7 +209,7 @@ theorem sound (d : Env) (n : Nat) : Sound d n := by
             rw [bindOK] at h
             obtain ⟨_,plans,h⟩ := h
             cases h
-            exact .elim f coverage.1 coverage.2 (convert (ih m) eq) (ih x) (.computed ty) (methods ih plans)
+            exact .elim f coverage.1 coverage.2 (convert (.conv (ih m) (.computed land)) eq) (ih x) (.computed ty) (methods ih plans)
           · contradiction
         · contradiction
       · contradiction

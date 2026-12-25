@@ -89,7 +89,7 @@ structure Elimination (d : Env) (g : Ctx) (key : String) (p : Routes)
   found : family d key = .ok f
   routes : p.length = f.rows.length
   arms : bs.length = f.rows.length
-  motive : Judges d g m (motiveTy key f)
+  motive : ∃ l, Judges d g m (motiveTy key f l)
   methods : Methods d g key m (f.rows.zipIdx.zip (p.zip bs))
 
 variable {key : String} {p : Routes} {m : Expr} {bs : List Expr} {f : Family}
@@ -131,7 +131,7 @@ theorem argumentsGrow (E : Elimination d g key p m bs f)
               exact head
             have hyp : Judges d g y (UK2.subst (x::actual) (s.ih m ix)) := by
               rw [pre.ihType m x ix (key := key) closed.1]
-              exact .elim E.found E.routes E.arms E.motive child .refl E.methods
+              exact .elim E.found E.routes E.arms E.motive.choose_spec child .refl E.methods
             have first : Judges d g x (UK2.subst actual (s.arg ⟨b,.fam key ix⟩).ty) :=
               a.symm ▸ head
             have next := pre.more (added := (s.arg ⟨b,.fam key ix⟩).descend (s.ih m ix))

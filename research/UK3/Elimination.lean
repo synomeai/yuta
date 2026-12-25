@@ -127,13 +127,13 @@ theorem Args.map {I J : Expr → Pred → Prop} {seen bs xs} (h : Args I seen bs
   | cons a b _ ih => exact .cons (w _ _ a) b ih
 
 -- The motive yields a type at every good index and member.
-theorem motiveAt {N key f m P} (h : FamilyOK M key f N) (t : Means M (motiveTy key f) P) (hm : P m)
+theorem motiveAt {N key f m P l} (h : FamilyOK M key f N) (t : Means M (motiveTy key f l) P) (hm : P m)
     {ix x} (hi : M.index key ix) (hx : M.data key ix x) :
     ∃ Q, Means M (apps m (ix ++ [x])) Q := by
   have a : Args (Means M) [] (f.indices.map Binder.index) ix :=
     Args.map (h.index ▸ hi) fun _ _ s => h.means s
-  have e : motiveTy key f = tele .many (f.indices.map Binder.index)
-      (.pi .many .index (.fam key ((List.range f.indices.length).reverse.map Expr.var)) (.univ 0)) := by
+  have e : motiveTy key f l = tele .many (f.indices.map Binder.index)
+      (.pi .many .index (.fam key ((List.range f.indices.length).reverse.map Expr.var)) (.univ l)) := by
     simp [motiveTy,tele,List.foldr_map,Binder.index]
   rw [e] at t
   obtain ⟨Q,q,n⟩ := a.apply good _ (by rw [runEmpty]; exact t) hm
@@ -258,9 +258,9 @@ structure Arms (M : Model) (key : String) (f : Family) (p : Routes) (m : Expr)
   typed : ∀ j row b bits, f.rows[j]? = some row → bs[j]? = some b → p[j]? = some bits →
     ∃ s P, branchScope key row bits m = .ok s ∧ Means M (s.expected key j row m) P ∧ P b
 
-theorem eliminate {N key f p m bs P} (F : FamilyOK M key f N)
+theorem eliminate {N key f p m bs P l} (F : FamilyOK M key f N)
     (scopes : ∀ row ∈ f.rows, LocalFields key 0 row.fields ∧ rowClosed row = true)
-    (tm : Means M (motiveTy key f) P) (hm : P m) (arms : Arms M key f p m bs)
+    (tm : Means M (motiveTy key f l) P) (hm : P m) (arms : Arms M key f p m bs)
     {ix x} (hx : M.data key ix x) :
     ∀ Q, Means M (apps m (ix ++ [x])) Q → Q (.elim key p m bs x) := by
   have mot := fun ix x (a : M.index key ix) (b : M.data key ix x) => motiveAt good F tm hm a b

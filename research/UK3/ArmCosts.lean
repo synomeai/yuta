@@ -9,7 +9,7 @@ theorem Judges.elimInfo {d g key p m bs x A}
   induction ty using Judges.rec (motive_2 := fun _ _ _ _ _ => True)
       (motive_3 := fun _ _ _ _ _ => True) with
   | conv _ _ ih => exact ih eq
-  | elim f r l h s _ b _ _ _ => cases eq; exact ⟨_,_,⟨f,r,l,h,b⟩,s⟩
+  | elim f r l h s _ b _ _ _ => cases eq; exact ⟨_,_,⟨f,r,l,⟨_,h⟩,b⟩,s⟩
   | _ => first | trivial | contradiction
 
 theorem armCosts {d g key p m bs j xs u bits arm A} (ok : d.scoped = true)

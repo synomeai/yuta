@@ -218,6 +218,23 @@ theorem Related.expected (rel : Related r a b) {row : Row}
     simp [Branch.expected,arrows,List.foldr_reverse]
   rw [form,form,runArrows,rel.typed,List.length_reverse,goal]
 
+-- The universe at the end of a motive's type plays no part in its scope.
+theorem motiveFixed {key f} (h : ∀ s, run s (motiveTy key f) = motiveTy key f) :
+    ∀ s l, run s (motiveTy key f l) = motiveTy key f l := by
+  have fold : ∀ (xs : List Expr) (a : Expr) (s : Sub) (l : Nat),
+      run s (xs.foldr (Expr.pi .many .index) (.pi .many .index a (.univ 0))) =
+        xs.foldr (Expr.pi .many .index) (.pi .many .index a (.univ 0)) →
+      run s (xs.foldr (Expr.pi .many .index) (.pi .many .index a (.univ l))) =
+        xs.foldr (Expr.pi .many .index) (.pi .many .index a (.univ l)) := by
+    intro xs a
+    induction xs with
+    | nil => intro s l e; simpa using e
+    | cons x xs ih =>
+      intro s l e
+      simp only [List.foldr_cons,runPi,Expr.pi.injEq,true_and] at e ⊢
+      exact ⟨e.1,ih _ _ e.2⟩
+  exact fun s l => fold _ _ s l (h s)
+
 theorem signature {d : Env} (ok : d.scoped = true) : Signature d := by
   refine ⟨?_,?_,?_,?_⟩
   · intro e i mem s
@@ -230,7 +247,7 @@ theorem signature {d : Env} (ok : d.scoped = true) : Signature d := by
   · intro key f found s
     have h := familyLocal ok found
     simp only [familyScoped,Bool.and_eq_true] at h
-    exact fixedRun h.1.1 s
+    exact motiveFixed (fixedRun h.1.1) s
   · intro key f found row mem
     have h := familyLocal ok found
     simp only [familyScoped,Bool.and_eq_true,List.all_eq_true] at h

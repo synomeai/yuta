@@ -344,7 +344,7 @@ theorem fundamental {d g t a} (sig : Signature d) (noGlobals : d.globals = [])
     rw [F.data] at fields ⊢
     exact Data.intro (smallTame F.good) tag fields (.constructor (h.strong fun _ _ h => h.candidate good) _ _)
   | elim found routes arms _ _ w _ l r z =>
-    rename_i key f g m x ty ix p bs _ _ _
+    rename_i key f g m lv x ty ix p bs _ _ _
     intro s v
     obtain ⟨N,F⟩ := ad _ _ found
     obtain ⟨T,tm,hm⟩ := l s v

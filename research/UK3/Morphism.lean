@@ -186,8 +186,8 @@ theorem onExpected (cl : θ.Closed) (s : Branch) (key j row m) :
   rw [fold,actApps,List.map_append,actLift cl]
   simp [branch,SigMap.row,act,List.map_reverse,List.map_map,Function.comp_def,actSub cl]
 
-theorem onMotive {key} {f f' : Family} (same : f'.indices = f.indices.map θ.act) :
-    θ.act (motiveTy key f) = motiveTy (θ.fam key) f' := by
+theorem onMotive {key l} {f f' : Family} (same : f'.indices = f.indices.map θ.act) :
+    θ.act (motiveTy key f l) = motiveTy (θ.fam key) f' l := by
   have fold : ∀ (xs : List Expr) (t : Expr),
       θ.act (xs.foldr (Expr.pi .many .index) t) =
       (xs.map θ.act).foldr (Expr.pi .many .index) (θ.act t) := by
@@ -304,7 +304,7 @@ theorem typed (w : Morphism d e abs θ) (sig : Signature e) {g t a} (j : Judges 
     rw [h] at z
     have out := Judges.intro found' tag' z
     simpa [SigMap.act,SigMap.row,List.map_map,Function.comp_def,SigMap.actSub cl,List.map_reverse] using out
-  | @elim key f routes bs g m x ty ix found routes' arms _ _ v _ hm hx hs =>
+  | @elim key f routes bs g m lv x ty ix found routes' arms _ _ v _ hm hx hs =>
     simp only [avoids,Bool.and_eq_true,Bool.not_eq_true',List.all_map,List.all_eq_true,
       Function.comp_apply,id_eq] at ok
     obtain ⟨f',found',ix',rows⟩ := w.families _ _ found

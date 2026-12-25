@@ -17,12 +17,12 @@ theorem flatSchema {d : Env} (flat : Flat d)
     rw [(flat k f h).2 r mem]
     refine ⟨0,.fam h ?_⟩
     rw [(flat k f h).1]; exact .nil
-  · intro g _ k f h
+  · intro g _ k f h l
     have a := (flat k f h).1
     simp [motiveTy,a]
     refine ⟨_,.pi (.fam h ?_) .univ⟩
     rw [a]; exact .nil
-  · intro g _ k f h m j r i atRow bits s eq
+  · intro g _ k f h m l j r i atRow bits s eq
     have idx := (flat k f h).1
     have row := (flat k f h).2 r (List.mem_of_getElem? atRow)
     subst r
@@ -33,11 +33,11 @@ theorem flatSchema {d : Env} (flat : Flat d)
       subst s
       simp [Branch.expected,Branch.goal,apps,lift_zero]
       simp [motiveTy,idx] at j
-      refine ⟨0,?_⟩
+      refine ⟨l,?_⟩
       have a : Judges d g (.intro k i []) (.fam k []) := .intro h atRow .nil
       have b := Judges.app j .refl (x := .intro k i []) (.cons (by simpa using a) .nil)
       simpa [UK2.subst,mapVars] using b
-  · intro g _ k f h m j x ix formed z
+  · intro g _ k f h m l j x ix formed z
     have idx := (flat k f h).1
     obtain ⟨_,typed⟩ := formed
     obtain ⟨_,hf,args⟩ := declNeeds (t := .fam k ix) (g := g) (d := d) ⟨_,typed⟩
@@ -46,5 +46,5 @@ theorem flatSchema {d : Env} (flat : Flat d)
     cases args
     simp [motiveTy,idx] at j
     have b := Judges.app j .refl (x := x) (.cons (by simpa using z) .nil)
-    exact ⟨0,by simpa [apps,UK2.subst,mapVars] using b⟩
+    exact ⟨l,by simpa [apps,UK2.subst,mapVars] using b⟩
 end M1.Total

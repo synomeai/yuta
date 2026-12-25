@@ -267,7 +267,7 @@ theorem inferPayment (sc : RowScopes d) {n x a u}
         · rename_i coverage
           simp at coverage
           simp only [bindOK] at h
-          obtain ⟨_,mot,_,conv,_,subj,_,ty,h⟩ := h
+          obtain ⟨_,mot,_,land,_,conv,_,subj,_,ty,h⟩ := h
           split at h
           · split at h
             · rename_i r
@@ -277,7 +277,7 @@ theorem inferPayment (sc : RowScopes d) {n x a u}
               obtain ⟨_,arms,h⟩ := h
               cases h
               exact payStep sc ⟨found,coverage.1,coverage.2,
-                convert (sound d n mot) conv,methods (sound d n) arms⟩ subj (countMethods (counts d n) arms) red
+                ⟨_,convert (.conv (sound d n mot) (.computed land)) conv⟩,methods (sound d n) arms⟩ subj (countMethods (counts d n) arms) red
             · contradiction
           · contradiction
         · contradiction

@@ -135,8 +135,8 @@ theorem onExpected (cl : Closed ds) {row} (fix : cleanRow ds key row) (s : Branc
   rw [fold,expandApps,List.map_append,mappedSub cl _ _ fix.2,expandLift cl]
   simp [onBranch,expand,List.map_reverse]
 
-theorem onMotive {f} (fix : cleanFamily ds key f) :
-    expand ds (motiveTy key f) = motiveTy key f := by
+theorem onMotive {f l} (fix : cleanFamily ds key f) :
+    expand ds (motiveTy key f l) = motiveTy key f l := by
   have fold : ∀ (xs : List Expr) (t : Expr),
       expand ds (xs.foldr (Expr.pi .many .index) t) =
       (xs.map (expand ds)).foldr (Expr.pi .many .index) (expand ds t) := by

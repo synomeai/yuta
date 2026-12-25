@@ -44,10 +44,16 @@ def sortLevel (a : Expr) : E Nat := do
   let .univ l ← compute a | throw "expected universe"
   return l
 
-def motiveTy (id : String) (f : Family) : Expr :=
+/-- The universe that a motive of this type lands in. -/
+def motiveLevel : Expr → Nat
+  | .pi _ _ _ e => motiveLevel e
+  | .univ l => l
+  | _ => 0
+
+def motiveTy (id : String) (f : Family) (l : Nat := 0) : Expr :=
   let xs := (List.range f.indices.length).reverse.map Expr.var
   f.indices.foldr (Expr.pi .many .index)
-    (.pi .many .index (.fam id xs) (.univ 0))
+    (.pi .many .index (.fam id xs) (.univ l))
 
 -- The checker and Rows adapter use the same scoped expansion.
 structure Branch where
@@ -188,7 +194,8 @@ def infer (d : Env) : Nat → Bool → Ctx → Expr → E Info
     | .elim id routes m bs x =>
       let f ← family d id
       unless routes.length == f.rows.length && bs.length == f.rows.length do throw "coverage"
-      same (← go false g m).ty (motiveTy id f)
+      let land ← compute (← go false g m).ty
+      same land (motiveTy id f (motiveLevel land))
       let p ← check x
       let .fam k ix ← compute p.ty | throw "expected family"
       unless k == id do throw "wrong subject"

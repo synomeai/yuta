@@ -196,7 +196,7 @@ theorem counts (d : Env) (n : Nat) : Counts d n := by
       · rename_i coverage
         simp at coverage
         simp only [bindOK] at h
-        obtain ⟨_,_,_,_,_,x,_,_,h⟩ := h
+        obtain ⟨_,_,_,_,_,_,_,x,_,_,h⟩ := h
         split at h
         · split at h
           · rw [bindOK] at h

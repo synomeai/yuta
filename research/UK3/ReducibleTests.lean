@@ -30,12 +30,12 @@ def selfUse (l : Nat) := app (app (idAt (l+1)) (idTy l)) (idAt l)
 -- A family cannot store functions out of itself, in either position.
 #guard rejects (declare {} "D" ⟨[],[⟨[.stored ⟨lin,pi .once lin (.fam "D" []) (.fam "D" [])⟩],[]⟩]⟩) "unknown family"
 
--- No family can be eliminated into a universe: the motive must land in Type 0.
+-- A family can be eliminated into any universe: the motive's codomain names it.
 def boolEnv : E Env := declareData {} "B" ⟨[],[⟨[],[]⟩,⟨[],[]⟩]⟩
 def B := fam "B" []
 def big := elim "B" [[],[]] (lam .many .index B (.univ 0)) [B,B] (intro "B" 0 [])
-#guard rejects (do Request.check {ctx := [], expected := .univ 0} (← boolEnv) big) "type mismatch"
--- Pairs, however, can be eliminated into any universe.
+#guard (do Request.check {ctx := [], expected := .univ 0} (← boolEnv) big : E Unit).isOk
+-- So can pairs.
 def sig := sigma .index .index (.univ 0) (.univ 0)
 def first := split (pack sig B B) (.univ 0) (.var 1)
 def inType := pi .once lin first first
@@ -44,4 +44,58 @@ def inType := pi .once lin first first
 
 -- The normalizer agrees on the accepted self application.
 #guard (norm 20 (selfUse 3)).toOption == some (idAt 3)
+
+-- Attacks on elimination into universes.  U is a unit, E is empty, R is a
+-- resource (not data), and Is b has one constructor, at the first Boolean.
+def world : E Env := do
+  let d ← boolEnv
+  let d ← declareData d "U" ⟨[],[⟨[],[]⟩]⟩
+  let d ← declareData d "E" ⟨[],[]⟩
+  let d ← declare d "R" ⟨[],[⟨[],[]⟩]⟩
+  declareData d "Is" ⟨[B],[⟨[],[intro "B" 0 []]⟩]⟩
+def tt := intro "B" 0 []
+def ff := intro "B" 1 []
+def U := fam "U" []
+def Em := fam "E" []
+def R := fam "R" []
+def u := intro "U" 0 []
+def r := intro "R" 0 []
+def pick (l : Nat) (a b x : Expr) := elim "B" [[],[]] (lam .many .index B (.univ l)) [a,b] x
+def holds (ty t : Expr) (g : Ctx := []) : E Unit := do Request.check ⟨g,ty⟩ (← world) t
+
+-- A type computed by a match has exactly the members of the chosen branch.
+#guard (holds (pick 0 U Em tt) u).isOk
+#guard rejects (holds (pick 0 U Em ff) u) "type mismatch"
+#guard rejects (holds (pick 0 U Em (.var 0)) u [⟨.index,B⟩]) "type mismatch"
+
+-- Distinct constructors are now separated: Is ff is refuted by its own match.
+def apart (x : Expr) := lam .once lin (fam "Is" [x])
+  (elim "Is" [[]] (lam .many .index B (lam .many .index (fam "Is" [.var 0]) (pick 0 U Em (.var 1)))) [u] (.var 0))
+#guard (holds (pi .once lin (fam "Is" [ff]) Em) (apart ff)).isOk
+#guard rejects (holds (pi .once lin (fam "Is" [tt]) Em) (apart tt)) "type mismatch"
+
+-- The universe is read from the motive; branches must live there.
+#guard (holds (.univ 1) (pick 1 (.univ 0) (pi .many .index (.univ 0) (.univ 0)) tt)).isOk
+#guard rejects (holds (.univ 0) (pick 0 (.univ 0) U tt)) "type mismatch"
+#guard rejects (holds (.univ 1) (pick 0 U U tt)) "type mismatch"
+#guard rejects (holds (.univ 0) (pi .many .index (pick 1 (.univ 0) U tt) U)) "type mismatch"
+#guard rejects (holds B (elim "B" [[],[]] (lam .many .index B tt) [tt,tt] tt)) "type mismatch"
+
+-- A match cannot hide a large type or the family itself inside a field.
+#guard rejects (do declare (← world) "Box" ⟨[],[⟨[.stored ⟨.index,pick 1 (.univ 0) (.univ 0) tt⟩],[]⟩]⟩) "type mismatch"
+#guard rejects (do declare (← world) "D" ⟨[],[⟨[.stored ⟨lin,pick 0 (pi .once lin (fam "D" []) Em) U tt⟩],[]⟩]⟩) "unknown family"
+
+-- A type still waiting for its match is a resource, whatever its branches are.
+def twice := lam .once (.pass .reuse)
+def copied (a : Expr) := sigma lin lin a (lift 1 a)
+def dup (a : Expr) (g : Ctx := []) := holds (pi .once (.pass .reuse) a (lift 1 (copied a)))
+  (twice a (pack (lift 1 (copied a)) (.var 0) (.var 0))) g
+#guard (dup U).isOk
+#guard (dup (pick 0 U R tt)).isOk
+#guard rejects (dup (pick 0 U R ff)) "sharing requires evidence"
+#guard rejects (dup (pick 0 U R (.var 0)) [⟨.index,B⟩]) "sharing requires evidence"
+#guard !(holds (pi .once lin (pick 0 U R ff) (lift 1 (copied R)))
+  (lam .once lin (pick 0 U R ff) (pack (lift 1 (copied R)) (.var 0) (.var 0)))).isOk
+-- Nor can it be stored in data that is freely copied.
+#guard rejects (do declareData (← world) "K" ⟨[],[⟨[.stored ⟨lin,pick 0 U R ff⟩],[]⟩]⟩) "opaque resource"
 end UK3.ReducibleTests

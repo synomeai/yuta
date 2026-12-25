@@ -13,7 +13,7 @@ structure Signature (d : Env) : Prop where
   globals : ∀ e i, (e,i) ∈ d.globals.zipIdx → ∀ s, run s e.binding.ty = e.binding.ty
   indices : ∀ key f, family d key = .ok f → ∀ s,
     tel s (f.indices.map Binder.index) = f.indices.map Binder.index
-  motive : ∀ key f, family d key = .ok f → ∀ s, run s (motiveTy key f) = motiveTy key f
+  motive : ∀ key f, family d key = .ok f → ∀ s l, run s (motiveTy key f l) = motiveTy key f l
   rows : ∀ key f, family d key = .ok f → ∀ row ∈ f.rows, LocalRow key row
 
 def Maps (d : Env) (s : Sub) (g h : Ctx) :=

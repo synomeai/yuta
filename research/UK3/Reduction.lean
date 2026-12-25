@@ -177,7 +177,7 @@ theorem parallelType (ok : d.scoped = true) {t a} (j : Judges d g t a) {u} (p : 
       exact (Par.app (a.spine (.same _)) x).join.symm
     | iota a b xs arm path _ =>
       have methods := w a (zipPar b _ _) (localZip (sig.rows _ _ f) _ _)
-      apply Judges.cast (armType (rowScopes ok) ⟨f,routes,b.size.symm.trans arms,l a,methods⟩
+      apply Judges.cast (armType (rowScopes ok) ⟨f,routes,b.size.symm.trans arms,⟨_,l a⟩,methods⟩
         (r (.intro xs)) v arm path)
       unfold apps; rw [List.foldl_append,List.foldl_append]
       exact (Par.app (a.spine (.same _)) (.intro xs)).join.symm

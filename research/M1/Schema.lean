@@ -18,11 +18,12 @@ structure Schema (d : Env) : Prop where
   result : ∀ g, Formed d g → ∀ k f, family d k = .ok f → ∀ r ∈ f.rows,
     ∀ xs, Inst d g [] (r.fields.map (Field.binding k)) xs →
     TypeOf d g (.fam k (r.result.map (UK2.subst xs.reverse)))
-  motive : ∀ g, Formed d g → ∀ k f, family d k = .ok f → TypeOf d g (motiveTy k f)
-  arm : ∀ g, Formed d g → ∀ k f, family d k = .ok f → ∀ m, Judges d g m (motiveTy k f) →
+  motive : ∀ g, Formed d g → ∀ k f, family d k = .ok f → ∀ l,
+    TypeOf d g (motiveTy k f l)
+  arm : ∀ g, Formed d g → ∀ k f, family d k = .ok f → ∀ m l, Judges d g m (motiveTy k f l) →
     ∀ r i, f.rows[i]? = some r → ∀ bits s, branchScope k r bits m = .ok s →
     TypeOf d g (s.expected k i r m)
-  target : ∀ g, Formed d g → ∀ k f, family d k = .ok f → ∀ m, Judges d g m (motiveTy k f) →
+  target : ∀ g, Formed d g → ∀ k f, family d k = .ok f → ∀ m l, Judges d g m (motiveTy k f l) →
     ∀ x ix, TypeOf d g (.fam k ix) → Judges d g x (.fam k ix) → TypeOf d g (apps m (ix ++ [x]))
 
 theorem emptySchema : Schema {} := by
@@ -52,7 +53,7 @@ def args (ok : d.audit true = .ok ()) (w : Formed d g) :
       | isFalse n => exact .isFalse fun h => by cases h with | cons _ z => exact n z
 
 def methods (ok : d.audit true = .ok ()) (sc : Schema d) (w : Formed d g)
-    {k f m} (found : family d k = .ok f) (mot : Judges d g m (motiveTy k f)) :
+    {k f m} {l} (found : family d k = .ok f) (mot : Judges d g m (motiveTy k f l)) :
     (cs : UK3.Cases) →
     (∀ r i bits a, ((r,i),bits,a) ∈ cs → f.rows[i]? = some r) →
     (∀ r i bits a, ((r,i),bits,a) ∈ cs → Answer d g a) →
@@ -63,7 +64,7 @@ def methods (ok : d.audit true = .ok ()) (sc : Schema d) (w : Formed d g)
     | error _ => exact .isFalse fun e => by cases e with | branch eq _ _ => rw [h] at eq; contradiction
     | ok s =>
       have atRow := rows r i bits a (by simp)
-      cases against ok w (sc.arm g w k f found m mot r i atRow bits s h) (ask r i bits a (by simp)) with
+      cases against ok w (sc.arm g w k f found m l mot r i atRow bits s h) (ask r i bits a (by simp)) with
       | isFalse n =>
         exact .isFalse fun e => by
           cases e with
@@ -85,8 +86,8 @@ def DeclNeeds (d : Env) (g : Ctx) : Expr → Prop
   | .fam k xs => ∃ f, family d k = .ok f ∧ Inst d g [] (f.indices.map Binder.index) xs
   | .intro k i xs => ∃ f r, family d k = .ok f ∧ f.rows[i]? = some r ∧
       Inst d g [] (r.fields.map (Field.binding k)) xs
-  | .elim k p m bs x => ∃ f ix, family d k = .ok f ∧ p.length = f.rows.length ∧
-      bs.length = f.rows.length ∧ Judges d g m (motiveTy k f) ∧ Judges d g x (.fam k ix) ∧
+  | .elim k p m bs x => ∃ f ix l, family d k = .ok f ∧ p.length = f.rows.length ∧
+      bs.length = f.rows.length ∧ Judges d g m (motiveTy k f l) ∧ Judges d g x (.fam k ix) ∧
       Methods d g k m (f.rows.zipIdx.zip (p.zip bs))
   | _ => True
 
@@ -98,7 +99,7 @@ theorem declNeeds {d g t} (h : Has d g t) : DeclNeeds d g t := by
   | global h e => exact ⟨_,h,e⟩
   | fam f a _ => exact ⟨_,f,a⟩
   | intro f r a _ => exact ⟨_,_,f,r,a⟩
-  | elim f p l m x v z _ _ _ => exact ⟨_,_,f,p,l,m,x.conv (.joined v.meaning),z⟩
+  | elim f p l m x v z _ _ _ => exact ⟨_,_,_,f,p,l,m,x.conv (.joined v.meaning),z⟩
   | _ => trivial
 
 variable {d : Env} {g : Ctx}
@@ -153,27 +154,80 @@ namespace M1.Total
 open UK2 UK3
 variable {d : Env} {g : Ctx}
 
+-- The universe a motive lands in is read off its normal type: every reduct
+-- of the required type ends in the same universe.
+def Lands (l : Nat) : Expr → Prop
+  | .univ k => k = l
+  | .pi _ _ _ e => Lands l e
+  | _ => False
+
+theorem Lands.level : ∀ {t}, Lands l t → motiveLevel t = l
+  | .univ _,h => h
+  | .pi _ _ _ e,h => Lands.level (t := e) h
+
+theorem Lands.step {t u} (p : Par t u) : Lands l t → Lands l u := by
+  induction p using Par.rec (motive_2 := fun _ _ _ => True) with
+  | univ => exact id
+  | pi _ _ _ r => exact r
+  | nil | cons => trivial
+  | _ => intro h; exact h.elim
+
+theorem Lands.star {t u} (p : Star t u) (h : Lands l t) : Lands l u := by
+  induction p with
+  | refl => exact h
+  | cons q _ ih => exact ih (Lands.step q h)
+
+theorem motiveLands (k f l) : Lands l (motiveTy k f l) := by
+  have fold : ∀ (xs : List Expr) a,
+      Lands l (xs.foldr (Expr.pi .many .index) (.pi .many .index a (.univ l))) := by
+    intro xs a
+    induction xs with
+    | nil => rfl
+    | cons _ _ ih => exact ih
+  exact fold _ _
+
+inductive MotiveAnswer (d : Env) (g : Ctx) (k : String) (f : Family) (m : Expr) where
+  | none (h : ¬ ∃ l, Judges d g m (motiveTy k f l))
+  | some (l : Nat) (h : Judges d g m (motiveTy k f l))
+
+def motiveOf (ok : d.audit true = .ok ()) (sc : Schema d) (w : Formed d g)
+    {k f m} (found : family d k = .ok f) (r : Answer d g m) : MotiveAnswer d g k f m := by
+  cases r with
+  | no n => exact .none fun ⟨_,j⟩ => n ⟨_,j⟩
+  | yes t j v =>
+    let sn := typeSN ok w v
+    let l := motiveLevel (nf t sn)
+    have r := reaches sn
+    cases against ok w (sc.motive g w k f found l) (.yes t j v) with
+    | isTrue z => exact .some l z
+    | isFalse bad =>
+      refine .none fun ⟨i,z⟩ => bad ?_
+      obtain ⟨_,u,q⟩ := r.1.join.symm.trans (typeUnique ok j z)
+      have e := starQuiet u r.2
+      have h : l = i := Lands.level (e ▸ (motiveLands k f i).star q)
+      rw [h]; exact z
+
 def elimAnswer (ok : d.audit true = .ok ()) (sc : Schema d) (w : Formed d g)
     (k : String) (p : Routes) (m : Expr) (bs : List Expr) (x : Expr)
     (mot : Answer d g m) (arms : ∀ t ∈ bs, Answer d g t) (arg : Answer d g x) :
     Answer d g (.elim k p m bs x) := by
   cases e : family d k with
   | error _ =>
-    exact .no fun j => by obtain ⟨_,_,h,_⟩ := declNeeds j; rw [e] at h; contradiction
+    exact .no fun j => by obtain ⟨_,_,_,h,_⟩ := declNeeds j; rw [e] at h; contradiction
   | ok f =>
     have inv : Has d g (.elim k p m bs x) →
         p.length = f.rows.length ∧ bs.length = f.rows.length ∧
-        Judges d g m (motiveTy k f) ∧ (∃ ix, Judges d g x (.fam k ix)) ∧
+        (∃ l, Judges d g m (motiveTy k f l)) ∧ (∃ ix, Judges d g x (.fam k ix)) ∧
         Methods d g k m (f.rows.zipIdx.zip (p.zip bs)) := by
       intro j
-      obtain ⟨_,ix,h,l,r,z,a,u⟩ := declNeeds j
+      obtain ⟨_,ix,_,h,l,r,z,a,u⟩ := declNeeds j
       cases e.symm.trans h
-      exact ⟨l,r,z,⟨ix,a⟩,u⟩
+      exact ⟨l,r,⟨_,z⟩,⟨ix,a⟩,u⟩
     if a : p.length = f.rows.length then
       if b : bs.length = f.rows.length then
-        cases against ok w (sc.motive g w k f e) mot with
-        | isFalse bad => exact .no fun j => bad (inv j).2.2.1
-        | isTrue z =>
+        cases motiveOf ok sc w e mot with
+        | none bad => exact .no fun j => bad (inv j).2.2.1
+        | some lv z =>
           cases arg with
           | no bad =>
             exact .no fun j => by obtain ⟨_,v⟩ := (inv j).2.2.2.1; exact bad ⟨_,v⟩
@@ -197,7 +251,7 @@ def elimAnswer (ok : d.audit true = .ok ()) (sc : Schema d) (w : Formed d g)
                 | isFalse bad => exact .no fun j => bad (inv j).2.2.2.2
                 | isTrue good =>
                   exact .yes _ (.elim e a b z v (.joined toFam) good)
-                    (sc.target g w k f e m z x ix (stepType ok h (show Star T (.fam k ix) from n ▸ r.1)) (v.conv (.joined toFam)))
+                    (sc.target g w k f e m lv z x ix (stepType ok h (show Star T (.fam k ix) from n ▸ r.1)) (v.conv (.joined toFam)))
               else
                 exact .no fun j => by
                   obtain ⟨_,q⟩ := must j
