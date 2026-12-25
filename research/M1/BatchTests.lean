@@ -12,7 +12,7 @@ private theorem variableFactor {g : Ctx} (f : Formed {} g) (fr : FrameOK {} g)
     {i : Nat} (atI : g[i]? = some item) : Factor {} g A (.var i) (delta i) := by
   have x := Judges.var (d := {}) atI
   simp only [item,A,lift,mapVars] at x
-  refine ⟨⟨f,⟨_,.univ (l := 1)⟩,x⟩,fr,⟨UK3.zero,?_⟩,?_⟩
+  refine ⟨f,⟨_,.univ (l := 1)⟩,x,fr,⟨UK3.zero,?_⟩,?_⟩
   · unfold A; rw [Allow]; rfl
   · rw [Allow]; exact ⟨by rw [atI]; rfl,rfl⟩
 

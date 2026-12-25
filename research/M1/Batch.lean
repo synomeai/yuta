@@ -8,8 +8,8 @@ theorem factor_unified {a t} :
     Factor d g a t u ↔ Formed d g ∧ TypeOf d g a ∧ FrameOK d g ∧
       (∃ v, Allow d g false a v) ∧ Unified d g t a u := by
   constructor
-  · rintro ⟨⟨w,ty,j⟩,f,e,z⟩; exact ⟨w,ty,f,e,fuse j z⟩
-  · rintro ⟨w,ty,f,e,j⟩; exact ⟨⟨w,ty,j.project.1⟩,f,e,j.project.2⟩
+  · rintro ⟨w,ty,j,f,e,z⟩; exact ⟨w,ty,f,e,fuse j z⟩
+  · rintro ⟨w,ty,f,e,j⟩; exact ⟨w,ty,j.project.1,f,e,j.project.2⟩
 
 -- Lockstep lists force exactly one submission per position. The empty
 -- derivation is the internal unit of concatenation, not a public request.
@@ -161,11 +161,11 @@ theorem Factors.reduce {rs extra} (v : Built d) (p : Factors d g as ts u)
       obtain ⟨_,q,k⟩ := ih more rest
       exact ⟨_,.cons head q,Usage.add (Usage.self _) k⟩
     | step c red more =>
-      obtain ⟨⟨f,ty,j⟩,frame,goal,paid⟩ := head
+      obtain ⟨f,ty,j,frame,goal,paid⟩ := head
       rw [plusAssoc] at b
       obtain ⟨_,z,h,_⟩ := contextualReduction v f c (fuse j paid) b red
       obtain ⟨_,q,k⟩ := ih more rest
-      exact ⟨_,.cons ⟨⟨f,ty,z.project.1⟩,frame,goal,z.project.2⟩ q,
+      exact ⟨_,.cons ⟨f,ty,z.project.1,frame,goal,z.project.2⟩ q,
         Usage.add (within_iff_clients.mpr h) k⟩
 
 theorem batch_readmission {rs} (ok : checkBatch d g as ts = true) (s : OutputSteps ts rs) :
