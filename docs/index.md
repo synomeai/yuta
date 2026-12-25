@@ -28,6 +28,8 @@
 
 [不要だった制限](one-limits.md)　外した制限、残した制限と理由。UK-H19。
 
+[型を返す match](large-elimination.md)　大きな除去を核に入れた証明と、残す制限の反例。UK-H24。
+
 [一つの言葉での書き方](language.md)　Spec、Impl、Proof を同じ構文で書く。コマンドは `yuta`。ほかの記録に出てくる以前の書き方のコマンドは `yuta-old` に変わった。
 
 [yuta で書いたコード生成](yuta-codegen.md)　処理系の部品を yuta で書き、正しさを yuta で証明した最初の例。
