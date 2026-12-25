@@ -1,6 +1,6 @@
 import Init
 
-/-! Ordered usage grades from K2.Grades, independent of the substitution machinery. -/
+/-! Ordered usage grades, shared with the K1 experiments and independent of the substitution machinery. -/
 namespace YutaCore
 
 -- Counts, not permissions: many means at least two occurrences.
