@@ -89,6 +89,13 @@ H で始まる番号が5つの別の系列で使われていたため、系列�
 | M1-N7a〜f（正規化） | 内部燃料・再試行なしの正規化に統合できる | M1 で成立。全生項への拡張は反証 | [結果](m1-direct-normalization.md)。機械の表示は条件付き |
 | M1-N7 | Unified の保存と利用側の契約 | 関数断片で再受理。予算なしの簡約、Assignment と Safe のみの置換は反証 | [結果](m1-preservation.md)。資源試験の保存と Within の同値。タグ `archive/M1-N7` |
 | M1-A10 | 同時要求の宣言的判断と全域判定の必要十分性 | 共通文脈の独立な非空列で成立 | [結果](m1-batch.md)。checkBatch_iff、singleton_eq、factors_append、名前付き照合と再受理。タグ `archive/M1-A10` |
+| M1-B1 | 全体の要求から部分の最弱条件を得られる | 成立 | [結果](phase-b.md)。weakest、remaining_iff、finish_eq、exactPart。タグ `archive/M1-B1` |
+| M1-B2 | 部分要求の逆算と合成は整合する | 失敗を含めて成立 | [結果](phase-b.md)。chain_iff、lostPath、stagedBatch。タグ `archive/M1-B2` |
+| M1-B3 | 利用文脈から契約を復元できる | 資源残余は三つの試験で識別可能 | [結果](phase-b.md)。minimalInfo、advance_eq。タグ `archive/M1-B3` |
+| M1-B4 | 全利用文脈に対する契約を有限化できる条件 | 有限個の合否パターンと有限識別試験が同値 | [結果](phase-b.md)。finite_iff、unbounded。タグ `archive/M1-B4` |
+| M1-B5 | 型と使用量から共有と捕捉を復元できるか | 型と使用量だけでは反証。局所検査後は同時予算で成立 | [結果](phase-b.md)。noAccountClassifier、afterFactor。タグ `archive/M1-B5` |
+| M1-B6 | 要求から必要な依存を復元できるか | 有限直積で最小依存あり。制約された領域に反例 | [結果](phase-b.md)。support_iff、noLeast。タグ `archive/M1-B6` |
+| M1-B7 | 二つの部分要求を独立に分けられる条件 | 既存五モードで下限ゼロと同値 | [結果](phase-b.md)。independentMode、residualCriterion。タグ `archive/M1-B7` |
 
 ## UK 系　統合論理核
 
