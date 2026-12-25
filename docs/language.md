@@ -156,6 +156,7 @@ Draft.yuta:4:75: ?rest
 | 互いに参照する型の法則 | [Pairs](../Examples/One/Pairs.yuta) で、同時の証明、`inject`、`absurd` を確認 |
 | yuta で書いた処理系の部品 | [コード生成](yuta-codegen.md) を yuta で書き、実行結果が元の値と同じことを yuta で証明 |
 | yuta で書いた字句解析 | [字句解析](yuta-lexer.md) の切り方が1つに決まることを yuta で証明。264ファイルで Lean 版と一致 |
+| yuta で書いた構文解析 | [構文解析](yuta-parser.md) の正しさを、どんな文法でも成り立つ形で yuta で証明。例の64ファイルで Lean 版と同じ木になる |
 | 以前の処理系との比較 | 自動で書き直した56組の968回の実行結果が一致([詳細](one-examples.md)) |
 | 誤りの拒否 | わざと間違えた例を [Tests/one.py](../Tests/one.py) で全部拒否 |
 
@@ -197,4 +198,5 @@ lake env lean --run Tests/OneCodegen.lean
 lake env lean --run Tests/OneReread.lean
 lake env lean --run Tests/OneGenerate.lean
 lake env lean --run Tests/OneLexer.lean
+lake env lean --run Tests/OneParser.lean
 ```

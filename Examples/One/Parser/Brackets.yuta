@@ -1,0 +1,17 @@
+// A small grammar for the same parser: brackets that close in the right order.
+Impl Brackets : Grammar {
+  data Kind { Left; Right; Stop; }
+  data Name { Many; }
+  data Stuff { Plain; }
+  fn end { Stop }
+  fn fits(w, k) {
+    match w {
+      Left => match k { Left => Yes; _ => No; };
+      Right => match k { Right => Yes; _ => No; };
+      Stop => No;
+    }
+  }
+  fn choose(x, a, b) {
+    match a { Left => By(Then(Eat(Left), Then(Read(Many), Then(Eat(Right), Then(Read(Many), None))))); _ => By(None); }
+  }
+}

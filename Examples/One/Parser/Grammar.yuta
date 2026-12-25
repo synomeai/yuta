@@ -1,0 +1,15 @@
+// What a parser needs to know of a language.
+Spec Grammar {
+  data Answer { No; Yes; }
+  data Kind;
+  data Name;
+  data Stuff;
+  data Symbol { Eat(Kind); Read(Name); }
+  data Symbols { None; Then(Symbol, Symbols); }
+  data Choice { Never; By(Symbols); }
+  // The kind of what follows the last token.
+  fn end: Kind;
+  fn fits(wanted: Kind, found: Kind): Answer;
+  // How to go on with a name, by the next two tokens.
+  fn choose(x: Name, a: Kind, b: Kind): Choice;
+}

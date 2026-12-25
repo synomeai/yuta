@@ -1,0 +1,21 @@
+Impl Direct : Parser {
+  use Grammar;
+  fn parse(n, ss, ts) {
+    match n {
+      Zero => Out;
+      Suc(m) => match ss {
+        None => Good(Done, ts);
+        Then(Eat(w), q) => match ts {
+          End => Bad(End);
+          Next(k, r) => match fits(w, kind(k)) { Yes => leaf(k, parse(m, q, r)); No => Bad(ts); };
+        };
+        Then(Read(x), q) => match ahead(x, ts) {
+          Never => Bad(ts);
+          By(p) => match parse(m, p, ts) { Good(c, r) => node(c, parse(m, q, r)); Bad(r) => Bad(r); Out => Out; };
+        };
+      };
+    }
+  }
+  fn leaf(k: Token, p: Parsed): Parsed { match p { Good(t, r) => Good(Leaf(k, t), r); Bad(r) => Bad(r); Out => Out; } }
+  fn node(c: Trees, p: Parsed): Parsed { match p { Good(t, r) => Good(Node(c, t), r); Bad(r) => Bad(r); Out => Out; } }
+}

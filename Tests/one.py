@@ -421,4 +421,13 @@ for old, new, reason in (("Cut(Put(c, w), ps)", "Cut(w, ps)", "the two sides dif
                          ("from(r, n)", "from(r, m)", "does not occur in the goal")):
     mutant(lexer[1], old, new, reason, before=lexer[:1], after=lexer[2:])
 
+# The parser: its laws hold for every grammar, here with a small one.
+parser = [HERE / "Parser" / f"{n}.yuta" for n in ("Grammar", "Brackets", "Spec", "Direct", "Proof")]
+accepts(parser, says="checked")
+accepts([parser[0], HERE / "Parser/Yuta.yuta", *parser[2:]], says="checked")
+for old, new, reason in (("leaf(k, parse(m, q, r))", "leaf(k, parse(m, q, ts))", "absurd needs an equation"),
+                         ("node(c, parse(m, q, r))", "parse(m, q, r)", "does not occur in the goal"),
+                         ("Never => Bad(ts)", "Never => Good(Done, ts)", "use inject")):
+    mutant(parser[3], old, new, reason, before=parser[:3], after=parser[4:])
+
 print("one language: passed")
