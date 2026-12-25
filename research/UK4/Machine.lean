@@ -4,9 +4,10 @@ namespace UK4
 open UK2 UK25
 
 -- A route describes one source field, not one runtime slot. A recursive
--- argument binds its original only in types and the recursive answer in code.
+-- argument binds the recursive answer, and its original too if it may be
+-- used many times.
 inductive Route where
-  | kept | erased | recurse | erasedChild
+  | kept | erased | recurse | both | erasedChild
   deriving Repr, BEq, DecidableEq
 
 inductive Code where
@@ -26,6 +27,9 @@ def pushFields (recur : View → E View) : List Route → List View → Frame �
   | .recurse::rs,x::xs,g => do
     let answer ← recur x
     pushFields recur rs xs (some answer::none::g)
+  | .both::rs,x::xs,g => do
+    let answer ← recur x
+    pushFields recur rs xs (some answer::some x::g)
   | .erasedChild::rs,xs,g => pushFields recur rs xs (none::none::g)
   | _,_,_ => throw "field arity"
 
@@ -61,7 +65,7 @@ def run (code : Code) (fuel : Nat) (input : View) : E View :=
 
 def route (k : String) (f : Field) (bit : Bool) : Route :=
   if (f.binding k).mode.live then
-    if bit then .recurse else .kept
+    if bit then (if (keep (f.binding k).mode).live then .both else .recurse) else .kept
   else if bit then .erasedChild else .erased
 
 -- The checked branch scope stores its telescope newest first.
@@ -142,6 +146,7 @@ def mask : Route → List Bool
   | .kept => [true]
   | .erased => [false]
   | .recurse => [true,false]
+  | .both => [true,true]
   | .erasedChild => [false,false]
 
 def extend (routes : List Route) (frame : List Bool) :=
@@ -174,15 +179,28 @@ theorem pushLive {recallFn : View → E View}
         | ok y =>
           rw [v] at ok
           exact ih (xs := xs) (g := some y::none::g) ok
+    | both =>
+      cases xs with
+      | nil => contradiction
+      | cons x xs =>
+        rw [pushFields] at ok
+        cases v : recallFn x with
+        | error => rw [v] at ok; contradiction
+        | ok y =>
+          rw [v] at ok
+          exact ih (xs := xs) (g := some y::some x::g) ok
 
 def routeList (name : String) (fs : List Field) (bits : List Bool) :=
   (fs.zip bits).map fun (a,t) => route name a t
 
 private theorem maskRoute (key : String) (f : Field) (bit : Bool) :
     mask (route key f bit) =
-      (f.binding key).mode.live :: (if bit then [false] else []) := by
+      (f.binding key).mode.live :: (if bit then [(keep (f.binding key).mode).live] else []) := by
   unfold route
-  cases (f.binding key).mode.live <;> cases bit <;> rfl
+  generalize (f.binding key).mode = b
+  cases b with
+  | index => cases bit <;> rfl
+  | pass p => cases p <;> cases bit <;> rfl
 
 private theorem growMask {s t : Branch} {fs : List Field} {bits : List Bool} {m : Expr}
     (ok : grow k m s fs bits = .ok t) (frame : List Bool) :
@@ -235,6 +253,7 @@ inductive Fields (R : View → View → Prop) : List Route → List View → Fra
   | keep : Fields R rs xs ys → Fields R (.kept::rs) (x::xs) (some x::ys)
   | erase : Fields R rs xs ys → Fields R (.erased::rs) xs (none::ys)
   | descend : R x y → Fields R rs xs ys → Fields R (.recurse::rs) (x::xs) (none::some y::ys)
+  | both : R x y → Fields R rs xs ys → Fields R (.both::rs) (x::xs) (some x::some y::ys)
   | omitChild : Fields R rs xs ys → Fields R (.erasedChild::rs) xs (none::none::ys)
 
 theorem Fields.push {R : View → View → Prop} {rs xs ys} (rel : Fields R rs xs ys)
@@ -243,7 +262,7 @@ theorem Fields.push {R : View → View → Prop} {rs xs ys} (rel : Fields R rs x
   induction rel generalizing g with
   | nil => rfl
   | keep _ ih | erase _ ih | omitChild _ ih => simp [pushFields,ih]
-  | descend step _ ih => simp [pushFields,calls _ _ step,ih,Bind.bind,Except.bind]
+  | descend step _ ih | both step _ ih => simp [pushFields,calls _ _ step,ih,Bind.bind,Except.bind]
 
 -- Induction principle for a compiled recursive branch, for any number of
 -- simultaneous recursive calls. The caller may use different IH witnesses

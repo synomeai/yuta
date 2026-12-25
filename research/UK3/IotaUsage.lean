@@ -88,9 +88,13 @@ theorem growCosts {f : Family} (el : Elimination d g key p m bs f)
             let y := Expr.elim key p m bs x
             have py : mode.consumes = true → Spends d g y (plus w k) :=
               fun h => .elim el.found el.routes el.arms (px h) arms bill
-            have a := appendActual pre (Actuals.cons (b := .index) (u := zero) (x := x)
-              (by simp [Mode.consumes]) (Actuals.cons (b := mode) py .nil))
-            rw [show times Mode.index.weight zero = zero from rfl,zeroPlus,plusZero,scaleAdd,
+            have px' : (keep mode).consumes = true → Spends d g x w :=
+              fun h => px (keepConsumes h)
+            have a := appendActual pre (Actuals.cons (b := keep mode) (u := w) (x := x)
+              px' (Actuals.cons (b := mode) py .nil))
+            rw [plusZero,scaleAdd,← plusAssoc (times (keep mode).weight w),
+              show plus (times (keep mode).weight w) (times mode.weight w) = times mode.weight w from
+                funext fun i => keepDemand mode (w i),
               plusAssoc,plusLeft (calls _ _),← plusAssoc v,plusComm (calls _ _)] at a
             have next := ih (vs := vs ++ [x,y]) (v := plus v (times mode.weight w))
               scope tail (by simpa [Branch.push,Branch.arg,Binder.descend,Binder.index,calls] using a)

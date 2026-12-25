@@ -32,12 +32,12 @@ Proof Correct : Codegen for Direct {
       Zero => absurd(e);
       Suc(m) => match f {
         NoFields => match vs { NoValues => { rewrite inject(e); refl }; And(v, r) => absurd(e); };
-        Field(b, again, s) => match vs {
+        Field(b, again, beside, s) => match vs {
           NoValues => absurd(e);
           And(v, r) => match again {
             Off => named(m, g, a, s, r, Bind(b, v, h), k, e);
             On => match choose(m, g, a, v) {
-              Ok(w) => named(m, g, a, s, r, Bind(b, w, Bind(Off, Gone, h)), k, e);
+              Ok(w) => named(m, g, a, s, r, Bind(b, w, Bind(beside, v, h)), k, e);
               Fail => absurd(e);
             };
           };
@@ -119,13 +119,13 @@ Proof Correct : Codegen for Direct {
       Zero => refl;
       Suc(m) => match f {
         NoFields => match vs { NoValues => refl; And(v, r) => refl; };
-        Field(b, again, s) => match vs {
+        Field(b, again, beside, s) => match vs {
           NoValues => refl;
           And(v, r) => match again {
             Off => steps(m, g, a, s, r, Bind(b, v, h));
             On => { rewrite jumps(m, g, a, v); match choose(m, g, a, v) {
               Fail => refl;
-              Ok(w) => steps(m, g, a, s, r, Bind(b, w, Bind(Off, Gone, h)));
+              Ok(w) => steps(m, g, a, s, r, Bind(b, w, Bind(beside, v, h)));
             } };
           };
         };

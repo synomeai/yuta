@@ -123,8 +123,6 @@ structure World where
   equalities : List (Expr × String) := []
   /-- When printing for these modules, types they cannot open stay closed. -/
   readers : Option (List String) := none
-  /-- Set when a branch uses a recursive part itself, not only its result. -/
-  firstTry : Bool := false
   deriving Inhabited
 
 abbrev M := StateT World Err

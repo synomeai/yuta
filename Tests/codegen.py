@@ -22,7 +22,8 @@ def verdict(direct):
 for old, new, law, why in [
     ("Off => Absent; On => c;", "Off => c; On => c;", "only_keep", "the two sides differ"),
     ("On => Slot(whole)", "On => Slot(Zero)", "reads", "does not occur in the goal"),
-    ("opened(r, Has(b, Has(Off, l)))", "opened(r, Has(b, l))", "named", "type mismatch"),
+    ("opened(r, Has(b, Has(beside, l)))", "opened(r, Has(b, l))", "named", "type mismatch"),
+    ("opened(r, Has(b, Has(beside, l)))", "opened(r, Has(b, Has(On, l)))", "named", "type mismatch"),
 ]:
     source = DIRECT.read_text()
     assert source.count(old) == 1, old

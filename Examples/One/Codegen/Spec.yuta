@@ -16,8 +16,9 @@ Spec Codegen {
   }
   data Args { NoArgs; Arg(Bit, Term, Args); }
   data Arms { NoArms; Arm(Fields, Term, Arms); }
-  // For each field: does it exist, and does the arm take its result instead.
-  data Fields { NoFields; Field(Bit, Bit, Fields); }
+  // For each field: does it exist, does the arm take its result, and does the
+  // field itself exist beside that result.
+  data Fields { NoFields; Field(Bit, Bit, Bit, Fields); }
 
   data Code {
     Slot(Nat);
@@ -115,12 +116,12 @@ Spec Codegen {
       Zero => Lost;
       Suc(m) => match f {
         NoFields => match vs { NoValues => In(h); And(v, r) => Lost; };
-        Field(b, again, s) => match vs {
+        Field(b, again, beside, s) => match vs {
           NoValues => Lost;
           And(v, r) => match again {
             Off => enter(m, g, a, s, r, Bind(b, v, h));
             On => match choose(m, g, a, v) {
-              Ok(w) => enter(m, g, a, s, r, Bind(b, w, Bind(Off, Gone, h)));
+              Ok(w) => enter(m, g, a, s, r, Bind(b, w, Bind(beside, v, h)));
               Fail => Lost;
             };
           };
@@ -197,12 +198,12 @@ Spec Codegen {
       Zero => Nowhere;
       Suc(m) => match f {
         NoFields => match vs { NoHelds => At(h); Also(v, r) => Nowhere; };
-        Field(b, again, s) => match vs {
+        Field(b, again, beside, s) => match vs {
           NoHelds => Nowhere;
           Also(v, r) => match again {
             Off => step(m, g, a, s, r, Push(v, h));
             On => match jump(m, g, a, v) {
-              Out(w) => step(m, g, a, s, r, Push(w, Push(Void, h)));
+              Out(w) => step(m, g, a, s, r, Push(w, Push(v, h)));
               Stop => Nowhere;
             };
           };

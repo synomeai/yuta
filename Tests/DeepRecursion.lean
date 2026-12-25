@@ -3,8 +3,7 @@ import research.UK2.Request
 kernel's direct recursion alone. The results are kept in `below`, a type that a
 match computes. While the part is a variable that match waits, and a waiting
 type may not be copied; but a function that may be called many times always may,
-so the results are passed as `held`. The recursive branch has its part only as
-an index, so the value is given again, with a proof that it is the same. -/
+so the results are passed as `held`. -/
 namespace DeepRecursion
 open UK2 UK2.Expr
 open YutaUsage (Mode Calls)
@@ -42,43 +41,17 @@ def nat (m : H → H) (z : H) (s : H → H) (x : H) : H :=
 
 /-- `P k` for every `k` smaller than `x`. -/
 def below (P : H → H) (x : H) : H := cases "N" [[],[true]] (lam' .many .index N fun _ => type)
-  [U,lam' .once .index N fun k => lam' .once reuse type fun ih => both (P k) ih] x
+  [U,lam' .once reuse N fun k => lam' .once reuse type fun ih => both (P k) ih] x
 def held (P : H → H) (x : H) : H := pi' .many reuse U fun _ => below P x
-
-/-- `e : S(a) == S(b)` gives `a == b`. -/
-def inj (e : H) : H :=
-  let pred := nat (fun _ => N) Z id
-  cases "=N" [[false]] (lam' .many .index N fun a => lam' .many .index N fun b => lam' .many .index (eq a b) fun _ => eq (pred a) (pred b))
-    [lam' .once .index N fun i => con "=N" 0 [pred i]] e
-/-- `e : Z == S(b)` gives anything. -/
-def absurd (t e : H) : H :=
-  let look := cases "N" [[],[false]] (lam' .many .index N fun _ => type) [pi' .once lin t fun _ => t,lam' .once reuse N fun _ => t]
-  ap (cases "=N" [[false]] (lam' .many .index N fun a => lam' .many .index N fun b => lam' .many .index (eq a b) fun _ =>
-      pi' .once lin (look a) fun _ => look b)
-    [lam' .once .index N fun i => lam' .once lin (look i) id] e) [lam' .once lin t id]
-/-- `e : a == b` moves `t b` to `t a`. -/
-def move (t : H → H) (e x : H) : H :=
-  ap (cases "=N" [[false]] (lam' .many .index N fun a => lam' .many .index N fun b => lam' .many .index (eq a b) fun _ =>
-      pi' .once reuse (t b) fun _ => t a)
-    [lam' .once .index N fun i => lam' .once reuse (t i) id] e) [x]
 
 /-- Recursion where `step y h` may use the result at every part of `y`. -/
 def all (P : H → H) (step : H → H → H) (x : H) : H :=
-  let goal := fun x => pi' .many reuse N fun y => pi' .many reuse (eq y x) fun _ => held P x
-  cases "N" [[],[true]] (lam' .many .index N goal)
-    [lam' .many reuse N fun y => lam' .many reuse (eq y Z) fun _ => lam' .many reuse U id,
-     lam' .once .index N fun k => lam' .once reuse (goal k) fun ih => lam' .many reuse N fun y => lam' .many reuse (eq y (S k)) fun e =>
-      ap (nat (fun z => pi' .once reuse (eq z (S k)) fun _ => held P (S k))
-        (lam' .once reuse (eq Z (S k)) fun e => absurd (held P (S k)) e)
-        (fun k' => lam' .once reuse (eq (S k') (S k)) fun e =>
-          let h := ap ih [k',inj e]
-          lam' .many reuse U fun u => lam' .many reuse B fun c =>
-            cases "B" [[],[]] (lam' .many .index B fun c => cases "B" [[],[]] (lam' .many .index B fun _ => type) [P k,below P k] c)
-              [ap (cases "=N" [[false]] (lam' .many .index N fun a => lam' .many .index N fun b => lam' .many .index (eq a b) fun _ =>
-                  pi' .once reuse (P a) fun _ => P b) [lam' .once .index N fun i => lam' .once reuse (P i) id] (inj e))
-                [step k' (move (held P) (inj e) h)],
-               ap h [u]] c) y) [e]] x
-def rec_ (P : H → H) (step : H → H → H) (x : H) : H := step x (ap (all P step x) [x,con "=N" 0 [x]])
+  cases "N" [[],[true]] (lam' .many .index N (held P))
+    [lam' .many reuse U id,lam' .once reuse N fun k => lam' .once reuse (held P k) fun ih =>
+      lam' .many reuse U fun u => lam' .many reuse B fun c =>
+        cases "B" [[],[]] (lam' .many .index B fun c => cases "B" [[],[]] (lam' .many .index B fun _ => type) [P k,below P k] c)
+          [step k ih,ap ih [u]] c] x
+def rec_ (P : H → H) (step : H → H → H) (x : H) : H := step x (all P step x)
 
 def one (h : H) : H := ap h [con "U" 0]
 def here (h : H) : H := ap h [con "B" 0]
@@ -101,7 +74,7 @@ def arrow : Expr := .pi .many reuse (.fam "N" []) (.fam "N" [])
 -- The equation of the source holds by computation, at an open `k`.
 #guard (do return (← compute (half (S (S (vr 0))) 1)) == (← compute (S (half (vr 0)) 1)) : E Bool).toOption == some true
 
-def add (a b : H) : H := cases "N" [[],[true]] (lam' .many .index N fun _ => N) [b,lam' .once .index N fun _ => lam' .once reuse N S] a
+def add (a b : H) : H := cases "N" [[],[true]] (lam' .many .index N fun _ => N) [b,lam' .once reuse N fun _ => lam' .once reuse N S] a
 /-- A match on the two outer constructors of `y`, where `h` follows. -/
 def two (P : H → H) (y h : H) (z o : H) (s : H → H → H) : H :=
   ap (nat (fun x => pi' .once reuse (held P x) fun _ => P x) (lam' .once reuse (held P Z) fun _ => z)

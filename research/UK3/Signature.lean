@@ -173,8 +173,8 @@ theorem Related.grow {key m fs bits out}
           have next := rel.push (xs := (a.arg x).descend (a.ih m ix))
             (ys := (b.arg x).descend (b.ih (run r m) ix)) [c] (by exact Nat.zero_lt_succ _) rfl
             (by simp only [Binder.descend,List.reverse_cons,List.reverse_nil,List.nil_append,
-                  List.cons_append,tel,onBinder,Binder.index,hyp]
-                exact congrArg (fun t => Binder.index t :: [⟨c,b.ih (run r m) ix⟩]) ty)
+                  List.cons_append,tel,onBinder,hyp]
+                exact congrArg (fun t => Binder.mk (keep c) t :: [⟨c,b.ih (run r m) ix⟩]) ty)
           obtain ⟨v,h,u,l⟩ := ih next ok (by simpa [Branch.push] using closed.2)
           refine ⟨v,h,u,?_⟩
           simp [Branch.push] at l ⊢

@@ -18,7 +18,7 @@ def supply (key : String) (recur : View → E View) :
       let v::tail := vs | throw "field arity"
       if r then
         let w ← recur v
-        supply key recur fs tail (some w::none::g)
+        supply key recur fs tail (some w::(if (keep (f.binding key).mode).live then some v else none)::g)
       else supply key recur fs tail (some v::g)
 
 def routes (k : String) (fs : List (Field × Bool)) :=
@@ -31,8 +31,9 @@ theorem fieldsAgree (key : String) (recur : View → E View)
   | nil => cases vs <;> rfl
   | cons f fs ih =>
     obtain ⟨x,b⟩ := f
-    cases b <;> cases h : (x.binding key).mode.live <;> cases vs <;>
-      simp [supply,routes,route,h,pushFields] <;>
+    cases b <;> cases h : (x.binding key).mode.live <;>
+      cases l : (keep (x.binding key).mode).live <;> cases vs <;>
+      simp [supply,routes,route,h,l,pushFields] <;>
       simp [← ih,routes,route]
 
 abbrev Choices := List (Row × List Bool × Expr)

@@ -25,7 +25,7 @@ theorem pushMore {f g : View → E View} (ih : ∀ {x y}, f x = .ok y → g x = 
   | nil => cases xs <;> exact h
   | cons r rs rec =>
     cases r <;> cases xs <;> try contradiction
-    case recurse.cons =>
+    case recurse.cons | both.cons =>
       simp only [pushFields,bindOK] at h ⊢
       obtain ⟨_,a,b⟩ := h
       exact ⟨_,ih a,rec b⟩
@@ -347,14 +347,25 @@ theorem pushFrames {key p m bs} {go : Nat → View → E View} {k : Nat}
           simpa [routeList,route,live,pushFields] using a n le
         | true =>
           obtain ⟨w,M,q,dw⟩ := calls x v hv (typed _ (by simp))
-          obtain ⟨h,N,a,c⟩ := ih l' r' data rest
-            (.cons (o := some w) (x := .elim key p m bs x) (fun _ e => by cases e; exact dw)
-              (.cons (o := none) (x := x) (fun _ e => nomatch e) fr))
-          refine ⟨h,max M N,fun n le => ?_,by simpa using c⟩
-          have z := a n (by omega)
-          simp only [routeList,List.zip_cons_cons,List.map_cons] at z ⊢
-          rw [show route key f true = .recurse by simp [route,live],pushFields,q n (by omega)]
-          exact z
+          cases left : (keep (f.binding key).mode).live with
+          | false =>
+            obtain ⟨h,N,a,c⟩ := ih l' r' data rest
+              (.cons (o := some w) (x := .elim key p m bs x) (fun _ e => by cases e; exact dw)
+                (.cons (o := none) (x := x) (fun _ e => nomatch e) fr))
+            refine ⟨h,max M N,fun n le => ?_,by simpa using c⟩
+            have z := a n (by omega)
+            simp only [routeList,List.zip_cons_cons,List.map_cons] at z ⊢
+            rw [show route key f true = .recurse by simp [route,live,left],pushFields,q n (by omega)]
+            exact z
+          | true =>
+            obtain ⟨h,N,a,c⟩ := ih l' r' data rest
+              (.cons (o := some w) (x := .elim key p m bs x) (fun _ e => by cases e; exact dw)
+                (.cons (o := some v) (x := x) (fun _ e => by cases e; exact dx) fr))
+            refine ⟨h,max M N,fun n le => ?_,by simpa using c⟩
+            have z := a n (by omega)
+            simp only [routeList,List.zip_cons_cons,List.map_cons] at z ⊢
+            rw [show route key f true = .both by simp [route,live,left],pushFields,q n (by omega)]
+            exact z
 
 /-! ### Every compiled, typed term runs to the data it reduces to -/
 

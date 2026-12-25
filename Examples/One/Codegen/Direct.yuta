@@ -22,7 +22,7 @@ Impl Direct : Codegen {
   fn opened(f: Fields, l: Live): Live {
     match f {
       NoFields => l;
-      Field(b, again, r) => match again { Off => opened(r, Has(b, l)); On => opened(r, Has(b, Has(Off, l))); };
+      Field(b, again, beside, r) => match again { Off => opened(r, Has(b, l)); On => opened(r, Has(b, Has(beside, l))); };
     }
   }
   fn only(b: Bit, c: Code): Code { match b { Off => Absent; On => c; } }
