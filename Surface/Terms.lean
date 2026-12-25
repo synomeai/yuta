@@ -1506,13 +1506,15 @@ where
       (if x == f && !bound.contains f then [(xs,bound)] else go bound (.name p x ts)) ++ xs.flatMap (go bound)
     | .call _ g xs => go bound g ++ xs.flatMap (go bound)
     | .same _ a b => go bound a ++ go bound b
-    | .arrow _ _ ps t | .lam _ ps t =>
-      ps.flatMap (fun a => (a.ty.map (go bound)).getD []) ++ go (ps.map Param.name ++ bound) t
+    | .arrow _ _ ps t => tel bound ps t
+    | .lam _ ps t => tel bound (asNames ps) t
     | .tuple _ a t => (a.ty.map (go bound)).getD [] ++ go (a.name::bound) t
     | .cases _ x e arms => go bound x ++ arms.flatMap fun (q,b) => go (e :: q.binds ++ bound) b
     | .bind _ _ q t x b => (t.map (go bound)).getD [] ++ go bound x ++ go (q.binds ++ bound) b
     | .rewrite _ _ e b => go bound e ++ go bound b
     | .hole .. => []
+  tel (bound : List String) (ps : List Param) (t : Syn) : List (List Syn × List String) :=
+    ps.flatMap (fun a => (a.ty.map (go bound)).getD []) ++ go (ps.map Param.name ++ bound) t
 
 /-- Functions or laws that call each other. The recursion returns all of
 their results at once; a function reads its own. Each has its name

@@ -36,7 +36,7 @@ Proof ByChain : Queue for Chain {
 }
 ```
 
-使う側は `use Queue;` と書く。中身を知らないまま検査されるので、どの部品とつないでも成り立つ。
+使う側は `use Queue;` と書く。中身を知らないまま検査されるので、どの部品とつないでも成り立つ。`use` した2つのモジュールに同じ名前があり、どちらを指すか決まらないときは断る([規則](uk-source-meaning.md#名前がどちらを指すか決まらないとき))。
 
 ```sh
 yuta Spec.yuta Client.yuta                       # 穴を残したまま検査
