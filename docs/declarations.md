@@ -1,6 +1,6 @@
 # 宣言 Σ を1本の依存する列にする
 
-2026-12-25、UK-H27。核は変えていない。核の外に規則、検査器、証明を置いた(`research/Declarations/`、`sorry` なし)。核に入れるかは本人が決める。
+2026-12-25、UK-H27。核は変えていない。核の外に規則、検査器、証明を置いた(`research/Declarations/`、`research/Parameters/`、`sorry` なし)。main eb4111b0 の上でビルドが通る。核に入れるかは本人が決める。
 
 ## 形
 
@@ -70,20 +70,52 @@
 
 コードを読んだ判断で、証明はしていない。
 
-**型引数 `List : Type → Type`。** 規則の形は同じで、`data` の欄と添字を空の文脈ではなく引数 `Δ` の下で検査する。穴埋めの証明は、族を引数で具体化する補題を足せば同じ筋で通る見込み。強正規化は直しが要る。今のモデルは族を古い順に解釈し、欄の型は古い族だけで解釈する。`List(A)` の `A` は `List` より新しい型でもよいので、`A` の解釈を引数で受け取る形にする必要がある。
-
-型引数だけでは `Node(List[Node])` は書けない。`Node` が `List` の引数の中に再帰するので、入れ子の帰納を別に足す必要がある。
-
 **外の機能。** 本体のない定数 `read :ᵐ K → A` で、同じ形に入る。`m = once` なら1回しか使えない。注意が1つある。変換では `read(k) ≡ read(k)` なので、同じ引数で答えが変わる機能をそのまま穴にはできない。状態か権利を引数に取り、使うたびに新しいものを返す型にする。穴の残る列の強正規化は未証明。
+
+## 型引数
+
+`research/Parameters/` に規則、検査器、証明を置いた(`sorry` なし)。上の列とは別の試作で、定数 `c` は含まない。
+
+```text
+data D^S (Δ) : Ix → Type
+```
+
+- 引数 `Δ` は、どの構築子も変えない先頭の添字。`Δ` の型だけは `Type` より上でもよい。`Ix` と欄は `Type` に入る。だから `List (A : Type)`、`Eq (A : Type) (x : A) : A → Type` が書ける。
+- 項の構文と簡約は今のまま。`intro` は引数も持つ。`elim` の動機と枝の先頭には引数の数だけ束縛が付き、その変数は使えない。引数は、除去する項の型から読む。
+- `S` は「この引数の値を複製してよければ `D` の値も複製してよい」という印。`List` なら `S = {A}`。この仮定は印を確かめるときだけ使い、欄の束縛のモードを確かめるときには使わない。使うと反例がある(探索で見つけて直した)。
+
+| 主張 | 名前 |
+|---|---|
+| 型の意味を、宣言の順番に頼らずに定められ、意味は1つに決まる | `Interp.unique` |
+| 型の付く閉じた項は強正規化する | `strong` |
+| 検査器が受理した宣言と項は規則を満たす。だから受理した閉じた項は止まる | `built`、`sound`、`halts` |
+
+未証明: 簡約と穴埋めで型と使用量が保たれること、閉じた項が標準形に計算されること、無矛盾性、検査器の完全性、上の列(δ、定数)と合わせた1つの証明。
+
+反例探しでは、引数を具体化した族を1つずつ書き出し、今の核で検査し直して比べた。最終の規則で、新しい main に載せる前に 208,008 項、載せた後に 31,226 項、食い違い0件。条件を外した変異(引数を変える、大きい欄を許す、複製の印を緩める、欄の資源を見ない)では、どれも誤りが見つかる。
+
+**`Node(List[Node])`。** 核の規則は足さなくてよい。木と木の列を、2値の添字を持つ1つの族にする。
+
+```text
+data Tr : B → Type { node : N → Tr many → Tr one;  nil : Tr many;  more : Tr one → Tr many → Tr many }
+```
+
+`Tr many` と `List (Tr one)` の間の変換は両方向とも型検査を通り、往復が恒等であることの証明項も通る([ParameterCases.lean](../Tests/ParameterCases.lean))。1つの `elim` で木と列の両方に再帰できる。ただし2つの型は変換では等しくないので、`List` の関数を使う所には変換が入る。`Surface` がこの族と変換を作る処理は書いていない。
+
+核に入れ子の規則を足す場合は、引数が正の位置にだけ現れるという印、`List` の `elim` の中で帰納法の仮定を作る新しい簡約、族の意味が要素の集合について単調であることの証明が要る。
+
+**残る不便。** 一般の `List (A : Type)` では、先頭の要素のモードは `A` によらず1つに決まる。`A` が複製できる型でも、`match` で取り出した要素を2回使えない。`A` に「複製できる」という条件を付ける引数が要るが、設計していない。
 
 ## 核に入れるときの修正
 
 | 場所 | 作業 |
 |---|---|
 | `UK2/Check.lean` | 環境、変換、宣言の検査を置き換える。試作の検査器がほぼそのまま使える |
-| `UK3` の強正規化、使用量、標準形 | 変えない。展開した環境に対して使う |
-| `UK3` の展開と接続(`Expansion`、`GlobalProof`、`FamilyClean`、`Translation`、`ClosedEvaluation`、`MorphismUses`、`Weaving`、`Weave`、`Unspent`、`Sharing`) | 約2500行。`research/Declarations/` の約2700行で置き換える見込み。使っている側の付け替えが要る |
-| `M1` の宣言と監査(6ファイル、約1350行) | 検査の完全性の証明を、列に合わせて作り直す。いちばん重い。UK-H26 と重なる |
+| 項の構文、簡約、合流、計算(`Parallel`、`Machine`、`UK4`) | 変えない |
+| `UK3` の強正規化のモデル(7ファイル、約2000行) | `research/Parameters/` の約2300行で置き換える見込み |
+| `UK3` の型と使用量の保存、標準形 | `elim` の枝の先頭の束縛に合わせて直す |
+| `UK3` の展開と接続(`Expansion`、`GlobalProof`、`FamilyClean`、`Translation`、`ClosedEvaluation`、`MorphismUses`、`Weaving`、`Weave`、`Unspent`、`Sharing`) | 約2150行。`research/Declarations/` の約2700行で置き換える見込み。使っている側の付け替えが要る |
+| `M1` の宣言と監査(`Audit`、`AuditSound`、`FamilyAudit`、`Header`、`Schema`、`Admission`、`Production`、約1700行) | 検査の完全性と、本番の受理から `accepts` が従うこと(UK-H32)を、列に合わせて作り直す。いちばん重い |
 | `UK4` と実行 | 展開した環境を渡す。環境の監査を参照するファイルは全体で53 |
 | `Surface`(8ファイル) | 下の表の場合分けを消す |
 
@@ -96,19 +128,20 @@
 | 隠した型を構築子0個の族で表し、3か所で別に除去を禁じる(`opaque_`、`keepsHidden`、`hiddenHole` の一部、`avoids`) | 定数なので除去できない |
 | 数えない法則の別表と、使ってよいかの検査(`unspent`、`lawHoles`、`lawOnly`、`free`) | `index` モード |
 | 名前の定義と展開済みの本体の二重の表(`defs`、`table`、`images`、`folded`) | δ |
+| 等式と `List[T]` を、使った型ごとに別の族として作り、接続で突き合わせる所 | 型引数を持つ族が1つずつ |
 | 仕様の単位の埋める順番(`Specs are filled in a circle`) | 宣言の順番 |
 | 接続が型の穴と項の穴を別々に埋める(`addTypes`、`fillTerms`) | 本体を足す1つの操作 |
 
 残る場合分け。
 
-- 等式と `List[T]` を、使った型ごとに別の族として作り、接続で突き合わせる所。型引数が要る。
 - `data` と `type` の区別(印 `s`)。
 - 文脈の `once` などのモード。
 
 ## 再現
 
 ```sh
-lake build Declarations declaration-search declaration-digits
+lake build Declarations Parameters declaration-search declaration-digits parameter-search
+.lake/build/bin/parameter-search none 21 10000      # uniform、small、share、stored も
 .lake/build/bin/declaration-search none 51 20000   # claim、live、stored も
 .lake/build/bin/declaration-digits by 8            # full 4 と比べる
 ```
