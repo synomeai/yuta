@@ -427,3 +427,12 @@ root = "Surface.Main"
 [[lean_lib]]
 name = "SurfaceTests"
 roots = ["Tests.OneCodegen", "Tests.OneReread"]
+
+# UK-H13: one action for substitution, holes, definitions and linking.
+[[lean_lib]]
+name = "SignatureReview"
+roots = ["research.UK3.SigMap", "research.UK3.Morphism", "research.UK3.MorphismUsage", "research.UK3.MorphismLaws", "research.UK3.MorphismUses"]
+
+[[lean_exe]]
+name = "signature-search"
+root = "Tests.SignatureSearch"

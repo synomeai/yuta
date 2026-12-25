@@ -22,7 +22,7 @@ private theorem normalChildren {n}
 
 -- 'normal' also rejects residual globals. This side condition follows
 -- from typing in the empty global table, even for open local contexts.
-private theorem completeForm {n t u} (h : norm n t = .ok u) (cl : Resolved u) :
+theorem completeForm {n t u} (h : norm n t = .ok u) (cl : Resolved u) :
     normal u = true := by
   induction n generalizing t u with
   | zero => contradiction

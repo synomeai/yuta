@@ -123,6 +123,8 @@ K2、K7、K10 は旧核より前の試作である。`K10/Main.lean` は `yuta-o
 | どんな使用量でも収まるためには、行列の端点の条件が必要 | `UK3.necessary` | 証明済み |
 | 合う代入どうしを合成しても合う | `UKModel.Unification.composeAssignments` | 証明済み |
 | 二段に分けて部品を埋めても、型と使用量を保つ | `UKModel.Unification.staged` | 仮定付き。各段の代入が合うこと |
+| シグネチャの射(代入、穴埋め、定義の展開、部品の接続)は型と使用量を保つ | `UK3.Morphism.typed`、`UK3.Filled.preserves` | 仮定付き。[射の条件](uk-substitution.md#射であるための条件) |
+| 部品の操作が1つの置換で表せることと、後からの結合と順序を入れ替えられることは同値 | `M1.Wiring.characterize` | 証明済み |
 | 引数の列を途中で分けて検査しても、まとめて検査した結果と同じ | `UKModel.Unification.cutArgs` | 証明済み |
 
 詳しい文書: [置換](uk3-substitution.md)、[部分解の引き継ぎ](uk-handoff.md)、[共通の判断と境界](uk-unification.md)
