@@ -424,3 +424,12 @@ root = "Tests.OneLink"
 [[lean_exe]]
 name = "weave-search"
 root = "Tests.WeaveSearch"
+
+# UK-H27. One dependent column of declarations, tried outside the kernel.
+[[lean_lib]]
+name = "Declarations"
+roots = ["research.Declarations.Column", "Tests.DeclarationCases"]
+
+[[lean_exe]]
+name = "declaration-search"
+root = "Tests.DeclarationSearch"
