@@ -499,7 +499,7 @@ roots = ["research.cloud.foundations.YutaCoreModel", "research.cloud.foundations
 
 [[lean_lib]]
 name = "M1Review"
-roots = ["research.M1.Receiver", "research.M1.Boundary", "research.M1.Controls"]
+roots = ["research.M1.Receiver", "research.M1.Boundary", "research.M1.Controls", "research.M1.Composition"]
 
 # Toolchain parts written in .yuta, checked against the Lean originals (UK-H9).
 [[lean_lib]]
