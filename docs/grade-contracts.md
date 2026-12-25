@@ -2,7 +2,7 @@
 
 **提案は案 C のうち、既存の五つの束縛に限定したもの。** 使用量 D を計算と契約の共通の記述に使う。束縛位置には許されたラベルだけを置き、名前を残す。需要の計算結果を自動で契約に昇格しない。第六の契約の公開は保留する。
 
-今回の変更は [使用量の定理](../research/GradeContracts.lean)、[本体との比較](../research/GradeCases.lean)、[有限照合](../research/grade_contracts.py) と研究用ビルド対象だけである。
+今回の変更は [使用量の定理](../research/GradeContracts.lean)、[本体との比較](../research/GradeCases.lean)、[有限照合](../research/scripts/grade_contracts.py) と研究用ビルド対象だけである。
 
 ## UG1　五つの契約を復元する
 
@@ -91,7 +91,7 @@ twice、scale が同値を、repeatTransport が安全な行列による保存�
 lake build GradeReview
 lake env lean -DwarningAsError=true research/GradeContracts.lean
 lake env lean -DwarningAsError=true research/GradeCases.lean
-python3 research/grade_contracts.py
+python3 research/scripts/grade_contracts.py
 ```
 
 第六の契約については [使用経路・捕捉・交換の検証](mixed-use.md) を参照。

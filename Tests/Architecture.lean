@@ -1,7 +1,7 @@
 import Tests.Axes
 
 /-! H16–H21. The baseline uses the actual kernel. Variants of the
-    executable rules are isolated in research/compare.py. -/
+    executable rules are isolated in research/scripts/compare.py. -/
 namespace Tests.Architecture
 open Yuta Yuta.Expr Yuta.Check Tests.Sigma Tests.Axes Tests.Boundaries
 

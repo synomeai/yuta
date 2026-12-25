@@ -2,7 +2,7 @@
 
 **仮説を条件付きで支持する。** 公開単位を要求と保証を持つ振る舞いとする。実装を得るには、誰が、何を観測して、いつ選べるかを固定する。独立開発を認めるには、公開契約を満たす任意の部品の組が全体仕様を満たすことを示す。
 
-根拠はローカル synomeai/yutaos の main（559cdf58）で読んだ例と今回の有限実験。主対象は yuta-next の 765a672。research/k106-zero.md と research/k106-zero-boundaries.md、F8〜F12 の既存結果も照合した。既存の設計書・検査器は変更していない。Python 3.10 以上で同じ場所から `python3 yuta_f19.py` を実行する。Python は有限列挙。別添の YutaF19.lean は一般補題を検査する。
+根拠はローカル synomeai/yutaos の main（559cdf58）で読んだ例と今回の有限実験。主対象は yuta-next の 765a672。research/notes/k/k106-zero.md と research/notes/k/k106-zero-boundaries.md、F8〜F12 の既存結果も照合した。既存の設計書・検査器は変更していない。Python 3.10 以上で同じ場所から `python3 yuta_f19.py` を実行する。Python は有限列挙。別添の YutaF19.lean は一般補題を検査する。
 
 ## F19a　項を導入する前に必要な操作
 

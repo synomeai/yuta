@@ -6,7 +6,7 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/"research"))
+sys.path.insert(0, str(ROOT / "research" / "scripts"))
 from b43_policy import EX, OPS, REPLIES, VM, run, load_policy, implementation, evaluate, explore
 
 

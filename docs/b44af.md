@@ -1,6 +1,6 @@
 # B4.4a〜f　撤回しても、使える仕事を残す
 
-[未完成状態](open-program.md) · [分岐右辺の本体 CLI](b44.md) · [Lean 証明](../research/Revision.lean) · [研究用の再検査器](../research/revision.py) · [検証](../Tests/b44_revision.py)
+[未完成状態](open-program.md) · [分岐右辺の本体 CLI](b44.md) · [Lean 証明](../research/Revision.lean) · [研究用の再検査器](../research/scripts/revision.py) · [検証](../Tests/b44_revision.py)
 
 **決定の本文と、その本文を今の組合せで使えるという判断を分ける。** 保存側を取り消しても、復元側のソースや証明を消さない。提供者のいない部分は要求に戻し、依存する判断を保留する。新しい提供者が来たら、保留した証明を新しい相手に使えるか検査する。
 

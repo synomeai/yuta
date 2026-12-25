@@ -1,5 +1,15 @@
 # yuta 本体の研究・開発索引
 
+[研究フォルダの案内](../research/README.md)　ノート・実験・スクリプトをファイルの種類から探す。
+
+[KB　Kernel・Verifier・Elaborator・Solver の責務と数学的な契約](kb-boundaries.md)
+
+[KB1〜KB19　要求の補完と検証境界](kb-results.md)
+
+[KB20〜KB26　依存する証明の再利用と置換合成の実測](kb20-26.md)
+
+[Kernel 公開 API 第1版　型付き要求と置換](kernel-api.md)
+
 [H2　部分解の引き継ぎ](uk-handoff.md)　依存引数列の段階検査と一括検査の同値、累積使用量を忘れた場合の誤受理と誤拒否。
 
 [要求・項・依存関係による統一仮説 1](uk-residual-exchange.md)　交換後の解の存在、証拠の再利用、依存する欄を別々に扱う反例。

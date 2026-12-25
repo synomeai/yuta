@@ -3,7 +3,7 @@ import sys
 from itertools import product
 from b43_sources import ROOT
 from b43_interrupt import OBS, refine, KEEP, SWITCH
-sys.path.insert(0, str(ROOT/"research"))
+sys.path.insert(0, str(ROOT / "research" / "scripts"))
 from early_commit import independent_plan, Arena, from_contract, early, plan, interface, rebuild
 
 

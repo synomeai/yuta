@@ -59,7 +59,7 @@ $$
 
 ## 操作列と相互作用
 
-[T7](../research/t7-program.md) と [K9.2](../research/k92.md) の関数表現を [Fold.yuta](../Examples/B62Lib/Fold.yuta) に移した。列を、結果型 X、繰り返し呼べる操作解釈、線形な初期値を受け取る関数として表す。
+[T7](../research/notes/topics/t7-program.md) と [K9.2](../research/notes/k/k92.md) の関数表現を [Fold.yuta](../Examples/B62Lib/Fold.yuta) に移した。列を、結果型 X、繰り返し呼べる操作解釈、線形な初期値を受け取る関数として表す。
 
 $$
 \begin{aligned}

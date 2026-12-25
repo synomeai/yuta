@@ -71,7 +71,7 @@ oneSnapshot は任意の二組の使用量式 f,g について、真の組と偽
 
 ## 代替案の比較実験
 
-[再現用 Python](../research/branch_review.py) で有限全探索した。操作名を付けた例は使用量の模型であり、ファイルシステムでの実験ではない。
+[再現用 Python](../research/scripts/branch_review.py) で有限全探索した。操作名を付けた例は使用量の模型であり、ファイルシステムでの実験ではない。
 
 ### 二回の分岐
 
@@ -137,7 +137,7 @@ oneSnapshot は任意の二組の使用量式 f,g について、真の組と偽
 ```sh
 lake build BranchReview yuta
 lake env lean -DwarningAsError=true research/BranchReview.lean
-python3 research/branch_review.py
+python3 research/scripts/branch_review.py
 ```
 
 研究用ターゲットは本体に依存する。本体から研究用ターゲットへの依存は増やしていない。

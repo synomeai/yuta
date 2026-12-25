@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 import sys
 
 ROOT=Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/"research"))
+sys.path.insert(0, str(ROOT / "research" / "scripts"))
 from revision import Result, Rule, verify
 
 BIN=ROOT/".lake/build/bin"

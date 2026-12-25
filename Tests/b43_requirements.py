@@ -5,7 +5,7 @@ import sys
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
-sys.path.insert(0,str(ROOT/"research"))
+sys.path.insert(0, str(ROOT / "research" / "scripts"))
 from open_policy import SLOTS, DEFAULT, load_policy, catalog, residual, close
 
 

@@ -47,7 +47,7 @@ $$
 - weakest は任意の候補制約 Q が十分となることと、Q がこの残りの条件を含意することの同値を示す。exactCompletion は g を経由する完成品だけがこの経路の解になることを示す。
 - typedButImpossible では、同じ線形変数を二つの線形欄に写す。現行 YutaCore の TypedSub は成立する。一方、各項に適合して一括使用の予算を守る計画は一つも存在しない。この例は型付けと使用判断の分離を再確認するもの。現行の Component は両方を要求する。
 
-ここで g は公開可能な部品である。不足を抱えた編集中の任意の部分項をこの段階で拒否する根拠にはならない。[F4](../research/f4.md) が示したように、後で消費する線形資源まで途中で消費させると解を失う。[F5](../research/f5.md) と同様に中間の結合証拠を保持する。
+ここで g は公開可能な部品である。不足を抱えた編集中の任意の部分項をこの段階で拒否する根拠にはならない。[F4](../research/notes/f/f4.md) が示したように、後で消費する線形資源まで途中で消費させると解を失う。[F5](../research/notes/f/f5.md) と同様に中間の結合証拠を保持する。
 
 ### 「任意」の限界
 
@@ -72,7 +72,7 @@ $$
 
 present はこの形を二欄の要求列で表現できることを証明した。previous は以前の Real と候補も含めて往復できる。graph は証拠を伴う関数と、各入力に証拠付き出力を返す関数の同型を示す。各入力について出力の存在しか知らない場合の実行コード抽出や、線形クロージャの共有は別問題である。
 
-[F6](../research/f6.md) に従い E(a) はデータも取り得る。descends によれば、観測 read が第一成分だけから復元できる必要十分条件は、同じ a に属するどの二つの証拠を渡しても観測が同じことである。Unit に Bool を添えて後者を返すだけで反例になる。さらに recoverChoice は充足の有無だけから元の充足結果を常に復元できる条件が「解が高々一つ」であることを示す。存在から代表を取る向きには古典選択を使用した。計算可能な取り出し方や資源の破棄許可はここから得られない。
+[F6](../research/notes/f/f6.md) に従い E(a) はデータも取り得る。descends によれば、観測 read が第一成分だけから復元できる必要十分条件は、同じ a に属するどの二つの証拠を渡しても観測が同じことである。Unit に Bool を添えて後者を返すだけで反例になる。さらに recoverChoice は充足の有無だけから元の充足結果を常に復元できる条件が「解が高々一つ」であることを示す。存在から代表を取る向きには古典選択を使用した。計算可能な取り出し方や資源の破棄許可はここから得られない。
 
 ### 独立に検査できる正確な条件
 
@@ -109,7 +109,7 @@ $$
 
 CS11 の policy では、世界 w のうち v(w) だけが見える場合に、同じ観測となる全世界で共通の答えがあることと、観測だけから答える方策の存在が同値になる。到達しない観測にも値を返すため、出力型の非空性を仮定し、存在証明には古典選択を用いた。隠れたビットを当てる例では各世界に正解があるが一つの方策は存在しない。環境の応答を生成器が自由に選ぶ設計は採らない。
 
-[F8〜F12](../research/f8-f12.md) の供給者、[B8](../research/foundations/notes/yuta_b8.md) の決定順序、[B7](../research/foundations/notes/yuta_b7.md) の公平性を維持する。deadline は各ステップで進む場合の十分条件で、待機を許す B7 の成果は引き続き必要。[K9.9](../research/k99.md) の入力間の制約と [F7](../research/f7.md) の中間証拠も、共通の充足形式を採用した後に保持する。thenMove は移行やコンパイルに使える関係の合成則で、実際のコンパイラの正しさは導いていない。
+[F8〜F12](../research/notes/f/f8-f12.md) の供給者、[B8](../research/foundations/notes/yuta_b8.md) の決定順序、[B7](../research/foundations/notes/yuta_b7.md) の公平性を維持する。deadline は各ステップで進む場合の十分条件で、待機を許す B7 の成果は引き続き必要。[K9.9](../research/notes/k/k99.md) の入力間の制約と [F7](../research/notes/f/f7.md) の中間証拠も、共通の充足形式を採用した後に保持する。thenMove は移行やコンパイルに使える関係の合成則で、実際のコンパイラの正しさは導いていない。
 
 ## CS16　本体への採用範囲
 
@@ -126,7 +126,7 @@ CS11 の policy では、世界 w のうち v(w) だけが見える場合に、�
 
 ## 有限全探索と再現
 
-[探索コード](../research/requirement_finite.py)で n×n の全真偽表を調べた。独立判定は左右の全ての合否集合の積と比較した。公開情報は n 種類の値への全写像を試し、元の表の復元と各行の一致条件を照合した。
+[探索コード](../research/scripts/requirement_finite.py)で n×n の全真偽表を調べた。独立判定は左右の全ての合否集合の積と比較した。公開情報は n 種類の値への全写像を試し、元の表の復元と各行の一致条件を照合した。
 
 | 表 | 全表 | 独立判定可能 | 最小公開値の種類数が 1 / 2 / 3 となる表 | 世界を識別可能 / 完全に隠す場合に方策が存在 |
 |---|---:|---:|---:|---:|
@@ -140,6 +140,6 @@ lake build RequirementReview ConstructionReview
 lake env lean -DwarningAsError=true research/Requirement.lean
 lake env lean -DwarningAsError=true research/RequirementLaws.lean
 lake env lean -DwarningAsError=true research/RequirementCases.lean
-python3 research/requirement_finite.py
-python3 research/construction_finite.py
+python3 research/scripts/requirement_finite.py
+python3 research/scripts/construction_finite.py
 ```
