@@ -1,5 +1,6 @@
 import Surface.Check
 import Surface.Machine
+import research.UK3.Closed
 
 /-! Filling holes. A module that uses a Spec is checked with that Spec's holes
 unknown, so it cannot depend on what fills them. Linking then puts the fillers
@@ -237,11 +238,13 @@ def run (w : World) (key : String) (inputs : List String) : Err String := do
   let env := world.env
   -- `build` has audited the declarations. Reading an input may add types.
   if env.families.length != w.env.families.length || env.globals.length != w.env.globals.length then env.audit
-  let p ← infer env 512 true [] source
+  -- An input may be any size. `infer` descends the term, which is finite, and
+  -- `Closed.normalize` gives the kernel's normal form (`UK3.Closed.agrees`).
+  let p ← infer env UK3.Closed.enough true [] source
   UK2.same p.ty ty
   let value ← Machine.view env (← Machine.load env source)
-  let answer ← norm 512 source
-  unless value == (← UK25.payload env 4096 answer) do throw "the machine and the kernel disagree"
+  let answer ← UK3.Closed.normalize env source
+  unless value == (← UK25.payload env UK3.Closed.enough answer) do throw "the machine and the kernel disagree"
   -- What fills a type hole stays hidden in the output as well.
   return {world with readers := some e.scope, shapes := []}.print [] answer
 

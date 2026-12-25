@@ -1,0 +1,92 @@
+"""Inputs of real size: a lexer and a bracket checker written in yuta read whole .yuta files."""
+import pathlib
+import re
+import subprocess
+import tempfile
+import time
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+BIN = ROOT / ".lake/build/bin/yuta"
+CHARS = [9, 10, *range(32, 127)]
+KINDS = {**{ord(c): "Blank" for c in "\t\n "},
+         **{ord(c): "Open" for c in "([{"}, **{ord(c): "Close" for c in ")]}"},
+         **{c: "Letter" for c in CHARS if chr(c).isalnum() or chr(c) in "_'"}}
+
+
+def program():
+    kinds = " ".join(f"C{c} => {KINDS.get(c, 'Mark')};" for c in CHARS)
+    return """Library Long {
+  data Char { %s }
+  data Text { End; Put(Char, Text); }
+  data Kind { Blank; Letter; Open; Close; Mark; }
+  data Token { Word(Text); Sign(Char); }
+  data Tokens { Done; More(Token, Tokens); }
+  data Depth { Flat; In(Depth); }
+  data Answer { Yes; No; }
+
+  fn kind(c: Char): Kind { match c { %s } }
+  fn turn(w: Text, a: Text): Text { match w { End => a; Put(c, r) => turn(r, Put(c, a)); } }
+  // `w` holds the letters of the word being read, last one first.
+  fn flush(w: Text, r: Tokens): Tokens {
+    match w { End => r; Put(c, s) => More(Word(turn(w, End)), r); }
+  }
+  fn lex(t: Text, w: Text): Tokens {
+    match t {
+      End => flush(w, Done);
+      Put(c, r) => match kind(c) {
+        Blank => flush(w, lex(r, End));
+        Letter => lex(r, Put(c, w));
+        _ => flush(w, More(Sign(c), lex(r, End)));
+      };
+    }
+  }
+  // What to do next depends on the accumulator. Computing this before the
+  // accumulator is known doubles the work at every character.
+  fn nested(t: Text, d: Depth): Answer {
+    match t {
+      End => match d { Flat => Yes; In(e) => No; };
+      Put(c, r) => match d {
+        Flat => match kind(c) { Open => nested(r, In(Flat)); Close => No; _ => nested(r, Flat); };
+        In(e) => match kind(c) { Open => nested(r, In(d)); Close => nested(r, e); _ => nested(r, d); };
+      };
+    }
+  }
+}
+""" % (" ".join(f"C{c};" for c in CHARS), kinds)
+
+
+def text(s):
+    return "".join(f"Put(C{ord(c)}, " for c in s) + "End" + ")" * len(s)
+
+
+def tokens(s):
+    found = re.findall(r"[A-Za-z0-9_']+|\S", s)
+    word = re.compile(r"[A-Za-z0-9_']+")
+    return "".join(f"More({f'Word({text(t)})' if word.fullmatch(t) else f'Sign(C{ord(t)})'}, " for t in found) \
+        + "Done" + ")" * len(found)
+
+
+def run(path, function, *inputs):
+    start = time.time()
+    p = subprocess.run([BIN, path, "--run", function, "-"], input="\t".join(inputs) + "\n",
+                       capture_output=True, text=True, timeout=60)
+    assert p.returncode == 0, (function, p.stderr[:300])
+    return p.stdout.strip(), time.time() - start
+
+
+sources = [ROOT / "Examples/One" / n for n in ("Frame/Spec.yuta", "Laws.yuta", "Ring/Proof.yuta")]
+with tempfile.TemporaryDirectory() as d:
+    path = pathlib.Path(d) / "Long.yuta"
+    path.write_text(program())
+    for source in sources:
+        s = "".join(c for c in source.read_text() if ord(c) in CHARS)
+        out, lexing = run(path, "lex", text(s), "End")
+        assert out == tokens(s), source
+        assert run(path, "nested", text(s), "Flat")[0] == "Yes"
+        assert run(path, "nested", text(s + "{"), "Flat")[0] == "No"
+        print(f"{source.name}: {len(s)} characters, lexed in {lexing:.2f} s")
+    deep = "(" * 3000 + ")" * 3000
+    out, spent = run(path, "nested", text(deep), "Flat")
+    assert out == "Yes"
+    print(f"brackets 3000 deep: {spent:.2f} s")
+print("long inputs: passed")
