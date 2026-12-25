@@ -1,0 +1,11 @@
+Library Base { data Nat { Z; S(Nat); } }
+Spec P {
+  use Base;
+  data State;
+  fn start: State;
+  fn step(s: State): State;
+  data Reach(State) { Here: Reach(start); Next(ghost s: State, Reach(s)): Reach(step(s)); }
+  fn again(ghost s: State, r: Reach(s)): Reach(step(s)) { Next(s, r) }
+}
+Impl H : P { use Base; data State { C(Nat); } fn start { C(Z) } fn step(s) { match s { C(n) => C(S(n)); } } }
+Library Use { use P; fn one: Reach(step(start)) { again(start, Here) } }

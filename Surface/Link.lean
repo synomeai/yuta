@@ -120,22 +120,25 @@ def linkType (w : World) (l : Linking hidden d) (D : Param.Built d) (f : Param.D
       throw s!"{j.ref.show true} does not have the indices or the usage of {i.ref.show true}"
     return ⟨l.out,p⟩
   let out := l.out
-  let shape := (Param.dataOf θ f).shape
+  -- Compared with every body in place: a part that has a hole writes a name where
+  -- another writes what fills it.
+  let shape := (Param.SigMap.decl out.env.column.view (Param.dataOf θ f)).shape
+  let fams := out.env.column.sig.fams
   -- What was an equation or a list at an unknown type is one at the type filling it.
-  let twin := if isEq k then out.env.families.find? fun (n,_,g) => isEq n && g == shape else
+  let twin := if isEq k then fams.find? fun g => isEq g.name && g.shape == shape else
     inst.bind fun i =>
       let ref := fillRef out i.ref
       if ref == i.ref then none else
       (out.insts.find? (·.ref == ref)).bind fun j =>
-        out.env.families.find? fun (n,_,g) => n == j.family && g == shape
+        fams.find? fun g => g.name == j.family && g.shape == shape
   -- An equation is named after its type, so it is found again when a hole is
   -- filled at a type that only this part uses.
   let own := if isEq k then ((l.placing.names.fams[(k.drop 1).toString]?).map ("=" ++ ·)).getD k else k
-  let mut name := (twin.map Prod.fst).getD own
+  let mut name := (twin.map (·.name)).getD own
   let mut known := twin.isSome
   -- Equations at closed types are numbered separately in each part.
-  while !known && (out.env.families.lookup name).isSome do
-    if (out.env.families.lookup name).any (·.2 == shape) then known := true
+  while !known && (fams.find name).isSome do
+    if (fams.find name).any (·.shape == shape) then known := true
     else if isEq k then name := name ++ "'"
     else throw s!"{k} has two different meanings"
   let l ← if known then

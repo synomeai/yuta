@@ -459,4 +459,9 @@ for old, new, reason in (("leaf(k, parse(m, q, r))", "leaf(k, parse(m, q, ts))",
                          ("Never => Bad(ts)", "Never => Good(Done, ts)", "use inject")):
     mutant(parser[3], old, new, reason, before=parser[:3], after=parser[4:])
 
+# A type whose indices use what its Spec leaves open.
+REACH = HERE / "Reach.yuta"
+accepts([REACH], says="checked")
+mutant(REACH, "fn one: Reach(step(start))", "fn one: Reach(start)", "type mismatch")
+
 print("one language: passed")
