@@ -23,6 +23,9 @@ ACCEPTED = [
     ('the same with an argument that changes',
      'Library B { data N { Z; S(N); } data C { C(N, N); } data A { No; Yes; } fn up(m: N): N { match m { Z => S(Z); S(k) => k; } } fn from(t: N, m: N): C { match t { Z => C(m, Z); S(r) => match from(r, up(m)) { C(a, b) => C(Z, S(b)); }; } } fn goes(m: N, x: N, y: N): A { match x { Z => Yes; S(k) => match m { Z => Yes; S(j) => goes(j, k, y); }; } } fn fits(m: N, a: C): A { match a { C(x, y) => goes(m, x, y); } } law g(t: N, m: N, h: fits(up(m), from(t, up(m))) == Yes): fits(up(m), from(t, up(m))) == Yes { match from(t, up(m)) { C(a, b) => h; } } }',
      [], None),
+    ('a part beside its result, of any type',
+     'fn rec[A](n: N, z: A, s: (N, A) -> A): A { match n { Z => z; S(k) => s(k, rec[A](k, z, s)); } } fn sum(n: N): N { rec[N](n, Z, fn(k, h) { add(k, h) }) }',
+     ['sum', 'S(S(S(Z)))'], 'S(S(S(Z)))'),
     ('absurd fn',
      'fn f(a: N, e: Z == S(a)): N { absurd(e) }',
      [], None),
@@ -399,6 +402,9 @@ REFUSED = [
     ('index of one case, twice',
      'type R { R(N); } type P(a: N, b: N) { PZ(index b: N, R): P(Z, b); PS(index a: N, index b: N, R, P(a, b)): P(S(a), S(b)); } fn z(index n: N, h: P(n, Z), c: R): (R, R, R) { match h { PZ(x, r) => (r, c, c); } }',
      'z does not use every value as declared'),
+    ('a part used once, beside its result',
+     'type R { E; C(N, R); } type W { P(R, R); } fn twice(r: R): W { match r { E => P(E, E); C(n, t) => match twice(t) { P(a, b) => P(t, C(n, a)); }; } }',
+     'twice does not use every value as declared'),
 ]
 
 

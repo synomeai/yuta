@@ -20,7 +20,7 @@
 | reuse | 0 回以上 | 0 回以上 |
 | ghostReuse | 0 回以上 | なし |
 
-[Check.lean](../research/UK2/Check.lean) の branchScope は各枝の局所文脈、元の欄の参照、枝に渡す参照、再帰する欄のモードをまとめて生成する。Bridge.lean(`research/UK2/Bridge.lean`) もこの結果を使う。元の子を index として保持し、帰納仮説は子のモードを継承する。後続の型や結果添字への代入には元の子を使う。
+[Check.lean](../research/UK2/Check.lean) の branchScope は各枝の局所文脈、元の欄の参照、枝に渡す参照、再帰する欄のモードをまとめて生成する。Bridge.lean(`research/UK2/Bridge.lean`) もこの結果を使う。元の子は、何度でも使えるものならそのまま、そうでなければ index として保持し([UK-H28](kept-parts.md))、帰納仮説は子のモードを継承する。後続の型や結果添字への代入には元の子を使う。
 
 ## 一律に再帰回数を数えると何が壊れるか
 
@@ -28,7 +28,7 @@
 
 | 証明・試験 | 確認したこと |
 |---|---|
-| descentDemand | 元の子を index にしたとき、追加の消費はなく、結果の使用条件を引き継ぐ |
+| keepDemand | 再帰した子を残しても追加の消費はなく、結果は子の使用条件を引き継ぐ。UK-H28 で、常に index にする規則の `descentDemand` から置き換えた |
 | erasedNoRuntime、noRuntimeFrom | 実行に残らない束縛だけの任意長の引数列では、検査成功時の実行時需要が全変数でゼロになる |
 | linearDescent | 線形な再帰だけなら、二つの成分とも従来の再帰数に一致する |
 | [Mixed.lean](../research/UK2/Mixed.lean) | 同一変数の需要を 5 モード × 3 経路で比較。依存する 5 欄の混在、線形・消去・添字の再帰、誤った共有・捕捉・消去値の利用を検査 |
