@@ -1,6 +1,6 @@
 # yuta の書き方(一つの言葉)
 
-2026-12-25、[UK-H10](hypotheses.md) の成果。Spec、Impl、Proof、Library を同じ書き方で書く。処理系は `Surface/`、コマンドは `yuta`。以前の書き方の処理系は `yuta-old` として残してある([例の行き先](one-examples.md))。
+2026-12-25、[UK-H10](hypotheses.md) の成果。Spec、Impl、Proof、Library を同じ書き方で書く。処理系は `Surface/`、コマンドは `yuta`。以前の書き方の例は[書き直した](one-examples.md)。穴を自動で埋めること、仕様の比較、動いている状態の交換は[別の文書](one-search.md)にある。
 
 ## 例
 
@@ -41,6 +41,9 @@ Proof ByChain : Queue for Chain {
 ```sh
 yuta Spec.yuta Client.yuta                       # 穴を残したまま検査
 yuta Spec.yuta Chain.yuta Client.yuta --run two A B   # 部品とつないで実行
+yuta Spec.yuta --fill                            # 実装と証明を探す
+yuta --compare A.yuta -- B.yuta                  # 2つの仕様を比べる
+yuta --exchange OLD.yuta -- NEW.yuta             # 動いたまま交換する条件を出す
 ```
 
 ## 書きかけのプログラム
@@ -175,7 +178,7 @@ Draft.yuta:4:75: ?rest
 - 照合そのものの正しさは証明していない。
 - 実行機械が結果を示せば核の計算と一致することは証明した([評価の実装](evaluators.md))。検査に通った呼び出しで必ず結果を返すことは、まだ証明していない。
 - 大きい証明の速い検査。コード生成の証明は約2分半かかる。
-- 穴を埋める候補を自動で探すこと。穴ごとに分かるのは、使えるものと求める型まで。
+- 穴を埋める候補の探索は、見つからないことが多い([限界](one-search.md#限界))。
 - 資源を返す再帰を、`data` の上でそのまま書くこと。核の「再帰の結果は部品と同じ使い方になる」という規則による。`fn mk(n: N, u: U): R` のように、使わない引数を呼ぶたびに渡せば書ける。
 - 添字付きの型の `match` で、添字が式のときに、その場合に分かる等式を自動では使わない。
 - 残っている制限と、その理由は[制限の一覧](one-limits.md)にある。
@@ -187,6 +190,7 @@ Draft.yuta:4:75: ?rest
 lake build yuta SurfaceTests
 python3 Tests/one.py
 python3 Tests/one_limits.py
+python3 Tests/search.py
 python3 Tests/long.py
 python3 Tests/codegen.py
 lake env lean --run Tests/OneCodegen.lean

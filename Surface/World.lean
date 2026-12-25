@@ -95,6 +95,8 @@ structure Hole where
   mine : List String := []
   /-- For each single-use variable of `ctx`, who may use it. -/
   budget : List (Nat × String) := []
+  /-- Variables that name a call which waits, each with that call. -/
+  calls : List (Expr × Expr) := []
   deriving Inhabited
 
 structure World where
@@ -381,9 +383,17 @@ def Scope.still (s : Scope) : Scope := {s with live := false, inside := ""}
 terms must stay as they compute. -/
 def Scope.proving (s : Scope) : Bool := s.law && s.inside != ""
 
+/-- The names of `ctx` as its author knows them. A binder that a step of the
+elaborator entered has no name of its own, but the source may have given one
+to its value. -/
+def Scope.titles (s : Scope) : List String := s.names.zipIdx.map fun (y,i) =>
+  match s.vars.find? fun (x,t) => t == .var i && s.vars.lookup x == some t with
+  | some (x,_) => x
+  | none => y
+
 def pretty (s : Scope) (t : Expr) : M String := do
   let w ← get
-  return w.print s.names (((compute (s.spell t)).toOption).getD t)
+  return w.print s.titles (((compute (s.spell t)).toOption).getD t)
 
 /-- Whether a term is still unknown because of a hole in a body. -/
 partial def unsettled (w : World) : Expr → Bool

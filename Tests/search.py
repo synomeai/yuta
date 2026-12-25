@@ -1,0 +1,260 @@
+"""Filling, comparing and exchanging, against answers found by listing every case.
+
+Small random Specs and machines are decided here by brute force. The command may
+say that it does not know. It may not accept or claim anything that is false."""
+import itertools
+import pathlib
+import random
+import subprocess
+import sys
+import tempfile
+from collections import Counter
+from concurrent.futures import ThreadPoolExecutor
+
+ROOT = pathlib.Path(__file__).resolve().parent.parent
+HERE = ROOT / "Examples/One"
+BIN = ROOT / ".lake/build/bin/yuta"
+BITS = "LH"
+
+
+def yuta(*args, texts=()):
+    """Run the command; `$n` stands for a file with the n-th text."""
+    with tempfile.TemporaryDirectory() as d:
+        for i, t in enumerate(texts):
+            (pathlib.Path(d) / f"{i}.yuta").write_text(t)
+        args = [f"{d}/{a[1:]}.yuta" if str(a).startswith("$") else str(a) for a in args]
+        p = subprocess.run([BIN, *args], capture_output=True, text=True, timeout=120)
+    return p.returncode, (p.stdout + p.stderr).strip()
+
+
+# Specs of two functions on bits. A model is a pair of tables.
+MODELS = [(dict(zip(BITS, f)), dict(zip(BITS, g)))
+          for f in itertools.product(BITS, repeat=2) for g in itertools.product(BITS, repeat=2)]
+SIDES = ["L", "H", "x", "f(x)", "g(x)", "f(g(x))", "g(f(x))", "f(L)", "g(L)", "f(H)", "g(H)", "f(f(x))", "flip(x)", "flip(f(x))"]
+
+
+def value(side, f, g, x):
+    names = {"f": f.get, "g": g.get, "flip": dict(L="H", H="L").get, "L": "L", "H": "H", "x": x}
+    return eval(side, {"__builtins__": {}}, names)
+
+
+def random_laws(rng):
+    return [tuple(rng.sample(SIDES, 2)) for _ in range(rng.randint(1, 3))]
+
+
+def spec(laws):
+    lines = "".join(f"  law l{i}(x: Bit): {a} == {b};\n" for i, (a, b) in enumerate(laws))
+    return ("Spec S {\n  data Bit { L; H; }\n  fn f(x: Bit): Bit;\n  fn g(x: Bit): Bit;\n"
+            "  fn flip(x: Bit): Bit { match x { L => H; H => L; } }\n" + lines + "}\n")
+
+
+def allowed(laws):
+    return {i for i, (f, g) in enumerate(MODELS)
+            if all(value(a, f, g, x) == value(b, f, g, x) for a, b in laws for x in BITS)}
+
+
+def compare_case(seed):
+    rng = random.Random(seed)
+    while True:
+        a, b = random_laws(rng), random_laws(rng)
+        if rng.random() < .5:
+            b = a[:-1] + b[:1]
+        # Laws that contradict each other imply everything; a few of those are enough.
+        if allowed(a) and allowed(b) or rng.random() < .1:
+            break
+    code, out = yuta("--compare", "$0", "--", "$1", texts=[spec(a), spec(b)])
+    says = out.split("\n")[0].split(":")[0]
+    x, y = allowed(a), allowed(b)
+    truth = "equivalent" if x == y else "stronger" if x < y else "weaker" if x > y else "incomparable"
+    assert says in (truth, "undecided"), (seed, a, b, truth, out)
+    assert (code == 0) == (says != "undecided"), (seed, out)
+    return "compare " + ("undecided" if says == "undecided" else truth)
+
+
+def fill_case(seed):
+    laws = random_laws(random.Random(seed))
+    code, out = yuta("$0", "--fill", texts=[spec(laws)])
+    if code == 0:
+        assert allowed(laws), (seed, laws, out)
+        assert yuta("$0", "$1", texts=[spec(laws), out]) == (0, "checked"), (seed, laws, out)
+        return "fill found"
+    assert code == 1 and out.startswith("nothing found"), (seed, laws, out)
+    return "fill missed" if allowed(laws) else "fill impossible"
+
+
+# Machines with a hidden state, one input bit and one output bit.
+MACHINE = """Spec M {
+  data Bit { L; H; }
+  data State;
+  fn begin: State;
+  fn step(s: State, x: Bit): State;
+  fn out(s: State): Bit;
+}
+"""
+
+
+def machine(name, m, apart):
+    """`apart` puts the outputs into a Library, so versions can differ there alone."""
+    begin, step, out = m
+    rows = " ".join(f"(S{s}, {x}) => S{t};" for (s, x), t in step.items())
+    if apart:
+        shows = " ".join(f"N{s} => {b};" for s, b in out.items())
+        names = " ".join(f"S{s} => N{s};" for s in out)
+        return (f"Library Shows {{\n  use M;\n  data Name {{ {' '.join(f'N{s};' for s in out)} }}\n"
+                f"  fn show(n: Name): Bit {{ match n {{ {shows} }} }}\n}}\n"
+                f"Impl {name} : M {{\n  use Shows;\n  data State {{ {' '.join(f'S{s};' for s in out)} }}\n  fn begin {{ S{begin} }}\n"
+                f"  fn step(s, x) {{ match (s, x) {{ {rows} }} }}\n"
+                f"  fn out(s) {{ show(match s {{ {names} }}) }}\n}}\n")
+    return (f"Impl {name} : M {{\n  data State {{ {' '.join(f'S{s};' for s in out)} }}\n  fn begin {{ S{begin} }}\n"
+            f"  fn step(s, x) {{ match (s, x) {{ {rows} }} }}\n"
+            f"  fn out(s) {{ match s {{ {' '.join(f'S{s} => {b};' for s, b in out.items())} }} }}\n}}\n")
+
+
+def random_machine(rng):
+    n = rng.randint(1, 3)
+    return (rng.randrange(n), {(s, x): rng.randrange(n) for s in range(n) for x in BITS},
+            {s: rng.choice(BITS) for s in range(n)})
+
+
+def split_states(rng, m):
+    """The same machine with a state doubled, so that an exchange exists."""
+    begin, step, out = m
+    n = len(out)
+    old = rng.randrange(n)
+    alias = lambda s: rng.choice([s, n]) if s == old else s
+    step2 = {(s, x): alias(t) for (s, x), t in step.items()} | {(n, x): alias(step[old, x]) for x in BITS}
+    return alias(begin), step2, out | {n: out[old]}
+
+
+def exchange_case(seed):
+    rng = random.Random(seed)
+    one = random_machine(rng)
+    kind = rng.random()
+    if kind < .2:
+        two = one[0], one[1], {s: rng.choice(BITS) for s in one[2]}
+    else:
+        two = split_states(rng, one) if kind < .8 else random_machine(rng)
+    apart, other = rng.random() < .5, rng.choice("AB")
+    move = {s: s if s in two[2] and rng.random() < .8 else rng.choice(list(two[2])) for s in one[2]}
+    related = {(one[0], two[0]), *move.items()}
+    while True:
+        more = {(one[1][a, x], two[1][b, x]) for a, b in related for x in BITS} | related
+        if more == related:
+            break
+        related = more
+    # Sometimes a relation that is too small or too large.
+    if rng.random() < .3:
+        related ^= {(rng.choice(list(one[2])), rng.choice(list(two[2])))}
+    valid = ((one[0], two[0]) in related and all(p in related for p in move.items())
+             and all((one[1][a, x], two[1][b, x]) in related for a, b in related for x in BITS)
+             and all(one[2][a] == two[2][b] for a, b in related))
+    ctors = " ".join(f"P{a}{b}: SameState(S{a}, S{b});" for a, b in sorted(related))
+    moved = (f"Impl Move : Exchange {{\n  use A; use {other}';\n  data SameState(a: State, b: State') {{ {ctors} }}\n"
+             f"  fn moveState(s) {{ match s {{ {' '.join(f'S{a} => S{b};' for a, b in move.items())} }} }}\n}}\n")
+    code, out = yuta("--exchange", "$0", "$1", "--", "$0", "$2", "--", "$3",
+                     texts=[MACHINE, machine("A", one, apart), machine(other, two, apart), moved])
+    assert code == 0 or not out.endswith("exchangeable"), (seed, out)
+    if code == 0:
+        assert valid, (seed, one, two, move, related, out)
+        return "exchange accepted"
+    assert "unfinished" in out, (seed, out)
+    return "exchange missed" if valid else "exchange refused"
+
+
+def refused(reason, *args, texts):
+    code, out = yuta(*args, texts=texts)
+    assert code == 1 and reason in out, (reason, args, texts[-1], out)
+
+
+def swap(text, *pairs):
+    for old, new in pairs:
+        assert old in text, old
+        text = text.replace(old, new, 1)
+    return text
+
+
+def queue_cases():
+    """A live queue moves from a chain to a tagged queue."""
+    one, two = [HERE / f"Queue/{n}.yuta" for n in ("Spec", "Chain")], [HERE / f"Queue/{n}.yuta" for n in ("Spec", "Tagged")]
+    way = ["--exchange", *one, "--", *two]
+    move = (HERE / "Queue/Move.yuta").read_text()
+    assert yuta(*way, "--", "$0", texts=[move]) == (0, "exchangeable")
+    assert yuta(*way, "--", "$0", "--run", "live", "A", "B", "C", texts=[move]) == (0, "Held(Held(Held(End, A), B), C)")
+    code, out = yuta(*way)
+    assert code == 1 and "law close_same(once s: State, once s_new: State', s_same: SameState(s, s_new)): close(s) == close'(s_new);" in out, out
+    for reason, *pairs in [
+        # A move that loses a page, turns two around, or starts afresh.
+        ("the two sides differ", ("Front(o, l) => Busy(o, l);", "Front(o, l) => Busy(o, End);")),
+        ("the two sides differ", ("Front(o, l) => Front(o, Held(l, x));", "Front(o, l) => Front(x, Held(l, o));")),
+        ("", ("match s { Chain(r) => load(front(r)); }", "Idle")),
+        # A relation that says too little, or that nothing satisfies.
+        ("expected close(a) == close'(b)", ("close(a) == close'(b)): SameState(a, b)", "End == End): SameState(a, b)"),
+         ("Seen(Chain(r), load(front(r)), same(r))", "Seen(Chain(r), load(front(r)), refl)"),
+         ("{ rewrite puts(s, x); rewrite puts'(t, x); rewrite close_same(s, t, h); refl }", "refl")),
+        ("Seen", ("Seen(index a: State, index b: State', close(a) == close'(b)): SameState(a, b);", "")),
+        # Laws that stand on each other or on themselves.
+        ("calls itself", ("match h { Seen(a, b, e) => e; }", "close_same(s, t, h)")),
+        # Nothing else than the exchange may open both versions.
+        ("not public", ("use Chain; use Tagged';", "use Tagged';")),
+    ]:
+        refused(reason, *way, "--", "$0", texts=[swap(move, *pairs)])
+    # A version that does not keep its own Spec is refused before any exchange.
+    lossy = swap((HERE / "Queue/Tagged.yuta").read_text(), ("Busy(o, Held(later, x))", "Busy(o, later)"))
+    refused("the two sides differ", "--exchange", *one, "--", one[0], "$1", "--", "$0", texts=[move, lossy])
+
+
+def spec_cases():
+    """Specs over a hidden type, and proofs that the author gives."""
+    text = (HERE / "Sort/Spec.yuta").read_text()
+    first = swap(text, ("left(Quad(a, b, c, d)) == Quad(min(a, b), max(a, b), c, d)", "first(left(Quad(a, b, c, d))) == min(a, b)"),
+                 ("  law lefts", "  fn first(r: Row): Bit { match r { Quad(a, b, c, d) => a; } }\n  law lefts"))
+    proof = "Proof P : Cells' { law lefts'(a, b, c, d) { %s } }"
+    code, out = yuta("--compare", "$0", "--", "$1", "--", "$2", texts=[text, first, proof % "rewrite lefts(a, b, c, d); refl"])
+    assert "the second from the first: proved" in out, out
+    refused("calls itself", "--compare", "$0", "--", "$1", "--", "$2", texts=[text, first, proof % "lefts'(a, b, c, d)"])
+    refused("the two sides differ", "--compare", "$0", "--", "$1", "--", "$2", texts=[text, first, proof % "refl"])
+    # The same words over a helper that means something else are another law.
+    turned = swap(text, ("(High, High) => High; _ => Low;", "(Low, Low) => Low; _ => High;"))
+    code, out = yuta("--compare", "$0", "--", "$1", texts=[text, turned])
+    assert code == 0 and out.startswith("incomparable"), out
+    # A hidden type: the given Impl decides that a law does not follow.
+    queue, chain = (HERE / "Queue/Spec.yuta").read_text(), HERE / "Queue/Chain.yuta"
+    other = swap(queue, ("== Held(close(s), x)", "== Held(End, x)"))
+    code, out = yuta("--compare", "$0", chain, "--", "$1", texts=[queue, other])
+    assert "the second from the first: puts is false at s = Chain(Held(End, A)), x = A" in out, out
+
+
+def proof_cases():
+    """Proofs by induction that the search has to find, and a false law."""
+    text = (HERE / "Laws.yuta").read_text()
+    for name in ("append_assoc", "reverse_append", "reverse_twice", "flips_count", "le_refl"):
+        at = text.index(f"  law {name}")
+        body = text.index(" {\n", at)
+        end = text.index("\n  }", body) + 4
+        code, out = yuta("$0", "--fill", texts=[text[:body] + " { ?it }" + text[end:]])
+        assert code == 0 and yuta("$0", texts=[out]) == (0, "checked"), (name, out)
+    bad = "Library T { data Bit { L; H; } data Bits { E; C(Bit, Bits); } law %s }"
+    for law in ("all(a: Bit): a == L { ?it }", "eq(a: Bits, b: Bits): a == b { ?it }",
+                "a1(x: Bit): x == L { a2(x) } law a2(x: Bit): x == L { ?it }"):
+        code, out = yuta("$0", "--fill", texts=[bad % law])
+        assert code == 1, (law, out)
+
+
+def main():
+    queue_cases()
+    spec_cases()
+    proof_cases()
+    count = int(sys.argv[1]) if len(sys.argv) > 1 else 60
+    jobs = [(f, seed) for f in (compare_case, fill_case, exchange_case) for seed in range(count)]
+    with ThreadPoolExecutor(4) as pool:
+        seen = Counter(pool.map(lambda job: job[0](job[1]), jobs))
+    for k, v in sorted(seen.items()):
+        print(f"{k}: {v}")
+    # The answers must not all be of the cautious kind.
+    for k in () if count < 60 else ("compare equivalent", "compare stronger", "compare weaker", "compare incomparable",
+              "fill found", "fill impossible", "exchange accepted", "exchange refused"):
+        assert seen[k], k
+
+
+if __name__ == "__main__":
+    main()

@@ -1,41 +1,131 @@
-import Surface.Reread
+import Surface.Compare
 open Surface
 
-private def usage := "usage: yuta FILE.yuta ... [--run FUNCTION (INPUT ... | -)]"
+private def usage := "usage: yuta FILE.yuta ... [--run FUNCTION (INPUT ... | -)]
+       yuta FILE.yuta ... --fill [N]
+       yuta --compare SPEC.yuta ... -- SPEC.yuta ... [-- PROOF.yuta ...]
+       yuta --exchange OLD.yuta ... -- NEW.yuta ... [-- MOVE.yuta ... [--run FUNCTION (INPUT ... | -)]]"
 
-def main (args : List String) : IO UInt32 := do
-  let files := args.takeWhile (· != "--run")
-  let rest := (args.drop files.length).drop 1
-  if files.isEmpty then IO.eprintln usage; return 2
-  let mut all : List Module := []
-  for path in files do
-    match parse path (← IO.FS.readFile path) with
-    | .ok ms => all := all ++ ms
-    | .error e => IO.eprintln e; return 1
-  let missing := openHoles all
-  let result : Err Built := build all
-  let b ← match result with
-    | .ok r => pure r
-    | .error e => IO.eprintln e; return 1
-  let (w,owed) := (b.world,b.owed)
-  unless owed.isEmpty do
-    IO.println ("unfinished\n" ++ "\n".intercalate (owed.map Hole.show))
-    return 1
-  if let .error e := Reread.everything all b then IO.eprintln e; return 1
-  match rest with
-  | [] =>
-    IO.println (if missing.isEmpty then "checked" else s!"checked, open: {", ".intercalate (missing.map Prod.snd)}")
-    return 0
-  | f::inputs =>
-    let some key := (all.map (·.name ++ "." ++ f)).find? fun k => w.fns.any (·.1 == k)
-      | IO.eprintln s!"unknown function {f}"; return 1
+private abbrev Run := ExceptT String IO
+
+private def readAll (files : List String) : Run (List Module) := do
+  return (← files.mapM fun (p : String) => do MonadExcept.ofExcept (parse p (← IO.FS.readFile p))).flatten
+
+private def printed (ms : List Module) : String := "\n".intercalate (ms.map Module.text)
+
+private def unfinished (owed : List Hole) : String := "unfinished\n" ++ "\n".intercalate (owed.map Hole.show)
+
+/-- Run a function of a checked program. -/
+private def runs (all : List Module) (b : Built) : List String → Run Unit
+  | [] => return
+  | f::inputs => do
+    let some key := (all.map (·.name ++ "." ++ f)).find? fun k => b.world.fns.any (·.1 == k)
+      | throw s!"unknown function {f}"
     -- `-` reads one call from each line, with a tab between its inputs.
     let mut calls := [inputs]
     if inputs == ["-"] then
       let text ← (← IO.getStdin).readToEnd
       calls := (text.splitOn "\n").filter (· != "") |>.map (·.splitOn "\t")
-    for c in calls do
-      match run w key c with
-      | .ok s => IO.println s
-      | .error e => IO.eprintln e; return 1
-    return 0
+    for c in calls do IO.println (← MonadExcept.ofExcept (run b.world key c))
+
+private def check (files rest : List String) : Run UInt32 := do
+  let all ← readAll files
+  let b ← MonadExcept.ofExcept (build all)
+  unless b.owed.isEmpty do
+    IO.println (unfinished b.owed)
+    return 1
+  MonadExcept.ofExcept (Reread.everything all b)
+  if rest.isEmpty then
+    let missing := openHoles all
+    IO.println (if missing.isEmpty then "checked" else s!"checked, open: {", ".intercalate (missing.map Prod.snd)}")
+  runs all b rest
+  return 0
+
+/-- Fill holes, and Specs that nobody filled. Prints the modules that are new
+or changed; nothing is written to a file. -/
+private def fill (files : List String) (most : Nat) : Run UInt32 := do
+  let all ← readAll files
+  discard <| MonadExcept.ofExcept (build all)
+  let more ← MonadExcept.ofExcept (outline all)
+  let (found,out) ← MonadExcept.ofExcept (fillHoles (all ++ more) most)
+  if found.isEmpty then
+    IO.println (if out then "nothing found within the budget" else "nothing found")
+    return 1
+  let old := all.map Module.text
+  IO.println ("\n---\n\n".intercalate (found.map fun f => printed (f.program.filter fun m => !old.contains m.text)))
+  return 0
+
+private def compare (a b proofs : List String) : Run UInt32 := do
+  let (a,b,proofs) := (← readAll a,← readAll b,← readAll proofs)
+  -- What is given proves the second Spec over the holes of the first. For the
+  -- other direction, compare the other way round.
+  let there ← MonadExcept.ofExcept (follows a b proofs {left := 800})
+  let back ← MonadExcept.ofExcept (follows b a [] {left := 800})
+  IO.println (match there,back with
+    | .follows _,.follows _ => "equivalent"
+    | .follows _,.fails .. => "stronger: the first Spec gives more"
+    | .fails ..,.follows _ => "weaker: the first Spec gives less"
+    | .fails ..,.fails .. => "incomparable"
+    | _,_ => "undecided")
+  for (title,v) in [("the second from the first",there),("the first from the second",back)] do
+    match v with
+    | .follows [] => IO.println s!"{title}: the laws are the same"
+    | .follows p => IO.println s!"{title}: proved\n{printed p}"
+    | .fails l x m => IO.println s!"{title}: {l} is false at {x} for\n{printed m}"
+    | .unsettled ms => IO.println s!"{title}: still to be proved\n{printed ms}"
+  return match there,back with
+    | .unsettled _,_ | _,.unsettled _ => 1
+    | _,_ => 0
+
+private def exchange (old new move rest : List String) : Run UInt32 := do
+  let (old,new,move) := (← readAll old,← readAll new,← readAll move)
+  for v in [old,new] do discard <| MonadExcept.ofExcept (accept v)
+  let v ← MonadExcept.ofExcept (sideBySide old new false)
+  let spec ← MonadExcept.ofExcept v.exchange
+  if move.isEmpty then
+    IO.println (printed [spec])
+    return 1
+  let mut all := v.all ++ [spec] ++ move
+  let mut b ← MonadExcept.ofExcept (allAtOnce all)
+  unless b.owed.isEmpty do
+    -- The proof may be left to the search.
+    let more ← MonadExcept.ofExcept (outline all (·.name == spec.name))
+    let whole := fun all => do
+      let b ← allAtOnce all
+      if let h::_ := b.owed then throw s!"unfinished\n{h.show}"
+      Reread.everything all b
+      return b
+    let (found,_) ← MonadExcept.ofExcept (fillHoles (all ++ more) 1 {look := allAtOnce, left := 1000} whole)
+    let some f := found.head?
+      | IO.println (unfinished b.owed); return 1
+    let old := all.map Module.text
+    if rest.isEmpty then IO.println (printed (f.program.filter fun m => !old.contains m.text))
+    all := f.program
+    b := f.built
+  MonadExcept.ofExcept (Reread.everything all b)
+  if rest.isEmpty then IO.println "exchangeable"
+  runs all b rest
+  return 0
+
+def main (args : List String) : IO UInt32 := do
+  let files := args.takeWhile (· != "--run")
+  let rest := (args.drop files.length).drop 1
+  let groups := (files.drop 1).splitOn "--"
+  let go : Option (Run UInt32) := match files,groups with
+    | "--compare"::_,[a,b] => if rest.isEmpty then some (compare a b []) else none
+    | "--compare"::_,[a,b,c] => if rest.isEmpty then some (compare a b c) else none
+    | "--exchange"::_,[a,b] => if rest.isEmpty then some (exchange a b [] []) else none
+    | "--exchange"::_,[a,b,c] => some (exchange a b c rest)
+    | _,_ =>
+      match files.splitOn "--fill" with
+      | [[],_] | [[]] => none
+      | [fs,n] => if !rest.isEmpty then none else match n with
+        | [] => some (fill fs 1)
+        | [n] => n.toNat?.map (fill fs)
+        | _ => none
+      | [fs] => some (check fs rest)
+      | _ => none
+  let some go := go | IO.eprintln usage; return 2
+  match ← go.run with
+  | .ok code => return code
+  | .error e => IO.eprintln e; return 1

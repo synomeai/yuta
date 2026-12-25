@@ -423,7 +423,7 @@ roots = ["Tests.ToolchainFrame", "Tests.ToolchainReach"]
 # The command `yuta`: one language for Spec, Impl and Proof (UK-H10).
 [[lean_lib]]
 name = "Surface"
-roots = ["Surface.Syntax", "Surface.Parse", "Surface.World", "Surface.Types", "Surface.Terms", "Surface.Check", "Surface.Machine", "Surface.Link", "Surface.Reread"]
+roots = ["Surface.Syntax", "Surface.Parse", "Surface.Print", "Surface.World", "Surface.Types", "Surface.Terms", "Surface.Check", "Surface.Machine", "Surface.Link", "Surface.Reread", "Surface.Versions", "Surface.Sample", "Surface.Search", "Surface.Compare"]
 
 [[lean_exe]]
 name = "yuta"

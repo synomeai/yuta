@@ -697,8 +697,9 @@ def leave (s : Scope) (p : Pos) (x : String) (goal : Expr) (kind : Missing) : M 
   let label := (if x != "" then x else s!"{p.line}_{p.col}") ++ (if copies == 0 then "" else s!"#{copies+1}")
   let budget := s.ctx.zipIdx.filterMap fun (b,i) => if b.mode == lin then some (i,"") else none
   let h : Hole := {
-    key := s!"{owner}.?{label}", pos := p, kind, names := s.names, ctx := s.ctx, goal
-    asks := ← pretty s goal, known := ← inScope s, mine := s.vars.map (·.1), budget := if s.live then budget else []}
+    key := s!"{owner}.?{label}", pos := p, kind, names := s.titles, ctx := s.ctx, goal
+    asks := ← pretty s goal, known := ← inScope s, mine := s.vars.map (·.1), budget := if s.live then budget else []
+    calls := s.waiting.filterMap fun w => if w.unknown then some (w.name,w.call) else none}
   let env ← w.env.extend ⟨h.key,⟨reuse,h.type []⟩,.external⟩
   modify fun w => {w with env, holes := w.holes ++ [h]}
   return apps (.global h.key) vars
