@@ -350,16 +350,38 @@ private partial def literal (e : Encoding) : Node → E Lean.Expr
 
 -- Relate each actual input to the definition used in the theorem. Never
 -- substitute the result of a second evaluator when validation fails.
-private def invoke (p : Plan) (env : Lean.Environment) (op : UK4.Program p.project)
-    (input : String) : E String := do
-  let actual ← op.invoke input
+def agrees (p : Plan) (env : Lean.Environment) (op : UK4.Program p.project)
+    (input actual : String) : E Bool := do
   let parse := fun x => (ws *> nodeP <* eof).run x
   let x ← literal p.encoding (← parse input)
   let v ← literal p.encoding (← parse actual)
   let applied := Lean.mkApp (Lean.mkConst (.mkSimple (idn op.op.name))) x
-  unless (Lean.Kernel.check env {} applied).isOk && (Lean.Kernel.check env {} v).isOk &&
-      Lean.Kernel.isDefEqGuarded env {} applied v do throw "model and executable disagree"
+  return (Lean.Kernel.check env {} applied).isOk && (Lean.Kernel.check env {} v).isOk &&
+      Lean.Kernel.isDefEqGuarded env {} applied v
+
+def invoke (p : Plan) (env : Lean.Environment) (op : UK4.Program p.project)
+    (input : String) : E String := do
+  let actual ← op.invoke input
+  unless ← agrees p env op input actual do throw "model and executable disagree"
   return actual
+
+theorem invoke_success {p : Plan} {env : Lean.Environment} {op : UK4.Program p.project}
+    {input result : String} (ok : invoke p env op input = .ok result) :
+    agrees p env op input result = .ok true ∧
+    ∃ (x : UK2.Expr) (v : UK25.View), op.input input = .ok x ∧
+      op.execute x 2048 = .ok v ∧
+      UK25.observe p.project.env op.target (op.source x) 512 = .ok v ∧
+      UK4.render 256 op.op.output v = .ok result := by
+  unfold invoke at ok
+  cases h : op.invoke input with
+  | error e => simp [h,Bind.bind,Except.bind] at ok
+  | ok actual =>
+    cases ha : agrees p env op input actual with
+    | error e => simp [h,ha,Bind.bind,Except.bind] at ok
+    | ok b =>
+      cases b <;> simp [h,ha,Bind.bind,Except.bind,pure,Except.pure,throw] at ok
+      subst result
+      exact ⟨ha,op.invoke_success h⟩
 
 unsafe def verify (spec src proof : String) (args : List String)
     (previous : Option (String × String) := none) : IO UInt32 := do

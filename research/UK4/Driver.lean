@@ -87,5 +87,20 @@ def Program.invoke (a : Program p) (text : String) (fuel := 2048) (depth := 512)
   let witness ← a.validate x fuel depth
   render 256 a.op.output witness.value
 
+theorem Program.invoke_success (a : Program p) {input result : String} {fuel depth : Nat}
+    (h : a.invoke input fuel depth = .ok result) :
+    ∃ (x : Expr) (v : View), a.input input = .ok x ∧
+      a.execute x fuel = .ok v ∧ observe p.env a.target (a.source x) depth = .ok v ∧
+      render 256 a.op.output v = .ok result := by
+  simp only [invoke, Bind.bind, Except.bind] at h
+  cases hx : a.input input with
+  | error e => simp [hx] at h
+  | ok x =>
+    simp only [hx] at h
+    cases hv : a.validate x fuel depth with
+    | error e => simp [hv] at h
+    | ok w => exact ⟨x,w.value,rfl,w.machine,w.logical,by simpa [hv] using h⟩
+
+#print axioms Program.invoke_success
 #print axioms Evidence.agreement
 end UK4

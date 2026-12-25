@@ -62,15 +62,9 @@ theorem Replacement.success
   cases hp : UK4.prepare r.selected.project name with
   | error e => simp [hp, Bind.bind, Except.bind] at h
   | ok a =>
-    simp only [hp, Bind.bind, Except.bind, UK4.Program.invoke] at h
-    cases hx : a.input input with
-    | error e => simp [hx] at h
-    | ok x =>
-      simp only [hx] at h
-      cases hv : a.validate x 2048 512 with
-      | error e => simp [hv] at h
-      | ok w =>
-        exact ⟨a,x,w.value,rfl,hx,w.machine,w.logical,by simpa [hv] using h⟩
+    simp only [hp, Bind.bind, Except.bind] at h
+    obtain ⟨x,v,hx,vm,obs,out⟩ := a.invoke_success h
+    exact ⟨a,x,v,rfl,hx,vm,obs,out⟩
 
 private def usage : IO UInt32 := do
   IO.eprintln "usage: yuta exchange (SPEC OLD NEW [--proofs OLD_PROOF NEW_PROOF] | --linked OLD NEW) [--run FUNCTION INPUT]"
