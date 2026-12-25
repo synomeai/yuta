@@ -430,6 +430,14 @@ root = "Tests.WeaveSearch"
 name = "Declarations"
 roots = ["research.Declarations.Judgment", "research.Declarations.Usage", "research.Declarations.Closed", "research.Declarations.Filling", "research.Declarations.Unfolding", "research.Declarations.Lazy", "research.Declarations.Column", "research.Declarations.Evidence", "Tests.DeclarationState", "Tests.DeclarationCases"]
 
+[[lean_lib]]
+name = "Parameters"
+roots = ["research.Parameters.Check", "Tests.ParameterCases"]
+
+[[lean_exe]]
+name = "parameter-search"
+root = "Tests.ParameterSearch"
+
 [[lean_exe]]
 name = "declaration-search"
 root = "Tests.DeclarationSearch"
