@@ -8,7 +8,7 @@ from tempfile import TemporaryDirectory
 ROOT = Path(__file__).resolve().parents[1]
 EX = ROOT / "Examples/B31"
 BIN = ROOT / ".lake/build/bin"
-GEN, VERIFY = BIN / "yuta-gen", BIN / "yuta"
+GEN, VERIFY = BIN / "yuta-gen", BIN / "yuta-old"
 LIB = EX / "Cells"
 STRONG, WEAK = EX / "Order.yuta", EX / "Weak.yuta"
 

@@ -1,0 +1,16 @@
+// Upgrade a file header. What cannot be upgraded comes back unchanged, with the reason.
+Spec Format {
+  data Never { }
+  data Byte { V1; V2; Data; }
+  data List[A] { Nil; Cons(A, List[A]); }
+  data Reason { Missing; Unknown; Truncated; }
+  data Result { Ok(List[Byte]); Err(Reason, List[Byte]); }
+  fn upgrade(xs: List[Byte]): Result;
+  fn recover(r: Result): List[Byte];
+  law missing: upgrade(Nil) == Err(Missing, Nil);
+  law unknown(h: Byte, rest: List[Byte]): (h == V1 -> Never) -> upgrade(Cons(h, rest)) == Err(Unknown, Cons(h, rest));
+  law truncated: upgrade(Cons(V1, Nil)) == Err(Truncated, Cons(V1, Nil));
+  law success(x: Byte, tail: List[Byte]): upgrade(Cons(V1, Cons(x, tail))) == Ok(Cons(V2, Cons(x, tail)));
+  law accepted(ys: List[Byte]): recover(Ok(ys)) == ys;
+  law rejected(reason: Reason, original: List[Byte]): recover(Err(reason, original)) == original;
+}

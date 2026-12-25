@@ -7,7 +7,7 @@ from b63 import cases
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 HERE = ROOT / "Examples/One"
-BIN = ROOT / ".lake/build/bin/yuta1"
+BIN = ROOT / ".lake/build/bin/yuta"
 
 
 def call(files, *run):
@@ -128,6 +128,127 @@ for body, reason in [
         rejects([spec, user], reason)
         rejects([spec, QUEUE / "Chain.yuta", user], reason)
 
+# The smaller programs, each with answers that the previous yuta also gave.
+for name, runs in {
+    "Data/Bits": [("length", "PutOn(PutOff(End))", "Succ(Succ(Zero))")],
+    "Data/List": [("swapFirst", "Cons(On, Cons(Off, Cons(On, Nil)))", "Cons(Off, Cons(On, Cons(On, Nil)))"),
+                  ("mark", "Cons(Off, Nil)", "Cons(On, Cons(Off, Nil))")],
+    "Data/Nat": [("oddNumber", "Succ(Succ(Zero))", "Succ(Succ(Succ(Succ(Succ(Zero)))))"),
+                 ("predecessor", "Zero", "Zero")],
+    "Data/Spine": [("fromList", "Cons(On, Cons(Off, Nil))", "Node(Empty, On, Node(Empty, Off, Empty))")],
+    "Data/Tree": [("rotateRight", "Node(Node(Empty, Off, Empty), On, Empty)", "Node(Empty, Off, Node(Empty, On, Empty))"),
+                  ("mirror", "Node(Node(Empty, Off, Empty), On, Empty)", "Node(Empty, On, Node(Empty, Off, Empty))")],
+    "Switch": [("run", "Read(Toggle(From(WasOff)))", "SawOn(TurnedOn(WasOff))")],
+    "History": [("run", "Get(Put(Put(F0(A, B), C), A))", "End(One1(B), Read(Refused(Refused(Nil, C), A), A))"),
+                ("retry", "Put(F0(A, B), C)", "End(Full1(C, B), Saved(Read(Retried(Nil), A)))")],
+    "Traversal": [("copy", "Fork(Leaf(Red), Leaf(Blue))", "Done(Fork(Leaf(Red), Leaf(Blue)))")],
+    "Lending/Shelf": [("run", "Return(Prev(Lend(Next(Lend(Open, Ann)), Bob)))",
+                       "At(Edge, Free, Then(Edge, Held(Bob)), Back(Lent(Lent(Nil)), Ann))")],
+    "Generic": [], "Handler": [], "Guarded": [],
+}.items():
+    accepts([HERE / f"{name}.yuta"], says="checked")
+    for f, x, out in runs:
+        accepts([HERE / f"{name}.yuta"], f, x, says=out)
+mutant(HERE / "Data/Tree.yuta", "Node(b, y, c)", "Node(c, y, b)", "the two sides differ")
+mutant(HERE / "Traversal.yuta", "Done(Fork(l, r))", "Done(Fork(r, l))", "the two sides differ")
+mutant(HERE / "Lending/Shelf.yuta", "Next(q) => match walk(q)", "Next(q) => match walk(p)", "direct part")
+mutant(HERE / "Guarded.yuta", "Denied => State(t, b);", "Denied => match b { Buffer(l, r) => State(t, Buffer(r, r)); };", "the two sides differ")
+mutant(HERE / "Guarded.yuta", "erase t: Ticket, once b", "t: Ticket, once b", "as declared")
+mutant(HERE / "Handler.yuta", "Refused(u) => once_(u, submit);", "Refused(u) => Done;", "as declared")
+mutant(HERE / "Generic.yuta", "(y, z, x) }", "(y, y, x) }", "the two sides differ")
+
+# A Spec whose laws say what may happen, and three programs that choose differently.
+policy = HERE / "Policy"
+for part in ("High", "Low", "Recent"):
+    accepts([policy / "Spec.yuta", policy / f"{part}.yuta"], says="checked")
+mutant(policy / "High.yuta", "(S0, Take) => (Got1, S2)", "(S0, Take) => (Busy, S0)", "type mismatch", [policy / "Spec.yuta"])
+
+# Two programs for one Spec, and one that is not finished.
+form = HERE / "Format"
+for part in ("Direct", "Rebuild"):
+    files = [form / "Spec.yuta", form / f"{part}.yuta"]
+    accepts(files, "upgrade", "Cons(V1, Cons(Data, Nil))", says="Ok(Cons(V2, Cons(Data, Nil)))")
+    accepts(files, "upgrade", "Cons(V2, Nil)", says="Err(Unknown, Cons(V2, Nil))")
+code, out = call([form / "Spec.yuta", form / "Draft.yuta"])
+assert code == 1 and out.startswith("unfinished") and out.count(": ?rest") == 1, out
+
+# Users that know only the laws of what they use.
+sort = HERE / "Sort"
+accepts([sort / "Spec.yuta", sort / "Order.yuta"])
+accepts([sort / f"{n}.yuta" for n in ("Spec", "Direct", "Order")], "arrange", "Quad(High, Low, High, Low)",
+        says="Quad(Low, Low, High, High)")
+mutant(sort / "Order.yuta", "left(middle(right(left(middle(left(r))))))", "left(middle(right(left(middle(r)))))",
+       "does not occur", [sort / "Spec.yuta"])
+mutant(sort / "Direct.yuta", "Quad(Low, High, c, d); _", "Quad(High, Low, c, d); _", "the two sides differ",
+       [sort / "Spec.yuta"], [sort / "Order.yuta"])
+machine = HERE / "Machine"
+accepts([machine / "Spec.yuta"])
+accepts([machine / "Spec.yuta", machine / "Counter.yuta"], says="checked")
+mutant(machine / "Counter.yuta", "Clear => Cell(Zero)", "Clear => Cell(n)", "the two sides differ", [machine / "Spec.yuta"])
+
+# A list at a hidden type stays one type once the hole is filled.
+LISTS = """Spec S { data List[T] { Nil; Cons(T, List[T]); } data Op; fn one: Op; fn all: List[Op];
+  fn same(x: List[Op]): List[Op]; law ones: all == Cons(one, Nil); law sames(x: List[Op]): same(x) == x; }
+Impl I : S { data Op { A; } fn one { A } fn all { Cons(A, Nil) } fn same(x) { x } }
+Proof P : S for I { law ones { refl } law sames(x) { refl } }
+Library U { use S; fn two: List[Op] { Cons(one, same(all)) }
+  law known: two == Cons(one, Cons(one, Nil)) { rewrite sames(all); rewrite ones; refl } }"""
+with tempfile.TemporaryDirectory() as d:
+    path = pathlib.Path(d) / "Lists.yuta"
+    path.write_text(LISTS)
+    accepts([path], "two", says="Cons(<Op>, Cons(<Op>, Nil))")
+
+# A larger set of members changes one line of the Spec and no proof.
+with tempfile.TemporaryDirectory() as d:
+    path = pathlib.Path(d) / "Spec.yuta"
+    text = (desk / "Spec.yuta").read_text()
+    path.write_text(text.replace("data Member { Ann; Bob; Cy; }", "data Member { Visitor; After(Member); }"))
+    for part in ("Slots", "Slips"):
+        accepts([path, desk / "Promise.yuta", desk / f"{part}.yuta"], says="checked")
+
+# Nothing follows from a value of a hidden type, whichever way it is matched.
+HIDDEN = """Spec Q { type State; data Page; data N { Z; O; } data Never { } fn page: Page; }
+Library U { use Q; data Box { Box(Page); } data L[T] { Nil; Cons(T, L[T]); } %s }"""
+with tempfile.TemporaryDirectory() as d:
+    path = pathlib.Path(d) / "Hidden.yuta"
+    for body, reason in [
+        ("law bad(once s: State): Z == O { match s { } }", "no cases"),
+        ("law bad(p: Page): Z == O { match p { } }", "no cases"),
+        ("law bad(p: Page): Z == O { match p as e { } }", "no cases"),
+        ("law bad(b: Box): Z == O { match b { Box(p) => match p { }; } }", "no cases"),
+        ("law bad[T](x: T): Z == O { match x { } }", "no cases"),
+        ("law bad(p: Page): Z == O { match p { X => ?a; } }", "not public"),
+        ("law bad(p: Page): Z == O { match p { X => bad(p); } }", "not public"),
+        ("law bad(p: Page): Z == O { match p { X(q) => bad(q); } }", "not public"),
+        ("law bad[T](x: T): Z == O { match x { X(y) => bad(y); } }", "not public"),
+        ("law bad(once s: State): Z == O { match s { X(t) => bad(t); } }", "not public"),
+        ("fn no(p: Page): Never { match p { X(q) => no(q); } }", "not public"),
+        ("law a(p: Page): Z == O { match p { X(q) => b(q); } } law b(p: Page): Z == O { match p { X(q) => a(q); } }", "not public"),
+        ("law bad(p: Page): Z == O { absurd(p) }", "absurd needs"),
+        ("law bad(p: Page, h: p == page): Z == O { absurd(h) }", "absurd needs"),
+    ]:
+        path.write_text(HIDDEN % body)
+        rejects([path], reason)
+
+# Type parameters: checked once, at types nobody knows.
+FLIP = """Spec Flip { fn flip[T, U](p: (T, U)): (U, T);
+  law back[T, U](x: T, y: U): flip(flip((x, y))) == (x, y); }
+Impl Open : Flip { fn flip[T, U](p) { let (x, y) = p; (y, x) } }
+Proof Both : Flip for Open { law back[T, U](x, y) { refl } }"""
+with tempfile.TemporaryDirectory() as d:
+    path = pathlib.Path(d) / "Flip.yuta"
+    for old, new, reason in [
+        ("", "", "checked"),
+        ("(y, x) }", "(x, y) }", "type mismatch"),
+        ("(y, x) }", "(y, y) }", "type mismatch"),
+        ("Impl Open", "Library Pair { fn dup[T](x: T): (T, T) { (x, x) } } Impl Open", "checked"),
+        ("Impl Open", "Library Pair { data N { Z; } fn odd[T](x: T): N { x } } Impl Open", "type mismatch"),
+        ("Impl Open", "Library Pair { data N { Z; O; } law odd[T](x: T): Z == O { refl } } Impl Open", "the two sides differ"),
+    ]:
+        path.write_text(FLIP.replace(old, new) if old else FLIP)
+        code, out = call([path])
+        assert reason in out and (code == 0) == (reason == "checked"), (new, out)
+
 # The ring buffer, against the slots of a plain array.
 ring = [HERE / "Ring" / f"{n}.yuta" for n in ("Spec", "Rotation", "Proof")]
 rows = list(cases())
@@ -184,10 +305,26 @@ draft({"?step": "b"}, "the two sides differ", never=["unfinished"])
 draft({"?b": "Suc(a)"}, "⊢ Suc(a) == Suc(a)")
 draft({"?left": "b"}, "a: use it exactly once here")
 draft({"?left": "b", "?right": "b"}, "exactly once", never=["unfinished"])
-draft({"  law suc": "  fn keep[T](x: T): T { ?kept }\n  law suc"}, "use it once to see them")
+draft({"  law suc": "  fn keep[T](x: T): T { ?kept }\n  law suc"}, "?kept", "x: T", "x: use it exactly once here")
 draft({"?b": "?step"}, "written twice")
 draft({**one, **some, **cells}, "checked", code=0)
 draft({**one, **some, **cells, "Suc(a) { refl }": "Suc(a) { ?last }"}, "unfinished", "⊢ Suc(a) == Suc(a)")
+
+# Moving a value along an equation, and naming the equation of a match, inside a function.
+moves = """  data Row(n: Nat) { End: Row(Zero); More(index n: Nat, Row(n)): Row(Suc(n)); }
+  fn same(n: Nat, r: Row(add(n, Zero))): Row(n) { rewrite <- zero(n); r }
+  fn back(n: Nat, r: Row(n)): Row(n) { match add(n, Zero) as e { Zero => r; Suc(k) => %s; } }
+"""
+draft({**one, **some, **cells, "  law some": moves % "same(n, { rewrite zero(n); r })" + "  law some"}, "checked", code=0)
+draft({**one, **some, **cells, "  law some": moves % "k" + "  law some"}, "type mismatch")
+
+# A type without constructors closes any goal, and no other type does.
+empty = """Spec E { data Never { } data Bit { Off; On; }
+  fn flip(x: Bit): Bit { match x { Off => On; On => Off; } }
+  law go(x: Bit): (x == Off -> Never) -> flip(x) == Off { fn(n) { match x { Off => %s; On => refl; } } } }
+"""
+draft({DRAFT: empty % "match n(refl) { }"}, "checked", code=0)
+draft({DRAFT: empty % "match x { }"}, "this match has no cases")
 
 # A function that cannot be compared with its translation is not accepted.
 draft({**one, **some, **cells, "  law suc": "  fn at_zero(f: Nat -> Nat): Nat { f(Zero) }\n"

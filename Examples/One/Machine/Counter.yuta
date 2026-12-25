@@ -1,0 +1,16 @@
+// A machine to put into Machine: a cell that counts, seen as a number.
+Impl Counter : Machine {
+  data Nat { Zero; Suc(Nat); }
+  data Op { Up; Clear; }
+  data State { Cell(Nat); }
+  data Model { Count(Nat); }
+  fn begin { Cell(Zero) }
+  fn step(s, o) { match s { Cell(n) => match o { Up => Cell(Suc(n)); Clear => Cell(Zero); }; } }
+  fn view(s) { match s { Cell(n) => Count(n); } }
+  fn start { Count(Zero) }
+  fn next(m, o) { match m { Count(n) => match o { Up => Count(Suc(n)); Clear => Count(Zero); }; } }
+}
+Proof CounterFollows : Machine for Counter {
+  law begins { refl }
+  law steps(s, o) { match s { Cell(n) => match o { Up => refl; Clear => refl; }; } }
+}

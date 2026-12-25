@@ -62,7 +62,7 @@ def programs():
         assert actual == (folder / (name + '.yuta')).read_bytes()
 
     def execute(name, fn, x):
-        return check_output([root / '.lake/build/bin/yuta', 'run', folder / (name + '.yuta'),
+        return check_output([root / '.lake/build/bin/yuta-old', 'run', folder / (name + '.yuta'),
                              fn, x], text=True, timeout=15).strip()
 
     xs = ['Nil']

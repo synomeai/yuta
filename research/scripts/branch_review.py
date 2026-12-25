@@ -223,7 +223,7 @@ def size():
 def actual_cli():
     root = Path(__file__).resolve().parents[2]
     src = root / 'research/BranchRoute.yuta'
-    cli = root / '.lake/build/bin/yuta'
+    cli = root / '.lake/build/bin/yuta-old'
     with TemporaryDirectory() as tmp:
         project = Path(tmp) / 'run.yutap'
         (Path(tmp) / src.name).write_bytes(src.read_bytes())

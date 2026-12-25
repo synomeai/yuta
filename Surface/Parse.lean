@@ -97,8 +97,9 @@ private def usage : P (Option Mode) := do
 mutual
 partial def expr : P Syn := do
   let a ← sum
+  let e ← peek
+  let a ← if ← eat "==" then pure (.same e.pos a (← sum)) else pure a
   let t ← peek
-  if ← eat "==" then return .same t.pos a (← sum)
   let once := t.text == "-o"
   if once || t.text == "->" then
     discard next

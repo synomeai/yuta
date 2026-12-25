@@ -5,7 +5,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
-BIN = ROOT / ".lake/build/bin/yuta"
+BIN = ROOT / ".lake/build/bin/yuta-old"
 EX = ROOT / "Examples"
 
 

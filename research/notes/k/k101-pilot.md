@@ -52,7 +52,7 @@ c〜e は同じ型の線形入力を変数と対だけで並べる。対の木�
 リポジトリ直下で実行する。Python は CLI の接続試験だけに用いる。
 
 ```sh
-lake build K10Tests yuta k101
+lake build K10Tests yuta-old k101
 python3 Tests/k101_cli.py
 d=Examples/Completion
 tmp=$(mktemp -d)

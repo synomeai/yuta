@@ -1,0 +1,26 @@
+// Copying a tree changes nothing.
+Spec Traversal {
+  data Item { Red; Blue; }
+  data Tree[T] { Leaf(T); Fork(Tree[T], Tree[T]); }
+  data Result { Done(Tree[Item]); }
+  fn copy(t: Tree[Item]): Result;
+  law rebuild(t: Tree[Item]): copy(t) == Done(t);
+}
+Impl Rebuild : Traversal {
+  fn copy(t) {
+    match t {
+      Leaf(x) => Done(Leaf(x));
+      Fork(y0, y1) => match (copy(y0), copy(y1)) {
+        (Done(l), Done(r)) => Done(Fork(l, r));
+      };
+    }
+  }
+}
+Proof Copied : Traversal for Rebuild {
+  law rebuild(t) {
+    match t {
+      Leaf(x) => refl;
+      Fork(l, r) => { rewrite rebuild(l); rewrite rebuild(r); refl };
+    }
+  }
+}

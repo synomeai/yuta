@@ -4,7 +4,7 @@ import os, subprocess, sys, tempfile, statistics
 root=Path(__file__).resolve().parents[2]
 
 def main():
-    if not (root/'.lake/build/bin/yuta').exists():
+    if not (root/'.lake/build/bin/yuta-old').exists():
         sys.exit('Build yuta first')
     with tempfile.TemporaryDirectory() as d:
         env=dict(os.environ,LEAN_PATH=os.pathsep.join([d,str(root/'.lake/build/lib/lean')]))

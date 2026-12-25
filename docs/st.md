@@ -114,6 +114,6 @@ B6.2 では C の書きやすさを共通の項構築で実現し、A の項を�
 再現手順
 
 ```sh
-lake build StateContextReview yuta
+lake build StateContextReview yuta-old
 python3 research/ST/check.py
 ```

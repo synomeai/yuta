@@ -95,7 +95,7 @@ $$
 B4.3 は既存の宣言から実装と証拠の一組を提案し、固定した受入基準に戻す。解を一つ見つけただけなら提案に留める。証拠の自動転用には同じ入力・提供元での再検査か明示的な移行が要る。未知の制約を捨てて forced と表示した場合は設計を戻す。今回の変更は研究と試験のみ。
 
 ```sh
-lake build yuta ExtensionReview
+lake build yuta-old ExtensionReview
 python3 -B Tests/b42_approx.py
 python3 -B Tests/b42_boundary.py
 python3 -B Tests/b42_relations.py

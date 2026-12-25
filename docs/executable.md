@@ -119,7 +119,7 @@ uniform はこの同値を Lean で証明する。同じ情報まで消したす
 ## 再現
 
 ```sh
-lake build yuta DerivedReview IntegratedReview CompositionReview UnifiedReview PlanReview ExecutionReview
+lake build yuta-old DerivedReview IntegratedReview CompositionReview UnifiedReview PlanReview ExecutionReview
 python3 Tests/b50.py
 python3 Tests/data_types.py
 PYTHONDONTWRITEBYTECODE=1 python3 Tests/b45_compare.py

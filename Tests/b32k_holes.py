@@ -4,7 +4,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 
 BIN = Path(".lake/build/bin")
-GEN, VM = BIN / "yuta-gen", BIN / "yuta"
+GEN, VM = BIN / "yuta-gen", BIN / "yuta-old"
 PARCEL = Path("Examples/B32J")
 TARGET = PARCEL / "Goal.yuta"
 PROBE = ["lake", "env", "lean", "--run", "Tests/b32k_run.lean"]

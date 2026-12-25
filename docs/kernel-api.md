@@ -49,7 +49,7 @@ def request : Requirement 0 := ⟨.nil, .univ 1⟩
 
 ~~~sh
 lake build YutaCoreTests YutaCheckTests YutaLinkTests Tests.Open Tests.Language Tests.Rows YutaLang.Thread
-lake build YutaLangTests YutaRunTests YutaAuthorityTests yuta
+lake build YutaLangTests YutaRunTests YutaAuthorityTests yuta-old
 python3 research/KB/run.py
 python3 Tests/b62.py
 ~~~

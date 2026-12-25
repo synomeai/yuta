@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parents[1]
 src = (root / "Examples/B63/Ring.yuta").read_text()
-cli = root / ".lake/build/bin/yuta"
+cli = root / ".lake/build/bin/yuta-old"
 lean = ("lake", "env", "lean", "-DwarningAsError=true")
 study = root / "research/B64C"
 

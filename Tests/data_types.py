@@ -1,4 +1,4 @@
-"""Run after lake build yuta. Compare CLI results against independent models."""
+"""Run after lake build yuta-old. Compare CLI results against independent models."""
 from pathlib import Path
 from subprocess import run
 from tempfile import TemporaryDirectory
@@ -6,7 +6,7 @@ from itertools import product
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / 'Examples/Data'
-YUTA = ROOT / '.lake/build/bin/yuta'
+YUTA = ROOT / '.lake/build/bin/yuta-old'
 
 
 def cli(*args, reject=None):

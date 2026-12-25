@@ -58,7 +58,7 @@ operation(put,Add,Store);
 ## 再現
 
 ~~~sh
-lake build yuta
+lake build yuta-old
 python3 Tests/h3.py
 ~~~
 

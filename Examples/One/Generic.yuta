@@ -1,0 +1,22 @@
+// Functions and laws about every type, resources included.
+Library Generic {
+  fn flip[A](p: (A, A)): (A, A) { let (x, y) = p; (y, x) }
+  fn rotate[A](t: (A, A, A)): (A, A, A) { let (x, y, z) = t; (y, z, x) }
+  fn twice[A](p: (A, A)): (A, A) { flip(flip(p)) }
+  law flip_moves[A](x: A, y: A): flip((x, y)) == (y, x) { refl }
+  law twice_keeps[A](x: A, y: A): twice((x, y)) == (x, y) { refl }
+  law rotate_thrice[A](x: A, y: A, z: A): rotate(rotate(rotate((x, y, z)))) == (x, y, z) { refl }
+
+  // One step of a machine: the new state and the reply.
+  fn advance[S, R, H](s: S, h: H, op: S -o (S, R)): (S, R, H) {
+    let (t, r) = op(s);
+    (t, r, h)
+  }
+
+  // A list of steps on one resource. The list says what is done, not to what.
+  data Steps { Stop; Flip(Steps); Rest(Steps); }
+  type Pile[A] { Pile(A, A); }
+  fn run[A](xs: Steps, once p: (A, A)): (A, A) {
+    match xs { Stop => p; Flip(r) => run(r, flip(p)); Rest(r) => run(r, p); }
+  }
+}

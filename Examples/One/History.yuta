@@ -1,0 +1,87 @@
+// A buffer for two pages: a script of requests, and the log of the answers.
+Spec History {
+  data Page { A; B; C; }
+  data Ring[T] { Empty0; Empty1; One0(T); One1(T); Full0(T, T); Full1(T, T); }
+  data Request { Push(Ring[Page], Page); Pop(Ring[Page]); }
+  data Result { Stored(Ring[Page]); Busy(Ring[Page], Page); Taken(Ring[Page], Page); Vacant(Ring[Page]); }
+  data Script[T] { E0; E1; O0(T); O1(T); F0(T, T); F1(T, T); Put(Script[T], T); Get(Script[T]); }
+  data Log[T] { Nil; Saved(Log[T]); Refused(Log[T], T); Read(Log[T], T); Miss(Log[T]); Retried(Log[T]); }
+  data Acc { End(Ring[Page], Log[Page]); }
+  data Pending { Await(Result, Log[Page]); }
+  data Retry { Again(Acc, Page); }
+  fn step(req: Request): Result;
+  fn run(xs: Script[Page]): Acc;
+  fn retry(xs: Script[Page]): Acc;
+}
+Impl Slots : History {
+  fn step(req) {
+    match req {
+      Push(Empty0, x) => Stored(One0(x));
+      Push(Empty1, x) => Stored(One1(x));
+      Push(One0(a), x) => Stored(Full0(a, x));
+      Push(One1(b), x) => Stored(Full1(x, b));
+      Push(Full0(a, b), x) => Busy(Full0(a, b), x);
+      Push(Full1(a, b), x) => Busy(Full1(a, b), x);
+      Pop(q) => take(q);
+    }
+  }
+  fn take(q: Ring[Page]): Result {
+    match q {
+      Empty0 => Vacant(Empty0);
+      Empty1 => Vacant(Empty1);
+      One0(a) => Taken(Empty1, a);
+      One1(b) => Taken(Empty0, b);
+      Full0(a, b) => Taken(One1(b), a);
+      Full1(a, b) => Taken(One0(a), b);
+    }
+  }
+  fn run(xs) {
+    match xs {
+      E0 => End(Empty0, Nil);
+      E1 => End(Empty1, Nil);
+      O0(a) => End(One0(a), Nil);
+      O1(a) => End(One1(a), Nil);
+      F0(a, b) => End(Full0(a, b), Nil);
+      F1(a, b) => End(Full1(a, b), Nil);
+      Put(y0, y1) => match (run(y0), y1) {
+        (End(q, h), x) => record(Await(step(Push(q, x)), h));
+      };
+      Get(y0) => match run(y0) { End(q, h) => record(Await(step(Pop(q)), h)); };
+    }
+  }
+  fn retry(xs) {
+    match xs {
+      E0 => End(Empty0, Nil);
+      E1 => End(Empty1, Nil);
+      O0(a) => End(One0(a), Nil);
+      O1(a) => End(One1(a), Nil);
+      F0(a, b) => End(Full0(a, b), Nil);
+      F1(a, b) => End(Full1(a, b), Nil);
+      Put(y0, y1) => match (retry(y0), y1) {
+        (End(q, h), x) => react(Await(step(Push(q, x)), h));
+      };
+      Get(y0) => match retry(y0) { End(q, h) => react(Await(step(Pop(q)), h)); };
+    }
+  }
+  fn record(p: Pending): Acc {
+    match p {
+      Await(Stored(q), h) => End(q, Saved(h));
+      Await(Busy(q, x), h) => End(q, Refused(h, x));
+      Await(Taken(q, x), h) => End(q, Read(h, x));
+      Await(Vacant(q), h) => End(q, Miss(h));
+    }
+  }
+  fn react(p: Pending): Acc {
+    match p {
+      Await(Stored(q), h) => End(q, Saved(h));
+      Await(Busy(q, x), h) => again(Again(record(Await(step(Pop(q)), Retried(h))), x));
+      Await(Taken(q, x), h) => End(q, Read(h, x));
+      Await(Vacant(q), h) => End(q, Miss(h));
+    }
+  }
+  fn again(a: Retry): Acc {
+    match a {
+      Again(End(q, h), x) => record(Await(step(Push(q, x)), h));
+    }
+  }
+}

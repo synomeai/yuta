@@ -3,7 +3,7 @@ from pathlib import Path
 from subprocess import run
 
 root = Path(__file__).resolve().parent.parent
-cli = root / ".lake/build/bin/yuta"
+cli = root / ".lake/build/bin/yuta-old"
 ex = root / "Examples/Toolchain"
 spec = ex / "Frame/Spec.yuta"
 parts = {n: (ex / f"Frame/{n}.yuta", ex / f"Frame/{n}Proof.yuta") for n in ("Direct", "Routed")}

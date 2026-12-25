@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 import argparse
 
 ROOT = Path(__file__).resolve().parents[1]
-BIN = ROOT / ".lake/build/bin/yuta"
+BIN = ROOT / ".lake/build/bin/yuta-old"
 
 
 def audit(tmp, strict):

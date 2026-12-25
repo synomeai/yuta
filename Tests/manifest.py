@@ -3,7 +3,7 @@ from pathlib import Path
 from subprocess import run
 from tempfile import NamedTemporaryFile
 
-YUTA = Path(__file__).resolve().parents[1] / ".lake/build/bin/yuta"
+YUTA = Path(__file__).resolve().parents[1] / ".lake/build/bin/yuta-old"
 
 
 def check(target, files, providers=(), source=None, chosen=(), cwd=".", timeout=60):

@@ -67,7 +67,7 @@ name = "K10Tests"
 roots = ["Tests.K10", "Tests.K101", "Tests.K101Pilot", "Tests.K102Exchange", "Tests.K102Retry", "Tests.K103Storage", "Tests.K104Completion", "Tests.K105Buffer", "Tests.K106", "Tests.K106Compare", "Tests.Phases", "Tests.Zero", "Tests.ZeroBoundaries", "Tests.ZeroRescan"]
 
 [[lean_exe]]
-name = "yuta"
+name = "yuta-old"
 root = "K10.Main"
 
 [[lean_lib]]
@@ -508,13 +508,13 @@ roots = ["research.M1.Receiver", "research.M1.Boundary", "research.M1.Controls",
 name = "ToolchainTests"
 roots = ["Tests.ToolchainFrame", "Tests.ToolchainReach"]
 
-# One surface language for Spec, Impl and Proof (UK-H10).
+# The command `yuta`: one language for Spec, Impl and Proof (UK-H10).
 [[lean_lib]]
 name = "Surface"
 roots = ["Surface.Syntax", "Surface.Parse", "Surface.World", "Surface.Types", "Surface.Terms", "Surface.Check", "Surface.Machine", "Surface.Link", "Surface.Reread"]
 
 [[lean_exe]]
-name = "yuta1"
+name = "yuta"
 root = "Surface.Main"
 
 [[lean_lib]]

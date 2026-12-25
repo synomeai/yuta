@@ -5,7 +5,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 
 BIN = Path(".lake/build/bin")
-GEN, VM = BIN / "yuta-gen", BIN / "yuta"
+GEN, VM = BIN / "yuta-gen", BIN / "yuta-old"
 EX = Path("Examples")
 
 

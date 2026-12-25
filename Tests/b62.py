@@ -4,7 +4,7 @@ import subprocess
 from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parents[1]
-cli = root / ".lake/build/bin/yuta"
+cli = root / ".lake/build/bin/yuta-old"
 ring = root / "Examples/B62/Ring.yuta"
 light = root / "Examples/B62/Light.yuta"
 src = ring.read_text()

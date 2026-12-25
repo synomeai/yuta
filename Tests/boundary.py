@@ -8,7 +8,7 @@ ex = root / "Examples/Boundary"
 
 
 def invoke(*args):
-    return run([root / ".lake/build/bin/yuta", *args], cwd=root, capture_output=True,
+    return run([root / ".lake/build/bin/yuta-old", *args], cwd=root, capture_output=True,
                text=True, timeout=90)
 
 

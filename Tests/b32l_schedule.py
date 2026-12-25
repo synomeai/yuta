@@ -223,7 +223,7 @@ def pipeline(arcs, goals, oracle, tried):
         for j, path in enumerate(sorted(paths)):
             d = Path(tmp)/str(j)
             run([".lake/build/bin/yuta-gen","prove",target,*lib,d,*path],check=True,capture_output=True)
-            run([".lake/build/bin/yuta","local",target,*lib,d],check=True,capture_output=True)
+            run([".lake/build/bin/yuta-old","local",target,*lib,d],check=True,capture_output=True)
 
 
 def main():

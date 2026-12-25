@@ -14,17 +14,39 @@ yuta は、大きなソフトウェアの部品を一つずつ交換しながら
 
 新版の書き手だけを変更したとき、旧版の証明が変更箇所に依存しなければ再利用したい。読み手を変更したときは両方の証明への影響を調べたい。どちらの場合も、最初から検査したときと同じ判定を得ることが目標です。
 
-[部品を交換して実行する](docs/p0.md) には、利用側の仕様と現在・候補の実装を渡します。候補が要求を満たすと確認できた場合だけ、その候補で実行します。
+## 使う
+
+Spec、Impl、Proof を同じ言葉で書きます。[書き方](docs/language.md)に、例と制限をまとめています。
 
 ~~~sh
 lake build yuta
-.lake/build/bin/yuta exchange Examples/B60/Spec.yuta Examples/B60/Impl.yuta Examples/B61/Impl.yuta --run step 'Pop(Full1(C,B))'
+d=Examples/One/Format
+# 仕様、実装、証明を検査する
+.lake/build/bin/yuta $d/Spec.yuta $d/Direct.yuta
+# 検査してから実行する
+.lake/build/bin/yuta $d/Spec.yuta $d/Direct.yuta --run upgrade 'Cons(V1, Cons(Data, Nil))'
+# Ok(Cons(V2, Cons(Data, Nil)))
+# 別の実装に交換する
+.lake/build/bin/yuta $d/Spec.yuta $d/Rebuild.yuta --run upgrade 'Cons(V1, Cons(Data, Nil))'
+# 書きかけの所に、何が使えて何が要るかを見る
+.lake/build/bin/yuta $d/Spec.yuta $d/Draft.yuta
+~~~
+
+## 以前の書き方(`yuta-old`)
+
+ここから下は、統一する前の書き方の記録です。コマンドは `yuta-old` です。仕様からの生成(`yuta-gen`)、動いている状態の交換、二つの仕様の比較、候補の探索は、まだこちらにしかありません。古い核と一緒に外す予定です。
+
+[部品を交換して実行する](docs/p0.md) には、利用側の仕様と現在・候補の実装を渡します。候補が要求を満たすと確認できた場合だけ、その候補で実行します。
+
+~~~sh
+lake build yuta-old
+.lake/build/bin/yuta-old exchange Examples/B60/Spec.yuta Examples/B60/Impl.yuta Examples/B61/Impl.yuta --run step 'Pop(Full1(C,B))'
 ~~~
 
 [P1 の帰納証明](docs/p1.md) では、任意の正容量と有限操作列について、FIFO の順序・全応答・資源収支を検査します。次の例は容量1のバッファに A を投入して取り出します。
 
 ~~~sh
-.lake/build/bin/yuta verify Examples/P1/FIFO.yuta Examples/B63/Ring.yuta Examples/P1/Proof.yuta run 'Get(Put(Begin,A))'
+.lake/build/bin/yuta-old verify Examples/P1/FIFO.yuta Examples/B63/Ring.yuta Examples/P1/Proof.yuta run 'Get(Put(Begin,A))'
 ~~~
 
 ## AI エージェントと開発する
@@ -46,11 +68,11 @@ Spec・Impl・Proof はすべて AI に書かせられます。利用側は守�
 [入力する仕様](Examples/B30/Format.yuta) に、変換が成功する条件と失敗時に返す原本を書きます。構築子の等式で指定できる範囲で、実装と証明を一緒に生成できます。[二実装の比較と制限](docs/b30.md)
 
 ```sh
-lake build yuta yuta-gen
+lake build yuta-old yuta-gen
 d=$(mktemp -d)
 s=Examples/B30/Format.yuta
 .lake/build/bin/yuta-gen "$s" "$d/out"
-.lake/build/bin/yuta verify "$s" "$d/out/Impl.yuta" "$d/out/Proof.yuta" upgrade 'Cons(V1, Nil)'
+.lake/build/bin/yuta-old verify "$s" "$d/out/Impl.yuta" "$d/out/Proof.yuta" upgrade 'Cons(V1, Nil)'
 ```
 
 [結果の条件だけを指定して部品の合成順を探す例](docs/b31.md) では、同じ部品から要求に応じて異なる実装と証明を生成します。
@@ -66,16 +88,16 @@ s=Examples/B30/Format.yuta
 [B1 の使い方](docs/b1.md)に沿って、仕様と実装を .yuta に、実行する関数と提供者の選択を .yutap に書けます。
 
 ```sh
-lake build yuta
-.lake/build/bin/yuta check Examples/B1/rotate.yutap
-.lake/build/bin/yuta run Examples/B1/rotate.yutap 1 2 3
+lake build yuta-old
+.lake/build/bin/yuta-old check Examples/B1/rotate.yutap
+.lake/build/bin/yuta-old run Examples/B1/rotate.yutap 1 2 3
 # (2, (3, 1))
 ```
 
 [帰納型の使い方](docs/b26.md)では、自分で定義した型に対して case と fold を実行できます。
 
 ```sh
-.lake/build/bin/yuta run Examples/B26/Double.yuta 'Succ(Succ(Zero))'
+.lake/build/bin/yuta-old run Examples/B26/Double.yuta 'Succ(Succ(Zero))'
 # Succ(Succ(Succ(Succ(Zero))))
 ```
 
@@ -84,9 +106,9 @@ lake build yuta
 [B0](docs/b0.md) では交換の法則を仮定して、二度の交換で元に戻ることを検査できます。提供者の実装と証明は後で選択できます。
 
 ```sh
-lake build yuta
+lake build yuta-old
 sed 's/^from Flip.*/from Flip/' Examples/B1/restore.yutap > Examples/B1/open.yutap
-.lake/build/bin/yuta check Examples/B1/open.yutap
+.lake/build/bin/yuta-old check Examples/B1/open.yutap
 # checked Spec.Flip -> Spec.Restore; requires Spec.Flip: [flip, law]
 ```
 
@@ -95,19 +117,19 @@ sed 's/^from Flip.*/from Flip/' Examples/B1/restore.yutap > Examples/B1/open.yut
 [B6.0　yuta だけでリングバッファを作る](docs/b60.md)。容量 2 の一操作を既存の CLI で検査・実行できる。[B6.1b](docs/b61b.md) で通常本体・case・fold から宣言済みの関数を呼べるようになった。[UK1.1 / B6.1c](docs/uk11.md) で内部関数を追加し、公開仕様を保った分割実装を実行できる。[B6.1d](docs/b61d.md) では元の公開仕様と証明をそのまま使い、分割実装を検証できる。[B6.1e](docs/b61e.md) から帰納型の構築子等式では Proof を省略できる。自動証明で残った要求は型付き JSON で受け取れる。
 
 ```sh
-lake build yuta
+lake build yuta-old
 d=Examples/B60
-.lake/build/bin/yuta verify "$d/Spec.yuta" Examples/B61/Impl.yuta --run step 'Pop(Full1(C, B))'
-.lake/build/bin/yuta verify "$d/Spec.yuta" "$d/Impl.yuta" "$d/Proof.yuta" step 'Pop(Full1(C, B))'
+.lake/build/bin/yuta-old verify "$d/Spec.yuta" Examples/B61/Impl.yuta --run step 'Pop(Full1(C, B))'
+.lake/build/bin/yuta-old verify "$d/Spec.yuta" "$d/Impl.yuta" "$d/Proof.yuta" step 'Pop(Full1(C, B))'
 # Taken(One0(C), B)
 ```
 
 [B6.2a〜e](docs/b62.md) では、[リングバッファ](Examples/B62/Ring.yuta) に初期状態と操作列を渡せる。満杯時に返されたページだけを再投入する例も、同じ step を使う。
 
 ```sh
-.lake/build/bin/yuta run Examples/B62/Ring.yuta run 'Batch(Empty0, Push(A), Pop)'
+.lake/build/bin/yuta-old run Examples/B62/Ring.yuta run 'Batch(Empty0, Push(A), Pop)'
 # Batch(Empty1, Stored, Taken(A))
-.lake/build/bin/yuta run Examples/B62/Ring.yuta retry 'Batch(Full0(A,B), Push(C))'
+.lake/build/bin/yuta-old run Examples/B62/Ring.yuta retry 'Batch(Full0(A,B), Push(C))'
 # Batch(Full1(C, B), Handled(Busy), Taken(A), Stored)
 ```
 
@@ -136,8 +158,8 @@ d=$(mktemp -d)
 ## A4 で仕様と実装を検査する
 
 ```sh
-lake build yuta
-.lake/build/bin/yuta check Examples/B1/flip.yutap
+lake build yuta-old
+.lake/build/bin/yuta-old check Examples/B1/flip.yutap
 ```
 
 [記法と実装交換の例](docs/a4.md) には、実装を必要としない証明や複数の操作をまとめて証明する例もあります。

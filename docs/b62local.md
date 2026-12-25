@@ -61,7 +61,7 @@ $$
 本体には [Thread.literalPlain](../YutaLang/Thread.lean) で通常の再帰入力の構築時に導入した。閉じた和の入力、外部の生の値、通常の Rows.Leaf.run が返す VM 値は引き続き検査する。全体の高速化には、消去後の汎用 VM がどの子を再利用したかを証明付きで渡せるようにする必要がある。現段階で生の VM 値に検査済みフラグだけを付ける変更は採用しない。
 
 ~~~sh
-lake build SequenceStudy threadtests threadbench yuta
+lake build SequenceStudy threadtests threadbench yuta-old
 .lake/build/bin/threadtests library 4
 .lake/build/bin/threadbench local
 python3 Tests/b62.py

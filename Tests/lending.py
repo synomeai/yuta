@@ -5,7 +5,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parent.parent
-cli = root / ".lake/build/bin/yuta"
+cli = root / ".lake/build/bin/yuta-old"
 ex = root / "Examples/Lending"
 spec = ex / "Spec.yuta"
 slots, slips = ((ex / f"{n}.yuta", ex / f"{n}Proof.yuta") for n in ("Slots", "Slips"))

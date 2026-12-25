@@ -6,7 +6,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
-VM = ROOT / ".lake/build/bin/yuta"
+VM = ROOT / ".lake/build/bin/yuta-old"
 EX = ROOT / "Examples"
 FORMAT = EX / "B30/Format.yuta"
 DIRECT = EX / "B30/direct"

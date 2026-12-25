@@ -1,0 +1,25 @@
+// Hands out the page that came back last, so it remembers one more thing.
+Impl Recent : Policy {
+  data State { Zero; Left; Right; Prefer0; Prefer1; }
+  fn free(s) { match s { Zero => Neither; Left => Only0; Right => Only1; Prefer0 => Both; Prefer1 => Both; } }
+  fn step(s, o) {
+    match (s, o) {
+      (Zero, Take) => (Busy, Zero); (Zero, Release0) => (Released, Left); (Zero, Release1) => (Released, Right);
+      (Left, Take) => (Got0, Zero); (Left, Release0) => (Invalid, Left); (Left, Release1) => (Released, Prefer1);
+      (Right, Take) => (Got1, Zero); (Right, Release0) => (Released, Prefer0); (Right, Release1) => (Invalid, Right);
+      (Prefer0, Take) => (Got0, Right); (Prefer0, Release0) => (Invalid, Prefer0); (Prefer0, Release1) => (Invalid, Prefer0);
+      (Prefer1, Take) => (Got1, Left); (Prefer1, Release0) => (Invalid, Prefer1); (Prefer1, Release1) => (Invalid, Prefer1);
+    }
+  }
+}
+Proof RecentAllowed : Policy for Recent {
+  law allowed(s, o) {
+    match (s, o) {
+      (Zero, Take) => Empty; (Zero, Release0) => Back0; (Zero, Release1) => Back1;
+      (Left, Take) => Last0; (Left, Release0) => Again0; (Left, Release1) => All1;
+      (Right, Take) => Last1; (Right, Release0) => All0; (Right, Release1) => Again1;
+      (Prefer0, Take) => First; (Prefer0, Release0) => Twice0; (Prefer0, Release1) => Twice1;
+      (Prefer1, Take) => Second; (Prefer1, Release0) => Twice0; (Prefer1, Release1) => Twice1;
+    }
+  }
+}

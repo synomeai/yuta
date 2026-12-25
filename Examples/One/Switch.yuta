@@ -1,0 +1,35 @@
+// A switch, and the log of what was done to it.
+Spec Switch {
+  data Log { WasOff; WasOn; TurnedOff(Log); TurnedOn(Log); SawOff(Log); SawOn(Log); }
+  data Script[T] { From(T); Toggle(Script[T]); Read(Script[T]); }
+  fn run(xs: Script[Log]): Log;
+}
+Impl Trace : Switch {
+  fn run(xs) {
+    match xs {
+      From(q) => q;
+      Toggle(q) => toggle(run(q));
+      Read(q) => read(run(q));
+    }
+  }
+  fn toggle(q: Log): Log {
+    match q {
+      WasOff => TurnedOn(q);
+      WasOn => TurnedOff(q);
+      TurnedOff(_) => TurnedOn(q);
+      TurnedOn(_) => TurnedOff(q);
+      SawOff(_) => TurnedOn(q);
+      SawOn(_) => TurnedOff(q);
+    }
+  }
+  fn read(q: Log): Log {
+    match q {
+      WasOff => SawOff(q);
+      WasOn => SawOn(q);
+      TurnedOff(_) => SawOff(q);
+      TurnedOn(_) => SawOn(q);
+      SawOff(_) => SawOff(q);
+      SawOn(_) => SawOn(q);
+    }
+  }
+}

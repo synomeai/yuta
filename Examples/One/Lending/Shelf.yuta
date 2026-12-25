@@ -1,0 +1,80 @@
+// A desk with a row of any length and a place to stand. Moving past the end adds a free slot.
+Spec Shelf {
+  data Member { Ann; Bob; Cy; }
+  data Slot { Free; Held(Member); }
+  data Row { Edge; Then(Row, Slot); }
+  data Script { Open; Next(Script); Prev(Script); Lend(Script, Member); Return(Script); }
+  data Log { Nil; Lent(Log); Busy(Log, Member); Back(Log, Member); Missing(Log); }
+  data Report { At(Row, Slot, Row, Log); }
+
+  fn run(p: Script): Report;
+
+  fn next(r: Report): Report {
+    match r {
+      At(l, x, Edge, h) => At(Then(l, x), Free, Edge, h);
+      At(l, x, Then(t, y), h) => At(Then(l, x), y, t, h);
+    }
+  }
+  fn prev(r: Report): Report {
+    match r {
+      At(Edge, x, s, h) => At(Edge, x, s, h);
+      At(Then(t, y), x, s, h) => At(t, y, Then(s, x), h);
+    }
+  }
+  fn lend(r: Report, m: Member): Report {
+    match r {
+      At(l, Free, s, h) => At(l, Held(m), s, Lent(h));
+      At(l, Held(k), s, h) => At(l, Held(k), s, Busy(h, m));
+    }
+  }
+  fn give_back(r: Report): Report {
+    match r {
+      At(l, Free, s, h) => At(l, Free, s, Missing(h));
+      At(l, Held(k), s, h) => At(l, Free, s, Back(h, k));
+    }
+  }
+  fn desk(p: Script): Report {
+    match p {
+      Open => At(Edge, Free, Edge, Nil);
+      Next(q) => next(desk(q));
+      Prev(q) => prev(desk(q));
+      Lend(q, m) => lend(desk(q), m);
+      Return(q) => give_back(desk(q));
+    }
+  }
+  law history(p: Script): run(p) == desk(p);
+}
+// Answers every step at once, instead of building one report and changing it.
+Impl Walker : Shelf {
+  fn run(p) { walk(p) }
+  fn walk(p: Script): Report {
+    match p {
+      Open => At(Edge, Free, Edge, Nil);
+      Next(q) => match walk(q) { At(l, x, s, h) => match s {
+        Edge => At(Then(l, x), Free, Edge, h);
+        Then(t, y) => At(Then(l, x), y, t, h);
+      }; };
+      Prev(q) => match walk(q) { At(l, x, s, h) => match l {
+        Edge => At(Edge, x, s, h);
+        Then(t, y) => At(t, y, Then(s, x), h);
+      }; };
+      Lend(q, m) => match walk(q) { At(l, x, s, h) => match x {
+        Free => At(l, Held(m), s, Lent(h));
+        Held(k) => At(l, x, s, Busy(h, m));
+      }; };
+      Return(q) => match walk(q) { At(l, x, s, h) => At(l, Free, s, closed(x, h)); };
+    }
+  }
+  fn closed(x: Slot, h: Log): Log { match x { Free => Missing(h); Held(k) => Back(h, k); } }
+}
+Proof ByWalker : Shelf for Walker {
+  law history(p) {
+    match p {
+      Open => refl;
+      Next(q) => rewrite history(q); match desk(q) { At(l, x, Edge, h) => refl; At(l, x, Then(t, y), h) => refl; };
+      Prev(q) => rewrite history(q); match desk(q) { At(Edge, x, s, h) => refl; At(Then(t, y), x, s, h) => refl; };
+      Lend(q, m) => rewrite history(q); match desk(q) { At(l, Free, s, h) => refl; At(l, Held(k), s, h) => refl; };
+      Return(q) => rewrite history(q); match desk(q) { At(l, Free, s, h) => refl; At(l, Held(k), s, h) => refl; };
+    }
+  }
+}

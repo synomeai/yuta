@@ -104,7 +104,7 @@ f(true) = true を要求すると、恒等関数と、入力を場合分けし�
 再現はリポジトリ直下で以下を実行する。
 
 ~~~sh
-lake build UKModelReview yuta
+lake build UKModelReview yuta-old
 lake env lean -DwarningAsError=true research/UKModel/Unification.lean
 lake env lean -DwarningAsError=true Tests/UKUnification.lean
 ~~~
@@ -133,7 +133,7 @@ lake env lean -DwarningAsError=true Tests/UKUnification.lean
 
 ~~~sh
 bash Tools/verify-p1.sh
-.lake/build/bin/yuta verify Examples/Library/Traversal.yuta Examples/B64/Tree.yuta Examples/Library/Proof.yuta
+.lake/build/bin/yuta-old verify Examples/Library/Traversal.yuta Examples/B64/Tree.yuta Examples/Library/Proof.yuta
 ~~~
 
 [Traversal.yuta](../Examples/Library/Traversal.yuta) の use(Measures,Nat) は Spec と同じディレクトリの [Measures.yuta](../Examples/Library/Measures.yuta) を読む。標準4ファイルはビルドに同梱する。Library の引数は記号名の置換で、束縛変数との衝突を拒否する。許可する宣言は data、define、lemma。名前は同じモデル内で共有される。補題は記述順で検査し、後続の補題や自分自身を証明として参照できない。ライブラリの全補題を検査してから [Proof.yuta](../Examples/Library/Proof.yuta) で木の再構築と自然数の証明を合成する。
@@ -153,7 +153,7 @@ yuta は具体的な数学定義、補題、帰納変数と枝ごとの書き換
 再現はリポジトリ直下で行う。
 
 ~~~sh
-lake build yuta UKModelReview
+lake build yuta-old UKModelReview
 lake env lean -DwarningAsError=true Tests/UKBoundary.lean
 python3 Tests/boundary.py
 ~~~

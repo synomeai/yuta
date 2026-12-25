@@ -29,7 +29,7 @@ B6.1c の通過条件は、公開仕様を増やさずに補助関数を分離�
 ## 再現
 
 ~~~sh
-lake build BodyTermReview research.B51.Bridge Tests.Rows yuta yuta-gen YutaLangTests YutaRunTests YutaCoreTests YutaCheckTests YutaLinkTests
+lake build BodyTermReview research.B51.Bridge Tests.Rows yuta-old yuta-gen YutaLangTests YutaRunTests YutaCoreTests YutaCheckTests YutaLinkTests
 lake env lean --run Tests/B60.lean
 python3 -B Tests/b61a.py
 ~~~

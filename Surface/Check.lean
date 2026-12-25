@@ -43,22 +43,55 @@ def load (all : List Module) (fillers : List (String × String)) (assume : Bool)
         w := {w with fns := w.fns ++ [(key,{decl := d, scope})]}
   return w
 
+/-- An unknown type is declared as a type without constructors. The kernel
+would let anything follow from a value of it, but its filler may have values.
+So no accepted term may take one apart, however the term was made. -/
+def World.keepsHidden (w : World) : Err Unit := do
+  let hidden := (w.insts.filter (·.opaque_)).map (·.family)
+  let opens := fun t => hidden.any (opensFamily · t)
+  for e in w.env.globals do
+    let body := match e.source with | .definition t => [t] | _ => []
+    if (e.binding.ty :: body).any opens then throw s!"{short e.name} depends on what fills a hidden type"
+  for (k,_,f) in w.env.families do
+    if (f.indices ++ f.rows.flatMap fun r => r.result ++ r.fields.map fun
+        | .stored b => b.ty
+        | .child _ ix => .fam k ix).any opens then
+      throw s!"{k} depends on what fills a hidden type"
+
+/-- Check a function with type parameters at types nobody knows: what holds for
+them holds for every type. A parameter is a resource, or information when the
+function needs that. The world it was checked in is returned to be read again;
+here only the holes are kept. -/
+def generic (key : String) (d : FnDecl) : M (String × World) := do
+  let start ← get
+  let attempt := fun (info : Bool) => do
+    let types := d.tparams.map fun t => (s!"{key}.{t}",({pos := d.pos, name := t, info, ctors := none} : DataDecl),([] : List String))
+    let trial : M Unit := do
+      modify fun w => {w with types := w.types ++ types}
+      discard <| demand d.pos key (types.map fun (k,_) => .mk k [])
+      let w ← get
+      w.env.audit false
+      w.keepsHidden
+    return (trial.run start).map Prod.snd
+  let found ← match ← attempt false,← attempt true with
+    | .ok w,_ | _,.ok w => pure w
+    | .error m,.error n => throw (if (n.splitOn "exactly once").length > 1 then m else n)
+  modify fun w => {w with holes := w.holes ++ found.holes.filter fun h => !w.holes.any fun g => g.pos == h.pos}
+  return (key,found)
+
 /-- Elaborate every declaration, then let the kernel rebuild all of them. -/
-def checkAll (w : World) : Err World := do
-  let work : M Unit := do
+def checkAll (w : World) : Err (World × List (String × World)) := do
+  let work : M (List (String × World)) := do
     for (key,d,_) in w.types do
       if d.tparams.isEmpty then
         let key := if d.ctors.isNone then fillType w key else key
         discard <| instance_ check synth (.mk key [])
     for (key,e) in w.fns do
       if e.decl.tparams.isEmpty then discard <| demand e.decl.pos key []
-    -- A function with type parameters is only read where it is used.
-    for (key,e) in (← get).fns do
-      let used := (← get).fns.any fun (k,_) => k.startsWith (key ++ "[")
-      if !e.decl.tparams.isEmpty && (e.decl.body.any Syn.open_) && e.tps.isEmpty && !used then
-        failAt e.decl.pos s!"{e.decl.name} has holes, but its type parameters are not known; use it once to see them"
-  let (_,w) ← work.run w
+    (w.fns.filter fun (_,e) => !e.decl.tparams.isEmpty).mapM fun (key,e) => generic key e.decl
+  let (trials,w) ← work.run w
   w.env.audit (!w.assume && w.holes.isEmpty)
-  return w
+  w.keepsHidden
+  return (w,trials)
 
 end Surface

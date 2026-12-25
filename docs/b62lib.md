@@ -7,8 +7,8 @@
 ## 先に結果を試す
 
 ```sh
-lake build yuta
-y=.lake/build/bin/yuta
+lake build yuta-old
+y=.lake/build/bin/yuta-old
 d=Examples/B62Lib
 $y run "$d/demo.yutap" 1 0 2 3
 # (3, (2, (1, 0)))
@@ -120,7 +120,7 @@ Await(Busy(q,x), h) => again(Again(record(Await(step(Pop(q)), Retried(h))), x));
 **推奨**　公開する意味は yuta の構築子・関数・法則に置き、短い列の比較基準にする。専用版は当面、長い列の実行に使う。次の仮説検証では、検査済みの末尾に一構築子を加えたときに、以前の証拠を安全に使い回せる条件を調べる。受信した未検査の値には再検査を残す。次に、帰納型の操作を別モジュールの線形関数として渡せるようにし、状態やリングに固有の規則を増やさず二つの表現を接続する。これらが揃うまでは thread から通常の項への自動置換を行わない。
 
 ```sh
-lake build yuta yuta-gen SequenceStudy threadtests threadbench
+lake build yuta-old yuta-gen SequenceStudy threadtests threadbench
 python3 Tests/b61a.py --strict
 python3 Tests/b62lib.py
 .lake/build/bin/threadtests library 4

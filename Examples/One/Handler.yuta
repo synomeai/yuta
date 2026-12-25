@@ -1,0 +1,19 @@
+// A program that asks an unknown handler, and what holds for every handler.
+Library Handler {
+  data Page { Blank; Ink; }
+  type Ticket { Ticket(Page); }
+  type Reply { Accepted; Refused(Ticket); }
+  type End { Done; Left(Ticket); }
+
+  fn once_(t: Ticket, submit: Ticket -> Reply): End {
+    match submit(t) { Accepted => Done; Refused(u) => Left(u); }
+  }
+  fn retry(t: Ticket, submit: Ticket -> Reply): End {
+    match submit(t) { Accepted => Done; Refused(u) => once_(u, submit); }
+  }
+  fn busy(t: Ticket): Reply { Refused(t) }
+  fn open(t: Ticket): Reply { match t { Ticket(p) => Accepted; } }
+  law kept(t: Ticket): retry(t, busy) == Left(t) { refl }
+  law sent(once t: Ticket): retry(t, open) == Done { match t { Ticket(p) => refl; } }
+  fn try_(t: Ticket): End { retry(t, busy) }
+}

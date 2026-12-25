@@ -87,7 +87,7 @@ $$
 最初の補完器では「通る一組を提案する」「契約内なら誰が選んでも成立する」を区別する。前者は実装と証拠を一緒に候補として出して既存検査器へ戻す。後者を表示するには、許可範囲とその被覆の根拠を要求する。探索打ち切り時には未確定を保つ。今回の変更は研究用であり、CLI に自動委託や一般の性質推論は追加していない。
 
 ```sh
-lake build yuta ExtensionReview
+lake build yuta-old ExtensionReview
 lake env lean -DwarningAsError=true research/CompletionBoundary.lean
 python3 -B Tests/b42_boundary.py
 python3 -B Tests/b42_relations.py

@@ -73,7 +73,7 @@
 ## 再現
 
 ```sh
-lake build K10 K10Tests k106compare k106 yuta k101 k102f k102 k103 k104 k105 f12
+lake build K10 K10Tests k106compare k106 yuta-old k101 k102f k102 k103 k104 k105 f12
 .lake/build/bin/k106compare
 python3 Tests/k106_inventory.py
 for t in Tests/f12_cli.py Tests/k10[1-5]_cli.py; do python3 "$t" || exit 1; done

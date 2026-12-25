@@ -10,7 +10,7 @@ import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
 EX = ROOT / "Examples/B43B"
-VM = ROOT / ".lake/build/bin/yuta"
+VM = ROOT / ".lake/build/bin/yuta-old"
 GEN = VM.with_name("yuta-gen")
 PUBLIC = ("Both", "Only0", "Only1", "Neither")
 OPS = ("Take", "Release0", "Release1")

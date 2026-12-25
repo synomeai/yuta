@@ -13,6 +13,8 @@ structure Part where
   spec : Option String
   modules : List Module
   world : World
+  /-- Functions with type parameters, each checked at unknown types. -/
+  trials : List (String × World) := []
 
 def openHoles (ms : List Module) : List (Pos × String) :=
   ms.flatMap fun m => (m.items.filter fun
@@ -34,13 +36,15 @@ def splitParts (all : List Module) : Err (List Part) := do
     let ms := all.filter fun m => seen.contains m.name
     let missing := (openHoles ms).filter fun (_,x) => x.startsWith (spec ++ ".")
     if let some (p,x) := missing.find? fun (_,x) => isUpper (short x) then fail p s!"nothing fills {x}"
-    out := out ++ [⟨some spec,ms,← checkAll (← load ms (fill.map (spec,·.name)) true)⟩]
+    let (w,trials) ← checkAll (← load ms (fill.map (spec,·.name)) true)
+    out := out ++ [⟨some spec,ms,w,trials⟩]
   let users := all.filter fun m => m.of.isNone &&
     !(m.role == .spec && specs.contains m.name)
   unless users.isEmpty do
     let seen := (users.flatMap (visible all)).eraseDups
     let ms := all.filter fun m => seen.contains m.name
-    out := out ++ [⟨none,ms,← checkAll (← load ms [] true)⟩]
+    let (w,trials) ← checkAll (← load ms [] true)
+    out := out ++ [⟨none,ms,w,trials⟩]
   return out
 
 /-- Specs whose fillers must be in place before this part. -/
@@ -76,6 +80,10 @@ def renameFamily (go : Expr → Expr) (f : Family) : Family :=
     | .stored b => .stored (binder b)
     | .child m ix => .child m (ix.map go)),r.result.map go⟩⟩
 
+/-- Follow every hole in a type, `List[Queue.Page]` to `List[Chain.Page]`. -/
+partial def fillRef (w : World) : TRef → TRef
+  | .mk k as => .mk (fillType w k) (as.map (fillRef w))
+
 structure Linked where
   world : World := {}
   fams : List (String × String) := []
@@ -97,8 +105,17 @@ def Linked.add (l : Linked) (p : Part) : Err Linked := do
       fams := (k,j.family)::fams
       continue
     let shape := renameFamily (rename fams globals) f
-    let mut name := k
-    let mut known := false
+    -- What was an equation or a list at an unknown type is one at the type filling it.
+    let twin := if isEq k then out.env.families.find? fun (n,_,g) => isEq n && g == shape else
+      match w.insts.find? (·.family == k) with
+      | none => none
+      | some i =>
+        let ref := fillRef out i.ref
+        if ref == i.ref then none else
+        (out.insts.find? (·.ref == ref)).bind fun j =>
+          out.env.families.find? fun (n,_,g) => n == j.family && g == shape
+    let mut name := (twin.map Prod.fst).getD k
+    let mut known := twin.isSome
     -- Equations at closed types are numbered separately in each part.
     while !known && (out.env.families.lookup name).isSome do
       if (out.env.families.lookup name).any (·.2 == shape) then known := true
@@ -109,7 +126,8 @@ def Linked.add (l : Linked) (p : Part) : Err Linked := do
       out := {out with env := ← if info then declareData out.env name shape else declare out.env name shape}
   out := {out with
     insts := out.insts ++ w.insts.filterMap (fun i =>
-      if i.opaque_ || out.insts.any (·.ref == i.ref) then none else some {i with family := (fams.lookup i.family).getD i.family, sort := i.sort.map (rename fams globals)})
+      let ref := fillRef out i.ref
+      if i.opaque_ || out.insts.any (·.ref == ref) then none else some {i with ref, family := (fams.lookup i.family).getD i.family, sort := i.sort.map (rename fams globals)})
     types := out.types ++ w.types.filter fun (k,_) => !out.types.any (·.1 == k)
     fillers := (out.fillers ++ w.fillers).eraseDups}
   for e in w.env.globals.reverse do
@@ -145,24 +163,32 @@ def Part.owes (p : Part) : List Hole :=
     | .assumed => p.spec.any fun s => h.key.startsWith (s ++ ".")
     | _ => true
 
+/-- A checked program. `trials` still have to be read again with the source. -/
+structure Built where
+  world : World
+  /-- The holes that the authors still have to fill. -/
+  owed : List Hole := []
+  trials : List (List Module × String × World) := []
+
 /-- Check every module. When nothing fills a hole anywhere, the holes stay
 unknown and nothing can be run. Nothing is linked while a part is unfinished. -/
-def build (all : List Module) : Err (World × List Hole) := do
+def build (all : List Module) : Err Built := do
   let parts ← splitParts all
   let specs := parts.filterMap (·.spec)
   let holes := openHoles all
   let parts ← order specs (parts.length+1) parts []
+  let trials := parts.flatMap fun p => p.trials.map fun t => (p.modules,t)
   if specs.isEmpty then
     let some p := parts.head? | throw "no modules"
-    return (p.world,p.owes)
+    return ⟨p.world,p.owes,trials⟩
   let owed := parts.flatMap Part.owes
   if let some p := parts.head? then
-    unless owed.isEmpty do return (p.world,owed)
+    unless owed.isEmpty do return ⟨p.world,owed,trials⟩
   if let (p,x)::_ := holes then fail p s!"nothing fills {x}"
   let mut l : Linked := {}
   for p in parts do l ← l.add p
   l.world.env.audit
-  return (l.world,[])
+  return ⟨{l.world with fillers := all.filterMap fun m => m.of.map (·,m.name)},[],trials⟩
 
 /-! Running. The machine and the kernel compute the same call, and must agree. -/
 

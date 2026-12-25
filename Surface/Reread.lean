@@ -46,9 +46,29 @@ private def ofE (x : E α) : R α := match x with
   | .ok a => return a
   | .error m => throw (.wrong m)
 
+/-- Moving a value along an equation does not change it: a proof without
+unknowns always computes to `refl`. So a move along a proof that is still
+unknown is dropped. The index of `refl` stays unknown; where a result really
+depends on it, the comparison fails. -/
+private partial def unmoved (t : Expr) : Expr :=
+  match t with
+  | .pi k b a t => .pi k b (unmoved a) (unmoved t)
+  | .lam k b a t => .lam k b (unmoved a) (unmoved t)
+  | .sigma b c a t => .sigma b c (unmoved a) (unmoved t)
+  | .app f x => .app (unmoved f) (unmoved x)
+  | .pack a x y => .pack (unmoved a) (unmoved x) (unmoved y)
+  | .split x m b => .split (unmoved x) (unmoved m) (unmoved b)
+  | .fam k xs => .fam k (xs.map unmoved)
+  | .intro k j xs => .intro k j (xs.map unmoved)
+  | .elim k r m bs x =>
+    match isEq k,r,bs with
+    | true,[fields],[b] => apps (unmoved b) (fields.map fun _ => .global "$same")
+    | _,_,_ => .elim k r (unmoved m) (bs.map unmoved) (unmoved x)
+  | t => t
+
 private def settle (t : Expr) : R Expr := do
   let facts := (← get).facts
-  let mut t ← ofE (norm 512 (expand (← read).w.defs t))
+  let mut t ← ofE (norm 512 (unmoved (← ofE (norm 512 (expand (← read).w.defs t)))))
   for _ in List.range 64 do
     let next ← ofE (norm 512 (facts.foldl (fun t (x,y) => replace x y 0 t) t))
     if next == t then return t
@@ -67,7 +87,7 @@ private def bindIn (c t : Expr) : Expr := replace (lift 1 c) (.var 0) 0 (lift 1 
 /-! Types -/
 
 private def fillerOf (v : View) (m : String) (has : Module → Bool) : Option Module :=
-  v.all.find? fun n => n.of == some m && has n
+  v.all.find? fun n => n.of == some m && v.w.fillers.contains (m,n.name) && has n
 
 private def itemOf (m : Module) (x : String) : Option Item := m.items.find? (·.name == x)
 
@@ -212,10 +232,13 @@ private partial def term (e : Syn) (want : Option Expr) : R (Expr × Expr) := do
     let some vars ← bindPat q v (t.getD a) | wrong q.pos "the pattern does not fit"
     within vars (term b want)
   | .cases p x eq arms =>
-    if eq != "" then wrong p "a function cannot be compared when it names the equation of a match"
     let (v,a) ← term x none
+    let same ← if eq == "" then pure [] else do
+      let v ← settle v
+      let (k,ix) ← equalityAt p (← settle a)
+      pure [(eq,Expr.intro k 0 (ix ++ [v]),Expr.fam k (ix ++ [v,v]))]
     for (q,b) in arms do
-      if let some vars ← bindPat q v a then return ← within vars (term b want)
+      if let some vars ← bindPat q v a then return ← within (same ++ vars) (term b want)
     wrong p "no case fits this value"
   | .lam p ps body =>
     let some g := want | wrong p "a function needs a type here"
@@ -235,7 +258,9 @@ private partial def term (e : Syn) (want : Option Expr) : R (Expr × Expr) := do
       let mode := fun a => do return if shareShape known (← settle a) then reuse else lin
       let g := Expr.sigma (← mode s) (← mode t) s (lift 1 t)
       return (.pack g u v,g)
-  | .rewrite p .. => wrong p "a function cannot be compared when it rewrites its type"
+  | .rewrite p _ _ b => do
+    let some g := want | wrong p "a rewrite needs a type here"
+    return ((← term b want).1,g)
   | _ => wrong e.pos "expected a value"
 
 private partial def lambda (p : Pos) (ps : List Param) (body : Syn) (g : Expr) : R (Expr × Expr) := do
@@ -259,7 +284,8 @@ private partial def apply (p : Pos) (f a : Expr) (xs : List Syn) : R (Expr × Ex
   | [] => return (f,a)
   | x::xs =>
     let .pi _ _ d t ← settle a | wrong p "too many arguments"
-    let (v,_) ← term x (some d)
+    let (v,b) ← term x (some d)
+    unless (← settle b) == (← settle d) do wrong x.pos "an argument of another type"
     apply p (.app f v) (subst [v] t) xs
 
 /-- A constructor, by the type it is expected to build. -/
@@ -507,8 +533,9 @@ private def declaration (f : FnInfo) (says d : FnDecl) (own : View) : R Unit := 
     enter names a (.app whole nothing) []
   else enter names f.ty whole []
 
-/-- Read all modules again and compare them with the checked world. -/
-def compare (all : List Module) (w : World) : Err Unit := do
+/-- Read modules again and compare them with the world they were checked in.
+`only` is one function with type parameters, at unknown types. -/
+def compare (all : List Module) (w : World) (only : Option String := none) : Err Unit := do
   let go := fun (v : View) (x : R Unit) => match (x.run v).run {env := w.env} with
     | .ok _ => (pure () : Err Unit)
     | .error (.wrong m) => throw s!"the translation differs from its source, or could not be compared: {m}"
@@ -517,6 +544,7 @@ def compare (all : List Module) (w : World) : Err Unit := do
     let base : View := {w, all, mods := visible all m}
     for item in m.items do
       let key := m.name ++ "." ++ item.name
+      if only.any (· != key) then continue
       match item with
       | .use .. => pure ()
       | .data d =>
@@ -534,7 +562,7 @@ def compare (all : List Module) (w : World) : Err Unit := do
         let (says,view) := match hole with
           | some (s,h) => (h,{base with mods := visible all s})
           | none => (d,base)
-        let mut found := !d.tparams.isEmpty || d.body.isNone
+        let mut found := (!d.tparams.isEmpty && only.isNone) || d.body.isNone
         for (k,e) in w.fns do
           let e : FnEntry := e
           let .done f := e.state | continue
@@ -543,5 +571,10 @@ def compare (all : List Module) (w : World) : Err Unit := do
           go {view with tps := e.tps, law := d.law} (declaration f says d {base with tps := e.tps})
           found := true
         unless found do fail d.pos s!"{d.name} was not translated"
+
+/-- Everything that was checked, read again. -/
+def everything (all : List Module) (b : Built) : Err Unit := do
+  compare all b.world
+  for (ms,key,w) in b.trials do compare ms w (some key)
 
 end Surface.Reread

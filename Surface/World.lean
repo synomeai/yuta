@@ -153,6 +153,14 @@ partial def namesFamily (k : String) : Expr → Bool
   | .elim i _ m bs x => i == k || (m::x::bs).any (namesFamily k)
   | _ => false
 
+/-- Whether `t` takes apart a value of family `k`. -/
+partial def opensFamily (k : String) : Expr → Bool
+  | .fam _ xs | .intro _ _ xs => xs.any (opensFamily k)
+  | .pi _ _ a t | .lam _ _ a t | .sigma _ _ a t | .app a t => opensFamily k a || opensFamily k t
+  | .pack a t u | .split a t u => [a,t,u].any (opensFamily k)
+  | .elim i _ m bs x => i == k || (m::x::bs).any (opensFamily k)
+  | .var _ | .univ _ | .global _ => false
+
 /-- `t` as a function of `x`, under one new binder. -/
 def abstractAt (x t : Expr) : Expr := replace (lift 1 x) (.var 0) 0 (lift 1 t)
 

@@ -4,7 +4,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parents[1]
-cli = root / ".lake/build/bin/yuta"
+cli = root / ".lake/build/bin/yuta-old"
 source = root / "Examples/Library"
 tree = root / "Examples/B64/Tree.yuta"
 

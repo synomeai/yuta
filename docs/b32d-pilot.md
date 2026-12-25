@@ -73,10 +73,10 @@ t は変換済みの子。元の尾を保持して二度呼ぶ必要はない。
 - allDepths は抽象木で、構築子と欄の合成が恒等なら任意の深さで復元できると証明した。vmRoundTrip は本体の LocalLaw を前提に十分な燃料で順次実行が成功することを証明した。**replay 成功から本体の LocalLaw を導く証明は未接続**。生成ファイルには実行コードと型宣言があり、往復則の Proof はまだ含まない。通常の check だけで往復則を保証することはできない。
 
 ```sh
-lake build yuta ExtensionReview
+lake build yuta-old ExtensionReview
 lake env lean --run research/RecursiveGoal.lean | diff - Examples/B32/Recursive/Sequence.yuta
 lake env lean --run research/RecursiveGoal.lean Examples/B26/Mirror.yuta | diff - Examples/B32/Recursive/Documents.yuta
-.lake/build/bin/yuta run Examples/B32/Recursive/Documents.yuta roundTrip 'Join(Text(A), B, Blank)'
+.lake/build/bin/yuta-old run Examples/B32/Recursive/Documents.yuta roundTrip 'Join(Text(A), B, Blank)'
 ```
 
 次は一段の証拠を子の位置付きで出力し、検査器が読み戻した実装から LocalLaw を構築する。探索器の正しさを信頼せず、読取側または書込側を差し替えたときにも再検査できることを採用条件にする。

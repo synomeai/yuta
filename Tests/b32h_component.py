@@ -52,7 +52,7 @@ def read_tables(folder,tables):
     files = [folder/f for f in ('Spec.yuta','Impl.yuta','Proof.yuta')]
     out = {}
     for tab,name in tables.items():
-        actual = tuple(BIT.index(check_output([BIN/'yuta','verify',*files,name,f'Both({x}, {y})'],
+        actual = tuple(BIT.index(check_output([BIN/'yuta-old','verify',*files,name,f'Both({x}, {y})'],
                       text=True).strip()) for x,y in product(BIT,repeat=2))
         assert tab==actual
         out[name] = actual

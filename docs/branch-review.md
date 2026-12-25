@@ -135,7 +135,7 @@ oneSnapshot は任意の二組の使用量式 f,g について、真の組と偽
 ## 再現
 
 ```sh
-lake build BranchReview yuta
+lake build BranchReview yuta-old
 lake env lean -DwarningAsError=true research/BranchReview.lean
 python3 research/scripts/branch_review.py
 ```

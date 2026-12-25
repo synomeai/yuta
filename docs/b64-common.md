@@ -59,8 +59,8 @@ $$
 ## 検査経路と限界
 
 ~~~sh
-lake build yuta
-.lake/build/bin/yuta check research/B64Common/check.yutap
+lake build yuta-old
+.lake/build/bin/yuta-old check research/B64Common/check.yutap
 python3 Tests/b64common.py
 ~~~
 

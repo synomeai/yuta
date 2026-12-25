@@ -1,7 +1,7 @@
 import Surface.Reread
 open Surface
 
-private def usage := "usage: yuta1 FILE.yuta ... [--run FUNCTION (INPUT ... | -)]"
+private def usage := "usage: yuta FILE.yuta ... [--run FUNCTION (INPUT ... | -)]"
 
 def main (args : List String) : IO UInt32 := do
   let files := args.takeWhile (· != "--run")
@@ -13,14 +13,15 @@ def main (args : List String) : IO UInt32 := do
     | .ok ms => all := all ++ ms
     | .error e => IO.eprintln e; return 1
   let missing := openHoles all
-  let result : Err (World × List Hole) := build all
-  let (w,owed) ← match result with
+  let result : Err Built := build all
+  let b ← match result with
     | .ok r => pure r
     | .error e => IO.eprintln e; return 1
+  let (w,owed) := (b.world,b.owed)
   unless owed.isEmpty do
     IO.println ("unfinished\n" ++ "\n".intercalate (owed.map Hole.show))
     return 1
-  if let .error e := Reread.compare all w then IO.eprintln e; return 1
+  if let .error e := Reread.everything all b then IO.eprintln e; return 1
   match rest with
   | [] =>
     IO.println (if missing.isEmpty then "checked" else s!"checked, open: {", ".intercalate (missing.map Prod.snd)}")

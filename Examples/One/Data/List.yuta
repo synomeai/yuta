@@ -1,0 +1,32 @@
+// Lists: looking two deep, and marking every element.
+Spec Sequences {
+  data Bit { Off; On; }
+  data List[A] { Nil; Cons(A, List[A]); }
+  fn swapFirst(xs: List[Bit]): List[Bit];
+  fn mark(xs: List[Bit]): List[Bit];
+  fn swapBack(xs: List[Bit]): List[Bit];
+  law empty: swapFirst(Nil) == Nil;
+  law singleton(x: Bit): swapFirst(Cons(x, Nil)) == Cons(x, Nil);
+  law exchange(x: Bit, y: Bit, rest: List[Bit]): swapFirst(Cons(x, Cons(y, rest))) == Cons(y, Cons(x, rest));
+}
+Impl Bits : Sequences {
+  fn swapFirst(xs) {
+    match xs {
+      Nil => Nil;
+      Cons(x, Nil) => Cons(x, Nil);
+      Cons(x, Cons(y, rest)) => Cons(y, Cons(x, rest));
+    }
+  }
+  fn mark(xs) {
+    match xs {
+      Nil => Nil;
+      Cons(x, marked) => Cons(On, Cons(x, mark(marked)));
+    }
+  }
+  fn swapBack(xs) { swapFirst(swapFirst(xs)) }
+}
+Proof Swapped : Sequences for Bits {
+  law empty { refl }
+  law singleton(x) { refl }
+  law exchange(x, y, rest) { refl }
+}

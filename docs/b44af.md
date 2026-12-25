@@ -74,7 +74,7 @@ Python の試作は循環のない規則列で、直前の**公開された直�
 - 別試験では表を使わず、撤回、再提供、同名の編集、一括交換、キュー破損と復帰を含む9状態を実際の検査器で再生した。呼び出しは新規17回、局所9回。各状態の結果が一致した。利用側の法則の転送と最終結合は研究模型で、実行時間の比較や実際の OS の検証ではない。
 
 ~~~sh
-lake build yuta yuta4 yuta6 yuta7 OpenProgramReview RequirementReview
+lake build yuta-old yuta4 yuta6 yuta7 OpenProgramReview RequirementReview
 python3 -B Tests/b44_revision.py
 python3 -B Tests/recovery.py
 python3 -B Tests/b44_draft.py

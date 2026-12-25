@@ -109,7 +109,7 @@ resume、outcomeResume、squash は判定の再開、観測の再開、連続す
 Lean では上記の定理と、明示決定の有無が取り消しで初めて見える withdrawal を検査。Python は実際の yuta goals に対して4欄の指定81通りを試験した。64通りが完成可能で、異なる残余関係は36種類。うち20種類で明示された欄を一意に復元できない。関係と撤回する欄の組では24種類で撤回後の候補が一意に決まらない。この試験では撤回を指定の除外で模擬した。三入力から失敗または二値への部分写像27個でも、現在の受理と観測集合だけでは4群で将来を区別できなかった。
 
 ~~~sh
-lake build yuta OpenProgramReview
+lake build yuta-old OpenProgramReview
 python3 -B Tests/b42_relations.py
 python3 -B Tests/open_program.py
 ~~~

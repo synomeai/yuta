@@ -115,7 +115,7 @@ UK1 を B6.1c と一緒に進め、製品開発を止めない。UK2 で題材�
 ## 再現
 
 ~~~sh
-lake build KernelCandidateReview BodyTermReview UnifiedReview PlanReview YutaCoreTests YutaCheckTests YutaLangTests YutaRunTests yuta yuta-gen
+lake build KernelCandidateReview BodyTermReview UnifiedReview PlanReview YutaCoreTests YutaCheckTests YutaLangTests YutaRunTests yuta-old yuta-gen
 lake env lean --run Tests/B60.lean
 python3 -B Tests/b61a.py
 lake env lean research/UK0/Elimination.lean

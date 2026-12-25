@@ -4,7 +4,7 @@ from subprocess import run
 from tempfile import TemporaryDirectory
 
 ROOT = Path(__file__).resolve().parents[1]
-BIN = ROOT / ".lake/build/bin/yuta"
+BIN = ROOT / ".lake/build/bin/yuta-old"
 SPEC, BASE, PROOF = [ROOT / f"Examples/B60/{s}.yuta" for s in ("Spec", "Impl", "Proof")]
 SPLIT = ROOT / "Examples/B61/Impl.yuta"
 SRC = """Spec S {

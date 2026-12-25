@@ -28,7 +28,7 @@ with TemporaryDirectory() as temp:
     src = (EX / "Format.yuta").read_text()
     spec.write_text(src)
     gen = BIN / "yuta-gen"
-    verify = (BIN / "yuta", "verify", spec)
+    verify = (BIN / "yuta-old", "verify", spec)
     for mode in ["direct", "rebuild"]:
         dst = work / mode
         check(gen, spec, dst, *([] if mode == "direct" else [mode]))
@@ -63,7 +63,7 @@ with TemporaryDirectory() as temp:
         bad = code.replace(old, new)
         assert bad != code
         raw.write_text(header + bad)
-        check(BIN / "yuta", "check", raw)
+        check(BIN / "yuta-old", "check", raw)
         impl.write_text(bad)
         check(*verify, impl, proof, error="violates law")
     impl.write_text(code)

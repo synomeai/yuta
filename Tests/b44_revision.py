@@ -50,7 +50,7 @@ def oracle(d):
     for body in (BODY,BODY.replace("Busy(current, incoming)","Busy(incoming, current)")):
         impl=d/"Queue.yuta"
         impl.write_text(body)
-        q[body]=label(cli(BIN/"yuta","verify",Q/"Spec.yuta",impl,Q/"Preview/Proof.yuta"))
+        q[body]=label(cli(BIN/"yuta-old","verify",Q/"Spec.yuta",impl,Q/"Preview/Proof.yuta"))
         assert (q[body].tag=="ok")==(body==BODY)
     return codec,q
 
@@ -167,7 +167,7 @@ def live_replay(d,q):
                 return label(codec_check(file,w,r,p))
             file=d/"Page.yuta"
             file.write_text(key)
-            return label(cli(BIN/"yuta","verify",Q/"Spec.yuta",file,Q/"Preview/Proof.yuta"))
+            return label(cli(BIN/"yuta-old","verify",Q/"Spec.yuta",file,Q/"Preview/Proof.yuta"))
     cold,warm=Live(),Live()
     reference,incremental=graph(cold,cold),graph(warm,warm)
     old=dict(text=SOURCE,write="Save",read="Read",proof="Both",queueBody=BODY)

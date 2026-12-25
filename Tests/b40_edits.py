@@ -115,7 +115,7 @@ class Editor:
                 return ("obligation", loc, goal, code, snap.target, snap.provider)
             (out / "Impl.yuta").write_text(code)
             (out / "Proof.yuta").write_text(snap.proof)
-            err, msg = invoke(BIN/"yuta", "local", *fs, out, "Cons(B, Nil)")
+            err, msg = invoke(BIN/"yuta-old", "local", *fs, out, "Cons(B, Nil)")
             return ("rejected" if err else "checked", loc, goal, msg)
 
 

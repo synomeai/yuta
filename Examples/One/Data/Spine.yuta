@@ -1,0 +1,15 @@
+// A list turned into a tree.
+Spec Spine {
+  data Bit { Off; On; }
+  data List[A] { Nil; Cons(A, List[A]); }
+  data Tree[A] { Empty; Node(Tree[A], A, Tree[A]); }
+  fn fromList(xs: List[Bit]): Tree[Bit];
+}
+Impl Build : Spine {
+  fn fromList(xs) {
+    match xs {
+      Nil => Empty;
+      Cons(x, subtree) => Node(Empty, x, fromList(subtree));
+    }
+  }
+}

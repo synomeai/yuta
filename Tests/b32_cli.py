@@ -12,7 +12,7 @@ ROOT = Path(__file__).resolve().parents[1]
 BASE = ROOT / "Examples/B30"
 SPEC = BASE / "Format.yuta"
 SUMMARY = ROOT / "Examples/B32/Summary.yuta"
-VM = ROOT / ".lake/build/bin/yuta"
+VM = ROOT / ".lake/build/bin/yuta-old"
 GEN = ROOT / ".lake/build/bin/yuta-gen"
 
 

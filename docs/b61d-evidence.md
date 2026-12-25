@@ -108,7 +108,7 @@ Spec と Impl を指定して自動再生を明示的に依頼できる入口を
 ## 再現
 
 ```sh
-lake build EvidenceReview evidence-review yuta
+lake build EvidenceReview evidence-review yuta-old
 .lake/build/bin/evidence-review Examples/B60/Spec.yuta Examples/B61/Impl.yuta
 python3 -B Tests/b61d_auto.py
 ```

@@ -6,7 +6,7 @@ from shutil import copyfile
 
 root = Path(__file__).resolve().parents[1]
 ex = root / "Examples/B64D"
-cli = root / ".lake/build/bin/yuta"
+cli = root / ".lake/build/bin/yuta-old"
 ring = root / "Examples/B63/Ring.yuta"
 proof = root / "Examples/B64/Proof.yuta"
 lean = ("lake", "env", "lean", "-DwarningAsError=true")

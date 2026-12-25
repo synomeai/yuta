@@ -26,8 +26,8 @@ fn twice(n) {
 リポジトリのルートで実行する。
 
 ```sh
-lake build yuta research.RecursiveReplay
-Y=.lake/build/bin/yuta
+lake build yuta-old research.RecursiveReplay
+Y=.lake/build/bin/yuta-old
 $Y run Examples/Data/Nat.yuta twice 'Succ(Succ(Zero))'
 $Y run Examples/Data/List.yuta swapFirst 'Cons(On, Cons(Off, Nil))'
 $Y run Examples/Data/Tree.yuta rotateRight 'Node(Node(Empty, On, Empty), Off, Empty)'

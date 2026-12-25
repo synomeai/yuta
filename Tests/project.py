@@ -1,11 +1,11 @@
-"""B1 black-box tests. Run after lake build yuta."""
+"""B1 black-box tests. Run after lake build yuta-old."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from subprocess import run
 from shutil import copytree
 
 ROOT = Path(__file__).resolve().parents[1]
-CLI = ROOT / ".lake/build/bin/yuta"
+CLI = ROOT / ".lake/build/bin/yuta-old"
 
 
 def test(home):

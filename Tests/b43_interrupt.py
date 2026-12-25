@@ -8,7 +8,7 @@ from b43_sources import ROOT, BIN, accepted
 from subprocess import run
 
 GEN = BIN.with_name("yuta-gen")
-VM = BIN.with_name("yuta")
+VM = BIN.with_name("yuta-old")
 OBS = list(product(("Masked","Open"),("Lower","Equal","Higher"),("Early","Expired")))
 KEEP = ("current","ready")
 SWITCH = ("ready","current")

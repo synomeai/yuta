@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parents[1]
 study = root / "research/B64Common"
-cli = root / ".lake/build/bin/yuta"
+cli = root / ".lake/build/bin/yuta-old"
 source = root / "Examples/B63/Ring.yuta"
 export = root / "research/B64/Export.lean"
 lean = ("lake", "env", "lean")

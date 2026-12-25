@@ -5,7 +5,7 @@ from itertools import product
 from subprocess import run
 
 ROOT = Path(__file__).resolve().parents[1]
-BIN = ROOT / '.lake/build/bin/yuta'
+BIN = ROOT / '.lake/build/bin/yuta-old'
 F = ROOT / 'Examples/B50'
 
 

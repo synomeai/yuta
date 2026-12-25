@@ -49,7 +49,7 @@ def verify(left):
         run([BIN/'yuta-gen',d/'Spec.yuta',tmp],check=True)
         for f in ['Impl.yuta','Proof.yuta']:
             assert (tmp/f).read_bytes()==(d/f).read_bytes()
-        cmd = [BIN/'yuta','verify',d/'Spec.yuta',tmp/'Impl.yuta',tmp/'Proof.yuta']
+        cmd = [BIN/'yuta-old','verify',d/'Spec.yuta',tmp/'Impl.yuta',tmp/'Proof.yuta']
         actual = {k:check_output([*cmd,*k],text=True).strip() for k in expected}
         assert actual==expected
     return actual

@@ -34,6 +34,6 @@ accessBound は欄に触れずに選んだ命令の実行結果と put/get の�
 
 ~~~sh
 bash Tools/verify-b64.sh
-.lake/build/bin/yuta induct --auto Examples/B64/Initial.yuta Examples/B63/Ring.yuta
+.lake/build/bin/yuta-old induct --auto Examples/B64/Initial.yuta Examples/B63/Ring.yuta
 lake env lean --run Examples/B64D/Verify.lean Examples/B63/Ring.yuta Examples/B64D/FIFO.yuta Examples/B64D/Layout.yuta
 ~~~

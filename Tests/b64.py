@@ -5,7 +5,7 @@ from tempfile import TemporaryDirectory
 from shutil import copyfile
 
 root = Path(__file__).resolve().parents[1]
-cli = root / ".lake/build/bin/yuta"
+cli = root / ".lake/build/bin/yuta-old"
 ring = root / "Examples/B63/Ring.yuta"
 example = root / "Examples/B64"
 study = root / "research/B64"

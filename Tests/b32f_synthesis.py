@@ -394,7 +394,7 @@ def verify_component():
         subprocess.run([binary/'yuta-gen',folder/'Spec.yuta',generated],check=True)
         for name in ['Impl.yuta','Proof.yuta']:
             assert (folder/name).read_bytes()==(generated/name).read_bytes()
-        cmd = [binary/'yuta','verify',folder/'Spec.yuta',generated/'Impl.yuta',generated/'Proof.yuta']
+        cmd = [binary/'yuta-old','verify',folder/'Spec.yuta',generated/'Impl.yuta',generated/'Proof.yuta']
         for fn,arg,expected in tests:
             actual = subprocess.check_output([*cmd,fn,arg],text=True).strip()
             assert actual==expected,(fn,arg,expected,actual)

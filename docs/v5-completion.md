@@ -97,11 +97,11 @@ P1 で公開契約と成果物の境界が固まったら、P0 の完全検査�
 当初の照合コマンドを以下に残す。P0 の再現手順は [部品交換](p0.md) を参照。
 
 ~~~sh
-lake build yuta yuta-gen UK4Review
+lake build yuta-old yuta-gen UK4Review
 bash Tools/verify-b64.sh
 python3 Tests/b61d.py
 python3 Tests/b61e.py
-.lake/build/bin/yuta verify Examples/B60/Spec.yuta Examples/B61/Impl.yuta --run step 'Pop(Full1(C,B))'
+.lake/build/bin/yuta-old verify Examples/B60/Spec.yuta Examples/B61/Impl.yuta --run step 'Pop(Full1(C,B))'
 ~~~
 
 - B6.1d は受理10・拒否27。B6.1e は検証21・拒否14・使用量違反1・未解決6。上記 Pop は Taken(One0(C), B)。B6.4 の検査用実装では記号遷移40件と不正変更11件を確認。

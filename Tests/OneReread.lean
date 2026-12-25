@@ -37,7 +37,7 @@ partial def changes (w : World) (n : Nat) (t : Expr) : List Expr :=
 def load (paths : List String) : IO (List Module × World) := do
   let mut all : List Module := []
   for p in paths do all := all ++ (← IO.ofExcept (parse p (← IO.FS.readFile s!"Examples/One/{p}.yuta")))
-  let (w,_) ← IO.ofExcept (build all)
+  let ⟨w,_,_⟩ ← IO.ofExcept (build all)
   IO.ofExcept (Reread.compare all w)
   return (all,w)
 
@@ -94,7 +94,9 @@ def suite (paths : List String) (most : Nat) : IO Tally := do
 
 def main : IO Unit := do
   let work ← [(["Words"],12),(["Laws"],6),(["Compiler"],12),(["Desk"],12),(["Frame/Spec","Frame/Direct"],12),
-    (["Lending/Spec","Lending/Promise","Lending/Slips"],2),(["Queue/Spec","Queue/Chain","Queue/Client"],12)].mapM fun (p,n) =>
+    (["Lending/Spec","Lending/Promise","Lending/Slips"],2),(["Queue/Spec","Queue/Chain","Queue/Client"],12),
+    (["Machine/Spec","Machine/Counter"],12),(["Policy/Spec","Policy/Recent"],12),(["Guarded"],12),(["Lending/Shelf"],6),
+    (["Sort/Spec","Sort/Direct"],6)].mapM fun (p,n) =>
       return (p,← IO.asTask (suite p n))
   let mut bad := false
   for (p,t) in work do

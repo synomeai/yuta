@@ -26,7 +26,7 @@
 
 ## 結果
 
-再現は `lake build yuta` の後に `python3 Tests/lending.py`。
+再現は `lake build yuta-old` の後に `python3 Tests/lending.py`。
 
 | 基準 | 結果 |
 |---|---|

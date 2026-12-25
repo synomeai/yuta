@@ -55,6 +55,6 @@ $$
 再現はリポジトリ直下で次を実行する。
 
 ```sh
-lake build StatefulReview yuta
+lake build StatefulReview yuta-old
 python3 research/B62/check.py
 ```

@@ -7,7 +7,7 @@ root = Path(__file__).resolve().parents[1]
 ring = root / 'Examples/B63/Ring.yuta'
 base = root / 'Examples/B64D'
 spec, layout = base / 'FIFO.yuta', base / 'Layout.yuta'
-cli = root / '.lake/build/bin/yuta'
+cli = root / '.lake/build/bin/yuta-old'
 
 
 def check(*args, error=None):

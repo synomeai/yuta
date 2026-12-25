@@ -18,7 +18,7 @@ def suite(d):
     spec, impl, cert = [d/(s+".yuta") for s in ("Spec", "Impl", "Proof")]
     def verify(text, success=True):
         cert.write_text(text)
-        r = run([BIN/"yuta","verify",spec,impl,cert],capture_output=True,text=True,timeout=90)
+        r = run([BIN/"yuta-old","verify",spec,impl,cert],capture_output=True,text=True,timeout=90)
         assert r.returncode == (0 if success else 1), (text, r.stderr)
         return r.stderr
 
@@ -115,7 +115,7 @@ def suite(d):
     large = test(unit.replace("Only;", " ".join(f"V{i};" for i in range(9))),swap,"pending")
     assert large["finiteTrials"]==0 and large["residuals"][0]["reason"]=="symbolic mismatch"
     assert test(unit,swap,"finite-review")["proof"] is None
-    assert run([BIN/"yuta","run",spec,"--impl",impl,"Both(Only,Only)"],text=True,
+    assert run([BIN/"yuta-old","run",spec,"--impl",impl,"Both(Only,Only)"],text=True,
                capture_output=True,check=True).stdout.strip()=="Both(Only, Only)"
     nat = read("Data/Nat/Spec").replace("= k;", "= Succ(k);")
     folded = read("Data/Nat/Impl").replace("case n","fold n").replace("=> k;","=> Succ(k);")

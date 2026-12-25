@@ -1,0 +1,32 @@
+// Trees.
+Spec Trees {
+  data Bit { Off; On; }
+  data Tree[A] { Empty; Node(Tree[A], A, Tree[A]); }
+  fn mirror(tree: Tree[Bit]): Tree[Bit];
+  fn rotateRight(tree: Tree[Bit]): Tree[Bit];
+  fn mirrorBack(tree: Tree[Bit]): Tree[Bit];
+  law empty: rotateRight(Empty) == Empty;
+  law fixed(x: Bit, r: Tree[Bit]): rotateRight(Node(Empty, x, r)) == Node(Empty, x, r);
+  law rotate(a: Tree[Bit], x: Bit, b: Tree[Bit], y: Bit, c: Tree[Bit]): rotateRight(Node(Node(a, x, b), y, c)) == Node(a, x, Node(b, y, c));
+}
+Impl Binary : Trees {
+  fn mirror(tree) {
+    match tree {
+      Empty => Empty;
+      Node(l, x, r) => Node(mirror(r), x, mirror(l));
+    }
+  }
+  fn rotateRight(tree) {
+    match tree {
+      Empty => Empty;
+      Node(Empty, x, r) => Node(Empty, x, r);
+      Node(Node(a, x, b), y, c) => Node(a, x, Node(b, y, c));
+    }
+  }
+  fn mirrorBack(tree) { mirror(mirror(tree)) }
+}
+Proof Rotated : Trees for Binary {
+  law empty { refl }
+  law fixed(x, r) { refl }
+  law rotate(a, x, b, y, c) { refl }
+}

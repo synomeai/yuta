@@ -1,0 +1,23 @@
+// A write needs a ticket. The ticket is evidence only: it is gone when running.
+Library Guarded {
+  data Page { Blank; Ink; }
+  data Reply { Granted; Denied; }
+  type Ticket { Ticket; }
+  type Buffer { Buffer(Page, Page); }
+  type State { State(erase Ticket, Buffer); }
+
+  fn edit(reply: Reply, erase t: Ticket, once b: Buffer): State {
+    match reply {
+      Granted => match b { Buffer(l, r) => State(t, Buffer(Blank, r)); };
+      Denied => State(t, b);
+    }
+  }
+  fn again(reply: Reply, s: State): State {
+    match s { State(t, b) => edit(reply, t, b); }
+  }
+  law granted(t: Ticket, l: Page, r: Page):
+      edit(Granted, t, Buffer(l, r)) == State(t, Buffer(Blank, r)) { refl }
+  law denied(t: Ticket, b: Buffer): edit(Denied, t, b) == State(t, b) { refl }
+  law retried(t: Ticket, l: Page, r: Page):
+      again(Granted, edit(Denied, t, Buffer(l, r))) == State(t, Buffer(Blank, r)) { refl }
+}

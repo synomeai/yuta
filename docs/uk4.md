@@ -102,11 +102,11 @@ GhostReuse は共有可能性の証拠を要する。不透明な等式族で拒
 
 ```sh
 python3 Tools/verify-uk3-clean.py --uk4
-lake build yuta evidence-review
+lake build yuta-old evidence-review
 python3 Tests/b61d.py
 python3 Tests/b61e.py
 python3 Tests/b61d_auto.py
-.lake/build/bin/yuta verify Examples/B60/Spec.yuta Examples/B61/Impl.yuta --run step 'Pop(Full1(C,B))'
+.lake/build/bin/yuta-old verify Examples/B60/Spec.yuta Examples/B61/Impl.yuta --run step 'Pop(Full1(C,B))'
 ```
 
 クリーン検査はローカルの依存ソース199個をコピーし、UK2〜UK4の対象と実行試験を再構築する。CLI は別にビルドして確認した。最後の出力は Taken(One0(C), B) となる。

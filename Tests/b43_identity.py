@@ -8,7 +8,7 @@ import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
 EX = ROOT / "Examples"
-BIN = ROOT / ".lake/build/bin/yuta"
+BIN = ROOT / ".lake/build/bin/yuta-old"
 QUEUE = EX / "B43/Queue"
 
 

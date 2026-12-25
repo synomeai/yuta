@@ -75,7 +75,7 @@ AI もソースを編集できる。ここでの権限は代入経路の区別�
 一つの未完成の宣言から、どの入力と依存宣言の下で、どの位置に、どの型の項が必要かを返す。使用量は確定分と残る制約を分ける。表示位置で解を識別しない。未完成状態から配布可能な成功は返さず、穴を埋めた後は元の検査器が判断する。最初は再解析を許し、変更時の正確性を優先する。
 
 ```sh
-lake build yuta yuta-gen ExtensionReview RemainingBridgeReview
+lake build yuta-old yuta-gen ExtensionReview RemainingBridgeReview
 python3 Tests/b40_edits.py
 python3 Tests/b40_boundary.py
 ```

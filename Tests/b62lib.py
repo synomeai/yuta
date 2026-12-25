@@ -6,7 +6,7 @@ from shutil import copytree
 
 root = Path(__file__).resolve().parents[1]
 ex = root / "Examples/B62Lib"
-cli = root / ".lake/build/bin/yuta"
+cli = root / ".lake/build/bin/yuta-old"
 
 
 def check(*args, want=None, reject=None, status=0):

@@ -4,7 +4,7 @@ from pathlib import Path
 from subprocess import run
 
 ROOT = Path(__file__).resolve().parents[1]
-CLI = ROOT / ".lake/build/bin/yuta"
+CLI = ROOT / ".lake/build/bin/yuta-old"
 EXAMPLE = ROOT / "Examples/B28/Upgrade.yuta"
 
 

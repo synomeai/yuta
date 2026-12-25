@@ -60,7 +60,7 @@ Pipeline.afterLinkEq は受け取り側の検査を毎回実行し、その失�
 
 ```sh
 python3 Tools/verify-uk3-clean.py --uk35
-lake build yuta
+lake build yuta-old
 python3 Tests/b61d.py
 python3 Tests/b61e.py
 ```

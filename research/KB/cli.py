@@ -22,7 +22,7 @@ def exercise(tmp):
             if s not in paths:
                 paths[s] = tmp / f'{len(paths)}.yuta'
                 paths[s].write_text(s)
-        p = run([root/'.lake/build/bin/yuta',cmd,*(paths[s] for s in args)],
+        p = run([root/'.lake/build/bin/yuta-old',cmd,*(paths[s] for s in args)],
                 capture_output=True, text=True,timeout=30)
         msg = p.stdout + p.stderr
         assert (code is None or p.returncode == code) and reason in msg, (cmd,code,reason,msg)

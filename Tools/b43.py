@@ -147,7 +147,7 @@ def main():
     p.add_argument("spec")
     p.add_argument("draft")
     p.add_argument("out")
-    p.add_argument("--yuta", default=os.environ.get("YUTA","yuta"))
+    p.add_argument("--yuta", default=os.environ.get("YUTA","yuta-old"))
     p.add_argument("--preview",action="store_true",help="unverified, unguarded equations only")
     for key in ("set","binding"):
         p.add_argument("--"+key, nargs=2, action="append", default=[])

@@ -27,6 +27,12 @@ def delay (names : List String) (ty term : Expr) : M (Bool × Expr × Expr) := d
   let unit := Expr.fam "nothing" []
   return (true,.pi .many .index unit (lift 1 ty),.lam .many .index unit (lift 1 term))
 
+/-- Only a type whose constructors are known here can be taken apart. -/
+def public_ (s : Scope) (k : String) (ix : List Expr) (p : Pos) : M Unit := do
+  let some inst := (← get).instOf k ix | failAt p "cannot match a value of this type"
+  if inst.opaque_ || !s.mods.contains inst.owner then
+    failAt p s!"the contents of {inst.ref.show false} are not public here"
+
 /-- Some value of the type, for cases that cannot happen. -/
 partial def filler (s : Scope) (a : Expr) : M Expr := do
   go 8 [] (← normal a)
@@ -670,7 +676,15 @@ partial def construct (s : Scope) (p : Pos) (f : Syn) (xs : List Syn) (want : Op
 /-- Case analysis on several values at once. The first row decides which value
 to open next. -/
 partial def matrix (s : Scope) (goal : Expr) (xs : List Expr) (rows : List Rule) (p : Pos) : M Expr := do
-  let some r := rows.head? | failAt p "this match has no cases"
+  let some r := rows.head? | do
+    -- A value of a type without constructors closes any goal.
+    let v := xs.head?.getD default
+    if let .fam k ix ← typeOf s v then
+      let some inst := (← get).instOf k ix | failAt p s!"cannot match a value of this type"
+      unless inst.opaque_ || !s.mods.contains inst.owner do
+        if (← family (← get).env k).rows.isEmpty then
+          return .elim k [] (← motiveOf k ix v goal []) [] v
+    failAt p "this match has no cases"
   let some c := r.pats.findIdx? (!plain ·) | do
     let bound := (r.pats.zip xs).filterMap fun
       | (.var _ x,t) => some (x,t)
@@ -834,7 +848,9 @@ partial def signature (key base : String) (entry : FnEntry) : M (List String × 
     return (names,bs,← normal (← elabType check synth s' out))
   | some (hk,h) =>
     if h.decl.law != d.law then failAt d.pos s!"{d.name} must be declared with the same keyword as in the Spec"
-    let (_,bs,out) ← signature hk hk h
+    unless h.decl.tparams.length == entry.tps.length do
+      failAt d.pos s!"{d.name} has {h.decl.tparams.length} type parameters in the Spec"
+    let (_,bs,out) ← signature hk hk {h with tps := h.decl.tparams.zip (entry.tps.map Prod.snd)}
     unless bs.length == names.length do
       failAt d.pos s!"{d.name} has {bs.length} parameters in the Spec, but {names.length} here"
     let mut s : Scope := {mods := entry.scope, tps := entry.tps, law := d.law, live := false}
@@ -1007,9 +1023,11 @@ partial def single (entry : FnEntry) (names : List String) (bs : List Binder) (o
       if !fixed q || depends then open_ := open_ ++ [q]
   let task : Task := ⟨d.name,d.law,names,s,r,open_,out,arms.map fun (q,b) => ⟨[q],[],b,q.pos⟩,p,false⟩
   modify fun w => {w with needPart := false}
+  let before ← get
   let mut (t,part) := (← recurse task false,false)
   if (← get).needPart then
-    modify fun w => {w with needPart := false}
+    -- Nothing of the first attempt stays, its holes included.
+    set before
     (t,part) := (← recurse task true,true)
   return apps t ((if part && !d.law then [task.subject] else []) ++ open_.map (.var ∘ slot))
 
@@ -1017,6 +1035,7 @@ partial def single (entry : FnEntry) (names : List String) (bs : List Binder) (o
 partial def recurse (t : Task) (part : Bool) : M Expr := do
   let s := t.scope
   let .fam k ix ← typeOf s t.subject | failAt t.pos s!"{t.name} cannot match this value"
+  public_ s k ix t.pos
   let goal ← t.motive part
   let gs ← guards s ix
   let motive ← motiveOf k ix t.subject goal gs
@@ -1194,9 +1213,11 @@ partial def together (keys : List String) : M Unit := do
       arms.map fun (q,b) => ⟨[q],[],b,q.pos⟩,p,true⟩
     return (key,d,bs,task)
   modify fun w => {w with needPart := false}
+  let before ← get
   let mut (terms,part) := (← groupBodies (tasks.map (·.2.2.2)) false,false)
   if (← get).needPart then
-    modify fun w => {w with needPart := false}
+    -- Nothing of the first attempt stays, its holes included.
+    set before
     (terms,part) := (← groupBodies (tasks.map (·.2.2.2)) true,true)
   for ((key,d,bs,t),body) in tasks.zip terms do
     let args := (if part && !t.law then [t.subject] else []) ++ t.open_.map (.var ∘ t.slot)
@@ -1207,6 +1228,7 @@ partial def groupBodies (tasks : List Task) (part : Bool) : M (List Expr) := do
   unless tasks.all (·.law == first.law) do failAt first.pos "a law and a function cannot call each other"
   let kinds ← tasks.mapM fun t => do
     let .fam k ix ← typeOf t.scope t.subject | failAt t.pos s!"{t.name} cannot match this value"
+    public_ t.scope k ix t.pos
     if anyVar (fun _ => true) (.fam k ix) then failAt t.pos "functions that call each other cannot match an indexed value yet"
     return (k,ix)
   let some (k,_) := kinds.head? | throw "empty group"

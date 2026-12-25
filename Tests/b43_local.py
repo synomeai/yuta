@@ -28,7 +28,7 @@ class Local(unittest.TestCase):
 
     def generate(self, folder, flags=(), **options):
         return b43.complete(folder/"Spec.yuta",folder/"Draft.yuta",self.out,flags,
-                            BINARY or "yuta",**options)
+                            BINARY or "yuta-old",**options)
 
     def test_queue(self):
         d=self.generate(QUEUE,preview=True)

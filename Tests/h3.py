@@ -3,7 +3,7 @@ from pathlib import Path
 from subprocess import run
 
 root = Path(__file__).resolve().parents[1]
-cli = root / ".lake/build/bin/yuta"
+cli = root / ".lake/build/bin/yuta-old"
 d, bad = root / "Examples/H3", root / "Examples/H3/bad"
 
 

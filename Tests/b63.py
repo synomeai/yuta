@@ -6,7 +6,7 @@ from tempfile import TemporaryDirectory
 from random import Random
 
 root = Path(__file__).resolve().parents[1]
-cli = root / ".lake/build/bin/yuta"
+cli = root / ".lake/build/bin/yuta-old"
 ring = root / "Examples/B63/Ring.yuta"
 
 

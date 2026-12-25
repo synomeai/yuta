@@ -1,0 +1,30 @@
+// Two pages. A policy decides which one to hand out; the rest is fixed.
+Spec Policy {
+  data Free { Both; Only0; Only1; Neither; }
+  data Op { Take; Release0; Release1; }
+  data Reply { Got0; Got1; Busy; Released; Invalid; }
+
+  data State;
+  fn step(s: State, o: Op): (Reply, State);
+  fn free(s: State): Free;
+
+  // Everything a policy may do: Take has a choice only when both are free.
+  data Allowed(o: Op, before: Free, r: Reply, after: Free) {
+    First: Allowed(Take, Both, Got0, Only1);
+    Second: Allowed(Take, Both, Got1, Only0);
+    Last0: Allowed(Take, Only0, Got0, Neither);
+    Last1: Allowed(Take, Only1, Got1, Neither);
+    Empty: Allowed(Take, Neither, Busy, Neither);
+    Twice0: Allowed(Release0, Both, Invalid, Both);
+    Again0: Allowed(Release0, Only0, Invalid, Only0);
+    Back0: Allowed(Release0, Neither, Released, Only0);
+    All0: Allowed(Release0, Only1, Released, Both);
+    Twice1: Allowed(Release1, Both, Invalid, Both);
+    Again1: Allowed(Release1, Only1, Invalid, Only1);
+    Back1: Allowed(Release1, Neither, Released, Only1);
+    All1: Allowed(Release1, Only0, Released, Both);
+  }
+  fn reply(s: State, o: Op): Reply { let (r, t) = step(s, o); r }
+  fn after(s: State, o: Op): State { let (r, t) = step(s, o); t }
+  law allowed(s: State, o: Op): Allowed(o, free(s), reply(s, o), free(after(s, o)));
+}

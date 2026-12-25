@@ -11,7 +11,7 @@ from b28_cli import render, expected
 ROOT = Path(__file__).resolve().parents[1]
 EX = ROOT / "Examples"
 GEN = ROOT / ".lake/build/bin/yuta-gen"
-VM = ROOT / ".lake/build/bin/yuta"
+VM = ROOT / ".lake/build/bin/yuta-old"
 ORDER = EX / "B31/Order.yuta"
 SUMMARY = EX / "B32/Summary.yuta"
 

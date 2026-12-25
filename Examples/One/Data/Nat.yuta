@@ -1,0 +1,20 @@
+// Numbers.
+Spec Arithmetic {
+  data Nat { Zero; Succ(Nat); }
+  fn increment(n: Nat): Nat;
+  fn predecessor(n: Nat): Nat;
+  fn twice(n: Nat): Nat;
+  fn oddNumber(n: Nat): Nat;
+  law floor: predecessor(Zero) == Zero;
+  law cancel(k: Nat): predecessor(Succ(k)) == k;
+}
+Impl Unary : Arithmetic {
+  fn increment(n) { match n { Zero => Succ(Zero); Succ(k) => Succ(Succ(k)); } }
+  fn predecessor(n) { match n { Zero => Zero; Succ(k) => k; } }
+  fn twice(n) { match n { Zero => Zero; Succ(doubled) => Succ(Succ(twice(doubled))); } }
+  fn oddNumber(n) { increment(twice(n)) }
+}
+Proof Counted : Arithmetic for Unary {
+  law floor { refl }
+  law cancel(k) { refl }
+}

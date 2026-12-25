@@ -89,7 +89,7 @@ B5.3a〜f の Logic.iota、frameSlot、frameHidden と合わせて読める。ar
 ## 再現
 
 ```sh
-lake build yuta DerivedReview IntegratedReview CompositionReview UnifiedReview PlanReview
+lake build yuta-old DerivedReview IntegratedReview CompositionReview UnifiedReview PlanReview
 python3 Tests/b50.py
 python3 Tests/data_types.py
 PYTHONDONTWRITEBYTECODE=1 python3 Tests/b45_compare.py

@@ -1,0 +1,17 @@
+// Three steps, each putting two neighbours in order.
+Spec Cells {
+  data Bit { Low; High; }
+  data Row { Quad(Bit, Bit, Bit, Bit); }
+  fn left(r: Row): Row;
+  fn middle(r: Row): Row;
+  fn right(r: Row): Row;
+
+  fn min(a: Bit, b: Bit): Bit { match (a, b) { (High, High) => High; _ => Low; } }
+  fn max(a: Bit, b: Bit): Bit { match (a, b) { (Low, Low) => Low; _ => High; } }
+  law lefts(a: Bit, b: Bit, c: Bit, d: Bit):
+    left(Quad(a, b, c, d)) == Quad(min(a, b), max(a, b), c, d);
+  law middles(a: Bit, b: Bit, c: Bit, d: Bit):
+    middle(Quad(a, b, c, d)) == Quad(a, min(b, c), max(b, c), d);
+  law rights(a: Bit, b: Bit, c: Bit, d: Bit):
+    right(Quad(a, b, c, d)) == Quad(a, b, min(c, d), max(c, d));
+}

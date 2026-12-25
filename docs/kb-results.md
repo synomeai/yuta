@@ -4,7 +4,7 @@
 
 ## 再現
 
-リポジトリのルートで Lean 4.37.1 と Python 3 を使う。未ビルドの場合は先に lake build yuta を実行し、YutaLang.Resolve と YutaLink.Component のビルド済みモジュールを用意する。B6.4b の induct と Examples/B63、Examples/B64 を含む作業ツリーが必要。Git の HEAD だけでは今回の作業ツリーを特定できない。
+リポジトリのルートで Lean 4.37.1 と Python 3 を使う。未ビルドの場合は先に lake build yuta-old を実行し、YutaLang.Resolve と YutaLink.Component のビルド済みモジュールを用意する。B6.4b の induct と Examples/B63、Examples/B64 を含む作業ツリーが必要。Git の HEAD だけでは今回の作業ツリーを特定できない。
 
 ~~~sh
 python3 research/KB/run.py

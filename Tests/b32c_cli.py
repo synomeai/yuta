@@ -11,7 +11,7 @@ from b28_cli import expected, render
 
 ROOT = Path(__file__).resolve().parents[1]
 EX = ROOT / "Examples"
-G, V = [ROOT / ".lake/build/bin" / name for name in ("yuta-gen", "yuta")]
+G, V = [ROOT / ".lake/build/bin" / name for name in ("yuta-gen", "yuta-old")]
 B = EX / "B32"
 
 

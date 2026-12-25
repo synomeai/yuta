@@ -1,0 +1,23 @@
+// Hands out page 1 first. The bits of the number are the pages in use.
+Impl High : Policy {
+  data State { S0; S1; S2; S3; }
+  fn free(s) { match s { S0 => Both; S1 => Only1; S2 => Only0; S3 => Neither; } }
+  fn step(s, o) {
+    match (s, o) {
+      (S0, Take) => (Got1, S2); (S0, Release0) => (Invalid, S0); (S0, Release1) => (Invalid, S0);
+      (S1, Take) => (Got1, S3); (S1, Release0) => (Released, S0); (S1, Release1) => (Invalid, S1);
+      (S2, Take) => (Got0, S3); (S2, Release0) => (Invalid, S2); (S2, Release1) => (Released, S0);
+      (S3, Take) => (Busy, S3); (S3, Release0) => (Released, S2); (S3, Release1) => (Released, S1);
+    }
+  }
+}
+Proof HighAllowed : Policy for High {
+  law allowed(s, o) {
+    match (s, o) {
+      (S0, Take) => Second; (S0, Release0) => Twice0; (S0, Release1) => Twice1;
+      (S1, Take) => Last1; (S1, Release0) => All0; (S1, Release1) => Again1;
+      (S2, Take) => Last0; (S2, Release0) => Again0; (S2, Release1) => All1;
+      (S3, Take) => Empty; (S3, Release0) => Back0; (S3, Release1) => Back1;
+    }
+  }
+}
