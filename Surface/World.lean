@@ -1,6 +1,6 @@
 import Surface.Parse
+import Surface.Kernel
 import research.UK2.Request
-import research.UK2.Expansion
 import research.UK3.Weaving
 
 /-! Names in scope and the kernel declarations made so far. Everything here
@@ -8,8 +8,6 @@ produces kernel terms; nothing here decides whether a term is accepted. -/
 namespace Surface
 open UK2 UK2.Expr
 open YutaUsage (Mode Calls)
-
-def reuse : Mode := .pass .reuse
 
 /-- The name in the source, without its module and its type arguments. -/
 def short (key : String) : String := ((key.splitOn "[").head!.splitOn ".").getLast!
@@ -44,9 +42,6 @@ structure FnInfo where
   names : List String
   law : Bool
   ty : Expr
-  /-- A resource without parameters is made afresh at each mention, so the
-  kernel sees a function of nothing. -/
-  thunk : Bool := false
   deriving Inhabited
 
 inductive State where
@@ -103,12 +98,6 @@ structure Hole where
 structure World where
   holes : List Hole := []
   env : Env := {}
-  /-- Laws whose proofs were checked without counting uses, newest first, with
-  type and proof. In `env` each is an unknown constant; see `World.revealed`. -/
-  unspent : List (String × Expr × Expr) := []
-  /-- Laws of a Spec with a single-use parameter. Only laws may use them, so
-  that their proofs need not count uses either. -/
-  lawHoles : List String := []
   types : List (String × DataDecl × List String) := []
   insts : List Inst := []
   fns : List (String × FnEntry) := []
@@ -277,7 +266,7 @@ partial def World.print (w : World) (names : List String) (t : Expr) : String :=
           let known := (h.names.reverse.zip xs).filter fun (n,x) => h.mine.contains n && go x != n
           let subst := ", ".intercalate (known.map fun (n,x) => s!"{n} := {go x}")
           go f ++ (if subst == "" then "" else s!"[{subst}]")
-        | none => go f ++ args ((xs.filter fun x => !(x matches .intro "nothing" ..)).map go)
+        | none => go f ++ args (xs.map go)
       | .pack _ x y => s!"({go x}, {go y})"
       | .split x _ _ => s!"(open {go x})"
       | .elim _ _ _ _ x => s!"(match {go x} ...)"
@@ -397,31 +386,12 @@ def typeOf (s : Scope) (t : Expr) : M Expr := do
     if let some b := s.ctx[i]? then return ← normal (lift (i+1) b.ty)
   normal (← infer (← get).env limit false s.ctx (← full t)).ty
 
-/-! Laws checked where nothing is consumed. The proof of such a law may mention
-a single-use value any number of times, since it is never run. In `env` the law
-is an unknown constant, and `unspent` holds its proof. -/
-
 /-- Whether a term names a constant with property `p`. -/
 def anyGlobal : (String → Bool) → Expr → Bool := UK3.mentions
 
-def namesAny (ks : List String) : Expr → Bool := anyGlobal ks.contains
-
-/-- Laws that only other laws may use: the proofs that nothing counted, and
-the holes whose filler may be such a proof. -/
-def World.lawOnly (w : World) : List String := w.unspent.map (·.1) ++ w.lawHoles
-
-/-- The declarations with every proof in its place. -/
-def World.revealed (w : World) : Env :=
-  {w.env with globals := w.env.globals.map fun e => match w.unspent.find? (·.1 == e.name) with
-    | some (_,_,t) => {e with source := .definition t}
-    | none => e}
-
-/-- Let the kernel check every declaration again, from the oldest. What this
-establishes is `UK3.surveySound`. -/
-def World.audit (w : World) (closed : Bool := true) : Err Unit := do
-  if closed then
-    if let some e := w.revealed.globals.find? fun e => !(e.source matches .definition _) then
-      throw s!"nothing fills {e.name}"
-  UK3.survey (w.lawOnly.contains ·) w.revealed
+/-- Laws that only other laws may use. Their mode is `index`: nothing counted
+the uses in their proofs, or in the proof that will fill the hole. -/
+def World.lawOnly (w : World) : List String :=
+  (w.env.globals.filter (·.binding.mode == .index)).map (·.name)
 
 end Surface

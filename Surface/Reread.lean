@@ -51,7 +51,7 @@ structure Waiting where
 Reading again after a value was opened makes the same constants under the same
 names, so `parts`, which name its fields, are counted apart. -/
 structure Case where
-  env : Env
+  env : UK2.Env
   next : Nat := 0
   parts : Nat := 0
   facts : List (Expr × Expr) := []
@@ -109,7 +109,7 @@ private def part (a : Expr) : R Expr := do
   known s!"$part{n}" a
 
 private def waits (t : Expr) : R Bool :=
-  return namesAny ((← get).waiting.map (·.name)) t
+  return anyGlobal ((← get).waiting.map (·.name)).contains t
 
 /-- `t` under one new binder that stands for the constant `c`. -/
 private def bindIn (c t : Expr) : R Expr := do
@@ -439,10 +439,7 @@ private partial def function (p : Pos) (x : String) (ts : List Syn) (xs : List S
     | _ => none
   let call := fun (f : FnInfo) => do
     let head := Expr.global f.key
-    if f.thunk then
-      let .pi _ _ _ t := f.ty | wrong p "missing type"
-      apply p (.app head nothing) t xs
-    else apply p head f.ty xs
+    apply p head f.ty xs
   if d.tparams.isEmpty then
     let some f := known base | wrong p s!"{x} was not translated"
     return ← call f
@@ -607,9 +604,9 @@ private partial def equalAt (a l r : Expr) : R Bool := do
   | _ => return false
 
 /-- Several families may mean the same equality. -/
-private def oneEquality (env : Env) (t : Expr) : Expr :=
+private def oneEquality (env : UK2.Env) (t : Expr) : Expr :=
   let eqs := env.families.reverse.filter (isEq ·.1)
-  rename (eqs.filterMap fun (k,_,f) => (eqs.find? (·.2.2 == f)).map fun (j,_) => (k,j)) [] t
+  rename (eqs.filterMap fun (k,_,f) => (eqs.find? (·.2.2 == f)).map fun (j,_) => (k,j)) t
 
 private def sameType (a b : Expr) : R Bool := do
   let env := (← get).env
@@ -671,8 +668,7 @@ private partial def declaration (f : FnInfo) (says d : FnDecl) (own : View) : R 
   let start ← get
   -- What the kernel has checked is the entry, not our own record of it.
   let some entry := start.env.globals.find? (·.name == f.key) | wrong d.pos s!"{d.name} was not checked"
-  let held := (← read).w.unspent.any fun (k,ty,_) => k == f.key && ty == f.ty
-  unless entry.binding.ty == f.ty && (d.body.isNone || held || entry.source matches .definition _) do
+  unless (← settle entry.binding.ty) == (← settle f.ty) && (d.body.isNone || entry.source matches .definition _) do
     wrong d.pos s!"{d.name} was checked at another type"
   -- Parameter by parameter, so that a match in a type can depend on them.
   let rec says_ (ps : List Param) (once : Bool) (out : Syn) (a : Expr) : R Unit := do
@@ -689,10 +685,7 @@ private partial def declaration (f : FnInfo) (says d : FnDecl) (own : View) : R 
       let c ← fresh x
       within [(b.name,c,x)] (says_ ps (once || !YutaUsage.unrestricted m) out (subst [c] e))
   everywhere 64 do
-    if f.thunk then
-      let .pi .many .index (.fam "nothing" []) a := entry.binding.ty | wrong d.pos "missing type"
-      says_ [] false out (subst [nothing] a)
-    else says_ says.params false out entry.binding.ty
+    says_ says.params false out entry.binding.ty
   if says.law then return
   let some body := d.body | return
   let some whole := (← read).w.defs.lookup f.key | wrong d.pos s!"{d.name} has no translation"
@@ -707,10 +700,7 @@ private partial def declaration (f : FnInfo) (says d : FnDecl) (own : View) : R 
       let .pi _ _ b e ← settle a | wrong d.pos "missing parameter"
       let c ← fresh b
       enter xs (subst [c] e) (.app t c) ((x,c,b)::vars)
-  if f.thunk then
-    let .pi _ _ _ a := f.ty | wrong d.pos "missing type"
-    enter names a (.app whole nothing) []
-  else enter names f.ty whole []
+  enter names f.ty whole []
 
 /-- Read modules again and compare them with the world they were checked in.
 `only` is one function with type parameters, at unknown types. -/

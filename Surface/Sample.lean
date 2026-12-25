@@ -12,7 +12,7 @@ def few : Nat := 40
 mutual
 /-- Closed values of a closed type with at most `n` constructors inside each
 other. Functions are not listed. -/
-partial def valuesOf (d : Env) (n : Nat) (a : Expr) : List Expr :=
+partial def valuesOf (d : UK2.Env) (n : Nat) (a : Expr) : List Expr :=
   match n,compute a with
   | n+1,.ok (.fam k ix) => match d.families.lookup k with
     | none => []
@@ -26,7 +26,7 @@ partial def valuesOf (d : Env) (n : Nat) (a : Expr) : List Expr :=
   | _,_ => []
 
 /-- Every field varies, also when not every combination is listed. -/
-partial def fieldsOf (d : Env) (n : Nat) (k : String) : List Field → List (List Expr) → List (List Expr)
+partial def fieldsOf (d : UK2.Env) (n : Nat) (k : String) : List Field → List (List Expr) → List (List Expr)
   | [],done => done
   | f::fs,done => fieldsOf d n k fs
       ((done.flatMap fun xs => ((valuesOf d n (subst xs (f.binding k).ty)).take (max 3 (few / done.length))).map (· :: xs)).take (4 * few))
@@ -39,7 +39,7 @@ partial def isValue : Expr → Bool
   | _ => false
 
 /-- Whether a closed proposition holds, where that can be computed. -/
-partial def holds (d : Env) (n : Nat) (p : Expr) : Option Bool :=
+partial def holds (d : UK2.Env) (n : Nat) (p : Expr) : Option Bool :=
   match compute p with
   | .ok (.fam k ix) =>
     if !isEq k then if (valuesOf d n (.fam k ix)).isEmpty then none else some true else

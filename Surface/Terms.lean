@@ -15,18 +15,6 @@ where
     | b::bs,t => .lam (if once then .once else .many) b.mode b.ty
         (go (once || !YutaUsage.unrestricted b.mode) bs t)
 
-def nothing : Expr := .intro "nothing" 0 []
-
-/-- Delay a resource that has no parameters. -/
-def delay (names : List String) (ty term : Expr) : M (Bool × Expr × Expr) := do
-  let w ← get
-  if !names.isEmpty || shareShape w.env.data ty && (← isInfo [] ty) then return (false,ty,term)
-  if (w.env.families.lookup "nothing").isNone then
-    let env ← declareData w.env "nothing" ⟨[],[⟨[],[]⟩]⟩
-    set {w with env}
-  let unit := Expr.fam "nothing" []
-  return (true,.pi .many .index unit (lift 1 ty),.lam .many .index unit (lift 1 term))
-
 /-- Only a type whose constructors are known here can be taken apart. -/
 def public_ (s : Scope) (k : String) (ix : List Expr) (p : Pos) : M Unit := do
   let some inst := (← get).instOf k ix | failAt p "cannot match a value of this type"
@@ -606,7 +594,7 @@ def leave (s : Scope) (p : Pos) (x : String) (goal : Expr) (kind : Missing) : M 
     key := s!"{owner}.?{label}", pos := p, kind, names := s.titles, ctx := s.ctx, goal
     asks := ← pretty s goal, known := ← inScope s, mine := s.vars.map (·.1), budget := if s.live then budget else []
     calls := s.waiting.filterMap fun w => if w.unknown then some (w.name,w.call) else none}
-  let env ← w.env.extend ⟨h.key,⟨reuse,h.type []⟩,.external⟩
+  let env ← w.env.constant h.key reuse (h.type [])
   modify fun w => {w with env, holes := w.holes ++ [h]}
   return apps (.global h.key) vars
 
@@ -632,8 +620,6 @@ def ownEntry (s : Scope) (goal t : Expr) : M Expr := do
   let w ← get
   let t ← full t
   if !s.proving || unsettled {w with holes := w.holes.map ({· with kind := .wanted})} t then return t
-  -- A proof that nothing counted may only be used where nothing is counted.
-  if namesAny w.lawOnly t || namesAny w.lawOnly goal then return t
   let types := s.ctx.map (·.ty)
   let mut used : List Nat := []
   for i in List.range types.length do
@@ -650,7 +636,7 @@ def ownEntry (s : Scope) (goal t : Expr) : M Expr := do
   -- Counted within the law, so that every world gives it the same name.
   let stem := s!"{s.inside}.case "
   let key := s!"{stem}{(w.env.globals.filter (·.name.startsWith stem)).length}"
-  match w.env.extend ⟨key,⟨reuse,bind .pi goal⟩,.definition (bind .lam t)⟩ with
+  match w.env.constant key reuse (bind .pi goal) (bind .lam t) with
   | .error _ => return t
   | .ok env =>
     set {w with env}
@@ -800,9 +786,6 @@ partial def synth (s : Scope) (e : Syn) (want : Option Expr) : M (Expr × Expr) 
     if isUpper x then return ← construct s p e [] want
     if targs.isEmpty && s.sites.any (·.fn == x) then failAt p s!"{x} calls itself without all of its arguments"
     let f ← resolveFn s p e
-    if f.thunk then
-      let .pi _ _ _ t := f.ty | failAt p "missing type"
-      return (.app (.global f.key) nothing,t)
     return (.global f.key,f.ty)
   | .call p (.name _ "inject" []) [x] => do
     let (h,a) ← proofOf s x none
@@ -1164,15 +1147,15 @@ partial def define (key base : String) (entry : FnEntry) : M FnInfo := do
         failAt d.pos s!"nothing fills the {if d.law then "law" else "function"} {d.name}"
       setState key .busy
       let (names,bs,out) ← signature key base entry
-      let (thunk,ty,_) ← delay names (pis false bs out) default
-      let env ← (← get).env.extend ⟨key,⟨reuse,ty⟩,.external⟩
-      if d.law && bs.any (·.mode == lin) then modify fun w => {w with lawHoles := key::w.lawHoles}
+      let ty := pis false bs out
+      -- Only laws may use a law with a single-use parameter, so its proof need not count uses.
+      let env ← (← get).env.constant key (if d.law && bs.any (·.mode == lin) then .index else reuse) ty
       let s := (names.zip bs).foldl (fun s (x,b) => s.push b x) ({mods := entry.scope, law := d.law} : Scope)
       let h : Hole := {
         key, pos := d.pos, kind := .assumed, names := s.names, ctx := s.ctx, goal := out
         asks := ← pretty s out, known := ← inScope s}
       modify fun w => {w with env, holes := w.holes ++ [h]}
-      let f : FnInfo := ⟨key,names,d.law,ty,thunk⟩
+      let f : FnInfo := ⟨key,names,d.law,ty⟩
       setState key (.done f)
       return f
   -- Functions of the same module that call each other are defined together.
@@ -1207,44 +1190,27 @@ partial def define (key base : String) (entry : FnEntry) : M FnInfo := do
     return f
 
 partial def finish (key : String) (d : FnDecl) (names : List String) (ty term : Expr) : M FnInfo := do
-  let (thunk,ty,term) ← delay names ty term
-  let w ← get
-  let mode := if shareShape w.env.data ty then reuse else lin
+  let w ← share d (← get) key ty term
   let whole := expand w.defs term
-  let w ← share d w ⟨key,⟨mode,ty⟩,.definition whole⟩
-  let borrowed := w.lawOnly.filter fun k => namesAny [k] ty || namesAny [k] whole
-  if let some k := if d.law then none else borrowed.head? then
-    failAt d.pos s!"{d.name} is a function, but it uses the law {short k}, whose proof does not count single-use values; only laws may use it"
-  let attempt := if d.law then
-      if borrowed.isEmpty then w.env.extend ⟨key,⟨mode,ty⟩,.definition whole⟩ else .error "binder usage"
-    else
-    match w.env.extend ⟨key,⟨mode,ty⟩,.definition term⟩ with
-    | .ok e => .ok e
-    | .error _ => w.env.extend ⟨key,⟨mode,ty⟩,.definition whole⟩
+  let attempt := match w.env.constant key reuse ty term with
+    -- A proof is never run, so it may be checked where nothing is consumed.
+    | .error m => if d.law then (w.env.constant key .index ty term).mapError fun _ => m else .error m
+    | ok => ok
   match attempt with
   | .error m => do
-    unless d.law && mode == reuse do failAt d.pos (explain d m)
-    -- A proof is never run, so it may be checked where nothing is consumed.
-    let proof : Err Env := do
-      same (← infer w.env limit false [] whole).ty ty
-      w.env.extend ⟨key,⟨reuse,ty⟩,.external⟩
-    let env ← match proof with
-      | .ok env => pure env
-      | .error m => failAt d.pos (explain d m)
-    if ← countedHole key then
-      failAt d.pos s!"{d.name} fills a law that functions may use, so its proof must count every use; {explain d m}"
-    set {w with env, unspent := (key,ty,whole)::w.unspent}
-    let f : FnInfo := ⟨key,names,d.law,ty,thunk⟩
-    setState key (.done f)
-    return f
+    if let some k := if d.law then none else w.lawOnly.find? fun k => anyGlobal (· == k) term then
+      failAt d.pos s!"{d.name} is a function, but it uses the law {short k}, whose proof does not count single-use values; only laws may use it"
+    failAt d.pos (explain d m)
   | .ok env =>
+    if (← countedHole key) && (env.globals.head?.any (·.binding.mode == .index)) then
+      failAt d.pos s!"{d.name} fills a law that functions may use, so its proof must count every use; {explain d "binder usage"}"
     set {w with env, defs := if d.law then w.defs else (key,whole)::w.defs}
     unless d.law do
       let rec strip : Nat → Expr → Option Expr
         | 0,t => some t
         | n+1,.lam _ _ _ t => strip n t
         | _,_ => none
-      if let some t := strip (if thunk then 1 else names.length) (← normal whole) then
+      if let some t := strip names.length (← normal whole) then
         let trivial := match t with | .var _ | .intro .. => true | _ => false
         unless trivial do
           let rec small : Expr → List (List Expr)
@@ -1253,27 +1219,26 @@ partial def finish (key : String) (d : FnDecl) (names : List String) (ty term : 
             | .pi _ _ _ t => [] :: small t
             | _ => []
           modify fun w => {w with shapes := ⟨key,names.length,t,small ty⟩::w.shapes}
-    let f : FnInfo := ⟨key,names,d.law,ty,thunk⟩
+    let f : FnInfo := ⟨key,names,d.law,ty⟩
     setState key (.done f)
     return f
 
 /-- Decide which hole uses each single-use value. Every division that the
 kernel accepts is kept in the report, since the author may still choose. -/
-partial def share (d : FnDecl) (w : World) (e : Entry) : M World := do
-  let .definition term := e.source | return w
+partial def share (d : FnDecl) (w : World) (key : String) (ty term : Expr) : M World := do
   let mine := w.holes.filter fun h => !h.budget.isEmpty && namesGlobal h.key term
   let pairs := mine.flatMap fun h => h.budget.map fun (i,_) => (h.key,i)
   if pairs.isEmpty then return w
   if pairs.length > 10 then failAt d.pos s!"{d.name} has too many single-use values at its holes to divide them; fill some holes first"
-  let retype := fun (chosen : List (String × Nat)) =>
-    let globals := w.env.globals.map fun g =>
-      match mine.find? (·.key == g.name) with
+  let retype := fun (chosen : List (String × Nat)) => w.env.revise fun i => match i with
+    | .const g => match mine.find? (·.key == g.name) with
       | some h =>
         let takes := chosen.filterMap fun (k,i) => if k == h.key then some i else none
-        {g with binding := {g.binding with ty := h.type takes}}
-      | none => g
-    {w.env with globals}
-  let choices := (pairs.foldr (fun p acc => acc ++ acc.map (p :: ·)) [[]]).filter fun c => (retype c).extend e |>.isOk
+        .const {g with binding := {g.binding with ty := h.type takes}}
+      | none => i
+    | _ => i
+  let choices := (pairs.foldr (fun p acc => acc ++ acc.map (p :: ·)) [[]]).filter fun c =>
+    (retype c).any fun env => (env.constant key reuse ty term).isOk
   let some first := choices.head? | return w
   let holes := w.holes.map fun h =>
     if !mine.any (·.key == h.key) then h else
@@ -1286,7 +1251,7 @@ partial def share (d : FnDecl) (w : World) (e : Entry) : M World := do
       (i,if here.length == choices.length then "use it exactly once here"
         else if here.isEmpty then "used elsewhere; only types and laws may mention it here"
         else s!"use it exactly once, here or in {others}")}
-  return {w with env := retype first, holes}
+  return {w with env := (retype first).getD w.env, holes}
 where
   namesGlobal (k : String) (t : Expr) : Bool :=
     unsettled {holes := [{key := k, pos := {}, kind := .wanted, names := [], ctx := [], goal := default}]} t

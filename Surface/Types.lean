@@ -148,7 +148,7 @@ def eqFamily (a : Expr) : M (String × List Expr) := do
     let stored := types.map fun t => Field.stored (.index t)
     let n := ix.length
     let result := (List.range n).reverse.map (fun i => .var (i+1)) ++ [.var 0,.var 0]
-    let env ← declareData w.env key ⟨types ++ [lift 1 last],[⟨stored,result⟩]⟩
+    let env ← w.env.family key true ⟨types ++ [lift 1 last],[⟨stored,result⟩]⟩
     set {w with env}
   return (key,ix)
 where
@@ -247,7 +247,7 @@ partial def instance_ (term : Checker) (synth : Synth) (t : TRef) : M Inst := do
   let sorted := group.length > 1
   let sortKey := "sort " ++ label
   if sorted then
-    let env ← declareData (← get).env sortKey ⟨[],group.map fun _ => ⟨[],[]⟩⟩
+    let env ← (← get).env.family sortKey true ⟨[],group.map fun _ => ⟨[],[]⟩⟩
     modify fun w => {w with env}
   let mut tag := 0
   let mut made : List Inst := []
@@ -302,7 +302,7 @@ partial def instance_ (term : Checker) (synth : Synth) (t : TRef) : M Inst := do
   let (d,_) ← lookupDecl t
   let env := (← get).env
   let shape : Family := ⟨indices,rows⟩
-  match if first.info then declareData env label shape else declare env label shape with
+  match env.family label first.info shape with
   | .ok env => modify fun w => {w with env}
   | .error "opaque resource in data" | .error "sharing requires evidence" =>
     failAt d.pos s!"data {d.name} holds a resource; declare it with 'type'"

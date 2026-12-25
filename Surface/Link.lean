@@ -2,9 +2,8 @@ import Surface.Check
 import Surface.Machine
 
 /-! Filling holes. A module that uses a Spec is checked with that Spec's holes
-unknown, so it cannot depend on what fills them. Linking then puts the fillers
-in place of the unknowns. This is one signature morphism, and only its
-conditions are tested; the kernel does not check the parts a second time. -/
+unknown, so it cannot depend on what fills them. Linking then declares the same
+things again, with the fillers in place of the unknowns. -/
 namespace Surface
 open UK2 UK2.Expr
 
@@ -68,9 +67,10 @@ def order (specs : List String) : Nat → List Part → List Part → Err (List 
     let some p := todo.find? ready | throw "Specs are filled in a circle"
     order specs n (todo.filter fun q => q.spec != p.spec) (p::done)
 
-/-- The action of `UK3.SigMap` given by two tables. -/
-def rename (fams : List (String × String)) (globals : List (String × Expr)) : Expr → Expr :=
-  (UK3.place (fun k => (fams.lookup k).getD k) globals).act
+/-- The names of a part, read as names of the linked program. -/
+def reading (fams : List (String × String)) (globals : List (String × Expr) := []) : UK3.SigMap :=
+  ⟨fun k => (fams.lookup k).getD k,fun k => (globals.lookup k).getD (.global k)⟩
+def rename (fams : List (String × String)) : Expr → Expr := (reading fams).act
 
 /-- Follow every hole in a type, `List[Queue.Page]` to `List[Chain.Page]`. -/
 partial def fillRef (w : World) : TRef → TRef
@@ -86,7 +86,7 @@ structure Placed where
 
 /-- Run a step of the translation in the linked world. A hole with type
 parameters may be used at types that its own part never mentions, so what
-fills it is made here. `UK3.widen` and `UK3.adopt` then check it. -/
+fills it is made here. -/
 def atUse (what : String) (w : World) (x : M α) : Err (α × World) :=
   match x.run w with
   | .ok r => return r
@@ -101,7 +101,7 @@ def addTypes (out : World) (p : Part) : Err (World × List (String × String)) :
     fillers := (out.fillers ++ w.fillers).eraseDups}
   let mut fams : List (String × String) := []
   for (k,info,f) in w.env.families.reverse do
-    let θ := UK3.place (fun k => (fams.lookup k).getD k) []
+    let θ := reading fams
     if let some i := w.insts.find? fun i => i.family == k && i.opaque_ then
       let ref := fillRef out i.ref
       if ref.key == i.ref.key then throw s!"nothing fills {i.ref.show true}"
@@ -137,19 +137,20 @@ def addTypes (out : World) (p : Part) : Err (World × List (String × String)) :
       let a ← compute (θ.act a)
       if (out.equalities.lookup a).isNone then out := {out with equalities := (a,name)::out.equalities}
     unless known do
-      out := {out with env := ← if info then declareData out.env name shape else declare out.env name shape}
-  let insts := w.insts.filterMap fun i =>
-    let ref := fillRef out i.ref
-    if i.opaque_ || out.insts.any (·.ref == ref) then none else
-      some {i with ref, family := (fams.lookup i.family).getD i.family, sort := i.sort.map (rename fams [])}
-  return ({out with insts := out.insts ++ insts},fams)
+      out := {out with env := ← out.env.family name info shape}
+    -- A type that fills a later hole may be made of this one.
+    let insts := (w.insts.filter (·.family == k)).filterMap fun i =>
+      let ref := fillRef out i.ref
+      if out.insts.any (·.ref == ref) then none else some {i with ref, family := name, sort := i.sort.map (rename fams)}
+    out := {out with insts := out.insts ++ insts}
+  return (out,fams)
 
 /-- What fills each hole among the functions and laws of a part, made at the
 types of the hole when nobody has used it there yet. -/
 def fillTerms (out : World) (w : World) : Err (World × List (String × String)) := do
   let mut out := out
   let mut fills : List (String × String) := []
-  for e in w.revealed.globals.reverse do
+  for e in w.env.globals.reverse do
     if e.source matches .definition _ then continue
     let some (used : FnEntry) := w.fns.lookup e.name | throw s!"nothing fills {e.name}"
     let base := if used.tps.isEmpty then e.name else (e.name.splitOn "[").head!
@@ -159,56 +160,57 @@ def fillTerms (out : World) (w : World) : Err (World × List (String × String))
     fills := (e.name,f.key)::fills
   return (out,fills)
 
-/-- Add one checked part. The translation finds what each name becomes, and
-proposes types and definitions that no part had. `UK3.weave` tests that this
-is a morphism, so that no body of the part is checked again; `UK3.widen` and
-`UK3.adopt` check what is new. Then the result is `UK3.Good`: everything in it is
-typed. -/
-def addPart (free : List String) (out : World) (s : UK3.Weaving) (p : Part) : Err (World × UK3.Weaving × Placed) := do
+/-- Two parts may contain the same declaration, written differently: where one
+had a hole, the other knew what fills it. -/
+def agree (w : World) (a b : Expr) : Bool :=
+  a == b || (same (expand w.defs a) (expand w.defs b)).isOk
+
+/-- Add one checked part. The kernel accepts each declaration again, now that
+the holes are filled. -/
+def addPart (out : World) (p : Part) : Err (World × Placed) := do
   let w := p.world
   let (out,fams) ← addTypes out p
   let (out,fills) ← fillTerms out w
-  let hidden := (w.insts.filter (·.opaque_)).map (·.family)
-  let free := free ++ out.unspent.map (·.1)
-  let r : UK3.Reading := {
-    fam := fun k => (fams.lookup k).getD k
-    hidden := (hidden.contains ·)
-    fills, free := (free.contains ·)
-    folded := fun k => (w.defs.lookup k).isNone && (out.defs.lookup k).isNone}
-  let s ← if out.env.families.length == s.env.families.length then pure s else UK3.widen out.env s
-  let made := out.revealed.globals.take (out.env.globals.length - s.env.globals.length)
-  let s ← UK3.adoptAll r made.reverse s
-  let s ← UK3.weave r w.revealed s
-  let go := (UK3.place r.fam s.images).act
+  let images := fills.map fun (k,by_) => (k,expand out.defs (.global by_))
+  let go := (reading fams images).act
+  -- Declarations keep the names of what they use, and are shorter that way.
+  let name := (reading fams (fills.map fun (k,by_) => (k,.global by_))).act
+  let mut env := out.env
+  let mut defs := out.defs
+  for e in w.env.globals.reverse do
+    let ty := name e.binding.ty
+    let now := {out with defs}
+    match e.source,env.globals.find? (·.name == (fills.lookup e.name).getD e.name) with
+    | .definition t,none =>
+      match env.constant e.name e.binding.mode ty (name t) with
+      | .ok next => env := next
+      | .error m => throw s!"{short e.name} does not work with what fills its holes: {m}"
+      if (w.defs.lookup e.name).isSome then defs := (e.name,expand defs (name t))::defs
+    | .definition t,some b =>
+      let .definition u := b.source | throw s!"nothing fills {e.name}"
+      unless b.binding.mode == e.binding.mode && agree now b.binding.ty ty && agree now u (name t) do
+        throw s!"{e.name} has two different meanings"
+    | _,none => throw s!"nothing fills {e.name}"
+    | _,some b =>
+      -- A law that only laws may use can be filled by any proof.
+      unless e.binding.mode == .index || b.binding.mode == e.binding.mode do throw s!"{b.name} is used differently from {e.name}"
+      unless agree now b.binding.ty ty do throw s!"{b.name} does not have the type of {e.name}"
   let state := fun (e : FnEntry) => match e.state with
     | .done f => {e with
         state := .done {f with ty := go f.ty}
         tps := e.tps.map fun (x,t) => (x,fillRef out t)}
     | _ => e
   let shapes := w.shapes.map fun f => {f with body := go f.body, small := f.small.map (·.map go)}
-  let unspent := out.unspent ++ (w.unspent.filter fun (k,_) => !out.unspent.any (·.1 == k)).map fun (k,a,t) => (k,go a,go t)
-  -- As in each part, a law that nothing counted is an unknown constant here.
-  let globals := s.env.globals.map fun e =>
-    if unspent.any (·.1 == e.name) then {e with source := .external} else e
   return ({out with
-    env := {s.env with globals}
+    env, defs
     fns := out.fns ++ (w.fns.filter fun (k,_) => !out.fns.any (·.1 == k) && (fills.lookup k).isNone).map fun (k,e) => (k,state e)
-    shapes := out.shapes ++ shapes.filter fun f => !out.shapes.any (·.key == f.key)
-    unspent
-    defs := (w.defs.filterMap fun (k,_) => if out.defs.any (·.1 == k) then none else (s.table.lookup k).map (k,·)) ++ out.defs},s,⟨p,fams,s.images⟩)
+    shapes := out.shapes ++ shapes.filter fun f => !out.shapes.any (·.key == f.key)},⟨p,fams,images⟩)
 
 /-- Put the checked parts together, fillers before their users. -/
-def link (parts : List Part) : Err (World × List Placed) := do
-  let free := parts.flatMap (·.world.lawOnly)
-  let mut out : World := {}
-  let mut s : UK3.Weaving := {env := {}}
-  let mut done : List Placed := []
-  for p in parts do
-    let (w,t,q) ← addPart free out s p
-    out := w
-    s := t
-    done := done ++ [q]
-  return (out,done)
+def link (parts : List Part) : Err (World × List Placed) :=
+  parts.foldlM (fun (out,done) p => do
+    let (out,q) ← addPart out p
+    return (out,done ++ [q])) (({} : World),[])
 
 /-- What the authors of a part still have to give: the holes in its bodies,
 and the holes of the Spec that it set out to fill. -/
@@ -262,25 +264,17 @@ def run (w : World) (key : String) (inputs : List String) : Err String := do
   if f.law then throw s!"{short key} is a law, not a function"
   unless inputs.length == f.names.length do
     throw s!"{short key} takes {f.names.length} inputs, but {inputs.length} were given"
-  let some whole := w.defs.lookup f.key | throw s!"nothing fills {short key}"
   let mut world := w
   let mut ty := f.ty
-  let mut source := whole
-  if f.thunk then
-    let .pi _ _ _ t := ty | throw "arity"
-    ty := t
-    source := .app source nothing
+  let mut call := Expr.global f.key
   for src in inputs do
     let .pi _ _ a t ← compute ty | throw "arity"
     let (x,w') ← (do full (← check {mods := e.scope} (← parseTerm src) a) : M Expr).run world
     world := w'
-    source := .app source x
+    call := .app call x
     ty := subst [x] t
   let env := world.env
-  -- `build` has audited the declarations. Reading an input may add types.
-  if env.families.length != w.env.families.length || env.globals.length != w.env.globals.length then world.audit
-  let p ← infer env limit true [] source
-  UK2.same p.ty ty
+  let some source := env.closed call ty | throw (env.reason ty call)
   let value ← Machine.view env (← Machine.load env source)
   let answer ← compute source
   unless value == (← UK25.payload env limit answer) do throw "the machine and the kernel disagree"
