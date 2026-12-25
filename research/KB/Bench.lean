@@ -1,5 +1,5 @@
 import YutaLink.Component
-open YutaCore ModuleBoundary
+open YutaCore YutaUsage ModuleBoundary
 def two : Interface where
   n := 2
   ctx := .bind (.bind .nil (.pass .linear) (.univ 1)) (.pass .linear) (.univ 1)

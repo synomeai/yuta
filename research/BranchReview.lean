@@ -3,7 +3,7 @@ import research.B20
 /- B2.0 follow-up. These are statements about static resource flows, not
    feasibility of runtime branches or the typing of a future case term. -/
 namespace BranchReview
-open B20 YutaCore
+open B20 YutaCore YutaUsage
 variable {n m : Nat}
 
 -- A dot product capped at one has at most one contributing column.

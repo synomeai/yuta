@@ -1,7 +1,7 @@
 import research.B64Compose.Shape
 
 namespace B64Compose
-open YutaCore B64Derive
+open YutaCore YutaUsage B64Derive
 
 variable {m n : Nat}
 

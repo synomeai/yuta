@@ -1,7 +1,7 @@
 import research.B64Compose.Chain
 
 namespace B64Compose
-open YutaCore B64Derive
+open YutaCore YutaUsage B64Derive
 
 -- Abstract execution before erasure. Other values can travel through
 -- wires but the analyser never tries to call them.

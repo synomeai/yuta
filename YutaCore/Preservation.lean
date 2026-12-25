@@ -3,6 +3,7 @@ import YutaCore.Typing
 /-! Subject reduction for the type layer, including reductions under binders.
 Neither resource admissibility nor preservation of emitted code is claimed. -/
 namespace YutaCore
+open YutaUsage
 variable {n m : Nat} {Γ Δ : Ctx n} {t u A B : Term n}
 
 theorem Maps.identity (Γ : Ctx n) : Maps Γ Γ Term.var := by

@@ -2,7 +2,7 @@ import YutaCheck.Check
 import research.ST.Trials
 
 namespace StateReview.Kernel
-open YutaCore YutaCheck
+open YutaCore YutaUsage YutaCheck
 
 -- Γ = S : Type, R : Type, initial : S, f g : S ⊸ (S ⊗ R).
 -- Only the indices S and R may be referenced freely in types.
@@ -53,7 +53,7 @@ example : Accepted ctx (stitch (.var 1) (.var 0) (.var 2)) returns
 end StateReview.Kernel
 
 namespace StateReview.Kernel
-open YutaCore YutaCheck
+open YutaCore YutaUsage YutaCheck
 -- The next representation is existentially chosen. Open it, retain its type
 -- dependency, and move the payload. Its type name has no execution plan.
 def hidden : Term n := .sigma .index lin (.univ 0) (.var 0)

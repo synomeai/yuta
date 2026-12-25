@@ -1,7 +1,7 @@
 import YutaGen.Search
 
 namespace YutaGen
-open YutaCore
+open YutaCore YutaUsage
 
 /-- Only the variable leaves of the constructed value. Type annotations
 do not count as resource consumption. -/

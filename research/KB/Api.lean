@@ -4,7 +4,7 @@ import YutaLink.Component
 /- KB20–26. Closed providers, fixed core, no additional external allocation.
    The caller fixes the Spec independently of submitted provider blocks. -/
 namespace KBApi
-open YutaCore YutaLink ModuleBoundary
+open YutaCore YutaUsage YutaLink ModuleBoundary
 
 -- KB21. Scope and the permission to leave a requirement open are independent.
 inductive Role where | external | internal deriving DecidableEq
@@ -135,7 +135,7 @@ end Verifier
 end KBApi
 
 namespace KBApi
-open YutaCore
+open YutaCore YutaUsage
 -- Minimality within the exact successful-entry policy. A different
 -- equivalence or a transport proof could reduce the set further.
 theorem miss_iff (q : Query) (cache : List Kernel.Hit) :

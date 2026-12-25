@@ -1,8 +1,9 @@
+import research.UK2.Embedding
 import research.UK3.Substitution
 import YutaCore.Preservation
 import research.UK25.Flow
 namespace UK3
-open YutaCore
+open YutaCore YutaUsage
 open UK2 (embed mapVars lift Expr step)
 variable {n m : Nat}
 
@@ -94,7 +95,7 @@ theorem preserve {g : Ctx n} {e a u : Expr} (ok : Has g e a)
 end UK3
 
 namespace UK3
-open YutaCore
+open YutaCore YutaUsage
 variable {n m : Nat}
 
 theorem plannedSub {g : Ctx n} {h : Ctx m} {σ : Sub n m} {xs : List UK2.Expr}

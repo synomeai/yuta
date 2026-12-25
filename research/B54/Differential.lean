@@ -39,7 +39,7 @@ def compare (ds : List Decl) (t w : Term 0) : E Unit := do
 
 def pureTest : E Unit := do
   let ds := [natK.decl]
-  for b in [YutaCore.Mode.index,many] do
+  for b in [YutaUsage.Mode.index,many] do
     let f := ExecutionReview.Interface.outer b
     let .lam flag (.lam true (.slot 0)) ← compile ds f | throw "ABI"
     unless flag == b.live do throw "flag"

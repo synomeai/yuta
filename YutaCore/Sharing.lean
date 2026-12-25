@@ -3,15 +3,8 @@ import YutaCore.Formation
 /-! Structural permissions from the core review. They matter inside types,
 even where the enclosing term contributes no demand. -/
 namespace YutaCore
+open YutaUsage
 variable {n m : Nat}
-
-def PassMode.many : PassMode → Bool
-  | .reuse | .ghostReuse => true
-  | _ => false
-
-def unrestricted : Mode → Bool
-  | .index => true
-  | .pass b => PassMode.many b
 
 def shareable {n : Nat} : Term n → Bool
   | .univ _ | .pi .many .. => true

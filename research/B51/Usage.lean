@@ -2,13 +2,13 @@ import research.B51.Check
 import research.GradeContracts
 
 namespace B51
-open YutaCore (D Fits)
+open YutaUsage (D Fits)
 open GradeContracts (casesD)
 -- Index arguments have demand zero. The step itself is invoked once
 -- here and remains available to all recursive calls.
 theorem unaryCost (z s l : D) :
     charge .unary z s l = s + (0 * l + charge .unary z s l) := by
-  apply YutaCore.Grade.ext; intro i
+  apply YutaUsage.Grade.ext; intro i
   change l.get i + (1 * z.get i) + (many.weight.get i * s.get i) =
     s.get i + (0 * l.get i + (l.get i + 1 * z.get i + many.weight.get i * s.get i))
   rw [show many.weight.get i = .many by rcases (show i = 0 ∨ i = 1 by omega) with rfl | rfl <;> rfl]
@@ -17,7 +17,7 @@ theorem unaryCost (z s l : D) :
 theorem binaryCost (z s a l r : D) :
     charge .binary z s (a + l + r) =
       s + a + 0*l + 0*r + charge .binary z s l + charge .binary z s r := by
-  apply YutaCore.Grade.ext; intro i
+  apply YutaUsage.Grade.ext; intro i
   change a.get i + l.get i + r.get i + many.weight.get i * z.get i + many.weight.get i * s.get i =
     s.get i + a.get i + 0 * l.get i + 0 * r.get i +
     (l.get i + many.weight.get i * z.get i + many.weight.get i * s.get i) +
@@ -27,7 +27,7 @@ theorem binaryCost (z s a l r : D) :
 
 -- The base contracts to z alone. Exact mandatory use is retained under
 -- the capture check; the same numeric estimate need not be retained.
-theorem baseBudget (k : Shape) (b : YutaCore.Mode) (z s : D)
+theorem baseBudget (k : Shape) (b : YutaUsage.Mode) (z s : D)
     (cs : (b.weight.get 0) = .many ∨ s.get 0 = 0)
     (cz : k = .binary → b.weight.get 0 = .many ∨ z.get 0 = 0)
     (ok : Fits b (charge k z s 0)) : Fits b z := by
@@ -39,10 +39,10 @@ theorem baseBudget (k : Shape) (b : YutaCore.Mode) (z s : D)
 end B51
 
 namespace B51
-open YutaCore (D)
+open YutaUsage (D)
 theorem chainCost (z s a l : D) :
     charge .chain z s (a + l) = s + a + 0*l + charge .chain z s l := by
-  apply YutaCore.Grade.ext; intro i
+  apply YutaUsage.Grade.ext; intro i
   change a.get i + l.get i + 1 * z.get i + many.weight.get i * s.get i =
     s.get i + a.get i + 0 * l.get i +
     (l.get i + 1 * z.get i + many.weight.get i * s.get i)

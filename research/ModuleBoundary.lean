@@ -1,7 +1,7 @@
 import YutaLink.Component
 
 namespace ModuleBoundary
-open YutaCore
+open YutaCore YutaUsage
 
 -- One imported ticket used by each of two exports looks correct in isolation.
 -- The joint budget eliminates this alias. Both demands are mandatory.

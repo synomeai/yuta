@@ -1,7 +1,7 @@
 import YutaLink.Link
 
 namespace YutaLink.Tests
-open YutaCore
+open YutaCore YutaUsage
 
 def lin : Mode := .pass .linear
 def reuse : Mode := .pass .reuse

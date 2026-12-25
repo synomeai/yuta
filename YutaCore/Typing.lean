@@ -4,6 +4,7 @@ import YutaCore.Conversion
 /-! Type synthesis as a relation, independent of any checker. Typed and
 AtType are auxiliary judgments. See Formation for the well-formed boundary. -/
 namespace YutaCore
+open YutaUsage
 
 -- Only expose a head or compare via a common reduct, never cast on demand.
 inductive Typed : {n : Nat} → Ctx n → Term n → Term n → Prop where

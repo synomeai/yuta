@@ -1,7 +1,7 @@
 import research.GradeCases
 
 namespace GradeContracts.MixedUse
-open YutaCore YutaRun
+open YutaCore YutaUsage YutaRun
 
 theorem exactly (d : D) : Accept mix d ↔ d.get 1 = 1 := by
   rcases casesD d with rfl|rfl|rfl|rfl|rfl|rfl <;> decide

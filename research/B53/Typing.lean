@@ -5,8 +5,8 @@ import research.B53.Conversion
 namespace B53
 open YutaRun.Direct (Tag)
 def natK : Key := ⟨0,Tests.Direct.natD⟩
-def lin : YutaCore.Mode := .pass .linear
-def many : YutaCore.Mode := .pass .reuse
+def lin : YutaUsage.Mode := .pass .linear
+def many : YutaUsage.Mode := .pass .reuse
 
 def domain (k : Key) (o : B52.Op) : Key := if o == .payload then natK else k
 

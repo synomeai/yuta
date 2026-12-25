@@ -45,7 +45,7 @@ theorem inheritConfluence (f : Extension A B) (h : Confluent A) : Confluent B :=
 
 -- Actual YutaCore.Path; the extra node may be implemented by any
 -- lowering. No reduction out of an old term can inspect new syntax.
-open YutaCore
+open YutaCore YutaUsage
 def base (n : Nat) : Theory := ⟨Term n,Path,fun _ => .refl,fun h k => .trans h k⟩
 
 inductive Plus (n : Nat) (E : Type) where

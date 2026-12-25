@@ -1,5 +1,5 @@
 import YutaLink.Component
-open YutaCore ModuleBoundary
+open YutaCore YutaUsage ModuleBoundary
 namespace KBFirst
 def add (I : Interface) : Interface where
   n := I.n+1

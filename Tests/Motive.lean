@@ -2,7 +2,7 @@ import YutaRun.Handoff
 import Tests.Direct
 
 namespace Tests.Motive
-open YutaCore YutaRun YutaRun.Direct YutaRun.Direct.Elim Tests.Direct
+open YutaCore YutaUsage YutaRun YutaRun.Direct YutaRun.Direct.Elim Tests.Direct
 open Binary (lin)
 set_option maxRecDepth 8192
 set_option maxHeartbeats 3500000

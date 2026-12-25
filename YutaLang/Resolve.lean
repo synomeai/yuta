@@ -1,7 +1,7 @@
 import YutaLang.Lower
 
 namespace YutaLang
-open YutaCore YutaLink
+open YutaCore YutaUsage YutaLink
 
 def Provider.label (p : Provider) :=
   (if p.role == .impl then "Impl." else "Proof.") ++ p.name

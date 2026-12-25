@@ -2,6 +2,7 @@ import YutaCore.Substitution
 
 /-! Scoped telescopes from Zero. Formation of their types is a separate judgment. -/
 namespace YutaCore
+open YutaUsage
 
 abbrev Env (n : Nat) := Fin n → Mode
 def extendEnv (b : Mode) (g : Env n) : Env (n+1) := Fin.cases b g

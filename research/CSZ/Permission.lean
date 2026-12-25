@@ -1,6 +1,6 @@
 import research.CSZ.FutureCases
 namespace Permission
-open Obligation YutaRun YutaCore OriginGrades
+open Obligation YutaRun YutaCore YutaUsage OriginGrades
 variable {n m : Nat}
 
 -- Parallel copies of a fixed bundle require no new tickets.
@@ -123,7 +123,7 @@ theorem allTags (d : Family.Decl) :
 end Permission
 
 namespace Permission
-open YutaCore OriginGrades
+open YutaCore YutaUsage OriginGrades
 
 def again (d : D) : Nat → D
   | 0 => d
@@ -177,7 +177,7 @@ theorem probes (a b : Mode) :
 end Permission
 
 namespace Permission
-open YutaCore OriginGrades
+open YutaCore YutaUsage OriginGrades
 inductive RuntimeClass where
   | off | liveOnce | liveShared
   deriving DecidableEq

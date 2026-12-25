@@ -113,7 +113,7 @@ end OpenPolicy
 -- embedding of the full simulation theorem. A single transition:
 -- C : U, x : C, f : C ⊸ C, I : C → U, h : I x, k : I (f x).
 namespace OpenPolicy.Core
-open YutaCore YutaCheck InternalCompletion
+open YutaCore YutaUsage YutaCheck InternalCompletion
 
 def fnTy {n} (i : Fin n) : Term n := .pi .once lin (.var i) (.var i.succ)
 def predTy {n} (i : Fin n) : Term n := .pi .many .index (.var i) (.univ 0)

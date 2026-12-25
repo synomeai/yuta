@@ -46,7 +46,7 @@ theorem sameObservation (t : Tree natD NoData) :
   · intro u; rfl
 
 section Linear
-open YutaCore
+open YutaCore YutaUsage
 open YutaRun.Binary (lin)
 
 -- A : U, F : A → U, child : A (index), result : F child (linear).

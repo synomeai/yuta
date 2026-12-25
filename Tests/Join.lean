@@ -2,7 +2,7 @@ import YutaRun.Join
 import Tests.Case
 
 namespace Tests.Join
-open YutaCore YutaCore.Family YutaCore.Case YutaCheck.Case ModuleBoundary ModuleBoundary.Join
+open YutaCore YutaUsage YutaCore.Family YutaCore.Case YutaCheck.Case ModuleBoundary ModuleBoundary.Join
 open YutaRun YutaRun.Join
 
 #guard checkedCaller.toOption == some (.lam true (.lam true (.lam true

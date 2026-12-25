@@ -1,7 +1,7 @@
 import research.UK2.Tests
 namespace UK2.Mixed
 open Expr UK2.Tests
-open YutaCore (Mode)
+open YutaUsage (Mode)
 
 def erased := Mode.pass .erased
 def shared := Mode.pass .reuse

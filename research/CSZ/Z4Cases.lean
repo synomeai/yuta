@@ -3,7 +3,7 @@ import research.CSZ.Z1
 import research.Requirement
 
 namespace Z4
-open YutaCore ModuleBoundary YutaRun YutaRun.Binding YutaRun.Meaning
+open YutaCore YutaUsage ModuleBoundary YutaRun YutaRun.Binding YutaRun.Meaning
 
 theorem exchange {I I' J : Interface} {g g' d : List Value} {a : Code}
     {t A : Term J.n} {p : Plan J.n} (f : Component I J) (f' : Component I' J)

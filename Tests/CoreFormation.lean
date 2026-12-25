@@ -1,6 +1,7 @@
 import YutaCore.Formation
 
 namespace YutaCore.Tests
+open YutaUsage
 def lin : Mode := .pass .linear
 
 -- A lambda is scoped, and has a function type, but is not itself a type.

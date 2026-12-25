@@ -3,7 +3,7 @@ import YutaRun.Direct
 /-! Checked row bodies over Direct declarations. Structural descent belongs
 to the runner. No self application or new conversion rule is needed. -/
 namespace YutaRun.Direct.Elim
-open YutaCore Meaning
+open YutaCore YutaUsage Meaning
 open Binary (lin)
 
 inductive Kind where | inspect | fold deriving DecidableEq, Repr

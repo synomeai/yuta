@@ -2,7 +2,7 @@ import research.UK0.Elimination
 import YutaLang.Rows
 
 namespace UK0
-open YutaCore
+open YutaCore YutaUsage
 
 -- α labels a type in a common ambient scope. Later fields depending on
 -- earlier ones require lifting; this first layer does not implement that.
@@ -149,7 +149,7 @@ theorem recover (s o : α) (fs : List (Field α)) (bs : List Bool)
         cases ys with
         | nil =>
           cases f <;> cases b <;> simp [derive,h,emitField] at ok <;>
-            subst xs <;> simp [Proper,mask,presence,liveField,delivered,← m,← v,YutaCore.Mode.live]
+            subst xs <;> simp [Proper,mask,presence,liveField,delivered,← m,← v,YutaUsage.Mode.live]
         | cons t ts =>
           cases t with
           | result => contradiction

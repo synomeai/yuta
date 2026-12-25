@@ -1,7 +1,7 @@
 import research.CSZ.UsageFlow
 
 namespace Obligation
-open UsageTrace YutaCore B20 BranchReview
+open UsageTrace YutaCore YutaUsage B20 BranchReview
 variable {n m : Nat} {w u v : Word n}
 
 -- Each coordinate names an obligation instance, not a byte or a slot.

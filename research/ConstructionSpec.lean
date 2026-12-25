@@ -3,7 +3,7 @@ import YutaLink.Component
 /- CS1–8. Research only. Nothing here assigns operational semantics to an
    arbitrary Yuta term. In particular a structural witness is not a VM proof. -/
 namespace ConstructionSpec
-open ModuleBoundary YutaCore
+open ModuleBoundary YutaCore YutaUsage
 
 -- CS1. A declared factorization retains the intermediate component choices.
 -- It proves existence of a decomposition, not provenance of an artifact.

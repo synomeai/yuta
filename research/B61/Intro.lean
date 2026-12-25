@@ -2,7 +2,7 @@ import Tests.Link
 import research.B61.Auto
 
 namespace B61.Intro
-open YutaCore YutaLink.Tests
+open YutaCore YutaUsage YutaLink.Tests
 
 -- Only introduction and the innermost assumption. Search is untrusted.
 -- A successful result contains a real accepted kernel term and plan.

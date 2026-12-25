@@ -14,7 +14,7 @@ def finish (out : Term n) : List (Term n) → Term n
 termination_by xs => xs.length
 decreasing_by simp
 
-def telescope (ctor : Constructor) (c : YutaCore.Calls) (A self M : Term n)
+def telescope (ctor : Constructor) (c : YutaUsage.Calls) (A self M : Term n)
     (fields pending : List (Term n)) : List Op → Term n
   | [] => finish (.app M (ctor fields)) pending
   | o::os =>
@@ -60,7 +60,7 @@ theorem sameStep (k : Key) (nz : k.shape ≠ .unit) (M z s a l r : Term n) :
     applyStep (.elim k M z s) s (ops k) (unpack k a l r) = step k M z s a l r := by
   cases k with | mk _ sh => cases sh <;> first | exact absurd rfl nz | rfl
 
-theorem sameCost (k : Key) (z s x : YutaCore.D) :
+theorem sameCost (k : Key) (z s x : YutaUsage.D) :
     x + (if calls (ops k) > 1 then many.weight else 1) * z + many.weight * s =
       charge k.shape z s x := by
   cases k with | mk _ sh => cases sh <;> rfl

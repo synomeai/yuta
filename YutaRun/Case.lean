@@ -2,7 +2,7 @@ import YutaLink.Case
 import YutaRun.Machine
 
 namespace YutaRun.Case
-open YutaCore YutaCore.Case ModuleBoundary ModuleBoundary.Case
+open YutaCore YutaUsage YutaCore.Case ModuleBoundary ModuleBoundary.Case
 
 variable {t : Family.Table} {h : Header t} {M : Motive h} {e : Elim h M} {I : Interface}
 

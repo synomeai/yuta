@@ -4,7 +4,7 @@ open YutaRun (Code Value)
 open YutaRun.Meaning (Runs)
 open B53 (Term lin many)
 
-def twice (mode : YutaCore.Mode) (last : Fin 3) : Term 0 :=
+def twice (mode : YutaUsage.Mode) (last : Fin 3) : Term 0 :=
   .app (.lam .once mode (.pi .many lin (.ref L) (.ref L))
     (.lam .once lin (.ref L) (.lam .once lin (.ref L)
       (.pack (.sigma lin lin (.ref L) (.ref L)) (.app (.var 2) (.var 1))

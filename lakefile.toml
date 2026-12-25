@@ -178,11 +178,16 @@ name = "CoreReview"
 roots = ["research.CoreContracts", "Tests.CoreReview"]
 
 # A1: the standalone core must build without the research targets.
+# Usage algebra shared by the kernels. It must not import any of them.
+[[lean_lib]]
+name = "YutaUsage"
+roots = ["YutaUsage.Grades", "YutaUsage.Mode", "YutaUsage.Matrix"]
+
 [[lean_lib]]
 name = "YutaCore"
 roots = ["YutaCore.Syntax", "YutaCore.Substitution", "YutaCore.Context",
   "YutaCore.Conversion", "YutaCore.Typing", "YutaCore.Preservation", "YutaCore.Formation",
-  "YutaCore.Grades", "YutaCore.Sharing", "YutaCore.Usage", "YutaCore.UsageLaws",
+  "YutaCore.Sharing", "YutaCore.Usage", "YutaCore.UsageLaws",
   "YutaCore.Matrix", "YutaCore.PlanSub", "YutaCore.Integration", "YutaCore.Requirement", "YutaCore.Bounds", "YutaCore.Family", "YutaCore.Case"]
 
 [[lean_lib]]
@@ -290,7 +295,7 @@ roots = ["Tests.GuardedAuthority"]
 
 [[lean_lib]]
 name = "YutaRun"
-roots = ["YutaRun.Project", "YutaRun.Entry", "YutaRun.Machine", "YutaRun.Projection", "YutaRun.Store", "YutaRun.Package", "YutaRun.Packed", "YutaRun.Case", "YutaRun.Join", "YutaRun.Meaning", "YutaRun.Dispatch", "YutaRun.Pipeline", "YutaRun.Substitute", "YutaRun.Inline", "YutaRun.Ready", "YutaRun.Derive", "YutaRun.Realization", "YutaRun.Residual", "YutaRun.Guarantees", "YutaRun.Binary", "YutaRun.Direct", "YutaRun.Eliminate", "YutaRun.Handoff", "YutaRun.Boundary"]
+roots = ["YutaRun.Project", "YutaRun.Entry", "YutaRun.Code", "YutaRun.Machine", "YutaRun.Projection", "YutaRun.Store", "YutaRun.Package", "YutaRun.Packed", "YutaRun.Case", "YutaRun.Join", "YutaRun.Meaning", "YutaRun.Dispatch", "YutaRun.Pipeline", "YutaRun.Substitute", "YutaRun.Inline", "YutaRun.Ready", "YutaRun.Derive", "YutaRun.Realization", "YutaRun.Residual", "YutaRun.Guarantees", "YutaRun.Binary", "YutaRun.Direct", "YutaRun.Eliminate", "YutaRun.Handoff", "YutaRun.Boundary"]
 
 [[lean_exe]]
 name = "yuta6"

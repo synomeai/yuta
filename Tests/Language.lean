@@ -2,7 +2,7 @@ import YutaLang.Resolve
 import Tests.Link
 
 namespace YutaLang.Tests
-open YutaCore
+open YutaCore YutaUsage
 
 def buffer := include_str "../Examples/A4/Buffer.yuta"
 def direct := include_str "../Examples/A4/Direct.yuta"

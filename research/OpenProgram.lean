@@ -87,7 +87,7 @@ theorem afterPin :
 -- Integrate with actual kernel modules. This fragment requires all admissible
 -- inputs within the interface budget. No external link identity is inferred.
 namespace Checked
-open YutaCore ModuleBoundary
+open YutaCore YutaUsage ModuleBoundary
 variable {I J K T : Interface}
 def answers (T : Interface) (ok : Component empty T → Prop)
     (obs : Component empty T → O) : Goal O := ⟨Component empty T, ok, obs⟩

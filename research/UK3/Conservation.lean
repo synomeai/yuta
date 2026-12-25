@@ -1,7 +1,7 @@
 import research.UK3.Spending
 namespace UK3
 open UK2
-open YutaCore (D Fits Mode)
+open YutaUsage (D Fits Mode)
 
 variable {d : Env} {s : Sub} {g h : Ctx} {F : Uses → Uses}
 

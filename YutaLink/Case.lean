@@ -2,7 +2,7 @@ import YutaCheck.Case
 import YutaLink.Family
 
 namespace ModuleBoundary.Case
-open YutaCore YutaCore.Case YutaCore.Family
+open YutaCore YutaUsage YutaCore.Case YutaCore.Family
 
 variable {t : Table} {h : Header t} {M : Motive h} {I : Interface}
 

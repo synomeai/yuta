@@ -4,7 +4,7 @@ import research.ElimPrinciples
 /- B5.2. Reuse Direct's declaration grammar, branch checker and VM.
    Unlike a uniform Kind, one schedule can both inspect and recurse. -/
 namespace B52
-open YutaCore YutaRun Direct Direct.Elim
+open YutaCore YutaUsage YutaRun Direct Direct.Elim
 variable {d : Decl} {ds : List Decl}
 
 inductive Op where

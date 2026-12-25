@@ -33,7 +33,7 @@ abbrev Request.measure := Request.measureAt 512
 def resources (d : Env) (g : Ctx) := g ++ d.globals.map Entry.binding
 
 abbrev Budgeted (frame : Ctx) :=
-  {u : Uses // ∀ i : Fin frame.length, YutaCore.Fits (frame.get i).mode (u i.val)}
+  {u : Uses // ∀ i : Fin frame.length, YutaUsage.Fits (frame.get i).mode (u i.val)}
 
 def measureParts (limit : Nat) (d : Env) (g : Ctx) (closed : Bool) :
     Uses → List Part → E Uses
@@ -47,7 +47,7 @@ def batchAt (limit : Nat) (d : Env) (g : Ctx) (parts : List Part) (closed : Bool
   if parts.isEmpty then throw "empty batch"
   let total ← measureParts limit d g closed (fun _ => 0) parts
   let frame := resources d g
-  if ok : ∀ i : Fin frame.length, YutaCore.Fits (frame.get i).mode (total i.val) then
+  if ok : ∀ i : Fin frame.length, YutaUsage.Fits (frame.get i).mode (total i.val) then
     return ⟨total,ok⟩
   throw "binder usage"
 
@@ -90,7 +90,7 @@ structure Reduction (d : Env) (q : Request) (source : Expr) where
   original : checkBatch d q.ctx [⟨q.expected,source⟩] = .ok before
   result : checkBatch d q.ctx [⟨q.expected,term⟩] = .ok after
   bound : ∀ i : Fin (resources d q.ctx).length, ∀ c : Fin 2,
-    YutaCore.rank ((after.val i.val).get c) ≤ YutaCore.rank ((before.val i.val).get c)
+    YutaUsage.rank ((after.val i.val).get c) ≤ YutaUsage.rank ((before.val i.val).get c)
 
 -- Rejecting a source is final. Normalizing it first would let a dead
 -- argument hide a duplicated linear input.
@@ -113,7 +113,7 @@ def Request.reduction (q : Request) (d : Env) (t : Expr) (fuel : Nat) (single :=
     | .error e => throw e
     | .ok post =>
       if bound : ∀ i : Fin (resources d q.ctx).length, ∀ c : Fin 2,
-          YutaCore.rank ((post.val i.val).get c) ≤ YutaCore.rank ((pre.val i.val).get c) then
+          YutaUsage.rank ((post.val i.val).get c) ≤ YutaUsage.rank ((pre.val i.val).get c) then
         return ⟨u,value.property,pre,post,src,dst,bound⟩
       throw "increased demand"
 

@@ -1,7 +1,7 @@
 import YutaRun.Projection
 
 namespace YutaRun.Meaning
-open YutaCore
+open YutaCore YutaUsage
 
 def live : Value → Bool
   | .absent => false

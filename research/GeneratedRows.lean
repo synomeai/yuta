@@ -3,7 +3,7 @@ import YutaRun.Handoff
 /-! B2.5a. Generate typed rebuilds, then certify the exact emitted VM
 spine against a declaration-derived layout, independently of the generator. -/
 namespace GeneratedRows
-open YutaCore YutaRun YutaRun.Direct YutaRun.Direct.Elim Meaning
+open YutaCore YutaUsage YutaRun YutaRun.Direct YutaRun.Direct.Elim Meaning
 variable {d : Decl} {ds : List Decl}
 
 abbrev Param (d : Decl) (ds : List Decl) := Term (width (d::ds))

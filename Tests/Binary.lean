@@ -2,7 +2,7 @@ import YutaRun.Binary
 import Tests.Family
 
 namespace Tests.Binary
-open YutaCore YutaRun YutaRun.Binary
+open YutaCore YutaUsage YutaRun YutaRun.Binary
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000
 

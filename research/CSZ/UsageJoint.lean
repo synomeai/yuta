@@ -3,7 +3,7 @@ import YutaLink.Family
 import YutaRun.Ready
 
 namespace UsageTrace
-open YutaCore YutaRun YutaRun.Meaning YutaRun.Binding
+open YutaCore YutaUsage YutaRun YutaRun.Meaning YutaRun.Binding
 variable {n m : Nat} {S T : Type}
 
 abbrev Rules (n : Nat) (S : Type) := Fin n → Bool → S → Option S
@@ -95,7 +95,7 @@ theorem joint (a : Accepted g t A p) (subOK : Admissible g h σ r p)
 end UsageTrace
 
 namespace UsageTrace
-open YutaCore ModuleBoundary YutaRun YutaRun.Binding YutaRun.Meaning YutaRun.Readiness
+open YutaCore YutaUsage ModuleBoundary YutaRun YutaRun.Binding YutaRun.Meaning YutaRun.Readiness
 variable {I J : Interface} {S T : Type}
 
 theorem moduleJoint (c : Component I J) {p : Plan J.n} {t A : Term J.n}
@@ -151,7 +151,7 @@ theorem constructorJoint {table : Table} (c : Component I J) (a : Intro table J.
 end UsageTrace
 
 namespace UsageTrace
-open YutaCore ModuleBoundary YutaCheck.Family YutaCore.Family
+open YutaCore YutaUsage ModuleBoundary YutaCheck.Family YutaCore.Family
 variable {n m k : Nat} {I J : Interface} {S T U : Type}
 
 theorem wireExists (r : Plan.Images n m) : ∃ f, Models f r :=
@@ -181,7 +181,7 @@ theorem represent (v : Demand n) : ∃ w, record w = v := by
         rw [singleton]; simp [basis,eq_comm]
       simp only [basis,Fin.succ_ne_zero,ite_false,act,e]
       rw [Rig.mc _ (0 : D),Rig.zm,Rig.za]
-      exact YutaCore.select _ j
+      exact YutaUsage.select _ j
 
 -- Use a representative field schedule; no allocation order is inferred.
 theorem fieldSchedule {table : Table} (c : Component I J) (a : Intro table J.ctx) :

@@ -1,5 +1,17 @@
 import research.UK2.Syntax
+import YutaCore.Syntax
 namespace UK2
+
+-- The old kernel is used here only, to compare it with UK2.
+def embed : YutaCore.Term n → Expr
+  | .univ l => .univ l
+  | .var i => .var i.val
+  | .pi k b a t => .pi k b (embed a) (embed t)
+  | .lam k b a t => .lam k b (embed a) (embed t)
+  | .app f x => .app (embed f) (embed x)
+  | .sigma b c a t => .sigma b c (embed a) (embed t)
+  | .pack s x y => .pack (embed s) (embed x) (embed y)
+  | .split x m t => .split (embed x) (embed m) (embed t)
 
 -- No implicit wraparound on re-entry into the scoped syntax.
 def restore (n : Nat) : Expr → Option (YutaCore.Term n)

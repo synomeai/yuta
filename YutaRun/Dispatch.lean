@@ -2,7 +2,7 @@ import YutaRun.Join
 import YutaRun.Meaning
 
 namespace YutaRun.Meaning
-open YutaCore YutaCore.Case ModuleBoundary ModuleBoundary.Join YutaRun.Join
+open YutaCore YutaUsage YutaCore.Case ModuleBoundary ModuleBoundary.Join YutaRun.Join
 
 variable {g d : List Value} {c : Code} {v : Value}
 

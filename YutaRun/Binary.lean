@@ -5,7 +5,7 @@ import YutaCheck.Family
 The package supplies the only runtime operations. No source-level type equation
 identifies the family with its selector representation. -/
 namespace YutaRun.Binary
-open YutaCore Family Meaning
+open YutaCore YutaUsage Family Meaning
 
 abbrev lin := Mode.pass .linear
 abbrev reuse := Mode.pass .reuse

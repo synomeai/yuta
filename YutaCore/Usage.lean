@@ -1,36 +1,9 @@
-import YutaCore.Grades
 import YutaCore.Sharing
 
 /-! Resource derivations over the original term. A plan keeps erased application
 sites so a later evaluator can decide when a suspended computation starts. -/
 namespace YutaCore
-
-def Mode.low : Mode → D
-  | .pass .linear => 1
-  | .pass .erased => pair 1 0 (by decide)
-  | _ => 0
-
-def Mode.weight : Mode → D
-  | .index => 0
-  | .pass .linear => 1
-  | .pass .erased => pair 1 0 (by decide)
-  | .pass .ghostReuse => pair .many 0 (by decide)
-  | .pass .reuse => pair .many .many (by decide)
-
-def Fits (b : Mode) (d : D) : Prop :=
-  ∀ c, rank (b.low.get c) ≤ rank (d.get c) ∧ rank (d.get c) ≤ rank (b.weight.get c)
-
-instance (b : Mode) (d : D) : Decidable (Fits b d) := by unfold Fits; infer_instance
-
-def Mode.live : Mode → Bool
-  | .pass .linear | .pass .reuse => true
-  | _ => false
-
-def Mode.consumes : Mode → Bool
-  | .index => false
-  | .pass _ => true
-
-abbrev Demand (n : Nat) := Fin n → D
+open YutaUsage
 
 /-- missing is a type-only position. An erased consuming argument still
 has a subplan for accounting, but is not read by the runtime projection. -/

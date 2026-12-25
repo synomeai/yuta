@@ -76,7 +76,7 @@ theorem factors {X Y : Type} (view : X → Y) (valid : X → Prop) :
 -- The checker normalizes the annotation and reserves one level of fuel
 -- for pack. Expose both obligations before applying the shared budget.
 open UK3 in
-theorem packedSolution {d : Env} {g : Ctx} {s a e x y : Expr} {b c : YutaCore.Mode}
+theorem packedSolution {d : Env} {g : Ctx} {s a e x y : Expr} {b c : YutaUsage.Mode}
     (shape : norm 96 s = .ok (.sigma b c a e)) :
     Request.check ⟨g,s⟩ d (.pack s x y) = .ok () ↔
       Request.form ⟨g,s⟩ d true = .ok () ∧
@@ -126,8 +126,8 @@ theorem noLocalRole {X Y : Type} (localView : X → Y) (role : X → Prop)
 
 -- Concrete obstruction. The same local request and mode accompany
 -- two contracts. Even unique determination by the law is non-local.
-theorem localAmbiguity (q : Request) (m : YutaCore.Mode) (candidate : Expr) (u : Uses) :
-    ¬∃ test : (Request × YutaCore.Mode × Expr × Uses) → Prop,
+theorem localAmbiguity (q : Request) (m : YutaUsage.Mode) (candidate : Expr) (u : Uses) :
+    ¬∃ test : (Request × YutaUsage.Mode × Expr × Uses) → Prop,
       ∀ law : Bool → Prop, (∃ b, law b ∧ ∀ a, law a → a = b) ↔ test (q,m,candidate,u) := by
   apply noLocalRole (fun _ : Bool → Prop => (q,m,candidate,u))
     (fun law => ∃ b, law b ∧ ∀ a, law a → a = b) (x := fun b => b = false) (y := fun b => b = b) rfl
@@ -155,7 +155,7 @@ theorem cutArgs (check : Bool → Expr → E Info) (live : Bool)
       · intro h
         exact ⟨zero,total,rfl,h,zeroPlus total⟩
       · rintro ⟨_,v,rfl,h,rfl⟩
-        simpa only [show (fun _ : Nat => (0 : YutaCore.D)) = zero from rfl,zeroPlus] using h
+        simpa only [show (fun _ : Nat => (0 : YutaUsage.D)) = zero from rfl,zeroPlus] using h
     · contradiction
   | cons b bs ih =>
     cases xs with

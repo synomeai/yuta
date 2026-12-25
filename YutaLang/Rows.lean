@@ -6,7 +6,7 @@ import YutaRun.Handoff
 /-! A closed unary Spec/Impl over directly recursive families. No built-in
 family names. Commands outside this grammar keep their existing parser. -/
 namespace YutaLang.Rows
-open YutaCore YutaRun.Direct YutaRun.Direct.Elim
+open YutaCore YutaUsage YutaRun.Direct YutaRun.Direct.Elim
 open Std.Internal.Parsec Std.Internal.Parsec.String
 
 inductive Node where

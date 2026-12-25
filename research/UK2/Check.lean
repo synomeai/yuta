@@ -1,6 +1,6 @@
 import research.UK2.Binder
 namespace UK2
-open YutaCore (Mode Calls D Fits)
+open YutaUsage (Mode Calls D Fits)
 
 -- Family identifiers refer only to earlier declarations. A direct recursive
 -- position has its own syntax, with no arbitrary self occurrence in a type.
@@ -112,15 +112,15 @@ def methodTy (id : String) (j : Nat) (row : Row) (bits : List Bool) (m : Expr) :
 
 -- With linear external capture the branch demand plus the weighted cost of
 -- descents must be exactly one on every branch. All-zero is also safe.
-def cost (plans : List (List Mode × Info)) (i : Nat) (c : Fin 2) : YutaCore.Q :=
+def cost (plans : List (List Mode × Info)) (i : Nat) (c : Fin 2) : YutaUsage.Q :=
   if plans.all (fun (_,p) => (p.use i).get c == 0) then 0
-  else if plans.all (fun (bs,p) => YutaCore.rank ((p.use i).get c) + descentCost bs c == 1)
+  else if plans.all (fun (bs,p) => YutaUsage.rank ((p.use i).get c) + descentCost bs c == 1)
     then 1 else .many
 
 def charge (plans : List (List Mode × Info)) (i : Nat) : D :=
   let l := cost plans i 0
   let r := cost plans i 1
-  if h : YutaCore.rank r ≤ YutaCore.rank l then YutaCore.pair l r h
+  if h : YutaUsage.rank r ≤ YutaUsage.rank l then YutaUsage.pair l r h
   else (Mode.pass .reuse).weight
 
 def infer (d : Env) : Nat → Bool → Ctx → Expr → E Info

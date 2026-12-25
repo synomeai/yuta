@@ -1,7 +1,7 @@
 import YutaCore.Case
 
 namespace OriginGrades
-open YutaCore
+open YutaCore YutaUsage
 
 def pos (q : Q) := decide (q ≠ 0)
 def brief (d : D) := (d.get 0,pos (d.get 1))
@@ -111,7 +111,7 @@ theorem reads (p : Plan n) (i : Fin n) :
 end OriginGrades
 
 namespace OriginGrades
-open YutaCore
+open YutaCore YutaUsage
 variable {n m : Nat}
 
 theorem sumEq (x y : Vec D n) (e : ∀ i, brief (x i) = brief (y i)) :
@@ -160,7 +160,7 @@ example : brief (grade 4) = brief (grade 5) ∧
 end OriginGrades
 
 namespace OriginGrades
-open YutaCore
+open YutaCore YutaUsage
 def cap : Nat → Q
   | 0 => 0
   | 1 => 1
@@ -216,7 +216,7 @@ theorem exactCount (l r : Nat) (h : r ≤ l) :
 end OriginGrades
 
 namespace OriginGrades
-open YutaCore
+open YutaCore YutaUsage
 
 -- Derive the substitution matrix rather than postulate its representation.
 variable {R : Type} [Rig R] {n m : Nat}
@@ -239,7 +239,7 @@ theorem forced {f : Vec R n → Vec R m} (h : LinearMap f) :
   funext v i
   have dec : (fun j => total (fun t => v t * basis t j)) = v := by
     funext j
-    apply Eq.trans _ (YutaCore.select v j)
+    apply Eq.trans _ (YutaUsage.select v j)
     apply congrArg total
     funext t
     rw [Rig.mc]

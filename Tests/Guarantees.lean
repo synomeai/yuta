@@ -2,7 +2,7 @@ import Tests.Ready
 import YutaRun.Guarantees
 
 namespace Tests.Guarantees
-open YutaCore YutaRun Meaning Readiness Binding YutaRun.Guarantees Tests.Ready
+open YutaCore YutaUsage YutaRun Meaning Readiness Binding YutaRun.Guarantees Tests.Ready
 
 -- Keep the checked caller, input and expected answer fixed.
 def returnsInput (v : Value) := v = x

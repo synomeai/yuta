@@ -2,7 +2,7 @@ import YutaLink.Link
 import YutaCheck.Kernel
 
 namespace ModuleBoundary
-open YutaCore
+open YutaCore YutaUsage
 
 -- The public face omits registry identity and resource keys. Keep the
 -- original Product for link audit and provenance.

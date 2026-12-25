@@ -1,6 +1,6 @@
 import research.InternalCompletion
 namespace CompletionInternalOps
-open YutaCore YutaCheck InternalCompletion
+open YutaCore YutaUsage YutaCheck InternalCompletion
 
 -- m. Type-valued relational composition. A R S x y z r s, with
 -- r : R x y, s : S y z. Package the same hidden y with both witnesses.

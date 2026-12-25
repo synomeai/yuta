@@ -4,7 +4,7 @@ import YutaLang.Rows
 /- Experimental successor to B51. Reuses its scoped structural lemmas.
    The number of methods and fields follows from the immutable key. -/
 namespace B53
-open YutaCore (Mode Calls)
+open YutaUsage (Mode Calls)
 open YutaRun.Direct (Decl Tag row Field)
 structure Key where
   slot : Nat

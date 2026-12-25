@@ -2,7 +2,7 @@ import YutaCore.Bounds
 import research.UK2.Hypothesis
 
 namespace UK25
-open YutaCore
+open YutaCore YutaUsage
 variable {n m k : Nat} {g : Ctx n} {h : Ctx m} {j : Ctx k}
 
 -- Substitution before reduction. The equality is about the entire plan,

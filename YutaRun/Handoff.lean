@@ -1,7 +1,7 @@
 import YutaRun.Eliminate
 
 namespace YutaRun.Direct.Elim
-open YutaCore Meaning
+open YutaCore YutaUsage Meaning
 
 variable {d : Decl} {ds : List Decl} {g : List Value} {P : Value → Prop}
 

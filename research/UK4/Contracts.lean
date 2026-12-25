@@ -2,7 +2,7 @@ import research.UK35.Batch
 
 namespace UK4.Contracts
 open UK2 UK3
-open YutaCore (Mode Fits Rig)
+open YutaUsage (Mode Fits Rig)
 
 -- BL7. A refinement is an ordinary dependent pair. Equality is a
 -- two-index family with a single constructor carrying an index only.
@@ -66,7 +66,7 @@ structure Typed (d : Env) (g : Ctx) (t a : Expr) (u : Uses) : Prop where
   type : Judges d g t a
   demand : Spends d g t u
 
-variable {d : Env} {g : Ctx} {f x a b : Expr} {u v : Uses} {k : YutaCore.Calls}
+variable {d : Env} {g : Ctx} {f x a b : Expr} {u v : Uses} {k : YutaUsage.Calls}
 
 theorem measured (c : UK35.Checked d g ⟨a,x⟩) : Typed d g x a c.demand :=
   ⟨c.sound.2.1,c.sound.2.2⟩

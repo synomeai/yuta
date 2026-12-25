@@ -4,7 +4,7 @@ import research.B64Derive.Projection
    opaque in Plan; consuming erased arguments and fields still evaluate.
    Calling/splitting checks the dynamic binder modes of the incoming value. -/
 namespace B64Derive
-open YutaCore YutaRun YutaRun.Meaning
+open YutaCore YutaUsage YutaRun YutaRun.Meaning
 
 inductive Full where
   | opaqueVal

@@ -4,7 +4,7 @@ import YutaCheck.Check
 A failure is local to a branch. Keeping all leaves makes this an oracle,
 not a proposed implementation for large searches. -/
 namespace HoleSearch
-open YutaCore YutaCheck
+open YutaCore YutaUsage YutaCheck
 
 structure Search (ε α : Type) where
   leaves : List (Except ε α)

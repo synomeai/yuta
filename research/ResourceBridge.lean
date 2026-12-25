@@ -3,7 +3,7 @@ import research.ResourceAI
 
 /- Transport the actual B2 static usage paths into the abstract domain. -/
 namespace ResourceBridge
-open YutaCore B20 BranchReview
+open YutaCore YutaUsage B20 BranchReview
 namespace A
 abbrev Box := ResourceAI.Box
 end A

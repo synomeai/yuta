@@ -26,7 +26,7 @@ theorem sharing {a b : Expr} (h : same a b = .ok ()) (data : List String) :
 theorem inventory {q : Request} {d : Env} {t : Expr} (h : q.check d t = .ok ()) :
     ∃ u, q.measure d t true = .ok u ∧
       ∀ i : Fin (resources d q.ctx).length,
-        YutaCore.Fits ((resources d q.ctx).get i).mode (u i.val) := by
+        YutaUsage.Fits ((resources d q.ctx).get i).mode (u i.val) := by
   unfold Request.check Request.inspect checkBatch batchAt at h
   cases hm : q.measure d t true with
   | error e =>
@@ -45,7 +45,7 @@ theorem accepted {q : Request} {d : Env} {t : Expr} (h : q.check d t = .ok ()) :
     q.form d true = .ok () ∧ ∃ p a, infer d 512 true q.ctx t = .ok p ∧
       norm 96 p.ty = .ok a ∧ norm 96 q.expected = .ok a ∧
       ∀ i : Fin (resources d q.ctx).length,
-        YutaCore.Fits ((resources d q.ctx).get i).mode (p.use i.val) := by
+        YutaUsage.Fits ((resources d q.ctx).get i).mode (p.use i.val) := by
   obtain ⟨u,m,b⟩ := inventory h
   unfold Request.measure Request.measureAt at m
   cases f : q.form d true with

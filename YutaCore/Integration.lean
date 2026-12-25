@@ -3,6 +3,7 @@ import YutaCore.PlanSub
 /-! A type-only image need not admit a consuming derivation. All images
 still have to respect typing and structural permissions. -/
 namespace YutaCore
+open YutaUsage
 variable {n m k : Nat} {g : Ctx n} {h : Ctx m} {s : Sub n m} {M : Mat D m n}
   {r : Plan.Images n m} {t : Term n} {p : Plan n} {active : Bool}
 
@@ -154,7 +155,7 @@ theorem Admissible.identity (a : Accepted g t A p) :
   refine .ofSafe a (.identity a.typed.context) a.context (fun _ => trivial) ?_ (fun _ _ => .var)
   intro v b
   change Budget g (act eye v)
-  rwa [YutaCore.identity]
+  rwa [YutaUsage.identity]
 
 theorem Accepted.substitute (a : Accepted g t A p) (b : Admissible g h s r p) :
     Accepted h (sub s t) (sub s A) (p.replace r) :=

@@ -1,7 +1,7 @@
 import YutaLink.Link
 
 namespace Incremental
-open YutaLink YutaCore
+open YutaLink YutaCore YutaUsage
 
 structure Request where
   fuel : Nat
@@ -75,7 +75,7 @@ def populate (fuel : Nat) (g : Ctx n) (ds : Table n) :=
 end Incremental
 
 namespace Incremental
-open YutaCore YutaLink
+open YutaCore YutaUsage YutaLink
 
 theorem liftAgree {σ τ : Sub n m} (p : Fin (n+1) → Bool)
     (h : ∀ i, p i.succ = true → σ i = τ i) :

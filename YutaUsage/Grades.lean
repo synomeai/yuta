@@ -1,7 +1,7 @@
 import Init
 
-/-! Ordered usage grades, shared with the K1 experiments and independent of the substitution machinery. -/
-namespace YutaCore
+/-! Ordered usage grades, shared by every kernel and independent of the substitution machinery. -/
+namespace YutaUsage
 
 -- Counts, not permissions: many means at least two occurrences.
 inductive Q where
@@ -94,4 +94,4 @@ theorem pairEta (d : D) : pair (d.get 0) (d.get 1) (d.ordered 0 1 (by decide)) =
   intro i
   rcases (show i = 0 ∨ i = 1 by omega) with rfl|rfl <;> rfl
 
-end YutaCore
+end YutaUsage

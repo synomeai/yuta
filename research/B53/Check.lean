@@ -2,7 +2,7 @@ import research.B53.Typing
 import YutaCore.Usage
 
 namespace B53
-open YutaCore (Mode Calls Demand D Fits)
+open YutaUsage (Mode Calls Demand D Fits)
 
 -- One deterministic parallel pass. A newly exposed redex can wait one pass.
 open YutaRun.Direct (Tag Decl row)
@@ -61,7 +61,7 @@ theorem comparison (k : Nat) {a b : Term n} (h : reduce k a = reduce k b) : Join
 end B53
 
 namespace B53
-open YutaCore (Mode Calls Demand D Fits)
+open YutaUsage (Mode Calls Demand D Fits)
 open YutaRun.Direct (Tag Decl row)
 abbrev E := Except String
 -- Family parameters are instantiated at slot zero (Nat) in this probe.
@@ -132,15 +132,15 @@ def checkMode (b : Mode) (A : Term n) : E Unit := do
     | _ => throw "no sharing evidence"
 
 -- Conservative summary: .many also covers path-dependent 0/1 usage.
-def count (x : YutaCore.Q) : Nat := YutaCore.rank x
-def grade (k : Key) (p : Routes) (c : Tag k.decl → YutaCore.Q) : YutaCore.Q :=
+def count (x : YutaUsage.Q) : Nat := YutaUsage.rank x
+def grade (k : Key) (p : Routes) (c : Tag k.decl → YutaUsage.Q) : YutaUsage.Q :=
   if ∀ j, c j = 0 then 0
   else if B52.Balanced (policy k p) (count ∘ c) 1 then 1 else .many
 
 def charge (k : Key) (p : Routes) (c : Tag k.decl → D) : D :=
   let l := grade k p fun j => (c j).get 0
   let r := grade k p fun j => (c j).get 1
-  if h : count r ≤ count l then YutaCore.pair l r h else many.weight
+  if h : count r ≤ count l then YutaUsage.pair l r h else many.weight
 
 def infer (table : List Decl) (active : Bool) (g : Scope n) (t : Term n) : E (Info n) := do
   match t with

@@ -4,7 +4,7 @@ import YutaRun.Binary
 
 -- Two source-checked inhabitants, not arbitrary VM callbacks.
 namespace Z1
-open YutaCore YutaRun Obligation
+open YutaCore YutaUsage YutaRun Obligation
 abbrev lin := Mode.pass .linear
 abbrev ctx := Ctx.bind (.bind (Family.params 1) lin (.var 0)) lin (.var 1)
 def output : Term 3 := .sigma lin lin (.var 2) (.var 3)
@@ -70,7 +70,7 @@ example : eval 2 env (code 0 1) = .ok (.pair x y) ∧
 end Z1
 
 namespace Z1
-open YutaCore OriginGrades OriginCases YutaRun UsageTrace.VM
+open YutaCore YutaUsage OriginGrades OriginCases YutaRun UsageTrace.VM
 
 -- One more yes/no question separates the only two grades merged by Fits.
 def atMostOnce (d : D) := rank (d.get 1) ≤ 1

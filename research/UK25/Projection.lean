@@ -1,5 +1,5 @@
 import research.UK2.Normalization
-import research.UK25.Flow
+import research.UK2.Hypothesis
 namespace UK25
 open UK2
 
@@ -10,9 +10,9 @@ inductive View where
   | pair (fields : List View)
   deriving BEq, Repr
 
-def visible (m : YutaCore.Mode) (x : Expr) := if m.live then [x] else []
+def visible (m : YutaUsage.Mode) (x : Expr) := if m.live then [x] else []
 
-def retained (xs : List (YutaCore.Mode × Expr)) :=
+def retained (xs : List (YutaUsage.Mode × Expr)) :=
   xs.flatMap fun (m,x) => visible m x
 
 def payload (d : Env) : Nat → Expr → E View
@@ -34,7 +34,7 @@ def observe (d : Env) (a t : Expr) (fuel : Nat := 256) : E View := do
   let checked ← evaluate d ⟨[],a⟩ t fuel
   payload d fuel checked.term
 
-theorem hidden (m : YutaCore.Mode) (off : m.live = false) (x y : Expr) :
+theorem hidden (m : YutaUsage.Mode) (off : m.live = false) (x y : Expr) :
     visible m x = visible m y := by simp [visible,off]
 
 -- For a common family of observations, transport and projection commute.
@@ -45,10 +45,10 @@ theorem moveView {A R : Type} {a b : A} (P : A → Type)
 
 -- Equality of runtime images for arbitrary field lists. The binder
 -- sequence and alignment are fixed; only live fields need equal inputs.
-abbrev Fields := List (YutaCore.Mode × Expr)
+abbrev Fields := List (YutaUsage.Mode × Expr)
 inductive Agree : Fields → Fields → Prop where
   | nil : Agree [] []
-  | cons {m : YutaCore.Mode} {x y : Expr} {xs ys : Fields} :
+  | cons {m : YutaUsage.Mode} {x y : Expr} {xs ys : Fields} :
     (m.live = true → x = y) → Agree xs ys → Agree ((m,x)::xs) ((m,y)::ys)
 
 theorem erasedFields {xs ys : Fields} (h : Agree xs ys) : retained xs = retained ys := by
@@ -63,7 +63,7 @@ theorem erasedFields {xs ys : Fields} (h : Agree xs ys) : retained xs = retained
 end UK25
 
 namespace UK25
-open UK2 YutaCore
+open UK2 YutaUsage
 -- Connect the executable pre/post checks to the resource theorem. A
 -- fixed contract (index, linear, erased) has equal lower and upper bounds.
 theorem fixedSlot {d : Env} {q : Request} {t : Expr} (p : Reduction d q t)

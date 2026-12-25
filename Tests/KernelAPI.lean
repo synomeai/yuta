@@ -3,7 +3,7 @@ import Tests.Checker
 
 -- No YutaLink import. A kernel client need not have a registry or providers.
 namespace Tests.KernelAPI
-open YutaCore ModuleBoundary YutaCore.UsageTests
+open YutaCore YutaUsage ModuleBoundary YutaCore.UsageTests
 
 def expectError {α : Type} (r : YutaKernel.Result α) (e : YutaCheck.Issue) :=
   match r with

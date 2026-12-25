@@ -42,7 +42,7 @@ theorem oneTest :
 
 -- c. Check both legs, including intermediate resource obligations.
 section
-open YutaCore
+open YutaCore YutaUsage
 variable {n m k : Nat} {g : Ctx n} {h : Ctx m} {d : Ctx k}
   {t T : Term n} {p : Plan n} {s : Sub n m} {r : Plan.Images n m}
   {u : Sub m k} {f : Plan.Images m k}

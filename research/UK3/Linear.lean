@@ -1,10 +1,10 @@
 import research.UK3.Signature
 import research.UK3.Resources
-import YutaCore.Matrix
+import YutaUsage.Matrix
 
 namespace UK3
 open UK2
-open YutaCore (Mode Q D rank Fits)
+open YutaUsage (Mode Q D rank Fits)
 
 def zero : Uses := fun _ => 0
 def plus (u v : Uses) : Uses := fun i => u i + v i
@@ -69,7 +69,7 @@ theorem insertLinear : Linear insert where
   scale := by
     intro a u; funext i
     cases i with
-    | zero => exact (show a * 0 = 0 by rw [YutaCore.Rig.mc,YutaCore.Rig.zm]).symm
+    | zero => exact (show a * 0 = 0 by rw [YutaUsage.Rig.mc,YutaUsage.Rig.zm]).symm
     | succ => rfl
   arms := by
     intro ms b k h i c
@@ -79,28 +79,28 @@ theorem insertLinear : Linear insert where
 
 -- Finite matrices include a column for every global as well as each local.
 def matrix {n : Nat} (M : Nat → Fin n → D) (u : Uses) : Uses :=
-  fun i => YutaCore.total fun j => M i j * u j.val
+  fun i => YutaUsage.total fun j => M i j * u j.val
 
 theorem matrixLinear {n : Nat} (M : Nat → Fin n → D) : Linear (matrix M) where
   empty := by
     funext i
-    simp only [matrix,zero,show ∀ a : D, a * 0 = 0 from fun a => by rw [YutaCore.Rig.mc,YutaCore.Rig.zm]]
-    exact YutaCore.totalZero _
+    simp only [matrix,zero,show ∀ a : D, a * 0 = 0 from fun a => by rw [YutaUsage.Rig.mc,YutaUsage.Rig.zm]]
+    exact YutaUsage.totalZero _
   add := by
     intro u v; funext i
-    simp only [matrix,plus,YutaCore.Rig.dist]
-    exact YutaCore.totalPlus _ _
+    simp only [matrix,plus,YutaUsage.Rig.dist]
+    exact YutaUsage.totalPlus _ _
   scale := by
     intro a u; funext i
     unfold times matrix
-    rw [← YutaCore.factor]
-    exact congrArg YutaCore.total (funext fun j => by rw [← YutaCore.Rig.ma,YutaCore.Rig.mc (M i j),YutaCore.Rig.ma])
+    rw [← YutaUsage.factor]
+    exact congrArg YutaUsage.total (funext fun j => by rw [← YutaUsage.Rig.ma,YutaUsage.Rig.mc (M i j),YutaUsage.Rig.ma])
   arms := by
     intro ms b k h i c
     suffices ∀ (l : Nat) (j : Fin l → Nat) (w : Fin l → D),
         FitsArm (descentCost ms c)
-          ((YutaCore.total fun x => w x * b (j x)).get c)
-          ((YutaCore.total fun x => w x * k (j x)).get c) from this n Fin.val (M i)
+          ((YutaUsage.total fun x => w x * b (j x)).get c)
+          ((YutaUsage.total fun x => w x * k (j x)).get c) from this n Fin.val (M i)
     intro l
     induction l with
     | zero => intros; change FitsArm _ 0 0; simp [FitsArm,show rank 0 = 0 by rfl]

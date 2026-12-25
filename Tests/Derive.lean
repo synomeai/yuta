@@ -2,7 +2,7 @@ import YutaRun.Derive
 import Tests.Ready
 
 namespace Tests.Derive
-open YutaCore YutaRun Readiness YutaRun.Derive ModuleBoundary
+open YutaCore YutaUsage YutaRun Readiness YutaRun.Derive ModuleBoundary
 open Tests.Ready (lin)
 
 private def takeOk {α ε} (r : Except ε α) (ok : r.isOk = true) : α :=

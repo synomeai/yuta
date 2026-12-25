@@ -74,10 +74,10 @@ theorem computation (a : Plan k p) (j : Tag k.decl) (M : Term n)
     step k (routes a) j M bs xs = step k (canonical k p) j M bs xs := by
   rw [normalized]
 
-def modes : Term n → List YutaCore.Mode
+def modes : Term n → List YutaUsage.Mode
   | .pi _ b _ B => b :: modes B
   | _ => []
-def binders (o : Op) : List YutaCore.Mode :=
+def binders (o : Op) : List YutaUsage.Mode :=
   if o == .down then [.index,lin] else [lin]
 
 theorem renModes (t : Term n) (r : Ren n m) : modes (ren r t) = modes t := by
@@ -107,7 +107,7 @@ theorem args (k : Key) (p : Routes) (j : Tag k.decl) (M : Term n)
     split <;> simp [spine] <;> omega
 
 theorem projection (o : Op) (x y : α) :
-    (binders o).map YutaCore.Mode.live = deliver o false true true ∧
+    (binders o).map YutaUsage.Mode.live = deliver o false true true ∧
     (deliver o x x y).length = (binders o).length := by cases o <;> exact ⟨rfl,rfl⟩
 end B53.Certificate
 

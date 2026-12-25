@@ -2,7 +2,7 @@ import research.GeneratedRows
 import Tests.Direct
 
 namespace GeneratedRows.Examples
-open YutaCore YutaRun YutaRun.Direct YutaRun.Direct.Elim Tests.Direct
+open YutaCore YutaUsage YutaRun YutaRun.Direct YutaRun.Direct.Elim Tests.Direct
 set_option maxRecDepth 8192
 set_option maxHeartbeats 3500000
 

@@ -2,7 +2,7 @@ import research.CSZ.Z5Cases
 import YutaCore.UsageLaws
 
 namespace Z5Type
-open YutaCore
+open YutaCore YutaUsage
 variable {n : Nat} {Γ : Ctx n} {t A : Term n}
 
 -- Enriching the judgment with evidence: the plan is determined, provided it exists.
@@ -84,7 +84,7 @@ end Pair
 end Z5Type
 
 namespace Z5Type
-open YutaCore
+open YutaCore YutaUsage
 -- Object-language introduction, not a Lean encoding of arbitrary predicates.
 theorem introduce {n : Nat} {Γ : Ctx n} {k : Nat} {b c : Mode}
     {A X Y i p : Term n} {B : Term (n+1)}
@@ -107,7 +107,7 @@ theorem obligations {n : Nat} {Γ : Ctx n} {S i p T : Term n}
 end Z5Type
 
 namespace Z5Type
-open YutaCore
+open YutaCore YutaUsage
 
 -- A change of representation: add a new obligation to the *same* accepted candidate.
 abbrev Refined {n : Nat} (Γ : Ctx n) (A : Term n) (P : Term n → Prop) :=

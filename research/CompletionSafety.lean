@@ -1,7 +1,7 @@
 import research.InternalCompletion
 
 namespace CompletionSafety
-open YutaCore YutaCheck InternalCompletion
+open YutaCore YutaUsage YutaCheck InternalCompletion
 variable {n m : Nat} {g : Ctx n} {h : Ctx m} {p : Plan n}
   {x A : Term n} {s t : Sub n m} {r u : Plan.Images n m}
 

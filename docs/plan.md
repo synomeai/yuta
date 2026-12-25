@@ -183,7 +183,7 @@ init(c) = Ring(Z, k, Z, S(k), Empty, Empty, Nil)
 
 ### A1.1 で確認したこと
 
-[項の構文](../YutaCore/Syntax.lean)は Init だけを読み込み、[名前変更・置換](../YutaCore/Substitution.lean)はその構文だけに依存する。K10.Zero の八構文と、関数の呼出契約二種類、束縛の index と四種類の pass を保持した。使用量と合否の規則は A1.3 で定義する。
+[項の構文](../YutaCore/Syntax.lean)は[使用の指定](../YutaUsage/Mode.lean)だけを読み込み、[名前変更・置換](../YutaCore/Substitution.lean)はその構文だけに依存する。K10.Zero の八構文と、関数の呼出契約二種類、束縛の index と四種類の pass を保持した。使用量と合否の規則は A1.3 で定義する。
 
 - 名前変更と同時置換の恒等・合成、両者の交換則、束縛を越える持上げ、単一代入と対の分解の法則を証明した。
 - [単体試験](../Tests/CoreSubstitution.lean)では、split の結果型で一変数、本体で二変数を追加する。第一成分が番号 1、第二成分が番号 0 になること、外側の変数が捕捉されないことを検査した。

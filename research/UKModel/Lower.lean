@@ -253,7 +253,7 @@ def telescope (w : World) (args : Node) : E (List String × Scope) := do
   let mut s : Scope := {}
   for a in as do
     let (x,t,mode) ← match a with
-      | .call "indexArg" [.call x [],t] => pure (x,t,YutaCore.Mode.index)
+      | .call "indexArg" [.call x [],t] => pure (x,t,YutaUsage.Mode.index)
       | .call "reuseArg" [.call x [],t] => pure (x,t,shared)
       | .call x [t] => pure (x,t,lin)
       | _ => throw "argument"

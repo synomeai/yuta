@@ -71,7 +71,7 @@ example : ¬ ∃ run : image (@Prod.fst Bool Bool) → Unit × Bool,
   contradiction
 
 section Static
-open YutaCore ModuleBoundary
+open YutaCore YutaUsage ModuleBoundary
 -- Use the real type conversion, budget and erasure plan. Neither source
 -- conversion nor specialization reads the state of the running program.
 theorem specialize {G H : ModuleBoundary.Interface} (k : Component G H)

@@ -4,7 +4,7 @@ import YutaLang.Thread
    and reply references are explicit to allow independent negative tests.
    Every op has type S ⊸ S ⊗ R. A different S, H, R is allowed per program. -/
 namespace B62.Direct
-open YutaLang YutaLang.Thread YutaCore
+open YutaLang YutaLang.Thread YutaCore YutaUsage
 
 structure Wiring where
   sources : List Nat

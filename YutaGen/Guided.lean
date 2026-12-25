@@ -2,7 +2,7 @@ import YutaGen.Search
 import YutaGen.Relation
 
 namespace YutaGen.Guided
-open YutaCore YutaLang
+open YutaCore YutaUsage YutaLang
 
 -- Compare h's premise and conclusion at a neutral P. With index binders
 -- and exactly one linear assumption, solve can only return that assumption.

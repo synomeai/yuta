@@ -1,7 +1,7 @@
 import YutaRun.Inline
 
 namespace Tests.Inline
-open YutaCore YutaRun YutaRun.Meaning YutaRun.Binding
+open YutaCore YutaUsage YutaRun YutaRun.Meaning YutaRun.Binding
 
 def lin := Mode.pass .linear
 def gone := Mode.pass .erased

@@ -1,7 +1,7 @@
 import YutaRun.Ready
 
 namespace Tests.Ready
-open YutaCore YutaRun YutaRun.Meaning YutaRun.Binding YutaRun.Readiness ModuleBoundary
+open YutaCore YutaUsage YutaRun YutaRun.Meaning YutaRun.Binding YutaRun.Readiness ModuleBoundary
 
 def lin := Mode.pass .linear
 def one : Ctx 1 := .bind .nil lin (.univ 1)

@@ -1,7 +1,7 @@
 import research.CSZ.UsageTrace
 import research.ResourceBridge
 namespace UsageTrace
-open YutaCore B20 BranchReview
+open YutaCore YutaUsage B20 BranchReview
 variable {n m : Nat}
 
 -- Discharge the local resource, keeping the order of outer events.
@@ -125,7 +125,7 @@ theorem interval {s : Images n m} {x : Flow n} {w : Word m}
 end UsageTrace
 
 namespace UsageTrace
-open YutaCore B20 BranchReview
+open YutaCore YutaUsage B20 BranchReview
 variable {n m : Nat}
 
 theorem recordPlan {p : Plan n} {w : Word n} (a : History (project p) w) :
@@ -172,7 +172,7 @@ theorem readCount {w : Word n} {p : Plan n} (e : record w = p.demand) (i : Fin n
 end UsageTrace
 
 namespace UsageTrace
-open YutaCore B20
+open YutaCore YutaUsage B20
 variable {n m : Nat}
 def byName (ρ : Ren n m) : Wiring n m := unit ∘ ρ
 def liftWire (s : Wiring n m) : Wiring (n+1) (m+1) :=

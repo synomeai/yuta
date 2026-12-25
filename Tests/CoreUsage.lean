@@ -1,6 +1,7 @@
 import YutaCore.UsageLaws
 
 namespace YutaCore.UsageTests
+open YutaUsage
 def lin : Mode := .pass .linear
 def gone : Mode := .pass .erased
 def ghost : Mode := .pass .ghostReuse

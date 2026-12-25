@@ -4,6 +4,7 @@ import K10.Zero.Syntax
 /-! Only this test target imports both generations. Compare arbitrary open
 terms, including the annotations and both binders of split. -/
 namespace YutaCore.Compare
+open YutaUsage
 open Yuta.K10
 
 def calls : Calls → Z.Calls

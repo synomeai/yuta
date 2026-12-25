@@ -5,7 +5,7 @@ import research.UK2.Preserve
 namespace UKModel
 open UK2 UK2.Expr
 
-def shared := YutaCore.Mode.pass .reuse
+def shared := YutaUsage.Mode.pass .reuse
 
 def reject {α : Type} (label reason : String) (r : E α) : E Unit := do
   match r with

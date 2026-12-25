@@ -1,7 +1,7 @@
 import research.CSZ.OriginGrades
 
 namespace UsageTrace
-open YutaCore
+open YutaCore YutaUsage
 variable {n m k : Nat}
 abbrev Word (n : Nat) := List (Fin n × Bool)
 abbrev Wiring (n m : Nat) := Fin n → Word m
@@ -90,13 +90,13 @@ theorem exact (s : Wiring n m) (w : Word n) :
     rfl
 
 theorem compose (s : Wiring n m) (t : Wiring m k) :
-    matrix (plug t ∘ s) = YutaCore.mul (matrix t) (matrix s) := by
+    matrix (plug t ∘ s) = YutaUsage.mul (matrix t) (matrix s) := by
   funext i j
   exact congrFun (exact t (s j)) i
 end UsageTrace
 
 namespace UsageTrace
-open YutaCore OriginGrades
+open YutaCore YutaUsage OriginGrades
 variable {n : Nat}
 
 def logical (w : Word n) (i : Fin n) := (w.map Prod.fst).count i

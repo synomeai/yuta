@@ -1,7 +1,7 @@
 import research.CSZ.UsageJoint
 
 namespace UsageTrace
-open YutaCore B20
+open YutaCore YutaUsage B20
 variable {n m : Nat}
 
 -- Forgetting order is harmless for all words exactly when transitions commute
@@ -134,13 +134,13 @@ def iterate (t : S → S) : Nat → S → S
   | n+1 => fun s => t (iterate t n s)
 
 theorem saturated (t : S → S) :
-    (∃ summary : YutaCore.Q → S → S, ∀ n, iterate t n = summary (cap n)) ↔
+    (∃ summary : YutaUsage.Q → S → S, ∀ n, iterate t n = summary (cap n)) ↔
       ∀ s, t (t (t s)) = t (t s) := by
   constructor
   · rintro ⟨f,h⟩ s
     exact congrFun ((h 3).trans (h 2).symm) s
   · intro e
-    refine ⟨fun q => iterate t (YutaCore.rank q),?_⟩
+    refine ⟨fun q => iterate t (YutaUsage.rank q),?_⟩
     intro n
     match n with
     | 0 | 1 => rfl
@@ -153,7 +153,7 @@ theorem saturated (t : S → S) :
         change t (iterate t (n+2) s) = t (t s)
         rw [ih]; exact e s
 
-example : ¬ ∃ f : YutaCore.Q → Nat → Nat, ∀ n, iterate Nat.succ n = f (cap n) := by
+example : ¬ ∃ f : YutaUsage.Q → Nat → Nat, ∀ n, iterate Nat.succ n = f (cap n) := by
   rw [saturated]
   intro h
   have e := h 0
@@ -166,7 +166,7 @@ def logicalCounter : Rules 1 Nat := fun _ _ n => some (n+1)
 example : record twiceLive = record extraGhost ∧
     execute logicalCounter twiceLive 0 ≠ execute logicalCounter extraGhost 0 := by
   constructor
-  · funext i; apply YutaCore.Grade.ext
+  · funext i; apply YutaUsage.Grade.ext
     exact (by decide : ∀ j : Fin 1, ∀ c : Fin 2,
       (record twiceLive j).get c = (record extraGhost j).get c) i
   · decide

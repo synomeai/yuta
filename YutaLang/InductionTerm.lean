@@ -5,7 +5,7 @@ import YutaRun.Direct
 /- Conditional proof of induction. The eliminator and the local laws are
    explicit arguments. No equality or eliminator is assumed by the kernel. -/
 namespace YutaLang.InductionTerm
-open YutaCore
+open YutaCore YutaUsage
 
 private def ix (x : String) (a : Expr) : Param := ⟨.once,.index,x,a⟩
 private def lin (x : String) (a : Expr) : Param := ⟨.once,.pass .linear,x,a⟩

@@ -3,7 +3,7 @@ import research.B64Derive.Simulation
 import research.B64Derive.Conservation
 
 namespace B64Derive
-open YutaCore YutaRun YutaRun.Meaning
+open YutaCore YutaUsage YutaRun YutaRun.Meaning
 
 -- A decidable gate on the returned plan, independent of evaluation.
 def fragment : {n : Nat} → Plan n → Bool

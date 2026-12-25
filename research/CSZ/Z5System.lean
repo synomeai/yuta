@@ -1,7 +1,7 @@
 import research.CSZ.Z5State
 import research.CSZ.IncrementalCases
 namespace Z5Type
-open YutaCore ModuleBoundary YutaRun YutaRun.Binding YutaRun.Meaning
+open YutaCore YutaUsage ModuleBoundary YutaRun YutaRun.Binding YutaRun.Meaning
 
 namespace Modules
 variable {I J : Interface} {f g : Component I J}
@@ -102,7 +102,7 @@ end Cache
 end Z5Type
 
 namespace Z5Type.Cache
-open YutaCore
+open YutaCore YutaUsage
 def target : Term 0 :=
   .app (.lam .many (.pass .linear) (.univ 2) (.var 0)) (.univ 1)
 theorem fuelGap :
@@ -120,7 +120,7 @@ theorem noReplay : ¬ ∃ q : Term 0 → Term 0 → YutaCheck.Result (Plan 0),
 end Z5Type.Cache
 
 namespace Z5Type.Buffer
-open YutaLink.Tests YutaCore YutaRun
+open YutaLink.Tests YutaCore YutaUsage YutaRun
 def package (impl prf : Term 0) := Term.pack api impl prf
 def result (impl prf : Term 0) := YutaCheck.check 8 .nil (package impl prf) api
 #guard (result update witness).toOption.isSome
@@ -134,7 +134,7 @@ theorem erase (impl p q : Plan 0) :
 end Z5Type.Buffer
 
 namespace Z5Type.Buffer
-open YutaLink.Tests YutaCore YutaRun
+open YutaLink.Tests YutaCore YutaUsage YutaRun
 -- The same executable code can be accompanied by distinct proofs.
 def identityLaw (op : Term n) : Term n :=
   .pi .once .index cells (.pi .once .index predTy

@@ -1,7 +1,7 @@
 import YutaLink.Case
 
 namespace ModuleBoundary.Join
-open YutaCore YutaCore.Case ModuleBoundary.Case
+open YutaCore YutaUsage YutaCore.Case ModuleBoundary.Case
 variable {t : Family.Table} {h : Header t} {M : Motive h}
 
 structure Port (t : Family.Table) where

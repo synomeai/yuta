@@ -1,7 +1,7 @@
 import YutaRun.Machine
 
 namespace YutaRun
-open YutaCore
+open YutaCore YutaUsage
 
 def Code.reads : Code → Nat → Bool
   | .absent, _ => false

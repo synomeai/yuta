@@ -28,7 +28,7 @@ theorem replay_eq (ds : List Decl) (g : Scope n) (a : Raw k)
     rw [dite_eq_right h]
     rfl
 
-theorem budget (a : Plan k p) (c : Tag k.decl → YutaCore.Q)
+theorem budget (a : Plan k p) (c : Tag k.decl → YutaUsage.Q)
     (seed : InductiveReview.Tree k.decl α) (v : α) :
     grade k (routes a) c = 1 ↔ ∀ t : InductiveReview.Tree k.decl α,
       B52.cost (policy k p) (count ∘ c) t = 1 := by

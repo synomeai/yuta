@@ -2,7 +2,7 @@ import YutaRun.Eliminate
 import Tests.Direct
 
 namespace Tests.Eliminate
-open YutaCore YutaRun YutaRun.Direct YutaRun.Direct.Elim Tests.Direct
+open YutaCore YutaUsage YutaRun YutaRun.Direct YutaRun.Direct.Elim Tests.Direct
 open Binary (lin)
 set_option maxRecDepth 8192
 set_option maxHeartbeats 2500000

@@ -84,7 +84,7 @@ structure Related (r : Sub) (a b : Branch) : Prop where
   typed : tel r a.ctx.reverse = b.ctx.reverse
 
 variable {r : Sub} {a b : Branch}
-theorem Related.push (rel : Related r a b) {xs ys : Ctx} (ms : List YutaCore.Mode)
+theorem Related.push (rel : Related r a b) {xs ys : Ctx} (ms : List YutaUsage.Mode)
     (nonempty : 0 < xs.length) (len : ys.length = xs.length)
     (eq : tel (raises r a.ctx.length) xs.reverse = ys.reverse) :
     Related r (a.push xs ms) (b.push ys ms) := by

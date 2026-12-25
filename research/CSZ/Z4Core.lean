@@ -3,7 +3,7 @@ import research.CSZ.UsageJoint
 import YutaRun.Inline
 
 namespace Z4
-open YutaCore ModuleBoundary
+open YutaCore YutaUsage ModuleBoundary
 variable {n m : Nat}
 
 def terms : Plug Term where

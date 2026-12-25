@@ -128,7 +128,7 @@ def token : Binder := ⟨lin,.univ 0⟩
 def aliasSub : Sub := fun _ => .var 0
 def twoSlots : Ctx := [token,token]
 def oneSlot : Ctx := [token]
-def merge : Nat → Fin twoSlots.length → YutaCore.D := fun i _ => delta 0 i
+def merge : Nat → Fin twoSlots.length → YutaUsage.D := fun i _ => delta 0 i
 
 theorem aliasTyped : Maps {} aliasSub twoSlots oneSlot := by
   intro i b found
@@ -204,7 +204,7 @@ theorem sharedMerge : Admissible {} aliasSub twoSlots sharedSlot merge := by
     · intro i c
       have hi : i = ⟨0,by decide⟩ := by apply Fin.ext; have : i.val < 1 := i.isLt; exact Nat.eq_zero_of_le_zero (Nat.le_of_lt_succ this)
       subst i
-      have high : ∀ a : YutaCore.Q, YutaCore.rank a ≤ 2 := by intro a; cases a <;> decide
+      have high : ∀ a : YutaUsage.Q, YutaUsage.rank a ≤ 2 := by intro a; cases a <;> decide
       match c with | 0 | 1 => exact high _
 
 #print axioms sharedMerge

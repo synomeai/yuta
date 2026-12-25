@@ -3,7 +3,7 @@ import YutaRun.Guarantees
 import Tests.Eliminate
 
 namespace RuntimeFamily
-open YutaCore YutaRun Meaning Readiness Direct Direct.Elim
+open YutaCore YutaUsage YutaRun Meaning Readiness Direct Direct.Elim
 variable {d : Decl} {ds : List Decl} {g : List Value} {c : Code} {P : Value → Prop}
 
 structure MeaningTy where

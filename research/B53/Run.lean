@@ -13,7 +13,7 @@ def deliver (o : B52.Op) (absent x y : α) : List α :=
 theorem width (o : B52.Op) (a x y : α) : (deliver o a x y).length = o.gap := by
   cases o <;> rfl
 
-theorem grade_one (k : Key) (p : Routes) (c : Tag k.decl → YutaCore.Q)
+theorem grade_one (k : Key) (p : Routes) (c : Tag k.decl → YutaUsage.Q)
     (h : grade k p c = 1) (t : InductiveReview.Tree k.decl α) :
     B52.cost (policy k p) (count ∘ c) t = 1 := by
   unfold grade at h
@@ -102,7 +102,7 @@ theorem frameHidden (a : α) (x y : B52.Op → Nat → α) (os : List B52.Op) :
   rw [frame,List.getElem?_append_right (by rw [frameSize]; omega),frameSize]
   simp [deliver]
 
-theorem grade_exact (k : Key) (p : Routes) (c : YutaRun.Direct.Tag k.decl → YutaCore.Q)
+theorem grade_exact (k : Key) (p : Routes) (c : YutaRun.Direct.Tag k.decl → YutaUsage.Q)
     (h : grade k p c ≠ .many) (t : InductiveReview.Tree k.decl α) :
     B52.cost (policy k p) (count ∘ c) t = count (grade k p c) := by
   by_cases he : grade k p c = 1
@@ -112,12 +112,12 @@ theorem grade_exact (k : Key) (p : Routes) (c : YutaRun.Direct.Tag k.decl → Yu
   · apply B52.sufficient
     intro j
     rename_i z
-    simp [Function.comp_apply,z,count,YutaCore.rank]
+    simp [Function.comp_apply,z,count,YutaUsage.rank]
   · split <;> simp_all
 end B53
 
 namespace B53
-theorem one_iff (k : Key) (p : Routes) (c : YutaRun.Direct.Tag k.decl → YutaCore.Q)
+theorem one_iff (k : Key) (p : Routes) (c : YutaRun.Direct.Tag k.decl → YutaUsage.Q)
     (seed : InductiveReview.Tree k.decl α) (a : α) :
     grade k p c = 1 ↔ ∀ t : InductiveReview.Tree k.decl α,
       B52.cost (policy k p) (count ∘ c) t = 1 := by
@@ -127,7 +127,7 @@ theorem one_iff (k : Key) (p : Routes) (c : YutaRun.Direct.Tag k.decl → YutaCo
   split
   · rename_i z
     have empty := B52.sufficient (policy k p) (count ∘ c) 0 (by
-      intro j; simp [Function.comp_apply,z,count,YutaCore.rank]) seed
+      intro j; simp [Function.comp_apply,z,count,YutaUsage.rank]) seed
     rw [h seed] at empty
     contradiction
   · rfl

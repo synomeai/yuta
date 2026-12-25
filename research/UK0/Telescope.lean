@@ -1,7 +1,7 @@
 import research.UK0.Schema
 
 namespace UK0
-open YutaCore
+open YutaCore YutaUsage
 -- A scoped intermediate description, AFTER classifying legal recursive
 -- positions. The child motive is open in the child. 'endAt' describes
 -- the type of the result at the reconstructed original constructor.

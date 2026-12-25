@@ -1,6 +1,7 @@
 import YutaCore.Integration
 
 namespace YutaCore
+open YutaUsage
 
 structure Bounds (n : Nat) where
   lo : Demand n

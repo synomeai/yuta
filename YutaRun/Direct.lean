@@ -3,7 +3,7 @@ import YutaRun.Binary
 /-! B2.3b: first-order, strictly positive declarations with zero or one
 parameter. The only recursive reference is a linear, immediate child. -/
 namespace YutaRun.Direct
-open YutaCore Meaning
+open YutaCore YutaUsage Meaning
 open Binary (lin reuse arrow)
 
 inductive Field where

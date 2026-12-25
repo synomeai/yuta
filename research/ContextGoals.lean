@@ -4,7 +4,7 @@ import research.HoleSearch
 /-! B4.0a–e. Local admissibility, permission to commit, and use-site
 accounting are different judgments. A checkpoint contains no kernel holes. -/
 namespace ContextGoals
-open YutaCore YutaCheck HoleSearch
+open YutaCore YutaUsage YutaCheck HoleSearch
 variable {n m : Nat} {g : Ctx n} {h : Ctx m}
 
 inductive Origin where | explicit | implicit | obligation

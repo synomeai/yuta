@@ -3,7 +3,7 @@ import YutaLang.Certified
 /- Thread a single linear state through an input sequence. Batch is a
    boundary view over a checked stage, not a new kernel type constructor. -/
 namespace YutaLang.Thread
-open Rows YutaCore YutaRun.Direct YutaRun.Direct.Elim
+open Rows YutaCore YutaUsage YutaRun.Direct YutaRun.Direct.Elim
 open Std.Internal.Parsec Std.Internal.Parsec.String
 
 namespace Frame

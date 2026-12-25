@@ -2,7 +2,7 @@ import Tests.Link
 import research.UK1.Boundary
 
 namespace UK1.Identity
-open YutaCore YutaLink YutaLink.Tests ModuleBoundary
+open YutaCore YutaUsage YutaLink YutaLink.Tests ModuleBoundary
 
 -- Closed products forget external keys when interpreted as substitutions.
 -- Distinct allocation worlds do not change the checked term or plan.

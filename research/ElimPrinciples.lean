@@ -4,7 +4,7 @@ import research.GradeContracts
 import Tests.Eliminate
 
 namespace ElimPrinciples
-open YutaCore YutaRun Direct Direct.Elim InductiveReview GradeContracts
+open YutaCore YutaUsage YutaRun Direct Direct.Elim InductiveReview GradeContracts
 variable {d : Decl} {A B : Type}
 
 local instance : DecidableEq D := fun a b => decidable_of_iff (∀ i, a.get i = b.get i)

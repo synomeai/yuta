@@ -106,7 +106,7 @@ theorem globalSlot (d : Env) (g : Ctx) (x : String) (entry : Entry) (slot fuel :
   intro i h
   simp [show i ≠ g.length + slot by omega]
 
-theorem linearTwice : ¬ YutaCore.Fits lin (1+1) := by decide
+theorem linearTwice : ¬ YutaUsage.Fits lin (1+1) := by decide
 #print axioms globalSlot
 #print axioms linearTwice
 end UK2.Boundary

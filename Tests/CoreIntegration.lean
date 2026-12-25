@@ -3,6 +3,7 @@ import Tests.CoreUsage
 import Tests.CoreFormation
 
 namespace YutaCore.IntegrationTests
+open YutaUsage
 open UsageTests
 
 private theorem casesTwo : ∀ i : Fin 2, i = 0 ∨ i = 1 := by decide

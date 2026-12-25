@@ -4,7 +4,7 @@ import YutaCore.Conversion
 /-! B5.0. Reuse the actual scoped substitution, conversion and Direct shapes.
 The semantic comparison below lives in Lean, not in YutaCore.Typing. -/
 namespace B50
-open YutaCore InductiveReview YutaRun.Direct
+open YutaCore YutaUsage InductiveReview YutaRun.Direct
 
 section Positions
 variable {n m : Nat}
@@ -109,7 +109,7 @@ end Dependent
 end B50
 
 namespace B50
-open YutaCore InductiveReview YutaRun.Direct GradeContracts
+open YutaCore YutaUsage InductiveReview YutaRun.Direct GradeContracts
 
 -- A possible delta to conversion on a sealed recursor head. Not a rewrite
 -- on arbitrary user calls. The head and constructor slots here are fixed
@@ -239,7 +239,7 @@ end Exchange
 end B50
 
 namespace B50
-open YutaCore InductiveReview YutaRun.Direct
+open YutaCore YutaUsage InductiveReview YutaRun.Direct
 
 -- Position-specific contexts, one outer answer. Admissibility is deliberately
 -- an obligation at EACH occurrence; the outer substitution alone cannot pay

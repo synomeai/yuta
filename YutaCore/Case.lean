@@ -4,6 +4,7 @@ import YutaCore.Family
    A dependent motive is tabulated by constructor. Its rows are scoped
    over the declared fields, captures and formal result indices. -/
 namespace YutaCore.Case
+open YutaUsage
 open Family
 
 variable {p m n : Nat} {t : Table}

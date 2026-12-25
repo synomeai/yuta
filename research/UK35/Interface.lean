@@ -78,7 +78,7 @@ theorem SameInterface.measureAll (g : Ctx) (n : Nat) (ps : List Part) (u : Uses)
 def finish (frame : Ctx) (empty : Bool) (m : E Uses) : E (Budgeted frame) := do
   if empty then throw "empty batch"
   let total ← m
-  if ok : ∀ i : Fin frame.length, YutaCore.Fits (frame.get i).mode (total i.val) then
+  if ok : ∀ i : Fin frame.length, YutaUsage.Fits (frame.get i).mode (total i.val) then
     return ⟨total,ok⟩
   throw "binder usage"
 

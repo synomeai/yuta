@@ -5,7 +5,7 @@ namespace ExecutionReview.Interface
 open B53 B53.Examples
 
 -- Keep a callable body to distinguish suspension from a missing value.
-def outer (m : YutaCore.Mode) : Term 0 :=
+def outer (m : YutaUsage.Mode) : Term 0 :=
   .lam .once m N (.lam .once lin N (.var 0))
 def output (t : Term 0) : Option Code :=
   match checked [natK.decl] t with
@@ -23,9 +23,9 @@ theorem sameBody :
     output (outer .index) = some common ∧ output (outer many) = some common ∧
     abi (outer .index) = some false ∧ abi (outer many) = some true :=
   by
-    have u : YutaCore.Fits lin 1 := by decide
-    have v : YutaCore.Fits many 0 := by decide
-    have w : YutaCore.Fits .index 0 := by decide
+    have u : YutaUsage.Fits lin 1 := by decide
+    have v : YutaUsage.Fits many 0 := by decide
+    have w : YutaUsage.Fits .index 0 := by decide
     have e : natK.slot = 0 := rfl
     simp [abi,output,outer,checked,infer,N,valid,level,checkMode,bindUse,reduce,sweep,u,v,w,e]
     exact ⟨rfl,rfl,rfl,rfl⟩
@@ -40,21 +40,21 @@ theorem cannotRecover :
 
 -- Even restricted to callable terms: no choice of a live flag fits both.
 theorem noFlag (f : Code → Bool) :
-    f common ≠ YutaCore.Mode.index.live ∨ f common ≠ many.live := by
+    f common ≠ YutaUsage.Mode.index.live ∨ f common ≠ many.live := by
   cases f common <;> decide
 
 -- A type, a program returning a type, and a skipped argument are different
 -- roles. Here the same code shape arises for two distinct source calls.
-def callType (m : YutaCore.Mode) : Term 0 :=
+def callType (m : YutaUsage.Mode) : Term 0 :=
   .app (.lam .once m (.univ 1) (.lam .once lin N (.var 0))) (.univ 0)
-def skipped (m : YutaCore.Mode) : Bool :=
+def skipped (m : YutaUsage.Mode) : Bool :=
   match output (callType m) with
   | some (.app (.lam (.lam (.var 0))) .skip) => true
   | _ => false
 #guard skipped .index && skipped many
 #guard match output (.univ 0) with | some .skip => true | _ => false
 
-def applyTwice (m : YutaCore.Mode) : Term 0 := .app (.app (outer m) (num 4)) (num 7)
+def applyTwice (m : YutaUsage.Mode) : Term 0 := .app (.app (outer m) (num 4)) (num 7)
 #guard (expect [natK.decl] (applyTwice .index) N (num 7)).isOk
 #guard (expect [natK.decl] (applyTwice many) N (num 7)).isOk
 
@@ -77,7 +77,7 @@ end Target
 end ExecutionReview.Interface
 
 namespace ExecutionReview.Account
-open YutaCore YutaRun
+open YutaCore YutaUsage YutaRun
 
 -- Different source contracts. The erased result cannot authenticate either.
 def lin := Mode.pass .linear

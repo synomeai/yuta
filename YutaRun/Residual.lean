@@ -1,7 +1,7 @@
 import YutaRun.Realization
 
 namespace YutaRun.Residual
-open YutaCore YutaRun.Readiness YutaRun.Derive
+open YutaCore YutaUsage YutaRun.Readiness YutaRun.Derive
 
 -- A public runtime signature can fix its skeleton before linking.
 -- An unresolved position retains a type expression in its original scope.

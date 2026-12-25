@@ -4,7 +4,7 @@ import YutaRun.Machine
 /- A disposable consumer fixture. The three raw expressions below exercise
    the existing parser; they are NOT proposed new top-level syntax. -/
 namespace AfterA8
-open YutaLang YutaCore
+open YutaLang YutaCore YutaUsage
 
 def api := "Spec Flip {
   fn Pair(index A: U0): U0 = sig linear linear l: A. A;

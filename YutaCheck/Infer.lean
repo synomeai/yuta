@@ -1,7 +1,7 @@
 import YutaCheck.Conversion
 
 namespace YutaCheck
-open YutaCore
+open YutaCore YutaUsage
 
 def level (fuel : Nat) (t : Term n) : Result {i // Path t (.univ i)} := do
   let ⟨z,p,_⟩ ← norm fuel t

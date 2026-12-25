@@ -1,7 +1,7 @@
 import research.UK3.Iota
 namespace UK3
 open UK2
-open YutaCore (Q Mode D rank)
+open YutaUsage (Q Mode D rank)
 
 -- At grade many only the saturated upper bound matters. At exact grades
 -- every alternative must consume the same number, even when it is zero.

@@ -1,7 +1,7 @@
 import research.FrameReview
 import research.CSZ.PermissionVM
 namespace Permission
-open YutaCore YutaRun Obligation Future.Tests
+open YutaCore YutaUsage YutaRun Obligation Future.Tests
 variable {n : Nat}
 
 -- For a successful call, all return tickets are determined before inspecting its result.
@@ -114,7 +114,7 @@ example : unrestricted (.pass .erased) = false ∧
 end Permission
 
 namespace Permission
-open YutaRun YutaCore Obligation Future
+open YutaRun YutaCore YutaUsage Obligation Future
 variable {m : Nat}
 
 def bundle : List Value → (Nat → Cargo m) → Cargo m
@@ -157,7 +157,7 @@ theorem preparedRun {t : Family.Table} {hd : YutaCore.Case.Header t}
 end Permission
 
 namespace Permission
-open YutaCore YutaRun ModuleBoundary Future OriginGrades
+open YutaCore YutaUsage YutaRun ModuleBoundary Future OriginGrades
 
 theorem route {I J : Interface} (f : Component I J) (i : Fin I.n)
     (lin : modes I.ctx i = .pass .linear)

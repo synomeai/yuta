@@ -2,7 +2,7 @@ import research.ElimPrinciples
 import research.RuntimeFamily
 
 namespace IndexedRows
-open YutaCore YutaRun Direct Direct.Elim InductiveReview Tests.Direct
+open YutaCore YutaUsage YutaRun Direct Direct.Elim InductiveReview Tests.Direct
 open Binary (lin reuse)
 variable {d : Decl} {A I : Type}
 

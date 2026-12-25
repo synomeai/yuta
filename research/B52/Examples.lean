@@ -5,7 +5,7 @@ import YutaLang.Rows
 
 namespace B52.Examples
 deriving instance BEq for YutaRun.Value
-open YutaCore YutaRun Direct Direct.Elim Tests.Direct
+open YutaCore YutaUsage YutaRun Direct Direct.Elim Tests.Direct
 open Std.Internal.Parsec Std.Internal.Parsec.String
 open YutaLang.Rows (dataP header declare Family)
 set_option maxRecDepth 8192

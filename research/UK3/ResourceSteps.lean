@@ -2,7 +2,7 @@ import research.UK3.ArmCosts
 import research.UK3.Reduction
 namespace UK3
 open UK2
-open YutaCore (D Q Mode Fits Rig rank)
+open YutaUsage (D Q Mode Fits Rig rank)
 namespace Usage
 
 variable {d : Env} {g h : Ctx} {u v w z : Uses} {b : Binder}

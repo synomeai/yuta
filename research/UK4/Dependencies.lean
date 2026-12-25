@@ -197,7 +197,7 @@ theorem duplicate (w : Q.World K V) (x : Audit K V) (i : Nat) (one : x.demand i 
   change x.demand i + x.demand i ≠ x.demand i
   rw [one]
   intro eq
-  have impossible : YutaCore.Q.many = YutaCore.Q.once := congrArg (fun d : YutaCore.D => d.get 0) eq
+  have impossible : YutaUsage.Q.many = YutaUsage.Q.once := congrArg (fun d : YutaUsage.D => d.get 0) eq
   contradiction
 
 -- The segment's theorem already covers the budget. Carry the dependency

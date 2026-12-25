@@ -1,7 +1,7 @@
 import Tests.Case
 
 namespace ExtRun
-open YutaCore YutaCore.Case YutaRun YutaRun.Case
+open YutaCore YutaUsage YutaCore.Case YutaRun YutaRun.Case
 
 -- A new binder can elaborate to the existing calculus. No new kernel
 -- equality and no substitution traversal specific to the extension.

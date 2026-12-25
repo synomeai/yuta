@@ -156,7 +156,7 @@ example : ¬ Audit (.pair (.zero : Cargo 2) (.pair a .zero)) [.absent,x]
 end Obligation.Tests
 
 namespace Obligation
-open UsageTrace YutaRun YutaCore B20
+open UsageTrace YutaRun YutaCore YutaUsage B20
 variable {n m : Nat} {f o : Cargo m} {g : List Value} {c : Code} {v : Value}
 
 -- The bridge requires a matching allocation on entry, never on exit.
@@ -217,7 +217,7 @@ theorem delayedBridge (z : Value) :
     rfl,.lam,.lam,?_,rfl⟩
   funext i
   rcases (show i = 0 by omega) with rfl
-  apply YutaCore.Grade.ext
+  apply YutaUsage.Grade.ext
   intro j
   rcases (show j = 0 ∨ j = 1 by omega) with rfl|rfl <;> rfl
 #print axioms delayedBridge

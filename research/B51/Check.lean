@@ -2,7 +2,7 @@ import research.B51.Conversion
 import YutaCore.Usage
 
 namespace B51
-open YutaCore (Mode Calls Demand D Fits)
+open YutaUsage (Mode Calls Demand D Fits)
 
 -- One deterministic parallel pass. A newly exposed redex can wait one pass.
 def fire (k : Key) (M z s : Term n) (x : Term n) : Term n :=
@@ -64,7 +64,7 @@ theorem comparison (k : Nat) {a b : Term n} (h : reduce k a = reduce k b) : Join
 end B51
 
 namespace B51
-open YutaCore (Mode Calls Demand D Fits)
+open YutaUsage (Mode Calls Demand D Fits)
 abbrev E := Except String
 def lin : Mode := .pass .linear
 def many : Mode := .pass .reuse

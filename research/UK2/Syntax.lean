@@ -1,7 +1,7 @@
-import YutaCore.Usage
+import YutaUsage.Mode
 
 namespace UK2
-open YutaCore (Mode Calls)
+open YutaUsage (Mode Calls)
 -- Raw de Bruijn indices, checked at lookup. Methods and motives are ordinary
 -- lambdas, so extending the syntax adds no new binding convention.
 inductive Expr where
@@ -50,16 +50,6 @@ instance : BEq Expr := ⟨Expr.eqb⟩
 instance : LawfulBEq Expr where
   eq_of_beq := (Expr.eqb_iff _ _).mp
   rfl := (Expr.eqb_iff _ _).mpr rfl
-
-def embed : YutaCore.Term n → Expr
-  | .univ l => .univ l
-  | .var i => .var i.val
-  | .pi k b a t => .pi k b (embed a) (embed t)
-  | .lam k b a t => .lam k b (embed a) (embed t)
-  | .app f x => .app (embed f) (embed x)
-  | .sigma b c a t => .sigma b c (embed a) (embed t)
-  | .pack s x y => .pack (embed s) (embed x) (embed y)
-  | .split x m t => .split (embed x) (embed m) (embed t)
 
 -- Simultaneous substitution. Bound variables are fixed, incoming open
 -- terms are weakened by the number of crossed binders.

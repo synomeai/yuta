@@ -3,6 +3,7 @@ import YutaCore.Substitution
 /-! Declarative conversion and confluence from Zero.Theory. No inference
 algorithm, evaluation budget or external operations are involved. -/
 namespace YutaCore
+open YutaUsage
 
 -- Directed beta computation, including congruence under both split binders.
 inductive Path : {n : Nat} → Term n → Term n → Prop where

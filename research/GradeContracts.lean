@@ -4,7 +4,7 @@ import YutaCheck.Check
 /-! UG1–UG6: interpret a demand grade in a binder position.
 No changes to the production checker or the syntax. -/
 namespace GradeContracts
-open YutaCore
+open YutaCore YutaUsage
 
 def mix : D := pair .many 1 (by decide)
 def ghost : D := pair .many 0 (by decide)

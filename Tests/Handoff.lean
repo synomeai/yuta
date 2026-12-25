@@ -2,7 +2,7 @@ import Tests.Eliminate
 import YutaRun.Handoff
 
 namespace Tests.Handoff
-open YutaCore YutaRun YutaRun.Direct YutaRun.Direct.Elim Meaning Tests.Direct Tests.Eliminate
+open YutaCore YutaUsage YutaRun YutaRun.Direct YutaRun.Direct.Elim Meaning Tests.Direct Tests.Eliminate
 set_option maxRecDepth 8192
 set_option maxHeartbeats 4000000
 

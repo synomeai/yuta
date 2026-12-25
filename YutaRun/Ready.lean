@@ -1,7 +1,7 @@
 import YutaRun.Inline
 
 namespace YutaRun.Readiness
-open YutaCore ModuleBoundary YutaRun.Meaning YutaRun.Binding
+open YutaCore YutaUsage ModuleBoundary YutaRun.Meaning YutaRun.Binding
 
 -- Weakest pointwise condition for existence of a fresh destination frame.
 def Produces (g : List Value) (p : Plan n) :=

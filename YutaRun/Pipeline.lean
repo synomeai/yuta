@@ -1,7 +1,7 @@
 import YutaRun.Dispatch
 
 namespace YutaRun.Meaning
-open YutaCore YutaCore.Case ModuleBoundary ModuleBoundary.Join YutaRun.Join
+open YutaCore YutaUsage YutaCore.Case ModuleBoundary ModuleBoundary.Join YutaRun.Join
 variable {t : Family.Table} {p q : Port t} {g d : List Value} {c : Code} {v : Value}
 
 -- Direct semantics. The tag selects a single typed substitution. Each

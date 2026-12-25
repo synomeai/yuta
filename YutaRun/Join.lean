@@ -2,7 +2,7 @@ import YutaRun.Case
 import YutaLink.Join
 
 namespace YutaRun.Join
-open YutaCore YutaCore.Case ModuleBoundary ModuleBoundary.Join
+open YutaCore YutaUsage YutaCore.Case ModuleBoundary ModuleBoundary.Join
 variable {t : Family.Table} {h : Header t} {M : Motive h} {p q r : Port t}
 
 -- A, B, C are opaque. No case rule is needed to check the caller.

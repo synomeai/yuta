@@ -3,7 +3,7 @@ import Lean.Data.Json
 
 /- A small external proposal language. The receiver (not the submitted
    line) chooses the body, context, argument modes and fuel. -/
-open YutaCore YutaCheck
+open YutaCore YutaUsage YutaCheck
 open Lean (Json)
 open InternalCompletion Receive.Tests
 

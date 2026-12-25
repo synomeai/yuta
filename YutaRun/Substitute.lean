@@ -1,7 +1,7 @@
 import YutaRun.Pipeline
 
 namespace YutaRun.Binding
-open YutaCore YutaRun.Meaning
+open YutaCore YutaUsage YutaRun.Meaning
 
 -- k local binders remain open. An external leaf must be independent
 -- of their values, including those introduced by a future application.

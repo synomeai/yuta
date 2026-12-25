@@ -108,13 +108,13 @@ theorem wrongResource : (model false true).Commutes ∧
 -- duplicated internal use followed by discarding the duplicate.
 def doubleUse (x : Bool) := if x then x else x
 theorem sameResult : ∀ x, doubleUse x = x := by intro x; cases x <;> rfl
-theorem rejectedDuplicate : ¬ YutaCore.Fits (.pass .linear) (1+1) := by decide
+theorem rejectedDuplicate : ¬ YutaUsage.Fits (.pass .linear) (1+1) := by decide
 
 end Witness
 end B64Elim
 
 namespace B64Elim.Slots
-open YutaCore
+open YutaCore YutaUsage
 abbrev lin : Mode := .pass .linear
 abbrev ghost : Mode := .pass .erased
 
@@ -169,7 +169,7 @@ theorem notFree : ¬ Fits lin (lin.weight + ghost.weight) := by decide
 end B64Elim.Slots
 
 namespace B64Elim.Slots
-open YutaCore
+open YutaCore YutaUsage
 -- D, M, prove : (x : D) → M x, x. Test the actual call that creates
 -- the erased evidence. The receiving branch alone cannot check its origin.
 def producer (arg : Mode) : Ctx 4 :=

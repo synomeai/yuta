@@ -3,7 +3,7 @@ import YutaGen.Generate
 /-! Derive descriptive laws for the Store calling convention from checked
 implementations. Only the ordinary checker is trusted for the emitted laws. -/
 namespace YutaGen.Recover
-open YutaCore YutaLang
+open YutaCore YutaUsage YutaLang
 
 /-- Retain exactly the observations shared by every sample. -/
 def common [DecidableEq α] (first : List α) (rest : List (List α)) :=

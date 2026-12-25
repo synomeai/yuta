@@ -2,7 +2,7 @@ import YutaRun.Machine
 import YutaLang.Resolve
 
 namespace YutaRun
-open YutaCore
+open YutaCore YutaUsage
 
 def contract := include_str "../Examples/A6/Buffer.yuta"
 

@@ -39,7 +39,7 @@ theorem iota {id : String} {p : Routes} {m : Expr} {bs xs : List Expr}
       unfold inputs at *
       cases bit <;> simp [mapVars,ih]
 
-open YutaCore (rank Mode Q)
+open YutaUsage (rank Mode Q)
 -- A free slot pays the selected arm plus the recursive uses of the same
 -- eliminator. Both channels obey the same recurrence.
 theorem captureCost {plans : List (List Mode × Info)} {ms : List Mode} {b : Info}

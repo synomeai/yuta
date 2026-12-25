@@ -3,7 +3,7 @@ import YutaCore.Case
 /- B2.2a. Generic *raw* binding substrate. Tags, grouping and binding
    are independent. Arity and meaning still need a checked signature. -/
 namespace ExtSyntax
-open YutaCore
+open YutaCore YutaUsage
 inductive Tree (O : Type) : Nat → Type where
   | atom (op : O) : Tree O n
   | var (i : Fin n) : Tree O n

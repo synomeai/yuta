@@ -1,7 +1,7 @@
 import research.B64Derive.Projection
 
 namespace B64Derive
-open YutaCore YutaRun YutaRun.Meaning
+open YutaCore YutaUsage YutaRun YutaRun.Meaning
 
 def plusAt (ρ : Weights) (i x : Nat) : Weights := fun j => ρ j + point i j * x
 

@@ -207,7 +207,7 @@ def validate (d : Env) (q : Request) (t : Expr) : Except Failure (Selected d q) 
     | .error msg => .error (reason false msg)
     | .ok x =>
       if ok : ∀ i : Fin (resources d q.ctx).length,
-          YutaCore.Fits ((resources d q.ctx).get i).mode (x.demand i.val) then
+          YutaUsage.Fits ((resources d q.ctx).get i).mode (x.demand i.val) then
         .ok ⟨t,x,ok⟩
       else .error .overOrUnderUse
 
@@ -241,7 +241,7 @@ theorem validateExact {t : Expr} :
   unfold validate
   rw [f,e]
   simp only [dite_eq_left (show ∀ i : Fin (resources d q.ctx).length,
-      YutaCore.Fits ((resources d q.ctx).get i).mode (c.demand i.val) from c.solo.mp h)]
+      YutaUsage.Fits ((resources d q.ctx).get i).mode (c.demand i.val) from c.solo.mp h)]
   exact ⟨_,rfl,rfl⟩
 
 -- Bounded search is an untrusted supplier. None may hide a timeout or an

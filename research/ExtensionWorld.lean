@@ -3,7 +3,7 @@ import Tests.Case
 /- B2.2f. Relocate an actual B2.2 eliminator, including its proof and
    emitted program, along a certified inclusion of declaration tables. -/
 namespace ExtWorld
-open YutaCore YutaCore.Family YutaCore.Case YutaRun YutaRun.Case
+open YutaCore YutaUsage YutaCore.Family YutaCore.Case YutaRun YutaRun.Case
 
 structure Emb (t u : Table) where
   key : Key t → Key u

@@ -1,6 +1,7 @@
 import YutaCore.Matrix
 
 namespace YutaCore.Plan
+open YutaUsage
 
 abbrev Images (n m : Nat) := Fin n → Plan m
 variable {n m k : Nat}

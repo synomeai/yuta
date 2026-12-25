@@ -3,7 +3,7 @@ import research.B52.Schema
 /- Generalize Elim.realizes and GeneratedRows.computes to a schedule per row.
    The VM instruction set and the branch checker are unchanged. -/
 namespace B52
-open YutaCore YutaRun Direct Direct.Elim Meaning
+open YutaCore YutaUsage YutaRun Direct Direct.Elim Meaning
 variable {d : Decl} {ds : List Decl} {t : Task d ds} {p : Policy d}
 
 def feed (f : Value → E Value) : List Op → List Value → List Value → E (List Value)

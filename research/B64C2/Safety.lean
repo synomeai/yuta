@@ -2,7 +2,7 @@ import YutaLang.Induction
 import research.B64Derive.Boundary
 
 namespace B64C2
-open YutaCore YutaRun YutaLang.InductionTerm B64Derive
+open YutaCore YutaUsage YutaRun YutaLang.InductionTerm B64Derive
 
 -- The erased member can hold an arbitrarily large proof, but the active
 -- member is paid for exactly once. No full proof evaluation is required.

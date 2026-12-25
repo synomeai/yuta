@@ -109,8 +109,8 @@ def settle (i : Inspect) (g : Ctx) (s : State) (ys : List Expr) :=
 
 -- A spent upper bound can already refute every possible continuation.
 def underCap (g : Ctx) (u : Uses) :=
-  ∀ j : Fin g.length, ∀ c, YutaCore.rank ((u j.val).get c) ≤
-    YutaCore.rank ((g.get j).mode.weight.get c)
+  ∀ j : Fin g.length, ∀ c, YutaUsage.rank ((u j.val).get c) ≤
+    YutaUsage.rank ((g.get j).mode.weight.get c)
 
 theorem deadEnd {g : Ctx} {s : State} (over : ¬ underCap g s.spent)
     (i : Inspect) (ys : List Expr) : ¬ completes i g s ys := by
@@ -118,7 +118,7 @@ theorem deadEnd {g : Ctx} {s : State} (over : ¬ underCap g s.spent)
   apply over
   intro j c
   refine Nat.le_trans ?_ (ok j c).2
-  have le : ∀ a b : YutaCore.Q, YutaCore.rank a ≤ YutaCore.rank (a+b) := by
+  have le : ∀ a b : YutaUsage.Q, YutaUsage.rank a ≤ YutaUsage.rank (a+b) := by
     intro a b; cases a <;> cases b <;> decide
   exact le _ _
 

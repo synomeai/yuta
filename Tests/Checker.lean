@@ -2,7 +2,7 @@ import YutaCheck.Check
 import Tests.CoreIntegration
 
 namespace YutaCheck.Tests
-open YutaCore YutaCore.UsageTests
+open YutaCore YutaUsage YutaCore.UsageTests
 
 def fails (r : Result (Plan n)) (f : Fault) : Bool :=
   match r with

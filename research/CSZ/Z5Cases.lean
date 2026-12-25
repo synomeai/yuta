@@ -62,7 +62,7 @@ theorem joint {C W B : Type} (d : Sem C W B) (p : Pred C) (q : C → W → B →
   · exact fun h => ⟨h.1,fun x => (h.2 x trivial).1,fun x => (h.2 x trivial).2⟩
 
 namespace Bridge
-open YutaCore YutaLang ModuleBoundary YutaRun.Realization
+open YutaCore YutaUsage YutaLang ModuleBoundary YutaRun.Realization
 -- Existing assembled product carries a proof on the actual term and plan.
 abbrev Product := Σ A : Term 0, {v : Term 0 × Plan 0 // Accepted .nil v.1 A v.2}
 def bundle (o : Output) : Product := ⟨o.ty,⟨(o.term,o.plan),o.accepted⟩⟩

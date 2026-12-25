@@ -2,7 +2,7 @@ import research.GradeContracts
 import YutaRun.Machine
 
 namespace GradeContracts
-open YutaCore YutaRun
+open YutaCore YutaUsage YutaRun
 
 -- Keep the public AST to compare derivations. All binder-side resource
 -- decisions below use grades; type synthesis and conversion are unchanged.

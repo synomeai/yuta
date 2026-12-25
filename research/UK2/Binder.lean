@@ -1,7 +1,7 @@
 import research.UK2.Syntax
 
 namespace UK2
-open YutaCore (D Mode Fits)
+open YutaUsage (D Mode Fits)
 def lin := Mode.pass .linear
 
 -- Types are scoped over the preceding bindings. A telescope is supplied
@@ -60,7 +60,7 @@ def Binder.descend (b : Binder) (ih : Expr) : Ctx :=
 
 theorem descentDemand (b : Binder) (ih : Expr) (x y : D) :
     (Binder.index b.ty).scale x + (Binder.mk b.mode ih).scale y = b.scale y :=
-  YutaCore.Rig.za _
+  YutaUsage.Rig.za _
 
 theorem splitDemand (b : Binder) (ih : Expr) :
     (b.descend ih).map Binder.mode = [b.mode,.index] := rfl
@@ -106,7 +106,7 @@ theorem noRuntimeFrom (check : Bool → Expr → E Info) (active : Bool)
 
 -- Budget for a captured variable with demand one per invocation.
 def descentCost (modes : List Mode) (channel : Fin 2) :=
-  (modes.map fun m => YutaCore.rank (m.weight.get channel)).sum
+  (modes.map fun m => YutaUsage.rank (m.weight.get channel)).sum
 
 theorem erasedDescent :
     descentCost [.pass .erased] 0 = 1 ∧ descentCost [.pass .erased] 1 = 0 := by decide
@@ -122,7 +122,7 @@ theorem linearDescent (n : Nat) (c : Fin 2) :
 end UK2
 
 namespace UK2
-open YutaCore (Mode D Fits)
+open YutaUsage (Mode D Fits)
 -- Sharing the result cannot hide its capture of a single-use resource,
 -- even if the *runtime* charge of the entire result is zero.
 theorem noLinearCapture (useMode resource : Mode) (u : D)
@@ -133,7 +133,7 @@ theorem noLinearCapture (useMode resource : Mode) (u : D)
   have high := (h 0).2
   have mult : useMode.weight.get 0 = .many := by rcases many with rfl|rfl <;> rfl
   have bound : resource.weight.get 0 = 1 := by rcases one with rfl|rfl <;> rfl
-  change YutaCore.rank (useMode.weight.get 0 * u.get 0) ≤ _ at high
+  change YutaUsage.rank (useMode.weight.get 0 * u.get 0) ≤ _ at high
   rw [mult,bound] at high
   generalize u.get 0 = q at high used
   cases q <;> first | contradiction | exact (by decide : ¬ _) high

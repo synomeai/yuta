@@ -2,7 +2,7 @@ import research.ContextGoals
 import research.HoleCases
 
 namespace ContextGoals.Cases
-open YutaCore YutaCheck HoleSearch HoleSearch.Cases
+open YutaCore YutaUsage YutaCheck HoleSearch HoleSearch.Cases
 
 -- A type hole, a value depending on that type, and its attached certificate.
 def family := termGoal outer .implicit (.univ 1)
@@ -86,5 +86,5 @@ end ContextGoals.Cases
 #guard (ContextGoals.Cases.rows.filter (fun row => !row.2)).length == 1100
 
 -- Saturation makes subtraction ambiguous. Keep the additive constraint.
-example : (YutaCore.Q.many + 0 = YutaCore.Q.many + 1) ∧
-    (0 : YutaCore.Q) ≠ 1 := by decide
+example : (YutaUsage.Q.many + 0 = YutaUsage.Q.many + 1) ∧
+    (0 : YutaUsage.Q) ≠ 1 := by decide

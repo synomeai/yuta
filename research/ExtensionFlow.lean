@@ -1,7 +1,7 @@
 import Tests.Case
 
 namespace ExtFlow
-open YutaCore ModuleBoundary YutaRun
+open YutaCore YutaUsage ModuleBoundary YutaRun
 
 -- B2.2d. Control inputs are supplied separately. Each edge carries
 -- a checked substitution for the whole frame (not individual values).

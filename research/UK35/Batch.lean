@@ -157,7 +157,7 @@ def settlePart (env : Env) (q : Request) (t : Expr) :
     E { x : Checked env q.ctx ⟨q.expected,t⟩ // InBudget (resources env q.ctx) x.demand } := do
   let x ← inspect env q.ctx ⟨q.expected,t⟩
   if h : ∀ i : Fin (resources env q.ctx).length,
-      YutaCore.Fits ((resources env q.ctx).get i).mode (x.demand i.val) then
+      YutaUsage.Fits ((resources env q.ctx).get i).mode (x.demand i.val) then
     return ⟨x,h⟩
   throw "binder usage"
 

@@ -1,7 +1,7 @@
 import research.B64Derive.Boundary
 
 namespace B64Compose
-open YutaCore YutaRun B64Derive
+open YutaCore YutaUsage YutaRun B64Derive
 
 abbrev lin := Mode.pass .linear
 abbrev Stock := Measure → Nat

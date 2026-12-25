@@ -1,6 +1,6 @@
 import research.CSZ.FuturePlan
 namespace Future
-open YutaRun YutaRun.Meaning YutaRun.Readiness YutaCore Obligation
+open YutaRun YutaRun.Meaning YutaRun.Readiness YutaCore YutaUsage Obligation
 variable {m : Nat}
 
 theorem branch {t : Family.Table} {hd : YutaCore.Case.Header t}
@@ -130,7 +130,7 @@ end Tests
 end Future
 
 namespace Future.Tests
-open YutaCore Obligation YutaRun YutaRun.Readiness
+open YutaCore YutaUsage Obligation YutaRun YutaRun.Readiness
 abbrev ghost := Mode.pass .erased
 abbrev ctx := Ctx.bind (.bind .nil ghost (.univ 1)) lin (.univ 1)
 def duo : Term n := .sigma ghost lin (.univ 1) (.univ 1)

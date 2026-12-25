@@ -1,7 +1,7 @@
 import YutaRun.Derive
 
 namespace YutaRun.Realization
-open YutaCore ModuleBoundary Meaning Binding Readiness
+open YutaCore YutaUsage ModuleBoundary Meaning Binding Readiness
 
 variable {I J K : Interface} {f : Component I J} {u : Component J K}
   {g d w : List Value}

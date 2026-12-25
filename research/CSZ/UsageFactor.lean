@@ -1,6 +1,6 @@
 import research.CSZ.UsageTrace
 namespace UsageTrace.Factor
-open YutaCore OriginGrades
+open YutaCore YutaUsage OriginGrades
 variable {S : Type}
 -- S may include an absorbing failure. The first function is ghost, second live.
 def run (G L : S → S) : Word 1 → S → S
@@ -69,7 +69,7 @@ theorem factor (G L : S → S) :
 end UsageTrace.Factor
 
 namespace UsageTrace.Factor
-open YutaCore
+open YutaCore YutaUsage
 variable {S : Type}
 theorem reversed (w : Word 1) : record w.reverse = record w := by
   induction w with

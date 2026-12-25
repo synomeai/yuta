@@ -132,7 +132,7 @@ inductive Answer where
   | signature (dom cod : YutaLang.Rows.Key)
   | body (input : Input)
   | proof (spec : String) (proof : Option String)
-  | demand (charges : List (String × YutaCore.Mode × YutaCore.Q × YutaCore.Q))
+  | demand (charges : List (String × YutaUsage.Mode × YutaUsage.Q × YutaUsage.Q))
   deriving DecidableEq
 
 structure Index where

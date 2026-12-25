@@ -2,7 +2,7 @@ import YutaLink.Component
 import YutaCheck.Family
 
 namespace ModuleBoundary
-open YutaCore YutaCore.Family YutaCheck.Family
+open YutaCore YutaUsage YutaCore.Family YutaCheck.Family
 
 variable {I O : Interface} {t : Table}
 

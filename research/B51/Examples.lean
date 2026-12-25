@@ -49,7 +49,7 @@ def vec (x : Term n) : Term n :=
   .elim natK (constM natK (.univ 0)) (.ref U)
     (.lam .many .index N (.lam .once lin (.univ 0) (.sigma lin lin N (.var 1)))) x
 
-def replicate (mode : YutaCore.Mode) : Term 0 :=
+def replicate (mode : YutaUsage.Mode) : Term 0 :=
   .lam .many mode N (.lam .once lin N
     (.elim natK (.lam .many .index N (vec (.var 0))) (.base U)
       (.lam .many .index N (.lam .once lin (vec (.var 0))

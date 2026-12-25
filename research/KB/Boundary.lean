@@ -1,6 +1,6 @@
 import research.UK1.Boundary
 namespace KB
-open ModuleBoundary UK1 YutaCore
+open ModuleBoundary UK1 YutaCore YutaUsage
 variable {A B C D : Interface}
 -- Residual obligations after two partial choices
 theorem stages (R : Rule C) (f : Component A B) (g : Component B C) :
@@ -60,7 +60,7 @@ def trial (k : Nat) := do
 #print axioms external
 end KB
 namespace More
-open YutaCore ModuleBoundary
+open YutaCore YutaUsage ModuleBoundary
 def ty (v : Bool) : Term 0 :=
   if v then .pi .once (.pass .linear) (.univ 1) (.univ 1) else .univ 1
 def witness (v : Bool) : Term 0 :=

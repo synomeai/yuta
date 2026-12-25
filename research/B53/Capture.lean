@@ -69,7 +69,7 @@ namespace B53.Capture
 open Examples
 -- Same overall free use, different destination. Inspect before the binder
 -- discharges the obligation, so neither measurement is vacuously closed.
-def destination (left : Bool) : E (YutaCore.D × Bool × Bool) := do
+def destination (left : Bool) : E (YutaUsage.D × Bool × Bool) := do
   let grab : Term 1 := .lam .once lin N (.app (.app plus (.var 1)) (.var 0))
   let ignore : Term 1 := .lam .once lin N (.var 0)
   let t := Term.pack (.sigma lin lin F F)

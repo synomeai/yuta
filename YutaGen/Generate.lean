@@ -1,7 +1,7 @@
 import YutaGen.Guided
 
 namespace YutaGen
-open YutaCore YutaLang
+open YutaCore YutaUsage YutaLang
 
 private def mode : Mode → String
   | .index => "index"

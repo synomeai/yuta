@@ -1,7 +1,7 @@
 import research.CSZ.UsageJoint
 
 namespace UsageTrace.VM
-open YutaCore YutaRun YutaRun.Meaning OriginGrades
+open YutaCore YutaUsage YutaRun YutaRun.Meaning OriginGrades
 variable {n : Nat} {g : List Value} {v : Value} {c : Code}
 
 -- Reads performed in the current frame while constructing a value.
@@ -101,7 +101,7 @@ theorem boundedLoads (p : Plan n) (i : Fin n) (h : emit p = some c) :
 end UsageTrace.VM
 
 namespace UsageTrace.VM
-open YutaCore YutaRun YutaRun.Meaning OriginGrades
+open YutaCore YutaUsage YutaRun YutaRun.Meaning OriginGrades
 
 theorem evalBound {n : Nat} {p : Plan n} {c : Code} {g : List Value} {v : Value}
     {fuel : Nat} (a : emit p = some c) (b : Builds c) (e : eval fuel g c = .ok v) :

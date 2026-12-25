@@ -1,7 +1,7 @@
 import YutaRun.Ready
 
 namespace YutaRun.Derive
-open YutaCore ModuleBoundary Readiness
+open YutaCore YutaUsage ModuleBoundary Readiness
 
 inductive Issue where
   | normalization (why : YutaCheck.Issue)

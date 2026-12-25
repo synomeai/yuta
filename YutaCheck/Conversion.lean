@@ -3,7 +3,7 @@ import YutaCore.UsageLaws
 /-! Depth in this module counts nested contractions, not syntax nodes.
 An exhausted allowance never establishes a negative judgment. -/
 namespace YutaCheck
-open YutaCore
+open YutaCore YutaUsage
 
 inductive Fault where
   | universe | function | pair | mismatch | sharing | binder | capture | budget

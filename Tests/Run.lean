@@ -2,7 +2,7 @@ import YutaRun.Projection
 import YutaRun.Store
 
 namespace YutaRun.Tests
-open YutaCore
+open YutaCore YutaUsage
 
 def before : Store := ⟨⟨1,2,3⟩,12,37⟩
 def observed (grant : Bool) (s : Store) : String :=

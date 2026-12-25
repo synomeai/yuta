@@ -1,6 +1,7 @@
 import YutaCore.Substitution
 
 namespace YutaCore.Tests
+open YutaUsage
 
 -- No reference to a variable is possible in an empty scope.
 example (i : Fin 0) : False := Fin.elim0 i

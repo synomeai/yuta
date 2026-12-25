@@ -1,7 +1,7 @@
 import YutaRun.Substitute
 
 namespace YutaRun.Binding
-open YutaCore YutaCore.Case ModuleBoundary ModuleBoundary.Join YutaRun.Meaning
+open YutaCore YutaUsage YutaCore.Case ModuleBoundary ModuleBoundary.Join YutaRun.Meaning
 
 def Obs (x y : Value) := ∀ (client : Code) (env : List Value) (o : Origin) (b : UInt8),
     (∃ k, eval k (x::env) client = .ok (.atom o b)) ↔

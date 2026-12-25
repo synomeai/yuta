@@ -112,15 +112,15 @@ private theorem twoBinders (s : Sub) :
     run s (.global key) = .global key := by
   simp only [run,mapVars]
 
-@[simp] theorem runPi (s : Sub) (k : YutaCore.Calls) (b : YutaCore.Mode) (a : Expr) (t1 : Expr) :
+@[simp] theorem runPi (s : Sub) (k : YutaUsage.Calls) (b : YutaUsage.Mode) (a : Expr) (t1 : Expr) :
     run s (.pi k b a t1) = .pi k b (run s a) (run (up s) t1) := by
   simp only [run,mapVars,Nat.zero_add,oneBinder]
 
-@[simp] theorem runSigma (s : Sub) (b : YutaCore.Mode) (c : YutaCore.Mode) (a : Expr) (t1 : Expr) :
+@[simp] theorem runSigma (s : Sub) (b : YutaUsage.Mode) (c : YutaUsage.Mode) (a : Expr) (t1 : Expr) :
     run s (.sigma b c a t1) = .sigma b c (run s a) (run (up s) t1) := by
   simp only [run,mapVars,Nat.zero_add,oneBinder]
 
-@[simp] theorem runLam (s : Sub) (k : YutaCore.Calls) (b : YutaCore.Mode) (a : Expr) (t1 : Expr) :
+@[simp] theorem runLam (s : Sub) (k : YutaUsage.Calls) (b : YutaUsage.Mode) (a : Expr) (t1 : Expr) :
     run s (.lam k b a t1) = .lam k b (run s a) (run (up s) t1) := by
   simp only [run,mapVars,Nat.zero_add,oneBinder]
 

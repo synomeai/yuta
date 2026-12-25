@@ -1,6 +1,6 @@
 import research.UK1.Foundation
 namespace UK1
-open YutaCore ModuleBoundary
+open YutaCore YutaUsage ModuleBoundary
 
 -- A linear slot of Type 1. Type 0 supplies a closed witness.
 -- No real-world authority is inferred from this toy slot.
@@ -79,7 +79,7 @@ theorem privateFirst :
 end UK1
 
 namespace UK1
-open YutaCore ModuleBoundary
+open YutaCore YutaUsage ModuleBoundary
 
 def another : Closed one where
   term := fun _ => .pi .once .index (.univ 0) (.univ 0)

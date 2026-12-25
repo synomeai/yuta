@@ -1,7 +1,7 @@
 import research.HoleCases
 import research.HoleRules
 
-open HoleSearch HoleSearch.Cases YutaCore YutaCheck
+open HoleSearch HoleSearch.Cases YutaCore YutaUsage YutaCheck
 
 -- Export independent local tests and the B3.2k whole-term oracle. Unknown
 -- conversion results remain explicit, never interpreted as a mismatch.

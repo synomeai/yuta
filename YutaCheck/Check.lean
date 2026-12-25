@@ -1,7 +1,7 @@
 import YutaCheck.Infer
 
 namespace YutaCheck
-open YutaCore
+open YutaCore YutaUsage
 
 def allow (fuel : Nat) (b : Mode) (a : Term n) : Result (PLift (Allows b a)) :=
   match b with

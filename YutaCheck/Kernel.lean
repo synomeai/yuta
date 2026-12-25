@@ -4,7 +4,7 @@ import YutaCheck.Check
 /-! Public checks for scoped terms and substitutions. No provider selection,
     proof search, registry, or link errors enter this API. -/
 namespace YutaKernel
-open YutaCore ModuleBoundary
+open YutaCore YutaUsage ModuleBoundary
 
 abbrev Result := YutaCheck.Result
 abbrev Issue := YutaCheck.Issue

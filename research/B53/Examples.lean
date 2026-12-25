@@ -76,7 +76,7 @@ def vec (x : Term n) : Term n :=
   .elim natK recN (constM natK (.univ 0)) (both N
     (.lam .once .index N (.lam .once lin (.univ 0) (.sigma lin lin N (.var 1))))) x
 
-def replicate (mode : YutaCore.Mode) : Term 0 :=
+def replicate (mode : YutaUsage.Mode) : Term 0 :=
   .lam .many mode N (.lam .once lin N
     (.elim natK recN (.lam .many .index N (vec (.var 0))) (both zero
       (.lam .once .index N (.lam .once lin (vec (.var 0))
@@ -119,7 +119,7 @@ def extra (ds : List Decl) (k : Key) : E Unit := do
   for m in List.range 64 do
     let p := maskFor k m
     for b in List.range 32 do
-      let c : Tag k.decl → YutaCore.Q := fun j => if b.testBit j.val then 1 else 0
+      let c : Tag k.decl → YutaUsage.Q := fun j => if b.testBit j.val then 1 else 0
       let wanted := decide (∀ j, B52.calls (ops k p j) ≤ 1 ∧
         count (c j) = 1 - B52.calls (ops k p j))
       unless (grade k p c == 1) == wanted do throw "linear criterion"

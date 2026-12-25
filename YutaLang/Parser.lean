@@ -2,7 +2,7 @@ import Std.Internal.Parsec.String
 import YutaCore.Syntax
 
 namespace YutaLang
-open YutaCore Std.Internal.Parsec Std.Internal.Parsec.String
+open YutaCore YutaUsage Std.Internal.Parsec Std.Internal.Parsec.String
 
 inductive Expr where
   | ref (name : String)

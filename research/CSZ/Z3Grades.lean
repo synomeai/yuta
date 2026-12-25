@@ -2,7 +2,7 @@ import research.CSZ.Z3
 import research.GradeContracts
 import research.CSZ.OriginGrades
 namespace Z3.Grades
-open YutaCore OriginGrades
+open YutaCore YutaUsage OriginGrades
 open GradeContracts (Accept mix full)
 inductive Edit where
   | add (x : D)

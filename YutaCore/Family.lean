@@ -4,6 +4,7 @@ import YutaCore.Bounds
    field types and arguments. No name for the family being checked exists
    there. A tag has meaning only relative to its sealed table. -/
 namespace YutaCore.Family
+open YutaUsage
 
 def params : (p : Nat) → Ctx p
   | 0 => .nil

@@ -4,6 +4,7 @@ import YutaCore.Syntax
 A substitution supplies one target term per source variable. Whether it
 preserves types, permissions and resource use is checked separately. -/
 namespace YutaCore
+open YutaUsage
 
 abbrev Ren (n m : Nat) := Fin n → Fin m
 abbrev Sub (n m : Nat) := Fin n → Term m

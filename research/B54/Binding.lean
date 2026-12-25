@@ -2,7 +2,8 @@ import research.B54.Lower
 import YutaRun.Substitute
 
 namespace B54
-open YutaCore (Plan Mode)
+open YutaCore (Plan)
+open YutaUsage (Mode)
 open YutaRun YutaRun.Meaning YutaRun.Binding
 
 def arg (b : Mode) (x : B53.IR) := if b.live then x else .off

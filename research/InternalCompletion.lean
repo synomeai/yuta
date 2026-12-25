@@ -4,7 +4,7 @@ import YutaRun.Derive
 
 /-! B4.2g. Type-valued relations and their realizers in the existing core. -/
 namespace InternalCompletion
-open YutaCore YutaCheck
+open YutaCore YutaUsage YutaCheck
 variable {n m : Nat} {g : Ctx n} {h : Ctx m}
   {x y A : Term n} {B : Term (n+1)} {b c : Mode} {p q : Plan n}
 

@@ -1,7 +1,7 @@
 import research.B64Compose.Network
 
 namespace B64Compose.Tests
-open YutaCore YutaRun B64Derive
+open YutaCore YutaUsage YutaRun B64Derive
 
 def ctx : Ctx 1 := .bind .nil .index (.univ 0)
 def ty : Term 1 := .sigma lin lin (.var 0) (.var 1)

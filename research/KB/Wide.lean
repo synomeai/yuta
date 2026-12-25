@@ -1,5 +1,5 @@
 import research.KB.Api
-open YutaCore ModuleBoundary
+open YutaCore YutaUsage ModuleBoundary
 
 namespace Wide
 def slots : Nat → Interface

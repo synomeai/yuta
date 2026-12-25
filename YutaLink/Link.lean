@@ -2,7 +2,7 @@ import YutaLink.Environment
 import YutaCheck.Kernel
 
 namespace YutaLink
-open YutaCore
+open YutaCore YutaUsage
 
 structure Client (n : Nat) where
   contract : Ctx n

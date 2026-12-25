@@ -1,6 +1,7 @@
 import YutaCore.Usage
 
 namespace YutaCore
+open YutaUsage
 variable {n : Nat} {Γ Δ : Ctx n} {A B t : Term n} {p q : Plan n}
 
 -- The exposed types in two split derivations can differ by conversion.
@@ -52,18 +53,6 @@ theorem Accepted.unique (a : Accepted Γ t A p) (b : Accepted Γ t B q) :
   have e := a.usage.agree (Maps.identity _) b.usage
   exact ⟨a.typed.unique b.typed,congrArg Plan.demand e,e⟩
 
-/-- Equal lower and upper bounds force exact usage in both channels. -/
-theorem Fits.exact {b : Mode} {d : D} (h : Fits b d) (e : b.low = b.weight) :
-    d = b.weight := by
-  apply Grade.ext
-  intro i
-  have k := h i
-  rw [e] at k
-  have r := Nat.le_antisymm k.2 k.1
-  generalize d.get i = x at *
-  generalize b.weight.get i = y at *
-  cases x <;> cases y <;> first | rfl | contradiction
-
 theorem Accepted.exact (a : Accepted Γ t A p) (i : Fin n)
     (e : (modes Γ i).low = (modes Γ i).weight) :
     p.demand i = (modes Γ i).weight :=
@@ -104,7 +93,7 @@ theorem Plan.silent (p : Plan n) (i : Fin n) (z : (p.demand i).get 1 = 0) :
     have h := zeroSum (a := (p.demand i).get 1) (b := (q.demand i.succ.succ).get 1) z
     simp only [reads,l i h.1,r _ h.2,Bool.false_or]
 
-theorem Fits.silent {b : Mode} {i : Fin n} (h : Fits b (p.demand i))
+theorem _root_.YutaUsage.Fits.silent {b : Mode} {i : Fin n} (h : Fits b (p.demand i))
     (e : b.live = false) : p.reads i = false := by
   apply p.silent
   have z : b.weight.get 1 = 0 := by

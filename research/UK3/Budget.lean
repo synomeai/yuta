@@ -1,10 +1,10 @@
 import research.UK3.Conservation
 namespace UK3
 open UK2
-open YutaCore (Mode D Q rank Demand Below act monotone)
+open YutaUsage (Mode D Q rank Demand Below act monotone)
 
 def bound (g : Ctx) (f : Mode → D) : Demand g.length := fun i => f (g.get i).mode
-def restrict (h : Ctx) {n} (M : Nat → Fin n → D) : YutaCore.Mat D h.length n :=
+def restrict (h : Ctx) {n} (M : Nat → Fin n → D) : YutaUsage.Mat D h.length n :=
   fun i => M i.val
 
 -- Two finite tests of the declared frame, independent of the source term.
@@ -33,7 +33,7 @@ theorem Endpoints.capture (w : Endpoints g h M) (u : Uses) (ok : Capture g u) :
     | 0 => exact (scalar _ _).mp (ok i.val (g.get i) (List.getElem?_eq_getElem i.isLt))
     | 1 => exact Nat.zero_le _
   have post := (monotone (restrict h M) pre).trans w.upper
-  rw [YutaCore.act_scale] at post
+  rw [YutaUsage.act_scale] at post
   intro i b found
   obtain ⟨lt,eq⟩ := List.getElem?_eq_some_iff.mp found
   subst b
@@ -43,11 +43,11 @@ theorem column {n} (M : Nat → Fin n → D) (i : Fin n) :
     matrix M (delta i.val) = fun j => M j i := by
   funext j
   unfold matrix
-  rw [← YutaCore.select (M j) i]
-  apply congrArg YutaCore.total
+  rw [← YutaUsage.select (M j) i]
+  apply congrArg YutaUsage.total
   funext k
-  rw [YutaCore.Rig.mc]
-  simp only [delta,YutaCore.basis,beq_iff_eq,Fin.ext_iff]
+  rw [YutaUsage.Rig.mc]
+  simp only [delta,YutaUsage.basis,beq_iff_eq,Fin.ext_iff]
   split <;> split <;> first | rfl | grind
 
 -- Each local column is the actual demand of its image. Global references
@@ -74,7 +74,7 @@ end UK3
 
 namespace UK3
 open UK2
-open YutaCore (Mode D)
+open YutaUsage (Mode D)
 
 -- For matrices the bounds used above characterize universal budget safety.
 theorem necessary {g h : Ctx} {M : Nat → Fin g.length → D}
@@ -86,13 +86,13 @@ theorem necessary {g h : Ctx} {M : Nat → Fin g.length → D}
   have lower : InBudget g (point Mode.low) := by
     intro i
     rw [project]
-    exact fun c => ⟨Nat.le_refl _,YutaCore.bounds _ c⟩
+    exact fun c => ⟨Nat.le_refl _,YutaUsage.bounds _ c⟩
   have upper : InBudget g (point Mode.weight) := by
     intro i
     rw [project]
-    exact fun c => ⟨YutaCore.bounds _ c,Nat.le_refl _⟩
+    exact fun c => ⟨YutaUsage.bounds _ c,Nat.le_refl _⟩
   have eq (f : Mode → D) (i : Fin h.length) :
-      matrix M (point f) i.val = YutaCore.act (restrict h M) (bound g f) i := by
+      matrix M (point f) i.val = YutaUsage.act (restrict h M) (bound g f) i := by
     simp only [matrix,project]
     rfl
   constructor

@@ -2,7 +2,7 @@ import YutaLang.Parser
 import YutaLink.Link
 
 namespace YutaLang
-open YutaCore YutaLink
+open YutaCore YutaUsage YutaLink
 
 abbrev E := Except String
 abbrev Defs := List (String × Term 0)

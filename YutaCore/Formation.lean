@@ -4,6 +4,7 @@ import YutaCore.Preservation
 HasType requires a well-formed telescope and a well-formed expected type,
 even when the latter happens to reduce to a type. -/
 namespace YutaCore
+open YutaUsage
 
 def IsType (Γ : Ctx n) (A : Term n) := ∃ i, AtType Γ A (.univ i)
 

@@ -1,7 +1,7 @@
 import research.HoleSearch
 
 namespace HoleSearch.Cases
-open YutaCore YutaCheck
+open YutaCore YutaUsage YutaCheck
 
 def lin := Mode.pass .linear
 def era := Mode.pass .erased

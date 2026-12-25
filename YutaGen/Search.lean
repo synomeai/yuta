@@ -3,7 +3,7 @@ import YutaLang.Resolve
 /-! Bounded introduction and assumption search on normalized types.
 The checker, not this module, determines whether a candidate is valid. -/
 namespace YutaGen
-open YutaCore
+open YutaCore YutaUsage
 
 structure PartialTerm (n : Nat) where
   term : Term n

@@ -1,6 +1,6 @@
 import research.CSZ.Future
 namespace Future
-open YutaRun YutaCore OriginGrades Obligation Readiness
+open YutaRun YutaCore YutaUsage OriginGrades Obligation Readiness
 abbrev lin := Mode.pass .linear
 
 def simple : {n : Nat} → Plan n → Prop

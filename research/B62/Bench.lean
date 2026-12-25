@@ -1,6 +1,6 @@
 import research.B62.Direct
 
-open YutaLang YutaLang.Thread YutaCore B62.Direct
+open YutaLang YutaLang.Thread YutaCore YutaUsage B62.Direct
 
 namespace Bench
 

@@ -4,6 +4,7 @@ import YutaCore.UsageLaws
 
 /-! Only the comparison target imports the research checker. -/
 namespace YutaCore.Compare
+open YutaUsage
 
 def count : Q → Yuta.K1.Q
   | .none => .none

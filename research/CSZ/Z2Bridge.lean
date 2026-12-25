@@ -18,7 +18,7 @@ theorem order : ¬ Checks Z1.KeepsOrder (fun p => p.demand) :=
   collision (Z1.plan 0 1) (Z1.plan 1 0) Z1.demandEq Z1.contrast.1 Z1.contrast.2
 
 -- Logical checks can distinguish plans even when their emitted code agrees.
-open YutaCore YutaRun
+open YutaCore YutaUsage YutaRun
 def unused : Plan 1 := .pack .index .index .missing .missing
 def proofOnly : Plan 1 := .pack (.pass .erased) .index (.var 0) .missing
 theorem erased :

@@ -31,7 +31,7 @@ def resourceTests : E Unit := do
 -- constrain the bit, or merely refer to it. Both examples are closed.
 def roleTests : E Unit := do
   let d ← table
-  let off : YutaCore.Mode := .pass .erased
+  let off : YutaUsage.Mode := .pass .erased
   let req := fun rhs => sigma off .index bit (fam "EqB" [.var 0,rhs])
   let fixed := req (val 0)
   let free := req (.var 0)

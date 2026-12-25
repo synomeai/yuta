@@ -1,7 +1,7 @@
 import YutaLink.Family
 
 namespace Tests.Family
-open YutaCore YutaCore.Family YutaCheck.Family
+open YutaCore YutaUsage YutaCore.Family YutaCheck.Family
 
 def lin := Mode.pass .linear
 def erased := Mode.pass .erased

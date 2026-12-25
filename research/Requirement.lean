@@ -87,7 +87,7 @@ example : ¬ ∃ f : {a // Nonempty (bit.need a)} → Bool, ∀ p : Real bit, p.
 end Requirement
 
 namespace Requirement
-open ModuleBoundary YutaCore
+open ModuleBoundary YutaCore YutaUsage
 variable {I J K O : Interface}
 
 -- Residual obligations on actual, jointly budgeted production components.

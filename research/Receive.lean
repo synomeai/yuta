@@ -4,7 +4,7 @@ import research.CompletionSafety
 /-! B4.3d: a receiver derives a substitution certificate from scoped terms.
     The accepted body (hence the demand) is fixed by the caller. -/
 namespace Receive
-open YutaCore YutaCheck
+open YutaCore YutaUsage YutaCheck
 variable {n m : Nat} {g : Ctx n} {t A : Term n} {p : Plan n}
 
 private def collect : {k : Nat} → {B : Fin k → Type} →
@@ -66,7 +66,7 @@ theorem agreement (a : Accepted g t A p) {h : Ctx m} {s u : YutaCore.Sub n m}
 end Receive
 
 namespace Receive.Tests
-open YutaCore YutaCheck InternalCompletion
+open YutaCore YutaUsage YutaCheck InternalCompletion
 
 def two (b : Mode) := Ctx.bind (Ctx.bind carrier lin (.var 0)) b (.var 1)
 def pairTy := Term.sigma lin lin (.var (2 : Fin 3)) (.var 3)
@@ -105,7 +105,7 @@ theorem stages {n m k} {g : Ctx n} {h : Ctx m} {j : Ctx k} {t A : Term n}
 end Receive.Tests
 
 namespace Receive.Tests
-open YutaCore YutaCheck InternalCompletion
+open YutaCore YutaUsage YutaCheck InternalCompletion
 
 -- Conservative transport can fail even though the current body needs the
 -- argument only once. Final acceptance cannot endorse an earlier interface.

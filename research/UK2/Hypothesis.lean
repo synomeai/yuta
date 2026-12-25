@@ -1,4 +1,3 @@
-import research.UK0.Elimination
 namespace UK2.Basis
 set_option autoImplicit false
 
@@ -70,8 +69,6 @@ theorem proofLeak : ¬ ∃ g : Unit → Nat, ∀ b : Bool, g () = b.toNat := by
 #print axioms identifies
 #print axioms eraseCriterion
 #print axioms capture
-#print axioms UK0.onlyRoutes
-#print axioms UK0.erasedDistinct
 end UK2.Basis
 #print axioms UK2.Basis.compute
 #print axioms UK2.Basis.tagOnly

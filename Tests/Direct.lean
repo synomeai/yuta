@@ -1,7 +1,7 @@
 import YutaRun.Direct
 
 namespace Tests.Direct
-open YutaCore YutaRun YutaRun.Direct
+open YutaCore YutaUsage YutaRun YutaRun.Direct
 open YutaRun.Binary (lin)
 set_option maxRecDepth 8192
 set_option maxHeartbeats 1200000

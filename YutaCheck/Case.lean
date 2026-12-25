@@ -2,7 +2,7 @@ import YutaCore.Case
 import YutaCheck.Family
 
 namespace YutaCheck.Case
-open YutaCore YutaCore.Case
+open YutaCore YutaUsage YutaCore.Case
 
 inductive Error where
   | mode | coverage | scope (slot : Nat)

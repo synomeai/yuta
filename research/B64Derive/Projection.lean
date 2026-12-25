@@ -2,7 +2,7 @@ import YutaCheck.Check
 import YutaRun.Meaning
 
 namespace B64Derive
-open YutaCore YutaRun YutaRun.Meaning
+open YutaCore YutaUsage YutaRun YutaRun.Meaning
 
 variable {n fuel : Nat} {Γ : Ctx n} {t A : Term n} {p : Plan n} {c : Code}
 

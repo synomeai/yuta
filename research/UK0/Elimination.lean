@@ -57,7 +57,7 @@ def visits (p : Route d) : Tree d A → Nat
       if p j ⟨i,h⟩ then visits p (k ⟨i,h⟩) else 0
     else 0).sum
 
-open YutaCore
+open YutaCore YutaUsage
 
 -- An index is always available to the type checker. Only the branch or
 -- the recursive invocation gets permission to consume the original.
@@ -81,3 +81,5 @@ theorem erasedDistinct :
     Fits (.pass .erased) (Mode.pass .erased).weight ∧
     ¬ Fits (.pass .erased) Mode.index.weight := by decide
 end UK0
+#print axioms UK0.onlyRoutes
+#print axioms UK0.erasedDistinct

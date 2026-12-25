@@ -78,10 +78,10 @@ theorem suspension (b : Bool) (t : IR) (c : Code) (h : lower t = some c)
   · simp [lower,h]
   · rfl
 
-theorem off (b : YutaCore.Mode) (x : B53.Info n) (h : b.live = false) :
+theorem off (b : YutaUsage.Mode) (x : B53.Info n) (h : b.live = false) :
     lower (B53.emit b x) = some .absent := by simp [B53.emit,h,lower]
 
-theorem needed (b : YutaCore.Mode) (x : B53.Info n) (h : b.live = true)
+theorem needed (b : YutaUsage.Mode) (x : B53.Info n) (h : b.live = true)
     (miss : lower x.ir = none) : lower (B53.emit b x) = none := by
   simp [B53.emit,h,miss]
 end B54

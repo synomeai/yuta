@@ -3,7 +3,7 @@ import YutaCheck.Conversion
 /-! The boundary in Guarded: an abstract family applied to neutral indices.
 This says nothing about the injectivity of an arbitrary replacement family. -/
 namespace YutaAuthority
-open YutaCore YutaCheck
+open YutaCore YutaUsage YutaCheck
 
 def ticket (issuer world key generation : Fin n) : Term n :=
   .app (.app (.app (.var issuer) (.var world)) (.var key)) (.var generation)

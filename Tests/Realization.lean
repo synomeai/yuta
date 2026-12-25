@@ -2,7 +2,7 @@ import YutaRun.Realization
 import Tests.Derive
 
 namespace Tests.Realization
-open YutaCore YutaRun ModuleBoundary Readiness Meaning Binding Realization
+open YutaCore YutaUsage YutaRun ModuleBoundary Readiness Meaning Binding Realization
 open Tests.Ready (lin)
 open Tests.Derive (param poly polyTy fn pair endo use)
 

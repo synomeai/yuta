@@ -1,7 +1,7 @@
 import YutaRun.Ready
 
 namespace YutaRun.Guarantees
-open YutaCore Meaning Readiness Binding
+open YutaCore YutaUsage Meaning Readiness Binding
 
 variable {g : List Value} {c : Code} {v : Value} {P : Value → Prop}
 

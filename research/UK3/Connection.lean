@@ -82,7 +82,7 @@ theorem measured {d g limit u ps v}
 
 theorem batchSound {d g limit ps v} (ok : batchAt limit d g ps true = .ok v) :
     Joint d g limit (fun _ => 0) ps v.val ∧
-    ∀ i : Fin (resources d g).length, YutaCore.Fits ((resources d g).get i).mode (v.val i.val) := by
+    ∀ i : Fin (resources d g).length, YutaUsage.Fits ((resources d g).get i).mode (v.val i.val) := by
   refine ⟨?_,v.property⟩
   unfold batchAt at ok
   split at ok

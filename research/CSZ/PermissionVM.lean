@@ -1,6 +1,6 @@
 import research.CSZ.Permission
 namespace Permission
-open Obligation YutaRun YutaRun.Meaning YutaCore
+open Obligation YutaRun YutaRun.Meaning YutaCore YutaUsage
 open Future (Need hits tail)
 variable {n : Nat}
 

@@ -1,7 +1,7 @@
 import YutaLink.Case
 
 namespace FrameReview
-open YutaCore ModuleBoundary
+open YutaCore YutaUsage ModuleBoundary
 
 private theorem noneLeft (x : Vec Q n) (h : total x = 0) (i : Fin n) : x i = 0 := by
   induction n with

@@ -2,7 +2,7 @@ import YutaLang.Open
 import YutaRun.Machine
 
 namespace YutaRun.Entry
-open YutaCore
+open YutaCore YutaUsage
 
 inductive Shape where
   | byte

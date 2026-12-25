@@ -4,7 +4,7 @@ import research.CSZ.IncrementalCases
 import YutaRun.Machine
 
 namespace OriginCases
-open Origins OriginGrades YutaCore
+open Origins OriginGrades YutaCore YutaUsage
 
 -- Index chooses the only acceptable live answer. Deleting it breaks totality.
 def hide (_ : Bool) := ()
@@ -109,7 +109,7 @@ example : ¬ ∃ p : Unit → Prop, ∀ x, p x ↔ ¬ p x := by
 end OriginCases
 
 namespace OriginCases
-open Origins YutaCore OriginGrades
+open Origins YutaCore YutaUsage OriginGrades
 
 -- Keep the erased index in the logical specification. Only the plan is uniform.
 def law (i : Bool) (p : Plan 1) := i = true ∨ p.reads 0 = false
@@ -138,7 +138,7 @@ theorem combined :
 end OriginCases
 
 namespace OriginCases
-open YutaCore
+open YutaCore YutaUsage
 #guard (YutaCheck.check 12 (.bind .nil E (.univ 1))
   (.pack (pairTy E .index) (.var 0) (.univ 0)) (pairTy E .index)).toOption == some onceGhost
 #guard (YutaCheck.check 12 (.bind .nil L (.univ 1)) (.var 0) (.univ 1)).toOption == some free

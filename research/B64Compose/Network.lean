@@ -1,7 +1,7 @@
 import research.B64Compose.Routing
 
 namespace B64Compose
-open YutaCore YutaRun B64Derive
+open YutaCore YutaUsage YutaRun B64Derive
 
 abbrev Run := Nat → Value → YutaRun.E Value
 

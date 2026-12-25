@@ -2,7 +2,7 @@ import YutaLang.Resolve
 import YutaLink.Component
 
 namespace YutaLang
-open YutaCore YutaLink ModuleBoundary
+open YutaCore YutaUsage YutaLink ModuleBoundary
 
 -- The output contract is self-contained in B0. Inputs are visible in the
 -- bodies only, by their public slot names. No private definition is imported.

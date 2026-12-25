@@ -2,7 +2,7 @@ import YutaCheck.Check
 import YutaCore.Family
 
 namespace YutaCheck.Family
-open YutaCore YutaCore.Family
+open YutaCore YutaUsage YutaCore.Family
 
 inductive Error where
   | core (cause : Issue)

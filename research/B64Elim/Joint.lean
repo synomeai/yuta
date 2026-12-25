@@ -4,7 +4,7 @@ import research.ElimPrinciples
 /- A semantic experiment for direct finite trees. Positions are those of
    actual Direct declarations. Runtime branches have no source indices. -/
 namespace B64Elim
-open InductiveReview UK0 YutaRun.Direct YutaCore
+open InductiveReview UK0 YutaRun.Direct YutaCore YutaUsage
 
 variable {d : Decl} {A X B T : Type}
 
@@ -128,7 +128,7 @@ end System
 end B64Elim
 
 namespace B64Elim
-open YutaCore GradeContracts
+open YutaCore YutaUsage GradeContracts
 
 /-- Exact budget on the original child. This is independent of the
     budget of a new result and of any zero-demand index. -/

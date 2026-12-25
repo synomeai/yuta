@@ -2,7 +2,7 @@ import research.UK3.Budget
 
 namespace UK3
 open UK2 Expr
-open YutaCore (D Mode Q rank Rig Fits)
+open YutaUsage (D Mode Q rank Rig Fits)
 variable {d : Env} {g : Ctx} {key : String} {p : Routes} {m : Expr} {bs : List Expr}
 
 @[simp] theorem plusZero (u : Uses) : plus u zero = u :=

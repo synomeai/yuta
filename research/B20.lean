@@ -3,7 +3,7 @@ import YutaCore.Integration
 /- Usage projection only. The two branches have already discharged their
    fields. 'scope' removes one local slot, as in lambda and split. -/
 namespace B20
-open YutaCore
+open YutaCore YutaUsage
 
 def pick (hi : Bool) (x y : Q) : Q :=
   if hi then (if rank x ≤ rank y then y else x)

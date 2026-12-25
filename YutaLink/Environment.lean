@@ -2,7 +2,7 @@ import YutaCheck.Check
 import YutaCore.Integration
 
 namespace YutaLink
-open YutaCore
+open YutaCore YutaUsage
 
 /-- Slot numbers are local to this contract. The newest slot has index zero. -/
 def mentions : {n : Nat} → Term n → Fin n → Bool

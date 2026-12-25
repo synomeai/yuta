@@ -1,7 +1,7 @@
 import YutaRun.Case
 
 namespace Tests.Case
-open YutaCore YutaCore.Family YutaCore.Case YutaCheck.Case ModuleBoundary
+open YutaCore YutaUsage YutaCore.Family YutaCore.Case YutaCheck.Case ModuleBoundary
 open YutaRun YutaRun.Case
 
 def lin := Mode.pass .linear

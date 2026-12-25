@@ -4,7 +4,7 @@ import Tests.Link
 import YutaLang.Open
 
 namespace IncrementalCases
-open Incremental YutaCore YutaLink YutaLink.Tests
+open Incremental YutaCore YutaUsage YutaLink YutaLink.Tests
 
 def prior : Table 2 := fun i => if i = 0 then proofOf 20 direct else direct
 def cache := populate 5 contract prior
@@ -87,7 +87,7 @@ def footprintLaw : E (Bool × Bool × Bool) := do
 end IncrementalCases
 
 namespace IncrementalCases
-open YutaCore YutaLink YutaLink.Tests Incremental SemanticType
+open YutaCore YutaUsage YutaLink YutaLink.Tests Incremental SemanticType
 
 -- A family of concrete tests for yuta's logical typing judgement.
 def inhabits (t a : Term 0) := ∃ p, Accepted .nil t a p

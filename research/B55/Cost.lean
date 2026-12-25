@@ -11,7 +11,7 @@ def chain : Nat → Job
   | 0 => .done
   | n+1 => seqJ once (chain n)
 
-def ctor (b : YutaCore.Mode) : Term 0 := .lam .once b (.ref K) (hole once)
+def ctor (b : YutaUsage.Mode) : Term 0 := .lam .once b (.ref K) (hole once)
 def shared : Nat → Term 0
   | 0 => source .done
   | n+1 => .app (ctor B53.many) (shared n)
@@ -107,7 +107,7 @@ def branchInfo : Info 1 :=
   ⟨.ref K,fun i => (List.finRange (YutaRun.Direct.row K.decl j).length).foldl
     (fun d _ => d + child.use i) 0,.node K j (fun _ => .var 0)⟩
 
-theorem bodyOK (b : YutaCore.Mode) :
+theorem bodyOK (b : YutaUsage.Mode) :
     infer table true (env.push b (.ref K)) (hole once) = .ok branchInfo := by
   have hk : B53.valid table K = .ok () := by simp [B53.valid,table,K,B53.natK]; rfl
   have eq : B53.same (n := 1) (.ref K) (.ref K) = .ok () := by simp [B53.same]; rfl
@@ -126,7 +126,7 @@ theorem ctorOK : infer table true env (ctor B53.many) = .ok ci := by
   have red : B53.reduce 40 (B53.Term.ref (n := 0) K) = .ref K := by simp [B53.reduce,B53.sweep]
   have lvl : B53.level (n := 0) (.univ 0) = .ok 0 := by simp [B53.level,B53.reduce,B53.sweep]; rfl
   have hu : B53.bindUse true B53.many (branchInfo.use 0) = .ok () := by
-    have fit : YutaCore.Fits B53.many (branchInfo.use 0) := by decide
+    have fit : YutaUsage.Fits B53.many (branchInfo.use 0) := by decide
     simp [B53.bindUse,fit]; rfl
   rw [ctor,infer,infer,hk,bodyOK]
   simp [bind,Except.bind,pure,Except.pure,red,B53.checkMode,lvl,hu,ci]
@@ -198,7 +198,7 @@ theorem rejectLinear :
   have hk : B53.valid table K = .ok () := by simp [B53.valid,table,K,B53.natK]; rfl
   have lvl : B53.level (n := 0) (.univ 0) = .ok 0 := by simp [B53.level,B53.reduce,B53.sweep]; rfl
   have hu : B53.bindUse true B53.lin (branchInfo.use 0) = .error "binder usage" := by
-    have fit : ¬ YutaCore.Fits B53.lin (branchInfo.use 0) := by decide
+    have fit : ¬ YutaUsage.Fits B53.lin (branchInfo.use 0) := by decide
     simp [B53.bindUse,fit]; rfl
   have lin : B53.checkMode (n := 0) B53.lin (.ref K) = .ok () := by rfl
   rw [ctor,B53.infer,B53.infer,hk,bodyOK]

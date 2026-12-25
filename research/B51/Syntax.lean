@@ -3,7 +3,7 @@ import YutaCore.Syntax
 /- B5.1 independent fork. Scoped substitution and parallel beta/split
    cases adapted from YutaCore/{Syntax,Substitution,Conversion}. -/
 namespace B51
-open YutaCore (Mode Calls)
+open YutaUsage (Mode Calls)
 
 inductive Shape where
   | unit | unary | chain | binary

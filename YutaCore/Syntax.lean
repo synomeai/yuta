@@ -1,24 +1,9 @@
-import Init
+import YutaUsage.Mode
 
 /-! Scoped syntax extracted from K10.Zero.Syntax. No typing, usage analysis,
 or evaluation is implied by membership in Term n. -/
 namespace YutaCore
-
-/-- Calls permitted on the function itself, independent of its parameter. -/
-inductive Calls where
-  | once | many
-  deriving DecidableEq, Repr
-
-/-- Modes for passing a value or evidence. Usage bounds belong to A1.3. -/
-inductive PassMode where
-  | linear | erased | reuse | ghostReuse
-  deriving DecidableEq, Repr
-
-/-- An index can be mentioned without consuming a value or evidence. -/
-inductive Mode where
-  | index
-  | pass (mode : PassMode)
-  deriving DecidableEq, Repr
+open YutaUsage
 
 /-- A de Bruijn index of zero denotes the most recent binder.
 In split the motive sees the whole pair. The body instead sees the first

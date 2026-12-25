@@ -2,7 +2,7 @@ import Tests.Realization
 import YutaRun.Residual
 
 namespace Tests.Residual
-open YutaCore ModuleBoundary YutaRun YutaRun.Derive Readiness YutaRun.Residual
+open YutaCore YutaUsage ModuleBoundary YutaRun YutaRun.Derive Readiness YutaRun.Residual
 open Tests.Ready (lin)
 open Tests.Derive (fn pair dep choose alias)
 open Tests.Realization (funTy pairTy shared uses client output scheme)

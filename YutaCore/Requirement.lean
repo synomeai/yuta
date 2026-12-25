@@ -3,7 +3,7 @@ import YutaCore.Integration
 /-! An interface here is a scoped telescope, not a file, registry or world.
     A component from I to O fills O in the presence of I. -/
 namespace ModuleBoundary
-open YutaCore
+open YutaCore YutaUsage
 
 structure Interface where
   n : Nat
@@ -139,6 +139,7 @@ end Condition
 end ModuleBoundary
 
 namespace YutaCore
+open YutaUsage
 
 /-- An expected type in a scoped context. Formation is checked separately
     so that malformed external requests can be reported by the kernel. -/

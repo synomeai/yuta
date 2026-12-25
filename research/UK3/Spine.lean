@@ -52,7 +52,7 @@ theorem Prefix.arg (p : Prefix d g s seen actual) {b : Binder}
   exact closed _ _ rfl
 
 theorem Prefix.more (p : Prefix d g s seen actual) {added : Ctx} {extra : List Expr}
-    (x : Expr) (ms : List YutaCore.Mode) (width : extra.length = added.length)
+    (x : Expr) (ms : List YutaUsage.Mode) (width : extra.length = added.length)
     (pos : UK2.subst (extra ++ actual) (.var (extra.length-1)) = x)
     (args : Inst d g actual added.reverse extra.reverse) :
     Prefix d g (s.push added ms) (x::seen) (extra ++ actual) := by

@@ -1,7 +1,7 @@
 import research.UK3.Linear
 namespace UK3
 open UK2
-open YutaCore (Mode Fits Calls)
+open YutaUsage (Mode Fits Calls)
 
 def Capture (frame : Ctx) (u : Uses) :=
   ∀ i b, frame[i]? = some b → b.mode.weight.get 0 = .many ∨ (u i).get 0 = 0
