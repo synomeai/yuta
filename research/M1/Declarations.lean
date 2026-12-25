@@ -209,15 +209,15 @@ theorem useTele {seen bs xs k a t} (u : Inst d g seen bs xs)
       rw [List.reverse_cons,List.append_assoc]
       exact ih tail next
 
-theorem useMotive {k f m ix x} (j : Judges d g m (motiveTy k f))
+theorem useMotive {k f m l ix x} (j : Judges d g m (motiveTy k f l))
     (i : Inst d g [] (f.indices.map Binder.index) ix) (z : Judges d g x (.fam k ix)) :
-    Judges d g (apps m (ix ++ [x])) (.univ 0) := by
-  have eq : motiveTy k f = tele .many (f.indices.map Binder.index)
-      (.pi .many .index (.fam k ((List.range f.indices.length).reverse.map Expr.var)) (.univ 0)) := by
+    Judges d g (apps m (ix ++ [x])) (.univ l) := by
+  have eq : motiveTy k f l = tele .many (f.indices.map Binder.index)
+      (.pi .many .index (.fam k ((List.range f.indices.length).reverse.map Expr.var)) (.univ l)) := by
     simp [motiveTy,tele,List.foldr_map,Binder.index]
   rw [eq] at j
   have p := useTele (k := .many) (a := .pi .many .index
-    (.fam k ((List.range f.indices.length).reverse.map Expr.var)) (.univ 0)) (t := m) i
+    (.fam k ((List.range f.indices.length).reverse.map Expr.var)) (.univ l)) (t := m) i
     (by rw [runEmpty]; exact j)
   rw [List.append_nil,← runPlug,runPi,runFam,runUniv,runPlug,
     indexVars ix _ (by simpa using instLength i)] at p

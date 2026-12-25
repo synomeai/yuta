@@ -98,4 +98,22 @@ def dup (a : Expr) (g : Ctx := []) := holds (pi .once (.pass .reuse) a (lift 1 (
   (lam .once lin (pick 0 U R ff) (pack (lift 1 (copied R)) (.var 0) (.var 0)))).isOk
 -- Nor can it be stored in data that is freely copied.
 #guard rejects (do declareData (← world) "K" ⟨[],[⟨[.stored ⟨lin,pick 0 U R ff⟩],[]⟩]⟩) "opaque resource"
+
+-- Why a family may not occur in the domain of its own field.  `forced` skips
+-- registration, which refuses this family; everything after it is accepted,
+-- in a live position, and gives a closed inhabitant of the empty type.
+def Loop := fam "Loop" []
+def self := pi .many (.pass .reuse) Loop Em
+def loopRow : Family := ⟨[],[⟨[.stored ⟨.pass .reuse,self⟩],[]⟩]⟩
+def forced : E Env := do
+  let d ← world
+  return {d with families := ("Loop",true,loopRow)::d.families, data := "Loop"::d.data}
+def unfold := elim "Loop" [[false]] (lam .many .index Loop self)
+  [lam .once (.pass .reuse) self (.var 0)]
+def omega := lam .many (.pass .reuse) Loop (app (unfold (.var 0)) (.var 0))
+#guard rejects (do declareData (← world) "Loop" loopRow) "unknown family"
+def paradox := app omega (intro "Loop" 0 [omega])
+#guard (do return (← infer (← forced) 512 true [] paradox).ty : E Expr).toOption == some Em
+-- The request checker audits the environment, so it still refuses.
+#guard rejects (do Request.check ⟨[],Em⟩ (← forced) paradox) "unknown family"
 end UK3.ReducibleTests

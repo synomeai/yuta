@@ -40,13 +40,13 @@ theorem variables {bs n seen} (fix : scopedTel n bs = true)
         simp only [List.getElem?_cons_succ,ok i (by omega)]
         simp only [List.length_cons]; congr 2; omega
 
-theorem motiveForm {k f} (u : family d k = .ok f) (sc : d.scoped = true)
-    (idx : Typed d [] (f.indices.map Binder.index)) : TypeOf d g (motiveTy k f) := by
+theorem motiveForm {k f l} (u : family d k = .ok f) (sc : d.scoped = true)
+    (idx : Typed d [] (f.indices.map Binder.index)) : TypeOf d g (motiveTy k f l) := by
   apply closedType (signature sc)
   have fix := familyLocal sc u
   simp only [familyScoped,Bool.and_eq_true] at fix
-  rw [show motiveTy k f = tele .many (f.indices.map Binder.index)
-      (.pi .many .index (.fam k ((List.range f.indices.length).reverse.map Expr.var)) (.univ 0)) by
+  rw [show motiveTy k f l = tele .many (f.indices.map Binder.index)
+      (.pi .many .index (.fam k ((List.range f.indices.length).reverse.map Expr.var)) (.univ l)) by
     simp [motiveTy,tele,List.foldr_map,Binder.index]]
   apply closeTele _ idx
   refine ⟨_,.pi (.fam u ?_) .univ⟩
@@ -106,9 +106,9 @@ theorem asMap {ps xs} (p : Inst d g [] ps xs.reverse) :
     Maps d (plug xs) ps.reverse g := by
   simpa using instMap (g := []) (by simp [Maps]) p
 
-theorem movedMotive {k f m} (sig : Signature d) (h : family d k = .ok f)
-    (j : Judges d g m (motiveTy k f)) (ex : Ctx) :
-    Judges d (ex ++ g) (lift ex.length m) (motiveTy k f) := by
+theorem movedMotive {k f m l} (sig : Signature d) (h : family d k = .ok f)
+    (j : Judges d g m (motiveTy k f l)) (ex : Ctx) :
+    Judges d (ex ++ g) (lift ex.length m) (motiveTy k f l) := by
   have v := substitution sig j (shiftMap _ ex)
   rw [sig.motive _ _ h,runShift] at v
   exact v
@@ -121,8 +121,8 @@ theorem suffix {ps qs : Ctx} {n} (h : scopedTel n (ps ++ qs) = true) :
     simp only [List.cons_append,scopedTel,Bool.and_eq_true] at h
     simpa [Nat.add_assoc,Nat.add_comm,Nat.add_left_comm] using ih h.2
 
-theorem growTyped {k f m s} {fs : List Field} {bits out ps}
-    (sig : Signature d) (h : family d k = .ok f) (j : Judges d g m (motiveTy k f))
+theorem growTyped {k f m l s} {fs : List Field} {bits out ps}
+    (sig : Signature d) (h : family d k = .ok f) (j : Judges d g m (motiveTy k f l))
     (form : Formed d (Branch.ctx s ++ g))
     (p : Inst d (s.ctx ++ g) [] ps s.originals.reverse)
     (fix : scopedTel 0 (ps ++ fs.map (Field.binding k)) = true)
@@ -176,7 +176,7 @@ theorem growTyped {k f m s} {fs : List Field} {bits out ps}
           rw [show (Binder.index x.ty).ty = x.ty from rfl,eq,← runShift,runFam,runShift] at vx
           rw [eq] at mm
           have why := useMotive mm args vx
-          have hyp : Judges d (Binder.index x.ty::(s.ctx ++ g)) (s.ih m ix) (.univ 0) := by
+          have hyp : Judges d (Binder.index x.ty::(s.ctx ++ g)) (s.ih m ix) (.univ l) := by
             simpa [Branch.ih,eq,List.map_map,Function.comp_def] using why
           exact next (x.descend (s.ih m ix)) [mode] (.cons (.cons form ux) hyp) ⟨_,rfl⟩ v
 
@@ -197,10 +197,10 @@ theorem auditedSchema (ok : d.audit true = .ok ()) : Schema d := by
     have p := (typedFields w h (rows r mem)).2
     have m := instMap (g := []) (by simp [Maps]) a
     exact ⟨0,.fam h (by simpa [runPlug] using atIndices sig h m p)⟩
-  · intro g _ k f h
+  · intro g _ k f h l
     obtain ⟨_,w,i,_⟩ := older reg h
     exact motiveForm h sc (typedIndices w i)
-  · intro g form k f h m j r i atRow bits s built
+  · intro g form k f h m l j r i atRow bits s built
     have mem := List.mem_of_getElem? atRow
     obtain ⟨_,w,_,rows⟩ := older reg h
     obtain ⟨t,v⟩ := typedFields w h (rows r mem)
@@ -219,13 +219,13 @@ theorem auditedSchema (ok : d.audit true = .ok ()) : Schema d := by
       rw [runPlug] at a
       have z := Judges.intro h atRow p
       rw [List.reverse_reverse] at z
-      exact closeCtx ctx ⟨0,useMotive (movedMotive sig h j s.ctx) a z⟩
+      exact closeCtx ctx ⟨_,useMotive (movedMotive sig h j s.ctx) a z⟩
     · contradiction
-  · intro g _ k f h m j x ix a z
+  · intro g _ k f h m l j x ix a z
     obtain ⟨_,y⟩ := a
     obtain ⟨_,l,args⟩ := declNeeds ⟨_,y⟩
     cases h.symm.trans l
-    exact ⟨0,useMotive j args z⟩
+    exact ⟨_,useMotive j args z⟩
 
 def decideType (ok : d.audit true = .ok ()) := verify ok (auditedSchema ok)
 

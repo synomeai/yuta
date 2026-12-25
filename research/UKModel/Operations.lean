@@ -138,8 +138,10 @@ def operations : E Unit := do
   discard <| Request.fill ⟨[],goal⟩ d witness
   reject "invalid witness" "type mismatch" (Request.fill ⟨[],goal⟩ d
     (pack goal (s z) (pack (sigma lin lin (eqN z z) (holds z (s z))) (reflAt "EqN" z) on)))
-  reject "type-valued recursion" "type mismatch" (infer d 512 true []
-    (elim "Bit" [[],[]] (lam .many .index B (.univ 0)) [N,L] (bit true)))
+  discard <| infer d 512 true []
+    (elim "Bit" [[],[]] (lam .many .index B (.univ 0)) [N,L] (bit true))
+  reject "branch outside the motive's universe" "type mismatch" (infer d 512 true []
+    (elim "Bit" [[],[]] (lam .many .index B (.univ 0)) [N,.univ 0] (bit true)))
   reject "universe as family index" "type mismatch" (equality d "EqType" (.univ 0))
   reject "unrestricted implication" "binder usage" (Request.fill
     ⟨[],pi .once lin (eqN z z) (eqN z z)⟩ d (lam .once lin (eqN z z) (reflAt "EqN" z)))
