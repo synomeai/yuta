@@ -67,7 +67,7 @@ accepts([DESK], "clear", "Full(Cell(Ink), Full(Cell(Blank), Empty))",
 for path, old, new, reason in [
     (WORDS, "_ => Bad;", "", "no case for Open"),
     (WORDS, "Ok(w)", "w", "type mismatch"),
-    (WORDS, "rev(r, Cons(t, done))", "rev(a, Cons(t, done))", "direct part"),
+    (WORDS, "rev(r, Cons(t, done))", "rev(a, Cons(t, done))", "only on a part"),
     (WORDS, "x: Word, y: Word): Word { y }", "once x: Word, y: Word): Word { y }", "exactly once"),
     (WORDS, "rewrite join_nil(r); ", "", "the two sides differ"),
     (WORDS, "data Token {", "data Token { Open;", "repeats a constructor"),
@@ -172,7 +172,22 @@ for name, runs in {
         accepts([HERE / f"{name}.yuta"], f, x, says=out)
 mutant(HERE / "Data/Tree.yuta", "Node(b, y, c)", "Node(c, y, b)", "the two sides differ")
 mutant(HERE / "Traversal.yuta", "Done(Fork(l, r))", "Done(Fork(r, l))", "the two sides differ")
-mutant(HERE / "Lending/Shelf.yuta", "Next(q) => match walk(q)", "Next(q) => match walk(p)", "direct part")
+mutant(HERE / "Lending/Shelf.yuta", "Next(q) => match walk(q)", "Next(q) => match walk(p)", "only on a part")
+
+# Calls on deeper parts: they run, and a call on the whole value or a wrong law is refused.
+DEEP = HERE / "Deep.yuta"
+number = lambda n: "Suc(" * n + "Zero" + ")" * n
+for run, says in [
+    (("half", number(7)), number(3)),
+    (("fib", number(9)), number(34)),
+    (("minus", number(7), number(3)), number(4)),
+    (("paired", "Cons(Zero, Cons(Suc(Zero), Cons(Zero, Nil)))"), "Cons((Zero, Suc(Zero)), Nil)"),
+    (("size", "Node(Zero, Grow(Node(Zero, Bare), Bare))"), number(2)),
+]:
+    accepts([DEEP], *run, says=says)
+mutant(DEEP, "Suc(half(k)); } }", "Suc(half(Suc(Suc(k)))); } }", "only on a part")
+mutant(DEEP, "Suc(half(k)); } }", "Suc(half(Suc(k))); } }", "the two sides differ")
+mutant(DEEP, "add(fib(Suc(k)), fib(k)) { refl }", "add(fib(k), fib(k)) { refl }", "the two sides differ")
 mutant(HERE / "Guarded.yuta", "Denied => State(t, b);", "Denied => match b { Buffer(l, r) => State(t, Buffer(r, r)); };", "the two sides differ")
 mutant(HERE / "Guarded.yuta", "erase t: Ticket, once b", "t: Ticket, once b", "as declared")
 mutant(HERE / "Handler.yuta", "Refused(u) => once_(u, submit);", "Refused(u) => Done;", "as declared")

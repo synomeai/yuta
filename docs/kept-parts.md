@@ -66,13 +66,29 @@
 | 掛け算 | 22 | 2,740 | 697 |
 | べき乗 | 33 | 6,446 | 1,647 |
 
-直接の部品で呼ぶ再帰は今の変換のままにし、`S(S(k))` の `k` のような深い部品で呼ぶときだけ `Below` を使うのがよい。この変換はまだない。
+そこで、直接の部品だけで呼ぶ再帰は今の変換のままにし、`S(S(k))` の `k` のような深い部品で呼ぶときだけ、部品ごとの結果も持つ動機を使う。どちらにするかは、書いた呼び出しの引数を見て決める。
+
+```
+D(x)          = (Unit -> P(x), Unit -> Parts(x))
+Parts(C(..))  = 再帰で訪れる部品 y ごとの D(y) の組
+```
+
+`Parts` は `x` についての `match` で計算する。`x` が変数の間、その型は止まって共有できないので、`Unit ->` に包む。枝の中で部品を `match` すると、その部品の `D` も計算が進み、さらに内側の部品の結果を取り出せる。
+
+- 何段でも、途中の値 `S(k)` でも呼べる。`fib(Suc(k))` のように、式で書いてもよい。
+- 互いに呼び合う関数、添字付きの型、変わる引数、2段ずつ進む帰納法の証明も、同じ動機で扱う。
+- `half(S(S(k))) == S(half(k))` は `refl` で通る。
+- 書きかけの穴には、そこで呼べる部品と、その結果の型が全部出る。
+- 1回だけ使う値(`type`)の上では使えない。部品と結果を一緒に使えないからである。
+
+例は [Deep.yuta](../Examples/One/Deep.yuta)。検査は約0.07秒で、変換後の項を変えた163件を[照合](one-limits.md)がすべて見つけた。変換そのものの正しさは証明していない。できた項を核が毎回検査する。
 
 ## 再現
 
 ```sh
 lake build UK3Review UK4Review M1TotalReview Tests.DeepRecursion Tests.KeepSearch
 lake env lean --run Tests/KeepSearch.lean 100000
+python3 Tests/one.py
 python3 Tests/one_limits.py
 python3 Tests/codegen.py
 ```

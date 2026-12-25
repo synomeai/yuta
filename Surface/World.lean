@@ -285,6 +285,20 @@ partial def World.print (w : World) (names : List String) (t : Expr) : String :=
 
 /-! Local scope. Variables are kernel terms, so a matched variable can be
 replaced by the constructor it turned out to be. -/
+/-- How a recursion that keeps the results of all smaller values is read. Its
+result for `x` gives what the functions return for `x`, then the same for each
+part of `x` that the recursion visits. -/
+structure Course where
+  routes : List (List Bool)
+  /-- The type of the values that this function takes. -/
+  sort : Expr
+  /-- Whether the parts may have other types as well. -/
+  shared : Bool
+  /-- How many results a value has, and which one belongs to this function. -/
+  count : Nat
+  pick : Nat
+  deriving Inhabited
+
 structure RecSite where
   fn : String
   /-- Position of the argument that gets smaller. -/
@@ -294,6 +308,8 @@ structure RecSite where
   open_ : List Nat
   part : Expr
   result : Expr
+  /-- Set when a part of `part` will do as well. -/
+  course : Option Course := none
   deriving Inhabited
 
 /-- A call that waits for the value of a variable, such as `f(n, _)` with
