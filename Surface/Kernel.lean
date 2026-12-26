@@ -239,6 +239,10 @@ def alias (d : Kernel) (k : String) (share : Bool) (f : Family) (a : Alias) : Op
   guard (d.agrees n g share f)
   return d
 
+/-- Whether `push` would use the family `a` of the table for `f`. -/
+def uses (d : Kernel) (k : String) (share : Bool) (f : Family) (a : Alias) : Bool :=
+  (d.alias k share ⟨f.indices.map d.view.act,f.rows.map d.view.row⟩ a).isSome
+
 def push (d : Kernel) : Made → Option Kernel
   | .data k share hole f known => do
     guard (familyScoped k f)

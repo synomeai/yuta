@@ -240,6 +240,14 @@ def Shape.solve (f : Shape) (t : Expr) : Option (List Expr) := do
 def World.instOf (w : World) (k : String) (ix : List Expr) : Option Inst :=
   w.insts.find? fun i => i.family == k && i.sort.isPrefixOf ix
 
+/-- Whether the types that share a family are told apart by their first index:
+a constructor of one of them never builds another. -/
+def World.sorted (w : World) : Bool := w.insts.all fun i => match UK2.family w.env i.family with
+  | .error _ => true
+  | .ok f => f.rows.zipIdx.all fun (row,j) => i.ctors.any (·.2 == j) || (i.sort.zip row.result).any fun
+    | (.intro _ a [],.intro _ b []) => a != b
+    | _ => false
+
 def World.ctorName (w : World) (k : String) (j : Nat) : String :=
   ((w.insts.filter (·.family == k)).findSome? fun i =>
     (i.ctors.find? (·.2 == j)).map Prod.fst).getD s!"{k}#{j}"

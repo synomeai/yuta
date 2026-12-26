@@ -24,6 +24,18 @@ def fillType (w : World) (key : String) : String :=
     | [] => key
   | _ => key
 
+/-- A type as someone says it who does not see what fills the holes. -/
+partial def openRef (w : World) : TRef → TRef
+  | .mk key as =>
+    let hole := w.fillers.findSome? fun (hole,by_) => do
+      guard (key.startsWith (by_ ++ "."))
+      let hole := hole ++ "." ++ short key
+      guard (w.types.any fun (k,d,_) => k == hole && d.ctors.isNone)
+      return hole
+    .mk (hole.getD key) (as.map (openRef w))
+  | .pair b c x y => .pair b c (openRef w x) (openRef w y)
+  | .fn once m x y => .fn once m (openRef w x) (openRef w y)
+
 /-- Whether a `type` hole hides what this declaration is. Then its values stay
 resources for everyone who cannot see what fills the hole. -/
 def hiddenHole (w : World) (mods : List String) (key : String) : Bool :=
@@ -111,6 +123,13 @@ partial def reachable (todo seen : List TRef) : M (List TRef) := do
 
 def mentions (u t : TRef) : M Bool :=
   return (← reachable (← mentioned u) []).contains t
+
+/-- The types that `t` refers to, those of its own group that refer back to it,
+and the others. -/
+def groupOf (t : TRef) : M (List TRef × List TRef) := do
+  let all := (← reachable [t] []).filter (·.named)
+  let group ← all.filterM fun u => return u == t || (← mentions u t)
+  return (group,all.filter (!group.contains ·))
 
 /-- The type as a function of its indices. A hole is a name. -/
 def Inst.whole (i : Inst) (w : World) : E Expr := do
@@ -246,10 +265,9 @@ partial def pis (once : Bool) : List Binder → Expr → Expr
   | b::bs,t => .pi (if once then .once else .many) b.mode b.ty
       (pis (once || !YutaUsage.unrestricted b.mode) bs t)
 
-/-- What `t` is when nothing is known of its arguments or of any hole, and the
-arguments that give `t` back. Also the family that tells the types of its group
-apart, if they refer to each other. -/
-partial def general (term : Checker) (synth : Synth) (t : TRef) : M (Option (String × Alias)) := do
+/-- What `t` is when nothing is known of any hole, and with `wide` nothing of its
+arguments either, and the arguments that give `t` back. -/
+partial def general (term : Checker) (synth : Synth) (wide : Bool) (t : TRef) : M (Option Alias) := do
   let .mk key targs := t | return none
   let (d,_) ← lookupDecl t
   let w ← get
@@ -259,9 +277,17 @@ partial def general (term : Checker) (synth : Synth) (t : TRef) : M (Option (Str
   let names := (d.tparams.zip kinds).map fun (x,info) => s!"?{key}.{x}{if info then "" else "!"}"
   let holes := (d.tparams.zip (names.zip kinds)).map fun (x,n,info) => (n,({pos := d.pos, name := x, info, ctors := none} : DataDecl),([] : List String))
   let fresh := fun (old new : List (String × DataDecl × List String)) => old ++ new.filter fun (k,_) => !old.any (·.1 == k)
-  let whole := TRef.mk key (names.map (.mk · []))
+  let types := fresh (fresh mine.types w.types) holes
+  let rec fill : TRef → TRef
+    | .mk k [] => match names.idxOf? k with
+      | some j => targs[j]?.getD (.mk k [])
+      | none => .mk (fillType w k) []
+    | .mk k as => .mk (fillType w k) (as.map fill)
+    | .pair b c x y => .pair b c (fill x) (fill y)
+    | .fn once m x y => .fn once m (fill x) (fill y)
+  let whole := if wide then .mk key (names.map (.mk · [])) else openRef w t
   if w.base.isNone && whole == t || w.making.contains whole then return none
-  let start := {mine with types := fresh (fresh mine.types w.types) holes, making := whole::w.making}
+  let start := {mine with types, making := whole::w.making}
   let (i,b) ← (instance_ term synth whole).run start
   let b := {b with making := w.making}
   if w.base.isSome then modify ({· with base := some b}) else set b
@@ -272,13 +298,6 @@ partial def general (term : Checker) (synth : Synth) (t : TRef) : M (Option (Str
     | .fn once m x y => .fn once m (placed x) (placed y)
   let i := (b.insts.find? fun h => placed h.ref == t).getD i
   let some n := b.env.kernel.needs.get? i.family | return none
-  let rec fill : TRef → TRef
-    | .mk k [] => match names.idxOf? k with
-      | some j => targs[j]?.getD (.mk k [])
-      | none => .mk (fillType w k) []
-    | .mk k as => .mk (fillType w k) (as.map fill)
-    | .pair b c x y => .pair b c (fill x) (fill y)
-    | .fn once m x y => .fn once m (fill x) (fill y)
   let args ← n.args.mapM fun
     | .global k => do
       if let some h := b.insts.find? (·.family == k) then
@@ -290,29 +309,31 @@ partial def general (term : Checker) (synth : Synth) (t : TRef) : M (Option (Str
       return (← synth {mods := [owner], live := false} (.name {} e.decl.name (e.tps.map fun (_,t) => .known (fill t))) none).1
     | _ => throw "a family depends on more than names"
   let k := (← get).base.getD b |>.env.kernel
-  let sorts := ((b.env.kernel.needs.get? ("sort " ++ i.family)).map (·.name)).getD ""
-  return some (sorts,⟨n.name,args,⟨k.fams,k.log⟩⟩)
+  return some ⟨n.name,args,⟨k.fams,k.log⟩⟩
 
 /-- Declare a type on first use, with every type it depends on. -/
 partial def instance_ (term : Checker) (synth : Synth) (t : TRef) : M Inst := do
   if let some i := (← get).insts.find? (·.ref == t) then return i
   unless t.named do throw s!"{t.show false} has no constructors"
-  let all := (← reachable [t] []).filter (·.named)
-  let group ← all.filterM fun u => return u == t || (← mentions u t)
-  for u in all do
-    unless group.contains u do discard <| instance_ term synth u
-  -- The first one is a type that the arguments do not mention, whoever is used first.
-  let inner := fun (u : TRef) => !group.any fun v => u.args.any v.holds
-  let group := (group.filter inner).mergeSort (fun u v => u.key ≤ v.key) ++ (group.filter (!inner ·)).mergeSort fun u v => u.show true ≤ v.show true
+  let (group,others) ← groupOf t
+  for u in others do discard <| instance_ term synth u
+  -- Every part that uses these types must list them in one order, whoever is
+  -- used first and whatever fills the holes in them. So the first one is chosen
+  -- by its name with the holes open, and the others are listed as they are
+  -- reached from it. A type made at unknown arguments is itself the first.
+  let w ← get
+  let names := group.map fun u => ((openRef w u).show true,u)
+  let inner := names.filter fun (_,u) => !group.any fun v => u.args.any v.holds
+  let least := inner.foldl (fun (a : Option (String × TRef)) x => if a.all (x.1 < ·.1) then some x else a) none
+  let first := (w.making.head?.filter group.contains).getD ((least.map Prod.snd).getD t)
+  let group := (← reachable [first] []).filter group.contains
   let label := "+".intercalate (group.map (TRef.show true))
   let sorted := group.length > 1
-  let sortKey := "sort " ++ label
-  let known ← match group with
-    | u::_ => if (← lookupDecl u).1.ctors.isNone then pure none else (general term synth u) <|> pure none
-    | [] => pure none
-  if sorted then
+  let sortKey := s!"sort {group.length}"
+  let open_ := (← lookupDecl first).1.ctors.isNone
+  let known ← if open_ then pure none else general term synth true first <|> pure none
+  if sorted && !(← get).env.families.any (·.1 == sortKey) then
     let env ← (← get).env.family sortKey true ⟨[],group.map fun _ => ⟨[],[]⟩⟩
-      (known := known.map fun (k,a) => ⟨k,[],a.table⟩)
     modify fun w => {w with env}
   let mut tag := 0
   let mut made : List Inst := []
@@ -328,8 +349,8 @@ partial def instance_ (term : Checker) (synth : Synth) (t : TRef) : M Inst := do
       info := d.info, ctors := cs.zipIdx tag, opaque_ := abstracted}
     made := made ++ [one]
     tag := tag + cs.length
-  let some first := made.head? | throw "empty type group"
-  unless made.all (·.info == first.info) do
+  let some head := made.head? | throw "empty type group"
+  unless made.all (·.info == head.info) do
     throw s!"{label}: types that refer to each other must all be data or all be type"
   modify fun w => {w with insts := w.insts ++ made}
   let mut indices : List Expr := if sorted then [.fam sortKey []] else []
@@ -343,8 +364,8 @@ partial def instance_ (term : Checker) (synth : Synth) (t : TRef) : M Inst := do
     -- The registry must know the index types while constructors are read.
     let old := (← get).env
     modify fun w => {w with env := {old with
-      families := (label,first.info,⟨indices,[]⟩)::old.families
-      data := if first.info then label::old.data else old.data}}
+      families := (label,head.info,⟨indices,[]⟩)::old.families
+      data := if head.info then label::old.data else old.data}}
     for c in d.ctors.getD [] do
       let (s',bs) ← telescope term synth s c.fields
       let fields ← bs.mapM fun b => do
@@ -365,9 +386,14 @@ partial def instance_ (term : Checker) (synth : Synth) (t : TRef) : M Inst := do
     modify fun w => {w with env := {w.env with
       families := w.env.families.filter (·.1 != label), data := w.env.data.filter (· != label)}}
   let (d,_) ← lookupDecl t
-  let env := (← get).env
   let shape : Family := ⟨indices,rows⟩
-  match env.family label first.info shape (hole := first.opaque_) (known := known.map (·.2)) with
+  -- The group may have fewer types here than at unknown arguments, or another
+  -- order. Then only the holes are unknown, as they are to whoever cannot see
+  -- what fills them.
+  let fits := (← get).env.kernel.uses label head.info shape
+  let known ← if open_ || known.any fits then pure known else general term synth false first <|> pure none
+  let env := (← get).env
+  match env.family label head.info shape (hole := head.opaque_) (known := known) with
   | .ok env => modify fun w => {w with env}
   | .error "opaque resource in data" | .error "sharing requires evidence" =>
     failAt d.pos s!"data {d.name} holds a resource; declare it with 'type'"

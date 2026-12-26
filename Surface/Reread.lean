@@ -769,6 +769,7 @@ def compare (all : List Module) (w : World) (only : Option String := none) : Err
     | .error (.wrong m) => throw s!"the translation differs from its source, or could not be compared: {m}"
     | .error (.open_ ..) => throw "a match in this type cannot be compared"
     | .error .never => throw "absurd cannot be used in a type"
+  unless w.sorted do throw "types that share a family are not told apart"
   let checked := bodiesOf w
   let bodies : UK3.Names.Bodies := fun k => checked[k]?.bind (·.get)
   -- What `only` uses at the unknown types was made for it alone.

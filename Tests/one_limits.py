@@ -523,6 +523,19 @@ ACCEPTED += [
     ("such a type over a hidden type", 'Library A { data N { Z; S(N); } data B { X; Y; } data P[A] { P0; P1(A, P[A]); } } Spec Q { use A; data H; } Library L { use A; use Q; data D[T] { D0; D1(P[H], T); } data E[T, U] { E0; E1(U); E2(D[E[B, B]], P[E[U, N]]); } fn f0(x: D[D[B]]): N { match x { D0 => S(Z); _ => Z; } } fn f1(x: E[H, H]): N { match x { E0 => S(Z); _ => Z; } } fn f2(x: E[(N, N), B]): N { match x { E0 => S(Z); _ => Z; } } fn g[X](x: D[N]): N { match x { D0 => S(Z); _ => Z; } } fn h: N { g[B](D0) } } Impl I : Q { use L; data H { I(N); J(B, N); } }', ["h"], "S(Z)"),
 ]
 
+# Types that refer to each other are listed in one order, whatever each part
+# uses first and whatever fills the holes in them.
+ACCEPTED += [
+    ("two parts use the types of a group in opposite orders", 'Library Base { data P { P0; P1; } data Q { Q0; Q1; } data D[A,B] { K(D[B,A]); Z; } } Spec S { use Base; fn make(p: P): D[P,Q]; } Impl I : S { fn make(p) { match p { P0 => Z; P1 => K(Z); } } } Spec R { use Base; fn eat(d: D[Q,P]): Q; } Impl J : R { fn eat(d) { match d { Z => Q0; K(e) => Q1; } } } Library M { use Base; use S; use R; fn all(p: P): Q { match make(p) { Z => Q0; K(e) => eat(K(K(e))); } } fn swap(p: P): Q { eat(K(make(p))) } }', ["M.all", "P1"], 'Q1'),
+    ("the types of a group are over a hole", 'Library Base { data P { P0; P1; } data D[A,B] { K(D[B,A]); Z; } } Spec S { use Base; data T; fn make(p: P): D[T,P]; } Impl I : S { use Base; data N { N0; } data T { T(N); } fn aux(p: P): D[P,T] { match p { P0 => Z; P1 => K(Z); } } fn make(p) { K(aux(p)) } } Library M { use Base; use S; fn dm(d: D[P,T]): P { match d { Z => P0; K(e) => P1; } } fn all(p: P): P { dm(K(make(p))) } }', ["M.all", "P1"], 'P1'),
+    ("a group is listed otherwise inside another type", 'Library Base { data P { P0; P1; } data Q { Q0; Q1; } data E[C,X,B] { Ek0(E[C,B,X]); Ez; } data F[C,X,B] { Fk1(E[C,B,X], E[X,C,B]); Fz; Fk0(E[B,X,C]); } } Spec S { use Base; data T; fn t: T; fn make: F[Q,T,P]; fn eat(d: F[Q,T,P]): P; } Impl Z1 : S { use Base; data T { T(P); } fn t { T(P0) } fn make { Fz } fn eat(d) { match d { Fz => P1; _ => P0; } } } Spec V { use Base; data U; fn mak: F[P,U,Q]; fn eet(d: F[P,U,Q]): P; } Impl Y2 : V { use Base; data U { U0; } fn mak { Fz } fn eet(d) { match d { Fz => P1; _ => P0; } } } Library M { use Base; use S; use V; fn one: P { eat(make) } fn two: P { eet(mak) } }', ["M.one"], 'P1'),
+    ("and the other hole", 'Library Base { data P { P0; P1; } data Q { Q0; Q1; } data E[C,X,B] { Ek0(E[C,B,X]); Ez; } data F[C,X,B] { Fk1(E[C,B,X], E[X,C,B]); Fz; Fk0(E[B,X,C]); } } Spec S { use Base; data T; fn t: T; fn make: F[Q,T,P]; fn eat(d: F[Q,T,P]): P; } Impl Z1 : S { use Base; data T { T(P); } fn t { T(P0) } fn make { Fz } fn eat(d) { match d { Fz => P1; _ => P0; } } } Spec V { use Base; data U; fn mak: F[P,U,Q]; fn eet(d: F[P,U,Q]): P; } Impl Y2 : V { use Base; data U { U0; } fn mak { Fz } fn eet(d) { match d { Fz => P1; _ => P0; } } } Library M { use Base; use S; use V; fn one: P { eat(make) } fn two: P { eet(mak) } }', ["M.two"], 'P1'),
+    ("a group has fewer types when two arguments are the same hole", 'Library Base { data P { P0; P1; } data D[C,A] { Dz; Dk0(F[A,C]); } data F[C,A] { Fk0(D[A,C]); Fk1(D[C,A], A); Fz; } } Spec V { use Base; data U; fn mak: D[U,U]; fn eet(d: D[U,U]): P; } Impl Y : V { use Base; data U { U0; } fn mak { Dz } fn eet(d) { match d { Dz => P1; _ => P0; } } } Library M { use Base; use V; fn one: P { eet(mak) } }', ["M.one"], 'P1'),
+]
+REFUSED += [
+    ("the types of a group stay different", 'Library Base { data P { P0; P1; } data Q { Q0; } data D[A,B] { K(D[B,A]); Z; } fn f(d: D[P,Q]): P { P0 } fn g(d: D[Q,P]): P { f(d) } }', "expected"),
+]
+
 
 def call(program, run=()):
     text = program if program.startswith(("Spec", "Library")) else "Library M {\n%s\n%s\n}" % (BASE, program)
