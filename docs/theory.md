@@ -213,3 +213,13 @@ git show archive/before-proof-cleanup:research/UK3/Hidden.lean
 ```sh
 lake build Yuta
 ```
+
+ふだんは、触った所に応じて1つだけ作れば足りる。
+
+| 変えた所 | 作る対象 |
+|---|---|
+| 1つの証明を書いている途中 | そのファイルだけ(例 `lake build Yuta.Surface.Keeps`) |
+| 処理系の動き | `lake build` |
+| 処理系か核の定義、証明 | 終わりに `lake build Yuta` |
+| `main` に入れる前 | `lake build Yuta Tests` |
+| `Research` が使う定義 | `lake build Research` |
