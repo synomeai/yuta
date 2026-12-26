@@ -570,6 +570,9 @@ REFUSED += [(f"{x} as {where}", program.replace("X", x), f"{x} has a meaning of 
 ]]
 
 
+ACCEPTED += [("a later part that no case asks for", "data P { P(B, B); } data Q { Q(P, P); } fn f(x: Q): N { match x { Q(P(T, T), P(T, T)) => Z; Q(P(F, T), P(T, T)) => S(Z); _ => S(S(Z)); } }",
+    ["f", "Q(P(F, T), P(T, F))"], "S(S(Z))")]
+
 # Constructors as functions, and numbers. The types decide what is meant.
 SHORT = """Library M { data Bit { 0; 1; } data Byte { B(Bit, Bit, Bit, Bit, Bit, Bit, Bit, Bit); } data N { 0; S(N); }
 data D { 0; 1; 2; 3; 4; 5; 6; 7; 8; 9; } data Two { Two(D, D); } data Day { Mon; Tue; } data Pair { Pair(Byte, Byte); }

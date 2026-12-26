@@ -457,12 +457,16 @@ def Scope.spelled (s : Scope) (goal : Expr) (proof : M Expr) : M Expr := do
   for (e,same,before) in goals do t ← rewriteGoal e same before t
   return t
 
+/-- `ys` in the place of the element `c`. -/
+def inPlace (xs : List α) (c : Nat) (ys : List α) : List α := xs.take c ++ ys ++ xs.drop (c+1)
+
 /-- The rows that survive once column `c` is known to be constructor `name`,
-with its fields as new columns. `move` carries older terms into the branch. -/
+with its fields as new columns in its place: patterns are decided in the order
+in which they are read. `move` carries older terms into the branch. -/
 def openRows (inst : Inst) (rows : List Rule) (c : Nat) (name : String) (n : Nat) (move : Expr → Expr) :
     M (List Rule) :=
   rows.filterMapM fun r => do
-    let put := fun ps => some {r.map move with pats := r.pats.eraseIdx c ++ ps}
+    let put := fun ps => some {r.map move with pats := inPlace r.pats c ps}
     match r.col c with
     | some (.ctor q d args) =>
       unless inst.ctors.any (·.1 == d) do
@@ -1113,8 +1117,8 @@ partial def matrix (s : Scope) (goal : Expr) (xs : List Expr) (rows : List Rule)
   -- A pair written in the match itself is opened without a step.
   if let .pack _ x y := v then
     let rows ← rows.mapM fun r => do
-      return {r with pats := r.pats.eraseIdx c ++ (← sidesOf r c p)}
-    return ← matrix s goal (xs.eraseIdx c ++ [x,y]) rows p
+      return {r with pats := inPlace r.pats c (← sidesOf r c p)}
+    return ← matrix s goal (inPlace xs c [x,y]) rows p
   match a with
   | .sigma b m x t => do
     let motive := match v with | .var _ => abstractAt v goal | _ => lift 1 goal
@@ -1128,8 +1132,8 @@ partial def matrix (s : Scope) (goal : Expr) (xs : List Expr) (rows : List Rule)
       | .var _ => replace (lift 2 v) whole 0 e
       | _ => e
     let rows ← rows.mapM fun r => do
-      return {(r.map (move ∘ lift 2)) with pats := r.pats.eraseIdx c ++ (← sidesOf r c p)}
-    let xs := (xs.eraseIdx c).map (move ∘ lift 2) ++ [.var 1,.var 0]
+      return {(r.map (move ∘ lift 2)) with pats := inPlace r.pats c (← sidesOf r c p)}
+    let xs := inPlace (xs.map (move ∘ lift 2)) c [.var 1,.var 0]
     return .split v motive (← matrix (s2.mapTerms move) (← normal (exposePair (.sigma b m x t) motive)) xs rows p)
   | .fam k ix => do
     let some inst := (← get).instOf k ix | failAt p s!"cannot match a value of type {← pretty s a}"
@@ -1196,7 +1200,7 @@ partial def matrix (s : Scope) (goal : Expr) (xs : List Expr) (rows : List Rule)
       let some name := title | failAt p "match"
       let rows ← openRows inst rows c name own.length (move ∘ lift n)
       if rows.isEmpty then failAt p s!"no case for {name}"
-      let xs := (xs.eraseIdx c).map (move ∘ lift n) ++ own.reverse
+      let xs := inPlace (xs.map (move ∘ lift n)) c own.reverse
       let body ← reopen (s'.mapTerms move) ((moved.take first).map (· + n)) g fun s g ren => do
         let xs := xs.map ren
         let soon := xs.filterMap fun | .var i => some i | _ => none
