@@ -12,11 +12,11 @@ structure Pos where
   col : Nat := 0
   deriving Inhabited, BEq, Repr, Hashable
 
-inductive Pat where
+inductive Pat (ν : Type := String) where
   | wild (p : Pos)
-  | var (p : Pos) (x : String)
-  | ctor (p : Pos) (c : String) (args : List Pat)
-  | tuple (p : Pos) (a b : Pat)
+  | var (p : Pos) (x : ν)
+  | ctor (p : Pos) (c : ν) (args : List (Pat ν))
+  | tuple (p : Pos) (a b : Pat ν)
   deriving Inhabited, BEq, Repr
 
 /-- A closed type, as an argument of another one: a name qualified by its
@@ -37,25 +37,25 @@ partial def TRef.holds (u t : TRef) : Bool := t == u || t.args.any (holds u)
 def TRef.named : TRef → Bool | .mk .. => true | _ => false
 
 mutual
-inductive Syn where
+inductive Syn (ν : Type := String) where
   /-- A type already resolved, never written in source. -/
   | known (t : TRef)
-  | name (p : Pos) (x : String) (targs : List Syn)
-  | call (p : Pos) (f : Syn) (args : List Syn)
-  | same (p : Pos) (a b : Syn)
-  | arrow (p : Pos) (once : Bool) (params : List Param) (out : Syn)
-  | tuple (p : Pos) (a : Param) (b : Syn)
-  | lam (p : Pos) (params : List Param) (body : Syn)
+  | name (p : Pos) (x : ν) (targs : List (Syn ν))
+  | call (p : Pos) (f : Syn ν) (args : List (Syn ν))
+  | same (p : Pos) (a b : Syn ν)
+  | arrow (p : Pos) (once : Bool) (params : List (Param ν)) (out : Syn ν)
+  | tuple (p : Pos) (a : Param ν) (b : Syn ν)
+  | lam (p : Pos) (params : List (Param ν)) (body : Syn ν)
   /-- With a name, each arm also gets the equation between `x` and its pattern. -/
-  | cases (p : Pos) (x : Syn) (eq : String) (arms : List (Pat × Syn))
-  | bind (p : Pos) (usage : Option Mode) (pat : Pat) (ty : Option Syn) (x body : Syn)
-  | rewrite (p : Pos) (back : Bool) (e body : Syn)
+  | cases (p : Pos) (x : Syn ν) (eq : ν) (arms : List (Pat ν × Syn ν))
+  | bind (p : Pos) (usage : Option Mode) (pat : Pat ν) (ty : Option (Syn ν)) (x body : Syn ν)
+  | rewrite (p : Pos) (back : Bool) (e body : Syn ν)
   /-- `?name`: a part still to be written. -/
   | hole (p : Pos) (x : String)
 /-- A missing name is empty. A missing type comes from the hole being filled
 or from the expected function type. -/
-inductive Param where
-  | mk (p : Pos) (usage : Option Mode) (name : String) (ty : Option Syn)
+inductive Param (ν : Type := String) where
+  | mk (p : Pos) (usage : Option Mode) (name : ν) (ty : Option (Syn ν))
 end
 deriving instance Inhabited for Syn
 deriving instance Inhabited for Param
@@ -82,41 +82,41 @@ def Pat.pos : Pat → Pos
 
 def Pos.show (p : Pos) : String := s!"{p.file}:{p.line}:{p.col}"
 
-structure Ctor where
+structure Ctor (ν : Type := String) where
   pos : Pos
   name : String
-  fields : List Param
-  result : Option Syn := none
+  fields : List (Param ν)
+  result : Option (Syn ν) := none
   /-- What it counts besides its fields: the `1` of `S(N) = 1`. -/
   adds : Option Nat := none
   deriving Inhabited
 
 /-- `data` is information: it may be dropped and used again. `type` is a
 resource, used exactly once. Without constructors either one is a hole. -/
-structure DataDecl where
+structure DataDecl (ν : Type := String) where
   pos : Pos
   name : String
   info : Bool
-  tparams : List String := []
-  indices : List Param := []
-  ctors : Option (List Ctor)
+  tparams : List ν := []
+  indices : List (Param ν) := []
+  ctors : Option (List (Ctor ν))
   deriving Inhabited
 
 /-- A function, or a law when its result is a proposition. Without a body it
 is a hole. -/
-structure FnDecl where
+structure FnDecl (ν : Type := String) where
   pos : Pos
   name : String
   law : Bool
-  tparams : List String := []
-  params : List Param := []
-  out : Option Syn
-  body : Option Syn
+  tparams : List ν := []
+  params : List (Param ν) := []
+  out : Option (Syn ν)
+  body : Option (Syn ν)
   deriving Inhabited
 
-inductive Item where
-  | data (d : DataDecl)
-  | fn (f : FnDecl)
+inductive Item (ν : Type := String) where
+  | data (d : DataDecl ν)
+  | fn (f : FnDecl ν)
   | use (p : Pos) (x : String)
   deriving Inhabited
 
@@ -148,13 +148,13 @@ def Item.same : Item → Item → Bool
   | _,_ => false
 end
 
-structure Module where
+structure Module (ν : Type := String) where
   pos : Pos
   role : Role
   name : String
   of : Option String := none
   via : Option String := none
-  items : List Item
+  items : List (Item ν)
   deriving Inhabited
 
 /-- A name written in digits. -/
