@@ -1,8 +1,9 @@
-# 制限1　辞書式の再帰と、組の同時の再帰
+# 辞書式の再帰
 
-**条件付きで外せる。** 複数の引数を枝の先頭から順に `match` する形を扱う。
-`limits/programs/1-ack.yuta` と `1-merge.yuta` はそのまま通る。
-`Examples/Lex.yuta` には両方の計算結果を調べる `refl` もある。
+UK-H50。タグ `archive/before-lex-recursion` が入れる前の main。
+
+複数の引数を枝の先頭から順に `match` する形を扱う。
+`ack` と `merge` を、書き換えずに受け付ける([例](../../Examples/Lex.yuta))。
 核と、ソースを独立に読む `Meaning` と `Reread` は変更していない。
 
 ## 先に落とした案
@@ -44,7 +45,7 @@ Library M {
 再帰した後は `keep` によって `t` が `index` となり、Tの枝で返せない。
 直接の線形 `merge` も同じ理由で断られる。両方の負例は `Tests/one_limits.py` にある。
 一方、元のリストと併合結果は同じ型なので、動機を型で分岐させる必要はない。
-[手書き版](../Examples/LinearMerge.yuta) は内側の再帰の結果を `Request -o L` とし、
+[手書き版](../../Examples/LinearMerge.yuta) は内側の再帰の結果を `Request -o L` とし、
 `Original` または `Merge(x, rest)` を1回だけ渡す。これで元のリストを組み直すか、併合を続けるかを選べる。
 変更前の核でも計算できた。自動変換や、結果型が異なる場合の大きな除去は未実装。
 
@@ -74,18 +75,16 @@ Library M {
 `Program.halts` と `Program.total` の主張も前提の数も変えていない。
 `Tests/Certified.lean` では `ack(j, ack(m, k))` と書いた版で `total?` と
 引数まで与える `applied?` を確認する。構成子で組み直した `S(j)` や `Cons(x, r)` の大きさは
-`markOf` が追わない。指定の2ファイルそのものに対するソースの停止性や、変換全体の正しさの証明はない。
+`markOf` が追わない。`Examples/Lex.yuta` の `ack` と `merge` に対するソースの停止性や、変換全体の正しさの証明はない。
 
 
 ## 再現
 
 ```sh
-export LEAN_NUM_THREADS=1
 lake build yuta source-meaning
-python3 limits/today.py .lake/build/bin/yuta
 .lake/build/bin/yuta Examples/LinearMerge.yuta --run run 'C(Z,C(S(S(Z)),E))' 'C(S(Z),E)'
 python3 Tests/lex_search.py
-python3 -c 'import concurrent.futures as c, runpy; pool = c.ThreadPoolExecutor; c.ThreadPoolExecutor = lambda n: pool(1); runpy.run_path("Tests/one_limits.py")'
+python3 Tests/one_limits.py
 .lake/build/bin/source-meaning 4000
 .lake/build/bin/source-meaning lex 4000 broken
 .lake/build/bin/source-meaning holes 4000
@@ -101,8 +100,7 @@ lake build Tests.Certified
 
 ## 確認結果
 
-- `today.txt` から変わったのは `1-ack` と `1-merge` の2件だけ。
-  `one_limits.py` は受理146件、拒否148件が期待どおりだった。
+- `one_limits.py` は受理146件、拒否148件が期待どおりだった。
   `lex_search.py` は648件中16件を受理し、巡回した326件をすべて拒否した。
 - 通常の無作為試験は4,000件中4,000件を受理。305,456呼び出しと1,236等式で差は0件。
   固定例では1,680呼び出しと609件の法則を確認し、既存の比較対象外は18件。

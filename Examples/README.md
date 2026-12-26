@@ -34,6 +34,7 @@
 |---|---|
 | [Laws](Laws.yuta)、[Count](Count.yuta)、[Traversal](Traversal.yuta) | 帰納法と、1回だけ使う値についての法則 |
 | [Pairs](Pairs.yuta)、[Nest](Nest.yuta)、[Deep](Deep.yuta) | 互いに参照する型、入れ子の型、深い再帰 |
+| [Lex](Lex.yuta)、[LinearMerge](LinearMerge.yuta) | 2つの引数を順に見る再帰と、資源のリストの併合 |
 | [Indexed](Indexed.yuta)、[Large](Large.yuta)、[Local](Local.yuta)、[Reach](Reach.yuta) | 値について語る型 |
 | [Sort](Sort/Spec.yuta) | 部品の法則だけを使う証明 |
 

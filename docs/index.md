@@ -39,6 +39,7 @@ git switch --detach archive/before-proof-cleanup   # 当時のコマンドを動
 
 - [穴を埋める、比べる、交換する](one-search.md)　仕様からの生成、候補の探索、仕様の比較、状態の交換を1つの操作にした。UK-H22。
 - [以前の例の行き先](surface/one-examples.md)、[一つの言葉にする設計](surface/one-language.md)
+- [辞書式の再帰](surface/lex-recursion.md)　`ack` と `merge` を書き換えずに書く。UK-H50。
 - [不要だった制限](surface/one-limits.md)　外した制限、残した制限と理由。UK-H19。
 - [入力の深さの上限](kernel/input-size.md)　長い入力で止まる原因と、環境による正規化。UK-H14、UK-H17。
 - [評価と正規化の実装](kernel/evaluators.md)　UK-H23 の整理と、その後に導入した M1 の直接正規化。
