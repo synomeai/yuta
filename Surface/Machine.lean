@@ -12,6 +12,9 @@ open UK2 UK2.Expr UK25
 open UK3 (Sub up)
 open OneContext (Item)
 
+/-- The families of a table, as the machine looks them up. -/
+def families (d : Param.Sig) : Env := {families := d.fams.map fun f => (f.name,f.share.isSome,f.shape)}
+
 inductive Code where
   | slot (i : Nat)
   | absent
@@ -41,6 +44,28 @@ def bound (s : Sub) (x : Expr) : Sub
   | 0 => OneContext.place s x
   | i+1 => s i
 
+def either : List Bool → List Bool → List Bool
+  | [],r => r
+  | l,[] => l
+  | x::l,y::r => (x || y)::either l r
+
+mutual
+/-- The names in `t`. What is bound by a visible redex counts when its name does. -/
+def free : Expr → List Bool
+  | .var i => List.replicate i false ++ [true]
+  | .global _ | .univ _ => []
+  | .lam _ _ a t | .pi _ _ a t | .sigma _ _ a t => either (free a) (free t).tail
+  | .app (.lam _ _ _ t) x => let r := free t; if r.headD false then either (free x) r.tail else r.tail
+  | .app f x => either (free f) (free x)
+  | .pack a x y => either (free a) (either (free x) (free y))
+  | .split x m t => either (free x) (either (free m).tail (free t).tail.tail)
+  | .fam _ xs | .intro _ _ xs => freeAll xs
+  | .elim _ _ m bs x => either (free x) (either (free m) (freeAll bs))
+def freeAll : List Expr → List Bool
+  | [] => []
+  | x::xs => either (free x) (freeAll xs)
+end
+
 /-- `live` says which slots may be read, and `s` what the names stand for in
 types. The number bounds the depth. -/
 def genAt (d : Env) : Nat → Sub → List Bool → Expr → E Code
@@ -50,9 +75,10 @@ def genAt (d : Env) : Nat → Sub → List Bool → Expr → E Code
   match t with
   | .var i => return if live[i]? == some true then .slot i else .absent
   | .lam _ b _ t => return .fn (← genAt d n (up s) (b.live :: live) t)
-  -- A type in the body may need to know what the name stands for.
+  -- A type in the body may need to know what the name stands for, and a value
+  -- that nobody asks for is not made.
   | .app (.lam _ b _ t) x =>
-    return .call (.fn (← genAt d n (bound s x) (b.live :: live) t)) (← go x)
+    return .call (.fn (← genAt d n (bound s x) (b.live :: live) t)) (← only ((free t).headD false) (go x))
   | .app f x => return .call (← go f) (← go x)
   | .pack a x y =>
     let part := fun (b c : YutaUsage.Mode) => do
@@ -115,47 +141,29 @@ end
 
 /-! ### The entries of a module -/
 
-mutual
-/-- Mark the names in `t`, which stands under `k` binders. -/
-def mark (k : Nat) : Expr → List Bool → List Bool
-  | .var i,r => if k ≤ i then r.set (i-k) true else r
-  | .global _,r | .univ _,r => r
-  | .lam _ _ a t,r | .pi _ _ a t,r | .sigma _ _ a t,r => mark (k+1) t (mark k a r)
-  | .app f x,r => mark k x (mark k f r)
-  | .pack a x y,r => mark k y (mark k x (mark k a r))
-  | .split x m t,r => mark (k+2) t (mark (k+1) m (mark k x r))
-  | .fam _ xs,r | .intro _ _ xs,r => markAll k xs r
-  | .elim _ _ m bs x,r => markAll k bs (mark k m (mark k x r))
-def markAll (k : Nat) : List Expr → List Bool → List Bool
-  | [],r => r
-  | x::xs,r => markAll k xs (mark k x r)
-end
-
 /-- One value for each entry, newest first. An entry whose name is not marked,
 or that `want` leaves out, gets `none`. -/
 def entries (none : α) (want : Item → Bool) (one : List Item → List α → Expr → E α) : List Item → List Bool → E (List α)
   | [],_ => return []
   | i::is,r => match i.body with
-    | some t => if r.head? == some true && want i then do
-        let g ← entries none want one is (mark 0 t r.tail)
+    | some t => if r.headD false && want i then do
+        let g ← entries none want one is (either (free t) r.tail)
         return (← one is g t)::g
       else return none::(← entries none want one is r.tail)
     | _ => return none::(← entries none want one is r.tail)
-
-def names (is : List Item) (t : Expr) : List Bool := mark 0 t (is.map fun _ => false)
 
 /-- The value of a term over the entries `is`, made from the values of these. -/
 def evalIn (d : Env) (n : Nat) (is : List Item) (g : List Value) (t : Expr) : E Value := do
   evalAt n g (← genAt d n (fun i => (OneContext.scope is).sub i) (is.map (·.mode.live)) t)
 
 def loadAt (d : Env) (n : Nat) (is : List Item) (t : Expr) : E Value := do
-  evalIn d n is (← entries .absent (·.mode.live) (evalIn d n) is (names is t)) t
+  evalIn d n is (← entries .absent (·.mode.live) (evalIn d n) is (free t)) t
 
 def load (d : Env) := loadAt d limit
 
 /-- What the kernel computes for the same term. -/
 def answerAt (n : Nat) (is : List Item) (t : Expr) : E Expr := do
-  Val.readback n 0 (← Val.eval n (← entries (.global "") (fun _ => true) (fun _ g t => Val.eval n g t) is (names is t)) t)
+  Val.readback n 0 (← Val.eval n (← entries (.global "") (fun _ => true) (fun _ g t => Val.eval n g t) is (free t)) t)
 
 def answer := answerAt limit
 

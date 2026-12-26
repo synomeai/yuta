@@ -254,7 +254,7 @@ def accepts (d : Kernel) (t ty : Expr) : Bool :=
 
 What runs is the accepted term over the accepted entries. -/
 
-def families (d : Kernel) : UK2.Env := {families := d.fams.sig.fams.map fun f => (f.name,f.share.isSome,f.shape)}
+def families (d : Kernel) : UK2.Env := Machine.families d.fams.sig
 
 def load (d : Kernel) (t : Expr) : E Machine.Value := Machine.load d.families d.module.items (d.entry t)
 def answer (d : Kernel) (t : Expr) : E Expr := Machine.answer d.module.items (d.entry t)
