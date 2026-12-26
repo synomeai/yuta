@@ -2,7 +2,7 @@ import research.OneContext.Check
 
 /-! One context, cases written out. -/
 namespace ContextCases
-open OneContext
+open OneContextTrial
 open UK2 (Expr E lin Binder apps lift)
 open UK2.Expr
 open Param (Decl Table)

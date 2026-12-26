@@ -14,7 +14,7 @@ namespace ContextSearch
 open UK2 (Expr E lift subst mapVars apps Ctx Binder Field Row Family compute lin)
 open UK2.Expr
 open Param (Decl Table)
-open OneContext
+open OneContextTrial
 open ParameterSearch (G pick oneOf chance reuse ghost erased N z s par calls)
 open YutaUsage (Mode Calls Fits)
 

@@ -11,7 +11,7 @@ open UK2 UK2.Expr
 open Param (Column Slot Decl Item)
 open ColumnKernels (Stop R pick oneOf spin)
 open YutaUsage (Mode Calls)
-open OneContext (Tel Ent mark)
+open OneContextTrial (Tel Ent mark)
 
 instance : Inhabited Decl := ⟨⟨"",0,none,⟨[],[]⟩⟩⟩
 instance : Inhabited Item := ⟨.data default⟩
@@ -93,7 +93,7 @@ def indexOf (ks : List String) (k : String) (d : Nat) : Expr := match ks.idxOf? 
 def State.here (s : State) : String → Nat → Expr := indexOf (s.vars.map (·.name))
 
 def State.type (s : State) (look : String → Nat → Expr) (v : Var) : Expr :=
-  match OneContext.unmark v.binding.ty with
+  match OneContextTrial.unmark v.binding.ty with
   | (some n,_) => mark n (s.act look 0 v.plain)
   | (none,_) => s.act look 0 v.plain
 
@@ -113,7 +113,7 @@ def State.lift (s : State) (f : Decl) : List String × Decl :=
     pars r.fields.length ++ r.result.map (s.act look r.fields.length)⟩ : Row)
   (ks,⟨f.name,n+f.params,f.share.map fun S => S.map (·+n),⟨indices,rows⟩⟩)
 
-def options : OneContext.Mode' := {lets := false}
+def options : OneContextTrial.Mode' := {lets := false}
 
 def closedItem : Item → Bool
   | .data f => familyScoped f.name f.shape
@@ -126,7 +126,7 @@ def large (hidden : List String) : Item → Bool
   | _ => false
 
 /-- The next item in the new context. `c` is the column before it. -/
-def State.push (s : State) (c : Column) (i : Item) (check : Bool := true) : E State := do
+def State.push (s : State) (c : Column) (i : Item) (check : Bool := true) (options := options) : E State := do
   -- A changed declaration may name a variable that it does not bind. The older
   -- constants are now variables, so it would mean one of them.
   unless closedItem i do throw "unbound variable"
@@ -139,16 +139,16 @@ def State.push (s : State) (c : Column) (i : Item) (check : Bool := true) : E St
       add v
     else
       let (ks,g) := s.lift f
-      if check then OneContext.accept s.table options g
+      if check then OneContextTrial.accept s.table options g
       return {s with needs := (f.name,ks)::s.needs, table := g::s.table}
   | .const v =>
     let a := match v.share with | some n => mark n v.binding.ty | none => v.binding.ty
     add {name := v.name, binding := {v.binding with ty := a}, body := v.body, plain := c.view.act v.binding.ty}
 where
   add (v : Var) : E State := do
-    let a := s.act s.here 0 (OneContext.unmark v.binding.ty).2
-    let a := match (OneContext.unmark v.binding.ty).1 with | some n => mark n a | none => a
-    let e ← if check then OneContext.assume s.table options s.tel ⟨v.binding.mode,a⟩ (v.body.map (s.act s.here 0)) else pure {binding := ⟨v.binding.mode,a⟩}
+    let a := s.act s.here 0 (OneContextTrial.unmark v.binding.ty).2
+    let a := match (OneContextTrial.unmark v.binding.ty).1 with | some n => mark n a | none => a
+    let e ← if check then OneContextTrial.assume s.table options s.tel ⟨v.binding.mode,a⟩ (v.body.map (s.act s.here 0)) else pure {binding := ⟨v.binding.mode,a⟩}
     return {s with vars := s.vars ++ [v], tel := e::s.tel}
 
 def said : E α → Stop
@@ -253,5 +253,3 @@ def main (args : List String) : IO Unit := do
   for (k,t) in (← ref.get).reverse do
     IO.println s!"{k}: {t.show}"
 end OneContextTest
-
-def main := OneContextTest.main

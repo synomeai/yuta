@@ -8,7 +8,7 @@ Families are a table of closed declarations. A Spec that uses a hidden type,
 a function or a law has it as an earlier variable, and a family over them has
 them as parameters. There is no `global`. The checker is not verified: it is
 here so that counterexamples can be looked for. -/
-namespace OneContext
+namespace OneContextTrial
 open UK2 (Expr E Info Uses Ctx Binder Field Row Family Branch lift subst mapVars apps limit compute same sortLevel fixedAt)
 open UK2.Expr
 open Param (Decl Table family self uniform idle given branchScope former)
@@ -267,4 +267,4 @@ def assume (d : Table) (o : Mode') (g : Tel) (b : Binder) (body : Option Expr) :
       let u := p.use i
       unless u.get 0 == 0 || (x.binding.mode.weight.get 0 == .many && Fits x.binding.mode u) do throw "capture"
   return {binding := ⟨b.mode,a⟩,body := some p.out,term := some t}
-end OneContext
+end OneContextTrial
