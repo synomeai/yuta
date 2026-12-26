@@ -5,6 +5,7 @@ say that it does not know. It may not accept or claim anything that is false."""
 import itertools
 import pathlib
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -78,6 +79,11 @@ def fill_case(seed):
         assert allowed(laws), (seed, laws, out)
         assert yuta("$0", "$1", texts=[spec(laws), out]) == (0, "checked"), (seed, laws, out)
         return "fill found"
+    if out.startswith("contradiction"):
+        # The laws it names contradict each other, and no fewer of them do.
+        core = [laws[int(i)] for i in re.findall(r"S\.l(\d)", out.split("\n")[0])]
+        assert code == 1 and not allowed(core) and all(allowed([l for l in core if l != k]) for k in set(core)), (seed, laws, out)
+        return "fill contradiction"
     assert code == 1 and out.startswith("nothing found"), (seed, laws, out)
     return "fill missed" if allowed(laws) else "fill impossible"
 
@@ -267,7 +273,7 @@ def main():
         print(f"{k}: {v}")
     # The answers must not all be of the cautious kind.
     for k in () if count < 60 else ("compare equivalent", "compare stronger", "compare weaker", "compare incomparable",
-              "fill found", "fill impossible", "exchange accepted", "exchange refused"):
+              "fill found", "fill contradiction", "exchange accepted", "exchange refused"):
         assert seen[k], k
 
 

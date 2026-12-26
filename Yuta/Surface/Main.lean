@@ -1,3 +1,4 @@
+import Yuta.Surface.Conflict
 import Yuta.Surface.Compare
 open Surface UK2 UK2.Expr
 
@@ -68,6 +69,10 @@ private def check (files rest : List String) : Run UInt32 := do
     if rest.isEmpty then
       let missing := openHoles all
       IO.println (if missing.isEmpty then "checked" else s!"checked, open: {", ".intercalate (missing.map Prod.snd)}")
+      -- What is still open may ask for the impossible. A short look; `--fill` takes a longer one.
+      if let .ok (some c) := contradiction all 1 2 300 then
+        IO.println c.show
+        return 1
     runs all b rest
     return 0
 
@@ -76,10 +81,15 @@ or changed; nothing is written to a file. -/
 private def fill (files : List String) (most : Nat) : Run UInt32 := do
   let all ← readAll files
   discard <| MonadExcept.ofExcept (build all)
-  let more ← MonadExcept.ofExcept (outline all)
+  if let some c ← MonadExcept.ofExcept (contradiction all) then
+    IO.println (c.show ++ "\n\n" ++ printed (c.program.drop all.length))
+    return 1
+  let more ← match outline all with
+    | .ok more => pure more
+    | .error e => throw s!"no contradiction found\n{e}"
   let (found,out) ← MonadExcept.ofExcept (fillHoles (all ++ more) most)
   if found.isEmpty then
-    IO.println (if out then "nothing found within the budget" else "nothing found")
+    IO.println ((if out then "nothing found within the budget" else "nothing found") ++ ": neither a way to fill it nor a contradiction")
     return 1
   let old := all.map Module.text
   IO.println ("\n---\n\n".intercalate (found.map fun f => printed (f.program.filter fun m => !old.contains m.text)))
@@ -103,6 +113,10 @@ private def compare (a b proofs : List String) : Run UInt32 := do
     | .follows p => IO.println s!"{title}: proved\n{printed p}"
     | .fails l x m => IO.println s!"{title}: {l} is false at {x} for\n{printed m}"
     | .unsettled ms => IO.println s!"{title}: still to be proved\n{printed ms}"
+  -- Everything follows from laws that contradict each other.
+  for (title,s) in [("first",a),("second",b)] do
+    if let .ok (some c) := contradiction (interface s) then
+      IO.println s!"the {title} Spec contradicts itself: {", ".intercalate c.laws}"
   return match there,back with
     | .unsettled _,_ | _,.unsettled _ => 1
     | _,_ => 0
