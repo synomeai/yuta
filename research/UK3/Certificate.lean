@@ -1,5 +1,7 @@
 import research.UK3.TotalPrograms
 import research.UK3.Execution
+import research.kernel.UK3.Normalization
+import research.kernel.UK3.ResourceSteps
 
 namespace UK3.Termination
 open UK2

@@ -1,4 +1,6 @@
 import research.UK35.Batch
+import research.kernel.UK3.Normalization
+import research.kernel.UK3.ResourceSteps
 
 namespace UK35
 open UK2 UK3

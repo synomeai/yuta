@@ -1,5 +1,5 @@
 import Yuta.Kernel.UK2.Check
-import Yuta.Kernel.UK2.Derive
+import research.kernel.UK2.Derive
 
 namespace UK2.Tests
 open Expr

@@ -1,5 +1,6 @@
 import research.M1.Partition
 import research.M1.Sharing
+import research.kernel.UK3.MorphismLaws
 
 /-! UK-H15: when can fillings made apart be put together? The checker decides
 afterwards who owns each single-use value: some division `c` must suit all

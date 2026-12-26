@@ -1,4 +1,4 @@
-import Yuta.Kernel.UK3.Normalization
+import research.kernel.UK3.Normalization
 
 namespace UK3.Termination
 open UK2 Expr

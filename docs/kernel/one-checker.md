@@ -61,7 +61,7 @@ M1 の条件を1つ外して比べた。最後の行だけは112本、ほかは6
 
 以前の `allowR` は、適用、組、`split`、共有する束縛に来るたびに、文脈全体の形成と先頭の項の型を最初から求め直していた。`Correct.right`(65,671節)では、この再検査が使用量の時間の大半を占めた。
 
-今は [Infer.lean](../../Yuta/Kernel/M1/Infer.lean) の `walk` が、文脈の形成の証明を受け取り、部分項を1度だけたどって次の2つを返す。
+今は [Infer.lean](../../research/kernel/M1/Infer.lean) の `walk` が、文脈の形成の証明を受け取り、部分項を1度だけたどって次の2つを返す。
 
 ```lean
 structure Walk (d : Env) (g : Ctx) (t : Expr) where

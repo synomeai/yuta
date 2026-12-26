@@ -1,4 +1,6 @@
 import Yuta.Surface.Reread
+import research.kernel.Parameters.Canonical
+import research.kernel.Parameters.Renaming
 
 /-! Order independence of filling holes, on the real front end. Every partial
 filling of every case is checked. Then three questions are answered apart:

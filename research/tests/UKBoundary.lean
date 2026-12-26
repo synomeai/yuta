@@ -1,4 +1,6 @@
 import research.UK4.IncrementQuery
+import research.kernel.UK3.Normalization
+import research.kernel.UK3.ResourceSteps
 
 namespace UKModel.Boundary
 

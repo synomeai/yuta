@@ -1,5 +1,7 @@
 import Yuta.Surface.Link
 import research.M1.Batch
+import research.kernel.Parameters.Canonical
+import research.kernel.Parameters.Renaming
 
 /-! UK-H26: do the two checkers decide alike? The production checker is
 `UK2.Env.extend`, `UK2.declareData` and `UK3.survey`; the other one is

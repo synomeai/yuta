@@ -1,4 +1,4 @@
-import Yuta.Kernel.Parameters.Sound
+import Yuta.Kernel.Parameters.Strong
 import Yuta.Kernel.UK3.SigAction
 
 /-! Typing survives a map `θ` of the declarations together with a map `s` of

@@ -1,5 +1,5 @@
 import research.UK4.Machine
-import Yuta.Kernel.UK2.Request
+import research.kernel.UK2.Normalization
 
 /-! What the kernel and the UK4 code generator already accept for the shapes
 that a language processor needs. Terms are written directly in UK2, so a

@@ -1,5 +1,6 @@
 import research.tests.SignatureSearch
 import Yuta.Kernel.UK3.Weaving
+import research.kernel.UK2.Normalization
 
 /-! UK-H21: search for a linked environment that `weave` accepts and a full
 check of every declaration rejects. Parts, fillers and wrong fillers are

@@ -13,3 +13,5 @@
 | `OneContext/` | **今の検査器。** 大域の宣言と局所変数を1つの文脈に置く規則、検査、接続、実行の正しさ | `Yuta/Surface/Kernel.lean` |
 
 今の規則だけを読むなら `OneContext/Rules.lean` から始める。定理の一覧と証明の状態は[理論の地図](../../docs/theory.md)、1つの文脈の形の説明は[こちら](../../docs/kernel/one-context.md)。
+
+今の証明も `yuta` も使わない以前の検査器と、その正しさの証明は [research/kernel](../../research/kernel) にある。

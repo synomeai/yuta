@@ -4,6 +4,8 @@ import Yuta.Surface.AfterNames
 import Yuta.Surface.Branches
 import Yuta.Surface.Witness
 import Yuta.Surface.Search
+import research.kernel.Parameters.Canonical
+import research.kernel.Parameters.Renaming
 
 namespace Surface.Results
 open UK2 UK3 M1.Requirements Yuta.Information

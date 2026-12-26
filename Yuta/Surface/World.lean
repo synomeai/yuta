@@ -1,6 +1,6 @@
 import Yuta.Surface.Parse
 import Yuta.Surface.Kernel
-import Yuta.Kernel.UK2.Request
+import Yuta.Kernel.UK2.Check
 import Yuta.Kernel.UK3.Weaving
 
 /-! Names in scope and the kernel declarations made so far. Everything here

@@ -23,7 +23,7 @@ U(x) ⊆ U(y) なら x が果たしていた約束を y も果たす。
 
 ## 資源について証明した例
 
-[Preservation.lean](../../Yuta/Kernel/M1/Preservation.lean) の PreservesClients は、任意の重み a、周囲の使用量 w、再帰する引数のモード列 ms、約束した課金 k に対し
+[Preservation.lean](../../research/kernel/M1/Preservation.lean) の PreservesClients は、任意の重み a、周囲の使用量 w、再帰する引数のモード列 ms、約束した課金 k に対し
 
     Pays ms (a·u + w) k → Pays ms (a·v + w) k
 

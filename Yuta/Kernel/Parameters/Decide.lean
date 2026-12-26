@@ -1,10 +1,12 @@
 import Yuta.Kernel.Parameters.Schema
-import Yuta.Kernel.M1.Unpack
+import Yuta.Kernel.M1.Validity
+import Yuta.Kernel.M1.Conversion
+import Yuta.Kernel.UK3.Principal
 import Yuta.Kernel.M1.Schema
 
 namespace Param
 open UK2 UK3 Expr
-open M1.Total (reaches nf exactConversion exactJoin same exposeEq stableOfSettled StableForm stableUnique)
+open M1.Total (reaches nf exactConversion exactJoin same stableOfSettled StableForm stableUnique)
 
 variable {d : Sig} {g : Ctx} {t a : Expr}
 
@@ -146,7 +148,7 @@ end Param
 
 namespace Param
 open UK2 UK3 Expr
-open M1.Total (reaches nf exactConversion exactJoin same exposeEq stableOfSettled StableForm stableUnique)
+open M1.Total (reaches nf exactConversion exactJoin same stableOfSettled StableForm stableUnique)
 variable {d : Sig} {g : Ctx}
 
 -- Inversion of a dependent pair supplies the already substituted second type.
@@ -209,7 +211,7 @@ end Param
 
 namespace Param
 open UK2 UK3 Expr
-open M1.Total (reaches nf exactConversion exactJoin same exposeEq stableOfSettled StableForm stableUnique)
+open M1.Total (reaches nf exactConversion exactJoin same stableOfSettled StableForm stableUnique)
 variable {d : Sig} {g : Ctx} {A B S T m t u : Expr} {b c : YutaUsage.Mode}
 
 private def openPair (s : Expr) : Sub
@@ -297,7 +299,7 @@ end Param
 
 namespace Param
 open UK2 UK3 Expr
-open M1.Total (reaches nf exactConversion exactJoin same exposeEq stableOfSettled StableForm stableUnique)
+open M1.Total (reaches nf exactConversion exactJoin same stableOfSettled StableForm stableUnique)
 variable {d : Sig} {g : Ctx}
 
 theorem pairScope {b c A B} (w : Formed d g) (ty : TypeOf d g (.sigma b c A B)) :
