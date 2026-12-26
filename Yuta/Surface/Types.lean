@@ -12,7 +12,7 @@ abbrev Synth := Scope → Syn → Option Expr → M (Expr × Expr)
 
 def findType (w : World) (mods : List String) (x : String) :
     Option (String × DataDecl × List String) :=
-  mods.findSome? fun m => w.types.find? (·.1 == m ++ "." ++ x)
+  mods.findSome? fun m => w.types.find? (·.1 == m ++ "." ++ bare m x)
 
 /-- Follow a hole to the type that fills it. -/
 def fillType (w : World) (key : String) : String :=

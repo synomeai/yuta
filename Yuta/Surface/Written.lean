@@ -1,6 +1,6 @@
 import Yuta.Surface.World
 
-/-! Short forms, written out. `S` alone stands for `fn(x) { S(x) }`, `Cons(a)`
+/-! Short forms, written out. `Word.B(x)` is `B(x)` at a type of `Word`. `S` alone stands for `fn(x) { S(x) }`, `Cons(a)`
 for `fn(r) { Cons(a, r) }`, and `250` for the constructors of a number. Which one
 is meant depends on the type, so the elaborator records it. From here on the
 program is read as if it had been written in full, and neither the meaning of a
@@ -14,6 +14,7 @@ def missingNames (n : Nat) : List String := (List.range n).map fun i => s!"field
 
 /-- `c(xs)` with `n` fields missing. -/
 def restOf (p : Pos) (c : Syn) (xs : List Syn) (n : Nat) : Syn :=
+  if n == 0 then if xs.isEmpty then c else .call p c xs else
   let ys := missingNames n
   .lam p (ys.map fun y => .mk p none "" (some (.name p y []))) (.call p c (xs ++ ys.map fun y => .name p y []))
 
@@ -65,7 +66,7 @@ partial def Syn.written (short : Pos → Option Short) (e : Syn) : Syn :=
   let made := fun (p q : Pos) (c : String) (ts xs : List Syn) =>
     let xs := xs.map go
     match if isUpper c then short q else none with
-    | some (.function n) => restOf q (.name q c ts) xs n
+    | some (.function n) => restOf p (.name q (lastName c) ts) xs n
     | some (.number t) => if xs.isEmpty then t else e
     | none => if e matches .name .. then .name q c ts else .call p (.name q c ts) xs
   match e with
@@ -88,7 +89,8 @@ partial def Param.written (short : Pos → Option Short) : Param → Param
 partial def Pat.written (short : Pos → Option Short) : Pat → Pat
   | .ctor p c xs => match short p with
     | some (.number t) => if xs.isEmpty then (patternOf t).getD (.ctor p c []) else .ctor p c xs
-    | _ => .ctor p c (xs.map (Pat.written short))
+    | some (.function _) => .ctor p (lastName c) (xs.map (Pat.written short))
+    | none => .ctor p c (xs.map (Pat.written short))
   | .tuple p a b => .tuple p (a.written short) (b.written short)
   | q => q
 end

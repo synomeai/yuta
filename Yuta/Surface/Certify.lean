@@ -492,7 +492,7 @@ def Placing.sources (all : List Module) (ps : List Placing) : List Module :=
 
 /-- Whether the name `x` can mean the function `key`. -/
 def named (v : View) (x key : String) : Bool := match ownerOf v x with
-  | some (m,d) => if d.tparams.isEmpty then key == baseOf v x m d else key.startsWith (baseOf v x m d ++ "[")
+  | some (m,d) => if d.tparams.isEmpty then key == baseOf v m d else key.startsWith (baseOf v m d ++ "[")
   | none => false
 
 /-- Read the body `b` of `g` in the part `q`, as its function `f`. What fills the holes is not used. -/
@@ -639,12 +639,12 @@ def meant? (ps : List Piece) (m x : String) : Option {r : Piece × FnInfo // ∃
           let v := viewOf p.mods p.world mod [] false
           match o : ownerOf v x with
           | none => none
-          | some (m',d) => match h : p.world.fns.find? fun p => p.1 == baseOf v x m' d with
+          | some (m',d) => match h : p.world.fns.find? fun p => p.1 == baseOf v m' d with
             | none => none
             | some (key,e) => match st : e.state with
               | .done f => if t : d.tparams.isEmpty = true then
                   some ⟨(p,f),v,⟨p,sub p (.head _),rfl,rfl,mod,List.mem_of_find?_eq_some q,eq_of_beq (List.find?_some (p := fun n : Module => n.name == m) q),_,_,rfl⟩,
-                    m',d,key,e,o,List.mem_of_find?_eq_some h,st,by rw [ite_eq_left t]; exact eq_of_beq (List.find?_some (p := fun p : String × FnEntry => p.1 == baseOf v x m' d) h)⟩
+                    m',d,key,e,o,List.mem_of_find?_eq_some h,st,by rw [ite_eq_left t]; exact eq_of_beq (List.find?_some (p := fun p : String × FnEntry => p.1 == baseOf v m' d) h)⟩
                 else none
               | _ => none
       match here with

@@ -11,8 +11,14 @@ sight. How a module is reached makes no difference. -/
 def settled (all : List Module) (m : Module) (p : Pos) (who : String) (names : List String) : Err Unit := do
   let sight := visible all m
   for x in names.eraseDups do
+    if let [k,y] := x.splitOn "." then
+      if k == m.name then fail p s!"{who} uses {x}; write {y}, which always means the one in {k} here"
+      let some n := all.find? (·.name == k) | fail p s!"{who} uses {x}, but there is no {k}"
+      unless sight.contains k do fail p s!"{who} uses {x}, but {m.name} does not use {k}"
+      unless n.items.any fun i => !(i matches .use ..) && (i.name == y || match i with | .data d => (d.ctors.getD []).any (·.name == y) | _ => false) do
+        fail p s!"{who} uses {x}, but {k} does not declare {y}"
     if let ks@(_::_::_) := Names.front (nameScopes all m sight x) then
-      fail p s!"{who} uses {x}, which is declared in {" and in ".intercalate ks}; rename one, or declare {x} in {m.name}"
+      fail p s!"{who} uses {x}, which is declared in {" and in ".intercalate ks}; write {" or ".intercalate (ks.map (· ++ "." ++ x))}"
 
 def load (all : List Module) (fillers : List (String × String)) (assume : Bool) (diagnose := false) : Err World := do
   let mut w : World := {fillers, assume, recovery := if diagnose then .go else .stop}

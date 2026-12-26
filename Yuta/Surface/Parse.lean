@@ -33,7 +33,12 @@ where
     | c::cs,p,out =>
       if c.isWhitespace then go cs {p with col := p.col+1} out
       else if letter c || c == '_' then
-        let w := (c::cs).takeWhile fun c => letter c || c.isDigit || c == '_' || c == '\''
+        let one := fun (cs : List Char) => cs.takeWhile fun c => letter c || c.isDigit || c == '_' || c == '\''
+        let w := one (c::cs)
+        -- `Talk.next`: a name of the module in front of the dot.
+        let w := match (c::cs).drop w.length with
+          | '.'::d::rest => if c.isUpper && (letter d) then w ++ '.'::one (d::rest) else w
+          | _ => w
         go ((c::cs).drop w.length) {p with col := p.col+w.length} (out.push ⟨p,String.ofList w,true⟩)
       else if c.isDigit then
         let w := (c::cs).takeWhile fun c => letter c || c.isDigit || c == '_' || c == '\''
@@ -77,16 +82,22 @@ def usages : List (String × Mode) := [("once",.pass .linear),("reuse",.pass .re
 private def keywords := ["data","type","fn","law","use","match","as","let","rewrite","Spec","Impl",
   "Proof","Library","for"] ++ usages.map Prod.fst
 
-private def ident : P (Pos × String) := do
+/-- A name, with or without its module in front. -/
+private def reference : P (Pos × String) := do
   let t ← next
   unless t.word && !keywords.contains t.text && !isNumeral t.text do fail t.pos s!"expected a name before {describe t}"
   return (t.pos,t.text)
+
+private def ident : P (Pos × String) := do
+  let (p,x) ← reference
+  if x.contains '.' then fail p s!"{x} is a name of another module; write a name without a dot here"
+  return (p,x)
 
 /-- A name or a number. -/
 private def nameOrNumeral : P (Pos × String) := do
   let t ← peek
   if t.word && isNumeral t.text then discard next; return (t.pos,t.text)
-  ident
+  reference
 
 /-- Names with a meaning of their own in expressions. Nothing else can have them. -/
 def builtin := ["refl","absurd","inject"]
@@ -134,6 +145,7 @@ private partial def pattern : P Pat := do
   if x == "_" then return .wild p
   unless isUpper x do
     notBuiltin p x
+    if x.contains '.' then fail p s!"{x} is not a constructor"
     return .var p x
   let args ← if ← eat "(" then sepBy ")" pattern else pure []
   return .ctor p x args
@@ -268,6 +280,7 @@ private def tparams : P (List String) := do
 private partial def ctors : P (List Ctor) := do
   if ← eat "}" then return []
   let (p,x) ← nameOrNumeral
+  if x.contains '.' then fail p s!"{x} is a name of another module; write a name without a dot here"
   unless isUpper x do fail p s!"constructor {x} must start with a capital letter"
   let fields ← if ← eat "(" then sepBy ")" param else pure []
   checkParams fields

@@ -720,6 +720,37 @@ REFUSED += [
 ]
 
 
+# A name with its module in front.
+TWO = """Library A { data N { 0; S(N) = 1; } data C { End; More(N, C); Pair; } data Pair { Pair(N); } fn next(n: N): N { S(n) }
+  fn len(c: C): N { match c { End => 0; More(x, r) => next(len(r)); _ => 0; } } data L[X] { Nil; Cons(X, L[X]); } fn id[X](x: X): X { x } }
+Library B { use A; data C { End; Stop; } data Pair { Pair(C); } fn next(n: N): N { 0 } fn id[X](x: X): X { x } }
+Library M { use A; use B; %s }"""
+ACCEPTED += [(name, TWO % program, run, says) for name, program, run, says in [
+    ("a function of a module", "fn f(n: N): N { A.next(n) }", ["f", "3"], "4"),
+    ("the same name in the other one", "fn f(n: N): N { B.next(n) }", ["f", "3"], "0"),
+    ("both in a law", "law l(n: N): A.next(B.next(n)) == 1 { refl }", [], None),
+    ("types and patterns", "fn f(c: A.C): N { match c { A.End => 1; A.More(x, r) => x; A.Pair => 2; } }", ["f", "More(5, End)"], "5"),
+    ("a type and a constructor of one name", "fn f(p: A.Pair): B.Pair { match p { A.Pair(n) => B.Pair(B.End); } }", ["f", "A.Pair(1)"], "Pair(End)"),
+    ("the module settles the type", "fn f: N { let x = B.End; match x { End => 1; Stop => 2; } }", ["f"], "1"),
+    ("a constructor of a module as a function", "fn ap(g: A.C -> A.C): A.C { g(End) } fn f: A.C { ap(A.More(2)) }", ["f"], "More(2, End)"),
+    ("type arguments", "fn g(l: A.L[N]): A.L[N] { A.id[A.L[N]](A.Cons(1, l)) }", ["g", "Nil"], "Cons(1, Nil)"),
+    ("a module is not hidden by a parameter", "fn f(next: N): N { A.next(next) }", ["f", "1"], "2"),
+    ("the own name and another", "fn next(n: N): N { 7 } fn f(n: N): N { A.next(next(n)) }", ["f", "1"], "8"),
+]]
+REFUSED += [(name, TWO % program, reason) for name, program, reason in [
+    ("two in sight", "fn f(n: N): N { next(n) }", "f uses next, which is declared in A and in B; write A.next or B.next"),
+    ("a law about the other one", "law l(n: N): B.next(A.next(n)) == 1 { refl }", "the two sides differ"),
+    ("a pattern of another type", "fn f(c: A.C): N { match c { B.End => 1; _ => 0; } }", "B.End is not a constructor of"),
+    ("a constructor of another type", "fn f: A.C { B.End }", "B.End is not a constructor of"),
+    ("no such module", "fn f(n: N): N { Z.next(n) }", "there is no Z"),
+    ("no such name", "fn f(n: N): N { A.nope(n) }", "A does not declare nope"),
+    ("the own module", "fn f(n: N): N { match n { 0 => 0; S(k) => M.f(k); } }", "write f"),
+    ("declared with a dot", "fn A.f(n: N): N { n }", "write a name without a dot here"),
+    ("bound with a dot", "fn f(n: N): N { let A.x = n; n }", "A.x is not a constructor"),
+    ("a module that is not used", "fn f(n: N): N { n } } Library K { use A; fn g(n: N): N { B.next(n) }", "K does not use B"),
+]]
+
+
 def call(program, run=()):
     text = program if program.startswith(("Spec", "Library")) else "Library M {\n%s\n%s\n}" % (BASE, program)
     with tempfile.TemporaryDirectory() as d:

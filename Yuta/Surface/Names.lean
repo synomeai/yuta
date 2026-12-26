@@ -184,7 +184,7 @@ def isHole : Item → Bool
   | .fn d => d.body.isNone
   | .use .. => false
 
-def itemOf (m : Module) (x : String) : Option Item := m.items.find? fun i => !(i matches .use ..) && i.name == x
+def itemOf (m : Module) (x : String) : Option Item := m.items.find? fun i => !(i matches .use ..) && i.name == bare m.name x
 
 def usesOf (m : Module) : List String := m.items.filterMap fun
   | .use _ x => some x
@@ -207,7 +207,7 @@ theorem visible_iff (all : List Module) (m : Module) (x : String) :
 def declaring (all : List Module) (ms : List String) (x : String) : List String :=
   let found := all.filterMap fun m => do
     guard (ms.contains m.name)
-    return (m,← m.items.find? fun i => !(i matches .use ..) && i.name == x)
+    return (m,← itemOf m x)
   (found.filter fun (m,i) => !(isHole i && found.any fun (n,_) => n.of == some m.name)).map (·.1.name)
 
 /-- Local declarations take priority. All imports compete at one level,

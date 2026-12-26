@@ -15,12 +15,12 @@ private def makes (x : String) : Item → Bool
 
 /-- The unique declaration meant here, with its module. -/
 def declares (all : List Module) (m : Module) (x : String) : Option String :=
-  (Names.resolve (nameScopes all m (visible all m) x)).map (· ++ "." ++ x)
+  (Names.resolve (nameScopes all m (visible all m) x)).map fun k => k ++ "." ++ bare k x
 
 /-- The types with a constructor of that name. The expected type chooses one. -/
 def builds (all : List Module) (m : Module) (x : String) : List String :=
   ((visible all m).filterMap fun k => all.find? (·.name == k)).flatMap fun k => (named k).filterMap fun i =>
-    if makes x i then some (k.name ++ "." ++ i.name) else none
+    if makes (bare k.name x) i then some (k.name ++ "." ++ i.name) else none
 
 private def meanings (all : List Module) (m : Module) (x : String) : List String :=
   (declares all m x).toList ++ builds all m x
@@ -55,10 +55,11 @@ structure Versions where
   old : List Module
   /-- The second version without what is common, under its new names. -/
   new : List Module
-  /-- The names that got a prime. -/
-  primed : List String
+  /-- The names that got a prime, with their new names. `Talk.next` is one of them as well. -/
+  primed : List (String × String)
 
-def Versions.rename (v : Versions) (x : String) : String := if v.primed.contains x then prime x else x
+def Versions.moved (v : Versions) (x : String) : Bool := (v.primed.lookup x).isSome
+def Versions.rename (v : Versions) (x : String) : String := (v.primed.lookup x).getD x
 
 def Versions.all (v : Versions) : List Module := v.old ++ v.new
 
@@ -79,7 +80,13 @@ def sideBySide (old new : List Module) (holes : Bool) : Err Versions := do
   let used ← words (old ++ new)
   for x in primed ++ new.map (·.name) do
     if used.contains (prime x) then throw s!"{prime x} is already a name; two versions need it for the new {x}"
-  let change := fun x => if primed.contains x then prime x else x
+  let short := fun x => if primed.contains x then prime x else x
+  let long := new.flatMap fun m => (named m).flatMap fun i =>
+    if same.contains (m.name ++ "." ++ i.name) then [] else
+      let ctors := match i with | .data d => (d.ctors.getD []).map (·.name) | _ => []
+      (i.name::ctors).map fun x => (m.name ++ "." ++ x,prime m.name ++ "." ++ short x)
+  let primed := primed.map (fun x => (x,prime x)) ++ long
+  let change := fun x => (primed.lookup x).getD x
   let module_ := fun x => if new.any (·.name == x) then prime x else x
   let moved := new.map fun m =>
     let items := m.items.filterMap fun i => match i with
@@ -136,7 +143,7 @@ private def nm (x : String) (ts : List Syn := []) : Syn := .name {} x ts
 private def app_ (x : String) (xs : List Syn) : Syn := if xs.isEmpty then nm x else .call {} (nm x) xs
 private def arg (x : String) (t : Syn) (u : Option YutaUsage.Mode := none) : Param := .mk {} u x (some t)
 
-private def changedIn (v : Versions) (t : Syn) : Bool := (t.refs []).any v.primed.contains
+private def changedIn (v : Versions) (t : Syn) : Bool := (t.refs []).any v.moved
 
 /-- `once` for a resource. A law with such a parameter is used by laws alone,
 so its proof may speak of the state as often as it needs to. -/
@@ -188,7 +195,7 @@ private partial def related (v : Versions) (home : Module) (t x y : Syn) : L Syn
         let there := v.new.any fun m => m.items.any fun
           | .data e => e.name == prime x && (Item.data e).text == ((Item.data d).map v.rename).text
           | _ => false
-        unless there || !v.primed.contains x do fail p s!"the versions have different types {x}"
+        unless there || !v.moved x do fail p s!"the versions have different types {x}"
         some <$> cs.mapM fun c => do
           let fields := c.fields.zipIdx.map fun (f,i) => (s!"x{i}",fillIn (d.tparams.zip ts) (f.ty.getD default))
           let made ← lifted v home name fields (app_ c.name)
@@ -219,7 +226,7 @@ end
 /-- What has to be given to exchange the fillers of the holes in `v.old` for
 those in `v.new` while a state is alive. -/
 def Versions.exchange (v : Versions) : Err Module := do
-  let specs := v.old.filter fun m => m.role == .spec && m.items.any fun i => isHole i && v.primed.contains i.name
+  let specs := v.old.filter fun m => m.role == .spec && m.items.any fun i => isHole i && v.moved i.name
   let some home := specs.head? | throw "nothing here is filled differently"
   let mut st : Lifting := {}
   let mut moves : List Item := []

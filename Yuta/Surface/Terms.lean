@@ -1015,7 +1015,7 @@ partial def synth (s : Scope) (e : Syn) (want : Option Expr) : M (Expr × Expr) 
 /-- Type parameters left out of a call, read off its arguments and result. -/
 partial def guess (s : Scope) (p : Pos) (x : String) (xs : List Syn) (want : Option Expr) : M (List Syn) := do
   let w ← get
-  let some (e : FnEntry) := s.mods.findSome? fun m => w.fns.lookup (m ++ "." ++ x) | return []
+  let some (e : FnEntry) := s.mods.findSome? fun m => w.fns.lookup (m ++ "." ++ bare m x) | return []
   let d := e.decl
   if d.tparams.isEmpty then return []
   let mut found : List (String × TRef) := []
@@ -1069,7 +1069,7 @@ partial def selfCall (s : Scope) (p : Pos) (x : String) (xs : List Syn) : M (Exp
 partial def ownersOf (s : Scope) (c : String) : M (List (String × DataDecl)) := do
   let w ← get
   return s.mods.flatMap fun m => w.types.filterMap fun (k,d,_) =>
-    if k.startsWith (m ++ ".") && (d.ctors.getD []).any (·.name == c) then some (k,d) else none
+    if k.startsWith (m ++ ".") && (d.ctors.getD []).any (·.name == bare m c) then some (k,d) else none
 
 /-- The type of a constructor as a function of its fields, if the name is enough. -/
 partial def constructorType (s : Scope) (c : String) : M Expr := do
@@ -1077,7 +1077,7 @@ partial def constructorType (s : Scope) (c : String) : M Expr := do
   let [(k,d)] ← ownersOf s c | throw s!"the type of {c} is not clear here"
   unless d.tparams.isEmpty do throw s!"the type of {c} is not clear here"
   let inst ← instance_ check synth (.mk k [])
-  let some (_,tag) := inst.ctors.find? (·.1 == c) | throw s!"unknown constructor {c}"
+  let some (_,tag) := inst.ctors.find? (·.1 == bare inst.owner c) | throw s!"unknown constructor {c}"
   let some row := (← family (← get).env inst.family).rows[tag]? | throw "missing constructor"
   normal (pis false (row.fields.map (·.binding inst.family)) (.fam inst.family row.result))
 
@@ -1130,7 +1130,7 @@ partial def construct (s : Scope) (p : Pos) (f : Syn) (xs : List Syn) (want : Op
       match ← ownersOf s c with
       | (k,d)::rest =>
         if !given.isEmpty && rest.isEmpty then instance_ check synth (.mk k given) else
-        let fields := ((d.ctors.getD []).find? (·.name == c)).elim [] (·.fields)
+        let fields := ((d.ctors.getD []).find? (·.name == lastName c)).elim [] (·.fields)
         let found ← if rest.isEmpty then
             fit s d.tparams (fields.zip xs |>.filterMap fun (b,x) => b.ty.map (·,x)) [] else pure []
         let some args := if rest.isEmpty then (Requirements.gather (fun t => found.lookup t) d.tparams).toOption else none
@@ -1141,6 +1141,7 @@ partial def construct (s : Scope) (p : Pos) (f : Syn) (xs : List Syn) (want : Op
     failAt p s!"the contents of {inst.ref.show false} are not public here"
   unless given.isEmpty || given == inst.ref.args do
     failAt p s!"{c} with these type arguments does not build {inst.ref.show false}"
+  let (long,c) := (c,ownCtor inst c)
   let rows := (← family (← get).env inst.family).rows
   let known := inst.ctors.find? (·.1 == c)
   -- A constructor that is a number and has fields is a number without them, too.
@@ -1155,9 +1156,10 @@ partial def construct (s : Scope) (p : Pos) (f : Syn) (xs : List Syn) (want : Op
   if let some a := want then
     if more > 0 && row.fields.length == xs.length+more then
       shorten p (.function more)
-      return (← check s (restOf p f xs more) a,← normal a)
+      return (← check s (restOf p (.name f.pos c targs) xs more) a,← normal a)
   unless row.fields.length == xs.length do
     failAt p s!"{c} takes {row.fields.length} fields, but {xs.length} were given"
+  if c != long then shorten f.pos (.function 0)
   if more > 0 then failAt p s!"{c} cannot build a value of type {← pretty s (want.getD default)}"
   -- Expanding every field at every level would be quadratic in a deep value.
   let dependent := (row.result ++ row.fields.map fun f => (f.binding inst.family).ty).any (anyVar fun _ => true)
@@ -1174,8 +1176,17 @@ where
     | .pi _ _ _ t => let (a,n) := after t; (a,n+1)
     | a => (a,0)
 
-/-- A number in column `c`, by its constructors. -/
-partial def spellNumber (inst : Inst) (c : Nat) (r : Rule) : M Rule := do
+/-- `Module.c` as `c`, when that is a constructor of `inst`. -/
+partial def ownCtor (inst : Inst) (c : String) : String :=
+  let x := bare inst.owner c
+  if inst.ctors.any (·.1 == x) then x else c
+
+/-- A constructor in column `c` by its own name, and a number by its constructors. -/
+partial def spell (inst : Inst) (c : Nat) (r : Rule) : M Rule := do
+  if let some (.ctor p x xs) := r.col c then if x.contains '.' then
+    let y := ownCtor inst x
+    if y != x then shorten p (.function 0)
+    return {r with pats := r.pats.set c (.ctor p y xs)}
   let some (.ctor p x []) := r.col c | return r
   if !isNumeral x || inst.opaque_ then return r
   if let some (_,j) := inst.ctors.find? (·.1 == x) then
@@ -1206,7 +1217,7 @@ partial def matrix (s : Scope) (goal : Expr) (xs : List Expr) (rows : List Rule)
   let a ← typeOf s v
   let rows ← match a with
     | .fam k ix => match (← get).instOf k ix with
-      | some inst => rows.mapM (spellNumber inst c)
+      | some inst => rows.mapM (spell inst c)
       | none => pure rows
     | _ => pure rows
   -- A name given to the whole value keeps meaning that value once it is open.
@@ -1339,7 +1350,7 @@ partial def resolveFn (s : Scope) (p : Pos) (e : Syn) : M FnInfo := do
   let .name _ x targs := e | failAt p "expected a function"
   let w ← get
   let some key := s.mods.findSome? fun m =>
-      let k := m ++ "." ++ x
+      let k := m ++ "." ++ bare m x
       if w.fns.any (·.1 == k) then some k else none
     | failAt p s!"unknown name {x}"
   let args ← targs.mapM fun a => do

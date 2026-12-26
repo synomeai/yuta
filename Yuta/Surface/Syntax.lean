@@ -146,8 +146,16 @@ structure Module where
 /-- A name written in digits. -/
 def isNumeral (x : String) : Bool := x.front.isDigit
 
+/-- The name without the module in front of it. -/
+def lastName (x : String) : String := if x.toList.contains '.' then ((x.splitOn ".").getLast?).getD x else x
+
+/-- What `x` is called inside the module `m`. Every declaration has two names,
+`next` and `Talk.next`, and this is the only place that knows it: the second one
+is the first one in `Talk` and nothing in any other module. -/
+def bare (m x : String) : String := if x.contains '.' && x.startsWith (m ++ ".") then (x.drop (m.length+1)).toString else x
+
 /-- The name of a type or of a constructor. A constructor may be a number. -/
-def isUpper (x : String) : Bool := x.front.isUpper || isNumeral x
+def isUpper (x : String) : Bool := (lastName x).front.isUpper || isNumeral x
 
 /-- The smallest number that a constructor writes. A name that is a number says it. -/
 def Ctor.least (c : Ctor) : Option Nat := c.adds <|> if isNumeral c.name then c.name.toNat? else none
