@@ -75,12 +75,29 @@ structure Holds (w : World) (k : String) : Prop where
   name : (((w.env.kernel.needs.get? "A.N").map (·.name)).getD "A.N") = k
   found : ∃ f, w.env.kernel.fams.sig.find k = some f ∧ f.params = 0
 
+theorem bareHere {x : String} (h : "A.".toList.isPrefixOf x.toList = false) : bare "A" x = x := by
+  unfold bare
+  rw [show ("A" : String) ++ "." = "A." by decide,h,Bool.and_false]
+  rfl
+
+theorem typeHere : named [home] "A" "N" dataItem = some ("A",natD) := by
+  unfold named
+  rw [bareHere (by decide)]
+  rfl
+
+theorem bodyHere : Meaning.body [home] "A" "f" = some ("A",f) := by
+  unfold Meaning.body named
+  rw [bareHere (by decide)]
+  rfl
+
 theorem supported {w k} (h : Holds w k) : Supported [home] [home] 2 w home f [] (.intro k 0 []) := by
   refine ⟨.con "Z" [],⟨2,?_⟩,?_⟩
-  · simp only [evalAt]
+  · simp only [evalAt,show home.name = "A" from rfl,show f.name = "f" from rfl,bodyHere]
     rfl
   · have e : Meaning.stated [home] 2 home f [] = .data "A" "N" [] [] := by
-      simp only [Meaning.stated,typeAt,home,f,Option.bind,Option.getD]
+      change typeAt [home] 2 {home := "A", types := []} (.name {} "N" []) = _
+      rw [typeAt]
+      simp only [typeHere]
       rfl
     rw [e]
     exact .leaf (md := home) (d := natD) (c := z) (.head _) rfl rfl rfl rfl rfl rfl rfl
@@ -117,10 +134,12 @@ private def solveY := plug "y" (.name {} "Z" [])
 #guard (build (deferX pending)).toOption.any fun b => b.owed.length == 1
 
 private def renamed : Err Bool := do
-  let src := fun x => parse "alpha" ("Library A { data N { Z; } fn f(" ++ x ++ ": N): N { " ++ x ++ " } }")
-  let a ← src "x"
-  let b ← src "y"
-  return (common a a false).contains "A.f" && !(common a b false).contains "A.f"
+  let src := fun x (y : String) => parse "alpha" ("Library A { data N { Z; } fn f(" ++ x ++ ": N, " ++ y ++ ": N): N { " ++ x ++ " } }")
+  let a ← src "x" "y"
+  let b ← src "y" "x"
+  let c ← parse "alpha" "Library A { data N { Z; } fn f(x: N, y: N): N { y } }"
+  -- The name of a parameter is no part of what a declaration says; its place is.
+  return (common a a false).contains "A.f" && (common a b false).contains "A.f" && !(common a c false).contains "A.f"
 
 #guard renamed.toOption == some true
 -- Proposals from inconsistent observations are first-wins. The checker
