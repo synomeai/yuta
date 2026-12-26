@@ -1,3 +1,4 @@
+import Yuta.Kernel.Spec.Typing
 import Yuta.Kernel.Parameters.Schema
 import Yuta.Kernel.M1.Unpack
 import Yuta.Kernel.M1.Schema
@@ -7,12 +8,6 @@ open UK2 UK3 Expr
 open M1.Total (reaches nf exactConversion exactJoin same exposeEq stableOfSettled StableForm stableUnique)
 
 variable {d : Sig} {g : Ctx} {t a : Expr}
-
-/-- What the decision needs to know of the declarations. -/
-structure Ready (d : Sig) : Prop where
-  tidy : Tidy d
-  strong : ∀ {g t a}, Formed d g → Types d g t a → SN t
-  schema : Schema d
 
 theorem Declared.ready (h : Declared d) : Ready d := ⟨h.tidy,strong h,h.known.schema⟩
 

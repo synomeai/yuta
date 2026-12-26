@@ -1,28 +1,7 @@
+import Yuta.Kernel.Spec.Reduction
 import Yuta.Kernel.UK3.Action
 namespace UK3
 open UK2
-mutual
-inductive Par : Expr → Expr → Prop where
-  | univ : Par (.univ l) (.univ l)
-  | var : Par (.var i) (.var i)
-  | global : Par (.global key) (.global key)
-  | pi : Par a a' → Par t t' → Par (.pi k b a t) (.pi k b a' t')
-  | sigma : Par a a' → Par t t' → Par (.sigma b c a t) (.sigma b c a' t')
-  | lam : Par a a' → Par t t' → Par (.lam k b a t) (.lam k b a' t')
-  | app : Par f f' → Par x x' → Par (.app f x) (.app f' x')
-  | pack : Par s s' → Par x x' → Par y y' → Par (.pack s x y) (.pack s' x' y')
-  | split : Par x x' → Par m m' → Par t t' → Par (.split x m t) (.split x' m' t')
-  | fam : Pars X X' → Par (.fam key X) (.fam key X')
-  | intro : Pars X X' → Par (.intro key j X) (.intro key j X')
-  | elim : Par m m' → Pars B B' → Par x x' → Par (.elim key p m B x) (.elim key p m' B' x')
-  | beta : Par t t' → Par x x' → Par (.app (.lam k b a t) x) (UK2.subst [x'] t')
-  | pair : Par t t' → Par x x' → Par y y' → Par (.split (.pack S x y) M t) (UK2.subst [y',x'] t')
-  | iota : Par m m' → Pars bs bs' → Pars xs xs' → bs'[j]? = some b' → p[j]? = some bits →
-      bits.length = xs'.length → Par (.elim key p m bs (.intro key j xs)) (apps b' (inputs key p m' bs' xs' bits))
-inductive Pars : List Expr → List Expr → Prop where
-  | nil : Pars [] []
-  | cons : Par x x' → Pars X X' → Pars (x::X) (x'::X')
-end
 
 theorem Par.same (t : Expr) : Par t t := by
   induction t using Expr.rec (motive_2 := fun xs => Pars xs xs) <;> constructor <;> assumption
@@ -121,7 +100,6 @@ theorem Pars.args {m m' bs bs' xs xs'} (a : Par m m') (b : Pars bs bs') (c : Par
         cases bit
         · exact .cons h (ih t bits)
         · exact .cons h (.cons (.elim a b h) (ih t bits))
-
 
 theorem diamond {a b c} (h : Par a b) (q : Par a c) : ∃ z, Par b z ∧ Par c z := by
   induction h using Par.rec (motive_2 := fun xs ys _ => ∀ {zs}, Pars xs zs → ∃ ws, Pars ys ws ∧ Pars zs ws)
@@ -240,11 +218,6 @@ theorem diamond {a b c} (h : Par a b) (q : Par a c) : ∃ z, Par b z ∧ Par c z
       cases Option.some.inj (f.symm.trans F)
       exact ⟨_,br.spine (Pars.args l s u _ _ _),br'.spine (Pars.args r t v _ _ _)⟩
 
-inductive Star : Expr → Expr → Prop where
-  | refl : Star t t
-  | cons : Par t u → Star u w → Star t w
-
-def Join (a b : Expr) := ∃ z, Star a z ∧ Star b z
 variable {a b c : Expr}
 theorem Star.trans (p : Star a b) (q : Star b c) : Star a c := by
   induction p with

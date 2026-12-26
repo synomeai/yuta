@@ -1,3 +1,4 @@
+import Yuta.Kernel.Spec.Data
 import Yuta.Kernel.Parameters.Infer
 import Yuta.Kernel.M1.FamilyAudit
 
@@ -100,9 +101,6 @@ theorem forgetArgs {f : Decl} {seen bs xs} (a : Insts (d.data f) g seen bs xs) (
       simp only [earlier,List.map_cons,List.all_cons,id_eq,Bool.and_eq_true] at h
       exact .cons (forget j h.1) (ih r h.2)
 end
-
-/-- The family without its constructors, while its own fields are checked. -/
-def Decl.header (f : Decl) : Decl := {f with shape := ⟨f.shape.indices,[]⟩}
 
 /-- `k` read as the family of which nothing is known. -/
 def unknown (k : String) : SigMap := {fam := fun l => if l = k then self else l}
@@ -279,11 +277,6 @@ theorem IndexOK.types {as} (h : IndexOK c g as) : IndexTypes c.sig g (as.map c.v
   induction as generalizing g with
   | nil => trivial
   | cons _ _ ih => exact ⟨h.1.1,ih h.2⟩
-
-/-- Under `i` binders, parameter `j` is variable `i-1-j`. A family that claims
-`share = some S` assumes this much of its parameters. -/
-def granted (f : Decl) (i v : Nat) : Bool :=
-  v < i && i-1-v < f.params && (f.share.getD []).contains (i-1-v)
 
 /-- A field over the header. The claim of the family is not used for the mode
 of the binder, only for what the values may hold. -/

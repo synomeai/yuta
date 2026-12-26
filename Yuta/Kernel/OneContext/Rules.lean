@@ -1,111 +1,20 @@
+import Yuta.Kernel.Spec.Terms
 import Yuta.Kernel.OneContext.Evidence
 
-/-! The rules of the form with one context.
-
-    Γ ::= · | Γ, x :ᵐ A [:= t]
-
-A term is written with the names of Γ. It is typed with every visible body in
-its place, over the entries that have no body, and it pays for the names. A
-redex `(λ x. e) t` is the second way to put a body into the context. -/
+/-! What follows from the rules in `Spec/Terms.lean` about putting visible
+bodies in their places. -/
 namespace OneContext
 open UK2 UK3 Expr Param
 open YutaUsage (Mode Fits Calls)
-
-/-- `x` for the newest variable, `s` for the older ones. -/
-def put (s : Sub) (x : Expr) : Sub
-  | 0 => x
-  | i+1 => s i
-
-mutual
-/-- The term with `s` for its variables and every visible body in its place. -/
-def place (s : Sub) : Expr → Expr
-  | .var i => s i
-  | .global k => .global k
-  | .univ l => .univ l
-  | .pi k b a e => .pi k b (place s a) (place (up s) e)
-  | .lam k b a e => .lam k b (place s a) (place (up s) e)
-  | .sigma b c a e => .sigma b c (place s a) (place (up s) e)
-  | .app (.lam _ _ _ e) x => place (put s (place s x)) e
-  | .app f x => .app (place s f) (place s x)
-  | .pack a x y => .pack (place s a) (place s x) (place s y)
-  | .split x m t => .split (place s x) (place (up s) m) (place (up (up s)) t)
-  | .fam k xs => .fam k (placeAll s xs)
-  | .intro k j xs => .intro k j (placeAll s xs)
-  | .elim k p m bs x => .elim k p (place s m) (placeAll s bs) (place s x)
-def placeAll (s : Sub) : List Expr → List Expr
-  | [] => []
-  | x::xs => place s x::placeAll s xs
-end
 
 theorem placeMap (s : Sub) (xs : List Expr) : placeAll s xs = xs.map (place s) := by
   induction xs with
   | nil => rw [placeAll]; rfl
   | cons x xs ih => rw [placeAll,ih]; rfl
 
-/-- `names` has a mode for every entry. `ctx` has the entries without a body, and
-`sub` says what each name stands for there. -/
-structure Scope where
-  names : List Mode := []
-  ctx : Ctx := []
-  sub : Sub := .var
-
-namespace Scope
-def frame (S : Scope) : Ctx := S.names.map (⟨·,.univ 0⟩)
-def at_ (S : Scope) (t : Expr) : Expr := place S.sub t
-/-- An entry without a body. -/
-def bind (S : Scope) (b : Binder) : Scope := ⟨b.mode::S.names,b::S.ctx,up S.sub⟩
-/-- An entry with a body, given in its place. -/
-def put (S : Scope) (m : Mode) (x : Expr) : Scope := ⟨m::S.names,S.ctx,OneContext.put S.sub x⟩
-end Scope
-
-/-- The least total for the branches of an `elim`. -/
-def spent (ps : Bills) : Uses := charge (ps.map fun p => (p.1,⟨.univ 0,p.2⟩))
 theorem spentBill (ps : Bills) : Bill ps (spent ps) := by
   have := chargeBill (ps.map fun p => (p.1,(⟨.univ 0,p.2⟩ : Info)))
   simpa [spent,bills,List.map_map,Function.comp_def] using this
-
-def IsLambda : Expr → Bool | .lam .. => true | _ => false
-
-mutual
-/-- `t` shows its evidence and pays `u` for the names. -/
-inductive Admit (D : Fams) : Scope → Bool → Expr → Uses → Prop where
-  | var : i < S.names.length → Admit D S live (.var i) (delta i)
-  | univ : Admit D S live (.univ l) zero
-  | pi : Asks D.sig S.ctx ⟨b,S.at_ a⟩ → Admit D S false a u → Admit D (S.bind ⟨b,S.at_ a⟩) false e v → Admit D S live (.pi k b a e) zero
-  | sigma : Asks D.sig S.ctx ⟨b,S.at_ a⟩ → Asks D.sig (⟨b,S.at_ a⟩::S.ctx) ⟨c,(S.bind ⟨b,S.at_ a⟩).at_ e⟩ →
-      Admit D S false a u → Admit D (S.bind ⟨b,S.at_ a⟩) false e v → Admit D S live (.sigma b c a e) zero
-  | lam : Asks D.sig S.ctx ⟨b,S.at_ a⟩ → Admit D S false a u → Admit D (S.bind ⟨b,S.at_ a⟩) live e v →
-      (live = true → Fits b (v 0) ∧ (k = .many → Capture S.frame (tail v))) → Admit D S live (.lam k b a e) (tail v)
-  /-- The body of a visible redex sees its argument, as after a definition. -/
-  | redex : Asks D.sig S.ctx ⟨b,S.at_ a⟩ → TypeOf D.sig S.ctx (S.at_ a) → Types D.sig S.ctx (S.at_ x) (S.at_ a) →
-      Gives D.sig S.ctx b (S.at_ x) → Admit D S false a w → Admit D S (live && b.consumes) x v → Admit D (S.put b (S.at_ x)) live e u →
-      (live = true → Fits b (u 0)) → Admit D S live (.app (.lam k b a e) x) (plus (times b.weight v) (tail u))
-  | app : IsLambda f = false → Types D.sig S.ctx (S.at_ f) (.pi k b a e) → Admit D S live f u → Admit D S (live && b.consumes) x v →
-      Gives D.sig S.ctx b (S.at_ x) → Admit D S live (.app f x) (plus u (times b.weight v))
-  | pack : Join (S.at_ a) (.sigma b c l r) → Admit D S false a w → Admit D S (live && b.consumes) x u → Admit D S (live && c.consumes) y v →
-      Gives D.sig S.ctx b (S.at_ x) → Gives D.sig S.ctx c (S.at_ y) →
-      Admit D S live (.pack a x y) (plus (times b.weight u) (times c.weight v))
-  | split : Types D.sig S.ctx (S.at_ x) (.sigma b c a e) → TypeOf D.sig S.ctx (.sigma b c a e) → Admit D S live x u →
-      Admit D (S.bind (.index (.sigma b c a e))) false m w → Admit D ((S.bind ⟨b,a⟩).bind ⟨c,e⟩) live t v →
-      (live = true → Fits b (v 1) ∧ Fits c (v 0)) → Admit D S live (.split x m t) (plus u (tail (tail v)))
-  | fam : D.sig.find key = some f → Hands D S false (f.shape.indices.map fun _ => .index) xs u → Filled D.sig S.ctx (D.need key) (xs.map S.at_) →
-      Admit D S live (.fam key xs) zero
-  | intro : D.sig.find key = some f → f.shape.rows[j]? = some row →
-      Hands D S live ((row.fields.map (Field.binding key)).map Binder.mode) xs u → Filled D.sig S.ctx (D.need key) (xs.map S.at_) →
-      Admit D S live (.intro key j xs) u
-  | elim : D.sig.find key = some f → p.length = f.shape.rows.length → bs.length = f.shape.rows.length →
-      Admit D S false m w → Admit D S live x u → Branches D S live f.params key (f.shape.rows.zipIdx.zip (p.zip bs)) ps →
-      Admit D S live (.elim key p m bs x) (plus u (spent ps))
-/-- Arguments for binders of these modes. -/
-inductive Hands (D : Fams) : Scope → Bool → List Mode → List Expr → Uses → Prop where
-  | nil : Hands D S live [] [] zero
-  | cons : Admit D S (live && b.consumes) x u → Gives D.sig S.ctx b (S.at_ x) → Hands D S live bs xs v →
-      Hands D S live (b::bs) (x::xs) (plus (times b.weight u) v)
-inductive Branches (D : Fams) : Scope → Bool → Nat → String → Cases → Bills → Prop where
-  | empty : Branches D S live n key [] []
-  | branch : branchScope n key qs row bits m = .ok b → Admit D S live arm u → Branches D S live n key rest ps →
-      Branches D S live n key (((row,j),bits,arm)::rest) ((b.recursive,u)::ps)
-end
 
 /-! ## The bodies in their places -/
 

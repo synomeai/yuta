@@ -5,7 +5,7 @@ for the hidden types. The proof is by the size of the term, because what a
 motive does below its unused binders is typed again there. -/
 namespace OneContext.Many
 open UK2 UK3 Expr
-open Param (Table Decl Meet self Sig Types Insts Formed Ready TypeOf given)
+open Param (Decl Meet self Sig Types Insts Formed Ready TypeOf given)
 
 /-! ### Size, which renaming does not change -/
 
@@ -124,10 +124,10 @@ theorem actMem {θ : SigMap} {xs : List Expr} (h : xs.map θ.act = xs) : ∀ x �
 
 variable {ι : Type} [Conv]
 /-- Values of a context, related at its types. -/
-def Valid (T : Table) (G H : Reading ι) (s : Env ι) (g : Ctx) := ∀ (i : Nat) (b : Binder), g[i]? = some b →
+def Valid (T : Param.Table) (G H : Reading ι) (s : Env ι) (g : Ctx) := ∀ (i : Nat) (b : Binder), g[i]? = some b →
   ∃ P, Means T G H (image s (lift (i+1) b.ty)) P ∧ P fun k => s k i
 
-theorem Valid.bind {T : Table} {G H : Reading ι} {s : Env ι} {g a b x P} (v : Valid T G H s g) (h : Means T G H (image s a) P) (m : P x) :
+theorem Valid.bind {T : Param.Table} {G H : Reading ι} {s : Env ι} {g a b x P} (v : Valid T G H s g) (h : Means T G H (image s a) P) (m : P x) :
     Valid T G H (Many.bind s x) (⟨b,a⟩::g) := by
   intro i c e
   cases i with
@@ -140,7 +140,7 @@ theorem Valid.bind {T : Table} {G H : Reading ι} {s : Env ι} {g a b x P} (v : 
 
 /-- Whatever the parameters of a declared family are, its fields have meanings.
 Families that `θ` renames are left out. -/
-def Adequate (d : Sig) (T : Table) (θ : SigMap) (G : Reading ι) : Prop := ∀ key f, d.find key = some f → θ.fam key = key → T.find key = some f ∧ key ≠ self ∧
+def Adequate (d : Sig) (T : Param.Table) (θ : SigMap) (G : Reading ι) : Prop := ∀ key f, d.find key = some f → θ.fam key = key → T.find key = some f ∧ key ≠ self ∧
   ∀ H, Given H → (∀ A P, G A P → H A P) → ∀ ps, Args (Means T G H) base ((f.shape.indices.take f.params).map Binder.index) ps →
     Frame f.params (Small T G) key f.shape ps
 
@@ -156,7 +156,7 @@ theorem runEmptyId (t : Expr) : UK2.subst [] t = t := by rw [runEmpty]; rfl
 theorem Same.run {a b : Expr} (h : Join a b) (s : Env ι) : Same (image s a) (image s b) := .of fun i => h.runBoth (s i)
 
 section
-variable [Inhabited ι] {T : Table} {G H : Reading ι} (gg : Given G) (good : Given H) (low : ∀ A P, G A P → H A P)
+variable [Inhabited ι] {T : Param.Table} {G H : Reading ι} (gg : Given G) (good : Given H) (low : ∀ A P, G A P → H A P)
 include gg good low
 
 omit gg low in

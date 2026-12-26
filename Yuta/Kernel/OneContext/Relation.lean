@@ -9,7 +9,7 @@ relations are closed under conversion and need no case for terms that wait.
 A family type is read through the readings of its fields, as in `Param`. -/
 namespace OneContext.Many
 open UK2 UK3 Expr
-open Param (Table Decl Meet self)
+open Param (Decl Meet self)
 
 /-! ### Tuples -/
 
@@ -321,7 +321,7 @@ structure Given (G : Reading ι) : Prop where
   closed : ∀ {A P}, G A P → Saturated P
   odd : ∀ {A P B h}, G A P → Same A B → (∀ i, Canonical.head (B i) = some h) → h = (3,self)
 
-inductive Interp (T : Table) (G : Reading ι) (S : Nat → Rel ι) (ok : Nat → Prop) : Tup ι → Rel ι → Prop where
+inductive Interp (T : Param.Table) (G : Reading ι) (S : Nat → Rel ι) (ok : Nat → Prop) : Tup ι → Rel ι → Prop where
   | given : G A P → Interp T G S ok A P
   | univ : ok k → Interp T G S ok (fun _ => .univ k) (S k)
   | pi {a e : Tup ι} (R : Reading ι) : Interp T G S ok a P → (∀ x, P x → ∃ Q, R x Q) →
@@ -333,7 +333,7 @@ inductive Interp (T : Table) (G : Reading ι) (S : Nat → Rel ι) (ok : Nat →
   | step : Same A B → Interp T G S ok B P → Interp T G S ok A P
 
 section
-variable {T : Table} {G K : Reading ι} {S S' : Nat → Rel ι} {ok ok' : Nat → Prop} {A B : Tup ι} {P Q : Rel ι}
+variable {T : Param.Table} {G K : Reading ι} {S S' : Nat → Rel ι} {ok ok' : Nat → Prop} {A B : Tup ι} {P Q : Rel ι}
 
 theorem Interp.mono (h : Interp T G S ok A P) (w : ∀ k, ok k → ok' k ∧ S k = S' k) (z : ∀ A P, G A P → K A P) : Interp T K S' ok' A P := by
   induction h with
@@ -453,29 +453,29 @@ end
 /-! ### Universes -/
 
 /-- Related types are types with a relation, whichever it is. -/
-def Level (T : Table) (G : Reading ι) (n : Nat) : Rel ι := fun A =>
+def Level (T : Param.Table) (G : Reading ι) (n : Nat) : Rel ι := fun A =>
   ∃ Q, Interp T G (fun k X => ∃ _ : k < n, Level T G k X) (· < n) A Q
 termination_by n
 
-theorem levelIff {T : Table} {G : Reading ι} {n A} : Level T G n A ↔ ∃ Q, Interp T G (Level T G) (· < n) A Q := by
+theorem levelIff {T : Param.Table} {G : Reading ι} {n A} : Level T G n A ↔ ∃ Q, Interp T G (Level T G) (· < n) A Q := by
   have e : ∀ k, k < n → (fun X => ∃ _ : k < n, Level T G k X) = Level T G k :=
     fun k h => funext fun X => propext ⟨fun ⟨_,x⟩ => x,fun x => ⟨h,x⟩⟩
   rw [Level]
   exact ⟨fun ⟨Q,h⟩ => ⟨Q,h.mono (fun k l => ⟨l,e k l⟩) fun _ _ h => h⟩,fun ⟨Q,h⟩ => ⟨Q,h.mono (fun k l => ⟨l,(e k l).symm⟩) fun _ _ h => h⟩⟩
 
-theorem levelClosed {T : Table} {G : Reading ι} (n) : Saturated (Level T G n) := by
+theorem levelClosed {T : Param.Table} {G : Reading ι} (n) : Saturated (Level T G n) := by
   intro t u j h
   rw [levelIff] at h ⊢
   exact h.imp fun _ q => .step j.symm q
 
 /-- `H` is what is given now and `G` what is given at every level: a level does
 not know the family whose fields are being checked. -/
-abbrev Means (T : Table) (G H : Reading ι) := Interp T H (Level T G) (fun _ => True)
+abbrev Means (T : Param.Table) (G H : Reading ι) := Interp T H (Level T G) (fun _ => True)
 /-- Types of fields and indices. -/
-abbrev Small (T : Table) (G : Reading ι) := Interp T G (Level T G) (· < 0)
+abbrev Small (T : Param.Table) (G : Reading ι) := Interp T G (Level T G) (· < 0)
 
 section
-variable {T : Table} {G H : Reading ι} {A : Tup ι} {P : Rel ι}
+variable {T : Param.Table} {G H : Reading ι} {A : Tup ι} {P : Rel ι}
 
 theorem Means.closed (good : Given H) (h : Means T G H A P) : Saturated P := Interp.closed good (fun k _ => fun {_ _} => levelClosed k) h
 

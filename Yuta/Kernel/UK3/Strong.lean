@@ -1,33 +1,9 @@
+import Yuta.Kernel.Spec.Reduction
 import Yuta.Kernel.UK3.Unique
 import Yuta.Kernel.UK3.Reduction
 
 namespace UK3
 open UK2 Expr
-
-inductive Red : Expr → Expr → Prop where
-  | beta : Red (.app (.lam k b a t) x) (UK2.subst [x] t)
-  | pair : Red (.split (.pack s x y) m t) (UK2.subst [y,x] t)
-  | iota : bs[j]? = some b → p[j]? = some bits → bits.length = xs.length →
-      Red (.elim key p m bs (.intro key j xs)) (apps b (inputs key p m bs xs bits))
-  | piL : Red a a' → Red (.pi k b a t) (.pi k b a' t)
-  | piR : Red t t' → Red (.pi k b a t) (.pi k b a t')
-  | lamL : Red a a' → Red (.lam k b a t) (.lam k b a' t)
-  | lamR : Red t t' → Red (.lam k b a t) (.lam k b a t')
-  | sigmaL : Red a a' → Red (.sigma b c a t) (.sigma b c a' t)
-  | sigmaR : Red t t' → Red (.sigma b c a t) (.sigma b c a t')
-  | appL : Red f f' → Red (.app f x) (.app f' x)
-  | appR : Red x x' → Red (.app f x) (.app f x')
-  | packS : Red s s' → Red (.pack s x y) (.pack s' x y)
-  | packL : Red x x' → Red (.pack s x y) (.pack s x' y)
-  | packR : Red y y' → Red (.pack s x y) (.pack s x y')
-  | splitX : Red x x' → Red (.split x m t) (.split x' m t)
-  | splitM : Red m m' → Red (.split x m t) (.split x m' t)
-  | splitT : Red t t' → Red (.split x m t) (.split x m t')
-  | fam : Red x x' → Red (.fam key (l ++ x::r)) (.fam key (l ++ x'::r))
-  | intro : Red x x' → Red (.intro key j (l ++ x::r)) (.intro key j (l ++ x'::r))
-  | elimM : Red m m' → Red (.elim key p m bs x) (.elim key p m' bs x)
-  | elimB : Red b b' → Red (.elim key p m (l ++ b::r) x) (.elim key p m (l ++ b'::r) x)
-  | elimX : Red x x' → Red (.elim key p m bs x) (.elim key p m bs x')
 
 inductive Reds : Expr → Expr → Prop where
   | refl : Reds t t
@@ -130,9 +106,6 @@ theorem Red.run {t u} (h : Red t u) (s : Sub) : Red (run s t) (run s u) := by
     simp only [runPi,runLam,runSigma,runSplit,runApp,runPack,runElim]
     constructor
     solve_by_elim
-
--- Strong normalization: every reduction sequence is finite.
-abbrev SN (t : Expr) := Acc (fun u t => Red t u) t
 
 theorem SN.red {t u} (h : SN t) (r : Red t u) : SN u := h.inv r
 theorem SN.reds {t u} (h : SN t) (r : Reds t u) : SN u := by

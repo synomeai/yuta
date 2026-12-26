@@ -1,3 +1,4 @@
+import Yuta.Kernel.Spec.Typing
 import Yuta.Kernel.UK2.Normalization
 import Yuta.Kernel.UK3.Check
 import Yuta.Kernel.UK3.Action
@@ -16,7 +17,6 @@ inductive Converts : Expr → Expr → Prop where
   | mapped : Converts a b → (s : Sub) → Converts (run s a) (run s b)
   | app : Converts f g → Converts a b → Converts (.app f a) (.app g b)
   | refl : Converts a a
-abbrev Cases := List ((Row × Nat) × List Bool × Expr)
 mutual
 inductive Judges (d : Env) : Ctx → Expr → Expr → Prop where
   | var : g[i]? = some b → Judges d g (.var i) (lift (i+1) b.ty)

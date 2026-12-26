@@ -1,3 +1,4 @@
+import Yuta.Kernel.Spec.Terms
 import Yuta.Kernel.Parameters.Reduction
 import Yuta.Kernel.Parameters.Audit
 import Yuta.Kernel.UK3.MorphismUses
@@ -97,18 +98,12 @@ end
 
 /-! ## Budgets -/
 
-def Budget (frame : Ctx) (u : Uses) := ∀ i b, frame[i]? = some b → Fits b.mode (u i)
-
 theorem budget_iff {frame u} : InBudget frame u ↔ Budget frame u := by
   constructor
   · intro h i b e
     obtain ⟨l,rfl⟩ := List.getElem?_eq_some_iff.mp e
     exact h ⟨i,l⟩
   · exact fun h i => h i _ (List.getElem?_eq_getElem i.isLt)
-
-/-- Uses that may be made any number of times. -/
-def Reusable (frame : Ctx) (u : Uses) := ∀ i b, frame[i]? = some b → (u i).get 0 ≠ 0 →
-  b.mode.weight.get 0 = .many ∧ Fits b.mode (u i)
 
 theorem noPaid {x : D} (h : x.get 0 = 0) : x = 0 := by
   apply YutaUsage.Grade.ext

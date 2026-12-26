@@ -1,3 +1,4 @@
+import Yuta.Kernel.Spec.Data
 import Yuta.Kernel.M1.Foundation
 namespace M1.Total
 open UK2 UK3
@@ -29,16 +30,6 @@ theorem headerSafe (v : Foundation d) (no : d.globals = [])
   apply familyStep (f := ⟨f.indices,[]⟩) v no fresh false _ i (by simp)
   simp only [familyScoped,Bool.and_eq_true] at sc ⊢
   exact ⟨sc.1,rfl⟩
-
--- An unfinished family cannot be named inside a stored type, index or method.
-def avoids (k : String) : Expr → Bool
-  | .univ _ | .var _ | .global _ => true
-  | .pi _ _ a t | .lam _ _ a t | .sigma _ _ a t | .app a t => avoids k a && avoids k t
-  | .pack a x y | .split a x y => avoids k a && avoids k x && avoids k y
-  | .fam l xs | .intro l _ xs => k != l && (xs.map (avoids k)).all id
-  | .elim l _ m bs x => k != l && avoids k m && (bs.map (avoids k)).all id && avoids k x
-
-def earlier (k : String) (xs : List Expr) := (xs.map (avoids k)).all id
 
 private theorem back {l a} (h : family (header d k f) l = .ok a) (ne : (k != l) = true) :
     family d l = .ok a := by

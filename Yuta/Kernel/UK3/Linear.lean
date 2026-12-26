@@ -1,3 +1,4 @@
+import Yuta.Kernel.Spec.Terms
 import Yuta.Kernel.UK3.Signature
 import Yuta.Kernel.UK3.Resources
 import Yuta.Kernel.Usage.Matrix
@@ -6,11 +7,6 @@ namespace UK3
 open UK2
 open YutaUsage (Mode Q D rank Fits)
 
-def zero : Uses := fun _ => 0
-def plus (u v : Uses) : Uses := fun i => u i + v i
-def times (a : D) (u : Uses) : Uses := fun i => a * u i
-def delta (i : Nat) : Uses := fun j => if i == j then 1 else 0
-def tail (u : Uses) : Uses := fun i => u (i+1)
 def push (x : D) (u : Uses) : Uses := fun i => Nat.casesOn i x u
 
 -- Exact grades must agree on every branch. many allows any saturated count.
@@ -77,8 +73,6 @@ structure Linear (F : Uses → Uses) : Prop where
   scale : ∀ a u, F (times a u) = times a (F u)
   arms : ∀ {J : Type} {ms : J → List Mode} {b k}, Settles ms b k → Settles ms (fun j => F (b j)) (F k)
 
-/-- The arms of one elimination with what each uses. -/
-abbrev Bills := List (List Mode × Uses)
 def through (F : Uses → Uses) (ps : Bills) : Bills := ps.map fun p => (p.1,F p.2)
 
 /-- `k` is a total for the arms: `Pays` for each, and no charge without a use. -/

@@ -1,10 +1,8 @@
+import Yuta.Kernel.Spec.Terms
 import Yuta.Kernel.UK3.Linear
 namespace UK3
 open UK2
 open YutaUsage (Mode Fits Calls)
-
-def Capture (frame : Ctx) (u : Uses) :=
-  ∀ i b, frame[i]? = some b → b.mode.weight.get 0 = .many ∨ (u i).get 0 = 0
 
 -- The same telescope modes account for applications, pairs and constructors.
 -- Branches may use a non-minimal many bound after substitution.
