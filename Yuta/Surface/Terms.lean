@@ -1716,7 +1716,7 @@ partial def arm (t : Task) (inst : Inst) (k : String) (j : Nat) (s : Scope) (goa
     let move := if info && !t.grouped then replace x whole 0 else id
     let s := if t.grouped && info then {s with vars := (t.names[t.at_]?.getD "",whole)::s.vars} else s.mapTerms move
     let rows := (← t.arms.mapM fun r => do
-      let opened ← openRows inst [r] 0 name n (move ∘ lift (if t.grouped then 0 else depth))
+      let opened ← openRows inst [← spell inst 0 r] 0 name n (move ∘ lift (if t.grouped then 0 else depth))
       -- A name for the whole value means the constructor that it is here.
       return opened.map fun q => match r.col 0 with
         | some (.var _ x) => {q with vars := (x,whole)::q.vars}

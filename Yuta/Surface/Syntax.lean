@@ -150,8 +150,9 @@ def isNumeral (x : String) : Bool := x.front.isDigit
 def lastName (x : String) : String := if x.toList.contains '.' then ((x.splitOn ".").getLast?).getD x else x
 
 /-- What `x` is called inside the module `m`. Every declaration has two names,
-`next` and `Talk.next`, and this is the only place that knows it: the second one
-is the first one in `Talk` and nothing in any other module. -/
+`next` and `Talk.next`: the second one is the first one in `Talk` and nothing in
+any other module. Where one of them is enough, the second is gone before this is
+asked (`Yuta/Surface/Qualified.lean`). -/
 def bare (m x : String) : String := if x.contains '.' && x.startsWith (m ++ ".") then (x.drop (m.length+1)).toString else x
 
 /-- The name of a type or of a constructor. A constructor may be a number. -/

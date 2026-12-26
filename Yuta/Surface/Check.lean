@@ -12,7 +12,6 @@ def settled (all : List Module) (m : Module) (p : Pos) (who : String) (names : L
   let sight := visible all m
   for x in names.eraseDups do
     if let [k,y] := x.splitOn "." then
-      if k == m.name then fail p s!"{who} uses {x}; write {y}, which always means the one in {k} here"
       let some n := all.find? (·.name == k) | fail p s!"{who} uses {x}, but there is no {k}"
       unless sight.contains k do fail p s!"{who} uses {x}, but {m.name} does not use {k}"
       unless n.items.any fun i => !(i matches .use ..) && (i.name == y || match i with | .data d => (d.ctors.getD []).any (·.name == y) | _ => false) do

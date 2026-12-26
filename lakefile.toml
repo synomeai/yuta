@@ -23,6 +23,11 @@ globs = ["Tests.+"]
 name = "source-meaning"
 root = "Tests.SourceMain"
 
+# The same programs with and without the modules in front of names.
+[[lean_exe]]
+name = "qualified"
+root = "Tests.Qualified"
+
 [[lean_exe]]
 name = "one-link"
 root = "Tests.OneLink"

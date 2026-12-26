@@ -1,4 +1,5 @@
 import Yuta.Surface.World
+import Yuta.Surface.Qualified
 
 /-! Short forms, written out. `Word.B(x)` is `B(x)` at a type of `Word`. `S` alone stands for `fn(x) { S(x) }`, `Cons(a)`
 for `fn(r) { Cons(a, r) }`, and `250` for the constructors of a number. Which one
@@ -90,7 +91,8 @@ partial def Pat.written (short : Pos → Option Short) : Pat → Pat
   | .ctor p c xs => match short p with
     | some (.number t) => if xs.isEmpty then (patternOf t).getD (.ctor p c []) else .ctor p c xs
     | some (.function _) => .ctor p (lastName c) (xs.map (Pat.written short))
-    | none => .ctor p c (xs.map (Pat.written short))
+    -- The type of the value says whose it is, also where nothing was recorded.
+    | none => .ctor p (lastName c) (xs.map (Pat.written short))
   | .tuple p a b => .tuple p (a.written short) (b.written short)
   | q => q
 end
@@ -128,7 +130,7 @@ def Item.numerals : Item → List (Pos × Nat)
 /-- The modules without short forms, as the world `w` understood them. The types
 of the numbers are declared in `known`. -/
 def World.written (w : World) (all : List Module) (known := all) : Err (List Module) := do
-  if w.shorts.isEmpty then return all
+  let all := oneName all
   for m in all do for i in m.items do for (p,n) in i.numerals do
     if let some (.number t) := w.shorts.get? p then
       unless counts known n t do fail p s!"{n} was understood as another number"

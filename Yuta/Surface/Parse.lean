@@ -130,7 +130,9 @@ private def distinctBinders (sites : List (Pos × String)) : P Unit := do
 
 private def checkParams (ps : List Param) : P Unit := do
   -- A name without a type was read as a type.
-  for a in ps do notBuiltin a.pos a.name
+  for a in ps do
+    notBuiltin a.pos a.name
+    if a.name.contains '.' then fail a.pos s!"{a.name} is a name of another module; write a name without a dot here"
   distinctBinders (ps.map fun a => (a.pos,a.name))
 
 private partial def pattern : P Pat := do

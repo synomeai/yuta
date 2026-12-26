@@ -735,6 +735,10 @@ ACCEPTED += [(name, TWO % program, run, says) for name, program, run, says in [
     ("a constructor of a module as a function", "fn ap(g: A.C -> A.C): A.C { g(End) } fn f: A.C { ap(A.More(2)) }", ["f"], "More(2, End)"),
     ("type arguments", "fn g(l: A.L[N]): A.L[N] { A.id[A.L[N]](A.Cons(1, l)) }", ["g", "Nil"], "Cons(1, Nil)"),
     ("a module is not hidden by a parameter", "fn f(next: N): N { A.next(next) }", ["f", "1"], "2"),
+    ("the own module", "fn f(n: N): N { match n { 0 => 0; S(k) => M.f(k); } }", ["f", "3"], "0"),
+    ("a recursion on a pattern with its module", "fn len2(c: A.C): N { match c { A.End => 0; A.More(x, r) => A.S(M.len2(r)); _ => 0; } }", ["len2", "More(1, More(1, End))"], "2"),
+    ("a recursion where one name stands alone", "fn len3(c: A.C): N { match c { A.More(x, A.More(y, r)) => S(len3(r)); More(x, r) => 1; _ => 0; } }", ["len3", "More(1, More(1, End))"], "1"),
+    ("a parameter with the name of its function", "fn f(f: N): N { match f { 0 => 5; S(k) => M.f(k); } }", ["f", "3"], "5"),
     ("the own name and another", "fn next(n: N): N { 7 } fn f(n: N): N { A.next(next(n)) }", ["f", "1"], "8"),
 ]]
 REFUSED += [(name, TWO % program, reason) for name, program, reason in [
@@ -744,7 +748,7 @@ REFUSED += [(name, TWO % program, reason) for name, program, reason in [
     ("a constructor of another type", "fn f: A.C { B.End }", "B.End is not a constructor of"),
     ("no such module", "fn f(n: N): N { Z.next(n) }", "there is no Z"),
     ("no such name", "fn f(n: N): N { A.nope(n) }", "A does not declare nope"),
-    ("the own module", "fn f(n: N): N { match n { 0 => 0; S(k) => M.f(k); } }", "write f"),
+    ("bound by fn with a dot", "fn ap(g: N -> N): N { g(0) } fn f: N { ap(fn(A.next) { A.next }) }", "write a name without a dot here"),
     ("declared with a dot", "fn A.f(n: N): N { n }", "write a name without a dot here"),
     ("bound with a dot", "fn f(n: N): N { let A.x = n; n }", "A.x is not a constructor"),
     ("a module that is not used", "fn f(n: N): N { n } } Library K { use A; fn g(n: N): N { B.next(n) }", "K does not use B"),
