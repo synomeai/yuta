@@ -416,10 +416,11 @@ theorem Ground.right (d : Declared L) (full : L.holes = []) : Right (after τ θ
 
 theorem Ground.here (d : Declared L) (full : L.holes = []) {M : Marks} (mk : Marked M (after τ θ) v v.w.env.families) (none_ : v.vars = []) :
     Here L M Plain (after τ θ) v (startOf v.w) := by
-  refine ⟨⟨G.known,fun _ h => h,fun n h => (h.1 n rfl).elim,fun n h => (h.2 n rfl).elim,fun x m => ?_,fun _ h => (by cases h),fun x m e _ => (G.typed x m e).1,fun _ h => by rw [none_] at h; cases h⟩,
+  refine ⟨⟨G.known,fun _ h => h,fun n h => (h.1 n rfl).elim,fun n h => (h.2.1 n rfl).elim,fun x m => ?_,fun _ h => (by cases h),fun x m e _ => (G.typed x m e).1,fun _ h => (by rw [none_] at h; cases h),
+      ⟨fun n h => (h.2.2 n rfl).elim,fun x i n e => ((G.names x i).2.2 n e).elim,fun _ i => by cases i⟩⟩,
     ⟨G.right F d full,fun _ h => (by cases h),fun x m e _ => ?_,fun _ h => by rw [none_] at h; cases h⟩,mk⟩
   · have := G.names x m
-    exact ⟨fun n e => (this.1 n e).elim,fun n e => (this.2 n e).elim⟩
+    exact ⟨fun n e => (this.1 n e).elim,fun n e => (this.2.1 n e).elim⟩
   · rw [actAfter F.given.fills G.bare]; exact (G.typed x m e).2.given F.given d full
 end
 

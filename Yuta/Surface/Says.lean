@@ -1,4 +1,5 @@
 import Yuta.Surface.Equality
+import Yuta.Surface.Waiting
 
 /-! What a step of the second reading says of its answer. `Says` speaks of all
 values `θ` of the unknown constants that are good for the case: the answer has
@@ -15,43 +16,62 @@ def Waits (c : Case) (k : String) : Prop := (c.waiting.map (·.name)).contains k
 /-- The constants with a value that no waiting function made. -/
 def Still (L : String → Prop) (c : Case) (k : String) : Prop := L k ∧ ¬ Waits c k
 
-/-- What a step of the reading does to the case. -/
+/-- Successful readings may allocate arguments and waiting names. -/
 structure Later (c d : Case) : Prop where
-  kept : ∀ w ∈ c.waiting, w ∈ d.waiting
+  suffix : c.waiting <:+ d.waiting
+  old : ∀ g ∈ c.env.globals, g ∈ d.env.globals
   next : c.next ≤ d.next
   facts : d.facts = c.facts
   parts : d.parts = c.parts
   fams : d.env.families = c.env.families
-  globs : ∀ g ∈ d.env.globals, g ∈ c.env.globals ∨ ∃ n, c.next ≤ n ∧ n < d.next ∧ g.name = freshName n
-structure Grow (L : String → Prop) (c : Case) (L' : String → Prop) (d : Case) : Prop extends Later c d where
+  globs : ∀ g ∈ d.env.globals, g ∈ c.env.globals ∨
+    (∃ n, c.next ≤ n ∧ n < d.next ∧ g.name = freshName n) ∨
+     ∃ n, c.waiting.length ≤ n ∧ n < d.waiting.length ∧ g.name = waitName n
+  names : ∀ {L}, Reserved L c → Reserved L d
+
+structure Grow (L : String → Prop) (c : Case) (L' : String → Prop) (d : Case)  : Prop extends Later c d where
   sub : ∀ k, L k → L' k
-  new : ∀ k, L' k → L k ∨ Waits d k
+  added : ∀ k, L' k → L k ∨ ∃ n, c.waiting.length ≤ n ∧ k = waitName n ∧ Waits d k
 
 variable {s : Sig} {L L' M : String → Prop} {v : View} {c d e : Case}
+theorem Later.kept (h : Later c d) (w) (i : w ∈ c.waiting) : w ∈ d.waiting := h.suffix.subset i
 theorem Later.waits (h : Later c d) (k) (w : Waits c k) : Waits d k := by
   simp only [Waits,List.contains_iff_mem,List.mem_map] at *
   exact w.imp fun x p => ⟨h.kept x p.1,p.2⟩
-theorem Later.refl (c) : Later c c := ⟨fun _ h => h,Nat.le_refl _,rfl,rfl,rfl,fun _ => .inl⟩
-theorem Later.trans (h : Later c d) (k : Later d e) : Later c e :=
-  ⟨fun x l => k.kept x (h.kept x l),Nat.le_trans h.next k.next,k.facts.trans h.facts,k.parts.trans h.parts,k.fams.trans h.fams,
-    fun g i => (k.globs g i).elim (fun i => (h.globs g i).imp_right fun ⟨n,a,b,e⟩ => ⟨n,a,Nat.lt_of_lt_of_le b k.next,e⟩)
-      fun ⟨n,a,b,e⟩ => .inr ⟨n,Nat.le_trans h.next a,b,e⟩⟩
+theorem Later.refl (c) : Later c c :=
+  ⟨List.suffix_refl _,fun _ i => i,Nat.le_refl _,rfl,rfl,rfl,fun _ => .inl,fun m => m⟩
+theorem Later.trans (h : Later c d) (k : Later d e) : Later c e := by
+  refine ⟨h.suffix.trans k.suffix,fun x i => k.old _ (h.old x i),Nat.le_trans h.next k.next,
+    k.facts.trans h.facts,k.parts.trans h.parts,k.fams.trans h.fams,?_,fun m => k.names (h.names m)⟩
+  intro g i
+  rcases k.globs g i with old | ⟨n,l,u,r⟩ | ⟨n,l,u,r⟩
+  · rcases h.globs g old with old | ⟨n,l,u,r⟩ | ⟨n,l,u,r⟩
+    · exact .inl old
+    · exact .inr (.inl ⟨n,l,Nat.lt_of_lt_of_le u k.next,r⟩)
+    · exact .inr (.inr ⟨n,l,Nat.lt_of_lt_of_le u k.suffix.length_le,r⟩)
+  · exact .inr (.inl ⟨n,Nat.le_trans h.next l,u,r⟩)
+  · exact .inr (.inr ⟨n,Nat.le_trans h.suffix.length_le l,u,r⟩)
 theorem Grow.refl (L c) : Grow L c L c := ⟨.refl c,fun _ h => h,fun _ => .inl⟩
-theorem Grow.trans (h : Grow L c L' d) (k : Grow L' d M e) : Grow L c M e :=
-  ⟨h.toLater.trans k.toLater,fun x l => k.sub x (h.sub x l),fun x l => (k.new x l).elim (fun l => (h.new x l).imp_right (k.waits x)) .inr⟩
+theorem Grow.new (h : Grow L c L' d) (k) (l : L' k) : L k ∨ Waits d k :=
+  (h.added k l).imp_right fun ⟨_,_,_,w⟩ => w
+theorem Grow.trans (h : Grow L c L' d) (k : Grow L' d M e) : Grow L c M e := by
+  refine ⟨h.toLater.trans k.toLater,fun x l => k.sub x (h.sub x l),fun x l => ?_⟩
+  rcases k.added x l with i|⟨n,le,r,w⟩
+  · exact (h.added x i).imp_right fun ⟨n,a,b,z⟩ => ⟨n,a,b,k.waits x z⟩
+  · exact .inr ⟨n,Nat.le_trans h.suffix.length_le le,r,w⟩
 theorem Grow.still (h : Grow L c L' d) (k) (l : Still L' d k) : Still L c k :=
   ⟨(h.new k l.1).resolve_right l.2,fun w => l.2 (h.waits k w)⟩
-
-theorem Filled.sub {ws us} (h : Filled s us) (le : ∀ w ∈ ws, w ∈ us) : Filled s ws := fun w i => h w (le w i)
 
 variable (s : Sig)
 structure Says {α} (P : SigMap → Prop) (L : String → Prop) (v : View) (c : Case) (x : R α)
     (A : (String → Prop) → α → Prop) (B : SigMap → α → Prop) : Prop where
   ok : ∀ r d, x v c = .ok (r,d) → ∃ L', Grow L c L' d ∧ Made L' v d ∧ A L' r ∧
-    ∀ θ, Good L θ s v c → P θ → Filled s d.waiting → ∃ θ', Ext L θ θ' ∧ Good L' θ' s v d ∧ B θ' r
-  opened : ∀ t a ws, x v c = .error (.open_ t a ws) → (∀ w ∈ c.waiting, w ∈ ws) ∧ In (Still L c) 0 t ∧ In (Still L c) 0 a ∧
-    ∀ θ, Good L θ s v c → P θ → Filled s ws → El s.fams (θ.act t) (θ.act a)
-  never : ∀ ws, x v c = .error (.never ws) → (∀ w ∈ c.waiting, w ∈ ws) ∧ ∀ θ, Good L θ s v c → P θ → Filled s ws → False
+    ∀ θ, Good L θ s v c → P θ → ∃ θ', Ext L θ θ' ∧ Good L' θ' s v d ∧ B θ' r
+  opened : ∀ t a ws, x v c = .error (.open_ t a ws) →
+    ∃ L' d, Grow L c L' d ∧ d.waiting = ws ∧ Made L' v d ∧ In L' 0 t ∧ In L' 0 a ∧
+      ∀ θ, Good L θ s v c → P θ →
+        ∃ η, Ext L θ η ∧ Good L' η s v d ∧ El s.fams (η.act t) (η.act a)
+  never : ∀ ws, x v c = .error (.never ws) → ∀ θ, Good L θ s v c → P θ → False
 
 variable {s} {α β : Type} {P Q : SigMap → Prop} {x : R α} {A A' : (String → Prop) → α → Prop} {B B' : SigMap → α → Prop}
 
@@ -59,11 +79,13 @@ theorem Says.weaken (h : Says s Q L v c x A B) (p : ∀ θ, Good L θ s v c → 
     (b : ∀ L' d θ θ' r, Good L θ s v c → P θ → Ext L θ θ' → Good L' θ' s v d → A L' r → B θ' r → B' θ' r) : Says s P L v c x A' B' where
   ok r d q := by
     obtain ⟨L',g,m,z,w⟩ := h.ok r d q
-    refine ⟨L',g,m,a _ _ _ g z,fun θ y k f => ?_⟩
-    obtain ⟨θ',e,g',b'⟩ := w θ y (p θ y k) f
+    refine ⟨L',g,m,a _ _ _ g z,fun θ y k => ?_⟩
+    obtain ⟨θ',e,g',b'⟩ := w θ y (p θ y k)
     exact ⟨θ',e,g',b _ _ _ _ _ y k e g' z b'⟩
-  opened t a ws q := by obtain ⟨i,x,y,z⟩ := h.opened t a ws q; exact ⟨i,x,y,fun θ g k => z θ g (p θ g k)⟩
-  never ws q := (h.never ws q).imp_right fun z θ g k => z θ g (p θ g k)
+  opened t a ws q := by
+    obtain ⟨L',d,g,tab,m,x,y,z⟩ := h.opened t a ws q
+    exact ⟨L',d,g,tab,m,x,y,fun θ g k => z θ g (p θ g k)⟩
+  never ws q θ g k := h.never ws q θ g (p θ g k)
 
 /-- After a step that gave `r`. -/
 def After (s : Sig) (P : SigMap → Prop) (L : String → Prop) (v : View) (c : Case) (B : SigMap → Prop) (θ' : SigMap) : Prop :=
@@ -75,32 +97,29 @@ theorem Says.bind {f : α → R β} {A' : (String → Prop) → β → Prop} {B'
     obtain ⟨r₁,d,q₁,q⟩ := runBind.mp q
     obtain ⟨L₁,g₁,m₁,a₁,w₁⟩ := h.ok _ _ q₁
     obtain ⟨L₂,g₂,m₂,a₂,w₂⟩ := (k _ _ _ g₁ m₁ a₁).ok _ _ q
-    refine ⟨L₂,g₁.trans g₂,m₂,a₂,fun θ g p f => ?_⟩
-    obtain ⟨θ₁,e₁,g',b⟩ := w₁ θ g p (f.sub g₂.kept)
-    obtain ⟨θ₂,e₂,g'',b'⟩ := w₂ θ₁ g' ⟨b,θ,p,g,e₁⟩ f
+    refine ⟨L₂,g₁.trans g₂,m₂,a₂,fun θ g p => ?_⟩
+    obtain ⟨θ₁,e₁,g',b⟩ := w₁ θ g p
+    obtain ⟨θ₂,e₂,g'',b'⟩ := w₂ θ₁ g' ⟨b,θ,p,g,e₁⟩
     exact ⟨θ₂,e₁.trans e₂ g₁.sub,g'',b'⟩
   opened t a ws q := by
     rcases runError q with q | ⟨r₁,d,q₁,q⟩
     · exact h.opened t a ws q
     obtain ⟨L₁,g₁,m₁,a₁,w₁⟩ := h.ok _ _ q₁
-    obtain ⟨i,kt,ka,w₂⟩ := (k _ _ _ g₁ m₁ a₁).opened _ _ _ q
-    have kt := kt.mono g₁.still
-    have ka := ka.mono g₁.still
-    refine ⟨fun w l => i w (g₁.kept w l),kt,ka,fun θ g p f => ?_⟩
-    obtain ⟨θ₁,e₁,g',b⟩ := w₁ θ g p (f.sub i)
-    have := w₂ θ₁ g' ⟨b,θ,p,g,e₁⟩ f
-    rwa [e₁.act (kt.mono fun _ h => h.1),e₁.act (ka.mono fun _ h => h.1)] at this
+    obtain ⟨L₂,e,g₂,tab,m₂,kt,ka,w₂⟩ := (k _ _ _ g₁ m₁ a₁).opened _ _ _ q
+    refine ⟨L₂,e,g₁.trans g₂,tab,m₂,kt,ka,fun θ g p => ?_⟩
+    obtain ⟨θ₁,e₁,g',b⟩ := w₁ θ g p
+    obtain ⟨θ₂,e₂,g'',j⟩ := w₂ θ₁ g' ⟨b,θ,p,g,e₁⟩
+    exact ⟨θ₂,e₁.trans e₂ g₁.sub,g'',j⟩
   never ws q := by
     rcases runError q with q | ⟨r₁,d,q₁,q⟩
     · exact h.never ws q
     obtain ⟨L₁,g₁,m₁,a₁,w₁⟩ := h.ok _ _ q₁
-    obtain ⟨i,w₂⟩ := (k _ _ _ g₁ m₁ a₁).never _ q
-    refine ⟨fun w l => i w (g₁.kept w l),fun θ g p f => ?_⟩
-    obtain ⟨θ₁,e₁,g',b⟩ := w₁ θ g p (f.sub i)
-    exact w₂ θ₁ g' ⟨b,θ,p,g,e₁⟩ f
+    intro θ g p
+    obtain ⟨θ₁,e₁,g',b⟩ := w₁ θ g p
+    exact (k _ _ _ g₁ m₁ a₁).never ws q θ₁ g' ⟨b,θ,p,g,e₁⟩
 
 theorem Says.pure {r : α} (m : Made L v c) (a : A L r) (b : ∀ θ, Good L θ s v c → P θ → B θ r) : Says s P L v c (pure r) A B where
-  ok _ _ q := by cases q; exact ⟨L,.refl _ _,m,a,fun θ g p _ => ⟨θ,.refl _ _,g,b θ g p⟩⟩
+  ok _ _ q := by cases q; exact ⟨L,.refl _ _,m,a,fun θ g p => ⟨θ,.refl _ _,g,b θ g p⟩⟩
   opened _ _ _ q := by cases q
   never _ q := by cases q
 
@@ -115,13 +134,13 @@ theorem Says.absurd (h : ∀ θ, Good L θ s v c → P θ → False) : Says s P 
   opened _ _ _ q := by rcases runUnreachable (α := α) (v := v) (c := c) with e | ⟨_,e⟩ <;> rw [e] at q <;> cases q
   never _ q := by
     rcases runUnreachable (α := α) (v := v) (c := c) with e | ⟨_,e⟩ <;> rw [e] at q <;> cases q
-    exact ⟨fun _ h => h,fun θ g p _ => h θ g p⟩
+    exact h
 
 /-- A step that only looks. -/
 def Quiet (x : R α) (A : View → Case → α → Prop) : Prop := ∀ v c, (∀ r d, x v c = .ok (r,d) → d = c ∧ A v c r) ∧ ∀ e, x v c = .error e → ∃ m, e = .wrong m
 theorem Quiet.says {A₀ : View → Case → α → Prop} (h : Quiet x A₀) (m : Made L v c) (a : ∀ r, A₀ v c r → A L r)
     (b : ∀ r θ, Good L θ s v c → P θ → A₀ v c r → B θ r) : Says s P L v c x A B where
-  ok r d q := by obtain ⟨rfl,z⟩ := (h v c).1 r d q; exact ⟨L,.refl _ _,m,a r z,fun θ g p _ => ⟨θ,.refl _ _,g,b r θ g p z⟩⟩
+  ok r d q := by obtain ⟨rfl,z⟩ := (h v c).1 r d q; exact ⟨L,.refl _ _,m,a r z,fun θ g p => ⟨θ,.refl _ _,g,b r θ g p z⟩⟩
   opened _ _ _ q := by obtain ⟨_,e⟩ := (h v c).2 _ q; cases e
   never _ q := by obtain ⟨_,e⟩ := (h v c).2 _ q; cases e
 
@@ -181,11 +200,11 @@ theorem Quiet.settle (t : Expr) : Quiet (settle t) fun v c u => settleIn v.w.def
 theorem Says.settle {t : Expr} {f : Expr → R β} {A : (String → Prop) → β → Prop} {B : SigMap → β → Prop} (m : Made L v c) (k : In L 0 t)
     (h : ∀ u, In L 0 u → (∀ θ, Good L θ s v c → Agree θ t u) → Says s P L v c (f u) A B) : Says s P L v c (Reread.settle t >>= f) A B :=
   (Quiet.settle t).then_ fun u q => h u (settleIn' (fun k t e => (m.known.defs k t e).2.mono m.plain) m.facts q k)
-    fun θ g => settleSame g.right.names.closed g.right.defs g.facts q
+    fun _ g => settleSame g.right.names.closed g.right.defs g.facts q
 
 theorem Made.view {v' : View} (m : Made L v c) (w : v'.w = v.w) (b : v'.bodies = v.bodies) (h : ∀ x ∈ v'.vars, In L 0 x.2.1 ∧ In L 0 x.2.2) : Made L v' c := by
-  obtain ⟨⟨a,b',c,d,e,f,g,h',i⟩,k,l,m,n,o,p,_⟩ := m
-  refine ⟨⟨b ▸ a,w ▸ b',c,?_,w ▸ e,f,w ▸ g,w ▸ h',w ▸ i⟩,k,l,m,n,o,p,h⟩
+  obtain ⟨⟨a,b',c,d,e,f,g,h',i⟩,k,l,m,n,o,p,_,res⟩ := m
+  refine ⟨⟨b ▸ a,w ▸ b',c,?_,w ▸ e,f,w ▸ g,w ▸ h',w ▸ i⟩,k,l,m,n,o,p,h,res⟩
   unfold Sorted at *; rw [w]; exact d
 theorem Good.view {v' : View} {θ : SigMap} (g : Good L θ s v c) (w : v'.w = v.w) (b : v'.bodies = v.bodies) (h : ∀ x ∈ v'.vars, El s.fams (θ.act x.2.1) (θ.act x.2.2)) : Good L θ s v' c := by
   obtain ⟨⟨a,b',c,d,e⟩,f,h',_⟩ := g
@@ -200,13 +219,15 @@ theorem Says.within {vars : List (String × Expr × Expr)} (m : Made L v c) (kv 
   have h := h (m.view rfl rfl fun x i => (List.mem_append.mp i).elim (kv x) (m.vars x))
   have good : ∀ θ, Good L θ s v c → P θ → Good L θ s {v with vars := vars ++ v.vars} c := fun θ g p =>
     g.view rfl rfl fun x i => (List.mem_append.mp i).elim (jv θ g p x) (g.vars x)
-  refine ⟨fun r d q => ?_,fun t a ws q => ?_,fun ws q => (h.never ws q).imp_right fun z θ g p => z θ (good θ g p) ⟨p,g⟩⟩
+  refine ⟨fun r d q => ?_,fun t a ws q => ?_,fun ws q => fun θ g p => h.never ws q θ (good θ g p) ⟨p,g⟩⟩
   · obtain ⟨L',g,m',a,w⟩ := h.ok r d q
-    refine ⟨L',g,m'.view (v' := v) rfl rfl fun x i => ⟨(m.vars x i).1.mono g.sub,(m.vars x i).2.mono g.sub⟩,a,fun θ y p f => ?_⟩
-    obtain ⟨θ',e,g',b⟩ := w θ (good θ y p) ⟨p,y⟩ f
+    refine ⟨L',g,m'.view (v' := v) rfl rfl fun x i => ⟨(m.vars x i).1.mono g.sub,(m.vars x i).2.mono g.sub⟩,a,fun θ y p => ?_⟩
+    obtain ⟨θ',e,g',b⟩ := w θ (good θ y p) ⟨p,y⟩
     exact ⟨θ',e,g'.view (v' := v) rfl rfl fun x i => by rw [e.act (m.vars x i).1,e.act (m.vars x i).2]; exact y.vars x i,b⟩
-  · obtain ⟨i,a,b,w⟩ := h.opened t a ws q
-    exact ⟨i,a,b,fun θ g p => w θ (good θ g p) ⟨p,g⟩⟩
+  · obtain ⟨L',d,g,tab,m',a,b,w⟩ := h.opened t a ws q
+    refine ⟨L',d,g,tab,m'.view (v' := v) rfl rfl (fun x i => ⟨(m.vars x i).1.mono g.sub,(m.vars x i).2.mono g.sub⟩),a,b,fun θ y p => ?_⟩
+    obtain ⟨η,e,g',j⟩ := w θ (good θ y p) ⟨p,y⟩
+    exact ⟨η,e,g'.view (v' := v) rfl rfl fun x i => by rw [e.act (m.vars x i).1,e.act (m.vars x i).2]; exact y.vars x i,j⟩
 
 theorem runWaits {t : Expr} {b : Bool} (h : waits t v c = .ok (b,d)) : d = c ∧ b = UK3.mentions (fun k => (c.waiting.map (·.name)).contains k) t := by
   unfold waits at h; cases h; exact ⟨rfl,rfl⟩
@@ -216,37 +237,42 @@ theorem inStill {t : Expr} {n} (k : In L n t) (h : UK3.mentions (fun k => (c.wai
 theorem Quiet.waits (t : Expr) : Quiet (waits t) fun _ c b => b = UK3.mentions (fun k => (c.waiting.map (·.name)).contains k) t :=
   fun _ _ => ⟨fun _ _ q => runWaits q,fun _ q => by cases q⟩
 
-theorem Says.opens {t a : Expr} (kt : In (Still L c) 0 t) (ka : In (Still L c) 0 a) (j : ∀ θ, Good L θ s v c → P θ → El s.fams (θ.act t) (θ.act a)) :
+theorem Says.opens {t a : Expr} (m : Made L v c) (kt : In L 0 t) (ka : In L 0 a)
+    (j : ∀ θ, Good L θ s v c → P θ → El s.fams (θ.act t) (θ.act a)) :
     Says s P L v c (get >>= fun c => throw (.open_ t a c.waiting) : R α) A B where
   ok _ _ q := by cases q
-  opened _ _ _ q := by cases q; exact ⟨fun _ h => h,kt,ka,fun θ g p _ => j θ g p⟩
+  opened _ _ _ q := by
+    cases q
+    exact ⟨L,c,.refl _ _,rfl,m,kt,ka,fun θ g p => ⟨θ,.refl _ _,g,j θ g p⟩⟩
   never _ q := by cases q
-theorem Says.openUp {t a : Expr} (kt : In L 0 t) (ka : In L 0 a) (j : ∀ θ, Good L θ s v c → P θ → El s.fams (θ.act t) (θ.act a)) :
+theorem Says.openUp {t a : Expr} (m : Made L v c) (kt : In L 0 t) (ka : In L 0 a)
+    (j : ∀ θ, Good L θ s v c → P θ → El s.fams (θ.act t) (θ.act a)) :
     Says s P L v c (openUp t a : R α) A B := by
   unfold Reread.openUp
-  refine (Quiet.waits t).then_ fun b e => (Quiet.waits a).then_ fun b' e' => ?_
-  cases b with
-  | true => exact .stop
-  | false => cases b' with
-    | true => exact .stop
-    | false => exact .opens (inStill kt e.symm) (inStill ka e'.symm) j
+  refine (Quiet.waits a).then_ fun b _ => ?_
+  cases b
+  · exact .opens m kt ka j
+  · exact .stop
 
 /-! ### Binders -/
 
 /-- What was good for the constants of `L` stays so. -/
 theorem Made.back (m : Made L v c) (h : Later c d) : Made L v d := by
-  refine ⟨h.fams ▸ m.known,m.plain,fun n l => Nat.lt_of_lt_of_le (m.fresh n l) h.next,h.parts ▸ m.parts,fun g i => ?_,h.facts ▸ m.facts,fun g i x l => ?_,m.vars⟩
-  · rcases h.globs g i with i | ⟨n,_,lt,e⟩
+  refine ⟨h.fams ▸ m.known,m.plain,fun n l => Nat.lt_of_lt_of_le (m.fresh n l) h.next,h.parts ▸ m.parts,fun g i => ?_,h.facts ▸ m.facts,fun g i x l => ?_,m.vars,h.names m.reserved⟩
+  · rcases h.globs g i with i | ⟨n,_,lt,e⟩ | ⟨n,_,_,e⟩
     · exact ⟨fun n e => Nat.lt_of_lt_of_le ((m.below g i).1 n e) h.next,h.parts ▸ (m.below g i).2⟩
     · exact ⟨fun k e' => by cases freshInj (e.symm.trans e'); exact lt,fun k e' => (freshPart (e.symm.trans e')).elim⟩
-  · rcases h.globs g i with i | ⟨n,le,_,e⟩
+    · exact ⟨fun _ eq => (waitFresh (e.symm.trans eq)).elim,fun _ eq => (waitPart (e.symm.trans eq)).elim⟩
+  · rcases h.globs g i with i | ⟨n,le,_,e⟩ | ⟨n,le,_,e⟩
     · exact m.typed g i x l
     · exact (Nat.not_lt_of_le le (m.fresh n (e ▸ l))).elim
+    · exact (Nat.not_lt_of_le le (m.reserved.live n (e ▸ l))).elim
 theorem Good.back {θ : SigMap} (m : Made L v c) (g : Good L θ s v c) (h : Later c d) : Good L θ s v d := by
   refine ⟨h.fams ▸ g.right,h.facts ▸ g.facts,fun x i y l => ?_,g.vars⟩
-  rcases h.globs x i with i | ⟨n,le,_,e⟩
+  rcases h.globs x i with i | ⟨n,le,_,e⟩ | ⟨n,le,_,e⟩
   · exact g.typed x i y l
   · exact (Nat.not_lt_of_le le (m.fresh n (e ▸ l))).elim
+  · exact (Nat.not_lt_of_le le (m.reserved.live n (e ▸ l))).elim
 
 /-- With a value for the next constant. -/
 abbrev More (L : String → Prop) (c : Case) (k : String) : Prop := L k ∨ k = freshName c.next
@@ -256,10 +282,18 @@ def Case.more (c : Case) (a : Expr) : Case :=
 theorem runFresh (a : Expr) : fresh a v c = .ok (.global (freshName c.next),c.more a) := rfl
 
 theorem laterMore (c : Case) (a : Expr) : Later c (c.more a) :=
-  ⟨fun _ h => h,Nat.le_succ _,rfl,rfl,rfl,fun g i => by
-    cases i with
-    | head => exact .inr ⟨_,Nat.le_refl _,Nat.lt_succ_self _,rfl⟩
-    | tail _ i => exact .inl i⟩
+  by
+    refine ⟨List.suffix_refl _,fun _ => .tail _,Nat.le_succ _,rfl,rfl,rfl,?_,?_⟩
+    · intro g i
+      cases i with
+      | head => exact .inr (.inl ⟨_,Nat.le_refl _,Nat.lt_succ_self _,rfl⟩)
+      | tail _ i => exact .inl i
+    · intro L h
+      refine ⟨h.live,?_,fun f i => ⟨(h.table _ i).1,.tail _ (h.table _ i).2⟩⟩
+      intro g i n e
+      cases i with
+      | head => exact (waitFresh e.symm).elim
+      | tail _ i => exact h.entries _ i n e
 theorem notFresh (m : Made L v c) : ¬ L (freshName c.next) := fun h => Nat.lt_irrefl _ (m.fresh _ h)
 theorem extSet (m : Made L v c) (θ : SigMap) (u : Expr) : Ext L θ (SigMap.set θ (freshName c.next) u) :=
   ⟨rfl,fun _ o => setThere fun e => notFresh m (e ▸ o)⟩
@@ -268,7 +302,8 @@ theorem Made.more {a : Expr} (m : Made L v c) (k : In L 0 a) : Made (More L c) v
   have sub : ∀ k, L k → More L c k := fun _ => .inl
   have b := m.back (laterMore c a)
   refine ⟨b.known,fun k p => .inl (m.plain k p),fun n h => ?_,fun n h => ?_,b.below,fun f i => ⟨(m.facts f i).1.mono sub,(m.facts f i).2.mono sub⟩,fun g i x l => ?_,
-    fun x i => ⟨(m.vars x i).1.mono sub,(m.vars x i).2.mono sub⟩⟩
+    fun x i => ⟨(m.vars x i).1.mono sub,(m.vars x i).2.mono sub⟩,
+    ⟨fun n p => p.elim (m.reserved.live n) (fun e => (waitFresh e).elim),b.reserved.entries,b.reserved.table⟩⟩
   · rcases h with h | h
     · exact Nat.lt_succ_of_lt (m.fresh n h)
     · cases freshInj h; exact Nat.lt_succ_self _
@@ -297,45 +332,6 @@ def Bound (s : Sig) (P : SigMap → Prop) (L : String → Prop) (v : View) (c : 
 /-- What a body says for every value of its argument. -/
 def Body (s : Sig) (L : String → Prop) (c : Case) (a : Expr) (B : SigMap → Prop) (θ : SigMap) : Prop :=
   ∀ u, Shut u → El s.fams u (θ.act a) → ∃ θ', Ext (More L c) (SigMap.set θ (freshName c.next) u) θ' ∧ θ'.Closed ∧ B θ'
-
-/-- Reading below a binder. What the body opens does not depend on the argument. -/
-theorem Says.under {a : Expr} {body : Expr → R α} {f : Expr → α → R β} {A' : (String → Prop) → β → Prop} {B' : SigMap → β → Prop}
-    (m : Made L v c) (ka : In L 0 a)
-    (h : Made (More L c) v (c.more a) → Says s (Bound s P L v c a) (More L c) v (c.more a) (body (.global (freshName c.next))) A B)
-    (ho : ∀ t b ws, body (.global (freshName c.next)) v (c.more a) = .error (.open_ t b ws) →
-      (∀ w ∈ c.waiting, w ∈ ws) ∧ In (Still L c) 0 t ∧ In (Still L c) 0 b ∧ ∀ θ, Good L θ s v c → P θ → El s.fams (θ.act t) (θ.act b))
-    (hn : ∀ ws, body (.global (freshName c.next)) v (c.more a) ≠ .error (.never ws))
-    (hf : ∀ r L' d, Later c d → Made L v d → (∀ k, L' k → More L c k ∨ Waits d k) → A L' r →
-      Says s (fun θ => P θ ∧ Good L θ s v c ∧ Body s L c a (B · r) θ) L v d (f (.global (freshName c.next)) r) A' B') :
-    Says s P L v c (fresh a >>= fun k => body k >>= f k) A' B' := by
-  have h := h (m.more ka)
-  refine ⟨fun r e q => ?_,fun t b ws q => ?_,fun ws q => ?_⟩
-  all_goals
-    have q : (body (.global (freshName c.next)) >>= f (.global (freshName c.next))) v (c.more a) = _ := q
-  · obtain ⟨r₁,d,q₁,q⟩ := runBind.mp q
-    obtain ⟨L₁,g₁,m₁,a₁,w₁⟩ := h.ok _ _ q₁
-    have lt := (laterMore c a).trans g₁.toLater
-    obtain ⟨L₂,g₂,m₂,a₂,w₂⟩ := (hf _ _ _ lt (m.back lt) g₁.new a₁).ok _ _ q
-    refine ⟨L₂,(⟨lt,fun _ h => h,fun _ => .inl⟩ : Grow L c L d).trans g₂,m₂,a₂,fun θ g p f => w₂ θ (g.back m lt) ⟨p,g,fun u sh j => ?_⟩ f⟩
-    obtain ⟨θ',x,g',b⟩ := w₁ _ (g.more m ka j sh) ⟨θ,u,p,g,sh,j,rfl⟩ (f.sub g₂.kept)
-    exact ⟨θ',x,g'.right.names.closed,b⟩
-  · rcases runError q with q | ⟨r₁,d,q₁,q⟩
-    · obtain ⟨i,x,y,z⟩ := ho t b ws q; exact ⟨i,x,y,fun θ g p _ => z θ g p⟩
-    obtain ⟨L₁,g₁,m₁,a₁,w₁⟩ := h.ok _ _ q₁
-    have lt := (laterMore c a).trans g₁.toLater
-    obtain ⟨i,kt,kb,w₂⟩ := (hf _ _ _ lt (m.back lt) g₁.new a₁).opened _ _ _ q
-    have still : ∀ k, Still L d k → Still L c k := fun k l => ⟨l.1,fun w => l.2 (lt.waits k w)⟩
-    refine ⟨fun w l => i w (lt.kept w l),kt.mono still,kb.mono still,fun θ g p f => w₂ θ (g.back m lt) ⟨p,g,fun u sh j => ?_⟩ f⟩
-    obtain ⟨θ',x,g',b⟩ := w₁ _ (g.more m ka j sh) ⟨θ,u,p,g,sh,j,rfl⟩ (f.sub i)
-    exact ⟨θ',x,g'.right.names.closed,b⟩
-  · rcases runError q with q | ⟨r₁,d,q₁,q⟩
-    · exact (hn _ q).elim
-    obtain ⟨L₁,g₁,m₁,a₁,w₁⟩ := h.ok _ _ q₁
-    have lt := (laterMore c a).trans g₁.toLater
-    obtain ⟨i,w₂⟩ := (hf _ _ _ lt (m.back lt) g₁.new a₁).never _ q
-    refine ⟨fun w l => i w (lt.kept w l),fun θ g p f => w₂ θ (g.back m lt) ⟨p,g,fun u sh j => ?_⟩ f⟩
-    obtain ⟨θ',x,g',b⟩ := w₁ _ (g.more m ka j sh) ⟨θ,u,p,g,sh,j,rfl⟩ (f.sub i)
-    exact ⟨θ',x,g'.right.names.closed,b⟩
 
 /-- `t` as the body of the binder of a constant. -/
 theorem Quiet.bindIn (n : Nat) (t : Expr) : Quiet (bindIn (.global (freshName n)) t) fun _ c t' =>
@@ -378,8 +374,8 @@ theorem Says.attempt (m : Made L v c) (h : Says s P L v c x A B) : Says s P L v 
     · rename_i a d' q'
       cases q
       obtain ⟨L',g,m',z,w⟩ := h.ok a d q'
-      exact ⟨L',g,m',fun _ e => (by cases e; exact z),fun θ g p f => (w θ g p f).imp fun _ ⟨e,g',b⟩ => ⟨e,g',fun _ e => (by cases e; exact b)⟩⟩
-    · cases q; exact ⟨L,.refl _ _,m,fun _ e => (by cases e),fun θ g _ _ => ⟨θ,.refl _ _,g,fun _ e => by cases e⟩⟩
+      exact ⟨L',g,m',fun _ e => (by cases e; exact z),fun θ g p => (w θ g p).imp fun _ ⟨e,g',b⟩ => ⟨e,g',fun _ e => (by cases e; exact b)⟩⟩
+    · cases q; exact ⟨L,.refl _ _,m,fun _ e => (by cases e),fun θ g _ => ⟨θ,.refl _ _,g,fun _ e => by cases e⟩⟩
     · cases q
   · split at q
     · cases q
@@ -414,204 +410,347 @@ theorem Quiet.opens (k : String) (t b : Expr) : Quiet (opens (.global k) t b) fu
     · exact .pure fun _ _ _ e => by cases e
   · exact .pure fun _ _ e => by cases e
 
-/-- What `opens` lets out does not have the constant of the binder. -/
-theorem opensOut {a t b : Expr} (m : Made L v c) (kt : In (Still (More L c) (c.more a)) 0 t) (kb : In (Still (More L c) (c.more a)) 0 b)
+
+/-- The only extra entries retained at the point of a split are waiting
+    functions. Temporary arguments allocated by the reading have gone away. -/
+theorem Grow.restore (g : Grow L c M d) (m : Made L v c) (md : Made M v d) :
+    Made M v (c.keep d.waiting) ∧
+    ∀ θ, Good M θ s v d → Good M θ s v (c.keep d.waiting) := by
+  have sub : ∀ x ∈ (c.keep d.waiting).env.globals, x ∈ d.env.globals := by
+    intro x i
+    rcases List.mem_append.mp i with i|i
+    · obtain ⟨f,a,rfl⟩ := List.mem_map.mp i
+      exact (md.reserved.table f (List.mem_of_mem_take a)).2
+    · exact g.old x i
+  have names : Reserved M (c.keep d.waiting) := by
+    refine ⟨md.reserved.live,fun x i => md.reserved.entries x (sub x i),?_⟩
+    intro f i
+    refine ⟨(md.reserved.table _ i).1,?_⟩
+    obtain ⟨new,eq⟩ := g.suffix
+    change f ∈ d.waiting at i
+    change _ ∈ List.map _ (d.waiting.take (d.waiting.length - c.waiting.length)) ++ c.env.globals
+    rw [← eq] at i ⊢
+    simp only [List.length_append,Nat.add_sub_cancel,List.take_left]
+    rcases List.mem_append.mp i with j|j
+    · exact List.mem_append_left _ (List.mem_map.mpr ⟨f,j,rfl⟩)
+    · exact List.mem_append_right _ (m.reserved.table _ j).2
+  constructor
+  · refine ⟨m.known,md.plain,?_,?_,?_,g.facts ▸ md.facts,
+      fun x i => md.typed _ (sub x i),md.vars,names⟩
+    · intro n l
+      exact (g.added _ l).elim (m.fresh n) fun ⟨_,_,e,_⟩ => (waitFresh e.symm).elim
+    · intro n l
+      exact (g.added _ l).elim (m.parts n) fun ⟨_,_,e,_⟩ => (waitPart e.symm).elim
+    · intro x i
+      rcases List.mem_append.mp i with i|i
+      · obtain ⟨f,a,rfl⟩ := List.mem_map.mp i
+        obtain ⟨n,e⟩ := (md.reserved.table f (List.mem_of_mem_take a)).1
+        exact ⟨fun _ h => (waitFresh (e.symm.trans h)).elim,fun _ h => (waitPart (e.symm.trans h)).elim⟩
+      · exact m.below _ i
+  · intro θ q
+    exact ⟨g.fams ▸ q.right,g.facts ▸ q.facts,fun x i => q.typed _ (sub x i),q.vars⟩
+
+/-- The opening clause for arbitrary compositions of reading steps. -/
+theorem Says.interpretsOpen {θ : SigMap} {x : R Unit} {A : (String → Prop) → Unit → Prop} {B : SigMap → Unit → Prop} {T : List Waiting → Prop}
+    (read : ∀ {L' c}, T c.waiting → (∀ k, L k → L' k) → Made L' v c →
+      Says s (Ext L θ) L' v c x A B)
+    (stable : ∀ {c d}, T c.waiting → Later c d → T d.waiting) :
+    InterpretsOpen s x v L θ T := by
+  intro L' η c t a ws tab sub ext m good q
+  obtain ⟨M,d,g,rfl,md,kt,ka,j⟩ := (read tab sub m).opened _ _ _ q
+  obtain ⟨η',e,gd,i⟩ := j η good ext
+  obtain ⟨mk,keep⟩ := g.restore (s := s) m md
+  exact ⟨M,η',stable tab g.toLater,g.sub,e,mk,keep _ gd,kt,ka,i⟩
+
+/-- Even when a binder has created more functions, an open request
+    crossing it cannot mention a discarded slot. -/
+theorem opensOuter {a t b : Expr} (m : Made L v c)
     (h : opens (.global (freshName c.next)) t b v (c.more a) = .ok (true,d)) :
-    In (Still L c) 0 t ∧ In (Still L c) 0 b ∧ ∀ θ, Good L θ s v c → El s.fams (θ.act t) (θ.act b) := by
+    ∃ g ∈ c.env.globals, t = .global g.name ∧ g.source = .external ∧
+      settleIn v.w.defs c.facts g.binding.ty = .ok b ∧
+      ∀ n, c.waiting.length ≤ n → g.name ≠ waitName n := by
   obtain ⟨g,i,rfl,ne,src,q⟩ := ((Quiet.opens _ t b v _).1 _ _ h).2 rfl
-  have l : L g.name := kt.1.resolve_right ne
-  have i : g ∈ c.env.globals := by
-    cases i with
-    | head => exact (ne rfl).elim
-    | tail _ i => exact i
-  have kg := m.typed g i src l
-  have kb' : In L 0 b := settleIn' (fun k t e => (m.known.defs k t e).2.mono m.plain) m.facts q kg
-  refine ⟨⟨l,kt.2⟩,(kb'.and kb).mono fun _ l => ⟨l.1,l.2.2⟩,fun θ g' => ?_⟩
+  cases i with
+  | head => exact (ne rfl).elim
+  | tail _ i => exact ⟨g,i,rfl,src,q,fun n le eq => Nat.not_lt_of_le le (m.reserved.entries g i n eq)⟩
+
+theorem opensOut {a t b : Expr} (m : Made L v c) (gr : Grow (More L c) (c.more a) M e)
+    (kt : In M 0 t) (h : opens (.global (freshName c.next)) t b v (c.more a) = .ok (true,d)) :
+    In L 0 t ∧ In L 0 b ∧ ∀ θ, Good L θ s v c → El s.fams (θ.act t) (θ.act b) := by
+  obtain ⟨g,i,rfl,src,q,old⟩ := opensOuter m h
+  have l : L g.name := by
+    rcases gr.added g.name kt with (l|eq)|⟨n,le,eq,_⟩
+    · exact l
+    · exact (Nat.lt_irrefl _ ((m.below _ i).1 _ eq)).elim
+    · exact (old n le eq).elim
+  have kb := settleIn' (fun k t e => (m.known.defs k t e).2.mono m.plain) m.facts q (m.typed g i src l)
+  refine ⟨l,kb,fun θ good => ?_⟩
   rw [SigMap.act]
-  exact (g'.typed g i src l).conv (settleSame g'.right.names.closed g'.right.defs g'.facts q)
+  exact (good.typed g i src l).conv (settleSame good.right.names.closed good.right.defs good.facts q)
 
-theorem runBelow {k : Expr} {x : R Expr} : Reread.below k x v c = match x v c with
-    | .ok r => .ok r
-    | .error (.open_ t a ws) => (match opens k t a v c with
-      | .ok (true,_) => .error (.open_ t a ws) | .ok (false,_) => .error (.wrong "a match in this type cannot be compared") | .error e => .error e)
-    | .error (.never _) => .error (.wrong "absurd cannot be used in a type")
-    | .error e => .error e := by
-  unfold Reread.below
-  rw [runCatch]
-  rcases x v c with (_ | ⟨t,a,ws⟩ | _ | _) | ⟨_,_⟩ <;> try rfl
-  dsimp only
-  change Except.bind (opens k t a v c) _ = _
-  rcases opens k t a v c with _ | ⟨_ | _,_⟩ <;> rfl
-theorem belowOk {k : Expr} {x : R Expr} {r} (h : Reread.below k x v c = .ok r) : x v c = .ok r := by
-  rw [runBelow] at h
-  generalize x v c = y at h ⊢
-  rcases y with (_ | ⟨t,a,ws⟩ | _ | _) | _ <;> simp only [reduceCtorEq] at h
-  · generalize opens k t a v c = z at h
-    rcases z with _ | ⟨_ | _,_⟩ <;> cases h
-  · exact h
-theorem belowOpen {k : String} {x : R Expr} {t a ws} (h : Reread.below (.global k) x v c = .error (.open_ t a ws)) : x v c = .error (.open_ t a ws) ∧ ∃ d, opens (.global k) t a v c = .ok (true,d) := by
-  rw [runBelow] at h
-  generalize x v c = y at h ⊢
-  rcases y with (_ | ⟨t,a,ws⟩ | _ | _) | _ <;> simp only [reduceCtorEq,Except.error.injEq] at h
-  split at h
-  · rename_i q; cases h; exact ⟨rfl,_,q⟩
-  · cases h
-  · rename_i q; cases h; obtain ⟨_,e⟩ := (Quiet.opens k _ _ v c).2 _ q; cases e
-theorem belowNever {k : String} {x : R Expr} (ws) : Reread.below (.global k) x v c ≠ .error (.never ws) := by
-  intro h
-  rw [runBelow] at h
-  generalize x v c = y at h
-  rcases y with (_ | ⟨t,a,ws⟩ | _ | _) | _ <;> simp only [reduceCtorEq,Except.error.injEq] at h
-  split at h
-  · cases h
-  · cases h
-  · rename_i q; cases h; obtain ⟨_,e⟩ := (Quiet.opens k _ _ v c).2 _ q; cases e
+#print axioms Grow.restore
+#print axioms Says.interpretsOpen
+#print axioms opensOuter
+#print axioms opensOut
 
-/-- A type below a binder. -/
-theorem Says.below {a : Expr} {body : Expr → R Expr} {f : Expr → Expr → R β} {A : (String → Prop) → Expr → Prop} {B : SigMap → Expr → Prop}
+
+/-- A binder either returns a checked result in its original state, requests
+    an outer value, or fails without passing on any private assumptions. -/
+structure Leaves {α β} (k : String) (v : View) (c : Case) (x : R α) (y : R β)
+    (accept : β → Prop) : Prop where
+  ok : ∀ r d, y v c = .ok (r,d) → d = c ∧ accept r
+  opened : ∀ t a ws, y v c = .error (.open_ t a ws) →
+    ws = c.waiting ∧ (∃ us, x v c = .error (.open_ t a us)) ∧
+      opens (.global k) t a v c = .ok (true,c)
+  never : ∀ ws, y v c ≠ .error (.never ws)
+
+def Clear (d : Case) (b : Expr) := UK3.mentions (d.waiting.map (·.name)).contains b = false
+
+theorem belowLeaves (k : String) (v : View) (c : Case) (x : R Expr) :
+    Leaves k v c x (below (.global k) x) (fun r => ∃ e, x v c = .ok (r,e) ∧ Clear e r) := by
+  unfold below
+  refine ⟨fun r d h => ?_,fun t a ws h => ?_,fun ws h => ?_⟩
+  all_goals
+    rw [runCatch] at h
+    unfold leaveBinder at h
+    generalize q : (do
+      let t ← x
+      if ← waits t then throw (.wrong "a match inside fn(...) cannot be compared in a type; give this function a name")
+      return t : R Expr) v c = out at h
+    rcases out with (_|⟨u,b,us⟩|_|_)|⟨z,e⟩ <;> try cases h
+  all_goals
+    first
+    | obtain ⟨t,d,p,q⟩ := runBind.mp q
+      obtain ⟨w,_,p',q⟩ := runBind.mp q
+      obtain ⟨rfl,eq⟩ := runWaits p'
+      cases w <;> cases q
+      exact ⟨rfl,_,p,eq.symm⟩
+    | change Except.bind (opens (.global k) u b v c) _ = _ at h
+      cases op : opens (.global k) u b v c with
+      | error e =>
+        rw [op] at h
+        obtain ⟨_,rfl⟩ := (Quiet.opens k u b v c).2 _ op
+        cases h
+      | ok p =>
+        obtain ⟨yes,d⟩ := p
+        obtain rfl := ((Quiet.opens k u b v c).1 _ _ op).1
+        rw [op] at h
+        cases yes <;> cases h
+        all_goals refine ⟨rfl,⟨us,?_⟩,op⟩
+        all_goals rcases runError q with q|⟨_,_,_,q⟩
+        all_goals try exact q
+        all_goals rcases runError q with q|⟨w,_,_,q⟩
+        all_goals first | cases q | (cases w <;> cases q)
+
+theorem outsideLeaves (k : String) (v : View) (c : Case) (x : R (Expr × Expr)) :
+    Leaves k v c x (outside (.global k) x)
+      (fun r => ∀ b, r = some b → ∃ a e, x v c = .ok ((b,a),e) ∧ Clear e b) := by
+  unfold outside
+  refine ⟨fun r d h => ?_,fun t a ws h => ?_,fun ws h => ?_⟩
+  all_goals
+    rw [runCatch] at h
+    unfold leaveBinder at h
+    generalize q : (do
+      let (b,_) ← x
+      let w ← waits b
+      pure (if w then none else some b) : R (Option Expr)) v c = out at h
+    rcases out with (_|⟨u,b,us⟩|_|_)|⟨z,e⟩ <;> try cases h
+  all_goals
+    first
+    | (refine ⟨rfl,?_⟩; intro _ eq; contradiction)
+    | obtain ⟨⟨t,a⟩,d,p,q⟩ := runBind.mp q
+      obtain ⟨w,_,p',q⟩ := runBind.mp q
+      obtain ⟨rfl,eq⟩ := runWaits p'
+      cases w <;> cases q
+      · refine ⟨rfl,fun b e => ?_⟩
+        cases e; exact ⟨_,_,p,eq.symm⟩
+      · exact ⟨rfl,fun _ e => by cases e⟩
+    | change Except.bind (opens (.global k) u b v c) _ = _ at h
+      cases op : opens (.global k) u b v c with
+      | error e =>
+        rw [op] at h
+        obtain ⟨_,rfl⟩ := (Quiet.opens k u b v c).2 _ op
+        cases h
+      | ok p =>
+        obtain ⟨yes,d⟩ := p
+        obtain rfl := ((Quiet.opens k u b v c).1 _ _ op).1
+        rw [op] at h
+        cases yes <;> cases h
+        all_goals first
+        | (refine ⟨rfl,?_⟩; intro _ eq; contradiction)
+        | refine ⟨rfl,⟨us,?_⟩,op⟩
+          rcases runError q with q|⟨_,_,_,q⟩
+          · exact q
+          · rcases runError q with q|⟨_,_,_,q⟩ <;> cases q
+
+
+/-- Common rule for leaving a binder. Both kinds of binder run their
+    continuation in the state with just the bound variable allocated. -/
+theorem Says.under {γ : Type} {a : Expr} {x : R α} {y : Expr → R β} {accept : β → Prop}
+    {f : Expr → β → R γ} {A' : (String → Prop) → γ → Prop} {B' : SigMap → γ → Prop}
+    (m : Made L v c) (h : Says s (Bound s P L v c a) (More L c) v (c.more a) x A B)
+    (leaves : Leaves (freshName c.next) v (c.more a) x (y (.global (freshName c.next))) accept)
+    (next : ∀ r, accept r → Says s (fun θ => P θ ∧ Good L θ s v c) L v (c.more a)
+      (f (.global (freshName c.next)) r) A' B') :
+    Says s P L v c (fresh a >>= fun k => y k >>= f k) A' B' := by
+  have lt := laterMore c a
+  have gr : Grow L c L (c.more a) := ⟨lt,fun _ p => p,fun _ => .inl⟩
+  refine ⟨fun r e q => ?_,fun t b ws q => ?_,fun ws q => ?_⟩
+  all_goals
+    have q : (y (.global (freshName c.next)) >>= f (.global (freshName c.next))) v (c.more a) = _ := q
+  · obtain ⟨r₀,d,p,q⟩ := runBind.mp q
+    obtain ⟨rfl,yes⟩ := leaves.ok _ _ p
+    obtain ⟨M,g,md,ar,b⟩ := (next r₀ yes).ok _ _ q
+    exact ⟨M,gr.trans g,md,ar,fun θ good p => b θ (good.back m lt) ⟨p,good⟩⟩
+  · rcases runError q with q|⟨r₀,d,p,q⟩
+    · obtain ⟨rfl,⟨_,q⟩,op⟩ := leaves.opened _ _ _ q
+      obtain ⟨_,_,g,_,_,kt,_⟩ := h.opened _ _ _ q
+      obtain ⟨kt,kb,j⟩ := opensOut (s := s) m g kt op
+      exact ⟨L,c,.refl _ _,rfl,m,kt,kb,fun θ good _ => ⟨θ,.refl _ _,good,j _ good⟩⟩
+    · obtain ⟨rfl,yes⟩ := leaves.ok _ _ p
+      obtain ⟨M,e,g,tab,md,kt,kb,j⟩ := (next r₀ yes).opened _ _ _ q
+      exact ⟨M,e,gr.trans g,tab,md,kt,kb,fun θ good p => j θ (good.back m lt) ⟨p,good⟩⟩
+  · rcases runError q with q|⟨r₀,d,p,q⟩
+    · exact (leaves.never _ q).elim
+    obtain ⟨rfl,yes⟩ := leaves.ok _ _ p
+    exact fun θ good p => (next r₀ yes).never _ q θ (good.back m lt) ⟨p,good⟩
+
+theorem Says.bodyOf {a : Expr} {r : α} (m : Made L v c) (ka : In L 0 a)
+    (h : Says s (Bound s P L v c a) (More L c) v (c.more a) x A B)
+    (q : x v (c.more a) = .ok (r,d)) :
+    ∃ M, (∀ k, M k → More L c k ∨ Waits d k) ∧ A M r ∧
+      ∀ θ, P θ → Good L θ s v c → Body s L c a (B · r) θ := by
+  obtain ⟨M,gr,_,ar,j⟩ := h.ok _ _ q
+  refine ⟨M,gr.new,ar,fun θ p g u sh el => ?_⟩
+  obtain ⟨η,ext,gd,b⟩ := j _ (g.more m ka el sh) ⟨θ,u,p,g,sh,el,rfl⟩
+  exact ⟨η,ext,gd.right.names.closed,b⟩
+
+theorem Says.below {a : Expr} {body : Expr → R Expr} {f : Expr → Expr → R β}
+    {A : (String → Prop) → Expr → Prop} {B : SigMap → Expr → Prop}
     {A' : (String → Prop) → β → Prop} {B' : SigMap → β → Prop}
     (m : Made L v c) (ka : In L 0 a)
     (h : Made (More L c) v (c.more a) → Says s (Bound s P L v c a) (More L c) v (c.more a) (body (.global (freshName c.next))) A B)
-    (hf : ∀ r L' d, Later c d → Made L v d → (∀ k, L' k → More L c k ∨ Waits d k) → A L' r →
-      Says s (fun θ => P θ ∧ Good L θ s v c ∧ Body s L c a (B · r) θ) L v d (f (.global (freshName c.next)) r) A' B') :
+    (hf : ∀ r L' d, Made L v (c.more a) → (∀ k, L' k → More L c k ∨ Waits d k) → A L' r → Clear d r →
+      Says s (fun θ => P θ ∧ Good L θ s v c ∧ Body s L c a (B · r) θ) L v (c.more a) (f (.global (freshName c.next)) r) A' B') :
     Says s P L v c (fresh a >>= fun k => Reread.below k (body k) >>= f k) A' B' := by
-  refine Says.under (body := fun k => Reread.below k (body k)) m ka (fun m' => ?_) (fun t b ws q => ?_) belowNever hf
-  · have h := h m'
-    exact ⟨fun r d q => h.ok _ _ (belowOk q),fun t b ws q => h.opened _ _ _ (belowOpen q).1,fun ws q => (belowNever ws q).elim⟩
-  · obtain ⟨q,_,o⟩ := belowOpen q
-    obtain ⟨i,x,y,_⟩ := (h (m.more ka)).opened _ _ _ q
-    obtain ⟨x,y,z⟩ := opensOut m x y o
-    exact ⟨i,x,y,fun θ g _ => z θ g⟩
+  have h := h (m.more ka)
+  refine Says.under m h (belowLeaves _ _ _ _) ?_
+  rintro r ⟨d,q,w⟩
+  obtain ⟨M,sub,ar,b⟩ := Says.bodyOf m ka h q
+  exact (hf r M d (m.back (laterMore c a)) sub ar w).weaken
+    (fun θ _ p => ⟨p.1,p.2,b θ p.1 p.2⟩) (fun _ _ _ _ x => x) (fun _ _ _ _ _ _ _ _ _ _ x => x)
 
-theorem outsideOk {k : String} {x : R (Expr × Expr)} {r d} (h : Reread.outside (.global k) x v c = .ok (r,d)) :
-    (∃ b a, x v c = .ok ((b,a),d) ∧ (r = some b ∧ UK3.mentions (fun k => (d.waiting.map (·.name)).contains k) b = false ∨ r = none)) ∨ r = none ∧ d = c := by
-  unfold Reread.outside at h
-  rw [runCatch] at h
-  split at h
-  · rename_i r' q
-    cases h
-    obtain ⟨⟨b,a⟩,d,p,q⟩ := runBind.mp q
-    obtain ⟨w,d,p',q⟩ := runBind.mp q
-    obtain ⟨rfl,rfl⟩ := runWaits p'
-    cases q
-    refine .inl ⟨b,a,p,?_⟩
-    split
-    · exact .inr rfl
-    · rename_i w; exact .inl ⟨rfl,by simpa using w⟩
-  · rename_i e q
-    rcases e with _ | ⟨t,a,ws⟩ | _ | _
-    · cases h
-    · obtain ⟨b,d,p,h⟩ := runBind.mp h
-      cases b
-      · cases h
-        obtain rfl : d = c := ((Quiet.opens k _ _ v c).1 _ _ p).1
-        exact .inr ⟨rfl,rfl⟩
-      · cases h
-    · cases h; exact .inr ⟨rfl,rfl⟩
-    · cases h
-theorem outsideOpen {k : String} {x : R (Expr × Expr)} {t a ws} (h : Reread.outside (.global k) x v c = .error (.open_ t a ws)) : x v c = .error (.open_ t a ws) ∧ ∃ d, opens (.global k) t a v c = .ok (true,d) := by
-  unfold Reread.outside at h
-  rw [runCatch] at h
-  split at h
-  · cases h
-  · rename_i e q
-    have q : x v c = .error e := by
-      rcases runError q with q | ⟨_,_,_,q⟩
-      · exact q
-      · rcases runError q with q | ⟨_,_,_,q⟩ <;> cases q
-    rcases e with _ | ⟨t,a,ws⟩ | _ | _
-    · cases h
-    · rcases runError h with h | ⟨b,d,p,h⟩
-      · obtain ⟨_,e⟩ := (Quiet.opens k _ _ v c).2 _ h; cases e
-      · cases b
-        · cases h
-        · cases h; exact ⟨q,_,p⟩
-    · cases h
-    · cases h
-theorem outsideNever {k : String} {x : R (Expr × Expr)} (ws) : Reread.outside (.global k) x v c ≠ .error (.never ws) := by
-  intro h
-  unfold Reread.outside at h
-  rw [runCatch] at h
-  split at h
-  · cases h
-  · rename_i e q
-    rcases e with _ | ⟨t,a,ws⟩ | _ | _
-    · cases h
-    · rcases runError h with h | ⟨b,d,p,h⟩
-      · obtain ⟨_,e⟩ := (Quiet.opens k _ _ v c).2 _ h; cases e
-      · cases b <;> cases h
-    · cases h
-    · cases h
-
-/-- The body of a function. There is none when it takes its argument apart. -/
-theorem Says.outside {a : Expr} {body : Expr → R (Expr × Expr)} {f : Expr → Option Expr → R β} {A : (String → Prop) → Expr × Expr → Prop} {B : SigMap → Expr × Expr → Prop}
+theorem Says.outside {a : Expr} {body : Expr → R (Expr × Expr)} {f : Expr → Option Expr → R β}
+    {A : (String → Prop) → Expr × Expr → Prop} {B : SigMap → Expr × Expr → Prop}
     {A' : (String → Prop) → β → Prop} {B' : SigMap → β → Prop}
     (m : Made L v c) (ka : In L 0 a)
     (h : Made (More L c) v (c.more a) → Says s (Bound s P L v c a) (More L c) v (c.more a) (body (.global (freshName c.next))) A B)
-    (none_ : ∀ d, Later c d → Made L v d → Says s (fun θ => P θ ∧ Good L θ s v c) L v d (f (.global (freshName c.next)) none) A' B')
-    (some_ : ∀ b t L' d, Later c d → Made L v d → (∀ k, L' k → More L c k ∨ Waits d k) → A L' (b,t) →
-      UK3.mentions (fun k => (d.waiting.map (·.name)).contains k) b = false →
-      Says s (fun θ => P θ ∧ Good L θ s v c ∧ Body s L c a (B · (b,t)) θ) L v d (f (.global (freshName c.next)) (some b)) A' B') :
+    (none_ : Says s (fun θ => P θ ∧ Good L θ s v c) L v (c.more a) (f (.global (freshName c.next)) none) A' B')
+    (some_ : ∀ b t L' d, Made L v (c.more a) → (∀ k, L' k → More L c k ∨ Waits d k) → A L' (b,t) → Clear d b →
+      Says s (fun θ => P θ ∧ Good L θ s v c ∧ Body s L c a (B · (b,t)) θ) L v (c.more a) (f (.global (freshName c.next)) (some b)) A' B') :
     Says s P L v c (fresh a >>= fun k => Reread.outside k (body k) >>= f k) A' B' := by
   have h := h (m.more ka)
-  have run : ∀ {r}, (fresh a >>= fun k => Reread.outside k (body k) >>= f k) v c = r →
-      (Reread.outside (.global (freshName c.next)) (body (.global (freshName c.next))) >>= f (.global (freshName c.next))) v (c.more a) = r := fun h => h
-  -- What the rest says, from what the body says.
-  have rest : ∀ r d, Reread.outside (.global (freshName c.next)) (body (.global (freshName c.next))) v (c.more a) = .ok (r,d) →
-      Later c d ∧ Says s (fun θ => P θ ∧ Good L θ s v c ∧ Filled s d.waiting) L v d (f (.global (freshName c.next)) r) A' B' := by
-    intro r d q
-    rcases outsideOk q with ⟨b,t,q,e⟩ | ⟨rfl,rfl⟩
-    · obtain ⟨L₁,g₁,m₁,a₁,w₁⟩ := h.ok _ _ q
-      have lt := (laterMore c a).trans g₁.toLater
-      refine ⟨lt,?_⟩
-      rcases e with ⟨rfl,w⟩ | rfl
-      · refine (some_ b t L₁ d lt (m.back lt) g₁.new a₁ w).weaken (fun θ g p => ⟨p.1,p.2.1,fun u sh j => ?_⟩) (fun _ _ _ _ h => h) fun _ _ _ _ _ _ _ _ _ _ h => h
-        obtain ⟨θ',x,g',b⟩ := w₁ _ (p.2.1.more m ka j sh) ⟨θ,u,p.1,p.2.1,sh,j,rfl⟩ p.2.2
-        exact ⟨θ',x,g'.right.names.closed,b⟩
-      · exact (none_ d lt (m.back lt)).weaken (fun _ _ p => ⟨p.1,p.2.1⟩) (fun _ _ _ _ h => h) fun _ _ _ _ _ _ _ _ _ _ h => h
-    · have lt := laterMore c a
-      exact ⟨lt,(none_ _ lt (m.back lt)).weaken (fun _ _ p => ⟨p.1,p.2.1⟩) (fun _ _ _ _ h => h) fun _ _ _ _ _ _ _ _ _ _ h => h⟩
-  refine ⟨fun r e q => ?_,fun t b ws q => ?_,fun ws q => ?_⟩
-  · obtain ⟨r₁,d,q₁,q⟩ := runBind.mp (run q)
-    obtain ⟨lt,k⟩ := rest _ _ q₁
-    obtain ⟨L₂,g₂,m₂,a₂,w₂⟩ := k.ok _ _ q
-    exact ⟨L₂,(⟨lt,fun _ h => h,fun _ => .inl⟩ : Grow L c L d).trans g₂,m₂,a₂,fun θ g p f => w₂ θ (g.back m lt) ⟨p,g,f.sub g₂.kept⟩ f⟩
-  · rcases runError (run q) with q | ⟨r₁,d,q₁,q⟩
-    · obtain ⟨q,_,o⟩ := outsideOpen q
-      obtain ⟨i,x,y,_⟩ := h.opened _ _ _ q
-      obtain ⟨x,y,z⟩ := opensOut m x y o
-      exact ⟨i,x,y,fun θ g _ _ => z θ g⟩
-    obtain ⟨lt,k⟩ := rest _ _ q₁
-    obtain ⟨i,kt,kb,w₂⟩ := k.opened _ _ _ q
-    have still : ∀ k, Still L d k → Still L c k := fun k l => ⟨l.1,fun w => l.2 (lt.waits k w)⟩
-    exact ⟨fun w l => i w (lt.kept w l),kt.mono still,kb.mono still,fun θ g p f => w₂ θ (g.back m lt) ⟨p,g,f.sub i⟩ f⟩
-  · rcases runError (run q) with q | ⟨r₁,d,q₁,q⟩
-    · exact (outsideNever _ q).elim
-    obtain ⟨lt,k⟩ := rest _ _ q₁
-    obtain ⟨i,w₂⟩ := k.never _ q
-    exact ⟨fun w l => i w (lt.kept w l),fun θ g p f => w₂ θ (g.back m lt) ⟨p,g,f.sub i⟩ f⟩
+  refine Says.under m h (outsideLeaves _ _ _ _) ?_
+  rintro (_|b) ok
+  · exact none_
+  obtain ⟨t,d,q,w⟩ := ok b rfl
+  obtain ⟨M,sub,ar,j⟩ := Says.bodyOf m ka h q
+  exact (some_ b t M d (m.back (laterMore c a)) sub ar w).weaken
+    (fun θ _ p => ⟨p.1,p.2,j θ p.1 p.2⟩) (fun _ _ _ _ x => x) (fun _ _ _ _ _ _ _ _ _ _ x => x)
 
-/-- A function that waits has some member of its type as its value. -/
-theorem Says.later {o : Bool} {p : Pos} {ps : List Param} {body : Syn} {g : Expr} (m : Made L v c) (kg : In L 0 g) (ty : ∀ θ, Good L θ s v c → P θ → Ty s.fams (θ.act g)) :
-    Says s P L v c (later o p ps body g) (fun L r => In L 0 r.1 ∧ r.2 = g) fun θ r => El s.fams (θ.act r.1) (θ.act g) where
-  ok r d q := by
-    cases q
-    have mm := m.more kg
-    refine ⟨More L c,⟨⟨fun _ => .tail _,Nat.le_succ _,rfl,rfl,rfl,(laterMore c g).globs⟩,fun _ => .inl,fun k l => l.imp_right fun e => ?_⟩,
-      ⟨mm.known,mm.plain,mm.fresh,mm.parts,mm.below,mm.facts,mm.typed,mm.vars⟩,⟨.inr rfl,rfl⟩,fun θ y z f => ?_⟩
-    · subst e; simp [Waits]
-    · obtain ⟨u,sh,j⟩ := f _ (.head _) L θ ⟨m.known,m.plain,m.fresh,m.parts,m.below,m.facts,m.typed,m.vars⟩ ⟨y.right,y.facts,y.typed,y.vars⟩ (ty θ y z)
-      have x := extSet m θ u
-      have g' := y.more m kg j sh
-      refine ⟨_,x,⟨g'.right,g'.facts,g'.typed,g'.vars⟩,?_⟩
-      rw [x.act kg]
-      show El _ ((SigMap.set θ (freshName c.next) u).act (.global (freshName c.next))) _
-      rw [SigMap.act,setHere]; exact j
-  opened _ _ _ q := by cases q
-  never _ q := by cases q
-/-- Reading a body in every case first changes nothing in what follows. -/
-theorem Says.inAll {x : R Unit} {y : Bool → R α} (h : ∀ o, Says s P L v c (y o) A B) : Says s P L v c (do y (← Reread.inAll x)) A B where
-  ok r d q := (h _).ok r d q
-  opened t a ws q := (h _).opened t a ws q
-  never ws q := (h _).never ws q
+#print axioms Says.openUp
+#print axioms Says.below
+#print axioms Says.outside
+
+
+def Case.register (c : Case) (v : View) (p : Pos) (ps : List Param) (b : Syn) (a : Expr) : Case :=
+  {c with
+    waiting := ⟨waitName c.waiting.length,v,c.toFrame,p,ps,b,a⟩ :: c.waiting
+    env := {c.env with globals := ⟨waitName c.waiting.length,⟨reuse,a⟩,.external⟩ :: c.env.globals}}
+
+variable {p : Pos} {ps : List Param} {b : Syn} {a : Expr}
+
+theorem laterRegister : Later c (c.register v p ps b a) := by
+  refine ⟨⟨[_],rfl⟩,fun _ => .tail _,Nat.le_refl _,rfl,rfl,rfl,?_,?_⟩
+  · intro x i
+    cases i with
+    | head => exact .inr (.inr ⟨_,Nat.le_refl _,Nat.lt_succ_self _,rfl⟩)
+    | tail _ i => exact .inl i
+  · intro L h
+    refine ⟨fun n l => Nat.lt_succ_of_lt (h.live n l),?_,?_⟩
+    · intro x i n eq
+      cases i with
+      | head => cases waitInj eq; exact Nat.lt_succ_self _
+      | tail _ i => exact Nat.lt_succ_of_lt (h.entries _ i n eq)
+    · intro f i
+      cases i with
+      | head => exact ⟨⟨_,rfl⟩,.head _⟩
+      | tail _ i => exact ⟨(h.table _ i).1,.tail _ (h.table _ i).2⟩
+
+theorem laterRun {r} (q : later p ps b a v c = .ok (r,d)) :
+    (d = c ∧ ∃ f ∈ c.waiting, sameWaiting p ps b a f v c = .ok (true,c) ∧ r = (.global f.name,a)) ∨
+    (d = c.register v p ps b a ∧ r = (.global (waitName c.waiting.length),a)) := by
+  unfold later at q
+  obtain ⟨_,_,readC,q⟩ := runBind.mp q
+  cases readC
+  obtain ⟨res,_,search,ret⟩ := runBind.mp q
+  obtain ⟨rfl,found⟩ := WaitingProof.findSpec search
+  cases res with
+  | some f =>
+    cases ret
+    exact .inl ⟨rfl,f,(found f rfl).1,(found f rfl).2,rfl⟩
+  | none => cases ret; exact .inr ⟨rfl,rfl⟩
+
+abbrev WithName (L : String → Prop) (c : Case) (k : String) := L k ∨ k = waitName c.waiting.length
+
+theorem Made.register (m : Made L v c) (k : In L 0 a) :
+    Grow L c (WithName L c) (c.register v p ps b a) ∧ Made (WithName L c) v (c.register v p ps b a) := by
+  have sub : ∀ x, L x → WithName L c x := fun _ => .inl
+  have md := m.back (laterRegister (v := v) (p := p) (ps := ps) (b := b) (a := a))
+  refine ⟨⟨laterRegister,sub,fun x l => l.imp_right fun e => ⟨_,Nat.le_refl _,e,?_⟩⟩,
+    md.known,fun x h => sub x (m.plain x h),?_,?_,md.below,
+    fun f i => ⟨(md.facts f i).1.mono sub,(md.facts f i).2.mono sub⟩,?_,
+    fun x i => ⟨(md.vars x i).1.mono sub,(md.vars x i).2.mono sub⟩,
+    ⟨?_,md.reserved.entries,md.reserved.table⟩⟩
+  · subst x; simp [Waits,Case.register]
+  · intro n l; exact l.elim (md.fresh n) fun e => (waitFresh e.symm).elim
+  · intro n l; exact l.elim (md.parts n) fun e => (waitPart e.symm).elim
+  · intro x i src l
+    cases i with
+    | head => exact k.mono sub
+    | tail _ i =>
+      rcases l with l|e
+      · exact (m.typed _ i src l).mono sub
+      · exact (Nat.lt_irrefl _ (m.reserved.entries _ i _ e)).elim
+  · intro n l
+    rcases l with l|e
+    · exact md.reserved.live _ l
+    · cases waitInj e; exact Nat.lt_succ_self _
+
+theorem Good.register {θ u} (m : Made L v c) (g : Good L θ s v c) (k : In L 0 a)
+    (sh : Shut u) (j : El s.fams u (θ.act a)) :
+    ∃ η, Ext L θ η ∧ Good (WithName L c) η s v (c.register v p ps b a) ∧
+      η.glob (waitName c.waiting.length) = u ∧
+      El s.fams (η.act (.global (waitName c.waiting.length))) (η.act a) := by
+  let η := SigMap.set θ (waitName c.waiting.length) u
+  have ext : Ext L θ η := ⟨rfl,fun x l => setThere fun e =>
+    Nat.lt_irrefl _ (m.reserved.live _ (e ▸ l))⟩
+  have here : η.glob (waitName c.waiting.length) = u := setHere ..
+  refine ⟨η,ext,⟨g.right.ext m.known m.plain ext (setClosed g.right.names.closed sh),
+    fun f i => (ext.agree (m.facts f i).1 (m.facts f i).2).mpr (g.facts f i),?_,
+    fun x i => by rw [ext.act (m.vars x i).1,ext.act (m.vars x i).2]; exact g.vars x i⟩,here,?_⟩
+  · intro x i src l
+    cases i with
+    | head => rw [ext.act k,here]; exact j
+    | tail _ i =>
+      rcases l with l|e
+      · rw [ext.act (m.typed _ i src l),ext.glob _ l]; exact g.typed _ i src l
+      · exact (Nat.lt_irrefl _ (m.reserved.entries _ i _ e)).elim
+  · rw [SigMap.act,here,ext.act k]; exact j
+
+#print axioms laterRegister
+#print axioms laterRun
+#print axioms Made.register
+#print axioms Good.register
+
 end Surface.Reread

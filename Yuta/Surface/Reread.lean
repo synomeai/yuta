@@ -356,9 +356,23 @@ def opens (c v a : Expr) : R Bool := do
     | none => pure false
   | _ => pure false
 
-/-- A type below the binder of `c`. -/
+/-- The result is checked while the private names are still visible.
+    Neither those names nor their external entries escape to the caller.
+    The enclosing handler checks an open request with opens in the old case. -/
+def leaveBinder (x : R α) : R α := fun v c =>
+  match x v c with
+  | .ok (r,_) => .ok (r,c)
+  | .error (.open_ t a _) => .error (.open_ t a c.waiting)
+  | .error e => .error e
+
+/-- A type below the binder of `c`. Check the condition of bindIn before
+    restoring the old table, while a reference to a local function is visible. -/
 def below (c : Expr) (x : R Expr) : R Expr := do
-  try x catch
+  try leaveBinder (do
+    let t ← x
+    if ← waits t then throw (.wrong "a match inside fn(...) cannot be compared in a type; give this function a name")
+    return t)
+  catch
     | .open_ v a ws => do
       if ← opens c v a then throw (.open_ v a ws)
       throw (.wrong "a match in this type cannot be compared")
@@ -368,10 +382,10 @@ def below (c : Expr) (x : R Expr) : R Expr := do
 /-- The body of a function, outside the binder of `c`. There is none when the
 body takes the argument apart. -/
 def outside (c : Expr) (x : R (Expr × Expr)) : R (Option Expr) := do
-  try
+  try leaveBinder (do
     let (b,_) ← x
     let w ← waits b
-    pure (if w then none else some b)
+    pure (if w then none else some b))
   catch
     | .open_ v a ws => do if ← opens c v a then throw (.open_ v a ws) else pure none
     | .never _ => pure none

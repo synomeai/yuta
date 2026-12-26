@@ -1,4 +1,5 @@
 import Yuta.Surface.Keeps
+import Yuta.Surface.Compared
 import Yuta.Surface.Values
 
 /-! **What is read is what the source says.** Where the reading of a source
@@ -104,7 +105,7 @@ theorem noneWait (l : Later c d) (z : d.waiting = []) : c.waiting = [] := by
 theorem Says.at {α} {x : R α} {A B r} (h : Says s (One θ) L v c x A B) (H : Here s M L θ v c) (q : x v c = .ok (r,d)) (z : d.waiting = []) :
     A L r ∧ ∃ η, Ext L θ η ∧ B η r := by
   obtain ⟨L',g,_,a,w⟩ := h.ok _ _ q
-  obtain ⟨η,e,_,b⟩ := w θ H.good rfl (by rw [z]; exact fun _ i => by cases i)
+  obtain ⟨η,e,_,b⟩ := w θ H.good rfl
   have : L' = L := funext fun k => propext ⟨fun l => (g.new k l).resolve_right (by simp [Waits,z]),g.sub k⟩
   exact ⟨this ▸ a,η,e,b⟩
 theorem TermIs.at {x : R (Expr × Expr)} {t a} (h : TermIs s (One θ) L v c x) (H : Here s M L θ v c) (q : x v c = .ok ((t,a),d)) (z : d.waiting = []) : Is s (One θ) L t a := by

@@ -33,7 +33,7 @@ def every {α : Type} {P : α → Prop} : (l : List α) → (∀ a ∈ l, Sure (
 
 def plainB (k : String) : Bool := k.toList.head? != some '$'
 theorem plainOf {k} (h : plainB k = true) : Plain k := by
-  constructor <;> intro n e <;> subst e <;> simp [plainB,freshName,partName,String.toList_append] at h
+  refine ⟨?_,?_,?_⟩ <;> intro n e <;> subst e <;> simp [plainB,freshName,partName,waitName,String.toList_append] at h
 mutual
 def inB : Nat → Expr → Bool
   | _,.univ _ => true

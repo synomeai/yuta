@@ -33,8 +33,28 @@ theorem freshPart {m n} (h : freshName m = partName n) : False := by
     rw [← this,h]; exact .head _)
   revert d; decide
 
-/-- A name that is not made for an unknown value. -/
-def Plain (k : String) : Prop := (∀ n, k ≠ freshName n) ∧ ∀ n, k ≠ partName n
+/-- All three namespaces belong to the second reading. -/
+def Plain (k : String) : Prop :=
+  (∀ n, k ≠ freshName n) ∧ (∀ n, k ≠ partName n) ∧ ∀ n, k ≠ waitName n
+
+theorem waitInj {m n} (h : waitName m = waitName n) : m = n := by
+  unfold waitName at h
+  exact Nat.repr_injective ((String.append_right_inj _).mp h)
+
+theorem waitFresh {i j} (e : waitName i = freshName j) : False := by
+  have p : (toString j).toList = 'f' :: 'n' :: (toString i).toList := by
+    simpa [waitName,freshName] using congrArg String.toList e.symm
+  have d := Nat.isDigit_of_mem_toDigits (b := 10) (by omega) (by omega)
+    (show 'f' ∈ Nat.toDigits 10 j by
+      have : (toString j).toList = Nat.toDigits 10 j := by simp [toString,Nat.repr]
+      rw [← this,p]; exact .head _)
+  revert d; decide
+
+theorem waitPart {i j} (e : waitName i = partName j) : False := by
+  have p := congrArg String.toList e
+  simp [waitName,partName] at p
+
+theorem notPlainWait (i : Nat) : ¬ Plain (waitName i) := fun p => p.2.2 i rfl
 
 /-- `θ'` gives the constants in `L` the same values. -/
 structure Ext (L : String → Prop) (θ θ' : SigMap) : Prop where
@@ -181,6 +201,14 @@ theorem Right.ext {s v fs} (R : Right θ s v fs) (K : Known v fs) (p : ∀ k, Pl
   · obtain ⟨a,b⟩ := K.fns k x f m h
     rw [e.glob _ a,e.act b]; exact R.fns k x f m h
 
+/-- Neither external entries nor live names can claim an unallocated slot.
+    Each registered waiting name has its own external entry. -/
+structure Reserved (L : String → Prop) (c : Case) : Prop where
+  live : ∀ n, L (waitName n) → n < c.waiting.length
+  entries : ∀ g ∈ c.env.globals, ∀ n, g.name = waitName n → n < c.waiting.length
+  table : ∀ f ∈ c.waiting, (∃ n, f.name = waitName n) ∧
+    (⟨f.name,⟨reuse,f.type⟩,.external⟩ : UK2.Entry) ∈ c.env.globals
+
 /-- What a case is made of. The names in `L` have a value. -/
 structure Made (L : String → Prop) (v : View) (c : Case) : Prop where
   known : Known v c.env.families
@@ -191,6 +219,7 @@ structure Made (L : String → Prop) (v : View) (c : Case) : Prop where
   facts : ∀ f ∈ c.facts, In L 0 f.1 ∧ In L 0 f.2
   typed : ∀ g ∈ c.env.globals, g.source = .external → L g.name → In L 0 g.binding.ty
   vars : ∀ x ∈ v.vars, In L 0 x.2.1 ∧ In L 0 x.2.2
+  reserved : Reserved L c
 
 /-- `θ` gives every constant of the case a closed member of its type, and the
 equations of the case hold. -/
@@ -224,7 +253,7 @@ theorem Good.settles (g : Good L θ s v c) {t u} (h : settle t v c = .ok (u,d)) 
   exact settleSame g.fits.names.closed g.fits.defs g.fits.facts p
 
 theorem Made.learn (m : Made L v c) {a b} (ka : In L 0 a) (kb : In L 0 b) : Made L v {c with facts := c.facts ++ [(a,b)]} :=
-  ⟨m.known,m.plain,m.fresh,m.parts,m.below,fun f i => (List.mem_append.mp i).elim (m.facts f) fun i => by cases List.mem_singleton.mp i; exact ⟨ka,kb⟩,m.typed,m.vars⟩
+  ⟨m.known,m.plain,m.fresh,m.parts,m.below,fun f i => (List.mem_append.mp i).elim (m.facts f) fun i => by cases List.mem_singleton.mp i; exact ⟨ka,kb⟩,m.typed,m.vars,⟨m.reserved.live,m.reserved.entries,m.reserved.table⟩⟩
 theorem Good.learn (g : Good L θ s v c) {a b} (h : Agree θ a b) : Good L θ s v {c with facts := c.facts ++ [(a,b)]} :=
   ⟨g.right,fun f i => (List.mem_append.mp i).elim (g.facts f) fun i => by cases List.mem_singleton.mp i; exact h,g.typed,g.vars⟩
 
@@ -312,7 +341,7 @@ theorem partGood {a x t} (h : part a v c = .ok (x,d)) (m : Made L v c) (g : Good
   have ext : Ext L θ (SigMap.set θ (partName c.parts) t) := ⟨rfl,fun k o => setThere fun e => new (e ▸ o)⟩
   have cl := setClosed (k := partName c.parts) g.right.names.closed sh
   have sub : ∀ k, L k → L k ∨ k = partName c.parts := fun _ => .inl
-  refine ⟨fun k => L k ∨ k = partName c.parts,_,sub,ext,⟨m.known,fun k p => .inl (m.plain k p),?_,?_,?_,?_,?_,fun x i => ⟨(m.vars x i).1.mono sub,(m.vars x i).2.mono sub⟩⟩,
+  refine ⟨fun k => L k ∨ k = partName c.parts,_,sub,ext,⟨m.known,fun k p => .inl (m.plain k p),?_,?_,?_,?_,?_,fun x i => ⟨(m.vars x i).1.mono sub,(m.vars x i).2.mono sub⟩,?_⟩,
     ⟨g.right.ext m.known m.plain ext cl,?_,?_,fun x i => by rw [ext.act (m.vars x i).1,ext.act (m.vars x i).2]; exact g.vars x i⟩,by simp only [SigMap.act]; exact setHere ..,.inr rfl,rfl,rfl,rfl⟩
   · intro n h; exact h.elim (m.fresh n) fun e => (freshPart e).elim
   · intro n h
@@ -331,6 +360,13 @@ theorem partGood {a x t} (h : part a v c = .ok (x,d)) (m : Made L v c) (g : Good
       rcases l with l | l
       · exact (m.typed e i x l).mono sub
       · exact (Nat.lt_irrefl _ ((m.below e i).2 _ l)).elim
+  · refine ⟨fun n p => p.elim (m.reserved.live n) (fun e => (waitPart e).elim),?_,?_⟩
+    · intro x i n e
+      cases i with
+      | head => exact (waitPart e.symm).elim
+      | tail _ i => exact m.reserved.entries _ i n e
+    · intro f i
+      exact ⟨(m.reserved.table _ i).1,.tail _ (m.reserved.table _ i).2⟩
   · exact fun f i => (ext.agree (m.facts f i).1 (m.facts f i).2).mpr (g.facts f i)
   · intro e i x l
     cases i with
@@ -610,13 +646,19 @@ theorem Steady.shapeOf (t k ix row j) : Steady (shapeOf t k ix row j) := (Steady
   split
   · exact .learn _ _
   · exact .stop
-theorem shapesSteady {t a r} (q : shapes t a v c = .ok r) : ∀ x ∈ r.1, Steady x := by
+theorem shapesSatisfy {P : R Unit → Prop} {t a r}
+    (pair : ∀ b c s u, P (do
+      let x ← part s
+      let y ← part (UK2.subst [x] u)
+      learn t (.pack (.sigma b c s u) x y)))
+    (ctor : ∀ k ix r j, P (shapeOf t k ix r j))
+    (q : shapes t a v c = .ok r) : ∀ x ∈ r.1, P x := by
   unfold shapes at q
   split at q
   · cases q
     intro x i
     cases List.mem_singleton.mp i
-    exact (Steady.part _).bind fun _ => (Steady.part _).bind fun _ => .learn _ _
+    exact pair _ _ _ _
   · rename_i k ix
     obtain ⟨_,_,p,q₁⟩ := runBind.mp q; cases p
     obtain ⟨f,_,p,q₂⟩ := runBind.mp q₁
@@ -636,8 +678,13 @@ theorem shapesSteady {t a r} (q : shapes t a v c = .ok r) : ∀ x ∈ r.1, Stead
       dsimp only at e
       split at e
       · cases e
-      · cases e; exact .shapeOf _ _ _ _ _
+      · cases e; exact ctor _ _ _ _
   · cases q
+
+theorem shapesSteady {t a r} (q : shapes t a v c = .ok r) : ∀ x ∈ r.1, Steady x :=
+  shapesSatisfy (P := Steady)
+    (fun _ _ _ _ => (Steady.part _).bind fun _ => (Steady.part _).bind fun _ => .learn _ _)
+    (fun _ _ _ _ => .shapeOf _ _ _ _ _) q
 
 /-- Keeping a table changes no previous obligations. This is the precise
     additional typing obligation for a fixed interpretation and live set. -/
@@ -657,10 +704,10 @@ theorem Good.keep_iff (g : Good L θ s v c) (ws : List Waiting) :
       exact added f i l
     · exact g.typed x m ext l
 
-theorem Made.keep (m : Made L v c) (ws : List Waiting)
+theorem Made.keep (m : Made L v c) (ws : List Waiting) (names : Reserved L (c.keep ws))
     (added : ∀ f ∈ ws.take (ws.length - c.waiting.length),
-      Plain f.name ∧ In L 0 f.type) : Made L v (c.keep ws) := by
-  refine ⟨m.known,m.plain,m.fresh,m.parts,?_,m.facts,?_,m.vars⟩
+      ((∀ n, f.name ≠ freshName n) ∧ ∀ n, f.name ≠ partName n) ∧ In L 0 f.type) : Made L v (c.keep ws) := by
+  refine ⟨m.known,m.plain,m.fresh,m.parts,?_,m.facts,?_,m.vars,names⟩
   · intro x mem
     rcases List.mem_append.mp mem with h|h
     · obtain ⟨f,i,rfl⟩ := List.mem_map.mp h
@@ -725,4 +772,13 @@ theorem Covered.good (D : Declared s) (full : s.holes = []) {x : R Unit} (still 
 end
 #print axioms Covered.withTable
 #print axioms Covered.good
+/-- What the comparison of a body rests on: where a case is asked for or left
+out, each function that waits then has a value. There is none for a body whose
+functions wait for no argument. -/
+structure Rests (s : Sig) (v : View) (body : Syn) (a : Expr) : Prop where
+  opened : ∀ c u b ws, c.waiting = [] → check deep body a v c = .error (.open_ u b ws) → Filled s ws
+  never : ∀ c ws, c.waiting = [] → check deep body a v c = .error (.never ws) → Filled s ws
+  done : ∀ c r d, c.waiting = [] → check deep body a v c = .ok (r,d) → d.waiting = []
+
+
 end Surface.Reread

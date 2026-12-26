@@ -126,8 +126,8 @@ theorem sameSettled {a b : Expr} {f : R β} {p m'} (m : Made L v c) (ka : In L 0
     · exact .wrong
 
 /-- Opening a value of a type. -/
-theorem Is.openUp {t a} (h : Is s (Now s P L v c) L t a) {A : (String → Prop) → α → Prop} {B : SigMap → α → Prop} : Says s P L v c (Reread.openUp t a : R α) A B :=
-  .openUp h.live h.type fun θ g p => h.mean θ ⟨p,g⟩
+theorem Is.openUp {t a} (h : Is s (Now s P L v c) L t a) (m : Made L v c) {A : (String → Prop) → α → Prop} {B : SigMap → α → Prop} : Says s P L v c (Reread.openUp t a : R α) A B :=
+  .openUp m h.live h.type fun θ g p => h.mean θ ⟨p,g⟩
 
 /-- Names for values. -/
 abbrev Vars (s : Sig) (Q : SigMap → Prop) (L : String → Prop) (vars : List (String × Expr × Expr)) : Prop := ∀ x ∈ vars, Is s Q L x.2.1 x.2.2
@@ -148,4 +148,31 @@ theorem varIs {x t a} (m : Made L v c) (h : v.vars.lookup x = some (t,a)) : Is s
       · rename_i e; cases h; cases eq_of_beq e; exact .head _
       · exact .tail _ (ih h)
   exact ⟨(m.vars _ i).1,(m.vars _ i).2,fun θ q => q.2.vars _ i⟩
+
+/-- The part of reaching a constructor that needs the interpretation of the
+    waiting functions. A successful call must give a member of the same type. -/
+def CallsTyped (s : Sig) (n : Nat) : Prop :=
+  ∀ {P L v c t a}, Made L v c → Is s (Now s P L v c) L t a →
+    UK3.mentions (c.waiting.map (·.name)).contains t = true →
+    Says s P L v c (goesOn n t)
+      (fun M r => ∀ u, r = some u → In M 0 u)
+      (fun η r => ∀ u, r = some u → El s.fams (η.act u) (η.act a))
+
+theorem Is.reached {n} (calls : ∀ i, i < n → CallsTyped s i) {t a}
+    (m : Made L v c) (j : Is s (Now s P L v c) L t a) : ValueIs s P L v c a (Reread.reached n t) := by
+  induction n generalizing P L v c t with
+  | zero => exact .deep
+  | succ n ih =>
+    unfold Reread.reached
+    refine j.settle m fun t' j' _ => (Quiet.waits _).then_ fun w e => ?_
+    cases w
+    · exact j'.value m
+    refine Says.next (calls n (Nat.lt_succ_self _) m j' e.symm) fun r M Q d md st k h => ?_
+    cases r with
+    | none => exact (j'.on st).value md
+    | some u =>
+      exact ih (fun i l => calls i (Nat.lt_succ_of_lt l)) md
+        ⟨k u rfl,j.type.mono st.sub,fun θ p => h θ p u rfl⟩
+
+#print axioms Is.reached
 end Surface.Reread

@@ -1,7 +1,23 @@
-# 第3版の照合と待つ定数（6543a23）
+# 第3版の照合と束縛の範囲（bd77f6f からの変更）
 
-## 定理文の差
+## 定理文と前提の差
 
+- `Plain` から `freshName`、`partName` に加え `waitName` も除いた。
+  `Known`、`Ground.names`、`In Plain` が要求する名前の条件が強くなる。
+  `Made` に `Reserved` を追加したので、これを仮定する補題と `Here` の仮定も強くなる。
+  上位では `Ground.here`、`entered`、`Program.here`、`Program.told`、
+  `Program.knows`、`Program.right`、`Program.compared` に間接的に影響する。
+  `Ext Plain` の要求は逆に弱くなる。検査側は既存の `plainB` が先頭の $ を除く。
+  `Ground.closed`、`Ground.right`、`enterReady`、`Program.ready`、`Program.halts`、
+  `Program.total`、`Program.argument`、`Program.join` にも同じ影響がある。
+  `Program.right` の文そのものには手を付けていない。
+- `Made.keep` では追加する名前について通常の名前であることを要求せず、未知値・部分の名と異なることと
+  保存後の `Reserved` を要求する。`Later` と `Grow` は新しく作った名前の範囲を記録する。
+- `Says` は成功時・開く要求時に名前の解釈の拡張を与える。`Says.openUp` と `Is.openUp` は
+  `Made` を使う。開く値は待つ名前を含んでよい。`Says` の `Filled` は外した。
+  `Says.later` は再利用する名前が解釈の範囲にあることと、新規の閉じた値の存在を使う。
+  `boundPi`、`boundSigma`、`Is.lam` の文は維持した。本体終了時の表と継続の表を分けた補題を追加した。
+  `Rests` から `Program.told` に残る `Filled` の除去は未完了。
 - `Agreement.lean` の `equalQuietRun` と `equalQuiet` に `QuietFacts c` を加えた。
   元の二つの文への反例は `Waiting3.lean` の `quietCounterexample` と `quietMeaningFails`。
   `equalSame` と `Compared.lean` の `equalRun` は空の表からこの条件を導けるので、文は同じ。
@@ -11,17 +27,13 @@
   従来の結論の `e.waiting = []` を保つための十分条件で、待つ関数を使わない場合に限る。
   元の一般性では成り立たないことを `Kept3.emptyConclusionFails` で証明した。
   表を引き継ぐ場合の補題を `Covered.withTable` として分けた。旧 `inAll` に対する `runInAll` は削除した。
-- `Program.right`、`Program.told`、`Rests` の文は変更していない。
-  `Program.told` が `Rests.opened` と `Rests.never` を通じて要求する `Filled` はまだ残る。
-  `Rests.done` も成功時の表が空であることを要求している。
 
 ## 結論
 
-`Agreement`、`Cases`、表の補題、二つの反例ファイルは Lean で通る。全体のビルドは未完了。
-手順2で問題になったのは、内側で型を確認した待つ関数を、外側で直ちに閉じた値として解釈できるかどうか。
-実際の `sameBody` で、開始時の `Made` と `Good`、登録時の `Filled`、`everywhere` の成功が
-そろっても、`Case.keep` 後の `Made` と `Good` が両立しない例を証明した。
-この条件を上位の定理に追加することはせず、ここで意味論の接続を止めた。
+束縛の内側の登録を消す処理と、開く要求にその名前が残らないこと、予約名と登録の両立を確認した。
+**現行の `everything` は異なる値を返す翻訳を受理する。** `equalAt` の比較用引数が場合分けを通じて
+別の束縛に使われる。修正案ではこの受理が変わるので、依頼に従い本体には適用していない。
+`Calm`、`Keeps` と条件付きの `Says.interpretsOpen` は通る。全体の証明は未完了。
 
 ## 選んだ形
 
@@ -31,7 +43,7 @@
 無名関数専用の帰納法を増やしても、束縛を抜けた後の環境は復元できない。
 この統合は設計段階で、`Told` と `enter` の証明への組み込みは未完了。
 
-表の不変条件は一つにした。登録した名前が、その時の環境で原文を閉じた関数をその型で表す。
+表の意味に関する不変条件は一つにした。登録した名前が、その時の環境で原文を閉じた関数をその型で表す。
 `Waiting.lean` では名前の解釈を `rep` に抽象化した。
 
 ```lean
@@ -86,8 +98,7 @@ unless SourceEq.params f.params ps && SourceEq.syn f.body body do return false
   表の保存、旧表が末尾にあること、返した名前が今回の関数を表すことを示す。
   新規名の意味を `everywhere` から構築する証明は残る。
 - `keepTable` は `ws = new ++ c.waiting` で両部分が同じ解釈を満たすときの保存と、
-  新規部分だけが大域名に追加されることを示す。`Made.keep` は新規名が `Plain` で型が
-  `In L 0` なら `Made` を保つ。`Good.keep_iff` の条件は次節に記す。
+  新規部分だけが大域名に追加されることを示す。保存後の解釈には `Grow.restore` を使う。
 - `stuckOnTable` と `stuckOnAgrees` は適用、除去、組の分解の下で表と関係を保存する。
   `stuckOnAsked` は実装の `asked.findM?` に適用した。事実が `Holds θ asked` を満たし、
   小さい燃料の `equal` が真偽どちらでも表を保ち、真なら `Agree θ` を与えるという帰納法の仮定の下で、
@@ -102,141 +113,168 @@ unless SourceEq.params f.params ps && SourceEq.syn f.body body do return false
 ∀ f ∈ c.facts, UK3.mentions (c.waiting.map (·.name)).contains f.1 = false
 ```
 
-`quietCounterexample` では `h($fn0) = Z` の下で、右辺に待つ名前のない組
-`(Z,Z)` と `(Z,S)` の比較が燃料1でエラー、2で正常終了となる。燃料を取らない `look` と常に等しいとは言えない。
-`quietMeaningFails` では登録した本体は常に `Z`、解釈は常に `S` を返す。
-`h(g) = (Z,g(Z))` で、事実 `h($fn0) = (Z,S)` はこの解釈で成立する。
-`Fits` は真で、`equal` は `h(constZ)` の第2成分と `S` を等しいと判定するが、
-`Agree` は偽。登録した原文と解釈の対応を `Fits` が要求しないために起こる。
+`quietCounterexample` と `quietMeaningFails` は、それぞれ比較の実行結果と意味について旧条件では足りないことを示す。
 
-`Covered.good` の旧文は任意の `x : R Unit` を扱っていた。`emptyConclusionFails` の
-`probe` は表が空なら一つの関数を持つ場合分けを要求し、非空なら成功する。
-`Opens`、要求時の `Filled`、`Covered`、開始時の各前提を満たすが、
-表が空のまま成功または `never` となる状態は存在しない。
-以下の `sameBody` の反例とは目的を分けてある。
+## 束縛と表の復元
 
-## 引き継ぎで足りない条件
+`leaveBinder` で本体側の処理を一度だけ囲む。成功時は入力状態、開く要求時は入力の表に戻す。
+`below` では復元前に結果の `waits` を見る。復元後では内側の名前を見逃す。
+`outside` は本体成功後の処理が開く要求を出す場合も含める。呼び出し元ごとに例外を捕まえると
+継続からの要求を取りこぼす。`belowLeaves`、`outsideLeaves` と `Says.under` が共通の根拠。
+`opensOuter` は落とす番号の名前が要求中にないこと、`opensOut` は値も型も外の名前だけで書けることを示す。
+`Kept3` の `bothVisible` は内側で $fn1 と $fn0 が見える例。
+`retainOuter`、`retainRequest`、`retainLaterRequest`、`retainBelow` では外の $fn0 だけが残る。
+空型の変数を捕まえた例でも `actual` と `escaped` により外に出る表は空になる。
 
-`Cases.lean` で、解釈と生きている名前の集合を固定したときの必要十分条件を証明した。
+`Grow.restore` は拡張後の `Made` と `Good` を `Case.keep` に移す。
+`Says.interpretsOpen` は各開始状態で `Says` があり、表の条件が `Later` で保たれる場合の補題。
+これを任意の `sameBody` に適用できるという主張とは区別する。
 
-```lean
-theorem Good.keep_iff (g : Good L θ s v c) (ws : List Waiting) :
-    Good L θ s v (c.keep ws) ↔
-    ∀ f ∈ ws.take (ws.length - c.waiting.length), L f.name →
-      El s.fams (θ.glob f.name) (θ.act f.type)
-```
+## 比較のための引数
 
-`Covered.withTable` では新しい名前の解釈を選ぶ余地を残した。
-`InterpretsOpen` が一回の `.open_` ごとに要求する結論は次の通り。
+`research/Right/Kept3.lean` の `etaBody` は N の両方の枝で u を返す関数。
+核は λx.λy.u y。開始状態の next は 1。`etaMade` と `etaGood` が成立し、
+`etaAccepted` により `everywhere` は成功する。ところが `equalAt` の再比較が
+未知の引数 $3 を作り、`etaFresh` により外へ $3 を開く要求が出る。
+表だけを引き継いだ状態では `Made.fresh` が 3 < 1 を要求する。
 
 ```lean
-∃ M η, T ws ∧ (∀ k, L' k → M k) ∧ Ext L' θ' η ∧
-  Made M v (c.keep ws) ∧ Good M η s v (c.keep ws) ∧
-  In M 0 t ∧ In M 0 a ∧ El s.fams (η.act t) (η.act a)
+theorem etaNotInterpreted (T : List Reread.Waiting → Prop) (start : T []) :
+    ¬ InterpretsOpen s compareEta etaView live θ T
 ```
 
-これがあれば、表に関する述語 `T` と開始時の名前の解釈を保ち、`Made` と `Good` が成り立ち、
-比較が成功または `never` で終わる枝がある。`T` は表のみに関する述語で、
-枝に応じた意味論の条件は `Made` と `Good` が担う。
+表にどの条件を足しても空表から始められる限り解決しない。外への要求を単に拒否するとこの例を失う。
+## 値の違う翻訳を受理する例
 
-### 実際の比較での反例
-
-`research/Right/Kept3.lean` は空の型 `E` と、零引数の構成子 `Z`、`S` を持つ型 `N` を使う。
-`n : N` は外側の未知の値 `$0`、`h : (N → E) → N` は引数を捨てて `Z` を返す。
-原文に相当する構文木を次の形に作り、型 `E → N` の定数関数と比較した。
+`research/Right/EtaGap.lean` は二つのプログラムを独立にパースし、翻訳を差し替えて `everything` を実行する。
 
 ```text
-fn(x) {
-  let _ = h(fn(y) { match y { Z => x; S => x; } });
-  match n { Z => Z; S => Z; }
+Library M {
+  data N { Z; S; }
+  fn test(): N -> N -> N {
+    fn(x) {
+      match x {
+        Z => fn(y) { match y { Z => Z; S => S; } };
+        S => fn(y) { Z };
+      }
+    }
+  }
+  fn observe(): N { test()(Z)(S) }
 }
 ```
 
-1. `declared`、`made`、`good` は署名と初期状態の条件を証明する。
-   `actual` の実行では `x : E` に `$1` を振り、内側の関数を `$fn0 : N → E` として登録する。
-   `filled` はそのときの `x` から定数関数を作れることを示す。
-2. `n` の場合分けは `outside` を越える。開く値は古い `$0` で正しいが、
-   `ws` には `$1` を使う `$fn0` が残る。`covered` は `everywhere 256 compareBody` の成功から
-   `Covered` を導く。再利用時の照合は名前の任意のリストについて成功することを示したので、
-   この例は `Syn.free` の計算や取り漏らしに依存しない。
-3. `noClosed` は閉じた `N → E` があればそれを `Z` に適用して空の型の構成子を
-   得てしまうことを示す。`cannotKeepClosed` がこの結果を実際の表に適用する。
-   `waitPlain` により `Plain (waitName i)` は真で、`Made.plain` がこの名前を生きているとする。
-   すると `Good.typed` と `Good.right.names.closed.glob` が閉じた値を強制する。
-   `noGood` は族の対応を保つどの拡張でも矛盾することを示す。
+比較先は `test` の本体を `fn(x) { fn(y) { Z } }` に置き換えて翻訳したもの。
+`lake env lean --run research/Right/EtaGap.lean` の出力は次の通り。
 
-```lean
-theorem noGood : ∃ t a ws, request = .error (.open_ t a ws) ∧
-    ∀ M η, η.fam = θ.fam → Made M view (before.keep ws) → ¬ Good M η s view (before.keep ws)
-
-theorem notInterpreted (T : List Reread.Waiting → Prop) (start : T []) :
-    ¬ InterpretsOpen s compareBody view live θ T
+```text
+base OK, swapped OK, kernel Z, source (some S)
+own OK, kernel S
 ```
 
-従って、空の表から始めて、保持した全定数に直ちに値を与える証明はこのままでは成立しない。
-この例の比較対象は正しい定数関数で、誤訳の受理を示す例ではない。
+一時ファイルで bd77f6f の `Reread` をそのまま使った結果も同じだった。
+以下の一行だけを現行定義から変えた試作では、`base OK`、`swapped` は
+`test was translated to something else`、`own OK, kernel S`。試作ファイルは削除した。
 
-### 別の問題となる名前の衝突
+`Eta3.lean` では同じ形の構文木で、`observed` が原文の S、`kernelZ` が核の Z、
+`accepted` が `enter` の成功、`privateArgument` が $2 を開く要求を証明する。
+開始番号が 0 のとき、`lambda` は $0 を作る。最初の `equal` は $1 を作って比較に失敗する。
+続く `equalAt` は $2 を x に使う。外でこれを開くと再実行では番号が巻き戻る。
+$2 = Z の場合、先に実行される `equal` が内側の y に $2 を使って Z の枝だけを見る。
+$2 = S の場合は再比較で x = S となり Z が返る。両方とも照合に成功してしまう。
+これは `Program.right` の全前提を満たす反例ではない。従来の `Rests.done` は待つ関数を除外している。
 
-`Kept3.nameClash` では、手書きの核の項 `.global (waitName 0)` が `In Plain 0` を満たす。
-その解釈を型 `N → N` で常に `Z` を返す関数とした。原文の関数は `Z` に対して `S` を返す。
-`enter` は新しく同じ `$fn0` を割り当てたため、異なる結果でも成功した。
-これは `enter` の入力を手で構成した例。パーサーと通常の翻訳を通ったプログラムで起きるとは示していない。
-また `Rests.done` を満たさないので、現行の `Program.right` 自体への反例でもない。
-
-### 次に必要な変更（未適用）
-
-- 核の項と宣言の名前が `$fn` の名前空間を使わないことが必要になる。
-  例えば `Plain` に `∧ ∀ n, k ≠ waitName n` を追加する案がある。
-  これは `Program.told` の `In Plain 0 whole` などを実質的に強めるため、今回適用していない。
-- 内側の環境にしか値がない関数は、環境を復元できるまで解釈を要求しない方法が考えられる。
-  その場合は再利用時に `$n` がどの引数を指すかと、開く値の中の待つ名前には解釈があることを示す必要がある。
-  `Plain` から `$fn` を外すだけで、すべての待つ関数に閉じた値を与えられるようにはならない。
-- 実装側で今回の持ち出しだけを防ぐ最小の候補は、`outside` の捕捉時に束縛の内側で増えた項目を戻すこと。
-  `opens` は外で既知の大域定数だけを通す。次の差分は提案で、未適用・未検証。
-  `below` や、成功してから後続の処理で場合分けを要求する経路は別途確認が必要。
-  `h(w)` を開く通常の経路では表の引き継ぎが必要なので、`Case.keep` を全面的に外す案は採らない。
+### 未適用の最小の修正候補
 
 ```diff
--    | .open_ v a ws => do if ← opens c v a then throw (.open_ v a ws) else pure none
-+    | .open_ v a _ => do if ← opens c v a then throw (.open_ v a (← get).waiting) else pure none
+-    equalAt fuel (subst [c] t) (.app l c) (.app r c)
++    equal.holds (equalAt fuel (subst [c] t) (.app l c) (.app r c))
 ```
 
-## 検証と残った文
+`equal` が束縛の下の比較で使う `holds` に合わせる。引数を作ってからその場で全場合を調べるため、
+外で同じ番号を割り振り直さない。`Eta3.scopedAt` は研究用の実装。
+`scopedRejects` が上の誤った翻訳の拒否、`scopedAcceptsEta` が正しい η 展開の受理を証明する。
+失敗を偽にまとめる点と、場合分けの深さの上限を内側で取り直す点でも従来と差があり得る。
 
-`LEAN_NUM_THREADS=1` を設定し、Lean と Lake の呼出しは順に行った。
+## 型の帰納法の条件
 
-- `lake build yuta Tests.SourceGaps Tests.SurfaceNames Tests.OneReread Tests.SourceSearch Tests.SourceMain Yuta.Surface.Equality research.Right.Kept3` 成功。
-  `Agreement`、`Cases`、`Waiting`、`SyntaxEq`、`Waiting3` もこの依存関係で検証した。
-- `lake env lean --run Tests/SourceGaps.lean` 成功。型引数と予約名の検査も期待通り。
-  `Tests.SurfaceNames` は変更の前後でビルド時の検査に成功。
-- `lake env lean --run Tests/OneReread.lean` の21組で見逃し0。
-- `lake env lean --run Tests/SourceMain.lean 400` 経由で `Tests.SourceSearch` を実行。
-  400本すべて受理、30,544呼出しと127等式で差0。字句の試験も400本受理、7,960呼出しで差0。
-  同じ実行の既存例では1,680呼出し、609件の法則、18件のスキップがあった。
-- `lake env lean --run Tests/SourceMain.lean holes 400` は400本受理、65,128呼出しで差0。
-- `lake env lean --run research/Right/ThirdGap.lean` は全3組の `base` と `own` が OK。
-  `swapped` は1番目の `(x: Z, x)` と2番目の `(Z, x)` で拒否（原文 `S(Z)`、核 `Z`）。
-  3番目の `(x: Z, Z)` は OK。1番目も変更前から拒否されている。
-- 上の5件の実行出力を、6543a23 の実装変更前後で `cmp` により照合し、すべて一致。
-  これはこの試験範囲の結果で、任意の構文木についての受理不変性ではない。
-- `lake build Yuta yuta Tests` は失敗。`Says.lean` の227行は `openUp` が型だけを検査するのに
-  値にも `Still` を要求する。596行は `later` の旧引数、613行は削除された `inAll` に依存している。
-  `Later.globs` の新しい大域名は `freshName` に限られており、新規 `waitName` の追加も扱えない。
-  この先の `Compared.compared` で `R.opened` が与える `Filled` は `Covered.good` の
-  空表条件を満たさない。`Calm`、`Keeps`、`Speaks`、`Typing` など上位の再検証と
-  `Program.right` の間接前提の除去は未完了。
+`Kept3.reuseOld` で、既に登録した $fn0 を同じ関数が再利用する。`dormant` は
+`Made.back` と `Good.back` だけで開始すると、$fn0 が解釈の定義域から外れていてもよく、
+この場合 `Reads.lambda` の結論が成立しないことを示す。`Grow.added` は古い番号を新規登録として扱えない。
+また `unfaithful` では、すべての待つ名前が生きていて `Made` と `Good` が成り立つが、
+S を返す登録に同じ型で Z を返す解釈を与えられる。実際の `reached` は S を返し `Agree` が成立しない。
+両例とも抽象的な開始状態の反例であり、正しい初期状態からの実行でこうなるとは主張しない。
+必要な条件は、`∀ f ∈ c.waiting, L f.name` と、各生きた名前の値をその本体に対応させる上記の `Table`。
+`Good.register` は与えた値を新しい名前に割り当てる。値そのものを全場合の検査から構成する証明が残る。
+
+さらに `staleCall` では開始時の next が 1 なのに、表の保存環境だけが $3 を参照する。
+外の `Made`、`Good`、呼び出す項の型は成立し、`goesOn` は $3 を返す。
+`callsNeedScope : ¬ CallsTyped s 64` は、表の保存環境を制限しない全称命題への反例。
+`Made` が今見ている環境だけを調べることが原因で、これも任意に作った開始状態の例。
+捕捉した名前が登録時に解釈でき、その解釈が使う側で保たれることを、表の意味と一緒に示す必要がある。
+
+## 通った範囲と残った文
+
+- `Says.everywhere` は本体の検査が成功すれば元の状態で継続し、継続で `Covered` を使えることを示す。
+  `shapesSatisfy` は場合分けの各枝の状態保存と、そこから新しい要求が出ないことの両方に使った。
+  `Covered.says` は各開始状態での `Says` と `Later` による表の条件の保存から、
+  与えた解釈を延長して成功する枝を取り出す。`never` の枝を `Filled` なしで除外する。
+- `keep` は `called`、`goesOn`、`reached` を含む読みの成功が `Later` を満たすことを示す。
+  `Calm.rests` は `noFn` が真の本体では開く要求や成功に待つ名前がないことから従う。
+  `Rests` の定義は `Compared` から `Cases` へ、`anyLooks` と `distinctIn` は
+  `Typing` から `Looks` へ移し、比較の証明を経由せず検査できるようにした。
+- `Is.reached` は残りの燃料より小さい呼び出しで `CallsTyped` があれば型を保つ。
+  `readBindPatWithCalls`、`readArmsWithCalls` はこの条件下で、呼び出した先で増えた名前の解釈を
+  パターンと枝の残りに引き継ぐ。元の無条件の定理は未証明。
+
+`lake build Yuta yuta Tests` は `Yuta/Surface/Typing.lean` の次の三か所で失敗した。
+
+| 行 | 定理 | 残ったゴール |
+| --- | --- | --- |
+| 424 | `readBindPat` | `∀ i, i < n → CallsTyped s i` |
+| 555 | `readLambda` | 下記の二つ |
+| 635 | `readArms` | `∀ i, i < n → CallsTyped s i` |
+
+```lean
+∀ f ∈ (c.more a).waiting, L f.name
+∀ θ, Good L θ s v (c.more a) → P θ ∧ Good L θ s v c →
+  ∃ u, Shut u ∧ El s.fams u (θ.act g)
+```
+
+一つ目と `CallsTyped` を現状の開始条件だけから得ることには上記の反例がある。
+二つ目については各引数で読めることから、一つの閉じた関数を作る証明がない。
+`Compared` の `compared`、`Speaks` の `speakLambda`、`entered` から `Program.right` までが残る。
+`Rests.opened` の `Filled` は `Covered.good` の空表条件を与えず、`Rests.done` は成功した関数の表を空に制限する。
+成功後の表の解釈と、比較中に作る名前の範囲の双方が必要になる。
+`Parts`、`Certify`、`Speaks` の編集は上流の失敗でビルド未確認。`Syn.free` の全域化は行っていない。
+
+## 実行した試験
+
+`LEAN_NUM_THREADS=1` で一つずつ実行した。
+`lake build Yuta.Surface.Keeps Yuta.Surface.Calm research.Right.Eta3 Tests.SourceGaps Tests.SurfaceNames Tests.OneReread Tests.SourceSearch Tests.SourceMain`
+は成功した（295 jobs）。これには `Agreement`、`Cases`、`Says`、`Facts`、`Looks`、
+`Waiting3`、`Kept3` と `Tests.SurfaceNames` の証明も含まれる。
+
+次の五つは `lake env lean --run` で実行し、変更前に保存した出力とバイト単位で一致した。
+この範囲で受理が狭まったプログラムはなかった。
+
+| 引数 | 結果 |
+| --- | --- |
+| `Tests/SourceGaps.lean` | 終了値 0。既存の `not seen` を含み、出力に差なし |
+| `Tests/OneReread.lean` | 21 組、どれも 0 missed |
+| `Tests/SourceMain.lean 400` | SourceSearch は 400 本受理、30,544 呼び出しと 127 等式で差 0。lex も 400 本受理、7,960 呼び出しで差 0 |
+| `Tests/SourceMain.lean holes 400` | 400 本受理、65,128 呼び出しで差 0 |
+| `research/Right/ThirdGap.lean` | base と own はすべて OK。swapped は 1 本目 `(x: Z, x)` と 2 本目 `(Z, x)` を拒否し、3 本目 `(x: Z, Z)` は OK。1 本目も拒否するのは変更前と同じ |
 
 ## 変更ファイル
 
-- `Yuta/Surface/Reread.lean`、`Yuta/Surface/SyntaxEq.lean`、`Yuta/Surface/Waiting.lean`
-- `Yuta/Surface/Agreement.lean`、`Yuta/Surface/Cases.lean`、`Yuta/Surface/Compared.lean`
-- `research/Right/Waiting3.lean`、`research/Right/Kept3.lean`、`research/Right/PROOF3.md`
+- `Yuta/Surface/` の `Reread.lean`、`Cases.lean`、`Says.lean`、`Facts.lean`、`Looks.lean`、
+  `Keeps.lean`、`Calm.lean`、`Typing.lean`、`Compared.lean`、`Speaks.lean`、`Parts.lean`、`Certify.lean`
+- `research/Right/` の `Kept3.lean`、`Eta3.lean`（新規）、`EtaGap.lean`（新規）、`PROOF3.md`
 
 ## `#print axioms` の出力
 
-成功したビルドから、対象ファイルの出力を行番号等を除いて記す。
-未ビルドの `Program.right` の公理は確認できていない。
+成功した対象の主要な補題、および `Typing` で個別に成立した二つの条件付き補題の出力。
+失敗した `reads` には Lean のエラー回復による `sorryAx` が表示されるため、証明済みに数えていない。
 
 ```text
 'Surface.SourceEq.syn_eq' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -247,6 +285,10 @@ theorem notInterpreted (T : List Reread.Waiting → Prop) (start : T []) :
 'Surface.Reread.Agree.inside' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Surface.Reread.everywhereCovers' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Surface.Reread.Covered.found' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Surface.Reread.Good.keep_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Surface.Reread.Made.keep' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Surface.Reread.Covered.withTable' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Surface.Reread.Covered.good' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Surface.Reread.WaitingProof.sameWaitingAgrees' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Surface.Reread.WaitingProof.sameWaitingSpec' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Surface.Reread.WaitingProof.onUsed' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -255,10 +297,18 @@ theorem notInterpreted (T : List Reread.Waiting → Prop) (start : T []) :
 'Surface.Reread.WaitingProof.stuckOnAsked' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Surface.Reread.WaitingProof.stuckOnAgrees' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Surface.Reread.WaitingProof.stuckOnTable' depends on axioms: [propext, Classical.choice, Quot.sound]
-'Surface.Reread.Good.keep_iff' depends on axioms: [propext, Classical.choice, Quot.sound]
-'Surface.Reread.Made.keep' depends on axioms: [propext, Classical.choice, Quot.sound]
-'Surface.Reread.Covered.withTable' depends on axioms: [propext, Classical.choice, Quot.sound]
-'Surface.Reread.Covered.good' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Surface.Reread.Grow.restore' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Surface.Reread.Says.interpretsOpen' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Surface.Reread.opensOuter' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Surface.Reread.opensOut' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Surface.Reread.Says.openUp' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Surface.Reread.Says.below' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Surface.Reread.Says.outside' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Surface.Reread.laterRegister' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Surface.Reread.laterRun' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Surface.Reread.Made.register' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Surface.Reread.Good.register' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Surface.Reread.Is.reached' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Right.Waiting3.localRule' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Right.Waiting3.Example.registered' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Right.Waiting3.Example.differentBody' depends on axioms: [propext, Classical.choice, Quot.sound]
@@ -271,16 +321,43 @@ theorem notInterpreted (T : List Reread.Waiting → Prop) (start : T []) :
 'Right.Waiting3.Example.separated' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Right.Waiting3.Example.quietCounterexample' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Right.Waiting3.Example.quietMeaningFails' depends on axioms: [propext, Classical.choice, Quot.sound]
-'Right.Kept3.nameClash' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Right.Kept3.staleCall' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Right.Kept3.callsNeedScope' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Right.Kept3.reuseOld' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Right.Kept3.dormant' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Right.Kept3.unfaithful' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Right.Kept3.etaAccepted' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Right.Kept3.etaNotInterpreted' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Right.Kept3.etaFresh' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Right.Kept3.escaped' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Right.Kept3.keptGood' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Right.Kept3.reserved' depends on axioms: [propext]
+'Right.Kept3.bothVisible' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Right.Kept3.retainOuter' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Right.Kept3.retainRequest' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Right.Kept3.retainLaterRequest' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Right.Kept3.retainBelow' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Right.Kept3.privateResult' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Right.Kept3.filled' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Right.Kept3.emptyConclusionFails' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Right.Kept3.made' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Right.Kept3.good' depends on axioms: [propext, Classical.choice, Quot.sound]
-'Right.Kept3.noGood' depends on axioms: [propext, Classical.choice, Quot.sound]
-'Right.Kept3.notInterpreted' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Right.Kept3.covered' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Right.Kept3.declared' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Right.Kept3.actual' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Right.Kept3.noClosed' depends on axioms: [propext, Classical.choice, Quot.sound]
-'Right.Kept3.cannotKeepClosed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Surface.Reread.sameWaitingLooks' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Surface.Reread.Says.later' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Surface.Reread.Says.everywhere' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Surface.Reread.Covered.says' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Right.Eta3.scopedAcceptsEta' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Right.Eta3.observed' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Right.Eta3.kernelZ' depends on axioms: [propext, Classical.choice]
+'Right.Eta3.privateArgument' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Right.Eta3.accepted' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Right.Eta3.scopedRejects' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Surface.Reread.Calm.rests' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Surface.Reread.keep' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Surface.Reread.readBindPatWithCalls' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Surface.Reread.readArmsWithCalls' depends on axioms: [propext, Classical.choice, Quot.sound]
 ```

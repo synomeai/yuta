@@ -1,4 +1,4 @@
-import Yuta.Surface.Programs
+import Yuta.Surface.Looks
 
 /-! **A body without `fn(...)` meets the conditions of a comparison.** Only a
 `fn(...)` can wait for its argument. Where the body has none, nothing waits when
@@ -84,11 +84,10 @@ theorem bindInLooks (c t) : Looks (bindIn c t) := by have := waitsLooks t; unfol
 theorem opensLooks (c v a) : Looks (opens c v a) := by unfold opens; looks
 theorem Calm.openUp (t a) : Calm (Reread.openUp t a : R α) := by
   unfold Reread.openUp
-  have := (waitsLooks t).calm
   have := (waitsLooks a).calm
   have last : Calm (do throw (.open_ t a (← get).waiting) : R α) :=
     .getBind fun _ z => .throw_ ⟨fun _ _ _ q => (by cases q; exact z),fun _ q => (by cases q)⟩
-  refine .bind ‹_› fun _ => .bind ‹_› fun _ => ?_
+  refine .bind ‹_› fun _ => ?_
   split
   · exact .bind .stop fun _ => last
   · exact last
@@ -98,7 +97,33 @@ theorem Calm.attempt (h : Calm x) : Calm (Reread.attempt x) := .catch_ h.map fun
 theorem Calm.fitting {f : α → R β} (h : ∀ a, Calm (f a)) : ∀ xs, Calm (Reread.fitting xs f)
   | [] => by unfold Reread.fitting; exact .pure _
   | x::xs => by unfold Reread.fitting; exact .bind (h x).attempt fun _ => .bind (Calm.fitting h xs) fun _ => .pure _
-theorem Calm.below {c} {x : R Expr} (h : Calm x) : Calm (Reread.below c x) := .catch_ h fun e f => by
+theorem Calm.leave (h : Calm x) : Calm (leaveBinder x) := fun v c z => by
+  unfold leaveBinder
+  cases q : x v c with
+  | ok r => exact Calm.pure r.1 v c z
+  | error e =>
+    cases e
+    · exact Calm.stop v c z
+    · exact Calm.throw_ (e := .open_ _ _ c.waiting)
+        ⟨fun _ _ _ e => by cases e; exact z,fun _ e => by cases e⟩ v c z
+    · have g := h v c z; rw [q] at g; exact g
+    · have g := h v c z; rw [q] at g; exact g
+
+theorem Calm.reached (n t) : Calm (Reread.reached n t) := by
+  cases n with
+  | zero => exact .deep_
+  | succ n =>
+    unfold Reread.reached
+    refine .bind (Quiet.settle _).calm fun u => ?_
+    unfold waits
+    rw [bind_assoc]
+    refine .getBind fun c z => ?_
+    rw [z,pure_bind]
+    have h : anyGlobal (([] : List Waiting).map (·.name)).contains u = false := mentionsNone _
+    rw [h]
+    exact .pure _
+
+theorem Calm.below {c} {x : R Expr} (h : Calm x) : Calm (Reread.below c x) := .catch_ (.leave (h.bind fun t => (waitsLooks t).calm.bind fun _ => by split; exact .bind .stop fun _ => .pure _; exact .pure _)) fun e f => by
   cases e
   · exact .throw_ f
   · dsimp only
@@ -114,7 +139,7 @@ macro "calm" : tactic => `(tactic| repeat first
     | assumption | exact .wrongBind | refine Calm.bind ?_ fun _ => ?_
     | exact .pure _ | exact .wrong | exact .stop | refine Calm.orElse ?_ ?_ | refine Calm.below ?_ | refine Calm.within ?_
     | refine Calm.fitting (fun _ => ?_) _ | split
-  | exact .pure _ | exact .wrong | exact .stop | exact .deep_ | exact .openUp _ _ | exact .unreachable_ | exact .fresh_ _ | assumption
+  | exact .pure _ | exact .wrong | exact .stop | exact .deep_ | exact .openUp _ _ | exact .unreachable_ | exact .fresh_ _ | exact .reached _ _ | assumption
   | exact Quiet.calm .read | exact Quiet.calm .get | exact Quiet.calm (.ofE _) | exact Quiet.calm (.settle _)
   | exact (modeOfLooks _ _ _).calm | exact (refOfLooks _ _).calm | exact (instNamedLooks _ _).calm | exact (equalityLooks _ _).calm
   | exact (equationLooks _ _ _).calm | exact (bindInLooks _ _).calm | exact (distinctIn _ _).calm

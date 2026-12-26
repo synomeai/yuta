@@ -133,20 +133,22 @@ abbrev Below (s : Sig) (P : SigMap → Prop) (L : String → Prop) (v : View) (c
   P θ ∧ Good L θ s v c ∧ Body s L c a B θ
 theorem Below.stays {B : SigMap → Prop} : Stays L (Now s P L v c) L (Now s (Below s P L v c a B) L v d) := .of (fun _ h => h) fun _ q => ⟨q.1.1,q.1.2.1⟩
 include ka hL kr w
-theorem boundPi {k b} : IsTy s (Now s (Below s P L v c a fun θ' => Ty s.fams (θ'.act r)) L v d) L (.pi k b a (under c r)) :=
+theorem boundPiAt {out : Case} {k b} : IsTy s (Now s (Below s P L v c a fun θ' => Ty s.fams (θ'.act r)) L v out) L (.pi k b a (under c r)) :=
   have ⟨_,l,e⟩ := boundTerm hL kr w
   ⟨⟨ka.live,l⟩,fun θ ⟨⟨p,g,body⟩,_⟩ => by
     rw [SigMap.act]
     refine Ty.pi (ka.mean θ ⟨p,g⟩) fun u sh j => ?_
     obtain ⟨θ',x,_,t⟩ := body u sh j
     rw [e θ θ' u g.right.names.closed sh x]; exact t⟩
-theorem boundSigma {k b} : IsTy s (Now s (Below s P L v c a fun θ' => Ty s.fams (θ'.act r)) L v d) L (.sigma k b a (under c r)) :=
+theorem boundPi {k b} : IsTy s (Now s (Below s P L v c a fun θ' => Ty s.fams (θ'.act r)) L v d) L (.pi k b a (under c r)) := boundPiAt ka hL kr w
+theorem boundSigmaAt {out : Case} {k b} : IsTy s (Now s (Below s P L v c a fun θ' => Ty s.fams (θ'.act r)) L v out) L (.sigma k b a (under c r)) :=
   have ⟨_,l,e⟩ := boundTerm hL kr w
   ⟨⟨ka.live,l⟩,fun θ ⟨⟨p,g,body⟩,_⟩ => by
     rw [SigMap.act]
     refine Ty.sigma (ka.mean θ ⟨p,g⟩) fun u sh j => ?_
     obtain ⟨θ',x,_,t⟩ := body u sh j
     rw [e θ θ' u g.right.names.closed sh x]; exact t⟩
+theorem boundSigma {k b} : IsTy s (Now s (Below s P L v c a fun θ' => Ty s.fams (θ'.act r)) L v d) L (.sigma k b a (under c r)) := boundSigmaAt ka hL kr w
 end
 
 theorem oneVar {Q x t a} (h : Is s Q L t a) : Vars s Q L [(x,t,a)] := fun _ i => by cases List.mem_singleton.mp i; exact h
@@ -162,9 +164,9 @@ theorem readParams {ps law once seen} {out : List Expr → R Expr} (m : Made L v
     · rename_i t _
       refine TypeIs.next (h.type t m) fun x L₁ P₁ d₁ m g k => ?_
       refine Quiet.then_ (modeOfLooks _ _ _) fun mode _ => ?_
-      refine Says.below (A := fun L r => In L 0 r) (B := fun θ r => Ty s.fams (θ.act r)) m k.live (fun m₂ => ?_) fun r L' d lt md hL kr => ?_
+      refine Says.below (A := fun L r => In L 0 r) (B := fun θ r => Ty s.fams (θ.act r)) m k.live (fun m₂ => ?_) fun r L' d md hL kr clear => ?_
       · exact (oneVar (freshIs m k).2).within m₂ fun P₃ m₃ _ => h.params _ _ _ _ _ m₃ ho
-      · exact (Quiet.bindIn _ r).then_ fun t' ⟨w,e⟩ => by subst e; exact (boundPi k hL kr w).done md
+      · exact (Quiet.bindIn _ r).then_ fun t' ⟨_,e⟩ => by subst e; exact (boundPiAt k hL kr clear).done md
     · exact .wrong
 
 theorem plugLift (x t : Expr) : UK2.subst [x] (UK2.lift 1 t) = t := by
@@ -258,10 +260,10 @@ theorem readWritten {e} (m : Made L v c) : TypeIs s P L v c (written (n+1) e) :=
     · rename_i b _
       refine TypeIs.next (h.type b m) fun x L₁ P₁ d₁ m₁ g k => ?_
       refine Quiet.then_ (modeOfLooks _ _ _) fun mode _ => ?_
-      refine Says.below (A := fun L r => In L 0 r) (B := fun θ r => Ty s.fams (θ.act r)) m₁ k.live (fun m₂ => ?_) fun r L' d lt md hL kr => ?_
+      refine Says.below (A := fun L r => In L 0 r) (B := fun θ r => Ty s.fams (θ.act r)) m₁ k.live (fun m₂ => ?_) fun r L' d md hL kr clear => ?_
       · exact (oneVar (freshIs m₁ k).2).within m₂ fun P₃ m₃ _ => h.type _ m₃
       · refine (withinLooks (modeOfLooks _ _ _)).then_ fun mode' _ => ?_
-        exact (Quiet.bindIn _ r).then_ fun t' ⟨w,e⟩ => by subst e; exact (boundSigma k hL kr w).done md
+        exact (Quiet.bindIn _ r).then_ fun t' ⟨_,e⟩ => by subst e; exact (boundSigmaAt k hL kr clear).done md
     · exact .wrong
   · refine Quiet.then_ (refOfLooks _ _) fun r _ => ?_
     split
@@ -365,7 +367,7 @@ theorem readBindAll {k qs xs fs seen} (m : Made L v c) (t : IsTele s (Now s P L 
   · exact varsPure m fun _ i => by cases i
 
 include D full h in
-theorem readBindPat {q x a} (m : Made L v c) (j : Is s (Now s P L v c) L x a) : VarsIs s P L v c (bindPat (n+1) q x a) := by
+theorem readBindPatWithCalls (calls : ∀ i, i < n → CallsTyped s i) {q x a} (m : Made L v c) (j : Is s (Now s P L v c) L x a) : VarsIs s P L v c (bindPat (n+1) q x a) := by
   unfold bindPat
   split
   · exact varsPure m fun _ i => by cases i
@@ -373,14 +375,17 @@ theorem readBindPat {q x a} (m : Made L v c) (j : Is s (Now s P L v c) L x a) : 
   · refine j.ty.settle m fun a' ka ea => ?_
     have j' := j.conv ka.live ea
     split
-    · refine j'.settle m fun x' jx ex => ?_
+    · refine ValueIs.next (j'.reached calls m) j'.type fun x' L₀ P₀ d₀ m₀ g₀ jx => ?_
       split
       · obtain ⟨j₁,j₂⟩ := jx.parts Now.closes
-        refine VarsIs.next (h.bindPat _ _ _ m j₁) (fun L' P' d m g => varsNone m) fun xs L₁ P₁ d₁ m₁ g₁ i₁ => ?_
+        refine VarsIs.next (h.bindPat _ _ _ m₀ j₁) (fun L' P' d m g => varsNone m) fun xs L₁ P₁ d₁ m₁ g₁ i₁ => ?_
         refine VarsIs.next (h.bindPat _ _ _ m₁ (j₂.on g₁)) (fun L' P' d m g => varsNone m) fun ys L₂ P₂ d₂ m₂ g₂ i₂ => ?_
         exact varsPure m₂ (i₂.append (i₁.on g₂))
-      · refine j.settle m fun x'' jx' _ => jx'.ty.settle m fun a'' ka' ea' => ?_
-        exact (jx'.conv ka'.live ea').openUp
+      · refine (j.on g₀).ty.settle m₀ fun a'' ka' ea' => ?_
+        have jb := jx.conv (j.on g₀).type fun θ q => by
+          obtain ⟨θ₀,p,e⟩ := g₀.back θ q
+          exact (e.agree ka.live j.type).mpr (ea θ₀ p).symm
+        exact (jb.conv ka'.live ea').openUp m₀
     · exact .wrong
   · refine j.ty.settle m fun a' ka ea => ?_
     have j' := j.conv ka.live ea
@@ -392,10 +397,10 @@ theorem readBindPat {q x a} (m : Made L v c) (j : Is s (Now s P L v c) L x a) : 
         obtain ⟨mi,rfl⟩ := instAt hi
         split
         · rename_i tag
-          refine j'.settle m fun x' jx ex => ?_
+          refine ValueIs.next (j'.reached calls m) j'.type fun x' L₀ P₀ d₀ m₀ g₀ jx => ?_
           split
           · split
-            · exact varsNone m
+            · exact varsNone m₀
             · rename_i ne
               simp only [bne_iff_ne,ne_eq,Decidable.not_not] at ne
               subst ne
@@ -407,14 +412,17 @@ theorem readBindPat {q x a} (m : Made L v c) (j : Is s (Now s P L v c) L x a) : 
               · rename_i row hr
                 dsimp only
                 split
-                · exact h.bindAll _ _ _ _ [] m (rowTele D full m at_ (tagShown m mi tag) hr) (fieldsOf D full at_ (tagShown m mi tag) hr jx)
+                · exact h.bindAll _ _ _ _ [] m₀ (rowTele D full m₀ at_ (tagShown m₀ mi tag) hr) (fieldsOf D full at_ (tagShown m₀ mi tag) hr jx)
                 · exact Says.bind .wrong (A := fun _ _ => False) (B := fun _ _ => False) fun _ _ _ _ _ h => h.elim
               · exact .wrong
-          · refine j.settle m fun x'' jx' _ => ?_
-            exact (jx'.conv ka.live ea).openUp
+          · exact jx.openUp m₀
         · exact .wrong
       · exact .wrong
     · exact .wrong
+
+include D full h in
+theorem readBindPat {q x a} (m : Made L v c) (j : Is s (Now s P L v c) L x a) : VarsIs s P L v c (bindPat (n+1) q x a) := by
+  apply readBindPatWithCalls D full h _ m j
 
 theorem Says.nextIn {α β : Type} {x : R α} {A : (String → Prop) → α → Prop} {B : SigMap → α → Prop} {A' : (String → Prop) → β → Prop} {B' : SigMap → β → Prop}
     {f : α → R β} (h : Says s P L v c x A B)
@@ -466,28 +474,6 @@ theorem fittingAre {α : Type} {f : α → R (Expr × Expr)} : ∀ {xs : List α
     exact .pure m₂ (fun y i => (List.mem_append.mp i).elim (fun i => ⟨(one y i).live,(one y i).type⟩) (a₂ y))
       fun θ g p y i => (List.mem_append.mp i).elim (fun i => (one y i).mean θ ⟨p,g⟩) (b₂ θ ⟨p,g⟩ y)
 
-theorem anyLooks {α : Type} {f : α → R Bool} (h : ∀ a, Looks (f a)) : ∀ xs : List α, Looks (xs.anyM f)
-  | [] => .pure _
-  | x::xs => by
-    rw [List.anyM]
-    refine (h x).bind fun b => ?_
-    cases b
-    · exact anyLooks h xs
-    · exact .pure _
-theorem distinctIn : ∀ xs seen, Quiet (distinct xs seen) fun _ _ r => ∀ y ∈ r, y ∈ xs ∨ y ∈ seen
-  | [],seen => by unfold distinct; exact .pure fun _ _ _ i => .inr i
-  | (t,a)::rest,seen => by
-    unfold distinct
-    refine Quiet.bind (anyLooks (fun u => ?_) _) fun b => (distinctIn rest _).weaken fun _ _ r w _ y i => ?_
-    · exact (Quiet.looks (.settle _)).bind fun _ => (Quiet.looks (.settle _)).bind fun _ => .pure _
-    · rcases w y i with i | i
-      · exact .inl (.tail _ i)
-      · split at i
-        · exact .inr i
-        · rcases List.mem_append.mp i with i | i
-          · exact .inr i
-          · cases List.mem_singleton.mp i; exact .inl (.head _)
-
 /-- The only one of some terms. -/
 theorem theOnly {p : Pos} {m₁ m₂ : String} (m : Made L v c) (rs : List (Expr × Expr)) : (∀ y ∈ rs, Is s (Now s P L v c) L y.1 y.2) →
     TermIs s P L v c (match rs with | [r] => pure r | [] => Reread.wrong p m₁ | _ => Reread.wrong p m₂) := by
@@ -531,9 +517,9 @@ theorem readApply {p f a xs} (m : Made L v c) (j : Is s (Now s P L v c) L f a) :
       exact h.apply _ _ _ _ m₁ ((i.conv (kd.live.mono g₁.sub) e).sub Now.closes (j'.on g₁))
     · exact .wrong
 
-theorem Is.lam (m : Made L v c) {a r B : Expr} {d : Case} {L' : String → Prop} {k b k' b'} (g : IsTy s (Now s P L v c) L (.pi k b a B)) (hL : ∀ k, L' k → More L c k ∨ Waits d k) (kr : In L' 0 r)
+theorem Is.lamAt {out : Case} (m : Made L v c) {a r B : Expr} {d : Case} {L' : String → Prop} {k b k' b'} (g : IsTy s (Now s P L v c) L (.pi k b a B)) (hL : ∀ k, L' k → More L c k ∨ Waits d k) (kr : In L' 0 r)
     (w : UK3.mentions (fun k => (d.waiting.map (·.name)).contains k) r = false) :
-    Is s (Now s (Below s P L v c a fun θ' => El s.fams (θ'.act r) (θ'.act (UK2.subst [.global (freshName c.next)] B))) L v d) L (.lam k' b' a (under c r)) (.pi k b a B) :=
+    Is s (Now s (Below s P L v c a fun θ' => El s.fams (θ'.act r) (θ'.act (UK2.subst [.global (freshName c.next)] B))) L v out) L (.lam k' b' a (under c r)) (.pi k b a B) :=
   have ⟨_,l,e⟩ := boundTerm hL kr w
   ⟨⟨g.live.1,l⟩,g.live,fun θ ⟨⟨p,y,body⟩,_⟩ => by
     have t := g.mean θ ⟨p,y⟩
@@ -546,6 +532,9 @@ theorem Is.lam (m : Made L v c) {a r B : Expr} {d : Case} {L' : String → Prop}
     rw [e θ θ' u y.right.names.closed sh x]
     have at_ : θ'.act (.global (freshName c.next)) = u := by rw [SigMap.act,x.glob _ (.inr rfl),setHere]
     rwa [List.map_cons,List.map_nil,at_] at t⟩
+theorem Is.lam (m : Made L v c) {a r B : Expr} {d : Case} {L' : String → Prop} {k b k' b'} (g : IsTy s (Now s P L v c) L (.pi k b a B)) (hL : ∀ k, L' k → More L c k ∨ Waits d k) (kr : In L' 0 r)
+    (w : UK3.mentions (fun k => (d.waiting.map (·.name)).contains k) r = false) :
+    Is s (Now s (Below s P L v c a fun θ' => El s.fams (θ'.act r) (θ'.act (UK2.subst [.global (freshName c.next)] B))) L v d) L (.lam k' b' a (under c r)) (.pi k b a B) := Is.lamAt m g hL kr w
 
 theorem Is.asIs {t g} (m : Made L v c) (h : Is s (Now s P L v c) L t g) : AsIs s P L v c g (pure (t,g)) := .pure m ⟨h.live,rfl⟩ fun θ g p => h.mean θ ⟨p,g⟩
 
@@ -560,13 +549,14 @@ theorem readLambda {p ps body g} (m : Made L v c) (k : IsTy s (Now s P L v c) L 
     · rename_i a t
       obtain ⟨ka,_⟩ := kg.dom Now.closes
       refine Says.outside (A := fun L' r => In L' 0 r.1 ∧ r.2 = UK2.subst [.global (freshName c.next)] t)
-        (B := fun θ' r => El s.fams (θ'.act r.1) (θ'.act (UK2.subst [.global (freshName c.next)] t))) m ka.live (fun m₂ => ?_) (fun d lt md => ?_) fun b _ L' d lt md hL kr w => ?_
+        (B := fun θ' r => El s.fams (θ'.act r.1) (θ'.act (UK2.subst [.global (freshName c.next)] t))) m ka.live (fun m₂ => ?_) ?_ fun b _ L' d md hL kr clear => ?_
       · obtain ⟨st,i⟩ := freshIs (P := P) m ka
         exact (oneVar i).within m₂ fun P₃ m₃ st' => h.lambda _ _ _ _ m₃ (((kg.on st).dom Now.closes).2 _ i |>.on st')
-      · exact .inAll fun _ => (.later md k.live fun θ _ p => k.mean θ p)
-      · refine (Quiet.bindIn _ b).then_ fun t' ⟨w,e⟩ => ?_
+      · refine Says.everywhere fun covered => ?_
+        apply Says.later (m.back (laterMore c a)) k.live
+      · refine (Quiet.bindIn _ b).then_ fun t' ⟨_,e⟩ => ?_
         subst e
-        exact Is.asIs md ((Is.lam m kg hL kr.1 w).conv k.live fun θ q => (eg θ ⟨q.1.1,q.1.2.1⟩).symm)
+        exact Is.asIs md ((Is.lamAt m kg hL kr.1 clear).conv k.live fun θ q => (eg θ ⟨q.1.1,q.1.2.1⟩).symm)
     · exact .wrong
 
 theorem lookupMem {α : Type} {k : String} {x : α} : ∀ {xs : List (String × α)}, xs.lookup k = some x → (k,x) ∈ xs
@@ -599,7 +589,7 @@ theorem emptyType (m : Made L v c) {x k ix i b f} (j : Is s (Now s P L v c) L x 
   cases tag
 
 include D full h in
-theorem readArms {p same x a split want arms} (m : Made L v c) (vs : Vars s (Now s P L v c) L same) (j : Is s (Now s P L v c) L x a)
+theorem readArmsWithCalls (calls : ∀ i, i < n → CallsTyped s i) {p same x a split want arms} (m : Made L v c) (vs : Vars s (Now s P L v c) L same) (j : Is s (Now s P L v c) L x a)
     (w : Wants s (Now s P L v c) L want) : TermIs s P L v c (armsOf (n+1) p same x a split want arms) := by
   unfold armsOf
   dsimp only
@@ -613,10 +603,14 @@ theorem readArms {p same x a split want arms} (m : Made L v c) (vs : Vars s (Now
       | exact go
       | refine (j.on g₁).ty.settle m₁ fun a' ka ea => ?_
         split
-        · refine (j.on g₁).settle m₁ fun x' jx _ => ?_
+        · have jt := (j.on g₁).conv ka.live ea
+          refine ValueIs.next (jt.reached calls m₁) jt.type fun x' L₂ P₂ d₂ m₂ g₂ jx => ?_
+          have go' : TermIs s P₂ L₂ v d₂ (Reread.within (vars ++ same) (term n b want)) :=
+            ((i.append (vs.on g₁)).on g₂).within m₂ fun P₃ m₃ g₃ =>
+              h.term _ _ m₃ (((w.on g₁).on g₂).on g₃)
           split <;> split <;> first
-            | exact go
-            | exact .cut (jx.conv ka.live ea).openUp
+            | exact go'
+            | exact .cut (jx.openUp m₂)
         · exact go
   · refine j.ty.settle m fun a' ka ea => ?_
     split
@@ -635,6 +629,11 @@ theorem readArms {p same x a split want arms} (m : Made L v c) (vs : Vars s (Now
         · exact .wrong
       · exact .wrong
     · exact .wrong
+
+include D full h in
+theorem readArms {p same x a split want arms} (m : Made L v c) (vs : Vars s (Now s P L v c) L same) (j : Is s (Now s P L v c) L x a)
+    (w : Wants s (Now s P L v c) L want) : TermIs s P L v c (armsOf (n+1) p same x a split want arms) := by
+  apply readArmsWithCalls D full h _ m vs j w
 
 theorem doneIn {v : View} {key : String} {f : FnInfo} (q : doneOf v key = some f) : ∃ k e, k = key ∧ (k,e) ∈ v.w.fns ∧ e.state = .done f := by
   unfold doneOf at q
@@ -736,12 +735,14 @@ theorem readTerm {e want} (m : Made L v c) (w : Wants s (Now s P L v c) L want) 
         · exact .cut .wrong
       · exact rest
     dsimp only
+    refine Quiet.then_ .read fun v' e => ?_
+    subst e
     split
-    · refine Quiet.then_ .read fun v' e => ?_
-      subst e
-      split
-      · rename_i r hl; exact (varIs m hl).done m
-      · exact here
+    · rename_i r hl
+      unfold local_ at hl
+      split at hl
+      · exact (varIs m hl).done m
+      · cases hl
     · exact here
   · rename_i p q x ts xs
     have rest : TermIs s P L v c (if isUpper x = true then build n q x xs want else function n q x ts xs want) := by
@@ -749,11 +750,14 @@ theorem readTerm {e want} (m : Made L v c) (w : Wants s (Now s P L v c) L want) 
       · exact h.build _ _ _ _ m w
       · exact h.function _ _ _ _ _ m w
     dsimp only
-    split
     refine Quiet.then_ .read fun v' e => ?_
     subst e
     split
-    · rename_i f a hl; exact h.apply _ _ _ _ m (varIs m hl)
+    · rename_i f a hl
+      unfold local_ at hl
+      split at hl
+      · exact h.apply _ _ _ _ m (varIs m hl)
+      · cases hl
     all_goals
       try dsimp only
       split
@@ -849,6 +853,9 @@ theorem readTerm {e want} (m : Made L v c) (w : Wants s (Now s P L v c) L want) 
       · exact go lx.1 lx.2 says
     · exact .wrong
   · exact .wrong
+
+#print axioms readBindPatWithCalls
+#print axioms readArmsWithCalls
 
 include D full in
 /-- **Every reader gives members of types**, whatever the bound on the nesting. -/

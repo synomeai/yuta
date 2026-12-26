@@ -90,14 +90,6 @@ theorem equalAtSame : ∀ {n a l r c L θ d}, c.waiting = [] → equalAt n a l r
 
 variable {p : Pos} {name : String} {body : Syn} {a t : Expr}
 
-/-- What the comparison of a body rests on: where a case is asked for or left
-out, each function that waits then has a value. There is none for a body whose
-functions wait for no argument. -/
-structure Rests (s : Sig) (v : View) (body : Syn) (a : Expr) : Prop where
-  opened : ∀ c u b ws, c.waiting = [] → check deep body a v c = .error (.open_ u b ws) → Filled s ws
-  never : ∀ c ws, c.waiting = [] → check deep body a v c = .error (.never ws) → Filled s ws
-  done : ∀ c r d, c.waiting = [] → check deep body a v c = .ok (r,d) → d.waiting = []
-
 /-- **Every function is compared at every argument.** -/
 theorem compared (D : Declared s) (full : s.holes = []) {x} (h : everywhere 256 (sameBody p name body a t) v c = .ok x) (still : c.waiting = []) (m : Made L v c) (g : Good L θ s v c)
     (kt : In L 0 t) (ka : In L 0 a) (ty : Ty s.fams (θ.act a)) (R : Rests s v body a) :
