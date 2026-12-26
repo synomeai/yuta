@@ -198,6 +198,9 @@ def queue_cases():
         ("not public", ("use Chain; use Tagged';", "use Tagged';")),
     ]:
         refused(reason, *way, "--", "$0", texts=[swap(move, *pairs)])
+    # What a version leaves open is not filled by the move.
+    chain = (HERE / "Queue/Chain.yuta").read_text()
+    refused("fills Queue, which belongs to a version", "--exchange", one[0], "--", *two, "--", "$0", texts=[chain + move])
     # A version that does not keep its own Spec is refused before any exchange.
     lossy = swap((HERE / "Queue/Tagged.yuta").read_text(), ("Busy(o, Held(later, x))", "Busy(o, later)"))
     refused("the two sides differ", "--exchange", *one, "--", one[0], "$1", "--", "$0", texts=[move, lossy])
@@ -213,6 +216,12 @@ def spec_cases():
     assert "the second from the first: proved" in out, out
     refused("calls itself", "--compare", "$0", "--", "$1", "--", "$2", texts=[text, first, proof % "lefts'(a, b, c, d)"])
     refused("the two sides differ", "--compare", "$0", "--", "$1", "--", "$2", texts=[text, first, proof % "refl"])
+    # An Impl of the first Spec among the proofs would settle only its own case.
+    hidden = "Spec S { data Bit { L; H; } type T; fn mk: T; fn f(index t: T): Bit; %s }"
+    low = "Impl Low : S { type T { One; } fn mk { One } fn f(t) { L } } "
+    for of in ("S'", "S' for Low"):
+        refused("must stay unknown", "--compare", "$0", "--", "$1", "--", "$2",
+                texts=[hidden % "", hidden % "law low(index t: T): f(t) == L;", low + "Proof P : %s { law low'(t) { refl } }" % of])
     # The same words over a helper that means something else are another law.
     turned = swap(text, ("(High, High) => High; _ => Low;", "(Low, Low) => Low; _ => High;"))
     code, out = yuta("--compare", "$0", "--", "$1", texts=[text, turned])

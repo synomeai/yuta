@@ -92,6 +92,7 @@ private def exchange (old new move rest : List String) : Run UInt32 := do
   if move.isEmpty then
     IO.println (printed [spec])
     return 1
+  MonadExcept.ofExcept (unfilled v.all move "belongs to a version; give it there")
   let all := v.all ++ [spec] ++ move
   match made : allAtOnce all with
   | .error e => throw e

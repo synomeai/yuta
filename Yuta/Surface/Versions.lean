@@ -111,6 +111,13 @@ def allAtOnce (all : List Module) : Err Built := do
   let (w,trials) ← checkAll (← load all (all.filterMap fun m => m.of.map (·,m.name)) true)
   return {world := w, owed := w.holes, trials := trials.map fun t => (all,t)}
 
+/-- What is given to settle a question about `ms` must not fill `ms` itself:
+the answer would be about that one filler. -/
+def unfilled (ms extra : List Module) (why : String) : Err Unit := do
+  for m in extra do
+    if let some s := m.of then
+      if ms.any (·.name == s) then fail m.pos s!"{m.name} fills {s}, which {why}"
+
 /-! ## Exchange of a running state
 
 The new part may take over a state of the old one when a relation between
