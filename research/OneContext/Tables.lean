@@ -1,6 +1,5 @@
 import research.OneContext.Data
 import research.OneContext.Names
-import research.Parameters.Linking
 
 /-! Tables of families. What is accepted over a table is accepted over a larger
 one, so two tables that agree on the names they share have a union, and nothing
@@ -8,6 +7,12 @@ is checked again. -/
 namespace OneContext
 open UK2 UK3 Expr Param
 open YutaUsage (Mode Fits Calls)
+
+deriving instance ReflBEq, LawfulBEq for Binder
+deriving instance ReflBEq, LawfulBEq for Field
+deriving instance ReflBEq, LawfulBEq for Row
+deriving instance ReflBEq, LawfulBEq for Family
+deriving instance ReflBEq, LawfulBEq for Param.Decl
 
 /-- `L` has every family of `D`, with the same marks. -/
 structure Larger (D L : Fams) : Prop where

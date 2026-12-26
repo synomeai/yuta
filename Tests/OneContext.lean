@@ -161,9 +161,10 @@ def old (c : Column) : Item → Stop
   | .const s => match Param.constR (ColumnKernels.ready c) s with
     | .isTrue _ => none | .isFalse _ => some "constant"
 
-def items : {c : Column} → Param.History c → List Item
-  | _,.nil => []
-  | _,.push h i _ => i::items h
+/-- As a declaration of a column, where a family may name the entries before it. -/
+def item : Surface.Made → Item
+  | .data k share _ f _ => .data {name := k, params := 0, share := if share then some [] else none, shape := f}
+  | .const k b body => .const {name := k, binding := b, body}
 
 def terms : Item → List Expr
   | .data f => famTerms f.shape
@@ -226,7 +227,7 @@ def compare (ref : IO.Ref ColumnKernels.Tallies) (gen : IO.Ref StdGen) (label : 
 
 def environments (all : List Surface.Module) : Except String (List (String × List Item)) := do
   let parts ← Surface.splitParts all
-  let one := fun (name : String) (w : Surface.World) => (name,(items w.env.log).reverse)
+  let one := fun (name : String) (w : Surface.World) => (name,(w.env.log.map (item ·.1)).reverse)
   let mut out := parts.flatMap fun p =>
     one s!"part {p.spec.getD "-"}" p.world :: p.trials.map fun (k,w) => one s!"trial {k}" w
   if let .ok b := Surface.build all then

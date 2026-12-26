@@ -1,8 +1,8 @@
 import Surface.Link
 
-/-! Linking renames what was accepted and does not check it again
-(`Param.Linked.data`, `Param.Linked.const`). This checks the outcome the long
-way: every declaration of the linked program must be accepted from the start.
+/-! Linking compares the types of what fills the holes, and does not check the
+declarations again (`OneContext.linkAll`). This checks the outcome the long
+way: every entry of the linked program must be accepted from the start.
 With `long`, the code generator is checked too; compile this file for that. -/
 namespace OneLink
 open Surface UK2
@@ -16,14 +16,12 @@ def programs : List (String × List String) := [
   ("Sort",["Spec","Direct","Order"]),("Machine",["Spec","Counter"]),
   ("Ring",["Spec","Rotation","Proof"]),("Box",["Spec","Twice","Client"])]
 
-def items : {c : Param.Column} → Param.History c → List Param.Item
-  | _,.nil => []
-  | _,.push h i _ => items h ++ [i]
-
-/-- How many declarations the kernel accepts again. -/
+/-- How many entries the kernel accepts again. -/
 def again (w : World) : IO Nat := do
-  let is := items w.env.log
-  unless (Param.acceptAll is).isSome do throw (IO.userError "linked, but not accepted again")
+  let d := w.env.kernel
+  let is := d.module.items.reverse
+  let m := is.foldlM (fun m i => OneContext.Module.push d.log.tabled.table.2.ready m i) OneContext.Module.empty
+  unless m.isSome do throw (IO.userError "linked, but not accepted again")
   return is.length
 
 def check (dir : String) (names : List String) : IO Nat := do

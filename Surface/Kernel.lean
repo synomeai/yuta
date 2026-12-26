@@ -1,5 +1,6 @@
 import research.OneContext.Tables
 import research.UK2.Expansion
+import Std.Data.HashMap
 
 /-! The declarations made so far. They are a checked table of families and a
 checked module over it, so there is no other way to add one than to have it
@@ -227,12 +228,11 @@ the names in `d` that fill the holes of `p`. Only the types of these are compare
 with what the holes ask for (`OneContext.linkAll`); no declaration is checked
 again. `rename` says what the names of `p` are called now. -/
 def link (d p : Kernel) (fills : List (Option String)) (rename : String → String) (act : Expr → Expr) : Option Kernel := do
-  let some u := OneContext.union d.log p.log | dbgTrace "NO UNION" fun _ => none
+  let u ← OneContext.union d.log p.log
   let T := u.log.tabled.table
   let out := d.module.larger u.right d.log.tabled.table.1.known T.1.tidy
-  let F := fills.map fun k => k.bind (d.level.get? ·)
-  let some l := OneContext.linkAll T.2 out p.module.items (p.module.built.grow u.left p.log.tabled.table.1.known T.1.tidy) F
-    | dbgTrace s!"NO LINK {fills.reverse} {F.reverse} items {p.module.items.reverse.map fun i => (i.mode == .copied,i.mode == .index,repr i.ty,i.body.isSome)} out {d.module.items.reverse.map fun i => (i.mode == .copied,repr i.ty,repr i.body)}" fun _ => none
+  let l ← OneContext.linkAll T.2 out p.module.items (p.module.built.grow u.left p.log.tabled.table.1.known T.1.tidy)
+    (fills.map fun k => k.bind (d.level.get? ·))
   let n := p.module.items.length
   let m := l.out.items.length
   let place := fun (level : Nat) => m-1-l.ren.to (n-1-level)
@@ -269,7 +269,7 @@ def Env.push (d : Env) (i : Made) : Option Env := do
   return {toEnv := table d.toEnv i, kernel := ← d.kernel.push i, log := (i,d.toEnv,d.kernel)::d.log}
 
 /-- Repeat for the elaborator what the kernel gets by linking. -/
-def Env.know (d : Env) (i : Made) : Env := {d with toEnv := table d.toEnv i}
+def Env.know (d : Env) (i : Made) : Env := {d with toEnv := table d.toEnv i, log := (i,d.toEnv,d.kernel)::d.log}
 
 /-- Why a declaration was refused. This only words the message: the type is read
 again, and if nothing is wrong with it, the values are not used as declared. -/

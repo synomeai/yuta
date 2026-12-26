@@ -76,17 +76,17 @@ partial def fillRef (w : World) : TRef → TRef
   | .fn once m x y => .fn once m (fillRef w x) (fillRef w y)
 
 /-- What the names of a part have become. The others stay as they are. -/
-structure Names where
+structure Renaming where
   fams : Std.HashMap String String := {}
   consts : Std.HashMap String String := {}
 
-def Names.name (n : Names) (k : String) : String := (n.consts.get? k).getD (n.fams.getD k k)
-def Names.map (n : Names) : UK3.SigMap := ⟨fun k => n.fams.getD k k,fun k => .global (n.consts.getD k k)⟩
+def Renaming.name (n : Renaming) (k : String) : String := (n.consts.get? k).getD (n.fams.getD k k)
+def Renaming.map (n : Renaming) : UK3.SigMap := ⟨fun k => n.fams.getD k k,fun k => .global (n.consts.getD k k)⟩
 
 /-- A part, with what its names became. -/
 structure Placed where
   part : Part
-  names : Names := {}
+  names : Renaming := {}
 
 /-- Run a step of the translation in the linked world. A hole with type
 parameters may be used at types that its own part never mentions, so what
@@ -99,7 +99,7 @@ def atUse (what : String) (w : World) (x : M α) : Err (α × World) :=
 /-- The linked program, with some declarations of a part in it. -/
 structure Linking where
   out : World
-  names : Names := {}
+  names : Renaming := {}
   /-- For each entry of the part, newest first, the name that fills it. -/
   fills : List (Option String) := []
 
