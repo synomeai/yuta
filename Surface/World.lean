@@ -163,22 +163,25 @@ def sameHead : Expr → Expr → Bool
   | .var _,.var _ | .global _,.global _ | .univ _,.univ _ => true
   | _,_ => false
 
+mutual
 /-- Replace every occurrence of `x`, including under binders. -/
-partial def replace (x y : Expr) (d : Nat) (e : Expr) : Expr :=
+def replace (x y : Expr) (d : Nat) (e : Expr) : Expr :=
   if sameHead e x && e == lift d x then lift d y else
-  let go := replace x y d
-  let under := replace x y (d+1)
   match e with
-  | .pi k b a t => .pi k b (go a) (under t)
-  | .lam k b a t => .lam k b (go a) (under t)
-  | .sigma b c a t => .sigma b c (go a) (under t)
-  | .app f v => .app (go f) (go v)
-  | .pack a u v => .pack (go a) (go u) (go v)
-  | .split v m b => .split (go v) (under m) (replace x y (d+2) b)
-  | .fam i vs => .fam i (vs.map go)
-  | .intro i j vs => .intro i j (vs.map go)
-  | .elim i r m bs v => .elim i r (go m) (bs.map go) (go v)
+  | .pi k b a t => .pi k b (replace x y d a) (replace x y (d+1) t)
+  | .lam k b a t => .lam k b (replace x y d a) (replace x y (d+1) t)
+  | .sigma b c a t => .sigma b c (replace x y d a) (replace x y (d+1) t)
+  | .app f v => .app (replace x y d f) (replace x y d v)
+  | .pack a u v => .pack (replace x y d a) (replace x y d u) (replace x y d v)
+  | .split v m b => .split (replace x y d v) (replace x y (d+1) m) (replace x y (d+2) b)
+  | .fam i vs => .fam i (replaceAll x y d vs)
+  | .intro i j vs => .intro i j (replaceAll x y d vs)
+  | .elim i r m bs v => .elim i r (replace x y d m) (replaceAll x y d bs) (replace x y d v)
   | t => t
+def replaceAll (x y : Expr) (d : Nat) : List Expr → List Expr
+  | [] => []
+  | e::es => replace x y d e::replaceAll x y d es
+end
 
 partial def namesFamily (k : String) : Expr → Bool
   | .fam i xs | .intro i _ xs => i == k || xs.any (namesFamily k)

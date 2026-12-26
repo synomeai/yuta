@@ -99,14 +99,18 @@ where
 def choose (arms : List (Pat × Syn)) (v : Val) : Option (List (String × Val) × Syn) :=
   arms.findSome? fun (p,b) => (fits p v).map (·,b)
 
+/-- The variable that a name means. Only a declaration takes type arguments. -/
+def local_ (vars : List (String × α)) (x : String) (ts : List Syn) : Option α :=
+  if ts.isEmpty then vars.lookup x else none
+
 mutual
 def evalAt (all : List Module) : Nat → String → List (String × Val) → Syn → Option Val
   | 0,_,_,_ => none
   | n+1,home,vars,e =>
     let go := evalAt all n home vars
     match e with
-    | .name _ x _ =>
-      match vars.lookup x with
+    | .name _ x ts =>
+      match local_ vars x ts with
       | some v => some v
       | none =>
         if x == "refl" then some .proof
@@ -116,12 +120,12 @@ def evalAt (all : List Module) : Nat → String → List (String × Val) → Syn
           let b ← d.body
           if d.params.isEmpty then evalAt all n m [] b else return .fn m [] (d.params.map paramName) b
     | .call _ (.name p x ts) xs =>
-      if (vars.lookup x).isNone && x == "absurd" then none
-      else if (vars.lookup x).isNone && x == "inject" then some .proof
-      else if (vars.lookup x).isNone && isUpper x then return .con x (← xs.mapM go)
+      if (local_ vars x ts).isNone && x == "absurd" then none
+      else if (local_ vars x ts).isNone && x == "inject" then some .proof
+      else if (local_ vars x ts).isNone && isUpper x then return .con x (← xs.mapM go)
       else do applyAt all n (← go (.name p x ts)) (← xs.mapM go)
     | .call _ f xs => do applyAt all n (← go f) (← xs.mapM go)
-    | .lam _ ps b => some (.fn home vars (ps.map paramName) b)
+    | .lam _ ps b => if ps.isEmpty then go b else some (.fn home vars (ps.map paramName) b)
     | .tuple _ a b => return .pair (← go (← a.ty)) (← go b)
     | .bind _ _ p _ x b => do
       let more ← fits p (← go x)
@@ -134,13 +138,13 @@ def evalAt (all : List Module) : Nat → String → List (String × Val) → Syn
 
 def applyAt (all : List Module) : Nat → Val → List Val → Option Val
   | _,v,[] => some v
+  | _,.proof,_ => some .proof
   | 0,_,_ => none
   | n+1,.fn home vars ps b,v::vs =>
     match ps with
     | [] => none
     | [x] => do applyAt all n (← evalAt all n home ((x,v)::vars) b) vs
     | x::ps => applyAt all n (.fn home ((x,v)::vars) ps b) vs
-  | _,.proof,_ => some .proof
   | _,_,_ => none
 end
 
@@ -264,11 +268,11 @@ def inferAt (all : List Module) : Nat → Names → Syn → Option Ty
       | some (.call _ _ ix) => return Ty.data m d.name args (ix.map (s'.run all))
       | _ => return Ty.data m d.name args []
     match e with
-    | .name _ x ts => match s.vars.lookup x with
+    | .name _ x ts => match local_ s.vars x ts with
       | some (_,t) => some t
       | none => if x == "refl" then none else if isUpper x then built x [] else result x ts []
     | .call _ (.name _ x ts) xs =>
-      match s.vars.lookup x with
+      match local_ s.vars x ts with
       | some (_,t) => along (s.run all) t xs
       | none =>
         if x == "absurd" || x == "inject" then none
@@ -390,6 +394,7 @@ theorem more (all : List Module) : ∀ n, (∀ home vars e, Below (evalAt all n 
       | bind p u q t x b => exact Below.bind (ev _ _ _) fun _ => .bind (.refl _) fun _ => ev _ _ _
       | cases p x eq arms => exact Below.bind (ev _ _ _) fun _ => .bind (.refl _) fun _ => ev _ _ _
       | rewrite p b e x => exact ev _ _ _
+      | lam p ps b => dsimp only; split; exact ev _ _ _; exact .refl _
       | _ => exact .refl _
     · intro f vs
       rw [applyAt.eq_def all (n+1),applyAt.eq_def all (n+1+1)]

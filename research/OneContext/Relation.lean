@@ -1,4 +1,4 @@
-import research.OneContext.Copies
+import research.OneContext.Conversion
 
 /-! Types as relations between `ι`-many terms. With two terms it is the
 relation between two implementations of the variables of a context.
@@ -11,99 +11,27 @@ namespace OneContext.Many
 open UK2 UK3 Expr
 open Param (Table Decl Meet self)
 
-/-! ### What the annotations hide
-
-The type in a pair, on a function and in a motive is never computed with. An
-implementation has its own type there and the client the hidden one, so terms
-are compared without them. -/
-
-def erase : Expr → Expr
-  | .univ l => .univ l
-  | .var i => .var i
-  | .global k => .global k
-  | .pi k b a t => .pi k b (erase a) (erase t)
-  | .sigma b c a t => .sigma b c (erase a) (erase t)
-  | .lam k b _ t => .lam k b (.univ 0) (erase t)
-  | .app f x => .app (erase f) (erase x)
-  | .pack _ x y => .pack (.univ 0) (erase x) (erase y)
-  | .split x _ t => .split (erase x) (.univ 0) (erase t)
-  | .fam k xs => .fam k (xs.map erase)
-  | .intro k j xs => .intro k j (xs.map erase)
-  | .elim k p _ bs x => .elim k p (.univ 0) (bs.map erase) (erase x)
-
-theorem eraseRun (s : Sub) (t : Expr) : erase (run s t) = run (erase ∘ s) (erase t) := by
-  have natural : ∀ (s r : Sub), (∀ n j, erase (lift n (s j)) = lift n (r j)) → ∀ t, erase (run s t) = run r (erase t) := by
-    intro s r stable t
-    suffices ∀ d, erase (mapVars (atDepth s) d t) = mapVars (atDepth r) d (erase t) from this 0
-    induction t using Expr.rec
-      (motive_2 := fun xs => ∀ d, (xs.map (mapVars (atDepth s) d)).map erase = (xs.map erase).map (mapVars (atDepth r) d)) with
-    | var => intro d; simp only [mapVars,erase]; split <;> simp [erase,atDepth,stable]
-    | _ => intros; simp only [mapVars,erase,List.map_nil,List.map_cons, *]
-  have shift : ∀ n t, erase (lift n t) = lift n (erase t) := by
-    intro n t
-    rw [← runShift]
-    exact natural _ _ (fun n j => by simp [lift,mapVars,erase]) t
-  exact natural _ _ (fun n j => shift n (s j)) t
-
-theorem eraseLift (n t) : erase (lift n t) = lift n (erase t) := by
-  rw [← runShift,eraseRun]
-  have e : (erase ∘ fun i => .var (i+n)) = fun i => .var (i+n) := by funext i; simp [erase]
-  rw [e,runShift]
-
-theorem eraseSub (xs t) : erase (UK2.subst xs t) = UK2.subst (xs.map erase) (erase t) := by
-  rw [← runPlug,← runPlug,eraseRun]
-  congr 1
-  funext i
-  simp only [Function.comp_apply,plug,List.getElem?_map,List.length_map]
-  cases xs[i]? <;> simp [erase]
-
-theorem eraseApps (t : Expr) (xs : List Expr) : erase (apps t xs) = apps (erase t) (xs.map erase) := by
-  induction xs generalizing t <;> simp_all [apps,erase]
-
-theorem eraseInputs (key p m bs xs bits) :
-    (inputs key p m bs xs bits).map erase = inputs key p (.univ 0) (bs.map erase) (xs.map erase) bits := by
-  induction xs generalizing bits with
-  | nil => simp [inputs]
-  | cons x xs ih =>
-    cases bits with
-    | nil => simp [inputs]
-    | cons bit bits => unfold inputs at *; cases bit <;> simp [ih,erase]
-
-/-- Computation does not depend on the annotations. -/
-theorem erasePar {t u} (p : Par t u) : Par (erase t) (erase u) := by
-  induction p using Par.rec (motive_2 := fun xs ys _ => Pars (xs.map erase) (ys.map erase)) with
-  | nil => exact .nil
-  | cons _ _ a b => exact .cons a b
-  | beta _ _ a b => simp only [eraseSub,List.map_cons,List.map_nil,erase]; exact .beta a b
-  | pair _ _ _ a b c => simp only [eraseSub,List.map_cons,List.map_nil,erase]; exact .pair a b c
-  | iota _ _ _ arm bits len a b c =>
-    simp only [erase,eraseApps,eraseInputs]
-    exact .iota (.same _) b c (by simp [arm]) bits (by simpa using len)
-  | _ => simp only [erase]; constructor <;> first | assumption | exact .same _
-
-theorem eraseJoin {t u} (p : Join t u) : Join (erase t) (erase u) := p.map _ erasePar
-
 /-! ### Tuples -/
 
-variable {ι : Type}
+variable {ι : Type} [Conv]
 abbrev Tup (ι : Type) := ι → Expr
 abbrev Rel (ι : Type) := Tup ι → Prop
 /-- Which relation a tuple of types stands for. -/
 abbrev Reading (ι : Type) := Tup ι → Rel ι → Prop
 
 /-- Conversion on every side, up to the annotations. -/
-def Same (t u : Tup ι) := ∀ i, Join (erase (t i)) (erase (u i))
-theorem Same.refl (t : Tup ι) : Same t t := fun _ => .refl _
-theorem Same.symm {t u : Tup ι} (h : Same t u) : Same u t := fun i => (h i).symm
-theorem Same.trans {t u v : Tup ι} (h : Same t u) (k : Same u v) : Same t v := fun i => (h i).trans (k i)
-theorem Same.of {t u : Tup ι} (h : ∀ i, Join (t i) (u i)) : Same t u := fun i => eraseJoin (h i)
-theorem Same.eq {t u : Tup ι} (h : ∀ i, t i = u i) : Same t u := fun i => h i ▸ .refl _
+def Same (t u : Tup ι) := ∀ i, Conv.eq (erase (t i)) (erase (u i))
+theorem Same.refl (t : Tup ι) : Same t t := fun _ => Conv.refl _
+theorem Same.symm {t u : Tup ι} (h : Same t u) : Same u t := fun i => Conv.symm (h i)
+theorem Same.trans {t u v : Tup ι} (h : Same t u) (k : Same u v) : Same t v := fun i => Conv.trans (h i) (k i)
+theorem Same.of {t u : Tup ι} (h : ∀ i, Join (t i) (u i)) : Same t u := fun i => Conv.of (eraseJoin (h i))
+theorem Same.eq {t u : Tup ι} (h : ∀ i, t i = u i) : Same t u := fun i => h i ▸ Conv.refl _
 
 def Saturated (P : Rel ι) := ∀ {t u}, Same t u → P t → P u
 
 /-- One side of a list of tuples. -/
 abbrev row (i : ι) (xs : List (Tup ι)) := xs.map (· i)
-def Meets (xs ys : List (Tup ι)) := ∀ i, Meet ((row i xs).map erase) ((row i ys).map erase)
+def Meets (xs ys : List (Tup ι)) := ∀ i, Each Conv.eq ((row i xs).map erase) ((row i ys).map erase)
 
 /-- `xs` in front of `s`, the first for variable 0. -/
 def over (s : Sub) : List Expr → Sub
@@ -162,9 +90,9 @@ def Near (s r : Env ι) := ∃ (b : Env ι) (xs ys : List (Tup ι)), s = after b
 section
 variable {xs ys zs us vs : List (Tup ι)} {x y : Tup ι}
 theorem Meets.nil : Meets ([] : List (Tup ι)) [] := fun _ => .nil
-theorem Meets.refl (xs : List (Tup ι)) : Meets xs xs := fun _ => .refl _
-theorem Meets.symm (h : Meets xs ys) : Meets ys xs := fun i => (h i).symm
-theorem Meets.trans (h : Meets xs ys) (k : Meets ys zs) : Meets xs zs := fun i => (h i).trans (k i)
+theorem Meets.refl (xs : List (Tup ι)) : Meets xs xs := fun _ => .refl Conv.refl _
+theorem Meets.symm (h : Meets xs ys) : Meets ys xs := fun i => (h i).symm Conv.symm
+theorem Meets.trans (h : Meets xs ys) (k : Meets ys zs) : Meets xs zs := fun i => (h i).trans Conv.trans (k i)
 theorem Meets.cons (h : Same x y) (k : Meets xs ys) : Meets (x::xs) (y::ys) := fun i => .cons (h i) (k i)
 theorem Meets.append (h : Meets xs ys) (k : Meets us vs) : Meets (xs ++ us) (ys ++ vs) := fun i => by simpa [row] using (h i).append (k i)
 theorem Meets.reverse (h : Meets xs ys) : Meets xs.reverse ys.reverse := fun i => by simpa [row,List.map_reverse] using (h i).reverse
@@ -178,49 +106,45 @@ theorem Near.bind {s r : Env ι} (h : Near s r) (x : Tup ι) : Near (Many.bind s
 theorem Near.inst {s r : Env ι} (h : Near s r) (t : Expr) : Same (image s t) (image r t) := by
   obtain ⟨b,xs,ys,rfl,rfl,m⟩ := h
   intro i
-  have l : (row i ys).length = (row i xs).length := by
-    have : ∀ {us vs : List Expr}, Meet us vs → vs.length = us.length := by intro us vs h; induction h <;> simp_all
-    simpa using this (m i)
+  have l : (row i ys).length = (row i xs).length := by simpa using (m i).size.symm
   simp only [image,after]
   rw [← overRaise,← overRaise,l,eraseSub,eraseSub]
-  exact (m i).inst _
+  exact Conv.inst _ (m i)
 theorem Near.insts {s r : Env ι} (h : Near s r) (ts : List Expr) : Meets (ts.map (image s)) (ts.map (image r)) := by
   induction ts with
   | nil => exact .nil
   | cons t _ ih => exact .cons (h.inst t) ih
 theorem Meets.fam (h : Meets xs ys) (key) : Same (fun i => .fam key (row i xs)) (fun i => .fam key (row i ys)) := fun i => by
-  simp only [erase]; exact (h i).fam key
+  simp only [erase]; exact Conv.fam (h i)
 theorem Meets.intro (h : Meets xs ys) (key j) : Same (fun i => .intro key j (row i xs)) (fun i => .intro key j (row i ys)) := fun i => by
-  simp only [erase]
-  exact (h i).map _ fun p => .intro p
+  simp only [erase]; exact Conv.intro (h i)
 theorem Meets.apps (h : Meets xs ys) (t : Tup ι) : Same (fun i => UK2.apps (t i) (row i xs)) (fun i => UK2.apps (t i) (row i ys)) := fun i => by
-  simp only [eraseApps]; exact (h i).apps _
+  simp only [eraseApps]; exact Conv.apps (Conv.refl _) (h i)
 theorem Meets.of [Inhabited ι] {k l} (h : Same (fun i => .fam k (row i xs)) (fun i => .fam l (row i ys))) : k = l ∧ Meets xs ys := by
-  have g := fun i => Meet.of (show Join (.fam k ((row i xs).map erase)) (.fam l ((row i ys).map erase)) by simpa only [erase] using h i)
+  have g := fun i => Conv.ofFam (show Conv.eq (.fam k ((row i xs).map erase)) (.fam l ((row i ys).map erase)) by simpa only [erase] using h i)
   exact ⟨(g default).1,fun i => (g i).2⟩
-theorem Meets.size [Inhabited ι] (h : Meets xs ys) : xs.length = ys.length := by
-  have : ∀ {us vs : List Expr}, Meet us vs → us.length = vs.length := by intro us vs h; induction h <;> simp_all
-  simpa using this (h default)
+theorem Meets.size [Inhabited ι] (h : Meets xs ys) : xs.length = ys.length := by simpa using (h default).size
 end
 
 theorem Same.app {f g x y : Tup ι} (h : Same f g) (k : Same x y) :
-    Same (fun i => .app (f i) (x i)) (fun i => .app (g i) (y i)) := fun i => by simpa only [erase] using Join.app (h i) (k i)
-theorem Same.pi {k b k' b'} {a a' e e' : Tup ι} (h : Same (fun i => .pi k b (a i) (e i)) fun i => .pi k' b' (a' i) (e' i)) : Same a a' ∧ Same e e' := by
-  have j := fun i => (show Join (Expr.pi _ _ _ _) (.pi _ _ _ _) by simpa only [erase] using h i).pi
-  exact ⟨fun i => (j i).2.2.1,fun i => (j i).2.2.2⟩
-theorem Same.sigma {k b k' b'} {a a' e e' : Tup ι} (h : Same (fun i => .sigma k b (a i) (e i)) fun i => .sigma k' b' (a' i) (e' i)) : Same a a' ∧ Same e e' := by
-  have j := fun i => (show Join (Expr.sigma _ _ _ _) (.sigma _ _ _ _) by simpa only [erase] using h i).sigma
-  exact ⟨fun i => (j i).2.2.1,fun i => (j i).2.2.2⟩
-theorem Same.open {x y a b : Tup ι} (h : Same a b) (p : Same x y) :
-    Same (fun i => UK2.subst [x i] (a i)) (fun i => UK2.subst [y i] (b i)) := fun i => by
+    Same (fun i => .app (f i) (x i)) (fun i => .app (g i) (y i)) := fun i => by simpa only [erase] using Conv.app (h i) (k i)
+theorem Same.pi {k b k' b'} {a a' e e' : Tup ι} (h : Same (fun i => .pi k b (a i) (e i)) fun i => .pi k' b' (a' i) (e' i)) :
+    Same a a' ∧ ∀ {x y : Tup ι}, Same x y → Same (fun i => UK2.subst [x i] (e i)) fun i => UK2.subst [y i] (e' i) := by
+  have j := fun i => Conv.ofPi (show Conv.eq (Expr.pi _ _ _ _) (.pi _ _ _ _) by simpa only [erase] using h i)
+  exact ⟨fun i => (j i).1,fun p i => by simpa only [eraseSub,List.map_cons,List.map_nil] using (j i).2 (p i)⟩
+theorem Same.sigma {k b k' b'} {a a' e e' : Tup ι} (h : Same (fun i => .sigma k b (a i) (e i)) fun i => .sigma k' b' (a' i) (e' i)) :
+    Same a a' ∧ ∀ {x y : Tup ι}, Same x y → Same (fun i => UK2.subst [x i] (e i)) fun i => UK2.subst [y i] (e' i) := by
+  have j := fun i => Conv.ofSigma (show Conv.eq (Expr.sigma _ _ _ _) (.sigma _ _ _ _) by simpa only [erase] using h i)
+  exact ⟨fun i => (j i).1,fun p i => by simpa only [eraseSub,List.map_cons,List.map_nil] using (j i).2 (p i)⟩
+theorem Same.open {x y : Tup ι} (a : Tup ι) (p : Same x y) :
+    Same (fun i => UK2.subst [x i] (a i)) (fun i => UK2.subst [y i] (a i)) := fun i => by
   simp only [eraseSub,List.map_cons,List.map_nil]
-  exact ((h i).map (fun t => UK2.subst [erase (x i)] t) (fun q => q.inst (.same _))).trans
-    ((p i).map (fun x => UK2.subst [x] (erase (b i))) (fun q => (Par.same _).inst (.cons q .nil)))
+  exact Conv.inst _ (.cons (p i) .nil)
 
 theorem headErase (t : Expr) : Canonical.head (erase t) = Canonical.head t := by cases t <;> simp only [erase,Canonical.head]
 theorem Same.head [Inhabited ι] {t u : Tup ι} {h k} (p : Same t u) (e : Canonical.head (t default) = some h)
     (f : Canonical.head (u default) = some k) : h = k :=
-  Canonical.Join.head (p default) ((headErase _).trans e) ((headErase _).trans f)
+  Conv.head (p default) ((headErase _).trans e) ((headErase _).trans f)
 
 /-! ### Relations for the type formers -/
 
@@ -426,7 +350,7 @@ include good
 theorem Interp.ofUniv {k} (h : Interp T G S ok A P) (j : Same A fun _ => .univ k) : P = S k ∧ ok k := by
   induction h with
   | step r _ ih => exact ih (r.symm.trans j)
-  | univ o => have e := j default; simp only [erase] at e; cases e.levels; exact ⟨rfl,o⟩
+  | univ o => have e := j default; simp only [erase] at e; cases Conv.ofUniv e; exact ⟨rfl,o⟩
   | given g => cases good.odd g j fun _ => rfl
   | _ => cases Same.head j rfl rfl
 
@@ -435,7 +359,7 @@ theorem Interp.ofPi {k b} {a e : Tup ι} (h : Interp T G S ok A P) (j : Same A f
       (∀ x Q, R x Q → Interp T G S ok (fun i => UK2.subst [x i] (e i)) Q) ∧ P = Arrow P' R := by
   induction h with
   | step r _ ih => exact ih (r.symm.trans j)
-  | pi R p t q => exact ⟨_,R,.step j.pi.1.symm p,t,fun x Q r => .step (j.pi.2.open (.refl x)).symm (q x Q r),rfl⟩
+  | pi R p t q => exact ⟨_,R,.step j.pi.1.symm p,t,fun x Q r => .step (j.pi.2 (.refl x)).symm (q x Q r),rfl⟩
   | given g => cases good.odd g j fun _ => rfl
   | _ => cases Same.head j rfl rfl
 
@@ -444,7 +368,7 @@ theorem Interp.ofSigma {k b} {a e : Tup ι} (h : Interp T G S ok A P) (j : Same 
       (∀ x Q, R x Q → Interp T G S ok (fun i => UK2.subst [x i] (e i)) Q) ∧ P = Both P' R := by
   induction h with
   | step r _ ih => exact ih (r.symm.trans j)
-  | sigma R p t q => exact ⟨_,R,.step j.sigma.1.symm p,t,fun x Q r => .step (j.sigma.2.open (.refl x)).symm (q x Q r),rfl⟩
+  | sigma R p t q => exact ⟨_,R,.step j.sigma.1.symm p,t,fun x Q r => .step (j.sigma.2 (.refl x)).symm (q x Q r),rfl⟩
   | given g => cases good.odd g j fun _ => rfl
   | _ => cases Same.head j rfl rfl
 
@@ -578,55 +502,10 @@ structure Hidden.Good (V : Hidden ι) : Prop where
   closed : ∀ {n D}, V n = some D → ∀ xs, Saturated (D xs)
   stable : ∀ {n D xs ys}, V n = some D → Meets xs ys → D xs = D ys
 
-@[elab_as_elim]
-theorem fromEnd {α} {p : List α → Prop} (nil : p []) (snoc : ∀ xs x, p xs → p (xs ++ [x])) (xs : List α) : p xs := by
-  rw [← List.reverse_reverse xs]
-  induction xs.reverse with
-  | nil => exact nil
-  | cons x _ ih => rw [List.reverse_cons]; exact snoc _ x ih
-
-theorem starVars {n : Nat} {xs : List Expr} {t} (p : Star (apps (.var n) xs) t) : ∃ ys, t = apps (.var n) ys ∧ Meet xs ys := by
-  induction xs using fromEnd generalizing t with
-  | nil => exact ⟨[],Param.starVar p,.nil⟩
-  | snoc xs x ih =>
-    have e : apps (.var n) (xs ++ [x]) = .app (apps (.var n) xs) x := by simp [apps]
-    rw [e] at p
-    obtain ⟨_,x',rfl,q,r⟩ := starHead p (by
-      intro f' q
-      obtain ⟨ys,rfl,_⟩ := ih q
-      rintro ⟨_,_,_,_,e⟩
-      induction ys using fromEnd with
-      | nil => cases e
-      | snoc => simp [apps] at e)
-    obtain ⟨ys,rfl,m⟩ := ih q
-    exact ⟨ys ++ [x'],by simp [apps],m.append (.cons r.join .nil)⟩
-
-theorem appsVar {n k : Nat} {xs ys : List Expr} (h : apps (.var n) xs = apps (.var k) ys) : n = k ∧ xs = ys := by
-  induction xs using fromEnd generalizing ys with
-  | nil =>
-    induction ys using fromEnd with
-    | nil => cases h; exact ⟨rfl,rfl⟩
-    | snoc => simp [apps] at h
-  | snoc xs x ih =>
-    induction ys using fromEnd with
-    | nil => simp [apps] at h
-    | snoc ys y =>
-      simp only [apps,List.foldl_append,List.foldl_cons,List.foldl_nil,Expr.app.injEq] at h
-      obtain ⟨rfl,rfl⟩ := ih h.1
-      exact ⟨rfl,by rw [h.2]⟩
-
-theorem Hidden.Good.given [Inhabited ι] {V : Hidden ι} (h : V.Good) : Given V.reading := by
+theorem Hidden.Good.given [Conv.Free] [Inhabited ι] {V : Hidden ι} (h : V.Good) : Given V.reading := by
   refine ⟨?_,?_,?_⟩
   · rintro _ _ _ _ ⟨n,D,xs,v,rfl,rfl⟩ ⟨k,E,ys,w,rfl,rfl⟩ j
-    have g : ∀ i, n = k ∧ Meet ((row i xs).map erase) ((row i ys).map erase) := by
-      intro i
-      have := j i
-      simp only [eraseApps,erase] at this
-      obtain ⟨_,a,b⟩ := this
-      obtain ⟨us,rfl,p⟩ := starVars a
-      obtain ⟨vs,e,q⟩ := starVars b
-      obtain ⟨rfl,rfl⟩ := appsVar e
-      exact ⟨rfl,p.trans q.symm⟩
+    have g := fun i => Conv.Free.ofVar (by simpa only [eraseApps,erase] using j i)
     obtain rfl := (g default).1
     cases v.symm.trans w
     exact h.stable v fun i => (g i).2
@@ -634,12 +513,7 @@ theorem Hidden.Good.given [Inhabited ι] {V : Hidden ι} (h : V.Good) : Given V.
   · rintro _ _ B k ⟨n,D,xs,v,rfl,rfl⟩ j e
     have := j default
     simp only [eraseApps,erase] at this
-    obtain ⟨_,a,b⟩ := this
-    obtain ⟨ys,rfl,_⟩ := starVars a
-    have := Canonical.Star.head b ((headErase _).trans (e default))
-    induction ys using fromEnd with
-    | nil => cases this
-    | snoc => simp [apps,Canonical.head] at this
+    exact (Conv.Free.neutral this ((headErase _).trans (e default))).elim
 
 /-- One step of a state machine with a hidden state: being related as a
 function `S → O × S` is being a simulation. -/

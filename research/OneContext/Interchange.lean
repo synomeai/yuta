@@ -7,7 +7,7 @@ namespace OneContext.Many
 open UK2 UK3 Expr
 open Param (Table Decl Meet self Sig Types Insts Formed Declared)
 
-variable {ι : Type}
+variable {ι : Type} [Conv] [Conv.Free]
 
 /-! ### Values for a context -/
 
@@ -19,12 +19,7 @@ theorem Hidden.Good.hides [Inhabited ι] {V : Hidden ι} (h : V.Good) : Hides V.
   rintro _ _ B k ⟨n,D,xs,v,rfl,rfl⟩ j e
   have := j default
   simp only [eraseApps,erase] at this
-  obtain ⟨_,a,b⟩ := this
-  obtain ⟨ys,rfl,_⟩ := starVars a
-  have := Canonical.Star.head b ((headErase _).trans (e default))
-  induction ys using fromEnd with
-  | nil => cases this
-  | snoc => simp [apps,Canonical.head] at this
+  exact (Conv.Free.neutral this ((headErase _).trans (e default))).elim
 
 section
 variable [Inhabited ι] {T : Table} {V : Hidden ι} (good : V.Good)
@@ -117,60 +112,33 @@ inductive Value where
 
 /-- `t` computes to `v`. -/
 inductive Shows (T : Table) : Value → Expr → Prop where
-  | node {key j vs t f ps ys} : T.find key = some f → Join t (.intro key j (ps ++ ys)) → ps.length = f.params → vs.length = ys.length →
+  | node {key j vs t f ps ys} : T.find key = some f → Conv.eq t (.intro key j (ps ++ ys)) → ps.length = f.params → vs.length = ys.length →
       (∀ (i : Nat) v y, vs[i]? = some v → ys[i]? = some y → Shows T v y) → Shows T (.node key j vs) t
 
-theorem Shows.join {T v t u} (h : Shows T v t) (p : Join u t) : Shows T v u := by
-  cases h with | node a b c d e => exact .node a (p.trans b) c d e
-
-theorem starIntro {xs t key j} (h : Star (.intro key j xs) t) : ∃ ys, t = .intro key j ys ∧ Meet xs ys := by
-  generalize e : Expr.intro key j xs = s at h
-  induction h generalizing xs with
-  | refl => exact ⟨_,e.symm,.refl _⟩
-  | cons p _ ih =>
-    subst e
-    cases p with
-    | intro p =>
-      obtain ⟨ys,e,m⟩ := ih rfl
-      exact ⟨ys,e,(Param.Pars.meet p).trans m⟩
-
-theorem meetIntro {k l i j xs ys} (h : Join (.intro k i xs) (.intro l j ys)) : k = l ∧ i = j ∧ Meet xs ys := by
-  obtain ⟨_,a,b⟩ := h
-  obtain ⟨us,rfl,p⟩ := starIntro a
-  obtain ⟨vs,e,q⟩ := starIntro b
-  cases e
-  exact ⟨rfl,rfl,p.trans q.symm⟩
-
-theorem meetAt {xs ys : List Expr} (h : Meet xs ys) : ∀ {i : Nat} {x y : Expr}, xs[i]? = some x → ys[i]? = some y → Join x y := by
-  induction h with
-  | nil => intro i _ _ e; simp at e
-  | cons p _ ih =>
-    intro i x y e f
-    cases i with
-    | zero => cases e; cases f; exact p
-    | succ i => exact ih e f
+theorem Shows.join {T v t u} (h : Shows T v t) (p : Conv.eq u t) : Shows T v u := by
+  cases h with | node a b c d e => exact .node a (Conv.trans p b) c d e
 
 /-- A term shows one value. -/
-theorem Shows.unique {T v w t u} (h : Shows T v t) (k : Shows T w u) (p : Join t u) : v = w := by
+theorem Shows.unique {T v w t u} (h : Shows T v t) (k : Shows T w u) (p : Conv.eq t u) : v = w := by
   induction h generalizing w u with
   | @node key j vs t f ps ys a b c d _ ih =>
     cases k with
     | @node key' j' ws _ f' qs zs a' b' c' d' e' =>
-      obtain ⟨rfl,rfl,m⟩ := meetIntro (b.symm.trans (p.trans b'))
+      obtain ⟨rfl,rfl,m⟩ := Conv.ofIntro (Conv.trans (Conv.symm b) (Conv.trans p b'))
       cases a.symm.trans a'
-      have n := (Param.Meet.size m)
+      have n := m.size
       have m := m.drop f.params
       rw [← c,List.drop_left,c,← c',List.drop_left] at m
       congr 1
-      have l := Param.Meet.size m
+      have l := m.size
       refine List.ext_getElem (by omega) fun i x y => ?_
       exact ih i _ _ (List.getElem?_eq_getElem x) (List.getElem?_eq_getElem (by omega)) (e' i _ _ (List.getElem?_eq_getElem y) (List.getElem?_eq_getElem (by omega)))
-        (meetAt m (List.getElem?_eq_getElem (by omega)) (List.getElem?_eq_getElem (by omega)))
+        (m.get (List.getElem?_eq_getElem (by omega)) (List.getElem?_eq_getElem (by omega)))
 
 theorem Shows.erased {T v t} (h : Shows T v t) : Shows T v (erase t) := by
   induction h with
   | node a b c d _ ih =>
-    refine .node a (by simpa only [erase,List.map_append] using eraseJoin b) (by simpa using c) (by simpa using d) fun i v y e f => ?_
+    refine .node a (by simpa only [erase,List.map_append] using Conv.erase b) (by simpa using c) (by simpa using d) fun i v y e f => ?_
     rw [List.getElem?_map] at f
     obtain ⟨y,f',rfl⟩ := Option.map_eq_some_iff.mp f
     exact ih i v y e f'
@@ -179,7 +147,7 @@ theorem Shows.erased {T v t} (h : Shows T v t) : Shows T v (erase t) := by
 theorem Shows.run {T v t} (h : Shows T v t) (s : Sub) : Shows T v (UK3.run s t) := by
   induction h with
   | node a b c d _ ih =>
-    refine .node a (by simpa only [runIntro,List.map_append] using b.runBoth s) (by simpa using c) (by simpa using d) fun i v y e f => ?_
+    refine .node a (by simpa only [runIntro,List.map_append] using Conv.Free.run s b) (by simpa using c) (by simpa using d) fun i v y e f => ?_
     rw [List.getElem?_map] at f
     obtain ⟨y,f',rfl⟩ := Option.map_eq_some_iff.mp f
     exact ih i v y e f'
@@ -368,7 +336,7 @@ theorem firstFam [Inhabited ι] {G : Reading ι} (gg : Hides G) {d : Sig} (h : D
         have b : p < (xs.take f.params).length := by rw [← params.length]; exact (List.getElem?_eq_some_iff.mp l).1
         have l' := List.getElem?_eq_getElem b
         refine (req p a _ i k (by rw [← List.getElem?_take_of_lt (show p < f.params by omega)]; exact l')).same fun i => ?_
-        exact (meetAt (i := p) (params i) (by simp only [row,List.getElem?_map,l,Option.map_some]) (by simp only [row,List.getElem?_map,l',Option.map_some])).symm
+        exact Conv.symm ((params i).get (i := p) (by simp only [row,List.getElem?_map,l,Option.map_some]) (by simp only [row,List.getElem?_map,l',Option.map_some]))
       obtain ⟨vs,lv,shown⟩ := together (fieldsSettled old ih up lt req' (own := []) fields (Param.uniformRow un mem).children
         (List.all_eq_true.mp e line mem) fun v m => by
           simp only [marksOf] at m
@@ -419,7 +387,7 @@ theorem interchange {g t a} (w : Formed d g) (keep : Keeps d.fams V θ g) (j : T
       · exact runVar ..
       · exact closed i j (θ i)
     rwa [same] at this
-  exact ⟨v,all,fun i w s => s.erased.unique (all i) (.refl _)⟩
+  exact ⟨v,all,fun i w s => s.erased.unique (all i) (Conv.refl _)⟩
 end
 
 #print axioms interchange

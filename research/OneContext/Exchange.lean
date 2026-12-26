@@ -6,7 +6,7 @@ import research.OneContext.Module
 namespace OneContext.Many
 open UK2 UK3 Expr Param OneContext
 
-variable {ι : Type}
+variable {ι : Type} [Conv] [Conv.Free]
 
 /-- **Interchange of modules.** `θ i` fills the holes of one module on side `i`,
 the hidden types among them. An accepted client whose type is data shows one

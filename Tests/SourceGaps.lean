@@ -1,4 +1,5 @@
 import Surface.Reread
+import Surface.Meaning
 
 /-! What reading the source again does not see. Each trial checks one program
 and then reads another in its place; `passes` says that the two were not told
@@ -102,6 +103,27 @@ def waiting : IO Unit := do
   IO.ofExcept (Reread.compare made b.world)
   tell "one constant for two functions that wait" true !(Reread.compare written b.world).isOk
 
+/-- What a law returns can be part of what a function computes. -/
+def taken : IO Unit := do
+  let program := fun x => head ++ "law some(n: N): (m: N, m == m) { (" ++ x ++ ", refl) } fn f(n: N): N { let (m, e) = some(n); m } }"
+  let made ← IO.ofExcept (parse "kernel" (program "Z"))
+  let written ← IO.ofExcept (parse "source" (program "S(n)"))
+  let b ← IO.ofExcept (build made)
+  IO.ofExcept (Reread.compare made b.world)
+  tell "a function takes another value from a law" true !(Reread.compare written b.world).isOk
+
+/-- A name with type arguments is a declaration, also where a variable has the
+name. -/
+def names : IO Unit := do
+  let all ← IO.ofExcept (parse "names" (head ++ "fn id[A](a: A): A { a } fn two(x: N): N { S(S(x)) }
+    fn f(reuse id: (reuse x: N) -> N, n: N): N { let g: (reuse x: N) -> N = id[N]; g(id[N](n)) } fn r(n: N): N { f(two, n) } }"))
+  let b ← IO.ofExcept (build all)
+  IO.ofExcept (Reread.everything all b)
+  let ran ← IO.ofExcept (Surface.run b.world "M.r" ["Z"])
+  let meant := Meaning.evalAt all 60 "M" [] (← IO.ofExcept (parseTerm "r(Z)"))
+  unless ran == "Z" && (meant matches some (.con "Z" [])) do throw (IO.userError "a name with type arguments is not the declaration")
+  IO.println "names with type arguments: as expected"
+
 /-- In `trials`, whether the second reading notices. -/
 def main : IO Unit := do
   for (x,seen,a,b) in trials do tell x seen (!(← passes a b))
@@ -109,6 +131,8 @@ def main : IO Unit := do
   unknown
   hidden
   waiting
+  taken
+  names
 
 end Tests.SourceGaps
 

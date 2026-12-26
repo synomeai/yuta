@@ -183,7 +183,7 @@ end
 
 /-! ### The fields of a declaration -/
 
-variable {ι : Type}
+variable {ι : Type} [Conv]
 
 /-- What is given for the hidden types is not the type of a declared family. -/
 structure Hides (G : Reading ι) : Prop extends Given G where
@@ -292,7 +292,7 @@ theorem fineOf {g zs} {own : List (Tup ι)} (j : Insts d g [] (f.shape.indices.m
     have := Param.paramValues (n := f.params) (xs := row i (ps ++ own.reverse)) (by simp; omega)
     simp only [row,List.length_map,List.length_append,List.length_reverse,len,Nat.add_sub_cancel_left] at this
     rw [rowImage,show row i (own ++ ps.reverse) = (row i (ps ++ own.reverse)).reverse by simp [row],this,← List.map_take,← len,List.take_left]
-    exact .refl _
+    exact .refl Conv.refl _
   exact ⟨here,Args.lower (childGiven gg f ps) (fun h => h.lift low) (Args.move (meansTame (childGiven gg f ps)) b (here.reverse.near _)) tele⟩
 
 theorem rowsOK {res} : ∀ {fs g} {own : List (Tup ι)}, Param.RowTypes d f.shape.indices res g fs → Param.uniformFields f.params own.length fs = true →

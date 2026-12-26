@@ -122,7 +122,7 @@ theorem actMem {θ : SigMap} {xs : List Expr} (h : xs.map θ.act = xs) : ∀ x �
 
 /-! ### Contexts -/
 
-variable {ι : Type}
+variable {ι : Type} [Conv]
 /-- Values of a context, related at its types. -/
 def Valid (T : Table) (G H : Reading ι) (s : Env ι) (g : Ctx) := ∀ (i : Nat) (b : Binder), g[i]? = some b →
   ∃ P, Means T G H (image s (lift (i+1) b.ty)) P ∧ P fun k => s k i
@@ -211,6 +211,43 @@ theorem argsOf {d g} {s : Env ι} {seen bs xs} (one : ∀ x ∈ xs, ∀ a, Types
 omit gg low in
 theorem level {l} {A : Tup ι} {P} (p : Means T G H (fun _ => .univ l) P) (m : P A) : Level T G l A := by
   cases (p.ofUniv good (k := l) (.refl _)).1; exact m
+
+/-- **A family type has a meaning** once its indices are values of their types. -/
+theorem famLevel {d : Sig} (sig : Param.Tidy d) {θ : SigMap} (ad : Adequate d T θ G) {key f} {xs : List (Tup ι)} (found : d.find key = some f)
+    (kept : θ.fam key = key) (h : Args (Means T G H) base (f.shape.indices.map Binder.index) xs) : Level T G 0 fun i => .fam key (row i xs) := by
+  obtain ⟨tf,ne,frame⟩ := ad _ _ found kept
+  have lx := Param.uniformLength (sig.fams _ _ found).1
+  rw [Param.indicesCut] at h
+  obtain ⟨a,b⟩ := Args.split h
+  simp only [List.length_map,List.length_take,Nat.min_eq_left lx] at a b
+  have F := frame H good low _ a
+  exact levelIff.mpr ⟨_,Interp.fam (Small T G) tf ne (smallTame gg) (fun _ _ h => h) ⟨_,F,.refl _,Args.lower good (fun h => h.lift low) b F.2.1⟩⟩
+
+/-- **A constructor builds a member** once its fields are values of their types. -/
+theorem introMeans {d : Sig} (sig : Param.Tidy d) {θ : SigMap} (ad : Adequate d T θ G) {key f j r} {ys : List (Tup ι)} (found : d.find key = some f)
+    (kept : θ.fam key = key) (tag : f.shape.rows[j]? = some r) (h : Args (Means T G H) base (r.fields.map (Field.binding key)) ys) :
+    ∃ P, Means T G H (fun i => .fam key (r.result.map (UK2.subst (row i ys).reverse))) P ∧ P fun i => .intro key j (row i ys) := by
+  obtain ⟨tf,ne,frame⟩ := ad _ _ found kept
+  obtain ⟨un,_⟩ := sig.fams _ _ found
+  have lx := Param.uniformLength un
+  have mem := List.mem_of_getElem? tag
+  have kept := Param.uniformRow un mem
+  have len : ys.length = r.fields.length := by simpa using h.length
+  rw [← List.take_append_drop f.params r.fields,List.map_append,kept.fields,List.map_map,
+    show Field.binding key ∘ (fun a => Field.stored (Binder.index a)) = Binder.index from rfl] at h
+  obtain ⟨a,b⟩ := Args.split h
+  simp only [List.length_map,List.length_take,Nat.min_eq_left lx] at a b
+  have F := frame H good low _ a
+  obtain ⟨fields,i⟩ := Args.fields gg good low tf ne F b (F.2.2 r mem)
+  rw [← after_append,← List.reverse_append,List.take_append_drop] at i
+  refine ⟨_,.step (.eq fun k => ?_) (.fam _ tf ne (smallTame gg) (fun _ _ h => h.lift low) ⟨_,F,i⟩),?_⟩
+  · rw [rowImage,row,row,List.map_reverse]
+  · refine .fold ⟨j,r,ys,tag,.refl _,?_,.refl _,fields⟩
+    rw [← List.map_take,kept.result]
+    intro i
+    have := Param.paramValues (n := f.params) (xs := Many.row i ys) (by simp [len]; exact kept.length lx)
+    rw [rowImage,show Many.row i ys.reverse = (Many.row i ys).reverse from List.map_reverse ..,show r.fields.length = (Many.row i ys).length by simp [len],this]
+    simpa [Many.row,List.map_take] using Each.refl Conv.refl _
 
 variable {d : Sig} (R : Regular d) (shut : d.holes = []) {θ : SigMap} (cl : θ.Closed) (ad : Adequate d T θ G)
 include R shut cl ad
@@ -355,15 +392,14 @@ theorem fundamental (n : Nat) : ∀ t, mass t ≤ n → θ.act t = t → ∀ {g 
       refine .trans (u := fun i => UK2.subst [.pack (run (s i) (.sigma b c' a' u')) (y i) (z' i)] (run (up (s i)) m)) (.eq fun i => ?_) ?_
       · show run (snoc (snoc (s i) (y i)) (z' i)) _ = _
         rw [← snocTwo,runExpose,unpack_expose]
-      · refine .trans (Same.open (.refl _) fun i => ?_) (.eq fun i => (runSub (s i) [x] m).symm)
-        have := (red i).symm
+      · refine .trans (Same.open _ fun i => ?_) (.eq fun i => (runSub (s i) [x] m).symm)
+        have := Conv.symm (red i)
         simpa only [erase] using this
     cases hB.agree good hQ' eB
     refine hQ'.closed good (.symm (.trans (u := fun i => UK2.subst [z' i,y i] (run (up (up (s i))) e)) (fun i => ?_)
       (.eq fun i => snocTwo ..))) n
     simp only [runSplit,erase]
-    have h := (red i).map (fun w => .split w (.univ 0) (erase (run (up (up (s i))) e))) fun h => .split h (.same _) (.same _)
-    refine h.trans (Par.join ?_)
+    refine Conv.trans (Conv.split (red i)) (Conv.of (Par.join ?_))
     simp only [erase,eraseSub,List.map_cons,List.map_nil]
     exact .pair (.same _) (.same _) (.same _)
   | fam found args =>
@@ -371,55 +407,28 @@ theorem fundamental (n : Nat) : ∀ t, mass t ≤ n → θ.act t = t → ∀ {g 
     simp only [mass] at le
     simp only [SigMap.act,Expr.fam.injEq] at hk
     intro w s v
-    obtain ⟨tf,ne,frame⟩ := ad _ _ found hk.1
     have sc := (sig.fams _ _ found).2
-    have lx := Param.uniformLength (sig.fams _ _ found).1
     simp only [familyScoped,Bool.and_eq_true] at sc
     have h := argsOf (s := s) (fun x h a j => deep x (by have := massMem h; omega) (actMem hk.2 _ h) j w s v) args (fixedTel sc.1.2)
-    simp only [List.map_nil] at h
-    rw [Param.indicesCut] at h
-    obtain ⟨a,b⟩ := Args.split h
-    simp only [List.length_map,List.length_take,Nat.min_eq_left lx] at a b
-    have F := frame H good low _ a
-    refine ⟨_,.step (.eq fun _ => runUniv ..) (.univ trivial),levelIff.mpr ⟨_,.step (.eq fun k => ?_)
-      ((Interp.fam (Small T G) tf ne (smallTame gg) (fun _ _ h => h) ⟨_,F,.refl _,Args.lower good (fun h => h.lift low) b F.2.1⟩).mono
-        (fun _ e => absurd e (Nat.not_lt_zero _)) fun _ _ h => h)⟩⟩
-    simp
+    exact ⟨_,.step (.eq fun _ => runUniv ..) (.univ trivial),(levelClosed 0) (.eq fun k => by simp [Many.row]) (famLevel gg good low sig ad found hk.1 h)⟩
   | intro found tag args =>
     rename_i key f j row g xs _
     simp only [mass] at le
     simp only [SigMap.act,Expr.intro.injEq,true_and] at hk
     intro w s v
-    obtain ⟨tf,ne,frame⟩ := ad _ _ found hk.1
-    obtain ⟨un,sc⟩ := sig.fams _ _ found
-    have lx := Param.uniformLength un
-    have mem := List.mem_of_getElem? tag
-    have kept := Param.uniformRow un mem
+    have sc := (sig.fams _ _ found).2
     simp only [familyScoped,Bool.and_eq_true,List.all_eq_true] at sc
-    obtain ⟨closed,tele⟩ := sc.2 row mem
+    obtain ⟨closed,tele⟩ := sc.2 row (List.mem_of_getElem? tag)
     have h := argsOf (s := s) (fun x h a j => deep x (by have := massMem h; omega) (actMem hk.2 _ h) j w s v) args (fixedTel tele)
     have len : xs.length = row.fields.length := by simpa using h.length
-    rw [List.map_nil,show after (ι := ι) base [] = base from rfl] at h
-    rw [← List.take_append_drop f.params row.fields,List.map_append,kept.fields,List.map_map,
-      show Field.binding key ∘ (fun a => Field.stored (Binder.index a)) = Binder.index from rfl] at h
-    obtain ⟨a,b⟩ := Args.split h
-    simp only [List.length_map,List.length_take,Nat.min_eq_left lx] at a b
-    have F := frame H good low _ a
-    obtain ⟨fields,i⟩ := Args.fields gg good low tf ne F b (F.2.2 row mem)
-    rw [← after_append,← List.reverse_append,List.take_append_drop] at i
-    refine ⟨_,.step (.eq fun k => ?_) (.fam _ tf ne (smallTame gg) (fun _ _ h => h.lift low) ⟨_,F,i⟩),?_⟩
-    · simp only [runFam,List.map_map]
-      congr 1
-      refine List.map_congr_left fun t m => ?_
-      have cl : Closed row.fields.length t := fixedRun (List.all_eq_true.mp closed _ m)
-      simp only [Function.comp_apply,runOver]
-      simpa [imageAt,after,Many.row,Function.comp_def] using cl.any (xs := (xs.map (run (s k))).reverse) (by simp [len]) (s k) .var
-    · refine .fold ⟨j,row,xs.map (image s),tag,.eq fun k => by simp,?_,.refl _,fields⟩
-      rw [← List.map_take,← List.map_take,kept.result]
-      intro i
-      have := Param.paramValues (n := f.params) (xs := Many.row i (xs.map (image s))) (by simp [len]; exact kept.length lx)
-      rw [rowImage,show Many.row i (xs.map (image s)).reverse = (Many.row i (xs.map (image s))).reverse from List.map_reverse ..,show row.fields.length = (Many.row i (xs.map (image s))).length by simp [len],this]
-      simpa [Many.row,List.map_take] using Meet.refl _
+    obtain ⟨P,p,m⟩ := introMeans gg good low sig ad found hk.1 tag h
+    refine ⟨P,.step (.eq fun k => ?_) p,(p.closed good) (.eq fun k => by simp [Many.row]) m⟩
+    simp only [imageEq,runFam,List.map_map]
+    congr 1
+    refine List.map_congr_left fun t m => ?_
+    have cl : Closed row.fields.length t := fixedRun (List.all_eq_true.mp closed _ m)
+    simp only [Function.comp_apply,runOver]
+    simpa [after,Many.row,Function.comp_def,← overPlug,← runPlug] using cl.any (xs := (xs.map (run (s k))).reverse) (by simp [len]) (s k) .var
   | elim found routes arms jx c len i jm ja =>
     rename_i key f g x ty ix m lv p bs _ _ _
     simp only [mass] at le

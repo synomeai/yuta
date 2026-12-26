@@ -29,7 +29,7 @@ theorem Closed.fam {n key ix} (h : Closed n (.fam key ix)) : ∀ a ∈ ix, Close
   rw [runFam] at e
   exact List.map_inj_left.mp ((Expr.fam.inj e).2.trans (List.map_id ix).symm) a m
 
-variable {ι : Type}
+variable {ι : Type} [Conv]
 theorem imageAny {t : Expr} {xs : List (Tup ι)} {n} (h : Closed n t) (len : xs.length = n) (s r : Env ι) :
     image (after s xs) t = image (after r xs) t := funext fun i => h.any (by simpa using len) (s i) (r i)
 
@@ -94,7 +94,7 @@ abbrev applied (m : Tup ι) (ix : List (Tup ι)) (x : Tup ι) : Tup ι := fun i 
 
 theorem applied_same {m : Tup ι} {ix iy : List (Tup ι)} {x y : Tup ι} (h : Meets ix iy) (p : Same x y) : Same (applied m ix x) (applied m iy y) := fun i => by
   simp only [applied,eraseApps,List.map_append,List.map_cons,List.map_nil]
-  exact ((h i).append (.cons (p i) .nil)).apps _
+  exact Conv.apps (Conv.refl _) ((h i).append (.cons (p i) .nil))
 
 section
 variable [Inhabited ι] {T : Table} {G H I : Reading ι} (good : Given H) (low : ∀ A P, G A P → H A P) {key : String} {f : Decl} {ps qs : List (Tup ι)}
@@ -288,10 +288,10 @@ theorem Same.iota {j b bits} {p : Routes} {m x : Tup ι} {bs ys : List (Tup ι)}
     (arm : bs[j]? = some b) (route : p[j]? = some bits) (len : bits.length = ys.length) :
     Same (fold key p m bs x) fun i => apps (b i) (inputs key p (m i) (row i bs) (row i ys) bits) := by
   intro i
-  show Join _ (erase (apps (b i) _))
+  show Conv.eq _ (erase (apps (b i) _))
   rw [eraseApps,eraseInputs]
   simp only [erase] at hx ⊢
-  refine ((hx i).map (fun t => .elim key p (.univ 0) ((row i bs).map erase) t) fun h => .elim (.same _) (.same _) h).trans (Par.join ?_)
+  refine Conv.trans (Conv.elim (hx i)) (Conv.of (Par.join ?_))
   simp only [erase]
   exact .iota (.same _) (.same _) (.same _) (by simp [arm]) route (by simpa using len)
 
