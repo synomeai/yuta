@@ -248,7 +248,7 @@ def refOf (fuel : Nat) (e : Syn) : R (Option TRef) :=
     return r
   let one := fun (a : Param) (rest : Syn) => do
     let some t := a.ty | wrong a.pos "missing type"
-    if a.name != "" && (rest.refs []).contains a.name then wrong a.pos "a type argument depends on a value"
+    if rest.dependsOn a.name then wrong a.pos "a type argument depends on a value"
     return (← modeOf a.usage t false,← given t)
   match e with
   | .name _ x ts =>

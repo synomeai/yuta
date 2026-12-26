@@ -343,6 +343,25 @@ with tempfile.TemporaryDirectory() as d:
         code, out = call([path])
         assert reason in out and (code == 0) == (reason == "checked"), (new, out)
 
+# What a name means: a label in a value binds nothing, a name with type arguments is a
+# declaration, and types and values do not hide each other.
+NAMES = "Library M { data N { Z; S(N); } data L[A] { E; C(A, L[A]); } %s }"
+with tempfile.TemporaryDirectory() as d:
+    path = pathlib.Path(d) / "Names.yuta"
+    for body, run, says in [
+        ("fn half(n: N): (N, N) { match n { Z => (half: Z, Z); S(k) => (half: k, match half(k) { (a, b) => S(b); }); } }",
+         ("half", "S(S(Z))"), "(S(Z), S(S(Z)))"),
+        ("fn f[A](n: N, x: A): N { match n { Z => Z; S(k) => { let f: N = k; S(f[A](k, x)) }; } } fn g(n: N): N { f(n, E[N]) }",
+         ("g", "S(S(Z))"), "S(S(Z))"),
+        ("fn g(x: L[(N: N, N)]): N { match x { E => Z; C(p, r) => match p { (a, b) => b; }; } }",
+         ("g", "C((Z, S(Z)), E)"), "S(Z)"),
+    ]:
+        path.write_text(NAMES % body)
+        accepts([path], says="checked")
+        accepts([path], *run, says=says)
+    path.write_text(NAMES % "data P[a] { P(x: a); }")
+    rejects([path], "type parameter a must start with a capital letter")
+
 # The ring buffer, against the slots of a plain array.
 ring = [HERE / "Ring" / f"{n}.yuta" for n in ("Spec", "Rotation", "Proof")]
 rows = list(cases())
