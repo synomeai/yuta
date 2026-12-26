@@ -24,49 +24,15 @@ theorem Larger.refl (D : Fams) : Larger D D := ⟨fun _ _ h => h,fun _ _ h => h,
 theorem Larger.trans {D L F : Fams} (a : Larger D L) (b : Larger L F) : Larger D F :=
   ⟨fun k f h => b.find k f (a.find k f h),fun k c h => b.hole k c (a.hole k c h),fun k f h => (b.need k f (a.find k f h)).trans (a.need k f h)⟩
 
-theorem copiesGrow {d e : Sig} (w : ∀ k f, d.find k = some f → e.find k = some f) (t : Expr) : ∀ {free}, copies d free t = true → copies e free t = true := by
-  induction t using Expr.rec (motive_2 := fun xs => ∀ x ∈ xs, ∀ {free}, copies d free x = true → copies e free x = true) with
-  | nil => rename_i m _ _; cases m
-  | cons x xs a b =>
-    rename_i y m _ h
-    rcases List.mem_cons.mp m with rfl | m
-    · exact a h
-    · exact b y m h
-  | univ => intro _ _; rw [copies]
-  | var => intro _ h; rw [copies] at h ⊢; exact h
-  | pi k => intro _ h; cases k <;> simp_all [copies]
-  | app f x a _ => intro _ h; rw [copies] at h ⊢; exact a h
-  | lam k b a t _ y => intro _ h; rw [copies] at h ⊢; exact y h
-  | sigma b c a t x y =>
-    intro _ h
-    rw [copies] at h ⊢
-    simp only [Bool.and_eq_true,Bool.or_eq_true] at h ⊢
-    exact ⟨h.1.imp id x,h.2.imp id y⟩
-  | fam k xs ih =>
-    intro free h
-    rw [copies] at h ⊢
-    cases f : d.find k with
-    | none => simp [f] at h
-    | some g =>
-      rw [w k g f]; rw [f] at h
-      simp only [Option.bind_some] at h ⊢
-      cases s : g.share with
-      | none => simp [s] at h
-      | some ps =>
-        simp only [s,List.all_eq_true] at h ⊢
-        intro i m
-        have := h i m
-        split at this
-        · rename_i l; rw [dite_eq_left l]; exact ih _ (List.getElem_mem l) this
-        · contradiction
-  | _ => intro _ h; rw [copies] at h <;> first | contradiction | (intros; contradiction)
-
 section
 variable {D L : Fams} (w : Larger D L) (K : Param.Known D.sig) (T : Tidy L.sig)
 include w
 
 theorem copyGrow {free a} (h : Copyable D.sig free a) : Copyable L.sig free a := by
-  obtain ⟨n,p,s,c⟩ := h; exact ⟨n,p,s,copiesGrow w.find _ c⟩
+  refine h.more (fun k s e => ?_) fun _ a => a
+  cases f : D.sig.find k with
+  | none => simp [f] at e
+  | some g => rw [w.find k g f]; rwa [f] at e
 theorem asksGrow {g b} (h : Asks D.sig g b) : Asks L.sig g b := fun m => copyGrow w (h m)
 theorem givesGrow {g m x} (h : Gives D.sig g m x) : Gives L.sig g m x := fun e => copyGrow w (h e)
 theorem filledGrow {g k f xs} (found : D.sig.find k = some f) (h : Filled D.sig g (D.need k) xs) : Filled L.sig g (L.need k) xs := by
@@ -217,11 +183,7 @@ theorem Moved.then {r q g h k} (ok : Ready D.sig) (a : Moved D r g h) (b : Moved
     have := substitution ok.tidy (a.typed i z e) b.typed
     rwa [runRun] at this
   refine ⟨t,b.formed,fun i m => ?_,fun i l => ?_⟩
-  · have l : i < g.length := by
-      unfold marks at m; split at m
-      · rename_i e; exact (List.getElem?_eq_some_iff.mp e).choose
-      · cases m
-    exact (a.images i m).sub b.images (snAt ok b.formed (mapsHas a.typed i l) b.typed)
+  · exact (a.images i m).sub b.images
   · exact (a.shown i l).sub ok (mapsHas a.typed i l) b
 
 theorem Extends.follow (ok : Ready D.sig) {r S' S''} (x : Extends D r S S') (f : Follows D S' S'') : Extends D r S S'' := by

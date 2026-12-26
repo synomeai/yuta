@@ -7,7 +7,6 @@ reduction keep the evidence. -/
 namespace OneContext
 open UK2 UK3 Expr Param
 open YutaUsage (Mode)
-open UK3.Compute (settled)
 
 /-- The declared families, and which of their parameters must be marked. -/
 structure Fams where
@@ -60,10 +59,6 @@ variable {D : Fams} {g h : Ctx}
 
 /-! ## Moving evidence -/
 
-theorem snAt (ok : Ready D.sig) (w : Formed D.sig h) {t s} (j : Has D.sig g t) (m : Maps D.sig s g h) : SN (run s t) := by
-  obtain ⟨_,j⟩ := j
-  exact rawSN ok w (substitution ok.tidy j m)
-
 /-- What carries evidence from one context to another. -/
 structure Moved (D : Fams) (s : Sub) (g h : Ctx) : Prop where
   typed : Maps D.sig s g h
@@ -71,24 +66,24 @@ structure Moved (D : Fams) (s : Sub) (g h : Ctx) : Prop where
   images : Images D.sig s (marks g) (marks h)
   shown : ∀ i, i < g.length → Shown D h (s i)
 
-theorem Asks.sub {s} (ok : Ready D.sig) (w : Moved D s g h) {b : Binder} (j : Has D.sig g b.ty) (a : Asks D.sig g b) :
-    Asks D.sig h (onBinder s b) := fun on => (a on).sub w.images (snAt ok w.formed j w.typed)
+theorem Asks.sub {s} (w : Moved D s g h) {b : Binder} (a : Asks D.sig g b) :
+    Asks D.sig h (onBinder s b) := fun on => (a on).sub w.images
 
-theorem Gives.sub {s} (ok : Ready D.sig) (w : Moved D s g h) {m x} (j : Has D.sig g x) (a : Gives D.sig g m x) :
-    Gives D.sig h m (run s x) := fun on => (a on).sub w.images (snAt ok w.formed j w.typed)
+theorem Gives.sub {s} (w : Moved D s g h) {m x} (a : Gives D.sig g m x) :
+    Gives D.sig h m (run s x) := fun on => (a on).sub w.images
 
-theorem Given.sub {s} (ok : Ready D.sig) (w : Moved D s g h) {ms xs} (a : Given D.sig g ms xs) (j : ∀ x ∈ xs, Has D.sig g x) :
+theorem Given.sub {s} (w : Moved D s g h) {ms xs} (a : Given D.sig g ms xs) :
     Given D.sig h ms (xs.map (run s)) := by
   induction a with
   | nil => exact .nil
-  | cons x _ ih => exact .cons (x.sub ok w (j _ (List.mem_cons_self ..))) (ih fun y m => j y (List.mem_cons_of_mem _ m))
+  | cons x _ ih => exact .cons (x.sub w) ih
 
-theorem Filled.sub {s} (ok : Ready D.sig) (w : Moved D s g h) {ns xs} (a : Filled D.sig g ns xs) (j : ∀ x ∈ xs, Has D.sig g x) :
+theorem Filled.sub {s} (w : Moved D s g h) {ns xs} (a : Filled D.sig g ns xs) :
     Filled D.sig h ns (xs.map (run s)) := by
   intro i mem x e
   rw [List.getElem?_map,Option.map_eq_some_iff] at e
   obtain ⟨y,e,rfl⟩ := e
-  exact (a i mem y e).sub w.images (snAt ok w.formed (j y (List.mem_of_getElem? e)) w.typed)
+  exact (a i mem y e).sub w.images
 
 theorem armsAll {n Ps k ps m} {rs : List Row} {p : Routes} {bs : List Expr} (lp : p.length = rs.length) (lb : bs.length = rs.length)
     (r : Arms D.sig g n Ps k ps m (rs.zipIdx.zip (p.zip bs))) : ∀ x ∈ bs, Has D.sig g x := by
@@ -116,18 +111,18 @@ theorem moveShown (ok : Ready D.sig) (P : Sub → Ctx → Ctx → Prop) (unpack 
     intro s h ⟨_,j⟩ p
     obtain ⟨u,v⟩ := needs j
     rw [runPi]
-    exact .pi (q.sub ok (unpack p) ⟨_,u.choose_spec⟩) (x ⟨_,u.choose_spec⟩ p) (y ⟨_,v.choose_spec⟩ (next p _ (sub p u)))
+    exact .pi (q.sub (unpack p)) (x ⟨_,u.choose_spec⟩ p) (y ⟨_,v.choose_spec⟩ (next p _ (sub p u)))
   | lam q _ _ x y =>
     intro s h ⟨_,j⟩ p
     obtain ⟨u,v⟩ := needs j
     rw [runLam]
-    exact .lam (q.sub ok (unpack p) ⟨_,u.choose_spec⟩) (x ⟨_,u.choose_spec⟩ p) (y v (next p _ (sub p u)))
+    exact .lam (q.sub (unpack p)) (x ⟨_,u.choose_spec⟩ p) (y v (next p _ (sub p u)))
   | @sigma g b a c t q r _ _ x y =>
     intro s h ⟨_,j⟩ p
     obtain ⟨u,v⟩ := needs j
     rw [runSigma]
     have p' := next p ⟨b,a⟩ (sub p u)
-    exact .sigma (q.sub ok (unpack p) ⟨_,u.choose_spec⟩) (r.sub ok (unpack p') ⟨_,v.choose_spec⟩) (x ⟨_,u.choose_spec⟩ p)
+    exact .sigma (q.sub (unpack p)) (r.sub (unpack p')) (x ⟨_,u.choose_spec⟩ p)
       (y ⟨_,v.choose_spec⟩ p')
   | app f v _ _ q x y =>
     intro s h ⟨_,j⟩ p
@@ -135,14 +130,14 @@ theorem moveShown (ok : Ready D.sig) (P : Sub → Ctx → Ctx → Prop) (unpack 
     have v := v.runBoth s
     rw [runPi] at v
     rw [runApp]
-    exact .app (substitution ok.tidy f (unpack p).typed) v (x ⟨_,u⟩ p) (y ⟨_,z⟩ p) (q.sub ok (unpack p) ⟨_,z⟩)
+    exact .app (substitution ok.tidy f (unpack p).typed) v (x ⟨_,u⟩ p) (y ⟨_,z⟩ p) (q.sub (unpack p))
   | pack v _ _ _ q r a b c =>
     intro s h j p
     obtain ⟨⟨_,i⟩,_,_,_,_,_,x,y⟩ := packNeeds j
     have v := v.runBoth s
     rw [runSigma] at v
     rw [runPack]
-    exact .pack v (a ⟨_,i⟩ p) (b ⟨_,x⟩ p) (c ⟨_,y⟩ p) (q.sub ok (unpack p) ⟨_,x⟩) (r.sub ok (unpack p) ⟨_,y⟩)
+    exact .pack v (a ⟨_,i⟩ p) (b ⟨_,x⟩ p) (c ⟨_,y⟩ p) (q.sub (unpack p)) (r.sub (unpack p))
   | @split g x b c A B m t f ty _ _ _ x y z =>
     intro s h j p
     obtain ⟨m,z'⟩ := splitNeeds ok f j
@@ -160,7 +155,7 @@ theorem moveShown (ok : Ready D.sig) (P : Sub → Ctx → Ctx → Prop) (unpack 
     obtain ⟨_,_,i⟩ := declNeeds j
     have all := instHas i
     rw [runFam]
-    refine .fam (fun x m => ?_) (q.sub ok (unpack p) all)
+    refine .fam (fun x m => ?_) (q.sub (unpack p))
     obtain ⟨y,my,rfl⟩ := List.mem_map.mp m
     exact ih y my (all y my) p
   | intro f r _ q w ih =>
@@ -168,7 +163,7 @@ theorem moveShown (ok : Ready D.sig) (P : Sub → Ctx → Ctx → Prop) (unpack 
     obtain ⟨_,_,_,_,i⟩ := declNeeds j
     have all := instHas i
     rw [runIntro]
-    refine .intro f r (fun x m => ?_) (q.sub ok (unpack p) all) (w.sub ok (unpack p) all)
+    refine .intro f r (fun x m => ?_) (q.sub (unpack p)) (w.sub (unpack p))
     obtain ⟨y,my,rfl⟩ := List.mem_map.mp m
     exact ih y my (all y my) p
   | elim _ _ _ a b c =>
@@ -193,7 +188,7 @@ structure Renamed (D : Fams) (s : Sub) (g h : Ctx) : Prop where
 theorem Renamed.moved {s} (r : Renamed D s g h) : Moved D s g h := by
   refine ⟨r.typed,r.formed,fun i m => ?_,fun i _ => ?_⟩
   · obtain ⟨j,e,k⟩ := r.fixes i m
-    rw [e]; exact ⟨_,.refl,by simp only [settled],by rw [copies]; exact k⟩
+    rw [e]; exact ⟨_,.refl,by rw [copies]; exact k⟩
   · obtain ⟨j,e⟩ := r.to i
     rw [e]; exact .var
 
@@ -299,7 +294,7 @@ theorem plugMoved (w : Formed D.sig g) {b : Binder} {x} (ty : Types D.sig g x b.
     rw [marksCons] at m
     cases i with
     | zero => exact gives (eq_of_beq m)
-    | succ i => exact ⟨_,.refl,by simp [plug,settled],by simpa [plug,copies,under] using m⟩
+    | succ i => exact ⟨_,.refl,by simpa [plug,copies,under] using m⟩
   · intro i _
     cases i with
     | zero => exact sh
