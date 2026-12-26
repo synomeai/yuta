@@ -71,13 +71,36 @@ def filledAt (ok : Ready D.sig) (w : Formed D.sig g) {xs ys : List Expr} (e : xs
 
 /-! ## The names -/
 
+mutual
+/-- Whether no variable passes the innermost `n` binders. -/
+def within (n : Nat) : Expr → Bool
+  | .var i => i < n
+  | .global _ | .univ _ => true
+  | .pi _ _ a t | .lam _ _ a t | .sigma _ _ a t => within n a && within (n+1) t
+  | .app f x => within n f && within n x
+  | .pack a x y => within n a && within n x && within n y
+  | .split x m t => within n x && within (n+1) m && within (n+2) t
+  | .fam _ xs | .intro _ _ xs => withinAll n xs
+  | .elim _ _ m bs x => within n m && withinAll n bs && within n x
+def withinAll (n : Nat) : List Expr → Bool
+  | [] => true
+  | x::xs => within n x && withinAll n xs
+end
+
+theorem withinSame (f : Nat → Nat → Expr) (t : Expr) : ∀ n, within n t = true → mapVars f n t = t := by
+  induction t using Expr.rec (motive_2 := fun xs => ∀ n, withinAll n xs = true → xs.map (mapVars f n) = xs) with
+  | var i => intro n h; simp only [within,decide_eq_true_eq] at h; simp [mapVars,h]
+  | nil => intros; rfl
+  | cons _ _ a b => rename_i n h; simp_all [withinAll]
+  | _ => intro n h; simp_all [within,mapVars]
+
 /-- What a name stands for and its type. -/
 structure Body where
   val : Expr
   ty : Expr
   /-- Most bodies of a module mention no hole and are the same everywhere. -/
   closed : Bool
-  fix : closed = true → fixedAt 0 val = true ∧ fixedAt 0 ty = true
+  fix : closed = true → within 0 val = true ∧ within 0 ty = true
 
 /-- The body as it was when it was declared, computed when it is first used. -/
 structure Cell where
@@ -89,22 +112,19 @@ namespace Cell
 def val (c : Cell) := c.body.get.val
 def ty (c : Cell) := c.body.get.ty
 def closed (c : Cell) := c.body.get.closed
-theorem fix (c : Cell) : c.closed = true → fixedAt 0 c.val = true ∧ fixedAt 0 c.ty = true := c.body.get.fix
+theorem fix (c : Cell) : c.closed = true → within 0 c.val = true ∧ within 0 c.ty = true := c.body.get.fix
 end Cell
 
-theorem closedLift {n t} (h : fixedAt 0 t = true) : lift n t = t := by
-  have e : UK3.run (fun i => .var (i+n)) t = lift n t := by
-    unfold UK3.run lift; congr 1; funext d i; simp [atDepth,lift,mapVars]
-  exact e.symm.trans (fixedRun h (fun i => .var (i+n)))
+theorem closedLift {n t} (h : within 0 t = true) : lift n t = t := withinSame _ t 0 h
 
-def raise (n : Nat) (t : Expr) : Expr := if fixedAt 0 t then t else lift n t
+def raise (n : Nat) (t : Expr) : Expr := if within 0 t then t else lift n t
 theorem raiseIs (n t) : raise n t = lift n t := by
   unfold raise; split
   · rename_i h; exact (closedLift h).symm
   · rfl
 
 def Body.make (x a : Expr) : Body :=
-  if h : (fixedAt 0 x && fixedAt 0 a) = true then ⟨x,a,true,fun _ => by simpa using h⟩ else ⟨x,a,false,fun e => nomatch e⟩
+  if h : (within 0 x && within 0 a) = true then ⟨x,a,true,fun _ => by simpa using h⟩ else ⟨x,a,false,fun e => nomatch e⟩
 def Cell.make (d : Nat) (x a : Thunk Expr) : Cell := ⟨d,.mk fun _ => .make x.get a.get⟩
 theorem Cell.makeIs (d x a) : (make d x a).depth = d ∧ (make d x a).val = x.get ∧ (make d x a).ty = a.get := by
   have h : ∀ x a, (Body.make x a).val = x ∧ (Body.make x a).ty = a := by intro x a; unfold Body.make; split <;> simp
