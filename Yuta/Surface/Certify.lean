@@ -555,7 +555,7 @@ def told? (L : Sig) (ps : List Piece) (eqs : List String) (em : ∀ k ∈ eqs, (
     else z ▸ compare
   | _ => z ▸ compare
 
-theorem ownerMem {v : View} {x m d} (h : ownerOf v x = some (m,d)) : ∃ mod ∈ v.all, .fn d ∈ mod.items ∧ d.name = x := by
+theorem ownerMem {v : View} {x m d} (h : ownerOf v x = some (m,d)) : ∃ mod ∈ v.all, .fn d ∈ mod.items ∧ (x = d.name ∨ x = mod.name ++ "." ++ d.name) := by
   unfold ownerOf at h
   obtain ⟨k,_,h⟩ := List.exists_of_findSome?_eq_some h
   obtain ⟨mod,q,h⟩ := Option.bind_eq_some_iff.mp h
@@ -564,11 +564,14 @@ theorem ownerMem {v : View} {x m d} (h : ownerOf v x = some (m,d)) : ∃ mod ∈
     have := List.find?_some i
     refine ⟨mod,List.mem_of_find?_eq_some q,List.mem_of_find?_eq_some i,?_⟩
     simp only [Bool.and_eq_true] at this
-    exact eq_of_beq this.2
+    rw [show d.name = bare mod.name x from eq_of_beq this.2]
+    exact bare_or mod.name x
   · cases h
-def fnNames (all : List Module) : List String := (all.flatMap fun m => m.items.filterMap fun | .fn d => some d.name | _ => none).eraseDups
-theorem fnNamed {all : List Module} {mod d} (h : mod ∈ all) (i : .fn d ∈ mod.items) : d.name ∈ fnNames all :=
-  List.mem_eraseDups.mpr (List.mem_flatMap.mpr ⟨mod,h,List.mem_filterMap.mpr ⟨_,i,rfl⟩⟩)
+/-- Both names of every function. -/
+def fnNames (all : List Module) : List String := (all.flatMap fun m => m.items.filterMap fun | .fn d => some [d.name,m.name ++ "." ++ d.name] | _ => none).flatten.eraseDups
+theorem fnNamed {all : List Module} {mod d} (h : mod ∈ all) (i : .fn d ∈ mod.items) {x}
+    (n : x = d.name ∨ x = mod.name ++ "." ++ d.name) : x ∈ fnNames all :=
+  List.mem_eraseDups.mpr (List.mem_flatten.mpr ⟨[d.name,mod.name ++ "." ++ d.name],List.mem_flatMap.mpr ⟨mod,h,List.mem_filterMap.mpr ⟨_,i,rfl⟩⟩,by simpa using n⟩)
 
 /-- What `certify` says: the sources `srcs` are the program that the parts `ps` make over the table `L`. -/
 structure Certified (L : Sig) (srcs : List Module) (ps : List Piece) : Prop where
@@ -611,14 +614,14 @@ def certify (l : Kernel) (ps : List Placing) (srcs : List Module) : Sure (Certif
       exact here p mp m v vw)
     (fun p mp m v x f ⟨mod,_,_,tps,law,e⟩ ⟨_,_,_,_,o,_⟩ => by
       subst e
-      obtain ⟨n,h,i,rfl⟩ := ownerMem o
-      exact names p mp _ (fnNamed h i))
+      obtain ⟨n,h,i,r⟩ := ownerMem o
+      exact names p mp _ (fnNamed h i r))
     (fun p mp m v x f m' g b ⟨mod,h,n,tps,law,e⟩ nm hb db => by
       subst e; subst n
       have nm' : Names (viewOf p.mods p.world mod [] false) _ _ := nm
       obtain ⟨_,_,key,e,o,mem,st,k⟩ := nm'
       obtain ⟨n,h',i,r⟩ := ownerMem o
-      refine told p mp mod h _ (r ▸ fnNamed h' i) (key,e) mem _ st ?_ _ _ _ hb db
+      refine told p mp mod h _ (fnNamed h' i r) (key,e) mem _ st ?_ _ _ _ hb db
       unfold named
       rw [o]
       dsimp only

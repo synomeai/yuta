@@ -835,7 +835,7 @@ theorem enterReady {p name own m b θ₀ c₀ ms} (H₀ : Here s M Plain θ₀ o
       exact next.conv (eB.inst (.refl _)).symm
     · cases q
 
-theorem namedMem {α} {home} {pick : Item → Option α} {m d} (h : Meaning.named all home pick = some (m,d)) : ∃ mod ∈ all, mod.name = m ∧ ∃ i ∈ mod.items, pick i = some d := by
+theorem namedMem {α} {home} {x} {pick : String → Item → Option α} {m d} (h : Meaning.named all home x pick = some (m,d)) : ∃ mod ∈ all, mod.name = m ∧ ∃ i ∈ mod.items, ∃ y, pick y i = some d := by
   unfold Meaning.named at h
   obtain ⟨mod,q,h⟩ := Option.bind_eq_some_iff.mp h
   have here := eq_of_beq (List.find?_some (p := fun n : Module => n.name == home) q)
@@ -844,7 +844,7 @@ theorem namedMem {α} {home} {pick : Item → Option α} {m d} (h : Meaning.name
   · rename_i e
     cases h
     obtain ⟨i,a,b⟩ := List.exists_of_findSome?_eq_some e
-    exact ⟨mod,List.mem_of_find?_eq_some q,here,i,a,b⟩
+    exact ⟨mod,List.mem_of_find?_eq_some q,here,i,a,_,b⟩
   · have h := Meaning.onlyMem h
     obtain ⟨⟨n,hole,d'⟩,a,h⟩ := List.mem_filterMap.mp h
     dsimp only at h
@@ -856,9 +856,9 @@ theorem namedMem {α} {home} {pick : Item → Option α} {m d} (h : Meaning.name
     obtain ⟨i,r,h⟩ := Option.bind_eq_some_iff.mp h
     obtain ⟨d'',t,h⟩ := Option.bind_eq_some_iff.mp h
     cases h
-    exact ⟨n,List.mem_of_find?_eq_some q,rfl,i,List.mem_of_find?_eq_some r,t⟩
+    exact ⟨n,List.mem_of_find?_eq_some q,rfl,i,List.mem_of_find?_eq_some r,_,t⟩
 theorem bodyMem {home x m d} (h : Meaning.body all home x = some (m,d)) : ∃ mod ∈ all, mod.name = m ∧ .fn d ∈ mod.items := by
-  have item : ∀ {i}, Meaning.fnItem x i = some d → i = .fn d := fun {i} e => by
+  have item : ∀ {x i}, Meaning.fnItem x i = some d → i = .fn d := fun {_ i} e => by
     cases i with
     | fn => simp only [Meaning.fnItem] at e; split at e <;> cases e; rfl
     | _ => cases e
@@ -867,7 +867,7 @@ theorem bodyMem {home x m d} (h : Meaning.body all home x = some (m,d)) : ∃ mo
   dsimp only at h
   split at h
   · cases h
-    obtain ⟨mod,a,b,i,c,e⟩ := namedMem q
+    obtain ⟨mod,a,b,i,c,_,e⟩ := namedMem q
     exact ⟨mod,a,b,item e ▸ c⟩
   · have h := Meaning.onlyMem h
     obtain ⟨mod,a,h⟩ := List.mem_filterMap.mp h

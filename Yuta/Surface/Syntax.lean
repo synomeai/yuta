@@ -167,7 +167,19 @@ def lastName (x : String) : String := if x.toList.contains '.' then ((x.splitOn 
 `next` and `Talk.next`: the second one is the first one in `Talk` and nothing in
 any other module. Where one of them is enough, the second is gone before this is
 asked (`Yuta/Surface/Resolve.lean`). -/
-def bare (m x : String) : String := if x.contains '.' && x.startsWith (m ++ ".") then (x.drop (m.length+1)).toString else x
+def bare (m x : String) : String :=
+  if x.contains '.' && (m ++ ".").toList.isPrefixOf x.toList then String.ofList (x.toList.drop (m ++ ".").toList.length) else x
+
+theorem bare_or (m x : String) : x = bare m x ∨ x = m ++ "." ++ bare m x := by
+  unfold bare
+  split
+  · rename_i h
+    simp only [Bool.and_eq_true,List.isPrefixOf_iff_prefix] at h
+    obtain ⟨r,e⟩ := h.2
+    refine .inr (String.toList_inj.mp ?_)
+    rw [← e,List.drop_left]
+    simp only [String.toList_append,String.toList_ofList]
+  · exact .inl rfl
 
 /-- The name of a type or of a constructor. A constructor may be a number. -/
 def isUpper (x : String) : Bool := (lastName x).front.isUpper || isNumeral x

@@ -110,13 +110,14 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
     IO.println s!"// redundant: {l} follows from {if from_.isEmpty then "no other law" else ", ".intercalate from_}: {" ".intercalate ((proof.split Char.isWhitespace).toList.map (·.toString) |>.filter (· != ""))}"
   for (what,ls) in [("needed, some Impl of the others breaks it",laws.needed),("not known whether the others give it",laws.open_)] do
     unless ls.isEmpty do IO.println s!"// {what}: {", ".intercalate ls}"
-  let more ← match outline all with
-    | .ok more => pure more
-    | .error e => throw s!"no contradiction found\n{e}"
-  let (found,out) ← MonadExcept.ofExcept (fillHoles (all ++ more) most)
+  let (found,out) := fillSpecs all most
   if found.isEmpty then
     IO.println ((if out then "nothing found within the budget" else "nothing found") ++ ": neither a way to fill it nor a contradiction")
     return 1
+  let told := choices all
+  for (o,v,w) in told.free do IO.println s!"// not decided by the laws: {o} may be {v} or {w}"
+  for (f,os) in told.fixed do IO.println s!"// decided where tried: {f}: {", ".intercalate os}"
+  unless told.open_.isEmpty do IO.println s!"// not known whether the laws decide it: {", ".intercalate told.open_}"
   let old := all.map Module.text
   IO.println ("\n---\n\n".intercalate (found.map fun f => printed (f.program.filter fun m => !old.contains m.text)))
   return 0

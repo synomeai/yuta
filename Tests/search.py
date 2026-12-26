@@ -83,6 +83,13 @@ def judged(laws, out):
     for ls in re.findall(r"// needed.*?: (.*)", out):
         for l in ls.split(", "):
             assert of([i for i in now if i != name(l)]) != of(now), (laws, l, out)
+    # Answers that the laws leave open, and those that they decide.
+    able = lambda c, v: any(value(c, f, g, None) == v for i in allowed(laws) for f, g in [MODELS[i]])
+    for c, v, w in re.findall(r"// not decided by the laws: (\S+) may be (\S+) or (\S+)", out):
+        assert v != w and able(c, v) and able(c, w), (laws, c, out)
+    for line in re.findall(r"// decided where tried: \S+: (.*)", out):
+        for c, v in re.findall(r"(\S+) == (\w+)", line):
+            assert able(c, v) and not any(able(c, w) for w in BITS if w != v), (laws, c, out)
     left = re.findall(r"// not known.*?: (.*)", out)
     return len(laws) - len(now), len(re.findall(r"S\.l\d", " ".join(left)))
 
@@ -255,6 +262,43 @@ def spec_cases():
     assert "the second from the first: puts is false at s = Chain(Held(End, A)), x = A" in out, out
 
 
+# Specs that hide a type, and what is said about the answers of its operations.
+HIDDEN = {
+    "Bit": ("data State; fn new: State; fn set(s: State, b: Bit): State; fn get(s: State): Bit;"
+            "law got(s: State, b: Bit): get(set(s, b)) == b; law over(s: State, b: Bit, c: Bit): set(set(s, b), c) == set(s, c);",
+            "// not decided by the laws: get(new) may be L or H"),
+    "Two": ("data Key { A; B; } data State; fn empty: State; fn add(s: State, k: Key): State; fn has(s: State, k: Key): Bit;"
+            "law none(k: Key): has(empty, k) == L; law aa(s: State): has(add(s, A), A) == H; law ab(s: State): has(add(s, A), B) == has(s, B);"
+            "law ba(s: State): has(add(s, B), A) == has(s, A); law bb(s: State): has(add(s, B), B) == H;",
+            "// decided where tried: S.has: has(empty, A) == L, has(empty, B) == L, has(add(empty, A), A) == H, has(add(empty, A), B) == L"),
+    "Stack": ("data State; data Pop { No; Yes(Bit, State); } fn empty: State; fn push(s: State, x: Bit): State; fn pop(s: State): Pop;"
+              "law none: pop(empty) == No; law one(s: State, x: Bit): pop(push(s, x)) == Yes(x, s);",
+              "// decided where tried: S.pop: pop(empty) == No, pop(push(empty, L)) == Yes(L, empty)"),
+    "Same": ("data State; fn a(s: State): State; fn b(s: State): State; law ab(s: State): a(b(s)) == b(a(s));", ""),
+    "Turn": ("data State; fn init: State; fn turn(s: State): State; fn get(s: State): Bit; law first: get(init) == L;"
+             "law turned(s: State): get(turn(s)) == flip(get(s)); law twice(s: State): turn(turn(s)) == s;",
+             "// decided where tried: S.get: get(init) == L, get(turn(init)) == H"),
+    "Known": ("data State; data Ok(s: State); fn init: State; fn turn(s: State): State; fn get(s: State): Bit; law first: Ok(init);"
+              "law keeps(s: State, h: Ok(s)): Ok(turn(s)); law turned(s: State, h: Ok(s)): get(turn(s)) == flip(get(s));",
+              "// not decided by the laws: get(init) may be L or H"),
+}
+
+
+def hidden_cases():
+    """The contents of a hidden type are guessed; the guess is checked as usual."""
+    specs = {k: ("Spec S { data Bit { L; H; } fn flip(x: Bit): Bit { match x { L => H; H => L; } } " + s + " }", o) for k, (s, o) in HIDDEN.items()}
+    specs["Queue"] = ((HERE / "Queue/Spec.yuta").read_text(), "// decided where tried: Queue.close: close(start) == End, close(put(start, A)) == Held(End, A)")
+    specs["Box"] = ((HERE / "Box/Spec.yuta").read_text(), "")
+    for name, (spec_, said) in specs.items():
+        code, out = yuta("$0", "--fill", texts=[spec_])
+        assert code == 0 and said in out, (name, out)
+        assert yuta("$0", "$1", texts=[spec_, out]) == (0, "checked"), (name, out)
+    # A Library is proved from the laws alone, whatever fills them here.
+    use = "Library T { use Queue; law q: close(put(start, A)) == Held(End, A) { ?it } }"
+    code, out = yuta("$0", "$1", "--fill", texts=[specs["Queue"][0], use])
+    assert code == 0 and "rewrite puts(start, A)" in out, out
+
+
 def proof_cases():
     """Proofs by induction that the search has to find, and a false law."""
     text = (HERE / "Laws.yuta").read_text()
@@ -280,6 +324,7 @@ def proof_cases():
 def main():
     queue_cases()
     spec_cases()
+    hidden_cases()
     proof_cases()
     count = int(sys.argv[1]) if len(sys.argv) > 1 else 60
     jobs = [(f, seed) for f in (compare_case, fill_case, exchange_case) for seed in range(count)]

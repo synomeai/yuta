@@ -94,9 +94,10 @@ private def fresh (x : String) : F String := do
   set {s with next := n}
   return s!"{x}{n}"
 
-private def norm (w : World) (t : Expr) : Option Expr := (compute (expand w.defs t)).toOption
+def norm (w : World) (t : Expr) : Option Expr := (compute (expand w.defs t)).toOption
 
-private def quote (w : World) (t : Expr) : Option Syn := (parseTerm (w.print [] t)).toOption
+/-- A normal form, as it would be written. -/
+def quote (w : World) (t : Expr) : Option Syn := (parseTerm (w.print [] t)).toOption
 
 private def line (l : Line) : F Unit := modify fun s => {s with lines := s.lines ++ [l]}
 
@@ -175,11 +176,6 @@ private def carry (r : Rule) (h : String) (a b : Expr) (forth : Bool) (says : Op
   line {gives := [n,k,z], uses := [r.name,h], says
         wrap := fun t => .bind {} none (.var {} k) (some ty) step (.bind {} none (.var {} n) (some (if forth then y else x)) (call k [to_,name r.name,name h]) t)}
   return some n
-
-private def spine : Nat → Expr → Option (List Expr × Expr)
-  | 0,t => some ([],t)
-  | n+1,.pi _ _ a t => (spine n t).map fun (as,r) => (a::as,r)
-  | _,_ => none
 
 private def telescope : Expr → List Expr × Expr
   | .pi _ _ a t => let (as,r) := telescope t; (a::as,r)
