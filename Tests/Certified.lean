@@ -21,7 +21,10 @@ def loadAll (all : List Module) (way : Way) : Err Loaded := do
   let (w,placed) ← match way with
     | .parts => placedParts all
     | .whole => (build all).map fun b => (b.world,wholeOf all b.world)
-  return ⟨all,w.env.kernel,placed,Placing.sources all placed⟩
+  -- The theorem is about the program written in full (`Surface/Written.lean`).
+  let full ← w.written all
+  let placed ← placed.mapM fun p => return {p with mods := ← w.written p.mods all}
+  return ⟨full,w.env.kernel,placed,Placing.sources full placed⟩
 def load (text : String) (way : Way := .parts) : Option Loaded := (do loadAll (← parse "program" text) way).toOption
 def Loaded.pieces (x : Loaded) : List Piece := x.placed.map (·.piece)
 def Loaded.certified? (x : Loaded) : Option (Shown (Certified x.kernel.fams.sig x.srcs x.pieces)) := certify x.kernel x.placed x.srcs

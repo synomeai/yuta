@@ -34,13 +34,17 @@ def forged (more less : String) : Bool := match built text,parse "program" (text
 #guard tells text fun w => {w with shorts := {}}
 #guard tells text fun w => {w with shorts := w.shorts.map fun p _ => .number (.name p "0" [])}
 
-/-- As `Certified.load`, but written in full. -/
-def load (s : String) : Option (List Module × World) := do
-  let (all,b) ← (built s).toOption
-  return (← (b.world.written all).toOption,b.world)
-
+/-! The theorems hold for a program with numbers, also through a Spec. -/
 def isThree : Meaning.Val → Bool | .con "S" [.con "S" [.con "S" [.con "0" []]]] => true | _ => false
-#guard ((load text).map fun (all,b) => (certify all b (Certified.sourcesOf all b)).isSome) == some true
-#guard ((load text).bind fun (all,b) => (answer? all b (Certified.sourcesOf all b) 60 "M" "got").map (isThree ·.val)) == some true
-#guard ((load text).map fun (all,b) => (total? all b (Certified.sourcesOf all b) "M" "is").isSome) == some true
+#guard Certified.holds text == some true
+#guard Certified.holds text .whole == some true
+#guard (Certified.value text "M" "got").map isThree == some true
+#guard (Certified.totals text [("M","is")]).map (·.map (·.isSome)) == some [true]
+
+def parts : String := "Library D { data N { 0; S(N); } } Spec C { use D; type T; fn make(n: N): T; fn size(t: T): N; law same(n: N): size(make(n)) == n; }
+  Impl I : C { data T { T(N); } fn make(n: N): T { T(n) } fn size(t: T): N { match t { T(n) => n; } } }
+  Proof P : C for I { law same(n: N): size(make(n)) == n { refl } }
+  Library U { use D; use C; fn got: N { size(make(3)) } law is: got == 3 { same(3) } }"
+#guard Certified.holds parts == some true
+#guard (Certified.value parts "U" "got").map isThree == some true
 end Tests.ShortForms

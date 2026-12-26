@@ -120,12 +120,13 @@ def Item.numerals : Item → List (Pos × Nat)
       (d.ctors.getD []).flatMap fun c => (c.result.map Syn.numerals).getD []
   | .fn d => Syn.numerals.of d.params ++ (d.out.map Syn.numerals).getD [] ++ (d.body.map Syn.numerals).getD []
 
-/-- The modules without short forms, as the world `w` understood them. -/
-def World.written (w : World) (all : List Module) : Err (List Module) := do
+/-- The modules without short forms, as the world `w` understood them. The types
+of the numbers are declared in `known`. -/
+def World.written (w : World) (all : List Module) (known := all) : Err (List Module) := do
   if w.shorts.isEmpty then return all
   for m in all do for i in m.items do for (p,n) in i.numerals do
     if let some (.number t) := w.shorts.get? p then
-      unless counts all n t do fail p s!"{n} was understood as another number"
+      unless counts known n t do fail p s!"{n} was understood as another number"
   return all.map fun m => {m with items := m.items.map (·.written w.shorts.get?)}
 
 end Surface
