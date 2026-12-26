@@ -563,7 +563,7 @@ theorem readLambda {p ps body g} (m : Made L v c) (k : IsTy s (Now s P L v c) L 
         (B := fun θ' r => El s.fams (θ'.act r.1) (θ'.act (UK2.subst [.global (freshName c.next)] t))) m ka.live (fun m₂ => ?_) (fun d lt md => ?_) fun b _ L' d lt md hL kr w => ?_
       · obtain ⟨st,i⟩ := freshIs (P := P) m ka
         exact (oneVar i).within m₂ fun P₃ m₃ st' => h.lambda _ _ _ _ m₃ (((kg.on st).dom Now.closes).2 _ i |>.on st')
-      · exact .later md k.live fun θ _ p => k.mean θ p
+      · exact .inAll fun _ => (.later md k.live fun θ _ p => k.mean θ p)
       · refine (Quiet.bindIn _ b).then_ fun t' ⟨w,e⟩ => ?_
         subst e
         exact Is.asIs md ((Is.lam m kg hL kr.1 w).conv k.live fun θ q => (eg θ ⟨q.1.1,q.1.2.1⟩).symm)

@@ -359,6 +359,6 @@ theorem speakLambda {p ps body g t a} (H : Here s M L θ v c) (k : IsTy s (One �
           rw [tB]; exact (eB.inst (.refl _)).symm
         · cases e
         · cases e
-      · cases q₂; cases z
+      · obtain ⟨_,_,_,q₂⟩ := runBind.mp q₂; cases q₂; cases z
     · cases q
 end Surface.Reread

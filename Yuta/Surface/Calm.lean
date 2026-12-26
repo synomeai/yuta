@@ -74,7 +74,9 @@ theorem Calm.catch_ {h : Stop → R α} (a : Calm x) (b : ∀ e, Fine e → Calm
   · rename_i e q
     exact b e ⟨fun _ _ _ h => (by subst h; exact (a _ _ z).2.1 _ _ _ q),fun _ h => (by subst h; exact (a _ _ z).2.2 _ q)⟩ v c z
 theorem Calm.getBind {f : Case → R β} (h : ∀ c, c.waiting = [] → Calm (f c)) : Calm (get >>= f) := fun v c z => h c z v c z
-theorem Calm.unreachable_ : Calm (unreachable : R α) := .getBind fun _ z => .throw_ ⟨fun _ _ _ q => (by cases q),fun _ q => (by cases q; exact z)⟩
+theorem Calm.unreachable_ : Calm (unreachable : R α) := fun v c z => by
+  rcases runUnreachable (α := α) (v := v) (c := c) with e | ⟨_,e⟩ <;> rw [e] <;>
+    exact ⟨fun _ _ q => (by cases q),fun _ _ _ q => (by cases q),fun _ q => (by cases q; try exact z)⟩
 theorem waitsLooks (t) : Looks (waits t) := by unfold waits; looks
 theorem bindInLooks (c t) : Looks (bindIn c t) := by have := waitsLooks t; unfold bindIn; looks
 theorem opensLooks (c v a) : Looks (opens c v a) := by unfold opens; looks
