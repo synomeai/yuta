@@ -60,9 +60,6 @@ structure Waiting where
 /-- One way through the matches: what the opened values turned out to be. -/
 structure Case extends Frame where
   waiting : List Waiting := []
-  /-- Whether something was read here that may not have its type. It stays so
-  for all that is read after it, and for what is made of it. -/
-  unsure : Bool := false
 
 /-- Why a reading stops. A case that is asked for or left out rests on the
 functions that waited until then. -/
@@ -150,17 +147,15 @@ def part (a : Expr) : R Expr := do
 def waits (t : Expr) : R Bool :=
   return anyGlobal ((← get).waiting.map (·.name)).contains t
 
-/-- Ask for the cases of `v`. The constant of a `fn(...)` that waits is made anew
-when the case is read again, so nothing can be known about a value with one. -/
+/-- Ask for the cases of `v`. The functions that wait are kept for them, so
+what is learned of a value with one is known when the case is read again. -/
 def openUp (v a : Expr) : R α := do
-  if (← waits v) || (← waits a) then throw (.wrong "a match on a value that depends on a match inside fn(...) cannot be compared; give this function a name")
+  if ← waits a then throw (.wrong "a match inside fn(...) cannot be compared in a type; give this function a name")
   throw (.open_ v a (← get).waiting)
 
-/-- This case cannot happen. Nothing follows from values that may not have their type. -/
-def unreachable : R α := do
-  let c ← get
-  if c.unsure then throw (.wrong "a case cannot be left out next to a fn(...) that cannot be compared; give this function a name")
-  throw (.never c.waiting)
+/-- This case cannot happen. Everything that was read has its type, a `fn(...)`
+too (`lambda`), so no value of an empty type was made. -/
+def unreachable : R α := do throw (.never (← get).waiting)
 
 /-- `t` under one new binder that stands for the constant `c`. -/
 def bindIn (c t : Expr) : R Expr := do
@@ -388,12 +383,29 @@ def equation (p : Pos) (m : String) (a : Expr) : R (String × List Expr × Expr 
   let _ ← ofE (family (← get).env k)
   return (k,ix.reverse,x,y)
 
-/-- A function that waits for its argument. -/
-def later (p : Pos) (ps : List Param) (body : Syn) (g : Expr) : R (Expr × Expr) := do
-  let start := (← get).toFrame
-  let f ← fresh g
+def waitName (n : Nat) : String := "$fn" ++ toString n
+
+/-- Whether `f` is the `fn(...)` at `p` with the same values for its names. -/
+def sameWaiting (p : Pos) (ps : List Param) (body : Syn) (g : Expr) (f : Waiting) : R Bool := do
   let v ← read
-  modify fun s => {s with waiting := ⟨freshName start.next,v,start,p,ps,body,g⟩ :: s.waiting}
+  unless f.pos == p && f.view.mods == v.mods && f.view.tps == v.tps do return false
+  let names := body.refs (ps.map nameOf)
+  let mine := v.vars.filter fun x => names.contains x.1
+  let its := f.view.vars.filter fun x => names.contains x.1
+  unless mine.map (·.1) == its.map (·.1) do return false
+  unless (← settle f.type) == (← settle g) do return false
+  (mine.zip its).allM fun ((_,t,a),(_,u,b)) => do
+    return (← settle t) == (← settle u) && (← settle a) == (← settle b)
+
+/-- A function that waits for its argument. Read again with the same values, it
+is the same constant. -/
+def later (p : Pos) (ps : List Param) (body : Syn) (g : Expr) : R (Expr × Expr) := do
+  let c ← get
+  if let some f ← c.waiting.findM? (sameWaiting p ps body g) then return (.global f.name,g)
+  let x := waitName c.waiting.length
+  let f ← known x g
+  let v ← read
+  modify fun s => {s with waiting := ⟨x,v,c.toFrame,p,ps,body,g⟩ :: s.waiting}
   return (f,g)
 
 /-! Cases -/
@@ -445,29 +457,29 @@ def shapes (v a : Expr) : R (List (R Unit)) := do
       if !inst.ctors.any (·.2 == j) then none else some (shapeOf v k ix row j)
   | _ => throw (.wrong "match on another type")
 
+/-- The functions that waited where a value was asked for, known before it is opened. -/
+def keep (ws : List Waiting) (c : Case) : Case :=
+  let new := ws.take (ws.length - c.waiting.length)
+  {c with waiting := ws, env := {c.env with globals := new.map (fun f => ⟨f.name,⟨reuse,f.type⟩,.external⟩) ++ c.env.globals}}
+
 /-- Compare in every case. The state holds what is known about the case, and is
-the same afterwards, but for what became unsure in one of the cases. -/
+the same afterwards. -/
 def everywhere (n : Nat) (x : R Unit) : R Unit := fun v start => do
   match x v start with
-  | .ok (_,c) => return ((),{start with unsure := c.unsure})
-  | .error (.never _) => return ((),start)
+  | .ok _ | .error (.never _) => return ((),start)
   | .error (.wrong m) => throw (.wrong m)
   | .error .impossible => throw .impossible
-  | .error (.open_ t a _) =>
+  | .error (.open_ t a ws) =>
     match n with
     | 0 => throw (.wrong "too many nested cases to compare")
     | m+1 =>
-      let (cases,_) ← shapes t a v start
-      let unsure ← cases.foldlM (init := start.unsure) fun unsure shape => match shape v start with
-        | .error .impossible => return unsure
+      let start' := keep ws start
+      let (cases,_) ← shapes t a v start'
+      cases.forM fun shape => match shape v start' with
+        | .error .impossible => return
         | .error s => throw s
-        | .ok (_,s) => return unsure || (← everywhere m x v {s with next := start.next}).2.unsure
-      return ((),{start with unsure})
-
-/-- Read `x` in every case. All that comes of it is whether that is sure. -/
-def inAll (x : R Unit) : R Unit := fun v c => match everywhere 256 x v c with
-  | .ok r => return r
-  | .error _ => return ((),{c with unsure := true})
+        | .ok (_,s) => do let _ ← everywhere m x v {s with next := start.next}
+      return ((),start)
 
 /-! Reading -/
 
@@ -659,9 +671,9 @@ def lambda (fuel : Nat) (p : Pos) (ps : List Param) (body : Syn) (g : Expr) : R 
     match ← outside c (within [(nameOf a,c,x)] (lambda fuel p rest body (subst [c] t))) with
     | some b => return (.lam k m x (← bindIn c b),g)
     | none =>
-      -- A function that waits is a value like any other if its body has its
+      -- A function that waits is a value like any other, as its body has its
       -- type in every case.
-      inAll (discard <| within [(nameOf a,c,x)] (lambda fuel p rest body (subst [c] t)))
+      everywhere 256 (discard <| within [(nameOf a,c,x)] (lambda fuel p rest body (subst [c] t)))
       later p ps body g
 
 def apply (fuel : Nat) (p : Pos) (f a : Expr) (xs : List Syn) : R (Expr × Expr) :=
@@ -839,8 +851,19 @@ A yes is what full normal forms would say (`UK3.Names.similarTells`); a no says
 nothing. -/
 def byName (bodies : UK3.Names.Bodies) (l r : Expr) : Bool := (UK3.Names.similar bodies 400 l r steps).1
 
-/-- Whether the kernel term `l` computes to the source term `r`. Only `r` can
-have waiting functions in it. Then this goes as `UK3.Names.similar` does, from
+/-- `t` with `f` of the value that it is stuck on, if `f` gives one. -/
+def stuckOn (f : Expr → R (Option Expr)) : Expr → R (Option Expr)
+  | .app g y => do return (← stuckOn f g).map (.app · y)
+  | .elim k i m bs x => do
+    if let some x ← stuckOn f x then return some (.elim k i m bs x)
+    return (← f x).map (.elim k i m bs ·)
+  | .split x m b => do
+    if let some x ← stuckOn f x then return some (.split x m b)
+    return (← f x).map (.split · m b)
+  | _ => return none
+
+/-- Whether the kernel term `l` computes to the source term `r`. Only `r`, and what
+was opened, can have waiting functions in it. Then this goes as `UK3.Names.similar` does, from
 head form to head form, and a waiting function is one more name to unfold. -/
 def equal (fuel : Nat) (l r : Expr) : R Bool :=
   match fuel with
@@ -850,7 +873,8 @@ def equal (fuel : Nat) (l r : Expr) : R Bool :=
   let opened := openedAt ((← get).facts.filter (·.1 matches .global _)) 64
   let (l,r) := (opened l,opened r)
   if byName bodies l r then return true
-  unless ← waits r do return (← settle l) == (← settle r)
+  let asked ← (← get).facts.filterM fun (v,_) => waits v
+  unless (← waits r) || !asked.isEmpty do return (← settle l) == (← settle r)
   if let .global k := r then
     if let some f := (← get).waiting.find? (·.name == k) then
       let .pi _ _ d _ ← settle f.type | return false
@@ -887,7 +911,13 @@ def equal (fuel : Nat) (l r : Expr) : R Bool :=
     if let some r ← goesOn deep r then return ← equal fuel l r
     -- What is known of values that are not constants needs normal forms.
     let (x,y) := (← settle l,← settle r)
-    if x == l && y == r then return false else equal fuel x y
+    unless x == l && y == r do return ← equal fuel x y
+    -- A value with a waiting function that was opened, as the kernel writes it.
+    let known := fun s => do
+      let some (_,t) ← asked.findM? fun (v,_) => equal fuel s v | return none
+      return some t
+    let some l ← stuckOn known l | return false
+    equal fuel l r
 where
   /-- In every case. An impossible case of `x` ends here, not in the caller. -/
   holds (x : R Bool) : R Bool := do
