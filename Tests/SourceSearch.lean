@@ -187,6 +187,19 @@ def uses (f : Fun) (at_ : List Kind) : List Fun :=
     ⟨s!"{f.name}[{x.text}]",f.params.map put,put f.out⟩
   else [f]
 
+/-- A hidden type `D` over the hidden type `H`: the Spec's part, what fills it,
+and a client that keeps both in a field and matches on it. -/
+def dependent : G (String × String × String) := do
+  let spec := "data D(s: H); fn mark(s: H): D(s); fn read(s: H, d: D(s)): N;"
+  let impl := s!"data D(s: H) \{ D(s: H, N): D(s); } fn mark(s) \{ D(s, {← pick ["Z","S(Z)","match s { K(n, b) => n; J(l) => S(Z); I(b, h) => Z; }"]}) } fn read(s, d) \{ match d \{ D(t, n) => {← pick ["n","S(n)","match t { K(m, b) => m; J(l) => n; I(b, h) => S(n); }"]}; } }"
+  let fields ← pick ["s: H, d: D(s), n: N","n: N, s: H, d: D(s)","s: H, d: D(s), t: H, e: D(t), n: N"]
+  let names := ", ".intercalate ((fields.splitOn ", ").map fun f => (f.splitOn ":").head!)
+  let last := if (fields.splitOn "t: H").length > 1 then ["read(t, e)","match read(s, d) { Z => read(t, e); S(k) => k; }"] else []
+  let body ← pick (["read(s, d)","S(read(s, d))","read(s, mark(s))","match n { Z => read(s, d); S(k) => k; }"] ++ last)
+  let kept ← pick ["(s, d)","(s, mark(s))"]
+  let client := s!"data Box \{ Box({fields}); Both(Box, H); } fn open(b: Box): N \{ match b \{ Box({names}) => {body}; Both(c, h) => {← pick ["S(open(c))","read(h, mark(h))","open(c)"]}; } } fn first(b: Box): (s: H, D(s)) \{ match b \{ Box({names}) => {kept}; Both(c, h) => {← pick ["first(c)","(h, mark(h))"]}; } }"
+  return (spec,impl,client)
+
 /-- A Spec with a hidden type, what fills it, and a client. The client and the
 functions with a type parameter are checked where the types are unknown, and
 compute after the parts are linked. -/
@@ -210,8 +223,9 @@ def parts : G String := do
   let look ← sign "look" [.h] (plain ++ [.h,.fn .n .n]) plain
   let step ← sign "step" [.h,.h,.l] (plain ++ [.h]) [.h,.h,.pair .h .n]
   let holes := [make,look,step]
+  let (over,filled,client) ← dependent
   let head := fun (f : Fun) => s!"fn {f.name}({", ".intercalate (f.params.zipIdx.map fun (k,i) => s!"x{i}: {k.text}")}): {f.out.text};"
-  out := out ++ s!"Spec Q \{ use A; data H; {" ".intercalate (holes.map head)} }\n"
+  out := out ++ s!"Spec Q \{ use A; data H; {" ".intercalate (holes.map head)} {over} }\n"
   let opened := fun (f : Fun) =>
     let put := Kind.map fun | .h => some .open_ | _ => none
     (⟨f.name,f.params.map put,put f.out⟩ : Fun)
@@ -223,7 +237,7 @@ def parts : G String := do
   let f ← sign "f" every every every
   let g ← sign "g" every every every
   let w ← any "w"
-  return out ++ s!"}\nLibrary M \{ use A; use Q; {← function tools [f] f} {← function (tools++[f]) [g] g} {← function (tools ++ uses u [.t] ++ uses v [.t]) [w] w} }"
+  return out ++ s!"{filled} }\nLibrary M \{ use A; use Q; {← function tools [f] f} {← function (tools++[f]) [g] g} {← function (tools ++ uses u [.t] ++ uses v [.t]) [w] w} {client} }"
 
 structure Tally where
   made : Nat := 0
