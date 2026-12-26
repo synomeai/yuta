@@ -716,8 +716,12 @@ SAME = """fn cut(index a:N,index b:N,r:Le(a,b),v:V(b)):N { Z }
 fn same(index n:N,index m:N,h:Le(n,S(m)),v:V(m)):N {
   match h { LZ(b) => Z; LS(a,b,r) => cut(a,b,r,v); }
 }"""
+# The goal says nothing about the index, so only the call can be wrong.
+FIXED = """data D(n:N) { A(index m:N):D(m); K(index m:N,D(m)):D(m); }
+law f(index n:N,d:D(n)):Z==Z { match d { A(m) => refl; K(m,r) => f(m,r); } }"""
 ACCEPTED += [
     ("induction through evidence", REFINE, [], None),
+    ("index that the goal does not mention", FIXED, [], None),
     ("refine a call", REFINE[:-1] + """
       fn left(r:R):R { match r { E => E; Or(p,q) => p; } }
       law f(r:R,m:Ok(left(r))):nul(left(r)) == Y {
@@ -774,6 +778,7 @@ ACCEPTED += [
 REFUSED += [
     ("wrong induction index", REFINE.replace("bad(p, n)", "bad(q, n)"), "index does not match"),
     ("keep changing index", REFINE.replace("bad(p, n)", "bad(r, n)"), "index does not match"),
+    ("wrong index where nothing depends on it", FIXED.replace("f(m,r)", "f(S(m),r)"), "index does not match"),
     ("wrong refined goal", REFINE.replace("nul(r) == Y", "nul(r) == N"), "the two sides differ"),
     ("cyclic index", REFINE[:-1] + " data D(r:R,s:R) { C(index r:R,index q:R):D(r,Or(r,q)); } "
      "law f(r:R,d:D(r,r)):Y==N { match d {} } }", "no cases"),
