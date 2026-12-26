@@ -25,6 +25,9 @@ def unmark : Expr → Option Nat × Expr
 structure Ent where
   binding : Binder
   body : Option Expr := none
+  /-- The body as it was written. Its demand is counted for the names, so it is
+  this one, and not `body`, that may stand for the variable where it is used. -/
+  term : Option Expr := none
 abbrev Tel := List Ent
 
 /-- Conditions left out, to see that a search notices. -/
@@ -34,7 +37,8 @@ inductive Slip where
   | claim
   /-- `let` does not count what its term consumes. -/
   | spend
-  /-- A marked variable is trusted at any number of arguments. -/
+  /-- The mark forgets its number: the variable is trusted at any number of
+  arguments. No error is expected, since the type of the variable has it. -/
   | arity
   /-- A mode that copies needs no evidence. -/
   | evidence
@@ -229,6 +233,10 @@ def accept (d : Table) (o : Mode') (f : Decl) : E Unit := do
     let (a,l) ← sort d o params a
     unless i < f.params || l == 0 do throw "an index lives above Type"
     params := {binding := .index a}::params
+  -- `S` may only name a parameter that is a type. For a family of types there is
+  -- nothing to ask before it has its arguments; a mark on the parameter says it.
+  if let some S := f.share then for i in S do
+    unless (f.shape.indices[i]?.map (fun a => former 0 (unmark a).2)).getD false do throw "sharing names a parameter that is not a type"
   let base := params.drop (f.shape.indices.length - f.params)
   let ix := f.shape.indices.map Binder.index
   for row in f.shape.rows do
@@ -258,5 +266,5 @@ def assume (d : Table) (o : Mode') (g : Tel) (b : Binder) (body : Option Expr) :
     for (x,i) in g.zipIdx do
       let u := p.use i
       unless u.get 0 == 0 || (x.binding.mode.weight.get 0 == .many && Fits x.binding.mode u) do throw "capture"
-  return {binding := ⟨b.mode,a⟩,body := some p.out}
+  return {binding := ⟨b.mode,a⟩,body := some p.out,term := some t}
 end OneContext
