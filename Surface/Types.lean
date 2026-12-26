@@ -247,7 +247,8 @@ partial def pis (once : Bool) : List Binder → Expr → Expr
       (pis (once || !YutaUsage.unrestricted b.mode) bs t)
 
 /-- What `t` is when nothing is known of its arguments or of any hole, and the
-arguments that give `t` back. `group` are the types that refer to each other. -/
+arguments that give `t` back. Also the family that tells the types of its group
+apart, if they refer to each other. -/
 partial def general (term : Checker) (synth : Synth) (t : TRef) : M (Option (String × Alias)) := do
   let .mk key targs := t | return none
   let (d,_) ← lookupDecl t
@@ -259,10 +260,17 @@ partial def general (term : Checker) (synth : Synth) (t : TRef) : M (Option (Str
   let holes := (d.tparams.zip (names.zip kinds)).map fun (x,n,info) => (n,({pos := d.pos, name := x, info, ctors := none} : DataDecl),([] : List String))
   let fresh := fun (old new : List (String × DataDecl × List String)) => old ++ new.filter fun (k,_) => !old.any (·.1 == k)
   let whole := TRef.mk key (names.map (.mk · []))
-  if w.base.isNone && whole == t then return none
-  let start := {mine with types := fresh (fresh mine.types w.types) holes}
+  if w.base.isNone && whole == t || w.making.contains whole then return none
+  let start := {mine with types := fresh (fresh mine.types w.types) holes, making := whole::w.making}
   let (i,b) ← (instance_ term synth whole).run start
+  let b := {b with making := w.making}
   if w.base.isSome then modify ({· with base := some b}) else set b
+  -- A type that the declaration needed has been made there for itself.
+  let rec placed : TRef → TRef
+    | .mk k as => .mk (fillType w k) (as.map placed)
+    | .pair b c x y => .pair b c (placed x) (placed y)
+    | .fn once m x y => .fn once m (placed x) (placed y)
+  let i := (b.insts.find? fun h => placed h.ref == t).getD i
   let some n := b.env.kernel.needs.get? i.family | return none
   let rec fill : TRef → TRef
     | .mk k [] => match names.idxOf? k with
@@ -282,7 +290,8 @@ partial def general (term : Checker) (synth : Synth) (t : TRef) : M (Option (Str
       return (← synth {mods := [owner], live := false} (.name {} e.decl.name (e.tps.map fun (_,t) => .known (fill t))) none).1
     | _ => throw "a family depends on more than names"
   let k := (← get).base.getD b |>.env.kernel
-  return some (i.family,⟨n.name,args,⟨k.fams,k.log⟩⟩)
+  let sorts := ((b.env.kernel.needs.get? ("sort " ++ i.family)).map (·.name)).getD ""
+  return some (sorts,⟨n.name,args,⟨k.fams,k.log⟩⟩)
 
 /-- Declare a type on first use, with every type it depends on. -/
 partial def instance_ (term : Checker) (synth : Synth) (t : TRef) : M Inst := do
@@ -303,7 +312,7 @@ partial def instance_ (term : Checker) (synth : Synth) (t : TRef) : M Inst := do
     | [] => pure none
   if sorted then
     let env ← (← get).env.family sortKey true ⟨[],group.map fun _ => ⟨[],[]⟩⟩
-      (known := known.map fun (k,a) => ⟨"sort " ++ k,[],a.table⟩)
+      (known := known.map fun (k,a) => ⟨k,[],a.table⟩)
     modify fun w => {w with env}
   let mut tag := 0
   let mut made : List Inst := []

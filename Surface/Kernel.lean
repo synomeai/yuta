@@ -185,6 +185,8 @@ def extend (d : Kernel) (name : String) (i : Item) (f : Kernel → Kernel) : Opt
   return f {d with module := m, level := d.level.insert name d.module.items.length}
 
 def family (d : Kernel) (f : Param.Decl) (need : List Nat) (n : Needs) : Option Kernel :=
+  -- The table of another part may have it.
+  if d.fams.sig.find f.name == some f && d.fams.need f.name == need then some {d with needs := d.needs.insert f.name n} else
   let T := d.log.tabled.table
   match OneContext.dataR T.1 f need with
   | .isFalse _ => none

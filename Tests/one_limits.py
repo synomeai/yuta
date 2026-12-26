@@ -516,6 +516,12 @@ ACCEPTED += [
      [], None),
 ]
 
+ACCEPTED += [
+    ("both parts wait for an argument in the same way", 'Library A { data N { Z; S(N); } fn dec(n: N, m: N): N { match n { Z => m; S(Z) => S(m); S(S(k)) => dec(k, S(m)); } } } Spec Q { use A; fn g(n: N, m: N): N; } Impl I : Q { fn g(n, m) { match n { Z => m; S(Z) => S(m); S(S(k)) => g(k, S(m)); } } }', ["I.g", "S(S(Z))", "Z"], "S(Z)"),
+    ("a type uses itself at one type", 'Library A { data N { Z; S(N); } data E[T] { K(F[N]); M(T); } data F[T] { Q(E[N]); R(T, T); } data G[T] { G(E[F[T]], T); L(G[N]); H; } fn e(d: E[N]): N { match d { K(x) => f(x); M(n) => n; } } fn f(d: F[N]): N { match d { Q(x) => e(x); R(a, b) => b; } } fn go(g: G[(N, N)]): N { match g { G(M(R(a, b)), c) => Z; G(M(Q(x)), c) => e(x); G(K(x), c) => f(x); L(h) => S(S(Z)); H => Z; } } fn gen[X](x: X, d: E[X]): N { match d { K(y) => f(y); M(z) => Z; } } fn us(n: N): N { gen[N](n, K(R(Z, S(n)))) } }', ["go", "G(M(Q(M(S(Z)))),(Z,Z))"], "S(Z)"),
+    ("and a list of itself", 'Library A { data N { Z; } data P[A] { P1(A); } data D[T] { D0; D1(D[N]); D2(P[D[T]]); } fn f(x: D[N]): N { Z } }', [], None),
+]
+
 
 def call(program, run=()):
     text = program if program.startswith(("Spec", "Library")) else "Library M {\n%s\n%s\n}" % (BASE, program)
