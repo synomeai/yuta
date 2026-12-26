@@ -87,7 +87,7 @@ theorem exactTests {n : Mode} {bs rs : List Expr}
     (p : Prepared {} (ctx m) as ts) (q : Prepared {} (ctx n) bs rs) :
     results p = results q ↔ ∀ y, Fits m (p.used 0 + y) ↔ Fits n (q.used 0 + y) := by
   rw [realizes,realizes,← contract_exact]
-  exact ⟨distinguish _ _,congrArg probes⟩
+  exact ⟨distinguish _ _ (remainingPlain _ _) (remainingPlain _ _),congrArg probes⟩
 
 #print axioms exactTests
 end M1.Total.Probe

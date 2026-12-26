@@ -50,7 +50,8 @@ open UK2 UK3 YutaUsage
 
 -- A residual is a budget on usage, never a replacement typing context.
 def remaining (m : Mode) (x : D) : Option Mode :=
-  if x.get 0 == 0 then some m
+  -- What is copied counts as an index does.
+  if x.get 0 == 0 then some (match m with | .copied => .index | _ => m)
   else if Fits m x then
     match m with
     | .pass .reuse | .pass .ghostReuse => some m

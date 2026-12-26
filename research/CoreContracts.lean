@@ -19,7 +19,7 @@ def Valid : {n : Nat} → Term n → Prop
 
 theorem allowsOfCheck {a : Term n} {b : Mode} (e : permits b a = true) : Allows b a := by
   cases b with
-  | index | copied => trivial
+  | index => trivial
   | pass u =>
     intro h
     exact ⟨norm a,reduces 64 a,by simpa [permits,h] using e⟩
@@ -31,7 +31,7 @@ theorem checkedValid {t : Term n} (ok : contracts t = true) : Valid t := by
 theorem allowsSub {a : Term n} {b : Mode} (h : Allows b a) (s : Sub n m) :
     Allows b (sub s a) := by
   cases b with
-  | index | copied => trivial
+  | index => trivial
   | pass u =>
     intro hu
     obtain ⟨z,r,k⟩ := h hu
@@ -40,7 +40,7 @@ theorem allowsSub {a : Term n} {b : Mode} (h : Allows b a) (s : Sub n m) :
 theorem allowsRen {a : Term n} {b : Mode} (h : Allows b a) (r : Ren n m) :
     Allows b (ren r a) := by
   cases b with
-  | index | copied => trivial
+  | index => trivial
   | pass u =>
     intro hu
     obtain ⟨z,p,k⟩ := h hu
@@ -72,7 +72,7 @@ theorem validSub {t : Term n} (v : Valid t) {s : Sub n m}
 theorem allowsPath {a b : Term n} {u : Mode} (h : Allows u a)
     (p : Path a b) : Allows u b := by
   cases u with
-  | index | copied => trivial
+  | index => trivial
   | pass _ => exact fun hu => moveShare p.join (h hu)
 
 theorem validSingle {x : Term n} (v : Valid x) : ∀ i, Valid (single x i) := by

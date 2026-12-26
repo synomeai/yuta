@@ -123,7 +123,7 @@ theorem argMatch {x : Term n} {y : Term m} (k : Mode) (r : Match h s w (scan g x
     (e' : argument k (fun _ => scan h y) = some (v',q'))
     (z : Slots h s w (.scale k v)) : q' = wire w q := by
   cases k with
-  | index | copied => cases e; cases e'; rfl
+  | index => cases e; cases e'; rfl
   | pass => exact r e e' z.paid
 
 -- Compare two actual successful scans. alignments come from typed substitution,

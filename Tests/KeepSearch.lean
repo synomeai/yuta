@@ -17,11 +17,11 @@ theorem most (b c : Mode) (free : c.weight + b.weight = b.weight) (i : Fin 2) :
   have free : c.weight.get i + b.weight.get i = b.weight.get i := congrArg (·.get i) free
   revert free
   rcases (show i = 0 ∨ i = 1 by omega) with rfl|rfl <;> cases b with
-  | index => cases c with
-    | index => decide
+  | index | copied => cases c with
+    | index | copied => decide
     | pass c => cases c <;> decide
   | pass b => cases c with
-    | index => cases b <;> decide
+    | index | copied => cases b <;> decide
     | pass c => cases b <;> cases c <;> decide
 
 /-! ### Random recursions -/
