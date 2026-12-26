@@ -4,7 +4,7 @@ import Surface.Sample
 /-! Looking for terms that fill holes. A Spec whose holes nobody filled and a
 `?name` in a body are the same problem, `Γ ⊢ ?m : A`, so one search serves
 both, and also the laws that a comparison of two Specs asks for. The search
-only proposes source text. Whether a proposal is right is decided by `accept`,
+only proposes source text. Whether a proposal is right is decided by `certify`,
 which knows nothing about how it was found. -/
 namespace Surface
 open UK2 UK2.Expr
@@ -24,11 +24,15 @@ private def look (all : List Module) : S (Option Built) := do
   set {p with left := p.left-1}
   return (p.look all).toOption
 
+/-- A colon cannot occur in a parsed hole name. Temporary holes disappear
+before printing a candidate. Keep the separate roles disjoint as well. -/
+private def temporary (role key : String) := ":" ++ role ++ ":" ++ key
+
 /-- A new hole, at a position that no other hole has. -/
 private def blank : S (String × Syn) := do
   let p ← get
   set {p with next := p.next+1}
-  let x := s!"h{p.next}_"
+  let x := temporary "step" (toString p.next)
   return (x,.hole {file := "search", line := 0, col := p.next} x)
 
 def plug (x : String) (t : Syn) (all : List Module) : List Module :=
@@ -218,7 +222,7 @@ private def around (law : String) (all : List Module) : List Module :=
   let back := laws.foldl (fun seen _ => laws.foldl (fun seen (y,ys) =>
     if !seen.contains y && ys.any (seen.contains ·) then y::seen else seen) seen) [law]
   all.map fun m => {m with items := m.items.map fun
-    | .fn f => if f.law && f.body.isSome && !back.contains f.name then .fn {f with body := some (.hole f.pos s!"other_{m.name}_{f.name}")} else .fn f
+    | .fn f => if f.law && f.body.isSome && !back.contains f.name then .fn {f with body := some (.hole f.pos (temporary "other" (m.name ++ ":" ++ f.name)))} else .fn f
     | i => i}
 
 /-- Prove what `?x` asks for. Goals seen on the way down are not tried again. -/
@@ -328,13 +332,13 @@ private partial def terms (w : World) (all : List Module) (m : Module) (d : FnDe
                         vars := vars.map fun (x,_) => (x,.var (h.names.idxOf x))}
   let samples := inputs w h.ctx.reverse [[]]
   let mark := fun (t : Syn) (a : Expr) => match (check scope t a >>= full).run w with
-    | .ok (e,_) => some (samples.map fun xs => (compute (subst xs e)).toOption)
+    | .ok (e,_) => some (samples.mapM fun xs => (compute (subst xs e)).toOption)
     | .error _ => none
   let makers := makers w all m (some d)
   -- Calls of the function itself on parts of what it matches.
   let own := ownCalls vars
   let mut pool : List (Nat × Expr × Syn) := []
-  let mut seen : List (Expr × List (Option Expr)) := []
+  let mut seen : List (Expr × List Expr) := []
   for (x,a) in vars do pool := pool ++ [(1,a,name x)]
   for (a,t) in own do pool := pool ++ [(2,a,t)]
   for size in List.range' 1 most do
@@ -345,9 +349,11 @@ private partial def terms (w : World) (all : List Module) (m : Module) (d : FnDe
         let t := k.make xs
         match mark t k.out with
         | some v =>
-          if !samples.isEmpty then
-            if seen.contains (k.out,v) then continue
-            seen := (k.out,v)::seen
+          -- An incomplete sample vector cannot justify dropping a candidate.
+          if let some results := v then
+            unless results.isEmpty do
+              if seen.contains (k.out,results) then continue
+              seen := (k.out,results)::seen
           fresh := fresh ++ [(size,k.out,t)]
         | none => if (t.refs []).contains d.name then fresh := fresh ++ [(size,k.out,t)]
     pool := pool ++ fresh
@@ -393,10 +399,10 @@ private partial def ways (all : List Module) (fns laws : List String) (most : Na
     let mut out := []
     let whole := match d.body with | some (.hole _ y) => y == x | _ => false
     if whole then
-      if let some t := (all.find? fun n => some n.name == m.of).bind fun s => fromLaws s d (.hole {file := "search", col := (100000 + d.pos.line)} (x ++ "_rest")) then
+      let rest := temporary "rest" x
+      if let some t := (all.find? fun n => some n.name == m.of).bind fun s => fromLaws s d (.hole {file := "search", col := (100000 + d.pos.line)} rest) then
         let now := plug x t all
         if let some b ← look now then
-          let rest := x ++ "_rest"
           let now := if (wanted b rest).isSome then now else prune rest now
           out := ← ways now ((if (wanted b rest).isSome then [rest] else []) ++ fns) laws most
     unless out.isEmpty do return out
@@ -449,10 +455,10 @@ def outline (all : List Module) (which : Module → Bool := fun _ => true) : Err
                       via := if fns.isEmpty && impl.isNone then none else some (impl.getD ("Found" ++ s.name)), items := laws}]
   return out
 
-structure Filled where
+structure Filled (prepare : Builder) where
   /-- The program with its holes filled, read back from the text it prints. -/
   program : List Module
-  built : Built
+  checked : CheckedWorld prepare program
 
 private def named (all : List Module) : List (String × Bool) :=
   all.flatMap fun m => m.items.flatMap fun
@@ -464,15 +470,15 @@ where
 
 /-- Fill every hole in `all`. Each answer has been printed, read and accepted
 as if someone had written it. -/
-def fillHoles (all : List Module) (most : Nat := 1) (plan : Plan := {}) (accept : List Module → Err Built := accept) :
-    Err (List Filled × Bool) := do
+def fillHoles (all : List Module) (most : Nat := 1) (plan : Plan := {}) (prepare : Builder := build) :
+    Err (List (Filled prepare) × Bool) := do
   let holes := (named all).eraseDups
   let laws := holes.filterMap fun (x,l) => if l then some x else none
   let (found,plan) := (ways all (holes.filterMap fun (x,l) => if l then none else some x) laws most).run plan
   -- What is not accepted is no answer.
   let done := found.filterMap fun p => (do
     let program := (← p.mapM fun m => parse m.name m.text).flatten
-    return ({program, built := ← accept program} : Filled) : Err Filled).toOption
+    return ({program, checked := release (← certify prepare program)} : Filled prepare) : Err (Filled prepare)).toOption
   return (done,plan.left == 0)
 
 end Surface

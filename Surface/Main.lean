@@ -16,7 +16,7 @@ private def printed (ms : List Module) : String := "\n".intercalate (ms.map Modu
 private def unfinished (owed : List Hole) : String := "unfinished\n" ++ "\n".intercalate (owed.map Hole.show)
 
 /-- Run a function of a checked program, written `f` or `Module.f`. -/
-private def runs (all : List Module) (b : Built) : List String → Run Unit
+private def runs {prepare : Builder} (all : List Module) (b : CheckedWorld prepare all) : List String → Run Unit
   | [] => return
   | f::inputs => do
     let known := all.filter fun m => b.world.fns.any fun (k,_) => k == f && k.startsWith (m.name ++ ".") || k == m.name ++ "." ++ f
@@ -35,16 +35,18 @@ private def runs (all : List Module) (b : Built) : List String → Run Unit
 
 private def check (files rest : List String) : Run UInt32 := do
   let all ← readAll files
-  let b ← MonadExcept.ofExcept (build all)
-  unless b.owed.isEmpty do
-    IO.println (unfinished b.owed)
-    return 1
-  MonadExcept.ofExcept (Reread.everything all b)
-  if rest.isEmpty then
-    let missing := openHoles all
-    IO.println (if missing.isEmpty then "checked" else s!"checked, open: {", ".intercalate (missing.map Prod.snd)}")
-  runs all b rest
-  return 0
+  match made : build all with
+  | .error e => throw e
+  | .ok raw =>
+    unless raw.owed.isEmpty do
+      IO.println (unfinished raw.owed)
+      return 1
+    let b := release (← MonadExcept.ofExcept (finishBuild build all raw made))
+    if rest.isEmpty then
+      let missing := openHoles all
+      IO.println (if missing.isEmpty then "checked" else s!"checked, open: {", ".intercalate (missing.map Prod.snd)}")
+    runs all b rest
+    return 0
 
 /-- Fill holes, and Specs that nobody filled. Prints the modules that are new
 or changed; nothing is written to a file. -/
@@ -90,26 +92,24 @@ private def exchange (old new move rest : List String) : Run UInt32 := do
   if move.isEmpty then
     IO.println (printed [spec])
     return 1
-  let mut all := v.all ++ [spec] ++ move
-  let mut b ← MonadExcept.ofExcept (allAtOnce all)
-  unless b.owed.isEmpty do
-    -- The proof may be left to the search.
-    let more ← MonadExcept.ofExcept (outline all (·.name == spec.name))
-    let whole := fun all => do
-      let b ← allAtOnce all
-      if let h::_ := b.owed then throw s!"unfinished\n{h.show}"
-      Reread.everything all b
-      return b
-    let (found,_) ← MonadExcept.ofExcept (fillHoles (all ++ more) 1 {look := allAtOnce, left := 1000} whole)
-    let some f := found.head?
-      | IO.println (unfinished b.owed); return 1
-    let old := all.map Module.text
-    if rest.isEmpty then IO.println (printed (f.program.filter fun m => !old.contains m.text))
-    all := f.program
-    b := f.built
-  MonadExcept.ofExcept (Reread.everything all b)
-  if rest.isEmpty then IO.println "exchangeable"
-  runs all b rest
+  let all := v.all ++ [spec] ++ move
+  match made : allAtOnce all with
+  | .error e => throw e
+  | .ok b =>
+    let ready ← if b.owed.isEmpty then do
+        let checked := release (← MonadExcept.ofExcept (finishBuild allAtOnce all b made))
+        pure (some ({program := all, checked} : Filled allAtOnce))
+      else do
+        let more ← MonadExcept.ofExcept (outline all (·.name == spec.name))
+        let (found,_) ← MonadExcept.ofExcept (fillHoles (all ++ more) 1 {look := allAtOnce, left := 1000} allAtOnce)
+        pure found.head?
+    let some f := ready | IO.println (unfinished b.owed); return 1
+    if rest.isEmpty then
+      unless b.owed.isEmpty do
+        let old := all.map Module.text
+        IO.println (printed (f.program.filter fun m => !old.contains m.text))
+      IO.println "exchangeable"
+    runs f.program f.checked rest
   return 0
 
 def main (args : List String) : IO UInt32 := do

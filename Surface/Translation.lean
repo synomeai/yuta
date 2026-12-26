@@ -10,10 +10,11 @@ namespace Surface.Translation
 open UK2 UK2.Expr UK3 Meaning
 open OneContext (Moved scope)
 
-/-- The constructor of the source behind a constructor of the kernel, and how
-many parameters the kernel's has. Several types of the source may be one family. -/
-def ctorAt (w : World) (k : String) (j : Nat) (c : String) (ps : Nat) : Prop :=
-  (∃ i ∈ w.insts, (((w.env.kernel.needs.get? i.family).map (·.name)).getD i.family) = k ∧ (c,j) ∈ i.ctors) ∧
+/-- The constructor `c` of the declaration `m.x` behind a constructor of the
+kernel, and how many parameters the kernel's has. Several types of the source
+may be one family, so the name `c` alone would not say whose it is. -/
+def ctorAt (w : World) (k : String) (j : Nat) (m x c : String) (ps : Nat) : Prop :=
+  (∃ i ∈ w.insts, i.ref.key = m ++ "." ++ x ∧ (((w.env.kernel.needs.get? i.family).map (·.name)).getD i.family) = k ∧ (c,j) ∈ i.ctors) ∧
     ∃ f, w.env.kernel.fams.sig.find k = some f ∧ f.params = ps
 
 /-- The kernel as a target: its closed terms and its computation. -/
@@ -21,7 +22,7 @@ def target (w : World) : Target where
   Term := Expr
   app := .app
   same := Join
-  builds t c ts := ∃ k j ps, ctorAt w k j c ps.length ∧ Join t (.intro k j (ps ++ ts))
+  builds t m x c ts := ∃ k j ps, ctorAt w k j m x c ps.length ∧ Join t (.intro k j (ps ++ ts))
   pairs t x y := ∃ s, Join t (.pack s x y)
 
 /-- The type that a reference means. `unknown` gives the types put in place of
@@ -52,7 +53,7 @@ def Right (own : List Module) (w : World) : Prop :=
 
 /-! ### What the target gives -/
 
-theorem same_builds {w t u c ts} (h : (target w).same t u) (b : (target w).builds t c ts) : (target w).builds u c ts := by
+theorem same_builds {w t u m x c ts} (h : (target w).same t u) (b : (target w).builds t m x c ts) : (target w).builds u m x c ts := by
   obtain ⟨k,j,ps,n,r⟩ := b
   exact ⟨k,j,ps,n,(Join.symm h).trans r⟩
 

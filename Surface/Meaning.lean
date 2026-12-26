@@ -441,8 +441,9 @@ structure Target where
   app : Term → Term → Term
   /-- The two compute to a common term. -/
   same : Term → Term → Prop
-  /-- The term computes to this constructor, by its name in the source. -/
-  builds : Term → String → List Term → Prop
+  /-- The term computes to this constructor: the module and the data declaration
+  that have it in the source, and its name there. -/
+  builds : Term → String → String → String → List Term → Prop
   pairs : Term → Term → Term → Prop
 
 /-- Which values the terms of the declared types stand for. -/
@@ -478,7 +479,7 @@ def Target.Renders (K : Target) (own all : List Module) (n : Nat) (D : Declared)
   ∀ (md : Module) (d : DataDecl), md ∈ own → own.find? (·.name == md.name) = some md → md.items.findSome? (dataItem d.name) = some d → d.ctors.isSome = true →
     ∀ args ix v t, R md.name d.name args ix v t ↔ D md.name d.name args ix v v ∧
       ∃ (c : Ctor) (vs : List Val) (ts : List K.Term),
-        (d.ctors.getD []).find? (·.name == c.name) = some c ∧ v = .con c.name vs ∧ K.builds t c.name ts ∧
+        (d.ctors.getD []).find? (·.name == c.name) = some c ∧ v = .con c.name vs ∧ K.builds t md.name d.name c.name ts ∧
         fields {home := md.name, types := d.tparams.zip args} n R c.fields vs ts
 where
   fields (s : Names) (n : Nat) (R : K.Data) : List Param → List Val → List K.Term → Prop

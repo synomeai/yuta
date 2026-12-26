@@ -32,13 +32,8 @@ def asks (a b : List Module) : Err Versions := do
 /-- Check a program in which the holes of the first Spec stay unknown. -/
 private def look (v : Versions) (all : List Module) : Err Built := do
   let b ← allAtOnce all
-  return {b with owed := b.owed.filter fun h => !((h.kind matches .assumed) && v.old.any fun m => h.key.startsWith (m.name ++ "."))}
-
-private def settle (v : Versions) (all : List Module) : Err Built := do
-  let b ← look v all
-  if let h::_ := b.owed then throw s!"unfinished\n{h.show}"
-  Reread.everything all b
-  return b
+  return {b with owed := Requirements.remaining (Requirements.delegated fun key =>
+    v.old.any fun m => key.startsWith (m.name ++ ".")) b.owed}
 
 /-- Ways to fill `a`: the given one, or some that the search finds. -/
 private def models (a : List Module) (plan : Plan) : List (List Module) :=
@@ -59,10 +54,10 @@ def follows (a b proofs : List Module) (plan : Plan) : Err Verdict := do
         return .fails ((k.splitOn ".").getLast!.dropEnd 1).toString x m
   let start := v.all ++ proofs
   unless (openHoles start).any fun h => laws.contains h.2 do
-    discard <| settle v start
+    discard <| certify (look v) start
     return .follows proofs
   let more ← outline start fun m => v.new.any (·.name == m.name)
-  let (found,_) ← fillHoles (start ++ more) 1 {plan with look := look v} (settle v)
+  let (found,_) ← fillHoles (start ++ more) 1 {plan with look := look v} (look v)
   match found with
   | f::_ => return .follows (f.program.filter (·.of.any fun s => v.new.any (·.name == s)))
   | [] => return .unsettled v.new

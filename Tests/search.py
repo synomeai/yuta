@@ -233,6 +233,12 @@ def proof_cases():
         end = text.index("\n  }", body) + 4
         code, out = yuta("$0", "--fill", texts=[text[:body] + " { ?it }" + text[end:]])
         assert code == 0 and yuta("$0", texts=[out]) == (0, "checked"), (name, out)
+    # User holes must stay distinct from placeholders for the other laws.
+    for hole in ("other_T_b", "h0_", "it_rest"):
+        src = ("Library T { data N { Z; } law a: (x: N) -> x == x { ?" + hole
+               + " } law b: Z == Z { ?b } }")
+        code, out = yuta("$0", "--fill", texts=[src])
+        assert code == 0 and yuta("$0", texts=[out]) == (0, "checked"), (hole, out)
     bad = "Library T { data Bit { L; H; } data Bits { E; C(Bit, Bits); } law %s }"
     for law in ("all(a: Bit): a == L { ?it }", "eq(a: Bits, b: Bits): a == b { ?it }",
                 "a1(x: Bit): x == L { a2(x) } law a2(x: Bit): x == L { ?it }"):

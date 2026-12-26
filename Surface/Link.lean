@@ -1,5 +1,5 @@
 import Surface.Check
-import Surface.Machine
+import Surface.Observation
 
 /-! Filling holes. A module that uses a Spec is checked with that Spec's holes
 unknown, so it cannot depend on what fills them. Linking puts its declarations
@@ -139,9 +139,8 @@ def link (parts : List Part) : Err (World × List Placed) :=
 /-- What the authors of a part still have to give: the holes in its bodies,
 and the holes of the Spec that it set out to fill. -/
 def Part.owes (p : Part) : List Hole :=
-  p.world.holes.filter fun h => match h.kind with
-    | .assumed => p.spec.any fun s => h.key.startsWith (s ++ ".")
-    | _ => true
+  Requirements.remaining (Requirements.delegated fun key =>
+    !(p.spec.any fun s => key.startsWith (s ++ "."))) p.world.holes
 
 /-- A checked program. `trials` still have to be read again with the source. -/
 structure Built where
@@ -199,9 +198,7 @@ def run (w : World) (key : String) (inputs : List String) : Err String := do
     ty := subst [x] t
   let env := world.env
   unless env.kernel.accepts call ty do throw (env.reason ty call)
-  let value ← Machine.view env.kernel.families (← env.kernel.load call)
-  let answer ← env.kernel.answer call
-  unless value == (← UK25.payload env.kernel.families limit answer) do throw "the machine and the kernel disagree"
+  let answer := (← env.kernel.observe call).val
   -- What fills a type hole stays hidden in the output as well.
   return {world with readers := some e.scope, shapes := []}.print [] (← env.kernel.read answer)
 

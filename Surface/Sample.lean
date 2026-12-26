@@ -9,6 +9,12 @@ open UK2 UK2.Expr
 counterexample. -/
 def few : Nat := 40
 
+/-- Missing observations never establish an index equality. -/
+def agreeOnIndex (x y : E Expr) : Bool :=
+  match x,y with
+  | .ok a,.ok b => a == b
+  | _,_ => false
+
 mutual
 /-- Closed values of a closed type with at most `n` constructors inside each
 other. Functions are not listed. -/
@@ -18,7 +24,8 @@ partial def valuesOf (d : UK2.Env) (n : Nat) (a : Expr) : List Expr :=
     | none => []
     | some (_,f) =>
       (f.rows.zipIdx.flatMap fun (row,j) => ((fieldsOf d n k row.fields [[]]).filter fun xs =>
-        (row.result.zip ix).all fun (r,i) => (compute (subst xs r)).toOption == (compute i).toOption).map fun xs =>
+        row.result.length == ix.length && (row.result.zip ix).all fun (r,i) =>
+          agreeOnIndex (compute (subst xs r)) (compute i)).map fun xs =>
           .intro k j xs.reverse).take few
   | _,.ok s@(.sigma _ _ x t) =>
     let us := valuesOf d n x

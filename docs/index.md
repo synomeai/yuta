@@ -24,6 +24,8 @@ git switch --detach archive/before-proof-cleanup   # 当時のコマンドを動
 ## 処理系と書き方
 
 - [名前が何を指すか](surface-names.md)　局所束縛、モジュールの可視性、自由参照と再帰の関係。S1。
+- [Surface の情報消去と要求の合成](surface-results.md)　S1〜S6 の証明、反例、実装範囲と未解決点。
+- [名前解決の後に何を残すか](after-names.md)　局所参照の位置、実行機械での名前消去、復元できない観測。
 
 - [穴を埋める、比べる、交換する](one-search.md)　仕様からの生成、候補の探索、仕様の比較、状態の交換を1つの操作にした。UK-H22。
 - [以前の例の行き先](one-examples.md)、[一つの言葉にする設計](one-language.md)

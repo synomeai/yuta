@@ -113,6 +113,7 @@ roots = [
   "research.SymbolicStream",
   "research.PlannedStream",
   "research.RequirementRules",
+  "research.Information",
   "research.Propagation",
   "research.RecipientBasis",
   "research.JointRows",
@@ -253,7 +254,7 @@ roots = ["Tests.ToolchainFrame", "Tests.ToolchainReach"]
 # The command `yuta`: one language for Spec, Impl and Proof (UK-H10).
 [[lean_lib]]
 name = "Surface"
-roots = ["Surface.Syntax", "Surface.Names", "Surface.Meaning", "Surface.Parse", "Surface.Print", "Surface.Kernel", "Surface.World", "Surface.Written", "Surface.Types", "Surface.Take", "Surface.Terms", "Surface.Check", "Surface.Machine", "Surface.Link", "Surface.Reread", "Surface.Versions", "Surface.Sample", "Surface.Search", "Surface.Compare", "Surface.Main"]
+roots = ["Surface.Syntax", "Surface.Names", "Surface.AfterNames", "Surface.Meaning", "Surface.Parse", "Surface.Print", "Surface.Kernel", "Surface.World", "Surface.Written", "Surface.Types", "Surface.Take", "Surface.Requirements", "Surface.Terms", "Surface.Check", "Surface.Machine", "Surface.Observation", "Surface.Link", "Surface.Reread", "Surface.Approval", "Surface.Branches", "Surface.Witness", "Surface.Versions", "Surface.Sample", "Surface.Search", "Surface.Compare", "Surface.Main"]
 
 [[lean_exe]]
 name = "yuta"
@@ -261,7 +262,7 @@ root = "Surface.Main"
 
 [[lean_lib]]
 name = "SurfaceTests"
-roots = ["Tests.NormalizerBoundary", "Tests.OneCodegen", "Tests.OneReread", "Tests.OneGenerate", "Tests.OneLexer", "Tests.OneLink", "Tests.OneMachine", "Tests.OneIncrement", "Tests.OneParser", "Tests.SourceMeaning", "Tests.SourceGaps", "Tests.SourceSearch", "Tests.SurfaceNames"]
+roots = ["Tests.NormalizerBoundary", "Tests.OneCodegen", "Tests.OneReread", "Tests.OneGenerate", "Tests.OneLexer", "Tests.OneLink", "Tests.OneMachine", "Tests.OneIncrement", "Tests.OneParser", "Tests.SourceMeaning", "Tests.SourceGaps", "Tests.SourceSearch", "Tests.SurfaceNames", "Tests.AfterNames", "Tests.SurfaceResults"]
 
 # UK-H13: one action for substitution, holes, definitions and linking.
 [[lean_lib]]

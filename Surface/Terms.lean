@@ -1,6 +1,7 @@
 import Surface.Take
 import Surface.Names
 import Surface.Written
+import Surface.Requirements
 
 /-! Terms, proofs and case analysis. Laws are functions whose result is a
 proposition, so `match` is also case analysis and a self call is also an
@@ -740,6 +741,25 @@ def ownEntry (s : Scope) (goal t : Expr) : M Expr := do
     set {w with env}
     return apps (.global key) (used.reverse.map .var)
 
+/-- Single and mutual recursion share one eliminator. Only the choice of
+routes, motive, recursive sites and the assembly of each result vary. -/
+private def recursor (tasks : List Task) (k : String) (f : Family)
+    (routes : List (List Bool)) (motive : Expr)
+    (body : Bool → Row → Nat → List Bool → Branch → List Expr → M Expr) :
+    M (List Expr → Expr → M Expr) := do
+  let deep := reusableParts f routes && deepCalls tasks
+  let all ← if deep then courseMotive k f routes motive else pure motive
+  let arms ← (f.rows.zipIdx.zip routes).mapM fun ((row,j),bits) => do
+    let b ← branchScope k row bits all
+    let own := b.originals.reverse
+    let visited := (b.slots.zip bits).filterMap fun (x,r) => if r then some x else none
+    let e ← body deep row j bits b own
+    if !deep then return b.abstractBody e
+    return b.abstractBody (← courseBody (← branchGoal b k j row all) e visited)
+  return fun ix subject => do
+    let whole := Expr.elim k routes all arms subject
+    if deep then alongPath whole (← normal (apps all (ix ++ [subject]))) [] else return whole
+
 mutual
 partial def check (s : Scope) (e : Syn) (want : Expr) : M Expr := do
   s.resume (← normal want) fun goal => do
@@ -938,10 +958,10 @@ partial def guess (s : Scope) (p : Pos) (x : String) (xs : List Syn) (want : Opt
   if let (some a,some t) := (want,d.out) then
     found := learn w d.tparams (if rest.isEmpty then t else .arrow p false rest t) (← normal a) found
   found ← fit s d.tparams (d.params.zip xs |>.filterMap fun (b,x) => b.ty.map (·,x)) found
-  let missing := d.tparams.filter fun t => (found.lookup t).isNone
-  unless missing.isEmpty do
+  match Requirements.gather (fun t => found.lookup t) d.tparams with
+  | .ok args => return args.map Syn.known
+  | .error missing =>
     failAt p s!"the type parameter {", ".intercalate missing} of {x} is not clear here; write {x}[...]"
-  return d.tparams.map fun t => .known ((found.lookup t).getD default)
 
 /-- Read type parameters off values whose types are declared with them. -/
 partial def fit (s : Scope) (ps : List String) (xs : List (Syn × Syn)) (found : List (String × TRef)) :
@@ -1042,9 +1062,9 @@ partial def construct (s : Scope) (p : Pos) (f : Syn) (xs : List Syn) (want : Op
         let fields := ((d.ctors.getD []).find? (·.name == c)).elim [] (·.fields)
         let found ← if rest.isEmpty then
             fit s d.tparams (fields.zip xs |>.filterMap fun (b,x) => b.ty.map (·,x)) [] else pure []
-        unless rest.isEmpty && d.tparams.all fun t => (found.lookup t).isSome do
-          failAt p s!"the type of {c} is not clear here; write 'let x: Type = ...'"
-        instance_ check synth (.mk k (d.tparams.map fun t => (found.lookup t).getD default))
+        let some args := if rest.isEmpty then (Requirements.gather (fun t => found.lookup t) d.tparams).toOption else none
+          | failAt p s!"the type of {c} is not clear here; write 'let x: Type = ...'"
+        instance_ check synth (.mk k args)
       | [] => failAt p s!"unknown constructor {c}"
   if inst.opaque_ || !s.mods.contains inst.owner then
     failAt p s!"the contents of {inst.ref.show false} are not public here"
@@ -1503,25 +1523,16 @@ partial def recurse (t : Task) : M Expr := do
     | .stored _ => none)
   let motive ← motiveOf k shapes (← typeOf s goal) t.subject goal
   let routes ← routesTo f shapes own
-  let deep := reusableParts f routes && deepCalls [t]
-  let all ← if deep then courseMotive k f routes motive else pure motive
-  let arms ← (f.rows.zipIdx.zip routes).mapM fun ((row,j),bits) => do
-    let b ← branchScope k row bits all
-    let own := b.originals.reverse
-    let visited := (b.slots.zip bits).filterMap fun (x,r) => if r then some x else none
-    let close := fun (e : Expr) => do
-      if !deep then return b.abstractBody e
-      return b.abstractBody (← courseBody (← branchGoal b k j row all) e visited)
-    if (solveAll shapes (← row.result.mapM normal)).isNone then return ← close (.intro k j own)
+  let eliminate ← recursor [t] k f routes motive fun deep row j bits b own => do
+    if (solveAll shapes (← row.result.mapM normal)).isNone then return .intro k j own
     let g ← branchGoal b k j row motive
     let title := ((inst.ctors.find? (·.2 == j)).map Prod.fst).getD ""
     let s' := s.enter b.ctx (branchNames s.ctx.length t.arms 0 title bits)
     let course := if deep then some ⟨routes,.fam k ix,false,1,0⟩ else none
     let sites := (bits.zip (own.zip b.slots)).filterMap fun (r,x,slot) =>
       if r then some (t.site x slot course) else none
-    close (← arm t inst k j s' g own sites)
-  let whole := Expr.elim k routes all arms t.subject
-  if deep then alongPath whole (← normal (apps all (ix ++ [t.subject]))) [] else return whole
+    arm t inst k j s' g own sites
+  eliminate ix t.subject
 
 /-- One branch of a recursion. `sites` pairs each smaller part with what the
 recursion returned for it. -/
@@ -1604,17 +1615,9 @@ partial def groupBodies (tasks : List Task) : M (List Expr) := do
   let routes := f.rows.map fun row => row.fields.map fun
     | .child _ ix => sorts.contains row.result && sorts.contains ix
     | .stored _ => false
-  let deep := reusableParts f routes && deepCalls tasks
-  let all ← if deep then courseMotive k f routes motive else pure motive
-  let arms ← (f.rows.zipIdx.zip routes).mapM fun ((row,j),bits) => do
-    let b ← branchScope k row bits all
-    let own := b.originals.reverse
-    let visited := (b.slots.zip bits).filterMap fun (x,r) => if r then some x else none
-    let close := fun (e : Expr) => do
-      if !deep then return b.abstractBody e
-      return b.abstractBody (← courseBody (← branchGoal b k j row all) e visited)
+  let eliminate ← recursor tasks k f routes motive fun deep row j bits b own => do
     let mine := of row.result
-    let some t0 := mine.head? | return ← close (.intro k j own)
+    let some t0 := mine.head? | return .intro k j own
     let g ← branchGoal b k j row motive
     let some inst := (← get).instOf k row.result | failAt first.pos s!"{t0.name} cannot match this value"
     let title := ((inst.ctors.find? (·.2 == j)).map Prod.fst).getD ""
@@ -1633,10 +1636,9 @@ partial def groupBodies (tasks : List Task) : M (List Expr) := do
       let names := branchNames 0 t.arms 0 title bits
       let s := {s with mods := t.scope.mods, tps := t.scope.tps, inside := t.scope.inside, names}
       ownEntry s g (← arm t inst k j s g own sites)
-    close (packs g terms)
+    return packs g terms
   (tasks.zip kinds).zipIdx.mapM fun ((t,(_,ix)),i) => do
-    let whole := Expr.elim k routes all arms t.subject
-    let whole ← if deep then alongPath whole (← normal (apps all (ix ++ [t.subject]))) [] else pure whole
+    let whole ← eliminate ix t.subject
     component (normal (apps motive (ix ++ [t.subject]))) (of ix).length whole (place i ix)
 where
   parts : Nat → Expr → List Expr

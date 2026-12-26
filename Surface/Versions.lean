@@ -1,5 +1,5 @@
 import Surface.Print
-import Surface.Reread
+import Surface.Approval
 
 /-! Two versions of the same modules, side by side. What both versions say in
 the same words, about the same things, stays one declaration. The rest of the
@@ -110,13 +110,6 @@ the contents of several parts at once. Whatever is still open is reported. -/
 def allAtOnce (all : List Module) : Err Built := do
   let (w,trials) ← checkAll (← load all (all.filterMap fun m => m.of.map (·,m.name)) true)
   return ⟨w,w.holes,trials.map fun t => (all,t)⟩
-
-/-- Accept modules as the command `yuta` does. -/
-def accept (all : List Module) : Err Built := do
-  let b ← build all
-  if let h::_ := b.owed then throw s!"unfinished\n{h.show}"
-  Reread.everything all b
-  return b
 
 /-! ## Exchange of a running state
 
