@@ -3,8 +3,7 @@ import Surface.Machine
 
 /-! Filling holes. A module that uses a Spec is checked with that Spec's holes
 unknown, so it cannot depend on what fills them. Linking then renames the holes
-to what fills them. A declaration that was accepted is accepted under the new
-names (`Param.Linked.data`, `Param.Linked.const`), so it is not checked again. -/
+to what fills them, and the linked declarations are checked. -/
 namespace Surface
 open UK2 UK2.Expr
 
@@ -74,10 +73,17 @@ partial def fillRef (w : World) : TRef → TRef
   | .pair b c x y => .pair b c (fillRef w x) (fillRef w y)
   | .fn once m x y => .fn once m (fillRef w x) (fillRef w y)
 
+/-- What the names of a part have become. The others stay as they are. -/
+structure Names where
+  fams : Std.HashMap String String := {}
+  consts : Std.HashMap String String := {}
+
+def Names.map (n : Names) : UK3.SigMap := ⟨fun k => n.fams.getD k k,fun k => .global (n.consts.getD k k)⟩
+
 /-- A part, with what its names became. -/
 structure Placed where
   part : Part
-  names : Param.Names := {}
+  names : Names := {}
 
 /-- Run a step of the translation in the linked world. A hole with type
 parameters may be used at types that its own part never mentions, so what
@@ -87,109 +93,100 @@ def atUse (what : String) (w : World) (x : M α) : Err (α × World) :=
   | .ok r => return r
   | .error m => throw s!"what fills {what} does not work at these types: {m}"
 
-/-- The linked program, with the declarations of a part as far as `d` in it. -/
-structure Linking (hidden : String → Bool) (d : Param.Column) where
+/-- The linked program, with some declarations of a part in it. -/
+structure Linking where
   out : World
-  placing : Param.Placing hidden d out.env.column
+  names : Names := {}
 
-section
-variable {hidden : String → Bool} {d : Param.Column}
+/-- A term of the part as the linked program says it, with every body in its place. -/
+def Linking.placed (l : Linking) (t : Expr) : Expr := l.out.env.kernel.view.act (l.names.map.act t)
 
-/-- The linked program has more declarations now. -/
-def Linking.extend (l : Linking hidden d) (D : Param.Built d) (next : World) : Err (Linking hidden d) :=
-  match l.placing.follow D next.env.log with
-  | some p => return ⟨next,p⟩
-  | none => throw "linking lost a declaration"
-
-/-- Add a declaration that needs no check. -/
-def Linking.add (out : World) (n : Param.Placing.Next hidden d out.env.column) : Linking hidden d :=
-  ⟨{out with env := out.env.accept n.item n.ok},n.placing⟩
+def Linking.shape (l : Linking) (f : Family) : Family :=
+  let at_ := fun (m : UK3.SigMap) (f : Family) => (⟨f.indices.map m.act,f.rows.map m.row⟩ : Family)
+  at_ l.out.env.kernel.view (at_ l.names.map f)
 
 /-- The next type of the part `w`. A type hole becomes the type that fills it. -/
-def linkType (w : World) (l : Linking hidden d) (D : Param.Built d) (f : Param.Decl) (ok : Param.FamilyOK d f) :
-    Err (Linking hidden (d.push (.data f))) := do
-  let k := f.name
-  let θ := l.placing.names.map
+def linkType (w : World) (l : Linking) (k : String) (share hole : Bool) (f : Family) : Err Linking := do
+  let to := fun (l : Linking) name => {l with names := {l.names with fams := l.names.fams.insert k name}}
   let inst := w.insts.find? (·.family == k)
-  if let some i := inst.filter (·.opaque_) then
+  if hole then
+    let some i := inst | throw s!"nothing fills {k}"
     let ref := fillRef l.out i.ref
     if ref.key == i.ref.key then throw s!"nothing fills {i.ref.show true}"
     let (j,next) ← atUse (i.ref.show false) l.out (instance_ check synth ref)
-    let l ← l.extend D next
-    let some p := l.placing.meetData D l.out.env.log.built f ok j.family |
+    let l := {l with out := next}
+    unless (next.env.families.lookup j.family).any fun (s,g) => g.indices == (l.shape f).indices && (!share || s) do
       throw s!"{j.ref.show true} does not have the indices or the usage of {i.ref.show true}"
-    return ⟨l.out,p⟩
+    return to l j.family
   let out := l.out
-  -- Compared with every body in place: a part that has a hole writes a name where
-  -- another writes what fills it.
-  let shape := (Param.SigMap.decl out.env.column.view (Param.dataOf θ f)).shape
-  let fams := out.env.column.sig.fams
+  let known := fun name => out.env.families.lookup name
+  let same := fun name (shape : Family) => (known name).any fun (s,g) => (!share || s) &&
+    (⟨g.indices.map out.env.kernel.view.act,g.rows.map out.env.kernel.view.row⟩ : Family) == shape
+  -- A family names itself in its fields only through `child`.
+  let shape := l.shape f
   -- What was an equation or a list at an unknown type is one at the type filling it.
-  let twin := if isEq k then fams.find? fun g => isEq g.name && g.shape == shape else
+  let twin := if isEq k then (out.env.families.find? fun (n,_) => isEq n && same n shape).map (·.1) else
     inst.bind fun i =>
       let ref := fillRef out i.ref
       if ref == i.ref then none else
-      (out.insts.find? (·.ref == ref)).bind fun j =>
-        fams.find? fun g => g.name == j.family && g.shape == shape
+      (out.insts.find? (·.ref == ref)).bind fun j => if same j.family shape then some j.family else none
   -- An equation is named after its type, so it is found again when a hole is
   -- filled at a type that only this part uses.
-  let own := if isEq k then ((l.placing.names.fams[(k.drop 1).toString]?).map ("=" ++ ·)).getD k else k
-  let mut name := (twin.map (·.name)).getD own
-  let mut known := twin.isSome
+  let own := if isEq k then ((l.names.fams[(k.drop 1).toString]?).map ("=" ++ ·)).getD k else k
+  let mut name := twin.getD own
+  let mut found := twin.isSome
   -- Equations at closed types are numbered separately in each part.
-  while !known && (fams.find name).isSome do
-    if (fams.find name).any (·.shape == shape) then known := true
+  while !found && (known name).isSome do
+    if same name shape then found := true
     else if isEq k then name := name ++ "'"
     else throw s!"{k} has two different meanings"
-  let l ← if known then
-      match l.placing.meetData D out.env.log.built f ok name with
-      | some p => pure ⟨out,p⟩
-      | none => throw s!"{k} has two different meanings"
-    else match l.placing.addData D out.env.log.built f ok name with
-      | some n => pure (Linking.add out n)
-      | none => throw s!"{k} does not work with what fills its holes"
-  let mut equalities := l.out.equalities
+  let mut out := out
+  if !found then
+    let some env := out.env.push (.data name share false (⟨f.indices.map l.names.map.act,f.rows.map l.names.map.row⟩))
+      | throw s!"{k} does not work with what fills its holes"
+    out := {out with env}
+  let l := to {l with out} name
+  let mut equalities := out.equalities
   if let some (a,_) := w.equalities.find? (·.2 == k) then
-    let a ← compute (θ.act a)
+    let a ← compute (l.names.map.act a)
     if (equalities.lookup a).isNone then equalities := (a,name)::equalities
   -- A type that fills a later hole may be made of this one.
   let insts := (w.insts.filter (·.family == k)).filterMap fun i =>
-    let ref := fillRef l.out i.ref
-    if l.out.insts.any (·.ref == ref) then none else some {i with ref, family := name, sort := i.sort.map θ.act}
-  return ⟨{l.out with equalities, insts := l.out.insts ++ insts},l.placing⟩
+    let ref := fillRef out i.ref
+    if out.insts.any (·.ref == ref) then none else some {i with ref, family := name, sort := i.sort.map l.names.map.act}
+  return {l with out := {out with equalities, insts := out.insts ++ insts}}
 
 /-- The next function or law of the part `w`. What fills a hole is made at the
 types of the hole, when nobody has used it there yet. -/
-def linkTerm (w : World) (l : Linking hidden d) (D : Param.Built d) (s : Param.Slot) (ok : Param.ConstOK d s) :
-    Err (Linking hidden (d.push (.const s))) := do
-  let k := s.name
-  let some body := s.body | do
+def linkTerm (w : World) (l : Linking) (k : String) (b : Binder) (body : Option Expr) : Err Linking := do
+  let to := fun (l : Linking) name => {l with names := {l.names with consts := l.names.consts.insert k name}}
+  let some body := body | do
     let some (used : FnEntry) := w.fns.lookup k | throw s!"nothing fills {k}"
     let base := if used.tps.isEmpty then k else (k.splitOn "[").head!
     unless l.out.fns.any (·.1 == base) do throw s!"nothing fills {k}"
     let (f,next) ← atUse (short k) l.out (demand used.decl.pos base (used.tps.map fun (_,t) => fillRef l.out t))
-    let l ← l.extend D next
-    let some b := l.out.env.globals.find? (·.name == f.key) | throw s!"nothing fills {k}"
+    let l := {l with out := next}
+    let some g := next.env.globals.find? (·.name == f.key) | throw s!"nothing fills {k}"
     -- A law that only laws may use can be filled by any proof.
-    unless s.binding.mode == .index || b.binding.mode == s.binding.mode do throw s!"{b.name} is used differently from {k}"
-    let some p := l.placing.meetConst D l.out.env.log.built s ok f.key | throw s!"{b.name} does not have the type of {k}"
-    return ⟨l.out,p⟩
+    unless b.mode == .index || g.binding.mode == b.mode do throw s!"{g.name} is used differently from {k}"
+    unless (same (l.placed g.binding.ty) (l.placed b.ty)).isOk do throw s!"{g.name} does not have the type of {k}"
+    return to l f.key
   let out := l.out
-  let E := out.env.log.built
   -- Two parts may contain the same declaration.
-  if let some p := l.placing.meetConst D E s ok k then return ⟨out,p⟩
-  if (out.env.globals.find? (·.name == k)).isSome then throw s!"{k} has two different meanings"
-  let some n := l.placing.addConst D E s ok k | throw s!"{short k} does not work with what fills its holes"
-  let l := Linking.add out n
-  let defs := if (w.defs.lookup k).isNone then out.defs else (k,expand out.defs (l.placing.names.map.act body))::out.defs
-  return ⟨{l.out with defs},l.placing⟩
-end
+  if let some g := out.env.globals.find? (·.name == k) then
+    let l' := to l k
+    if (b.mode == .index || g.binding.mode == b.mode) && out.env.kernel.bodies.get? k == some (l'.placed body) then return l'
+    throw s!"{k} has two different meanings"
+  let act := l.names.map.act
+  let some env := out.env.push (.const k ⟨b.mode,act b.ty⟩ (some (act body))) | throw s!"{short k} does not work with what fills its holes"
+  let defs := if (w.defs.lookup k).isNone then out.defs else (k,expand out.defs (act body))::out.defs
+  return to {l with out := {out with env, defs}} k
 
 /-- Link the declarations of the part `w`, oldest first. -/
-def linkAll (hidden : String → Bool) (w out : World) : {d : Param.Column} → Param.History d → Err (Linking hidden d)
-  | _,.nil => return ⟨out,.start⟩
-  | _,.push h (.data f) ok => do linkType w (← linkAll hidden w out h) h.built f ok
-  | _,.push h (.const s) ok => do linkTerm w (← linkAll hidden w out h) h.built s ok
+def linkAll (w out : World) : Err Linking :=
+  (w.env.log.reverse.map (·.1)).foldlM (init := {out}) fun l i => match i with
+    | .data k share hole f => linkType w l k share hole f
+    | .const k b body => linkTerm w l k b body
 
 /-- Add one checked part. -/
 def addPart (out : World) (p : Part) : Err (World × Placed) := do
@@ -197,9 +194,7 @@ def addPart (out : World) (p : Part) : Err (World × Placed) := do
   let out := {out with
     types := out.types ++ w.types.filter fun (k,_) => !out.types.any (·.1 == k)
     fillers := (out.fillers ++ w.fillers).eraseDups}
-  let hidden := (w.insts.filter (·.opaque_)).map (·.family)
-  let ⟨out,placing⟩ ← linkAll hidden.contains w out w.env.log
-  let names := placing.names
+  let ⟨out,names⟩ ← linkAll w out
   let go := fun t => expand out.defs (names.map.act t)
   let state := fun (e : FnEntry) => match e.state with
     | .done f => {e with

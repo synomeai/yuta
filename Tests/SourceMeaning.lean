@@ -72,7 +72,7 @@ def kernel (w : World) (key : String) (types : List TRef) (inputs : List String)
     let .pi _ _ a b ← UK2.compute ty | throw "arity"
     let (x,w') ← (do full (← check {mods := e.scope ++ mods} (← parseTerm src) a) : M UK2.Expr).run world
     (world,ty,t) := (w',UK2.subst [x] b,.app t x)
-  return {world with readers := none, shapes := []}.print [] (← UK2.compute (world.env.column.view.act t))
+  return {world with readers := none, shapes := []}.print [] (← UK2.compute (world.env.kernel.view.act t))
 
 structure Tally where
   same : Nat := 0

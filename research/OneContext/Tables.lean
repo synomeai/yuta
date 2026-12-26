@@ -232,6 +232,22 @@ theorem Extends.follow (ok : Ready D.sig) {r S' S''} (x : Extends D r S S') (f :
     simp only [Function.comp,Scope.map] at e ⊢
     rw [e,runRun]
 
+/-- A checked module over a larger table. -/
+def Module.larger {L : Fams} (m : Module D) (w : Larger D L) (K : Param.Known D.sig) (T : Tidy L.sig) : Module L where
+  items := m.items
+  scope := m.scope
+  eq := m.eq
+  built := m.built.grow w K T
+  known := {
+    ty := m.known.ty
+    formed := by
+      have := m.known.formed
+      generalize m.scope.ctx = g at this
+      induction this with
+      | nil => exact .nil
+      | cons _ j ih => exact .cons ih (typesGrow w K T j)
+    typed := fun i l => ⟨typesGrow w K T (m.known.typed i l).1,typeGrow w K T (m.known.typed i l).2⟩}
+
 /-- `is` as it stands in a module: its names have become names of `out`. -/
 structure Linked (D : Fams) (is : List Item) where
   ren : Ren

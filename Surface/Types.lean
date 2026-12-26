@@ -302,7 +302,7 @@ partial def instance_ (term : Checker) (synth : Synth) (t : TRef) : M Inst := do
   let (d,_) ← lookupDecl t
   let env := (← get).env
   let shape : Family := ⟨indices,rows⟩
-  match env.family label first.info shape with
+  match env.family label first.info shape (hole := first.opaque_) with
   | .ok env => modify fun w => {w with env}
   | .error "opaque resource in data" | .error "sharing requires evidence" =>
     failAt d.pos s!"data {d.name} holds a resource; declare it with 'type'"

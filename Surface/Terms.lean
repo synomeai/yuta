@@ -1328,10 +1328,10 @@ partial def share (d : FnDecl) (w : World) (key : String) (ty term : Expr) : M W
   if pairs.isEmpty then return w
   if pairs.length > 10 then failAt d.pos s!"{d.name} has too many single-use values at its holes to divide them; fill some holes first"
   let retype := fun (chosen : List (String × Nat)) => w.env.revise fun i => match i with
-    | .const g => match mine.find? (·.key == g.name) with
+    | .const k b body => match mine.find? (·.key == k) with
       | some h =>
         let takes := chosen.filterMap fun (k,i) => if k == h.key then some i else none
-        .const {g with binding := {g.binding with ty := h.type takes}}
+        .const k {b with ty := h.type takes} body
       | none => i
     | _ => i
   let choices := (pairs.foldr (fun p acc => acc ++ acc.map (p :: ·)) [[]]).filter fun c =>
