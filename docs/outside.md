@@ -62,7 +62,7 @@ act  : Files → Request → Choice → Reply × Files  // 外の世界。Choice
 
 ## 不足と、言語への要望
 
-- **遅い。** 20,000バイトを写すのに1.6〜2.1秒かかる。1歩ごとに状態と応答を文字にし、核で検査し直し、1バイトを8個の `Bit` で持つためと見ているが、内訳は測っていない。機械の数とバイト列が要る。
+- **遅かった。** 20,000バイトを写すのに約2秒かかった。UK-H42 で、値のまま渡して 7 ms にした。1バイトを8個の `Bit` で持つことが原因という見立ては誤りだった([bytes.md](bytes.md))。
 - **状態を手で書く。** `Reading`、`Writing(b)` などは、普通の書き方の「次に何をするか」を手で型にしたもの。普通の順番の書き方から `ask` と `next` を作る変換があるとよい。
 - **`Prog = Ret(A) | Do(Request, Reply → Prog)` は書けない。** 関数の欄に自分自身を入れる制限による。この例では要らなかった。
 
@@ -70,6 +70,6 @@ act  : Files → Request → Choice → Reply × Files  // 外の世界。Choice
 
 ```sh
 lake build yuta copy-host
-yuta Examples/One/Copy/World.yuta Examples/One/Copy/Copy.yuta Examples/One/Copy/Safe.yuta
+yuta Examples/One/Copy/World.yuta Examples/One/Copy/Copy.yuta Examples/One/Copy/Safe.yuta Examples/One/Copy/Make.yuta
 python3 Tests/copy_host.py
 ```

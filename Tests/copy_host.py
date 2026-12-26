@@ -4,7 +4,7 @@ import itertools, os, pathlib, random, subprocess, sys, tempfile
 root = pathlib.Path(__file__).resolve().parent.parent
 bins = root / ".lake/build/bin"
 D = root / "Examples/One/Copy"
-files = [str(D / f) for f in ("World.yuta", "Copy.yuta", "Safe.yuta")]
+files = [str(D / f) for f in ("World.yuta", "Copy.yuta", "Safe.yuta", "Make.yuta")]
 
 def host(src, dst, chunk, *fault):
     p = subprocess.run([bins / "copy-host", *files, "--", src, dst, str(chunk), *map(str, fault)], capture_output=True, text=True)

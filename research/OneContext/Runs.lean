@@ -1700,6 +1700,14 @@ theorem Agree.entries {d : UK2.Env} (n m) : ∀ is r,
 theorem Agree.load {d : UK2.Env} (n m is t) : Agree (loadAt d n is t) (loadAt d m is t) :=
   (Agree.entries n m is _).bind fun g => Agree.evalIn n m is g t
 
+/-- An accepted term over a finished module loads, and what is loaded stands for it. -/
+theorem loadRuns (T : OneContext.Table D) {is : List Item} (h : OneContext.Built D is) (whole : OneContext.Whole is) {t a u}
+    (ok : OneContext.TermOK D (OneContext.scope is) t a u) :
+    Runs (fun n => loadAt (families D.sig) n is t) (Holds D true · ((OneContext.scope is).at_ t)) :=
+  (entriesRun T (free t) h whole).bind fun g l =>
+    evalInRuns T h whole l ok.typed ok.admit (fun _ m => m) fun i b e m =>
+      fitsLive (u := fun _ => u i) (ok.budget i ⟨b,.univ 0⟩ (by simp only [Scope.frame,namesOf,List.getElem?_map,e,Option.map_some])) m
+
 /-- Every term that the kernel accepts over a finished module runs over that
 module, and the machine shows what the kernel computes: `w` is the result with
 every body in its place, and what `answerAt` returns. Nothing is translated in
@@ -1709,10 +1717,7 @@ theorem runs (T : OneContext.Table D) {is : List Item} (h : OneContext.Built D i
     ∃ v w, (∃ n, ∀ m ≥ n, loadAt (families D.sig) m is t = .ok v) ∧ Star ((OneContext.scope is).at_ t) w ∧ Compute.settled w = true ∧
       (∀ n w', answerAt n is t = .ok w' → w' = w) ∧
       ∀ l b, viewAt (families D.sig) l v = .ok b ↔ payload (families D.sig) l w = .ok b := by
-  obtain ⟨v,hv,ev⟩ : Runs (fun n => loadAt (families D.sig) n is t) (Holds D true · ((OneContext.scope is).at_ t)) :=
-    (entriesRun T (free t) h whole).bind fun g l =>
-      evalInRuns T h whole l ok.typed ok.admit (fun _ m => m) fun i b e m =>
-        fitsLive (u := fun _ => u i) (ok.budget i ⟨b,.univ 0⟩ (by simp only [Scope.frame,namesOf,List.getElem?_map,e,Option.map_some])) m
+  obtain ⟨v,hv,ev⟩ := loadRuns T h whole ok
   obtain ⟨n,w,e⟩ := Compute.ends (Param.rawSN T.ready (h.stands T).formed ok.typed)
   obtain ⟨p,s⟩ := Compute.correct (e n (Nat.le_refl _))
   refine ⟨v,w,ev,p,s,fun n w' a => ?_,fun l b => shows l hv p s⟩
