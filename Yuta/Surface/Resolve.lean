@@ -248,6 +248,9 @@ def Item.resolve (i : Item) : Resolved :=
   let (i,r) := go.run {}
   ⟨i,r.shown⟩
 
+/-- A value written outside of all declarations. -/
+def Syn.resolve (e : Syn) : Syn Name := ((tree s false [] e).run {}).1
+
 /-! Writing. -/
 
 /-- The shortest name for a declaration here: with its module only where the

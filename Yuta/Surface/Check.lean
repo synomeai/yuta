@@ -1,5 +1,5 @@
 import Yuta.Surface.Terms
-import Yuta.Surface.Names
+import Yuta.Surface.Resolve
 
 /-! Which names each module sees, and checking the modules seen together. -/
 namespace Surface
@@ -8,16 +8,18 @@ open YutaUsage (Mode)
 
 /-- A name means what its own module declares, or else the only declaration in
 sight. How a module is reached makes no difference. -/
-def settled (all : List Module) (m : Module) (p : Pos) (who : String) (names : List String) : Err Unit := do
-  let sight := visible all m
+def settled (all : List Module) (m : Module) (p : Pos) (who : String) (names : List Name) : Err Unit := do
   for x in names.eraseDups do
-    if let [k,y] := x.splitOn "." then
-      let some n := all.find? (·.name == k) | fail p s!"{who} uses {x}, but there is no {k}"
-      unless sight.contains k do fail p s!"{who} uses {x}, but {m.name} does not use {k}"
-      unless n.items.any fun i => !(i matches .use ..) && (i.name == y || match i with | .data d => (d.ctors.getD []).any (·.name == y) | _ => false) do
-        fail p s!"{who} uses {x}, but {k} does not declare {y}"
-    if let ks@(_::_::_) := Names.front (nameScopes all m sight x) then
+    match x with
+    | .decl [] x | .ctor [] x =>
+      let [k,y] := x.splitOn "." | continue
+      unless all.any (·.name == k) do fail p s!"{who} uses {x}, but there is no {k}"
+      unless (visible all m).contains k do fail p s!"{who} uses {x}, but {m.name} does not use {k}"
+      fail p s!"{who} uses {x}, but {k} does not declare {y}"
+    | .decl ks@(_::_::_) x =>
+      let ks := ks.map fun k => (k.splitOn ".").headD ""
       fail p s!"{who} uses {x}, which is declared in {" and in ".intercalate ks}; write {" or ".intercalate (ks.map (· ++ "." ++ x))}"
+    | _ => pure ()
 
 def load (all : List Module) (fillers : List (String × String)) (assume : Bool) (diagnose := false) : Err World := do
   let mut w : World := {fillers, assume, recovery := if diagnose then .go else .stop}
@@ -29,7 +31,7 @@ def load (all : List Module) (fillers : List (String × String)) (assume : Bool)
     let names := m.items.filterMap fun | .use .. => none | i => some i.name
     for i in m.items do
       unless (names.filter (· == i.name)).length < 2 do fail i.pos s!"{i.name} is declared twice in {m.name}"
-      settled all m i.pos i.name i.refs
+      settled all m i.pos i.name (i.resolve (.at all m)).item.names
       let key := m.name ++ "." ++ i.name
       match i with
       | .use .. => pure ()

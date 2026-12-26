@@ -27,7 +27,7 @@ private def checkGraph (edges defs : Nat) : Bool := Id.run do
     for all in [ms,ms.reverse] do
       let sight := visible all m
       if !decide sight.Nodup || !(labels.zipIdx.all fun (x,j) => sight.contains x == seen j) then return false
-      if (settled all m {} "test" ["f"]).isOk != decide (winners.length ≤ 1) then return false
+      if (settled all m {} "test" ((Syn.name {} "f" []).resolve (.at all m)).names).isOk != decide (winners.length ≤ 1) then return false
       if declares all m "f" != want.map (· ++ ".f") then return false
       if (Meaning.body all m.name "f").map Prod.fst != want then return false
   return true

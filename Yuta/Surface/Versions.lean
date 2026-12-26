@@ -65,7 +65,7 @@ def sideBySide (old new : List Module) (holes : Bool) : Err Versions := do
   -- when deciding which parts may be shared or renamed.
   for all in [old,new] do
     for m in all do
-      for i in named m do settled all m i.pos i.name i.refs
+      for i in named m do settled all m i.pos i.name (i.resolve (.at all m)).item.names
   let v : Versions := ⟨old,[],common old new holes,meant old,[]⟩
   let taken := fun (xs : List String) (x : String) => do
     if xs.contains (prime x) then throw s!"{prime x} is already a name; two versions need it for the new {x}"

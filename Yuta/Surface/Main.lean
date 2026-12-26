@@ -31,7 +31,7 @@ private def runs {prepare : Builder} (all : List Module) (b : CheckedWorld prepa
       let text ← (← IO.getStdin).readToEnd
       calls := (text.splitOn "\n").filter (· != "") |>.map (·.splitOn "\t")
     for src in calls.flatten do
-      MonadExcept.ofExcept (settled all home {file := "input", line := 1, col := 1} "the input" ((← MonadExcept.ofExcept (parseTerm src)).refs []))
+      MonadExcept.ofExcept (settled all home {file := "input", line := 1, col := 1} "the input" ((← MonadExcept.ofExcept (parseTerm src)).resolve (.at all home)).names)
     for c in calls do IO.println (← MonadExcept.ofExcept (run b.world key c))
 
 /-- Where a refused equation is false: the law itself, or only what is left to prove. -/

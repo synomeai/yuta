@@ -741,6 +741,8 @@ ACCEPTED += [(name, TWO % program, run, says) for name, program, run, says in [
     ("a parameter with the name of its function", "fn f(f: N): N { match f { 0 => 5; S(k) => M.f(k); } }", ["f", "3"], "5"),
     ("the own name and another", "fn next(n: N): N { 7 } fn f(n: N): N { A.next(next(n)) }", ["f", "1"], "8"),
 ]]
+ACCEPTED += [("a constructor is not a type of the same name", "Library A { data End { X; } } Library B { data End { Y; } } "
+    "Library M { use A; use B; data T { End; More(T); } fn f(t: T): T { match t { End => More(End); More(x) => x; } } }", ["M.f", "End"], "More(End)")]
 # A variable gets another name only where the declaration beside it needs its own, and then one that nobody has.
 PRIMES = "Library A { data B { L; H; } fn x: B { L } fn x': B { H } %s }"
 ACCEPTED += [(name, PRIMES % program, run, says) for name, program, run, says in [
