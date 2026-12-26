@@ -125,7 +125,7 @@ private def bindIn (c t : Expr) : R Expr := do
 private def fillerOf (v : View) (m : String) (has : Module → Bool) : Option Module :=
   v.all.find? fun n => n.of == some m && v.w.fillers.contains (m,n.name) && has n
 
-private def itemOf (m : Module) (x : String) : Option Item := m.items.find? (·.name == x)
+private def itemOf (m : Module) (x : String) : Option Item := m.items.find? fun i => !(i matches .use ..) && i.name == x
 
 /-- The declaration that a type name means here, and the key it has after the
 holes are filled. -/
@@ -150,7 +150,7 @@ private partial def refIsInfo (p : Pos) : TRef → R Bool
     let i ← instNamed p t
     let v ← read
     -- A `type` hole hides that data fills it.
-    let hides := fun (m : Module) => match m.items.find? (·.name == short t.key) with
+    let hides := fun (m : Module) => match itemOf m (short t.key) with
       | some (.data d) => !d.info && d.ctors.isNone && v.w.fillers.contains (m.name,i.owner)
       | _ => false
     return i.info && (v.mods.contains i.owner || !v.all.any hides)
@@ -220,9 +220,22 @@ private def equalityAt (p : Pos) (a : Expr) : R (String × List Expr) := do
 private def within (vars : List (String × Expr × Expr)) (x : R α) : R α :=
   withReader (fun v => {v with vars := vars ++ v.vars}) x
 
+/-- Independent reading of abbreviated arguments, checked against the syntax rule. -/
 private def nameOf : Param → String
   | .mk _ _ "" (some (.name _ x [])) => x
   | a => a.name
+
+theorem nameOf_eq (a : Param) : nameOf a = a.asBinder.name := by
+  obtain ⟨p,u,n,t⟩ := a
+  by_cases h : n = ""
+  · subst n
+    cases t with
+    | none => rfl
+    | some t =>
+      cases t <;> try rfl
+      rename_i xs
+      cases xs <;> rfl
+  · simp [nameOf, Param.asBinder, h, Param.name]
 
 mutual
 private partial def type (e : Syn) : R Expr := do

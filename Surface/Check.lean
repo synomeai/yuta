@@ -1,42 +1,17 @@
 import Surface.Terms
+import Surface.Names
 
 /-! Which names each module sees, and checking the modules seen together. -/
 namespace Surface
 open UK2 UK2.Expr
 open YutaUsage (Mode)
 
-private def usesOf (m : Module) : List String := m.items.filterMap fun
-  | .use _ x => some x
-  | _ => none
-
-/-- The modules whose names a module may write, nearest first. -/
-def visible (all : List Module) (m : Module) : List String :=
-  -- Each module is opened once, so the names it adds bound the work.
-  go (all.foldl (fun n m => n + (usesOf m).length + 2) 1) [m.name] []
-where
-  go : Nat → List String → List String → List String
-    | 0,_,seen | _,[],seen => seen.reverse
-    | n+1,x::xs,seen =>
-      if seen.contains x then go n xs seen else
-      match all.find? (·.name == x) with
-      | none => go n xs (x::seen)
-      | some m => go n (xs ++ usesOf m ++ m.via.toList ++ m.of.toList) (x::seen)
-
-/-- The modules of `ms` that declare a name. A hole and what fills it are one. -/
-def declaring (all : List Module) (ms : List String) (x : String) : List String :=
-  let found := all.filterMap fun m => do
-    guard (ms.contains m.name)
-    return (m,← m.items.find? fun i => !(i matches .use ..) && i.name == x)
-  let isHole := fun | Item.data d => d.ctors.isNone | .fn d => d.body.isNone | .use .. => false
-  (found.filter fun (m,i) => !(isHole i && found.any fun (n,_) => n.of == some m.name)).map (·.1.name)
-
 /-- A name means what its own module declares, or else the only declaration in
 sight. How a module is reached makes no difference. -/
 def settled (all : List Module) (m : Module) (p : Pos) (who : String) (names : List String) : Err Unit := do
   let sight := visible all m
   for x in names.eraseDups do
-    if m.items.any fun i => !(i matches .use ..) && i.name == x then continue
-    if let ks@(_::_::_) := declaring all sight x then
+    if let ks@(_::_::_) := Names.front (nameScopes all m sight x) then
       fail p s!"{who} uses {x}, which is declared in {" and in ".intercalate ks}; rename one, or declare {x} in {m.name}"
 
 def load (all : List Module) (fillers : List (String × String)) (assume : Bool) : Err World := do

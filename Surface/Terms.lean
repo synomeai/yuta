@@ -1,4 +1,5 @@
 import Surface.Types
+import Surface.Names
 
 /-! Terms, proofs and case analysis. Laws are functions whose result is a
 proposition, so `match` is also case analysis and a self call is also an
@@ -519,12 +520,13 @@ def Task.changing (t : Task) (s : Scope) : List (String × Expr) :=
 
 /-- Whether some call is not on a part right under the first match. The calls
 of a recursion with only the direct results have to be. -/
-def deepCalls (tasks : List Task) (calls : String → Syn → List (List Syn × List String)) : Bool :=
+def deepCalls (tasks : List Task) : Bool :=
   tasks.any fun t => t.arms.any fun r =>
     let direct := match r.pats with
       | [.ctor _ _ args] => args.filterMap fun (p : Pat) => match p with | .var _ x => some x | _ => none
       | _ => []
-    tasks.any fun u => (calls u.name r.body).any fun (xs,bound) => match (xs[u.at_]? : Option Syn) with
+    let bound := t.names ++ r.pats.flatMap Pat.binds
+    tasks.any fun u => (r.body.callsOf u.name bound).any fun (xs,bound) => match (xs[u.at_]? : Option Syn) with
       | some (.name _ x []) => !direct.contains x || bound.contains x
       | some x => !x.open_
       | none => false
@@ -849,8 +851,7 @@ partial def lambda (s : Scope) (p : Pos) (ps : List Param) (body : Syn) (goal : 
   | [] => check s body goal
   | a::ps =>
     let .pi k m x t ← normal goal | failAt p s!"a function cannot have type {← pretty s goal}"
-    let name ← match a with
-      | .mk _ _ "" (some (.name _ n [])) => pure n
+    let name ← match a.asBinder with
       | .mk q u n (some ty) => do
         let y ← elabType check synth s ty
         unless (← normal y) == (← normal x) do
@@ -1192,8 +1193,7 @@ partial def signature (key base : String) (entry : FnEntry) : M (List String × 
   let hole := w.fillers.findSome? fun (h,by_) =>
     if by_ == owner then (w.fns.lookup (h ++ "." ++ d.name)).filter (·.decl.body.isNone) |>.map
       ((h ++ "." ++ d.name),·) else none
-  let names := d.params.map fun a =>
-    match a with | .mk _ _ "" (some (.name _ x [])) => x | a => a.name
+  let names := d.params.map (·.asBinder.name)
   match hole with
   | none =>
     let s : Scope := {mods := entry.scope, tps := entry.tps, law := d.law, live := false}
@@ -1219,7 +1219,7 @@ partial def signature (key base : String) (entry : FnEntry) : M (List String × 
           let x ← normal (← elabType check synth s t)
           unless x == (← normal b.ty) do
             failAt q s!"{n} has type {← pretty s x}, but the Spec says {← pretty s b.ty}"
-      s := s.push b (match a with | .mk _ _ "" (some (.name _ x [])) => x | a => a.name)
+      s := s.push b a.asBinder.name
     if let some t := d.out then
       let x ← normal (← elabType check synth s t)
       unless x == out do
@@ -1261,12 +1261,8 @@ partial def define (key base : String) (entry : FnEntry) : M FnInfo := do
       let k := owner ++ "." ++ x
       if w.fns.any (·.1 == k) then some k else none
     | none => []
-  let rec reach (todo seen : List String) : Nat → List String
-    | 0 => seen
-    | n+1 => match todo with
-      | [] => seen
-      | k::ks => if seen.contains k then reach ks seen n else reach (refsOf k ++ ks) (k::seen) n
-  let near := fun k => reach (refsOf k) [] 4096
+  let domain := w.fns.map Prod.fst
+  let near := fun k => Names.walk refsOf (refsOf k) domain
   let mates := (near base).filter fun k => k != base && (near k).contains base
   if mates.isEmpty then
     setState key .busy
@@ -1359,7 +1355,7 @@ partial def single (key : String) (entry : FnEntry) (names : List String) (bs : 
   let d := entry.decl
   let s := (names.zip bs).foldl (fun s (x,b) => s.push b x)
     ({mods := entry.scope, tps := entry.tps, law := d.law, inside := key} : Scope)
-  let calls := selfCalls d.name names body
+  let calls := body.callsOf d.name names
   -- A hole may still want to call the function on a smaller part.
   let mut early := false
   if calls.isEmpty then
@@ -1412,7 +1408,7 @@ partial def recurse (t : Task) : M Expr := do
     | .stored _ => none)
   let motive ← motiveOf k shapes (← typeOf s goal) t.subject goal
   let routes ← routesTo f shapes own
-  let deep := reusableParts f routes && deepCalls [t] fun x e => selfCalls x [] e
+  let deep := reusableParts f routes && deepCalls [t]
   let all ← if deep then courseMotive k f routes motive else pure motive
   let arms ← (f.rows.zipIdx.zip routes).mapM fun ((row,j),bits) => do
     let b ← branchScope k row bits all
@@ -1466,26 +1462,6 @@ partial def openParams (s : Scope) (ps : List (String × Expr)) (goal : Expr) (k
     let s' := (s.push ⟨m,a⟩ x).mapTerms (replace (lift 1 old) (.var 0) 0)
     return .lam c m a (← openParams s' (ps.map fun (x,t) => (x,lift 1 t)) t (keep.map (lift 1)) k)
 
-partial def selfCalls (f : String) (_names : List String) (e : Syn) : List (List Syn × List String) :=
-  go [] e
-where
-  go (bound : List String) : Syn → List (List Syn × List String)
-    | .known _ => []
-    | .name _ x _ => if x == f && !bound.contains f then [([],bound)] else []
-    | .call _ (.name p x ts) xs =>
-      (if x == f && !bound.contains f then [(xs,bound)] else go bound (.name p x ts)) ++ xs.flatMap (go bound)
-    | .call _ g xs => go bound g ++ xs.flatMap (go bound)
-    | .same _ a b => go bound a ++ go bound b
-    | .arrow _ _ ps t => tel bound ps t
-    | .lam _ ps t => tel bound (asNames ps) t
-    | .tuple _ a t => (a.ty.map (go bound)).getD [] ++ go (a.name::bound) t
-    | .cases _ x e arms => go bound x ++ arms.flatMap fun (q,b) => go (e :: q.binds ++ bound) b
-    | .bind _ _ q t x b => (t.map (go bound)).getD [] ++ go bound x ++ go (q.binds ++ bound) b
-    | .rewrite _ _ e b => go bound e ++ go bound b
-    | .hole .. => []
-  tel (bound : List String) (ps : List Param) (t : Syn) : List (List Syn × List String) :=
-    ps.flatMap (fun a => (a.ty.map (go bound)).getD []) ++ go (ps.map Param.name ++ bound) t
-
 /-- Functions or laws that call each other. The recursion returns all of
 their results at once; a function reads its own. Each has its name
 at the types it is made for, and its name in the source. -/
@@ -1533,7 +1509,7 @@ partial def groupBodies (tasks : List Task) : M (List Expr) := do
   let routes := f.rows.map fun row => row.fields.map fun
     | .child _ ix => sorts.contains row.result && sorts.contains ix
     | .stored _ => false
-  let deep := reusableParts f routes && deepCalls tasks fun x e => selfCalls x [] e
+  let deep := reusableParts f routes && deepCalls tasks
   let all ← if deep then courseMotive k f routes motive else pure motive
   let arms ← (f.rows.zipIdx.zip routes).mapM fun ((row,j),bits) => do
     let b ← branchScope k row bits all

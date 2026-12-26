@@ -65,9 +65,11 @@ def Param.name : Param → String | .mk _ _ x _ => x
 def Param.ty : Param → Option Syn | .mk _ _ _ t => t
 
 /-- The parameters of `fn(x) { ... }`, where a lone name is the parameter and not its type. -/
-def asNames (ps : List Param) : List Param := ps.map fun
+def Param.asBinder : Param → Param
   | .mk p u "" (some (.name _ x [])) => .mk p u x none
   | a => a
+
+def asNames (ps : List Param) : List Param := ps.map Param.asBinder
 
 def Syn.pos : Syn → Pos
   | .known _ => {}
@@ -140,34 +142,79 @@ structure Module where
 
 def isUpper (x : String) : Bool := x.front.isUpper
 
-def Pat.binds : Pat → List String
+def Pat.bindingSites : Pat → List (Pos × String)
   | .wild _ => []
-  | .var _ x => [x]
-  | .ctor _ _ args => (args.attach.map fun ⟨a,_⟩ => a.binds).flatten
-  | .tuple _ a b => a.binds ++ b.binds
+  | .var p x => [(p,x)]
+  | .ctor _ _ args => (args.attach.map fun ⟨a,_⟩ => a.bindingSites).flatten
+  | .tuple _ a b => a.bindingSites ++ b.bindingSites
 
-/-- Free names, with local binders removed. Used to order declarations and to
-find recursion. -/
-partial def Syn.refs (bound : List String) : Syn → List String
-  | .known _ => []
-  | .name _ x ts => (if bound.contains x then [] else [x]) ++ ts.flatMap (refs bound)
-  | .call _ f xs => f.refs bound ++ xs.flatMap (refs bound)
-  | .same _ a b => a.refs bound ++ b.refs bound
+def Pat.binds (q : Pat) : List String := q.bindingSites.map Prod.snd
+
+/-- One lexical walk. Record the binders introduced inside the expression,
+not the surrounding parameters: recursion must tell them apart. A constructor
+in a pattern is a reference, but cannot be a recursive call. -/
+structure Occurrence where
+  name : String
+  bound : List String
+  args : Option (List Syn)
+
+partial def Syn.free (bound : List String) : Syn → List Occurrence
+  | .known _ | .hole .. => []
+  | .name _ x ts => headRef bound x ts []
+  | .call _ (.name _ x ts) xs => headRef bound x ts xs ++ xs.flatMap (free bound)
+  | .call _ f xs => f.free bound ++ xs.flatMap (free bound)
+  | .same _ a b | .rewrite _ _ a b => a.free bound ++ b.free bound
   | .arrow _ _ ps t => tel bound ps t
   | .lam _ ps t => tel bound (asNames ps) t
   | .tuple _ a b => tel bound [a] b
-  | .cases _ x e arms => x.refs bound ++ arms.flatMap fun (p,b) => pat p ++ b.refs (e :: p.binds ++ bound)
-  | .bind _ _ p t x b => (t.map (refs bound)).getD [] ++ x.refs bound ++ pat p ++ b.refs (p.binds ++ bound)
-  | .rewrite _ _ e b => e.refs bound ++ b.refs bound
-  | .hole .. => []
+  | .cases _ x e arms => x.free bound ++ arms.flatMap fun (p,b) =>
+      pat bound p ++ b.free (e :: p.binds ++ bound)
+  | .bind _ _ p t x b => (t.map (free bound)).getD [] ++ x.free bound ++
+      pat bound p ++ b.free (p.binds ++ bound)
 where
-  tel (bound : List String) : List Param → Syn → List String
-    | [],t => t.refs bound
-    | p::ps,t => (p.ty.map (refs bound)).getD [] ++ tel (p.name::bound) ps t
-  pat : Pat → List String
-    | .ctor _ c xs => c :: xs.flatMap pat
-    | .tuple _ a b => pat a ++ pat b
+  headRef (bound : List String) (x : String) (ts xs : List Syn) : List Occurrence :=
+    (if bound.contains x then [] else [⟨x,bound,some xs⟩]) ++ ts.flatMap (free bound)
+  tel (bound : List String) : List Param → Syn → List Occurrence
+    | [],t => t.free bound
+    | p::ps,t => (p.ty.map (free bound)).getD [] ++ tel (p.name::bound) ps t
+  pat (bound : List String) : Pat → List Occurrence
+    | .ctor _ c xs => ⟨c,bound,none⟩ :: xs.flatMap (pat bound)
+    | .tuple _ a b => pat bound a ++ pat bound b
     | _ => []
+
+/-- Parameters of the surrounding function mask free uses without becoming
+inner binders themselves. Constructor patterns do not look up variables. -/
+def Syn.external (bound : List String) (t : Syn) : List Occurrence :=
+  (t.free []).filter fun o => o.args.isNone || !bound.contains o.name
+
+def Syn.refs (bound : List String) (t : Syn) : List String :=
+  (t.external bound).map Occurrence.name
+
+def Syn.callsOf (f : String) (params : List String) (t : Syn) : List (List Syn × List String) :=
+  (t.external params).filterMap fun o => if o.name == f then o.args.map (·,o.bound) else none
+
+theorem Syn.call_iff {f : String} {params : List String} {t : Syn} {xs bs} :
+    (xs,bs) ∈ t.callsOf f params ↔ f ∉ params ∧ ⟨f,bs,some xs⟩ ∈ t.free [] := by
+  constructor
+  · intro h
+    obtain ⟨⟨x,b,a⟩,mem,e⟩ := List.mem_filterMap.mp h
+    obtain ⟨mem,k⟩ := List.mem_filter.mp mem
+    cases a <;> simp at e
+    obtain ⟨rfl,rfl,rfl⟩ := e
+    exact ⟨by simpa using k,mem⟩
+  · rintro ⟨h,mem⟩
+    exact List.mem_filterMap.mpr ⟨⟨f,bs,some xs⟩,List.mem_filter.mpr ⟨mem,by simp [h]⟩,by simp⟩
+
+theorem Syn.shadowed {f : String} {params : List String} (h : f ∈ params) (t : Syn) :
+    t.callsOf f params = [] := by
+  apply List.eq_nil_iff_forall_not_mem.mpr
+  rintro ⟨xs,bs⟩ hz
+  exact (call_iff.mp hz).1 h
+
+theorem Syn.call_is_free {f : String} {params : List String} {t : Syn} {xs bs}
+    (h : (xs,bs) ∈ t.callsOf f params) : f ∈ t.refs params := by
+  obtain ⟨notBound,mem⟩ := call_iff.mp h
+  exact List.mem_map.mpr ⟨⟨f,bs,some xs⟩,List.mem_filter.mpr ⟨mem,by simp [notBound]⟩,rfl⟩
 
 /-- Whether a part of the body is still to be written. -/
 partial def Syn.open_ : Syn → Bool
@@ -180,7 +227,7 @@ partial def Syn.open_ : Syn → Bool
   | _ => false
 
 def telescopeRefs (bound : List String) (ps : List Param) (t : Syn) : List String :=
-  Syn.refs.tel bound ps t
+  (Syn.free.tel bound ps t).map Occurrence.name
 
 private def unit : Syn := .name {} "" []
 

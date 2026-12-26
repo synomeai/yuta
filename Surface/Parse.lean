@@ -83,6 +83,19 @@ private partial def sepBy (close : String) (item : P α) : P (List α) := do
   want ","
   return x :: (← sepBy close item)
 
+/-- Only names introduced together compete. Outer scopes and other arms
+are independent. Anonymous types have no name. -/
+private def distinctBinders (sites : List (Pos × String)) : P Unit := do
+  let mut seen : List (String × Pos) := []
+  for (p,x) in sites do
+    if x.isEmpty then continue
+    if let some first := seen.lookup x then
+      fail p s!"duplicate binder {x}, first bound at {first.show}"
+    seen := (x,p) :: seen
+
+private def checkParams (ps : List Param) : P Unit :=
+  distinctBinders (ps.map fun a => (a.pos,a.name))
+
 private partial def pattern : P Pat := do
   if ← is "(" then
     let p := (← next).pos
@@ -120,14 +133,15 @@ partial def sum : P Syn := do
   | "match" =>
     discard next
     let x ← sum
-    let e ← if ← eat "as" then Prod.snd <$> ident else pure ""
+    let eq ← if ← eat "as" then some <$> ident else pure none
     want "{"
-    return .cases t.pos x e (← arms)
+    return .cases t.pos x (eq.map Prod.snd |>.getD "") (← arms eq)
   | "{" => block
   | "fn" =>
     discard next
     want "("
     let ps ← sepBy ")" param
+    checkParams (asNames ps)
     return .lam t.pos ps (← block)
   | "(" => parens
   | "?" =>
@@ -152,6 +166,7 @@ partial def parens : P Syn := do
   let t ← peek
   if t.text == "->" || t.text == "-o" then
     discard next
+    checkParams ps
     return .arrow p (t.text == "-o") ps (← expr)
   match ps with
   | [.mk _ none "" (some a)] => return a
@@ -164,21 +179,22 @@ where
     | [] => fail p "empty parentheses"
 
 partial def param : P Param := do
-  let p := (← peek).pos
   let u ← usage
+  let p := (← peek).pos
   if (← peek).word && (← peekAt 1).text == ":" then
     let (_,x) ← ident
     want ":"
     return .mk p u x (some (← expr))
   return .mk p u "" (some (← expr))
 
-partial def arms : P (List (Pat × Syn)) := do
+partial def arms (eq : Option (Pos × String)) : P (List (Pat × Syn)) := do
   if ← eat "}" then return []
   let q ← pattern
+  distinctBinders (eq.toList ++ q.bindingSites)
   want "=>"
   let b ← body
   unless ← is "}" do want ";"
-  return (q,b) :: (← arms)
+  return (q,b) :: (← arms eq)
 
 partial def block : P Syn := do
   want "{"
@@ -193,6 +209,7 @@ partial def body : P Syn := do
     discard next
     let u ← usage
     let q ← pattern
+    distinctBinders q.bindingSites
     let ty ← if ← eat ":" then some <$> expr else pure none
     want "="
     let x ← expr
@@ -215,13 +232,17 @@ private def declared : P Param := do
   | _,_ => return .mk p u x t
 
 private def tparams : P (List String) := do
-  if ← eat "[" then sepBy "]" (Prod.snd <$> ident) else return []
+  unless ← eat "[" do return []
+  let sites ← sepBy "]" ident
+  distinctBinders sites
+  return sites.map Prod.snd
 
 private partial def ctors : P (List Ctor) := do
   if ← eat "}" then return []
   let (p,x) ← ident
   unless isUpper x do fail p s!"constructor {x} must start with a capital letter"
   let fields ← if ← eat "(" then sepBy ")" param else pure []
+  checkParams fields
   let result ← if ← eat ":" then some <$> expr else pure none
   want ";"
   return ⟨p,x,fields,result⟩ :: (← ctors)
@@ -235,6 +256,7 @@ private def item : P Item := do
     unless isUpper x do fail p s!"type {x} must start with a capital letter"
     let ts ← tparams
     let ix ← if ← eat "(" then sepBy ")" declared else pure []
+    checkParams ix
     let cs ← if ← eat ";" then pure none else want "{"; some <$> ctors
     return .data ⟨p,x,t.text == "data",ts,ix,cs⟩
   | "fn" | "law" =>
@@ -242,6 +264,7 @@ private def item : P Item := do
     if isUpper x then fail p s!"function {x} must start with a small letter"
     let ts ← tparams
     let ps ← if ← eat "(" then sepBy ")" declared else pure []
+    checkParams ps
     let out ← if ← eat ":" then some <$> expr else pure none
     let b ← if ← eat ";" then pure none else some <$> block
     return .fn ⟨p,x,t.text == "law",ts,ps,out,b⟩

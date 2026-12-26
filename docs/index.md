@@ -16,6 +16,8 @@ git show archive/old-docs:docs/b32h.md
 
 ## 処理系と書き方
 
+- [名前が何を指すか](surface-names.md)　局所束縛、モジュールの可視性、自由参照と再帰の関係。S1。
+
 - [穴を埋める、比べる、交換する](one-search.md)　仕様からの生成、候補の探索、仕様の比較、状態の交換を1つの操作にした。UK-H22。
 - [以前の例の行き先](one-examples.md)、[一つの言葉にする設計](one-language.md)
 - [不要だった制限](one-limits.md)　外した制限、残した制限と理由。UK-H19。

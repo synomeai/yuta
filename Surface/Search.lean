@@ -257,10 +257,6 @@ private partial def isPattern : Syn → Option Pat
   | .tuple p (.mk _ _ "" (some a)) b => do return .tuple p (← isPattern a) (← isPattern b)
   | _ => none
 
-private def nameOf (a : Param) : String := match a.name,a.ty with
-  | "",some (.name _ x []) => x
-  | x,_ => x
-
 /-- Laws of the form `f(patterns) == result` are the definition of `f`. This
 is the reading of a function in `Reread`, the other way around. -/
 private def fromLaws (spec : Module) (d : FnDecl) (rest : Syn) : Option Syn := do
@@ -285,7 +281,7 @@ private def fromLaws (spec : Module) (d : FnDecl) (rest : Syn) : Option Syn := d
   if d.params.isEmpty then return (← rows.head?).2.2
   -- A column that every law leaves open under the parameter's own name needs no match.
   let kept := (List.range d.params.length).filter fun c => rows.any fun (_,ps,_) => match (ps[c]? : Option Pat) with
-    | some (.var _ y) => some y != (d.params[c]?).map nameOf
+    | some (.var _ y) => some y != (d.params[c]?).map (·.asBinder.name)
     | _ => true
   let pack : List Pat → Option Pat := fun ps => match ps.reverse with
     | [] => none
@@ -295,7 +291,7 @@ private def fromLaws (spec : Module) (d : FnDecl) (rest : Syn) : Option Syn := d
     | p::qs => some (qs.foldl (fun acc q => .tuple {} (.mk {} none "" (some q)) acc) p)
   if kept.isEmpty then return (← rows.head?).2.2
   let arms ← rows.mapM fun (_,ps,b) => do return (← pack (← kept.mapM (ps[·]?)),b)
-  let subject ← packed (← kept.mapM fun c => (d.params[c]?).map fun a => name (nameOf a))
+  let subject ← packed (← kept.mapM fun c => (d.params[c]?).map fun a => name a.asBinder.name)
   return .cases {} subject "" (arms ++ [(.wild {},rest)])
 
 private structure Maker where
