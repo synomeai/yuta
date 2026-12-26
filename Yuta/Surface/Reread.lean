@@ -458,7 +458,7 @@ def shapes (v a : Expr) : R (List (R Unit)) := do
   | _ => throw (.wrong "match on another type")
 
 /-- The functions that waited where a value was asked for, known before it is opened. -/
-def keep (ws : List Waiting) (c : Case) : Case :=
+def Case.keep (ws : List Waiting) (c : Case) : Case :=
   let new := ws.take (ws.length - c.waiting.length)
   {c with waiting := ws, env := {c.env with globals := new.map (fun f => ⟨f.name,⟨reuse,f.type⟩,.external⟩) ++ c.env.globals}}
 
@@ -473,7 +473,7 @@ def everywhere (n : Nat) (x : R Unit) : R Unit := fun v start => do
     match n with
     | 0 => throw (.wrong "too many nested cases to compare")
     | m+1 =>
-      let start' := keep ws start
+      let start' := start.keep ws
       let (cases,_) ← shapes t a v start'
       cases.forM fun shape => match shape v start' with
         | .error .impossible => return
