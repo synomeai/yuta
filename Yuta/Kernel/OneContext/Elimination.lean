@@ -6,7 +6,7 @@ and a branch start with binders for the parameters that nobody uses, so what
 is known here is known of the part below them. -/
 namespace OneContext.Many
 open UK2 UK3 Expr
-open Param (Table Decl Meet self)
+open Param (Decl Meet self)
 
 /-! ### Closed terms -/
 
@@ -67,7 +67,7 @@ theorem Under.run {n t b} (w : Under n t b) (s : Sub) : Under n (UK3.run s t) (U
 theorem Meets.length [Inhabited ι] {xs ys : List (Tup ι)} (h : Meets xs ys) : xs.length = ys.length := h.size
 
 section
-variable [Inhabited ι] {T : Table} {G H : Reading ι} (good : Given H)
+variable [Inhabited ι] {T : Param.Table} {G H : Reading ι} (good : Given H)
 include good
 
 theorem Args.apply {k} {s : Env ι} {bs xs} (h : Args (Means T G H) s bs xs) (a : Expr) {g : Tup ι} {P}
@@ -97,7 +97,7 @@ theorem applied_same {m : Tup ι} {ix iy : List (Tup ι)} {x y : Tup ι} (h : Me
   exact Conv.apps (Conv.refl _) ((h i).append (.cons (p i) .nil))
 
 section
-variable [Inhabited ι] {T : Table} {G H I : Reading ι} (good : Given H) (low : ∀ A P, G A P → H A P) {key : String} {f : Decl} {ps qs : List (Tup ι)}
+variable [Inhabited ι] {T : Param.Table} {G H I : Reading ι} (good : Given H) (low : ∀ A P, G A P → H A P) {key : String} {f : Decl} {ps qs : List (Tup ι)}
   (found : T.find key = some f) (ne : key ≠ self) (tame : Tame I) (sub : ∀ A P, I A P → Means T G H A P)
   (F : Frame f.params I key f.shape ps) (near : Meets ps qs)
 include good low found ne tame sub F near
@@ -156,7 +156,7 @@ theorem rowFeed {p m} {bs : List (Tup ι)} {xs bits} (i : ι) :
 
 /-- The arguments `actual` of a branch agree with the fields `past`. The branch
 stands in a context that `s` gives values to. -/
-structure Reached (T : Table) (G H : Reading ι) (s : Env ι) (b : Branch) (past actual : List (Tup ι)) : Prop where
+structure Reached (T : Param.Table) (G H : Reading ι) (s : Env ι) (b : Branch) (past actual : List (Tup ι)) : Prop where
   width : actual.length = b.ctx.length
   recover : b.originals.map (image (after s actual)) = past
   typed : Args (Means T G H) s b.ctx.reverse actual.reverse
@@ -206,7 +206,7 @@ theorem Reached.ihType (p : Reached T G H s b past actual) (r : Env ι) (m : Exp
 end
 
 /-- What is known of a child while its parent is eliminated. -/
-def Folded (T : Table) (G H : Reading ι) (n : Nat) (I : Reading ι) (key : String) (f : Family) (ps : List (Tup ι)) (p : Routes)
+def Folded (T : Param.Table) (G H : Reading ι) (n : Nat) (I : Reading ι) (key : String) (f : Family) (ps : List (Tup ι)) (p : Routes)
     (m : Tup ι) (bs : List (Tup ι)) (ix : List (Tup ι)) : Rel ι := fun x => Data n I key f ix x ∧
   (Meets (ix.take n) ps → ∀ Q, Means T G H (applied m ix x) Q → Q (fold key p m bs x))
 

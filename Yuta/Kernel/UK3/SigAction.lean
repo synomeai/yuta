@@ -249,14 +249,6 @@ abbrev Delta.Table := List (String × Expr)
 /-- The table of definitions as an action. -/
 def SigMap.table (ds : Delta.Table) : SigMap := ⟨id,fun k => (ds.lookup k).getD (.global k)⟩
 
-theorem SigMap.actTable (ds : Delta.Table) (t : Expr) : (SigMap.table ds).act t = expand ds t := by
-  induction t using Expr.rec
-    (motive_2 := fun xs => xs.map (SigMap.table ds).act = xs.map (expand ds)) <;>
-    simp_all [SigMap.act,expand,SigMap.table]
-
-theorem SigMap.table_eq (ds : Delta.Table) : (SigMap.table ds).act = expand ds :=
-  funext (SigMap.actTable ds)
-
 theorem SigMap.tableCons (ds : Delta.Table) (key : String) (x : Expr) :
     SigMap.table ((key,x)::ds) = ⟨(SigMap.table ds).fam,fun k => if k = key then x else (SigMap.table ds).glob k⟩ := by
   unfold SigMap.table

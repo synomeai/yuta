@@ -1,5 +1,6 @@
+import Yuta.Surface.Conflict
 import Yuta.Surface.Compare
-open Surface
+open Surface UK2 UK2.Expr
 
 private def usage := "usage: yuta FILE.yuta ... [--run FUNCTION (INPUT ... | -)]
        yuta FILE.yuta ... --fill [N]
@@ -33,18 +34,65 @@ private def runs {prepare : Builder} (all : List Module) (b : CheckedWorld prepa
       MonadExcept.ofExcept (settled all home {file := "input", line := 1, col := 1} "the input" ((← MonadExcept.ofExcept (parseTerm src)).refs []))
     for c in calls do IO.println (← MonadExcept.ofExcept (run b.world key c))
 
+/-- Where a refused equation is false: the law itself, or only what is left to prove. -/
+private def witness (tries : Nat) (w : World) (h : Hole) : String :=
+  let isEquation := match h.goal with | .fam k _ => isEq k | _ => false
+  if !isEquation then "" else
+  let show_ := fun (names : List String) (xs : List Expr) =>
+    ", ".intercalate ((names.zip xs).filterMap fun (n,x) => if h.mine.contains n || names.length < h.names.length then some s!"{n} = {w.print [] x}" else none)
+  let laws := refuted w (h.law == ·) tries
+  match laws with
+  | (k,x)::_ => s!"\n  the law {short k} is false{if x == "" then "" else " at " ++ x}"
+  | [] => match refute w ⟨h.key,h.names.reverse,true,h.type []⟩ (tries := tries) with
+    | some xs => s!"\n  this goal is false at {show_ h.names.reverse xs}, though no input was found where the law is false"
+    | none => "\n  no counterexample among small inputs; this does not show that it holds"
+
+/-- The faults told so far, each with its place if it has one, and the steps
+left to search for counterexamples. All the searches together take a small part
+of a second. -/
+private structure Told where
+  faults : List (Option Pos × String) := []
+  tries : Nat := 6000
+
+/-- Tell each fault of `w` that was not told before. The same fault at the same
+place, in two uses of a declaration with type parameters, is one. -/
+private def tell (told : IO.Ref Told) (w : World) : IO Unit := do
+  for m in w.failed do
+    unless (← told.get).faults.any (·.2 == m) do
+      told.modify fun t => {t with faults := (none,m)::t.faults}
+      IO.eprintln m
+  for h in w.holes do
+    let .wrong m := h.kind | continue
+    let now ← told.get
+    -- What is only said of a whole declaration is said once.
+    if now.faults.any fun (p,n) => n == m && (p.isNone || p == some h.pos) then continue
+    let tries := now.tries / 2
+    told.set {faults := (some h.pos,m)::now.faults, tries := now.tries - tries}
+    IO.eprintln (h.show ++ witness tries w h)
+  (← IO.getStderr).flush
+
 private def check (files rest : List String) : Run UInt32 := do
   let all ← readAll files
-  match made : build all with
+  -- A fault is told as soon as its declaration was read, and the rest is read on.
+  let told ← IO.mkRef {}
+  let ⟨r,same⟩ ← (assessing all true).follow (tell told)
+  match made : r with
   | .error e => throw e
-  | .ok raw =>
+  | .ok (.error r) =>
+    let waiting := (r.faults.filterMap fun (_,h) => if h.kind matches .waiting _ then some h.pos else none).eraseDups
+    throw s!"{(← told.get).faults.length} wrong, {waiting.length} waiting for them"
+  | .ok (.ok raw) =>
     unless raw.owed.isEmpty do
       IO.println (unfinished raw.owed)
       return 1
-    let b := release (← MonadExcept.ofExcept (finishBuild build all raw made))
+    let b := release (← MonadExcept.ofExcept (finishBuild (built true) all raw (by simp only [built,assess,same,made]; rfl)))
     if rest.isEmpty then
       let missing := openHoles all
       IO.println (if missing.isEmpty then "checked" else s!"checked, open: {", ".intercalate (missing.map Prod.snd)}")
+      -- What is still open may ask for the impossible. This only warns: what a
+      -- short look finds must not decide what is accepted.
+      if let .ok (some c) := contradiction all 1 2 300 then
+        IO.println s!"warning: {c.show}"
     runs all b rest
     return 0
 
@@ -53,10 +101,21 @@ or changed; nothing is written to a file. -/
 private def fill (files : List String) (most : Nat) : Run UInt32 := do
   let all ← readAll files
   discard <| MonadExcept.ofExcept (build all)
-  let more ← MonadExcept.ofExcept (outline all)
+  if let some c ← MonadExcept.ofExcept (contradiction all) then
+    IO.println (c.show ++ "\n\n" ++ printed (c.program.drop all.length))
+    return 1
+  -- As comments, so that all of the output can be read as a file.
+  let laws := overlap all
+  for (l,from_,proof) in laws.extra do
+    IO.println s!"// redundant: {l} follows from {if from_.isEmpty then "no other law" else ", ".intercalate from_}: {" ".intercalate ((proof.split Char.isWhitespace).toList.map (·.toString) |>.filter (· != ""))}"
+  for (what,ls) in [("needed, some Impl of the others breaks it",laws.needed),("not known whether the others give it",laws.open_)] do
+    unless ls.isEmpty do IO.println s!"// {what}: {", ".intercalate ls}"
+  let more ← match outline all with
+    | .ok more => pure more
+    | .error e => throw s!"no contradiction found\n{e}"
   let (found,out) ← MonadExcept.ofExcept (fillHoles (all ++ more) most)
   if found.isEmpty then
-    IO.println (if out then "nothing found within the budget" else "nothing found")
+    IO.println ((if out then "nothing found within the budget" else "nothing found") ++ ": neither a way to fill it nor a contradiction")
     return 1
   let old := all.map Module.text
   IO.println ("\n---\n\n".intercalate (found.map fun f => printed (f.program.filter fun m => !old.contains m.text)))
@@ -80,6 +139,10 @@ private def compare (a b proofs : List String) : Run UInt32 := do
     | .follows p => IO.println s!"{title}: proved\n{printed p}"
     | .fails l x m => IO.println s!"{title}: {l} is false at {x} for\n{printed m}"
     | .unsettled ms => IO.println s!"{title}: still to be proved\n{printed ms}"
+  -- Everything follows from laws that contradict each other.
+  for (title,s) in [("first",a),("second",b)] do
+    if let .ok (some c) := contradiction (interface s) then
+      IO.println s!"the {title} Spec contradicts itself: {", ".intercalate c.laws}"
   return match there,back with
     | .unsettled _,_ | _,.unsettled _ => 1
     | _,_ => 0

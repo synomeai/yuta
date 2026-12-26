@@ -4,6 +4,8 @@ import Yuta.Surface.AfterNames
 import Yuta.Surface.Branches
 import Yuta.Surface.Witness
 import Yuta.Surface.Search
+import research.kernel.Parameters.Canonical
+import research.kernel.Parameters.Renaming
 
 namespace Surface.Results
 open UK2 UK3 M1.Requirements Yuta.Information
@@ -77,8 +79,8 @@ theorem supported {w k} (h : Holds w k) : Supported [home] [home] 2 w home f [] 
   refine ⟨.con "Z" [],⟨2,?_⟩,?_⟩
   · simp only [evalAt]
     rfl
-  · have e : stated [home] 2 home f [] = .data "A" "N" [] [] := by
-      simp only [stated,typeAt,home,f,Option.bind,Option.getD]
+  · have e : Meaning.stated [home] 2 home f [] = .data "A" "N" [] [] := by
+      simp only [Meaning.stated,typeAt,home,f,Option.bind,Option.getD]
       rfl
     rw [e]
     exact .leaf (md := home) (d := natD) (c := z) (.head _) rfl rfl rfl rfl rfl rfl rfl

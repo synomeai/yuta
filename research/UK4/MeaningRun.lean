@@ -1,5 +1,6 @@
 import research.UK4.Machine
 import research.UK3.Observation
+import research.kernel.UK3.Normalization
 
 namespace UK4.Meaning
 open UK2 UK25 UK3

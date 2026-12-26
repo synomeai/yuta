@@ -15,29 +15,48 @@ def agreeOnIndex (x y : E Expr) : Bool :=
   | .ok a,.ok b => a == b
   | _,_ => false
 
+/-- A search with a limit on how many terms it computes. What is left when the
+limit is reached is unknown, so a limit too can only hide a counterexample. -/
+abbrev Tries := StateM Nat
+
+def tried (t : Expr) : Tries (E Expr) := do
+  let n ← get
+  if n == 0 then return .error "no tries left"
+  set (n-1)
+  return compute t
+
+/-- More tries than any search has time for. -/
+def allTries : Nat := 1000000000000
+
 mutual
 /-- Closed values of a closed type with at most `n` constructors inside each
 other. Functions are not listed. -/
-partial def valuesOf (d : UK2.Env) (n : Nat) (a : Expr) : List Expr :=
-  match n,compute a with
+partial def valuesIn (d : UK2.Env) (n : Nat) (a : Expr) : Tries (List Expr) := do
+  match n,← tried a with
   | n+1,.ok (.fam k ix) => match d.families.lookup k with
-    | none => []
-    | some (_,f) =>
-      (f.rows.zipIdx.flatMap fun (row,j) => ((fieldsOf d n k row.fields [[]]).filter fun xs =>
-        row.result.length == ix.length && (row.result.zip ix).all fun (r,i) =>
-          agreeOnIndex (compute (subst xs r)) (compute i)).map fun xs =>
-          .intro k j xs.reverse).take few
-  | _,.ok s@(.sigma _ _ x t) =>
-    let us := valuesOf d n x
-    (us.flatMap fun u => ((valuesOf d n (subst [u] t)).take (max 3 (few / us.length))).map (.pack s u ·)).take few
-  | _,_ => []
+    | none => return []
+    | some (_,f) => do
+      let mut out := []
+      for (row,j) in f.rows.zipIdx do
+        for xs in ← fieldsIn d n k row.fields [[]] do
+          if row.result.length == ix.length && (← (row.result.zip ix).allM fun (r,i) =>
+              return agreeOnIndex (← tried (subst xs r)) (← tried i)) then
+            out := .intro k j xs.reverse :: out
+      return out.reverse.take few
+  | _,.ok s@(.sigma _ _ x t) => do
+    let us ← valuesIn d n x
+    return (← us.flatMapM fun u => return ((← valuesIn d n (subst [u] t)).take (max 3 (few / us.length))).map (.pack s u ·)).take few
+  | _,_ => return []
 
 /-- Every field varies, also when not every combination is listed. -/
-partial def fieldsOf (d : UK2.Env) (n : Nat) (k : String) : List Field → List (List Expr) → List (List Expr)
-  | [],done => done
-  | f::fs,done => fieldsOf d n k fs
-      ((done.flatMap fun xs => ((valuesOf d n (subst xs (f.binding k).ty)).take (max 3 (few / done.length))).map (· :: xs)).take (4 * few))
+partial def fieldsIn (d : UK2.Env) (n : Nat) (k : String) : List Field → List (List Expr) → Tries (List (List Expr))
+  | [],done => return done
+  | f::fs,done => do
+    let next ← done.flatMapM fun xs => return ((← valuesIn d n (subst xs (f.binding k).ty)).take (max 3 (few / done.length))).map (· :: xs)
+    fieldsIn d n k fs (next.take (4 * few))
 end
+
+def valuesOf (d : UK2.Env) (n : Nat) (a : Expr) : List Expr := ((valuesIn d n a).run allTries).1
 
 /-- Whether a normal term is a value all the way down, with nothing unknown. -/
 partial def isValue : Expr → Bool
@@ -46,47 +65,53 @@ partial def isValue : Expr → Bool
   | _ => false
 
 /-- Whether a closed proposition holds, where that can be computed. -/
-partial def holds (d : UK2.Env) (n : Nat) (p : Expr) : Option Bool :=
-  match compute p with
+partial def holds (d : UK2.Env) (n : Nat) (p : Expr) : Tries (Option Bool) := do
+  match ← tried p with
   | .ok (.fam k ix) =>
-    if !isEq k then if (valuesOf d n (.fam k ix)).isEmpty then none else some true else
+    if !isEq k then return if (← valuesIn d n (.fam k ix)).isEmpty then none else some true
     match ix.reverse with
-    | y::x::_ => if x == y then some true else if isValue x && isValue y then some false else none
-    | _ => none
+    | y::x::_ => return if x == y then some true else if isValue x && isValue y then some false else none
+    | _ => return none
   | .ok (.pi _ _ a t) =>
     let isEquation := match a with | .fam k _ => isEq k | _ => false
     -- A premise that is false asks for nothing.
-    if isEquation then match holds d n a,(valuesOf d (n+1) a).head? with
-      | some false,_ => some true
-      | some true,some e => holds d n (subst [e] t)
-      | _,_ => none
+    if isEquation then
+      match ← holds d n a with
+      | some false => return some true
+      | some true => match (← valuesIn d (n+1) a).head? with
+        | some e => holds d n (subst [e] t)
+        | none => return none
+      | none => return none
     else
-      let rest := (valuesOf d n a).map fun x => holds d n (subst [x] t)
-      if rest.any (· == some false) then some false else none
+      for x in ← valuesIn d n a do
+        if (← holds d n (subst [x] t)) == some false then return some false
+      return none
   | .ok (.sigma _ _ a t) =>
-    match holds d n a with
-    | some false => some false
-    | _ => if (valuesOf d n a).any fun x => holds d n (subst [x] t) == some true then some true else none
-  | _ => none
+    if (← holds d n a) == some false then return some false
+    for x in ← valuesIn d n a do
+      if (← holds d n (subst [x] t)) == some true then return some true
+    return none
+  | _ => return none
 
 /-- Inputs of a law for which it is false. -/
-partial def refute (w : World) (f : FnInfo) (n : Nat := 3) : Option (List Expr) :=
-  go 400 (compute (expand w.defs f.ty)) f.names.length []
+partial def refute (w : World) (f : FnInfo) (n : Nat := 3) (width : Nat := 400) (tries : Nat := allTries) : Option (List Expr) :=
+  ((do go width (← tried (expand w.defs f.ty)) f.names.length [] : Tries _).run tries).1
 where
-  go (width : Nat) (ty : Except String Expr) : Nat → List Expr → Option (List Expr)
-    | 0,xs => match ty with
-      | .ok p => if holds w.env n p == some false then some xs.reverse else none
-      | _ => none
-    | k+1,xs => match ty with
-      | .ok (.pi _ _ a t) =>
-        let vs := (valuesOf w.env n a).take width
-        vs.findSome? fun v => go (max 4 (width / max 1 vs.length)) (compute (subst [v] t)) k (v::xs)
-      | _ => none
+  go (width : Nat) (ty : E Expr) : Nat → List Expr → Tries (Option (List Expr))
+    | 0,xs => do
+      let .ok p := ty | return none
+      return if (← holds w.env n p) == some false then some xs.reverse else none
+    | k+1,xs => do
+      let .ok (.pi _ _ a t) := ty | return none
+      let vs := (← valuesIn w.env n a).take width
+      for v in vs do
+        if let some found ← go (max 4 (width / max 1 vs.length)) (← tried (subst [v] t)) k (v::xs) then return some found
+      return none
 
 /-- Every checked law that is false for some small input, with that input. -/
-def refuted (w : World) (only : String → Bool := fun _ => true) : List (String × String) :=
+def refuted (w : World) (only : String → Bool := fun _ => true) (tries : Nat := allTries) : List (String × String) :=
   w.fns.filterMap fun (k,e) => match e.state with
-    | .done f => if f.law && k == f.key && only k then (refute w f).map fun xs =>
+    | .done f => if f.law && k == f.key && only k then (refute w f (tries := tries)).map fun xs =>
         (k,", ".intercalate ((f.names.zip xs).map fun (n,x) => s!"{n} = {w.print [] x}")) else none
     | _ => none
 

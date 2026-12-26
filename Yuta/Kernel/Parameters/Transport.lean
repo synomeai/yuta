@@ -1,4 +1,5 @@
-import Yuta.Kernel.Parameters.Sound
+import Yuta.Kernel.Spec.Typing
+import Yuta.Kernel.Parameters.Strong
 import Yuta.Kernel.UK3.SigAction
 
 /-! Typing survives a map `θ` of the declarations together with a map `s` of
@@ -12,11 +13,6 @@ theorem instLength {d : Sig} {g seen bs xs} (ok : Insts d g seen bs xs) : xs.len
   induction bs generalizing seen xs with
   | nil => cases ok; rfl
   | cons b bs ih => cases ok with | cons _ tail => exact congrArg Nat.succ (ih tail)
-
-/-- Declarations only mention their own telescope. -/
-structure Tidy (d : Sig) : Prop where
-  consts : ∀ k c, d.hole? k = some c → fixedAt 0 c.binding.ty = true
-  fams : ∀ k f, d.find k = some f → uniform f.params f.shape = true ∧ familyScoped k f.shape = true
 
 theorem Declared.tidy {d} (h : Declared d) : Tidy d := by
   have ad := adequate h (T := d.fams) fun _ _ h => h

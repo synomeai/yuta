@@ -1,3 +1,4 @@
+import Yuta.Kernel.Spec.Families
 import Yuta.Kernel.UK2.Check
 
 /-! Families with parameters: `data D (Δ) : Ix → Type`, tried outside the
@@ -9,58 +10,12 @@ namespace Param
 open UK2
 open YutaUsage (Mode Calls D Fits)
 
-/-- The name of the family while its own fields are checked. It is a type of
-which nothing is known, and no declaration may take this name. -/
-def self := ""
-
-structure Decl where
-  name : String
-  /-- How many of the indices are parameters. -/
-  params : Nat
-  /-- `some S`: values may be copied whenever the values of each parameter in `S` may. -/
-  share : Option (List Nat)
-  shape : Family
-  deriving BEq
-
-abbrev Table := List Decl
-def Table.find (d : Table) (k : String) : Option Decl := d.find? (·.name == k)
-
-/-- A constant without a body. `share = some n`: its values at `n` arguments may be copied. -/
-structure Const where
-  name : String
-  binding : Binder
-  share : Option Nat := none
-  deriving BEq
-
-/-- What a column declares. The order of a column matters only to `Declared`. -/
-structure Sig where
-  fams : Table := []
-  holes : List Const := []
-def Sig.find (d : Sig) (k : String) : Option Decl := d.fams.find k
-def Sig.hole? (d : Sig) (k : String) : Option Const := d.holes.find? (·.name == k)
-def Sig.data (d : Sig) (f : Decl) : Sig := {d with fams := f::d.fams}
 def Sig.const (d : Sig) (c : Const) : Sig := {d with holes := c::d.holes}
 instance : Coe Table Sig := ⟨fun d => {fams := d}⟩
 
 def family (d : Sig) (k : String) : E Decl := match d.find k with
   | some f => .ok f
   | none => .error s!"unknown family {k}"
-
-/-- Parameters seen from under `depth` own fields, oldest first. -/
-def paramVars (n depth : Nat) : List Expr := (List.range n).reverse.map fun i => .var (i+depth)
-
-/-- Every constructor and every direct child keeps the parameters. -/
-def uniformFields (n : Nat) : Nat → List Field → Bool
-  | _,[] => true
-  | d,.stored _::fs => uniformFields n (d+1) fs
-  | d,.child _ ix::fs => ix.take n == paramVars n d && uniformFields n (d+1) fs
-def isParams : List Expr → List Field → Bool
-  | [],[] => true
-  | a::as,.stored b::fs => decide (b.mode = .index) && b.ty == a && isParams as fs
-  | _,_ => false
-def uniform (n : Nat) (f : Family) : Bool := n ≤ f.indices.length && f.rows.all fun r =>
-  isParams (f.indices.take n) (r.fields.take n) &&
-  uniformFields n 0 (r.fields.drop n) && r.result.take n == paramVars n (r.fields.length-n)
 
 def claimed (d : Sig) : Nat → Expr → Bool
   | n,.app f _ => claimed d (n+1) f
@@ -83,21 +38,6 @@ def shares (d : Sig) (fuel : Nat) (free : Nat → Bool) : Expr → Bool := match
 def validate (d : Sig) (b : Binder) : E Unit := do
   if b.mode == .pass .reuse || b.mode == .pass .ghostReuse then
     unless shares d limit (fun _ => false) (← compute b.ty) do throw "sharing requires evidence"
-
-/-- The binders of a branch whose parameters are `ps`. -/
-def branchScope (n : Nat) (key : String) (ps : List Expr) (row : Row) (bits : List Bool) (m : Expr) : E Branch := do
-  unless bits.take n == List.replicate n false && bits.length == row.fields.length do throw "route length"
-  grow key m {originals := ps.reverse} (row.fields.drop n) (bits.drop n)
-
-/-- The type of a motive, with the parameters as variables. -/
-def motiveTy (key : String) (f : Decl) (l : Nat) : Expr :=
-  let xs := (List.range f.shape.indices.length).reverse.map Expr.var
-  (f.shape.indices.drop f.params).foldr (Expr.pi .many .index) (.pi .many .index (.fam key xs) (.univ l))
-
-/-- Functions into `t` that are handed the parameters `ps`, of types `Ps`, once more. -/
-def given (k : Calls) : (seen Ps ps : List Expr) → Expr → Expr
-  | seen,P::Ps,p::ps,t => .pi k .index (subst seen P) (lift 1 (given k (p::seen) Ps ps t))
-  | _,_,_,t => t
 
 /-- `n` binders that nobody uses. -/
 def idle : Nat → Expr → Bool

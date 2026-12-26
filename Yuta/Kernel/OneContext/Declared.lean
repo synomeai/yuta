@@ -4,7 +4,7 @@ import Yuta.Kernel.OneContext.Abstraction
 its fields are checked, the family itself is a name whose relation is given. -/
 namespace OneContext.Many
 open UK2 UK3 Expr
-open Param (Table Decl Meet self Sig Types Insts Formed TypeOf Declared Keeps Sends Tidy Fresh)
+open Param (Decl Meet self Sig Types Insts Formed TypeOf Declared Keeps Sends Tidy Fresh)
 
 /-! ### The family under another name -/
 
@@ -93,12 +93,12 @@ theorem swapKeeps : Keeps d (swap self f.name) := by
 
 omit h in
 theorem anonOld {k} (ne : k ≠ self) : (anon d f).find k = d.find k := by
-  unfold anon Sig.find Table.find Sig.data
+  unfold anon Sig.find Param.Table.find Sig.data
   rw [List.find?_cons,show (self == k) = false by simpa using Ne.symm ne]
 
 omit h in
 theorem dataOld {k} (ne : k ≠ f.name) : (d.data f).find k = d.find k := by
-  unfold Sig.find Table.find Sig.data
+  unfold Sig.find Param.Table.find Sig.data
   rw [List.find?_cons,show (f.name == k) = false by simpa using Ne.symm ne]
 
 omit h in
@@ -142,7 +142,7 @@ theorem anonTidy : Tidy (anon d f) := by
   refine ⟨h.tidy.consts,fun k g e => ?_⟩
   by_cases ne : k = self
   · subst ne
-    have : g = {f with name := self} := by simpa [anon,Sig.find,Table.find,Sig.data] using e.symm
+    have : g = {f with name := self} := by simpa [anon,Sig.find,Param.Table.find,Sig.data] using e.symm
     subst this
     refine ⟨un,?_⟩
     have := scopedAct (swapClosed self f.name) sc
@@ -163,18 +163,18 @@ theorem anonRegular (shut : d.holes = []) : Regular (anon d f) := by
     ⟨swapClosed _ _,fun k c e => (none k c e).elim,fun k g e => ?_⟩ ⟨swapClosed _ _,fun k c e => (none k c e).elim,fun k g e => ?_⟩
   · by_cases s : k = self
     · subst s
-      have : g = {f with name := self} := by simpa [anon,Sig.find,Table.find,Sig.data] using e.symm
+      have : g = {f with name := self} := by simpa [anon,Sig.find,Param.Table.find,Sig.data] using e.symm
       subst this
-      exact ⟨f,by simp [swap,Sig.find,Table.find,Sig.data],rfl,a.symm,b.symm⟩
+      exact ⟨f,by simp [swap,Sig.find,Param.Table.find,Sig.data],rfl,a.symm,b.symm⟩
     · rw [anonOld s] at e
       obtain ⟨g',x,y⟩ := w.families k g e
       rw [(swapKeeps h fresh).fams k g e] at x ⊢
       exact ⟨g',by rw [dataOld (old k g e).2]; exact x,y⟩
   · by_cases s : k = f.name
     · subst s
-      have : g = f := by simpa [Sig.find,Table.find,Sig.data] using e.symm
+      have : g = f := by simpa [Sig.find,Param.Table.find,Sig.data] using e.symm
       subst this
-      exact ⟨{g with name := self},by simp [swap,ne,anon,Sig.find,Table.find,Sig.data],rfl,a.symm,b.symm⟩
+      exact ⟨{g with name := self},by simp [swap,ne,anon,Sig.find,Param.Table.find,Sig.data],rfl,a.symm,b.symm⟩
     · rw [dataOld s] at e
       obtain ⟨g',x,y⟩ := w.families k g e
       rw [(swapKeeps h fresh).fams k g e] at x ⊢
@@ -190,10 +190,10 @@ structure Hides (G : Reading ι) : Prop extends Given G where
   bare : ∀ {A P B h}, G A P → Same A B → (∀ i, Canonical.head (B i) = some h) → False
 
 /-- The family being declared, as its own fields see it. -/
-def childReading (T : Table) (G : Reading ι) (f : Decl) (ps : List (Tup ι)) : Reading ι := fun A P => G A P ∨
+def childReading (T : Param.Table) (G : Reading ι) (f : Decl) (ps : List (Tup ι)) : Reading ι := fun A P => G A P ∨
   ∃ ix : List (Tup ι), (A = fun i => .fam self (row i ix)) ∧ Fine f.params (Small T G) f.shape ps ix ∧ P = Data f.params (Small T G) f.name f.shape ix
 
-theorem childGiven [Inhabited ι] {T : Table} {G : Reading ι} (gg : Hides G) (f ps) : Given (childReading T G f ps) := by
+theorem childGiven [Inhabited ι] {T : Param.Table} {G : Reading ι} (gg : Hides G) (f ps) : Given (childReading T G f ps) := by
   refine ⟨?_,?_,?_⟩
   · rintro A B P Q (a | ⟨ix,rfl,_,rfl⟩) (b | ⟨iy,rfl,_,rfl⟩) j
     · exact gg.agree a b j
@@ -208,7 +208,7 @@ theorem childGiven [Inhabited ι] {T : Table} {G : Reading ι} (gg : Hides G) (f
     · exact (Same.head j rfl (e default)).symm
 
 section
-variable [Inhabited ι] {T : Table} {G : Reading ι} (gg : Hides G) {d : Sig} {f : Decl} (h : Declared d) (shut : d.holes = [])
+variable [Inhabited ι] {T : Param.Table} {G : Reading ι} (gg : Hides G) {d : Sig} {f : Decl} (h : Declared d) (shut : d.holes = [])
   (fresh : Fresh d f.name) (un : Param.uniform f.params f.shape = true)
   (sc : familyScoped f.name f.shape = true) (pt : Param.ParamTypes d [] (f.shape.indices.take f.params))
   (is : Param.IndexTypes d (Param.context f.params f.shape) (f.shape.indices.drop f.params))
@@ -313,7 +313,7 @@ theorem rowsOK {res} : ∀ {fs g} {own : List (Tup ι)}, Param.RowTypes d f.shap
     | child m ix =>
       simp only [Param.uniformFields,Bool.and_eq_true,beq_iff_eq] at u
       have i := fineOf gg h shut fresh un sc pt is rows ad len tele t.1 w v u.1
-      have found : (anon d f).find self = some {f with name := self} := by simp [anon,Sig.find,Table.find,Sig.data]
+      have found : (anon d f).find self = some {f with name := self} := by simp [anon,Sig.find,Param.Table.find,Sig.data]
       have all : Insts (anon d f) g [] (f.shape.indices.map Binder.index) ix := by
         have w := h.known.sends (e := anon d f) (θ := {}) ⟨rfl,fun _ _ _ => rfl⟩ (fun k g e => by rw [anonOld (noSelf h e)]; exact e) fun _ _ h => h
         simpa [SigMap.binderUnit] using t.1.sent w (anonTidy h fresh un sc pt is rows) ⟨rfl,fun _ _ _ => rfl⟩
@@ -324,9 +324,9 @@ end
 
 /-- Every accepted declaration is covered. -/
 theorem adequate [Inhabited ι] {G : Reading ι} (gg : Hides G) {d : Sig} (h : Declared d) (shut : d.holes = []) :
-    ∀ {T : Table}, (∀ k f, d.find k = some f → T.find k = some f) → Adequate d T {} G := by
+    ∀ {T : Param.Table}, (∀ k f, d.find k = some f → T.find k = some f) → Adequate d T {} G := by
   induction h with
-  | nil => intro T _ k f e; simp [Sig.find,Table.find] at e
+  | nil => intro T _ k f e; simp [Sig.find,Param.Table.find] at e
   | const => simp [Sig.const] at shut
   | @data d f h fresh un sc params indices rows ih =>
     intro T sub key g found _
@@ -337,7 +337,7 @@ theorem adequate [Inhabited ι] {G : Reading ι} (gg : Hides G) {d : Sig} (h : D
     have ad := ih shut old
     by_cases ne : key = f.name
     · subst ne
-      have : g = f := by simpa [Sig.find,Table.find,Sig.data] using found.symm
+      have : g = f := by simpa [Sig.find,Param.Table.find,Sig.data] using found.symm
       subst this
       refine ⟨sub _ _ found,fresh.1,fun K gk lk ps a => ?_⟩
       have le := Param.uniformLength un

@@ -1,21 +1,8 @@
+import Yuta.Kernel.Spec.Families
 import Yuta.Kernel.UK2.Binder
 namespace UK2
 open YutaUsage (Mode Calls D Fits)
 
--- Family identifiers refer only to earlier declarations. A direct recursive
--- position has its own syntax, with no arbitrary self occurrence in a type.
-inductive Field where
-  | stored (binding : Binder)
-  | child (mode : Mode) (indices : List Expr)
-  deriving BEq
-structure Row where
-  fields : List Field
-  result : List Expr := []
-  deriving BEq
-structure Family where
-  indices : List Expr
-  rows : List Row
-  deriving BEq
 inductive Source where
   | moduleInput
   | external
@@ -36,10 +23,6 @@ def family (d : Env) (i : String) : E Family := do
   let some (_,f) := d.families.lookup i | throw s!"unknown family {i}"
   return f
 
-def Field.binding (id : String) : Field → Binder
-  | .stored b => b
-  | .child mode xs => ⟨mode,.fam id xs⟩
-
 def sortLevel (a : Expr) : E Nat := do
   let .univ l ← compute a | throw "expected universe"
   return l
@@ -49,41 +32,6 @@ def motiveLevel : Expr → Nat
   | .pi _ _ _ e => motiveLevel e
   | .univ l => l
   | _ => 0
-
-def motiveTy (id : String) (f : Family) (l : Nat := 0) : Expr :=
-  let xs := (List.range f.indices.length).reverse.map Expr.var
-  f.indices.foldr (Expr.pi .many .index)
-    (.pi .many .index (.fam id xs) (.univ l))
-
--- The checker and Rows adapter use the same scoped expansion.
-structure Branch where
-  ctx : Ctx := []
-  originals : List Expr := []
-  slots : List Expr := []
-  recursive : List Mode := []
-
-def Branch.push (s : Branch) (added : Ctx) (recModes : List Mode) : Branch :=
-  let shift := lift added.length
-  {ctx := added ++ s.ctx
-   originals := .var (added.length-1) :: s.originals.map shift
-   slots := s.slots.map shift ++ [.var 0]
-   recursive := recModes ++ s.recursive}
-
-def Branch.arg (s : Branch) (b : Binder) : Binder :=
-  {b with ty := subst s.originals b.ty}
-
-def Branch.ih (s : Branch) (m : Expr) (ix : List Expr) :=
-  apps (lift (s.ctx.length+1) m)
-    (ix.map (fun x => lift 1 (subst s.originals x)) ++ [.var 0])
-
-def grow (id : String) (m : Expr) : Branch → List Field → List Bool → E Branch
-  | s,[],[] => .ok s
-  | s,f::fs,false::rs => grow id m (s.push [s.arg (f.binding id)] []) fs rs
-  | s,.child b ix::fs,true::rs =>
-    let x := s.arg ⟨b,.fam id ix⟩
-    grow id m (s.push (x.descend (s.ih m ix)) [b]) fs rs
-  | _,.stored _::_,true::_ => throw "recursion on stored field"
-  | _,_,_ => throw "route length"
 
 def buildScope (id : String) (row : Row) (bits : List Bool) (m : Expr) : E Branch :=
   grow id m {} row.fields bits
@@ -106,28 +54,8 @@ def branchScope (id : String) (row : Row) (bits : List Bool) (m : Expr) : E Bran
 def Branch.abstractBody (scope : Branch) (body : Expr) : Expr :=
   scope.ctx.foldl (fun t b => Expr.lam .once b.mode b.ty t) body
 
-def Branch.goal (scope : Branch) (id : String) (j : Nat) (row : Row) (m : Expr) : Expr :=
-  apps (lift scope.ctx.length m)
-    (row.result.map (subst scope.originals) ++ [.intro id j scope.originals.reverse])
-
-def Branch.expected (scope : Branch) (id : String) (j : Nat) (row : Row) (m : Expr) : Expr :=
-  scope.ctx.foldl (fun t b => .pi .once b.mode b.ty t) (scope.goal id j row m)
-
 def methodTy (id : String) (j : Nat) (row : Row) (bits : List Bool) (m : Expr) : E Expr := do
   return (← branchScope id row bits m).expected id j row m
-
--- With linear external capture the branch demand plus the weighted cost of
--- descents must be exactly one on every branch. All-zero is also safe.
-def cost (plans : List (List Mode × Info)) (i : Nat) (c : Fin 2) : YutaUsage.Q :=
-  if plans.all (fun (_,p) => (p.use i).get c == 0) then 0
-  else if plans.all (fun (bs,p) => YutaUsage.rank ((p.use i).get c) + descentCost bs c == 1)
-    then 1 else .many
-
-def charge (plans : List (List Mode × Info)) (i : Nat) : D :=
-  let l := cost plans i 0
-  let r := cost plans i 1
-  if h : YutaUsage.rank r ≤ YutaUsage.rank l then YutaUsage.pair l r h
-  else (Mode.pass .reuse).weight
 
 /-- The same, asking each branch for its count once. Otherwise every level of
 nested branches multiplies the work. -/
@@ -224,13 +152,6 @@ def infer (d : Env) : Nat → Bool → Ctx → Expr → E Info
         return (scope.recursive,q)
       return ⟨apps m (ix ++ [x]),fun i => p.use i + charge plans i⟩
 
--- Fix a declaration under the projection onto its own telescope.
-def restrictVars (n d i : Nat) : Expr :=
-  if i < n then .var (i+d) else .univ 0
-
-def rowClosed (row : Row) := row.result.all fun t =>
-  mapVars (restrictVars row.fields.length) 0 t == t
-
 def registerFamily (d : Env) (id : String) (f : Family) (transparent : Bool) : E Env := do
   unless f.rows.all rowClosed do throw "unbound index in result"
   if (d.families.lookup id).isSome then throw "duplicate family"
@@ -313,17 +234,6 @@ def Env.extend (d : Env) (e : Entry) : E Env := do
         unless dep.binding.mode.weight.get 0 == .many do throw "global capture"
         dep.binding.close true u
   return {d with globals := e::d.globals}
-
--- A declaration may only mention its own telescope and older globals.
-def fixedAt (n : Nat) (a : Expr) := mapVars (restrictVars n) 0 a == a
-
-def scopedTel : Nat → Ctx → Bool
-  | _,[] => true
-  | n,b::bs => fixedAt n b.ty && scopedTel (n+1) bs
-
-def familyScoped (key : String) (f : Family) :=
-  fixedAt 0 (motiveTy key f) && scopedTel 0 (f.indices.map Binder.index) &&
-  f.rows.all fun row => rowClosed row && scopedTel 0 (row.fields.map (Field.binding key))
 
 def Env.scoped (d : Env) :=
   d.globals.all (fun e => fixedAt 0 e.binding.ty) &&

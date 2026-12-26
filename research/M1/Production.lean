@@ -1,4 +1,4 @@
-import Yuta.Kernel.M1.Preservation
+import research.kernel.M1.Preservation
 import research.UK3.Sharing
 
 namespace M1.Total

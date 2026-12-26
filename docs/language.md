@@ -49,7 +49,7 @@ Proof ByChain : Queue for Chain {
 ```sh
 yuta Spec.yuta Client.yuta                       # 穴を残したまま検査
 yuta Spec.yuta Chain.yuta Client.yuta --run two A B   # 部品とつないで実行
-yuta Spec.yuta --fill                            # 実装と証明を探す
+yuta Spec.yuta --fill                            # 実装と証明を探す。法則どうしの矛盾も探す
 yuta --compare A.yuta -- B.yuta                  # 2つの仕様を比べる
 yuta --exchange OLD.yuta -- NEW.yuta             # 動いたまま交換する条件を出す
 ```

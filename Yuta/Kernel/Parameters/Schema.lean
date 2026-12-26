@@ -1,3 +1,4 @@
+import Yuta.Kernel.Spec.Typing
 import Yuta.Kernel.Parameters.Unique
 import Yuta.Kernel.M1.Scopes
 
@@ -7,8 +8,6 @@ fields, results, motives, branches. The proof reads them from the premises of
 namespace Param
 open UK2 UK3 Expr
 open M1.Total (restricted suffix localPrefix)
-
-def TypeOf (d : Sig) (g : Ctx) (a : Expr) := ∃ l, Types d g a (.univ l)
 
 /-! ## Later declarations change no older one -/
 
@@ -295,31 +294,6 @@ theorem Types.args {d : Sig} {g k f xs a} (found : d.find k = some f) (j : Types
   | _ => contradiction
 
 /-! ## Generated types -/
-
-/-- The types of a telescope at any values. -/
-def Telescope (d : Sig) (g : Ctx) : List Expr → Ctx → Prop
-  | _,[] => True
-  | seen,b::bs => TypeOf d g (UK2.subst seen b.ty) ∧ ∀ x, Types d g x (UK2.subst seen b.ty) → Telescope d g (x::seen) bs
-
-/-- A motive at the parameters `ps`. -/
-abbrev Decl.motive (f : Decl) (k : String) (ps : List Expr) (l : Nat) : Expr :=
-  given .many [] (f.shape.indices.take f.params) ps (UK2.subst ps.reverse (motiveTy k f l))
-abbrev Decl.arm (f : Decl) (k : String) (ps : List Expr) (s : Branch) (j : Nat) (r : Row) (m : Expr) : Expr :=
-  given .once [] (f.shape.indices.take f.params) ps (s.expected k j r m)
-
-structure Schema (d : Sig) : Prop where
-  consts : ∀ g k c, d.hole? k = some c → TypeOf d g c.binding.ty
-  indices : ∀ g k f, d.find k = some f → Telescope d g [] (f.shape.indices.map Binder.index)
-  fields : ∀ g k f, d.find k = some f → ∀ r ∈ f.shape.rows, Telescope d g [] (r.fields.map (Field.binding k))
-  result : ∀ g k f, d.find k = some f → ∀ r ∈ f.shape.rows, ∀ xs, Insts d g [] (r.fields.map (Field.binding k)) xs →
-    TypeOf d g (.fam k (r.result.map (UK2.subst xs.reverse)))
-  motive : ∀ g k f, d.find k = some f → ∀ ps, Insts d g [] ((f.shape.indices.take f.params).map Binder.index) ps → ∀ l,
-    TypeOf d g (f.motive k ps l)
-  arm : ∀ g k f, Formed d g → d.find k = some f → ∀ ps, Insts d g [] ((f.shape.indices.take f.params).map Binder.index) ps →
-    ∀ m l, Types d g m (f.motive k ps l) → ∀ r i, f.shape.rows[i]? = some r → ∀ bits s, branchScope f.params k ps r bits m = .ok s →
-    TypeOf d g (f.arm k ps s i r m)
-  target : ∀ g k f, d.find k = some f → ∀ m l x ix, Types d g m (f.motive k (ix.take f.params) l) →
-    TypeOf d g (.fam k ix) → Types d g x (.fam k ix) → TypeOf d g (apps m (ix ++ [x]))
 
 section
 variable {d : Sig} {g : Ctx}

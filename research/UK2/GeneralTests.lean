@@ -1,6 +1,7 @@
 import research.UK2.Mixed
 import research.UK2.Preserve
 import research.UK2.Simulation
+import research.kernel.UK2.Normalization
 namespace UK2.GeneralTests
 open Expr UK2.Tests UK2.Mixed
 

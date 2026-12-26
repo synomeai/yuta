@@ -1,5 +1,6 @@
 import research.UK3.Weave
-import Yuta.Kernel.UK3.Evidence
+import research.kernel.UK3.Evidence
+import research.kernel.UK3.MorphismUses
 
 /-! Permission to copy, after linking. `weaveSound` does not speak of it. Here
 the evidence is followed through the same morphism: `weaveShares`. -/

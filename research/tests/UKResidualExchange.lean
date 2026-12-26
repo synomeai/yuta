@@ -1,4 +1,6 @@
 import research.UKModel.Unification
+import research.kernel.UK3.Normalization
+import research.kernel.UK3.ResourceSteps
 
 namespace UKModel.ResidualExchange
 open UK2 UK2.Expr

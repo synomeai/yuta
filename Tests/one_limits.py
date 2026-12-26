@@ -657,7 +657,29 @@ INDUCTION = """fn f(a: N, b: N): N {
 law l(a: N, b: N): f(a, b) == Z {
   match a { Z => refl; S(j) => match b { Z => l(j, S(Z)); S(k) => l(S(j), k); }; }
 }"""
+# Some constructors of the second argument do not have the indices of the case.
+IMPOSSIBLE = """data Log { Begin; Put(Log); Drop(Log); }
+data H(c: N, l: Log) {
+  Fresh(index c: N): H(c, Begin);
+  AfterPut(index c: N, index l: Log, H(c, l)): H(S(c), Put(l));
+  AfterDrop(index c: N, index l: Log, H(c, l)): H(c, Drop(l));
+}
+fn puts(l: Log): N { match l { Begin => Z; Put(m) => S(puts(m)); Drop(m) => puts(m); } }
+fn all(l: Log): N { match l { Begin => Z; Put(m) => S(all(m)); Drop(m) => all(m); } }
+law same(index c: N, l: Log, h: H(c, l)): puts(l) == all(l) {
+  match l {
+    Begin => match h { Fresh(d) => refl; };
+    Put(n) => match h { AfterPut(d, m, g) => rewrite same(d, m, g); refl; };
+    Drop(n) => match h { AfterDrop(d, m, g) => same(d, m, g); };
+  }
+}"""
+IMPOSSIBLE_INNER = """data W(n: N) { A(N): W(Z); B(W(Z)): W(Z); D(index m: N, W(m)): W(S(m)); }
+fn f(n: N, w: W(n)): N {
+  match n { Z => match w { A(k) => k; B(u) => S(f(Z, u)); }; S(j) => match w { D(m, u) => Z; }; }
+}"""
 ACCEPTED += [
+    ("impossible cases of a second argument", IMPOSSIBLE, [], None),
+    ("impossible cases of an inner recursion", IMPOSSIBLE_INNER, ["f", "Z", "B(B(A(S(Z))))"], "S(S(S(Z)))"),
     ("Ackermann", LEX, ["ack", "S(S(Z))", "S(Z)"], "S(S(S(S(S(Z)))))"),
     ("merge", LEX, ["merge", "Cons(S(Z), Nil)", "Cons(Z, Nil)"], "Cons(Z, Cons(S(Z), Nil))"),
     ("linear merge by request", LINEAR, ["run", "C(S(Z), E)", "C(Z, E)"], "C(Z, C(S(Z), E))"),

@@ -1,7 +1,8 @@
 import research.UKModel.Replay
-import Yuta.Kernel.UK3.Conservation
 import research.UK35.Incremental
 import research.UK4.Certificate
+import research.kernel.UK3.Normalization
+import research.kernel.UK3.ResourceSteps
 
 /- Pre-P2 experiments. No new judgement, syntax, replay or runtime. -/
 namespace UKModel.Unification

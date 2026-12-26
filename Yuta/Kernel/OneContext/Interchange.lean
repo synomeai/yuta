@@ -5,7 +5,7 @@ context get values on every side. A hidden type `X : Π … Type l` is a variabl
 that is left in place, and any relation may be given for it. -/
 namespace OneContext.Many
 open UK2 UK3 Expr
-open Param (Table Decl Meet self Sig Types Insts Formed Declared)
+open Param (Decl Meet self Sig Types Insts Formed Declared)
 
 variable {ι : Type} [Conv] [Conv.Free]
 
@@ -22,7 +22,7 @@ theorem Hidden.Good.hides [Inhabited ι] {V : Hidden ι} (h : V.Good) : Hides V.
   exact (Conv.Free.neutral this ((headErase _).trans (e default))).elim
 
 section
-variable [Inhabited ι] {T : Table} {V : Hidden ι} (good : V.Good)
+variable [Inhabited ι] {T : Param.Table} {V : Hidden ι} (good : V.Good)
 include good
 
 /-- A hidden type is in the meaning of its kind, whatever relation is given. -/
@@ -45,7 +45,7 @@ theorem hiddenIn {n D} (v : V n = some D) {k l} : ∀ {bs : Ctx} {s : Env ι} {P
 
 /-- What is asked of the values: a hidden type has a kind, and every other
 value keeps the relations. Nothing else is asked of a hidden type. -/
-def Keeps (T : Table) (V : Hidden ι) (θ : Env ι) (g : Ctx) := ∀ (j : Nat) (b : Binder), g[j]? = some b →
+def Keeps (T : Param.Table) (V : Hidden ι) (θ : Env ι) (g : Ctx) := ∀ (j : Nat) (b : Binder), g[j]? = some b →
   ((V j).isSome = true → ∃ k bs l, b.ty = tele k bs (.univ l)) ∧
   (V j = none → ∀ P, Means T V.reading V.reading (image (behind V θ) (lift (j+1) b.ty)) P → P fun i => θ i j)
 
@@ -111,7 +111,7 @@ inductive Value where
   | node (key : String) (tag : Nat) (parts : List Value)
 
 /-- `t` computes to `v`. -/
-inductive Shows (T : Table) : Value → Expr → Prop where
+inductive Shows (T : Param.Table) : Value → Expr → Prop where
   | node {key j vs t f ps ys} : T.find key = some f → Conv.eq t (.intro key j (ps ++ ys)) → ps.length = f.params → vs.length = ys.length →
       (∀ (i : Nat) v y, vs[i]? = some v → ys[i]? = some y → Shows T v y) → Shows T (.node key j vs) t
 
@@ -155,13 +155,13 @@ theorem Shows.run {T v t} (h : Shows T v t) (s : Sub) : Shows T v (UK3.run s t) 
 mutual
 /-- `a` is data whose type parameters are data. `marks` has the variables that
 stand for such types. -/
-def firstTy (T : Table) (known : String → Bool) (marks : Nat → Bool) : Expr → Bool
+def firstTy (T : Param.Table) (known : String → Bool) (marks : Nat → Bool) : Expr → Bool
   | .var i => marks i
   | .fam k xs => known k && match T.find k with
     | some f => firstArgs T known marks (f.shape.indices.take f.params) xs
     | none => false
   | _ => false
-def firstArgs (T : Table) (known : String → Bool) (marks : Nat → Bool) : List Expr → List Expr → Bool
+def firstArgs (T : Param.Table) (known : String → Bool) (marks : Nat → Bool) : List Expr → List Expr → Bool
   | a::as,x::xs => (!isType a || firstTy T known marks x) && firstArgs T known marks as xs
   | [],_ => true
   | _::_,[] => false
@@ -177,20 +177,20 @@ def marksOf (f : Decl) (v : Nat) : Bool := match (f.shape.indices.take f.params)
 def next (m : Nat → Bool) : Nat → Bool
   | 0 => false
   | v+1 => m v
-def firstFields (T : Table) (known : String → Bool) : (Nat → Bool) → List Field → Bool
+def firstFields (T : Param.Table) (known : String → Bool) : (Nat → Bool) → List Field → Bool
   | _,[] => true
   | m,.stored b::fs => firstTy T known m b.ty && firstFields T known (next m) fs
   | m,.child _ _::fs => firstFields T known (next m) fs
 /-- `k` is a family of data, once its type parameters are. -/
-def firstOrder : Table → String → Bool
+def firstOrder : Param.Table → String → Bool
   | [],_ => false
   | f::fs,k => if f.name = k then f.shape.rows.all fun r => firstFields fs (firstOrder fs) (marksOf f) (r.fields.drop f.params)
     else firstOrder fs k
 
 /-- All sides compute to one value. -/
-def Settled (T : Table) (t : Tup ι) := ∃ v, ∀ i, Shows T v (erase (t i))
+def Settled (T : Param.Table) (t : Tup ι) := ∃ v, ∀ i, Shows T v (erase (t i))
 /-- Every member of the type is settled. -/
-def Answer (T : Table) (G : Reading ι) (A : Tup ι) := ∀ Q, Means T G G A Q → ∀ t, Q t → Settled T t
+def Answer (T : Param.Table) (G : Reading ι) (A : Tup ι) := ∀ Q, Means T G G A Q → ∀ t, Q t → Settled T t
 
 theorem Settled.same {T} {t u : Tup ι} (h : Settled T t) (p : Same u t) : Settled T u := h.imp fun _ h i => (h i).join (p i)
 theorem Answer.same {T} {G : Reading ι} {A B : Tup ι} (h : Answer T G A) (p : Same A B) : Answer T G B := fun Q q => h Q (.step p q)
@@ -207,13 +207,13 @@ theorem together {T} : ∀ {ys : List (Tup ι)}, (∀ y ∈ ys, Settled T y) →
     | succ i => exact b i w z e f
 
 /-- The type parameters among `xs` are data. -/
-def Args.First (T : Table) (G : Reading ι) (f : Decl) (xs : List (Tup ι)) := ∀ (p : Nat) a x, (f.shape.indices.take f.params)[p]? = some a →
+def Args.First (T : Param.Table) (G : Reading ι) (f : Decl) (xs : List (Tup ι)) := ∀ (p : Nat) a x, (f.shape.indices.take f.params)[p]? = some a →
   isType a = true → xs[p]? = some x → Answer T G x
-def FirstFam (T : Table) (G : Reading ι) (k : String) := ∀ f, T.find k = some f → ∀ xs : List (Tup ι), Args.First T G f xs →
+def FirstFam (T : Param.Table) (G : Reading ι) (k : String) := ∀ f, T.find k = some f → ∀ xs : List (Tup ι), Args.First T G f xs →
   Answer T G fun i => .fam k (row i xs)
 
 section
-variable {T fs : Table} {G : Reading ι} (sub : ∀ k f, fs.find k = some f → T.find k = some f) {known : String → Bool}
+variable {T fs : Param.Table} {G : Reading ι} (sub : ∀ k f, fs.find k = some f → T.find k = some f) {known : String → Bool}
   (ok : ∀ k, known k = true → FirstFam T G k)
 include sub ok
 
@@ -307,7 +307,7 @@ theorem envVar {l : List (Tup ι)} {v : Nat} {x : Tup ι} (e : l[v]? = some x) {
     | succ v => exact ih e
 
 theorem firstFam [Inhabited ι] {G : Reading ι} (gg : Hides G) {d : Sig} (h : Declared d) (shut : d.holes = []) :
-    ∀ {T : Table}, (∀ k f, d.find k = some f → T.find k = some f) → ∀ k, firstOrder d.fams k = true → FirstFam T G k := by
+    ∀ {T : Param.Table}, (∀ k f, d.find k = some f → T.find k = some f) → ∀ k, firstOrder d.fams k = true → FirstFam T G k := by
   induction h with
   | nil => intro T _ k e; simp [firstOrder] at e
   | const => simp [Sig.const] at shut
@@ -321,7 +321,7 @@ theorem firstFam [Inhabited ι] {G : Reading ι} (gg : Hides G) {d : Sig} (h : D
     simp only [Sig.data,firstOrder] at e
     split at e
     · subst key
-      have here : T.find f.name = some f := sub _ _ (by simp [Sig.find,Table.find,Sig.data])
+      have here : T.find f.name = some f := sub _ _ (by simp [Sig.find,Param.Table.find,Sig.data])
       intro f' found xs req Q q t ht
       cases here.symm.trans found
       obtain ⟨f',I,ys,found',tame,up,near,⟨ps,F,fine⟩,rfl⟩ := q.ofFam gg.toGiven fresh.1 (.refl _)

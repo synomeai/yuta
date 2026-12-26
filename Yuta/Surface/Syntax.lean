@@ -265,6 +265,28 @@ partial def Syn.open_ : Syn → Bool
 def telescopeRefs (ts : List String) (ps : List Param) (type : Bool) (t : Option Syn) : List String :=
   ((Syn.free.tel type [] ps (t.getD (.known default))).filter fun o => !(o.type && ts.contains o.name)).map Occurrence.name
 
+/-- The terms directly inside, each with whether it is the result of `e`. -/
+def Syn.parts : Syn → List (Bool × Syn)
+  | .call _ _ xs => xs.map (false,·)
+  | .tuple _ a b => (a.ty.map (false,·)).toList ++ [(false,b)]
+  | .lam _ _ b => [(true,b)]
+  | .cases _ _ _ arms => arms.map fun (_,b) => (true,b)
+  | .bind _ _ _ _ x b => [(false,x),(true,b)]
+  | .rewrite _ _ _ b => [(true,b)]
+  | _ => []
+
+def Syn.withParts (e : Syn) (xs : List Syn) : Syn := match e with
+  | .call p f _ => .call p f xs
+  | .tuple p (.mk q u n (some _)) _ => .tuple p (.mk q u n (some (xs[0]?.getD default))) (xs[1]?.getD default)
+  | .tuple p a _ => .tuple p a (xs[0]?.getD default)
+  | .lam p ps _ => .lam p ps (xs[0]?.getD default)
+  | .cases p x e arms => .cases p x e (arms.zip xs |>.map fun ((q,_),b) => (q,b))
+  | .bind p u q t _ _ => .bind p u q t (xs[0]?.getD default) (xs[1]?.getD default)
+  | .rewrite p b h _ => .rewrite p b h (xs[0]?.getD default)
+  | e => e
+
+private def unit : Syn := .name {} "" []
+
 def Item.refs : Item → List String
   | .use .. => []
   | .data d => telescopeRefs d.tparams d.indices true none ++

@@ -48,7 +48,7 @@ accepted は成功から環境の監査、各項の UK3.Judges と UK3.Spends、
 
 ### 境界の判断
 
-- [UK2.Acceptance](../../Yuta/Kernel/UK2/Acceptance.lean) は既存の形成・測定・合算・判定・解の発行を持つ。受け手はこれを直接 import できる。旧来の [UK2.Request](../../Yuta/Kernel/UK2/Request.lean) はこのモジュールを読み込むので既存の呼出名は変わらない。
+- [UK2.Acceptance](../../research/kernel/UK2/Acceptance.lean) は既存の形成・測定・合算・判定・解の発行を持つ。受け手はこれを直接 import できる。旧来の [UK2.Request](../../research/kernel/UK2/Request.lean) はこのモジュールを読み込むので既存の呼出名は変わらない。
 - 探索、補助項の生成、再利用の方針を交換しても受理条件は変わらない。これらは yuta への移行候補。今回それらの実装言語は変えていない。
 - 受け手が元の要求を固定する責務は残る。同型の二欄の名前、Spec からの要求抽出、異なる実装への結合、出力の意味は、無名の型の列だけでは判別できない。法則や対象への依存を型や別の検査に残す必要がある。
 - 同時使用と分岐の選択は異なる。依存する後続要求を具体化する部分は [UK-H2](../history/uk-handoff.md) を参照。M1-K1 の一覧は同じ文脈の同時要求に限る。

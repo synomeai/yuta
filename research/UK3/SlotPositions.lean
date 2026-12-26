@@ -1,4 +1,4 @@
-import Yuta.Kernel.UK3.Judgment
+import research.kernel.UK3.Judgment
 
 namespace UK3
 open UK2 UK2.Expr

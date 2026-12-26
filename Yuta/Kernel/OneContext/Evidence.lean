@@ -1,3 +1,4 @@
+import Yuta.Kernel.Spec.Terms
 import Yuta.Kernel.OneContext.Copies
 
 /-! The evidence for copying that a term must show. Counting does not look at it
@@ -8,34 +9,12 @@ namespace OneContext
 open UK2 UK3 Expr Param
 open YutaUsage (Mode)
 
-/-- The declared families, and which of their parameters must be marked. -/
-structure Fams where
-  sig : Sig
-  need : String → List Nat := fun _ => []
-
-/-- A child is a value, never a type, so its mode is never the mark. -/
-def Plain (d : Sig) := ∀ k f, d.find k = some f → ∀ r ∈ f.shape.rows, ∀ m ix, Field.child m ix ∈ r.fields → m ≠ .copied
-
-def marks (g : Ctx) : Nat → Bool := fun i => match g[i]? with
-  | some b => b.mode == .copied
-  | none => false
-
 theorem marksCons (b : Binder) (g : Ctx) : marks (b::g) = under b.mode (marks g) := by
   funext i; cases i <;> simp [marks,under]
-
-/-- A binder that lets a value be used many times. -/
-def Asks (d : Sig) (g : Ctx) (b : Binder) : Prop :=
-  (b.mode == .pass .reuse || b.mode == .pass .ghostReuse) = true → Copyable d (marks g) b.ty
-
-/-- A marked binder may only be given a type whose values can be copied. -/
-def Gives (d : Sig) (g : Ctx) (m : Mode) (x : Expr) : Prop := m = .copied → Copyable d (marks g) x
 
 inductive Given (d : Sig) (g : Ctx) : List Mode → List Expr → Prop where
   | nil : Given d g [] []
   | cons : Gives d g m x → Given d g ms xs → Given d g (m::ms) (x::xs)
-
-def Filled (d : Sig) (g : Ctx) (need : List Nat) (xs : List Expr) : Prop :=
-  ∀ i ∈ need, ∀ x, xs[i]? = some x → Copyable d (marks g) x
 
 inductive Shown (D : Fams) : Ctx → Expr → Prop where
   | univ : Shown D g (.univ l)

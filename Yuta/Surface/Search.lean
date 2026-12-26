@@ -70,7 +70,7 @@ private def quote (w : World) (h : Hole) (t : Expr) : Option Syn := do
   guard ((e.refs []).all fun x => !h.names.contains x || h.mine.contains x)
   return e
 
-private partial def subterms : Expr → List Expr
+partial def subterms : Expr → List Expr
   | t@(.app a b) => t :: subterms a ++ subterms b
   | t@(.fam _ xs) | t@(.intro _ _ xs) => t :: xs.flatMap subterms
   | t@(.pack _ x y) => t :: subterms x ++ subterms y
@@ -103,7 +103,7 @@ private def lawsFor (w : World) (all : List Module) (m : Module) : List (String 
 
 /-- Laws with type parameters are checked where they are used. Before a proof
 uses them, ask for them at the types that the program mentions. -/
-private def withGeneric (w : World) (all : List Module) (m : Module) : World :=
+def withGeneric (w : World) (all : List Module) (m : Module) : World :=
   let types := (w.fns.flatMap fun (_,e) => e.tps.map (·.2)).foldl (fun ts t => if ts.any (·.show true == t.show true) then ts else ts ++ [t]) []
   let asks := w.fns.flatMap fun (k,e) =>
     if e.decl.law && !e.decl.tparams.isEmpty && e.tps.isEmpty && declares all m (short k) == some k then
@@ -226,7 +226,7 @@ private def around (law : String) (all : List Module) : List Module :=
     | i => i}
 
 /-- Prove what `?x` asks for. Goals seen on the way down are not tried again. -/
-private partial def prove (all : List Module) (x : String) (depth splits : Nat) (seen : List Expr) (opened : List String := []) : S (Option (List Module)) := do
+partial def prove (all : List Module) (x : String) (depth splits : Nat) (seen : List Expr) (opened : List String := []) : S (Option (List Module)) := do
   let some (m,d) := siteOf all x | return none
   let some b ← look (around d.name all) | return none
   let some h := wanted b x | return (if b.owed.any fun h => holeName h == x then none else some all)

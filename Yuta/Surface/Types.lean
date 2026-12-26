@@ -395,7 +395,7 @@ partial def instance_ (term : Checker) (synth : Synth) (t : TRef) : M Inst := do
   let env := (← get).env
   match env.family label head.info shape (hole := head.opaque_) (known := known) with
   | .ok env => modify fun w => {w with env}
-  | .error "opaque resource in data" | .error "sharing requires evidence" =>
+  | .error "opaque resource in data" =>
     failAt d.pos s!"data {d.name} holds a resource; declare it with 'type'"
   | .error m => failAt d.pos s!"{label}: {m}"
   let some i := made.find? (·.ref == t) | throw "empty type group"

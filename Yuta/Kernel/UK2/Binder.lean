@@ -1,23 +1,10 @@
+import Yuta.Kernel.Spec.Families
 import Yuta.Kernel.UK2.Compute
 
 namespace UK2
 open YutaUsage (D Mode Fits)
 def lin := Mode.pass .linear
 
--- Types are scoped over the preceding bindings. A telescope is supplied
--- oldest first; the local context stores its reverse.
-structure Binder where
-  mode : Mode
-  ty : Expr
-  deriving BEq, Repr
-
-abbrev Ctx := List Binder
-abbrev Uses := Nat → D
-structure Info where
-  ty : Expr
-  use : Uses := fun _ => 0
-
-def Binder.index (a : Expr) : Binder := ⟨.index,a⟩
 def Binder.scale (b : Binder) (u : D) := b.mode.weight * u
 def Binder.close (b : Binder) (active : Bool) (u : D) : E Unit := do
   if active then unless Fits b.mode u do throw "binder usage"
@@ -52,15 +39,6 @@ def checkArgsFrom (check : Bool → Expr → E Info) (active : Bool) :
 
 def checkArgs (check : Bool → Expr → E Info) (active : Bool) :=
   checkArgsFrom check active []
-
--- What is left of a field once a recursive result was made from it: a field
--- that may be used many times stays as it is, any other is now an index.
-def keep (b : Mode) : Mode := if YutaUsage.unrestricted b then b else .index
-
--- A kept field is passed once with its contract. Descent gives a result under
--- the original contract, and what is left of the field.
-def Binder.descend (b : Binder) (ih : Expr) : Ctx :=
-  [⟨b.mode,ih⟩,⟨keep b.mode,b.ty⟩]
 
 theorem keepConsumes {b : Mode} (h : (keep b).consumes = true) : b.consumes = true := by
   cases b with
@@ -118,10 +96,6 @@ theorem noRuntimeFrom (check : Bool → Expr → E Info) (active : Bool)
             change (b.scale (p.use i)).get 1 + (rest i).get 1 = 0
             rw [erasedNoRuntime b (silent b (by simp)),h]
             rfl
-
--- Budget for a captured variable with demand one per invocation.
-def descentCost (modes : List Mode) (channel : Fin 2) :=
-  (modes.map fun m => YutaUsage.rank (m.weight.get channel)).sum
 
 theorem erasedDescent :
     descentCost [.pass .erased] 0 = 1 ∧ descentCost [.pass .erased] 1 = 0 := by decide

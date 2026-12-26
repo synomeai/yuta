@@ -1,4 +1,5 @@
 import research.UK2.GeneralTests
+import research.kernel.UK2.Normalization
 
 namespace UK2.Boundary
 open UK2.Tests Expr

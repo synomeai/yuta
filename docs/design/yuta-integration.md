@@ -74,7 +74,7 @@ L1 の閉じた単一要求の正本は既存の次の式にする。
 Built d ∧ RequestOK d q t
 ```
 
-[accepts_iff](../../Yuta/Kernel/M1/Audit.lean) がこの式を判定する。Built.valid から ValidEnv が得られる。ValidEnv は有用な弱い補題用の条件であり、[validityGap](../../research/M1/AuditTests.lean) により逆は成立しない。従来の Admits だけでは環境全体にある未使用の不正な共有を取り逃す。公開名を変えるなら弱い方に用途が分かる名前を与え、互換層で既存の定理を残す。Surface.Built は未完了でも作れる組み立て結果なので、例えば Assembly に改名する。
+[accepts_iff](../../research/kernel/M1/Audit.lean) がこの式を判定する。Built.valid から ValidEnv が得られる。ValidEnv は有用な弱い補題用の条件であり、[validityGap](../../research/M1/AuditTests.lean) により逆は成立しない。従来の Admits だけでは環境全体にある未使用の不正な共有を取り逃す。公開名を変えるなら弱い方に用途が分かる名前を与え、互換層で既存の定理を残す。Surface.Built は未完了でも作れる組み立て結果なので、例えば Assembly に改名する。
 
 意味上の依存と import の依存は別に検査する。最初は [LayerTests](../../research/M1/LayerTests.lean) で閉じた判断から補助定義・構築子をたどる。次に UK2.Check に同居する表引き、分岐レイアウト、使用量計算を下層へ抽出する。ファイルを移す前に各定義の同一性・互換定理を確保する。中間段階で第二の Expr を増やさない。
 

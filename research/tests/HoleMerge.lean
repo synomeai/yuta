@@ -1,4 +1,5 @@
 import research.tests.SignatureSearch
+import research.kernel.UK2.Acceptance
 
 /-! UK-H15 on kernel terms. Each hole is filled by someone who saw only the
 common open signature: older holes stay unknown, and the filler is checked

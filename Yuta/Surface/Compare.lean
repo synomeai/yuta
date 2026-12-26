@@ -64,4 +64,37 @@ def follows (a b proofs : List Module) (plan : Plan) : Err Verdict := do
   | f::_ => return .follows (f.program.filter (·.of.any fun s => v.new.any (·.name == s)))
   | [] => return .unsettled v.new
 
+/-- What the other laws say about each law. -/
+structure Overlap where
+  /-- Laws that the others prove, each with the laws that its proof uses, and the proof. -/
+  extra : List (String × List String × String) := []
+  /-- Laws that some Impl of the others breaks. -/
+  needed : List String := []
+  /-- Neither was found. -/
+  open_ : List String := []
+
+/-- Compare `Γ` without a law with `Γ`. A law that follows stays out, so that
+all of those can go at once, and the others are judged without them. -/
+def overlap (all : List Module) : Overlap := Id.run do
+  let specs := all.filter (·.role == .spec)
+  let near := specs.flatMap (visible all)
+  let mut now := interface (all.filter fun m => near.contains m.name)
+  -- Every look checks all of it again.
+  let left := max 20 (min 150 (120000 / (400 + (now.map fun m => m.text.length).sum)))
+  let mut out : Overlap := {}
+  -- What was added last is the likelier addition.
+  for l in ((openLaws specs).filter ((openHoles all).map Prod.snd).contains).reverse do
+    let less := now.map fun m => {m with items := m.items.filter fun i => m.name ++ "." ++ i.name != l}
+    match follows less now [] {left} with
+    | .ok (.follows ps@(_::_)) =>
+      -- The comparison calls the law `l'`.
+      let bodies := (ps.flatMap fun m => m.items.filterMap fun | .fn d => d.body | _ => none).map
+        (Syn.map (fun x => if x == prime (short l) then short l else x) .hole)
+      let laws := (openLaws less).filter fun k => bodies.any fun b => (b.refs []).contains (short k)
+      out := {out with extra := out.extra ++ [(l,laws,", ".intercalate (bodies.map (·.body)))]}
+      now := less
+    | .ok (.fails ..) => out := {out with needed := l::out.needed}
+    | _ => out := {out with open_ := l::out.open_}
+  return out
+
 end Surface

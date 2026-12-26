@@ -1,3 +1,4 @@
+import Yuta.Kernel.Spec.Terms
 import Yuta.Kernel.Parameters.Renaming
 
 /-! Which types have values that may be copied, when some variables are marked. -/
@@ -5,29 +6,6 @@ namespace OneContext
 open UK2 UK3 Expr
 open Param (Sig Decl)
 open YutaUsage (Mode)
-
-/-- What is known of the variables under a binder. -/
-def under (m : Mode) (free : Nat → Bool) : Nat → Bool
-  | 0 => m == .copied
-  | i+1 => free i
-
-/-- May values of this type be copied? A term that gives types answers
-for the types that it gives. `free i` says that variable `i` is marked. -/
-def copies (d : Sig) (free : Nat → Bool) : Expr → Bool
-  | .univ _ | .pi .many .. => true
-  | .var i => free i
-  | .app f _ => copies d free f
-  | .lam _ _ _ t => copies d (under .index free) t
-  | .fam k xs => match (d.find k).bind Decl.share with
-    | some ps => ps.all fun i => if h : i < xs.length then copies d free xs[i] else false
-    | none => false
-  | .sigma b c a e => (!b.consumes || copies d free a) && (!c.consumes || copies d (under b free) e)
-  | _ => false
-termination_by t => sizeOf t
-decreasing_by
-  all_goals first | decreasing_tactic | (have := List.sizeOf_lt_of_mem (List.getElem_mem h); simp_wf; omega)
-
-def Copyable (d : Sig) (free : Nat → Bool) (a : Expr) := ∃ n, Star a n ∧ copies d free n = true
 
 def IsLam (t : Expr) := ∃ k b a e, t = .lam k b a e
 

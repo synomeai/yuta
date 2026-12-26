@@ -16,8 +16,8 @@ verify ok sc g t a = true ↔ Formed d g ∧ TypeOf d g a ∧ Judges d g t a
 |---|---|---|
 | 正規化 | `SN t` があれば、[整礎再帰](m1-direct-normalization.md) で `nf` を計算する。十分な上限があることは証明にだけ使う(`UK3.Compute.ends`、UK-H23)。旧 `norm` が成功したときの値とは常に一致する | [Normalize](../../Yuta/Kernel/M1/Normalize.lean) |
 | 変換 | 両辺が強正規化するなら正規形の一致と `Join`、`Converts` は同値。到達可能性と正規形であることも示す | [Conversion](../../Yuta/Kernel/M1/Conversion.lean) |
-| 型合成 | `Answer.yes` は型と導出と型の形成を、`no` はどの型も付かない証明を返す。型の一意性から別の期待型との比較を正当化する | [Decision](../../Yuta/Kernel/M1/Decision.lean)、[Unpack](../../Yuta/Kernel/M1/Unpack.lean) |
-| 宣言と文脈 | 引数を順に代入し、分岐の要求を生成する。構文の大きさで再帰し、文脈・期待型・項を検査する | [Schema](../../Yuta/Kernel/M1/Schema.lean)、[Infer](../../Yuta/Kernel/M1/Infer.lean) |
+| 型合成 | `Answer.yes` は型と導出と型の形成を、`no` はどの型も付かない証明を返す。型の一意性から別の期待型との比較を正当化する | [Decision](../../research/kernel/M1/Decision.lean)、[Unpack](../../research/kernel/M1/Unpack.lean) |
+| 宣言と文脈 | 引数を順に代入し、分岐の要求を生成する。構文の大きさで再帰し、文脈・期待型・項を検査する | [Schema](../../Yuta/Kernel/M1/Schema.lean)、[Infer](../../research/kernel/M1/Infer.lean) |
 
 大域名を残す比較と、定義を展開した後の正規化を区別する。Bit の定義 zero は前者では名前のまま、後者では第0構築子になる。UK-H17 で扱う実装の速度や本番への切り替えは今回の判定に含めない。
 

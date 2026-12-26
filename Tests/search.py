@@ -5,6 +5,7 @@ say that it does not know. It may not accept or claim anything that is false."""
 import itertools
 import pathlib
 import random
+import re
 import subprocess
 import sys
 import tempfile
@@ -71,13 +72,34 @@ def compare_case(seed):
     return "compare " + ("undecided" if says == "undecided" else truth)
 
 
+def judged(laws, out):
+    """Redundant laws can go together; a needed one cannot go after them."""
+    name = lambda l: int(l.split(".l")[1])
+    now = list(range(len(laws)))
+    for l in re.findall(r"// redundant: (\S+)", out):
+        now.remove(name(l))
+    of = lambda ls: allowed([laws[i] for i in ls])
+    assert of(now) == allowed(laws), (laws, out)
+    for ls in re.findall(r"// needed.*?: (.*)", out):
+        for l in ls.split(", "):
+            assert of([i for i in now if i != name(l)]) != of(now), (laws, l, out)
+    left = re.findall(r"// not known.*?: (.*)", out)
+    return len(laws) - len(now), len(re.findall(r"S\.l\d", " ".join(left)))
+
+
 def fill_case(seed):
     laws = random_laws(random.Random(seed))
     code, out = yuta("$0", "--fill", texts=[spec(laws)])
     if code == 0:
         assert allowed(laws), (seed, laws, out)
+        judged(laws, out)
         assert yuta("$0", "$1", texts=[spec(laws), out]) == (0, "checked"), (seed, laws, out)
         return "fill found"
+    if out.startswith("contradiction"):
+        # The laws it names contradict each other, and no fewer of them do.
+        core = [laws[int(i)] for i in re.findall(r"S\.l(\d)", out.split("\n")[0])]
+        assert code == 1 and not allowed(core) and all(allowed([l for l in core if l != k]) for k in set(core)), (seed, laws, out)
+        return "fill contradiction"
     assert code == 1 and out.startswith("nothing found"), (seed, laws, out)
     return "fill missed" if allowed(laws) else "fill impossible"
 
@@ -267,7 +289,7 @@ def main():
         print(f"{k}: {v}")
     # The answers must not all be of the cautious kind.
     for k in () if count < 60 else ("compare equivalent", "compare stronger", "compare weaker", "compare incomparable",
-              "fill found", "fill impossible", "exchange accepted", "exchange refused"):
+              "fill found", "fill contradiction", "exchange accepted", "exchange refused"):
         assert seen[k], k
 
 
