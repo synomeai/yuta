@@ -80,6 +80,7 @@ structure Names where
   fams : Std.HashMap String String := {}
   consts : Std.HashMap String String := {}
 
+def Names.name (n : Names) (k : String) : String := (n.consts.get? k).getD (n.fams.getD k k)
 def Names.map (n : Names) : UK3.SigMap := ⟨fun k => n.fams.getD k k,fun k => .global (n.consts.getD k k)⟩
 
 /-- A part, with what its names became. -/
@@ -151,6 +152,8 @@ def linkType (w : World) (l : Linking) (k : String) (share hole : Bool) (f : Fam
   let made : Made := .data name share false ⟨f.indices.map l.names.map.act,f.rows.map l.names.map.row⟩ none
   let out := if found then out else {out with env := out.env.know made}
   let l := to {l with out} name
+  let kernel := l.out.env.kernel.learn w.env.kernel k name l.names.name l.names.map.act
+  let out := {out with env := {out.env with kernel}}
   let mut equalities := out.equalities
   if let some (a,_) := w.equalities.find? (·.2 == k) then
     let a ← compute (l.names.map.act a)
@@ -190,17 +193,18 @@ def linkTerm (w : World) (l : Linking) (k : String) (b : Binder) (body : Option 
 /-- Link the declarations of the part `w`, oldest first. -/
 def linkAll (w out : World) : Err Linking := do
   let made := w.env.log.reverse.map (·.1)
+  let some kernel := out.env.kernel.adopt ⟨_,w.env.kernel.log⟩ | throw "the parts do not have the same types"
+  let out := {out with env := {out.env with kernel}}
   let l ← made.foldlM (init := {out}) fun l i => match i with
     | .data k share hole f _ => linkType w l k share hole f
     | .const k b body => linkTerm w l k b body
   let d := l.out.env.kernel
-  let rename := fun k => (l.names.consts.get? k).getD (l.names.fams.getD k k)
-  if let some kernel := d.link w.env.kernel l.fills rename l.names.map.act then
+  if let some kernel := d.link w.env.kernel l.fills l.names.name l.names.map.act then
     return {l with out := {l.out with env := {l.out.env with kernel}}}
   -- Find the hole again, to name it.
   for i in made do
     if let .const k b none := i then
-      let some g := l.out.env.globals.find? (·.name == rename k) | continue
+      let some g := l.out.env.globals.find? (·.name == l.names.name k) | continue
       unless (same (l.placed g.binding.ty) (l.placed b.ty)).isOk do throw s!"{g.name} does not have the type of {k}"
   throw "the parts do not fit together"
 

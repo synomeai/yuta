@@ -215,6 +215,13 @@ def push (d : Kernel) : Made → Option Kernel
       | some t => {d' with bodies := d'.bodies.insert k (.mk fun _ => d.view.act t)}
       | none => {d' with open_ := d'.open_.insert k (d.view.act b.ty)}
 
+/-- The family `k` of `p` is called `name` here. -/
+def learn (d p : Kernel) (k name : String) (rename : String → String) (act : Expr → Expr) : Kernel :=
+  match p.needs.get? k with
+  | some a => if d.needs.contains name then d else
+    {d with needs := d.needs.insert name {a with args := a.args.map act, deps := a.deps.map rename}}
+  | none => d
+
 /-- Put the declarations of `p` after those of `d`. `fills` gives, newest first,
 the names in `d` that fill the holes of `p`. Only the types of these are compared
 with what the holes ask for (`OneContext.linkAll`); no declaration is checked
@@ -230,9 +237,6 @@ def link (d p : Kernel) (fills : List (Option String)) (rename : String → Stri
   let m := l.out.items.length
   let place := fun (level : Nat) => m-1-l.ren.to (n-1-level)
   let old := {d with fams := u.fams, log := u.log, module := l.out}
-  let old := p.needs.toList.foldl (fun d (k,a) =>
-    let args := a.args.map act
-    if d.needs.contains (rename k) then d else {d with needs := d.needs.insert (rename k) {a with args, deps := a.deps.map rename}}) old
   -- Oldest first, so that every body is in its place in the later ones.
   let names := (p.level.toList.filter fun (k,_) => p.bodies.contains k).mergeSort fun a b => a.2 ≤ b.2
   return names.foldl (fun d (k,i) => if d.level.contains (rename k) then d else
@@ -270,6 +274,8 @@ def Env.know (d : Env) (i : Made) : Env := {d with toEnv := table d.toEnv i}
 /-- Why a declaration was refused. This only words the message: the type is read
 again, and if nothing is wrong with it, the values are not used as declared. -/
 def Env.reason (d : Env) (a : Expr) (body : Option Expr) : String :=
+  -- An unknown type is a variable in the kernel, so nothing takes its values apart.
+  if (a::body.toList).any fun t => !UK3.avoids d.kernel.open_.contains t then "this depends on what fills a hidden type" else
   let types : E Unit := do
     discard <| sortLevel (← infer d limit false [] a).ty
     if let some t := body then same (← infer d limit false [] t).ty a

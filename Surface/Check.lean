@@ -62,21 +62,6 @@ def load (all : List Module) (fillers : List (String × String)) (assume : Bool)
         w := {w with fns := w.fns ++ [(key,{decl := d, scope})]}
   return {w with base := some {w with fillers := [], assume := true}}
 
-/-- An unknown type is declared as a type without constructors. The kernel
-would let anything follow from a value of it, but its filler may have values.
-So no accepted term may take one apart, however the term was made. -/
-def World.keepsHidden (w : World) : Err Unit := do
-  let hidden := (w.insts.filter (·.opaque_)).map (·.family)
-  let opens := fun t => !UK3.avoids (hidden.contains ·) t
-  for e in w.env.globals do
-    let body := match e.source with | .definition t => [t] | _ => []
-    if (e.binding.ty :: body).any opens then throw s!"{short e.name} depends on what fills a hidden type"
-  for (k,_,f) in w.env.families do
-    if (f.indices ++ f.rows.flatMap fun r => r.result ++ r.fields.map fun
-        | .stored b => b.ty
-        | .child _ ix => .fam k ix).any opens then
-      throw s!"{k} depends on what fills a hidden type"
-
 /-- Check a function with type parameters at types nobody knows: what holds for
 them holds for every type. A parameter is a resource, or information when the
 function needs that. The world it was checked in is returned to be read again;
@@ -88,8 +73,6 @@ def generic (key : String) (d : FnDecl) : M (String × World) := do
     let trial : M Unit := do
       modify fun w => {w with types := w.types ++ types}
       discard <| demand d.pos key (types.map fun (k,_) => .mk k [])
-      let w ← get
-      w.keepsHidden
     return (trial.run start).map Prod.snd
   let found ← match ← attempt false,← attempt true with
     | .ok w,_ | _,.ok w => pure w
@@ -110,7 +93,6 @@ def checkAll (w : World) : Err (World × List (String × World)) := do
   let (trials,w) ← work.run w
   if !w.assume && w.holes.isEmpty then
     if let some e := w.env.globals.find? (·.source matches .external) then throw s!"nothing fills {e.name}"
-  w.keepsHidden
   return (w,trials)
 
 end Surface
