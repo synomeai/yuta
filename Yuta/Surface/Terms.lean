@@ -501,6 +501,12 @@ def branchNames (depth : Nat) (rows : List Rule) (c : Nat) (name : String) (bits
     let x := match pats[i]? with | some (.var _ x) => x | _ => s!"x{depth+i}"
     if r then [x,x ++ "'"] else [x]).reverse
 
+/-- How a call is refused that no recursion here has the result of, and one
+where there is no recursion yet. -/
+def onlyOnParts := "may call itself only on"
+def onItself := "depends on itself"
+def noResult (m : String) : Bool := [onlyOnParts,onItself].any fun w => (m.splitOn w).length > 1
+
 /-- One function of a recursive group. `scope` starts with its parameters. -/
 structure Task where
   name : String
@@ -549,12 +555,8 @@ def beyondDirect (tasks : List Task) (t : Task) (r : Rule) : Bool :=
 would compute only that subexpression, not the recursive result. -/
 def Task.next? (t : Task) (r : Rule) : Option (Nat × Pos × List (Pat × Syn)) := do
   let .cases p (.name _ y []) "" arms := r.body | none
-  -- A catch-all does not inspect y. In particular, a deep call in some
-  -- other branch must not turn this match into an elimination on y.
-  let (.ctor ..,_)::_ := arms | none
   let q ← t.names.idxOf? y
   guard (t.open_.contains q && !r.pats.any (·.binds.contains y))
-  guard (beyondDirect [t] t r)
   return (q,p,arms)
 
 /-- A deeper part requires opening a child. Matching a different parameter
@@ -1059,7 +1061,7 @@ partial def selfCall (s : Scope) (p : Pos) (x : String) (xs : List Syn) : M (Exp
       if let some (_,result) := (← r.all s).find? (some ·.1 == t) then return some (r,← result)
     return none
   let some (site,result) ← smaller
-    | failAt p s!"{x} may call itself only on {if first.course.isNone then "a direct part" else "a part"} of the value it matches first"
+    | failAt p s!"{x} {onlyOnParts} {if first.course.isNone then "a direct part" else "a part"} of the value it matches first"
   let rest := site.open_.filterMap (xs[·]?)
   applyArgs s p x result (← typeOf s result) rest
 
@@ -1357,7 +1359,7 @@ partial def demand (p : Pos) (base : String) (targs : List TRef) : M FnInfo := d
   let some entry := (← get).fns.lookup key | failAt p "unknown name"
   match entry.state with
   | .done f => return f
-  | .busy => failAt p s!"{short base} depends on itself"
+  | .busy => failAt p s!"{short base} {onItself}"
   | .pending =>
     if let some f ← takeFn ⟨check,synth,demand⟩ key base entry then return f
     define key base entry
@@ -1718,7 +1720,8 @@ partial def arm (t : Task) (inst : Inst) (k : String) (j : Nat) (s : Scope) (goa
         let fixed := (t.at_,whole) :: t.fixed.map fun (i,v) => (i,lift depth v)
         -- The results there are may be enough. Then this is a match as any other.
         let before ← get
-        try return ← matrix s goal fields rows t.pos catch _ =>
+        try return ← matrix s goal fields rows t.pos catch m =>
+          unless noResult m do throw m
           set before
           return ← recurse {t with
             scope := here, at_ := q, rebound := t.open_, open_ := t.open_.erase q
