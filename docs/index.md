@@ -58,6 +58,7 @@ git show archive/old-docs:docs/b32h.md
 - [コンポーネント間で何を共有するか](component-boundary.md)、[何を同じと見なせるか](identity.md)
 - [構成から仕様を書く](construction-spec.md)、[仕様を要求文脈で扱う範囲](requirements.md)
 - [補完の数学](math.md)、[未完成のソフトウェアの共通表現](open-program.md)、[処理系自身の設計案](toolchain.md)
+- [yuta が自分自身を作り替え続けられる条件](ecosystem.md)　変更の後も保守を続けられることを最大不動点で表す提案。[yuta を一つの言語体系にする](yuta-integration.md)　統合の提案と、その後に実現した部分。
 
 ## 資源と外の世界
 
