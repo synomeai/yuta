@@ -55,58 +55,48 @@ structure Needs where
   types : List Expr := []
   deriving Inhabited
 
+/-- A motive and a branch get the first arguments again, and do not use them. -/
+def Needs.idle (f : Needs) (c : Calls) (t : Expr) : Expr :=
+  f.types.zipIdx.foldr (fun (a,i) t => .lam c .index (subst ((f.args.take i).reverse.map (lift i)) a) (lift 1 t)) t
+
 /-! ### From the elaborator to the kernel
 
-In two steps: every family gets its first arguments, and then the names of
-entries become variables. -/
+Two things change: a name becomes what stands for it, and a family gets its
+first arguments. -/
 
 mutual
-/-- `needs` says which family of the kernel a name means. A name that it does not
+/-- Under `n` binders, `look k n` stands for the name `k`, and `needs k n` says
+which family `k` means, with its first arguments there. A family that it does not
 know is an unknown type, which is an entry. -/
-def explicit (needs : String → Option Needs) : Expr → Expr
-  | .global k => .global k
-  | .univ l => .univ l
-  | .var i => .var i
-  | .pi k b a t => .pi k b (explicit needs a) (explicit needs t)
-  | .lam k b a t => .lam k b (explicit needs a) (explicit needs t)
-  | .app f x => .app (explicit needs f) (explicit needs x)
-  | .sigma b c a t => .sigma b c (explicit needs a) (explicit needs t)
-  | .pack x y z => .pack (explicit needs x) (explicit needs y) (explicit needs z)
-  | .split x m t => .split (explicit needs x) (explicit needs m) (explicit needs t)
-  | .fam k xs => match needs k with
-    | some n => .fam n.name (n.args ++ explicitAll needs xs)
-    | none => apps (.global k) (explicitAll needs xs)
-  | .intro k j xs => let n := (needs k).getD {name := k}; .intro n.name j (n.args ++ explicitAll needs xs)
-  | .elim k p m bs x =>
-    let n := (needs k).getD {name := k}
-    -- A motive and a branch get the parameters again, and do not use them.
-    let idle := fun (c : Calls) (t : Expr) => n.types.zipIdx.foldr (fun (a,i) t => .lam c .index (subst (n.args.take i).reverse a) (lift 1 t)) t
-    .elim n.name (p.map (List.replicate n.args.length false ++ ·)) (idle .many (explicit needs m))
-      ((explicitAll needs bs).map (idle .once)) (explicit needs x)
-def explicitAll (needs : String → Option Needs) : List Expr → List Expr
-  | [] => []
-  | x::xs => explicit needs x::explicitAll needs xs
-end
-
-mutual
-/-- Under `n` binders, `look k n` stands for the name `k`. -/
-def bindNames (look : String → Nat → Expr) (n : Nat) : Expr → Expr
+def write (look : String → Nat → Expr) (needs : String → Nat → Option Needs) (n : Nat) : Expr → Expr
   | .global k => look k n
   | .univ l => .univ l
   | .var i => .var i
-  | .pi k b a t => .pi k b (bindNames look n a) (bindNames look (n+1) t)
-  | .lam k b a t => .lam k b (bindNames look n a) (bindNames look (n+1) t)
-  | .app f x => .app (bindNames look n f) (bindNames look n x)
-  | .sigma b c a t => .sigma b c (bindNames look n a) (bindNames look (n+1) t)
-  | .pack x y z => .pack (bindNames look n x) (bindNames look n y) (bindNames look n z)
-  | .split x m t => .split (bindNames look n x) (bindNames look (n+1) m) (bindNames look (n+2) t)
-  | .fam k xs => .fam k (bindAll look n xs)
-  | .intro k j xs => .intro k j (bindAll look n xs)
-  | .elim k p m bs x => .elim k p (bindNames look n m) (bindAll look n bs) (bindNames look n x)
-def bindAll (look : String → Nat → Expr) (n : Nat) : List Expr → List Expr
+  | .pi k b a t => .pi k b (write look needs n a) (write look needs (n+1) t)
+  | .lam k b a t => .lam k b (write look needs n a) (write look needs (n+1) t)
+  | .app f x => .app (write look needs n f) (write look needs n x)
+  | .sigma b c a t => .sigma b c (write look needs n a) (write look needs (n+1) t)
+  | .pack x y z => .pack (write look needs n x) (write look needs n y) (write look needs n z)
+  | .split x m t => .split (write look needs n x) (write look needs (n+1) m) (write look needs (n+2) t)
+  | .fam k xs => match needs k n with
+    | some f => .fam f.name (f.args ++ writeAll look needs n xs)
+    | none => apps (look k n) (writeAll look needs n xs)
+  | .intro k j xs => let f := (needs k n).getD {name := k}; .intro f.name j (f.args ++ writeAll look needs n xs)
+  | .elim k p m bs x =>
+    let f := (needs k n).getD {name := k}
+    .elim f.name (p.map (List.replicate f.args.length false ++ ·)) (f.idle .many (write look needs n m))
+      ((writeAll look needs n bs).map (f.idle .once)) (write look needs n x)
+def writeAll (look : String → Nat → Expr) (needs : String → Nat → Option Needs) (n : Nat) : List Expr → List Expr
   | [] => []
-  | x::xs => bindNames look n x::bindAll look n xs
+  | x::xs => write look needs n x::writeAll look needs n xs
 end
+
+/-- Put `look k n` for the names, and leave the families as they are. -/
+def bindNames (look : String → Nat → Expr) (n : Nat) (t : Expr) : Expr := write look (fun k _ => some {name := k}) n t
+
+/-- What a family needs when its first arguments are read with `look`. -/
+def Needs.bind (look : String → Nat → Expr) (n : Nat) (f : Needs) : Needs :=
+  if f.args.isEmpty then f else {f with args := f.args.map (bindNames look n)}
 
 mutual
 /-- The names in a term, once each. -/
@@ -128,19 +118,24 @@ structure Kernel where
   module : OneContext.Module fams
   /-- Where an entry stands, counted from the oldest. -/
   level : Std.HashMap String Nat := {}
-  /-- The bodies of the definitions, with every older body in its place. -/
+  /-- The bodies of the definitions. -/
   bodies : Std.HashMap String Expr := {}
-  /-- The types of the entries without a body, in the same form and with explicit families. -/
+  /-- The types of the entries without a body, with every body in its place and with explicit families. -/
   open_ : Std.HashMap String Expr := {}
   needs : Std.HashMap String Needs := {}
 
 namespace Kernel
 instance : Inhabited Kernel := ⟨{log := .nil, module := .empty}⟩
 
-/-- Names with a body give way to the body. -/
-def view (d : Kernel) : UK3.SigMap := {glob := fun k => (d.bodies.get? k).getD (.global k)}
+/-- Names with a body give way to the body. A body names older entries only, so
+the number of entries is enough. -/
+def view (d : Kernel) : UK3.SigMap := go d.level.size
+where go : Nat → UK3.SigMap
+  | 0 => {}
+  | n+1 => {glob := fun k => match d.bodies.get? k with | some t => (go n).act t | none => .global k}
 
-def explicit (d : Kernel) (t : Expr) : Expr := Surface.explicit (d.needs.get? ·) t
+/-- With explicit families, and the names as they are. -/
+def explicit (d : Kernel) (t : Expr) : Expr := write (fun k _ => .global k) (fun k _ => d.needs.get? k) 0 t
 
 /-- The entries without a body that these terms need, and those that the types of
 these need, oldest first. -/
@@ -160,7 +155,8 @@ def look (d : Kernel) (k : String) (n : Nat) : Expr :=
   | some l => .var (n+(d.module.items.length-1-l))
   | none => .global k
 
-def entry (d : Kernel) (t : Expr) : Expr := bindNames d.look 0 (d.explicit t)
+def writeAt (d : Kernel) (n : Nat) (t : Expr) : Expr := write d.look (fun k n => (d.needs.get? k).map (·.bind d.look n)) n t
+def entry (d : Kernel) (t : Expr) : Expr := d.writeAt 0 t
 
 def typeOfHole (f : Family) : Expr := f.indices.foldr (.pi .many .index) (.univ 0)
 
@@ -173,7 +169,8 @@ def closed (d : Kernel) (name : String) (share : Bool) (f : Family) : Needs × P
   let look := fun (ks : List String) k i => match ks.idxOf? k with | some j => .var (i+(ks.length-1-j)) | none => .global k
   let types := ks.zipIdx.map fun (k,i) => bindNames (look (ks.take i)) 0 ((d.open_.get? k).getD (.univ 0))
   let needs : Needs := ⟨name,ks.map .global,types⟩
-  let go := fun i t => bindNames (look ks) i (Surface.explicit (d.needs.insert name needs).get? t)
+  let all := d.needs.insert name needs
+  let go := write (look ks) fun k n => (all.get? k).map (·.bind (look ks) n)
   let fields := fun (r : Row) => types.map (Field.stored ∘ Binder.index) ++ r.fields.zipIdx.map fun
     | (.stored b,i) => .stored {b with ty := go i b.ty}
     | (.child m ix,i) => .child m (Param.paramVars n i ++ ix.map (go i))
@@ -214,7 +211,7 @@ def agrees (d : Kernel) (n : Needs) (g : Param.Decl) (share : Bool) (f : Family)
     | .ok x,.ok y => x == y
     | _,_ => false
   let all := fun (xs ys : List Expr) => xs.length == ys.length && (xs.zip ys).all fun (x,y) => same x y
-  let go := fun i t => bindNames d.look i (d.explicit t)
+  let go := d.writeAt
   g.params == n.args.length && (!share || g.share.isSome) &&
   all ((g.shape.indices.drop g.params).zipIdx.map fun (a,i) => at_ i a) (f.indices.zipIdx.map fun (a,i) => go i a) &&
   g.shape.rows.length == f.rows.length && (g.shape.rows.zip f.rows).all fun (r,s) =>
@@ -250,7 +247,7 @@ def push (d : Kernel) : Made → Option Kernel
   | .const k b body => do
     guard (fixedAt 0 b.ty && body.all (fixedAt 0))
     d.extend k ⟨b.mode,d.entry b.ty,body.map d.entry⟩ fun d' => match body with
-      | some t => {d' with bodies := d'.bodies.insert k (d.view.act t)}
+      | some t => {d' with bodies := d'.bodies.insert k t}
       | none => {d' with open_ := d'.open_.insert k (d.explicit (d.view.act b.ty))}
 
 /-- The family `k` of `p` is called `name` here, and the entry `x` is `rename x`. -/
@@ -277,7 +274,7 @@ def link (d p : Kernel) (fills : List (Option String)) (rename : String → Stri
   -- Oldest first, so that every body is in its place in the later ones.
   let names := (p.level.toList.filter fun (k,_) => p.bodies.contains k).mergeSort fun a b => a.2 ≤ b.2
   return names.foldl (fun d (k,i) => if d.level.contains (rename k) then d else
-    let t := d.view.act (act ((p.bodies.get? k).getD (.global k)))
+    let t := act ((p.bodies.get? k).getD (.global k))
     {d with level := d.level.insert (rename k) (place i), bodies := d.bodies.insert (rename k) t}) old
 
 /-- Whether a closed term may run once. `OneContext.Built.safe` says what this establishes. -/

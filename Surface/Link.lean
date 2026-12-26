@@ -183,7 +183,7 @@ def linkTerm (w : World) (l : Linking) (k : String) (b : Binder) (body : Option 
   -- Two parts may contain the same declaration.
   if let some g := out.env.globals.find? (·.name == k) then
     let l' := to l k
-    if (b.mode == .index || g.binding.mode == b.mode) && out.env.kernel.bodies.get? k == some (l'.placed body) then return l'
+    if (b.mode == .index || g.binding.mode == b.mode) && (out.env.kernel.bodies.get? k).any (fun t => t == l'.names.map.act body || out.env.kernel.view.act t == l'.placed body) then return l'
     throw s!"{k} has two different meanings"
   let act := l.names.map.act
   let env := out.env.know (.const k ⟨b.mode,act b.ty⟩ (some (act body)))
