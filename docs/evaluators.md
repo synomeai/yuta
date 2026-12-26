@@ -18,7 +18,7 @@
 | 検査に通った項は、開いた項でも、そうなる | `UK3.checkedComputes` |
 | 燃料なしの正規形 `nf` は、`UK2.computeAt` が結果を返せばそれと一致する | `M1.Total.agrees` |
 | 検査に通った閉じた項では、上限を十分大きくすれば `Surface.Machine` が必ず値を返し、その表示は `compute` の結果の表示と一致する | `Surface.Machine.runs` |
-| 接続した環境(監査をやり直していない環境)でも同じ | `Surface.Machine.runsLinked` |
+| `UK3.weave` で接続した環境(監査をやり直していない環境)でも同じ。今の `yuta` の接続にはまだ移していない([UK-H27](declarations.md)) | `Surface.Machine.runsLinked` |
 | 上限の取り方によらず、`Surface.Machine` と `compute` がどちらも結果を示せば、同じ結果である | `Surface.Machine.agrees` |
 
 どれも `sorry` はない。公理は `propext`、`Classical.choice`、`Quot.sound` だけ。

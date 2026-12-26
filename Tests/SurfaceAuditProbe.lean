@@ -36,14 +36,34 @@ def bindGlobals (ks : List String) (d : Nat) : Expr → Expr
   | .intro i j xs => .intro i j (xs.map (bindGlobals ks d))
   | .elim i r m bs x => .elim i r (bindGlobals ks d m) (bs.map (bindGlobals ks d)) (bindGlobals ks d x)
 
+/-- `yuta` finds the type of a term with every body in its place, and makes a
+constant afresh at each mention, also when it is a resource (UK-H27).
+`M1.Total.audit` does neither. It is therefore given the declarations with the
+bodies already in place, and without the constants that are resources. -/
+def written (w : World) : World :=
+  let step := fun (e : Entry) ((made,kept) : List (String × Expr) × List Entry) =>
+    let go := (UK3.place id made).act
+    let e := {e with binding := {e.binding with ty := go e.binding.ty}
+                     source := match e.source with | .definition t => .definition (go t) | s => s}
+    match e.binding.mode,e.source with
+    | .pass _,.definition t => ((e.name,t)::made,if shareShape w.env.data e.binding.ty then e::kept else kept)
+    | _,_ => (made,e::kept)
+  {w with env := {w.env with globals := (w.env.globals.foldr step ([],[])).2}}
+
+/-- The laws whose proofs nothing counted, newest first, with type and proof. -/
+def uncounted (w : World) : List (String × Expr × Expr) :=
+  w.env.globals.filterMap fun e => match e.binding.mode,e.source with
+    | .index,.definition t => some (e.name,e.binding.ty,t)
+    | _,_ => none
+
 /-- `(fun (index _ : ty) => nothing) proof`, inside one such binder for every
 other proof that this one names. -/
 def witness (w : World) (key : String) : Err Expr := do
-  let all := w.unspent.reverse
+  let all := (uncounted w).reverse
   -- Older proofs come first, and a proof names only older ones.
-  let (needs,_) := w.unspent.foldl (fun (acc,want) (k,ty,t) =>
+  let (needs,_) := (uncounted w).foldl (fun (acc,want) (k,ty,t) =>
     if !want.contains k then (acc,want) else
-    let more := (all.map (·.1)).filter fun j => j != k && (namesAny [j] ty || namesAny [j] t)
+    let more := (all.map (·.1)).filter fun j => j != k && (anyGlobal (· == j) ty || anyGlobal (· == j) t)
     ((k,ty,t)::acc,more ++ want)) (([] : List (String × Expr × Expr)),[key])
   unless (needs.getLast?.map (·.1)) == some key do throw s!"{short key} has no proof"
   let rec nest : List (String × Expr × Expr) → List String → Expr
@@ -53,20 +73,21 @@ def witness (w : World) (key : String) : Err Expr := do
 
 /-- The declarations as the kernel audits them: each law checked without
 counting is replaced by the constant function that holds its proof. -/
-def audited (w : World) : Err Env := do
-  if w.unspent.isEmpty then return w.env
-  let names := w.unspent.map (·.1)
-  let env := {w.env with globals := w.env.globals.filter fun e => !names.contains e.name}
+def audited (w : World) : Err UK2.Env := do
+  let w := written w
+  if (uncounted w).isEmpty then return w.env.toEnv
+  let names := (uncounted w).map (·.1)
+  let env := {w.env.toEnv with globals := w.env.globals.filter fun e => !names.contains e.name}
   let env ← if (env.families.lookup "nothing").isSome then pure env else declareData env "nothing" ⟨[],[⟨[],[]⟩]⟩
   let held ← names.mapM fun k => return ⟨k,⟨reuse,.fam "nothing" []⟩,.definition (← witness w k)⟩
   return {env with globals := held ++ env.globals}
 
--- Mirror the non-thunk call construction in Surface.run for these examples.
+-- Mirror the call construction in Surface.run for these examples.
 -- Input elaboration is still the current bounded Surface path.
 def call (w : World) (name : String) (inputs : List String) : Err String := do
   let some (key,e) := w.fns.find? (fun x => short x.1 == name) | throw name
   let .done f := e.state | throw key
-  if f.law || f.thunk || inputs.length != f.names.length then throw "unexpected signature"
+  if f.law || inputs.length != f.names.length then throw "unexpected signature"
   let some body := w.defs.lookup f.key | throw "missing body"
   let mut world := w
   let mut t := body
@@ -118,12 +139,14 @@ def probe (paths : List String) : ExceptT String IO String := do
   let specOnly := paths == ["Format/Spec"]
   let count := paths.contains "Count"
   let queue := paths.contains "Queue/Spec"
+  -- A proof here compares types only after a name in it is replaced by its body.
+  let short := paths == ["Laws"]
   let held := if count then 3 else if queue then 1 else 0
   let want := if count then "Suc(Zero)" else if queue then "Held(Held(End, A), B)"
     else if paths.contains "Format/Spec" && !specOnly then "Ok(Cons(V2, Cons(Data, Nil)))" else "-"
-  let summary := s!"run={output} open={n} held={w.unspent.length} raw={raw} audited={audited}"
-  unless n == (if specOnly then 8 else 0) && w.unspent.length == held &&
-      raw == (!specOnly && held == 0) && audited == !specOnly && output == want do
+  let summary := s!"run={output} open={n} held={(uncounted w).length} raw={raw} audited={audited}"
+  unless n == (if specOnly then 8 else 0) && (uncounted w).length == held &&
+      raw == (!specOnly && !short && held == 0) && audited == !specOnly && output == want do
     throw s!"changed observation: {summary}"
   return summary
 
