@@ -418,7 +418,7 @@ theorem haltFunction {p x ts xs want t a ρ ms} (H : Here s M L θ v c) (q : fun
     dsimp only at q
     split at q
     · rename_i none_
-      cases hd : doneOf v (baseOf v x m₁ d₁) with
+      cases hd : doneOf v (baseOf v m₁ d₁) with
       | none => rw [hd] at q; cases q
       | some f =>
         rw [hd] at q

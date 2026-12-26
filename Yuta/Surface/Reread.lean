@@ -173,8 +173,8 @@ def typeNamed (x : String) : R (Option (DataDecl × String)) := do
   for m in v.mods do
     let some mod := v.all.find? (·.name == m) | continue
     if let some (.data d) := itemOf mod x then
-      let by_ := if d.ctors.isSome then none else fillerOf v m fun n => itemOf n x matches some (.data _)
-      return some (d,(by_.map (·.name)).getD m ++ "." ++ x)
+      let by_ := if d.ctors.isSome then none else fillerOf v m fun n => itemOf n d.name matches some (.data _)
+      return some (d,(by_.map (·.name)).getD m ++ "." ++ d.name)
   return none
 
 /-- Where a function name is declared. -/
@@ -185,9 +185,9 @@ def ownerOf (v : View) (x : String) : Option (String × FnDecl) :=
     | _ => none
 
 /-- What a function of `m` is called after the holes are filled. -/
-def baseOf (v : View) (x m : String) (d : FnDecl) : String :=
-  let by_ := if d.body.isSome then none else fillerOf v m fun n => itemOf n x matches some (.fn _)
-  (by_.map (·.name)).getD m ++ "." ++ x
+def baseOf (v : View) (m : String) (d : FnDecl) : String :=
+  let by_ := if d.body.isSome then none else fillerOf v m fun n => itemOf n d.name matches some (.fn _)
+  (by_.map (·.name)).getD m ++ "." ++ d.name
 
 /-- The type that has a constructor of this name. -/
 def makerOf (v : View) (c : String) : Option String :=
@@ -639,7 +639,7 @@ def function (fuel : Nat) (p : Pos) (x : String) (ts : List Syn) (xs : List Syn)
   if special "inject" x ts xs then wrong p s!"{x} cannot be compared here; give this proof a law of its own" else
   let v ← read
   let some (m,d) := ownerOf v x | wrong p s!"unknown name {x}"
-  let base := baseOf v x m d
+  let base := baseOf v m d
   let call := fun (f : FnInfo) => do
     let head := Expr.global f.key
     apply fuel p head f.ty xs

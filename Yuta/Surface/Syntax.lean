@@ -60,10 +60,10 @@ end
 deriving instance Inhabited for Syn
 deriving instance Inhabited for Param
 
-def Param.pos : Param → Pos | .mk p .. => p
-def Param.usage : Param → Option Mode | .mk _ u .. => u
-def Param.name : Param → String | .mk _ _ x _ => x
-def Param.ty : Param → Option Syn | .mk _ _ _ t => t
+def Param.pos : Param ν → Pos | .mk p .. => p
+def Param.usage : Param ν → Option Mode | .mk _ u .. => u
+def Param.name : Param ν → ν | .mk _ _ x _ => x
+def Param.ty : Param ν → Option (Syn ν) | .mk _ _ _ t => t
 
 /-- The parameters of `fn(x) { ... }`, where a lone name is the parameter and not its type. -/
 def Param.asBinder : Param → Param
@@ -120,12 +120,12 @@ inductive Item (ν : Type := String) where
   | use (p : Pos) (x : String)
   deriving Inhabited
 
-def Item.name : Item → String
+def Item.name : Item ν → String
   | .data d => d.name
   | .fn f => f.name
   | .use _ x => x
 
-def Item.pos : Item → Pos
+def Item.pos : Item ν → Pos
   | .data d => d.pos
   | .fn f => f.pos
   | .use p _ => p
@@ -141,7 +141,7 @@ deriving instance BEq for Pat, Syn, Param
 deriving instance BEq for Ctor
 deriving instance BEq for DataDecl, FnDecl
 /-- Whether two declarations are the same, except for where they are written. -/
-def Item.same : Item → Item → Bool
+def Item.same [BEq ν] : Item ν → Item ν → Bool
   | .data a,.data b => a == b
   | .fn a,.fn b => a == b
   | .use _ x,.use _ y => x == y
@@ -160,8 +160,17 @@ structure Module (ν : Type := String) where
 /-- A name written in digits. -/
 def isNumeral (x : String) : Bool := x.front.isDigit
 
+/-- The name without the module in front of it. -/
+def lastName (x : String) : String := if x.toList.contains '.' then ((x.splitOn ".").getLast?).getD x else x
+
+/-- What `x` is called inside the module `m`. Every declaration has two names,
+`next` and `Talk.next`: the second one is the first one in `Talk` and nothing in
+any other module. Where one of them is enough, the second is gone before this is
+asked (`Yuta/Surface/Resolve.lean`). -/
+def bare (m x : String) : String := if x.contains '.' && x.startsWith (m ++ ".") then (x.drop (m.length+1)).toString else x
+
 /-- The name of a type or of a constructor. A constructor may be a number. -/
-def isUpper (x : String) : Bool := x.front.isUpper || isNumeral x
+def isUpper (x : String) : Bool := (lastName x).front.isUpper || isNumeral x
 
 /-- The smallest number that a constructor writes. A name that is a number says it. -/
 def Ctor.least (c : Ctor) : Option Nat := c.adds <|> if isNumeral c.name then c.name.toNat? else none

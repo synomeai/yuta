@@ -54,7 +54,7 @@ def follows (a b proofs : List Module) (plan : Plan) : Err Verdict := do
         return .fails ((k.splitOn ".").getLast!.dropEnd 1).toString x m
   -- What fills the first Spec here would be one Impl of it, not whatever fills it.
   unfilled v.old proofs "must stay unknown while the Specs are compared"
-  let start := v.all ++ proofs
+  let start := oneName (v.all ++ proofs)
   unless (openHoles start).any fun h => laws.contains h.2 do
     discard <| certify (look v) start
     return .follows proofs

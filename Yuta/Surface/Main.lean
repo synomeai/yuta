@@ -91,7 +91,7 @@ private def check (files rest : List String) : Run UInt32 := do
       IO.println (if missing.isEmpty then "checked" else s!"checked, open: {", ".intercalate (missing.map Prod.snd)}")
       -- What is still open may ask for the impossible. This only warns: what a
       -- short look finds must not decide what is accepted.
-      if let .ok (some c) := contradiction all 1 2 300 then
+      if let .ok (some c) := contradiction (oneName all) 1 2 300 then
         IO.println s!"warning: {c.show}"
     runs all b rest
     return 0
@@ -99,7 +99,7 @@ private def check (files rest : List String) : Run UInt32 := do
 /-- Fill holes, and Specs that nobody filled. Prints the modules that are new
 or changed; nothing is written to a file. -/
 private def fill (files : List String) (most : Nat) : Run UInt32 := do
-  let all ← readAll files
+  let all := oneName (← readAll files)
   discard <| MonadExcept.ofExcept (build all)
   if let some c ← MonadExcept.ofExcept (contradiction all) then
     IO.println (c.show ++ "\n\n" ++ printed (c.program.drop all.length))
@@ -141,7 +141,7 @@ private def compare (a b proofs : List String) : Run UInt32 := do
     | .unsettled ms => IO.println s!"{title}: still to be proved\n{printed ms}"
   -- Everything follows from laws that contradict each other.
   for (title,s) in [("first",a),("second",b)] do
-    if let .ok (some c) := contradiction (interface s) then
+    if let .ok (some c) := contradiction (oneName (interface s)) then
       IO.println s!"the {title} Spec contradicts itself: {", ".intercalate c.laws}"
   return match there,back with
     | .unsettled _,_ | _,.unsettled _ => 1
@@ -156,7 +156,7 @@ private def exchange (old new move rest : List String) : Run UInt32 := do
     IO.println (printed [spec])
     return 1
   MonadExcept.ofExcept (unfilled v.all move "belongs to a version; give it there")
-  let all := v.all ++ [spec] ++ move
+  let all := oneName (v.all ++ [spec] ++ move)
   match made : allAtOnce all with
   | .error e => throw e
   | .ok b =>

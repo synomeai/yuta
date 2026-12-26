@@ -110,7 +110,8 @@ def Renaming.map (n : Renaming) : UK3.SigMap := ⟨fun k => n.fams.getD k k,fun 
 /-- What a place in the source stands for, once its type is known. After the
 elaborator nothing reads the short form (`Yuta/Surface/Written.lean`). -/
 inductive Short where
-  /-- A constructor that still takes this many fields: the function of them. -/
+  /-- A constructor by its own name, without its module. When it still takes some
+  fields, the function of them. -/
   | function (more : Nat)
   /-- A number, by its constructors. -/
   | number (t : Syn)

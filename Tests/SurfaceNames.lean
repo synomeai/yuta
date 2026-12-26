@@ -73,6 +73,21 @@ private def again (src : String) : Bool :=
 #guard !((parse "" "Library M { data N { A = 0; B = 1; } data N { A = 1; B = 0; } }").toOption.getD []).any fun m =>
   match m.items with | [a,b] => a.same b | _ => true
 
+/-! What a declaration means does not depend on the names of its variables, and
+writing the meaning gives back what was read. -/
+private def both (f g : String) : Option (Resolved × Resolved × Bool) := do
+  let [m] ← (parse "" ("Library M { data N { Z; S(N); } fn h(n: N): N { n } " ++ f ++ " " ++ g ++ " }")).toOption | none
+  let s := Place.at [m] m
+  let [a,b] := m.items.drop 2 | none
+  return (a.resolve s,b.resolve s,(oneName [m]).all fun n => (n.items.zip m.items).all fun (i,j) => i.text == j.text)
+private def alike (f g : String) : Option (Bool × Bool) := (both f g).map fun (a,b,back) => (a.item.same (b.item.called a.item.name),back)
+#guard alike "fn f(x: N): (a: N, a == x) { match x { S(k) => (h(k), refl); y => (y, refl); } }"
+  "fn g(y: N): (x: N, x == y) { match y { S(x) => (h(x), refl); k => (k, refl); } }" == some (true,true)
+#guard alike "fn f(x: N, y: N): N { x }" "fn g(x: N, y: N): N { y }" == some (false,true)
+#guard alike "fn f(x: N): (N, N) { (x: h(x), x) }" "fn g(y: N): (N, N) { (k: h(y), y) }" == some (true,true)
+#guard alike "fn f[T](x: T): N { h(Z) }" "fn g[N](x: N): N { h(Z) }" == some (false,true)
+#guard alike "fn f(h: N): N { h }" "fn g(h: N): N { M.h(h) }" == some (false,false)
+
 /-! What `refs` leaves out does not matter to what an expression computes. All
 expressions of two levels from the ones below, at two values for each variable. -/
 private def names := ["a","b"]

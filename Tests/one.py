@@ -387,6 +387,18 @@ with tempfile.TemporaryDirectory() as d:
         p.write_text("Spec A { data N { Z; S(N); } fn f[T](): N { %s } fn g(f: N): N { f[N]() } law l(x: N): g(x) == Z; }" % x)
     out = subprocess.run([BIN, "--compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
     assert out.startswith("weaker") and "l is false" in out, out
+    # What is compared is what a declaration means: not the names of its variables, nor `P.B` for `B`.
+    old.write_text("Spec P { data B { L; H; } fn get: B; fn at(x: B): B; law l(x: B): at(x) == get; }")
+    new.write_text("Spec P { data B { L; H; } fn get: P.B; fn at(y: P.B): B; law l(z: B): P.at(z) == P.get; }")
+    impl = path.with_name("Impl.yuta")
+    impl.write_text("Impl I : P { fn get { L } fn at(x) { L } } Proof R : P for I { law l(x) { refl } }")
+    path.write_text("Proof M : Exchange { law get_same { refl } law at_same(x) { refl } }")
+    accepts(["--compare", old, "--", new], says="equivalent\nthe second from the first: the laws are the same\nthe first from the second: the laws are the same")
+    accepts(["--exchange", old, impl, "--", new, impl, "--", path], says="exchangeable")
+    for get in ("get", "P.get"):
+        old.write_text(f"Spec P {{ data B {{ L; H; }} fn get: B; law l: {get} == H; }}")
+        out = subprocess.run([BIN, old, "--fill"], capture_output=True, text=True, timeout=60).stdout
+        assert "fn get { H }" in out, out
     for p, x in ((old, "A = 0; B = 1;"), (new, "A = 1; B = 0;")):
         p.write_text("Spec A { data N { %s } fn f(n: N): N { 0 } law l(n: N): f(n) == A; }" % x)
     out = subprocess.run([BIN, "--compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout

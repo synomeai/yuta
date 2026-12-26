@@ -41,7 +41,7 @@ theorem Env.found {K ρ vars x} (h : Env s M all K θ ρ vars) : (ρ.lookup x = 
 
 /-- The functions of the kernel that a name can mean. -/
 def Names (v : View) (x : String) (f : FnInfo) : Prop := ∃ m d key e, ownerOf v x = some (m,d) ∧ (key,e) ∈ v.w.fns ∧ e.state = .done f ∧
-  if d.tparams.isEmpty then key = baseOf v x m d else key.startsWith (baseOf v x m d ++ "[") = true
+  if d.tparams.isEmpty then key = baseOf v m d else key.startsWith (baseOf v m d ++ "[") = true
 /-- What is known of the functions: for less than `K`, each is what the source says. -/
 def Knows (s : Sig) (M : Marks) (all : List Module) (home : String) (K : Nat) (θ : SigMap) (v : View) : Prop :=
   ∀ x f, Names v x f → (x == "refl") = false ∧ ∀ p ts N J w, J+cost N ≤ K → evalAt all N home [] (.name p x ts) = some w → At s M all J w (θ.act (.global f.key)) (θ.act f.ty)

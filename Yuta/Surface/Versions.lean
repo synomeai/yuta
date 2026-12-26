@@ -9,45 +9,28 @@ namespace Surface
 
 private def named (m : Module) : List Item := m.items.filter fun | .use .. => false | _ => true
 
-private def makes (x : String) : Item → Bool
-  | .data d => (d.ctors.getD []).any (·.name == x)
-  | _ => false
-
-/-- The unique declaration meant here, with its module. -/
-def declares (all : List Module) (m : Module) (x : String) : Option String :=
-  (Names.resolve (nameScopes all m (visible all m) x)).map (· ++ "." ++ x)
-
-/-- The types with a constructor of that name. The expected type chooses one. -/
-def builds (all : List Module) (m : Module) (x : String) : List String :=
-  ((visible all m).filterMap fun k => all.find? (·.name == k)).flatMap fun k => (named k).filterMap fun i =>
-    if makes x i then some (k.name ++ "." ++ i.name) else none
-
-private def meanings (all : List Module) (m : Module) (x : String) : List String :=
-  (declares all m x).toList ++ builds all m x
-
 def fills (all : List Module) (m : Module) (i : Item) : Bool :=
   m.of.any fun s => all.any fun k => k.name == s && (named k).any fun h => h.name == i.name && isHole h
 
-/-- The declarations that two versions have in common. A hole is common only
-if `holes` says that both versions will be filled by the same thing. -/
+/-- The declarations by their keys, read for what they mean. -/
+def meant (all : List Module) : List (String × Resolved) :=
+  all.flatMap fun m =>
+    let s := Place.at all m
+    (named m).map fun i => (m.name ++ "." ++ i.name,i.resolve s)
+
+/-- The declarations that two versions have in common: they say the same about
+declarations in common. A hole is common only if `holes` says that both versions
+will be filled by the same thing. -/
 partial def common (old new : List Module) (holes : Bool) : List String :=
-  let start := new.flatMap fun m => match old.find? (·.name == m.name) with
-    | none => []
-    | some n => (named m).filterMap fun i =>
-      if (holes || !isHole i) && !fills new m i && (named n).any (·.same i) then some (m.name ++ "." ++ i.name) else none
-  shrink start
+  let before := meant old
+  let start := (new.flatMap fun m => (named m).filterMap fun i =>
+    if (holes || !isHole i) && !fills new m i then some (m.name ++ "." ++ i.name) else none)
+  shrink ((meant new).filter fun (k,r) => start.contains k && (before.lookup k).any (·.item.same r.item))
 where
-  shrink (same : List String) : List String :=
-    let changed := new.flatMap fun m => (named m).filterMap fun i =>
-      if same.contains (m.name ++ "." ++ i.name) then none else some i.name
-    let keep := new.flatMap fun m => (named m).filterMap fun i =>
-      let key := m.name ++ "." ++ i.name
-      let ctors := match i with | .data d => (d.ctors.getD []).map (·.name) | _ => []
-      let settled := i.refs.all fun x =>
-        let a := meanings new m x
-        a.all same.contains && (old.find? (·.name == m.name)).any fun n => meanings old n x == a
-      if same.contains key && settled && !(i.name::ctors).any changed.contains then some key else none
-    if keep.length == same.length then same else shrink keep
+  shrink (same : List (String × Resolved)) : List String :=
+    let keys := same.map Prod.fst
+    let keep := same.filter fun (_,r) => r.item.uses.all keys.contains
+    if keep.length == same.length then keys else shrink keep
 
 def prime (x : String) : String := x ++ "'"
 
@@ -55,55 +38,59 @@ structure Versions where
   old : List Module
   /-- The second version without what is common, under its new names. -/
   new : List Module
-  /-- The names that got a prime. -/
-  primed : List String
+  /-- The keys of what is common. -/
+  same : List String
+  /-- Both, read for what they mean. -/
+  before : List (String × Resolved)
+  after : List (String × Resolved)
 
-def Versions.rename (v : Versions) (x : String) : String := if v.primed.contains x then prime x else x
+/-- The key in the second version. -/
+def Versions.moved (v : Versions) (k : String) : String :=
+  if v.same.contains k then k else ".".intercalate ((k.splitOn ".").map prime)
 
 def Versions.all (v : Versions) : List Module := v.old ++ v.new
 
-private def words (ms : List Module) : Err (List String) :=
-  return (← ms.mapM fun m => return ((← lex m.name m.text).toList.filter (·.word)).map (·.text)).flatten.eraseDups
+def Item.called (x : String) : Item ν → Item ν
+  | .data d => .data {d with name := x}
+  | .fn d => .fn {d with name := x}
+  | i => i
 
-/-- Put two versions into one program. Afterwards every name is looked up
-again: it has to mean what it meant when the versions were apart. -/
+/-- A declaration as the second version has it if nothing changed. -/
+def Versions.other (v : Versions) (i : Item Name) : Item Name := (i.keys v.moved).called (prime i.name)
+
+/-- Put two versions into one program. Afterwards every name is read again: it
+has to mean what it meant when the versions were apart. -/
 def sideBySide (old new : List Module) (holes : Bool) : Err Versions := do
   -- An ambiguous reference must not be mistaken for an absent reference
   -- when deciding which parts may be shared or renamed.
   for all in [old,new] do
     for m in all do
       for i in named m do settled all m i.pos i.name i.refs
-  let same := common old new holes
-  let primed := (new.flatMap fun m => (named m).filterMap fun i =>
-    if same.contains (m.name ++ "." ++ i.name) then none else some i.name).eraseDups
-  let used ← words (old ++ new)
-  for x in primed ++ new.map (·.name) do
-    if used.contains (prime x) then throw s!"{prime x} is already a name; two versions need it for the new {x}"
-  let change := fun x => if primed.contains x then prime x else x
+  let v : Versions := ⟨old,[],common old new holes,meant old,[]⟩
+  let taken := fun (xs : List String) (x : String) => do
+    if xs.contains (prime x) then throw s!"{prime x} is already a name; two versions need it for the new {x}"
+  for m in new do
+    taken ((old ++ new).map (·.name)) m.name
+    for i in named m do unless v.same.contains (m.name ++ "." ++ i.name) do taken ((named m).map (·.name)) i.name
   let module_ := fun x => if new.any (·.name == x) then prime x else x
-  let moved := new.map fun m =>
-    let items := m.items.filterMap fun i => match i with
-      | .use p x => some (.use p (module_ x))
-      | i => if same.contains (m.name ++ "." ++ i.name) then none else some (i.map change)
-    let shared := (named m).any fun i => same.contains (m.name ++ "." ++ i.name)
+  let outline := new.map fun m =>
+    let (shared,own) := (named m).partition fun i => v.same.contains (m.name ++ "." ++ i.name)
     ({m with
       name := prime m.name, of := m.of.map module_, via := m.via.map module_
-      items := (if shared then [.use m.pos m.name] else []) ++ items} : Module)
-  let v : Versions := ⟨old,moved,primed⟩
-  for (m,m') in new.zip moved do
-    for i in named m do
-      if same.contains (m.name ++ "." ++ i.name) then continue
-      for x in i.refs do
-        let moved := fun k : String => if same.contains k then k else
-          match k.splitOn "." with
-          | [a,b] => prime a ++ "." ++ prime b
-          | _ => k
-        let kept := match declares new m x with
-          | some k => declares v.all m' (change x) == some (moved k)
-          | none => true
-        unless kept && (builds new m x).all fun k => (builds v.all m' (change x)).contains (moved k) do
-          fail i.pos s!"{x} would mean something else beside the other version"
-  return v
+      items := (if shared.isEmpty then [] else [.use m.pos m.name]) ++
+        (usesOf m).map (.use m.pos ∘ module_) ++ own.map fun i => i.called (prime i.name)} : Module)
+  let was := meant new
+  let moved ← (new.zip outline).mapM fun (m,m') => do
+    let s := Place.at (old ++ outline) m'
+    return {m' with items := ← m'.items.mapM fun i => do
+      if i matches .use .. then return i
+      let some r := was.lookup (m.name ++ "." ++ (i.name.dropEnd 1).toString) | return i
+      let r := {r with item := v.other r.item}
+      let i := r.write s
+      unless (i.resolve s).item.same r.item do
+        fail i.pos s!"{(i.name.dropEnd 1).toString} would mean something else beside the other version"
+      return i}
+  return {v with new := moved, after := meant (old ++ moved)}
 
 /-- Check modules with every filler in its place, for programs that work with
 the contents of several parts at once. Whatever is still open is reported. -/
@@ -128,140 +115,156 @@ arguments give related results. An equal type is related by equality, a hidden
 type by its hole, and any other type constructor by constructor. -/
 
 private structure Lifting where
-  made : List (String × DataDecl) := []
+  made : List (Syn Name × DataDecl Name) := []
+  /-- The names of all variables of the new Spec, which are numbered together. -/
+  shown : Array String := #[]
 
 private abbrev L := StateT Lifting Err
 
-private def nm (x : String) (ts : List Syn := []) : Syn := .name {} x ts
-private def app_ (x : String) (xs : List Syn) : Syn := if xs.isEmpty then nm x else .call {} (nm x) xs
-private def arg (x : String) (t : Syn) (u : Option YutaUsage.Mode := none) : Param := .mk {} u x (some t)
+private def intro_ (x : String) : L Name :=
+  modifyGet fun s => (.bound s.shown.size,{s with shown := s.shown.push x})
+private def adopt (r : Resolved) : L (Item Name) :=
+  modifyGet fun s => (r.item.shift s.shown.size,{s with shown := s.shown ++ r.shown})
 
-private def changedIn (v : Versions) (t : Syn) : Bool := t.typeRefs.any v.primed.contains
+private def var (x : Name) : Syn Name := .name {} x []
+private def app_ (f : Name) (xs : List (Syn Name)) : Syn Name := if xs.isEmpty then var f else .call {} (var f) xs
+private def arg (x : Name) (t : Syn Name) (u : Option YutaUsage.Mode := none) : Param Name := .mk {} u x (some t)
+private def known (k : String) : Name := .decl [k] (lastName k)
+/-- A declaration of the new Spec. -/
+private def here (x : String) : Name := known ("Exchange." ++ x)
+
+private def changedIn (v : Versions) (t : Syn Name) : Bool := t.names.any fun x => x.uses.any (!v.same.contains ·)
 
 /-- `once` for a resource. A law with such a parameter is used by laws alone,
 so its proof may speak of the state as often as it needs to. -/
-private def usageIn (v : Versions) (t : Syn) : Option YutaUsage.Mode :=
-  if t.typeRefs.any fun x => v.old.any fun m => m.items.any fun
-    | .data d => d.name == x && !d.info
+private def usageIn (v : Versions) (t : Syn Name) : Option YutaUsage.Mode :=
+  if t.names.any fun x => x.uses.any fun k => v.old.any fun m => m.items.any fun
+    | .data d => m.name ++ "." ++ d.name == k && !d.info
     | _ => false then some (.pass .linear) else none
 
-private partial def heads : Syn → String
-  | .name _ x ts => x ++ String.join (ts.map heads)
+private def shownBy (shown : Array String) : Name → String
+  | .bound i => shown[i]?.getD ""
+  | .decl _ x | .ctor _ x => x
+
+private partial def heads : Syn Name → String
+  | .name _ x ts => shownBy #[] x ++ String.join (ts.map heads)
   | .call _ f _ => heads f
   | .tuple _ a b => ((a.ty.map heads).getD "") ++ heads b
   | _ => ""
 
-private partial def fillIn (ps : List (String × Syn)) (t : Syn) : Syn :=
-  match t with
-  | .name _ x [] => (ps.lookup x).getD t
-  | .name p x ts => .name p x (ts.map (fillIn ps))
-  | .tuple p (.mk q u x a) b => .tuple p (.mk q u x (a.map (fillIn ps))) (fillIn ps b)
-  | t => t
-
 mutual
 /-- The relation at type `t`, as a proposition about `x` and `y`. -/
-private partial def related (v : Versions) (home : Module) (t x y : Syn) : L Syn := do
+private partial def related (v : Versions) (p : Pos) (t x y : Syn Name) : L (Syn Name) := do
   unless changedIn v t do return .same {} x y
-  let key := t.text
-  if let some (_,d) := (← get).made.find? (·.1 == key) then return app_ d.name [x,y]
+  if let some (_,d) := (← get).made.find? (·.1 == t) then return app_ (here d.name) [x,y]
   let taken := (← get).made.map (·.2.name)
   let base := "Same" ++ heads t
   let name := if taken.contains base then s!"{base}{taken.length}" else base
-  let t' := t.map v.rename .hole
-  let start : DataDecl := {pos := home.pos, name, info := true, indices := [arg "a" t,arg "b" t'], ctors := none}
-  modify fun s => {s with made := s.made ++ [(key,start)]}
+  let start : DataDecl Name := {
+    pos := p, name, info := true, ctors := none
+    indices := [arg (← intro_ "a") t,arg (← intro_ "b") (t.keys v.moved)]}
+  modify fun s => {s with made := s.made ++ [(t,start)]}
   let ctors ← match t with
-    | .tuple _ (.mk _ _ "" (some a)) b => do
-      let c ← lifted v home name [("x0",a),("x1",b)] fun xs => match xs with
-        | [x,y] => .tuple {} (.mk {} none "" (some x)) y
+    | .tuple _ a b => do
+      let none_ ← intro_ ""
+      let c ← lifted v p name [a,.mk {} none (← intro_ "") (some b)] fun _ xs => match xs with
+        | [x,y] => .tuple {} (.mk {} none none_ (some x)) y
         | _ => default
       pure (some [{c with name := "Both"}])
-    | .name p x ts => do
-      let some (d : DataDecl) := (v.old.flatMap fun m => m.items).findSome? fun
-          | .data d => if d.name == x then some d else none
-          | _ => none
-        | fail p s!"unknown type {x}"
+    | .name _ (.decl [k] x) ts => do
+      let some r := v.before.lookup k | fail p s!"unknown type {x}"
+      let i ← adopt r
+      let .data d := i | fail p s!"unknown type {x}"
       unless d.indices.isEmpty do fail p s!"{x} has indices, and a state with indices cannot be exchanged yet"
-      match d.ctors with
-      | none => pure none
-      | some cs => do
-        let there := v.new.any fun m => m.items.any fun
-          | .data e => e.name == prime x && (Item.data e).same ((Item.data d).map v.rename)
-          | _ => false
-        unless there || !v.primed.contains x do fail p s!"the versions have different types {x}"
-        some <$> cs.mapM fun c => do
-          let fields := c.fields.zipIdx.map fun (f,i) => (s!"x{i}",fillIn (d.tparams.zip ts) (f.ty.getD default))
-          let made ← lifted v home name fields (app_ c.name)
+      if d.ctors.isNone then pure none else do
+        unless v.same.contains k || (v.after.lookup (v.moved k)).any (·.item.same (v.other r.item)) do
+          fail p s!"the versions have different types {x}"
+        let σ := d.tparams.zip ts
+        some <$> (d.ctors.getD []).mapM fun c => do
+          let fields := c.fields.map fun | .mk q u x t => Param.mk q u x (t.map (·.subst σ))
+          let made ← lifted v p name fields fun later => app_ (.ctor [if later then v.moved k else k] c.name)
           return {made with name := c.name}
-    | _ => fail home.pos s!"values of type {key} cannot be exchanged: only first-order types over a hidden type can be related"
-  modify fun s => {s with made := s.made.map fun (k,d) => if k == key then (k,{d with ctors}) else (k,d)}
-  return app_ name [x,y]
+    | _ =>
+      let shown := (← get).shown
+      let text := (Id.run (t.walk (m := Id) (shownBy shown) (fun p x ts => .name p (shownBy shown x) ts) (shownBy shown)) : Syn).text
+      fail p s!"values of type {text} cannot be exchanged: only first-order types over a hidden type can be related"
+  modify fun s => {s with made := s.made.map fun (k,d) => if k == t then (k,{d with ctors}) else (k,d)}
+  return app_ (here name) [x,y]
 
 /-- One constructor on both sides, with related fields. -/
-private partial def lifted (v : Versions) (home : Module) (name : String) (fields : List (String × Syn))
-    (make : List Syn → Syn) : L Ctor := do
-  let mut ps := []
-  let mut proofs := []
-  let mut right := []
-  for (x,t) in fields do
-    ps := ps ++ [arg x t (some .index)]
+private partial def lifted (v : Versions) (p : Pos) (name : String) (fields : List (Param Name))
+    (make : Bool → List (Syn Name) → Syn Name) : L (Ctor Name) := do
+  let (ps,left,right) ← pairs v p (fields.zipIdx.map fun (f,i) => (s!"x{i}",some YutaUsage.Mode.index,f))
+  let proofs ← (ps.filterMap Prod.snd).mapM fun (_,t) => return arg (← intro_ "") t
+  let result := some (app_ (here name) [make false left,make true right])
+  return {pos := p, name := "", fields := ps.flatMap Prod.fst ++ proofs, result}
+
+/-- Two values for each parameter whose type changed, and that they are related. -/
+private partial def pairs (v : Versions) (p : Pos) (ps : List (String × Option YutaUsage.Mode × Param Name)) :
+    L (List (List (Param Name) × Option (String × Syn Name)) × List (Syn Name) × List (Syn Name)) := do
+  let mut (out,left,right) := ([],[],[])
+  for (x,u,a) in ps do
+    let some t := a.ty | fail a.pos s!"the type of {x} is missing"
+    let l ← intro_ x
+    let t₁ := t.subst left
+    left := left ++ [(a.name,var l)]
     if changedIn v t then
-      let y := x ++ "_new"
-      ps := ps ++ [arg y (t.map v.rename .hole) (some .index)]
-      proofs := proofs ++ [arg "" (← related v home t (nm x) (nm y))]
-      right := right ++ [nm y]
-    else right := right ++ [nm x]
-  let left := fields.map fun (x,_) => nm x
-  let result := some (app_ name [make left,make right])
-  return {pos := home.pos, name := "", fields := ps ++ proofs, result}
+      let r ← intro_ (x ++ "_new")
+      let new := arg r ((t.keys v.moved).subst right) u
+      right := right ++ [(a.name,var r)]
+      out := out ++ [([arg l t₁ u,new],some (x ++ "_same",← related v p t₁ (var l) (var r)))]
+    else
+      right := right ++ [(a.name,var l)]
+      out := out ++ [([arg l t₁ u],none)]
+  return (out,left.map Prod.snd,right.map Prod.snd)
 end
 
 /-- What has to be given to exchange the fillers of the holes in `v.old` for
 those in `v.new` while a state is alive. -/
 def Versions.exchange (v : Versions) : Err Module := do
-  let specs := v.old.filter fun m => m.role == .spec && m.items.any fun i => isHole i && v.primed.contains i.name
+  let open_ := fun (m : Module) => (named m).filter fun i => isHole i && !v.same.contains (m.name ++ "." ++ i.name)
+  let specs := v.old.filter fun m => m.role == .spec && !(open_ m).isEmpty
   let some home := specs.head? | throw "nothing here is filled differently"
-  let mut st : Lifting := {}
-  let mut moves : List Item := []
-  let mut laws : List Item := []
-  for m in specs do
-    let some n := v.new.find? (·.name == prime m.name) | fail m.pos s!"the new version has no Spec {m.name}"
-    for i in m.items do
-      unless isHole i do continue
-      let there := n.items.find? (·.name == prime i.name)
-      match i with
-      | .data d =>
-        unless d.tparams.isEmpty && d.indices.isEmpty do
-          fail d.pos s!"{d.name} has parameters, and such a state cannot be exchanged yet"
-        unless there.any (·.same (i.map v.rename)) do fail d.pos s!"the new version has no type {d.name} declared in the same way"
-        let (same,s) ← (related v m (nm d.name) (nm "s") (app_ s!"move{d.name}" [nm "s"])).run st
-        st := s
-        moves := moves ++ [
-          .fn {pos := d.pos, name := s!"move{d.name}", law := false, params := [arg "s" (nm d.name)], out := some (nm (prime d.name)), body := none},
-          .fn {pos := d.pos, name := s!"moved{d.name}", law := true, params := [arg "s" (nm d.name) (usageIn v (nm d.name))], out := some same, body := none}]
-      | .fn d =>
-        if d.law then continue
-        unless there.any (·.same (i.map v.rename)) do fail d.pos s!"the new version has no {d.name} with the same type"
-        let some out := d.out | fail d.pos s!"write the result type of {d.name}"
-        let mut ps := []
-        let mut right := []
-        for a in d.params do
-          let some t := a.ty | fail a.pos s!"the type of {a.name} is missing"
-          ps := ps ++ [arg a.name t (usageIn v t)]
-          if changedIn v t then
-            let y := a.name ++ "_new"
-            let (same,s) ← (related v m t (nm a.name) (nm y)).run st
-            st := s
-            ps := ps ++ [arg y (t.map v.rename .hole) (usageIn v t),arg (a.name ++ "_same") same]
-            right := right ++ [nm y]
-          else right := right ++ [nm a.name]
-        let (same,s) ← (related v m out (app_ d.name (d.params.map (nm ·.name))) (app_ (prime d.name) right)).run st
-        st := s
-        laws := laws ++ [.fn {pos := d.pos, name := d.name ++ "_same", law := true, tparams := d.tparams, params := ps, out := some same, body := none}]
-      | .use .. => pure ()
-  let uses := specs.flatMap fun m => [Item.use m.pos m.name,.use m.pos (prime m.name)]
-  let relations := st.made.map fun (_,d) => Item.data d
-  return {pos := home.pos, role := .spec, name := "Exchange", items := uses ++ relations ++ moves ++ laws}
+  let go : L (List (Item Name) × List (Item Name)) := do
+    let mut moves : List (Item Name) := []
+    let mut laws : List (Item Name) := []
+    for m in specs do
+      unless v.new.any (·.name == prime m.name) do fail m.pos s!"the new version has no Spec {m.name}"
+      for i in open_ m do
+        let key := m.name ++ "." ++ i.name
+        let some r := v.before.lookup key | continue
+        let alike := (v.after.lookup (v.moved key)).any (·.item.same (v.other r.item))
+        match ← adopt r with
+        | .data d =>
+          unless d.tparams.isEmpty && d.indices.isEmpty do
+            fail d.pos s!"{d.name} has parameters, and such a state cannot be exchanged yet"
+          unless alike do fail d.pos s!"the new version has no type {d.name} declared in the same way"
+          let t := var (known key)
+          let a ← intro_ "s"
+          let b ← intro_ "s"
+          let same ← related v d.pos t (var b) (app_ (here s!"move{d.name}") [var b])
+          moves := moves ++ [
+            .fn {pos := d.pos, name := s!"move{d.name}", law := false, params := [arg a t], out := some (t.keys v.moved), body := none},
+            .fn {pos := d.pos, name := s!"moved{d.name}", law := true, params := [arg b t (usageIn v t)], out := some same, body := none}]
+        | .fn d =>
+          if d.law then continue
+          unless alike do fail d.pos s!"the new version has no {d.name} with the same type"
+          let some out := d.out | fail d.pos s!"write the result type of {d.name}"
+          let shown := (← get).shown
+          let (ps,left,right) ← pairs v d.pos (d.params.map fun a => (shownBy shown a.name,(a.ty.map (usageIn v)).getD none,a))
+          let ps ← ps.mapM fun (xs,same) => return xs ++ (← same.toList.mapM fun (x,t) => return arg (← intro_ x) t)
+          let f := known key
+          let result ← related v d.pos (out.subst ((d.params.map Param.name).zip left)) (app_ f left) (app_ (f.keys v.moved) right)
+          laws := laws ++ [.fn {pos := d.pos, name := d.name ++ "_same", law := true, tparams := d.tparams, params := ps.flatten, out := some result, body := none}]
+        | .use .. => pure ()
+    return (moves,laws)
+  let ((moves,laws),st) ← go.run {}
+  let items := st.made.map (fun (_,d) => Item.data d) ++ moves ++ laws
+  let spec : Module := {pos := home.pos, role := .spec, name := "Exchange", items := specs.flatMap fun m => [Item.use m.pos m.name,.use m.pos (prime m.name)]}
+  let blank := fun (i : Item Name) => (Id.run (i.walk (m := Id) (fun _ => "") (fun p _ ts => .name p "" ts) (fun _ => "")) : Item)
+  let s := Place.at (v.all ++ [spec]) {spec with items := spec.items ++ items.map blank}
+  let s := {s with all := v.all ++ [s.home]}
+  return {spec with items := spec.items ++ items.map fun i => Resolved.write s ⟨i,st.shown⟩}
 
 /-- The interface of a version: what remains when nothing is filled. -/
 def interface (ms : List Module) : List Module := ms.filter (·.of.isNone)

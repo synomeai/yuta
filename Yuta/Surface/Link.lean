@@ -1,5 +1,6 @@
 import Yuta.Surface.Check
 import Yuta.Surface.Observation
+import Yuta.Surface.Resolve
 
 /-! Filling holes. A module that uses a Spec is checked with that Spec's holes
 unknown, so it cannot depend on what fills them. Linking puts its declarations
@@ -166,6 +167,7 @@ structure Refused where
 unknown and nothing can be run. Nothing is linked while a part is unfinished.
 With `diagnose`, the modules are read on after a refusal. -/
 def assessing (all : List Module) (diagnose : Bool) : Steps (Except Refused Built) := do
+  let all := oneName all
   let parts ← splitting all diagnose
   let specs := parts.filterMap (·.spec)
   let holes := openHoles all
