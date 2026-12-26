@@ -240,17 +240,9 @@ theorem allTrue {α} {P : Case → Prop} {f : α → R Bool} : ∀ {xs : List α
     obtain ⟨rfl,p⟩ := w x (.head _) _ _ _ p q
     exact allTrue (fun y m => w y (.tail _ m)) p h
 
-theorem runUnreachable {α} {v c} : (unreachable : R α) v c = .error (.never c.waiting) ∨ ∃ m, (unreachable : R α) v c = .error (.wrong m) := by
-  by_cases h : c.waiting.all (·.sure) = true
-  · refine .inl ?_
-    show (ite (c.waiting.all (·.sure) = true) (throw (.never c.waiting)) (throw (.wrong _)) : R α) v c = _
-    rw [if_pos h]; rfl
-  · refine .inr ⟨"a case cannot be left out next to a fn(...) that cannot be compared; give this function a name",?_⟩
-    show (ite (c.waiting.all (·.sure) = true) (throw (.never c.waiting)) (throw (.wrong _)) : R α) v c = _
-    rw [if_neg h]; rfl
+theorem runUnreachable {α} {v c} : (unreachable : R α) v c = .error (.never c.waiting) ∨ ∃ m, (unreachable : R α) v c = .error (.wrong m) := .inl rfl
 theorem unreachableOk {α} {v c} {r : α × Case} (e : (unreachable : R α) v c = .ok r) : False := by
   rcases runUnreachable (α := α) (v := v) (c := c) with q | ⟨_,q⟩ <;> rw [q] at e <;> cases e
-theorem runInAll {x : R Unit} {v c} : inAll x v c = .ok ((everywhere 256 x v c).isOk,c) := rfl
 theorem runError {α β} {x : R α} {f : α → R β} {v c e} (h : (x >>= f) v c = .error e) :
     x v c = .error e ∨ ∃ a d, x v c = .ok (a,d) ∧ f a v d = .error e := by
   change Except.bind (x v c) (fun p => f p.1 v p.2) = _ at h
@@ -647,19 +639,90 @@ theorem shapesSteady {t a r} (q : shapes t a v c = .ok r) : ∀ x ∈ r.1, Stead
       · cases e; exact .shapeOf _ _ _ _ _
   · cases q
 
+/-- Keeping a table changes no previous obligations. This is the precise
+    additional typing obligation for a fixed interpretation and live set. -/
+theorem Good.keep_iff (g : Good L θ s v c) (ws : List Waiting) :
+    Good L θ s v (c.keep ws) ↔
+    ∀ f ∈ ws.take (ws.length - c.waiting.length), L f.name →
+      El s.fams (θ.glob f.name) (θ.act f.type) := by
+  constructor
+  · intro h f mem l
+    exact h.typed ⟨f.name,⟨reuse,f.type⟩,.external⟩
+      (List.mem_append_left _ (List.mem_map.mpr ⟨f,mem,rfl⟩)) rfl l
+  · intro added
+    refine ⟨g.right,g.facts,?_,g.vars⟩
+    intro x mem ext l
+    rcases List.mem_append.mp mem with m|m
+    · obtain ⟨f,i,rfl⟩ := List.mem_map.mp m
+      exact added f i l
+    · exact g.typed x m ext l
+
+theorem Made.keep (m : Made L v c) (ws : List Waiting)
+    (added : ∀ f ∈ ws.take (ws.length - c.waiting.length),
+      Plain f.name ∧ In L 0 f.type) : Made L v (c.keep ws) := by
+  refine ⟨m.known,m.plain,m.fresh,m.parts,?_,m.facts,?_,m.vars⟩
+  · intro x mem
+    rcases List.mem_append.mp mem with h|h
+    · obtain ⟨f,i,rfl⟩ := List.mem_map.mp h
+      exact ⟨fun n e => ((added f i).1.1 n e).elim,fun n e => ((added f i).1.2 n e).elim⟩
+    · exact m.below x h
+  · intro x mem ext l
+    rcases List.mem_append.mp mem with h|h
+    · obtain ⟨f,i,rfl⟩ := List.mem_map.mp h
+      exact (added f i).2
+    · exact m.typed x h ext l
+
+#print axioms Good.keep_iff
+#print axioms Made.keep
+
+/-- The stored functions can be interpreted before opening the next value.
+    The interpretation may be extended, but must preserve all earlier live
+    constants. The table predicate is stable under passage to a shape. -/
+def InterpretsOpen (s : Sig) (x : R Unit) (v : View) (L : String → Prop) (θ : SigMap)
+    (T : List Waiting → Prop) : Prop :=
+  ∀ L' θ' c t a ws, T c.waiting → (∀ k, L k → L' k) → Ext L θ θ' →
+    Made L' v c → Good L' θ' s v c → x v c = .error (.open_ t a ws) →
+    ∃ M η, T ws ∧ (∀ k, L' k → M k) ∧ Ext L' θ' η ∧
+      Made M v (c.keep ws) ∧ Good M η s v (c.keep ws) ∧
+      In M 0 t ∧ In M 0 a ∧ El s.fams (η.act t) (η.act a)
+
+/-- A comparison may keep functions across a split. Only the interpretation
+    of the retained case, and not the history of how it arose, is needed. -/
+theorem Covered.withTable (D : Declared s) (full : s.holes = []) {x : R Unit} {T : List Waiting → Prop}
+    (start : T c.waiting) (o : InterpretsOpen s x v L θ T)
+    (h : Covered x v c) (m : Made L v c) (g : Good L θ s v c) :
+    ∃ e L' θ', (T e.waiting ∧ e.env.families = c.env.families) ∧ (∀ k, L k → L' k) ∧
+      Ext L θ θ' ∧ Made L' v e ∧ Good L' θ' s v e ∧
+      ((∃ r, x v e = .ok r) ∨ ∃ ws, x v e = .error (.never ws)) := by
+  obtain ⟨e,⟨L',θ',st,w,x,m',g'⟩,r⟩ := Covered.found (P := fun e => ∃ L' θ',
+      (T e.waiting ∧ e.env.families = c.env.families) ∧ (∀ k, L k → L' k) ∧
+      Ext L θ θ' ∧ Made L' v e ∧ Good L' θ' s v e)
+    (fun e t a ws ss d ⟨L',θ',st,w,ext,m',g'⟩ q z f => by
+      obtain ⟨M,η,tab,sub,ex,mk,gk,kt,ka,j⟩ := o L' θ' e t a ws st.1 w ext m' g' q
+      obtain ⟨y,i,e',L'',η',run,w',ext',m'',g'',n⟩ := shapesCover D full mk gk kt ka j z f
+      have keep := shapesSteady z y i _ _ _ _ run
+      have le := fun k p => sub k (w k p)
+      have tab' : T e'.waiting := keep.1.symm ▸ (show T (e.keep ws).waiting from tab)
+      exact ⟨y,i,e',run,L'',η',⟨tab',keep.2.trans st.2⟩,fun k p => w' k (le k p),
+        (ext.trans ex w).trans ext' le,m''.again n,⟨g''.right,g''.facts,g''.typed,g''.vars⟩⟩)
+    h ⟨L,θ,⟨start,rfl⟩,fun _ h => h,.refl _ _,m,g⟩
+  exact ⟨e,L',θ',st,w,x,m',g',r⟩
+
 /-- **Every closed case is compared.** Whatever closed terms `θ` gives to the
 constants, a comparison that went through all cases made it in a case that is
 good for `θ`, extended to the fields of the values that were opened. There `x`
 holds, or it says that the case is contradictory. -/
 theorem Covered.good (D : Declared s) (full : s.holes = []) {x : R Unit} (still : c.waiting = []) (o : Opens s x v L θ)
-    (fill : ∀ c t a ws, c.waiting = [] → x v c = .error (.open_ t a ws) → Filled s ws) (h : Covered x v c) (m : Made L v c) (g : Good L θ s v c) :
+    (clean : ∀ c t a ws, c.waiting = [] → x v c = .error (.open_ t a ws) → ws = []) (h : Covered x v c) (m : Made L v c) (g : Good L θ s v c) :
     ∃ e L' θ', (e.waiting = [] ∧ e.env.families = c.env.families) ∧ (∀ k, L k → L' k) ∧ Ext L θ θ' ∧ Made L' v e ∧ Good L' θ' s v e ∧ ((∃ r, x v e = .ok r) ∨ ∃ ws, x v e = .error (.never ws)) := by
-  obtain ⟨e,⟨L',θ',st,w,x,m',g'⟩,r⟩ := Covered.found (P := fun e => ∃ L' θ', (e.waiting = [] ∧ e.env.families = c.env.families) ∧ (∀ k, L k → L' k) ∧ Ext L θ θ' ∧ Made L' v e ∧ Good L' θ' s v e)
-    (fun e t a ws ss d ⟨L',θ',st,w,ext,m',g'⟩ q z f => by
-      obtain ⟨kt,ka,j⟩ := o L' θ' e t a ws st.1 w ext m' g' q (fill _ _ _ _ st.1 q)
-      obtain ⟨y,i,e',L'',η,run,w',ext',m'',g'',n⟩ := shapesCover D full m' g' kt ka j z f
-      exact ⟨y,i,e',run,L'',η,(have k := shapesSteady z y i _ _ _ _ run; ⟨k.1.trans st.1,k.2.trans st.2⟩),fun k h => w' k (w k h),ext.trans ext' w,m''.again n,⟨g''.right,g''.facts,g''.typed,g''.vars⟩⟩) h ⟨L,θ,⟨still,rfl⟩,fun _ h => h,.refl _ _,m,g⟩
-  exact ⟨e,L',θ',st,w,x,m',g',r⟩
+  refine Covered.withTable D full (T := (· = [])) still ?_ h m g
+  intro L' θ' e t a ws st w ext m' g' q
+  obtain rfl := clean e t a ws st q
+  have keep : e.keep [] = e := by
+    cases e with | mk frame ws => change ws = [] at st; subst ws; rfl
+  rw [keep]
+  exact ⟨L',θ',rfl,fun _ p => p,.refl _ _,m',g',o L' θ' e t a [] st w ext m' g' q (fun _ i => by cases i)⟩
 end
+#print axioms Covered.withTable
 #print axioms Covered.good
 end Surface.Reread

@@ -1,5 +1,6 @@
 import Std.Data.HashMap
 import Yuta.Surface.Link
+import Yuta.Surface.SyntaxEq
 import Yuta.Kernel.UK3.Similar
 import Yuta.Kernel.OneContext.Erase
 
@@ -389,6 +390,9 @@ def waitName (n : Nat) : String := "$fn" ++ toString n
 def sameWaiting (p : Pos) (ps : List Param) (body : Syn) (g : Expr) (f : Waiting) : R Bool := do
   let v ← read
   unless f.pos == p && f.view.mods == v.mods && f.view.tps == v.tps do return false
+  -- A position alone need not identify a unique subtree. Also compare the
+  -- remaining parameters, since called consumes one at a time.
+  unless SourceEq.params f.params ps && SourceEq.syn f.body body do return false
   unless (← settle f.type) == (← settle g) do return false
   -- The values that the body uses.
   (body.refs (ps.map nameOf)).allM fun x => do
@@ -596,9 +600,7 @@ def term (fuel : Nat) (e : Syn) (want : Option Expr) : R (Expr × Expr) :=
   | fuel+1 => do
   match e with
   | .name p x ts =>
-    -- Only a declaration takes type arguments.
-    if ts.isEmpty then
-      if let some r := (← read).vars.lookup x then return r
+    if let some r := local_ (← read).vars x ts then return r
     if x == "refl" && ts.isEmpty then
       let some g := want | wrong p "refl"
       let (k,ix,x,y) ← equation p "refl" g
@@ -607,8 +609,7 @@ def term (fuel : Nat) (e : Syn) (want : Option Expr) : R (Expr × Expr) :=
     if isUpper x then return ← build fuel p x [] want
     function fuel p x ts [] want
   | .call p (.name q x ts) xs =>
-    if ts.isEmpty then
-      if let some (f,a) := (← read).vars.lookup x then return ← apply fuel p f a xs
+    if let some (f,a) := local_ (← read).vars x ts then return ← apply fuel p f a xs
     if special "absurd" x ts xs then
       let [x] := xs | wrong p "absurd needs an equation"
       let (_,_,.intro _ i _,.intro _ j _) ← equation p "absurd needs an equation" (← term fuel x none).2 | wrong p "absurd needs two constructors"
