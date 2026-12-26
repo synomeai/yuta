@@ -49,7 +49,7 @@ theorem test (a b : D) (h : Same a b) (m : Mode) : accepts m a = accepts m b := 
   have f := (profile a b).mp h
   simp only [fingerprint,Prod.mk.injEq] at f
   cases m with
-  | index => exact f.1
+  | index | copied => exact f.1
   | pass m => cases m <;> simp_all
 
 theorem arithmetic (a b : D) :
@@ -100,7 +100,7 @@ theorem legalTests (g : Env n) (v : Mixed.Demand n) :
       ∀ c, rank ((low b).get c) ≤ rank (d.get c) ∧ rank (d.get c) ≤ rank ((weight b).get c) := by
     cases b with
     | pass b => exact decide_eq_true_iff
-    | index => rcases casesD d with rfl|rfl|rfl|rfl|rfl|rfl <;> decide
+    | index | copied => rcases casesD d with rfl|rfl|rfl|rfl|rfl|rfl <;> decide
   exact ⟨fun h i => (localEq ..).mpr (fun c => ⟨h.1 i c,h.2 i c⟩),
     fun h => ⟨fun i c => ((localEq ..).mp (h i) c).1,fun i c => ((localEq ..).mp (h i) c).2⟩⟩
 

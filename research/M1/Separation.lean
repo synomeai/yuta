@@ -44,7 +44,7 @@ private theorem separable (m : Mode) (lo : m.low = 0) :
     have h := congrArg (fun u : D => u.get 0) lo
     rcases (show i = 0 ∨ i = 1 by omega) with rfl|rfl <;>
       cases m with
-      | index => decide
+      | index | copied => decide
       | pass p => cases p <;> first | decide | contradiction
   have z : ∀ a b c : Q, c ≠ 1 → (rank (a+b) ≤ rank c ↔ rank a ≤ rank c ∧ rank b ≤ rank c) := by
     intro a b c; cases a <;> cases b <;> cases c <;> decide
@@ -62,7 +62,7 @@ theorem independentMode (m : Mode) :
   have zero : Fits m (0 + 0) := (independent_iff _).mp h 0 m.low m.low 0
     (by rw [Rig.za]; exact pay) (by rw [Rig.ac,Rig.za]; exact pay)
   cases m with
-  | index => rfl
+  | index | copied => rfl
   | pass p =>
     cases p <;> first | rfl | exact False.elim ((by decide : ¬ Fits _ (0 + 0)) zero)
 

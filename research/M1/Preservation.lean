@@ -279,10 +279,11 @@ private theorem Priced.arg {x : Expr} (p : Priced d g x) (b : Mode)
     (pay : b.consumes = true → Spends d g x u) :
     ∃ v, Allow d g (true && b.consumes) x v ∧ Within (times b.weight v) (times b.weight u) := by
   cases b with
-  | index =>
+  | index | copied =>
     obtain ⟨v,h⟩ := p.1
     refine ⟨v,h,?_⟩
-    have z : ∀ w, times Mode.index.weight w = UK3.zero := fun w => funext fun _ => YutaUsage.Rig.zm _
+    have z : ∀ w, times 0 w = UK3.zero := fun w => funext fun _ => YutaUsage.Rig.zm _
+    change Within (times 0 _) (times 0 _)
     rw [z,z]; exact Usage.self _
   | pass =>
     obtain ⟨v,h,k⟩ := p.2 (pay rfl)
@@ -681,7 +682,7 @@ theorem budgetTestsMissBranch :
     ¬ PreservesClients (fun _ => first) (fun _ => second) := by
   constructor
   · intro m; cases m with
-    | index => decide
+    | index | copied => decide
     | pass b => cases b <;> decide
   · intro h
     have eq := ((within_iff_clients.mpr h) 0 1).2 (by decide)

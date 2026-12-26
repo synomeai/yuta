@@ -13,7 +13,7 @@ private theorem choices (m : Option Mode) :
   cases m with
   | none => decide
   | some m => cases m with
-    | index => decide
+    | index | copied => decide
     | pass p => cases p <;> decide
 
 theorem distinguish (m n : Option Mode) (h : probes m = probes n) : m = n := by

@@ -199,7 +199,7 @@ private theorem maskRoute (key : String) (f : Field) (bit : Bool) :
   unfold route
   generalize (f.binding key).mode = b
   cases b with
-  | index => cases bit <;> rfl
+  | index | copied => cases bit <;> rfl
   | pass p => cases p <;> cases bit <;> rfl
 
 private theorem growMask {s t : Branch} {fs : List Field} {bits : List Bool} {m : Expr}

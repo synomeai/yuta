@@ -29,7 +29,7 @@ theorem fits {m : Mode} (a : Within u v) (i) (k : Fits m (v i)) : Fits m (u i) :
     intro x y
     match c with
     | 0 | 1 => cases m with
-      | index => cases x <;> cases y <;> decide
+      | index | copied => cases x <;> cases y <;> decide
       | pass l => cases l <;> cases x <;> cases y <;> decide
   exact ⟨hp _ _ (a i c) (k c).1 (k c).2,Nat.le_trans (a i c).1 (k c).2⟩
 theorem cap (a : Within u v) (k : Capture g v) : Capture g u := by
@@ -61,7 +61,7 @@ theorem Upper.arg {m : Mode} (h : Upper g (times m.weight u)) (c : m.consumes = 
   intro i b f
   have le : ∀ x : Q, rank x ≤ rank (m.weight.get 0 * x) := by
     cases m with
-    | index => contradiction
+    | index | copied => contradiction
     | pass k => cases k <;> intro x <;> cases x <;> decide
   exact Nat.le_trans (le _) (h i b f)
 theorem Upper.arm {ms} (h : Upper g v) (p : Pays ms u v) : Upper g u := by
@@ -96,7 +96,7 @@ theorem Upper.live (h : Upper g u) : Live (Paid g) u := by
   have k := h i b e
   cases m : b.mode with
   | pass => rfl
-  | index =>
+  | index | copied =>
     rw [m] at k
     revert k n
     cases (u i).get 0 <;> decide
@@ -193,7 +193,7 @@ theorem weight {m : Mode} {x} (a : Fits m x) (u) : Within (times x u) (times m.w
   match c with
   | 0 | 1 =>
     cases m with
-    | index => first | cases x.get 0 <;> decide | cases x.get 1 <;> decide
+    | index | copied => first | cases x.get 0 <;> decide | cases x.get 1 <;> decide
     | pass l => cases l <;> first | cases x.get 0 <;> decide | cases x.get 1 <;> decide
 
 theorem changeType (sig : Signature d) {m A B t} (eq : Join A B)

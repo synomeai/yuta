@@ -64,7 +64,7 @@ def Binder.descend (b : Binder) (ih : Expr) : Ctx :=
 
 theorem keepConsumes {b : Mode} (h : (keep b).consumes = true) : b.consumes = true := by
   cases b with
-  | index => exact h
+  | index | copied => exact h
   | pass _ => rfl
 
 -- Passing the field to both costs what passing it to the result costs.
@@ -74,7 +74,7 @@ theorem keepDemand (b : Mode) (x : D) : (keep b).weight * x + b.weight * x = b.w
   change (keep b).weight.get i * x.get i + b.weight.get i * x.get i = b.weight.get i * x.get i
   generalize x.get i = q
   rcases (show i = 0 ∨ i = 1 by omega) with rfl|rfl <;> cases b with
-  | index => cases q <;> rfl
+  | index | copied => cases q <;> rfl
   | pass p => cases p <;> cases q <;> rfl
 
 theorem splitDemand (b : Binder) (ih : Expr) :
@@ -84,7 +84,7 @@ theorem erasedNoRuntime (b : Binder) (h : b.mode.live = false) (u : D) :
     (b.scale u).get 1 = 0 := by
   obtain ⟨m,a⟩ := b
   cases m with
-  | index => rfl
+  | index | copied => rfl
   | pass p => cases p <;> first | rfl | contradiction
 
 -- This concerns runtime demand in the checker, not VM equivalence.

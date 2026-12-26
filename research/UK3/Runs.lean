@@ -29,7 +29,7 @@ theorem used.right {u v i} (h : used v i) : used (plus u v) i := fun e => h (add
 
 theorem liveWeight {b : Mode} : b.live = true ↔ b.weight.get 1 ≠ 0 := by
   cases b with
-  | index => decide
+  | index | copied => decide
   | pass b => cases b <;> decide
 
 theorem used.scale {b : Mode} {u i} (l : b.live = true) (h : used u i) : used (times b.weight u) i := by
@@ -40,7 +40,7 @@ theorem used.scale {b : Mode} {u i} (l : b.live = true) (h : used u i) : used (t
 
 theorem live_consumes {b : Mode} (l : b.live = true) : b.consumes = true := by
   cases b with
-  | index => cases l
+  | index | copied => cases l
   | pass => rfl
 
 theorem fitsLive {b : Mode} {u : Uses} (f : YutaUsage.Fits b (u 0)) (h : used u 0) : b.live = true := by

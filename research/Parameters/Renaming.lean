@@ -233,10 +233,11 @@ theorem Priced.free {t} (all : ∀ live, Allow e h live t zero) (only : ∀ {u},
 theorem Priced.arg {x : Expr} {u} (p : Priced e h x) (b : Mode) (pay : b.consumes = true → Spends e h x u) :
     ∃ v, Allow e h (true && b.consumes) x v ∧ Within (times b.weight v) (times b.weight u) := by
   cases b with
-  | index =>
+  | index | copied =>
     obtain ⟨v,a⟩ := p.1
     refine ⟨v,a,?_⟩
-    have z : ∀ w, times Mode.index.weight w = zero := fun w => funext fun _ => YutaUsage.Rig.zm _
+    have z : ∀ w, times 0 w = zero := fun w => funext fun _ => YutaUsage.Rig.zm _
+    change Within (times 0 _) (times 0 _)
     rw [z,z]; exact Usage.self _
   | pass =>
     obtain ⟨v,a,k⟩ := p.2 (pay rfl)

@@ -81,7 +81,7 @@ private def fitsCount (xs : List Output) (i : Nat) (m : Mode) : Bool :=
   let all := xs.countP fun | .use j _ => i == j | _ => false
   let live := xs.countP fun | .use j false => i == j | _ => false
   match m with
-  | .index => all == 0
+  | .index | .copied => all == 0
   | .pass .linear => all == 1 && live == 1
   | .pass .erased => all == 1 && live == 0
   | .pass .reuse => true

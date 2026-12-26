@@ -21,7 +21,7 @@ private theorem usable (m : Mode) (x : D) (many : m.weight.get 0 = .many)
     (dead : m.weight.get 1 = 0 → x.get 1 = 0) : Fits m x := by
   intro c
   cases m with
-  | index => exact absurd many (by decide)
+  | index | copied => exact absurd many (by decide)
   | pass k => cases k with
     | linear | erased => exact absurd many (by decide)
     | reuse => match c with

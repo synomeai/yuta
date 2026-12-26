@@ -91,7 +91,7 @@ theorem remaining_iff (m : Mode) (x y : D) :
   rcases casesD x with rfl|rfl|rfl|rfl|rfl|rfl <;>
     rcases casesD y with rfl|rfl|rfl|rfl|rfl|rfl <;>
     cases m with
-    | index => decide
+    | index | copied => decide
     | pass p => cases p <;> decide
 
 

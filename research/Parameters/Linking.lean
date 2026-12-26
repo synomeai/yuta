@@ -313,7 +313,7 @@ theorem gather {e : Column} {θ : SigMap} (as : List Slot)
           subst this
           rcases h 0 a.binding rfl with w | w
           · cases m : a.binding.mode with
-            | index => rw [m] at w; cases w
+            | index | copied => rw [m] at w; cases w
             | pass => rw [mode (by rw [m]; rfl)]; exact .inl w
           · exact .inr w
         · exact .inr rfl
@@ -326,7 +326,7 @@ theorem gather {e : Column} {θ : SigMap} (as : List Slot)
         obtain ⟨w,z⟩ := h 0 a.binding rfl n
         rw [ite_eq_left rfl]
         cases m : a.binding.mode with
-        | index => rw [m] at w; cases w
+        | index | copied => rw [m] at w; cases w
         | pass => rw [mode (by rw [m]; rfl)]; exact ⟨w,z⟩
       · exact absurd rfl n
     · cases i with
@@ -707,7 +707,7 @@ theorem Linked.bodyOK (L : Linked d e θ abs) (D : Built d) (E : Built e) {m a t
   have pr := R.allowed E (g := []) .nil pure j p
   refine ⟨by rw [R.over a]; exact j',?_⟩
   cases m with
-  | index => obtain ⟨v,q⟩ := pr.1; exact ⟨v,q,fun h => by contradiction⟩
+  | index | copied => obtain ⟨v,q⟩ := pr.1; exact ⟨v,q,fun h => by contradiction⟩
   | pass z =>
     obtain ⟨F,lin,capt,reu,im⟩ := gather (e := e) (θ := θ) d.slots fun a mem => by
       obtain ⟨i,l⟩ := List.mem_iff_getElem?.mp mem

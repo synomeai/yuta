@@ -12,7 +12,7 @@ theorem duplicate (m : Mode) (x r : D) (ok : Fits m (x+r)) :
   rcases casesD x with rfl|rfl|rfl|rfl|rfl|rfl <;>
     rcases casesD r with rfl|rfl|rfl|rfl|rfl|rfl <;>
     cases m with
-    | index => decide
+    | index | copied => decide
     | pass p => cases p <;> decide
 
 variable {frame : Ctx} {x r : Uses}
@@ -31,7 +31,7 @@ private theorem remove (m : Mode) (x r : D) (ok : Fits m (x+r))
   rcases casesD x with rfl|rfl|rfl|rfl|rfl|rfl <;>
     rcases casesD r with rfl|rfl|rfl|rfl|rfl|rfl <;>
     cases m with
-    | index => decide
+    | index | copied => decide
     | pass p => cases p <;> decide
 
 theorem arbitrary (ok : InBudget frame (plus x r)) :
@@ -59,7 +59,7 @@ theorem trigger (m : Mode) :
     (m == .pass .reuse || m == .pass .ghostReuse) = true ↔ NeedsEvidence m := by
   unfold NeedsEvidence
   cases m with
-  | index => decide
+  | index | copied => decide
   | pass p => cases p <;> decide
 
 theorem share_iff (d : Env) (g : Ctx) (b : Binder) :

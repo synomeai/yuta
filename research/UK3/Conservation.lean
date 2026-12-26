@@ -66,7 +66,7 @@ theorem arg {m : Mode} (l : Live N (times m.weight u)) (c : m.consumes = true) :
   fun i n => l i fun z => n (by
     have k : ∀ x : Q, m.weight.get 0 * x = 0 → x = 0 := by
       cases m with
-      | index => contradiction
+      | index | copied => contradiction
       | pass k => cases k <;> intro x <;> cases x <;> decide
     exact k _ z)
 theorem arm {ms} (l : Live N v) (p : Pays ms u v) : Live N u := fun i n => l i fun z => n (by

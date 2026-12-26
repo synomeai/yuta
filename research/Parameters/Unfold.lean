@@ -130,7 +130,7 @@ theorem fitsMany {m : Mode} (w : m.weight.get 0 = .many) {x : D} : Fits m x ↔ 
     revert this; cases x.get 1 <;> decide
   · intro h c
     cases m with
-    | index => contradiction
+    | index | copied => contradiction
     | pass k =>
       cases k with
       | linear | erased => contradiction

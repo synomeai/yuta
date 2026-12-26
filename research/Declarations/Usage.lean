@@ -179,7 +179,7 @@ theorem Costs.flat {d e θ ρ g t u F} (w : Morphism d e (fun _ => false) ρ) (s
     simp only [delta,beq_self_eq_true,ite_true] at k
     cases eq : a.binding.mode with
     | pass => rfl
-    | index => rw [eq] at k; contradiction
+    | index | copied => rw [eq] at k; contradiction
   | univ => rw [f.linear.empty]; simp only [SigMap.act]; exact .univ
   | pi => rw [f.linear.empty]; simp only [SigMap.act]; exact .pi
   | sigma => rw [f.linear.empty]; simp only [SigMap.act]; exact .sigma

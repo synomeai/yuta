@@ -200,7 +200,7 @@ theorem Within.budget {u v frame} (h : Within v u) (ok : InBudget frame u) :
     intro m
     match c with
     | 0 | 1 => cases m with
-      | index => decide
+      | index | copied => decide
       | pass a => cases a <;> decide
   rw [z _ (by omega)]
   exact Nat.zero_le _

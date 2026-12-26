@@ -17,6 +17,8 @@ inductive PassMode where
 /-- An index can be mentioned without consuming a value or evidence. -/
 inductive Mode where
   | index
+  /-- An index that is a type, or gives types, whose values may be copied. -/
+  | copied
   | pass (mode : PassMode)
   deriving DecidableEq, Repr
 
@@ -25,7 +27,7 @@ def PassMode.many : PassMode → Bool
   | _ => false
 
 def unrestricted : Mode → Bool
-  | .index => true
+  | .index | .copied => true
   | .pass b => PassMode.many b
 
 def Mode.low : Mode → D
@@ -34,7 +36,7 @@ def Mode.low : Mode → D
   | _ => 0
 
 def Mode.weight : Mode → D
-  | .index => 0
+  | .index | .copied => 0
   | .pass .linear => 1
   | .pass .erased => pair 1 0 (by decide)
   | .pass .ghostReuse => pair .many 0 (by decide)
@@ -50,7 +52,7 @@ def Mode.live : Mode → Bool
   | _ => false
 
 def Mode.consumes : Mode → Bool
-  | .index => false
+  | .index | .copied => false
   | .pass _ => true
 
 abbrev Demand (n : Nat) := Fin n → D
@@ -69,7 +71,7 @@ theorem Fits.exact {b : Mode} {d : D} (h : Fits b d) (e : b.low = b.weight) :
 
 theorem bounds (b : Mode) (i : Fin 2) : rank (b.low.get i) ≤ rank (b.weight.get i) := by
   rcases (show i = 0 ∨ i = 1 by omega) with rfl|rfl <;> cases b with
-  | index => decide
+  | index | copied => decide
   | pass x => cases x <;> decide
 
 end YutaUsage

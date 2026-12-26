@@ -152,7 +152,7 @@ theorem Image.global {e : Env} {b : Entry} (mem : b ∈ e.globals) :
         have one : delta j j = 1 := by simp [delta]
         simp only [use,ite_true,one]
         cases m : b.binding.mode with
-        | index => rw [m] at use; contradiction
+        | index | copied => rw [m] at use; contradiction
         | pass k => cases k <;> decide
       · simp only [use,ite_true]; rw [away eq]; exact Nat.zero_le _
     · simp only [use]; exact Nat.zero_le _
