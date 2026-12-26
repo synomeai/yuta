@@ -72,11 +72,27 @@ def compare_case(seed):
     return "compare " + ("undecided" if says == "undecided" else truth)
 
 
+def judged(laws, out):
+    """Redundant laws can go together; a needed one cannot go after them."""
+    name = lambda l: int(l.split(".l")[1])
+    now = list(range(len(laws)))
+    for l in re.findall(r"// redundant: (\S+)", out):
+        now.remove(name(l))
+    of = lambda ls: allowed([laws[i] for i in ls])
+    assert of(now) == allowed(laws), (laws, out)
+    for ls in re.findall(r"// needed.*?: (.*)", out):
+        for l in ls.split(", "):
+            assert of([i for i in now if i != name(l)]) != of(now), (laws, l, out)
+    left = re.findall(r"// not known.*?: (.*)", out)
+    return len(laws) - len(now), len(re.findall(r"S\.l\d", " ".join(left)))
+
+
 def fill_case(seed):
     laws = random_laws(random.Random(seed))
     code, out = yuta("$0", "--fill", texts=[spec(laws)])
     if code == 0:
         assert allowed(laws), (seed, laws, out)
+        judged(laws, out)
         assert yuta("$0", "$1", texts=[spec(laws), out]) == (0, "checked"), (seed, laws, out)
         return "fill found"
     if out.startswith("contradiction"):

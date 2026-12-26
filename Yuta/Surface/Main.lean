@@ -69,10 +69,10 @@ private def check (files rest : List String) : Run UInt32 := do
     if rest.isEmpty then
       let missing := openHoles all
       IO.println (if missing.isEmpty then "checked" else s!"checked, open: {", ".intercalate (missing.map Prod.snd)}")
-      -- What is still open may ask for the impossible. A short look; `--fill` takes a longer one.
+      -- What is still open may ask for the impossible. This only warns: what a
+      -- short look finds must not decide what is accepted.
       if let .ok (some c) := contradiction all 1 2 300 then
-        IO.println c.show
-        return 1
+        IO.println s!"warning: {c.show}"
     runs all b rest
     return 0
 
@@ -84,6 +84,12 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
   if let some c ← MonadExcept.ofExcept (contradiction all) then
     IO.println (c.show ++ "\n\n" ++ printed (c.program.drop all.length))
     return 1
+  -- As comments, so that all of the output can be read as a file.
+  let laws := overlap all
+  for (l,from_,proof) in laws.extra do
+    IO.println s!"// redundant: {l} follows from {if from_.isEmpty then "no other law" else ", ".intercalate from_}: {" ".intercalate ((proof.split Char.isWhitespace).toList.map (·.toString) |>.filter (· != ""))}"
+  for (what,ls) in [("needed, some Impl of the others breaks it",laws.needed),("not known whether the others give it",laws.open_)] do
+    unless ls.isEmpty do IO.println s!"// {what}: {", ".intercalate ls}"
   let more ← match outline all with
     | .ok more => pure more
     | .error e => throw s!"no contradiction found\n{e}"

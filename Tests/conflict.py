@@ -93,7 +93,10 @@ def case(job):
         for l in got:
             rest = yuta("$0", "--fill", texts=[laws_out(text, [l])])[1]
             assert not blamed(rest) or not blamed(rest) <= got, (name, l, rest)
-    quick = blamed(yuta("$0", texts=[text])[1])
+    # Without `--fill` it is a warning: the Spec is accepted either way.
+    code, out = yuta("$0", texts=[text])
+    quick = blamed(out)
+    assert code == 0 and bool(quick) == ("\nwarning: contradiction" in out), (name, out)
     assert not quick or got, (name, "quick")
     return kind, name, got, bool(quick)
 

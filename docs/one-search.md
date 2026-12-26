@@ -43,9 +43,8 @@ contradiction: nothing can satisfy Queue.puts, Queue.forget together
 | `contradiction` | `Never` の証明。上の説明の後に Library として表示する。これも検査を通ったもの | 1 |
 | `nothing found`、`no contradiction found` | なし。矛盾がないとは言っていない | 1 |
 
-- `yuta Spec.yuta` だけでも、短い時間で見つかる矛盾は表示し、終了コードを1にする。何も出ないことは、矛盾がないことを示さない。
+- `yuta Spec.yuta` だけでも、短い時間で見つかる矛盾は `warning:` として表示する。終了コードは0のままにする。合否は規則だけで決まり、探索が何を見つけるかでは変わらない。何も出ないことは、矛盾がないことを示さない。
 - `--compare` は、比べた仕様が矛盾していれば、それも表示する。矛盾した仕様からは何でも従うため。
-- 余分な法則は、今の比較で分かる。法則 `L` を除いた仕様と元の仕様を `--compare` に渡し、`equivalent` と出れば `L` は残りから従う。
 
 [Conflict](../Yuta/Surface/Conflict.lean) の探索は、目標からでなく `Γ` から前に進む。構築子、関数、法則、仮定を、どれも「引数を取って `Γ ⊢ s : A` を作るもの」として同じに扱い、小さい引数から順に当てはめる。等式は簡単な側へ向けて書き換えに使う。`(t: A, P)` は開いて、`t` を新しい名前にする。異なる構築子の等式か、どの構築子でも作れない証拠が出たら終わる。出なければ、値のわからない項を構築子で場合分けする。帰納法は2か所で使う。
 
@@ -62,6 +61,17 @@ contradiction: nothing can satisfy Queue.puts, Queue.forget together
 - 2つの値についての帰納法が要る矛盾(`dbl(m) == S(dbl(n))`)と、大きさが減り続けることによる矛盾は見つからない。
 
 [Tests/conflict.py](../Tests/conflict.py) に、矛盾する仕様、しない仕様、`Examples` の仕様を変えて矛盾させたものを並べた。
+
+## 余分な法則
+
+法則 `L` を除いた仕様 `Γ∖L` が元の仕様 `Γ` に求めるものをすべて与えるなら、`L` は余分である。これは下の比較 `Γ∖L` 対 `Γ` そのものなので、`--fill` は法則ごとに比較を呼ぶ。後ろの法則から試し、余分と示せたものは除いたまま次へ進む。互いに従う2つの法則は片方だけが挙がり、挙がった法則は全部まとめて消せる。
+
+```text
+// redundant: Ok.c follows from Ok.b: b(S(Z))
+// needed, some Impl of the others breaks it: Ok.a, Ok.b
+```
+
+「余分でない」と言うのは、`Γ∖L` を満たし `L` を破る実装を見つけたときだけである。どちらも見つからない法則は `not known whether the others give it` に並べる。
 
 ## 比較
 
