@@ -71,15 +71,26 @@ def filledAt (ok : Ready D.sig) (w : Formed D.sig g) {xs ys : List Expr} (e : xs
 
 /-! ## The names -/
 
-/-- What a name stands for and its type, as they were when it was declared. -/
-structure Cell where
-  /-- How many entries without a body there were. -/
-  depth : Nat
+/-- What a name stands for and its type. -/
+structure Body where
   val : Expr
   ty : Expr
   /-- Most bodies of a module mention no hole and are the same everywhere. -/
   closed : Bool
   fix : closed = true → fixedAt 0 val = true ∧ fixedAt 0 ty = true
+
+/-- The body as it was when it was declared, computed when it is first used. -/
+structure Cell where
+  /-- How many entries without a body there were. -/
+  depth : Nat
+  body : Thunk Body
+
+namespace Cell
+def val (c : Cell) := c.body.get.val
+def ty (c : Cell) := c.body.get.ty
+def closed (c : Cell) := c.body.get.closed
+theorem fix (c : Cell) : c.closed = true → fixedAt 0 c.val = true ∧ fixedAt 0 c.ty = true := c.body.get.fix
+end Cell
 
 theorem closedLift {n t} (h : fixedAt 0 t = true) : lift n t = t := by
   have e : UK3.run (fun i => .var (i+n)) t = lift n t := by
@@ -92,17 +103,26 @@ theorem raiseIs (n t) : raise n t = lift n t := by
   · rename_i h; exact (closedLift h).symm
   · rfl
 
-def Cell.make (d : Nat) (x a : Expr) : Cell :=
-  if h : (fixedAt 0 x && fixedAt 0 a) = true then ⟨d,x,a,true,fun _ => by simpa using h⟩ else ⟨d,x,a,false,fun e => nomatch e⟩
-theorem Cell.makeIs (d x a) : (make d x a).depth = d ∧ (make d x a).val = x ∧ (make d x a).ty = a := by
-  unfold make; split <;> simp
+def Body.make (x a : Expr) : Body :=
+  if h : (fixedAt 0 x && fixedAt 0 a) = true then ⟨x,a,true,fun _ => by simpa using h⟩ else ⟨x,a,false,fun e => nomatch e⟩
+def Cell.make (d : Nat) (x a : Thunk Expr) : Cell := ⟨d,.mk fun _ => .make x.get a.get⟩
+theorem Cell.makeIs (d x a) : (make d x a).depth = d ∧ (make d x a).val = x.get ∧ (make d x a).ty = a.get := by
+  have h : ∀ x a, (Body.make x a).val = x ∧ (Body.make x a).ty = a := by intro x a; unfold Body.make; split <;> simp
+  exact ⟨rfl,h _ _⟩
+
+/-- A body as this one, where a thunk stands for `x`. -/
+def putLazy (s : Sub) (x : Thunk Expr) : Sub
+  | 0 => x.get
+  | i+1 => s i
+theorem putLazyIs (s x) : putLazy s x = OneContext.put s x.get := by funext i; cases i <;> rfl
 
 /-- The value and the type, among `n` entries without a body. -/
 def Cell.at_ (c : Cell) (n : Nat) : Expr × Expr :=
-  if c.closed then (c.val,c.ty) else (lift (n-c.depth) c.val,lift (n-c.depth) c.ty)
+  let b := c.body.get
+  if b.closed then (b.val,b.ty) else (lift (n-c.depth) b.val,lift (n-c.depth) b.ty)
 theorem Cell.atIs (c : Cell) (n) : c.at_ n = (lift (n-c.depth) c.val,lift (n-c.depth) c.ty) := by
-  unfold at_; split
-  · rename_i h; rw [closedLift (c.fix h).1,closedLift (c.fix h).2]
+  unfold at_; simp only; split
+  · rename_i h; exact (by rw [closedLift (c.fix h).1,closedLift (c.fix h).2]; rfl)
   · rfl
 
 /-- A type for every name. -/
@@ -117,7 +137,7 @@ structure Known (D : Fams) (S : Scope) where
 def Known.empty : Known D {} := ⟨[],0,rfl,.nil,fun _ _ h => by simp at h⟩
 
 def Known.bind (ok : Ready D.sig) (k : Known D S) (b : Binder) (u : TypeOf D.sig S.ctx b.ty) : Known D (S.bind b) where
-  cells := ⟨k.depth+1,.var 0,raise 1 b.ty,false,fun e => nomatch e⟩::k.cells
+  cells := ⟨k.depth+1,.pure ⟨.var 0,raise 1 b.ty,false,fun e => nomatch e⟩⟩::k.cells
   depth := k.depth+1
   length := by simp [Scope.bind,k.length]
   formed := formedOn k.formed u
@@ -139,10 +159,12 @@ def Known.bind (ok : Ready D.sig) (k : Known D S) (b : Binder) (u : TypeOf D.sig
       simp only [Cell.atIs,up1] at e j t ⊢
       exact ⟨by omega,by rw [← e]; rfl,j,⟨_,t⟩⟩
 
-def Known.put (k : Known D S) {m : Mode} {x a : Expr} (j : Types D.sig S.ctx x a) (u : TypeOf D.sig S.ctx a) : Known D (S.put m x) where
+/-- As `Scope.put`, for a body that nobody may ever look at. -/
+def Known.putLazy (k : Known D S) {m : Mode} {x a : Thunk Expr} (j : Types D.sig S.ctx x.get a.get) (u : TypeOf D.sig S.ctx a.get) :
+    Known D ⟨m::S.names,S.ctx,OneContext.putLazy S.sub x⟩ where
   cells := .make k.depth x a::k.cells
   depth := k.depth
-  length := by simp [Scope.put,k.length]
+  length := by simp [k.length]
   formed := k.formed
   typed := by
     intro i c h
@@ -154,12 +176,16 @@ def Known.put (k : Known D S) {m : Mode} {x a : Expr} (j : Types D.sig S.ctx x a
       exact ⟨Nat.le_refl _,rfl,j,u⟩
     | succ i => exact k.typed i c h
 
+def Known.put (k : Known D S) {m : Mode} {x a : Expr} (j : Types D.sig S.ctx x a) (u : TypeOf D.sig S.ctx a) : Known D (S.put m x) :=
+  have e : (⟨m::S.names,S.ctx,OneContext.putLazy S.sub (.pure x)⟩ : Scope) = S.put m x := by rw [putLazyIs]; rfl
+  e ▸ k.putLazy (x := .pure x) (a := .pure a) j u
+
 /-! ## Bodies in their places, with every body renumbered at most once -/
 
 /-- The cells say what `s` says, among `n` entries without a body. -/
 def Reads (s : Sub) (cells : List Cell) (n : Nat) : Prop := ∀ i c, cells[i]? = some c → c.depth ≤ n ∧ s i = lift (n-c.depth) c.val
 
-def Cell.fresh (n : Nat) : Cell := ⟨n+1,.var 0,.univ 0,false,fun e => nomatch e⟩
+def Cell.fresh (n : Nat) : Cell := ⟨n+1,.pure ⟨.var 0,.univ 0,false,fun e => nomatch e⟩⟩
 
 theorem Reads.bind {s cells n} (h : Reads s cells n) : Reads (up s) (.fresh n::cells) (n+1) := by
   intro i c e
@@ -168,7 +194,7 @@ theorem Reads.bind {s cells n} (h : Reads s cells n) : Reads (up s) (.fresh n::c
   | succ i =>
     obtain ⟨l,e⟩ := h i c e
     exact ⟨by omega,by simp only [up]; rw [e,lift_add]; congr 1; omega⟩
-theorem Reads.put {s cells n x a} (h : Reads s cells n) : Reads (OneContext.put s x) (.make n x a::cells) n := by
+theorem Reads.put {s cells n x a} (h : Reads s cells n) : Reads (OneContext.put s x.get) (.make n x a::cells) n := by
   intro i c e
   cases i with
   | zero =>
@@ -187,7 +213,7 @@ def placeFrom (s : Sub) (cells : List Cell) (n : Nat) : Expr → Expr
   | .pi k b a e => .pi k b (placeFrom s cells n a) (placeFrom (up s) (.fresh n::cells) (n+1) e)
   | .lam k b a e => .lam k b (placeFrom s cells n a) (placeFrom (up s) (.fresh n::cells) (n+1) e)
   | .sigma b c a e => .sigma b c (placeFrom s cells n a) (placeFrom (up s) (.fresh n::cells) (n+1) e)
-  | .app (.lam _ _ _ e) x => let x := placeFrom s cells n x; placeFrom (put s x) (.make n x (.univ 0)::cells) n e
+  | .app (.lam _ _ _ e) x => let x := placeFrom s cells n x; placeFrom (put s x) (.make n (.pure x) (.pure (.univ 0))::cells) n e
   | .app f x => .app (placeFrom s cells n f) (placeFrom s cells n x)
   | .pack a x y => .pack (placeFrom s cells n a) (placeFrom s cells n x) (placeFrom s cells n y)
   | .split x m t => .split (placeFrom s cells n x) (placeFrom (up s) (.fresh n::cells) (n+1) m)
@@ -210,7 +236,7 @@ theorem placeFromIs (s : Sub) (t : Expr) : ∀ cells n, Reads s cells n → plac
     · rfl
   | case2 | case3 => intros; rw [placeFrom,place]
   | case4 s k b a e x y | case5 s k b a e x y | case6 s k b a e x y => intro _ _ h; rw [placeFrom,place,x _ _ h,y _ _ h.bind]
-  | case7 s _ _ _ e x a b => intro _ _ h; rw [placeFrom,place]; simp only; rw [a _ _ h]; exact b _ _ h.put
+  | case7 s _ _ _ e x a b => intro _ _ h; rw [placeFrom,place]; simp only; rw [a _ _ h]; exact b _ _ (h.put (x := .pure _))
   | case8 s f x no a b => intro _ _ h; rw [placeFrom,place,a _ _ h,b _ _ h] <;> exact no
   | case9 s a x y p q r => intro _ _ h; rw [placeFrom,place,p _ _ h,q _ _ h,r _ _ h]
   | case10 s x m t p q r => intro _ _ h; rw [placeFrom,place,p _ _ h,q _ _ h.bind,r _ _ h.bind.bind]

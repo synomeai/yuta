@@ -263,14 +263,18 @@ structure Grown (D : Fams) (S : Scope) (i : Item) where
   known : Known D scope
 
 def Known.add (ok : Ready D.sig) (n : Known D S) (i : Item) (h : ItemOK D S i) : Grown D S i :=
-  let A := n.place i.ty
-  have a : A = S.at_ i.ty := n.placeIs _
   match e : i.body with
-  | none => ⟨S.bind ⟨i.mode,A⟩,by simp only [Scope.add,e,a],n.bind ok ⟨i.mode,A⟩ (a ▸ h.type)⟩
+  | none =>
+    let A := n.place i.ty
+    have a : A = S.at_ i.ty := n.placeIs _
+    ⟨S.bind ⟨i.mode,A⟩,by simp only [Scope.add,e,a],n.bind ok ⟨i.mode,A⟩ (a ▸ h.type)⟩
   | some t =>
-    let x := n.place t
-    have p : x = S.at_ t := n.placeIs _
-    ⟨S.put i.mode x,by simp only [Scope.add,e,p],n.put (a := A) (a ▸ p ▸ (h.body t e).1) (a ▸ h.type)⟩
+    let A : Thunk Expr := .mk fun _ => n.place i.ty
+    let x : Thunk Expr := .mk fun _ => n.place t
+    have a : A.get = S.at_ i.ty := n.placeIs _
+    have p : x.get = S.at_ t := n.placeIs _
+    ⟨⟨i.mode::S.names,S.ctx,OneContext.putLazy S.sub x⟩,by simp only [Scope.add,e,putLazyIs,p]; rfl,
+      n.putLazy (x := x) (a := A) (a ▸ p ▸ (h.body t e).1) (a ▸ h.type)⟩
 
 def Module.grow (ok : Ready D.sig) (m : Module D) (i : Item) (h : ItemOK D m.scope i) : Module D :=
   let g := m.known.add ok i h

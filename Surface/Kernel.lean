@@ -61,7 +61,7 @@ structure Kernel where
   /-- Where an entry stands, counted from the oldest. -/
   level : Std.HashMap String Nat := {}
   /-- The bodies of the definitions, with every older body in its place. -/
-  bodies : Std.HashMap String Expr := {}
+  bodies : Std.HashMap String (Thunk Expr) := {}
   /-- The types of the entries without a body, in the same form. -/
   open_ : Std.HashMap String Expr := {}
   needs : Std.HashMap String Needs := {}
@@ -70,7 +70,7 @@ namespace Kernel
 instance : Inhabited Kernel := ⟨{log := .nil, module := .empty}⟩
 
 /-- Names with a body give way to the body. -/
-def view (d : Kernel) : UK3.SigMap := {glob := fun k => (d.bodies.get? k).getD (.global k)}
+def view (d : Kernel) : UK3.SigMap := {glob := fun k => match d.bodies.get? k with | some t => t.get | none => .global k}
 
 partial def names (d : Kernel) (t : Expr) (out : List String) : List String :=
   let many := fun (xs : List Expr) out => xs.foldl (fun out x => d.names x out) out
@@ -212,7 +212,7 @@ def push (d : Kernel) : Made → Option Kernel
   | .const k b body => do
     guard (fixedAt 0 b.ty && body.all (fixedAt 0))
     d.extend k ⟨b.mode,d.entry b.ty,body.map d.entry⟩ fun d' => match body with
-      | some t => {d' with bodies := d'.bodies.insert k (d.view.act t)}
+      | some t => {d' with bodies := d'.bodies.insert k (.mk fun _ => d.view.act t)}
       | none => {d' with open_ := d'.open_.insert k (d.view.act b.ty)}
 
 /-- Put the declarations of `p` after those of `d`. `fills` gives, newest first,
@@ -236,7 +236,8 @@ def link (d p : Kernel) (fills : List (Option String)) (rename : String → Stri
   -- Oldest first, so that every body is in its place in the later ones.
   let names := (p.level.toList.filter fun (k,_) => p.bodies.contains k).mergeSort fun a b => a.2 ≤ b.2
   return names.foldl (fun d (k,i) => if d.level.contains (rename k) then d else
-    {d with level := d.level.insert (rename k) (place i), bodies := d.bodies.insert (rename k) (d.view.act (act ((p.bodies.get? k).getD (.global k))))}) old
+    {d with level := d.level.insert (rename k) (place i), bodies := d.bodies.insert (rename k) (.mk fun _ =>
+      d.view.act (act (((p.bodies.get? k).map (·.get)).getD (.global k))))}) old
 
 /-- Whether a closed term may run once. `OneContext.Built.safe` says what this establishes. -/
 def accepts (d : Kernel) (t ty : Expr) : Bool :=
