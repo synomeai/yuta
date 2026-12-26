@@ -33,6 +33,12 @@ private def only : List α → Option α
   | [a] => some a
   | _ => none
 
+theorem onlyMem {xs : List α} {a} (h : only xs = some a) : a ∈ xs := by
+  unfold only at h
+  split at h
+  · cases h; exact .head _
+  · cases h
+
 /-- Independent interpretation on parsed modules. A declaration of the
 current module wins. Else compare all providers, counting a filled Spec
 and the implementation of that name only once. -/

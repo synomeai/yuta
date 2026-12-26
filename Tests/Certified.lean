@@ -30,6 +30,22 @@ def isTwo : Meaning.Val → Bool | .con "S" [.con "S" [.con "Z" []]] => true | _
 /-! `Reread.compared` for one function, whose body splits a value. -/
 #guard ((load small).map fun (all,b) => (compared? all b (sourcesOf all b) "M" "lengths").isSome) == some true
 
+/-! `Program.total`: the functions that have a value at all arguments, by a proof.
+In `applied?` the arguments are there too, so no premise is left open. -/
+#guard ((load small).map fun (all,b) => ["add","length","two","lengths","zero"].map fun x => (total? all b (sourcesOf all b) "M" x).map (·.val.2)) ==
+  some [some 2,some 1,some 0,some 0,some 1]
+#guard ((load small).map fun (all,b) => (applied? all b (sourcesOf all b) "M" "add" ["two","lengths"]).isSome) == some true
+#guard ((load small).map fun (all,b) => (applied? all b (sourcesOf all b) "M" "add" ["two"]).isSome) == some false
+
+/-- What is not structural is outside of the plan, also where `yuta` accepts it:
+a function that is a parameter is called, and an argument is put together again. -/
+def outside : String := "Library M { data N { Z; S(N); }
+  fn at(f: (n: N) -> N, n: N): N { f(n) }
+  fn half(reuse n: N): N { match n { Z => Z; S(k) => match k { Z => Z; S(j) => S(half(j)); } } }
+  fn again(reuse n: N): N { match n { Z => Z; S(k) => match k { Z => Z; S(j) => again(S(j)); } } }
+  fn after(n: N): N { again(half(n)) } }"
+#guard ((load outside).map fun (all,b) => ["at","half","again","after"].map fun x => (total? all b (sourcesOf all b) "M" x).isSome) == some [false,true,false,false]
+
 /-- Not every program: a `fn(...)` that is read before its type is known is outside. -/
 def waiting : String := "Library M { data N { Z; S(N); } fn at(f: (n: N) -> N, n: N): N { f(n) } fn use_(n: N): N { at(fn(x) { x }, n) } }"
 #guard (load waiting).isSome
@@ -61,6 +77,7 @@ that was written. The numbers say how many laws that is. -/
   let mut lost : List String := []
   let mut laws := 0
   let mut kept : List String := []
+  let mut open_ : List String := []
   for ps in examples do
     let all := (← ps.mapM fun p => do IO.ofExcept (parse p (← IO.FS.readFile s!"Examples/One/{p}.yuta"))).flatten
     let b := (← IO.ofExcept (build all)).world
@@ -70,7 +87,13 @@ that was written. The numbers say how many laws that is. -/
     fns := fns + (old.filter (!·.2.1)).length
     laws := laws + (old.filter (·.2.1)).length
     lost := lost ++ ((old.filter fun d => !d.2.1 && !new.any (·.1 == d.1)).map (·.1))
+    let src := sourcesOf all b {b with defs := running b}
+    let plan := Structural.findPlan src
+    unless Structural.structured src plan do throw (.userError s!"{ps}: the plan is not structured")
+    open_ := open_ ++ src.flatMap fun m => m.items.filterMap fun
+      | .fn d => if d.body.isSome && (plan m.name d.name).isNone then some (m.name ++ "." ++ d.name) else none
+      | _ => none
     kept := kept ++ ((new.filter fun d => d.2.1 && !d.2.2).map (·.1))
   unless lost.isEmpty do throw (.userError s!"functions that the theorem does not read: {lost}")
-  IO.println s!"{examples.length} programs, {fns} functions, all read; {laws} laws, {kept.length} read as written: {kept}"
+  IO.println s!"{examples.length} programs, {fns} functions, all read; {laws} laws, {kept.length} read as written: {kept}; values not shown for {open_}"
 end Tests.Certified

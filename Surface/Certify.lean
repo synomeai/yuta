@@ -1,4 +1,5 @@
 import Surface.Calm
+import Surface.Halts
 import Surface.Translation
 
 /-! **Deciding the premises for a program that was built.** `certify` looks at
@@ -482,4 +483,73 @@ def compared? (all : List Module) (built : World) (srcs : World → List Module)
         obtain ⟨own,whole,e,r,d,_,θ',_,ag,q,_,x,_,k⟩ := P.compared D full vw nm hb db (List.isEmpty_iff.mp no.1) fun p e => by rw [e] at no; cases no.2
         exact ⟨_,f,b,own,whole,e,r,θ',rfl,ag,⟨d,q⟩,x,k⟩⟩
       else none
+
+/-! ### Functions that always have a value -/
+
+/-- What `Program.total` says of `x`, a function with `n` parameters: at all
+arguments there is a value, and it is the value of the kernel's term. -/
+def Total (s : Sig) (M : Marks) (all : List Module) (θ : SigMap) (m x : String) (f : FnInfo) (n : Nat) : Prop :=
+  ∀ {ws us}, Suits s M all ws us (θ.act f.ty) → ws.length = n → ∀ p, ∃ N h o, evalAt all N m [] (.name p x []) = some h ∧ Meaning.applyAt all N h ws = some o ∧
+    ∀ K, ∃ T, At s M all K o (us.foldl .app (θ.act (.global f.key))) T
+
+/-- `Total`, from its premises, and the kernel's term when it is an argument. -/
+def ofPlan? {s M all θ c} {views : String → View → Prop} (plan : Structural.Plan) (D : Declared s) (full : s.holes = []) (P : Program s M all θ c views)
+    (S : Structural.structured all plan = true) (m x : String) (f : FnInfo) (nm : ∃ v, views m v ∧ Names v x f) :
+    Option {n : Nat // Total s M all θ m x f n ∧ (n = 0 → ∃ w, Shut (θ.act (.global f.key)) ∧ El s.fams (θ.act (.global f.key)) (θ.act f.ty) ∧
+      ∀ K, At s M all K w (θ.act (.global f.key)) (θ.act f.ty))} :=
+  match hb : Meaning.body all m x with
+  | none => none
+  | some (m',g) => match db : g.body, hp : plan m' g.name with
+    | some _,some (_,_) => some ⟨g.params.length,
+        nm.elim fun _ ⟨vw,nm⟩ => ⟨fun k len p => P.total D full S vw nm hb db hp k len p,fun e => P.argument D full S vw nm hb db hp (List.length_eq_zero_iff.mp e)⟩⟩
+    | _,_ => none
+
+/-- **The premises of `Program.total`, decided.** -/
+def total? (all : List Module) (built : World) (srcs : World → List Module) (m x : String) :
+    Option {r : FnInfo × Nat // ∃ (w : World) (d : Kernel), w = {built with defs := running built} ∧ d = built.env.kernel ∧
+      Total d.fams.sig (marksOf (mapOf d) w) (srcs w) (mapOf d) m x r.1 r.2} := do
+  let w := {built with defs := running built}
+  let ⟨h⟩ ← certify all built srcs
+  have h : Declared _ ∧ _ ∧ Certified all built srcs built.env.kernel w := by obtain ⟨_,_,rfl,rfl,h⟩ := h; exact h
+  let plan := Structural.findPlan (srcs w)
+  let ⟨S⟩ ← sure (Structural.structured (srcs w) plan = true)
+  let ⟨f,nm⟩ ← meant? all w m x
+  let ⟨n,t⟩ ← ofPlan? plan h.1 h.2.1 h.2.2 S m x f nm
+  some ⟨(f,n),w,_,rfl,rfl,t.1⟩
+
+/-- The functions `ys`, without parameters, as arguments for a function of type `A`. -/
+def suits? {s M all} (arg : String → Option {u : Expr × Expr // ∃ w, Shut u.1 ∧ El s.fams u.1 u.2 ∧ ∀ K, At s M all K w u.1 u.2}) :
+    (ys : List String) → (A : Expr) → Sure (∃ ws us, ws.length = ys.length ∧ Suits s M all ws us A)
+  | [],_ => some ⟨[],[],rfl,.nil⟩
+  | y::ys,.pi _ _ X C => do
+    let ⟨(u,Y),a⟩ ← arg y
+    let ⟨e⟩ ← even? X Y
+    let ⟨r⟩ ← suits? arg ys (UK2.subst [u] C)
+    some ⟨by
+      obtain ⟨w,sh,j,J⟩ := a
+      obtain ⟨ws,us,len,k⟩ := r
+      exact ⟨w::ws,u::us,by simp [len],.cons (.refl _) sh (j.conv e.symm) (fun K => (J K).conv (.refl _) e) k⟩⟩
+  | _,_ => none
+
+/-- `x` at the values of `ys`: every premise is met here, `Suits` too. -/
+def applied? (all : List Module) (built : World) (srcs : World → List Module) (m x : String) (ys : List String) :
+    Sure (∃ (w : World) (f : FnInfo) (us : List Expr) (N : Nat) (h o : Meaning.Val) (ws : List Meaning.Val), w = {built with defs := running built} ∧ ws.length = ys.length ∧
+      evalAt (srcs w) N m [] (.name ⟨"",0,0⟩ x []) = some h ∧ Meaning.applyAt (srcs w) N h ws = some o ∧
+      ∀ K, ∃ T, At built.env.kernel.fams.sig (marksOf (mapOf built.env.kernel) w) (srcs w) K o (us.foldl .app ((mapOf built.env.kernel).act (.global f.key))) T) := do
+  let w := {built with defs := running built}
+  let ⟨h⟩ ← certify all built srcs
+  have h : Declared _ ∧ _ ∧ Certified all built srcs built.env.kernel w := by obtain ⟨_,_,rfl,rfl,h⟩ := h; exact h
+  let plan := Structural.findPlan (srcs w)
+  let ⟨S⟩ ← sure (Structural.structured (srcs w) plan = true)
+  let ⟨f,nm⟩ ← meant? all w m x
+  let ⟨n,t⟩ ← ofPlan? plan h.1 h.2.1 h.2.2 S m x f nm
+  let ⟨k⟩ ← suits? (fun y => do
+    let ⟨g,nm⟩ ← meant? all w m y
+    let ⟨n,t⟩ ← ofPlan? plan h.1 h.2.1 h.2.2 S m y g nm
+    if e : n = 0 then some ⟨(_,_),t.2 e⟩ else none) ys ((mapOf built.env.kernel).act f.ty)
+  let ⟨e⟩ ← sure (ys.length = n)
+  some ⟨by
+    obtain ⟨ws,us,len,k⟩ := k
+    obtain ⟨N,h,o,a,b,c⟩ := t.1 k (len.trans e) ⟨"",0,0⟩
+    exact ⟨w,f,us,N,h,o,ws,rfl,len,a,b,c⟩⟩
 end Surface.Reread
