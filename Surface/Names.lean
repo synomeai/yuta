@@ -184,6 +184,8 @@ def isHole : Item → Bool
   | .fn d => d.body.isNone
   | .use .. => false
 
+def itemOf (m : Module) (x : String) : Option Item := m.items.find? fun i => !(i matches .use ..) && i.name == x
+
 def usesOf (m : Module) : List String := m.items.filterMap fun
   | .use _ x => some x
   | _ => none

@@ -55,16 +55,17 @@ def generic (key : String) (d : FnDecl) : M (String × World) := do
   modify fun w => {w with holes := w.holes ++ found.holes.filter fun h => !w.holes.any fun g => g.pos == h.pos}
   return (key,found)
 
-/-- Elaborate every declaration, then let the kernel rebuild all of them. -/
-def checkAll (w : World) : Err (World × List (String × World)) := do
+/-- Elaborate every declaration that is wanted, then let the kernel rebuild all of them. -/
+def checkAll (w : World) (wanted : String → Bool := fun _ => true) : Err (World × List (String × World)) := do
   let work : M (List (String × World)) := do
-    for (key,d,_) in w.types do
+    for (key,d,_) in w.types.filter (wanted ·.1) do
       if d.tparams.isEmpty then
         let key := if d.ctors.isNone then fillType w key else key
         discard <| instance_ check synth (.mk key [])
-    for (key,e) in w.fns do
+    let fns := w.fns.filter (wanted ·.1)
+    for (key,e) in fns do
       if e.decl.tparams.isEmpty then discard <| demand e.decl.pos key []
-    (w.fns.filter fun (_,e) => !e.decl.tparams.isEmpty).mapM fun (key,e) => generic key e.decl
+    (fns.filter fun (_,e) => !e.decl.tparams.isEmpty).mapM fun (key,e) => generic key e.decl
   let (trials,w) ← work.run w
   if !w.assume && w.holes.isEmpty then
     if let some e := w.env.globals.find? (·.source matches .external) then throw s!"nothing fills {e.name}"

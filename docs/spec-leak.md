@@ -90,9 +90,9 @@ Codegen の例: `App(Lam(On, Var(Zero)), Type)` を `Absent` に縮めたコー�
 |---|---|---|
 | 自分自身を呼べるのは直接の部品だけなので、停止が構造から出ない関数は、歩数を Spec の引数に出す | Parser の `parse(n, ss, ts)` | 到達可能性の証拠についての再帰。証拠を消える引数にできれば、歩数、`Out`、`steps` が要らない。今は、関数の欄の中の自分自身を再帰に使えないので書けない([制限](one-limits.md#残した制限)) |
 | 組の型の中の `match` を照合が読み違え、正しい法則を断る | `law p(a: Bit): (c: Bit, c == match same(a, c) { Yes => a; No => c; });` で、source が `x0 == x0` になる | 2026-12-26 に照合を直した。例を書いた時点では Spec に補助関数(Loans の `changed`)が要った |
-| 部品の証明が `use` した Library は、実装の中身が見える状態で検査し直され、単独で通った証明が落ちる | `rewrite starts(n)` が `W(Z, n) does not occur in the goal Z == Z` になる | Library は、いつも穴のまま検査した結果を使う。「どの部品でも成り立つ」証明が部品に依存しなくなり、検査の場合分けも減る |
+| 部品の証明が `use` した Library は、実装の中身が見える状態で検査し直され、単独で通った証明が落ちる | `rewrite starts(n)` が `W(Z, n) does not occur in the goal Z == Z` になる | 2026-12-26 に直した。Library は穴のまま1回だけ検査し、部品にはその結果を接続する([書き方](language.md))。型引数を持つ法則だけは、まだ使う型ごとに作り直す |
 
-言語への要望としては、`Holds` のための新しい構文は要らない。今の穴と法則で書けるので、[書き方](language.md)に型として載せるだけでよい。優先順は、Library の再検査、証拠についての再帰(照合の誤りは直した)。
+言語への要望としては、`Holds` のための新しい構文は要らない。今の穴と法則で書けるので、[書き方](language.md)に型として載せるだけでよい。残るのは、証拠についての再帰(照合の誤りと Library の再検査は直した)。
 
 ほかに書き手が困った所: 使い方の誤りの表示が、変数の名前と場所を言わない。`wrong subject`、`has two different meanings`、`sharing requires evidence` は行番号も出ない。`let x: 型 = { ... }`、Spec の中の `use`、`match ... as e` で書き換わる範囲が文書にない。
 

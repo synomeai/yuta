@@ -166,8 +166,6 @@ def bindIn (c t : Expr) : R Expr := do
 def fillerOf (v : View) (m : String) (has : Module → Bool) : Option Module :=
   v.all.find? fun n => n.of == some m && v.w.fillers.contains (m,n.name) && has n
 
-def itemOf (m : Module) (x : String) : Option Item := m.items.find? fun i => !(i matches .use ..) && i.name == x
-
 /-- The declaration that a type name means here, and the key it has after the
 holes are filled. -/
 def typeNamed (x : String) : R (Option (DataDecl × String)) := do

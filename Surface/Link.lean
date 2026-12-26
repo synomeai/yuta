@@ -17,6 +17,8 @@ structure Part where
   world : World
   /-- Functions with type parameters, each checked at unknown types. -/
   trials : List (String × World) := []
+  /-- False when other parts have everything in this one already. -/
+  adds : Bool := true
 
 def openHoles (ms : List Module) : List (Pos × String) :=
   ms.flatMap fun m => (m.items.filter fun
@@ -25,36 +27,6 @@ def openHoles (ms : List Module) : List (Pos × String) :=
     | _ => false).filterMap fun i =>
       if ms.any fun n => n.of == some m.name && n.items.any (·.name == i.name) then none
       else some (i.pos,s!"{m.name}.{i.name}")
-
-def splitParts (all : List Module) : Err (List Part) := do
-  let specs := (all.filterMap (·.of)).eraseDups
-  let mut out : List Part := []
-  for spec in specs do
-    let fill := all.filter (·.of == some spec)
-    for role in [Role.impl,Role.proof] do
-      if let _::m::_ := fill.filter (·.role == role) then
-        fail m.pos s!"{spec} is filled twice; give one Impl and one Proof at a time"
-    let seen := (fill.flatMap (visible all)).eraseDups
-    let ms := all.filter fun m => seen.contains m.name
-    let missing := (openHoles ms).filter fun (_,x) => x.startsWith (spec ++ ".")
-    if let some (p,x) := missing.find? fun (_,x) => isUpper (short x) then fail p s!"nothing fills {x}"
-    -- Users may copy and drop a value of an open `data`, so a resource cannot fill it.
-    for hole in (all.filter (·.name == spec)).flatMap (·.items) do
-      let .data h := hole | continue
-      for item in fill.flatMap (·.items) do
-        let .data d := item | continue
-        if h.ctors.isNone && h.name == d.name && h.info && !d.info then
-          fail d.pos s!"{spec} says data {d.name}, so a type of resources cannot fill it"
-    let (w,trials) ← checkAll (← load ms (fill.map (spec,·.name)) true)
-    out := out ++ [⟨some spec,ms,w,trials⟩]
-  let users := all.filter fun m => m.of.isNone &&
-    !(m.role == .spec && specs.contains m.name)
-  unless users.isEmpty do
-    let seen := (users.flatMap (visible all)).eraseDups
-    let ms := all.filter fun m => seen.contains m.name
-    let (w,trials) ← checkAll (← load ms [] true)
-    out := out ++ [⟨none,ms,w,trials⟩]
-  return out
 
 /-- Specs whose fillers must be in place before this part. -/
 def Part.needs (p : Part) : List String :=
@@ -102,6 +74,9 @@ structure Linking where
   names : Renaming := {}
   /-- For each entry of the part, newest first, the name that fills it. -/
   fills : List (Option String) := []
+  /-- Whether the kernel gets the entries one at a time, while a part is made,
+  and not all together. Then other Specs may still be open. -/
+  single : Bool := false
 
 /-- A term of the part as the linked program says it, with every body in its place. -/
 def Linking.placed (l : Linking) (t : Expr) : Expr := l.out.env.kernel.view.act (l.names.map.act t)
@@ -110,6 +85,13 @@ def Linking.shape (l : Linking) (f : Family) : Family :=
   let at_ := fun (m : UK3.SigMap) (f : Family) => (⟨f.indices.map m.act,f.rows.map m.row⟩ : Family)
   at_ l.out.env.kernel.view (at_ l.names.map f)
 
+/-- A constant that the part has, for the elaborator. -/
+def Linking.constant (l : Linking) (k : String) (b : Binder) (body : Expr) : Err Linking := do
+  let i : Made := .const k b (some body)
+  unless l.single do return {l with out := {l.out with env := l.out.env.know i}}
+  let some env := l.out.env.push i | throw s!"{k} does not fit what fills its holes: {l.out.env.reason b.ty (some body)}"
+  return {l with out := {l.out with env}}
+
 /-- The next type of the part `w`. A type hole becomes the type that fills it. -/
 def linkType (w : World) (l : Linking) (k : String) (share hole : Bool) (f : Family) : Err Linking := do
   let to := fun (l : Linking) name => {l with names := {l.names with fams := l.names.fams.insert k name}}
@@ -117,13 +99,14 @@ def linkType (w : World) (l : Linking) (k : String) (share hole : Bool) (f : Fam
   if hole then
     let some i := inst | throw s!"nothing fills {k}"
     let ref := fillRef l.out i.ref
-    if ref.key == i.ref.key then throw s!"nothing fills {i.ref.show true}"
+    if ref.key == i.ref.key && !l.single then throw s!"nothing fills {i.ref.show true}"
     let (j,next) ← atUse (i.ref.show false) l.out (instance_ check synth ref)
     let l := {l with out := next}
     let l := to l j.family
     -- The hole is a name in the kernel, so the type that fills it gets one there.
     if next.env.kernel.level.contains k then return {l with fills := some k::l.fills}
     let ty := Kernel.typeOfHole (l.shape f)
+    if l.single then return ← l.constant k ⟨if share then .copied else .index,ty⟩ (← j.whole next)
     let some kernel := next.env.kernel.push (.const k ⟨if share then .copied else .index,ty⟩ (some (← j.whole next)))
       | throw s!"{j.ref.show true} does not have the indices or the usage of {i.ref.show true}"
     return {l with out := {next with env := {next.env with kernel}}, fills := some k::l.fills}
@@ -186,9 +169,9 @@ def linkTerm (w : World) (l : Linking) (k : String) (b : Binder) (body : Option 
     if (b.mode == .index || g.binding.mode == b.mode) && (out.env.kernel.bodies.get? k).any (fun t => t == l'.names.map.act body || out.env.kernel.view.act t == l'.placed body) then return l'
     throw s!"{k} has two different meanings"
   let act := l.names.map.act
-  let env := out.env.know (.const k ⟨b.mode,act b.ty⟩ (some (act body)))
+  let l ← l.constant k ⟨b.mode,act b.ty⟩ (act body)
   let defs := if (w.defs.lookup k).isNone then out.defs else (k,expand out.defs (act body))::out.defs
-  return to {l with out := {out with env, defs}} k
+  return to {l with out := {l.out with defs}} k
 
 /-- Link the declarations of the part `w`, oldest first. -/
 def linkAll (w out : World) : Err Linking := do
@@ -208,6 +191,163 @@ def linkAll (w out : World) : Err Linking := do
       unless (same (l.placed g.binding.ty) (l.placed b.ty)).isOk do throw s!"{g.name} does not have the type of {k}"
   throw "the parts do not fit together"
 
+/-- A checked function of a part, in the linked world. -/
+def Renaming.entry (n : Renaming) (out : World) (e : FnEntry) : FnEntry := match e.state with
+  | .done f => {e with
+      state := .done {f with ty := expand out.defs (n.map.act f.ty)}
+      tps := e.tps.map fun (x,t) => (x,fillRef out t)}
+  | _ => e
+
+def Renaming.shape (n : Renaming) (out : World) (f : Shape) : Shape :=
+  let go := fun t => expand out.defs (n.map.act t)
+  {f with body := go f.body, small := f.small.map (·.map go)}
+
+/-! ### What a filler uses
+
+A module that fills nothing is checked once, with every hole unknown. A filler
+gets what it uses of such a module by linking, one declaration at a time, since
+the declaration may need another part of the same filler first. -/
+
+mutual
+/-- The families in a term. -/
+def familiesIn : Expr → List String → List String
+  | .global _,out | .univ _,out | .var _,out => out
+  | .pi _ _ a t,out | .lam _ _ a t,out | .sigma _ _ a t,out | .app a t,out => familiesIn t (familiesIn a out)
+  | .pack s x y,out | .split s x y,out => familiesIn y (familiesIn x (familiesIn s out))
+  | .fam k xs,out | .intro k _ xs,out => familiesInAll xs (k::out)
+  | .elim k _ m bs x,out => familiesInAll bs (familiesIn x (familiesIn m (k::out)))
+def familiesInAll : List Expr → List String → List String
+  | [],out => out
+  | x::xs,out => familiesInAll xs (familiesIn x out)
+end
+
+/-- The names of the declarations that this one needs. -/
+def Made.needs (i : Made) : List String :=
+  let name := match i with | .data k .. | .const k .. => k
+  let terms := match i with
+    | .const _ b body => b.ty::body.toList
+    | .data _ _ _ f _ => f.indices ++ f.rows.flatMap fun r =>
+        r.result ++ r.fields.flatMap fun | .stored b => [b.ty] | .child _ ix => ix
+  (namesInAll terms [] ++ familiesInAll terms []).eraseDups.filter (· != name)
+
+/-- Modules that fill nothing, and what a filler took from them so far. -/
+structure Taking where
+  all : List Module
+  from_ : World
+  made : Std.HashMap String Made
+  link : Linking
+  /-- What is being taken, and the declarations of the filler that are ready. -/
+  busy : List String := []
+  ready : List String := []
+
+/-- The declarations that the source of `key` names, `Queue.push` for `push`.
+What fills a hole stands behind it. -/
+def Taking.names (t : Taking) (key : String) : List String :=
+  let found : Option (Module × String × Item) := do
+    let [m,x] := key.splitOn "." | none
+    let m ← t.all.find? (·.name == m)
+    return (m,x,← itemOf m x)
+  match found with
+  | none => []
+  | some (m,x,i) =>
+    let fills := if isHole i then (t.link.out.fillers.filter (·.1 == m.name)).filterMap fun (_,by_) =>
+        (t.all.find? (·.name == by_)).bind fun n => (itemOf n x).map fun _ => by_ ++ "." ++ x
+      else []
+    fills ++ i.refs.filterMap fun y =>
+      (Names.resolve (nameScopes t.all m (visible t.all m) y)).map (· ++ "." ++ y)
+
+/-- Whether `key` is elaborated from its source: it is a hole or in a filler, or
+it has type parameters and nobody made it yet. -/
+def Taking.source (t : Taking) (key : String) : Bool :=
+  t.link.out.fillers.any (fun (_,by_) => key.startsWith (by_ ++ ".")) ||
+  match t.made.get? key with
+  | some (.const _ _ (some _)) => false
+  | _ => true
+
+mutual
+/-- Take a declaration of the other modules, after everything that it needs. -/
+partial def Taking.take (t : Taking) (k : String) : Err Taking := do
+  if t.link.names.fams.contains k || t.link.names.consts.contains k then return t
+  let some i := t.made.get? k | return t
+  if t.busy.contains k then
+    let p := ((t.from_.fns.lookup k).map (·.decl.pos)).getD {}
+    fail p s!"{short k} depends on itself"
+  let mut t := {t with busy := k::t.busy}
+  for x in i.needs do t ← t.take x
+  -- What fills a hole is written in the source, and may use other modules too.
+  let hole := match i with | .data _ _ h _ _ => h | .const _ _ body => body.isNone
+  if hole then t ← t.prepare (k.splitOn "[").head!
+  let link ← match i with
+    | .data k share hole f _ => linkType t.from_ t.link k share hole f
+    | .const k b body => linkTerm t.from_ t.link k b body
+  let mut out := link.out
+  if let (some e,false) := (t.from_.fns.lookup k,hole) then
+    let e := link.names.entry out e
+    out := {out with
+      fns := if out.fns.any (·.1 == k) then out.fns.map fun (x,old) => (x,if x == k then e else old) else out.fns ++ [(k,e)]
+      shapes := (t.from_.shapes.filter fun f => f.key == k && !out.shapes.any (·.key == k)).map (link.names.shape out) ++ out.shapes}
+  return {t with link := {link with out}, busy := t.busy.erase k}
+
+/-- Take everything that the source of `key` needs, so that it can be elaborated. -/
+partial def Taking.prepare (t : Taking) (key : String) : Err Taking := do
+  if t.ready.contains key then return t
+  let all := t.all.flatMap fun m => m.items.map fun i => m.name ++ "." ++ i.name
+  let reached := Names.walk (fun k => if t.source k then t.names k else []) (key::t.names key) all
+  let mut t := t
+  for k in reached do unless t.source k do t ← t.take k
+  return {t with ready := key::t.ready}
+end
+
+/-- Elaborate the fillers `fill` of a Spec, which see the modules `ms`. `rest`
+is the world of the modules that fill nothing. -/
+def checkFillers (ms fill : List Module) (spec : String) (rest : World) : Err (World × List (String × World)) := do
+  let w ← load ms (fill.map (spec,·.name)) true
+  let mine := fill ++ ms.filter (·.name == spec)
+  let within := fun (ms : List Module) (k : String) => ms.any fun m => k.startsWith (m.name ++ ".")
+  -- With something still to write, nothing can be taken: it may be needed.
+  if rest.holes.any fun h => !(h.kind matches .assumed) then return ← checkAll w
+  let some kernel := w.env.kernel.adopt ⟨_,rest.env.kernel.log⟩ | throw "the parts do not have the same types"
+  let made := Std.HashMap.ofList (rest.env.log.map fun (i,_) => (match i with | .data k .. | .const k .. => k,i))
+  let mut t : Taking := {
+    all := ms, from_ := rest, made
+    link := {out := {w with env := {w.env with kernel}}, single := true}}
+  for m in mine do
+    for i in m.items do
+      let k := m.name ++ "." ++ i.name
+      unless i matches .use .. do t ← if t.source k then t.prepare k else t.take k
+  let (w,trials) ← checkAll t.link.out (within mine)
+  return (w,trials.filter (within fill ·.1))
+
+def splitParts (all : List Module) : Err (List Part) := do
+  let specs := (all.filterMap (·.of)).eraseDups
+  let mut out : List Part := []
+  -- Modules that fill nothing are checked once, with every hole unknown.
+  let others := all.filter (·.of.isNone)
+  let rest ← if others.isEmpty then pure none else do
+    let (w,trials) ← checkAll (← load others [] true)
+    pure (some (others,w,trials))
+  for spec in specs do
+    let fill := all.filter (·.of == some spec)
+    for role in [Role.impl,Role.proof] do
+      if let _::m::_ := fill.filter (·.role == role) then
+        fail m.pos s!"{spec} is filled twice; give one Impl and one Proof at a time"
+    let seen := (fill.flatMap (visible all)).eraseDups
+    let ms := all.filter fun m => seen.contains m.name
+    let missing := (openHoles ms).filter fun (_,x) => x.startsWith (spec ++ ".")
+    if let some (p,x) := missing.find? fun (_,x) => isUpper (short x) then fail p s!"nothing fills {x}"
+    -- Users may copy and drop a value of an open `data`, so a resource cannot fill it.
+    for hole in (all.filter (·.name == spec)).flatMap (·.items) do
+      let .data h := hole | continue
+      for item in fill.flatMap (·.items) do
+        let .data d := item | continue
+        if h.ctors.isNone && h.name == d.name && h.info && !d.info then
+          fail d.pos s!"{spec} says data {d.name}, so a type of resources cannot fill it"
+    let (w,trials) ← checkFillers ms fill spec ((rest.map (·.2.1)).getD {})
+    out := out ++ [⟨some spec,ms,w,trials,true⟩]
+  -- A Spec that only its fillers see is in their part already.
+  let seen := (others.filter fun m => !specs.contains m.name).flatMap (visible all)
+  return out ++ rest.toList.map fun (ms,w,trials) => ⟨none,ms,w,trials,!seen.isEmpty⟩
+
 /-- Add one checked part. -/
 def addPart (out : World) (p : Part) : Err (World × Placed) := do
   let w := p.world
@@ -220,20 +360,20 @@ def addPart (out : World) (p : Part) : Err (World × Placed) := do
           fns := a.fns ++ b.fns.filter fun (k,_) => !a.fns.any (·.1 == k)}
       | a,b => a.or b}
   let {out, names, ..} ← linkAll w out
-  let go := fun t => expand out.defs (names.map.act t)
-  let state := fun (e : FnEntry) => match e.state with
-    | .done f => {e with
-        state := .done {f with ty := go f.ty}
-        tps := e.tps.map fun (x,t) => (x,fillRef out t)}
-    | _ => e
-  let shapes := w.shapes.map fun f => {f with body := go f.body, small := f.small.map (·.map go)}
+  -- A part leaves alone what it does not use of the other modules.
+  let made := (w.fns.filter fun (k,_) => names.consts.getD k k == k).map fun (k,e) => (k,names.entry out e)
+  let isDone := fun (e : FnEntry) => e.state matches .done _
+  let done := out.fns.filter (isDone ·.2)
+  let done := done ++ made.filter fun (k,e) => isDone e && !done.any (·.1 == k)
+  let fns := out.fns ++ made.filter fun (k,_) => !out.fns.any (·.1 == k)
+  let shapes := w.shapes.map (names.shape out)
   return ({out with
-    fns := out.fns ++ (w.fns.filter fun (k,_) => !out.fns.any (·.1 == k) && names.consts.getD k k == k).map fun (k,e) => (k,state e)
+    fns := (fns.filter fun (k,_) => !done.any (·.1 == k)) ++ done
     shapes := out.shapes ++ shapes.filter fun f => !out.shapes.any (·.key == f.key)},⟨p,names⟩)
 
 /-- Put the checked parts together, fillers before their users. -/
 def link (parts : List Part) : Err (World × List Placed) :=
-  parts.foldlM (fun (out,done) p => do
+  (parts.filter (·.adds)).foldlM (fun (out,done) p => do
     let (out,q) ← addPart out p
     return (out,done ++ [q])) (({} : World),[])
 
