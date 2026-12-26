@@ -386,11 +386,12 @@ def equation (p : Pos) (m : String) (a : Expr) : R (String × List Expr × Expr 
 def waitName (n : Nat) : String := "$fn" ++ toString n
 
 /-- Whether `f` is the `fn(...)` at `p` with the same values for its names. -/
-def sameWaiting (p : Pos) (_ps : List Param) (_body : Syn) (g : Expr) (f : Waiting) : R Bool := do
+def sameWaiting (p : Pos) (ps : List Param) (body : Syn) (g : Expr) (f : Waiting) : R Bool := do
   let v ← read
   unless f.pos == p && f.view.mods == v.mods && f.view.tps == v.tps do return false
-  let mine := v.vars
-  let its := f.view.vars
+  let names := body.refs (ps.map nameOf)
+  let mine := v.vars.filter fun x => names.contains x.1
+  let its := f.view.vars.filter fun x => names.contains x.1
   unless mine.map (·.1) == its.map (·.1) do return false
   unless (← settle f.type) == (← settle g) do return false
   (mine.zip its).allM fun ((_,t,a),(_,u,b)) => do
