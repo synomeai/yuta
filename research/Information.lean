@@ -1,6 +1,7 @@
 import research.RequirementRules
 import research.M1.Dependence
 import research.M1.RequirementComposition
+import research.kernel.M1.Preservation
 
 /-! What is the least information to keep? Work over admissible inputs.
 Decoding need only be defined on codes which can actually be produced. -/

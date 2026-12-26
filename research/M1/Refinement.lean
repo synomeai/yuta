@@ -1,5 +1,7 @@
 import research.PolicyRefinement
 import research.UK4.Agreement
+import research.kernel.UK3.Normalization
+import research.kernel.UK3.ResourceSteps
 
 /- UK-H16. One definition for exchange, migration and compilation.
    The relation, its composition and the exchange theorem are in

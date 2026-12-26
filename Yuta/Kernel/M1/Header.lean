@@ -1,5 +1,5 @@
 import Yuta.Kernel.Spec.Data
-import Yuta.Kernel.M1.Foundation
+import Yuta.Kernel.M1.Realize
 namespace M1.Total
 open UK2 UK3
 
@@ -13,23 +13,6 @@ variable {d : Env} {g : Ctx} {k : String} {f : Family}
 
 theorem headerLookup (d k f) : family (header d k f) k = .ok ⟨f.indices,[]⟩ := by
   simp [family,header,pushFamily,Pure.pure,Except.pure]
-
-theorem familyStep (v : Foundation d) (no : d.globals = [])
-    (fresh : d.families.lookup k = none) (b : Bool)
-    (sc : familyScoped k f = true) (i : IndexTyped d [] f.indices)
-    (rs : ∀ r ∈ f.rows, RowTyped d k f r.result [] r.fields) :
-    Foundation (pushFamily d k b f) := by
-  apply ofRegistry (d := pushFamily d k b f) no
-  · exact ⟨v.reg,fresh,d,rfl,no,i,rs⟩
-  · simpa [Env.scoped,pushFamily,sc] using v.scopeOK
-
-theorem headerSafe (v : Foundation d) (no : d.globals = [])
-    (fresh : d.families.lookup k = none)
-    (sc : familyScoped k f = true) (i : IndexTyped d [] f.indices) :
-    Foundation (header d k f) := by
-  apply familyStep (f := ⟨f.indices,[]⟩) v no fresh false _ i (by simp)
-  simp only [familyScoped,Bool.and_eq_true] at sc ⊢
-  exact ⟨sc.1,rfl⟩
 
 private theorem back {l a} (h : family (header d k f) l = .ok a) (ne : (k != l) = true) :
     family d l = .ok a := by
@@ -105,12 +88,6 @@ theorem distinctKey (fresh : d.families.lookup k = none) {l a} (h : family d l =
   apply bne_iff_ne.mpr
   rintro rfl
   simp [family,fresh,throw,throwThe] at h
-
-theorem headerIncludes (fresh : d.families.lookup k = none) : Includes d (header d k f) := by
-  refine ⟨?_,fun _ h => h⟩
-  intro l a h
-  have ne := beq_eq_false_iff_ne.mpr (Ne.symm (bne_iff_ne.mp (distinctKey fresh h)))
-  simpa [family,header,pushFamily,List.lookup_cons,ne] using h
 
 -- Fresh names cannot occur in the syntax of an older derivation, even when
 -- its context mentions the family through a direct child variable.

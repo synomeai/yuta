@@ -8,6 +8,7 @@
 |---|---|
 | `*.lean` | 単独の模型。文書が根拠にしているもの |
 | `UK2/`、`UK25/`、`UK3/`、`M1/`、`Parameters/` | [核](../Yuta/Kernel/README.md)と同じ名前のフォルダのうち、今の証明が使わない定理と試験 |
+| `kernel/` | [核](../Yuta/Kernel/README.md)から分けた、`yuta` も今の核の証明も使わない部分。以前の検査器(`UK2.Request.check`、`UK3.weave`、`M1.Total.accept`)とその証明。`import Yuta.Kernel.X` の残りを同じ名前の `research.kernel.X` に置く |
 | `UK35/`、`UK4/`、`UKModel/`、`YutaRun/` | 一階の関数のコンパイラとその正しさの証明、検査済みの項の再利用 |
 | `CSZ/`、`B64D/` | 要求、資源、状態の模型 |
 | `Copyable/` | 複製できる型の判断の、前の規則との同値(UK-H51) |

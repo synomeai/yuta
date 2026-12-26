@@ -1,4 +1,5 @@
 import research.UK2.Tests
+import research.kernel.UK2.Derive
 namespace UK2.Mixed
 open Expr UK2.Tests
 open YutaUsage (Mode)

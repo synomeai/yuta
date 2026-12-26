@@ -1,4 +1,4 @@
-import Yuta.Kernel.M1.Infer
+import research.kernel.M1.Infer
 
 namespace M1.Total
 open UK2 UK3

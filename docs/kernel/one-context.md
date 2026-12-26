@@ -1,7 +1,7 @@
 # 大域の定数と局所変数を1つの文脈にする
 
 2026-12-26、UK-H39。UK-H27 の1本の列を、局所変数も同じ文脈に置く形へ進めた。sanami さんが採用を決めた。前の main はタグ `archive/before-UK-H39` にある。`yuta` の検査器、接続、`--run` がこの形を使う。
-証明は [Yuta/Kernel/OneContext](../../Yuta/Kernel/OneContext)。反例探しに使った、証明のない検査器は [Check.lean](../../Yuta/Kernel/OneContext/Check.lean)、手で書いた例は [ContextCases.lean](../../Tests/ContextCases.lean)。
+証明は [Yuta/Kernel/OneContext](../../Yuta/Kernel/OneContext)。反例探しに使った、証明のない検査器は [ContextChecker.lean](../../Tests/ContextChecker.lean)、手で書いた例は [ContextCases.lean](../../Tests/ContextCases.lean)。
 
 ## 証明したこと
 

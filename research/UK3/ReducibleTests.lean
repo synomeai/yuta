@@ -1,4 +1,5 @@
 import Yuta.Kernel.UK3.Reducible
+import research.kernel.UK3.Unique
 
 -- Accepted programs with nested universes, and the four usual sources
 -- of non-termination, which the audited checker refuses.

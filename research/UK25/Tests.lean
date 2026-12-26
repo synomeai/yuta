@@ -1,6 +1,7 @@
 import research.UK25.Projection
 import research.UK25.Ownership
 import research.UK2.EndToEnd
+import research.kernel.UK2.Normalization
 
 namespace UK25.Tests
 open UK2 UK2.Tests UK2.Mixed Expr

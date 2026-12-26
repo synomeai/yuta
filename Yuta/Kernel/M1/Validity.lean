@@ -33,16 +33,6 @@ def CapturesOnlyReusable (es : List Entry) (u : Uses) :=
   ∀ z ∈ es.zipIdx, (u z.2).get 0 ≠ 0 →
     z.1.binding.mode.weight.get 0 = .many ∧ YutaUsage.Fits z.1.binding.mode (u z.2)
 
-inductive Definitions (base : Env) : List Entry → Prop where
-  | empty : Definitions base []
-  | define {es : List Entry} {e : Entry} {body : Expr} :
-      Definitions base es → Delta.Fresh es e.name → e.source = .definition body →
-      TypeOf {base with globals := es} [] e.binding.ty →
-      Judges {base with globals := es} [] body e.binding.ty →
-      SharingEvidence base.data e.binding →
-      (∃ u, Spends {base with globals := es} [] body u ∧ CapturesOnlyReusable es u) →
-      Definitions base (e::es)
-
 def Fixed (n : Nat) (a : Expr) := mapVars (restrictVars n) 0 a = a
 
 def LocalTel : Nat → Ctx → Prop
@@ -56,13 +46,6 @@ def LocalDeclarations (d : Env) :=
     ∀ r ∈ z.2.2.rows, (∀ t ∈ r.result, Fixed r.fields.length t) ∧
       LocalTel 0 (r.fields.map (Field.binding z.1))
 
-structure ValidEnv (d : Env) : Prop where
-  scope : LocalDeclarations d
-  families : Registered d.families
-  registry : Registry d.families d.data
-  globals : Definitions {d with globals := []} d.globals
-
-theorem emptyValid : ValidEnv {} := ⟨by simp [LocalDeclarations],trivial,.empty,.empty⟩
 theorem stableOfSettled {n} (h : Compute.settled n = true) : StableForm n :=
   fun r => Compute.starSettled r h
 

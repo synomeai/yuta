@@ -1,5 +1,7 @@
 import Yuta.Surface.Versions
 import research.M1.NormalContract
+import research.kernel.Parameters.Canonical
+import research.kernel.Parameters.Renaming
 
 /- Run with lake env lean --run research/tests/SurfaceAuditProbe.lean from the repository root.
    First build Surface.Versions and research.M1.NormalContract.

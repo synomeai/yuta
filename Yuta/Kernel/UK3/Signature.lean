@@ -51,20 +51,6 @@ theorem rowScopes {d} (h : Env.scoped d = true) : RowScopes d := by
   simp only [familyScoped,Bool.and_eq_true,List.all_eq_true] at ok
   exact ⟨fieldsLocal (ok.2 row mem).2,(ok.2 row mem).1⟩
 
-theorem checkedEnv {q : Request} {d t} (ok : q.check d t = .ok ()) : d.scoped = true := by
-  have h := (accepted ok).1
-  unfold Request.form at h
-  rw [bindOK] at h
-  obtain ⟨_,a,_⟩ := h
-  exact Env.auditScoped a
-
-theorem iotaPreservation {q : Request} {d key p m bs x u}
-    (ok : q.check d (.elim key p m bs x) = .ok ())
-    (red : step (.elim key p m bs x) = some u) : Judges d q.ctx u q.expected :=
-  checkedIota (rowScopes (checkedEnv ok)) ok red
-
-#print axioms iotaPreservation
-
 theorem telAppend (s : Sub) (a b : Ctx) :
     tel s (a ++ b) = tel s a ++ tel (raises s a.length) b := by
   induction a generalizing s with
@@ -268,9 +254,4 @@ theorem signature {d : Env} (ok : d.scoped = true) : Signature d := by
       rfl
     · contradiction
 
-theorem checkedSubstitution {d : Env} {q : Request} {t s h} (ok : q.check d t = .ok ())
-    (w : Maps d s q.ctx h) : Judges d h (run s t) (run s q.expected) :=
-  substitution (signature (checkedEnv ok)) (checkedType ok) w
-
-#print axioms checkedSubstitution
 end UK3

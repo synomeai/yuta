@@ -1,4 +1,5 @@
 import research.M1.Enumeration
+import research.kernel.M1.Infer
 namespace M1.Total.Tests
 open UK2 UK2.Expr UK3
 

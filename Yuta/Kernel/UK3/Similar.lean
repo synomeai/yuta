@@ -1,4 +1,10 @@
-import Yuta.Kernel.UK3.Morphism
+import Yuta.Kernel.UK3.SigAction
+import Yuta.Kernel.UK3.ResourceSteps
+import Yuta.Kernel.UK3.Signature
+import Yuta.Kernel.UK3.Meaning
+import Yuta.Kernel.UK3.Reduction
+import Yuta.Kernel.UK2.Normalization
+import Yuta.Kernel.UK25.Payload
 import Yuta.Kernel.UK3.Compute
 
 /-! Comparing by name first. Two terms are compared part by part; a definition is

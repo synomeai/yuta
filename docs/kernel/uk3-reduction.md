@@ -2,7 +2,7 @@
 
 ## 何が入力の検査だけから分かるか
 
-[ClosedEvaluation.lean](../../Yuta/Kernel/UK3/ClosedEvaluation.lean) の `Delta.expandedMulti` が、入力検査、大域定義の展開、多段簡約を接続する。環境 d に対し E を宣言順に本体を展開する操作、d₀ を大域項の表を空にした環境とする。文脈では各束縛子の型に E を作用させる。
+[ClosedEvaluation.lean](../../research/kernel/UK3/ClosedEvaluation.lean) の `Delta.expandedMulti` が、入力検査、大域定義の展開、多段簡約を接続する。環境 d に対し E を宣言順に本体を展開する操作、d₀ を大域項の表を空にした環境とする。文脈では各束縛子の型に E を作用させる。
 
 $$
 \operatorname{check}_d(\Gamma,t,A)=\mathrm{ok}
@@ -33,10 +33,10 @@ $$
 
 自由変数 #0 を本体に持つ定義をそのまま λ の内側に展開すると #0 が捕獲される。次の順でこの場合を排除する。
 
-1. [Expansion.lean](../../Yuta/Kernel/UK3/Expansion.lean) で、空の局所文脈で検査された各定義が局所変数の置換で変わらないことを導く。宣言順に展開しても閉性が残り、展開は置換・簡約・型変換と整合する。
-2. [FamilyClean.lean](../../Yuta/Kernel/UK3/FamilyClean.lean) で、帰納族が大域項より前に検査され、添字や欄の型、結果添字が展開で変わらないことを導く。
-3. [GlobalProof.lean](../../Yuta/Kernel/UK3/GlobalProof.lean) で、新しい名前を追加しても既存の定義の解釈が変わらないことを使用し、全大域項に対する展開後の型付けを順に構成する。
-4. [Translation.lean](../../Yuta/Kernel/UK3/Translation.lean) で、動機、分岐の帰納仮説、依存対の結果型も含め、全構文の型付け導出を移す。`auditedExpansion` がこれらの前提を環境監査から解消する。
+1. [Expansion.lean](../../research/kernel/UK3/Expansion.lean) で、空の局所文脈で検査された各定義が局所変数の置換で変わらないことを導く。宣言順に展開しても閉性が残り、展開は置換・簡約・型変換と整合する。
+2. [FamilyClean.lean](../../research/kernel/UK3/FamilyClean.lean) で、帰納族が大域項より前に検査され、添字や欄の型、結果添字が展開で変わらないことを導く。
+3. [GlobalProof.lean](../../research/kernel/UK3/GlobalProof.lean) で、新しい名前を追加しても既存の定義の解釈が変わらないことを使用し、全大域項に対する展開後の型付けを順に構成する。
+4. [Translation.lean](../../research/kernel/UK3/Translation.lean) で、動機、分岐の帰納仮説、依存対の結果型も含め、全構文の型付け導出を移す。`auditedExpansion` がこれらの前提を環境監査から解消する。
 
 証明から監査手順を参照するため UK2 の registerFamily と Env.rebuild を公開した。通常の入口は declare、declareData、Env.audit のままとする。未解決の外部入力を許す監査にはこの定理を適用しない。
 

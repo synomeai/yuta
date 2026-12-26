@@ -1,4 +1,5 @@
 import research.M1.Dependence
+import research.kernel.UK3.MorphismLaws
 
 namespace M1.Partition
 variable {I V : Type} (ok : (I → V) → Prop)

@@ -1,6 +1,6 @@
 import Yuta.Surface.Parse
 import Yuta.Surface.Kernel
-import Yuta.Kernel.UK2.Request
+import Yuta.Kernel.UK2.Check
 import Yuta.Kernel.UK3.Weaving
 
 /-! Names in scope and the kernel declarations made so far. Everything here
@@ -521,9 +521,8 @@ partial def unsettled (w : World) : Expr → Bool
   | _ => false
 
 def typeOf (s : Scope) (t : Expr) : M Expr := do
-  if let .var i := t then
-    if let some b := s.ctx[i]? then return ← normal (lift (i+1) b.ty)
-  normal (← infer (← get).env limit false s.ctx (← full t)).ty
+  let w ← get
+  normal (← full (← readType w.env (expand w.defs) s.ctx t))
 
 /-- Whether a term names a constant with property `p`. -/
 def anyGlobal : (String → Bool) → Expr → Bool := UK3.mentions

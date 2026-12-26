@@ -9,7 +9,7 @@
 | 問い | Lean の定理 | 保証 |
 |---|---|---|
 | 変数の型を守る置換で型が保たれるか | [substitution](../../Yuta/Kernel/UK3/Transport.lean)、[checkedSubstitution](../../Yuta/Kernel/UK3/Signature.lean) | 整合する宣言表に相対的な Judges の全導出。Request.check の成功から必要な宣言表の条件も導く |
-| 資源制約も保存されるか | [preservation](../../Yuta/Kernel/UK3/Budget.lean) | 受理された項と許容置換から、置換後の型付け、使用量の導出、全位置での予算適合を導く |
+| 資源制約も保存されるか | [preservation](../../research/kernel/UK3/Budget.lean) | 受理された項と許容置換から、置換後の型付け、使用量の導出、全位置での予算適合を導く |
 | ι簡約後も同じ型か | [iotaPreservation](../../Yuta/Kernel/UK3/Signature.lean) | 元の Request.check が成功し、elim の一段の step が結果を返せば、その結果に元の要求型の導出がある。簡約後の再検査を仮定しない |
 
 ## 型付けと置換
@@ -38,7 +38,7 @@ $$
 
 - [Spending](../../Yuta/Kernel/UK3/Spending.lean) の counts は実際の推論成功から Spends を構成する。引数列、変数を閉じる際の使用回数、複数回呼べる関数の捕捉、再帰分岐の需要を含む。
 - [Linear](../../Yuta/Kernel/UK3/Linear.lean) と [Conservation](../../Yuta/Kernel/UK3/Conservation.lean) は各構文で需要を移す。再帰分岐では各成分の 0 と 1 が厳密に保存される。many は上限のため、置換先でより小さい計画が存在してもよい。
-- [Budget](../../Yuta/Kernel/UK3/Budget.lean) の Endpoints.budget と necessary により、上の二つの不等式は全ての予算内の需要を予算内に移すための必要十分条件である。特定の一項だけならより弱い条件で足りる場合がある。上限から捕捉条件の保存も導く。
+- [Budget](../../research/kernel/UK3/Budget.lean) の Endpoints.budget と necessary により、上の二つの不等式は全ての予算内の需要を予算内に移すための必要十分条件である。特定の一項だけならより弱い条件で足りる場合がある。上限から捕捉条件の保存も導く。
 - [Tests](../../research/UK3/Tests.lean) の aliasTyped と aliasOverBudget は、型が合っても線形な対象を二重に使う例を示す。sharedMerge は同じ行列で対象を共有可能に変えた例。実行試験では変数の交換、二重使用の拒否、自由変数を含むι簡約も確認する。
 
 ここでの v は置換後に成立する使用量の一つである。検査器が再推論した最小の需要と常に等しいとは主張しない。

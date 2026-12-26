@@ -1,4 +1,5 @@
 import research.UK3.Termination
+import research.kernel.UK3.Normalization
 
 namespace UK3.Termination
 open UK2

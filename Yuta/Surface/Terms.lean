@@ -872,7 +872,6 @@ partial def check (s : Scope) (e : Syn) (want : Expr) : M Expr := do
     let v ← check {s with live := s.live && d.consumes} b (subst [← full u] t)
     return .pack (.sigma c d x t) u v
   | .name p "refl" [] => do
-    if (s.vars.lookup "refl").isSome then return ← inferred s e goal
     let .fam k all := goal | failAt p s!"refl proves an equation, but the goal is {← pretty s goal}"
     unless isEq k do failAt p s!"refl proves an equation, but the goal is {← pretty s goal}"
     let x := all[all.length-2]?.getD default
