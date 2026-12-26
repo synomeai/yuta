@@ -3,7 +3,8 @@ import Surface.Reread
 
 /-! Run the written syntax by `Surface.Meaning` and the translated terms by the
 kernel, on the same small inputs, and hold every law against its meaning. The
-two share the parser and nothing else. -/
+kernel's side is the accepted term over the accepted entries. The two share the
+parser and nothing else. -/
 namespace Tests.SourceMeaning
 open Surface Meaning
 
@@ -65,14 +66,38 @@ partial def text : Val → Option String
 def kernel (w : World) (key : String) (types : List TRef) (inputs : List String) : Err String := do
   let some (e : FnEntry) := w.fns.lookup key | throw "unknown"
   let (f,w) ← (demand {} key types).run w
-  let some whole := w.defs.lookup f.key | throw "no body"
-  let mut (world,ty,t) := (w,f.ty,whole)
+  let mut (world,ty,t) := (w,f.ty,UK2.Expr.global f.key)
   let mods := (w.types.map fun (k,_) => (k.splitOn ".").head!).eraseDups
   for src in inputs do
     let .pi _ _ a b ← UK2.compute ty | throw "arity"
     let (x,w') ← (do full (← check {mods := e.scope ++ mods} (← parseTerm src) a) : M UK2.Expr).run world
     (world,ty,t) := (w',UK2.subst [x] b,.app t x)
-  return {world with readers := none, shapes := []}.print [] (← UK2.compute (world.env.kernel.view.act t))
+  return {world with readers := none, shapes := []}.print [] (← world.env.kernel.read (← world.env.kernel.answer t))
+
+/-- Whether a value belongs to a type. What a function does is not asked. -/
+def member (all : List Module) : Nat → Ty → Val → Bool
+  | 0,_,_ => false
+  | n+1,t,v => match t,v with
+    | .pi ..,_ => true
+    | .eq a x y,_ => match x enough,y enough with
+      | some v,some w => member all n a v && member all n a w && agree enough v w
+      | _,_ => false
+    | .sigma a b,.pair x y => member all n a x && member all n (b fun _ => some x) y
+    | .data m x args ix,.con c vs =>
+      match (declared all m x).bind fun d => (d.ctors.getD []).find? (·.name == c) |>.map (d,·) with
+      | none => false
+      | some (d,c) =>
+        let start : Names := {home := m, types := d.tparams.zip args}
+        let (s,ok) := (c.fields.zip vs).foldl (init := (start,c.fields.length == vs.length)) fun (s,ok) (a,v) =>
+          let t := typeAt all enough s (a.ty.getD default)
+          (s.put a.name (fun _ => some v) t,ok && member all n t v)
+        ok && match c.result with
+          | some (.call _ _ rs) => rs.length == ix.length && (rs.zip ix).all fun (r,i) => match s.run all r enough,i enough with
+            | some (.fn ..),some (.fn ..) => true
+            | some v,some w => agree enough v w
+            | _,_ => false
+          | _ => ix.isEmpty
+    | _,_ => false
 
 structure Tally where
   same : Nat := 0
@@ -99,8 +124,8 @@ def pis : Ty → Nat
 
 /-- Whether a proposition without parameters is true, where that can be computed. -/
 def true_ (all : List Module) : Nat → Ty → Option Bool
-  | n+1,.eq _ x y => match x enough,y enough with
-    | some v,some w => if agree enough v v && agree enough w w then some (agree enough v w) else
+  | n+1,.eq a x y => match x enough,y enough with
+    | some v,some w => if !(member all enough a v && member all enough a w) then some false else if agree enough v v && agree enough w w then some (agree enough v w) else
       let _ := n; none
     | _,_ => none
   | n+1,.sigma (.eq a x y) b => do return (← true_ all n (.eq a x y)) && (← true_ all n (b fun _ => some .proof))
@@ -136,6 +161,8 @@ def suite (all : List Module) (w : World) (most deep : Nat) : Tally := Id.run do
         else
           let some v := (do applyAt all enough (← evalAt all enough m.name [] (.name {} d.name [])) vs) |
             r := {r with wrong := s!"{key} has no value at {vs.filterMap text}" :: r.wrong}; continue
+          unless member all enough rest v do
+            r := {r with wrong := s!"{key} has a value of another type at {vs.filterMap text}" :: r.wrong}; continue
           let some out := text v | r := {r with skipped := s!"{key}: result" :: r.skipped}; break
           let some inputs := vs.mapM text | r := {r with skipped := s!"{key}: input text" :: r.skipped}; break
           match kernel w key (d.tparams.map fun _ => ref) inputs with
@@ -153,10 +180,21 @@ def programs : List (List String) := [["Words"],["Laws"],["Count"],["Local"],["N
   ["Queue/Spec","Queue/Chain","Queue/Client"],["Machine/Spec","Machine/Counter"],["Policy/Spec","Policy/Recent"],
   ["Lending/Shelf"],["Sort/Spec","Sort/Direct"]]
 
+/-- Equations where one side does not tell the whole type, and a type indexed by
+functions: `At(a)` and `At(b)` are one type, since `a` and `b` compute alike. -/
+def readings : String := "Library Readings { data N { Z; S(N); } data B { T; F; } data P[A] { O; W(A, P[A]); } data Two[A, C] { L(A); R(C); }
+  data At(index f: N -> N) { Here(index g: N -> N, N): At(g); }
+  fn a(x: N): N { x } fn b(y: N): N { y }
+  fn move(h: At(a)): At(b) { h } fn there(n: N): At(b) { move(Here(a, n)) }
+  fn id(f: P[N -> N]): P[N -> N] { f } fn u[A](p: P[A], z: A): P[A] { W(z, p) } fn left(n: N): Two[N, B] { L(n) }
+  fn both(n: N): (P[P[N]], N) { (W(W(n, O), O), n) }
+  law one(x: N): u(O, x) == u(O, x) { refl } law two(x: N): L(x) == left(x) { refl }
+  law three(x: N): u(u(O, x), x) == u(W(x, O), x) { refl } law four(x: N): (W(u(O, x), O), x) == both(x) { refl } }"
+
 def main (args : List String) : IO Unit := do
-  let programs := if args.isEmpty then programs else [args]
+  let programs := if args.isEmpty then ["Readings"]::programs else [args]
   let work ← programs.mapM fun ps => return (ps,← IO.asTask do
-    let all ← read ps
+    let all ← if ps == ["Readings"] then IO.ofExcept (parse "Readings" readings) else read ps
     let b ← IO.ofExcept (build all)
     return suite all b.world 12 4)
   let mut sum : Tally := {}

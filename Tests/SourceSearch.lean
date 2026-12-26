@@ -8,12 +8,25 @@ open Surface
 
 inductive Kind where
   | n | b | l | pair (x y : Kind) | fn (x y : Kind)
+  /-- The hidden type of a Spec, and the same type where it is filled. -/
+  | h | open_
+  /-- A type parameter, and a list of values of a type. -/
+  | t | p (x : Kind)
   deriving BEq, Inhabited
 
 def Kind.text : Kind → String
   | .n => "N" | .b => "B" | .l => "L"
   | .pair x y => s!"({x.text}, {y.text})"
   | .fn x y => s!"({x.text} -> {y.text})"
+  | .h | .open_ => "H" | .t => "Any" | .p x => s!"P[{x.text}]"
+
+def Kind.map (f : Kind → Option Kind) (k : Kind) : Kind := match f k with
+  | some x => x
+  | none => match k with
+    | .pair x y => .pair (x.map f) (y.map f)
+    | .fn x y => .fn (x.map f) (y.map f)
+    | .p x => .p (x.map f)
+    | k => k
 
 abbrev G := StateM StdGen
 
@@ -49,6 +62,8 @@ def fields : Kind → List (String × List Kind)
   | .n => [("Z",[]),("S",[.n])]
   | .b => [("T",[]),("F",[])]
   | .l => [("E",[]),("C",[.n,.l])]
+  | .open_ => [("K",[.n,.b]),("J",[.l]),("I",[.b,.open_])]
+  | .p x => [("O",[]),("W",[x,.p x])]
   | _ => []
 
 /-- `inner` says that the parts of this value are smaller than the first parameter. -/
@@ -64,7 +79,7 @@ partial def pattern (depth : Nat) (k : Kind) (small inner : Bool) (free : List S
     let (p,a,free) ← pattern (depth-1) x false false free
     let (q,b,free) ← pattern (depth-1) y false false free
     return (s!"({p}, {q})",a++b,free)
-  | .fn .. => return ("_",[],free)
+  | .fn .. | .h | .t => return ("_",[],free)
   | _ =>
     let (c,ks) ← pick (fields k)
     let (ps,out,free) ← ks.foldlM (fun (ps,out,free) x => do
@@ -107,6 +122,8 @@ partial def expr (fs : List Fun) (self : List Fun) (g : List Known) (k : Kind) (
   | .fn x y =>
     let v ← pick pool
     return s!"fn({v}) \{ {← expr fs [] (⟨v,x,false⟩::g) y (depth-1)} }"
+  | .h => return s!"make({← expr fs [] g .n 0})"
+  | .t => return "z"
   | _ =>
     let cs := fields k
     let (c,ks) ← if depth == 0 then pure (cs.head?.getD default) else pick cs
@@ -114,7 +131,7 @@ partial def expr (fs : List Fun) (self : List Fun) (g : List Known) (k : Kind) (
     return s!"{c}({", ".intercalate (← ks.mapM fun p => expr fs self g p (depth-1))})"
 
 partial def cases (fs : List Fun) (self : List Fun) (g : List Known) (k : Kind) (depth : Nat) : G String := do
-  let able := (seen g).filter fun v => !(v.kind matches .fn ..)
+  let able := (seen g).filter fun v => !(v.kind matches .fn .. | .h | .t)
   if able.isEmpty then return ← expr fs self g k (depth-1)
   let v ← pick able
   let w ← pick able
@@ -139,8 +156,9 @@ def function (fs mates : List Fun) (f : Fun) : G String := do
   let first := f.params.head?.getD default
   let start ← pick [0,1]
   let names := (pool.drop start ++ pool.take start).take f.params.length
-  let g := (names.zip f.params).map fun (x,k) => (⟨x,k,false⟩ : Known)
-  let head := s!"fn {name}({", ".intercalate (g.map fun v => s!"{v.name}: {v.kind.text}")}): {f.out.text}"
+  -- Nothing hides `z`, so a value of an unknown type is always at hand.
+  let g := (names.zip f.params).map fun (x,k) => (⟨if k == .t then "z" else x,k,false⟩ : Known)
+  let head := s!"fn {name}{if f.params.contains .t then "[Any]" else ""}({", ".intercalate (g.map fun v => s!"{v.name}: {v.kind.text}")}): {f.out.text}"
   let some v := g.head? | return ""
   let body ← if fields first |>.isEmpty then expr fs [] g f.out 3
     else return s!"{head} \{ match {v.name} \{ {← arms fs mates g f.out 3 first false true} } }"
@@ -161,6 +179,65 @@ def program : G String := do
   let i ← signature "i" [same]
   let j ← signature "j" [same]
   return out ++ s!"{← function [f,g,h] [i,j] i} {← function [f,g,h] [i,j] j} }"
+
+/-- A function with a type parameter, at some types. -/
+def uses (f : Fun) (at_ : List Kind) : List Fun :=
+  if f.params.contains .t then at_.map fun x =>
+    let put := Kind.map fun | .t => some x | _ => none
+    ⟨s!"{f.name}[{x.text}]",f.params.map put,put f.out⟩
+  else [f]
+
+/-- A hidden type `D` over the hidden type `H`: the Spec's part, what fills it,
+and a client that keeps both in a field and matches on it. -/
+def dependent : G (String × String × String) := do
+  let spec := "data D(s: H); fn mark(s: H): D(s); fn read(s: H, d: D(s)): N;"
+  let impl := s!"data D(s: H) \{ D(s: H, N): D(s); } fn mark(s) \{ D(s, {← pick ["Z","S(Z)","match s { K(n, b) => n; J(l) => S(Z); I(b, h) => Z; }"]}) } fn read(s, d) \{ match d \{ D(t, n) => {← pick ["n","S(n)","match t { K(m, b) => m; J(l) => n; I(b, h) => S(n); }"]}; } }"
+  let fields ← pick ["s: H, d: D(s), n: N","n: N, s: H, d: D(s)","s: H, d: D(s), t: H, e: D(t), n: N"]
+  let names := ", ".intercalate ((fields.splitOn ", ").map fun f => (f.splitOn ":").head!)
+  let last := if (fields.splitOn "t: H").length > 1 then ["read(t, e)","match read(s, d) { Z => read(t, e); S(k) => k; }"] else []
+  let body ← pick (["read(s, d)","S(read(s, d))","read(s, mark(s))","match n { Z => read(s, d); S(k) => k; }"] ++ last)
+  let kept ← pick ["(s, d)","(s, mark(s))"]
+  let client := s!"data Box \{ Box({fields}); Both(Box, H); } fn open(b: Box): N \{ match b \{ Box({names}) => {body}; Both(c, h) => {← pick ["S(open(c))","read(h, mark(h))","open(c)"]}; } } fn first(b: Box): (s: H, D(s)) \{ match b \{ Box({names}) => {kept}; Both(c, h) => {← pick ["first(c)","(h, mark(h))"]}; } }"
+  return (spec,impl,client)
+
+/-- A Spec with a hidden type, what fills it, and a client. The client and the
+functions with a type parameter are checked where the types are unknown, and
+compute after the parts are linked. -/
+def parts : G String := do
+  let plain := [Kind.n,.b,.l,.pair .n .b]
+  let every := plain ++ [.h,.p .h,.p .n,.pair .h .n]
+  let sign := fun (name : String) (first more outs : List Kind) => do
+    let ps ← (List.range (← pick [0,1,2])).mapM fun _ => pick more
+    return (⟨name,(← pick first)::ps,← pick outs⟩ : Fun)
+  let any := fun (name : String) => do
+    let first ← pick [Kind.p .t,.p .t,.n,.l,.p .n]
+    let out ← pick [Kind.t,.p .t,.n,.pair .t .n]
+    let more ← (List.range (← pick [0,1])).mapM fun _ => pick [Kind.n,.p .t,.fn .t .t,.fn .t .n]
+    return (⟨name,first::.t::more,out⟩ : Fun)
+  let u ← any "u"
+  let v ← any "v"
+  let mut out := "Library A { data N { Z; S(N); } data B { T; F; } data L { E; C(N, L); } data P[Any] { O; W(Any, P[Any]); } "
+  let us := uses u [.t,.n,.p .t]
+  out := out ++ s!"{← function [] [u] u} {← function us [v] v} }\n"
+  let make : Fun := ⟨"make",[.n],.h⟩
+  let look ← sign "look" [.h] (plain ++ [.h,.fn .n .n]) plain
+  let step ← sign "step" [.h,.h,.l] (plain ++ [.h]) [.h,.h,.pair .h .n]
+  let holes := [make,look,step]
+  let (over,filled,client) ← dependent
+  let head := fun (f : Fun) => s!"fn {f.name}({", ".intercalate (f.params.zipIdx.map fun (k,i) => s!"x{i}: {k.text}")}): {f.out.text};"
+  out := out ++ s!"Spec Q \{ use A; data H; {" ".intercalate (holes.map head)} {over} }\n"
+  let opened := fun (f : Fun) =>
+    let put := Kind.map fun | .h => some .open_ | _ => none
+    (⟨f.name,f.params.map put,put f.out⟩ : Fun)
+  let tools := (uses u ([Kind.open_,.n])) ++ uses v [.open_,.l]
+  out := out ++ "Impl I : Q { data H { K(N, B); J(L); I(B, H); } "
+  for (f,i) in (holes.map opened).zipIdx do
+    out := out ++ (← function (tools ++ (holes.map opened).take i) [f] f) ++ " "
+  let tools := uses u [.h,.n,.pair .h .n,.p .h] ++ uses v [.h,.l] ++ holes
+  let f ← sign "f" every every every
+  let g ← sign "g" every every every
+  let w ← any "w"
+  return out ++ s!"{filled} }\nLibrary M \{ use A; use Q; {← function tools [f] f} {← function (tools++[f]) [g] g} {← function (tools ++ uses u [.t] ++ uses v [.t]) [w] w} {client} }"
 
 structure Tally where
   made : Nat := 0
@@ -189,8 +266,8 @@ def holds (src : String) : Bool := Except.isOk do
   let all ← parse "" src
   Reread.everything all (← build all)
 
-def trial (seed : Nat) : String × Except String (Except String SourceMeaning.Tally) := Id.run do
-  let src := (program.run (mkStdGen seed)).1
+def trial (seed : Nat) (holes := false) : String × Except String (Except String SourceMeaning.Tally) := Id.run do
+  let src := ((if holes then parts else program).run (mkStdGen seed)).1
   let r := do
     let all ← parse "" src
     let b ← build all
@@ -199,20 +276,20 @@ def trial (seed : Nat) : String × Except String (Except String SourceMeaning.Ta
       | .ok _ => .ok (SourceMeaning.suite all b.world 8 4))
   return (src,r)
 
-def main (args : List String) : IO Unit := do
+def main (args : List String) (holes := false) : IO Unit := do
   let count := (args.head?.bind (·.toNat?)).getD 400
   let show_ := args.length > 1
   let tasks ← (List.range 4).mapM fun k => IO.asTask do
     let mut t : Tally := {}
     for i in List.range (count/4) do
-      let (src,r) := trial (i*4+k)
+      let (src,r) := trial (i*4+k) holes
       t := {t with made := t.made+1}
       match r with
       | .error m => t := {t with refused := (m,src)::t.refused}
       | .ok (.error m) => t := {t with wrong := (m,src)::t.wrong}
       | .ok (.ok s) =>
         t := {t with accepted := t.accepted+1, calls := t.calls+s.same, wrong := (s.wrong.take 1).map (·,src) ++ t.wrong}
-        if i % 4 == 0 then
+        if i % 4 == 0 && !holes then
           for (law,good) in equations src ((Surface.parse "" src).toOption.getD []) do
             if holds law == good then t := {t with laws := t.laws+1}
             else t := {t with wrong := (s!"the equation should be {good}",law)::t.wrong}
@@ -229,8 +306,10 @@ end Tests.SourceSearch
 
 /-- The examples first, then `N` random programs. -/
 def main (args : List String) : IO Unit := do
-  if let ["seed",n] := args then
-    let (src,r) := Tests.SourceSearch.trial (n.toNat?.getD 0)
+  if let "holes"::args := args then
+    return ← Tests.SourceSearch.main args (holes := true)
+  if let "seed"::n::more := args then
+    let (src,r) := Tests.SourceSearch.trial (n.toNat?.getD 0) !more.isEmpty
     IO.println src
     IO.println (match r with
       | .error m | .ok (.error m) => m
