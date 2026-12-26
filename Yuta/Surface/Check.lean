@@ -61,6 +61,39 @@ def generic (key : String) (d : FnDecl) : M (String × World) := do
   modify fun w => {w with shorts := found.shorts.fold (·.insert) w.shorts, holes := w.holes ++ found.holes.filter fun h => !w.holes.any fun g => g.pos == h.pos}
   return (key,found)
 
+/-- A check that shows the world after each step on the way. What it gives does
+not depend on who looks. -/
+inductive Steps (α : Type) where
+  | done (r : Err α)
+  | seen (w : World) (rest : Unit → Steps α)
+
+namespace Steps
+
+def bind : Steps α → (α → Steps β) → Steps β
+  | .done (.ok a),f => f a
+  | .done (.error m),_ => .done (.error m)
+  | .seen w rest,f => .seen w fun u => (rest u).bind f
+
+instance : Monad Steps where
+  pure a := .done (.ok a)
+  bind := bind
+
+instance : MonadLift Err Steps := ⟨.done⟩
+instance : MonadLift M (StateT World Steps) := ⟨fun x w => .done (x w)⟩
+
+def last : Steps α → Err α
+  | .done r => r
+  | .seen _ rest => (rest ()).last
+
+/-- Look at each world as soon as it is there. -/
+def follow (look : World → IO Unit) : (s : Steps α) → IO {r : Err α // s.last = r}
+  | .done r => return ⟨r,rfl⟩
+  | .seen w rest => do
+    look w
+    follow look (rest ())
+
+end Steps
+
 /-- The declarations, each after those that it uses and that do not
 use it. When one is refused, what it uses need not be read again. -/
 def inOrder (fillers : List (String × String)) (fns : List (String × FnEntry)) : List (String × FnEntry) :=
@@ -90,25 +123,29 @@ where
       (seen,k :: out)
 
 /-- Elaborate every declaration that is wanted, then let the kernel rebuild all of them. -/
-def checkAll (w : World) (wanted : String → Bool := fun _ => true) : Err (World × List (String × World)) := do
+def checkAll (w : World) (wanted : String → Bool := fun _ => true) : Steps (World × List (String × World)) := do
   let retry : {α : Type} → M α → M (Option α) := fun x => do
     let before ← get
     try some <$> x catch m => do
       if w.recovery matches .stop then throw m
       set {before with failed := before.failed ++ [m]}
       return none
-  let work : M (List (String × World)) := do
+  let step : {α : Type} → M α → StateT World Steps (Option α) := fun x => do
+    let a ← (retry x : M _)
+    unless w.recovery matches .stop do fun w => .seen w fun _ => pure ((),w)
+    return a
+  let work : StateT World Steps (List (String × World)) := do
     for (key,d,_) in w.types.filter (wanted ·.1) do
       if d.tparams.isEmpty then
         let key := if d.ctors.isNone then fillType w key else key
-        discard <| instance_ check synth (.mk key [])
+        discard <| (instance_ check synth (.mk key []) : M _)
     let fns := w.fns.filter (wanted ·.1)
     for (key,e) in inOrder w.fillers fns do
-      if e.decl.tparams.isEmpty then discard <| retry (demand e.decl.pos key [])
-    (fns.filter fun (_,e) => !e.decl.tparams.isEmpty).filterMapM fun (key,e) => retry (generic key e.decl)
+      if e.decl.tparams.isEmpty then discard <| step (demand e.decl.pos key [])
+    (fns.filter fun (_,e) => !e.decl.tparams.isEmpty).filterMapM fun (key,e) => step (generic key e.decl)
   let (trials,w) ← work.run w
   if !w.assume && w.holes.isEmpty then
-    if let some e := w.env.globals.find? (·.source matches .external) then throw s!"nothing fills {e.name}"
+    if let some e := w.env.globals.find? (·.source matches .external) then (throw s!"nothing fills {e.name}" : Err Unit)
   return ({w with recovery := .stop},trials)
 
 end Surface

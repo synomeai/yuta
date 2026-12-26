@@ -108,7 +108,7 @@ def sideBySide (old new : List Module) (holes : Bool) : Err Versions := do
 /-- Check modules with every filler in its place, for programs that work with
 the contents of several parts at once. Whatever is still open is reported. -/
 def allAtOnce (all : List Module) : Err Built := do
-  let (w,trials) ← checkAll (← load all (all.filterMap fun m => m.of.map (·,m.name)) true)
+  let (w,trials) ← (checkAll (← load all (all.filterMap fun m => m.of.map (·,m.name)) true)).last
   return {world := w, owed := w.holes, trials := trials.map fun t => (all,t)}
 
 /-- What is given to settle a question about `ms` must not fill `ms` itself:
