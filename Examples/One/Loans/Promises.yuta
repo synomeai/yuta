@@ -134,4 +134,43 @@ Library Promises {
       lend(after(d, h), b, m) == Refused {
     refuses(after(d, h), kept(d, w, h), b, m, k, stays(d, w, h, b, k, taken, out))
   }
+
+  // The answer to a request, and the one that the earlier requests call for.
+  data Reply { WasLent; WasRefused; CameBack(Member); WasNotLent; }
+  fn about(r: Request): Book { match r { Lend(b, m) => b; GiveBack(b) => b; } }
+  fn reply(d: Desk, r: Request): Reply {
+    match r {
+      Lend(b, m) => match lend(d, b, m) { Lent(e) => WasLent; Refused => WasRefused; };
+      GiveBack(b) => match giveBack(d, b) { Returned(k, e) => CameBack(k); NotLent => WasNotLent; };
+    }
+  }
+  fn due(r: Request, now: Holder): Reply {
+    match r {
+      Lend(b, m) => match now { Nobody => WasLent; Held(k) => WasRefused; };
+      GiveBack(b) => match now { Nobody => WasNotLent; Held(k) => CameBack(k); };
+    }
+  }
+  law replies(h: History, r: Request): reply(after(open, h), r) == due(r, borrower(h, about(r))) {
+    match r {
+      Lend(b, m) => match borrower(h, b) as q {
+        Nobody => let (e, x) = answers_lent(h, b, m, q); rewrite x; refl;
+        Held(k) => rewrite answers_refused(h, b, m, k, q); refl;
+      };
+      GiveBack(b) => match borrower(h, b) as q {
+        Nobody => rewrite answers_not_lent(h, b, q); refl;
+        Held(k) => let (e, x) = answers_returned(h, b, k, q); rewrite x; refl;
+      };
+    }
+  }
+
+  // Once a book was asked for, nobody gets it before it comes back.
+  law has_it(b: Book, m: Member, now: Holder): (k: Member, next(Lend(b, m), b, now) == Held(k)) {
+    match now { Nobody => (m, match b { Novel => refl; Atlas => refl; }); Held(k) => (k, refl); }
+  }
+  law until_returned(p: History, b: Book, m: Member, w: History, n: Member, out: returned(w, b) == No):
+      lend(after(after(open, Then(p, Lend(b, m))), w), b, n) == Refused {
+    let (k, q) = has_it(b, m, borrower(p, b));
+    stays_refused(after(open, Then(p, Lend(b, m))), in_use(Then(p, Lend(b, m))), w, b, k, n,
+      taken_now(Then(p, Lend(b, m)), b, k, q), out)
+  }
 }

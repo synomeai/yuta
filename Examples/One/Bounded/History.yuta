@@ -67,6 +67,16 @@ Library History {
     same_log(cap(c), run(p, init(c)), fifo(cap(c), p), follows(c, p))
   }
 
+  // The state left at the end has inside what the plain list has.
+  law seen(n: Count, r: Run, m: Model, a: Along(n, r, m)):
+      (s: State, xs: Pages, h: Log, r == Run(s, h), m == Model(xs, h), Holds(n, s, xs)) {
+    match a { Along(_, s, xs, h, k) => (s, xs, h, refl, refl, k); }
+  }
+  law state(c: Capacity, p: Ops):
+      (s: State, xs: Pages, h: Log, run(p, init(c)) == Run(s, h), fifo(cap(c), p) == Model(xs, h), Holds(cap(c), s, xs)) {
+    seen(cap(c), run(p, init(c)), fifo(cap(c), p), follows(c, p))
+  }
+
   // No page is lost: each one put in is still inside, or was handed back.
   fn plus(a: Count, b: Count): Count { match b { Z => a; S(k) => S(plus(a, k)); } }
   fn issued(p: Ops): Count { match p { Start => Z; Enqueue(t, x) => S(issued(t)); Dequeue(t) => issued(t); } }

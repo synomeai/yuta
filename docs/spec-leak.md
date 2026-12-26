@@ -1,6 +1,6 @@
 # 仕様に実装が入り込むか
 
-2026-12-26、main 90716008。処理系は変更していない。例は [Bounded](../Examples/One/Bounded/Spec.yuta) と [Loans](../Examples/One/Loans/Spec.yuta)、試験は [Tests/spec_parts.py](../Tests/spec_parts.py)。
+2026-12-26。書き手の試行は main 90716008、例の確認は main 5b2a91cb で行った。処理系は変更していない。例は [Bounded](../Examples/One/Bounded/Spec.yuta) と [Loans](../Examples/One/Loans/Spec.yuta)、試験は [Tests/spec_parts.py](../Tests/spec_parts.py)。
 
 **結論。** 今の言語でも、状態の表し方を Spec に出さずに書ける。ただし自然に書くと、法則が `(s: State)` の全体を量化し、操作では到達しない値にも成り立つことを要求する。これは表現の選び方を制限する。関係 `Holds(n, s, xs)` を穴として Spec に置くと、この制限は消える。言語が直接の原因なのは、再帰の回数を引数に出す所と、照合の誤りを避けるための補助関数である。
 
@@ -53,7 +53,17 @@ law reads(n: Count, s: State, x: Page, xs: Pages, h: Holds(n, s, First(x, xs))):
 |---|---|---|
 | Ring の Spec | 35宣言。うち10が表現か組み立ての手順(`State`、`Queue`、`Phase`、`Script`、`seed`、`script`、`items`、`observe`、`late_put`、`late_get`) | [Bounded](../Examples/One/Bounded/Spec.yuta)。22宣言、表現はなし |
 | 実装 | 回転する2本の列だけ。ほかの作りでも `Ring(...)` の形で結果を返す必要がある | 同じ回転する列、列2本と空き、列1本と容量の3つ |
-| 約束 | `history`、`resources` | どちらも [History](../Examples/One/Bounded/History.yuta) で証明。操作の途中で容量を増やす操作はなくしたので、`late_put`、`late_get` は言うことがなくなった |
+
+元の [Ring](../Examples/One/Ring/Spec.yuta) と [Lending](../Examples/One/Lending/Spec.yuta) は残してある。約束の対応は次のとおり。
+
+| 元の法則 | 書き直した例の法則 |
+|---|---|
+| Ring `initial` | Bounded `starts` |
+| Ring `history`(記録と中身が `fifo` と一致) | `history`(記録)と `state`(中身) |
+| Ring `resources` | `resources` |
+| Ring `late_put`、`late_get`(使い始めた後に容量を増やすと無効) | なし。容量を増やす操作がないので、言うことがない |
+| Lending `history`(借り主と全応答が `desk` と一致) | Loans `looks_up`(借り主)と `replies`(任意の履歴の後の応答) |
+| Lending `until_returned`(Novel だけ) | `until_returned`(どちらの本でも) |
 
 元の Ring の証明には、すでに関係 `Rel(n, s, m)` があった。書き直しでは、記録の欄を除いた `Rel` がそのまま `Holds` の中身になった。
 
