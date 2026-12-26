@@ -111,6 +111,14 @@ def taken : IO Unit := do
   let b ← IO.ofExcept (build made)
   IO.ofExcept (Reread.compare made b.world)
   tell "a function takes another value from a law" true !(Reread.compare written b.world).isOk
+  -- A law with `inject` is not read, so the program is accepted and a change is not seen.
+  let program := fun x => head ++ "law some(index a: N, index b: N, e: S(a) == S(b), n: N): (m: N, a == b) { (" ++ x ++ ", inject(e)) }
+    fn f(n: N): N { let (m, e) = some(Z, Z, refl, n); m } }"
+  let made ← IO.ofExcept (parse "kernel" (program "n"))
+  let written ← IO.ofExcept (parse "source" (program "Z"))
+  let b ← IO.ofExcept (build made)
+  IO.ofExcept (Reread.compare made b.world)
+  tell "the same, from a law with inject" false !(Reread.compare written b.world).isOk
 
 /-- A name with type arguments is a declaration, also where a variable has the
 name. -/

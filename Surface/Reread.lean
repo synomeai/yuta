@@ -925,12 +925,17 @@ def proofOnly : Expr → Bool
   | .sigma _ _ a t => proofOnly a && proofOnly t
   | _ => false
 
+/-- Whether the reader can read the body of a law. There is no reading of
+`inject(e)`. -/
+def readable (d : FnDecl) : Bool := !((d.body.map (·.refs (d.params.map nameOf))).getD []).contains "inject"
+
 /-- The bodies of the functions, and of the laws that they take a value from: what
 such a law returns is part of what the function computes. The cases of a law
-have names of their own. -/
+have names of their own. A law that the reader cannot read stays an unknown
+value, so its body is not compared. -/
 def running (w : World) : List (String × Expr) :=
   let told := w.fns.filterMap fun (k,(e : FnEntry)) => match e.state with
-    | .done f => if f.law && !((compute (expand w.defs f.ty)).toOption.any proofOnly) then some k else none
+    | .done f => if f.law && readable e.decl && !((compute (expand w.defs f.ty)).toOption.any proofOnly) then some k else none
     | _ => none
   let part := fun (l x : String) => x == l || x.startsWith (l ++ ".case ")
   let used := if told.isEmpty then [] else w.env.globals.foldl (fun used g =>

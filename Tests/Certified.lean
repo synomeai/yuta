@@ -35,6 +35,14 @@ def waiting : String := "Library M { data N { Z; S(N); } fn at(f: (n: N) -> N, n
 #guard (load waiting).isSome
 #guard ((load waiting).map fun (all,b) => (certify all b (sourcesOf all b)).isSome) == some false
 
+/-- A law with `inject` is not read. The theorem has no value for what takes one
+from it (`took`), and still speaks of the rest (`one`). -/
+def injected : String := "Library M { data N { Z; S(N); }
+  law some(index a: N, index b: N, e: S(a) == S(b), n: N): (m: N, a == b) { (n, inject(e)) }
+  fn took(): N { let (m, e) = some(Z, Z, refl, Z); m } fn one(): N { S(Z) } }"
+#guard ((load injected).map fun (all,b) => (certify all b (sourcesOf all b)).isSome) == some true
+#guard ((load injected).map fun (all,b) => ((answer? all b (sourcesOf all b) 30 "M" "took").isSome,(answer? all b (sourcesOf all b) 30 "M" "one").isSome)) == some (false,true)
+
 /-- The examples, without those that have a `fn(...)`. -/
 def examples : List (List String) := [["Words"],["Laws"],["Count"],["Large"],["Deep"],["Indexed"],
   ["Pairs"],["Guarded"],["Desk"],["Compiler"],["Box/Spec","Box/Twice","Box/Client"],["Frame/Spec","Frame/Direct"],
