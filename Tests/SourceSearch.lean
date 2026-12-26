@@ -302,4 +302,54 @@ def main (args : List String) (holes := false) : IO Unit := do
   if show_ then for (m,src) in (ts.flatMap (·.refused)).take 12 do IO.println s!"refused: {m.take 200}\n{src}\n"
   unless wrong.isEmpty do throw (IO.userError "a program means something else")
 
+/-- Every generated function calls itself on both coordinates. The second
+source supplies a deliberately wrong, but well-typed, translation: use the
+outer predecessor instead of keeping the outer argument in the inner call. -/
+def lexProgram : G (String × String × Bool × Bool) := do
+  let list ← chance 2
+  let reverse ← chance 2
+  let (ty,zero,step) := if list then ("L","E","C(x, j)") else ("N","Z","S(j)")
+  let params := if reverse then s!"b: N, a: {ty}" else s!"a: {ty}, b: N"
+  let call := fun (a b : String) => if reverse then s!"f({b}, {a})" else s!"f({a}, {b})"
+  let inc := fun (n : Nat) (v : String) => (List.range n).foldl (fun u _ => s!"S({u})") v
+  let base := inc (← pick [0,1,2]) (← pick ["b","Z","S(b)"])
+  let reset ← pick (["Z","S(Z)","S(S(Z))"] ++ if list then ["x"] else ["j"])
+  let go := inc (← pick [1,2,3]) (call "j" reset)
+  let same ← pick ["a",step]
+  let depth ← pick [1,1,2]
+  let extra ← pick [0,1,2]
+  let branch := fun v => inc extra (call v "k")
+  let middle := if depth == 2 then s!"S(Z) => {go}; " else ""
+  let src := fun v =>
+    s!"Library M \{ data N \{ Z; S(N); } data L \{ E; C(N, L); }
+      fn f({params}): N \{ match a \{ {zero} => {base}; {step} => match b \{
+        Z => {go}; {middle}{inc depth "k"} => {branch v}; }; } } }"
+  return (src same,src "j",list,depth == 2)
+
+/-- Keep the source fixed for both independent readers. Neither a skipped
+comparison nor rejection of the mutant by the kernel counts as detection. -/
+def lexSearch (count : Nat) (broken : Bool) : IO Unit := do
+  let mut calls := 0
+  let mut wrong := 0
+  let mut noticed := 0
+  let mut g := mkStdGen 1
+  let mut lists := 0
+  let mut deep := 0
+  for i in List.range count do
+    let ((src,other,list,two),next) := lexProgram.run g
+    g := next
+    if list then lists := lists+1
+    if two then deep := deep+1
+    let all ← IO.ofExcept (parse "" src)
+    let b ← IO.ofExcept (build (← IO.ofExcept (parse "" (if broken then other else src))))
+    let compared := Reread.everything all b
+    let s := SourceMeaning.suite all b.world 8 4
+    calls := calls + s.same + s.wrong.length
+    wrong := wrong + s.wrong.length
+    if !compared.isOk then noticed := noticed + 1
+    unless s.skipped.isEmpty && s.same + s.wrong.length == (if list then 24 else 16) &&
+        compared.isOk == !broken && s.wrong.isEmpty == !broken do
+      throw (IO.userError s!"lex #{i}: {src}\n{repr compared}\n{s.wrong}, skipped {s.skipped}")
+  IO.println s!"lex (broken={broken}): {count} generated, {count} accepted ({lists} lists, {deep} deep), {calls} calls, {wrong} differ, {noticed} programs flagged by reread"
+
 end Tests.SourceSearch

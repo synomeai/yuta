@@ -1,0 +1,25 @@
+Library LinearMerge {
+  // Each branch requests exactly one result from the tail.
+  data N { Z; S(N); }
+  data B { T; F; }
+  type L { E; C(N, L); }
+  fn le(a: N, b: N): B { match a { Z => T; S(j) => match b { Z => F; S(k) => le(j, k); }; } }
+  type Request { Original; Merge(N, L -o L); }
+  fn inner(ys: L, q: Request): L {
+    match ys {
+      E => match q { Original => E; Merge(x, f) => C(x, f(E)); };
+      C(y, s) => match q {
+        Original => C(y, inner(s, Original));
+        Merge(x, f) => match le(x, y) {
+          T => C(x, f(C(y, inner(s, Original))));
+          F => C(y, inner(s, Merge(x, f)));
+        };
+      };
+    }
+  }
+  fn merge(xs: L): L -o L {
+    match xs { E => fn(ys) { ys }; C(x, r) => fn(ys) { inner(ys, Merge(x, merge(r))) }; }
+  }
+  fn run(xs: L, ys: L): L { merge(xs, ys) }
+  law sorted: run(C(Z,C(S(S(Z)),E)), C(S(Z),E)) == C(Z,C(S(Z),C(S(S(Z)),E))) { refl }
+}

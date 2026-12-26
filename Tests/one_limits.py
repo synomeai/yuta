@@ -639,6 +639,65 @@ REFUSED += [(name, SHORT % program, reason) for name, program, reason in [
 ]]
 
 
+# Lexicographic recursion. A later decrease requires an unchanged prefix.
+LEX = (ROOT / "Examples/Lex.yuta").read_text()
+LINEAR = (ROOT / "Examples/LinearMerge.yuta").read_text()
+INDEXED = """data V(n: N) { E: V(Z); C(index m: N, V(m)): V(S(m)); }
+fn f(index n: N, x: V(n), b: N): N {
+  match x { E => b; C(m, r) => match b { Z => f(m, r, S(Z)); S(k) => f(S(m), C(m, r), k); }; }
+}"""
+MUTUAL = """fn f(a: N, b: N): N {
+  match a { Z => b; S(j) => match b { Z => g(j, S(Z)); S(k) => f(S(j), k); }; }
+}
+fn g(a: N, b: N): N { match a { Z => b; S(j) => f(j, b); } }"""
+INDUCTION = """fn f(a: N, b: N): N {
+  match a { Z => Z; S(j) => match b { Z => f(j, S(Z)); S(k) => f(S(j), k); }; }
+}
+law l(a: N, b: N): f(a, b) == Z {
+  match a { Z => refl; S(j) => match b { Z => l(j, S(Z)); S(k) => l(S(j), k); }; }
+}"""
+ACCEPTED += [
+    ("Ackermann", LEX, ["ack", "S(S(Z))", "S(Z)"], "S(S(S(S(S(Z)))))"),
+    ("merge", LEX, ["merge", "Cons(S(Z), Nil)", "Cons(Z, Nil)"], "Cons(Z, Cons(S(Z), Nil))"),
+    ("linear merge by request", LINEAR, ["run", "C(S(Z), E)", "C(Z, E)"], "C(Z, C(S(Z), E))"),
+    ("indexed first component", INDEXED, ["f", "S(Z)", "C(Z, E)", "S(Z)"], "S(Z)"),
+    ("mutual outer, local inner", MUTUAL, ["f", "S(Z)", "S(Z)"], "S(Z)"),
+    ("lexicographic induction", INDUCTION, [], None),
+    ("match order differs from declaration",
+     "fn f(b: N, a: N): N { match a { Z => b; S(j) => match b { Z => f(S(Z), j); S(k) => f(k, a); }; } }",
+     ["f", "S(Z)", "S(Z)"], "S(Z)"),
+    ("no outer child in this case",
+     "fn f(a: N, b: N): N { match a { Z => match b { Z => Z; S(k) => f(Z, k); }; S(j) => f(j, S(b)); } }",
+     ["f", "S(Z)", "S(Z)"], "Z"),
+    ("a deep call elsewhere leaves a catch-all alone",
+     "fn f(a: N, b: N): N { match a { S(S(c)) => f(c, Z); Z => match b { _ => Z; }; _ => b; } } law base(b: N): f(Z, b) == Z { refl }",
+     [], None),
+    ("deep inner child",
+     "fn f(a: N, b: N): N { match a { Z => b; S(j) => match b { Z => f(j, S(Z)); S(Z) => Z; S(S(k)) => f(S(j), k); }; } }",
+     ["f", "S(Z)", "S(S(Z))"], "S(Z)"),
+    ("three components",
+     "fn f(a: N, b: N, c: N): N { match a { Z => c; S(j) => match b { Z => f(j, S(c), c); S(k) => match c { Z => f(S(j), k, S(Z)); S(l) => f(S(j), S(k), l); }; }; } }",
+     ["f", "S(Z)", "S(Z)", "S(Z)"], "S(Z)"),
+]
+REFUSED += [
+    ("increasing", "fn f(a: N, b: N): N { match a { Z => b; S(j) => f(a, S(b)); } }", "may call itself only"),
+    ("two-cycle", "fn f(a: N, b: N): N { match a { S(j) => f(j, S(b)); Z => match b { Z => Z; S(k) => f(S(Z), k); }; } }", "may call itself only"),
+    ("empty by recursion", "fn f(a: N, b: N): Never { match a { Z => f(a, b); S(j) => f(j, b); } } fn bad: Never { f(Z, Z) }", "depends on itself"),
+    ("same input", MUTUAL.replace("f(S(j), k)", "f(S(j), S(k))"), "may call itself only"),
+    ("shadowed prefix", MUTUAL.replace("f(S(j), k)", "{ let j = S(j); f(S(j), k) }"), "may call itself only"),
+    ("different inner function", MUTUAL.replace("f(S(j), k)", "g(S(j), k)"), "may call itself only"),
+    ("swapped coordinates", "fn f(a: N, b: N): N { match a { Z => b; S(j) => f(b, j); } }", "may call itself only"),
+    ("wrong index", INDEXED.replace("f(S(m), C", "f(m, C"), "argument of another type"),
+    ("wrong induction", INDUCTION.replace("l(S(j), k)", "l(S(S(j)), k)"), "may call itself only"),
+    ("wrong result", LEX.replace("== S(S(S(S(S(Z)))))", "== S(Z)"), "the two sides differ"),
+    ("choose between a linear child and its result",
+     "type R { E; C(R); } fn f(r: R, b: B): R { match r { E => E; C(t) => match b { T => t; F => f(t, b); }; } }",
+     "does not use every value"),
+    ("tail beside its result", LINEAR.replace("C(y, inner(s, Original))", "C(y, s)"), "does not use every value"),
+    ("direct linear merge", LEX.replace("data List", "type List").split("  law sorted")[0] + "}", "does not use every value"),
+]
+
+
 def call(program, run=()):
     text = program if program.startswith(("Spec", "Library")) else "Library M {\n%s\n%s\n}" % (BASE, program)
     with tempfile.TemporaryDirectory() as d:

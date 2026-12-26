@@ -8,7 +8,7 @@ is, if there is one. Here there is one: for a function of a plan
 That a match has an arm for its value and that a call fits its function is not
 seen from the syntax; it follows from the reading. That calls go down is seen
 from the syntax alone. So the proof follows the reader once more (`Halts`), and
-the functions follow each other by rank and by the size of one argument
+the functions follow each other by rank and by the lexicographic order on two sizes
 (`Program.halts`). -/
 namespace Surface.Reread
 open UK2 UK2.Expr UK3
@@ -17,7 +17,7 @@ open OneContext.Moves (Even El Ty Vals Shut Ev Tells)
 open Meaning (evalAt applyAt local_ paramName Below)
 open Structural
 
-variable {s : Sig} {M : Marks} {all : List Module} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case} {plan : Plan} {rank B : Nat}
+variable {s : Sig} {M : Marks} {all : List Module} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case} {plan : Plan} {rank : Nat} {B : Bounds}
 abbrev Vars₀ := List (String × Meaning.Val)
 
 /-! ### Having a value -/
@@ -50,15 +50,22 @@ theorem applyHas {m b} : ∀ {ps : List String} {ws : List Meaning.Val} {ρ}, ws
     obtain ⟨N,o,k⟩ := applyHas (ps := q::ps) (ws := ws) (ρ := (p,w)::ρ) (by simpa using len) (by simp) h
     exact ⟨N+1,o,by rw [applyAt.eq_def]; exact k⟩
 
-theorem paramsSized : ∀ {ps : List String} {ws : List Meaning.Val} {ρ ms} {i : Nat}, ws.length = ps.length → (∀ w, ws[i]? = some w → sizeOf w ≤ B) → Sized B ρ ms → Sized B (pushed ps ws ρ) (paramMarks i ps ms)
-  | [],[],_,_,_,_,_,h => h
-  | [],_::_,_,_,_,len,_,_ => by cases len
-  | _::_,[],_,_,_,len,_,_ => by cases len
-  | p::ps,w::ws,ρ,ms,0,len,k,h => by
+theorem paramsSized : ∀ {ps : List String} {ws : List Meaning.Val} {ρ ms} {i : Nat}, ws.length = ps.length →
+    (∀ w, ws[i]? = some w → sizeOf w ≤ B.1) → (∀ w, ws[i+1]? = some w → sizeOf w ≤ B.2) →
+    Sized B ρ ms → Sized B (pushed ps ws ρ) (paramMarks i ps ms)
+  | [],[],_,_,_,_,_,_,h => h
+  | [],_::_,_,_,_,len,_,_,_ => by cases len
+  | _::_,[],_,_,_,len,_,_,_ => by cases len
+  | [p],[w],ρ,ms,0,_,k,_,h => .cons (k w rfl) h
+  | [_],_::_::_,_,_,0,len,_,_,_ => by simp at len
+  | _::_::_,[_],_,_,0,len,_,_,_ => by simp at len
+  | p::q::ps,w::v::ws,ρ,ms,0,len,k,l,h => by
     have len' : ws.length = ps.length := by simpa using len
-    refine paramsSized (ws := ws) len' (fun u e => ?_) (.cons (k w rfl) h)
-    rw [List.getElem?_eq_none (by omega)] at e; cases e
-  | p::ps,w::ws,ρ,ms,i+1,len,k,h => paramsSized (ws := ws) (by simpa using len) (fun u e => k u (by simpa using e)) (.cons trivial h)
+    refine paramsSized (i := ps.length) (ws := ws) len' ?_ ?_ (.cons (l v rfl) (.cons (k w rfl) h))
+    all_goals intro u e; rw [List.getElem?_eq_none (by omega)] at e; cases e
+  | p::ps,w::ws,ρ,ms,i+1,len,k,l,h =>
+    paramsSized (ws := ws) (by simpa using len) (fun u e => k u (by simpa using e))
+      (fun u e => l u (by simpa using e)) (.cons trivial h)
 
 theorem evalsLength {f : Syn → Option Meaning.Val} : ∀ {xs : List Syn} {ws}, xs.mapM f = some ws → ws.length = xs.length
   | [],ws,h => by cases h; rfl
@@ -101,14 +108,14 @@ theorem Ready.has {m b} {P : Vars₀ → Prop} : ∀ {ps ρ A}, (∀ ws, ws.leng
 
 /-- What a call of the function `d` of `m` may rest on: a lower rank, or a
 smaller argument at the same one. -/
-def Lower (rank B r i : Nat) (d : FnDecl) (ρ : Vars₀) : Prop := ∃ B', (r < rank ∨ r = rank ∧ B' < B) ∧ Sized B' ρ (paramMarks i (d.params.map paramName) [])
+def Lower (rank : Nat) (B : Bounds) (r i : Nat) (d : FnDecl) (ρ : Vars₀) : Prop := ∃ B', (r < rank ∨ r = rank ∧ Prod.Lex Nat.lt Nat.lt B' B) ∧ Sized B' ρ (paramMarks i (d.params.map paramName) [])
 /-- The functions that can be called. -/
-def Calls (s : Sig) (M : Marks) (all : List Module) (plan : Plan) (rank B : Nat) (home : String) (θ : SigMap) (v : View) : Prop :=
+def Calls (s : Sig) (M : Marks) (all : List Module) (plan : Plan) (rank : Nat) (B : Bounds) (home : String) (θ : SigMap) (v : View) : Prop :=
   ∀ {x f m d b r i}, Names v x f → Meaning.body all home x = some (m,d) → d.body = some b → plan m d.name = some (r,i) →
     Ready s M all m b (Lower rank B r i d) (d.params.map paramName) [] (θ.act f.ty)
 
 /-- All that the values of the variables satisfy. -/
-structure Full (s : Sig) (M : Marks) (all : List Module) (plan : Plan) (rank B : Nat) (home : String) (θ : SigMap) (v : View) (ρ : Vars₀) (ms : Sizes) : Prop where
+structure Full (s : Sig) (M : Marks) (all : List Module) (plan : Plan) (rank : Nat) (B : Bounds) (home : String) (θ : SigMap) (v : View) (ρ : Vars₀) (ms : Sizes) : Prop where
   sees : ∀ K, Sees s M all home K θ v ρ
   calls : Calls s M all plan rank B home θ v
   marked : Sized B ρ ms
@@ -116,7 +123,7 @@ theorem Full.within {ρ ρ' ms ms' vars} (h : Full s M all plan rank B home θ v
     Full s M all plan rank B home θ {v with vars := vars ++ v.vars} (ρ'++ρ) ms' := ⟨fun K => (h.sees K).within (e K),h.calls,k⟩
 
 /-- What every reader says of the values that there are, with the bound `n`. -/
-structure Halts (s : Sig) (M : Marks) (all : List Module) (plan : Plan) (rank B : Nat) (home : String) (n : Nat) : Prop where
+structure Halts (s : Sig) (M : Marks) (all : List Module) (plan : Plan) (rank : Nat) (B : Bounds) (home : String) (n : Nat) : Prop where
   term : ∀ {L θ v c d e want t a ρ ms}, Here s M L θ v c → Wants s (One θ) L want → term n e want v c = .ok ((t,a),d) → d.waiting = [] →
     Structural.ok all plan home rank ms e = true → Full s M all plan rank B home θ v ρ ms → Has all home ρ e
   check : ∀ {L θ v c d e a t ρ ms}, Here s M L θ v c → IsTy s (One θ) L a → check n e a v c = .ok (t,d) → d.waiting = [] →
@@ -378,22 +385,27 @@ theorem haltFunction {p x ts xs want t a ρ ms} (H : Here s M L θ v c) (q : fun
         refine ⟨m,d,b,N,ws,hb,db,es,(evalsLength es).trans len,?_⟩
         refine rest (ps := d.params.map paramName) (ρ₀ := []) es (by simp [len]) (F.calls nm hb db hp) ?_
         have size : ws.length = (d.params.map paramName).length := by simp [evalsLength es,len]
-        rcases low with low | ⟨same,part⟩
-        · refine ⟨sizeOf ws,.inl low,paramsSized size (fun w e => Nat.le_of_lt (sizeMem (List.mem_of_getElem? e))) .nil⟩
-        · cases hw : ws[i]? with
-          | none =>
-            obtain ⟨y,hy,_⟩ := Option.map_eq_some_iff.mp part
-            have := (List.getElem?_eq_some_iff.mp hy).1
-            have := List.getElem?_eq_none_iff.mp hw
-            have := evalsLength es
-            omega
-          | some w =>
-            obtain ⟨y,hy,ew⟩ := evalsGet es hw
-            rw [hy] at part
-            simp only [Option.map_some,Option.some.injEq] at part
-            have small := markHolds F.marked ew
-            rw [part] at small
-            exact ⟨sizeOf w,.inr ⟨same,small⟩,paramsSized size (fun u e => by cases hw.symm.trans e; exact Nat.le_refl _) .nil⟩
+        have big : ∀ (i : Nat) w, ws[i]? = some w → sizeOf w ≤ sizeOf ws :=
+          fun _ _ e => Nat.le_of_lt (sizeMem (List.mem_of_getElem? e))
+        have marked : ∀ (i : Nat) m, xs[i]?.map (markOf ms) = some m →
+            ∃ w, ws[i]? = some w ∧ m.holds B w := by
+          intro i m part
+          obtain ⟨y,hy,rfl⟩ := Option.map_eq_some_iff.mp part
+          obtain ⟨w,hw⟩ := Option.isSome_iff_exists.mp (show ws[i]?.isSome from by
+            simp [evalsLength es,(List.getElem?_eq_some_iff.mp hy).1])
+          obtain ⟨x,hx,ew⟩ := evalsGet es hw
+          cases hx.symm.trans hy
+          exact ⟨w,hw,markHolds F.marked ew⟩
+        rcases low with low | ⟨same,part | ⟨whole,sub⟩⟩
+        · exact ⟨(sizeOf ws,sizeOf ws),.inl low,paramsSized size (big i) (big _) .nil⟩
+        · obtain ⟨w,hw,small⟩ := marked _ _ part
+          exact ⟨(sizeOf w,sizeOf ws),.inr ⟨same,.left _ _ small⟩,
+            paramsSized size (fun u e => by cases hw.symm.trans e; exact Nat.le_refl _) (big _) .nil⟩
+        · obtain ⟨w,hw,le⟩ := marked _ _ whole
+          obtain ⟨v,hv,small⟩ := marked _ _ sub
+          exact ⟨(B.1,sizeOf v),.inr ⟨same,.right _ small⟩,paramsSized size
+            (fun u e => by cases hw.symm.trans e; exact le)
+            (fun u e => by cases hv.symm.trans e; exact Nat.le_refl _) .nil⟩
   unfold Reread.function at q
   rcases iteRun q with q | q
   · cases q
@@ -882,8 +894,8 @@ theorem Program.ready {views} (P : Program s M all views) (S : structured all pl
   induction rank using Nat.strongRecOn with
   | ind rank ihr =>
   intro B
-  induction B using Nat.strongRecOn with
-  | ind B ihb =>
+  induction B using (Prod.lex Nat.lt_wfRel Nat.lt_wfRel).wf.induction with
+  | h B ihb =>
   intro θ c m v x f m' d b i vw nm hb db hp
   have names : d.params.map nameOf = d.params.map paramName := List.map_congr_left fun a _ => nameParam a
   rcases P.told vw nm hb db with ⟨p',rfl,ne,_⟩ | ⟨θ',c',own,a,whole,vo,kf,eq,kw,_,p',name,u,r,Hu,q,rest⟩
@@ -936,7 +948,10 @@ theorem Program.halts (P : Program s M all views) (S : structured all plan = tru
     (hb : Meaning.body all m x = some (m',g)) (db : g.body = some b) (hp : plan m' g.name = some (rank,i)) {ws us} (k : Suits s M all ws us (θ.act f.ty)) (len : ws.length = g.params.length) (p) :
     ∃ N h o, evalAt all N m [] (.name p x []) = some h ∧ applyAt all N h ws = some o := by
   have size : ws.length = (g.params.map paramName).length := by simp [len]
-  have run := Ready.run (P.ready D full S rank (sizeOf ws) vw nm hb db hp) k size (paramsSized size (fun w e => Nat.le_of_lt (sizeMem (List.mem_of_getElem? e))) .nil)
+  have big : ∀ (i : Nat) w, ws[i]? = some w → sizeOf w ≤ sizeOf ws :=
+    fun _ _ e => Nat.le_of_lt (sizeMem (List.mem_of_getElem? e))
+  have run := Ready.run (P.ready D full S rank (sizeOf ws,sizeOf ws) vw nm hb db hp) k size
+    (paramsSized size (big i) (big _) .nil)
   obtain ⟨n₁,n₂⟩ := P.names vw nm
   obtain ⟨N,h,ev,cl,_⟩ := nameHas (ρ := []) (p := p) (ts := []) rfl (by simp [n₁]) n₂ hb db fun e => by
     rw [e] at len run; cases List.length_eq_zero_iff.mp len; exact run

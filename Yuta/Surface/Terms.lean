@@ -91,6 +91,12 @@ def Rule.col (r : Rule) (c : Nat) : Option Pat := r.pats[c]?
 
 def Rule.map (r : Rule) (f : Expr → Expr) : Rule := {r with vars := r.vars.map fun (x,t) => (x,f t)}
 
+def Rule.bindVars (r : Rule) (s : Scope) (xs : List Expr) : Scope :=
+  let bound := (r.pats.zip xs).filterMap fun
+    | (.var _ x,t) => some (x,t)
+    | _ => none
+  {s with vars := bound ++ r.vars ++ s.vars}
+
 private def plain : Pat → Bool | .wild _ | .var .. => true | _ => false
 
 /-- What an index of the matched value says about it. An index built from
@@ -502,7 +508,7 @@ structure Task where
   law : Bool
   names : List String
   scope : Scope
-  /-- Position of the parameter matched first. -/
+  /-- Position of the parameter matched at this level. -/
   at_ : Nat
   open_ : List Nat
   out : Expr
@@ -511,31 +517,66 @@ structure Task where
   /-- Whether other functions are defined at the same time. Then no parameter
   is in scope around the recursion. -/
   grouped : Bool := false
+  /-- The most recently rebound parameters, in binder order. -/
+  rebound : List Nat := []
+  fixed : List (Nat × Expr) := []
   deriving Inhabited
 
-def Task.slot (t : Task) (q : Nat) : Nat := t.scope.ctx.length-1-q
+def Task.slot (t : Task) (q : Nat) : Nat :=
+  if t.rebound.isEmpty then t.scope.ctx.length-1-q else t.rebound.reverse.idxOf q
 def Task.subject (t : Task) : Expr := .var (t.slot t.at_)
 
-def Task.site (t : Task) (part result : Expr) (course : Option Course := none) : RecSite :=
-  ⟨t.name,t.at_,t.names.length,t.open_,part,result,course⟩
+def Task.site (t : Task) (part result : Expr) (course : Option Course := none) (depth := 0) : RecSite :=
+  ⟨t.name,t.at_,t.names.length,t.open_,part,result,course,t.fixed.map fun (q,v) => (q,lift depth v)⟩
 
 /-- Parameters that change between calls, by name, as seen in a deeper scope. -/
 def Task.changing (t : Task) (s : Scope) : List (String × Expr) :=
   t.open_.map fun q => (t.names[q]?.getD "",
     if t.grouped then .var 1000000 else lift (s.ctx.length - t.scope.ctx.length) (.var (t.slot q)))
 
-/-- Whether some call is not on a part right under the first match. The calls
-of a recursion with only the direct results have to be. -/
+/-- Calls not covered by direct children may need another coordinate, or
+parts below a child. This only chooses motives. The sites check each call. -/
+def beyondDirect (tasks : List Task) (t : Task) (r : Rule) : Bool :=
+  let direct := match r.pats with
+    | [.ctor _ _ args] => args.filterMap fun (p : Pat) => match p with | .var _ x => some x | _ => none
+    | _ => []
+  let bound := t.names ++ r.pats.flatMap Pat.binds
+  tasks.any fun u => (r.body.callsOf u.name bound).any fun (xs,bound) => match (xs[u.at_]? : Option Syn) with
+    | some (.name _ x []) => !direct.contains x || bound.contains x
+    | some x => !x.open_
+    | none => false
+
+/-- Is the next match on another parameter? A match inside a subexpression
+would compute only that subexpression, not the recursive result. -/
+def Task.next? (t : Task) (r : Rule) : Option (Nat × Pos × List (Pat × Syn)) := do
+  let .cases p (.name _ y []) "" arms := r.body | none
+  -- A catch-all does not inspect y. In particular, a deep call in some
+  -- other branch must not turn this match into an elimination on y.
+  let (.ctor ..,_)::_ := arms | none
+  let q ← t.names.idxOf? y
+  guard (t.open_.contains q && !r.pats.any (·.binds.contains y))
+  guard (beyondDirect [t] t r)
+  return (q,p,arms)
+
+/-- A deeper part requires opening a child. Matching a different parameter
+or branching on a test with nullary constructors does not open one. Other
+bindings are conservatively treated as potential decompositions. -/
 def deepCalls (tasks : List Task) : Bool :=
   tasks.any fun t => t.arms.any fun r =>
-    let direct := match r.pats with
-      | [.ctor _ _ args] => args.filterMap fun (p : Pat) => match p with | .var _ x => some x | _ => none
-      | _ => []
-    let bound := t.names ++ r.pats.flatMap Pat.binds
-    tasks.any fun u => (r.body.callsOf u.name bound).any fun (xs,bound) => match (xs[u.at_]? : Option Syn) with
-      | some (.name _ x []) => !direct.contains x || bound.contains x
-      | some x => !x.open_
-      | none => false
+    beyondDirect tasks t r && Id.run do
+      if t.fixed.isEmpty && (t.next? r).isNone then return true
+      let [.ctor _ _ args] := r.pats | return true
+      unless args.all plain do return true
+      let bodies := match t.next? r with
+        | some (_,_,arms) => arms.map Prod.snd
+        | none => [r.body]
+      return bodies.any fun b => below b
+where
+  below (b : Syn) : Bool :=
+    let binds := fun (e : Syn) => tasks.any fun u => (e.callsOf u.name []).any (!·.2.isEmpty)
+    match b with
+    | .cases _ x _ arms => binds x || arms.any fun (p,e) => !(p matches .ctor _ _ []) || binds e
+    | _ => binds b
 
 /-- What the recursion returns: the result, as a function of the parameters
 that change between calls. -/
@@ -982,8 +1023,14 @@ partial def selfCall (s : Scope) (p : Pos) (x : String) (xs : List Syn) : M (Exp
   let some first := sites.head? | failAt p s!"unknown function {x}"
   unless xs.length == first.arity do failAt p s!"{x} takes {first.arity} arguments, but {xs.length} were given"
   let smaller : M (Option (RecSite × Expr)) := do
-    let some arg := xs[first.at_]? | return none
     for r in sites do
+      let some arg := xs[r.at_]? | continue
+      -- A smaller later argument is useful only at this exact prefix.
+      unless ← r.fixed.allM (fun (q,v) => do
+        let some y := xs[q]? | return false
+        if y.open_ then return false
+        try return (← check s.still y (← typeOf s v)) == v
+        catch _ => return false) do continue
       let t ← match arg,r.course with
         | .name _ v [],_ => pure (s.vars.lookup v)
         | _,some c => if arg.open_ then pure none else
@@ -1132,10 +1179,7 @@ partial def matrix (s : Scope) (goal : Expr) (xs : List Expr) (rows : List Rule)
           return ← giveBack k f (← motiveOf k shapes (← typeOf s goal) v goal) v
     failAt p "this match has no cases"
   let some c := r.pats.findIdx? (!plain ·) | do
-    let bound := (r.pats.zip xs).filterMap fun
-      | (.var _ x,t) => some (x,t)
-      | _ => none
-    check {s with vars := bound ++ r.vars ++ s.vars} r.body goal
+    check (r.bindVars s xs) r.body goal
   let v := xs[c]?.getD default
   let a ← typeOf s v
   let rows ← match a with
@@ -1507,8 +1551,8 @@ partial def single (key : String) (entry : FnEntry) (names : List String) (bs : 
       let held := once (slot q) && !once (slot r)
       if !fixed q || depends || held then open_ := open_ ++ [q]
   nameCalls s (slot r :: open_.map slot) out fun s out _ => do
-  let task : Task := ⟨d.name,d.law,names,s,r,open_,out,arms.map fun (q,b) => ⟨[q],[],b,q.pos⟩,p,false⟩
-  return apps (← recurse task) (open_.map (.var ∘ task.slot))
+  let task : Task := ⟨d.name,d.law,names,s,r,open_,out,arms.map fun (q,b) => ⟨[q],[],b,q.pos⟩,p,false,[],[]⟩
+  recurse task
 
 /-- Structural recursion for one function, in the scope of its parameters. -/
 partial def recurse (t : Task) : M Expr := do
@@ -1532,9 +1576,9 @@ partial def recurse (t : Task) : M Expr := do
     let s' := s.enter b.ctx (branchNames s.ctx.length t.arms 0 title bits)
     let course := if deep then some ⟨routes,.fam k ix,false,1,0⟩ else none
     let sites := (bits.zip (own.zip b.slots)).filterMap fun (r,x,slot) =>
-      if r then some (t.site x slot course) else none
+      if r then some (t.site x slot course b.ctx.length) else none
     arm t inst k j s' g own sites
-  eliminate ix t.subject
+  return apps (← eliminate ix t.subject) (t.open_.map (.var ∘ t.slot))
 
 /-- One branch of a recursion. `sites` pairs each smaller part with what the
 recursion returned for it. -/
@@ -1542,7 +1586,7 @@ partial def arm (t : Task) (inst : Inst) (k : String) (j : Nat) (s : Scope) (goa
     (fields : List Expr) (sites : List RecSite) : M Expr := do
   let some (name,_) := inst.ctors.find? (·.2 == j) | failAt t.pos "match"
   let n := fields.length
-  let s := {s with sites}
+  let s := {s with sites := s.sites ++ sites}
   nameCalls s [] goal fun s goal d => openParams s (t.changing s) goal (fields.map (lift d)) fun s goal fields => do
     -- Give the matched parameter its constructor and run the source cases.
     let whole := Expr.intro k j fields
@@ -1557,7 +1601,18 @@ partial def arm (t : Task) (inst : Inst) (k : String) (j : Nat) (s : Scope) (goa
       return opened.map fun q => match r.col 0 with
         | some (.var _ x) => {q with vars := (x,whole)::q.vars}
         | _ => q).flatten
-    if rows.isEmpty then failAt t.pos s!"no case for {name}"
+    let some r := rows.head? | failAt t.pos s!"no case for {name}"
+    if let some (q,p,arms) := t.next? {r with pats := [.ctor r.pos name r.pats]} then
+      let here := r.bindVars s fields
+      let visible := t.open_.reverse.zipIdx.all fun (i,j) =>
+        here.vars.lookup (t.names[i]?.getD "") == some (.var j)
+      if r.pats.all plain && visible &&
+          ((← typeOf here (.var (t.open_.reverse.idxOf q))) matches .fam ..) then
+        let fixed := (t.at_,whole) :: t.fixed.map fun (i,v) => (i,lift depth v)
+        return ← recurse {t with
+          scope := here, at_ := q, rebound := t.open_, open_ := t.open_.erase q
+          out := goal, arms := arms.map fun (a,b) => ⟨[a],[],b,a.pos⟩
+          pos := p, grouped := false, fixed}
     matrix s goal fields rows t.pos
 
 /-- Bind the parameters that change between calls. Terms in `keep` follow. -/
@@ -1585,7 +1640,7 @@ partial def together (group : List (String × String)) : M Unit := do
       | failAt d.pos s!"{d.name} calls itself through others, so its body must start with a match on a parameter"
     let some r := names.idxOf? x | failAt p s!"{x} is not a parameter of {d.name}"
     let task : Task := ⟨d.name,d.law,names,s,r,(List.range names.length).filter (· != r),out,
-      arms.map fun (q,b) => ⟨[q],[],b,q.pos⟩,p,true⟩
+      arms.map fun (q,b) => ⟨[q],[],b,q.pos⟩,p,true,[],[]⟩
     return (key,d,bs,task)
   let terms ← groupBodies (tasks.map (·.2.2.2))
   for ((key,d,bs,t),body) in tasks.zip terms do

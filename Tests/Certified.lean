@@ -68,6 +68,19 @@ def totals (text : String) (fs : List (String × String)) : Option (List (Option
 #guard ((load small).bind fun x => x.certified?.map fun ⟨h⟩ => (applied? h "M" "add" ["two","lengths"]).isSome) == some true
 #guard ((load small).bind fun x => x.certified?.map fun ⟨h⟩ => (applied? h "M" "add" ["two"]).isSome) == some false
 
+/-- Both calls are needed. The inner one keeps the first parameter by name.
+Check the actual plan entry and supply closed arguments to the theorem. -/
+def lex : String := "Library M { data N { Z; S(N); }
+  fn ack(m: N, n: N): N { match m { Z => S(n); S(j) => match n {
+    Z => ack(j, S(Z)); S(k) => ack(j, ack(m, k)); }; } }
+  fn one(): N { S(Z) } }"
+#guard totals lex [("M","ack")] == some [some 2]
+#guard ((load lex).bind fun x => x.certified?.map fun ⟨h⟩ =>
+  (applied? h "M" "ack" ["one","one"]).isSome) == some true
+#print axioms Program.right
+#print axioms Program.halts
+#print axioms Program.total
+
 /-- What is not structural is outside of the plan, also where `yuta` accepts it:
 a function that is a parameter is called, and an argument is put together again. -/
 def outside : String := "Library M { data N { Z; S(N); }

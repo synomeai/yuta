@@ -2,23 +2,26 @@ import Yuta.Surface.Meaning
 
 /-! **Structural recursion, read from the source.** `structured` accepts a list
 of modules in which every call goes to a function of a lower rank, or to one of
-the same rank with a proper part of the argument that this function goes down
-on. Nothing here looks at a kernel term.
+the same rank with a lexicographically smaller pair of arguments. Nothing here looks at a kernel term.
 
 A function that is a parameter cannot be called in such a program: what it
 costs is not seen from its call. -/
 namespace Surface.Structural
 open Meaning (Val evalAt applyAt fits choose local_ paramName)
 
-/-- What is known of a variable: nothing, that it is at most as large as the
-argument that the recursion goes down on, or that it is smaller. -/
+/-- Compare two consecutive parameters, starting at the one in the plan.
+A variable is bounded by one coordinate, strictly so for a proper part. -/
+inductive Axis where
+  | first | second
+  deriving DecidableEq
+
 inductive Mark where
-  | any | whole | part
+  | any | whole (axis : Axis) | part (axis : Axis)
   deriving DecidableEq
 
 def Mark.inner : Mark → Mark
   | .any => .any
-  | _ => .part
+  | .whole i | .part i => .part i
 
 abbrev Sizes := List (String × Mark)
 
@@ -47,7 +50,7 @@ def boundBy (ms : Sizes) (e : Syn) (p : Pat) : Sizes := match e,p with
   | e,p => patMarks (markOf ms e) p
 termination_by sizeOf p
 
-/-- The rank of a function and the parameter that its recursion goes down on, for
+/-- The rank of a function and the first of two consecutive parameters to compare, for
 the functions that are to have values. -/
 abbrev Plan := String → String → Option (Nat × Nat)
 
@@ -61,7 +64,9 @@ def callOK (ms : Sizes) (x : String) (xs : List Syn) : Bool :=
   | some (m,d) => match plan m d.name with
     | none => false
     | some (r,i) => d.body.isSome && xs.length == d.params.length &&
-      (decide (r < rank) || (r == rank && (xs[i]?.map (markOf ms)) == some .part))
+      (decide (r < rank) || (r == rank &&
+        (xs[i]?.map (markOf ms) == some (.part .first) ||
+         (xs[i]?.map (markOf ms) == some (.whole .first) && xs[i+1]?.map (markOf ms) == some (.part .second)))))
 
 mutual
 def ok (ms : Sizes) : Syn → Bool
@@ -90,7 +95,9 @@ end
 def paramMarks (i : Nat) : List String → Sizes → Sizes
   | [],ms => ms
   | x::xs,ms => match i with
-    | 0 => paramMarks xs.length.succ xs ((x,.whole)::ms)
+    | 0 => match xs with
+      | [] => (x,.whole .first)::ms
+      | y::ys => paramMarks ys.length ys ((y,.whole .second)::(x,.whole .first)::ms)
     | i+1 => paramMarks i xs ((x,.any)::ms)
 
 def structuredFn (all : List Module) (plan : Plan) (m : String) (d : FnDecl) : Bool :=
@@ -128,21 +135,27 @@ def findPlan (all : List Module) : Plan :=
 
 /-! ### Sizes -/
 
-def Mark.holds (B : Nat) (v : Val) : Mark → Prop
+abbrev Bounds := Nat × Nat
+
+def Axis.bound (B : Bounds) : Axis → Nat
+  | .first => B.1
+  | .second => B.2
+
+def Mark.holds (B : Bounds) (v : Val) : Mark → Prop
   | .any => True
-  | .whole => sizeOf v ≤ B
-  | .part => sizeOf v < B
+  | .whole i => sizeOf v ≤ i.bound B
+  | .part i => sizeOf v < i.bound B
 theorem Mark.inside {B v w} : ∀ {m : Mark}, m.holds B v → sizeOf w < sizeOf v → m.inner.holds B w
   | .any,_,_ => trivial
-  | .whole,h,l => Nat.lt_of_lt_of_le l h
-  | .part,h,l => Nat.lt_trans l h
+  | .whole _,h,l => Nat.lt_of_lt_of_le l h
+  | .part _,h,l => Nat.lt_trans l h
 theorem Mark.weaken {B v} : ∀ {m : Mark}, m.inner.holds B v → m.holds B v
   | .any,_ => trivial
-  | .whole,h => Nat.le_of_lt h
-  | .part,h => h
+  | .whole _,h => Nat.le_of_lt h
+  | .part _,h => h
 
 /-- The marks are true of the values. -/
-inductive Sized (B : Nat) : List (String × Val) → Sizes → Prop
+inductive Sized (B : Bounds) : List (String × Val) → Sizes → Prop
   | nil : Sized B [] []
   | cons : m.holds B v → Sized B ρ ms → Sized B ((x,v)::ρ) ((x,m)::ms)
 theorem Sized.append {B ρ ρ' ms ms'} (h : Sized B ρ ms) (k : Sized B ρ' ms') : Sized B (ρ++ρ') (ms++ms') := by

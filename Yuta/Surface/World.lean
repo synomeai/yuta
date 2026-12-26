@@ -418,6 +418,8 @@ structure RecSite where
   result : Expr
   /-- Set when a part of `part` will do as well. -/
   course : Option Course := none
+  /-- Earlier coordinates must still be the values of these enclosing cases. -/
+  fixed : List (Nat × Expr) := []
   deriving Inhabited
 
 /-- A call that waits for the value of a variable, such as `f(n, _)` with
@@ -467,7 +469,9 @@ structure Scope where
 def Scope.mapTerms (s : Scope) (f : Expr → Expr) : Scope :=
   {s with
     vars := s.vars.map fun (x,t) => (x,f t)
-    sites := s.sites.map fun r => {r with part := f r.part, result := f r.result}
+    sites := s.sites.map fun r => {r with
+      part := f r.part, result := f r.result
+      fixed := r.fixed.map fun (q,x) => (q,f x)}
     waiting := s.waiting.map fun w => ⟨f w.name,f w.call,f w.proof,f w.type⟩}
 
 /-- What to replace in this scope, and by what, with the equation for it.

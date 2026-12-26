@@ -1,0 +1,30 @@
+Library Lex {
+  // The same order is used for both kinds of call.
+  data N { Z; S(N); }
+  data B { T; F; }
+  data List[X] { Nil; Cons(X, List[X]); }
+  fn ack(m: N, n: N): N {
+    match m {
+      Z => S(n);
+      S(j) => match n { Z => ack(j, S(Z)); S(k) => ack(j, ack(S(j), k)); };
+    }
+  }
+  law two: ack(S(S(Z)), S(Z)) == S(S(S(S(S(Z))))) { refl }
+
+  fn le(a: N, b: N): B {
+    match a { Z => T; S(j) => match b { Z => F; S(k) => le(j, k); }; }
+  }
+  fn merge(xs: List[N], ys: List[N]): List[N] {
+    match xs {
+      Nil => ys;
+      Cons(x, r) => match ys {
+        Nil => Cons(x, r);
+        Cons(y, s) => match le(x, y) {
+          T => Cons(x, merge(r, Cons(y, s)));
+          F => Cons(y, merge(Cons(x, r), s));
+        };
+      };
+    }
+  }
+  law sorted: merge(Cons(Z, Cons(S(S(Z)), Nil)), Cons(S(Z), Nil)) == Cons(Z, Cons(S(Z), Cons(S(S(Z)), Nil))) { refl }
+}

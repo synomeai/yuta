@@ -2,6 +2,8 @@ import Tests.PartReading
 
 /-- The examples first, then `N` random programs. -/
 def main (args : List String) : IO Unit := do
+  if let "lex"::n::more := args then
+    return ← Tests.SourceSearch.lexSearch (n.toNat?.getD 400) (more == ["broken"])
   if let "holes"::args := args then
     return ← Tests.SourceSearch.main args (holes := true)
   if let "seed"::n::more := args then
@@ -17,3 +19,4 @@ def main (args : List String) : IO Unit := do
     return ← Tests.PartReading.main args
   Tests.SourceMeaning.main []
   Tests.SourceSearch.main args
+  Tests.SourceSearch.lexSearch ((args.head?.bind (·.toNat?)).getD 400) false
