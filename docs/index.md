@@ -32,7 +32,8 @@ git show archive/old-docs:docs/b32h.md
 
 - [強正規化と無矛盾性](uk-normalization.md)
 - [置換の統一](uk-substitution.md)　代入、穴埋め、定義の展開、部品の接続を1つの定理にした UK-H13。
-- [宣言 Σ を1本の列にする](declarations.md)　`yuta` が今使う検査器と接続。規則、証明したこと、残っていること。UK-H27。
+- [宣言 Σ を1本の列にする](declarations.md)　UK-H27。
+- [1つの文脈](one-context.md)　`yuta` が今使う検査器、接続、実行。大域の定数と局所変数を同じ文脈に置く。規則、証明したこと、残っていること。
 - [接続](uk-linking.md)　つないだ後の監査を省いた UK-H21。
 - [穴を埋める順序](uk-hole-order.md)　並行に埋めた穴を合わせられる条件と、作業の決まり。UK-H15。
 - [観測の統一](uk-observation.md)　交換、状態の移行、コンパイラの正しさを1つの関係で扱う UK-H16。

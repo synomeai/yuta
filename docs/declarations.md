@@ -3,6 +3,8 @@
 2026-12-25、UK-H27。`yuta` の検査器をこの形に置き換え、2026-12-26 に main へ入れた。前の main はタグ `archive/before-UK-H27` にある。
 規則、検査器、証明は `research/Parameters/`(`sorry` なし)、`yuta` の入口は [Kernel.lean](../Surface/Kernel.lean)、接続は [Link.lean](../Surface/Link.lean)。
 
+**2026-12-26 の後の変更で、`yuta` の検査器と接続は [1つの文脈](one-context.md) の形になった。** 大域の定数も局所変数と同じ文脈の変数で、隠した型は変数、型引数は `Surface` も使う。以下は UK-H27 の時点の記録で、定理は今も通る。
+
 ## 形
 
 ```text
@@ -71,7 +73,7 @@
 - `data State` を `data State { Node(List[State]); }` で埋め、使う側も `List[State]` を使うと拒否する。
 - `Surface` が型を読むときに、以前の推論 `UK2.infer` を使う。受理の判定には使わない。
 - 一般の `List (A : Type)` から取り出した要素は、`A` が複製できる型でも2回使えない。
-- 核 UK2 について証明した定理のうち、実行機械が必ず答えを返すこと(`Surface.Machine.runs`、UK-H33)、隠した型のパラメトリシティ(UK-H34)、M1 の受理との関係(UK-H32)は、`UK2.Env` についての定理のままで、新しい列へは移していない。`--run` は今も、機械の結果と核の計算が一致しなければ答えを出さない。
+- 核 UK2 について証明した定理のうち、実行機械が必ず答えを返すこと(`Surface.Machine.runs`、UK-H33)、隠した型のパラメトリシティ(UK-H34)、M1 の受理との関係(UK-H32)は、この列へは移していない。`runs` は [1つの文脈](one-context.md) の形で証明し直した。
 - δ を持つ以前の試作(`research/Declarations/`、約2,700行)は使っていない。
 
 ## `Node(List[Node])`
