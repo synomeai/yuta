@@ -115,6 +115,13 @@ private def part (a : Expr) : R Expr := do
 private def waits (t : Expr) : R Bool :=
   return anyGlobal ((← get).waiting.map (·.name)).contains t
 
+/-- Ask for the cases of `v`. The constant of a `fn(...)` that waits is made anew
+when the case is read again, where its number may go to another function, so
+nothing can be known about a value with one. -/
+private def openUp (v a : Expr) : R α := do
+  if (← waits v) || (← waits a) then throw (.wrong "a match on a value that depends on a match inside fn(...) cannot be compared; give this function a name")
+  throw (.open_ v a)
+
 /-- `t` under one new binder that stands for the constant `c`. -/
 private def bindIn (c t : Expr) : R Expr := do
   if ← waits t then throw (.wrong "a match inside fn(...) cannot be compared in a type; give this function a name")
@@ -248,13 +255,13 @@ private partial def written (e : Syn) : R Expr := do
   | .same p a b =>
     let (x,y,t) ← try
         let (x,t) ← term a none
-        pure (x,(← term b (some t)).1,t)
+        pure (x,← check b t,t)
       catch
         | .open_ v a => throw (.open_ v a)
         | .never => throw .never
         | .wrong _ => do
           let (y,t) ← term b none
-          pure ((← term a (some t)).1,y,t)
+          pure (← check a t,y,t)
     let t ← settle t
     let (k,ix) ← equalityAt p t
     return .fam k (ix ++ [x,y])
@@ -285,9 +292,16 @@ private partial def family_ (p : Pos) (r : TRef) (xs : List Syn) : R Expr := do
   let mut done := i.sort
   for x in xs do
     let some a := f.indices[done.length]? | wrong p "too many indices"
-    done := done ++ [(← term x (some (subst done.reverse a))).1]
+    done := done ++ [← check x (subst done.reverse a)]
   unless done.length == f.indices.length do wrong p "missing index"
   return .fam i.family done
+
+/-- The value of a source term that must have the type `a`. -/
+private partial def check (e : Syn) (a : Expr) : R Expr := do
+  let (t,b) ← term e (some a)
+  unless b == a do
+    unless (← settle b) == (← settle a) do wrong e.pos "a value of another type"
+  return t
 
 /-- A function type, from its parameters as written. -/
 private partial def params (ps : List Param) (law once : Bool) (out : List Expr → R Expr) (seen : List Expr := []) : R Expr := do
@@ -311,6 +325,8 @@ private partial def term (e : Syn) (want : Option Expr) : R (Expr × Expr) := do
     if x == "refl" then
       let some g := want | wrong p "refl"
       let .fam k all ← settle g | wrong p "refl"
+      let (true,y::x::_) := (isEq k,all.reverse) | wrong p "refl"
+      unless x == y do wrong p "refl between different values"
       return (.intro k 0 all.dropLast,g)
     if isUpper x then return ← build p x [] want
     function p x ts [] want
@@ -327,9 +343,12 @@ private partial def term (e : Syn) (want : Option Expr) : R (Expr × Expr) := do
     let (f,a) ← term f none
     apply p f a xs
   | .bind _ _ q t x b =>
-    let t ← t.mapM type
-    let (v,a) ← term x t
-    let some vars ← bindPat q v (t.getD a) | wrong q.pos "the pattern does not fit"
+    let (v,a) ← match t with
+      | some t => do
+        let a ← type t
+        pure (← check x a,a)
+      | none => term x none
+    let some vars ← bindPat q v a | wrong q.pos "the pattern does not fit"
     within vars (term b want)
   | .cases p x eq arms =>
     let (v,a) ← term x none
@@ -342,7 +361,7 @@ private partial def term (e : Syn) (want : Option Expr) : R (Expr × Expr) := do
         -- A recursion goes by cases even where its first arm takes everything.
         if q matches .var .. | .wild _ then
           if let .fam k ix ← settle a then
-            if !((← settle v) matches .intro ..) && arms.any (·.1 matches .ctor ..) then throw (.open_ (← settle v) (.fam k ix))
+            if !((← settle v) matches .intro ..) && arms.any (·.1 matches .ctor ..) then openUp (← settle v) (.fam k ix)
         return ← within (same ++ vars) (term b want)
     if arms.isEmpty then
       if let .fam k ix ← settle a then
@@ -357,8 +376,8 @@ private partial def term (e : Syn) (want : Option Expr) : R (Expr × Expr) := do
     match want with
     | some g =>
       let .sigma c d s t ← settle g | wrong p "a pair of another type"
-      let (u,_) ← term x (some s)
-      let (v,_) ← term b (some (subst [u] t))
+      let u ← check x s
+      let v ← check b (subst [u] t)
       return (.pack (.sigma c d s t) u v,g)
     | none =>
       let (u,s) ← term x none
@@ -367,14 +386,17 @@ private partial def term (e : Syn) (want : Option Expr) : R (Expr × Expr) := do
       let mode := fun a => do return if shareShape known (← settle a) then reuse else lin
       let g := Expr.sigma (← mode s) (← mode t) s (lift 1 t)
       return (.pack g u v,g)
-  | .rewrite p _ _ b => do
+  | .rewrite p back e b => do
     let some g := want | wrong p "a rewrite needs a type here"
-    return ((← term b want).1,g)
+    let .fam k all ← settle (← term e none).2 | wrong p "rewrite needs an equation"
+    let (true,y::x::_) := (isEq k,all.reverse) | wrong p "rewrite needs an equation"
+    let (x,y) := if back then (y,x) else (x,y)
+    return (← check b (replace x y 0 (← settle g)),g)
   | _ => wrong e.pos "expected a value"
 
 private partial def lambda (p : Pos) (ps : List Param) (body : Syn) (g : Expr) : R (Expr × Expr) := do
   match ps with
-  | [] => term body (some g)
+  | [] => return (← check body g,g)
   | a::rest =>
     let .pi k m x t ← settle g | wrong p "a function of another type"
     let c ← fresh x
@@ -412,7 +434,7 @@ private partial def build (p : Pos) (c : String) (xs : List Syn) (want : Option 
     | some g => do
       let .fam k ix ← settle g | wrong p s!"{c} builds another type"
       let some i := v.w.instOf k ix | wrong p s!"{c} builds another type"
-      buildIn p c xs i false
+      buildIn p c xs i
     | none => do
       let owner := v.mods.findSome? fun m => (v.all.find? (·.name == m)).bind fun mod =>
         mod.items.findSome? fun
@@ -423,7 +445,7 @@ private partial def build (p : Pos) (c : String) (xs : List Syn) (want : Option 
       let mut fits : List (Expr × Expr) := []
       for i in v.w.insts do
         if i.ref.key == key then
-          let r ← try some <$> buildIn p c xs i true catch
+          let r ← try some <$> buildIn p c xs i catch
             | .wrong _ => pure none
             | s => throw s
           fits := fits ++ r.toList
@@ -432,16 +454,13 @@ private partial def build (p : Pos) (c : String) (xs : List Syn) (want : Option 
       | [] => wrong p s!"{c} was not translated for these fields"
       | _ => wrong p s!"the type of {c} is not clear here"
 
-private partial def buildIn (p : Pos) (c : String) (xs : List Syn) (inst : Inst) (strict : Bool) : R (Expr × Expr) := do
+private partial def buildIn (p : Pos) (c : String) (xs : List Syn) (inst : Inst) : R (Expr × Expr) := do
   let some (_,j) := inst.ctors.find? (·.1 == c) | wrong p s!"{c} builds another type"
   let some row := (← ofE (family (← get).env inst.family)).rows[j]? | wrong p "missing constructor"
   unless row.fields.length == xs.length do wrong p "field count"
   let mut seen : List Expr := []
   for (x,f) in xs.zip row.fields do
-    let a := subst seen (f.binding inst.family).ty
-    let (t,b) ← term x (some a)
-    if strict then unless (← settle b) == (← settle a) do wrong x.pos "a field of another type"
-    seen := t :: seen
+    seen := (← check x (subst seen (f.binding inst.family).ty)) :: seen
   return (.intro inst.family j seen.reverse,.fam inst.family (row.result.map (subst seen)))
 
 /-- A declared function, after the holes are filled. Type parameters that
@@ -497,7 +516,7 @@ private partial def bindPat (q : Pat) (v a : Expr) : R (Option (List (String × 
   | .var _ x => return some [(x,v,a)]
   | .tuple p l r =>
     let .sigma _ _ s t ← settle a | wrong p "a pair pattern for another type"
-    let .pack _ x y ← settle v | throw (.open_ (← settle v) (← settle a))
+    let .pack _ x y ← settle v | openUp (← settle v) (← settle a)
     let some xs ← bindPat l x s | return none
     let some ys ← bindPat r y (subst [x] t) | return none
     return some (ys ++ xs)
@@ -505,7 +524,7 @@ private partial def bindPat (q : Pat) (v a : Expr) : R (Option (List (String × 
     let .fam k ix ← settle a | wrong p "a constructor pattern for another type"
     let some inst := (← read).w.instOf k ix | wrong p "a constructor pattern for another type"
     let some (_,j) := inst.ctors.find? (·.1 == c) | wrong p s!"{c} builds another type"
-    let .intro _ i xs ← settle v | throw (.open_ (← settle v) (.fam k ix))
+    let .intro _ i xs ← settle v | openUp (← settle v) (.fam k ix)
     if i != j then return none
     let some row := (← ofE (family (← get).env k)).rows[j]? | wrong p "missing constructor"
     unless args.length == xs.length && row.fields.length == xs.length do wrong p "field count"
@@ -545,6 +564,7 @@ private def shapes (v a : Expr) : R (List (R Unit)) := do
   | .fam k ix =>
     let f ← ofE (family (← get).env k)
     let some inst := (← read).w.instOf k ix | throw (.wrong "match on another type")
+    if inst.opaque_ then throw (.wrong "match on a type without known constructors")
     return f.rows.zipIdx.filterMap fun (row,j) =>
       if !inst.ctors.any (·.2 == j) then none else some do
         let mut seen : List Expr := []

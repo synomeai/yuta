@@ -21,17 +21,20 @@ def tell (x : String) (expected seen : Bool) : IO Unit := do
   IO.println s!"{x}: {if seen then "seen" else "not seen"}"
   unless seen == expected do throw (IO.userError "this was expected otherwise")
 
+def at_ := "data At(n: N) { At(n: N): At(n); } fn move(index a: N, index b: N, e: a == b, p: At(b)): At(a) "
+
 def trials : List (String × Bool × String × String) := [
   ("same",false,"fn f(n: N): N { match n { Z => Z; S(k) => f(k); } }","fn f(n: N): N { match n { Z => Z; S(k) => f(k); } }"),
   ("other result",true,"fn f(n: N): N { match n { Z => Z; S(k) => f(k); } }","fn f(n: N): N { match n { Z => Z; S(k) => S(f(k)); } }"),
   ("never returns",false,"fn f(n: N): N { match n { Z => Z; S(k) => f(k); } }","fn f(n: N): N { match n { Z => Z; S(k) => f(S(k)); } }"),
   ("false refl, then absurd",true,"fn f(n: N): N { n }","fn f(n: N): N { let e: Z == S(Z) = refl; absurd(e) }"),
   ("let of another type",true,"fn f(n: N): N { n }","fn f(n: N): N { let e: B = Z; n }"),
-  ("let of another type, used",false,"fn f(n: N): N { n }","fn f(n: N): N { let e: B = n; e }"),
+  ("let of another type, used",true,"fn f(n: N): N { n }","fn f(n: N): N { let e: B = n; e }"),
   ("resource dropped",true,"fn f(r: R, n: N): N { match r { K => n; } }","fn f(r: R, n: N): N { n }"),
   ("resource used twice",true,"fn f(r: R): (R, R) { match r { K => (K, K); } }","fn f(r: R): (R, R) { (r, r) }"),
   ("proof of a law",false,"law f(n: N): n == n { refl }","law f(n: N): n == n { absurd(n) }"),
   ("wrong rewrite",false,"fn f(n: N, e: n == Z): N { n }","fn f(n: N, e: n == Z): N { rewrite e; n }"),
+  ("rewrite the wrong way",true,at_ ++ "{ rewrite e; p }",at_ ++ "{ rewrite <- e; p }"),
   ("arm that is never reached",false,"fn f(n: N): N { match n { Z => Z; S(k) => k; } }","fn f(n: N): N { match n { Z => Z; S(k) => k; _ => T; } }")]
 
 /-- `app` returns its second argument. -/
@@ -72,11 +75,40 @@ def unknown : IO Unit := do
     if key == "M.same" then
       tell "a law about another function, at an unknown type" true !(Reread.compare written w (some key)).isOk
 
+/-- A match on a type without known constructors has no cases to compare. -/
+def hidden : IO Unit := do
+  let program := fun body => "Spec H { data N { Z; S(N); } data T; } Library U { use H; fn f(t: T, n: N): N { " ++ body ++ " } }"
+  let made ← IO.ofExcept (parse "kernel" (program "n"))
+  let written ← IO.ofExcept (parse "source" (program "match t { x => S(n); Z => n; }"))
+  let b ← IO.ofExcept (build made)
+  IO.ofExcept (Reread.compare made b.world)
+  tell "match on a type without known constructors" true !(Reread.compare written b.world).isOk
+
+/-- `h` is asked about two functions that wait for their argument. Once `n` is
+known the first two functions do not wait, and the second question would get the
+constant that the first one had. What `h` said about the one says nothing about
+the other. -/
+def waiting : IO Unit := do
+  let program := fun body => head ++ "fn pick(n: N, x: N): N { match n { Z => Z; S(k) => x; } }
+    fn f(reuse h: (reuse g: (reuse x: N) -> N) -> B, n: N): N { " ++ body ++ " } }"
+  let made ← IO.ofExcept (parse "kernel" (program "Z"))
+  let written ← IO.ofExcept (parse "source" (program
+    "let a: (reuse x: N) -> N = fn(x) { match pick(n, x) { Z => Z; S(k) => k; } };
+     let b: (reuse x: N) -> N = fn(x) { match pick(n, x) { Z => Z; S(k) => k; } };
+     match h(fn(x) { match x { Z => Z; S(k) => k; } }) {
+       T => match n { Z => match h(fn(x) { match x { Z => S(Z); S(k) => k; } }) { T => Z; F => S(Z); }; S(m) => Z; };
+       F => Z; }"))
+  let b ← IO.ofExcept (build made)
+  IO.ofExcept (Reread.compare made b.world)
+  tell "one constant for two functions that wait" true !(Reread.compare written b.world).isOk
+
 /-- In `trials`, whether the second reading notices. -/
 def main : IO Unit := do
   for (x,seen,a,b) in trials do tell x seen (!(← passes a b))
   tables
   unknown
+  hidden
+  waiting
 
 end Tests.SourceGaps
 
