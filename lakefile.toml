@@ -462,6 +462,10 @@ name = "one-context"
 root = "Tests.OneContext.Main"
 
 [[lean_exe]]
+name = "context-hidden"
+root = "Tests.ContextHidden"
+
+[[lean_exe]]
 name = "verified-context"
 root = "Tests.VerifiedContext"
 
