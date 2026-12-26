@@ -698,6 +698,95 @@ REFUSED += [
 ]
 
 
+# An induction hypothesis already has an index. The written argument must
+# agree with it, even for a law whose body does not produce a runtime value.
+REFINE = """Library M {
+  data B { Y; N; }
+  data R { E; Or(R, R); }
+  data Ok(r: R) { OE: Ok(E); OL(p: R, q: R, Ok(p)): Ok(Or(p, q)); }
+  fn or(a: B, b: B): B { match a { Y => Y; N => b; } }
+  fn nul(r: R): B { match r { E => Y; Or(p, q) => or(nul(p), nul(q)); } }
+  law bad(r: R, m: Ok(r)): nul(r) == Y { match m { OE => refl; OL(p, q, n) => { rewrite bad(p, n); refl }; } }
+}"""
+VEC = "data V(n:N) { E:V(Z); C(index n:N,N,V(n)):V(S(n)); } "
+NESTED = "fn f(index n:N,v:V(S(S(n)))):V(n) { match v { C(i,x,C(j,y,r)) => r; } }"
+PAIR = "C(S(Z),Z,C(Z,S(Z),E))"
+LE = "data Le(a:N,b:N) { LZ(index b:N):Le(Z,b); LS(index a:N,index b:N,Le(a,b)):Le(S(a),S(b)); } "
+SAME = """fn cut(index a:N,index b:N,r:Le(a,b),v:V(b)):N { Z }
+fn same(index n:N,index m:N,h:Le(n,S(m)),v:V(m)):N {
+  match h { LZ(b) => Z; LS(a,b,r) => cut(a,b,r,v); }
+}"""
+ACCEPTED += [
+    ("induction through evidence", REFINE, [], None),
+    ("refine a call", REFINE[:-1] + """
+      fn left(r:R):R { match r { E => E; Or(p,q) => p; } }
+      law f(r:R,m:Ok(left(r))):nul(left(r)) == Y {
+        match m { OE => refl; OL(p,q,n) => { rewrite bad(p,n); refl }; }
+      }
+      law call(r:R,m:Ok(left(r)),w:Ok(left(r))):Ok(left(r)) {
+        match m { OE => w; OL(p,q,n) => w; }
+      } }""", [], None),
+    ("nested evidence", REFINE[:-1] + """
+      law twice(p:R,q:R,z:R,m:Ok(Or(Or(p,q),z))):nul(p)==Y {
+        match m { OL(x,y,OL(a,b,w)) => bad(a,w); }
+      } }""", [], None),
+    ("dependent linear argument", REFINE[:-1] + """
+      type Box(r:R) { Pack(index r:R):Box(r); }
+      fn f(index r:R,m:Ok(r),b:Box(r)):Box(r) { match m { OE => b; OL(p,q,n) => b; } } }""",
+     ["f", "Or(E,E)", "OL(E,E,OE)", "Pack(Or(E,E))"], "Pack(Or(E, E))"),
+    ("inner tail", VEC + NESTED, ["f", "Z", PAIR], "E"),
+    ("linear inner tail", VEC.replace("data", "type") + NESTED, ["f", "Z", PAIR], "E"),
+    ("another index family", "data I { L; K(I); } data W(t:I) { A:W(L); D(index t:I,W(t)):W(K(t)); } "
+     "fn f(index t:I,w:W(K(K(t)))):W(t) { match w { D(i,D(j,r)) => r; } }",
+     ["f","L","D(K(L),D(L,A))"], "A"),
+    ("dependent sibling", VEC + "data W(n:N) { D(index i:N,V(i),V(i)):W(S(i)); } "
+     "fn f(index n:N,w:W(S(S(n)))):V(S(n)) { match w { D(i,C(j,x,r),s) => s; } }",
+     ["f","Z","D(S(Z),C(Z,Z,E),C(Z,S(Z),E))"], "C(Z, S(Z), E)"),
+    ("both indices", VEC + "fn f(index n:N,v:V(S(S(n)))):(V(S(n)),V(n)) { "
+     "match v { C(i,x,C(j,y,r)) => (C(j,y,r),r); } }", ["f","Z",PAIR], "(C(Z, S(Z), E), E)"),
+    ("independent outer and inner indices", VEC +
+     "data W(a:N,b:N) { D(index i:N,index j:N,V(i),V(j)):W(S(i),S(j)); } "
+     "fn f(index a:N,index b:N,w:W(S(a),S(S(b)))):(V(a),V(b)) { match w { D(i,j,v,C(k,y,r)) => (v,r); } }",
+     ["f","Z","Z","D(Z,S(Z),E,C(Z,Z,E))"], "(E, E)"),
+    ("linear fields and outside resource", "type R { R(N); } "
+     "type W(n:N) { A:W(Z); D(index n:N,R,W(n)):W(S(n)); } "
+     "fn f(index n:N,w:W(S(S(n))),u:R):(R,R,W(n),R) { match w { D(i,x,D(j,y,r)) => (x,y,r,u); } }",
+     ["f","Z","D(S(Z),R(Z),D(Z,R(S(Z)),A))","R(Z)"], None),
+    ("variable computation", VEC + "fn f(index n:N,v:V(S(S(n)))):N { match v { C(i,x,r) => x; } } "
+     "law g(n:N,x:N,r:V(S(n))): f(n,C(S(n),x,r)) == x { refl }", [], None),
+    ("same open eliminator", VEC +
+     "fn f(index n:N,v:V(S(S(n)))):N { match v { C(i,x,r) => x; } } "
+     "fn g(index n:N,v:V(S(n))):N { match v { C(i,x,r) => x; } } "
+     "law same(index n:N,v:V(S(S(n)))):f(n,v)==g(S(n),v) { refl } "
+     "law whole(index n:N,v:V(S(S(n)))):f(n,v)==f(n,v) { match v { C(i,x,r) => refl; } }", [], None),
+    ("nested priority", VEC + "fn f(index n:N,v:V(S(S(n)))):N { match v { C(i,x,C(j,y,r)) => y; _ => Z; } } "
+     "law g(n:N,x:N,y:N,r:V(n)): f(n,C(S(n),x,C(n,y,r))) == y { refl }", ["f","Z",PAIR], "S(Z)"),
+    ("same variable twice", "data D(a:N,b:N) { A:D(Z,Z); B1:D(Z,S(Z)); } "
+     "fn f(index n:N,d:D(n,n)):N { match d { A => Z; } }", ["f","Z","A"], "Z"),
+    ("repeated field", "data D(a:N,b:N) { A(index i:N):D(i,i); } "
+     "law no(d:D(Z,S(Z))):Never { match d {} }", [], None),
+    ("repeated argument", VEC + "data D(r:N,s:N) { D(index a:N,index b:N,V(a),V(b)):D(a,b); } "
+     "fn f(index r:N,d:D(r,r)):V(r) { match d { D(a,b,u,v) => v; } }", ["f","Z","D(Z,Z,E,E)"], "E"),
+    ("project a residual index", VEC + LE + SAME, ["same","S(Z)","Z","LS(Z,Z,LZ(Z))","E"], "Z"),
+    ("fixed recursive index", "data D(n:N) { A(index n:N):D(n); K(index n:N,D(n)):D(n); } "
+     "fn f(index n:N,d:D(n)):N { match d { A(j) => Z; K(j,r) => S(f(n,r)); } }", ["f","Z","K(Z,A(Z))"], "S(Z)"),
+]
+REFUSED += [
+    ("wrong induction index", REFINE.replace("bad(p, n)", "bad(q, n)"), "index does not match"),
+    ("keep changing index", REFINE.replace("bad(p, n)", "bad(r, n)"), "index does not match"),
+    ("wrong refined goal", REFINE.replace("nul(r) == Y", "nul(r) == N"), "the two sides differ"),
+    ("cyclic index", REFINE[:-1] + " data D(r:R,s:R) { C(index r:R,index q:R):D(r,Or(r,q)); } "
+     "law f(r:R,d:D(r,r)):Y==N { match d {} } }", "no cases"),
+    ("unknown sum", VEC + "fn f(index a:N,index b:N,v:V(add(a,b))):N { match v { C(i,x,r) => x; } }", "no case for E"),
+    ("possible inner constructor", "data Fin(n:N) { FZ(index n:N):Fin(S(n)); FS(index n:N,Fin(n)):Fin(S(n)); } "
+     "fn f(index n:N,h:Fin(S(S(n)))):N { match h { FZ(i) => Z; FS(i,FS(j,k)) => S(Z); } }", "no case for FZ"),
+    ("wrong inner result", VEC + NESTED.replace("):V(n)", "):V(S(n))"), "type mismatch"),
+    ("discard linear tail", VEC.replace("data", "type") + NESTED.replace("):V(n)", "):N").replace("=> r", "=> Z"),
+     "does not use every value"),
+    ("projection cannot change length", VEC + LE + SAME.replace("cut(a,b,r,v)", "cut(a,S(b),r,v)"), "type mismatch"),
+]
+
+
 def call(program, run=()):
     text = program if program.startswith(("Spec", "Library")) else "Library M {\n%s\n%s\n}" % (BASE, program)
     with tempfile.TemporaryDirectory() as d:

@@ -420,6 +420,8 @@ structure RecSite where
   course : Option Course := none
   /-- Earlier coordinates must still be the values of these enclosing cases. -/
   fixed : List (Nat × Expr) := []
+  /-- Parameter positions supplied by indices of the smaller part. -/
+  indices : List (Nat × Nat) := []
   deriving Inhabited
 
 /-- A call that waits for the value of a variable, such as `f(n, _)` with

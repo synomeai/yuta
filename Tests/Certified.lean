@@ -77,6 +77,20 @@ def lex : String := "Library M { data N { Z; S(N); }
 #guard totals lex [("M","ack")] == some [some 2]
 #guard ((load lex).bind fun x => x.certified?.map fun ⟨h⟩ =>
   (applied? h "M" "ack" ["one","one"]).isSome) == some true
+/-- Both nested projections are read, including the dependent result. -/
+def nested : String := "Library M { data N { Z; S(N); }
+  data V(n: N) { E: V(Z); C(index n: N, N, V(n)): V(S(n)); }
+  fn second(index n: N, v: V(S(S(n)))): N { match v { C(m,x,C(k,y,r)) => y; } }
+  fn rest(index n: N, v: V(S(S(n)))): V(n) { match v { C(m,x,C(k,y,r)) => r; } }
+  fn zero(): N { Z }
+  fn pair(): V(S(S(Z))) { C(S(Z), Z, C(Z, S(S(Z)), E)) }
+  fn answer(): N { second(Z, pair()) } }"
+#guard holds nested == some true
+#guard (value nested "M" "answer").map isTwo == some true
+#guard totals nested [("M","second"),("M","rest")] == some [some 2,some 2]
+#guard ((load nested).bind fun x => x.certified?.map fun ⟨h⟩ =>
+  ["second","rest"].all fun f => (applied? h "M" f ["zero","pair"]).isSome) == some true
+
 #print axioms Program.right
 #print axioms Program.halts
 #print axioms Program.total
