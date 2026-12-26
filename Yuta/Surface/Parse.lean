@@ -100,6 +100,16 @@ private def newName : P (Pos × String) := do
   notBuiltin p x
   return (p,x)
 
+/-- A capital letter or a digit in front says type or constructor, so no variable
+can hide one. A number is read as constructors, which it does not name. -/
+private def small (p : Pos) (x : String) : P Unit := do
+  if !x.isEmpty && isUpper x then fail p s!"variable {x} must start with a small letter"
+
+private def variable_ : P (Pos × String) := do
+  let (p,x) ← newName
+  small p x
+  return (p,x)
+
 private partial def sepBy (close : String) (item : P α) : P (List α) := do
   if ← eat close then return []
   let x ← item
@@ -119,7 +129,9 @@ private def distinctBinders (sites : List (Pos × String)) : P Unit := do
 
 private def checkParams (ps : List Param) : P Unit := do
   -- A name without a type was read as a type.
-  for a in ps do notBuiltin a.pos a.name
+  for a in ps do
+    notBuiltin a.pos a.name
+    small a.pos a.name
   distinctBinders (ps.map fun a => (a.pos,a.name))
 
 private partial def pattern : P Pat := do
@@ -161,7 +173,7 @@ partial def sum : P Syn := do
   | "match" =>
     discard next
     let x ← sum
-    let eq ← if ← eat "as" then some <$> newName else pure none
+    let eq ← if ← eat "as" then some <$> variable_ else pure none
     want "{"
     return .cases t.pos x (eq.map Prod.snd |>.getD "") (← arms eq)
   | "{" => block
@@ -210,7 +222,7 @@ partial def param : P Param := do
   let u ← usage
   let p := (← peek).pos
   if (← peek).word && (← peekAt 1).text == ":" then
-    let (_,x) ← newName
+    let (_,x) ← variable_
     want ":"
     return .mk p u x (some (← expr))
   return .mk p u "" (some (← expr))
