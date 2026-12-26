@@ -349,17 +349,47 @@ def Env.push (d : Env) (i : Made) : Option Env := do
 /-- Repeat for the elaborator what the kernel gets by linking. -/
 def Env.know (d : Env) (i : Made) : Env := {d with toEnv := table d.toEnv i, log := (i,d.toEnv,d.kernel)::d.log}
 
-/-- Why a declaration was refused. This only words the message: the type is read
-again, and if nothing is wrong with it, the values are not used as declared. -/
+/-- The type of a term that has one, read off its shape. Nothing is checked
+here: the kernel does that, once, when the declaration is finished. `unfold` puts
+the definitions in their places. -/
+partial def readType (d : UK2.Env) (unfold : Expr → Expr) (g : Ctx) (t : Expr) : E Expr := do
+  let read := fun g t => do compute (unfold (← readType d unfold g t))
+  match t with
+  | .var i => match g[i]? with
+    | some b => return lift (i+1) b.ty
+    | none => throw "unbound index"
+  | .global k => match d.globals.find? (·.name == k) with
+    | some e => return e.binding.ty
+    | none => throw "unknown global"
+  | .univ l => return .univ (l+1)
+  | .pi _ b a e | .sigma b _ a e => return .univ (max (← sortLevel (← read g a)) (← sortLevel (← read (⟨b,a⟩::g) e)))
+  | .lam k b a e => return .pi k b a (← readType d unfold (⟨b,a⟩::g) e)
+  | .app f x => do
+    let .pi _ _ _ e ← read g f | throw "expected pi"
+    return subst [x] e
+  | .pack s _ _ => return s
+  | .split x m _ => return subst [x] m
+  | .fam .. => return .univ 0
+  | .intro k j xs => do
+    let some row := (← family d k).rows[j]? | throw "invalid constructor"
+    return .fam k (row.result.map (subst xs.reverse))
+  | .elim _ _ m _ x => do
+    let .fam _ ix ← read g x | throw "expected family"
+    return apps m (ix ++ [x])
+
+/-- Why a declaration was refused. This only words the message. A term of the
+right type that is refused does not use its values as declared. -/
 def Env.reason (d : Env) (a : Expr) (body : Option Expr) : String :=
   -- An unknown type is a variable in the kernel, so nothing takes its values apart.
   if (a::body.toList).any fun t => !UK3.avoids d.kernel.open_.contains t then "this depends on what fills a hidden type" else
-  let types : E Unit := do
-    discard <| sortLevel (← infer d limit false [] a).ty
-    if let some t := body then same (← infer d limit false [] t).ty a
-  match types with
+  let unfold := d.kernel.view.act
+  let fits : E Bool := do
+    let some t := body | return true
+    return (← compute (unfold (← readType d unfold [] t))) == (← compute (unfold a))
+  match fits with
   | .error m => m
-  | .ok _ => "binder usage"
+  | .ok false => "the value has another type than declared"
+  | .ok true => "binder usage"
 
 /-- Add a constant. Without a body it is unknown. With mode `index` its body
 consumes nothing, and no term that runs can use the name. -/
@@ -373,11 +403,7 @@ def Env.family (d : Env) (name : String) (data : Bool) (f : Family) (hole := fal
   if (d.families.lookup name).isSome then throw "duplicate family"
   match d.push (.data name data hole f known) with
   | some e => return e
-  | none =>
-    if data && (d.push (.data name false hole f known)).isSome then throw "opaque resource in data"
-    match UK2.declare d name f with
-    | .error m => throw m
-    | .ok _ => throw "this family is not well formed"
+  | none => throw (if data then "opaque resource in data" else "this family is not well formed")
 
 /-- The equality of a type with `m` indices, for every such type. Its parameters
 are the types of the indices, each over the ones before it, and the type. -/

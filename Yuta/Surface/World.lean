@@ -520,35 +520,9 @@ partial def unsettled (w : World) : Expr → Bool
   | .elim _ _ m bs x => (m::x::bs).any (unsettled w)
   | _ => false
 
-/-- The type of a term that has one, read off its shape. Nothing is checked
-here: the kernel does that, once, when the declaration is finished. -/
-partial def readType (w : World) (g : Ctx) (t : Expr) : E Expr := do
-  let read := fun g t => do compute (expand w.defs (← readType w g t))
-  match t with
-  | .var i => match g[i]? with
-    | some b => return lift (i+1) b.ty
-    | none => throw "unbound index"
-  | .global k => match w.env.globals.find? (·.name == k) with
-    | some e => return e.binding.ty
-    | none => throw "unknown global"
-  | .univ l => return .univ (l+1)
-  | .pi _ b a e | .sigma b _ a e => return .univ (max (← sortLevel (← read g a)) (← sortLevel (← read (⟨b,a⟩::g) e)))
-  | .lam k b a e => return .pi k b a (← readType w (⟨b,a⟩::g) e)
-  | .app f x => do
-    let .pi _ _ _ e ← read g f | throw "expected pi"
-    return subst [x] e
-  | .pack s _ _ => return s
-  | .split x m _ => return subst [x] m
-  | .fam .. => return .univ 0
-  | .intro k j xs => do
-    let some row := (← family w.env k).rows[j]? | throw "invalid constructor"
-    return .fam k (row.result.map (subst xs.reverse))
-  | .elim _ _ m _ x => do
-    let .fam _ ix ← read g x | throw "expected family"
-    return apps m (ix ++ [x])
-
 def typeOf (s : Scope) (t : Expr) : M Expr := do
-  normal (← full (← readType (← get) s.ctx t))
+  let w ← get
+  normal (← full (← readType w.env (expand w.defs) s.ctx t))
 
 /-- Whether a term names a constant with property `p`. -/
 def anyGlobal : (String → Bool) → Expr → Bool := UK3.mentions
