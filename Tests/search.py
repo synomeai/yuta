@@ -288,7 +288,9 @@ def hidden_cases():
     """The contents of a hidden type are guessed; the guess is checked as usual."""
     specs = {k: ("Spec S { data Bit { L; H; } fn flip(x: Bit): Bit { match x { L => H; H => L; } } " + s + " }", o) for k, (s, o) in HIDDEN.items()}
     specs["Queue"] = ((HERE / "Queue/Spec.yuta").read_text(), "// decided where tried: Queue.close: close(start) == End, close(put(start, A)) == Held(End, A)")
-    specs["Box"] = ((HERE / "Box/Spec.yuta").read_text(), "")
+    # In these a law says what is seen of a state that an operation returns inside another type.
+    specs |= {k: ((HERE / k / "Spec.yuta").read_text(), said) for k, said in
+              (("Box", ""), ("Bounded", "=> Saved(State("), ("Loans", "// decided where tried: Loans.holder: holder(open, Novel) == Nobody"))}
     for name, (spec_, said) in specs.items():
         code, out = yuta("$0", "--fill", texts=[spec_])
         assert code == 0 and said in out, (name, out)

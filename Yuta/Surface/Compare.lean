@@ -182,13 +182,13 @@ private def answer (w : World) (mods : List String) (key : String) (o : Syn) : O
 /-- Compare `Γ` with `Γ, o == v` for observations `o` and answers `v`. When the
 second can be filled for two answers that differ, `Γ` does not say which. When
 it follows from `Γ`, that is the answer. A value of a hidden type is no answer:
-only what the operations tell about it is. -/
-def choices (all : List Module) : Choices := Id.run do
+only what the operations tell about it is. `filled` is `all` with its holes filled
+in some way. -/
+def choices (all filled : List Module) : Choices := Id.run do
   let now := holesOnly all
   let plan : Plan := {left := looks now}
-  let some first := (fillSpecs now 1 plan).1.head? | return {}
-  let some seen := (allAtOnce first.program).toOption | return {}
-  let mods := first.program.map Module.name
+  let some seen := (allAtOnce filled).toOption | return {}
+  let mods := filled.map Module.name
   let shown := now.flatMap fun m => m.items.flatMap fun | .data d => (d.ctors.getD []).map (·.name) | _ => []
   let mut out : Choices := {}
   for m in now do

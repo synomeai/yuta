@@ -114,7 +114,7 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
   if found.isEmpty then
     IO.println ((if out then "nothing found within the budget" else "nothing found") ++ ": neither a way to fill it nor a contradiction")
     return 1
-  let told := choices all
+  let told := choices all (found.head?.elim [] (·.program))
   for (o,v,w) in told.free do IO.println s!"// not decided by the laws: {o} may be {v} or {w}"
   for (f,os) in told.fixed do IO.println s!"// decided where tried: {f}: {", ".intercalate os}"
   unless told.open_.isEmpty do IO.println s!"// not known whether the laws decide it: {", ".intercalate told.open_}"

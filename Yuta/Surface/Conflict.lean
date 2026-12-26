@@ -85,9 +85,6 @@ structure St where
 
 abbrev F := StateM St
 
-private def name (x : String) : Syn := .name {} x []
-private def call (x : String) (xs : List Syn) : Syn := if xs.isEmpty then name x else .call {} (name x) xs
-
 private def fresh (x : String) : F String := do
   let s ← get
   let n := ((List.range' (s.next+1) 1000).find? fun n => !s.taken.contains s!"{x}{n}").getD (s.next+1)
