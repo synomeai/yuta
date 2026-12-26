@@ -87,6 +87,8 @@ structure Ctor where
   name : String
   fields : List Param
   result : Option Syn := none
+  /-- What it counts besides its fields: the `1` of `S(N) = 1`. -/
+  adds : Option Nat := none
   deriving Inhabited
 
 /-- `data` is information: it may be dropped and used again. `type` is a
@@ -146,6 +148,9 @@ def isNumeral (x : String) : Bool := x.front.isDigit
 
 /-- The name of a type or of a constructor. A constructor may be a number. -/
 def isUpper (x : String) : Bool := x.front.isUpper || isNumeral x
+
+/-- The smallest number that a constructor writes. A name that is a number says it. -/
+def Ctor.least (c : Ctor) : Option Nat := c.adds <|> if isNumeral c.name then c.name.toNat? else none
 
 def Pat.bindingSites : Pat → List (Pos × String)
   | .wild _ => []

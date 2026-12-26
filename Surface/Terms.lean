@@ -992,16 +992,22 @@ partial def constructorType (s : Scope) (c : String) : M Expr := do
 
 /-- A number of the type `inst`, by its constructors. -/
 partial def number (p : Pos) (inst : Inst) (n : Nat) : M Syn := do
+  let w ← get
   let what := inst.ref.show false
-  let make := fun (c : String) xs => Syn.call p (.name p c []) xs
-  match (← get).numbers inst with
-  | some (.digits c b k) =>
-    let some ds := inDigits b k n | failAt p s!"{n} does not fit in {what}, which ends at {b^k-1}"
-    return make c (ds.map fun d => .name p (toString d) [])
-  | some (.steps c) =>
-    if n > 1000 then failAt p s!"{n} is too many steps of {c}; use a type with digits"
-    return n.repeat (fun t => make c [t]) (.name p "0" [])
-  | none => failAt p s!"{what} has no numbers: it needs the constructor 0 and one that adds one, or one constructor whose fields are digits"
+  let some (_,size) := w.numbers inst
+    | failAt p s!"{what} has no numbers: its constructors must say where they start, as in 'data N \{ 0; S(N) = 1; }', without a gap"
+  if let some s := size then
+    if n ≥ s then failAt p s!"{n} does not fit in {what}, which ends at {s-1}"
+  let whole := n
+  let rec go (deep : Nat) (i : Inst) (n : Nat) : M Syn := do
+    let some (cs,_) := w.numbers i | failAt p s!"{what} has no numbers"
+    let some c := cs.reverse.find? (·.least ≤ n) | failAt p s!"{what} has no numbers"
+    match deep with
+    | 0 => failAt p s!"{whole} is too many steps of {c.name}; use a type with digits"
+    | deep+1 =>
+      if c.fields.isEmpty then return .name p c.name []
+      return .call p (.name p c.name []) (← (c.fields.zip (c.split n)).mapM fun ((f,_),x) => go deep f x)
+  go 1001 inst n
 
 /-- Read a short form in full from now on. -/
 partial def shorten (p : Pos) (x : Short) : M Unit := do
@@ -1044,14 +1050,17 @@ partial def construct (s : Scope) (p : Pos) (f : Syn) (xs : List Syn) (want : Op
     failAt p s!"the contents of {inst.ref.show false} are not public here"
   unless given.isEmpty || given == inst.ref.args do
     failAt p s!"{c} with these type arguments does not build {inst.ref.show false}"
-  let some (_,tag) := inst.ctors.find? (·.1 == c)
-    | do
-      unless isNumeral c && xs.isEmpty && more == 0 do failAt p s!"{c} is not a constructor of {inst.ref.show false}"
-      let t ← number p inst (c.toNat?.getD 0)
-      shorten p (.number t)
-      let a := want.getD (.fam inst.family inst.sort)
-      return (← check s t a,← normal a)
-  let some row := (← family (← get).env inst.family).rows[tag]? | failAt p "missing constructor"
+  let rows := (← family (← get).env inst.family).rows
+  let known := inst.ctors.find? (·.1 == c)
+  -- A constructor that is a number and has fields is a number without them, too.
+  let bare := match known with | some (_,j) => (rows[j]?).all (·.fields.isEmpty) | none => false
+  if isNumeral c && xs.isEmpty && more == 0 && !bare then
+    let t ← number p inst (c.toNat?.getD 0)
+    shorten p (.number t)
+    let a := want.getD (.fam inst.family inst.sort)
+    return (← check s t a,← normal a)
+  let some (_,tag) := known | failAt p s!"{c} is not a constructor of {inst.ref.show false}"
+  let some row := rows[tag]? | failAt p "missing constructor"
   if let some a := want then
     if more > 0 && row.fields.length == xs.length+more then
       shorten p (.function more)
@@ -1077,7 +1086,9 @@ where
 /-- A number in column `c`, by its constructors. -/
 partial def spellNumber (inst : Inst) (c : Nat) (r : Rule) : M Rule := do
   let some (.ctor p x []) := r.col c | return r
-  if !isNumeral x || inst.opaque_ || inst.ctors.any (·.1 == x) then return r
+  if !isNumeral x || inst.opaque_ then return r
+  if let some (_,j) := inst.ctors.find? (·.1 == x) then
+    if ((← family (← get).env inst.family).rows[j]?).all (·.fields.isEmpty) then return r
   let t ← number p inst (x.toNat?.getD 0)
   shorten p (.number t)
   let some q := patternOf t | return r

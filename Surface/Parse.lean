@@ -272,8 +272,14 @@ private partial def ctors : P (List Ctor) := do
   let fields ← if ← eat "(" then sepBy ")" param else pure []
   checkParams fields
   let result ← if ← eat ":" then some <$> expr else pure none
+  let adds ← if ← eat "=" then
+      let t ← next
+      let some n := if isNumeral t.text then t.text.toNat? else none | fail t.pos "expected a number"
+      if isNumeral x then fail p s!"the name {x} is already its number"
+      pure (some n)
+    else pure none
   want ";"
-  return ⟨p,x,fields,result⟩ :: (← ctors)
+  return ⟨p,x,fields,result,adds⟩ :: (← ctors)
 
 private def item : P Item := do
   let t ← next

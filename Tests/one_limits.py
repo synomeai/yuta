@@ -574,8 +574,9 @@ ACCEPTED += [("a later part that no case asks for", "data P { P(B, B); } data Q 
     ["f", "Q(P(F, T), P(T, F))"], "S(S(Z))")]
 
 # Constructors as functions, and numbers. The types decide what is meant.
-SHORT = """Library M { data Bit { 0; 1; } data Byte { B(Bit, Bit, Bit, Bit, Bit, Bit, Bit, Bit); } data N { 0; S(N); }
-data D { 0; 1; 2; 3; 4; 5; 6; 7; 8; 9; } data Two { Two(D, D); } data Day { Mon; Tue; } data Pair { Pair(Byte, Byte); }
+SHORT = """Library M { data Bit { 0; 1; } data Byte { B(Bit, Bit, Bit, Bit, Bit, Bit, Bit, Bit) = 0; } data N { 0; S(N) = 1; }
+data D { 0; 1; 2; 3; 4; 5; 6; 7; 8; 9; } data Two { Two(D, D) = 0; } data U64 { U64(Byte, Byte, Byte, Byte, Byte, Byte, Byte, Byte) = 0; }
+data Bin { 0; More(Bin, Bit) = 1; } data Hour { 0; 1; 2; } data Time { Time(Hour, Byte) = 0; } data Day { Mon; Tue; } data Pair { Pair(Byte, Byte); }
 data L[A] { Nil; Cons(A, L[A]); } type U { U(N); } type P { P(U, U); }
 fn map[A, B](f: A -> B, l: L[A]): L[B] { match l { Nil => Nil; Cons(x, r) => Cons(f(x), map(f, r)); } } fn id[A](x: A): A { x }
 %s }"""
@@ -591,7 +592,14 @@ ACCEPTED += [(name, SHORT % program, run, says) for name, program, run, says in 
     ("the digits of a number", "law a: 250 == B(1, 1, 1, 1, 1, 0, 1, 0) { refl } law b: 255 == B(1, 1, 1, 1, 1, 1, 1, 1) { refl } law c: 42 == Two(4, 2) { refl }", [], None),
     ("one number at several types", "fn a: Bit { 1 } fn b: Byte { 1 } fn c: N { 1 } fn d: D { 1 } fn e: Two { 1 } law f: c == S(0) { refl } law g: b == B(0, 0, 0, 0, 0, 0, 0, 1) { refl }", [], None),
     ("numbers in patterns", "fn f(b: Byte): N { match b { 250 => 1; 0 => 2; _ => 3; } } law a: f(250) == 1 { refl } law b: f(0) == 2 { refl } law c: f(251) == 3 { refl }", [], None),
+    ("a large number in a pattern", "fn f(x: U64): N { match x { 18446744073709551615 => 1; 7 => 2; _ => 3; } } law a: f(7) == 2 { refl } law b: f(8) == 3 { refl }", ["f", "18446744073709551615"], "1"),
     ("steps in a pattern", "fn f(n: N): N { match n { 2 => 7; _ => n; } }", ["f", "2"], "7"),
+    ("digits that have digits", "fn f: U64 { 18446744073709551615 } law a: 258 == U64(0, 0, 0, 0, 0, 0, 1, 2) { refl } fn id64(x: U64): U64 { x }", ["id64", "1234567890123456789"], "1234567890123456789"),
+    ("digits of different types", "law a: 600 == Time(2, 88) { refl }", [], None),
+    ("numbers without an end", "law a: 5 == More(More(0, 1), 0) { refl } fn f(x: Bin): Bin { x }", ["f", "1000000"], "1000000"),
+    ("a constructor named by a number", "data M { 0; 1(M); } fn f(m: M): M { match m { 0 => 3; 1(k) => k; } } fn two: M { 1(1(0)) } law a: two == 2 { refl }", ["f", "0"], "3"),
+    ("names beside numbers", "data M { Z = 0; Next(M) = 1; } fn f(m: M): M { Next(m) }", ["f", "Next(Z)"], "2"),
+    ("a pair is shown as a pair", "fn f(x: Pair): Pair { x }", ["f", "Pair(1, 255)"], "Pair(1, 255)"),
     ("a number in the type of a law", "law a(n: N, h: n == 3): S(n) == 4 { rewrite h; refl }", [], None),
 ]]
 REFUSED += [(name, SHORT % program, reason) for name, program, reason in [
@@ -600,7 +608,15 @@ REFUSED += [(name, SHORT % program, reason) for name, program, reason in [
     ("a number too large in a pattern", "fn f(b: Byte): N { match b { 256 => 1; _ => 0; } }", "256 does not fit in Byte"),
     ("a type whose constructors only have an order", "fn f: Day { 1 }", "Day has no numbers"),
     ("a pair of numbers", "fn f: Pair { 257 }", "Pair has no numbers"),
-    ("a digit too large", "fn f: Bit { 2 }", "Bit has no numbers"),
+    ("a number too large for digits that have digits", "fn f: U64 { 18446744073709551616 }", "ends at 18446744073709551615"),
+    ("numbers with a gap", "data G { 0; X(Bit) = 2; } fn f: G { 2 }", "G has no numbers"),
+    ("numbers twice", "data G { 0; 1; X(Bit) = 1; } fn f: G { 2 }", "G has no numbers"),
+    ("a digit that is itself", "data W { W(W) = 0; } fn f: W { 2 }", "W has no numbers"),
+    ("two digits that are each other", "data V { V(W); } data W { W(V) = 0; } fn f: W { 2 }", "W has no numbers"),
+    ("a lower digit without an end", "data W { W(N, N) = 0; } fn f: W { 2 }", "W has no numbers"),
+    ("two numbers that are only a pair", "fn f: P2 { 257 } data P2 { P2(Byte, Byte); }", "P2 has no numbers"),
+    ("a number that says another", "data G { 0; 1 = 5; }", "is already its number"),
+    ("a digit too large", "fn f: Bit { 2 }", "2 does not fit in Bit, which ends at 1"),
     ("a number without a type", "fn f: N { let x = 7; x }", "the type of the number 7 is not clear here"),
     ("a number of a type that is not known", "fn f[A](x: A): A { 7 }", "not public here"),
     ("too many steps", "fn f: N { 1001 }", "too many steps"),

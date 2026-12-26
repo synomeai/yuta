@@ -774,7 +774,7 @@ theorem Calls.on {home} (H : Here s M L θ v c) (e : Ext L θ θ') (h : Calls s 
 include D full in
 /-- A function that was compared is ready for its arguments, if what it calls is. -/
 theorem enterReady {p name own m b θ₀ c₀ ms} (H₀ : Here s M Plain θ₀ own c₀) (o : Structural.ok all plan m rank ms b = true)
-    (rest : ∀ vars a t e y, everywhere 64 (sameBody p name b a t) {own with vars} e = .ok y → Rests s {own with vars} b a)
+    (rest : ∀ vars a t e y, everywhere 256 (sameBody p name b a t) {own with vars} e = .ok y → Rests s {own with vars} b a)
     (kn : ∀ J, Knows s M all m J θ₀ own) (calls : Calls s M all plan rank B m θ₀ own) :
     ∀ {xs a t vars u c L θ ρ y}, Ext Plain θ₀ θ → Here s M L θ u c → Here s M L θ {own with vars} c → c.waiting = [] →
       IsTy s (One θ) L a → In L 0 t → enter p name own b xs a t vars u c = .ok y → (∀ K, Env s M all K θ ρ vars) →
@@ -783,7 +783,7 @@ theorem enterReady {p name own m b θ₀ c₀ ms} (H₀ : Here s M Plain θ₀ o
   induction xs with
   | nil =>
     intro a t vars u c L θ ρ y ext Hu H still ka kt q E size
-    have q : everywhere 64 (sameBody p name b a t) {own with vars} c = .ok y := q
+    have q : everywhere 256 (sameBody p name b a t) {own with vars} c = .ok y := q
     obtain ⟨e,r,d,L',θ',q',z,w,x,m',g',fams,_⟩ := compared D full q still H.made H.good kt ka.live (ka.mean θ rfl) (rest _ _ _ _ _ q)
     have H' : Here s M L' θ' {own with vars} e := ⟨m',g',by rw [fams]; exact H.marked.on x.fam⟩
     have k' : IsTy s (One θ') L' a := ⟨ka.live.mono w,fun _ e => by cases e; rw [x.act ka.live]; exact ka.mean θ rfl⟩

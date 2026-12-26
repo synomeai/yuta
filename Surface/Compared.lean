@@ -106,7 +106,7 @@ structure Rests (s : Sig) (v : View) (body : Syn) (a : Expr) : Prop where
   done : ∀ c r d, c.waiting = [] → check deep body a v c = .ok (r,d) → d.waiting = []
 
 /-- **Every function is compared at every argument.** -/
-theorem compared (D : Declared s) (full : s.holes = []) {x} (h : everywhere 64 (sameBody p name body a t) v c = .ok x) (still : c.waiting = []) (m : Made L v c) (g : Good L θ s v c)
+theorem compared (D : Declared s) (full : s.holes = []) {x} (h : everywhere 256 (sameBody p name body a t) v c = .ok x) (still : c.waiting = []) (m : Made L v c) (g : Good L θ s v c)
     (kt : In L 0 t) (ka : In L 0 a) (ty : Ty s.fams (θ.act a)) (R : Rests s v body a) :
     ∃ e r d L' θ', check deep body a v e = .ok (r,d) ∧ d.waiting = [] ∧ (∀ k, L k → L' k) ∧ Ext L θ θ' ∧ Made L' v e ∧ Good L' θ' s v e ∧ e.env.families = c.env.families ∧
       Meets s (θ.act a) (θ.act t) (θ'.act r) := by

@@ -92,14 +92,14 @@ structure Program (s : Sig) (M : Marks) (all : List Module) (views : Views₀) :
     (∃ p, b = .name p "refl" [] ∧ "refl" ∉ d.params.map nameOf ∧ Ends s M d.params.length (θ.act f.ty)) ∨
     ∃ θ' c' own a whole, views θ' c' m' own ∧ IsTy s (One θ') Plain a ∧ Ev (θ.act f.ty) (θ'.act a) ∧ In Plain 0 whole ∧ Ev (θ.act (.global f.key)) (θ'.act whole) ∧
       ∃ p name u r, Here s M Plain θ' u c' ∧ enter p name own b (d.params.map nameOf) a whole [] u c' = .ok r ∧
-      ∀ vars a t e y, everywhere 64 (sameBody p name b a t) {own with vars} e = .ok y → Rests s {own with vars} b a
+      ∀ vars a t e y, everywhere 256 (sameBody p name b a t) {own with vars} e = .ok y → Rests s {own with vars} b a
 
 section
 variable (D : Declared s) (full : s.holes = [])
 include D full
 /-- Below its parameters, a function that was compared says what the source says. -/
 theorem entered {p name own m b} (H₀ : Here s M Plain θ₀ own c₀)
-    (rest : ∀ vars a t e y, everywhere 64 (sameBody p name b a t) {own with vars} e = .ok y → Rests s {own with vars} b a) :
+    (rest : ∀ vars a t e y, everywhere 256 (sameBody p name b a t) {own with vars} e = .ok y → Rests s {own with vars} b a) :
     ∀ {xs a t vars u c L θ ρ K y}, (∀ J, J < K → Knows s M all m J θ₀ own) → Ext Plain θ₀ θ → Here s M L θ u c → Here s M L θ {own with vars} c → c.waiting = [] →
       IsTy s (One θ) L a → In L 0 t → enter p name own b xs a t vars u c = .ok y → Env s M all K θ ρ vars →
       (xs = [] → ∀ {J N o}, J+cost N < K → evalAt all N m ρ b = some o → At s M all J o (θ.act t) (θ.act a)) ∧
@@ -109,7 +109,7 @@ theorem entered {p name own m b} (H₀ : Here s M Plain θ₀ own c₀)
   | nil =>
     intro a t vars u c L θ ρ K y kn ext Hu H still ka kt q E
     refine ⟨fun _ J N o lt ev => ?_,fun e => (e rfl).elim⟩
-    have q : everywhere 64 (sameBody p name b a t) {own with vars} c = .ok y := q
+    have q : everywhere 256 (sameBody p name b a t) {own with vars} c = .ok y := q
     obtain ⟨e,r,d,L',θ',q',z,w,x,m',g',fams,meets⟩ := compared D full q still H.made H.good kt ka.live (ka.mean θ rfl) (rest _ _ _ _ _ q)
     have H' : Here s M L' θ' {own with vars} e := ⟨m',g',by rw [fams]; exact H.marked.on x.fam⟩
     have k' : IsTy s (One θ') L' a := ⟨ka.live.mono w,fun _ e => by cases e; rw [x.act ka.live]; exact ka.mean θ rfl⟩
@@ -236,7 +236,7 @@ theorem Program.compared {views} (P : Program s M all views) {m v x f m' g b} (v
   · exact (no p e).elim
   obtain ⟨still,z,H⟩ := P.here vo
   rw [none_] at q
-  have q : everywhere 64 (sameBody p name b a whole) {own with vars := []} c₀ = .ok y := q
+  have q : everywhere 256 (sameBody p name b a whole) {own with vars := []} c₀ = .ok y := q
   have same : {own with vars := []} = own := by rw [← z]
   have rest := rest _ _ _ _ _ q
   rw [same] at q rest

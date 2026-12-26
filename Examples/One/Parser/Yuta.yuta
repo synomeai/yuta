@@ -15,7 +15,7 @@ Impl Yuta : Grammar {
   data Name {
     File; Of; Via; Items; Item; DataBody; Ctors; FnBody;
     TypeNames; TypeNamesIn; TypeNamesMore;
-    ParamsMay; ParamsIn; ParamsMore; Param; ParamBody; Out;
+    ParamsMay; ParamsIn; ParamsMore; Param; ParamBody; Out; Adds;
     Block; Body; UsageMay; BackMay; Expr; SameMay; ArrowMay; Sum; AsMay; Arms; ArmEnd;
     TypesMay; TypesIn; TypesMore; Calls; ArgsIn; ArgsMore;
     Pattern; PatternsMay; PatternsIn; PatternsMore;
@@ -90,7 +90,7 @@ Impl Yuta : Grammar {
       DataBody => match a { Semi => By(one(Eat(Semi))); _ => By(two(Eat(BraceL), Read(Ctors))); };
       Ctors => match a {
         BraceR => By(one(Eat(BraceR)));
-        _ => By(five(Eat(Big), Read(ParamsMay), Read(Out), Eat(Semi), Read(Ctors)));
+        _ => By(Then(Eat(Big), five(Read(ParamsMay), Read(Out), Read(Adds), Eat(Semi), Read(Ctors))));
       };
       FnBody => match a { Semi => By(one(Eat(Semi))); _ => By(one(Read(Block))); };
 
@@ -108,6 +108,7 @@ Impl Yuta : Grammar {
         };
         _ => By(one(Read(Expr)));
       };
+      Adds => match a { Equal => By(two(Eat(Equal), Eat(Big))); _ => By(None); };
       Out => match a { Colon => By(two(Eat(Colon), Read(Expr))); _ => By(None); };
 
       Block => By(three(Eat(BraceL), Read(Body), Eat(BraceR)));

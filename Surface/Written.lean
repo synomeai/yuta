@@ -22,38 +22,41 @@ def patternOf : Syn → Option Pat
   | .call _ (.name p c []) xs => return .ctor p c (← xs.attach.mapM fun ⟨x,_⟩ => patternOf x)
   | _ => none
 
-/-- `n` in `k` digits, the highest first. -/
-def inDigits (base k n : Nat) : Option (List Nat) :=
-  if n < base^k then some ((List.range k).reverse.map fun i => n / base^i % base) else none
+/-- The name of a type without arguments. -/
+private def Syn.head : Syn → Option String
+  | .name _ x [] => some x
+  | _ => none
 
-/-- Whether `t` is the number `n`, read from the declarations alone. -/
-def counts (all : List Module) (n : Nat) (t : Syn) : Bool :=
-  let types := all.flatMap fun m => m.items.filterMap fun | .data d => some d | _ => none
-  match t with
-  | .call _ (.name _ c []) xs =>
-    let digits := xs.filterMap fun | .name _ x [] => if isNumeral x then x.toNat? else none | _ => none
-    let bases := types.filterMap fun d => match d.ctors with
-      | some [k] => do
-        guard (k.name == c && k.fields.length == xs.length && digits.length == xs.length)
-        let .name _ x [] ← (← k.fields.head?).ty | none
-        guard (k.fields.all fun f => f.ty matches some (.name _ _ []) && (f.ty.bind head) == some x)
-        types.findSome? fun e => if e.name == x then digitsIn ((e.ctors.getD []).map fun c => (c.name,c.fields.length)) else none
-      | _ => none
-    bases.any (fun b => digits.all (· < b) && digits.foldl (fun a d => a*b+d) 0 == n) || unary types c n t
-  | _ => false
+local instance : Monad List where
+  pure x := [x]
+  bind xs f := xs.flatMap f
+
+/-- How many values a type without type arguments has, from the declarations
+alone: nothing if it goes on without an end. Modules that do not see each other
+can declare the same name, so there can be several answers. -/
+partial def sizesOf (types : List DataDecl) (above : List String) (x : String) : List Nat :=
+  if above.contains x then [] else (types.filter (·.name == x)).flatMap (fun d =>
+    (d.ctors.getD []).foldl (fun all c => do
+      let n ← all
+      let m ← c.fields.foldl (fun all f => do return (← all) * (← ((f.ty.bind Syn.head).map (sizesOf types (x::above))).getD [])) [1]
+      return n+m) [0]) |>.eraseDups
+
+/-- The numbers that `t` can be, read from the declarations alone. -/
+partial def numbersOf (types : List DataDecl) : Syn → List Nat
+  | .name _ c [] => of c []
+  | .call _ (.name _ c []) xs => of c xs
+  | _ => []
 where
-  head : Syn → Option String
-    | .name _ x _ => some x
-    | _ => none
-  unary (types : List DataDecl) (c : String) (n : Nat) (t : Syn) : Bool :=
-    types.any (fun d => match d.ctors with
-      | some [a,b] => let (z,s) := if a.name == "0" then (a,b) else (b,a)
-        z.name == "0" && z.fields.isEmpty && s.name == c && s.fields.length == 1 && s.fields.all fun f => f.ty.bind head == some d.name
-      | _ => false) && steps c n t
-  steps (c : String) : Nat → Syn → Bool
-    | 0,.name _ "0" [] => true
-    | n+1,.call _ (.name _ d []) [x] => d == c && steps c n x
-    | _,_ => false
+  of (c : String) (xs : List Syn) : List Nat := List.eraseDups do
+    let k ← types.flatMap fun d => (d.ctors.getD []).filter fun k => k.name == c && k.fields.length == xs.length
+    -- What the first field is worth does not ask for how many values it has.
+    let n ← (xs.zip k.fields).zipIdx.foldl (fun all ((x,f),i) => do
+      return (← all) * (← if i == 0 then [1] else ((f.ty.bind Syn.head).map (sizesOf types [])).getD []) + (← numbersOf types x)) [0]
+    return (← k.least.toList) + n
+
+/-- Whether `t` is the number `n`. -/
+def counts (all : List Module) (n : Nat) (t : Syn) : Bool :=
+  (numbersOf (all.flatMap fun m => m.items.filterMap fun | .data d => some d | _ => none) t).contains n
 
 mutual
 partial def Syn.written (short : Pos → Option Short) (e : Syn) : Syn :=

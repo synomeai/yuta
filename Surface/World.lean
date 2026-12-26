@@ -279,50 +279,67 @@ def World.ctorName (w : World) (k : String) (j : Nat) : String :=
   ((w.insts.filter (·.family == k)).findSome? fun i =>
     (i.ctors.find? (·.2 == j)).map Prod.fst).getD s!"{k}#{j}"
 
-/-- The constructors `0`, `1` and so on, without fields: how many there are. -/
-def digitsIn (cs : List (String × Nat)) : Option Nat :=
-  if cs.length ≥ 2 && cs.zipIdx.all fun ((c,n),i) => c == toString i && n == 0 then some cs.length else none
+/-- A constructor in a type that has numbers: `least + x₁·s₂·…·sₖ + … + xₖ` for
+its fields, where `sᵢ` is how many values the type of `xᵢ` has. -/
+structure Numeral where
+  name : String
+  least : Nat
+  /-- The types of the fields, each with the number of its values. -/
+  fields : List (Inst × Option Nat)
 
-/-- The constructors of a type, each with its fields. -/
-def World.partsOf (w : World) (i : Inst) : List (String × Row) :=
-  let rows := (w.env.families.lookup i.family).elim [] (·.2.rows)
-  i.ctors.filterMap fun (c,j) => (rows[j]?).map fun r => (c,r)
+/-- How many values follow the first field: what one step of it is worth. -/
+def Numeral.step (c : Numeral) : Nat := (c.fields.drop 1).foldl (fun n f => n * f.2.getD 0) 1
 
-/-- How the type `i` writes numbers. -/
-inductive Numbers where
-  /-- `0`, and `c` that adds one. -/
-  | steps (c : String)
-  /-- `k` digits of the base `b` under `c`, the highest first. -/
-  | digits (c : String) (b k : Nat)
+/-- The numbers of the type `i`, and how many there are (`none`: no end). Its
+constructors say where they start, and must share the numbers out without a gap
+and without an overlap. Only the first field can go on without an end, since it is
+the highest digit, and only the last constructor. -/
+partial def World.numbers (w : World) (i : Inst) (above : List String := []) : Option (List Numeral × Option Nat) := do
+  guard (!i.opaque_ && i.sort.isEmpty && i.ref.args.isEmpty && !above.contains i.family)
+  let d := (← w.types.lookup i.ref.key).1
+  let rows := (← w.env.families.lookup i.family).2.rows
+  let cs ← i.ctors.mapM fun (c,j) => do
+    return (c,← (← (d.ctors.getD []).find? (·.name == c)).least,← rows[j]?)
+  let mut next := some 0
+  let mut out := []
+  for (c,least,r) in cs.mergeSort (·.2.1 ≤ ·.2.1) do
+    guard (next == some least)
+    let fields ← r.fields.zipIdx.mapM fun (f,at_) => do
+      let .fam k ix := (f.binding i.family).ty | none
+      -- Going round must count, or no number would be reached.
+      if k == i.family then guard (at_ == 0 && least > 0 && ix.isEmpty); return (i,none)
+      let f ← w.instOf k ix
+      let (_,size) ← w.numbers f (i.family::above)
+      guard (size != some 1 && (at_ == 0 || size.isSome))
+      return (f,size)
+    let c : Numeral := ⟨c,least,fields⟩
+    next := match fields.head? with
+      | none => some (least+1)
+      | some (_,s) => s.map fun s => least + s*c.step
+    -- Larger than any use, and slow to calculate with.
+    if let some n := next then guard (n.log2 ≤ 1024)
+    out := out ++ [c]
+  guard !out.isEmpty
+  return (out,next)
 
-/-- The type says how numbers are written: its constructors are `0` and one that
-adds one, or it has a single constructor whose fields are digits of one type. The
-constructors of a digit are `0`, `1` and so on. -/
-def World.numbers (w : World) (i : Inst) : Option Numbers :=
-  let types := fun (r : Row) => r.fields.map fun f => (f.binding i.family).ty
-  match w.partsOf i with
-  | [(c,r)] => do
-    let .fam k ix ← (types r).head? | none
-    guard ((types r).all (· == .fam k ix))
-    let b ← digitsIn ((w.partsOf (← w.instOf k ix)).map fun (c,r) => (c,r.fields.length))
-    return .digits c b r.fields.length
-  | [(a,x),(b,y)] => do
-    let ((z,x),(c,y)) := if a == "0" then ((a,x),(b,y)) else ((b,y),(a,x))
-    guard (z == "0" && x.fields.isEmpty && i.sort.isEmpty && types y == [.fam i.family []])
-    return .steps c
-  | _ => none
+/-- Take `n` apart: a value for each field, by the numbers of its type. -/
+def Numeral.split (c : Numeral) (n : Nat) : List Nat := Id.run do
+  let mut n := n - c.least
+  let mut out := []
+  for (_,s) in (c.fields.drop 1).reverse do
+    out := n % s.getD 1 :: out
+    n := n / s.getD 1
+  return if c.fields.isEmpty then [] else n::out
 
 /-- The number that `t` is, if its type `i` has numbers. -/
 partial def World.numberOf (w : World) (i : Inst) (t : Expr) : Option Nat := do
-  match ← w.numbers i,t with
-  | .steps _,t =>
-    let rec go (n : Nat) : Expr → Option Nat
-      | .intro _ j [] => if i.ctors.any (· == ("0",j)) then some n else none
-      | .intro _ _ [x] => go (n+1) x
-      | _ => none
-    go 0 t
-  | .digits _ b _,.intro _ _ xs => xs.foldlM (init := 0) fun n x => match x with | .intro _ j [] => some (n*b+j) | _ => none
-  | _,_ => none
+  let (cs,_) ← w.numbers i
+  let rec go (t : Expr) : Option Nat := do
+    let .intro _ j xs := t | none
+    let c ← cs.find? fun c => i.ctors.any (· == (c.name,j))
+    let n ← (xs.zip c.fields).foldlM (init := 0) fun n (x,f,s) => return n * s.getD 1 + (← if f.family == i.family then go x else w.numberOf f x)
+    return c.least + n
+  go t
 
 private def args (xs : List String) := if xs.isEmpty then "" else "(" ++ ", ".intercalate xs ++ ")"
 

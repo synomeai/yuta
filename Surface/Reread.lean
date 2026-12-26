@@ -833,7 +833,7 @@ where
   /-- In every case. An impossible case of `x` ends here, not in the caller. -/
   holds (x : R Bool) : R Bool := do
     try
-      everywhere 64 do unless ← x do throw (.wrong "")
+      everywhere 256 do unless ← x do throw (.wrong "")
       pure true
     catch _ => pure false
 
@@ -946,7 +946,7 @@ def running (w : World) : List (String × Expr) :=
 
 /-- Compare the kernel term `t` of the type `a` with `body`, below the names of its parameters. -/
 def enter (p : Pos) (name : String) (own : View) (body : Syn) : List String → Expr → Expr → List (String × Expr × Expr) → R Unit
-  | [],a,t,vars => withReader (fun _ => {own with vars}) (everywhere 64 (sameBody p name body a t))
+  | [],a,t,vars => withReader (fun _ => {own with vars}) (everywhere 256 (sameBody p name body a t))
   | x::xs,a,t,vars => do
     let .pi _ _ b e ← settle a | wrong p "missing parameter"
     let c ← fresh b
@@ -986,7 +986,7 @@ private def declaration (f : FnInfo) (says d : FnDecl) (own : View) : R Unit := 
       unless k == (if once then .once else .many) && n == m do wrong b.pos s!"{b.name} is used differently"
       let c ← fresh x
       within [(b.name,c,x)] (says_ fuel ps (once || !YutaUsage.unrestricted m) out (subst [c] e))
-  everywhere 64 do
+  everywhere 256 do
     says_ deep says.params false out entry.binding.ty
   let some body := d.body | return
   let some whole := (← read).w.defs.lookup f.key | if says.law then return else wrong d.pos s!"{d.name} has no translation"

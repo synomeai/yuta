@@ -232,7 +232,12 @@ private def out : Tree → Err (Option Syn)
 
 private partial def ctors : List Tree → Err (List Ctor)
   | [.leaf _] => return []
-  | [.leaf x,ps,t,_,.node r] => return ⟨x.pos,x.text,← together param (·.name) ps,← out t⟩ :: (← ctors r)
+  | [.leaf x,ps,t,.node a,_,.node r] => do
+    -- The grammar reads any big name after `=`. Only a number has a meaning there.
+    let adds ← match a with
+      | [_,.leaf n] => if isNumeral n.text && !isNumeral x.text then pure n.text.toNat? else bad
+      | _ => pure none
+    return ⟨x.pos,x.text,← together param (·.name) ps,← out t,adds⟩ :: (← ctors r)
   | _ => bad
 
 private def item : Tree → Err Item
