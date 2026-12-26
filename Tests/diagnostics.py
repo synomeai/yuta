@@ -38,6 +38,9 @@ told("  fn f(a: N): N { Y }\n  fn g(a: N): B { Z }\n", [(6, "Y"), (7, "Z")], (2,
 told("  fn f(a: N): N { match a { Z => Y;\n    S(m) => T; } }\n", [(6, "Y"), (7, "T")], (2, 0))
 # A step that needs the refused one is not another fault.
 told("  fn f(a: N): N { Y }\n  law l(a: N): f(a) == Z { refl }\n", [(6, "Y")], (1, 1))
+# Two faults around a recursion on a second argument, whose calls are none.
+told("  fn ack(a: N, b: N): N { match a { Z => Y;\n    S(m) => match b { Z => T; S(n) => ack(m, ack(S(m), n)); }; } }\n",
+     [(6, "Y"), (7, "T")], (2, 0))
 # The kernel refuses a whole declaration; the place is found by leaving parts out.
 told("  fn f(r: R, s: R): R { match r { R(a) =>\n    r; } }\n", [(7, "r;")], (1, 0),
      "f does not use every value as declared", "s: use it exactly once here")

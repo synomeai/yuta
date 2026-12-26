@@ -178,10 +178,13 @@ def recovering (r : Recovery) (x : M α) : M α := do
   modify ({· with recovery := was})
   return a
 
-/-- What `x` gives, if it is accepted as it stands. The elaborator has no other
-way to look at a failure, so it reads a program the same way whatever `recovery` is. -/
-def trial (x : M α) : M (Option α) := do
-  try some <$> recovering .stop x catch _ => return none
+/-- What `x` gives if it is accepted as it stands, or why it is not. The
+elaborator has no other way to look at a failure, so it reads a program the same
+way whatever `recovery` is. -/
+def attempt (x : M α) : M (Except String α) := do
+  try .ok <$> recovering .stop x catch m => return .error m
+
+def trial (x : M α) : M (Option α) := return (← attempt x).toOption
 
 /-- The normal form, written out in at most as many steps as the state allows.
 Evaluation shares what it finds; writing the result out does not. -/

@@ -1718,15 +1718,26 @@ partial def arm (t : Task) (inst : Inst) (k : String) (j : Nat) (s : Scope) (goa
       if r.pats.all plain && visible &&
           ((← typeOf here (.var (t.open_.reverse.idxOf q))) matches .fam ..) then
         let fixed := (t.at_,whole) :: t.fixed.map fun (i,v) => (i,lift depth v)
-        -- The results there are may be enough. Then this is a match as any other.
         let before ← get
-        try return ← matrix s goal fields rows t.pos catch m =>
-          unless noResult m do throw m
+        let again := recurse {t with
+          scope := here, at_ := q, rebound := t.open_, open_ := t.open_.erase q
+          out := goal, arms := arms.map fun (a,b) => ⟨[a],[],b,a.pos⟩
+          pos := p, grouped := false, fixed}
+        -- The results there are may be enough. Then this is a match as any other.
+        match ← attempt (matrix s goal fields rows t.pos) with
+        | .ok e => return e
+        | .error m =>
+          if noResult m then return ← again
+          if before.recovery matches .stop then throw m
+          -- It is refused, and read on only to show the other faults. A missing
+          -- result is none of them, if a recursion here would have it.
+          let since := fun (w : World) => w.holes.drop before.holes.length
+          let e ← matrix s goal fields rows t.pos
+          unless (since (← get)).any (match ·.kind with | .wrong m => noResult m | _ => false) do return e
           set before
-          return ← recurse {t with
-            scope := here, at_ := q, rebound := t.open_, open_ := t.open_.erase q
-            out := goal, arms := arms.map fun (a,b) => ⟨[a],[],b,a.pos⟩
-            pos := p, grouped := false, fixed}
+          let e ← again
+          if (since (← get)).isEmpty then throw m
+          return e
     matrix s goal fields rows t.pos
 
 /-- Bind the parameters that change between calls. Terms in `keep` follow. -/
