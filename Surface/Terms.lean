@@ -1,5 +1,6 @@
 import Surface.Take
 import Surface.Names
+import Surface.Written
 
 /-! Terms, proofs and case analysis. Laws are functions whose result is a
 proposition, so `match` is also case analysis and a self call is also an
@@ -877,7 +878,8 @@ partial def synth (s : Scope) (e : Syn) (want : Option Expr) : M (Expr × Expr) 
         return (t,← typeOf s t)
     if isUpper x then return ← construct s p e [] want
     if targs.isEmpty && s.sites.any (·.fn == x) then failAt p s!"{x} calls itself without all of its arguments"
-    let f ← resolveFn s p e
+    let targs ← if targs.isEmpty then guess s p x [] want else pure targs
+    let f ← resolveFn s p (.name p x targs)
     return (.global f.key,f.ty)
   | .call p (.name _ "inject" []) [x] => do
     let (h,a) ← proofOf s x none
@@ -927,7 +929,10 @@ partial def guess (s : Scope) (p : Pos) (x : String) (xs : List Syn) (want : Opt
   let d := e.decl
   if d.tparams.isEmpty then return []
   let mut found : List (String × TRef) := []
-  if let (some a,some t) := (want,d.out) then found := learn w d.tparams t (← normal a) found
+  -- What the call still takes is a part of its type.
+  let rest := d.params.drop xs.length
+  if let (some a,some t) := (want,d.out) then
+    found := learn w d.tparams (if rest.isEmpty then t else .arrow p false rest t) (← normal a) found
   found ← fit s d.tparams (d.params.zip xs |>.filterMap fun (b,x) => b.ty.map (·,x)) found
   let missing := d.tparams.filter fun t => (found.lookup t).isNone
   unless missing.isEmpty do
@@ -940,7 +945,9 @@ partial def fit (s : Scope) (ps : List String) (xs : List (Syn × Syn)) (found :
   let mut found := found
   for (t,x) in xs do
     if ps.all fun t => (found.lookup t).isSome then break
-    let a ← try some <$> (fun r => r.2) <$> synth s.still x none catch _ => pure none
+    let a ← try some <$> (match x with
+      | .name _ c [] => if isUpper c then constructorType s c else (·.2) <$> synth s.still x none
+      | _ => (·.2) <$> synth s.still x none) catch _ => pure none
     if let some a := a then found := learn (← get) ps t (← normal a) found
   return found
 
@@ -963,11 +970,53 @@ partial def selfCall (s : Scope) (p : Pos) (x : String) (xs : List Syn) : M (Exp
   let rest := site.open_.filterMap (xs[·]?)
   applyArgs s p x result (← typeOf s result) rest
 
+/-- The types that declare a constructor `c`. -/
+partial def ownersOf (s : Scope) (c : String) : M (List (String × DataDecl)) := do
+  let w ← get
+  return s.mods.flatMap fun m => w.types.filterMap fun (k,d,_) =>
+    if k.startsWith (m ++ ".") && (d.ctors.getD []).any (·.name == c) then some (k,d) else none
+
+/-- The type of a constructor as a function of its fields, if the name is enough. -/
+partial def constructorType (s : Scope) (c : String) : M Expr := do
+  if isNumeral c then throw s!"the type of {c} is not clear here"
+  let [(k,d)] ← ownersOf s c | throw s!"the type of {c} is not clear here"
+  unless d.tparams.isEmpty do throw s!"the type of {c} is not clear here"
+  let inst ← instance_ check synth (.mk k [])
+  let some (_,tag) := inst.ctors.find? (·.1 == c) | throw s!"unknown constructor {c}"
+  let some row := (← family (← get).env inst.family).rows[tag]? | throw "missing constructor"
+  normal (pis false (row.fields.map (·.binding inst.family)) (.fam inst.family row.result))
+
+/-- A number of the type `inst`, by its constructors. -/
+partial def number (p : Pos) (inst : Inst) (n : Nat) : M Syn := do
+  let what := inst.ref.show false
+  let make := fun (c : String) xs => Syn.call p (.name p c []) xs
+  match (← get).numbers inst with
+  | some (.digits c b k) =>
+    let some ds := inDigits b k n | failAt p s!"{n} does not fit in {what}, which ends at {b^k-1}"
+    return make c (ds.map fun d => .name p (toString d) [])
+  | some (.steps c) =>
+    if n > 1000 then failAt p s!"{n} is too many steps of {c}; use a type with digits"
+    return n.repeat (fun t => make c [t]) (.name p "0" [])
+  | none => failAt p s!"{what} has no numbers: it needs the constructor 0 and one that adds one, or one constructor whose fields are digits"
+
+/-- Read a short form in full from now on. -/
+partial def shorten (p : Pos) (x : Short) : M Unit := do
+  match (← get).shorts.get? p,x with
+  | none,_ => modify fun w => {w with shorts := w.shorts.insert p x}
+  | some (.function n),.function m => unless n == m do failAt p "this name was already read with another number of fields"
+  | some (.number t),.number u => unless patternOf t == patternOf u do failAt p "this number was already read at another type"
+  | _,_ => failAt p "this was already read as something else"
+
 partial def construct (s : Scope) (p : Pos) (f : Syn) (xs : List Syn) (want : Option Expr) :
     M (Expr × Expr) := do
-  let .name _ c _ := f | failAt p "expected a constructor"
+  let .name _ c targs := f | failAt p "expected a constructor"
+  let given ← targs.mapM fun a => do
+    let some t ← typeRef s a | failAt a.pos "a type argument must be a type without values in it"
+    return t
   let w ← get
   let expected ← match want with | some a => some <$> normal a | none => pure none
+  -- Fields that are not given yet are the parameters of a function.
+  let (expected,more) := match expected with | some a => let (a,n) := after a; (some a,n) | none => (none,0)
   let inst ← match expected with
     | some (.fam k ix) =>
       match w.instOf k ix with
@@ -976,10 +1025,10 @@ partial def construct (s : Scope) (p : Pos) (f : Syn) (xs : List Syn) (want : Op
     | some a => failAt p s!"{c} cannot build a value of type {← pretty s a}"
     | none => do
       -- Without an expected type, only a constructor of one plain type is clear.
-      let owners := s.mods.flatMap fun m => w.types.filter fun (k,d,_) =>
-        k.startsWith (m ++ ".") && (d.ctors.getD []).any (·.name == c)
-      match owners with
-      | (k,d,_)::rest =>
+      if isNumeral c then failAt p s!"the type of the number {c} is not clear here; write 'let x: Type = ...'"
+      match ← ownersOf s c with
+      | (k,d)::rest =>
+        if !given.isEmpty && rest.isEmpty then instance_ check synth (.mk k given) else
         let fields := ((d.ctors.getD []).find? (·.name == c)).elim [] (·.fields)
         let found ← if rest.isEmpty then
             fit s d.tparams (fields.zip xs |>.filterMap fun (b,x) => b.ty.map (·,x)) [] else pure []
@@ -989,11 +1038,23 @@ partial def construct (s : Scope) (p : Pos) (f : Syn) (xs : List Syn) (want : Op
       | [] => failAt p s!"unknown constructor {c}"
   if inst.opaque_ || !s.mods.contains inst.owner then
     failAt p s!"the contents of {inst.ref.show false} are not public here"
+  unless given.isEmpty || given == inst.ref.args do
+    failAt p s!"{c} with these type arguments does not build {inst.ref.show false}"
   let some (_,tag) := inst.ctors.find? (·.1 == c)
-    | failAt p s!"{c} is not a constructor of {inst.ref.show false}"
+    | do
+      unless isNumeral c && xs.isEmpty && more == 0 do failAt p s!"{c} is not a constructor of {inst.ref.show false}"
+      let t ← number p inst (c.toNat?.getD 0)
+      shorten p (.number t)
+      let a := want.getD (.fam inst.family inst.sort)
+      return (← check s t a,← normal a)
   let some row := (← family (← get).env inst.family).rows[tag]? | failAt p "missing constructor"
+  if let some a := want then
+    if more > 0 && row.fields.length == xs.length+more then
+      shorten p (.function more)
+      return (← check s (restOf p f xs more) a,← normal a)
   unless row.fields.length == xs.length do
     failAt p s!"{c} takes {row.fields.length} fields, but {xs.length} were given"
+  if more > 0 then failAt p s!"{c} cannot build a value of type {← pretty s (want.getD default)}"
   -- Expanding every field at every level would be quadratic in a deep value.
   let dependent := (row.result ++ row.fields.map fun f => (f.binding inst.family).ty).any (anyVar fun _ => true)
   let mut seen : List Expr := []
@@ -1004,6 +1065,19 @@ partial def construct (s : Scope) (p : Pos) (f : Syn) (xs : List Syn) (want : Op
     seen := (← if dependent then full v else pure v)::seen
     out := out ++ [v]
   return (.intro inst.family tag out,.fam inst.family (row.result.map (subst seen)))
+where
+  after : Expr → Expr × Nat
+    | .pi _ _ _ t => let (a,n) := after t; (a,n+1)
+    | a => (a,0)
+
+/-- A number in column `c`, by its constructors. -/
+partial def spellNumber (inst : Inst) (c : Nat) (r : Rule) : M Rule := do
+  let some (.ctor p x []) := r.col c | return r
+  if !isNumeral x || inst.opaque_ || inst.ctors.any (·.1 == x) then return r
+  let t ← number p inst (x.toNat?.getD 0)
+  shorten p (.number t)
+  let some q := patternOf t | return r
+  return {r with pats := r.pats.set c q}
 
 /-- Case analysis on several values at once. The first row decides which value
 to open next. -/
@@ -1027,6 +1101,11 @@ partial def matrix (s : Scope) (goal : Expr) (xs : List Expr) (rows : List Rule)
     check {s with vars := bound ++ r.vars ++ s.vars} r.body goal
   let v := xs[c]?.getD default
   let a ← typeOf s v
+  let rows ← match a with
+    | .fam k ix => match (← get).instOf k ix with
+      | some inst => rows.mapM (spellNumber inst c)
+      | none => pure rows
+    | _ => pure rows
   -- A name given to the whole value keeps meaning that value once it is open.
   let rows := rows.map fun r => match r.col c with
     | some (.var _ x) => {r with vars := (x,v)::r.vars}

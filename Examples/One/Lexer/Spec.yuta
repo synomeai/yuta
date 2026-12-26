@@ -20,7 +20,7 @@ Spec Lexer {
   data Step { Stop; Go(Mode); }
   fn start(c: Char): Mode {
     match c {
-      Letter(n) => Word; O => Word;
+      Letter(n) => Word; O => Word; Digit(n) => Word;
       Equal => After(Equals); Dash => After(Dashes); Less => After(Back); Slash => After(Slashes);
       _ => Full;
     }

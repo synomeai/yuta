@@ -9,5 +9,5 @@ Library Make {
   fn hands(b: Bytes): Choice { Hands(b) }
   fn breaks(b: Bytes): Choice { Breaks(b) }
   fn after(h: Choices, c: Choice): Choices { Then(h, c) }
-  fn from(s: State, target: Bytes): Moment { At(s, Files(End, O, End, target)) }
+  fn from(s: State, target: Bytes): Moment { At(s, Files(End, 0, End, target)) }
 }

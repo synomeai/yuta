@@ -5,7 +5,7 @@ open Surface UK2
 private abbrev Run := ExceptT String IO
 private def lift' (x : Except String α) : Run α := MonadExcept.ofExcept x
 
-def bitText (b : UInt8) (i : Nat) : String := if (b.toNat >>> i) % 2 == 1 then "I" else "O"
+def bitText (b : UInt8) (i : Nat) : String := if (b.toNat >>> i) % 2 == 1 then "1" else "0"
 def bytesText (b : ByteArray) : String :=
   b.toList.foldr (fun x r => s!"More(B({", ".intercalate ([7,6,5,4,3,2,1,0].map (bitText x))}), {r})") "End"
 
@@ -73,9 +73,9 @@ def quick (b : World) (n : Nat) : Run Unit := do
   let mut t := #[]
   for i in [0:256] do
     let bits := (List.range 8).reverse.map (bitText (UInt8.ofNat i))
-    let (_,v) ← parts b "Work.add" [s!"B({", ".intercalate bits})","B(O, O, O, O, O, O, O, O)"]
+    let (_,v) ← parts b "Work.add" [s!"B({", ".intercalate bits})","B(0, 0, 0, 0, 0, 0, 0, 0)"]
     t := t.push v
-  let (_,one) ← parts b "Work.flips" ["More(B(O, O, O, O, O, O, O, O), End)"]
+  let (_,one) ← parts b "Work.flips" ["More(B(0, 0, 0, 0, 0, 0, 0, 0), End)"]
   let .node k j [_,nil] := one | throw "?"
   let s : Shapes := {bytes := t,none := nil,more := (k,j)}
   let data := ByteArray.mk ((Array.range n).map fun i => UInt8.ofNat (i*37))

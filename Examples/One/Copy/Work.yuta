@@ -2,17 +2,17 @@
 Library Work {
   use World;
   fn nil: Bytes { End }
-  fn not(b: Bit): Bit { match b { O => I; I => O; } }
+  fn not(b: Bit): Bit { match b { 0 => 1; 1 => 0; } }
   fn flip(x: Byte): Byte { match x { B(a, b, c, d, e, f, g, h) => B(not(a), not(b), not(c), not(d), not(e), not(f), not(g), not(h)); } }
   fn flips(a: Bytes): Bytes { match a { End => End; More(x, r) => More(flip(x), flips(r)); } }
-  fn xor(a: Bit, b: Bit): Bit { match a { O => b; I => not(b); } }
-  fn carry(a: Bit, b: Bit, c: Bit): Bit { match a { O => match b { O => O; I => c; }; I => match b { O => c; I => I; }; } }
+  fn xor(a: Bit, b: Bit): Bit { match a { 0 => b; 1 => not(b); } }
+  fn carry(a: Bit, b: Bit, c: Bit): Bit { match a { 0 => match b { 0 => 0; 1 => c; }; 1 => match b { 0 => c; 1 => 1; }; } }
   fn add(x: Byte, y: Byte): Byte {
     match x { B(a7, a6, a5, a4, a3, a2, a1, a0) => match y { B(b7, b6, b5, b4, b3, b2, b1, b0) =>
-      let c1 = carry(a0, b0, O); let c2 = carry(a1, b1, c1); let c3 = carry(a2, b2, c2); let c4 = carry(a3, b3, c3);
+      let c1 = carry(a0, b0, 0); let c2 = carry(a1, b1, c1); let c3 = carry(a2, b2, c2); let c4 = carry(a3, b3, c3);
       let c5 = carry(a4, b4, c4); let c6 = carry(a5, b5, c5); let c7 = carry(a6, b6, c6);
       B(xor(xor(a7, b7), c7), xor(xor(a6, b6), c6), xor(xor(a5, b5), c5), xor(xor(a4, b4), c4),
         xor(xor(a3, b3), c3), xor(xor(a2, b2), c2), xor(xor(a1, b1), c1), xor(a0, b0)); }; }
   }
-  fn sum(a: Bytes): Byte { match a { End => B(O, O, O, O, O, O, O, O); More(x, r) => add(x, sum(r)); } }
+  fn sum(a: Bytes): Byte { match a { End => 0; More(x, r) => add(x, sum(r)); } }
 }

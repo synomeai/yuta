@@ -10,14 +10,14 @@ structure Pos where
   file : String := ""
   line : Nat := 0
   col : Nat := 0
-  deriving Inhabited, BEq, Repr
+  deriving Inhabited, BEq, Repr, Hashable
 
 inductive Pat where
   | wild (p : Pos)
   | var (p : Pos) (x : String)
   | ctor (p : Pos) (c : String) (args : List Pat)
   | tuple (p : Pos) (a b : Pat)
-  deriving Inhabited, Repr
+  deriving Inhabited, BEq, Repr
 
 /-- A closed type, as an argument of another one: a name qualified by its
 module, such as `List[Page]`, a pair or a function. Usage is written out, so
@@ -141,7 +141,11 @@ structure Module where
   items : List Item
   deriving Inhabited
 
-def isUpper (x : String) : Bool := x.front.isUpper
+/-- A name written in digits. -/
+def isNumeral (x : String) : Bool := x.front.isDigit
+
+/-- The name of a type or of a constructor. A constructor may be a number. -/
+def isUpper (x : String) : Bool := x.front.isUpper || isNumeral x
 
 def Pat.bindingSites : Pat → List (Pos × String)
   | .wild _ => []

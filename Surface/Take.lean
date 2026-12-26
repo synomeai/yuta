@@ -177,6 +177,7 @@ def World.beside (w rest : World) : Err World := do
   let known := match w.rest with | some old => old.env.log.length | none => 0
   let more := rest.env.log.take (rest.env.log.length-known)
   let made := more.foldl (init := w.made) fun made (i,_) => made.insert i.name i
+  let w := {w with shorts := rest.shorts.fold (·.insert) w.shorts}
   if more.isEmpty then return {w with rest := some rest, made} else
   let some kernel := w.env.kernel.adopt ⟨_,rest.env.kernel.log⟩ | throw "the parts do not have the same types"
   return {w with rest := some rest, made, env := {w.env with kernel}}

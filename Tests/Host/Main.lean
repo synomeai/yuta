@@ -37,7 +37,7 @@ structure Tools (d : Kernel) where
   bytes : Array (Fed d)
 
 private def byteText (b : UInt8) : String :=
-  let bit := fun i => if (b.toNat >>> i) % 2 == 1 then "I" else "O"
+  let bit := fun i => if (b.toNat >>> i) % 2 == 1 then "1" else "0"
   s!"B({", ".intercalate ([7,6,5,4,3,2,1,0].map bit)})"
 /-- What goes wrong, on purpose, and at which question. -/
 inductive Fault where
@@ -55,7 +55,7 @@ private def top (w : World) (ty : String) : Machine.Value → Run (String × Lis
     return (c.name,xs)
   | _ => throw s!"not a {ty}"
 
-/-- `End` is 0 and `More` is 1, `O` is 0 and `I` is 1. -/
+/-- `End` is 0 and `More` is 1, `0` is 0 and `1` is 1. -/
 private partial def bytes (v : Machine.Value) (out : ByteArray := .empty) : Except String ByteArray :=
   match v with
   | .node _ 0 [] => return out
@@ -121,7 +121,7 @@ private def drive (files : List String) (source target : String) (chunk : Nat) (
   let t : Tools w.env.kernel := {
     ask := ← fn w "Copy.ask", next := ← fn w "Copy.next"
     eof := ← reply "Eof", done := ← reply "Done", failed := ← reply "Failed", silent := ← reply "Silent"
-    works := ← choice "Works", quietI := ← choice "Quiet(I)", quietO := ← choice "Quiet(O)"
+    works := ← choice "Works", quietI := ← choice "Quiet(1)", quietO := ← choice "Quiet(0)"
     more := ← fn w "Make.more", got := ← fn w "Make.got", hands := ← fn w "Make.hands", breaks := ← fn w "Make.breaks", after := ← fn w "Make.after"
     nil := ← written w "Make.got" "End"
     bytes := ← (Array.range 256).mapM fun i => written w "Make.more" (byteText (UInt8.ofNat i)) }

@@ -112,6 +112,7 @@ def addPart (out : World) (p : Part) : Err (World × Placed) := do
   let out := {out with
     types := out.types ++ w.types.filter fun (k,_) => !out.types.any (·.1 == k)
     fillers := (out.fillers ++ w.fillers).eraseDups
+    shorts := w.shorts.fold (·.insert) out.shorts
     base := match out.base,w.base with
       | some a,some b => some {a with
           types := a.types ++ b.types.filter fun (k,_) => !a.types.any (·.1 == k)
@@ -192,7 +193,7 @@ def run (w : World) (key : String) (inputs : List String) : Err String := do
   let mut call := Expr.global f.key
   for src in inputs do
     let .pi _ _ a t ← compute ty | throw "arity"
-    let (x,w') ← (do full (← check {mods := e.scope} (← parseTerm src) a) : M Expr).run world
+    let (x,w') ← (do full (← check {mods := e.scope} (← parseTerm src) a) : M Expr).run {world with shorts := {}}
     world := w'
     call := .app call x
     ty := subst [x] t

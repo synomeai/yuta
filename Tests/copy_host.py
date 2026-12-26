@@ -38,14 +38,14 @@ def real():
 
 def histories(changes, depth=4):
     """The first history after which the changed tool breaks its promise."""
-    O, I = "B(O, O, O, O, O, O, O, O)", "B(I, I, I, I, I, I, I, I)"
+    O, I = "0", "255"
     old = f"More({O}, End)"
     text = (D / "Copy.yuta").read_text()
     for a, b in changes:
         assert a in text; text = text.replace(a, b)
     # `Safe` minus its proofs
     safe = (D / "Safe.yuta").read_text().split("  law assoc")[0] + "}\n"
-    choices = ["Works", f"Hands(More({I}, End))", "Breaks(End)", "Quiet(I)", "Quiet(O)"]
+    choices = ["Works", f"Hands(More({I}, End))", "Breaks(End)", "Quiet(1)", "Quiet(0)"]
     with tempfile.TemporaryDirectory() as d:
         c, s = pathlib.Path(d) / "C.yuta", pathlib.Path(d) / "S.yuta"
         c.write_text(text); s.write_text(safe)
@@ -56,7 +56,7 @@ def histories(changes, depth=4):
                 for x in h: r = f"Then({r}, {x})"
                 return r
             first = subprocess.run([bins / "yuta", files[0], c, s, "--run", "Copy.start"], capture_output=True, text=True).stdout.strip()
-            lines = "\n".join(f"At({first}, Files(End, O, End, {old}))\t{nest(h)}" for h in hs)
+            lines = "\n".join(f"At({first}, Files(End, 0, End, {old}))\t{nest(h)}" for h in hs)
             p = subprocess.run([bins / "yuta", files[0], c, s, "--run", "Safe.run", "-"], input=lines, capture_output=True, text=True)
             assert p.returncode == 0, p.stderr
             for h, out in zip(hs, p.stdout.strip().split("\n")):
@@ -66,7 +66,7 @@ def histories(changes, depth=4):
                     if ch == "," and level == 0: parts.append(cur.strip()); cur = ""; continue
                     level += (ch == "(") - (ch == ")"); cur += ch
                 read, whole, temp, target = parts + [cur.strip()]
-                new = target == read and whole == "I"
+                new = target == read and whole == "1"
                 ok = target == old or new
                 if state == "Ended(Copied)": ok &= new
                 if state == "Ended(Kept)": ok &= target == old

@@ -103,6 +103,14 @@ structure Renaming where
 def Renaming.name (n : Renaming) (k : String) : String := (n.consts.get? k).getD (n.fams.getD k k)
 def Renaming.map (n : Renaming) : UK3.SigMap := ⟨fun k => n.fams.getD k k,fun k => .global (n.consts.getD k k)⟩
 
+/-- What a place in the source stands for, once its type is known. After the
+elaborator nothing reads the short form (`Surface/Written.lean`). -/
+inductive Short where
+  /-- A constructor that still takes this many fields: the function of them. -/
+  | function (more : Nat)
+  /-- A number, by its constructors. -/
+  | number (t : Syn)
+
 structure World where
   holes : List Hole := []
   env : Env := {}
@@ -132,6 +140,8 @@ structure World where
   rest : Option World := none
   made : Std.HashMap String Made := {}
   taken : Renaming := {}
+  /-- The short forms, by where they are written. -/
+  shorts : Std.HashMap Pos Short := {}
   deriving Inhabited
 
 abbrev M := StateT World Err
@@ -269,6 +279,51 @@ def World.ctorName (w : World) (k : String) (j : Nat) : String :=
   ((w.insts.filter (·.family == k)).findSome? fun i =>
     (i.ctors.find? (·.2 == j)).map Prod.fst).getD s!"{k}#{j}"
 
+/-- The constructors `0`, `1` and so on, without fields: how many there are. -/
+def digitsIn (cs : List (String × Nat)) : Option Nat :=
+  if cs.length ≥ 2 && cs.zipIdx.all fun ((c,n),i) => c == toString i && n == 0 then some cs.length else none
+
+/-- The constructors of a type, each with its fields. -/
+def World.partsOf (w : World) (i : Inst) : List (String × Row) :=
+  let rows := (w.env.families.lookup i.family).elim [] (·.2.rows)
+  i.ctors.filterMap fun (c,j) => (rows[j]?).map fun r => (c,r)
+
+/-- How the type `i` writes numbers. -/
+inductive Numbers where
+  /-- `0`, and `c` that adds one. -/
+  | steps (c : String)
+  /-- `k` digits of the base `b` under `c`, the highest first. -/
+  | digits (c : String) (b k : Nat)
+
+/-- The type says how numbers are written: its constructors are `0` and one that
+adds one, or it has a single constructor whose fields are digits of one type. The
+constructors of a digit are `0`, `1` and so on. -/
+def World.numbers (w : World) (i : Inst) : Option Numbers :=
+  let types := fun (r : Row) => r.fields.map fun f => (f.binding i.family).ty
+  match w.partsOf i with
+  | [(c,r)] => do
+    let .fam k ix ← (types r).head? | none
+    guard ((types r).all (· == .fam k ix))
+    let b ← digitsIn ((w.partsOf (← w.instOf k ix)).map fun (c,r) => (c,r.fields.length))
+    return .digits c b r.fields.length
+  | [(a,x),(b,y)] => do
+    let ((z,x),(c,y)) := if a == "0" then ((a,x),(b,y)) else ((b,y),(a,x))
+    guard (z == "0" && x.fields.isEmpty && i.sort.isEmpty && types y == [.fam i.family []])
+    return .steps c
+  | _ => none
+
+/-- The number that `t` is, if its type `i` has numbers. -/
+partial def World.numberOf (w : World) (i : Inst) (t : Expr) : Option Nat := do
+  match ← w.numbers i,t with
+  | .steps _,t =>
+    let rec go (n : Nat) : Expr → Option Nat
+      | .intro _ j [] => if i.ctors.any (· == ("0",j)) then some n else none
+      | .intro _ _ [x] => go (n+1) x
+      | _ => none
+    go 0 t
+  | .digits _ b _,.intro _ _ xs => xs.foldlM (init := 0) fun n x => match x with | .intro _ j [] => some (n*b+j) | _ => none
+  | _,_ => none
+
 private def args (xs : List String) := if xs.isEmpty then "" else "(" ++ ", ".intercalate xs ++ ")"
 
 partial def World.print (w : World) (names : List String) (t : Expr) : String :=
@@ -289,15 +344,17 @@ partial def World.print (w : World) (names : List String) (t : Expr) : String :=
       | none => k
   | .intro k j xs =>
     if isEq k then "refl" else
+    let number := fun i => ((w.numberOf i t).map toString).getD (w.ctorName k j ++ args (xs.map go))
     let owner := w.insts.find? fun i => i.family == k && i.ctors.any (·.2 == j)
     match w.readers,owner with
-    | some mods,some i => if mods.contains i.owner then w.ctorName k j ++ args (xs.map go) else s!"<{short i.ref.key}>"
+    | some mods,some i => if mods.contains i.owner then number i else s!"<{short i.ref.key}>"
+    | _,some i => number i
     | _,_ => w.ctorName k j ++ args (xs.map go)
   | _ =>
     let folded := w.shapes.findSome? fun f => do
       return short f.key ++ args ((← f.solve t).map go)
     folded.getD <| match t with
-      | .pi _ _ a b => s!"({fresh}: {go a}) -> {under b}"
+      | .pi k _ a b => s!"({fresh}: {go a}) {if k == .once then "-o" else "->"} {under b}"
       | .sigma _ _ a b => s!"({fresh}: {go a}, {under b})"
       | .lam _ _ _ b => s!"fn({fresh}) " ++ "{ " ++ under b ++ " }"
       | .app .. =>

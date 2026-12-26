@@ -1,39 +1,32 @@
 // What goes wrong when a number of the machine is taken for a number.
 Library Limits {
   use World; use Work;
-  fn hold(b: Bit, a: Bit, c: Bit): Bit { match b { I => a; O => c; } }
+  fn hold(b: Bit, a: Bit, c: Bit): Bit { match b { 1 => a; 0 => c; } }
   // x < y, from the lowest bit up: the highest one that differs decides.
   fn above(x: Bit, y: Bit, below: Bit): Bit { hold(xor(x, y), y, below) }
   fn less(x: Byte, y: Byte): Bit {
     match x { B(a7, a6, a5, a4, a3, a2, a1, a0) => match y { B(b7, b6, b5, b4, b3, b2, b1, b0) =>
-      above(a7, b7, above(a6, b6, above(a5, b5, above(a4, b4, above(a3, b3, above(a2, b2, above(a1, b1, above(a0, b0, O)))))))); }; }
+      above(a7, b7, above(a6, b6, above(a5, b5, above(a4, b4, above(a3, b3, above(a2, b2, above(a1, b1, above(a0, b0, 0)))))))); }; }
   }
   fn sub(x: Byte, y: Byte): Byte { flip(add(flip(x), y)) }
-  fn one: Byte { B(O, O, O, O, O, O, O, I) }
-  fn zero: Byte { B(O, O, O, O, O, O, O, O) }
-  fn full: Byte { B(I, I, I, I, I, I, I, I) }
-
   // Adding one can give less.
-  law wraps: add(full, one) == zero { refl }
-  law grows: less(full, add(full, one)) == O { refl }
+  law wraps: add(255, 1) == 0 { refl }
+  law grows: less(255, add(255, 1)) == 0 { refl }
 
   // A length kept in one byte: 256 bytes have the length of none.
-  fn size(a: Bytes): Byte { match a { End => zero; More(x, r) => add(one, size(r)); } }
+  fn size(a: Bytes): Byte { match a { End => 0; More(x, r) => add(1, size(r)); } }
   fn twice(a: Bytes): Bytes { cat(a, a) }
-  fn many: Bytes { twice(twice(twice(twice(twice(twice(twice(twice(More(one, End))))))))) }
+  fn many: Bytes { twice(twice(twice(twice(twice(twice(twice(twice(More(1, End))))))))) }
   law forgets: size(many) == size(End) { refl }
 
   // Whether n bytes from i on lie within len. The first way lets 250 and 10
   // through for 100, and the second does not.
   fn wrong(i: Byte, n: Byte, len: Byte): Bit { not(less(len, add(i, n))) }
-  fn inside(i: Byte, n: Byte, len: Byte): Bit { hold(less(len, n), O, not(less(sub(len, n), i))) }
-  fn b250: Byte { B(I, I, I, I, I, O, I, O) }
-  fn b10: Byte { B(O, O, O, O, I, O, I, O) }
-  fn b100: Byte { B(O, I, I, O, O, I, O, O) }
-  law lets: wrong(b250, b10, b100) == I { refl }
-  law stops: inside(b250, b10, b100) == O { refl }
+  fn inside(i: Byte, n: Byte, len: Byte): Bit { hold(less(len, n), 0, not(less(sub(len, n), i))) }
+  law lets: wrong(250, 10, 100) == 1 { refl }
+  law stops: inside(250, 10, 100) == 0 { refl }
 
   // Laws that hold for every byte are proved from the code, bit by bit.
-  law xorSwap(a: Bit, b: Bit): xor(a, b) == xor(b, a) { match a { O => match b { O => refl; I => refl; }; I => match b { O => refl; I => refl; }; } }
-  law carrySwap(a: Bit, b: Bit, c: Bit): carry(a, b, c) == carry(b, a, c) { match a { O => match b { O => refl; I => refl; }; I => match b { O => refl; I => refl; }; } }
+  law xorSwap(a: Bit, b: Bit): xor(a, b) == xor(b, a) { match a { 0 => match b { 0 => refl; 1 => refl; }; 1 => match b { 0 => refl; 1 => refl; }; } }
+  law carrySwap(a: Bit, b: Bit, c: Bit): carry(a, b, c) == carry(b, a, c) { match a { 0 => match b { 0 => refl; 1 => refl; }; 1 => match b { 0 => refl; 1 => refl; }; } }
 }

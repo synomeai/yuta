@@ -570,6 +570,48 @@ REFUSED += [(f"{x} as {where}", program.replace("X", x), f"{x} has a meaning of 
 ]]
 
 
+# Constructors as functions, and numbers. The types decide what is meant.
+SHORT = """Library M { data Bit { 0; 1; } data Byte { B(Bit, Bit, Bit, Bit, Bit, Bit, Bit, Bit); } data N { 0; S(N); }
+data D { 0; 1; 2; 3; 4; 5; 6; 7; 8; 9; } data Two { Two(D, D); } data Day { Mon; Tue; } data Pair { Pair(Byte, Byte); }
+data L[A] { Nil; Cons(A, L[A]); } type U { U(N); } type P { P(U, U); }
+fn map[A, B](f: A -> B, l: L[A]): L[B] { match l { Nil => Nil; Cons(x, r) => Cons(f(x), map(f, r)); } } fn id[A](x: A): A { x }
+%s }"""
+ACCEPTED += [(name, SHORT % program, run, says) for name, program, run, says in [
+    ("a constructor as an argument", "fn f(l: L[N]): L[N] { map(S, l) }", ["f", "Cons(3, Cons(0, Nil))"], "Cons(4, Cons(1, Nil))"),
+    ("its type is known without a goal", "fn f(l: L[N]): L[N] { let r = map(S, l); r }", [], None),
+    ("a constructor with some of its fields", "fn f: L[N] -> L[N] { Cons(3) } fn g(l: L[N]): L[N] { f(l) }", ["g", "Nil"], "Cons(3, Nil)"),
+    ("a constructor of one type inside another", "fn f(l: L[N]): L[L[N] -> L[N]] { map(Cons, l) }", [], None),
+    ("a constructor is the function that builds it", "fn s(n: N): N { S(n) } law a: S == s { refl } law b: s == S { refl }", [], None),
+    ("a generic function by its name", "fn f(l: L[N]): L[N] { map(id, l) }", ["f", "Cons(3, Nil)"], "Cons(3, Nil)"),
+    ("a constructor that takes resources", "fn k(f: U -> U -o P, x: U, y: U): P { f(x)(y) } fn f(x: U, y: U): P { k(P, x, y) }", ["f", "U(3)", "U(4)"], "P(U(3), U(4))"),
+    ("a field that later types mention", "data V(n: N) { E: V(0); C(n: N, v: V(n)): V(S(n)); } fn f: (n: N) -> V(n) -> V(S(n)) { C } fn g: V(1) -> V(2) { C(1) }", [], None),
+    ("the digits of a number", "law a: 250 == B(1, 1, 1, 1, 1, 0, 1, 0) { refl } law b: 255 == B(1, 1, 1, 1, 1, 1, 1, 1) { refl } law c: 42 == Two(4, 2) { refl }", [], None),
+    ("one number at several types", "fn a: Bit { 1 } fn b: Byte { 1 } fn c: N { 1 } fn d: D { 1 } fn e: Two { 1 } law f: c == S(0) { refl } law g: b == B(0, 0, 0, 0, 0, 0, 0, 1) { refl }", [], None),
+    ("numbers in patterns", "fn f(b: Byte): N { match b { 250 => 1; 0 => 2; _ => 3; } } law a: f(250) == 1 { refl } law b: f(0) == 2 { refl } law c: f(251) == 3 { refl }", [], None),
+    ("steps in a pattern", "fn f(n: N): N { match n { 2 => 7; _ => n; } }", ["f", "2"], "7"),
+    ("a number in the type of a law", "law a(n: N, h: n == 3): S(n) == 4 { rewrite h; refl }", [], None),
+]]
+REFUSED += [(name, SHORT % program, reason) for name, program, reason in [
+    ("another number", "law a: 250 == B(1, 1, 1, 1, 1, 0, 1, 1) { refl }", "the two sides differ"),
+    ("a number too large", "fn f: Byte { 256 }", "256 does not fit in Byte, which ends at 255"),
+    ("a number too large in a pattern", "fn f(b: Byte): N { match b { 256 => 1; _ => 0; } }", "256 does not fit in Byte"),
+    ("a type whose constructors only have an order", "fn f: Day { 1 }", "Day has no numbers"),
+    ("a pair of numbers", "fn f: Pair { 257 }", "Pair has no numbers"),
+    ("a digit too large", "fn f: Bit { 2 }", "Bit has no numbers"),
+    ("a number without a type", "fn f: N { let x = 7; x }", "the type of the number 7 is not clear here"),
+    ("a number of a type that is not known", "fn f[A](x: A): A { 7 }", "not public here"),
+    ("too many steps", "fn f: N { 1001 }", "too many steps"),
+    ("zeros in front", "fn f: N { 007 }", "write 7 without zeros in front"),
+    ("a number as a variable", "fn f(7: N): N { 7 }", "expected a name"),
+    ("a constructor of another type", "fn f(l: L[N]): L[N] { map(Cons, l) }", "is not a constructor of N"),
+    ("a constructor with too few fields", "fn f: L[N] { Cons(3) }", "Cons takes 2 fields, but 1 were given"),
+    ("a constructor for a function of more", "fn f: N -> N -> N { S }", "S takes 1 fields"),
+    ("the wrong type argument", "fn f(l: L[N]): L[N] { Cons[Bit](3, l) }", "does not build L[N]"),
+    ("a resource behind a function to use again", "fn f(x: U): U -> P { P(x) }", "does not use every value as declared"),
+    ("a resource in two functions", "fn f(x: U): (U -o P, U -o P) { (P(x), P(x)) }", "does not use every value as declared"),
+]]
+
+
 def call(program, run=()):
     text = program if program.startswith(("Spec", "Library")) else "Library M {\n%s\n%s\n}" % (BASE, program)
     with tempfile.TemporaryDirectory() as d:

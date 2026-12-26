@@ -1054,7 +1054,7 @@ def compare (all : List Module) (w : World) (only : Option String := none) : Err
 
 /-- Everything that was checked, read again. -/
 def everything (all : List Module) (b : Built) : Err Unit := do
-  compare all b.world
-  for (ms,key,w) in b.trials do compare ms w (some key)
+  compare (← b.world.written all) b.world
+  for (ms,key,w) in b.trials do compare (← w.written ms) w (some key)
 
 end Surface.Reread

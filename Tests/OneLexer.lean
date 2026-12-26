@@ -67,9 +67,13 @@ private partial def tokens (n : Names) (file : String) (out : Array Tok) (v : Va
     let ("Token",[l,c,d,w]) ← title n t | throw "expected a token"
     let p : Pos := ⟨file,← nat n l,← nat n c⟩
     let (d,w,(k,_)) := (← char n d,← chars n w,← title n d)
-    if ["Strange","Digit"].contains k || (w.isEmpty && ["Dash","Less","Greater","Slash"].contains k) then
+    -- yuta cuts a number as a word. What a number looks like is for its reader.
+    let all := d::w
+    if d.isDigit && !all.all (·.isDigit) then return fail p s!"{String.ofList all} is neither a number nor a name"
+    if d == '0' && !w.isEmpty then return fail p s!"write {(String.ofList all).toNat?.getD 0} without zeros in front"
+    if k == "Strange" || d == '\'' || (w.isEmpty && ["Dash","Less","Greater","Slash"].contains k) then
       return fail p s!"unexpected character '{d}'"
-    tokens n file (out.push ⟨p,String.ofList (d::w),k == "Letter" || k == "O"⟩) r
+    tokens n file (out.push ⟨p,String.ofList all,["Letter","O","Digit"].contains k⟩) r
   | _ => throw "expected tokens"
 
 private def same : Err (Array Tok) → Err (Array Tok) → Bool
@@ -96,7 +100,7 @@ def compare (w : World) (n : Names) (cut : Expr) (file src : String) : IO Bool :
 
 /-- Short texts, most of them with signs that touch. -/
 def noise (count : Nat) : List String := Id.run do
-  let from_ := "ooab1'_=-<>//\n\n  {:?.+é漢×".toList
+  let from_ := "ooab10'_=-<>//\n\n  {:?.+é漢×".toList
   let mut seed := 7
   let mut all := []
   for i in List.range count do

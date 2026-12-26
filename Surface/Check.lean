@@ -52,7 +52,7 @@ def generic (key : String) (d : FnDecl) : M (String × World) := do
   let found ← match ← attempt false,← attempt true with
     | .ok w,_ | _,.ok w => pure w
     | .error m,.error n => throw (if (n.splitOn "exactly once").length > 1 then m else n)
-  modify fun w => {w with holes := w.holes ++ found.holes.filter fun h => !w.holes.any fun g => g.pos == h.pos}
+  modify fun w => {w with shorts := found.shorts.fold (·.insert) w.shorts, holes := w.holes ++ found.holes.filter fun h => !w.holes.any fun g => g.pos == h.pos}
   return (key,found)
 
 /-- Elaborate every declaration that is wanted, then let the kernel rebuild all of them. -/

@@ -35,6 +35,12 @@ where
       else if letter c || c == '_' then
         let w := (c::cs).takeWhile fun c => letter c || c.isDigit || c == '_' || c == '\''
         go ((c::cs).drop w.length) {p with col := p.col+w.length} (out.push ⟨p,String.ofList w,true⟩)
+      else if c.isDigit then
+        let w := (c::cs).takeWhile fun c => letter c || c.isDigit || c == '_' || c == '\''
+        let n := String.ofList w
+        if !w.all (·.isDigit) then fail p s!"{n} is neither a number nor a name"
+        else if n.length > 1 && c == '0' then fail p s!"write {n.toNat?.getD 0} without zeros in front"
+        else go ((c::cs).drop w.length) {p with col := p.col+w.length} (out.push ⟨p,n,true⟩)
       else match cs with
         | d::rest =>
           let two := String.ofList [c,d]
@@ -73,8 +79,14 @@ private def keywords := ["data","type","fn","law","use","match","as","let","rewr
 
 private def ident : P (Pos × String) := do
   let t ← next
-  unless t.word && !keywords.contains t.text do fail t.pos s!"expected a name before {describe t}"
+  unless t.word && !keywords.contains t.text && !isNumeral t.text do fail t.pos s!"expected a name before {describe t}"
   return (t.pos,t.text)
+
+/-- A name or a number. -/
+private def nameOrNumeral : P (Pos × String) := do
+  let t ← peek
+  if t.word && isNumeral t.text then discard next; return (t.pos,t.text)
+  ident
 
 /-- Names with a meaning of their own in expressions. Nothing else can have them. -/
 def builtin := ["refl","absurd","inject"]
@@ -118,7 +130,7 @@ private partial def pattern : P Pat := do
       | [a] => return a
       | a::ps => return .tuple p a (← nest ps)
     return ← nest (← sepBy ")" pattern)
-  let (p,x) ← ident
+  let (p,x) ← nameOrNumeral
   if x == "_" then return .wild p
   unless isUpper x do
     notBuiltin p x
@@ -166,7 +178,7 @@ partial def sum : P Syn := do
     let near := t.word && t.pos.line == p.line && t.pos.col == p.col+1
     if near then return .hole p (← next).text else return .hole p ""
   | _ =>
-    let (p,x) ← ident
+    let (p,x) ← nameOrNumeral
     let ts ← if ← eat "[" then sepBy "]" expr else pure []
     let mut f := Syn.name p x ts
     while (← is "(") do
@@ -255,7 +267,7 @@ private def tparams : P (List String) := do
 
 private partial def ctors : P (List Ctor) := do
   if ← eat "}" then return []
-  let (p,x) ← ident
+  let (p,x) ← nameOrNumeral
   unless isUpper x do fail p s!"constructor {x} must start with a capital letter"
   let fields ← if ← eat "(" then sepBy ")" param else pure []
   checkParams fields
