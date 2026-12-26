@@ -1,0 +1,20 @@
+// The tool: read, append to a file of our own, and put that in place at the end.
+Library Copy {
+  use World;
+  data Result { Copied; Kept; Unsure; }
+  data State { Reading; Writing(Bytes); Closing; Dropping; Ended(Result); }
+  data Ask { Next(Request); Stop(Result); }
+  fn start: State { Reading }
+  fn ask(s: State): Ask {
+    match s { Reading => Next(Read); Writing(b) => Next(Append(b)); Closing => Next(Commit); Dropping => Next(Discard); Ended(r) => Stop(r); }
+  }
+  fn next(s: State, a: Reply): State {
+    match s {
+      Reading => match a { Got(b) => Writing(b); Eof => Closing; _ => Dropping; };
+      Writing(b) => match a { Done => Reading; _ => Dropping; };
+      Closing => match a { Done => Ended(Copied); Failed => Dropping; _ => Ended(Unsure); };
+      Dropping => Ended(Kept);
+      Ended(r) => Ended(r);
+    }
+  }
+}
