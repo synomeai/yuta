@@ -537,12 +537,21 @@ REFUSED += [
 ]
 
 
-# `refl(n)`, `inject(n, m)` and names that are not called mean declared functions.
-ACCEPTED += [
-    ("a function called refl", "fn refl(n: N): N { S(n) } fn f(n: N): N { refl(n) }", ["M.f", "Z"], "S(Z)"),
-    ("a function called inject", "fn inject(n: N, m: N): N { S(m) } fn f(n: N): N { inject(n, n) }", ["M.f", "Z"], "S(Z)"),
-    ("a function called absurd", "fn absurd(n: N, m: N): N { S(m) } fn f(n: N): N { absurd(n, n) }", ["M.f", "Z"], "S(Z)"),
-]
+# `refl`, `absurd` and `inject` cannot name anything else.
+REFUSED += [(f"{x} as {where}", program.replace("X", x), f"{x} has a meaning of its own; choose another name")
+            for x in ("refl", "absurd", "inject") for where, program in [
+    ("a function", "fn X(n: N): N { n }"),
+    ("a law", "law X(n: N): n == n { refl }"),
+    ("a parameter", "fn f(X: N): N { Z }"),
+    ("a parameter without a type", "Spec Q { data N { Z; } fn f(n: N): N; } Impl I : Q { fn f(X) { Z } }"),
+    ("a type parameter", "fn f[X](n: N): N { n }"),
+    ("a variable", "fn f(n: N): N { let X = n; n }"),
+    ("a part of a pattern", "fn f(n: N): N { match n { Z => Z; S(X) => Z; } }"),
+    ("the equation of a match", "fn f(n: N): N { match n as X { _ => Z; } }"),
+    ("a parameter of fn", "fn at(f: N -> N): N { f(Z) } fn f: N { at(fn(X) { Z }) }"),
+    ("the first part of a pair type", "fn f(p: (X: N, Z == Z)): N { Z }"),
+    ("a field", "data D { D(X: N); }"),
+]]
 
 
 def call(program, run=()):

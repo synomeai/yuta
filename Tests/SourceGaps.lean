@@ -130,16 +130,10 @@ def names : IO Unit := do
   let ran ← IO.ofExcept (Surface.run b.world "M.r" ["Z"])
   let meant := Meaning.evalAt all 60 "M" [] (← IO.ofExcept (parseTerm "r(Z)"))
   unless ran == "Z" && (meant matches some (.con "Z" [])) do throw (IO.userError "a name with type arguments is not the declaration")
-  -- A call means a declared `refl`, `inject` or `absurd`, unless it has the form of the built-in one.
-  let all ← IO.ofExcept (parse "names" (head ++ "fn refl(n: N): N { S(n) } fn inject(n: N, m: N): N { S(m) } fn absurd(n: N, m: N): N { S(m) }
-    fn f(n: N): N { absurd(n, inject(n, refl(n))) } }"))
-  let b ← IO.ofExcept (build all)
-  IO.ofExcept (Reread.everything all b)
-  let ran ← IO.ofExcept (Surface.run b.world "M.f" ["Z"])
-  let meant := Meaning.evalAt all 60 "M" [] (← IO.ofExcept (parseTerm "f(Z)"))
-  unless ran == "S(S(S(Z)))" && (meant matches some (.con "S" [.con "S" [.con "S" [.con "Z" []]]])) do
-    throw (IO.userError "a call of a declared refl, inject or absurd is not the declaration")
-  IO.println "names with type arguments, declared refl, inject and absurd: as expected"
+  for x in builtin do
+    for text in [s!"fn {x}(n: N): N \{ n }",s!"fn f({x}: N): N \{ {x} }",s!"fn f(n: N): N \{ let {x} = n; n }"] do
+      if (parse "names" (head ++ text ++ " }")).isOk then throw (IO.userError s!"{x} can be declared")
+  IO.println "names with type arguments, reserved names: as expected"
 
 /-- In `trials`, whether the second reading notices. -/
 def main : IO Unit := do

@@ -76,6 +76,18 @@ private def ident : P (Pos × String) := do
   unless t.word && !keywords.contains t.text do fail t.pos s!"expected a name before {describe t}"
   return (t.pos,t.text)
 
+/-- Names with a meaning of their own in expressions. Nothing else can have them. -/
+def builtin := ["refl","absurd","inject"]
+
+private def notBuiltin (p : Pos) (x : String) : P Unit := do
+  if builtin.contains x then fail p s!"{x} has a meaning of its own; choose another name"
+
+/-- A name that is introduced here. -/
+private def newName : P (Pos × String) := do
+  let (p,x) ← ident
+  notBuiltin p x
+  return (p,x)
+
 private partial def sepBy (close : String) (item : P α) : P (List α) := do
   if ← eat close then return []
   let x ← item
@@ -93,7 +105,9 @@ private def distinctBinders (sites : List (Pos × String)) : P Unit := do
       fail p s!"duplicate binder {x}, first bound at {first.show}"
     seen := (x,p) :: seen
 
-private def checkParams (ps : List Param) : P Unit :=
+private def checkParams (ps : List Param) : P Unit := do
+  -- A name without a type was read as a type.
+  for a in ps do notBuiltin a.pos a.name
   distinctBinders (ps.map fun a => (a.pos,a.name))
 
 private partial def pattern : P Pat := do
@@ -106,7 +120,9 @@ private partial def pattern : P Pat := do
     return ← nest (← sepBy ")" pattern)
   let (p,x) ← ident
   if x == "_" then return .wild p
-  unless isUpper x do return .var p x
+  unless isUpper x do
+    notBuiltin p x
+    return .var p x
   let args ← if ← eat "(" then sepBy ")" pattern else pure []
   return .ctor p x args
 
@@ -133,7 +149,7 @@ partial def sum : P Syn := do
   | "match" =>
     discard next
     let x ← sum
-    let eq ← if ← eat "as" then some <$> ident else pure none
+    let eq ← if ← eat "as" then some <$> newName else pure none
     want "{"
     return .cases t.pos x (eq.map Prod.snd |>.getD "") (← arms eq)
   | "{" => block
@@ -182,7 +198,7 @@ partial def param : P Param := do
   let u ← usage
   let p := (← peek).pos
   if (← peek).word && (← peekAt 1).text == ":" then
-    let (_,x) ← ident
+    let (_,x) ← newName
     want ":"
     return .mk p u x (some (← expr))
   return .mk p u "" (some (← expr))
@@ -233,7 +249,7 @@ private def declared : P Param := do
 
 private def tparams : P (List String) := do
   unless ← eat "[" do return []
-  let sites ← sepBy "]" ident
+  let sites ← sepBy "]" newName
   distinctBinders sites
   return sites.map Prod.snd
 
@@ -260,7 +276,7 @@ private def item : P Item := do
     let cs ← if ← eat ";" then pure none else want "{"; some <$> ctors
     return .data ⟨p,x,t.text == "data",ts,ix,cs⟩
   | "fn" | "law" =>
-    let (p,x) ← ident
+    let (p,x) ← newName
     if isUpper x then fail p s!"function {x} must start with a small letter"
     let ts ← tparams
     let ps ← if ← eat "(" then sepBy ")" declared else pure []
