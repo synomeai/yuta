@@ -1,0 +1,16 @@
+Spec S {
+  data Unit { U; }
+  fn x: Unit;
+  fn y: Unit;
+}
+
+Impl I : S {
+  fn x { helper(y) }
+  fn y { U }
+  fn helper(z: Unit): Unit { z }
+}
+
+Library Use {
+  use S;
+  fn read: Unit { x }
+}
