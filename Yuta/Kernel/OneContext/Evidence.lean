@@ -261,14 +261,16 @@ theorem Filled.step {ns xs ys} (a : Filled D.sig g ns xs) (p : Pars xs ys) : Fil
   rw [e] at e'; cases e'
   exact (a i m _ (List.getElem?_eq_getElem l)).step (.cons q .refl)
 
+theorem plugTyped {d : Sig} {b : Binder} {x} (ty : Types d g x b.ty) : Maps d (plug [x]) (b::g) g := by
+  intro i z e
+  cases i with
+  | zero => simp at e; subst z; erw [skipLift [x] 0,lift_zero]; exact ty
+  | succ i => erw [skipLift [x] (i+1)]; exact .var (i := i) e
+
 /-- Substituting one term for the newest variable. -/
 theorem plugMoved (w : Formed D.sig g) {b : Binder} {x} (ty : Types D.sig g x b.ty) (gives : Gives D.sig g b.mode x) (sh : Shown D g x) :
     Moved D (plug [x]) (b::g) g := by
-  refine ⟨?_,w,?_,?_⟩
-  · intro i z e
-    cases i with
-    | zero => simp at e; subst z; erw [skipLift [x] 0,lift_zero]; exact ty
-    | succ i => erw [skipLift [x] (i+1)]; exact .var (i := i) e
+  refine ⟨plugTyped ty,w,?_,?_⟩
   · intro i m
     rw [marksCons] at m
     cases i with

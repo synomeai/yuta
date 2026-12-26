@@ -66,6 +66,30 @@ def linkAll (w out : World) : Err Linking := do
       unless (same (l.placed g.binding.ty) (l.placed b.ty)).isOk do throw s!"{g.name} does not have the type of {k}"
   throw "the parts do not fit together"
 
+private theorem afterOk {α β} {x : Err α} {k : α → Err β} {b}
+    (h : (x >>= k) = .ok b) : ∃ a, k a = .ok b := by
+  cases x with
+  | error => cases h
+  | ok a => exact ⟨a,h⟩
+
+/-- A successful surface link uses the same kernel link, even if preparing
+the implementation introduced new entries or specialized generic functions. -/
+theorem linkAllConflict {w i : World} {l : Linking} (bad : w.env.kernel.ProvesEmpty)
+    (made : linkAll w i = .ok l) : ¬ OneContext.Whole l.out.env.kernel.module.items := by
+  unfold linkAll at made
+  split at made
+  · obtain ⟨_,h⟩ := afterOk made
+    dsimp only at h
+    split at h
+    · rename_i _ linked
+      cases h
+      exact Kernel.linkConflict bad linked
+    · obtain ⟨_,fail⟩ := afterOk h
+      cases fail
+  · cases made
+
+#print axioms linkAllConflict
+
 /-- Elaborate the fillers `fill` of a Spec, which see the modules `ms`. `rest`
 is the world of the modules that fill nothing. -/
 def checkFillers (ms fill : List Module) (spec : String) (rest : World) (diagnose := false) : Err (World × List (String × World)) := do
