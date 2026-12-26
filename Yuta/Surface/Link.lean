@@ -68,7 +68,7 @@ def linkAll (w out : World) : Err Linking := do
 
 /-- Elaborate the fillers `fill` of a Spec, which see the modules `ms`. `rest`
 is the world of the modules that fill nothing. -/
-def checkFillers (ms fill : List Module) (spec : String) (rest : World) (diagnose := false) : Err (World × List (String × World)) := do
+def checkFillers (ms fill : List Module) (spec : String) (rest : World) (diagnose := false) : Steps (World × List (String × World)) := do
   let w ← load ms (fill.map (spec,·.name)) true diagnose
   let within := fun (ms : List Module) (k : String) => ms.any fun m => k.startsWith (m.name ++ ".")
   -- With something still to write, nothing can be taken: it may be needed.
@@ -78,7 +78,7 @@ def checkFillers (ms fill : List Module) (spec : String) (rest : World) (diagnos
   let alone := fun (w : World) => {w with rest := none, made := {}, taken := {}}
   return (alone w,(trials.filter (within fill ·.1)).map fun (k,w) => (k,alone w))
 
-def splitParts (all : List Module) (diagnose := false) : Err (List Part) := do
+def splitting (all : List Module) (diagnose := false) : Steps (List Part) := do
   let specs := (all.filterMap (·.of)).eraseDups
   let mut out : List Part := []
   -- Modules that fill nothing are checked once, with every hole unknown.
@@ -107,6 +107,8 @@ def splitParts (all : List Module) (diagnose := false) : Err (List Part) := do
   -- A Spec that only its fillers see is in their part already.
   let seen := (others.filter fun m => !specs.contains m.name).flatMap (visible all)
   return out ++ rest.toList.map fun (ms,w,trials) => ⟨none,ms,w,trials,!seen.isEmpty⟩
+
+def splitParts (all : List Module) (diagnose := false) : Err (List Part) := (splitting all diagnose).last
 
 /-- Add one checked part. -/
 def addPart (out : World) (p : Part) (linkAll : World → World → Err Linking := linkAll) : Err (World × Placed) := do
@@ -163,8 +165,8 @@ structure Refused where
 /-- Check every module. When nothing fills a hole anywhere, the holes stay
 unknown and nothing can be run. Nothing is linked while a part is unfinished.
 With `diagnose`, the modules are read on after a refusal. -/
-def assess (all : List Module) (diagnose : Bool) : Err (Except Refused Built) := do
-  let parts ← splitParts all diagnose
+def assessing (all : List Module) (diagnose : Bool) : Steps (Except Refused Built) := do
+  let parts ← splitting all diagnose
   let specs := parts.filterMap (·.spec)
   let holes := openHoles all
   let parts ← order specs (parts.length+1) parts []
@@ -174,13 +176,15 @@ def assess (all : List Module) (diagnose : Bool) : Err (Except Refused Built) :=
   if owed.any (·.kind matches .wrong _) || !failed.isEmpty then
     return .error ⟨failed,parts.flatMap fun p => p.owes.map (p.world,·)⟩
   if specs.isEmpty then
-    let some p := parts.head? | throw "no modules"
+    let some p := parts.head? | (throw "no modules" : Err _)
     return .ok {world := p.world, owed := p.owes, trials}
   if let some p := parts.head? then
     unless owed.isEmpty do return .ok {world := p.world, owed, trials}
   if let (p,x)::_ := holes then fail p s!"nothing fills {x}"
   let (w,placed) ← link parts
   return .ok ⟨{w with fillers := all.filterMap fun m => m.of.map (·,m.name)},[],trials,placed⟩
+
+def assess (all : List Module) (diagnose : Bool) : Err (Except Refused Built) := (assessing all diagnose).last
 
 /-- `assess`, for those who only want the program. -/
 def built (diagnose : Bool) (all : List Module) : Err Built := do

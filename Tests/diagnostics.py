@@ -64,6 +64,21 @@ told("""  data Re { Never; Empty; One(B); Or(Re, Re); Then(Re, Re); Many(Re); }
     refl }
 """, [(18, "refl")], (1, 0))
 assert time.time() - start < 10, "the search for a counterexample takes too long"
+# A fault is told when it is found. The long proof after this one is read on, and is not waited for.
+with tempfile.TemporaryDirectory() as d:
+    given = [ROOT / f"Examples/Codegen/{x}.yuta" for x in ("Spec", "Direct", "Proof")]
+    text = given[1].read_text()
+    assert "On => Slot(whole)" in text
+    changed = pathlib.Path(d) / "Direct.yuta"
+    changed.write_text(text.replace("On => Slot(whole)", "On => Slot(Zero)"))
+    p = subprocess.Popen([YUTA, given[0], changed, given[2]], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+    try:
+        first = p.stderr.readline()
+        assert re.search(r"Proof\.yuta:\d+:\d+: type mismatch", first), first
+        assert p.poll() is None, "the first fault came only at the end"
+    finally:
+        p.kill()
+        p.communicate()
 # A failure that chooses between readings must be asked for with `trial`, or the
 # reading goes on with a hole in it and the wrong one is chosen.
 own = [x for x in (ROOT / "Yuta/Surface/Terms.lean").read_text().split("\n") if re.search(r"\bcatch [a-z_]+ =>", x)]

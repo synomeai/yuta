@@ -47,25 +47,45 @@ private def witness (tries : Nat) (w : World) (h : Hole) : String :=
     | some xs => s!"\n  this goal is false at {show_ h.names.reverse xs}, though no input was found where the law is false"
     | none => "\n  no counterexample among small inputs; this does not show that it holds"
 
-private def refusal (r : Refused) : String :=
-  -- What is only said of a whole declaration is said once.
-  let own := r.faults.filter fun (_,h) => match h.kind with | .wrong t => !r.failed.contains t | _ => false
-  -- All the searches for counterexamples together take a small part of a second.
-  let tries := 6000
-  let rest := r.faults.filter fun (_,h) => h.kind matches .waiting _
-  "\n".intercalate (r.failed ++ own.map fun (w,h) => h.show ++ witness (tries / own.length) w h) ++
-    s!"\n{r.failed.length + own.length} wrong, {rest.length} waiting for them"
+/-- The faults told so far, each with its place if it has one, and the steps
+left to search for counterexamples. All the searches together take a small part
+of a second. -/
+private structure Told where
+  faults : List (Option Pos × String) := []
+  tries : Nat := 6000
+
+/-- Tell each fault of `w` that was not told before. The same fault at the same
+place, in two uses of a declaration with type parameters, is one. -/
+private def tell (told : IO.Ref Told) (w : World) : IO Unit := do
+  for m in w.failed do
+    unless (← told.get).faults.any (·.2 == m) do
+      told.modify fun t => {t with faults := (none,m)::t.faults}
+      IO.eprintln m
+  for h in w.holes do
+    let .wrong m := h.kind | continue
+    let now ← told.get
+    -- What is only said of a whole declaration is said once.
+    if now.faults.any fun (p,n) => n == m && (p.isNone || p == some h.pos) then continue
+    let tries := now.tries / 2
+    told.set {faults := (some h.pos,m)::now.faults, tries := now.tries - tries}
+    IO.eprintln (h.show ++ witness tries w h)
+  (← IO.getStderr).flush
 
 private def check (files rest : List String) : Run UInt32 := do
   let all ← readAll files
-  match made : assess all true with
+  -- A fault is told as soon as its declaration was read, and the rest is read on.
+  let told ← IO.mkRef {}
+  let ⟨r,same⟩ ← (assessing all true).follow (tell told)
+  match made : r with
   | .error e => throw e
-  | .ok (.error r) => throw (refusal r)
+  | .ok (.error r) =>
+    let waiting := (r.faults.filterMap fun (_,h) => if h.kind matches .waiting _ then some h.pos else none).eraseDups
+    throw s!"{(← told.get).faults.length} wrong, {waiting.length} waiting for them"
   | .ok (.ok raw) =>
     unless raw.owed.isEmpty do
       IO.println (unfinished raw.owed)
       return 1
-    let b := release (← MonadExcept.ofExcept (finishBuild (built true) all raw (by simp only [built,made]; rfl)))
+    let b := release (← MonadExcept.ofExcept (finishBuild (built true) all raw (by simp only [built,assess,same,made]; rfl)))
     if rest.isEmpty then
       let missing := openHoles all
       IO.println (if missing.isEmpty then "checked" else s!"checked, open: {", ".intercalate (missing.map Prod.snd)}")
