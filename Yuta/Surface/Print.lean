@@ -46,9 +46,14 @@ partial def Syn.text (n : Nat := 0) : Syn → String
 /-- An expression where statements may stand in front. -/
 partial def Syn.body (n : Nat := 0) : Syn → String
   | .bind _ u p t x b => "let " ++ usageText u ++ p.text ++ ((t.map (": " ++ Syn.text n ·)).getD "") ++
-      " = " ++ x.text n ++ "; " ++ b.body n
-  | .rewrite _ back e b => "rewrite " ++ (if back then "<- " else "") ++ e.text n ++ "; " ++ b.body n
+      " = " ++ x.text n ++ ";" ++ rest n b
+  | .rewrite _ back e b => "rewrite " ++ (if back then "<- " else "") ++ e.text n ++ ";" ++ rest n b
   | e => e.text n
+
+/-- What follows a statement, on a new line unless all of it is short. -/
+partial def rest (n : Nat) (b : Syn) : String :=
+  let t := b.body n
+  if t.length + n ≤ 60 && !t.contains '\n' then " " ++ t else "\n" ++ indent n ++ t
 
 partial def side (n : Nat) (e : Syn) : String := match e with
   | .same .. | .arrow .. => "(" ++ e.text n ++ ")"

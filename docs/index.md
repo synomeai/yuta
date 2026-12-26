@@ -38,6 +38,7 @@ git switch --detach archive/before-proof-cleanup   # 当時のコマンドを動
 - [名前解決の後に何を残すか](surface/after-names.md)　局所参照の位置、実行機械での名前消去、復元できない観測。
 
 - [穴を埋める、比べる、交換する](one-search.md)　仕様からの生成、候補の探索、仕様の比較、状態の交換を1つの操作にした。UK-H22。
+- [診断](surface/diagnostics.md)　誤りを穴として表し、場所と反例を出す。
 - [以前の例の行き先](surface/one-examples.md)、[一つの言葉にする設計](surface/one-language.md)
 - [辞書式の再帰](surface/lex-recursion.md)　`ack` と `merge` を書き換えずに書く。UK-H50。
 - [不要だった制限](surface/one-limits.md)　外した制限、残した制限と理由。UK-H19。

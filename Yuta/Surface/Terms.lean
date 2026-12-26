@@ -172,10 +172,9 @@ partial def shapeMotive (k : String) (sort : Expr) (leaf : Nat → List (Expr ×
       return b.abstractBody (← shapeMotive k sort leaf (depth+n) idx (done.map fun (z,e) => (up z,e)) rest)
     return .elim d bits large arms z
 
-/-- The shapes of the indices `ix`, as far as every row, and every other value of
-the family that the motive will be used at, says what is there. -/
-def shapesOf (f : Family) (ix : List Expr) (others : List (List Expr) := []) : M (List IndexShape) :=
-  return shapesFrom (← get) (← (f.rows.map (·.result) ++ others).mapM (·.mapM normal)) ix
+/-- The shapes of the indices `ix`, as far as every row says what is there. -/
+def shapesOf (f : Family) (ix : List Expr) : M (List IndexShape) :=
+  return shapesFrom (← get) (← f.rows.mapM (·.result.mapM normal)) ix
 
 /-- Shapes for a match, which also ask for an equation where one case has another
 constructor than the index and one does not say. For `h : Le(n, Z)` the case
@@ -502,6 +501,12 @@ def branchNames (depth : Nat) (rows : List Rule) (c : Nat) (name : String) (bits
     let x := match pats[i]? with | some (.var _ x) => x | _ => s!"x{depth+i}"
     if r then [x,x ++ "'"] else [x]).reverse
 
+/-- How a call is refused that no recursion here has the result of, and one
+where there is no recursion yet. -/
+def onlyOnParts := "may call itself only on"
+def onItself := "depends on itself"
+def noResult (m : String) : Bool := [onlyOnParts,onItself].any fun w => (m.splitOn w).length > 1
+
 /-- One function of a recursive group. `scope` starts with its parameters. -/
 structure Task where
   name : String
@@ -550,12 +555,8 @@ def beyondDirect (tasks : List Task) (t : Task) (r : Rule) : Bool :=
 would compute only that subexpression, not the recursive result. -/
 def Task.next? (t : Task) (r : Rule) : Option (Nat × Pos × List (Pat × Syn)) := do
   let .cases p (.name _ y []) "" arms := r.body | none
-  -- A catch-all does not inspect y. In particular, a deep call in some
-  -- other branch must not turn this match into an elimination on y.
-  let (.ctor ..,_)::_ := arms | none
   let q ← t.names.idxOf? y
   guard (t.open_.contains q && !r.pats.any (·.binds.contains y))
-  guard (beyondDirect [t] t r)
   return (q,p,arms)
 
 /-- A deeper part requires opening a child. Matching a different parameter
@@ -710,6 +711,12 @@ def inScope (s : Scope) : M (List String) := do
     out := out ++ [s!"{r.fn}({args}): {← pretty s a}"]
   return out
 
+/-- A goal and what is in scope, as text. Few holes are ever shown. -/
+def shown (s : Scope) (goal : Expr) : M (Thunk String × Thunk (List String)) := do
+  let w ← get
+  let text := fun {α : Type} (x : M α) (none : α) => Thunk.mk fun _ => ((x.run' w).toOption).getD none
+  return (text (pretty s goal) "",text (inScope s) [])
+
 def Hole.type (h : Hole) (takes : List Nat) : Expr :=
   let seen := h.ctx.zipIdx.map fun (b,i) =>
     if b.mode == lin && !takes.contains i then {b with mode := .index} else b
@@ -730,9 +737,10 @@ def leave (s : Scope) (p : Pos) (x : String) (goal : Expr) (kind : Missing) : M 
   let copies := (mine.filter (·.pos == p)).length
   let label := (if x != "" then x else s!"{p.line}_{p.col}") ++ (if copies == 0 then "" else s!"#{copies+1}")
   let budget := s.ctx.zipIdx.filterMap fun (b,i) => if b.mode == lin then some (i,"") else none
+  let (asks,known) ← shown s goal
   let h : Hole := {
-    key := s!"{owner}.?{label}", pos := p, kind, names := s.titles, ctx := s.ctx, goal
-    asks := ← pretty s goal, known := ← inScope s, mine := s.vars.map (·.1), budget := if s.live then budget else []
+    key := s!"{owner}.?{label}", law := s.inside, pos := p, kind, names := s.titles, ctx := s.ctx, goal
+    asks, known, mine := s.vars.map (·.1), budget := if s.live then budget else []
     calls := s.waiting.filterMap fun w => if w.unknown then some (w.name,w.call) else none}
   let env ← w.env.constant h.key reuse (h.type [])
   modify fun w => {w with env, holes := w.holes ++ [h]}
@@ -805,9 +813,25 @@ private def recursor (tasks : List Task) (k : String) (f : Family)
 
 mutual
 partial def check (s : Scope) (e : Syn) (want : Expr) : M Expr := do
+  let before ← get
+  let refused := fun (m : String) => do
+    set before
+    if !s.live && !s.proving then throw m
+    leave s e.pos "" want (.wrong m)
+  match before.recovery with
+  | .stop | .told => checked s e want
+  | .go => try checked s e want catch m => refused m
+  | .probe why => do
+    let t ← try checked s e want catch m => refused m
+    if unsettled (← get) t then return t
+    match infer (← get).env limit false s.ctx (← full t) with
+    | .error m => if m == why then refused m else return t
+    | .ok _ => return t
+
+partial def checked (s : Scope) (e : Syn) (want : Expr) : M Expr := do
   s.resume (← normal want) fun goal => do
   match e with
-  | .hole p x => leave s p x goal .wanted
+  | .hole p x => if x.startsWith "!" then leave s p "" goal (.wrong (x.drop 1).toString) else leave s p x goal .wanted
   | .cases p x e arms => do
     let (v,a) ← proofOf s x none
     let v ← if s.law then s.speakValue (← normal (← full v)) a else pure v
@@ -1011,9 +1035,9 @@ partial def fit (s : Scope) (ps : List String) (xs : List (Syn × Syn)) (found :
   let mut found := found
   for (t,x) in xs do
     if ps.all fun t => (found.lookup t).isSome then break
-    let a ← try some <$> (match x with
+    let a ← trial (match x with
       | .name _ c [] => if isUpper c then constructorType s c else (·.2) <$> synth s.still x none
-      | _ => (·.2) <$> synth s.still x none) catch _ => pure none
+      | _ => (·.2) <$> synth s.still x none)
     if let some a := a then found := learn (← get) ps t (← normal a) found
   return found
 
@@ -1028,17 +1052,16 @@ partial def selfCall (s : Scope) (p : Pos) (x : String) (xs : List Syn) : M (Exp
       unless ← r.fixed.allM (fun (q,v) => do
         let some y := xs[q]? | return false
         if y.open_ then return false
-        try return (← check s.still y (← typeOf s v)) == v
-        catch _ => return false) do continue
+        return (← trial (do check s.still y (← typeOf s v))) == some v) do continue
       let t ← match arg,r.course with
         | .name _ v [],_ => pure (s.vars.lookup v)
         | _,some c => if arg.open_ then pure none else
-          try some <$> (normal =<< full =<< check s.still arg c.sort) catch _ => pure none
+          trial (normal =<< full =<< check s.still arg c.sort)
         | _,none => pure none
       if let some (_,result) := (← r.all s).find? (some ·.1 == t) then return some (r,← result)
     return none
   let some (site,result) ← smaller
-    | failAt p s!"{x} may call itself only on {if first.course.isNone then "a direct part" else "a part"} of the value it matches first"
+    | failAt p s!"{x} {onlyOnParts} {if first.course.isNone then "a direct part" else "a part"} of the value it matches first"
   let rest := site.open_.filterMap (xs[·]?)
   applyArgs s p x result (← typeOf s result) rest
 
@@ -1336,7 +1359,7 @@ partial def demand (p : Pos) (base : String) (targs : List TRef) : M FnInfo := d
   let some entry := (← get).fns.lookup key | failAt p "unknown name"
   match entry.state with
   | .done f => return f
-  | .busy => failAt p s!"{short base} depends on itself"
+  | .busy => failAt p s!"{short base} {onItself}"
   | .pending =>
     if let some f ← takeFn ⟨check,synth,demand⟩ key base entry then return f
     define key base entry
@@ -1388,6 +1411,74 @@ partial def signature (key base : String) (entry : FnEntry) : M (List String × 
     return (names,bs,out)
 
 partial def define (key base : String) (entry : FnEntry) : M FnInfo := do
+  let before ← get
+  if before.recovery matches .stop then return ← defined key base entry
+  let body? := entry.decl.body
+  let again := fun (r : Recovery) (b : Option Syn) => do
+    let e : FnEntry := {entry with decl := {entry.decl with body := b}}
+    let put := fun ((k,f) : String × FnEntry) => if k == key then (k,{f with decl := e.decl}) else (k,f)
+    set {before with fns := before.fns.map put}
+    recovering r (defined key base e)
+  try again .go body? catch m => do
+  -- No type was wrong where it was read, so the kernel refused the whole term.
+  let some body := body? | throw m
+  let usage := (m.splitOn "every value as declared").length > 1
+  let reason := (m.splitOn "rejected by the kernel: ").getLast!
+  try (if usage then throw m else again (.probe reason) body?) catch _ => do
+  let fits := fun (b : Syn) => do
+    return (← trial (again .stop (some b))).isSome
+  -- The reason is of the whole term. Here it gets its place.
+  let own := entry.decl.pos.show ++ ": "
+  let hole := fun (e : Syn) => Syn.hole e.pos ("!" ++ if m.startsWith own then (m.drop own.length).toString else m)
+  unless ← fits (hole body) do
+    set before
+    throw m
+  again .told (some (← narrow fits hole id body))
+
+/-- `put (hole e)` is accepted. Leave out less of `e`, so that `put` still accepts what is left. -/
+partial def narrow (fits : Syn → M Bool) (hole : Syn → Syn) (put : Syn → Syn) (e : Syn) : M Syn := do
+  let parts := e.parts
+  let as := parts.map (·.2)
+  let holes := as.map hole
+  let all := fun (xs : List Syn) => put (e.withParts xs)
+  let inside := fun (xs : List Syn) (i : Nat) (x : Syn) => narrow fits hole (fun y => all (xs.set i y)) x
+  -- Each branch is right or wrong by itself, so each is checked without the others.
+  -- When all are right by themselves, no smaller place is to blame.
+  if (e matches .cases ..) && parts.length > 1 && (← fits (all holes)) then
+    let mut out := as
+    let mut found := false
+    for (x,i) in as.zipIdx do
+      unless ← fits (all (holes.set i x)) do
+        found := true
+        out := out.set i (← inside holes i x)
+    return if found then e.withParts out else hole e
+  -- The last part that is enough alone.
+  for ((tail,x),i) in parts.zipIdx.reverse do
+    if x matches .hole .. then continue
+    if ← fits (all (as.set i (hole x))) then
+      -- In an argument, a hole may hide a value that nobody used. That fault is of the whole path.
+      if !tail && (← brings x) then continue
+      return e.withParts (as.set i (← inside as i x))
+  -- Several parts are wrong at once.
+  if parts.length > 1 && (← fits (all holes)) then
+    let mut now := holes
+    for (x,i) in as.zipIdx do
+      if ← fits (all (now.set i x)) then now := now.set i x
+    if (now.zip as).any fun (a,b) => !(a matches .hole ..) || (b matches .hole ..) then
+      for (x,i) in as.zipIdx do
+        if now[i]? matches some (.hole _ _) then now := now.set i (← inside now i x)
+      return e.withParts now
+  return hole e
+
+/-- Whether the hole for `x`, in the state just made, uses a value that `x` does not name. -/
+partial def brings (x : Syn) : M Bool := do
+  let used := x.refs []
+  -- Unless it also gives one back: then the two were taken for each other here.
+  return (← get).holes.any fun h => h.pos == x.pos && (h.kind matches .wrong _) &&
+    (h.budget.any fun (i,t) => t.startsWith "use it" && !used.contains (h.names[i]?.getD "")) &&
+    !(h.budget.any fun (i,t) => t.startsWith "used" && used.contains (h.names[i]?.getD ""))
+
+partial def defined (key base : String) (entry : FnEntry) : M FnInfo := do
   let d := entry.decl
   let w ← get
   let owner := (base.splitOn ".").head!
@@ -1408,9 +1499,10 @@ partial def define (key base : String) (entry : FnEntry) : M FnInfo := do
       -- Only laws may use a law with a single-use parameter, so its proof need not count uses.
       let env ← (← get).env.constant key (if d.law && bs.any (·.mode == lin) then .index else reuse) ty
       let s := (names.zip bs).foldl (fun s (x,b) => s.push b x) ({mods := entry.scope, law := d.law} : Scope)
+      let (asks,known) ← shown s out
       let h : Hole := {
         key, pos := d.pos, kind := .assumed, names := s.names, ctx := s.ctx, goal := out
-        asks := ← pretty s out, known := ← inScope s}
+        asks, known}
       modify fun w => {w with env, holes := w.holes ++ [h]}
       let f : FnInfo := ⟨key,names,d.law,ty⟩
       setState key (.done f)
@@ -1442,7 +1534,16 @@ partial def define (key base : String) (entry : FnEntry) : M FnInfo := do
     let some {state := .done f, ..} := (← get).fns.lookup key | failAt d.pos "missing definition"
     return f
 
-partial def finish (key : String) (d : FnDecl) (names : List String) (ty term : Expr) : M FnInfo := do
+/-- A refused declaration, for those that use it. -/
+partial def stated (key : String) (d : FnDecl) (names : List String) (ty : Expr) : M FnInfo := do
+  let env ← (← get).env.constant key reuse ty
+  modify ({· with env})
+  let f : FnInfo := ⟨key,names,d.law,ty⟩
+  setState key (.done f)
+  return f
+
+partial def finish (key : String) (d : FnDecl) (names : List String) (ty term : Expr) (partly := false) : M FnInfo := do
+  if d.law && ((← get).recovery matches .told) then return ← stated key d names ty
   let w ← share d (← get) key ty term
   let whole := expand w.defs term
   let attempt := match w.env.constant key reuse ty term with
@@ -1451,6 +1552,12 @@ partial def finish (key : String) (d : FnDecl) (names : List String) (ty term : 
     | ok => ok
   match attempt with
   | .error m => do
+    -- What is left of a body with a refused part may fail for that part alone.
+    if !partly && !(w.recovery matches .stop) && (w.holes.any fun h => h.law == key && (h.kind matches .wrong _)) then
+      let (bs,out) := opened names.length [] ty
+      let s := (names.zip bs).foldl (fun s (x,b) => s.push b x)
+        ({mods := [(key.splitOn ".").headD ""], law := d.law, inside := key} : Scope)
+      return ← finish key d names ty (lams bs (← leave s d.pos "" out (.waiting "waits for the refused parts of its body"))) true
     if let some k := if d.law then none else w.lawOnly.find? fun k => anyGlobal (· == k) term then
       failAt d.pos s!"{d.name} is a function, but it uses the law {short k}, whose proof does not count single-use values; only laws may use it"
     failAt d.pos (explain d m)
@@ -1475,6 +1582,10 @@ partial def finish (key : String) (d : FnDecl) (names : List String) (ty term : 
     let f : FnInfo := ⟨key,names,d.law,ty⟩
     setState key (.done f)
     return f
+where
+  opened : Nat → List Binder → Expr → List Binder × Expr
+    | n+1,bs,.pi _ m a t => opened n (bs ++ [⟨m,a⟩]) t
+    | _,bs,t => (bs,t)
 
 /-- Decide which hole uses each single-use value. Every division that the
 kernel accepts is kept in the report, since the author may still choose. -/
@@ -1563,11 +1674,10 @@ partial def recurse (t : Task) : M Expr := do
   let some inst := (← get).instOf k ix | failAt t.pos s!"{t.name} cannot match this value"
   -- Parts of a type that refers to this one share its family, but stay fields.
   let own := inst.sort.isPrefixOf
-  let shapes ← shapesOf f ix (f.rows.flatMap fun row => row.fields.filterMap fun
-    | .child _ ci => if own ci then some ci else none
-    | .stored _ => none)
+  let shapes ← shapesOf f ix
   let motive ← motiveOf k shapes (← typeOf s goal) t.subject goal
-  let routes ← routesTo f shapes own
+  -- At a part whose indices have other shapes, the motive says nothing.
+  let routes ← routesTo f shapes fun ci => own ci && (solveAll shapes ci).isSome
   let eliminate ← recursor [t] k f routes motive fun deep row j bits b own => do
     if (solveAll shapes (← row.result.mapM normal)).isNone then return .intro k j own
     let g ← branchGoal b k j row motive
@@ -1608,10 +1718,26 @@ partial def arm (t : Task) (inst : Inst) (k : String) (j : Nat) (s : Scope) (goa
       if r.pats.all plain && visible &&
           ((← typeOf here (.var (t.open_.reverse.idxOf q))) matches .fam ..) then
         let fixed := (t.at_,whole) :: t.fixed.map fun (i,v) => (i,lift depth v)
-        return ← recurse {t with
+        let before ← get
+        let again := recurse {t with
           scope := here, at_ := q, rebound := t.open_, open_ := t.open_.erase q
           out := goal, arms := arms.map fun (a,b) => ⟨[a],[],b,a.pos⟩
           pos := p, grouped := false, fixed}
+        -- The results there are may be enough. Then this is a match as any other.
+        match ← attempt (matrix s goal fields rows t.pos) with
+        | .ok e => return e
+        | .error m =>
+          if noResult m then return ← again
+          if before.recovery matches .stop then throw m
+          -- It is refused, and read on only to show the other faults. A missing
+          -- result is none of them, if a recursion here would have it.
+          let since := fun (w : World) => w.holes.drop before.holes.length
+          let e ← matrix s goal fields rows t.pos
+          unless (since (← get)).any (match ·.kind with | .wrong m => noResult m | _ => false) do return e
+          set before
+          let e ← again
+          if (since (← get)).isEmpty then throw m
+          return e
     matrix s goal fields rows t.pos
 
 /-- Bind the parameters that change between calls. Terms in `keep` follow. -/
@@ -1641,8 +1767,14 @@ partial def together (group : List (String × String)) : M Unit := do
     let task : Task := ⟨d.name,d.law,names,s,r,(List.range names.length).filter (· != r),out,
       arms.map fun (q,b) => ⟨[q],[],b,q.pos⟩,p,true,[],[]⟩
     return (key,d,bs,task)
+  let old := (← get).holes.length
   let terms ← groupBodies (tasks.map (·.2.2.2))
-  for ((key,d,bs,t),body) in tasks.zip terms do
+  let refused := ((← get).holes.drop old).any (·.kind matches .wrong _)
+  for (((key,d,bs,t),body),i) in (tasks.zip terms).zipIdx do
+    -- The terms differ only in the result that they read. After a refusal the first is enough.
+    if refused && d.law && i > 0 then
+      discard <| stated key d t.names (pis false bs t.out)
+      continue
     let args := t.open_.map (.var ∘ t.slot)
     discard <| finish key d t.names (pis false bs t.out) (lams bs (apps body args))
 

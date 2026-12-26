@@ -79,8 +79,8 @@ theorem supported {w k} (h : Holds w k) : Supported [home] [home] 2 w home f [] 
   refine ⟨.con "Z" [],⟨2,?_⟩,?_⟩
   · simp only [evalAt]
     rfl
-  · have e : stated [home] 2 home f [] = .data "A" "N" [] [] := by
-      simp only [stated,typeAt,home,f,Option.bind,Option.getD]
+  · have e : Meaning.stated [home] 2 home f [] = .data "A" "N" [] [] := by
+      simp only [Meaning.stated,typeAt,home,f,Option.bind,Option.getD]
       rfl
     rw [e]
     exact .leaf (md := home) (d := natD) (c := z) (.head _) rfl rfl rfl rfl rfl rfl rfl

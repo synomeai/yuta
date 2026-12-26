@@ -68,23 +68,23 @@ def linkAll (w out : World) : Err Linking := do
 
 /-- Elaborate the fillers `fill` of a Spec, which see the modules `ms`. `rest`
 is the world of the modules that fill nothing. -/
-def checkFillers (ms fill : List Module) (spec : String) (rest : World) : Err (World × List (String × World)) := do
-  let w ← load ms (fill.map (spec,·.name)) true
+def checkFillers (ms fill : List Module) (spec : String) (rest : World) (diagnose := false) : Err (World × List (String × World)) := do
+  let w ← load ms (fill.map (spec,·.name)) true diagnose
   let within := fun (ms : List Module) (k : String) => ms.any fun m => k.startsWith (m.name ++ ".")
   -- With something still to write, nothing can be taken: it may be needed.
-  if rest.holes.any fun h => !(h.kind matches .assumed) then return ← checkAll w
+  if !rest.failed.isEmpty || rest.holes.any fun h => !(h.kind matches .assumed) then return ← checkAll w
   let w ← w.beside rest
   let (w,trials) ← checkAll w (within (fill ++ ms.filter (·.name == spec)))
   let alone := fun (w : World) => {w with rest := none, made := {}, taken := {}}
   return (alone w,(trials.filter (within fill ·.1)).map fun (k,w) => (k,alone w))
 
-def splitParts (all : List Module) : Err (List Part) := do
+def splitParts (all : List Module) (diagnose := false) : Err (List Part) := do
   let specs := (all.filterMap (·.of)).eraseDups
   let mut out : List Part := []
   -- Modules that fill nothing are checked once, with every hole unknown.
   let others := all.filter (·.of.isNone)
   let rest ← if others.isEmpty then pure none else do
-    let (w,trials) ← checkAll (← load others [] true)
+    let (w,trials) ← checkAll (← load others [] true diagnose)
     pure (some (others,w,trials))
   for spec in specs do
     let fill := all.filter (·.of == some spec)
@@ -102,7 +102,7 @@ def splitParts (all : List Module) : Err (List Part) := do
         let .data d := item | continue
         if h.ctors.isNone && h.name == d.name && h.info && !d.info then
           fail d.pos s!"{spec} says data {d.name}, so a type of resources cannot fill it"
-    let (w,trials) ← checkFillers ms fill spec ((rest.map (·.2.1)).getD {})
+    let (w,trials) ← checkFillers ms fill spec ((rest.map (·.2.1)).getD {}) diagnose
     out := out ++ [⟨some spec,ms,w,trials,true⟩]
   -- A Spec that only its fillers see is in their part already.
   let seen := (others.filter fun m => !specs.contains m.name).flatMap (visible all)
@@ -153,23 +153,42 @@ structure Built where
   /-- The parts that were linked. Without any, `world` is all there is. -/
   parts : List Placed := []
 
+/-- What is wrong in modules that were read to the end. -/
+structure Refused where
+  /-- Declarations that no hole could mend, with the reason. -/
+  failed : List String
+  /-- The holes that were left for what is wrong, and for what needs it. -/
+  faults : List (World × Hole)
+
 /-- Check every module. When nothing fills a hole anywhere, the holes stay
-unknown and nothing can be run. Nothing is linked while a part is unfinished. -/
-def build (all : List Module) : Err Built := do
-  let parts ← splitParts all
+unknown and nothing can be run. Nothing is linked while a part is unfinished.
+With `diagnose`, the modules are read on after a refusal. -/
+def assess (all : List Module) (diagnose : Bool) : Err (Except Refused Built) := do
+  let parts ← splitParts all diagnose
   let specs := parts.filterMap (·.spec)
   let holes := openHoles all
   let parts ← order specs (parts.length+1) parts []
   let trials := parts.flatMap fun p => p.trials.map fun t => (p.modules,t)
+  let owed := parts.flatMap Part.owes
+  let failed := (parts.flatMap (·.world.failed)).eraseDups
+  if owed.any (·.kind matches .wrong _) || !failed.isEmpty then
+    return .error ⟨failed,parts.flatMap fun p => p.owes.map (p.world,·)⟩
   if specs.isEmpty then
     let some p := parts.head? | throw "no modules"
-    return {world := p.world, owed := p.owes, trials}
-  let owed := parts.flatMap Part.owes
+    return .ok {world := p.world, owed := p.owes, trials}
   if let some p := parts.head? then
-    unless owed.isEmpty do return {world := p.world, owed, trials}
+    unless owed.isEmpty do return .ok {world := p.world, owed, trials}
   if let (p,x)::_ := holes then fail p s!"nothing fills {x}"
   let (w,placed) ← link parts
-  return ⟨{w with fillers := all.filterMap fun m => m.of.map (·,m.name)},[],trials,placed⟩
+  return .ok ⟨{w with fillers := all.filterMap fun m => m.of.map (·,m.name)},[],trials,placed⟩
+
+/-- `assess`, for those who only want the program. -/
+def built (diagnose : Bool) (all : List Module) : Err Built := do
+  match ← assess all diagnose with
+  | .ok b => return b
+  | .error _ => throw "refused"
+
+def build (all : List Module) : Err Built := built false all
 
 /-! Running. The machine and the kernel compute the same call, and must agree. -/
 
@@ -179,11 +198,15 @@ def Hole.show (h : Hole) : String :=
     | .assumed => s!"{h.pos.show}: nothing fills {h.key}"
     | .wanted => s!"{h.pos.show}: {short h.key}"
     | .waiting _ => s!"{h.pos.show}: decided after the other holes"
+    -- A reason that knows its own place may name a smaller one.
+    | .wrong t => if t.startsWith (h.pos.file ++ ":") then t else s!"{h.pos.show}: {t}"
+  let refused := h.kind matches .wrong _
   let budget := h.budget.filterMap fun (i,t) => match h.names[i]? with
-    | some x => some s!"  {x}: {t}"
+    -- After a refusal, only the values that the source can name here.
+    | some x => if refused && (!h.mine.contains x || h.names.idxOf x < i) then none else some s!"  {x}: {t}"
     | none => none
   let why := match h.kind with | .waiting t => [s!"  now {t}"] | _ => []
-  "\n".intercalate ([title] ++ h.known.map ("    " ++ ·) ++ [s!"  ⊢ {h.asks}"] ++ budget ++ why)
+  "\n".intercalate ([title] ++ h.known.get.map ("    " ++ ·) ++ [s!"  ⊢ {h.asks.get}"] ++ budget ++ why)
 
 def run (w : World) (key : String) (inputs : List String) : Err String := do
   let some (e : FnEntry) := w.fns.lookup key | throw s!"unknown function {short key}"
