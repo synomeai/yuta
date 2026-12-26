@@ -26,6 +26,8 @@ D ::= · | D, data F^S (Δ) : Ix → Type
 
 ## 全体の一本の道
 
+「前の段から使うもの」は、Lean の証明が参照している定数をたどって確かめた。
+
 | 段 | 内容 | 前の段から使うもの | 主定理 |
 |---|---|---|---|
 | 0 | 使用量の代数。`D = Q × Q`、加法、`ρ·`、順序 `Within`、分岐の合計 `Bill` | なし | `Linear.bill` |
@@ -36,8 +38,8 @@ D ::= · | D, data F^S (Δ) : Ix → Type
 | 5 | 型を述語として読む。強正規化、標準形、無矛盾性 | 3、4 | `strong`、`Built.canonical`、`Built.consistent` |
 | 6 | 判定可能性。検査器は規則が受理するものをちょうど受理する | 4、5 | `dataR`、`push_iff`、`termR` |
 | 7 | 部品。穴埋めと接続の後に再検査が要らない | 3 | `Built.fill`、`TermOK.fill`、`linkAll`、`Linked.term` |
-| 8 | 実行。`--run` の機械は必ず結果を返し、核の計算と一致する | 4、5、7 | `Surface.Machine.runs`、`agrees` |
-| 9 | 型を関係として読む。隠した実装を交換しても答えが同じ | 1、3、6 | `Many.abstraction`、`Many.interchange`、`Many.modules` |
+| 8 | 実行。`--run` の機械は必ず結果を返し、核の計算と一致する | 4、5、6 | `Surface.Machine.runs`、`agrees` |
+| 9 | 型を関係として読む。隠した実装を交換しても答えが同じ | 3、4、5 | `Many.abstraction`、`Many.interchange`、`Many.modules` |
 | 10 | `.yuta` の意味と、変換の正しさの主張 | 8 | `Runs.unique`。**変換の正しさ `Right` は未証明** |
 
 段3では、帰納法が判断ごとに1回ずつある。段5と段9は、どちらも型の解釈と「受理された `data` はその解釈を保つ」(`adequate`)からなるが、別の証明である。[1つにしていない理由](uk-hidden-types.md#以前の証明uk-h34と比べて)。
