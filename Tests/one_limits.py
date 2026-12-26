@@ -472,6 +472,30 @@ ACCEPTED += [
 ]
 
 
+# One binder per name in each group, including a whole nested pattern.
+REFUSED += [
+    ("function arguments", "fn f(a: N, a: N): N { a }", "duplicate binder a"),
+    ("type parameters", "fn f[A, A](a: A): A { a }", "duplicate binder A"),
+    ("lambda arguments", "fn f: (N, N) -> N { fn(x, x) { x } }", "duplicate binder x"),
+    ("arrow arguments", "fn f(g: (a: N, a: N) -> N): N { Z }", "duplicate binder a"),
+    ("constructor fields", "data C { C(x: N, x: N); }", "duplicate binder x"),
+    ("indices", "data C(x: N, x: N) { }", "duplicate binder x"),
+    ("nested pattern", "fn f(ns: List[N]): N { match ns { Cons(x, Cons(x, _)) => x; _ => Z; } }", "duplicate binder x"),
+    ("equation and pattern", "fn f(n: N): N { match n as x { S(x) => x; Z => Z; } }", "duplicate binder x"),
+    ("let pair", "fn f: N { let (a, a) = (Z, Z); a }", "duplicate binder a"),
+    ("run input", "fn f(g: (N, N) -> N): N { g(Z, Z) }", "input:1:7: duplicate binder x, first bound at input:1:4", "f", "fn(x, x) { x }"),
+]
+ACCEPTED += [
+    ("argument shadows function", "fn f(f: N): N { f }", ["f", "S(Z)"], "S(Z)"),
+    ("callable shadows function", "fn f(f: N -> N): N { f(Z) }", ["f", "fn(n) { S(n) }"], "S(Z)"),
+    ("branch shadows function", "fn f(n: N): N { match n { S(f) => f; Z => Z; } }", ["f", "S(Z)"], "Z"),
+    ("module name is not a type", "Library N { } Library A { use N; data N { Z; } fn f(x: N): N { x } }", ["f", "Z"], "Z"),
+    ("outer scope", "fn f(a: N): N { let a = S(a); a }", ["f", "Z"], "S(Z)"),
+    ("separate arms", "data C { L(N); R(N); } fn f(c: C): N { match c { L(x) => x; R(x) => x; } }", ["f", "R(Z)"], "Z"),
+    ("anonymous fields and wildcards", "data C { C(N, N); } fn f(c: C): N { match c { C(_, _) => Z; } }", ["f", "C(Z, Z)"], "Z"),
+]
+
+
 def call(program, run=()):
     text = program if program.startswith(("Spec", "Library")) else "Library M {\n%s\n%s\n}" % (BASE, program)
     with tempfile.TemporaryDirectory() as d:

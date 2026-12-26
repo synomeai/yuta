@@ -19,31 +19,50 @@ inductive Val where
   | fn (home : String) (vars : List (String × Val)) (params : List String) (body : Syn)
   deriving Inhabited
 
-/-- The declarations that a name can mean, nearest module first: its own, then
-those it uses, then the ones these use. -/
-def opened (all : List Module) (m : Module) : List String :=
+/-- Source interpretation has its own traversal of the import graph. It
+uses no elaboration tables. Candidate order has no semantic significance. -/
+def opened (m : Module) : List String :=
   m.items.filterMap (fun | .use _ x => some x | _ => none) ++ m.via.toList ++ m.of.toList
 
 def near (all : List Module) : Nat → List String → List String
   | 0,ms => ms
   | n+1,ms => near all n (ms ++ (ms.flatMap fun x =>
-      ((all.find? (·.name == x)).map (opened all)).getD []).filter (!ms.contains ·)).eraseDups
+      ((all.find? (·.name == x)).map opened).getD []).filter (!ms.contains ·)).eraseDups
 
-/-- What is found first, and the module that declares it. -/
-def named (all : List Module) (home : String) (pick : Item → Option α) : Option (String × α) :=
-  (near all all.length [home]).findSome? fun x => do
-    let m ← all.find? (·.name == x)
-    return (x,← m.items.findSome? pick)
+private def only : List α → Option α
+  | [a] => some a
+  | _ => none
 
-/-- Everything of that name in sight, for asking whether it is the only one. -/
-def candidates (all : List Module) (home : String) (pick : Item → Option α) : List (String × α) :=
-  (near all all.length [home]).filterMap fun x => do
-    let m ← all.find? (·.name == x)
-    return (x,← m.items.findSome? pick)
+/-- Independent interpretation on parsed modules. A declaration of the
+current module wins. Else compare all providers, counting a filled Spec
+and the implementation of that name only once. -/
+def named (all : List Module) (home : String) (pick : Item → Option α) : Option (String × α) := do
+  let m ← all.find? (·.name == home)
+  if let some d := m.items.findSome? pick then return (home,d)
+  let offers := (near all all.length [home]).filterMap fun k => do
+    let n ← all.find? (·.name == k)
+    let i ← n.items.find? fun i => (pick i).isSome
+    let hole := match i with
+      | .fn d => d.body.isNone
+      | .data d => d.ctors.isNone
+      | _ => false
+    return (n, hole, ← pick i)
+  only (offers.filterMap fun (n,hole,d) =>
+    if hole && offers.any (fun o => o.1.of == some n.name) then none else some (n.name,d))
+
+/-- Without an expected type two constructors with the same spelling are
+ambiguous even in one module. -/
+private def constructorOwner (all : List Module) (home c : String) : Option (String × DataDecl) :=
+  let sight := near all all.length [home]
+  only (all.flatMap fun m =>
+    if !sight.contains m.name then [] else m.items.filterMap fun
+      | .data d => if (d.ctors.getD []).any (·.name == c) then some (m.name,d) else none
+      | _ => none)
 
 /-- The module that fills a hole of `spec`. -/
 def filler (all : List Module) (spec : String) (pick : Item → Option α) : Option (String × α) :=
-  all.findSome? fun m => if m.of == some spec then (m.items.findSome? pick).map (m.name,·) else none
+  only (all.filterMap fun m =>
+    if m.of == some spec then (m.items.findSome? pick).map (m.name,·) else none)
 
 def fnItem (x : String) : Item → Option FnDecl
   | .fn d => if d.name == x then some d else none
@@ -217,9 +236,7 @@ def inferAt (all : List Module) : Nat → Names → Syn → Option Ty
       let out ← d.out
       return typeAt all n s' (if rest.isEmpty then out else .arrow d.pos false rest out)
     let built := fun (c : String) (xs : List Syn) => do
-      let (m,d) ← named all s.home fun
-        | .data d => if (d.ctors.getD []).any (·.name == c) then some d else none
-        | _ => none
+      let (m,d) ← constructorOwner all s.home c
       let k ← (d.ctors.getD []).find? (·.name == c)
       let types := known d.tparams [] k.fields xs
       let args := d.tparams.map fun p => (types.lookup p).getD .bad
@@ -232,7 +249,7 @@ def inferAt (all : List Module) : Nat → Names → Syn → Option Ty
     | .name _ x ts => match s.vars.lookup x with
       | some (_,t) => some t
       | none => if x == "refl" then none else if isUpper x then built x [] else result x ts []
-    | .call _ (.name p x ts) xs =>
+    | .call _ (.name _ x ts) xs =>
       match s.vars.lookup x with
       | some (_,t) => along (s.run all) t xs
       | none =>

@@ -71,8 +71,23 @@ private partial def trees (n : Names) (ts : Array Tok) (v : Value) : E (List Tre
   | _ => throw "expected trees"
 
 /-- The tree that the Lean parser makes of them. What it refuses beyond the
-grammar is refused here: empty parentheses, small and capital letters. -/
+grammar is refused here: empty parentheses, small and capital letters, and a
+name introduced twice in one list or one pattern. -/
 private def bad : Err α := .error "refused"
+
+private def distinct (xs : List String) : Err Unit :=
+  let xs := xs.filter (· != "")
+  if xs.eraseDups.length == xs.length then return else bad
+
+private def bound (q : Pat) : List String := match q with
+  | .wild _ => []
+  | .var _ x => [x]
+  | .ctor _ _ qs => (qs.attach.map fun ⟨q,_⟩ => bound q).flatten
+  | .tuple _ a b => bound a ++ bound b
+
+private def lone : Param → String
+  | .mk _ _ "" (some (.name _ x [])) => x
+  | .mk _ _ x _ => x
 
 private def mode (t : Tree) : Err (Option Mode) :=
   match t with
@@ -122,16 +137,23 @@ private partial def arrow (a : Syn) : List Tree → Err Syn
 private partial def sum : Tree → Err Syn
   | .node [.leaf t,x,.node e,.leaf _,.node r] => do
     let e ← match e with | [_,.leaf e] => pure e.text | _ => pure ""
-    return .cases t.pos (← sum x) e (← arms r)
+    let r ← arms r
+    r.forM fun (q,_) => distinct (e :: bound q)
+    return .cases t.pos (← sum x) e r
   | .node [b@(.node _)] => block b
-  | .node [.leaf t,.leaf _,.node ps,b] => return .lam t.pos (← many param ps) (← block b)
+  | .node [.leaf t,.leaf _,.node ps,b] => do
+    let ps ← many param ps
+    distinct (ps.map lone)
+    return .lam t.pos ps (← block b)
   | .node [.leaf p] => return .hole p.pos ""
   | .node [.leaf p,.leaf x] => return .hole p.pos x.text
   | .node [.leaf t,.node ps,.node r] => do
     if t.text == "(" then
       let ps ← many param ps
       match r with
-      | [.leaf a,b] => return .arrow t.pos (a.text == "-o") ps (← expr b)
+      | [.leaf a,b] =>
+        distinct (ps.map (·.name))
+        return .arrow t.pos (a.text == "-o") ps (← expr b)
       | _ =>
         let rec nest : List Param → Err Syn
           | [.mk _ none "" (some a)] => return a
@@ -155,10 +177,10 @@ private partial def param : Tree → Err Param
       | _ => bad
     let m := u.bind fun u => usages.lookup u.text
     match b with
-    | [.leaf x,_,t] => return .mk (u.getD x).pos m x.text (some (← expr t))
+    | [.leaf x,_,t] => return .mk x.pos m x.text (some (← expr t))
     | [t] =>
       let t' ← expr t
-      return .mk ((u.map (·.pos)).getD (start t).pos) m "" (some t')
+      return .mk (start t).pos m "" (some t')
     | _ => bad
   | _ => bad
 
@@ -178,7 +200,9 @@ private partial def block : Tree → Err Syn
 private partial def body : Tree → Err Syn
   | .node [.leaf t,u,q,.node ty,_,x,_,b] => do
     let ty ← match ty with | [_,t] => some <$> expr t | _ => pure none
-    return .bind t.pos (← mode u) (← pattern q) ty (← expr x) (← body b)
+    let q ← pattern q
+    distinct (bound q)
+    return .bind t.pos (← mode u) q ty (← expr x) (← body b)
   | .node [.leaf t,.node back,e,_,b] => return .rewrite t.pos (!back.isEmpty) (← expr e) (← body b)
   | .node [e] => expr e
   | _ => bad
@@ -195,6 +219,12 @@ private def may (item : Tree → Err α) : Tree → Err (List α)
   | .node [] => return []
   | _ => bad
 
+/-- A list that introduces its names together. -/
+private def together (item : Tree → Err α) (name : α → String) (t : Tree) : Err (List α) := do
+  let xs ← may item t
+  distinct (xs.map name)
+  return xs
+
 private def out : Tree → Err (Option Syn)
   | .node [] => return none
   | .node [_,t] => some <$> expr t
@@ -202,17 +232,17 @@ private def out : Tree → Err (Option Syn)
 
 private partial def ctors : List Tree → Err (List Ctor)
   | [.leaf _] => return []
-  | [.leaf x,ps,t,_,.node r] => return ⟨x.pos,x.text,← may param ps,← out t⟩ :: (← ctors r)
+  | [.leaf x,ps,t,_,.node r] => return ⟨x.pos,x.text,← together param (·.name) ps,← out t⟩ :: (← ctors r)
   | _ => bad
 
 private def item : Tree → Err Item
   | .node [_,.leaf x,.leaf _] => return .use x.pos x.text
   | .node [.leaf t,.leaf x,ts,ps,.node b] => do
     let cs ← match b with | [_,.node r] => some <$> ctors r | _ => pure none
-    return .data ⟨x.pos,x.text,t.text == "data",← may name ts,← may declared ps,cs⟩
+    return .data ⟨x.pos,x.text,t.text == "data",← together name id ts,← together declared (·.name) ps,cs⟩
   | .node [.leaf t,.leaf x,ts,ps,o,.node b] => do
     let b ← match b with | [b@(.node _)] => some <$> block b | _ => pure none
-    return .fn ⟨x.pos,x.text,t.text == "law",← may name ts,← may declared ps,← out o,b⟩
+    return .fn ⟨x.pos,x.text,t.text == "law",← together name id ts,← together declared (·.name) ps,← out o,b⟩
   | _ => bad
 
 private partial def items : List Tree → Err (List Item)
@@ -276,7 +306,7 @@ def compare (w : World) (n : Names) (parser : Expr) (file src : String) : IO Boo
     return true
   | .ok (.stop p),.error e =>
     -- Lean may complain earlier of something that the grammar allows.
-    if ["must name the Spec","empty parentheses"].any fun m => (e.splitOn m).length > 1 then return false
+    if ["must name the Spec","empty parentheses","duplicate binder"].any fun m => (e.splitOn m).length > 1 then return false
     unless e.startsWith (p.show ++ ":") do discard <| differ s!"stopped at {p.show}, but Lean says {e}"
     return false
   | .ok .refused,.error _ => return false

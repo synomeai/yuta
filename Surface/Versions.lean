@@ -7,20 +7,15 @@ second version gets a prime after each name, so `put` and `put'` can be written
 in one program. The result is ordinary source, checked like any other. -/
 namespace Surface
 
-def isHole : Item → Bool
-  | .data d => d.ctors.isNone
-  | .fn d => d.body.isNone
-  | .use .. => false
-
 private def named (m : Module) : List Item := m.items.filter fun | .use .. => false | _ => true
 
 private def makes (x : String) : Item → Bool
   | .data d => (d.ctors.getD []).any (·.name == x)
   | _ => false
 
-/-- The declaration that a free name means in a module: the nearest one. -/
+/-- The unique declaration meant here, with its module. -/
 def declares (all : List Module) (m : Module) (x : String) : Option String :=
-  ((visible all m).find? fun k => all.any fun n => n.name == k && (named n).any (·.name == x)).map (· ++ "." ++ x)
+  (Names.resolve (nameScopes all m (visible all m) x)).map (· ++ "." ++ x)
 
 /-- The types with a constructor of that name. The expected type chooses one. -/
 def builds (all : List Module) (m : Module) (x : String) : List String :=
@@ -73,6 +68,11 @@ private def words (ms : List Module) : Err (List String) :=
 /-- Put two versions into one program. Afterwards every name is looked up
 again: it has to mean what it meant when the versions were apart. -/
 def sideBySide (old new : List Module) (holes : Bool) : Err Versions := do
+  -- An ambiguous reference must not be mistaken for an absent reference
+  -- when deciding which parts may be shared or renamed.
+  for all in [old,new] do
+    for m in all do
+      for i in named m do settled all m i.pos i.name i.refs
   let same := common old new holes
   let primed := (new.flatMap fun m => (named m).filterMap fun i =>
     if same.contains (m.name ++ "." ++ i.name) then none else some i.name).eraseDups
