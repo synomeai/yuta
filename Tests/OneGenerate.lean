@@ -1,6 +1,6 @@
-import Surface.Link
+import Yuta.Surface.Link
 
-/-! The code generator written in yuta (`Examples/One/Codegen`) must give the
+/-! The code generator written in yuta (`Examples/Codegen`) must give the
 same code as `Surface.Machine.gen`, for every function of the other examples.
 Its correctness is proved in yuta itself; this checks that the Lean version,
 which runs programs today, agrees with it. -/
@@ -77,7 +77,7 @@ private def load (files : List String) : IO World := do
   return (← IO.ofExcept r).world
 
 def run (groups : List (List String)) : IO Unit := do
-  let w ← load ["Examples/One/Codegen/Spec.yuta","Examples/One/Codegen/Direct.yuta"]
+  let w ← load ["Examples/Codegen/Spec.yuta","Examples/Codegen/Direct.yuta"]
   let names : Names := w.insts.flatMap fun i => i.ctors.map fun (c,j) => (c,i.family,j)
   let some gen := w.defs.lookup "Direct.gen" | throw (IO.userError "the generator is missing")
   let outer ← IO.ofExcept (make names "Outer" [])
@@ -111,4 +111,4 @@ def programs : List (List String) :=
 end Tests.OneGenerate
 
 def main : IO Unit :=
-  Tests.OneGenerate.run (Tests.OneGenerate.programs.map (·.map fun f => s!"Examples/One/{f}.yuta"))
+  Tests.OneGenerate.run (Tests.OneGenerate.programs.map (·.map fun f => s!"Examples/{f}.yuta"))

@@ -1,4 +1,4 @@
-import Surface.Reread
+import Yuta.Surface.Reread
 
 /-! Break the translation on purpose. Every changed function, law and type
 must be noticed by reading the source again, even where the kernel would
@@ -36,7 +36,7 @@ partial def changes (w : World) (n : Nat) (t : Expr) : List Expr :=
 
 def load (paths : List String) : IO (List Module × World) := do
   let mut all : List Module := []
-  for p in paths do all := all ++ (← IO.ofExcept (parse p (← IO.FS.readFile s!"Examples/One/{p}.yuta")))
+  for p in paths do all := all ++ (← IO.ofExcept (parse p (← IO.FS.readFile s!"Examples/{p}.yuta")))
   let {world := w, ..} ← IO.ofExcept (build all)
   IO.ofExcept (Reread.compare all w)
   return (all,w)

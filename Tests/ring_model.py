@@ -1,5 +1,5 @@
 """A circular buffer with physical slots, the model that `Tests/one.py` compares
-Examples/One/Ring with: each prefix of a sequence of operations and its state."""
+Examples/Ring with: each prefix of a sequence of operations and its state."""
 from random import Random
 
 

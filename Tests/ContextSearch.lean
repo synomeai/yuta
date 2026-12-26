@@ -1,5 +1,5 @@
 import Tests.ParameterSearch
-import research.OneContext.Check
+import Yuta.Kernel.OneContext.Check
 
 /-! Counterexamples for one context `Γ, x^s :ᵐ A [:= t]`, where `λ`, `Π`, `Σ`,
 fields and parameters may carry the copy mark as well, and the term of a redex

@@ -6,7 +6,7 @@ import tempfile
 from ring_model import cases
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-HERE = ROOT / "Examples/One"
+HERE = ROOT / "Examples"
 BIN = ROOT / ".lake/build/bin/yuta"
 
 

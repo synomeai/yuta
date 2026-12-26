@@ -1,5 +1,5 @@
 import research.UK3.Machine
-import research.UK3.Spine
+import Yuta.Kernel.UK3.Spine
 
 namespace UK3.Dynamic
 open UK2 UK25

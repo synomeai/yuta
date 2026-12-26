@@ -1,6 +1,6 @@
-import Surface.Link
+import Yuta.Surface.Link
 
-/-! The parser written in yuta (`Examples/One/Parser`) must build the trees that
+/-! The parser written in yuta (`Examples/Parser`) must build the trees that
 `Surface.parse` builds. yuta proves, for every grammar, that the parser returns
 only trees of the grammar and finds each of them; this checks that the grammar
 written in yuta is the one of the Lean version. -/
@@ -268,7 +268,7 @@ private partial def modules : Tree → Err (List Module)
 def load : IO World := do
   let mut all : List Module := []
   for f in ["Grammar","Yuta","Spec","Direct"] do
-    let path := s!"Examples/One/Parser/{f}.yuta"
+    let path := s!"Examples/Parser/{f}.yuta"
     all := all ++ (← IO.ofExcept (Surface.parse path (← IO.FS.readFile path)))
   let r : Err Built := build (all.map fun m => {m with items := m.items.filter fun
     | .fn f => !f.law
@@ -348,7 +348,7 @@ def run : IO Unit := do
   IO.println s!"{programs} programs and {other} files of the earlier language: the parser in yuta and the one in Lean agree"
   let mut (good,bad) := (0,0)
   for file in ["Pairs","Words","Local","Laws","Queue/Spec","Handler","Format/Draft"] do
-    let path := s!"Examples/One/{file}.yuta"
+    let path := s!"Examples/{file}.yuta"
     for s in broken (← IO.ofExcept (lex path (← IO.FS.readFile path))) 60 do
       if ← compare w names parser path s then good := good+1 else bad := bad+1
   IO.println s!"{good+bad} changed programs: the same, {bad} of them refused by both"

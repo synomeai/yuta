@@ -1,8 +1,8 @@
 # K10.1a〜e　仕様・実装・証明のどこを自動で補えるか
 
-> この文書で使うコマンド(`yuta-old`、`yuta-gen`)とファイルの一部は、以前の構文と一緒に 2026-12-25 に外した。タグ `archive/yuta-old` で読める。[外したものと代わり](../../../docs/removed-commands.md)
+> この文書で使うコマンド(`yuta-old`、`yuta-gen`)とファイルの一部は、以前の構文と一緒に 2026-12-25 に外した。タグ `archive/yuta-old` で読める。[外したものと代わり](../../../docs/history/removed-commands.md)
 
-> この文書で使うコマンドや試験の一部は 2026-12-25 に外した。タグ `archive/old-commands` で動かせる。[外したコマンドと代わり](../../../docs/removed-commands.md)
+> この文書で使うコマンドや試験の一部は 2026-12-25 に外した。タグ `archive/old-commands` で動かせる。[外したコマンドと代わり](../../../docs/history/removed-commands.md)
 
 **部品を交換できるようにするには、現在の実装が行うことと、利用側が必要とすることを区別する。** 前者を c で抽出し、後者を e で逆算した。d では同じ要求に複数の実装が適合する。生成した一つの実装をそのまま公開仕様にすると、この交換の自由を失う。
 
@@ -20,7 +20,7 @@
 
 ## 参照実装を与えずに生成する
 
-[Move.yuta](../../../Examples/Completion/Move.yuta) は三入力の行き先を固定しない。
+Move.yuta(タグ `archive/before-release` の `Examples/Completion/Move.yuta`) は三入力の行き先を固定しない。
 
 ```yuta
 Spec Move {

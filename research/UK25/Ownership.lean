@@ -1,4 +1,4 @@
-import research.UK2.Request
+import Yuta.Kernel.UK2.Request
 namespace UK25
 open UK2
 

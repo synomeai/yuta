@@ -1,5 +1,5 @@
-import Surface.Meaning
-import Surface.Versions
+import Yuta.Surface.Meaning
+import Yuta.Surface.Versions
 
 /-! Exhaust the 3-vertex graphs, including loops and cycles. The oracle
 enumerates simple paths of length at most two, and uses no resolver. -/

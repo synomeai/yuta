@@ -154,7 +154,7 @@ def verdicts (n : Nat) : IO Unit := do
       IO.println s!"{i}: linked {why x}\n parts {why y}"
   for d in ["Codegen","Parser","Ring","Lending","Queue","Machine"] do
     let mut text := ""
-    for f in ← System.FilePath.readDir s!"Examples/One/{d}" do
+    for f in ← System.FilePath.readDir s!"Examples/{d}" do
       if f.path.extension == some "yuta" then text := text ++ "\n" ++ (← IO.FS.readFile f.path)
     match (do let all ← parse d text; return (all,← build all) : Err _) with
     | .error m => IO.println s!"{d}: {m.take 100}"
@@ -186,7 +186,7 @@ def main (args : List String) : IO Unit := do
   let most := (args[1]?.bind (·.toNat?)).getD 60
   let mut all : Tally := {}
   for ps in examples do
-    let text := "\n".intercalate (← ps.mapM fun p => IO.FS.readFile s!"Examples/One/{p}.yuta")
+    let text := "\n".intercalate (← ps.mapM fun p => IO.FS.readFile s!"Examples/{p}.yuta")
     match program all 0 most text with
     | .ok t => all := t
     | .error m => IO.println s!"{ps}: {m}"

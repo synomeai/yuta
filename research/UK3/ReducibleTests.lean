@@ -1,4 +1,4 @@
-import research.UK3.Reducible
+import Yuta.Kernel.UK3.Reducible
 
 -- Accepted programs with nested universes, and the four usual sources
 -- of non-termination, which the audited checker refuses.

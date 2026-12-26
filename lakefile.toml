@@ -1,352 +1,50 @@
 name = "yuta"
-defaultTargets = ["Yuta", "KernelTests"]
+defaultTargets = ["yuta"]
 
-[[lean_lib]]
-name = "Yuta"
-
-[[lean_lib]]
-name = "KernelTests"
-roots = ["Tests.Binding", "Tests.Check", "Tests.Sigma", "Tests.Boundaries", "Tests.Contracts", "Tests.TypeView", "Tests.Axes", "Tests.Architecture", "Tests.PublicUse", "Tests.Specialization", "Tests.Facts", "Tests.Call", "Tests.Preservation"]
-
-# Independent experiments. Keep the production targets unchanged.
-[[lean_lib]]
-name = "PilotTests"
-roots = ["research.Ownership", "research.Worlds"]
-
-# Usage algebra shared by the kernels. It must not import any of them.
-[[lean_lib]]
-name = "YutaUsage"
-roots = ["YutaUsage.Grades", "YutaUsage.Mode", "YutaUsage.Matrix"]
-
-# Modules used by the CLI. Keep the existing module names for proof imports.
-[[lean_lib]]
-name = "YutaUnified"
-roots = [
-  "research.InductiveTree",
-  "research.UK0.Elimination",
-  "research.UK2.Binder",
-  "research.UK2.Check",
-  "research.UK2.Acceptance",
-  "research.UK2.Derive",
-  "research.UK2.Hypothesis",
-  "research.UK2.Expansion",
-  "research.UK2.Normalization",
-  "research.UK2.Request",
-  "research.UK2.Syntax",
-  "research.UK25.Payload",
-  "research.UK25.Projection",
-  "research.UK3.Action",
-  "research.UK3.SigMap",
-  "research.UK3.SigAction", "research.UK3.Evidence",
-  "research.UK2.Compute",
-  "research.UK3.Compute",
-  "research.UK3.Similar",
-  "research.UK3.Unspent",
-  "research.UK3.Apart",
-  "research.UK3.ArmCosts",
-  "research.UK3.Budget",
-  "research.UK3.Check",
-  "research.UK3.ClosedEvaluation",
-  "research.UK3.Connection",
-  "research.UK3.Conservation",
-  "research.UK3.Dynamic",
-  "research.UK3.Execution",
-  "research.UK3.Expansion",
-  "research.UK3.FamilyClean",
-  "research.UK3.GlobalProof",
-  "research.UK3.Inversion",
-  "research.UK3.Iota",
-  "research.UK3.IotaUsage",
-  "research.UK3.Judgment",
-  "research.UK3.Linear",
-  "research.UK3.Machine",
-  "research.UK3.Meaning",
-  "research.UK3.NormalForm",
-  "research.UK3.Observation",
-  "research.UK3.Parallel",
-  "research.UK3.Principal",
-  "research.UK3.Reduction",
-  "research.UK3.ResourceSteps",
-  "research.UK3.Resources",
-  "research.UK3.Scope",
-  "research.UK3.Signature",
-  "research.UK3.Spending",
-  "research.UK3.Spine",
-  "research.UK3.Subject",
-  "research.UK3.Substitution",
-  "research.UK3.Termination",
-  "research.UK3.Translation",
-  "research.UK3.Transport",
-  "research.UK3.Unique",
-  "research.UK35.Allocation",
-  "research.UK35.Batch",
-  "research.UK35.Incremental",
-  "research.UK35.Project",
-  "research.UK35.Interface",
-  "research.UK35.Reuse",
-  "research.UK4.Agreement",
-  "research.UK4.Driver",
-  "research.UK4.Machine",
-]
-
-[[lean_lib]]
-name = "YutaRun"
-roots = ["YutaRun.Code", "YutaRun.Shape", "YutaRun.Layout"]
-
-[[lean_lib]]
-name = "ResourceAI"
-roots = ["research.ResourceAI"]
-
-[[lean_lib]]
-name = "ExtensionReview"
-roots = [
-  "research.DiscoverView",
-  "research.GeneratedLemmas",
-  "research.ReplayView",
-  "research.Residual",
-  "research.FoundState",
-  "research.Remaining",
-  "research.RemainingDirection",
-  "research.RemainingLaw",
-  "research.ResidualPlan",
-  "research.PlannedCircuit",
-  "research.SymbolicStream",
-  "research.PlannedStream",
-  "research.RequirementRules",
-  "research.Information",
-  "research.Propagation",
-  "research.RecipientBasis",
-  "research.JointRows",
-  "research.Polarity",
-  "research.Comparators",
-  "research.OpenCorrectness",
-  "research.CompletionAlgebra",
-]
-
-[[lean_lib]]
-name = "PolicyReview"
-roots = ["research.PolicyRefinement"]
-
-[[lean_lib]]
-name = "OpenProgramReview"
-roots = ["research.ToolchainContract", "research.BasisChange", "research.Ecosystem"]
-
-[[lean_lib]]
-name = "CompositionReview"
-roots = ["research.CompositionBoundary"]
-
-[[lean_lib]]
-name = "IntegratedReview"
-roots = [
-  "research.B51.Syntax",
-  "research.B51.Conversion",
-  "research.B51.Check",
-  "research.B51.Typing",
-  "research.B51.Run",
-  "research.B51.Examples",
-]
-
-[[lean_lib]]
-name = "KernelCandidateReview"
-roots = ["research.UK0.Elimination"]
-
-[[lean_lib]]
-name = "EvidenceReview"
-roots = ["research.B61.Observation"]
-
-[[lean_lib]]
-name = "InductionReview"
-roots = ["research.B64C2.Safety"]
-
-[[lean_lib]]
-name = "RepresentationReview"
-roots = ["research.B64C.Capacities", "research.B64D.Representation", "research.B65.Fixed"]
-
-[[lean_lib]]
-name = "UK2Review"
-roots = ["research.UK2.Tests", "research.UK2.Mixed", "research.UK2.Simulation", "research.UK2.Preserve", "research.UK2.GeneralTests", "research.UK2.Boundary", "research.UK2.EndToEnd"]
-
-[[lean_lib]]
-name = "UK25Review"
-roots = ["research.UK25.Ownership", "research.UK25.Tests"]
-
-[[lean_lib]]
-name = "UK3Review"
-roots = ["research.UK3.TotalArms", "research.UK3.TotalPrograms", "research.UK3.Certificate", "research.UK3.Canonical", "research.UK3.CanonicalTests", "research.UK3.Strong", "research.UK3.Reducible", "research.UK3.ReducibleTests", "research.UK3.Families", "research.UK3.Elimination", "research.UK3.Fundamental", "research.UK3.Registered", "research.UK3.Normalization", "research.UK3.NormalizationTests", "research.UK3.ComputeLaws", "research.UK3.ComputeEnds", "research.UK3.SlotPositions", "research.UK3.Tests"]
-
-[[lean_lib]]
-name = "UK35Review"
-roots = ["research.UK35.Execution", "research.UK35.Incremental"]
-
-[[lean_lib]]
-name = "UK4Review"
-roots = ["research.UK4.MeaningRun", "research.UK4.Agreement", "research.UK4.Review", "research.UK4.Increment", "research.UK4.IncrementQuery", "research.UK4.Certificate", "research.UK4.Contracts", "research.UK4.Dependencies"]
-
-[[lean_lib]]
-name = "UKModelReview"
-roots = ["research.UKModel.Replay", "research.UKModel.Unification", "Tests.UKUnification"]
-
-# CS17-48, T-Z5: ported from the cloud research records.
-[[lean_lib]]
-name = "ProtocolReview"
-roots = ["research.CSZ.Protocol", "research.CSZ.ProtocolTables"]
-
-[[lean_lib]]
-name = "IncrementalReview"
-roots = ["research.CSZ.SemanticType"]
-
-[[lean_lib]]
-name = "OriginsReview"
-roots = ["research.CSZ.Origins"]
-
-[[lean_lib]]
-name = "Z2Review"
-roots = ["research.CSZ.Z2", "research.CSZ.Z2Cases"]
-
-[[lean_lib]]
-name = "Z3Review"
-roots = ["research.CSZ.Z3", "research.CSZ.Z3Cases"]
-
-[[lean_lib]]
-name = "Z4Review"
-roots = ["research.CSZ.Z4"]
-
-[[lean_lib]]
-name = "Z5Review"
-roots = ["research.CSZ.Z5", "research.CSZ.Z5Evidence"]
-
-[[lean_lib]]
-name = "Z5TypeReview"
-roots = ["research.CSZ.Z5State"]
-
-[[lean_lib]]
-name = "BoundaryReview"
-roots = ["research.CSZ.Boundary"]
-
-[[lean_lib]]
-name = "TestsExtra"
-roots = ["Tests.DeepRecursion", "Tests.KeepSearch", "Tests.Patterns", "Tests.UKBoundary", "Tests.UKHandoff", "Tests.UKResidualExchange"]
-
-[[lean_lib]]
-name = "GeneralPrincipleReview"
-roots = ["research.GeneralPrinciple.General", "research.GeneralPrinciple.Handoff"]
-
-[[lean_lib]]
-name = "ResearchExtra"
-roots = ["research.M02Boundary", "research.Separate"]
-
-[[lean_lib]]
-name = "CloudModels"
-roots = ["research.cloud.foundations.YutaCoreModel", "research.cloud.foundations.YutaPermissionCheck", "research.cloud.foundations.YutaProgramBoundary"]
-
-[[lean_lib]]
-name = "M1Review"
-roots = ["research.M1.Receiver", "research.M1.Boundary", "research.M1.Controls", "research.M1.Composition",
-  "research.M1.Abstract", "research.M1.Component", "research.M1.ComponentLimits",
-  "research.M1.Sharing", "research.M1.Cycles",
-  "research.M1.Exchange", "research.M1.Dependence", "research.M1.Partition"]
-
-# Toolchain parts written in .yuta, checked against the Lean originals (UK-H9).
-[[lean_lib]]
-name = "ToolchainTests"
-roots = ["Tests.ToolchainFrame", "Tests.ToolchainReach"]
-
-# The command `yuta`: one language for Spec, Impl and Proof (UK-H10).
-[[lean_lib]]
-name = "Surface"
-roots = ["Surface.Syntax", "Surface.Names", "Surface.AfterNames", "Surface.Meaning", "Surface.Parse", "Surface.Print", "Surface.Kernel", "Surface.World", "Surface.Written", "Surface.Types", "Surface.Take", "Surface.Requirements", "Surface.Terms", "Surface.Check", "Surface.Machine", "Surface.Observation", "Surface.Link", "Surface.Reread", "Surface.Approval", "Surface.Branches", "Surface.Witness", "Surface.Versions", "Surface.Sample", "Surface.Search", "Surface.Compare", "Surface.Main"]
-
+# The command. `lake build` makes only this.
 [[lean_exe]]
 name = "yuta"
-root = "Surface.Main"
+root = "Yuta.Surface.Main"
 
+# The language, its kernel and every proof about them. It imports nothing from
+# `Tests` or `research` (Tests/layers.py).
 [[lean_lib]]
-name = "SurfaceTests"
-roots = ["Tests.NormalizerBoundary", "Tests.OneCodegen", "Tests.OneReread", "Tests.OneGenerate", "Tests.OneLexer", "Tests.OneLink", "Tests.OneMachine", "Tests.OneIncrement", "Tests.OneParser", "Tests.SourceMeaning", "Tests.SourceGaps", "Tests.SourceSearch", "Tests.PartReading", "Tests.SurfaceNames", "Tests.AfterNames", "Tests.SurfaceResults"]
+name = "Yuta"
+globs = ["Yuta.+"]
 
-# UK-H13: one action for substitution, holes, definitions and linking.
+# Examples in Lean that are checked while they are built. The others are run by
+# Tests/run.py, which also runs the executables below.
 [[lean_lib]]
-name = "SignatureReview"
-roots = ["research.UK3.Morphism", "research.UK3.MorphismUsage", "research.UK3.MorphismLaws", "research.UK3.MorphismUses", "research.UK3.Weaving", "research.UK3.Weave", "research.UK3.Sharing"]
+name = "Tests"
+globs = ["Tests.+"]
 
+# Random programs: what the source means against what the kernel computes.
 [[lean_exe]]
-name = "signature-search"
-root = "Tests.SignatureMain"
-
-# UK-H16. One relation for exchange, migration and compilation.
-[[lean_lib]]
-name = "RefinementReview"
-roots = ["research.M1.Refinement"]
-
-# UK-H15: does the order of filling holes matter?
-[[lean_exe]]
-name = "hole-order"
-root = "Tests.HoleOrder"
-
-[[lean_exe]]
-name = "hole-merge"
-root = "Tests.HoleMerge"
-
-[[lean_lib]]
-name = "HoleTests"
-roots = ["Tests.SignatureSearch", "research.M1.Parallel"]
-
-# UK-H33: the machine behind `yuta --run` shows what the kernel computes.
-[[lean_lib]]
-name = "MachineReview"
-roots = ["research.OneContext.Runs"]
-
-# M1-N1: executable normalization and the UK3 typing decision.
-[[lean_lib]]
-name = "M1TotalReview"
-roots = ["research.M1.Direct", "research.M1.Normalize", "research.M1.Conversion", "research.M1.Decision",
-  "research.M1.Unpack", "research.M1.Schema", "research.M1.Real", "research.M1.Infer",
-  "research.M1.Enumeration", "research.M1.TotalTests",
-  "research.M1.Declarations", "research.M1.Scopes", "research.M1.Validity", "research.M1.AuditSound", "research.M1.Admission",
-  "research.M1.Realize", "research.M1.AdmissionTests", "research.M1.LayerTests",
-  "research.M1.Foundation", "research.M1.Header", "research.M1.FamilyAudit",
-  "research.M1.Audit", "research.M1.AuditTests", "research.M1.Unified", "research.M1.UnifiedTests",
-  "research.M1.Preservation", "research.M1.Production", "research.M1.Linked", "research.M1.PreservationTests", "research.M1.NormalContract", "research.M1.DirectTests",
-  "research.M1.Batch", "research.M1.BatchTests", "research.M1.Residual", "research.M1.RequirementComposition",
-  "research.M1.ClientContract", "research.M1.FiniteContract", "research.M1.PolicyBoundary",
-  "research.M1.Dependencies", "research.M1.Separation", "research.M1.PhaseBTests",
-  "research.M1.Reconstruction", "research.M1.OutputReview", "research.M1.Repetition",
-  "research.M1.BudgetAlgebra", "research.M1.ProbeTerms", "research.M1.PrimeTests"]
+name = "source-meaning"
+root = "Tests.SourceMain"
 
 [[lean_exe]]
 name = "one-link"
 root = "Tests.OneLink"
 
+# The loop that connects a checked step function with real files.
 [[lean_exe]]
-name = "weave-search"
-root = "Tests.WeaveSearch"
+name = "copy-host"
+root = "Tests.Host.Main"
 
-# UK-H26: the production checker and M1.Total on the same declarations.
+# What a step costs, on text and on machine values.
 [[lean_exe]]
-name = "one-kernels"
-root = "Tests.OneKernels"
+name = "host-cost"
+root = "Tests.Host.Cost"
 
-[[lean_lib]]
-name = "Parameters"
-roots = ["research.Parameters.Check", "research.Parameters.Meaning", "research.Parameters.Interp", "research.Parameters.Rules", "research.Parameters.Eliminate", "research.Parameters.Fundamental", "research.Parameters.Strong", "research.Parameters.Sound", "research.Parameters.Transport", "research.Parameters.Subject", "research.Parameters.Unique", "research.Parameters.Schema", "research.Parameters.Decide", "research.Parameters.Demand", "research.Parameters.Infer", "research.Parameters.Audit", "research.Parameters.Usage", "research.Parameters.Reduction", "research.Parameters.Unfold", "research.Parameters.Canonical", "research.Parameters.Renaming","research.Parameters.Linking", "Tests.ParameterCases"]
-
-# One context for constants and local variables, tried outside the kernel.
-[[lean_lib]]
-name = "OneContext"
-roots = ["research.OneContext.Copies", "research.OneContext.Sparse", "research.OneContext.Evidence", "research.OneContext.Rules", "research.OneContext.Paying", "research.OneContext.Module", "research.OneContext.Walk", "research.OneContext.Data", "research.OneContext.Copied", "research.OneContext.Names", "research.OneContext.Tables", "research.OneContext.Check", "research.OneContext.Erase", "research.OneContext.Conversion", "research.OneContext.Relation", "research.OneContext.Moves", "research.OneContext.Members", "research.OneContext.Placed", "research.OneContext.Live", "research.OneContext.Elimination", "research.OneContext.Abstraction", "research.OneContext.Declared", "research.OneContext.Interchange", "research.OneContext.Exchange", "Surface.Translation", "Surface.Entry", "Surface.Image", "Surface.Agreement", "Surface.Live", "Surface.Cases", "Surface.Equality", "Surface.Says", "Surface.Facts", "Surface.Tables", "Surface.Looks", "Surface.Typing", "Surface.Compared", "Surface.Values", "Surface.Keeps", "Surface.Speaks", "Surface.Speech", "Surface.Spoken", "Surface.Programs", "Surface.Calm", "Surface.Certify", "Surface.Structural", "Surface.Halts", "Surface.Parts", "Surface.Feed", "Tests.ContextExchange", "Tests.Witnesses", "Tests.Certified", "Tests.ShortForms", "Tests.ContextCases", "Tests.OneContext", "Tests.ColumnKernels", "Tests.ParameterSearch"]
-
+# Searches for counterexamples to the theory of one context.
 [[lean_exe]]
 name = "one-context"
 root = "Tests.OneContext.Main"
 
-# UK-H37: can a client tell two implementations of a hidden type apart?
 [[lean_exe]]
 name = "context-hidden"
 root = "Tests.ContextHidden"
-
-[[lean_exe]]
-name = "verified-context"
-root = "Tests.VerifiedContext"
 
 [[lean_exe]]
 name = "context-search"
@@ -360,16 +58,32 @@ root = "Tests.ParameterSearch.Main"
 name = "column-kernels"
 root = "Tests.ColumnKernels.Main"
 
-[[lean_exe]]
-name = "source-meaning"
-root = "Tests.SourceMain"
+# Models and earlier kernels that the documents still point to. `yuta` does not
+# use them (research/README.md).
+[[lean_lib]]
+name = "Research"
+globs = ["research.+"]
 
-# UK-H41: the loop that connects a checked step function with real files.
 [[lean_exe]]
-name = "copy-host"
-root = "Tests.Host.Main"
+name = "signature-search"
+root = "research.tests.SignatureMain"
 
-# UK-H42: what a step costs, on text and on machine values.
 [[lean_exe]]
-name = "host-cost"
-root = "Tests.Host.Cost"
+name = "hole-order"
+root = "research.tests.HoleOrder"
+
+[[lean_exe]]
+name = "hole-merge"
+root = "research.tests.HoleMerge"
+
+[[lean_exe]]
+name = "weave-search"
+root = "research.tests.WeaveSearch"
+
+[[lean_exe]]
+name = "one-kernels"
+root = "research.tests.OneKernels"
+
+[[lean_exe]]
+name = "verified-context"
+root = "research.tests.VerifiedContext"

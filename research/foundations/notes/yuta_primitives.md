@@ -1,6 +1,6 @@
 # yuta の原始概念と導出可能性
 
-> この文書で使うコマンドや試験の一部は 2026-12-25 に外した。タグ `archive/old-commands` で動かせる。[外したコマンドと代わり](../../../docs/removed-commands.md)
+> この文書で使うコマンドや試験の一部は 2026-12-25 に外した。タグ `archive/old-commands` で動かせる。[外したコマンドと代わり](../../../docs/history/removed-commands.md)
 
 2026-12-21 ｜ 参照版 yuta-next fb40f35dc33503c1da085850b135029295de4d8d ｜ Lean 4.37.1
 

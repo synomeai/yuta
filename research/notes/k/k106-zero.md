@@ -6,7 +6,7 @@
 
 ## 一つの項で見える違い
 
-[Mixed.yuta](../../../Examples/Zero/Mixed.yuta) の mixed は、次のものを同時に受け取る。
+Mixed.yuta(タグ `archive/before-release` の `Examples/Zero/Mixed.yuta`) の mixed は、次のものを同時に受け取る。
 
 | 引数 | 検査する使い方 | 実行に残るか |
 |---|---|---|

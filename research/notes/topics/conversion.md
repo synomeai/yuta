@@ -1,6 +1,6 @@
 # P6〜P8　型を調べる計算と、実行に残す引数
 
-Π断片(`research/Pi.lean`) と 今回の証明(`research/Conversion.lean`) を `lake build PilotTests` で再現する。対象は独立試作。現行の Yuta.Kernel は変更していない。
+Π断片(`research/Pi.lean`) と 今回の証明(`research/Conversion.lean`) を `lake build Research` で再現する。対象は独立試作。現行の Yuta.Kernel は変更していない。
 
 ## 判断
 

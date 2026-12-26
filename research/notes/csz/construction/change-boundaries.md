@@ -116,7 +116,7 @@ $$
 yuta-next の a3040c9 に CS17〜24 と本研究を順に加えた。証明は research/CSZ/Boundary.lean、反例と本体試験は research/CSZ/BoundaryCases.lean。古典論理を含むため、存在証明をそのまま実行可能な推論器として使うことは想定していない。
 
 ~~~sh
-lake build ConstructionReview RequirementReview InterventionReview BoundaryReview
+lake build ConstructionReview RequirementReview InterventionReview Research
 lake env lean -DwarningAsError=true research/CSZ/Boundary.lean
 lake env lean -DwarningAsError=true research/CSZ/BoundaryCases.lean
 python3 research/scripts/boundary_finite.py

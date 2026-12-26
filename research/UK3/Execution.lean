@@ -1,7 +1,7 @@
 import research.UK3.Dynamic
-import research.UK3.NormalForm
+import Yuta.Kernel.UK3.NormalForm
 import research.UK3.Termination
-import research.UK3.ResourceSteps
+import Yuta.Kernel.UK3.ResourceSteps
 
 namespace UK3.Execution
 open UK2

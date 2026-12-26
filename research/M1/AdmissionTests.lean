@@ -1,4 +1,4 @@
-import research.M1.Realize
+import Yuta.Kernel.M1.Realize
 import research.M1.TotalTests
 import research.UK3.NormalizationTests
 namespace M1.Total.Trials

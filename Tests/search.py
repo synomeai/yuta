@@ -12,7 +12,7 @@ from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-HERE = ROOT / "Examples/One"
+HERE = ROOT / "Examples"
 BIN = ROOT / ".lake/build/bin/yuta"
 BITS = "LH"
 

@@ -49,5 +49,5 @@ R4b では Σ の分解と投影を追加する。特に、変換を含む二つ
 再現はリポジトリ直下で次を実行する。
 
 ```sh
-lake build PilotTests CandidateTests Yuta KernelTests
+lake build Research CandidateTests Yuta KernelTests
 ```

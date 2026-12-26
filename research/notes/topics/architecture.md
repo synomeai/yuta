@@ -1,12 +1,12 @@
 # M0-H16〜H21　何を型に含め、何を利用時に要求するか
 
-**初回実験時の記録（5eb2058）。** [M0.35b](../../../docs/m0.md) で M0-H16 の反例を修正し、以下の試験と比較スクリプトでは該当する適用の拒否を確認するように更新した。新しい具体化の検査は [Specialization.lean](../../../Tests/Specialization.lean) を参照。
+**初回実験時の記録（5eb2058）。** M0.35b(タグ `archive/before-release` の `docs/m0.md`) で M0-H16 の反例を修正し、以下の試験と比較スクリプトでは該当する適用の拒否を確認するように更新した。新しい具体化の検査は Specialization.lean(タグ `archive/before-release` の `Tests/Specialization.lean`) を参照。
 
 初回の核では、利用側が実行時に扱う型族に、実行時の値を持たない型を返す定義を渡せてしまう。型の同一性に簡約を加える前に解決したい。
 
-[回帰試験](../../../Tests/Architecture.lean) と [規則の比較](../../scripts/compare.py) を使った。核の変更は行っていない。設計提案は 次の核で守る境界(`docs/contracts.md`) にまとめた。
+回帰試験(タグ `archive/before-release` の `Tests/Architecture.lean`) と [規則の比較](../../scripts/compare.py) を使った。核の変更は行っていない。設計提案は 次の核で守る境界(`docs/contracts.md`) にまとめた。
 
-M0.35c で下表の Facts を採用した。現在の比較スクリプトでは初回の Current に相当する共有規則を BeforeFacts、初回の Facts を Current と呼ぶ。ObserveAny と ObserveNat も現在の共有規則を使う。[追加の検査例](../../../Tests/Facts.lean) では証拠を作る式の使用量も調べる。
+M0.35c で下表の Facts を採用した。現在の比較スクリプトでは初回の Current に相当する共有規則を BeforeFacts、初回の Facts を Current と呼ぶ。ObserveAny と ObserveNat も現在の共有規則を使う。追加の検査例(タグ `archive/before-release` の `Tests/Facts.lean`) では証拠を作る式の使用量も調べる。
 
 ## 再現方法と保証範囲
 
@@ -105,7 +105,7 @@ ObserveNat は式を直接代入すると判定が保存されない。ObserveAn
 
 ## 追加試作　公開条件だけで具体化の合否を予測できるか
 
-[PublicUse.lean](../../../Tests/PublicUse.lean) は、型の提供側が実行用の束縛に使えるか、共有してよいかを調べる。利用者側はこの二つの結果を見る。対照として、実際の型を利用側の署名に代入して形成をやり直した。これは利用側の署名を対象にした模型で、本体や複数モジュールの結合は含まない。
+PublicUse.lean(タグ `archive/before-release` の `Tests/PublicUse.lean`) は、型の提供側が実行用の束縛に使えるか、共有してよいかを調べる。利用者側はこの二つの結果を見る。対照として、実際の型を利用側の署名に代入して形成をやり直した。これは利用側の署名を対象にした模型で、本体や複数モジュールの結合は含まない。
 
 | 提供型 | 型を使わない | 消去・線形で渡す | 実行・線形で渡す | 実行で複製する |
 |---|---|---|---|---|

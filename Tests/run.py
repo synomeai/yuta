@@ -1,0 +1,54 @@
+"""Run the tests of the language: python3 Tests/run.py [NAME ...]
+
+First `lake build yuta Tests source-meaning one-link copy-host`. With names,
+only the tests that contain one of them. About ten minutes on four cores."""
+import concurrent.futures
+import pathlib
+import subprocess
+import sys
+import time
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+BIN = ".lake/build/bin/"
+LEAN = ["lake", "env", "lean", "--run"]
+# The long ones first.
+TESTS = [
+    LEAN + ["Tests/OneParser.lean"],
+    [sys.executable, "Tests/codegen.py"],
+    [BIN + "source-meaning", "holes", "4000"],
+    [BIN + "one-link", "long"],
+    [sys.executable, "Tests/search.py"],
+    LEAN + ["Tests/OneLexer.lean"],
+    [sys.executable, "Tests/one.py"],
+    LEAN + ["Tests/OneReread.lean"],
+    [BIN + "source-meaning", "4000"],
+    [sys.executable, "Tests/copy_host.py"],
+    [sys.executable, "Tests/long.py"],
+    [sys.executable, "Tests/spec_parts.py"],
+    [sys.executable, "Tests/one_limits.py"],
+    LEAN + ["Tests/SourceGaps.lean"],
+    LEAN + ["Tests/OneGenerate.lean"],
+    [sys.executable, "Tests/ecosystem.py"],
+    [sys.executable, "Tests/layers.py"],
+]
+
+
+def run(cmd):
+    start = time.time()
+    p = subprocess.run(cmd, cwd=ROOT, capture_output=True, text=True)
+    return cmd, p, time.time() - start
+
+
+wanted = [t for t in TESTS if not sys.argv[1:] or any(a in " ".join(t) for a in sys.argv[1:])]
+failed = 0
+with concurrent.futures.ThreadPoolExecutor(4) as pool:
+    for f in concurrent.futures.as_completed([pool.submit(run, t) for t in wanted]):
+        cmd, p, seconds = f.result()
+        text = (p.stdout + p.stderr).strip()
+        name = " ".join(c for c in cmd if c not in LEAN and c != sys.executable)
+        print(f"{'ok  ' if p.returncode == 0 else 'FAIL'} {seconds:4.0f}s {name}: {text.splitlines()[-1][:120] if text else ''}", flush=True)
+        if p.returncode:
+            failed += 1
+            print(text[-3000:], flush=True)
+print(f"{len(wanted) - failed} of {len(wanted)} passed")
+sys.exit(failed > 0)

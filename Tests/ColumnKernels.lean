@@ -1,5 +1,5 @@
-import Surface.Link
-import research.Parameters.Audit
+import Yuta.Surface.Link
+import Yuta.Kernel.Parameters.Audit
 
 /-! UK-H27: does the checker for the new declarations decide as the kernel?
 The environments that `yuta` builds are read as columns: a hidden type stays a

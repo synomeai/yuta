@@ -124,7 +124,7 @@ Entry は結果が当該検査の結果と等しいことの証拠を持つ。�
 基準 b2980f4 と CS17〜40。research/CSZ/SemanticType.lean が一般定理、research/CSZ/Incremental.lean が本体を呼ぶ研究用リンカー、research/CSZ/IncrementalCases.lean が照合試験。
 
 ~~~sh
-lake build IncrementalReview
+lake build Research
 lake env lean -DwarningAsError=true research/CSZ/SemanticType.lean
 lake env lean -DwarningAsError=true research/CSZ/Incremental.lean
 lake env lean -DwarningAsError=true research/CSZ/IncrementalCases.lean

@@ -1,14 +1,14 @@
 import research.UK3.Machine
 import research.UK3.Dynamic
 import research.UK3.Observation
-import research.UK3.ResourceSteps
+import Yuta.Kernel.UK3.ResourceSteps
 import research.UK3.Termination
 import research.UK3.Certificate
-import research.UK3.ClosedEvaluation
-import research.UK3.Budget
+import Yuta.Kernel.UK3.ClosedEvaluation
+import Yuta.Kernel.UK3.Budget
 import research.UK25.Tests
-import research.UK3.Check
-import research.UK3.Iota
+import Yuta.Kernel.UK3.Check
+import Yuta.Kernel.UK3.Iota
 
 namespace UK3.Tests
 open UK2 UK2.Tests Expr

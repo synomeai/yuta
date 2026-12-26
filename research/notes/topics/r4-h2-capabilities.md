@@ -1,6 +1,6 @@
 # R4-H2　型を書き換えるとき、実装を差し替えるとき
 
-> この文書で使うコマンドや試験の一部は 2026-12-25 に外した。タグ `archive/old-commands` で動かせる。[外したコマンドと代わり](../../../docs/removed-commands.md)
+> この文書で使うコマンドや試験の一部は 2026-12-25 に外した。タグ `archive/old-commands` で動かせる。[外したコマンドと代わり](../../../docs/history/removed-commands.md)
 
 **同じ公開環境で等価な型に書き換えるときは、束縛の許可が双方向に保存される。抽象型を契約に適合する具体型へ置換するときは、公開した許可が具体化後にも成立する。逆向きには反例がある。** この違いをモジュール境界と増分検査の設計に使う。
 
@@ -52,4 +52,4 @@ privateX への言及が禁止されている場合、上はソースの検査�
 
 K2 の最初の試作で、公開された記述を添字に持つ一つの抽象型を、線形変数と再利用可能な変数が混在する依存 Π の下に置く。束縛をまたぐ置換で提供契約を再び使えること、消去後の投影と資源使用が保たれることを同じ型付けで確認する。型の別名から権限が増える、非公開の本体を展開しなければ利用側が通らない、または線形引数の複製を受理する場合は統合を止める。
 
-再現は `lake build Tests.Capabilities`。全体は `lake build CandidateTests PilotTests Yuta KernelTests r4bench lookupbench`。
+再現は `lake build Tests.Capabilities`。全体は `lake build CandidateTests Research Yuta KernelTests r4bench lookupbench`。

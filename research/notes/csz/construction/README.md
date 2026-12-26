@@ -4,7 +4,7 @@
 
 以下の要約は各研究時点の記録。文中の「次」は当時の提案である。再現コマンドはリポジトリのルートで実行する。
 
-## [CS1〜CS8](../../../../docs/construction-spec.md)
+## [CS1〜CS8](../../../../docs/design/construction-spec.md)
 
 構成から書く仕様と振る舞いから書く仕様を同じ実装に課す条件を検証した。B2 の核は変更しない。結合時に公開する構成条件を選び、実行時の操作を要求する場合は観測の証拠を別途検査する方針を提案する。
 
@@ -12,7 +12,7 @@
 
 `lake build ConstructionReview`　[検算](../../../scripts/construction_finite.py)　`python3 research/scripts/construction_finite.py`
 
-## [CS9〜CS16](../../../../docs/requirements.md)
+## [CS9〜CS16](../../../../docs/design/requirements.md)
 
 要求列の段階的な充足と二部品の法則を独立に検査できる条件を証明した。公開情報だけで完結しない法則は、選んだ実装を参照する結合時の義務として残す。現行の三欄の Codec で確認した範囲と、Lean 上の一般化を区別する。
 
@@ -34,7 +34,7 @@
 
 証明と実例　[Boundary](../../../CSZ/Boundary.lean)、BoundaryCases(`research/CSZ/BoundaryCases.lean`)
 
-`lake build BoundaryReview`　[検算](../../../scripts/boundary_finite.py)　`python3 research/scripts/boundary_finite.py`
+`lake build Research`　[検算](../../../scripts/boundary_finite.py)　`python3 research/scripts/boundary_finite.py`
 
 ## [CS33〜CS40](protocol.md)
 
@@ -42,7 +42,7 @@
 
 証明と実例　[Protocol](../../../CSZ/Protocol.lean)、ProtocolCases(`research/CSZ/ProtocolCases.lean`)、[ProtocolTables](../../../CSZ/ProtocolTables.lean)
 
-`lake build ProtocolReview`　[検算](../../../scripts/protocol_finite.py)　`python3 research/scripts/protocol_finite.py`
+`lake build Research`　[検算](../../../scripts/protocol_finite.py)　`python3 research/scripts/protocol_finite.py`
 
 ## [型の導出と CS41〜CS48](semantic-type.md)
 
@@ -50,4 +50,4 @@
 
 証明と実例　[SemanticType](../../../CSZ/SemanticType.lean)、Incremental(`research/CSZ/Incremental.lean`)、IncrementalCases(`research/CSZ/IncrementalCases.lean`)
 
-`lake build IncrementalReview`　[検算](../../../scripts/incremental_finite.py)　`python3 research/scripts/incremental_finite.py`
+`lake build Research`　[検算](../../../scripts/incremental_finite.py)　`python3 research/scripts/incremental_finite.py`

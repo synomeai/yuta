@@ -61,4 +61,4 @@ outputUnique は予算が違っても両方が実行項を出せばその項が�
 
 exhausted は探索の予算切れ。conversionRequired は同じ外形の型の内部など、今回の比較で扱わない差が残ったことを示す診断で、その型がより強い体系で等しいことまでは保証しない。一般の型変換、完全性、停止性、機械語との対応は未証明。R4d では不透明な関数・型族で残る制約と費用を調べる。
 
-再現は `lake build CandidateTests PilotTests Yuta KernelTests`。研究用の証明モジュールを候補から参照する構成なので、配布向けに依存を分離する作業は残る。
+再現は `lake build CandidateTests Research Yuta KernelTests`。研究用の証明モジュールを候補から参照する構成なので、配布向けに依存を分離する作業は残る。

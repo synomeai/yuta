@@ -1,4 +1,4 @@
-import Surface.Machine
+import Yuta.Surface.Machine
 
 /-! Accepted terms on which the machine used to fail although the kernel has a
 result: a value that does not exist at run time was read, or the term had

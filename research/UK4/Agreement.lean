@@ -1,6 +1,6 @@
 import research.UK4.Driver
 import research.UK3.Execution
-import research.UK3.Normalization
+import Yuta.Kernel.UK3.Normalization
 
 -- Machine evaluation against the kernel's reduction, for every input.
 -- Termination of the machine is proved here without termination of kernel evaluation,

@@ -13,7 +13,7 @@
 - dependent は消去される第一成分に型を入れ、第二成分の型がその値に依存する。I(Nat) を入れて、Nat の変数を型変換して渡せる。
 - suspend と noRepeat は消去する成分を捕捉した関数が一回限りになる例。noHideLive は実行用の線形変数を消える成分に隠そうとすると、どの実行項にも投影できないことを示す。
 
-両方残す、第一だけ残す、第二だけ残す、両方消す配置を確認した。権限の発行と現実のメモリへの対応は [R2](../topics/ownership.md) と [世界の設計](../../../docs/worlds.md) の課題として残る。
+両方残す、第一だけ残す、第二だけ残す、両方消す配置を確認した。権限の発行と現実のメモリへの対応は [R2](../topics/ownership.md) と [世界の設計](../../../docs/design/worlds.md) の課題として残る。
 
 ## 違う導出でも投影が一致する理由
 
@@ -43,5 +43,5 @@ R4c では自動検査から Deriv と Projected の証拠を返す。latent を
 再現はリポジトリ直下で行う。
 
 ```sh
-lake build CandidateTests PilotTests Yuta KernelTests
+lake build CandidateTests Research Yuta KernelTests
 ```

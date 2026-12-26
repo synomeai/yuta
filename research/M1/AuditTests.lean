@@ -1,5 +1,5 @@
 import research.UK3.ReducibleTests
-import research.M1.Audit
+import Yuta.Kernel.M1.Audit
 import research.M1.AdmissionTests
 
 namespace M1.Total.Trials

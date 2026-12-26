@@ -1,5 +1,5 @@
-import Surface.AfterNames
-import Surface.Reread
+import Yuta.Surface.AfterNames
+import Yuta.Surface.Reread
 
 namespace Tests.AfterNames
 open Surface

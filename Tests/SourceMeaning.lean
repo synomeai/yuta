@@ -1,5 +1,5 @@
-import Surface.Meaning
-import Surface.Reread
+import Yuta.Surface.Meaning
+import Yuta.Surface.Reread
 
 /-! Run the written syntax by `Surface.Meaning` and the translated terms by the
 kernel, on the same small inputs, and hold every law against its meaning. The
@@ -173,7 +173,7 @@ def suite (all : List Module) (w : World) (most deep : Nat) : Tally := Id.run do
   return r
 
 def read (paths : List String) : IO (List Module) := do
-  return (← paths.mapM fun p => do IO.ofExcept (parse p (← IO.FS.readFile s!"Examples/One/{p}.yuta"))).flatten
+  return (← paths.mapM fun p => do IO.ofExcept (parse p (← IO.FS.readFile s!"Examples/{p}.yuta"))).flatten
 
 def programs : List (List String) := [["Words"],["Laws"],["Count"],["Local"],["Nest"],["Large"],["Deep"],["Indexed"],
   ["Pairs"],["Guarded"],["Desk"],["Compiler"],["Box/Spec","Box/Twice","Box/Client"],["Frame/Spec","Frame/Direct"],

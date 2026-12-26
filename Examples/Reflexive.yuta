@@ -1,7 +1,0 @@
-Spec IdentityLaw {
-    fn identity(P: Type, linear h: P): P;
-}
-
-Proof Reflexive : Spec.IdentityLaw {
-    fn identity(h) { h }
-}

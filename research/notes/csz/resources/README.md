@@ -10,7 +10,7 @@
 
 証明と実例　[Origins](../../../CSZ/Origins.lean)、OriginGrades(`research/CSZ/OriginGrades.lean`)、OriginCases(`research/CSZ/OriginCases.lean`)
 
-`lake build OriginsReview`　[検算](../../../scripts/origins_finite.py)　`python3 research/scripts/origins_finite.py`
+`lake build Research`　[検算](../../../scripts/origins_finite.py)　`python3 research/scripts/origins_finite.py`
 
 ## [U1〜U8](usage-trace.md)
 

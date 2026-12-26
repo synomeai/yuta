@@ -6,7 +6,7 @@
 
 ## 線形な使用量について証明できたこと
 
-[Usage.lean](../../../Yuta/Kernel/Usage.lean) では、型注釈と消去する部分も含め、外側の変数 i が現れる回数を数えた。束縛の内側では同じ変数を一つ大きい番号で追う。代入後の出現回数は次の式で求められる。
+Usage.lean(タグ `archive/before-release` の `Yuta/Kernel/Usage.lean`) では、型注釈と消去する部分も含め、外側の変数 i が現れる回数を数えた。束縛の内側では同じ変数を一つ大きい番号で追う。代入後の出現回数は次の式で求められる。
 
 \[
 N_i(\mathrm{body}[x/0]) =
@@ -28,7 +28,7 @@ N_{i+1}(\mathrm{body}) + N_0(\mathrm{body})\,N_i(x)
 
 ## 型が失われる二つの理由
 
-[Preservation.lean](../../../Tests/Preservation.lean) で両例とも、簡約前の閉じた実行式の導出と、簡約後に実行位置でどの型の導出も存在しないことを証明した。以下は構造を示す略記。
+Preservation.lean(タグ `archive/before-release` の `Tests/Preservation.lean`) で両例とも、簡約前の閉じた実行式の導出と、簡約後に実行位置でどの型の導出も存在しないことを証明した。以下は構造を示す略記。
 
 ### 添字へ移動した閉じた値
 

@@ -1,5 +1,5 @@
-import research.M1.Audit
-import Surface.Machine
+import Yuta.Kernel.M1.Audit
+import Yuta.Surface.Machine
 
 namespace M1.Direct
 open UK2

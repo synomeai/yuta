@@ -1,0 +1,124 @@
+import Yuta.Kernel.UK2.Acceptance
+import Yuta.Kernel.UK2.Derive
+namespace UK2
+
+structure Reduction (d : Env) (q : Request) (source : Expr) where
+  term : Expr
+  computed : step source = some term ∨ ∃ n, computeAt n source = .ok term
+  before : Budgeted (resources d q.ctx)
+  after : Budgeted (resources d q.ctx)
+  original : checkBatch d q.ctx [⟨q.expected,source⟩] = .ok before
+  result : checkBatch d q.ctx [⟨q.expected,term⟩] = .ok after
+  bound : ∀ i : Fin (resources d q.ctx).length, ∀ c : Fin 2,
+    YutaUsage.rank ((after.val i.val).get c) ≤ YutaUsage.rank ((before.val i.val).get c)
+
+-- Rejecting a source is final. Normalizing it first would let a dead
+-- argument hide a duplicated linear input.
+def Request.reduction (q : Request) (d : Env) (t : Expr) (fuel : Nat) (single := false) :
+    E (Reduction d q t) := do
+  match src : checkBatch d q.ctx [⟨q.expected,t⟩] with
+  | .error e => throw e
+  | .ok pre =>
+    let value ← (show E {u // step t = some u ∨ ∃ n, computeAt n t = .ok u} from do
+      if single then
+        match h : step t with
+        | none => throw "no head reduction"
+        | some v => return ⟨v,Or.inl h⟩
+      else
+        match h : computeAt fuel t with
+        | .error e => throw e
+        | .ok v => return ⟨v,Or.inr ⟨fuel,h⟩⟩)
+    let u := value.val
+    match dst : checkBatch d q.ctx [⟨q.expected,u⟩] with
+    | .error e => throw e
+    | .ok post =>
+      if bound : ∀ i : Fin (resources d q.ctx).length, ∀ c : Fin 2,
+          YutaUsage.rank ((post.val i.val).get c) ≤ YutaUsage.rank ((pre.val i.val).get c) then
+        return ⟨u,value.property,pre,post,src,dst,bound⟩
+      throw "increased demand"
+
+def Request.reduce (q : Request) (d : Env) (t : Expr) (fuel : Nat) (single := false) :
+    E Expr := (q.reduction d t fuel single).map Reduction.term
+
+-- Typed substitution through beta. The argument and body are checked
+-- together so their individual context slices need not be guessed.
+def Request.cut (q : Request) (d : Env) (b : Binder) (body arg : Expr) : E Expr :=
+  q.reduce d (.app (.lam .once b.mode b.ty body) arg) 1 true
+
+-- Opaque definitions can change without a type change. Compare full ordered
+-- declarations and bodies; even a hit is rechecked in the receiving context.
+structure Receipt where
+  env : Env
+  goal : Request
+  proof : Solution env goal
+
+def Receipt.replay (r : Receipt) (d : Env) (q : Request) : E (Solution d q) := do
+  unless r.env == d && r.goal == q do throw "stale dependency or goal"
+  q.fill d r.proof.val
+
+-- A continuation can reject an otherwise well-typed prefix when a later
+-- dependent field or the final resource check fails.
+private abbrev Search := StateM Nat (Option Expr)
+private abbrev TryTerm := Expr → Search
+
+private def tryNext (accept : TryTerm) (x : Expr) : Search := do
+  let n+1 ← get | return none
+  set n
+  accept x
+
+private def fields (go : Expr → TryTerm → Search) (make : List Expr → Option Expr)
+    (accept : TryTerm) : List Binder → List Expr → Search
+  | [],seen => do
+    let some t := make seen.reverse | return none
+    tryNext accept t
+  | b::bs,seen => go (subst seen b.ty) fun x =>
+      fields go make accept bs (x::seen)
+
+private def propose (d : Env) : Nat → Ctx → Expr → List Expr → TryTerm → Search
+  | depth,g,a,seeds,accept => do
+    let n+1 ← get | return none
+    set n
+    let typed := fun x => do
+      let p ← infer d limit false g x
+      same p.ty a
+    let candidates := seeds ++ (List.range g.length).map Expr.var ++
+      d.globals.map (fun e => Expr.global e.name)
+    for x in candidates do
+      if (typed x).isOk then
+        if let some t ← tryNext accept x then return some t
+    let fuel+1 := depth | return none
+    let .ok ty := compute a | return none
+    match ty with
+    | .pi k b x y =>
+      propose d fuel (⟨b,x⟩::g) y [] (fun body => tryNext accept (.lam k b x body))
+    | .sigma b c x y =>
+      fields (fun field => propose d fuel g field []) (fun xs =>
+        match xs with
+        | [u,v] => some (.pack ty u v)
+        | _ => none) accept [⟨b,x⟩,⟨c,y⟩] []
+    | .fam id ix =>
+      let .ok f := family d id | return none
+      for (row,j) in f.rows.zipIdx do
+        let next := fun field => propose d fuel g field ix
+        let candidate ← fields next (fun xs => some (.intro id j xs)) (fun t => do
+          if (typed t).isOk then accept t else return none)
+          (row.fields.map (Field.binding id)) []
+        if candidate.isSome then return candidate
+      return none
+    | _ => return none
+
+def Request.solve (q : Request) (d : Env) (depth : Nat) (hints : List Expr := [])
+    (budget : Nat := 4096) : E (Option (Solution d q)) := do
+  q.form d
+  for t in hints do
+    if let .ok cert := q.fill d t then return some cert
+  if depth == 0 then return none
+  let search := propose d depth q.ctx q.expected [] fun t => do
+    if (q.check d t).isOk then return some t
+    return none
+  let (some t,_) := search.run budget | return none
+  return some (← q.fill d t)
+
+theorem checked {d : Env} {q : Request} (s : Solution d q) :
+    q.check d s.val = .ok () := s.property
+end UK2

@@ -1,5 +1,5 @@
 import Lean
-import Surface.Main
+import Yuta.Surface.Main
 
 -- Check the entire transitive import closure, including unused declarations.
 -- A proof module importing the legacy evaluator would also pull it into yuta.

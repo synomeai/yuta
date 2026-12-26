@@ -2,7 +2,7 @@
 
 yuta の数学的な部分を、定義、判定規則、主定理の順に並べる。後の段は前の段だけを使う。ここには何が示されていて何が示されていないかだけを書き、証明の説明は各段の「詳しい文書」に置く。
 
-仮説と実験の結果は [仮説と検証結果の一覧](hypotheses.md)、完成の条件は [yuta v5 の完成条件と実装順序](v5-completion.md)、探索の考え方は [数学的な研究から本体設計へ](math.md) にある。
+仮説と実験の結果は [仮説と検証結果の一覧](hypotheses.md)、完成の条件は [yuta v5 の完成条件と実装順序](v5-completion.md)、探索の考え方は [数学的な研究から本体設計へ](design/math.md) にある。
 
 | 状態 | 意味 |
 |---|---|
@@ -15,7 +15,7 @@ yuta の数学的な部分を、定義、判定規則、主定理の順に並べ
 
 ## 核の形
 
-核は1本で、`data` の閉じた表 `D` と、1つの文脈 `Γ` だけを持つ([1つの文脈の形](one-context.md))。
+核は1本で、`data` の閉じた表 `D` と、1つの文脈 `Γ` だけを持つ([1つの文脈の形](kernel/one-context.md))。
 
 ```text
 D ::= · | D, data F^S (Δ) : Ix → Type
@@ -42,7 +42,7 @@ D ::= · | D, data F^S (Δ) : Ix → Type
 | 9 | 型を関係として読む。隠した実装を交換しても答えが同じ | 3、4、5 | `Many.abstraction`、`Many.interchange`、`Many.modules` |
 | 10 | `.yuta` の意味と、変換の正しさの主張 | 8 | `Runs.unique`。**変換の正しさ `Right` は未証明** |
 
-段3では、帰納法が判断ごとに1回ずつある。段5と段9は、どちらも型の解釈と「受理された `data` はその解釈を保つ」(`adequate`)からなるが、別の証明である。[1つにしていない理由](uk-hidden-types.md#以前の証明uk-h34と比べて)。
+段3では、帰納法が判断ごとに1回ずつある。段5と段9は、どちらも型の解釈と「受理された `data` はその解釈を保つ」(`adequate`)からなるが、別の証明である。[1つにしていない理由](kernel/uk-hidden-types.md#以前の証明uk-h34と比べて)。
 
 ## 0. 使用量
 
@@ -55,7 +55,7 @@ D ::= · | D, data F^S (Δ) : Ix → Type
 | 重み付きの和は `Bill` を保つ | `UK3.Linear.bill` | 証明済み |
 | `spent` は `Bill` を満たす | `OneContext.spentBill` | 証明済み |
 
-詳しい文書: [使用量の代数](grade-contracts.md)
+詳しい文書: [使用量の代数](design/grade-contracts.md)
 
 ## 1. 構文と計算
 
@@ -69,7 +69,7 @@ D ::= · | D, data F^S (Δ) : Ix → Type
 | 計算の実装 `UK2.compute` の結果には簡約で届き、結果は正規形である | `UK3.Compute.correct` | 証明済み |
 | 強正規化する項では、上限を十分大きくすれば `UK2.compute` が必ず結果を返す | `UK3.Compute.ends` | 証明済み |
 
-詳しい文書: [置換](uk3-substitution.md)、[簡約](uk3-reduction.md)、[評価の実装](evaluators.md)
+詳しい文書: [置換](kernel/uk3-substitution.md)、[簡約](kernel/uk3-reduction.md)、[評価の実装](kernel/evaluators.md)
 
 ## 2. 規則
 
@@ -83,7 +83,7 @@ D ::= · | D, data F^S (Δ) : Ix → Type
 | 文脈の項目、文脈、項が受理されること | `OneContext.ItemOK`、`Built`、`TermOK` | 定義 |
 | 項の型は、共通の簡約先を持つことを除いて1つに決まる | `Param.typeUnique` | 証明済み |
 
-除去の動機は、任意の階層 `Type l` の型を返してよい([大きな除去](large-elimination.md))。再帰した子は、何度でも使えるものなら結果と一緒に使える([理由](kept-parts.md))。子の欄は宣言する族そのものに限るので、負の位置や、別の型の中に入れ子になった再帰は書けない。
+除去の動機は、任意の階層 `Type l` の型を返してよい([大きな除去](kernel/large-elimination.md))。再帰した子は、何度でも使えるものなら結果と一緒に使える([理由](kernel/kept-parts.md))。子の欄は宣言する族そのものに限るので、負の位置や、別の型の中に入れ子になった再帰は書けない。
 
 本体のある変数は、型の比較では本体に置き換え、使用量は名前のまま数える。
 
@@ -148,7 +148,7 @@ D ::= · | D, data F^S (Δ) : Ix → Type
 | 状態機械のシミュレーションの1歩は、`S → O × S` の関係に入ることと同値 | `Many.simulation` | 証明済み |
 | 状態機械の模型での、部品の交換、合成、順序付きの利用 | [M1.Refinement](../research/M1/Refinement.lean) | 証明済み。模型の上の定理 |
 
-詳しい文書: [隠した型](uk-hidden-types.md)
+詳しい文書: [隠した型](kernel/uk-hidden-types.md)
 
 ## 10. ソースから核まで
 
@@ -159,14 +159,14 @@ D ::= · | D, data F^S (Δ) : Ix → Type
 | 部品ごとに調べた事実から、接続したプログラムの核の項がソースの値を表す。前提は `certify` がプログラムごとに判定する | `Surface.Reread.Ground.here`、`linkedEntry`、`Program.join` | 仮定付き |
 | 変換の正しさの主張。穴のあるモジュールと型引数を含む | `Surface.Translation.Right` | **未証明**。無作為な8,000本と例で違い0件 |
 
-書いた文を変換とは別の手順で読み直し、核が検査した項と[照合](language.md#書いた通りに訳されたかの照合)している。詳しい文書: [構文の意味](uk-source-meaning.md)
+書いた文を変換とは別の手順で読み直し、核が検査した項と[照合](language.md#書いた通りに訳されたかの照合)している。詳しい文書: [構文の意味](kernel/uk-source-meaning.md)
 
 ## ギャップと、埋める順
 
 1. **`.yuta` から核への変換。** `Right` の証明。変換そのものではなく、照合が通ったことを仮定する。
-   1. 照合した項と、核の受理した項(`Surface.write` で名前を文脈の番号に直したもの)の対応を示す。項目や族を1つ足すときは証明済み(`Surface.Kernel.entryPush`)。部品を接続するときは、前提をプログラムごとに判定する形で証明済み(`linkedEntry`、`Program.join`、[部品を接続するとき](uk-source-meaning.md#部品を接続するとき))。族を足した後も前提 `Tidy` が保たれることが残る。
+   1. 照合した項と、核の受理した項(`Surface.write` で名前を文脈の番号に直したもの)の対応を示す。項目や族を1つ足すときは証明済み(`Surface.Kernel.entryPush`)。部品を接続するときは、前提をプログラムごとに判定する形で証明済み(`linkedEntry`、`Program.join`、[部品を接続するとき](kernel/uk-source-meaning.md#部品を接続するとき))。族を足した後も前提 `Tidy` が保たれることが残る。
    2. 照合が通れば、ソースに値があるとき核の値と一致する。照合が「等しい」と答えた2項は、`fn(...)` が引数を待っていなければ、どの閉じた一階のデータの中でも同じ値になる(`Surface.Reread.equalSame`、`Agree.inside`、証明済み)。閉じた値は、比べた場合のどれかに必ず当たる(`Surface.Reread.Covered.good`、証明済み)。照合の読み取りは型の要素を作り(`reads`)、どの閉じた引数でも、核の項と、読んだ項が等しい(`compared`)。どちらも証明済み。読んだ項はソースの値を表し(`speaks`)、関数全部についての帰納で、ソースに値があれば核の項はその値を表す(`Program.right`、証明済み)。前提はプログラムごとに `certify` が判定し、成り立てば証明を返す。例の19組のうち17組で成り立つ。残りは、前提がどのプログラムでも成り立つことと、本体に `fn(...)` がある関数(残る2組)。法則の証明の書き方は、ほとんど比べない(54個のうち2個だけ)。
-   3. 構造的な再帰だけのソースには、型に合う引数の全部で値があり、核の項はその値を表す(`Program.halts`、`Program.total`、証明済み)。前提はプログラムごとに `total?` が判定する。残りは、引数の関数を呼ぶ関数、組み立て直した引数での再帰、`fn(...)`([値があること](uk-source-meaning.md#値があること))。
+   3. 構造的な再帰だけのソースには、型に合う引数の全部で値があり、核の項はその値を表す(`Program.halts`、`Program.total`、証明済み)。前提はプログラムごとに `total?` が判定する。残りは、引数の関数を呼ぶ関数、組み立て直した引数での再帰、`fn(...)`([値があること](kernel/uk-source-meaning.md#値があること))。
    4. `Surface.Kernel.runs` とつなぎ、ソースから実行結果までを1つの定理にする。
 2. **操作が関係を保つことの確かめ方。** `Many.modules` の前提は、実装ごとに Lean で示す。`yuta --exchange` は有限の範囲で比べるだけで、この定理とはつながっていない。
 3. **実行の上限。** `runs` の上限は項ごとに十分大きい数で、`2^40` で足りるとは言っていない。
@@ -190,7 +190,7 @@ git show archive/before-proof-cleanup:research/UK3/Hidden.lean
 | 宣言の列を δ で展開する試作 `research/Declarations` と、その試験 `Declaration*` | 1つの文脈の形 |
 | `UK3.Patches`、`UK35.Logic`、`UK35.Tests`、`UKModel.Operations`、`UKModel.Trace` | 残した証明のどれも使わない |
 
-主定理は使っていないが、残したもの。
+主定理は使っていないが、残したもの。2026-12-26 に、`Yuta` の証明が使うものは `Yuta/Kernel/` に、残りは `research/` に分けた。
 
 | まとまり | 行数 | 要らなくなった理由 | 残した理由 |
 |---|---|---|---|
@@ -201,14 +201,15 @@ git show archive/before-proof-cleanup:research/UK3/Hidden.lean
 | `UK35` と `UKModel` の残り | 約1,200 | `yuta` は使わない | UK4 と試験が使う |
 | 名前の付け替えによる接続 `Parameters/Linking` | | 1つの文脈の形 | `Param.RequestOK` を使う変更が進行中 |
 | UK4 | | `yuta` は使わない | コンパイラの正しさの唯一の証明 |
-| 既定の対象 `Yuta` と `KernelTests` | | `yuta` は使わない | `lake build` の既定の対象なので、別に決める |
 
 上の4行を消すには、使う側の `M1.Linked` と UK4 を、1つの文脈の核の上に書き直す必要がある。旧核に依存しない単独の模型(`research/CSZ`、`research/Ecosystem.lean` など)は、証明の重複ではないので残した。
 
+2026-12-26 にはさらに、リリースのために約120ファイルを消した。使われていなかった最初の核(`Yuta/Kernel` の旧版と `KernelTests`)、UK より前の試作 `B51`〜`B65` と `UK0`、以前の構文の例、クラウドに残っていた資料、`Tools/` の検査スクリプトである。直前の main のタグは `archive/before-release`。
+
 ## ビルドの対象
 
-ほぼすべての Lean ファイルが、`lakefile.toml` のどれかの対象に入っている(例外は `Tests/M1Composition.lean`、`Tests/M1Imports.lean`、`Tests/SurfaceAuditProbe.lean`)。既定の `lake build` が作るのは `Yuta` と `KernelTests` だけである。段2〜10の定理は次で確かめる。
+対象は3つある。`Yuta`(処理系、核、証明)、`Tests`(作るときに検査される例)、`Research`(模型と以前の核)。引数のない `lake build` は、コマンド `yuta` だけを作る。段2〜10の定理は次で確かめる。
 
 ```sh
-lake build OneContext MachineReview Parameters
+lake build Yuta
 ```

@@ -1,4 +1,4 @@
-import research.OneContext.Tables
+import Yuta.Kernel.OneContext.Tables
 
 /-! Can a client tell two implementations of a hidden type apart, when the type
 is a variable of the context? The client is a random term over

@@ -154,4 +154,4 @@ python3 /path/to/yuta_f21.py --formats 3
 
 Python 3.10以上、外部依存なし、最適化オプションなし。--formats は最初の保存形式実験だけを1〜3形式に切り替える。コード中の min_cover、factor、incremental がそれぞれ最小被覆、分割と反例、更新を返す。Lean と Python の対応そのものは形式検証していない。
 
-既存の根拠は yuta-next の Foundations/Behavior.lean、docs/component-boundary.md、research/notes/topics/behavior.md と F20d。関係の分割についてはデータベース理論の [lossless-join decomposition](https://cse.buffalo.edu/~chomicki/562/handout-design.pdf) と [join dependencies](https://www.sciencedirect.com/science/article/pii/0306437994900167) が比較対象。ここで検査したのは個々の適合表。任意のデータベース制約からの含意判定を解いたわけではない。
+既存の根拠は yuta-next の Foundations/Behavior.lean、docs/design/component-boundary.md、research/notes/topics/behavior.md と F20d。関係の分割についてはデータベース理論の [lossless-join decomposition](https://cse.buffalo.edu/~chomicki/562/handout-design.pdf) と [join dependencies](https://www.sciencedirect.com/science/article/pii/0306437994900167) が比較対象。ここで検査したのは個々の適合表。任意のデータベース制約からの含意判定を解いたわけではない。

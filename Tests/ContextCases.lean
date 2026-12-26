@@ -1,4 +1,4 @@
-import research.OneContext.Check
+import Yuta.Kernel.OneContext.Check
 
 /-! One context, cases written out. -/
 namespace ContextCases

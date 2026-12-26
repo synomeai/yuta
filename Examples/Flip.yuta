@@ -1,7 +1,0 @@
-Spec Flip {
-    fn flip(A: Type, B: Type, linear p: (A, B)): (B, A);
-}
-
-Impl Open : Spec.Flip {
-    fn flip(p) { split p as (x, y) { (y, x) } }
-}

@@ -1,7 +1,0 @@
-Spec Composition {
-    fn compose(A: Type, B: Type, C: Type, linear f: A -> B, linear g: B -> C, linear x: A): C;
-}
-
-Proof Transitive : Spec.Composition {
-    fn compose(f, g, x) { g(f(x)) }
-}

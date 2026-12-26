@@ -1,6 +1,6 @@
-import research.UK3.MorphismUses
+import Yuta.Kernel.UK3.MorphismUses
 import research.UK3.Unspent
-import research.UK3.Weaving
+import Yuta.Kernel.UK3.Weaving
 
 /-! Why a woven environment needs no second audit: `weaveSound`. What was
 proved in a part, with its holes unknown, holds after linking, and everything

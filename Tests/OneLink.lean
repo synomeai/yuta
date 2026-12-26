@@ -1,4 +1,4 @@
-import Surface.Link
+import Yuta.Surface.Link
 
 /-! Linking compares the types of what fills the holes, and does not check the
 declarations again (`OneContext.linkAll`). This checks the outcome the long
@@ -27,7 +27,7 @@ def again (w : World) : IO Nat := do
 def check (dir : String) (names : List String) : IO Nat := do
   let mut all := []
   for n in names do
-    let path := s!"Examples/One/{dir}/{n}.yuta"
+    let path := s!"Examples/{dir}/{n}.yuta"
     all := all ++ (← IO.ofExcept (parse path (← IO.FS.readFile path)))
   let parts ← IO.ofExcept (splitParts all)
   let (w,placed) ← IO.ofExcept (link (← IO.ofExcept (order (parts.filterMap (·.spec)) (parts.length+1) parts [])))

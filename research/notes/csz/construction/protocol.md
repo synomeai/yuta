@@ -119,7 +119,7 @@ Spec で現在の要求に加えて、何を固定して誰が変更できるか
 ~~~sh
 python3 research/scripts/protocol_finite.py --emit
 git diff --exit-code -- research/CSZ/ProtocolTables.lean
-lake build ConstructionReview RequirementReview InterventionReview BoundaryReview ProtocolReview
+lake build ConstructionReview RequirementReview InterventionReview Research
 lake env lean -DwarningAsError=true research/CSZ/Protocol.lean
 lake env lean -DwarningAsError=true research/CSZ/ProtocolCases.lean
 lake env lean -DwarningAsError=true research/CSZ/ProtocolTables.lean

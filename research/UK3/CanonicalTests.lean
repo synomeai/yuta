@@ -1,5 +1,5 @@
-import research.UK3.Canonical
-import research.UK2.Derive
+import Yuta.Kernel.UK3.Canonical
+import Yuta.Kernel.UK2.Derive
 
 namespace UK3.Canonical.Tests
 open UK2 Expr

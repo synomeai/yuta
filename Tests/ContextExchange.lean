@@ -1,5 +1,5 @@
-import research.OneContext.Exchange
-import research.OneContext.Tables
+import Yuta.Kernel.OneContext.Exchange
+import Yuta.Kernel.OneContext.Tables
 
 /-! The exchange of modules at work. `S` is a hole of type `Type`, with a
 start, a step and a test. One side counts modulo 2, the other modulo 4. "Same

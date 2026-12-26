@@ -28,7 +28,7 @@ run_cmd do
     if let .error msg := checkLayer (← getEnv) blocked [] {} root then throwError msg
 
 -- The old depth-indexed semantics occurs in the accessibility proof.
--- The compiled path is checked separately in Tests/m1_audit_paths.py.
+-- The compiled path is checked separately in research/tests/m1_audit_paths.py.
 run_cmd do
   let blocked := NameSet.ofList [
     ``UK2.Env.audit, ``UK2.Env.rebuild, ``UK2.Env.extend, ``UK2.registerFamily,

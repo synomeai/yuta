@@ -1,6 +1,6 @@
 # R4d　型変換で書けるプログラムと検査費用
 
-> この文書で使うコマンドや試験の一部は 2026-12-25 に外した。タグ `archive/old-commands` で動かせる。[外したコマンドと代わり](../../../docs/removed-commands.md)
+> この文書で使うコマンドや試験の一部は 2026-12-25 に外した。タグ `archive/old-commands` で動かせる。[外したコマンドと代わり](../../../docs/history/removed-commands.md)
 
 **候補の先頭 β 変換を維持する。次に試すのは、長さのような純粋な添字をどこで計算するか。** 関数の引数を代入して初めて見える計算を扱えるようになった。一方、別の部品が提供する型の中では、恒等関数を一つ挟むだけで値を渡せなくなる。大きい型を何度も使う場合の費用も残る。既定の検査器への切り替えは保留する。
 
@@ -65,7 +65,7 @@ Lean の試験と証明(`Tests/Expressiveness.lean`) の stuckFamily は、変�
 Lean 4.37.1、Darwin arm64。リポジトリ直下で実行する。
 
 ```sh
-lake build CandidateTests PilotTests Yuta KernelTests r4bench
+lake build CandidateTests Research Yuta KernelTests r4bench
 python3 research/scripts/bench_r4.py > /tmp/r4d.csv
 ```
 

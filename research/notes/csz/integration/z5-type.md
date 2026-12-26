@@ -112,7 +112,7 @@ fuelGap は閉じた項 U0 と、型 U1 を一度の β 簡約で得る目標を
 ## 再現と範囲
 
 ```sh
-lake build Z5TypeReview
+lake build Research
 for f in research/CSZ/Z5Type.lean research/CSZ/Z5State.lean research/CSZ/Z5System.lean; do
   lake env lean -DwarningAsError=true "$f" || exit 1
 done

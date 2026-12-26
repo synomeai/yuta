@@ -18,7 +18,7 @@
 
 証明と実例　[Z2](../../../CSZ/Z2.lean)、[Z2Cases](../../../CSZ/Z2Cases.lean)、Z2Bridge(`research/CSZ/Z2Bridge.lean`)
 
-`lake build Z2Review`　[検算](../../../scripts/z2_finite.py)　`python3 research/scripts/z2_finite.py`
+`lake build Research`　[検算](../../../scripts/z2_finite.py)　`python3 research/scripts/z2_finite.py`
 
 ## [Z3 履歴・操作・観測](z3.md)
 
@@ -26,7 +26,7 @@
 
 証明と実例　[Z3](../../../CSZ/Z3.lean)、[Z3Cases](../../../CSZ/Z3Cases.lean)、Z3Grades(`research/CSZ/Z3Grades.lean`)
 
-`lake build Z3Review`　[検算](../../../scripts/z3_finite.py)　`python3 research/scripts/z3_finite.py`
+`lake build Research`　[検算](../../../scripts/z3_finite.py)　`python3 research/scripts/z3_finite.py`
 
 ## [Z4 合成と置換](z4.md)
 
@@ -34,7 +34,7 @@
 
 証明と実例　[Z4](../../../CSZ/Z4.lean)、Z4Core(`research/CSZ/Z4Core.lean`)、Z4Cases(`research/CSZ/Z4Cases.lean`)
 
-`lake build Z4Review`　[検算](../../../scripts/z4_finite.py)　`python3 research/scripts/z4_finite.py`
+`lake build Research`　[検算](../../../scripts/z4_finite.py)　`python3 research/scripts/z4_finite.py`
 
 ## [Z5 仕様・実装・証明](z5.md)
 
@@ -42,7 +42,7 @@
 
 証明と実例　[Z5](../../../CSZ/Z5.lean)、[Z5Evidence](../../../CSZ/Z5Evidence.lean)、Z5Cases(`research/CSZ/Z5Cases.lean`)
 
-`lake build Z5Review`　[検算](../../../scripts/z5_finite.py)　`python3 research/scripts/z5_finite.py`
+`lake build Research`　[検算](../../../scripts/z5_finite.py)　`python3 research/scripts/z5_finite.py`
 
 ## [Z5 補論 型と項の限界](z5-type.md)
 
@@ -50,4 +50,4 @@
 
 証明と実例　Z5Type(`research/CSZ/Z5Type.lean`)、[Z5State](../../../CSZ/Z5State.lean)、Z5System(`research/CSZ/Z5System.lean`)
 
-`lake build Z5TypeReview`　[検算](../../../scripts/z5_type_finite.py)　`python3 research/scripts/z5_type_finite.py`
+`lake build Research`　[検算](../../../scripts/z5_type_finite.py)　`python3 research/scripts/z5_type_finite.py`

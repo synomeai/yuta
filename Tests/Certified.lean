@@ -1,4 +1,4 @@
-import Surface.Certify
+import Yuta.Surface.Certify
 import Tests.SourceSearch
 
 /-! **The premises of `Program.right` can be met.** `certify` is run on programs
@@ -21,7 +21,7 @@ def loadAll (all : List Module) (way : Way) : Err Loaded := do
   let (w,placed) ← match way with
     | .parts => placedParts all
     | .whole => (build all).map fun b => (b.world,wholeOf all b.world)
-  -- The theorem is about the program written in full (`Surface/Written.lean`).
+  -- The theorem is about the program written in full (`Yuta/Surface/Written.lean`).
   let full ← w.written all
   let placed ← placed.mapM fun p => return {p with mods := ← w.written p.mods all}
   return ⟨full,w.env.kernel,placed,Placing.sources full placed⟩
@@ -161,7 +161,7 @@ that was written. The numbers say how many laws that is. -/
   let mut open_ : List String := []
   let mut split := 0
   for ps in examples do
-    let all := (← ps.mapM fun p => do IO.ofExcept (parse p (← IO.FS.readFile s!"Examples/One/{p}.yuta"))).flatten
+    let all := (← ps.mapM fun p => do IO.ofExcept (parse p (← IO.FS.readFile s!"Examples/{p}.yuta"))).flatten
     let x ← IO.ofExcept (loadAll all .parts)
     unless x.certified?.isSome do throw (.userError s!"{ps}: a premise does not hold")
     if x.placed.length > 1 then

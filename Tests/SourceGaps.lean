@@ -1,5 +1,5 @@
-import Surface.Reread
-import Surface.Meaning
+import Yuta.Surface.Reread
+import Yuta.Surface.Meaning
 
 /-! What reading the source again does not see. Each trial checks one program
 and then reads another in its place; `passes` says that the two were not told

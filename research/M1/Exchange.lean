@@ -1,6 +1,6 @@
 import research.M1.ComponentLimits
 import research.PolicyRefinement
-import research.UK3.MorphismLaws
+import Yuta.Kernel.UK3.MorphismLaws
 
 namespace M1.Exchange
 open UK2 UK3 Wiring PolicyRefinement

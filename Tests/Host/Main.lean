@@ -1,6 +1,6 @@
-import Surface.Link
-import Surface.Reread
-import Surface.Feed
+import Yuta.Surface.Link
+import Yuta.Surface.Reread
+import Yuta.Surface.Feed
 
 /-! UK-H41. The loop outside the kernel. A checked program is a state, a
 question for each state, and the next state for each reply. This loop asks,

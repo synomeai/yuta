@@ -1,3 +1,0 @@
-Impl Reader {
-    fn read(A: Type, linear first: A, linear second: A) { (second, first) }
-}

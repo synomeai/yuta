@@ -1,5 +1,5 @@
 import Tests.ColumnKernels
-import research.OneContext.Check
+import Yuta.Kernel.OneContext.Check
 
 /-! Every column that the example programs make, written with one context.
 

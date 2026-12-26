@@ -1,6 +1,6 @@
 import research.CSZ.Z5Evidence
 import research.CSZ.Z4
-import YutaUsage.Matrix
+import Yuta.Kernel.Usage.Matrix
 import research.ResourceAI
 import research.CSZ.Origins
 namespace Z5Type.State

@@ -76,7 +76,7 @@ def run(path, function, *inputs):
     return p.stdout.strip(), time.time() - start
 
 
-sources = [ROOT / "Examples/One" / n for n in ("Frame/Spec.yuta", "Laws.yuta", "Ring/Proof.yuta")]
+sources = [ROOT / "Examples" / n for n in ("Frame/Spec.yuta", "Laws.yuta", "Ring/Proof.yuta")]
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "Long.yuta"
     path.write_text(program())
@@ -93,7 +93,7 @@ with tempfile.TemporaryDirectory() as d:
     print(f"brackets 3000 deep: {spent:.2f} s")
     # Checked by the kernel alone: a law that computes on 1000 characters, a computation that
     # branches on its stack at every character, and a constant 2000 characters long.
-    s = (ROOT / "Examples/One/Laws.yuta").read_text()[:1000]
+    s = (ROOT / "Examples/Laws.yuta").read_text()[:1000]
     laws = (f"law read: lex({text(s)}, End) == {tokens(s)} {{ refl }}",
             f"law closed: nested({text('([a]b)' * 150)}, Flat) == Yes {{ refl }}",
             f"fn long: Text {{ {text('ab' * 1000)} }}")

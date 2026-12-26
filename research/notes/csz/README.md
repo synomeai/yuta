@@ -16,10 +16,10 @@
 | 構成も振る舞いとして扱えるか | 許した変更と実行で区別できない二構成に、同じ合否を返す条件なら扱える。由来や非公開の依存は消える場合がある | [CS17〜24](construction/intervention.md)・[Z5](integration/z5.md) |
 | 状態や公開情報は最小化できるか | 将来の質問に決まった答えを返す場合は、答えの違いで分類できる。複数の正答から選べる場合には最も粗い分類が存在しない例がある | [CS33〜40](construction/protocol.md)・[Z3](integration/z3.md) |
 | 型が同じなら交換できるか | 順序を逆にした対は型も使用量も同じ。順序が公開保証なら区別が必要 | [Z1](integration/z1.md)・[Z5補論](integration/z5-type.md) |
-| 使用量は何種類必要か | 現行の需要は6種類、束縛モードは5種類。適合判定だけに限る場合と、実行側の使用上限まで問う場合では必要な区別が違う | [X](resources/permissions.md)・[Z1](integration/z1.md)・[混合使用](../../../docs/mixed-use.md) |
+| 使用量は何種類必要か | 現行の需要は6種類、束縛モードは5種類。適合判定だけに限る場合と、実行側の使用上限まで問う場合では必要な区別が違う | [X](resources/permissions.md)・[Z1](integration/z1.md)・[混合使用](../../../docs/design/mixed-use.md) |
 | 使用量だけで借用を検査できるか | 返却 A、返却 B、書込み W の順を ABW から AWB にすると合否が変わる。需要と消去後の W は同じ | [U](resources/usage-trace.md)・[Z4](integration/z4.md) |
 | 合成と置換は同じか | 任意の出力の組と各出力の選択があれば相互復元できる。恒等・結合則だけから複製許可は出ない | [Z4](integration/z4.md) |
-| Spec・Impl・Proof を核で三分割する必要があるか | 型族で書ける保証は依存対にまとめられる。未実装の仕様、証拠の参照先、どの実装への証明かは、必要に応じて保持する | [CS9〜16](../../../docs/requirements.md)・[Z5](integration/z5.md) |
+| Spec・Impl・Proof を核で三分割する必要があるか | 型族で書ける保証は依存対にまとめられる。未実装の仕様、証拠の参照先、どの実装への証明かは、必要に応じて保持する | [CS9〜16](../../../docs/design/requirements.md)・[Z5](integration/z5.md) |
 | 型付けで全て検査できるか | 現行の HasType には全期待型で同じ合否になる線形使用と重複使用がある。Accepted は使用計画と予算も検査する | [Z5補論](integration/z5-type.md) |
 | どの検査を再利用できるか | 論理証拠の移送と予算付き検査結果の再現は別。全リンクの結果一致には現在の選択・資源監査を残した | [CS41〜48](construction/semantic-type.md)・[Z5補論](integration/z5-type.md) |
 

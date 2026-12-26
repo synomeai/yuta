@@ -1,8 +1,0 @@
-Impl Once {
-    fn deliver(ticket) {
-        submit(ticket) {
-            accepted => done;
-            refused(next) => return(next);
-        }
-    }
-}

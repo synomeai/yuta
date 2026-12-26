@@ -7,7 +7,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 BIN = ROOT / ".lake/build/bin/yuta"
-HERE = ROOT / "Examples/One"
+HERE = ROOT / "Examples"
 QUEUES = (["Line"], ["Halves"], ["Rotation", "Proof"])
 
 

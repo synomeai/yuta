@@ -165,10 +165,10 @@ $$
 - 2 要素の担体上の述語変換 256 個。単調な 36 個すべてで最小不動点を確認。そのうち 24 個に複数の不動点がある。非単調なものでは不動点なしが 81 個、最小閉包を一段展開できないものが 132 個。二つの集計には重なりがある。
 - 使用量の6要素について全モードの合否、加算・乗算・最小・最大の保存を別途照合した。2 名の変数に各一回の使用を指定した 16 通りの割当てと消去指定のうち 8 通りで排他的な割当てが衝突した。
 
-基準は yuta-next 09523de と CS17〜48。一般証明は research/CSZ/Origins.lean、使用量と実際の置換の証明は research/CSZ/OriginGrades.lean、反例と本体照合は research/CSZ/OriginCases.lean。既存の型・資源・置換の研究は docs/research/construction/semantic-type.md、docs/resource-principles.md、docs/b22-substitution.md にある。
+基準は yuta-next 09523de と CS17〜48。一般証明は research/CSZ/Origins.lean、使用量と実際の置換の証明は research/CSZ/OriginGrades.lean、反例と本体照合は research/CSZ/OriginCases.lean。既存の型・資源・置換の研究は docs/research/construction/semantic-type.md、docs/design/resource-principles.md、docs/b22-substitution.md にある。
 
 ~~~sh
-lake build OriginsReview Tests.Family Tests.Case Tests.Join Tests.Meaning Tests.Inline
+lake build Research Tests.Family Tests.Case Tests.Join Tests.Meaning Tests.Inline
 lake env lean -DwarningAsError=true research/CSZ/Origins.lean
 lake env lean -DwarningAsError=true research/CSZ/OriginGrades.lean
 lake env lean -DwarningAsError=true research/CSZ/OriginCases.lean

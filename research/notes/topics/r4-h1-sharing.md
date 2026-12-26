@@ -47,4 +47,4 @@ A1 から A2 は直接従う。逆向きでは A と Z が合流する点を取�
 
 R4-H2 では、抽象型族が供給すべき能力を型付き引数の範囲で定義し、R4-H1 の条件付き置換定理の前提を満たせるかを調べる。Value、Provider、Allowed を同じ等しさに対して検証する。閉じた対の例だけが通っても、線形フィールドの隠蔽、消去情報の実行時利用、能力の過剰な公開を許すなら統合しない。
 
-再現は `lake build CandidateTests PilotTests Yuta KernelTests`。R4-H1 の証明に追加公理や sorry は使用していない。
+再現は `lake build CandidateTests Research Yuta KernelTests`。R4-H1 の証明に追加公理や sorry は使用していない。

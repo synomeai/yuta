@@ -1,0 +1,46 @@
+# 例
+
+どれも今の `yuta` で検査できる。ファイルを1つのプログラムとして並べて渡す。
+
+~~~sh
+.lake/build/bin/yuta Examples/Queue/Spec.yuta Examples/Queue/Chain.yuta Examples/Queue/Client.yuta
+~~~
+
+## 初めに読む
+
+| 例 | 内容 |
+|---|---|
+| [Format](Format/Spec.yuta) | ヘッダーの更新。仕様1つに実装が2つ([Direct](Format/Direct.yuta)、[Rebuild](Format/Rebuild.yuta))、書きかけが1つ([Draft](Format/Draft.yuta)) |
+| [Queue](Queue/Spec.yuta) | 中身を隠したキュー。2つの実装、使う側、状態の移し替え([Move](Queue/Move.yuta)) |
+| [Desk](Desk.yuta) | 1回だけ使える値と、何度でも使える値 |
+| [Generic](Generic.yuta) | どの型にも使える関数と法則 |
+| [Words](Words.yuta) | よく使う書き方 |
+
+## 部品と交換
+
+| 例 | 内容 |
+|---|---|
+| [Lending](Lending/Spec.yuta)、[Loans](Loans/Spec.yuta) | 本の貸し出し窓口 |
+| [Bounded](Bounded/Spec.yuta)、[Ring](Ring/Spec.yuta)、[History](History.yuta) | 置き場所の数が決まったキューと、操作の列 |
+| [Policy](Policy/Spec.yuta) | 仕様が選択を残し、実装が選ぶ |
+| [Box](Box/Spec.yuta) | 法則だけで知られる入れ物 |
+| [Machine](Machine/Spec.yuta)、[Switch](Switch.yuta) | 状態を持つ部品と、操作の列についての法則 |
+| [Copy](Copy/Copy.yuta) | ファイルの複写。外の世界とのつなぎ方は[文書](../docs/surface/outside.md) |
+| [Guarded](Guarded.yuta)、[Handler](Handler.yuta) | 許可の要る操作と、相手に頼む操作 |
+
+## 証明の書き方
+
+| 例 | 内容 |
+|---|---|
+| [Laws](Laws.yuta)、[Count](Count.yuta)、[Traversal](Traversal.yuta) | 帰納法と、1回だけ使う値についての法則 |
+| [Pairs](Pairs.yuta)、[Nest](Nest.yuta)、[Deep](Deep.yuta) | 互いに参照する型、入れ子の型、深い再帰 |
+| [Indexed](Indexed.yuta)、[Large](Large.yuta)、[Local](Local.yuta)、[Reach](Reach.yuta) | 値について語る型 |
+| [Sort](Sort/Spec.yuta) | 部品の法則だけを使う証明 |
+
+## 言語の処理系
+
+| 例 | 内容 |
+|---|---|
+| [Lexer](Lexer/Spec.yuta)、[Parser](Parser/Spec.yuta) | `yuta` 自身の字句解析と構文解析 |
+| [Compiler](Compiler.yuta)、[Codegen](Codegen/Spec.yuta)、[Frame](Frame/Spec.yuta) | 式のコンパイラ、コード生成とその証明 |
+| [Data](Data/List.yuta) | ほかの例が使う型と法則 |

@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 ROOT = pathlib.Path(__file__).resolve().parent.parent
-HERE = ROOT / "Examples/One/Codegen"
+HERE = ROOT / "Examples/Codegen"
 BIN = ROOT / ".lake/build/bin/yuta"
 SPEC, DIRECT, PROOF = (HERE / f"{n}.yuta" for n in ("Spec", "Direct", "Proof"))
 

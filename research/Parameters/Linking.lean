@@ -1,4 +1,4 @@
-import research.Parameters.Renaming
+import Yuta.Kernel.Parameters.Renaming
 import research.UK3.Weave
 import Std.Data.HashMap
 

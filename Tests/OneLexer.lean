@@ -1,6 +1,6 @@
-import Surface.Link
+import Yuta.Surface.Link
 
-/-! The lexer written in yuta (`Examples/One/Lexer`) must read every text as
+/-! The lexer written in yuta (`Examples/Lexer`) must read every text as
 `Surface.lex` does: the same tokens at the same places, or the same complaint.
 yuta proves that its way of cutting the text is the only one its rules allow;
 this checks that the rules are those of the Lean version. -/
@@ -84,7 +84,7 @@ private def same : Err (Array Tok) → Err (Array Tok) → Bool
 def load : IO World := do
   let mut all : List Module := []
   for f in ["Spec","Direct"] do
-    let path := s!"Examples/One/Lexer/{f}.yuta"
+    let path := s!"Examples/Lexer/{f}.yuta"
     all := all ++ (← IO.ofExcept (parse path (← IO.FS.readFile path)))
   let r : Err Built := build all
   return (← IO.ofExcept r).world

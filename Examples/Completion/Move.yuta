@@ -1,4 +1,0 @@
-Spec Move {
-    fn move(A: Type, linear a: A, linear b: A, linear c: A): (A, (A, A));
-    fn moves: NoFixedPoint(move);
-}

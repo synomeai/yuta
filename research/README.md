@@ -1,13 +1,17 @@
 # research の案内
 
-研究の結論から探すときは [研究・開発索引](../docs/index.md) を参照してください。ここではファイルの種類から探せます。ノートに `docs/b32h.md` のようにリンクなしで書いてあり、`docs/` にない文書は、タグ `archive/old-docs` で読めます([読み方と、残した結論](../docs/archived-docs.md))。
+研究の結論から探すときは [研究・開発索引](../docs/index.md) を参照してください。ここではファイルの種類から探せます。ノートに `docs/b32h.md` のようにリンクなしで書いてあり、`docs/` にない文書は、タグ `archive/old-docs` で読めます([読み方と、残した結論](../docs/history/archived-docs.md))。
+
+`yuta` はここの Lean を使わない。`lake build Research` で検査できる。
 
 | 場所 | 内容 |
 |---|---|
-| `*.lean`、`*.yuta` | 単独の実験。モジュール名が `lakefile.toml` と import に使われるため、直下に置く |
-| `B*/`、`UK*/`、`CSZ/`、`ST/`、`KB/` など | 複数ファイルからなる実験 |
-| [foundations](foundations/README.md) | 基礎研究の Lean・Python・ノート |
-| [cloud](cloud/README.md) | クラウドに残っていた過去の研究資料のうち、独立した記録として残すもの |
+| `*.lean` | 単独の模型。文書が根拠にしているもの |
+| `UK2/`、`UK25/`、`UK3/`、`M1/`、`Parameters/` | [核](../Yuta/Kernel/README.md)と同じ名前のフォルダのうち、今の証明が使わない定理と試験 |
+| `UK35/`、`UK4/`、`UKModel/`、`YutaRun/` | 一階の関数のコンパイラとその正しさの証明、検査済みの項の再利用 |
+| `CSZ/`、`B64D/` | 要求、資源、状態の模型 |
+| `tests/` | 上の定理の試験と反例探し |
+| [foundations](foundations/README.md) | 基礎研究の Python とノート |
 | [notes](#ノート) | 実験の説明と判断の記録 |
 | `scripts/` | Python の有限探索と計測。リポジトリ直下から実行する |
 | `data/` | 計測結果の CSV |

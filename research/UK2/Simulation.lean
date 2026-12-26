@@ -1,4 +1,4 @@
-import research.UK2.Normalization
+import Yuta.Kernel.UK2.Normalization
 import research.B64D.Representation
 namespace UK2
 open Expr

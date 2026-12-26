@@ -1,4 +1,4 @@
-import research.UK3.Normalization
+import Yuta.Kernel.UK3.Normalization
 import research.UK25.Projection
 
 namespace UK3.Observation

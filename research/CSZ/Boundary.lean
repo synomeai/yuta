@@ -1,4 +1,4 @@
-import YutaUsage.Matrix
+import Yuta.Kernel.Usage.Matrix
 
 namespace Boundary
 variable {A G O : Type} (F : List A → G → O)

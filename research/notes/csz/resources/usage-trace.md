@@ -133,7 +133,7 @@ VM.Loads は slot、absent、lam、pair で値を構築する際、そのフレ�
 yuta-next 2fb61a2 と CS17〜48・T1〜8。一般証明は research/CSZ/UsageTrace.lean、UsageFlow.lean、UsageJoint.lean、UsageFactor.lean、VM の部分証明は UsageVM.lean、反例は UsageCases.lean。論理核の規則と既定ビルドは変更していない。
 
 ~~~sh
-lake build ResourceAI OriginsReview UsageTraceReview Tests.Family Tests.Case Tests.Join Tests.Meaning Tests.Inline Tests.Ready Tests.Derive
+lake build ResourceAI Research UsageTraceReview Tests.Family Tests.Case Tests.Join Tests.Meaning Tests.Inline Tests.Ready Tests.Derive
 for f in research/CSZ/Usage{Trace,Flow,Joint,Factor,VM,Cases}.lean; do lake env lean -DwarningAsError=true "$f"; done
 python3 research/scripts/usage_trace_finite.py
 ~~~

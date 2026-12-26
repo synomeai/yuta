@@ -54,7 +54,7 @@ Cost.lean は入力を作ってから project 一回を計測し、型検査と�
 ## 再現と次の判定
 
 ```sh
-lake build CandidateTests PilotTests Yuta KernelTests
+lake build CandidateTests Research Yuta KernelTests
 lake env lean --run research/Cost.lean 128 256 512 1024
 ```
 
