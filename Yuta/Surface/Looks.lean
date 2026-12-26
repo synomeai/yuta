@@ -88,7 +88,7 @@ theorem refOfLooks : ∀ n e, Looks (refOf n e)
           let some r ← refOf n t | Reread.wrong t.pos "expected a type"
           return r
         let some t := a.ty | Reread.wrong a.pos "missing type"
-        if a.name != "" && (rest.refs []).contains a.name then Reread.wrong a.pos "a type argument depends on a value"
+        if rest.dependsOn a.name then Reread.wrong a.pos "a type argument depends on a value"
         return (← modeOf a.usage t false,← given t)) := fun a rest => by
       have := modeOfLooks a.usage
       dsimp only

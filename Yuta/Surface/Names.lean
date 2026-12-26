@@ -95,8 +95,12 @@ theorem unbound (x : String) (vars : List (String × α)) :
 decision to keep a potential recursive call during the lexical walk. -/
 theorem call_lookup (vars : List (String × α)) (f : String) (t : Syn) (xs bs) :
     (xs,bs) ∈ t.callsOf f (vars.map Prod.fst) ↔
-      vars.lookup f = none ∧ ⟨f,bs,some xs⟩ ∈ t.free [] := by
-  rw [Syn.call_iff,unbound]
+      ∃ ts, local_ vars f ts = none ∧ ⟨f,false,ts,bs,some xs⟩ ∈ t.free false [] := by
+  have e : ∀ ts : List Syn, (ts.isEmpty && (vars.map Prod.fst).contains f) = false ↔ local_ vars f ts = none := fun ts => by
+    cases ts with
+    | nil => rw [show local_ vars f [] = vars.lookup f from rfl,unbound]; simp only [List.isEmpty_nil,Bool.true_and,List.contains_iff_mem,Bool.eq_false_iff,ne_eq]
+    | cons => exact ⟨fun _ => rfl,fun _ => rfl⟩
+  simp only [Syn.call_iff,e]
 
 /-- Explore a finite domain. Each step consumes either a vertex or a pending
 edge. No depth bound, including when dependencies form cycles. -/

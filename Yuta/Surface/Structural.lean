@@ -7,7 +7,7 @@ the same rank with a lexicographically smaller pair of arguments. Nothing here l
 A function that is a parameter cannot be called in such a program: what it
 costs is not seen from its call. -/
 namespace Surface.Structural
-open Meaning (Val evalAt applyAt fits choose local_ paramName)
+open Meaning (Val evalAt applyAt fits choose paramName)
 
 /-- Compare two consecutive parameters, starting at the one in the plan.
 A variable is bounded by one coordinate, strictly so for a proper part. -/
@@ -227,7 +227,7 @@ theorem markHolds {all N home B ρ ms e y} (h : Sized B ρ ms) (ev : evalAt all 
       | zero => simp [evalAt] at ev
       | succ N =>
         rw [evalAt.eq_def] at ev
-        simp only [Meaning.local_,List.isEmpty_nil,ite_true,a] at ev
+        simp only [local_,List.isEmpty_nil,ite_true,a] at ev
         cases ev; exact k
   · trivial
 

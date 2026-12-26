@@ -47,6 +47,47 @@ private def calls (f : String) (src : String) : Option Nat := do
 #guard calls "f" "match n { S(f) => f; Z => f; }" == some 1
 #guard calls "f" "{ let f = f(Z); f }" == some 1
 #guard calls "f" "f(f(Z))" == some 2
+-- The label of a pair binds nothing. Only a type `(x: A, B)` has a variable.
+#guard calls "f" "(f: Z, f(Z))" == some 1
+#guard calls "f" "(f: f(Z), f(Z))" == some 2
+#guard calls "f" "fn(y: (f: T, U(f))) { f(y) }" == some 1
+#guard calls "f" "{ let p: (f: T, U(f(Z))) = Z; p }" == some 0
+-- A name with type arguments is a declaration, whatever variables there are.
+#guard calls "f" "{ let f = Z; f[T](f) }" == some 1
+#guard calls "f" "{ let f = Z; f(f[T]) }" == some 1
+
+private def depends (x src : String) : Option Bool := do return (← (parseTerm src).toOption).dependsOn x
+#guard depends "x" "(x: A, B(x))" == some false
+#guard depends "x" "(y: A, B(x))" == some true
+#guard depends "x" "(y: A, B((x: Z, x)))" == some true
+#guard depends "N" "(M: N, N)" == some false
+
+/-! What `refs` leaves out does not matter to what an expression computes. All
+expressions of two levels from the ones below, at two values for each variable. -/
+private def names := ["a","b"]
+private def var (x : String) : Syn := .name {} x []
+private def level (xs ys : List Syn) : List Syn := xs.flatMap fun x => ys.flatMap fun y =>
+  (["","a","b"].map fun l => Syn.tuple {} (.mk {} none l (some x)) y) ++
+  names.flatMap fun n =>
+    [.bind {} none (.var {} n) none x y,.call {} (.lam {} [.mk {} none n none] y) [x],
+      .cases {} x n [(.ctor {} "S" [.var {} "a"],y),(.wild {},y)],
+      .cases {} x "" [(.tuple {} (.var {} n) (.wild {}),y),(.var {} n,y)],
+      .rewrite {} false x y]
+private def small : List Syn := [var "a",var "b",.name {} "Z" []]
+private partial def same : Meaning.Val → Meaning.Val → Bool
+  | .con c xs,.con d ys => c == d && xs.length == ys.length && (xs.zip ys).all fun (x,y) => same x y
+  | .pair x y,.pair z w => same x z && same y w
+  | .proof,.proof => true
+  | _,_ => false
+private def values : List Meaning.Val := [.con "Z" [],.con "S" [.con "Z" []],.pair (.con "Z" []) (.con "Z" [])]
+private def steady (e : Syn) : Bool := names.all fun n => (e.refs []).contains n || names.all fun m => m == n || values.all fun w =>
+  let run := fun v => Meaning.evalAt [] 9 "" [(n,v),(m,w)] e
+  match values.map run with
+  | r::rs => rs.all fun q => match r,q with | some x,some y => same x y | none,none => true | _,_ => false
+  | [] => true
+private def two := level small small
+#guard two.all steady
+#guard (level two small ++ level small two).all steady
 
 -- A repeated path does not create a second declaration. A real second
 -- provider must be ambiguous even if the first provider is closer.

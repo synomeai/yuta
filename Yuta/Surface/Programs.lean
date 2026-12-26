@@ -9,7 +9,7 @@ namespace Surface.Reread
 open UK2 UK2.Expr UK3
 open _root_.Param (Sig Declared Decl)
 open OneContext.Moves (Even El Ty Vals Shut Ev)
-open Meaning (evalAt applyAt local_)
+open Meaning (evalAt applyAt)
 
 variable {s : Sig} {M : Marks} {all : List Module} {L : String → Prop} {θ θ₀ : SigMap} {c c₀ : Case}
 
@@ -184,7 +184,7 @@ theorem Program.knows {views} (P : Program s M all views) : ∀ K {θ c m v}, vi
     | succ N =>
     have lt : cost N + 1 < cost (N+1) := by have := costStep N; have := Nat.zero_le (N*(cost N+1)); omega
     obtain ⟨n₁,n₂⟩ := P.names vw nm
-    have l : Meaning.local_ ([] : List (String × Meaning.Val)) x ts = none := by unfold Meaning.local_; split <;> rfl
+    have l : local_ ([] : List (String × Meaning.Val)) x ts = none := by unfold local_; split <;> rfl
     rw [evalAt.eq_def] at ev
     dsimp only at ev
     rw [l] at ev

@@ -105,10 +105,6 @@ where
 def choose (arms : List (Pat × Syn)) (v : Val) : Option (List (String × Val) × Syn) :=
   arms.findSome? fun (p,b) => (fits p v).map (·,b)
 
-/-- The variable that a name means. Only a declaration takes type arguments. -/
-def local_ (vars : List (String × α)) (x : String) (ts : List Syn) : Option α :=
-  if ts.isEmpty then vars.lookup x else none
-
 mutual
 def evalAt (all : List Module) : Nat → String → List (String × Val) → Syn → Option Val
   | 0,_,_,_ => none

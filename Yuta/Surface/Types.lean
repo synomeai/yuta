@@ -54,7 +54,7 @@ partial def typeRef (s : Scope) (e : Syn) : M (Option TRef) := do
     return u.getD (if refInfo (← get) s.mods t then reuse else lin)
   let part := fun (a : Param) (rest : Syn) => do
     let some t := a.ty | failAt a.pos "missing type"
-    if a.name != "" && (rest.refs []).contains a.name then
+    if rest.dependsOn a.name then
       failAt a.pos s!"a type argument cannot depend on the value {a.name}"
     argument s t
   match e with
