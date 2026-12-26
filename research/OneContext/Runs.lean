@@ -1,4 +1,4 @@
-import Surface.Machine
+import Surface.Kernel
 
 /-! Every accepted term over a module without holes runs on `Surface.Machine`,
 and shows what the kernel shows. The names of the module are slots like the
@@ -1060,4 +1060,693 @@ theorem allAt (sig : Param.Tidy D.sig) {T} (acc : Acc Under T) : Evals D T ∧ F
   | intro T _ ih => exact ⟨evalsAt sig (fun t u => (ih t u).1) (fun t u => (ih t u).2),
       foldsAt sig (fun t u => (ih t u).1) (fun t u => (ih t u).2)⟩
 
+/-! ### Making the code -/
+
+theorem mapRuns {go : Nat → α → E β} {P : β → Prop} (xs : List α) (h : ∀ x ∈ xs, Runs (fun n => go n x) P) :
+    Runs (fun n => xs.mapM (go n)) (fun _ => True) := by
+  induction xs with
+  | nil => exact .of trivial
+  | cons x xs ih =>
+    simp only [List.mapM_cons]
+    exact (h x (List.mem_cons_self ..)).bind fun _ _ =>
+      (ih fun y m => h y (List.mem_cons_of_mem _ m)).bind fun _ _ => .of trivial
+
+theorem genRuns (ok : Param.Ready D.sig) {S on t u} (a : Admit D S on t u) : Param.Formed D.sig S.ctx → Has D.sig S.ctx (S.at_ t) →
+    ∀ live, Runs (fun n => genAt (families D.sig) n S.sub live t) (fun _ => True) := by
+  have only' : ∀ {s live x} (l : Bool), Runs (fun n => genAt (families D.sig) n s live x) (fun _ => True) →
+      Runs (fun n => only l (genAt (families D.sig) n s live x)) (fun _ => True) := by
+    intro s live x l h
+    cases l with
+    | false => exact .of trivial
+    | true => exact h
+  induction a using Admit.rec
+    (motive_2 := fun S _ _ xs _ _ => Param.Formed D.sig S.ctx → (∀ x ∈ xs, Has D.sig S.ctx (S.at_ x)) →
+      ∀ x ∈ xs, ∀ live, Runs (fun n => genAt (families D.sig) n S.sub live x) (fun _ => True))
+    (motive_3 := fun S _ _ _ cs _ _ => Param.Formed D.sig S.ctx → (∀ c ∈ cs, Has D.sig S.ctx (S.at_ c.2.2)) →
+      ∀ c ∈ cs, ∀ live, Runs (fun n => genAt (families D.sig) n S.sub live c.2.2) (fun _ => True)) with
+  | var | univ | pi | sigma | fam => intro _ _ live; apply Runs.succ; simp only [genAt]; exact .of trivial
+  | lam _ _ _ _ _ y =>
+    intro w j live; apply Runs.succ; simp only [genAt]
+    rw [OneContext.atLam] at j
+    obtain ⟨u,v⟩ := Param.needs j.choose_spec
+    exact (y (OneContext.formedOn w u) v _).bind fun _ _ => .of trivial
+  | @redex b S _ _ _ x _ _ _ _ _ _ arg _ _ _ _ _ _ x' y =>
+    intro w j live; apply Runs.succ; simp only [genAt]
+    rw [OneContext.atRedex] at j
+    have scope : bound S.sub x = (S.put b (S.at_ x)).sub := by funext i; cases i <;> rfl
+    rw [scope]
+    refine (y w j (b.live::live)).bind fun _ _ => (only' _ (x' w ⟨_,arg⟩ _)).bind fun _ _ => .of trivial
+  | @app f _ _ _ _ _ _ _ x _ no f' _ _ _ x' y =>
+    intro w j live
+    rw [OneContext.atApp no] at j
+    obtain ⟨_,_,_,_,_,z⟩ := Param.needs j.choose_spec
+    have parts : Runs (fun n => do return Code.call (← genAt (families D.sig) n _ live f) (← genAt (families D.sig) n _ live x)) (fun _ => True) :=
+      (x' w ⟨_,f'⟩ live).bind fun _ _ => (y w ⟨_,z⟩ live).bind fun _ _ => .of trivial
+    apply Runs.succ
+    cases f <;> first | (cases no; done) | (simp only [genAt]; exact parts)
+  | @pack b c _ _ S a _ _ x _ y _ v _ _ _ _ _ _ x' y' =>
+    intro w j live; apply Runs.succ; simp only [genAt]
+    rw [OneContext.atPack] at j
+    obtain ⟨⟨_,i⟩,_,_,_,_,_,hx,hy⟩ := Param.packNeeds j
+    have parts : ∀ b c : Mode, Runs (fun n => do
+        return Code.pair b.live c.live (← only b.live (genAt (families D.sig) n S.sub live x)) (← only c.live (genAt (families D.sig) n S.sub live y))) (fun _ => True) :=
+      fun b c => (only' _ (x' w ⟨_,hx⟩ _)).bind fun _ _ => (only' _ (y' w ⟨_,hy⟩ _)).bind fun _ _ => .of trivial
+    split
+    · exact parts _ _
+    · obtain ⟨n,S',h⟩ := Compute.ends (Param.rawSN ok w i)
+      obtain ⟨st,fin⟩ := Compute.correct (h n (Nat.le_refl _))
+      obtain ⟨z,p,q⟩ := st.join.symm.trans v
+      cases Compute.starSettled p fin
+      obtain ⟨_,_,rfl,_⟩ := q.sigma
+      exact Runs.bind (P := (· = _)) ⟨_,rfl,n,h⟩ fun _ e => by subst e; exact parts _ _
+  | @split b c a e S _ _ _ _ _ _ _ f ty _ _ _ _ x _ z =>
+    intro w j live; apply Runs.succ; simp only [genAt]
+    rw [OneContext.atSplit (.index (.sigma b c a e)) ⟨b,a⟩ ⟨c,e⟩] at j
+    obtain ⟨_,z'⟩ := Param.splitNeeds ok f j
+    obtain ⟨l,r⟩ := Param.needs ty.choose_spec
+    exact (x w ⟨_,f⟩ _).bind fun _ _ => (z (OneContext.formedOn (OneContext.formedOn w l) r) ⟨_,z'⟩ _).bind fun _ _ => .of trivial
+  | intro found tag _ _ x =>
+    intro w j live; apply Runs.succ; simp only [genAt]
+    rw [OneContext.atIntro] at j
+    obtain ⟨_,_,_,_,i⟩ := Param.declNeeds j
+    refine Runs.bind (P := (· = _)) ⟨_,rfl,0,fun _ _ => findFamily found⟩ fun _ e => ?_
+    subst e
+    simp only [tag]
+    exact (mapRuns _ fun z m => only' _ (x w (OneContext.allMap (Param.instHas i)) z.2 (List.of_mem_zip m).2 live)).bind fun _ _ => .of trivial
+  | elim _ lp lb _ _ _ _ y z =>
+    rename_i f S _ _ _ _ _ _ p bs _ _ _ _ _
+    intro w j live; apply Runs.succ; simp only [genAt]
+    rw [OneContext.atElim] at j
+    obtain ⟨_,_,_,_,lp',lb',s,_,_,_,i⟩ := Param.declNeeds j
+    refine (mapRuns (P := fun _ => True) bs fun b m => ?_).bind fun _ _ => (y w ⟨_,s⟩ _).bind (P := fun _ => True) (Q := fun _ => True) fun _ _ => .of trivial
+    obtain ⟨i',hb⟩ := List.mem_iff_getElem?.mp m
+    have lt := (List.getElem?_eq_some_iff.mp hb).choose
+    have a : f.shape.rows.zipIdx[i']? = some (f.shape.rows[i']'(by omega),i') := by simp
+    have c : p[i']? = some (p[i']'(by omega)) := List.getElem?_eq_getElem _
+    exact z w (OneContext.casesMem (OneContext.allMap (OneContext.armsAll lp' lb' i))) _ (List.mem_of_getElem? (zipAt a (zipAt c hb))) live
+  | nil => rename_i m _; cases m
+  | cons _ _ _ a b =>
+    rename_i w j x m live
+    rcases List.mem_cons.mp m with rfl | m
+    · exact a w (j _ (List.mem_cons_self ..)) live
+    · exact b w (fun x n => j x (List.mem_cons_of_mem _ n)) _ m live
+  | empty => rename_i m _; cases m
+  | branch _ _ _ a b =>
+    rename_i w j x m live
+    rcases List.mem_cons.mp m with rfl | m
+    · exact a w (j _ (List.mem_cons_self ..)) live
+    · exact b w (fun x n => j x (List.mem_cons_of_mem _ n)) _ m live
+
+/-! ### What is shown -/
+
+theorem introParts {k j xs t} (p : Star (.intro k j xs) t) :
+    ∃ ys, t = .intro k j ys ∧ ys.length = xs.length ∧
+      ∀ (i : Nat) x y, xs[i]? = some x → ys[i]? = some y → Star x y := by
+  generalize e : Expr.intro k j xs = z at p
+  induction p generalizing xs with
+  | refl => exact ⟨_,e.symm,rfl,fun _ _ _ h l => by cases h.symm.trans l; exact .refl⟩
+  | cons h _ ih =>
+    cases e
+    cases h with
+    | intro r =>
+      obtain ⟨_,eq,len,k⟩ := ih rfl
+      refine ⟨_,eq,len.trans r.size.symm,fun i x y h l => ?_⟩
+      obtain ⟨_,m,q⟩ := r.get h
+      exact .cons q (k i _ _ m l)
+
+theorem packParts {s x y t} (p : Star (.pack s x y) t) :
+    ∃ s' x' y', t = .pack s' x' y' ∧ Star s s' ∧ Star x x' ∧ Star y y' := by
+  generalize e : Expr.pack s x y = z at p
+  induction p generalizing s x y with
+  | refl => exact ⟨_,_,_,e.symm,.refl,.refl,.refl⟩
+  | cons h _ ih =>
+    cases e
+    cases h with
+    | pack a b c =>
+      obtain ⟨_,_,_,eq,p,q,r⟩ := ih rfl
+      exact ⟨_,_,_,eq,.cons a p,.cons b q,.cons c r⟩
+
+theorem lamHead {k b a e t} (p : Star (.lam k b a e) t) : ∃ a' e', t = .lam k b a' e' := by
+  generalize q : Expr.lam k b a e = z at p
+  induction p generalizing a e with
+  | refl => exact ⟨_,_,q.symm⟩
+  | cons h _ ih => cases q; cases h; exact ih rfl
+
+theorem formerStar {t u} (p : Star t u) (f : former t = true) : former u = true := by
+  induction p with
+  | refl => exact f
+  | cons h _ ih => exact ih (by cases h <;> first | rfl | contradiction)
+
+/-- The fixed end of two reductions from `t`. -/
+theorem meets {t a u} (p : Star t a) (q : Star t u) (n : Compute.settled u = true) : Star a u := by
+  obtain ⟨_,l,r⟩ := confluence p q
+  cases Compute.starSettled r n; exact l
+
+theorem noView {l t} (h : former t = true ∨ ∃ k b a e, t = .lam k b a e) {b} : payload (families D.sig) l t ≠ .ok b := by
+  cases l with
+  | zero => exact nofun
+  | succ l =>
+    rcases h with h | ⟨_,_,_,_,rfl⟩
+    · cases t <;> first | contradiction | exact nofun
+    · exact nofun
+
+/-- The machine shows the result that the kernel shows, and only then. -/
+theorem shows (l : Nat) : ∀ {v t u b}, Holds D true v t → Star t u → Compute.settled u = true →
+    (viewAt (families D.sig) l v = .ok b ↔ payload (families D.sig) l u = .ok b) := by
+  induction l with
+  | zero => intros; exact ⟨nofun,nofun⟩
+  | succ l ih =>
+    intro v t u b h p n
+    cases h with
+    | type q f =>
+      have q := meets q p n
+      have e := formerStar q f
+      exact ⟨nofun,fun h => (noView (.inl e) h).elim⟩
+    | fn q =>
+      obtain ⟨_,_,e⟩ := lamHead (meets q p n)
+      exact ⟨nofun,fun h => (noView (.inr ⟨_,_,_,_,e⟩) h).elim⟩
+    | @node _ k j xs vs _ f row q found tag flen vlen has =>
+      obtain ⟨us,rfl,ulen,parts⟩ := introParts (meets q p n)
+      simp only [Compute.settled] at n
+      simp only [viewAt,payload,bindOK,pureOK,findFamily found,Except.ok.injEq,exists_eq_left',tag,
+        show row.fields.length = us.length by omega,beq_self_eq_true,ite_true]
+      have list : ∀ (fs : List Field) (xs us : List Expr) (vs : List Value) out, us.length = xs.length → vs.length = xs.length →
+          (∀ (i : Nat) (b : Field) x v, fs[i]? = some b → xs[i]? = some x → vs[i]? = some v →
+            Holds D (true && (b.binding k).mode.live) v x) →
+          (∀ (i : Nat) x y, xs[i]? = some x → us[i]? = some y → Star x y) → (us.map Compute.settled).all id = true →
+          (((fs.zip vs).filter fun (f,_) => (f.binding k).mode.live).mapM (fun (_,x) => viewAt (families D.sig) l x) = .ok out ↔
+           (retained ((fs.zip us).map fun (b,x) => ((b.binding k).mode,x))).mapM (payload (families D.sig) l) = .ok out) := by
+        intro fs
+        induction fs with
+        | nil => intros; simp [retained]
+        | cons f fs rec =>
+          intro xs us vs out ul vl has parts n
+          cases xs with
+          | nil =>
+            cases List.length_eq_zero_iff.mp ul
+            cases List.length_eq_zero_iff.mp vl
+            simp [retained]
+          | cons x xs =>
+            cases us with
+            | nil => simp at ul
+            | cons u us =>
+            cases vs with
+            | nil => simp at vl
+            | cons v vs =>
+              simp only [List.map_cons,List.all_cons,id_eq,Bool.and_eq_true] at n
+              have next := fun out => rec xs us vs out (by simpa using ul) (by simpa using vl)
+                (fun i b x v a b c => has (i+1) _ x v a b c) (fun i x y a b => parts (i+1) x y a b) n.2
+              have hv := has 0 f x v rfl rfl rfl
+              simp only [List.zip_cons_cons,List.filter_cons,List.map_cons,retained,List.flatMap_cons,visible]
+              cases lv : (f.binding k).mode.live with
+              | false => simpa [lv,retained,visible] using next out
+              | true =>
+                rw [lv] at hv
+                have one := fun b => ih (b := b) hv (parts 0 x u rfl rfl) n.1
+                have next : ∀ out, _ ↔ (List.flatMap (fun (m,x) => if Mode.live m then [x] else []) _).mapM (payload (families D.sig) l) = .ok out := next
+                simp only [ite_true,List.mapM_cons,List.singleton_append,bindOK,pureOK,one,next]
+      constructor
+      · rintro ⟨out,h,rfl⟩; exact ⟨out,(list _ xs us vs out ulen vlen has parts n).mp h,rfl⟩
+      · rintro ⟨out,h,rfl⟩; exact ⟨out,(list _ xs us vs out ulen vlen has parts n).mpr h,rfl⟩
+    | @pair _ _ _ x y _ vx vy B C q hx hy =>
+      obtain ⟨_,_,_,rfl,ps,px,py⟩ := packParts (meets q p n)
+      obtain ⟨_,_,rfl,_⟩ := ps.sigma
+      simp only [Compute.settled,Bool.and_eq_true] at n
+      have one := fun (b : View) (h : B.live = true) => ih (b := b) (v := vx) (t := x) (by simpa [h] using hx) px n.1.2
+      have two := fun (b : View) (h : C.live = true) => ih (b := b) (v := vy) (t := y) (by simpa [h] using hy) py n.2
+      simp only [viewAt,payload,bindOK,pureOK,visible]
+      revert one two
+      cases B.live <;> cases C.live <;> intro one two <;>
+        simp only [Bool.false_eq_true,ite_false,ite_true,List.nil_append,List.append_nil,List.singleton_append,
+          List.mapM_cons,List.mapM_nil,bindOK,pureOK] <;>
+        (try simp only [fun b => one b rfl]) <;> (try simp only [fun b => two b rfl])
+
+/-! ### The kernel's own evaluation -/
+
+theorem joinStars {xs : List Expr} {f g : Expr → Expr} (h : ∀ x ∈ xs, Join (f x) (g x)) :
+    ∃ zs, UK3.Compute.Stars (xs.map f) zs ∧ UK3.Compute.Stars (xs.map g) zs := by
+  induction xs with
+  | nil => exact ⟨[],.nil,.nil⟩
+  | cons x xs ih =>
+    obtain ⟨z,a,b⟩ := h x (List.mem_cons_self ..)
+    obtain ⟨zs,as,bs⟩ := ih fun y m => h y (List.mem_cons_of_mem _ m)
+    exact ⟨z::zs,.cons a as,.cons b bs⟩
+
+theorem starBind {a a' e e'} (f : Expr → Expr → Expr) (c : ∀ {a a' e e'}, Par a a' → Par e e' → Par (f a e) (f a' e'))
+    (p : Star a a') (q : Star e e') : Star (f a e) (f a' e') :=
+  (p.map (f · e) (fun h => c h (.same _))).trans (q.map (f a' ·) (fun h => c (.same _) h))
+
+/-- What stands under one more binder is joined as before. -/
+theorem joinUp {s r : Sub} {i : Nat} (h : Join (s i) (r i)) : Join (up s (i+1)) (up r (i+1)) := by
+  simp only [up]
+  have := h.runBoth Compute.raise
+  rwa [Compute.raised,Compute.raised] at this
+
+/-- Whether visible redexes are contracted makes no difference, and neither does
+what the names stand for that `t` does not read. -/
+theorem joinPlace (r : Sub) (t : Expr) : ∀ s : Sub, (∀ i, Reads t i → Join (s i) (r i)) → Join (run s t) (place r t) := by
+  induction r,t using OneContext.place.induct (motive_2 := fun r xs => ∀ x ∈ xs, ∀ s : Sub, (∀ i, Reads x i → Join (s i) (r i)) → Join (run s x) (place r x)) with
+  | case1 r i => intro s h; rw [place,runVar]; exact h i (readsVar.mpr rfl)
+  | case2 | case3 => intro s _; rw [place,run,mapVars]; exact ⟨_,.refl,.refl⟩
+  | case4 r k b a e u v =>
+    intro s h
+    rw [place,runPi]
+    obtain ⟨_,p,q⟩ := u s fun i m => h i (readsPi.mpr (.inl m))
+    obtain ⟨_,p',q'⟩ := v (up s) fun | 0,_ => ⟨_,.refl,.refl⟩ | i+1,m => joinUp (h i (readsPi.mpr (.inr m)))
+    exact ⟨_,starBind (.pi k b) .pi p p',starBind (.pi k b) .pi q q'⟩
+  | case5 r k b a e u v =>
+    intro s h
+    rw [place,runLam]
+    obtain ⟨_,p,q⟩ := u s fun i m => h i (readsLam.mpr (.inl m))
+    obtain ⟨_,p',q'⟩ := v (up s) fun | 0,_ => ⟨_,.refl,.refl⟩ | i+1,m => joinUp (h i (readsLam.mpr (.inr m)))
+    exact ⟨_,starBind (.lam k b) .lam p p',starBind (.lam k b) .lam q q'⟩
+  | case6 r b c a e u v =>
+    intro s h
+    rw [place,runSigma]
+    obtain ⟨_,p,q⟩ := u s fun i m => h i (readsSigma.mpr (.inl m))
+    obtain ⟨_,p',q'⟩ := v (up s) fun | 0,_ => ⟨_,.refl,.refl⟩ | i+1,m => joinUp (h i (readsSigma.mpr (.inr m)))
+    exact ⟨_,starBind (.sigma b c) .sigma p p',starBind (.sigma b c) .sigma q q'⟩
+  | case7 r k b a e x u v =>
+    intro s h
+    rw [place,runApp,runLam]
+    have red : Red (.app (.lam k b (run s a) (run (up s) e)) (run s x)) (run (OneContext.put s (run s x)) e) := by
+      rw [putPush,← Compute.beta]; exact .beta
+    refine Join.trans ⟨_,.cons red.par .refl,.refl⟩ (v _ fun | 0,m => ?_ | i+1,m => h i (readsRedex.mpr (.inl m)))
+    exact u s fun i n => h i (readsRedex.mpr (.inr ⟨m,n⟩))
+  | case8 r f x no u v =>
+    intro s h
+    have no' : OneContext.IsLambda f = false := by cases f <;> first | rfl | exact (no _ _ _ _ rfl).elim
+    rw [place.eq_8 _ _ _ no,runApp]
+    obtain ⟨_,p,q⟩ := u s fun i m => h i ((readsApp no').mpr (.inl m))
+    obtain ⟨_,p',q'⟩ := v s fun i m => h i ((readsApp no').mpr (.inr m))
+    exact ⟨_,Compute.starApp p p',Compute.starApp q q'⟩
+  | case9 r a x y u v w =>
+    intro s h
+    rw [place,runPack]
+    obtain ⟨_,p,q⟩ := u s fun i m => h i (readsPack.mpr (.inl m))
+    obtain ⟨_,p',q'⟩ := v s fun i m => h i (readsPack.mpr (.inr (.inl m)))
+    obtain ⟨_,p2,q2⟩ := w s fun i m => h i (readsPack.mpr (.inr (.inr m)))
+    exact ⟨_,Compute.starPack p p' p2,Compute.starPack q q' q2⟩
+  | case10 r x m t u v w =>
+    intro s h
+    rw [place,runSplit]
+    obtain ⟨_,p,q⟩ := u s fun i m => h i (readsSplit.mpr (.inl m))
+    obtain ⟨_,p',q'⟩ := v (up s) fun | 0,_ => ⟨_,.refl,.refl⟩ | i+1,m => joinUp (h i (readsSplit.mpr (.inr (.inl m))))
+    obtain ⟨_,p2,q2⟩ := w (up (up s)) fun
+      | 0,_ => ⟨_,.refl,.refl⟩
+      | 1,_ => ⟨_,.refl,.refl⟩
+      | i+2,m => joinUp (s := up s) (r := up r) (joinUp (h i (readsSplit.mpr (.inr (.inr m)))))
+    exact ⟨_,Compute.starSplit p p' p2,Compute.starSplit q q' q2⟩
+  | case11 r k xs u =>
+    intro s h
+    rw [place,OneContext.placeMap,runFam]
+    obtain ⟨_,p,q⟩ := joinStars fun x m => u x m s fun i n => h i (readsFam.mpr ⟨x,m,n⟩)
+    exact ⟨_,p.under _ .fam,q.under _ .fam⟩
+  | case12 r k j xs u =>
+    intro s h
+    rw [place,OneContext.placeMap,runIntro]
+    obtain ⟨_,p,q⟩ := joinStars fun x m => u x m s fun i n => h i (readsIntro.mpr ⟨x,m,n⟩)
+    exact ⟨_,p.under _ .intro,q.under _ .intro⟩
+  | case13 r k p m bs x u v w =>
+    intro s h
+    rw [place,OneContext.placeMap,runElim]
+    obtain ⟨_,p,q⟩ := w s fun i m => h i (readsElim.mpr (.inl m))
+    obtain ⟨_,p',q'⟩ := u s fun i m => h i (readsElim.mpr (.inr (.inl m)))
+    obtain ⟨_,p2,q2⟩ := joinStars fun x m => v x m s fun i n => h i (readsElim.mpr (.inr (.inr ⟨x,m,n⟩)))
+    exact ⟨_,Compute.starElim p' p2 p,Compute.starElim q' q2 q⟩
+  | case14 => rename_i m _ _; cases m
+  | case15 r x xs u v =>
+    rename_i y m s h
+    rcases List.mem_cons.mp m with rfl | m
+    · exact u s h
+    · exact v y m s h
+
+/-- The kernel's values stand for what the names stand for. -/
+theorem answerEntries {n} : ∀ {is : List Item} {r g}, OneContext.Whole is →
+    entries (.global "") (fun _ => true) (fun _ g t => Val.eval n g t) is r = .ok g →
+    Compute.FineAll 0 g ∧ ∀ i, r.getD i false = true → Join (Compute.scope 0 g i) ((OneContext.scope is).sub i) := by
+  intro is
+  induction is with
+  | nil =>
+    intro r g _ h
+    simp only [entries,pureOK] at h; subst h
+    exact ⟨trivial,fun i _ => by simp only [Compute.scope,Nat.zero_add]; exact ⟨_,.refl,.refl⟩⟩
+  | cons it is ih =>
+    intro r g w h
+    obtain ⟨t,e⟩ := Option.isSome_iff_exists.mp (w it (List.mem_cons_self ..))
+    have w := fun j m => w j (List.mem_cons_of_mem _ m)
+    have sc : (OneContext.scope (it::is)).sub = OneContext.put (OneContext.scope is).sub ((OneContext.scope is).at_ t) := by
+      simp only [OneContext.scope,Scope.add,e,Scope.put]
+    simp only [entries,e,Bool.and_true] at h
+    split at h
+    · simp only [bindOK,pureOK] at h
+      obtain ⟨g,gs,v,ev,rfl⟩ := h
+      obtain ⟨fine,same⟩ := ih w gs
+      simp only [eitherAt,Bool.or_eq_true] at same
+      obtain ⟨fv,p⟩ := (Compute.sound 0 n).1 g fine t v ev
+      refine ⟨⟨fv,fine⟩,fun i h => ?_⟩
+      rw [sc]
+      cases i with
+      | zero => exact Join.trans ⟨_,.refl,p⟩ (joinPlace _ t _ fun i m => same i (.inl m))
+      | succ i => exact same i (.inr (by rwa [tailAt]))
+    · rename_i no
+      simp only [bindOK,pureOK] at h
+      obtain ⟨g,gs,rfl⟩ := h
+      obtain ⟨fine,same⟩ := ih w gs
+      refine ⟨⟨trivial,fine⟩,fun i h => ?_⟩
+      rw [sc]
+      cases i with
+      | zero => rw [headAt] at no; exact (no h).elim
+      | succ i => exact same i (by rwa [tailAt])
+
+theorem answerSound {is : List Item} {n t w} (whole : OneContext.Whole is) (h : answerAt n is t = .ok w) :
+    Star ((OneContext.scope is).at_ t) w ∧ Compute.settled w = true := by
+  simp only [answerAt,bindOK] at h
+  obtain ⟨g,gs,v,ev,rd⟩ := h
+  obtain ⟨fine,same⟩ := answerEntries whole gs
+  obtain ⟨fv,p⟩ := (Compute.sound 0 n).1 g fine t v ev
+  obtain ⟨q,set⟩ := Compute.read n 0 v fv _ rd
+  obtain ⟨z,a,b⟩ := Join.trans (Join.symm (joinPlace _ t _ same)) ⟨_,p.trans q,.refl⟩
+  cases Compute.starSettled b set
+  exact ⟨a,set⟩
+
+/-! ### The entries -/
+
+/-- What the machine holds for the entries: a value for every one that is asked for. -/
+structure Loaded (D : Fams) (is : List Item) (r : List Bool) (g : List Value) : Prop where
+  size : g.length = is.length
+  loose : ∀ (i : Nat) (v : Value), g[i]? = some v → Holds D false v ((OneContext.scope is).sub i)
+  full : ∀ (i : Nat) (it : Item) (v : Value), is[i]? = some it → it.mode.live = true → r.getD i false = true → g[i]? = some v →
+    Holds D true v ((OneContext.scope is).sub i)
+
+theorem namesOf (is : List Item) : (OneContext.scope is).names = is.map (·.mode) := by
+  induction is with
+  | nil => rfl
+  | cons i is ih => simp only [OneContext.scope,Scope.add]; cases i.body <;> simp [Scope.bind,Scope.put,ih]
+
+/-- A term that is accepted over the entries runs over their values. -/
+theorem evalInRuns (T : OneContext.Table D) {is r g} (h : OneContext.Built D is) (whole : OneContext.Whole is) (l : Loaded D is r g) {t a u}
+    (ty : Types D.sig (OneContext.scope is).ctx ((OneContext.scope is).at_ t) a) (ad : Admit D (OneContext.scope is) true t u)
+    (asks : ∀ i, Reads t i → r.getD i false = true)
+    (fits : ∀ (i : Nat) (b : Mode), (is.map (·.mode))[i]? = some b → used u i → b.live = true) :
+    Runs (fun n => evalIn (families D.sig) n is g t) (Holds D true · ((OneContext.scope is).at_ t)) := by
+  have st := h.stands T
+  have ctx := OneContext.wholeCtx whole
+  have sn := Param.rawSN T.ready st.formed ty
+  have idv : ∀ x, run Expr.var x = x := fun x => by rw [idRun]; rfl
+  have sub : run Expr.var ∘ (OneContext.scope is).sub = (OneContext.scope is).sub := by funext i; exact idv _
+  obtain ⟨c,_,n,gen⟩ := genRuns T.ready ad st.formed ⟨_,ty⟩ (is.map (·.mode.live))
+  have slot : ∀ i, Asked (OneContext.scope is) t u i → ∃ it, is[i]? = some it ∧ it.mode.live = true := by
+    intro i ⟨a,_,lt⟩
+    rw [namesOf,List.length_map] at lt
+    refine ⟨is[i],List.getElem?_eq_getElem lt,fits i _ (by simp [lt]) a⟩
+  have := (allAt T.ready.tidy sn.below.transGen).1 true (is.map (·.mode.live)) g (OneContext.scope is) .var u n t c a (by rw [sub]; rfl)
+    (gen n (Nat.le_refl _)) (ctx ▸ ty) ad ⟨fun i v e => by rw [idv]; exact l.loose i v e,
+      fun i b e => by rw [ctx] at e; simp at e,
+      fun i _ k => by
+        obtain ⟨it,e,lv⟩ := slot i k
+        exact ⟨by simp [e,lv],by rw [l.size]; exact (List.getElem?_eq_some_iff.mp e).choose⟩,
+      fun i v _ k e => by
+        obtain ⟨it,e',lv⟩ := slot i k
+        rw [idv]; exact l.full i it v e' lv (asks i k.2.1) e⟩
+  exact Runs.bind (P := (· = c)) ⟨c,rfl,n,gen⟩ fun _ e => by subst e; exact this
+
+theorem used.spent {u : Uses} {i} (h : used u i) : (u i).get 0 ≠ 0 := by
+  exact fun e => h (by rw [Param.noPaid e]; rfl)
+
+theorem entriesRun (T : OneContext.Table D) : ∀ {is : List Item} (r : List Bool), OneContext.Built D is → OneContext.Whole is →
+    Runs (fun n => entries .absent (·.mode.live) (evalIn (families D.sig) n) is r) (Loaded D is r) := by
+  intro is
+  induction is with
+  | nil => intro r _ _; exact .of ⟨rfl,by simp,by simp⟩
+  | cons it is ih =>
+    intro r h whole
+    obtain ⟨t,e⟩ := Option.isSome_iff_exists.mp (whole it (List.mem_cons_self ..))
+    have w := fun j m => whole j (List.mem_cons_of_mem _ m)
+    have sc : (OneContext.scope (it::is)).sub = OneContext.put (OneContext.scope is).sub ((OneContext.scope is).at_ t) := by
+      simp only [OneContext.scope,Scope.add,e,Scope.put]
+    cases h with
+    | cons h ok =>
+    simp only [entries,e]
+    by_cases c : (r.headD false && it.mode.live) = true
+    · simp only [c,ite_true]
+      obtain ⟨c0,c1⟩ := Bool.and_eq_true _ _ |>.mp c
+      refine (ih _ h w).bind fun g l => ?_
+      obtain ⟨ty,_,u,ad,cap⟩ := ok.body t e
+      rw [live_consumes c1] at ad
+      have cap := cap (live_consumes c1)
+      refine (evalInRuns T h w l ty ad (fun i m => by rw [eitherAt,show (free t).getD i false = true from m]; rfl) fun i b e m => ?_).bind fun v hv => .of ⟨by simp [l.size],?_,?_⟩
+      · have := (cap i ⟨b,.univ 0⟩ (by simp only [Scope.frame,namesOf,List.getElem?_map,e,Option.map_some]) m.spent).2
+        exact fitsLive (u := fun _ => u i) this m
+      · intro i v' e'
+        rw [sc]
+        cases i with
+        | zero => cases e'; exact hv.loose
+        | succ i => exact l.loose i v' (by simpa using e')
+      · intro i it' v' a b c e'
+        rw [sc]
+        cases i with
+        | zero => cases e'; exact hv
+        | succ i => exact l.full i it' v' (by simpa using a) b (by rw [eitherAt,tailAt,c,Bool.or_true]) (by simpa using e')
+    · simp only [c,Bool.false_eq_true,ite_false]
+      refine (ih _ h w).bind fun g l => .of ⟨by simp [l.size],?_,?_⟩
+      · intro i v' e'
+        rw [sc]
+        cases i with
+        | zero => cases e'; exact .absent
+        | succ i => exact l.loose i v' (by simpa using e')
+      · intro i it' v' a b k e'
+        rw [sc]
+        cases i with
+        | zero => cases a; rw [headAt,k,b] at c; exact (c rfl).elim
+        | succ i => exact l.full i it' v' (by simpa using a) b (by rwa [tailAt]) (by simpa using e')
+
+/-! ### A larger bound never changes an answer -/
+
+section
+variable {α β : Type}
+def Keeps (a b : E α) := ∀ v, a = .ok v → b = .ok v
+
+theorem Keeps.refl {a : E α} : Keeps a a := fun _ h => h
+theorem Keeps.bind {a b : E α} {f g : α → E β} (h : Keeps a b) (k : ∀ v, Keeps (f v) (g v)) :
+    Keeps (a >>= f) (b >>= g) := by
+  intro v e
+  obtain ⟨x,p,q⟩ := bindOK.mp e
+  exact bindOK.mpr ⟨x,h x p,k x v q⟩
+theorem Keeps.mapM {f g : α → E β} (h : ∀ x, Keeps (f x) (g x)) (xs : List α) : Keeps (xs.mapM f) (xs.mapM g) := by
+  induction xs with
+  | nil => exact .refl
+  | cons x xs ih =>
+    simp only [List.mapM_cons]
+    exact (h x).bind fun _ => ih.bind fun _ => .refl
+
+theorem Keeps.feed {call call' : Value → Value → E Value} {again again' : Value → E Value}
+    (h : ∀ f x, Keeps (call f x) (call' f x)) (k : ∀ x, Keeps (again x) (again' x)) (xs) :
+    ∀ f, Keeps (feed call again f xs) (feed call' again' f xs) := by
+  induction xs with
+  | nil => intro f; exact .refl
+  | cons z xs ih =>
+    intro f
+    obtain ⟨x,r⟩ := z
+    simp only [Machine.feed]
+    refine (h f x).bind fun f => ?_
+    cases r
+    · exact ih f
+    · exact (k x).bind fun y => (h f y).bind fun f => ih f
+
+/-- Any two answers are the same one. -/
+def Agree (a b : E α) := ∀ v w, a = .ok v → b = .ok w → v = w
+
+theorem Agree.refl {a : E α} : Agree a a := fun _ _ h k => Except.ok.inj (h.symm.trans k)
+theorem Agree.bind {a b : E α} {f g : α → E β} (h : Agree a b) (k : ∀ v, Agree (f v) (g v)) :
+    Agree (a >>= f) (b >>= g) := by
+  intro v w e e'
+  obtain ⟨x,p,q⟩ := bindOK.mp e
+  obtain ⟨y,p',q'⟩ := bindOK.mp e'
+  cases h x y p p'
+  exact k x v w q q'
+theorem Agree.mapM {f g : α → E β} (h : ∀ x, Agree (f x) (g x)) (xs : List α) : Agree (xs.mapM f) (xs.mapM g) := by
+  induction xs with
+  | nil => exact .refl
+  | cons x xs ih =>
+    simp only [List.mapM_cons]
+    exact (h x).bind fun _ => ih.bind fun _ => .refl
+theorem Agree.only {a b : E Code} (h : Agree a b) (l : Bool) : Agree (Machine.only l a) (Machine.only l b) := by
+  cases l
+  · exact .refl
+  · exact h
+
+theorem genAgree {d : UK2.Env} (n) : ∀ m s live t, Agree (genAt d n s live t) (genAt d m s live t) := by
+  induction n with
+  | zero => exact fun _ _ _ _ _ _ h => absurd h nofun
+  | succ n ih =>
+    intro m s live t
+    cases m with
+    | zero => exact fun _ _ _ h => absurd h nofun
+    | succ m =>
+    cases t with
+    | pack a x y =>
+      have part : ∀ b c : Mode, Agree (do
+          return Code.pair b.live c.live (← Machine.only b.live (genAt d n s live x)) (← Machine.only c.live (genAt d n s live y))) (do
+          return Code.pair b.live c.live (← Machine.only b.live (genAt d m s live x)) (← Machine.only c.live (genAt d m s live y))) :=
+        fun b c => ((ih _ _ _ _).only _).bind fun _ => ((ih _ _ _ _).only _).bind fun _ => .refl
+      simp only [genAt]
+      split
+      · exact part _ _
+      · refine Agree.bind (fun v w h k => Compute.agrees h k) fun v => ?_
+        split
+        · exact part _ _
+        · exact .refl
+    | app f x =>
+      cases f <;> simp only [genAt]
+      case lam => exact (ih _ _ _ _).bind fun _ => ((ih _ _ _ _).only _).bind fun _ => .refl
+      all_goals exact (ih _ _ _ _).bind fun _ => (ih _ _ _ _).bind fun _ => .refl
+    | _ =>
+      simp only [genAt]
+      first
+      | exact .refl
+      | exact (ih _ _ _ _).bind fun _ => .refl
+      | exact (ih _ _ _ _).bind fun _ => (ih _ _ _ _).bind fun _ => .refl
+      | exact (Agree.mapM (ih _ _ _) _).bind fun _ => (ih _ _ _ _).bind fun _ => .refl
+      | refine Agree.refl.bind fun f => ?_
+        split
+        · exact (Agree.mapM (fun _ => (ih _ _ _ _).only _) _).bind fun _ => .refl
+        · exact .refl
+
+theorem evalNext (n) : (∀ g c, Keeps (evalAt n g c) (evalAt (n+1) g c)) ∧
+    (∀ g rs arms v, Keeps (dispatchAt n g rs arms v) (dispatchAt (n+1) g rs arms v)) := by
+  induction n with
+  | zero => exact ⟨fun _ _ _ h => absurd h nofun,fun _ _ _ _ _ h => absurd h nofun⟩
+  | succ n ih =>
+    have call : ∀ f x, Keeps (enter (evalAt n) f x) (enter (evalAt (n+1)) f x) := by
+      intro f x
+      cases f with
+      | fn => exact ih.1 _ _
+      | _ => exact .refl
+    constructor
+    · intro g c
+      rw [evalAt.eq_def,evalAt.eq_def (n+1+1)]
+      simp only
+      cases c with
+      | slot | absent | fn => exact .refl
+      | node => exact (Keeps.mapM (ih.1 g) _).bind fun _ => .refl
+      | pair => exact (ih.1 _ _).bind fun _ => (ih.1 _ _).bind fun _ => .refl
+      | split =>
+        refine (ih.1 _ _).bind fun v => ?_
+        cases v with
+        | pair => exact ih.1 _ _
+        | _ => exact .refl
+      | call => exact (ih.1 _ _).bind fun _ => (ih.1 _ _).bind fun _ => call _ _
+      | elim => exact (ih.1 _ _).bind fun _ => ih.2 _ _ _ _
+    · intro g rs arms v
+      rw [dispatchAt.eq_def,dispatchAt.eq_def (n+1+1)]
+      simp only
+      cases v with
+      | node k j xs =>
+        simp only
+        split
+        · exact (ih.1 _ _).bind fun _ => Keeps.feed call (ih.2 _ _ _) _ _
+        · exact .refl
+      | _ => exact .refl
+
+theorem viewNext {d : UK2.Env} (n) : ∀ v, Keeps (viewAt d n v) (viewAt d (n+1) v) := by
+  induction n with
+  | zero => exact fun _ _ h => absurd h nofun
+  | succ n ih =>
+    intro v
+    rw [viewAt.eq_def,viewAt.eq_def d (n+1+1)]
+    simp only
+    cases v with
+    | node =>
+      refine Keeps.refl.bind fun f => ?_
+      split
+      · exact (Keeps.mapM (fun _ => ih _) _).bind fun _ => .refl
+      · exact .refl
+    | pair => exact (Keeps.mapM ih _).bind fun _ => .refl
+    | _ => exact .refl
+
+theorem keepsUpto {r : Nat → E α} (h : ∀ n, Keeps (r n) (r (n+1))) {n m} (le : n ≤ m) : Keeps (r n) (r m) := by
+  induction le with
+  | refl => exact .refl
+  | step _ ih => exact fun v e => h _ v (ih v e)
+
+/-- An answer at some bound is the answer from some bound on. -/
+theorem settles {r : Nat → E α} (h : ∀ n, Keeps (r n) (r (n+1))) {n v w} (e : r n = .ok v)
+    (k : ∃ n, ∀ m ≥ n, r m = .ok w) : v = w := by
+  obtain ⟨m,k⟩ := k
+  exact Except.ok.inj ((keepsUpto h (Nat.le_max_left n m) v e).symm.trans (k _ (Nat.le_max_right n m)))
+
+end
+
+theorem Agree.evalIn {d : UK2.Env} (n m) (is g t) : Agree (evalIn d n is g t) (evalIn d m is g t) :=
+  (genAgree n m _ _ _).bind fun c v w h k =>
+    Except.ok.inj ((keepsUpto (fun n => (evalNext n).1 g c) (Nat.le_max_left n m) v h).symm.trans
+      (keepsUpto (fun n => (evalNext n).1 g c) (Nat.le_max_right n m) w k))
+
+theorem Agree.entries {d : UK2.Env} (n m) : ∀ is r,
+    Agree (entries .absent (·.mode.live) (Machine.evalIn d n) is r) (entries .absent (·.mode.live) (Machine.evalIn d m) is r) := by
+  intro is
+  induction is with
+  | nil => intro r; exact .refl
+  | cons i is ih =>
+    intro r
+    simp only [Machine.entries]
+    split
+    · split
+      · exact (ih _).bind fun g => (Agree.evalIn n m is g _).bind fun _ => .refl
+      · exact (ih _).bind fun _ => .refl
+    · exact (ih _).bind fun _ => .refl
+
+theorem Agree.load {d : UK2.Env} (n m is t) : Agree (loadAt d n is t) (loadAt d m is t) :=
+  (Agree.entries n m is _).bind fun g => Agree.evalIn n m is g t
+
+/-- Every term that the kernel accepts over a finished module runs over that
+module, and the machine shows what the kernel computes: `w` is the result with
+every body in its place, and what `answerAt` returns. Nothing is translated in
+between, since `t` is the accepted term. -/
+theorem runs (T : OneContext.Table D) {is : List Item} (h : OneContext.Built D is) (whole : OneContext.Whole is) {t a u}
+    (ok : OneContext.TermOK D (OneContext.scope is) t a u) :
+    ∃ v w, (∃ n, ∀ m ≥ n, loadAt (families D.sig) m is t = .ok v) ∧ Star ((OneContext.scope is).at_ t) w ∧ Compute.settled w = true ∧
+      (∀ n w', answerAt n is t = .ok w' → w' = w) ∧
+      ∀ l b, viewAt (families D.sig) l v = .ok b ↔ payload (families D.sig) l w = .ok b := by
+  obtain ⟨v,hv,ev⟩ : Runs (fun n => loadAt (families D.sig) n is t) (Holds D true · ((OneContext.scope is).at_ t)) :=
+    (entriesRun T (free t) h whole).bind fun g l =>
+      evalInRuns T h whole l ok.typed ok.admit (fun _ m => m) fun i b e m =>
+        fitsLive (u := fun _ => u i) (ok.budget i ⟨b,.univ 0⟩ (by simp only [Scope.frame,namesOf,List.getElem?_map,e,Option.map_some])) m
+  obtain ⟨n,w,e⟩ := Compute.ends (Param.rawSN T.ready (h.stands T).formed ok.typed)
+  obtain ⟨p,s⟩ := Compute.correct (e n (Nat.le_refl _))
+  refine ⟨v,w,ev,p,s,fun n w' a => ?_,fun l b => shows l hv p s⟩
+  obtain ⟨p',s'⟩ := answerSound whole a
+  exact Compute.starSettled (meets p' p s) s'
+
+/-- Whatever the bounds are, a result that the machine shows is the one that the
+kernel shows. -/
+theorem agrees (T : OneContext.Table D) {is : List Item} (h : OneContext.Built D is) (whole : OneContext.Whole is) {t ty u}
+    (ok : OneContext.TermOK D (OneContext.scope is) t ty u) {l n m r v w a b} (ev : loadAt (families D.sig) m is t = .ok v)
+    (hw : answerAt n is t = .ok w) (ha : viewAt (families D.sig) l v = .ok a) (hb : payload (families D.sig) r w = .ok b) : a = b := by
+  obtain ⟨v',w',⟨k,load⟩,_,_,same,sh⟩ := runs T h whole ok
+  cases same _ _ hw
+  cases Agree.load m k is t _ _ ev (load k (Nat.le_refl _))
+  have x := keepsUpto (fun n => viewNext n v) (Nat.le_max_left l r) a ha
+  have y := keepsUpto (fun n => viewNext n v) (Nat.le_max_right l r) b ((sh r b).mpr hb)
+  exact Except.ok.inj (x.symm.trans y)
+
+/-- The case of `yuta --run`. -/
+theorem _root_.Surface.Kernel.runs (d : Kernel) (whole : OneContext.Whole d.module.items) {t ty} (ok : d.accepts t ty = true) :
+    ∃ v w, (∃ n, ∀ m ≥ n, loadAt d.families m d.module.items (d.entry t) = .ok v) ∧
+      (∀ n w', answerAt n d.module.items (d.entry t) = .ok w' → w' = w) ∧
+      ∀ l b, viewAt d.families l v = .ok b ↔ payload d.families l w = .ok b := by
+  simp only [Kernel.accepts,Bool.and_eq_true] at ok
+  have good := ok.2
+  split at good
+  · rename_i h _
+    rw [d.module.eq] at h
+    obtain ⟨_,_,u,h⟩ := h
+    obtain ⟨v,w,a,_,_,b,c⟩ := Machine.runs d.log.tabled.table.2 d.module.built whole h
+    exact ⟨v,w,a,b,c⟩
+  · contradiction
+
+#print axioms runs
+#print axioms agrees
+#print axioms Surface.Kernel.runs
 end Surface.Machine
