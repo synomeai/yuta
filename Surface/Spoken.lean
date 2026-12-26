@@ -56,7 +56,7 @@ theorem speakName {p x ts want t a} (H : Here s M L θ v c) (w : Wants s (One θ
   unfold Reread.term at q
   dsimp only at q
   -- A name of a declaration.
-  have rest : local_ ρ x ts = none → x ≠ "refl" → (if isUpper x = true then build n p x [] want else function n p x ts [] want) v c = .ok ((t,a),d) →
+  have rest : local_ ρ x ts = none → (x == "refl" && ts.isEmpty) = false → (if isUpper x = true then build n p x [] want else function n p x ts [] want) v c = .ok ((t,a),d) →
       At s M all K o (θ.act t) (θ.act a) := fun l ne q => by
     split at q
     · rename_i up
@@ -67,12 +67,12 @@ theorem speakName {p x ts want t a} (H : Here s M L θ v c) (w : Wants s (One θ
         dsimp only at ev
         rw [l] at ev
         dsimp only at ev
-        rw [ite_eq_right (by simpa using ne),ite_eq_left up] at ev
+        rw [ite_eq_right (by simp [ne]),ite_eq_left up] at ev
         cases ev
         exact h.build H w q z S rfl
     · rw [evalFree l] at ev
-      exact h.function H w q z (N := N) (m := 0) (ws := []) (by simpa using S) ev rfl applyNil
-  have here : local_ ρ x ts = none → (if (x == "refl") = true then (match (generalizing := false) want with
+      exact h.function H w q z (N := N) (m := 0) (ws := []) (by simpa using S) (fun _ => ev) rfl applyNil
+  have here : local_ ρ x ts = none → (if (x == "refl" && ts.isEmpty) = true then (match (generalizing := false) want with
         | some g => do
           let (k,ix,x,y) ← equation p "refl" g
           unless x == y do Reread.wrong p "refl between different values"
@@ -104,7 +104,7 @@ theorem speakName {p x ts want t a} (H : Here s M L θ v c) (w : Wants s (One θ
         split at q
         · cases q; exact reflAt H ek at_ (ag θ ⟨rfl,H.good⟩)
         · obtain ⟨_,_,p,_⟩ := runBind.mp q; cases p
-    · rename_i e; exact rest l (by simpa using e) q
+    · rename_i e; exact rest l (by simpa only [Bool.not_eq_true] using e) q
   rcases sameLocal (x := x) (ts := ts) S.env with ⟨l,l'⟩ | ⟨w',t',a',l,e,l',j⟩
   · split at q
     · rename_i e
@@ -145,11 +145,13 @@ theorem speakCall {p p' x ts xs want t a} (H : Here s M L θ v c) (w : Wants s (
         split at ev
         · rename_i inj
           exfalso
-          cases eq_of_beq inj
+          have inj' := inj
+          simp only [special,Bool.and_eq_true] at inj'
+          cases eq_of_beq inj'.1.1
           rw [ite_eq_right (by decide)] at q
           cases n with
           | zero => cases q
-          | succ n => unfold Reread.function at q; rw [ite_eq_left (by decide)] at q; cases q
+          | succ n => unfold Reread.function at q; rw [ite_eq_left inj] at q; cases q
         · split at ev
           · rename_i up
             rw [ite_eq_left up] at q
@@ -158,10 +160,14 @@ theorem speakCall {p p' x ts xs want t a} (H : Here s M L θ v c) (w : Wants s (
             exact h.build H w q z (S.down (lessCost K N)) es
           · rename_i up
             rw [ite_eq_right up] at q
-            obtain ⟨g,eg,ev⟩ := Option.bind_eq_some_iff.mp ev
-            obtain ⟨ws,es,ap⟩ := Option.bind_eq_some_iff.mp ev
-            rw [evalFree l] at eg
-            exact h.function H w q z (S.down (callCost K N)) eg es ap
+            split at ev
+            all_goals
+              rename_i r
+              obtain ⟨g,eg,ev⟩ := Option.bind_eq_some_iff.mp ev
+              obtain ⟨ws,es,ap⟩ := Option.bind_eq_some_iff.mp ev
+            · exact h.function H w q z (p' := p') (S.down (callCost K N)) (fun ne => by rw [r] at ne; cases ne) es ap
+            · rw [evalFree l] at eg
+              exact h.function H w q z (S.down (callCost K N)) (fun _ => eg) es ap
       split at q
       · rename_i e
         have q := readAt q

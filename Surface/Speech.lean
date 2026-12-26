@@ -383,14 +383,14 @@ theorem speakArms {p same x a split want arms t b} (H : Here s M L θ v c) (vs :
 
 include h in
 theorem speakFunction {p x ts xs want t a} (H : Here s M L θ v c) (q : function (n+1) p x ts xs want v c = .ok ((t,a),d)) (z : d.waiting = [])
-    {N m K ρ p' g ws w} (S : Sees s M all home (K+m*(cost m+1)+cost N) θ v ρ) (ev : evalAt all N home [] (.name p' x ts) = some g)
+    {N m K ρ p' g ws w} (S : Sees s M all home (K+m*(cost m+1)+cost N) θ v ρ) (ev : (x == "refl") = false → evalAt all N home [] (.name p' x ts) = some g)
     (es : xs.mapM (evalAt all N home ρ) = some ws) (ap : applyAt all m g ws = some w) : At s M all K w (θ.act t) (θ.act a) := by
   -- A function that the name can mean.
   have call : ∀ {f c' e t a}, Names v x f → Here s M L θ v c' → apply n p (.global f.key) f.ty xs v c' = .ok ((t,a),e) → e.waiting = [] →
       At s M all K w (θ.act t) (θ.act a) := fun {f c' e t a} nm H' q z => by
     obtain ⟨_,_,key,en,_,mi,st,_⟩ := id nm
     obtain ⟨k₁,k₂⟩ := H'.made.known.fns key en f mi st
-    refine h.apply H' ⟨H'.made.plain _ k₁,k₂.mono H'.made.plain,fun _ e => ?_⟩ q z S (S.knows x f nm p' ts N _ g (Nat.le_refl _) ev) es ap
+    refine h.apply H' ⟨H'.made.plain _ k₁,k₂.mono H'.made.plain,fun _ e => ?_⟩ q z S ((S.knows x f nm).2 p' ts N _ g (Nat.le_refl _) (ev (S.knows x f nm).1)) es ap
     cases e; rw [SigMap.act]; exact H'.good.right.fns key en f mi st
   unfold Reread.function at q
   rcases iteRun q with q | q

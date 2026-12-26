@@ -217,6 +217,11 @@ theorem Syn.call_is_free {f : String} {params : List String} {t : Syn} {xs bs}
   obtain ⟨notBound,mem⟩ := call_iff.mp h
   exact List.mem_map.mpr ⟨⟨f,bs,some xs⟩,List.mem_filter.mpr ⟨mem,by simp [notBound]⟩,rfl⟩
 
+/-- Whether a call means `k`, which is `absurd` or `inject`, and not a declared
+function of that name: it has one argument and no type arguments. In the same
+way, `refl` is a proof only where it is not called. -/
+def special (k x : String) (ts xs : List Syn) : Bool := x == k && ts.isEmpty && xs.length == 1
+
 /-- Whether a part of the body is still to be written. -/
 partial def Syn.open_ : Syn → Bool
   | .hole .. => true

@@ -537,6 +537,14 @@ REFUSED += [
 ]
 
 
+# `refl(n)`, `inject(n, m)` and names that are not called mean declared functions.
+ACCEPTED += [
+    ("a function called refl", "fn refl(n: N): N { S(n) } fn f(n: N): N { refl(n) }", ["M.f", "Z"], "S(Z)"),
+    ("a function called inject", "fn inject(n: N, m: N): N { S(m) } fn f(n: N): N { inject(n, n) }", ["M.f", "Z"], "S(Z)"),
+    ("a function called absurd", "fn absurd(n: N, m: N): N { S(m) } fn f(n: N): N { absurd(n, n) }", ["M.f", "Z"], "S(Z)"),
+]
+
+
 def call(program, run=()):
     text = program if program.startswith(("Spec", "Library")) else "Library M {\n%s\n%s\n}" % (BASE, program)
     with tempfile.TemporaryDirectory() as d:

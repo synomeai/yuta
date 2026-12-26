@@ -44,7 +44,7 @@ def Names (v : View) (x : String) (f : FnInfo) : Prop := ∃ m d key e, ownerOf 
   if d.tparams.isEmpty then key = baseOf v x m d else key.startsWith (baseOf v x m d ++ "[") = true
 /-- What is known of the functions: for less than `K`, each is what the source says. -/
 def Knows (s : Sig) (M : Marks) (all : List Module) (home : String) (K : Nat) (θ : SigMap) (v : View) : Prop :=
-  ∀ x f, Names v x f → ∀ p ts N J w, J+cost N ≤ K → evalAt all N home [] (.name p x ts) = some w → At s M all J w (θ.act (.global f.key)) (θ.act f.ty)
+  ∀ x f, Names v x f → (x == "refl") = false ∧ ∀ p ts N J w, J+cost N ≤ K → evalAt all N home [] (.name p x ts) = some w → At s M all J w (θ.act (.global f.key)) (θ.act f.ty)
 
 /-- The marks tell apart what the types of the source tell apart. -/
 structure Marked (M : Marks) (θ : SigMap) (v : View) (fs : Fams) : Prop where
@@ -70,7 +70,7 @@ structure Sees (s : Sig) (M : Marks) (all : List Module) (home : String) (K : Na
   env : Env s M all K θ ρ v.vars
   knows : Knows s M all home K θ v
 
-theorem Knows.down {J K} (le : J ≤ K) (h : Knows s M all home K θ v) : Knows s M all home J θ v := fun x f n p ts N I w l => h x f n p ts N I w (by omega)
+theorem Knows.down {J K} (le : J ≤ K) (h : Knows s M all home K θ v) : Knows s M all home J θ v := fun x f n => ⟨(h x f n).1,fun p ts N I w l => (h x f n).2 p ts N I w (by omega)⟩
 theorem Sees.down {J K ρ} (le : J ≤ K) (h : Sees s M all home K θ v ρ) : Sees s M all home J θ v ρ := ⟨h.env.down le,h.knows.down le⟩
 theorem Sees.within {K ρ ρ' vars} (h : Sees s M all home K θ v ρ) (k : Env s M all K θ ρ' vars) : Sees s M all home K θ {v with vars := vars ++ v.vars} (ρ'++ρ) :=
   ⟨k.append h.env,h.knows⟩
@@ -87,11 +87,11 @@ theorem Here.within {vars} (H : Here s M L θ v c) (k : Vars s (One θ) L vars) 
 theorem Here.more {a u : Expr} (H : Here s M L θ v c) (k : In L 0 a) (sh : Shut u) (j : El s.fams u (θ.act a)) :
     Here s M (More L c) (SigMap.set θ (freshName c.next) u) v (c.more a) :=
   ⟨H.made.more k,H.good.more H.made k j sh,⟨H.marked.names,H.marked.same,H.marked.once,H.marked.eq,H.marked.data,H.marked.known⟩⟩
-theorem Knows.on {K} (H : Here s M L θ v c) (e : Ext L θ θ') (h : Knows s M all home K θ v) : Knows s M all home K θ' v := fun x f n p ts N J w l q => by
+theorem Knows.on {K} (H : Here s M L θ v c) (e : Ext L θ θ') (h : Knows s M all home K θ v) : Knows s M all home K θ' v := fun x f n => ⟨(h x f n).1,fun p ts N J w l q => by
   obtain ⟨_,_,key,en,_,mi,st,_⟩ := id n
   obtain ⟨a,b⟩ := H.made.known.fns key en f mi st
   rw [e.act (show In L 0 (.global f.key) from H.made.plain _ a),e.act (b.mono H.made.plain)]
-  exact h x f n p ts N J w l q
+  exact (h x f n).2 p ts N J w l q⟩
 theorem Sees.on {K ρ} (H : Here s M L θ v c) (e : Ext L θ θ') (h : Sees s M all home K θ v ρ) : Sees s M all home K θ' v ρ := ⟨h.env.on e H.made.vars,h.knows.on H e⟩
 
 /-! ### What a run that ended says -/
@@ -147,7 +147,7 @@ structure Speaks (s : Sig) (M : Marks) (all : List Module) (home : String) (n : 
     ∀ {N K ρ ws}, Sees s M all home (K+cost N) θ v ρ → xs.mapM (evalAt all N home ρ) = some ws →
       ∃ more : List Expr, r = more.reverse ++ seen ∧ Ats s M all K ws (seen.map θ.act) ((fs.map (Field.binding k)).map θ.binder) (more.map θ.act)
   function : ∀ {L θ v c d p x ts xs want t a}, Here s M L θ v c → Wants s (One θ) L want → function n p x ts xs want v c = .ok ((t,a),d) → d.waiting = [] →
-    ∀ {N m K ρ p' g ws w}, Sees s M all home (K+m*(cost m+1)+cost N) θ v ρ → evalAt all N home [] (.name p' x ts) = some g →
+    ∀ {N m K ρ p' g ws w}, Sees s M all home (K+m*(cost m+1)+cost N) θ v ρ → ((x == "refl") = false → evalAt all N home [] (.name p' x ts) = some g) →
       xs.mapM (evalAt all N home ρ) = some ws → applyAt all m g ws = some w → At s M all K w (θ.act t) (θ.act a)
   arms : ∀ {L θ v c d p same x a split want arms t b}, Here s M L θ v c → Vars s (One θ) L same → Is s (One θ) L x a → Wants s (One θ) L want →
     armsOf n p same x a split want arms v c = .ok ((t,b),d) → d.waiting = [] →

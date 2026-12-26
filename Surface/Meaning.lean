@@ -108,21 +108,23 @@ def evalAt (all : List Module) : Nat → String → List (String × Val) → Syn
   | 0,_,_,_ => none
   | n+1,home,vars,e =>
     let go := evalAt all n home vars
+    let declared := fun (x : String) => do
+      let (m,d) ← body all home x
+      let b ← d.body
+      if d.params.isEmpty then evalAt all n m [] b else return .fn m [] (d.params.map paramName) b
     match e with
     | .name _ x ts =>
       match local_ vars x ts with
       | some v => some v
       | none =>
-        if x == "refl" then some .proof
+        if x == "refl" && ts.isEmpty then some .proof
         else if isUpper x then some (.con x [])
-        else do
-          let (m,d) ← body all home x
-          let b ← d.body
-          if d.params.isEmpty then evalAt all n m [] b else return .fn m [] (d.params.map paramName) b
+        else declared x
     | .call _ (.name p x ts) xs =>
-      if (local_ vars x ts).isNone && x == "absurd" then none
-      else if (local_ vars x ts).isNone && x == "inject" then some .proof
+      if (local_ vars x ts).isNone && special "absurd" x ts xs then none
+      else if (local_ vars x ts).isNone && special "inject" x ts xs then some .proof
       else if (local_ vars x ts).isNone && isUpper x then return .con x (← xs.mapM go)
+      else if (local_ vars x ts).isNone && x == "refl" then do applyAt all n (← declared x) (← xs.mapM go)
       else do applyAt all n (← go (.name p x ts)) (← xs.mapM go)
     | .call _ f xs => do applyAt all n (← go f) (← xs.mapM go)
     | .lam _ ps b => if ps.isEmpty then go b else some (.fn home vars (ps.map paramName) b)
@@ -270,12 +272,12 @@ def inferAt (all : List Module) : Nat → Names → Syn → Option Ty
     match e with
     | .name _ x ts => match local_ s.vars x ts with
       | some (_,t) => some t
-      | none => if x == "refl" then none else if isUpper x then built x [] else result x ts []
+      | none => if x == "refl" && ts.isEmpty then none else if isUpper x then built x [] else result x ts []
     | .call _ (.name _ x ts) xs =>
       match local_ s.vars x ts with
       | some (_,t) => along (s.run all) t xs
       | none =>
-        if x == "absurd" || x == "inject" then none
+        if special "absurd" x ts xs || special "inject" x ts xs then none
         else if isUpper x then built x xs else do
           let (_,d) ← named all s.home (fnItem x)
           let k := d.params.length
@@ -388,6 +390,8 @@ theorem more (all : List Module) : ∀ n, (∀ home vars e, Below (evalAt all n 
           split; exact .refl _
           split; exact .refl _
           split; exact Below.bind (xs' xs) fun _ => .refl _
+          split
+          · exact Below.bind (.bind (.refl _) fun _ => .bind (.refl _) fun _ => by split; exact ev _ _ _; exact .refl _) fun _ => Below.bind (xs' xs) fun _ => ap _ _
           exact Below.bind (ev _ _ _) fun _ => Below.bind (xs' xs) fun _ => ap _ _
         | _ => exact Below.bind (ev _ _ _) fun _ => Below.bind (xs' xs) fun _ => ap _ _
       | tuple p a b => exact .bind (.refl _) fun _ => Below.bind (ev _ _ _) fun _ => Below.bind (ev _ _ _) fun _ => .refl _

@@ -171,7 +171,8 @@ theorem Program.knows {views} (P : Program s M all θ c views) : ∀ K {m v}, vi
   intro K
   induction K using Nat.strongRecOn with
   | ind K ih =>
-    intro m v vw x f nm p ts N J w le ev
+    intro m v vw x f nm
+    refine ⟨(P.names vw nm).1,fun p ts N J w le ev => ?_⟩
     cases N with
     | zero => simp [evalAt] at ev
     | succ N =>
@@ -217,7 +218,7 @@ theorem Program.knows {views} (P : Program s M all θ c views) : ∀ K {m v}, vi
 /-- **The kernel function that a name means is the value that the source gives
 to the name**, for calls of any cost. -/
 theorem Program.right {views} (P : Program s M all θ c views) {m v x f p ts N w} (vw : views m v) (nm : Names v x f) (ev : evalAt all N m [] (.name p x ts) = some w) (K) :
-    At s M all K w (θ.act (.global f.key)) (θ.act f.ty) := P.knows D full (K+cost N) vw x f nm p ts N K w (Nat.le_refl _) ev
+    At s M all K w (θ.act (.global f.key)) (θ.act f.ty) := (P.knows D full (K+cost N) vw x f nm).2 p ts N K w (Nat.le_refl _) ev
 
 /-- A function without parameters whose body was compared: in a case that is
 good for the constants, its kernel term is what was read. -/

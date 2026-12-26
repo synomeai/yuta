@@ -714,7 +714,7 @@ theorem readTerm {e want} (m : Made L v c) (w : Wants s (Now s P L v c) L want) 
       split
       · exact h.build _ _ _ _ m w
       · exact h.function _ _ _ _ _ m w
-    have here : TermIs s P L v c (if (x == "refl") = true then (match (generalizing := false) want with
+    have here : TermIs s P L v c (if (x == "refl" && ts.isEmpty) = true then (match (generalizing := false) want with
         | some g => do
           let (k,ix,x,y) ← equation p "refl" g
           unless x == y do Reread.wrong p "refl between different values"

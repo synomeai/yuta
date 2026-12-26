@@ -384,9 +384,6 @@ def equation (p : Pos) (m : String) (a : Expr) : R (String × List Expr × Expr 
   let _ ← ofE (family (← get).env k)
   return (k,ix.reverse,x,y)
 
-/-- Names with a meaning of their own in expressions, where no variable has them. -/
-def builtin := ["refl","absurd","inject"]
-
 /-- A function that waits for its argument. -/
 def later (p : Pos) (ps : List Param) (body : Syn) (g : Expr) : R (Expr × Expr) := do
   let start := (← get).toFrame
@@ -511,7 +508,7 @@ def term (fuel : Nat) (e : Syn) (want : Option Expr) : R (Expr × Expr) :=
     -- Only a declaration takes type arguments.
     if ts.isEmpty then
       if let some r := (← read).vars.lookup x then return r
-    if x == "refl" then
+    if x == "refl" && ts.isEmpty then
       let some g := want | wrong p "refl"
       let (k,ix,x,y) ← equation p "refl" g
       unless x == y do wrong p "refl between different values"
@@ -521,7 +518,7 @@ def term (fuel : Nat) (e : Syn) (want : Option Expr) : R (Expr × Expr) :=
   | .call p (.name q x ts) xs =>
     if ts.isEmpty then
       if let some (f,a) := (← read).vars.lookup x then return ← apply fuel p f a xs
-    if x == "absurd" then
+    if special "absurd" x ts xs then
       let [x] := xs | wrong p "absurd needs an equation"
       let (_,_,.intro _ i _,.intro _ j _) ← equation p "absurd needs an equation" (← term fuel x none).2 | wrong p "absurd needs two constructors"
       if i == j then wrong p "absurd needs two different constructors"
@@ -641,7 +638,7 @@ def function (fuel : Nat) (p : Pos) (x : String) (ts : List Syn) (xs : List Syn)
   match fuel with
   | 0 => tooDeep
   | fuel+1 => do
-  if builtin.contains x then wrong p s!"{x} cannot be compared here; give this proof a law of its own" else
+  if special "inject" x ts xs then wrong p s!"{x} cannot be compared here; give this proof a law of its own" else
   let v ← read
   let some (m,d) := ownerOf v x | wrong p s!"unknown name {x}"
   let base := baseOf v x m d
