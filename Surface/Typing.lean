@@ -202,9 +202,9 @@ theorem readFamily {p r xs} (m : Made L v c) : TypeIs s P L v c (family_ (n+1) p
     have q : Now s P L v c' θ₀ := ⟨p₀,g₀⟩
     obtain ⟨G,S⟩ := g₀.right.tables i.family b f at_
     rw [actFam,ext.fam]
-    refine Ty.famAt D full S.found S.first ?_
+    refine Ty.famFrom D full S.found S.front (Vals.retype ?_ S.indices.symm)
     have a := vals.mean θ₀ q
-    rw [S.indices,← List.take_append_drop i.sort.length f.indices,List.map_append,List.map_append,List.map_append,ext.acts vals.live]
+    rw [← List.take_append_drop i.sort.length f.indices,List.map_append,List.map_append,List.map_append,ext.acts vals.live]
     refine a.append ?_
     have e := ext.tele tele.tele
     rw [e,ext.acts tele.live] at w
@@ -592,7 +592,7 @@ theorem emptyType (m : Made L v c) {x k ix i b f} (j : Is s (Now s P L v c) L x 
   obtain ⟨G,S⟩ := g.right.tables _ b f at_
   have w := j.mean θ ⟨p,g⟩
   rw [actFam] at w
-  obtain ⟨_,_,_,tag,_⟩ := w.dataAt D full S.found S.first (g.shut j.live) fun y i => by
+  obtain ⟨_,_,_,tag,_⟩ := w.dataAt D full S.found (S.first shown) (g.shut j.live) fun y i => by
     obtain ⟨y,i',rfl⟩ := List.mem_map.mp i; exact g.shut (Ins.mem j.type i')
   obtain ⟨_,tag,_⟩ := S.row shown tag
   rw [List.isEmpty_iff.mp e] at tag

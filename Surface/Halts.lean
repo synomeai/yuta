@@ -875,7 +875,7 @@ theorem structuredAt (S : structured all plan = true) {home x m d b r i} (h : Me
 include D full in
 /-- **Every function of the plan is ready for its arguments**, whatever the size
 of the argument that it goes down on. The induction is on the rank, then on that size. -/
-theorem Program.ready {θ c views} (P : Program s M all θ c views) (S : structured all plan = true) : ∀ rank B {m v x f m' d b i}, views m v → Names v x f →
+theorem Program.ready {views} (P : Program s M all views) (S : structured all plan = true) : ∀ rank B {θ c m v x f m' d b i}, views θ c m v → Names v x f →
     Meaning.body all m x = some (m',d) → d.body = some b → plan m' d.name = some (rank,i) →
     Ready s M all m' b (fun ρ => Sized B ρ (paramMarks i (d.params.map paramName) [])) (d.params.map paramName) [] (θ.act f.ty) := by
   intro rank
@@ -884,9 +884,9 @@ theorem Program.ready {θ c views} (P : Program s M all θ c views) (S : structu
   intro B
   induction B using Nat.strongRecOn with
   | ind B ihb =>
-  intro m v x f m' d b i vw nm hb db hp
+  intro θ c m v x f m' d b i vw nm hb db hp
   have names : d.params.map nameOf = d.params.map paramName := List.map_congr_left fun a _ => nameParam a
-  rcases P.told vw nm hb db with ⟨p',rfl,ne,_⟩ | ⟨kf,p',name,u,own,whole,r,vo,Hu,kw,_,q,rest⟩
+  rcases P.told vw nm hb db with ⟨p',rfl,ne,_⟩ | ⟨θ',c',own,a,whole,vo,kf,eq,kw,_,p',name,u,r,Hu,q,rest⟩
   · refine Ready.has fun ws len => ⟨1,.proof,?_⟩
     have l : ∀ {ps : List String} {ws : List Meaning.Val} {ρ : Vars₀}, "refl" ∉ ps → ρ.lookup "refl" = none → (pushed ps ws ρ).lookup "refl" = none := by
       intro ps
@@ -903,12 +903,13 @@ theorem Program.ready {θ c views} (P : Program s M all θ c views) (S : structu
     have l := l (ws := ws) (ρ := []) (names ▸ ne) rfl
     rw [evalAt.eq_def]; dsimp only
     rw [show local_ (pushed (d.params.map paramName) ws []) "refl" [] = none from l]; rfl
-  · obtain ⟨none_,H₀⟩ := P.here vo
-    have H₁ : Here s M Plain θ {own with vars := []} c := by
+  · obtain ⟨still,none_,H₀⟩ := P.here vo
+    have H₁ : Here s M Plain θ' {own with vars := []} c' := by
       have : {own with vars := []} = own := by rw [← none_]
       rw [this]; exact H₀
     rw [names] at q
-    refine enterReady D full H₀ (structuredAt S hb db hp) rest (fun J => P.knows D full J vo) ?_ (.refl _ _) Hu H₁ P.still kf kw q fun _ => .nil
+    refine Ready.conv ?_ eq
+    refine enterReady D full H₀ (structuredAt S hb db hp) rest (fun J => P.knows D full J vo) ?_ (.refl _ _) Hu H₁ still kf kw q fun _ => .nil
     intro x₁ f₁ m₁ d₁ b₁ r₁ i₁ nm₁ hb₁ db₁ hp₁
     refine Ready.any fun B' => Ready.given fun low => ?_
     rcases low with low | ⟨rfl,low⟩
@@ -927,11 +928,11 @@ theorem Ready.run {m b} {P : Vars₀ → Prop} {A us} : ∀ {ps ws ρ}, Ready s 
   | nil => intro len p; cases ps with | nil => exact h p | cons => cases len
   | cons e sh j a _ ih => intro len p; cases ps with | nil => cases len | cons => exact ih (h _ _ _ _ e _ _ sh j a) (by simpa using len) p
 
-variable {views : String → View → Prop} {m m' x : String} {f : FnInfo} {g : FnDecl} {b : Syn} {i : Nat}
+variable {views : Views₀} {m m' x : String} {f : FnInfo} {g : FnDecl} {b : Syn} {i : Nat}
 include D full in
 /-- **Structural recursion ends.** In a program that was compared and whose plan
 is structured, a function of the plan has a value at every list of arguments. -/
-theorem Program.halts (P : Program s M all θ c views) (S : structured all plan = true) (vw : views m v) (nm : Names v x f)
+theorem Program.halts (P : Program s M all views) (S : structured all plan = true) (vw : views θ c m v) (nm : Names v x f)
     (hb : Meaning.body all m x = some (m',g)) (db : g.body = some b) (hp : plan m' g.name = some (rank,i)) {ws us} (k : Suits s M all ws us (θ.act f.ty)) (len : ws.length = g.params.length) (p) :
     ∃ N h o, evalAt all N m [] (.name p x []) = some h ∧ applyAt all N h ws = some o := by
   have size : ws.length = (g.params.map paramName).length := by simp [len]
@@ -961,7 +962,7 @@ theorem Suits.apply {ws us A} (k : Suits s M all ws us A) : ∀ {h t N K o}, (�
 
 include D full in
 /-- **The kernel term of a function gives, for all arguments, the value that the source has.** -/
-theorem Program.total (P : Program s M all θ c views) (S : structured all plan = true) (vw : views m v) (nm : Names v x f)
+theorem Program.total (P : Program s M all views) (S : structured all plan = true) (vw : views θ c m v) (nm : Names v x f)
     (hb : Meaning.body all m x = some (m',g)) (db : g.body = some b) (hp : plan m' g.name = some (rank,i)) {ws us} (k : Suits s M all ws us (θ.act f.ty)) (len : ws.length = g.params.length) (p) :
     ∃ N h o, evalAt all N m [] (.name p x []) = some h ∧ applyAt all N h ws = some o ∧ ∀ K, ∃ T, At s M all K o (us.foldl .app (θ.act (.global f.key))) T := by
   obtain ⟨N,h,o,ev,ap⟩ := P.halts D full S vw nm hb db hp k len p
@@ -969,11 +970,11 @@ theorem Program.total (P : Program s M all θ c views) (S : structured all plan 
 
 include D full in
 /-- The value of a function without parameters is an argument that `Suits` accepts. -/
-theorem Program.argument (P : Program s M all θ c views) (S : structured all plan = true) (vw : views m v) (nm : Names v x f)
+theorem Program.argument (P : Program s M all views) (S : structured all plan = true) (vw : views θ c m v) (nm : Names v x f)
     (hb : Meaning.body all m x = some (m',g)) (db : g.body = some b) (hp : plan m' g.name = some (rank,i)) (none_ : g.params = []) :
     ∃ w, Shut (θ.act (.global f.key)) ∧ El s.fams (θ.act (.global f.key)) (θ.act f.ty) ∧ ∀ K, At s M all K w (θ.act (.global f.key)) (θ.act f.ty) := by
   obtain ⟨N,w,_,ev,_⟩ := P.halts D full S vw nm hb db hp .nil (by rw [none_]; rfl) ⟨"",0,0⟩
-  obtain ⟨_,H⟩ := P.here vw
+  obtain ⟨_,_,H⟩ := P.here vw
   obtain ⟨_,_,key,en,_,mi,st,_⟩ := id nm
   refine ⟨w,H.good.shut (H.made.plain _ (H.made.known.fns key en f mi st).1),?_,P.right D full vw nm ev⟩
   rw [SigMap.act]; exact H.good.right.fns key en f mi st

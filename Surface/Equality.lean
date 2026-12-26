@@ -32,8 +32,7 @@ include D shut cl shown S
 omit shown in
 theorem equalForm {ix : List Expr} {A x y : Expr} (w : Vals d.fams [] ((types.map Binder.index).map θ.binder) ix)
     (e : UK2.subst ix.reverse (θ.act last) = A) (mx : El d.fams x A) (my : El d.fams y A) : Ty d.fams (.fam (θ.fam key).name ((θ.fam key).args ++ (ix ++ [x,y]))) := by
-  refine Ty.famAt D shut S.found S.first ?_
-  rw [S.indices]
+  refine Ty.famFrom D shut S.found S.front (Vals.retype ?_ S.indices.symm)
   simp only [equalityShape,List.map_append,List.append_assoc]
   refine w.append ⟨by rw [List.append_nil]; exact e ▸ mx,?_,trivial⟩
   show El _ y (UK2.subst (x::(ix.reverse ++ [])) (θ.act (UK2.lift 1 last)))
@@ -44,17 +43,16 @@ omit cl in
 /-- `refl` is a member of every equality of a value with itself. -/
 theorem equalRefl {ix : List Expr} {x : Expr} (h : Ty d.fams (.fam (θ.fam key).name ((θ.fam key).args ++ (ix ++ [x,x])))) :
     El d.fams (.intro (θ.fam key).name 0 ((θ.fam key).args ++ (ix ++ [x]))) (.fam (θ.fam key).name ((θ.fam key).args ++ (ix ++ [x,x]))) := by
-  have v := h.ofFamAt D shut S.found S.first
+  have v := (h.ofFamFrom D shut S.found S.front).retype S.indices
   have len := v.length
-  rw [S.indices] at v len
   simp only [equalityShape,List.map_append,List.length_append,List.length_map,List.length_cons,List.length_nil] at v len
   have v := (Vals.split (xs := ix ++ [x]) (ys := [x]) (bs := (types.map Binder.index).map θ.binder ++ [θ.binder (Binder.index last)]) (by simp; omega)
     (by simpa using v)).1
   obtain ⟨r,tag,fe,re⟩ := S.tag (j := 0) shown rfl
-  have r := El.introAt D shut S.found S.first (j := 0) (ys := ix ++ [x]) tag (by
-    rw [fe]; simpa [equalityShape,Field.binding,Function.comp_def,Binder.index] using v)
+  have r := El.introAt D shut S.found (S.first shown) (j := 0) (ys := ix ++ [x]) tag (by
+    refine Vals.retype ?_ fe.symm; simpa [equalityShape,Field.binding,Function.comp_def,Binder.index] using v)
   have e : types.length = ix.length := by omega
-  rw [re] at r
+  have r := r.conv (.results re _)
   simp only [equalityShape,List.length_append,List.length_cons,List.length_nil,Nat.zero_add,Nat.add_sub_cancel,e] at r
   rw [reflexive ix x θ] at r
   exact r
@@ -63,10 +61,10 @@ omit cl in
 /-- A closed proof of an equation says that both sides are equal. -/
 theorem equalSays {ix : List Expr} {t x y : Expr} (h : El d.fams t (.fam (θ.fam key).name ((θ.fam key).args ++ (ix ++ [x,y])))) (c : Shut t)
     (ci : ∀ z ∈ ix ++ [x,y], Shut z) : Ev x y := by
-  obtain ⟨j,r,zs,tag,_,_,v,l⟩ := h.dataAt D shut S.found S.first c ci
+  obtain ⟨j,r,zs,tag,_,_,v,l⟩ := h.dataAt D shut S.found (S.first shown) c ci
   obtain ⟨row,tag,fe,re⟩ := S.row shown tag
-  rw [fe] at v
-  rw [re] at l
+  have v := v.retype fe
+  have l := Ev.back re l
   have j0 : j = 0 := by
     have := (List.getElem?_eq_some_iff.mp tag).1
     simp [equalityShape] at this; exact this

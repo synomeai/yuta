@@ -120,6 +120,10 @@ theorem Rels.conv (hF : ∀ {v t A t' A'}, F v t A → Ev t' t → Ev A' A → F
   | _,_,_,_,_,_,.nil,_,.nil => .nil
   | _,_,_,_,_,_,.cons a b,e,.cons p q => .cons (a.conv hF p (by
       simp only [Ev,eraseSub]; exact Even.inst (.refl _) (OneContext.Many.eachMap e))) (b.conv hF (.cons p e) q)
+theorem Rels.retype (hF : ∀ {v t A t' A'}, F v t A → Ev t' t → Ev A' A → F v t' A') : ∀ {vs seen bs cs ys}, Rels s M F vs seen bs ys →
+    OneContext.Moves.SameTypes bs cs → Rels s M F vs seen cs ys
+  | _,_,[],[],_,.nil,_ => .nil
+  | _,_,_::_,_::_,_,.cons a b,.cons e r => .cons (a.conv hF (.refl _) (e.at_ _).symm) (b.retype hF r)
 
 mutual
 theorem Rel.mono (h : ∀ v t A, F v t A → G v t A) : ∀ {v t A}, Rel s M F v t A → Rel s M G v t A

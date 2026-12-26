@@ -13,7 +13,8 @@ namespace Surface.Reread
 open UK2 UK2.Expr UK3
 open _root_.Param (Sig Types Insts Declared Value Meet)
 open OneContext.Many (erase eraseJoin)
-open OneContext.Moves (Even El Ty Vals Shut First indicesAt fieldsAt resultAt)
+open OneContext.Moves (Even Ev El Ty Vals Shut Front First SameTypes indicesFrom indicesAt fieldsAt resultAt)
+open OneContext.Many (Each)
 
 /-! ### Names of unknown values -/
 
@@ -120,27 +121,36 @@ def rowsOf (θ : SigMap) (k : String) (f : Family) : List (Ctx × List Expr) :=
 def rowsAt (θ : SigMap) (k : String) (g : Param.Decl) : List (Ctx × List Expr) :=
   g.shape.rows.map fun r => (fieldsAt g (θ.fam k).name (θ.fam k).args r,resultAt g (θ.fam k).args r)
 
-/-- The kernel's family `g`, at the first arguments that `θ` gives, is `f`. -/
+/-- As many constructors, with fields and results that are the same by `E`. -/
+def RowsBy (E : Expr → Expr → Prop) (xs ys : List (Ctx × List Expr)) : Prop :=
+  xs.length = ys.length ∧ ∀ (j : Nat) (x y : Ctx × List Expr), xs[j]? = some x → ys[j]? = some y → Each E (x.1.map Binder.ty) (y.1.map Binder.ty) ∧ Each E x.2 y.2
+
+/-- The kernel's family `g`, at the first arguments that `θ` gives, is `f`. For
+a hidden type these may go on with some of the indices of `g`. -/
 structure Stands (θ : SigMap) (s : Sig) (v : View) (k : String) (f : Family) (g : Param.Decl) : Prop where
   found : s.find (θ.fam k).name = some g
-  first : First s.fams g (θ.fam k).args
-  rows : ¬ Hidden v k → rowsAt θ k g = rowsOf θ k f
-  indices : indicesAt g (θ.fam k).args = (f.indices.map Binder.index).map θ.binder
+  front : Front s.fams g (θ.fam k).args
+  size : ¬ Hidden v k → (θ.fam k).args.length = g.params
+  rows : ¬ Hidden v k → RowsBy Ev (rowsAt θ k g) (rowsOf θ k f)
+  indices : SameTypes (indicesFrom g (θ.fam k).args) ((f.indices.map Binder.index).map θ.binder)
+
+theorem Stands.first {θ s v k f g} (S : Stands θ s v k f g) (shown : ¬ Hidden v k) : First s.fams g (θ.fam k).args := S.front.first (S.size shown)
 
 theorem Stands.row {θ s v k f g} {j : Nat} {r : Row} (S : Stands θ s v k f g) (shown : ¬ Hidden v k) (tag : g.shape.rows[j]? = some r) :
-    ∃ row, f.rows[j]? = some row ∧ fieldsAt g (θ.fam k).name (θ.fam k).args r = (row.fields.map (Field.binding k)).map θ.binder ∧
-      resultAt g (θ.fam k).args r = row.result.map θ.act := by
-  have e := congrArg (·[j]?) (S.rows shown)
-  simp only [rowsAt,rowsOf,List.getElem?_map,tag,Option.map_some] at e
-  obtain ⟨row,h,e⟩ := Option.map_eq_some_iff.mp e.symm
-  exact ⟨row,h,(congrArg Prod.fst e).symm,(congrArg Prod.snd e).symm⟩
+    ∃ row, f.rows[j]? = some row ∧ SameTypes (fieldsAt g (θ.fam k).name (θ.fam k).args r) ((row.fields.map (Field.binding k)).map θ.binder) ∧
+      Each Ev (resultAt g (θ.fam k).args r) (row.result.map θ.act) := by
+  obtain ⟨len,e⟩ := S.rows shown
+  simp only [rowsAt,rowsOf,List.length_map] at len
+  obtain ⟨row,h⟩ : ∃ row, f.rows[j]? = some row := ⟨_,List.getElem?_eq_getElem (len ▸ (List.getElem?_eq_some_iff.mp tag).1)⟩
+  exact ⟨row,h,e j (fieldsAt g (θ.fam k).name (θ.fam k).args r,resultAt g (θ.fam k).args r) ((row.fields.map (Field.binding k)).map θ.binder,row.result.map θ.act) (by rw [rowsAt,List.getElem?_map,tag]; rfl) (by rw [rowsOf,List.getElem?_map,h]; rfl)⟩
 theorem Stands.tag {θ s v k f g} {j : Nat} {row : Row} (S : Stands θ s v k f g) (shown : ¬ Hidden v k) (tag : f.rows[j]? = some row) :
-    ∃ r, g.shape.rows[j]? = some r ∧ fieldsAt g (θ.fam k).name (θ.fam k).args r = (row.fields.map (Field.binding k)).map θ.binder ∧
-      resultAt g (θ.fam k).args r = row.result.map θ.act := by
-  have e := congrArg (·[j]?) (S.rows shown)
-  simp only [rowsAt,rowsOf,List.getElem?_map,tag,Option.map_some] at e
-  obtain ⟨r,h,e⟩ := Option.map_eq_some_iff.mp e
-  exact ⟨r,h,congrArg Prod.fst e,congrArg Prod.snd e⟩
+    ∃ r, g.shape.rows[j]? = some r ∧ SameTypes (fieldsAt g (θ.fam k).name (θ.fam k).args r) ((row.fields.map (Field.binding k)).map θ.binder) ∧
+      Each Ev (resultAt g (θ.fam k).args r) (row.result.map θ.act) := by
+  have len := (S.rows shown).1
+  simp only [rowsAt,rowsOf,List.length_map] at len
+  obtain ⟨r,h⟩ : ∃ r, g.shape.rows[j]? = some r := ⟨_,List.getElem?_eq_getElem (len ▸ (List.getElem?_eq_some_iff.mp tag).1)⟩
+  obtain ⟨_,h',e⟩ := S.row shown h
+  cases tag.symm.trans h'; exact ⟨r,h,e⟩
 
 /-- `θ` is right about the declarations of `s`. -/
 structure Right (θ : SigMap) (s : Sig) (v : View) (fs : Fams) : Prop where
@@ -160,8 +170,9 @@ theorem Right.ext {s v fs} (R : Right θ s v fs) (K : Known v fs) (p : ∀ k, Pl
     exact (e.agree (n := 0) (a := .global k) a b).mpr (R.defs k t h)
   · obtain ⟨g,S⟩ := R.tables k b f h
     obtain ⟨ki,kr⟩ := K.tables k b f h
-    refine ⟨g,by rw [e.fam]; exact S.found,by rw [e.fam]; exact S.first,fun o => ?_,by rw [e.fam,e.tele ki]; exact S.indices⟩
-    refine (show rowsAt θ' k g = rowsAt θ k g by unfold rowsAt; rw [e.fam]).trans ((S.rows o).trans (List.map_congr_left fun x m => ?_))
+    refine ⟨g,by rw [e.fam]; exact S.found,by rw [e.fam]; exact S.front,by rw [e.fam]; exact S.size,fun o => ?_,by rw [e.fam,e.tele ki]; exact S.indices⟩
+    rw [show rowsAt θ' k g = rowsAt θ k g by unfold rowsAt; rw [e.fam],show rowsOf θ' k f = rowsOf θ k f from List.map_congr_left fun x m => ?_]
+    · exact S.rows o
     rw [e.tele (kr x m).1,e.acts (kr x m).2]
   · have := e.tele (K.tables _ b f h).1
     rw [List.map_map,List.map_map] at this
@@ -484,11 +495,11 @@ theorem shapesCover (D : Declared s) (full : s.holes = []) (m : Made L v c) (g :
       obtain ⟨_,plain⟩ := m.known.tables k b f found
       obtain ⟨G,S⟩ := g.right.tables k b f found
       simp only [SigMap.act] at j
-      obtain ⟨j,row',xs,tag,sx,st,args,land⟩ := j.dataAt D full S.found S.first (g.shut kt) (fun x i => by
+      obtain ⟨j,row',xs,tag,sx,st,args,land⟩ := j.dataAt D full S.found (S.first shown) (g.shut kt) (fun x i => by
         obtain ⟨x,i',rfl⟩ := List.mem_map.mp i; exact g.shut (Ins.mem ka i'))
       obtain ⟨row,tag,fe,re⟩ := S.row shown tag
-      rw [fe] at args
-      rw [re] at land
+      have args := args.retype fe
+      have land := Ev.back re land
       have mem := List.mem_of_getElem? tag
       obtain ⟨kf,kr⟩ := plain row mem
       have known_ : inst.ctors.any (·.2 == j) = true := by

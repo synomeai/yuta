@@ -84,12 +84,12 @@ theorem tagMine {k k' ix i xs inst b f} (H : Here s M L θ v c) (j : Is s (One �
   obtain ⟨G,S⟩ := H.good.right.tables k b f at_
   have w := j.mean θ rfl
   rw [actFam] at w
-  obtain ⟨t,row',xs',tag,sx,st,args,land⟩ := w.dataAt D full S.found S.first (H.good.shut j.live) fun x i => by
+  obtain ⟨t,row',xs',tag,sx,st,args,land⟩ := w.dataAt D full S.found (S.first shown) (H.good.shut j.live) fun x i => by
     obtain ⟨x,i',rfl⟩ := List.mem_map.mp i; exact H.good.shut (Ins.mem j.type i')
   rw [actIntro] at st
   obtain ⟨_,rfl,_⟩ := st.ofIntro
   obtain ⟨row,tag,_,re⟩ := S.row shown tag
-  rw [re] at land
+  have land := Ev.back re land
   cases b' : inst.ctors.any (·.2 == i) with
   | true =>
     obtain ⟨⟨x,t⟩,m,e⟩ := List.any_eq_true.mp b'
@@ -178,7 +178,7 @@ theorem speakBindPat {q₀ x a r} (H : Here s M L θ v c) (j : Is s (One θ) L x
               have := J.conv ex.symm ea.symm
               rwa [actIntro,actFam] at this
             obtain ⟨g',S⟩ := H.good.right.tables _ _ _ at_
-            obtain ⟨c₀,vs,g,row,rfl,mc,fg,rg,A⟩ := J'.ofFam (H.marked.data _ mi) (fun _ f => by cases S.found.symm.trans f; exact S.first.size) (H.good.right.names.closed.alike _ _)
+            obtain ⟨c₀,vs,g,row,rfl,mc,fg,rg,A⟩ := J'.ofFam (H.marked.data _ mi) (fun _ f => by cases S.found.symm.trans f; exact S.size shown) (H.good.right.names.closed.alike _ _)
             have e₀ := H.marked.same _ mi _ _ _ m₀ mc
             subst e₀
             split at q
@@ -209,7 +209,7 @@ theorem speakBindPat {q₀ x a r} (H : Here s M L θ v c) (j : Is s (One θ) L x
                   cases fg.symm.trans S.found
                   obtain ⟨_,hr',fe,_⟩ := S.row shown rg
                   cases hr.symm.trans hr'
-                  rw [fe] at A
+                  have A := Rels.retype (F := Gives s M all K) givesConv A fe
                   have t := rowTele D full (P := One θ) H.made at_ shown hr
                   have := h.bindAll H (t.on H.toOne) (AreVals.on t (fieldsOf D full at_ shown hr (jx.on toNow)) H.toOne) len.1 q z A
                   unfold Meaning.fits
@@ -283,7 +283,7 @@ theorem speakBuildIn {p cn xs inst t a} (H : Here s M L θ v c) (mi : inst ∈ v
         simp only [List.append_nil] at e
         subst e
         rw [List.reverse_reverse,actIntro,actFam]
-        exact .con (H.marked.names _ mi _ _ mine) S'.found rg S'.first.size (by rw [fe]; exact A) S'.first.size
+        exact .con (H.marked.names _ mi _ _ mine) S'.found rg (S'.size shown) (Rels.retype (F := Gives s M all K) givesConv A fe.symm) (S'.size shown)
       · obtain ⟨_,_,p,_⟩ := runBind.mp q; cases p
 
 /-- What fits was made in some case. -/

@@ -13,6 +13,41 @@ attribute [-instance] Many.byComputing
 attribute [local instance] byClosing
 variable {T : Table}
 
+/-! ### Types that are equal by computation
+
+A function in a type can be what fills a hole. The kernel then has the function
+applied, and what a part read has the result. So the types of binders are
+compared by computation. -/
+
+/-- The same number of binders, with equal types. -/
+def SameTypes (bs cs : Ctx) : Prop := Each Ev (bs.map Binder.ty) (cs.map Binder.ty)
+theorem SameTypes.refl (bs) : SameTypes bs bs := Each.refl Ev.refl _
+theorem SameTypes.symm {bs cs} (h : SameTypes bs cs) : SameTypes cs bs := Each.symm (r := Ev.symm) h
+theorem Ev.at_ {a b} (h : Ev a b) (xs : List Expr) : Ev (UK2.subst xs a) (UK2.subst xs b) := by
+  unfold Ev; rw [eraseSub,eraseSub]; exact Even.inst h (.refl Even.refl _)
+theorem Vals.retype {T : Table} : ∀ {bs cs seen xs}, Vals T seen bs xs → SameTypes bs cs → Vals T seen cs xs
+  | [],[],_,[],_,_ => trivial
+  | _::_,_::_,_,_::_,h,.cons e r => ⟨h.1.conv (e.at_ _),h.2.retype r⟩
+theorem Tells.retype {T : Table} : ∀ {bs cs seen}, Tells T seen bs → SameTypes bs cs → Tells T seen cs
+  | [],[],_,_,_ => trivial
+  | _::_,_::_,_,h,.cons e r => ⟨h.1.conv (e.at_ _),fun x m => (h.2 x (m.conv (e.at_ _).symm)).retype r⟩
+theorem Ev.each {xs ys} (h : Each Ev xs ys) (zs : List Expr) : Each Ev (xs.map (UK2.subst zs)) (ys.map (UK2.subst zs)) := by
+  induction h with
+  | nil => exact .nil
+  | cons e _ ih => exact .cons (e.at_ _) ih
+theorem Ev.back {xs ys zs us} (h : Each Ev xs ys) (k : Each Ev us (xs.map (UK2.subst zs))) : Each Ev us (ys.map (UK2.subst zs)) :=
+  Each.trans Ev.trans k (Ev.each h zs)
+theorem Ev.results {k as xs ys} (h : Each Ev xs ys) (zs : List Expr) : Ev (.fam k (as ++ xs.map (UK2.subst zs))) (.fam k (as ++ ys.map (UK2.subst zs))) := by
+  have := (Each.refl Ev.refl as).append (Ev.each h zs)
+  unfold Ev
+  simp only [erase]
+  refine .fam ?_
+  generalize as ++ xs.map _ = us at this ⊢
+  generalize as ++ ys.map _ = vs at this ⊢
+  induction this with
+  | nil => exact .nil
+  | cons e _ ih => exact .cons e ih
+
 theorem Vals.append : ∀ {bs seen xs cs ys}, Vals T seen bs xs → Vals T (xs.reverse ++ seen) cs ys → Vals T seen (bs ++ cs) (xs ++ ys)
   | [],_,[],_,_,_,k => by simpa using k
   | _::_,_,_::_,_,_,⟨m,r⟩,k => ⟨m,r.append (by simpa using k)⟩
@@ -227,4 +262,61 @@ theorem fieldsTell {r : Row} {j : Nat} (tag : g.shape.rows[j]? = some r) : Tells
   have := Tells.of D shut (seen := []) (D.known.rows _ g found r (List.mem_of_getElem? tag)).1 .nil (fun _ _ e => by simp at e)
   rw [rowCut D found tag] at this
   exact tellsBelow (xs := []) (by simpa using this.rest F.vals)
+
+/-! ### An unknown type
+
+Types that refer to each other are one family of the kernel, and an index tells
+them apart. So what fills an unknown type may be a family at its first arguments
+and some indices. Nothing is said of its constructors here. -/
+
+/-- The indices that are left after `as`. -/
+def indicesFrom (g : Decl) (as : List Expr) : Ctx := tel (plug as.reverse) ((g.shape.indices.drop as.length).map Binder.index)
+/-- `as` can be the first arguments of `g` and some of its indices. -/
+structure Front (T : Table) (g : Decl) (as : List Expr) : Prop where
+  size : g.params ≤ as.length
+  vals : Vals T [] ((g.shape.indices.take as.length).map Binder.index) as
+  shut : ∀ a ∈ as, Shut a
+omit D shut found F
+theorem First.front {T : Table} {g as} (F : First T g as) : Front T g as := ⟨Nat.le_of_eq F.size.symm,by rw [F.size]; exact F.vals,F.shut⟩
+theorem Front.first {T : Table} {g as} (F : Front T g as) (e : as.length = g.params) : First T g as := ⟨e,by rw [← e]; exact F.vals,F.shut⟩
+theorem indicesSame {g : Decl} {as} (e : as.length = g.params) : indicesFrom g as = indicesAt g as := by unfold indicesFrom indicesAt; rw [e]
+theorem indicesAll (g : Decl) (n : Nat) : g.shape.indices.map Binder.index = (g.shape.indices.take n).map Binder.index ++ (g.shape.indices.drop n).map Binder.index := by
+  rw [← List.map_append,List.take_append_drop]
+
+variable (W : Front d.fams g as)
+include D shut found W
+theorem Ty.famFrom {ix} (h : Vals d.fams [] (indicesFrom g as) ix) : Ty d.fams (.fam key (as ++ ix)) := by
+  refine Ty.fam D shut found ?_
+  rw [indicesAll g as.length]
+  refine W.vals.append ?_
+  have := (valsBelow (xs := [])).mp h
+  simpa using this
+theorem indicesFromTell : Tells d.fams [] (indicesFrom g as) := by
+  have := Tells.of D shut (seen := []) (D.known.indices _ g found) .nil (fun _ _ e => by simp at e)
+  rw [indicesAll g as.length] at this
+  exact tellsBelow (xs := []) (by simpa using this.rest W.vals)
+theorem Ty.ofFamFrom {ix} (h : Ty d.fams (.fam key (as ++ ix))) : Vals d.fams [] (indicesFrom g as) ix := by
+  have len := W.vals.length
+  have cut : g.shape.indices.take as.length = g.shape.indices.take g.params ++ (g.shape.indices.drop g.params).take (as.length-g.params) := by
+    rw [← List.take_add]; congr 1; have := W.size; omega
+  have first : First d.fams g (as.take g.params) := by
+    have size : (as.take g.params).length = g.params := by rw [List.length_take]; exact Nat.min_eq_left W.size
+    refine ⟨size,?_,fun a m => W.shut a (List.mem_of_mem_take m)⟩
+    have v := W.vals
+    rw [cut,List.map_append] at v
+    refine (Vals.split (ys := as.drop g.params) ?_ (by rw [List.take_append_drop]; exact v)).1
+    rw [size,List.length_map,List.length_take]
+    simp only [List.length_map,List.length_take] at len
+    have := W.size; omega
+  have v := Ty.ofFamAt D shut found first (ix := as.drop g.params ++ ix) (by rw [← List.append_assoc,List.take_append_drop]; exact h)
+  have v := (valsBelow (xs := [])).mp v
+  rw [List.nil_append,show g.shape.indices.drop g.params = (g.shape.indices.drop g.params).take (as.length-g.params) ++ g.shape.indices.drop as.length from by
+    conv => lhs; rw [← List.take_append_drop (as.length-g.params) (g.shape.indices.drop g.params),List.drop_drop]
+    congr 2; have := W.size; omega,List.map_append] at v
+  have v := (Vals.split (by
+    rw [List.length_drop,List.length_map,List.length_take,List.length_drop]
+    simp only [List.length_map,List.length_take] at len
+    omega) v).2
+  rw [← List.reverse_append,List.take_append_drop] at v
+  exact (valsBelow (xs := [])).mpr (by simpa using v)
 end OneContext.Moves

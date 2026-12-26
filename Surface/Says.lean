@@ -189,7 +189,7 @@ theorem Good.view {v' : View} {θ : SigMap} (g : Good L θ s v c) (w : v'.w = v.
   obtain ⟨⟨a,b',c,d,e⟩,f,h',_⟩ := g
   refine ⟨⟨b ▸ a,w ▸ b',fun k y f l => ?_,w ▸ d,w ▸ e⟩,f,h',h⟩
   obtain ⟨g,S⟩ := c k y f l
-  exact ⟨g,S.found,S.first,fun o => S.rows (by unfold Hidden at *; rwa [w] at o),S.indices⟩
+  exact ⟨g,S.found,S.front,fun o => S.size (by unfold Hidden at *; rwa [w] at o),fun o => S.rows (by unfold Hidden at *; rwa [w] at o),S.indices⟩
 
 /-- Reading with more names in scope. -/
 theorem Says.within {vars : List (String × Expr × Expr)} (m : Made L v c) (kv : ∀ x ∈ vars, In L 0 x.2.1 ∧ In L 0 x.2.2)

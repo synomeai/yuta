@@ -47,17 +47,30 @@ structure Closed (θ : SigMap) : Prop where
   even : ∀ key, (θ.fam key).types.length = (θ.fam key).args.length
   alike : ∀ key key', (θ.fam key).name = (θ.fam key').name → (θ.fam key).args.length = (θ.fam key').args.length
 
+/-- What substitution and computation need of `θ`: all but the last clause. -/
+structure Steady (θ : SigMap) : Prop where
+  glob : ∀ key s, run s (θ.glob key) = θ.glob key
+  args : ∀ key, ∀ a ∈ (θ.fam key).args, ∀ s, run s a = a
+  types : ∀ key, (θ.fam key).Closed
+  even : ∀ key, (θ.fam key).types.length = (θ.fam key).args.length
+theorem Closed.steady {θ : SigMap} (cl : θ.Closed) : θ.Steady := ⟨cl.glob,cl.args,cl.types,cl.even⟩
+instance {θ : SigMap} : Coe θ.Closed θ.Steady := ⟨Closed.steady⟩
+
 variable {θ η : SigMap}
 
-theorem Closed.argsRun (cl : θ.Closed) (key s) : (θ.fam key).args.map (run s) = (θ.fam key).args :=
+theorem Steady.argsRun (cl : θ.Steady) (key s) : (θ.fam key).args.map (run s) = (θ.fam key).args :=
   (List.map_congr_left fun a m => cl.args key a m s).trans (List.map_id _)
-theorem Closed.idle (cl : θ.Closed) (key c s t) : (θ.fam key).idle c (run s t) = run s ((θ.fam key).idle c t) := by
+theorem Steady.idle (cl : θ.Steady) (key c s t) : (θ.fam key).idle c (run s t) = run s ((θ.fam key).idle c t) := by
   have := Needs.idleMove (θ.fam key) (cl.types key) c s t
   rwa [Needs.move,cl.argsRun] at this
-theorem Closed.idles (cl : θ.Closed) (key c s ts) : (List.map ((θ.fam key).idle c) ts).map (run s) = (ts.map (run s)).map ((θ.fam key).idle c) := by
+theorem Steady.idles (cl : θ.Steady) (key c s ts) : (List.map ((θ.fam key).idle c) ts).map (run s) = (ts.map (run s)).map ((θ.fam key).idle c) := by
   rw [List.map_map,List.map_map]; exact List.map_congr_left fun t _ => (cl.idle ..).symm
 
-theorem natural (cl : θ.Closed) (s r : Sub)
+theorem Closed.argsRun (cl : θ.Closed) (key s) : (θ.fam key).args.map (run s) = (θ.fam key).args := cl.steady.argsRun key s
+theorem Closed.idle (cl : θ.Closed) (key c s t) : (θ.fam key).idle c (run s t) = run s ((θ.fam key).idle c t) := cl.steady.idle key c s t
+theorem Closed.idles (cl : θ.Closed) (key c s ts) : (List.map ((θ.fam key).idle c) ts).map (run s) = (ts.map (run s)).map ((θ.fam key).idle c) := cl.steady.idles key c s ts
+
+theorem natural (cl : θ.Steady) (s r : Sub)
     (stable : ∀ n i, θ.act (lift n (s i)) = lift n (r i)) (t : Expr) :
     θ.act (run s t) = run r (θ.act t) := by
   suffices ∀ d, θ.act (mapVars (atDepth s) d t) = mapVars (atDepth r) d (θ.act t) from this 0
@@ -79,13 +92,13 @@ theorem natural (cl : θ.Closed) (s r : Sub)
     exact List.map_congr_left fun t _ => idle ..
   | _ => intros; simp only [mapVars,act,List.map_nil,List.map_cons, *]
 
-theorem actLift (cl : θ.Closed) (n t) : θ.act (lift n t) = lift n (θ.act t) := by
+theorem actLift (cl : θ.Steady) (n t) : θ.act (lift n t) = lift n (θ.act t) := by
   rw [← runShift]
   apply natural cl
   intros; simp [lift,mapVars,act]
-theorem actRun (cl : θ.Closed) (s t) : θ.act (run s t) = run (θ.act ∘ s) (θ.act t) :=
+theorem actRun (cl : θ.Steady) (s t) : θ.act (run s t) = run (θ.act ∘ s) (θ.act t) :=
   natural cl _ _ (fun n i => actLift cl n (s i)) _
-theorem actSub (cl : θ.Closed) (xs t) : θ.act (UK2.subst xs t) = UK2.subst (xs.map θ.act) (θ.act t) := by
+theorem actSub (cl : θ.Steady) (xs t) : θ.act (UK2.subst xs t) = UK2.subst (xs.map θ.act) (θ.act t) := by
   rw [← runPlug,← runPlug,actRun cl]
   congr 1
   funext i
@@ -135,7 +148,7 @@ theorem elimStar {k p m m' bs bs' x x'} (a : Star (θ.act m) (θ.act m')) (b : S
   rw [act,act]; exact starElim (idleStar _ _ a) (starsMap _ (idleStar _ _) b) c
 
 /-- **What a term computes to, its image computes to.** -/
-theorem par (cl : θ.Closed) {t u} (p : Par t u) : Star (θ.act t) (θ.act u) := by
+theorem par (cl : θ.Steady) {t u} (p : Par t u) : Star (θ.act t) (θ.act u) := by
   induction p using Par.rec
       (motive_2 := fun xs ys _ => Stars (xs.map θ.act) (ys.map θ.act)) with
   | global | univ | var => exact .refl
@@ -166,11 +179,11 @@ theorem par (cl : θ.Closed) {t u} (p : Par t u) : Star (θ.act t) (θ.act u) :=
     refine .cons one ?_
     rw [inputsKept]
     exact (idleUnder (θ.fam key) .once _).star _ (cl.even key).symm _
-theorem star (cl : θ.Closed) {t u} (p : Star t u) : Star (θ.act t) (θ.act u) := by
+theorem star (cl : θ.Steady) {t u} (p : Star t u) : Star (θ.act t) (θ.act u) := by
   induction p with
   | refl => exact .refl
   | cons p _ ih => exact (par cl p).trans ih
-theorem join (cl : θ.Closed) {t u} (p : Star t u) : Join (θ.act t) (θ.act u) := (star cl p).join
+theorem join (cl : θ.Steady) {t u} (p : Star t u) : Join (θ.act t) (θ.act u) := (star cl p).join
 
 /-- Without names and first arguments nothing changes. -/
 theorem actId (t : Expr) : (SigMap.act {}) t = t := by

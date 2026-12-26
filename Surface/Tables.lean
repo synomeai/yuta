@@ -5,7 +5,7 @@ families and constructors, their members, and the equality families. -/
 namespace Surface.Reread
 open UK2 UK2.Expr UK3
 open _root_.Param (Sig Declared Decl)
-open OneContext.Moves (Even El Ty Vals Shut Ev Tells First indicesAt fieldsAt resultAt indicesTell fieldsTell)
+open OneContext.Moves (SameTypes Even El Ty Vals Shut Ev Tells First indicesFrom indicesFromTell indicesAt fieldsAt resultAt indicesTell fieldsTell)
 
 theorem AreVals.append {s : Sig} {Q : SigMap → Prop} {L : String → Prop} {seen bs cs xs ys} (h : AreVals s Q L seen bs xs) (k : AreVals s Q L (xs.reverse ++ seen) cs ys) :
     AreVals s Q L seen (bs ++ cs) (xs ++ ys) :=
@@ -25,18 +25,18 @@ include D full m at_
 theorem famTele : IsTele s (Now s P L v c) L [] (f.indices.map Binder.index) := by
   refine ⟨trivial,(m.known.tables k b f at_).1.mono m.plain,fun θ q => ?_⟩
   obtain ⟨g,S⟩ := q.2.right.tables k b f at_
-  exact S.indices ▸ indicesTell D full S.found S.first
+  exact (indicesFromTell D full S.found S.front).retype S.indices
 omit m in
 theorem famIs {ix} (h : AreVals s (Now s P L v c) L [] (f.indices.map Binder.index) ix) : IsTy s (Now s P L v c) L (.fam k ix) := by
   refine ⟨h.live,fun θ q => ?_⟩
   obtain ⟨g,S⟩ := q.2.right.tables k b f at_
   rw [actFam]
-  exact Ty.famAt D full S.found S.first (by rw [S.indices]; exact h.mean θ q)
+  exact Ty.famFrom D full S.found S.front ((h.mean θ q).retype S.indices.symm)
 omit m in
 theorem famOf {ix} (h : IsTy s (Now s P L v c) L (.fam k ix)) : AreVals s (Now s P L v c) L [] (f.indices.map Binder.index) ix := by
   refine ⟨h.live,fun θ q => ?_⟩
   obtain ⟨g,S⟩ := q.2.right.tables k b f at_
-  exact S.indices ▸ Ty.ofFamAt D full S.found S.first (actFam θ k ix ▸ h.mean θ q)
+  exact (Ty.ofFamFrom D full S.found S.front (actFam θ k ix ▸ h.mean θ q)).retype S.indices
 
 section
 variable (shown : ¬ Hidden v k) {j : Nat} {row : Row} (tag : f.rows[j]? = some row)
@@ -45,7 +45,7 @@ theorem rowTele : IsTele s (Now s P L v c) L [] (row.fields.map (Field.binding k
   refine ⟨trivial,((m.known.tables k b f at_).2 row (List.mem_of_getElem? tag)).1.mono m.plain,fun θ q => ?_⟩
   obtain ⟨g,S⟩ := q.2.right.tables k b f at_
   obtain ⟨r,tag,fe,_⟩ := S.tag shown tag
-  exact fe ▸ fieldsTell D full S.found S.first tag
+  exact (fieldsTell D full S.found (S.first shown) tag).retype fe
 theorem rowIs {xs} (h : AreVals s (Now s P L v c) L [] (row.fields.map (Field.binding k)) xs) (size : xs.length = row.fields.length) :
     Is s (Now s P L v c) L (.intro k j xs) (.fam k (row.result.map (UK2.subst xs.reverse))) := by
   refine ⟨h.live,.of fun t i => ?_,fun θ q => ?_⟩
@@ -55,12 +55,12 @@ theorem rowIs {xs} (h : AreVals s (Now s P L v c) L [] (row.fields.map (Field.bi
     exact (((m.known.tables k b f at_).2 row (List.mem_of_getElem? tag)).2.mem i').mono m.plain
   · obtain ⟨g,S⟩ := q.2.right.tables k b f at_
     obtain ⟨r,tag,fe,re⟩ := S.tag shown tag
-    have := El.introAt D full S.found S.first tag (by rw [fe]; exact h.mean θ q)
-    rw [re] at this
+    have := El.introAt D full S.found (S.first shown) tag ((h.mean θ q).retype fe.symm)
+    have this := this.conv (.results re _)
     have e : (row.result.map (UK2.subst xs.reverse)).map θ.act = (row.result.map θ.act).map (UK2.subst (xs.map θ.act).reverse) := by
       simp only [List.map_map]
       refine List.map_congr_left fun t _ => ?_
-      simp only [Function.comp_apply,SigMap.actSub (Now.closes θ q),List.map_reverse]
+      simp only [Function.comp_apply,SigMap.actSub (Now.closes θ q).steady,List.map_reverse]
     rw [actIntro,actFam,e]; exact this
 omit m in
 theorem fieldsOf {k' ix xs} (h : Is s (Now s P L v c) L (.intro k' j xs) (.fam k ix)) : AreVals s (Now s P L v c) L [] (row.fields.map (Field.binding k)) xs := by
@@ -74,12 +74,12 @@ theorem fieldsOf {k' ix xs} (h : Is s (Now s P L v c) L (.intro k' j xs) (.fam k
   have shut_ := q.2.shut (t := .intro k' j xs) h.live
   rw [actIntro] at shut_
   have front : (θ.fam k').name = (θ.fam k).name := by
-    obtain ⟨_,_,_,_,_,e,_⟩ := h'.dataAt D full S.found S.first shut_ (each h.type)
+    obtain ⟨_,_,_,_,_,e,_⟩ := h'.dataAt D full S.found (S.first shown) shut_ (each h.type)
     simp only [Ev,OneContext.Many.erase] at e
     exact e.ofIntro.1
-  obtain ⟨_,r',tag₂,w⟩ := El.fieldsAt D full S.found S.first h' ((Now.closes θ q).alike _ _ front) shut_ (each h.type)
+  obtain ⟨_,r',tag₂,w⟩ := El.fieldsAt D full S.found (S.first shown) h' ((Now.closes θ q).alike _ _ front) shut_ (each h.type)
   cases tag₁.symm.trans tag₂
-  exact fe ▸ w
+  exact w.retype fe
 end
 
 omit D full at_ in

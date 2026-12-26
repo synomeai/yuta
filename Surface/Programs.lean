@@ -71,21 +71,27 @@ theorem Ends.at {m p} : ∀ {xs ρ A t K}, xs ≠ [] → Ends s M xs.length A �
         rw [applyNil] at ap; cases ap
         exact Ends.at no f' (fun h => ne (.tail _ h)) l'
 
-/-- A program as it was compared. `views m v` says that `v` is how the module
-`m` was read. -/
-structure Program (s : Sig) (M : Marks) (all : List Module) (θ : SigMap) (c : Case) (views : String → View → Prop) : Prop where
-  still : c.waiting = []
-  here : ∀ {m v}, views m v → v.vars = [] ∧ Here s M Plain θ v c
-  names : ∀ {m v x f}, views m v → Names v x f → (x == "refl") = false ∧ isUpper x = false
+/-- Which modules were read, how, and with what in the kernel. `views θ c m v`
+says that `v` is how the module `m` was read from the case `c`, and that `θ`
+gives the names of that reading their terms. A program that was read as a whole
+has one `θ`. One that was put together from parts has one for each part. -/
+abbrev Views₀ := SigMap → Case → String → View → Prop
+
+/-- A program as it was compared. -/
+structure Program (s : Sig) (M : Marks) (all : List Module) (views : Views₀) : Prop where
+  here : ∀ {θ c m v}, views θ c m v → c.waiting = [] ∧ v.vars = [] ∧ Here s M Plain θ v c
+  names : ∀ {θ c m v x f}, views θ c m v → Names v x f → (x == "refl") = false ∧ isUpper x = false
   /-- The function that a name means was compared with the body that the source
-  runs. The proofs that laws give are not compared, and are all `refl` here. A
-  law whose body was not compared for another reason has no body in `all`.
-  The last clause leaves out bodies in which a `fn(...)` still waits for its
-  argument. It holds for every body without `fn(...)` (`Calm.rests`). -/
-  told : ∀ {m v x f m' d b}, views m v → Names v x f → Meaning.body all m x = some (m',d) → d.body = some b →
+  runs. For a name of another part, that part compared it (`θ'`), and the
+  kernel's term and type are the same in both. The proofs that laws give are not
+  compared, and are all `refl` here. A law whose body was not compared for
+  another reason has no body in `all`. The last clause leaves out bodies in which
+  a `fn(...)` still waits for its argument. It holds for every body without
+  `fn(...)` (`Calm.rests`). -/
+  told : ∀ {θ c m v x f m' d b}, views θ c m v → Names v x f → Meaning.body all m x = some (m',d) → d.body = some b →
     (∃ p, b = .name p "refl" [] ∧ "refl" ∉ d.params.map nameOf ∧ Ends s M d.params.length (θ.act f.ty)) ∨
-    IsTy s (One θ) Plain f.ty ∧ ∃ p name u own whole r, views m' own ∧ Here s M Plain θ u c ∧ In Plain 0 whole ∧ Agree θ (.global f.key) whole ∧
-      enter p name own b (d.params.map nameOf) f.ty whole [] u c = .ok r ∧
+    ∃ θ' c' own a whole, views θ' c' m' own ∧ IsTy s (One θ') Plain a ∧ Ev (θ.act f.ty) (θ'.act a) ∧ In Plain 0 whole ∧ Ev (θ.act (.global f.key)) (θ'.act whole) ∧
+      ∃ p name u r, Here s M Plain θ' u c' ∧ enter p name own b (d.params.map nameOf) a whole [] u c' = .ok r ∧
       ∀ vars a t e y, everywhere 64 (sameBody p name b a t) {own with vars} e = .ok y → Rests s {own with vars} b a
 
 section
@@ -167,11 +173,11 @@ theorem entered {p name own m b} (H₀ : Here s M Plain θ₀ own c₀)
     · cases q
 
 /-- **Every function of a program that was compared is what the source says**, for calls of any cost. -/
-theorem Program.knows {views} (P : Program s M all θ c views) : ∀ K {m v}, views m v → Knows s M all m K θ v := by
+theorem Program.knows {views} (P : Program s M all views) : ∀ K {θ c m v}, views θ c m v → Knows s M all m K θ v := by
   intro K
   induction K using Nat.strongRecOn with
   | ind K ih =>
-    intro m v vw x f nm
+    intro θ c m v vw x f nm
     refine ⟨(P.names vw nm).1,fun p ts N J w le ev => ?_⟩
     cases N with
     | zero => simp [evalAt] at ev
@@ -187,7 +193,7 @@ theorem Program.knows {views} (P : Program s M all θ c views) : ∀ K {m v}, vi
     obtain ⟨⟨m',d⟩,hb,ev⟩ := boundOption ev
     obtain ⟨b,db,ev⟩ := boundOption ev
     have names : d.params.map nameOf = d.params.map Meaning.paramName := List.map_congr_left fun a _ => nameParam a
-    rcases P.told vw nm hb db with ⟨p',rfl,ne,ends⟩ | ⟨kf,p',name,u,own,whole,r,vo,Hu,kw,ag,q,rest⟩
+    rcases P.told vw nm hb db with ⟨p',rfl,ne,ends⟩ | ⟨θ',c',own,a,whole,vo,kf,eq,kw,ag,p',name,u,r,Hu,q,rest⟩
     · split at ev
       · rename_i e
         rw [List.isEmpty_iff.mp e] at ends
@@ -201,12 +207,12 @@ theorem Program.knows {views} (P : Program s M all θ c views) : ∀ K {m v}, vi
         cases ev
         rw [← names]
         exact Ends.at (fun e' => e (by simpa using e')) (by simpa using ends) ne rfl
-    obtain ⟨none_,H₀⟩ := P.here vo
-    have H₁ : Here s M Plain θ {own with vars := []} c := by
+    obtain ⟨still,none_,H₀⟩ := P.here vo
+    have H₁ : Here s M Plain θ' {own with vars := []} c' := by
       have : {own with vars := []} = own := by rw [← none_]
       rw [this]; exact H₀
-    have go := fun {K'} (le : K' ≤ K) => entered D full H₀ rest (K := K') (ρ := []) (fun I l => ih I (by omega) vo) (.refl _ _) Hu H₁ P.still kf kw q .nil
-    refine At.conv ?_ ag (.refl _)
+    have go := fun {K'} (le : K' ≤ K) => entered D full H₀ rest (K := K') (ρ := []) (fun I l => ih I (by omega) vo) (.refl _ _) Hu H₁ still kf kw q .nil
+    refine At.conv ?_ ag eq
     split at ev
     · rename_i e
       exact (go (K' := J+cost N+1) (by omega)).1 (by rw [List.isEmpty_iff.mp e]; rfl) (by omega) ev
@@ -217,25 +223,25 @@ theorem Program.knows {views} (P : Program s M all θ c views) : ∀ K {m v}, vi
 
 /-- **The kernel function that a name means is the value that the source gives
 to the name**, for calls of any cost. -/
-theorem Program.right {views} (P : Program s M all θ c views) {m v x f p ts N w} (vw : views m v) (nm : Names v x f) (ev : evalAt all N m [] (.name p x ts) = some w) (K) :
+theorem Program.right {views} (P : Program s M all views) {m v x f p ts N w} (vw : views θ c m v) (nm : Names v x f) (ev : evalAt all N m [] (.name p x ts) = some w) (K) :
     At s M all K w (θ.act (.global f.key)) (θ.act f.ty) := (P.knows D full (K+cost N) vw x f nm).2 p ts N K w (Nat.le_refl _) ev
 
 /-- A function without parameters whose body was compared: in a case that is
 good for the constants, its kernel term is what was read. -/
-theorem Program.compared {views} (P : Program s M all θ c views) {m v x f m' g b} (vw : views m v) (nm : Names v x f)
+theorem Program.compared {views} (P : Program s M all views) {m v x f m' g b} (vw : views θ c m v) (nm : Names v x f)
     (hb : Meaning.body all m x = some (m',g)) (db : g.body = some b) (none_ : g.params = []) (no : ∀ p, b ≠ .name p "refl" []) :
-    ∃ own whole e r d L' θ', views m' own ∧ Agree θ (.global f.key) whole ∧ check deep b f.ty own e = .ok (r,d) ∧ d.waiting = [] ∧
-      Ext Plain θ θ' ∧ Good L' θ' s own e ∧ Meets s (θ.act f.ty) (θ.act whole) (θ'.act r) := by
-  rcases P.told vw nm hb db with ⟨p,e,_⟩ | ⟨kf,p,name,u,own,whole,y,vo,_,kw,ag,q,rest⟩
+    ∃ own a whole e r d L' θ₀ c₀ θ', views θ₀ c₀ m' own ∧ Ev (θ.act (.global f.key)) (θ₀.act whole) ∧ Ev (θ.act f.ty) (θ₀.act a) ∧ check deep b a own e = .ok (r,d) ∧ d.waiting = [] ∧
+      Ext Plain θ₀ θ' ∧ Good L' θ' s own e ∧ Meets s (θ₀.act a) (θ₀.act whole) (θ'.act r) := by
+  rcases P.told vw nm hb db with ⟨p,e,_⟩ | ⟨θ₀,c₀,own,a,whole,vo,kf,eq,kw,ag,p,name,u,y,_,q,rest⟩
   · exact (no p e).elim
-  obtain ⟨z,H⟩ := P.here vo
+  obtain ⟨still,z,H⟩ := P.here vo
   rw [none_] at q
-  have q : everywhere 64 (sameBody p name b f.ty whole) {own with vars := []} c = .ok y := q
+  have q : everywhere 64 (sameBody p name b a whole) {own with vars := []} c₀ = .ok y := q
   have same : {own with vars := []} = own := by rw [← z]
   have rest := rest _ _ _ _ _ q
   rw [same] at q rest
-  obtain ⟨e,r,d,L',θ',a,b,_,x,_,g,_,meets⟩ := Reread.compared D full q P.still H.made H.good kw kf.live (kf.mean θ rfl) rest
-  exact ⟨own,whole,e,r,d,L',θ',vo,ag,a,b,x,g,meets⟩
+  obtain ⟨e,r,d,L',θ',h,b,_,x,_,g,_,meets⟩ := Reread.compared D full q still H.made H.good kw kf.live (kf.mean θ₀ rfl) rest
+  exact ⟨own,a,whole,e,r,d,L',θ₀,c₀,θ',vo,ag,eq,h,b,x,g,meets⟩
 end
 #print axioms Program.right
 end Surface.Reread
