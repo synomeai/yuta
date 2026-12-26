@@ -262,7 +262,7 @@ root = "Surface.Main"
 
 [[lean_lib]]
 name = "SurfaceTests"
-roots = ["Tests.NormalizerBoundary", "Tests.OneCodegen", "Tests.OneReread", "Tests.OneGenerate", "Tests.OneLexer", "Tests.OneLink", "Tests.OneMachine", "Tests.OneIncrement", "Tests.OneParser", "Tests.SourceMeaning", "Tests.SourceGaps", "Tests.SourceSearch", "Tests.SurfaceNames", "Tests.AfterNames", "Tests.SurfaceResults"]
+roots = ["Tests.NormalizerBoundary", "Tests.OneCodegen", "Tests.OneReread", "Tests.OneGenerate", "Tests.OneLexer", "Tests.OneLink", "Tests.OneMachine", "Tests.OneIncrement", "Tests.OneParser", "Tests.SourceMeaning", "Tests.SourceGaps", "Tests.SourceSearch", "Tests.PartReading", "Tests.SurfaceNames", "Tests.AfterNames", "Tests.SurfaceResults"]
 
 # UK-H13: one action for substitution, holes, definitions and linking.
 [[lean_lib]]
@@ -362,7 +362,7 @@ root = "Tests.ColumnKernels.Main"
 
 [[lean_exe]]
 name = "source-meaning"
-root = "Tests.SourceSearch"
+root = "Tests.SourceMain"
 
 # UK-H41: the loop that connects a checked step function with real files.
 [[lean_exe]]

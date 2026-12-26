@@ -45,6 +45,8 @@ def order (specs : List String) : Nat → List Part → List Part → Err (List 
 structure Placed where
   part : Part
   names : Renaming := {}
+  /-- For each entry of the part, newest first, the name that fills it. -/
+  fills : List (Option String) := []
 
 /-- Link the declarations of the part `w`, oldest first. -/
 def linkAll (w out : World) : Err Linking := do
@@ -107,7 +109,7 @@ def splitParts (all : List Module) : Err (List Part) := do
   return out ++ rest.toList.map fun (ms,w,trials) => ⟨none,ms,w,trials,!seen.isEmpty⟩
 
 /-- Add one checked part. -/
-def addPart (out : World) (p : Part) : Err (World × Placed) := do
+def addPart (out : World) (p : Part) (linkAll : World → World → Err Linking := linkAll) : Err (World × Placed) := do
   let w := p.world
   let out := {out with
     types := out.types ++ w.types.filter fun (k,_) => !out.types.any (·.1 == k)
@@ -118,7 +120,7 @@ def addPart (out : World) (p : Part) : Err (World × Placed) := do
           types := a.types ++ b.types.filter fun (k,_) => !a.types.any (·.1 == k)
           fns := a.fns ++ b.fns.filter fun (k,_) => !a.fns.any (·.1 == k)}
       | a,b => a.or b}
-  let {out, names, ..} ← linkAll w out
+  let {out, names, fills, ..} ← linkAll w out
   -- A part leaves alone what it does not use of the other modules.
   let made := (w.fns.filter fun (k,_) => names.consts.getD k k == k).map fun (k,e) => (k,names.entry out e)
   let isDone := fun (e : FnEntry) => e.state matches .done _
@@ -128,7 +130,7 @@ def addPart (out : World) (p : Part) : Err (World × Placed) := do
   let shapes := w.shapes.map (names.shape out)
   return ({out with
     fns := (fns.filter fun (k,_) => !done.any (·.1 == k)) ++ done
-    shapes := out.shapes ++ shapes.filter fun f => !out.shapes.any (·.key == f.key)},⟨p,names⟩)
+    shapes := out.shapes ++ shapes.filter fun f => !out.shapes.any (·.key == f.key)},⟨p,names,fills⟩)
 
 /-- Put the checked parts together, fillers before their users. -/
 def link (parts : List Part) : Err (World × List Placed) :=
@@ -148,6 +150,8 @@ structure Built where
   /-- The holes that the authors still have to fill. -/
   owed : List Hole := []
   trials : List (List Module × String × World) := []
+  /-- The parts that were linked. Without any, `world` is all there is. -/
+  parts : List Placed := []
 
 /-- Check every module. When nothing fills a hole anywhere, the holes stay
 unknown and nothing can be run. Nothing is linked while a part is unfinished. -/
@@ -159,13 +163,13 @@ def build (all : List Module) : Err Built := do
   let trials := parts.flatMap fun p => p.trials.map fun t => (p.modules,t)
   if specs.isEmpty then
     let some p := parts.head? | throw "no modules"
-    return ⟨p.world,p.owes,trials⟩
+    return {world := p.world, owed := p.owes, trials}
   let owed := parts.flatMap Part.owes
   if let some p := parts.head? then
-    unless owed.isEmpty do return ⟨p.world,owed,trials⟩
+    unless owed.isEmpty do return {world := p.world, owed, trials}
   if let (p,x)::_ := holes then fail p s!"nothing fills {x}"
-  let (w,_) ← link parts
-  return ⟨{w with fillers := all.filterMap fun m => m.of.map (·,m.name)},[],trials⟩
+  let (w,placed) ← link parts
+  return ⟨{w with fillers := all.filterMap fun m => m.of.map (·,m.name)},[],trials,placed⟩
 
 /-! Running. The machine and the kernel compute the same call, and must agree. -/
 

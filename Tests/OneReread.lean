@@ -37,7 +37,7 @@ partial def changes (w : World) (n : Nat) (t : Expr) : List Expr :=
 def load (paths : List String) : IO (List Module × World) := do
   let mut all : List Module := []
   for p in paths do all := all ++ (← IO.ofExcept (parse p (← IO.FS.readFile s!"Examples/One/{p}.yuta")))
-  let ⟨w,_,_⟩ ← IO.ofExcept (build all)
+  let {world := w, ..} ← IO.ofExcept (build all)
   IO.ofExcept (Reread.compare all w)
   return (all,w)
 

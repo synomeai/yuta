@@ -115,8 +115,8 @@ def byItself : String := filledBy "N, P[H]" "fn mk(n) { K(n, P1(K(n, P0), P0)) }
 #guard [byNumber,byLibrary,byItself].map (fun t => linked t "C" "main") == [some true,some true,some true]
 #guard [byNumber,byLibrary,byItself].map (fun t => totals t [("U","two"),("C","main"),("I","mk")]) == List.replicate 3 (some [some 0,some 0,some 1])
 /-! Two families of the kernel stand for `P[H]` in the linked world of the last
-one, so its linked world as a whole does not meet the premises, and `yuta`,
-which compares that world, refuses the program. -/
+one, so its linked world as a whole does not meet the premises. `yuta` accepts
+the program, because it reads each part in its own world (`Reread.everything`). -/
 #guard [byNumber,byLibrary,byItself].map (holds · .whole) == [some true,some true,some false]
 
 /-- A field whose type is an unknown type at an earlier field. The kernel's

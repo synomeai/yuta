@@ -109,7 +109,7 @@ def sideBySide (old new : List Module) (holes : Bool) : Err Versions := do
 the contents of several parts at once. Whatever is still open is reported. -/
 def allAtOnce (all : List Module) : Err Built := do
   let (w,trials) ← checkAll (← load all (all.filterMap fun m => m.of.map (·,m.name)) true)
-  return ⟨w,w.holes,trials.map fun t => (all,t)⟩
+  return {world := w, owed := w.holes, trials := trials.map fun t => (all,t)}
 
 /-! ## Exchange of a running state
 

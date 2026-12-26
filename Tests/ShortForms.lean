@@ -22,7 +22,7 @@ def tells (s : String) (f : World → World) : Bool :=
   | .ok (all,b) => (everything all b).isOk && !(everything all {b with world := f b.world}).isOk
 
 /-- Take every number for the one after it, both in what is read and in what was built. -/
-def forged (more less : String) : Bool := match built text,parse "program" (text.replace less more) with
+def forged (more less : String) (text := text) : Bool := match built text,parse "program" (text.replace less more) with
   | .ok (_,b),.ok other => !(everything other b).isOk
   | _,_ => false
 
@@ -46,5 +46,10 @@ def parts : String := "Library D { data N { 0; S(N) = 1; } } Spec C { use D; typ
   Proof P : C for I { law same(n: N): size(make(n)) == n { refl } }
   Library U { use D; use C; fn got: N { size(make(3)) } law is: got == 3 { same(3) } }"
 #guard Certified.holds parts == some true
+/-! Every part is read as the linked world wrote it out. -/
+#guard ((built parts).map fun (all,b) => (everything all b).isOk).toOption == some true
+#guard forged "make(4)" "make(3)" parts
+#guard forged "same(4)" "same(3)" parts
+#guard tells parts fun w => {w with shorts := {}}
 #guard (Certified.value parts "U" "got").map isThree == some true
 end Tests.ShortForms

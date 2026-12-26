@@ -952,15 +952,19 @@ def enter (p : Pos) (name : String) (own : View) (body : Syn) : List String → 
     let c ← fresh b
     enter p name own body xs (subst [c] e) (.app t c) ((x,c,b)::vars)
 
+/-- What the kernel has checked is the entry, not our own record `f` of it. -/
+private def recorded (f : FnInfo) (d : FnDecl) : R Expr := do
+  let some entry := (← get).env.globals.find? (·.name == f.key) | wrong d.pos s!"{d.name} was not checked"
+  unless (← settle entry.binding.ty) == (← settle f.ty) && (d.body.isNone || entry.source matches .definition _) do
+    wrong d.pos s!"{d.name} was checked at another type"
+  return entry.binding.ty
+
 /-- Compare the type of a declaration, then the equations of its body.
 `says` is the declaration that gives the types: the hole, if there is one. -/
 private def declaration (f : FnInfo) (says d : FnDecl) (own : View) : R Unit := do
   let some out := says.out | wrong says.pos "missing type"
   let start ← get
-  -- What the kernel has checked is the entry, not our own record of it.
-  let some entry := start.env.globals.find? (·.name == f.key) | wrong d.pos s!"{d.name} was not checked"
-  unless (← settle entry.binding.ty) == (← settle f.ty) && (d.body.isNone || entry.source matches .definition _) do
-    wrong d.pos s!"{d.name} was checked at another type"
+  let checked ← recorded f d
   -- Binder by binder, so that a match in a type can depend on each of them.
   let rec says_ (fuel : Nat) (ps : List Param) (once : Bool) (out : Syn) (a : Expr) : R Unit :=
     match fuel with
@@ -987,7 +991,7 @@ private def declaration (f : FnInfo) (says d : FnDecl) (own : View) : R Unit := 
       let c ← fresh x
       within [(b.name,c,x)] (says_ fuel ps (once || !YutaUsage.unrestricted m) out (subst [c] e))
   everywhere 256 do
-    says_ deep says.params false out entry.binding.ty
+    says_ deep says.params false out checked
   let some body := d.body | return
   let some whole := (← read).w.defs.lookup f.key | if says.law then return else wrong d.pos s!"{d.name} has no translation"
   -- What runs has every name unfolded. Where the entry says the same, its name will do.
@@ -1005,10 +1009,19 @@ private def bodiesOf (w : World) : Std.HashMap String (Thunk (Option (Nat × Exp
     | .definition t, some u => m.insert e.name (.mk fun _ => if expand w.defs t == u then some (i,t) else none)
     | _, _ => m) {}
 
+/-- What of a world is read. -/
+structure Reading where
+  /-- Whether everything in the source has to be there. -/
+  whole : Bool := true
+  /-- Functions that were read already. Only the record of them is compared. -/
+  done : Std.HashSet String := {}
+  /-- The modules whose declarations are read. -/
+  of : Option (List String) := none
+
 /-- Read modules again and compare them with the world they were checked in.
 `only` is one function with type parameters, read at unknown types with all that
 it uses at them. -/
-def compare (all : List Module) (w : World) (only : Option String := none) : Err Unit := do
+def compare (all : List Module) (w : World) (only : Option String := none) (what : Reading := {}) : Err Unit := do
   let go := fun (v : View) (x : R Unit) => match (x.run v).run {env := w.env} with
     | .ok _ => (pure () : Err Unit)
     | .error (.wrong m) => throw s!"the translation differs from its source, or could not be compared: {m}"
@@ -1027,12 +1040,13 @@ def compare (all : List Module) (w : World) (only : Option String := none) : Err
       match item with
       | .use .. => pure ()
       | .data d =>
-        if d.ctors.isNone then continue
-        if only.isNone && d.tparams.isEmpty && !w.insts.any (·.ref.key == key) then fail d.pos s!"{d.name} was not translated"
+        if d.ctors.isNone || what.of.any (!·.contains m.name) then continue
+        if what.whole && only.isNone && d.tparams.isEmpty && !w.insts.any (·.ref.key == key) then fail d.pos s!"{d.name} was not translated"
         for i in w.insts do
           if i.ref.key == key && mine i.ref.args then
             go {base with tps := d.tparams.zip i.ref.args} (data i d)
       | .fn d =>
+        if what.of.any (!·.contains m.name) then continue
         -- The Spec says what a filler must be, in the names of the Spec.
         let hole := m.of.bind fun s => (all.find? (·.name == s)).bind fun s =>
           match itemOf s d.name with
@@ -1041,20 +1055,93 @@ def compare (all : List Module) (w : World) (only : Option String := none) : Err
         let (says,view) := match hole with
           | some (s,h) => (h,{base with mods := visible all s})
           | none => (d,base)
-        let mut found := (if only.isNone then !d.tparams.isEmpty else only != some key) || d.body.isNone
+        let mut found := (if only.isNone then !d.tparams.isEmpty else only != some key) || d.body.isNone || !what.whole
         for (k,e) in w.fns do
           let e : FnEntry := e
           let .done f := e.state | continue
           unless k == key || k.startsWith (key ++ "[") do continue
           unless f.key == k && mine (e.tps.map (·.2)) do continue
+          if what.done.contains k then
+            go base (discard <| recorded f d)
+            found := true
+            continue
           let given := (says.tparams.zip (e.tps.map (·.2)))
           go {view with tps := given, law := d.law} (declaration f says d {base with tps := e.tps, law := d.law})
           found := true
         unless found do fail d.pos s!"{d.name} was not translated"
 
-/-- Everything that was checked, read again. -/
-def everything (all : List Module) (b : Built) : Err Unit := do
-  compare (← b.world.written all) b.world
-  for (ms,key,w) in b.trials do compare (← w.written ms) w (some key)
+/-- What fills the declaration `k` of a Spec, as the source says it. -/
+def filled (all : List Module) (k : String) : String :=
+  match k.splitOn "." with
+  | [s,x] =>
+    let hole := (all.find? (·.name == s)).bind (itemOf · x) |>.any fun
+      | .data d => d.ctors.isNone
+      | .fn d => d.body.isNone
+      | _ => false
+    let by_ := if hole then all.find? fun m => m.of == some s && (itemOf m x).isSome else none
+    (by_.map (·.name)).getD s ++ "." ++ x
+  | _ => k
+partial def filledRef (all : List Module) : TRef → TRef
+  | .mk k as => .mk (filled all k) (as.map (filledRef all))
+  | .pair b c x y => .pair b c (filledRef all x) (filledRef all y)
+  | .fn once m x y => .fn once m (filledRef all x) (filledRef all y)
+
+/-- What linking is asked: that the declaration that the source names fills each
+hole of the part. The kernel has compared only the types of these, and two
+functions can have one type. That the entries of the part are the same but for
+the holes is what `OneContext.linkAll` gives. -/
+def joined (all : List Module) (out : World) (p : Placed) : Err Unit := do
+  let w := p.part.world
+  let entries := w.env.log.filterMap fun (i,_) => match i with
+    | .const k _ body => some (k,body.isNone)
+    | .data k _ hole .. => if hole then some (k,true) else none
+  unless entries.length == p.fills.length do throw "linking lost a declaration"
+  for i in w.insts do
+    if i.opaque_ then continue
+    -- A type that refers to what fills a hole can be another family here, with
+    -- other numbers. The part that made that one is compared with it.
+    let ref := filledRef all i.ref
+    unless out.insts.any fun j => j.ref == ref && j.info == i.info && (j.ctors == i.ctors || p.names.fams.get? i.family != some j.family) do
+      throw s!"linking changed {i.ref.show true}"
+  for ((k,hole),fill) in entries.zip p.fills do
+    let wrong := fun (_ : Unit) => (throw s!"linking put something else in the place of {k}" : Err Unit)
+    if !hole then
+      -- Another part may have the same declaration.
+      let same := match out.env.kernel.bodies.get? k,(w.env.kernel.bodies.get? k).map p.names.map.act with
+        | some s,some t => s == t || out.env.kernel.view.act s == out.env.kernel.view.act t
+        | _,_ => false
+      unless fill.isNone && p.names.name k == k && same do wrong ()
+    else if let some i := w.insts.find? (·.family == k) then
+      let some j := out.insts.find? (·.ref == filledRef all i.ref) | wrong ()
+      unless fill == some k && p.names.fams.get? k == some j.family && out.env.kernel.bodies.get? k == some (← j.whole out) do wrong ()
+    else
+      let some (e : FnEntry) := w.fns.lookup k | wrong ()
+      let some to := fill | wrong ()
+      let some (g : FnEntry) := out.fns.lookup to | wrong ()
+      let .done f := g.state | wrong ()
+      let base := filled all ((k.splitOn "[").head!)
+      unless f.key == to && p.names.consts.get? k == some to && (to == base || to.startsWith (base ++ "[")) &&
+        g.tps.map (·.2) == e.tps.map (filledRef all ·.2) do wrong ()
+
+/-- Everything that was checked, read again. A function is read where it was
+made: in the part of its module, whose holes are unknown there, so what fills
+them does not matter. What no part made for itself was made while a hole was
+filled, and is read in the linked world, with the types. -/
+def everything (all : List Module) (b : Built) (joins := true) : Err Unit := do
+  let among := fun (all ms : List Module) => let names := ms.map (·.name); all.filter fun m => names.contains m.name
+  -- One program is read, in every part: what the linked world wrote out.
+  let full ← b.world.written all
+  let mut done := {}
+  for p in b.parts do
+    let mods := among full p.part.modules
+    let mine := (mods.filter fun m => p.part.spec.isNone || m.of == p.part.spec).map (·.name)
+    compare mods p.part.world none {whole := false, of := some mine}
+    if joins then joined full b.world p
+    for (k,(e : FnEntry)) in p.part.world.fns do
+      unless (e.state matches .done _) && p.names.name k == k do continue
+      unless b.world.fns.any (·.1 == k) do throw s!"linking lost {k}"
+      if mine.any fun m => k.startsWith (m ++ ".") then done := done.insert k
+  compare full b.world none {done}
+  for (ms,key,w) in b.trials do compare (← w.written (among all ms)) w (some key)
 
 end Surface.Reread

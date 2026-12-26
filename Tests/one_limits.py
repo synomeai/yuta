@@ -516,6 +516,14 @@ ACCEPTED += [
      [], None),
 ]
 
+# `H` and `P[H]` refer to each other, so in the linked world two families of the
+# kernel are `P[H]`. Each part is read in its own world, where there is one.
+ACCEPTED += [
+    ("what fills a hole and a type of the Library refer to each other",
+     'Spec Q { data N { Z; S(N); } data H; fn mk(n: N): H; fn get(h: H): N; law ok(n: N): get(mk(n)) == n; }\nLibrary U { use Q; data P[A] { P0; P1(A, P[A]); } fn len[X](p: P[X]): N { match p { P0 => Z; P1(a, r) => S(len(r)); } }\n fn via(n: N): N { get(mk(n)) } fn two(): N { len(P1(mk(Z), P1(mk(S(Z)), P0))) } law t(n: N): via(n) == n { ok(n) } }\nImpl I : Q { use U; data H { K(N, P[H]); } fn mk(n) { K(n, P1(K(n, P0), P0)) } fn get(h) { match h { K(n, p) => n; } } fn inner(h: H): N { match h { K(n, p) => len(p); } } }\nProof W : Q for I { use U; law ok(n) { refl } }\nLibrary C { use U; use Q; fn main(): N { via(two()) } }',
+     ["C.main"], "S(S(Z))"),
+]
+
 # A module that fills nothing is checked once, with every hole unknown. A proof
 # takes what it uses of it by linking.
 ACCEPTED += [
