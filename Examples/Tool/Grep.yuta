@@ -1,0 +1,46 @@
+// grep -F: the lines that contain some bytes. Lines are kept backwards while
+// they are read, so the pattern is kept backwards too.
+Library Main {
+  use Word; use Bytes; use Talk; use System;
+  // Before `end`, backwards.
+  fn back(a: Bytes, end: Bytes): Bytes { match a { End => end; More(x, r) => back(r, More(x, end)); } }
+  fn zero(x: Byte): Bit { match x { 0 => 1; _ => 0; } }
+  // x + (255 - y) is 255 for the same bytes and for no others.
+  fn sameByte(x: Byte, y: Byte): Bit { let (c, d) = addByte(x, flipByte(y), 0); zero(flipByte(d)) }
+  fn begins(p: Bytes, a: Bytes): Bit {
+    match p { End => 1; More(x, p1) => match a { End => 0; More(y, r) => match sameByte(x, y) { 0 => 0; 1 => begins(p1, r); }; }; }
+  }
+  fn has(p: Bytes, a: Bytes): Bit {
+    match a { End => begins(p, End); More(x, r) => match begins(p, More(x, r)) { 1 => 1; 0 => has(p, r); }; }
+  }
+  // The pattern, the line so far, what is to be written, and whether a line was found.
+  data Seen { Seen(pattern: Bytes, line: Bytes, out: Bytes, found: Bit); }
+  fn close(s: Seen): Seen {
+    match s { Seen(p, line, out, f) => match has(p, line) { 0 => Seen(p, End, out, f); 1 => Seen(p, End, More(10, cat(line, out)), 1); }; }
+  }
+  fn newline(b: Byte): Bit { match b { 10 => 1; _ => 0; } }
+  fn byte(s: Seen, b: Byte): Seen {
+    match newline(b) { 1 => close(s); 0 => match s { Seen(p, line, out, f) => Seen(p, More(b, line), out, f); }; }
+  }
+  fn read(a: Bytes, s: Seen): Seen { match a { End => s; More(b, r) => read(r, byte(s, b)); } }
+  // The last line need not end.
+  fn last(s: Seen): Seen { match s { Seen(p, line, out, f) => match line { End => s; More(x, r) => close(s); }; } }
+
+  fn finish(s: Seen): Talk[Request, Reply, After[Seen, Exit]] {
+    match s { Seen(p, line, out, f) => match f { 0 => exit(1); 1 => say(back(out, End), 0); }; }
+  }
+  fn round(s: Seen): Round[Request, Reply, Seen, Exit] {
+    Ask(Read, fn(r) { match r {
+      Got(b) => match read(b, s) { Seen(p, line, out, f) => match out {
+        End => ret(Again(Seen(p, line, End, f)));
+        More(x, o) => ask(Write(back(out, End)), fn(a) { match a { Written => ret(Again(Seen(p, line, End, f))); _ => exit(2); } });
+      }; };
+      Eof => finish(last(s));
+      _ => exit(2);
+    } })
+  }
+  // For the loop outside.
+  fn start(arg: Bytes): Talk[Request, Reply, After[Seen, Exit]] { begin(round, Seen(back(arg, End), End, End, 0)) }
+  fn question(t: Talk[Request, Reply, After[Seen, Exit]]): Turn[Request, After[Seen, Exit]] { turn(t) }
+  fn answer(t: Talk[Request, Reply, After[Seen, Exit]], a: Reply): Talk[Request, Reply, After[Seen, Exit]] { next(round, t, a) }
+}

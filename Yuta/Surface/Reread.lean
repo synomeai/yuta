@@ -783,53 +783,71 @@ def openedAt (facts : List (Expr × Expr)) : Nat → Expr → Expr
     let next := facts.foldl (fun t (x,y) => replace x y 0 t) t
     if next == t then t else openedAt facts n next
 
-/-- Whether two terms are equal in this case, and their normal forms if that is not known. -/
-def look (bodies : UK3.Names.Bodies) (defs : List (String × Expr)) (facts : List (Expr × Expr)) (l r : Expr) : E (Bool × Expr × Expr) := do
-  let opened := openedAt (facts.filter (·.1 matches .global _)) 64
-  -- Unfolding every name can make a term that no memory holds, so names are
-  -- compared first. A yes is what full normal forms would say
-  -- (`UK3.Names.similarTells`); a no says nothing.
-  if (UK3.Names.similar bodies 400 (opened l) (opened r) steps).1 then return (true,l,r)
-  let l ← settleIn defs facts l
-  let r ← settleIn defs facts r
-  return (l == r,l,r)
+/-- Whether two terms are equal by their names, without unfolding all of them.
+Unfolding every name can make a term that no memory holds, so this comes first.
+A yes is what full normal forms would say (`UK3.Names.similarTells`); a no says
+nothing. -/
+def byName (bodies : UK3.Names.Bodies) (l r : Expr) : Bool := (UK3.Names.similar bodies 400 l r steps).1
 
 /-- Whether the kernel term `l` computes to the source term `r`. Only `r` can
-have waiting functions in it. -/
+have waiting functions in it. Then this goes as `UK3.Names.similar` does, from
+head form to head form, and a waiting function is one more name to unfold. -/
 def equal (fuel : Nat) (l r : Expr) : R Bool :=
   match fuel with
   | 0 => tooDeep
   | fuel+1 => do
-  let (yes,l,r) ← ofE (look (← read).bodies (← read).w.defs (← get).facts l r)
-  if yes then return true
-  -- Only a waiting function can still change the answer.
-  if l == r || (← get).waiting.isEmpty then return false
-  let find := fun (r : Expr) => do
-    let .global k := r | return none
-    return (← get).waiting.find? (·.name == k)
-  if let some f ← find r then
-    let .pi _ _ d _ ← settle f.type | return false
-    let c ← fresh d
-    return ← holds do equal fuel (.app l c) (← called f c)
-  unless ← waits r do return false
+  let bodies := (← read).bodies
+  let opened := openedAt ((← get).facts.filter (·.1 matches .global _)) 64
+  let (l,r) := (opened l,opened r)
+  if byName bodies l r then return true
+  unless ← waits r do return (← settle l) == (← settle r)
+  if let .global k := r then
+    if let some f := (← get).waiting.find? (·.name == k) then
+      let .pi _ _ d _ ← settle f.type | return false
+      let c ← fresh d
+      return ← holds do equal fuel (.app l c) (← called f c)
+  let head := UK3.Names.weak UK3.Names.none_ deep
+  let (l,r) := (head l,head r)
   let all := fun (xs ys : List Expr) => do
     return xs.length == ys.length && (← (xs.zip ys).allM fun (x,y) => equal fuel x y)
   let under := fun (a x y : Expr) => do
     let c ← fresh a
     holds (equal fuel (subst [c] x) (subst [c] y))
   match l,r with
+  -- These are equal when their parts are.
   | .lam k b a t,.lam j c x y | .pi k b a t,.pi j c x y =>
-    return k == j && b == c && a == x && (← under a t y)
+    return k == j && b == c && (← equal fuel a x) && (← under a t y)
   | .fam k xs,.fam j ys => return k == j && (← all xs ys)
   | .intro k i xs,.intro j n ys => return k == j && i == n && (← all xs ys)
-  | .pack a x y,.pack b u v => return a == b && (← all [x,y] [u,v])
-  | .elim k i m bs x,.elim j n o cs y => return k == j && i == n && (← all (m::x::bs) (o::y::cs))
-  | _,.app g y =>
-    if let some f ← find g then return ← equal fuel l (← called f y)
-    let .app f x := l | return false
-    all [f,x] [g,y]
-  | _,_ => return false
+  | .pack a x y,.pack b u v => return (← equal fuel a b) && (← all [x,y] [u,v])
+  | _,_ => pure ()
+  -- These may be equal in another way too.
+  if ← match l,r with
+    | .elim k i m bs x,.elim j n o cs y => if k == j && i == n then holds (all (m::x::bs) (o::y::cs)) else pure false
+    | .app f x,.app g y => holds (all [f,x] [g,y])
+    | _,_ => pure false
+  then return true
+  let age := UK3.Names.age bodies
+  let reveal := UK3.Names.reveal bodies
+  match age l,age r with
+  | some i,some j => equal fuel (if j ≤ i then reveal l else l) (if i ≤ j then reveal r else r)
+  | some _,none => equal fuel (reveal l) r
+  | none,some _ => equal fuel l (reveal r)
+  | none,none =>
+    if let some r ← goesOn r then return ← equal fuel l r
+    -- What is known of values that are not constants needs normal forms.
+    let (x,y) := (← settle l,← settle r)
+    if x == l && y == r then return false else equal fuel x y
 where
+  /-- `r` after the call of a waiting function that it is stuck on. -/
+  goesOn : Expr → R (Option Expr)
+    | .app g y => do
+      if let .global k := g then
+        if let some f := (← get).waiting.find? (·.name == k) then return some (← called f y)
+      return (← goesOn g).map (.app · y)
+    | .elim k i m bs x => do return (← goesOn x).map (.elim k i m bs ·)
+    | .split x m b => do return (← goesOn x).map (.split · m b)
+    | _ => return none
   /-- In every case. An impossible case of `x` ends here, not in the caller. -/
   holds (x : R Bool) : R Bool := do
     try
