@@ -131,16 +131,17 @@ theorem Admit.pays (ok : Ready D.sig) {live t u} (a : Admit D S live t u) :
     obtain ⟨_,_,_,_,i⟩ := declNeeds j
     obtain ⟨w,s,q⟩ := x l (allMap (instHas i)) p up hi
     exact ⟨w,.intro f t s,q⟩
-  | elim f lp lb _ _ _ bill x y z =>
+  | elim f lp lb _ _ _ x y z =>
     intro F l j p up hi
     rw [atElim] at j ⊢
     obtain ⟨_,_,_,_,lp',lb',s,_,_,n,i⟩ := declNeeds j
     rw [p.linear.add] at hi ⊢
     obtain ⟨w,s,q⟩ := y l ⟨_,s⟩ p up.left hi.left
-    have bill' := p.linear.bill bill
-    obtain ⟨qs,alt,light⟩ := z l (casesMem (allMap (armsAll lp' lb' i))) p (fun _ m => up.right.arm (bill.pays m))
-      (fun _ m => hi.right.arm (bill'.pays (List.mem_map_of_mem m)))
-    refine ⟨_,.elim f lp (by simpa using lb) s ?_ (light.bill bill'),Usage.add q (Usage.self _)⟩
+    have bill := spentBill
+    have bill' := fun ps => p.linear.bill (bill ps)
+    obtain ⟨qs,alt,light⟩ := z l (casesMem (allMap (armsAll lp' lb' i))) p (fun _ m => up.right.arm ((bill _).pays m))
+      (fun _ m => hi.right.arm ((bill' _).pays (List.mem_map_of_mem m)))
+    refine ⟨_,.elim f lp (by simpa using lb) s ?_ (light.bill (bill' _)),Usage.add q (Usage.self _)⟩
     simp only [List.zip_map_right]; exact alt
   | nil => rename_i F _ _ p _ _; exact ⟨_,.nil,by rw [p.linear.empty]; exact Usage.self _⟩
   | @cons S live x u b bs xs v _ _ _ x' y =>

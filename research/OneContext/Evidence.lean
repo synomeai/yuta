@@ -232,19 +232,22 @@ theorem mapsHas {s} (m : Maps D.sig s g h) : ∀ i, i < g.length → Has D.sig h
 theorem Shown.sub {s t} (ok : Ready D.sig) (a : Shown D g t) (j : Has D.sig g t) (m : Moved D s g h) : Shown D h (run s t) :=
   moveShown ok (Moved D) (fun m => m) (fun m b u => m.next ok b u (mapsHas m.typed)) a j m
 
+theorem Renamed.same (w : Formed D.sig h)
+    (same : ∀ (i : Nat) (b : Binder), g[i]? = some b → ∃ b' : Binder, h[i]? = some b' ∧ b'.mode = b.mode ∧ Join (lift (i+1) b'.ty) (lift (i+1) b.ty)) :
+    Renamed D Expr.var g h := by
+  refine ⟨fun i b e => ?_,w,fun i => ⟨i,rfl⟩,fun i m => ⟨i,rfl,?_⟩⟩
+  · obtain ⟨b',e',_,q⟩ := same i b e
+    rw [idRun,id_eq]; exact .conv (.var e') q
+  · unfold marks at m ⊢
+    cases e : g[i]? with
+    | none => rw [e] at m; cases m
+    | some b => obtain ⟨b',e',q,_⟩ := same i b e; rw [e] at m; rw [e']; simpa [q] using m
+
 /-- The types of a context may be replaced by equal ones. -/
 theorem Shown.change {t} (ok : Ready D.sig) (a : Shown D g t) (j : Has D.sig g t) (w : Formed D.sig h)
     (same : ∀ (i : Nat) (b : Binder), g[i]? = some b → ∃ b' : Binder, h[i]? = some b' ∧ b'.mode = b.mode ∧ Join (lift (i+1) b'.ty) (lift (i+1) b.ty)) :
     Shown D h t := by
-  have r : Renamed D Expr.var g h := by
-    refine ⟨fun i b e => ?_,w,fun i => ⟨i,rfl⟩,fun i m => ⟨i,rfl,?_⟩⟩
-    · obtain ⟨b',e',_,q⟩ := same i b e
-      rw [idRun,id_eq]; exact .conv (.var e') q
-    · unfold marks at m ⊢
-      cases e : g[i]? with
-      | none => rw [e] at m; cases m
-      | some b => obtain ⟨b',e',q,_⟩ := same i b e; rw [e] at m; rw [e']; simpa [q] using m
-  have := a.rename ok j r
+  have := a.rename ok j (Renamed.same w same)
   rwa [idRun,id_eq] at this
 
 /-! ## Reduction -/

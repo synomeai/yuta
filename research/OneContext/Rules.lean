@@ -58,6 +58,12 @@ def bind (S : Scope) (b : Binder) : Scope := ⟨b.mode::S.names,b::S.ctx,up S.su
 def put (S : Scope) (m : Mode) (x : Expr) : Scope := ⟨m::S.names,S.ctx,OneContext.put S.sub x⟩
 end Scope
 
+/-- The least total for the branches of an `elim`. -/
+def spent (ps : Bills) : Uses := charge (ps.map fun p => (p.1,⟨.univ 0,p.2⟩))
+theorem spentBill (ps : Bills) : Bill ps (spent ps) := by
+  have := chargeBill (ps.map fun p => (p.1,(⟨.univ 0,p.2⟩ : Info)))
+  simpa [spent,bills,List.map_map,Function.comp_def] using this
+
 def IsLambda : Expr → Bool | .lam .. => true | _ => false
 
 mutual
@@ -88,8 +94,8 @@ inductive Admit (D : Fams) : Scope → Bool → Expr → Uses → Prop where
       Hands D S live ((row.fields.map (Field.binding key)).map Binder.mode) xs u → Filled D.sig S.ctx (D.need key) (xs.map S.at_) →
       Admit D S live (.intro key j xs) u
   | elim : D.sig.find key = some f → p.length = f.shape.rows.length → bs.length = f.shape.rows.length →
-      Admit D S false m w → Admit D S live x u → Branches D S live f.params key (f.shape.rows.zipIdx.zip (p.zip bs)) ps → Bill ps v →
-      Admit D S live (.elim key p m bs x) (plus u v)
+      Admit D S false m w → Admit D S live x u → Branches D S live f.params key (f.shape.rows.zipIdx.zip (p.zip bs)) ps →
+      Admit D S live (.elim key p m bs x) (plus u (spent ps))
 /-- Arguments for binders of these modes. -/
 inductive Hands (D : Fams) : Scope → Bool → List Mode → List Expr → Uses → Prop where
   | nil : Hands D S live [] [] zero
@@ -247,11 +253,11 @@ theorem Admit.move (ok : Ready D.sig) {live t u} (a : Admit D S live t u) :
     rw [atIntro] at j
     obtain ⟨_,_,_,_,i⟩ := declNeeds j
     exact .intro f t (x (allMap (instHas i)) m) (by rw [mapAt]; exact q.sub ok m (instHas i))
-  | elim f lp lb _ _ _ bill x y z =>
+  | elim f lp lb _ _ _ x y z =>
     intro r h j m
     rw [atElim] at j
     obtain ⟨_,_,_,_,lp',lb',s,_,_,n,i⟩ := declNeeds j
-    exact .elim f lp lb (x ⟨_,n⟩ m) (y ⟨_,s⟩ m) (z (casesMem (allMap (armsAll lp' lb' i))) m) bill
+    exact .elim f lp lb (x ⟨_,n⟩ m) (y ⟨_,s⟩ m) (z (casesMem (allMap (armsAll lp' lb' i))) m)
   | nil => exact .nil
   | cons _ q _ x y =>
     rename_i r h j m
@@ -261,6 +267,14 @@ theorem Admit.move (ok : Ready D.sig) {live t u} (a : Admit D S live t u) :
   | branch scope _ _ x y =>
     rename_i r h j m
     exact .branch scope (x (j _ (List.mem_cons_self ..)) m) (y (fun c n => j c (List.mem_cons_of_mem _ n)) m)
+
+/-- The types of the context may be replaced by equal ones. -/
+theorem Admit.retype (ok : Ready D.sig) {live t u h} (a : Admit D S live t u) (j : Has D.sig S.ctx (S.at_ t)) (w : Formed D.sig h)
+    (same : ∀ (i : Nat) (b : Binder), S.ctx[i]? = some b → ∃ b' : Binder, h[i]? = some b' ∧ b'.mode = b.mode ∧ Join (lift (i+1) b'.ty) (lift (i+1) b.ty)) :
+    Admit D ⟨S.names,h,S.sub⟩ live t u := by
+  have := a.move ok j (Renamed.same w same).moved
+  have e : run Expr.var ∘ S.sub = S.sub := by funext i; simp [idRun]
+  rwa [Scope.map,e] at this
 
 #print axioms Admit.move
 
@@ -339,7 +353,7 @@ theorem Admit.shown (ok : Ready D.sig) {live t u} (a : Admit D S live t u) :
     obtain ⟨_,_,_,_,i⟩ := declNeeds j
     have := x w (allMap (instHas i))
     exact .intro f t (List.forall_mem_map.mpr this.1) q this.2
-  | elim f lp lb _ _ _ bill x y z =>
+  | elim f lp lb _ _ _ x y z =>
     intro w j
     rw [atElim] at j ⊢
     obtain ⟨_,_,_,_,lp',lb',s,_,_,n,i⟩ := declNeeds j
