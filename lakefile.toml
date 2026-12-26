@@ -403,10 +403,10 @@ root = "Tests.HoleMerge"
 name = "HoleTests"
 roots = ["Tests.SignatureSearch", "research.UK3.Patches", "research.M1.Parallel"]
 
-# UK-H23: the machine behind `yuta --run` shows what the kernel computes.
+# UK-H33: the machine behind `yuta --run` shows what the kernel computes.
 [[lean_lib]]
 name = "MachineReview"
-roots = ["research.UK3.Runs"]
+roots = ["research.OneContext.Runs"]
 
 # UK-H34: clients of a hidden type cannot tell related implementations apart.
 [[lean_lib]]

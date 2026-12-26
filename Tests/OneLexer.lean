@@ -87,7 +87,7 @@ def load : IO World := do
 
 def compare (w : World) (n : Names) (cut : Expr) (file src : String) : IO Bool := do
   let made : E Bool := do
-    let mine ← tokens n file #[] (← Machine.load w.env (.app cut (← text n src)))
+    let mine ← tokens n file #[] (← Machine.load w.env [] (.app cut (← text n src)))
     return same mine (lex file src)
   match made with
   | .ok true => return (lex file src).isOk

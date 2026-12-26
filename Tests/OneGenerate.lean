@@ -27,13 +27,16 @@ private def chain (n : Names) (nil cons : String) (xs : List (List Expr)) : E Ex
 private def fields (n : Names) (bits : List Bool) : E Expr := do
   chain n "NoFields" "Field" (← bits.mapM fun r => return [← bit n r])
 
+private def unread : Expr → Bool | .lam _ _ _ t => !(Machine.free t).headD false | _ => false
+
 /-- A checked term, as data for the generator in yuta. -/
 private partial def quote (n : Names) (d : UK2.Env) (t : Expr) : E Expr := do
   let go := quote n d
   match t with
   | .var i => make n "Var" [← nat n i]
   | .lam _ b _ t => make n "Lam" [← bit n b.live,← go t]
-  | .app f x => make n "App" [← go f,← go x]
+  -- The generator in Lean leaves out what a visible redex binds and nobody reads.
+  | .app f x => make n "App" [← go f,← if unread f then make n "Type" [] else go x]
   | .pack (.sigma b c _ _) x y => make n "Pack" [← bit n b.live,← go x,← bit n c.live,← go y]
   | .split x _ t => make n "Split" [← go x,← go t]
   | .intro k j xs =>
@@ -83,8 +86,8 @@ def run (groups : List (List String)) : IO Unit := do
     let p ← load files
     for (key,t) in p.defs do
       let made : E Bool := do
-        let lean ← Machine.gen p.env [] t
-        let mine ← Machine.load w.env (.app (.app gen outer) (← quote names p.env t))
+        let lean ← Machine.gen p.env .var [] t
+        let mine ← Machine.load w.env [] (.app (.app gen outer) (← quote names p.env t))
         return same mine (← code names p.env t lean)
       match made with
       | .ok true => count := count + 1

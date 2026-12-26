@@ -252,7 +252,7 @@ def read (w : World) (n : Names) (parser : Expr) (toks : Array Tok) : E Answer :
   let mut fuel ← make n "Zero" []
   for _ in List.range (10*toks.size+20) do fuel ← make n "Suc" [fuel]
   let goal ← make n "Then" [← make n "Read" [← make n "File" []],← make n "None" []]
-  match ← title n (← Machine.load w.env (.app (.app (.app parser fuel) goal) ts)) with
+  match ← title n (← Machine.load w.env [] (.app (.app (.app parser fuel) goal) ts)) with
   | ("Good",[t,_]) =>
     let [t] ← trees n toks t | throw "expected one tree"
     return match modules t with | .ok ms => .trees ms | .error _ => .refused

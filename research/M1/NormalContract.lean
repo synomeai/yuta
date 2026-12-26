@@ -1,5 +1,5 @@
 import research.M1.Audit
-import research.UK3.Runs
+import Surface.Machine
 
 namespace M1.Direct
 open UK2
@@ -63,27 +63,17 @@ theorem replaceComparison (alg : Normalizer) {t u} (x : SN t) (y : SN u) :
   · cases eq_of_beq e; exact beq_self_eq_true _
   · exact e
 
--- The machine always answers, and what it shows is the runtime projection.
-theorem machineProjection {d : Env} {q : UK2.Request} {t} (closed : q.ctx = []) (h : q.check d t = .ok ())
-    (sn : SN (expanded d t)) :
-    ∃ c v, (∃ n, ∀ m ≥ n, Surface.Machine.genAt d m [] (expanded d t) = .ok c) ∧
-      (∃ n, ∀ m ≥ n, Surface.Machine.evalAt m [] c = .ok v) ∧
-      ∀ l b, Surface.Machine.viewAt d l v = .ok b ↔ UK25.payload d l (nf (expanded d t) sn) = .ok b := by
-  obtain ⟨c,v,gen,ev,sh⟩ := Surface.Machine.runs closed h
-  obtain ⟨_,e⟩ := computed sn
-  exact ⟨c,v,gen,ev,fun _ _ => sh _ _ _ _ e⟩
-
 -- Even a closed accepted universe is absent at runtime.
 theorem cannotShowAll :
     accepts {} ⟨[],.univ 1⟩ (.univ 0) = true ∧
-    ¬ ∃ x a, Surface.Machine.load {} (.univ 0) = .ok x ∧
+    ¬ ∃ x a, Surface.Machine.load {} [] (.univ 0) = .ok x ∧
       Surface.Machine.view {} x = .ok a := by
   constructor
   · apply (accepts_iff ..).mpr
     exact ⟨builtEmpty,.nil,⟨_,.univ⟩,.univ,trivial,⟨UK3.zero,by rw [Allow]; rfl⟩,
       UK3.zero,by rw [Allow]; rfl,fun i => Fin.elim0 i⟩
   · rintro ⟨x,a,h,k⟩
-    have e : Surface.Machine.load {} (.univ 0) = .ok .absent := rfl
+    have e : Surface.Machine.load {} [] (.univ 0) = .ok .absent := rfl
     cases Except.ok.inj (h.symm.trans e)
     contradiction
 
@@ -126,7 +116,6 @@ end Raw
 #print axioms normalizeIn_iff
 #print axioms interchangeable
 #print axioms replaceComparison
-#print axioms machineProjection
 #print axioms cannotShowAll
 #print axioms Raw.noRaw
 end M1.Total

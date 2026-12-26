@@ -38,7 +38,7 @@ def main : IO Unit := do
       let d ← nats
       d.audit
       let _ ← infer d 256 true [] t
-      return (← Machine.view d (← Machine.load d t)) == (← UK25.payload d 256 (← compute t))
+      return (← Machine.view d (← Machine.load d [] t)) == (← UK25.payload d 256 (← compute t))
     match same with
     | .ok true => IO.println s!"{name}: the machine and the kernel agree"
     | .ok false => throw (IO.userError s!"{name}: different results")

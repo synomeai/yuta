@@ -46,9 +46,9 @@ def tests : E String := do
   let pair := pack ann zero (succ zero)
   compare p [] ty pair (pack ty zero (succ zero))
   let some u := normalizeIn p ⟨[],ty⟩ pair | throw "missing normal pair"
-  let v ← Surface.Machine.view d (← Surface.Machine.load d u)
+  let v ← Surface.Machine.view d (← Surface.Machine.load d [] u)
   unless v == (← UK25.payload d 8 u) do throw "normalized pair mismatch"
-  unless v == (← Surface.Machine.view d (← Surface.Machine.load d pair)) do throw "pair mismatch"
+  unless v == (← Surface.Machine.view d (← Surface.Machine.load d [] pair)) do throw "pair mismatch"
   let unused : Ctx := [⟨lin,N⟩]
   unless normalizeTyped p unused zero == some zero do throw "typed but under budget"
   if (normalizeIn p ⟨unused,N⟩ zero).isSome then throw "typing is not admission"

@@ -109,7 +109,7 @@ def call (w : World) (name : String) (inputs : List String) : Err String := do
     let c : M1.Total.Checked := ⟨env,h⟩
     let some directNF := M1.Total.normalizeIn c ⟨[],ty⟩ t | throw "call rejected"
     unless directNF == (← compute t) do throw "old and direct normal forms differ"
-    let val ← Machine.view env (← Machine.load env t)
+    let val ← Machine.view env (← Machine.load env [] t)
     unless val == (← UK25.payload env limit directNF) do throw "payload mismatch"
     return ← Surface.run w key inputs
 
