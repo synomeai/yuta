@@ -20,7 +20,7 @@ def flags (ws : List Reread.Waiting) := ws.length
 
 def reading {α} (x : Except Stop (α × Case)) : String :=
   match x with
-  | .ok (_,c) => s!"ok unsure={c.unsure} waiting={flags c.waiting}"
+  | .ok (_,c) => s!"ok waiting={flags c.waiting}"
   | .error (.wrong s) => "wrong " ++ s
   | .error (.never ws) => s!"never {flags ws}"
   | .error (.open_ _ _ ws) => s!"open {flags ws}"
@@ -49,6 +49,8 @@ def swapped (functional nested : Bool) : IO Unit := do
   let c : Case := {env := w.env}
   let q := Reread.check deep body f.ty v c
   let entered := (enter {} "test" v body [] f.ty t [] v c).isOk
+  unless !passes && !entered && (q matches .error (.wrong _)) && !(Surface.build other).isOk do
+    throw (.userError s!"unexpected result: {reading q}")
   IO.println s!"fn={functional} nested={nested} kernel={kernel} source=S(Z) buildSource={(Surface.build other).isOk} everything={passes} enter={entered} check={reading q}"
 
 def higher : IO Unit := do
@@ -59,6 +61,7 @@ def higher : IO Unit := do
   let .pi _ _ d a := f.ty | throw (.userError "expected argument h")
   let .ok (h,c) := fresh d v {env := b.world.env} | throw (.userError "fresh")
   let q := within [("h",h,d)] (Reread.check deep body (subst [h] a)) v c
+  unless q.isOk do throw (.userError (reading q))
   IO.println s!"higher: everything=true, check={reading q}"
 
 #eval show IO Unit from do

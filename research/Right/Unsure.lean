@@ -1,7 +1,6 @@
 import Tests.SourceSearch
 
-/-! Run with research/Right/unsure.sh. Tests of the current reader and a
-control compiled separately with the one assignment of true disabled. -/
+/-! See research/Right/unsure.sh for the reader and the four controls. -/
 namespace Right.Unsure
 open Surface Surface.Reread UK2
 open Tests.SourceSearch (G pick)
@@ -59,25 +58,25 @@ def trial (made src : String) (valid : Bool) : IO Bool := do
 def ensure (ok : Bool) (msg : String) : IO Unit := do
   unless ok do throw (.userError msg)
 
-def stateTests (v : View) (c : Case) (enabled : Bool) : IO Unit := do
-  let mark := inAll (throw (.wrong "probe"))
+/-- Track state via fresh names. A successful everywhere also resets next. -/
+def stateTests (v : View) (c : Case) : IO Unit := do
+  let mark := discard (fresh (.univ 0))
   let fail : R Bool := do mark; throw (.wrong "probe")
-  let test := fun (x : R Bool) (answer flag : Bool) => do
+  let test := fun (x : R Bool) (answer : Bool) (extra : Nat) => do
     let .ok (r,s) := x v c | throw (.userError "unexpected exception")
-    ensure (r == answer && s.unsure == (flag && enabled)) "rollback"
-  test (Reread.orElse fail (pure true)) true false
-  test (do mark; Reread.orElse fail (pure true)) true true
-  test (Reread.orElse (do mark; pure true) (pure false)) true true
-  test (equal.holds fail) false false
-  test (do mark; equal.holds fail) false true
-  test (equal.holds (do mark; pure true)) true true
-  test (equal.holds (do mark; pure false)) false false
-  test (equal.holds Reread.unreachable) true false
-  test (do mark; equal.holds Reread.unreachable) (!enabled) true
-  IO.println "orElse 3, equal.holds 6: expected flags and answers"
+    ensure (r == answer && s.next == c.next + extra) "rollback"
+  test (Reread.orElse fail (pure true)) true 0
+  test (do mark; Reread.orElse fail (pure true)) true 1
+  test (Reread.orElse (do mark; pure true) (pure false)) true 1
+  test (equal.holds fail) false 0
+  test (do mark; equal.holds fail) false 1
+  test (equal.holds (do mark; pure true)) true 0
+  test (equal.holds (do mark; pure false)) false 0
+  test (equal.holds Reread.unreachable) true 0
+  test (do mark; equal.holds Reread.unreachable) true 1
+  IO.println "orElse 3, equal.holds 6: expected state and answers"
 
-/-- Inspect the real first split before everywhere discards its local state. -/
-def traceGap (enabled : Bool) : IO Unit := do
+def traceGap : IO Unit := do
   let bad := ill "Z" "Z"
   let direct := castBody bad "S(Z)"
   let nested := skip (wrap (castBody bad "Z")) "S(Z)"
@@ -100,32 +99,12 @@ def traceGap (enabled : Bool) : IO Unit := do
       let checked := Reread.check deep syn ty v c
       let ran ← IO.ofExcept (Surface.run w "M.observe" [])
       ensure (ran == "Z" && (← observe src) == "S(Z)" && !(Surface.build src).isOk &&
-        (swapped src b).isOk && (enter {} "test" base syn ["q"] f.ty kernel [] base {env := w.env}).isOk)
-        "expected an accepted mismatch"
-      if functional then
-        let .ok (r,s) := checked | throw (.userError "lambda")
-        let .ok (true,_) := equal deep (.app kernel q) r v s | throw (.userError "equal")
-        IO.println s!"function, nested={body == nested}: equal=true, unsure={s.unsure}"
-      else if body == direct then
-        let .bind _ _ _ (some a) x _ := syn | throw (.userError "let")
-        let .ok (t,s) := Reread.type deep a v c | throw (.userError "D")
-        let .ok (r,s) := Reread.check deep x t v s | throw (.userError "cast")
-        let .error (.open_ u ty' ws) := checked | throw (.userError "split")
-        let .ok ([shape],_) := shapes u ty' v c | throw (.userError "one row")
-        let .error .impossible := shape v c | throw (.userError "row skipped")
-        let .ok (_,after) := everywhere 256 (discard <| Reread.check deep syn ty) v c
-          | throw (.userError "everywhere")
-        ensure (s.unsure == enabled && r == q && u == q && ty' != dom && ws.length == 1 &&
-          !after.unsure) "unexpected shape"
-        IO.println s!"cast unsure={s.unsure}, open q at other type, 1/1 impossible, after={after.unsure}"
-        stateTests v c enabled
-      else
-        let .error (.never ws) := checked | throw (.userError "expected never")
-        let .rewrite _ _ (.cases _ arg _ _) _ := syn | throw (.userError "rewrite")
-        let .ok (_,s) := term deep arg none v c | throw (.userError "boom")
-        ensure (!s.unsure && ws.length == 1) "outer closure"
-        IO.println s!"nested: before empty match unsure={s.unsure}, never, waiting={ws.length}"
-  IO.println "4 swapped sources: build=false, kernel=Z, source=S(Z), enter=true, everything=true"
+        !(swapped src b).isOk && !(enter {} "test" base syn ["q"] f.ty kernel [] base {env := w.env}).isOk)
+        "expected a rejected mismatch"
+      let .error (.wrong msg) := checked | throw (.userError "expected failure while reading")
+      IO.println s!"function={functional}, nested={body == nested}: {msg}"
+      if !functional && body == direct then stateTests v c
+  IO.println "4 swapped sources: build=false, kernel=Z, source=S(Z), enter=false, everything=false"
 
 def inc (n : Nat) (x := "Z") := (List.range n).foldl (fun s _ => "S(" ++ s ++ ")") x
 
@@ -172,16 +151,13 @@ def pair (kind : String) : G (String × String × Bool) := do
       fn observe(): N \{ test(K) }")
     return (code first,code changed,true)
 
-def refusal (enabled : Bool) : IO Unit := do
+def refusal : IO Unit := do
   let src ← IO.FS.readFile "research/Right/UnsureRefused.yuta"
   let (ms,b) ← load src
   let k ← IO.ofExcept (Surface.run b.world "M.observe" [])
   ensure (k == "Z" && (← observe ms) == k) "expected Z on both sides"
   let res := everything ms b
-  if enabled then
-    let .error m := res | throw (.userError "expected refusal")
-    ensure (m.contains "a case cannot be left out") m
-  else IO.ofExcept res
+  IO.ofExcept res
   IO.println s!"UnsureRefused: kernel=source=Z, everything={res.isOk}"
   for t in [src.replace "match b { K => a; Bad(v) => match v {}; }" "a",
             src.replace "match h(fn(z) { match z { Z => k; S(j) => j; } })" "match k"] do
@@ -192,7 +168,7 @@ def refusal (enabled : Bool) : IO Unit := do
       "refusal control"
   IO.println "2 simplified controls accepted"
 
-def search (enabled : Bool) (n : Nat) : IO Unit := do
+def search (uncheckedBody : Bool) (n : Nat) : IO Unit := do
   for kind in ["empty","cast","mixed","nested","twice","index","contradiction"] do
     let mut misses := 0
     let mut inputs : Std.HashSet (String × String) := {}
@@ -207,7 +183,7 @@ def search (enabled : Bool) (n : Nat) : IO Unit := do
       catch e => throw (.userError s!"{kind} seed {seed}: {e}\n{made}\n{src}")
     ensure (inputs.size == n) s!"{kind}: only {inputs.size} distinct pairs"
     IO.println s!"{kind}: {misses}/{n} different results accepted ({inputs.size} distinct pairs)"
-    let all := kind == "cast" || kind == "mixed" || kind == "nested" || (kind == "empty" && !enabled)
+    let all := uncheckedBody && ["empty","cast","mixed","nested"].contains kind
     ensure (misses == (if all then n else 0)) "changed result, inspect this group"
 
 /-- Use the unmodified generators serially, including the modules with holes. -/
@@ -226,8 +202,8 @@ def general (n : Nat) : IO Unit := do
 end Right.Unsure
 
 def main (args : List String) : IO Unit := do
-  let enabled := !args.contains "off"
-  Right.Unsure.traceGap enabled
-  Right.Unsure.refusal enabled
-  Right.Unsure.search enabled ((args.head?.bind String.toNat?).getD 64)
-  Right.Unsure.general 16
+  if !args.contains "control" then
+    Right.Unsure.traceGap
+    Right.Unsure.refusal
+  Right.Unsure.search (args.contains "unchecked") ((args.head?.bind String.toNat?).getD 64)
+  if !args.contains "control" then Right.Unsure.general 16
