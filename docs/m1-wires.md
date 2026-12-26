@@ -83,7 +83,7 @@ $$
 
 **名前置換は条件付きで一致。リンカー全体を局所置換だけで説明する主張は反証。**
 
-[Surface/Link.lean](../Surface/Link.lean) の rename は元の partial def の再帰呼出しを明示し、Lean が構造再帰を検査できる形に変更した。核とリンクの選択規則は変更していない。LinkAgreement.lean(UK-H27 のブランチで `rename` と一緒に消した) の exactBoundary はこの全域版についての定理。元の不透明な partial def との対応は比較試験で確認した範囲に限る。
+[Surface/Link.lean](../Surface/Link.lean) の rename は元の partial def の再帰呼出しを明示し、Lean が構造再帰を検査できる形に変更した。核とリンクの選択規則は変更していない。LinkAgreement.lean(UK-H27 で `rename` と一緒に消した。タグ `archive/before-UK-H27` にある) の exactBoundary はこの全域版についての定理。元の不透明な partial def との対応は比較試験で確認した範囲に限る。
 
 - 任意の型族名の対応表について、名前の表で最初に見つかる各項 v が全ての深さ d で lift d v = v を満たすことと、全ての生の構文で局所化経由と rename が一致することは同値。十分性は K4a と構造帰納法、必要性は任意の深さのラムダで外部名を包むことで示した。型の通る式だけを対象とした場合の必要性は主張しない。
 - fixedAt 0 による閉性確認で十分。表全体を確認し、開いた項があれば従来の rename に戻る関数は rename と関数として等しい（guardEq）。これは隠れた重複項も確認する保守的な判定。実運用の経路は切り替えていない。

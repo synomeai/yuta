@@ -1,8 +1,11 @@
 import research.UK3.Conservation
-import Surface.Link
+import research.UK3.Weaving
 
 namespace M1.CompositionTests
 open UK2 UK2.Expr UK3
+
+/-- Global names replaced by terms, as linking does it. -/
+def rename (globals : List (String × Expr)) : Expr → Expr := (place id globals).act
 
 def trial : E Unit := do
   let bit := fam "B" []
@@ -52,16 +55,16 @@ def trial : E Unit := do
   -- A global hole and a locally bound slot agree only after explicit abstraction here.
   let name := "Spec.value"
   let term := pack ty (.global name) z
-  let linked := Surface.rename [] [(name,o)] term
+  let linked := rename [(name,o)] term
   unless linked == pack ty o z && linked != run (plug [o]) term do throw "global rename"
-  let abstracted := Surface.rename [] [(name,x)] term
+  let abstracted := rename [(name,x)] term
   unless run (plug [o]) abstracted == linked do throw "local bridge"
   Request.check ⟨[],ty⟩ d linked
   -- The same naive abstraction under a binder captures the inserted variable.
   let under := lam .many .index bit (.global name)
-  unless run (plug [o]) (Surface.rename [] [(name,x)] under) !=
-    Surface.rename [] [(name,o)] under do throw "naive abstraction"
-  unless run (plug [o]) (lam .many .index bit y) == Surface.rename [] [(name,o)] under
+  unless run (plug [o]) (rename [(name,x)] under) !=
+    rename [(name,o)] under do throw "naive abstraction"
+  unless run (plug [o]) (lam .many .index bit y) == rename [(name,o)] under
     do throw "depth-aware abstraction"
 
 #eval show IO Unit from do

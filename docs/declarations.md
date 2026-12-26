@@ -1,6 +1,6 @@
 # 宣言 Σ を1本の依存する列にする
 
-2026-12-25、UK-H27。ブランチ `exp/UK-H27` で `yuta` の検査器を置き換えた。main は変えていない。採用は本人が決める。
+2026-12-25、UK-H27。`yuta` の検査器をこの形に置き換え、2026-12-26 に main へ入れた。前の main はタグ `archive/before-UK-H27` にある。
 規則、検査器、証明は `research/Parameters/`(`sorry` なし)、`yuta` の入口は [Kernel.lean](../Surface/Kernel.lean)、接続は [Link.lean](../Surface/Link.lean)。
 
 ## 形
@@ -41,14 +41,14 @@
 
 同じ機械で続けて測った。
 
-| 証明 | main d3cd4c46 | このブランチ |
+| 証明 | 置き換える前(d3cd4c46) | 置き換えた後 |
 |---|---|---|
 | Codegen | 23.1〜23.4 秒 | 20.5〜21.4 秒 |
 | Parser(yuta の文法) | 5.2 秒 | 5.1〜5.4 秒 |
 
 ## 消えた場合分け
 
-| main | このブランチ |
+| 置き換える前 | 置き換えた後 |
 |---|---|
 | 数えない法則の別表と、使ってよいかの検査(`unspent`、`lawHoles`、`revealed`) | `index` モード |
 | 全部の宣言をもう一度調べる監査(`audit`、`survey`) | 受理したものしか列に入らない |
@@ -61,7 +61,7 @@
 
 ## 書けるようになったもの
 
-`data Reach(State) { Here: Reach(start); … }` のように、仕様が中身を決めていない関数を添字に使う型が書ける。main は `unknown global` と答える。例は [Reach.yuta](../Examples/One/Reach.yuta)。
+`data Reach(State) { Here: Reach(start); … }` のように、仕様が中身を決めていない関数を添字に使う型が書ける。以前は `unknown global` と答えた。例は [Reach.yuta](../Examples/One/Reach.yuta)。
 
 ## まだ残っていること
 
@@ -71,6 +71,7 @@
 - `data State` を `data State { Node(List[State]); }` で埋め、使う側も `List[State]` を使うと拒否する。
 - `Surface` が型を読むときに、以前の推論 `UK2.infer` を使う。受理の判定には使わない。
 - 一般の `List (A : Type)` から取り出した要素は、`A` が複製できる型でも2回使えない。
+- 核 UK2 について証明した定理のうち、実行機械が必ず答えを返すこと(`Surface.Machine.runs`、UK-H33)、隠した型のパラメトリシティ(UK-H34)、M1 の受理との関係(UK-H32)は、`UK2.Env` についての定理のままで、新しい列へは移していない。`--run` は今も、機械の結果と核の計算が一致しなければ答えを出さない。
 - δ を持つ以前の試作(`research/Declarations/`、約2,700行)は使っていない。
 
 ## `Node(List[Node])`
@@ -89,6 +90,8 @@ data Tr : B → Type { node : N → Tr many → Tr one;  nil : Tr many;  more : 
 
 - 無作為な列 160,000 本を、本体の一部を隠して検査し、全部見える列で検査し直した。食い違い0件。隠した資源を捕まえることを許した変異では、5,000本で29件の誤りが見つかる。
 - 書いた意味と核の計算の照合(`source-meaning 4000`): 4,000個のプログラムを受理し、305,456回の呼び出しと1,236本の等式で食い違い0件。
+- [SurfaceAuditProbe.lean](../Tests/SurfaceAuditProbe.lean) は、`yuta` が受理した例を、本体を全部入れた形で `M1.Total.audit` にも渡す。完成した11の例で全部受理された。名前のままの形では、法則の証明が名前の本体を見ないと型の合わない例(`Laws`)を M1 は拒否する。
+- `python3 Tests/one_kernels.py 1 23 columns` は、以前の検査器と新しい検査器の合否を宣言ごとに比べる。146のプログラムで違いは886件あり、どれも新しい方だけが受理した。理由は2種類で、複製できない型の定数を何度も名前で呼べること(752件)と、名前の本体を見て型を比べること(134件)である。どちらも上の規則で意図した違いで、以前の検査器だけが受理した例は0件。比べるための [ColumnKernels.lean](../Tests/ColumnKernels.lean) は2つの公理を仮定するので、証明ではない。
 - 複製の印の仮定「引数が複製できるなら」を、欄の束縛のモードの検査に使う規則には反例があった。いまの規則では使わない。
 
 ## 再現
