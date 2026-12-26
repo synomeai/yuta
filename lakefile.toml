@@ -461,7 +461,7 @@ roots = ["research.OneContext.Copies", "research.OneContext.Sparse", "research.O
 name = "one-context"
 root = "Tests.OneContext.Main"
 
-# UK-H36: can a client tell two implementations of a hidden type apart?
+# UK-H37: can a client tell two implementations of a hidden type apart?
 [[lean_exe]]
 name = "context-hidden"
 root = "Tests.ContextHidden"
