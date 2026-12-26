@@ -22,6 +22,10 @@
 
 [研究総覧](notes/csz/README.md)から、[構成と変更](notes/csz/construction/README.md)、[型と資源](notes/csz/resources/README.md)、[統合](notes/csz/integration/README.md)の各ノートへ進める。Lean は `CSZ/`、有限探索は `scripts/` にある。
 
+### 計算の意味
+
+- [yuta の計算を何によって同一視するか](notes/computation.md)　原文、核、機械の計算を、型のある項とその使い方で結ぶ。[Computation.lean](Computation.lean)
+
 ### K 系列　論理核の実験
 
 - [K1　型から参照したら、権限を使ったことになるか](notes/k/k1.md)
