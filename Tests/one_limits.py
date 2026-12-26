@@ -270,9 +270,6 @@ REFUSED = [
     ('match hidden',
      'fn f(a: N): N { match a { } }',
      'this match has no cases'),
-    ('type inner',
-     'fn at(f: N -> N): N { f(Z) } fn odd(a: N, h: (n: N) -> at(fn(x) { match x { Z => n; S(k) => k; } }) == n): N { a }',
-     'the translation differs from its source, or could not be compared: a m'),
     ('modules unseen',
      'Library M0 { data N { Z; } } Library M1 { data B { T; } } Library M2 { use M1; fn f(x: N): N { x } }',
      'unknown type N'),
@@ -493,6 +490,24 @@ ACCEPTED += [
     ("outer scope", "fn f(a: N): N { let a = S(a); a }", ["f", "Z"], "S(Z)"),
     ("separate arms", "data C { L(N); R(N); } fn f(c: C): N { match c { L(x) => x; R(x) => x; } }", ["f", "R(Z)"], "Z"),
     ("anonymous fields and wildcards", "data C { C(N, N); } fn f(c: C): N { match c { C(_, _) => Z; } }", ["f", "C(Z, Z)"], "Z"),
+]
+
+
+ACCEPTED += [
+    ('a match on what a function in a type takes',
+     'fn at(f: N -> N): N { f(Z) } fn odd(a: N, h: (n: N) -> at(fn(x) { match x { Z => n; S(k) => k; } }) == n): N { a }',
+     [], None),
+    ('a match on the first of a pair of types',
+     'Library M { data B { No; Yes; } fn same(a: B, b: B): B { match (a, b) { (No, No) => Yes; (Yes, Yes) => Yes; _ => No; } } law p(a: B): (c: B, c == match same(a, c) { Yes => a; No => c; }) { match a { No => (No, refl); Yes => (Yes, refl); } } }',
+     [], None),
+    ('the same in an argument',
+     'Library M { data B { No; Yes; } fn same(a: B, b: B): B { match (a, b) { (No, No) => Yes; (Yes, Yes) => Yes; _ => No; } } law p(f: (c: B, c == match c { Yes => Yes; No => No; }) -> No == No): No == No { refl } }',
+     [], None),
+]
+REFUSED += [
+    ('a match on the first of a pair, proved wrongly',
+     'Library M { data B { No; Yes; } fn same(a: B, b: B): B { match (a, b) { (No, No) => Yes; (Yes, Yes) => Yes; _ => No; } } law p(a: B): (c: B, c == match same(a, c) { Yes => No; No => a; }) { (a, refl) } }',
+     'two sides differ'),
 ]
 
 

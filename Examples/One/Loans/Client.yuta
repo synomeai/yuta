@@ -1,0 +1,46 @@
+// Ann wants a book that Bob may have. Written against Spec alone.
+Library Client {
+  use Loans;
+  use Promises;
+
+  // Pass a book on: take it back from whoever has it, and lend it to m.
+  fn handOver(d: Desk, b: Book, m: Member): Desk {
+    step(step(d, GiveBack(b)), Lend(b, m))
+  }
+  fn passed(b: Book, m: Member, c: Book): Holder { holder(handOver(open, b, m), c) }
+  // Ann takes the Novel. Then a day at the desk passes, and Bob asks for it.
+  fn day(h: History): Lending { lend(after(step(open, Lend(Novel, Ann)), h), Novel, Bob) }
+  fn answer(l: Lending): Bit { match l { Lent(d) => Yes; Refused => No; } }
+  fn bobGetsIt(h: History): Bit { answer(day(h)) }
+  fn whoHas(h: History, b: Book): Holder { holder(after(open, h), b) }
+  fn whoBrought(h: History, b: Book): Holder {
+    match giveBack(after(open, h), b) { Returned(m, d) => Held(m); NotLent => Nobody; }
+  }
+
+  // Whatever the desk was, m has b afterwards, and the other book did not move.
+  law hands_over(d: Desk, w: Kept(d), b: Book, m: Member, c: Book):
+      holder(handOver(d, b, m), c) == changed(b, Held(m), c, holder(d, c)) {
+    rewrite steps(step(d, GiveBack(b)), keeps(d, w, GiveBack(b)), Lend(b, m), c);
+    rewrite steps(d, w, GiveBack(b), c);
+    match (b, c) {
+      (Novel, Novel) => refl;
+      (Atlas, Atlas) => refl;
+      (Novel, Atlas) => match holder(d, Atlas) { Nobody => refl; Held(k) => refl; };
+      (Atlas, Novel) => match holder(d, Novel) { Nobody => refl; Held(k) => refl; };
+    }
+  }
+  // Whatever the day was, without a return of the Novel Bob does not get it.
+  law bob_waits(h: History, out: returned(h, Novel) == No): day(h) == Refused {
+    stays_refused(step(open, Lend(Novel, Ann)), keeps(open, starts, Lend(Novel, Ann)), h, Novel, Ann, Bob, ann_has, out)
+  }
+  law ann_has: holder(step(open, Lend(Novel, Ann)), Novel) == Held(Ann) {
+    rewrite steps(open, starts, Lend(Novel, Ann), Novel); rewrite opens(Novel); refl
+  }
+  // The one who brings the book is the one who had it.
+  law brought(h: History, b: Book): whoBrought(h, b) == whoHas(h, b) {
+    match holder(after(open, h), b) as q {
+      Nobody => rewrite not_lent(after(open, h), in_use(h), b, q); refl;
+      Held(k) => let (e, (l, now)) = returns(after(open, h), in_use(h), b, k, q); rewrite l; refl;
+    }
+  }
+}

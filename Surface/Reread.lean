@@ -709,17 +709,25 @@ private partial def declaration (f : FnInfo) (says d : FnDecl) (own : View) : R 
   let some entry := start.env.globals.find? (·.name == f.key) | wrong d.pos s!"{d.name} was not checked"
   unless (← settle entry.binding.ty) == (← settle f.ty) && (d.body.isNone || entry.source matches .definition _) do
     wrong d.pos s!"{d.name} was checked at another type"
-  -- Parameter by parameter, so that a match in a type can depend on them.
+  -- Binder by binder, so that a match in a type can depend on each of them.
   let rec says_ (ps : List Param) (once : Bool) (out : Syn) (a : Expr) : R Unit := do
     match ps,out with
     | [],.arrow _ once ps out => says_ ps once out a
-    | [],_ => alike d.pos (← type out) a
+    | [],.tuple p b out =>
+      let some t := b.ty | wrong p "missing type"
+      let .sigma m n x e ← settle a | alike p (← type (.tuple p b out)) a
+      says_ [] false t x
+      let c ← fresh x
+      within [(b.name,c,x)] do
+        unless m == (← modeOf b.usage t false) && n == (← modeOf none out false) do
+          wrong p s!"a pair in {d.name} is used differently"
+        says_ [] false out (subst [c] e)
+    | [],_ => alike out.pos (← type out) a
     | b::ps,_ =>
       let some t := b.ty | wrong b.pos "missing type"
-      let x ← type t
       let m ← modeOf b.usage t says.law
-      let .pi k n y e ← settle a | wrong d.pos s!"{d.name} has fewer parameters"
-      alike b.pos x y
+      let .pi k n x e ← settle a | wrong d.pos s!"{d.name} has fewer parameters"
+      says_ [] false t x
       unless k == (if once then .once else .many) && n == m do wrong b.pos s!"{b.name} is used differently"
       let c ← fresh x
       within [(b.name,c,x)] (says_ ps (once || !YutaUsage.unrestricted m) out (subst [c] e))

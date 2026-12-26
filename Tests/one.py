@@ -420,10 +420,10 @@ empty = """Spec E { data Never { } data Bit { Off; On; }
 draft({DRAFT: empty % "match n(refl) { }"}, "checked", code=0)
 draft({DRAFT: empty % "match x { }"}, "this match has no cases")
 
-# A function that cannot be compared with its translation is not accepted.
+# A type is compared binder by binder, so a match inside it can depend on each.
 draft({**one, **some, **cells, "  law suc": "  fn at_zero(f: Nat -> Nat): Nat { f(Zero) }\n"
        "  fn odd(a: Nat, h: (n: Nat) -> at_zero(fn(x) { match x { Zero => n; Suc(k) => k; } }) == n): Nat { a }\n  law suc"},
-      "give this function a name")
+      "checked", code=0)
 
 # A Spec hole takes the same form. An Impl without its Proof is unfinished.
 rejects(ring[:2], "nothing fills Circular.history")

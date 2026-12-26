@@ -1,0 +1,41 @@
+// A queue with a fixed number of places. How it keeps the pages is not told.
+Spec Bounded {
+  data Page { A; B; C; }
+  data Count { Z; S(Count); }
+  data Capacity { One; More(Capacity); }
+  data Pages { None; First(Page, Pages); }      // the oldest first
+  data Bit { No; Yes; }
+
+  data State;
+  data Offered { Saved(State); Refused(State, Page); }
+  data Taken { Miss(State); Read(State, Page); }
+
+  fn init(c: Capacity): State;
+  fn offer(s: State, x: Page): Offered;
+  fn take(s: State): Taken;
+
+  fn less(a: Count, b: Count): Bit {
+    match a {
+      Z => match b { Z => No; S(k) => Yes; };
+      S(m) => match b { Z => No; S(k) => less(m, k); };
+    }
+  }
+  fn size(xs: Pages): Count { match xs { None => Z; First(x, r) => S(size(r)); } }
+  fn cat(xs: Pages, ys: Pages): Pages { match xs { None => ys; First(x, r) => First(x, cat(r, ys)); } }
+  fn pred(c: Capacity): Count { match c { One => Z; More(k) => S(pred(k)); } }
+  fn cap(c: Capacity): Count { S(pred(c)) }
+
+  // `Holds(n, s, xs)`: the state `s` has `n` places, and `xs` in them.
+  // The part says when that is so. Whoever uses the part only passes it on.
+  data Holds(n: Count, s: State, xs: Pages);
+
+  law starts(c: Capacity): Holds(cap(c), init(c), None);
+  law saves(n: Count, s: State, xs: Pages, x: Page, h: Holds(n, s, xs), room: less(size(xs), n) == Yes):
+    (t: State, offer(s, x) == Saved(t), Holds(n, t, cat(xs, First(x, None))));
+  law refuses(n: Count, s: State, xs: Pages, x: Page, h: Holds(n, s, xs), room: less(size(xs), n) == No):
+    (t: State, offer(s, x) == Refused(t, x), Holds(n, t, xs));
+  law reads(n: Count, s: State, x: Page, xs: Pages, h: Holds(n, s, First(x, xs))):
+    (t: State, take(s) == Read(t, x), Holds(n, t, xs));
+  law misses(n: Count, s: State, h: Holds(n, s, None)):
+    (t: State, take(s) == Miss(t), Holds(n, t, None));
+}

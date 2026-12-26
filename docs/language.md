@@ -46,6 +46,25 @@ yuta --compare A.yuta -- B.yuta                  # 2つの仕様を比べる
 yuta --exchange OLD.yuta -- NEW.yuta             # 動いたまま交換する条件を出す
 ```
 
+## 状態を持つ部品の仕様
+
+法則を `(s: State)` の全体について書くと、操作では作れない値にも成り立つことを求めてしまい、部品の持ち方を縛る。状態が何を表すかの関係も穴にして、部品に決めさせる。
+
+```text
+data State;
+data Holds(n: Count, s: State, xs: Pages);     // s の容量は n、中身は xs。いつそう言えるかは部品が決める
+law starts(c: Capacity): Holds(cap(c), init(c), None);
+law reads(n: Count, s: State, x: Page, xs: Pages, h: Holds(n, s, First(x, xs))):
+  (t: State, take(s) == Read(t, x), Holds(n, t, xs));
+```
+
+- 始まりの法則が `Holds` を作り、操作の法則は `Holds` を仮定して、次の状態の `Holds` を返す。
+- 部品は、不変条件を `Holds` の構築子の欄に書く。`State` に証拠の欄を足さなくてよい。中身を取り出すだけの関数も、仕様に要らない。
+- 使う側は、どんな操作列でも成り立つ約束を、この法則だけから帰納法で示す。`Holds` をどう埋めた部品でも成り立つ。
+- 状態を調べる操作がすでにあるときは、不変条件だけの `data Kept(d: Desk);` でよい。
+
+例は [Bounded](../Examples/One/Bounded/Spec.yuta)(作りの違うキュー3つ)と [Loans](../Examples/One/Loans/Spec.yuta)(貸し出し窓口2つ)。理由と調べた結果は[別の文書](spec-leak.md)にある。
+
 ## 書きかけのプログラム
 
 まだ書いていない所に `?名前` と書く。書けている所だけが検査され、残りは「使えるもの ⊢ 求める型」の形で表示される。
@@ -184,7 +203,6 @@ Draft.yuta:4:75: ?rest
 
 ## まだできないこと
 
-- 照合できない式は拒否する。引数の型の中の、さらに内側の関数の型で、`fn(x) {}` の引数を `match` した場合。補助の関数に分ければ書ける。
 - 照合そのものの正しさは証明していない。書いた構文の意味と、照合が保証する範囲は[定義した](uk-source-meaning.md)。
 - 実行機械が結果を示せば核の計算と一致することは証明した([評価の実装](evaluators.md))。検査に通った呼び出しで必ず結果を返すことは、まだ証明していない。
 - 大きい証明の速い検査。コード生成の証明は約2分半かかる。
