@@ -3,7 +3,7 @@
 2026-12-25、UK-H27。`yuta` の検査器をこの形に置き換え、2026-12-26 に main へ入れた。前の main はタグ `archive/before-UK-H27` にある。
 規則、検査器、証明は `research/Parameters/`(`sorry` なし)、`yuta` の入口は [Kernel.lean](../Surface/Kernel.lean)、接続は [Link.lean](../Surface/Link.lean)。
 
-**2026-12-26 の後の変更で、`yuta` の検査器と接続は [1つの文脈](one-context.md) の形になった。** 大域の定数も局所変数と同じ文脈の変数で、隠した型は変数、型引数は `Surface` も使う。以下は UK-H27 の時点の記録で、定理は今も通る。
+**2026-12-26 の後の変更で、`yuta` の検査器と接続は [1つの文脈](one-context.md) の形になった(UK-H39)。** 大域の定数も局所変数と同じ文脈の変数で、隠した型は変数、型引数は `Surface` も使う。以下は UK-H27 の時点の記録で、定理は今も通る。
 
 ## 形
 
