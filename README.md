@@ -87,3 +87,7 @@ python3 Tests/run.py   # 言語の試験
 ~~~
 
 `lake build Research` は、文書が根拠にしている模型と以前の核を検査します。
+
+## ライセンス
+
+[Apache License 2.0](LICENSE)
