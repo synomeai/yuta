@@ -14,14 +14,20 @@ structure Plan where
   look : List Module → Err Built := build
   /-- Programs that may still be checked. -/
   left : Nat := 3000
+  /-- With a length, a longer program counts for more than one: what a long
+  proof costs to check grows faster than its text. -/
+  length : Nat := 0
   next : Nat := 0
 
 abbrev S := StateM Plan
 
+private def textLength (all : List Module) : Nat := (all.map (·.text.length)).sum
+
 private def look (all : List Module) : S (Option Built) := do
   let p ← get
   if p.left == 0 then return none
-  set {p with left := p.left-1}
+  let times := if p.length == 0 then 1 else max 1 (textLength all / p.length)
+  set {p with left := p.left - times*times}
   return (p.look all).toOption
 
 /-- A colon cannot occur in a parsed hole name. Temporary holes disappear
@@ -87,7 +93,7 @@ private partial def stuck : Expr → List Nat
   | .pack _ x y => stuck x ++ stuck y
   | _ => []
 
-private def spine : Nat → Expr → Option (List Expr × Expr)
+def spine : Nat → Expr → Option (List Expr × Expr)
   | 0,t => some ([],t)
   | n+1,.pi _ _ a t => (spine n t).map fun (as,r) => (a::as,r)
   | _,_ => none
@@ -97,7 +103,7 @@ it is the hypothesis of the induction. -/
 private def lawsFor (w : World) (all : List Module) (m : Module) : List (String × FnInfo × Expr) :=
   w.fns.filterMap fun (k,e) => do
     let .done f := e.state | none
-    guard (f.law && f.key == k && declares all m (short k) == some (k.splitOn "[").head!)
+    guard (f.law && declares all m (short k) == some (k.splitOn "[").head!)
     let (_,p) ← spine f.names.length (← (compute (expand w.defs f.ty)).toOption)
     return (short k,f,p)
 
@@ -216,8 +222,10 @@ private def proofSteps (w : World) (all : List Module) (m : Module) (h : Hole) :
 /-- `all` with the proofs of other laws left out. No type depends on them, and
 the contents of a hole may be checked while other holes are unknown (UK-H15).
 A law that refers back to the one with the hole stays, because the two must
-descend together. -/
-private def around (law : String) (all : List Module) : List Module :=
+descend together. A Library is proved over what it uses alone: how that is
+filled, it does not see. -/
+private def around (m : Module) (law : String) (all : List Module) : List Module :=
+  let all := if m.role == .library then all.filter fun n => (visible all m).contains n.name else all
   let laws := all.flatMap fun m => m.items.filterMap fun | .fn f => if f.law then f.body.map fun b => (f.name,b.refs []) else none | _ => none
   let back := laws.foldl (fun seen _ => laws.foldl (fun seen (y,ys) =>
     if !seen.contains y && ys.any (seen.contains ·) then y::seen else seen) seen) [law]
@@ -228,7 +236,7 @@ private def around (law : String) (all : List Module) : List Module :=
 /-- Prove what `?x` asks for. Goals seen on the way down are not tried again. -/
 partial def prove (all : List Module) (x : String) (depth splits : Nat) (seen : List Expr) (opened : List String := []) : S (Option (List Module)) := do
   let some (m,d) := siteOf all x | return none
-  let some b ← look (around d.name all) | return none
+  let some b ← look (around m d.name all) | return none
   let some h := wanted b x | return (if b.owed.any fun h => holeName h == x then none else some all)
   if depth == 0 || seen.contains h.goal then return none
   let w := withGeneric b.world all m
@@ -239,10 +247,10 @@ partial def prove (all : List Module) (x : String) (depth splits : Nat) (seen : 
     if opens > splits || subject.any opened.contains then continue
     let mut now := plug x step all
     if new.isEmpty then
-      if (← look (around d.name now)).any fun b => !b.owed.any fun h => h.key.startsWith (m.name ++ ".?") && h.pos == step.pos && (h.kind matches .waiting _) then
+      if (← look (around m d.name now)).any fun b => !b.owed.any fun h => h.key.startsWith (m.name ++ ".?") && h.pos == step.pos && (h.kind matches .waiting _) then
         return some now
       continue
-    let some _ ← look (around d.name now) | continue
+    let some _ ← look (around m d.name now) | continue
     let mut done := true
     for y in new do
       if done then
@@ -263,7 +271,16 @@ private partial def isPattern : Syn → Option Pat
 
 /-- Laws of the form `f(patterns) == result` are the definition of `f`. This
 is the reading of a function in `Reread`, the other way around. -/
-private def fromLaws (spec : Module) (d : FnDecl) (rest : Syn) : Option Syn := do
+private def fromLaws (spec : Module) (impl : Module) (d : FnDecl) (rest : Syn) : Option Syn := do
+  -- An operation that only applies a constructor is read as that constructor.
+  let made := impl.items.filterMap fun
+    | .fn f => match f.body with
+      | some (.name _ c []) => if isUpper c && f.params.isEmpty then some (f.name,c) else none
+      | some (.call _ (.name _ c []) xs) =>
+        if isUpper c && xs.map Syn.text == f.params.map (·.asBinder.name) then some (f.name,c) else none
+      | _ => none
+    | _ => none
+  let named := Syn.map (fun x => (made.lookup x).getD x) .hole
   let rows := spec.items.filterMap fun
     | .fn l => if !l.law then none else do
       let mut t ← l.out
@@ -275,7 +292,7 @@ private def fromLaws (spec : Module) (d : FnDecl) (rest : Syn) : Option Syn := d
         | .name _ g [] => if g == d.name then some [] else none
         | .call _ (.name _ g _) xs => if g == d.name then some xs else none
         | _ => none
-      return (premise,← xs.mapM isPattern,b)
+      return (premise,← xs.mapM (isPattern <| named ·),b)
     | _ => none
   guard !rows.isEmpty
   let rows := rows.filter (!·.1) ++ rows.filter (·.1)
@@ -323,10 +340,13 @@ private def makers (w : World) (all : List Module) (m : Module) (self : Option F
       return (⟨call c,as,.fam i.family i.sort⟩ : Maker)
   ctors ++ fns
 
+/-- Terms that cost about as much as checking a program once. -/
+private def termsPerLook : Nat := 10
+
 /-- Terms of each size, smallest first. Of terms that agree on every sample
-input only the first is kept. -/
-private partial def terms (w : World) (all : List Module) (m : Module) (d : FnDecl) (h : Hole) (most : Nat) : List Syn := Id.run do
-  let some goal := (compute (expand w.defs h.goal)).toOption | return []
+input only the first is kept. Also says how many were tried, at most `tries`. -/
+private partial def terms (w : World) (all : List Module) (m : Module) (d : FnDecl) (h : Hole) (most tries : Nat) : List Syn × Nat := Id.run do
+  let some goal := (compute (expand w.defs h.goal)).toOption | return ([],0)
   let vars := locals h
   let scope : Scope := {mods := visible all m, ctx := h.ctx, names := h.names, live := false
                         vars := vars.map fun (x,_) => (x,.var (h.names.idxOf x))}
@@ -339,13 +359,16 @@ private partial def terms (w : World) (all : List Module) (m : Module) (d : FnDe
   let own := ownCalls vars
   let mut pool : List (Nat × Expr × Syn) := []
   let mut seen : List (Expr × List Expr) := []
+  let mut tried := 0
   for (x,a) in vars do pool := pool ++ [(1,a,name x)]
   for (a,t) in own do pool := pool ++ [(2,a,t)]
   for size in List.range' 1 most do
     let mut fresh := []
     for k in makers do
-      for xs in pick pool k.args (size-1) do
-        if fresh.length ≥ 300 then break
+      if fresh.length ≥ 300 || tried ≥ tries then break
+      for xs in pick pool (tries-tried) k.args (size-1) do
+        if fresh.length ≥ 300 || tried ≥ tries then break
+        tried := tried+1
         let t := k.make xs
         match mark t k.out with
         | some v =>
@@ -357,16 +380,18 @@ private partial def terms (w : World) (all : List Module) (m : Module) (d : FnDe
           fresh := fresh ++ [(size,k.out,t)]
         | none => if (t.refs []).contains d.name then fresh := fresh ++ [(size,k.out,t)]
     pool := pool ++ fresh
-  return (pool.filter (·.2.1 == goal)).mergeSort (fun a b => a.1 ≤ b.1) |>.map (·.2.2)
+  return (pool.filter (·.2.1 == goal)).mergeSort (fun a b => a.1 ≤ b.1) |>.map (·.2.2) |> (·,tried)
 where
   inputs (w : World) : Ctx → List (List Expr) → List (List Expr)
     | [],done => done
     | b::bs,done =>
       let next := done.flatMap fun xs => (valuesOf w.env 3 (subst xs b.ty)).map (· :: xs)
       inputs w bs (next.take 40)
-  pick (pool : List (Nat × Expr × Syn)) : List Expr → Nat → List (List Syn)
+  /-- At most `most` rows of arguments. -/
+  pick (pool : List (Nat × Expr × Syn)) (most : Nat) : List Expr → Nat → List (List Syn)
     | [],n => if n == 0 then [[]] else []
-    | a::as,n => (pool.filter fun (s,b,_) => b == a && s ≤ n).flatMap fun (s,_,t) => (pick pool as (n-s)).map (t :: ·)
+    | a::as,n => pool.foldl (fun rows (s,b,t) =>
+        if rows.length < most && b == a && s ≤ n then rows ++ (pick pool (most-rows.length) as (n-s)).map (t :: ·) else rows) []
   ownCalls (vars : List (String × Expr)) : List (Expr × Syn) :=
     match (w.fns.lookup (m.name ++ "." ++ d.name)) with
     | some {state := .done f, ..} => match spine f.names.length f.ty with
@@ -400,14 +425,16 @@ private partial def ways (all : List Module) (fns laws : List String) (most : Na
     let whole := match d.body with | some (.hole _ y) => y == x | _ => false
     if whole then
       let rest := temporary "rest" x
-      if let some t := (all.find? fun n => some n.name == m.of).bind fun s => fromLaws s d (.hole {file := "search", col := (100000 + d.pos.line)} rest) then
+      if let some t := (all.find? fun n => some n.name == m.of).bind fun s => fromLaws s m d (.hole {file := "search", col := (100000 + d.pos.line)} rest) then
         let now := plug x t all
         if let some b ← look now then
           let now := if (wanted b rest).isSome then now else prune rest now
           out := ← ways now ((if (wanted b rest).isSome then [rest] else []) ++ fns) laws most
     unless out.isEmpty do return out
     -- Small terms, then a match with smaller terms in its cases, then larger terms.
-    let found := terms b.world all m d h 7
+    let left := (← get).left
+    let (found,tried) := terms b.world all m d h 7 (left * termsPerLook)
+    set {(← get) with left := left - tried / termsPerLook}
     let brief := found.takeWhile fun t => size t ≤ 3
     let mut tries := brief.map fun t => (t,([] : List String))
     if opens > 0 then
@@ -433,9 +460,170 @@ where
       | t => t}
     | i => i}
 
+/-- How to guess a hidden type. `seen`: by what the operations tell about a
+value, as far as they tell anything. `built`: by how the operations and laws
+make a value. `point`: by one value. The first is the largest choice that the
+functions can tell apart, the second the one that equates nothing. -/
+inductive Choice | seen | built | point
+  deriving BEq
+
+/-- A hidden type kept as the answers of its operations: which operation, where
+it takes the value, and its other arguments, for each field. -/
+private structure View where
+  type : String
+  ctor : String
+  told : List (String × Nat × List String)
+
+/-- Replace what `f` answers for, in a term without binders. -/
+partial def swap (f : Syn → Option Syn) (e : Syn) : Option Syn :=
+  match f e with
+  | some t => some t
+  | none => match e with
+    | .name .. => some e
+    | .call p g xs => return .call p g (← xs.mapM (swap f))
+    | .tuple p (.mk q u "" (some a)) b => return .tuple p (.mk q u "" (some (← swap f a))) (← swap f b)
+    | _ => none
+
+/-- `match` on `xs` in order, with an answer for every row of constructors. -/
+private def byRows (xs : List String) (rows : List (List String × Syn)) : Option Syn :=
+  let last := xs.reverse.foldl (fun (arms : List (List String × Syn)) x =>
+    (arms.map (·.1.dropLast)).eraseDups.map fun k =>
+      (k,.cases {} (name x) "" <| (arms.filter (·.1.dropLast == k)).filterMap fun (row,e) => row.getLast?.map (.ctor {} · [],e))) rows
+  last.head?.map (·.2)
+
+/-- An operation that returns a value of such a type is defined by the laws that
+say how each answer comes out of it. This is `fromLaws` with the observation in
+the place of the pattern. -/
+private def told (values : Syn → Option (List String)) (fns : List FnDecl) (views : List View) (d : FnDecl) : Option FnDecl := do
+  let typed := fun (x : Option Syn) => x.bind fun | .name _ t _ => views.find? (·.type == t) | _ => none
+  let v ← typed d.out
+  let params := d.params.zipIdx.map fun (a,i) => if a.name == "" then s!"p{i}" else a.name
+  let subst := fun (by_ : List (String × Syn)) => swap fun | .name _ x [] => by_.lookup x | _ => none
+  -- What is known of a parameter is read from its fields.
+  let field := fun (i : Nat) (k : Nat) => s!"y{i}_{k}"
+  let known := (d.params.zipIdx.filterMap fun (a,i) => (typed a.ty).map fun w => (params[i]?.getD "",i,w))
+  let read := swap fun e => known.findSome? fun (x,i,w) => w.told.zipIdx.findSome? fun ((o,at_,row),k) =>
+    if e.text == (call o ((row.map name).insertIdx at_ (name x))).text then some (name (field i k)) else none
+  -- An argument that some law fixes is taken apart first.
+  let calls : FnDecl → Option (List Syn) := fun l => do
+    let .same _ (.call _ _ xs) _ ← l.out | none
+    xs.findSome? fun | .call _ (.name _ g _) ys => if g == d.name then some ys else none | _ => none
+  let apart := (List.range params.length).filter fun i => fns.any fun l => l.law && (calls l).any fun ys =>
+    match (ys[i]? : Option Syn) with | some (.name _ c []) => isUpper c | _ => false
+  let kinds ← apart.mapM fun i => (d.params[i]?).bind (·.ty) |>.bind values
+  let choices := kinds.foldr (fun vs rest => vs.flatMap fun v => rest.map (v :: ·)) [[]]
+  guard (choices.length ≤ 12)
+  let rows ← choices.mapM fun choice => do
+   let fixed := apart.zip choice
+   let fields ← v.told.mapM fun (o,at_,row) => fns.findSome? fun l => do
+    guard l.law
+    let .same _ (.call _ (.name _ f _) xs) b ← l.out | none
+    guard (f == o)
+    let made ← xs[at_]?
+    let args ← match made with
+      | .name _ g _ => if g == d.name then some [] else none
+      | .call _ (.name _ g _) ys => if g == d.name then some ys else none
+      | _ => none
+    let args ← args.zipIdx.mapM fun
+      | (.name _ x [],i) => if !isUpper x then some x else if fixed.lookup i == some x then some s!":{x}{i}" else none
+      | _ => none
+    guard (args.eraseDups.length == args.length && args.length == params.length)
+    let given ← ((xs.eraseIdx at_).zip row).mapM fun
+      | (.name _ x [],c) => if x == c then some none else if isUpper x || args.contains x then none else some (some (x,name c))
+      | _ => none
+    -- Through names that no law writes, so that none is captured.
+    let away := args.zipIdx.map fun (x,i) => (x,name s!":{i}")
+    let back := params.zipIdx.map fun (x,i) => (s!":{i}",name x)
+    subst (away ++ given.filterMap id) b >>= subst back >>= read
+   return (choice,call v.ctor fields)
+  let made ← byRows (apart.filterMap (params[·]?)) rows
+  let used := made.refs []
+  let body := known.foldr (fun (x,i,w) e =>
+    if (List.range w.told.length).any fun k => used.contains (field i k) then
+      .cases {} (name x) "" [(.ctor {} w.ctor ((List.range w.told.length).map fun k => .var {} (field i k)),e)] else e) made
+  return {d with params := params.map (.mk d.pos none "" <| some <| name ·), out := none, body}
+
+/-- What a Spec says about how its hidden types are chosen: the types, and the
+functions that the choice already decides. -/
+private def choose (all : List Module) (s : Module) (shape : Choice) : List Item := Id.run do
+  let hidden := s.items.filterMap fun | .data d => if d.ctors.isNone then some d else none | _ => none
+  let fns := s.items.filterMap fun | .fn d => if d.body.isNone then some d else none | _ => none
+  let datas := all.flatMap fun m => m.items.filterMap fun | .data d => some d | _ => none
+  let head : Syn → String := fun | .name _ x _ | .call _ (.name _ x _) _ => x | _ => ""
+  let taken := datas.flatMap fun d => d.name :: (d.ctors.getD []).map (·.name)
+  let upper := fun (x : String) => match x.toList with | c::cs => String.ofList (c.toUpper::cs) | [] => x
+  let fresh := fun (x : String) (used : List String) =>
+    ((x :: (List.range 100).map fun n => s!"{x}{n}").find? fun c => !used.contains c).getD x
+  let holds := fun (t : String) (x : Syn) => (x.refs []).any fun y => y == t || datas.any fun d => d.name == y && (Item.data d).refs.contains t
+  let equated := fns.flatMap fun l => match l.out with | some (.same _ a b) => [head a,head b] | _ => []
+  -- The values of a type that has finitely many, none of them with a field.
+  let values : Syn → Option (List String) := fun
+    | .name _ x [] => (datas.find? (·.name == x)).bind (·.ctors) |>.bind fun cs =>
+      if !cs.isEmpty && cs.all (·.fields.isEmpty) then some (cs.map (·.name)) else none
+    | _ => none
+  -- What stands beside an observation of something else is only its value.
+  let plain := if shape != .seen then [] else fns.flatMap fun l => match l.out with
+    | some (.same _ (.call _ (.name _ f _) xs) b) | some (.same _ b (.call _ (.name _ f _) xs)) =>
+      if hidden.any fun t => fns.any fun d => d.name == f && !d.law && d.params.any (·.ty.any (head · == t.name)) && !d.out.any (head · == t.name) && !xs.isEmpty then [head b] else []
+    | _ => []
+  let mut used := taken
+  let mut types := []
+  let mut done := []
+  let mut views : List View := []
+  for t in hidden do
+    -- What `d` tells of its value of `t`: one answer for each choice of the other arguments.
+    let tells := fun (d : FnDecl) => do
+      let out ← d.out
+      guard (!d.law && d.tparams.length == t.tparams.length && !holds t.name out)
+      let at_ ← d.params.findIdx? fun p => p.ty.any (head · == t.name)
+      guard (d.params.all fun p => !(out.refs []).contains p.name)
+      let .name _ _ args ← d.params[at_]?.bind (·.ty) | none
+      guard (args.map Syn.text == d.tparams)
+      let others ← (d.params.eraseIdx at_).mapM fun p => p.ty.bind values
+      let rows := others.foldr (fun vs rest => vs.flatMap fun v => rest.map (v :: ·)) [[]]
+      guard (rows.length ≤ 6)
+      return (d,at_,out.map (fun x => ((d.tparams.zip t.tparams).lookup x).getD x) .hole,rows)
+    let watched := if shape == .seen && t.indices.isEmpty then fns.filterMap tells else []
+    let equated := if watched.isEmpty then equated.filter (!plain.contains ·) else equated
+    let own := fresh t.name (used.filter (· != t.name))
+    let mut ctors := []
+    if !watched.isEmpty then
+      let fields := watched.flatMap fun (_,_,out,rows) => rows.map fun _ => out
+      ctors := [({pos := t.pos, name := own, fields := fields.map (.mk t.pos none "" <| some ·)} : Ctor)]
+      let mut before := 0
+      for (d,at_,_,rows) in watched do
+        let xs := (List.range d.params.length).map fun i => fresh s!"a{i}" taken
+        let slots := (List.range fields.length).map fun i => if before ≤ i && i < before + rows.length then .var {} s!"x{i}" else .wild {}
+        let body := byRows (xs.eraseIdx at_) (rows.zipIdx.map fun (row,i) => (row,name s!"x{before+i}"))
+        done := done ++ [.fn {d with params := xs.map (.mk d.pos none "" <| some <| name ·), out := none
+                                     body := body.map fun e => .cases {} (name (xs[at_]?.getD "")) "" [(.ctor {} own slots,e)]}]
+        before := before + rows.length
+      views := views ++ [{type := t.name, ctor := own, told := watched.flatMap fun (d,at_,_,rows) => rows.map (d.name,at_,·)}]
+    else if shape != .point && t.tparams.isEmpty && (shape == .built || t.indices.isEmpty) then
+      -- Constructors are never equal, so what a law equates is none.
+      for d in fns do
+        let makes := d.tparams.isEmpty && d.out.any fun o => head o == t.name || shape == .built && !d.law && holds t.name o
+        if makes && !(d.out.any (head · == t.name) && equated.contains d.name) then
+          let c := fresh (upper d.name) used
+          used := used ++ [c]
+          ctors := ctors ++ [{pos := d.pos, name := c, fields := d.params, result := if t.indices.isEmpty then none else d.out}]
+          if d.out.any (head · == t.name) && !d.law then
+            done := done ++ [.fn {d with params := d.params.map fun a => .mk a.pos none "" (some (name a.name)), out := none, body := some (call c (d.params.map (name ·.name)))}]
+    -- Without a first value there is none at all.
+    if shape != .built || t.indices.isEmpty then
+      if ctors.all fun c => c.fields.any fun p => p.ty.any (holds t.name) then
+        let first := {pos := t.pos, name := own, fields := t.indices, result := if t.indices.isEmpty then none else some (.call {} (name t.name) (t.indices.map (name ·.name)))}
+        ctors := if fns.any (fun d => d.out.any (holds t.name)) || !t.indices.isEmpty then first :: ctors
+          else ["0","1"].map fun n => {pos := t.pos, name := t.name ++ n, fields := []}
+    used := used ++ ctors.map (·.name)
+    types := types ++ [Item.data {t with ctors := some ctors}]
+  let known := done.filterMap fun | .fn d => some d.name | _ => none
+  return types ++ done ++ (fns.filter fun d => !d.law && !known.contains d.name).filterMap fun d => (told values fns views d).map .fn
+
 /-- One Impl and one Proof with a hole for everything that a Spec leaves open
-and nobody fills. A hidden type is the author's to choose. -/
-def outline (all : List Module) (which : Module → Bool := fun _ => true) : Err (List Module) := do
+and nobody fills. A hidden type is the author's to choose, unless `shape` says
+how to guess it. -/
+def outline (all : List Module) (which : Module → Bool := fun _ => true) (shape : Option Choice := none) : Err (List Module) := do
   let mut out := []
   for s in all do
     if s.role != .spec || !which s then continue
@@ -446,13 +634,18 @@ def outline (all : List Module) (which : Module → Bool := fun _ => true) : Err
     let fns := holes.filterMap fun | .fn d => if d.law then none else some (put d) | _ => none
     let laws := holes.filterMap fun | .fn d => if d.law then some (put d) else none | _ => none
     let impl := (fillers.find? (·.role == .impl)).map (·.name)
+    let mut chosen := []
     if impl.isNone then
       if let some t := holes.find? fun | .data _ => true | _ => false then
-        fail t.pos s!"write an Impl that chooses the type {t.name}; its functions may be holes"
-      unless fns.isEmpty do out := out ++ [{pos := s.pos, role := .impl, name := "Found" ++ s.name, of := some s.name, items := fns}]
+        match shape with
+        | none => fail t.pos s!"write an Impl that chooses the type {t.name}; its functions may be holes"
+        | some shape => chosen := choose all s shape
+      unless fns.isEmpty && chosen.isEmpty do
+        let items := chosen ++ fns.filter fun f => !chosen.any (·.name == f.name)
+        out := out ++ [{pos := s.pos, role := .impl, name := "Found" ++ s.name, of := some s.name, items}]
     if !laws.isEmpty && !fillers.any (·.role == .proof) then
       out := out ++ [{pos := s.pos, role := .proof, name := "Shown" ++ s.name, of := some s.name
-                      via := if fns.isEmpty && impl.isNone then none else some (impl.getD ("Found" ++ s.name)), items := laws}]
+                      via := if fns.isEmpty && impl.isNone && chosen.isEmpty then none else some (impl.getD ("Found" ++ s.name)), items := laws}]
   return out
 
 structure Filled (prepare : Builder) where
@@ -480,5 +673,19 @@ def fillHoles (all : List Module) (most : Nat := 1) (plan : Plan := {}) (prepare
     let program := (← p.mapM fun m => parse m.name m.text).flatten
     return ({program, checked := release (← certify prepare program)} : Filled prepare) : Err (Filled prepare)).toOption
   return (done,plan.left == 0)
+
+/-- Fill what the Specs of `all` leave open. Hidden types that nobody chose
+are guessed, in one way after another. -/
+def fillSpecs (all : List Module) (most : Nat := 1) (plan : Plan := {}) : List (Filled build) × Bool := Id.run do
+  -- A guess is one of several, and a large program takes longer to check.
+  let some_ := {plan with left := min plan.left (max 20 (150000 / (400 + textLength all))), length := 600 + textLength all}
+  let (ways,plan) := match outline all with
+    | .ok more => ([more],plan)
+    | .error _ => (·,some_) <| [Choice.seen,.built,.point].filterMap fun shape => (outline all (shape := some shape)).toOption
+  let mut out := false
+  for more in ways do
+    if let .ok (found@(_::_),short) := fillHoles (all ++ more) most plan then return (found,short)
+    else out := true
+  return ([],out)
 
 end Surface
