@@ -60,7 +60,7 @@ private def depends (x src : String) : Option Bool := do return (← (parseTerm 
 #guard depends "x" "(x: A, B(x))" == some false
 #guard depends "x" "(y: A, B(x))" == some true
 #guard depends "x" "(y: A, B((x: Z, x)))" == some true
-#guard depends "N" "(M: N, N)" == some false
+#guard depends "N" "(n: N, N)" == some false
 
 /-! What `refs` leaves out does not matter to what an expression computes. All
 expressions of two levels from the ones below, at two values for each variable. -/

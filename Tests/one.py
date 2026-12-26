@@ -353,7 +353,7 @@ with tempfile.TemporaryDirectory() as d:
          ("half", "S(S(Z))"), "(S(Z), S(S(Z)))"),
         ("fn f[A](n: N, x: A): N { match n { Z => Z; S(k) => { let f: N = k; S(f[A](k, x)) }; } } fn g(n: N): N { f(n, E[N]) }",
          ("g", "S(S(Z))"), "S(S(Z))"),
-        ("fn g(x: L[(N: N, N)]): N { match x { E => Z; C(p, r) => match p { (a, b) => b; }; } }",
+        ("fn g(x: L[(n: N, N)]): N { match x { E => Z; C(p, r) => match p { (a, b) => b; }; } }",
          ("g", "C((Z, S(Z)), E)"), "S(Z)"),
     ]:
         path.write_text(NAMES % body)
@@ -366,6 +366,24 @@ with tempfile.TemporaryDirectory() as d:
         path.write_text(NAMES % ("fn test(x: N, y: N): N { match x { Z => Z; "
                                  "S(j) => { let (_, h) = (%s: test(j, y), test(j, test(x, y))); h }; } }" % label))
         rejects([path], "test may call itself only on a part of the value it matches first")
+    # A number is read as constructors, so no variable has the name of one.
+    for body in ("fn f(Z: N): N { Z }", "Spec Q { fn f(n: N): N; } Impl I : Q { fn f(n) { let g = fn(Z) { Z }; g(n) } }",
+                 "fn f(n: N): N { match n as Z { _ => n; } }", "fn f(p: (Z: N, N)): N { Z }", "fn f(n: N): (N, N) { (Z: n, n) }",
+                 "fn f(g: (Z: N) -> N): N { g(Z) }", "data D { D(Z: N); }"):
+        path.write_text(NAMES % body if "Impl" not in body else "Library L { data N { Z; S(N); } } " + body)
+        rejects([path], "variable Z must start with a small letter")
+    # Two versions differ in `f[T]`, beside a variable `f`.
+    old, new = (pathlib.Path(d) / f"{n}.yuta" for n in ("Old", "New"))
+    for p, x in ((old, "Z"), (new, "S(Z)")):
+        p.write_text("Spec A { data N { Z; S(N); } fn f[T](): N { %s } fn g(f: N): N { f[N]() } law l(x: N): g(x) == Z; }" % x)
+    out = subprocess.run([BIN, "--compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
+    assert out.startswith("weaker") and "l is false" in out, out
+    for p, x in ((old, "Z"), (new, "S(Z)")):
+        p.write_text("Library B { data N { Z; S(N); } fn f[T](): N { %s } fn h(f: N): N { f[N]() } } "
+                     "Spec A { use B; fn out(x: N): N; } Impl I : A { use B; fn out(x) { h(x) } }" % x)
+    path.write_text("Proof P : Exchange { law out_same(x) { refl } }")
+    p = subprocess.run([BIN, "--exchange", old, "--", new, "--", path], capture_output=True, text=True, timeout=60)
+    assert p.returncode and "the two sides differ" in p.stdout + p.stderr, (p.stdout, p.stderr)
 
 # The ring buffer, against the slots of a plain array.
 ring = [HERE / "Ring" / f"{n}.yuta" for n in ("Spec", "Rotation", "Proof")]
