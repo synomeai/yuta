@@ -57,7 +57,7 @@ structure Needs where
 
 /-- A motive and a branch get the first arguments again, and do not use them. -/
 def Needs.idle (f : Needs) (c : Calls) (t : Expr) : Expr :=
-  f.types.zipIdx.foldr (fun (a,i) t => .lam c .index (subst ((f.args.take i).reverse.map (lift i)) a) (lift 1 t)) t
+  f.types.zipIdx.foldr (fun (a,i) t => .lam c .index (subst (f.args.take i).reverse a) (lift 1 t)) t
 
 /-! ### From the elaborator to the kernel
 

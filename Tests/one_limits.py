@@ -510,6 +510,12 @@ REFUSED += [
      'two sides differ'),
 ]
 
+ACCEPTED += [
+    ('unknown types, each over the ones before it',
+     'Spec Q { data N { Z; S(N); } data State; data H(s: State); data K(s: State, h: H(s)); fn next(s: State): State; law step(s: State, h: H(s)): H(next(s)); } Library U { use Q; data W(n: N) { W(n: N, s: State, h: H(s), K(s, h)): W(n); } data V { V(State); L(V); } fn size(v: V): N { match v { V(s) => Z; L(w) => S(size(w)); } } law a(n: N, w: W(n)): (s: State, H(s)) { match w { W(m, s, h, k) => (next(s), step(s, h)); } } law b(n: N, w: W(n)): (m: N, W(m)) { match w { W(m, s, h, k) => match m { Z => (n, W(n, s, h, k)); S(i) => (m, w); }; } } }',
+     [], None),
+]
+
 
 def call(program, run=()):
     text = program if program.startswith(("Spec", "Library")) else "Library M {\n%s\n%s\n}" % (BASE, program)
