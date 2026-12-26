@@ -261,7 +261,7 @@ root = "Surface.Main"
 
 [[lean_lib]]
 name = "SurfaceTests"
-roots = ["Tests.NormalizerBoundary", "Tests.OneCodegen", "Tests.OneReread", "Tests.OneGenerate", "Tests.OneLexer", "Tests.OneLink", "Tests.OneMachine", "Tests.OneIncrement", "Tests.OneParser", "Tests.SourceMeaning", "Tests.SourceGaps", "Tests.SurfaceNames"]
+roots = ["Tests.NormalizerBoundary", "Tests.OneCodegen", "Tests.OneReread", "Tests.OneGenerate", "Tests.OneLexer", "Tests.OneLink", "Tests.OneMachine", "Tests.OneIncrement", "Tests.OneParser", "Tests.SourceMeaning", "Tests.SourceGaps", "Tests.SourceSearch", "Tests.SurfaceNames"]
 
 # UK-H13: one action for substitution, holes, definitions and linking.
 [[lean_lib]]
