@@ -299,11 +299,11 @@ def run (w : World) (key : String) (inputs : List String) : Err String := do
     call := .app call x
     ty := subst [x] t
   let env := world.env
-  let some source := env.closed call ty | throw (env.reason ty call)
-  let value ← Machine.view env (← Machine.load env source)
-  let answer ← compute source
-  unless value == (← UK25.payload env limit answer) do throw "the machine and the kernel disagree"
+  unless env.kernel.accepts call ty do throw (env.reason ty call)
+  let value ← Machine.view env.kernel.families (← env.kernel.load call)
+  let answer ← env.kernel.answer call
+  unless value == (← UK25.payload env.kernel.families limit answer) do throw "the machine and the kernel disagree"
   -- What fills a type hole stays hidden in the output as well.
-  return {world with readers := some e.scope, shapes := []}.print [] answer
+  return {world with readers := some e.scope, shapes := []}.print [] (← env.kernel.read answer)
 
 end Surface

@@ -1,4 +1,5 @@
 import research.OneContext.Tables
+import Surface.Machine
 import research.UK2.Expansion
 import Std.Data.HashMap
 
@@ -248,6 +249,39 @@ def accepts (d : Kernel) (t ty : Expr) : Bool :=
   fixedAt 0 t && fixedAt 0 ty && match OneContext.termR d.log.tabled.table.2.ready d.module.known (d.entry t) (d.entry ty) with
     | .isTrue _ => true
     | .isFalse _ => false
+
+/-! ### Running
+
+What runs is the accepted term over the accepted entries. -/
+
+def families (d : Kernel) : UK2.Env := {families := d.fams.sig.fams.map fun f => (f.name,f.share.isSome,f.shape)}
+
+def load (d : Kernel) (t : Expr) : E Machine.Value := Machine.load d.families d.module.items (d.entry t)
+def answer (d : Kernel) (t : Expr) : E Expr := Machine.answer d.module.items (d.entry t)
+
+/-- A computed term with the names of the elaborator, to print it. -/
+partial def read (d : Kernel) (t : Expr) : E Expr :=
+  go (d.needs.toList.map fun (k,n) => (k,n.name,Thunk.mk fun _ => n.args.mapM d.answer)) t
+where go (table : List (String × String × Thunk (E (List Expr)))) (t : Expr) : E Expr := do
+  let go := go table
+  let name := fun (g : String) (ps : List Expr) => do
+    match table.filter fun (_,h,_) => h == g with
+    | [(k,_)] => return k
+    | ks => for (k,_,args) in ks do
+        if (← args.get) == ps then return k
+      throw s!"{g} has no name here"
+  let arity := fun g => ((d.fams.sig.find g).map (·.params)).getD 0
+  match t with
+  | .var _ | .global _ | .univ _ => return t
+  | .pi k b a t => return .pi k b (← go a) (← go t)
+  | .lam k b a t => return .lam k b (← go a) (← go t)
+  | .sigma b c a t => return .sigma b c (← go a) (← go t)
+  | .app f x => return .app (← go f) (← go x)
+  | .pack a x y => return .pack (← go a) (← go x) (← go y)
+  | .split x m t => return .split (← go x) (← go m) (← go t)
+  | .fam g xs => return .fam (← name g (xs.take (arity g))) (← (xs.drop (arity g)).mapM go)
+  | .intro g j xs => return .intro (← name g (xs.take (arity g))) j (← (xs.drop (arity g)).mapM go)
+  | .elim g p m bs x => return .elim g p (← go m) (← bs.mapM go) (← go x)
 end Kernel
 
 structure Env extends UK2.Env where
@@ -300,10 +334,6 @@ def Env.family (d : Env) (name : String) (data : Bool) (f : Family) (hole := fal
     match UK2.declare d name f with
     | .error m => throw m
     | .ok _ => throw "this family is not well formed"
-
-/-- A closed term that may run once, with every body in its place. -/
-def Env.closed (d : Env) (t ty : Expr) : Option Expr :=
-  if d.kernel.accepts t ty then some (d.kernel.view.act t) else none
 
 /-- The equality of a type with `m` indices, for every such type. Its parameters
 are the types of the indices, each over the ones before it, and the type. -/
