@@ -1620,6 +1620,10 @@ where
   namesGlobal (k : String) (t : Expr) : Bool :=
     unsettled {holes := [{key := k, pos := {}, kind := .wanted, names := [], ctx := [], goal := default}]} t
 
+/-- In each case of a recursion the parameter is its pattern, so there is no equation. -/
+partial def unnamed (p : Pos) (e : String) : M Unit := do
+  unless e == "" do failAt p s!"this match is the recursion, where every case speaks of its pattern; there is no equation {e} here"
+
 /-- The body of a function that calls no other function back. -/
 partial def single (key : String) (entry : FnEntry) (names : List String) (bs : List Binder) (out : Expr) (body : Syn) :
     M Expr := do
@@ -1638,8 +1642,9 @@ partial def single (key : String) (entry : FnEntry) (names : List String) (bs : 
         | .cases _ (.name _ x []) _ _ => (names.idxOf? x).toList.map (names.length-1-·)
         | _ => []
       return ← nameCalls s soon (← normal out) fun s out _ => check s body out
-  let .cases p (.name _ x []) _ arms := body
+  let .cases p (.name _ x []) e arms := body
     | failAt d.pos s!"{d.name} calls itself, so its body must start with a match on a parameter"
+  unnamed p e
   let some r := names.idxOf? x | failAt p s!"{x} is not a parameter of {d.name}"
   -- Arguments that every call passes on unchanged stay outside the recursion.
   let fixed := fun q => !body.open_ && calls.all fun (xs,bound) => match (xs[q]? : Option Syn),(names[q]? : Option String) with
@@ -1761,8 +1766,9 @@ partial def together (group : List (String × String)) : M Unit := do
     let (names,bs,out) ← signature key base entry
     let s := (names.zip bs).foldl (fun s (x,b) => s.push b x)
       ({mods := entry.scope, tps := entry.tps, law := d.law, inside := key} : Scope)
-    let some (.cases p (.name _ x []) _ arms) := d.body
+    let some (.cases p (.name _ x []) e arms) := d.body
       | failAt d.pos s!"{d.name} calls itself through others, so its body must start with a match on a parameter"
+    unnamed p e
     let some r := names.idxOf? x | failAt p s!"{x} is not a parameter of {d.name}"
     let task : Task := ⟨d.name,d.law,names,s,r,(List.range names.length).filter (· != r),out,
       arms.map fun (q,b) => ⟨[q],[],b,q.pos⟩,p,true,[],[]⟩

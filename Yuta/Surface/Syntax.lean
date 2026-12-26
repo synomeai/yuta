@@ -134,6 +134,20 @@ inductive Role where
   | spec | impl | proof | library
   deriving BEq, Inhabited, Repr
 
+section
+/-- Where something is written is no part of what it says. -/
+local instance (priority := high) : BEq Pos := ⟨fun _ _ => true⟩
+deriving instance BEq for Pat, Syn, Param
+deriving instance BEq for Ctor
+deriving instance BEq for DataDecl, FnDecl
+/-- Whether two declarations are the same, except for where they are written. -/
+def Item.same : Item → Item → Bool
+  | .data a,.data b => a == b
+  | .fn a,.fn b => a == b
+  | .use _ x,.use _ y => x == y
+  | _,_ => false
+end
+
 structure Module where
   pos : Pos
   role : Role

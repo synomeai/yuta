@@ -372,12 +372,25 @@ with tempfile.TemporaryDirectory() as d:
                  "fn f(g: (Z: N) -> N): N { g(Z) }", "data D { D(Z: N); }"):
         path.write_text(NAMES % body if "Impl" not in body else "Library L { data N { Z; S(N); } } " + body)
         rejects([path], "variable Z must start with a small letter")
+    # `_` gives no name. As the name of a law it hid a recursion that does not end.
+    for body in ("law _(n: N): S(n) == Z { _(n) }", "fn _(n: N): N { n }", "fn f(_: N): N { _ }", "data D { D(_); }", "fn f: (N, N) { (_, Z) }"):
+        path.write_text(NAMES % body)
+        rejects([path], "_ stands for no name")
+    path.write_text(NAMES % "fn at(g: (_: N, _: N) -> N): N { g(Z, Z) } fn f(_: N, _: N): N { at(fn(_, _) { S(Z) }) }")
+    accepts([path], "f", "Z", "Z", says="S(Z)")
+    # A recursion has no equation, and `e` is not the law outside.
+    path.write_text(NAMES % "law e: Z == Z { refl } law l(n: N): Z == Z { match n as e { Z => e; S(k) => { let h = l(k); e }; } }")
+    rejects([path], "there is no equation e here")
     # Two versions differ in `f[T]`, beside a variable `f`.
     old, new = (pathlib.Path(d) / f"{n}.yuta" for n in ("Old", "New"))
     for p, x in ((old, "Z"), (new, "S(Z)")):
         p.write_text("Spec A { data N { Z; S(N); } fn f[T](): N { %s } fn g(f: N): N { f[N]() } law l(x: N): g(x) == Z; }" % x)
     out = subprocess.run([BIN, "--compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
     assert out.startswith("weaker") and "l is false" in out, out
+    for p, x in ((old, "A = 0; B = 1;"), (new, "A = 1; B = 0;")):
+        p.write_text("Spec A { data N { %s } fn f(n: N): N { 0 } law l(n: N): f(n) == A; }" % x)
+    out = subprocess.run([BIN, "--compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
+    assert out and not out.startswith("equivalent"), out
     for p, x in ((old, "Z"), (new, "S(Z)")):
         p.write_text("Library B { data N { Z; S(N); } fn f[T](): N { %s } fn h(f: N): N { f[N]() } } "
                      "Spec A { use B; fn out(x: N): N; } Impl I : A { use B; fn out(x) { h(x) } }" % x)
