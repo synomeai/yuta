@@ -1,6 +1,6 @@
 # 仕様に実装が入り込むか
 
-2026-12-26。書き手の試行は main 90716008、例の確認は main 5b2a91cb で行った。処理系は変更していない。例は [Bounded](../Examples/One/Bounded/Spec.yuta) と [Loans](../Examples/One/Loans/Spec.yuta)、試験は [Tests/spec_parts.py](../Tests/spec_parts.py)。
+2026-12-26、UK-H36。書き手の試行は main 90716008、例の確認は main 5b2a91cb で行った。処理系は変更していない。例は [Bounded](../Examples/One/Bounded/Spec.yuta) と [Loans](../Examples/One/Loans/Spec.yuta)、試験は [Tests/spec_parts.py](../Tests/spec_parts.py)。
 
 **結論。** 今の言語でも、状態の表し方を Spec に出さずに書ける。ただし自然に書くと、法則が `(s: State)` の全体を量化し、操作では到達しない値にも成り立つことを要求する。これは表現の選び方を制限する。関係 `Holds(n, s, xs)` を穴として Spec に置くと、この制限は消える。言語が直接の原因なのは、再帰の回数を引数に出す所と、照合の誤りを避けるための補助関数である。
 

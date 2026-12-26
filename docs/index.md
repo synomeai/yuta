@@ -24,7 +24,7 @@ git show archive/old-docs:docs/b32h.md
 - [入力の深さの上限](input-size.md)　長い入力で止まる原因と、環境による正規化。UK-H14、UK-H17。
 - [評価と正規化の実装](evaluators.md)　UK-H23 の整理と、その後に導入した M1 の直接正規化。
 - [yuta で書いたコード生成](yuta-codegen.md)、[字句解析](yuta-lexer.md)、[構文解析](yuta-parser.md)　処理系の部品を yuta で書き、正しさを yuta で証明した例。
-- [仕様に実装が入り込むか](spec-leak.md)　状態の表す関係を仕様の穴にする書き方
+- [仕様に実装が入り込むか](spec-leak.md)　状態の表す関係を仕様の穴にする書き方。UK-H36。
 - [本の貸し出し管理を .yuta だけで書く](uk-h8-lending.md)、[内部の形を仕様に書かずに部品を交換する](uk-h3.md)
 - [外したコマンドと、失われた機能](removed-commands.md)　作り直すときの出発点。[旧核から UK への移行の記録](uk-migration.md)
 
