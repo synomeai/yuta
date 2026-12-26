@@ -732,13 +732,12 @@ private partial def declaration (f : FnInfo) (says d : FnDecl) (own : View) : R 
 
 /-- The checked bodies of the functions, the oldest numbered lowest: only those
 that are what runs once every name in them is unfolded. Laws are never unfolded. -/
-private def bodiesOf (w : World) : UK3.Names.Bodies :=
+private def bodiesOf (w : World) : Std.HashMap String (Thunk (Option (Nat × Expr))) :=
   let defs := Std.HashMap.ofList w.defs
-  let all := w.env.globals.reverse.zipIdx.foldl (fun (m : Std.HashMap String (Thunk (Option (Nat × Expr)))) (e,i) =>
+  w.env.globals.reverse.zipIdx.foldl (fun m (e,i) =>
     match e.source, defs[e.name]? with
     | .definition t, some u => m.insert e.name (.mk fun _ => if expand w.defs t == u then some (i,t) else none)
     | _, _ => m) {}
-  fun k => all[k]?.bind (·.get)
 
 /-- Read modules again and compare them with the world they were checked in.
 `only` is one function with type parameters, read at unknown types with all that
@@ -749,7 +748,8 @@ def compare (all : List Module) (w : World) (only : Option String := none) : Err
     | .error (.wrong m) => throw s!"the translation differs from its source, or could not be compared: {m}"
     | .error (.open_ ..) => throw "a match in this type cannot be compared"
     | .error .never => throw "absurd cannot be used in a type"
-  let bodies := bodiesOf w
+  let checked := bodiesOf w
+  let bodies : UK3.Names.Bodies := fun k => checked[k]?.bind (·.get)
   -- What `only` uses at the unknown types was made for it alone.
   let mine := fun (ts : List TRef) => only.all fun key => ts.any (·.anyKey (·.startsWith (key ++ ".")))
   for m in all do
