@@ -1,4 +1,4 @@
-import Yuta.Kernel.UK3.Normalization
+import research.kernel.UK3.Normalization
 
 -- The theorems speak about environments and terms the checker really accepts.
 namespace UK3.NormalizationTests

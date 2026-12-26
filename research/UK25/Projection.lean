@@ -1,5 +1,5 @@
 import Yuta.Kernel.UK25.Payload
-import Yuta.Kernel.UK2.Normalization
+import research.kernel.UK2.Normalization
 import research.UK2.Hypothesis
 namespace UK25
 open UK2

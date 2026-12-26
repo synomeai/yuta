@@ -10,7 +10,7 @@ only about closed arguments (`Ty.pi`, `El.lam`), and a member of data or of a
 pair type is a constructor of closed members (`El.data`, `El.pair`). -/
 namespace OneContext.Moves
 open UK2 UK3 Expr
-open Param (Table Decl Sig Types Declared self)
+open Param (Decl Sig Types Declared self)
 open Many
 attribute [-instance] Many.byComputing
 attribute [local instance] byClosing
@@ -25,9 +25,9 @@ theorem nothingGiven : Hides nothing where
 theorem nothingGood : Given nothing := nothingGiven.toGiven
 
 /-- `P` holds of the members of `A`. -/
-abbrev Of (T : Table) (A : Expr) (P : Rel One) := Means T nothing nothing (fun _ => A) P
-def Ty (T : Table) (A : Expr) := ∃ P, Of T A P
-def El (T : Table) (t A : Expr) := ∃ P, Of T A P ∧ P fun _ => t
+abbrev Of (T : Param.Table) (A : Expr) (P : Rel One) := Means T nothing nothing (fun _ => A) P
+def Ty (T : Param.Table) (A : Expr) := ∃ P, Of T A P
+def El (T : Param.Table) (t A : Expr) := ∃ P, Of T A P ∧ P fun _ => t
 
 /-- Equal by computation and the rule for moves, up to the annotations. -/
 def Ev (a b : Expr) := Even (erase a) (erase b)
@@ -49,7 +49,7 @@ theorem closeSame (t : Expr) : Same (ι := One) (fun _ => t) (fun _ => run closi
   show Even _ _
   rw [closeErase,closeErase,closed]; exact .refl _
 
-variable {T : Table} {A B t u : Expr}
+variable {T : Param.Table} {A B t u : Expr}
 
 theorem El.ty (h : El T t A) : Ty T A := h.imp fun _ h => h.1
 theorem Ty.move (h : Ty T A) (e : Same (ι := One) (fun _ => A) (fun _ => B)) : Ty T B := h.imp fun _ p => .step e.symm p
@@ -124,7 +124,7 @@ theorem El.pair {k b} (h : El T t (.sigma k b A B)) (c : Shut t) (S : Expr) (cs 
 /-! ### Data -/
 
 /-- Values for the binders `bs`, below the values `seen`. -/
-def Vals (T : Table) : List Expr → Ctx → List Expr → Prop
+def Vals (T : Param.Table) : List Expr → Ctx → List Expr → Prop
   | _,[],[] => True
   | seen,b::bs,x::xs => El T x (UK2.subst seen b.ty) ∧ Vals T (x::seen) bs xs
   | _,_,_ => False
@@ -357,7 +357,7 @@ theorem El.fields {key f ix k j ys} (found : d.find key = some f) (none : f.para
 /-! ### Types below earlier values -/
 
 /-- Each type of `bs` has a meaning, whatever members the earlier ones have. -/
-def Tells (T : Table) : List Expr → Ctx → Prop
+def Tells (T : Param.Table) : List Expr → Ctx → Prop
   | _,[] => True
   | seen,b::bs => Ty T (UK2.subst seen b.ty) ∧ ∀ x, El T x (UK2.subst seen b.ty) → Tells T (x::seen) bs
 

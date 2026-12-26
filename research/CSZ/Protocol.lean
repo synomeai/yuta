@@ -1,4 +1,5 @@
 import research.CSZ.Boundary
+import research.kernel.Usage.Matrix
 
 namespace Protocol
 variable {X Y Q M O : Type}

@@ -1,3 +1,4 @@
+import Yuta.Kernel.Spec.Data
 import Yuta.Kernel.Parameters.Infer
 import Yuta.Kernel.M1.FamilyAudit
 
@@ -100,9 +101,6 @@ theorem forgetArgs {f : Decl} {seen bs xs} (a : Insts (d.data f) g seen bs xs) (
       simp only [earlier,List.map_cons,List.all_cons,id_eq,Bool.and_eq_true] at h
       exact .cons (forget j h.1) (ih r h.2)
 end
-
-/-- The family without its constructors, while its own fields are checked. -/
-def Decl.header (f : Decl) : Decl := {f with shape := ⟨f.shape.indices,[]⟩}
 
 /-- `k` read as the family of which nothing is known. -/
 def unknown (k : String) : SigMap := {fam := fun l => if l = k then self else l}
@@ -279,11 +277,6 @@ theorem IndexOK.types {as} (h : IndexOK c g as) : IndexTypes c.sig g (as.map c.v
   induction as generalizing g with
   | nil => trivial
   | cons _ _ ih => exact ⟨h.1.1,ih h.2⟩
-
-/-- Under `i` binders, parameter `j` is variable `i-1-j`. A family that claims
-`share = some S` assumes this much of its parameters. -/
-def granted (f : Decl) (i v : Nat) : Bool :=
-  v < i && i-1-v < f.params && (f.share.getD []).contains (i-1-v)
 
 /-- A field over the header. The claim of the family is not used for the mode
 of the binder, only for what the values may hold. -/
@@ -654,22 +647,9 @@ theorem FrameOK.formed {g} (h : FrameOK c g) : Formed c.sig (c.ctx g) := by
   | nil => exact .nil
   | cons b g ih => obtain ⟨f,⟨⟨_,j⟩,_⟩,_⟩ := h; exact .cons (ih f) j
 
-def RequestOK (c : Column) (q : Request) (t : Expr) :=
-  FrameOK c q.ctx ∧ TypeOK c (c.ctx q.ctx) q.expected ∧
-  Types c.sig (c.ctx q.ctx) (c.view.act t) (c.view.act q.expected) ∧
-  ∃ u, Allow c (c.ctx q.ctx) true t u ∧ InBudget (resources c (c.ctx q.ctx)) u
-
 def frameR (v : c.Ready) : (g : Ctx) → Decidable (FrameOK c g)
   | [] => .isTrue trivial
   | b::g => both (frameR v g) fun f => both (typeR v f.formed b.ty) fun ty => shareR v.sig f.formed (c.view.binder b) ty.1
-
-def requestR (v : c.Ready) (q : Request) (t : Expr) : Decidable (RequestOK c q t) :=
-  both (frameR v q.ctx) fun f => both (typeR v f.formed q.expected) fun ty =>
-  let r := walk v f.formed t
-  both (match against v.sig f.formed ty.1 r.ans with
-      | .isTrue j => .isTrue (r.eq ▸ j)
-      | .isFalse bad => .isFalse (r.eq ▸ bad))
-    fun j => satisfies (r.use (by rw [r.eq]; exact ⟨_,j⟩) _) fun u => by unfold InBudget; infer_instance
 
 /-- A column that was checked. The evidence is erased when it runs. -/
 abbrev Checked := {c : Column // Built c}

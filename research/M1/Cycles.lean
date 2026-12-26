@@ -1,5 +1,7 @@
 import research.M1.Composition
 import Yuta.Surface.Link
+import research.kernel.Parameters.Canonical
+import research.kernel.Parameters.Renaming
 namespace M1.Cycles
 open UK2 UK3
 

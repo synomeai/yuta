@@ -1,5 +1,7 @@
-import Tests.OneContext
+import research.tests.OneContext
 import Yuta.Kernel.OneContext.Data
+import research.kernel.Parameters.Canonical
+import research.kernel.Parameters.Renaming
 
 /-! The verified checker of one context against the unverified one, on every
 column that the example programs make, as it is and with one place changed.

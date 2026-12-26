@@ -1,12 +1,9 @@
+import Yuta.Kernel.Spec.Reduction
 import Yuta.Kernel.UK3.Scope
 namespace UK3
 open UK2 Expr
-abbrev Sub := Nat → Expr
 def atDepth (s : Sub) : Action := fun d i => lift d (s i)
 def run (s : Sub) := mapVars (atDepth s) 0
-def up (s : Sub) : Sub
-  | 0 => .var 0
-  | i+1 => lift 1 (s i)
 def raises (s : Sub) : Nat → Sub
   | 0 => s
   | n+1 => up (raises s n)

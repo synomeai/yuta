@@ -1,5 +1,7 @@
 import research.UK4.Machine
 import research.UK35.Project
+import research.kernel.UK3.Normalization
+import research.kernel.UK3.ResourceSteps
 
 namespace UK4
 open UK2 UK25

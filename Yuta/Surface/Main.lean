@@ -1,5 +1,6 @@
+import Yuta.Surface.Conflict
 import Yuta.Surface.Compare
-open Surface
+open Surface UK2 UK2.Expr
 
 private def usage := "usage: yuta FILE.yuta ... [--run FUNCTION (INPUT ... | -)]
        yuta FILE.yuta ... --fill [N]
@@ -33,18 +34,45 @@ private def runs {prepare : Builder} (all : List Module) (b : CheckedWorld prepa
       MonadExcept.ofExcept (settled all home {file := "input", line := 1, col := 1} "the input" ((← MonadExcept.ofExcept (parseTerm src)).refs []))
     for c in calls do IO.println (← MonadExcept.ofExcept (run b.world key c))
 
+/-- Where a refused equation is false: the law itself, or only what is left to prove. -/
+private def witness (tries : Nat) (w : World) (h : Hole) : String :=
+  let isEquation := match h.goal with | .fam k _ => isEq k | _ => false
+  if !isEquation then "" else
+  let show_ := fun (names : List String) (xs : List Expr) =>
+    ", ".intercalate ((names.zip xs).filterMap fun (n,x) => if h.mine.contains n || names.length < h.names.length then some s!"{n} = {w.print [] x}" else none)
+  let laws := refuted w (h.law == ·) tries
+  match laws with
+  | (k,x)::_ => s!"\n  the law {short k} is false{if x == "" then "" else " at " ++ x}"
+  | [] => match refute w ⟨h.key,h.names.reverse,true,h.type []⟩ (tries := tries) with
+    | some xs => s!"\n  this goal is false at {show_ h.names.reverse xs}, though no input was found where the law is false"
+    | none => "\n  no counterexample among small inputs; this does not show that it holds"
+
+private def refusal (r : Refused) : String :=
+  -- What is only said of a whole declaration is said once.
+  let own := r.faults.filter fun (_,h) => match h.kind with | .wrong t => !r.failed.contains t | _ => false
+  -- All the searches for counterexamples together take a small part of a second.
+  let tries := 6000
+  let rest := r.faults.filter fun (_,h) => h.kind matches .waiting _
+  "\n".intercalate (r.failed ++ own.map fun (w,h) => h.show ++ witness (tries / own.length) w h) ++
+    s!"\n{r.failed.length + own.length} wrong, {rest.length} waiting for them"
+
 private def check (files rest : List String) : Run UInt32 := do
   let all ← readAll files
-  match made : build all with
+  match made : assess all true with
   | .error e => throw e
-  | .ok raw =>
+  | .ok (.error r) => throw (refusal r)
+  | .ok (.ok raw) =>
     unless raw.owed.isEmpty do
       IO.println (unfinished raw.owed)
       return 1
-    let b := release (← MonadExcept.ofExcept (finishBuild build all raw made))
+    let b := release (← MonadExcept.ofExcept (finishBuild (built true) all raw (by simp only [built,made]; rfl)))
     if rest.isEmpty then
       let missing := openHoles all
       IO.println (if missing.isEmpty then "checked" else s!"checked, open: {", ".intercalate (missing.map Prod.snd)}")
+      -- What is still open may ask for the impossible. This only warns: what a
+      -- short look finds must not decide what is accepted.
+      if let .ok (some c) := contradiction all 1 2 300 then
+        IO.println s!"warning: {c.show}"
     runs all b rest
     return 0
 
@@ -53,10 +81,21 @@ or changed; nothing is written to a file. -/
 private def fill (files : List String) (most : Nat) : Run UInt32 := do
   let all ← readAll files
   discard <| MonadExcept.ofExcept (build all)
-  let more ← MonadExcept.ofExcept (outline all)
+  if let some c ← MonadExcept.ofExcept (contradiction all) then
+    IO.println (c.show ++ "\n\n" ++ printed (c.program.drop all.length))
+    return 1
+  -- As comments, so that all of the output can be read as a file.
+  let laws := overlap all
+  for (l,from_,proof) in laws.extra do
+    IO.println s!"// redundant: {l} follows from {if from_.isEmpty then "no other law" else ", ".intercalate from_}: {" ".intercalate ((proof.split Char.isWhitespace).toList.map (·.toString) |>.filter (· != ""))}"
+  for (what,ls) in [("needed, some Impl of the others breaks it",laws.needed),("not known whether the others give it",laws.open_)] do
+    unless ls.isEmpty do IO.println s!"// {what}: {", ".intercalate ls}"
+  let more ← match outline all with
+    | .ok more => pure more
+    | .error e => throw s!"no contradiction found\n{e}"
   let (found,out) ← MonadExcept.ofExcept (fillHoles (all ++ more) most)
   if found.isEmpty then
-    IO.println (if out then "nothing found within the budget" else "nothing found")
+    IO.println ((if out then "nothing found within the budget" else "nothing found") ++ ": neither a way to fill it nor a contradiction")
     return 1
   let old := all.map Module.text
   IO.println ("\n---\n\n".intercalate (found.map fun f => printed (f.program.filter fun m => !old.contains m.text)))
@@ -80,6 +119,10 @@ private def compare (a b proofs : List String) : Run UInt32 := do
     | .follows p => IO.println s!"{title}: proved\n{printed p}"
     | .fails l x m => IO.println s!"{title}: {l} is false at {x} for\n{printed m}"
     | .unsettled ms => IO.println s!"{title}: still to be proved\n{printed ms}"
+  -- Everything follows from laws that contradict each other.
+  for (title,s) in [("first",a),("second",b)] do
+    if let .ok (some c) := contradiction (interface s) then
+      IO.println s!"the {title} Spec contradicts itself: {", ".intercalate c.laws}"
   return match there,back with
     | .unsettled _,_ | _,.unsettled _ => 1
     | _,_ => 0

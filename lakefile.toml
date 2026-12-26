@@ -40,7 +40,7 @@ root = "Tests.Host.Cost"
 # Searches for counterexamples to the theory of one context.
 [[lean_exe]]
 name = "one-context"
-root = "Tests.OneContext.Main"
+root = "research.tests.OneContext.Main"
 
 [[lean_exe]]
 name = "context-hidden"
@@ -48,15 +48,15 @@ root = "Tests.ContextHidden"
 
 [[lean_exe]]
 name = "context-search"
-root = "Tests.ContextSearch"
+root = "research.tests.ContextSearch"
 
 [[lean_exe]]
 name = "parameter-search"
-root = "Tests.ParameterSearch.Main"
+root = "research.tests.ParameterSearch.Main"
 
 [[lean_exe]]
 name = "column-kernels"
-root = "Tests.ColumnKernels.Main"
+root = "research.tests.ColumnKernels.Main"
 
 # Models and earlier kernels that the documents still point to. `yuta` does not
 # use them (research/README.md).

@@ -4,6 +4,8 @@ import research.UK4.Dependencies
 import research.UK4.Agreement
 import research.UK35.Allocation
 import research.UK35.Execution
+import research.kernel.Parameters.Canonical
+import research.kernel.Parameters.Renaming
 
 /-! The caches of `research/UK4` and `research/UK35` over programs in yuta.
 Which text changes make a cache miss, and that a hit never skips a check. -/

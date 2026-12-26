@@ -7,11 +7,11 @@ fields then stands over nothing else (`indicesAt`, `fieldsAt`), and the facts
 about members are those of a family without first arguments. -/
 namespace OneContext.Moves
 open UK2 UK3 Expr
-open Param (Table Decl Sig Types Declared self)
+open Param (Decl Sig Types Declared self)
 open Many
 attribute [-instance] Many.byComputing
 attribute [local instance] byClosing
-variable {T : Table}
+variable {T : Param.Table}
 
 /-! ### Types that are equal by computation
 
@@ -25,10 +25,10 @@ theorem SameTypes.refl (bs) : SameTypes bs bs := Each.refl Ev.refl _
 theorem SameTypes.symm {bs cs} (h : SameTypes bs cs) : SameTypes cs bs := Each.symm (r := Ev.symm) h
 theorem Ev.at_ {a b} (h : Ev a b) (xs : List Expr) : Ev (UK2.subst xs a) (UK2.subst xs b) := by
   unfold Ev; rw [eraseSub,eraseSub]; exact Even.inst h (.refl Even.refl _)
-theorem Vals.retype {T : Table} : ∀ {bs cs seen xs}, Vals T seen bs xs → SameTypes bs cs → Vals T seen cs xs
+theorem Vals.retype {T : Param.Table} : ∀ {bs cs seen xs}, Vals T seen bs xs → SameTypes bs cs → Vals T seen cs xs
   | [],[],_,[],_,_ => trivial
   | _::_,_::_,_,_::_,h,.cons e r => ⟨h.1.conv (e.at_ _),h.2.retype r⟩
-theorem Tells.retype {T : Table} : ∀ {bs cs seen}, Tells T seen bs → SameTypes bs cs → Tells T seen cs
+theorem Tells.retype {T : Param.Table} : ∀ {bs cs seen}, Tells T seen bs → SameTypes bs cs → Tells T seen cs
   | [],[],_,_,_ => trivial
   | _::_,_::_,_,h,.cons e r => ⟨h.1.conv (e.at_ _),fun x m => (h.2 x (m.conv (e.at_ _).symm)).retype r⟩
 theorem Ev.each {xs ys} (h : Each Ev xs ys) (zs : List Expr) : Each Ev (xs.map (UK2.subst zs)) (ys.map (UK2.subst zs)) := by
@@ -98,7 +98,7 @@ def resultAt (g : Decl) (as : List Expr) (r : Row) : List Expr :=
   (r.result.drop g.params).map (run (raises (plug as.reverse) (r.fields.length-g.params)))
 
 /-- `as` can be the first arguments of `g`. -/
-structure First (T : Table) (g : Decl) (as : List Expr) : Prop where
+structure First (T : Param.Table) (g : Decl) (as : List Expr) : Prop where
   size : as.length = g.params
   vals : Vals T [] ((g.shape.indices.take g.params).map Binder.index) as
   shut : ∀ a ∈ as, Shut a
@@ -272,13 +272,13 @@ and some indices. Nothing is said of its constructors here. -/
 /-- The indices that are left after `as`. -/
 def indicesFrom (g : Decl) (as : List Expr) : Ctx := tel (plug as.reverse) ((g.shape.indices.drop as.length).map Binder.index)
 /-- `as` can be the first arguments of `g` and some of its indices. -/
-structure Front (T : Table) (g : Decl) (as : List Expr) : Prop where
+structure Front (T : Param.Table) (g : Decl) (as : List Expr) : Prop where
   size : g.params ≤ as.length
   vals : Vals T [] ((g.shape.indices.take as.length).map Binder.index) as
   shut : ∀ a ∈ as, Shut a
 omit D shut found F
-theorem First.front {T : Table} {g as} (F : First T g as) : Front T g as := ⟨Nat.le_of_eq F.size.symm,by rw [F.size]; exact F.vals,F.shut⟩
-theorem Front.first {T : Table} {g as} (F : Front T g as) (e : as.length = g.params) : First T g as := ⟨e,by rw [← e]; exact F.vals,F.shut⟩
+theorem First.front {T : Param.Table} {g as} (F : First T g as) : Front T g as := ⟨Nat.le_of_eq F.size.symm,by rw [F.size]; exact F.vals,F.shut⟩
+theorem Front.first {T : Param.Table} {g as} (F : Front T g as) (e : as.length = g.params) : First T g as := ⟨e,by rw [← e]; exact F.vals,F.shut⟩
 theorem indicesSame {g : Decl} {as} (e : as.length = g.params) : indicesFrom g as = indicesAt g as := by unfold indicesFrom indicesAt; rw [e]
 theorem indicesAll (g : Decl) (n : Nat) : g.shape.indices.map Binder.index = (g.shape.indices.take n).map Binder.index ++ (g.shape.indices.drop n).map Binder.index := by
   rw [← List.map_append,List.take_append_drop]

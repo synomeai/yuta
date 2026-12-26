@@ -1,5 +1,7 @@
 import research.M1.NormalContract
 import research.UK3.NormalizationTests
+import research.kernel.Parameters.Canonical
+import research.kernel.Parameters.Renaming
 
 namespace M1.Total.DirectTests
 open UK2 UK2.Expr UK3.NormalizationTests

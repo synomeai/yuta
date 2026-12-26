@@ -1,16 +1,12 @@
+import Yuta.Kernel.Spec.Terms
 import Yuta.Kernel.UK3.Signature
-import Yuta.Kernel.UK3.Resources
-import Yuta.Kernel.Usage.Matrix
+import Yuta.Kernel.UK3.Iota
+import Yuta.Kernel.Usage.Mode
 
 namespace UK3
 open UK2
 open YutaUsage (Mode Q D rank Fits)
 
-def zero : Uses := fun _ => 0
-def plus (u v : Uses) : Uses := fun i => u i + v i
-def times (a : D) (u : Uses) : Uses := fun i => a * u i
-def delta (i : Nat) : Uses := fun j => if i == j then 1 else 0
-def tail (u : Uses) : Uses := fun i => u (i+1)
 def push (x : D) (u : Uses) : Uses := fun i => Nat.casesOn i x u
 
 -- Exact grades must agree on every branch. many allows any saturated count.
@@ -77,8 +73,6 @@ structure Linear (F : Uses → Uses) : Prop where
   scale : ∀ a u, F (times a u) = times a (F u)
   arms : ∀ {J : Type} {ms : J → List Mode} {b k}, Settles ms b k → Settles ms (fun j => F (b j)) (F k)
 
-/-- The arms of one elimination with what each uses. -/
-abbrev Bills := List (List Mode × Uses)
 def through (F : Uses → Uses) (ps : Bills) : Bills := ps.map fun p => (p.1,F p.2)
 
 /-- `k` is a total for the arms: `Pays` for each, and no charge without a use. -/
@@ -134,35 +128,4 @@ theorem insertLinear : Linear insert where
     | zero => exact .zero
     | succ i => exact h i c
 
--- Finite matrices include a column for every global as well as each local.
-def matrix {n : Nat} (M : Nat → Fin n → D) (u : Uses) : Uses :=
-  fun i => YutaUsage.total fun j => M i j * u j.val
-
-theorem matrixLinear {n : Nat} (M : Nat → Fin n → D) : Linear (matrix M) where
-  empty := by
-    funext i
-    simp only [matrix,zero,show ∀ a : D, a * 0 = 0 from fun a => by rw [YutaUsage.Rig.mc,YutaUsage.Rig.zm]]
-    exact YutaUsage.totalZero _
-  add := by
-    intro u v; funext i
-    simp only [matrix,plus,YutaUsage.Rig.dist]
-    exact YutaUsage.totalPlus _ _
-  scale := by
-    intro a u; funext i
-    unfold times matrix
-    rw [← YutaUsage.factor]
-    exact congrArg YutaUsage.total (funext fun j => by rw [← YutaUsage.Rig.ma,YutaUsage.Rig.mc (M i j),YutaUsage.Rig.ma])
-  arms := by
-    intro J ms b k h i c
-    suffices ∀ (l : Nat) (j : Fin l → Nat) (w : Fin l → D),
-        Fair (fun a => descentCost (ms a) c)
-          (fun a => (YutaUsage.total fun x => w x * b a (j x)).get c)
-          ((YutaUsage.total fun x => w x * k (j x)).get c) from this n Fin.val (M i)
-    intro l
-    induction l with
-    | zero => intros; exact .zero
-    | succ l ih =>
-      intro j w
-      exact ((h (j 0) c).scale ((w 0).get c)).add (ih (j ∘ Fin.succ) (w ∘ Fin.succ))
-#print axioms matrixLinear
 end UK3

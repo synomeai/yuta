@@ -1,4 +1,4 @@
-import Yuta.Kernel.UK3.Normalization
+import research.kernel.UK3.Normalization
 
 /-! Proofs checked where nothing is consumed. `infer` with `live = false`
 counts no use, so one proof may name a single-use value any number of times.

@@ -1,6 +1,8 @@
 import research.UK4.Driver
 import Yuta.Surface.Versions
 import Yuta.Surface.Reread
+import research.kernel.Parameters.Canonical
+import research.kernel.Parameters.Renaming
 
 /-! The frame layout that the Lean code generator computes, against the parts
 of Examples/Frame, for every short field list. -/

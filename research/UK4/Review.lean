@@ -1,4 +1,5 @@
 import research.UK4.Machine
+import research.kernel.UK2.Normalization
 
 namespace UK4
 open UK2 UK25

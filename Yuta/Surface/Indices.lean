@@ -20,45 +20,71 @@ def indexStep (x y : Expr) : IndexStep :=
   | .var i,t => if replace x t 0 t == t && x != t then .bind i t else .wait
   | _,_ => .wait
 
+def inPlace (xs : List α) (c : Nat) (ys : List α) : List α := xs.take c ++ ys ++ xs.drop (c+1)
+
+structure IndexTest where
+  column : Nat
+  family : String
+  tag : Nat
+  fields : List Expr
+  deriving Inhabited
+
+/-- Outer none means the test is stuck. Inner none means a proven mismatch.
+Only the latter permits omitting a constructor. Neither supplies a recursive
+result at a child. The two rows need not share a scope: compare heads only. -/
+def IndexTest.step (t : IndexTest) (row : List Expr) : Option (Option (List Expr)) := do
+  match indexStep (← row[t.column]?) (.intro t.family t.tag t.fields) with
+  | .fields _ _ ps => return some (inPlace row t.column (ps.map Prod.fst))
+  | .clash .. => return none
+  | _ => none
+
+structure IndexAsk where
+  column : Nat
+  equation : String
+  earlier : Option Nat
+  clash : Bool
+  deriving Inhabited
+
 /-- The same columns for the motive and all reachable branches. A test
 expands column c in place. A missing row gives its subject back. -/
 structure Indices where
   parts : List Expr
   rows : List (Option (List Expr))
-  tests : List (Nat × String × Nat) := []
-  -- Column, equality family, and (for a repeated index) the first column.
-  asks : List (Nat × String × Option Nat) := []
+  tests : List IndexTest := []
+  asks : List IndexAsk := []
   deriving Inhabited
 
-def inPlace (xs : List α) (c : Nat) (ys : List α) : List α := xs.take c ++ ys ++ xs.drop (c+1)
-
-/-- Compute in the motive exactly while *every* surviving row can step.
-Other eliminations (notably recursive calls) can require additional rows. -/
+/-- Compute in the motive exactly while every surviving constructor can step.
+Children are consumers of the resulting motive, not additional constructors. -/
 partial def Indices.plan (w : World) (p : Indices) (c : Nat) : Indices := Id.run do
   let some x := p.parts[c]? | return p
   if let .intro d i xs := x then
     if (w.env.families.lookup d).any (·.2.indices.isEmpty) then
-      let next := p.rows.mapM fun row => do
-        let some r := row | return none
-        match indexStep (← r[c]?) x with
-        | .fields _ _ ps => return some (inPlace r c (ps.map Prod.fst))
-        | .clash .. => return none
-        | _ => none
+      let test : IndexTest := ⟨c,d,i,xs⟩
+      let next := p.rows.mapM fun row => match row with
+        | none => some none
+        | some r => test.step r
       if let some rows := next then
-        return plan w {p with parts := inPlace p.parts c xs, rows, tests := p.tests ++ [(c,d,i)]} c
+        return plan w {p with parts := inPlace p.parts c xs, rows, tests := p.tests ++ [test]} c
   return plan w p (c+1)
 
-def indicesOf (f : Family) (ix : List Expr) (others : List (List Expr) := [])
-    (scope : Option Scope := none) : M Indices := do
-  let rows ← (f.rows.map (·.result) ++ others).mapM fun r => some <$> r.mapM normal
+def indicesOf (f : Family) (ix : List Expr) (scope : Option Scope := none) : M Indices := do
+  let rows ← f.rows.mapM fun r => some <$> r.result.mapM normal
   let p := Indices.plan (← get) ⟨ix,rows,[],[]⟩ 0
   let some s := scope | return p
+  -- An unsplit index that conflicts with a constructor needs an equation
+  -- even with a catch-all arm. Keep that choice independent of the patterns.
+  -- Project the flags through the same column expansions as the motive.
+  let clashes := ix.zipIdx.map fun (x,i) => (x matches .intro ..) && rows.any fun r =>
+    (r.bind (·[i]?)).any fun y => indexStep x y matches .clash ..
+  let clashes := p.tests.foldl (fun cs t =>
+    inPlace cs t.column (t.fields.map fun _ => false)) clashes
   let asks ← p.parts.zipIdx.filterMapM fun (x,i) => do
-    let earlier := (p.parts.take i).idxOf? x
+    let earlier := if x matches .intro .. then none else (p.parts.take i).idxOf? x
     unless (x matches .intro ..) || earlier.isSome do return none
     let .fam d [] ← typeOf s x | return none
     if isEq d then return none
-    return some (i,(← eqFamily (.fam d [])).1,earlier)
+    return some (⟨i,(← eqFamily (.fam d [])).1,earlier,clashes[i]?.getD false⟩ : IndexAsk)
   return {p with asks}
 
 /-- Capture-avoiding refinement of the names available in a branch. A live

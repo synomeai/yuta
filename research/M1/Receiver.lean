@@ -1,4 +1,4 @@
-import Yuta.Kernel.UK2.Acceptance
+import research.kernel.UK2.Acceptance
 
 /- Fixed receiver, simultaneous obligations, closed globals. The syntax,
    inference and conversion functions are the existing UK ones. -/

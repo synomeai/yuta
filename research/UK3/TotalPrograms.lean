@@ -1,6 +1,7 @@
 import research.UK3.Termination
 import research.UK3.TotalArms
 import research.UK3.Dynamic
+import research.kernel.UK3.Normalization
 
 namespace UK3.Termination
 open UK2

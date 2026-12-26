@@ -1,5 +1,7 @@
 import research.UK35.Batch
 import research.UK35.Incremental
+import research.kernel.UK3.Normalization
+import research.kernel.UK3.ResourceSteps
 
 /-! Checked functions offered to others. A front end builds the environment;
 nothing here depends on the language it read. -/

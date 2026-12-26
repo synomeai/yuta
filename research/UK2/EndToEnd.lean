@@ -1,5 +1,5 @@
 import research.UK2.Boundary
-import Yuta.Kernel.UK2.Normalization
+import research.kernel.UK2.Normalization
 
 namespace UK2.EndToEnd
 open UK2.Tests Expr

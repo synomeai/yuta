@@ -1,5 +1,7 @@
 import Yuta.Surface.Link
 import research.UK4.Machine
+import research.kernel.Parameters.Canonical
+import research.kernel.Parameters.Renaming
 
 /-! The first-order functions of the single language also run on the UK4 code
 generator, which has a correctness proof. Its answers must equal the ones the

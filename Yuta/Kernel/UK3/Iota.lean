@@ -1,13 +1,9 @@
+import Yuta.Kernel.Spec.Reduction
 import Yuta.Kernel.UK3.Substitution
 import Yuta.Kernel.UK2.Check
 
 namespace UK3
 open UK2 Expr
-abbrev Routes := List (List Bool)
-
-def inputs (id : String) (p : Routes) (m : Expr) (bs xs : List Expr) (bits : List Bool) :=
-  (xs.zip bits).flatMap fun (x,r) =>
-    if r then [x,Expr.elim id p m bs x] else [x]
 
 theorem dispatch {id : String} {p : Routes} {m : Expr} {bs xs : List Expr}
     {j : Nat} {b : Expr} {bits : List Bool} (arm : bs[j]? = some b)

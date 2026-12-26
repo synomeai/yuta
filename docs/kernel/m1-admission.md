@@ -8,7 +8,7 @@
 
 [Validity.lean](../../Yuta/Kernel/M1/Validity.lean) の `ValidEnv` は宣言の変数の範囲、先行する族に対する型付け、透過的なデータの登録と格納条件、大域定義の列を要求する。各大域定義はそれ以前の環境で型と本体を導出し、名前の新鮮さ、共有の根拠、捕捉する資源の再利用可能性と使用量を確認する。
 
-`validSchema : ValidEnv d → Schema d` は監査を仮定しない。[AuditSound.lean](../../Yuta/Kernel/M1/AuditSound.lean) の `auditSound` が既存の閉じた監査から `ValidEnv` を導く。逆向きは主張しない。監査には固定燃料があり、例えば大域定義の本体についても、宣言的な `Spends` から本体内部の全束縛の共有検査が成功するとは限らない。
+`validSchema : ValidEnv d → Schema d` は監査を仮定しない。[AuditSound.lean](../../research/kernel/M1/AuditSound.lean) の `auditSound` が既存の閉じた監査から `ValidEnv` を導く。逆向きは主張しない。監査には固定燃料があり、例えば大域定義の本体についても、宣言的な `Spends` から本体内部の全束縛の共有検査が成功するとは限らない。
 
 [N1](m1-fuel-free.md) は環境の監査と `Schema` の両方を仮定した。`auditedSchema` は `d.audit true = .ok () → Schema d` を任意の環境で証明する。追加の証明を呼び出し側に求めず、再監査も行わない。
 
@@ -21,7 +21,7 @@
 | arm | 再帰時に増える帰納法の仮定を含めて文脈を形成し、元の構築子引数の位置を保つ |
 | target | 動機に添字列と対象を順に適用し、結果が宇宙に属することを示す |
 
-[Declarations.lean](../../Yuta/Kernel/M1/Declarations.lean) と [Scopes.lean](../../Yuta/Kernel/M1/Scopes.lean) に証明を置いた。特に `growTyped` は再帰するフィールドとしないフィールドが混在する場合も扱う。空環境や列挙型に限る仮定はない。未解決の入力を許す `audit false` は対象外。
+[Declarations.lean](../../research/kernel/M1/Declarations.lean) と [Scopes.lean](../../Yuta/Kernel/M1/Scopes.lean) に証明を置いた。特に `growTyped` は再帰するフィールドとしないフィールドが混在する場合も扱う。空環境や列挙型に限る仮定はない。未解決の入力を許す `audit false` は対象外。
 
 ## N3　型付けと使用許可を分けてから合わせる
 

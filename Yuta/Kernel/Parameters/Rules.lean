@@ -1,15 +1,10 @@
+import Yuta.Kernel.Spec.Typing
 import Yuta.Kernel.Parameters.Interp
 
-/-! The typing rules for families with parameters and constants without a body,
-without a checker. A visible body unfolds before these rules are used. -/
+/-! Columns of declarations over the typing rules in `Spec/Typing.lean`. A
+visible body unfolds before these rules are used. -/
 namespace Param
 open UK2 UK3 Expr
-
-/-- `n` binders that nobody uses. A motive and a branch are handed the
-parameters again, and what they do may not depend on that copy. -/
-inductive Idle : Nat → Expr → Prop where
-  | zero : Idle 0 t
-  | succ : Idle n t → Idle (n+1) (.lam k b a (lift 1 t))
 
 theorem dropOne (x t : Expr) : UK2.subst [x] (lift 1 t) = t := by
   have := dropPrefix [x] [] t
@@ -27,41 +22,6 @@ theorem idle_iff {n t} : idle n t = true ↔ Idle n t := by
       cases h with
       | succ h => simp only [idle,dropOne,beq_self_eq_true,Bool.true_and]; exact ih.mpr h
 
-mutual
-inductive Types (d : Sig) : Ctx → Expr → Expr → Prop where
-  | var : g[i]? = some b → Types d g (.var i) (lift (i+1) b.ty)
-  | global : d.hole? key = some c → Types d g (.global key) c.binding.ty
-  | univ : Types d g (.univ l) (.univ (l+1))
-  | pi : Types d g a (.univ l) → Types d (⟨b,a⟩::g) e (.univ r) → Types d g (.pi k b a e) (.univ (max l r))
-  | sigma : Types d g a (.univ l) → Types d (⟨b,a⟩::g) e (.univ r) → Types d g (.sigma b c a e) (.univ (max l r))
-  | lam : Types d g a (.univ l) → Types d (⟨b,a⟩::g) e u → Types d g (.lam k b a e) (.pi k b a u)
-  | app : Types d g f ty → Join ty (.pi k b a e) → Insts d g [] [⟨b,a⟩] [x] → Types d g (.app f x) (UK2.subst [x] e)
-  | pack : Types d g s (.univ l) → Join s (.sigma b c a e) → Insts d g [] [⟨b,a⟩,⟨c,e⟩] [x,y] → Types d g (.pack s x y) s
-  | split : Types d g x ty → Join ty (.sigma b c a u) → Types d (.index ty::g) m (.univ l) →
-      Types d (⟨c,u⟩::⟨b,a⟩::g) e (exposePair ty m) → Types d g (.split x m e) (UK2.subst [x] m)
-  | fam : d.find key = some f → Insts d g [] (f.shape.indices.map Binder.index) xs → Types d g (.fam key xs) (.univ 0)
-  | intro : d.find key = some f → f.shape.rows[j]? = some row → Insts d g [] (row.fields.map (Field.binding key)) xs →
-      Types d g (.intro key j xs) (.fam key (row.result.map (UK2.subst xs.reverse)))
-  /-- The parameters `ps` are read from the type of the subject. -/
-  | elim : d.find key = some f → routes.length = f.shape.rows.length → bs.length = f.shape.rows.length →
-      Types d g x ty → Join ty (.fam key ix) → (ix.take f.params).length = f.params →
-      Idle f.params m → Types d g m (given .many [] (f.shape.indices.take f.params) (ix.take f.params) (UK2.subst (ix.take f.params).reverse (motiveTy key f l))) →
-      Arms d g f.params (f.shape.indices.take f.params) key (ix.take f.params) m (f.shape.rows.zipIdx.zip (routes.zip bs)) →
-      Types d g (.elim key routes m bs x) (apps m (ix ++ [x]))
-  | conv : Types d g t a → Join a b → Types d g t b
-inductive Insts (d : Sig) : Ctx → List Expr → Ctx → List Expr → Prop where
-  | nil : Insts d g seen [] []
-  | cons : Types d g x (UK2.subst seen b.ty) → Insts d g (x::seen) bs xs → Insts d g seen (b::bs) (x::xs)
-inductive Arms (d : Sig) : Ctx → Nat → List Expr → String → List Expr → Expr → Cases → Prop where
-  | empty : Arms d g n Ps key ps m []
-  | branch : branchScope n key ps row bits m = .ok s → Idle n arm → Types d g arm (given .once [] Ps ps (s.expected key j row m)) →
-      Arms d g n Ps key ps m rest → Arms d g n Ps key ps m (((row,j),bits,arm)::rest)
-end
-
-inductive Formed (d : Sig) : Ctx → Prop where
-  | nil : Formed d []
-  | cons : Formed d g → Types d g b.ty (.univ l) → Formed d (b::g)
-
 /-- Index types, after the parameters. -/
 def IndexTypes (d : Sig) : Ctx → List Expr → Prop
   | _,[] => True
@@ -74,8 +34,6 @@ def RowTypes (d : Sig) (all : List Expr) (result : List Expr) : Ctx → List Fie
   | g,[] => Insts d g [] (all.map Binder.index) result
   | g,.stored b::fs => Types d g b.ty (.univ 0) ∧ RowTypes d all result (b::g) fs
   | g,.child m ix::fs => Insts d g [] (all.map Binder.index) ix ∧ RowTypes d all result (⟨m,.fam self ix⟩::g) fs
-
-def Fresh (d : Sig) (k : String) := k ≠ self ∧ d.find k = none ∧ d.hole? k = none
 
 /-- A column: each declaration may mention every older one. -/
 inductive Declared : Sig → Prop where
