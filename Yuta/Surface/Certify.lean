@@ -502,14 +502,14 @@ def read? (mods : List Module) (w : World) (e : FnEntry) (f : FnInfo) (m : Strin
     | none => none
     | some mod => match l : w.defs.lookup f.key with
       | none => none
-      | some whole => match r : enter g.pos g.name (viewOf mods w mod e.tps g.law) b (g.params.map nameOf) f.ty whole [] (viewOf mods w mod e.tps g.law) (startOf w) with
+      | some whole => match r : enter g.pos g.name (viewOf mods w mod e.tps g.law) b (g.params.map Param.name) f.ty whole [] (viewOf mods w mod e.tps g.law) (startOf w) with
         | .error _ => none
         | .ok y => some ⟨g.pos,g.name,_,whole,y,⟨mod,List.mem_of_find?_eq_some q,eq_of_beq (List.find?_some (p := fun n : Module => n.name == m) q),_,_,rfl⟩,l,r,no⟩
   else none
 
 /-- What `Program.join` asks of the function `f` of the part `p`, whose body is `b`. -/
 def Told (L : Sig) (ps : List Piece) (p : Piece) (f : FnInfo) (m : String) (g : FnDecl) (b : Syn) : Prop :=
-  (∃ pos, b = .name pos "refl" [] ∧ "refl" ∉ g.params.map nameOf ∧ Ends L (marksOf ps) g.params.length (p.map.act f.ty)) ∨
+  (∃ pos, b = .name pos "refl" [] ∧ "refl" ∉ g.params.map Param.name ∧ Ends L (marksOf ps) g.params.length (p.map.act f.ty)) ∨
   ∃ q ∈ ps, ∃ f', (∃ k e, (k,e) ∈ q.world.fns ∧ e.state = .done f') ∧ Read q.mods q.world f' m g b ∧ Ev (p.map.glob f.key) (q.map.glob f'.key) ∧ Ev (p.map.act f.ty) (q.map.act f'.ty)
 
 /-- Look for the function among the entries of the part `q`. -/
@@ -550,7 +550,7 @@ def told? (L : Sig) (ps : List Piece) (eqs : List String) (em : ∀ k ∈ eqs, (
     | none => elsewhere? L ps p f m g b ps fun _ h => h
   match z : b with
   | .name pos x ts =>
-    if h : (x = "refl" ∧ ts.isEmpty = true) ∧ "refl" ∉ g.params.map nameOf ∧ proofB eqs g.params.length (p.map.act f.ty) = true then
+    if h : (x = "refl" ∧ ts.isEmpty = true) ∧ "refl" ∉ g.params.map Param.name ∧ proofB eqs g.params.length (p.map.act f.ty) = true then
       some ⟨.inl ⟨pos,by rw [h.1.1,List.isEmpty_iff.mp h.1.2],h.2.1,endsOf em h.2.2⟩⟩
     else z ▸ compare
   | _ => z ▸ compare

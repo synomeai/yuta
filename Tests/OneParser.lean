@@ -85,10 +85,6 @@ private def bound (q : Pat) : List String := match q with
   | .ctor _ _ qs => (qs.attach.map fun ⟨q,_⟩ => bound q).flatten
   | .tuple _ a b => bound a ++ bound b
 
-private def lone : Param → String
-  | .mk _ _ "" (some (.name _ x [])) => x
-  | .mk _ _ x _ => x
-
 private def mode (t : Tree) : Err (Option Mode) :=
   match t with
   | .node [] => return none
@@ -142,8 +138,8 @@ private partial def sum : Tree → Err Syn
     return .cases t.pos (← sum x) e r
   | .node [b@(.node _)] => block b
   | .node [.leaf t,.leaf _,.node ps,b] => do
-    let ps ← many param ps
-    distinct (ps.map lone)
+    let ps ← many declared ps
+    distinct (ps.map (·.name))
     return .lam t.pos ps (← block b)
   | .node [.leaf p] => return .hole p.pos ""
   | .node [.leaf p,.leaf x] => return .hole p.pos x.text
@@ -184,6 +180,12 @@ private partial def param : Tree → Err Param
     | _ => bad
   | _ => bad
 
+private partial def declared (t : Tree) : Err Param := do
+  let .mk p u x t ← param t
+  match x,t with
+  | "",some (.name _ y []) => if isUpper y then return .mk p u x t else return .mk p u y none
+  | _,_ => return .mk p u x t
+
 private partial def start : Tree → Tok
   | .leaf t => t
   | .node ts => (ts.head?.map start).getD default
@@ -207,12 +209,6 @@ private partial def body : Tree → Err Syn
   | .node [e] => expr e
   | _ => bad
 end
-
-private def declared (t : Tree) : Err Param := do
-  let .mk p u x t ← param t
-  match x,t with
-  | "",some (.name _ y []) => if isUpper y then return .mk p u x t else return .mk p u y none
-  | _,_ => return .mk p u x t
 
 private def may (item : Tree → Err α) : Tree → Err (List α)
   | .node [_,.node r] => many item r

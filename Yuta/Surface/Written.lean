@@ -17,7 +17,7 @@ def missingNames (n : Nat) : List String := (List.range n).map fun i => s!"field
 def restOf (p : Pos) (c : Syn) (xs : List Syn) (n : Nat) : Syn :=
   if n == 0 then if xs.isEmpty then c else .call p c xs else
   let ys := missingNames n
-  .lam p (ys.map fun y => .mk p none "" (some (.name p y []))) (.call p c (xs ++ ys.map fun y => .name p y []))
+  .lam p (ys.map (.mk p none · none)) (.call p c (xs ++ ys.map fun y => .name p y []))
 
 def patternOf : Syn → Option Pat
   | .name p c [] => some (.ctor p c [])

@@ -14,7 +14,7 @@ namespace Surface.Reread
 open UK2 UK2.Expr UK3
 open _root_.Param (Sig Declared Decl)
 open OneContext.Moves (Even El Ty Vals Shut Ev Tells)
-open Meaning (evalAt applyAt paramName Below)
+open Meaning (evalAt applyAt Below)
 open Structural
 
 variable {s : Sig} {M : Marks} {all : List Module} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case} {plan : Plan} {rank : Nat} {B : Bounds}
@@ -108,11 +108,11 @@ theorem Ready.has {m b} {P : Vars₀ → Prop} : ∀ {ps ρ A}, (∀ ws, ws.leng
 
 /-- What a call of the function `d` of `m` may rest on: a lower rank, or a
 smaller argument at the same one. -/
-def Lower (rank : Nat) (B : Bounds) (r i : Nat) (d : FnDecl) (ρ : Vars₀) : Prop := ∃ B', (r < rank ∨ r = rank ∧ Prod.Lex Nat.lt Nat.lt B' B) ∧ Sized B' ρ (paramMarks i (d.params.map paramName) [])
+def Lower (rank : Nat) (B : Bounds) (r i : Nat) (d : FnDecl) (ρ : Vars₀) : Prop := ∃ B', (r < rank ∨ r = rank ∧ Prod.Lex Nat.lt Nat.lt B' B) ∧ Sized B' ρ (paramMarks i (d.params.map Param.name) [])
 /-- The functions that can be called. -/
 def Calls (s : Sig) (M : Marks) (all : List Module) (plan : Plan) (rank : Nat) (B : Bounds) (home : String) (θ : SigMap) (v : View) : Prop :=
   ∀ {x f m d b r i}, Names v x f → Meaning.body all home x = some (m,d) → d.body = some b → plan m d.name = some (r,i) →
-    Ready s M all m b (Lower rank B r i d) (d.params.map paramName) [] (θ.act f.ty)
+    Ready s M all m b (Lower rank B r i d) (d.params.map Param.name) [] (θ.act f.ty)
 
 /-- All that the values of the variables satisfy. -/
 structure Full (s : Sig) (M : Marks) (all : List Module) (plan : Plan) (rank : Nat) (B : Bounds) (home : String) (θ : SigMap) (v : View) (ρ : Vars₀) (ms : Sizes) : Prop where
@@ -143,7 +143,7 @@ structure Halts (s : Sig) (M : Marks) (all : List Module) (plan : Plan) (rank : 
   function : ∀ {L θ v c d p x ts xs want t a ρ ms}, Here s M L θ v c → function n p x ts xs want v c = .ok ((t,a),d) → d.waiting = [] →
     oks all plan home rank ms xs = true → callOK all plan home rank ms x xs = true → Full s M all plan rank B home θ v ρ ms →
     (x == "refl") = false ∧ ∃ m d b N ws, Meaning.body all home x = some (m,d) ∧ d.body = some b ∧ xs.mapM (evalAt all N home ρ) = some ws ∧
-      ws.length = d.params.length ∧ Has all m (pushed (d.params.map paramName) ws []) b
+      ws.length = d.params.length ∧ Has all m (pushed (d.params.map Param.name) ws []) b
   arms : ∀ {L θ v c d p same x a split want arms t b ρ ms ρ' below e N y}, Here s M L θ v c → Vars s (One θ) L same → Is s (One θ) L x a → Wants s (One θ) L want →
     armsOf n p same x a split want arms v c = .ok ((t,b),d) → d.waiting = [] →
     armsOK all plan home rank ms below e arms = true → Full s M all plan rank B home θ v ρ ms → (∀ K, Env s M all K θ ρ' same) → Sized B (ρ'++ρ) below →
@@ -363,11 +363,11 @@ include h in
 theorem haltFunction {p x ts xs want t a ρ ms} (H : Here s M L θ v c) (q : function (n+1) p x ts xs want v c = .ok ((t,a),d)) (z : d.waiting = [])
     (o : oks all plan home rank ms xs = true) (co : callOK all plan home rank ms x xs = true) (F : Full s M all plan rank B home θ v ρ ms) :
     (x == "refl") = false ∧ ∃ m d b N ws, Meaning.body all home x = some (m,d) ∧ d.body = some b ∧ xs.mapM (evalAt all N home ρ) = some ws ∧
-      ws.length = d.params.length ∧ Has all m (pushed (d.params.map paramName) ws []) b := by
+      ws.length = d.params.length ∧ Has all m (pushed (d.params.map Param.name) ws []) b := by
   -- A function that the name can mean.
   have call : ∀ {f c' e t a}, Names v x f → Here s M L θ v c' → apply n p (.global f.key) f.ty xs v c' = .ok ((t,a),e) → e.waiting = [] →
       (x == "refl") = false ∧ ∃ m d b N ws, Meaning.body all home x = some (m,d) ∧ d.body = some b ∧ xs.mapM (evalAt all N home ρ) = some ws ∧
-        ws.length = d.params.length ∧ Has all m (pushed (d.params.map paramName) ws []) b := fun {f c' e t a} nm H' q z => by
+        ws.length = d.params.length ∧ Has all m (pushed (d.params.map Param.name) ws []) b := fun {f c' e t a} nm H' q z => by
     obtain ⟨_,_,key,en,_,mi,st,_⟩ := id nm
     obtain ⟨k₁,k₂⟩ := H'.made.known.fns key en f mi st
     obtain ⟨⟨N,ws,es⟩,rest⟩ := h.apply H' ⟨H'.made.plain _ k₁,k₂.mono H'.made.plain,fun _ e => by cases e; rw [SigMap.act]; exact H'.good.right.fns key en f mi st⟩ q z o F
@@ -383,8 +383,8 @@ theorem haltFunction {p x ts xs want t a ρ ms} (H : Here s M L θ v c) (q : fun
         obtain ⟨⟨hs,len⟩,low⟩ := co
         obtain ⟨b,db⟩ := Option.isSome_iff_exists.mp hs
         refine ⟨m,d,b,N,ws,hb,db,es,(evalsLength es).trans len,?_⟩
-        refine rest (ps := d.params.map paramName) (ρ₀ := []) es (by simp [len]) (F.calls nm hb db hp) ?_
-        have size : ws.length = (d.params.map paramName).length := by simp [evalsLength es,len]
+        refine rest (ps := d.params.map Param.name) (ρ₀ := []) es (by simp [len]) (F.calls nm hb db hp) ?_
+        have size : ws.length = (d.params.map Param.name).length := by simp [evalsLength es,len]
         have big : ∀ (i : Nat) w, ws[i]? = some w → sizeOf w ≤ sizeOf ws :=
           fun _ _ e => Nat.le_of_lt (sizeMem (List.mem_of_getElem? e))
         have marked : ∀ (i : Nat) m, xs[i]?.map (markOf ms) = some m →
@@ -456,7 +456,7 @@ theorem localNone {ρ : Vars₀} {ms x ts} (k : Sized B ρ ms) (h : local_ ms x 
 /-- A name of a declaration, without variables around it. -/
 theorem nameHas {x ts m d b p ρ} (l : local_ ρ x ts = none) (nr : (x == "refl" && ts.isEmpty) = false) (nu : isUpper x = false)
     (hb : Meaning.body all home x = some (m,d)) (db : d.body = some b) (k : d.params = [] → Has all m [] b) :
-    ∃ N o, evalAt all N home ρ (.name p x ts) = some o ∧ (d.params ≠ [] → o = .fn m [] (d.params.map paramName) b) ∧ (d.params = [] → ∃ N, evalAt all N m [] b = some o) := by
+    ∃ N o, evalAt all N home ρ (.name p x ts) = some o ∧ (d.params ≠ [] → o = .fn m [] (d.params.map Param.name) b) ∧ (d.params = [] → ∃ N, evalAt all N m [] b = some o) := by
   cases he : d.params with
   | nil =>
     obtain ⟨N,o,k⟩ := k he
@@ -879,7 +879,7 @@ theorem bodyMem {home x m d} (h : Meaning.body all home x = some (m,d)) : ∃ mo
     · cases h
 
 theorem structuredAt (S : structured all plan = true) {home x m d b r i} (h : Meaning.body all home x = some (m,d)) (db : d.body = some b) (hp : plan m d.name = some (r,i)) :
-    Structural.ok all plan m r (paramMarks i (d.params.map paramName) []) b = true := by
+    Structural.ok all plan m r (paramMarks i (d.params.map Param.name) []) b = true := by
   obtain ⟨mod,a,rfl,e⟩ := bodyMem h
   have := List.all_eq_true.mp (List.all_eq_true.mp S _ a) _ e
   simpa [structuredFn,hp,db] using this
@@ -889,7 +889,7 @@ include D full in
 of the argument that it goes down on. The induction is on the rank, then on that size. -/
 theorem Program.ready {views} (P : Program s M all views) (S : structured all plan = true) : ∀ rank B {θ c m v x f m' d b i}, views θ c m v → Names v x f →
     Meaning.body all m x = some (m',d) → d.body = some b → plan m' d.name = some (rank,i) →
-    Ready s M all m' b (fun ρ => Sized B ρ (paramMarks i (d.params.map paramName) [])) (d.params.map paramName) [] (θ.act f.ty) := by
+    Ready s M all m' b (fun ρ => Sized B ρ (paramMarks i (d.params.map Param.name) [])) (d.params.map Param.name) [] (θ.act f.ty) := by
   intro rank
   induction rank using Nat.strongRecOn with
   | ind rank ihr =>
@@ -897,7 +897,7 @@ theorem Program.ready {views} (P : Program s M all views) (S : structured all pl
   induction B using (Prod.lex Nat.lt_wfRel Nat.lt_wfRel).wf.induction with
   | h B ihb =>
   intro θ c m v x f m' d b i vw nm hb db hp
-  have names : d.params.map nameOf = d.params.map paramName := List.map_congr_left fun a _ => nameParam a
+  have names : d.params.map Param.name = d.params.map Param.name := rfl
   rcases P.told vw nm hb db with ⟨p',rfl,ne,_⟩ | ⟨θ',c',own,a,whole,vo,kf,eq,kw,_,p',name,u,r,Hu,q,rest⟩
   · refine Ready.has fun ws len => ⟨1,.proof,?_⟩
     have l : ∀ {ps : List String} {ws : List Meaning.Val} {ρ : Vars₀}, "refl" ∉ ps → ρ.lookup "refl" = none → (pushed ps ws ρ).lookup "refl" = none := by
@@ -914,7 +914,7 @@ theorem Program.ready {views} (P : Program s M all views) (S : structured all pl
           simpa [List.lookup,this] using h
     have l := l (ws := ws) (ρ := []) (names ▸ ne) rfl
     rw [evalAt.eq_def]; dsimp only
-    rw [show local_ (pushed (d.params.map paramName) ws []) "refl" [] = none from l]; rfl
+    rw [show local_ (pushed (d.params.map Param.name) ws []) "refl" [] = none from l]; rfl
   · obtain ⟨still,none_,H₀⟩ := P.here vo
     have H₁ : Here s M Plain θ' {own with vars := []} c' := by
       have : {own with vars := []} = own := by rw [← none_]
@@ -947,7 +947,7 @@ is structured, a function of the plan has a value at every list of arguments. -/
 theorem Program.halts (P : Program s M all views) (S : structured all plan = true) (vw : views θ c m v) (nm : Names v x f)
     (hb : Meaning.body all m x = some (m',g)) (db : g.body = some b) (hp : plan m' g.name = some (rank,i)) {ws us} (k : Suits s M all ws us (θ.act f.ty)) (len : ws.length = g.params.length) (p) :
     ∃ N h o, evalAt all N m [] (.name p x []) = some h ∧ applyAt all N h ws = some o := by
-  have size : ws.length = (g.params.map paramName).length := by simp [len]
+  have size : ws.length = (g.params.map Param.name).length := by simp [len]
   have big : ∀ (i : Nat) w, ws[i]? = some w → sizeOf w ≤ sizeOf ws :=
     fun _ _ e => Nat.le_of_lt (sizeMem (List.mem_of_getElem? e))
   have run := Ready.run (P.ready D full S rank (sizeOf ws,sizeOf ws) vw nm hb db hp) k size

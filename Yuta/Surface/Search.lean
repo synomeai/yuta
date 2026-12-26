@@ -148,7 +148,7 @@ private def proofSteps (w : World) (all : List Module) (m : Module) (h : Hole) :
     let n := (← get).next
     let (y,t) ← blank
     let x := if a matches .fam .. then s!"e{n}" else s!"f{n}"
-    return [(.lam {} [.mk {} none "" (some (name x))] t,[y])]
+    return [(.lam {} [.mk {} none x none] t,[y])]
   let equation := match goal with | .fam k _ => isEq k | _ => false
   if equation then out := out ++ [(name "refl",[])]
   if let .sigma .. := goal then
@@ -277,7 +277,7 @@ private def fromLaws (spec : Module) (impl : Module) (d : FnDecl) (rest : Syn) :
     | .fn f => match f.body with
       | some (.name _ c []) => if isUpper c && f.params.isEmpty then some (f.name,c) else none
       | some (.call _ (.name _ c []) xs) =>
-        if isUpper c && xs.map Syn.text == f.params.map (·.asBinder.name) then some (f.name,c) else none
+        if isUpper c && xs.map Syn.text == f.params.map (·.name) then some (f.name,c) else none
       | _ => none
     | _ => none
   let named := Syn.map (fun x => (made.lookup x).getD x) .hole
@@ -302,7 +302,7 @@ private def fromLaws (spec : Module) (impl : Module) (d : FnDecl) (rest : Syn) :
   if d.params.isEmpty then return (← rows.head?).2.2
   -- A column that every law leaves open under the parameter's own name needs no match.
   let kept := (List.range d.params.length).filter fun c => rows.any fun (_,ps,_) => match (ps[c]? : Option Pat) with
-    | some (.var _ y) => some y != (d.params[c]?).map (·.asBinder.name)
+    | some (.var _ y) => some y != (d.params[c]?).map (·.name)
     | _ => true
   let pack : List Pat → Option Pat := fun ps => match ps.reverse with
     | [] => none
@@ -312,7 +312,7 @@ private def fromLaws (spec : Module) (impl : Module) (d : FnDecl) (rest : Syn) :
     | p::qs => some (qs.foldl (fun acc q => .tuple {} (.mk {} none "" (some q)) acc) p)
   if kept.isEmpty then return (← rows.head?).2.2
   let arms ← rows.mapM fun (_,ps,b) => do return (← pack (← kept.mapM (ps[·]?)),b)
-  let subject ← packed (← kept.mapM fun c => (d.params[c]?).map fun a => name a.asBinder.name)
+  let subject ← packed (← kept.mapM fun c => (d.params[c]?).map fun a => name a.name)
   return .cases {} subject "" (arms ++ [(.wild {},rest)])
 
 private structure Maker where
@@ -541,7 +541,15 @@ private def told (values : Syn → Option (List String)) (fns : List FnDecl) (vi
   let body := known.foldr (fun (x,i,w) e =>
     if (List.range w.told.length).any fun k => used.contains (field i k) then
       .cases {} (name x) "" [(.ctor {} w.ctor ((List.range w.told.length).map fun k => .var {} (field i k)),e)] else e) made
-  return {d with params := params.map (.mk d.pos none "" <| some <| name ·), out := none, body}
+  return {d with params := params.map (.mk d.pos none · none), out := none, body}
+
+/-- The names of parameters where a body is made for them: a parameter without
+one gets one that nothing else has. -/
+private def givenNames (used : List String) (ps : List Param) : List String :=
+  let used := used ++ ps.map Param.name
+  (ps.foldl (fun (xs,i) p => if p.name != "" then (xs ++ [p.name],i) else
+    let i := ((List.range (used.length+1)).find? fun j => !used.contains s!"a{i+j}").getD 0 + i
+    (xs ++ [s!"a{i}"],i+1)) ([],0)).1
 
 /-- What a Spec says about how its hidden types are chosen: the types, and the
 functions that the choice already decides. -/
@@ -595,7 +603,7 @@ private def choose (all : List Module) (s : Module) (shape : Choice) : List Item
         let xs := (List.range d.params.length).map fun i => fresh s!"a{i}" taken
         let slots := (List.range fields.length).map fun i => if before ≤ i && i < before + rows.length then .var {} s!"x{i}" else .wild {}
         let body := byRows (xs.eraseIdx at_) (rows.zipIdx.map fun (row,i) => (row,name s!"x{before+i}"))
-        done := done ++ [.fn {d with params := xs.map (.mk d.pos none "" <| some <| name ·), out := none
+        done := done ++ [.fn {d with params := xs.map (.mk d.pos none · none), out := none
                                      body := body.map fun e => .cases {} (name (xs[at_]?.getD "")) "" [(.ctor {} own slots,e)]}]
         before := before + rows.length
       views := views ++ [{type := t.name, ctor := own, told := watched.flatMap fun (d,at_,_,rows) => rows.map (d.name,at_,·)}]
@@ -608,7 +616,8 @@ private def choose (all : List Module) (s : Module) (shape : Choice) : List Item
           used := used ++ [c]
           ctors := ctors ++ [{pos := d.pos, name := c, fields := d.params, result := if t.indices.isEmpty then none else d.out}]
           if d.out.any (head · == t.name) && !d.law then
-            done := done ++ [.fn {d with params := d.params.map fun a => .mk a.pos none "" (some (name a.name)), out := none, body := some (call c (d.params.map (name ·.name)))}]
+            let xs := givenNames (all.flatMap fun m => m.items.map Item.name) d.params
+            done := done ++ [.fn {d with params := xs.map (.mk d.pos none · none), out := none, body := some (call c (xs.map (name ·)))}]
     -- Without a first value there is none at all.
     if shape != .built || t.indices.isEmpty then
       if ctors.all fun c => c.fields.any fun p => p.ty.any (holds t.name) then
@@ -630,7 +639,7 @@ def outline (all : List Module) (which : Module → Bool := fun _ => true) (shap
     let holes := s.items.filter isHole
     let fillers := all.filter (·.of == some s.name)
     let put := fun (d : FnDecl) => Item.fn {d with
-      params := d.params.map fun a => .mk a.pos none "" (some (name a.name)), out := none, body := some (.hole d.pos d.name)}
+      params := (givenNames (all.flatMap fun m => m.items.map Item.name) d.params).map (.mk d.pos none · none), out := none, body := some (.hole d.pos d.name)}
     let fns := holes.filterMap fun | .fn d => if d.law then none else some (put d) | _ => none
     let laws := holes.filterMap fun | .fn d => if d.law then some (put d) else none | _ => none
     let impl := (fillers.find? (·.role == .impl)).map (·.name)

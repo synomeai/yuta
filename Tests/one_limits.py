@@ -572,7 +572,7 @@ REFUSED += [(f"{x} as {where}", program.replace("X", x), f"{x} has a meaning of 
     ("a variable", "fn f(n: N): N { let X = n; n }"),
     ("a part of a pattern", "fn f(n: N): N { match n { Z => Z; S(X) => Z; } }"),
     ("the equation of a match", "fn f(n: N): N { match n as X { _ => Z; } }"),
-    ("a parameter of fn", "fn at(f: N -> N): N { f(Z) } fn f: N { at(fn(X) { Z }) }"),
+    ("a parameter of fn", "fn at(f: N -> N): N { f(Z) } fn f: N { at(fn(X: N) { Z }) }"),
     ("the first part of a pair type", "fn f(p: (X: N, Z == Z)): N { Z }"),
     ("a field", "data D { D(X: N); }"),
 ]]
@@ -743,6 +743,20 @@ ACCEPTED += [(name, TWO % program, run, says) for name, program, run, says in [
 ]]
 ACCEPTED += [("a constructor is not a type of the same name", "Library A { data End { X; } } Library B { data End { Y; } } "
     "Library M { use A; use B; data T { End; More(T); } fn f(t: T): T { match t { End => More(End); More(x) => x; } } }", ["M.f", "End"], "More(End)")]
+# The name of a type is no name of a parameter. A constructor belongs to a type and to the module that shows it.
+SHOWN = "Spec S { data T; data U { K; } fn a: T; } Impl I : S { data T { K; L; } %s }"
+ACCEPTED += [
+    ("a type for a parameter without a name", "fn at(g: B -> B): B { g(T) } fn f(B): B { F } fn h: B { at(fn(B) { T }) }", ["h"], "T"),
+    ("a parameter of its own type's name", "data D { D; H; } fn f(D): D { D } law l: f(H) == D { refl }", ["f", "H"], "D"),
+    ("the constructor that a part shows", SHOWN % "fn a { I.K }", [], None),
+]
+REFUSED += [
+    ("a type as a value", "data D { C; H; } fn f(D): D { D }", "D is not a constructor of"),
+    ("a parameter by the name of its type", "data D { D; H; } fn f(D): D { D } law l: f(H) == H { refl }", "the two sides differ"),
+    ("another type for a parameter of fn", "fn at(g: B -> B): B { g(T) } fn h: B { at(fn(N) { T }) }", "was expected"),
+    ("another type for a parameter without a name", "Spec Q { data N { Z; } data B { T; } fn f(N): N; } Impl I : Q { fn f(B) { Z } }", "but the Spec says N"),
+    ("a constructor that another module shows", SHOWN % "fn a { K } fn u: U { I.K }", "I.K is not a constructor of"),
+]
 # A variable gets another name only where the declaration beside it needs its own, and then one that nobody has.
 PRIMES = "Library A { data B { L; H; } fn x: B { L } fn x': B { H } %s }"
 ACCEPTED += [(name, PRIMES % program, run, says) for name, program, run, says in [

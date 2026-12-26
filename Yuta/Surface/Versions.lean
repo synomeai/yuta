@@ -182,7 +182,7 @@ private partial def related (v : Versions) (p : Pos) (t x y : Syn Name) : L (Syn
         let σ := d.tparams.zip ts
         some <$> (d.ctors.getD []).mapM fun c => do
           let fields := c.fields.map fun | .mk q u x t => Param.mk q u x (t.map (·.subst σ))
-          let made ← lifted v p name fields fun later => app_ (.ctor [if later then v.moved k else k] c.name)
+          let made ← lifted v p name fields fun later => app_ (.ctor [let k := if later then v.moved k else k; (k,k)] c.name)
           return {made with name := c.name}
     | _ =>
       let shown := (← get).shown

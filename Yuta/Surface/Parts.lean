@@ -467,7 +467,7 @@ def Joined (ps : List Piece) : Views₀ := fun θ c m v => ∃ p ∈ ps, θ = p.
 /-- The part read the body `b` of `g` of the module `m`, as the function `f`. What fills the holes does not occur here. -/
 def Read (mods : List Module) (w : World) (f : FnInfo) (m : String) (g : FnDecl) (b : Syn) : Prop :=
   ∃ p name own whole r, Views mods w m own ∧ w.defs.lookup f.key = some whole ∧
-    enter p name own b (g.params.map nameOf) f.ty whole [] own (startOf w) = .ok r ∧ noFn b = true
+    enter p name own b (g.params.map Param.name) f.ty whole [] own (startOf w) = .ok r ∧ noFn b = true
 
 /-- **Parts that were read apart make one program.** For a name `x` that a part
 uses, some part read the body that the source runs (`Read`), and both parts have
@@ -476,7 +476,7 @@ theorem Program.join {s : Sig} {M : Marks} {all : List Module} {ps : List Piece}
     (here : ∀ p ∈ ps, ∀ m v, Views p.mods p.world m v → Here s M Plain p.map v (startOf p.world))
     (names : ∀ p ∈ ps, ∀ m v x f, Views p.mods p.world m v → Names v x f → (x == "refl") = false ∧ isUpper x = false)
     (told : ∀ p ∈ ps, ∀ m v x f m' d b, Views p.mods p.world m v → Names v x f → Meaning.body all m x = some (m',d) → d.body = some b →
-      (∃ pos, b = .name pos "refl" [] ∧ "refl" ∉ d.params.map nameOf ∧ Ends s M d.params.length (p.map.act f.ty)) ∨
+      (∃ pos, b = .name pos "refl" [] ∧ "refl" ∉ d.params.map Param.name ∧ Ends s M d.params.length (p.map.act f.ty)) ∨
       ∃ q ∈ ps, ∃ f', (∃ k e, (k,e) ∈ q.world.fns ∧ e.state = .done f') ∧ Read q.mods q.world f' m' d b ∧
         Ev (p.map.glob f.key) (q.map.glob f'.key) ∧ Ev (p.map.act f.ty) (q.map.act f'.ty)) :
     Program s M all (Joined ps) where

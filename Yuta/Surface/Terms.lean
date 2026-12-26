@@ -942,7 +942,7 @@ partial def lambda (s : Scope) (p : Pos) (ps : List Param) (body : Syn) (goal : 
   | [] => check s body goal
   | a::ps =>
     let .pi k m x t ← normal goal | failAt p s!"a function cannot have type {← pretty s goal}"
-    let name ← match a.asBinder with
+    let name ← match a with
       | .mk q u n (some ty) => do
         let y ← elabType check synth s ty
         unless (← normal y) == (← normal x) do
@@ -1387,7 +1387,7 @@ partial def signature (key base : String) (entry : FnEntry) : M (List String × 
   let hole := w.fillers.findSome? fun (h,by_) =>
     if by_ == owner then (w.fns.lookup (h ++ "." ++ d.name)).filter (·.decl.body.isNone) |>.map
       ((h ++ "." ++ d.name),·) else none
-  let names := d.params.map (·.asBinder.name)
+  let names := d.params.map (·.name)
   match hole with
   | none =>
     let s : Scope := {mods := entry.scope, tps := entry.tps, law := d.law, live := false}
@@ -1409,11 +1409,10 @@ partial def signature (key base : String) (entry : FnEntry) : M (List String × 
       if a.usage.isSome && a.usage != some b.mode then
         failAt a.pos s!"{a.name} is used differently from the Spec"
       if let .mk q _ n (some t) := a then
-        unless n == "" do
-          let x ← normal (← elabType check synth s t)
-          unless x == (← normal b.ty) do
-            failAt q s!"{n} has type {← pretty s x}, but the Spec says {← pretty s b.ty}"
-      s := s.push b a.asBinder.name
+        let x ← normal (← elabType check synth s t)
+        unless x == (← normal b.ty) do
+            failAt q s!"{if n == "" then "this parameter" else n} has type {← pretty s x}, but the Spec says {← pretty s b.ty}"
+      s := s.push b a.name
     if let some t := d.out then
       let x ← normal (← elabType check synth s t)
       unless x == out do

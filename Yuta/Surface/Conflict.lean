@@ -170,7 +170,8 @@ private def carry (r : Rule) (h : String) (a b : Expr) (forth : Bool) (says : Op
   let first := p == r.from_
   let same : Syn := if first then .same {} from_ (name z) else .same {} (name z) from_
   let bare := fun (t : Syn) => Param.mk {} none "" (some t)
-  let step : Syn := .lam {} [bare (name z),bare (name "e")] (.rewrite {} (!first) (name "e") (.lam {} [bare (name "x")] (name "x")))
+  let var := fun (x : String) => Param.mk {} none x none
+  let step : Syn := .lam {} [var z,var "e"] (.rewrite {} (!first) (name "e") (.lam {} [var "x"] (name "x")))
   let ty : Syn := .arrow {} false [.mk {} (some .index) z (some kind),.mk {} none "e" (some same)]
     (if forth then .arrow {} false [bare x] whole else .arrow {} false [bare whole] x)
   line {gives := [n,k,z], uses := [r.name,h], says
@@ -525,7 +526,7 @@ private partial def search (splits size : Nat) (s : St) : Option Proof × St := 
       let (g,s1) := (fresh "go").run s1
       let body : Syn := .bind {} none (.var {} g)
         (some (.arrow {} false [.mk {} (some .index) "x" (some kind)] (.arrow {} false [.mk {} none "" (some (.same {} about (name "x")))] (name s.never))))
-        (.lam {} [.mk {} none "" (some (name "x"))] (.cases {} (name "x") "" (arms.map fun (p,x,b) => (p,.lam {} [.mk {} none "" (some (name x))] b))))
+        (.lam {} [.mk {} none "x" none] (.cases {} (name "x") "" (arms.map fun (p,x,b) => (p,.lam {} [.mk {} none x none] b))))
         (call g [about,name "refl"])
       let (body,outer,more,lines) := closed s1.lines body uses
       return (some ⟨body,outer,(more ++ laws).eraseDups,s1.lemmas,lines ++ says⟩,s1)

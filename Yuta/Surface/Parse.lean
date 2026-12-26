@@ -198,8 +198,8 @@ partial def sum : P Syn := do
   | "fn" =>
     discard next
     want "("
-    let ps ← sepBy ")" param
-    checkParams (asNames ps)
+    let ps ← sepBy ")" declared
+    checkParams ps
     return .lam t.pos ps (← block)
   | "(" => parens
   | "?" =>
@@ -244,8 +244,17 @@ partial def param : P Param := do
     let (_,x) ← variable_
     want ":"
     return .mk p u x (some (← expr))
-  if ← eat "_" then return .mk p u "_" none
+  if ← eat "_" then return .mk p u "" none
   return .mk p u "" (some (← expr))
+
+/-- **The name of a parameter, read here and nowhere else.** In front of a body a
+lone small name is the parameter. Anything else is its type, and the parameter
+has no name: one is never made from the type. -/
+partial def declared : P Param := do
+  let .mk p u x t ← param
+  match x,t with
+  | "",some (.name _ y []) => if isUpper y then return .mk p u x t else return .mk p u y none
+  | _,_ => return .mk p u x t
 
 partial def arms (eq : Option (Pos × String)) : P (List (Pat × Syn)) := do
   if ← eat "}" then return []
@@ -283,13 +292,6 @@ partial def body : P Syn := do
     return .rewrite t.pos back e (← body)
   | _ => expr
 end
-
-/-- In a declaration a lone name is the parameter, not its type. -/
-private def declared : P Param := do
-  let .mk p u x t ← param
-  match x,t with
-  | "",some (.name _ y []) => if isUpper y then return .mk p u x t else return .mk p u y none
-  | _,_ => return .mk p u x t
 
 private def tparams : P (List String) := do
   unless ← eat "[" do return []

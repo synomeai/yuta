@@ -134,18 +134,6 @@ private def owner (source : String) : Option (Option String × Option String) :=
   Library M { use B; }" == some (none,none)
 #guard Surface.Names.walk (fun _ => []) (List.replicate 4096 "x" ++ ["y"]) ["x","y"] == ["x","y"]
 
-theorem source_binder (a : Param) : Meaning.paramName a = a.asBinder.name := by
-  obtain ⟨p,u,n,t⟩ := a
-  by_cases h : n = ""
-  · subst n
-    cases t with
-    | none => rfl
-    | some t =>
-      cases t <;> try rfl
-      rename_i xs
-      cases xs <;> rfl
-  · simp [Meaning.paramName, Param.asBinder, h, Param.name]
-
 #print axioms Surface.Names.call_lookup
 #print axioms Surface.Syn.call_iff
 #print axioms Surface.Names.correct

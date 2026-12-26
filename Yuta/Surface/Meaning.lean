@@ -84,10 +84,6 @@ def body (all : List Module) (home x : String) : Option (String × FnDecl) := do
   let (m,d) ← named all home x fnItem
   if d.body.isSome then return (m,d) else filler all m (fnItem d.name)
 
-def paramName : Param → String
-  | .mk _ _ "" (some (.name _ x [])) => x
-  | a => a.name
-
 /-- The names that a pattern gives to the parts of a value. -/
 def fits : Pat → Val → Option (List (String × Val))
   | .wild _,_ => some []
@@ -114,7 +110,7 @@ def evalAt (all : List Module) : Nat → String → List (String × Val) → Syn
     let declared := fun (x : String) => do
       let (m,d) ← body all home x
       let b ← d.body
-      if d.params.isEmpty then evalAt all n m [] b else return .fn m [] (d.params.map paramName) b
+      if d.params.isEmpty then evalAt all n m [] b else return .fn m [] (d.params.map Param.name) b
     match e with
     | .name _ x ts =>
       match local_ vars x ts with
@@ -130,7 +126,7 @@ def evalAt (all : List Module) : Nat → String → List (String × Val) → Syn
       else if (local_ vars x ts).isNone && x == "refl" then do applyAt all n (← declared x) (← xs.mapM go)
       else do applyAt all n (← go (.name p x ts)) (← xs.mapM go)
     | .call _ f xs => do applyAt all n (← go f) (← xs.mapM go)
-    | .lam _ ps b => if ps.isEmpty then go b else some (.fn home vars (ps.map paramName) b)
+    | .lam _ ps b => if ps.isEmpty then go b else some (.fn home vars (ps.map Param.name) b)
     | .tuple _ a b => return .pair (← go (← a.ty)) (← go b)
     | .bind _ _ p _ x b => do
       let more ← fits p (← go x)

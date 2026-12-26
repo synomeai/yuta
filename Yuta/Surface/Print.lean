@@ -74,6 +74,7 @@ partial def ref : TRef → String
 partial def Param.text (n : Nat) : Param → String
   | .mk _ u x t => usageText u ++ (match x,t with
     | "",some t => t.text n
+    | "",none => "_"
     | x,some t => x ++ ": " ++ t.text n
     | x,none => x)
 end

@@ -298,23 +298,6 @@ def equalityAt (p : Pos) (a : Expr) : R (String × List Expr) := do
 def within (vars : List (String × Expr × Expr)) (x : R α) : R α :=
   withReader (fun v => {v with vars := vars ++ v.vars}) x
 
-/-- Independent reading of abbreviated arguments, checked against the syntax rule. -/
-def nameOf : Param → String
-  | .mk _ _ "" (some (.name _ x [])) => x
-  | a => a.name
-
-theorem nameOf_eq (a : Param) : nameOf a = a.asBinder.name := by
-  obtain ⟨p,u,n,t⟩ := a
-  by_cases h : n = ""
-  · subst n
-    cases t with
-    | none => rfl
-    | some t =>
-      cases t <;> try rfl
-      rename_i xs
-      cases xs <;> rfl
-  · simp [nameOf, Param.asBinder, h, Param.name]
-
 /-- The answer of `x`, if what it reads is right. -/
 def attempt (x : R α) : R (Option α) := do
   try some <$> x catch
@@ -575,7 +558,7 @@ def lambda (fuel : Nat) (p : Pos) (ps : List Param) (body : Syn) (g : Expr) : R 
   | a::rest =>
     let .pi k m x t ← settle g | wrong p "a function of another type"
     let c ← fresh x
-    match ← outside c (within [(nameOf a,c,x)] (lambda fuel p rest body (subst [c] t))) with
+    match ← outside c (within [(Param.name a,c,x)] (lambda fuel p rest body (subst [c] t))) with
     | some b => return (.lam k m x (← bindIn c b),g)
     | none => later p ps body g
 
@@ -770,7 +753,7 @@ def everywhere (n : Nat) (x : R Unit) : R Unit := fun v start => do
 def called (f : Waiting) (x : Expr) : R Expr := do
   let a::ps := f.params | throw (.wrong "fn")
   let .pi _ _ d t ← settle f.type | throw (.wrong "fn")
-  let (r,_) ← withReader (fun _ => f.view) (within [(nameOf a,x,d)] (lambda deep f.pos ps f.body (subst [x] t)))
+  let (r,_) ← withReader (fun _ => f.view) (within [(Param.name a,x,d)] (lambda deep f.pos ps f.body (subst [x] t)))
   return r
 
 /-- How many steps to compare by names, before both sides are unfolded. -/
@@ -922,7 +905,7 @@ def proofOnly : Expr → Bool
 
 /-- Whether the reader can read the body of a law. There is no reading of
 `inject(e)`. -/
-def readable (d : FnDecl) : Bool := !((d.body.map (·.refs (d.params.map nameOf))).getD []).contains "inject"
+def readable (d : FnDecl) : Bool := !((d.body.map (·.refs (d.params.map Param.name))).getD []).contains "inject"
 
 /-- The bodies of the functions, and of the laws that they take a value from: what
 such a law returns is part of what the function computes. The cases of a law
@@ -996,7 +979,7 @@ private def declaration (f : FnInfo) (says d : FnDecl) (own : View) : R Unit := 
   let some whole := (← read).w.defs.lookup f.key | if says.law then return else wrong d.pos s!"{d.name} has no translation"
   -- What runs has every name unfolded. Where the entry says the same, its name will do.
   let whole := if (own.bodies f.key).isSome then .global f.key else whole
-  let names := d.params.map nameOf
+  let names := d.params.map Param.name
   set start
   enter d.pos d.name own body names f.ty whole []
 

@@ -124,6 +124,8 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
 
 private def compare (a b proofs : List String) : Run UInt32 := do
   let (a,b,proofs) := (← readAll a,← readAll b,← readAll proofs)
+  -- What both say in the same words is compared as words. Words that mean nothing are no answer.
+  for all in [a,b] do discard <| MonadExcept.ofExcept (build all)
   -- What is given proves the second Spec over the holes of the first. For the
   -- other direction, compare the other way round.
   let there ← MonadExcept.ofExcept (follows a b proofs {left := 800})

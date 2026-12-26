@@ -367,7 +367,7 @@ with tempfile.TemporaryDirectory() as d:
                                  "S(j) => { let (_, h) = (%s: test(j, y), test(j, test(x, y))); h }; } }" % label))
         rejects([path], "test may call itself only on a part of the value it matches first")
     # A number is read as constructors, so no variable has the name of one.
-    for body in ("fn f(Z: N): N { Z }", "Spec Q { fn f(n: N): N; } Impl I : Q { fn f(n) { let g = fn(Z) { Z }; g(n) } }",
+    for body in ("fn f(Z: N): N { Z }", "Spec Q { fn f(n: N): N; } Impl I : Q { fn f(n) { let g = fn(Z: N) { Z }; g(n) } }",
                  "fn f(n: N): N { match n as Z { _ => n; } }", "fn f(p: (Z: N, N)): N { Z }", "fn f(n: N): (N, N) { (Z: n, n) }",
                  "fn f(g: (Z: N) -> N): N { g(Z) }", "data D { D(Z: N); }"):
         path.write_text(NAMES % body if "Impl" not in body else "Library L { data N { Z; S(N); } } " + body)
@@ -399,6 +399,21 @@ with tempfile.TemporaryDirectory() as d:
         old.write_text(f"Spec P {{ data B {{ L; H; }} fn get: B; law l: {get} == H; }}")
         out = subprocess.run([BIN, old, "--fill"], capture_output=True, text=True, timeout=60).stdout
         assert "fn get { H }" in out, out
+    # Neither is a value that the name of a type hides, nor a law about names that mean nothing.
+    for f, g in (("B", "x: B"), ("x: B", "y: B"), ("P.B", "B")):
+        for p, x in ((old, f), (new, g)):
+            p.write_text("Spec P { data B { B; H; } fn f(%s): B { B } fn g(b: B): B; law l: g(H) == f(H); }" % x)
+        accepts(["--compare", old, "--", new], says="equivalent\nthe second from the first: the laws are the same\nthe first from the second: the laws are the same")
+    old.write_text("Spec P { data B { B; H; } fn f(B): B { B } fn g(b: B): B; law l: g(H) == f(H); }")
+    new.write_text("Spec P { data B { B; H; } fn f(x: B): B { x } fn g(b: B): B; law l: g(H) == f(H); }")
+    out = subprocess.run([BIN, "--compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
+    assert out.startswith("incomparable"), out
+    for law in ("miss == miss", "Miss == Miss", "B(B) == B"):
+        old.write_text("Spec P { data B { B; H; } law l: %s; }" % law)
+        rejects(["--compare", old, "--", old], "")
+    # Parameters without a name can be filled.
+    old.write_text("Spec P { data N { Z; S(N); } fn f(N, N): N; law l(n: N, m: N): f(n, m) == m; law k(N): f(Z, Z) == Z; }")
+    accepts([old, "--fill"])
     for p, x in ((old, "A = 0; B = 1;"), (new, "A = 1; B = 0;")):
         p.write_text("Spec A { data N { %s } fn f(n: N): N { 0 } law l(n: N): f(n) == A; }" % x)
     out = subprocess.run([BIN, "--compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout

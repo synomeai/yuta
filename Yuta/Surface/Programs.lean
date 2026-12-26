@@ -89,9 +89,9 @@ structure Program (s : Sig) (M : Marks) (all : List Module) (views : Views₀) :
   a `fn(...)` still waits for its argument. It holds for every body without
   `fn(...)` (`Calm.rests`). -/
   told : ∀ {θ c m v x f m' d b}, views θ c m v → Names v x f → Meaning.body all m x = some (m',d) → d.body = some b →
-    (∃ p, b = .name p "refl" [] ∧ "refl" ∉ d.params.map nameOf ∧ Ends s M d.params.length (θ.act f.ty)) ∨
+    (∃ p, b = .name p "refl" [] ∧ "refl" ∉ d.params.map Param.name ∧ Ends s M d.params.length (θ.act f.ty)) ∨
     ∃ θ' c' own a whole, views θ' c' m' own ∧ IsTy s (One θ') Plain a ∧ Ev (θ.act f.ty) (θ'.act a) ∧ In Plain 0 whole ∧ Ev (θ.act (.global f.key)) (θ'.act whole) ∧
-      ∃ p name u r, Here s M Plain θ' u c' ∧ enter p name own b (d.params.map nameOf) a whole [] u c' = .ok r ∧
+      ∃ p name u r, Here s M Plain θ' u c' ∧ enter p name own b (d.params.map Param.name) a whole [] u c' = .ok r ∧
       ∀ vars a t e y, everywhere 256 (sameBody p name b a t) {own with vars} e = .ok y → Rests s {own with vars} b a
 
 section
@@ -192,7 +192,7 @@ theorem Program.knows {views} (P : Program s M all views) : ∀ K {θ c m v}, vi
     rw [ite_eq_right (by simp [n₁]),ite_eq_right (by simp [n₂])] at ev
     obtain ⟨⟨m',d⟩,hb,ev⟩ := boundOption ev
     obtain ⟨b,db,ev⟩ := boundOption ev
-    have names : d.params.map nameOf = d.params.map Meaning.paramName := List.map_congr_left fun a _ => nameParam a
+    have names : d.params.map Param.name = d.params.map Param.name := rfl
     rcases P.told vw nm hb db with ⟨p',rfl,ne,ends⟩ | ⟨θ',c',own,a,whole,vo,kf,eq,kw,ag,p',name,u,r,Hu,q,rest⟩
     · split at ev
       · rename_i e

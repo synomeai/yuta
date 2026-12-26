@@ -134,7 +134,7 @@ structure Speaks (s : Sig) (M : Marks) (all : List Module) (home : String) (n : 
     ∀ {N K ρ w}, Sees s M all home (K+cost N) θ v ρ → evalAt all N home ρ e = some w → At s M all K w (θ.act t) (θ.act a)
   lambda : ∀ {L θ v c d p ps body g t a}, Here s M L θ v c → IsTy s (One θ) L g → lambda n p ps body g v c = .ok ((t,a),d) → d.waiting = [] →
     (ps = [] → ∀ {N K ρ w}, Sees s M all home (K+cost N) θ v ρ → evalAt all N home ρ body = some w → At s M all K w (θ.act t) (θ.act g)) ∧
-    (ps ≠ [] → ∀ {K ρ}, Sees s M all home K θ v ρ → At s M all K (.fn home ρ (ps.map Meaning.paramName) body) (θ.act t) (θ.act g))
+    (ps ≠ [] → ∀ {K ρ}, Sees s M all home K θ v ρ → At s M all K (.fn home ρ (ps.map Param.name) body) (θ.act t) (θ.act g))
   apply : ∀ {L θ v c d p f a xs t b}, Here s M L θ v c → Is s (One θ) L f a → apply n p f a xs v c = .ok ((t,b),d) → d.waiting = [] →
     ∀ {N m K ρ g ws w}, Sees s M all home (K+m*(cost m+1)+cost N) θ v ρ → At s M all (K+m*(cost m+1)) g (θ.act f) (θ.act a) →
       xs.mapM (evalAt all N home ρ) = some ws → applyAt all m g ws = some w → At s M all K w (θ.act t) (θ.act b)
@@ -261,14 +261,10 @@ theorem speakCheck {e a t} (H : Here s M L θ v c) (k : IsTy s (One θ) L a) (q 
       exact j.conv (.refl _) (e₃.trans e₂.symm)
     · obtain ⟨_,_,p,_⟩ := runBind.mp q; cases p
 
-theorem nameParam (a : Param) : nameOf a = Meaning.paramName a := by
-  obtain ⟨p,u,n,t⟩ := a
-  rfl
-
 include D full h in
 theorem speakLambda {p ps body g t a} (H : Here s M L θ v c) (k : IsTy s (One θ) L g) (q : lambda (n+1) p ps body g v c = .ok ((t,a),d)) (z : d.waiting = []) :
     (ps = [] → ∀ {N K ρ w}, Sees s M all home (K+cost N) θ v ρ → evalAt all N home ρ body = some w → At s M all K w (θ.act t) (θ.act g)) ∧
-    (ps ≠ [] → ∀ {K ρ}, Sees s M all home K θ v ρ → At s M all K (.fn home ρ (ps.map Meaning.paramName) body) (θ.act t) (θ.act g)) := by
+    (ps ≠ [] → ∀ {K ρ}, Sees s M all home K θ v ρ → At s M all K (.fn home ρ (ps.map Param.name) body) (θ.act t) (θ.act g)) := by
   unfold Reread.lambda at q
   split at q
   · obtain ⟨r,e₁,p₁,q,z₁⟩ := steps q z fun _ => .pure _
@@ -296,11 +292,11 @@ theorem speakLambda {p ps body g t a} (H : Here s M L θ v c) (k : IsTy s (One �
           intro K ρ S
           -- What the body says for an argument.
           have run : ∀ {u}, Shut u → El s.fams u (θ.act x) → ∀ {J w}, J ≤ K → At s M all J w u (θ.act x) →
-              ∃ H' : Here s M (More L c) (SigMap.set θ (freshName c.next) u) {v with vars := [(nameOf a₁,.global (freshName c.next),x)] ++ v.vars} (c.more x),
+              ∃ H' : Here s M (More L c) (SigMap.set θ (freshName c.next) u) {v with vars := [(Param.name a₁,.global (freshName c.next),x)] ++ v.vars} (c.more x),
                 IsTy s (One (SigMap.set θ (freshName c.next) u)) (More L c) (UK2.subst [.global (freshName c.next)] B) ∧
                 (SigMap.set θ (freshName c.next) u).act (UK2.subst [.global (freshName c.next)] B) = UK2.subst [u] (θ.act B) ∧
                 Ev (.app (θ.act (.lam k₁ m₁ x (under c b))) u) ((SigMap.set θ (freshName c.next) u).act b) ∧
-                Sees s M all home J (SigMap.set θ (freshName c.next) u) {v with vars := [(nameOf a₁,.global (freshName c.next),x)] ++ v.vars} ((Meaning.paramName a₁,w)::ρ) := by
+                Sees s M all home J (SigMap.set θ (freshName c.next) u) {v with vars := [(Param.name a₁,.global (freshName c.next),x)] ++ v.vars} ((Param.name a₁,w)::ρ) := by
             intro u sh j J w le wj
             have ext := extSet H.made θ u
             have H₁ := H.more kx.live sh j
@@ -310,7 +306,7 @@ theorem speakLambda {p ps body g t a} (H : Here s M L θ v c) (k : IsTy s (One �
               rw [SigMap.actSub (H₁.closed _ rfl),List.map_cons,List.map_nil,at_,ext.act kg'.live.2]
             have ty := kg'.mean θ rfl
             rw [SigMap.act] at ty
-            have vs : Vars s (One (SigMap.set θ (freshName c.next) u)) (More L c) [(nameOf a₁,.global (freshName c.next),x)] :=
+            have vs : Vars s (One (SigMap.set θ (freshName c.next) u)) (More L c) [(Param.name a₁,.global (freshName c.next),x)] :=
               oneVar ⟨.inr rfl,kx.live.mono sub,fun _ e => by cases e; rw [at_,ext.act kx.live]; exact j⟩
             have H₂ := H₁.within vs
             have kB : IsTy s (One (SigMap.set θ (freshName c.next) u)) (More L c) (UK2.subst [.global (freshName c.next)] B) :=
@@ -321,8 +317,7 @@ theorem speakLambda {p ps body g t a} (H : Here s M L θ v c) (k : IsTy s (One �
               refine Ev.beta.trans ?_
               rw [(boundTerm (d := d) (fun _ l => .inl l) kb mw).2.2 θ _ u (H.closed θ rfl) sh (.refl _ _)]
               exact .refl _
-            · refine Sees.within (ρ' := [(Meaning.paramName a₁,w)]) ((S.down le).on H ext) ?_
-              rw [nameParam]
+            · refine Sees.within (ρ' := [(Param.name a₁,w)]) ((S.down le).on H ext) ?_
               exact .cons (by rw [at_,ext.act kx.live]; exact wj) .nil
           refine At.conv ?_ (.refl _) eg
           rw [At.eq,show θ.act (.pi k₁ m₁ x B) = .pi k₁ m₁ (θ.act x) (θ.act B) by rw [SigMap.act]]

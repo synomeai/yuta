@@ -45,7 +45,7 @@ partial def syn (bound : List String) (e : Syn) : W Syn := do
   | .same p a b => return .same p (← go a) (← go b)
   | .rewrite p k a b => return .rewrite p k (← go a) (← go b)
   | .arrow p o ps t => let (ps,bound) ← params bound ps; return .arrow p o ps (← syn bound t)
-  | .lam p ps t => let (ps,bound) ← params bound (asNames ps); return .lam p (ps.map plain) (← syn bound t)
+  | .lam p ps t => let (ps,bound) ← params bound ps; return .lam p ps (← syn bound t)
   | .tuple p a b => let (ps,bound) ← params bound [a]; return .tuple p (ps.headD a) (← syn bound b)
   | .cases p x n cs => return .cases p (← go x) n (← cs.mapM fun (q,b) => do return (← pat q,← syn (n::q.binds ++ bound) b))
   | .bind p u q t x b => return .bind p u (← pat q) (← t.mapM go) (← go x) (← syn (q.binds ++ bound) b)
@@ -59,10 +59,6 @@ partial def pat : Pat → W Pat
   | .ctor p c xs => return .ctor p (← long all m often true c) (← xs.mapM pat)
   | .tuple p a b => return .tuple p (← pat a) (← pat b)
   | q => return q
-/-- As it is printed: `fn(x)`. -/
-partial def plain : Param → Param
-  | .mk p u x none => .mk p u "" (some (.name p x []))
-  | a => a
 end
 
 def item : Item → W Item

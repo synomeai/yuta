@@ -17,8 +17,10 @@ inductive Name where
   declares it, as for `refl`. There are several only until that is refused. -/
   | decl (means : List String) (x : String)
   /-- The constructor `x` of one of the types `means`: the expected type decides.
-  Empty for a number that is not the name of one. -/
-  | ctor (means : List String) (x : String)
+  With each type comes the declaration that shows its constructors, which is
+  another one where a hidden type is filled. Empty for a number that is not the
+  name of one. -/
+  | ctor (means : List (String × String)) (x : String)
   deriving DecidableEq, Repr, Inhabited, Hashable
 
 /-- A declaration by meaning. `shown` are the names that its variables were
@@ -77,11 +79,12 @@ end Traverse
 def Name.keys (f : String → String) : Name → Name
   | .bound i => .bound i
   | .decl ks x => .decl (ks.map f) ((ks.head?.map fun k => lastName (f k)).getD x)
-  | .ctor ks x => .ctor (ks.map f) x
+  | .ctor ks x => .ctor (ks.map fun (k,d) => (f k,f d)) x
 
 def Name.uses : Name → List String
   | .bound _ => []
-  | .decl ks _ | .ctor ks _ => ks
+  | .decl ks _ => ks
+  | .ctor ks _ => ks.flatMap fun (k,d) => if k == d then [k] else [k,d]
 
 /-- The variables of a declaration, counted from `n`. -/
 def Item.shift (n : Nat) (i : Item Name) : Item Name :=
@@ -132,19 +135,23 @@ def Place.key (s : Place) (m : Module) (x : String) : String :=
 
 /-- What `x` means here when no variable has that name: a type, or else a
 function or constructor. The own module comes first for all but constructors. -/
-def Place.means (s : Place) (type : Bool) (x : String) : List String :=
+def Place.means (s : Place) (type : Bool) (x : String) : Name :=
   let from_ := fun (k : String) => s.all.find? (·.name == k)
-  List.eraseDups <| if isUpper x && !type then
-    (s.sight.filterMap from_).flatMap fun m => m.items.filterMap fun
-      | .data d => if (d.ctors.getD []).any (·.name == bare m.name x) then some (s.key m d.name) else none
+  let named := fun (none_ : Bool) => if none_ then x else lastName x
+  if isUpper x && !type then
+    let ks := List.eraseDups <| (s.sight.filterMap from_).flatMap fun m => m.items.filterMap fun
+      | .data d => if (d.ctors.getD []).any (·.name == bare m.name x) then some (s.key m d.name,m.name ++ "." ++ d.name) else none
       | _ => none
-  else (Names.front (nameScopes s.all s.home s.sight x)).filterMap fun k => (from_ k).map (s.key · (bare k x))
+    .ctor ks (named ks.isEmpty)
+  else
+    let ks := List.eraseDups <| (Names.front (nameScopes s.all s.home s.sight x)).filterMap fun k => (from_ k).map (s.key · (bare k x))
+    .decl ks (named ks.isEmpty)
 
 /-! Reading. -/
 
 structure Reading where
   shown : Array String := #[]
-  known : Std.HashMap (Bool × String) (List String) := {}
+  known : Std.HashMap (Bool × String) Name := {}
 
 abbrev Read := StateM Reading
 
@@ -154,20 +161,16 @@ abbrev Locals := List (String × Nat)
 variable (s : Place)
 
 private def outside (type : Bool) (x : String) : Read Name := do
-  let ks ← match (← get).known.get? (type,x) with
-    | some ks => pure ks
-    | none =>
-      let ks := s.means type x
-      modify fun r => {r with known := r.known.insert (type,x) ks}
-      pure ks
-  let y := if ks.isEmpty then x else lastName x
-  return if isUpper x && !type then .ctor ks y else .decl ks y
+  if let some y := (← get).known.get? (type,x) then return y
+  let y := s.means type x
+  modify fun r => {r with known := r.known.insert (type,x) y}
+  return y
 
 /-- Introduce `x`. An unnamed variable has a number, too. -/
 private def enter (vars : Locals) (x : String) : Read (Name × Locals) := do
   let i := (← get).shown.size
   modify fun r => {r with shown := r.shown.push x}
-  return (.bound i,if x == "" || x == "_" then vars else (x,i)::vars)
+  return (.bound i,if x == "" then vars else (x,i)::vars)
 
 private def pat (vars : Locals) : Pat → Read (Pat Name × Locals)
   | .wild p => return (.wild p,vars)
@@ -199,7 +202,7 @@ private partial def tree (type : Bool) (vars : Locals) (e : Syn) : Read (Syn Nam
   | .same p a b => return .same p (← value a) (← value b)
   | .rewrite p k a b => return .rewrite p k (← value a) (← tree type vars b)
   | .arrow p o ps t => let (ps,vars) ← params vars ps; return .arrow p o ps (← tree true vars t)
-  | .lam p ps b => let (ps,vars) ← params vars (asNames ps); return .lam p ps (← tree type vars b)
+  | .lam p ps b => let (ps,vars) ← params vars ps; return .lam p ps (← tree type vars b)
   | .tuple p a b =>
     if type then
       let (as,vars) ← params vars [a]
@@ -255,10 +258,14 @@ def Syn.resolve (e : Syn) : Syn Name := ((tree s false [] e).run {}).1
 
 /-- The shortest name for a declaration here: with its module only where the
 name alone would mean something else. -/
-private def Place.word (type : Bool) (ks : List String) (x : String) : Read String := do
-  let alone := (← outside s type x).uses
-  return match (ks.map fun k => (k.splitOn ".").headD "").eraseDups with
-    | [k] => if alone == ks then x else k ++ "." ++ x
+private def Place.word (y : Name) : Read String := do
+  let (type,from_,x) := match y with
+    | .bound _ => (false,[],"")
+    | .decl ks x => (true,ks,x)
+    | .ctor ks x => (false,ks.map Prod.snd,x)
+  let alone ← outside s type x
+  return match (from_.map fun k => (k.splitOn ".").headD "").eraseDups with
+    | [k] => if alone == y then x else k ++ "." ++ x
     | _ => x
 
 /-- `x` with primes, until nobody has the name. -/
@@ -275,8 +282,7 @@ def Resolved.write (r : Resolved) : Item :=
     for x in r.item.names do
       unless words.contains x do match x with
         | .bound i => words := words.insert x (r.shown[i]?.getD "")
-        | .decl ks y => words := words.insert x (← Place.word s true ks y)
-        | .ctor ks y => words := words.insert x (← Place.word s false ks y)
+        | _ => words := words.insert x (← Place.word s x)
     let decls := words.toList.filterMap fun | (.decl ..,x) => some x | _ => none
     let mut used := words.toList.map Prod.snd
     let mut new : List (String × String) := []

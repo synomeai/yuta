@@ -52,7 +52,7 @@ inductive Syn (ν : Type := String) where
   | rewrite (p : Pos) (back : Bool) (e body : Syn ν)
   /-- `?name`: a part still to be written. -/
   | hole (p : Pos) (x : String)
-/-- A missing name is empty. A missing type comes from the hole being filled
+/-- A missing name is empty, also where `_` is written. A missing type comes from the hole being filled
 or from the expected function type. -/
 inductive Param (ν : Type := String) where
   | mk (p : Pos) (usage : Option Mode) (name : ν) (ty : Option (Syn ν))
@@ -64,13 +64,6 @@ def Param.pos : Param ν → Pos | .mk p .. => p
 def Param.usage : Param ν → Option Mode | .mk _ u .. => u
 def Param.name : Param ν → ν | .mk _ _ x _ => x
 def Param.ty : Param ν → Option (Syn ν) | .mk _ _ _ t => t
-
-/-- The parameters of `fn(x) { ... }`, where a lone name is the parameter and not its type. -/
-def Param.asBinder : Param → Param
-  | .mk p u "" (some (.name _ x [])) => .mk p u x none
-  | a => a
-
-def asNames (ps : List Param) : List Param := ps.map Param.asBinder
 
 def Syn.pos : Syn → Pos
   | .known _ => {}
@@ -228,7 +221,7 @@ partial def Syn.free (type : Bool) (bound : List String) (e : Syn) : List Occurr
   | .same _ a b => value a ++ value b
   | .rewrite _ _ a b => value a ++ b.free type bound
   | .arrow _ _ ps t => tel true bound ps t
-  | .lam _ ps t => tel false bound (asNames ps) t
+  | .lam _ ps t => tel false bound ps t
   | .tuple _ a b => if type then tel true bound [a] b else (a.ty.map value).getD [] ++ value b
   | .cases _ x e arms => value x ++ arms.flatMap fun (p,b) =>
       pat bound p ++ b.free type (e :: p.binds ++ bound)
