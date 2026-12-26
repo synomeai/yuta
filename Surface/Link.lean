@@ -152,7 +152,7 @@ def linkType (w : World) (l : Linking) (k : String) (share hole : Bool) (f : Fam
   let made : Made := .data name share false ⟨f.indices.map l.names.map.act,f.rows.map l.names.map.row⟩ none
   let out := if found then out else {out with env := out.env.know made}
   let l := to {l with out} name
-  let kernel := l.out.env.kernel.learn w.env.kernel k name l.names.name l.names.map.act
+  let kernel := l.out.env.kernel.learn w.env.kernel k name fun x => l.names.consts.getD x x
   let out := {out with env := {out.env with kernel}}
   let mut equalities := out.equalities
   if let some (a,_) := w.equalities.find? (·.2 == k) then
@@ -183,7 +183,7 @@ def linkTerm (w : World) (l : Linking) (k : String) (b : Binder) (body : Option 
   -- Two parts may contain the same declaration.
   if let some g := out.env.globals.find? (·.name == k) then
     let l' := to l k
-    if (b.mode == .index || g.binding.mode == b.mode) && (out.env.kernel.bodies.get? k).any (·.get == l'.placed body) then return l'
+    if (b.mode == .index || g.binding.mode == b.mode) && out.env.kernel.bodies.get? k == some (l'.placed body) then return l'
     throw s!"{k} has two different meanings"
   let act := l.names.map.act
   let env := out.env.know (.const k ⟨b.mode,act b.ty⟩ (some (act body)))
