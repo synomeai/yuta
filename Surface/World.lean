@@ -115,6 +115,9 @@ structure World where
   /-- The same modules with every hole and every type argument unknown. Each
   type is declared there once, and is the same for all who use the modules. -/
   base : Option World := none
+  /-- Types with unknown arguments whose declaration has begun. A type that one
+  of them needs, such as `D[Nat]` for a field of `D[T]`, stands for itself. -/
+  making : List TRef := []
   deriving Inhabited
 
 abbrev M := StateT World Err

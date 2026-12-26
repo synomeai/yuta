@@ -516,6 +516,12 @@ ACCEPTED += [
      [], None),
 ]
 
+ACCEPTED += [
+    ("a type uses itself at one type", 'Library A { data N { Z; S(N); } data E[T] { K(F[N]); M(T); } data F[T] { Q(E[N]); R(T, T); } data G[T] { G(E[F[T]], T); L(G[N]); H; } fn e(d: E[N]): N { match d { K(x) => f(x); M(n) => n; } } fn f(d: F[N]): N { match d { Q(x) => e(x); R(a, b) => b; } } fn go(g: G[(N, N)]): N { match g { G(M(R(a, b)), c) => Z; G(M(Q(x)), c) => e(x); G(K(x), c) => f(x); L(h) => S(S(Z)); H => Z; } } fn gen[X](x: X, d: E[X]): N { match d { K(y) => f(y); M(z) => Z; } } fn us(n: N): N { gen[N](n, K(R(Z, S(n)))) } }', ["go", "G(M(Q(M(S(Z)))),(Z,Z))"], "S(Z)"),
+    ("and a list of itself", 'Library A { data N { Z; } data P[A] { P1(A); } data D[T] { D0; D1(D[N]); D2(P[D[T]]); } fn f(x: D[N]): N { Z } }', [], None),
+    ("such a type over a hidden type", 'Library A { data N { Z; S(N); } data B { X; Y; } data P[A] { P0; P1(A, P[A]); } } Spec Q { use A; data H; } Library L { use A; use Q; data D[T] { D0; D1(P[H], T); } data E[T, U] { E0; E1(U); E2(D[E[B, B]], P[E[U, N]]); } fn f0(x: D[D[B]]): N { match x { D0 => S(Z); _ => Z; } } fn f1(x: E[H, H]): N { match x { E0 => S(Z); _ => Z; } } fn f2(x: E[(N, N), B]): N { match x { E0 => S(Z); _ => Z; } } fn g[X](x: D[N]): N { match x { D0 => S(Z); _ => Z; } } fn h: N { g[B](D0) } } Impl I : Q { use L; data H { I(N); J(B, N); } }', ["h"], "S(Z)"),
+]
+
 
 def call(program, run=()):
     text = program if program.startswith(("Spec", "Library")) else "Library M {\n%s\n%s\n}" % (BASE, program)

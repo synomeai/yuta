@@ -160,38 +160,45 @@ def entry (d : Kernel) (t : Expr) : Expr := d.writeAt 0 t
 
 def typeOfHole (f : Family) : Expr := f.indices.foldr (.pi .many .index) (.univ 0)
 
+deriving instance Hashable for YutaUsage.Calls, YutaUsage.PassMode, YutaUsage.Mode, UK2.Expr, UK2.Binder, UK2.Field, UK2.Row, UK2.Family
+
 /-- The closed form of a family, with its bodies in place, and which of its
-parameters must be types whose values can be copied. -/
+parameters must be types whose values can be copied. Two parts may see different
+bodies behind one name, so the name in the table tells the content as well. -/
 def closed (d : Kernel) (name : String) (share : Bool) (f : Family) : Needs × Param.Decl × List Nat :=
   let terms := f.indices ++ f.rows.flatMap fun r => r.fields.flatMap (fun | .stored b => [b.ty] | .child _ ix => ix) ++ r.result
   let ks := d.close (terms.map d.explicit)
   let n := ks.length
   let look := fun (ks : List String) k i => match ks.idxOf? k with | some j => .var (i+(ks.length-1-j)) | none => .global k
   let types := ks.zipIdx.map fun (k,i) => bindNames (look (ks.take i)) 0 ((d.open_.get? k).getD (.univ 0))
-  let needs : Needs := ⟨name,ks.map .global,types⟩
-  let all := d.needs.insert name needs
+  let args := ks.map Expr.global
+  let all := d.needs.insert name ⟨name,args,types⟩
   let go := write (look ks) fun k n => (all.get? k).map (·.bind (look ks) n)
   let fields := fun (r : Row) => types.map (Field.stored ∘ Binder.index) ++ r.fields.zipIdx.map fun
     | (.stored b,i) => .stored {b with ty := go i b.ty}
     | (.child m ix,i) => .child m (Param.paramVars n i ++ ix.map (go i))
   let rows := f.rows.map fun r => (⟨fields r,Param.paramVars n r.fields.length ++ r.result.map (go r.fields.length)⟩ : Row)
-  let decl : Param.Decl := ⟨name,n,if share then some [] else none,⟨types ++ f.indices.zipIdx.map fun (a,i) => go i a,rows⟩⟩
+  let shape : Family := ⟨types ++ f.indices.zipIdx.map fun (a,i) => go i a,rows⟩
+  let own := s!"{name}#{hash (n,share,shape)}"
+  let decl : Param.Decl := ⟨own,n,if share then some [] else none,shape⟩
   let copied := ks.zipIdx.filterMap fun (k,i) =>
     if (d.level.get? k).any fun l => d.module.scope.names[d.module.items.length-1-l]? == some .copied then some i else none
-  (needs,decl,copied)
+  (⟨own,args,types⟩,decl,copied)
 
 def extend (d : Kernel) (name : String) (i : Item) (f : Kernel → Kernel) : Option Kernel := do
   let m ← d.module.push d.log.tabled.table.2.ready i
   return f {d with module := m, level := d.level.insert name d.module.items.length}
 
-def family (d : Kernel) (f : Param.Decl) (need : List Nat) (n : Needs) : Option Kernel :=
+def family (d : Kernel) (name : String) (f : Param.Decl) (need : List Nat) (n : Needs) : Option Kernel :=
+  -- The table of another part may have it.
+  if d.fams.sig.find f.name == some f && d.fams.need f.name == need then some {d with needs := d.needs.insert name n} else
   let T := d.log.tabled.table
   match OneContext.dataR T.1 f need with
   | .isFalse _ => none
   | .isTrue ok =>
     let log := d.log.push f need ok
     have w : OneContext.Larger d.fams (d.fams.push f need) := (OneContext.Larger.refl _).more need ok.1.1.2.1
-    some {d with fams := _, log, module := d.module.larger w T.1.known log.tabled.table.1.tidy, needs := d.needs.insert f.name n}
+    some {d with fams := _, log, module := d.module.larger w T.1.known log.tabled.table.1.tidy, needs := d.needs.insert name n}
 
 /-- The same entries over a table that has the families of `T` as well. -/
 def adopt (d : Kernel) (T : Table) : Option Kernel := do
@@ -243,7 +250,7 @@ def push (d : Kernel) : Made → Option Kernel
     else if let some d := known.bind (d.alias k share f) then return d
     else
       let (n,g,need) := d.closed k share f
-      d.family g need n
+      d.family k g need n
   | .const k b body => do
     guard (fixedAt 0 b.ty && body.all (fixedAt 0))
     d.extend k ⟨b.mode,d.entry b.ty,body.map d.entry⟩ fun d' => match body with
