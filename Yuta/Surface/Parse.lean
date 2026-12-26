@@ -77,16 +77,18 @@ def usages : List (String × Mode) := [("once",.pass .linear),("reuse",.pass .re
 private def keywords := ["data","type","fn","law","use","match","as","let","rewrite","Spec","Impl",
   "Proof","Library","for"] ++ usages.map Prod.fst
 
-private def ident : P (Pos × String) := do
+/-- `_` says that something gets no name, so only a variable may be written so. -/
+private def ident (blank := false) : P (Pos × String) := do
   let t ← next
   unless t.word && !keywords.contains t.text && !isNumeral t.text do fail t.pos s!"expected a name before {describe t}"
+  if t.text == "_" && !blank then fail t.pos "_ stands for no name; write a name here"
   return (t.pos,t.text)
 
 /-- A name or a number. -/
-private def nameOrNumeral : P (Pos × String) := do
+private def nameOrNumeral (blank := false) : P (Pos × String) := do
   let t ← peek
   if t.word && isNumeral t.text then discard next; return (t.pos,t.text)
-  ident
+  ident blank
 
 /-- Names with a meaning of their own in expressions. Nothing else can have them. -/
 def builtin := ["refl","absurd","inject"]
@@ -95,8 +97,8 @@ private def notBuiltin (p : Pos) (x : String) : P Unit := do
   if builtin.contains x then fail p s!"{x} has a meaning of its own; choose another name"
 
 /-- A name that is introduced here. -/
-private def newName : P (Pos × String) := do
-  let (p,x) ← ident
+private def newName (blank := false) : P (Pos × String) := do
+  let (p,x) ← ident blank
   notBuiltin p x
   return (p,x)
 
@@ -106,7 +108,7 @@ private def small (p : Pos) (x : String) : P Unit := do
   if !x.isEmpty && isUpper x then fail p s!"variable {x} must start with a small letter"
 
 private def variable_ : P (Pos × String) := do
-  let (p,x) ← newName
+  let (p,x) ← newName true
   small p x
   return (p,x)
 
@@ -118,11 +120,11 @@ private partial def sepBy (close : String) (item : P α) : P (List α) := do
   return x :: (← sepBy close item)
 
 /-- Only names introduced together compete. Outer scopes and other arms
-are independent. Anonymous types have no name. -/
+are independent. Anonymous types and `_` have no name. -/
 private def distinctBinders (sites : List (Pos × String)) : P Unit := do
   let mut seen : List (String × Pos) := []
   for (p,x) in sites do
-    if x.isEmpty then continue
+    if x.isEmpty || x == "_" then continue
     if let some first := seen.lookup x then
       fail p s!"duplicate binder {x}, first bound at {first.show}"
     seen := (x,p) :: seen
@@ -134,6 +136,10 @@ private def checkParams (ps : List Param) : P Unit := do
     small a.pos a.name
   distinctBinders (ps.map fun a => (a.pos,a.name))
 
+/-- Where a parameter without a name is a type, `_` is none. -/
+private def typed (ps : List Param) : P Unit := do
+  for a in ps do if a.ty.isNone then fail a.pos "_ stands for no name; write a type here"
+
 private partial def pattern : P Pat := do
   if ← is "(" then
     let p := (← next).pos
@@ -142,7 +148,7 @@ private partial def pattern : P Pat := do
       | [a] => return a
       | a::ps => return .tuple p a (← nest ps)
     return ← nest (← sepBy ")" pattern)
-  let (p,x) ← nameOrNumeral
+  let (p,x) ← nameOrNumeral true
   if x == "_" then return .wild p
   unless isUpper x do
     notBuiltin p x
@@ -203,6 +209,7 @@ parenthesised list before an arrow is a parameter list. -/
 partial def parens : P Syn := do
   let p := (← next).pos
   let ps ← sepBy ")" param
+  typed ps
   let t ← peek
   if t.text == "->" || t.text == "-o" then
     discard next
@@ -225,6 +232,7 @@ partial def param : P Param := do
     let (_,x) ← variable_
     want ":"
     return .mk p u x (some (← expr))
+  if ← eat "_" then return .mk p u "_" none
   return .mk p u "" (some (← expr))
 
 partial def arms (eq : Option (Pos × String)) : P (List (Pat × Syn)) := do
@@ -283,6 +291,7 @@ private partial def ctors : P (List Ctor) := do
   let (p,x) ← nameOrNumeral
   unless isUpper x do fail p s!"constructor {x} must start with a capital letter"
   let fields ← if ← eat "(" then sepBy ")" param else pure []
+  typed fields
   checkParams fields
   let result ← if ← eat ":" then some <$> expr else pure none
   let adds ← if ← eat "=" then

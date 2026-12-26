@@ -34,7 +34,7 @@ partial def common (old new : List Module) (holes : Bool) : List String :=
   let start := new.flatMap fun m => match old.find? (·.name == m.name) with
     | none => []
     | some n => (named m).filterMap fun i =>
-      if (holes || !isHole i) && !fills new m i && (named n).any (·.text == i.text) then some (m.name ++ "." ++ i.name) else none
+      if (holes || !isHole i) && !fills new m i && (named n).any (·.same i) then some (m.name ++ "." ++ i.name) else none
   shrink start
 where
   shrink (same : List String) : List String :=
@@ -186,7 +186,7 @@ private partial def related (v : Versions) (home : Module) (t x y : Syn) : L Syn
       | none => pure none
       | some cs => do
         let there := v.new.any fun m => m.items.any fun
-          | .data e => e.name == prime x && (Item.data e).text == ((Item.data d).map v.rename).text
+          | .data e => e.name == prime x && (Item.data e).same ((Item.data d).map v.rename)
           | _ => false
         unless there || !v.primed.contains x do fail p s!"the versions have different types {x}"
         some <$> cs.mapM fun c => do
@@ -233,7 +233,7 @@ def Versions.exchange (v : Versions) : Err Module := do
       | .data d =>
         unless d.tparams.isEmpty && d.indices.isEmpty do
           fail d.pos s!"{d.name} has parameters, and such a state cannot be exchanged yet"
-        unless there.any (·.text == (i.map v.rename).text) do fail d.pos s!"the new version has no type {d.name} declared in the same way"
+        unless there.any (·.same (i.map v.rename)) do fail d.pos s!"the new version has no type {d.name} declared in the same way"
         let (same,s) ← (related v m (nm d.name) (nm "s") (app_ s!"move{d.name}" [nm "s"])).run st
         st := s
         moves := moves ++ [
@@ -241,7 +241,7 @@ def Versions.exchange (v : Versions) : Err Module := do
           .fn {pos := d.pos, name := s!"moved{d.name}", law := true, params := [arg "s" (nm d.name) (usageIn v (nm d.name))], out := some same, body := none}]
       | .fn d =>
         if d.law then continue
-        unless there.any (·.text == (i.map v.rename).text) do fail d.pos s!"the new version has no {d.name} with the same type"
+        unless there.any (·.same (i.map v.rename)) do fail d.pos s!"the new version has no {d.name} with the same type"
         let some out := d.out | fail d.pos s!"write the result type of {d.name}"
         let mut ps := []
         let mut right := []

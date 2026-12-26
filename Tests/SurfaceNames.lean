@@ -62,6 +62,17 @@ private def depends (x src : String) : Option Bool := do return (← (parseTerm 
 #guard depends "x" "(y: A, B((x: Z, x)))" == some true
 #guard depends "N" "(n: N, N)" == some false
 
+/-! A declaration is the same as what is printed for it, wherever that is written. -/
+private def again (src : String) : Bool :=
+  let items := fun (s : String) => ((parse "" s).toOption.getD []).flatMap (·.items)
+  let xs := items s!"Library M {"{"} {src} {"}"}"
+  let ys := items ("\n\n" ++ (Module.text {pos := {}, role := .library, name := "M", items := xs}))
+  !xs.isEmpty && xs.length == ys.length && (xs.zip ys).all fun (a,b) => a.same b
+#guard again "data N { 0; S(N) = 1; } data B { A = 0; B(x: N) = 2; } type D[T](n: N) { C(once x: T, x == x): D[T](Z); }"
+#guard again "fn f[T](g: (x: T) -o (T, T), ghost n: N): (a: N, a == n) { let once (a, _) = g(n); rewrite <- h; match a as e { S(k) => (x: k, fn(y, _) { y }); _ => ?q; } } law l;"
+#guard !((parse "" "Library M { data N { A = 0; B = 1; } data N { A = 1; B = 0; } }").toOption.getD []).any fun m =>
+  match m.items with | [a,b] => a.same b | _ => true
+
 /-! What `refs` leaves out does not matter to what an expression computes. All
 expressions of two levels from the ones below, at two values for each variable. -/
 private def names := ["a","b"]
