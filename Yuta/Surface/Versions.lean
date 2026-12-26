@@ -136,12 +136,12 @@ private def nm (x : String) (ts : List Syn := []) : Syn := .name {} x ts
 private def app_ (x : String) (xs : List Syn) : Syn := if xs.isEmpty then nm x else .call {} (nm x) xs
 private def arg (x : String) (t : Syn) (u : Option YutaUsage.Mode := none) : Param := .mk {} u x (some t)
 
-private def changedIn (v : Versions) (t : Syn) : Bool := (t.refs []).any v.primed.contains
+private def changedIn (v : Versions) (t : Syn) : Bool := t.typeRefs.any v.primed.contains
 
 /-- `once` for a resource. A law with such a parameter is used by laws alone,
 so its proof may speak of the state as often as it needs to. -/
 private def usageIn (v : Versions) (t : Syn) : Option YutaUsage.Mode :=
-  if (t.refs []).any fun x => v.old.any fun m => m.items.any fun
+  if t.typeRefs.any fun x => v.old.any fun m => m.items.any fun
     | .data d => d.name == x && !d.info
     | _ => false then some (.pass .linear) else none
 

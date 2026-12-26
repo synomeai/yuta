@@ -249,7 +249,7 @@ def refOf (fuel : Nat) (e : Syn) : R (Option TRef) :=
     return r
   let one := fun (a : Param) (rest : Syn) => do
     let some t := a.ty | wrong a.pos "missing type"
-    if a.name != "" && (rest.refs []).contains a.name then wrong a.pos "a type argument depends on a value"
+    if rest.dependsOn a.name then wrong a.pos "a type argument depends on a value"
     return (← modeOf a.usage t false,← given t)
   match e with
   | .name _ x ts =>
@@ -389,13 +389,13 @@ def waitName (n : Nat) : String := "$fn" ++ toString n
 def sameWaiting (p : Pos) (ps : List Param) (body : Syn) (g : Expr) (f : Waiting) : R Bool := do
   let v ← read
   unless f.pos == p && f.view.mods == v.mods && f.view.tps == v.tps do return false
-  let names := body.refs (ps.map nameOf)
-  let mine := v.vars.filter fun x => names.contains x.1
-  let its := f.view.vars.filter fun x => names.contains x.1
-  unless mine.map (·.1) == its.map (·.1) do return false
   unless (← settle f.type) == (← settle g) do return false
-  (mine.zip its).allM fun ((_,t,a),(_,u,b)) => do
-    return (← settle t) == (← settle u) && (← settle a) == (← settle b)
+  -- The values that the body uses.
+  (body.refs (ps.map nameOf)).allM fun x => do
+    match v.vars.lookup x,f.view.vars.lookup x with
+    | some (t,a),some (u,b) => return (← settle t) == (← settle u) && (← settle a) == (← settle b)
+    | none,none => return true
+    | _,_ => return false
 
 /-- A function that waits for its argument. Read again with the same values, it
 is the same constant. -/

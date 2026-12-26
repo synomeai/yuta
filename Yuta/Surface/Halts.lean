@@ -14,7 +14,7 @@ namespace Surface.Reread
 open UK2 UK2.Expr UK3
 open _root_.Param (Sig Declared Decl)
 open OneContext.Moves (Even El Ty Vals Shut Ev Tells)
-open Meaning (evalAt applyAt local_ paramName Below)
+open Meaning (evalAt applyAt paramName Below)
 open Structural
 
 variable {s : Sig} {M : Marks} {all : List Module} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case} {plan : Plan} {rank : Nat} {B : Bounds}

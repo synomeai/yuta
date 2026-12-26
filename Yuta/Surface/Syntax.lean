@@ -160,71 +160,91 @@ def Pat.bindingSites : Pat → List (Pos × String)
 
 def Pat.binds (q : Pat) : List String := q.bindingSites.map Prod.snd
 
-/-- One lexical walk. Record the binders introduced inside the expression,
-not the surrounding parameters: recursion must tell them apart. A constructor
-in a pattern is a reference, but cannot be a recursive call. -/
+/-- **The variable that a name means.** Only a declaration takes type arguments,
+so a name with some is never a variable. -/
+def local_ (vars : List (String × α)) (x : String) (ts : List Syn) : Option α :=
+  if ts.isEmpty then vars.lookup x else none
+
+/-- A name where it is used. `bound` are the variables introduced around it
+inside the expression, not the surrounding parameters: recursion must tell them
+apart. A constructor in a pattern is a reference, but cannot be a recursive call. -/
 structure Occurrence where
   name : String
+  /-- Whether it names a type. Types and values do not hide each other. -/
+  type : Bool
+  targs : List Syn
   bound : List String
   args : Option (List Syn)
 
-partial def Syn.free (bound : List String) : Syn → List Occurrence
+/-- Whether the variables `bound` leave the name alone. -/
+def Occurrence.outside (bound : List String) (o : Occurrence) : Bool :=
+  o.type || o.args.isNone || !(o.targs.isEmpty && bound.contains o.name)
+
+/-- **What is in scope where.** `(x: a, b)` is a type or a value. In the type `x`
+stands for the first part in `b`. In the value it is a label and binds nothing.
+So the walk knows whether `e` is a `type`. -/
+partial def Syn.free (type : Bool) (bound : List String) (e : Syn) : List Occurrence :=
+  let value := Syn.free false bound
+  match e with
   | .known _ | .hole .. => []
-  | .name _ x ts => headRef bound x ts []
-  | .call _ (.name _ x ts) xs => headRef bound x ts xs ++ xs.flatMap (free bound)
-  | .call _ f xs => f.free bound ++ xs.flatMap (free bound)
-  | .same _ a b | .rewrite _ _ a b => a.free bound ++ b.free bound
-  | .arrow _ _ ps t => tel bound ps t
-  | .lam _ ps t => tel bound (asNames ps) t
-  | .tuple _ a b => tel bound [a] b
-  | .cases _ x e arms => x.free bound ++ arms.flatMap fun (p,b) =>
-      pat bound p ++ b.free (e :: p.binds ++ bound)
-  | .bind _ _ p t x b => (t.map (free bound)).getD [] ++ x.free bound ++
-      pat bound p ++ b.free (p.binds ++ bound)
+  | .name _ x ts => head bound x ts []
+  | .call _ (.name _ x ts) xs => head bound x ts xs ++ xs.flatMap value
+  | .call _ f xs => f.free type bound ++ xs.flatMap value
+  | .same _ a b => value a ++ value b
+  | .rewrite _ _ a b => value a ++ b.free type bound
+  | .arrow _ _ ps t => tel true bound ps t
+  | .lam _ ps t => tel false bound (asNames ps) t
+  | .tuple _ a b => if type then tel true bound [a] b else (a.ty.map value).getD [] ++ value b
+  | .cases _ x e arms => value x ++ arms.flatMap fun (p,b) =>
+      pat bound p ++ b.free type (e :: p.binds ++ bound)
+  | .bind _ _ p t x b => (t.map (free true bound)).getD [] ++ value x ++
+      pat bound p ++ b.free type (p.binds ++ bound)
 where
-  headRef (bound : List String) (x : String) (ts xs : List Syn) : List Occurrence :=
-    (if bound.contains x then [] else [⟨x,bound,some xs⟩]) ++ ts.flatMap (free bound)
-  tel (bound : List String) : List Param → Syn → List Occurrence
-    | [],t => t.free bound
-    | p::ps,t => (p.ty.map (free bound)).getD [] ++ tel (p.name::bound) ps t
+  head (bound : List String) (x : String) (ts xs : List Syn) : List Occurrence :=
+    [⟨x,type,ts,bound,some xs⟩].filter (·.outside bound) ++ ts.flatMap (free true bound)
+  /-- Parameters, each in scope of what follows it, and what they are in front of. -/
+  tel (type : Bool) (bound : List String) : List Param → Syn → List Occurrence
+    | [],t => t.free type bound
+    | p::ps,t => (p.ty.map (free true bound)).getD [] ++ tel type (p.name::bound) ps t
   pat (bound : List String) : Pat → List Occurrence
-    | .ctor _ c xs => ⟨c,bound,none⟩ :: xs.flatMap (pat bound)
+    | .ctor _ c xs => ⟨c,false,[],bound,none⟩ :: xs.flatMap (pat bound)
     | .tuple _ a b => pat bound a ++ pat bound b
     | _ => []
 
 /-- Parameters of the surrounding function mask free uses without becoming
 inner binders themselves. Constructor patterns do not look up variables. -/
 def Syn.external (bound : List String) (t : Syn) : List Occurrence :=
-  (t.free []).filter fun o => o.args.isNone || !bound.contains o.name
+  (t.free false []).filter (·.outside bound)
 
+/-- The names that a value uses. -/
 def Syn.refs (bound : List String) (t : Syn) : List String :=
   (t.external bound).map Occurrence.name
 
+/-- The names that a type uses. -/
+def Syn.typeRefs (t : Syn) : List String := (t.free true []).map Occurrence.name
+
+/-- Whether a type depends on the variable `x`. -/
+def Syn.dependsOn (t : Syn) (x : String) : Bool := (t.free true []).any fun o => o.name == x && !o.outside [x]
+
 def Syn.callsOf (f : String) (params : List String) (t : Syn) : List (List Syn × List String) :=
-  (t.external params).filterMap fun o => if o.name == f then o.args.map (·,o.bound) else none
+  (t.external params).filterMap fun o => if o.name == f && !o.type then o.args.map (·,o.bound) else none
 
 theorem Syn.call_iff {f : String} {params : List String} {t : Syn} {xs bs} :
-    (xs,bs) ∈ t.callsOf f params ↔ f ∉ params ∧ ⟨f,bs,some xs⟩ ∈ t.free [] := by
+    (xs,bs) ∈ t.callsOf f params ↔ ∃ ts, (ts.isEmpty && params.contains f) = false ∧ ⟨f,false,ts,bs,some xs⟩ ∈ t.free false [] := by
   constructor
   · intro h
-    obtain ⟨⟨x,b,a⟩,mem,e⟩ := List.mem_filterMap.mp h
+    obtain ⟨⟨x,y,ts,b,a⟩,mem,e⟩ := List.mem_filterMap.mp h
     obtain ⟨mem,k⟩ := List.mem_filter.mp mem
-    cases a <;> simp at e
+    cases a <;> cases y <;> simp at e
     obtain ⟨rfl,rfl,rfl⟩ := e
-    exact ⟨by simpa using k,mem⟩
-  · rintro ⟨h,mem⟩
-    exact List.mem_filterMap.mpr ⟨⟨f,bs,some xs⟩,List.mem_filter.mpr ⟨mem,by simp [h]⟩,by simp⟩
-
-theorem Syn.shadowed {f : String} {params : List String} (h : f ∈ params) (t : Syn) :
-    t.callsOf f params = [] := by
-  apply List.eq_nil_iff_forall_not_mem.mpr
-  rintro ⟨xs,bs⟩ hz
-  exact (call_iff.mp hz).1 h
+    exact ⟨ts,by simpa only [Occurrence.outside,Option.isNone_some,Bool.false_or,Bool.not_eq_true'] using k,mem⟩
+  · rintro ⟨ts,h,mem⟩
+    exact List.mem_filterMap.mpr ⟨⟨f,false,ts,bs,some xs⟩,List.mem_filter.mpr ⟨mem,by simp only [Occurrence.outside,h]; rfl⟩,by simp⟩
 
 theorem Syn.call_is_free {f : String} {params : List String} {t : Syn} {xs bs}
     (h : (xs,bs) ∈ t.callsOf f params) : f ∈ t.refs params := by
-  obtain ⟨notBound,mem⟩ := call_iff.mp h
-  exact List.mem_map.mpr ⟨⟨f,bs,some xs⟩,List.mem_filter.mpr ⟨mem,by simp [notBound]⟩,rfl⟩
+  obtain ⟨ts,notBound,mem⟩ := call_iff.mp h
+  exact List.mem_map.mpr ⟨⟨f,false,ts,bs,some xs⟩,List.mem_filter.mpr ⟨mem,by simp only [Occurrence.outside,notBound]; rfl⟩,rfl⟩
 
 /-- Whether a call means `k`, which is `absurd` or `inject`, and not a declared
 function of that name: it has one argument and no type arguments. In the same
@@ -241,16 +261,14 @@ partial def Syn.open_ : Syn → Bool
   | .cases _ x _ arms => x.open_ || arms.any (·.2.open_)
   | _ => false
 
-def telescopeRefs (bound : List String) (ps : List Param) (t : Syn) : List String :=
-  (Syn.free.tel bound ps t).map Occurrence.name
-
-private def unit : Syn := .name {} "" []
+/-- The names used in a declaration with the type parameters `ts` and the parameters `ps`. -/
+def telescopeRefs (ts : List String) (ps : List Param) (type : Bool) (t : Option Syn) : List String :=
+  ((Syn.free.tel type [] ps (t.getD (.known default))).filter fun o => !(o.type && ts.contains o.name)).map Occurrence.name
 
 def Item.refs : Item → List String
   | .use .. => []
-  | .data d => telescopeRefs d.tparams d.indices unit ++
-      (d.ctors.getD []).flatMap fun c => telescopeRefs d.tparams c.fields (c.result.getD unit)
-  | .fn f => telescopeRefs f.tparams f.params (f.out.getD unit) ++
-      telescopeRefs f.tparams f.params (f.body.getD unit)
+  | .data d => telescopeRefs d.tparams d.indices true none ++
+      (d.ctors.getD []).flatMap fun c => telescopeRefs d.tparams c.fields true c.result
+  | .fn f => telescopeRefs f.tparams f.params true f.out ++ telescopeRefs f.tparams f.params false f.body
 
 end Surface
