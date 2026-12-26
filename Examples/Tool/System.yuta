@@ -1,0 +1,13 @@
+// What a tool may ask of the outside, and how it may be answered.
+Library System {
+  use Word; use Bytes; use Talk;
+  data Request { Read; Write(Bytes); }
+  data Reply { Got(Bytes); Eof; Written; Failed; }
+  // How the tool ended: the number for the shell.
+  data Exit { Exit(Byte); }
+  fn exit[S](n: Byte): Talk[Request, Reply, After[S, Exit]] { ret(Done(Exit(n))) }
+  // Write, and end with `n`, or with 2 when that fails.
+  fn say[S](b: Bytes, n: Byte): Talk[Request, Reply, After[S, Exit]] {
+    ask(Write(b), fn(r) { match r { Written => exit(n); _ => exit(2); } })
+  }
+}

@@ -48,6 +48,7 @@ git switch --detach archive/before-proof-cleanup   # 当時のコマンドを動
 - [外の世界とつなぐ](surface/outside.md)　道具を1歩の関数、外の世界を選択を受け取る関数で書く。UK-H41。
 - [バイト列と機械の数](surface/bytes.md)　検査は1回、適用は何度でも。バイトの速い実装は、元のコードと全部のバイトで照合する。UK-H42。
 - [構成子を関数として渡すことと、数の書き方](surface/short-forms.md)　型から決まる短い書き方を、完全な形に書き下してから読む。UK-H45、UK-H46、UK-H47。
+- [型の表現を1つの条件で決める](surface/machine.md)　1語の数、配列、普通の順番の書き方、`wc` と `grep`。証明はこれから。UK-H48。[コンパイラの設計](surface/compiler.md) はその続きの案。
 - [本の貸し出し管理を .yuta だけで書く](surface/uk-h8-lending.md)、[内部の形を仕様に書かずに部品を交換する](surface/uk-h3.md)
 - [外したコマンドと、失われた機能](history/removed-commands.md)　作り直すときの出発点。[旧核から UK への移行の記録](kernel/uk-migration.md)
 
