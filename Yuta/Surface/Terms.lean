@@ -172,10 +172,9 @@ partial def shapeMotive (k : String) (sort : Expr) (leaf : Nat → List (Expr ×
       return b.abstractBody (← shapeMotive k sort leaf (depth+n) idx (done.map fun (z,e) => (up z,e)) rest)
     return .elim d bits large arms z
 
-/-- The shapes of the indices `ix`, as far as every row, and every other value of
-the family that the motive will be used at, says what is there. -/
-def shapesOf (f : Family) (ix : List Expr) (others : List (List Expr) := []) : M (List IndexShape) :=
-  return shapesFrom (← get) (← (f.rows.map (·.result) ++ others).mapM (·.mapM normal)) ix
+/-- The shapes of the indices `ix`, as far as every row says what is there. -/
+def shapesOf (f : Family) (ix : List Expr) : M (List IndexShape) :=
+  return shapesFrom (← get) (← f.rows.mapM (·.result.mapM normal)) ix
 
 /-- Shapes for a match, which also ask for an equation where one case has another
 constructor than the index and one does not say. For `h : Le(n, Z)` the case
@@ -1673,11 +1672,10 @@ partial def recurse (t : Task) : M Expr := do
   let some inst := (← get).instOf k ix | failAt t.pos s!"{t.name} cannot match this value"
   -- Parts of a type that refers to this one share its family, but stay fields.
   let own := inst.sort.isPrefixOf
-  let shapes ← shapesOf f ix (f.rows.flatMap fun row => row.fields.filterMap fun
-    | .child _ ci => if own ci then some ci else none
-    | .stored _ => none)
+  let shapes ← shapesOf f ix
   let motive ← motiveOf k shapes (← typeOf s goal) t.subject goal
-  let routes ← routesTo f shapes own
+  -- At a part whose indices have other shapes, the motive says nothing.
+  let routes ← routesTo f shapes fun ci => own ci && (solveAll shapes ci).isSome
   let eliminate ← recursor [t] k f routes motive fun deep row j bits b own => do
     if (solveAll shapes (← row.result.mapM normal)).isNone then return .intro k j own
     let g ← branchGoal b k j row motive
@@ -1718,10 +1716,14 @@ partial def arm (t : Task) (inst : Inst) (k : String) (j : Nat) (s : Scope) (goa
       if r.pats.all plain && visible &&
           ((← typeOf here (.var (t.open_.reverse.idxOf q))) matches .fam ..) then
         let fixed := (t.at_,whole) :: t.fixed.map fun (i,v) => (i,lift depth v)
-        return ← recurse {t with
-          scope := here, at_ := q, rebound := t.open_, open_ := t.open_.erase q
-          out := goal, arms := arms.map fun (a,b) => ⟨[a],[],b,a.pos⟩
-          pos := p, grouped := false, fixed}
+        -- The results there are may be enough. Then this is a match as any other.
+        let before ← get
+        try return ← matrix s goal fields rows t.pos catch _ =>
+          set before
+          return ← recurse {t with
+            scope := here, at_ := q, rebound := t.open_, open_ := t.open_.erase q
+            out := goal, arms := arms.map fun (a,b) => ⟨[a],[],b,a.pos⟩
+            pos := p, grouped := false, fixed}
     matrix s goal fields rows t.pos
 
 /-- Bind the parameters that change between calls. Terms in `keep` follow. -/
