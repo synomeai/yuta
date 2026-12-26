@@ -95,6 +95,14 @@ structure Hole where
   calls : List (Expr × Expr) := []
   deriving Inhabited
 
+/-- What the names of a part have become. The others stay as they are. -/
+structure Renaming where
+  fams : Std.HashMap String String := {}
+  consts : Std.HashMap String String := {}
+
+def Renaming.name (n : Renaming) (k : String) : String := (n.consts.get? k).getD (n.fams.getD k k)
+def Renaming.map (n : Renaming) : UK3.SigMap := ⟨fun k => n.fams.getD k k,fun k => .global (n.consts.getD k k)⟩
+
 structure World where
   holes : List Hole := []
   env : Env := {}
@@ -118,6 +126,12 @@ structure World where
   /-- Types with unknown arguments whose declaration has begun. A type that one
   of them needs, such as `D[Nat]` for a field of `D[T]`, stands for itself. -/
   making : List TRef := []
+  /-- For a filler, the modules that fill nothing, checked with every hole
+  unknown, their declarations by name, and what the names of those that were
+  taken are here. -/
+  rest : Option World := none
+  made : Std.HashMap String Made := {}
+  taken : Renaming := {}
   deriving Inhabited
 
 abbrev M := StateT World Err

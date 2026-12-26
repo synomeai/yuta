@@ -1,4 +1,4 @@
-import Surface.Types
+import Surface.Take
 import Surface.Names
 
 /-! Terms, proofs and case analysis. Laws are functions whose result is a
@@ -1179,6 +1179,7 @@ partial def demand (p : Pos) (base : String) (targs : List TRef) : M FnInfo := d
   | .done f => return f
   | .busy => failAt p s!"{short base} depends on itself"
   | .pending =>
+    if let some f ← takeFn ⟨check,synth,demand⟩ key base entry then return f
     define key base entry
 
 partial def setState (key : String) (st : State) : M Unit :=
