@@ -455,7 +455,7 @@ roots = ["research.Parameters.Check", "research.Parameters.Meaning", "research.P
 # One context for constants and local variables, tried outside the kernel.
 [[lean_lib]]
 name = "OneContext"
-roots = ["research.OneContext.Check", "Tests.ContextCases", "Tests.ColumnKernels", "Tests.ParameterSearch"]
+roots = ["research.OneContext.Copies", "research.OneContext.Evidence", "research.OneContext.Check", "Tests.ContextCases", "Tests.ColumnKernels", "Tests.ParameterSearch"]
 
 [[lean_exe]]
 name = "one-context"
