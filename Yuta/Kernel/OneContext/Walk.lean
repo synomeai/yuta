@@ -7,7 +7,6 @@ accept. -/
 namespace OneContext
 open UK2 UK3 Expr Param
 open YutaUsage (Mode Fits Calls)
-open UK3.Compute (settled)
 open M1.Total (reaches nf same StableForm stableOfSettled stableUnique Rule found require thenR yields viaPi viaPair both)
 open Via
 
@@ -20,11 +19,12 @@ local macro "paid" : tactic => `(tactic| first
 
 /-! ## Evidence -/
 
+theorem copiesNF {d free a} (sn : SN a) : copies d free (nf a sn) = true ↔ Copyable d free a := by
+  obtain ⟨q,s⟩ := reaches sn
+  exact ⟨fun c => ⟨_,q,c⟩,fun ⟨_,p,c⟩ => copiesStar c (Param.starOf (p.join.symm.trans q.join) s)⟩
+
 def copyR {d : Sig} {free : Nat → Bool} {a : Expr} (sn : SN a) : Decidable (Copyable d free a) :=
-  if h : copies d free (nf a sn) = true then .isTrue ⟨_,(reaches sn).1,(reaches sn).2,h⟩
-  else .isFalse fun ⟨n,p,s,c⟩ => h (by
-    have := Compute.starSettled (starTo p (reaches sn).1 (reaches sn).2) s
-    rwa [← this])
+  decidable_of_iff (copies d free (nf a sn) = true) (copiesNF sn)
 
 def asksR (ok : Ready D.sig) (w : Formed D.sig g) (b : Binder) (u : TypeOf D.sig g b.ty) : Decidable (Asks D.sig g b) :=
   if h : (b.mode == .pass .reuse || b.mode == .pass .ghostReuse) = true then

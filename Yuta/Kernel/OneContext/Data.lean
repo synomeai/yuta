@@ -271,8 +271,12 @@ theorem ParamsW.opened (K : Declared D.sig) (h : HeadW D f need) : Formed (D.ope
   exact grow (h.2.2.2.2.2.1.formed .nil)
 
 def fieldWR (ok : Ready D.sig) {g : Ctx} (w : Formed D.sig g) (f : Decl) (i : Nat) (b : Binder) (ty : TypeOf D.sig g (still b.ty)) : Decidable (FieldW D f i g b) :=
-  both (asksR ok w ⟨b.mode,still b.ty⟩ ty) fun _ =>
-    if h : f.share.isSome = true ∧ b.mode.consumes = true then
+  both (asksR ok w ⟨b.mode,still b.ty⟩ ty) fun asks =>
+    -- A successful check with just the context marks also covers the extra
+    -- permissions of the family. Do not normalize the field a second time.
+    if m : (b.mode == .pass .reuse || b.mode == .pass .ghostReuse) = true then
+      .isTrue fun _ _ => (asks m).more (fun _ _ h => h) fun v h => by simp [allowed,h]
+    else if h : f.share.isSome = true ∧ b.mode.consumes = true then
       match copyR (d := D.sig) (free := allowed f i g) (typeSN ok w ty) with
       | .isTrue c => .isTrue fun _ _ => c
       | .isFalse c => .isFalse fun a => c (a h.1 h.2)

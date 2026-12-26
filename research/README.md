@@ -10,6 +10,7 @@
 | `UK2/`、`UK25/`、`UK3/`、`M1/`、`Parameters/` | [核](../Yuta/Kernel/README.md)と同じ名前のフォルダのうち、今の証明が使わない定理と試験 |
 | `UK35/`、`UK4/`、`UKModel/`、`YutaRun/` | 一階の関数のコンパイラとその正しさの証明、検査済みの項の再利用 |
 | `CSZ/`、`B64D/` | 要求、資源、状態の模型 |
+| `Copyable/` | 複製できる型の判断の、前の規則との同値(UK-H51) |
 | `tests/` | 上の定理の試験と反例探し |
 | [foundations](foundations/README.md) | 基礎研究の Python とノート |
 | [notes](#ノート) | 実験の説明と判断の記録 |

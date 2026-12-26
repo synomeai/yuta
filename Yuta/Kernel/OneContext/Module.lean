@@ -120,7 +120,7 @@ theorem ItemOK.move (ok : Ready D.sig) {i : Item} (a : ItemOK D S i) {r h} (m : 
   obtain ⟨u,s⟩ := a.shown
   refine ⟨by rw [atMap]; exact moveType ok m a.type,⟨u,s.move ok ⟨_,a.type.choose_spec⟩ m⟩,fun t b => ?_⟩
   obtain ⟨j,g,v,s,c⟩ := a.body t b
-  exact ⟨by rw [atMap,atMap]; exact substitution ok.tidy j m.typed,by rw [atMap]; exact g.sub ok m ⟨_,j⟩,v,s.move ok ⟨_,j⟩ m,c⟩
+  exact ⟨by rw [atMap,atMap]; exact substitution ok.tidy j m.typed,by rw [atMap]; exact g.sub m,v,s.move ok ⟨_,j⟩ m,c⟩
 
 /-- `S'` has the names of `S`, and what they stand for is moved by a typed map. -/
 inductive Follows (D : Fams) (S : Scope) : Scope → Prop where

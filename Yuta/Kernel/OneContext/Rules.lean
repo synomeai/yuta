@@ -185,48 +185,48 @@ theorem Admit.move (ok : Ready D.sig) {live t u} (a : Admit D S live t u) :
     obtain ⟨u,v⟩ := needs j.choose_spec
     have y := y ⟨_,v.choose_spec⟩ (m.under ok u)
     rw [mapBind,onBinder,← atMap (h := h)] at y
-    exact .pi (by rw [atMap]; exact q.sub ok m ⟨_,u.choose_spec⟩) (x ⟨_,u.choose_spec⟩ m) y
+    exact .pi (by rw [atMap]; exact q.sub m) (x ⟨_,u.choose_spec⟩ m) y
   | @sigma b _ T a _ e _ _ q q' _ _ x y =>
     intro r h j m
     rw [atSigma] at j
     obtain ⟨u,v⟩ := needs j.choose_spec
     have m' := m.under ok (b := b) u
     have y := y ⟨_,v.choose_spec⟩ m'
-    have q' := Asks.sub ok m' (b := ⟨_,(T.bind ⟨b,T.at_ a⟩).at_ e⟩) ⟨_,v.choose_spec⟩ q'
+    have q' := Asks.sub m' (b := ⟨_,(T.bind ⟨b,T.at_ a⟩).at_ e⟩) q'
     simp only [onBinder] at q'
     rw [← atUnder r h,← atMap r h] at q'
     rw [mapBind,onBinder,← atMap (h := h)] at y
-    exact .sigma (by rw [atMap]; exact q.sub ok m ⟨_,u.choose_spec⟩) q' (x ⟨_,u.choose_spec⟩ m) y
+    exact .sigma (by rw [atMap]; exact q.sub m) q' (x ⟨_,u.choose_spec⟩ m) y
   | lam q _ _ close x y =>
     intro r h j m
     rw [atLam] at j
     obtain ⟨u,v⟩ := needs j.choose_spec
     have y := y v (m.under ok u)
     rw [mapBind,onBinder,← atMap (h := h)] at y
-    exact .lam (by rw [atMap]; exact q.sub ok m ⟨_,u.choose_spec⟩) (x ⟨_,u.choose_spec⟩ m) y close
+    exact .lam (by rw [atMap]; exact q.sub m) (x ⟨_,u.choose_spec⟩ m) y close
   | redex q ty arg gives _ _ _ close w x y =>
     intro r h j m
     rw [atRedex] at j
     have y := y j m
     rw [mapPut,← atMap (h := h)] at y
-    refine .redex (by rw [atMap]; exact q.sub ok m ⟨_,ty.choose_spec⟩) ?_ ?_ ?_ (w ⟨_,ty.choose_spec⟩ m) (x ⟨_,arg⟩ m) y close
+    refine .redex (by rw [atMap]; exact q.sub m) ?_ ?_ ?_ (w ⟨_,ty.choose_spec⟩ m) (x ⟨_,arg⟩ m) y close
     · rw [atMap]; exact moveType ok m ty
     · rw [atMap,atMap]; exact substitution sig arg m.typed
-    · rw [atMap]; exact gives.sub ok m ⟨_,arg⟩
+    · rw [atMap]; exact gives.sub m
   | app no f _ _ gives x y =>
     intro r h j m
     rw [atApp no] at j
     obtain ⟨_,_,_,_,_,z⟩ := needs j.choose_spec
     have f' := substitution sig f m.typed
     rw [runPi,← atMap (h := h)] at f'
-    exact .app no f' (x ⟨_,f⟩ m) (y ⟨_,z⟩ m) (by rw [atMap]; exact gives.sub ok m ⟨_,z⟩)
+    exact .app no f' (x ⟨_,f⟩ m) (y ⟨_,z⟩ m) (by rw [atMap]; exact gives.sub m)
   | pack v _ _ _ q q' a b c =>
     intro r h j m
     rw [atPack] at j
     obtain ⟨⟨_,i⟩,_,_,_,_,_,x,y⟩ := packNeeds j
     have v := v.runBoth r
     rw [runSigma,← atMap (h := h)] at v
-    exact .pack v (a ⟨_,i⟩ m) (b ⟨_,x⟩ m) (c ⟨_,y⟩ m) (by rw [atMap]; exact q.sub ok m ⟨_,x⟩) (by rw [atMap]; exact q'.sub ok m ⟨_,y⟩)
+    exact .pack v (a ⟨_,i⟩ m) (b ⟨_,x⟩ m) (c ⟨_,y⟩ m) (by rw [atMap]; exact q.sub m) (by rw [atMap]; exact q'.sub m)
   | @split b c a e S _ x' _ _ _ _ _ f ty _ _ _ close x y z =>
     intro r h j m
     rw [atSplit (.index (.sigma b c a e)) ⟨b,a⟩ ⟨c,e⟩] at j
@@ -247,12 +247,12 @@ theorem Admit.move (ok : Ready D.sig) {live t u} (a : Admit D S live t u) :
     intro r h j m
     rw [atFam] at j
     obtain ⟨_,_,i⟩ := declNeeds j
-    exact .fam f (x (allMap (instHas i)) m) (by rw [mapAt]; exact q.sub ok m (instHas i))
+    exact .fam f (x (allMap (instHas i)) m) (by rw [mapAt]; exact q.sub m)
   | intro f t _ q x =>
     intro r h j m
     rw [atIntro] at j
     obtain ⟨_,_,_,_,i⟩ := declNeeds j
-    exact .intro f t (x (allMap (instHas i)) m) (by rw [mapAt]; exact q.sub ok m (instHas i))
+    exact .intro f t (x (allMap (instHas i)) m) (by rw [mapAt]; exact q.sub m)
   | elim f lp lb _ _ _ x y z =>
     intro r h j m
     rw [atElim] at j
@@ -262,7 +262,7 @@ theorem Admit.move (ok : Ready D.sig) {live t u} (a : Admit D S live t u) :
   | cons _ q _ x y =>
     rename_i r h j m
     have t := j _ (List.mem_cons_self ..)
-    exact .cons (x t m) (by rw [atMap]; exact q.sub ok m t) (y (fun x n => j x (List.mem_cons_of_mem _ n)) m)
+    exact .cons (x t m) (by rw [atMap]; exact q.sub m) (y (fun x n => j x (List.mem_cons_of_mem _ n)) m)
   | empty => exact .empty
   | branch scope _ _ x y =>
     rename_i r h j m

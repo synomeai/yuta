@@ -6,51 +6,6 @@ value never copies something whose type does not allow it. -/
 namespace OneContext
 open UK2 UK3 Expr Param
 open YutaUsage (Mode Fits Calls)
-open UK3.Compute (settled)
-
-/-- More families known and more variables marked. -/
-theorem copiesMore {d d' : Sig} (w : ∀ k s, (d.find k).bind Decl.share = some s → (d'.find k).bind Decl.share = some s) (t : Expr) :
-    ∀ {free free' : Nat → Bool}, (∀ i, free i = true → free' i = true) → copies d free t = true → copies d' free' t = true := by
-  have up : ∀ {m} {free free' : Nat → Bool}, (∀ i, free i = true → free' i = true) → ∀ i, under m free i = true → under m free' i = true := by
-    intro m f f' h i e; cases i with
-    | zero => exact e
-    | succ i => exact h i e
-  induction t using Expr.rec (motive_2 := fun xs => ∀ x ∈ xs, ∀ {free free' : Nat → Bool}, (∀ i, free i = true → free' i = true) →
-      copies d free x = true → copies d' free' x = true) with
-  | univ => intro _ _ _ _; rw [copies]
-  | var i => intro _ _ m h; rw [copies] at h ⊢; exact m i h
-  | pi k => intro _ _ _ h; cases k with
-    | many => rw [copies]
-    | once => rw [copies] at h <;> first | contradiction | (intros; rename_i q; cases q)
-  | lam _ _ _ _ _ ih => intro _ _ m h; rw [copies] at h ⊢; exact ih (up m) h
-  | app _ _ ih _ => intro _ _ m h; rw [copies] at h ⊢; exact ih m h
-  | sigma b c a e x y =>
-    intro _ _ m h; rw [copies] at h ⊢
-    simp only [Bool.and_eq_true,Bool.or_eq_true] at h ⊢
-    exact ⟨h.1.imp_right (x m),h.2.imp_right (y (up m))⟩
-  | fam k xs ih =>
-    intro _ _ m h; rw [copies] at h ⊢
-    split at h
-    · rename_i s e
-      rw [w k s e]
-      simp only [List.all_eq_true] at h ⊢
-      intro i mem
-      have z := h i mem
-      split at z
-      · rename_i l; rw [dite_eq_left l]; exact ih _ (List.getElem_mem l) m z
-      · contradiction
-    · contradiction
-  | nil => rename_i m _ _ _ _; cases m
-  | cons x xs a b =>
-    rename_i y m _ _ n h
-    rcases List.mem_cons.mp m with rfl | m
-    · exact a n h
-    · exact b y m n h
-  | _ => intro _ _ _ h; rw [copies] at h <;> first | contradiction | (intros; contradiction)
-
-theorem Copyable.more {d d' : Sig} {free free' a} (w : ∀ k s, (d.find k).bind Decl.share = some s → (d'.find k).bind Decl.share = some s)
-    (m : ∀ i, free i = true → free' i = true) (h : Copyable d free a) : Copyable d' free' a := by
-  obtain ⟨n,p,s,c⟩ := h; exact ⟨n,p,s,copiesMore w n m c⟩
 
 /-- What the type of field `q` may assume of the older ones. -/
 def assumed (S need : List Nat) (ms : List Mode) (q v : Nat) : Bool :=
@@ -189,26 +144,13 @@ theorem Given.at {d : Sig} {g : Ctx} {ms xs} (h : Given d g ms xs) : ∀ {i : Na
     | zero => cases e; cases e'; exact a
     | succ i => exact ih e e'
 
-theorem telescopeAt {d : Sig} {g : Ctx} {seen bs xs} (t : Telescope d g seen bs) (i : Insts d g seen bs xs) :
-    ∀ {q b}, bs[q]? = some b → TypeOf d g (UK2.subst ((xs.take q).reverse ++ seen) b.ty) := by
-  induction bs generalizing seen xs with
-  | nil => intro q b e; simp at e
-  | cons c bs ih =>
-    intro q b e
-    cases i with
-    | @cons _ x _ _ _ _ j r =>
-      cases q with
-      | zero => cases e; simpa using t.1
-      | succ q => simpa using ih (t.2 x j) r (q := q) (by simpa using e)
-
 /-- When a constructor's value shows its evidence and its type can be copied,
 the type of every field that it pays for can be copied. -/
-theorem Tabled.fields {D : Fams} (h : Tabled D) {g : Ctx} (w : Formed D.sig g) {k i xs ix} (x : Shown D g (.intro k i xs))
+theorem Tabled.fields {D : Fams} (h : Tabled D) {g : Ctx} (_w : Formed D.sig g) {k i xs ix} (x : Shown D g (.intro k i xs))
     (j : Types D.sig g (.intro k i xs) (.fam k ix)) (c : Copyable D.sig (marks g) (.fam k ix)) :
     ∃ f r, D.sig.find k = some f ∧ f.shape.rows[i]? = some r ∧ ∀ q b, (r.fields.map (Field.binding k))[q]? = some b →
       b.mode.consumes = true → Copyable D.sig (marks g) (UK2.subst (xs.take q).reverse b.ty) := by
-  obtain ⟨K,T⟩ := h.table
-  have sig := T.ready.tidy
+  have sig := h.table.2.ready.tidy
   obtain ⟨f,row,found,tag,args,lands⟩ := j.form
   refine ⟨f,row,found,tag,fun q b e m => ?_⟩
   have mem := List.mem_of_getElem? tag
@@ -218,7 +160,7 @@ theorem Tabled.fields {D : Fams} (h : Tabled D) {g : Ctx} (w : Formed D.sig g) {
   have size := instLength args
   rw [List.length_map] at size
   -- The family says which parameters decide.
-  obtain ⟨n,p,s,cn⟩ := c
+  obtain ⟨n,p,cn⟩ := c
   obtain ⟨ys,rfl,near⟩ := Param.starFam p
   rw [copies,found] at cn
   cases share : f.share with
@@ -230,11 +172,9 @@ theorem Tabled.fields {D : Fams} (h : Tabled D) {g : Ctx} (w : Formed D.sig g) {
     rw [← List.map_take,kept.result,← size,paramValues (by omega)] at this
     exact this
   have ql : q < xs.length := by rw [size]; simpa using (List.getElem?_eq_some_iff.mp e).choose
-  have ty := telescopeAt (T.ready.schema.fields g k f found row mem) args e
-  rw [List.append_nil,← runPlug] at ty
   have pure := h.pure k f S found share row mem q b e m
   rw [← runPlug]
-  refine pure.sub (fun v a => ?_) (typeSN T.ready w ty)
+  refine pure.sub (fun v a => ?_)
   unfold assumed at a
   simp only [Bool.and_eq_true,Bool.or_eq_true,decide_eq_true_eq,beq_iff_eq] at a
   obtain ⟨l,a⟩ := a
@@ -257,7 +197,7 @@ theorem Tabled.fields {D : Fams} (h : Tabled D) {g : Ctx} (w : Formed D.sig g) {
       · rename_i ly
         obtain ⟨y,ey,jy⟩ := Param.meetAt front (i := q-1-v) (by rw [List.getElem?_take_of_lt lp]; exact get)
         rw [List.getElem?_take_of_lt lp,List.getElem?_eq_getElem ly] at ey; cases ey
-        exact Copyable.join ⟨_,.refl,listSettled (by simpa only [settled] using s) _ (List.getElem_mem ly),z⟩ jy.symm
+        exact Copyable.join ⟨_,.refl,z⟩ jy.symm
       · contradiction
     · exact fill _ (by simpa using a) _ get
     · exact give.at a get rfl
