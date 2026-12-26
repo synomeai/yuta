@@ -32,8 +32,17 @@ def talk (say : String) := "data W { W(N -> N); } fn get(t: W, n: N): N { match 
 
 def empty := "data V { } fn boom(h: N -> V): V { h(Z) } law lie(h: N -> V): Z == S(Z) { match h(Z) { } } "
 
-/-- What `h` answers is unknown, so the inner function cannot be read in every case. -/
-def higher := "fn at0(h: N -> N): N { h(Z) } fn f(h: (N -> N) -> N): N { at0(fn(y) { match y { Z => Z; S(k) => match h(fn(x) { match x { Z => k; S(j) => j; } }) { Z => Z; S(i) => i; }; } }) }"
+def inner := "at0(fn(y) { match y { Z => Z; S(k) => match h(fn(x) { match x { Z => k; S(j) => j; } }) { Z => Z; S(i) => i; }; } })"
+/-- What `h` answers is unknown, so it is opened while the outer function is read. -/
+def higher := "fn at0(h: N -> N): N { h(Z) } fn f(h: (N -> N) -> N): N { " ++ inner ++ " }"
+/-- The same, in a case that cannot happen. -/
+def higherNever := "fn at0(h: N -> N): N { h(Z) } fn f(h: (N -> N) -> N, e: Z == S(Z)): N { let a: N = " ++ inner ++ "; absurd(e) }"
+
+def moved := empty ++ "data Vec(n: N) { Nil: Vec(Z); Cons(index n: N, x: N, r: Vec(n)): Vec(S(n)); }
+  fn first(v: Vec(S(Z))): N { match v { Cons(n, x, r) => x; } } fn cast(h: N -> V, v: Vec(Z)): Vec(S(Z)) { rewrite <- lie(h); v } "
+
+/-- `h` is unknown, so its answers are opened, each as the answer about this function. -/
+def asks (at_ out : String) := "fn f(k: N, h: (N -> N) -> N): N { match h(fn(x) { match x { Z => k; S(j) => " ++ at_ ++ "; } }) { Z => Z; S(j) => " ++ out ++ "; } }"
 
 def given := "fn at0(h: N -> N): N { h(Z) } fn app(h: N -> N, n: N): N { h(n) } "
 
@@ -68,6 +77,13 @@ def trials : List (String × Bool × String × String) := [
   ("the same, where only the inner one is wrong",true,empty ++ "fn keep(h: N -> V, v: N -> V): V { v(Z) } fn f(n: N): N { Z }",empty ++ "fn keep(h: N -> V, v: N -> V): V { v(Z) } fn f(n: N): N { match boom(fn(y) { boom(fn(x) { match x { Z => T; S(k) => T; } }) }) { } }"),
   ("the same, with a match in both",true,empty ++ "fn f(n: N): N { Z }",empty ++ "fn f(n: N): N { match boom(fn(y) { match y { Z => boom(fn(x) { match x { Z => T; S(k) => T; } }); S(j) => boom(fn(x) { match x { Z => T; S(k) => T; } }); } }) { } }"),
   ("a function given to an unknown function",false,higher,higher),
+  ("a match on what an unknown function says of a function",false,asks "S(k)" "j",asks "S(k)" "j"),
+  ("the same, about another function",true,asks "S(k)" "j",asks "k" "j"),
+  ("the same, another result",true,asks "S(k)" "j",asks "S(k)" "S(j)"),
+  ("a wrong function that moves a value to another type",true,moved ++ "fn f(n: N): N { Z }",moved ++ "fn f(n: N): N { first(cast(fn(x) { match x { Z => T; S(k) => T; } }, Nil)) }"),
+  ("the same, by rewrite",true,moved ++ "fn f(n: N): N { Z }",moved ++ "fn f(n: N): N { first({ rewrite lie(fn(x) { match x { Z => T; S(k) => T; } }); Nil }) }"),
+  ("the same, on a parameter",true,moved ++ "fn f(v: Vec(Z)): N { Z }",moved ++ "fn f(v: Vec(Z)): N { let w: Vec(S(Z)) = { rewrite <- lie(fn(x) { match x { Z => T; S(k) => T; } }); v }; match w { Cons(n, x, r) => Z; Nil => S(Z); } }"),
+  ("a case that cannot happen, after a function given to an unknown one",false,higherNever,higherNever),
   ("no case, by an unknown function",false,empty ++ "fn f(h: N -> V): N { Z }",empty ++ "fn f(h: N -> V): N { match boom(fn(x) { match x { Z => h(Z); S(k) => h(k); } }) { } }"),
   ("match on the result of a function that waits",false,given ++ "fn f(k: N): N { match at0(fn(y) { match y { Z => k; S(j) => j; } }) { Z => Z; S(i) => i; } }",given ++ "fn f(k: N): N { match at0(fn(y) { match y { Z => k; S(j) => j; } }) { Z => Z; S(i) => i; } }"),
   ("the same, another result",true,given ++ "fn f(k: N): N { match at0(fn(y) { match y { Z => k; S(j) => j; } }) { Z => Z; S(i) => i; } }",given ++ "fn f(k: N): N { match at0(fn(y) { match y { Z => S(k); S(j) => j; } }) { Z => Z; S(i) => i; } }"),
