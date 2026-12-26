@@ -29,6 +29,7 @@ TESTS = [
     LEAN + ["Tests/SourceGaps.lean"],
     LEAN + ["Tests/OneGenerate.lean"],
     [sys.executable, "Tests/lex_search.py"],
+    [sys.executable, "Tests/diagnostics.py"],
     [sys.executable, "Tests/ecosystem.py"],
     [sys.executable, "Tests/layers.py"],
 ]
