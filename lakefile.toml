@@ -452,6 +452,19 @@ roots = ["research.Declarations.Judgment", "research.Declarations.Usage", "resea
 name = "Parameters"
 roots = ["research.Parameters.Check", "research.Parameters.Meaning", "research.Parameters.Interp", "research.Parameters.Rules", "research.Parameters.Eliminate", "research.Parameters.Fundamental", "research.Parameters.Strong", "research.Parameters.Sound", "research.Parameters.Transport", "research.Parameters.Subject", "research.Parameters.Unique", "research.Parameters.Schema", "research.Parameters.Decide", "research.Parameters.Demand", "research.Parameters.Infer", "research.Parameters.Audit", "research.Parameters.Usage", "research.Parameters.Reduction", "research.Parameters.Unfold", "research.Parameters.Canonical", "research.Parameters.Renaming","research.Parameters.Linking", "Tests.ParameterCases"]
 
+# One context for constants and local variables, tried outside the kernel.
+[[lean_lib]]
+name = "OneContext"
+roots = ["research.OneContext.Check", "Tests.ColumnKernels"]
+
+[[lean_exe]]
+name = "one-context"
+root = "Tests.OneContext"
+
+[[lean_exe]]
+name = "context-search"
+root = "Tests.ContextSearch"
+
 [[lean_exe]]
 name = "parameter-search"
 root = "Tests.ParameterSearch"
@@ -466,7 +479,7 @@ root = "Tests.DeclarationDigits"
 
 [[lean_exe]]
 name = "column-kernels"
-root = "Tests.ColumnKernels"
+root = "Tests.ColumnKernels.Main"
 
 [[lean_exe]]
 name = "source-meaning"

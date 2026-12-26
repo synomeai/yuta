@@ -487,5 +487,3 @@ def main (args : List String) : IO Unit := do
     for ((a,b),m) in t.why do IO.println s!"    {m}  {a} / {b}"
 
 end ColumnKernels
-
-def main := ColumnKernels.main
