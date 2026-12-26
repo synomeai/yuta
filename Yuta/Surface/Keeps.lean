@@ -12,6 +12,8 @@ theorem Quiet.keeps {A} (h : Quiet x A) : Keeps x := fun v c r d q => by cases (
 theorem Keeps.pure (r : α) : Keeps (pure r : R α) := fun _ _ _ _ q => by cases q; exact .refl _
 theorem Keeps.stop {e} : Keeps (throw e : R α) := fun _ _ _ _ q => by cases q
 theorem Keeps.wrong {p m} : Keeps (Reread.wrong p m : R α) := .stop
+/-- What follows a stop is not reached. -/
+theorem Keeps.wrongBind {p m} {f : α → R β} : Keeps (Reread.wrong p m >>= f) := .stop
 theorem Keeps.deep_ : Keeps (tooDeep : R α) := .stop
 theorem Keeps.bind {f : α → R β} (h : Keeps x) (k : ∀ r, Keeps (f r)) : Keeps (x >>= f) := fun v c r d q => by
   obtain ⟨_,_,a,b⟩ := runBind.mp q
@@ -57,6 +59,10 @@ theorem Keeps.freshBind {a} {f : Expr → R β} (h : ∀ n, Keeps (f (.global (f
   exact (laterMore c _).trans (h _ _ _ _ _ b)
 
 macro "keeps" : tactic => `(tactic| repeat first
+  | with_reducible first
+    | assumption | exact .wrongBind | refine Keeps.freshBind fun _ => ?_ | refine Keeps.bind ?_ fun _ => ?_
+    | exact .pure _ | exact .wrong | exact .stop | refine Keeps.orElse ?_ ?_ | refine Keeps.below ?_ | refine Keeps.outside ?_ | refine Keeps.within ?_
+    | refine Keeps.fitting (fun _ => ?_) _ | split
   | exact .pure _ | exact .wrong | exact .stop | exact .deep_ | exact .openUp _ _ | exact .unreachable_ | exact .later_ | assumption
   | exact Quiet.keeps .read | exact Quiet.keeps .get | exact Quiet.keeps (.ofE _) | exact Quiet.keeps (.settle _)
   | exact (modeOfLooks _ _ _).keeps | exact (refOfLooks _ _).keeps | exact (instNamedLooks _ _).keeps | exact (equalityLooks _ _).keeps

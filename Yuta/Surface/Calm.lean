@@ -49,6 +49,8 @@ theorem Quiet.calm {A} (h : Quiet x A) : Calm x := fun v c z =>
 theorem Calm.pure (r : α) : Calm (pure r : R α) := fun _ _ z => ⟨fun _ _ q => (by cases q; exact z),fun _ _ _ q => (by cases q),fun _ q => by cases q⟩
 theorem Calm.wrong {p m} : Calm (Reread.wrong p m : R α) := fun _ _ _ => ⟨fun _ _ q => (by cases q),fun _ _ _ q => (by cases q),fun _ q => by cases q⟩
 theorem Calm.stop {m} : Calm (throw (.wrong m) : R α) := fun _ _ _ => ⟨fun _ _ q => (by cases q),fun _ _ _ q => (by cases q),fun _ q => by cases q⟩
+/-- What follows a stop is not reached. -/
+theorem Calm.wrongBind {p m} {f : α → R β} : Calm (Reread.wrong p m >>= f) := .stop
 theorem Calm.deep_ : Calm (tooDeep : R α) := .stop
 theorem Calm.bind {f : α → R β} (h : Calm x) (k : ∀ r, Calm (f r)) : Calm (x >>= f) := fun v c z => by
   refine ⟨fun r d q => ?_,fun t a ws q => ?_,fun ws q => ?_⟩
@@ -106,6 +108,10 @@ theorem Calm.below {c} {x : R Expr} (h : Calm x) : Calm (Reread.below c x) := .c
   · exact .throw_ f
 
 macro "calm" : tactic => `(tactic| repeat first
+  | with_reducible first
+    | assumption | exact .wrongBind | refine Calm.bind ?_ fun _ => ?_
+    | exact .pure _ | exact .wrong | exact .stop | refine Calm.orElse ?_ ?_ | refine Calm.below ?_ | refine Calm.within ?_
+    | refine Calm.fitting (fun _ => ?_) _ | split
   | exact .pure _ | exact .wrong | exact .stop | exact .deep_ | exact .openUp _ _ | exact .unreachable_ | exact .fresh_ _ | assumption
   | exact Quiet.calm .read | exact Quiet.calm .get | exact Quiet.calm (.ofE _) | exact Quiet.calm (.settle _)
   | exact (modeOfLooks _ _ _).calm | exact (refOfLooks _ _).calm | exact (instNamedLooks _ _).calm | exact (equalityLooks _ _).calm
