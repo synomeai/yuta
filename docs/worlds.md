@@ -255,7 +255,7 @@ LinkOK     製品指定と b の一致、型適合、契約の証拠、抽象名
 
 ## 実験と残る検証
 
-[Worlds.lean](../research/Worlds.lean) は Lean 上の逐次模型。[Ownership.lean](../Tests/Ownership.lean) は候補核での検査例。次で再現できる。
+[Worlds.lean](../research/Worlds.lean) は Lean 上の逐次模型。Ownership.lean は候補核での検査例。次で再現できる。
 
 ```sh
 lake build CandidateTests PilotTests Yuta KernelTests

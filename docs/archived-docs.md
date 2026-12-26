@@ -9,7 +9,7 @@ git ls-tree --name-only archive/old-docs docs/   # 一覧
 
 ほかの文書に `docs/b32h.md` のようにリンクなしで書いてあり、`docs/` にないものは、このタグで読む。文書が使っていたコマンドを動かすときのタグは [外したコマンド](removed-commands.md) にある。
 
-以下は、題材や核が変わっても使える結論と反例。「Lean」の列は、今も main にある証明。空欄は、タグの文書にだけ根拠がある。
+以下は、題材や核が変わっても使える結論と反例。「Lean」の列は証明の場所。main にあるが、旧核に依存する `Tests/Evolution.lean`、`K10/RetryHost.lean`、`research/CoreContracts.lean` だけは、2026-12-26 に旧核と一緒に main から外したので、タグ `archive/before-proof-cleanup` で読む。空欄は、タグの文書にだけ根拠がある。
 
 ## 仕様と補完
 
@@ -59,4 +59,4 @@ git ls-tree --name-only archive/old-docs docs/   # 一覧
 
 ## 以前の `principles.md`
 
-論理核が何を仮定し何を導くかを、試作核 K2 について説明していた。使用量の要求を任意の追加使用の下で区別するには、少なくとも5つの区別が要るという結果は、[Principles.lean](../research/Principles.lean) の `minimal` に残る。今の [yuta の原則](principles.md) は別の内容である。
+論理核が何を仮定し何を導くかを、試作核 K2 について説明していた。使用量の要求を任意の追加使用の下で区別するには、少なくとも5つの区別が要るという結果は、Principles.lean の `minimal` に残る。今の [yuta の原則](principles.md) は別の内容である。

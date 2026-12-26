@@ -115,7 +115,7 @@
 ## 再現
 
 ```sh
-lake build hole-order hole-merge research.UK3.Patches research.M1.Parallel
+lake build hole-order hole-merge research.M1.Parallel   # UK3.Patches はタグ archive/before-proof-cleanup
 .lake/build/bin/hole-order loud
 .lake/build/bin/hole-merge none 1 150000
 .lake/build/bin/hole-merge saw 1 30000

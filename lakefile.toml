@@ -11,81 +11,8 @@ roots = ["Tests.Binding", "Tests.Check", "Tests.Sigma", "Tests.Boundaries", "Tes
 # Independent experiments. Keep the production targets unchanged.
 [[lean_lib]]
 name = "PilotTests"
-roots = ["research.Pi", "research.Gates", "research.Conversion", "research.Ownership", "research.Worlds", "research.Simulation", "research.Cost", "research.Workload", "research.Lookup", "research.Index", "research.IndexCost", "research.Context", "research.Congruence", "research.Sharing", "research.Usage", "research.Dependency", "research.Mixed", "research.LegacyCapture", "research.CapturePolicy", "research.Reuse", "research.ReuseBoundary", "research.Acquisition", "research.OpenHandoff", "research.StatefulAcquire", "research.LinkedAllocation", "research.Strategy", "research.Principles", "research.ClientTree", "research.ContractClient", "research.ContractSwap", "research.AbstractClient", "research.Composition", "research.LinearLink", "research.StateSwap", "research.K5", "research.K6", "research.K6Binding", "research.K6Handoff", "research.K6Branch", "research.K6Evidence", "research.K6Sigma", "research.K6Capability", "research.K6Library", "research.K70Borrow", "research.K70Rights", "research.K70Sharing", "research.K70Records", "research.K71", "research.K72", "research.K73", "research.K74", "research.K75", "research.K75Family", "research.K76Interaction", "research.K76Data", "research.K76Resource", "research.K76Link", "research.IS1", "research.K77Linear", "research.K77Frame", "research.K77Observe", "research.K78", "research.K79", "research.K710", "research.WorldBoundary", "research.OpenBoundary", "research.K80", "research.K81", "research.K81Ticket", "research.K82", "research.K83", "research.K84", "research.K85", "research.K9", "research.K91", "research.K91AB", "research.K91CD", "research.K91E", "research.T7", "research.T7Algebra", "research.T8", "research.Transform", "research.Observation", "research.KripkePilot", "research.HeadMachine", "research.StoreBoundary", "research.Capabilities", "research.ConversionGate", "research.ConvertRules", "research.ConvertAgreement", "research.ConvertSimulation"]
+roots = ["research.Ownership", "research.Worlds"]
 
-[[lean_lib]]
-name = "Candidate"
-
-[[lean_lib]]
-name = "CandidateTests"
-roots = ["Tests.Candidate", "Tests.ProofSharing", "Tests.Ownership", "Tests.Simulation", "Tests.Elaborate", "Tests.ConvertPi", "Tests.ConvertSigma", "Tests.ConvertCheck", "Tests.Expressiveness", "Tests.Index", "Tests.Context", "Tests.Congruence", "Tests.Sharing", "Tests.Capabilities"]
-
-[[lean_lib]]
-name = "K2"
-
-[[lean_lib]]
-name = "K2Tests"
-roots = ["Tests.K2", "Tests.K2Typing", "Tests.K2Resources", "Tests.K2Convert", "Tests.K2Adversarial", "Tests.K2CapturePolicy", "Tests.K3Boundaries", "Tests.K3Laws", "Tests.K4Reuse", "Tests.K4Acquisition", "Tests.K4Open", "Tests.K4Stateful", "Tests.K4Outcome", "Tests.K3Head", "Tests.Strategy", "Tests.StrategyLaws", "Tests.ClientTree", "Tests.Identity", "Tests.ContractClient", "Tests.ContractSwap", "Tests.AbstractClient", "Tests.Composition", "Tests.LinearLink", "Tests.StateSwap", "Tests.Evolution", "Tests.K5", "Tests.K6", "Tests.K6Binding", "Tests.K6Handoff", "Tests.K6Branch", "Tests.K6Next"]
-
-# Primitive dependent pairs, compared against the unchanged K2 candidate.
-[[lean_lib]]
-name = "K7"
-
-[[lean_lib]]
-name = "K7Tests"
-roots = ["Tests.K7", "Tests.K70", "Tests.K71", "Tests.K72", "Tests.K73", "Tests.K74", "Tests.K75", "Tests.K76", "Tests.K77", "Tests.K78", "Tests.K79", "Tests.K710", "Tests.K80", "Tests.K81", "Tests.K9", "Tests.K91", "Tests.K91Next", "Tests.Transform", "Tests.T7Algebra", "Tests.K92", "Tests.K93", "Tests.K93Next", "Tests.K94", "Tests.K95", "Tests.K95Next", "Tests.K96", "Tests.K97", "Tests.K98", "Tests.K98Batch", "Tests.K99"]
-
-[[lean_lib]]
-name = "K92"
-
-[[lean_lib]]
-name = "K93"
-
-[[lean_lib]]
-name = "K94"
-
-[[lean_lib]]
-name = "K95"
-
-[[lean_lib]]
-name = "K96"
-
-[[lean_lib]]
-name = "K97"
-
-[[lean_lib]]
-name = "K98"
-
-[[lean_lib]]
-name = "K99"
-
-[[lean_lib]]
-name = "K10"
-
-[[lean_lib]]
-name = "K10Tests"
-roots = ["Tests.K10", "Tests.K101", "Tests.K101Pilot", "Tests.K102Exchange", "Tests.K102Retry", "Tests.K103Storage", "Tests.K104Completion", "Tests.K105Buffer", "Tests.K106", "Tests.K106Compare", "Tests.Phases", "Tests.Zero", "Tests.ZeroBoundaries", "Tests.ZeroRescan"]
-
-[[lean_lib]]
-name = "Foundations"
-
-[[lean_lib]]
-name = "K11"
-roots = ["K11.Conversion","K11.Environment","K11.Interaction","K11.Fold","K11.Order","K11.Guarantee","K11.Composition","K11.Linker","K11.Delivery"]
-
-[[lean_lib]]
-name = "K11Tests"
-roots = ["Tests.K11","Tests.K118","Tests.Linker","Tests.Delivery"]
-
-[[lean_lib]]
-name = "Hypotheses"
-roots = ["K11.H.Typed","K11.H.World","K11.H.Refine","K11.H.Link","Tests.Hypotheses","K11.H.Dialog","Tests.Dialog","K11.H.Boundary","Tests.Boundary","K11.H.Authority","Tests.Authority","K11.H.Principles","Tests.Principles","K11.H.Allocation","Tests.Allocation","K11.H.Buffer","Tests.Buffer"]
-
-[[lean_lib]]
-name = "CoreReview"
-roots = ["research.CoreContracts", "Tests.CoreReview"]
-
-# A1: the standalone core must build without the research targets.
 # Usage algebra shared by the kernels. It must not import any of them.
 [[lean_lib]]
 name = "YutaUsage"
@@ -196,10 +123,6 @@ roots = [
 ]
 
 [[lean_lib]]
-name = "RemainingBridgeReview"
-roots = ["research.RemainingBridge"]
-
-[[lean_lib]]
 name = "PolicyReview"
 roots = ["research.PolicyRefinement"]
 
@@ -223,28 +146,12 @@ roots = [
 ]
 
 [[lean_lib]]
-name = "ResumptionReview"
-roots = ["research.B57.Pause", "research.B57.Cursor", "research.B57.Provider", "research.B57.Service"]
-
-[[lean_lib]]
 name = "KernelCandidateReview"
 roots = ["research.UK0.Elimination"]
 
 [[lean_lib]]
 name = "EvidenceReview"
 roots = ["research.B61.Observation"]
-
-[[lean_lib]]
-name = "StatefulReview"
-roots = ["research.B62.State"]
-
-[[lean_lib]]
-name = "StateContextReview"
-roots = ["research.ST.Trials"]
-
-[[lean_lib]]
-name = "SequenceStudy"
-roots = ["research.B62Lib.Library"]
 
 [[lean_lib]]
 name = "InductionReview"
@@ -268,7 +175,7 @@ roots = ["research.UK3.TotalArms", "research.UK3.TotalPrograms", "research.UK3.C
 
 [[lean_lib]]
 name = "UK35Review"
-roots = ["research.UK35.Tests", "research.UK35.Execution", "research.UK35.Logic", "research.UK35.Incremental"]
+roots = ["research.UK35.Execution", "research.UK35.Incremental"]
 
 [[lean_lib]]
 name = "UK4Review"
@@ -276,7 +183,7 @@ roots = ["research.UK4.MeaningRun", "research.UK4.Agreement", "research.UK4.Revi
 
 [[lean_lib]]
 name = "UKModelReview"
-roots = ["research.UKModel.Replay", "research.UKModel.Operations", "research.UKModel.Trace", "research.UKModel.Unification", "Tests.UKUnification"]
+roots = ["research.UKModel.Replay", "research.UKModel.Unification", "Tests.UKUnification"]
 
 # CS17-48, T-Z5: ported from the cloud research records.
 [[lean_lib]]
@@ -317,16 +224,7 @@ roots = ["research.CSZ.Boundary"]
 
 [[lean_lib]]
 name = "TestsExtra"
-roots = [
-  "Tests.DeepRecursion",
-  "Tests.HiddenExchange",
-  "Tests.HiddenSearch",
-  "Tests.KeepSearch",
-  "Tests.Patterns",
-  "Tests.UKBoundary",
-  "Tests.UKHandoff",
-  "Tests.UKResidualExchange",
-]
+roots = ["Tests.DeepRecursion", "Tests.KeepSearch", "Tests.Patterns", "Tests.UKBoundary", "Tests.UKHandoff", "Tests.UKResidualExchange"]
 
 [[lean_lib]]
 name = "GeneralPrincipleReview"
@@ -334,18 +232,7 @@ roots = ["research.GeneralPrinciple.General", "research.GeneralPrinciple.Handoff
 
 [[lean_lib]]
 name = "ResearchExtra"
-roots = ["research.K92Demo", "research.K96Demo", "research.M02Boundary", "research.Separate"]
-
-# Foundation studies use flat module names, so they need their own source folder.
-[[lean_lib]]
-name = "FoundationStudies"
-srcDir = "research/foundations/lean"
-roots = ["YutaB2", "YutaB2Tests", "YutaB3", "YutaB3Tests", "YutaB4", "YutaB4Tests", "YutaB5", "YutaB5Tests", "YutaB6", "YutaB6Tests", "YutaB7", "YutaB7Tests", "YutaB8", "YutaB8Tests", "YutaB9", "YutaB9Tests", "YutaBasis", "YutaBridge", "YutaBridgeTests", "YutaBufferObservation", "YutaF19", "YutaF20", "YutaF21", "YutaPrimitives", "YutaR1", "YutaR1Tests"]
-
-[[lean_lib]]
-name = "FoundationDrafts"
-srcDir = "research/foundations/drafts"
-roots = ["YutaR2"]
+roots = ["research.M02Boundary", "research.Separate"]
 
 [[lean_lib]]
 name = "CloudModels"
@@ -401,17 +288,12 @@ root = "Tests.HoleMerge"
 
 [[lean_lib]]
 name = "HoleTests"
-roots = ["Tests.SignatureSearch", "research.UK3.Patches", "research.M1.Parallel"]
+roots = ["Tests.SignatureSearch", "research.M1.Parallel"]
 
 # UK-H33: the machine behind `yuta --run` shows what the kernel computes.
 [[lean_lib]]
 name = "MachineReview"
 roots = ["research.OneContext.Runs"]
-
-# UK-H34: clients of a hidden type cannot tell related implementations apart.
-[[lean_lib]]
-name = "HiddenTypes"
-roots = ["research.UK3.Hidden", "research.UK3.Abstraction", "research.UK3.Interchange"]
 
 # M1-N1: executable normalization and the UK3 typing decision.
 [[lean_lib]]
@@ -443,11 +325,6 @@ root = "Tests.WeaveSearch"
 name = "one-kernels"
 root = "Tests.OneKernels"
 
-# UK-H27. One dependent column of declarations, tried outside the kernel.
-[[lean_lib]]
-name = "Declarations"
-roots = ["research.Declarations.Judgment", "research.Declarations.Usage", "research.Declarations.Closed", "research.Declarations.Filling", "research.Declarations.Unfolding", "research.Declarations.Lazy", "research.Declarations.Column", "research.Declarations.Evidence", "Tests.DeclarationState", "Tests.DeclarationCases"]
-
 [[lean_lib]]
 name = "Parameters"
 roots = ["research.Parameters.Check", "research.Parameters.Meaning", "research.Parameters.Interp", "research.Parameters.Rules", "research.Parameters.Eliminate", "research.Parameters.Fundamental", "research.Parameters.Strong", "research.Parameters.Sound", "research.Parameters.Transport", "research.Parameters.Subject", "research.Parameters.Unique", "research.Parameters.Schema", "research.Parameters.Decide", "research.Parameters.Demand", "research.Parameters.Infer", "research.Parameters.Audit", "research.Parameters.Usage", "research.Parameters.Reduction", "research.Parameters.Unfold", "research.Parameters.Canonical", "research.Parameters.Renaming","research.Parameters.Linking", "Tests.ParameterCases"]
@@ -477,14 +354,6 @@ root = "Tests.ContextSearch"
 [[lean_exe]]
 name = "parameter-search"
 root = "Tests.ParameterSearch.Main"
-
-[[lean_exe]]
-name = "declaration-search"
-root = "Tests.DeclarationSearch"
-
-[[lean_exe]]
-name = "declaration-digits"
-root = "Tests.DeclarationDigits"
 
 [[lean_exe]]
 name = "column-kernels"

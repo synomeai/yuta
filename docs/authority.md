@@ -4,7 +4,7 @@
 
 **採用案**　資源をどう分けられるかは資源代数で決める。その資源を持つ側が今何をできるかは、提供者の状態遷移から導く。完了が不明な操作の回収には、提供者で何が確定したかを示す証拠も要求する。論理核には権限別の型や命令を追加しない。
 
-[Lean の定義と証明](../K11/H/Authority.lean)・[競合の実験](../Tests/Authority.lean)・[前回の対話境界](dialog-boundary.md)
+Lean の定義と証明(`K11/H/Authority.lean`)・競合の実験(`Tests/Authority.lean`)・[前回の対話境界](dialog-boundary.md)
 
 ## 出発点となる反例
 

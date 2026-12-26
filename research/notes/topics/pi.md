@@ -1,6 +1,6 @@
 # 置換を中心にした論理核の試作　Π断片
 
-[Pi.lean](../../Pi.lean) は 再設計案(`docs/kernel-direction.md`) を検証する独立した宣言的体系。既存の式と束縛操作だけを取り込む。現行核の型付け、検査器、型の簡約手続きには依存しない。リポジトリ直下で `lake build` の後に `lake env lean research/Pi.lean` を実行する。通常のビルドには含めていない。
+Pi.lean は 再設計案(`docs/kernel-direction.md`) を検証する独立した宣言的体系。既存の式と束縛操作だけを取り込む。現行核の型付け、検査器、型の簡約手続きには依存しない。リポジトリ直下で `lake build` の後に `lake env lean research/Pi.lean` を実行する。通常のビルドには含めていない。
 
 ## どんな交換を許すか
 

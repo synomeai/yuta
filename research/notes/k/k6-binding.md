@@ -1,6 +1,6 @@
 # K6 続編　依存対をいつ取得し、いつ開くか
 
-[Lean 模型](../../K6Binding.lean)・[回帰試験](../../../Tests/K6Binding.lean)・[依存対の比較](k6.md)・[外部操作の実行規約](k5.md)
+Lean 模型(`research/K6Binding.lean`)・回帰試験(`Tests/K6Binding.lean`)・[依存対の比較](k6.md)・[外部操作の実行規約](k5.md)
 
 ## 一度だけ実行しても結果は変わる
 

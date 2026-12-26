@@ -1,6 +1,6 @@
 # K6b〜K6e　取得した値を安全に渡すために必要な規則
 
-[前段の分岐](k6a.md)・[回帰試験](../../../Tests/K6Next.lean)・基本設計(`docs/architecture.md`)
+[前段の分岐](k6a.md)・回帰試験(`Tests/K6Next.lean`)・基本設計(`docs/architecture.md`)
 
 ## 先に決めること
 
@@ -17,7 +17,7 @@
 
 ## K6b　今回の長さと読み取り証拠
 
-[Evidence 模型](../../K6Evidence.lean)は確保を一度実行し、成功時に先頭スロットが指すセルから長さを取得する。
+Evidence 模型(`research/K6Evidence.lean`)は確保を一度実行し、成功時に先頭スロットが指すセルから長さを取得する。
 入力欄を解決した後、配列の長さ、今回のスロット、手元の権限、ヒープの世代、記録された長さを照合する。
 照合が失敗すると、未解放の状態を保持した fault を返す。確保拒否は正常な denied 応答である。
 
@@ -34,7 +34,7 @@ Store の実装、更新時の整合、複数世界での識別は未証明で�
 
 ## K6c　原始 Σ の候補
 
-[Native 模型](../../K6Sigma.lean)は依存対を独立した帰納型として構成する。A と各 B(x) が同じ宇宙にあれば、対もその宇宙に入る。
+Native 模型(`research/K6Sigma.lean`)は依存対を独立した帰納型として構成する。A と各 B(x) が同じ宇宙にあれば、対もその宇宙に入る。
 
 ```text
 pack  : (x : A) → B(x) → Pair(B)
@@ -63,7 +63,7 @@ eta は命題としての等しさであり、K2 の定義的等価性に新規�
 
 ## K6d　抽象型の能力と排他的資源
 
-[Capability 模型](../../K6Capability.lean)で、値の保有する排他的なセルの集合を権限表 r として表した。
+Capability 模型(`research/K6Capability.lean`)で、値の保有する排他的なセルの集合を権限表 r として表した。
 同じ r を二つ同時に合成できることを CanDouble と置くと、この全セル排他モデルでは r が空であることと同値になる。
 すでに両成分を正当に合成できる対なら、対の CanDouble は両成分それぞれの CanDouble と同値になる（pairShare）。
 片方が番地の排他的権限なら、消去後にデータが残らなくても対の複製を許せない。
@@ -77,7 +77,7 @@ CanDouble はセルの競合だけを扱う。停止性、破棄義務、他の�
 
 ## K6e　K2 自身で検査できた規則
 
-[Library](../../K6Library.lean)は K2 だけを import し、以下の閉じた証明項を K2 の verify に渡す。
+Library(`research/K6Library.lean`)は K2 だけを import し、以下の閉じた証明項を K2 の verify に渡す。
 ここで ⊗ は二つの線形な引数を受け取る関数を使う符号化である。
 
 ```text

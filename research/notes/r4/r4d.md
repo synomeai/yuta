@@ -14,7 +14,7 @@
 | `(m, b)` | 拒否 | 別の引数 m が n に等しい根拠がない |
 | `(id n, b)` | 拒否 | `id n` を n に簡約できても、Buffer の引数まで比較が届かない |
 
-[Lean の試験と証明](../../../Tests/Expressiveness.lean) の stuckFamily は、変数 F と構文の違う任意の x, y に対し、現在の変換関係で `F x` と `F y` が合流しないことを示す。どちらも先頭が F で止まるため、予算を増やしても変わらない。後二例の診断は共に conversionRequired であり、診断だけから等しさの有無は判定できない。
+Lean の試験と証明(`Tests/Expressiveness.lean`) の stuckFamily は、変数 F と構文の違う任意の x, y に対し、現在の変換関係で `F x` と `F y` が合流しないことを示す。どちらも先頭が F で止まるため、予算を増やしても変わらない。後二例の診断は共に conversionRequired であり、診断だけから等しさの有無は判定できない。
 
 ## どの段階で計算が見えるか
 

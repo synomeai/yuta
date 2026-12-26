@@ -14,6 +14,13 @@
 git show archive/old-docs:docs/b32h.md
 ```
 
+2026-12-26 に、UK より前の試作核と、使われなくなった証明の Lean ファイルを消した。タグは `archive/before-proof-cleanup`。文書や `research/notes/` にリンクなしで書いてあり、main にない Lean のパスと `lake build` の対象は、このタグで読む。何を消し、何を候補として残したかは[理論の地図](theory.md#消した証明と残した候補)にある。
+
+```sh
+git show archive/before-proof-cleanup:K2/Typing.lean
+git switch --detach archive/before-proof-cleanup   # 当時のコマンドを動かす
+```
+
 ## 処理系と書き方
 
 - [名前が何を指すか](surface-names.md)　局所束縛、モジュールの可視性、自由参照と再帰の関係。S1。

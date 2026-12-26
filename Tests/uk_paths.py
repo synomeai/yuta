@@ -8,7 +8,7 @@ OLD = re.compile(r"^(?:public )?import (Yuta(?:Core|Check|Link|Lang|Gen)(?:\.\S*
 
 assert OLD.search("import YutaCore.Typing\n")  # the pattern itself finds one
 files = [p for p in ROOT.rglob("*.lean") if not {".lake", ".git"} & set(p.relative_to(ROOT).parts)]
-assert len(files) > 500, len(files)
+assert len(files) > 200, len(files)
 found = {str(p.relative_to(ROOT)): m for p in files if (m := OLD.findall(p.read_text()))}
 assert not found, found
 for name in ["YutaCore", "YutaCheck", "YutaLink", "YutaLang", "YutaGen"]:

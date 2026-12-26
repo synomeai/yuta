@@ -80,7 +80,7 @@ N \preceq_I O \quad\Longleftrightarrow\quad
 
 ## 検証済みの範囲と次の判断
 
-[Behavior.lean](../../../Foundations/Behavior.lean) を `lake build Foundations` で再現できる。
+Behavior.lean を `lake build Foundations` で再現できる。
 
 - 一般定理は交換の推移性 chain、検査条件を引き戻せる場合の交換 replace、部分的な接続に対する逆算の合成 pullSeq、独立選択の必要十分条件 residual_exact。
 - 二値模型では、正しい組の関係を二つの独立述語には分解できない noIndependent と、選択の順序を入れ替えられない noUniversal、noStrategy を証明した。カウンタでは全有限操作列に対する shifted と初期化による喪失 resetLost を証明した。

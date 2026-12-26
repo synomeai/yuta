@@ -44,7 +44,7 @@ Instances.lean(`research/UKModel/Instances.lean`) では返り値を添字に持
 - total(put(n,m,x)) = total(m) + 1
 - total(get(m)) = total(m)
 
-[Operations.lean](../research/UKModel/Operations.lean) にも自然数列についての連結長、長さゼロからの空列、空きの証人からの不等式の独立した検証がある。これらの有限例だけから一般的な算術の完全性は主張しない。
+Operations.lean にも自然数列についての連結長、長さゼロからの空列、空きの証人からの不等式の独立した検証がある。これらの有限例だけから一般的な算術の完全性は主張しない。
 
 ## 線形な帰納仮説を依存対にする
 

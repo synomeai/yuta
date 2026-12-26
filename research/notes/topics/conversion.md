@@ -1,6 +1,6 @@
 # P6〜P8　型を調べる計算と、実行に残す引数
 
-[Π断片](../../Pi.lean) と [今回の証明](../../Conversion.lean) を `lake build PilotTests` で再現する。対象は独立試作。現行の Yuta.Kernel は変更していない。
+Π断片(`research/Pi.lean`) と 今回の証明(`research/Conversion.lean`) を `lake build PilotTests` で再現する。対象は独立試作。現行の Yuta.Kernel は変更していない。
 
 ## 判断
 
@@ -10,7 +10,7 @@
 
 ## P6　必要な計算位置
 
-型の恒等関数を I と書く。従来の保証を [Raw](../../Gates.lean) として残した。従来は I がどの入力にも同じ保証を与える場合しか適用結果に保証を導けなかった。
+型の恒等関数を I と書く。従来の保証を Raw(`research/Gates.lean`) として残した。従来は I がどの入力にも同じ保証を与える場合しか適用結果に保証を導けなかった。
 
 | 対象 | 必要だった計算 | 証明または例 |
 |---|---|---|

@@ -74,7 +74,7 @@
 - `Surface` が型を読むときに、以前の推論 `UK2.infer` を使う。受理の判定には使わない。
 - 一般の `List (A : Type)` から取り出した要素は、`A` が複製できる型でも2回使えない。
 - 核 UK2 について証明した定理のうち、実行機械が必ず答えを返すこと(`Surface.Machine.runs`、UK-H33)、隠した型のパラメトリシティ(UK-H34)、M1 の受理との関係(UK-H32)は、この列へは移していない。`runs` は [1つの文脈](one-context.md) の形で証明し直した。
-- δ を持つ以前の試作(`research/Declarations/`、約2,700行)は使っていない。
+- δ を持つ以前の試作(`research/Declarations/`、約2,700行)は使わず、main から外した。タグは `archive/before-proof-cleanup`。
 
 ## `Node(List[Node])`
 

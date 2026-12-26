@@ -1,6 +1,6 @@
 # K6a　長さによる分岐と線形資源
 
-[Lean 模型](../../K6Branch.lean)・[回帰試験](../../../Tests/K6Branch.lean)・[前段の受け渡し](k6-handoff.md)
+Lean 模型(`research/K6Branch.lean`)・回帰試験(`Tests/K6Branch.lean`)・[前段の受け渡し](k6-handoff.md)
 
 ## 何を保証したいか
 

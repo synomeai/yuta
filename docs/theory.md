@@ -172,27 +172,41 @@ D ::= · | D, data F^S (Δ) : Ix → Type
 
 以前のギャップのうち、本番の検査器の固定の上限は、検査器が `termR` になってなくなった。
 
-## 主定理が使っていない証明
+## 消した証明と、残した候補
 
-段0〜10の主定理と `yuta` の `main` から、使われる定数を全部たどった(2026-12-26)。次のものには届かない。消してはいない。
+2026-12-26 に、段0〜10の主定理と `yuta` の `main` から使われる定数を全部たどり、届かない Lean のうち402ファイル、57,666行を消した。直前の main のタグは `archive/before-proof-cleanup`。次のように読む。
 
-| まとまり | 行数 | 要らなくなった理由 |
-|---|---|---|
-| `M1.Total.production`(`research/M1/Production.lean`)とその前提 `Audit`、`AuditSound`、`Decision`、`Infer`、`Unified`、`Preservation`、`Unpack`、`Foundation`、`Declarations` | 2,885 | 固定の上限のある検査器が受理したものを、上限のない検査器も受理するという定理。検査器は1つになった |
-| 隠した型の以前の証明 `UK3.Hidden`、`Abstraction`、`Interchange` | 1,633 | 段9 |
-| 接続の以前の証明 `UK3.Weave`、`Weaving`、`Morphism`、`MorphismUsage`、`Connection`、`Sharing`、`Patches` | 1,947 | 段7。接続は変数への代入になった |
-| `UK2.Env` についての判断 `UK3.Evidence`、`Resources`、`Budget`、`Normalization`、`NormalForm`、`Expansion`、`GlobalProof`、`FamilyClean`、`Check`、`Unique`、`Translation`、`ArmCosts`、`ClosedEvaluation` | 1,420 | 段2〜5 |
-| 停止の判定 `UK3.Termination`、`TotalArms`、`TotalPrograms`、`Certificate` | 964 | 型の付く項は必ず止まる |
-| 宣言の列を δ で展開する試作 `research/Declarations` と、名前の付け替えによる接続 `Parameters/Linking` | 3,669 | 1つの文脈の形 |
-| `UK35`、`UK4`、`UKModel`(検査結果の再利用、一階の関数のコンパイラ、置換の模型) | 4,083 | `yuta` はどれも使っていない。UK4 はコンパイラの正しさの唯一の証明なので、消すかは別に決める |
+```sh
+git show archive/before-proof-cleanup:research/UK3/Hidden.lean
+```
 
-一部だけ使われているファイルも多い。`research/UK3` は、読み込まれている9,102行のうち約3,000行、`research/M1` は3,610行のうち約350行が使われている。使われる部分(簡約、作用、計算の正しさ、直接正規化)を残して切り出せば、`yuta` と主定理が読み込む Lean は、約37,600行から約19,700行になる見込みである。
+消したもの。残した Lean、`yuta`、残した試験のどれも import していない。
 
-それより前の試作(K2、K7、K10 など476ファイル)も、`yuta` と主定理からは使われていない。
+| まとまり | 要らなくなった理由 |
+|---|---|
+| UK より前の試作核 K2、K7、K10、K11、K92〜K99、`Candidate`、`Foundations`、`research/foundations/lean` と、それらに依存する実験と試験(380ファイル) | 核は UK の1本 |
+| 隠した型の以前の証明 `UK3.Hidden`、`Abstraction`、`Interchange` と、その試験 `HiddenExchange`、`HiddenSearch` | 段9 |
+| 宣言の列を δ で展開する試作 `research/Declarations` と、その試験 `Declaration*` | 1つの文脈の形 |
+| `UK3.Patches`、`UK35.Logic`、`UK35.Tests`、`UKModel.Operations`、`UKModel.Trace` | 残した証明のどれも使わない |
+
+主定理は使っていないが、残したもの。
+
+| まとまり | 行数 | 要らなくなった理由 | 残した理由 |
+|---|---|---|---|
+| `M1.Total.production` とその前提 `Audit`、`AuditSound`、`Decision`、`Infer`、`Unified`、`Preservation`、`Unpack`、`Foundation`、`Declarations` | 2,885 | 検査器は1つになった | `M1.Linked`、`M1.Batch`、`M1.Scopes`、`Parameters.Renaming` が使う |
+| 接続の以前の証明 `UK3.Weave`、`Weaving`、`Morphism`、`MorphismUsage`、`Connection`、`Sharing` | 1,718 | 段7。接続は変数への代入になった | `M1.Linked` などが使う |
+| `UK2.Env` についての判断 `UK3.Evidence`、`Resources`、`Budget`、`Normalization`、`NormalForm`、`Expansion`、`GlobalProof`、`FamilyClean`、`Check`、`Unique`、`Translation`、`ArmCosts`、`ClosedEvaluation` | 1,420 | 段2〜5 | UK4 と M1 が使う |
+| 停止の判定 `UK3.Termination`、`TotalArms`、`TotalPrograms`、`Certificate` | 964 | 型の付く項は必ず止まる | UK4 が使う |
+| `UK35` と `UKModel` の残り | 約1,200 | `yuta` は使わない | UK4 と試験が使う |
+| 名前の付け替えによる接続 `Parameters/Linking` | | 1つの文脈の形 | `Param.RequestOK` を使う変更が進行中 |
+| UK4 | | `yuta` は使わない | コンパイラの正しさの唯一の証明 |
+| 既定の対象 `Yuta` と `KernelTests` | | `yuta` は使わない | `lake build` の既定の対象なので、別に決める |
+
+上の4行を消すには、使う側の `M1.Linked` と UK4 を、1つの文脈の核の上に書き直す必要がある。旧核に依存しない単独の模型(`research/CSZ`、`research/Ecosystem.lean` など)は、証明の重複ではないので残した。
 
 ## ビルドの対象
 
-すべての Lean ファイルが、`lakefile.toml` のどれかの対象に入っている。既定の `lake build` が作るのは `Yuta` と `KernelTests` だけである。段2〜10の定理は次で確かめる。
+ほぼすべての Lean ファイルが、`lakefile.toml` のどれかの対象に入っている(例外は `Tests/M1Composition.lean`、`Tests/M1Imports.lean`、`Tests/SurfaceAuditProbe.lean`)。既定の `lake build` が作るのは `Yuta` と `KernelTests` だけである。段2〜10の定理は次で確かめる。
 
 ```sh
 lake build OneContext MachineReview Parameters

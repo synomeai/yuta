@@ -1,6 +1,6 @@
 # R4c　型変換付き検査器
 
-**判定は候補への組み込みまで合格。** [検査器](../../../Candidate/ConvertCheck.lean) は R4b の規則を使い、入力 Code から得た raw のまま型付けの証拠を組み立てる。完全一致の Checker.check と注釈を整理する Elab.check は比較のため残す。既定のビルドはまだ切り替えない。
+**判定は候補への組み込みまで合格。** 検査器(`Candidate/ConvertCheck.lean`) は R4b の規則を使い、入力 Code から得た raw のまま型付けの証拠を組み立てる。完全一致の Checker.check と注釈を整理する Elab.check は比較のため残す。既定のビルドはまだ切り替えない。
 
 ## 使い方
 
@@ -55,7 +55,7 @@ latent = λ n : Nat. use(I)(n)
 
 ## 確認した範囲
 
-[回帰試験](../../../Tests/ConvertCheck.lean) の autoLatent、inferredLatent、compiledLatent は、同じ入力を自動検査した結果から Lean の定理を得る。手で構成した R4a の導出を検査器には渡していない。旧検査器との比較用32例で結果が一致し、変換を含む42例で予算32と128の判定・推論型・投影またはエラーが一致した。これは全入力の予算単調性の証明ではない。
+回帰試験(`Tests/ConvertCheck.lean`) の autoLatent、inferredLatent、compiledLatent は、同じ入力を自動検査した結果から Lean の定理を得る。手で構成した R4a の導出を検査器には渡していない。旧検査器との比較用32例で結果が一致し、変換を含む42例で予算32と128の判定・推論型・投影またはエラーが一致した。これは全入力の予算単調性の証明ではない。
 
 outputUnique は予算が違っても両方が実行項を出せばその項が一致することを示す。execution は任意の有限の弱頭評価について、推論した型を保ち、投影先で対応する計算が存在することを保証する。verifiedExecution は期待型の検査と同じ入力の投影に成功した場合に、指定した型で同じ性質を保証する。
 

@@ -4,7 +4,7 @@
 
 **判断**　排他的資源の同時割当てについては、束縛ごとの使用量を資源の同一性ごとに集計すれば、実行世界の分離を導ける。線形性そのものから、何を所有しているか、今それを行使できるかは決まらない。
 
-[Lean の一般定理](../K11/H/Allocation.lean)・[検査と反例](../Tests/Allocation.lean)・[yuta ソース](../Examples/Environment/TwoHandles.yuta)・[局所規則の基礎](resource-principles.md)
+Lean の一般定理(`K11/H/Allocation.lean`)・検査と反例(`Tests/Allocation.lean`)・[yuta ソース](../Examples/Environment/TwoHandles.yuta)・[局所規則の基礎](resource-principles.md)
 
 ## 同じプログラムに異なるハンドルを渡す
 

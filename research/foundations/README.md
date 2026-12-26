@@ -6,22 +6,22 @@
 
 | 系列 | 研究記録 | Lean | 検算 |
 |---|---|---|---|
-| F19 | [関係・制約・戦略の比較](notes/yuta_f19.md) | [YutaF19](lean/YutaF19.lean) | [実験](experiments/yuta_f19.py) |
-| F20 | [要求と保証から構築できる範囲](notes/yuta_f20.md) | [YutaF20](lean/YutaF20.lean) | [実験](experiments/yuta_f20.py) |
-| F21 | [独立開発の境界と増分検査](notes/yuta_f21.md) | [YutaF21](lean/YutaF21.lean) | [実験](experiments/yuta_f21.py) |
-| Basis | [開いた系と交換時の同一性](notes/yuta_basis.md) | [YutaBasis](lean/YutaBasis.lean) | [実験](experiments/yuta_basis.py) |
-| Primitives | [何を観測すれば区別できるか](notes/yuta_primitives.md) | [YutaPrimitives](lean/YutaPrimitives.lean) | [実験](experiments/yuta_primitives.py) |
-| Bridge | [構築と振る舞いをつなぐ条件](notes/yuta_bridge.md) | [YutaBridge](lean/YutaBridge.lean)、[YutaBridgeTests](lean/YutaBridgeTests.lean) | Lean 内 |
-| B2 | [局所証明と公開型の限界](notes/yuta_b2.md) | [YutaB2](lean/YutaB2.lean)、[YutaB2Tests](lean/YutaB2Tests.lean) | Lean 内 |
-| B3 | [編集単位を固定した独立分割](notes/yuta_b3.md) | [YutaB3](lean/YutaB3.lean)、[YutaB3Tests](lean/YutaB3Tests.lean) | [実験](experiments/yuta_b3.py) |
-| B4 | [同じ結果を持つ設計の変更経路](notes/yuta_b4.md) | [YutaB4](lean/YutaB4.lean)、[YutaB4Tests](lean/YutaB4Tests.lean) | [実験](experiments/yuta_b4.py) |
-| B5 | [要求の置換と対話の保存](notes/yuta_b5.md) | [YutaB5](lean/YutaB5.lean)、[YutaB5Tests](lean/YutaB5Tests.lean) | Lean 内 |
-| B6 | [無限対話・更新・返却](notes/yuta_b6.md) | [YutaB6](lean/YutaB6.lean)、[YutaB6Tests](lean/YutaB6Tests.lean) | Lean 内 |
-| B7 | [安全性と進行性、反戦略](notes/yuta_b7.md) | [YutaB7](lean/YutaB7.lean)、[YutaB7Tests](lean/YutaB7Tests.lean) | Lean 内 |
-| B8 | [戦略の分業と環境の最弱条件](notes/yuta_b8.md) | [YutaB8](lean/YutaB8.lean)、[YutaB8Tests](lean/YutaB8Tests.lean) | [実験](experiments/yuta_b8.py) |
-| B9 | [通信・記憶・期限の設計比較](notes/yuta_b9.md) | [YutaB9](lean/YutaB9.lean)、[YutaB9Tests](lean/YutaB9Tests.lean) | [実験](experiments/yuta_b9.py) |
-| R1 | [原始概念と合成に必要な観測](notes/yuta_r1.md) | [YutaR1](lean/YutaR1.lean)、[YutaR1Tests](lean/YutaR1Tests.lean) | [実験](experiments/yuta_r1.py) |
-| K11 接続 | [統合判断](review.md) | [YutaBufferObservation](lean/YutaBufferObservation.lean) | Lean 内 |
+| F19 | [関係・制約・戦略の比較](notes/yuta_f19.md) | YutaF19(`research/foundations/lean/YutaF19.lean`) | [実験](experiments/yuta_f19.py) |
+| F20 | [要求と保証から構築できる範囲](notes/yuta_f20.md) | YutaF20(`research/foundations/lean/YutaF20.lean`) | [実験](experiments/yuta_f20.py) |
+| F21 | [独立開発の境界と増分検査](notes/yuta_f21.md) | YutaF21(`research/foundations/lean/YutaF21.lean`) | [実験](experiments/yuta_f21.py) |
+| Basis | [開いた系と交換時の同一性](notes/yuta_basis.md) | YutaBasis(`research/foundations/lean/YutaBasis.lean`) | [実験](experiments/yuta_basis.py) |
+| Primitives | [何を観測すれば区別できるか](notes/yuta_primitives.md) | YutaPrimitives(`research/foundations/lean/YutaPrimitives.lean`) | [実験](experiments/yuta_primitives.py) |
+| Bridge | [構築と振る舞いをつなぐ条件](notes/yuta_bridge.md) | YutaBridge(`research/foundations/lean/YutaBridge.lean`)、YutaBridgeTests(`research/foundations/lean/YutaBridgeTests.lean`) | Lean 内 |
+| B2 | [局所証明と公開型の限界](notes/yuta_b2.md) | YutaB2(`research/foundations/lean/YutaB2.lean`)、YutaB2Tests(`research/foundations/lean/YutaB2Tests.lean`) | Lean 内 |
+| B3 | [編集単位を固定した独立分割](notes/yuta_b3.md) | YutaB3(`research/foundations/lean/YutaB3.lean`)、YutaB3Tests(`research/foundations/lean/YutaB3Tests.lean`) | [実験](experiments/yuta_b3.py) |
+| B4 | [同じ結果を持つ設計の変更経路](notes/yuta_b4.md) | YutaB4(`research/foundations/lean/YutaB4.lean`)、YutaB4Tests(`research/foundations/lean/YutaB4Tests.lean`) | [実験](experiments/yuta_b4.py) |
+| B5 | [要求の置換と対話の保存](notes/yuta_b5.md) | YutaB5(`research/foundations/lean/YutaB5.lean`)、YutaB5Tests(`research/foundations/lean/YutaB5Tests.lean`) | Lean 内 |
+| B6 | [無限対話・更新・返却](notes/yuta_b6.md) | YutaB6(`research/foundations/lean/YutaB6.lean`)、YutaB6Tests(`research/foundations/lean/YutaB6Tests.lean`) | Lean 内 |
+| B7 | [安全性と進行性、反戦略](notes/yuta_b7.md) | YutaB7(`research/foundations/lean/YutaB7.lean`)、YutaB7Tests(`research/foundations/lean/YutaB7Tests.lean`) | Lean 内 |
+| B8 | [戦略の分業と環境の最弱条件](notes/yuta_b8.md) | YutaB8(`research/foundations/lean/YutaB8.lean`)、YutaB8Tests(`research/foundations/lean/YutaB8Tests.lean`) | [実験](experiments/yuta_b8.py) |
+| B9 | [通信・記憶・期限の設計比較](notes/yuta_b9.md) | YutaB9(`research/foundations/lean/YutaB9.lean`)、YutaB9Tests(`research/foundations/lean/YutaB9Tests.lean`) | [実験](experiments/yuta_b9.py) |
+| R1 | [原始概念と合成に必要な観測](notes/yuta_r1.md) | YutaR1(`research/foundations/lean/YutaR1.lean`)、YutaR1Tests(`research/foundations/lean/YutaR1Tests.lean`) | [実験](experiments/yuta_r1.py) |
+| K11 接続 | [統合判断](review.md) | YutaBufferObservation(`research/foundations/lean/YutaBufferObservation.lean`) | Lean 内 |
 
 ## 再現
 

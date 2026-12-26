@@ -1,6 +1,6 @@
 # K6　取得した対を受け手に渡して解放する
 
-[実装と証明](../../K6Handoff.lean)・[回帰試験](../../../Tests/K6Handoff.lean)・[評価時点の比較](k6-binding.md)
+実装と証明(`research/K6Handoff.lean`)・回帰試験(`Tests/K6Handoff.lean`)・[評価時点の比較](k6-binding.md)
 
 ## 結論
 

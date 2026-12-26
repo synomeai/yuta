@@ -2,7 +2,7 @@
 
 **結論**　共通の単位を「要求された対象と、その対象についての証拠」にする。状態付きの部品では操作変換を対象に、初期化・観測・操作法則の保存を証拠にする。純粋な数学の命題には操作を要求しない。交換やコンパイルには、入力の保証から出力の保証を導く変換を使う。
 
-[契約と合成](../../Transform.lean)・[Program の表現](../../T7.lean)・[消去後の実行](../../T8.lean)・[統合試験](../../../Tests/Transform.lean)
+契約と合成(`research/Transform.lean`)・Program の表現(`research/T7.lean`)・消去後の実行(`research/T8.lean`)・統合試験(`Tests/Transform.lean`)
 
 ## 一つの例で追う
 

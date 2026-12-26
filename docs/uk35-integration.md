@@ -29,7 +29,7 @@
 | d | Layout.constructor と branchPositions(`research/UK35/BridgeLayout.lean`) で構築子のタグとフィールド順、再帰結果のスロット位置を証明。順序・消去モード・添字の改変を拒否 | 対応する子を前提とした一段の表現関係。全項の意味保存へ拡張が必要 |
 | e | 同じ閉項で等式再生・VM 実行を照合。依存先の本体だけを変えた場合に旧証拠とコードを拒否 | 法則の適用条件は改めて検査する。型一致だけでは不十分 |
 | f | [hybridError](../research/UK3/Dynamic.lean) と selectFailure。対象外という明示的な診断だけが特殊化を許す。予算不足や不正スロットは伝播 | 実行成功の定理には生成成功または対象外という Ready 条件を追加。停止性自体の結論は維持 |
-| g | [Function.apply、computedFold、applyFold](../research/UK35/Logic.lean) で計算して得た関数の適用と再帰データの消去を合成。allLengths は旧 direct が扱えない (id id) n の消去について任意の長さで停止を示す | 引数の評価、関数本体、木と分岐の全域性などの前提が必要。全ての型付き項の強正規化は未証明 |
+| g | Function.apply、computedFold、applyFold(`research/UK35/Logic.lean`) で計算して得た関数の適用と再帰データの消去を合成。allLengths は旧 direct が扱えない (id id) n の消去について任意の長さで停止を示す | 引数の評価、関数本体、木と分岐の全域性などの前提が必要。全ての型付き項の強正規化は未証明 |
 | h | Synthesis.validateExact で候補の受理と既存の要求検査が同値。実装の恒等関数と等式の反射律を生成し、共通の検査を通した | 探索器が候補を返せなかった場合は searchMiss。探索上限と候補の不存在を区別できない |
 | i | [Incremental.exactBuild](../research/UK35/Incremental.lean) で任意の順序付き閉要求列の増分コンパイル結果と全再生成の一致を証明。restored は保存されたコードと深さを再生成して照合 | 独立した閉要求の動的コード生成が対象。共有する線形資源の一括精算や、法則・結合の妥当性をキャッシュから導かない |
 | j | Review(`research/UK35/Review.lean`) で B60 と B61 の双方を明示証拠・自動検査で照合。取り出し順の誤りと古い証拠を拒否 | 次の表の動的実行件数を別に測る |

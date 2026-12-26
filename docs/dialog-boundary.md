@@ -16,7 +16,7 @@
 
 ## 数学的な模型
 
-[Boundary.lean](../K11/H/Boundary.lean) では整礎な対話を次のように表した。
+Boundary.lean では整礎な対話を次のように表した。
 
     Task(A, X) = X + Σ(c : C). (A(c) → Task(A, X))
 
@@ -39,7 +39,7 @@
 
 ## 実際の接続と限界
 
-[Tests/Boundary.lean](../Tests/Boundary.lean) に 24 件の検査を置いた。[Request.yuta](../Examples/Environment/Request.yuta) に別の操作添字を追加し、継続の引数型を R(c) から R(other) に変えた版だけが K11 で拒否された。Lean 側では Bool・Nat・Unit を操作ごとの応答に使った。Nat を保持する依存対話と、既存の [Dialog.yuta](../Examples/Environment/Dialog.yuta) をビルドして K7 で再開する経路を分けた。後者はホストが応答を Bool に変換する。任意の依存型の外部表現を自動で復号する段階には達していない。
+Tests/Boundary.lean に 24 件の検査を置いた。[Request.yuta](../Examples/Environment/Request.yuta) に別の操作添字を追加し、継続の引数型を R(c) から R(other) に変えた版だけが K11 で拒否された。Lean 側では Bool・Nat・Unit を操作ごとの応答に使った。Nat を保持する依存対話と、既存の [Dialog.yuta](../Examples/Environment/Dialog.yuta) をビルドして K7 で再開する経路を分けた。後者はホストが応答を Bool に変換する。任意の依存型の外部表現を自動で復号する段階には達していない。
 
 L は継続と別に預けた不変の値で、実例では番号 47 を使う。保存定理は管理下の返却経路に限る。継続内の全捕捉物の抽出、別名の排除、メモリ解放、書き込みの取り消し、通信断からの回復を保証しない。無応答なら資源は待機枠に残る。
 
