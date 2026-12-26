@@ -157,7 +157,7 @@ theorem fillHole (T : Table D) (h : Built D is) {m a t} (ok : ItemOK D (scope is
     funext i
     cases i with
     | zero => simp only [Function.comp,up,runVar]; rfl
-    | succ i => simp only [Function.comp,up,put]; rw [runPlug]; exact (dropOne _ _).symm
+    | succ i => simp only [Function.comp,up,put]; rw [runPlug]; exact dropOne _ _
   rw [e] at this
   exact this
 
