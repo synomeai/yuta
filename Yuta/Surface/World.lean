@@ -75,6 +75,8 @@ inductive Missing where
   | wanted
   /-- A step that cannot be decided before other holes are filled. -/
   | waiting (why : String)
+  /-- What is written here was refused. It is left out, so that the rest can be read. -/
+  | wrong (why : String)
   deriving Inhabited
 
 structure Hole where
@@ -84,9 +86,11 @@ structure Hole where
   names : List String
   ctx : Ctx
   goal : Expr
+  /-- The declaration that it is in. -/
+  law : String := ""
   /-- The goal and the context as text, one line for each name. -/
-  asks : String := ""
-  known : List String := []
+  asks : Thunk String := ""
+  known : Thunk (List String) := .pure []
   /-- The variables of `ctx` that have a name in the source. -/
   mine : List String := []
   /-- For each single-use variable of `ctx`, who may use it. -/
@@ -111,6 +115,18 @@ inductive Short where
   /-- A number, by its constructors. -/
   | number (t : Syn)
 
+/-- What a step that fails does. -/
+inductive Recovery where
+  /-- The declaration is refused. -/
+  | stop
+  /-- The step is left out as a hole, and the rest is read. -/
+  | go
+  /-- The same, also for a term that the kernel refuses with this reason. -/
+  | probe (why : String)
+  /-- The kernel has refused the declaration, and is not asked about a proof again. -/
+  | told
+  deriving Inhabited
+
 structure World where
   holes : List Hole := []
   env : Env := {}
@@ -134,6 +150,9 @@ structure World where
   /-- Types with unknown arguments whose declaration has begun. A type that one
   of them needs, such as `D[Nat]` for a field of `D[T]`, stands for itself. -/
   making : List TRef := []
+  recovery : Recovery := .stop
+  /-- Declarations that no hole could mend, with the reason. -/
+  failed : List String := []
   /-- For a filler, the modules that fill nothing, checked with every hole
   unknown, their declarations by name, and what the names of those that were
   taken are here. -/
@@ -149,6 +168,20 @@ abbrev M := StateT World Err
 def failAt (p : Pos) (msg : String) : M α := throw s!"{p.show}: {msg}"
 
 def normal (t : Expr) : M Expr := compute t
+
+/-- Do `x` with another way to go on after a failure. A trial, whose failure
+means something, is done with `.stop`. -/
+def recovering (r : Recovery) (x : M α) : M α := do
+  let was := (← get).recovery
+  modify ({· with recovery := r})
+  let a ← x
+  modify ({· with recovery := was})
+  return a
+
+/-- What `x` gives, if it is accepted as it stands. The elaborator has no other
+way to look at a failure, so it reads a program the same way whatever `recovery` is. -/
+def trial (x : M α) : M (Option α) := do
+  try some <$> recovering .stop x catch _ => return none
 
 /-- The normal form, written out in at most as many steps as the state allows.
 Evaluation shares what it finds; writing the result out does not. -/

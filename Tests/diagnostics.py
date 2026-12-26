@@ -1,0 +1,68 @@
+"""What a refused program is told: every fault with its place, what waits for it,
+and a counterexample of a false equation."""
+import pathlib
+import re
+import subprocess
+import tempfile
+import time
+
+ROOT = pathlib.Path(__file__).resolve().parents[1]
+YUTA = ROOT / ".lake/build/bin/yuta"
+BASE = """Library M {
+  data N { Z; S(N); }
+  data B { Y; T; }
+  type R { R(N); }
+  fn add(a: N, b: N): N { match a { Z => b; S(m) => S(add(m, b)); } }
+"""
+
+
+def told(body, places, count, *says):
+    """`places` are the line and the text at which each fault starts."""
+    with tempfile.TemporaryDirectory() as d:
+        source = BASE + body + "}\n"
+        file = pathlib.Path(d) / "M.yuta"
+        file.write_text(source)
+        r = subprocess.run([YUTA, file], capture_output=True, text=True, timeout=100)
+        out = r.stdout + r.stderr
+        lines = source.split("\n")
+        found = [(int(a), int(b)) for a, b in re.findall(r"^\S*M\.yuta:(\d+):(\d+)", out, re.M)]
+        want = [(n, lines[n - 1].rindex(x) + 1) for n, x in places]
+        assert r.returncode == 1 and found == want, (body, want, out)
+        assert f"{count[0]} wrong, {count[1]} waiting" in out, out
+        for x in says:
+            assert x in out, (x, out)
+
+
+# Two declarations, and two branches of one.
+told("  fn f(a: N): N { Y }\n  fn g(a: N): B { Z }\n", [(6, "Y"), (7, "Z")], (2, 0))
+told("  fn f(a: N): N { match a { Z => Y;\n    S(m) => T; } }\n", [(6, "Y"), (7, "T")], (2, 0))
+# A step that needs the refused one is not another fault.
+told("  fn f(a: N): N { Y }\n  law l(a: N): f(a) == Z { refl }\n", [(6, "Y")], (1, 1))
+# The kernel refuses a whole declaration; the place is found by leaving parts out.
+told("  fn f(r: R, s: R): R { match r { R(a) =>\n    r; } }\n", [(7, "r;")], (1, 0),
+     "f does not use every value as declared", "s: use it exactly once here")
+# An equation is false, or only its proof is wrong.
+told("  law l(a: N): add(a, Z) == S(a) { match a { Z =>\n    refl; S(m) => refl; } }\n", [(7, "refl; S"), (7, "refl; }")], (2, 0),
+     "the law l is false at a = Z")
+# The search for a counterexample has a limit: this one has too many small inputs.
+start = time.time()
+told("""  data Re { Never; Empty; One(B); Or(Re, Re); Then(Re, Re); Many(Re); }
+  data Text { End; Put(B, Text); }
+  fn append(a: Text, b: Text): Text { match a { End => b; Put(x, r) => Put(x, append(r, b)); } }
+  data Match(r: Re, t: Text) {
+    MEmpty: Match(Empty, End);
+    MOne(x: B): Match(One(x), Put(x, End));
+    MLeft(p: Re, q: Re, t: Text, Match(p, t)): Match(Or(p, q), t);
+    MRight(p: Re, q: Re, t: Text, Match(q, t)): Match(Or(p, q), t);
+    MThen(p: Re, q: Re, t: Text, a: Text, b: Text, t == append(a, b), Match(p, a), Match(q, b)): Match(Then(p, q), t);
+  }
+  fn size(r: Re): N { match r { Or(p, q) => add(size(p), size(q)); _ => Z; } }
+  law l(p: Re, q: Re, t: Text, a: Text, b: Text, m: Match(p, a), n: Match(q, b), e: t == append(a, b)): size(p) == size(q) {
+    refl }
+""", [(18, "refl")], (1, 0))
+assert time.time() - start < 10, "the search for a counterexample takes too long"
+# A failure that chooses between readings must be asked for with `trial`, or the
+# reading goes on with a hole in it and the wrong one is chosen.
+own = [x for x in (ROOT / "Yuta/Surface/Terms.lean").read_text().split("\n") if re.search(r"\bcatch [a-z_]+ =>", x)]
+assert len(own) == 4, ("use `trial` instead of `try ... catch`", own)
+print("diagnostics: passed")

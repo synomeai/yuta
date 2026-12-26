@@ -56,12 +56,12 @@ theorem permuted (ask : I → Option A) {xs ys : List I} (p : xs.Perm ys) :
   rw [missing,missing,complete,complete]
   exact ⟨fun h i hi => h i (p.mem_iff.mpr hi),fun h i hi => h i (p.mem_iff.mp hi)⟩
 
-/-- An assumption may be delegated. A written hole or a deferred constraint
+/-- An assumption may be delegated. A written hole, a refused part or a deferred constraint
 always remains the responsibility of its author. -/
 def delegated (allowed : String → Bool) (h : Hole) : Bool :=
   match h.kind with
   | .assumed => allowed h.key
-  | .wanted | .waiting _ => false
+  | .wanted | .waiting _ | .wrong _ => false
 
 theorem discharged (allowed : String → Bool) (hs : List Hole) :
     remaining (delegated allowed) hs = [] ↔

@@ -14,8 +14,8 @@ def settled (all : List Module) (m : Module) (p : Pos) (who : String) (names : L
     if let ks@(_::_::_) := Names.front (nameScopes all m sight x) then
       fail p s!"{who} uses {x}, which is declared in {" and in ".intercalate ks}; rename one, or declare {x} in {m.name}"
 
-def load (all : List Module) (fillers : List (String × String)) (assume : Bool) : Err World := do
-  let mut w : World := {fillers, assume}
+def load (all : List Module) (fillers : List (String × String)) (assume : Bool) (diagnose := false) : Err World := do
+  let mut w : World := {fillers, assume, recovery := if diagnose then .go else .stop}
   for m in all do
     if (all.filter (·.name == m.name)).length > 1 then fail m.pos s!"module {m.name} appears twice"
     for x in m.of.toList ++ m.via.toList ++ usesOf m do
@@ -43,32 +43,72 @@ function needs that. The world it was checked in is returned to be read again;
 here only the holes are kept. -/
 def generic (key : String) (d : FnDecl) : M (String × World) := do
   let start ← get
-  let attempt := fun (info : Bool) => do
+  let attempt := fun (recovery : Recovery) (info : Bool) => do
     let types := d.tparams.map fun t => (s!"{key}.{t}",({pos := d.pos, name := t, info, ctors := none} : DataDecl),([] : List String))
     let trial : M Unit := do
       modify fun w => {w with types := w.types ++ types}
       discard <| demand d.pos key (types.map fun (k,_) => .mk k [])
-    return (trial.run start).map Prod.snd
-  let found ← match ← attempt false,← attempt true with
+    return (trial.run {start with recovery}).map Prod.snd
+  let found ← match ← attempt .stop false,← attempt .stop true with
     | .ok w,_ | _,.ok w => pure w
-    | .error m,.error n => throw (if (n.splitOn "exactly once").length > 1 then m else n)
+    | .error m,.error n =>
+      let resource := (n.splitOn "exactly once").length > 1
+      let refused := if resource then m else n
+      if start.recovery matches .stop then throw refused
+      match ← attempt start.recovery (!resource) with
+      | .ok w => pure w
+      | .error _ => throw refused
   modify fun w => {w with shorts := found.shorts.fold (·.insert) w.shorts, holes := w.holes ++ found.holes.filter fun h => !w.holes.any fun g => g.pos == h.pos}
   return (key,found)
 
+/-- The declarations, each after those that it uses and that do not
+use it. When one is refused, what it uses need not be read again. -/
+def inOrder (fillers : List (String × String)) (fns : List (String × FnEntry)) : List (String × FnEntry) :=
+  let known := fns.foldl (fun m (k,_) => m.insert k) ({} : Std.HashSet String)
+  let uses : Std.HashMap String (List String) := fns.foldl (fun m ((k,e) : String × FnEntry) =>
+    let near := match e.decl.body with
+      | some _ => (Item.fn e.decl).refs.eraseDups.flatMap fun x => e.scope.map (· ++ "." ++ x)
+      | none => fillers.filterMap fun (p : String × String) =>
+        if k == p.1 ++ "." ++ e.decl.name then some (p.2 ++ "." ++ e.decl.name) else none
+    m.insert k (near.filter known.contains)) {}
+  let users := uses.fold (fun m k ks => ks.foldl (fun m u => m.insert u (k :: m.getD u [])) m) ({} : Std.HashMap String (List String))
+  let start : Std.HashSet String × List String := ({},[])
+  -- Those that use each other are together: each is reached from the other, both ways round.
+  let (_,late) := fns.foldl (fun st (k,_) => visit uses fns.length k st) start
+  let (_,mates) := late.foldl (fun (seen,mates) k =>
+    let (seen,group) := visit users fns.length k (seen,[])
+    (seen,group.foldl (fun m x => m.insert x group) mates)) (start.1,({} : Std.HashMap String (List String)))
+  let next := uses.map fun k _ => ((mates.getD k []).flatMap fun x => uses.getD x []).filter fun x => !(mates.getD k []).contains x
+  let (_,order) := fns.foldl (fun st (k,_) => visit next fns.length k st) start
+  order.reverse.filterMap fun k => (fns.lookup k).map (k,·)
+where
+  visit (next : Std.HashMap String (List String)) : Nat → String → Std.HashSet String × List String → Std.HashSet String × List String
+    | 0,_,st => st
+    | n+1,k,(seen,out) =>
+      if seen.contains k then (seen,out) else
+      let (seen,out) := (next.getD k []).foldl (fun st u => visit next n u st) (seen.insert k,out)
+      (seen,k :: out)
+
 /-- Elaborate every declaration that is wanted, then let the kernel rebuild all of them. -/
 def checkAll (w : World) (wanted : String → Bool := fun _ => true) : Err (World × List (String × World)) := do
+  let retry : {α : Type} → M α → M (Option α) := fun x => do
+    let before ← get
+    try some <$> x catch m => do
+      if w.recovery matches .stop then throw m
+      set {before with failed := before.failed ++ [m]}
+      return none
   let work : M (List (String × World)) := do
     for (key,d,_) in w.types.filter (wanted ·.1) do
       if d.tparams.isEmpty then
         let key := if d.ctors.isNone then fillType w key else key
         discard <| instance_ check synth (.mk key [])
     let fns := w.fns.filter (wanted ·.1)
-    for (key,e) in fns do
-      if e.decl.tparams.isEmpty then discard <| demand e.decl.pos key []
-    (fns.filter fun (_,e) => !e.decl.tparams.isEmpty).mapM fun (key,e) => generic key e.decl
+    for (key,e) in inOrder w.fillers fns do
+      if e.decl.tparams.isEmpty then discard <| retry (demand e.decl.pos key [])
+    (fns.filter fun (_,e) => !e.decl.tparams.isEmpty).filterMapM fun (key,e) => retry (generic key e.decl)
   let (trials,w) ← work.run w
   if !w.assume && w.holes.isEmpty then
     if let some e := w.env.globals.find? (·.source matches .external) then throw s!"nothing fills {e.name}"
-  return (w,trials)
+  return ({w with recovery := .stop},trials)
 
 end Surface
