@@ -32,6 +32,9 @@ def talk (say : String) := "data W { W(N -> N); } fn get(t: W, n: N): N { match 
 
 def empty := "data V { } fn boom(h: N -> V): V { h(Z) } law lie(h: N -> V): Z == S(Z) { match h(Z) { } } "
 
+/-- What `h` answers is unknown, so the inner function cannot be read in every case. -/
+def higher := "fn at0(h: N -> N): N { h(Z) } fn f(h: (N -> N) -> N): N { at0(fn(y) { match y { Z => Z; S(k) => match h(fn(x) { match x { Z => k; S(j) => j; } }) { Z => Z; S(i) => i; }; } }) }"
+
 def given := "fn at0(h: N -> N): N { h(Z) } fn app(h: N -> N, n: N): N { h(n) } "
 
 def trials : List (String × Bool × String × String) := [
@@ -61,6 +64,10 @@ def trials : List (String × Bool × String × String) := [
   ("the same, after a case was opened",true,empty ++ "fn f(n: N): N { match n { Z => Z; S(k) => Z; } }",empty ++ "fn f(n: N): N { match n { Z => Z; S(k) => match boom(fn(x) { match x { Z => T; S(k) => T; } }) { }; } }"),
   ("the same, wrong only after a case was opened",true,empty ++ "fn f(n: N): N { match n { Z => Z; S(k) => Z; } }",empty ++ "fn f(n: N): N { match boom(fn(x) { match n { Z => match x { Z => T; S(k) => T; }; S(j) => match x { Z => T; S(k) => T; }; } }) { } }"),
   ("a function of two arguments, the inner one wrong",true,empty ++ "fn both(h: (N, N) -> V): V { h(Z, Z) } fn f(n: N): N { Z }",empty ++ "fn both(h: (N, N) -> V): V { h(Z, Z) } fn f(n: N): N { match both(fn(x, y) { match y { Z => T; S(k) => T; } }) { } }"),
+  ("a wrong function inside one that is right, then no case",true,empty ++ "fn f(n: N): N { Z }",empty ++ "fn f(n: N): N { match boom(fn(y) { match y { Z => match boom(fn(x) { match x { Z => T; S(k) => T; } }) { }; S(k) => match boom(fn(x) { match x { Z => T; S(k) => T; } }) { }; } }) { } }"),
+  ("the same, where only the inner one is wrong",true,empty ++ "fn keep(h: N -> V, v: N -> V): V { v(Z) } fn f(n: N): N { Z }",empty ++ "fn keep(h: N -> V, v: N -> V): V { v(Z) } fn f(n: N): N { match boom(fn(y) { boom(fn(x) { match x { Z => T; S(k) => T; } }) }) { } }"),
+  ("the same, with a match in both",true,empty ++ "fn f(n: N): N { Z }",empty ++ "fn f(n: N): N { match boom(fn(y) { match y { Z => boom(fn(x) { match x { Z => T; S(k) => T; } }); S(j) => boom(fn(x) { match x { Z => T; S(k) => T; } }); } }) { } }"),
+  ("a function given to an unknown function",false,higher,higher),
   ("no case, by an unknown function",false,empty ++ "fn f(h: N -> V): N { Z }",empty ++ "fn f(h: N -> V): N { match boom(fn(x) { match x { Z => h(Z); S(k) => h(k); } }) { } }"),
   ("match on the result of a function that waits",false,given ++ "fn f(k: N): N { match at0(fn(y) { match y { Z => k; S(j) => j; } }) { Z => Z; S(i) => i; } }",given ++ "fn f(k: N): N { match at0(fn(y) { match y { Z => k; S(j) => j; } }) { Z => Z; S(i) => i; } }"),
   ("the same, another result",true,given ++ "fn f(k: N): N { match at0(fn(y) { match y { Z => k; S(j) => j; } }) { Z => Z; S(i) => i; } }",given ++ "fn f(k: N): N { match at0(fn(y) { match y { Z => S(k); S(j) => j; } }) { Z => Z; S(i) => i; } }"),

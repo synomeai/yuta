@@ -56,12 +56,13 @@ structure Waiting where
   params : List Param
   body : Syn
   type : Expr
-  /-- Whether the body has its type in every case. -/
-  sure : Bool
 
 /-- One way through the matches: what the opened values turned out to be. -/
 structure Case extends Frame where
   waiting : List Waiting := []
+  /-- Whether something was read here that may not have its type. It stays so
+  for all that is read after it, and for what is made of it. -/
+  unsure : Bool := false
 
 /-- Why a reading stops. A case that is asked for or left out rests on the
 functions that waited until then. -/
@@ -155,12 +156,11 @@ def openUp (v a : Expr) : R α := do
   if (← waits v) || (← waits a) then throw (.wrong "a match on a value that depends on a match inside fn(...) cannot be compared; give this function a name")
   throw (.open_ v a (← get).waiting)
 
-/-- This case cannot happen. A `fn(...)` that may not have its type is no value
-to conclude that from. -/
+/-- This case cannot happen. Nothing follows from values that may not have their type. -/
 def unreachable : R α := do
-  let ws := (← get).waiting
-  if ws.all (·.sure) then throw (.never ws)
-  else throw (.wrong "a case cannot be left out next to a fn(...) that cannot be compared; give this function a name")
+  let c ← get
+  if c.unsure then throw (.wrong "a case cannot be left out next to a fn(...) that cannot be compared; give this function a name")
+  throw (.never c.waiting)
 
 /-- `t` under one new binder that stands for the constant `c`. -/
 def bindIn (c t : Expr) : R Expr := do
@@ -389,11 +389,11 @@ def equation (p : Pos) (m : String) (a : Expr) : R (String × List Expr × Expr 
   return (k,ix.reverse,x,y)
 
 /-- A function that waits for its argument. -/
-def later (sure : Bool) (p : Pos) (ps : List Param) (body : Syn) (g : Expr) : R (Expr × Expr) := do
+def later (p : Pos) (ps : List Param) (body : Syn) (g : Expr) : R (Expr × Expr) := do
   let start := (← get).toFrame
   let f ← fresh g
   let v ← read
-  modify fun s => {s with waiting := ⟨freshName start.next,v,start,p,ps,body,g,sure⟩ :: s.waiting}
+  modify fun s => {s with waiting := ⟨freshName start.next,v,start,p,ps,body,g⟩ :: s.waiting}
   return (f,g)
 
 /-! Cases -/
@@ -446,10 +446,11 @@ def shapes (v a : Expr) : R (List (R Unit)) := do
   | _ => throw (.wrong "match on another type")
 
 /-- Compare in every case. The state holds what is known about the case, and is
-the same afterwards. -/
+the same afterwards, but for what became unsure in one of the cases. -/
 def everywhere (n : Nat) (x : R Unit) : R Unit := fun v start => do
   match x v start with
-  | .ok _ | .error (.never _) => return ((),start)
+  | .ok (_,c) => return ((),{start with unsure := c.unsure})
+  | .error (.never _) => return ((),start)
   | .error (.wrong m) => throw (.wrong m)
   | .error .impossible => throw .impossible
   | .error (.open_ t a _) =>
@@ -457,14 +458,16 @@ def everywhere (n : Nat) (x : R Unit) : R Unit := fun v start => do
     | 0 => throw (.wrong "too many nested cases to compare")
     | m+1 =>
       let (cases,_) ← shapes t a v start
-      cases.forM fun shape => match shape v start with
-        | .error .impossible => return
+      let unsure ← cases.foldlM (init := start.unsure) fun unsure shape => match shape v start with
+        | .error .impossible => return unsure
         | .error s => throw s
-        | .ok (_,s) => do let _ ← everywhere m x v {s with next := start.next}
-      return ((),start)
+        | .ok (_,s) => return unsure || (← everywhere m x v {s with next := start.next}).2.unsure
+      return ((),{start with unsure})
 
-/-- Whether `x` can be read in every case. Nothing else comes of it. -/
-def inAll (x : R Unit) : R Bool := fun v c => return ((everywhere 256 x v c).isOk,c)
+/-- Read `x` in every case. All that comes of it is whether that is sure. -/
+def inAll (x : R Unit) : R Unit := fun v c => match everywhere 256 x v c with
+  | .ok r => return r
+  | .error _ => return ((),{c with unsure := true})
 
 /-! Reading -/
 
@@ -658,8 +661,8 @@ def lambda (fuel : Nat) (p : Pos) (ps : List Param) (body : Syn) (g : Expr) : R 
     | none =>
       -- A function that waits is a value like any other if its body has its
       -- type in every case.
-      let sure ← inAll (discard <| within [(nameOf a,c,x)] (lambda fuel p rest body (subst [c] t)))
-      later sure p ps body g
+      inAll (discard <| within [(nameOf a,c,x)] (lambda fuel p rest body (subst [c] t)))
+      later p ps body g
 
 def apply (fuel : Nat) (p : Pos) (f a : Expr) (xs : List Syn) : R (Expr × Expr) :=
   match fuel with
