@@ -38,6 +38,11 @@ def higher := "fn at0(h: N -> N): N { h(Z) } fn f(h: (N -> N) -> N): N { " ++ in
 /-- The same, in a case that cannot happen. -/
 def higherNever := "fn at0(h: N -> N): N { h(Z) } fn f(h: (N -> N) -> N, e: Z == S(Z)): N { let a: N = " ++ inner ++ "; absurd(e) }"
 
+/-- `h` is asked about one `fn(...)` twice, with `x` as `Z` and as `S(Z)`. -/
+def twice (pair : String) := "fn f(h: (N -> N) -> N): N {
+  let ask: N -> N = fn(x) { h(fn(y) { match y { Z => match " ++ pair ++ " { (a, b) => b; }; S(k) => k; } }) };
+  match ask(Z) { Z => match ask(S(Z)) { Z => Z; S(i) => S(Z); }; S(j) => Z; } }"
+
 def moved := empty ++ "data Vec(n: N) { Nil: Vec(Z); Cons(index n: N, x: N, r: Vec(n)): Vec(S(n)); }
   fn first(v: Vec(S(Z))): N { match v { Cons(n, x, r) => x; } } fn cast(h: N -> V, v: Vec(Z)): Vec(S(Z)) { rewrite <- lie(h); v } "
 
@@ -84,6 +89,9 @@ def trials : List (String × Bool × String × String) := [
   ("the same, by rewrite",true,moved ++ "fn f(n: N): N { Z }",moved ++ "fn f(n: N): N { first({ rewrite lie(fn(x) { match x { Z => T; S(k) => T; } }); Nil }) }"),
   ("the same, on a parameter",true,moved ++ "fn f(v: Vec(Z)): N { Z }",moved ++ "fn f(v: Vec(Z)): N { let w: Vec(S(Z)) = { rewrite <- lie(fn(x) { match x { Z => T; S(k) => T; } }); v }; match w { Cons(n, x, r) => Z; Nil => S(Z); } }"),
   ("a case that cannot happen, after a function given to an unknown one",false,higherNever,higherNever),
+  ("a function that captures another value beside a label of that name",true,"fn f(h: (N -> N) -> N): N { Z }",twice "(x: Z, x)"),
+  ("the same, without the label",true,"fn f(h: (N -> N) -> N): N { Z }",twice "(Z, x)"),
+  ("the same, where the captured value does not matter",false,"fn f(h: (N -> N) -> N): N { Z }",twice "(x: Z, Z)"),
   ("no case, by an unknown function",false,empty ++ "fn f(h: N -> V): N { Z }",empty ++ "fn f(h: N -> V): N { match boom(fn(x) { match x { Z => h(Z); S(k) => h(k); } }) { } }"),
   ("match on the result of a function that waits",false,given ++ "fn f(k: N): N { match at0(fn(y) { match y { Z => k; S(j) => j; } }) { Z => Z; S(i) => i; } }",given ++ "fn f(k: N): N { match at0(fn(y) { match y { Z => k; S(j) => j; } }) { Z => Z; S(i) => i; } }"),
   ("the same, another result",true,given ++ "fn f(k: N): N { match at0(fn(y) { match y { Z => k; S(j) => j; } }) { Z => Z; S(i) => i; } }",given ++ "fn f(k: N): N { match at0(fn(y) { match y { Z => S(k); S(j) => j; } }) { Z => Z; S(i) => i; } }"),

@@ -262,6 +262,7 @@ private def declared : P Param := do
 private def tparams : P (List String) := do
   unless ← eat "[" do return []
   let sites ← sepBy "]" newName
+  for (p,x) in sites do unless isUpper x do fail p s!"type parameter {x} must start with a capital letter"
   distinctBinders sites
   return sites.map Prod.snd
 

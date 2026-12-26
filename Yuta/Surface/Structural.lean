@@ -8,7 +8,7 @@ on. Nothing here looks at a kernel term.
 A function that is a parameter cannot be called in such a program: what it
 costs is not seen from its call. -/
 namespace Surface.Structural
-open Meaning (Val evalAt applyAt fits choose local_ paramName)
+open Meaning (Val evalAt applyAt fits choose paramName)
 
 /-- What is known of a variable: nothing, that it is at most as large as the
 argument that the recursion goes down on, or that it is smaller. -/
@@ -214,7 +214,7 @@ theorem markHolds {all N home B ρ ms e y} (h : Sized B ρ ms) (ev : evalAt all 
       | zero => simp [evalAt] at ev
       | succ N =>
         rw [evalAt.eq_def] at ev
-        simp only [Meaning.local_,List.isEmpty_nil,ite_true,a] at ev
+        simp only [local_,List.isEmpty_nil,ite_true,a] at ev
         cases ev; exact k
   · trivial
 

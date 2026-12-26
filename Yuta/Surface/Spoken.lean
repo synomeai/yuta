@@ -6,7 +6,7 @@ open UK2 UK2.Expr UK3
 open _root_.Param (Sig Declared Decl)
 open OneContext.Many (erase)
 open OneContext.Moves (Even El Ty Vals Shut Ev Tells)
-open Meaning (evalAt applyAt local_)
+open Meaning (evalAt applyAt)
 
 variable {s : Sig} {M : Marks} {all : List Module} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case}
 variable (D : Declared s) (full : s.holes = []) {n : Nat} (h : Speaks s M all home n)

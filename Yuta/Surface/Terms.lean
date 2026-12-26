@@ -926,7 +926,7 @@ partial def synth (s : Scope) (e : Syn) (want : Option Expr) : M (Expr × Expr) 
   | .call p f xs => do
     let mut f := f
     if let .name q x targs := f then
-      if (s.vars.lookup x).isNone then
+      if (local_ s.vars x targs).isNone then
         if isUpper x then return ← construct s q f xs want
         if s.sites.any (·.fn == x) then
           let given ← targs.mapM (typeRef s)
