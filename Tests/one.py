@@ -361,6 +361,11 @@ with tempfile.TemporaryDirectory() as d:
         accepts([path], *run, says=says)
     path.write_text(NAMES % "data P[a] { P(x: a); }")
     rejects([path], "type parameter a must start with a capital letter")
+    # The label must not hide the call that does not end. For the source to stop, no reading may miss it.
+    for label in ("test", "other"):
+        path.write_text(NAMES % ("fn test(x: N, y: N): N { match x { Z => Z; "
+                                 "S(j) => { let (_, h) = (%s: test(j, y), test(j, test(x, y))); h }; } }" % label))
+        rejects([path], "test may call itself only on a part of the value it matches first")
 
 # The ring buffer, against the slots of a plain array.
 ring = [HERE / "Ring" / f"{n}.yuta" for n in ("Spec", "Rotation", "Proof")]
