@@ -1,0 +1,20 @@
+// One list, the oldest first, and the number of places.
+Impl Line : Bounded {
+  data State { Line(Count, Pages); }
+  data Holds(n: Count, s: State, xs: Pages) { Same(n: Count, xs: Pages): Holds(n, Line(n, xs), xs); }
+  fn init(c) { Line(cap(c), None) }
+  fn offer(s, x) {
+    match s { Line(n, xs) => match less(size(xs), n) { Yes => Saved(Line(n, cat(xs, First(x, None)))); No => Refused(s, x); }; }
+  }
+  fn take(s) { match s { Line(n, xs) => match xs { None => Miss(s); First(x, r) => Read(Line(n, r), x); }; } }
+}
+Proof ByLine : Bounded for Line {
+  law form(n: Count, s: State, xs: Pages, h: Holds(n, s, xs)): s == Line(n, xs) { match h { Same(_, _) => refl; } }
+  law starts(c) { Same(cap(c), None) }
+  law saves(n, s, xs, x, h, room) {
+    rewrite form(n, s, xs, h); rewrite room; (Line(n, cat(xs, First(x, None))), refl, Same(n, cat(xs, First(x, None))))
+  }
+  law refuses(n, s, xs, x, h, room) { rewrite form(n, s, xs, h); rewrite room; (Line(n, xs), refl, Same(n, xs)) }
+  law reads(n, s, x, xs, h) { rewrite form(n, s, First(x, xs), h); (Line(n, xs), refl, Same(n, xs)) }
+  law misses(n, s, h) { rewrite form(n, s, None, h); (Line(n, None), refl, Same(n, None)) }
+}

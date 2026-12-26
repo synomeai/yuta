@@ -1,0 +1,39 @@
+// The lending desk of a library: two books, three members.
+Spec Loans {
+  data Book { Novel; Atlas; }
+  data Member { Ann; Bob; Cy; }
+  data Holder { Nobody; Held(Member); }
+  data Bit { No; Yes; }
+
+  data Desk;                  // how it is kept is not told
+  // What is true of every desk in use. The part says what; whoever uses it only passes it on.
+  data Kept(d: Desk);
+  // A refused request leaves nothing new: go on with the desk you had.
+  data Lending { Lent(Desk); Refused; }
+  data Return { Returned(Member, Desk); NotLent; }
+
+  fn open: Desk;
+  fn holder(d: Desk, b: Book): Holder;
+  fn lend(d: Desk, b: Book, m: Member): Lending;
+  fn giveBack(d: Desk, b: Book): Return;
+
+  fn same(a: Book, b: Book): Bit {
+    match (a, b) { (Novel, Novel) => Yes; (Atlas, Atlas) => Yes; _ => No; }
+  }
+  // What to expect at c, when only the holder of b has become `now`.
+  fn changed(b: Book, now: Holder, c: Book, before: Holder): Holder {
+    match same(b, c) { Yes => now; No => before; }
+  }
+
+  law starts: Kept(open);
+  law opens(b: Book): holder(open, b) == Nobody;
+  law lends(d: Desk, k: Kept(d), b: Book, m: Member, free: holder(d, b) == Nobody):
+    (e: Desk, (lend(d, b, m) == Lent(e), Kept(e),
+      (c: Book) -> holder(e, c) == changed(b, Held(m), c, holder(d, c))));
+  law refuses(d: Desk, k: Kept(d), b: Book, m: Member, j: Member, taken: holder(d, b) == Held(j)):
+    lend(d, b, m) == Refused;
+  law returns(d: Desk, k: Kept(d), b: Book, j: Member, taken: holder(d, b) == Held(j)):
+    (e: Desk, (giveBack(d, b) == Returned(j, e), Kept(e),
+      (c: Book) -> holder(e, c) == changed(b, Nobody, c, holder(d, c))));
+  law not_lent(d: Desk, k: Kept(d), b: Book, free: holder(d, b) == Nobody): giveBack(d, b) == NotLent;
+}

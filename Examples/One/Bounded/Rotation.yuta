@@ -1,0 +1,46 @@
+// Slots in a ring: `q` holds the pages from the head to the end of the slots, `w` the
+// pages that were put after wrapping. The counts are the free and used places before
+// and after the head.
+Impl Rotation : Bounded {
+  data Queue { Empty; Snoc(Queue, Page); }
+  data State { Ring(Count, Count, Count, Count, Queue, Queue); }
+  data View { Nothing; Oldest(Queue, Page); }
+
+  fn init(c) { start(c) }
+  fn start(c: Capacity): State {
+    match c {
+      One => Ring(Z, Z, Z, S(Z), Empty, Empty);
+      More(k) => match start(k) { Ring(i, j, b, e, q, w) => Ring(i, S(j), b, S(e), q, w); };
+    }
+  }
+  fn offer(s, x) {
+    match s {
+      Ring(i, j, b, S(e), q, w) => Saved(Ring(i, j, b, e, Snoc(q, x), w));
+      Ring(i, j, S(b), Z, q, w) => Saved(Ring(i, j, b, Z, q, Snoc(w, x)));
+      Ring(i, j, Z, Z, q, w) => Refused(s, x);
+    }
+  }
+  fn take(s) { match s { Ring(i, j, b, e, q, w) => advance(i, j, b, e, front(q), w); } }
+  fn front(q: Queue): View { match q { Empty => Nothing; Snoc(t, x) => older(front(t), x); } }
+  fn older(v: View, x: Page): View {
+    match v { Nothing => Oldest(Empty, x); Oldest(t, y) => Oldest(Snoc(t, x), y); }
+  }
+  fn advance(i: Count, j: Count, b: Count, e: Count, v: View, w: Queue): Taken {
+    match (v, j) {
+      (Nothing, _) => Miss(Ring(i, j, b, e, Empty, w));
+      (Oldest(t, x), Z) => Read(Ring(Z, i, e, S(b), w, t), x);
+      (Oldest(t, x), S(k)) => Read(Ring(S(i), k, S(b), e, t, w), x);
+    }
+  }
+
+  // Either nothing has wrapped yet, or every place after the head is used.
+  fn items(q: Queue): Pages { match q { Empty => None; Snoc(t, x) => cat(items(t), First(x, None)); } }
+  fn plus(a: Count, b: Count): Count { match b { Z => a; S(k) => S(plus(a, k)); } }
+  fn count(q: Queue): Count { match q { Empty => Z; Snoc(t, x) => S(count(t)); } }
+  data Holds(n: Count, s: State, xs: Pages) {
+    Straight(i: Count, j: Count, e: Count, q: Queue, plus(count(q), e) == S(j)):
+      Holds(S(plus(i, j)), Ring(i, j, i, e, q, Empty), items(q));
+    Wrapped(i: Count, j: Count, b: Count, q: Queue, w: Queue, count(q) == S(j), plus(count(w), b) == i):
+      Holds(S(plus(i, j)), Ring(i, j, b, Z, q, w), cat(items(q), items(w)));
+  }
+}

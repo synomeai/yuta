@@ -1,0 +1,32 @@
+Impl Shelf : Loans {
+  data Desk { Desk(Holder, Holder); }
+  data Kept(d: Desk) { Any(d: Desk): Kept(d); }          // nothing to say
+  fn open { Desk(Nobody, Nobody) }
+  fn holder(d, b) { match (d, b) { (Desk(n, a), Novel) => n; (Desk(n, a), Atlas) => a; } }
+  fn put(d: Desk, b: Book, h: Holder): Desk {
+    match (d, b) { (Desk(n, a), Novel) => Desk(h, a); (Desk(n, a), Atlas) => Desk(n, h); }
+  }
+  fn lend(d, b, m) { match holder(d, b) { Nobody => Lent(put(d, b, Held(m))); Held(k) => Refused; } }
+  fn giveBack(d, b) { match holder(d, b) { Nobody => NotLent; Held(k) => Returned(k, put(d, b, Nobody)); } }
+}
+Proof ShelfProof : Loans for Shelf {
+  law put_get(d: Desk, b: Book, h: Holder, c: Book):
+      holder(put(d, b, h), c) == changed(b, h, c, holder(d, c)) {
+    match (d, b, c) {
+      (Desk(n, a), Novel, Novel) => refl; (Desk(n, a), Novel, Atlas) => refl;
+      (Desk(n, a), Atlas, Novel) => refl; (Desk(n, a), Atlas, Atlas) => refl;
+    }
+  }
+  law starts { Any(open) }
+  law opens(b) { match b { Novel => refl; Atlas => refl; } }
+  law lends(d, k, b, m, free) {
+    rewrite free;
+    (put(d, b, Held(m)), (refl, (Any(put(d, b, Held(m))), fn(c) { put_get(d, b, Held(m), c) })))
+  }
+  law refuses(d, k, b, m, j, taken) { rewrite taken; refl }
+  law returns(d, k, b, j, taken) {
+    rewrite taken;
+    (put(d, b, Nobody), (refl, (Any(put(d, b, Nobody)), fn(c) { put_get(d, b, Nobody, c) })))
+  }
+  law not_lent(d, k, b, free) { rewrite free; refl }
+}

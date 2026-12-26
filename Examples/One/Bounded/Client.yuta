@@ -1,0 +1,28 @@
+// Written against the laws of Bounded alone.
+Library Client {
+  use Bounded;
+  data Tray { Tray(Pages, State); }
+
+  // Put a page in even when there is no room, by taking the oldest one out.
+  fn push(s: State, x: Page): Tray {
+    match offer(s, x) {
+      Saved(t) => Tray(None, t);
+      Refused(t, y) => match take(t) {
+        Miss(u) => Tray(First(y, None), u);
+        Read(u, old) => match offer(u, y) {
+          Saved(v) => Tray(First(old, None), v);
+          Refused(v, z) => Tray(First(old, First(z, None)), v);
+        };
+      };
+    }
+  }
+  // With no room, exactly the oldest page comes back, and the new one is inside.
+  law pushed(n: Count, s: State, y: Page, xs: Pages, x: Page, h: Holds(n, s, First(y, xs)),
+      f: less(size(First(y, xs)), n) == No, g: less(size(xs), n) == Yes):
+      (t: State, push(s, x) == Tray(First(y, None), t), Holds(n, t, cat(xs, First(x, None)))) {
+    let (t, a, i) = refuses(n, s, First(y, xs), x, h, f);
+    let (u, b, j) = reads(n, t, y, xs, i);
+    let (v, c, k) = saves(n, u, xs, x, j, g);
+    rewrite a; rewrite b; rewrite c; (v, refl, k)
+  }
+}

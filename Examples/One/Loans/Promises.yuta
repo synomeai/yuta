@@ -1,0 +1,137 @@
+// Any order, any number of requests. This holds for every desk that keeps the laws.
+Library Promises {
+  use Loans;
+  data Request { Lend(Book, Member); GiveBack(Book); }
+  data History { Start; Then(History, Request); }
+
+  // The desk after one request, and after all of them, starting from d.
+  fn step(d: Desk, r: Request): Desk {
+    match r {
+      Lend(b, m) => match lend(d, b, m) { Lent(e) => e; Refused => d; };
+      GiveBack(b) => match giveBack(d, b) { Returned(k, e) => e; NotLent => d; };
+    }
+  }
+  fn after(d: Desk, h: History): Desk {
+    match h { Start => d; Then(g, r) => step(after(d, g), r); }
+  }
+
+  // Who has the book, read from the requests alone.
+  fn next(r: Request, b: Book, now: Holder): Holder {
+    match r {
+      Lend(x, m) => match now { Nobody => changed(x, Held(m), b, Nobody); Held(k) => Held(k); };
+      GiveBack(x) => changed(x, Nobody, b, now);
+    }
+  }
+  fn borrower(h: History, b: Book): Holder {
+    match h { Start => Nobody; Then(g, r) => next(r, b, borrower(g, b)); }
+  }
+  // Was the book asked to be taken back somewhere in h?
+  fn or(a: Bit, b: Bit): Bit { match a { Yes => Yes; No => b; } }
+  fn gives(r: Request, b: Book): Bit { match r { Lend(x, m) => No; GiveBack(x) => same(x, b); } }
+  fn returned(h: History, b: Book): Bit {
+    match h { Start => No; Then(g, r) => or(gives(r, b), returned(g, b)); }
+  }
+
+  law steps(d: Desk, w: Kept(d), r: Request, b: Book): holder(step(d, r), b) == next(r, b, holder(d, b)) {
+    match r {
+      Lend(x, m) => match holder(d, x) as q {
+        Nobody =>
+          let (e, (l, (v, now))) = lends(d, w, x, m, q);
+          rewrite l; rewrite now(b);
+          match (x, b) {
+            (Novel, Novel) => refl;
+            (Atlas, Atlas) => refl;
+            (Novel, Atlas) => match holder(d, Atlas) { Nobody => refl; Held(k) => refl; };
+            (Atlas, Novel) => match holder(d, Novel) { Nobody => refl; Held(k) => refl; };
+          };
+        Held(j) =>
+          rewrite refuses(d, w, x, m, j, q);
+          match (x, b) {
+            (Novel, Novel) => refl;
+            (Atlas, Atlas) => refl;
+            (Novel, Atlas) => match holder(d, Atlas) { Nobody => refl; Held(k) => refl; };
+            (Atlas, Novel) => match holder(d, Novel) { Nobody => refl; Held(k) => refl; };
+          };
+      };
+      GiveBack(x) => match holder(d, x) as q {
+        Nobody =>
+          rewrite not_lent(d, w, x, q);
+          match (x, b) {
+            (Novel, Novel) => q; (Atlas, Atlas) => q;
+            (Novel, Atlas) => refl; (Atlas, Novel) => refl;
+          };
+        Held(k) => let (e, (l, (v, now))) = returns(d, w, x, k, q); rewrite l; now(b);
+      };
+    }
+  }
+
+  law keeps(d: Desk, w: Kept(d), r: Request): Kept(step(d, r)) {
+    match r {
+      Lend(x, m) => match holder(d, x) as q {
+        Nobody => let (e, (l, (v, now))) = lends(d, w, x, m, q); rewrite l; v;
+        Held(j) => rewrite refuses(d, w, x, m, j, q); w;
+      };
+      GiveBack(x) => match holder(d, x) as q {
+        Nobody => rewrite not_lent(d, w, x, q); w;
+        Held(k) => let (e, (l, (v, now))) = returns(d, w, x, k, q); rewrite l; v;
+      };
+    }
+  }
+  law kept(d: Desk, w: Kept(d), h: History): Kept(after(d, h)) {
+    match h { Start => w; Then(g, r) => keeps(after(d, g), kept(d, w, g), r); }
+  }
+  law in_use(h: History): Kept(after(open, h)) { kept(open, starts, h) }
+
+  // Promise 1: looking up, lending and taking back all answer as the requests say.
+  law looks_up(h: History, b: Book): holder(after(open, h), b) == borrower(h, b) {
+    match h {
+      Start => opens(b);
+      Then(g, r) => rewrite steps(after(open, g), in_use(g), r, b); rewrite looks_up(g, b); refl;
+    }
+  }
+  law answers_lent(h: History, b: Book, m: Member, free: borrower(h, b) == Nobody):
+      (e: Desk, lend(after(open, h), b, m) == Lent(e)) {
+    let (e, (q, rest)) = lends(after(open, h), in_use(h), b, m, free_now(h, b, free)); (e, q)
+  }
+  law answers_refused(h: History, b: Book, m: Member, k: Member, taken: borrower(h, b) == Held(k)):
+      lend(after(open, h), b, m) == Refused {
+    refuses(after(open, h), in_use(h), b, m, k, taken_now(h, b, k, taken))
+  }
+  law answers_returned(h: History, b: Book, k: Member, taken: borrower(h, b) == Held(k)):
+      (e: Desk, giveBack(after(open, h), b) == Returned(k, e)) {
+    let (e, (q, rest)) = returns(after(open, h), in_use(h), b, k, taken_now(h, b, k, taken)); (e, q)
+  }
+  law answers_not_lent(h: History, b: Book, free: borrower(h, b) == Nobody):
+      giveBack(after(open, h), b) == NotLent {
+    not_lent(after(open, h), in_use(h), b, free_now(h, b, free))
+  }
+  law free_now(h: History, b: Book, free: borrower(h, b) == Nobody):
+      holder(after(open, h), b) == Nobody { rewrite looks_up(h, b); free }
+  law taken_now(h: History, b: Book, k: Member, taken: borrower(h, b) == Held(k)):
+      holder(after(open, h), b) == Held(k) { rewrite looks_up(h, b); taken }
+
+  // Promise 2: until the book comes back, its borrower stays and it is not lent again.
+  law or_no(a: Bit, b: Bit, q: or(a, b) == No): (a == No, b == No) {
+    match a { Yes => absurd(q); No => (refl, q); }
+  }
+  law stays(d: Desk, w: Kept(d), h: History, b: Book, k: Member,
+      taken: holder(d, b) == Held(k), out: returned(h, b) == No):
+      holder(after(d, h), b) == Held(k) {
+    match h {
+      Start => taken;
+      Then(g, r) =>
+        rewrite steps(after(d, g), kept(d, w, g), r, b);
+        match r {
+          Lend(x, m) => rewrite stays(d, w, g, b, k, taken, out); refl;
+          GiveBack(x) =>
+            let (other, before) = or_no(same(x, b), returned(g, b), out);
+            rewrite stays(d, w, g, b, k, taken, before); rewrite other; refl;
+        };
+    }
+  }
+  law stays_refused(d: Desk, w: Kept(d), h: History, b: Book, k: Member, m: Member,
+      taken: holder(d, b) == Held(k), out: returned(h, b) == No):
+      lend(after(d, h), b, m) == Refused {
+    refuses(after(d, h), kept(d, w, h), b, m, k, stays(d, w, h, b, k, taken, out))
+  }
+}

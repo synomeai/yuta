@@ -1,0 +1,75 @@
+// A bundle of slips, one for each book that is lent. No book has two.
+Impl Slips : Loans {
+  data Desk { End; Slip(Book, Member, Desk); }
+  data Kept(d: Desk) { Kept(d: Desk, single(d) == Yes): Kept(d); }
+  fn and(h: Holder, rest: Bit): Bit { match h { Nobody => rest; Held(k) => No; } }
+  fn single(s: Desk): Bit { match s { End => Yes; Slip(x, m, r) => and(holder(r, x), single(r)); } }
+  fn open { End }
+  fn holder(d, b) {
+    match d { End => Nobody; Slip(x, m, r) => match same(x, b) { Yes => Held(m); No => holder(r, b); }; }
+  }
+  fn lend(d, b, m) { match holder(d, b) { Nobody => Lent(Slip(b, m, d)); Held(k) => Refused; } }
+  fn remove(d: Desk, b: Book): Desk {
+    match d { End => End; Slip(x, m, r) => match same(x, b) { Yes => r; No => Slip(x, m, remove(r, b)); }; }
+  }
+  fn giveBack(d, b) { match holder(d, b) { Nobody => NotLent; Held(k) => Returned(k, remove(d, b)); } }
+}
+Proof BySlips : Loans for Slips {
+  law and_yes(h: Holder, t: Bit, q: and(h, t) == Yes): (h == Nobody, t == Yes) {
+    match h { Nobody => (refl, q); Held(k) => absurd(q); }
+  }
+
+  law added(s: Desk, b: Book, m: Member, q: holder(s, b) == Nobody, ok: single(s) == Yes):
+      single(Slip(b, m, s)) == Yes { rewrite q; ok }
+  law finds_added(s: Desk, b: Book, m: Member, c: Book):
+      holder(Slip(b, m, s), c) == changed(b, Held(m), c, holder(s, c)) {
+    match same(b, c) { Yes => refl; No => refl; }
+  }
+
+  law same_book(a: Book, b: Book, q: same(a, b) == Yes): a == b {
+    match (a, b) { (Novel, Novel) => refl; (Atlas, Atlas) => refl; (Novel, Atlas) => absurd(q); (Atlas, Novel) => absurd(q); }
+  }
+  // After one slip of b is out, b has none and the other book is as before.
+  law finds_removed(s: Desk, b: Book, c: Book, ok: single(s) == Yes):
+      holder(remove(s, b), c) == changed(b, Nobody, c, holder(s, c)) {
+    match s {
+      End => match same(b, c) { Yes => refl; No => refl; };
+      Slip(x, m, r) =>
+        let (none, rest) = and_yes(holder(r, x), single(r), ok);
+        let before = finds_removed(r, b, c, rest);
+        match (x, b, c) {
+          (Novel, Novel, Novel) => none; (Atlas, Atlas, Atlas) => none;
+          (Novel, Novel, Atlas) => refl; (Atlas, Atlas, Novel) => refl;
+          (Novel, Atlas, Novel) => refl; (Atlas, Novel, Atlas) => refl;
+          (Novel, Atlas, Atlas) => before; (Atlas, Novel, Novel) => before;
+        };
+    }
+  }
+  law removed(s: Desk, b: Book, ok: single(s) == Yes): single(remove(s, b)) == Yes {
+    match s {
+      End => refl;
+      Slip(x, m, r) =>
+        let (none, rest) = and_yes(holder(r, x), single(r), ok);
+        let before = removed(r, b, rest);
+        let look = finds_removed(r, b, x, rest);
+        match (x, b) {
+          (Novel, Novel) => rest; (Atlas, Atlas) => rest;
+          (Novel, Atlas) => { rewrite look; rewrite none; before };
+          (Atlas, Novel) => { rewrite look; rewrite none; before };
+        };
+    }
+  }
+
+  law starts { Kept(End, refl) }
+  law opens(b) { refl }
+  law lends(d, k, b, m, free) {
+    match k { Kept(x, ok) =>
+      rewrite free; (Slip(b, m, d), (refl, (Kept(Slip(b, m, d), added(d, b, m, free, ok)), fn(c) { finds_added(d, b, m, c) }))); }
+  }
+  law refuses(d, k, b, m, j, taken) { rewrite taken; refl }
+  law returns(d, k, b, j, taken) {
+    match k { Kept(x, ok) =>
+      rewrite taken; (remove(d, b), (refl, (Kept(remove(d, b), removed(d, b, ok)), fn(c) { finds_removed(d, b, c, ok) }))); }
+  }
+  law not_lent(d, k, b, free) { rewrite free; refl }
+}

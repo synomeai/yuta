@@ -1,0 +1,169 @@
+Proof ByRotation : Bounded for Rotation {
+  // Counting.
+  law plus_zero(a: Count): plus(Z, a) == a { match a { Z => refl; S(k) => rewrite plus_zero(k); refl; } }
+  law plus_suc(a: Count, b: Count): plus(S(a), b) == S(plus(a, b)) {
+    match b { Z => refl; S(k) => rewrite plus_suc(a, k); refl; }
+  }
+  law plus_swap(a: Count, b: Count, c: Count): plus(plus(a, b), c) == plus(plus(a, c), b) {
+    match b { Z => refl; S(k) => rewrite plus_suc(plus(a, k), c); rewrite plus_swap(a, k, c); refl; }
+  }
+  law plus_none(a: Count, b: Count, e: plus(a, b) == Z): (a == Z, b == Z) {
+    match b { Z => (e, refl); S(k) => absurd(e); }
+  }
+  law plus_comm(a: Count, b: Count): plus(a, b) == plus(b, a) {
+    match b { Z => rewrite plus_zero(a); refl; S(k) => rewrite plus_suc(k, a); rewrite plus_comm(a, k); refl; }
+  }
+  law plus_left(a: Count, b: Count, c: Count): plus(a, plus(b, c)) == plus(b, plus(a, c)) {
+    match c { Z => plus_comm(a, b); S(k) => rewrite plus_left(a, b, k); refl; }
+  }
+  law less_self(a: Count): less(a, a) == No { match a { Z => refl; S(k) => less_self(k); } }
+  law less_more(a: Count, k: Count): less(a, S(plus(a, k))) == Yes {
+    match a { Z => refl; S(m) => rewrite plus_suc(m, k); less_more(m, k); }
+  }
+
+  // Lists of pages.
+  law cat_none(xs: Pages): cat(xs, None) == xs { match xs { None => refl; First(x, r) => rewrite cat_none(r); refl; } }
+  law cat_cat(xs: Pages, ys: Pages, zs: Pages): cat(cat(xs, ys), zs) == cat(xs, cat(ys, zs)) {
+    match xs { None => refl; First(x, r) => rewrite cat_cat(r, ys, zs); refl; }
+  }
+  law size_cat(xs: Pages, ys: Pages): size(cat(xs, ys)) == plus(size(ys), size(xs)) {
+    match xs { None => refl; First(x, r) => rewrite size_cat(r, ys); refl; }
+  }
+  law size_items(q: Queue): size(items(q)) == count(q) {
+    match q {
+      Empty => refl;
+      Snoc(t, x) => rewrite size_cat(items(t), First(x, None)); rewrite size_items(t);
+        rewrite plus_suc(Z, count(t)); rewrite plus_zero(count(t)); refl;
+    }
+  }
+  law count_none(q: Queue, e: count(q) == Z): q == Empty { match q { Empty => refl; Snoc(t, x) => absurd(e); } }
+
+  // What `front` finds.
+  data Found(q: Queue, v: View) {
+    Nothing_left: Found(Empty, Nothing);
+    Oldest_first(q: Queue, t: Queue, x: Page,
+      count(q) == S(count(t)), items(q) == First(x, items(t))): Found(q, Oldest(t, x));
+  }
+  law fronted(q: Queue): Found(q, front(q)) {
+    match q {
+      Empty => Nothing_left;
+      Snoc(t, x) => match fronted(t) {
+        Nothing_left => Oldest_first(Snoc(Empty, x), Empty, x, refl, refl);
+        Oldest_first(_, r, y, c, i) => Oldest_first(Snoc(t, x), Snoc(r, x), y, { rewrite c; refl }, { rewrite i; refl });
+      };
+    }
+  }
+
+  // What one request gives, for the state and the list together.
+  data Put(n: Count, r: Offered, xs: Pages, x: Page, room: Bit) {
+    In(n: Count, t: State, xs: Pages, x: Page, Holds(n, t, cat(xs, First(x, None)))): Put(n, Saved(t), xs, x, Yes);
+    Out(n: Count, t: State, xs: Pages, x: Page, Holds(n, t, xs)): Put(n, Refused(t, x), xs, x, No);
+  }
+  data Get(n: Count, r: Taken, xs: Pages) {
+    One(n: Count, t: State, x: Page, xs: Pages, Holds(n, t, xs)): Get(n, Read(t, x), First(x, xs));
+    Not(n: Count, t: State, Holds(n, t, None)): Get(n, Miss(t), None);
+  }
+  law straight(n: Count, i: Count, j: Count, e: Count, q: Queue, a: n == S(plus(i, j)), u: plus(count(q), e) == S(j)):
+      Holds(n, Ring(i, j, i, e, q, Empty), items(q)) { rewrite a; Straight(i, j, e, q, u) }
+  law wrapped(n: Count, i: Count, j: Count, b: Count, q: Queue, w: Queue,
+      a: n == S(plus(i, j)), u: count(q) == S(j), l: plus(count(w), b) == i):
+      Holds(n, Ring(i, j, b, Z, q, w), cat(items(q), items(w))) { rewrite a; Wrapped(i, j, b, q, w, u, l) }
+
+  law pushed(n: Count, s: State, xs: Pages, x: Page, r: Holds(n, s, xs)):
+      Put(n, offer(s, x), xs, x, less(size(xs), n)) {
+    match r {
+      Straight(i, j, S(k), q, u) =>
+        rewrite size_items(q); rewrite <- inject(u); rewrite plus_left(i, count(q), k);
+        rewrite less_more(count(q), plus(i, k));
+        In(S(plus(count(q), plus(i, k))), Ring(i, plus(count(q), k), i, k, Snoc(q, x), Empty), items(q), x,
+          straight(S(plus(count(q), plus(i, k))), i, plus(count(q), k), k, Snoc(q, x),
+            { rewrite plus_left(i, count(q), k); refl }, plus_suc(count(q), k)));
+      Straight(S(d), j, Z, q, u) =>
+        rewrite size_items(q); rewrite u; rewrite plus_suc(d, j); rewrite plus_comm(d, j); rewrite less_more(j, d);
+        In(S(S(plus(j, d))), Ring(S(d), j, d, Z, q, Snoc(Empty, x)), items(q), x,
+          wrapped(S(S(plus(j, d))), S(d), j, d, q, Snoc(Empty, x),
+            { rewrite plus_suc(d, j); rewrite plus_comm(d, j); refl }, u,
+            { rewrite plus_suc(Z, d); rewrite plus_zero(d); refl }));
+      Straight(Z, j, Z, q, u) =>
+        rewrite size_items(q); rewrite u; rewrite plus_zero(j); rewrite less_self(j);
+        Out(S(j), Ring(Z, j, Z, Z, q, Empty), items(q), x,
+          straight(S(j), Z, j, Z, q, { rewrite plus_zero(j); refl }, u));
+      Wrapped(i, j, S(d), q, w, u, l) =>
+        rewrite size_cat(items(q), items(w)); rewrite size_items(q); rewrite size_items(w); rewrite u;
+        rewrite <- l; rewrite plus_suc(plus(count(w), d), j); rewrite plus_swap(count(w), d, j);
+        rewrite less_more(plus(count(w), j), d);
+        In(S(S(plus(plus(count(w), j), d))), Ring(S(plus(count(w), d)), j, d, Z, q, Snoc(w, x)), cat(items(q), items(w)), x, {
+          rewrite cat_cat(items(q), items(w), First(x, None));
+          wrapped(S(S(plus(plus(count(w), j), d))), S(plus(count(w), d)), j, d, q, Snoc(w, x),
+            { rewrite plus_suc(plus(count(w), d), j); rewrite plus_swap(count(w), d, j); refl }, u,
+            plus_suc(count(w), d)) });
+      Wrapped(i, j, Z, q, w, u, l) =>
+        rewrite size_cat(items(q), items(w)); rewrite size_items(q); rewrite size_items(w); rewrite u;
+        rewrite <- l; rewrite less_self(plus(count(w), j));
+        Out(S(plus(count(w), j)), Ring(count(w), j, Z, Z, q, w), cat(items(q), items(w)), x, Wrapped(count(w), j, Z, q, w, u, refl));
+    }
+  }
+  law popped(n: Count, s: State, xs: Pages, r: Holds(n, s, xs)): Get(n, take(s), xs) {
+    match r {
+      Straight(i, j, e, q, u) => match fronted(q) {
+        Nothing_left => Not(S(plus(i, j)), Ring(i, j, i, e, Empty, Empty), Straight(i, j, e, Empty, u));
+        Oldest_first(_, t, x, c, f) =>
+          let v: S(plus(count(t), e)) == S(j) = { rewrite <- plus_suc(count(t), e); rewrite <- c; u };
+          rewrite f;
+          match j {
+            Z => let (a, b) = plus_none(count(t), e, inject(v)); rewrite b; rewrite count_none(t, a);
+              One(S(i), Ring(Z, i, Z, S(i), Empty, Empty), x, None,
+                straight(S(i), Z, i, S(i), Empty, { rewrite plus_zero(i); refl }, plus_zero(S(i))));
+            S(k) => One(S(S(plus(i, k))), Ring(S(i), k, S(i), e, t, Empty), x, items(t),
+              straight(S(S(plus(i, k))), S(i), k, e, t, { rewrite plus_suc(i, k); refl }, inject(v)));
+          };
+      };
+      Wrapped(i, j, b, q, w, u, l) => match fronted(q) {
+        Nothing_left => absurd(u);
+        Oldest_first(_, t, x, c, f) =>
+          let v: S(count(t)) == S(j) = { rewrite <- c; u };
+          rewrite f;
+          match j {
+            Z => rewrite count_none(t, inject(v));
+              One(S(i), Ring(Z, i, Z, S(b), w, Empty), x, items(w),
+                straight(S(i), Z, i, S(b), w, { rewrite plus_zero(i); refl }, { rewrite l; refl }));
+            S(k) => One(S(S(plus(i, k))), Ring(S(i), k, S(b), Z, t, w), x, cat(items(t), items(w)),
+              wrapped(S(S(plus(i, k))), S(i), k, S(b), t, w,
+                { rewrite plus_suc(i, k); refl }, inject(v), { rewrite l; refl }));
+          };
+      };
+    }
+  }
+
+
+  law fresh(c: Capacity): start(c) == Ring(Z, pred(c), Z, S(pred(c)), Empty, Empty) {
+    match c { One => refl; More(k) => rewrite fresh(k); refl; }
+  }
+  law starts(c) {
+    rewrite fresh(c);
+    straight(S(pred(c)), Z, pred(c), S(pred(c)), Empty, { rewrite plus_zero(pred(c)); refl }, plus_zero(S(pred(c))))
+  }
+  law was_in(n: Count, r: Offered, xs: Pages, x: Page, b: Bit, p: Put(n, r, xs, x, b), e: b == Yes):
+      (t: State, r == Saved(t), Holds(n, t, cat(xs, First(x, None)))) {
+    match p { In(_, t, _, _, h) => (t, refl, h); Out(_, t, _, _, h) => absurd(e); }
+  }
+  law was_out(n: Count, r: Offered, xs: Pages, x: Page, b: Bit, p: Put(n, r, xs, x, b), e: b == No):
+      (t: State, r == Refused(t, x), Holds(n, t, xs)) {
+    match p { In(_, t, _, _, h) => absurd(e); Out(_, t, _, _, h) => (t, refl, h); }
+  }
+  law was_one(n: Count, r: Taken, ys: Pages, x: Page, xs: Pages, g: Get(n, r, ys), e: ys == First(x, xs)):
+      (t: State, r == Read(t, x), Holds(n, t, xs)) {
+    match g {
+      One(_, t, y, zs, h) => let (a, b) = inject(e); rewrite <- a; rewrite <- b; (t, refl, h);
+      Not(_, t, h) => absurd(e);
+    }
+  }
+  law was_none(n: Count, r: Taken, ys: Pages, g: Get(n, r, ys), e: ys == None):
+      (t: State, r == Miss(t), Holds(n, t, None)) {
+    match g { One(_, t, y, zs, h) => absurd(e); Not(_, t, h) => (t, refl, h); }
+  }
+  law saves(n, s, xs, x, h, room) { was_in(n, offer(s, x), xs, x, less(size(xs), n), pushed(n, s, xs, x, h), room) }
+  law refuses(n, s, xs, x, h, room) { was_out(n, offer(s, x), xs, x, less(size(xs), n), pushed(n, s, xs, x, h), room) }
+  law reads(n, s, x, xs, h) { was_one(n, take(s), First(x, xs), x, xs, popped(n, s, First(x, xs), h), refl) }
+  law misses(n, s, h) { was_none(n, take(s), None, popped(n, s, None, h), refl) }
+}

@@ -1,0 +1,109 @@
+// What a user of any Bounded queue may rely on, over every sequence of requests.
+// Proved from the laws alone, so a new part does not touch this file.
+Library History {
+  use Bounded;
+  data Log { Nil; Stored(Log); Rejected(Log, Page); Got(Log, Page); Vacant(Log); }
+  data Ops { Start; Enqueue(Ops, Page); Dequeue(Ops); }
+  data Run { Run(State, Log); }
+
+  fn run(p: Ops, s: State): Run {
+    match p { Start => Run(s, Nil); Enqueue(t, x) => enqueue(run(t, s), x); Dequeue(t) => dequeue(run(t, s)); }
+  }
+  fn enqueue(r: Run, x: Page): Run {
+    match r { Run(s, h) => match offer(s, x) { Saved(t) => Run(t, Stored(h)); Refused(t, y) => Run(t, Rejected(h, y)); }; }
+  }
+  fn dequeue(r: Run): Run {
+    match r { Run(s, h) => match take(s) { Miss(t) => Run(t, Vacant(h)); Read(t, x) => Run(t, Got(h, x)); }; }
+  }
+  fn log(r: Run): Log { match r { Run(s, h) => h; } }
+
+  fn fromNew(c: Capacity, p: Ops): Log { log(run(p, init(c))) }
+
+  // The same requests on a plain list.
+  data Model { Model(Pages, Log); }
+  fn put(n: Count, m: Model, x: Page): Model {
+    match m {
+      Model(xs, h) => match less(size(xs), n) {
+        Yes => Model(cat(xs, First(x, None)), Stored(h));
+        No => Model(xs, Rejected(h, x));
+      };
+    }
+  }
+  fn get(m: Model): Model {
+    match m { Model(None, h) => Model(None, Vacant(h)); Model(First(x, xs), h) => Model(xs, Got(h, x)); }
+  }
+  fn fifo(n: Count, p: Ops): Model {
+    match p { Start => Model(None, Nil); Enqueue(t, x) => put(n, fifo(n, t), x); Dequeue(t) => get(fifo(n, t)); }
+  }
+  fn inside(m: Model): Pages { match m { Model(xs, h) => xs; } }
+  fn answers(m: Model): Log { match m { Model(xs, h) => h; } }
+
+  data Along(n: Count, r: Run, m: Model) {
+    Along(n: Count, s: State, xs: Pages, h: Log, Holds(n, s, xs)): Along(n, Run(s, h), Model(xs, h));
+  }
+  law enqueued(n: Count, r: Run, m: Model, x: Page, a: Along(n, r, m)): Along(n, enqueue(r, x), put(n, m, x)) {
+    match a { Along(_, s, xs, h, k) => match less(size(xs), n) as f {
+      Yes => let (t, e, j) = saves(n, s, xs, x, k, f); rewrite e; Along(n, t, cat(xs, First(x, None)), Stored(h), j);
+      No => let (t, e, j) = refuses(n, s, xs, x, k, f); rewrite e; Along(n, t, xs, Rejected(h, x), j);
+    }; }
+  }
+  law dequeued(n: Count, r: Run, m: Model, a: Along(n, r, m)): Along(n, dequeue(r), get(m)) {
+    match a { Along(_, s, xs, h, k) => match xs {
+      None => let (t, e, j) = misses(n, s, k); rewrite e; Along(n, t, None, Vacant(h), j);
+      First(x, r) => let (t, e, j) = reads(n, s, x, r, k); rewrite e; Along(n, t, r, Got(h, x), j);
+    }; }
+  }
+  law follows(c: Capacity, p: Ops): Along(cap(c), run(p, init(c)), fifo(cap(c), p)) {
+    match p {
+      Start => Along(cap(c), init(c), None, Nil, starts(c));
+      Enqueue(t, x) => enqueued(cap(c), run(t, init(c)), fifo(cap(c), t), x, follows(c, t));
+      Dequeue(t) => dequeued(cap(c), run(t, init(c)), fifo(cap(c), t), follows(c, t));
+    }
+  }
+  law same_log(n: Count, r: Run, m: Model, a: Along(n, r, m)): log(r) == answers(m) { match a { Along(_, s, xs, h, k) => refl; } }
+
+  // Every answer is the one the plain list gives: in order, refused exactly when full.
+  law history(c: Capacity, p: Ops): log(run(p, init(c))) == answers(fifo(cap(c), p)) {
+    same_log(cap(c), run(p, init(c)), fifo(cap(c), p), follows(c, p))
+  }
+
+  // No page is lost: each one put in is still inside, or was handed back.
+  fn plus(a: Count, b: Count): Count { match b { Z => a; S(k) => S(plus(a, k)); } }
+  fn issued(p: Ops): Count { match p { Start => Z; Enqueue(t, x) => S(issued(t)); Dequeue(t) => issued(t); } }
+  fn returned(h: Log): Count {
+    match h { Nil => Z; Stored(t) => returned(t); Vacant(t) => returned(t); Rejected(t, x) => S(returned(t)); Got(t, x) => S(returned(t)); }
+  }
+  fn total(m: Model): Count { match m { Model(xs, h) => plus(size(xs), returned(h)); } }
+  law resources(c: Capacity, p: Ops):
+      plus(size(inside(fifo(cap(c), p))), returned(log(run(p, init(c))))) == issued(p) {
+    rewrite history(c, p); rewrite <- split(fifo(cap(c), p)); balance(cap(c), p)
+  }
+  law split(m: Model): total(m) == plus(size(inside(m)), returned(answers(m))) { match m { Model(xs, h) => refl; } }
+  law plus_zero(a: Count): plus(Z, a) == a { match a { Z => refl; S(k) => rewrite plus_zero(k); refl; } }
+  law plus_suc(a: Count, b: Count): plus(S(a), b) == S(plus(a, b)) {
+    match b { Z => refl; S(k) => rewrite plus_suc(a, k); refl; }
+  }
+  law size_cat(xs: Pages, ys: Pages): size(cat(xs, ys)) == plus(size(ys), size(xs)) {
+    match xs { None => refl; First(x, r) => rewrite size_cat(r, ys); refl; }
+  }
+  law put_total(n: Count, m: Model, x: Page): total(put(n, m, x)) == S(total(m)) {
+    match m {
+      Model(xs, h) => match less(size(xs), n) {
+        Yes => rewrite size_cat(xs, First(x, None)); rewrite plus_suc(Z, size(xs)); rewrite plus_zero(size(xs));
+          plus_suc(size(xs), returned(h));
+        No => refl;
+      };
+    }
+  }
+  law get_total(m: Model): total(get(m)) == total(m) {
+    match m { Model(None, h) => refl; Model(First(x, xs), h) => rewrite plus_suc(size(xs), returned(h)); refl; }
+  }
+  law balance(n: Count, p: Ops): total(fifo(n, p)) == issued(p) {
+    match p {
+      Start => refl;
+      Enqueue(t, x) => rewrite put_total(n, fifo(n, t), x); rewrite balance(n, t); refl;
+      Dequeue(t) => rewrite get_total(fifo(n, t)); balance(n, t);
+    }
+  }
+
+}
