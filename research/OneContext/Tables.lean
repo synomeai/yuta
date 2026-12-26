@@ -239,14 +239,16 @@ def Module.larger {L : Fams} (m : Module D) (w : Larger D L) (K : Param.Known D.
   eq := m.eq
   built := m.built.grow w K T
   known := {
-    ty := m.known.ty
+    cells := m.known.cells
+    depth := m.known.depth
+    length := m.known.length
     formed := by
       have := m.known.formed
       generalize m.scope.ctx = g at this
       induction this with
       | nil => exact .nil
       | cons _ j ih => exact .cons ih (typesGrow w K T j)
-    typed := fun i l => ⟨typesGrow w K T (m.known.typed i l).1,typeGrow w K T (m.known.typed i l).2⟩}
+    typed := fun i c e => have ⟨a,b,t,u⟩ := m.known.typed i c e; ⟨a,b,typesGrow w K T t,typeGrow w K T u⟩}
 
 /-- `is` as it stands in a module: its names have become names of `out`. -/
 structure Linked (D : Fams) (is : List Item) where
@@ -278,16 +280,20 @@ def Linked.add (ok : Ready D.sig) {is} (l : Linked D is) (i : Item) (a : ItemOK 
 
 /-- The next entry is a hole, and the name `j` fills it. Only the types are compared. -/
 def Linked.fill (T : Table D) {is} (l : Linked D is) (i : Item) (a : ItemOK D (scope is) i) (hole : i.body = none) (j : Nat) : Option (Linked D (i::is)) :=
-  if lt : j < l.out.scope.names.length then
+  match e : l.out.known.cells[j]? with
+  | none => none
+  | some c =>
+    have lt : j < l.out.scope.names.length := l.out.known.length ▸ (List.getElem?_eq_some_iff.mp e).choose
+    have ⟨_,isC,cT,cU⟩ := l.out.known.typed j c e
     have h := l.ext.item T.ready a
     let S := l.out.scope
     let K := l.out.known
     let ty := run l.ren.sub i.ty
-    match (against T.ready K.formed (a := S.at_ ty) h.type (.yes (K.ty j) (K.typed j lt).1 (K.typed j lt).2) : Decidable (Types D.sig S.ctx (S.sub j) (S.at_ ty))) with
+    match (against T.ready K.formed (a := S.at_ ty) h.type (isC ▸ .yes _ cT cU) : Decidable (Types D.sig S.ctx (S.sub j) (S.at_ ty))) with
     | .isFalse _ => none
     | .isTrue t => match givesR T.ready K.formed i.mode ⟨_,t⟩ with
       | .isFalse _ => none
-      | .isTrue g => match reusableR S.frame (delta j) with
+      | .isTrue g => match Sparse.denOne j ▸ reusableR S.frame (.one j) with
         | .isFalse _ => none
         | .isTrue u =>
           have at_ : S.at_ (.var j) = S.sub j := by unfold Scope.at_; rw [place]
@@ -303,7 +309,6 @@ def Linked.fill (T : Table D) {is} (l : Linked D is) (i : Item) (a : ItemOK D (s
                 Follows D (S.add ⟨i.mode,ty,none⟩) (S.add ⟨i.mode,ty,some (.var j)⟩) := by
               rintro _ rfl b; exact fillHole T l.out.built b
             exact key _ l.out.eq b⟩
-  else none
 
 /-- Put the entries `is` into `out`. A hole of `is` may be filled by an entry of
 `out`, counted from the oldest. -/

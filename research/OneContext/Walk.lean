@@ -1,4 +1,5 @@
 import research.OneContext.Module
+import research.OneContext.Sparse
 
 /-! The checker. One walk over a written term finds its type with the bodies in
 their places, and what it pays for the names. It accepts exactly what the rules
@@ -7,14 +8,15 @@ namespace OneContext
 open UK2 UK3 Expr Param
 open YutaUsage (Mode Fits Calls)
 open UK3.Compute (settled)
-open M1.Total (reaches nf same StableForm stableOfSettled stableUnique Real Rule found require thenR yields viaPi viaPair)
-open M1.Total.Real
-open M1.Total (both allR)
+open M1.Total (reaches nf same StableForm stableOfSettled stableUnique Rule found require thenR yields viaPi viaPair both)
+open Via
 
 variable {D : Fams} {S : Scope} {g : Ctx}
 
-/-- The same computation for an equivalent rule. -/
-def recast {α : Type} {p q : Rule α} (a : Real p) (h : ∀ x, p x ↔ q x) : Real q := ⟨a.run,fun x => (a.iff_run x).trans (h x)⟩
+local macro "paid" : tactic => `(tactic| first
+  | rfl
+  | (subst_vars; simp only [Sparse.denAdd,Sparse.denTimes,Sparse.denTail,Sparse.denOne,denSpent]; done)
+  | (subst_vars; rfl))
 
 /-! ## Evidence -/
 
@@ -69,37 +71,88 @@ def filledAt (ok : Ready D.sig) (w : Formed D.sig g) {xs ys : List Expr} (e : xs
 
 /-! ## The names -/
 
+/-- What a name stands for and its type, as they were when it was declared. -/
+structure Cell where
+  /-- How many entries without a body there were. -/
+  depth : Nat
+  val : Expr
+  ty : Expr
+  /-- Most bodies of a module mention no hole and are the same everywhere. -/
+  closed : Bool
+  fix : closed = true → fixedAt 0 val = true ∧ fixedAt 0 ty = true
+
+theorem closedLift {n t} (h : fixedAt 0 t = true) : lift n t = t := by
+  have e : UK3.run (fun i => .var (i+n)) t = lift n t := by
+    unfold UK3.run lift; congr 1; funext d i; simp [atDepth,lift,mapVars]
+  exact e.symm.trans (fixedRun h (fun i => .var (i+n)))
+
+def raise (n : Nat) (t : Expr) : Expr := if fixedAt 0 t then t else lift n t
+theorem raiseIs (n t) : raise n t = lift n t := by
+  unfold raise; split
+  · rename_i h; exact (closedLift h).symm
+  · rfl
+
+def Cell.make (d : Nat) (x a : Expr) : Cell :=
+  if h : (fixedAt 0 x && fixedAt 0 a) = true then ⟨d,x,a,true,fun _ => by simpa using h⟩ else ⟨d,x,a,false,fun e => nomatch e⟩
+theorem Cell.makeIs (d x a) : (make d x a).depth = d ∧ (make d x a).val = x ∧ (make d x a).ty = a := by
+  unfold make; split <;> simp
+
+/-- The value and the type, among `n` entries without a body. -/
+def Cell.at_ (c : Cell) (n : Nat) : Expr × Expr :=
+  if c.closed then (c.val,c.ty) else (lift (n-c.depth) c.val,lift (n-c.depth) c.ty)
+theorem Cell.atIs (c : Cell) (n) : c.at_ n = (lift (n-c.depth) c.val,lift (n-c.depth) c.ty) := by
+  unfold at_; split
+  · rename_i h; rw [closedLift (c.fix h).1,closedLift (c.fix h).2]
+  · rfl
+
 /-- A type for every name. -/
 structure Known (D : Fams) (S : Scope) where
-  ty : Nat → Expr
+  cells : List Cell
+  depth : Nat
+  length : cells.length = S.names.length
   formed : Formed D.sig S.ctx
-  typed : ∀ i, i < S.names.length → Types D.sig S.ctx (S.sub i) (ty i) ∧ TypeOf D.sig S.ctx (ty i)
+  typed : ∀ i c, cells[i]? = some c → c.depth ≤ depth ∧ S.sub i = (c.at_ depth).1 ∧
+    Types D.sig S.ctx (c.at_ depth).1 (c.at_ depth).2 ∧ TypeOf D.sig S.ctx (c.at_ depth).2
 
-def Known.empty : Known D {} := ⟨fun _ => .univ 0,.nil,fun i h => absurd h (Nat.not_lt_zero i)⟩
+def Known.empty : Known D {} := ⟨[],0,rfl,.nil,fun _ _ h => by simp at h⟩
 
 def Known.bind (ok : Ready D.sig) (k : Known D S) (b : Binder) (u : TypeOf D.sig S.ctx b.ty) : Known D (S.bind b) where
-  ty := fun | 0 => lift 1 b.ty | i+1 => lift 1 (k.ty i)
+  cells := ⟨k.depth+1,.var 0,raise 1 b.ty,false,fun e => nomatch e⟩::k.cells
+  depth := k.depth+1
+  length := by simp [Scope.bind,k.length]
   formed := formedOn k.formed u
   typed := by
-    intro i l
+    intro i c h
     cases i with
     | zero =>
+      cases h
       have := lookupType ok (formedOn k.formed u) (i := 0) (b := b) rfl
-      exact ⟨.var (i := 0) (b := b) rfl,this⟩
+      simp only [Cell.atIs,Nat.sub_self,lift_zero,raiseIs]
+      exact ⟨Nat.le_refl _,rfl,.var (i := 0) (b := b) rfl,this⟩
     | succ i =>
-      obtain ⟨j,⟨_,t⟩⟩ := k.typed i (by simpa [Scope.bind] using l)
+      obtain ⟨le,e,j,⟨_,t⟩⟩ := k.typed i c h
+      have up1 : ∀ x, lift (k.depth+1-c.depth) x = lift 1 (lift (k.depth-c.depth) x) := fun x => by
+        rw [lift_add]; congr 1; omega
       have t := Param.weaken ok.tidy t b
       rw [show ∀ l, lift 1 (.univ l) = .univ l from fun l => by simp [lift,mapVars]] at t
-      exact ⟨weaken ok.tidy j b,⟨_,t⟩⟩
+      have j := weaken ok.tidy j b
+      simp only [Cell.atIs,up1] at e j t ⊢
+      exact ⟨by omega,by rw [← e]; rfl,j,⟨_,t⟩⟩
 
 def Known.put (k : Known D S) {m : Mode} {x a : Expr} (j : Types D.sig S.ctx x a) (u : TypeOf D.sig S.ctx a) : Known D (S.put m x) where
-  ty := fun | 0 => a | i+1 => k.ty i
+  cells := .make k.depth x a::k.cells
+  depth := k.depth
+  length := by simp [Scope.put,k.length]
   formed := k.formed
   typed := by
-    intro i l
+    intro i c h
     cases i with
-    | zero => exact ⟨j,u⟩
-    | succ i => exact k.typed i (by simpa [Scope.put] using l)
+    | zero =>
+      cases h
+      obtain ⟨p,q,r⟩ := Cell.makeIs k.depth x a
+      simp only [Cell.atIs,p,q,r,Nat.sub_self,lift_zero]
+      exact ⟨Nat.le_refl _,rfl,j,u⟩
+    | succ i => exact k.typed i c h
 
 /-! ## What a term needs of its parts -/
 
@@ -236,7 +289,7 @@ structure Good (D : Fams) (S : Scope) (t : Expr) where
   ty : Expr
   typed : Types D.sig S.ctx out ty
   formed : TypeOf D.sig S.ctx ty
-  use : (live : Bool) → Real (Admit D S live t)
+  use : (live : Bool) → Paid (Admit D S live t)
 
 inductive Walk (D : Fams) (S : Scope) (t : Expr) where
   | yes (g : Good D S t)
@@ -245,7 +298,7 @@ inductive Walk (D : Fams) (S : Scope) (t : Expr) where
 def Good.ans {t} (r : Good D S t) : Answer D.sig S.ctx r.out := .yes r.ty r.typed r.formed
 theorem Good.has {t} (r : Good D S t) : Has D.sig S.ctx (S.at_ t) := ⟨r.ty,r.eq ▸ r.typed⟩
 
-def finish {t out : Expr} (eq : out = S.at_ t) (ans : Answer D.sig S.ctx out) (use : Has D.sig S.ctx out → (live : Bool) → Real (Admit D S live t)) :
+def finish {t out : Expr} (eq : out = S.at_ t) (ans : Answer D.sig S.ctx out) (use : Has D.sig S.ctx out → (live : Bool) → Paid (Admit D S live t)) :
     Walk D S t := match ans with
   | .no bad => .no fun h => bad (eq ▸ h.1)
   | .yes a j u => .yes ⟨out,eq,a,j,u,use ⟨a,j⟩⟩
@@ -289,8 +342,8 @@ def appW {f x : Expr} (no : IsLambda f = false) : Walk D S f → Walk D S x → 
   | .no bad,_ => .no fun h => bad (fineApp no h).1
   | _,.no bad => .no fun h => bad (fineApp no h).2
   | .yes f',.yes x' => finish (out := .app f'.out x'.out) (by rw [atApp no,f'.eq,x'.eq]) (settle ok w (applyChecked ok w f'.ans x'.ans)) fun _ live =>
-      recast (piR (headR ok w f'.ans) fun b => seq (f'.use live) fun u => seq (x'.use (live && b.consumes)) fun v =>
-        guardR (givesAt ok w b x'.eq ⟨_,x'.typed⟩) fun _ => done (plus u (times b.weight v))) (by
+      recast (piR (headR ok w f'.ans) fun b => seq (f'.use live) fun u' u _ => seq (x'.use (live && b.consumes)) fun v' v _ =>
+        guardR (givesAt ok w b x'.eq ⟨_,x'.typed⟩) fun _ => done (x := plus u (times b.weight v)) (u'.add (v'.times b.weight)) (by paid)) (by
         intro z
         constructor
         · intro h
@@ -310,9 +363,9 @@ def packW {a x y : Expr} : Sorted D S a → Walk D S x → Walk D S y → Walk D
   | _,_,.no bad => .no fun h => bad (finePack h).2.2
   | .yes a' ty l j,.yes x',.yes y' => finish (out := .pack a'.out x'.out y'.out) (by rw [atPack,a'.eq,x'.eq,y'.eq])
       (packChecked ok w (.yes l j) x'.ans y'.ans) fun _ live =>
-      recast (pairR (normalR ok w ⟨l,j⟩) fun b c _ _ => seq (a'.use false) fun _ => seq (x'.use (live && b.consumes)) fun u =>
-        seq (y'.use (live && c.consumes)) fun v => guardR (givesAt ok w b x'.eq ⟨_,x'.typed⟩) fun _ => guardR (givesAt ok w c y'.eq ⟨_,y'.typed⟩) fun _ =>
-        done (plus (times b.weight u) (times c.weight v))) (by
+      recast (pairR (normalR ok w ⟨l,j⟩) fun b c _ _ => seq (a'.use false) fun _ _ _ => seq (x'.use (live && b.consumes)) fun u' u _ =>
+        seq (y'.use (live && c.consumes)) fun v' v _ => guardR (givesAt ok w b x'.eq ⟨_,x'.typed⟩) fun _ => guardR (givesAt ok w c y'.eq ⟨_,y'.typed⟩) fun _ =>
+        done (x := plus (times b.weight u) (times c.weight v)) ((u'.times b.weight).add (v'.times c.weight)) (by paid)) (by
         intro z
         constructor
         · intro h
@@ -327,61 +380,71 @@ def packW {a x y : Expr} : Sorted D S a → Walk D S x → Walk D S y → Walk D
 
 omit ok w in
 def univW (l : Nat) : Walk D S (.univ l) :=
-  .yes ⟨.univ l,by unfold Scope.at_; rw [place],.univ (l+1),.univ,⟨_,.univ⟩,fun live => recast (done zero) fun z =>
+  .yes ⟨.univ l,by unfold Scope.at_; rw [place],.univ (l+1),.univ,⟨_,.univ⟩,fun live => recast (done (x := zero) .none (by paid)) fun z =>
     ⟨fun e => by unfold yields at e; subst e; exact .univ,fun h => by cases h; rfl⟩⟩
 
 omit ok w in
-def varW (k : Known D S) (i : Nat) : Walk D S (.var i) :=
-  if l : i < S.names.length then
-    .yes ⟨S.sub i,by unfold Scope.at_; rw [place],k.ty i,(k.typed i l).1,(k.typed i l).2,fun live => recast (done (delta i)) fun z =>
+def varW (k : Known D S) (i : Nat) : Walk D S (.var i) := match e : k.cells[i]? with
+  | some c =>
+    have t := k.typed i c e
+    have l : i < S.names.length := k.length ▸ (List.getElem?_eq_some_iff.mp e).choose
+    let p := c.at_ k.depth
+    .yes ⟨p.1,by unfold Scope.at_; rw [place]; exact t.2.1.symm,p.2,t.2.2.1,t.2.2.2,fun live => recast (done (x := delta i) (.one i) (by paid)) fun z =>
       ⟨fun e => by unfold yields at e; subst e; exact .var l,fun h => by cases h; rfl⟩⟩
-  else .no fun ⟨_,_,_,h⟩ => by cases h with | var h => exact l h
+  | none => .no fun ⟨_,_,_,h⟩ => by
+    cases h with | var h => rw [List.getElem?_eq_none_iff,k.length] at e; omega
 
 /- `A` is `S.at_ a`, already computed: the walk never puts the bodies in place again. -/
 def piW {k b a e A} (eq : A = S.at_ a) (ty : TypeOf D.sig S.ctx A) (l : Nat) (j : Types D.sig S.ctx A (.univ l))
-    (use : (live : Bool) → Real (Admit D S live a)) : Sorted D (S.bind ⟨b,A⟩) e → Walk D S (.pi k b a e)
+    (use : (live : Bool) → Paid (Admit D S live a)) : Sorted D (S.bind ⟨b,A⟩) e → Walk D S (.pi k b a e)
   | .no bad => .no fun h => bad (by subst eq; exact (finePi h).2)
   | .yes e' te r j' => .yes ⟨.pi k b A e'.out,by subst eq; rw [atPi,e'.eq],.univ (max l r),.pi j j',⟨_,.univ⟩,fun _ =>
-      recast (guardR (asksR ok w ⟨b,A⟩ ty) fun _ => seq (use false) fun _ => seq (e'.use false) fun _ => done zero) (by
+      recast (guardR (asksR ok w ⟨b,A⟩ ty) fun _ => seq (use false) fun _ _ _ => seq (e'.use false) fun _ _ _ => done (x := zero) .none (by paid)) (by
         subst eq
         exact fun z => ⟨fun ⟨q,_,p,_,p',e⟩ => by unfold yields at e; subst e; exact .pi q p p',fun h => by cases h with | pi q p p' => exact ⟨q,_,p,_,p',rfl⟩⟩)⟩
 
 def sigmaW {b c a e A} (eq : A = S.at_ a) (ty : TypeOf D.sig S.ctx A) (l : Nat) (j : Types D.sig S.ctx A (.univ l))
-    (use : (live : Bool) → Real (Admit D S live a)) : Sorted D (S.bind ⟨b,A⟩) e → Walk D S (.sigma b c a e)
+    (use : (live : Bool) → Paid (Admit D S live a)) : Sorted D (S.bind ⟨b,A⟩) e → Walk D S (.sigma b c a e)
   | .no bad => .no fun h => bad (by subst eq; exact (fineSigma h).2)
   | .yes e' te r j' => .yes ⟨.sigma b c A e'.out,by subst eq; rw [atSigma,e'.eq],.univ (max l r),.sigma j j',⟨_,.univ⟩,fun _ =>
       recast (guardR (asksR ok w ⟨b,A⟩ ty) fun _ => guardR (asksR ok (g := ⟨b,A⟩::S.ctx) (formedOn w ty) ⟨c,e'.out⟩ ⟨_,j'⟩) fun _ =>
-        seq (use false) fun _ => seq (e'.use false) fun _ => done zero) (by
+        seq (use false) fun _ _ _ => seq (e'.use false) fun _ _ _ => done (x := zero) .none (by paid)) (by
         have o := e'.eq
         generalize e'.out = E at o ⊢
         subst eq o
         exact fun z => ⟨fun ⟨q,q',_,p,_,p',e⟩ => by unfold yields at e; subst e; exact .sigma q q' p p',
          fun h => by cases h with | sigma q q' p p' => exact ⟨q,q',_,p,_,p',rfl⟩⟩)⟩
 
-def closeR (live : Bool) (S : Scope) (k : Calls) (b : Mode) (v : Uses) : Decidable (live = true → Fits b (v 0) ∧ (k = .many → Capture S.frame (tail v))) := by
-  have : Capture S.frame (tail v) ↔ M1.Total.FreeCapture S.frame (tail v) :=
-    ⟨fun h i => h i.val _ (by simp),M1.Total.captureOf⟩
-  rw [this]; unfold M1.Total.FreeCapture; infer_instance
+def whenR {p q : Prop} [Decidable p] (d : p → Decidable q) : Decidable (p → q) :=
+  if h : p then match d h with
+    | .isTrue y => .isTrue fun _ => y
+    | .isFalse n => .isFalse fun f => n (f h)
+  else .isTrue fun x => absurd x h
+
+def closeR (live : Bool) (S : Scope) (k : Calls) (b : Mode) (s : Sparse) (v : Uses) (e : v = s.den) :
+    Decidable (live = true → Fits b (v 0) ∧ (k = .many → Capture S.frame (tail v))) :=
+  whenR fun _ => both (by subst e; infer_instance) fun _ => whenR fun _ => by
+    subst e; exact Sparse.denTail s ▸ captureR S.frame s.tail
 
 def lamW {k b a e A} (eq : A = S.at_ a) (ty : TypeOf D.sig S.ctx A) (l : Nat) (j : Types D.sig S.ctx A (.univ l))
-    (use : (live : Bool) → Real (Admit D S live a)) : Walk D (S.bind ⟨b,A⟩) e → Walk D S (.lam k b a e)
+    (use : (live : Bool) → Paid (Admit D S live a)) : Walk D (S.bind ⟨b,A⟩) e → Walk D S (.lam k b a e)
   | .no bad => .no fun h => bad (by subst eq; exact (fineLam h).2)
   | .yes e' => .yes ⟨.lam k b A e'.out,by subst eq; rw [atLam,e'.eq],.pi k b A e'.ty,.lam j e'.typed,
       (by obtain ⟨_,this⟩ := e'.formed; exact ⟨_,.pi j this⟩),fun live =>
-      recast (guardR (asksR ok w ⟨b,A⟩ ty) fun _ => seq (use false) fun _ => seq (e'.use live) fun v =>
-        guardR (closeR live S k b v) fun _ => done (tail v)) (by
+      recast (guardR (asksR ok w ⟨b,A⟩ ty) fun _ => seq (use false) fun _ _ _ => seq (e'.use live) fun v' v e =>
+        guardR (closeR live S k b v' v e) fun _ => done (x := tail v) v'.tail (by paid)) (by
         subst eq
         exact fun z => ⟨fun ⟨q,_,p,_,p',c,e⟩ => by unfold yields at e; subst e; exact .lam q p p' c,
          fun h => by cases h with | lam q p p' c => exact ⟨q,_,p,_,p',c,rfl⟩⟩)⟩
 
 def redexW {k b a e x A X} (eq : A = S.at_ a) (eq' : X = S.at_ x) (ty : TypeOf D.sig S.ctx A) (j : Types D.sig S.ctx X A)
-    (use : (live : Bool) → Real (Admit D S live a)) (use' : (live : Bool) → Real (Admit D S live x)) :
+    (use : (live : Bool) → Paid (Admit D S live a)) (use' : (live : Bool) → Paid (Admit D S live x)) :
     Walk D (S.put b X) e → Walk D S (.app (.lam k b a e) x)
   | .no bad => .no fun h => bad (by subst eq'; exact (fineRedex h).2.2)
   | .yes e' => .yes ⟨e'.out,by subst eq'; rw [atRedex,e'.eq],e'.ty,e'.typed,e'.formed,fun live =>
-      recast (guardR (asksR ok w ⟨b,A⟩ ty) fun _ => guardR (givesR ok w b (x := X) ⟨_,j⟩) fun _ => seq (use false) fun _ =>
-        seq (use' (live && b.consumes)) fun v => seq (e'.use live) fun u =>
-        guardR (c := live = true → Fits b (u 0)) inferInstance fun _ => done (plus (times b.weight v) (tail u))) (by
+      recast (guardR (asksR ok w ⟨b,A⟩ ty) fun _ => guardR (givesR ok w b (x := X) ⟨_,j⟩) fun _ => seq (use false) fun _ _ _ =>
+        seq (use' (live && b.consumes)) fun v' v _ => seq (e'.use live) fun u' u _ =>
+        guardR (c := live = true → Fits b (u 0)) (whenR fun _ => by subst_vars; infer_instance) fun _ => done (x := plus (times b.weight v) (tail u)) ((v'.times b.weight).add u'.tail) (by paid)) (by
         subst eq eq'
         exact fun z => ⟨fun ⟨q,g,_,p,_,p',_,r,c,e⟩ => by unfold yields at e; subst e; exact .redex q ty j g p p' r c,
          fun h => by
@@ -396,8 +459,8 @@ def splitW {x m t b c A B} (x' : Good D S x) (j : Types D.sig S.ctx x'.out (.sig
   | .yes m' _ l n,.yes t' => finish (out := .split x'.out m'.out t'.out)
       (by rw [atSplit (.index (.sigma b c A B)) ⟨b,A⟩ ⟨c,B⟩,x'.eq,m'.eq,t'.eq])
       (splitAnswer ok w j ty (.yes l n) t'.ans) fun h live =>
-      recast (seq (x'.use live) fun u => seq (m'.use false) fun _ => seq (t'.use live) fun v =>
-        guardR (c := live = true → Fits b (v 1) ∧ Fits c (v 0)) inferInstance fun _ => done (plus u (tail (tail v)))) fun z =>
+      recast (seq (x'.use live) fun u' u _ => seq (m'.use false) fun _ _ _ => seq (t'.use live) fun v' v _ =>
+        guardR (c := live = true → Fits b (v 1) ∧ Fits c (v 0)) (whenR fun _ => by subst_vars; infer_instance) fun _ => done (x := plus u (tail (tail v))) (u'.add v'.tail.tail) (by paid)) fun z =>
         ⟨fun ⟨_,p,_,q,_,r,c,e⟩ => by unfold yields at e; subst e; exact .split (x'.eq ▸ j) ty p q r c,
          fun a => by
           obtain ⟨_,_,_,p,q,r,c,e⟩ := splitAt ok w (x'.eq ▸ j) ty
@@ -431,11 +494,11 @@ theorem allHas : {xs : List Expr} → (ws : Each (Good D S) xs) → ∀ x ∈ ou
   | _,.nil => fun _ m => nomatch m
   | _,.cons x xs => List.forall_mem_cons.mpr ⟨⟨_,x.typed⟩,allHas xs⟩
 
-def handsR (ok : Ready D.sig) (w : Formed D.sig S.ctx) (live : Bool) : (ms : List Mode) → {xs : List Expr} → Each (Good D S) xs → Real (Hands D S live ms xs)
-  | [],_,.nil => recast (done zero) fun z => ⟨fun e => by unfold yields at e; subst e; exact .nil,fun h => by cases h; rfl⟩
+def handsR (ok : Ready D.sig) (w : Formed D.sig S.ctx) (live : Bool) : (ms : List Mode) → {xs : List Expr} → Each (Good D S) xs → Paid (Hands D S live ms xs)
+  | [],_,.nil => recast (done (x := zero) .none (by paid)) fun z => ⟨fun e => by unfold yields at e; subst e; exact .nil,fun h => by cases h; rfl⟩
   | [],_,.cons _ _ | _::_,_,.nil => impossible fun _ h => nomatch h
-  | b::ms,_,.cons x xs => recast (seq (x.use (live && b.consumes)) fun u => guardR (givesAt ok w b x.eq ⟨_,x.typed⟩) fun _ =>
-      seq (handsR ok w live ms xs) fun v => done (plus (times b.weight u) v)) fun z =>
+  | b::ms,_,.cons x xs => recast (seq (x.use (live && b.consumes)) fun u' u _ => guardR (givesAt ok w b x.eq ⟨_,x.typed⟩) fun _ =>
+      seq (handsR ok w live ms xs) fun v' v _ => done (x := plus (times b.weight u) v) ((u'.times b.weight).add v') (by paid)) fun z =>
       ⟨fun ⟨_,p,g,_,r,e⟩ => by unfold yields at e; subst e; exact .cons p g r,fun h => by cases h with | cons p g r => exact ⟨_,p,g,_,r,rfl⟩⟩
 
 theorem growAny {key : String} {m m' : Expr} {fs : List Field} {bits : List Bool} {s s' o : Branch} (r : s.recursive = s'.recursive)
@@ -460,20 +523,20 @@ theorem scopeAny {n k qs qs' r bits m m' b} (h : branchScope n k qs r bits m = .
   exact ⟨o,scopeOf x y p,q⟩
 
 def branchesR (live : Bool) (n : Nat) (k : String) : (rs : List (Row × Nat)) → (p : Routes) → {xs : List Expr} → Each (Good D S) xs →
-    Real (Branches D S live n k (rs.zip (p.zip xs)))
+    Via denPlans (Branches D S live n k (rs.zip (p.zip xs)))
   | [],_,_,_ => none' (by simp)
   | _::_,[],_,_ => none' (by simp)
   | _::_,_::_,_,.nil => none' (by simp)
-  | (r,j)::rs,bits::p,_,.cons x xs => recast (seq (lookup (branchScope n k [] r bits (.univ 0)).toOption) fun s => seq (x.use live) fun u =>
-      seq (branchesR live n k rs p xs) fun ps => done ((s.recursive,u)::ps)) fun z =>
+  | (r,j)::rs,bits::p,_,.cons x xs => recast (ask (M1.Total.Real.lookup (branchScope n k [] r bits (.univ 0)).toOption) fun s => seq (x.use live) fun u' u _ =>
+      seq (branchesR live n k rs p xs) fun ps' ps _ => done (x := (s.recursive,u)::ps) ((s.recursive,u')::ps') (by paid)) fun z =>
       ⟨fun ⟨_,s,_,a,_,b,e⟩ => by unfold yields at e; subst e; exact .branch (M1.Total.fromSome s) a b,
        fun h => by
         cases h with
         | branch s a b =>
           obtain ⟨o,s',e⟩ := scopeAny (qs' := []) (m' := .univ 0) s
           exact ⟨o,by unfold found; rw [s']; rfl,_,a,_,b,by rw [e]; rfl⟩⟩
-where none' {cs : Cases} (e : cs = []) : Real (Branches D S live n k cs) :=
-  recast (done []) fun z => by subst e; exact ⟨fun e => by unfold yields at e; subst e; exact .empty,fun h => by cases h; rfl⟩
+where none' {cs : Cases} (e : cs = []) : Via denPlans (Branches D S live n k cs) :=
+  recast (done (x := []) [] (by paid)) fun z => by subst e; exact ⟨fun e => by unfold yields at e; subst e; exact .empty,fun h => by cases h; rfl⟩
 
 section
 variable (ok : Ready D.sig) (w : Formed D.sig S.ctx)
@@ -482,16 +545,16 @@ include ok w
 def famW (k : String) {xs : List Expr} : Goods D S xs → Walk D S (.fam k xs)
   | .no bad => .no fun h => bad (fineFam h)
   | .yes ws => finish (out := .fam k (outs ws)) (by rw [atFam,outsEq]) (familyAnswer ok w k _ (answers ws)) fun _ live =>
-      recast (seq (lookup (D.sig.find k)) fun f => seq (handsR ok w false (f.shape.indices.map fun _ => .index) ws) fun _ =>
-        guardR (filledAt ok w (outsEq ws) (allHas ws) (D.need k)) fun _ => done zero) fun z =>
+      recast (ask (M1.Total.Real.lookup (D.sig.find k)) fun f => seq (handsR ok w false (f.shape.indices.map fun _ => .index) ws) fun _ _ _ =>
+        guardR (filledAt ok w (outsEq ws) (allHas ws) (D.need k)) fun _ => done (x := zero) .none (by paid)) fun z =>
         ⟨fun ⟨_,f,_,h,q,e⟩ => by unfold yields at e; subst e; exact .fam f h q,fun h => by cases h with | fam f h q => exact ⟨_,f,_,h,q,rfl⟩⟩
 
 def introW (k : String) (i : Nat) {xs : List Expr} : Goods D S xs → Walk D S (.intro k i xs)
   | .no bad => .no fun h => bad (fineIntro h)
   | .yes ws => finish (out := .intro k i (outs ws)) (by rw [atIntro,outsEq]) (constructorAnswer ok w k i _ (answers ws)) fun _ live =>
-      recast (seq (lookup (D.sig.find k)) fun f => seq (lookup f.shape.rows[i]?) fun r =>
-        seq (handsR ok w live ((r.fields.map (Field.binding k)).map Binder.mode) ws) fun u =>
-        guardR (filledAt ok w (outsEq ws) (allHas ws) (D.need k)) fun _ => done u) fun z =>
+      recast (ask (M1.Total.Real.lookup (D.sig.find k)) fun f => ask (M1.Total.Real.lookup f.shape.rows[i]?) fun r =>
+        seq (handsR ok w live ((r.fields.map (Field.binding k)).map Binder.mode) ws) fun u' u _ =>
+        guardR (filledAt ok w (outsEq ws) (allHas ws) (D.need k)) fun _ => done (x := u) u' (by paid)) fun z =>
         ⟨fun ⟨_,f,_,r,_,h,q,e⟩ => by unfold yields at e; subst e; exact .intro f r h q,
          fun h => by cases h with | intro f r h q => exact ⟨_,f,_,r,_,h,q,rfl⟩⟩
 
@@ -501,9 +564,9 @@ def elimW (k : String) (p : Routes) {m x : Expr} {bs : List Expr} : Walk D S m �
   | _,_,.no bad => .no fun h => bad (fineElim h).2.2
   | .yes m',.yes ws,.yes x' => finish (out := .elim k p m'.out (outs ws) x'.out) (by rw [atElim,outsEq,m'.eq,x'.eq])
       (settle ok w (elimAnswer ok w k p _ _ _ m'.ans (answers ws) x'.ans)) fun _ live =>
-      recast (seq (lookup (D.sig.find k)) fun f => guardR (c := p.length = f.shape.rows.length ∧ bs.length = f.shape.rows.length) inferInstance fun _ =>
-        seq (m'.use false) fun _ => seq (x'.use live) fun u => seq (branchesR live f.params k f.shape.rows.zipIdx p ws) fun ps =>
-        done (plus u (spent ps))) fun z =>
+      recast (ask (M1.Total.Real.lookup (D.sig.find k)) fun f => guardR (c := p.length = f.shape.rows.length ∧ bs.length = f.shape.rows.length) inferInstance fun _ =>
+        seq (m'.use false) fun _ _ _ => seq (x'.use live) fun u' u _ => seq (branchesR live f.params k f.shape.rows.zipIdx p ws) fun ps' ps _ =>
+        done (x := plus u (spent ps)) (u'.add (spentOf ps')) (by paid)) fun z =>
         ⟨fun ⟨_,f,⟨l,l'⟩,_,a,_,b,_,c,e⟩ => by unfold yields at e; subst e; exact .elim f l l' a b c,
          fun h => by cases h with | elim f l l' a b c => exact ⟨_,f,⟨l,l'⟩,_,a,_,b,_,c,rfl⟩⟩
 end
@@ -565,10 +628,7 @@ def typeR (ok : Ready D.sig) (n : Known D S) (a : Expr) : Decidable (TypeOf D.si
   | .no bad => .isFalse fun ⟨⟨l,j⟩,u,h⟩ => bad ⟨⟨l,j⟩,⟨_,j⟩,_,u,h⟩
   | .yes g ty _ _ => both (.isTrue ty) fun _ => existsR (g.use false)
 
-def reusableR (r : Ctx) (u : Uses) : Decidable (Reusable r u) :=
-  @decidable_of_iff _ (∀ i : Fin r.length, (u i.val).get 0 ≠ 0 → r[i.val].mode.weight.get 0 = .many ∧ Fits r[i.val].mode (u i.val))
-    ⟨fun h i b e n => by obtain ⟨l,rfl⟩ := List.getElem?_eq_some_iff.mp e; exact h ⟨i,l⟩ n,
-     fun h i n => h i.val _ (List.getElem?_eq_getElem i.isLt) n⟩ inferInstance
+def reusableR (r : Ctx) (s : Sparse) : Decidable (Reusable r s.den) := eachR r s (P := fun m d => m.weight.get 0 = .many ∧ Fits m d) fun _ _ => inferInstance
 
 def budgetR (r : Ctx) (u : Uses) : Decidable (Budget r u) :=
   @decidable_of_iff _ (∀ i : Fin r.length, Fits r[i.val].mode (u i.val))
@@ -577,12 +637,12 @@ def budgetR (r : Ctx) (u : Uses) : Decidable (Budget r u) :=
 
 /-- A term against a type that is known to be one. -/
 def bodyR (ok : Ready D.sig) (n : Known D S) {a : Expr} (ty : TypeOf D.sig S.ctx a) (live : Bool) (t : Expr) {P : Uses → Prop}
-    (p : ∀ u, Decidable (P u)) : Decidable (Types D.sig S.ctx (S.at_ t) a ∧ ∃ u, Admit D S live t u ∧ P u) :=
+    (p : (s : Sparse) → Decidable (P s.den)) : Decidable (Types D.sig S.ctx (S.at_ t) a ∧ ∃ u, Admit D S live t u ∧ P u) :=
   match walk ok n t with
   | .no bad => .isFalse fun ⟨j,u,h,_⟩ => bad ⟨⟨_,j⟩,_,u,h⟩
   | .yes g => both (match against ok n.formed ty g.ans with
       | .isTrue j => .isTrue (g.eq ▸ j)
-      | .isFalse bad => .isFalse fun j => bad (g.eq ▸ j)) fun _ => satisfies (g.use live) p
+      | .isFalse bad => .isFalse fun j => bad (g.eq ▸ j)) fun _ => satisfies (g.use live) fun s _ e => by subst e; exact p s
 
 /-- What a check of an entry leaves: the scope with the entry, computed once. -/
 inductive Step (D : Fams) (S : Scope) (i : Item) where
@@ -605,7 +665,7 @@ def step (ok : Ready D.sig) (n : Known D S) (i : Item) : Step D S i :=
           | .isTrue r => match givesAt ok n.formed i.mode x.eq ⟨_,x.typed⟩ with
             | .isFalse bad => .no fun h => bad (h.body t e).2.1
             | .isTrue g => match satisfies (x.use i.mode.consumes) (test := fun u => i.mode.consumes = true → Reusable S.frame u)
-                (fun u => letI := reusableR S.frame u; inferInstance) with
+                (fun s _ e => whenR fun _ => by subst e; exact reusableR S.frame s) with
               | .isFalse bad => .no fun h => bad (h.body t e).2.2
               | .isTrue u => .yes ⟨T,sh,fun t' h => by rw [e] at h; cases h; exact ⟨x.eq ▸ a.eq ▸ r,g,u⟩⟩
                   (S.put i.mode x.out) (by simp only [Scope.add,e,x.eq]) (n.put r ⟨l,j⟩)
@@ -639,7 +699,7 @@ def termR (ok : Ready D.sig) (n : Known D S) (t a : Expr) : Decidable (TypeOf D.
   | .no bad => .isFalse fun h => bad ⟨h.1,⟨_,h.1.choose_spec⟩,_,h.2.1⟩
   | .yes A _ l j => match existsR (A.use false) with
     | .isFalse bad => .isFalse fun h => bad h.2.1
-    | .isTrue sh => match bodyR ok n (a := A.out) ⟨l,j⟩ true t (budgetR S.frame) with
+    | .isTrue sh => match bodyR ok n (a := A.out) ⟨l,j⟩ true t (fun s => budgetR S.frame s.den) with
       | .isTrue good => .isTrue ⟨⟨l,A.eq ▸ j⟩,sh,good.2.elim fun u h => ⟨u,A.eq ▸ good.1,h.1,h.2⟩⟩
       | .isFalse bad => .isFalse fun h => by obtain ⟨u,j,k,b⟩ := h.2.2; exact bad ⟨A.eq ▸ j,u,k,b⟩
 

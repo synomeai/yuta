@@ -230,16 +230,12 @@ theorem Tabled.table {D : Fams} (h : Tabled D) : Declared D.sig ∧ Table D := b
 section
 variable {D : Fams} {f : Decl} {need : List Nat}
 
-def overKnown (ok : Ready D.sig) {g : Ctx} (w : Formed D.sig g) : Known D (over g) where
-  ty := fun i => match g[i]? with
-    | some b => lift (i+1) b.ty
-    | none => .univ 0
-  formed := w
-  typed := by
-    intro i l
-    have e := List.getElem?_eq_getElem (show i < g.length by simpa [over] using l)
-    simp only [e]
-    exact ⟨.var e,lookupType ok w e⟩
+theorem formedTail {d : Sig} {g : Ctx} {b : Binder} (w : Formed d (b::g)) : Formed d g ∧ TypeOf d g b.ty := by
+  cases w with | cons w j => exact ⟨w,_,j⟩
+
+def overKnown (ok : Ready D.sig) : {g : Ctx} → Formed D.sig g → Known D (over g)
+  | [],_ => .empty
+  | b::g,w => overBind g b ▸ (overKnown ok (formedTail w).1).bind ok b (formedTail w).2
 
 def typeWR (ok : Ready D.sig) {g : Ctx} (w : Formed D.sig g) (a : Expr) : Decidable (TypeW D g a) := typeR ok (overKnown ok w) a
 
