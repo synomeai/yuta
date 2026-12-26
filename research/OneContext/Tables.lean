@@ -263,10 +263,14 @@ structure Grown (D : Fams) (S : Scope) (i : Item) where
   known : Known D scope
 
 def Known.add (ok : Ready D.sig) (n : Known D S) (i : Item) (h : ItemOK D S i) : Grown D S i :=
-  let A := S.at_ i.ty
+  let A := n.place i.ty
+  have a : A = S.at_ i.ty := n.placeIs _
   match e : i.body with
-  | none => ⟨S.bind ⟨i.mode,A⟩,by simp only [Scope.add,e,A],n.bind ok ⟨i.mode,A⟩ h.type⟩
-  | some t => let x := S.at_ t; ⟨S.put i.mode x,by simp only [Scope.add,e,x],n.put (h.body t e).1 h.type⟩
+  | none => ⟨S.bind ⟨i.mode,A⟩,by simp only [Scope.add,e,a],n.bind ok ⟨i.mode,A⟩ (a ▸ h.type)⟩
+  | some t =>
+    let x := n.place t
+    have p : x = S.at_ t := n.placeIs _
+    ⟨S.put i.mode x,by simp only [Scope.add,e,p],n.put (a := A) (a ▸ p ▸ (h.body t e).1) (a ▸ h.type)⟩
 
 def Module.grow (ok : Ready D.sig) (m : Module D) (i : Item) (h : ItemOK D m.scope i) : Module D :=
   let g := m.known.add ok i h
@@ -293,12 +297,12 @@ def Linked.fill (T : Table D) {is} (l : Linked D is) (i : Item) (a : ItemOK D (s
     | .isFalse _ => none
     | .isTrue t => match givesR T.ready K.formed i.mode ⟨_,t⟩ with
       | .isFalse _ => none
-      | .isTrue g => match Sparse.denOne j ▸ reusableR S.frame (.one j) with
+      | .isTrue g => match whenR (p := i.mode.consumes = true) fun _ => (Sparse.denOne j ▸ reusableR S.frame (.one j) : Decidable (Reusable S.frame (delta j))) with
         | .isFalse _ => none
         | .isTrue u =>
           have at_ : S.at_ (.var j) = S.sub j := by unfold Scope.at_; rw [place]
           have b : ItemOK D S ⟨i.mode,ty,some (.var j)⟩ := ⟨h.type,h.shown,fun x e => by
-            cases e; rw [at_]; exact ⟨t,g,_,.var lt,fun _ => u⟩⟩
+            cases e; rw [at_]; exact ⟨t,g,_,.var lt,u⟩⟩
           some ⟨l.ren.up,l.out.grow T.ready _ b,by
             have x := l.ext.add T.ready a
             have e : i.rename l.ren = ⟨i.mode,ty,none⟩ := by simp [Item.rename,hole,ty]

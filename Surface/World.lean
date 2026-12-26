@@ -112,6 +112,9 @@ structure World where
   equalities : List (Expr × String) := []
   /-- When printing for these modules, types they cannot open stay closed. -/
   readers : Option (List String) := none
+  /-- The same modules with every hole and every type argument unknown. Each
+  type is declared there once, and is the same for all who use the modules. -/
+  base : Option World := none
   deriving Inhabited
 
 abbrev M := StateT World Err

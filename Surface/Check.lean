@@ -60,7 +60,7 @@ def load (all : List Module) (fillers : List (String × String)) (assume : Bool)
         if d.body.isNone && m.role != .spec then fail d.pos s!"only a Spec may leave {d.name} open"
         if d.law && m.role == .impl then fail d.pos s!"put the law {d.name} in a Proof or a Library"
         w := {w with fns := w.fns ++ [(key,{decl := d, scope})]}
-  return w
+  return {w with base := some {w with fillers := [], assume := true}}
 
 /-- An unknown type is declared as a type without constructors. The kernel
 would let anything follow from a value of it, but its filler may have values.

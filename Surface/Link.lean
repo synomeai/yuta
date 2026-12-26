@@ -2,8 +2,10 @@ import Surface.Check
 import Surface.Machine
 
 /-! Filling holes. A module that uses a Spec is checked with that Spec's holes
-unknown, so it cannot depend on what fills them. Linking then renames the holes
-to what fills them, and the linked declarations are checked. -/
+unknown, so it cannot depend on what fills them. Linking puts its declarations
+after those that fill them. Only the types of what fills a hole are compared
+(`OneContext.linkAll`). The rest of this file finds what fills each hole and
+keeps the names of the source. -/
 namespace Surface
 open UK2 UK2.Expr
 
@@ -97,6 +99,8 @@ def atUse (what : String) (w : World) (x : M α) : Err (α × World) :=
 structure Linking where
   out : World
   names : Names := {}
+  /-- For each entry of the part, newest first, the name that fills it. -/
+  fills : List (Option String) := []
 
 /-- A term of the part as the linked program says it, with every body in its place. -/
 def Linking.placed (l : Linking) (t : Expr) : Expr := l.out.env.kernel.view.act (l.names.map.act t)
@@ -115,9 +119,13 @@ def linkType (w : World) (l : Linking) (k : String) (share hole : Bool) (f : Fam
     if ref.key == i.ref.key then throw s!"nothing fills {i.ref.show true}"
     let (j,next) ← atUse (i.ref.show false) l.out (instance_ check synth ref)
     let l := {l with out := next}
-    unless (next.env.families.lookup j.family).any fun (s,g) => g.indices == (l.shape f).indices && (!share || s) do
-      throw s!"{j.ref.show true} does not have the indices or the usage of {i.ref.show true}"
-    return to l j.family
+    let l := to l j.family
+    -- The hole is a name in the kernel, so the type that fills it gets one there.
+    if next.env.kernel.level.contains k then return {l with fills := some k::l.fills}
+    let ty := Kernel.typeOfHole (l.shape f)
+    let some kernel := next.env.kernel.push (.const k ⟨if share then .copied else .index,ty⟩ (some (← j.whole next)))
+      | throw s!"{j.ref.show true} does not have the indices or the usage of {i.ref.show true}"
+    return {l with out := {next with env := {next.env with kernel}}, fills := some k::l.fills}
   let out := l.out
   let known := fun name => out.env.families.lookup name
   let same := fun name (shape : Family) => (known name).any fun (s,g) => (!share || s) &&
@@ -140,11 +148,8 @@ def linkType (w : World) (l : Linking) (k : String) (share hole : Bool) (f : Fam
     if same name shape then found := true
     else if isEq k then name := name ++ "'"
     else throw s!"{k} has two different meanings"
-  let mut out := out
-  if !found then
-    let some env := out.env.push (.data name share false (⟨f.indices.map l.names.map.act,f.rows.map l.names.map.row⟩))
-      | throw s!"{k} does not work with what fills its holes"
-    out := {out with env}
+  let made : Made := .data name share false ⟨f.indices.map l.names.map.act,f.rows.map l.names.map.row⟩ none
+  let out := if found then out else {out with env := out.env.know made}
   let l := to {l with out} name
   let mut equalities := out.equalities
   if let some (a,_) := w.equalities.find? (·.2 == k) then
@@ -169,8 +174,8 @@ def linkTerm (w : World) (l : Linking) (k : String) (b : Binder) (body : Option 
     let some g := next.env.globals.find? (·.name == f.key) | throw s!"nothing fills {k}"
     -- A law that only laws may use can be filled by any proof.
     unless b.mode == .index || g.binding.mode == b.mode do throw s!"{g.name} is used differently from {k}"
-    unless (same (l.placed g.binding.ty) (l.placed b.ty)).isOk do throw s!"{g.name} does not have the type of {k}"
-    return to l f.key
+    return {to l f.key with fills := some f.key::l.fills}
+  let l := {l with fills := none::l.fills}
   let out := l.out
   -- Two parts may contain the same declaration.
   if let some g := out.env.globals.find? (·.name == k) then
@@ -178,23 +183,39 @@ def linkTerm (w : World) (l : Linking) (k : String) (b : Binder) (body : Option 
     if (b.mode == .index || g.binding.mode == b.mode) && out.env.kernel.bodies.get? k == some (l'.placed body) then return l'
     throw s!"{k} has two different meanings"
   let act := l.names.map.act
-  let some env := out.env.push (.const k ⟨b.mode,act b.ty⟩ (some (act body))) | throw s!"{short k} does not work with what fills its holes"
+  let env := out.env.know (.const k ⟨b.mode,act b.ty⟩ (some (act body)))
   let defs := if (w.defs.lookup k).isNone then out.defs else (k,expand out.defs (act body))::out.defs
   return to {l with out := {out with env, defs}} k
 
 /-- Link the declarations of the part `w`, oldest first. -/
-def linkAll (w out : World) : Err Linking :=
-  (w.env.log.reverse.map (·.1)).foldlM (init := {out}) fun l i => match i with
-    | .data k share hole f => linkType w l k share hole f
+def linkAll (w out : World) : Err Linking := do
+  let made := w.env.log.reverse.map (·.1)
+  let l ← made.foldlM (init := {out}) fun l i => match i with
+    | .data k share hole f _ => linkType w l k share hole f
     | .const k b body => linkTerm w l k b body
+  let d := l.out.env.kernel
+  let rename := fun k => (l.names.consts.get? k).getD (l.names.fams.getD k k)
+  if let some kernel := d.link w.env.kernel l.fills rename l.names.map.act then
+    return {l with out := {l.out with env := {l.out.env with kernel}}}
+  -- Find the hole again, to name it.
+  for i in made do
+    if let .const k b none := i then
+      let some g := l.out.env.globals.find? (·.name == rename k) | continue
+      unless (same (l.placed g.binding.ty) (l.placed b.ty)).isOk do throw s!"{g.name} does not have the type of {k}"
+  throw "the parts do not fit together"
 
 /-- Add one checked part. -/
 def addPart (out : World) (p : Part) : Err (World × Placed) := do
   let w := p.world
   let out := {out with
     types := out.types ++ w.types.filter fun (k,_) => !out.types.any (·.1 == k)
-    fillers := (out.fillers ++ w.fillers).eraseDups}
-  let ⟨out,names⟩ ← linkAll w out
+    fillers := (out.fillers ++ w.fillers).eraseDups
+    base := match out.base,w.base with
+      | some a,some b => some {a with
+          types := a.types ++ b.types.filter fun (k,_) => !a.types.any (·.1 == k)
+          fns := a.fns ++ b.fns.filter fun (k,_) => !a.fns.any (·.1 == k)}
+      | a,b => a.or b}
+  let {out, names, ..} ← linkAll w out
   let go := fun t => expand out.defs (names.map.act t)
   let state := fun (e : FnEntry) => match e.state with
     | .done f => {e with

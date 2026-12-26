@@ -112,6 +112,13 @@ partial def reachable (todo seen : List TRef) : M (List TRef) := do
 def mentions (u t : TRef) : M Bool :=
   return (← reachable (← mentioned u) []).contains t
 
+/-- The type as a function of its indices. A hole is a name. -/
+def Inst.whole (i : Inst) (w : World) : E Expr := do
+  if i.opaque_ then return .global i.family
+  let f : Family ← UK2.family w.env i.family
+  let ix := f.indices.drop i.sort.length
+  return ix.foldr (.lam .many .index) (.fam i.family (i.sort ++ (List.range ix.length).reverse.map .var))
+
 /-- Information may be used any number of times. -/
 def isInfo (mods : List String) (a : Expr) : M Bool := do
   let w ← get
@@ -148,7 +155,11 @@ def eqFamily (a : Expr) : M (String × List Expr) := do
     let stored := types.map fun t => Field.stored (.index t)
     let n := ix.length
     let result := (List.range n).reverse.map (fun i => .var (i+1)) ++ [.var 0,.var 0]
-    let env ← w.env.family key true ⟨types ++ [lift 1 last],[⟨stored,result⟩]⟩
+    -- For the kernel this is one equality, at this type.
+    let known := (equalities (n+1)).map fun table => {
+      name := (equality n).name, table
+      args := types.zipIdx.map fun (t,j) => (types.take j).foldr (.lam .many .index) t : Alias}
+    let env ← w.env.family key true ⟨types ++ [lift 1 last],[⟨stored,result⟩]⟩ (known := known)
     set {w with env}
   return (key,ix)
 where
@@ -235,6 +246,44 @@ partial def pis (once : Bool) : List Binder → Expr → Expr
   | b::bs,t => .pi (if once then .once else .many) b.mode b.ty
       (pis (once || !YutaUsage.unrestricted b.mode) bs t)
 
+/-- What `t` is when nothing is known of its arguments or of any hole, and the
+arguments that give `t` back. `group` are the types that refer to each other. -/
+partial def general (term : Checker) (synth : Synth) (t : TRef) : M (Option (String × Alias)) := do
+  let .mk key targs := t | return none
+  let (d,_) ← lookupDecl t
+  let w ← get
+  let mine := match w.base with | some b => b | none => {w with base := none}
+  -- A parameter is unknown data or an unknown resource, as the argument is.
+  let kinds := targs.map (refInfo w [])
+  let names := (d.tparams.zip kinds).map fun (x,info) => s!"?{key}.{x}{if info then "" else "!"}"
+  let holes := (d.tparams.zip (names.zip kinds)).map fun (x,n,info) => (n,({pos := d.pos, name := x, info, ctors := none} : DataDecl),([] : List String))
+  let fresh := fun (old new : List (String × DataDecl × List String)) => old ++ new.filter fun (k,_) => !old.any (·.1 == k)
+  let whole := TRef.mk key (names.map (.mk · []))
+  if w.base.isNone && whole == t then return none
+  let start := {mine with types := fresh (fresh mine.types w.types) holes}
+  let (i,b) ← (instance_ term synth whole).run start
+  if w.base.isSome then modify ({· with base := some b}) else set b
+  let some n := b.env.kernel.needs.get? i.family | return none
+  let rec fill : TRef → TRef
+    | .mk k [] => match names.idxOf? k with
+      | some j => targs[j]?.getD (.mk k [])
+      | none => .mk (fillType w k) []
+    | .mk k as => .mk (fillType w k) (as.map fill)
+    | .pair b c x y => .pair b c (fill x) (fill y)
+    | .fn once m x y => .fn once m (fill x) (fill y)
+  let args ← n.args.mapM fun
+    | .global k => do
+      if let some h := b.insts.find? (·.family == k) then
+        let ref := fill h.ref
+        if !ref.named then return ← refType term synth ref
+        return ← (← instance_ term synth ref).whole (← get)
+      let some e := b.fns.lookup k | throw s!"{k} is not known"
+      let owner := (k.splitOn ".").head!
+      return (← synth {mods := [owner], live := false} (.name {} e.decl.name (e.tps.map fun (_,t) => .known (fill t))) none).1
+    | _ => throw "a family depends on more than names"
+  let k := (← get).base.getD b |>.env.kernel
+  return some (i.family,⟨n.name,args,⟨k.fams,k.log⟩⟩)
+
 /-- Declare a type on first use, with every type it depends on. -/
 partial def instance_ (term : Checker) (synth : Synth) (t : TRef) : M Inst := do
   if let some i := (← get).insts.find? (·.ref == t) then return i
@@ -243,11 +292,18 @@ partial def instance_ (term : Checker) (synth : Synth) (t : TRef) : M Inst := do
   let group ← all.filterM fun u => return u == t || (← mentions u t)
   for u in all do
     unless group.contains u do discard <| instance_ term synth u
+  -- The first one is a type that the arguments do not mention, whoever is used first.
+  let inner := fun (u : TRef) => !group.any fun v => u.args.any v.holds
+  let group := (group.filter inner).mergeSort (fun u v => u.key ≤ v.key) ++ (group.filter (!inner ·)).mergeSort fun u v => u.show true ≤ v.show true
   let label := "+".intercalate (group.map (TRef.show true))
   let sorted := group.length > 1
   let sortKey := "sort " ++ label
+  let known ← match group with
+    | u::_ => if (← lookupDecl u).1.ctors.isNone then pure none else (general term synth u) <|> pure none
+    | [] => pure none
   if sorted then
     let env ← (← get).env.family sortKey true ⟨[],group.map fun _ => ⟨[],[]⟩⟩
+      (known := known.map fun (k,a) => ⟨"sort " ++ k,[],a.table⟩)
     modify fun w => {w with env}
   let mut tag := 0
   let mut made : List Inst := []
@@ -302,12 +358,12 @@ partial def instance_ (term : Checker) (synth : Synth) (t : TRef) : M Inst := do
   let (d,_) ← lookupDecl t
   let env := (← get).env
   let shape : Family := ⟨indices,rows⟩
-  match env.family label first.info shape (hole := first.opaque_) with
+  match env.family label first.info shape (hole := first.opaque_) (known := known.map (·.2)) with
   | .ok env => modify fun w => {w with env}
   | .error "opaque resource in data" | .error "sharing requires evidence" =>
     failAt d.pos s!"data {d.name} holds a resource; declare it with 'type'"
   | .error m => failAt d.pos s!"{label}: {m}"
-  let some i := made.head? | throw "empty type group"
+  let some i := made.find? (·.ref == t) | throw "empty type group"
   return i
 end
 

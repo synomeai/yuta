@@ -154,6 +154,77 @@ def Known.put (k : Known D S) {m : Mode} {x a : Expr} (j : Types D.sig S.ctx x a
       exact ⟨Nat.le_refl _,rfl,j,u⟩
     | succ i => exact k.typed i c h
 
+/-! ## Bodies in their places, with every body renumbered at most once -/
+
+/-- The cells say what `s` says, among `n` entries without a body. -/
+def Reads (s : Sub) (cells : List Cell) (n : Nat) : Prop := ∀ i c, cells[i]? = some c → c.depth ≤ n ∧ s i = lift (n-c.depth) c.val
+
+def Cell.fresh (n : Nat) : Cell := ⟨n+1,.var 0,.univ 0,false,fun e => nomatch e⟩
+
+theorem Reads.bind {s cells n} (h : Reads s cells n) : Reads (up s) (.fresh n::cells) (n+1) := by
+  intro i c e
+  cases i with
+  | zero => cases e; simp only [Cell.fresh,Nat.sub_self,lift_zero]; exact ⟨Nat.le_refl _,rfl⟩
+  | succ i =>
+    obtain ⟨l,e⟩ := h i c e
+    exact ⟨by omega,by simp only [up]; rw [e,lift_add]; congr 1; omega⟩
+theorem Reads.put {s cells n x a} (h : Reads s cells n) : Reads (OneContext.put s x) (.make n x a::cells) n := by
+  intro i c e
+  cases i with
+  | zero =>
+    cases e
+    obtain ⟨p,q,_⟩ := Cell.makeIs n x a
+    rw [p,q,Nat.sub_self,lift_zero]; exact ⟨Nat.le_refl _,rfl⟩
+  | succ i => exact h i c e
+
+mutual
+def placeFrom (s : Sub) (cells : List Cell) (n : Nat) : Expr → Expr
+  | .var i => match cells[i]? with
+    | some c => (c.at_ n).1
+    | none => s i
+  | .global k => .global k
+  | .univ l => .univ l
+  | .pi k b a e => .pi k b (placeFrom s cells n a) (placeFrom (up s) (.fresh n::cells) (n+1) e)
+  | .lam k b a e => .lam k b (placeFrom s cells n a) (placeFrom (up s) (.fresh n::cells) (n+1) e)
+  | .sigma b c a e => .sigma b c (placeFrom s cells n a) (placeFrom (up s) (.fresh n::cells) (n+1) e)
+  | .app (.lam _ _ _ e) x => let x := placeFrom s cells n x; placeFrom (put s x) (.make n x (.univ 0)::cells) n e
+  | .app f x => .app (placeFrom s cells n f) (placeFrom s cells n x)
+  | .pack a x y => .pack (placeFrom s cells n a) (placeFrom s cells n x) (placeFrom s cells n y)
+  | .split x m t => .split (placeFrom s cells n x) (placeFrom (up s) (.fresh n::cells) (n+1) m)
+      (placeFrom (up (up s)) (.fresh (n+1)::.fresh n::cells) (n+2) t)
+  | .fam k xs => .fam k (placeEach s cells n xs)
+  | .intro k j xs => .intro k j (placeEach s cells n xs)
+  | .elim k p m bs x => .elim k p (placeFrom s cells n m) (placeEach s cells n bs) (placeFrom s cells n x)
+def placeEach (s : Sub) (cells : List Cell) (n : Nat) : List Expr → List Expr
+  | [] => []
+  | x::xs => placeFrom s cells n x::placeEach s cells n xs
+end
+
+theorem placeFromIs (s : Sub) (t : Expr) : ∀ cells n, Reads s cells n → placeFrom s cells n t = place s t := by
+  induction s, t using place.induct (motive_2 := fun s xs => ∀ cells n, Reads s cells n → placeEach s cells n xs = placeAll s xs) with
+  | case1 s i =>
+    intro cells n h
+    rw [placeFrom,place]
+    split
+    · rename_i c e; rw [Cell.atIs,(h i c e).2]
+    · rfl
+  | case2 | case3 => intros; rw [placeFrom,place]
+  | case4 s k b a e x y | case5 s k b a e x y | case6 s k b a e x y => intro _ _ h; rw [placeFrom,place,x _ _ h,y _ _ h.bind]
+  | case7 s _ _ _ e x a b => intro _ _ h; rw [placeFrom,place]; simp only; rw [a _ _ h]; exact b _ _ h.put
+  | case8 s f x no a b => intro _ _ h; rw [placeFrom,place,a _ _ h,b _ _ h] <;> exact no
+  | case9 s a x y p q r => intro _ _ h; rw [placeFrom,place,p _ _ h,q _ _ h,r _ _ h]
+  | case10 s x m t p q r => intro _ _ h; rw [placeFrom,place,p _ _ h,q _ _ h.bind,r _ _ h.bind.bind]
+  | case11 s k xs p | case12 s k j xs p => intro _ _ h; rw [placeFrom,place,p _ _ h]
+  | case13 s k p m bs x a b c => intro _ _ h; rw [placeFrom,place,a _ _ h,b _ _ h,c _ _ h]
+  | case14 => intros; rw [placeEach,placeAll]
+  | case15 s x xs p q => rename_i h; rw [placeEach,placeAll,p _ _ h,q _ _ h]
+
+def Known.place (k : Known D S) (t : Expr) : Expr := placeFrom S.sub k.cells k.depth t
+theorem Known.placeIs (k : Known D S) (t : Expr) : k.place t = S.at_ t :=
+  placeFromIs _ _ _ _ fun i c e => by
+    obtain ⟨l,h,_⟩ := k.typed i c e
+    exact ⟨l,by rw [h,Cell.atIs]⟩
+
 /-! ## What a term needs of its parts -/
 
 def Fine (D : Fams) (S : Scope) (t : Expr) := Has D.sig S.ctx (S.at_ t) ∧ ∃ live u, Admit D S live t u
