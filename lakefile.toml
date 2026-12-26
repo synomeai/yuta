@@ -205,7 +205,7 @@ roots = ["research.PolicyRefinement"]
 
 [[lean_lib]]
 name = "OpenProgramReview"
-roots = ["research.ToolchainContract", "research.BasisChange"]
+roots = ["research.ToolchainContract", "research.BasisChange", "research.Ecosystem"]
 
 [[lean_lib]]
 name = "CompositionReview"
