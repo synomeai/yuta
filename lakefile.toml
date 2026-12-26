@@ -455,12 +455,13 @@ roots = ["research.Parameters.Check", "research.Parameters.Meaning", "research.P
 # One context for constants and local variables, tried outside the kernel.
 [[lean_lib]]
 name = "OneContext"
-roots = ["research.OneContext.Copies", "research.OneContext.Sparse", "research.OneContext.Evidence", "research.OneContext.Rules", "research.OneContext.Paying", "research.OneContext.Module", "research.OneContext.Walk", "research.OneContext.Data", "research.OneContext.Copied", "research.OneContext.Names", "research.OneContext.Tables", "research.OneContext.Check", "Tests.ContextCases", "Tests.OneContext", "Tests.ColumnKernels", "Tests.ParameterSearch"]
+roots = ["research.OneContext.Copies", "research.OneContext.Sparse", "research.OneContext.Evidence", "research.OneContext.Rules", "research.OneContext.Paying", "research.OneContext.Module", "research.OneContext.Walk", "research.OneContext.Data", "research.OneContext.Copied", "research.OneContext.Names", "research.OneContext.Tables", "research.OneContext.Check", "research.OneContext.Relation", "research.OneContext.Elimination", "research.OneContext.Abstraction", "research.OneContext.Declared", "research.OneContext.Interchange", "research.OneContext.Exchange", "Surface.Translation", "Tests.ContextExchange", "Tests.ContextCases", "Tests.OneContext", "Tests.ColumnKernels", "Tests.ParameterSearch"]
 
 [[lean_exe]]
 name = "one-context"
 root = "Tests.OneContext.Main"
 
+# UK-H36: can a client tell two implementations of a hidden type apart?
 [[lean_exe]]
 name = "context-hidden"
 root = "Tests.ContextHidden"

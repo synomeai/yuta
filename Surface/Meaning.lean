@@ -166,6 +166,20 @@ inductive Ty where
   | bad
   deriving Inhabited
 
+mutual
+/-- What two readings of one type say together, where one of them may not know a
+part: `O` alone does not tell of what it is a list. -/
+def Ty.or : Ty → Ty → Ty
+  | .bad,t => t
+  | .data m x as ix,.data _ _ bs _ => .data m x (Ty.orAll as bs) ix
+  | .pi a b,.pi c d => .pi (a.or c) fun v => (b v).or (d v)
+  | .sigma a b,.sigma c d => .sigma (a.or c) fun v => (b v).or (d v)
+  | t,_ => t
+def Ty.orAll : List Ty → List Ty → List Ty
+  | a::as,b::bs => a.or b :: Ty.orAll as bs
+  | as,_ => as
+end
+
 /-- What names mean inside a type. -/
 structure Names where
   home : String
@@ -176,6 +190,10 @@ def Names.put (s : Names) (x : String) (c : Comp) (a : Ty) : Names := {s with va
 
 def Names.run (all : List Module) (s : Names) (e : Syn) : Comp := fun n => do
   evalAt all n s.home (← s.vars.mapM fun (x,c,_) => return (x,← c n)) e
+
+/-- All that is learned about each name. -/
+def gather (ps : List String) (found : List (String × Ty)) : List (String × Ty) :=
+  ps.map fun p => (p,((found.filter (·.1 == p)).map (·.2)).foldl Ty.or .bad)
 
 /-- Type arguments that were left out, read off the type of an argument. -/
 def learn (ps : List String) : Nat → Syn → Ty → List (String × Ty)
@@ -203,8 +221,8 @@ def typeAt (all : List Module) : Nat → Names → Syn → Ty
     match e with
     | .same _ a b =>
       match inferAt all n s a,inferAt all n s b with
-      | some t,_ | none,some t => .eq t (s.run all a) (s.run all b)
       | none,none => .bad
+      | t,u => .eq ((t.getD .bad).or (u.getD .bad)) (s.run all a) (s.run all b)
     | .arrow _ _ [] t => go t
     | .arrow p o (a::ps) t =>
       let x := (a.ty.map go).getD .bad
@@ -223,7 +241,7 @@ def inferAt (all : List Module) : Nat → Names → Syn → Option Ty
   | 0,_,_ => none
   | n+1,s,e =>
     let known := fun (ps : List String) (ts : List Syn) (as : List Param) (xs : List Syn) =>
-      if ts.isEmpty then (as.zip xs).flatMap fun (a,x) => match a.ty,inferAt all n s x with
+      if ts.isEmpty then gather ps <| (as.zip xs).flatMap fun (a,x) => match a.ty,inferAt all n s x with
         | some t,some b => learn ps n t b
         | _,_ => []
       else ps.zip (ts.map (typeAt all n s))
@@ -290,6 +308,16 @@ def Fields (all : List Module) (D : Declared) (n : Nat) : Names → List Param �
     Same all D t v w ∧ Fields all D n (s.put a.name (fun _ => some v) t) as vs ws k
   | _,_,_,_,_ => False
 
+/-- Two lists of indices are the same, each at the type that the declaration
+gives it. Equal text is not asked: `At(f)` and `At(g)` are one type when `f`
+and `g` agree on every argument. -/
+def Places (all : List Module) (D : Declared) (n : Nat) : Names → List Param → List Comp → List Comp → Prop
+  | _,[],[],[] => True
+  | s,a::as,x::xs,y::ys =>
+    let t := (a.ty.map (typeAt all n s)).getD .bad
+    (∃ v w, x.gives v ∧ y.gives w ∧ Same all D t v w) ∧ Places all D n (s.put a.name x t) as xs ys
+  | _,_,_,_ => False
+
 /-- `D` reads every declaration as it is written: a value is a constructor of
 the type with fields of their types, and it lies at the indices that the
 constructor states. `n` must be enough for every type of the program. -/
@@ -299,8 +327,9 @@ def Reads (all : List Module) (n : Nat) (D : Declared) : Prop :=
       all.find? (·.name == m) = some md ∧ md.items.findSome? (dataItem x) = some d ∧
       (d.ctors.getD []).find? (·.name == c.name) = some c ∧ v = .con c.name vs ∧ w = .con c.name ws ∧
       Fields all D n {home := m, types := d.tparams.zip args} c.fields vs ws fun s =>
+        let start : Names := {home := m, types := d.tparams.zip args}
         match c.result with
-        | some (.call _ _ rs) => rs.length = ix.length ∧ ∀ p ∈ rs.zip ix, ∃ u, (s.run all p.1).gives u ∧ p.2.gives u
+        | some (.call _ _ rs) => Places all D n start d.indices (rs.map (s.run all)) ix
         | _ => ix = []
 
 /-- The type that a declaration states, for given type arguments. A filler
@@ -395,6 +424,8 @@ apply to each other, and some terms compute to a constructor or to a pair. -/
 structure Target where
   Term : Type
   app : Term → Term → Term
+  /-- The two compute to a common term. -/
+  same : Term → Term → Prop
   /-- The term computes to this constructor, by its name in the source. -/
   builds : Term → String → List Term → Prop
   pairs : Term → Term → Term → Prop
@@ -414,13 +445,26 @@ def Target.Stands (K : Target) (all : List Module) (D : Declared) (R : K.Data) :
   | .eq a x y,_,_ => ∃ v w, x.gives v ∧ y.gives w ∧ Same all D a v w
   | .bad,_,_ => False
 
-/-- `R` reads the declarations as `Reads` does, with a term on one side. -/
-def Target.Renders (K : Target) (all : List Module) (n : Nat) (D : Declared) (R : K.Data) : Prop :=
-  ∀ m x args ix v t, R m x args ix v t ↔ D m x args ix v v ∧
-    ∃ (md : Module) (d : DataDecl) (c : Ctor) (vs : List Val) (ts : List K.Term),
-      all.find? (·.name == m) = some md ∧ md.items.findSome? (dataItem x) = some d ∧
-      (d.ctors.getD []).find? (·.name == c.name) = some c ∧ v = .con c.name vs ∧ K.builds t c.name ts ∧
-      fields {home := m, types := d.tparams.zip args} n R c.fields vs ts
+/-- Two types mean the same. -/
+def Target.Alike (K : Target) (all : List Module) (D : Declared) (R : K.Data) (a b : Ty) : Prop :=
+  (∀ v w, Same all D a v w ↔ Same all D b v w) ∧ ∀ v t, K.Stands all D R a v t ↔ K.Stands all D R b v t
+
+/-- The declarations of `own` are read as `Reads` does, with a term on one side.
+A type of another module fills a hole or a type parameter. What its terms look
+like is then not known here, and any relation may be given for it that keeps
+three things: the value is one of the type, computation of the term, and types
+that mean the same. -/
+def Target.Renders (K : Target) (own all : List Module) (n : Nat) (D : Declared) (R : K.Data) : Prop :=
+  (∀ m x args ix v t, R m x args ix v t → D m x args ix v v) ∧
+  (∀ m x args ix v t u, K.same t u → R m x args ix v t → R m x args ix v u) ∧
+  (∀ (md : Module) (d : DataDecl) (args : List (Ty × Ty)) ix iy v t, md ∈ all → md.items.findSome? (dataItem d.name) = some d →
+    (∀ a ∈ args, K.Alike all D R a.1 a.2) → Places all D n {home := md.name, types := d.tparams.zip (args.map (·.1))} d.indices ix iy →
+    R md.name d.name (args.map (·.1)) ix v t → R md.name d.name (args.map (·.2)) iy v t) ∧
+  ∀ (md : Module) (d : DataDecl), md ∈ own → own.find? (·.name == md.name) = some md → md.items.findSome? (dataItem d.name) = some d → d.ctors.isSome = true →
+    ∀ args ix v t, R md.name d.name args ix v t ↔ D md.name d.name args ix v v ∧
+      ∃ (c : Ctor) (vs : List Val) (ts : List K.Term),
+        (d.ctors.getD []).find? (·.name == c.name) = some c ∧ v = .con c.name vs ∧ K.builds t c.name ts ∧
+        fields {home := md.name, types := d.tparams.zip args} n R c.fields vs ts
 where
   fields (s : Names) (n : Nat) (R : K.Data) : List Param → List Val → List K.Term → Prop
     | [],[],[] => True
@@ -429,12 +473,22 @@ where
       K.Stands all D R b v t ∧ fields (s.put a.name (fun _ => some v) b) n R as vs ts
     | _,_,_ => False
 
-/-- The specification. Whatever term the translation gives to a declaration
-stands for some value of the type that the source states. For a function this
+/-- The term `t` for a declaration stands for some value of the type that the
+source states, at the types `args` for its type parameters. For a function this
 is the value that its source runs to; for a law it says that the law holds. -/
-def Target.Faithful (K : Target) (all : List Module) (n : Nat) (made : Module → FnDecl → K.Term → Prop) : Prop :=
-  ∀ D R, Reads all n D → K.Renders all n D R → ∀ m ∈ all, ∀ d, .fn d ∈ m.items → d.tparams = [] →
-    ∀ t, made m d t → ∃ v, K.Stands all D R (stated all n m d []) v t ∧
-      (d.law = false → Runs all m.name [] (.name d.pos d.name []) v)
+def Target.Gives (K : Target) (all : List Module) (n : Nat) (D : Declared) (R : K.Data) (m : Module) (d : FnDecl) (args : List Ty) (t : K.Term) : Prop :=
+  ∃ v, K.Stands all D R (stated all n m d args) v t ∧ (d.law = false → Runs all m.name [] (.name d.pos d.name []) v)
+
+/-- The specification, for modules that may have holes. `more` are any modules
+that fill them, and `made` relates a declaration to its term once the holes are
+filled. If the terms put into the holes stand for what `more` says, then the
+terms of all other declarations stand for what they say. Nothing is asked of how
+`more` was translated, so it is one statement about a finished program (`more`
+is empty), about a part that was checked by itself, and about exchange. -/
+def Target.Faithful (K : Target) (own more : List Module) (n : Nat) (made : Module → FnDecl → List Ty → K.Term → Prop) : Prop :=
+  let all := own ++ more
+  ∀ D R, Reads all n D → K.Renders own all n D R →
+    (∀ m ∈ own, ∀ d, .fn d ∈ m.items → d.body = none → ∀ args t, made m d args t → K.Gives all n D R m d args t) →
+    ∀ m ∈ own, ∀ d, .fn d ∈ m.items → d.body.isSome = true → ∀ args t, made m d args t → K.Gives all n D R m d args t
 
 end Surface.Meaning
