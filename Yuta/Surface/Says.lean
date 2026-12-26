@@ -111,9 +111,11 @@ theorem Says.stop {m} : Says s P L v c (throw (.wrong m) : R α) A B where
 theorem Says.wrong {p m} : Says s P L v c (Reread.wrong p m : R α) A B := .stop
 theorem Says.deep : Says s P L v c (tooDeep : R α) A B := .stop
 theorem Says.absurd (h : ∀ θ, Good L θ s v c → P θ → False) : Says s P L v c (unreachable : R α) A B where
-  ok _ _ q := by cases q
-  opened _ _ _ q := by cases q
-  never _ q := by cases q; exact ⟨fun _ h => h,fun θ g p _ => h θ g p⟩
+  ok _ _ q := by rcases runUnreachable (α := α) (v := v) (c := c) with e | ⟨_,e⟩ <;> rw [e] at q <;> cases q
+  opened _ _ _ q := by rcases runUnreachable (α := α) (v := v) (c := c) with e | ⟨_,e⟩ <;> rw [e] at q <;> cases q
+  never _ q := by
+    rcases runUnreachable (α := α) (v := v) (c := c) with e | ⟨_,e⟩ <;> rw [e] at q <;> cases q
+    exact ⟨fun _ h => h,fun θ g p _ => h θ g p⟩
 
 /-- A step that only looks. -/
 def Quiet (x : R α) (A : View → Case → α → Prop) : Prop := ∀ v c, (∀ r d, x v c = .ok (r,d) → d = c ∧ A v c r) ∧ ∀ e, x v c = .error e → ∃ m, e = .wrong m
@@ -590,8 +592,8 @@ theorem Says.outside {a : Expr} {body : Expr → R (Expr × Expr)} {f : Expr →
     exact ⟨fun w l => i w (lt.kept w l),fun θ g p f => w₂ θ (g.back m lt) ⟨p,g,f.sub i⟩ f⟩
 
 /-- A function that waits has some member of its type as its value. -/
-theorem Says.later {p : Pos} {ps : List Param} {body : Syn} {g : Expr} (m : Made L v c) (kg : In L 0 g) (ty : ∀ θ, Good L θ s v c → P θ → Ty s.fams (θ.act g)) :
-    Says s P L v c (later p ps body g) (fun L r => In L 0 r.1 ∧ r.2 = g) fun θ r => El s.fams (θ.act r.1) (θ.act g) where
+theorem Says.later {o : Bool} {p : Pos} {ps : List Param} {body : Syn} {g : Expr} (m : Made L v c) (kg : In L 0 g) (ty : ∀ θ, Good L θ s v c → P θ → Ty s.fams (θ.act g)) :
+    Says s P L v c (later o p ps body g) (fun L r => In L 0 r.1 ∧ r.2 = g) fun θ r => El s.fams (θ.act r.1) (θ.act g) where
   ok r d q := by
     cases q
     have mm := m.more kg
@@ -607,4 +609,9 @@ theorem Says.later {p : Pos} {ps : List Param} {body : Syn} {g : Expr} (m : Made
       rw [SigMap.act,setHere]; exact j
   opened _ _ _ q := by cases q
   never _ q := by cases q
+/-- Reading a body in every case first changes nothing in what follows. -/
+theorem Says.inAll {x : R Unit} {y : Bool → R α} (h : ∀ o, Says s P L v c (y o) A B) : Says s P L v c (do y (← Reread.inAll x)) A B where
+  ok r d q := (h _).ok r d q
+  opened t a ws q := (h _).opened t a ws q
+  never ws q := (h _).never ws q
 end Surface.Reread

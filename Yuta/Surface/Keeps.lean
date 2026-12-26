@@ -32,7 +32,8 @@ theorem Keeps.openUp (t a) : Keeps (Reread.openUp t a : R α) := fun v c r d q =
   split at q
   · cases q
   · obtain ⟨_,_,p,q⟩ := runBind.mp q; cases q
-theorem Keeps.unreachable_ : Keeps (unreachable : R α) := .bind Quiet.get.keeps fun _ => .stop
+theorem Keeps.unreachable_ : Keeps (unreachable : R α) := fun v c _ _ q => by
+  rcases runUnreachable (α := α) (v := v) (c := c) with e | ⟨_,e⟩ <;> rw [e] at q <;> cases q
 theorem Keeps.orElse (h : Keeps x) (k : Keeps y) : Keeps (Reread.orElse x y) := .catch_ h fun e => by cases e <;> first | exact k | exact .stop
 theorem Keeps.attempt (h : Keeps x) : Keeps (Reread.attempt x) := fun v c r d q => by
   rw [runAttempt] at q
@@ -48,10 +49,12 @@ theorem Keeps.outside {k} {x : R (Expr × Expr)} (h : Keeps x) : Keeps (Reread.o
   rcases outsideOk q with ⟨b,t,q,_⟩ | ⟨_,rfl⟩
   · exact h _ _ _ _ q
   · exact .refl _
-theorem Keeps.later_ {p ps body g} : Keeps (Reread.later p ps body g) := fun v c r d q => by
+theorem Keeps.later_ {o p ps body g} : Keeps (Reread.later o p ps body g) := fun v c r d q => by
   cases q
   have := laterMore c g
   exact ⟨fun w i => .tail _ i,this.next,rfl,rfl,rfl,this.globs⟩
+theorem Keeps.inAll_ {x : R Unit} : Keeps (inAll x) := fun v c r d q => by
+  rw [runInAll] at q; cases q; exact .refl _
 /-- What follows a new constant. -/
 theorem Keeps.freshBind {a} {f : Expr → R β} (h : ∀ n, Keeps (f (.global (freshName n)))) : Keeps (Reread.fresh a >>= f) := fun v c r d q => by
   obtain ⟨_,_,a,b⟩ := runBind.mp q
@@ -63,7 +66,7 @@ macro "keeps" : tactic => `(tactic| repeat first
     | assumption | exact .wrongBind | refine Keeps.freshBind fun _ => ?_ | refine Keeps.bind ?_ fun _ => ?_
     | exact .pure _ | exact .wrong | exact .stop | refine Keeps.orElse ?_ ?_ | refine Keeps.below ?_ | refine Keeps.outside ?_ | refine Keeps.within ?_
     | refine Keeps.fitting (fun _ => ?_) _ | split
-  | exact .pure _ | exact .wrong | exact .stop | exact .deep_ | exact .openUp _ _ | exact .unreachable_ | exact .later_ | assumption
+  | exact .pure _ | exact .wrong | exact .stop | exact .deep_ | exact .openUp _ _ | exact .unreachable_ | exact .later_ | exact .inAll_ | assumption
   | exact Quiet.keeps .read | exact Quiet.keeps .get | exact Quiet.keeps (.ofE _) | exact Quiet.keeps (.settle _)
   | exact (modeOfLooks _ _ _).keeps | exact (refOfLooks _ _).keeps | exact (instNamedLooks _ _).keeps | exact (equalityLooks _ _).keeps
   | exact (equationLooks _ _ _).keeps | exact (Quiet.bindIn _ _).keeps | exact (distinctIn _ _).keeps
@@ -71,7 +74,7 @@ macro "keeps" : tactic => `(tactic| repeat first
   | refine Keeps.freshBind fun _ => ?_ | refine Keeps.orElse ?_ ?_ | refine Keeps.below ?_ | refine Keeps.outside ?_ | refine Keeps.within ?_
   | refine Keeps.fitting (fun _ => ?_) _ | refine Keeps.bind ?_ fun _ => ?_ | split | dsimp only)
 
-attribute [local irreducible] deep Reread.settle Reread.fresh Reread.openUp Reread.bindIn Reread.orElse Reread.below Reread.outside Reread.within Reread.fitting Reread.distinct equation equalityAt modeOf refOf instNamed Reread.later unreachable
+attribute [local irreducible] deep Reread.settle Reread.fresh Reread.openUp Reread.bindIn Reread.orElse Reread.below Reread.outside Reread.within Reread.fitting Reread.distinct equation equalityAt modeOf refOf instNamed Reread.later inAll unreachable
 structure Keep (n : Nat) : Prop where
   type : ∀ e, Keeps (type n e)
   written : ∀ e, Keeps (written n e)

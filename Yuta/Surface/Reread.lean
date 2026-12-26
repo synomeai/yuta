@@ -56,6 +56,8 @@ structure Waiting where
   params : List Param
   body : Syn
   type : Expr
+  /-- Whether the body has its type in every case. -/
+  sure : Bool
 
 /-- One way through the matches: what the opened values turned out to be. -/
 structure Case extends Frame where
@@ -153,8 +155,12 @@ def openUp (v a : Expr) : R α := do
   if (← waits v) || (← waits a) then throw (.wrong "a match on a value that depends on a match inside fn(...) cannot be compared; give this function a name")
   throw (.open_ v a (← get).waiting)
 
-/-- This case cannot happen. -/
-def unreachable : R α := do throw (.never (← get).waiting)
+/-- This case cannot happen. A `fn(...)` that may not have its type is no value
+to conclude that from. -/
+def unreachable : R α := do
+  let ws := (← get).waiting
+  if ws.all (·.sure) then throw (.never ws)
+  else throw (.wrong "a case cannot be left out next to a fn(...) that cannot be compared; give this function a name")
 
 /-- `t` under one new binder that stands for the constant `c`. -/
 def bindIn (c t : Expr) : R Expr := do
@@ -383,12 +389,84 @@ def equation (p : Pos) (m : String) (a : Expr) : R (String × List Expr × Expr 
   return (k,ix.reverse,x,y)
 
 /-- A function that waits for its argument. -/
-def later (p : Pos) (ps : List Param) (body : Syn) (g : Expr) : R (Expr × Expr) := do
+def later (sure : Bool) (p : Pos) (ps : List Param) (body : Syn) (g : Expr) : R (Expr × Expr) := do
   let start := (← get).toFrame
   let f ← fresh g
   let v ← read
-  modify fun s => {s with waiting := ⟨freshName start.next,v,start,p,ps,body,g⟩ :: s.waiting}
+  modify fun s => {s with waiting := ⟨freshName start.next,v,start,p,ps,body,g,sure⟩ :: s.waiting}
   return (f,g)
+
+/-! Cases -/
+
+/-- Learn what two equal indices say about unknown values. `none` when they
+cannot be equal. -/
+def agree (fuel : Nat) (a b : Expr) : R Bool :=
+  match fuel with
+  | 0 => tooDeep
+  | fuel+1 => do
+  let a ← settle a
+  let b ← settle b
+  if a == b then return true
+  match a,b with
+  | .intro _ i xs,.intro _ j ys =>
+    if i != j || xs.length != ys.length then return false
+    (xs.zip ys).allM fun (x,y) => agree fuel x y
+  | .intro ..,_ => modify fun s => {s with facts := s.facts ++ [(b,a)]}; return true
+  | _,_ => modify fun s => {s with facts := s.facts ++ [(a,b)]}; return true
+
+/-- New constants for the fields of a constructor, the last one first. -/
+def partsOf (k : String) : List Field → List Expr → R (List Expr)
+  | [],seen => return seen
+  | f::fs,seen => do
+    let x ← part (subst seen (f.binding k).ty)
+    partsOf k fs (x::seen)
+
+def learn (v t : Expr) : R Unit := modify fun s => {s with facts := s.facts ++ [(v,t)]}
+
+/-- The case where `v`, of the type `k ix`, has constructor `j`. -/
+def shapeOf (v : Expr) (k : String) (ix : List Expr) (row : Row) (j : Nat) : R Unit := do
+  let seen ← partsOf k row.fields []
+  if ← (ix.zip row.result).allM fun (i,r) => agree deep i (subst seen r) then learn v (.intro k j seen.reverse)
+  else throw .impossible
+
+/-- Every shape that an unknown value can have, each as its own case. -/
+def shapes (v a : Expr) : R (List (R Unit)) := do
+  match a with
+  | .sigma b c s t =>
+    return [do
+      let x ← part s
+      let y ← part (subst [x] t)
+      learn v (.pack (.sigma b c s t) x y)]
+  | .fam k ix =>
+    let f ← ofE (family (← get).env k)
+    let some inst := (← read).w.instOf k ix | throw (.wrong "match on another type")
+    if inst.opaque_ then throw (.wrong "match on a type without known constructors")
+    return f.rows.zipIdx.filterMap fun (row,j) =>
+      if !inst.ctors.any (·.2 == j) then none else some (shapeOf v k ix row j)
+  | _ => throw (.wrong "match on another type")
+
+/-- Compare in every case. The state holds what is known about the case, and is
+the same afterwards. -/
+def everywhere (n : Nat) (x : R Unit) : R Unit := fun v start => do
+  match x v start with
+  | .ok _ | .error (.never _) => return ((),start)
+  | .error (.wrong m) => throw (.wrong m)
+  | .error .impossible => throw .impossible
+  | .error (.open_ t a _) =>
+    match n with
+    | 0 => throw (.wrong "too many nested cases to compare")
+    | m+1 =>
+      let (cases,_) ← shapes t a v start
+      cases.forM fun shape => match shape v start with
+        | .error .impossible => return
+        | .error s => throw s
+        | .ok (_,s) => do let _ ← everywhere m x v {s with next := start.next}
+      return ((),start)
+
+/-- Whether `x` can be read in every case. Nothing else comes of it. -/
+def inAll (x : R Unit) : R Bool := fun v c => return ((everywhere 256 x v c).isOk,c)
+
+/-! Reading -/
 
 mutual
 def type (fuel : Nat) (e : Syn) : R Expr :=
@@ -471,7 +549,7 @@ def armsOf (fuel : Nat) (p : Pos) (same : List (String × Expr × Expr)) (v a : 
     let some vars ← bindPat fuel q v a | armsOf fuel p same v a split want arms
     if split && (q matches .var .. | .wild _) then
       if let .fam k ix ← settle a then
-        let v ← settle v
+        let v ← reached fuel v
         if !(v matches .intro ..) then openUp v (.fam k ix)
     within (vars ++ same) (term fuel b want)
   | [] => do
@@ -577,7 +655,11 @@ def lambda (fuel : Nat) (p : Pos) (ps : List Param) (body : Syn) (g : Expr) : R 
     let c ← fresh x
     match ← outside c (within [(nameOf a,c,x)] (lambda fuel p rest body (subst [c] t))) with
     | some b => return (.lam k m x (← bindIn c b),g)
-    | none => later p ps body g
+    | none =>
+      -- A function that waits is a value like any other if its body has its
+      -- type in every case.
+      let sure ← inAll (discard <| within [(nameOf a,c,x)] (lambda fuel p rest body (subst [c] t)))
+      later sure p ps body g
 
 def apply (fuel : Nat) (p : Pos) (f a : Expr) (xs : List Syn) : R (Expr × Expr) :=
   match fuel with
@@ -660,6 +742,41 @@ def function (fuel : Nat) (p : Pos) (x : String) (ts : List Syn) (xs : List Syn)
   | [] => wrong p s!"{x} was not translated for these arguments"
   | _ => wrong p s!"the type parameters of {x} are not clear here"
 
+/-- The source of a waiting function, at the argument `x`. -/
+def called (fuel : Nat) (f : Waiting) (x : Expr) : R Expr :=
+  match fuel with
+  | 0 => tooDeep
+  | fuel+1 => do
+  let a::ps := f.params | throw (.wrong "fn")
+  let .pi _ _ d t ← settle f.type | throw (.wrong "fn")
+  let (r,_) ← withReader (fun _ => f.view) (within [(nameOf a,x,d)] (lambda fuel f.pos ps f.body (subst [x] t)))
+  return r
+
+/-- `r` after the call of a waiting function that it is stuck on. -/
+def goesOn (fuel : Nat) (r : Expr) : R (Option Expr) :=
+  match fuel with
+  | 0 => tooDeep
+  | fuel+1 => do
+  match r with
+  | .app g y => do
+    if let .global k := g then
+      if let some f := (← get).waiting.find? (·.name == k) then return some (← called fuel f y)
+    return (← goesOn fuel g).map (.app · y)
+  | .elim k i m bs x => do return (← goesOn fuel x).map (.elim k i m bs ·)
+  | .split x m b => do return (← goesOn fuel x).map (.split · m b)
+  | _ => return none
+
+/-- A value that is taken apart. A function that waits is called where the
+value is stuck on it. -/
+def reached (fuel : Nat) (v : Expr) : R Expr :=
+  match fuel with
+  | 0 => tooDeep
+  | fuel+1 => do
+  let v ← settle v
+  unless ← waits v do return v
+  let some v ← goesOn fuel v | return v
+  reached fuel v
+
 /-- The names a pattern gives to the parts of a value, or `none` when the
 value has another shape. An unknown value is opened first. -/
 def bindPat (fuel : Nat) (q : Pat) (v a : Expr) : R (Option (List (String × Expr × Expr))) :=
@@ -671,7 +788,8 @@ def bindPat (fuel : Nat) (q : Pat) (v a : Expr) : R (Option (List (String × Exp
   | .var _ x => return some [(x,v,a)]
   | .tuple p l r =>
     let .sigma _ _ s t ← settle a | wrong p "a pair pattern for another type"
-    let .pack _ x y ← settle v | openUp (← settle v) (← settle a)
+    let v ← reached fuel v
+    let .pack _ x y := v | openUp v (← settle a)
     let some xs ← bindPat fuel l x s | return none
     let some ys ← bindPat fuel r y (subst [x] t) | return none
     return some (ys ++ xs)
@@ -679,7 +797,8 @@ def bindPat (fuel : Nat) (q : Pat) (v a : Expr) : R (Option (List (String × Exp
     let .fam k ix ← settle a | wrong p "a constructor pattern for another type"
     let some inst := (← read).w.instOf k ix | wrong p "a constructor pattern for another type"
     let some (_,j) := inst.ctors.find? (·.1 == c) | wrong p s!"{c} builds another type"
-    let .intro _ i xs ← settle v | openUp (← settle v) (.fam k ix)
+    let v ← reached fuel v
+    let .intro _ i xs := v | openUp v (.fam k ix)
     if i != j then return none
     let some row := (← ofE (family (← get).env k)).rows[j]? | wrong p "missing constructor"
     unless args.length == xs.length && row.fields.length == xs.length do wrong p "field count"
@@ -700,78 +819,6 @@ def bindAll (fuel : Nat) (k : String) (qs : List Pat) (xs : List Expr) (fs : Lis
 end
 
 /-! Comparing -/
-
-/-- Learn what two equal indices say about unknown values. `none` when they
-cannot be equal. -/
-def agree (fuel : Nat) (a b : Expr) : R Bool :=
-  match fuel with
-  | 0 => tooDeep
-  | fuel+1 => do
-  let a ← settle a
-  let b ← settle b
-  if a == b then return true
-  match a,b with
-  | .intro _ i xs,.intro _ j ys =>
-    if i != j || xs.length != ys.length then return false
-    (xs.zip ys).allM fun (x,y) => agree fuel x y
-  | .intro ..,_ => modify fun s => {s with facts := s.facts ++ [(b,a)]}; return true
-  | _,_ => modify fun s => {s with facts := s.facts ++ [(a,b)]}; return true
-
-/-- New constants for the fields of a constructor, the last one first. -/
-def partsOf (k : String) : List Field → List Expr → R (List Expr)
-  | [],seen => return seen
-  | f::fs,seen => do
-    let x ← part (subst seen (f.binding k).ty)
-    partsOf k fs (x::seen)
-
-def learn (v t : Expr) : R Unit := modify fun s => {s with facts := s.facts ++ [(v,t)]}
-
-/-- The case where `v`, of the type `k ix`, has constructor `j`. -/
-def shapeOf (v : Expr) (k : String) (ix : List Expr) (row : Row) (j : Nat) : R Unit := do
-  let seen ← partsOf k row.fields []
-  if ← (ix.zip row.result).allM fun (i,r) => agree deep i (subst seen r) then learn v (.intro k j seen.reverse)
-  else throw .impossible
-
-/-- Every shape that an unknown value can have, each as its own case. -/
-def shapes (v a : Expr) : R (List (R Unit)) := do
-  match a with
-  | .sigma b c s t =>
-    return [do
-      let x ← part s
-      let y ← part (subst [x] t)
-      learn v (.pack (.sigma b c s t) x y)]
-  | .fam k ix =>
-    let f ← ofE (family (← get).env k)
-    let some inst := (← read).w.instOf k ix | throw (.wrong "match on another type")
-    if inst.opaque_ then throw (.wrong "match on a type without known constructors")
-    return f.rows.zipIdx.filterMap fun (row,j) =>
-      if !inst.ctors.any (·.2 == j) then none else some (shapeOf v k ix row j)
-  | _ => throw (.wrong "match on another type")
-
-/-- Compare in every case. The state holds what is known about the case, and is
-the same afterwards. -/
-def everywhere (n : Nat) (x : R Unit) : R Unit := fun v start => do
-  match x v start with
-  | .ok _ | .error (.never _) => return ((),start)
-  | .error (.wrong m) => throw (.wrong m)
-  | .error .impossible => throw .impossible
-  | .error (.open_ t a _) =>
-    match n with
-    | 0 => throw (.wrong "too many nested cases to compare")
-    | m+1 =>
-      let (cases,_) ← shapes t a v start
-      cases.forM fun shape => match shape v start with
-        | .error .impossible => return
-        | .error s => throw s
-        | .ok (_,s) => do let _ ← everywhere m x v {s with next := start.next}
-      return ((),start)
-
-/-- The source of a waiting function, at the argument `x`. -/
-def called (f : Waiting) (x : Expr) : R Expr := do
-  let a::ps := f.params | throw (.wrong "fn")
-  let .pi _ _ d t ← settle f.type | throw (.wrong "fn")
-  let (r,_) ← withReader (fun _ => f.view) (within [(nameOf a,x,d)] (lambda deep f.pos ps f.body (subst [x] t)))
-  return r
 
 /-- How many steps to compare by names, before both sides are unfolded. -/
 private def steps : Nat := 1000
@@ -805,7 +852,7 @@ def equal (fuel : Nat) (l r : Expr) : R Bool :=
     if let some f := (← get).waiting.find? (·.name == k) then
       let .pi _ _ d _ ← settle f.type | return false
       let c ← fresh d
-      return ← holds do equal fuel (.app l c) (← called f c)
+      return ← holds do equal fuel (.app l c) (← called deep f c)
   let head := UK3.Names.weak UK3.Names.none_ deep
   let (l,r) := (head l,head r)
   let all := fun (xs ys : List Expr) => do
@@ -834,20 +881,11 @@ def equal (fuel : Nat) (l r : Expr) : R Bool :=
   | some _,none => equal fuel (reveal l) r
   | none,some _ => equal fuel l (reveal r)
   | none,none =>
-    if let some r ← goesOn r then return ← equal fuel l r
+    if let some r ← goesOn deep r then return ← equal fuel l r
     -- What is known of values that are not constants needs normal forms.
     let (x,y) := (← settle l,← settle r)
     if x == l && y == r then return false else equal fuel x y
 where
-  /-- `r` after the call of a waiting function that it is stuck on. -/
-  goesOn : Expr → R (Option Expr)
-    | .app g y => do
-      if let .global k := g then
-        if let some f := (← get).waiting.find? (·.name == k) then return some (← called f y)
-      return (← goesOn g).map (.app · y)
-    | .elim k i m bs x => do return (← goesOn x).map (.elim k i m bs ·)
-    | .split x m b => do return (← goesOn x).map (.split · m b)
-    | _ => return none
   /-- In every case. An impossible case of `x` ends here, not in the caller. -/
   holds (x : R Bool) : R Bool := do
     try

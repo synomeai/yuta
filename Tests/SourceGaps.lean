@@ -30,6 +30,10 @@ def talk (say : String) := "data W { W(N -> N); } fn get(t: W, n: N): N { match 
   fn ask(q: N, k: N -> W): W { W(fn(h) { match h { Z => q; S(r) => get(k(r), r); } }) }
   fn one(r: N): W { W(fn(h) { r }) } fn say(b: N): W { ask(b, fn(r) { " ++ say ++ " }) }"
 
+def empty := "data V { } fn boom(h: N -> V): V { h(Z) } law lie(h: N -> V): Z == S(Z) { match h(Z) { } } "
+
+def given := "fn at0(h: N -> N): N { h(Z) } fn app(h: N -> N, n: N): N { h(n) } "
+
 def trials : List (String × Bool × String × String) := [
   ("same",false,"fn f(n: N): N { match n { Z => Z; S(k) => f(k); } }","fn f(n: N): N { match n { Z => Z; S(k) => f(k); } }"),
   ("other result",true,"fn f(n: N): N { match n { Z => Z; S(k) => f(k); } }","fn f(n: N): N { match n { Z => Z; S(k) => S(f(k)); } }"),
@@ -50,6 +54,17 @@ def trials : List (String × Bool × String × String) := [
   ("a reply, a question that says the same",false,talk "match r { Z => one(b); S(k) => one(k); }",talk "match r { Z => one(b); S(k) => ask(k, fn(x) { one(k) }); }"),
   ("a reply, the answer to the inner question",true,talk "match r { Z => one(b); S(k) => ask(k, fn(x) { match x { Z => one(k); _ => one(x); } }); }",
     talk "match r { Z => one(b); S(k) => ask(k, fn(x) { match x { Z => one(k); _ => one(S(x)); } }); }"),
+  ("function of another type, then no case",true,empty ++ "fn f(n: N): N { Z }",empty ++ "fn f(n: N): N { match boom(fn(x) { match x { Z => T; S(k) => T; } }) { } }"),
+  ("function of another type in a proof",true,empty ++ "fn f(n: N): N { Z }",empty ++ "fn f(n: N): N { rewrite lie(fn(x) { match x { Z => T; S(k) => T; } }); S(Z) }"),
+  ("the same, inside another function that waits",true,empty ++ "fn at0(h: N -> N): N { h(Z) } fn f(n: N): N { Z }",empty ++ "fn at0(h: N -> N): N { h(Z) } fn f(n: N): N { at0(fn(y) { match y { Z => match boom(fn(x) { match x { Z => T; S(k) => T; } }) { }; S(k) => k; } }) }"),
+  ("the same, in a function that only waits inside",true,empty ++ "fn at0(h: N -> N): N { h(Z) } fn f(n: N): N { Z }",empty ++ "fn at0(h: N -> N): N { h(Z) } fn f(n: N): N { at0(fn(y) { match boom(fn(x) { match x { Z => T; S(k) => T; } }) { } }) }"),
+  ("the same, after a case was opened",true,empty ++ "fn f(n: N): N { match n { Z => Z; S(k) => Z; } }",empty ++ "fn f(n: N): N { match n { Z => Z; S(k) => match boom(fn(x) { match x { Z => T; S(k) => T; } }) { }; } }"),
+  ("the same, wrong only after a case was opened",true,empty ++ "fn f(n: N): N { match n { Z => Z; S(k) => Z; } }",empty ++ "fn f(n: N): N { match boom(fn(x) { match n { Z => match x { Z => T; S(k) => T; }; S(j) => match x { Z => T; S(k) => T; }; } }) { } }"),
+  ("a function of two arguments, the inner one wrong",true,empty ++ "fn both(h: (N, N) -> V): V { h(Z, Z) } fn f(n: N): N { Z }",empty ++ "fn both(h: (N, N) -> V): V { h(Z, Z) } fn f(n: N): N { match both(fn(x, y) { match y { Z => T; S(k) => T; } }) { } }"),
+  ("no case, by an unknown function",false,empty ++ "fn f(h: N -> V): N { Z }",empty ++ "fn f(h: N -> V): N { match boom(fn(x) { match x { Z => h(Z); S(k) => h(k); } }) { } }"),
+  ("match on the result of a function that waits",false,given ++ "fn f(k: N): N { match at0(fn(y) { match y { Z => k; S(j) => j; } }) { Z => Z; S(i) => i; } }",given ++ "fn f(k: N): N { match at0(fn(y) { match y { Z => k; S(j) => j; } }) { Z => Z; S(i) => i; } }"),
+  ("the same, another result",true,given ++ "fn f(k: N): N { match at0(fn(y) { match y { Z => k; S(j) => j; } }) { Z => Z; S(i) => i; } }",given ++ "fn f(k: N): N { match at0(fn(y) { match y { Z => S(k); S(j) => j; } }) { Z => Z; S(i) => i; } }"),
+  ("the same, in a case that is not asked for",false,given ++ "fn f(n: N): N { at0(fn(y) { match y { Z => Z; S(k) => match app(fn(x) { match x { Z => Z; S(j) => j; } }, k) { Z => Z; S(i) => i; }; } }) }",given ++ "fn f(n: N): N { at0(fn(y) { match y { Z => Z; S(k) => match app(fn(x) { match x { Z => Z; S(j) => j; } }, k) { Z => Z; S(i) => i; }; } }) }"),
   ("arm that is never reached",false,"fn f(n: N): N { match n { Z => Z; S(k) => k; } }","fn f(n: N): N { match n { Z => Z; S(k) => k; _ => T; } }")]
 
 /-- `app` returns its second argument. -/

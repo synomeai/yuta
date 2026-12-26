@@ -345,7 +345,7 @@ theorem haltArms {p same x a split want arms t b ρ ms ρ' below e N y} (H : Her
   · -- No arm is left: the reading does not end.
     obtain ⟨a',ka,ea,q⟩ := settleAt_ H j.type q
     exfalso
-    have no : ∀ {α} {r : α × Case}, (unreachable : R α) v c ≠ .ok r := fun e => by cases e
+    have no : ∀ {α} {r : α × Case}, (unreachable : R α) v c ≠ .ok r := unreachableOk
     split at q
     · rename_i k ix
       have q := readAt q
@@ -543,7 +543,7 @@ theorem haltCall {p p' x ts xs want t a ρ ms} (H : Here s M L θ v c) (w : Want
           | (cases q; done)
           | (cases x₂ <;> first
               | (cases q; done)
-              | (rcases iteRun q with q | q <;> first | (cases q; done) | (obtain ⟨_,_,p,_⟩ := runBind.mp q; cases p)))
+              | (rcases iteRun q with q | q <;> first | (cases q; done) | (obtain ⟨_,_,p,_⟩ := runBind.mp q; first | (cases p; done) | exact unreachableOk p) | exact unreachableOk q))
     · rename_i nab
       have nab := Bool.eq_false_iff.mpr nab
       split at q

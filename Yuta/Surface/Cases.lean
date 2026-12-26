@@ -240,6 +240,17 @@ theorem allTrue {α} {P : Case → Prop} {f : α → R Bool} : ∀ {xs : List α
     obtain ⟨rfl,p⟩ := w x (.head _) _ _ _ p q
     exact allTrue (fun y m => w y (.tail _ m)) p h
 
+theorem runUnreachable {α} {v c} : (unreachable : R α) v c = .error (.never c.waiting) ∨ ∃ m, (unreachable : R α) v c = .error (.wrong m) := by
+  by_cases h : c.waiting.all (·.sure) = true
+  · refine .inl ?_
+    show (ite (c.waiting.all (·.sure) = true) (throw (.never c.waiting)) (throw (.wrong _)) : R α) v c = _
+    rw [if_pos h]; rfl
+  · refine .inr ⟨"a case cannot be left out next to a fn(...) that cannot be compared; give this function a name",?_⟩
+    show (ite (c.waiting.all (·.sure) = true) (throw (.never c.waiting)) (throw (.wrong _)) : R α) v c = _
+    rw [if_neg h]; rfl
+theorem unreachableOk {α} {v c} {r : α × Case} (e : (unreachable : R α) v c = .ok r) : False := by
+  rcases runUnreachable (α := α) (v := v) (c := c) with q | ⟨_,q⟩ <;> rw [q] at e <;> cases e
+theorem runInAll {x : R Unit} {v c} : inAll x v c = .ok ((everywhere 256 x v c).isOk,c) := rfl
 theorem runError {α β} {x : R α} {f : α → R β} {v c e} (h : (x >>= f) v c = .error e) :
     x v c = .error e ∨ ∃ a d, x v c = .ok (a,d) ∧ f a v d = .error e := by
   change Except.bind (x v c) (fun p => f p.1 v p.2) = _ at h
