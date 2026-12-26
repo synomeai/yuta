@@ -717,8 +717,10 @@ list of small ones, and the kernel counts uses in each of them once: counted
 through nested cases, the work doubles at every level. -/
 def ownEntry (s : Scope) (goal t : Expr) : M Expr := do
   let w ← get
+  -- Only the entry of a proof is written out. The kernel knows the names.
+  if !s.proving then return t
   let t ← full t
-  if !s.proving || unsettled {w with holes := w.holes.map ({· with kind := .wanted})} t then return t
+  if unsettled {w with holes := w.holes.map ({· with kind := .wanted})} t then return t
   let types := s.ctx.map (·.ty)
   let mut used : List Nat := []
   for i in List.range types.length do
