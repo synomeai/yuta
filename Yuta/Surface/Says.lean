@@ -91,32 +91,53 @@ theorem Says.weaken (h : Says s Q L v c x A B) (p : ∀ θ, Good L θ s v c → 
 def After (s : Sig) (P : SigMap → Prop) (L : String → Prop) (v : View) (c : Case) (B : SigMap → Prop) (θ' : SigMap) : Prop :=
   B θ' ∧ ∃ θ, P θ ∧ Good L θ s v c ∧ Ext L θ θ'
 
-theorem Says.bind {f : α → R β} {A' : (String → Prop) → β → Prop} {B' : SigMap → β → Prop} (h : Says s P L v c x A B)
-    (k : ∀ r L' d, Grow L c L' d → Made L' v d → A L' r → Says s (After s P L v c (B · r)) L' v d (f r) A' B') : Says s P L v c (x >>= f) A' B' where
+/-- Choose the interpretation used in the continuation. A postcondition
+    that says only that a new name is typed can forget its body. -/
+theorem Says.bindWith {f : α → R β} {A' : (String → Prop) → β → Prop} {B' : SigMap → β → Prop}
+    (h : Says s P L v c x A B)
+    (k : ∀ r d, x v c = .ok (r,d) →
+      ∃ M Q, Grow L c M d ∧
+        (∀ θ, Good L θ s v c → P θ → ∃ η, Ext L θ η ∧ Good M η s v d ∧ Q η) ∧
+        Says s Q M v d (f r) A' B') : Says s P L v c (x >>= f) A' B' where
   ok r e q := by
     obtain ⟨r₁,d,q₁,q⟩ := runBind.mp q
-    obtain ⟨L₁,g₁,m₁,a₁,w₁⟩ := h.ok _ _ q₁
-    obtain ⟨L₂,g₂,m₂,a₂,w₂⟩ := (k _ _ _ g₁ m₁ a₁).ok _ _ q
+    obtain ⟨L₁,Q,g₁,w₁,next⟩ := k _ _ q₁
+    obtain ⟨L₂,g₂,m₂,a₂,w₂⟩ := next.ok _ _ q
     refine ⟨L₂,g₁.trans g₂,m₂,a₂,fun θ g p => ?_⟩
     obtain ⟨θ₁,e₁,g',b⟩ := w₁ θ g p
-    obtain ⟨θ₂,e₂,g'',b'⟩ := w₂ θ₁ g' ⟨b,θ,p,g,e₁⟩
+    obtain ⟨θ₂,e₂,g'',b'⟩ := w₂ θ₁ g' b
     exact ⟨θ₂,e₁.trans e₂ g₁.sub,g'',b'⟩
   opened t a ws q := by
     rcases runError q with q | ⟨r₁,d,q₁,q⟩
     · exact h.opened t a ws q
-    obtain ⟨L₁,g₁,m₁,a₁,w₁⟩ := h.ok _ _ q₁
-    obtain ⟨L₂,e,g₂,tab,m₂,kt,ka,w₂⟩ := (k _ _ _ g₁ m₁ a₁).opened _ _ _ q
+    obtain ⟨L₁,Q,g₁,w₁,next⟩ := k _ _ q₁
+    obtain ⟨L₂,e,g₂,tab,m₂,kt,ka,w₂⟩ := next.opened _ _ _ q
     refine ⟨L₂,e,g₁.trans g₂,tab,m₂,kt,ka,fun θ g p => ?_⟩
     obtain ⟨θ₁,e₁,g',b⟩ := w₁ θ g p
-    obtain ⟨θ₂,e₂,g'',j⟩ := w₂ θ₁ g' ⟨b,θ,p,g,e₁⟩
+    obtain ⟨θ₂,e₂,g'',j⟩ := w₂ θ₁ g' b
     exact ⟨θ₂,e₁.trans e₂ g₁.sub,g'',j⟩
   never ws q := by
     rcases runError q with q | ⟨r₁,d,q₁,q⟩
     · exact h.never ws q
-    obtain ⟨L₁,g₁,m₁,a₁,w₁⟩ := h.ok _ _ q₁
+    obtain ⟨L₁,Q,g₁,w₁,next⟩ := k _ _ q₁
     intro θ g p
     obtain ⟨θ₁,e₁,g',b⟩ := w₁ θ g p
-    exact (k _ _ _ g₁ m₁ a₁).never ws q θ₁ g' ⟨b,θ,p,g,e₁⟩
+    exact next.never ws q θ₁ g' b
+
+/-- Keep the successful run when the next premise concerns the actual
+    argument produced by this step. -/
+theorem Says.bindRun {f : α → R β} {A' : (String → Prop) → β → Prop} {B' : SigMap → β → Prop} (h : Says s P L v c x A B)
+    (k : ∀ r L' d, x v c = .ok (r,d) → Grow L c L' d → Made L' v d → A L' r → Says s (After s P L v c (B · r)) L' v d (f r) A' B') : Says s P L v c (x >>= f) A' B' := by
+  refine h.bindWith fun r d run => ?_
+  obtain ⟨M,gr,m,a,ok⟩ := h.ok _ _ run
+  refine ⟨M,_,gr,?_,k r M d run gr m a⟩
+  intro θ g p
+  obtain ⟨η,e,g',b⟩ := ok θ g p
+  exact ⟨η,e,g',b,θ,p,g,e⟩
+
+theorem Says.bind {f : α → R β} {A' : (String → Prop) → β → Prop} {B' : SigMap → β → Prop} (h : Says s P L v c x A B)
+    (k : ∀ r L' d, Grow L c L' d → Made L' v d → A L' r → Says s (After s P L v c (B · r)) L' v d (f r) A' B') : Says s P L v c (x >>= f) A' B' :=
+  h.bindRun fun r M d _ => k r M d
 
 theorem Says.pure {r : α} (m : Made L v c) (a : A L r) (b : ∀ θ, Good L θ s v c → P θ → B θ r) : Says s P L v c (pure r) A B where
   ok _ _ q := by cases q; exact ⟨L,.refl _ _,m,a,fun θ g p => ⟨θ,.refl _ _,g,b θ g p⟩⟩

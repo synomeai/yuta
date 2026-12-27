@@ -79,7 +79,7 @@ theorem patNeedsDomain : ∃ η, Good names η s view afterFn ∧
   obtain ⟨η,e,g,h⟩ := hasValue
   exact ⟨η,g,resultTyped e h,fun _ _ p => p.never _ patNever η g rfl⟩
 
-theorem notReads : ¬ Reads s 66 := by
+theorem notReads : ¬ Unrestricted s 66 := by
   obtain ⟨η,g,j,h⟩ := patNeedsDomain
   exact fun read => h _ _ (read.bindPat _ _ _ scopedFn j)
 
@@ -124,7 +124,7 @@ theorem noLambdaValue : ∃ η, Made names localView afterFn ∧ Good names η s
   rw [ext.act k,eq] at j
   exact noClosed ⟨_,gd.shut kr.1,j⟩
 
-theorem notReads80 : ¬ Reads s 80 := by
+theorem notReads80 : ¬ Unrestricted s 80 := by
   obtain ⟨η,m,_,ty,no⟩ := noLambdaValue
   exact fun h => no (h.lambda _ _ _ _ m ty)
 
@@ -168,7 +168,7 @@ theorem notResting : ¬ Rests s view closedFn outerType := by
 
 /-- The signature also meets both explicit premises of reads. -/
 theorem readsStatementFalse :
-    ¬ (∀ {σ : _root_.Param.Sig}, _root_.Param.Declared σ → σ.holes = [] → ∀ n, Reads σ n) :=
+    ¬ (∀ {σ : _root_.Param.Sig}, _root_.Param.Declared σ → σ.holes = [] → ∀ n, Unrestricted σ n) :=
   fun h => notReads (h declared rfl 66)
 
 #print axioms noArg

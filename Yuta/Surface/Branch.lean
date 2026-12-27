@@ -1,4 +1,5 @@
 import Yuta.Surface.Meets
+import Yuta.Surface.Reads
 
 /-! The part of a comparison that can ask the caller for another case. -/
 namespace Surface.Reread
@@ -74,13 +75,39 @@ theorem comparedBranch (D : Declared s) (full : s.holes = []) {y}
     · cases eq
     exact ((steps w me).never ws err η ge x).elim
 
-/-- Specialization for readers whose successful results and requests leave
-    the table empty. Calm supplies both properties when there is no lambda. -/
-theorem comparedEmpty (D : Declared s) (full : s.holes = []) {x} (h : everywhere 256 (sameBody p name body a t) v c = .ok x) (still : c.waiting = []) (m : Made L v c) (g : Good L θ s v c)
+/-- Cases reached by an actual request and a successful shape. This keeps
+    the choice of the original branch, including its learned equations. -/
+inductive RetryFrom (v : View) (body : Syn) (a : Expr) (start : Case) : Case → Prop where
+  | startAt : RetryFrom v body a start start
+  | next {e u b ss d y e'} : RetryFrom v body a start e →
+      check deep body a v e = .error (.open_ u b []) →
+      shapes u b v (e.keep []) = .ok (ss,d) → y ∈ ss → y v (e.keep []) = .ok ((),e') →
+      RetryFrom v body a start {e' with next := e.next}
+
+theorem RetryFrom.only {e r d}
+    (ok : check deep body a v c = .ok (r,d)) (h : RetryFrom v body a c e) : e = c := by
+  induction h with
+  | startAt => rfl
+  | next _ request _ _ _ ih => rw [ih,ok] at request; cases request
+
+#print axioms RetryFrom.only
+
+/-- The invariant is needed at the initial case and at actual retries.
+    In particular, arbitrary extensions of the set of names need not be
+    well-typed starting points for the source reader. -/
+theorem comparedAlong (D : Declared s) (full : s.holes = []) {x} (h : everywhere 256 (sameBody p name body a t) v c = .ok x) (still : c.waiting = []) (m : Made L v c) (g : Good L θ s v c)
     (kt : In L 0 t) (ka : In L 0 a) (ty : Ty s.fams (θ.act a)) (R : Rests s v body a)
-    (clean : ∀ e u b ws, e.waiting = [] → check deep body a v e = .error (.open_ u b ws) → ws = [])
-    (reading : ∀ {L' e}, (∀ k, L k → L' k) → Made L' v e →
-      ValueIs s (Ext L θ) L' v e a (check deep body a)) :
+    {I : (String → Prop) → SigMap → Case → Prop} (init : I L θ c)
+    (clean : ∀ {M η e u b ws}, I M η e → e.waiting = [] → (∀ k, L k → M k) →
+      Ext L θ η → Made M v e → Good M η s v e →
+      check deep body a v e = .error (.open_ u b ws) → ws = [])
+    (retry : ∀ {M η e u b ss d y e' K ξ}, I M η e → e.waiting = [] →
+      check deep body a v e = .error (.open_ u b []) →
+      shapes u b v (e.keep []) = .ok (ss,d) → y ∈ ss → y v (e.keep []) = .ok ((),e') →
+      (∀ k, M k → K k) → Ext M η ξ → Made K v e' → Good K ξ s v e' → I K ξ {e' with next := e.next})
+    (reading : ∀ {M η e}, I M η e → e.waiting = [] → (∀ k, L k → M k) →
+      Ext L θ η → Made M v e → Good M η s v e →
+      ValueIs s (· = η) M v e a (check deep body a)) :
     ∃ e r d L' θ', check deep body a v e = .ok (r,d) ∧ d.waiting = [] ∧ (∀ k, L k → L' k) ∧ Ext L θ θ' ∧ Made L' v e ∧ Good L' θ' s v e ∧ e.env.families = c.env.families ∧
       Meets s (θ.act a) (θ.act t) (θ'.act r) := by
   -- With an empty table only check can ask for another case.
@@ -102,22 +129,30 @@ theorem comparedEmpty (D : Declared s) (full : s.holes = []) {x} (h : everywhere
       rcases runError h with h | ⟨_,_,p,_⟩
       · exact .inr (o.symm.trans h)
       · rw [o] at p; cases p
-  have opening : InterpretsOpen s (sameBody p name body a t) v L θ (· = []) := by
-    intro M η e u b ws st w ext me ge q
-    rcases first st q with ⟨_,eq⟩ | err
-    · cases eq
-    obtain ⟨K,d,gr,eq,md,ku,kb,run⟩ := (reading w me).opened _ _ _ err
-    obtain ⟨ξ,x,gd,j⟩ := run η ge ext
-    obtain ⟨mk,keep⟩ := gr.restore (s := s) me md
-    subst ws
-    exact ⟨K,ξ,clean _ _ _ _ st err,gr.sub,x,mk,keep _ gd,ku,kb,j⟩
-  obtain ⟨e,L',θ',⟨st,fams⟩,w,x,m',g',o⟩ :=
-    (everywhereCovers h).withTable D full still opening m g
+  let AtCase := fun e : Case => ∃ M η, I M η e ∧ e.waiting = [] ∧
+    e.env.families = c.env.families ∧ (∀ k, L k → M k) ∧ Ext L θ η ∧ Made M v e ∧ Good M η s v e
+  have here : AtCase c := ⟨L,θ,init,still,rfl,fun _ l => l,.refl _ _,m,g⟩
+  obtain ⟨e,⟨L',θ',inv,st,fams,w,x,m',g'⟩,o⟩ := Covered.found (P := AtCase)
+    (fun e u b ws ss d ⟨M,η,inv,st,fams,w,ext,me,ge⟩ q shape fine => by
+      rcases first st q with ⟨_,eq⟩ | err
+      · cases eq
+      cases clean inv st w ext me ge err
+      obtain ⟨J,r,gr,tab,mr,ku,kb,run⟩ := (reading inv st w ext me ge).opened _ _ _ err
+      obtain ⟨ζ,z,gr',j⟩ := run η ge rfl
+      obtain ⟨mk,keep⟩ := gr.restore (s := s) me mr
+      rw [tab] at mk keep
+      obtain ⟨y,i,e',K,ξ,ok,sub,ex,md,gd,n⟩ := shapesCover D full mk (keep ζ gr') ku kb j shape fine
+      have steady := shapesSteady shape y i _ _ _ _ ok
+      have le := fun k p => sub k (gr.sub k p)
+      have back := z.trans ex gr.sub
+      exact ⟨y,i,e',ok,K,ξ,retry inv st err shape i ok le back md gd,steady.1,steady.2.trans fams,
+        fun k p => le k (w k p),ext.trans back w,md.again n,⟨gd.right,gd.facts,gd.typed,gd.vars,gd.captured⟩⟩)
+    (everywhereCovers h) here
   rcases o with ⟨u,o⟩ | ⟨ws,q⟩
   · unfold sameBody at o
     obtain ⟨r,d,q,o⟩ := runBind.mp o
     have still := R.done _ _ _ st q
-    obtain ⟨L₂,g₂,m₂,k₂,z⟩ := (reading w m').ok _ _ q
+    obtain ⟨L₂,g₂,m₂,k₂,z⟩ := (reading inv st w x m' g').ok _ _ q
     -- Where none waits, only `L'` has values.
     obtain rfl : L₂ = L' := funext fun k => propext ⟨fun l => (g₂.new k l).resolve_right (by simp [Waits,still]),g₂.sub k⟩
     refine ⟨e,r,d,L₂,θ',q,still,w,x,m',g',fams,?_⟩
@@ -130,7 +165,50 @@ theorem comparedEmpty (D : Declared s) (full : s.holes = []) {x} (h : everywhere
   · exfalso
     rcases first st q with ⟨_,e⟩ | q'
     · cases e
-    exact (reading w m').never _ q' θ' g' x
+    exact (reading inv st w x m' g').never _ q' θ' g' rfl
+
+/-- Use the checked reader only on the cases reached by the comparison. -/
+theorem comparedReady (D : Declared s) (full : s.holes = []) {x}
+    (h : everywhere 256 (sameBody p name body a t) v c = .ok x)
+    (still : c.waiting = []) (m : Ready s (· = θ) L v c) (g : Good L θ s v c)
+    (kt : In L 0 t) (ka : In L 0 a) (ty : Ty s.fams (θ.act a)) (R : Rests s v body a)
+    (read : Reads s deep)
+    (clean : ∀ {M η e u b ws}, Ready s (· = η) M v e → e.waiting = [] → (∀ k, L k → M k) →
+      Ext L θ η → Made M v e → Good M η s v e →
+      check deep body a v e = .error (.open_ u b ws) → ws = [])
+    (retry : ∀ {M η e u b ss d y e' K ξ}, Ready s (· = η) M v e → e.waiting = [] →
+      check deep body a v e = .error (.open_ u b []) →
+      shapes u b v (e.keep []) = .ok (ss,d) → y ∈ ss → y v (e.keep []) = .ok ((),e') →
+      (∀ k, M k → K k) → Ext M η ξ → Made K v e' → Good K ξ s v e' →
+      Ready s (· = ξ) K v {e' with next := e.next}) :
+    ∃ e r d L' θ', check deep body a v e = .ok (r,d) ∧ d.waiting = [] ∧ (∀ k, L k → L' k) ∧
+      Ext L θ θ' ∧ Made L' v e ∧ Good L' θ' s v e ∧ e.env.families = c.env.families ∧
+      Meets s (θ.act a) (θ.act t) (θ'.act r) := by
+  refine comparedAlong D full h still m.toMade g kt ka ty R
+    (I := fun M η e => Ready s (· = η) M v e) m clean retry ?_
+  intro M η e ready _ sub ext _ _
+  refine read.check _ _ ready ⟨ka.mono sub,?_⟩
+  rintro ξ ⟨rfl,_⟩
+  rw [ext.act ka]
+  exact ty
+
+#print axioms comparedReady
+#print axioms comparedAlong
+
+/-- Specialization for readers whose successful results and requests leave
+    the table empty. Calm supplies both properties when there is no lambda. -/
+theorem comparedEmpty (D : Declared s) (full : s.holes = []) {x} (h : everywhere 256 (sameBody p name body a t) v c = .ok x) (still : c.waiting = []) (m : Made L v c) (g : Good L θ s v c)
+    (kt : In L 0 t) (ka : In L 0 a) (ty : Ty s.fams (θ.act a)) (R : Rests s v body a)
+    (clean : ∀ e u b ws, e.waiting = [] → check deep body a v e = .error (.open_ u b ws) → ws = [])
+    (reading : ∀ {L' e}, (∀ k, L k → L' k) → Made L' v e →
+      ValueIs s (Ext L θ) L' v e a (check deep body a)) :
+    ∃ e r d L' θ', check deep body a v e = .ok (r,d) ∧ d.waiting = [] ∧ (∀ k, L k → L' k) ∧ Ext L θ θ' ∧ Made L' v e ∧ Good L' θ' s v e ∧ e.env.families = c.env.families ∧
+      Meets s (θ.act a) (θ.act t) (θ'.act r) := by
+  refine comparedAlong D full h still m g kt ka ty R (I := fun _ _ _ => True) trivial
+    (fun _ st _ _ _ _ q => clean _ _ _ _ st q) (by intros; trivial) ?_
+  intro M η e _ _ sub ext me _
+  exact (reading sub me).weaken (fun _ _ eq => eq.symm ▸ ext)
+    (fun _ _ _ _ k => k) (fun _ _ _ _ _ _ _ _ _ _ j => j)
 
 #print axioms comparedEmpty
 

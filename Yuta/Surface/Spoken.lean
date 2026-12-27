@@ -211,7 +211,7 @@ theorem speakBind {p u q₀ ty x b want t a} (H : Here s M L θ v c) (w : Wants 
     | some vars =>
       obtain ⟨m₁,f₁,E⟩ := (h.bindPat H₁ j p₂ z₂ J).2 _ rfl
       cases f₁.symm.trans fit
-      have vs := VarsIs.at ((reads D full n).bindPat _ _ _ H₁.made (j.on toNow)) H₁ p₂ z₂
+      have vs := Here.pattern D full H₁ j p₂ z₂
       exact h.term (H₂.within vs) w q₂ z ((S.down (lessCost K N)).within E) ev
   unfold Reread.term at q
   dsimp only at q
@@ -406,7 +406,7 @@ theorem speaks : ∀ n, Speaks s M all home n
       buildIn H i q z := speakBuildIn D full h H i q z
       fields H l t q z := fun S es => speakFields h H l t q z S es fun k q z => typedCheck D full H k q z
       function H _ q z := speakFunction h H q z
-      arms H vs j w q z := speakArms h H vs j w (fun q z => VarsIs.at ((reads D full n).bindPat _ _ _ H.made (j.on toNow)) H q z) q z
+      arms H vs j w q z := speakArms h H vs j w (fun q z => Here.pattern D full H j q z) q z
       bindPat H j q z := speakBindPat D full h H j q z
       bindAll H t a l q z := speakBindAll h H t a l q z }
 #print axioms speaks

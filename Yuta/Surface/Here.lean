@@ -1,4 +1,5 @@
-import Yuta.Surface.Reads
+import Yuta.Surface.Typing
+import Yuta.Surface.Calm
 import Yuta.Surface.Keeps
 import Yuta.Surface.Values
 import Yuta.Surface.Branch
@@ -131,6 +132,52 @@ theorem VarsIs.at {x : R (Option (List (String × Expr × Expr)))} {vars} (h : V
     Vars s (One θ) L vars := by
   obtain ⟨k,η,e,b⟩ := Says.at h H q z
   exact fun x i => ⟨(k _ rfl x i).1,(k _ rfl x i).2,fun _ e' => by cases e'; rw [← e.act (k _ rfl x i).1,← e.act (k _ rfl x i).2]; exact b _ rfl x i⟩
+theorem CheckedPath.empty {n P x} (st : c.waiting = []) : CheckedPath s v n P L c x := by
+  cases n with
+  | zero => trivial
+  | succ n =>
+    intro u _ h
+    rw [st] at h
+    exact (Bool.false_ne_true ((mentionsNone u).symm.trans h)).elim
+
+/-- Nothing can start waiting in a pattern when the initial table is empty. -/
+theorem emptyPaths (s : Sig) (v : View) (n : Nat) :
+    (∀ {P L c q x}, c.waiting = [] → PatPath s v n P L c q x) ∧
+    (∀ {P L c qs xs}, c.waiting = [] → AllPaths s v n P L c qs xs) := by
+  induction n with
+  | zero => exact ⟨fun _ => trivial,fun _ => trivial⟩
+  | succ n ih =>
+    constructor
+    · intro P L c q x st
+      cases q with
+      | wild | var => trivial
+      | tuple p l r =>
+        refine ⟨.empty st,fun S y z Q M d run => ?_⟩
+        have sd := (Calm.reached n x v c st).1 _ _ run.1
+        refine ⟨ih.1 sd,fun a vars R K e step => ?_⟩
+        exact ih.1 (((calms n).bindPat l y a v d sd).1 _ _ step.1)
+      | ctor p k qs =>
+        exact ⟨.empty st,fun _ _ _ _ _ _ run => ih.2 ((Calm.reached n x v c st).1 _ _ run.1)⟩
+    · intro P L c qs xs st
+      cases qs with
+      | nil => trivial
+      | cons q qs =>
+        cases xs with
+        | nil => trivial
+        | cons x xs =>
+          exact ⟨ih.1 st,fun a _ _ _ _ run => ih.2 (((calms n).bindPat q x a v c st).1 _ _ run.1)⟩
+
+theorem Here.pattern (D : Declared s) (full : s.holes = []) {n q x a vars}
+    (H : Here s M L θ v c) (j : Is s (One θ) L x a)
+    (run : bindPat n q x a v c = .ok (some vars,d)) (z : d.waiting = []) :
+    Vars s (One θ) L vars := by
+  have st := noneWait ((keep n).bindPat q x a v c _ d run) z
+  exact VarsIs.at ((readPatterns D full n).one H.made (j.on toNow)
+    ((emptyPaths s v n).1 st)) H run z
+
+#print axioms emptyPaths
+#print axioms Here.pattern
+
 /-- A term that settled. -/
 theorem Here.settles {t u} (H : Here s M L θ v c) (q : settle t v c = .ok (u,d)) (k : In L 0 t) : c = d ∧ In L 0 u ∧ Agree θ t u :=
   ⟨(H.made.settles q k).1.symm,(H.made.settles q k).2,H.good.settles q⟩

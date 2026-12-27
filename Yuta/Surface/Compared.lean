@@ -21,10 +21,15 @@ theorem compared (D : Declared s) (full : s.holes = []) {x} (h : everywhere 256 
     (kt : In L 0 t) (ka : In L 0 a) (ty : Ty s.fams (θ.act a)) (R : Rests s v body a) :
     ∃ e r d L' θ', check deep body a v e = .ok (r,d) ∧ d.waiting = [] ∧ (∀ k, L k → L' k) ∧ Ext L θ θ' ∧ Made L' v e ∧ Good L' θ' s v e ∧ e.env.families = c.env.families ∧
       Meets s (θ.act a) (θ.act t) (θ'.act r) := by
-  refine comparedEmpty D full h still m g kt ka ty R ?_ ?_
-  · -- Rests.done only says what happens on success.
-    intro e u b ws st q
-  · intro M e sub me
-    exact (reads D full deep).check _ _ me ⟨ka.mono sub,fun η q => by rw [q.1.act ka]; exact ty⟩
+  -- A raw Made environment need not provide kernel derivations for its
+  -- local values. Keep the reading obligation at the actual interpretation.
+  refine comparedAlong D full h still m g kt ka ty R
+    (I := fun _ _ e => RetryFrom v body a c e) .startAt ?_ ?_ ?_
+  · intro M η e u b ws history st sub ext me ge request
+  · intro M η e u b ss d y e' K ξ history _ request shape mem run _ _ _ _
+    exact .next history request shape mem run
+  · intro M η e history st sub ext me ge
+    have expected : IsTy s (Now s (· = η) M v e) M a :=
+      ⟨ka.mono sub,by rintro ξ ⟨rfl,_⟩; rw [ext.act ka]; exact ty⟩
 #print axioms compared
 end Surface.Reread
