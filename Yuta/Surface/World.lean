@@ -702,4 +702,17 @@ the uses in their proofs, or in the proof that will fill the hole. -/
 def World.lawOnly (w : World) : List String :=
   (w.env.globals.filter (·.binding.mode == .index)).map (·.name)
 
+/-- Whether every proof of `t` is as good as any other for a program: an equation
+has one proof, and a type without constructors none. -/
+def World.silent (w : World) : Expr → Bool
+  | .pi _ _ _ t => w.silent t
+  | .fam k _ => isEq k || (w.env.families.lookup k).any fun (_,f) => f.rows.isEmpty && !w.env.kernel.open_.contains k
+  | _ => false
+
+/-- A law in `t` whose proof could be told from another one. -/
+def World.telling (w : World) (t : Expr) : Option String :=
+  let found := w.env.globals.find? fun g =>
+    (w.fns.lookup (g.name.splitOn "[").head!).any (·.decl.law) && anyGlobal (· == g.name) t && !w.silent g.binding.ty
+  found.map (·.name)
+
 end Surface
