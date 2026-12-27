@@ -44,8 +44,8 @@ about them. `two` and `lengths` have no parameters, so they have values. -/
 def small : String := "Library M { data N { Z; S(N); } data List[T] { Nil; Cons(T, List[T]); }
   fn add(reuse a: N, reuse b: N): N { match a { Z => b; S(k) => S(add(k, b)); } }
   fn length(l: List[N]): N { match l { Nil => Z; Cons(x, r) => add(S(Z), length(r)); } }
-  fn two(): N { add(S(Z), S(Z)) }
-  fn lengths(): N { match two() { Z => Z; S(k) => length(Cons(k, Cons(two(), Nil))); } }
+  fn two: N { add(S(Z), S(Z)) }
+  fn lengths: N { match two { Z => Z; S(k) => length(Cons(k, Cons(two, Nil))); } }
   law zero(a: N): add(a, Z) == a { match a { Z => refl; S(k) => { rewrite zero(k); refl } } } }"
 
 def isTwo : Meaning.Val → Bool | .con "S" [.con "S" [.con "Z" []]] => true | _ => false
@@ -73,7 +73,7 @@ Check the actual plan entry and supply closed arguments to the theorem. -/
 def lex : String := "Library M { data N { Z; S(N); }
   fn ack(m: N, n: N): N { match m { Z => S(n); S(j) => match n {
     Z => ack(j, S(Z)); S(k) => ack(j, ack(m, k)); }; } }
-  fn one(): N { S(Z) } }"
+  fn one: N { S(Z) } }"
 #guard totals lex [("M","ack")] == some [some 2]
 #guard ((load lex).bind fun x => x.certified?.map fun ⟨h⟩ =>
   (applied? h "M" "ack" ["one","one"]).isSome) == some true
@@ -82,9 +82,9 @@ def nested : String := "Library M { data N { Z; S(N); }
   data V(n: N) { E: V(Z); C(index n: N, N, V(n)): V(S(n)); }
   fn second(index n: N, v: V(S(S(n)))): N { match v { C(m,x,C(k,y,r)) => y; } }
   fn rest(index n: N, v: V(S(S(n)))): V(n) { match v { C(m,x,C(k,y,r)) => r; } }
-  fn zero(): N { Z }
-  fn pair(): V(S(S(Z))) { C(S(Z), Z, C(Z, S(S(Z)), E)) }
-  fn answer(): N { second(Z, pair()) } }"
+  fn zero: N { Z }
+  fn pair: V(S(S(Z))) { C(S(Z), Z, C(Z, S(S(Z)), E)) }
+  fn answer: N { second(Z, pair) } }"
 #guard holds nested == some true
 #guard (value nested "M" "answer").map isTwo == some true
 #guard totals nested [("M","second"),("M","rest")] == some [some 2,some 2]
@@ -113,7 +113,7 @@ def waiting : String := "Library M { data N { Z; S(N); } fn at(f: (n: N) -> N, n
 from it (`took`), and still speaks of the rest (`one`). -/
 def injected : String := "Library M { data N { Z; S(N); }
   law some(index a: N, index b: N, e: S(a) == S(b), n: N): (m: N, a == b) { (n, inject(e)) }
-  fn took(): N { let (m, e) = some(Z, Z, refl, Z); m } fn one(): N { S(Z) } }"
+  fn took: N { let (m, e) = some(Z, Z, refl, Z); m } fn one: N { S(Z) } }"
 #guard holds injected == some true
 #guard ((value injected "M" "took").isSome,(value injected "M" "one").isSome) == (false,true)
 
@@ -123,10 +123,10 @@ def injected : String := "Library M { data N { Z; S(N); }
 parameter, and what fills it: `fields` are those of the type `H`. -/
 def filledBy (fields impl : String) : String := "Spec Q { data N { Z; S(N); } data H; fn mk(n: N): H; fn get(h: H): N; law ok(n: N): get(mk(n)) == n; }
   Library U { use Q; data P[A] { P0; P1(A, P[A]); } fn len[X](p: P[X]): N { match p { P0 => Z; P1(a, r) => S(len(r)); } }
-    fn via(n: N): N { get(mk(n)) } fn two(): N { len(P1(mk(Z), P1(mk(S(Z)), P0))) } law t(n: N): via(n) == n { ok(n) } }
+    fn via(n: N): N { get(mk(n)) } fn two: N { len(P1(mk(Z), P1(mk(S(Z)), P0))) } law t(n: N): via(n) == n { ok(n) } }
   Impl I : Q { use U; data H { K(" ++ fields ++ "); } " ++ impl ++ " }
   Proof W : Q for I { use U; law ok(n) { refl } }
-  Library C { use U; use Q; fn main(): N { via(two()) } }"
+  Library C { use U; use Q; fn main: N { via(two) } }"
 def byNumber : String := filledBy "N" "fn mk(n) { K(n) } fn get(h) { match h { K(n) => n; } }"
 /-- The type that fills `H` has a field of the Library's type `P`, at another type. -/
 def byLibrary : String := filledBy "N, P[N]" "fn mk(n) { K(n, P1(n, P0)) } fn get(h) { match h { K(n, p) => n; } } fn inner(h: H): N { match h { K(n, p) => len(p); } }"
@@ -152,7 +152,7 @@ types are compared by computation. -/
 def dependent : String := "Spec Q { data N { Z; S(N); } data H; data D(s: H); fn mk(n: N): H; fn mark(s: H): D(s); fn read(s: H, d: D(s)): N; }
   Impl I : Q { data H { K(N); } data D(s: H) { D(s: H, N): D(s); } fn mk(n) { K(n) } fn mark(s) { match s { K(n) => D(K(n), S(n)); } } fn read(s, d) { match d { D(t, n) => n; } } }
   Library M { use Q; data Box { Box(s: H, d: D(s)); } fn open(b: Box): N { match b { Box(s, d) => read(s, d); } }
-    fn main(): N { open(Box(mk(S(Z)), mark(mk(S(Z))))) } }"
+    fn main: N { open(Box(mk(S(Z)), mark(mk(S(Z))))) } }"
 #guard [holds dependent,holds dependent .whole] == [some true,some true]
 #guard (value dependent "M" "main").map isTwo == some true
 #guard linked dependent "M" "main" == some true

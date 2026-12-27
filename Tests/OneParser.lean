@@ -43,8 +43,8 @@ private partial def index (n : Names) (v : Value) : E Nat := do
 
 private def signs : List (String × String) :=
   [("{","BraceL"),("}","BraceR"),("(","ParenL"),(")","ParenR"),("[","BrackL"),("]","BrackR"),(",","Comma"),
-   (";","Semi"),(":","Colon"),("=","Equal"),("==","Same"),("=>","Arm"),("->","Arrow"),("-o","Arrow"),("<-","Back"),
-   ("data","Data"),("type","Data"),("fn","Fn"),("law","Law"),("use","Use"),("match","Match"),("as","As"),("let","Let"),
+   (";","Semi"),(":","Colon"),("=","Equal"),("==","Same"),("=>","Arm"),("->","Arrow"),("<-","Back"),
+   ("data","Data"),("type","Kept"),("fn","Fn"),("law","Law"),("use","Use"),("match","Match"),("as","As"),("let","Let"),
    ("rewrite","Rewrite"),("Spec","Role"),("Library","Role"),("Impl","Filler"),("Proof","Prover"),("for","For"),("_","Under")] ++
   usages.map (fun (x,_) => (x,"Usage")) ++ builtin.map (·,"Own")
 
@@ -103,7 +103,7 @@ private partial def syn (v : Value) : E Syn := do
   | "Named",[ts] => return .name t.pos t.text (← many n syn ts)
   | "Call",[f,xs] => return .call t.pos (← syn f) (← many n syn xs)
   | "Equation",[a,b] => return .same t.pos (← syn a) (← syn b)
-  | "Function",[w,ps,b] => return .arrow t.pos ((← text n toks w) == "-o") (← params ps) (← syn b)
+  | "Function",[w,ps,b] => return .arrow t.pos (← may n (tok n toks) w).isSome (← params ps) (← syn b)
   | "Tuple",[p,b] => return .tuple t.pos (← param p) (← syn b)
   | "Lambda",[ps,b] => return .lam t.pos (← params ps) (← syn b)
   | "Cases",[x,e,r] =>
@@ -206,7 +206,7 @@ def compare (w : World) (n : Names) (parser : Expr) (file src : String) : IO Boo
     return true
   | .ok (.stop p),.error e =>
     -- Lean may complain earlier of something that the grammar allows.
-    if ["must name the Spec","cannot have","empty parentheses","duplicate binder","has a meaning of its own","is a name of another version"].any fun m => (e.splitOn m).length > 1 then return false
+    if ["must name the Spec","cannot have","the last part of a pair","duplicate binder","has a meaning of its own","is a name of another version"].any fun m => (e.splitOn m).length > 1 then return false
     unless e.startsWith (p.show ++ ":") do discard <| differ s!"stopped at {p.show}, but Lean says {e}"
     return false
   | .ok .refused,.error _ => return false
@@ -248,7 +248,8 @@ def run (by_ : String) : IO Unit := do
       if ← compare w names parser path s then good := good+1 else bad := bad+1
   -- Where an arrow stands behind `==` or `match`.
   for t in ["x == a -> B","x == (a) -> B","x == (a, b) -> B","x == (a: A) -> B","x == ((a) -> B)","match (A) -> B { }",
-      "((A) -> B) -> C","(once x: A) -o B","() -> A","()","(x: A)","f(x): A","(f(x): A, B)","(_: A, B)","(_, B)"] do
+      "((A) -> B) -> C","type (once x: A) -> B","() -> A","() -> A == A == A","(A) -> A == A == A","type A","type (A -> B)","type A -> B -> C","A -> type B -> C","type A == B -> C",
+      "A == type B -> C","A == (type B -> C)","type (A, B) -> C","type ((A, B)) -> C","type type A -> B -> C","match type A -> B { }","match (type A -> B) { }","()","(x: A)","f(x): A","(f(x): A, B)","(_: A, B)","(_, B)"] do
     if ← compare w names parser t s!"Library L \{ law l: {t}; }" then good := good+1 else bad := bad+1
   -- What names a module.
   for t in ["Library l { }","Library L { use m; }","Library L { use M; }","Impl i : S { }","Impl I : s { }","Impl I : S { }",

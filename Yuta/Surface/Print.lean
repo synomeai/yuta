@@ -38,7 +38,7 @@ partial def Syn.text (n : Nat := 0) : Syn → String
         | .arrow .. | .tuple .. => "(" ++ a.text n ++ ")"
         | _ => a.text n
       | _ => "(" ++ ", ".intercalate (ps.map (Param.text n ·)) ++ ")"
-    from_ ++ (if once then " -o " else " -> ") ++ t.text n
+    (if once then "type " else "") ++ from_ ++ " -> " ++ t.text n
   | .tuple _ a b => "(" ++ ", ".intercalate (Param.text n a :: parts n b) ++ ")"
   | .lam _ ps b => "fn(" ++ ", ".intercalate (ps.map (Param.text n · true)) ++ ") { " ++ b.body n ++ " }"
   | .cases _ x e arms =>
@@ -76,7 +76,9 @@ partial def targs (xs : List String) : String :=
 partial def ref : TRef → String
   | .mk k as => (k.splitOn ".").getLast! ++ targs (as.map ref)
   | .pair _ _ x y => s!"({ref x}, {ref y})"
-  | .fn once _ x y => s!"({ref x} {if once then "-o" else "->"} {ref y})"
+  | .fn once _ x y =>
+    let from_ := match x with | .pair .. => s!"({ref x})" | _ => ref x
+    s!"({if once then "type " else ""}{from_} -> {ref y})"
 
 /-- With a body behind it (`body`), a small name alone is the name of a
 parameter, so a type like that has `_` in front. -/

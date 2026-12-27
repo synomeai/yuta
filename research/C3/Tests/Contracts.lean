@@ -41,7 +41,7 @@ def swap (builder : Builder) : Err Bool := do
 #guard (swap build).toOption == some true
 
 
-def unfilled := "Spec Q { data N { Z; S(N); } fn get(): N; fn use_(): N { get() } fn own(): N { Z } }"
+def unfilled := "Spec Q { data N { Z; S(N); } fn get: N; fn use_: N { get } fn own: N { Z } }"
 
 def checkOpen (w : World) (full : List Module) : Err Bool := do
   return (Meaning.body full "Q" "get").isNone && !(w.run "Q.use_" []).isOk &&

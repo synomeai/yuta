@@ -33,7 +33,7 @@ private partial def nat (n : Names) (v : Value) : E Nat := do
   | _ => throw "expected a number"
 
 private def signs : List (Char × String) :=
-  [('o',"O"),('\n',"Line"),('=',"Equal"),('-',"Dash"),('<',"Less"),('>',"Greater"),('/',"Slash"),('.',"Dot")]
+  [('\n',"Line"),('=',"Equal"),('-',"Dash"),('<',"Less"),('>',"Greater"),('/',"Slash"),('.',"Dot")]
 
 private def kind (c : Char) : String :=
   if c.isUpper then "Capital" else if letter c then "Letter" else if c.isDigit || "_'@".contains c then "Digit"
@@ -76,7 +76,7 @@ private partial def tokens (n : Names) (file : String) (out : Array Tok) (v : Va
       return fail {p with col := p.col + w.length} "unexpected character '.'"
     if k == "Strange" || k == "Dot" || "'@".contains d || (w.isEmpty && ["Dash","Less","Greater","Slash"].contains k) then
       return fail p s!"unexpected character '{d}'"
-    tokens n file (out.push ⟨p,String.ofList all,["Capital","Letter","O","Digit"].contains k⟩) r
+    tokens n file (out.push ⟨p,String.ofList all,["Capital","Letter","Digit"].contains k⟩) r
   | _ => throw "expected tokens"
 
 private def same : Err (Array Tok) → Err (Array Tok) → Bool
@@ -95,7 +95,9 @@ def load : IO World := do
 def compare (w : World) (n : Names) (cut : Expr) (file src : String) : IO Bool := do
   let made : E Bool := do
     let mine ← tokens n file #[] (← Machine.load w.env [] (.app cut (← text n src)))
-    return same mine (lex file src)
+    -- Lean says more of a sign that there was once.
+    let lean := (lex file src).mapError (·.replace "write 'type A -> B' instead of 'A -o B'" "unexpected character '-'")
+    return same mine lean
   match made with
   | .ok true => return (lex file src).isOk
   | .ok false => throw (IO.userError s!"{file}: the two lexers differ on {(repr src).pretty.take 200}")

@@ -23,7 +23,7 @@ def symbols(*xs):
 scope = {"None_": [], "Eat": lambda k: ("eat", k), "Read": lambda x: ("read", x), "NoWay": [],
          "Then": lambda a, r: [a, *r], "Way": lambda p, r: [p, *r], "only": lambda p: [p], "or_": lambda p, q: [p, q],
          "may": lambda p: [[], p],
-         "list_": lambda c, i, m: [[("eat", c)], [i, ("read", m)]],
+         "list_": lambda i, m: [[i, ("read", m)]],
          "more": lambda c, s, a: [[("eat", c)], [("eat", s), ("read", a)]],
          **{n: symbols for n in ("one", "two", "three", "four", "five", "six")}}
 names = {f"n_{n}": n for n in NAMES} | {f"k_{k}": k for k in KINDS}
@@ -33,7 +33,7 @@ WAYS = {}
 for name, text in re.findall(r"^      (\w+) =>\s*(.*?);\n(?=\s*\w+ =>|\s*\n|    \})", body, re.S | re.M):
     text = re.sub(r"Eat\((\w+)\)", r"Eat(k_\1)", text)
     text = re.sub(r"Read\((\w+)\)", r"Read(n_\1)", text)
-    text = re.sub(r"\blist\((\w+), (.*), (\w+)\)", r"list_(k_\1, \2, n_\3)", text)
+    text = re.sub(r"\blist\((.*), (\w+)\)", r"list_(\1, n_\2)", text)
     text = re.sub(r"\bmore\((\w+), (\w+), (\w+)\)", r"more(k_\1, k_\2, n_\3)", text)
     text = re.sub(r"\bNone\b", "None_", re.sub(r"\bor\(", "or_(", text))
     WAYS[name] = eval(text, scope | names)

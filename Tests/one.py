@@ -330,13 +330,12 @@ with tempfile.TemporaryDirectory() as d:
         code, out = call([path])
         assert reason in out and (code == 0) == (reason == "checked"), (new, out)
 
-# What a name means: a label in a value binds nothing, a name with type arguments is a
-# declaration, and types and values do not hide each other.
+# What a name means: a name with type arguments is a declaration, and types and values do not hide each other.
 NAMES = "Library M { data N { Z; S(N); } data L[A] { E; C(A, L[A]); } %s }"
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "Names.yuta"
     for body, run, says in [
-        ("fn half(n: N): (N, N) { match n { Z => (half: Z, Z); S(k) => (half: k, match half(k) { (a, b) => S(b); }); } }",
+        ("fn half(n: N): (N, N) { match n { Z => (Z, Z); S(k) => (k, match half(k) { (a, b) => S(b); }); } }",
          ("half", "S(S(Z))"), "(S(Z), S(S(Z)))"),
         ("fn f[A](n: N, x: A): N { match n { Z => Z; S(k) => { let f: N = k; S(f[A](k, x)) }; } } fn g(n: N): N { f(n, E[N]) }",
          ("g", "S(S(Z))"), "S(S(Z))"),
@@ -351,11 +350,10 @@ with tempfile.TemporaryDirectory() as d:
     for text in ("Library q { }", "Library Q { use q; }", "Spec S { } Impl i : S { }", "Spec S { } Impl I : s { }", "Spec S { } Impl I : S { } Proof P : S for i { }"):
         path.write_text(text)
         rejects([path], " must start with a capital letter")
-    # The label must not hide the call that does not end. For the source to stop, no reading may miss it.
-    for label in ("test", "other"):
-        path.write_text(NAMES % ("fn test(x: N, y: N): N { match x { Z => Z; "
-                                 "S(j) => { let (_, h) = (%s: test(j, y), test(j, test(x, y))); h }; } }" % label))
-        rejects([path], "test may call itself only on a part of the value it matches first")
+    # A part of a pair that is not used still has to end.
+    path.write_text(NAMES % ("fn test(x: N, y: N): N { match x { Z => Z; "
+                             "S(j) => { let (_, h) = (test(j, y), test(j, test(x, y))); h }; } }"))
+    rejects([path], "test may call itself only on a part of the value it matches first")
     # A number is read as constructors, so no variable has the name of one.
     for body in ("fn f(Z: N): N { Z }", "Spec Q { fn f(n: N): N; } Impl I : Q { fn f(n) { let g = fn(Z: N) { Z }; g(n) } }",
                  "fn f(n: N): N { match n as Z { _ => n; } }", "fn f(p: (Z: N, N)): N { Z }", "fn f(n: N): (N, N) { (Z: n, n) }",
@@ -374,7 +372,7 @@ with tempfile.TemporaryDirectory() as d:
     # Two versions differ in `f[T]`, beside a variable `f`.
     old, new = (pathlib.Path(d) / f"{n}.yuta" for n in ("Old", "New"))
     for p, x in ((old, "Z"), (new, "S(Z)")):
-        p.write_text("Spec A { data N { Z; S(N); } fn f[T](): N { %s } fn g(f: N): N { f[N]() } law l(x: N): g(x) == Z; }" % x)
+        p.write_text("Spec A { data N { Z; S(N); } fn f[T]: N { %s } fn g(f: N): N { f[N] } law l(x: N): g(x) == Z; }" % x)
     out = subprocess.run([BIN, "compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
     assert out.startswith("weaker") and "l is false" in out, out
     # What is compared is what a declaration means: not the names of its variables, nor `P.B` for `B`.
@@ -426,11 +424,45 @@ with tempfile.TemporaryDirectory() as d:
     out = subprocess.run([BIN, "compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
     assert out and not out.startswith("equivalent"), out
     for p, x in ((old, "Z"), (new, "S(Z)")):
-        p.write_text("Library B { data N { Z; S(N); } fn f[T](): N { %s } fn h(f: N): N { f[N]() } } "
+        p.write_text("Library B { data N { Z; S(N); } fn f[T]: N { %s } fn h(f: N): N { f[N] } } "
                      "Spec A { use B; fn out(x: N): N; } Impl I : A { use B; fn out(x) { h(x) } }" % x)
     path.write_text("Proof P : Exchange { law out_same(x) { refl } }")
     p = subprocess.run([BIN, "exchange", old, "--", new, "--", path], capture_output=True, text=True, timeout=60)
     assert p.returncode and "the two sides differ" in p.stdout + p.stderr, (p.stdout, p.stderr)
+
+# A function that is a resource has `type` in front, always with an arrow.
+with tempfile.TemporaryDirectory() as d:
+    path = pathlib.Path(d) / "Once.yuta"
+    L = "Library L { data B { 0; S(B); } type U { K; } type P { Q(type B -> B); } %s } Library M { }"
+    for body in ("fn f(u: U): type (B, B) -> U { fn(a, b) { u } }", "fn f(u: U): type B -> type B -> U { fn(a) { fn(b) { u } } }",
+                 "fn f(once g: type B -> B): B { g(0) }", "fn f(p: (B, type B -> B)): B { let (a, g) = p; g(a) } type T { C; }",
+                 "law l(x: B, e: type x == x -> B): x == x { refl }"):
+        path.write_text(L % body)
+        accepts([path], says="checked")
+    for body, reason in (("fn f(g: B -o B): B { g(0) }", "write 'type A -> B' instead of 'A -o B'"),
+                         ("fn f(x: type B): B { x }", "expected '->' before ')'"), ("fn f(x: type (B -> B)): B { x }", "expected '->' before ')'"),
+                         ("law l: B == type B -> B;", "expected a name before 'type'"), ("fn f: (B) -> B == B == B { 0 }", "expected '{' before '=='"),
+                         ("fn f(u: U): type B -> B -> U { fn(a) { fn(b) { u } } }", "does not use every value as declared"),
+                         ("fn f(reuse g: type B -> B): B { g(0) }", "does not use every value as declared"),
+                         ("data D { C(type B -> B); }", "declare it with 'type'")):
+        path.write_text(L % body)
+        rejects([path], reason)
+
+# An empty list, a comma at the end, and a name or a usage in a value say nothing.
+with tempfile.TemporaryDirectory() as d:
+    path = pathlib.Path(d) / "Empty.yuta"
+    L = "Library L { data B { 0; S(B); } fn id[T](x: T): T { x } %s }"
+    for body in ("fn f(): B { 0 }", "fn f[]: B { 0 }", "fn f(x: B,): B { x }", "fn f: B { 0() }", "fn f: B { id[](0) }", "fn f: B { id[B,](0) }",
+                 "fn f: B { id(0,) }", "data D[] { E; }", "data D { E(); }", "data D() { E; }", "fn f(x: B): B { match x { 0() => 0; S(k) => k; } }",
+                 "fn f(x: B): B { match x { 0 => 0; S(k,) => k; } }", "fn f: () { 0 }", "fn f: B { let g: () -> B = 0; g }", "fn f: B -> B { fn() { 0 } }"):
+        path.write_text(L % body)
+        rejects([path], "nothing stands before")
+    for body in ("fn f: (B, B) { (x: 0, 0) }", "fn f: (x: B, B) { (x: 0, 0) }", "fn f: (B, B) { (once 0, 0) }", "fn f: (B, B, B) { (0, erase x: 0, 0) }",
+                 "fn f: B { let p = (x: 0, 0); 0 }"):
+        path.write_text(L % body)
+        rejects([path], "a part of a value has no name and no usage")
+    path.write_text(L % "fn f: (x: B, y: B, x == y) { (0, 0, refl) } fn g(h: (x: B, B) -> B): B { h(0, 0) }")
+    accepts([path], says="checked")
 
 # The first word selects what is done. A flag is refused, and the new form is shown.
 with tempfile.TemporaryDirectory() as d:

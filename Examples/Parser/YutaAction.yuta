@@ -130,7 +130,7 @@ Impl YutaAction : Action {
           Part(ps, Part(o, Word(s, Part(r, z)))) => Makers(Cons(Ctor(t, fields(params(ps)), type_of(o), Without), makers(r)));
           _ => Makers(Nil);
         };
-        TypeNamesIn => match ws { Part(r, z) => Names(Cons(t, names(r))); _ => Names(Nil); };
+        TypeNamesIn => match ws { Part(r, z) => Names(Cons(t, names(r))); _ => Absent; };
         ParamBody => match ws { Part(o, z) => Params(Cons(Param(t, Without, Without, type_of(o)), Nil)); _ => Absent; };
         Param => match ws { Part(p, z) => used(t, p); _ => Absent; };
         Out => match ws { Part(v, z) => Is(t, syn(t, v)); _ => Absent; };
@@ -143,6 +143,10 @@ Impl YutaAction : Action {
         };
         UsageMay => One(t);
         BackMay => One(t);
+        Expr => match ws {
+          Part(v, Word(a, Part(b, z))) => match arrow(With(t), v, Behind(a, syn(a, b))) { Is(s, f) => Is(t, f); _ => Absent; };
+          _ => Absent;
+        };
         SameMay => match ws { Part(v, z) => Behind(t, syn(t, v)); _ => Absent; };
         ArrowMay => match ws { Part(v, z) => Behind(t, syn(t, v)); _ => Absent; };
         Sum => match ws {
@@ -160,7 +164,7 @@ Impl YutaAction : Action {
           Part(ps, z) => Shape(Make(t, shapes(ps)));
           _ => match kind(t) { Under => Shape(Any(t)); _ => Shape(Var(t)); };
         };
-        // An opening sign, a comma or a semicolon, and the rest of the list.
+        // An opening sign, a comma or a semicolon with the rest of the list, or its closing sign.
         _ => match ws { Part(r, z) => r; _ => Absent; };
       };
       Part(v, ws) => match x {
@@ -169,7 +173,8 @@ Impl YutaAction : Action {
         ArgsIn => match ws { Part(r, z) => list(v, r); _ => Absent; };
         PatternsIn => match ws { Part(r, z) => list(v, r); _ => Absent; };
         ParamBody => match ws { Part(o, z) => begun(v, o); _ => Absent; };
-        Expr => match ws { Part(e, Part(r, z)) => arrow(equation(v, e), r); _ => Absent; };
+        Expr => match ws { Part(r, z) => arrow(Without, v, r); _ => Absent; };
+        Head => match ws { Part(e, z) => equation(v, e); _ => Absent; };
         Arms => match ws {
           Word(a, Part(b, Part(r, z))) => Branches(Cons(Case(shape(a, v), syn(a, b)), branches(r)));
           _ => Absent;
@@ -185,11 +190,12 @@ Impl YutaAction : Action {
   fn equation(v: Value, e: Value): Value {
     match e { Behind(t, b) => Is(start(t, v), Equation(t, syn(t, v), b)); _ => v; }
   }
-  fn arrow(v: Value, r: Value): Value {
+  // With `type` in front, or without.
+  fn arrow(u: Maybe[Token], v: Value, r: Value): Value {
     match r {
       Behind(t, b) => match v {
-        Parens(s, ps) => Is(s, Function(s, t, fields(ps), b));
-        _ => let a = syn(t, v); Is(start(t, v), Function(t, t, Cons(Param(place(a), Without, Without, With(a)), Nil), b));
+        Parens(s, ps) => Is(s, Function(s, u, fields(ps), b));
+        _ => let a = syn(t, v); Is(start(t, v), Function(t, u, Cons(Param(place(a), Without, Without, With(a)), Nil), b));
       };
       _ => match v { Parens(s, ps) => Is(s, tuple(s, fields(ps))); _ => v; };
     }

@@ -17,7 +17,7 @@ def modeName (m : Mode) : String := ((usages.find? (·.2 == m)).map Prod.fst).ge
 /-- In full, the text tells different types apart. -/
 partial def TRef.show (full : Bool) : TRef → String
   | .pair b c x y => s!"({part b x}, {part c y})"
-  | .fn once m x y => s!"(({if m == lin then "once " ++ x.show full else part m x}) {if once then "-o" else "->"} {y.show full})"
+  | .fn once m x y => s!"({if once then "type " else ""}({if m == lin then "once " ++ x.show full else part m x}) -> {y.show full})"
   | .mk k [] => if full then k else short k
   | .mk k as => (if full then k else short k) ++ "[" ++ ", ".intercalate (as.map (TRef.show full)) ++ "]"
 where
@@ -498,7 +498,12 @@ partial def World.print (w : World) (names : List String) (t : Expr) : String :=
   | .fam k xs =>
     if isEq k then
       match xs.reverse with
-      | b::a::_ => s!"{go a} == {go b}"
+      | b::a::_ =>
+        let side := fun (e : Expr) => match e with
+          | .pi .. => s!"({go e})"
+          | .fam q _ => if isEq q then s!"({go e})" else go e
+          | _ => go e
+        s!"{side a} == {side b}"
       | _ => k
     else match w.instOf k xs with
       | some i => i.ref.show false ++ args ((xs.drop i.sort.length).map go)
@@ -515,7 +520,7 @@ partial def World.print (w : World) (names : List String) (t : Expr) : String :=
     let folded := w.shapes.findSome? fun f => do
       return short f.key ++ args ((← f.solve t).map go)
     folded.getD <| match t with
-      | .pi k _ a b => s!"({fresh}: {go a}) {if k == .once then "-o" else "->"} {under b}"
+      | .pi k _ a b => s!"{if k == .once then "type " else ""}({fresh}: {go a}) -> {under b}"
       | .sigma _ _ a b => s!"({fresh}: {go a}, {under b})"
       | .lam _ _ _ b => s!"fn({fresh}) " ++ "{ " ++ under b ++ " }"
       | .app .. =>
