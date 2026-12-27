@@ -202,6 +202,10 @@ private def exchange (old new move rest : List String) : Run UInt32 := do
         let old := all.map Module.text
         IO.println (← printed (program.filter fun m => !old.contains m.text))
       IO.println "exchangeable"
+    unless v.uncompared.isEmpty do
+      let m := s!"not compared, because the Library is another program now: {", ".intercalate v.uncompared}"
+      -- Beside the value of a function, which has the output for itself.
+      if rest.isEmpty then IO.println m else IO.eprintln m
     runs program checked rest
   return 0
 

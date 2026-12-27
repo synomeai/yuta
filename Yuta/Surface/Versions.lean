@@ -210,7 +210,7 @@ private partial def related (v : Versions) (p : Pos) (t x y : Syn Name) : L (Syn
     | _ =>
       let shown := (← get).shown
       let text := (Id.run (t.walk (m := Id) (shownBy shown) (fun p x ts => .name p (shownBy shown x) ts) (shownBy shown)) : Syn).text
-      fail p s!"values of type {text} cannot be exchanged: only first-order types over a hidden type can be related"
+      fail p s!"whether the versions agree here cannot be checked: a relation between values of type {text} cannot be made yet, as for all functions over a hidden type"
   modify fun s => {s with made := s.made.map fun (k,d) => if k == t then (k,{d with ctors}) else (k,d)}
   return app_ (here name) [x,y]
 
@@ -243,10 +243,49 @@ private partial def pairs (v : Versions) (p : Pos) (ps : List (String × Option 
   return (out,left.map Prod.snd,right.map Prod.snd)
 end
 
+private def typed : Item ν → Item ν
+  | .fn d => .fn {d with body := none}
+  | i => i
+
+private def keysOf (ms : List Module) : List String := ms.flatMap fun m => (named m).map fun i => m.name ++ "." ++ i.name
+
+/-- The declarations of the interface that answer alike in both versions as soon
+as what the Specs offer does. Such a declaration has the same text in both
+versions, and what it speaks of is common, or again such a declaration, or a
+function of a Spec of the same type, which has a law of its own. The same words
+about anything else say nothing. -/
+partial def Versions.settled (v : Versions) : List String :=
+  shrink ((keysOf (interface v.old)).filter (!v.same.contains ·))
+where
+  lawful := keysOf (v.old.filter (·.role == .spec))
+  alike (part : Item Name → Item Name) (k : String) : Bool :=
+    match v.before.lookup k,v.after.lookup (v.moved k) with
+    | some r,some r' => (part r'.item).same (part (v.other r.item))
+    | _,_ => false
+  shrink (now : List String) : List String :=
+    let fine := fun k => v.same.contains k || now.contains k
+    let met := fun k => fine k || lawful.contains k && alike typed k &&
+      (v.before.lookup k).any fun r => (r.item matches .fn _) && (typed r.item).uses.all fine
+    let keep := now.filter fun k => alike id k && (v.before.lookup k).any (·.item.uses.all met)
+    if keep.length == now.length then now else shrink keep
+
+/-- The functions of Libraries that may answer otherwise in the new version. A
+Library is a program over the Specs. If it is another program now, an exchange
+says nothing about its answers, and that has to be said. -/
+def Versions.uncompared (v : Versions) : List String :=
+  let settled := v.settled
+  (keysOf (v.old.filter (·.role == .library))).filter fun k => !v.same.contains k && !settled.contains k &&
+    (v.after.lookup (v.moved k)).isSome && (v.before.lookup k).any fun r => r.item matches .fn {law := false, ..}
+
 /-- What has to be given to exchange the fillers of the holes in `v.old` for
 those in `v.new` while a state is alive. -/
 def Versions.exchange (v : Versions) : Err Module := do
-  let open_ := fun (m : Module) => (named m).filter fun i => isHole i && !v.same.contains (m.name ++ "." ++ i.name)
+  let settled := v.settled
+  -- What a Spec offers: its holes, and each function that could answer
+  -- otherwise in the new version, whether or not the Spec wrote its body.
+  let open_ := fun (m : Module) => (named m).filter fun i =>
+    let key := m.name ++ "." ++ i.name
+    !v.same.contains key && (isHole i || (i matches .fn {law := false, ..}) && !settled.contains key)
   let specs := v.old.filter fun m => m.role == .spec && !(open_ m).isEmpty
   let some home := specs.head? | throw "nothing here is filled differently"
   let go : L (List (Item Name) × List (Item Name)) := do
@@ -257,7 +296,7 @@ def Versions.exchange (v : Versions) : Err Module := do
       for i in open_ m do
         let key := m.name ++ "." ++ i.name
         let some r := v.before.lookup key | continue
-        let alike := (v.after.lookup (v.moved key)).any (·.item.same (v.other r.item))
+        let alike := (v.after.lookup (v.moved key)).any fun r' => (typed r'.item).same (typed (v.other r.item))
         match ← adopt r with
         | .data d =>
           unless d.tparams.isEmpty && d.indices.isEmpty do
@@ -278,8 +317,10 @@ def Versions.exchange (v : Versions) : Err Module := do
           let (ps,left,right) ← pairs v d.pos (d.params.map fun a => (shownBy shown a.name,(a.ty.map (usageIn v)).getD none,a))
           let ps ← ps.mapM fun (xs,same) => return xs ++ (← same.toList.mapM fun (x,t) => return arg (← intro_ x) t)
           let f := known key
+          let taken := laws.map (·.name)
+          let named_ := fun x => if taken.contains (x ++ "_same") then s!"{x}_{m.name}_same" else x ++ "_same"
           let result ← related v d.pos (out.subst ((d.params.map Param.name).zip left)) (app_ f left) (app_ (f.keys v.moved) right)
-          laws := laws ++ [.fn {pos := d.pos, name := d.name ++ "_same", law := true, tparams := d.tparams, params := ps.flatten, out := some result, body := none}]
+          laws := laws ++ [.fn {pos := d.pos, name := named_ d.name, law := true, tparams := d.tparams, params := ps.flatten, out := some result, body := none}]
         | .use .. => pure ()
     return (moves,laws)
   let ((moves,laws),st) ← go.run {}
