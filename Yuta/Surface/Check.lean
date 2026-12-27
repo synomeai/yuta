@@ -48,8 +48,9 @@ def load (all : List Module) (fillers : List (String × String)) (assume : Bool)
         if d.law && m.role == .impl then fail d.pos s!"put the law {d.name} in a Proof or a Library"
         w := {w with fns := w.fns ++ [(key,{decl := d, scope})]}
   for m in all do
-    for i in m.items.filter isHole do
-      if let a::b::_ := fillersOf all m.name i.name then
+    for i in m.items do
+      if i matches .use .. then continue
+      if let a::b::_ := (if isHole i then [] else [m]) ++ fillersOf all m.name i.name then
         fail (((itemOf b i.name).map Item.pos).getD b.pos) s!"{m.name}.{i.name} is filled twice, by {a.name} and by {b.name}"
   return {w with base := some {w with fillers := [], assume := true}}
 

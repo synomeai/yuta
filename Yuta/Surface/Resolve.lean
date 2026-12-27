@@ -137,7 +137,7 @@ def Place.at (all : List Module) (m : Module) : Place := {all, home := m, sight 
 def Place.key (s : Place) (m : Module) (x : String) : String :=
   let spec := do
     let n ← s.all.find? (fun (n : Module) => some n.name == m.of)
-    guard ((itemOf n x).any isHole)
+    guard (itemOf n x).isSome
     return n.name
   spec.getD m.name ++ "." ++ x
 

@@ -917,6 +917,7 @@ Impl K : S { use J; } Proof I : S for K { law test { rewrite ok; refl } }""", []
      "law f(a: N, d: D, e: a == Z): k(d, a) == Z { match d { D0 => refl; _ => { rewrite e; refl } } }", [], "checked"),
 ]
 REFUSED += [
+    ("a function that the Spec has already", "Spec S { data T { A; B; } fn g: T { A } fn f: T; } Impl I : S { fn g: T { B } fn f { g } }", "S.g is filled twice, by S and by I"),
     ("nobody uses it", KNOWN % ("", ""), "the two sides differ"),
     ("a Library does not know it", KNOWN % ("use J; ", "") + "Library L { use T; law l: bit == On { refl } }", "the two sides differ"),
     ("nor does it know it from the Spec", GET % "On" + "Library L { use S; law l: get == On { refl } }", "the two sides differ"),

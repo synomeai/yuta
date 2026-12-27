@@ -228,7 +228,7 @@ def declaring (all : List Module) (ms : List String) (x : String) : List String 
   let found := all.filterMap fun m => do
     guard (ms.contains m.name)
     return (m,← itemOf m x)
-  (found.filter fun (m,i) => !(isHole i && found.any fun (n,_) => n.of == some m.name)).map (·.1.name)
+  (found.filter fun (m,i) => !found.any fun (n,_) => n.of == some m.name).map (·.1.name)
 
 /-- Local declarations take priority. All imports compete at one level,
 regardless of the number or length of paths by which they are reached. -/
