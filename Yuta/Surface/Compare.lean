@@ -5,14 +5,20 @@ when the laws of `b` follow from the laws of `a`, for whatever fills `a`. Put
 side by side, the two share every function that they declare alike, so what is
 left of `b` is a Spec whose only holes are laws. A Proof of it settles the
 question one way, and an Impl of `a` that breaks one of its laws settles it the
-other way. Neither has to be found. -/
+other way. Neither has to be found.
+
+The question is about the same operations under the laws of both. It is not
+whether the source of an Impl can be moved: `fn f { g }` is another function
+where `g` is, so `Versions.changed` and `importsChanged` name what may matter. -/
 namespace Surface
 
 inductive Verdict where
   /-- With the modules that prove it. -/
   | follows (proof : List Module)
-  /-- A law, an input for which it is false, and an Impl of the first Spec. -/
-  | fails (law input : String) (model : List Module)
+  /-- A law, an input for which it is false, and what fills the first Spec.
+  `fits` when the same words, read in the second Spec, break the law there too.
+  Otherwise a name in them means something else there. -/
+  | fails (law input : String) (model : List Module) (fits : Bool)
   /-- What is still to be proved. -/
   | unsettled (asked : List Module)
   /-- A function or type of the second Spec that the first one does not have. -/
@@ -51,19 +57,61 @@ private def models (a : List Module) (plan : Plan) : List (List Module) :=
   if !mine.isEmpty then (if (certify build a).isOk then [mine] else []) else
   (fillSpecs a 12 plan).1.map fun f => f.program.filter (·.of.isSome)
 
+/-- What `model` gives without its proofs, which are about the first Spec. A
+hole counts by what it is, not by the kind of module that fills it. -/
+private def operations (model : List Module) : List Module :=
+  (model.map fun m => {m with items := m.items.filter fun | .fn d => !d.law | _ => true}).filter fun m =>
+    m.role == .impl || m.items.any fun i => !(i matches .use ..)
+
+/-- A law of `b`, among `laws` by their names in `v`, that is false for `model`,
+which fills `a`. The operations are the same on both sides, so this decides the
+question. Then the model is read in `b` itself, to see whether it can be shown
+as an Impl that only the first Spec accepts. -/
+private def countered (v : Versions) (a b model : List Module) (laws : List String) : Option (String × String × Bool) := do
+  let joint ← (allAtOnce (v.all ++ model)).toOption
+  let (k,x)::rest := refuted joint.world laws.contains | none
+  let whole := interface a ++ model
+  guard ((openHoles whole).isEmpty && (certify build whole).isOk)
+  let mine := operations model
+  let there := do
+    -- Its words have to mean the same declarations there, and its names be free.
+    guard (model.all fun m => !b.any fun n => n.of.isNone && n.name == m.name)
+    let (here,there) := (meant whole,meant (interface b ++ mine))
+    guard (mine.all fun m => m.items.all fun i => i matches .use .. ||
+      match here.lookup (m.name ++ "." ++ i.name),there.lookup (m.name ++ "." ++ i.name) with
+        | some r,some r' => r.item.same r'.item
+        | _,_ => false)
+    let b ← (build (interface b ++ mine)).toOption
+    (refuted b.world fun h => ((k,x)::rest).any (·.1 == v.moved h)).head?
+  return match there with
+    | some (h,y) => (h,y,true)
+    | none => (".".intercalate ((k.splitOn ".").map original),x,false)
+
+/-- Modules whose Specs are finished. With a hole in a body, or a proof that is
+still to be read again, a Spec says nothing yet that could be compared. The
+modules that fill them may be unfinished. -/
+structure Stated extends Readable build where
+  specs : CheckedWorld build (interface modules)
+
+def toCompare (all : List Module) : Err Stated := do
+  let r ← readable build all
+  return {r with specs := release (← certify build (interface r.modules))}
+
 /-- Whether whatever fills `a` keeps the laws of `b`. `proofs` may prove some. -/
-def follows (a b : Readable build) (proofs : List Module) (plan : Plan) : Err Verdict := do
-  let v ← sideBySide a b true
+def follows (a b : Stated) (proofs : List Module) (plan : Plan) : Err Verdict := do
+  let v ← sideBySide a.toReadable b.toReadable true
   if let some x := lacking v a.modules then return .lacks x
   asks v
   let laws := openLaws v.new
   if laws.isEmpty then return .follows []
   -- What fills the first Spec here would be one Impl of it, not whatever fills it.
   unfilled v.old proofs "must stay unknown while the Specs are compared"
+  let mut other := none
   for m in models a.modules plan do
-    if let .ok b := allAtOnce (v.all ++ m) then
-      if let (k,x)::_ := refuted b.world laws.contains then
-        return .fails (original (k.splitOn ".").getLast!) x m
+    if let some (k,x,fits) := countered v a.modules b.modules m laws then
+      if fits then return .fails k x m true
+      other := other.or (some (k,x,m))
+  if let some (k,x,m) := other then return .fails k x m false
   let start := oneName (v.all ++ proofs)
   unless (openHoles start).any fun h => laws.contains h.2 do
     discard <| certify (look v) start
@@ -155,7 +203,7 @@ def overlap (all : List Module) : Overlap := Id.run do
   let specs := all.filter (·.role == .spec)
   let mut now := holesOnly all
   let left := looks now
-  let compared := fun (a b : List Module) => do follows (← readable build a) (← readable build b) [] {left}
+  let compared := fun (a b : List Module) => do follows (← toCompare a) (← toCompare b) [] {left}
   let mut out : Overlap := {}
   -- What was added last is the likelier addition.
   for l in ((openLaws specs).filter ((openHoles all).map Prod.snd).contains).reverse do

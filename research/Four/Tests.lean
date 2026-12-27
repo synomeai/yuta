@@ -7,7 +7,7 @@ namespace Tests.Four
 open UK2 UK3 Surface Yuta.Four
 
 def pair (x y : String) : String :=
-  s!"Library M \{ data N \{ Z; S(N); } fn {x}(): N \{ Z } fn {y}(): N \{ S(Z) } }"
+  s!"Library M \{ data N \{ Z; S(N); } fn {x}: N \{ Z } fn {y}: N \{ S(Z) } }"
 
 def swapped (p : Builder) : Err Bool := do
   let a ← parse "a" (pair "left" "right")
@@ -22,7 +22,7 @@ def swapped (p : Builder) : Err Bool := do
 #guard (swapped build).toOption == some true
 
 def synth : Err Bool := do
-  let a ← parse "goal" "Library F { data N { Z; S(N); } fn main(): N { ?x } }"
+  let a ← parse "goal" "Library F { data N { Z; S(N); } fn main: N { ?x } }"
   let (xs,_) ← fillHoles a
   return !xs.isEmpty && xs.all fun v => (Surface.certify build v.program).isOk
 #guard synth.toOption == some true

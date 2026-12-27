@@ -55,7 +55,7 @@ def source (es : List String) (body : String) (order : List Nat) (wide : Bool) :
   let extra := if wide then "fn xor(x:N,y:N):N { match x { Z => y; S(k) => flip(y); } }" else ""
   let value := if wide then ",xor" else ""
   "Library M { data N { Z; S(N); } fn test(f:N -> N,a:N,b:N,c:N" ++ ty ++ args ++ "):N { " ++ t ++
-  " } fn flip(x:N):N { match x { Z => S(Z); S(y) => Z; } }" ++ extra ++ " fn run():N { test(flip,Z,Z,S(Z)" ++ value ++
+  " } fn flip(x:N):N { match x { Z => S(Z); S(y) => Z; } }" ++ extra ++ " fn run:N { test(flip,Z,Z,S(Z)" ++ value ++
   String.join (es.map fun _ => ",refl") ++ ") } }"
 
 def check (count seed : Nat) (branch : Bool) : IO Unit := do

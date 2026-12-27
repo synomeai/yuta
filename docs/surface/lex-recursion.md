@@ -45,7 +45,7 @@ Library M {
 再帰した後は `keep` によって `t` が `index` となり、Tの枝で返せない。
 直接の線形 `merge` も同じ理由で断られる。両方の負例は `Tests/one_limits.py` にある。
 一方、元のリストと併合結果は同じ型なので、動機を型で分岐させる必要はない。
-[手書き版](../../Examples/LinearMerge.yuta) は内側の再帰の結果を `Request -o L` とし、
+[手書き版](../../Examples/LinearMerge.yuta) は内側の再帰の結果を `type Request -> L` とし、
 `Original` または `Merge(x, rest)` を1回だけ渡す。これで元のリストを組み直すか、併合を続けるかを選べる。
 変更前の核でも計算できた。自動変換や、結果型が異なる場合の大きな除去は未実装。
 

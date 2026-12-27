@@ -1,4 +1,5 @@
 """The single language for Spec, Impl and Proof: what it accepts, runs and rejects."""
+import itertools
 import pathlib
 import subprocess
 import tempfile
@@ -12,6 +13,12 @@ def call(files, *run):
     words = ["run", *map(str, files), "--", *run] if run else map(str, files)
     p = subprocess.run([BIN, *words], capture_output=True, text=True, timeout=120)
     return p.returncode, (p.stdout + p.stderr).strip()
+
+
+EQUIVALENT = """equivalent
+the second from the first: no other law to prove
+the first from the second: no other law to prove
+This compares laws about the same operations. Whether an Impl of one fits the other was not checked."""
 
 
 def accepts(files, *run, says=None):
@@ -106,6 +113,24 @@ for part in ("Direct", "Routed"):
     accepts([spec, FRAME / f"{part}.yuta"], says="checked")
     accepts([spec, FRAME / f"{part}.yuta"], "frame", "Then(Then(None, Child), Erased)", says="Dead(Live(Dead(Outer)))")
 rejects([spec, FRAME / "Direct.yuta", FRAME / "Routed.yuta"], "filled twice")
+# A hole goes to one declaration, whatever kind of module it is in, and in any
+# order of the files. The holes of one Spec may be filled in several modules.
+with tempfile.TemporaryDirectory() as d:
+    put = lambda name, text: (pathlib.Path(d, name).write_text(text), pathlib.Path(d, name))[1]
+    q = put("q", "Spec Q { data B { L; H; } fn f: B; fn g: B; law a: f == L; law b: f == L; }")
+    i, j, k = (put(n, "Impl %s : Q { %s }" % x) for n, x in (("i", ("I", "fn f { L }")), ("j", ("J", "fn g { H }")), ("k", ("K", "fn f { L } fn g { L }"))))
+    pa, pb = (put(n, "Proof P%s : Q for I { law %s { refl } }" % (n, n)) for n in "ab")
+    both, one_, by, ab, ba = (put(n, "Proof %s : Q { %s }" % (n.upper(), x)) for n, x in (
+        ("both", "fn f { L } law a { refl } law b { refl }"), ("one", "law b { a }"), ("by", "law a { refl } law b { refl }"),
+        ("ab", "law a { b }"), ("ba", "law b { a }")))
+    for files in itertools.permutations([q, i, j, pa, pb]):
+        accepts(files, says="checked")
+    accepts([q, i, j, pa, one_], says="checked")
+    accepts([q, j, both], says="checked")
+    for files, hole in (([q, i, j, k, by], "f"), ([q, i, j, both], "f"), ([q, i, j, by, pa], "a"), ([q, i, j, by, pb], "b")):
+        for order in itertools.permutations(files):
+            rejects(order, f"Q.{hole} is filled twice")
+    rejects([q, i, j, ab, ba], "calls itself through others")
 mutant(FRAME / "Direct.yuta", "Child => Live(Dead(g))", "Child => Dead(Live(g))", "the two sides differ", [spec])
 mutant(FRAME / "Direct.yuta", "Child => Live(Dead(g))", "Child => Live(g)", "the two sides differ", [spec])
 mutant(FRAME / "Direct.yuta", "fn frame(fs)", "fn frame(once fs)", "used differently", [spec])
@@ -297,6 +322,33 @@ with tempfile.TemporaryDirectory() as d:
         path.write_text(COUNT % (spec_, proof, body))
         rejects([path], reason)
 
+# A function may use a law only if all its proofs are as good as any other: an
+# equation, or a type without values. Otherwise its answer depends on the proof.
+GIVES = """Spec S { data B { A; Z; } data No { } data H; data P(b: B) { P: P(A); }
+  law pick: B%s law held: P(A) { P } law hidden: H; law same(b: B, h: b == A): A == b { rewrite h; refl }
+  law no(b: B, h: b == A, k: b == Z): No { match b { A => match k { }; Z => match h { }; } }
+  law via: P(A) { held } law one: pick == pick { refl } %s }"""
+with tempfile.TemporaryDirectory() as d:
+    path = pathlib.Path(d) / "Gives.yuta"
+    for body, reason in [
+        ("", "checked"),
+        ("fn f(x: B, h: x == A, p: P(x)): P(A) { rewrite <- h; p }", "checked"),
+        ("fn f(x: B, h: x == A, p: P(x)): P(A) { rewrite same(x, h); p }", "checked"),
+        ("fn f(x: B, h: x == A, k: x == Z): B { match no(x, h, k) { } }", "checked"),
+        ("fn f(p: P(pick)): P(pick) { p }", "checked"),
+        ("fn f: B { pick }", "uses the law pick"),
+        ("fn f: (B, B) { (A, pick) }", "uses the law pick"),
+        ("fn f(b: B): B { match b { A => pick; Z => A; } }", "uses the law pick"),
+        ("fn f: P(A) { held }", "uses the law held"),
+        ("fn f: H { hidden }", "uses the law hidden"),
+        ("law any[T](x: T): T { x } fn f(b: B): B { any(b) }", "uses the law any"),
+        ("fn f: B { g } fn g: B { pick }", "uses the law pick"),
+    ]:
+        for given in (";", " { A }"):
+            path.write_text(GIVES % (given, body))
+            code, out = call([path])
+            assert reason in out and (code == 0) == (reason == "checked"), (body, given, out)
+
 # What fills a type hole has the usage and the indices that its users were told.
 FILL = "Spec Q { data N { Z; S(N); } data M { Y; } data P(n: N); type R; } %s Library U { use Q; fn two(index n: N, p: P(n)): N { Z } }"
 with tempfile.TemporaryDirectory() as d:
@@ -330,13 +382,12 @@ with tempfile.TemporaryDirectory() as d:
         code, out = call([path])
         assert reason in out and (code == 0) == (reason == "checked"), (new, out)
 
-# What a name means: a label in a value binds nothing, a name with type arguments is a
-# declaration, and types and values do not hide each other.
+# What a name means: a name with type arguments is a declaration, and types and values do not hide each other.
 NAMES = "Library M { data N { Z; S(N); } data L[A] { E; C(A, L[A]); } %s }"
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "Names.yuta"
     for body, run, says in [
-        ("fn half(n: N): (N, N) { match n { Z => (half: Z, Z); S(k) => (half: k, match half(k) { (a, b) => S(b); }); } }",
+        ("fn half(n: N): (N, N) { match n { Z => (Z, Z); S(k) => (k, match half(k) { (a, b) => S(b); }); } }",
          ("half", "S(S(Z))"), "(S(Z), S(S(Z)))"),
         ("fn f[A](n: N, x: A): N { match n { Z => Z; S(k) => { let f: N = k; S(f[A](k, x)) }; } } fn g(n: N): N { f(n, E[N]) }",
          ("g", "S(S(Z))"), "S(S(Z))"),
@@ -351,11 +402,10 @@ with tempfile.TemporaryDirectory() as d:
     for text in ("Library q { }", "Library Q { use q; }", "Spec S { } Impl i : S { }", "Spec S { } Impl I : s { }", "Spec S { } Impl I : S { } Proof P : S for i { }"):
         path.write_text(text)
         rejects([path], " must start with a capital letter")
-    # The label must not hide the call that does not end. For the source to stop, no reading may miss it.
-    for label in ("test", "other"):
-        path.write_text(NAMES % ("fn test(x: N, y: N): N { match x { Z => Z; "
-                                 "S(j) => { let (_, h) = (%s: test(j, y), test(j, test(x, y))); h }; } }" % label))
-        rejects([path], "test may call itself only on a part of the value it matches first")
+    # A part of a pair that is not used still has to end.
+    path.write_text(NAMES % ("fn test(x: N, y: N): N { match x { Z => Z; "
+                             "S(j) => { let (_, h) = (test(j, y), test(j, test(x, y))); h }; } }"))
+    rejects([path], "test may call itself only on a part of the value it matches first")
     # A number is read as constructors, so no variable has the name of one.
     for body in ("fn f(Z: N): N { Z }", "Spec Q { fn f(n: N): N; } Impl I : Q { fn f(n) { let g = fn(Z: N) { Z }; g(n) } }",
                  "fn f(n: N): N { match n as Z { _ => n; } }", "fn f(p: (Z: N, N)): N { Z }", "fn f(n: N): (N, N) { (Z: n, n) }",
@@ -374,7 +424,7 @@ with tempfile.TemporaryDirectory() as d:
     # Two versions differ in `f[T]`, beside a variable `f`.
     old, new = (pathlib.Path(d) / f"{n}.yuta" for n in ("Old", "New"))
     for p, x in ((old, "Z"), (new, "S(Z)")):
-        p.write_text("Spec A { data N { Z; S(N); } fn f[T](): N { %s } fn g(f: N): N { f[N]() } law l(x: N): g(x) == Z; }" % x)
+        p.write_text("Spec A { data N { Z; S(N); } fn f[T]: N { %s } fn g(f: N): N { f[N] } law l(x: N): g(x) == Z; }" % x)
     out = subprocess.run([BIN, "compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
     assert out.startswith("weaker") and "l is false" in out, out
     # What is compared is what a declaration means: not the names of its variables, nor `P.B` for `B`.
@@ -383,7 +433,7 @@ with tempfile.TemporaryDirectory() as d:
     impl = path.with_name("Impl.yuta")
     impl.write_text("Impl I : P { fn get { L } fn at(x) { L } } Proof R : P for I { law l(x) { refl } }")
     path.write_text("Proof M : Exchange { law get_same { refl } law at_same(x) { refl } }")
-    accepts(["compare", old, "--", new], says="equivalent\nthe second from the first: the laws are the same\nthe first from the second: the laws are the same")
+    accepts(["compare", old, "--", new], says=EQUIVALENT)
     accepts(["exchange", old, impl, "--", new, impl, "--", path], says="exchangeable")
     for get in ("get", "P.get"):
         old.write_text(f"Spec P {{ data B {{ L; H; }} fn get: B; law l: {get} == H; }}")
@@ -393,7 +443,7 @@ with tempfile.TemporaryDirectory() as d:
     for f, g in (("B", "x: B"), ("x: B", "y: B"), ("P.B", "B")):
         for p, x in ((old, f), (new, g)):
             p.write_text("Spec P { data B { B; H; } fn f(%s): B { B } fn g(b: B): B; law l: g(H) == f(H); }" % x)
-        accepts(["compare", old, "--", new], says="equivalent\nthe second from the first: the laws are the same\nthe first from the second: the laws are the same")
+        accepts(["compare", old, "--", new], says=EQUIVALENT)
     old.write_text("Spec P { data B { B; H; } fn f(B): B { B } fn g(b: B): B; law l: g(H) == f(H); }")
     new.write_text("Spec P { data B { B; H; } fn f(x: B): B { x } fn g(b: B): B; law l: g(H) == f(H); }")
     out = subprocess.run([BIN, "compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
@@ -418,13 +468,13 @@ with tempfile.TemporaryDirectory() as d:
     # The order in which modules are read is no part of what a name means.
     for p, x in ((old, "use A; use C;"), (new, "use C; use A;")):
         p.write_text("Library A { data X { K; L; } } Library C { data Y { K; } } Spec P { %s fn f(X): X; law l: f(K) == K; law m(y: Y): y == K; }" % x)
-    accepts(["compare", old, "--", new], says="equivalent\nthe second from the first: the laws are the same\nthe first from the second: the laws are the same")
+    accepts(["compare", old, "--", new], says=EQUIVALENT)
     # A constructor that stands for one type here and for another there. No type is expected, so its neighbour decides.
     for l, r in (("A.K == K", "K == C.K"), ("g(A.K, K) == K", "g(K, C.K) == K")):
         for p, x in ((old, l), (new, r)):
             p.write_text("Library A { data U { K; } } Library C { data V { K; } } Spec P { use A; use C; fn g[X](x: X, y: X): X { x } law r: %s; }" % x)
         out = subprocess.run([BIN, "compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
-        assert "the laws are the same" not in out, out
+        assert "no other law to prove" not in out, out
     # Parameters without a name can be filled.
     old.write_text("Spec P { data N { Z; S(N); } fn f(N, _: N): N; law l(n: N, m: N): f(n, m) == m; law k(_: N): f(Z, Z) == Z; }")
     accepts(["fill", old])
@@ -433,11 +483,45 @@ with tempfile.TemporaryDirectory() as d:
     out = subprocess.run([BIN, "compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
     assert out and not out.startswith("equivalent"), out
     for p, x in ((old, "Z"), (new, "S(Z)")):
-        p.write_text("Library B { data N { Z; S(N); } fn f[T](): N { %s } fn h(f: N): N { f[N]() } } "
+        p.write_text("Library B { data N { Z; S(N); } fn f[T]: N { %s } fn h(f: N): N { f[N] } } "
                      "Spec A { use B; fn out(x: N): N; } Impl I : A { use B; fn out(x) { h(x) } }" % x)
     path.write_text("Proof P : Exchange { law out_same(x) { refl } }")
     p = subprocess.run([BIN, "exchange", old, "--", new, "--", path], capture_output=True, text=True, timeout=60)
     assert p.returncode and "the two sides differ" in p.stdout + p.stderr, (p.stdout, p.stderr)
+
+# A function that is a resource has `type` in front, always with an arrow.
+with tempfile.TemporaryDirectory() as d:
+    path = pathlib.Path(d) / "Once.yuta"
+    L = "Library L { data B { 0; S(B); } type U { K; } type P { Q(type B -> B); } %s } Library M { }"
+    for body in ("fn f(u: U): type (B, B) -> U { fn(a, b) { u } }", "fn f(u: U): type B -> type B -> U { fn(a) { fn(b) { u } } }",
+                 "fn f(once g: type B -> B): B { g(0) }", "fn f(p: (B, type B -> B)): B { let (a, g) = p; g(a) } type T { C; }",
+                 "law l(x: B, e: type x == x -> B): x == x { refl }"):
+        path.write_text(L % body)
+        accepts([path], says="checked")
+    for body, reason in (("fn f(g: B -o B): B { g(0) }", "write 'type A -> B' instead of 'A -o B'"),
+                         ("fn f(x: type B): B { x }", "expected '->' before ')'"), ("fn f(x: type (B -> B)): B { x }", "expected '->' before ')'"),
+                         ("law l: B == type B -> B;", "expected a name before 'type'"), ("fn f: (B) -> B == B == B { 0 }", "expected '{' before '=='"),
+                         ("fn f(u: U): type B -> B -> U { fn(a) { fn(b) { u } } }", "does not use every value as declared"),
+                         ("fn f(reuse g: type B -> B): B { g(0) }", "does not use every value as declared"),
+                         ("data D { C(type B -> B); }", "declare it with 'type'")):
+        path.write_text(L % body)
+        rejects([path], reason)
+
+# An empty list, a comma at the end, and a name or a usage in a value say nothing.
+with tempfile.TemporaryDirectory() as d:
+    path = pathlib.Path(d) / "Empty.yuta"
+    L = "Library L { data B { 0; S(B); } fn id[T](x: T): T { x } %s }"
+    for body in ("fn f(): B { 0 }", "fn f[]: B { 0 }", "fn f(x: B,): B { x }", "fn f: B { 0() }", "fn f: B { id[](0) }", "fn f: B { id[B,](0) }",
+                 "fn f: B { id(0,) }", "data D[] { E; }", "data D { E(); }", "data D() { E; }", "fn f(x: B): B { match x { 0() => 0; S(k) => k; } }",
+                 "fn f(x: B): B { match x { 0 => 0; S(k,) => k; } }", "fn f: () { 0 }", "fn f: B { let g: () -> B = 0; g }", "fn f: B -> B { fn() { 0 } }"):
+        path.write_text(L % body)
+        rejects([path], "nothing stands before")
+    for body in ("fn f: (B, B) { (x: 0, 0) }", "fn f: (x: B, B) { (x: 0, 0) }", "fn f: (B, B) { (once 0, 0) }", "fn f: (B, B, B) { (0, erase x: 0, 0) }",
+                 "fn f: B { let p = (x: 0, 0); 0 }"):
+        path.write_text(L % body)
+        rejects([path], "a part of a value has no name and no usage")
+    path.write_text(L % "fn f: (x: B, y: B, x == y) { (0, 0, refl) } fn g(h: (x: B, B) -> B): B { h(0, 0) }")
+    accepts([path], says="checked")
 
 # The first word selects what is done. A flag is refused, and the new form is shown.
 with tempfile.TemporaryDirectory() as d:
@@ -574,7 +658,7 @@ Proof Z : R for Y { use X; law moves { refl } }
     path.write_text(known)
     accepts([path], says="checked")
     path.write_text(known.replace("Impl Y : R { use X;", "Impl Y : R {"))
-    rejects([path], "Z uses X, so Y has to use it as well")
+    rejects([path], "the contents of A are not public here")
     path.write_text(known.replace("use X;", ""))
     rejects([path], "the contents of A are not public here")
     path.write_text(known.replace("Impl X : S {", "Impl X : S { use Y;"))

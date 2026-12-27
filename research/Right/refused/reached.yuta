@@ -2,7 +2,7 @@ Library M {
   data N { Z; S(N); }
   fn at0(f: N -> N): N { f(Z) }
   fn at1(f: N -> N): N { f(S(Z)) }
-  fn test(): N {
+  fn test: N {
     at1(fn(x) { match x {
       Z => Z;
       S(k) => match at0(fn(y) { match y { Z => k; S(j) => j; } }) {

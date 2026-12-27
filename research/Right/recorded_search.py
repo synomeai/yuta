@@ -11,7 +11,7 @@ R = random.Random(0x5B02)
 BASE = """Library M { data N { Z; S(N); }
 fn at0(f: N -> N): N { f(Z) }
 fn run1(f: N -> N): N { f(ARG) }
-fn test(): N { let f: N -> N = fn(a) { OLD };
+fn test: N { let f: N -> N = fn(a) { OLD };
 let f: N -> N = fn(x) { NEW };
 at0(fn(u) { match u { Z => match run1(f) { Z => ZERO; S(i) => NEXT; };
   S(h) => DEAD; } }) } }"""

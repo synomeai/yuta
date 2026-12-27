@@ -33,10 +33,10 @@ private partial def nat (n : Names) (v : Value) : E Nat := do
   | _ => throw "expected a number"
 
 private def signs : List (Char × String) :=
-  [('o',"O"),('\n',"Line"),('=',"Equal"),('-',"Dash"),('<',"Less"),('>',"Greater"),('/',"Slash")]
+  [('\n',"Line"),('=',"Equal"),('-',"Dash"),('<',"Less"),('>',"Greater"),('/',"Slash"),('.',"Dot")]
 
 private def kind (c : Char) : String :=
-  if letter c || c == '_' then "Letter" else if c.isDigit || "'@".contains c then "Digit"
+  if c.isUpper then "Capital" else if letter c then "Letter" else if c.isDigit || "_'@".contains c then "Digit"
   else if c.isWhitespace then "Blank" else if "{}()[],;:?".contains c then "Mark" else "Strange"
 
 private def quote (n : Names) (c : Char) : E Expr := do
@@ -71,9 +71,12 @@ private partial def tokens (n : Names) (file : String) (out : Array Tok) (v : Va
     let all := d::w
     if d.isDigit && !all.all (·.isDigit) then return fail p s!"{String.ofList all} is neither a number nor a name"
     if d == '0' && !w.isEmpty then return fail p s!"write {(String.ofList all).toNat?.getD 0} without zeros in front"
-    if k == "Strange" || "'@".contains d || (w.isEmpty && ["Dash","Less","Greater","Slash"].contains k) then
+    -- A piece that ends at its dot is a name, and a dot that belongs to nothing.
+    if !w.isEmpty && k == "Capital" && w.getLast? == some '.' then
+      return fail {p with col := p.col + w.length} "unexpected character '.'"
+    if k == "Strange" || k == "Dot" || "'@".contains d || (w.isEmpty && ["Dash","Less","Greater","Slash"].contains k) then
       return fail p s!"unexpected character '{d}'"
-    tokens n file (out.push ⟨p,String.ofList all,["Letter","O","Digit"].contains k⟩) r
+    tokens n file (out.push ⟨p,String.ofList all,["Capital","Letter","Digit"].contains k⟩) r
   | _ => throw "expected tokens"
 
 private def same : Err (Array Tok) → Err (Array Tok) → Bool
@@ -92,7 +95,9 @@ def load : IO World := do
 def compare (w : World) (n : Names) (cut : Expr) (file src : String) : IO Bool := do
   let made : E Bool := do
     let mine ← tokens n file #[] (← Machine.load w.env [] (.app cut (← text n src)))
-    return same mine (lex file src)
+    -- Lean says more of a sign that there was once.
+    let lean := (lex file src).mapError (·.replace "write 'type A -> B' instead of 'A -o B'" "unexpected character '-'")
+    return same mine lean
   match made with
   | .ok true => return (lex file src).isOk
   | .ok false => throw (IO.userError s!"{file}: the two lexers differ on {(repr src).pretty.take 200}")
@@ -100,7 +105,7 @@ def compare (w : World) (n : Names) (cut : Expr) (file src : String) : IO Bool :
 
 /-- Short texts, most of them with signs that touch. -/
 def noise (count : Nat) : List String := Id.run do
-  let from_ := "ooab10'@_=-<>//\n\n  {:?.+é漢×".toList
+  let from_ := "ooabAB10'@_=-<>//\n\n  {:?...+é漢×".toList
   let mut seed := 7
   let mut all := []
   for i in List.range count do
@@ -122,7 +127,8 @@ def run : IO Unit := do
     discard <| compare w names cut path.toString src
     (files,size) := (files+1,size+src.length)
   let mut (read,refused) := (0,0)
-  for s in noise 5000 do
+  let dots := ["A.b","A.B c","Ab1.o(","A.","A.\n","A..b","A.b.c","A.1","A._","A.'","a.b","_.b","1.b",".b","A .b","A. b","é.b","A@2.b"]
+  for s in dots ++ noise 5000 do
     if ← compare w names cut "noise" s then read := read+1 else refused := refused+1
   IO.println s!"{files} files, {size} characters: the lexer in yuta and the one in Lean agree"
   IO.println s!"{read+refused} short texts: the same, {refused} of them refused at the same place"

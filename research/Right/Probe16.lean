@@ -39,7 +39,7 @@ def run : IO Unit := do
     describe s!"{name}({arg})" (ms.map fun m => {m with items := m.items.map fun
       | .fn d => .fn {d with name, params := d.params.map fun p => .mk p.pos p.usage arg p.ty}
       | i => i}) (name != "refl" && name != "F")
-  for text in ["Spec A { data N { Z; } fn f(): N; fn g(): N { f() } }",
+  for text in ["Spec A { data N { Z; } fn f: N; fn g: N { f } }",
       "Spec A { data N; fn id(n: N): N { n } }",
       "Library M { data N { Z; S; } fn f(n: N): N { n } fn g(n: N): N { f(n) } }"] do
     describe text (← IO.ofExcept (parse "input" text))

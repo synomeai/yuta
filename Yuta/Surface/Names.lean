@@ -207,6 +207,22 @@ theorem visible_iff (all : List Module) (m : Module) (x : String) :
     x ∈ visible all m ↔ Names.Reach (importsOf all) [m.name] (all.map Module.name) x :=
   Names.walk_iff ..
 
+/-- What the modules `ms` are checked with. Everything that fills one Spec is one
+implementation of it, however many modules it is written in: a hole of the Spec
+goes to one declaration, and whatever knows one of them may rely on all. A name
+is another matter. What a module may write is `visible`, by its own `use` lines. -/
+def beside (all : List Module) (ms : List Module) : List Module :=
+  let fellows := fun x => match (all.find? (·.name == x)).bind (·.of) with
+    | none => []
+    | some s => (all.filter (·.of == some s)).map (·.name)
+  let near := Names.walk (fun x => importsOf all x ++ fellows x) (ms.map (·.name)) (all.map Module.name)
+  all.filter fun m => near.contains m.name
+
+/-- The modules that fill the hole `x` of the Spec `s`. What kind of module it is
+makes no difference: a hole goes to one declaration, wherever that is written. -/
+def fillersOf (all : List Module) (s x : String) : List Module :=
+  all.filter fun m => m.of == some s && (itemOf m x).isSome
+
 /-- The modules of `ms` that declare a name. A hole and what fills it are one. -/
 def declaring (all : List Module) (ms : List String) (x : String) : List String :=
   let found := all.filterMap fun m => do

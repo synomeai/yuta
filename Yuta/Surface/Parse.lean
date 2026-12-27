@@ -13,7 +13,7 @@ structure Tok where
   word : Bool := false
   deriving Inhabited, Repr
 
-private def symbols := ["==","=>","->","-o","<-"]
+private def symbols := ["==","=>","->","<-"]
 
 /-- Letters of names: Latin, small Greek, kana, Han and Hangul. Signs and
 combining marks are left out, since equal looking names would differ. -/
@@ -51,6 +51,7 @@ where
         else if n.length > 1 && c == '0' then fail p s!"write {n.toNat?.getD 0} without zeros in front"
         else go ((c::cs).drop w.length) {p with col := p.col+w.length} (out.push ⟨p,n,true⟩)
       else match cs with
+        | 'o'::_ => if c == '-' then fail p "write 'type A -> B' instead of 'A -o B'" else one c cs p out
         | d::rest =>
           let two := String.ofList [c,d]
           if symbols.contains two then go rest {p with col := p.col+2} (out.push ⟨p,two,false⟩)
@@ -133,13 +134,15 @@ private def variable_ : P (Pos × String) := do
   return (p,if x == "_" then "" else x)
 
 private partial def sepBy (close : String) (item : P α) : P (List α) := do
-  if ← eat close then return []
+  -- Neither an empty list nor a comma at the end says anything.
+  let t ← peek
+  if t.text == close then fail t.pos s!"nothing stands before '{close}'; leave out an empty list and a ',' at the end"
   let x ← item
   if ← eat close then return [x]
   want ","
   return x :: (← sepBy close item)
 
-/-- Only names introduced together compete. Outer scopes and other arms
+/-- Only names introduced grouped compete. Outer scopes and other arms
 are independent. Anonymous types and `_` have no name. -/
 private def distinctBinders (sites : List (Pos × String)) : P Unit := do
   let mut seen : List (String × Pos) := []
@@ -166,7 +169,7 @@ private partial def pattern : P Pat := do
   if ← is "(" then
     let p := (← next).pos
     let rec nest : List Pat → P Pat
-      | [] => fail p "empty parentheses"
+      | [] => fail p "the last part of a pair has no name and no usage"
       | [a] => return a
       | a::ps => return .tuple p a (← nest ps)
     return ← nest (← sepBy ")" pattern)
@@ -189,17 +192,22 @@ private def usage : P (Option Mode) := do
 
 mutual
 /-- `==` binds tighter than an arrow, with or without parentheses: `x == (a) -> B`
-is `(x == a) -> B`. So a list of parameters stands only in front of all. -/
+is `(x == a) -> B`. So a list of parameters stands only in front of all. `type` in front of an arrow says that the function is a resource: it is
+called once, and may hold others. -/
 partial def expr : P Syn := do
-  let a ← if ← is "(" then parens true else sum
+  let once ← eat "type"
+  let t ← peek
+  let a ← if t.text != "(" then sum else
+    let ps ← parens
+    if ← eat "->" then
+      checkParams ps
+      return .arrow t.pos once ps (← expr)
+    grouped t.pos ps
   let e ← peek
   let a ← if ← eat "==" then pure (.same e.pos a (← sum)) else pure a
   let t ← peek
-  let once := t.text == "-o"
-  if once || t.text == "->" then
-    discard next
-    return .arrow t.pos once [.mk a.pos none "" (some a)] (← expr)
-  return a
+  if once then want "->" else unless ← eat "->" do return a
+  return .arrow t.pos once [.mk a.pos none "" (some a)] (← expr)
 
 partial def sum : P Syn := do
   let t ← peek
@@ -217,7 +225,7 @@ partial def sum : P Syn := do
     let ps ← sepBy ")" (param true)
     checkParams ps
     return .lam t.pos ps (← block)
-  | "(" => parens false
+  | "(" => grouped t.pos (← parens)
   | "?" =>
     let p := (← next).pos
     let t ← peek
@@ -232,26 +240,18 @@ partial def sum : P Syn := do
       f := .call q f (← sepBy ")" expr)
     return f
 
-/-- `(a, b)` is a pair or a pair type, by the type expected of it. A
-parenthesised list before an arrow is a parameter list. -/
-partial def parens (arrow : Bool) : P Syn := do
-  let p := (← next).pos
+/-- What stands between parentheses. Before an arrow it is a parameter list. -/
+partial def parens : P (List Param) := do
+  discard next
   let ps ← sepBy ")" (param false)
   typed ps
-  let t ← peek
-  if arrow && (t.text == "->" || t.text == "-o") then
-    discard next
-    checkParams ps
-    return .arrow p (t.text == "-o") ps (← expr)
-  match ps with
+  return ps
+
+/-- `(a, b)` is a pair or a pair type, by the type expected of it. -/
+partial def grouped (p : Pos) : List Param → P Syn
   | [.mk _ none "" (some a)] => return a
-  | [] => fail p "empty parentheses"
-  | _ => nest p ps
-where
-  nest (p : Pos) : List Param → P Syn
-    | [.mk _ none "" (some a)] => return a
-    | a::ps => return .tuple p a (← nest p ps)
-    | [] => fail p "empty parentheses"
+  | a::(ps@(_::_)) => return .tuple p a (← grouped p ps)
+  | _ => fail p "the last part of a pair has no name and no usage"
 
 /-- **The name of a parameter, read here and nowhere else.** With a colon the
 name is in front of it. Without one, a lone small name is the parameter where a

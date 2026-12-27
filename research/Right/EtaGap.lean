@@ -6,8 +6,8 @@ namespace Right.EtaGap
 
 def program (b : String) : String := "Library M {
   data N { Z; S; }
-  fn test(): N -> N -> N { " ++ b ++ " }
-  fn observe(): N { test()(Z)(S) }
+  fn test: N -> N -> N { " ++ b ++ " }
+  fn observe: N { test(Z)(S) }
 }"
 
 def src := program "fn(x) {

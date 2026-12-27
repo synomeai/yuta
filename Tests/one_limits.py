@@ -327,7 +327,7 @@ REFUSED = [
      'type C { C; } fn f(x: List[(C, N)]): N { Z }',
      "data List holds a resource; declare it with 'type'"),
     ('once fn in data',
-     'fn f(x: List[N -o N]): N { Z }',
+     'fn f(x: List[type N -> N]): N { Z }',
      "data List holds a resource; declare it with 'type'"),
     ('type list dup',
      'type Li[X] { E; A(X, Li[X]); } type C { C; } fn f(x: Li[(C, N)]): (Li[(C, N)], Li[(C, N)]) { (x, x) }',
@@ -446,8 +446,8 @@ ACCEPTED += [
      f"Library U {{ {NAT} data V(N) {{ E: V(Z); C(n: N, V(n)): V(S(n)); }} fn add(a: N, b: N): N {{ match a {{ Z => b; S(k) => S(add(k, b)); }} }}"
      " law zero(a: N): add(a, Z) == a { match a { Z => refl; S(k) => { rewrite zero(k); refl } } }"
      " fn cut(n: N, v: V(add(n, Z))): V(n) { rewrite <- zero(n); v } }", ["cut", "S(Z)", "C(Z, E)"], "C(Z, E)"),
-    ("a function reads a value off a law",
-     f"Library U {{ {NAT} law next(n: N): (m: N, m == S(n)) {{ (S(n), refl) }} fn f(n: N): N {{ let (m, p) = next(n); m }} }}",
+    ("a function with a value and what holds of it",
+     f"Library U {{ {NAT} fn next(n: N): (m: N, m == S(n)) {{ (S(n), refl) }} fn f(n: N): N {{ let (m, p) = next(n); m }} }}",
      ["f", "Z"], "S(Z)"),
     ("a name for all other cases of a recursion",
      f"Library U {{ {NAT} fn f(n: N, a: N): N {{ match n {{ S(S(k)) => f(k, a); a => a; }} }} }}", ["f", "S(S(S(Z)))", "Z"], "S(Z)"),
@@ -458,6 +458,9 @@ ACCEPTED += [
 A = f"Library A {{ {NAT} fn one: N {{ S(Z) }} }} Library B {{ use A; fn one: N {{ Z }} }} "
 TWO = "f uses one, which is declared in "
 REFUSED += [
+    ("a function reads a value off a law",
+     f"Library U {{ {NAT} law next(n: N): (m: N, m == S(n)) {{ (S(n), refl) }} fn f(n: N): N {{ let (m, p) = next(n); m }} }}",
+     "f is a function, but it uses the law next"),
     ("two used modules declare the name", A + "Library M { use B; use A; fn f: N { one } }", TWO + "A and in B"),
     ("one module is nearer", A + "Library M { use B; fn f: N { one } }", TWO + "A and in B"),
     ("in the other order", A + "Library M { use A; use B; fn f: N { one } }", TWO + "A and in B"),
@@ -528,7 +531,7 @@ ACCEPTED += [
 # kernel are `P[H]`. Each part is read in its own world, where there is one.
 ACCEPTED += [
     ("what fills a hole and a type of the Library refer to each other",
-     'Spec Q { data N { Z; S(N); } data H; fn mk(n: N): H; fn get(h: H): N; law ok(n: N): get(mk(n)) == n; }\nLibrary U { use Q; data P[A] { P0; P1(A, P[A]); } fn len[X](p: P[X]): N { match p { P0 => Z; P1(a, r) => S(len(r)); } }\n fn via(n: N): N { get(mk(n)) } fn two(): N { len(P1(mk(Z), P1(mk(S(Z)), P0))) } law t(n: N): via(n) == n { ok(n) } }\nImpl I : Q { use U; data H { K(N, P[H]); } fn mk(n) { K(n, P1(K(n, P0), P0)) } fn get(h) { match h { K(n, p) => n; } } fn inner(h: H): N { match h { K(n, p) => len(p); } } }\nProof W : Q for I { use U; law ok(n) { refl } }\nLibrary C { use U; use Q; fn main(): N { via(two()) } }',
+     'Spec Q { data N { Z; S(N); } data H; fn mk(n: N): H; fn get(h: H): N; law ok(n: N): get(mk(n)) == n; }\nLibrary U { use Q; data P[A] { P0; P1(A, P[A]); } fn len[X](p: P[X]): N { match p { P0 => Z; P1(a, r) => S(len(r)); } }\n fn via(n: N): N { get(mk(n)) } fn two: N { len(P1(mk(Z), P1(mk(S(Z)), P0))) } law t(n: N): via(n) == n { ok(n) } }\nImpl I : Q { use U; data H { K(N, P[H]); } fn mk(n) { K(n, P1(K(n, P0), P0)) } fn get(h) { match h { K(n, p) => n; } } fn inner(h: H): N { match h { K(n, p) => len(p); } } }\nProof W : Q for I { use U; law ok(n) { refl } }\nLibrary C { use U; use Q; fn main: N { via(two) } }',
      ["C.main"], "S(S(Z))"),
 ]
 
@@ -574,30 +577,30 @@ ACCEPTED += [
     ("equation: cycle under S",
      "Library M { data N { Z; S(N); } fn test(f:N -> N,a:N,b:N,c:N,e0:a == f(c),e1:c == f(a),e2:S(f(c)) == S(f(f(Z)))):N { "
      "match e1 { refl => match e0 { refl => match e2 { refl => match c { Z => c; S(t) => t; }; }; }; } } "
-     "fn flip(x:N):N { match x { Z => S(Z); S(y) => Z; } } fn run():N { test(flip,Z,Z,S(Z),refl,refl,refl) } }",
+     "fn flip(x:N):N { match x { Z => S(Z); S(y) => Z; } } fn run:N { test(flip,Z,Z,S(Z),refl,refl,refl) } }",
      ["run"], "Z"),
     ("equation: coincident arguments of f",
      "Library M { data N { Z; S(N); } fn test(f:N -> N,a:N,b:N,c:N,e0:a == a,e1:c == f(f(f(b))),e2:f(f(Z)) == a,e3:S(b) == S(a)):N { "
      "match e0 { refl => match e1 { refl => match e2 { refl => match e3 { refl => match b { Z => c; S(t) => t; }; }; }; }; } } "
-     "fn flip(x:N):N { match x { Z => S(Z); S(y) => Z; } } fn run():N { test(flip,Z,Z,S(Z),refl,refl,refl,refl) } }",
+     "fn flip(x:N):N { match x { Z => S(Z); S(y) => Z; } } fn run:N { test(flip,Z,Z,S(Z),refl,refl,refl,refl) } }",
      ["run"], "S(Z)"),
     ("equation: two paths to c",
      "Library M { data N { Z; S(N); } fn test(f:N -> N,a:N,b:N,c:N,e0:a == f(c),e1:c == f(a),e2:f(f(f(Z))) == c,e3:a == f(f(Z))):N { "
      "match e1 { refl => match e0 { refl => match e2 { refl => match e3 { refl => match c { Z => c; S(t) => t; }; }; }; }; } } "
-     "fn flip(x:N):N { match x { Z => S(Z); S(y) => Z; } } fn run():N { test(flip,Z,Z,S(Z),refl,refl,refl,refl) } }",
+     "fn flip(x:N):N { match x { Z => S(Z); S(y) => Z; } } fn run:N { test(flip,Z,Z,S(Z),refl,refl,refl,refl) } }",
      ["run"], "Z"),
     ("equation: a call becomes a subterm of its result",
      "fn test(f:N -> N,a:N,e:f(a) == S(f(f(Z)))):N { match e { refl => match a { Z => Z; S(k) => Z; }; } } "
-     "fn flip(n:N):N { match n { Z => S(Z); S(k) => Z; } } fn run():N { test(flip,Z,refl) }",
+     "fn flip(n:N):N { match n { Z => S(Z); S(k) => Z; } } fn run:N { test(flip,Z,refl) }",
      ["run"], "Z"),
     ("equation: two copies of the same call",
      "Library M { data N { Z; F(N,N); } fn test(f:N -> N,a:N,e:f(a) == F(f(f(Z)),f(f(Z)))):N { "
      "match e { refl => match a { Z => Z; F(l,r) => Z; }; } } "
-     "fn flip(n:N):N { match n { Z => F(Z,Z); F(l,r) => Z; } } fn run():N { test(flip,Z,refl) } }",
+     "fn flip(n:N):N { match n { Z => F(Z,Z); F(l,r) => Z; } } fn run:N { test(flip,Z,refl) } }",
      ["run"], "Z"),
     ("equation: a self equation rules out Z and identifies the field of S",
      "fn test(f:N -> N,c:N,e:S(f(c)) == c):N { match e { refl => match S(f(c)) { Z => c; S(t) => t; }; } } "
-     "fn flip(n:N):N { match n { Z => S(Z); S(k) => Z; } } fn run():N { test(flip,S(Z),refl) }",
+     "fn flip(n:N):N { match n { Z => S(Z); S(k) => Z; } } fn run:N { test(flip,S(Z),refl) }",
      ["run"], "Z"),
     ("equation: refl fn vec",
      "data Vec[T](n: N) { VNil: Vec[T](Z); VCons(index n: N, T, Vec[T](n)): Vec[T](S(n)); } fn f(index a: N, index b: N, e: S(a) == S(b), v: Vec[N](a)): Vec[N](b) { match e { refl => v; } }",
@@ -702,7 +705,7 @@ ACCEPTED += [(name, SHORT % program, run, says) for name, program, run, says in 
     ("a constructor of one type inside another", "fn f(l: L[N]): L[L[N] -> L[N]] { map(Cons, l) }", [], None),
     ("a constructor is the function that builds it", "fn s(n: N): N { S(n) } law a: S == s { refl } law b: s == S { refl }", [], None),
     ("a generic function by its name", "fn f(l: L[N]): L[N] { map(id, l) }", ["f", "Cons(3, Nil)"], "Cons(3, Nil)"),
-    ("a constructor that takes resources", "fn k(f: U -> U -o P, x: U, y: U): P { f(x)(y) } fn f(x: U, y: U): P { k(P, x, y) }", ["f", "U(3)", "U(4)"], "P(U(3), U(4))"),
+    ("a constructor that takes resources", "fn k(f: U -> type U -> P, x: U, y: U): P { f(x)(y) } fn f(x: U, y: U): P { k(P, x, y) }", ["f", "U(3)", "U(4)"], "P(U(3), U(4))"),
     ("a field that later types mention", "data V(n: N) { E: V(0); C(n: N, v: V(n)): V(S(n)); } fn f: (n: N) -> V(n) -> V(S(n)) { C } fn g: V(1) -> V(2) { C(1) }", [], None),
     ("the digits of a number", "law a: 250 == B(1, 1, 1, 1, 1, 0, 1, 0) { refl } law b: 255 == B(1, 1, 1, 1, 1, 1, 1, 1) { refl } law c: 42 == Two(4, 2) { refl }", [], None),
     ("one number at several types", "fn a: Bit { 1 } fn b: Byte { 1 } fn c: N { 1 } fn d: D { 1 } fn e: Two { 1 } law f: c == S(0) { refl } law g: b == B(0, 0, 0, 0, 0, 0, 0, 1) { refl }", [], None),
@@ -742,7 +745,7 @@ REFUSED += [(name, SHORT % program, reason) for name, program, reason in [
     ("a constructor for a function of more", "fn f: N -> N -> N { S }", "S takes 1 fields"),
     ("the wrong type argument", "fn f(l: L[N]): L[N] { Cons[Bit](3, l) }", "does not build L[N]"),
     ("a resource behind a function to use again", "fn f(x: U): U -> P { P(x) }", "does not use every value as declared"),
-    ("a resource in two functions", "fn f(x: U): (U -o P, U -o P) { (P(x), P(x)) }", "does not use every value as declared"),
+    ("a resource in two functions", "fn f(x: U): (type U -> P, type U -> P) { (P(x), P(x)) }", "does not use every value as declared"),
 ]]
 
 
@@ -996,6 +999,11 @@ NAMED = """Library L { data B { A; C; } type R { R1; R2; }
   law l(x: B): x == x { match f(%s)%s { R1 => refl; R2 => refl; } } }"""
 ACCEPTED += [
     ("the Impl uses it", KNOWN % ("use J; ", ""), [], "checked"),
+    # What fills one Spec is one implementation, whichever part has the `use`.
+    ("only the Proof uses it", KNOWN % ("", "use J; "), [], "checked"),
+    ("only the Impl uses it", (KNOWN % ("use J; ", "")).replace(" for I", ""), [], "checked"),
+    ("what another part of the Impl fills", """Spec S { data B { A; C; } fn f: B; fn g: B; } Impl I : S { fn f { A } } Impl J : S { fn g { A } }
+Spec R { use S; law l: g == A; } Proof P : R { use I; law l { refl } }""", [], "checked"),
     ("another Impl uses that Impl", KNOWN % ("use J; ", "") + "Spec U { use T; fn r: bit == On; } Impl K : U { use I; fn r { p } }", [], "checked"),
     ("a law says what a Library may know", GET % "On" + "Library L { use S; law l: bit == On { show } }", [], "checked"),
     *((f"a law about a call that gives a resource, {name}", NAMED % case, [], "checked") for name, case in [
@@ -1016,8 +1024,6 @@ Impl K : S { use J; } Proof I : S for K { law test { rewrite ok; refl } }""", []
 ]
 REFUSED += [
     ("nobody uses it", KNOWN % ("", ""), "the two sides differ"),
-    ("only the Proof uses it", KNOWN % ("", "use J; "), "P uses J, so I has to use it as well"),
-    ("only the Impl uses it", (KNOWN % ("use J; ", "")).replace(" for I", ""), "I uses J, so P has to use it as well"),
     ("a Library does not know it", KNOWN % ("use J; ", "") + "Library L { use T; law l: bit == On { refl } }", "the two sides differ"),
     ("nor does it know it from the Spec", GET % "On" + "Library L { use S; law l: get == On { refl } }", "the two sides differ"),
     ("it is filled with something else", GET % "Off", "the two sides differ"),

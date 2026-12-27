@@ -100,7 +100,7 @@ def impossible : IO Unit := do
 -- The surface has no universe expression. Exercise the row machinery at
 -- Type directly, separately from the closed, kernel-checked trials.
 def typeEquality : IO Unit := do
-  let (ms,b) ← load "data B { T; F; } fn on(): B { T } fn test(): N { Z }"
+  let (ms,b) ← load "data B { T; F; } fn on: B { T } fn test: N { Z }"
   let ((k,_),w) ← IO.ofExcept (b.world.step (eqFamily (.univ 0)))
   let n := Expr.fam "M.N" []
   let a := Expr.fam "M.B" []

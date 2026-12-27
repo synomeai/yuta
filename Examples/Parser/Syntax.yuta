@@ -10,8 +10,8 @@ Library Syntax {
     Named(Token, List[Syn]);
     Call(Token, Syn, List[Syn]);
     Equation(Token, Syn, Syn);
-    // Where it begins, its arrow, its parameters, its result.
-    Function(Token, Token, List[Param], Syn);
+    // Where its parameters begin, `type` if it stands in front, its parameters, its result.
+    Function(Token, Maybe[Token], List[Param], Syn);
     Tuple(Token, Param, Syn);
     Lambda(Token, List[Param], Syn);
     Cases(Token, Syn, Maybe[Token], List[Case]);
@@ -19,7 +19,7 @@ Library Syntax {
     // With a token, the equation is used from right to left.
     Replace(Token, Maybe[Token], Syn, Syn);
     Hole(Token, Maybe[Token]);
-    // The grammar reads it, but it means nothing: `()`, or `f(x): T` as a parameter.
+    // The grammar reads it, but it means nothing: `(x: T)` as a value, or `f(x): T` as a parameter.
     Wrong(Token);
   }
   // Where it begins, its usage, its name, its type.

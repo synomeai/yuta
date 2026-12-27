@@ -148,7 +148,7 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
 
 private def compare (a b proofs : List String) : Run UInt32 := do
   let (a,b,proofs) := (← readAll a,← readAll b,← readAll proofs)
-  let (a,b) := (← MonadExcept.ofExcept (readable build a),← MonadExcept.ofExcept (readable build b))
+  let (a,b) := (← MonadExcept.ofExcept (toCompare a),← MonadExcept.ofExcept (toCompare b))
   -- What is given proves the second Spec over the holes of the first. For the
   -- other direction, compare the other way round.
   let there ← MonadExcept.ofExcept (follows a b proofs {left := 800})
@@ -161,14 +161,19 @@ private def compare (a b proofs : List String) : Run UInt32 := do
     | u,v => if no u && no v then "incomparable" else "undecided")
   for (title,v) in [("the second from the first",there),("the first from the second",back)] do
     match v with
-    | .follows [] => IO.println s!"{title}: the laws are the same"
+    | .follows [] => IO.println s!"{title}: no other law to prove"
     | .follows p => IO.println s!"{title}: proved\n{← printed p}"
-    | .fails l x m => IO.println s!"{title}: {l} is false at {x} for\n{← printed m}"
+    | .fails l x m fits =>
+      let at_ := if x.isEmpty then "" else " at " ++ x
+      let model ← if m.isEmpty then pure "" else if fits then (" for\n" ++ ·) <$> printed m
+        else (" for the functions of this Impl of the other Spec. Its words mean something else here, so it is no Impl to try here\n" ++ ·) <$> printed m
+      IO.println s!"{title}: {l} is false{at_}{model}"
     | .unsettled ms => IO.println s!"{title}: still to be proved\n{← printed ms}"
     | .lacks x => IO.println s!"{title}: it has no {x}"
   -- The laws need not speak of all that others rely on.
-  let changed := (← MonadExcept.ofExcept (sideBySide a b true)).changed
-  unless changed.isEmpty do IO.println s!"written differently: {", ".intercalate changed}"
+  let changed := (← MonadExcept.ofExcept (sideBySide a.toReadable b.toReadable true)).changed ++ importsChanged (interface a.modules) (interface b.modules)
+  IO.println ("This compares laws about the same operations. Whether an Impl of one fits the other was not checked" ++
+    if changed.isEmpty then "." else s!"; besides laws, these differ: {", ".intercalate changed}")
   -- Everything follows from laws that contradict each other.
   for (title,s) in [("first",a),("second",b)] do
     if let .ok (some c) := contradiction (oneName (interface s.modules)) then
@@ -203,6 +208,10 @@ private def exchange (old new move rest : List String) : Run UInt32 := do
         let old := all.map Module.text
         IO.println (← printed (program.filter fun m => !old.contains m.text))
       IO.println "exchangeable"
+    unless v.uncompared.isEmpty do
+      let m := s!"not compared, because the Library is another program now: {", ".intercalate v.uncompared}"
+      -- Beside the value of a function, which has the output for itself.
+      if rest.isEmpty then IO.println m else IO.eprintln m
     runs program checked rest
   return 0
 

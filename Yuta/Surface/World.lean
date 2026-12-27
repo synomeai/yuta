@@ -17,7 +17,7 @@ def modeName (m : Mode) : String := ((usages.find? (·.2 == m)).map Prod.fst).ge
 /-- In full, the text tells different types apart. -/
 partial def TRef.show (full : Bool) : TRef → String
   | .pair b c x y => s!"({part b x}, {part c y})"
-  | .fn once m x y => s!"(({if m == lin then "once " ++ x.show full else part m x}) {if once then "-o" else "->"} {y.show full})"
+  | .fn once m x y => s!"({if once then "type " else ""}({if m == lin then "once " ++ x.show full else part m x}) -> {y.show full})"
   | .mk k [] => if full then k else short k
   | .mk k as => (if full then k else short k) ++ "[" ++ ", ".intercalate (as.map (TRef.show full)) ++ "]"
 where
@@ -178,9 +178,30 @@ structure Hole where
 structure Renaming where
   fams : Std.HashMap String String := {}
   consts : Std.HashMap String String := {}
+  /-- Types that refer to each other share a family, whose first index tells
+  them apart. So a hole that one of them fills gets this index as well. -/
+  sorts : Std.HashMap String (List Expr) := {}
 
 def Renaming.name (n : Renaming) (k : String) : String := (n.consts.get? k).getD (n.fams.getD k k)
-def Renaming.map (n : Renaming) : UK3.SigMap := ⟨fun k => n.fams.getD k k,fun k => .global (n.consts.getD k k)⟩
+private def Renaming.map (n : Renaming) : UK3.SigMap := ⟨fun k => n.fams.getD k k,fun k => .global (n.consts.getD k k)⟩
+
+private def Renaming.sorted (n : Renaming) (t : Expr) : Expr := if n.sorts.isEmpty then t else go t
+where go : Expr → Expr
+  | .pi k b a t => .pi k b (go a) (go t)
+  | .lam k b a t => .lam k b (go a) (go t)
+  | .app f x => .app (go f) (go x)
+  | .sigma b c a t => .sigma b c (go a) (go t)
+  | .pack s x y => .pack (go s) (go x) (go y)
+  | .split x m t => .split (go x) (go m) (go t)
+  | .fam k xs => .fam k (n.sorts.getD k [] ++ xs.map go)
+  | .intro k j xs => .intro k j (xs.map go)
+  | .elim k p m bs x => .elim k p (go m) (bs.map go) (go x)
+  | t => t
+
+def Renaming.act (n : Renaming) (t : Expr) : Expr := n.map.act (n.sorted t)
+def Renaming.family (n : Renaming) (f : Family) : Family :=
+  let field := fun | .stored b => Field.stored {b with ty := n.sorted b.ty} | .child m xs => .child m (xs.map n.sorted)
+  ⟨f.indices.map n.act,f.rows.map fun r => n.map.row ⟨r.fields.map field,r.result.map n.sorted⟩⟩
 
 /-- What a place in the source stands for, once its type is known. After the
 elaborator nothing reads the short form (`Yuta/Surface/Written.lean`). -/
@@ -513,7 +534,12 @@ partial def World.print (w : World) (names : List String) (t : Expr) : String :=
   | .fam k xs =>
     if isEq k then
       match xs.reverse with
-      | b::a::_ => s!"{go a} == {go b}"
+      | b::a::_ =>
+        let side := fun (e : Expr) => match e with
+          | .pi .. => s!"({go e})"
+          | .fam q _ => if isEq q then s!"({go e})" else go e
+          | _ => go e
+        s!"{side a} == {side b}"
       | _ => k
     else match w.instOf k xs with
       | some i => i.ref.show false ++ args ((xs.drop i.sort.length).map go)
@@ -530,7 +556,7 @@ partial def World.print (w : World) (names : List String) (t : Expr) : String :=
     let folded := w.shapes.findSome? fun f => do
       return short f.key ++ args ((← f.solve t).map go)
     folded.getD <| match t with
-      | .pi k _ a b => s!"({fresh}: {go a}) {if k == .once then "-o" else "->"} {under b}"
+      | .pi k _ a b => s!"{if k == .once then "type " else ""}({fresh}: {go a}) -> {under b}"
       | .sigma _ _ a b => s!"({fresh}: {go a}, {under b})"
       | .lam _ _ _ b => s!"fn({fresh}) " ++ "{ " ++ under b ++ " }"
       | .app .. =>
@@ -701,5 +727,18 @@ def anyGlobal : (String → Bool) → Expr → Bool := UK3.mentions
 the uses in their proofs, or in the proof that will fill the hole. -/
 def World.lawOnly (w : World) : List String :=
   (w.env.globals.filter (·.binding.mode == .index)).map (·.name)
+
+/-- Whether every proof of `t` is as good as any other for a program: an equation
+has one proof, and a type without constructors none. -/
+def World.silent (w : World) : Expr → Bool
+  | .pi _ _ _ t => w.silent t
+  | .fam k _ => isEq k || (w.env.families.lookup k).any fun (_,f) => f.rows.isEmpty && !w.env.kernel.open_.contains k
+  | _ => false
+
+/-- A law in `t` whose proof could be told from another one. -/
+def World.telling (w : World) (t : Expr) : Option String :=
+  let found := w.env.globals.find? fun g =>
+    (w.fns.lookup (g.name.splitOn "[").head!).any (·.decl.law) && anyGlobal (· == g.name) t && !w.silent g.binding.ty
+  found.map (·.name)
 
 end Surface

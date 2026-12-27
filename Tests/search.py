@@ -202,6 +202,57 @@ def swap(text, *pairs):
     return text
 
 
+def offered_cases():
+    """What a Spec offers with a body is compared like what it leaves open."""
+    def version(offers, library=""):
+        return ("Spec Box { data Bit { Off; On; } data State; fn start: State; fn tick(s: State): State; fn look(s: State): Bit; %s }\n"
+                "Impl I : Box { data State { Cell; } fn start { Cell } fn tick(s) { s } fn look(s) { Off } }\n%s" % (offers, library))
+    def laws(old, new):
+        code, out = yuta("exchange", "$0", "--", "$1", texts=[old, new])
+        assert code == 1, out
+        return [l.split("law ")[1].split(":")[0].split("(")[0] for l in out.splitlines() if "  law " in l][4:] if out.startswith("Spec") else out
+    see, g = "fn see(s: State): Bit { look(tick(s)) }", "fn g(s: State): Bit { %s } fn see(s: State): Bit { g(tick(s)) }"
+    each = "fn each(s: State, k: State -> Bit): Bit { k(tick(s)) }"
+    lib = "Library L { use Box; data C { P; Q; } fn say(c: C): Bit { %s } fn both(s: State): Bit { say(P) } }"
+    shared = "Library W { data Bit { Off; On; } fn say(b: Bit): Bit { %s } }\n"
+    over = lambda body: shared % body + version("use W; " + see.replace("look(tick(s))", "say(look(s))")).replace("data Bit { Off; On; } ", "")
+    for old, new, want in [
+        # The same words about holes, whatever the variables are called.
+        (version(see), version(see.replace("s: State", "z: State").replace("(s)", "(z)")), []),
+        (version(each), version(each), []),
+        # Another body. What only calls it needs nothing more.
+        (version(see), version(see.replace("tick(s)", "s")), ["see_same"]),
+        (version(g % "look(s)"), version(g % "look(tick(s))"), ["g_same"]),
+        (version("fn say(b: Bit): Bit { b }"), version("fn say(b: Bit): Bit { Off }"), ["say_same"]),
+        # The same words in the Spec, over a Library that says something else.
+        (over("b"), over("b"), []), (over("b"), over("Off"), ["see_same"]),
+        (version(each), version(each.replace("tick(s)", "s")), "cannot be checked: a relation between values of type State -> Bit cannot be made yet"),
+        (version(see), version(""), "the new version has no see with the same type"),
+        (version(see), version("fn see(s: State, b: Bit): Bit { b }"), "the new version has no see with the same type"),
+    ]:
+        got = laws(old, new)
+        assert got == want if isinstance(want, list) else want in got, (old, new, got)
+    move = """Impl M : Exchange { data SameState(a: State, b: State@2) { All(a: State, b: State@2): SameState(a, b); } fn moveState(s) { start@2 } }
+      Proof P : Exchange for M { law movedState(s) { All(s, start@2) } law start_same { All(start, start@2) } law tick_same(s, t, h) { All(tick(s), tick@2(t)) }
+        law look_same(s, t, h) { refl } }"""
+    call = lambda old, new: yuta("exchange", "$0", "--", "$1", "--", "$2", texts=[old, new, move])
+    off, on = version("fn see(s: State): Bit { Off }"), version("fn see(s: State): Bit { On }")
+    code, out = call(off, on)
+    assert code == 1 and "Exchange.see_same" in out and "Off == On" in out, out
+    # Another way to the same answer is proved.
+    told = move.replace("law look_same", "law see_same(s, t, h) { refl } law look_same")
+    for new, code in [(version("fn see(s: State): Bit { look(s) }"), 0), (on, 1)]:
+        assert yuta("exchange", "$0", "--", "$1", "--", "$2", texts=[off, new, told])[0] == code
+    # A law cannot carry a value into an answer, so no exchange has to ask for it.
+    leak = version("law pick: Bit%s fn see(s: State): Bit { pick }")
+    for a, b in [(" { Off }", " { On }"), (";", ";")]:
+        assert "see is a function, but it uses the law pick" in yuta("exchange", "$0", "--", "$1", texts=[leak % a, leak % b])[1]
+    # A Library is a program over the Specs, and another one now: that is said.
+    assert call(version("", lib % "On"), version("", lib % "On")) == (0, "exchangeable")
+    assert call(version("", lib % "On"), version("", lib % "Off")) == (
+        0, "exchangeable\nnot compared, because the Library is another program now: L.say, L.both")
+
+
 def queue_cases():
     """A live queue moves from a chain to a tagged queue."""
     one, two = [HERE / f"Queue/{n}.yuta" for n in ("Spec", "Chain")], [HERE / f"Queue/{n}.yuta" for n in ("Spec", "Tagged")]
@@ -277,13 +328,64 @@ def spec_cases():
                           ("fn say(b: B): B { b }", "L.say"), (say + " fn more: B { F }", "L.more")]:
         for pair in ([base, swap(base, (say, change))], [swap(base, (say, change)), base]):
             code, out = yuta("compare", "$0", "--", "$1", texts=pair)
-            said = [l for l in out.splitlines() if l.startswith("written differently")]
-            assert code == 0 and out.startswith("equivalent") and said == ([f"written differently: {names}"] if names else []), (change, out)
+            assert code == 0 and out.startswith("equivalent") and differing(out) == names, (change, out)
     # A hidden type: the given Impl decides that a law does not follow.
     queue, chain = (HERE / "Queue/Spec.yuta").read_text(), HERE / "Queue/Chain.yuta"
     other = swap(queue, ("== Held(close(s), x)", "== Held(End, x)"))
     code, out = yuta("compare", "$0", chain, "--", "$1", texts=[queue, other])
-    assert "the second from the first: puts is false at s = Chain(Held(End, A)), x = A" in out, out
+    assert "the second from the first: Queue.puts is false at s = Chain(Held(End, A)), x = A" in out, out
+
+
+def differing(out):
+    """What a comparison names as different besides laws."""
+    line = [l for l in out.splitlines() if l.startswith("This compares laws")]
+    assert len(line) == 1, out
+    return line[0].partition("these differ: ")[2]
+
+
+def moved_cases(count=40):
+    """An Impl of one version, put into the other. A model that is shown fits
+    only one of them. Where one that fits is refused by the other although the
+    laws follow, the difference that did it is named."""
+    head = "Spec S { data T { A; B; } fn g: T { %s } fn f(x: T): T; %s }"
+    rng, seen = random.Random(5), Counter()
+    for n in range(count):
+        laws = [[(x, rng.choice(["", "A", "B"])) for x in "AB"] for _ in range(2)]
+        if n % 2:
+            laws[1] = laws[0]
+        says = [" ".join(f"law {x.lower()}: f({x}) == {v};" for x, v in row if v) for row in laws]
+        gs = [rng.choice("AB") for _ in range(2)]
+        specs = [head % (g, s) for g, s in zip(gs, says)]
+        body = [rng.choice(["A", "B", "g", "g", "x"]) for _ in range(2)]
+        impl = "Impl I : S { fn f(x) { match x { A => %s; B => %s; } } }" % tuple(body)
+        proofs = ["Proof P : S for I { %s }" % " ".join("law %s { refl }" % x.lower() for x, v in row if v) for row in laws]
+        fits = [yuta("$0", "$1", "$2", texts=[s, impl, p])[0] == 0 for s, p in zip(specs, proofs)]
+        if not fits[0]:
+            continue
+        code, out = yuta("compare", "$0", "$1", "$2", "--", "$3", texts=[specs[0], impl, proofs[0], specs[1]])
+        first = out.split("the second from the first: ")[1]
+        if first.startswith(("S.a is false", "S.b is false")):
+            assert not fits[1], (specs, impl, out)
+            seen["shown"] += 1
+        elif first.startswith(("no other law", "proved")) and not fits[1]:
+            assert differing(out) == "S.g", (specs, impl, out)
+            seen["named"] += 1
+    assert seen["shown"] and seen["named"], seen
+    # The same words for another module: only the `use` line differs.
+    both = ("Library L { data U { C; D; } fn g: U { C } } Library R { use L; fn g: U { D } } "
+            "Spec S { use %s; fn f: L.U; law l: f == L.C; }")
+    texts = [both % x for x in "LR"]
+    code, out = yuta("compare", "$0", "--", "$1", texts=texts)
+    assert code == 0 and "use L in S, use R in S" == differing(out), out
+    # An Impl is no counterexample for the second Spec when its words name something else there.
+    texts = ["Library L { data T { A; B; C; } fn g: T { B } } Library R { use L; fn g: T { C } } Spec S { use L; fn f: T; }",
+             "Proof Q : S { use L; } Impl I : S { use Q; fn f { g } }"]
+    texts.append(texts[0].replace("Spec S { use L; fn f: T; }", "Library Q { use R; } Spec S { use L; fn f: T; law l: f == A; }"))
+    code, out = yuta("compare", "$0", "$1", "--", "$2", texts=texts)
+    assert "S.l is false" in out and "it is no Impl to try here" in out, out
+    # A hole in a body says nothing that could be compared.
+    code, out = yuta("compare", "$0", "--", "$1", texts=["Spec S { data T { A; B; } law l: A == A { refl } }", "Spec S { data T { A; B; } law l: A == B { ?x } }"])
+    assert code == 1 and out.startswith("unfinished"), out
 
 
 # Specs that hide a type, and what is said about the answers of its operations.
@@ -349,7 +451,9 @@ def proof_cases():
 
 def main():
     queue_cases()
+    offered_cases()
     spec_cases()
+    moved_cases()
     hidden_cases()
     proof_cases()
     count = int(sys.argv[1]) if len(sys.argv) > 1 else 60

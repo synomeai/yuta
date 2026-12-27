@@ -77,7 +77,6 @@ contradiction: nothing can satisfy Queue.puts, Queue.forget together
 | `nothing found`、`no contradiction found` | なし。矛盾がないとは言っていない | 1 |
 
 - `yuta Spec.yuta` だけでも、短い時間で見つかる矛盾は `warning:` として表示する。終了コードは0のままにする。合否は規則だけで決まり、探索が何を見つけるかでは変わらない。何も出ないことは、矛盾がないことを示さない。
-- `yuta compare` は、2つの版で書き方が違う型と関数の名前を `written differently:` に並べる。どの法則も触れない関数の違いは、法則だけを比べても `equivalent` になるため。違う宣言を使っているだけのものと、法則は並べない。
 - `yuta compare` は、比べた仕様が矛盾していれば、それも表示する。矛盾した仕様からは何でも従うため。
 
 [Conflict](../Yuta/Surface/Conflict.lean) の探索は、目標からでなく `Γ` から前に進む。構築子、関数、法則、仮定を、どれも「引数を取って `Γ ⊢ s : A` を作るもの」として同じに扱い、小さい引数から順に当てはめる。等式は簡単な側へ向けて書き換えに使う。`(t: A, P)` は開いて、`t` を新しい名前にする。異なる構築子の等式か、どの構築子でも作れない証拠が出たら終わる。出なければ、値のわからない項を構築子で場合分けする。帰納法は2か所で使う。
@@ -124,9 +123,22 @@ contradiction: nothing can satisfy Queue.puts, Queue.forget together
 
 ## 比較
 
-`A` の穴を未知のまま、`B` だけにある法則を証明できれば、`A` を満たすものは必ず `B` も満たす。両方向を調べ、`equivalent`、`stronger`、`weaker`、`incomparable`、`undecided` のどれかを返す。
+比べるのは法則である。`A` と `B` に共通の型と操作を1つに取り、どう解釈しても `A` の法則が全部成り立てば `B` の法則も成り立つか、を調べる。`A` の穴を未知のまま、`B` だけにある法則を証明できれば、そうである。両方向を調べ、`equivalent`、`stronger`、`weaker`、`incomparable`、`undecided` のどれかを返す。
 
-「従わない」と言うのは、`A` を満たす検査済みの Impl と、`B` の法則が偽になる入力を示せたときだけ。Impl は渡されたものか、生成したものを使う。どちらも見つからなければ、残る法則を Spec の形で表示して `undecided`(終了コード1)とする。その Spec の Proof を3つ目に渡すと、それを使う。
+**`A` の Impl のファイルがそのまま `B` の Impl になる、とは言わない。** 同じ文字でも、2つの Spec で指すものが違えば別の実装になる。たとえば `fn f { g }` の値は、Spec に書かれた `g` の中身で決まる。`f == A` という法則が同じでも、`g` が片方で `A`、片方で `B` なら、この Impl は片方でしか通らない。そこで、法則のほかに違う所を毎回表示する。中身や型の違う宣言は名前で、`use` の違いは `use L in S` の形で並べる。
+
+```text
+equivalent
+the second from the first: no other law to prove
+the first from the second: no other law to prove
+This compares laws about the same operations. Whether an Impl of one fits the other was not checked; besides laws, these differ: S.g
+```
+
+違う宣言を使っているだけのものは並べない。一覧が空でも、移せる保証はない。Impl の補助の関数の名前が、もう一方の Spec の名前とぶつかることがある。移せるかどうかは、移した先で検査すれば分かる。
+
+「従わない」と言うのは、`A` を満たす検査済みの Impl と、`B` の法則が偽になる入力を示せたときだけ。Impl は渡されたものか、生成したものを使う。生成するときは、同じ文字を `B` に入れて読み直しても偽になるものを先に選ぶ。それがなく、文字の指すものが `B` では違うときは、`it is no Impl to try here` と書いて、`A` の側の関数として見せる。どちらも見つからなければ、残る法則を Spec の形で表示して `undecided`(終了コード1)とする。その Spec の Proof を3つ目に渡すと、それを使う。
+
+比べる Spec は先に単独で検査する。`?x` の残る Spec は `unfinished` と断る。
 
 片方の Spec にしかない関数や型は、もう片方からは従わない。残りが従えば `stronger` か `weaker` になる。
 
@@ -144,6 +156,10 @@ law start_same: SameState(start, start@2);
 law put_same(once s: State, once s_new: State@2, s_same: SameState(s, s_new), x: Page): SameState(put(s, x), put@2(s_new, x));
 law close_same(once s: State, once s_new: State@2, s_same: SameState(s, s_new)): close(s) == close@2(s_new);
 ```
+
+Spec が本体まで書いた関数も、穴と同じように比べる。省くのは、両方の版で同じ文で、触れているものがすべて、両版で共通の宣言、Spec が差し出す宣言、または同じ条件を満たす宣言のときだけである。その答えは、触れているものの答えから決まる。同じ文でも、触れている Library の中身が変わっていれば省かない。
+
+Library は Spec の上に書いたプログラムなので、法則を求めない。中身が変わって答えが違うかもしれない関数は、`exchangeable` のすぐ下の `not compared, because the Library is another program now:` に並べる。
 
 `MOVE` を渡さないと、この Spec を表示する。渡すと検査し、さらに `-- F …` を続けると、古い版の状態を新しい版に移して動かせる。状態が有限なら、関係と移す関数だけを書けば、証明は探索で見つかることが多い。[キューの例](../Examples/Queue/Move.yuta)では、古いキューに2ページ入れたまま、新しいキューに移して続ける。
 

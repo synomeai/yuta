@@ -1,6 +1,6 @@
 Library M {
   data N { Z; S(N); }
-  fn test(): N {
+  fn test: N {
     let make: N -> N -> N = fn(x) {
       let tag: N = match x { Z => Z; S(i) => i; };
       fn(y) {
@@ -15,5 +15,5 @@ Library M {
       S(k) => Z;
     }
   }
-  fn observe(): N { test() }
+  fn observe: N { test }
 }

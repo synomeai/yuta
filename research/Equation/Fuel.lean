@@ -171,7 +171,7 @@ def check : IO Unit := do
       match e { refl => match a { Z => Z; F(l,r) => Z; }; }
     }
     fn flip(n:N):N { match n { Z => F(Z,Z); F(l,r) => Z; } }
-    fn run():N { test(flip,Z,refl) }
+    fn run:N { test(flip,Z,refl) }
   }"
   let bs ← IO.ofExcept (parse "binary" binary)
   let bb ← IO.ofExcept (Surface.build bs)

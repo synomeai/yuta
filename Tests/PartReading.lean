@@ -23,7 +23,7 @@ def linkAll (change : Linking → Linking) (w out : World) : Err Linking := do
     | .data k share hole f _ => (linkType w ⟨check,synth,demand⟩ l k share hole f).mapError Refusal.show
     | .const k b body => (linkTerm w ⟨check,synth,demand⟩ l k b body).mapError Refusal.show
   let l := change l
-  let some kernel := l.out.env.kernel.link w.env.kernel l.fills l.names.name l.names.map.act | throw "the kernel refuses"
+  let some kernel := l.out.env.kernel.link w.env.kernel l.fills l.names.name l.names.act | throw "the kernel refuses"
   return {l with out := {l.out with env := {l.out.env with kernel}}}
 
 /-- The program again, with a changed linking of the part `n`. -/
@@ -173,9 +173,9 @@ def verdicts (n : Nat) : IO Unit := do
 def itself : List String := ["fn mk(n) { K(n, P1(K(n, P0), P0)) } fn get(h) { match h { K(n, p) => n; } }","fn mk(n) { match n { Z => K(Z, P0); S(k) => K(S(k), P1(mk(k), P0)); } } fn get(h) { match h { K(n, P0) => n; K(n, P1(a, r)) => n; } }"].map fun impl =>
   "Spec Q { data N { Z; S(N); } data H; fn mk(n: N): H; fn up(h: H): H; fn same(h: H): H; fn get(h: H): N; }
   Library U { use Q; data P[A] { P0; P1(A, P[A]); } fn len[X](p: P[X]): N { match p { P0 => Z; P1(a, r) => S(len(r)); } }
-    fn via(n: N): N { get(up(mk(n))) } fn back(n: N): N { get(same(mk(n))) } fn two(): N { len(P1(mk(Z), P1(mk(S(Z)), P0))) } }
+    fn via(n: N): N { get(up(mk(n))) } fn back(n: N): N { get(same(mk(n))) } fn two: N { len(P1(mk(Z), P1(mk(S(Z)), P0))) } }
   Impl I : Q { use U; data H { K(N, P[H]); } " ++ impl ++ " fn up(h) { match h { K(n, p) => K(S(n), P1(h, p)); } } fn same(h) { h } fn inner(h: H): N { match h { K(n, p) => len(p); } } }
-  Library C { use U; use Q; fn main(): N { via(two()) } fn other(): N { back(S(Z)) } }"
+  Library C { use U; use Q; fn main: N { via(two) } fn other: N { back(S(Z)) } }"
 
 def examples : List (List String) := [["Box/Spec","Box/Twice","Box/Client"],["Frame/Spec","Frame/Direct"],["Queue/Spec","Queue/Chain","Queue/Client"],["Machine/Spec","Machine/Counter"],["Policy/Spec","Policy/Recent"],["Sort/Spec","Sort/Direct"]]
 

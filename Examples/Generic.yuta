@@ -8,7 +8,7 @@ Library Generic {
   law rotate_thrice[A](x: A, y: A, z: A): rotate(rotate(rotate((x, y, z)))) == (x, y, z) { refl }
 
   // One step of a machine: the new state and the reply.
-  fn advance[S, R, H](s: S, h: H, op: S -o (S, R)): (S, R, H) {
+  fn advance[S, R, H](s: S, h: H, op: type S -> (S, R)): (S, R, H) {
     let (t, r) = op(s);
     (t, r, h)
   }

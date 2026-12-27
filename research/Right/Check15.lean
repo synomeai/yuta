@@ -159,7 +159,7 @@ def mainCheck : IO Unit := do
       throw (.userError s!"no answer for {f}")
   if (answer? {} ms b "M" "p").isSome then throw (.userError "unexpected answer without hints")
   for src in [Tests.LambdaHints.wildcard,Tests.EmptyArms.source "Z" "",
-      "Library M { data N { Z; S; } fn flip(): N -> N { fn(x) { match x { Z => S; S => Z; } } } fn t(): N { flip()(Z) } }"] do
+      "Library M { data N { Z; S; } fn flip: N -> N { fn(x) { match x { Z => S; S => Z; } } } fn t: N { flip(Z) } }"] do
     inspect (← IO.ofExcept (parse "test" src))
   for name in ["Words","Laws","Local","Nest","Generic","Deep"] do
     IO.println name

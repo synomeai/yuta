@@ -19,13 +19,14 @@ def wrong (ms : List Module) : Option String :=
 
 /-! Trees at random. They keep to what the parser gives: a variable starts with
 a small letter, a pair ends in a part without a name, only a name can be
-applied, and names that stand together are different. -/
+applied, no list between parentheses is empty, and names that stand together are different. -/
 
 abbrev G := StateM StdGen
 def pick (n : Nat) : G Nat := modifyGet fun g => let (k,g) := randNat g 0 (n-1); (k,g)
 instance : Inhabited Mode := ⟨.index⟩
 def one [Inhabited α] (xs : List α) : G α := return xs[← pick xs.length]!
 def few (n : Nat) (x : G α) : G (List α) := do (List.range (← pick (n+1))).mapM fun _ => x
+def some_ (n : Nat) (x : G α) : G (List α) := do (List.range ((← pick n)+1)).mapM fun _ => x
 def maybe (x : G α) : G (Option α) := do if (← pick 2) == 0 then return none else some <$> x
 
 def smalls := ["x","y","f","L.g","refl"]
@@ -56,6 +57,12 @@ partial def pattern (names : List String) (n : Nat) : G (Pat × List String) := 
     let (b,xs) ← pattern xs (n-1)
     return (.tuple {} a b,xs)
 
+/-- A function has a parameter. -/
+def filled (ps : G (List Param)) : G (List Param) := do
+  match ← ps with
+  | [] => return [.mk {} none "" (some (.name {} "A" []))]
+  | ps => return ps
+
 mutual
 partial def tree (n : Nat) : G Syn := do
   if n == 0 then match ← pick 5 with
@@ -67,12 +74,12 @@ partial def tree (n : Nat) : G Syn := do
   match ← pick 12 with
   | 0 => return .name {} (← one (smalls ++ bigs)) (← few 2 sub)
   | 1 | 2 =>
-    let f : Syn := .call {} (.name {} (← one (smalls ++ bigs)) (← few 1 sub)) (← few 3 sub)
-    if (← pick 4) == 0 then return .call {} f (← few 2 sub) else return f
+    let f : Syn := .call {} (.name {} (← one (smalls ++ bigs)) (← few 1 sub)) (← some_ 3 sub)
+    if (← pick 4) == 0 then return .call {} f (← some_ 2 sub) else return f
   | 3 | 4 => return .same {} (← sub) (← sub)
-  | 5 | 6 => return .arrow {} ((← pick 2) == 0) (← types 3 (n-1)) (← sub)
+  | 5 | 6 => return .arrow {} ((← pick 2) == 0) (← filled (types 3 (n-1))) (← sub)
   | 7 => return .tuple {} (.mk {} (← usage) (← one ("" :: "" :: own)) (some (← sub))) (← sub)
-  | 8 => return .lam {} (← params (n-1)) (← sub)
+  | 8 => return .lam {} (← filled (params (n-1))) (← sub)
   | 9 =>
     let arms ← few 3 do
       let (p,_) ← pattern (own.drop 1) 2

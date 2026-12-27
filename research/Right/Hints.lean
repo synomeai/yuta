@@ -12,17 +12,17 @@ def pre := "Library M {
   fn generic(x: N -> N): N -> N -> N {
     fn(y,w) { match x(y) { Z => Z; S => S; } }
   }
-  fn special(): N -> N -> N {
+  fn special: N -> N -> N {
     fn(y) { match y { Z => fn(w) { Z }; S => fn(w) { S }; } }
   }
-  fn left(): At(generic(ident)) { Here(generic(ident), Z) }
-  fn right(): At(special()) { Here(special(), S) }
+  fn left: At(generic(ident)) { Here(generic(ident), Z) }
+  fn right: At(special) { Here(special, S) }
 "
 
 def program (b : String) : String := "Library M {
   data N { Z; S; }
-  fn test(): N -> N -> N { " ++ b ++ " }
-  fn observe(): N { test()(Z)(S) }
+  fn test: N -> N -> N { " ++ b ++ " }
+  fn observe: N { test(Z)(S) }
 }"
 
 def src := program "fn(x) {
@@ -67,9 +67,9 @@ def swap (name s t : String) (different := true) : IO Unit := do
 def basic := "Library M {
   data N { Z; S; }
   data E {}
-  fn dead(): E -> N { fn(x) { match x {} } }
-  fn test(): N -> N { fn(x) { match x { Z => S; S => Z; } } }
-  fn observe(): N { test()(Z) }
+  fn dead: E -> N { fn(x) { match x {} } }
+  fn test: N -> N { fn(x) { match x { Z => S; S => Z; } } }
+  fn observe: N { test(Z) }
 }"
 
 def alter : IO Unit := do
@@ -99,9 +99,9 @@ def shift : IO Unit := do
   let a := "fn(y,w) { match y { Z => Z; S => S; } }"
   let c := "fn(y) { match y { Z => fn(w) { Z }; S => fn(w) { S }; } }"
   let use := fun (x last : String) => pre ++ "
-    fn guard(index f: N -> N -> N): (f == special()) -> N { fn(p) { Z } }
-    fn test(): N { let guarded = guard(" ++ x ++ "); " ++ last ++ " }
-    fn observe(): N { test() }
+    fn guard(index f: N -> N -> N): (f == special) -> N { fn(p) { Z } }
+    fn test: N { let guarded = guard(" ++ x ++ "); " ++ last ++ " }
+    fn observe: N { test }
   }"
   for (x,t) in [(a,Expr.global "M.special"),(c,Expr.app (.global "M.generic") (.global "M.ident"))] do
     let (ms,b) ← own (use x "Z")
@@ -159,7 +159,7 @@ def scopes : IO Unit := do
       fn f(a: N): N { useIt(fn(x) { match x { Z => a; S => S; } }, Z) }"),
     ("instances", "data B { F; T; }
       fn f[A](a: A): N -> A { fn(x) { match x { Z => a; S => a; } } }
-      fn p(): N { f[N](S)(Z) } fn q(): B { f[B](T)(Z) }"),
+      fn p: N { f[N](S)(Z) } fn q: B { f[B](T)(Z) }"),
     ("law", "fn run(f: N -> N): N { f(Z) }
       law ok: run(fn(x) { match x { Z => Z; S => S; } }) == Z { refl }"),
     ("nested match", "fn f(a: N): N -> N { fn(x) { match x { Z => a; S => match a { Z => Z; S => S; }; } } }"),
@@ -185,17 +185,17 @@ def scopes : IO Unit := do
           throw (IO.userError "missing trial hint")
   let (captured,cap) ← own "Library M { data N { Z; S; }
     fn pick(a: N, b: N): N -> N { fn(x) { match x { Z => a; S => b; } } }
-    fn observe(): N { pick(Z,S)(Z) }
+    fn observe: N { pick(Z,S)(Z) }
   }"
   check "reversed captures" captured (change cap "pick" fun h => {h with slots := h.slots.reverse}) false
-  let (_linked,placed) ← own "Spec A { data X; fn give: X; } Impl I : A { data X { One; } fn give { One } }\n    Library Client { use A; data N { Z; S; } fn f(): N -> X { fn(x) { match x { Z => give; S => give; } } } }"
+  let (_linked,placed) ← own "Spec A { data X; fn give: X; } Impl I : A { data X { One; } fn give { One } }\n    Library Client { use A; data N { Z; S; } fn f: N -> X { fn(x) { match x { Z => give; S => give; } } } }"
   IO.println s!"linked parts={placed.parts.length} names={placed.world.hints.map LambdaHint.owner}"
   unless placed.parts.length == 2 && placed.world.hints.any (fun h =>
       h.owner == "Client.f" && namesFamily "I.X" h.type && anyGlobal (· == "I.give") h.term) do
     throw (IO.userError "linked hint did not follow the filler")
 
   let ms ← parsed "Library M { data N { Z; S; }
-    fn f(): N -> N { fn(x) { match x { Z => ?hole; S => S; } } } }"
+    fn f: N -> N { fn(x) { match x { Z => ?hole; S => S; } } } }"
   let (found,_) ← IO.ofExcept (fillHoles ms)
   if found.isEmpty then throw (IO.userError "no fill")
   for answer in found do
