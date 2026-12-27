@@ -40,23 +40,48 @@ theorem equalLooks {n l r} (none : c.waiting = []) : (∀ {b d}, equal n l r v c
 -- It is a number that no proof should count to.
 attribute [local irreducible] deep
 
+/-- A true result means that every case was checked inside `holds`. -/
+theorem holdsCovered {x : R Bool} (q : equal.holds x v c = .ok (true,d)) :
+    Covered (do unless ← x do throw (.wrong "")) v c := by
+  unfold equal.holds at q
+  rw [runCatch] at q
+  split at q
+  · rename_i h
+    cases q
+    obtain ⟨_,_,p,_⟩ := runBind.mp h
+    exact everywhereCovers p
+  · cases q
+
+/-- If the comparison cannot request or rule out a case, it succeeded here. -/
+theorem holdsQuiet {x : R Bool} (quiet : ∀ {e}, x v c = .error e → ∃ m, e = .wrong m)
+    (q : equal.holds x v c = .ok (true,d)) : ∃ e, x v c = .ok (true,e) := by
+  cases holdsCovered q with
+  | holds p =>
+    obtain ⟨b,e,w,r⟩ := runBind.mp p
+    cases b
+    · cases r
+    · exact ⟨e,w⟩
+  | never p | opened p =>
+    rcases runError p with p | ⟨b,_,_,p⟩
+    · obtain ⟨_,h⟩ := quiet p; cases h
+    · cases b <;> cases p
+
 theorem equalAtLooks : ∀ {n a l r c}, c.waiting = [] → ∀ {e}, equalAt n a l r v c = .error e → ∃ m, e = .wrong m
   | 0,_,_,_,_,_,_,q => by cases q; exact ⟨_,rfl⟩
   | n+1,a,l,r,c,still,e,q => by
     unfold equalAt at q
-    rcases runError q with q | ⟨b,_,p,q⟩
+    rcases runError q with q | ⟨_,_,_,q⟩
     · exact (equalLooks still).2 q
-    cases (equalLooks still).1 p
     split at q
     · cases q
-    rcases runError q with q | ⟨a',_,p₁,q₁⟩
-    · exact (Quiet.settle a v c).2 _ q
-    obtain ⟨rfl,_⟩ := (Quiet.settle a v _).1 _ _ p₁
+    rcases runError q with q | ⟨_,_,_,q₁⟩
+    · exact (Quiet.settle a v _).2 _ q
     split at q₁
-    · rcases runError q₁ with q | ⟨_,_,p,q₂⟩
+    · rcases runError q₁ with q | ⟨_,_,_,q₂⟩
       · cases q
-      cases p
-      exact equalAtLooks (c := Case.more _ _) still q₂
+      unfold equal.holds at q₂
+      rw [runCatch] at q₂
+      split at q₂ <;> cases q₂
     · cases q₁
 
 theorem equalAtSame : ∀ {n a l r c L θ d}, c.waiting = [] → equalAt n a l r v c = .ok (true,d) → Made L v c → Good L θ s v c → In L 0 l → In L 0 r → In L 0 a →
@@ -78,6 +103,7 @@ theorem equalAtSame : ∀ {n a l r c L θ d}, c.waiting = [] → equalAt n a l r
     · rename_i k u x t
       obtain ⟨_,_,p₂,q₂⟩ := runBind.mp q₁
       cases p₂
+      obtain ⟨_,q₂⟩ := holdsQuiet (fun q => equalAtLooks (c := c.more x) still q) q₂
       have ty' : Ty s.fams (.pi k u (θ.act x) (θ.act t)) := by have := ty.conv e; rwa [SigMap.act] at this
       refine .each (by have := e; unfold Agree at this; rw [SigMap.act] at this; exact this) fun w sh j => ?_
       have m' := m.more ka'.1
