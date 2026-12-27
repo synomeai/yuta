@@ -1,4 +1,0 @@
-Library Big {
-  use Word; use Decimal; use Columns;
-  law huge(a: N): word(S(a), 0) == word(S(a), 0) { refl }
-}
