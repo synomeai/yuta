@@ -211,15 +211,12 @@ def assessing (all : List Module) (diagnose : Bool) : Steps (Except Refused Buil
   let (w,placed) ← link parts
   return .ok ⟨{w with fillers := all.filterMap fun m => m.of.map (·,m.name)},[],trials,placed⟩
 
-def assess (all : List Module) (diagnose : Bool) : Err (Except Refused Built) := (assessing all diagnose).last
-
-/-- `assess`, for those who only want the program. -/
-def built (diagnose : Bool) (all : List Module) : Err Built := do
-  match ← assess all diagnose with
+/-- The one builder that decides what is accepted. It stops at the first fault.
+To tell the others, `assessing` reads what was refused once more. -/
+def build (all : List Module) : Err Built := do
+  match ← (assessing all false).last with
   | .ok b => return b
   | .error _ => throw "refused"
-
-def build (all : List Module) : Err Built := built false all
 
 /-! Running. The machine and the kernel compute the same call, and must agree. -/
 

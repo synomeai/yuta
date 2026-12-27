@@ -72,21 +72,27 @@ private def tell (told : IO.Ref Told) (w : World) : IO Unit := do
     IO.eprintln (h.show ++ witness tries w h)
   (← IO.getStderr).flush
 
-private def check (files rest : List String) : Run UInt32 := do
-  let all ← readAll files
-  -- A fault is told as soon as its declaration was read, and the rest is read on.
+/-- Tell what is wrong in modules that were refused with `why`. Each fault is
+told as soon as its declaration was read, and the rest is read on. Nothing that
+is found here can accept them. -/
+private def diagnose (all : List Module) (why : String) : Run UInt32 := do
   let told ← IO.mkRef {}
-  let ⟨r,same⟩ ← (assessing all true).follow (tell told)
-  match made : r with
+  match ← (liftM ((assessing all true).follow (tell told)) : Run (Err (Except Refused Built))) with
   | .error e => throw e
   | .ok (.error r) =>
     let waiting := (r.faults.filterMap fun (_,h) => if h.kind matches .waiting _ then some h.pos else none).eraseDups
     throw s!"{(← told.get).faults.length} wrong, {waiting.length} waiting for them"
-  | .ok (.ok raw) =>
+  | .ok (.ok _) => throw why
+
+private def check (files rest : List String) : Run UInt32 := do
+  let all ← readAll files
+  match made : build all with
+  | .error e => diagnose all e
+  | .ok raw =>
     unless raw.owed.isEmpty do
       IO.println (unfinished raw.owed)
       return 1
-    let b := release (← MonadExcept.ofExcept (finishBuild (built true) all raw (by simp only [built,assess,same,made]; rfl)))
+    let b := release (← MonadExcept.ofExcept (finishBuild build all raw made))
     if rest.isEmpty then
       let missing := openHoles all
       IO.println (if missing.isEmpty then "checked" else s!"checked, open: {", ".intercalate (missing.map Prod.snd)}")
@@ -169,18 +175,18 @@ private def exchange (old new move rest : List String) : Run UInt32 := do
   | .ok b =>
     let ready ← if b.owed.isEmpty then do
         let checked := release (← MonadExcept.ofExcept (finishBuild allAtOnce all b made))
-        pure (some ({program := all, checked} : Filled allAtOnce))
+        pure (some (⟨all,checked⟩ : (ms : List Module) × CheckedWorld allAtOnce ms))
       else do
         let more ← MonadExcept.ofExcept (outline all (·.name == spec.name))
-        let (found,_) ← MonadExcept.ofExcept (fillHoles (all ++ more) 1 {look := allAtOnce, left := 1000} allAtOnce)
-        pure found.head?
-    let some f := ready | IO.println (unfinished b.owed); return 1
+        let (found,_) ← MonadExcept.ofExcept (fillHoles all more 1 {look := allAtOnce, left := 1000} allAtOnce)
+        pure (found.head?.map fun f => ⟨f.program,f.checked⟩)
+    let some ⟨program,checked⟩ := ready | IO.println (unfinished b.owed); return 1
     if rest.isEmpty then
       unless b.owed.isEmpty do
         let old := all.map Module.text
-        IO.println (printed (f.program.filter fun m => !old.contains m.text))
+        IO.println (printed (program.filter fun m => !old.contains m.text))
       IO.println "exchangeable"
-    runs f.program f.checked rest
+    runs program checked rest
   return 0
 
 def main (args : List String) : IO UInt32 := do

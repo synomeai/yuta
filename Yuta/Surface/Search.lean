@@ -571,11 +571,6 @@ def outline (all : List Module) (which : Module → Bool := fun _ => true) (shap
                       via := if fns.isEmpty && impl.isNone && chosen.isEmpty then none else some (impl.getD ("Found" ++ s.name)), items := shown ++ laws}]
   return out
 
-structure Filled (prepare : Builder) where
-  /-- The program with its holes filled, read back from the text it prints. -/
-  program : List Module
-  checked : CheckedWorld prepare program
-
 private def named (all : List Module) : List (String × Bool) :=
   all.flatMap fun m => m.items.flatMap fun
     | .fn d => ((d.body.map holesOf).getD []).map (·,d.law)
@@ -584,22 +579,47 @@ where
   holesOf (t : Syn) : List String :=
     ((t.map id fun p y => .name p ("?" ++ y) []).refs []).filter (·.startsWith "?") |>.map fun x => (x.drop 1).toString
 
-/-- Fill every hole in `all`. Each answer has been printed, read and accepted
-as if someone had written it. -/
-def fillHoles (all : List Module) (most : Nat := 1) (plan : Plan := {}) (prepare : Builder := build) :
-    Err (List (Filled prepare) × Bool) := do
-  let holes := (named all).eraseDups
+/-- `program` has the modules of `all` in their places, with the same
+declarations, and then those of `more`. Only a declaration with a hole may
+have another body. -/
+def kept (all more program : List Module) : Bool :=
+  let same := fun (m n : Module) => m.role == n.role && m.name == n.name && m.of == n.of && m.via == n.via &&
+    m.items.length == n.items.length && (m.items.zip n.items).all fun (i,j) =>
+      let open_ := !(named [{m with items := [i]}]).isEmpty
+      let bare : Item → String := fun | .fn d => (Item.fn (if open_ then {d with body := none} else d)).text | i => i.text
+      bare i == bare j
+  let given := all ++ more
+  program.length == given.length && (given.zip program).all fun (m,n) => same m n
+
+/-- An answer of the search for `all`, with the modules `more` that it added.
+How it was found does not matter: both properties were checked on the answer. -/
+structure Filled (prepare : Builder) (all : List Module) where
+  more : List Module
+  /-- The program with its holes filled, read back from the text it prints. -/
+  program : List Module
+  checked : CheckedWorld prepare program
+  /-- What was written is still there. -/
+  kept : kept all more program = true
+
+/-- Fill every hole in `all` and `more`. Each answer has been printed, read and
+accepted as if someone had written it. -/
+def fillHoles (all : List Module) (more : List Module := []) (most : Nat := 1) (plan : Plan := {}) (prepare : Builder := build) :
+    Err (List (Filled prepare all) × Bool) := do
+  let start := all ++ more
+  let holes := (named start).eraseDups
   let laws := holes.filterMap fun (x,l) => if l then some x else none
-  let (found,plan) := (ways all (holes.filterMap fun (x,l) => if l then none else some x) laws most).run plan
+  let (found,plan) := (ways start (holes.filterMap fun (x,l) => if l then none else some x) laws most).run plan
   -- What is not accepted is no answer.
   let done := found.filterMap fun p => (do
     let program := (← p.mapM fun m => parse m.name m.text).flatten
-    return ({program, checked := release (← certify prepare program)} : Filled prepare) : Err (Filled prepare)).toOption
+    let checked := release (← certify prepare program)
+    if kept : kept all more program then return {more, program, checked, kept}
+    throw "the search changed what was written" : Err (Filled prepare all)).toOption
   return (done,plan.left == 0)
 
 /-- Fill what the Specs of `all` leave open. Hidden types that nobody chose
 are guessed, in one way after another. -/
-def fillSpecs (all : List Module) (most : Nat := 1) (plan : Plan := {}) : List (Filled build) × Bool := Id.run do
+def fillSpecs (all : List Module) (most : Nat := 1) (plan : Plan := {}) : List (Filled build all) × Bool := Id.run do
   -- A guess is one of several, and a large program takes longer to check. One
   -- that leaves only proofs to find is worth more.
   let guessed := fun (more : List Module) =>
@@ -611,7 +631,7 @@ def fillSpecs (all : List Module) (most : Nat := 1) (plan : Plan := {}) : List (
     | .error _ => [Choice.seen,.built,.point].filterMap fun shape => (outline all (shape := some shape)).toOption.map guessed
   let mut out := false
   for (more,plan) in ways do
-    if let .ok (found@(_::_),short) := fillHoles (all ++ more) most plan then return (found,short)
+    if let .ok (found@(_::_),short) := fillHoles all more most plan then return (found,short)
     else out := true
   return ([],out)
 
