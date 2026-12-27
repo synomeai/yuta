@@ -31,7 +31,7 @@ Library Totals {
   law first(b: Byte, i: Bit, l: U64, w: U64, n: U64):
       see(Count(l, w, n, i), b) == bump(Count(l, w, n, letters(b)), newline(b), begins(i, b)) {
     let (e, f, g) = flags(b);
-    rewrite e; rewrite f;
+    rewrite e;
     match letters(b) {
       0 => match i { 0 => match newline(b) { 0 => refl; 1 => refl; }; 1 => match newline(b) { 0 => refl; 1 => refl; }; };
       1 => rewrite g; match i { 0 => refl; 1 => refl; };

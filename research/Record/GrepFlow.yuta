@@ -196,7 +196,7 @@ Proof GrepFinds : Flow for Grep {
             match f { 0 => (refl, refl); 1 => (refl, refl); };
         };
       };
-      More(b, q) => rewrite nl(b); match Wanted.newline(b) {
+      More(b, q) => match Wanted.newline(b) {
         0 => rewrite longer(l, b, lines(q)); scan(q, p, More(b, l), t, f);
         1 => rewrite reversed(p, l); match Wanted.has(p, back(l, End)) {
           0 => rewrite <- emptyLine(lines(q)); scan(q, p, End, t, f);
