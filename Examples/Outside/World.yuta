@@ -1,0 +1,50 @@
+// What the outside may do when the output is a file, for any tool. A tool never
+// holds the world: it only asks and is answered. Whatever is not fixed by the
+// request is a choice, made by nobody we know. Every choice gives an answer, so
+// the rules cannot contradict each other and cannot be empty.
+Library World {
+  use Word; use Bytes; use System;
+
+  // `read` is what the input has handed over, `whole` whether it said that was
+  // all, `temp` a file of our own, `target` the file others can see, and `went` how it went so far.
+  data Files { Files(read: Bytes, whole: Bit, temp: Bytes, target: Bytes, went: Went); }
+  data Went {
+    Well;                   // whatever was asked was done
+    Badly;                  // something was not done, or we were not told
+    Unheard;                // among it to put the output in place: it may be there or not
+  }
+  fn bad(g: Went): Went { match g { Unheard => Unheard; _ => Badly; } }
+  data Choice {
+    Works;                  // as asked
+    Hands(Bytes);           // the input hands over these
+    Breaks(Bytes);          // it fails, and our own file holds these
+    Quiet(Bit);             // no answer: 1 when it was done all the same, 0 when not
+  }
+  data Answered { Answered(Reply, Files); }
+  fn act(f: Files, q: Request, c: Choice): Answered {
+    match f { Files(read, whole, temp, target, g) => match q {
+      Read => match c {
+        Works => Answered(Eof, Files(read, 1, temp, target, g));
+        Hands(b) => Answered(Got(b), Files(cat(read, b), 0, temp, target, g));
+        Breaks(b) => Answered(Failed, Files(read, whole, temp, target, bad(g)));
+        Quiet(d) => Answered(Silent, Files(read, whole, temp, target, bad(g)));
+      };
+      Write(b) => match c {
+        Works => Answered(Done, Files(read, whole, cat(temp, b), target, g));
+        Hands(x) => Answered(Failed, Files(read, whole, temp, target, bad(g)));
+        Breaks(x) => Answered(Failed, Files(read, whole, x, target, bad(g)));
+        Quiet(d) => Answered(Silent, Files(read, whole, temp, target, bad(g)));
+      };
+      Commit => match c {
+        Works => Answered(Done, Files(read, whole, End, temp, g));
+        Hands(x) => Answered(Failed, Files(read, whole, temp, target, bad(g)));
+        Breaks(x) => Answered(Failed, Files(read, whole, x, target, bad(g)));
+        Quiet(d) => match d {
+          1 => Answered(Silent, Files(read, whole, End, temp, Unheard));
+          0 => Answered(Silent, Files(read, whole, temp, target, Unheard));
+        };
+      };
+      Discard => Answered(Done, Files(read, whole, End, target, g));
+    }; }
+  }
+}

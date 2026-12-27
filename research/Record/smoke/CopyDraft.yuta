@@ -1,0 +1,16 @@
+Impl Copy : Careful {
+  data State { Reading; Writing(Bytes); Closing; Dropping; Ended(Byte); }
+  fn start(arg) { Reading }
+  fn turn(s) {
+    match s { Reading => Ask(Read); Writing(b) => Ask(Write(b)); Closing => Ask(Commit); Dropping => Ask(Discard); Ended(n) => Stop(n); }
+  }
+  fn next(s, a) {
+    match s {
+      Reading => match a { Got(b) => Writing(b); Eof => Closing; _ => Dropping; };
+      Writing(b) => match a { Done => Reading; _ => Dropping; };
+      Closing => match a { Done => Ended(0); Failed => Dropping; _ => Ended(2); };
+      Dropping => Ended(1);
+      Ended(n) => Ended(n);
+    }
+  }
+}

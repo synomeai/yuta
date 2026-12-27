@@ -1,0 +1,16 @@
+// The usual last steps of a tool in the usual order.
+Library Steps {
+  use Word; use Bytes; use System; use Talk;
+  fn exit[S](n: Byte): Talk[Request, Reply, After[S, Byte]] { ret(Done(n)) }
+  // Have the output put in place, and end with `n`, or with 2 when that fails.
+  fn finish[S](n: Byte): Talk[Request, Reply, After[S, Byte]] {
+    ask(Commit, fn(r) { match r { Done => exit(n); _ => exit(2); } })
+  }
+  fn say[S](b: Bytes, n: Byte): Talk[Request, Reply, After[S, Byte]] {
+    ask(Write(b), fn(r) { match r { Done => finish(n); _ => exit(2); } })
+  }
+  // What a loop asks now. It never stops with a state for another round: `next` goes on with it.
+  fn now[S](t: Talk[Request, Reply, After[S, Byte]]): System.Turn {
+    match Talk.turn(t) { Talk.Next(q) => System.Ask(q); Talk.Stop(x) => match x { Again(s) => System.Stop(2); Done(n) => System.Stop(n); }; }
+  }
+}

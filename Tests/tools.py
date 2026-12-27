@@ -4,8 +4,8 @@ import subprocess
 import sys
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
-HOST = ROOT / ".lake/build/bin/tool-host"
-FIRST = ["Word/Word", "Word/Bytes", "Tool/Talk", "Tool/System"]
+HOST = ROOT / ".lake/build/bin/host"
+FIRST = ["Tool/Talk", "Tool/Steps"]
 WC = FIRST + ["Count/Count", "Tool/Decimal", "Tool/Wc"]
 GREP = FIRST + ["Tool/Grep"]
 

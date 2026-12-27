@@ -1,18 +1,18 @@
 // wc: lines, words and bytes of what it reads.
-Library Main {
-  use Word; use Bytes; use Count; use Decimal; use Talk; use System;
+Impl Wc : Tool {
+  use Word; use Bytes; use Count; use Decimal; use Talk; use Steps;
   fn report(c: Count): Bytes {
     match c { Count(l, w, n, inside) => show(l, More(32, show(w, More(32, show(n, More(10, End)))))); }
   }
-  fn round(c: Count): Round[Request, Reply, Count, Exit] {
-    Ask(Read, fn(r) { match r {
+  fn round(c: Count): Round[Request, Reply, Count, Byte] {
+    Round(Read, fn(r) { match r {
       Got(b) => ret(Again(count(b, c)));
       Eof => say(report(c), 0);
       _ => exit(2);
     } })
   }
-  // For the loop outside.
-  fn start(arg: Bytes): Talk[Request, Reply, After[Count, Exit]] { begin(round, none) }
-  fn question(t: Talk[Request, Reply, After[Count, Exit]]): Turn[Request, After[Count, Exit]] { turn(t) }
-  fn answer(t: Talk[Request, Reply, After[Count, Exit]], a: Reply): Talk[Request, Reply, After[Count, Exit]] { next(round, t, a) }
+  data State { At(Talk[Request, Reply, After[Count, Byte]]); }
+  fn start(arg) { At(begin(round, none)) }
+  fn turn(s) { match s { At(t) => now(t); } }
+  fn next(s, a) { match s { At(t) => At(Talk.next(round, t, a)); } }
 }

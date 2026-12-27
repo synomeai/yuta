@@ -1,7 +1,7 @@
 """Run the tests of the language: python3 Tests/run.py [NAME ...]
 
-First `lake build yuta Tests source-meaning one-link one-parser round-trip
-copy-host tool-host qualified`. With names, only the tests that contain one of them. About ten minutes on four cores."""
+First `lake build yuta Tests source-meaning one-link one-parser round-trip host
+qualified`. With names, only the tests that contain one of them. About ten minutes on four cores."""
 import concurrent.futures
 import pathlib
 import subprocess
@@ -24,7 +24,7 @@ TESTS = [
     LEAN + ["Tests/OneReread.lean"],
     [BIN + "source-meaning", "4000"],
     [BIN + "qualified", "4000"],
-    [sys.executable, "Tests/copy_host.py"],
+    [sys.executable, "Tests/outside.py"],
     [sys.executable, "Tests/long.py"],
     [sys.executable, "Tests/tools.py"],
     [sys.executable, "Tests/spec_parts.py"],

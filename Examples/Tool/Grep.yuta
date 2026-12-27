@@ -1,7 +1,7 @@
 // grep -F: the lines that contain some bytes. Lines are kept backwards while
 // they are read, so the pattern is kept backwards too.
-Library Main {
-  use Word; use Bytes; use Talk; use System;
+Impl Grep : Tool {
+  use Word; use Bytes; use Talk; use Steps;
   // Before `end`, backwards.
   fn back(a: Bytes, end: Bytes): Bytes { match a { End => end; More(x, r) => back(r, More(x, end)); } }
   fn zero(x: Byte): Bit { match x { 0 => 1; _ => 0; } }
@@ -26,21 +26,21 @@ Library Main {
   // The last line need not end.
   fn last(s: Seen): Seen { match s { Seen(p, line, out, f) => match line { End => s; More(x, r) => close(s); }; } }
 
-  fn finish(s: Seen): Talk[Request, Reply, After[Seen, Exit]] {
-    match s { Seen(p, line, out, f) => match f { 0 => exit(1); 1 => say(back(out, End), 0); }; }
+  fn over(s: Seen): Talk[Request, Reply, After[Seen, Byte]] {
+    match s { Seen(p, line, out, f) => match f { 0 => finish(1); 1 => say(back(out, End), 0); }; }
   }
-  fn round(s: Seen): Round[Request, Reply, Seen, Exit] {
-    Ask(Read, fn(r) { match r {
+  fn round(s: Seen): Round[Request, Reply, Seen, Byte] {
+    Round(Read, fn(r) { match r {
       Got(b) => match read(b, s) { Seen(p, line, out, f) => match out {
         End => ret(Again(Seen(p, line, End, f)));
-        More(x, o) => ask(Write(back(out, End)), fn(a) { match a { Written => ret(Again(Seen(p, line, End, f))); _ => exit(2); } });
+        More(x, o) => ask(Write(back(out, End)), fn(a) { match a { Done => ret(Again(Seen(p, line, End, f))); _ => exit(2); } });
       }; };
-      Eof => finish(last(s));
+      Eof => over(last(s));
       _ => exit(2);
     } })
   }
-  // For the loop outside.
-  fn start(arg: Bytes): Talk[Request, Reply, After[Seen, Exit]] { begin(round, Seen(back(arg, End), End, End, 0)) }
-  fn question(t: Talk[Request, Reply, After[Seen, Exit]]): Turn[Request, After[Seen, Exit]] { turn(t) }
-  fn answer(t: Talk[Request, Reply, After[Seen, Exit]], a: Reply): Talk[Request, Reply, After[Seen, Exit]] { next(round, t, a) }
+  data State { At(Talk[Request, Reply, After[Seen, Byte]]); }
+  fn start(arg) { At(begin(round, Seen(back(arg, End), End, End, 0))) }
+  fn turn(s) { match s { At(t) => now(t); } }
+  fn next(s, a) { match s { At(t) => At(Talk.next(round, t, a)); } }
 }

@@ -1,0 +1,109 @@
+// A copy that insists on two consecutive EOFs and two successful
+// replacements. It retries explicit failures, even after the first Commit.
+Impl Repeat : Careful {
+  data State { Gather(Bytes, Bit); Send(Bytes, Bit); Put(Bytes, Bit); Reset(Bytes, Bit); Ended(Byte); }
+  fn start(arg) { Gather(End, 0) }
+  fn turn(s) { match s {
+    Gather(r, w) => Ask(Read); Send(r, i) => Ask(Write(r)); Put(r, i) => Ask(Commit);
+    Reset(r, i) => Ask(Discard); Ended(n) => Stop(n);
+  } }
+  fn next(s, a) { match s {
+    Gather(r, w) => match a {
+      Got(b) => Gather(cat(r, b), 0);
+      Eof => match w { 0 => Gather(r, 1); 1 => Send(r, 0); };
+      _ => Gather(r, w);
+    };
+    Send(r, i) => match a { Done => Put(r, i); _ => Reset(r, i); };
+    Put(r, i) => match a {
+      Done => match i { 0 => Send(r, 1); 1 => Ended(0); };
+      Failed => Reset(r, i);
+      _ => Ended(2);
+    };
+    Reset(r, i) => Send(r, i);
+    Ended(n) => Ended(n);
+  } }
+  fn dst(i: Bit, r: Bytes, o: Bytes): Bytes { match i { 0 => o; 1 => r; } }
+  data Good(m: Moment, arg: Bytes, old: Bytes) {
+    Input(a: Bytes, o: Bytes, r: Bytes, w: Bit, g: Went): Good(At(Gather(r, w), Files(r, w, End, o, g)), a, o);
+    Output(a: Bytes, o: Bytes, r: Bytes, i: Bit, g: Went): Good(At(Send(r, i), Files(r, 1, End, dst(i, r, o), g)), a, o);
+    Full(a: Bytes, o: Bytes, r: Bytes, i: Bit, g: Went): Good(At(Put(r, i), Files(r, 1, r, dst(i, r, o), g)), a, o);
+    Clear(a: Bytes, o: Bytes, r: Bytes, i: Bit, t: Bytes, g: Went): Good(At(Reset(r, i), Files(r, 1, t, dst(i, r, o), g)), a, o);
+    Exit(a: Bytes, o: Bytes, n: Byte, f: Files, h: Told(Stop(n), f, a, o)): Good(At(Ended(n), f), a, o);
+  }
+}
+Proof Twice : Careful for Repeat {
+  law starts(arg, old) { Input(arg, old, End, 0, Well) }
+  law fit(i: Bit, a: Bytes, o: Bytes, r: Bytes, t: Bytes, g: Went): Fits(Files(r, 1, t, dst(i, r, o), g), a, o) {
+    match i { 0 => Before(r, 1, t, g, a, o); 1 => After(r, t, g, a, o); }
+  }
+  law keeps(m, arg, old, c, h) {
+    match h {
+      Input(a, o, r, w, g) => match c {
+        Works => match w { 0 => Input(a, o, r, 1, g); 1 => Output(a, o, r, 0, g); };
+        Hands(b) => Input(a, o, cat(r, b), 0, g);
+        Breaks(x) => Input(a, o, r, w, bad(g)); Quiet(d) => Input(a, o, r, w, bad(g));
+      };
+      Output(a, o, r, i, g) => match c {
+        Works => Full(a, o, r, i, g);
+        Hands(x) => Clear(a, o, r, i, End, bad(g));
+        Breaks(x) => Clear(a, o, r, i, x, bad(g));
+        Quiet(d) => Clear(a, o, r, i, End, bad(g));
+      };
+      Full(a, o, r, i, g) => match c {
+        Works => match i {
+          0 => Output(a, o, r, 1, g);
+          1 => Exit(a, o, 0, Files(r, 1, End, r, g), Placed(r, g, a, o));
+        };
+        Hands(x) => Clear(a, o, r, i, r, bad(g));
+        Breaks(x) => Clear(a, o, r, i, x, bad(g));
+        Quiet(d) => match d {
+          0 => let f = Files(r, 1, r, dst(i, r, o), Unheard);
+            Exit(a, o, 2, f, Either(f, a, o, refl, fit(i, a, o, r, r, Unheard)));
+          1 => let f = Files(r, 1, End, r, Unheard);
+            Exit(a, o, 2, f, Either(f, a, o, refl, After(r, End, Unheard, a, o)));
+        };
+      };
+      Clear(a, o, r, i, t, g) => Output(a, o, r, i, g);
+      Exit(a, o, n, f, k) => Exit(a, o, n, f, k);
+    }
+  }
+  law tells(s, f, arg, old, h) {
+    match h {
+      Input(a, o, r, w, g) => Going(Read, Files(r, w, End, o, g), a, o, Before(r, w, End, g, a, o));
+      Output(a, o, r, i, g) => Going(Write(r), Files(r, 1, End, dst(i, r, o), g), a, o, fit(i, a, o, r, End, g));
+      Full(a, o, r, i, g) => Going(Commit, Files(r, 1, r, dst(i, r, o), g), a, o, fit(i, a, o, r, r, g));
+      Clear(a, o, r, i, t, g) => Going(Discard, Files(r, 1, t, dst(i, r, o), g), a, o, fit(i, a, o, r, t, g));
+      Exit(a, o, n, v, k) => k;
+    }
+  }
+  fn count(p: Pieces): Steps {
+    match p { Last => Next(Next(Next(Next(Next(Next(Enough)))))); Piece(b, q) => Next(count(q)); }
+  }
+  law finite(p: Pieces, r: Bytes, w: Bit, o: Bytes, g: Went): stops(play(count(p), At(Gather(r, w), Files(r, w, End, o, g)), p)) == 1 {
+    match p {
+      Last => match w { 0 => refl; 1 => refl; };
+      Piece(b, q) => finite(q, cat(r, b), 0, o, g);
+    }
+  }
+  law ends(m, arg, old, p, h) {
+    match h {
+      Input(a, o, r, w, g) => (count(p), finite(p, r, w, o, g));
+      Output(a, o, r, i, g) => (Next(Next(Next(Next(Enough)))), { match i { 0 => refl; 1 => refl; } });
+      Full(a, o, r, i, g) => (Next(Next(Next(Enough))), { match i { 0 => refl; 1 => refl; } });
+      Clear(a, o, r, i, t, g) => (Next(Next(Next(Next(Next(Enough))))), { match i { 0 => refl; 1 => refl; } });
+      Exit(a, o, n, v, k) => (Enough, refl);
+    }
+  }
+  // Failure forever is outside the premise of ends.
+  fn failures(n: Steps): Choices {
+    match n { Enough => Now; Next(k) => Then(failures(k), Breaks(End)); }
+  }
+  law waiting(n: Steps): run(begin(End, End), failures(Next(n))) == At(Gather(End, 0), Files(End, 0, End, End, Badly)) {
+    match n { Enough => refl; Next(k) => rewrite waiting(k); refl; }
+  }
+  fn first(r: Bytes): Choices { Then(Then(Then(Then(Then(Then(Now, Works), Hands(r)), Works), Works), Works), Works) }
+  law afterFirst(r: Bytes, o: Bytes): run(begin(End, o), first(r)) == At(Send(r, 1), Files(r, 1, End, r, Well)) { refl }
+  law again(r: Bytes, o: Bytes): run(begin(End, o), Then(first(r), Works)) == At(Put(r, 1), Files(r, 1, r, r, Well)) { refl }
+  law twice(r: Bytes, o: Bytes): run(begin(End, o), Then(Then(first(r), Works), Works)) == At(Ended(0), Files(r, 1, End, r, Well)) { refl }
+  law known(r: Bytes, o: Bytes): run(begin(End, o), Then(Then(first(r), Works), Quiet(0))) == At(Ended(2), Files(r, 1, r, r, Unheard)) { refl }
+}

@@ -1,0 +1,103 @@
+// Consequences of Careful with no knowledge of a particular Good.
+Library Consequences {
+  use Word; use Bytes; use System; use World; use Careful; use Promises;
+
+  law alwaysOld(o: Bytes, cs: Choices): Good(run(At(start(End), Files(End, 0, End, o)), cs), End, o) {
+    always(End, o, cs)
+  }
+  law fits(t: Turn, f: Files, a: Bytes, o: Bytes, h: Told(t, f, a, o)): Fits(f, a, o) {
+    match h {
+      Going(q, g, x, y, k) => k;
+      InPlace(n, r, u, x, y, e) => After(r, u, x, y);
+      AsBefore(n, r, w, u, x, y, e) => Before(r, w, u, x, y);
+      Unsure(n, g, x, y, e, k) => k;
+    }
+  }
+  law every(a: Bytes, o: Bytes, cs: Choices, s: State, f: Files, e: run(begin(a, o), cs) == At(s, f)):
+    Fits(f, a, o) { fits(turn(s), f, a, o, told(a, o, cs, s, f, e)) }
+  fn beforeEof(f: Files, o: Bytes): Bytes {
+    match f { Files(r, w, t, dst) => match w { 0 => dst; 1 => o; }; }
+  }
+  law prior(f: Files, a: Bytes, o: Bytes, h: Fits(f, a, o)): beforeEof(f, o) == o {
+    match h { Before(r, w, t, x, y) => match w { 0 => refl; 1 => refl; }; After(r, t, x, y) => refl; }
+  }
+  law notTrivial(s: State, h: Good(At(s, Files(End, 0, End, More(7, End))), End, End)): More(7, End) == End {
+    prior(Files(End, 0, End, More(7, End)), End, End,
+      fits(turn(s), Files(End, 0, End, More(7, End)), End, End, tells(s, Files(End, 0, End, More(7, End)), End, End, h)))
+  }
+  law onePlaced: (n: Byte, says(n) == Placed) {
+    let (cs, (s, (n, (h, e, k, l)))) = finishes(End, End, Last); (n, l)
+  }
+  // Erase target only. The tool cannot branch on it.
+  fn hide(m: Moment): Moment {
+    match m { At(s, f) => match f { Files(r, w, t, d) => At(s, Files(r, w, t, End)); }; }
+  }
+  law blind(m: Moment, c: Choice): hide(go(m, c)) == hide(go(hide(m), c)) {
+    match m { At(s, f) => match f { Files(r, w, t, d) => match turn(s) {
+      Stop(n) => refl;
+      Ask(q) => match q {
+        Read => match c { Works => refl; Hands(b) => refl; Breaks(b) => refl; Quiet(x) => refl; };
+        Write(b) => match c { Works => refl; Hands(v) => refl; Breaks(v) => refl; Quiet(x) => refl; };
+        Commit => match c { Works => refl; Hands(b) => refl; Breaks(b) => refl; Quiet(x) => match x { 0 => refl; 1 => refl; }; };
+        Discard => refl;
+      };
+    }; }; }
+  }
+  law same(a: Bytes, o: Bytes, d: Bytes, cs: Choices):
+    hide(run(begin(a, o), cs)) == hide(run(begin(a, d), cs)) {
+    match cs {
+      Now => refl;
+      Then(p, c) => rewrite blind(run(begin(a, o), p), c); rewrite same(a, o, d, p);
+        rewrite <- blind(run(begin(a, d), p), c); refl;
+    }
+  }
+  fn mustKeep(m: Moment, o: Bytes): Bytes {
+    match m { At(s, f) => beforeEof(f, o); }
+  }
+  law preserved(m: Moment, a: Bytes, o: Bytes, h: Good(m, a, o)): mustKeep(m, o) == o {
+    match m { At(s, f) => prior(f, a, o, fits(turn(s), f, a, o, tells(s, f, a, o, h))); }
+  }
+  fn test(t: Turn, f: Files, o: Bytes): Bytes {
+    match t { Ask(Commit) => match f { Files(r, w, u, d) => match w { 0 => u; 1 => o; }; }; _ => o; }
+  }
+  fn put(m: Moment, o: Bytes): Bytes { match m { At(s, f) => test(turn(s), f, o); } }
+  fn advance(s: State, f: Files, t: Turn): Moment {
+    match t { Ask(q) => hear(s, act(f, q, Works)); Stop(n) => At(s, f); }
+  }
+  law check(s: State, f: Files, t: Turn, o: Bytes, k: mustKeep(advance(s, f, t), o) == o):
+    test(t, f, o) == o {
+    match t {
+      Stop(n) => refl;
+      Ask(q) => match q {
+        Read => refl; Write(b) => refl; Discard => refl;
+        Commit => match f { Files(r, w, u, d) => match w { 0 => k; 1 => refl; }; };
+      };
+    }
+  }
+  law invariant(m: Moment, a: Bytes, o: Bytes, h: Good(m, a, o)): put(hide(m), o) == o {
+    match m { At(s, f) => match f { Files(r, w, u, d) =>
+      both(test(turn(s), Files(r, w, u, d), o), test(turn(s), Files(r, w, u, End), o), o,
+        ignores(turn(s), r, w, u, d, o), fromGood(s, Files(r, w, u, d), a, o, h));
+    }; }
+  }
+  law ignores(t: Turn, r: Bytes, w: Bit, u: Bytes, d: Bytes, o: Bytes):
+    test(t, Files(r, w, u, d), o) == test(t, Files(r, w, u, End), o) {
+    match t { Stop(n) => refl; Ask(q) => match q { Read => refl; Write(b) => refl; Commit => refl; Discard => refl; }; }
+  }
+  law fromGood(s: State, f: Files, a: Bytes, o: Bytes, h: Good(At(s, f), a, o)): test(turn(s), f, o) == o {
+    check(s, f, turn(s), o, preserved(go(At(s, f), Works), a, o, keeps(At(s, f), a, o, Works, h)))
+  }
+  law both(t: Bytes, x: Bytes, y: Bytes, l: t == x, r: t == y): x == y { rewrite <- l; r }
+  law noEarly(a: Bytes, o: Bytes, cs: Choices, s: State, r: Bytes, t: Bytes, dst: Bytes,
+    e: run(begin(a, o), cs) == At(s, Files(r, 0, t, dst)), q: turn(s) == Ask(Commit)): End == More(7, End) {
+    both(t, End, More(7, End), forced(a, o, cs, s, r, t, dst, e, q, End), forced(a, o, cs, s, r, t, dst, e, q, More(7, End)))
+  }
+  law forced(a: Bytes, o: Bytes, cs: Choices, s: State, r: Bytes, t: Bytes, dst: Bytes,
+    e: run(begin(a, o), cs) == At(s, Files(r, 0, t, dst)), q: turn(s) == Ask(Commit), d: Bytes): t == d {
+    both(put(hide(run(begin(a, o), cs)), d), t, d, byRun(run(begin(a, o), cs), s, r, t, dst, d, e, q),
+      { rewrite same(a, o, d, cs); invariant(run(begin(a, d), cs), a, d, always(a, d, cs)) })
+  }
+  law byRun(m: Moment, s: State, r: Bytes, t: Bytes, dst: Bytes, d: Bytes,
+    e: m == At(s, Files(r, 0, t, dst)), q: turn(s) == Ask(Commit)):
+    put(hide(m), d) == t { rewrite e; rewrite q; refl }
+}

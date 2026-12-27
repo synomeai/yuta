@@ -1,0 +1,10 @@
+// What a tool is, to the loop outside. The loop has the text of this file and of
+// `System` itself, and reads there the types of what it passes here. So no tool can come with
+// other ones, and a tool that is accepted fits the loop.
+Spec Tool {
+  use Word; use Bytes; use System;
+  data State;               // how far the tool is. Only the tool knows
+  fn start(arg: Bytes): State;
+  fn turn(s: State): Turn;
+  fn next(s: State, a: Reply): State;
+}

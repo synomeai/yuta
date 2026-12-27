@@ -1,0 +1,6 @@
+// Add helper laws in the scope where Plain.Of is visible.
+Proof Adapter : Tool for Plain {
+  law begins(a: Bytes): Tool.start(a) == Of(Careful.start(a)) { refl }
+  law asks(s: Careful.State): Tool.turn(Of(s)) == Careful.turn(s) { refl }
+  law moves(s: Careful.State, r: Reply): Tool.next(Of(s), r) == Of(Careful.next(s, r)) { refl }
+}
