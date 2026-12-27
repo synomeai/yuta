@@ -45,6 +45,9 @@ structure Case where
   env : UK2.Env
   next : Nat := 0
   parts : Nat := 0
+  /-- Original ground equations and their bottom-up transition table.
+  Keeping the inputs avoids feeding display terms back into the next graph. -/
+  equations : List (Expr × Expr) := []
   facts : List (Expr × Expr) := []
 
 /-- Why a reading stops. -/
@@ -109,23 +112,102 @@ def nodes : Expr → Nat
 termination_by t => t
 decreasing_by all_goals first | (simp_wf; omega) | (have := List.sizeOf_lt_of_mem ‹_›; simp_wf; omega)
 
-/-- Contract nested occurrences of the same pattern. -/
-def applyFact (x y t : Expr) : Expr :=
-  let u := replace x y 0 t
-  if u == t then t else
-  if _h : nodes u < nodes t then applyFact x y u else u
-termination_by nodes t
+abbrev Equations := List (Expr × Expr)
 
-/-- The newest substitution acts on the result of earlier ones. Computation
-can expose an old key, so give the result to the strictly shorter prefix. -/
-def replay : List (Expr × Expr) → Expr → E Expr
-  | [],t => return t
-  | (x,y)::earlier,t => do
-    let t ← replay earlier t
-    let u := applyFact x y t
-    if u == t then return t else replay earlier (← compute u)
+/-- A state of the bottom-up tree automaton is a term in its class.
+An absent transition builds an ordinary term from the child states. -/
+def target (fs : Equations) (t : Expr) := (fs.lookup t).getD t
 
-def settleAt (facts : List (Expr × Expr)) (t : Expr) := replay facts.reverse t
+def layer (f : Expr → Expr) : Expr → Expr
+  | .pi k b a t => .pi k b (f a) (f t)
+  | .lam k b a t => .lam k b (f a) (f t)
+  | .sigma b c a t => .sigma b c (f a) (f t)
+  | .app a t => .app (f a) (f t)
+  | .pack a x y => .pack (f a) (f x) (f y)
+  | .split x m b => .split (f x) (f m) (f b)
+  | .fam k xs => .fam k (xs.map f)
+  | .intro k i xs => .intro k i (xs.map f)
+  | .elim k r m bs x => .elim k r (f m) (bs.map f) (f x)
+  | t => t
+
+def canon (fs : Equations) (t : Expr) : Expr :=
+  target fs <| match t with
+  | .pi k b a u => .pi k b (canon fs a) (canon fs u)
+  | .lam k b a u => .lam k b (canon fs a) (canon fs u)
+  | .sigma b c a u => .sigma b c (canon fs a) (canon fs u)
+  | .app a u => .app (canon fs a) (canon fs u)
+  | .pack a x y => .pack (canon fs a) (canon fs x) (canon fs y)
+  | .split x m b => .split (canon fs x) (canon fs m) (canon fs b)
+  | .fam k xs => .fam k (xs.map (canon fs))
+  | .intro k i xs => .intro k i (xs.map (canon fs))
+  | .elim k r m bs x => .elim k r (canon fs m) (bs.map (canon fs)) (canon fs x)
+  | t => t
+termination_by t
+decreasing_by all_goals first | (simp_wf; omega) | (have := List.sizeOf_lt_of_mem ‹_›; simp_wf; omega)
+
+theorem canon_layer (fs : Equations) (t : Expr) :
+    canon fs t = target fs (layer (canon fs) t) := by
+  rw [canon.eq_def]; cases t <;> rfl
+
+/-- Did the new computation expose this key? -/
+def containsState (s t : Expr) : Bool :=
+  s == t || match t with
+  | .pi _ _ a b | .lam _ _ a b | .sigma _ _ a b | .app a b => containsState s a || containsState s b
+  | .pack a b c | .split a b c => containsState s a || containsState s b || containsState s c
+  | .intro _ _ xs | .fam _ xs => xs.any (containsState s)
+  | .elim _ _ m bs x => containsState s m || bs.any (containsState s) || containsState s x
+  | _ => false
+termination_by t
+decreasing_by all_goals first | (simp_wf; omega) | (have := List.sizeOf_lt_of_mem ‹_›; simp_wf; omega)
+
+def support (fs : Equations) (v : Expr) := fs.map fun p => containsState p.1 v
+
+/-- Only in the termination argument. No power set is built at runtime. -/
+def masks : Nat → List (List Bool)
+  | 0 => [[]]
+  | n+1 => (masks n).map (false :: ·) ++ (masks n).map (true :: ·)
+
+def remaining (fs : Equations) : List (List Bool) → List (List Bool)
+  | [] => masks fs.length
+  | x::xs => (remaining fs xs).erase x
+
+theorem freshMask {fs : Equations} {v seen} (h : support fs v ∉ seen) :
+    (remaining fs (support fs v :: seen)).length < (remaining fs seen).length := by
+  have mem : support fs v ∈ remaining fs seen := by
+    induction seen with
+    | nil =>
+      rw [remaining]; clear h
+      induction fs with
+      | nil => simp [support,masks]
+      | cons a fs ih =>
+        simp only [List.length_cons,masks,List.mem_append, List.mem_map]
+        cases q : containsState a.1 v
+        · exact .inl ⟨_,ih,by simp [support,q]⟩
+        · exact .inr ⟨_,ih,by simp [support,q]⟩
+    | cons a seen ih =>
+      simp only [List.mem_cons,not_or] at h
+      exact (List.mem_erase_of_ne h.1).mpr (ih h.2)
+  rw [remaining,List.length_erase_of_mem mem]
+  have := List.length_pos_of_mem mem
+  omega
+
+/-- Kernel reduction can expose a different set of keys, even when
+it grows a term. Between first visits to such sets require strict
+descent. This does not complete the combined reduction system. -/
+def reduceWith (fs : Equations) (seen : List (List Bool)) (t : Expr) : E Expr := do
+  let u := canon fs t
+  if u == t then return t
+  let v ← compute u
+  if v == u || v == t then return u
+  if _h : nodes v < nodes t then reduceWith fs seen v else
+  if _h : support fs t ∉ seen then reduceWith fs (support fs t :: seen) v else return canon fs v
+termination_by ((remaining fs seen).length, nodes t)
+decreasing_by
+  · exact Prod.Lex.right _ _h
+  · exact Prod.Lex.left _ _ (freshMask _h)
+
+def settleAt (facts : Equations) (t : Expr) : E Expr :=
+  if facts.isEmpty then .ok t else reduceWith facts [] t
 
 def settleIn (defs : List (String × Expr)) (facts : List (Expr × Expr)) (t : Expr) : E Expr := do
   settleAt facts (← compute (unmoved (← compute (expand defs t))))
@@ -361,59 +443,104 @@ def equation (p : Pos) (m : String) (a : Expr) : R (String × List Expr × Expr 
 
 /-! Cases -/
 
-/-- Prefer the constructor as the result, unless it contains the other
-side. In that case contract the larger expression. -/
-def oriented (a b : Expr) : Expr × Expr :=
-  if replace a (.univ 0) 0 b != b ||
-      (a matches .intro ..) && !(b matches .intro ..) && replace b (.univ 0) 0 a == a
-  then (b,a) else (a,b)
+namespace Ground
 
-mutual
-/-- Previously different keys may coincide. Decompose the resulting
-equation between constructor values, just as for the indices in agree. -/
-def rules (a b : Expr) : List (Expr × Expr) :=
-  match a,b with
-  | .intro k i xs,.intro l j ys =>
-    if k == l && i == j && xs.length == ys.length then fieldRules xs ys else [oriented a b]
-  | _,_ => [oriented a b]
-termination_by sizeOf a
+/-- Terms in equations are ground (the local names are constants).
+The pool contains even the intermediate nodes of nested applications. -/
+def collect (seen : List Expr) (t : Expr) : List Expr :=
+  if seen.contains t then seen else
+  let acc := t :: seen
+  match t with
+  | .pi _ _ a b | .lam _ _ a b | .sigma _ _ a b | .app a b => collect (collect acc a) b
+  | .pack a b c | .split a b c => collect (collect (collect acc a) b) c
+  | .fam _ xs | .intro _ _ xs => xs.foldl collect acc
+  | .elim _ _ m bs x => collect (bs.foldl collect (collect acc m)) x
+  | _ => acc
+termination_by t
+decreasing_by all_goals first | (simp_wf; omega) | (have := List.sizeOf_lt_of_mem ‹_›; simp_wf; omega)
 
-def fieldRules : List Expr → List Expr → List (Expr × Expr)
-  | x::xs,y::ys => rules x y ++ fieldRules xs ys
+def pool (fs : Equations) : List Expr :=
+  (fs.foldl (fun ts (a,b) => collect (collect ts a) b) []).reverse
+
+/-- Prefer states whose outer form can be inspected. This is a choice of
+display name only. Edges are looked up once, never followed recursively. -/
+def rank : Expr → Nat
+  | .intro .. | .pack .. | .lam .. | .pi .. | .sigma .. | .fam .. => 0
+  | .global _ => 1
+  | _ => 2
+
+def redirect (r : Equations) (a b : Expr) : Equations :=
+  (a,b) :: r.map fun (t,u) => (t,if u == a then b else u)
+
+def join (r : Equations) (p : Expr × Expr) : Equations :=
+  let a := target r p.1
+  let b := target r p.2
+  if a == b then r else
+  if rank a < rank b then redirect r b a else redirect r a b
+
+def edges (ts : List Expr) (r : Equations) : Equations :=
+  ts.map fun t => (layer (target r) t,target r t)
+
+/-- Two transitions with the same input, or two constructors in the
+same class. The latter also give equations between corresponding fields. -/
+def consequences (p q : Expr × Expr) : Equations :=
+  if p.1 == q.1 then [(p.2,q.2)] else
+  if p.2 != q.2 then [] else
+  match p.1,q.1 with
+  | .intro _ _ xs,.intro _ _ ys => xs.zip ys
   | _,_ => []
-termination_by xs _ => sizeOf xs
-end
 
-/-- The term with the values that a case has opened, not computed. -/
-def openedAt (facts : List (Expr × Expr)) (t : Expr) : Expr :=
-  facts.foldl (fun t (x,y) => replace x y 0 t) t
+/-- A pair of identity transitions cannot force a union. -/
+def pending (fs : Equations) : Option (Expr × Expr) :=
+  (fs.filter (fun p => p.1 != p.2)).findSome? fun p =>
+    fs.findSome? fun q => (consequences p q).find? fun (x,y) => x != y
 
-/-- Compile constraints to a sequence of substitutions. Read both sides in
-the coordinates of the prefix already chosen. In particular two keys that
-have become equal give an equation on their values. -/
-def solve (done : List (Expr × Expr)) : List (Expr × Expr) → List (Expr × Expr)
-  | [] => done
-  | (x,y)::todo =>
-    let a := openedAt done x
-    let b := openedAt done y
-    if a == b then solve done todo else
-    solve (done ++ rules a b) todo
+/-- Each union removes one distinct state of the finite subterm pool. -/
+def close (ts : List Expr) (r : Equations) : List Expr → Equations
+  | [] => r
+  | _::rest =>
+    match pending (edges ts r) with
+    | none => r
+    | some p => close ts (join r p) rest
+
+def transitionTable (ts : List Expr) (r : Equations) : Equations :=
+  (edges ts r).filter fun p => p.1 != p.2
 
 def clash : Expr × Expr → Bool
   | (.intro _ i _, .intro _ j _) => i != j
   | _ => false
 
-/-- Keep the prefix whose keys cannot mention x. Rebuild the suffix
-starting with the new equation, so a later specialization of an argument
-also specializes earlier calls. The untouched prefix can share results. -/
-def updateFacts (facts : List (Expr × Expr)) (x y : Expr) : List (Expr × Expr) :=
-  let keep := fun (p : Expr × Expr) => replace x (.univ 0) 0 p.1 == p.1
-  solve (facts.takeWhile keep) ((x,y)::facts.dropWhile keep)
+def model (table fs : Equations) :=
+  fs.all fun (x,y) => canon table x == canon table y
 
-/-- A constructor clash may have appeared only after specializing an old key. -/
+/-- A table of constructor assignments often already is a model. -/
+def direct (fs : Equations) :=
+  fs.all (fun p => !(p.1 matches .intro ..)) && model fs fs
+
+def compile (fs : Equations) : Option Equations :=
+  let ts := pool fs
+  let r := close ts (fs.foldl join []) ts
+  if r.any clash then none else some (transitionTable ts r)
+
+/-- Check the defining equations of the finite algebra. This certificate
+also suffices for contexts that were not in the original subterm pool. -/
+def solve (fs : Equations) : Except Stop Equations :=
+  if direct fs then .ok fs else
+  match compile fs with
+  | none => .error .impossible
+  | some table =>
+    if model table fs && model table table then .ok table else .error (.wrong "invalid case congruence")
+
+end Ground
+
 def learn (x y : Expr) : R Unit := fun _ s =>
-  let fs := updateFacts s.facts x y
-  if fs.any clash then .error .impossible else .ok ((),{s with facts := fs})
+  let equations := (x,y)::s.equations
+  match Ground.solve equations with
+  | .error e => .error e
+  | .ok fs => .ok ((),{s with equations, facts := fs})
+
+def openedAt (facts : Equations) (t : Expr) : Expr :=
+  if facts.isEmpty then t else canon facts t
 
 /-- Learn what two equal indices say about unknown values. `false` when they
 cannot be equal. -/

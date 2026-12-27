@@ -571,6 +571,21 @@ REFUSED += [
 
 # An equation has one case, `refl`, or none. What it says is used in the case.
 ACCEPTED += [
+    ("equation: cycle under S",
+     "Library M { data N { Z; S(N); } fn test(f:N -> N,a:N,b:N,c:N,e0:a == f(c),e1:c == f(a),e2:S(f(c)) == S(f(f(Z)))):N { "
+     "match e1 { refl => match e0 { refl => match e2 { refl => match c { Z => c; S(t) => t; }; }; }; } } "
+     "fn flip(x:N):N { match x { Z => S(Z); S(y) => Z; } } fn run():N { test(flip,Z,Z,S(Z),refl,refl,refl) } }",
+     ["run"], "Z"),
+    ("equation: coincident arguments of f",
+     "Library M { data N { Z; S(N); } fn test(f:N -> N,a:N,b:N,c:N,e0:a == a,e1:c == f(f(f(b))),e2:f(f(Z)) == a,e3:S(b) == S(a)):N { "
+     "match e0 { refl => match e1 { refl => match e2 { refl => match e3 { refl => match b { Z => c; S(t) => t; }; }; }; }; } } "
+     "fn flip(x:N):N { match x { Z => S(Z); S(y) => Z; } } fn run():N { test(flip,Z,Z,S(Z),refl,refl,refl,refl) } }",
+     ["run"], "S(Z)"),
+    ("equation: two paths to c",
+     "Library M { data N { Z; S(N); } fn test(f:N -> N,a:N,b:N,c:N,e0:a == f(c),e1:c == f(a),e2:f(f(f(Z))) == c,e3:a == f(f(Z))):N { "
+     "match e1 { refl => match e0 { refl => match e2 { refl => match e3 { refl => match c { Z => c; S(t) => t; }; }; }; }; } } "
+     "fn flip(x:N):N { match x { Z => S(Z); S(y) => Z; } } fn run():N { test(flip,Z,Z,S(Z),refl,refl,refl,refl) } }",
+     ["run"], "Z"),
     ("equation: a call becomes a subterm of its result",
      "fn test(f:N -> N,a:N,e:f(a) == S(f(f(Z)))):N { match e { refl => match a { Z => Z; S(k) => Z; }; } } "
      "fn flip(n:N):N { match n { Z => S(Z); S(k) => Z; } } fn run():N { test(flip,Z,refl) }",

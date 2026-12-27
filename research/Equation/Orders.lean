@@ -36,27 +36,42 @@ def sample (n : Nat) : StateM Nat (List String × String) := do
   let body ← term 3 (← pick 2)
   return (es,body)
 
-def source (es : List String) (body : String) (order : List Nat) : String :=
+-- g is xor on the two witness values, so both inputs matter.
+def binary (v : Nat) : StateM Nat String := do
+  let bit ← pick 2
+  return "g(" ++ (← term 2 bit) ++ "," ++ (← term 2 ((v+bit)%2)) ++ ")"
+
+def wider : StateM Nat (List String × String) := do
+  let x ← binary 0
+  let y ← binary 1
+  let z ← term 2 0
+  let body ← binary (← pick 2)
+  return (["c == S(a)", "a == f(c)", "S(g(a,f(c))) == c", x ++ " == " ++ z, y ++ " == c"],body)
+
+def source (es : List String) (body : String) (order : List Nat) (wide : Bool) : String :=
   let args := String.join (es.zipIdx.map fun (e,i) => s!",e{i}:" ++ e)
   let t := order.foldr (fun i b => s!"match e{i}" ++ " { refl => " ++ b ++ "; }") body
-  "Library M { data N { Z; S(N); } fn test(f:N -> N,a:N,b:N,c:N" ++ args ++ "):N { " ++ t ++
-  " } fn flip(x:N):N { match x { Z => S(Z); S(y) => Z; } } fn run():N { test(flip,Z,Z,S(Z)" ++
+  let ty := if wide then ",g:(N,N) -> N" else ""
+  let extra := if wide then "fn xor(x:N,y:N):N { match x { Z => y; S(k) => flip(y); } }" else ""
+  let value := if wide then ",xor" else ""
+  "Library M { data N { Z; S(N); } fn test(f:N -> N,a:N,b:N,c:N" ++ ty ++ args ++ "):N { " ++ t ++
+  " } fn flip(x:N):N { match x { Z => S(Z); S(y) => Z; } }" ++ extra ++ " fn run():N { test(flip,Z,Z,S(Z)" ++ value ++
   String.join (es.map fun _ => ",refl") ++ ") } }"
 
 def check (count seed : Nat) (branch : Bool) : IO Unit := do
   let mut state := seed
   let mut missed := 0
   let mut rejected := 0
-  for n in [2:5] do
+  for n in [2:6] do
     let mut total := 0
     let mut ok := 0
     let mut read := 0
     let orders := permutations (List.range n)
-    unless orders.length == #[1,1,2,6,24][n]! && orders.eraseDups == orders do throw (IO.userError "orders")
-    for i in [:count+3] do
-      let (trial,next) := (sample n).run state
+    unless orders.length == #[1,1,2,6,24,120][n]! && orders.eraseDups == orders do throw (IO.userError "orders")
+    for i in [:(if n == 5 then 1 else count+3)] do
+      let (trial,next) := (if n == 5 then wider else sample n).run state
       state := next
-      let (es,body) := match i with
+      let (es,body) := if n == 5 then trial else match i with
         | 0 => (["f(a) == S(f(f(Z)))","a == Z"] ++ trial.1.drop 2,"f(a)")
         | 1 => (["a == f(c)","c == f(a)"] ++ trial.1.drop 2,"c")
         | 2 => (["f(a) == S(b)","f(b) == c","a == b","b == Z"] |>.take n,"f(b)")
@@ -64,7 +79,7 @@ def check (count seed : Nat) (branch : Bool) : IO Unit := do
       let body := if branch then "match " ++ body ++ " { Z => c; S(t) => t; }" else body
       for p in orders do
         total := total+1
-        let src := source es body p
+        let src := source es body p (n == 5)
         let ms ← IO.ofExcept (parse "orders" src)
         match Surface.build ms with
         | .error e =>

@@ -42,82 +42,102 @@ theorem holdsCons {fs} : Holds θ ((x,y)::fs) ↔ Agree θ x y ∧ Holds θ fs :
     · exact e
     · exact h f m
 
-theorem holdsBoth {fs gs} : Holds θ (fs ++ gs) ↔ Holds θ fs ∧ Holds θ gs := by
-  simp only [Holds,List.mem_append,or_imp,forall_and]
+open Ground
 
-theorem orientedIff : Holds θ [oriented x y] ↔ Agree θ x y := by
-  have one (a b) : Holds θ [(a,b)] ↔ Agree θ a b :=
-    ⟨fun h => h _ (.head _), fun e => holdsCons.mpr ⟨e,fun _ m => nomatch m⟩⟩
-  have both (p : Bool) : Holds θ [if p then (y,x) else (x,y)] ↔ Agree θ x y := by
-    split
-    · rw [one]; exact ⟨Agree.symm,Agree.symm⟩
-    · exact one _ _
-  unfold oriented
-  apply both
-
-theorem sameFields {k i xs ys} (e : Agree θ (.intro k i xs) (.intro k i ys)) :
-    Alike θ xs ys := by
-  simp only [Agree,SigMap.act,erase] at e
-  have w := (OneContext.Moves.Even.ofIntro e).2.2.drop (θ.fam k).args.length
-  rw [← List.map_drop,← List.map_drop,List.drop_left,List.drop_left] at w
-  clear e
-  induction xs generalizing ys with
-  | nil => cases ys <;> cases w; exact .nil
-  | cons x xs ih =>
-    cases ys <;> cases w
-    rename_i a b
-    exact .cons a (ih b)
-
-mutual
-theorem rulesIff (a b : Expr) : Holds θ (rules a b) ↔ Agree θ a b := by
-  rw [rules.eq_def]
+theorem redirectHolds {r} (h : Holds θ r) (e : Agree θ x y) :
+    Holds θ (redirect r x y) := by
+  apply holdsCons.mpr
+  refine ⟨e,?_⟩
+  intro p m
+  obtain ⟨⟨a,b⟩,mem,rfl⟩ := List.mem_map.mp m
+  have old : Agree θ a b := h _ mem
+  dsimp only
   split
-  · rename_i k i xs l j ys
-    split
-    · rename_i h
-      simp only [Bool.and_eq_true,beq_iff_eq] at h
-      obtain ⟨⟨rfl,rfl⟩,len⟩ := h
-      rw [fieldsIff xs ys len]
-      exact ⟨Agree.intro,sameFields⟩
-    · exact orientedIff
-  · exact orientedIff
-termination_by sizeOf a
+  · rename_i eq; cases eq_of_beq eq; exact old.trans e
+  · exact old
 
-theorem fieldsIff (xs ys : List Expr) (len : xs.length = ys.length) :
-    Holds θ (fieldRules xs ys) ↔ Alike θ xs ys := by
-  cases xs <;> cases ys <;> simp only [List.length_cons,List.length_nil] at len
-  · simp only [fieldRules]; exact ⟨fun _ => .nil,fun _ _ m => nomatch m⟩
-  · contradiction
-  · contradiction
-  · rw [fieldRules,holdsBoth,rulesIff,fieldsIff _ _ (Nat.succ.inj len)]
-    exact ⟨fun ⟨a,b⟩ => .cons a b,fun h => by cases h; exact ⟨by assumption,by assumption⟩⟩
-termination_by sizeOf xs
-end
+theorem joinHolds {r p} (h : Holds θ r) (e : Agree θ p.1 p.2) :
+    Holds θ (Ground.join r p) := by
+  have q := (targetSame h p.1).symm.trans (e.trans (targetSame h p.2))
+  unfold Ground.join
+  dsimp only
+  split
+  · exact h
+  · split
+    · exact redirectHolds h q.symm
+    · exact redirectHolds h q
 
-/-- Compilation preserves the set of interpretations in both directions,
-even for cyclic constraints and coincident keys. -/
-theorem solveIff (cl : θ.Closed) {fs todo} :
-    Holds θ (solve fs todo) ↔ Holds θ fs ∧ Holds θ todo := by
-  induction todo generalizing fs with
-  | nil => exact ⟨fun h => ⟨h,fun f m => nomatch m⟩,fun h => h.1⟩
-  | cons f rest ih =>
-    obtain ⟨x,y⟩ := f
-    let read := fun t => fs.foldl (fun t (a,b) => replace a b 0 t) t
-    have same (h : Holds θ fs) : Agree θ x y ↔ Agree θ (read x) (read y) :=
-      ⟨fun e => (factsSame cl h x).symm.trans (e.trans (factsSame cl h y)),
-       fun e => (factsSame cl h x).trans (e.trans (factsSame cl h y).symm)⟩
-    rw [solve,holdsCons]
-    dsimp only
+theorem edgesHold {r} (h : Holds θ r) (ts) : Holds θ (edges ts r) := by
+  intro p m
+  obtain ⟨t,_,rfl⟩ := List.mem_map.mp m
+  exact (layerSame (targetSame h) t).symm.trans (targetSame h t)
+
+theorem fieldsHold (cl : θ.Closed) {k l i j xs ys}
+    (e : Agree θ (.intro k i xs) (.intro l j ys)) : Holds θ (xs.zip ys) := by
+  simp only [Agree,SigMap.act,erase] at e
+  obtain ⟨same,_,w⟩ := OneContext.Moves.Even.ofIntro e
+  have w := w.drop (θ.fam k).args.length
+  rw [← List.map_drop,← List.map_drop,List.drop_left,cl.alike _ _ same,List.drop_left] at w
+  intro p m
+  obtain ⟨i,q⟩ := List.mem_iff_getElem?.mp m
+  obtain ⟨p1,p2⟩ := List.getElem?_zip_eq_some.mp q
+  exact w.get (i := i) (by simp [p1]) (by simp [p2])
+
+theorem inferred (cl : θ.Closed) {p q : Expr × Expr}
+    (a : Agree θ p.1 p.2) (b : Agree θ q.1 q.2) : Holds θ (consequences p q) := by
+  obtain ⟨x,y⟩ := p
+  obtain ⟨u,v⟩ := q
+  unfold consequences
+  dsimp only at *
+  split
+  · rename_i e
+    cases eq_of_beq e
+    exact holdsCons.mpr ⟨a.symm.trans b,fun _ m => nomatch m⟩
+  · split
+    · exact fun _ m => nomatch m
+    · rename_i e
+      have eq : y = v := by simpa using e
+      subst v
+      split
+      · exact fieldsHold cl (a.trans b.symm)
+      · exact fun _ m => nomatch m
+
+theorem findSomeWitness {g : α → Option β} {r : β} :
+    ∀ {xs : List α}, xs.findSome? g = some r → ∃ x ∈ xs, g x = some r
+  | [],h => by cases h
+  | x::xs,h => by
+    rw [List.findSome?_cons] at h
+    cases e : g x with
+    | some t => rw [e] at h; cases h; exact ⟨x,.head _,e⟩
+    | none =>
+      rw [e] at h
+      obtain ⟨a,m,q⟩ := findSomeWitness (xs := xs) h
+      exact ⟨a,.tail _ m,q⟩
+
+theorem pendingHolds (cl : θ.Closed) {fs p} (h : Holds θ fs) (q : pending fs = some p) :
+    Agree θ p.1 p.2 := by
+  unfold pending at q
+  obtain ⟨x,a,e⟩ := findSomeWitness q
+  obtain ⟨y,b,w⟩ := findSomeWitness e
+  exact inferred cl (h x (List.mem_filter.mp a).1) (h y b) p (List.mem_of_find?_eq_some w)
+
+theorem closeHolds (cl : θ.Closed) {r} (h : Holds θ r) (ts rest) :
+    Holds θ (Ground.close ts r rest) := by
+  induction rest generalizing r with
+  | nil => exact h
+  | cons _ _ ih =>
+    rw [Ground.close]
     split
-    · rename_i q
-      have eq : read x = read y := eq_of_beq q
-      rw [ih]
-      refine ⟨fun ⟨h,t⟩ => ⟨h,(same h).mpr ?_,t⟩,fun ⟨h,_,t⟩ => ⟨h,t⟩⟩
-      rw [eq]
-      exact .refl _
-    · rw [ih,holdsBoth,rulesIff]
-      exact ⟨fun ⟨⟨h,e⟩,t⟩ => ⟨h,(same h).mpr e,t⟩,
-        fun ⟨h,e,t⟩ => ⟨⟨h,(same h).mp e⟩,t⟩⟩
+    · exact h
+    · rename_i e
+      exact ih (joinHolds h (pendingHolds cl (edgesHold h ts) e))
+
+theorem initialHolds {fs r} (h : Holds θ fs) (k : Holds θ r) :
+    Holds θ (fs.foldl Ground.join r) := by
+  induction fs generalizing r with
+  | nil => exact k
+  | cons p ps ih =>
+    exact ih (fun f m => h f (.tail _ m)) (joinHolds k (h p (.head _)))
 
 theorem consistent {fs} (h : Holds θ fs) : fs.any clash = false := by
   apply List.any_eq_false.mpr
@@ -127,18 +147,123 @@ theorem consistent {fs} (h : Holds θ fs) : fs.any clash = false := by
   simp only [Agree,SigMap.act,erase] at e
   simp [(OneContext.Moves.Even.ofIntro e).2.1]
 
+theorem compileHolds (cl : θ.Closed) {fs} (h : Holds θ fs) :
+    ∃ table, Ground.compile fs = some table ∧ Holds θ table := by
+  unfold Ground.compile
+  let ts := pool fs
+  have k := closeHolds cl (initialHolds (r := []) h (fun _ m => nomatch m)) ts ts
+  dsimp only
+  rw [consistent k]
+  exact ⟨_,rfl,fun p m => edgesHold k ts p (List.mem_filter.mp m).1⟩
+
+theorem checked {fs table} (q : solve fs = .ok table) :
+    model table fs = true ∧ model table table = true := by
+  unfold solve at q
+  split at q
+  · rename_i m; cases q
+    have h : model fs fs = true := (Bool.and_eq_true_iff.mp m).2
+    exact ⟨h,h⟩
+  split at q
+  · cases q
+  · split at q
+    · rename_i ok; cases q; simpa using ok
+    · cases q
+
+theorem solvedModel {fs table} (q : solve fs = .ok table) : model table fs = true :=
+  (checked q).1
+
+/-- The ground congruence generated by the hypotheses, before computation.
+In a context, t is a one-layer template. Distinct child slots can be
+labelled by distinct variables, even if their fillings happen to coincide. -/
+inductive Consequence (fs : Equations) : Expr → Expr → Prop where
+  | given {x y : Expr} : (x,y) ∈ fs → Consequence fs x y
+  | refl {x : Expr} : Consequence fs x x
+  | symm {x y : Expr} : Consequence fs x y → Consequence fs y x
+  | trans {x y z : Expr} : Consequence fs x y → Consequence fs y z → Consequence fs x z
+  | context (t : Expr) (f g : Expr → Expr) :
+      (∀ u, Consequence fs (f u) (g u)) → Consequence fs (layer f t) (layer g t)
+
+theorem layerComp (f g : Expr → Expr) (t) :
+    layer f (layer g t) = layer (f ∘ g) t := by
+  cases t <;> simp [layer,List.map_map]
+
+theorem canonical {fs table} (m : model table fs = true) (e : Consequence fs x y) :
+    canon table x = canon table y := by
+  induction e with
+  | given h => exact eq_of_beq (List.all_eq_true.mp m _ h)
+  | refl => rfl
+  | symm _ ih => exact ih.symm
+  | trans _ _ h k => exact h.trans k
+  | context t f g _ ih =>
+    have eq : canon table ∘ f = canon table ∘ g := funext ih
+    rw [canon_layer,canon_layer table (layer g t),layerComp,layerComp,eq]
+
+/-- A fork of ground derivations joins by evaluating the two endpoints
+in the same algebra. No restriction to terms already in the pool. -/
+theorem joins {fs table z} (q : solve fs = .ok table)
+    (l : Consequence fs x y) (r : Consequence fs x z) :
+    canon table y = canon table z :=
+  canonical (solvedModel q) (.trans (.symm l) r)
+
+theorem targetModel {table} (m : model table table = true) (t) :
+    canon table (target table t) = canon table t := by
+  unfold target
+  cases p : List.lookup t table with
+  | none => rfl
+  | some y => exact (eq_of_beq (List.all_eq_true.mp m (t,y) (lookupEdge p))).symm
+
+/-- States are stable, including a state that names a cyclic class. -/
+theorem idempotent {fs table} (q : solve fs = .ok table) (t) :
+    canon table (canon table t) = canon table t := by
+  induction t using Expr.rec (motive_2 := fun ts =>
+    (ts.map (canon table)).map (canon table) = ts.map (canon table)) with
+  | nil => rfl
+  | cons _ _ a b => simp only [List.map_cons,a,b]
+  | _ =>
+    rw [show ∀ x, canon table (canon table x) = canon table (layer (canon table) x) from
+      fun x => by rw [canon_layer table x, targetModel (checked q).2]]
+    rw [canon_layer]
+    conv => rhs; rw [canon_layer]
+    simp_all only [layer]
+
+/-- A successful table and the input equations have exactly the same
+closed interpretations. The reverse implication uses the checked model. -/
+theorem solveIff (cl : θ.Closed) {fs table} (q : solve fs = .ok table) :
+    Holds θ table ↔ Holds θ fs := by
+  constructor
+  · intro h p m
+    have e := eq_of_beq (List.all_eq_true.mp (solvedModel q) p m)
+    exact (canonSame h p.1).trans (e.symm ▸ (canonSame h p.2).symm)
+  · intro h
+    obtain ⟨t,w,k⟩ := compileHolds cl h
+    unfold solve at q
+    split at q
+    · cases q; exact h
+    rw [w] at q
+    dsimp only at q
+    split at q
+    · cases q; exact k
+    · cases q
+
 theorem learned (h : Fits θ v c) (e : Agree θ x y) :
     Safe v c (learn x y) (fun _ d => Fits θ v d) := by
-  have ok : Holds θ (updateFacts c.facts x y) := by
-    let keep := fun (p : Expr × Expr) => replace x (.univ 0) 0 p.1 == p.1
-    have old : Holds θ (c.facts.takeWhile keep ++ c.facts.dropWhile keep) := by
-      rw [List.takeWhile_append_dropWhile]
-      exact h.facts
-    apply (solveIff h.names.closed).mpr
-    exact ⟨fun f m => old f (List.mem_append_left _ m),
-      holdsCons.mpr ⟨e,fun f m => old f (List.mem_append_right _ m)⟩⟩
-  refine .inr ⟨(),{c with facts := updateFacts c.facts x y},?_,h.names,h.defs,ok⟩
-  simp [learn,consistent ok]
+  have ok : Holds θ ((x,y)::c.equations) := holdsCons.mpr ⟨e,h.equations⟩
+  unfold Safe learn
+  dsimp only
+  cases q : solve ((x,y)::c.equations) with
+  | ok table =>
+    exact .inr ⟨(),{c with equations := (x,y)::c.equations, facts := table},
+      rfl,h.names,h.defs,(solveIff h.names.closed q).mpr ok,ok⟩
+  | error s =>
+    obtain ⟨table,w,_⟩ := compileHolds h.names.closed ok
+    unfold solve at q
+    rw [w] at q
+    split at q
+    · cases q
+    · dsimp only at q
+      split at q
+      · cases q
+      · cases q; exact .inl ⟨_,rfl⟩
 
 theorem each {f : α → R Bool} (h : Fits θ v c) {xs : List α}
     (step : ∀ p ∈ xs, ∀ d, Fits θ v d → Safe v d (f p) (fun b r => b = true ∧ Fits θ v r)) :
@@ -190,7 +315,7 @@ theorem parts (h : Fits θ v c) (k : String) (fs : List Field) (seen : List Expr
     let ty := UK2.subst seen (f.binding k).ty
     let name := partName c.parts
     let d := {c with parts := c.parts+1, env := {c.env with globals := ⟨name,⟨reuse,ty⟩,.external⟩ :: c.env.globals}}
-    exact ih (c := d) ⟨h.names,h.defs,h.facts⟩ (.global name::seen)
+    exact ih (c := d) ⟨h.names,h.defs,h.facts,h.equations⟩ (.global name::seen)
 
 /-- The constructor has these fields and its result indices agree with the
 scrutinee's indices. For refl the last two indices refer to the same field. -/
@@ -262,7 +387,7 @@ theorem oneStep (H : Hints) {p name body a u n z t k ix f row}
     · rcases fine _ mem with bad | ⟨_,good⟩
       · cases err.symm.trans bad
       · cases err.symm.trans good
-    · exact ⟨d,run,⟨fits.names,fits.defs,fits.facts⟩,covered _ mem d run⟩
+    · exact ⟨d,run,⟨fits.names,fits.defs,fits.facts,fits.equations⟩,covered _ mem d run⟩
 
 /-- A comparison at a data result cannot have succeeded via function eta. -/
 theorem dataEqual {n a l r k ix} (h : Fits θ v c)
@@ -416,6 +541,8 @@ theorem hintLeaf {l : Hints.Leaf} {candidate k ix}
   · cases ok
 
 end Surface.Reread.EquationStep
+#print axioms Surface.Reread.EquationStep.idempotent
+#print axioms Surface.Reread.EquationStep.joins
 #print axioms Surface.Reread.EquationStep.solveIff
 #print axioms Surface.Reread.EquationStep.reflReal
 #print axioms Surface.Reread.EquationStep.chooseRefl

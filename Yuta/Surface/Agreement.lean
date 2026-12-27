@@ -226,36 +226,86 @@ theorem expandSame {defs} (h : Defines θ defs) (e : Expr) : Agree θ e (expand 
 
 theorem computeSame (cl : θ.Closed) {t u} (h : compute t = .ok u) : Agree θ t u := .of (SigMap.join cl (Compute.star h))
 
-theorem applyFactSame (cl : θ.Closed) {x y} (e : Agree θ x y) (t) :
-    Agree θ t (applyFact x y t) := by
-  rw [applyFact]
-  dsimp only
-  split
-  · exact .refl _
-  · split
-    · exact (replaceSame cl e t 0).trans (applyFactSame cl e _)
-    · exact replaceSame cl e t 0
-termination_by nodes t
+theorem lookupEdge {x y : Expr} : ∀ {fs : Equations}, fs.lookup x = some y → (x,y) ∈ fs
+  | [],h => by cases h
+  | (_,_)::_,h => by
+    rw [List.lookup_cons] at h
+    split at h
+    · rename_i e; cases h; cases eq_of_beq e; exact .head _
+    · exact .tail _ (lookupEdge h)
 
-theorem replaySame (cl : θ.Closed) {facts} (h : Holds θ facts) {t u}
-    (q : replay facts t = .ok u) : Agree θ t u := by
-  induction facts generalizing t u with
-  | nil => cases q; exact .refl _
-  | cons f fs ih =>
-    have rest : Holds θ fs := fun x m => h x (.tail _ m)
-    rw [replay,bindOK] at q
-    obtain ⟨a,p,q⟩ := q
-    dsimp only at q
+theorem targetSame {fs} (h : Holds θ fs) (t) : Agree θ t (target fs t) := by
+  unfold target
+  cases p : fs.lookup t with
+  | none => exact .refl _
+  | some u => exact h _ (lookupEdge p)
+
+theorem layerSame {f : Expr → Expr} (h : ∀ t, Agree θ t (f t)) (t) : Agree θ t (layer f t) := by
+  have many : ∀ ts, Alike θ ts (ts.map f) := by
+    intro ts
+    induction ts with
+    | nil => exact .nil
+    | cons x xs ih => exact .cons (h x) ih
+  cases t <;> simp only [layer]
+  · exact .refl _
+  · exact .refl _
+  · exact .pi (h _) (h _)
+  · exact .lam (h _)
+  · exact .app (h _) (h _)
+  · exact .sigma (h _) (h _)
+  · exact .pack (h _) (h _)
+  · exact .split (h _) (h _)
+  · exact .refl _
+  · exact .fam (many _)
+  · exact .intro (many _)
+  · exact .elim (many _) (h _)
+
+theorem canonSame {fs} (h : Holds θ fs) (t) : Agree θ t (canon fs t) := by
+  induction t using Expr.rec (motive_2 := fun ts => Alike θ ts (ts.map (canon fs))) with
+  | nil => exact .nil
+  | cons _ _ a b => exact .cons a b
+  | _ =>
+    rw [canon_layer]; simp only [layer]
+    refine Agree.trans ?_ (targetSame h _)
+    first
+    | exact .refl _
+    | exact .pi (by assumption) (by assumption)
+    | exact .lam (by assumption)
+    | exact .sigma (by assumption) (by assumption)
+    | exact .app (by assumption) (by assumption)
+    | exact .pack (by assumption) (by assumption)
+    | exact .split (by assumption) (by assumption)
+    | exact .fam (by assumption)
+    | exact .intro (by assumption)
+    | exact .elim (by assumption) (by assumption)
+
+theorem reduceWithSame (cl : θ.Closed) {facts} (h : Holds θ facts) {seen t u}
+    (q : reduceWith facts seen t = .ok u) : Agree θ t u := by
+  rw [reduceWith] at q
+  dsimp only at q
+  split at q
+  · cases q; exact .refl _
+  · rw [bindOK] at q
+    obtain ⟨v,p,q⟩ := q
+    have k := (canonSame h t).trans (computeSame cl p)
     split at q
-    · cases q; exact ih rest p
-    · rw [bindOK] at q
-      obtain ⟨v,r,q⟩ := q
-      exact ((ih rest p).trans (applyFactSame cl (h _ (.head _)) a)).trans
-        ((computeSame cl r).trans (ih rest q))
+    · cases q; exact canonSame h _
+    · split at q
+      · exact k.trans (reduceWithSame cl h q)
+      · split at q
+        · exact k.trans (reduceWithSame cl h q)
+        · cases q; exact k.trans (canonSame h _)
+termination_by ((remaining facts seen).length, nodes t)
+decreasing_by
+  · exact Prod.Lex.right _ (by assumption)
+  · exact Prod.Lex.left _ _ (freshMask (by assumption))
 
 theorem settleAtSame (cl : θ.Closed) {facts} (h : Holds θ facts) {t u}
-    (q : settleAt facts t = .ok u) : Agree θ t u :=
-  replaySame cl (facts := facts.reverse) (fun x m => h x (List.mem_reverse.mp m)) q
+    (q : settleAt facts t = .ok u) : Agree θ t u := by
+  unfold settleAt at q
+  split at q
+  · cases q; exact .refl _
+  · exact reduceWithSame cl h q
 
 /-- **Settling a term keeps what it says**, whatever the unknown constants are. -/
 theorem settleSame (cl : θ.Closed) {defs facts t u} (d : Defines θ defs) (h : Holds θ facts)
@@ -266,8 +316,12 @@ theorem settleSame (cl : θ.Closed) {defs facts t u} (d : Defines θ defs) (h : 
   obtain ⟨b,r,q⟩ := q
   exact ((((expandSame d t).trans (computeSame cl p)).trans (unmovedAgree cl a)).trans (computeSame cl r)).trans (settleAtSame cl h q)
 
-theorem openedSame (cl : θ.Closed) {facts} (h : Holds θ facts) (t) :
-    Agree θ t (openedAt facts t) := factsSame cl h t
+theorem openedSame {facts} (h : Holds θ facts) (t) :
+    Agree θ t (openedAt facts t) := by
+  unfold openedAt
+  split
+  · exact .refl _
+  · exact canonSame h t
 
 /-! ### Comparing by names -/
 
@@ -393,6 +447,7 @@ structure Fits (θ : SigMap) (v : View) (c : Case) : Prop where
   names : Bodies θ v.bodies
   defs : Defines θ v.w.defs
   facts : Holds θ c.facts
+  equations : Holds θ c.equations
 
 theorem byNameSame {δ l r} (w : Bodies θ δ) (h : byName δ l r = true) : Agree θ l r :=
   similarTells w 400 l r 1000 h
@@ -405,7 +460,7 @@ theorem lookSame {v c l r l' r'} (f : Fits θ v c)
   dsimp only at h
   split at h
   · rename_i q
-    refine (openedSame cl facts' l).trans (.trans ?_ (openedSame cl facts' r).symm)
+    refine (openedSame facts' l).trans (.trans ?_ (openedSame facts' r).symm)
     exact byNameSame f.names q
   · simp only [bindOK] at h
     obtain ⟨a,p,b,q,h⟩ := h

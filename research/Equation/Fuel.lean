@@ -28,6 +28,15 @@ def mainSettle (facts : List (Expr × Expr)) : Nat → Expr → E Expr
     let next ← compute (facts.foldl (fun t (x,y) => replace x y 0 t) t)
     if next == t then return t else mainSettle facts n next
 
+-- The automaton returns a single class name. Observe the whole finite
+-- tree one constructor at a time, as repeated pattern matching does.
+def observe (table : Equations) : Nat → Expr → E Expr
+  | 0,t => return t
+  | n+1,t => do
+    match ← settleAt table t with
+    | .intro k i xs => return .intro k i (← xs.mapM (observe table n))
+    | u => return u
+
 def bench (v : View) (width n : Nat) : IO Unit := do
   let start ← IO.monoNanosNow
   let mut c : Case := {env := v.w.env}
@@ -35,19 +44,20 @@ def bench (v : View) (width n : Nat) : IO Unit := do
     let t := Expr.intro "Tree" width (List.replicate width (varAt (i+1)))
     let (true,d) ← runR v c (agree deep (varAt i) t) | throw (IO.userError "clash")
     c := d
-  let (out,_) ← runR v c (settle (varAt 0))
+  let (root,_) ← runR v c (settle (varAt 0))
+  let out ← IO.ofExcept (observe c.facts (n+1) root)
   let us := ((← IO.monoNanosNow) - start)/1000
   let (nodes,depth) := tree (n+2) out
   unless nodes == (if width == 1 then n+1 else 2^(n+1)-1) && depth == n+1 do
     throw (IO.userError "unexpected tree")
-  let stored := c.facts.foldl (fun total (x,y) =>
+  let stored := c.equations.foldl (fun total (x,y) =>
     total + (tree (n+2) x).1 + (tree (n+2) y).1) 0
   unless stored == (width+2)*n do throw (IO.userError "nonlinear storage")
   let mainFacts := (List.range n).map fun i =>
     (varAt i, Expr.intro "Tree" width (List.replicate width (varAt (i+1))))
   let old ← IO.ofExcept (mainSettle mainFacts 64 (varAt 0))
   unless old == out do throw (IO.userError "different from main")
-  IO.println s!"width={width} facts={c.facts.length} stored={stored} depth={depth} nodes={nodes} main={(tree (n+2) old).1} us={us}"
+  IO.println s!"width={width} facts={c.equations.length} transitions={c.facts.length} stored={stored} depth={depth} nodes={nodes} main={(tree (n+2) old).1} us={us}"
 
 -- A real row for equality, followed by the Z row of N. Use the index
 -- terms from the checked signature, substituting fresh names as enter does.
@@ -75,7 +85,7 @@ def replay (v : View) (binary := false) : IO Unit := do
     let (size,depth) := tree 256 u
     let old ← IO.ofExcept (mainSettle mainFacts 64 t)
     IO.println s!"binary={binary} {v.w.print [] t} => {v.w.print [] u}, depth={depth} nodes={size} main={(tree 256 old).1}"
-    unless u == point do throw (IO.userError "lost common representative")
+    unless u == rhs && size == (if binary then 7 else 4) do throw (IO.userError "lost common representative")
     unless (← IO.ofExcept (settleAt r.facts u)) == u do throw (IO.userError "unstable result")
   -- A hypothesis that already contains its own left side still has force.
   let (true,self) ← runR v c (agree deep call rhs) | throw (IO.userError "self clash")
@@ -101,6 +111,37 @@ def stress (v : View) : IO Unit := do
   let (false,_) ← runR v d (agree deep y z) | throw (IO.userError "lost clash")
   IO.println "128 contractions, common key and clash checked"
 
+-- A chain of congruence merges. The equations refer only to the tips.
+def cascade (n : Nat) : IO Unit := do
+  let f := Expr.app (varAt 0)
+  let iter := fun x => (List.range n).foldl (fun t _ => f t) x
+  let fs := [(varAt 1,varAt 2),(iter (varAt 1),varAt 3),(iter (varAt 2),varAt 4)]
+  let start ← IO.monoNanosNow
+  let .ok table := Ground.solve fs | throw (IO.userError "closure")
+  let us := ((← IO.monoNanosNow) - start)/1000
+  unless canon table (varAt 3) == canon table (varAt 4) do throw (IO.userError "missing transitivity")
+  let ts := Ground.pool fs
+  IO.println s!"cascade n={n} pool={ts.length} transitions={table.length} solve_us={us}"
+
+def boundary : IO Unit := do
+  let f := varAt 0
+  let b := varAt 1
+  let n := Expr.fam "M.N" []
+  let z := Expr.intro "M.N" 0 []
+  let idN := Expr.lam .many (.pass .reuse) n (.var 0)
+  let app := Expr.app f z
+  let .ok table := Ground.solve [(f,idN),(app,b)] | throw (IO.userError "beta")
+  let raw ← IO.ofExcept (compute (.app idN z))
+  let left ← IO.ofExcept (settleAt table b)
+  let right ← IO.ofExcept (settleAt table raw)
+  unless raw == z && canon table app == canon table (.app idN z) do
+    throw (IO.userError "ground congruence")
+  IO.println s!"mixed beta: g=id, g(Z)=b, kernel id(Z)=Z, reader b=Z: {left == right}"
+  let .ok r := Ground.solve [(.app f app,z)] | throw (IO.userError "nested")
+  let lifted := fun t => Expr.lam .many (.pass .reuse) n (.app (.app (varAt 2) (.var 0)) t)
+  unless canon r (lifted (.app f (.app f app))) == canon r (lifted app) do
+    throw (IO.userError "nested under binder")
+
 def check : IO Unit := do
   let file := "research/Equation/Fuel.yuta"
   let src ← IO.FS.readFile file
@@ -113,6 +154,8 @@ def check : IO Unit := do
   let v : View := {w := b.world, all := ms, mods := ["M"]}
   replay v
   stress v
+  boundary
+  for n in [4,8,16,32] do cascade n
   let swapped := src.replace "match e { refl => match a { Z => Z; S(k) => Z; }; }"
     "match a { Z => match e { refl => Z; }; S(k) => match e { refl => Z; }; }"
   if swapped == src then throw (IO.userError "missing swap")

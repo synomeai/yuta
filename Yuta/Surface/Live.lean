@@ -86,30 +86,45 @@ end
 
 theorem computeIn {t u} (q : compute t = .ok u) (h : In L 0 t) : In L 0 u := h.star (Compute.star q)
 
-theorem applyFactIn {x y t} (hy : In L 0 y) (h : In L 0 t) : In L 0 (applyFact x y t) := by
-  rw [applyFact]
-  dsimp only
-  split
-  · exact h
-  · split
-    · exact applyFactIn hy (replaceIn hy (Nat.zero_le _) h)
-    · exact replaceIn hy (Nat.zero_le _) h
-termination_by nodes t
+theorem targetIn {fs : Equations} (f : ∀ p ∈ fs, In L 0 p.1 ∧ In L 0 p.2)
+    {t} (h : In L n t) : In L n (target fs t) := by
+  unfold target
+  cases p : fs.lookup t with
+  | none => exact h
+  | some u => exact (f _ (lookupEdge p)).2.deeper (Nat.zero_le _)
 
-theorem replayIn {facts : List (Expr × Expr)} (f : ∀ f ∈ facts, In L 0 f.1 ∧ In L 0 f.2)
-    {t u} (q : replay facts t = .ok u) (h : In L 0 t) : In L 0 u := by
-  induction facts generalizing t u with
-  | nil => cases q; exact h
-  | cons a fs ih =>
-    have rest : ∀ g ∈ fs, In L 0 g.1 ∧ In L 0 g.2 := fun g m => f g (.tail _ m)
-    rw [replay,bindOK] at q
+theorem canonIn {fs : Equations} (f : ∀ p ∈ fs, In L 0 p.1 ∧ In L 0 p.2)
+    {t} (h : In L n t) : In L n (canon fs t) := by
+  induction t using Expr.rec (motive_2 := fun ts => ∀ {n}, Ins L n ts → Ins L n (ts.map (canon fs))) generalizing n with
+  | nil => trivial
+  | cons _ _ a b => rename_i n h; exact ⟨a h.1,b h.2⟩
+  | var | global | univ => rw [canon_layer]; simp only [layer]; exact targetIn f h
+  | pi _ _ _ _ a b | lam _ _ _ _ a b | sigma _ _ _ _ a b | app _ _ a b =>
+    rw [canon_layer]; simp only [layer]; exact targetIn f ⟨a h.1,b h.2⟩
+  | pack _ _ _ a b c | split _ _ _ a b c | elim _ _ _ _ _ a b c =>
+    rw [canon_layer]; simp only [layer]; exact targetIn f ⟨a h.1,b h.2.1,c h.2.2⟩
+  | fam _ _ a | intro _ _ _ a => rw [canon_layer]; simp only [layer]; exact targetIn f (a h)
+
+theorem reduceWithIn {fs : Equations} (f : ∀ p ∈ fs, In L 0 p.1 ∧ In L 0 p.2)
+    {seen t u} (q : reduceWith fs seen t = .ok u) (h : In L 0 t) : In L 0 u := by
+  rw [reduceWith] at q
+  dsimp only at q
+  split at q
+  · cases q; exact h
+  · rw [bindOK] at q
     obtain ⟨v,p,q⟩ := q
-    dsimp only at q
+    have k := computeIn p (canonIn f h)
     split at q
-    · cases q; exact ih rest p h
-    · rw [bindOK] at q
-      obtain ⟨w,r,q⟩ := q
-      exact ih rest q (computeIn r (applyFactIn (f _ (.head _)).2 (ih rest p h)))
+    · cases q; exact canonIn f h
+    · split at q
+      · exact reduceWithIn f q k
+      · split at q
+        · exact reduceWithIn f q k
+        · cases q; exact canonIn f k
+termination_by ((remaining fs seen).length, nodes t)
+decreasing_by
+  · exact Prod.Lex.right _ (by assumption)
+  · exact Prod.Lex.left _ _ (freshMask (by assumption))
 
 theorem settleIn' {defs : List (String × Expr)} {facts : List (Expr × Expr)} (d : ∀ k t, defs.lookup k = some t → In L 0 t)
     (f : ∀ f ∈ facts, In L 0 f.1 ∧ In L 0 f.2) {t u} (q : settleIn defs facts t = .ok u) (h : In L 0 t) : In L 0 u := by
@@ -117,8 +132,11 @@ theorem settleIn' {defs : List (String × Expr)} {facts : List (Expr × Expr)} (
   obtain ⟨a,p,q⟩ := q
   rw [bindOK] at q
   obtain ⟨b,r,q⟩ := q
-  exact replayIn (facts := facts.reverse) (fun g m => f g (List.mem_reverse.mp m)) q
-    (computeIn r (unmovedIn (computeIn p (expandIn d h))))
+  have k := computeIn r (unmovedIn (computeIn p (expandIn d h)))
+  unfold settleAt at q
+  split at q
+  · cases q; exact k
+  · exact reduceWithIn f q k
 
 /-! ### A constant that becomes a variable -/
 
