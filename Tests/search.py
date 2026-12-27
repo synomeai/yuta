@@ -439,6 +439,7 @@ def moved_cases(count=40):
     texts.append(texts[0].replace("Spec S { use L; fn f: T; }", "Library Q { use R; } Spec S { use L; fn f: T; law l: f == A; }"))
     code, out = yuta("compare", "$0", "$1", "--", "$2", texts=texts)
     assert "S.l is false" in out and "it is no Impl to try here" in out, out
+    assert "Proof Q" in out and "use L;" in out, out
     # A constructor is what the type asked for makes of its name, and other types may use the name too.
     texts = ["Spec S { data T { A; B; } fn f: T; }", "Impl I : S { fn f { B } }", "Spec S { data T { A; B; } data U { B; } fn f: T; law l: f == A; }"]
     code, out = yuta("compare", "$0", "$1", "--", "$2", texts=texts)

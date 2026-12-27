@@ -106,7 +106,11 @@ def follows (a b : Stated) (proofs : List Module) (plan : Plan) : Err Verdict :=
   -- What fills the first Spec here would be one Impl of it, not whatever fills it.
   unfilled v.old proofs "must stay unknown while the Specs are compared"
   let mut other := none
-  for m in models a.modules plan do
+  for model in models a.modules plan do
+    -- Even a Proof with no definitions may carry imports for another part.
+    -- Check and print exactly the same modules.
+    let m := model.filter fun part => part.role != .proof || !part.items.isEmpty ||
+      part.via.isSome || model.any fun n => (importsOf model n.name).contains part.name
     let some joint := (allAtOnce (v.all ++ m)).toOption | continue
     let some found := counterexample joint.world laws | continue
     let whole := v.old ++ m
@@ -116,9 +120,8 @@ def follows (a b : Stated) (proofs : List Module) (plan : Plan) : Err Verdict :=
       other := other.or (some Verdict.separated)
       continue
     let law := ".".intercalate ((k.splitOn ".").map original)
-    let shown := m.filter fun n => n.role != .proof || n.items.any fun i => !(i matches .use ..)
-    if portable m b.modules checked.val.world then return .fails law x shown true
-    other := some (.fails law x shown false)
+    if portable m b.modules checked.val.world then return .fails law x m true
+    other := some (.fails law x m false)
   if let some verdict := other then return verdict
   let start := oneName (v.all ++ proofs)
   unless (openHoles start).any fun h => laws.contains h.2 do
@@ -235,7 +238,7 @@ def overlap (all : List Module) : Overlap := Id.run do
     | _ =>
       let other := now.any fun m => m.items.any fun
         | .fn d => m.name ++ "." ++ d.name == l && broken less m d {left} fun candidate =>
-          compared candidate now matches .ok (.fails ..)
+          (compared candidate now matches .ok (.fails ..))
         | _ => false
       out := if other then {out with needed := l::out.needed} else {out with open_ := l::out.open_}
   return out
