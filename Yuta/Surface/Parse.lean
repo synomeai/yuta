@@ -141,7 +141,7 @@ private partial def sepBy (close : String) (item : P α) : P (List α) := do
   want ","
   return x :: (← sepBy close item)
 
-/-- Only names introduced grouped compete. Outer scopes and other arms
+/-- Only names introduced together compete. Outer scopes and other arms
 are independent. Anonymous types and `_` have no name. -/
 private def distinctBinders (sites : List (Pos × String)) : P Unit := do
   let mut seen : List (String × Pos) := []

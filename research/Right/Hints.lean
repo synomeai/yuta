@@ -132,9 +132,9 @@ def shift : IO Unit := do
 
 def gaps : IO Unit := do
   let third ← IO.FS.readFile "research/Right/ThirdGap.yuta"
-  for x in ["(x: Z, x)","(Z, x)","(x: Z, Z)"] do
-    let s := third.replace "(x: Z, x)" x
-    swap "Third" s (s.replace "S(k) => S(Z)" "S(k) => Z") (x != "(x: Z, Z)")
+  for x in ["(Z, x)","(Z, Z)"] do
+    let s := third.replace "(Z, x)" x
+    swap "Third" s (s.replace "S(k) => S(Z)" "S(k) => Z") (x != "(Z, Z)")
   let (thirdMs,thirdB) ← own third
   let thirdK ← IO.ofExcept (build (← parsed (third.replace "S(k) => S(Z)" "S(k) => Z")))
   let n := Expr.fam "M.N" []

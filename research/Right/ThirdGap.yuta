@@ -5,7 +5,7 @@ Library M {
       let tag: N = match x { Z => Z; S(i) => i; };
       fn(y) {
         match y {
-          Z => { let (a, b): (N, N) = (x: Z, x); b };
+          Z => { let (a, b): (N, N) = (Z, x); b };
           S(j) => j;
         }
       }

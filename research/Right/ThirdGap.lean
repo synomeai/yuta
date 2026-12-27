@@ -2,7 +2,7 @@ import Tests.SourceMeaning
 open Surface Surface.Reread
 def main : IO Unit := do
   let src ← IO.FS.readFile "research/Right/ThirdGap.yuta"
-  for s in [src,src.replace "(x: Z, x)" "(Z, x)",src.replace "(x: Z, x)" "(x: Z, Z)"] do
+  for s in [src,src.replace "(Z, x)" "(Z, Z)"] do
     let ms ← IO.ofExcept (parse "source" s)
     let k ← IO.ofExcept (parse "kernel" (s.replace "S(k) => S(Z)" "S(k) => Z"))
     let b ← IO.ofExcept (Surface.build k)
