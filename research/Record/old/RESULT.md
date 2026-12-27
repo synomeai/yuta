@@ -67,7 +67,7 @@
 
 `Promises.always` は任意の有限列で Good を保つ。`good` は実行結果の等式で書き換え、`told` は `tells` を適用する。ここに `finishes` は使われない。`Told` の全構成子から `Fits` が出ることも `Consequences.every` で検査した。
 
-| [文書](../../docs/surface/outside.md) の要旨 | 一般の Careful | 具体的な Copy に必要な根拠 |
+| [文書](../../../docs/surface/outside.md) の要旨 | 一般の Careful | 具体的な Copy に必要な根拠 |
 |---|---|---|
 | どの時点も元のままか、読み終えた全部 | 各時点で target は old、または `whole = 1` かつ現在の `makes(arg, read)`。最後の片の後の EOF までは言えない | `makes = read` と、EOF 後に読み戻らない遷移。模型の各歩の境界について成り立つ |
 | 0 は写した、1 は元のまま、2 は無応答で不明なときだけ | `says` 相対の値の保証。番号も原因も固定しない | 0/1 の内容は `says` と `told`。2 に初めて入るのは Closing で Silent のときだけと `next` と `act` を照合する。`MaybeDone/MaybeNot` だけでは原因は出ない |
