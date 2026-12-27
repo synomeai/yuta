@@ -1,0 +1,9 @@
+Impl M : Exchange {
+  use I; use I@2;
+  data SameT(a:T,b:T@2) { Is(a:T,b:T@2):SameT(a,b); }
+  fn moveT(s) { match S@2.Zero(I@2.X) { S@2.Zero(x) => x; } }
+}
+Proof R : Exchange for M {
+  use I; use I@2;
+  law movedT(s) { Is(s,moveT(s)) }
+}

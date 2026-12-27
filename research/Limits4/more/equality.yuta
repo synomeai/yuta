@@ -1,0 +1,4 @@
+Library M {
+  data N { Z; }
+  law f(e:Z == Z):N { match e { refl => Z; } }
+}

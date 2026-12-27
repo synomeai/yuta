@@ -1,0 +1,34 @@
+## use
+type R { E; C(R); } fn f(n: N): R { match n { Z => E; S(k) => C(f(k)); } }
+## pass
+type R { E; C(R); } fn f(n: N): R { match n { Z => E; S(k) => f(k); } }
+## drop
+type R { E; C(R); } fn f(n: N): R { match n { Z => E; S(k) => E; S(j) => f(j); } }
+## split
+type R { E; C(R); } type P { P(R, R); } fn f(n: N): R { match n { Z => E; S(k) => match k { Z => E; S(j) => C(f(k)); }; } }
+## once child
+data M { MZ; MS(once M); } type R { E; C(R); } fn f(n: M): R { match n { MZ => E; MS(k) => C(f(k)); } }
+## once child two
+data M { MZ; MS(once M, once M); } type R { E; C(R, R); } fn f(n: M): R { match n { MZ => E; MS(k, l) => C(f(k), f(l)); } }
+## mixed child
+data M { MZ; MS(once M, M); } type R { E; C(R, R); } fn f(n: M): R { match n { MZ => E; MS(k, l) => C(f(k), f(l)); } }
+## mixed child one
+data M { MZ; MS(once M, M); } type R { E; C(R, R); } fn f(n: M): R { match n { MZ => E; MS(k, l) => f(k); } }
+## twice
+type R { E; C(R, R); } fn f(n: N): R { match n { Z => E; S(k) => C(f(k), f(k)); } }
+## once child twice
+data M { MZ; MS(once M); } type R { E; C(R, R); } fn f(n: M): R { match n { MZ => E; MS(k) => C(f(k), f(k)); } }
+## mutual
+type R { E; C(R); } fn f(n: N): R { match n { Z => E; S(k) => C(g(k)); } } fn g(n: N): R { match n { Z => E; S(k) => C(f(k)); } }
+## mutual once
+data M { MZ; MS(once M); } type R { E; C(R); } fn f(n: M): R { match n { MZ => E; MS(k) => C(g(k)); } } fn g(n: M): R { match n { MZ => E; MS(k) => C(f(k)); } }
+## list once elems
+type R { E; C(R); } fn f(l: List[N]): R { match l { Nil => E; Cons(x, r) => C(f(r)); } }
+## changing
+data M { MZ; MS(once M); } type R { E; C(R); } fn f(n: M, a: N): R { match n { MZ => E; MS(k) => C(f(k, S(a))); } }
+## index subject same type
+data M { MZ; MS(once M); } type R { E; C(R); } fn f(once n: M): R { match n { MZ => E; MS(k) => C(f(k)); } }
+## mixed two arms
+data M { MZ; MA(once M); MB(M); } type R { E; C(R); } fn f(n: M): R { match n { MZ => E; MA(k) => C(f(k)); MB(k) => C(f(k)); } }
+## law about
+type R { E; C(R); } fn f(n: N): R { match n { Z => E; S(k) => C(f(k)); } } law l(n: N): f(S(S(n))) == C(C(f(n))) { refl }

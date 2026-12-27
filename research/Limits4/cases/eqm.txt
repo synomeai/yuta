@@ -1,0 +1,62 @@
+## abs empty law
+law f(a: N, e: S(a) == Z): Z == S(Z) { match e { } }
+## abs empty fn
+fn f(a: N, e: S(a) == Z): N { match e { } }
+## refl subst
+law f(a: N, b: N, e: a == b): S(a) == S(b) { match e { refl => refl; } }
+## refl inject
+law f(a: N, b: N, e: S(a) == S(b)): a == b { match e { refl => refl; } }
+## refl fn vec
+fn f(index a: N, index b: N, e: S(a) == S(b), v: Vec[N](a)): Vec[N](b) { match e { refl => v; } }
+## var pat
+law f(a: N, b: N, e: S(a) == S(b)): S(a) == S(b) { match e { x => x; } }
+## refl absurd
+fn f(a: N, e: S(a) == Z): N { match e { refl => Z; } }
+## two args
+law f(a: N, b: N, c: N, d: N, e: (a == b, c == d)): add(a, c) == add(b, d) { match e { (refl, refl) => refl; } }
+## nested clash
+fn f(a: N, e: S(S(a)) == S(Z)): N { match e { } }
+## missing refl refused
+fn f(a: N, e: S(a) == S(Z)): N { match e { } }
+## stuck refused
+law f(a: N, b: N, e: add(a, b) == add(b, a)): a == b { match e { refl => refl; } }
+## false refused
+law f(a: N, b: N, c: N, e: a == b): a == c { match e { refl => refl; } }
+## call bind
+law f(a: N, b: N, c: N, e: add(a, b) == c): S(add(a, b)) == S(c) { match e { refl => refl; } }
+## cyc
+law f(a: N, e: a == S(a)): N { match e { refl => Z; } }
+## cyc empty refused
+law f(a: N, e: a == S(a)): Z == S(Z) { match e { } }
+## resource moves
+type R(n: N) { E: R(Z); C(index n: N, R(n)): R(S(n)); } fn f(index a: N, index b: N, e: S(a) == S(b), r: R(a)): R(b) { match e { refl => r; } }
+## resource dropped refused
+type R(n: N) { E: R(Z); C(index n: N, R(n)): R(S(n)); } fn f(index a: N, index b: N, e: S(a) == S(b), r: R(a)): N { match e { refl => Z; } }
+## resource and clash
+type R { E; C(R); } fn f(a: N, e: S(a) == Z, r: R): N { match e { } }
+## resource and absurd
+type R { E; C(R); } fn f(a: N, e: S(a) == Z, r: R): N { absurd(e) }
+## rewrite inject
+fn f(a: N, b: N, e: S(a) == S(b), v: Vec[N](a)): Vec[N](b) { rewrite inject(e); v }
+## lemma arg | --run g
+law l(a: N): add(a, Z) == a { match a { Z => refl; S(k) => { rewrite l(k); refl }; } } fn f(a: N, v: Vec[N](add(a, Z))): Vec[N](a) { match l(a) { refl => v; } } fn g: Vec[N](S(Z)) { f(S(Z), VCons(Z, Z, VNil)) }
+## list
+law f(a: N, b: N, r: List[N], s: List[N], e: Cons(a, r) == Cons(b, s)): (a == b, r == s) { match e { refl => (refl, refl); } }
+## pair eq
+law f(a: N, b: N, c: N, d: N, e: (a, b) == (c, d)): a == c { match e { refl => refl; } }
+## run | --run f 
+fn h(a: N, b: N, e: S(a) == S(b), n: N): N { match e { refl => match n { Z => a; S(k) => b; }; } } fn f: N { h(Z, Z, refl, S(Z)) }
+## let refl
+law f(a: N, b: N, e: a == b): S(a) == S(b) { let refl = e; refl }
+## as name
+law f(a: N, b: N, e: a == b): S(a) == S(b) { match e as d { refl => refl; } }
+## var refl refused
+law f(refl: N): Z == Z { refl }
+## recursion
+law f(n: N, m: N, e: S(n) == S(m)): add(n, Z) == add(m, Z) { match n { Z => match e { refl => refl; }; S(k) => match e { refl => refl; }; } }
+## in fn(...)
+fn f(a: N, e: S(a) == Z): (N) -> N { fn(x) { match e { } } }
+## generic
+fn f[A](a: A, b: A, e: S(Z) == Z): A { match e { } }
+## generic list
+law f[A](reuse a: A, reuse b: A, e: Cons(a, Nil) == Cons(b, Nil)): a == b { match e { refl => refl; } }
