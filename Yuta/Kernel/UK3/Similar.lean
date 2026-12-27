@@ -1,3 +1,4 @@
+import Yuta.Kernel.UK2.Sharing
 import Yuta.Kernel.UK3.SigAction
 import Yuta.Kernel.UK3.ResourceSteps
 import Yuta.Kernel.UK3.Signature
@@ -11,6 +12,7 @@ import Yuta.Kernel.UK3.Compute
 try comparing by parts regardless of names. Each search can use `budget`
 steps before we fall back to normalizing both sides (`equalAgrees`). -/
 namespace UK3.Names
+attribute [local csimp] UK2.Shared.comparison_eq
 open UK2 UK3 Expr
 
 def Same (θ : SigMap) (a b : Expr) : Prop := Join (θ.act a) (θ.act b)

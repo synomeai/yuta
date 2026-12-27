@@ -36,6 +36,19 @@ def act (θ : SigMap) : Expr → Expr
   | .elim key p m bs x => .elim (θ.fam key).name (p.map (List.replicate (θ.fam key).args.length false ++ ·)) ((θ.fam key).idle .many (θ.act m))
       ((bs.map θ.act).map ((θ.fam key).idle .once)) (θ.act x)
 
+
+private def actShared (θ : SigMap) := UK2.Shared.run {
+    glob := fun _ => θ.glob
+    fam := fun _ k xs => .fam (θ.fam k).name ((θ.fam k).args ++ xs)
+    intro := fun _ k i xs => .intro (θ.fam k).name i ((θ.fam k).args ++ xs)
+    elim := fun _ k p m bs x =>
+      .elim (θ.fam k).name (p.map (List.replicate (θ.fam k).args.length false ++ ·))
+        ((θ.fam k).idle .many m) (bs.map ((θ.fam k).idle .once)) x
+  } (fun _ => θ.act) (by intro d t; cases t <;> rw [act] <;> rfl) 0
+
+@[csimp] private theorem act_eq : @act = @actShared := by
+  funext θ t; unfold actShared; rw [UK2.Shared.run_eq]
+
 def binder (θ : SigMap) (b : Binder) : Binder := ⟨b.mode,θ.act b.ty⟩
 
 /-- The terms that `θ` gives have no variables, and one family of the kernel

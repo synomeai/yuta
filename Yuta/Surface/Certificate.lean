@@ -6,6 +6,7 @@ import Yuta.Kernel.OneContext.Runs
 premises of the program argument. The theorem about the meaning of a
 body is separate. Candidate lookup is confined to the reader. -/
 namespace Surface.Reread
+attribute [local csimp] UK2.Shared.comparison_eq
 open UK2 UK2.Expr UK3
 open _root_.Param (Sig Declared Decl Types TypeOf)
 open OneContext.Moves (Even El Ty Vals Shut Ev First Front SameTypes indicesFrom indicesAt fieldsAt resultAt)
@@ -52,6 +53,44 @@ def insB : Nat → List Expr → Bool
   | _,[] => true
   | n,x::xs => inB n x && insB n xs
 end
+
+namespace ScopeTest
+open UK2.Shared
+
+abbrev Store := UK2.Shared.Table (β := fun _ : Request => Bool) (fun p => inB p.1 p.2)
+
+private theorem everyField (n xs) : (xs.map (inB n)).all id = insB n xs := by
+  induction xs <;> simp [insB, *]
+
+def visit : (fuel n : Nat) → (t : Expr) → StateM Store (Result (inB n t))
+  | 0,n,t => pure ⟨inB n t,rfl⟩
+  | fuel+1,n,t => cache (f := fun p : Request => inB p.1 p.2) t n (n,t) requestEq (do
+    let sub := fun d x => Subtype.val <$> visit fuel d x
+    let fields := fun xs : List Expr => (fun ys => List.all ys id) <$> xs.mapM (sub n)
+    match t with
+    | .pi _ _ a b | .lam _ _ a b | .sigma _ _ a b => return (← sub n a) && (← sub (n+1) b)
+    | .app f x => return (← sub n f) && (← sub n x)
+    | .pack s x y => return (← sub n s) && ((← sub n x) && (← sub n y))
+    | .split x m b => return (← sub n x) && ((← sub (n+1) m) && (← sub (n+2) b))
+    | .fam _ xs | .intro _ _ xs => fields xs
+    | .elim _ _ m bs x => return (← sub n m) && ((← fields bs) && (← sub n x))
+    | _ => return inB n t)
+    (by
+      change _ = inB n t
+      cases t <;> simp only [valBind,valPure,valMap,valList,resultEq] <;> try rfl
+      all_goals rw [inB]; simp only [everyField])
+
+def check (n : Nat) (t : Expr) :=
+  if large t then (value (visit UK2.limit n t)).val else inB n t
+
+@[csimp] theorem check_eq : @inB = @check := by
+  funext n t
+  unfold check
+  split
+  · exact (value (visit UK2.limit n t)).property.symm
+  · rfl
+end ScopeTest
+
 theorem inOf (t : Expr) : ∀ {n}, inB n t = true → In Plain n t := by
   induction t using Expr.rec (motive_2 := fun xs => ∀ {n}, insB n xs = true → Ins Plain n xs) with
   | nil => trivial
