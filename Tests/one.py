@@ -317,6 +317,8 @@ with tempfile.TemporaryDirectory() as d:
         ("", "", "fn cast(index c: C, x: V(size(c))): V(Z) { rewrite <- none(c); x }", "only laws may use it"),
         ("", "", "law via(index c: C): size(c) == Z { none(c) } fn cast(index c: C, x: V(size(c))): V(Z) { rewrite <- via(c); x }", "only laws may use it"),
         ("", "", "fn cast(once s: State, x: V(v(g(s)))): V(Z) { rewrite <- a(s); x }", "only laws may use it"),
+        # Types that differ in how often an argument is used are not shown alike.
+        ("", "", "law same(k: (once s: State) -> N, l: State -> N): k == l { refl }", "(index x2: State) -> N"),
         (PUB, "law pub(s) { zero(s) }", "", "its proof must count every use"),
     ]:
         path.write_text(COUNT % (spec_, proof, body))

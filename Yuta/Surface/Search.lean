@@ -556,8 +556,14 @@ def outline (all : List Module) (which : Module → Bool := fun _ => true) (shap
     let fns := holes.filterMap fun | .fn d => if d.law then none else some (put d) | _ => none
     let laws := holes.filterMap fun | .fn d => if d.law then some (put d) else none | _ => none
     let impl := (fillers.find? (·.role == .impl)).map (·.name)
+    -- A new name has no version number, also where it fills the second version.
+    let called := fun (out : List Module) (x : String) =>
+      let used := (all ++ out).map (·.name)
+      let x := x ++ original s.name
+      (x::(List.range used.length).map fun i => s!"{x}{i+2}").find? (!used.contains ·) |>.getD x
     let mut chosen := []
     let mut shown := []
+    let mut found := impl
     if impl.isNone then
       if let some t := holes.find? fun | .data _ => true | _ => false then
         match shape with
@@ -565,10 +571,12 @@ def outline (all : List Module) (which : Module → Bool := fun _ => true) (shap
         | some shape => (chosen,shown) := choose all s shape
       unless fns.isEmpty && chosen.isEmpty do
         let items := chosen ++ fns.filter fun f => !chosen.any (·.name == f.name)
-        out := out ++ [{pos := s.pos, role := .impl, name := "Found" ++ s.name, of := some s.name, items}]
+        let name := called out "Found"
+        found := some name
+        out := out ++ [{pos := s.pos, role := .impl, name, of := some s.name, items}]
     if !laws.isEmpty && !fillers.any (·.role == .proof) then
-      out := out ++ [{pos := s.pos, role := .proof, name := "Shown" ++ s.name, of := some s.name
-                      via := if fns.isEmpty && impl.isNone && chosen.isEmpty then none else some (impl.getD ("Found" ++ s.name)), items := shown ++ laws}]
+      out := out ++ [{pos := s.pos, role := .proof, name := called out "Shown", of := some s.name
+                      via := found, items := shown ++ laws}]
   return out
 
 private def named (all : List Module) : List (String × Bool) :=

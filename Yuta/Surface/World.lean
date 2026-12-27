@@ -511,6 +511,13 @@ def Numeral.split (c : Numeral) (n : Nat) : List Nat := Id.run do
     n := n / s.getD 1
   return if c.fields.isEmpty then [] else n::out
 
+def usageWord : Mode → String
+  | .pass .linear => "once"
+  | .pass .reuse => "reuse"
+  | .index | .copied => "index"
+  | .pass .erased => "erase"
+  | .pass _ => "ghost"
+
 /-- The number that `t` is, if its type `i` has numbers. -/
 partial def World.numberOf (w : World) (i : Inst) (t : Expr) : Option Nat := do
   let (cs,_) ← w.numbers i
@@ -523,10 +530,12 @@ partial def World.numberOf (w : World) (i : Inst) (t : Expr) : Option Nat := do
 
 private def args (xs : List String) := if xs.isEmpty then "" else "(" ++ ", ".intercalate xs ++ ")"
 
-partial def World.print (w : World) (names : List String) (t : Expr) : String :=
-  let go := w.print names
+/-- With `marks`, also how often a function may use its argument, for types that
+differ in that alone. -/
+partial def World.print (w : World) (names : List String) (t : Expr) (marks := false) : String :=
+  let go := (w.print names · marks)
   let fresh := s!"x{names.length}"
-  let under := w.print (fresh::names)
+  let under := (w.print (fresh::names) · marks)
   match t with
   | .var i => names[i]?.getD s!"#{i}"
   | .univ _ => "Type"
@@ -556,7 +565,7 @@ partial def World.print (w : World) (names : List String) (t : Expr) : String :=
     let folded := w.shapes.findSome? fun f => do
       return short f.key ++ args ((← f.solve t).map go)
     folded.getD <| match t with
-      | .pi k _ a b => s!"{if k == .once then "type " else ""}({fresh}: {go a}) -> {under b}"
+      | .pi k m a b => s!"{if k == .once then "type " else ""}({if marks then usageWord m ++ " " else ""}{fresh}: {go a}) -> {under b}"
       | .sigma _ _ a b => s!"({fresh}: {go a}, {under b})"
       | .lam _ _ _ b => s!"fn({fresh}) " ++ "{ " ++ under b ++ " }"
       | .app .. =>
@@ -703,9 +712,15 @@ def Scope.titles (s : Scope) : List String := s.names.zipIdx.map fun (y,i) =>
   | some (x,_) => x
   | none => y
 
-def pretty (s : Scope) (t : Expr) : M String := do
+def pretty (s : Scope) (t : Expr) (marks := false) : M String := do
   let w ← get
-  return w.print s.titles (((compute (s.spell t)).toOption).getD t)
+  return w.print s.titles (((compute (s.spell t)).toOption).getD t) marks
+
+/-- Two different types, written so that the difference is seen. -/
+def prettyBoth (s : Scope) (a b : Expr) : M (String × String) := do
+  let (x,y) := (← pretty s a,← pretty s b)
+  if x != y then return (x,y)
+  return (← pretty s a true,← pretty s b true)
 
 /-- Whether a term is still unknown because of a hole in a body. -/
 partial def unsettled (w : World) : Expr → Bool

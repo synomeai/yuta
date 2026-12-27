@@ -202,6 +202,16 @@ def swap(text, *pairs):
     return text
 
 
+def pasted_cases():
+    """A proof that `compare` found is accepted as it was shown."""
+    spec = "Spec S { data B { L; H; } fn f(b: B): B; %s } "
+    one, two = spec % "law r(b: B): f(b) == b;", spec % "law p(b: B): f(b) == f(b); law q: f(L) == L;"
+    for more in ("", "Library ShownS { }"):
+        _, out = yuta("compare", "$0", "--", "$1", texts=[one + more, two])
+        proof = out[out.index("Proof "):].split("\n}")[0] + "\n}"
+        assert "proved\n" + proof in yuta("compare", "$0", "--", "$1", "--", "$2", texts=[one + more, two, proof])[1], (out, proof)
+
+
 def offered_cases():
     """What a Spec offers with a body is compared like what it leaves open."""
     def version(offers, library=""):
@@ -452,6 +462,7 @@ def proof_cases():
 def main():
     queue_cases()
     offered_cases()
+    pasted_cases()
     spec_cases()
     moved_cases()
     hidden_cases()

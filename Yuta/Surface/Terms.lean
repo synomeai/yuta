@@ -920,7 +920,8 @@ partial def inferred (s : Scope) (e : Syn) (goal : Expr) : M Expr := do
   let (t,a) ← proofOf s e (some goal)
   let a ← normal a
   unless a == goal do
-    return ← undecided s e.pos goal [a] s!"type mismatch:\n  found    {← pretty s a}\n  expected {← pretty s goal}"
+    let (found,expected) ← prettyBoth s a goal
+    return ← undecided s e.pos goal [a] s!"type mismatch:\n  found    {found}\n  expected {expected}"
   return t
 
 partial def lambda (s : Scope) (p : Pos) (ps : List Param) (body : Syn) (goal : Expr) : M Expr := do
