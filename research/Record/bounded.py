@@ -8,7 +8,7 @@ import time
 
 HERE = Path(__file__).resolve().parent
 EX = HERE.parents[1] / 'Examples'
-YUTA = EX.parent / '.lake/build/bin/yuta'
+YUTA = Path(os.environ.get('YUTA', EX.parent / '.lake/build/bin/yuta')).resolve()
 LIMIT = 2 << 30
 
 if sys.platform == 'darwin':
