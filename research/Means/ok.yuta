@@ -1,0 +1,2 @@
+Impl J : S { fn f(x) { x } }
+Proof P : S for J { law l(x) { refl } }

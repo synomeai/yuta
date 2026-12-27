@@ -1,0 +1,6 @@
+Spec S {
+ data B { A; Z; }
+ data D(B) { W(x: B): D(x); }
+ law pick(once x: B): B { A }
+ fn check(h:D(pick(A))): B { A }
+}
