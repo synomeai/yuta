@@ -1,12 +1,10 @@
-import Yuta.Surface.ComparedEntry
+import Yuta.Surface.Reread
 import Yuta.Surface.Halts
 
 /-! The correspondence needed at a single-world entry is about names.
 The source treatment of erased laws is discharged here. -/
 namespace Surface.Reread
 open UK2 UK3
-
-def wholePiece (ms : List Module) (w : World) := (placing ms w w.env.kernel {}).piece
 
 /-- Conditions independent of the hint table and of reading the source.
 The last field compares the two name lookups, before and after the
@@ -112,6 +110,23 @@ theorem SingleWorld.answer (H : Tables) {all : List Module} {b : Built}
         (r.val.1.map.glob r.val.2.key) (r.val.1.map.act r.val.2.ty) :=
   answerOfEverything H single written ok h.prepared
 
+/-- The original single-world conclusion at the checked entry. The
+completion check replaces the six static hypotheses of SingleWorld. -/
+theorem acceptedSingle (H : Tables) {all : List Module} {b : Built}
+    (single : b.parts = []) (written : b.world.written all = .ok ms)
+    (ok : everythingWith H all b = .ok ()) (whole : Whole b.world) :
+    let pieces := [wholePiece ms b.world]
+    let srcs := Placing.sources ms (wholeOf ms b.world)
+    ∀ {m x r p ts N val}, meant? pieces m x = some r →
+      Meaning.evalAt srcs N m [] (.name p x ts) = some val →
+      ∀ K, At b.world.env.kernel.fams.sig (marksOf pieces) srcs K val
+        (r.val.1.map.glob r.val.2.key) (r.val.1.map.act r.val.2.ty) := by
+  have h : Preserves ms b := acceptedWith H written ok whole
+  unfold Preserves sites at h
+  rw [single] at h
+  exact @h
+
+#print axioms acceptedSingle
 #print axioms SingleWorld.prepared
 #print axioms SingleWorld.answer
 end Surface.Reread

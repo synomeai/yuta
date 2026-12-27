@@ -79,4 +79,29 @@ theorem certify_iff (prepare : Builder) (all : List Module) (b : Built) :
 
 /-- Backwards-compatible API for clients inspecting the full build. -/
 def accept (all : List Module) : Err Built := Except.map Subtype.val (certify build all)
+
+/-- For a completed input, the public entry supplies both the written
+modules and the comparison. No parser or compiler correctness assumption
+is needed. The kernel log and the comparisons are checked in Lean.
+Open specifications can also pass accept, but do not supply a closed
+interpretation of their unsupplied declarations. -/
+theorem accepted {all : List Module} {b : Built} (ok : accept all = .ok b)
+    (whole : Reread.Whole b.world) :
+    ∃ ms, b.world.written all = .ok ms ∧ Reread.Preserves ms b := by
+  unfold accept at ok
+  cases made : certify build all with
+  | error e => rw [made] at ok; cases ok
+  | ok r =>
+    rw [made] at ok
+    cases ok
+    have read := r.property.2.2
+    unfold Reread.everything at read
+    cases written : r.val.world.written all with
+    | error e =>
+      unfold Reread.everythingWith at read
+      rw [written] at read
+      cases read
+    | ok ms => exact ⟨ms,rfl,Reread.acceptedWith _ written read whole⟩
+
+#print axioms accepted
 end Surface

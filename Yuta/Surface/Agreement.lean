@@ -1,4 +1,4 @@
-import Yuta.Surface.Reread
+import Yuta.Surface.Reader
 import Yuta.Surface.Image
 
 /-! What a yes of the second reading says. A case of `Reread` has unknown

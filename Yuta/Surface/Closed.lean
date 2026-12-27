@@ -23,4 +23,23 @@ def Closed.fn {prepare : Builder} {all : List Module} (c : Closed prepare all) (
   let .done f := e.state | throw s!"{key} is not finished"
   c.load (.global f.key) f.ty
 
+/-- The completion check on the execution path supplies the last
+condition of acceptedWith, for any builder that passed approval. -/
+theorem Closed.preserves {prepare : Builder} {all : List Module} (c : Closed prepare all) :
+    ∃ b ms, prepare all = .ok b ∧ b.world = c.world ∧
+      c.world.written all = .ok ms ∧ Reread.Preserves ms b := by
+  obtain ⟨b,⟨made,_,read⟩,eq⟩ := c.valid
+  have whole : Reread.Whole b.world := by
+    rw [eq]
+    exact List.all_eq_true.mpr c.whole
+  unfold Reread.everything at read
+  cases written : b.world.written all with
+  | error e =>
+    unfold Reread.everythingWith at read
+    rw [written] at read
+    cases read
+  | ok ms =>
+    exact ⟨b,ms,made,eq,by rw [← eq]; exact written,Reread.acceptedWith _ written read whole⟩
+
+#print axioms Closed.preserves
 end Surface

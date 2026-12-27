@@ -6,7 +6,7 @@ namespace Surface.Reread
 open UK2 UK3
 variable {hs : Hints} {w : World} {ms : List Module}
 
-private theorem passed {α β : Type} {x : Err α} {f : α → Err β} {y}
+theorem passed {α β : Type} {x : Err α} {f : α → Err β} {y}
     (q : (x >>= f) = .ok y) : ∃ r, x = .ok r ∧ f r = .ok y := by
   cases x with
   | error => cases q
@@ -39,19 +39,6 @@ def comparedWorld (w : World) := {w with defs := running w}
 def withBodies (w : World) (v : View) :=
   {v with bodies := fun k => (bodiesOf (comparedWorld w))[k]?.bind (·.get)}
 
-theorem everythingSingle {H : Tables} {all : List Module} {b : Built} (single : b.parts = [])
-    (written : b.world.written all = .ok ms) (q : everythingWith H all b = .ok ()) :
-    compareWith H.linked ms b.world = .ok () := by
-  unfold everythingWith at q
-  rw [written,single] at q
-  obtain ⟨_,eq,q⟩ := passed q
-  cases eq
-  obtain ⟨_,eq,q⟩ := passed q
-  simp only [List.zipIdx_nil,List.forIn_nil] at eq
-  cases eq
-  obtain ⟨r,run,_⟩ := passed q
-  exact run
-
 private theorem declarationEnter {f : FnInfo} {says d : FnDecl} {v own : View} {c y} {b whole}
     (body : d.body = some b) (df : v.w.defs.lookup f.key = some whole)
     (q : declaration hs f says d own v c = .ok y) :
@@ -71,8 +58,9 @@ private theorem declarationEnter {f : FnInfo} {says d : FnDecl} {v own : View} {
     exact ⟨_,q⟩
 
 set_option maxHeartbeats 1600000 in
-theorem compareEnter {m : Module} {d : FnDecl} {k e f b whole}
-    (q : compareWith hs ms w = .ok ())
+theorem compareEnterAt {m : Module} {d : FnDecl} {k e f b whole}
+    {what : Reading} (q : compareWith hs ms w none what = .ok ())
+    (allowed : what.of.any (!·.contains m.name) = false) (skip : what.done.contains k = false)
     (mod : m ∈ ms) (item : .fn d ∈ m.items) (entry : (k,e) ∈ w.fns)
     (st : e.state = .done f) (key : f.key = k)
     (matchesKey : (k == m.name ++ "." ++ (Item.fn d).name || k.startsWith (m.name ++ "." ++ (Item.fn d).name ++ "[")) = true)
@@ -95,7 +83,7 @@ theorem compareEnter {m : Module} {d : FnDecl} {k e f b whole}
       repeat' first | exact nextStep _ | refine advance fun _ => ?_ | split) item items
   dsimp only at r
   split at r
-  · contradiction
+  · rename_i h; rw [allowed] at h; contradiction
   clear q outer run items
   obtain ⟨_,fs,_⟩ := passed r
   obtain ⟨_,_,r⟩ := visited (by
@@ -105,7 +93,7 @@ theorem compareEnter {m : Module} {d : FnDecl} {k e f b whole}
   dsimp only at r
   rw [st] at r
   dsimp only at r
-  rw [ite_eq_left matchesKey,ite_eq_left (by simp [key]),ite_eq_right (by simp)] at r
+  rw [ite_eq_left matchesKey,ite_eq_left (by simp [key]),ite_eq_right (by simp [skip])] at r
   obtain ⟨_,go,_⟩ := passed r
   split at go
   · rename_i y ok
@@ -113,6 +101,18 @@ theorem compareEnter {m : Module} {d : FnDecl} {k e f b whole}
     all_goals
       refine ⟨_,u,?_,?_,?_,run⟩ <;> rfl
   all_goals cases go
+
+theorem compareEnter {m : Module} {d : FnDecl} {k e f b whole}
+    (q : compareWith hs ms w = .ok ())
+    (mod : m ∈ ms) (item : .fn d ∈ m.items) (entry : (k,e) ∈ w.fns)
+    (st : e.state = .done f) (key : f.key = k)
+    (matchesKey : (k == m.name ++ "." ++ (Item.fn d).name || k.startsWith (m.name ++ "." ++ (Item.fn d).name ++ "[")) = true)
+    (body : d.body = some b) (df : (running w).lookup f.key = some whole) :
+    let own := withBodies w (viewOf ms (comparedWorld w) m e.tps d.law f.key)
+    ∃ v u, v.w = comparedWorld w ∧ v.bodies = own.bodies ∧ v.vars = [] ∧
+      enter hs d.pos d.name own b (d.params.map Param.name) f.ty
+        (if (own.bodies f.key).isSome then .global f.key else whole) [] v (startOf w) = .ok u := by
+  exact compareEnterAt q rfl (by simp) mod item entry st key matchesKey body df
 
 open _root_.Param (Sig)
 open OneContext.Moves (Ev)
@@ -180,36 +180,6 @@ theorem Prepared.program (h : Prepared s M ms src w θ) (q : compareWith hs ms w
       · exact .refl _
       · exact H.good.right.defs _ _ df
 
-/-- In a single world the executable comparison suffices given the
-placement and resolution facts. The kernel log supplies both declaration
-and closure. The table is arbitrary, even when build chose another one. -/
-theorem answerOfEverything (H : Tables) {all : List Module} {b : Built}
-    (single : b.parts = []) (written : b.world.written all = .ok ms)
-    (ok : everythingWith H all b = .ok ()) :
-    let ps := wholeOf ms b.world
-    let pieces := ps.map Placing.piece
-    let srcs := Placing.sources ms ps
-    Prepared b.world.env.kernel.fams.sig (marksOf pieces) ms srcs b.world
-      (placing ms b.world b.world.env.kernel {}).piece.map →
-    ∀ {m x r p ts N val}, meant? pieces m x = some r →
-      Meaning.evalAt srcs N m [] (.name p x ts) = some val →
-      ∀ K, At b.world.env.kernel.fams.sig (marksOf pieces) srcs K val
-        (r.val.1.map.glob r.val.2.key) (r.val.1.map.act r.val.2.ty) := by
-  intro ps pieces srcs pre m x r p ts N val _ ev K
-  have prog := pre.program (everythingSingle single written ok)
-  obtain ⟨v,⟨piece,i,eq,_,mod,mem,name,tps,law,owner,rfl⟩,nm⟩ := r.property
-  change piece ∈ [(placing ms b.world b.world.env.kernel {}).piece] at i
-  obtain rfl := List.mem_singleton.mp i
-  rw [eq]
-  have log := b.world.env.kernel.log.tabled.table
-  have j := prog.right log.1 log.2.closed
-    (v := actualView ms b.world mod tps law owner) (m := m) (x := x) (f := r.val.2)
-    ⟨rfl,rfl,mod,mem,name,tps,law,owner,rfl⟩ nm ev K
-  rw [SigMap.act] at j
-  exact j
-
-#print axioms answerOfEverything
-#print axioms everythingSingle
 #print axioms compareEnter
 #print axioms Prepared.program
 end Surface.Reread

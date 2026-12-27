@@ -84,9 +84,20 @@ def EntryResult (s : Sig) (M : Marks) (all : List Module) (m : String) (θ : Sig
 variable {views : Views₀} {m x : String} {v : View} {f : FnInfo} {N J K : Nat}
   {p : Pos} {ts : List Syn} {w : Meaning.Val}
 
+/-- A client can name a function without itself being a site where a
+body was read. Only the destination needs an initial interpretation. -/
+abbrev EntryFor (s : Sig) (M : Marks) (all : List Module) (views : Views₀)
+    (θ : SigMap) (f : FnInfo) (m' : String) (d : FnDecl) (b : Syn) : Prop :=
+    (∃ p, b = .name p "refl" [] ∧ "refl" ∉ d.params.map Surface.Param.name ∧ Ends s M d.params.length (θ.act f.ty)) ∨
+    ∃ θ' c' own a whole, views θ' c' m' own ∧ IsTy s (One θ') Plain a ∧ Ev (θ.act f.ty) (θ'.act a) ∧ In Plain 0 whole ∧ Ev (θ.act (.global f.key)) (θ'.act whole) ∧
+      ∃ hs p name u r, Here s M Plain θ' u c' ∧ enter hs p name own b (d.params.map Surface.Param.name) a whole [] u c' = .ok r
+
 /-- This is the reduction to a complete entry, before choosing an
 induction for its body. Each entry can use its own table. -/
-theorem Program.byEntry (P : Program s M all views) (vw : views θ c m v) (nm : Names v x f)
+theorem Program.byExport (P : Program s M all views)
+    (names : (x == "refl") = false ∧ isUpper x = false)
+    (told : ∀ {m' d b}, Meaning.body all m x = some (m',d) → d.body = some b →
+      EntryFor s M all views θ f m' d b)
     (le : J+cost N ≤ K) (ev : evalAt all N m [] (.name p x ts) = some w)
     (prove : ∀ {home d b θ' c' own a whole hs pos name u r K'},
       Meaning.body all m x = some (home,d) → d.body = some b →
@@ -102,7 +113,7 @@ theorem Program.byEntry (P : Program s M all views) (vw : views θ c m v) (nm : 
   | zero => simp [evalAt] at ev
   | succ N =>
   have lt : cost N + 1 < cost (N+1) := by have := costStep N; have := Nat.zero_le (N*(cost N+1)); omega
-  obtain ⟨n₁,n₂⟩ := P.names vw nm
+  obtain ⟨n₁,n₂⟩ := names
   have l : local_ ([] : List (String × Meaning.Val)) x ts = none := by unfold local_; split <;> rfl
   rw [evalAt.eq_def] at ev
   dsimp only at ev
@@ -111,7 +122,7 @@ theorem Program.byEntry (P : Program s M all views) (vw : views θ c m v) (nm : 
   rw [ite_eq_right (by simp [n₁]),ite_eq_right (by simp [n₂])] at ev
   obtain ⟨⟨m',d⟩,hb,ev⟩ := Option.bind_eq_some_iff.mp ev
   obtain ⟨b,db,ev⟩ := Option.bind_eq_some_iff.mp ev
-  rcases P.told vw nm hb db with ⟨p',rfl,ne,ends⟩ | ⟨θ',c',own,a,whole,vo,kf,eq,kw,ag,hs,p',name,u,r,Hu,q⟩
+  rcases told hb db with ⟨p',rfl,ne,ends⟩ | ⟨θ',c',own,a,whole,vo,kf,eq,kw,ag,hs,p',name,u,r,Hu,q⟩
   · split at ev
     · rename_i e
       rw [List.isEmpty_iff.mp e] at ends
@@ -140,6 +151,21 @@ theorem Program.byEntry (P : Program s M all views) (vw : views θ c m v) (nm : 
 
     exact (go (K' := J) (by omega)).2 fun e' => e (by simpa using e')
 
+
+/-- This is the reduction to a complete entry, before choosing an
+induction for its body. Each entry can use its own table. -/
+theorem Program.byEntry (P : Program s M all views) (vw : views θ c m v) (nm : Names v x f)
+    (le : J+cost N ≤ K) (ev : evalAt all N m [] (.name p x ts) = some w)
+    (prove : ∀ {home d b θ' c' own a whole hs pos name u r K'},
+      Meaning.body all m x = some (home,d) → d.body = some b →
+      views θ' c' home own → Here s M Plain θ' own c' → Here s M Plain θ' u c' →
+      Here s M Plain θ' {own with vars := []} c' →
+      IsTy s (One θ') Plain a → In Plain 0 whole →
+      enter hs pos name own b (d.params.map Surface.Param.name) a whole [] u c' = .ok r →
+      K' ≤ K →
+      EntryResult s M all home θ' (d.params.map Surface.Param.name) b a whole K') :
+    At s M all J w (θ.act (.global f.key)) (θ.act f.ty) :=
+  P.byExport (P.names vw nm) (fun hb db => P.told vw nm hb db) le ev prove
 
 /-- The remaining body theorem, in the form used by the existing
 declaration proof. All program-level recursion is below this interface. -/
