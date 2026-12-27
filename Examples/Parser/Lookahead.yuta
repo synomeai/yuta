@@ -4,7 +4,7 @@ Library Lookahead {
   use Sets;
   fn first(ts: Tokens): Kind { match ts { End => end; Next(t, r) => kind(t); } }
   // Enough steps for a text of this length, `cost(ss)` more to read `ss`.
-  fn budget(ts: Tokens): Nat { match ts { End => Zero; Next(k, r) => add(Suc(spare), budget(r)); } }
+  fn budget(ts: Tokens): Nat { match ts { End => 0; Next(k, r) => add(S(spare), budget(r)); } }
 
   law join_twice(a: Tokens, b: Tokens, c: Tokens): join(join(a, b), c) == join(a, join(b, c)) {
     match a { End => refl; Next(k, r) => rewrite join_twice(r, b, c); refl; }
@@ -23,8 +23,8 @@ Library Lookahead {
   law only_after(a: Answer): both(implies(either(a, No), a), Yes) == Yes { match a { Yes => refl; No => refl; } }
   law equal_same(a: Nat, b: Nat, e: equal(a, b) == Yes): a == b {
     match a {
-      Zero => match b { Zero => refl; Suc(l) => absurd(e); };
-      Suc(k) => match b { Zero => absurd(e); Suc(l) => rewrite equal_same(k, l, e); refl; };
+      0 => match b { 0 => refl; S(l) => absurd(e); };
+      S(k) => match b { 0 => absurd(e); S(l) => rewrite equal_same(k, l, e); refl; };
     }
   }
 
@@ -33,8 +33,8 @@ Library Lookahead {
     match ks {
       Last => absurd(h);
       Kind(j, r) => match n {
-        Zero => { rewrite <- inject(h); both_left(fine(p, x, i, j), every(r, p, x, i), e) };
-        Suc(m) => every_kind(r, m, k, p, x, i, both_right(fine(p, x, i, j), every(r, p, x, i), e), h);
+        0 => { rewrite <- inject(h); both_left(fine(p, x, i, j), every(r, p, x, i), e) };
+        S(m) => every_kind(r, m, k, p, x, i, both_right(fine(p, x, i, j), every(r, p, x, i), e), h);
       };
     }
   }
@@ -43,14 +43,14 @@ Library Lookahead {
     match ws {
       NoWay => absurd(h);
       Way(q, r) => match i {
-        Zero => { rewrite <- inject(h); both_left(every(kinds, q, x, n), each(r, x, Suc(n)), e) };
-        Suc(j) => { rewrite <- add_next(j, n);
-          each_way(r, x, j, Suc(n), p, both_right(every(kinds, q, x, n), each(r, x, Suc(n)), e), h) };
+        0 => { rewrite <- inject(h); both_left(every(kinds, q, x, n), each(r, x, S(n)), e) };
+        S(j) => { rewrite <- add_next(j, n);
+          each_way(r, x, j, S(n), p, both_right(every(kinds, q, x, n), each(r, x, S(n)), e), h) };
       };
     }
   }
   law good(x: Name, i: Nat, k: Kind, p: Symbols, e: way(ways(x), i) == By(p)): fine(p, x, i, k) == Yes {
-    let a = every_kind(kinds, number(k), k, p, x, add(i, Zero), each_way(ways(x), x, i, Zero, p, table(x), e), listed(k));
+    let a = every_kind(kinds, number(k), k, p, x, add(i, 0), each_way(ways(x), x, i, 0, p, table(x), e), listed(k));
     rewrite <- add_zero(i);
     a
   }
@@ -132,28 +132,28 @@ Library Lookahead {
 
   // Numbers.
   law add_twice(a: Nat, b: Nat, c: Nat): add(add(a, b), c) == add(a, add(b, c)) {
-    match a { Zero => refl; Suc(k) => rewrite add_twice(k, b, c); refl; }
+    match a { 0 => refl; S(k) => rewrite add_twice(k, b, c); refl; }
   }
-  law add_zero(a: Nat): add(a, Zero) == a { match a { Zero => refl; Suc(k) => rewrite add_zero(k); refl; } }
-  law add_next(a: Nat, b: Nat): add(a, Suc(b)) == Suc(add(a, b)) {
-    match a { Zero => refl; Suc(k) => rewrite add_next(k, b); refl; }
+  law add_zero(a: Nat): add(a, 0) == a { match a { 0 => refl; S(k) => rewrite add_zero(k); refl; } }
+  law add_next(a: Nat, b: Nat): add(a, S(b)) == S(add(a, b)) {
+    match a { 0 => refl; S(k) => rewrite add_next(k, b); refl; }
   }
   law add_swap(a: Nat, b: Nat, c: Nat): add(a, add(b, c)) == add(b, add(a, c)) {
-    match a { Zero => refl; Suc(k) => rewrite add_swap(k, b, c); rewrite add_next(b, add(k, c)); refl; }
+    match a { 0 => refl; S(k) => rewrite add_swap(k, b, c); rewrite add_next(b, add(k, c)); refl; }
   }
   law add_flip(a: Nat, b: Nat): add(a, b) == add(b, a) {
-    match a { Zero => { rewrite add_zero(b); refl }; Suc(k) => { rewrite add_next(b, k); rewrite add_flip(k, b); refl }; }
+    match a { 0 => { rewrite add_zero(b); refl }; S(k) => { rewrite add_next(b, k); rewrite add_flip(k, b); refl }; }
   }
-  law upto_same(a: Nat): upto(a, a) == Yes { match a { Zero => refl; Suc(k) => upto_same(k); } }
+  law upto_same(a: Nat): upto(a, a) == Yes { match a { 0 => refl; S(k) => upto_same(k); } }
   law upto_add(a: Nat, b: Nat, c: Nat): upto(add(a, b), add(a, c)) == upto(b, c) {
-    match a { Zero => refl; Suc(k) => upto_add(k, b, c); }
+    match a { 0 => refl; S(k) => upto_add(k, b, c); }
   }
   law upto_trans(a: Nat, b: Nat, c: Nat, e: upto(a, b) == Yes, f: upto(b, c) == Yes): upto(a, c) == Yes {
     match a {
-      Zero => refl;
-      Suc(k) => match b {
-        Zero => absurd(e);
-        Suc(l) => match c { Zero => absurd(f); Suc(m) => upto_trans(k, l, m, e, f); };
+      0 => refl;
+      S(k) => match b {
+        0 => absurd(e);
+        S(l) => match c { 0 => absurd(f); S(m) => upto_trans(k, l, m, e, f); };
       };
     }
   }
@@ -163,14 +163,14 @@ Library Lookahead {
   }
   law upto_split(a: Nat, b: Nat, e: upto(a, b) == Yes): (d: Nat, b == add(a, d)) {
     match a {
-      Zero => (b, refl);
-      Suc(k) => match b { Zero => absurd(e); Suc(l) => { let (d, g) = upto_split(k, l, e); (d, { rewrite g; refl }) }; };
+      0 => (b, refl);
+      S(k) => match b { 0 => absurd(e); S(l) => { let (d, g) = upto_split(k, l, e); (d, { rewrite g; refl }) }; };
     }
   }
 
   // A tree is not too large for its text.
   fn steps(t: Tree): Nat {
-    match t { Done => Suc(Zero); Leaf(k, r) => Suc(steps(r)); Node(i, c, r) => Suc(add(steps(c), steps(r))); }
+    match t { Done => 1; Leaf(k, r) => S(steps(r)); Node(i, c, r) => S(add(steps(c), steps(r))); }
   }
   law budget_join(a: Tokens, b: Tokens): budget(join(a, b)) == add(budget(a), budget(b)) {
     match a {

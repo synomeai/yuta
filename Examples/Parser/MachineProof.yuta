@@ -46,8 +46,8 @@ Proof MachineRight : Parser for Machine {
       (t: Tree, us: Trees, (join(show(t), text(us)) == ts, follows(t, ss) == Yes, fit(us, st) == Yes,
         result(us, st, append(vs, mean(t, ss))) == Part(v, Empty))) {
     match n {
-      Zero => absurd(e);
-      Suc(m) => match ss {
+      0 => absurd(e);
+      S(m) => match ss {
         None => match st {
           Base => match ts {
             Next(k, r) => absurd(e);
@@ -93,7 +93,7 @@ Proof MachineRight : Parser for Machine {
 
   law loop_finds(t: Tree, ss: Symbols, x: Name, rest: Tokens, more: Nat, vs: Values, st: Stack,
       f: (k: Kind) -> covered(ss, x, k) == Yes, g: after(x, first(rest)) == Yes, e: follows(t, ss) == Yes):
-      loop(add(steps(t), more), ss, vs, st, join(show(t), rest)) == loop(Suc(more), None, append(vs, mean(t, ss)), st, rest) {
+      loop(add(steps(t), more), ss, vs, st, join(show(t), rest)) == loop(S(more), None, append(vs, mean(t, ss)), st, rest) {
     match t {
       Done => match ss { None => { rewrite append_empty(vs); refl }; Then(y, q) => absurd(e); };
       Leaf(k, r) => match ss {

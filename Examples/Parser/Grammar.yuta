@@ -2,7 +2,7 @@
 // how to find the right one.
 Spec Grammar {
   data Answer { No; Yes; }
-  data Nat { Zero; Suc(Nat); }
+  data Nat { 0; S(Nat) = 1; }
   data Kind;
   data Name;
   // What a token carries besides its kind.
@@ -21,7 +21,7 @@ Spec Grammar {
   data Tree { Done; Leaf(Token, Tree); Node(Nat, Tree, Tree); }
   data Choice { Never; By(Symbols); }
   fn way(ws: Ways, i: Nat): Choice {
-    match ws { NoWay => Never; Way(p, r) => match i { Zero => By(p); Suc(j) => way(r, j); }; }
+    match ws { NoWay => Never; Way(p, r) => match i { 0 => By(p); S(j) => way(r, j); }; }
   }
   fn kind(t: Token): Kind { match t { Token(k, s) => k; } }
   fn both(a: Answer, b: Answer): Answer { match a { Yes => b; No => No; } }

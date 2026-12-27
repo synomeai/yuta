@@ -16,14 +16,14 @@ Impl Brackets : Grammar {
 Impl BracketSets : Sets {
   use Brackets;
   fn end { Stop }
-  fn pick(x, k) { match k { Left => Suc(Zero); _ => Zero; } }
+  fn pick(x, k) { match k { Left => 1; _ => 0; } }
   fn empty(x) { Yes }
   fn begins(x, k) { match k { Left => Yes; _ => No; } }
   fn after(x, k) { match k { Left => No; _ => Yes; } }
-  fn weight(x) { Suc(Zero) }
-  fn spare { Suc(Suc(Suc(Suc(Zero)))) }
+  fn weight(x) { 1 }
+  fn spare { 4 }
   fn kinds { Kind(Left, Kind(Right, Kind(Stop, Last))) }
-  fn number(k) { match k { Left => Zero; Right => Suc(Zero); Stop => Suc(Suc(Zero)); } }
+  fn number(k) { match k { Left => 0; Right => 1; Stop => 2; } }
 }
 Proof BracketsFine : Sets for BracketSets {
   use Brackets;

@@ -14,8 +14,8 @@ Impl Machine : Parser {
   }
   fn loop(n: Nat, ss: Symbols, vs: Values, st: Stack, ts: Tokens): Parsed {
     match n {
-      Zero => Bad(ts);
-      Suc(m) => match ss {
+      0 => Bad(ts);
+      S(m) => match ss {
         None => match st {
           Base => match ts { End => only(vs); Next(k, r) => Bad(ts); };
           Frame(x, i, us, q, st) => loop(m, q, add_part(us, build(x, i, vs)), st, ts);

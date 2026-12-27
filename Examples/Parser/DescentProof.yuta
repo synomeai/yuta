@@ -8,8 +8,8 @@ Proof DescentRight : Parser for Descent {
   law read_right(n: Nat, ss: Symbols, ts: Tokens, vs: Values, rest: Tokens, e: read(n, ss, ts) == Got(vs, rest)):
       (t: Tree, (join(show(t), rest) == ts, follows(t, ss) == Yes, mean(t, ss) == vs)) {
     match n {
-      Zero => absurd(e);
-      Suc(m) => match ss {
+      0 => absurd(e);
+      S(m) => match ss {
         None => { let (a, b) = inject(e); rewrite <- a; rewrite b; (Done, (refl, refl, refl)) };
         Then(Eat(w), q) => match ts {
           End => absurd(e);

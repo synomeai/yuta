@@ -7,8 +7,8 @@ Impl Descent : Parser {
   data Step { Out; Stuck(Tokens); Got(Values, Tokens); }
   fn read(n: Nat, ss: Symbols, ts: Tokens): Step {
     match n {
-      Zero => Out;
-      Suc(m) => match ss {
+      0 => Out;
+      S(m) => match ss {
         None => Got(Empty, ts);
         Then(Eat(w), q) => match ts {
           End => Stuck(End);

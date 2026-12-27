@@ -109,10 +109,6 @@ SPARE = next(n for n in range(100) if weights(n))
 weight = weights(SPARE)
 
 
-def nat(n):
-    return "Suc(" * n + "Zero" + ")" * n
-
-
 def cases(var, rows, rest):
     """Rows with the same answer are written once, as a function."""
     inner = " ".join(f"{k} => {v};" for k, v in rows)
@@ -135,11 +131,9 @@ def by_name(f):
 
 begins_text = by_name(lambda n: named(begins[n]))
 after_text = by_name(lambda n: named(after[n]))
-pick_text = by_name(lambda n: cases("k", [(k, nat(pick[n, k])) for k in KINDS if pick.get((n, k), 0)], "Zero"))
+pick_text = by_name(lambda n: cases("k", [(k, pick[n, k]) for k in KINDS if pick.get((n, k), 0)], "0"))
 sets_text = "\n".join(
     f"  fn {f}(k: Kind): Answer {{ match k {{ {' '.join(k + ' => Yes;' for k in ks)} _ => No; }} }}" for ks, f in sets.items())
-top = max(weight.values())
-chain = "\n".join(f"  fn w{i}: Nat {{ {'Zero' if i == 0 else f'Suc(w{i-1})'} }}" for i in range(max(SPARE, top, len(KINDS)) + 1))
 
 
 def listing(kind, items):
@@ -181,19 +175,18 @@ Impl YutaSets : Sets {{
 {pick_text}
     }}
   }}
-{chain}
   fn weight(x) {{
     match x {{
-{by_name(lambda n: f"w{weight[n]}")}
+{by_name(lambda n: weight[n])}
     }}
   }}
-  fn spare {{ w{SPARE} }}
+  fn spare {{ {SPARE} }}
   fn kinds {{
     {lines(listing("Kind", KINDS))}
   }}
   fn number(k) {{
     match k {{
-{chr(10).join(f"      {k} => w{i};" for i, k in enumerate(KINDS))}
+{chr(10).join(f"      {k} => {i};" for i, k in enumerate(KINDS))}
     }}
   }}
 }}
@@ -210,4 +203,4 @@ Proof YutaFine : Sets for YutaSets {{
   }}
 }}
 """)
-print(f"{len(NAMES)} names, {len(KINDS)} kinds, {len(sets)} sets, weights up to {top}, {SPARE} spare")
+print(f"{len(NAMES)} names, {len(KINDS)} kinds, {len(sets)} sets, weights up to {max(weight.values())}, {SPARE} spare")

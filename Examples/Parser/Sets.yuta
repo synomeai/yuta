@@ -15,10 +15,10 @@ Spec Sets {
 
   fn either(a: Answer, b: Answer): Answer { match a { Yes => Yes; No => b; } }
   fn implies(a: Answer, b: Answer): Answer { match a { Yes => b; No => Yes; } }
-  fn add(a: Nat, b: Nat): Nat { match a { Zero => b; Suc(k) => Suc(add(k, b)); } }
-  fn upto(a: Nat, b: Nat): Answer { match a { Zero => Yes; Suc(k) => match b { Zero => No; Suc(l) => upto(k, l); }; } }
+  fn add(a: Nat, b: Nat): Nat { match a { 0 => b; S(k) => S(add(k, b)); } }
+  fn upto(a: Nat, b: Nat): Answer { match a { 0 => Yes; S(k) => match b { 0 => No; S(l) => upto(k, l); }; } }
   fn equal(a: Nat, b: Nat): Answer {
-    match a { Zero => match b { Zero => Yes; _ => No; }; Suc(k) => match b { Suc(l) => equal(k, l); _ => No; }; }
+    match a { 0 => match b { 0 => Yes; _ => No; }; S(k) => match b { S(l) => equal(k, l); _ => No; }; }
   }
 
   fn all_empty(ss: Symbols): Answer {
@@ -41,9 +41,9 @@ Spec Sets {
     }
   }
   fn cost(ss: Symbols): Nat {
-    match ss { None => Suc(Zero); Then(Eat(w), q) => cost(q); Then(Read(x), q) => Suc(add(weight(x), cost(q))); }
+    match ss { None => 1; Then(Eat(w), q) => cost(q); Then(Read(x), q) => S(add(weight(x), cost(q))); }
   }
-  fn paid(ss: Symbols): Nat { match ss { None => Zero; Then(Eat(w), q) => add(spare, paid(q)); Then(Read(x), q) => paid(q); } }
+  fn paid(ss: Symbols): Nat { match ss { None => 0; Then(Eat(w), q) => add(spare, paid(q)); Then(Read(x), q) => paid(q); } }
   fn fine(p: Symbols, x: Name, i: Nat, k: Kind): Answer {
     both(implies(comes(p, x, k), equal(pick(x, k), i)),
     both(implies(opens(p, k), begins(x, k)),
@@ -55,7 +55,7 @@ Spec Sets {
   data Kinds { Last; Kind(Kind, Kinds); }
   data Found { Nothing; Found(Kind); }
   fn at(ks: Kinds, n: Nat): Found {
-    match ks { Last => Nothing; Kind(k, r) => match n { Zero => Found(k); Suc(m) => at(r, m); }; }
+    match ks { Last => Nothing; Kind(k, r) => match n { 0 => Found(k); S(m) => at(r, m); }; }
   }
   fn kinds: Kinds;
   fn number(k: Kind): Nat;
@@ -63,10 +63,10 @@ Spec Sets {
     match ks { Last => Yes; Kind(k, r) => both(fine(p, x, i, k), every(r, p, x, i)); }
   }
   fn each(ws: Ways, x: Name, i: Nat): Answer {
-    match ws { NoWay => Yes; Way(p, r) => both(every(kinds, p, x, i), each(r, x, Suc(i))); }
+    match ws { NoWay => Yes; Way(p, r) => both(every(kinds, p, x, i), each(r, x, S(i))); }
   }
 
   law last: after(start, end) == Yes;
   law listed(k: Kind): at(kinds, number(k)) == Found(k);
-  law table(x: Name): each(ways(x), x, Zero) == Yes;
+  law table(x: Name): each(ways(x), x, 0) == Yes;
 }
