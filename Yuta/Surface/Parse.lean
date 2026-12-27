@@ -185,8 +185,10 @@ private def usage : P (Option Mode) := do
   | none => return none
 
 mutual
+/-- `==` binds tighter than an arrow, with or without parentheses: `x == (a) -> B`
+is `(x == a) -> B`. So a list of parameters stands only in front of all. -/
 partial def expr : P Syn := do
-  let a ← sum
+  let a ← if ← is "(" then parens true else sum
   let e ← peek
   let a ← if ← eat "==" then pure (.same e.pos a (← sum)) else pure a
   let t ← peek
@@ -212,7 +214,7 @@ partial def sum : P Syn := do
     let ps ← sepBy ")" (param true)
     checkParams ps
     return .lam t.pos ps (← block)
-  | "(" => parens
+  | "(" => parens false
   | "?" =>
     let p := (← next).pos
     let t ← peek
@@ -229,12 +231,12 @@ partial def sum : P Syn := do
 
 /-- `(a, b)` is a pair or a pair type, by the type expected of it. A
 parenthesised list before an arrow is a parameter list. -/
-partial def parens : P Syn := do
+partial def parens (arrow : Bool) : P Syn := do
   let p := (← next).pos
   let ps ← sepBy ")" (param false)
   typed ps
   let t ← peek
-  if t.text == "->" || t.text == "-o" then
+  if arrow && (t.text == "->" || t.text == "-o") then
     discard next
     checkParams ps
     return .arrow p (t.text == "-o") ps (← expr)

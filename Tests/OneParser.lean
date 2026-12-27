@@ -246,6 +246,10 @@ def run (by_ : String) : IO Unit := do
     let path := s!"Examples/{file}.yuta"
     for s in broken (← IO.ofExcept (lex path (← IO.FS.readFile path))) 60 do
       if ← compare w names parser path s then good := good+1 else bad := bad+1
+  -- Where an arrow stands behind `==` or `match`.
+  for t in ["x == a -> B","x == (a) -> B","x == (a, b) -> B","x == (a: A) -> B","x == ((a) -> B)","match (A) -> B { }",
+      "((A) -> B) -> C","(once x: A) -o B","() -> A","()","(x: A)","f(x): A","(f(x): A, B)","(_: A, B)","(_, B)"] do
+    if ← compare w names parser t s!"Library L \{ law l: {t}; }" then good := good+1 else bad := bad+1
   IO.println s!"{by_}: {good+bad} changed programs, the same, {bad} of them refused by both"
 
 end Tests.OneParser
