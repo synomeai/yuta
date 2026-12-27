@@ -1,5 +1,7 @@
 import Yuta.Kernel.Spec.Terms
 import Yuta.Kernel.OneContext.Copies
+import Yuta.Kernel.Parameters.Reduction
+import Yuta.Kernel.Parameters.Infer
 
 /-! The evidence for copying that a term must show. Counting does not look at it
 and typing does not either, so it is kept apart from both: a term is accepted if

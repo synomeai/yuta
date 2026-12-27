@@ -1,6 +1,6 @@
 import Yuta.Kernel.UK25.Payload
 import Yuta.Kernel.UK2.Compute
-import Yuta.Kernel.OneContext.Module
+import Yuta.Kernel.Spec.Terms
 
 /-! A small machine for checked functions, with function values. The binder
 modes say what need not exist at run time. Such a part is `absent`, a type is

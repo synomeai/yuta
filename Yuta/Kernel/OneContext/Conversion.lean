@@ -1,5 +1,6 @@
 import Yuta.Kernel.OneContext.Erase
 import Yuta.Kernel.OneContext.Copies
+import Yuta.Kernel.Parameters.Renaming
 
 /-! What the relations of `Relation` ask of an equality between terms.
 Equality by computation has it (`byComputing`), and so has the wider one of

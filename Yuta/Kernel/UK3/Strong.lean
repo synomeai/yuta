@@ -1,6 +1,6 @@
 import Yuta.Kernel.Spec.Reduction
-import Yuta.Kernel.UK3.Reduction
 import Yuta.Kernel.UK2.Normalization
+import Yuta.Kernel.UK3.Judgment
 
 namespace UK3
 open UK2 Expr

@@ -1,4 +1,5 @@
 import Yuta.Kernel.UK3.Reducible
+import Yuta.Kernel.UK3.Inversion
 
 -- The meaning of inductive families, built along the order of declaration.
 namespace UK3

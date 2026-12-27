@@ -1,4 +1,4 @@
-import Yuta.Surface.Programs
+import Yuta.Surface.Compared
 
 /-! **A body without `fn(...)` meets the conditions of a comparison.** Only a
 `fn(...)` can wait for its argument. Where the body has none, nothing waits when

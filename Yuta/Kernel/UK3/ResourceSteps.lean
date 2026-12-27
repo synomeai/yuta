@@ -1,5 +1,6 @@
 import Yuta.Kernel.UK3.Principal
 import Yuta.Kernel.UK3.Reduction
+import Yuta.Kernel.UK3.IotaUsage
 namespace UK3
 open UK2
 open YutaUsage (D Q Mode Fits Rig rank)

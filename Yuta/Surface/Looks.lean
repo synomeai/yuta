@@ -31,6 +31,9 @@ theorem Looks.map {f : α → β} (h : Looks x) : Looks (f <$> x) := by
   rw [← bind_pure_comp]; exact h.bind fun _ => .pure _
 
 macro "looks" : tactic => `(tactic| repeat first
+  | with_reducible first
+    | assumption | refine Looks.bind ?_ fun _ => ?_ | refine Looks.map ?_
+    | exact .pure _ | exact .wrong | exact .stop | split
   | exact .pure _ | exact .wrong | exact .stop | exact .deep | exact Quiet.pure fun _ _ => trivial
   | exact Quiet.looks .read | exact Quiet.looks .get | exact Quiet.looks (.ofE _) | exact Quiet.looks (.settle _) | assumption
   | refine Looks.bind ?_ fun _ => ?_ | refine Looks.map ?_ | split | (intros; assumption))
