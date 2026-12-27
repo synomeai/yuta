@@ -1,1 +1,2 @@
 UK-H72: 構成子の増加で中間版の Fits が崩れる grown の反例を Lean と有限探索で確認
+UK-H72: 残りの仕事だけに移行先の Fits を求め、Reached.valid・grown・span を証明
