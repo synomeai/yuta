@@ -39,3 +39,21 @@ wrong の6件は、各誤実装に必要な等式が成立すれば矛盾から 
 ## 再見直し（REVIEW2）
 
 比較・交換は左右と追加を `readGroups` で読み、候補選択前に各組の `Choose.deferred` を集める。未検査の本文があれば名前と理由を出して終了1。判定は出さない。通常検査の `checked, open` と警告は維持した。`yuta` のビルドと `review2/check.py`（238回）が成功。
+
+yuta 版は構文木の復元時に、名前を導入するトークンをすべて `newName` に通す。参照と、版付き Spec の穴を埋める項目名は従来どおり版を許す。
+
+| Lean 版の `noVersion` 呼出元（Parse.lean） | yuta 版（OneParser.lean） |
+|---|---|
+| `parse` のモジュール名 | `module` の名前 |
+| `parse` の項目名（use と版付き Spec の穴を除く） | `item` の Type・Def の `itemName` |
+| `ctors` の構築子名 | `ctor` の名前 |
+| `newName` 経由の `tparams` | `item` の `types` |
+| `newName` 経由の `variable_`（型注釈付きの引数・対の欄、match as） | `param` と Cases の `variable_` |
+| `checkParams`（データの添字、構築子の欄、関数・法則・ラムダ・矢印の引数） | Type・Ctor・Def・Lambda・Function の `params → param → variable_` |
+| `pattern`（let・match の変数） | `pat` の Var |
+
+`one-parser` のビルドが成功。`review2/versions.py` では Descent・Machine とも23組で版付き宣言を拒否し、版なしを受理。版付き参照3例も受理した。
+
+指定の `choose.py`、`search.py`、`one-parser`（変更例494件、共通拒否445件）、`one_limits.py` は **4/4合格**。核は変更していない。
+
+今回未実行の21項目は codegen.py、source-meaning（holes と通常）、one-link、conflict.py、OneLexer.lean、one.py、OneReread.lean、qualified、outside.py、long.py、tools.py、spec_parts.py、pieces.py、SourceGaps.lean、OneGenerate.lean、lex_search.py、diagnostics.py、ecosystem.py、round-trip、layers.py。
