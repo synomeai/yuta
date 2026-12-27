@@ -1,0 +1,9 @@
+Spec E { data V { A; } data W { A2; B2; } data T; data U; fn see(t: T): V; fn see2(u: U): W; data Same(a: T, b: U);
+ data SameV(a: V, b: W) { A: SameV(A, A2); }
+ law see_same(s: T, t: U, r: Same(s, t)): SameV(see(s), see2(t));
+ data Maybe[X] { No; Yes(x: X); } fn get(t: T): Maybe[T]; fn get2(t: U): Maybe[U];
+ data SameMaybe(a: Maybe[T], b: Maybe[U]) { No: SameMaybe(No, No); Yes(x: T, y: U, h: Same(x, y)): SameMaybe(Yes(x), Yes(y)); }
+ law get_same(s: T, t: U, r: Same(s, t)): SameMaybe(get(s), get2(t)); 
+ fn mk: (T -> V); fn mk2: (U -> W); law mk_same(x: T, y: U, r: Same(x, y)): SameV(mk(x), mk2(y));
+ data Hold { Hold(f: T -> V); } data Hold2 { Hold2(f: U -> W); }
+ data SameHold(a: Hold, b: Hold2) { H(f: T -> V, g: U -> W, h: (x: T, y: U, r: Same(x, y)) -> SameV(f(x), g(y))): SameHold(Hold(f), Hold2(g)); } }

@@ -1,0 +1,13 @@
+Library Generic {
+  data Nat { Z; N(Nat); }
+  fn walk[T](n: Nat, index i: T, x: T, h: i == x): T {
+    match n { Z => x; N(m) => walk[T](m,i,x,h); }
+  }
+}
+Spec Uniform { use Generic;
+  data X; data Y; data Q(x: X,y: Y);
+  law same(n: Nat, i: X, j: Y, x: X, y: Y, a: Q(i,j), b: Q(x,y), h: i == x, k: j == y):
+    Q(walk[X](n,i,x,h),walk[Y](n,j,y,k)) {
+    match n { Z => b; N(m) => same(m,i,j,x,y,a,b,h,k); }
+  }
+}

@@ -1,0 +1,29 @@
+// The two sides of the cursor, and every screen Undo goes back to.
+Impl Zipper : Editor {
+  data Buffer { Zipper(Before, After, Views); }
+  data Stands(b: Buffer, m: Model) { Same(b: Before, a: After, p: Views): Stands(Zipper(b, a, p), Model(View(b, a), p)); }
+  fn blank { Zipper(Start, End, None) }
+  fn press(s, k) {
+    match s { Zipper(b, a, p) => match k {
+      Type(c) => Zipper(Then(b, c), a, Saved(View(b, a), p));
+      Erase => match b { Start => s; Then(r, c) => Zipper(r, a, Saved(View(b, a), p)); };
+      Left => match b { Start => s; Then(r, c) => Zipper(r, Next(c, a), p); };
+      Right => match a { End => s; Next(c, r) => Zipper(Then(b, c), r, p); };
+      Undo => match p { None => s; Saved(View(x, y), q) => Zipper(x, y, q); };
+    }; }
+  }
+  fn look(s) { match s { Zipper(b, a, p) => View(b, a); } }
+}
+Proof ByZipper : Editor for Zipper {
+  law starts { Same(Start, End, None) }
+  law presses(s, m, k, h) {
+    match h { Same(b, a, p) => match k {
+      Type(c) => Same(Then(b, c), a, Saved(View(b, a), p));
+      Erase => match b { Start => h; Then(r, c) => Same(r, a, Saved(View(b, a), p)); };
+      Left => match b { Start => h; Then(r, c) => Same(r, Next(c, a), p); };
+      Right => match a { End => h; Next(c, r) => Same(Then(b, c), r, p); };
+      Undo => match p { None => h; Saved(View(x, y), q) => Same(x, y, q); };
+    }; }
+  }
+  law looks(s, v, p, h) { match h { Same(_, _, _) => refl; } }
+}

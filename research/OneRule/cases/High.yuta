@@ -1,0 +1,20 @@
+Library Base { data Bit { Off; On; } }
+Spec Old { use Base; data State; fn start: State; fn tick(s: State): State; fn each(s: State, k: State -> Bit): Bit; }
+Spec New { use Base; data State2; fn start2: State2; fn tick2(s: State2): State2; fn each2(s: State2, k: State2 -> Bit): Bit; }
+Spec Exchange { use Old; use New;
+  data Same(a: State, b: State2);
+  fn move(s: State): State2;
+  law moved(s: State): Same(s, move(s));
+  law start_same: Same(start, start2);
+  law tick_same(s: State, t: State2, h: Same(s, t)): Same(tick(s), tick2(t));
+  law each_same(s: State, t: State2, h: Same(s, t), k: State -> Bit, l: State2 -> Bit, e: (a: State, b: State2, r: Same(a, b)) -> k(a) == l(b)): each(s, k) == each2(t, l);
+}
+Impl A : Old { data State { A0; A1; } fn start { A0 } fn tick(s) { match s { A0 => A1; A1 => A0; } } fn each(s, k) { k(s) } }
+Impl B : New { data State2 { B0; B1; B2; } fn start2 { B0 } fn tick2(s) { match s { B0 => B1; B1 => B2; B2 => B1; } } fn each2(s, k) { k(s) } }
+Impl M : Exchange { use A; use B; data Same(a: State, b: State2) { P: Same(A0, B0); Q: Same(A1, B1); R: Same(A0, B2); } fn move(s) { match s { A0 => B0; A1 => B1; } } }
+Proof N : Exchange for M {
+  law moved(s) { match s { A0 => P; A1 => Q; } }
+  law start_same { P }
+  law tick_same(s, t, h) { match h { P => Q; Q => R; R => Q; } }
+  law each_same(s, t, h, k, l, e) { e(s, t, h) }
+}

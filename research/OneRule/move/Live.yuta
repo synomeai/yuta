@@ -1,0 +1,8 @@
+Library Live {
+  use Exchange;
+  // Typed and erased in the old part, moved, then undone in the new one.
+  fn old: Buffer { press(press(press(blank, Type(A)), Type(B)), Erase) }
+  fn before: View { look(old) }
+  fn undo1: View { look@2(press@2(moveBuffer(old), Undo)) }
+  fn undo2: View { look@2(press@2(press@2(moveBuffer(old), Undo), Undo)) }
+}

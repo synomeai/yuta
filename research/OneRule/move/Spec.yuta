@@ -1,0 +1,37 @@
+// One line of text being edited, with a cursor and undo.
+Spec Editor {
+  data Letter { A; B; C; }
+  data Count { 0; S(Count) = 1; }
+  data Before { Start; Then(Before, Letter); }     // left of the cursor
+  data After { End; Next(Letter, After); }         // right of the cursor
+  data View { View(Before, After); }               // what is on the screen
+  data Views { None; Saved(View, Views); }         // the latest first
+
+  data Key { Type(Letter); Erase; Left; Right; Undo; }
+
+  // What a key means: the screen, and the screens Undo goes back to.
+  data Model { Model(View, Views); }
+  fn next(m: Model, k: Key): Model {
+    match m { Model(View(b, a), p) => match k {
+      Type(c) => Model(View(Then(b, c), a), Saved(View(b, a), p));
+      Erase => match b {
+        Start => m;
+        Then(r, c) => Model(View(r, a), Saved(View(b, a), p));
+      };
+      Left => match b { Start => m; Then(r, c) => Model(View(r, Next(c, a)), p); };
+      Right => match a { End => m; Next(c, r) => Model(View(Then(b, c), r), p); };
+      Undo => match p { None => m; Saved(v, q) => Model(v, q); };
+    }; }
+  }
+
+  data Buffer;                                     // how it is kept is not told
+  fn blank: Buffer;
+  fn press(b: Buffer, k: Key): Buffer;
+  fn look(b: Buffer): View;
+
+  // When a buffer stands for a model. The part says so.
+  data Stands(b: Buffer, m: Model);
+  law starts: Stands(blank, Model(View(Start, End), None));
+  law presses(b: Buffer, m: Model, k: Key, h: Stands(b, m)): Stands(press(b, k), next(m, k));
+  law looks(b: Buffer, v: View, p: Views, h: Stands(b, Model(v, p))): look(b) == v;
+}

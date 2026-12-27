@@ -1,0 +1,11 @@
+Spec Store {
+  data S; data Holds(s: S);
+  fn start: S;
+  law live: Holds(start);
+}
+Impl A : Store {
+  data S { Idle; }
+  data Holds(s: S) { Low: Holds(Idle); High: Holds(Idle); }
+  fn start { Idle }
+}
+Proof K : Store for A { law live { Low } }

@@ -1,0 +1,3 @@
+Spec Exchange { data T; data T2; fn f[A](x: A): (A, T); fn g[A](x: A): (A, T2); data SameT(a: T, b: T2);
+  data SamePair[A](a: (A, T), b: (A, T2)) { Both(x: A, s: T, t: T2, h: SameT(s, t)): SamePair[A]((x, s), (x, t)); }
+  law f_same[A](x: A): SamePair[A](f[A](x), g[A](x)); }

@@ -1,0 +1,23 @@
+Impl A : Old {
+  data Doc { D; } data Part(d: Doc) { P(index d: Doc): Part(d); }
+  fn doc { D } fn part(d) { P(d) } fn see(d,p) { Off }
+}
+Impl B : New {
+  data Doc2 { E; } data Part2(d: Doc2) { Q(index d: Doc2): Part2(d); }
+  fn doc2 { E } fn part2(d) { Q(d) } fn see2(d,p) { Off }
+}
+Impl M : Exchange { use A; use B;
+  data SameDoc(a: Doc,b: Doc2) { Both(a: Doc,b: Doc2): SameDoc(a,b); }
+  data SamePart(a: Doc,b: Doc2,h: SameDoc(a,b),p: Part(a),q: Part2(b)) {
+    Pair(a: Doc,b: Doc2,h: SameDoc(a,b),p: Part(a),q: Part2(b)): SamePart(a,b,h,p,q);
+  }
+  fn moveDoc(d) { E } fn movePart(d,p) { Q(E) }
+}
+Proof P : Exchange for M {
+  law movedDoc(d) { Both(d,E) }
+  law movedPart(d,p) { Pair(d,E,movedDoc(d),p,Q(E)) }
+  law doc_same { Both(D,E) }
+  law part_same(a,b,h) { Pair(a,b,h,part(a),part2(b)) }
+  law see_same(a,b,h,p,q,r) { refl }
+}
+Library Client { use Exchange; fn both: (Bit,Bit) { (see(doc,part(doc)),see2(moveDoc(doc),movePart(doc,part(doc)))) } }

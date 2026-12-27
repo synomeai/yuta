@@ -1,0 +1,45 @@
+// From Flat to Zipper: replay the edits backwards to find the screens Undo needs.
+Impl Move : Exchange {
+  use Flat; use Zipper@2;
+  data SameBuffer(a: Buffer, b: Buffer@2) {
+    Both(a: Buffer, b: Buffer@2, m: Model, Stands(a, m), Stands@2(b, m)): SameBuffer(a, b);
+  }
+  fn past(t: After, l: Edits): Views {
+    match l {
+      Nil => None;
+      Last(e, q) => match e {
+        Added(i) => Saved(split(Start, delete(t, i), i), past(delete(t, i), q));
+        Erased(i, c) => Saved(split(Start, insert(t, i, c), S(i)), past(insert(t, i, c), q));
+      };
+    }
+  }
+  fn load(v: View, p: Views): Buffer@2 { match v { View(b, a) => Zipper(b, a, p); } }
+  fn moveBuffer(s) { match s { Flat(t, n, l) => load(split(Start, t, n), past(t, l)); } }
+}
+Proof Moved : Exchange for Move {
+  use ByFlat;
+  law split_at(b: Before, a: After): split(Start, join(b, a), size(b)) == View(b, a) {
+    rewrite <- plus_zero(size(b)); rewrite split_join(b, a, 0, Start); rewrite cat_start(b); refl
+  }
+  law past_is(t: After, l: Edits, p: Views, w: Back(t, l, p)): past(t, l) == p {
+    match w {
+      Fresh(_) => refl;
+      Add(b, a, c, q, o, i) => rewrite delete_at(b, a, c); rewrite split_at(b, a); rewrite past_is(join(b, a), q, o, i); refl;
+      Del(b, a, c, q, o, i) => rewrite insert_at(b, a, c); rewrite split_at(Then(b, c), a); rewrite past_is(join(b, Next(c, a)), q, o, i); refl;
+    }
+  }
+  law movedBuffer(s, m, h) {
+    match h { Kept(b, a, l, p, w) =>
+      rewrite split_at(b, a); rewrite past_is(join(b, a), l, p, w);
+      Both(Flat(join(b, a), size(b), l), Zipper(b, a, p), Model(View(b, a), p), h, Same(b, a, p)); }
+  }
+  law keeps_Stands(s, t, h) { match h { Both(_, _, m, x, y) => (m, x); } }
+  law keeps_Stands_new(s, t, h) { match h { Both(_, _, m, x, y) => (m, y); } }
+  law blank_same { Both(blank, blank@2, Model(View(Start, End), None), starts, starts@2) }
+  law press_same(b, t, h, k) {
+    match h { Both(_, _, m, x, y) => Both(press(b, k), press@2(t, k), next(m, k), presses(b, m, k, x), presses@2(t, m, k, y)); }
+  }
+  law look_same(b, t, h) {
+    match h { Both(_, _, m, x, y) => match m { Model(v, p) => rewrite looks(b, v, p, x); rewrite looks@2(t, v, p, y); refl; }; }
+  }
+}

@@ -1,0 +1,3 @@
+Spec E { data B { L; H; } data T; data U; fn see(t: T): B; fn see2(u: U): B; data Same(a: T, b: U);
+ fn f(s: T, h: see(s) == H): B; fn f2(s: U, h: see2(s) == H): B;
+ law f_same(s: T, t: U, r: Same(s, t), h: see(s) == H, k: see2(t) == H): f(s, h) == f2(t, k); }

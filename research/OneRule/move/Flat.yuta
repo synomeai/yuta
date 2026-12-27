@@ -1,0 +1,109 @@
+// The whole line, the cursor as a number, and how to take back each edit.
+Impl Flat : Editor {
+  data Edit { Added(Count); Erased(Count, Letter); }     // where, and what was there
+  data Edits { Nil; Last(Edit, Edits); }
+  data Buffer { Flat(After, Count, Edits); }
+  data Cut { Nothing; Cut(Letter, After); }
+
+  fn insert(t: After, n: Count, c: Letter): After {
+    match n { 0 => Next(c, t); S(k) => match t { End => Next(c, End); Next(d, r) => Next(d, insert(r, k, c)); }; }
+  }
+  fn delete(t: After, n: Count): After {
+    match t { End => End; Next(d, r) => match n { 0 => r; S(k) => Next(d, delete(r, k)); }; }
+  }
+  fn cut(t: After, n: Count): Cut {
+    match t { End => Nothing; Next(d, r) => match n { 0 => Cut(d, r); S(k) => cut(r, k); }; }
+  }
+  fn split(b: Before, t: After, n: Count): View {
+    match n { 0 => View(b, t); S(k) => match t { End => View(b, End); Next(d, r) => split(Then(b, d), r, k); }; }
+  }
+
+  fn blank { Flat(End, 0, Nil) }
+  fn press(s, k) {
+    match s { Flat(t, n, l) => match k {
+      Type(c) => Flat(insert(t, n, c), S(n), Last(Added(n), l));
+      Erase => match n {
+        0 => s;
+        S(i) => match cut(t, i) { Nothing => s; Cut(c, r) => Flat(delete(t, i), i, Last(Erased(i, c), l)); };
+      };
+      Left => match n { 0 => s; S(i) => Flat(t, i, l); };
+      Right => match cut(t, n) { Nothing => s; Cut(c, r) => Flat(t, S(n), l); };
+      Undo => match l {
+        Nil => s;
+        Last(Added(i), q) => Flat(delete(t, i), i, q);
+        Last(Erased(i, c), q) => Flat(insert(t, i, c), S(i), q);
+      };
+    }; }
+  }
+  fn look(s) { match s { Flat(t, n, l) => split(Start, t, n); } }
+
+  // The line and the cursor of a screen.
+  fn join(b: Before, a: After): After { match b { Start => a; Then(r, c) => join(r, Next(c, a)); } }
+  fn size(b: Before): Count { match b { Start => 0; Then(r, c) => S(size(r)); } }
+  // Taking back the edits one by one shows the screens of the model.
+  data Back(t: After, l: Edits, p: Views) {
+    Fresh(t: After): Back(t, Nil, None);
+    Add(b: Before, a: After, c: Letter, l: Edits, p: Views, Back(join(b, a), l, p)):
+      Back(join(b, Next(c, a)), Last(Added(size(b)), l), Saved(View(b, a), p));
+    Del(b: Before, a: After, c: Letter, l: Edits, p: Views, Back(join(b, Next(c, a)), l, p)):
+      Back(join(b, a), Last(Erased(size(b), c), l), Saved(View(Then(b, c), a), p));
+  }
+  data Stands(b: Buffer, m: Model) {
+    Kept(b: Before, a: After, l: Edits, p: Views, Back(join(b, a), l, p)):
+      Stands(Flat(join(b, a), size(b), l), Model(View(b, a), p));
+  }
+}
+Proof ByFlat : Editor for Flat {
+  law starts { Kept(Start, End, Nil, None, Fresh(End)) }
+  fn plus(n: Count, k: Count): Count { match n { 0 => k; S(i) => plus(i, S(k)); } }
+  law plus_suc(n: Count, k: Count): plus(n, S(k)) == S(plus(n, k)) { match n { 0 => refl; S(i) => plus_suc(i, S(k)); } }
+  law plus_zero(n: Count): plus(n, 0) == n { match n { 0 => refl; S(i) => rewrite plus_suc(i, 0); rewrite plus_zero(i); refl; } }
+
+  law insert_join(b: Before, a: After, k: Count, c: Letter): insert(join(b, a), plus(size(b), k), c) == join(b, insert(a, k, c)) {
+    match b { Start => refl; Then(r, d) => insert_join(r, Next(d, a), S(k), c); }
+  }
+  law delete_join(b: Before, a: After, k: Count): delete(join(b, a), plus(size(b), k)) == join(b, delete(a, k)) {
+    match b { Start => refl; Then(r, d) => delete_join(r, Next(d, a), S(k)); }
+  }
+  law cut_join(b: Before, a: After, k: Count): cut(join(b, a), plus(size(b), k)) == cut(a, k) {
+    match b { Start => refl; Then(r, d) => cut_join(r, Next(d, a), S(k)); }
+  }
+  law insert_at(b: Before, a: After, c: Letter): insert(join(b, a), size(b), c) == join(b, Next(c, a)) {
+    rewrite <- plus_zero(size(b)); insert_join(b, a, 0, c)
+  }
+  law delete_at(b: Before, a: After, c: Letter): delete(join(b, Next(c, a)), size(b)) == join(b, a) {
+    rewrite <- plus_zero(size(b)); delete_join(b, Next(c, a), 0)
+  }
+  law cut_at(b: Before, a: After): cut(join(b, a), size(b)) == cut(a, 0) {
+    rewrite <- plus_zero(size(b)); cut_join(b, a, 0)
+  }
+  fn cat(x: Before, y: Before): Before { match y { Start => x; Then(r, c) => Then(cat(x, r), c); } }
+  law split_join(b: Before, a: After, k: Count, x: Before):
+      split(x, join(b, a), plus(size(b), k)) == split(cat(x, b), a, k) {
+    match b { Start => refl; Then(r, d) => split_join(r, Next(d, a), S(k), x); }
+  }
+  law cat_start(b: Before): cat(Start, b) == b { match b { Start => refl; Then(r, c) => rewrite cat_start(r); refl; } }
+
+  law undone(t: After, n: Count, l: Edits, x: Before, y: After, p: Views, w: Back(t, l, p),
+      h: Stands(Flat(t, n, l), Model(View(x, y), p))):
+      Stands(press(Flat(t, n, l), Undo), next(Model(View(x, y), p), Undo)) {
+    match w {
+      Fresh(_) => h;
+      Add(b, a, c, q, o, i) => rewrite delete_at(b, a, c); Kept(b, a, q, o, i);
+      Del(b, a, c, q, o, i) => rewrite insert_at(b, a, c); Kept(Then(b, c), a, q, o, i);
+    }
+  }
+
+  law presses(s, m, k, h) {
+    match h { Kept(b, a, l, p, w) => match k {
+      Type(c) => rewrite insert_at(b, a, c); Kept(Then(b, c), a, Last(Added(size(b)), l), Saved(View(b, a), p), Add(b, a, c, l, p, w));
+      Erase => match b { Start => h; Then(r, c) =>
+        rewrite cut_at(r, Next(c, a)); rewrite delete_at(r, a, c);
+        Kept(r, a, Last(Erased(size(r), c), l), Saved(View(Then(r, c), a), p), Del(r, a, c, l, p, w)); };
+      Left => match b { Start => h; Then(r, c) => Kept(r, Next(c, a), l, p, w); };
+      Right => rewrite cut_at(b, a); match a { End => h; Next(c, r) => Kept(Then(b, c), r, l, p, w); };
+      Undo => undone(join(b, a), size(b), l, b, a, p, w, h);
+    }; }
+  }
+  law looks(s, v, p, h) { match h { Kept(b, a, l, _, _) => rewrite <- plus_zero(size(b)); rewrite split_join(b, a, 0, Start); rewrite cat_start(b); refl; } }
+}
