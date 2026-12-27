@@ -709,6 +709,10 @@ def armsOf (fuel : Nat) (p : Pos) (same : List (String × Expr × Expr)) (v a : 
     if let .fam k ix ← settle a then
       if let some i := (← read).w.instOf k ix then
         if !i.opaque_ && (← ofE (family (← get).env k)).rows.isEmpty then unreachable
+        -- The indices can exclude every row. A known constructor means
+        -- that a reachable arm is missing, even on a retry.
+        let v ← settle v
+        if !i.opaque_ && !(v matches .intro ..) then openUp v (.fam k ix)
     wrong p "no case fits this value"
 
 /-- A function type, from its parameters as written. -/
@@ -1030,7 +1034,7 @@ private def recorded (f : FnInfo) (d : FnDecl) : R Expr := do
 
 /-- Compare the type of a declaration, then the equations of its body.
 `says` is the declaration that gives the types: the hole, if there is one. -/
-private def declaration (H : Hints) (f : FnInfo) (says d : FnDecl) (own : View) : R Unit := do
+def declaration (H : Hints) (f : FnInfo) (says d : FnDecl) (own : View) : R Unit := do
   let some out := says.out | wrong says.pos "missing type"
   let start ← get
   let checked ← recorded f d
@@ -1071,7 +1075,7 @@ private def declaration (H : Hints) (f : FnInfo) (says d : FnDecl) (own : View) 
 
 /-- The checked bodies of the functions, the oldest numbered lowest: only those
 that are what runs once every name in them is unfolded. -/
-private def bodiesOf (w : World) : Std.HashMap String (Thunk (Option (Nat × Expr))) :=
+def bodiesOf (w : World) : Std.HashMap String (Thunk (Option (Nat × Expr))) :=
   let defs := Std.HashMap.ofList w.defs
   w.env.globals.reverse.zipIdx.foldl (fun m (e,i) =>
     match e.source, defs[e.name]? with

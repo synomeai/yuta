@@ -9,30 +9,20 @@ open OneContext.Many (erase)
 open OneContext.Moves (Even El Ty Vals Shut Ev Tells)
 open Meaning (evalAt applyAt)
 
-variable {s : Sig} {M : Marks} {all : List Module} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case}
-variable (D : Declared s) (full : s.holes = []) {n : Nat} (h : Speaks s M all home n)
+variable {hs : Hints} {s : Sig} {M : Marks} {all : List Module} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case}
+variable (D : Declared s) (full : s.holes = []) {n : Nat} (h : Speaks s M all home hs n)
 
 theorem iteRun {α} {b : Prop} [Decidable b] {x y : R α} {r} (q : (if b then x else y) v c = r) : x v c = r ∨ y v c = r := by
   split at q
   · exact .inl q
   · exact .inr q
 theorem openNot {α} {t a : Expr} {r} (q : (openUp t a : R α) v c = .ok r) : False := by
-  unfold Reread.openUp at q
-  obtain ⟨_,_,_,q⟩ := runBind.mp q
-  obtain ⟨_,_,_,q⟩ := runBind.mp q
-  split at q
-  · cases q
-  · obtain ⟨_,_,p,q⟩ := runBind.mp q; cases q
-theorem openNo {α} {t : Expr} {f : Expr → R Expr} {r} (q : (settle t >>= fun t => f t >>= fun a => openUp t a : R α) v c = .ok r) : False := by
-  obtain ⟨_,_,_,q⟩ := runBind.mp q
-  obtain ⟨_,_,_,q⟩ := runBind.mp q
-  exact openNot q
-theorem openNo' {α} {t a : Expr} {r} (q : (settle t >>= fun t => openUp t a : R α) v c = .ok r) : False := openNo (t := t) (f := fun _ => pure a) q
+  cases q
 theorem actHead (cl : θ.Closed) (seen : List Expr) (b : Binder) : θ.act (UK2.subst seen b.ty) = UK2.subst (seen.map θ.act) (θ.binder b).ty := SigMap.actSub cl ..
 
 include h in
 theorem speakBindAll {k qs xs fs seen r} (H : Here s M L θ v c) (t : IsTele s (One θ) L seen (fs.map (Field.binding k)))
-    (a : AreVals s (One θ) L seen (fs.map (Field.binding k)) xs) (len : qs.length = xs.length) (q : bindAll (n+1) k qs xs fs seen v c = .ok (r,d)) (z : d.waiting = [])
+    (a : AreVals s (One θ) L seen (fs.map (Field.binding k)) xs) (len : qs.length = xs.length) (q : bindAll hs (n+1) k qs xs fs seen v c = .ok (r,d))
     {K ys} (A : Ats s M all K ys (seen.map θ.act) ((fs.map (Field.binding k)).map θ.binder) (xs.map θ.act)) :
       (r = none → Meaning.fits.go qs ys = none) ∧ ∀ vars, r = some vars → ∃ more, Meaning.fits.go qs ys = some more ∧ Env s M all K θ more vars := by
   unfold Reread.bindAll at q
@@ -40,19 +30,19 @@ theorem speakBindAll {k qs xs fs seen r} (H : Here s M L θ v c) (t : IsTele s (
   · rename_i p qs x xs f fs
     rw [List.map_cons] at t a
     have j := a.head H.closed t
-    obtain ⟨r₁,e₁,p₁,q₁,z₁⟩ := steps q z fun r => by cases r <;> follows n
-    have H₁ := H.on ((keep n).bindPat _ _ _ _ _ _ _ p₁)
+    obtain ⟨r₁,e₁,p₁,q₁⟩ := runBind.mp q
+    have H₁ := H.on ((keep hs n).bindPat _ _ _ _ _ _ _ p₁)
     simp only [List.map_cons] at A
     cases A with
     | cons A₁ A₂ =>
       rename_i y ys
-      have first := h.bindPat H j p₁ z₁ (K := K) (y := y) (by rw [actHead (H.closed θ rfl),At.eq]; exact A₁)
+      have first := h.bindPat H j p₁ (K := K) (y := y) (by rw [actHead (H.closed θ rfl),At.eq]; exact A₁)
       cases r₁ with
       | none => cases q₁; exact ⟨fun _ => by simp [Meaning.fits.go,first.1 rfl],fun _ e => by cases e⟩
       | some here =>
         obtain ⟨m₁,f₁,E₁⟩ := first.2 _ rfl
-        obtain ⟨r₂,e₂,p₂,q₂,z₂⟩ := steps q₁ z fun r => by cases r <;> follows n
-        have rest := h.bindAll H₁ (t.tail H.closed j) a.tail (by simpa using len) p₂ z₂ A₂
+        obtain ⟨r₂,e₂,p₂,q₂⟩ := runBind.mp q₁
+        have rest := h.bindAll H₁ (t.tail H.closed j) a.tail (by simpa using len) p₂ A₂
         cases r₂ with
         | none => cases q₂; exact ⟨fun _ => by simp [Meaning.fits.go,rest.1 rfl],fun _ e => by cases e⟩
         | some more =>
@@ -102,7 +92,7 @@ theorem tagMine {k k' ix i xs inst b f} (H : Here s M L θ v c) (j : Is s (One �
     exact ne (OneContext.Moves.Even.ofIntro this).2.1
 
 include D full h in
-theorem speakBindPat {q₀ x a r} (H : Here s M L θ v c) (j : Is s (One θ) L x a) (q : bindPat (n+1) q₀ x a v c = .ok (r,d)) (z : d.waiting = []) {K y}
+theorem speakBindPat {q₀ x a r} (H : Here s M L θ v c) (j : Is s (One θ) L x a) (q : bindPat hs (n+1) q₀ x a v c = .ok (r,d)) {K y}
     (J : At s M all K y (θ.act x) (θ.act a)) :
       (r = none → Meaning.fits q₀ y = none) ∧ ∀ vars, r = some vars → ∃ more, Meaning.fits q₀ y = some more ∧ Env s M all K θ more vars := by
   unfold Reread.bindPat at q
@@ -129,22 +119,22 @@ theorem speakBindPat {q₀ x a r} (H : Here s M L θ v c) (j : Is s (One θ) L x
           · exact ⟨.proof,.proof,.proof pr.ofSigma.1,by rw [eB]; exact .proof (pr.ofSigma.2 _ (H.good.shut j₁.live) (j₁.mean θ rfl)),by simp [Meaning.fits]⟩
           · exact ⟨a,b,Ja,by rw [eB]; exact Jb,by simp [Meaning.fits]⟩
         rw [fit]
-        obtain ⟨r₁,e₁,p₁,q₁,z₁⟩ := steps q z fun r => by cases r <;> follows n
-        have H₁ := H.on ((keep n).bindPat _ _ _ _ _ _ _ p₁)
-        have first := h.bindPat H j₁ p₁ z₁ J₁
+        obtain ⟨r₁,e₁,p₁,q₁⟩ := runBind.mp q
+        have H₁ := H.on ((keep hs n).bindPat _ _ _ _ _ _ _ p₁)
+        have first := h.bindPat H j₁ p₁ J₁
         cases r₁ with
         | none => cases q₁; exact ⟨fun _ => by simp [first.1 rfl],fun _ e => by cases e⟩
         | some here =>
           obtain ⟨m₁,f₁,E₁⟩ := first.2 _ rfl
-          obtain ⟨r₂,e₂,p₂,q₂,z₂⟩ := steps q₁ z fun r => by cases r <;> follows n
-          have rest := h.bindPat H₁ j₂ p₂ z₂ J₂
+          obtain ⟨r₂,e₂,p₂,q₂⟩ := runBind.mp q₁
+          have rest := h.bindPat H₁ j₂ p₂ J₂
           cases r₂ with
           | none => cases q₂; exact ⟨fun _ => by simp [rest.1 rfl],fun _ e => by cases e⟩
           | some more =>
             obtain ⟨m₂,f₂,E₂⟩ := rest.2 _ rfl
             cases q₂
             exact ⟨fun e => (by cases e),fun _ e => by cases e; exact ⟨_,by simp [f₁,f₂],E₂.append E₁⟩⟩
-      · exact (openNo q).elim
+      · obtain ⟨_,_,_,q⟩ := runBind.mp q; cases q
     · cases q
   · rename_i p cn args
     obtain ⟨a',ka,ea,q⟩ := settleAt_ H j.type q
@@ -211,35 +201,35 @@ theorem speakBindPat {q₀ x a r} (H : Here s M L θ v c) (j : Is s (One θ) L x
                   cases hr.symm.trans hr'
                   have A := Rels.retype (F := Gives s M all K) givesConv A fe
                   have t := rowTele D full (P := One θ) H.made at_ shown hr
-                  have := h.bindAll H (t.on H.toOne) (AreVals.on t (fieldsOf D full at_ shown hr (jx.on toNow)) H.toOne) len.1 q z A
+                  have := h.bindAll H (t.on H.toOne) (AreVals.on t (fieldsOf D full at_ shown hr (jx.on toNow)) H.toOne) len.1 q A
                   unfold Meaning.fits
                   rwa [ite_eq_left (by simp)]
                 · obtain ⟨_,_,p,_⟩ := runBind.mp q; cases p
-          · exact (openNo' q).elim
+          · cases q
     · cases q
 
 include h in
 theorem speakFields {k fs xs seen r} (H : Here s M L θ v c) (len : fs.length = xs.length) (t : IsTele s (One θ) L seen (fs.map (Field.binding k)))
-    (q : fields (n+1) k fs xs seen v c = .ok (r,d)) (z : d.waiting = []) {N K ρ ws} (S : Sees s M all home (K+cost N) θ v ρ) (es : xs.mapM (evalAt all N home ρ) = some ws)
-    (typed : ∀ {e a t d}, IsTy s (One θ) L a → check n e a v c = .ok (t,d) → d.waiting = [] → Is s (One θ) L t a) :
+    (q : fields hs (n+1) k fs xs seen v c = .ok (r,d)) {N K ρ ws} (S : Sees s M all home (K+cost N) θ v ρ) (es : xs.mapM (evalAt all N home ρ) = some ws)
+    (typed : ∀ {e a t d}, IsTy s (One θ) L a → check hs n e a v c = .ok (t,d) → Is s (One θ) L t a) :
       ∃ more : List Expr, r = more.reverse ++ seen ∧ Ats s M all K ws (seen.map θ.act) ((fs.map (Field.binding k)).map θ.binder) (more.map θ.act) := by
   unfold Reread.fields at q
   split at q
   · rename_i f fs x xs
     rw [List.map_cons] at t
     have ty := t.head H.closed
-    obtain ⟨u,e₁,p₁,q₁,z₁⟩ := steps q z fun _ => by follows n
-    have H₁ := H.on ((keep n).check _ _ _ _ _ _ p₁)
-    have j := typed ty p₁ z₁
+    obtain ⟨u,e₁,p₁,q₁⟩ := runBind.mp q
+    have H₁ := H.on ((keep hs n).check _ _ _ _ _ _ p₁)
+    have j := typed ty p₁
     rw [List.mapM_cons] at es
     obtain ⟨w,e₂,es₁⟩ := Option.bind_eq_some_iff.mp es
     obtain ⟨ws',e₃,e⟩ := Option.bind_eq_some_iff.mp es₁
     cases e
-    obtain ⟨more,e,A⟩ := h.fields H₁ (by simpa using len) (t.tail H.closed j) q₁ z S e₃
+    obtain ⟨more,e,A⟩ := h.fields H₁ (by simpa using len) (t.tail H.closed j) q₁ S e₃
     refine ⟨u::more,by simp [e],?_⟩
     refine Ats.cons ?_ A
     rw [← actHead (H.closed θ rfl)]
-    exact h.check H ty p₁ z₁ S e₂
+    exact h.check H ty p₁ S e₂
   · rename_i no
     cases q
     cases fs with
@@ -251,7 +241,7 @@ theorem speakFields {k fs xs seen r} (H : Here s M L θ v c) (len : fs.length = 
       | cons => exact (no _ _ _ _ rfl rfl).elim
 
 include D full h in
-theorem speakBuildIn {p cn xs inst t a} (H : Here s M L θ v c) (mi : inst ∈ v.w.insts) (q : buildIn (n+1) p cn xs inst v c = .ok ((t,a),d)) (z : d.waiting = [])
+theorem speakBuildIn {p cn xs inst t a} (H : Here s M L θ v c) (mi : inst ∈ v.w.insts) (q : buildIn hs (n+1) p cn xs inst v c = .ok ((t,a),d))
     {N K ρ ws} (S : Sees s M all home (K+cost N) θ v ρ) (es : xs.mapM (evalAt all N home ρ) = some ws) : At s M all K (.con cn ws) (θ.act t) (θ.act a) := by
   unfold Reread.buildIn at q
   cases tag : inst.ctors.find? (·.1 == cn) with
@@ -274,10 +264,10 @@ theorem speakBuildIn {p cn xs inst t a} (H : Here s M L θ v c) (mi : inst ∈ v
       dsimp only at q
       split at q
       · rename_i len
-        obtain ⟨r,e₁,p₁,q₁,z₁⟩ := steps q z fun _ => .pure _
+        obtain ⟨r,e₁,p₁,q₁⟩ := runBind.mp q
         cases q₁
         have tele := (rowTele D full (P := One θ) H.made at_ shown hr).on H.toOne
-        obtain ⟨more,e,A⟩ := h.fields H (eq_of_beq len) tele p₁ z S es
+        obtain ⟨more,e,A⟩ := h.fields H (eq_of_beq len) tele p₁ S es
         obtain ⟨g,S'⟩ := H.good.right.tables _ _ _ at_
         obtain ⟨_,rg,fe,_⟩ := S'.tag shown hr
         simp only [List.append_nil] at e
@@ -287,13 +277,13 @@ theorem speakBuildIn {p cn xs inst t a} (H : Here s M L θ v c) (mi : inst ∈ v
       · obtain ⟨_,_,p,_⟩ := runBind.mp q; cases p
 
 /-- What fits was made in some case. -/
-theorem fittingRun {α β : Type} {f : α → R β} (kf : ∀ x, Keeps (f x)) : ∀ {xs : List α} {c rs d}, fitting xs f v c = .ok (rs,d) → d.waiting = [] →
-    ∀ r ∈ rs, ∃ x ∈ xs, ∃ c' d', Later c c' ∧ f x v c' = .ok (r,d') ∧ d'.waiting = []
-  | [],c,rs,d,q,_,r,i => by unfold Reread.fitting at q; cases q; cases i
-  | x::xs,c,rs,d,q,z,r,i => by
+theorem fittingRun {α β : Type} {f : α → R β} (kf : ∀ x, Keeps (f x)) : ∀ {xs : List α} {c rs d}, fitting xs f v c = .ok (rs,d) →
+    ∀ r ∈ rs, ∃ x ∈ xs, ∃ c' d', Later c c' ∧ f x v c' = .ok (r,d')
+  | [],c,rs,d,q,r,i => by unfold Reread.fitting at q; cases q; cases i
+  | x::xs,c,rs,d,q,r,i => by
     unfold Reread.fitting at q
-    obtain ⟨o,e,p,q₁,z₁⟩ := steps q z fun _ => .bind (.fitting kf _) fun _ => .pure _
-    obtain ⟨rs',e',p',q₂,z₂⟩ := steps q₁ z fun _ => .pure _
+    obtain ⟨o,e,p,q₁⟩ := runBind.mp q
+    obtain ⟨rs',e',p',q₂⟩ := runBind.mp q₁
     have l := (kf x).attempt _ _ _ _ p
     cases q₂
     rcases List.mem_append.mp i with i | i
@@ -303,10 +293,10 @@ theorem fittingRun {α β : Type} {f : α → R β} (kf : ∀ x, Keeps (f x)) : 
         cases p
         simp only [Option.toList_some,List.mem_singleton] at i
         subst i
-        exact ⟨x,.head _,_,_,.refl _,q',z₁⟩
+        exact ⟨x,.head _,_,_,.refl _,q'⟩
       · cases p; cases i
       · cases p
-    · obtain ⟨y,m,c',d',l',w⟩ := fittingRun kf p' z r i
+    · obtain ⟨y,m,c',d',l',w⟩ := fittingRun kf p' r i
       exact ⟨y,.tail _ m,c',d',l.trans l',w⟩
 
 theorem theOne {p : Pos} {m₁ m₂ : String} {rs : List (Expr × Expr)} {r} (q : (match rs with | [r] => pure r | [] => Reread.wrong p m₁ | _ => Reread.wrong p m₂ : R (Expr × Expr)) v c = .ok (r,d)) :
@@ -317,7 +307,7 @@ theorem theOne {p : Pos} {m₁ m₂ : String} {rs : List (Expr × Expr)} {r} (q 
   · cases q
 
 include h in
-theorem speakBuild {p cn xs want t a} (H : Here s M L θ v c) (w : Wants s (One θ) L want) (q : build (n+1) p cn xs want v c = .ok ((t,a),d)) (z : d.waiting = [])
+theorem speakBuild {p cn xs want t a} (H : Here s M L θ v c) (w : Wants s (One θ) L want) (q : build hs (n+1) p cn xs want v c = .ok ((t,a),d))
     {N K ρ ws} (S : Sees s M all home (K+cost N) θ v ρ) (es : xs.mapM (evalAt all N home ρ) = some ws) : At s M all K (.con cn ws) (θ.act t) (θ.act a) := by
   unfold Reread.build at q
   have q := readAt q
@@ -331,7 +321,7 @@ theorem speakBuild {p cn xs want t a} (H : Here s M L θ v c) (w : Wants s (One 
       | none => rw [show World.instOf v.w k ix = none from hi] at q; cases q
       | some inst =>
         rw [show World.instOf v.w k ix = some inst from hi] at q
-        exact h.buildIn H (instAt hi).1 q z S es
+        exact h.buildIn H (instAt hi).1 q S es
     · cases q
   | none =>
     dsimp only at q
@@ -340,35 +330,35 @@ theorem speakBuild {p cn xs want t a} (H : Here s M L θ v c) (w : Wants s (One 
     | some key =>
       rw [ho] at q
       dsimp only at q
-      obtain ⟨rs,e₁,p₁,q₁,z₁⟩ := steps q z fun rs => by split <;> first | exact .pure _ | exact .wrong
+      obtain ⟨rs,e₁,p₁,q₁⟩ := runBind.mp q
       obtain ⟨rfl,rfl⟩ := theOne q₁
-      obtain ⟨i,mi,c',d',l,q',z'⟩ := fittingRun (fun _ => (keep n).buildIn _ _ _ _) p₁ z₁ _ (.head _)
-      exact h.buildIn (H.on l) (List.mem_filter.mp mi).1 q' z' S es
+      obtain ⟨i,mi,c',d',l,q'⟩ := fittingRun (fun _ => (keep hs n).buildIn _ _ _ _) p₁ _ (.head _)
+      exact h.buildIn (H.on l) (List.mem_filter.mp mi).1 q' S es
 
 include h in
 theorem speakArms {p same x a split want arms t b} (H : Here s M L θ v c) (vs : Vars s (One θ) L same) (j : Is s (One θ) L x a) (w : Wants s (One θ) L want)
-    (typed : ∀ {q d r}, bindPat n q x a v c = .ok (some r,d) → d.waiting = [] → Vars s (One θ) L r)
-    (q : armsOf (n+1) p same x a split want arms v c = .ok ((t,b),d)) (z : d.waiting = []) {N K ρ ρ' y more e o} (S : Sees s M all home (K+cost N) θ v ρ)
+    (typed : ∀ {q d r}, bindPat hs n q x a v c = .ok (some r,d) → Vars s (One θ) L r)
+    (q : armsOf hs (n+1) p same x a split want arms v c = .ok ((t,b),d)) {N K ρ ρ' y more e o} (S : Sees s M all home (K+cost N) θ v ρ)
     (E : Env s M all (K+cost N) θ ρ' same) (J : At s M all (K+cost N) y (θ.act x) (θ.act a)) (ch : Meaning.choose arms y = some (more,e))
     (ev : evalAt all N home (more ++ ρ' ++ ρ) e = some o) : At s M all K o (θ.act t) (θ.act b) := by
   unfold Reread.armsOf at q
   dsimp only at q
   split at q
   · rename_i q₀ body arms
-    obtain ⟨r,e₁,p₁,q₁,z₁⟩ := steps q z fun r => by cases r <;> follows n
-    have H₁ := H.on ((keep n).bindPat _ _ _ _ _ _ _ p₁)
-    have first := h.bindPat H j p₁ z₁ J
+    obtain ⟨r,e₁,p₁,q₁⟩ := runBind.mp q
+    have H₁ := H.on ((keep hs n).bindPat _ _ _ _ _ _ _ p₁)
+    have first := h.bindPat H j p₁ J
     simp only [Meaning.choose,List.findSome?_cons] at ch
     cases r with
     | none =>
       rw [first.1 rfl] at ch
-      exact h.arms H₁ vs j w q₁ z S E J ch ev
+      exact h.arms H₁ vs j w q₁ S E J ch ev
     | some vars =>
       obtain ⟨m₁,f₁,E₁⟩ := first.2 _ rfl
       rw [f₁] at ch
       cases ch
-      have go : Reread.within (vars ++ same) (term n e want) v e₁ = .ok ((t,b),d) → At s M all K o (θ.act t) (θ.act b) := fun q =>
-        h.term (H₁.within ((typed p₁ z₁).append vs)) w q z (S.within (E₁.append E)) ev
+      have go : Reread.within (vars ++ same) (term hs n e want) v e₁ = .ok ((t,b),d) → At s M all K o (θ.act t) (θ.act b) := fun q =>
+        h.term (H₁.within ((typed p₁).append vs)) w q (S.within (E₁.append E)) ev
       dsimp only at q₁
       rcases iteRun q₁ with q₁ | q₁
       · obtain ⟨a',ka,ea,q₂⟩ := settleAt_ H₁ j.type q₁
@@ -382,15 +372,15 @@ theorem speakArms {p same x a split want arms t b} (H : Here s M L θ v c) (vs :
   · simp [Meaning.choose] at ch
 
 include h in
-theorem speakFunction {p x ts xs want t a} (H : Here s M L θ v c) (q : function (n+1) p x ts xs want v c = .ok ((t,a),d)) (z : d.waiting = [])
+theorem speakFunction {p x ts xs want t a} (H : Here s M L θ v c) (q : function hs (n+1) p x ts xs want v c = .ok ((t,a),d))
     {N m K ρ p' g ws w} (S : Sees s M all home (K+m*(cost m+1)+cost N) θ v ρ) (ev : (x == "refl") = false → evalAt all N home [] (.name p' x ts) = some g)
     (es : xs.mapM (evalAt all N home ρ) = some ws) (ap : applyAt all m g ws = some w) : At s M all K w (θ.act t) (θ.act a) := by
   -- A function that the name can mean.
-  have call : ∀ {f c' e t a}, Names v x f → Here s M L θ v c' → apply n p (.global f.key) f.ty xs v c' = .ok ((t,a),e) → e.waiting = [] →
-      At s M all K w (θ.act t) (θ.act a) := fun {f c' e t a} nm H' q z => by
+  have call : ∀ {f c' e t a}, Names v x f → Here s M L θ v c' → apply hs n p (.global f.key) f.ty xs v c' = .ok ((t,a),e) →
+      At s M all K w (θ.act t) (θ.act a) := fun {f c' e t a} nm H' q => by
     obtain ⟨_,_,key,en,_,mi,st,_⟩ := id nm
     obtain ⟨k₁,k₂⟩ := H'.made.known.fns key en f mi st
-    refine h.apply H' ⟨H'.made.plain _ k₁,k₂.mono H'.made.plain,fun _ e => ?_⟩ q z S ((S.knows x f nm).2 p' ts N _ g (Nat.le_refl _) (ev (S.knows x f nm).1)) es ap
+    refine h.apply H' ⟨H'.made.plain _ k₁,k₂.mono H'.made.plain,fun _ e => ?_⟩ q S ((S.knows x f nm).2 p' ts N _ g (Nat.le_refl _) (ev (S.knows x f nm).1)) es ap
     cases e; rw [SigMap.act]; exact H'.good.right.fns key en f mi st
   unfold Reread.function at q
   rcases iteRun q with q | q
@@ -409,17 +399,17 @@ theorem speakFunction {p x ts xs want t a} (H : Here s M L θ v c) (q : function
       | some f =>
         rw [hd] at q
         obtain ⟨k,e,rfl,mi,st⟩ := doneIn hd
-        exact call ⟨m₁,d₁,_,e,ho,mi,st,by rw [ite_eq_left none_]⟩ H q z
+        exact call ⟨m₁,d₁,_,e,ho,mi,st,by rw [ite_eq_left none_]⟩ H q
     · rename_i some_
       have look : Looks (ts.mapM fun t => do
           let some r ← refOf deep t | Reread.wrong t.pos "expected a type"
           return r) := Looks.mapM (fun t => (refOfLooks _ _).bind fun _ => by split; exact .pure _; exact .wrong) _
       obtain ⟨given,_,_,q⟩ := looksAt look q
-      obtain ⟨fits,e₁,p₁,q₁,z₁⟩ := steps q z fun _ => .bind (distinctIn _ _).keeps fun _ => by keeps
+      obtain ⟨fits,e₁,p₁,q₁⟩ := runBind.mp q
       obtain ⟨rs,p₂,sub,q₂⟩ := looksAt (distinctIn _ _) q₁
       obtain ⟨rfl,rfl⟩ := theOne q₂
       have mr := (sub _ (.head _)).resolve_right (by simp)
-      obtain ⟨f,mf,c',d',l,q',z'⟩ := fittingRun (fun f => by follows n) p₁ z₁ _ mr
+      obtain ⟨f,mf,c',d',l,q'⟩ := fittingRun (fun f => by refine Keeps.bind ((keep hs n).apply _ _ _ _) fun _ => ?_; keeps) p₁ _ mr
       obtain ⟨key,mk,hd⟩ := List.mem_filterMap.mp mf
       obtain ⟨⟨k,en⟩,mk,hk⟩ := List.mem_filterMap.mp mk
       obtain ⟨_,e,rfl,mi,st⟩ := doneIn hd
@@ -428,7 +418,7 @@ theorem speakFunction {p x ts xs want t a} (H : Here s M L θ v c) (q : function
       · rename_i cond
         cases hk
         have nm : Names v x f := ⟨m₁,d₁,_,e,ho,mi,st,by rw [ite_eq_right some_]; exact (Bool.and_eq_true _ _ ▸ cond).1⟩
-        obtain ⟨⟨t',a'⟩,e₂,p₃,q₃,z₃⟩ := steps q' z' fun _ => by follows n
+        obtain ⟨⟨t',a'⟩,e₂,p₃,q₃⟩ := runBind.mp q'
         have : (t',a') = (t,a) := by
           dsimp only at q₃
           split at q₃
@@ -439,6 +429,6 @@ theorem speakFunction {p x ts xs want t a} (H : Here s M L θ v c) (q : function
             · obtain ⟨_,_,p,_⟩ := runBind.mp q; cases p
           · cases q₃; rfl
         cases this
-        exact call nm (H.on l) p₃ z₃
+        exact call nm (H.on l) p₃
       · cases hk
 end Surface.Reread

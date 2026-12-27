@@ -157,23 +157,23 @@ theorem Looks.findM? {f : α → R Bool} (h : ∀ a, Looks (f a)) : ∀ xs : Lis
 
 /- A shape either succeeds, fails, or is impossible. Only the action
    inside everywhere may ask to open a value or report an absurd branch. -/
-private def FinalStop (e : Stop) : Prop := (∃ m, e = .wrong m) ∨ e = .impossible
-private def NoRequest (x : R α) : Prop := ∀ v c e, x v c = .error e → FinalStop e
+def FinalStop (e : Stop) : Prop := (∃ m, e = .wrong m) ∨ e = .impossible
+def NoRequest (x : R α) : Prop := ∀ v c e, x v c = .error e → FinalStop e
 
-private theorem NoRequest.pure (r : α) : NoRequest (pure r : R α) := fun _ _ _ q => by cases q
-private theorem NoRequest.bind {f : α → R β} (h : NoRequest x) (k : ∀ a, NoRequest (f a)) :
+theorem NoRequest.pure (r : α) : NoRequest (pure r : R α) := fun _ _ _ q => by cases q
+theorem NoRequest.bind {f : α → R β} (h : NoRequest x) (k : ∀ a, NoRequest (f a)) :
     NoRequest (x >>= f) := fun v c e q => by
   rcases runError q with q | ⟨a,d,_,q⟩
   · exact h v c e q
   · exact k a v d e q
-private theorem NoRequest.stop : NoRequest (throw .impossible : R α) := fun _ _ _ q => by cases q; exact .inr rfl
-private theorem NoRequest.settle (t) : NoRequest (settle t) := fun v c _ q => .inl ((Quiet.settle _ v c).2 _ q)
-private theorem NoRequest.learn (a b) : NoRequest (learn a b) := fun _ _ _ q => by cases q
-private theorem NoRequest.part (a) : NoRequest (part a) := fun _ _ _ q => by cases q
-private theorem NoRequest.allM {α} {f : α → R Bool} (h : ∀ x, NoRequest (f x)) : ∀ xs : List α, NoRequest (xs.allM f)
+theorem NoRequest.stop : NoRequest (throw .impossible : R α) := fun _ _ _ q => by cases q; exact .inr rfl
+theorem NoRequest.settle (t) : NoRequest (settle t) := fun v c _ q => .inl ((Quiet.settle _ v c).2 _ q)
+theorem NoRequest.learn (a b) : NoRequest (learn a b) := fun _ _ _ q => by cases q
+theorem NoRequest.part (a) : NoRequest (part a) := fun _ _ _ q => by cases q
+theorem NoRequest.allM {α} {f : α → R Bool} (h : ∀ x, NoRequest (f x)) : ∀ xs : List α, NoRequest (xs.allM f)
   | [] => .pure _
   | x::xs => by rw [List.allM]; exact (h x).bind fun b => by cases b; exact .pure _; exact NoRequest.allM h xs
-private theorem NoRequest.agree : ∀ n a b, NoRequest (agree n a b)
+theorem NoRequest.agree : ∀ n a b, NoRequest (agree n a b)
   | 0,_,_ => fun _ _ _ q => by cases q; exact .inl ⟨_,rfl⟩
   | n+1,a,b => by
     unfold Reread.agree
@@ -186,15 +186,15 @@ private theorem NoRequest.agree : ∀ n a b, NoRequest (agree n a b)
         · exact .allM (fun x => NoRequest.agree n _ _) _
       · exact NoRequest.bind (.learn _ _) fun _ => .pure _
       · exact NoRequest.bind (.learn _ _) fun _ => .pure _
-private theorem NoRequest.partsOf (k) : ∀ fs seen, NoRequest (partsOf k fs seen)
+theorem NoRequest.partsOf (k) : ∀ fs seen, NoRequest (partsOf k fs seen)
   | [],_ => .pure _
   | _::fs,_ => (NoRequest.part _).bind fun _ => NoRequest.partsOf k fs _
-private theorem NoRequest.shapeOf (t k ix row j) : NoRequest (shapeOf t k ix row j) := (NoRequest.partsOf _ _ _).bind fun _ => (NoRequest.allM (fun _ => .agree _ _ _) _).bind fun b => by
+theorem NoRequest.shapeOf (t k ix row j) : NoRequest (shapeOf t k ix row j) := (NoRequest.partsOf _ _ _).bind fun _ => (NoRequest.allM (fun _ => .agree _ _ _) _).bind fun b => by
   split
   · exact .learn _ _
   · exact .stop
 
-private theorem shapesLook (t a) : Looks (shapes t a) := by
+theorem shapesLook (t a) : Looks (shapes t a) := by
   unfold shapes
   looks
 

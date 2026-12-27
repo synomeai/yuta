@@ -84,13 +84,13 @@ theorem belowReads {D Φ base readBody body t L₀ θ₀ v c ps a args L θ} (p 
 def LiveBody (readBody : Expr → R Expr) :=
   ∀ {a v c r d L}, Made L v c → In L 0 a → readBody a v c = .ok (r,d) → In L 0 r
 
-private theorem unlift {L t} (k : In L 0 t) : lift 1 t = t := by
+theorem unlift {L t} (k : In L 0 t) : lift 1 t = t := by
   rw [← runShift]
   have h := In.acted (L := L) (θ := ({} : UK3.SigMap)) (fun _ _ => runGlobal ..)
     (fun i => .var (i+1)) k
   rwa [UK3.SigMap.actId] at h
 
-private theorem directStep {readBody p z zs a v c r d}
+theorem directStep {readBody p z zs a v c r d}
     (q : Hints.direct readBody p (z::zs) a v c = .ok (r,d)) :
     ∃ k m b e y, settleIn v.w.defs c.facts a = .ok (.pi k m b e) ∧
       Hints.direct readBody p zs (subst [.global (freshName c.next)] e)

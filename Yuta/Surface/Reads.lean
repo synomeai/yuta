@@ -54,4 +54,8 @@ structure Readers (s : Sig) (n : Nat) (H : Hints)
   bindAll : ∀ {P L v c} k qs xs fs seen, start P L v c → parts P L v c qs xs seen → IsTele s (Now s P L v c) L seen (fs.map (Field.binding k)) →
     AreVals s (Now s P L v c) L seen (fs.map (Field.binding k)) xs → VarsIs s P L v c (bindAll H n k qs xs fs seen)
 
+/-- The reader inspects a value only at the type of that value. -/
+abbrev Members (s : Sig) (H : Hints) (n : Nat) := Readers s n H
+  (fun _ => Made) (fun P L v c => Is s (Now s P L v c) L) (fun _ _ _ _ _ => True)
+  (fun P L v c _ => Is s (Now s P L v c) L) (fun _ _ _ _ _ _ _ => True)
 end Surface.Reread

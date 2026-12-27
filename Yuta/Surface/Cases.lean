@@ -153,7 +153,7 @@ theorem Stands.tag {θ s v k f g} {j : Nat} {row : Row} (S : Stands θ s v k f g
 
 /-- `θ` is right about the declarations of `s`. -/
 structure Right (θ : SigMap) (s : Sig) (v : View) (fs : Fams) : Prop where
-  names : Bodies θ v.bodies
+  names : BodyAgreement θ v.bodies
   defs : Defines θ v.w.defs
   tables : ∀ k b f, fs.lookup k = some (b,f) → ∃ g, Stands θ s v k f g
   insts : ∀ i ∈ v.w.insts, ∀ b f, fs.lookup i.family = some (b,f) →
@@ -164,7 +164,8 @@ theorem Right.ext {s v fs} (R : Right θ s v fs) (K : Known v fs) (p : ∀ k, Pl
   have e := e.mono p
   refine ⟨⟨cl,fun k i t h => ?_⟩,fun k t h => ?_,fun k b f h => ?_,fun i m b f h => ?_,fun k x f m h => ?_⟩
   · obtain ⟨a,b⟩ := K.bodies k i t h
-    rw [e.glob k a,e.act b]; exact R.names.body k i t h
+    unfold Agree
+    rw [e.act (show In Plain 0 (.global k) from a),e.act b]; exact R.names.body k i t h
   · obtain ⟨a,b⟩ := K.defs k t h
     exact (e.agree (n := 0) (a := .global k) a b).mpr (R.defs k t h)
   · obtain ⟨g,S⟩ := R.tables k b f h

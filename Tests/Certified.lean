@@ -104,10 +104,14 @@ def outside : String := "Library M { data N { Z; S(N); }
   fn after(n: N): N { again(half(n)) } }"
 #guard (totals outside (["at","half","again","after"].map ("M",·))).map (·.map (·.isSome)) == some [false,true,false,false]
 
-/-- Not every program: a `fn(...)` that is read before its type is known is outside. -/
-def waiting : String := "Library M { data N { Z; S(N); } fn at(f: (n: N) -> N, n: N): N { f(n) } fn use_(n: N): N { at(fn(x) { x }, n) } }"
+/-- An anonymous function checked at the domain of its use is covered too. -/
+def anonymous (more : String) : String := "Library M { data N { Z; S(N); }
+  fn at(f: (n: N) -> N, n: N): N { f(n) }
+  fn use_(n: N): N { at(fn(x) { x }, n) } " ++ more ++ " }"
+def waiting : String := anonymous ""
 #guard (load waiting).isSome
-#guard holds waiting == some false
+#guard holds waiting == some true
+#guard ((value (anonymous "fn result(): N { use_(S(S(Z))) }") "M" "result").map isTwo) == some true
 
 /-- A law with `inject` is not read. The theorem has no value for what takes one
 from it (`took`), and still speaks of the rest (`one`). -/

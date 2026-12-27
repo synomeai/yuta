@@ -260,15 +260,27 @@ structure Bodies (θ : SigMap) (δ : Names.Bodies) : Prop where
   closed : θ.Closed
   body : ∀ k i t, δ k = some (i,t) → θ.glob k = θ.act t
 
+/-- For computation it suffices that each checked body represents
+its global. Placement may already have reduced the body. -/
+structure BodyAgreement (θ : SigMap) (δ : Names.Bodies) : Prop where
+  closed : θ.Closed
+  body : ∀ k i t, δ k = some (i,t) → Agree θ (.global k) t
+
+theorem Bodies.agrees {δ} (w : Bodies θ δ) : BodyAgreement θ δ := by
+  refine ⟨w.closed,fun k i t h => ?_⟩
+  unfold Agree
+  rw [SigMap.act,w.body _ _ _ h]
+  exact .refl _
+
 section
 open Names (weak reveal none_ parts pairwise similarBy similar Tells)
 variable {δ : Names.Bodies}
 theorem Agree.reduce (cl : θ.Closed) {t u} (h : Star t u) : Agree θ t u := .of (SigMap.join cl h)
 
-theorem weakSame (w : Bodies θ δ) : ∀ n t, Agree θ t (weak δ n t)
+theorem weakAgrees (w : BodyAgreement θ δ) : ∀ n t, Agree θ t (weak δ n t)
   | 0,t => by rw [weak]; exact .refl _
   | n+1,t => by
-    have ih := weakSame w n
+    have ih := weakAgrees w n
     cases t with
     | app f x =>
       have h := Agree.app (ih f) (.refl x)
@@ -295,12 +307,23 @@ theorem weakSame (w : Bodies θ δ) : ∀ n t, Agree θ t (weak δ n t)
       rw [weak]
       split
       · rename_i i t e
-        refine .trans ?_ (ih t)
-        unfold Agree
-        rw [SigMap.act,w.body _ _ _ e]
-        exact .refl _
+        exact (w.body _ _ _ e).trans (ih t)
       · exact .refl _
     | _ => rw [weak] <;> first | exact .refl _ | simp
+
+theorem weakSame (w : Bodies θ δ) : ∀ n t, Agree θ t (weak δ n t) := weakAgrees w.agrees
+
+theorem revealAgrees (w : BodyAgreement θ δ) (t) : Agree θ (reveal δ t) t := by
+  induction t using reveal.induct with
+  | case1 k =>
+    rw [reveal]
+    cases h : δ k with
+    | none => exact .refl _
+    | some z => exact (w.body k z.1 z.2 h).symm
+  | case2 f x ih => rw [reveal]; exact .app ih (.refl _)
+  | case3 x m b ih => rw [reveal]; exact .split ih (.refl _)
+  | case4 k p m bs x ih => rw [reveal]; exact .elim (.all _) ih
+  | case5 t => simp only [reveal]; exact .refl _
 
 theorem revealSame (w : Bodies θ δ) (t) : θ.act (reveal δ t) = θ.act t := by
   induction t using reveal.induct with
@@ -340,46 +363,50 @@ theorem partsTells {go} (h : ∀ a b, Tells (go a b) (Agree θ a b)) (a b) : Tel
     exact (Tells.both (h _ _) (Tells.both (h _ _) (pairwiseTells h _ _))).imp fun ⟨x,_,b⟩ => .elim b x
   · exact .pureFalse
 
-private theorem similarByTells (tryParts : Expr → Expr → Bool) (w : Bodies θ δ) :
+private theorem similarByTells (tryParts : Expr → Expr → Bool) (w : BodyAgreement θ δ) :
     ∀ n a b, Tells (similarBy tryParts δ n a b) (Agree θ a b)
   | 0,_,_ => .pureFalse
   | n+1,a,b => by
     have ih := similarByTells tryParts w n
     have w0 : Bodies θ none_ := ⟨w.closed,fun _ _ _ h => by cases h⟩
-    have back : ∀ {a' b'}, Agree θ a' b' → θ.act a' = θ.act (weak none_ n a) → θ.act b' = θ.act (weak none_ n b) → Agree θ a b := by
+    have back : ∀ {a' b'}, Agree θ a' b' → Agree θ a' (weak none_ n a) →
+        Agree θ b' (weak none_ n b) → Agree θ a b := by
       intro a' b' h p q
-      unfold Agree at h
-      rw [p,q] at h
-      exact (weakSame w0 n a).trans (.trans h (weakSame w0 n b).symm)
-    have sh := revealSame w
+      exact (weakSame w0 n a).trans (p.symm.trans (h.trans (q.trans (weakSame w0 n b).symm)))
+    have sh := revealAgrees w
     rw [similarBy]
     split
     · rename_i e; rw [eq_of_beq e]; exact .pureTrue (.refl _)
     refine .bind (P := True) (fun _ _ => trivial) (fun _ => ?_) .pureFalse
     simp only [ite_true]
     split
-    · rename_i e; exact .pureTrue (back (.refl _) rfl (by rw [eq_of_beq e]))
-    refine .bind (partsTells ih _ _).guard (fun p => .pureTrue (back p rfl rfl)) ?_
+    · rename_i e; exact .pureTrue (back (.refl _) (.refl _) (by rw [eq_of_beq e]; exact .refl _))
+    refine .bind (partsTells ih _ _).guard (fun p => .pureTrue (back p (.refl _) (.refl _))) ?_
     simp only [Bool.false_eq_true,ite_false]
     split
-    · refine (ih _ _).imp fun h => back h ?_ ?_ <;> split <;> first | exact sh _ | rfl
-    · exact (ih _ _).imp fun h => back h (sh _) rfl
-    · exact (ih _ _).imp fun h => back h rfl (sh _)
+    · refine (ih _ _).imp fun h => back h ?_ ?_ <;> split <;> first | exact sh _ | exact .refl _
+    · exact (ih _ _).imp fun h => back h (sh _) (.refl _)
+    · exact (ih _ _).imp fun h => back h (.refl _) (sh _)
     · exact .pureFalse
 
 /-- The comparison by names is right when it says yes. -/
-theorem similarTells (w : Bodies θ δ) : ∀ n a b, Tells (similar δ n a b) (Agree θ a b) :=
+theorem similarAgrees (w : BodyAgreement θ δ) : ∀ n a b, Tells (similar δ n a b) (Agree θ a b) :=
   fun n a b => .retry (similarByTells _ w n a b) (similarByTells _ w n a b)
+theorem similarTells (w : Bodies θ δ) : ∀ n a b, Tells (similar δ n a b) (Agree θ a b) :=
+  similarAgrees w.agrees
 end
 
 /-- What a case knows is true of `θ`. -/
 structure Fits (θ : SigMap) (v : View) (c : Case) : Prop where
-  names : Bodies θ v.bodies
+  names : BodyAgreement θ v.bodies
   defs : Defines θ v.w.defs
   facts : Holds θ c.facts
 
 theorem byNameSame {δ l r} (w : Bodies θ δ) (h : byName δ l r = true) : Agree θ l r :=
   similarTells w 400 l r 1000 h
+
+theorem byNameAgrees {δ l r} (w : BodyAgreement θ δ) (h : byName δ l r = true) : Agree θ l r :=
+  similarAgrees w 400 l r 1000 h
 
 theorem lookSame {v c l r l' r'} (f : Fits θ v c)
     (h : look v.bodies v.w.defs c.facts l r = .ok (true,l',r')) : Agree θ l r := by
@@ -390,7 +417,7 @@ theorem lookSame {v c l r l' r'} (f : Fits θ v c)
   dsimp only at h
   split at h
   · rename_i q
-    exact byNameSame f.names q
+    exact byNameAgrees f.names q
   · simp only [bindOK] at h
     obtain ⟨a,p,b,q,h⟩ := h
     have h := Except.ok.inj h

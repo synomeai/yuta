@@ -27,7 +27,7 @@ def answer? {L : Sig} {srcs : List Module} {ps : List Piece} (h : Certified L sr
 def entryOf (l : Kernel) (k : String) : Option Expr := (l.level.get? k).map fun i => l.module.scope.sub (l.module.items.length-1-i)
 /-- For a linked program: the entry of `x` is the term that `answer?` speaks of. `linkedEntry` says this of every link. -/
 def entry? (l : Kernel) (p : Piece) (f : FnInfo) : Sure (∃ x, entryOf l f.key = some x ∧ Ev x (p.map.glob f.key)) :=
-  match e : entryOf l f.key with
+  match entryOf l f.key with
   | none => none
   | some x => do let ⟨h⟩ ← even? x (p.map.glob f.key); some ⟨⟨x,rfl,h⟩⟩
 
@@ -35,7 +35,7 @@ def isRefl : Syn → Bool | .name _ "refl" [] => true | _ => false
 /-- For `x` without parameters: its kernel term is what was read of its body. -/
 def compared? {L : Sig} {srcs : List Module} {ps : List Piece} (h : Certified L srcs ps) (m x : String) :
     Sure (∃ p ∈ ps, ∃ q ∈ ps, ∃ (f : FnInfo) (b : Syn) (own : View) (a whole : Expr) (e : Case) (r : Expr) (θ' : SigMap),
-      Ev (p.map.glob f.key) (q.map.act whole) ∧ Ev (p.map.act f.ty) (q.map.act a) ∧ (∃ d, check deep b a own e = .ok (r,d)) ∧ Ext Plain q.map θ' ∧
+      Ev (p.map.glob f.key) (q.map.act whole) ∧ Ev (p.map.act f.ty) (q.map.act a) ∧ (∃ hs d, check hs deep b a own e = .ok (r,d)) ∧ Ext Plain q.map θ' ∧
       Meets L (q.map.act a) (q.map.act whole) (θ'.act r)) := do
   let ⟨(p,f),nm⟩ ← meant? ps m x
   match hb : Meaning.body srcs m x with
@@ -46,12 +46,12 @@ def compared? {L : Sig} {srcs : List Module} {ps : List Piece} (h : Certified L 
       if no : g.params.isEmpty = true ∧ isRefl b = false then some ⟨by
         obtain ⟨v,vw,nm⟩ := nm
         obtain ⟨p',mp,e,_⟩ := id vw
-        obtain ⟨own,a,whole,e',r,d,_,θ₀,_,θ',vo,ag,et,q,_,x,_,k⟩ := h.program.compared h.declared h.closed vw nm hb db (List.isEmpty_iff.mp no.1) fun p e => by rw [e] at no; cases no.2
+        obtain ⟨hs,own,a,whole,e',r,d,_,θ₀,_,θ',vo,ag,et,q,x,_,k⟩ := h.program.compared h.declared h.closed vw nm hb db (List.isEmpty_iff.mp no.1) fun p e => by rw [e] at no; cases no.2
         obtain ⟨q',mq,e₀,_⟩ := vo
         subst e₀
         rw [SigMap.act] at ag
         rw [e] at ag et
-        exact ⟨p',mp,q',mq,f,b,own,a,whole,e',r,θ',ag,et,⟨d,q⟩,x,k⟩⟩
+        exact ⟨p',mp,q',mq,f,b,own,a,whole,e',r,θ',ag,et,⟨hs,d,q⟩,x,k⟩⟩
       else none
 
 /-! ### Functions that always have a value -/

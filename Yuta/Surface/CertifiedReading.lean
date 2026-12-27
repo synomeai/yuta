@@ -1,4 +1,5 @@
 import Yuta.Surface.Certificate
+import Yuta.Surface.Programs
 import Yuta.Surface.Compared
 import Yuta.Surface.LambdaVisit
 
@@ -51,4 +52,21 @@ theorem answerOfVisits {l : Kernel} {ps : List Placing} {srcs : List Module}
 #print axioms answerOfVisits
 #print axioms rightOfVisits
 #print axioms rightOfExtraction
+/-- All successful certificates, regardless of which hints the caller
+provided, validate the answer at the declaration selected by meant?. -/
+theorem answerWith {l : Kernel} {ps : List Placing} {srcs : List Module}
+    (H : Piece → Hints) (ok : (certifyWith H l ps srcs).isSome = true)
+    {m x p ts N w} (lookup : (meant? (ps.map Placing.piece) m x).isSome = true)
+    (ev : Meaning.evalAt srcs N m [] (.name p x ts) = some w) (K : Nat) :
+    let r := (meant? (ps.map Placing.piece) m x).get lookup
+    At l.fams.sig (marksOf (ps.map Placing.piece)) srcs K w
+      (r.val.1.map.glob r.val.2.key) (r.val.1.map.act r.val.2.ty) := by
+  intro r
+  obtain ⟨v,view,nm⟩ := r.property
+  have cert := ((certifyWith H l ps srcs).get ok).proof
+  have j := cert.program.right cert.declared cert.closed view nm ev K
+  rw [SigMap.act] at j
+  exact j
+
+#print axioms answerWith
 end Surface.Reread

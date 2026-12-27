@@ -17,7 +17,7 @@ open OneContext.Moves (Even El Ty Vals Shut Ev Tells)
 open Meaning (evalAt applyAt Below)
 open Structural
 
-variable {s : Sig} {M : Marks} {all : List Module} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case} {plan : Plan} {rank : Nat} {B : Bounds}
+variable {hs : Hints} {s : Sig} {M : Marks} {all : List Module} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case} {plan : Plan} {rank : Nat} {B : Bounds}
 abbrev Vars₀ := List (String × Meaning.Val)
 
 /-! ### Having a value -/
@@ -122,39 +122,42 @@ structure Full (s : Sig) (M : Marks) (all : List Module) (plan : Plan) (rank : N
 theorem Full.within {ρ ρ' ms ms' vars} (h : Full s M all plan rank B home θ v ρ ms) (e : ∀ K, Env s M all K θ ρ' vars) (k : Sized B (ρ'++ρ) ms') :
     Full s M all plan rank B home θ {v with vars := vars ++ v.vars} (ρ'++ρ) ms' := ⟨fun K => (h.sees K).within (e K),h.calls,k⟩
 
+theorem Calls.on {home} (H : Here s M L θ v c) (e : Ext L θ θ') (h : Calls s M all plan rank B home θ v) : Calls s M all plan rank B home θ' v := fun {x f m d b r i} nm hb db hp => by
+  obtain ⟨_,_,key,en,_,mi,st,_⟩ := id nm
+  obtain ⟨_,k⟩ := H.made.known.fns key en f mi st
+  rw [e.act (k.mono H.made.plain)]
+  exact h nm hb db hp
+
 /-- What every reader says of the values that there are, with the bound `n`. -/
-structure Halts (s : Sig) (M : Marks) (all : List Module) (plan : Plan) (rank : Nat) (B : Bounds) (home : String) (n : Nat) : Prop where
-  term : ∀ {L θ v c d e want t a ρ ms}, Here s M L θ v c → Wants s (One θ) L want → term n e want v c = .ok ((t,a),d) → d.waiting = [] →
+structure Halts (s : Sig) (M : Marks) (all : List Module) (plan : Plan) (rank : Nat) (B : Bounds) (home : String) (hs : Hints) (n : Nat) : Prop where
+  term : ∀ {L θ v c d e want t a ρ ms}, Here s M L θ v c → Wants s (One θ) L want → term hs n e want v c = .ok ((t,a),d) →
     Structural.ok all plan home rank ms e = true → Full s M all plan rank B home θ v ρ ms → Has all home ρ e
-  check : ∀ {L θ v c d e a t ρ ms}, Here s M L θ v c → IsTy s (One θ) L a → check n e a v c = .ok (t,d) → d.waiting = [] →
+  check : ∀ {L θ v c d e a t ρ ms}, Here s M L θ v c → IsTy s (One θ) L a → check hs n e a v c = .ok (t,d) →
     Structural.ok all plan home rank ms e = true → Full s M all plan rank B home θ v ρ ms → Has all home ρ e
-  lambda : ∀ {L θ v c d p body g t a ρ ms}, Here s M L θ v c → IsTy s (One θ) L g → lambda n p [] body g v c = .ok ((t,a),d) → d.waiting = [] →
-    Structural.ok all plan home rank ms body = true → Full s M all plan rank B home θ v ρ ms → Has all home ρ body
-  apply : ∀ {L θ v c d p f a xs t b ρ ms}, Here s M L θ v c → Is s (One θ) L f a → apply n p f a xs v c = .ok ((t,b),d) → d.waiting = [] →
+  apply : ∀ {L θ v c d p f a xs t b ρ ms}, Here s M L θ v c → Is s (One θ) L f a → apply hs n p f a xs v c = .ok ((t,b),d) →
     oks all plan home rank ms xs = true → Full s M all plan rank B home θ v ρ ms →
     Hass all home ρ xs ∧ ∀ {N ws m b P} {ps : List String} {ρ₀}, xs.mapM (evalAt all N home ρ) = some ws → ps.length = xs.length →
       Ready s M all m b P ps ρ₀ (θ.act a) → P (pushed ps ws ρ₀) → Has all m (pushed ps ws ρ₀) b
-  build : ∀ {L θ v c d p k xs want t a ρ ms}, Here s M L θ v c → Wants s (One θ) L want → build n p k xs want v c = .ok ((t,a),d) → d.waiting = [] →
+  build : ∀ {L θ v c d p k xs want t a ρ ms}, Here s M L θ v c → Wants s (One θ) L want → build hs n p k xs want v c = .ok ((t,a),d) →
     oks all plan home rank ms xs = true → Full s M all plan rank B home θ v ρ ms → Hass all home ρ xs
-  buildIn : ∀ {L θ v c d p k xs inst t a ρ ms}, Here s M L θ v c → inst ∈ v.w.insts → buildIn n p k xs inst v c = .ok ((t,a),d) → d.waiting = [] →
+  buildIn : ∀ {L θ v c d p k xs inst t a ρ ms}, Here s M L θ v c → inst ∈ v.w.insts → buildIn hs n p k xs inst v c = .ok ((t,a),d) →
     oks all plan home rank ms xs = true → Full s M all plan rank B home θ v ρ ms → Hass all home ρ xs
   fields : ∀ {L θ v c d k fs xs seen r ρ ms}, Here s M L θ v c → fs.length = xs.length → IsTele s (One θ) L seen (fs.map (Field.binding k)) →
-    fields n k fs xs seen v c = .ok (r,d) → d.waiting = [] → oks all plan home rank ms xs = true → Full s M all plan rank B home θ v ρ ms → Hass all home ρ xs
-  function : ∀ {L θ v c d p x ts xs want t a ρ ms}, Here s M L θ v c → function n p x ts xs want v c = .ok ((t,a),d) → d.waiting = [] →
+    fields hs n k fs xs seen v c = .ok (r,d) → oks all plan home rank ms xs = true → Full s M all plan rank B home θ v ρ ms → Hass all home ρ xs
+  function : ∀ {L θ v c d p x ts xs want t a ρ ms}, Here s M L θ v c → function hs n p x ts xs want v c = .ok ((t,a),d) →
     oks all plan home rank ms xs = true → callOK all plan home rank ms x xs = true → Full s M all plan rank B home θ v ρ ms →
     (x == "refl") = false ∧ ∃ m d b N ws, Meaning.body all home x = some (m,d) ∧ d.body = some b ∧ xs.mapM (evalAt all N home ρ) = some ws ∧
       ws.length = d.params.length ∧ Has all m (pushed (d.params.map Param.name) ws []) b
   arms : ∀ {L θ v c d p same x a split want arms t b ρ ms ρ' below e N y}, Here s M L θ v c → Vars s (One θ) L same → Is s (One θ) L x a → Wants s (One θ) L want →
-    armsOf n p same x a split want arms v c = .ok ((t,b),d) → d.waiting = [] →
+    armsOf hs n p same x a split want arms v c = .ok ((t,b),d) →
     armsOK all plan home rank ms below e arms = true → Full s M all plan rank B home θ v ρ ms → (∀ K, Env s M all K θ ρ' same) → Sized B (ρ'++ρ) below →
     evalAt all N home ρ e = some y → (∀ K, At s M all K y (θ.act x) (θ.act a)) →
     ∃ more e', Meaning.choose arms y = some (more,e') ∧ Has all home (more++(ρ'++ρ)) e'
 
-theorem Halts.zero : Halts s M all plan rank B home 0 := by
+theorem Halts.zero : Halts s M all plan rank B home hs 0 := by
   exact {
     term _ _ q := by cases q
     check _ _ q := by cases q
-    lambda _ _ q := by cases q
     apply _ _ q := by cases q
     build _ _ q := by cases q
     buildIn _ _ q := by cases q
@@ -162,13 +165,13 @@ theorem Halts.zero : Halts s M all plan rank B home 0 := by
     function _ q := by cases q
     arms _ _ _ _ q := by unfold armsOf at q; cases q }
 
-variable (D : Declared s) (full : s.holes = []) {n : Nat} (h : Halts s M all plan rank B home n)
+variable (D : Declared s) (full : s.holes = []) {n : Nat} (h : Halts s M all plan rank B home hs n)
 
 theorem oksCons {ms x xs} (o : oks all plan home rank ms (x::xs) = true) : Structural.ok all plan home rank ms x = true ∧ oks all plan home rank ms xs = true := by
   simpa [oks] using o
 
 include D full h in
-theorem haltApply {p f a xs t b ρ ms} (H : Here s M L θ v c) (i : Is s (One θ) L f a) (q : apply (n+1) p f a xs v c = .ok ((t,b),d)) (z : d.waiting = [])
+theorem haltApply {p f a xs t b ρ ms} (H : Here s M L θ v c) (i : Is s (One θ) L f a) (q : apply hs (n+1) p f a xs v c = .ok ((t,b),d))
     (o : oks all plan home rank ms xs = true) (F : Full s M all plan rank B home θ v ρ ms) :
     Hass all home ρ xs ∧ ∀ {N ws m b P} {ps : List String} {ρ₀}, xs.mapM (evalAt all N home ρ) = some ws → ps.length = xs.length →
       Ready s M all m b P ps ρ₀ (θ.act a) → P (pushed ps ws ρ₀) → Has all m (pushed ps ws ρ₀) b := by
@@ -185,9 +188,9 @@ theorem haltApply {p f a xs t b ρ ms} (H : Here s M L θ v c) (i : Is s (One θ
     · rename_i k u y C
       have i' := i.one ka ea
       obtain ⟨kd,_⟩ := i'.ty.dom H.closed
-      obtain ⟨⟨r,b'⟩,e₁,p₁,q,z₁⟩ := steps q z fun _ => by follows n
-      have H₁ := H.on ((keep n).term _ _ _ _ _ _ p₁)
-      have ir := TermIs.at ((reads D full n).term _ _ H.made (kd.want.on toNow)) H p₁ z₁
+      obtain ⟨⟨r,b'⟩,e₁,p₁,q⟩ := runBind.mp q
+      have H₁ := H.on ((keep hs n).term _ _ _ _ _ _ p₁)
+      have ir := TermIs.at ((reads D full hs n).term _ _ H.made (kd.want.on toNow)) H p₁
       dsimp only at q
       obtain ⟨_,_,e₂,q⟩ := settleAt_ H₁ ir.type q
       obtain ⟨_,_,e₃,q⟩ := settleAt_ H₁ kd.live q
@@ -196,8 +199,8 @@ theorem haltApply {p f a xs t b ρ ms} (H : Here s M L θ v c) (i : Is s (One θ
         have ir' := ir.one kd.live (e₂.trans e₃.symm)
         have next := ir'.sub H.closed i'
         have ty : θ.act (UK2.subst [r] C) = UK2.subst [θ.act r] (θ.act C) := SigMap.actSub (H.closed θ rfl) ..
-        obtain ⟨here,rest⟩ := h.apply H₁ next q z os F
-        refine ⟨.cons (h.term H kd.want p₁ z₁ ox F) here,fun {N ws m b P ps ρ₀} es len R k => ?_⟩
+        obtain ⟨here,rest⟩ := h.apply H₁ next q os F
+        refine ⟨.cons (h.term H kd.want p₁ ox F) here,fun {N ws m b P ps ρ₀} es len R k => ?_⟩
         rw [List.mapM_cons] at es
         obtain ⟨wx,ex,es₁⟩ := Option.bind_eq_some_iff.mp es
         obtain ⟨ws',es',e⟩ := Option.bind_eq_some_iff.mp es₁
@@ -206,40 +209,42 @@ theorem haltApply {p f a xs t b ρ ms} (H : Here s M L θ v c) (i : Is s (One θ
         | nil => cases len
         | cons p₀ ps =>
           have jx : ∀ K, At s M all K wx (θ.act r) (θ.act y) := fun K =>
-            ((speaks D full n).term H kd.want p₁ z₁ (F.sees (K+cost N)) ex).conv (.refl _) (e₃.trans e₂.symm)
+            ((speaks D full hs n).term H kd.want p₁ (F.sees (K+cost N)) ex).conv (.refl _) (e₃.trans e₂.symm)
           refine rest (ps := ps) (ρ₀ := (p₀,wx)::ρ₀) es' (by simpa using len) ?_ k
           rw [ty]
           exact R _ _ _ _ (by have := agreeEv ▸ ea; rwa [SigMap.act.eq_def θ (.pi _ _ y C)] at this) wx _ (H.good.shut ir.live) (ir'.mean θ rfl) jx
       · obtain ⟨_,_,p,_⟩ := runBind.mp q; cases p
     · cases q
 
-include D full h in
-theorem haltCheck {e a t ρ ms} (H : Here s M L θ v c) (k : IsTy s (One θ) L a) (q : check (n+1) e a v c = .ok (t,d)) (z : d.waiting = [])
+include h in
+theorem haltCheck {e a t ρ ms} (H : Here s M L θ v c) (k : IsTy s (One θ) L a) (q : check hs (n+1) e a v c = .ok (t,d))
     (o : Structural.ok all plan home rank ms e = true) (F : Full s M all plan rank B home θ v ρ ms) : Has all home ρ e := by
   unfold Reread.check at q
-  obtain ⟨⟨u,b⟩,e₁,p,q,z₁⟩ := steps q z fun _ => by follows n
-  exact h.term H k.want p z₁ o F
+  obtain ⟨⟨u,b⟩,e₁,p,q⟩ := runBind.mp q
+  exact h.term H k.want p o F
 
-include h in
-theorem haltLambda {p body g t a ρ ms} (H : Here s M L θ v c) (k : IsTy s (One θ) L g) (q : lambda (n+1) p [] body g v c = .ok ((t,a),d)) (z : d.waiting = [])
+include D full h in
+theorem haltLambda {p body g t a ρ ms} (H : Here s M L θ v c) (k : IsTy s (One θ) L g) (q : Hints.lambda hs p [] body g (check hs n body) v c = .ok ((t,a),d))
     (o : Structural.ok all plan home rank ms body = true) (F : Full s M all plan rank B home θ v ρ ms) : Has all home ρ body := by
-  unfold Reread.lambda at q
-  obtain ⟨r,e₁,p₁,q,z₁⟩ := steps q z fun _ => .pure _
-  exact h.check H k p₁ z₁ o F
+  have checks : ChecksBody s (check hs n body) := fun m j => (reads D full hs n).check _ _ m j
+  obtain ⟨live,rep⟩ := represents checks H k.live q
+  obtain ⟨e,r,d,J,η,H',sub,ext,run,_⟩ := rep.result D full checks H k live
+  exact h.check H' ⟨k.live.mono sub,fun _ eq => by cases eq; rw [ext.act k.live]; exact k.mean θ rfl⟩ run o
+    ⟨fun K => (F.sees K).on H ext,Calls.on H ext F.calls,F.marked⟩
 
 include D full h in
 theorem haltFields {k fs xs seen r ρ ms} (H : Here s M L θ v c) (len : fs.length = xs.length) (t : IsTele s (One θ) L seen (fs.map (Field.binding k)))
-    (q : fields (n+1) k fs xs seen v c = .ok (r,d)) (z : d.waiting = []) (o : oks all plan home rank ms xs = true) (F : Full s M all plan rank B home θ v ρ ms) : Hass all home ρ xs := by
+    (q : fields hs (n+1) k fs xs seen v c = .ok (r,d)) (o : oks all plan home rank ms xs = true) (F : Full s M all plan rank B home θ v ρ ms) : Hass all home ρ xs := by
   unfold Reread.fields at q
   split at q
   · rename_i f fs x xs
     obtain ⟨ox,os⟩ := oksCons o
     rw [List.map_cons] at t
     have ty := t.head H.closed
-    obtain ⟨u,e₁,p₁,q₁,z₁⟩ := steps q z fun _ => by follows n
-    have H₁ := H.on ((keep n).check _ _ _ _ _ _ p₁)
-    have j := typedCheck D full H ty p₁ z₁
-    exact .cons (h.check H ty p₁ z₁ ox F) (h.fields H₁ (by simpa using len) (t.tail H.closed j) q₁ z os F)
+    obtain ⟨u,e₁,p₁,q₁⟩ := runBind.mp q
+    have H₁ := H.on ((keep hs n).check _ _ _ _ _ _ p₁)
+    have j := typedCheck D full H ty p₁
+    exact .cons (h.check H ty p₁ ox F) (h.fields H₁ (by simpa using len) (t.tail H.closed j) q₁ os F)
   · rename_i no
     cases xs with
     | nil => exact .nil
@@ -248,7 +253,7 @@ theorem haltFields {k fs xs seen r ρ ms} (H : Here s M L θ v c) (len : fs.leng
       | cons => exact (no _ _ _ _ rfl rfl).elim
 
 include D full h in
-theorem haltBuildIn {p cn xs inst t a ρ ms} (H : Here s M L θ v c) (mi : inst ∈ v.w.insts) (q : buildIn (n+1) p cn xs inst v c = .ok ((t,a),d)) (z : d.waiting = [])
+theorem haltBuildIn {p cn xs inst t a ρ ms} (H : Here s M L θ v c) (mi : inst ∈ v.w.insts) (q : buildIn hs (n+1) p cn xs inst v c = .ok ((t,a),d))
     (o : oks all plan home rank ms xs = true) (F : Full s M all plan rank B home θ v ρ ms) : Hass all home ρ xs := by
   unfold Reread.buildIn at q
   cases tag : inst.ctors.find? (·.1 == cn) with
@@ -268,12 +273,12 @@ theorem haltBuildIn {p cn xs inst t a ρ ms} (H : Here s M L θ v c) (mi : inst 
       dsimp only at q
       split at q
       · rename_i len
-        obtain ⟨r,e₁,p₁,q₁,z₁⟩ := steps q z fun _ => .pure _
-        exact h.fields H (eq_of_beq len) ((rowTele D full (P := One θ) H.made at_ shown hr).on H.toOne) p₁ z₁ o F
+        obtain ⟨r,e₁,p₁,q₁⟩ := runBind.mp q
+        exact h.fields H (eq_of_beq len) ((rowTele D full (P := One θ) H.made at_ shown hr).on H.toOne) p₁ o F
       · obtain ⟨_,_,p,_⟩ := runBind.mp q; cases p
 
 include h in
-theorem haltBuild {p cn xs want t a ρ ms} (H : Here s M L θ v c) (w : Wants s (One θ) L want) (q : build (n+1) p cn xs want v c = .ok ((t,a),d)) (z : d.waiting = [])
+theorem haltBuild {p cn xs want t a ρ ms} (H : Here s M L θ v c) (w : Wants s (One θ) L want) (q : build hs (n+1) p cn xs want v c = .ok ((t,a),d))
     (o : oks all plan home rank ms xs = true) (F : Full s M all plan rank B home θ v ρ ms) : Hass all home ρ xs := by
   unfold Reread.build at q
   have q := readAt q
@@ -287,7 +292,7 @@ theorem haltBuild {p cn xs want t a ρ ms} (H : Here s M L θ v c) (w : Wants s 
       | none => rw [show World.instOf v.w k ix = none from hi] at q; cases q
       | some inst =>
         rw [show World.instOf v.w k ix = some inst from hi] at q
-        exact h.buildIn H (instAt hi).1 q z o F
+        exact h.buildIn H (instAt hi).1 q o F
     · cases q
   | none =>
     dsimp only at q
@@ -296,14 +301,14 @@ theorem haltBuild {p cn xs want t a ρ ms} (H : Here s M L θ v c) (w : Wants s 
     | some key =>
       rw [ho] at q
       dsimp only at q
-      obtain ⟨rs,e₁,p₁,q₁,z₁⟩ := steps q z fun rs => by split <;> first | exact .pure _ | exact .wrong
+      obtain ⟨rs,e₁,p₁,q₁⟩ := runBind.mp q
       obtain ⟨rfl,rfl⟩ := theOne q₁
-      obtain ⟨i,mi,c',d',l,q',z'⟩ := fittingRun (fun _ => (keep n).buildIn _ _ _ _) p₁ z₁ _ (.head _)
-      exact h.buildIn (H.on l) (List.mem_filter.mp mi).1 q' z' o F
+      obtain ⟨i,mi,c',d',l,q'⟩ := fittingRun (fun _ => (keep hs n).buildIn _ _ _ _) p₁ _ (.head _)
+      exact h.buildIn (H.on l) (List.mem_filter.mp mi).1 q' o F
 
 include D full h in
 theorem haltArms {p same x a split want arms t b ρ ms ρ' below e N y} (H : Here s M L θ v c) (vs : Vars s (One θ) L same) (j : Is s (One θ) L x a) (w : Wants s (One θ) L want)
-    (q : armsOf (n+1) p same x a split want arms v c = .ok ((t,b),d)) (z : d.waiting = [])
+    (q : armsOf hs (n+1) p same x a split want arms v c = .ok ((t,b),d))
     (o : armsOK all plan home rank ms below e arms = true) (F : Full s M all plan rank B home θ v ρ ms) (E : ∀ K, Env s M all K θ ρ' same) (mk : Sized B (ρ'++ρ) below)
     (ev : evalAt all N home ρ e = some y) (J : ∀ K, At s M all K y (θ.act x) (θ.act a)) :
     ∃ more e', Meaning.choose arms y = some (more,e') ∧ Has all home (more++(ρ'++ρ)) e' := by
@@ -311,15 +316,15 @@ theorem haltArms {p same x a split want arms t b ρ ms ρ' below e N y} (H : Her
   dsimp only at q
   split at q
   · rename_i q₀ body arms
-    obtain ⟨r,e₁,p₁,q₁,z₁⟩ := steps q z fun r => by cases r <;> follows n
-    have H₁ := H.on ((keep n).bindPat _ _ _ _ _ _ _ p₁)
-    have first := fun K => (speaks (home := home) D full n).bindPat H j p₁ z₁ (J K)
+    obtain ⟨r,e₁,p₁,q₁⟩ := runBind.mp q
+    have H₁ := H.on ((keep hs n).bindPat _ _ _ _ _ _ _ p₁)
+    have first := fun K => (speaks (home := home) D full hs n).bindPat H j p₁ (J K)
     simp only [armsOK,Bool.and_eq_true] at o
     simp only [Meaning.choose,List.findSome?_cons]
     cases r with
     | none =>
       rw [(first 0).1 rfl]
-      exact h.arms H₁ vs j w q₁ z o.2 F E mk ev J
+      exact h.arms H₁ vs j w q₁ o.2 F E mk ev J
     | some vars =>
       obtain ⟨m₁,f₁,_⟩ := (first 0).2 _ rfl
       have E₁ : ∀ K, Env s M all K θ m₁ vars := fun K => by
@@ -327,11 +332,11 @@ theorem haltArms {p same x a split want arms t b ρ ms ρ' below e N y} (H : Her
         cases f₁.symm.trans f₂; exact E₂
       rw [f₁]
       refine ⟨m₁,body,rfl,?_⟩
-      have typed := Here.pattern D full H j p₁ z₁
-      have go : Reread.within (vars ++ same) (term n body want) v e₁ = .ok ((t,b),d) → Has all home (m₁++(ρ'++ρ)) body := fun q => by
+      have typed := Here.pattern D full H j p₁
+      have go : Reread.within (vars ++ same) (term hs n body want) v e₁ = .ok ((t,b),d) → Has all home (m₁++(ρ'++ρ)) body := fun q => by
         have mk' := (boundSized F.marked q₀ ev f₁).append mk
         rw [← List.append_assoc] at mk' ⊢
-        exact h.term (H₁.within (typed.append vs)) w q z o.1 (F.within (fun K => (E₁ K).append (E K)) mk')
+        exact h.term (H₁.within (typed.append vs)) w q o.1 (F.within (fun K => (E₁ K).append (E K)) mk')
       dsimp only at q₁
       rcases iteRun q₁ with q₁ | q₁
       · obtain ⟨a',ka,ea,q₂⟩ := settleAt_ H₁ j.type q₁
@@ -356,21 +361,24 @@ theorem haltArms {p same x a split want arms t b ρ ms ρ' below e N y} (H : Her
         obtain ⟨_,_,_,q⟩ := looksAt (Quiet.ofE _) (getAt q)
         rcases iteRun q with q | q
         · obtain ⟨_,_,p,_⟩ := runBind.mp q; exact no p
-        · cases q
+        · obtain ⟨_,_,_,q⟩ := runBind.mp q
+          rcases iteRun q with q | q
+          · obtain ⟨_,_,p,_⟩ := runBind.mp q; cases p
+          · cases q
     · cases q
 
 include h in
-theorem haltFunction {p x ts xs want t a ρ ms} (H : Here s M L θ v c) (q : function (n+1) p x ts xs want v c = .ok ((t,a),d)) (z : d.waiting = [])
+theorem haltFunction {p x ts xs want t a ρ ms} (H : Here s M L θ v c) (q : function hs (n+1) p x ts xs want v c = .ok ((t,a),d))
     (o : oks all plan home rank ms xs = true) (co : callOK all plan home rank ms x xs = true) (F : Full s M all plan rank B home θ v ρ ms) :
     (x == "refl") = false ∧ ∃ m d b N ws, Meaning.body all home x = some (m,d) ∧ d.body = some b ∧ xs.mapM (evalAt all N home ρ) = some ws ∧
       ws.length = d.params.length ∧ Has all m (pushed (d.params.map Param.name) ws []) b := by
   -- A function that the name can mean.
-  have call : ∀ {f c' e t a}, Names v x f → Here s M L θ v c' → apply n p (.global f.key) f.ty xs v c' = .ok ((t,a),e) → e.waiting = [] →
+  have call : ∀ {f c' e t a}, Names v x f → Here s M L θ v c' → apply hs n p (.global f.key) f.ty xs v c' = .ok ((t,a),e) →
       (x == "refl") = false ∧ ∃ m d b N ws, Meaning.body all home x = some (m,d) ∧ d.body = some b ∧ xs.mapM (evalAt all N home ρ) = some ws ∧
-        ws.length = d.params.length ∧ Has all m (pushed (d.params.map Param.name) ws []) b := fun {f c' e t a} nm H' q z => by
+        ws.length = d.params.length ∧ Has all m (pushed (d.params.map Param.name) ws []) b := fun {f c' e t a} nm H' q => by
     obtain ⟨_,_,key,en,_,mi,st,_⟩ := id nm
     obtain ⟨k₁,k₂⟩ := H'.made.known.fns key en f mi st
-    obtain ⟨⟨N,ws,es⟩,rest⟩ := h.apply H' ⟨H'.made.plain _ k₁,k₂.mono H'.made.plain,fun _ e => by cases e; rw [SigMap.act]; exact H'.good.right.fns key en f mi st⟩ q z o F
+    obtain ⟨⟨N,ws,es⟩,rest⟩ := h.apply H' ⟨H'.made.plain _ k₁,k₂.mono H'.made.plain,fun _ e => by cases e; rw [SigMap.act]; exact H'.good.right.fns key en f mi st⟩ q o F
     refine ⟨((F.sees 0).knows x f nm).1,?_⟩
     unfold callOK at co
     split at co
@@ -380,8 +388,8 @@ theorem haltFunction {p x ts xs want t a ρ ms} (H : Here s M L θ v c) (q : fun
       · cases co
       · rename_i r i hp
         simp only [Bool.and_eq_true,Bool.or_eq_true,beq_iff_eq,decide_eq_true_eq] at co
-        obtain ⟨⟨hs,len⟩,low⟩ := co
-        obtain ⟨b,db⟩ := Option.isSome_iff_exists.mp hs
+        obtain ⟨⟨hasBody,len⟩,low⟩ := co
+        obtain ⟨b,db⟩ := Option.isSome_iff_exists.mp hasBody
         refine ⟨m,d,b,N,ws,hb,db,es,(evalsLength es).trans len,?_⟩
         refine rest (ps := d.params.map Param.name) (ρ₀ := []) es (by simp [len]) (F.calls nm hb db hp) ?_
         have size : ws.length = (d.params.map Param.name).length := by simp [evalsLength es,len]
@@ -423,17 +431,17 @@ theorem haltFunction {p x ts xs want t a ρ ms} (H : Here s M L θ v c) (q : fun
       | some f =>
         rw [hd] at q
         obtain ⟨k,e,rfl,mi,st⟩ := doneIn hd
-        exact call ⟨m₁,d₁,_,e,ho,mi,st,by rw [ite_eq_left none_]⟩ H q z
+        exact call ⟨m₁,d₁,_,e,ho,mi,st,by rw [ite_eq_left none_]⟩ H q
     · rename_i some_
       have look : Looks (ts.mapM fun t => do
           let some r ← refOf deep t | Reread.wrong t.pos "expected a type"
           return r) := Looks.mapM (fun t => (refOfLooks _ _).bind fun _ => by split; exact .pure _; exact .wrong) _
       obtain ⟨given,_,_,q⟩ := looksAt look q
-      obtain ⟨fits,e₁,p₁,q₁,z₁⟩ := steps q z fun _ => .bind (distinctIn _ _).keeps fun _ => by keeps
+      obtain ⟨fits,e₁,p₁,q₁⟩ := runBind.mp q
       obtain ⟨rs,p₂,sub,q₂⟩ := looksAt (distinctIn _ _) q₁
       obtain ⟨rfl,rfl⟩ := theOne q₂
       have mr := (sub _ (.head _)).resolve_right (by simp)
-      obtain ⟨f,mf,c',d',l,q',z'⟩ := fittingRun (fun f => by follows n) p₁ z₁ _ mr
+      obtain ⟨f,mf,c',d',l,q'⟩ := fittingRun (fun f => by refine Keeps.bind ((keep hs n).apply _ _ _ _) fun _ => ?_; keeps) p₁ _ mr
       obtain ⟨key,mk,hd⟩ := List.mem_filterMap.mp mf
       obtain ⟨⟨k,en⟩,mk,hk⟩ := List.mem_filterMap.mp mk
       obtain ⟨_,e,rfl,mi,st⟩ := doneIn hd
@@ -442,8 +450,8 @@ theorem haltFunction {p x ts xs want t a ρ ms} (H : Here s M L θ v c) (q : fun
       · rename_i cond
         cases hk
         have nm : Names v x f := ⟨m₁,d₁,_,e,ho,mi,st,by rw [ite_eq_right some_]; exact (Bool.and_eq_true _ _ ▸ cond).1⟩
-        obtain ⟨⟨t',a'⟩,e₂,p₃,q₃,z₃⟩ := steps q' z' fun _ => by follows n
-        exact call nm (H.on l) p₃ z₃
+        obtain ⟨⟨t',a'⟩,e₂,p₃,q₃⟩ := runBind.mp q'
+        exact call nm (H.on l) p₃
       · cases hk
 
 /-! ### Terms -/
@@ -471,7 +479,7 @@ theorem nameHas {x ts m d b p ρ} (l : local_ ρ x ts = none) (nr : (x == "refl"
     simp [db,he]
 
 include h in
-theorem haltName {p x ts want t a ρ ms} (H : Here s M L θ v c) (q : term (n+1) (.name p x ts) want v c = .ok ((t,a),d)) (z : d.waiting = [])
+theorem haltName {p x ts want t a ρ ms} (H : Here s M L θ v c) (q : term hs (n+1) (.name p x ts) want v c = .ok ((t,a),d))
     (o : Structural.ok all plan home rank ms (.name p x ts) = true) (F : Full s M all plan rank B home θ v ρ ms) : Has all home ρ (.name p x ts) := by
   cases l : local_ ρ x ts with
   | some w => exact ⟨1,w,by rw [evalAt.eq_def]; dsimp only; rw [l]⟩
@@ -493,29 +501,30 @@ theorem haltName {p x ts want t a ρ ms} (H : Here s M L θ v c) (q : term (n+1)
   · cases o
   rename_i m d₀ hb
   simp only [Bool.and_eq_true,Bool.or_eq_true] at o
-  obtain ⟨hs,o⟩ := o
-  obtain ⟨b,db⟩ := Option.isSome_iff_exists.mp hs
+  obtain ⟨hasBody,o⟩ := o
+  obtain ⟨b,db⟩ := Option.isSome_iff_exists.mp hasBody
   obtain ⟨N,o,e,_⟩ := nameHas (ρ := ρ) (p := p) l r up hb db fun he => by
     have co := o.resolve_left (by simp [he])
-    have rest : function n p x ts [] want v c = .ok ((t,a),d) → Has all m [] b := fun q => by
-      obtain ⟨_,m',d',b',N,ws,hb',db',es,len,k⟩ := h.function H q z rfl co F
+    have rest : function hs n p x ts [] want v c = .ok ((t,a),d) → Has all m [] b := fun q => by
+      obtain ⟨_,m',d',b',N,ws,hb',db',es,len,k⟩ := h.function H q rfl co F
       cases hb.symm.trans hb'
       cases db.symm.trans db'
       cases es
       rw [he] at k; exact k
     unfold Reread.term at q
     dsimp only at q
-    split at q
-    · rename_i e
-      have q := readAt q
-      rcases sameLocal (x := x) (ts := ts) (F.sees 0).env with ⟨_,l'⟩ | ⟨_,_,_,l',_⟩
-      · rw [l' e] at q; exact rest q
-      · rw [l] at l'; cases l'
-    · exact rest q
+    have q := readAt q
+    rcases sameLocal (x := x) (ts := ts) (F.sees 0).env with ⟨_,l'⟩ | ⟨_,_,_,l',_⟩
+    · have loc : local_ v.vars x ts = none := by unfold local_; split; exact l' ‹_›; rfl
+      rw [loc] at q
+      dsimp only at q
+      rw [r,up] at q
+      exact rest q
+    · rw [l] at l'; cases l'
   exact ⟨N,o,e⟩
 
-include D full h in
-theorem haltCall {p p' x ts xs want t a ρ ms} (H : Here s M L θ v c) (w : Wants s (One θ) L want) (q : term (n+1) (.call p (.name p' x ts) xs) want v c = .ok ((t,a),d)) (z : d.waiting = [])
+include h in
+theorem haltCall {p p' x ts xs want t a ρ ms} (H : Here s M L θ v c) (w : Wants s (One θ) L want) (q : term hs (n+1) (.call p (.name p' x ts) xs) want v c = .ok ((t,a),d))
     (o : Structural.ok all plan home rank ms (.call p (.name p' x ts) xs) = true) (F : Full s M all plan rank B home θ v ρ ms) : Has all home ρ (.call p (.name p' x ts) xs) := by
   simp only [Structural.ok,Bool.and_eq_true] at o
   obtain ⟨⟨lm,os⟩,o⟩ := o
@@ -524,10 +533,10 @@ theorem haltCall {p p' x ts xs want t a ρ ms} (H : Here s M L θ v c) (w : Want
   dsimp only at q
   have rest : (if special "absurd" x ts xs = true then (do
         let [x] := xs | Reread.wrong p "absurd needs an equation"
-        let (_,_,.intro _ i _,.intro _ j _) ← equation p "absurd needs an equation" (← term n x none).2 | Reread.wrong p "absurd needs two constructors"
+        let (_,_,.intro _ i _,.intro _ j _) ← equation p "absurd needs an equation" (← term hs n x none).2 | Reread.wrong p "absurd needs two constructors"
         if i == j then Reread.wrong p "absurd needs two different constructors"
         return ← unreachable)
-      else if isUpper x = true then build n p' x xs want else function n p' x ts xs want : R (Expr × Expr)) v c = .ok ((t,a),d) → Has all home ρ (.call p (.name p' x ts) xs) := fun q => by
+      else if isUpper x = true then build hs n p' x xs want else function hs n p' x ts xs want : R (Expr × Expr)) v c = .ok ((t,a),d) → Has all home ρ (.call p (.name p' x ts) xs) := fun q => by
     split at q
     · exfalso
       cases xs with
@@ -552,7 +561,7 @@ theorem haltCall {p p' x ts xs want t a ρ ms} (H : Here s M L θ v c) (w : Want
           cases i : special "inject" x ts xs with
           | false => rfl
           | true => simp only [special,Bool.and_eq_true] at i; cases eq_of_beq i.1.1; exact (show ¬ isUpper "inject" = true by decide) up |>.elim
-        obtain ⟨N,ws,es⟩ := h.build H w q z os F
+        obtain ⟨N,ws,es⟩ := h.build H w q os F
         refine ⟨N+1,.con x ws,?_⟩
         rw [evalAt.eq_def]; dsimp only
         simp [l,nab,inj,up,es]
@@ -566,7 +575,7 @@ theorem haltCall {p p' x ts xs want t a ρ ms} (H : Here s M L θ v c) (w : Want
             | zero => cases q
             | succ n => unfold Reread.function at q; rw [ite_eq_left i] at q; cases q
         have co : callOK all plan home rank ms x xs = true := by simpa [nab,inj,up] using o
-        obtain ⟨nr,m,g,b,N,ws,hb,db,es,len,k⟩ := h.function H q z os co F
+        obtain ⟨nr,m,g,b,N,ws,hb,db,es,len,k⟩ := h.function H q os co F
         obtain ⟨N₁,f,ev,cl,op⟩ := nameHas (p := p') (ts := ts) l (by simp [nr]) up hb db fun e => by
           rw [e] at len k
           cases List.length_eq_zero_iff.mp len
@@ -583,32 +592,31 @@ theorem haltCall {p p' x ts xs want t a ρ ms} (H : Here s M L θ v c) (w : Want
         simp only [l,nab,inj,up,nr,Option.isNone_none,Bool.true_and,Bool.false_eq_true,ite_false]
         rw [evalUp (by omega : N₁ ≤ _) ev,evalsUp (by omega : N ≤ _) es]
         exact applyUp (by omega) ap
-  split at q
-  · rename_i e
-    have q := readAt q
-    rcases sameLocal (x := x) (ts := ts) (F.sees 0).env with ⟨_,l'⟩ | ⟨_,_,_,l',_⟩
-    · rw [l' e] at q; exact rest q
-    · rw [l] at l'; cases l'
-  · exact rest q
+  have q := readAt q
+  rcases sameLocal (x := x) (ts := ts) (F.sees 0).env with ⟨_,l'⟩ | ⟨_,_,_,l',_⟩
+  · have loc : local_ v.vars x ts = none := by unfold local_; split; exact l' ‹_›; rfl
+    rw [loc] at q
+    exact rest q
+  · rw [l] at l'; cases l'
 
 include D full h in
-theorem haltBind {p u q₀ ty x b want t a ρ ms} (H : Here s M L θ v c) (w : Wants s (One θ) L want) (q : term (n+1) (.bind p u q₀ ty x b) want v c = .ok ((t,a),d)) (z : d.waiting = [])
+theorem haltBind {p u q₀ ty x b want t a ρ ms} (H : Here s M L θ v c) (w : Wants s (One θ) L want) (q : term hs (n+1) (.bind p u q₀ ty x b) want v c = .ok ((t,a),d))
     (o : Structural.ok all plan home rank ms (.bind p u q₀ ty x b) = true) (F : Full s M all plan rank B home θ v ρ ms) : Has all home ρ (.bind p u q₀ ty x b) := by
   simp only [Structural.ok,Bool.and_eq_true] at o
   have rest : ∀ {t₁ a₁ e}, Here s M L θ v e → Is s (One θ) L t₁ a₁ → Has all home ρ x →
       (∀ {N y}, evalAt all N home ρ x = some y → ∀ K, At s M all K y (θ.act t₁) (θ.act a₁)) → (do
-        let some vars ← bindPat n q₀ t₁ a₁ | Reread.wrong q₀.pos "the pattern does not fit"
-        Reread.within vars (term n b want) : R (Expr × Expr)) v e = .ok ((t,a),d) → Has all home ρ (.bind p u q₀ ty x b) := fun {t₁ a₁ e} H₁ j ⟨N,y,ex⟩ J q => by
-    obtain ⟨r,e₂,p₂,q₂,z₂⟩ := steps q z fun r => by cases r <;> follows n
-    have H₂ := H₁.on ((keep n).bindPat _ _ _ _ _ _ _ p₂)
+        let some vars ← bindPat hs n q₀ t₁ a₁ | Reread.wrong q₀.pos "the pattern does not fit"
+        Reread.within vars (term hs n b want) : R (Expr × Expr)) v e = .ok ((t,a),d) → Has all home ρ (.bind p u q₀ ty x b) := fun {t₁ a₁ e} H₁ j ⟨N,y,ex⟩ J q => by
+    obtain ⟨r,e₂,p₂,q₂⟩ := runBind.mp q
+    have H₂ := H₁.on ((keep hs n).bindPat _ _ _ _ _ _ _ p₂)
     cases r with
     | none => cases q₂
     | some vars =>
-      have fit := fun K => ((speaks (home := home) D full n).bindPat H₁ j p₂ z₂ (J ex K)).2 _ rfl
+      have fit := fun K => ((speaks (home := home) D full hs n).bindPat H₁ j p₂ (J ex K)).2 _ rfl
       obtain ⟨m₁,f₁,_⟩ := fit 0
       have E : ∀ K, Env s M all K θ m₁ vars := fun K => by obtain ⟨m₂,f₂,E⟩ := fit K; cases f₁.symm.trans f₂; exact E
-      have vs := Here.pattern D full H₁ j p₂ z₂
-      obtain ⟨N',r,er⟩ := h.term (H₂.within vs) w q₂ z o.2 (F.within E ((boundSized F.marked q₀ ex f₁).append F.marked))
+      have vs := Here.pattern D full H₁ j p₂
+      obtain ⟨N',r,er⟩ := h.term (H₂.within vs) w q₂ o.2 (F.within E ((boundSized F.marked q₀ ex f₁).append F.marked))
       refine ⟨max N N'+1,r,?_⟩
       rw [evalAt.eq_def]; dsimp only
       rw [evalUp (Nat.le_max_left ..) ex]
@@ -619,29 +627,29 @@ theorem haltBind {p u q₀ ty x b want t a ρ ms} (H : Here s M L θ v c) (w : W
   cases ty with
   | some ty =>
     dsimp only at q
-    obtain ⟨a₂,e₂,p₂,q₂,z₂⟩ := steps q z fun _ => by follows n
-    obtain ⟨t₂,e₃,p₃,q₃,z₃⟩ := steps q₂ z fun _ => by follows n
-    have k := TypeIs.at ((reads D full n).type _ H.made) H p₂ z₂
-    have H₂ := H.on ((keep n).type _ _ _ _ _ p₂)
-    exact rest (H₂.on ((keep n).check _ _ _ _ _ _ p₃)) (typedCheck D full H₂ k p₃ z₃) (h.check H₂ k p₃ z₃ o.1 F)
-      (fun {N _} ex K => (speaks D full n).check H₂ k p₃ z₃ (F.sees (K+cost N)) ex) q₃
+    obtain ⟨a₂,e₂,p₂,q₂⟩ := runBind.mp q
+    obtain ⟨t₂,e₃,p₃,q₃⟩ := runBind.mp q₂
+    have k := TypeIs.at ((reads D full hs n).type _ H.made) H p₂
+    have H₂ := H.on ((keep hs n).type _ _ _ _ _ p₂)
+    exact rest (H₂.on ((keep hs n).check _ _ _ _ _ _ p₃)) (typedCheck D full H₂ k p₃) (h.check H₂ k p₃ o.1 F)
+      (fun {N _} ex K => (speaks D full hs n).check H₂ k p₃ (F.sees (K+cost N)) ex) q₃
   | none =>
     dsimp only at q
-    obtain ⟨⟨t₁,a₁⟩,e₁,p₁,q₁,z₁⟩ := steps q z fun _ => by follows n
-    exact rest (H.on ((keep n).term _ _ _ _ _ _ p₁)) (typedTerm D full H .none p₁ z₁) (h.term H .none p₁ z₁ o.1 F)
-      (fun {N _} ex K => (speaks D full n).term H .none p₁ z₁ (F.sees (K+cost N)) ex) q₁
+    obtain ⟨⟨t₁,a₁⟩,e₁,p₁,q₁⟩ := runBind.mp q
+    exact rest (H.on ((keep hs n).term _ _ _ _ _ _ p₁)) (typedTerm D full H .none p₁) (h.term H .none p₁ o.1 F)
+      (fun {N _} ex K => (speaks D full hs n).term H .none p₁ (F.sees (K+cost N)) ex) q₁
 
 include D full h in
-theorem haltCases {p x eq arms want t a ρ ms} (H : Here s M L θ v c) (w : Wants s (One θ) L want) (q : term (n+1) (.cases p x eq arms) want v c = .ok ((t,a),d)) (z : d.waiting = [])
+theorem haltCases {p x eq arms want t a ρ ms} (H : Here s M L θ v c) (w : Wants s (One θ) L want) (q : term hs (n+1) (.cases p x eq arms) want v c = .ok ((t,a),d))
     (o : Structural.ok all plan home rank ms (.cases p x eq arms) = true) (F : Full s M all plan rank B home θ v ρ ms) : Has all home ρ (.cases p x eq arms) := by
   simp only [Structural.ok,Bool.and_eq_true] at o
   unfold Reread.term at q
   dsimp only at q
-  obtain ⟨⟨t₁,a₁⟩,e₁,p₁,q₁,z₁⟩ := steps q z fun _ => by follows n
-  have H₁ := H.on ((keep n).term _ _ _ _ _ _ p₁)
-  have j := typedTerm D full H .none p₁ z₁
-  obtain ⟨N,y,ex⟩ := h.term H .none p₁ z₁ o.1 F
-  have J : ∀ K, At s M all K y (θ.act t₁) (θ.act a₁) := fun K => (speaks D full n).term H .none p₁ z₁ (F.sees (K+cost N)) ex
+  obtain ⟨⟨t₁,a₁⟩,e₁,p₁,q₁⟩ := runBind.mp q
+  have H₁ := H.on ((keep hs n).term _ _ _ _ _ _ p₁)
+  have j := typedTerm D full H .none p₁
+  obtain ⟨N,y,ex⟩ := h.term H .none p₁ o.1 F
+  have J : ∀ K, At s M all K y (θ.act t₁) (θ.act a₁) := fun K => (speaks D full hs n).term H .none p₁ (F.sees (K+cost N)) ex
   have done : ∀ {ρ'}, (if eq == "" then [] else [(eq,Meaning.Val.proof)]) = ρ' → (∃ more e', Meaning.choose arms y = some (more,e') ∧ Has all home (more++(ρ'++ρ)) e') → Has all home ρ (.cases p x eq arms) := by
     rintro _ rfl ⟨more,e',ch,N',r,er⟩
     refine ⟨max N N'+1,r,?_⟩
@@ -655,7 +663,7 @@ theorem haltCases {p x eq arms want t a ρ ms} (H : Here s M L θ v c) (w : Want
   split at q₁
   · rename_i e'
     rw [ite_eq_left (by simpa using e')] at o₂
-    exact done (by rw [ite_eq_left e']) (h.arms (ρ' := []) H₁ (fun _ i => by cases i) j w q₁ z o₂ F (fun _ => .nil) F.marked ex J)
+    exact done (by rw [ite_eq_left e']) (h.arms (ρ' := []) H₁ (fun _ i => by cases i) j w q₁ o₂ F (fun _ => .nil) F.marked ex J)
   · rename_i e'
     rw [ite_eq_right (by simpa using e')] at o₂
     obtain ⟨t₂,kt,et,q₂⟩ := settleAt_ H₁ j.live q₁
@@ -664,10 +672,10 @@ theorem haltCases {p x eq arms want t a ρ ms} (H : Here s M L θ v c) (w : Want
     have j' := (j.even kt fun _ e => e ▸ et).one ka ea
     obtain ⟨_,ek,⟨⟨b,f⟩,at_⟩,k'⟩ := equalityIs D full (P := One θ) H₁.made (j'.ty.on toNow) p₂
     have r := (eqRefl D full H₁.made at_ ek (k' _ _ (j'.on toNow) (j'.on toNow))).on H₁.toOne
-    exact done (by rw [ite_eq_right e']) (h.arms (ρ' := [(eq,.proof)]) H₁ (oneVar r) j w q₄ z o₂ F (fun _ => .cons (reflAt H₁ ek at_ (.refl _)) .nil) (.cons trivial F.marked) ex J)
+    exact done (by rw [ite_eq_right e']) (h.arms (ρ' := [(eq,.proof)]) H₁ (oneVar r) j w q₄ o₂ F (fun _ => .cons (reflAt H₁ ek at_ (.refl _)) .nil) (.cons trivial F.marked) ex J)
 
 include D full h in
-theorem haltTuple {p a₀ b want t a ρ ms} (H : Here s M L θ v c) (w : Wants s (One θ) L want) (q : term (n+1) (.tuple p a₀ b) want v c = .ok ((t,a),d)) (z : d.waiting = [])
+theorem haltTuple {p a₀ b want t a ρ ms} (H : Here s M L θ v c) (w : Wants s (One θ) L want) (q : term hs (n+1) (.tuple p a₀ b) want v c = .ok ((t,a),d))
     (o : Structural.ok all plan home rank ms (.tuple p a₀ b) = true) (F : Full s M all plan rank B home θ v ρ ms) : Has all home ρ (.tuple p a₀ b) := by
   obtain ⟨p₀,u₀,x₀,ty⟩ := a₀
   cases ty with
@@ -689,22 +697,22 @@ theorem haltTuple {p a₀ b want t a ρ ms} (H : Here s M L θ v c) (w : Wants s
     split at q
     · rename_i b₁ b₂ A B
       obtain ⟨kA,kB⟩ := ((w g rfl).one kg eg).parts H.closed
-      obtain ⟨u,e₁,p₁,q₁,z₁⟩ := steps q z fun _ => by follows n
-      obtain ⟨r,e₂,p₂,q₂,z₂⟩ := steps q₁ z fun _ => .pure _
-      have H₁ := H.on ((keep n).check _ _ _ _ _ _ p₁)
-      have j := typedCheck D full H kA p₁ z₁
-      exact done (h.check H kA p₁ z₁ o.1 F) (h.check H₁ (kB _ j) p₂ z₂ o.2 F)
+      obtain ⟨u,e₁,p₁,q₁⟩ := runBind.mp q
+      obtain ⟨r,e₂,p₂,q₂⟩ := runBind.mp q₁
+      have H₁ := H.on ((keep hs n).check _ _ _ _ _ _ p₁)
+      have j := typedCheck D full H kA p₁
+      exact done (h.check H kA p₁ o.1 F) (h.check H₁ (kB _ j) p₂ o.2 F)
     · cases q
   | none =>
     dsimp only at q
     have mode : ∀ (w : World) a, Keeps (do return if shareShape w.env.data (← Reread.settle a) then reuse else lin : R YutaUsage.Mode) :=
       fun _ a => (Looks.bind (Quiet.looks (.settle _)) fun _ => .pure _).keeps
-    obtain ⟨⟨t₁,a₁⟩,e₁,p₁,q₁,z₁⟩ := steps q z fun _ => .bind ((keep n).term _ _) fun _ => .bind Quiet.read.keeps fun _ => .bind (mode _ _) fun _ => .bind (mode _ _) fun _ => .pure _
-    obtain ⟨⟨t₂,a₂⟩,e₂,p₂,q₂,z₂⟩ := steps q₁ z fun _ => .bind Quiet.read.keeps fun _ => .bind (mode _ _) fun _ => .bind (mode _ _) fun _ => .pure _
-    exact done (h.term H .none p₁ z₁ o.1 F) (h.term (H.on ((keep n).term _ _ _ _ _ _ p₁)) .none p₂ z₂ o.2 F)
+    obtain ⟨⟨t₁,a₁⟩,e₁,p₁,q₁⟩ := runBind.mp q
+    obtain ⟨⟨t₂,a₂⟩,e₂,p₂,q₂⟩ := runBind.mp q₁
+    exact done (h.term H .none p₁ o.1 F) (h.term (H.on ((keep hs n).term _ _ _ _ _ _ p₁)) .none p₂ o.2 F)
 
 include D full h in
-theorem haltRewrite {p back e b want t a ρ ms} (H : Here s M L θ v c) (w : Wants s (One θ) L want) (q : term (n+1) (.rewrite p back e b) want v c = .ok ((t,a),d)) (z : d.waiting = [])
+theorem haltRewrite {p back e b want t a ρ ms} (H : Here s M L θ v c) (w : Wants s (One θ) L want) (q : term hs (n+1) (.rewrite p back e b) want v c = .ok ((t,a),d))
     (o : Structural.ok all plan home rank ms (.rewrite p back e b) = true) (F : Full s M all plan rank B home θ v ρ ms) : Has all home ρ (.rewrite p back e b) := by
   simp only [Structural.ok] at o
   unfold Reread.term at q
@@ -712,19 +720,19 @@ theorem haltRewrite {p back e b want t a ρ ms} (H : Here s M L θ v c) (w : Wan
   | none => cases q
   | some g =>
     dsimp only at q
-    obtain ⟨⟨t₁,a₁⟩,e₁,p₁,q₁,z₁⟩ := steps q z fun _ => by follows n
-    have H₁ := H.on ((keep n).term _ _ _ _ _ _ p₁)
-    have j := typedTerm D full H .none p₁ z₁
+    obtain ⟨⟨t₁,a₁⟩,e₁,p₁,q₁⟩ := runBind.mp q
+    have H₁ := H.on ((keep hs n).term _ _ _ _ _ _ p₁)
+    have j := typedTerm D full H .none p₁
     obtain ⟨⟨k,ix,x,y⟩,p₂,_,q₂⟩ := looksAt (equationLooks _ _ _) q₁
     obtain ⟨ek,⟨⟨_,_⟩,at_⟩,k',ag⟩ := equationIs (P := One θ) H₁.made (j.ty.on toNow) p₂
     have says := eqSays D full H₁.made at_ ek ((j.on toNow).conv k'.live ag) θ ⟨rfl,H₁.good⟩
     have lx : In L 0 x ∧ In L 0 y := ⟨Ins.mem k'.live (by simp),Ins.mem k'.live (by simp)⟩
-    have go : ∀ {x y}, In L 0 y → Agree θ x y → (do return (← check n b (replace x y 0 (← Reread.settle g)),g) : R (Expr × Expr)) v e₁ = .ok ((t,a),d) →
+    have go : ∀ {x y}, In L 0 y → Agree θ x y → (do return (← check hs n b (replace x y 0 (← Reread.settle g)),g) : R (Expr × Expr)) v e₁ = .ok ((t,a),d) →
         Has all home ρ b := fun {x y} ly e q => by
       obtain ⟨g',kg,eg,q⟩ := settleAt_ H₁ (w g rfl).live q
-      obtain ⟨r,e₂,p₃,q₃,z₃⟩ := steps q z fun _ => .pure _
+      obtain ⟨r,e₂,p₃,q₃⟩ := runBind.mp q
       have e' : Agree θ g' (replace x y 0 g') := replaceSame (H.closed θ rfl) e g' 0
-      exact h.check H₁ ((w _ rfl).one (replaceIn ly (Nat.le_refl _) kg) (eg.trans e')) p₃ z₃ o F
+      exact h.check H₁ ((w _ rfl).one (replaceIn ly (Nat.le_refl _) kg) (eg.trans e')) p₃ o F
     have : Has all home ρ b := by
       dsimp only at q₂
       cases back with
@@ -734,16 +742,16 @@ theorem haltRewrite {p back e b want t a ρ ms} (H : Here s M L θ v c) (w : Wan
     exact ⟨N+1,r,by rw [evalAt.eq_def]; exact er⟩
 
 include D full h in
-theorem haltTerm {e want t a ρ ms} (H : Here s M L θ v c) (w : Wants s (One θ) L want) (q : term (n+1) e want v c = .ok ((t,a),d)) (z : d.waiting = [])
+theorem haltTerm {e want t a ρ ms} (H : Here s M L θ v c) (w : Wants s (One θ) L want) (q : term hs (n+1) e want v c = .ok ((t,a),d))
     (o : Structural.ok all plan home rank ms e = true) (F : Full s M all plan rank B home θ v ρ ms) : Has all home ρ e := by
   cases e with
-  | name p x ts => exact haltName h H q z o F
+  | name p x ts => exact haltName h H q o F
   | call p f xs =>
     cases f with
-    | name q' x ts => exact haltCall D full h H w q z o F
+    | name q' x ts => exact haltCall h H w q o F
     | _ => simp [Structural.ok] at o
-  | bind p u q₀ ty x b => exact haltBind D full h H w q z o F
-  | cases p x eq arms => exact haltCases D full h H w q z o F
+  | bind p u q₀ ty x b => exact haltBind D full h H w q o F
+  | cases p x eq arms => exact haltCases D full h H w q o F
   | lam p ps body =>
     cases ps with
     | cons => simp [Structural.ok] at o
@@ -752,58 +760,50 @@ theorem haltTerm {e want t a ρ ms} (H : Here s M L θ v c) (w : Wants s (One θ
     cases want with
     | none => cases q
     | some g =>
-      obtain ⟨N,r,er⟩ := h.lambda H (w g rfl) q z (by simpa [Structural.ok] using o) F
+      obtain ⟨N,r,er⟩ := haltLambda D full h H (w g rfl) q (by simpa [Structural.ok] using o) F
       exact ⟨N+1,r,by rw [evalAt.eq_def]; exact er⟩
-  | tuple p a₀ b => exact haltTuple D full h H w q z o F
-  | rewrite p back e b => exact haltRewrite D full h H w q z o F
+  | tuple p a₀ b => exact haltTuple D full h H w q o F
+  | rewrite p back e b => exact haltRewrite D full h H w q o F
   | _ => simp [Structural.ok] at o
 
 include D full in
 /-- **What is read has a value**, if it is structural and what it calls has values. -/
-theorem halts : ∀ n, Halts s M all plan rank B home n
+theorem halts (hs : Hints) : ∀ n, Halts s M all plan rank B home hs n
   | 0 => .zero
   | n+1 => by
-    have h := halts n
+    have h := halts hs n
     exact {
-      term H w q z := haltTerm D full h H w q z
-      check H k q z := haltCheck D full h H k q z
-      lambda H k q z := haltLambda h H k q z
-      apply H i q z := haltApply D full h H i q z
-      build H w q z := haltBuild h H w q z
-      buildIn H i q z := haltBuildIn D full h H i q z
-      fields H l t q z := haltFields D full h H l t q z
-      function H q z := haltFunction h H q z
-      arms H vs j w q z := haltArms D full h H vs j w q z }
+      term H w q := haltTerm D full h H w q
+      check H k q := haltCheck h H k q
+      apply H i q := haltApply D full h H i q
+      build H w q := haltBuild h H w q
+      buildIn H i q := haltBuildIn D full h H i q
+      fields H l t q := haltFields D full h H l t q
+      function H q := haltFunction h H q
+      arms H vs j w q := haltArms D full h H vs j w q }
 
 /-! ### Functions -/
 
-theorem Calls.on {home} (H : Here s M L θ v c) (e : Ext L θ θ') (h : Calls s M all plan rank B home θ v) : Calls s M all plan rank B home θ' v := fun {x f m d b r i} nm hb db hp => by
-  obtain ⟨_,_,key,en,_,mi,st,_⟩ := id nm
-  obtain ⟨_,k⟩ := H.made.known.fns key en f mi st
-  rw [e.act (k.mono H.made.plain)]
-  exact h nm hb db hp
 
 include D full in
 /-- A function that was compared is ready for its arguments, if what it calls is. -/
 theorem enterReady {p name own m b θ₀ c₀ ms} (H₀ : Here s M Plain θ₀ own c₀) (o : Structural.ok all plan m rank ms b = true)
-    (rest : ∀ vars a t e y, everywhere 256 (sameBody p name b a t) {own with vars} e = .ok y → Rests s {own with vars} b a)
     (kn : ∀ J, Knows s M all m J θ₀ own) (calls : Calls s M all plan rank B m θ₀ own) :
-    ∀ {xs a t vars u c L θ ρ y}, Ext Plain θ₀ θ → Here s M L θ u c → Here s M L θ {own with vars} c → c.waiting = [] →
-      IsTy s (One θ) L a → In L 0 t → enter p name own b xs a t vars u c = .ok y → (∀ K, Env s M all K θ ρ vars) →
+    ∀ {xs a t vars u c L θ ρ y}, Ext Plain θ₀ θ → Here s M L θ u c → Here s M L θ {own with vars} c →
+      IsTy s (One θ) L a → In L 0 t → enter hs p name own b xs a t vars u c = .ok y → (∀ K, Env s M all K θ ρ vars) →
       Ready s M all m b (fun ρ => Sized B ρ ms) xs ρ (θ.act a) := by
   intro xs
   induction xs with
   | nil =>
-    intro a t vars u c L θ ρ y ext Hu H still ka kt q E size
-    have q : everywhere 256 (sameBody p name b a t) {own with vars} c = .ok y := q
-    obtain ⟨e,r,d,L',θ',q',z,w,x,m',g',fams,_⟩ := compared D full q still H.made H.good kt ka.live (ka.mean θ rfl) (rest _ _ _ _ _ q)
-    have H' : Here s M L' θ' {own with vars} e := ⟨m',g',by rw [fams]; exact H.marked.on x.fam⟩
+    intro a t vars u c L θ ρ y ext Hu H ka kt q E size
+    have q : everywhere 256 (sameBody hs p name b a t) {own with vars} c = .ok y := q
+    obtain ⟨e,r,d,L',θ',H',w,x,q',_⟩ := H.compared D full ka kt q
     have k' : IsTy s (One θ') L' a := ⟨ka.live.mono w,fun _ e => by cases e; rw [x.act ka.live]; exact ka.mean θ rfl⟩
     have S : ∀ K, Sees s M all m K θ {own with vars} ρ := fun K => ⟨E K,show Knows s M all m K θ own from Knows.on H₀ ext (kn K)⟩
     have C : Calls s M all plan rank B m θ {own with vars} := show Calls s M all plan rank B m θ own from Calls.on H₀ ext calls
-    exact (halts D full deep).check H' k' q' z o ⟨fun K => (S K).on H x,Calls.on H x C,size⟩
+    exact (halts D full hs deep).check H' k' q' o ⟨fun K => (S K).on H x,Calls.on H x C,size⟩
   | cons n₁ xs ih =>
-    intro a t vars u c L θ ρ y ext Hu H still ka kt q E
+    intro a t vars u c L θ ρ y ext Hu H ka kt q E
     unfold enter at q
     obtain ⟨a',ka',ea,q⟩ := settleAt_ Hu ka.live q
     split at q
@@ -827,7 +827,7 @@ theorem enterReady {p name own m b θ₀ c₀ ms} (H₀ : Here s M Plain θ₀ o
         rw [SigMap.actSub (H₁.closed _ rfl),List.map_cons,List.map_nil,at_,x.act ka'.2]
       have vs : Vars s (One (SigMap.set θ (freshName c.next) u')) (More L c) [(n₁,.global (freshName c.next),X)] :=
         oneVar ⟨.inr rfl,kX.live.mono sub,fun _ e => by cases e; rw [at_,x.act kX.live]; exact j⟩
-      have next := ih (ρ := (n₁,w)::ρ) (ext.trans x H.made.plain) (Hu.more kX.live sh j) (H₁.within vs) still
+      have next := ih (ρ := (n₁,w)::ρ) (ext.trans x H.made.plain) (Hu.more kX.live sh j) (H₁.within vs)
         ⟨liveSub (seen := [.global (freshName c.next)]) (ka'.2.mono sub) ⟨.inr rfl,trivial⟩,fun _ e => by cases e; rw [tB]; exact ty.ofPi.2 _ j⟩
         (show In (More L c) 0 (.app t (.global (freshName c.next))) from ⟨kt.mono sub,.inr rfl⟩) q₁
         fun K => .cons (by rw [at_,x.act kX.live]; exact (wj K).conv (.refl _) eX) ((E K).on x H.made.vars)
@@ -898,7 +898,7 @@ theorem Program.ready {views} (P : Program s M all views) (S : structured all pl
   | h B ihb =>
   intro θ c m v x f m' d b i vw nm hb db hp
   have names : d.params.map Param.name = d.params.map Param.name := rfl
-  rcases P.told vw nm hb db with ⟨p',rfl,ne,_⟩ | ⟨θ',c',own,a,whole,vo,kf,eq,kw,_,p',name,u,r,Hu,q,rest⟩
+  rcases P.told vw nm hb db with ⟨p',rfl,ne,_⟩ | ⟨θ',c',own,a,whole,vo,kf,eq,kw,_,hs,p',name,u,r,Hu,q⟩
   · refine Ready.has fun ws len => ⟨1,.proof,?_⟩
     have l : ∀ {ps : List String} {ws : List Meaning.Val} {ρ : Vars₀}, "refl" ∉ ps → ρ.lookup "refl" = none → (pushed ps ws ρ).lookup "refl" = none := by
       intro ps
@@ -915,13 +915,13 @@ theorem Program.ready {views} (P : Program s M all views) (S : structured all pl
     have l := l (ws := ws) (ρ := []) (names ▸ ne) rfl
     rw [evalAt.eq_def]; dsimp only
     rw [show local_ (pushed (d.params.map Param.name) ws []) "refl" [] = none from l]; rfl
-  · obtain ⟨still,none_,H₀⟩ := P.here vo
+  · obtain ⟨none_,H₀⟩ := P.here vo
     have H₁ : Here s M Plain θ' {own with vars := []} c' := by
       have : {own with vars := []} = own := by rw [← none_]
       rw [this]; exact H₀
     rw [names] at q
     refine Ready.conv ?_ eq
-    refine enterReady D full H₀ (structuredAt S hb db hp) rest (fun J => P.knows D full J vo) ?_ (.refl _ _) Hu H₁ still kf kw q fun _ => .nil
+    refine enterReady D full H₀ (structuredAt S hb db hp) (fun J => P.knows D full J vo) ?_ (.refl _ _) Hu H₁ kf kw q fun _ => .nil
     intro x₁ f₁ m₁ d₁ b₁ r₁ i₁ nm₁ hb₁ db₁ hp₁
     refine Ready.any fun B' => Ready.given fun low => ?_
     rcases low with low | ⟨rfl,low⟩
@@ -989,7 +989,7 @@ theorem Program.argument (P : Program s M all views) (S : structured all plan = 
     (hb : Meaning.body all m x = some (m',g)) (db : g.body = some b) (hp : plan m' g.name = some (rank,i)) (none_ : g.params = []) :
     ∃ w, Shut (θ.act (.global f.key)) ∧ El s.fams (θ.act (.global f.key)) (θ.act f.ty) ∧ ∀ K, At s M all K w (θ.act (.global f.key)) (θ.act f.ty) := by
   obtain ⟨N,w,_,ev,_⟩ := P.halts D full S vw nm hb db hp .nil (by rw [none_]; rfl) ⟨"",0,0⟩
-  obtain ⟨_,_,H⟩ := P.here vw
+  obtain ⟨_,H⟩ := P.here vw
   obtain ⟨_,_,key,en,_,mi,st,_⟩ := id nm
   refine ⟨w,H.good.shut (H.made.plain _ (H.made.known.fns key en f mi st).1),?_,P.right D full vw nm ev⟩
   rw [SigMap.act]; exact H.good.right.fns key en f mi st
