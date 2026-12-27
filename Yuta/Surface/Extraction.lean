@@ -55,7 +55,7 @@ structure Steps (D : Language) (Γ : Context) (e : Syn) (t a : Expr)
     (x : R Unit) (v : View) (I : Case → Facts → Prop) : Prop where
   returned : ∀ {c Φ r}, I c Φ → x v c = .ok r →
     ∃ u, Reads D Φ Γ e u a ∧ Same D Φ a t u
-  absurd : ∀ {c Φ}, I c Φ → x v c = .error .never → ¬ TrueAt Φ
+  impossibleLeaf : ∀ {c Φ}, I c Φ → x v c = .error .never → ¬ TrueAt Φ
   opened : ∀ {c Φ u b ss d}, I c Φ → x v c = .error (.open_ u b) →
     shapes u b v c = .ok (ss,d) →
     (∀ y ∈ ss, y v c = .error .impossible ∨ ∃ z, y v c = .ok ((),z)) →
@@ -69,7 +69,7 @@ theorem Steps.ofCovered {D Γ e t a x I Φ}
   | holds run =>
     obtain ⟨u,body,cmp⟩ := step.returned init run
     exact .compare body cmp
-  | never run => exact .impossible (step.absurd init run)
+  | never run => exact .impossible (step.impossibleLeaf init run)
   | opened run plan good _ ih =>
     refine .split (step.opened init run plan good) ?_
     rintro Ψ ⟨y,i,z,h,next⟩

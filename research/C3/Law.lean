@@ -81,19 +81,34 @@ def Preserves (w : World) (full : List Module) (key : String) :=
         At d.fams.sig (C3.tags w) full K (.pair n .proof)
           (four (placed d t) x y e u) (output (placed d f.ty) x y e u)
 
+private theorem pick {p q r t} (c : Val) :
+    ∃ b, Meaning.choose [(.ctor p "refl" [],.name q "refl" []),
+        (.wild r,.name t "refl" [])] c = some ([],.name b "refl" []) := by
+  cases c with
+  | proof => exact ⟨q,rfl⟩
+  | con x xs =>
+    by_cases eq : "refl" = x
+    · subst x; cases xs
+      · exact ⟨q,rfl⟩
+      · exact ⟨t,rfl⟩
+    · exact ⟨t,by simp [Meaning.choose,List.findSome?_cons,Meaning.fits,eq]⟩
+  | _ => exact ⟨t,rfl⟩
+
 def dataProof (full : List Module) (v : Val) : Option (Shown
     (∀ a b c n, Meaning.Comp.gives (applyAt full · v [a,b,c,n]) (.pair n .proof))) :=
   match v with
   | .fn _ [] [p,q,r,s] (.tuple _ (.mk _ _ _ (some (.name _ n [])))
-      (.call _ (.name _ "inject" []) [_])) => do
-    let ⟨h⟩ ← sure (n = s ∧ "inject" ≠ p ∧ "inject" ≠ q ∧ "inject" ≠ r ∧ "inject" ≠ s)
+      (.cases _ (.name _ z []) "" [(.ctor u₁ "refl" [],.name u₂ "refl" []),
+        (.wild u₃,.name u₄ "refl" [])])) => do
+    let ⟨h⟩ ← sure (n = s ∧ z = r ∧ r ≠ s ∧ "refl" ≠ p ∧ "refl" ≠ q ∧ "refl" ≠ r ∧ "refl" ≠ s)
     some ⟨by
-      obtain ⟨rfl,i,j,k,l⟩ := h
+      obtain ⟨rfl,rfl,ne,i,j,k,l⟩ := h
       intro a b c v
-      refine ⟨6,?_⟩
-      simp [applyAt,evalAt,local_,special,List.lookup,Surface.Param.ty,
-        beq_eq_false_iff_ne.mpr i,beq_eq_false_iff_ne.mpr j,beq_eq_false_iff_ne.mpr k,
-        beq_eq_false_iff_ne.mpr l]⟩
+      refine ⟨7,?_⟩
+      obtain ⟨_,e⟩ := pick (p := u₁) (q := u₂) (r := u₃) (t := u₄) c
+      simp [applyAt,evalAt,local_,List.lookup,Surface.Param.ty,e,
+        beq_eq_false_iff_ne.mpr ne,beq_eq_false_iff_ne.mpr i,beq_eq_false_iff_ne.mpr j,
+        beq_eq_false_iff_ne.mpr k,beq_eq_false_iff_ne.mpr l]⟩
   | _ => none
 
 def kernelProof (w : World) (t A : Expr) (ok : w.env.kernel.accepts t A = true) :

@@ -15,14 +15,26 @@ def short (key : String) : String := ((key.splitOn "[").head!.splitOn ".").getLa
 
 def modeName (m : Mode) : String := ((usages.find? (·.2 == m)).map Prod.fst).getD ""
 
-/-- In full, the text tells different types apart. -/
-partial def TRef.show (full : Bool) : TRef → String
+/-- In full, the text tells different types apart. Otherwise `say` writes a name. -/
+partial def TRef.show (full : Bool) (say : String → String := short) : TRef → String
   | .pair b c x y => s!"({part b x}, {part c y})"
-  | .fn once m x y => s!"({if once then "type " else ""}({if m == lin then "once " ++ x.show full else part m x}) -> {y.show full})"
-  | .mk k [] => if full then k else short k
-  | .mk k as => (if full then k else short k) ++ "[" ++ ", ".intercalate (as.map (TRef.show full)) ++ "]"
+  | .fn once m x y => s!"({if once then "type " else ""}({if m == lin then "once " ++ x.show full say else part m x}) -> {y.show full say})"
+  | .mk k [] => if full then k else say k
+  | .mk k as => (if full then k else say k) ++ "[" ++ ", ".intercalate (as.map (TRef.show full say)) ++ "]"
 where
-  part (m : Mode) (t : TRef) := (if full then modeName m ++ " " else "") ++ t.show full
+  part (m : Mode) (t : TRef) := (if full then modeName m ++ " " else "") ++ t.show full say
+
+/-- A name in a text that is not finished: only `readTogether` knows what else is there. -/
+private def bar := "\u0001"
+def between (key : String) : String := bar ++ (key.splitOn "[").head! ++ bar
+
+/-- Texts that are read together, with each name in its short form. One that
+would stand for two declarations is written with its module, as in `Queue.State`. -/
+def readTogether (ts : List String) : List String :=
+  let cut := ts.map fun t => (t.splitOn bar).zipIdx
+  let names := (cut.flatten.filterMap fun (x,i) => if i % 2 == 1 then some x else none).eraseDups
+  let say := fun x => if names.any fun y => y != x && short y == short x then x else short x
+  cut.map fun ps => String.join (ps.map fun (x,i) => if i % 2 == 1 then say x else x)
 
 /-- Types that refer to each other share one kernel family, told apart by a
 leading sort index. -/
@@ -78,6 +90,10 @@ inductive Refusal where
   | kernel (f : String) (why : Reason)
   /-- `f` fills a law that functions may use, and does not count its uses. -/
   | uncounted (f : String)
+  /-- The kernel does not take the type of `what`, which has no body yet. -/
+  | untyped (what : String) (why : Reason)
+  /-- The declaration `f` of a part, with what fills its holes in their places. -/
+  | unfit (f : String) (why : Reason)
   | at_ (p : Pos) (r : Refusal)
   /-- What fills a hole was refused at the types where it is used. -/
   | filling (what : String) (r : Refusal)
@@ -87,12 +103,17 @@ private def miscounted (f : String) : String :=
   s!"{f} does not use every value as declared. A 'once' value must be used exactly once, " ++
     "and an 'index' value only in types and laws"
 
+private def refused (f : String) : Reason → String
+  | .usage => miscounted f
+  | why => s!"{f} was rejected by the kernel: {why.show.take 400}"
+
 def Refusal.show : Refusal → String
   | .said m => m
   | .notSmaller f direct => s!"{f} may call itself only on {if direct then "a direct part" else "a part"} of the value it matches first"
   | .needsItself f => s!"{f} depends on itself"
-  | .kernel f .usage => miscounted f
-  | .kernel f why => s!"{f} was rejected by the kernel: {why.show.take 400}"
+  | .kernel f why => refused f why
+  | .untyped what why => s!"the type of {what} does not hold together here: {why.show.take 400}"
+  | .unfit f why => s!"{f} does not fit what fills its holes: {refused f why}"
   | .uncounted f => s!"{f} fills a law that functions may use, so its proof must count every use; {miscounted f}"
   | .at_ p r => s!"{p.show}: {r.show}"
   | .filling what r => s!"what fills {what} does not work at these types: {r.show}"
@@ -114,7 +135,9 @@ end Refusal
 
 instance : Coe String Refusal := ⟨.said⟩
 instance : MonadLift (Except String) (Except Refusal) := ⟨Except.mapError .said⟩
-instance : MonadLift (Except Reason) (Except Refusal) := ⟨Except.mapError fun r => .said r.show⟩
+
+/-- A reason of the kernel is about something, and `at_` says what. -/
+def Reason.about (at_ : Reason → Refusal) (x : Except Reason α) : Except Refusal α := x.mapError at_
 
 /-- `Γ ⊢ ?m : A`, the one form of everything that is missing. It is stored as
 an unknown constant of type `Γ → A`, applied to the variables of `Γ` where it
@@ -532,15 +555,15 @@ partial def World.numberOf (w : World) (i : Inst) (t : Expr) : Option Nat := do
 private def args (xs : List String) := if xs.isEmpty then "" else "(" ++ ", ".intercalate xs ++ ")"
 
 /-- With `marks`, also how often a function may use its argument, for types that
-differ in that alone. -/
-partial def World.print (w : World) (names : List String) (t : Expr) (marks := false) : String :=
-  let go := (w.print names · marks)
+differ in that alone. `say` writes the names of declarations. -/
+partial def World.print (w : World) (names : List String) (t : Expr) (marks := false) (say : String → String := short) : String :=
+  let go := (w.print names · marks say)
   let fresh := s!"x{names.length}"
-  let under := (w.print (fresh::names) · marks)
+  let under := (w.print (fresh::names) · marks say)
   match t with
   | .var i => names[i]?.getD s!"#{i}"
   | .univ _ => "Type"
-  | .global k => short k
+  | .global k => say k
   | .fam k xs =>
     if isEq k then
       match xs.reverse with
@@ -552,19 +575,19 @@ partial def World.print (w : World) (names : List String) (t : Expr) (marks := f
         s!"{side a} == {side b}"
       | _ => k
     else match w.instOf k xs with
-      | some i => i.ref.show false ++ args ((xs.drop i.sort.length).map go)
+      | some i => i.ref.show false say ++ args ((xs.drop i.sort.length).map go)
       | none => k
   | .intro k j xs =>
     if isEq k then "refl" else
     let number := fun i => ((w.numberOf i t).map toString).getD (w.ctorName k j ++ args (xs.map go))
     let owner := w.insts.find? fun i => i.family == k && i.ctors.any (·.2 == j)
     match w.readers,owner with
-    | some mods,some i => if mods.contains i.owner then number i else s!"<{short i.ref.key}>"
+    | some mods,some i => if mods.contains i.owner then number i else s!"<{say i.ref.key}>"
     | _,some i => number i
     | _,_ => w.ctorName k j ++ args (xs.map go)
   | _ =>
     let folded := w.shapes.findSome? fun f => do
-      return short f.key ++ args ((← f.solve t).map go)
+      return say f.key ++ args ((← f.solve t).map go)
     folded.getD <| match t with
       | .pi k m a b => s!"{if k == .once then "type " else ""}({if marks then usageWord m ++ " " else ""}{fresh}: {go a}) -> {under b}"
       | .sigma _ _ a b => s!"({fresh}: {go a}, {under b})"
@@ -713,15 +736,20 @@ def Scope.titles (s : Scope) : List String := s.names.zipIdx.map fun (y,i) =>
   | some (x,_) => x
   | none => y
 
-def pretty (s : Scope) (t : Expr) (marks := false) : M String := do
+def prettyPart (s : Scope) (t : Expr) (marks := false) : M String := do
   let w ← get
-  return w.print s.titles (((compute (s.spell t)).toOption).getD t) marks
+  return w.print s.titles (((compute (s.spell t)).toOption).getD t) marks between
 
-/-- Two different types, written so that the difference is seen. -/
+def pretty (s : Scope) (t : Expr) : M String := return String.join (readTogether [← prettyPart s t])
+
+/-- Two terms in one message. Types that are different are written so that the
+difference is seen. -/
 def prettyBoth (s : Scope) (a b : Expr) : M (String × String) := do
-  let (x,y) := (← pretty s a,← pretty s b)
+  let both := fun marks => return readTogether [← prettyPart s a marks,← prettyPart s b marks]
+  let [x,y] ← both false | return ("","")
   if x != y then return (x,y)
-  return (← pretty s a true,← pretty s b true)
+  let [x,y] ← both true | return ("","")
+  return (x,y)
 
 /-- Whether a term is still unknown because of a hole in a body. -/
 partial def unsettled (w : World) : Expr → Bool

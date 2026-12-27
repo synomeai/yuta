@@ -16,7 +16,7 @@ Impl Slips : Loans {
 }
 Proof BySlips : Loans for Slips {
   law and_yes(h: Holder, t: Bit, q: and(h, t) == Yes): (h == Nobody, t == Yes) {
-    match h { Nobody => (refl, q); Held(k) => absurd(q); }
+    match h { Nobody => (refl, q); Held(k) => match q { }; }
   }
 
   law added(s: Desk, b: Book, m: Member, q: holder(s, b) == Nobody, ok: single(s) == Yes):
@@ -27,7 +27,7 @@ Proof BySlips : Loans for Slips {
   }
 
   law same_book(a: Book, b: Book, q: same(a, b) == Yes): a == b {
-    match (a, b) { (Novel, Novel) => refl; (Atlas, Atlas) => refl; (Novel, Atlas) => absurd(q); (Atlas, Novel) => absurd(q); }
+    match (a, b) { (Novel, Novel) => refl; (Atlas, Atlas) => refl; (Novel, Atlas) => match q { }; (Atlas, Novel) => match q { }; }
   }
   // After one slip of b is out, b has none and the other book is as before.
   law finds_removed(s: Desk, b: Book, c: Book, ok: single(s) == Yes):

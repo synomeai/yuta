@@ -10,7 +10,7 @@ Library Large {
 
   // An equation between different constructors gives a value of any type.
   fn some[T](a: List[T]): Bit { match a { Nil => Off; Cons(x, r) => On; } }
-  fn head[T](a: List[T], e: some(a) == On): T { match a { Nil => absurd(e); Cons(x, r) => x; } }
+  fn head[T](a: List[T], e: some(a) == On): T { match a { Nil => match e { }; Cons(x, r) => x; } }
   fn first: Nat { head(Cons(1, Nil), refl) }
 
   // Functions that call each other may return a type without a known value.

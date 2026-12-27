@@ -200,10 +200,6 @@ def Holds (θ : SigMap) (facts : List (Expr × Expr)) : Prop := ∀ f ∈ facts,
 /-- The names with a body stand for it. -/
 def Defines (θ : SigMap) (defs : List (String × Expr)) : Prop := ∀ k t, defs.lookup k = some t → Agree θ (.global k) t
 
-theorem factsSame (cl : θ.Closed) : ∀ {facts}, Holds θ facts → ∀ t, Agree θ t (facts.foldl (fun t (x,y) => replace x y 0 t) t)
-  | [],_,_ => .refl _
-  | (_,_)::_,h,t => (replaceSame cl (h _ (.head _)) t 0).trans (factsSame cl (fun f m => h f (.tail _ m)) _)
-
 theorem expandSame {defs} (h : Defines θ defs) (e : Expr) : Agree θ e (expand defs e) := by
   induction e using Expr.rec (motive_2 := fun es => Alike θ es (es.map (expand defs))) with
   | nil => exact .nil
@@ -226,14 +222,86 @@ theorem expandSame {defs} (h : Defines θ defs) (e : Expr) : Agree θ e (expand 
 
 theorem computeSame (cl : θ.Closed) {t u} (h : compute t = .ok u) : Agree θ t u := .of (SigMap.join cl (Compute.star h))
 
-theorem settleAtSame (cl : θ.Closed) {facts} (h : Holds θ facts) : ∀ {n t u}, settleAt facts n t = .ok u → Agree θ t u
-  | 0,_,_,q => by cases q
-  | n+1,t,u,q => by
-    rw [settleAt,bindOK] at q
+theorem lookupEdge {x y : Expr} : ∀ {fs : Equations}, fs.lookup x = some y → (x,y) ∈ fs
+  | [],h => by cases h
+  | (_,_)::_,h => by
+    rw [List.lookup_cons] at h
+    split at h
+    · rename_i e; cases h; cases eq_of_beq e; exact .head _
+    · exact .tail _ (lookupEdge h)
+
+theorem targetSame {fs} (h : Holds θ fs) (t) : Agree θ t (target fs t) := by
+  unfold target
+  cases p : fs.lookup t with
+  | none => exact .refl _
+  | some u => exact h _ (lookupEdge p)
+
+theorem layerSame {f : Expr → Expr} (h : ∀ t, Agree θ t (f t)) (t) : Agree θ t (layer f t) := by
+  have many : ∀ ts, Alike θ ts (ts.map f) := by
+    intro ts
+    induction ts with
+    | nil => exact .nil
+    | cons x xs ih => exact .cons (h x) ih
+  cases t <;> simp only [layer]
+  · exact .refl _
+  · exact .refl _
+  · exact .pi (h _) (h _)
+  · exact .lam (h _)
+  · exact .app (h _) (h _)
+  · exact .sigma (h _) (h _)
+  · exact .pack (h _) (h _)
+  · exact .split (h _) (h _)
+  · exact .refl _
+  · exact .fam (many _)
+  · exact .intro (many _)
+  · exact .elim (many _) (h _)
+
+theorem canonSame {fs} (h : Holds θ fs) (t) : Agree θ t (canon fs t) := by
+  induction t using Expr.rec (motive_2 := fun ts => Alike θ ts (ts.map (canon fs))) with
+  | nil => exact .nil
+  | cons _ _ a b => exact .cons a b
+  | _ =>
+    rw [canon_layer]; simp only [layer]
+    refine Agree.trans ?_ (targetSame h _)
+    first
+    | exact .refl _
+    | exact .pi (by assumption) (by assumption)
+    | exact .lam (by assumption)
+    | exact .sigma (by assumption) (by assumption)
+    | exact .app (by assumption) (by assumption)
+    | exact .pack (by assumption) (by assumption)
+    | exact .split (by assumption) (by assumption)
+    | exact .fam (by assumption)
+    | exact .intro (by assumption)
+    | exact .elim (by assumption) (by assumption)
+
+theorem reduceWithSame (cl : θ.Closed) {facts} (h : Holds θ facts) {seen t u}
+    (q : reduceWith facts seen t = .ok u) : Agree θ t u := by
+  rw [reduceWith] at q
+  dsimp only at q
+  split at q
+  · cases q; exact .refl _
+  · rw [bindOK] at q
     obtain ⟨v,p,q⟩ := q
+    have k := (canonSame h t).trans (computeSame cl p)
     split at q
-    · cases q; exact .refl _
-    · exact ((factsSame cl h t).trans (computeSame cl p)).trans (settleAtSame cl h q)
+    · cases q; exact canonSame h _
+    · split at q
+      · exact k.trans (reduceWithSame cl h q)
+      · split at q
+        · exact k.trans (reduceWithSame cl h q)
+        · cases q; exact k.trans (canonSame h _)
+termination_by ((remaining facts seen).length, nodes t)
+decreasing_by
+  · exact Prod.Lex.right _ (by assumption)
+  · exact Prod.Lex.left _ _ (freshMask (by assumption))
+
+theorem settleAtSame (cl : θ.Closed) {facts} (h : Holds θ facts) {t u}
+    (q : settleAt facts t = .ok u) : Agree θ t u := by
+  unfold settleAt at q
+  split at q
+  · cases q; exact .refl _
+  · exact reduceWithSame cl h q
 
 /-- **Settling a term keeps what it says**, whatever the unknown constants are. -/
 theorem settleSame (cl : θ.Closed) {defs facts t u} (d : Defines θ defs) (h : Holds θ facts)
@@ -244,14 +312,12 @@ theorem settleSame (cl : θ.Closed) {defs facts t u} (d : Defines θ defs) (h : 
   obtain ⟨b,r,q⟩ := q
   exact ((((expandSame d t).trans (computeSame cl p)).trans (unmovedAgree cl a)).trans (computeSame cl r)).trans (settleAtSame cl h q)
 
-theorem openedSame (cl : θ.Closed) {facts} (h : Holds θ facts) : ∀ n t, Agree θ t (openedAt facts n t)
-  | 0,t => .refl _
-  | n+1,t => by
-    rw [openedAt]
-    dsimp only
-    split
-    · exact .refl _
-    · exact (factsSame cl h t).trans (openedSame cl h n _)
+theorem openedSame {facts} (h : Holds θ facts) (t) :
+    Agree θ t (openedAt facts t) := by
+  unfold openedAt
+  split
+  · exact .refl _
+  · exact canonSame h t
 
 /-! ### Comparing by names -/
 
@@ -401,6 +467,7 @@ structure Fits (θ : SigMap) (v : View) (c : Case) : Prop where
   names : BodyAgreement θ v.bodies
   defs : Defines θ v.w.defs
   facts : Holds θ c.facts
+  equations : Holds θ c.equations
 
 theorem byNameSame {δ l r} (w : Bodies θ δ) (h : byName δ l r = true) : Agree θ l r :=
   similarTells w 400 l r 1000 h
@@ -412,11 +479,11 @@ theorem lookSame {v c l r l' r'} (f : Fits θ v c)
     (h : look v.bodies v.w.defs c.facts l r = .ok (true,l',r')) : Agree θ l r := by
   have cl := f.names.closed
   have facts' : Holds θ (c.facts.filter (·.1 matches .global _)) := fun x m => f.facts x (List.mem_filter.mp m).1
-  refine (openedSame cl facts' 64 l).trans (.trans ?_ (openedSame cl facts' 64 r).symm)
   unfold look at h
   dsimp only at h
   split at h
   · rename_i q
+    refine (openedSame facts' l).trans (.trans ?_ (openedSame facts' r).symm)
     exact byNameAgrees f.names q
   · simp only [bindOK] at h
     obtain ⟨a,p,b,q,h⟩ := h
@@ -444,7 +511,7 @@ theorem mentionsNone (t : Expr) : UK3.mentions (fun _ => false) t = false := by
   induction t using Expr.rec (motive_2 := fun xs => (xs.map (UK3.mentions (fun _ => false))).any id = false)
     <;> simp_all [UK3.mentions]
 
-def opened (c : Case) := openedAt (c.facts.filter (·.1 matches .global _)) 64
+def opened (c : Case) := openedAt (c.facts.filter (·.1 matches .global _))
 
 theorem equalRun {n l r v} {c : Case} :
     equal (n+1) l r v c = match look v.bodies v.w.defs c.facts l r with

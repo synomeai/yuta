@@ -20,10 +20,10 @@ def shareShape (data : List String) : Expr → Bool
 
 def Binder.validate (b : Binder) (data : List String) : E Unit := do
   if b.mode == .pass .reuse || b.mode == .pass .ghostReuse then
-    unless shareShape data (← compute b.ty) do throw "sharing requires evidence"
+    unless shareShape data (← compute b.ty) do throw "sharing requires evidence: the values of this type may not be copied, but one is to be used many times"
 
 def same (a b : Expr) : E Unit := do
-  unless (← compute a) == (← compute b) do throw s!"type mismatch: {repr a} vs {repr b}"
+  unless (← compute a) == (← compute b) do throw "type mismatch: a part of this has another type than its place asks for"
 
 -- Application, pair introduction and constructor introduction all use this
 -- rule. Even an index with zero resource cost must pass the type check.

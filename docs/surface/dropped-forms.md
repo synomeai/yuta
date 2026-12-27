@@ -15,6 +15,7 @@
 | `() -> A == A == A` を Lean 版だけが読む | 断る | 文法にない読み方だった(yuta 版は断っていた) | 同じ |
 | `fn f(): N`、`0()`、`g[]`、`(x: N,)`、`f(a,)`、`fn() { … }` | `fn f: N`、`0`、`g`、`(x: N)`、`f(a)` | 空の括弧と最後の `,` は、無いものと同じ意味だった。場合が0個の `match e { }` と構成子が0個の `data N { }` は意味があるので残る | コミット「An empty list and a name in a value are refused」を revert |
 | 値の組の中の名前と回数 `(once y: x, x)`、`(half: a, b)` | `(x, x)`、`(a, b)` | 読まれるだけで捨てられ、書いた人には効いているように見えた。名前と回数は組の型 `(y: A, B)` に書く | 同じ |
+| `inject(e)`、`absurd(e)` | `match e { refl => … }`、枝のない `match e { }` | 自分で書いた `data Eq[T](T, T)` の `match` で同じことが言える。組み込みの等式だけの規則が要らなくなった。2語は普通の名前に戻る | コミット「等式の match を照合の証明と合わせ、inject と absurd を消す」を含むマージを revert |
 | 例の `Ring`、`Lending` | `Bounded`、`Shelf.yuta`、`Loans` | 同じ内容の例が2つあった | 同じ |
 
 断られるようになったもの:
@@ -32,15 +33,20 @@ fn f(): N { 0 }                             // nothing stands before ')'
 fn p: (N, N) { (x: 0, 0) }                  // a part of a value has no name and no usage
 ```
 
+`inject` と `absurd` の書き換え方。等式 `x == x` の場合は `refl` の1つだけなので、`match e` は、両辺が等しくなる場合を調べる。
+
+| 以前 | 今 |
+|---|---|
+| `absurd(e)` | `match e { }` |
+| `let (u, v) = inject(e); rewrite u; rewrite v; t` | `match e { refl => t; }` |
+| `f(x, inject(e))` | `f(x, match e { refl => refl; })` |
+| `let h = inject(e); t` | `let h: a == b = match e { refl => refl; }; t` |
+
+`rewrite` は残る。`match e { refl => t; }` は変数を置き換えるので向きを選べず、`rewrite` は選べる。
+
 `run` という名前のファイルは `./run` と書く。`Rest'` のような名前は今も使え、比較も交換もできる。
 
 `@2` は、部品を (モジュール, 射) で決める設計([research/Instances](../../research/Instances/README.md))のキーに要る「版」の欄を、名前で書いたものである。その設計が入れば、同じ Spec の2つの実装は `use Queue = Chain as A;` のように分かれ、`@2` が残るのは Spec の文面が変わった比較だけになる。表示では番号の付かない名前が最初の版、`@2` が2つ目の版で、両方に共通の宣言には番号が付かない。
-
-## これから外すもの
-
-| 今 | 変えた後 | 理由 |
-|---|---|---|
-| `inject(e)`、`absurd(e)` | `e` の `match`(用意済み。照合の証明の後) | 自分で書いた `data Eq[T](T, T)` の `match` で同じことが言える。組み込みの等式だけの規則が要らなくなる。2語は普通の名前に戻る |
 
 ## 残すもの
 

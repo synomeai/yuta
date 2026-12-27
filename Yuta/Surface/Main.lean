@@ -153,12 +153,12 @@ private def compare (a b proofs : List String) : Run UInt32 := do
   -- other direction, compare the other way round.
   let there ← MonadExcept.ofExcept (follows a b proofs {left := 800})
   let back ← MonadExcept.ofExcept (follows b a [] {left := 800})
+  let no := fun | Verdict.fails .. | .lacks _ => true | _ => false
   IO.println (match there,back with
     | .follows _,.follows _ => "equivalent"
-    | .follows _,.fails .. => "stronger: the first Spec gives more"
-    | .fails ..,.follows _ => "weaker: the first Spec gives less"
-    | .fails ..,.fails .. => "incomparable"
-    | _,_ => "undecided")
+    | .follows _,v => if no v then "stronger: the first Spec gives more" else "undecided"
+    | v,.follows _ => if no v then "weaker: the first Spec gives less" else "undecided"
+    | u,v => if no u && no v then "incomparable" else "undecided")
   for (title,v) in [("the second from the first",there),("the first from the second",back)] do
     match v with
     | .follows [] => IO.println s!"{title}: no other law to prove"
@@ -169,6 +169,7 @@ private def compare (a b proofs : List String) : Run UInt32 := do
         else (" for the functions of this Impl of the other Spec. Its words mean something else here, so it is no Impl to try here\n" ++ ·) <$> printed m
       IO.println s!"{title}: {l} is false{at_}{model}"
     | .unsettled ms => IO.println s!"{title}: still to be proved\n{← printed ms}"
+    | .lacks x => IO.println s!"{title}: it has no {x}"
   -- The laws need not speak of all that others rely on.
   let changed := (← MonadExcept.ofExcept (sideBySide a.toReadable b.toReadable true)).changed ++ importsChanged (interface a.modules) (interface b.modules)
   IO.println ("This compares laws about the same operations. Whether an Impl of one fits the other was not checked" ++

@@ -21,19 +21,29 @@ inductive Verdict where
   | fails (law input : String) (model : List Module) (fits : Bool)
   /-- What is still to be proved. -/
   | unsettled (asked : List Module)
+  /-- A function or type of the second Spec that the first one does not have. -/
+  | lacks (name : String)
 
 private def openLaws (ms : List Module) : List String :=
   ms.flatMap fun m => m.items.filterMap fun | .fn d => if d.law && d.body.isNone then some (m.name ++ "." ++ d.name) else none | _ => none
 
 /-- The second Spec over the holes of the first. -/
-def asks (a b : Readable build) : Err Versions := do
-  let v ← sideBySide a b true
+def asks (v : Versions) : Err Unit := do
   for m in v.new do for i in m.items do
     match i with
     | .fn d => if d.body.isNone && !d.law then fail d.pos s!"the Specs do not both have {original d.name} with this type"
     | .data d => if d.ctors.isNone then fail d.pos s!"the Specs do not both have the type {original d.name}"
     | _ => pure ()
-  return v
+
+/-- An open function or type of `v.new` with no counterpart of its name. Whatever
+fills the first Spec says nothing about it. -/
+private def lacking (v : Versions) (a : List Module) : Option String :=
+  v.new.findSome? fun m => (a.find? fun n => second n.name == m.name).bind fun n => m.items.findSome? fun i =>
+    let left := match i with
+      | .fn d => d.body.isNone && !d.law
+      | .data d => d.ctors.isNone
+      | _ => false
+    if left && !n.items.any (second ·.name == i.name) then some (original i.name) else none
 
 /-- Check a program in which the holes of the first Spec stay unknown. -/
 private def look (v : Versions) (all : List Module) : Err Built := do
@@ -89,7 +99,9 @@ def toCompare (all : List Module) : Err Stated := do
 
 /-- Whether whatever fills `a` keeps the laws of `b`. `proofs` may prove some. -/
 def follows (a b : Stated) (proofs : List Module) (plan : Plan) : Err Verdict := do
-  let v ← asks a.toReadable b.toReadable
+  let v ← sideBySide a.toReadable b.toReadable true
+  if let some x := lacking v a.modules then return .lacks x
+  asks v
   let laws := openLaws v.new
   if laws.isEmpty then return .follows []
   -- What fills the first Spec here would be one Impl of it, not whatever fills it.

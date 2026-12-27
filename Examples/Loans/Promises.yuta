@@ -112,7 +112,7 @@ Library Promises {
 
   // Promise 2: until the book comes back, its borrower stays and it is not lent again.
   law or_no(a: Bit, b: Bit, q: or(a, b) == No): (a == No, b == No) {
-    match a { Yes => absurd(q); No => (refl, q); }
+    match a { Yes => match q { }; No => (refl, q); }
   }
   law stays(d: Desk, w: Kept(d), h: History, b: Book, k: Member,
       taken: holder(d, b) == Held(k), out: returned(h, b) == No):

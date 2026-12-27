@@ -49,7 +49,7 @@ theorem sameLocal {K ρ x} {ts : List Syn} (E : Env s M all K θ ρ v.vars) : (l
 /-- A proof of an equation. -/
 theorem reflAt {K k t g ix p} (H : Here s M L θ v c) (e : isEq k = true) (l : c.env.families.lookup k = some p) (ag : Agree θ g (.fam k ix)) :
     At s M all K .proof t (θ.act g) :=
-  .proof (.eq (ix := (θ.fam k).args ++ ix.map θ.act) (by have := ag; unfold Agree at this; rwa [actFam] at this) (H.marked.eq k p e l))
+  .proof (.eq (ix := (θ.fam k).args ++ ix.map θ.act) (by have := ag; unfold Agree at this; rwa [actFam] at this) (H.marked.eq k p e l).1)
 
 include h in
 theorem speakName {p x ts want t a} (H : Here s M L θ v c) (w : Wants s (One θ) L want) (q : term hs (n+1) (.name p x ts) want v c = .ok ((t,a),d))
@@ -136,41 +136,27 @@ theorem speakCall {p p' x ts xs want t a} (H : Here s M L θ v c) (w : Wants s (
   rcases sameLocal (x := x) (ts := ts) S.env with ⟨l,l'⟩ | ⟨w',t',a',l,e,l',j⟩
   · rw [l] at ev
     simp only [Option.isNone_none,Bool.true_and] at ev
-    split at ev
-    · cases ev
-    · rename_i nab
-      have rest : (if isUpper x = true then build hs n p' x xs want else function hs n p' x ts xs want) v c = .ok ((t,a),d) → At s M all K o (θ.act t) (θ.act a) := fun q => by
+    have rest : (if isUpper x = true then build hs n p' x xs want else function hs n p' x ts xs want) v c = .ok ((t,a),d) → At s M all K o (θ.act t) (θ.act a) := fun q => by
+      split at ev
+      · rename_i up
+        rw [ite_eq_left up] at q
+        obtain ⟨ws,es,e⟩ := Option.bind_eq_some_iff.mp ev
+        cases e
+        exact h.build H w q (S.down (lessCost K N)) es
+      · rename_i up
+        rw [ite_eq_right up] at q
         split at ev
-        · rename_i inj
-          exfalso
-          have inj' := inj
-          simp only [special,Bool.and_eq_true] at inj'
-          cases eq_of_beq inj'.1.1
-          rw [ite_eq_right (by decide)] at q
-          cases n with
-          | zero => cases q
-          | succ n => unfold Reread.function at q; rw [ite_eq_left inj] at q; cases q
-        · split at ev
-          · rename_i up
-            rw [ite_eq_left up] at q
-            obtain ⟨ws,es,e⟩ := Option.bind_eq_some_iff.mp ev
-            cases e
-            exact h.build H w q (S.down (lessCost K N)) es
-          · rename_i up
-            rw [ite_eq_right up] at q
-            split at ev
-            all_goals
-              rename_i r
-              obtain ⟨g,eg,ev⟩ := Option.bind_eq_some_iff.mp ev
-              obtain ⟨ws,es,ap⟩ := Option.bind_eq_some_iff.mp ev
-            · exact h.function H w q (p' := p') (S.down (callCost K N)) (fun ne => by rw [r] at ne; cases ne) es ap
-            · rw [evalFree l] at eg
-              exact h.function H w q (S.down (callCost K N)) (fun _ => eg) es ap
-      have l₀ : local_ v.vars x ts = none := by unfold local_; split; exact l' ‹_›; rfl
-      rw [l₀] at q
-      dsimp only at q
-      rw [ite_eq_right nab] at q
-      exact rest q
+        all_goals
+          rename_i r
+          obtain ⟨g,eg,ev⟩ := Option.bind_eq_some_iff.mp ev
+          obtain ⟨ws,es,ap⟩ := Option.bind_eq_some_iff.mp ev
+        · exact h.function H w q (p' := p') (S.down (callCost K N)) (fun ne => by rw [r] at ne; cases ne) es ap
+        · rw [evalFree l] at eg
+          exact h.function H w q (S.down (callCost K N)) (fun _ => eg) es ap
+    have l₀ : local_ v.vars x ts = none := by unfold local_; split; exact l' ‹_›; rfl
+    rw [l₀] at q
+    dsimp only at q
+    exact rest q
   · rw [l] at ev
     simp only [Option.isNone_some,Bool.false_and] at ev
     rw [local_,ite_eq_left e,l'] at q

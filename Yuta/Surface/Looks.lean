@@ -159,7 +159,7 @@ theorem Looks.findM? {f : α → R Bool} (h : ∀ a, Looks (f a)) : ∀ xs : Lis
     · exact .pure _
 
 /- A shape either succeeds, fails, or is impossible. Only the action
-   inside everywhere may ask to open a value or report an absurd branch. -/
+   inside everywhere may ask to open a value or report an impossible branch. -/
 def FinalStop (e : Stop) : Prop := (∃ m, e = .wrong m) ∨ e = .impossible
 def NoRequest (x : R α) : Prop := ∀ v c e, x v c = .error e → FinalStop e
 
@@ -171,7 +171,20 @@ theorem NoRequest.bind {f : α → R β} (h : NoRequest x) (k : ∀ a, NoRequest
   · exact k a v d e q
 theorem NoRequest.stop : NoRequest (throw .impossible : R α) := fun _ _ _ q => by cases q; exact .inr rfl
 theorem NoRequest.settle (t) : NoRequest (settle t) := fun v c _ q => .inl ((Quiet.settle _ v c).2 _ q)
-theorem NoRequest.learn (a b) : NoRequest (learn a b) := fun _ _ _ q => by cases q
+theorem NoRequest.learn (a b) : NoRequest (learn a b) := fun _ _ _ q => by
+  unfold Reread.learn at q
+  dsimp only at q
+  split at q
+  · rename_i h; cases q
+    unfold Ground.solve at h
+    split at h
+    · cases h
+    split at h
+    · cases h; exact .inr rfl
+    · split at h
+      · cases h
+      · cases h; exact .inl ⟨_,rfl⟩
+  · cases q
 theorem NoRequest.part (a) : NoRequest (part a) := fun _ _ _ q => by cases q
 theorem NoRequest.allM {α} {f : α → R Bool} (h : ∀ x, NoRequest (f x)) : ∀ xs : List α, NoRequest (xs.allM f)
   | [] => .pure _
@@ -194,7 +207,7 @@ theorem NoRequest.partsOf (k) : ∀ fs seen, NoRequest (partsOf k fs seen)
   | _::fs,_ => (NoRequest.part _).bind fun _ => NoRequest.partsOf k fs _
 theorem NoRequest.shapeOf (t k ix row j) : NoRequest (shapeOf t k ix row j) := (NoRequest.partsOf _ _ _).bind fun _ => (NoRequest.allM (fun _ => .agree _ _ _) _).bind fun b => by
   split
-  · exact .learn _ _
+  · exact (NoRequest.settle _).bind fun _ => .learn _ _
   · exact .stop
 
 theorem shapesLook (t a) : Looks (shapes t a) := by

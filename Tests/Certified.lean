@@ -113,10 +113,10 @@ def waiting : String := anonymous ""
 #guard holds waiting == some true
 #guard ((value (anonymous "fn result: N { use_(S(S(Z))) }") "M" "result").map isTwo) == some true
 
-/-- A law with `inject` is not read. The theorem speaks of all functions
-anyway: none can take a value from a law. -/
+/-- A law that uses what an equation says. No function can take a value
+from it. -/
 def injected (took : String) : String := "Library M { data N { Z; S(N); }
-  law some(index a: N, index b: N, e: S(a) == S(b), n: N): (m: N, a == b) { (n, inject(e)) }
+  law some(index a: N, index b: N, e: S(a) == S(b), n: N): (m: N, a == b) { (n, match e { refl => refl; }) }
   fn one: N { S(Z) } " ++ took ++ " }"
 #guard holds (injected "") == some true
 #guard (value (injected "") "M" "one").isSome

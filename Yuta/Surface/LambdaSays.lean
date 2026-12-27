@@ -175,7 +175,7 @@ theorem ChecksBody.old (h : ChecksBody s readBody) {p ps name}
       · cases err
       rw [runFresh] at fr; cases fr
       rcases runError q with err | ⟨_,_,_,q⟩
-      · have kp := settleIn' (fun k t j => (m.known.defs k t j).2.mono m.plain) m.facts eq ka
+      · have kp := settleIn' (fun k t j => (m.known.defs k t j).2.mono m.plain) m.prepared.scoped eq ka
         have inc : ∀ y, L y → More L c y := fun _ => .inl
         have more := m.more kp.1
         have view : Made (More L c) {v with vars := (x.name,.global (freshName c.next),dom)::v.vars} (c.more dom) := by
@@ -209,7 +209,7 @@ theorem ChecksBody.says (D : Declared s) (full : s.holes = [])
     rcases Hints.lambdaError q with (⟨_,e⟩|e) | ⟨_,_,_,e,ask,op⟩ <;> cases e
     obtain ⟨entry,mem,rfl,_,src,run⟩ := ((Quiet.opens _ _ _ _ _).1 _ _ op).2 rfl
     have kt := h.old m ka.live (m.below entry mem).1 ask
-    have kb := settleIn' (fun k t j => (m.known.defs k t j).2.mono m.plain) m.facts run
+    have kb := settleIn' (fun k t j => (m.known.defs k t j).2.mono m.plain) m.prepared.scoped run
       (m.typed entry mem src kt)
     refine ⟨L,c,.refl _ _,m,kt,kb,fun θ g _ => ⟨θ,.refl _ _,g,?_⟩⟩
     rw [SigMap.act]

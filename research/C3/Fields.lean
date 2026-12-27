@@ -1,4 +1,4 @@
-import research.C3.Direct
+import research.C3.Pure
 
 namespace Yuta.Computation.Direct
 open Surface Reread UK3 Mixed
@@ -51,11 +51,9 @@ def field? (s : Param.Sig) (ps : List Piece) (key name : String) (e : Syn) (u : 
             intro a m ρ v K x y r n clear loc rel
             obtain ⟨w,⟨l,ev⟩,atW⟩ := child a m ρ v K x y r n clear loc rel
             have free : local_ ρ c [] = none := clear c up
-            have ni : c ≠ "inject" := by intro he; subst c; revert up; decide
-            have na : c ≠ "absurd" := by intro he; subst c; revert up; decide
             refine ⟨.con c [w],⟨l+1,?_⟩,?_⟩
             · dsimp only at ev ⊢; rw [evalAt.eq_def]
-              simp [free,special,ni,na,up,ev]
+              simp [free,up,ev]
             · have introEq : open4 (.intro key j [t]) x y r n = .intro key j [open4 t x y r n] := by simp [open4,underAt,mapVars]
               rw [introEq]
               apply At.con (as := []) (as' := []) (ix := []) mark found row sz.symm _ sz.symm
@@ -66,13 +64,14 @@ def field? (s : Param.Sig) (ps : List Piece) (key name : String) (e : Syn) (u : 
 termination_by sizeOf u
 
 theorem mixedField {α β γ δ : String} {m k l i j u v w z A B C key d e E xs K}
-    {p q h o r y b proof t i₁ j₁ l₁ o₁ u₁ v₁ w₁ z₁ A₁ B₁ C₁ D₁ S g data}
+    {p q h o b proof t i₁ j₁ l₁ o₁ u₁ v₁ w₁ z₁ A₁ B₁ C₁ D₁ S g data}
     (red : Ev t (.lam i₁ u₁ A₁ (.lam j₁ v₁ B₁ (.lam l₁ w₁ C₁ (.lam o₁ z₁ D₁ (.pack S data g))))))
     (mark : M.eq E) (field : FieldOK s M key δ b data)
     (low : isUpper α = false ∧ isUpper β = false ∧ isUpper γ = false ∧ isUpper δ = false)
-    (free : "inject" ≠ α ∧ "inject" ≠ β ∧ "inject" ≠ γ ∧ "inject" ≠ δ) :
+    (free : "refl" ≠ α ∧ "refl" ≠ β ∧ "refl" ≠ γ ∧ "refl" ≠ δ)
+    (pure : Original.pureProof proof = true) :
     At s M a K (.fn m [] [α,β,γ,δ] (.tuple p (.mk q h o (some b))
-      (.call r (.name y "inject" []) [proof]))) t
+      proof)) t
       (.pi k u A (.pi l v B (.pi i w C (.pi j z (.fam key []) (.sigma d e (.fam key []) (.fam E xs)))))) := by
   apply more (by simp)
   intro _ x X
@@ -92,41 +91,50 @@ theorem mixedField {α β γ δ : String} {m k l i j u v w z A B C key d e E xs 
     simp [ρ,local_,List.lookup,beq_eq_false_iff_ne.mpr (show c ≠ α by grind),beq_eq_false_iff_ne.mpr (show c ≠ β by grind),
       beq_eq_false_iff_ne.mpr (show c ≠ γ by grind),beq_eq_false_iff_ne.mpr (show c ≠ δ by grind)]
   obtain ⟨w',⟨n',ev⟩,rel⟩ := field a m ρ val J X Y R N clear (by simp [ρ,local_,List.lookup]) atN
-  have actual : applyAt a (n'+3) (.fn m [(γ,r'),(β,y'),(α,x)] [δ] (.tuple p
-      (.mk q h o (some b)) (.call r (.name y "inject" []) [proof]))) [val] = some (.pair w' .proof) := by
+  have clearRefl : Original.Clear ρ := by
     obtain ⟨a₁,a₂,a₃,a₄⟩ := free
-    dsimp only [ρ] at ev
-    have ev' := evalUp (Nat.le_succ _) ev
-    rw [applyAt.eq_def]; dsimp only
-    rw [evalAt.eq_def]
-    simp [Surface.Param.ty,ev',applyNil]
-    rw [evalAt.eq_def]
-    simp [local_,special,List.lookup,beq_eq_false_iff_ne.mpr a₁,beq_eq_false_iff_ne.mpr a₂,
+    simp [Original.Clear,ρ,List.lookup,beq_eq_false_iff_ne.mpr a₁,beq_eq_false_iff_ne.mpr a₂,
       beq_eq_false_iff_ne.mpr a₃,beq_eq_false_iff_ne.mpr a₄]
-  cases Option.some.inj ((applyUp (Nat.le_max_left n (n'+3)) ap).symm.trans
-    (applyUp (Nat.le_max_right n (n'+3)) actual))
-  have a' := ((red.app (.refl X)).trans .beta)
-  simp only [UK2.subst,mapVars] at a'
-  have b' := ((a'.app (.refl Y)).trans .beta)
-  simp only [UK2.subst,mapVars] at b'
-  have c' := ((b'.app (.refl R)).trans .beta)
-  simp only [UK2.subst,mapVars] at c'
-  have d' := ((c'.app (.refl N)).trans .beta)
-  simp only [UK2.subst,mapVars] at d'
-  simp only [UK2.subst,mapVars,List.map_nil]
-  apply At.conv _ d' (.refl _)
-  apply At.pair rel
-  apply At.proof
-  simp only [UK2.subst,mapVars]
-  exact .eq (.refl _) mark
+  match n with
+  | 0 | 1 => cases ap
+  | n+2 =>
+    rw [applyAt.eq_def] at ap
+    dsimp only at ap
+    rw [evalAt.eq_def] at ap
+    simp only [Surface.Param.ty,Option.bind_some,Option.pure_def,applyNil] at ap
+    obtain ⟨_,ap,res⟩ := boundOption ap
+    obtain ⟨_,ty,ap⟩ := boundOption ap
+    cases ty
+    obtain ⟨v₁,h₁,ap⟩ := boundOption ap
+    obtain ⟨v₂,h₂,ap⟩ := boundOption ap
+    cases ap
+    cases res
+    have eq := Meaning.Runs.unique (all := a) (home := m) (vars := ρ) (e := b) ⟨n,h₁⟩ ⟨n',ev⟩
+    cases eq
+    cases Original.proofValue pure clearRefl h₂
+    have a' := ((red.app (.refl X)).trans .beta)
+    simp only [UK2.subst,mapVars] at a'
+    have b' := ((a'.app (.refl Y)).trans .beta)
+    simp only [UK2.subst,mapVars] at b'
+    have c' := ((b'.app (.refl R)).trans .beta)
+    simp only [UK2.subst,mapVars] at c'
+    have d' := ((c'.app (.refl N)).trans .beta)
+    simp only [UK2.subst,mapVars] at d'
+    simp only [UK2.subst,mapVars,List.map_nil]
+    apply At.conv _ d' (.refl _)
+    apply At.pair rel
+    apply At.proof
+    simp only [UK2.subst,mapVars]
+    exact .eq (.refl _) mark
 
 def fields? (s : Param.Sig) (ps : List Piece) (all : List Module) (m : String)
     (xs : List String) (b : Syn) (t A : Expr) :
     Option (Shown (Valid s (marksOf ps) all m xs b t A)) := do
   match names : xs, body : b with
-  | [α,β,γ,δ], .tuple _ (.mk _ _ _ (some data)) (.call _ (.name _ "inject" []) [_]) => do
+  | [α,β,γ,δ], .tuple _ (.mk _ _ _ (some data)) proof => do
     let ⟨low⟩ ← sure (isUpper α = false ∧ isUpper β = false ∧ isUpper γ = false ∧ isUpper δ = false)
-    let ⟨free⟩ ← sure ("inject" ≠ α ∧ "inject" ≠ β ∧ "inject" ≠ γ ∧ "inject" ≠ δ)
+    let ⟨free⟩ ← sure ("refl" ≠ α ∧ "refl" ≠ β ∧ "refl" ≠ γ ∧ "refl" ≠ δ)
+    let ⟨pure⟩ ← sure (Original.pureProof proof = true)
     let .ok u := compute t | none
     let ⟨red⟩ ← even? t u
     match eq : u, ty : A with
@@ -139,7 +147,7 @@ def fields? (s : Param.Sig) (ps : List Piece) (all : List Module) (m : String)
           rw [eq] at red
           rw [same] at ty
           rw [ty,names,body]
-          exact ⟨by simp,fun _ => mixedField red (eqsMark E mark) field low free⟩⟩
+          exact ⟨by simp,fun _ => mixedField red (eqsMark E mark) field low free pure⟩⟩
     | _,_ => none
   | _,_ => none
 end Yuta.Computation.Direct

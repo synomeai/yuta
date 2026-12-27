@@ -32,8 +32,8 @@ def refuted (builder : Builder) (s : String) :=
 
 #guard [build].all fun b =>
   refuted b unfilled == some true && refuted b (fills "Z") == some false
-#guard [closedRec,small,lex,nested,byNumber,byLibrary,fills "Z",fills "S(Z)"].all fun s => check s == some true
-#guard [higherArg,injected "",changed,capturing,unfilled,byItself].all fun s =>
+#guard [closedRec,small,lex,nested,injected "",changed,byNumber,byLibrary,fills "Z",fills "S(Z)"].all fun s => check s == some true
+#guard [higherArg,capturing,unfilled,byItself].all fun s =>
   check s == some false
 #guard (trial capturing ⟨"M","took",[]⟩).toOption == some true
 #guard ["Z","S(Z)"].all fun s =>
@@ -59,8 +59,8 @@ def refuted (builder : Builder) (s : String) :=
         | none => true
         | some (m,d) => (plan m d.name).isNone
       IO.println s!"partial {ps} certified={cert} outside plan={(missing.map (·.lookup)).eraseDups}"
-  -- Indexed now has a structural plan and a complete comparison (seven keys).
-  unless total == 15 && keys == 163 do throw (.userError "all-entry coverage changed")
+  -- Pairs now has a complete comparison as well. Only Deep is outside the plan.
+  unless total == 16 && keys == 175 do throw (.userError "all-entry coverage changed")
   IO.println s!"{total} of {examples.length} all-entry certificates, {keys} linked keys"
 #guard [build].all fun b =>
   ((parse "C3" higherArg).toOption.map fun a => (closedCounter? b a).isSome) == some true

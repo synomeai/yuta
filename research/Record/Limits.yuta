@@ -5,15 +5,15 @@ Library Limits {
   law noLostWrite(c: Choice, e: act(Files(End, 0, End, End, Well), Write(one), c)
       == Answered(Silent, Files(End, 0, one, End, Badly))): Never {
     match c {
-      Works => let (u, v) = inject(e); absurd(u);
-      Hands(b) => let (u, v) = inject(e); absurd(u);
-      Breaks(b) => let (u, v) = inject(e); absurd(u);
-      Quiet(d) => let (u, v) = inject(e); let (r, w, t, b, g) = inject(v); absurd(t);
+      Works => match e { };
+      Hands(b) => match e { };
+      Breaks(b) => match e { };
+      Quiet(d) => match e { };
     }
   }
   law noLeftover(c: Choice, e: act(Files(End, 0, one, End, Badly), Discard, c)
       == Answered(Done, Files(End, 0, one, End, Badly))): Never {
-    let (u, v) = inject(e); let (r, w, t, b, g) = inject(v); absurd(t)
+    match e { }
   }
   law reopens(r: Bytes, b: Bytes): act(Files(r, 1, End, End, Well), Read, Hands(b))
       == Answered(Got(b), Files(cat(r, b), 0, End, End, Well)) { refl }

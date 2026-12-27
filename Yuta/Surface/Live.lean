@@ -28,12 +28,6 @@ theorem replaceAllIn {x y : Expr} (hy : In L 0 y) : ∀ {es d n}, d ≤ n → In
   | _::_,_,_,le,h => by rw [replaceAll]; exact ⟨replaceIn hy le h.1,replaceAllIn hy le h.2⟩
 end
 
-theorem factsIn {facts : List (Expr × Expr)} (h : ∀ f ∈ facts, In L 0 f.1 ∧ In L 0 f.2) :
-    ∀ {t}, In L 0 t → In L 0 (facts.foldl (fun t (x,y) => replace x y 0 t) t) := by
-  induction facts with
-  | nil => exact id
-  | cons f fs ih => intro t k; exact ih (fun g m => h g (.tail _ m)) (replaceIn (h _ (.head _)).2 (Nat.zero_le _) k)
-
 mutual
 theorem expandIn {defs : List (String × Expr)} (h : ∀ k t, defs.lookup k = some t → In L 0 t) : ∀ {t n}, In L n t → In L n (expand defs t)
   | .global k,_,e => by
@@ -86,24 +80,57 @@ end
 
 theorem computeIn {t u} (q : compute t = .ok u) (h : In L 0 t) : In L 0 u := h.star (Compute.star q)
 
+theorem targetIn {fs : Equations} (f : ∀ p ∈ fs, ∀ n, In L n p.1 → In L n p.2)
+    {t} (h : In L n t) : In L n (target fs t) := by
+  unfold target
+  cases p : fs.lookup t with
+  | none => exact h
+  | some u => exact f _ (lookupEdge p) n h
+
+theorem canonIn {fs : Equations} (f : ∀ p ∈ fs, ∀ n, In L n p.1 → In L n p.2)
+    {t} (h : In L n t) : In L n (canon fs t) := by
+  induction t using Expr.rec (motive_2 := fun ts => ∀ {n}, Ins L n ts → Ins L n (ts.map (canon fs))) generalizing n with
+  | nil => trivial
+  | cons _ _ a b => rename_i n h; exact ⟨a h.1,b h.2⟩
+  | var | global | univ => rw [canon_layer]; simp only [layer]; exact targetIn f h
+  | pi _ _ _ _ a b | lam _ _ _ _ a b | sigma _ _ _ _ a b | app _ _ a b =>
+    rw [canon_layer]; simp only [layer]; exact targetIn f ⟨a h.1,b h.2⟩
+  | pack _ _ _ a b c | split _ _ _ a b c | elim _ _ _ _ _ a b c =>
+    rw [canon_layer]; simp only [layer]; exact targetIn f ⟨a h.1,b h.2.1,c h.2.2⟩
+  | fam _ _ a | intro _ _ _ a => rw [canon_layer]; simp only [layer]; exact targetIn f (a h)
+
+theorem reduceWithIn {fs : Equations} (f : ∀ p ∈ fs, ∀ n, In L n p.1 → In L n p.2)
+    {seen t u} (q : reduceWith fs seen t = .ok u) (h : In L 0 t) : In L 0 u := by
+  rw [reduceWith] at q
+  dsimp only at q
+  split at q
+  · cases q; exact h
+  · rw [bindOK] at q
+    obtain ⟨v,p,q⟩ := q
+    have k := computeIn p (canonIn f h)
+    split at q
+    · cases q; exact canonIn f h
+    · split at q
+      · exact reduceWithIn f q k
+      · split at q
+        · exact reduceWithIn f q k
+        · cases q; exact canonIn f k
+termination_by ((remaining fs seen).length, nodes t)
+decreasing_by
+  · exact Prod.Lex.right _ (by assumption)
+  · exact Prod.Lex.left _ _ (freshMask (by assumption))
+
 theorem settleIn' {defs : List (String × Expr)} {facts : List (Expr × Expr)} (d : ∀ k t, defs.lookup k = some t → In L 0 t)
-    (f : ∀ f ∈ facts, In L 0 f.1 ∧ In L 0 f.2) {t u} (q : settleIn defs facts t = .ok u) (h : In L 0 t) : In L 0 u := by
-  have at_ : ∀ {n t u}, settleAt facts n t = .ok u → In L 0 t → In L 0 u := by
-    intro n
-    induction n with
-    | zero => intro _ _ q; cases q
-    | succ n ih =>
-      intro t u q h
-      rw [settleAt,bindOK] at q
-      obtain ⟨v,p,q⟩ := q
-      split at q
-      · cases q; exact h
-      · exact ih q (computeIn p (factsIn f h))
+    (f : ∀ p ∈ facts, ∀ n, In L n p.1 → In L n p.2) {t u} (q : settleIn defs facts t = .ok u) (h : In L 0 t) : In L 0 u := by
   rw [settleIn,bindOK] at q
   obtain ⟨a,p,q⟩ := q
   rw [bindOK] at q
   obtain ⟨b,r,q⟩ := q
-  exact at_ q (computeIn r (unmovedIn (computeIn p (expandIn d h))))
+  have k := computeIn r (unmovedIn (computeIn p (expandIn d h)))
+  unfold settleAt at q
+  split at q
+  · cases q; exact k
+  · exact reduceWithIn f q k
 
 /-! ### A constant that becomes a variable -/
 

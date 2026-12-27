@@ -25,7 +25,7 @@ def unit : Expr := .fam "nothing" []
 def makeUnit : M Unit := do
   let w ← get
   if (w.env.families.lookup "nothing").isNone then
-    set {w with env := ← w.env.family "nothing" true ⟨[],[⟨[],[]⟩]⟩}
+    set {w with env := ← Reason.about (.untyped "nothing") (w.env.family "nothing" true ⟨[],[⟨[],[]⟩]⟩)}
 
 /-- A value of the type, or the type, that is only made when it is asked for.
 Whatever the type, a function that may be called many times may be copied. -/
@@ -183,7 +183,7 @@ def underEquation (e : Expr) (p d : String) (a : Expr) (arm : Nat → Branch →
   let m := b.ctx.length
   return .elim p [mask] motive [b.abstractBody (refl (look m (b.originals.headD default)) m)] e
 
-def injectFields (s : Scope) (h : Expr) (p d : String) (i : Nat)
+def equalFields (s : Scope) (h : Expr) (p d : String) (i : Nat)
     (ps : List (Expr × Expr)) : M (List (Expr × Expr)) :=
   ps.zipIdx.mapM fun ((u,v),n) => do
     let a ← typeOf s u
@@ -195,7 +195,7 @@ def injectFields (s : Scope) (h : Expr) (p d : String) (i : Nat)
     return (t,.fam q (ix ++ [u,v]))
 
 /-- Transport the identity from the left constructor to the right. -/
-def absurd (s : Scope) (goal e : Expr) (p d : String) (i : Nat) : M Expr := do
+def disjointCases (s : Scope) (goal e : Expr) (p d : String) (i : Nat) : M Expr := do
   let goal ← normal goal
   let t ← underEquation e p d (← typeOf s goal)
     (fun j b => lift b.ctx.length (if j == i then .pi .once lin goal (lift 1 goal) else goal))
@@ -233,32 +233,41 @@ def widen (s : Scope) (is : List Nat) (goal : Expr) : Expr :=
     | some b => .pi .once b.mode (lift (i+1) b.ty) (abstractAt (.var i) g)
     | none => g) goal
 
-/-- Refine fresh index fields by the equations left by the motive. Keep
-unknown equations as hypotheses. A clash consumes even linear fields. -/
+/-- Unify: refine variables by the equations left by the motive. An equation
+that cannot be solved yet waits, and is read again after every solution. The
+second list has what still waits at the end. A clash consumes even linear fields. -/
 partial def constraints (s : Scope) (n : Nat) (goal : Expr) (todo : List (Expr × Expr))
-    (solved : List (Nat × Expr × Expr × Expr) := []) : M (Except Expr (List (Nat × Expr × Expr × Expr))) := do
-  let (h,a)::rest := todo | return .ok solved
+    (solved : List (Nat × Expr × Expr × Expr) := []) (later : List (Expr × Expr) := []) :
+    M (Except Expr (List (Nat × Expr × Expr × Expr) × List (Expr × Expr))) := do
+  let (h,a)::rest := todo | return .ok (solved,later)
+  let wait := constraints s n goal rest solved (later ++ [(h,a)])
+  -- The value may be younger than the variable, but not made from what depends on it.
+  let apart := fun (i : Nat) (t : Expr) =>
+    !uses i t && !(dependents s [.var i] fun _ => false).any (uses · t)
+  -- What runs may only be replaced by a value that can be made from what runs.
+  let runs := fun (j : Nat) => (s.ctx[j]?).any (·.mode == reuse)
+  let solves := fun (i : Nat) (t : Expr) => apart i t && (s.ctx[i]?).any fun b =>
+    s.law || b.mode == .index || (b.mode == reuse && (List.range s.ctx.length).all fun j => !uses j t || runs j)
   let .fam q args := a | throw (.said "expected an equation")
   let (h,a) ← match args.reverse with
-    | .var i::x::_ => if !anyVar (· <= i) x then flip s h a else pure (h,a)
+    | .var i::x::_ =>
+      let back := match x with | .var j => !solves j (.var i) || (i < j && solves i x) | _ => true
+      if back && solves i x then flip s h a else pure (h,a)
     | _ => pure (h,a)
   match equationStep a with
-  | .fields d i ps => constraints s n goal ((← injectFields s h q d i ps) ++ rest) solved
+  | .fields d i ps => constraints s n goal ((← equalFields s h q d i ps) ++ rest) solved later
   | .clash d i =>
     let held := (List.range n).reverse.filter fun j => (s.ctx[j]?).any (!YutaUsage.unrestricted ·.mode)
-    return .error (apps (← absurd s (widen s held goal) h q d i) (held.map .var))
+    return .error (apps (← disjointCases s (widen s held goal) h q d i) (held.map .var))
   | .bind i t =>
-    -- Only solve a fresh field in terms of older values. Push the
-    -- substitution through the remaining proofs as well as their types.
-    if i >= n || anyVar (· <= i) t || !(s.ctx[i]?).any (fun b => s.law || b.mode == .index) then
-      return ← constraints s n goal rest solved
-    let rest ← rest.mapM fun (u,b) => do
+    unless solves i t do return ← wait
+    let rest ← (later ++ rest).mapM fun (u,b) => do
       unless uses i b do return (u,b)
       let (rev,ty) ← flip s h a
       let v ← transport rev ty (fun z d => replace (.var (i+d)) z 0 (lift d b)) u
       return (v,← normal (replace (.var i) t 0 b))
     constraints s n goal rest (solved ++ [(i,t,h,a)])
-  | .wait => constraints s n goal rest solved
+  | .wait => wait
 
 /-- Whether every part that a recursion visits may be used many times. -/
 def reusableParts (f : Family) (routes : List (List Bool)) : Bool :=
@@ -474,9 +483,17 @@ def Task.subject (t : Task) : Expr := .var (t.slot t.at_)
 def Task.site (t : Task) (part result : Expr) (course : Option Course := none) (depth := 0) : RecSite :=
   ⟨t.name,t.at_,t.params,t.open_,part,result,course,t.fixed.map fun (q,v) => (q,lift depth v)⟩
 
+/-- The parameters that the recursion waits for, given those that change between
+calls. A value that may be used many times has a result that may be used many
+times. A resource is not such a result, but a function that makes one is. So a
+recursion that would return a resource as it is waits for its own subject, once
+more, and does not look at it. -/
+def waitsFor (at_ : Nat) (changing : List Nat) (law copied free : Bool) : List Nat :=
+  if changing.isEmpty && !law && copied && !free then [at_] else changing
+
 /-- Parameters that change between calls, by name, as seen in a deeper scope. -/
 def Task.changing (t : Task) (s : Scope) : List (String × Expr) :=
-  t.open_.map fun q => (t.names[q]?.getD "",
+  t.open_.map fun q => if q == t.at_ then ("",.var 1000000) else (t.names[q]?.getD "",
     if t.grouped then .var 1000000 else lift (s.ctx.length - t.scope.ctx.length) (.var (t.slot q)))
 
 /-- Calls not covered by direct children may need another coordinate, or
@@ -532,7 +549,7 @@ def Task.motive (t : Task) : Expr := Id.run do
     once := once || !YutaUsage.unrestricted (binder q).mode
   return chain.foldr (fun (q,once) g =>
     .pi (if once then .once else .many) (binder q).mode (lift (t.slot q+1) (binder q).ty)
-      (abstractAt (.var (t.slot q)) g)) t.out
+      (if q == t.at_ then lift 1 g else abstractAt (.var (t.slot q)) g)) t.out
 
 /-- Whether this law fills a law of a Spec that functions may use. -/
 def countedHole (key : String) : M Bool := do
@@ -627,7 +644,7 @@ def RecSite.all (s : Scope) (r : RecSite) : M (List (Expr × M Expr)) := do
     let all ← alongPath r.result (← typeOf s r.result) path
     component (typeOf s all) c.count all c.pick)
 
-/-- The names that a hole may use, as its author sees them. -/
+/-- The names that a hole may use, as its author sees them. `readTogether` finishes the text. -/
 def inScope (s : Scope) : M (List Known) := do
   let mut seen : List String := []
   let mut out : List Known := []
@@ -635,20 +652,26 @@ def inScope (s : Scope) : M (List Known) := do
     if seen.contains x || x == "" then continue
     seen := x::seen
     let some a ← (some <$> typeOf s t) <|> pure none | continue
-    let value ← if t matches .var _ then pure none else some <$> pretty s t
-    out := {head := x, value, type := ← pretty s a} :: out
+    let value ← if t matches .var _ then pure none else some <$> prettyPart s t
+    out := {head := x, value, type := ← prettyPart s a} :: out
   for (r,x,result) in (← s.sites.flatMapM fun r => return (← r.all s).map (r,·)) do
     let some a ← (some <$> (typeOf s =<< result)) <|> pure none | continue
-    let part ← pretty s x
+    let part ← prettyPart s x
     let args := ", ".intercalate ((List.range r.arity).map fun q => if q == r.at_ then part else "_")
-    out := out ++ [{head := s!"{r.fn}({args})", type := ← pretty s a}]
+    out := out ++ [{head := s!"{r.fn}({args})", type := ← prettyPart s a}]
   return out
 
 /-- A goal and what is in scope, as text. Few holes are ever shown. -/
 def shown (s : Scope) (goal : Expr) : M (Thunk String × Thunk (List Known)) := do
   let w ← get
-  let text := fun {α : Type} (x : M α) (none : α) => Thunk.mk fun _ => ((x.run' w).toOption).getD none
-  return (text (pretty s goal) "",text (inScope s) [])
+  let text := fun {α : Type} (x : M α) (none : α) => ((x.run' w).toOption).getD none
+  -- The goal and the names are read together.
+  let both := Thunk.mk fun _ =>
+    let known := text (inScope s) []
+    let lines := readTogether (text (prettyPart s goal) "" :: known.flatMap fun k => [k.head,k.value.getD "",k.type])
+    let line := fun (i : Nat) => lines.getD i ""
+    (line 0,known.zipIdx.map fun (k,i) => {head := line (3*i+1), value := k.value.map fun _ => line (3*i+2), type := line (3*i+3)})
+  return (both.map Prod.fst,both.map Prod.snd)
 
 def Hole.type (h : Hole) (takes : List Nat) : Expr :=
   let seen := h.ctx.zipIdx.map fun (b,i) =>
@@ -675,7 +698,11 @@ def leave (s : Scope) (p : Pos) (x : String) (goal : Expr) (kind : Missing) : M 
     key := s!"{owner}.?{label}", law := s.inside, pos := p, kind, names := s.titles, ctx := s.ctx, goal
     asks, known, mine := s.vars.map (·.1), budget := if s.live then budget else []
     calls := s.waiting.filterMap fun w => if w.unknown then some (w.name,w.call) else none}
-  let env ← w.env.constant h.key reuse (h.type [])
+  -- The hole has no body, so a fault is in what stands in front of `⊢` or behind it.
+  let whose := fun _ : Unit => ((List.range h.ctx.length).reverse.find? fun i => match h.ctx[i]? with
+      | some b => !(infer w.env limit false (h.ctx.drop (i+1)) (expand w.defs b.ty)).isOk
+      | none => false).bind (h.names[·]?)
+  let env ← Reason.about (fun why => .at_ p <| .untyped ((whose ()).getD "what is wanted") why) (w.env.constant h.key reuse (h.type []))
   modify fun w => {w with env, holes := w.holes ++ [h]}
   return apps (.global h.key) vars
 
@@ -809,10 +836,12 @@ partial def checked (s : Scope) (e : Syn) (want : Expr) : M Expr := do
   | .hole p x => if x == leftOut then leave s p "" goal (.wrong (← get).refusal) else leave s p x goal .wanted
   | .cases p x e arms => do
     let (v,a) ← proofOf s x none
-    let v ← if s.law then s.speakValue (← normal (← full v)) a else pure v
+    let equation := match ← normal a with | .fam k _ => isEq k | _ => false
+    let v ← if equation then pure v else if s.law then s.speakValue (← normal (← full v)) a else pure v
     let arms := arms.map fun (q,b) => (⟨[q],[],b,q.pos⟩ : Rule)
     -- With a name for a waiting call, what is known about it follows into the cases.
-    if s.proving && waits true v then
+    -- The value of a proof is never looked at.
+    if s.proving && !equation && waits true v then
       let v ← s.speakValue v (← normal a)
       return ← nameCalls.go (asked := true) (fun s goal n => do
         let some w := if n == 0 then none else s.waiting.head? | matched s goal v a e arms p
@@ -862,7 +891,9 @@ partial def checked (s : Scope) (e : Syn) (want : Expr) : M Expr := do
     -- With nothing to rewrite, the goal stays, and so does the proof. A module that
     -- knows more computes further, and may have come this far already.
     if next == goal then
-      if [goal,x].any (unsettled (← get)) then return ← leave s p "" goal (.waiting s!"{← pretty s x} does not occur in the goal {← pretty s goal}")
+      if [goal,x].any (unsettled (← get)) then
+        let (part,whole) ← prettyBoth s x goal
+        return ← leave s p "" goal (.waiting s!"{part} does not occur in the goal {whole}")
       let shown ← pretty s goal
       modify (·.rewrote p (some shown))
       return ← check s body goal
@@ -885,15 +916,10 @@ partial def checked (s : Scope) (e : Syn) (want : Expr) : M Expr := do
     unless isEq k do failAt p s!"refl proves an equation, but the goal is {← pretty s goal}"
     let x := all[all.length-2]?.getD default
     let y := all[all.length-1]?.getD default
-    unless x == y do return ← undecided s p goal [] s!"the two sides differ:\n  {← pretty s x}\n  {← pretty s y}"
+    unless x == y do
+      let (l,r) ← prettyBoth s x y
+      return ← undecided s p goal [] s!"the two sides differ:\n  {l}\n  {r}"
     return .intro k 0 all.dropLast
-  | .call p (.name _ "absurd" []) [x] => do
-    let (h,a) ← proofOf s x none
-    let a ← normal a
-    match a,equationStep a with
-    | .fam q _,.clash d i => absurd s goal h q d i
-    | _,.fields .. => failAt p "both sides start with the same constructor; use inject"
-    | _,_ => failAt x.pos s!"absurd needs an equation between two different constructors, but this is {← pretty s a}"
   | .same p .. | .arrow p .. => failAt p "a type cannot be used as a value here"
   | _ => inferred s e goal
 
@@ -932,7 +958,8 @@ partial def lambda (s : Scope) (p : Pos) (ps : List Param) (body : Syn) (goal : 
       | .mk q u n (some ty) => do
         let y ← elabType check synth s ty
         unless (← normal y) == (← normal x) do
-          failAt q s!"parameter {n} has type {← pretty s y}, but {← pretty s x} was expected"
+          let (found,expected) ← prettyBoth s y x
+          failAt q s!"parameter {n} has type {found}, but {expected} was expected"
         if u.isSome && u != some m then failAt q s!"parameter {n} is used differently from its type"
         pure n
       | .mk _ _ n none => pure n
@@ -957,18 +984,6 @@ partial def synth (s : Scope) (e : Syn) (want : Option Expr) : M (Expr × Expr) 
     let targs ← if targs.isEmpty then guess s p x [] want else pure targs
     let f ← resolveFn s p (.name p x targs)
     return (.global f.key,f.ty)
-  | .call p (.name _ "inject" []) [x] => do
-    let (h,a) ← proofOf s x none
-    let a ← normal a
-    let found ← match a,equationStep a with
-      | .fam q _,.fields d i (u::us) => injectFields s h q d i (u::us)
-      | _,.clash .. | _,.fields .. =>
-        failAt x.pos s!"inject needs the same constructor with fields on both sides, but this is {← pretty s a}"
-      | _,_ => failAt x.pos s!"inject needs an equation between two constructors, but this is {← pretty s a}"
-    let some last := found.getLast? | failAt p "inject"
-    return found.dropLast.foldr (fun (t,a) (u,b) =>
-      let whole := Expr.sigma reuse reuse a (lift 1 b)
-      (.pack whole t u,whole)) last
   | .call p f xs => do
     let mut f := f
     if let .name q x targs := f then
@@ -1248,6 +1263,7 @@ partial def matrix (s : Scope) (goal : Expr) (xs : List Expr) (rows : List Rule)
     let xs := inPlace (xs.map (move ∘ lift 2)) c [.var 1,.var 0]
     return .split v motive (← matrix (s2.mapTerms move) (← normal (exposePair (.sigma b m x t) motive)) xs rows p)
   | .fam k ix => do
+    if isEq k then return ← equationCase s goal xs rows p c v a
     let some inst := (← get).instOf k ix | failAt p s!"cannot match a value of type {← pretty s a}"
     if inst.opaque_ || !s.mods.contains inst.owner then
       failAt p s!"the contents of {inst.ref.show false} are not public here"
@@ -1288,7 +1304,7 @@ partial def matrix (s : Scope) (goal : Expr) (xs : List Expr) (rows : List Rule)
         let todo := if refining then todo else todo.filter fun (_,a) => equationStep a matches .clash ..
         let result ← constraints s' n g todo
         if let .error t := result then return (false,close t)
-        let facts := result.toOption.getD []
+        let facts := (result.toOption.getD ([],[])).1
         let specialize := fun e => facts.foldl (fun e (i,t,_) => replace (.var i) t 0 e) e
         let move := fun e =>
           let e := if v matches .var _ then replace (lift n v) whole 0 e else e
@@ -1301,7 +1317,7 @@ partial def matrix (s : Scope) (goal : Expr) (xs : List Expr) (rows : List Rule)
         -- Transport the function of the remaining fields, not each field
         -- separately: later fields and the goal may depend on earlier ones.
         let fields := if facts.isEmpty then [] else
-          dependents s' (facts.map (.var ·.1)) (fun _ => false) (fun i => i >= eqs.length && i < n)
+          dependents s' (facts.map (.var ·.1)) (fun _ => false) (· >= eqs.length)
         let all := widen s' fields g
         let back := fields ++ (moved.take first).map (· + n)
         let body ← reopen (s'.mapTerms move) back (specialize all) fun s g ren => do
@@ -1327,6 +1343,52 @@ partial def matrix (s : Scope) (goal : Expr) (xs : List Expr) (rows : List Rule)
       if let some body ← trial (build {shapes with asks := shapes.asks.filter (·.clash)} false) then return body
     build shapes true
   | _ => failAt p s!"cannot match a value of type {← pretty s a}"
+
+/-- The one case of an equation, or none. Both sides are unified as the indices
+of a constructor are. An equation that this cannot solve is used as `rewrite`
+does: a call is replaced by the other side, a value that holds the other side by
+that side, and else the left side by the right one. -/
+partial def equationCase (s : Scope) (goal : Expr) (xs : List Expr) (rows : List Rule) (p : Pos)
+    (c : Nat) (v a : Expr) : M Expr := do
+  let a ← normal a
+  match ← constraints s 0 goal [(v,a)] with
+  | .error t => return t
+  | .ok (solved,later) =>
+    if rows.isEmpty then failAt p s!"no case for refl: {← pretty s a} may hold"
+    let call := fun (t : Expr) => !(t matches .var _ | .intro .. | .pack .. | .lam ..)
+    let holds := fun (x y : Expr) => replace y (.univ 0) 0 x != x
+    let others ← later.filterMapM fun (h,a) => do
+      let .fam _ all := a | return none
+      let (x,y) := (all[all.length-2]?.getD default,all[all.length-1]?.getD default)
+      if x == y then return none
+      unless holds y x || (call y && !call x && !holds x y) do return some (x,y,h,a)
+      let (h,a) ← flip s h a
+      return some (y,x,h,a)
+    let known := solved.map fun (i,t,h,a) => (Expr.var i,t,h,a)
+    let facts := known ++ others
+    let rows ← rows.mapM fun r => do
+      if let some (.ctor q x args) := r.col c then
+        unless x == "refl" && args.isEmpty do failAt q s!"{x} is not a case of an equation; its only case is refl"
+      return {r with pats := inPlace r.pats c []}
+    let say := fun facts e => facts.foldl (fun e (x,t,_) => replace x t 0 e) e
+    let specialize := say known
+    -- The name of a waiting call hides the variable it waits for.
+    let hidden := s.waiting.any fun w => say facts w.call != w.call && replace w.name (.univ 0) 0 goal != goal
+    let written := fun (proof : Expr → M Expr) => if hidden then s.spelled goal (proof (s.spell goal)) else proof goal
+    written fun goal => do
+    -- What the equation says is used up here, so it stays unless a type is about it.
+    let about := match v with
+      | .var j => uses j goal || s.ctx.zipIdx.any fun (b,i) => i < j && uses (j-i-1) b.ty
+      | _ => false
+    let fields := dependents s (facts.map (·.1)) (fun _ => false) fun i => about || v != .var i
+    let all ← normal <| widen s fields goal
+    let body ← reopen (s.mapTerms specialize) fields (say facts all) fun s g ren => do
+      let g ← normal g
+      matrix s g ((inPlace xs c []).map (ren ∘ specialize)) (rows.map (·.map (ren ∘ specialize))) p
+    let (_,undo) := facts.foldl (fun (g,undo) (x,t,h,a) =>
+      (replace x t 0 g,(h,a,g)::undo)) (all,[])
+    let body ← undo.foldlM (fun b (h,a,g) => rewriteGoal h a g b) body
+    return apps body (fields.map .var)
 
 /-- Bring moved hypotheses back into scope under their old names. -/
 partial def reopen (s : Scope) (old : List Nat) (goal : Expr)
@@ -1370,6 +1432,10 @@ partial def demand (p : Pos) (base : String) (targs : List TRef) : M FnInfo := d
   | .done f => return f
   | .busy => failAt p (.needsItself (short base))
   | .pending =>
+    -- A function may call itself at other types, but these must have an end.
+    let again := !targs.isEmpty && (← get).fns.any fun (_,e) =>
+      e.state matches .busy && e.decl.pos == entry.decl.pos && e.decl.name == entry.decl.name
+    if again && (← endlessCalls base) then failAt p s!"{short base} calls itself at larger and larger types"
     if let some f ← takeFn ⟨check,synth,demand⟩ key base entry then return f
     define key base entry
 
@@ -1409,12 +1475,14 @@ partial def signature (key base : String) (entry : FnEntry) : M (List String × 
       if let .mk q _ n (some t) := a then
         let x ← normal (← elabType check synth s t)
         unless x == (← normal b.ty) do
-            failAt q s!"{if n == "" then "this parameter" else n} has type {← pretty s x}, but the Spec says {← pretty s b.ty}"
+            let (here,there) ← prettyBoth s x b.ty
+            failAt q s!"{if n == "" then "this parameter" else n} has type {here}, but the Spec says {there}"
       s := s.push b a.name
     if let some t := d.out then
       let x ← normal (← elabType check synth s t)
       unless x == out do
-        failAt t.pos s!"{d.name} returns {← pretty s x}, but the Spec says {← pretty s out}"
+        let (here,there) ← prettyBoth s x out
+        failAt t.pos s!"{d.name} returns {here}, but the Spec says {there}"
     let _ := key
     return (names,bs,out)
 
@@ -1505,7 +1573,7 @@ partial def defined (key base : String) (entry : FnEntry) : M FnInfo := do
       let (names,bs,out) ← signature key base entry
       let ty := pis false bs out
       -- Only laws may use a law with a single-use parameter, so its proof need not count uses.
-      let env ← (← get).env.constant key (if d.law && bs.any (·.mode == lin) then .index else reuse) ty
+      let env ← Reason.about (.at_ d.pos <| .untyped d.name ·) ((← get).env.constant key (if d.law && bs.any (·.mode == lin) then .index else reuse) ty)
       let s := (names.zip bs).foldl (fun s (x,b) => s.push b x) ({mods := entry.scope, law := d.law} : Scope)
       let (asks,known) ← shown s out
       let h : Hole := {
@@ -1554,7 +1622,7 @@ partial def defined (key base : String) (entry : FnEntry) : M FnInfo := do
 
 /-- A refused declaration, for those that use it. -/
 partial def stated (key : String) (d : FnDecl) (names : List String) (ty : Expr) : M FnInfo := do
-  let env ← (← get).env.constant key reuse ty
+  let env ← Reason.about (.at_ d.pos <| .untyped d.name ·) ((← get).env.constant key reuse ty)
   modify ({· with env})
   let f : FnInfo := ⟨key,names,d.law,ty⟩
   setState key (.done f)
@@ -1678,6 +1746,7 @@ partial def single (key : String) (entry : FnEntry) (names : List String) (bs : 
   let once := fun (i : Nat) => s.ctx[i]?.any (!YutaUsage.unrestricted ·.mode)
   let open_ := (dependents s (.var (slot r)::ix) fun i =>
     !fixed (slot i) || (once i && !once (slot r))).map slot
+  let open_ := waitsFor r open_ d.law (!once (slot r)) (← isInfo s.mods out)
   nameCalls s (anchors ++ open_.map slot) out fun s out _ => do
   let task : Task := ⟨d.name,d.law,names,bs,s,r,open_,out,arms.map fun (q,b) => ⟨[q],[],b,q.pos⟩,p,false,[],[]⟩
   recurse task
@@ -1783,7 +1852,9 @@ partial def together (group : List (String × String)) : M Unit := do
       | failAt d.pos s!"{d.name} calls itself through others, so its body must start with a match on a parameter"
     unnamed p e
     let some r := names.idxOf? x | failAt p s!"{x} is not a parameter of {d.name}"
-    let task : Task := ⟨d.name,d.law,names,bs,s,r,(List.range names.length).filter (· != r),out,
+    let copied := s.ctx[names.length-1-r]?.any (YutaUsage.unrestricted ·.mode)
+    let open_ := waitsFor r ((List.range names.length).filter (· != r)) d.law copied (← isInfo s.mods out)
+    let task : Task := ⟨d.name,d.law,names,bs,s,r,open_,out,
       arms.map fun (q,b) => ⟨[q],[],b,q.pos⟩,p,true,[],[]⟩
     return (key,d,bs,task)
   let old := (← get).holes.length

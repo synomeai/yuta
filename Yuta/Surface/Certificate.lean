@@ -701,12 +701,17 @@ def marked? (ps : List Piece) (q : Piece) (m : q ∈ ps) (v : View) (e : v.w = q
     every _ fun r _ => every _ fun h _ => sure _
   let ⟨once⟩ ← every (P := fun i : Inst => ∀ p ∈ i.ctors, ∀ q ∈ i.ctors, p.1 = q.1 → p.2 = q.2) v.w.insts fun _ _ => sure _
   let ⟨data⟩ ← every (P := fun i : Inst => ∀ r ∈ ps, ∀ p ∈ r.world.env.families, isEq p.1 = true → (r.map.fam p.1).name ≠ (q.map.fam i.family).name) v.w.insts fun _ _ => every _ fun _ _ => sure _
+  -- The converse view of the same separation, for a match on an equation.
+  let ⟨distinct⟩ ← every (P := fun p : String × Bool × Family => isEq p.1 = true →
+      ∀ r ∈ ps, ∀ i ∈ r.world.insts, (r.map.fam i.family).name ≠ (q.map.fam p.1).name)
+    v.w.env.families fun _ _ => sure _
   let ⟨known⟩ ← every (P := fun i : Inst => (v.w.env.families.lookup i.family).isSome = true) v.w.insts fun _ _ => sure _
   some ⟨{
     names := fun i n _ _ h => ⟨q,m,i,e ▸ n,rfl,h⟩
     same := fun i m _ _ _ a ⟨r,n,h,n',f,b⟩ => same i m r n h n' f _ a _ b rfl
     once := fun i m _ _ _ a b => once i m _ a _ b rfl
-    eq := fun k p k' h => ⟨q,m,(k,p),e ▸ lookupMem h,k',rfl⟩
+    eq := fun k p k' h => ⟨⟨q,m,(k,p),e ▸ lookupMem h,k',rfl⟩,
+      fun _ _ ⟨r,mr,i,mi,eq,_⟩ => distinct (k,p) (lookupMem h) k' r mr i mi eq⟩
     data := fun i m ⟨r,n,p,n',k,h⟩ => data i m r n p n' k h
     known := fun i m => Option.isSome_iff_exists.mp (known i m)}⟩
 

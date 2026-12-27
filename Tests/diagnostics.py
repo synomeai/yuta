@@ -44,6 +44,24 @@ told("  fn ack(a: N, b: N): N { match a { Z => Y;\n    S(m) => match b { Z => T;
 # The kernel refuses a whole declaration; the place is found by leaving parts out.
 told("  fn f(r: R, s: R): R { match r { R(a) =>\n    r; } }\n", [(7, "r;")], (1, 0),
      "f does not use every value as declared", "s: use it exactly once here")
+# A wrong type inside the term is no wrong use of a value, and its place is found too.
+told("""  data D(n: N, m: N) { D(n: N, m: N): D(n, m); }
+  law d(n: N): D(n, add(n, n)) { D(n, add(n, n)) }
+  law l(n: N): n == n { match d(n) as z { D(_, _) => refl; } }
+""", [(8, "match d")], (1, 0), "type mismatch: a part of this")
+# A hole uses nothing, so what the kernel does not take is a type in front of it.
+# (That it does not take this one is a limit of `match w as e`, and no fault of the program.)
+told("""  data U { U(N, N); }
+  data F(n: N, l: N) { F(n: N): F(n, Z); }
+  data Q(u: U) { Q(a: N, l: N, F(add(a, a), l)): Q(U(add(a, a), l)); }
+  law l(u: U, h: Q(u)): Q(u) { match h { Q(a, l, w) => match w as e { F(_) => ?h; }; } }
+""", [(9, "?h")], (1, 0), "the type of e does not hold together here: type mismatch")
+# Two types with one short name are written with their modules, wherever they are read together.
+TWICE = "}\nLibrary A { data T { O; } }\nLibrary B { data T { I; } }\nLibrary C { use A; use B;\n  data L[X] { L(X); }\n"
+told(TWICE + "  fn g(x: A.T): B.T { x }\n", [(11, "x")], (1, 0), "found    A.T\n  expected B.T\n    x: A.T\n  ⊢ B.T")
+told(TWICE + "  fn g(x: L[A.T]): L[B.T] { x }\n", [(11, "x")], (1, 0), "found    L[A.T]\n  expected L[B.T]")
+told(TWICE + "  fn g: A.T -> A.T { fn(x: B.T) { x } }\n", [(11, "x: B")], (1, 0), "parameter x has type B.T, but A.T was expected")
+told(TWICE + "  fn g(x: A.T): L[A.T] { x }\n", [(11, "x")], (1, 0), "found    T\n  expected L[T]")
 # An equation is false, or only its proof is wrong.
 told("  law l(a: N): add(a, Z) == S(a) { match a { Z =>\n    refl; S(m) => refl; } }\n", [(7, "refl; S"), (7, "refl; }")], (2, 0),
      "the law l is false at a = Z")

@@ -57,15 +57,15 @@ def candidate(name):
     let (n, e) = h; clash(stops(play(n, badMoment, Last)), loop(n), e)
   }
   law clash(b: Bit, x: b == 0, y: b == 1): Never {
-    match b { 0 => absurd(y); 1 => absurd(x); }
+    match b { 0 => match y { }; 1 => match x { }; }
   }
 }
 '''
     return source + '''
   law reject(h: Told(here(badMoment), files(badMoment), End, More(9, End))): Never {
-    match h { ''' + {'Gate':'Same(r, w, g, a, o, e) => absurd(e);',
-                     'Blank':'Same(r, w, g, a, o, e) => absurd(e);',
-                     'Vague':'Either(f, a, o, e, k) => absurd(e);'}.get(name,'') + ''' }
+    match h { ''' + {'Gate':'Same(r, w, g, a, o, e) => match e { };',
+                     'Blank':'Same(r, w, g, a, o, e) => match e { };',
+                     'Vague':'Either(f, a, o, e, k) => match e { };'}.get(name,'') + ''' }
   }
 }
 '''

@@ -162,7 +162,7 @@ Impl YutaAction : Action {
         Pattern => match ws {
           Part(p, Part(r, z)) => Shape(both(t, shape(t, p), shapes(r)));
           Part(ps, z) => Shape(Make(t, shapes(ps)));
-          _ => match kind(t) { Under => Shape(Any(t)); _ => Shape(Var(t)); };
+          _ => match kind(t) { Under => Shape(Any(t)); Own => Shape(Make(t, Nil)); _ => Shape(Var(t)); };
         };
         // An opening sign, a comma or a semicolon with the rest of the list, or its closing sign.
         _ => match ws { Part(r, z) => r; _ => Absent; };
