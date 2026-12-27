@@ -59,3 +59,26 @@ with TemporaryDirectory(dir=tmp) as td:
             z=call(cmd,fs)
             check(z[0]==1 and 'bad' in z[1],cmd,z)
 print(counts)
+# Vary both constants independently and include mismatched pairs.
+with TemporaryDirectory(dir=tmp) as td:
+    for n in range(64):
+        a,b=r.choices('LH',k=2)
+        term=r.choice(['(I, P) : ','(J, Q) : ','(I, Q) : ',''])
+        parts=['Spec '+term+'S { data B { L; H; } fn f: B; law a: f == L; }',
+            'Impl I : S { fn f { '+a+' } }','Proof P : S(I) { law a { refl } }',
+            'Impl J : S { fn f { '+b+' } }','Proof Q : S(J) { law a { refl } }',
+            'Library C { use S; fn answer: B { f } }']
+        fs=[]
+        for k,t in enumerate(parts):
+            path=Path(td,f'{k}.yuta')
+            path.write_text(t)
+            fs.append(path)
+        r.shuffle(fs)
+        for cmd in ['check','run']:
+            z=call(cmd,fs)
+            if term=='(I, Q) : ':check(z[0]==1 and 'type mismatch' in z[1],z)
+            elif 'H' in [a,b]:check(z[0]==1 and 'two sides differ' in z[1],z)
+            elif cmd=='check':check(z[0]==0,z)
+            elif term:check(z==(0,'L'),z)
+            else:check(z[0]==1 and 'choose one' in z[1],z)
+print(counts)

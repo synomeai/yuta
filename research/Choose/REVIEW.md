@@ -51,6 +51,26 @@ yuta_review "$TMPDIR/q.yuta"
 
 最初は `checked, open: S.f, S.a`、追加後は `unknown name bad`。P はどちらも不在。validate が採用先と同名の I の欠落を許し、cs が Q を除く。compare は自己比較で equivalent、exchange は仕様を出力、run と fill は I,P の不足を報告した。RESULT が述べる保留の範囲であり、ファイルがそろった候補だけに限る命題とは区別する。
 
+### 独立な実装を加えるだけで ?p の法則が消える（依頼5）
+
+[ready.yuta](review/ready.yuta) は I を未提供にし、無関係な T には唯一の J を用意した。誤った証明も不足した部品宣言もない。
+
+```sh
+head -n 1 "$d/ready.yuta" > "$TMPDIR/first.yuta"
+yuta_review "$TMPDIR/first.yuta"
+yuta_review "$d/ready.yuta"
+yuta_review run "$d/ready.yuta" -- g
+```
+
+最初は unfinished、?p : S(I)、nothing fills S.a、目標 f == f。後の2回は unfinished と ?p : S(I) だけ。Choice.forCheck が T,J を先に検査し、Main.checkProgram がその範囲内でしか pending の法則を探さず終了する。I が存在しても、次の4行を ready.yuta のコピーに追加すると同じ結果になる。未指定の U が I の依存先になり、全ファイルがある状態でも S が最初の検査から外れる。
+
+```text
+Impl I : S { use U; fn f { L } }
+Spec U { data D { A; } fn h: D; }
+Impl X : U { fn h { A } }
+Impl Y : U { fn h { A } }
+```
+
 ### ?p の一覧が消える（依頼5）
 
 [pending.yuta](review/pending.yuta) では別の P が b を欠く。
@@ -86,6 +106,8 @@ main は checked、L、操作 f に関するコメント、equivalent、Exchange
 ### 無作為試験
 
 `python3 "$d/randomized.py"`。種 20261228、48組。名前の接尾辞、L/H、ファイル順、壊す部品を変えた。各回で単一候補の main 比較、2組の切替と省略、二段の use、非採用 Impl または Proof の bad を検査した。main との fill・compare・exchange 比較は先頭6組、同じ順で採用だけを変える比較と交換は先頭10組。check 288、run 288、fill 60、compare 90、exchange 90、計816呼び出しで期待との不一致なし。版番号はこの生成器の接尾辞に含めていない。
+
+続く64組では法則を f == L に固定し、各実装の返り値を独立に選び、正しい採用2通り、逆の証明、採用なしを混ぜた。check と run の128呼び出しで、偽の法則や引数違いの受理はなかった。合わせて112組、944呼び出し。
 
 ### compare が追加した完成候補の本文を見ない（依頼2、CLAIMS 6）
 

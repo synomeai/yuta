@@ -73,4 +73,23 @@ with TemporaryDirectory(dir=tmp) as td:
     expect([f],1,'unfinished','?p')
     expect(['exchange',f,'--',f,'--',d/'move.yuta'],0,'exchangeable')
     expect(['fill',f],0,'Proof ShownS')
+with TemporaryDirectory(dir=tmp) as td:
+    f=d/'ready.yuta'
+    first=Path(td,'first.yuta')
+    first.write_text(f.read_text().splitlines()[0])
+    expect([first],1,'S.a')
+    for args in [[f],['run',f,'--','g']]:
+        assert expect(args,1,'unfinished')=='unfinished\n?p : S(I)'
+    full=Path(td,'full.yuta')
+    full.write_text(f.read_text()+'''Impl I : S { use U; fn f { L } }
+Spec U { data D { A; } fn h: D; }
+Impl X : U { fn h { A } }
+Impl Y : U { fn h { A } }''')
+    assert expect([full],1,'unfinished')=='unfinished\n?p : S(I)'
+    for args in commands(d/'body.yuta'):
+        assert '?x' not in expect(args,1,'P: nothing fills S.b')
+    for a,b in [('S','T'),('T','S')]:
+        fs=[d/f'order{k}.yuta' for k in [a,b]]
+        msg=expect(['exchange',*fs,'--',*fs],1,'f_same','g_same')
+        assert (msg.index('f_same')<msg.index('g_same'))==(a=='S')
 print('cases passed')
