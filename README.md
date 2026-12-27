@@ -4,24 +4,29 @@
 
 **Let's build a world without software bugs.**
 
-Yuta lets you prove what your program does and reason about the resources it uses.
+Yuta is a programming language for proving what your code does, how much work it performs, and how it manages memory.
 
-- **Dependent types** express specifications in types.
-- **Linear types** let the checker enforce how many times a resource is used.
-- **Formal verification** lets you write programs and proofs in the same language.
+## Keeping up with faster software development
 
-Yuta separates specifications, implementations, and proofs. As software evolves, you can keep a specification fixed and check each new implementation against it.
+As AI speeds up development, we need to check that each change still meets the same requirements. Yuta lets you keep a specification fixed and verify new implementations against it, whoever wrote them.
 
 ## What can you prove?
 
-| Engineering question | Property checked in Yuta |
-|---|---|
-| How much work and storage does a copy require? | [CopyCost](Examples/CopyCost.yuta) proves that copying *n* bits preserves the input sequence, takes 2*n* read/write steps, and uses *n* output cells. |
-| Can a write corrupt another allocation? | [Allocator](Examples/Allocator/Laws.yuta) proves that writing to one live block preserves the value read from a distinct live block. |
-| Can a new reader handle old messages? | [Compatibility](Examples/Compatibility.yuta) proves that the new reader recovers every payload written by the old encoder. |
-| Can a queue change representation without losing its contents? | [Queue](Examples/Queue/Move.yuta) proves that migration preserves the sequence of items and that subsequent insertions keep the two representations in sync. |
+- **Memory management** — [Nested allocations](Examples/Allocator/Client.yuta) restore the original memory map when their scopes end. [Writing to one live block](Examples/Allocator/Laws.yuta) preserves the contents of other live blocks.
+- **Work and storage** — [Copying n bits](Examples/CopyCost.yuta) preserves the sequence, takes 2n read/write steps, and uses n output cells.
+- **Backward compatibility** — [A new reader](Examples/Compatibility.yuta) recovers every payload written by an older encoder.
+- **Data migration** — [A queue](Examples/Queue/Move.yuta) preserves item order across a change of representation. Further insertions keep both versions in sync.
+- **Protocol security** — [A signed command receiver](Examples/SignedCommand.yuta) accepts only authorized commands, assuming that every verified command was signed by the trusted signer and that the signer signs only authorized commands.
 
-The copy example counts operations and output cells in an explicit model. It does not predict elapsed time or peak process memory.
+Each proof is scoped to its model. The copy example does not predict peak process memory. The command example assumes signature authenticity and does not establish replay protection or the security of a cryptographic algorithm.
+
+## How it works
+
+Dependent types let you express specifications as types and write programs and proofs in the same language. Linear types let you require exactly one use of a resource. Yuta separates specifications (`Spec`), implementations (`Impl`), and proofs (`Proof`).
+
+### Referential transparency (in progress)
+
+Replacing an expression with its value should preserve the meaning of the program. [Lean 4 proofs](research/SharedEvaluation.lean) establish that successful evaluations of the same entry in the same environment yield a unique value that can be shared in a pure consumer. The general substitution theorem for arbitrary Yuta source contexts is still in progress.
 
 ## Example
 
@@ -52,7 +57,9 @@ d=Examples/Format
 
 "$yuta" Examples/CopyCost.yuta
 "$yuta" Examples/Compatibility.yuta
-"$yuta" Examples/Allocator/Spec.yuta Examples/Allocator/FirstFit.yuta Examples/Allocator/Laws.yuta
+"$yuta" Examples/Allocator/Spec.yuta Examples/Allocator/FirstFit.yuta Examples/Allocator/Laws.yuta Examples/Allocator/Client.yuta
+"$yuta" Examples/SignedCommand.yuta
+# checked, open: the signature interface remains abstract
 
 "$yuta" run "$d/Spec.yuta" "$d/Direct.yuta" -- upgrade 'Cons(V1, Cons(Data, Nil))'
 # Ok(Cons(V2, Cons(Data, Nil)))

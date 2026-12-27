@@ -4,24 +4,29 @@
 
 **バグのない世界を作ろう。**
 
-Yuta は、プログラムの振る舞いと、計算やメモリにかかるコストを一緒に検証できる言語です。
+Yuta は、プログラムの正しさから、計算量、メモリの使い方まで、数学的に検証できるプログラミング言語です。
 
-- **依存型** — プログラムの仕様を型として表現できます。
-- **線形型** — 資源を何回使うかをコンパイル時に検査できます。
-- **形式検証** — プログラムと数学的な証明を同じ言語で書けます。
+## 加速するソフトウェア開発に、正しさの保証を。
 
-Yuta では、仕様・実装・証明を分離しています。開発のスピードが上がっても、仕様を固定したまま実装を変更し、そのたびに同じ法則が成り立つかを確かめられます。
+AI でコードを書く速度が上がるほど、変更後も正しさを確かめられることが重要になります。Yuta では、仕様を固定したまま、人間や AI が書いた新しい実装を同じ基準で検証できます。
 
 ## 何を証明できる？
 
-| 開発中の問い | Yuta で証明する性質 |
-|---|---|
-| コピーには何回の操作とどれだけのメモリが必要か？ | [コピー](Examples/CopyCost.yuta)では、長さ n のビット列を変えずに複製でき、読み書きは計 2n 回、出力に必要な領域は n セルです。 |
-| 書き込みで別の領域を壊さないか？ | [メモリアロケータ](Examples/Allocator/Laws.yuta)では、使用中のブロックに書き込んでも、別の使用中のブロックから読み出す値は変わりません。 |
-| 新しいソフトウェアで古いデータを読めるか？ | [後方互換性](Examples/Compatibility.yuta)では、旧版が書き出したどのメッセージも、新版の読み手が元の内容に復元できます。 |
-| 内部表現を変更してもデータを引き継げるか？ | [キューの移行](Examples/Queue/Move.yuta)では、移行後も要素の順序が保たれ、さらに要素を追加しても新旧のキューの内容が一致します。 |
+- **メモリ管理** — [アロケータの利用例](Examples/Allocator/Client.yuta)では、確保処理が何重に入れ子になっても、処理後のメモリマップが開始時と一致し、確保した領域が残らないことを証明します。[別の使用中の領域を壊さないこと](Examples/Allocator/Laws.yuta)も検証できます。
+- **計算量とメモリ使用量** — [コピーの例](Examples/CopyCost.yuta)では、長さ n のビット列を正しく複製するのに、読み書きが計 2n 回、出力領域が n セル必要だと証明します。
+- **後方互換性** — [旧版が書き出したメッセージ](Examples/Compatibility.yuta)を、新版がすべて元の内容に復元できることを証明します。
+- **データ移行** — [キューの内部表現を変えても](Examples/Queue/Move.yuta)、要素の順序が保たれ、移行後に要素を追加しても新旧の内容が一致することを証明します。
+- **プロトコルの安全性** — [署名付きコマンドの例](Examples/SignedCommand.yuta)では、署名の検証に通るのは信頼する署名者が署名した命令だけで、署名者は許可した命令にだけ署名すると仮定します。このとき、受信側が受理する命令はすべて許可済みだと証明できます。
 
-コピーの例で数えるのは、モデルで定義した読み書きと出力用のセルです。実機での処理時間やプロセス全体のピークメモリは対象外です。
+証明の範囲は仕様とモデルで決まります。コピーの例は実機のピークメモリを予測するものではありません。署名の例も、暗号方式そのものの安全性や、過去の命令の再送を防ぐことまでは保証しません。
+
+## どうやって実現する？
+
+依存型で仕様を型として表現し、プログラムと数学的証明を同じ言語で書けます。線形型で、資源をちょうど1回使うことを要求できます。仕様（`Spec`）、実装（`Impl`）、証明（`Proof`）は分けて記述します。
+
+### 参照透過性（研究中）
+
+式をその計算結果で置き換えても、プログラムの意味が変わらない性質です。同じ環境で同じ入口式を評価して成功したとき、結果は一意であり、その値を使う純粋な計算で再利用できることを[Lean 4 で証明しました](research/SharedEvaluation.lean)。任意の Yuta プログラムの中で式を置き換えられるという一般定理は研究中です。
 
 ## 例：ファイル形式の更新
 
@@ -53,7 +58,9 @@ d=Examples/Format
 
 .lake/build/bin/yuta Examples/CopyCost.yuta
 .lake/build/bin/yuta Examples/Compatibility.yuta
-.lake/build/bin/yuta Examples/Allocator/Spec.yuta Examples/Allocator/FirstFit.yuta Examples/Allocator/Laws.yuta
+.lake/build/bin/yuta Examples/Allocator/Spec.yuta Examples/Allocator/FirstFit.yuta Examples/Allocator/Laws.yuta Examples/Allocator/Client.yuta
+.lake/build/bin/yuta Examples/SignedCommand.yuta
+# checked, open: 署名の前提は未実装です
 # 検査してから実行する
 .lake/build/bin/yuta run $d/Spec.yuta $d/Direct.yuta -- upgrade 'Cons(V1, Cons(Data, Nil))'
 # Ok(Cons(V2, Cons(Data, Nil)))
