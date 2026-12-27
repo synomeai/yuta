@@ -65,12 +65,12 @@ partial def text : Val → Option String
 /-- The kernel's value of a call. Nothing is hidden from this reader. -/
 def kernel (w : World) (key : String) (types : List TRef) (inputs : List String) : Err String := do
   let some (e : FnEntry) := w.fns.lookup key | throw "unknown"
-  let (f,w) ← (demand {} key types).run w
+  let (f,w) ← w.step (demand {} key types)
   let mut (world,ty,t) := (w,f.ty,UK2.Expr.global f.key)
   let mods := (w.types.map fun (k,_) => (k.splitOn ".").head!).eraseDups
   for src in inputs do
     let .pi _ _ a b ← UK2.compute ty | throw "arity"
-    let (x,w') ← (do full (← check {mods := e.scope ++ mods} (← parseTerm src) a) : M UK2.Expr).run world
+    let (x,w') ← world.step (do full (← check {mods := e.scope ++ mods} (← parseTerm src) a))
     (world,ty,t) := (w',UK2.subst [x] b,.app t x)
   return {world with readers := none, shapes := []}.print [] (← world.env.kernel.read (← world.env.kernel.answer t))
 

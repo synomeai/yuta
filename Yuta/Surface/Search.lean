@@ -70,7 +70,7 @@ private def locals (h : Hole) : List (String × Expr) :=
     return (x,← spelled h (lift (i+1) (← h.ctx[i]?).ty))
 
 /-- Whether `x` has been taken apart already: its value is known here. -/
-private def valued (h : Hole) (x : String) : Bool := h.known.get.any (·.startsWith (x ++ " = "))
+private def valued (h : Hole) (x : String) : Bool := h.known.get.any fun k => k.head == x && k.value.isSome
 
 /-- Source text for a term, when it can be written in this scope. -/
 private def quote (w : World) (h : Hole) (t : Expr) : Option Syn := do

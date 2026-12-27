@@ -77,7 +77,7 @@ def sameCalls (w : World) (key : String) (t u : Expr) : Bool :=
       let some (e : FnEntry) := w.fns.lookup key | return false
       let .done f := e.state | return false
       let (args,_) ← xs.foldlM (fun (args,ty) src => do
-        let .pi _ _ a b ← normal ty | throw "arity"
+        let .pi _ _ a b ← normal ty | throw (.said "arity")
         let x ← full (← check {mods := e.scope} (← parseTerm src) a)
         return (args ++ [x],subst [x] b)) (([] : List Expr),f.ty)
       return (← normal (apps t args)) == (← normal (apps u args))

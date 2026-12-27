@@ -1,5 +1,5 @@
 import Yuta.Surface.AfterNames
-import Yuta.Surface.Reread
+import Yuta.Surface.Approval
 
 namespace Tests.AfterNames
 open Surface
@@ -8,10 +8,7 @@ open Surface
 bodies or two failed translations never count as equal. -/
 private def program (src : String) : Err World := do
   let all ← parse "names" src
-  let b ← build all
-  unless b.owed.isEmpty do throw "unfinished"
-  Reread.everything all b
-  return b.world
+  return (release (← certify build all)).world
 
 private def code (src : String) : Err UK2.Expr := do
   let w ← program ("Library A { data N { Z; S(N); } " ++ src ++ " }")
@@ -47,7 +44,7 @@ private def checkShadow (x : String) : Bool :=
 -- when every reference to it is changed as well.
 private def result (helper body entry : String) : Err String := do
   let w ← program ("Library A { data N { Z; } fn " ++ helper ++ ": N { Z } fn f: N { " ++ body ++ " } }")
-  run w entry []
+  w.run entry []
 
 #guard (result "inner" "inner" "A.f").toOption == some "Z"
 #guard (result "other" "other" "A.f").toOption == some "Z"
@@ -69,7 +66,7 @@ private def branch (k : String) (j : Nat) : Option Nat := do
 private def client (provider imported entry : String) : Option String := do
   let w ← (program ("Library " ++ provider ++ " { data N { Z; } fn zero: N { Z } } " ++
     "Library Client { use " ++ imported ++ "; fn f: N { zero } }")).toOption
-  (run w entry []).toOption
+  (w.run entry []).toOption
 
 #guard client "Before" "Before" "Client.f" == some "Z"
 #guard client "After" "After" "Client.f" == some "Z"

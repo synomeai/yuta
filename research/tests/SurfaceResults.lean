@@ -44,7 +44,7 @@ theorem completion {X : Type} (propose : X → Option (List Module)) (prepare : 
       rw [e]
       exact ok
 
-def executions (w : World) := fun key inputs => run w key inputs
+def executions (w : World) := fun key inputs => w.run key inputs
 
 theorem world_sufficient (prepare : Builder) :
     Keeps (fun r : Σ src, {b // Approved prepare src b} => (release r.2).world)
@@ -121,7 +121,7 @@ private def agrees : Err Bool := do
   return t == term && i.family == table.family && i.ctors == table.ctors &&
     w.env.kernel.module.scope.at_ (w.env.kernel.entry (.global "A.f")) == .intro k 0 [] &&
     ((w.env.kernel.fams.sig.find k).any (·.params == 0)) &&
-    (run w "A.f" []).toOption == some "Z"
+    (w.run "A.f" []).toOption == some "Z"
 
 #guard agrees.toOption == some true
 

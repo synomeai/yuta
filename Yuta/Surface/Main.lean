@@ -32,7 +32,7 @@ private def runs {prepare : Builder} (all : List Module) (b : CheckedWorld prepa
       calls := (text.splitOn "\n").filter (· != "") |>.map (·.splitOn "\t")
     for src in calls.flatten do
       MonadExcept.ofExcept (settled all home {file := "input", line := 1, col := 1} "the input" ((← MonadExcept.ofExcept (parseTerm src)).resolve (.at all home)).names)
-    for c in calls do IO.println (← MonadExcept.ofExcept (run b.world key c))
+    for c in calls do IO.println (← MonadExcept.ofExcept (b.run key c))
 
 /-- Where a refused equation is false: the law itself, or only what is left to prove. -/
 private def witness (tries : Nat) (w : World) (h : Hole) : String :=
@@ -62,7 +62,8 @@ private def tell (told : IO.Ref Told) (w : World) : IO Unit := do
       told.modify fun t => {t with faults := (none,m)::t.faults}
       IO.eprintln m
   for h in w.holes do
-    let .wrong m := h.kind | continue
+    let .wrong r := h.kind | continue
+    let m := r.show
     let now ← told.get
     -- What is only said of a whole declaration is said once.
     if now.faults.any fun (p,n) => n == m && (p.isNone || p == some h.pos) then continue
@@ -100,6 +101,7 @@ private def check (files rest : List String) : Run UInt32 := do
 or changed; nothing is written to a file. -/
 private def fill (files : List String) (most : Nat) : Run UInt32 := do
   let all := oneName (← readAll files)
+  -- Only to say what is wrong. Each answer below was checked by itself.
   discard <| MonadExcept.ofExcept (build all)
   if let some c ← MonadExcept.ofExcept (contradiction all) then
     IO.println (c.show ++ "\n\n" ++ printed (c.program.drop all.length))
@@ -124,8 +126,7 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
 
 private def compare (a b proofs : List String) : Run UInt32 := do
   let (a,b,proofs) := (← readAll a,← readAll b,← readAll proofs)
-  -- What both say in the same words is compared as words. Words that mean nothing are no answer.
-  for all in [a,b] do discard <| MonadExcept.ofExcept (build all)
+  let (a,b) := (← MonadExcept.ofExcept (readable build a),← MonadExcept.ofExcept (readable build b))
   -- What is given proves the second Spec over the holes of the first. For the
   -- other direction, compare the other way round.
   let there ← MonadExcept.ofExcept (follows a b proofs {left := 800})
@@ -144,7 +145,7 @@ private def compare (a b proofs : List String) : Run UInt32 := do
     | .unsettled ms => IO.println s!"{title}: still to be proved\n{printed ms}"
   -- Everything follows from laws that contradict each other.
   for (title,s) in [("first",a),("second",b)] do
-    if let .ok (some c) := contradiction (oneName (interface s)) then
+    if let .ok (some c) := contradiction (oneName (interface s.modules)) then
       IO.println s!"the {title} Spec contradicts itself: {", ".intercalate c.laws}"
   return match there,back with
     | .unsettled _,_ | _,.unsettled _ => 1
@@ -152,8 +153,8 @@ private def compare (a b proofs : List String) : Run UInt32 := do
 
 private def exchange (old new move rest : List String) : Run UInt32 := do
   let (old,new,move) := (← readAll old,← readAll new,← readAll move)
-  for v in [old,new] do discard <| MonadExcept.ofExcept (accept v)
-  let v ← MonadExcept.ofExcept (sideBySide old new false)
+  let taken := fun (all : List Module) => return (release (← MonadExcept.ofExcept (certify build all))).readable
+  let v ← MonadExcept.ofExcept (sideBySide (← taken old) (← taken new) false)
   let spec ← MonadExcept.ofExcept v.exchange
   if move.isEmpty then
     IO.println (printed [spec])

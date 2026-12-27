@@ -27,7 +27,7 @@ def Verdict.waits : Verdict → Bool
 /-- What the state says about who uses each single-use value. -/
 def Verdict.shares : Verdict → List (String × List (Option String × String))
   | .open_ hs => hs.filterMap fun h => match h.kind with
-    | .wanted => some (short h.key,h.budget.map fun (i,t) => (h.names[i]?,t))
+    | .wanted => some (short h.key,h.budget.map fun (i,t) => (h.names[i]?,t.show))
     | _ => none
   | _ => []
 

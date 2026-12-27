@@ -1,10 +1,30 @@
 import Yuta.Surface.Reread
 
-/-! Evidence for the operational boundary. A builder determines which
-assumptions may remain open. Passing rereading does not by itself prove
-the semantic statement Meaning.Target.Faithful. -/
+/-! Evidence for the operational boundary. What a program still needs is its
+context `Γ`: the holes that its authors owe, and those that a Spec leaves to
+others. Three types say how much of `Γ` is left, and each is made from the one
+before by one check:
+
+- `Readable`: `prepare` reads it, and anything may be open. What compares Specs
+  takes this.
+- `CheckedWorld`: its authors owe nothing, and it was read again. A hole of a
+  Spec may still be open. What runs or compiles single functions takes this.
+- `Closed` (Yuta/Surface/Closed.lean): `Γ = ·`. What applies the functions to values from outside takes this.
+
+A builder determines which assumptions may remain open. Passing rereading does
+not by itself prove the semantic statement Meaning.Target.Faithful. -/
 namespace Surface
 abbrev Builder := List Module → Err Built
+
+/-- Modules that `prepare` can read. -/
+structure Readable (prepare : Builder) where
+  modules : List Module
+  reads : ∃ b, prepare modules = .ok b
+
+def readable (prepare : Builder) (all : List Module) : Err (Readable prepare) :=
+  match made : prepare all with
+  | .error e => .error e
+  | .ok b => .ok ⟨all,b,made⟩
 
 def Approved (prepare : Builder) (all : List Module) (b : Built) :=
   prepare all = .ok b ∧ b.owed = [] ∧ Reread.everything all b = .ok ()
@@ -14,6 +34,13 @@ that each was read are not carried into execution. -/
 structure CheckedWorld (prepare : Builder) (all : List Module) where
   world : World
   valid : ∃ b, Approved prepare all b ∧ b.world = world
+
+def CheckedWorld.readable {prepare : Builder} {all : List Module} (c : CheckedWorld prepare all) : Readable prepare :=
+  ⟨all,c.valid.imp fun _ h => h.1.1⟩
+
+/-- A hole that is still open stops the calls that need it, and no others. -/
+def CheckedWorld.run {prepare : Builder} {all : List Module} (c : CheckedWorld prepare all) (key : String) (inputs : List String) : Err String :=
+  c.world.run key inputs
 
 def release {prepare : Builder} {all : List Module}
     (b : {b // Approved prepare all b}) : CheckedWorld prepare all :=
