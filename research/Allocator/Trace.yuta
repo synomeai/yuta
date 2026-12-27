@@ -1,0 +1,51 @@
+// Regression trace for both policies. Three singletons fill the arena.
+// Free the two ends, try length two, free the middle, try length three.
+Library Trace {
+  use Allocator;
+  data TraceResult { EarlyFailure; UnexpectedFit; NotMerged; Merged(N, N, N); }
+  fn endWith(s: State, x: TraceResult): TraceResult { match close(s) { Done => x; } }
+  fn lastRead(mid: N, v: N, a: N, n: N, reply: IO(a, n)): TraceResult {
+    match reply { Back(b, j, s, k, y) => endWith(free(s, b, j, k), Merged(mid, v, y)); }
+  }
+  fn lastWrite(mid: N, v: N, a: N, n: N, i: Offset(n), reply: IO(a, n)): TraceResult {
+    match reply { Back(b, j, s, k, x) => lastRead(mid, v, b, j, read(s, b, j, k, i)); }
+  }
+  fn whole(mid: N, v: N, n: N, i: Offset(n), g: Grant(n)): TraceResult {
+    match g { Full(j, t) => endWith(t, NotMerged);
+      Got(j, t, a, q) => lastWrite(mid, v, a, j, i, write(t, a, j, q, i, 5)); }
+  }
+  fn middle(a: N, n: N, reply: IO(a, n)): TraceResult {
+    match reply { Back(b, j, s, k, v) =>
+      whole(b, v, 2, Later(1, Later(0, First(0))), alloc(free(s, b, j, k), 2)); }
+  }
+  fn holes(g: Grant(1), b: N, j: N, k: Key(b, j)): TraceResult {
+    match g {
+      Got(n, t, a, q) => endWith(free(free(t, a, n, q), b, j, k), UnexpectedFit);
+      Full(n, t) => middle(b, j, read(t, b, j, k, First(j)));
+    }
+  }
+  fn ends(a: N, n: N, q: Key(a, n), b: N, j: N, k: Key(b, j), c: N, i: N, reply: IO(c, i)): TraceResult {
+    match reply { Back(e, m, z, f, y) => holes(alloc(free(free(z, a, n, q), e, m, f), 1), b, j, k); }
+  }
+  fn third(a: N, n: N, q: Key(a, n), b: N, j: N, k: Key(b, j), g: Grant(0)): TraceResult {
+    match g {
+      Full(i, w) => endWith(free(free(w, a, n, q), b, j, k), EarlyFailure);
+      Got(i, w, c, h) => ends(a, n, q, b, j, k, c, i, write(w, c, i, h, First(i), 4));
+    }
+  }
+  fn marked(a: N, n: N, q: Key(a, n), b: N, j: N, reply: IO(b, j)): TraceResult {
+    match reply { Back(d, l, v, r, x) => third(a, n, q, d, l, r, alloc(v, 0)); }
+  }
+  fn second(a: N, n: N, q: Key(a, n), g: Grant(0)): TraceResult {
+    match g {
+      Full(j, u) => endWith(free(u, a, n, q), EarlyFailure);
+      Got(j, u, b, k) => marked(a, n, q, b, j, write(u, b, j, k, First(j), 9));
+    }
+  }
+  fn fragmented: TraceResult {
+    match alloc(init(3), 0) {
+      Full(n, t) => endWith(t, EarlyFailure);
+      Got(n, t, a, q) => second(a, n, q, alloc(t, 0));
+    }
+  }
+}

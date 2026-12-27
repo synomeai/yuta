@@ -1,0 +1,6 @@
+Library DoubleFree {
+  use Allocator;
+  fn twice(s: State, a: N, n: N, k: Key(a, n)): State {
+    free(free(s, a, n, k), a, n, k)
+  }
+}

@@ -1,0 +1,11 @@
+// Accepted. The ticket's indices say where and how large, but not which arena.
+Library CrossHeap {
+  use Allocator;
+  fn wrong(g: Grant(0)): Unit {
+    match g {
+      Full(n, s) => close(s);
+      Got(n, s, a, q) => match close(s) { Done => close(free(init(0), a, n, q)); };
+    }
+  }
+  fn mixed: Unit { wrong(alloc(init(1), 0)) }
+}
