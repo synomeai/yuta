@@ -288,6 +288,60 @@ def link (d p : Kernel) (fills : List (Option String)) (rename : String → Stri
     let t := act ((p.bodies.get? k).getD (.global k))
     {d with level := d.level.insert (rename k) (place i), bodies := d.bodies.insert (rename k) t}) old
 
+/-- Some family without constructors has an inhabitant over the remaining holes.
+Only typing matters here, including for laws checked in index mode. -/
+def ProvesEmpty (d : Kernel) : Prop :=
+  ∃ key g xs t, d.fams.sig.find key = some g ∧ g.shape.rows = [] ∧
+    _root_.Param.Types d.fams.sig (OneContext.scope d.module.items).ctx t (.fam key xs)
+
+/-- Recover the evidence from the actual checked declaration. A function into
+an empty family, or an assumption with no body, is not a certificate. -/
+def emptyLaw? (d : Kernel) (name : String) : Option (PLift d.ProvesEmpty) := do
+  let n ← d.level.get? name
+  guard (n < d.module.items.length)
+  match mem : d.module.items[d.module.items.length - 1 - n]? with
+  | some ⟨m, .fam key xs, some t⟩ =>
+    match found : d.fams.sig.find key with
+    | some g =>
+      if empty : g.shape.rows = [] then
+        some ⟨by
+          obtain ⟨x,ys,j⟩ := d.module.built.inhabitedFamily d.log.tabled.table.1.tidy (List.mem_of_getElem? mem)
+          exact ⟨key,g,ys,x,found,empty,j⟩⟩
+      else none
+    | none => none
+  | _ => none
+
+/-- A link into any larger checked table still cannot close this part. -/
+theorem ProvesEmpty.notWhole {p : Kernel} (bad : p.ProvesEmpty) {L : Fams}
+    (log : OneContext.Log L) (larger : OneContext.Larger p.fams L)
+    (l : OneContext.Linked L p.module.items) : ¬ OneContext.Whole l.out.items := by
+  obtain ⟨key,g,xs,t,found,empty,j⟩ := bad
+  obtain ⟨K,T⟩ := log.tabled.table
+  exact fun w => l.conflict T K w (larger.find _ _ found) empty
+    (OneContext.typesGrow larger p.log.tabled.table.1.known K.tidy j)
+
+/-- The name bookkeeping after `linkAll` leaves the linked items unchanged. -/
+theorem linkConflict {d p out : Kernel} {fills rename act} (bad : p.ProvesEmpty)
+    (made : d.link p fills rename act = some out) : ¬ OneContext.Whole out.module.items := by
+  unfold link at made
+  obtain ⟨u,_,made⟩ := Option.bind_eq_some_iff.mp made
+  obtain ⟨l,_,made⟩ := Option.bind_eq_some_iff.mp made
+  have same : out.module.items = l.out.items := by
+    cases made
+    apply List.foldlRecOn (motive := fun k : Kernel => k.module.items = l.out.items)
+    · rfl
+    · rintro k h ⟨key,i⟩ _
+      dsimp only
+      by_cases b : k.level.contains (rename key) = true
+      · rw [ite_eq_left b]; exact h
+      · rw [ite_eq_right b]; exact h
+  rw [same]
+  exact bad.notWhole u.log u.left l
+
+#print axioms emptyLaw?
+#print axioms ProvesEmpty.notWhole
+#print axioms linkConflict
+
 /-- Whether a closed term may run once. `OneContext.Built.safe` says what this establishes. -/
 def accepts (d : Kernel) (t ty : Expr) : Bool :=
   fixedAt 0 t && fixedAt 0 ty && match OneContext.termR d.log.tabled.table.2.ready d.module.known (d.entry t) (d.entry ty) with

@@ -302,6 +302,29 @@ theorem Linked.term (ok : Ready D.sig) {is t a u} (l : Linked D is) (j : TermOK 
     (free : ∀ i m, l.ren.back i = none → l.out.scope.names[i]? = some m → Fits m 0) :
     TermOK D (OneContext.scope l.out.items) (run l.ren.sub t) (run l.ren.sub a) (l.ren.pull u) := l.out.eq ▸ l.ext.term ok j free
 
+/-- A completed link supplies a closed typed substitution for the entire part. -/
+theorem Linked.values {is} (l : Linked D is) (w : Whole l.out.items) :
+    ∃ σ, Maps D.sig σ (scope is).ctx [] ∧ ∀ i, l.out.scope.sub (l.ren.to i) = UK3.run σ ((scope is).sub i) := by
+  obtain ⟨T,f,e⟩ := l.ext
+  cases f with
+  | @mk σ h m =>
+    have z : h = [] := by
+      have := e.ctx
+      rw [l.out.eq,wholeCtx w] at this
+      exact this.symm
+    subst z
+    exact ⟨σ,m.typed,fun i => congrFun e.sub i⟩
+
+/-- Even a law without a usage budget rules out a completed link. -/
+theorem Linked.conflict (T : Table D) (K : Declared D.sig) {is}
+    (l : Linked D is) (w : Whole l.out.items)
+    {key g xs t} (found : D.sig.find key = some g) (empty : g.shape.rows = [])
+    (j : Types D.sig (scope is).ctx t (.fam key xs)) : False := by
+  obtain ⟨_,maps,_⟩ := l.values w
+  exact noClosedMap K T.closed maps found empty j
+
+#print axioms Linked.values
+#print axioms Linked.conflict
 #print axioms Built.grow
 #print axioms DataOK.grow
 #print axioms union

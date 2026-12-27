@@ -617,9 +617,20 @@ structure Contradiction where
   /-- The module with the proof stands last. -/
   program : List Module
   checked : CheckedWorld build program
+  /-- Evidence taken from a definition in the checked kernel, including index laws. -/
+  refuted : checked.world.env.kernel.ProvesEmpty
   /-- The laws it uses, by module. -/
   laws : List String
   says : List Conflict.Said
+
+/-- No implementation can be linked with the checked part to obtain a closed world. -/
+theorem Contradiction.noCompletion (c : Contradiction) :
+    ¬ ∃ (i : World) (l : Linking), linkAll c.checked.world i = .ok l ∧
+      OneContext.Whole l.out.env.kernel.module.items := by
+  rintro ⟨_,_,linked,whole⟩
+  exact linkAllConflict c.refuted linked whole
+
+#print axioms Contradiction.noCompletion
 
 /-- A name that means nothing yet. -/
 private def unused (all : List Module) (x : String) : String :=
@@ -690,13 +701,15 @@ def contradiction (all : List Module) (splits : Nat := 3) (size : Nat := 3) (lef
   let program := (← (all ++ [ask]).mapM fun m => parse m.name m.text).flatten
   -- What is not accepted is no answer.
   let checked ← match certify build program with | .ok c => pure (release c) | .error _ => return none
+  -- Recover the typed witness independently of how the search built the source.
+  let some ⟨refuted⟩ := checked.world.env.kernel.emptyLaw? (title ++ "." ++ no) | return none
   let base := (more.flatMap fun d => (d.body.map (Syn.refs [])).getD []).filterMap fun x => do
     let k ← declares (all ++ [ask]) ask x
     guard (all.any fun m => m.items.any fun | .fn d => d.law && m.name ++ "." ++ d.name == k | _ => false)
     return k
   let names := ", ".intercalate (base.eraseDups.map short)
   let front := more.map fun d => (⟨[],[],some ("for every x: " ++ (d.out.map Syn.text |>.getD ""),s!"{d.name}, by induction from {names}"),0⟩ : Conflict.Said)
-  return some {program, checked, laws := (p.laws.filter fun l => !l.startsWith (ask.name ++ ".")) ++ base, says := front ++ p.says}
+  return some {program, checked, refuted, laws := (p.laws.filter fun l => !l.startsWith (ask.name ++ ".")) ++ base, says := front ++ p.says}
 
 /-- The proof for people. A line is numbered when it says something, and names
 the lines it comes from. -/

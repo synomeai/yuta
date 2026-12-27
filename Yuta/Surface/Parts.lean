@@ -430,16 +430,7 @@ the part stand for in the result is what they stood for in the part, with
 closed members of the types of the holes in their place. So `same` and what
 `Fit` says of unknown types is all that is left to compare. -/
 theorem linkedValues {D : OneContext.Fams} {is : List OneContext.Item} (l : OneContext.Linked D is) (w : OneContext.Whole l.out.items) :
-    ∃ σ, _root_.Param.Maps D.sig σ (OneContext.scope is).ctx [] ∧ ∀ i, l.out.scope.sub (l.ren.to i) = UK3.run σ ((OneContext.scope is).sub i) := by
-  obtain ⟨T,f,e⟩ := l.ext
-  cases f with
-  | @mk σ h m =>
-    have z : h = [] := by
-      have := e.ctx
-      rw [l.out.eq,OneContext.wholeCtx w] at this
-      exact this.symm
-    subst z
-    exact ⟨σ,m.typed,fun i => congrFun e.sub i⟩
+    ∃ σ, _root_.Param.Maps D.sig σ (OneContext.scope is).ctx [] ∧ ∀ i, l.out.scope.sub (l.ren.to i) = UK3.run σ ((OneContext.scope is).sub i) := l.values w
 
 /-- An entry of a part, in the linked program: what `after τ θ` says of its name
 is what the kernel has for it. -/
