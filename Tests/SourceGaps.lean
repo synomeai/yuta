@@ -91,9 +91,8 @@ def trials : List (String × Bool × String × String) := [
   ("the same, by rewrite",true,moved ++ "fn f(n: N): N { Z }",moved ++ "fn f(n: N): N { first({ rewrite lie(fn(x) { match x { Z => T; S(k) => T; } }); Nil }) }"),
   ("the same, on a parameter",true,moved ++ "fn f(v: Vec(Z)): N { Z }",moved ++ "fn f(v: Vec(Z)): N { let w: Vec(S(Z)) = { rewrite <- lie(fn(x) { match x { Z => T; S(k) => T; } }); v }; match w { Cons(n, x, r) => Z; Nil => S(Z); } }"),
   ("a case that cannot happen, after a function given to an unknown one",false,higherNever,higherNever),
-  ("a function that captures another value beside a label of that name",true,"fn f(h: (N -> N) -> N): N { Z }",twice "(x: Z, x)"),
-  ("the same, without the label",true,"fn f(h: (N -> N) -> N): N { Z }",twice "(Z, x)"),
-  ("the same, where the captured value does not matter",false,"fn f(h: (N -> N) -> N): N { Z }",twice "(x: Z, Z)"),
+  ("a function that captures another value",true,"fn f(h: (N -> N) -> N): N { Z }",twice "(Z, x)"),
+  ("the same, where the captured value does not matter",false,"fn f(h: (N -> N) -> N): N { Z }",twice "(Z, Z)"),
   ("no case, by an unknown function",false,empty ++ "fn f(h: N -> V): N { Z }",empty ++ "fn f(h: N -> V): N { match boom(fn(x) { match x { Z => h(Z); S(k) => h(k); } }) { } }"),
   ("match on the result of a function that waits",false,given ++ "fn f(k: N): N { match at0(fn(y) { match y { Z => k; S(j) => j; } }) { Z => Z; S(i) => i; } }",given ++ "fn f(k: N): N { match at0(fn(y) { match y { Z => k; S(j) => j; } }) { Z => Z; S(i) => i; } }"),
   ("the same, another result",true,given ++ "fn f(k: N): N { match at0(fn(y) { match y { Z => k; S(j) => j; } }) { Z => Z; S(i) => i; } }",given ++ "fn f(k: N): N { match at0(fn(y) { match y { Z => S(k); S(j) => j; } }) { Z => Z; S(i) => i; } }"),
@@ -165,22 +164,16 @@ def waiting : IO Unit := do
   IO.ofExcept (Reread.compare made b.world)
   tell "one constant for two functions that wait" true !(Reread.compare written b.world).isOk
 
-/-- What a law returns can be part of what a function computes. -/
+/-- What a law returns cannot be part of what a function computes, so another
+body of the law is never another answer. Such programs are refused before the
+comparison. -/
 def taken : IO Unit := do
-  let program := fun x => head ++ "law some(n: N): (m: N, m == m) { (" ++ x ++ ", refl) } fn f(n: N): N { let (m, e) = some(n); m } }"
-  let made ← IO.ofExcept (parse "kernel" (program "Z"))
-  let written ← IO.ofExcept (parse "kernel" (program "S(n)"))
-  let b ← IO.ofExcept (build made)
-  IO.ofExcept (Reread.compare made b.world)
-  tell "a function takes another value from a law" true !(Reread.compare written b.world).isOk
-  -- A law with `inject` is not read, so the program is accepted and a change is not seen.
-  let program := fun x => head ++ "law some(index a: N, index b: N, e: S(a) == S(b), n: N): (m: N, a == b) { (" ++ x ++ ", inject(e)) }
-    fn f(n: N): N { let (m, e) = some(Z, Z, refl, n); m } }"
-  let made ← IO.ofExcept (parse "kernel" (program "n"))
-  let written ← IO.ofExcept (parse "kernel" (program "Z"))
-  let b ← IO.ofExcept (build made)
-  IO.ofExcept (Reread.compare made b.world)
-  tell "the same, from a law with inject" false !(Reread.compare written b.world).isOk
+  for program in ["law some(n: N): (m: N, m == m) { (n, refl) } fn f(n: N): N { let (m, e) = some(n); m } }",
+      "law some(index a: N, index b: N, e: S(a) == S(b), n: N): (m: N, a == b) { (n, inject(e)) }
+        fn f(n: N): N { let (m, e) = some(Z, Z, refl, n); m } }"] do
+    let all ← IO.ofExcept (parse "kernel" (head ++ program))
+    let told := match build all with | .error e => ((toString e).splitOn "which gives a value").length == 2 | .ok _ => false
+    tell "a function takes a value from a law" true told
 
 /-- A name with type arguments is a declaration, also where a variable has the
 name. -/
