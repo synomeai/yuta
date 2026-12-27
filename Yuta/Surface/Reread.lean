@@ -1132,6 +1132,9 @@ them does not matter. What no part made for itself was made while a hole was
 filled, and is read in the linked world, with the types. -/
 def everything (all : List Module) (b : Built) (joins := true) : Err Unit := do
   let among := fun (all ms : List Module) => let names := ms.map (·.name); all.filter fun m => names.contains m.name
+  let sources := oneName all
+  for m in b.parts.flatMap (·.part.modules) do
+    unless sources.any m.same do throw s!"{m.name} was checked with another source"
   -- One program is read, in every part: what the linked world wrote out.
   let full ← b.world.written all
   let mut done := {}

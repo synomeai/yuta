@@ -73,6 +73,12 @@ private def tell (told : IO.Ref Told) (w : World) : IO Unit := do
     IO.eprintln (h.show ++ witness tries w h)
   (← IO.getStderr).flush
 
+/-- Each `rewrite` that never changed a goal, in the order of the source. -/
+private def idle (w : World) : List String :=
+  let before := fun (p q : Pos) => p.file < q.file || p.file == q.file && (p.line < q.line || p.line == q.line && p.col ≤ q.col)
+  ((w.rewrites.toList.filterMap fun (p,g) => g.map (p,·)).mergeSort fun a b => before a.1 b.1).map fun (p,g) =>
+    s!"warning: {p.show}: this rewrite leaves the goal as it is: {g}"
+
 /-- Tell what is wrong in modules that were refused with `why`. Each fault is
 told as soon as its declaration was read, and the rest is read on. Nothing that
 is found here can accept them. -/
@@ -81,6 +87,8 @@ private def diagnose (all : List Module) (why : String) : Run UInt32 := do
   match ← (liftM ((assessing all true).follow (tell told)) : Run (Err (Except Refused Built))) with
   | .error e => throw e
   | .ok (.error r) =>
+    -- What is wrong may be that one of these did not do what it was written for.
+    for m in idle (r.faults.foldl (fun w f => w.learn f.1) {}) do IO.eprintln m
     let waiting := (r.faults.filterMap fun (_,h) => if h.kind matches .waiting _ then some h.pos else none).eraseDups
     throw s!"{(← told.get).faults.length} wrong, {waiting.length} waiting for them"
   | .ok (.ok _) => throw why
@@ -97,6 +105,7 @@ private def check (files rest : List String) : Run UInt32 := do
     if rest.isEmpty then
       let missing := openHoles all
       IO.println (if missing.isEmpty then "checked" else s!"checked, open: {", ".intercalate (missing.map Prod.snd)}")
+      for m in idle b.world do IO.println m
       -- What is still open may ask for the impossible. This only warns: what a
       -- short look finds must not decide what is accepted.
       if let .ok (some c) := contradiction (oneName all) 1 2 300 then

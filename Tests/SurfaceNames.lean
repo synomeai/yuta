@@ -134,6 +134,14 @@ private def owner (source : String) : Option (Option String × Option String) :=
   Library M { use B; }" == some (none,none)
 #guard Surface.Names.walk (fun _ => []) (List.replicate 4096 "x" ++ ["y"]) ["x","y"] == ["x","y"]
 
+-- What is written out is read back as the same program.
+private def back (e : String) : Bool := Id.run do
+  let .ok ms := parse "test" ("Library L { fn f: " ++ e ++ " { match " ++ e ++ " as h { _ => x; } } }") | return false
+  let .ok ns := parse "test" ("\n".intercalate (ms.map Module.text)) | return false
+  return ms.length == ns.length && (ms.zip ns).all fun (m,n) => m.same n
+#guard ["(A)","(A, B)","((A, B), C)","((A, B) -> C)","((A) -> C)","((a: A, B) -o C)","(x == y)","(x == (a, b))",
+  "(x == (A -> B))","(x == ((A, B) -> C))","((x == y) -> z == w)","((A -> B) -> C)","f(x, (A, B) -> C)"].all back
+
 #print axioms Surface.Names.call_lookup
 #print axioms Surface.Syn.call_iff
 #print axioms Surface.Names.correct

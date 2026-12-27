@@ -1,0 +1,141 @@
+Proof MachineRight : Parser for Machine {
+  use Grammar;
+  use Action;
+  use Sets;
+  use Lookahead;
+
+  // Values one after another.
+  fn append(a: Values, b: Values): Values {
+    match a { Empty => b; Word(k, r) => Word(k, append(r, b)); Part(v, r) => Part(v, append(r, b)); }
+  }
+  law append_empty(a: Values): append(a, Empty) == a {
+    match a { Empty => refl; Word(k, r) => { rewrite append_empty(r); refl }; Part(v, r) => { rewrite append_empty(r); refl }; }
+  }
+  law put_append(a: Values, k: Token, b: Values): append(put(a, k), b) == append(a, Word(k, b)) {
+    match a { Empty => refl; Word(j, r) => { rewrite put_append(r, k, b); refl }; Part(v, r) => { rewrite put_append(r, k, b); refl }; }
+  }
+  law part_append(a: Values, w: Value, b: Values): append(add_part(a, w), b) == append(a, Part(w, b)) {
+    match a { Empty => refl; Word(j, r) => { rewrite part_append(r, w, b); refl }; Part(v, r) => { rewrite part_append(r, w, b); refl }; }
+  }
+
+  // Trees for what the stack still has to read.
+  data Trees { Nothing; Also(Tree, Trees); }
+  fn fit(us: Trees, st: Stack): Answer {
+    match us {
+      Nothing => match st { Base => Yes; _ => No; };
+      Also(t, r) => match st { Base => No; Frame(x, i, vs, q, s) => both(follows(t, q), fit(r, s)); };
+    }
+  }
+  fn text(us: Trees): Tokens { match us { Nothing => End; Also(t, r) => join(show(t), text(r)); } }
+  // What comes out at the bottom, when `vs` was read at the top.
+  fn result(us: Trees, st: Stack, vs: Values): Values {
+    match us {
+      Nothing => vs;
+      Also(t, r) => match st { Base => vs; Frame(x, i, ws, q, s) => result(r, s, append(ws, Part(build(x, i, vs), mean(t, q)))); };
+    }
+  }
+
+  law only_right(vs: Values, v: Value, e: only(vs) == Good(v)): vs == Part(v, Empty) {
+    match vs {
+      Empty => absurd(e);
+      Word(k, w) => absurd(e);
+      Part(u, w) => match w { Word(k, z) => absurd(e); Part(k, z) => absurd(e); Empty => { rewrite inject(e); refl }; };
+    }
+  }
+  law loop_right(n: Nat, ss: Symbols, vs: Values, st: Stack, ts: Tokens, v: Value, e: loop(n, ss, vs, st, ts) == Good(v)):
+      (t: Tree, us: Trees, (join(show(t), text(us)) == ts, follows(t, ss) == Yes, fit(us, st) == Yes,
+        result(us, st, append(vs, mean(t, ss))) == Part(v, Empty))) {
+    match n {
+      0 => absurd(e);
+      S(m) => match ss {
+        None => match st {
+          Base => match ts {
+            Next(k, r) => absurd(e);
+            End => (Done, Nothing, (refl, refl, refl, { rewrite append_empty(vs); only_right(vs, v, e) }));
+          };
+          Frame(x, i, ws, q, s) => {
+            let (t, us, a, b, c, d) = loop_right(m, q, add_part(ws, build(x, i, vs)), s, ts, v, e);
+            (Done, Also(t, us), (a, refl, { rewrite b; c },
+              { rewrite append_empty(vs); rewrite <- part_append(ws, build(x, i, vs), mean(t, q)); d }))
+          };
+        };
+        Then(Eat(w), q) => match ts {
+          End => absurd(e);
+          Next(k, r) => match fits(w, kind(k)) as f {
+            No => absurd(e);
+            Yes => {
+              let (t, us, a, b, c, d) = loop_right(m, q, put(vs, k), st, r, v, e);
+              (Leaf(k, t), us, ({ rewrite a; refl }, b, c, { rewrite <- put_append(vs, k, mean(t, q)); d }))
+            };
+          };
+        };
+        Then(Read(x), q) => match way(ways(x), pick(x, first(ts))) as f {
+          Never => absurd(e);
+          By(p) => {
+            let (c, us, a, b, g, d) = loop_right(m, p, Empty, Frame(x, pick(x, first(ts)), vs, q, st), ts, v, e);
+            match us {
+              Nothing => absurd(g);
+              Also(t, ws) => (Node(pick(x, first(ts)), c, t), ws, (
+                { rewrite join_twice(show(c), show(t), text(ws)); a },
+                { rewrite b; both_left(follows(t, q), fit(ws, st), g) },
+                both_right(follows(t, q), fit(ws, st), g),
+                d));
+            }
+          };
+        };
+      };
+    }
+  }
+  law right(ts, v, e) {
+    let (t, us, a, b, c, d) = loop_right(add(budget(ts), cost(whole)), whole, Empty, Base, ts, v, e);
+    match us { Also(u, r) => absurd(c); Nothing => (t, ({ rewrite <- join_end(show(t)); a }, b, d)); }
+  }
+
+  law loop_finds(t: Tree, ss: Symbols, x: Name, rest: Tokens, more: Nat, vs: Values, st: Stack,
+      f: (k: Kind) -> covered(ss, x, k) == Yes, g: after(x, first(rest)) == Yes, e: follows(t, ss) == Yes):
+      loop(add(steps(t), more), ss, vs, st, join(show(t), rest)) == loop(S(more), None, append(vs, mean(t, ss)), st, rest) {
+    match t {
+      Done => match ss { None => { rewrite append_empty(vs); refl }; Then(y, q) => absurd(e); };
+      Leaf(k, r) => match ss {
+        None => absurd(e);
+        Then(Read(y), q) => absurd(e);
+        Then(Eat(w), q) => {
+          rewrite both_left(fits(w, kind(k)), follows(r, q), e);
+          rewrite <- put_append(vs, k, mean(r, q));
+          loop_finds(r, q, x, rest, more, put(vs, k), st, f, g, both_right(fits(w, kind(k)), follows(r, q), e))
+        };
+      };
+      Node(i, c, r) => match ss {
+        None => absurd(e);
+        Then(Eat(w), q) => absurd(e);
+        Then(Read(y), q) => match way(ways(y), i) as h {
+          Never => absurd(e);
+          By(p) => {
+            let e1 = both_left(follows(c, p), follows(r, q), e);
+            let e2 = both_right(follows(c, p), follows(r, q), e);
+            let then = join(show(r), rest);
+            let a = implied(comes(q, x, first(then)), after(y, first(then)),
+              both_left(implies(comes(q, x, first(then)), after(y, first(then))), covered(q, x, first(then)), f(first(then))),
+              arrives(r, q, x, rest, e2, g));
+            rewrite join_twice(show(c), show(r), rest);
+            rewrite picked(y, i, first(join(show(c), then)), p, h, arrives(c, p, y, then, e1, a));
+            rewrite add_twice(steps(c), steps(r), more);
+            rewrite loop_finds(c, p, y, then, add(steps(r), more), Empty, Frame(y, i, vs, q, st), fn(k) { follow_on(y, i, k, p, h) }, a, e1);
+            rewrite <- part_append(vs, build(y, i, mean(c, p)), mean(r, q));
+            loop_finds(r, q, x, rest, more, add_part(vs, build(y, i, mean(c, p))), st,
+              fn(k) { both_right(implies(comes(q, x, k), after(y, k)), covered(q, x, k), f(k)) }, g, e2)
+          };
+        };
+      };
+    }
+  }
+  law finds(t, v, e, f) {
+    let (d, g) = enough(t, whole, e);
+    let h = loop_finds(t, whole, start, End, d, Empty, Base, fn(k) { only_after(after(start, k)) }, last, e);
+    rewrite g;
+    rewrite <- join_end(show(t));
+    rewrite h;
+    rewrite f;
+    refl
+  }
+}

@@ -36,7 +36,7 @@ partial def Syn.text (n : Nat := 0) : Syn → String
   | .lam _ ps b => "fn(" ++ ", ".intercalate (ps.map (Param.text n)) ++ ") { " ++ b.body n ++ " }"
   | .cases _ x e arms =>
     let rows := arms.map fun (p,b) => p.text ++ " => " ++ b.body (n+2) ++ ";"
-    let head := "match " ++ x.text n ++ (if e == "" then "" else " as " ++ e) ++ " {"
+    let head := "match " ++ side n x ++ (if e == "" then "" else " as " ++ e) ++ " {"
     let flat := head ++ String.join (rows.map (" " ++ ·)) ++ " }"
     if flat.length + n ≤ 96 && !flat.contains '\n' then flat else
       head ++ String.join (rows.map ("\n" ++ indent (n+2) ++ ·)) ++ "\n" ++ indent n ++ "}"
