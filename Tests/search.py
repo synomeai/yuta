@@ -484,7 +484,7 @@ def joint_cases():
     # Different names for the same definition. An empty Proof contributes no operation.
     same = "Library D { data B { A; Z; } } Library %s { use D; fn g:B { A } } Spec S { use %s; fn f:B; "
     texts = [same % ("L", "L") + "}", "Impl I : S { fn f { g } }",
-             "Library P { } " + same % ("R", "R") + "law l: f == Z; }", "Proof P : S { }"]
+             "Library P { } " + same % ("R", "R") + "law l: f == Z; }", "Proof P : S(I) { }"]
     for files in [("$0", "$1"), ("$0", "$1", "$3")]:
         code, out = yuta("compare", *files, "--", "$2", texts=texts)
         assert code == 0 and "S.l is false for\nImpl" in out and "no Impl to try" not in out, out
