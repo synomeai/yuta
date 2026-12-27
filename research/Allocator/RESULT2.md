@@ -8,4 +8,4 @@ y() { python3 research/Allocator/y.py "$@"; }
 y $i/{Mini,Split}.yuta
 y run $i/{Mini,Constant,Split}.yuta -- cross 1  # Done
 ```
-実物への移植と観測可能な影響を検査中。
+添字付きの Spec、Laws、Client は FirstFit と Last の双方で合格。全ヒープに同じ One を返しても全操作の法則が通る。demo は順に Seen(0, 7) と Seen(3, 7)、fragmented はともに Merged(1, 9, 5)。混用時の観測結果を検査中。

@@ -1,0 +1,36 @@
+// No implementation names, no assumption on the Id chosen by init.
+Library Project {
+  use Allocator;
+  fn name(p: (h: Id, State(h))): Id {
+    match p { (h, s) => match close(h, s) { Done => h; }; }
+  }
+  fn dispose(p: (h: Id, State(h))): Unit {
+    match p { (h, s) => close(h, s); }
+  }
+  law ended(c: N): dispose(init(c)) == Done {
+    match dispose(init(c)) { Done => refl; }
+  }
+  // Abstract over the equation AFTER opening the dependent pair.
+  // The proof refers to the closed expression init(c), not a second use of s.
+  fn project(p: (h: Id, State(h))): type (e: dispose(p) == Done) -> State(name(p)) {
+    match p { (h, s) => fn(e) { rewrite e; s }; }
+  }
+  fn identity(c: N): Id { name(init(c)) }
+  fn fresh(c: N): State(identity(c)) { project(init(c))(ended(c)) }
+
+  law same(c: N): identity(c) == name(init(c)) { refl }
+  fn move(h: Id, j: Id, a: N, n: N, k: Key(h, a, n), e: h == j): Key(j, a, n) {
+    rewrite <- e; k
+  }
+  fn transfer(c: N, d: N, e: identity(c) == identity(d), g: Grant(identity(c), 0)): Unit {
+    match g {
+      Full(h, n, s) => close(h, s);
+      Got(h, n, s, a, k) => match close(h, s) {
+        Done => close(identity(d), free(identity(d), fresh(d), a, n, move(h, identity(d), a, n, k, e)));
+      };
+    }
+  }
+  fn throughLaw(c: N): Unit {
+    transfer(c, c, same(c), alloc(identity(c), fresh(c), 0))
+  }
+}
