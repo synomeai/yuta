@@ -112,6 +112,27 @@ def nodes : Expr → Nat
 termination_by t => t
 decreasing_by all_goals first | (simp_wf; omega) | (have := List.sizeOf_lt_of_mem ‹_›; simp_wf; omega)
 
+/- Avoid the intermediate lists of sizes on every pass through the
+termination check. -/
+mutual
+private def count : Expr → Nat
+  | .pi _ _ a b | .lam _ _ a b | .sigma _ _ a b | .app a b => 1 + count a + count b
+  | .pack a b c | .split a b c => 1 + count a + count b + count c
+  | .intro _ _ xs | .fam _ xs => 1 + counts xs
+  | .elim _ _ m bs x => 1 + count m + count x + counts bs
+  | _ => 1
+private def counts : List Expr → Nat
+  | [] => 0
+  | t::ts => count t + counts ts
+end
+
+@[csimp] private theorem nodes_eq : nodes = count := by
+  funext t
+  induction t using Expr.rec (motive_2 := fun ts => (ts.map nodes).sum = counts ts) with
+  | nil => rfl
+  | cons => simp only [counts,List.map_cons,List.sum_cons, *]
+  | _ => simp only [nodes,count, *]
+
 abbrev Equations := List (Expr × Expr)
 
 /-- A state of the bottom-up tree automaton is a term in its class.
@@ -216,7 +237,7 @@ def settleIn (defs : List (String × Expr)) (facts : List (Expr × Expr)) (t : E
 Only the last part of settling it depends on the equations. -/
 namespace Prepared
 
-/-- In a table with only name keys, a subtree with no names is constant. -/
+/-- If every key contains a name, a subtree with no names is constant. -/
 private inductive Part (α : Type) where
   | fixed (x : α)
   | change (f : Equations → α)
@@ -233,30 +254,43 @@ private def combine (f : α → β → γ) : Part α → Part β → Part γ
     (combine f x y).run fs = f (x.run fs) (y.run fs) := by
   cases x <;> cases y <;> rfl
 
+private def transition : Part Expr → Part Expr
+  | .fixed t => .fixed t
+  | .change f => .change fun fs => target fs (f fs)
+
+private theorem emptyStep (q : Part Expr) : (transition q).run [] = q.run [] := by
+  cases q <;> rfl
+
 mutual
 private def plan : Expr → Part Expr
   | .global x => .change fun fs => target fs (.global x)
-  | .pi k b a t => combine (.pi k b) (plan a) (plan t)
-  | .lam k b a t => combine (.lam k b) (plan a) (plan t)
-  | .sigma b c a t => combine (.sigma b c) (plan a) (plan t)
-  | .app a t => combine Expr.app (plan a) (plan t)
-  | .pack a x y => combine (fun a p => .pack a p.1 p.2) (plan a) (combine Prod.mk (plan x) (plan y))
-  | .split x m t => combine (fun a p => .split a p.1 p.2) (plan x) (combine Prod.mk (plan m) (plan t))
-  | .fam k xs => combine (fun xs _ => .fam k xs) (plans xs) (.fixed ())
-  | .intro k j xs => combine (fun xs _ => .intro k j xs) (plans xs) (.fixed ())
-  | .elim k r m bs x => combine (fun m p => .elim k r m p.1 p.2) (plan m) (combine Prod.mk (plans bs) (plan x))
+  | .pi k b a t => transition <| combine (.pi k b) (plan a) (plan t)
+  | .lam k b a t => transition <| combine (.lam k b) (plan a) (plan t)
+  | .sigma b c a t => transition <| combine (.sigma b c) (plan a) (plan t)
+  | .app a t => transition <| combine Expr.app (plan a) (plan t)
+  | .pack a x y => transition <| combine (fun a p => .pack a p.1 p.2) (plan a) (combine Prod.mk (plan x) (plan y))
+  | .split x m t => transition <| combine (fun a p => .split a p.1 p.2) (plan x) (combine Prod.mk (plan m) (plan t))
+  | .fam k xs => transition <| combine (fun xs _ => .fam k xs) (plans xs) (.fixed ())
+  | .intro k j xs => transition <| combine (fun xs _ => .intro k j xs) (plans xs) (.fixed ())
+  | .elim k r m bs x => transition <| combine (fun m p => .elim k r m p.1 p.2) (plan m) (combine Prod.mk (plans bs) (plan x))
   | t => .fixed t
 private def plans : List Expr → Part (List Expr)
   | [] => .fixed []
   | t::ts => combine List.cons (plan t) (plans ts)
 end
 
-private def globalKey : Expr → Bool
-  | .global _ => true
-  | _ => false
+private theorem emptyPlan (t : Expr) : (plan t).run [] = t := by
+  induction t using Expr.rec (motive_2 := fun ts => (plans ts).run [] = ts) with
+  | nil | global | univ | var => rfl
+  | _ => simp only [plan,plans,emptyStep,runCombine, *]
 
-private theorem miss (h : fs.all (fun p : Expr × Expr => globalKey p.1) = true)
-    {t} (e : globalKey t = false) : target fs t = t := by
+private def hasName (t : Expr) : Bool :=
+  match plan t with
+  | .fixed _ => false
+  | .change _ => true
+
+private theorem miss (h : fs.all (fun p : Expr × Expr => hasName p.1) = true)
+    {t} (e : hasName t = false) : target fs t = t := by
   unfold target
   induction fs with
   | nil => rfl
@@ -267,25 +301,58 @@ private theorem miss (h : fs.all (fun p : Expr × Expr => globalKey p.1) = true)
     simpa only [List.lookup_cons,beq_eq_false_iff_ne.mpr ne,beq_eq_false_iff_ne.mpr (Ne.symm ne),
       Bool.false_eq_true,ite_false] using ih h.2
 
-private theorem runPlan {fs : Equations} (h : fs.all (fun p => globalKey p.1) = true) (t : Expr) :
+private theorem runStep {fs : Equations} (h : fs.all (fun p => hasName p.1) = true)
+    (t : Expr) (q : Part Expr) (e : plan t = transition q) :
+    (plan t).run fs = target fs (q.run fs) := by
+  cases q with
+  | change => rw [e]; rfl
+  | fixed x =>
+    have eq := emptyPlan t
+    rw [e] at eq
+    change x = t at eq
+    subst x
+    change (plan t).run fs = target fs t
+    rw [miss h (t := t) (by unfold hasName; rw [e]; rfl),e]
+    rfl
+
+private theorem runPlan {fs : Equations} (h : fs.all (fun p => hasName p.1) = true) (t : Expr) :
     (plan t).run fs = canon fs t := by
   induction t using Expr.rec (motive_2 := fun ts => (plans ts).run fs = ts.map (canon fs)) with
   | nil => rfl
   | cons => simp only [plans,runCombine,List.map_cons, *]
   | global => rw [canon_layer]; rfl
-  | _ =>
+  | univ | var =>
     rw [canon_layer,miss h (by rfl)]
-    simp only [plan,runCombine,layer, *] <;> rfl
+    rfl
+  | _ =>
+    rw [canon_layer, runStep h _ _ (by rw [plan])]
+    simp only [runCombine,layer, *]
 
 private def applyFacts (t : Expr) (p : Part Expr) (fs : Equations) :=
-  if fs.all (fun q => globalKey q.1) then p.run fs else canon fs t
+  if fs.all (fun q => hasName q.1) then p.run fs else canon fs t
+
+/-- Opening a name normally changes the subject of a match. Check that
+path before comparing all the branches. A match there is inconclusive. -/
+private def focus : Expr → Expr
+  | .elim _ _ _ _ x | .split x _ _ | .app x _ => focus x
+  | t => t
+
+private def unchanged (u t : Expr) : Bool :=
+  match focus t with
+  | .global k => focus u == .global k && u == t
+  | _ => u == t
+
+private theorem unchanged_eq (u t : Expr) : unchanged u t = (u == t) := by
+  by_cases h : u = t
+  · subst u; unfold unchanged; split <;> simp_all
+  · unfold unchanged; split <;> simp [h]
 
 /-- Cache just the first transition and the size of its input. Subsequent
 transitions still use the ordinary termination test, including its masks. -/
 private def reduce (t : Expr) (size : Thunk Nat) (p : Thunk (Part Expr)) (fs : Equations) : E Expr := do
   if fs.isEmpty then return t
   let u := applyFacts t p.get fs
-  if u == t then return t
+  if unchanged u t then return t
   let v ← compute u
   if v == u || v == t then return u
   if nodes v < size.get then reduceWith fs [] v else reduceWith fs [support fs t] v
@@ -312,7 +379,7 @@ private theorem reduce_eq (t : Expr) (fs : Equations) :
     · exact runPlan ‹_› _
     · rfl
   unfold reduce settleAt
-  simp only [Thunk.get,h]
+  simp only [Thunk.get,h,unchanged_eq]
   split
   · rfl
   rw [reduceWith]
