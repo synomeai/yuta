@@ -19,15 +19,8 @@ inductive Meets (s : Sig) : Expr → Expr → Expr → Prop where
 /-- Where no function waits, `equal` is a look at normal forms. -/
 theorem equalRun {n l r} (none : c.waiting = []) : equal (n+1) l r v c =
     match look v.bodies v.w.defs c.facts l r with | .ok (yes,_,_) => .ok (yes,c) | .error m => .error (.wrong m) := by
-  unfold equal
-  change Except.bind ((ofE (look v.bodies v.w.defs c.facts l r) : R _) v c) _ = _
-  cases look v.bodies v.w.defs c.facts l r with
-  | error => rfl
-  | ok r =>
-    obtain ⟨_ | _,l,r⟩ := r
-    · change (if (l == r || c.waiting.isEmpty) = true then (pure false : R Bool) else _) v c = _
-      rw [ite_eq_left (by simp [none])]; rfl
-    · rfl
+  apply equalQuietRun
+  rw [none]; exact mentionsNone _
 theorem equalLooks {n l r} (none : c.waiting = []) : (∀ {b d}, equal n l r v c = .ok (b,d) → d = c) ∧ ∀ {e}, equal n l r v c = .error e → ∃ m, e = .wrong m := by
   cases n with
   | zero => exact ⟨fun h => (by cases h),fun h => by cases h; exact ⟨_,rfl⟩⟩

@@ -24,6 +24,12 @@ def tell (x : String) (expected seen : Bool) : IO Unit := do
 
 def at_ := "data At(n: N) { At(n: N): At(n); } fn move(index a: N, index b: N, e: a == b, p: At(b)): At(a) "
 
+/-- A program whose rest is a function of the reply. The match of `say` is inside
+`fn(...)`, and `ask` takes the result apart. -/
+def talk (say : String) := "data W { W(N -> N); } fn get(t: W, n: N): N { match t { W(f) => f(n); } }
+  fn ask(q: N, k: N -> W): W { W(fn(h) { match h { Z => q; S(r) => get(k(r), r); } }) }
+  fn one(r: N): W { W(fn(h) { r }) } fn say(b: N): W { ask(b, fn(r) { " ++ say ++ " }) }"
+
 def trials : List (String × Bool × String × String) := [
   ("same",false,"fn f(n: N): N { match n { Z => Z; S(k) => f(k); } }","fn f(n: N): N { match n { Z => Z; S(k) => f(k); } }"),
   ("other result",true,"fn f(n: N): N { match n { Z => Z; S(k) => f(k); } }","fn f(n: N): N { match n { Z => Z; S(k) => S(f(k)); } }"),
@@ -36,6 +42,14 @@ def trials : List (String × Bool × String × String) := [
   ("proof of a law",false,"law f(n: N): n == n { refl }","law f(n: N): n == n { absurd(n) }"),
   ("wrong rewrite",false,"fn f(n: N, e: n == Z): N { n }","fn f(n: N, e: n == Z): N { rewrite e; n }"),
   ("rewrite the wrong way",true,at_ ++ "{ rewrite e; p }",at_ ++ "{ rewrite <- e; p }"),
+  ("a reply",false,talk "match r { Z => one(b); S(k) => one(k); }",talk "match r { Z => one(b); S(k) => one(k); }"),
+  ("a reply, the other field",true,talk "match r { Z => one(b); S(k) => one(k); }",talk "match r { Z => one(b); S(k) => one(b); }"),
+  ("a reply, the arms exchanged",true,talk "match r { Z => one(Z); _ => one(b); }",talk "match r { Z => one(b); _ => one(Z); }"),
+  ("a reply, one more question",true,talk "match r { Z => one(b); S(k) => one(k); }",talk "match r { Z => one(b); S(k) => ask(k, fn(x) { one(S(k)) }); }"),
+  -- Here the inner question is never the last one, so the value is the same for every reply.
+  ("a reply, a question that says the same",false,talk "match r { Z => one(b); S(k) => one(k); }",talk "match r { Z => one(b); S(k) => ask(k, fn(x) { one(k) }); }"),
+  ("a reply, the answer to the inner question",true,talk "match r { Z => one(b); S(k) => ask(k, fn(x) { match x { Z => one(k); _ => one(x); } }); }",
+    talk "match r { Z => one(b); S(k) => ask(k, fn(x) { match x { Z => one(k); _ => one(S(x)); } }); }"),
   ("arm that is never reached",false,"fn f(n: N): N { match n { Z => Z; S(k) => k; } }","fn f(n: N): N { match n { Z => Z; S(k) => k; _ => T; } }")]
 
 /-- `app` returns its second argument. -/

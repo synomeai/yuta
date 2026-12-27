@@ -1,0 +1,17 @@
+// What `wc` counts.
+Library Count {
+  use Word; use Bytes;
+  // `inside` says whether the last byte was in a word.
+  data Count { Count(lines: U64, words: U64, bytes: U64, inside: Bit); }
+  fn space(b: Byte): Bit { match b { 32 => 1; 9 => 1; 10 => 1; 11 => 1; 12 => 1; 13 => 1; _ => 0; } }
+  fn line(b: Byte): Bit { match b { 10 => 1; _ => 0; } }
+  fn plus(n: U64, b: Bit): U64 { match b { 0 => n; 1 => add(n, 1); } }
+  fn see(c: Count, b: Byte): Count {
+    match c { Count(l, w, n, inside) => match space(b) {
+      0 => Count(l, plus(w, flipBit(inside)), add(n, 1), 1);
+      1 => Count(plus(l, line(b)), w, add(n, 1), 0);
+    }; }
+  }
+  fn count(a: Bytes, c: Count): Count { match a { End => c; More(b, r) => count(r, see(c, b)); } }
+  fn none: Count { Count(0, 0, 0, 0) }
+}

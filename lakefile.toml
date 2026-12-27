@@ -42,6 +42,16 @@ root = "Tests.Host.Main"
 name = "host-cost"
 root = "Tests.Host.Cost"
 
+# Runs a tool of Examples/Tool.
+[[lean_exe]]
+name = "tool-host"
+root = "Tests.Host.Tool"
+
+# Two machines on the same file.
+[[lean_exe]]
+name = "host-speed"
+root = "Tests.Host.Speed"
+
 # Searches for counterexamples to the theory of one context.
 [[lean_exe]]
 name = "one-context"
