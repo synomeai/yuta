@@ -50,12 +50,13 @@ def case(spec,a,b):
         assert code==0 and out.endswith('exchangeable') and 'law see_same' in out,out
         print('xor -> xor: exchangeable')
     else:
-        assert 'Part has parameters, and such a state cannot be exchanged yet' in out,out
+        # The part of a base goes where the base goes.
+        assert 'fn movePart(index b: Base, s: Part(b)): Part@2(moveBase(b));' in out,out
         print(out)
         put('b',a.replace('Impl Old','Impl New'))
         assert call('spec','b')==(0,'checked')
         code,out=call('exchange',*args)
-        assert code==1 and 'Part has parameters' in out,out
+        assert code==1 and 'Part@2(moveBase(b))' in out,out
         print('identical fibres',out)
 
 with TemporaryDirectory() as tmp:

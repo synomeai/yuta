@@ -308,13 +308,15 @@ def Resolved.write (r : Resolved) : Item :=
 /-- A declaration that was made and not read: its variables are numbers, and each
 one that is used gets a name of its own to be written with. -/
 def Resolved.apart (r : Resolved) : Resolved := Id.run do
+  let keep := fun (x : Name) => (modifyGet fun xs => (x,xs ++ [x]) : StateM (List Name) Name)
+  let spoken := (r.item.walk (m := StateM (List Name)) pure (fun p x ts => return .name p (← keep x) ts) pure |>.run []).2
   let binds := r.item.names.filterMap fun | .bound i => some i | _ => none
   let mut used : List String := []
   let mut shown := r.shown
   for i in binds.eraseDups do
     let x := shown[i]?.getD ""
     -- Where it is only introduced it needs no name.
-    if x == "" && (binds.filter (· == i)).length == 1 then continue
+    if x == "" && !spoken.contains (.bound i) then continue
     let x := if x == "" then "x" else x
     let y := if used.contains x then fresh used x else x
     used := y::used

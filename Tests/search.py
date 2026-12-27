@@ -236,7 +236,7 @@ def offered_cases():
         (version("fn say(b: Bit): Bit { b }"), version("fn say(b: Bit): Bit { Off }"), ["say_same"]),
         # The same words in the Spec, over a Library that says something else.
         (over("b"), over("b"), []), (over("b"), over("Off"), ["see_same"]),
-        (version(each), version(each.replace("tick(s)", "s")), "cannot be checked: a relation between values of type State -> Bit cannot be made yet"),
+        (version(each), version(each.replace("tick(s)", "s")), ["each_same"]),
         (version(see), version(""), "the new version has no see with the same type"),
         (version(see), version("fn see(s: State, b: Bit): Bit { b }"), "the new version has no see with the same type"),
     ]:
@@ -261,6 +261,78 @@ def offered_cases():
     assert call(version("", lib % "On"), version("", lib % "On")) == (0, "exchangeable")
     assert call(version("", lib % "On"), version("", lib % "Off")) == (
         0, "exchangeable\nnot compared, because the Library is another program now: L.say, L.both")
+
+
+def rule_cases():
+    """One rule makes the laws of an exchange, by the form of each type."""
+    def version(spec, impl, proof=""):
+        return "Spec P { data Bit { Off; On; } data X; %s }\nImpl I : P { data X { %s } %s }" % (spec, *impl) + (proof and f" Proof Q : P for I {{ {proof} }}")
+    def exchange(old, new, *move):
+        texts = [old, new, *(["Impl M : Exchange { use I@2; %s fn moveX(s) { C } } Proof R : Exchange for M { use I; use I@2; law movedX(s%s) { All(s, C) } %s }" % move] if move else [])]
+        return yuta("exchange", "$0", "--", "$1", *(["--", "$2"] if move else []), texts=texts)
+    every = "data SameX(a: X, b: X@2) { All(index a: X, index b: X@2): SameX(a, b); }"
+    one, two = "A;", "C; D;"
+    # What a law asks, and that it can be given: functions, type parameters, equations, pairs.
+    for spec, fills, proof, law in [
+        ("fn go(k: X -> X, x: X): Bit;", "fn go(k, x) { Off }", "law go_same(k, l, h, x, y, e) { refl }",
+         "k_same: (index x: X, index x_new: X@2, SameX(x, x_new)) -> SameX(k(x), k_new(x_new))"),
+        ("fn id[T](x: T): T;", "fn id[T](x) { x }", "law id_same[T, U, W](p, q, x) { (x, refl, refl) }",
+         "(z: T_both, p(z) == id[T](p(x)), q(z) == id@2[T_new](q(x)))"),
+        ("fn with[T](x: T, s: X): (T, X);", "fn with[T](x, s) { (x, s) }", "law with_same[T, U, W](p, q, x, s, t, h) { Both(p, q, x, s, t, h) }",
+         "data SameX2[T, T_new, T_both](p: T_both -> T, q: T_both -> T_new, a: (T, X), b: (T_new, X@2))"),
+        ("fn cut(s: X): (r: X, s == s); fn eq(s: X, t: X, e: s == t): Bit;", "fn cut(s) { (s, refl) } fn eq(s, t, e) { Off }",
+         "law cut_same(s, t, h) { Both(s, t, s, t, refl, refl, h) } law eq_same(s, t, h, a, b, k, e, f) { refl }", "e: s == t, e_new: s_new == t_new)"),
+        ("data N { Z; S(N); } data V[A](n: N) { E: V[A](Z); C(index n: N, a: A, v: V[A](n)): V[A](S(n)); } fn put(index n: N, x: X, v: V[X](n)): V[X](S(n));",
+         "fn put(n, x, v) { P.C(n, x, v) }", "law put_same(n, x, y, h, v, w, k) { C(n, x, y, v, w, h, k) }", "data SameVX(n: N, n_new: N, a: V[X](n), b: V[X@2](n_new))"),
+    ]:
+        old, new = version(spec, (one, fills)), version(spec, (two, fills))
+        code, out = exchange(old, new)
+        assert code == 1 and law in out, (spec, out)
+        assert exchange(old, new, every, "", proof) == (0, "exchangeable"), (spec, exchange(old, new, every, "", proof))
+    # The interface may grow, and what it had stays, wherever it is written.
+    req = "data Req { %s } fn go(r: Req, s: X): X;"
+    go, kept = "fn go(r, s) { s }", "law go_same(r, q, e, s, t, h) { h }"
+    grown = version(req % "R; P; Q(Bit);", (two, go))
+    assert exchange(version(req % "P; Q(Bit);", (one, go)), grown, every, "", kept) == (0, "exchangeable")
+    # Every Spec says what the states of its own version are.
+    holds = "data N { Z; S; } data Holds(s: X, m: N); data Other(s: X, t: X); fn new: X; law first: Holds(new, Z); law other(s: X): Other(s, s);"
+    real = "data Holds(s: X, m: N) { H(s: X, m: N): Holds(s, m); } data Other(s: X, t: X) { O(s: X, t: X): Other(s, t); } fn new { %s }"
+    old, new = (version(holds, (c, real % c[0]), "law first { H(%s, Z) } law other(s) { O(s, s) }" % c[0]) for c in (one, two))
+    code, out = exchange(old, new)
+    assert "law movedX(s: X, m: N, h: Holds(s, m)): SameX(s, moveX(s));" in out and "Other" not in out, out
+    assert "law keeps_Holds_new(s: X, s_new: X@2, s_same: SameX(s, s_new)): (m: N, Holds@2(s_new, m));" in out, out
+    assert exchange(old, new, every, ", m, h", "law keeps_Holds(s, t, h) { (Z, I.H(s, Z)) } law keeps_Holds_new(s, t, h) { (Z, I@2.H(t, Z)) } law new_same { All(new, new@2) }") == (0, "exchangeable")
+    # Counterexamples to weaker rules. The same callback is used at two types, so equality at `T` is not enough.
+    see = "fn see[T](k: X -> T, l: T -> X): Bit;"
+    old, new = version(see, (one, "fn see[T](k, l) { Off }")), version(see, (two, "fn see[T](k, l) { match l(k(D)) { C => Off; D => On; } }"))
+    code, out = exchange(old, new, every, "", "law see_same[T, U, W](p, q, k, m, km, l, n, ln) { refl }")
+    assert code == 1 and "the two sides differ" in out, out
+    # An operation or a constructor that goes takes its history with it, also on the way to a third version.
+    new = "fn new: X;"
+    fill = "fn new { %s }"
+    less = "what the old version has may not go"
+    numbers = "has numbers, so all that it is made of has to be the same in both versions"
+    for one_, two_, reason in [
+        (req % "P; Q(Bit);", req % "P;", less),
+        (req % "P; Q(Bit);", req % "P; Q(Bit, Bit);", less),
+        (new + " fn hot(s: X): X;", new, "the new version has no hot with the same type"),
+        (new + " data D { P; Q; }", new, "the versions have different types D"),
+        # A number would mean another value, whether or not a function takes it.
+        (new + " data D { 0; 1; }", new + " data D { 1; 0; }", numbers),
+        (new + " data D { P; 0; }", new + " data D { P; 0; R; }", numbers),
+        (new + " data F { G; %s } data D { P(F, F) = 0; }" % "", new + " data F { G; %s } data D { P(F, F) = 0; }" % "K;", numbers),
+        (new + " data D[T] { P(T, T) = 0; } fn see(d: D[X]): Bit;", None, numbers),
+    ]:
+        bodies = lambda spec, c: " ".join(b for name, b in [("fn new", fill % c), ("fn go", go), ("fn hot", "fn hot(s) { s }"), ("fn see", "fn see(d) { Off }")] if name in spec)
+        two_ = two_ or one_
+        refused(reason, "exchange", "$0", "--", "$1", texts=[version(one_, (one, bodies(one_, "A"))), version(two_, (two, bodies(two_, "C")))])
+
+
+    # A type that only a Library has is no part of the Specs. If a number means another value there, that is said.
+    own = lambda ctors: "Library L { data D { %s } } " % ctors
+    see, off = "fn see(s: X): Bit;", "fn see(s) { Off }"
+    for ctors, note in [("1; 0;", "\nnot compared, because the Library is another program now: L.D"), ("0; 1;", "")]:
+        assert exchange(own("0; 1;") + version(see, (one, off)), own(ctors) + version(see, (two, off)), every, "", "law see_same(s, t, h) { refl }") == (0, "exchangeable" + note)
 
 
 def queue_cases():
@@ -462,6 +534,7 @@ def proof_cases():
 def main():
     queue_cases()
     offered_cases()
+    rule_cases()
     pasted_cases()
     spec_cases()
     moved_cases()
