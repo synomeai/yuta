@@ -223,13 +223,12 @@ theorem fromBuild (source : FromBuild) {ms b} (ok : Surface.build ms = .ok b) :
 theorem constant {env env' : Surface.Env} {k m a t}
     (ok : env.constant k m a (some t) = .ok env') :
     HasType env.kernel t a := by
-  unfold Surface.Env.constant at ok
-  simp only [bind,Except.bind,pure,Except.pure] at ok
-  split at ok
-  · cases ok
+  unfold Surface.Env.constant Surface.Env.attempt at ok
+  by_cases seen : env.globals.any (·.name == k)
+  · simp [seen,bind,Except.bind,Except.mapError,throw,throwThe,MonadExceptOf.throw] at ok
   · cases h : env.kernel.push (.const k ⟨m,a⟩ (some t)) with
     | some e => exact Typed11.pushed h
-    | none => simp [Surface.Env.push,h] at ok
+    | none => simp [seen,Surface.Env.push,h,bind,Except.bind,pure,Except.pure,Except.mapError,throw,throwThe,MonadExceptOf.throw] at ok
 
 #print axioms constant
 #print axioms fromBuild
