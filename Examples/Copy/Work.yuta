@@ -1,6 +1,6 @@
 // Work done on every byte, to see what the way a byte is kept costs.
 Library Work {
-  use World;
+  use Word; use Bytes;
   fn nil: Bytes { End }
   fn not(b: Bit): Bit { match b { 0 => 1; 1 => 0; } }
   fn flip(x: Byte): Byte { match x { B(a, b, c, d, e, f, g, h) => B(not(a), not(b), not(c), not(d), not(e), not(f), not(g), not(h)); } }

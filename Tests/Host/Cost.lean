@@ -34,7 +34,7 @@ def parts (w : World) (key : String) (inputs : List String) : Run (Array (String
   unless seen == (← lift' (UK25.payload k.families limit a)) do throw "disagree"
   t1 ← IO.monoNanosNow; ts := ts.push ("kernel compute",t1-t0); t0 := t1
   let s := (({world with readers := some e.scope, shapes := []} : World).print [] (← lift' (k.read a)) : String)
-  if s.length == 1 then throw "?"
+  if s.isEmpty then throw "nothing is shown"
   t1 ← IO.monoNanosNow; ts := ts.push ("print",t1-t0)
   return (ts,v)
 
@@ -104,9 +104,9 @@ def main (files : List String) : IO UInt32 := do
     for n in [64,512,4096] do
       let data := ByteArray.mk ((Array.range n).map fun i => UInt8.ofNat (i*37))
       let text := bytesText data
-      let (a,_) ← parts b.world "Copy.next" ["Reading",s!"Got({text})"]
-      let (c,_) ← parts b.world "Copy.ask" [s!"Writing({text})"]
-      let (d,_) ← parts b.world "Copy.next" [s!"Writing({text})","Done"]
+      let (a,_) ← parts b.world "Tool.next" ["start(End)",s!"Got({text})"]
+      let (c,_) ← parts b.world "Tool.turn" [s!"next(start(End), Got({text}))"]
+      let (d,_) ← parts b.world "Tool.next" [s!"next(start(End), Got({text}))","Done"]
       let sum := (a.toList.zip (c.toList.zip d.toList)).map fun (x,y,z) => (x.1,x.2+y.2+z.2)
       let whole := sum.foldl (· + ·.2) 0
       IO.println s!"{n} bytes: {whole/n} ns a byte. {", ".intercalate (sum.map fun (x,t) => s!"{x} {t*100/whole}%")}"

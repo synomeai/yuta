@@ -1,0 +1,126 @@
+// 主張1。入力を片ごとに読み、決まった分を書き、終わりに残りを書く道具は、どれも `Careful` である。
+Spec Flow {
+  use Word; use Bytes; use Wanted;
+  data Sum;
+  data Step { Step(Bytes, Sum); }           // 書いてよい分と、次の状態
+  fn none(arg: Bytes): Sum;
+  fn take(b: Bytes, c: Sum): Step;
+  fn rest(c: Sum): Bytes;
+  fn number(c: Sum): Byte;
+  // `read` を読み終え、`out` を書いた。
+  data Holds(arg: Bytes, read: Bytes, out: Bytes, c: Sum);
+  law nothing(arg: Bytes): Holds(arg, End, End, none(arg));
+  law takes(arg: Bytes, read: Bytes, out: Bytes, c: Sum, b: Bytes, o: Bytes, d: Sum, h: Holds(arg, read, out, c), e: take(b, c) == Step(o, d)):
+    Holds(arg, cat(read, b), cat(out, o), d);
+  law whole(arg: Bytes, read: Bytes, out: Bytes, c: Sum, h: Holds(arg, read, out, c)):
+    (cat(out, rest(c)) == makes(arg, read), number(c) == code(arg, read));
+}
+Impl Flows : Careful {
+  use Flow;
+  // `n` is the number when all is in place.
+  data State { Reading(Sum); Writing(Bytes, Sum); Resting(Sum); Closing(Byte); Dropping; Ended(Byte); }
+  fn start(arg) { Reading(none(arg)) }
+  fn turn(s) {
+    match s {
+      Reading(c) => Ask(Read); Writing(o, c) => Ask(Write(o)); Resting(c) => Ask(Write(rest(c)));
+      Closing(n) => Ask(Commit); Dropping => Ask(Discard); Ended(n) => Stop(n);
+    }
+  }
+  fn next(s, a) {
+    match s {
+      Reading(c) => match a { Got(b) => match take(b, c) { Step(o, d) => Writing(o, d); }; Eof => Resting(c); _ => Dropping; };
+      Writing(o, c) => match a { Done => Reading(c); _ => Dropping; };
+      Resting(c) => match a { Done => Closing(number(c)); _ => Dropping; };
+      Closing(n) => match a { Done => Ended(n); Failed => Dropping; _ => Ended(unsure); };
+      Dropping => Ended(kept);
+      Ended(n) => Ended(n);
+    }
+  }
+  // Writing already holds the *next* sum. The pending bytes belong
+  // on the right of the current temporary file.
+  data Good(m: Moment, arg: Bytes, old: Bytes) {
+    Ready(a: Bytes, r: Bytes, t: Bytes, o: Bytes, s: Sum, h: Holds(a, r, t, s)):
+      Good(At(Reading(s), Files(r, 0, t, o, Well)), a, o);
+    Pending(a: Bytes, r: Bytes, t: Bytes, o: Bytes, b: Bytes, s: Sum, h: Holds(a, r, cat(t, b), s)):
+      Good(At(Writing(b, s), Files(r, 0, t, o, Well)), a, o);
+    Rest(a: Bytes, r: Bytes, t: Bytes, o: Bytes, s: Sum, h: Holds(a, r, t, s)):
+      Good(At(Resting(s), Files(r, 1, t, o, Well)), a, o);
+    Prepared(a: Bytes, r: Bytes, o: Bytes):
+      Good(At(Closing(code(a, r)), Files(r, 1, makes(a, r), o, Well)), a, o);
+    Wipe(a: Bytes, r: Bytes, w: Bit, t: Bytes, o: Bytes):
+      Good(At(Dropping, Files(r, w, t, o, Badly)), a, o);
+    Final(a: Bytes, f: Files, o: Bytes, n: Byte, h: Told(Stop(n), f, a, o)):
+      Good(At(Ended(n), f), a, o);
+  }
+}
+Proof FlowsSafe : Careful for Flows {
+  law starts(arg, old) { Ready(arg, End, End, old, none(arg), nothing(arg)) }
+  law keeps(m, arg, old, c, h) {
+    match h {
+      Ready(a, r, t, o, s, k) => match c {
+        Works => Rest(a, r, t, o, s, k);
+        Hands(b) => match take(b, s) { Step(u, d) => Pending(a, cat(r, b), t, o, u, d, takes(a, r, t, s, b, u, d, k, refl)); };
+        Breaks(x) => Wipe(a, r, 0, t, o);
+        Quiet(v) => Wipe(a, r, 0, t, o);
+      };
+      Pending(a, r, t, o, b, s, k) => match c {
+        Works => Ready(a, r, cat(t, b), o, s, k);
+        Hands(x) => Wipe(a, r, 0, t, o);
+        Breaks(x) => Wipe(a, r, 0, x, o);
+        Quiet(v) => Wipe(a, r, 0, t, o);
+      };
+      Rest(a, r, t, o, s, k) => match c {
+        Works => let (e, n) = whole(a, r, t, s, k); rewrite e; rewrite n; Prepared(a, r, o);
+        Hands(x) => Wipe(a, r, 1, t, o);
+        Breaks(x) => Wipe(a, r, 1, x, o);
+        Quiet(v) => Wipe(a, r, 1, t, o);
+      };
+      Prepared(a, r, o) => match c {
+        Works => Final(a, Files(r, 1, End, makes(a, r), Well), o, code(a, r), Placed(r, Well, a, o));
+        Hands(x) => Wipe(a, r, 1, makes(a, r), o);
+        Breaks(x) => Wipe(a, r, 1, x, o);
+        Quiet(v) => match v {
+          1 => let f = Files(r, 1, End, makes(a, r), Unheard);
+            Final(a, f, o, unsure, Either(f, a, o, refl, After(r, End, Unheard, a, o)));
+          0 => let f = Files(r, 1, makes(a, r), o, Unheard);
+            Final(a, f, o, unsure, Either(f, a, o, refl, Before(r, 1, makes(a, r), Unheard, a, o)));
+        };
+      };
+      Wipe(a, r, w, t, o) => Final(a, Files(r, w, End, o, Badly), o, kept, Same(r, w, Badly, a, o, refl));
+      Final(a, f, o, n, k) => Final(a, f, o, n, k);
+    }
+  }
+  law before(q: Request, r: Bytes, w: Bit, t: Bytes, g: Went, a: Bytes, o: Bytes):
+      Told(Ask(q), Files(r, w, t, o, g), a, o) {
+    Going(q, Files(r, w, t, o, g), a, o, Before(r, w, t, g, a, o))
+  }
+  law tells(s, f, arg, old, h) {
+    match h {
+      Ready(a, r, t, o, u, k) => before(Read, r, 0, t, Well, a, o);
+      Pending(a, r, t, o, b, u, k) => before(Write(b), r, 0, t, Well, a, o);
+      Rest(a, r, t, o, u, k) => before(Write(rest(u)), r, 1, t, Well, a, o);
+      Prepared(a, r, o) => before(Commit, r, 1, makes(a, r), Well, a, o);
+      Wipe(a, r, w, t, o) => before(Discard, r, w, t, Badly, a, o);
+      Final(a, v, o, n, k) => k;
+    }
+  }
+  fn cost(p: Pieces): Steps { match p { Last => Next(Next(Next(Enough))); Piece(b, r) => Next(Next(cost(r))); } }
+  law reading(p: Pieces, s: Sum, f: Files): stops(play(cost(p), At(Reading(s), f), p)) == 1 {
+    match p {
+      Last => match f { Files(r, w, t, d, g) => refl; };
+      Piece(b, q) => match f { Files(r, w, t, d, g) => match take(b, s) {
+        Step(u, v) => reading(q, v, Files(cat(r, b), 0, cat(t, u), d, g));
+      }; };
+    }
+  }
+  law ends(m, arg, old, p, h) {
+    match m { At(s, f) => match f { Files(r, w, t, d, g) => match s {
+      Reading(u) => (cost(p), reading(p, u, Files(r, w, t, d, g)));
+      Writing(b, u) => (Next(cost(p)), reading(p, u, Files(r, w, cat(t, b), d, g)));
+      Resting(u) => (Next(Next(Enough)), refl);
+      Closing(n) => (Next(Enough), refl);
+      Dropping => (Next(Enough), refl);
+      Ended(n) => (Enough, refl);
+    }; }; }
+  }
+}

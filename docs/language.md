@@ -122,7 +122,7 @@ Draft.yuta:4:75: ?rest
 別々の枝で同じ名前を使ったり、内側の `let` で外側の名前を使い直したりできます。
 `refl`、`absurd`、`inject` は、関数、法則、引数、変数などの名前にできません。
 `id[N]` のように型の引数を付けた名前は、同じ名前の変数があっても宣言を指します。
-変数(引数、`let`、パターン、`as`、組の型の名前)は小文字で、型、型引数、構成子は大文字で始めます。だから変数が構成子を隠すことはなく、`250` のような数はいつでも宣言した構成子を指します。
+変数(引数、`let`、パターン、`as`、組の型の名前)と関数、法則は小文字で、モジュール、型、型引数、構成子は大文字で始めます。だから変数が構成子を隠すことはなく、`250` のような数はいつでも宣言した構成子を指します。
 
 | 書き方 | 意味 |
 |---|---|
@@ -233,7 +233,7 @@ Draft.yuta:4:75: ?rest
 ## 再現
 
 ```sh
-lake build yuta Tests source-meaning one-link copy-host
+lake build yuta Tests source-meaning one-link host
 python3 Tests/run.py            # 全部
 python3 Tests/run.py one.py     # 名前を含むものだけ
 lake env lean --run research/tests/OneCodegen.lean

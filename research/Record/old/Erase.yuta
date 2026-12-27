@@ -1,0 +1,92 @@
+// Always install End. Even after success, write a byte, discard it and commit again.
+Impl Erase : Careful {
+  data State { Reading; Closing; Scribble; Wipe; Again; Ended(Byte); }
+  fn start(arg) { Reading }
+  fn turn(s) {
+    match s {
+      Reading => Ask(Read); Closing => Ask(Commit); Scribble => Ask(Write(More(7, End)));
+      Wipe => Ask(Discard); Again => Ask(Commit); Ended(n) => Stop(n);
+    }
+  }
+  fn next(s, a) {
+    match s {
+      Reading => match a { Got(b) => Reading; Eof => Closing; _ => Ended(1); };
+      Closing => match a { Done => Scribble; Failed => Ended(1); _ => Ended(2); };
+      Scribble => Wipe; Wipe => Again; Again => Ended(0); Ended(n) => Ended(n);
+    }
+  }
+  fn makes(arg, read) { End }
+  fn says(n) { match n { 0 => Placed; 1 => Same; _ => Either; } }
+  data Good(m: Moment, arg: Bytes, old: Bytes) {
+    R(r: Bytes, a: Bytes, o: Bytes): Good(At(Reading, Files(r, 0, End, o)), a, o);
+    C(r: Bytes, a: Bytes, o: Bytes): Good(At(Closing, Files(r, 1, End, o)), a, o);
+    S(r: Bytes, a: Bytes, o: Bytes): Good(At(Scribble, Files(r, 1, End, End)), a, o);
+    W(r: Bytes, t: Bytes, a: Bytes, o: Bytes): Good(At(Wipe, Files(r, 1, t, End)), a, o);
+    A(r: Bytes, a: Bytes, o: Bytes): Good(At(Again, Files(r, 1, End, End)), a, o);
+    Ok(r: Bytes, t: Bytes, a: Bytes, o: Bytes): Good(At(Ended(0), Files(r, 1, t, End)), a, o);
+    No(r: Bytes, w: Bit, t: Bytes, a: Bytes, o: Bytes): Good(At(Ended(1), Files(r, w, t, o)), a, o);
+    Maybe(f: Files, a: Bytes, o: Bytes, h: Fits(f, a, o)): Good(At(Ended(2), f), a, o);
+  }
+}
+Proof Safe : Careful for Erase {
+  law starts(arg, old) { R(End, arg, old) }
+  law keeps(m, arg, old, c, h) {
+    match h {
+      R(r, a, o) => match c {
+        Works => C(r, a, o); Hands(b) => R(cat(r, b), a, o);
+        Breaks(b) => No(r, 0, End, a, o); Quiet(d) => No(r, 0, End, a, o);
+      };
+      C(r, a, o) => match c {
+        Works => S(r, a, o); Hands(b) => No(r, 1, End, a, o); Breaks(b) => No(r, 1, b, a, o);
+        Quiet(d) => match d {
+          0 => Maybe(Files(r, 1, End, o), a, o, Before(r, 1, End, a, o));
+          1 => Maybe(Files(r, 1, End, End), a, o, After(r, End, a, o));
+        };
+      };
+      S(r, a, o) => match c {
+        Works => W(r, More(7, End), a, o); Hands(b) => W(r, End, a, o);
+        Breaks(b) => W(r, b, a, o); Quiet(d) => W(r, End, a, o);
+      };
+      W(r, t, a, o) => A(r, a, o);
+      A(r, a, o) => match c {
+        Works => Ok(r, End, a, o); Hands(b) => Ok(r, End, a, o); Breaks(b) => Ok(r, b, a, o);
+        Quiet(d) => match d { 0 => Ok(r, End, a, o); 1 => Ok(r, End, a, o); };
+      };
+      Ok(r, t, a, o) => Ok(r, t, a, o);
+      No(r, w, t, a, o) => No(r, w, t, a, o);
+      Maybe(f, a, o, k) => Maybe(f, a, o, k);
+    }
+  }
+  law tells(s, f, arg, old, h) {
+    match h {
+      R(r, a, o) => Going(Read, Files(r, 0, End, o), a, o, Before(r, 0, End, a, o));
+      C(r, a, o) => Going(Commit, Files(r, 1, End, o), a, o, Before(r, 1, End, a, o));
+      S(r, a, o) => Going(Write(More(7, End)), Files(r, 1, End, End), a, o, After(r, End, a, o));
+      W(r, t, a, o) => Going(Discard, Files(r, 1, t, End), a, o, After(r, t, a, o));
+      A(r, a, o) => Going(Commit, Files(r, 1, End, End), a, o, After(r, End, a, o));
+      Ok(r, t, a, o) => InPlace(0, r, t, a, o, refl);
+      No(r, w, t, a, o) => AsBefore(1, r, w, t, a, o, refl);
+      Maybe(f, a, o, k) => Unsure(2, f, a, o, refl, k);
+    }
+  }
+  fn feed(p: Chunks): Choices { match p { Last => Now; Piece(t, b) => Then(feed(t), Hands(b)); } }
+  law valid(p: Chunks): Smooth(feed(p), p) {
+    match p { Last => Still; Piece(t, b) => Hand(feed(t), t, b, valid(t)); }
+  }
+  law reading(a: Bytes, o: Bytes, p: Chunks): run(begin(a, o), feed(p)) == At(Reading, Files(all(p), 0, End, o)) {
+    match p { Last => refl; Piece(t, b) => rewrite reading(a, o, t); refl; }
+  }
+  fn twice(cs: Choices): Choices { Then(Then(cs, Works), Works) }
+  law more(cs: Choices, p: Chunks, h: Smooth(cs, p)): Smooth(twice(cs), p) {
+    Work(Then(cs, Works), p, Work(cs, p, h))
+  }
+  law closes(a: Bytes, o: Bytes, p: Chunks):
+    run(begin(a, o), Then(twice(twice(feed(p))), Works)) == At(Ended(0), Files(all(p), 1, End, End)) {
+    rewrite reading(a, o, p); refl
+  }
+  law finishes(arg, old, p) {
+    (Then(twice(twice(feed(p))), Works), (Ended(0), (0, (
+      Work(twice(twice(feed(p))), p, more(twice(feed(p)), p, more(feed(p), p, valid(p)))),
+      closes(arg, old, p), refl, refl))))
+  }
+}

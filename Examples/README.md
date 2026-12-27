@@ -26,7 +26,8 @@
 | [Policy](Policy/Spec.yuta) | 仕様が選択を残し、実装が選ぶ |
 | [Box](Box/Spec.yuta) | 法則だけで知られる入れ物 |
 | [Machine](Machine/Spec.yuta)、[Switch](Switch.yuta) | 状態を持つ部品と、操作の列についての法則 |
-| [Copy](Copy/Copy.yuta) | ファイルの複写。外の世界とのつなぎ方は[文書](../docs/surface/outside.md) |
+| [Outside](Outside/Tool.yuta) | 外の世界とのつなぎ目。どの道具もこの Spec を埋める([文書](../docs/surface/outside.md)) |
+| [Copy](Copy/Copy.yuta)、[Wc](Tool/Wc.yuta)、[Grep](Tool/Grep.yuta) | その道具。ファイルの複写と証明、行と語の数、語のある行 |
 | [Guarded](Guarded.yuta)、[Handler](Handler.yuta) | 許可の要る操作と、相手に頼む操作 |
 
 ## 証明の書き方

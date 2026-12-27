@@ -10,6 +10,7 @@
 | 比較と交換で、新しい版の名前が `State'` | `State@2` | `'` は普通の名前にも使えるので、`Rest'` という型を持つ正しいプログラムを断っていた | コミット「The second of two versions has a number, not a prime」を revert |
 | 例の `data Nat { Zero; Suc(Nat); }` | `data Nat { 0; S(Nat) = 1; }` | 数字の書き方ができた後も、同じ数の型が何種類も残っていた。言語の規則は変えていない | 7b401154 を revert |
 | `Library L : T { … }`、Spec でないものを埋める `Impl L : M`、同じ Spec の Impl でないものを指す `Proof P : S for I` | `:` は `Impl` と `Proof` だけに書き、後ろは Spec の名前。`for` は `Proof` だけに書き、後ろは同じ Spec の `Impl` の名前 | 見出しが何の意味も持たないのに、黙って通っていた | コミット「Fillers of one Spec use the same Impls, and the counterexamples of Codex」の `moduleP` と `load` の検査を外す |
+| 小文字で始まるモジュール名(`Library q { }`、`use q;`) | `Library Q { }`、`use Q;` | 型や構成子と同じく、点の前に立つ名前は大文字で始める | コミット「A module starts with a capital letter, as a type does」を revert |
 | 例の `Ring`、`Lending` | `Bounded`、`Shelf.yuta`、`Loans` | 同じ内容の例が2つあった | 同じ |
 
 断られるようになったもの:

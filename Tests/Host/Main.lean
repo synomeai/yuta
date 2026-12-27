@@ -1,166 +1,191 @@
-import Yuta.Surface.Link
-import Yuta.Surface.Closed
+import Tests.Host.Outside
 
-/-! UK-H41. The loop outside the kernel. A checked program is a state, a
-question for each state, and the next state for each reply. This loop asks,
-does what is asked to real files, and gives the reply back. Each function is
-checked once and then applied to values (`Fed.apply`), with no text in between. The kernel and the
-machine of `yuta run` know nothing about files.
+/-! UK-H41, UK-H48. The loop outside the kernel, for every tool: what fills the
+Spec `Tool` (`Examples/Outside/Tool.yuta`). It asks, does what is asked to real
+files, and gives the reply back.
 
-Afterwards the choices the outside made are given to the model, and the files
-of the model are compared with the real ones. -/
-open Surface
+    host [OPTION ...] TOOL.yuta ... -- [ARGUMENT] < input > output
+
+    --from FILE  --to FILE   the input and the output. A file is replaced when the
+                             tool says `Commit`, and nobody sees a part of it
+    --chunk N                how much is read at once
+    --proved                 the machine of `yuta run`, which is slower
+    --model                  do the same to the files of `World.act`, compare
+    --fault KIND STEP        fail, half, lost-done or lost-not at this step, or stuck: it
+                             fails, and our own file cannot be removed after it
+
+It ends with the number of the tool, with 3 when it cannot go on, and with 4 when
+the model has another answer or other files.
+
+A number of the tool means what `Careful` says only when the outside is as in `World`. So
+what `World` has no answer for ends with 3: that our own file is still there after
+`Discard`, or at the end. -/
+open Surface Outside
 
 private abbrev Run := ExceptT String IO
 private def ok (x : Except String α) : Run α := MonadExcept.ofExcept x
 
-/-- A term written at the type of the first argument of `key`. The kernel checks it. -/
-private def written (c : Closed build all) (key text : String) : Run (Fed c.world.env.kernel) := do
-  let some e := c.world.fns.lookup key | throw s!"no function {key}"
-  let .done f := e.state | throw s!"{key} is not finished"
-  let .pi _ _ a _ ← ok (UK2.compute f.ty) | throw s!"{key} takes nothing"
-  let (x,_) ← ok (c.world.step (do full (← check {mods := e.scope} (← parseTerm text) a)))
-  ok (c.load x a)
-
-/-- What the loop applies. -/
-structure Tools (d : Kernel) where
-  (ask next eof done failed silent works quietI quietO : Fed d)
-  (more got hands breaks after : Fed d)
-  nil : Fed d
-  bytes : Array (Fed d)
-
-private def byteText (b : UInt8) : String :=
-  let bit := fun i => if (b.toNat >>> i) % 2 == 1 then "1" else "0"
-  s!"B({", ".intercalate ([7,6,5,4,3,2,1,0].map bit)})"
-/-- What goes wrong, on purpose, and at which question. -/
+/-- What goes wrong, on purpose. -/
 inductive Fault where
-  | none | fail | half | lostDone | lostNot
+  | none | fail | half | lostDone | lostNot | stuck
   deriving BEq
 
-private def Tools.put (t : Tools d) (b : ByteArray) : Run (Fed d) :=
-  b.data.foldrM (fun x r => ok do (← t.more.apply (t.bytes.getD x.toNat t.nil)).apply r) t.nil
-
-/-- The constructor at the top, by its place in the declaration, and what it holds. -/
-private def top (w : World) (ty : String) : Machine.Value → Run (String × List Machine.Value)
-  | .node _ j xs => do
-    let some (d,_) := w.types.lookup ty | throw s!"no type {ty}"
-    let some c := (d.ctors.getD [])[j]? | throw "unknown constructor"
-    return (c.name,xs)
-  | _ => throw s!"not a {ty}"
-
-/-- `End` is 0 and `More` is 1, `0` is 0 and `1` is 1. -/
-private partial def bytes (v : Machine.Value) (out : ByteArray := .empty) : Except String ByteArray :=
-  match v with
-  | .node _ 0 [] => return out
-  | .node _ 1 [.node _ 0 bits,r] => do
-    let n ← bits.foldlM (init := 0) fun n b => match b with
-      | .node _ j [] => pure (2*n+j)
-      | _ => throw "not a bit"
-    bytes r (out.push (UInt8.ofNat n))
-  | _ => throw "not bytes"
-
-structure Outside where
-  source : IO.FS.Handle
-  temp : IO.FS.Handle
-  tempPath : String
-  target : String
-  chunk : Nat
-  read : ByteArray := .empty
-
-private def attempt (act : IO Unit) : IO Bool := do try act; return true catch _ => return false
-
-/-- Does one question to the real files. Returns the reply and the choice it was. -/
-private def answer (w : World) (t : Tools d) (o : Outside) (fault : Fault) (q : Machine.Value) : Run (Outside × Fed d × Fed d) := do
-  let breaks := fun (b : ByteArray) => do ok (t.breaks.apply (← t.put b))
-  match ← top w "World.Request" q with
-  | ("Read",[]) =>
-    if fault != .none then return (o,t.failed,← breaks .empty)
-    let some b ← (try some <$> o.source.read o.chunk.toUSize catch _ => pure none : IO (Option ByteArray))
-      | return (o,t.failed,← breaks .empty)
-    if b.isEmpty then return (o,t.eof,t.works)
-    let v ← t.put b
-    return ({o with read := o.read ++ b},← ok (t.got.apply v),← ok (t.hands.apply v))
-  | ("Append",[b]) =>
-    let b ← ok (bytes b)
-    let some' := if fault == .none then b else b.extract 0 (b.size/2)
-    let fine ← attempt (do o.temp.write some'; o.temp.flush)
-    if fine && fault == .none then return (o,t.done,t.works)
-    return (o,t.failed,← breaks (← IO.FS.readBinFile o.tempPath))
-  | ("Commit",[]) =>
-    let go := attempt (IO.FS.rename o.tempPath o.target)
-    let no := do return (o,t.failed,← ok (t.hands.apply t.nil))
-    match fault with
-    | .none => if ← go then return (o,t.done,t.works) else no
-    | .lostDone => if ← go then return (o,t.silent,t.quietI) else return (o,t.silent,t.quietO)
-    | .lostNot => return (o,t.silent,t.quietO)
-    | _ => no
-  | ("Discard",[]) =>
-    discard <| attempt (IO.FS.removeFile o.tempPath)
-    return (o,t.done,t.works)
-  | (q,_) => throw s!"nobody can answer {q}"
+structure Options where
+  source : Option String := none
+  target : Option String := none
+  chunk : Nat := 65536
+  proved : Bool := false
+  model : Bool := false
+  fault : Fault := .none
+  step : Nat := 0
 
 private def contents (p : String) : IO ByteArray := do if ← System.FilePath.pathExists p then IO.FS.readBinFile p else return .empty
+private def attempt (act : IO Unit) : IO Bool := do try act; return true catch _ => return false
 
-private def drive (files : List String) (source target : String) (chunk : Nat) (fault : Fault) (at_ : Nat) : Run UInt32 := do
-  let all := (← files.mapM fun (p : String) => do MonadExcept.ofExcept (parse p (← IO.FS.readFile p))).flatten
-  -- Only a term fills a hole. The outside never does, so nothing is assumed of it here.
-  let c ← ok (do (release (← certify build all)).close)
-  let w := c.world
-  let fn := fun key => ok (c.fn key)
-  let reply := written c "Make.reply"
-  let choice := written c "Make.choice"
-  let t : Tools w.env.kernel := {
-    ask := ← fn "Copy.ask", next := ← fn "Copy.next"
-    eof := ← reply "Eof", done := ← reply "Done", failed := ← reply "Failed", silent := ← reply "Silent"
-    works := ← choice "Works", quietI := ← choice "Quiet(1)", quietO := ← choice "Quiet(0)"
-    more := ← fn "Make.more", got := ← fn "Make.got", hands := ← fn "Make.hands", breaks := ← fn "Make.breaks", after := ← fn "Make.after"
-    nil := ← written c "Make.got" "End"
-    bytes := ← (Array.range 256).mapM fun i => written c "Make.more" (byteText (UInt8.ofNat i)) }
-  let old ← contents target
-  let tempPath := target ++ ".yuta-part"
-  -- Fails when the file is already there: it must be ours alone.
-  let temp ← IO.FS.Handle.mk tempPath .writeNew
-  let mut o : Outside := {source := ← IO.FS.Handle.mk source .read,temp,tempPath,target,chunk}
-  let start ← fn "Copy.start"
-  let mut s := start
-  let mut choices ← written c "Make.after" "Now"
-  let mut steps := 0
-  let started ← IO.monoMsNow
-  repeat
-    match ← top w "Copy.Ask" (← ok (t.ask.apply s)).value with
-    | ("Next",[q]) =>
-      let (o',reply,choice) ← answer w t o (if steps == at_ then fault else .none) q
-      o := o'
-      choices ← ok do (← t.after.apply choices).apply choice
-      s ← ok do (← t.next.apply s).apply reply
-      steps := steps+1
-    | ("Stop",[r]) =>
-      let (r,_) ← top w "Copy.Result" r
-      let took := (← IO.monoMsNow) - started
-      let old ← t.put old
-      let begin_ ← ok ((← fn "Make.from").apply start)
-      let begin_ ← ok (begin_.apply old)
-      let model ← ok ((← fn "Safe.run").apply begin_)
-      let m ← ok (model.apply choices)
-      let .node _ _ [_,.node _ _ [read,_,part,goal]] := m.value | throw "unexpected model"
-      let same := (← ok (bytes read)) == o.read
-        && (← ok (bytes part)) == (← contents tempPath)
-        && (← ok (bytes goal)) == (← contents target)
-      IO.println s!"{r}, {steps} steps, {took} ms, model {if same then "agrees" else "DIFFERS"}"
-      -- When it is not known whether the commit happened, the part may remain.
-      discard <| attempt (IO.FS.removeFile tempPath)
-      return if same then 0 else 3
-    | _ => throw "unexpected question"
-  return 0
+/-- Where the output goes. -/
+inductive Output where
+  /-- What is written is seen at once, and stays. -/
+  | stream (h : IO.FS.Stream)
+  /-- A file of our own, while there is one, and the file that others see. After a write that
+  failed, `broken`: what the system still holds may come later, so nothing more is written
+  or put in place, and only a new file helps. -/
+  | file (temp target : String) (mine : Option IO.FS.Handle) (broken : Bool := false)
+
+/-- Our own file. It is an error when somebody has one with this name. -/
+private def Output.ready : Output → IO Output
+  | .file temp target none _ => do return .file temp target (some (← IO.FS.Handle.mk temp .writeNew))
+  | .file _ _ _ true => throw (.userError "a write failed before")
+  | o => return o
+
+/-- What our own file holds. -/
+private def Output.left : Output → IO ByteArray
+  | .file temp _ (some _) _ => contents temp
+  | _ => return .empty
+
+/-- Without our own file. It is an error when it is still there, since nobody is told so. -/
+private def Output.clear (stuck : Bool) : Output → IO Output
+  | .file temp target (some _) _ => do
+    unless stuck do discard <| attempt (IO.FS.removeFile temp)
+    if ← System.FilePath.pathExists temp then throw (.userError s!"{temp} cannot be removed")
+    return .file temp target none
+  | o => return o
+
+private def con (name : String) (xs : List Data := []) : Data := .con name xs
+
+/-- Does one request. Returns the reply, and which choice of `World` it was. -/
+private def answer (input : IO.FS.Stream) (o : Output) (chunk : Nat) (stuck : Bool) (fault : Fault) : Data → Run (Output × Data × Data)
+  | .con "Read" [] => do
+    let b ← if fault != .none then pure none else (try some <$> input.read chunk.toUSize catch _ => pure none : IO (Option ByteArray))
+    return match b with
+      | none => (o,con "Failed",con "Breaks" [.bytes .empty])
+      | some b => if b.isEmpty then (o,con "Eof",con "Works") else (o,con "Got" [.bytes b],con "Hands" [.bytes b])
+  | .con "Write" [.bytes b] => do
+    let some o ← (try some <$> o.ready catch _ => pure none : IO (Option Output))
+      | return (o,con "Failed",con "Breaks" [.bytes (← o.left)])
+    let part := if fault == .none then b else b.extract 0 (b.size/2)
+    let fine ← attempt (match o with
+      | .stream h => do h.write part; h.flush
+      | .file _ _ (some h) _ => do h.write part; h.flush
+      | .file .. => throw (.userError "no file"))
+    if fine && fault == .none then return (o,con "Done",con "Works")
+    let o := match o with | .file temp target mine _ => .file temp target mine true | o => o
+    return (o,con "Failed",con "Breaks" [.bytes (← o.left)])
+  | .con "Commit" [] => do
+    let done := con "Quiet" [con "1"]
+    let not_ := con "Quiet" [con "0"]
+    if fault == .lostNot then return (o,con "Silent",not_)
+    let .file temp target .. := o | return (o,con "Done",con "Works")
+    let some o ← (try some <$> o.ready catch _ => pure none : IO (Option Output))
+      | return (o,con "Failed",con "Breaks" [.bytes (← o.left)])
+    let fine ← if fault == .none || fault == .lostDone then attempt (IO.FS.rename temp target) else pure false
+    -- An error is no proof that nothing was done: our own file has to be there still.
+    if !fine then if ← System.FilePath.pathExists temp then return (o,con "Failed",con "Hands" [.bytes .empty])
+    let o := .file temp target none
+    return if fine && fault != .lostDone then (o,con "Done",con "Works") else (o,con "Silent",done)
+  | .con "Discard" [] => do
+    -- What was written to a stream cannot be taken back.
+    if let .stream _ := o then return (o,con "Failed",con "Works")
+    return (← o.clear stuck,con "Done",con "Works")
+  | _ => throw "nobody can answer this"
+
+/-- `x`, and `after` when it ends without an answer, for an error of either kind. The first error is the one to tell. -/
+private def orElseDo (x : Run α) (after : IO Unit) : Run α := ExceptT.mk do
+  let r ← try x.run catch e => pure (.error (toString e))
+  if r matches .error _ then discard <| attempt after
+  return r
+
+private def loop (opts : Options) (c : Connected) (m : Machines) (arg : String) : Run UInt32 := do
+  let put := fun ty x => ok (m.put c.own ty x)
+  let input ← match opts.source with
+    | some p => IO.FS.Stream.ofHandle <$> IO.FS.Handle.mk p .read
+    | none => IO.getStdin
+  let old ← match opts.target with | some p => contents p | none => pure .empty
+  let out ← IO.mkRef <| ← match opts.target with
+    | some p => (Output.file (p ++ ".yuta-part") p none).ready
+    | none => Output.stream <$> IO.getStdout
+  let clear : IO Unit := do (← out.get).clear false >>= out.set
+  orElseDo (after := clear) do
+    -- The model's files, step by step, and what the input has handed over.
+    let mut world := con "Files" [.bytes .empty,con "0",.bytes .empty,.bytes old,con "Well"]
+    let mut read := ByteArray.empty
+    let mut same := true
+    let mut steps := 0
+    let mut s ← ok (m.call "Tool.start" [← put "Bytes" (.bytes arg.toUTF8)])
+    repeat
+      match ← ok do m.get c.own "Turn" (m.look (← m.call "Tool.turn" [s])) with
+      | .con "Ask" [q] =>
+        let (o',reply,choice) ← answer input (← out.get) opts.chunk (opts.fault == .stuck && opts.step < steps) (if steps == opts.step then opts.fault else .none) q
+        out.set o'
+        steps := steps+1
+        if opts.model then
+          if let .con "Got" [.bytes b] := reply then read := read ++ b
+          let r ← ok do m.get c.own "Answered" (m.look (← m.call "World.act" [← m.put c.own "Files" world,← m.put c.own "Request" q,← m.put c.own "Choice" choice]))
+          let .con _ [r,f] := r | throw "the model gives no answer"
+          same := same && r == reply
+          world := f
+        s ← ok (m.call "Tool.next" [s,← put "Reply" reply])
+      | .con "Stop" [.byte n] =>
+        if opts.model then
+          if let .file temp target .. := ← out.get then
+            let .con _ [a,_,b,d,_] := world | throw "the model has no files"
+            same := same && a == .bytes read && b == .bytes (← contents temp) && d == .bytes (← contents target)
+          IO.eprintln s!"{steps} steps, model {if same then "agrees" else "DIFFERS"}"
+        clear
+        return if same then n.toUInt32 else 4
+      | _ => throw "not a turn"
+    return 3
+
+private def drive (opts : Options) (files : List String) (arg : String) : Run UInt32 := do
+  let tool := (← files.mapM fun (p : String) => do ok (parse p (← IO.FS.readFile p))).flatten
+  let c ← ok (connect tool)
+  if opts.proved then
+    let m := proved c.program (← ok (constructors c.program c.own))
+    let bytes ← ok (m.eachByte c.own)
+    return ← loop opts c {m with putBytes := some bytes} arg
+  let k := c.program.world.env.kernel
+  let s := Fast.shapes c.program.world
+  let (m,es) ← ok (Fast.entries s k.families k.module.items)
+  loop opts c (fast c.program s m es) arg
+
+private def options (o : Options) : List String → Option (Options × List String)
+  | "--from"::p::r => options {o with source := some p} r
+  | "--to"::p::r => options {o with target := some p} r
+  | "--chunk"::n::r => do options {o with chunk := ← n.toNat?} r
+  | "--proved"::r => options {o with proved := true} r
+  | "--model"::r => options {o with model := true} r
+  | "--fault"::k::n::r => do
+    let fault ← match k with | "fail" => some .fail | "half" => some .half | "lost-done" => some .lostDone | "lost-not" => some .lostNot | "stuck" => some .stuck | _ => none
+    options {o with fault, step := ← n.toNat?} r
+  | r => if r.any (·.startsWith "--") && (r.headD "").startsWith "--" then none else some (o,r)
 
 def main (args : List String) : IO UInt32 := do
-  let (files,rest) := (args.takeWhile (· != "--"),(args.dropWhile (· != "--")).drop 1)
-  let go := match rest with
-    | [a,b,n] => some (drive files a b (n.toNat?.getD 16) .none 0)
-    | [a,b,n,f,k] => some (drive files a b (n.toNat?.getD 16)
-        (match f with | "fail" => .fail | "half" => .half | "lost-done" => .lostDone | "lost-not" => .lostNot | _ => .none) (k.toNat?.getD 0))
-    | _ => none
-  let some go := go | IO.eprintln "usage: copy-host FILE.yuta ... -- SOURCE TARGET CHUNK [fail|half|lost-done|lost-not STEP]"; return 2
-  match ← go.run with
+  -- The text of the loop, to see that it is the one in `Examples`.
+  if args == ["--text"] then
+    for (p,t) in texts do IO.print s!"== {p}\n{t}"
+    return 0
+  let (before,rest) := (args.takeWhile (· != "--"),(args.dropWhile (· != "--")).drop 1)
+  let some (o,files) := options {} before | IO.eprintln "usage: host [OPTION ...] TOOL.yuta ... -- [ARGUMENT]"; return 3
+  let r ← try (drive o files (rest.headD "")).run catch e => pure (.error (toString e))
+  match r with
   | .ok c => return c
-  | .error e => IO.eprintln e; return 1
+  | .error e => IO.eprintln e; return 3

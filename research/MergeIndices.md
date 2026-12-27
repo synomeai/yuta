@@ -78,7 +78,7 @@ Library M {
 
 ```sh
 export LEAN_NUM_THREADS=1
-lake build Yuta yuta Tests source-meaning one-link copy-host
+lake build Yuta yuta Tests source-meaning one-link host
 lake build Yuta yuta Tests
 python3 -c 'import concurrent.futures as c, runpy; pool=c.ThreadPoolExecutor; c.ThreadPoolExecutor=lambda n:pool(1); runpy.run_path("Tests/run.py",run_name="__main__")'
 .lake/build/bin/source-meaning nested 1000

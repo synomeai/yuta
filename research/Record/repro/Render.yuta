@@ -1,0 +1,6 @@
+Library Mini {
+  use Word; use Bytes; use Count; use Wanted; use Digits;
+  fn print(c: Count): Bytes { match c { Count(l, w, n, i) => show(l, More(32, show(w, More(32, show(n, More(10, End)))))); } }
+  law rendered(a: Bytes, r: Bytes, v: Count, i: Bit, k: v == Count(lines(r), words(0, r), size(r), i)):
+      print(v) == makes(a, r) { rewrite k; refl }
+}

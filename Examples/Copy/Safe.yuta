@@ -1,69 +1,61 @@
 // Whatever the outside chooses, at every moment.
-Library Safe {
-  use World; use Copy;
-  data Choices { Now; Then(Choices, Choice); }
-  data Moment { At(State, Files); }
-  fn hear(s: State, a: Answered): Moment { match a { Answered(r, f) => At(next(s, r), f); } }
-  fn go(m: Moment, c: Choice): Moment {
-    match m { At(s, f) => match ask(s) { Next(q) => hear(s, act(f, q, c)); Stop(r) => At(s, f); }; }
+Proof Safe : Careful for Copy {
+  law failure(g: Went): well(bad(g)) == 0 {
+    match g { Well => refl; Badly => refl; Unheard => refl; }
   }
-  fn run(m: Moment, cs: Choices): Moment { match cs { Now => m; Then(r, c) => go(run(m, r), c); } }
-
-  law assoc(a: Bytes, b: Bytes, c: Bytes): cat(cat(a, b), c) == cat(a, cat(b, c)) {
-    match a { End => refl; More(x, r) => rewrite assoc(r, b, c); refl; } }
-
-  // `old` is what the target held before we started.
-  data Good(m: Moment, old: Bytes) {
-    IsReading(read: Bytes, w: Bit, old: Bytes): Good(At(Reading, Files(read, w, read, old)), old);
-    IsWriting(read: Bytes, w: Bit, temp: Bytes, b: Bytes, old: Bytes, e: read == cat(temp, b)): Good(At(Writing(b), Files(read, w, temp, old)), old);
-    IsClosing(read: Bytes, old: Bytes): Good(At(Closing, Files(read, 1, read, old)), old);
-    IsDropping(read: Bytes, w: Bit, temp: Bytes, old: Bytes): Good(At(Dropping, Files(read, w, temp, old)), old);
-    IsCopied(read: Bytes, temp: Bytes, old: Bytes): Good(At(Ended(Copied), Files(read, 1, temp, read)), old);
-    IsKept(read: Bytes, w: Bit, temp: Bytes, old: Bytes): Good(At(Ended(Kept), Files(read, w, temp, old)), old);
-    MaybeDone(read: Bytes, temp: Bytes, old: Bytes): Good(At(Ended(Unsure), Files(read, 1, temp, read)), old);
-    MaybeNot(read: Bytes, temp: Bytes, old: Bytes): Good(At(Ended(Unsure), Files(read, 1, temp, old)), old);
-  }
-  law keeps(m: Moment, old: Bytes, c: Choice, h: Good(m, old)): Good(go(m, c), old) {
+  law starts(arg, old) { IsReading(End, Well, arg, old) }
+  law keeps(m, arg, old, c, h) {
     match h {
-      IsReading(read, w, o) => match c {
-        Works => IsClosing(read, o);
-        Hands(b) => IsWriting(cat(read, b), w, read, b, o, refl);
-        Breaks(b) => IsDropping(read, w, read, o);
-        Quiet(d) => IsDropping(read, w, read, o);
+      IsReading(r, g, a, o) => match c {
+        Works => IsClosing(r, g, a, o);
+        Hands(b) => IsWriting(cat(r, b), r, b, g, a, o, refl);
+        Breaks(x) => IsDropping(r, 0, r, bad(g), a, o, failure(g));
+        Quiet(d) => IsDropping(r, 0, r, bad(g), a, o, failure(g));
       };
-      IsWriting(read, w, temp, b, o, e) => match c {
-        Works => rewrite e; IsReading(cat(temp, b), w, o);
-        Hands(x) => IsDropping(read, w, temp, o);
-        Breaks(x) => IsDropping(read, w, x, o);
-        Quiet(d) => IsDropping(read, w, temp, o);
+      IsWriting(r, t, b, g, a, o, e) => match c {
+        Works => rewrite e; IsReading(cat(t, b), g, a, o);
+        Hands(x) => IsDropping(r, 0, t, bad(g), a, o, failure(g));
+        Breaks(x) => IsDropping(r, 0, x, bad(g), a, o, failure(g));
+        Quiet(d) => IsDropping(r, 0, t, bad(g), a, o, failure(g));
       };
-      IsClosing(read, o) => match c {
-        Works => IsCopied(read, End, o);
-        Hands(x) => IsDropping(read, 1, read, o);
-        Breaks(x) => IsDropping(read, 1, x, o);
-        Quiet(d) => match d { 1 => MaybeDone(read, End, o); 0 => MaybeNot(read, read, o); };
+      IsClosing(r, g, a, o) => match c {
+        Works => IsCopied(r, g, a, o);
+        Hands(x) => IsDropping(r, 1, r, bad(g), a, o, failure(g));
+        Breaks(x) => IsDropping(r, 1, x, bad(g), a, o, failure(g));
+        Quiet(d) => match d { 1 => MaybeDone(r, End, a, o); 0 => MaybeNot(r, r, a, o); };
       };
-      IsDropping(read, w, temp, o) => IsKept(read, w, End, o);
-      IsCopied(read, temp, o) => IsCopied(read, temp, o);
-      IsKept(read, w, temp, o) => IsKept(read, w, temp, o);
-      MaybeDone(read, temp, o) => MaybeDone(read, temp, o);
-      MaybeNot(read, temp, o) => MaybeNot(read, temp, o);
+      IsDropping(r, w, t, g, a, o, e) => IsKept(r, w, g, a, o, e);
+      IsCopied(r, g, a, o) => IsCopied(r, g, a, o);
+      IsKept(r, w, g, a, o, e) => IsKept(r, w, g, a, o, e);
+      MaybeDone(r, t, a, o) => MaybeDone(r, t, a, o);
+      MaybeNot(r, t, a, o) => MaybeNot(r, t, a, o);
     }
   }
-  law always(old: Bytes, cs: Choices): Good(run(At(start, Files(End, 0, End, old)), cs), old) {
-    match cs { Now => IsReading(End, 0, old); Then(r, c) => keeps(run(At(start, Files(End, 0, End, old)), r), old, c, always(old, r)); }
+  law tells(s, f, arg, old, h) {
+    match h {
+      IsReading(r, g, a, o) => Going(Read, Files(r, 0, r, o, g), a, o, Before(r, 0, r, g, a, o));
+      IsWriting(r, t, b, g, a, o, e) => Going(Write(b), Files(r, 0, t, o, g), a, o, Before(r, 0, t, g, a, o));
+      IsClosing(r, g, a, o) => Going(Commit, Files(r, 1, r, o, g), a, o, Before(r, 1, r, g, a, o));
+      IsDropping(r, w, t, g, a, o, e) => Going(Discard, Files(r, w, t, o, g), a, o, Before(r, w, t, g, a, o));
+      IsCopied(r, g, a, o) => Placed(r, g, a, o);
+      IsKept(r, w, g, a, o, e) => Same(r, w, g, a, o, e);
+      MaybeDone(r, t, a, o) => Either(Files(r, 1, t, r, Unheard), a, o, refl, After(r, t, Unheard, a, o));
+      MaybeNot(r, t, a, o) => Either(Files(r, 1, t, o, Unheard), a, o, refl, Before(r, 1, t, Unheard, a, o));
+    }
   }
-
-  // Doing nothing would be safe as well. When nothing goes wrong, the tool
-  // finishes, and the target is all that was handed over.
-  data Chunks { Last; Piece(Bytes, Chunks); }
-  fn all(p: Chunks): Bytes { match p { Last => End; Piece(b, r) => cat(all(r), b); } }
-  fn smooth(p: Chunks): Choices { match p { Last => Now; Piece(b, r) => Then(Then(smooth(r), Hands(b)), Works); } }
-  law reading(old: Bytes, p: Chunks): run(At(start, Files(End, 0, End, old)), smooth(p)) == At(Reading, Files(all(p), 0, all(p), old)) {
-    match p { Last => refl; Piece(b, r) => rewrite reading(old, r); refl; }
+  fn cost(p: Pieces): Steps { match p { Last => Next(Next(Enough)); Piece(b, r) => Next(Next(cost(r))); } }
+  law reading(p: Pieces, f: Files): stops(play(cost(p), At(Reading, f), p)) == 1 {
+    match p { Last => match f { Files(r, w, t, d, g) => refl; };
+      Piece(b, q) => match f { Files(r, w, t, d, g) => reading(q, Files(cat(r, b), 0, cat(t, b), d, g)); };
+    }
   }
-  law finishes(old: Bytes, p: Chunks):
-    run(At(start, Files(End, 0, End, old)), Then(Then(smooth(p), Works), Works)) == At(Ended(Copied), Files(all(p), 1, End, all(p))) {
-    rewrite reading(old, p); refl
+  law ends(m, arg, old, p, h) {
+    match m { At(s, f) => match f { Files(r, w, t, d, g) => match s {
+      Reading => (cost(p), reading(p, Files(r, w, t, d, g)));
+      Writing(b) => (Next(cost(p)), reading(p, Files(r, w, cat(t, b), d, g)));
+      Closing => (Next(Enough), refl);
+      Dropping => (Next(Enough), refl);
+      Ended(n) => (Enough, refl);
+    }; }; }
   }
 }

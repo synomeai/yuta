@@ -1,0 +1,20 @@
+// Close Flow independently of wc and grep. Flows adds a final Write(End)
+// and so is observably different from the direct Copy.
+Impl Identity : Flow {
+  data Sum { Unit; }
+  fn none(arg) { Unit }
+  fn take(b, c) { Step(b, Unit) }
+  fn rest(c) { End }
+  fn number(c) { 0 }
+  data Holds(a: Bytes, r: Bytes, t: Bytes, c: Sum) {
+    Equal(a: Bytes, r: Bytes): Holds(a, r, r, Unit);
+  }
+}
+Proof IdentityProof : Flow for Identity {
+  law nothing(arg) { Equal(arg, End) }
+  law takes(arg, read, out, c, b, o, d, h, e) {
+    match h { Equal(a, r) => let (u, v) = inject(e); rewrite <- u; rewrite <- v; Equal(a, cat(r, b)); }
+  }
+  law endCat(r: Bytes): cat(r, End) == r { match r { End => refl; More(x, q) => rewrite endCat(q); refl; } }
+  law whole(arg, read, out, c, h) { match h { Equal(a, r) => (endCat(r), refl); } }
+}
