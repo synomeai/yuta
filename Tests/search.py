@@ -226,7 +226,7 @@ def offered_cases():
         (version("fn say(b: Bit): Bit { b }"), version("fn say(b: Bit): Bit { Off }"), ["say_same"]),
         # The same words in the Spec, over a Library that says something else.
         (over("b"), over("b"), []), (over("b"), over("Off"), ["see_same"]),
-        (version(each), version(each.replace("tick(s)", "s")), "cannot be exchanged: only first-order types"),
+        (version(each), version(each.replace("tick(s)", "s")), "cannot be checked: a relation between values of type State -> Bit cannot be made yet"),
         (version(see), version(""), "the new version has no see with the same type"),
         (version(see), version("fn see(s: State, b: Bit): Bit { b }"), "the new version has no see with the same type"),
     ]:
