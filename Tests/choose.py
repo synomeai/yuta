@@ -25,6 +25,15 @@ with tempfile.TemporaryDirectory() as tmp:
         path.write_text(source)
         return path
 
+    # Even a verdict with no remaining obligations must read the extra files.
+    empty = put("Empty", "Spec S {}")
+    side = put("Side", "Spec S { data C { R; } fn g: C; } Impl J : S { fn g { R } }")
+    for text in ["Spec T { data B { L; } law a: L == L; } Proof P : T { law a { bad } }",
+                 "Spec T { data B { L; } fn f: B; } Impl I : T { fn f { bad } }"]:
+        extra = put("Extra", text)
+        for cmd, arg in [("compare", empty), ("exchange", side)]:
+            call(cmd, arg, "--", arg, "--", extra, code=1, mentions=["unknown name bad"])
+
     spec, chain, tagged, client, move = (QUEUE / f"{k}.yuta" for k in ("Spec", "Chain", "Tagged", "Client", "Move"))
     def select(term):
         return put("Select" + str(len(list(Path(tmp).iterdir()))),

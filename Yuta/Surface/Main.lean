@@ -173,7 +173,14 @@ private def compare (a b proofs : List String) : Run UInt32 := do
   -- interfaces stay at the front: neither contains any filler.
   let versions ← MonadExcept.ofExcept (sideBySide a.toReadable b.toReadable true)
   MonadExcept.ofExcept (unfilled versions.old proofs "must stay unknown while the Specs are compared")
-  let proofs := (← MonadExcept.ofExcept (Choose.decided (versions.all ++ proofs))).drop versions.all.length
+  let joint ← MonadExcept.ofExcept (Choose.decided (versions.all ++ proofs))
+  -- Like exchange, read the whole third group in the joint context. Even
+  -- when there are no laws left, every supplied body must check.
+  unless proofs.isEmpty do
+    let b ← MonadExcept.ofExcept (allAtOnce (oneName joint))
+    let owed := b.owed.filter (!Requirements.delegated (fun _ => true) ·)
+    unless owed.isEmpty do throw (unfinished owed)
+  let proofs := joint.drop versions.all.length
   -- What is given proves the second Spec over the holes of the first. For the
   -- other direction, compare the other way round.
   let there ← MonadExcept.ofExcept (follows a b proofs {left := 800})
