@@ -266,7 +266,9 @@ def Linked.fill (T : Table D) {is} (l : Linked D is) (i : Item) (a : ItemOK D (s
     let ty := run l.ren.sub i.ty
     match (against T.ready K.formed (a := S.at_ ty) h.type (isC ▸ .yes _ cT cU) : Decidable (Types D.sig S.ctx (S.sub j) (S.at_ ty))) with
     | .isFalse _ => none
-    | .isTrue t => match givesR T.ready K.formed i.mode ⟨_,t⟩ with
+    -- What fills the hole is put in its place only if this has to be known.
+    | .isTrue t => match (if h : i.mode = .copied then givesR T.ready K.formed i.mode ⟨_,t⟩ else .isTrue fun a => absurd a h :
+        Decidable (Gives D.sig S.ctx i.mode (S.sub j))) with
       | .isFalse _ => none
       | .isTrue g => match whenR (p := i.mode.consumes = true) fun _ => (Sparse.denOne j ▸ reusableR S.frame (.one j) : Decidable (Reusable S.frame (delta j))) with
         | .isFalse _ => none

@@ -94,26 +94,23 @@ theorem withinSame (f : Nat → Nat → Expr) (t : Expr) : ∀ n, within n t = t
   | cons _ _ a b => rename_i n h; simp_all [withinAll]
   | _ => intro n h; simp_all [within,mapVars]
 
-/-- What a name stands for and its type. -/
+/-- What a name stands for, or its type. -/
 structure Body where
-  val : Expr
-  ty : Expr
+  term : Expr
   /-- Most bodies of a module mention no hole and are the same everywhere. -/
   closed : Bool
-  fix : closed = true → within 0 val = true ∧ within 0 ty = true
+  fix : closed = true → within 0 term = true
 
-/-- The body as it was when it was declared, computed when it is first used. -/
+/-- The body as it was when it was declared, computed when it is first used. The
+type alone is asked for when an entry fills a hole: a proof can be far larger. -/
 structure Cell where
   /-- How many entries without a body there were. -/
   depth : Nat
-  body : Thunk Body
+  value : Thunk Body
+  type : Thunk Body
 
-namespace Cell
-def val (c : Cell) := c.body.get.val
-def ty (c : Cell) := c.body.get.ty
-def closed (c : Cell) := c.body.get.closed
-theorem fix (c : Cell) : c.closed = true → within 0 c.val = true ∧ within 0 c.ty = true := c.body.get.fix
-end Cell
+def Cell.val (c : Cell) := c.value.get.term
+def Cell.ty (c : Cell) := c.type.get.term
 
 theorem closedLift {n t} (h : within 0 t = true) : lift n t = t := withinSame _ t 0 h
 
@@ -123,12 +120,11 @@ theorem raiseIs (n t) : raise n t = lift n t := by
   · rename_i h; exact (closedLift h).symm
   · rfl
 
-def Body.make (x a : Expr) : Body :=
-  if h : (within 0 x && within 0 a) = true then ⟨x,a,true,fun _ => by simpa using h⟩ else ⟨x,a,false,fun e => nomatch e⟩
-def Cell.make (d : Nat) (x a : Thunk Expr) : Cell := ⟨d,.mk fun _ => .make x.get a.get⟩
+def Body.make (x : Expr) : Body := if h : within 0 x = true then ⟨x,true,fun _ => h⟩ else ⟨x,false,fun e => nomatch e⟩
+def Cell.make (d : Nat) (x a : Thunk Expr) : Cell := ⟨d,.mk fun _ => .make x.get,.mk fun _ => .make a.get⟩
 theorem Cell.makeIs (d x a) : (make d x a).depth = d ∧ (make d x a).val = x.get ∧ (make d x a).ty = a.get := by
-  have h : ∀ x a, (Body.make x a).val = x ∧ (Body.make x a).ty = a := by intro x a; unfold Body.make; split <;> simp
-  exact ⟨rfl,h _ _⟩
+  have h : ∀ x, (Body.make x).term = x := by intro x; unfold Body.make; split <;> rfl
+  exact ⟨rfl,h _,h _⟩
 
 /-- A body as this one, where a thunk stands for `x`. -/
 def putLazy (s : Sub) (x : Thunk Expr) : Sub
@@ -136,14 +132,16 @@ def putLazy (s : Sub) (x : Thunk Expr) : Sub
   | i+1 => s i
 theorem putLazyIs (s x) : putLazy s x = OneContext.put s x.get := by funext i; cases i <;> rfl
 
-/-- The value and the type, among `n` entries without a body. -/
-def Cell.at_ (c : Cell) (n : Nat) : Expr × Expr :=
-  let b := c.body.get
-  if b.closed then (b.val,b.ty) else (lift (n-c.depth) b.val,lift (n-c.depth) b.ty)
-theorem Cell.atIs (c : Cell) (n) : c.at_ n = (lift (n-c.depth) c.val,lift (n-c.depth) c.ty) := by
-  unfold at_; simp only; split
-  · rename_i h; exact (by rw [closedLift (c.fix h).1,closedLift (c.fix h).2]; rfl)
+def Body.at_ (b : Body) (n : Nat) : Expr := if b.closed then b.term else lift n b.term
+theorem Body.atIs (b : Body) (n) : b.at_ n = lift n b.term := by
+  unfold at_; split
+  · rename_i h; exact (closedLift (b.fix h)).symm
   · rfl
+
+/-- The value and the type, among `n` entries without a body. -/
+@[inline] def Cell.at_ (c : Cell) (n : Nat) : Expr × Expr := (c.value.get.at_ (n-c.depth),c.type.get.at_ (n-c.depth))
+theorem Cell.atIs (c : Cell) (n) : c.at_ n = (lift (n-c.depth) c.val,lift (n-c.depth) c.ty) := by
+  unfold at_; rw [Body.atIs,Body.atIs]; rfl
 
 /-- A type for every name. -/
 structure Known (D : Fams) (S : Scope) where
@@ -157,7 +155,7 @@ structure Known (D : Fams) (S : Scope) where
 def Known.empty : Known D {} := ⟨[],0,rfl,.nil,fun _ _ h => by simp at h⟩
 
 def Known.bind (ok : Ready D.sig) (k : Known D S) (b : Binder) (u : TypeOf D.sig S.ctx b.ty) : Known D (S.bind b) where
-  cells := ⟨k.depth+1,.pure ⟨.var 0,raise 1 b.ty,false,fun e => nomatch e⟩⟩::k.cells
+  cells := ⟨k.depth+1,.pure ⟨.var 0,false,fun e => nomatch e⟩,.pure ⟨raise 1 b.ty,false,fun e => nomatch e⟩⟩::k.cells
   depth := k.depth+1
   length := by simp [Scope.bind,k.length]
   formed := formedOn k.formed u
@@ -205,7 +203,7 @@ def Known.put (k : Known D S) {m : Mode} {x a : Expr} (j : Types D.sig S.ctx x a
 /-- The cells say what `s` says, among `n` entries without a body. -/
 def Reads (s : Sub) (cells : List Cell) (n : Nat) : Prop := ∀ i c, cells[i]? = some c → c.depth ≤ n ∧ s i = lift (n-c.depth) c.val
 
-def Cell.fresh (n : Nat) : Cell := ⟨n+1,.pure ⟨.var 0,.univ 0,false,fun e => nomatch e⟩⟩
+def Cell.fresh (n : Nat) : Cell := ⟨n+1,.pure ⟨.var 0,false,fun e => nomatch e⟩,.pure ⟨.univ 0,false,fun e => nomatch e⟩⟩
 
 theorem Reads.bind {s cells n} (h : Reads s cells n) : Reads (up s) (.fresh n::cells) (n+1) := by
   intro i c e
