@@ -4,9 +4,10 @@
 | `Reached` から次の交換に必要な `Valid` | 証明済み。済んだ仕事への追加条件なし |
 | `span` | 証明済み。文は変更なし |
 | 編集欄の交換と履歴を捨てる変更 | 受理と拒否を確認 |
-| ビルド・全体試験 | ビルド成功、全体試験中 |
+| Library 固有の数の変更 | 応答差あり。`not compared` の対象。Spec から使う場合は拒否 |
+| ビルド・全体試験 | 成功、24/24 |
 
-**main への取り込みは全体試験まで保留。**
+**試作として main に入れてよい。** 同じ仕事が各移行先でも検査を通ることが条件。`not compared` に出た宣言の答えは保証しない。Lean の証明は模型についてのもので、yuta の生成器から模型の前提までの対応は試験で確かめた範囲に限る。
 
 ## 模型
 
@@ -30,3 +31,13 @@
 cd research/OneRule/move
 ../../../.lake/build/bin/yuta exchange Spec.yuta Flat.yuta -- Spec.yuta Zipper.yuta -- Move.yuta Live.yuta -- undo1
 ```
+
+## 模型の外
+
+[probe3.py](probe3.py)（ルートで `python3 -B research/OneRule/probe3.py`）で次を確認した。
+
+- 再帰型の欄で構成子を追加・並べ替えし、隠した状態を `id[T](once x: T)` に渡した。`_` の枝がある仕事は移行あり・なしとも `Off`。列挙だけの仕事は移行先で `no case for C`。新しい構成子 C をコールバックに渡す変更は単独実行で `On`、交換では証明が通らない。
+- Library の引数の欄に `Holds` を加えると、生成する条件が `keeps_Holds` から `moveHolds` に変わった。
+- Library だけで2桁の各桁を2値から3値に増やすと、同じ `read(2)` でも `On` から `Off` になる。無関係な Spec の交換は通り、`L.Digit, L.Pair, L.read, L.say` の全てが比較対象外と表示された。Spec から `say` を参照すると拒否された。
+
+`lake build Yuta yuta Tests` 成功。試験用実行ファイルも再ビルドし、`python3 Tests/run.py` は24/24成功。実行時だけ Lean の起動をロックし、Python の試験プールを1ワーカーに制限した。試験数は変更していない。

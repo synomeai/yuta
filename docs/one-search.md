@@ -180,7 +180,7 @@ law close_same(once s: State, once s_new: State@2, s_same: SameState(s, s_new)):
 
 Spec が本体まで書いた関数も、穴と同じように比べる。省くのは、両方の版で同じ文で、触れているものがすべて、両版で共通の宣言、Spec が差し出す宣言、または同じ条件を満たす宣言のときだけである。その答えは、触れているものの答えから決まる。同じ文でも、触れている Library の中身が変わっていれば省かない。
 
-Library は Spec の上に書いたプログラムなので、法則を求めない。中身が変わって答えが違うかもしれない関数と、Library だけにある型で構成子が減ったり数の意味が変わったりするものは、`exchangeable` に続く `not compared, because the Library is another program now:` に並べる。
+Library は Spec の上に書いたプログラムなので、法則を求めない。中身が変わって答えが違うかもしれない関数と、Library だけにある型で構成子が減ったり数の意味が変わったりするものは、`exchangeable` に続く `not compared, because the Library is another program now:` に並べる。そこに挙がった宣言を使う仕事は、両版で検査を通るだけでは同じ答えを保証できない。例えば、Library だけにある型の数の読み方が変われば、同じ `read(2)` でも別の値を渡すことになる。
 
 `MOVE` を渡さないと、この Spec を表示する。渡すと検査し、さらに `-- F …` を続けると、古い版の状態を新しい版に移して動かせる。状態が有限なら、関係と移す関数だけを書けば、証明は探索で見つかることが多い。[キューの例](../Examples/Queue/Move.yuta)では、古いキューに2ページ入れたまま、新しいキューに移して続ける。
 
