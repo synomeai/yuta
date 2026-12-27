@@ -57,7 +57,7 @@ def follows (a b : Readable build) (proofs : List Module) (plan : Plan) : Err Ve
     discard <| certify (look v) start
     return .follows proofs
   let more ← outline start fun m => v.new.any (·.name == m.name)
-  let (found,_) ← fillHoles (start ++ more) 1 {plan with look := look v} (look v)
+  let (found,_) ← fillHoles start more 1 {plan with look := look v} (look v)
   match found with
   | f::_ => return .follows (f.program.filter (·.of.any fun s => v.new.any (·.name == s)))
   | [] => return .unsettled v.new
@@ -222,7 +222,7 @@ def choices (all filled : List Module) : Choices := Id.run do
         | [v] =>
           let claim : Module := {pos := {file := "search", line := 1}, role := .library, name := "Answer_", items := [.use {} m.name
             ,.fn {pos := {file := "search", line := 2}, name := "answer_", law := true, out := some (.same {} o v), body := some (.hole {file := "search", line := 3} "answer")}]}
-          let shown := match fillHoles (now ++ [claim]) 1 plan with | .ok (_::_,_) => true | _ => false
+          let shown := match fillHoles now [claim] 1 plan with | .ok (_::_,_) => true | _ => false
           -- Of values that can all be listed, the others may each be impossible.
           let listed := now.any fun n => n.items.any fun | .data t => t.ctors.any (·.any fun c => c.name == v.text) && t.ctors.any fun cs => cs.all (·.fields.isEmpty) && cs.length == answers.length | _ => false
           let ruled := listed && far.all fun w => match contradiction (with_ now m.name o w) 1 2 plan.left with | .ok (some _) => true | _ => false

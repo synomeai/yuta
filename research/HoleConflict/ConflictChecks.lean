@@ -16,7 +16,7 @@ def inspectLaw (src : String) : Option (YutaUsage.Mode × Bool × Bool × Bool) 
   let some c ← (Surface.contradiction ms).toOption | none
   let [_, lib] := c.program | none
   let again ← (Surface.parse "Library" lib.text).toOption
-  let checked ← (Surface.certify (Surface.built true) (ms ++ again)).toOption
+  let checked ← (Surface.certify (Surface.build) (ms ++ again)).toOption
   let d := checked.val.world.env.kernel
   let some ⟨_⟩ := d.emptyLaw? "Contradiction.no" | none
   let original := c.checked.world.env.kernel
@@ -99,7 +99,7 @@ def verdict (files : List String) : Option (List String) := do
   let some c ← (Surface.contradiction ms).toOption | return []
   let [lib] := c.program.drop ms.length | none
   let again ← (Surface.parse "Library" lib.text).toOption
-  let _ ← (Surface.certify (Surface.built true) (ms ++ again)).toOption
+  let _ ← (Surface.certify (Surface.build) (ms ++ again)).toOption
   return c.laws.eraseDups
 
 def empty := "Spec E { data State; data Never { } fn no(x: State): Never; } "

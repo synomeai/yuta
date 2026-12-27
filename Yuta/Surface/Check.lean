@@ -94,8 +94,8 @@ def last : Steps α → Err α
   | .seen _ rest => (rest ()).last
 
 /-- Look at each world as soon as it is there. -/
-def follow (look : World → IO Unit) : (s : Steps α) → IO {r : Err α // s.last = r}
-  | .done r => return ⟨r,rfl⟩
+def follow (look : World → IO Unit) : Steps α → IO (Err α)
+  | .done r => return r
   | .seen w rest => do
     look w
     follow look (rest ())
