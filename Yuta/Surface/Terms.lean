@@ -233,32 +233,41 @@ def widen (s : Scope) (is : List Nat) (goal : Expr) : Expr :=
     | some b => .pi .once b.mode (lift (i+1) b.ty) (abstractAt (.var i) g)
     | none => g) goal
 
-/-- Refine fresh index fields by the equations left by the motive. Keep
-unknown equations as hypotheses. A clash consumes even linear fields. -/
+/-- Unify: refine variables by the equations left by the motive. An equation
+that cannot be solved yet waits, and is read again after every solution. What
+still waits at the end stays a hypothesis. A clash consumes even linear fields. -/
 partial def constraints (s : Scope) (n : Nat) (goal : Expr) (todo : List (Expr × Expr))
-    (solved : List (Nat × Expr × Expr × Expr) := []) : M (Except Expr (List (Nat × Expr × Expr × Expr))) := do
+    (solved : List (Nat × Expr × Expr × Expr) := []) (later : List (Expr × Expr) := []) :
+    M (Except Expr (List (Nat × Expr × Expr × Expr))) := do
   let (h,a)::rest := todo | return .ok solved
+  let wait := constraints s n goal rest solved (later ++ [(h,a)])
+  -- The value may be younger than the variable, but not made from what depends on it.
+  let apart := fun (i : Nat) (t : Expr) =>
+    !uses i t && !(dependents s [.var i] fun _ => false).any (uses · t)
+  -- What runs may only be replaced by a value that can be made from what runs.
+  let runs := fun (j : Nat) => (s.ctx[j]?).any (·.mode == reuse)
+  let solves := fun (i : Nat) (t : Expr) => apart i t && (s.ctx[i]?).any fun b =>
+    s.law || b.mode == .index || (b.mode == reuse && (List.range s.ctx.length).all fun j => !uses j t || runs j)
   let .fam q args := a | throw (.said "expected an equation")
   let (h,a) ← match args.reverse with
-    | .var i::x::_ => if !anyVar (· <= i) x then flip s h a else pure (h,a)
+    | .var i::x::_ =>
+      let back := match x with | .var j => !solves j (.var i) || (i < j && solves i x) | _ => true
+      if back && solves i x then flip s h a else pure (h,a)
     | _ => pure (h,a)
   match equationStep a with
-  | .fields d i ps => constraints s n goal ((← injectFields s h q d i ps) ++ rest) solved
+  | .fields d i ps => constraints s n goal ((← injectFields s h q d i ps) ++ rest) solved later
   | .clash d i =>
     let held := (List.range n).reverse.filter fun j => (s.ctx[j]?).any (!YutaUsage.unrestricted ·.mode)
     return .error (apps (← absurd s (widen s held goal) h q d i) (held.map .var))
   | .bind i t =>
-    -- Only solve a fresh field in terms of older values. Push the
-    -- substitution through the remaining proofs as well as their types.
-    if i >= n || anyVar (· <= i) t || !(s.ctx[i]?).any (fun b => s.law || b.mode == .index) then
-      return ← constraints s n goal rest solved
-    let rest ← rest.mapM fun (u,b) => do
+    unless solves i t do return ← wait
+    let rest ← (later ++ rest).mapM fun (u,b) => do
       unless uses i b do return (u,b)
       let (rev,ty) ← flip s h a
       let v ← transport rev ty (fun z d => replace (.var (i+d)) z 0 (lift d b)) u
       return (v,← normal (replace (.var i) t 0 b))
     constraints s n goal rest (solved ++ [(i,t,h,a)])
-  | .wait => constraints s n goal rest solved
+  | .wait => wait
 
 /-- Whether every part that a recursion visits may be used many times. -/
 def reusableParts (f : Family) (routes : List (List Bool)) : Bool :=
@@ -1258,7 +1267,7 @@ partial def matrix (s : Scope) (goal : Expr) (xs : List Expr) (rows : List Rule)
         -- Transport the function of the remaining fields, not each field
         -- separately: later fields and the goal may depend on earlier ones.
         let fields := if facts.isEmpty then [] else
-          dependents s' (facts.map (.var ·.1)) (fun _ => false) (fun i => i >= eqs.length && i < n)
+          dependents s' (facts.map (.var ·.1)) (fun _ => false) (· >= eqs.length)
         let all := widen s' fields g
         let back := fields ++ (moved.take first).map (· + n)
         let body ← reopen (s'.mapTerms move) back (specialize all) fun s g ren => do

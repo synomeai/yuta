@@ -923,6 +923,37 @@ Impl I : Q { data G { G(P, P); E; } fn mk: P { C(G(L, L)) } }""", "refers back t
 ]
 
 
+# The equations of the indices, solved to the end.
+EQ = "data Eq2(a: N, b: N) { Rf(index a: N): Eq2(a, a); } data Vec[T](n: N) { VNil: Vec[T](Z); VCons(index n: N, T, Vec[T](n)): Vec[T](S(n)); } " \
+    "data Fin(n: N) { FZ(index n: N): Fin(S(n)); FS(index n: N, Fin(n)): Fin(S(n)); } type Ve(n: N) { VE: Ve(Z); VC(index n: N, Ve(n)): Ve(S(n)); } "
+ROWS = """Library M { data K { Left; Right; } data Nm { Many; } data D { Flat; Deeper(D); } data Sy { Eat(K); Read(Nm); } data Ss { None; Then(Sy, Ss); }
+data V(x: Nm) { Many_(D): V(Many); }
+data Vs(ss: Ss) { Empty: Vs(None); Word(w: K, q: Ss, D, Vs(q)): Vs(Then(Eat(w), q)); Part(x: Nm, q: Ss, V(x), Vs(q)): Vs(Then(Read(x), q)); }
+fn after(vs: Vs(Then(Eat(Right), Then(Read(Many), None)))): D { match vs { Word(w, q, t, r) => match r { Part(x, u, b, z) => match b { Many_(d) => %s; }; }; } } }"""
+ACCEPTED += [
+    ("a tree for a list of symbols", ROWS % "Deeper(d)", [], None),
+    ("two variables outside", EQ + "law f(a: N, b: N, e: Eq2(S(a), S(b))): a == b { match e { Rf(c) => refl; } }", [], None),
+    ("a hypothesis moves along", EQ + "fn f(index a: N, index b: N, e: Eq2(S(a), S(b)), v: Vec[N](a)): Vec[N](b) { match e { Rf(c) => v; } }", [], None),
+    ("a resource moves along", EQ + "fn f(index a: N, index b: N, e: Eq2(S(a), S(b)), v: Ve(a)): Ve(b) { match e { Rf(c) => v; } }", [], None),
+    ("a field that runs", EQ + "data W(n: N) { A(k: N, Fin(k)): W(S(k)); } fn g(i: Fin(Z)): N { Z } fn f(w: W(S(Z))): N { match w { A(k, i) => g(i); } }", [], None),
+    ("a call that goes on later", EQ + "data P5(b: N, a: N) { Mk(index k: N): P5(k, add(k, S(Z))); } law f(a: N, e: P5(Z, S(a))): a == Z { match e { Mk(k) => refl; } }", [], None),
+    ("a younger value", EQ + "law f(b: N, v: Vec[N](b), m: N, e: Eq2(S(b), S(S(m)))): Vec[N](S(m)) { match e { Rf(c) => v; } }", [], None),
+    ("values that run stay", EQ + "data Eq3(a: N, b: N) { Rg(a: N): Eq3(a, a); } fn f(a: N, b: N, e: Eq3(S(a), S(b))): (N, N) { match e { Rg(c) => (a, b); } } "
+     "fn go(a: N): (N, N) { f(a, a, Rg(S(a))) }", ["go", "S(Z)"], "(S(Z), S(Z))"),
+]
+REFUSED += [
+    ("a tree of another type", ROWS % "d2", "unknown name d2"),
+    ("an equation about another variable", EQ + "law f(a: N, b: N, c: N, e: Eq2(S(a), S(b))): a == c { match e { Rf(d) => refl; } }", "the two sides differ"),
+    ("an equation in a circle", EQ + "law f(a: N, e: Eq2(a, S(a))): a == Z { match e { Rf(d) => refl; } }", "the two sides differ"),
+    ("a circle does not leave the case out", EQ + "law f(a: N, e: Eq2(a, S(a))): Never { match e { } }", "no cases"),
+    ("a function is not turned round", EQ + "data P4(a: N) { Mk(index k: N, Fin(k)): P4(add(k, k)); } fn f(index a: N, e: P4(add(a, a))): Fin(a) { match e { Mk(k, i) => i; } }", "type mismatch"),
+    ("an index does not run through an equation", EQ + "fn f(index a: N, b: N, e: Eq2(S(b), S(a))): N { match e { Rf(c) => a; } }", "does not use every value"),
+    ("a resource that moved is used twice", EQ + "type W2(n: N) { W2(index n: N, Ve(n), Ve(n)): W2(n); } "
+     "fn f(index a: N, index b: N, e: Eq2(S(a), S(b)), v: Ve(a)): W2(b) { match e { Rf(c) => W2(b, v, v); } }", "does not use every value"),
+    ("a resource that moved is dropped", EQ + "fn f(index a: N, index b: N, e: Eq2(S(a), S(b)), v: Ve(a)): N { match e { Rf(c) => Z; } }", "does not use every value"),
+]
+
+
 def call(program, run=()):
     text = program if program.startswith(("Spec", "Library")) else "Library M {\n%s\n%s\n}" % (BASE, program)
     with tempfile.TemporaryDirectory() as d:
