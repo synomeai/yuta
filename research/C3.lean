@@ -37,7 +37,7 @@ theorem missing {a : List Module} {m x : String} (h : Meaning.body a m x = none)
     (lo : isUpper x = false) (ne : x ≠ "refl") (p : Pos) (v : Val) :
     ¬ Meaning.Runs a m [] (.name p x []) v := by
   rintro ⟨n,r⟩
-  cases n <;> simp [evalAt,Meaning.local_,h,lo,ne] at r
+  cases n <;> simp [evalAt,local_,h,lo,ne] at r
 
 /-- Read tags in the same linked world as Translation.ctorAt. -/
 def family (w : World) (i : Inst) :=
@@ -223,7 +223,7 @@ theorem blocked (a n p q r) : applyAt a n (force p q r) [stuck] = none := by
   | 0 | 1 | 2 => rfl
   | n+3 =>
     have up : isUpper "Z" = true := by decide
-    simp [force,applyAt,evalAt,Meaning.local_,special,up,List.lookup,never]
+    simp [force,applyAt,evalAt,local_,special,up,List.lookup,never]
 
 theorem notTotal {s M a θ f k m X B j l C p q r t}
     (run : Meaning.Runs a "M" [] (.name {} "force" []) (force p q r))
@@ -282,9 +282,9 @@ theorem erased {a : List Module} {d : FnDecl} {p u pat ty q r xs b}
   have down : isUpper "some" = false := by decide
   rintro ⟨n,res⟩
   match n with
-  | 0 | 1 | 2 => simp [evalAt,Meaning.local_,up,hb,args,body] at res
+  | 0 | 1 | 2 => simp [evalAt,local_,up,hb,args,body] at res
   | n+3 =>
-    simp [evalAt,Meaning.local_,up,hb,args,body,down,special,no] at res
+    simp [evalAt,local_,up,hb,args,body,down,special,no] at res
 
 def erased? (a : List Module) : Option (Shown
     (∀ pos v, ¬ Meaning.Runs a "M" [] (.name pos "took" []) v)) := do
