@@ -37,6 +37,7 @@
 - [同じ Spec を何回でも埋める](Instances/README.md)　UK-H62。`use` ごとに埋め方を選ぶ設計と、[反例と証明](Instances/RESULT.md)。
 - [道具の約束を、起きたことの記録で言う](Record/README.md)　UK-H41 の続き。`Careful` の[証明と反例](Record/RESULT.md)、写し、wc、grep を1つの形 `Flow` で埋めたもの。
 - [文脈・判断・置換・簡約からどこまで導けるか](Four/README.md)　UK-H64。交換、部分適用、要求の分解をこの4つから導く定理と、導けないもの(公開名、解の選択、運用方針)の反例
+- [文脈・判断・置換・簡約のうち何を原始とするか](Primitive/README.md)　UK-H65。4つのどれが他の観測から一意に復元できるかと、復元できない場合の反例
 
 ### K 系列　論理核の実験
 
