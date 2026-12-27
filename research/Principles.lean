@@ -9,7 +9,7 @@ import research.BasisChange
 import research.Closure.Agreement
 import research.ContextExchange.Join
 import research.ContextExchange.Replay
-import research.Foundation.Least
+import research.Foundation.Observe
 import research.Instances.Claims
 import research.M1.Component
 import research.M1.Dependence
@@ -110,7 +110,7 @@ principle "13" "a を満たす実装が全部 b を満たすことを、a と b 
   BasisChange.reuseIff
   BasisChange.trans
 
-principle "13b" "s ≈ t は、観測と1歩を保つ最大の関係。正確な表現は、≈ でない状態を区別する"
+principle "13b" "s ≈ t は、観測と1歩を保つ最大の関係。正確な表現は、≈ でない状態を区別する。観測か操作を足しても、≈ は粗くならない"
   Yuta.Foundation.stable
   Yuta.Foundation.classes
   Yuta.Foundation.saved
@@ -118,6 +118,10 @@ principle "13b" "s ≈ t は、観測と1歩を保つ最大の関係。正確な
   Yuta.Foundation.lower
   Yuta.Foundation.irreducible
   Yuta.Foundation.PublicSame.same
+  Yuta.Foundation.Shows.finer
+  Yuta.Foundation.timed.shows
+  Yuta.Foundation.timed.strict
+  Yuta.Foundation.act.strict
 
 principle "14" "応答が一意で、必ず答えるなら、同じ仕様の実装は同じ動作をする"
   PolicyRefinement.exchange
