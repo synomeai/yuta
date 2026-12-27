@@ -1,0 +1,254 @@
+// Facts derived without seeing State, Key or any constructor of Holds.
+Library Laws {
+  use Allocator;
+  data Never { }
+  // Live is a whole interval, not just the cell at its base.
+  data Live(m: Mem, a: N, n: N) {
+    Block(m: Mem, a: N, n: N,
+      (i: Offset(n)) -> (x: N, at(m, add(a, indexOf(n, i))) == Here(Mark(a, n, x)))): Live(m, a, n);
+  }
+  law unpack(m: Mem, a: N, n: N, l: Live(m, a, n)):
+      (i: Offset(n)) -> (x: N, at(m, add(a, indexOf(n, i))) == Here(Mark(a, n, x))) {
+    match l { Block(_, _, _, f) => f; }
+  }
+  law cell(m: Mem, a: N, n: N, l: Live(m, a, n), i: Offset(n)):
+      (x: N, at(m, add(a, indexOf(n, i))) == Here(Mark(a, n, x))) {
+    unpack(m, a, n, l)(i)
+  }
+  law inside(m: Mem, j: N, c: Cell, e: at(m, j) == Here(c)): lt(j, capacity(m)) == Yes {
+    match m { End => match e { };
+      Next(d, t) => match j { 0 => refl; S(k) => inside(t, k, c, e); }; }
+  }
+  law bounds(m: Mem, a: N, n: N, l: Live(m, a, n), i: Offset(n)):
+      lt(add(a, indexOf(n, i)), capacity(m)) == Yes {
+    let (x, e) = cell(m, a, n, l, i);
+    inside(m, add(a, indexOf(n, i)), Mark(a, n, x), e)
+  }
+  // If two live intervals share even one address, they are the same block.
+  law disjoint(m: Mem, a: N, n: N, b: N, k: N, l: Live(m, a, n), r: Live(m, b, k),
+      i: Offset(n), j: Offset(k), eq: add(a, indexOf(n, i)) == add(b, indexOf(k, j))):
+      (a == b, n == k) {
+    let (x, u) = cell(m, a, n, l, i);
+    let (y, v) = cell(m, b, k, r, j);
+    let same: Here(Mark(a, n, x)) == Here(Mark(b, k, y)) = { rewrite <- u; rewrite eq; v };
+    match same { refl => (refl, refl); }
+  }
+
+  law emptySize(k: N): capacity(blanks(k, End)) == k {
+    match k { 0 => refl; S(j) => rewrite emptySize(j); refl; }
+  }
+  law fillSize(len: N, m: Mem, c: Cell): capacity(fill(m, len, c)) == capacity(m) {
+    match len { 0 => refl; S(k) => match m { End => refl;
+      Next(d, t) => rewrite fillSize(k, t, c); refl; }; }
+  }
+  law fixed(a: N, m: Mem, len: N, c: Cell): capacity(paint(m, a, len, c)) == capacity(m) {
+    match a { 0 => fillSize(len, m, c); S(j) => match m { End => refl;
+      Next(d, t) => rewrite fixed(j, t, len, c); refl; }; }
+  }
+
+  law clearPrefix(n: N, i: Offset(n), m: Mem, ok: prefix(m, n) == Yes):
+      at(m, indexOf(n, i)) == Here(Free) {
+    match i {
+      First(j) => match m { Next(Free, r) => refl; End => match ok { }; Next(Mark(a, b, x), r) => match ok { }; };
+      Later(j, u) => match m { Next(Free, r) => clearPrefix(j, u, r, ok);
+        End => match ok { }; Next(Mark(a, b, x), r) => match ok { }; };
+    }
+  }
+  law clear(a: N, m: Mem, n: N, i: Offset(n), ok: fits(m, a, n) == Yes):
+      at(m, add(a, indexOf(n, i))) == Here(Free) {
+    match a { 0 => clearPrefix(n, i, m, ok);
+      S(j) => match m { End => match ok { }; Next(c, t) => clear(j, t, n, i, ok); }; }
+  }
+  law fillAt(n: N, i: Offset(n), m: Mem, c: Cell, d: Cell, e: at(m, indexOf(n, i)) == Here(d)):
+      at(fill(m, S(n), c), indexOf(n, i)) == Here(c) {
+    match i {
+      First(j) => match m { End => match e { }; Next(y, t) => refl; };
+      Later(j, u) => match m { End => match e { }; Next(y, t) => fillAt(j, u, t, c, d, e); };
+    }
+  }
+  law painted(a: N, m: Mem, n: N, i: Offset(n), c: Cell, d: Cell,
+      e: at(m, add(a, indexOf(n, i))) == Here(d)):
+      at(paint(m, a, S(n), c), add(a, indexOf(n, i))) == Here(c) {
+    match a { 0 => fillAt(n, i, m, c, d, e);
+      S(j) => match m { End => match e { }; Next(y, t) => painted(j, t, n, i, c, d, e); }; }
+  }
+  law allocated(m: Mem, a: N, n: N, ok: fits(m, a, n) == Yes): Live(reserve(m, a, n), a, n) {
+    Block(reserve(m, a, n), a, n, fn(i) {
+      (0, painted(a, m, n, i, Mark(a, n, 0), Free, clear(a, m, n, i, ok)))
+    })
+  }
+
+  law allFree(n: N, m: Mem, f: (i: Offset(n)) -> at(m, indexOf(n, i)) == Here(Free)):
+      prefix(m, n) == Yes {
+    match n {
+      0 => match m { End => match f(First(0)) { }; Next(Free, t) => refl;
+        Next(Mark(a, b, x), t) => match f(First(0)) { }; };
+      S(j) => match m { End => match f(First(S(j))) { };
+        Next(Free, t) => allFree(j, t, fn(i) { f(Later(j, i)) });
+        Next(Mark(a, b, x), t) => match f(First(S(j))) { }; };
+    }
+  }
+  law available(a: N, m: Mem, n: N, f: (i: Offset(n)) -> at(m, add(a, indexOf(n, i))) == Here(Free)):
+      fits(m, a, n) == Yes {
+    match a { 0 => allFree(n, m, f);
+      S(j) => match m { End => match f(First(n)) { }; Next(c, t) => available(j, t, n, f); }; }
+  }
+  law reusable(m: Mem, a: N, n: N, l: Live(m, a, n)): fits(release(m, a, n), a, n) == Yes {
+    available(a, release(m, a, n), n, fn(i) {
+      let (x, e) = cell(m, a, n, l, i);
+      painted(a, m, n, i, Free, Mark(a, n, x), e)
+    })
+  }
+  law granted(m: Mem, n: N, g: Grant(n), h: Step(m, n, g), b: N, ok: fits(m, b, n) == Yes):
+      (t: State, a: N, k: Key(a, n), g == Got(n, t, a, k), Holds(t, reserve(m, a, n)),
+       Live(reserve(m, a, n), a, n)) {
+    match h {
+      Success(_, _, t, a, k, e, u) => (t, a, k, refl, u, allocated(m, a, n, e));
+      Failure(_, _, t, no, u) => let bad: No == Yes = { rewrite <- no(b); ok }; match bad { };
+    }
+  }
+  // Any adequate interval forces success. Policy may choose another interval.
+  law again(s: State, m: Mem, a: N, n: N, k: Key(a, n), h: Holds(s, m), l: Live(m, a, n)):
+      (t: State, b: N, q: Key(b, n), alloc(free(s, a, n, k), n) == Got(n, t, b, q),
+       Holds(t, reserve(release(m, a, n), b, n)), Live(reserve(release(m, a, n), b, n), b, n)) {
+    granted(release(m, a, n), n, alloc(free(s, a, n, k), n),
+      allocates(free(s, a, n, k), release(m, a, n), n, frees(s, m, a, n, k, h)), a, reusable(m, a, n, l))
+  }
+
+  law undoFill(n: N, m: Mem, c: Cell, ok: prefix(m, n) == Yes):
+      fill(fill(m, S(n), c), S(n), Free) == m {
+    match n {
+      0 => match m { End => match ok { }; Next(Free, t) => refl; Next(Mark(a, b, x), t) => match ok { }; };
+      S(j) => match m { End => match ok { }; Next(Mark(a, b, x), t) => match ok { };
+        Next(Free, t) => rewrite undoFill(j, t, c, ok); refl; };
+    }
+  }
+  law undoPaint(a: N, m: Mem, n: N, c: Cell, ok: fits(m, a, n) == Yes):
+      paint(paint(m, a, S(n), c), a, S(n), Free) == m {
+    match a { 0 => undoFill(n, m, c, ok);
+      S(j) => match m { End => match ok { };
+        Next(d, t) => rewrite undoPaint(j, t, n, c, ok); refl; }; }
+  }
+  law undo(m: Mem, a: N, n: N, ok: fits(m, a, n) == Yes):
+      release(reserve(m, a, n), a, n) == m { undoPaint(a, m, n, Mark(a, n, 0), ok) }
+
+  law lift(a: N, b: N, e: a == b): S(a) == S(b) { rewrite e; refl }
+  law fillOutside(n: N, m: Mem, c: Cell, j: N,
+      avoid: (i: Offset(n)) -> indexOf(n, i) == j -> Never):
+      at(fill(m, S(n), c), j) == at(m, j) {
+    match n {
+      0 => match j { 0 => match avoid(First(0), refl) { };
+        S(p) => match m { End => refl; Next(d, t) => refl; }; };
+      S(k) => match j { 0 => match avoid(First(S(k)), refl) { };
+        S(p) => match m { End => refl;
+          Next(d, t) => fillOutside(k, t, c, p, fn(i, e) {
+            avoid(Later(k, i), lift(indexOf(k, i), p, e))
+          }); }; };
+    }
+  }
+  law outside(a: N, m: Mem, n: N, c: Cell, j: N,
+      avoid: (i: Offset(n)) -> add(a, indexOf(n, i)) == j -> Never):
+      at(paint(m, a, S(n), c), j) == at(m, j) {
+    match a { 0 => fillOutside(n, m, c, j, avoid);
+      S(b) => match m { End => refl;
+        Next(d, t) => match j { 0 => refl;
+          S(p) => outside(b, t, n, c, p, fn(i, e) {
+            avoid(i, lift(add(b, indexOf(n, i)), p, e))
+          }); }; }; }
+  }
+  law retained(m: Mem, t: Mem, b: N, k: N, l: Live(m, b, k),
+      same: (j: Offset(k)) -> at(t, add(b, indexOf(k, j))) == at(m, add(b, indexOf(k, j)))):
+      Live(t, b, k) {
+    Block(t, b, k, fn(j) { rewrite same(j); cell(m, b, k, l, j) })
+  }
+  law oldCell(m: Mem, a: N, n: N, b: N, k: N, ok: fits(m, a, n) == Yes, l: Live(m, b, k), j: Offset(k)):
+      at(reserve(m, a, n), add(b, indexOf(k, j))) == at(m, add(b, indexOf(k, j))) {
+    outside(a, m, n, Mark(a, n, 0), add(b, indexOf(k, j)), fn(i, eq) {
+      let (x, e) = cell(m, b, k, l, j);
+      let bad: Here(Free) == Here(Mark(b, k, x)) = { rewrite <- clear(a, m, n, i, ok); rewrite eq; e };
+      match bad { }
+    })
+  }
+  law keepsOld(m: Mem, a: N, n: N, b: N, k: N, ok: fits(m, a, n) == Yes, l: Live(m, b, k)):
+      Live(reserve(m, a, n), b, k) {
+    retained(m, reserve(m, a, n), b, k, l, fn(j) { oldCell(m, a, n, b, k, ok, l, j) })
+  }
+  law freeOther(m: Mem, a: N, n: N, b: N, k: N, l: Live(m, a, n), r: Live(m, b, k),
+      diff: a == b -> Never, j: Offset(k)):
+      at(release(m, a, n), add(b, indexOf(k, j))) == at(m, add(b, indexOf(k, j))) {
+    outside(a, m, n, Free, add(b, indexOf(k, j)), fn(i, eq) {
+      let (same, size) = disjoint(m, a, n, b, k, l, r, i, j, eq); diff(same)
+    })
+  }
+  law keepsOther(m: Mem, a: N, n: N, b: N, k: N, l: Live(m, a, n), r: Live(m, b, k),
+      diff: a == b -> Never): Live(release(m, a, n), b, k) {
+    retained(m, release(m, a, n), b, k, r, fn(j) { freeOther(m, a, n, b, k, l, r, diff, j) })
+  }
+
+  law zero(a: N): add(a, 0) == a { match a { 0 => refl; S(j) => rewrite zero(j); refl; } }
+  law changed(a: N, m: Mem, c: Cell, d: Cell, e: at(m, a) == Here(d)):
+      at(paint(m, a, 1, c), a) == Here(c) {
+    match a { 0 => match m { End => match e { }; Next(y, t) => refl; };
+      S(j) => match m { End => match e { }; Next(y, t) => changed(j, t, c, d, e); }; }
+  }
+  law untouched(a: N, m: Mem, c: Cell, j: N, diff: a == j -> Never):
+      at(paint(m, a, 1, c), j) == at(m, j) {
+    outside(a, m, 0, c, j, fn(i, eq) {
+      match i { First(z) => diff({ rewrite <- zero(a); eq }); }
+    })
+  }
+  law stored(m: Mem, a: N, n: N, l: Live(m, a, n), i: Offset(n), x: N):
+      at(update(m, a, n, i, x), add(a, indexOf(n, i))) == Here(Mark(a, n, x)) {
+    let (y, e) = cell(m, a, n, l, i);
+    changed(add(a, indexOf(n, i)), m, Mark(a, n, x), Mark(a, n, y), e)
+  }
+  law writeOther(m: Mem, a: N, n: N, b: N, k: N, l: Live(m, a, n), r: Live(m, b, k),
+      diff: a == b -> Never, i: Offset(n), x: N, j: Offset(k)):
+      at(update(m, a, n, i, x), add(b, indexOf(k, j))) == at(m, add(b, indexOf(k, j))) {
+    untouched(add(a, indexOf(n, i)), m, Mark(a, n, x), add(b, indexOf(k, j)), fn(eq) {
+      let (same, size) = disjoint(m, a, n, b, k, l, r, i, j, eq); diff(same)
+    })
+  }
+  law keepsWrittenOther(m: Mem, a: N, n: N, b: N, k: N, l: Live(m, a, n), r: Live(m, b, k),
+      diff: a == b -> Never, i: Offset(n), x: N): Live(update(m, a, n, i, x), b, k) {
+    retained(m, update(m, a, n, i, x), b, k, r, fn(j) { writeOther(m, a, n, b, k, l, r, diff, i, x, j) })
+  }
+  law stillMarked(p: N, m: Mem, j: N, a: N, n: N, x: N, y: N, e: at(m, j) == Here(Mark(a, n, y))):
+      (z: N, at(paint(m, p, 1, Mark(a, n, x)), j) == Here(Mark(a, n, z))) {
+    match p {
+      0 => match m { End => match e { }; Next(c, t) => match j { 0 => (x, refl); S(q) => (y, e); }; };
+      S(u) => match m { End => match e { }; Next(c, t) => match j {
+        0 => (y, e); S(q) => stillMarked(u, t, q, a, n, x, y, e); }; };
+    }
+  }
+  law keepsWritten(m: Mem, a: N, n: N, l: Live(m, a, n), i: Offset(n), x: N):
+      Live(update(m, a, n, i, x), a, n) {
+    Block(update(m, a, n, i, x), a, n, fn(j) {
+      let (y, e) = cell(m, a, n, l, j);
+      stillMarked(add(a, indexOf(n, i)), m, add(a, indexOf(n, j)), a, n, x, y, e)
+    })
+  }
+
+  // Observable consequences for a client, including the state and tickets returned.
+  law known(t: State, m: Mem, a: N, n: N, q: Key(a, n), i: Offset(n), h: Holds(t, m),
+      x: N, e: word(at(m, add(a, indexOf(n, i)))) == x): read(t, a, n, q, i) == Back(a, n, t, q, x) {
+    rewrite <- e; reads(t, m, a, n, q, i, h)
+  }
+  law readBack(s: State, m: Mem, a: N, n: N, q: Key(a, n), i: Offset(n), x: N,
+      h: Holds(s, m), l: Live(m, a, n)):
+      (t: State, write(s, a, n, q, i, x) == Back(a, n, t, q, x),
+       read(t, a, n, q, i) == Back(a, n, t, q, x)) {
+    let (t, e, u) = writes(s, m, a, n, q, i, x, h);
+    (t, e, known(t, update(m, a, n, i, x), a, n, q, i, u, x, { rewrite stored(m, a, n, l, i, x); refl }))
+  }
+  law isolated(s: State, m: Mem, a: N, n: N, b: N, k: N, q: Key(a, n), z: Key(b, k),
+      i: Offset(n), x: N, j: Offset(k), h: Holds(s, m), l: Live(m, a, n), r: Live(m, b, k),
+      diff: a == b -> Never):
+      (t: State, y: N, write(s, a, n, q, i, x) == Back(a, n, t, q, x),
+       read(s, b, k, z, j) == Back(b, k, s, z, y), read(t, b, k, z, j) == Back(b, k, t, z, y)) {
+    let (t, e, u) = writes(s, m, a, n, q, i, x, h);
+    (t, word(at(m, add(b, indexOf(k, j)))), e, reads(s, m, b, k, z, j, h),
+      known(t, update(m, a, n, i, x), b, k, z, j, u, word(at(m, add(b, indexOf(k, j)))),
+        { rewrite writeOther(m, a, n, b, k, l, r, diff, i, x, j); refl }))
+  }
+}

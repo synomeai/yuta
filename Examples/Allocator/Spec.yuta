@@ -14,7 +14,7 @@ Spec Allocator {
   fn indexOf(n: N, i: Offset(n)): N {
     match i { First(j) => 0; Later(j, r) => S(indexOf(j, r)); }
   }
-  fn add(a: N, b: N): N { match b { 0 => a; S(j) => add(S(a), j); } }
+  fn add(a: N, b: N): N { match a { 0 => b; S(j) => S(add(j, b)); } }
   fn lt(a: N, b: N): Bit {
     match a { 0 => match b { 0 => No; S(j) => Yes; };
       S(i) => match b { 0 => No; S(j) => lt(i, j); }; }

@@ -1,0 +1,49 @@
+// Only the public contract and its consequences. A scope may nest further
+// requests; if its own allocation fails it skips the body.
+Library Client {
+  use Allocator;
+  use Laws;
+  data Jobs { Stop; Then(Jobs, Jobs); Scope(N, Jobs); }
+  fn during(n: N, g: Grant(n), body: State -> State): State {
+    match g { Full(j, t) => t; Got(j, t, a, k) => free(body(t), a, j, k); }
+  }
+  fn work(p: Jobs, s: State): State {
+    match p {
+      Stop => s;
+      Then(u, v) => work(v, work(u, s));
+      Scope(n, u) => during(n, alloc(s, n), fn(t) { work(u, t) });
+    }
+  }
+  law scoped(n: N, g: Grant(n), m: Mem, h: Step(m, n, g), body: State -> State,
+      rule: (s: State) -> (r: Mem) -> Holds(s, r) -> Holds(body(s), r)):
+      Holds(during(n, g, body), m) {
+    match h {
+      Failure(_, _, t, no, u) => u;
+      Success(_, _, t, a, k, ok, u) => rewrite <- undo(m, a, n, ok);
+        frees(body(t), reserve(m, a, n), a, n, k, rule(t, reserve(m, a, n), u));
+    }
+  }
+  // For every starting snapshot, the entire map (including free space)
+  // is restored. No bound on depth, number of requests, or their sizes.
+  law restored(p: Jobs, s: State, m: Mem, h: Holds(s, m)): Holds(work(p, s), m) {
+    match p {
+      Stop => h;
+      Then(u, v) => restored(v, work(u, s), m, restored(u, s, m, h));
+      Scope(n, u) => scoped(n, alloc(s, n), m, allocates(s, m, n, h),
+        fn(t) { work(u, t) }, fn(t, r, e) { restored(u, t, r, e) });
+    }
+  }
+
+  data Answer { Missing; Seen(N, N); }
+  fn finish(a: N, reply: IO(a, 0)): Answer {
+    match reply { Back(b, j, s, k, y) => match close(free(s, b, j, k)) { Done => Seen(b, y); }; }
+  }
+  fn after(p: Jobs, a: N, reply: IO(a, 0)): Answer {
+    match reply { Back(b, j, s, k, x) => finish(b, read(work(p, s), b, j, k, First(j))); }
+  }
+  fn keep(p: Jobs, g: Grant(0), x: N): Answer {
+    match g { Full(j, s) => match close(s) { Done => Missing; };
+      Got(j, s, a, k) => after(p, a, write(s, a, j, k, First(j), x)); }
+  }
+  fn demo(cap: N, p: Jobs, x: N): Answer { keep(p, alloc(init(cap), 0), x) }
+}
