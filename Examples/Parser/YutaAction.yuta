@@ -1,0 +1,196 @@
+// The program that a text of yuta stands for.
+Impl YutaAction : Action {
+  use Yuta;
+  use Syntax;
+  data Value {
+    // Nothing was written, or nothing that the grammar allows here.
+    Absent;
+    One(Token);
+    Names(List[Token]);
+    Program(List[Module]);
+    Members(List[Item]);
+    Making(Maybe[List[Ctor]]);
+    Makers(List[Ctor]);
+    // An expression, with the token where it begins.
+    Is(Token, Syn);
+    // Parentheses: a value, or the parameters of a function type.
+    Parens(Token, List[Param]);
+    Params(List[Param]);
+    Branches(List[Case]);
+    Syns(List[Syn]);
+    Calling(Token, List[Syn], Value);
+    Shape(Pat);
+    Shapes(List[Pat]);
+    // Behind an arrow or `==`.
+    Behind(Token, Syn);
+  }
+
+  // What the parts are, where the grammar leaves no other choice.
+  fn maybe(v: Value): Maybe[Token] { match v { One(t) => With(t); _ => Without; } }
+  fn names(v: Value): List[Token] { match v { Names(ts) => ts; _ => Nil; } }
+  fn members(v: Value): List[Item] { match v { Members(r) => r; _ => Nil; } }
+  fn program(v: Value): List[Module] { match v { Program(r) => r; _ => Nil; } }
+  fn makers(v: Value): List[Ctor] { match v { Makers(r) => r; _ => Nil; } }
+  fn making(v: Value): Maybe[List[Ctor]] { match v { Making(r) => r; _ => Without; } }
+  fn params(v: Value): List[Param] { match v { Params(r) => r; _ => Nil; } }
+  fn branches(v: Value): List[Case] { match v { Branches(r) => r; _ => Nil; } }
+  fn syns(v: Value): List[Syn] { match v { Syns(r) => r; _ => Nil; } }
+  fn shapes(v: Value): List[Pat] { match v { Shapes(r) => r; _ => Nil; } }
+  fn shape(t: Token, v: Value): Pat { match v { Shape(p) => p; _ => Any(t); } }
+  fn type_of(v: Value): Maybe[Syn] { match v { Is(t, a) => With(a); _ => Without; } }
+  fn syn(t: Token, v: Value): Syn { match v { Is(s, a) => a; Parens(s, ps) => tuple(s, fields(ps)); _ => Wrong(t); } }
+
+  // `(a, b, c)` is `(a, (b, c))`.
+  fn tuple(t: Token, ps: List[Param]): Syn {
+    match ps {
+      Nil => Wrong(t);
+      Cons(p, r) => match r { Nil => alone(t, p); _ => Tuple(t, p, tuple(t, r)); };
+    }
+  }
+  fn alone(t: Token, p: Param): Syn {
+    match p { Param(s, u, x, a) => match u { With(w) => Wrong(t); Without => match x { With(y) => Wrong(t); Without => written(t, a); }; }; }
+  }
+  fn written(t: Token, a: Maybe[Syn]): Syn { match a { With(b) => b; Without => Wrong(t); } }
+  fn both(t: Token, p: Pat, ps: List[Pat]): Pat { match ps { Nil => p; Cons(q, r) => Both(t, p, both(t, q, r)); } }
+
+  // A name before a colon was read as an expression.
+  fn typed(t: Token, a: Syn, b: Maybe[Syn]): Param {
+    match b {
+      Without => Param(t, Without, Without, With(a));
+      With(c) => match a {
+        Named(x, ts) => match ts {
+          Nil => match kind(x) { Small => Param(t, Without, With(x), With(c)); _ => Param(t, Without, Without, With(Wrong(x))); };
+          _ => Param(t, Without, Without, With(Wrong(x)));
+        };
+        _ => Param(t, Without, Without, With(Wrong(t)));
+      };
+    }
+  }
+  fn used(u: Token, v: Value): Value {
+    match v { Params(ps) => match ps { Cons(p, r) => match p { Param(t, w, x, a) => Params(Cons(Param(t, With(u), x, a), Nil)); }; Nil => Absent; }; _ => Absent; }
+  }
+  // `(A, B)` names types; `fn(x, y)` names parameters.
+  fn fields(ps: List[Param]): List[Param] { match ps { Nil => Nil; Cons(p, r) => Cons(field(p), fields(r)); } }
+  fn field(p: Param): Param {
+    match p { Param(t, u, x, a) => match a { With(b) => p; Without => Param(t, u, x, With(Wrong(t))); }; }
+  }
+  fn declared(ps: List[Param]): List[Param] { match ps { Nil => Nil; Cons(p, r) => Cons(declare(p), declared(r)); } }
+  fn declare(p: Param): Param {
+    match p {
+      Param(t, u, x, a) => match x {
+        With(y) => p;
+        Without => match a {
+          With(Named(y, Nil)) => match kind(y) { Small => Param(t, u, With(y), Without); _ => p; };
+          _ => p;
+        };
+      };
+    }
+  }
+
+  // `f(a)(b)`: every call that follows the name.
+  fn calls(f: Syn, v: Value): Syn { match v { Calling(t, xs, r) => calls(Call(t, f, xs), r); _ => f; } }
+  fn start(t: Token, v: Value): Token { match v { Is(s, a) => s; Parens(s, ps) => s; _ => t; } }
+
+  fn list(v: Value, r: Value): Value {
+    match v {
+      Is(t, a) => Syns(Cons(a, syns(r)));
+      Shape(p) => Shapes(Cons(p, shapes(r)));
+      Params(ps) => match ps { Cons(p, q) => Params(Cons(p, params(r))); Nil => Absent; };
+      _ => Absent;
+    }
+  }
+
+  fn build(x, i, vs) {
+    match vs {
+      Empty => Absent;
+      Word(t, ws) => match x {
+        File => match ws {
+          Word(n, Part(o, Part(v, Word(b, Part(is, Part(r, z)))))) =>
+            Program(Cons(Module(t, n, maybe(o), maybe(v), members(is)), program(r)));
+          Word(n, Word(c, Word(o, Part(v, Word(b, Part(is, Part(r, z))))))) =>
+            Program(Cons(Module(t, n, With(o), maybe(v), members(is)), program(r)));
+          _ => Absent;
+        };
+        Of => second(ws);
+        Via => second(ws);
+        AsMay => second(ws);
+        Adds => second(ws);
+        Items => match ws {
+          Word(n, Word(s, Part(r, z))) => Members(Cons(Using(n), members(r)));
+          Word(n, Part(ts, Part(ps, Part(c, Part(r, Empty))))) =>
+            Members(Cons(Type(t, n, names(ts), declared(params(ps)), making(c)), members(r)));
+          Word(n, Part(ts, Part(ps, Part(o, Part(b, Part(r, z)))))) =>
+            Members(Cons(Def(t, n, names(ts), declared(params(ps)), type_of(o), type_of(b)), members(r)));
+          _ => Absent;
+        };
+        DataBody => match ws { Part(cs, z) => Making(With(makers(cs))); _ => Making(Without); };
+        Ctors => match ws {
+          Part(ps, Part(o, Part(a, Word(s, Part(r, z))))) => Makers(Cons(Ctor(t, fields(params(ps)), type_of(o), maybe(a)), makers(r)));
+          Part(ps, Part(o, Word(s, Part(r, z)))) => Makers(Cons(Ctor(t, fields(params(ps)), type_of(o), Without), makers(r)));
+          _ => Makers(Nil);
+        };
+        TypeNamesIn => match ws { Part(r, z) => Names(Cons(t, names(r))); _ => Names(Nil); };
+        ParamBody => match ws { Part(o, z) => Params(Cons(Param(t, Without, Without, type_of(o)), Nil)); _ => Absent; };
+        Param => match ws { Part(p, z) => used(t, p); _ => Absent; };
+        Out => match ws { Part(v, z) => Is(t, syn(t, v)); _ => Absent; };
+        Block => match ws { Part(v, z) => Is(t, syn(t, v)); _ => Absent; };
+        Body => match ws {
+          Part(u, Part(p, Part(o, Word(e, Part(v, Word(s, Part(b, z))))))) =>
+            Is(t, Bind(t, maybe(u), shape(t, p), type_of(o), syn(t, v), syn(t, b)));
+          Part(d, Part(e, Word(s, Part(b, z)))) => Is(t, Replace(t, maybe(d), syn(t, e), syn(t, b)));
+          _ => Absent;
+        };
+        UsageMay => One(t);
+        BackMay => One(t);
+        SameMay => match ws { Part(v, z) => Behind(t, syn(t, v)); _ => Absent; };
+        ArrowMay => match ws { Part(v, z) => Behind(t, syn(t, v)); _ => Absent; };
+        Sum => match ws {
+          Empty => Is(t, Hole(t, Without));
+          Word(n, Empty) => Is(t, Hole(t, With(n)));
+          Word(l, Part(ps, Part(b, z))) => Is(t, Lambda(t, declared(params(ps)), syn(l, b)));
+          Part(v, Part(a, Word(l, Part(r, z)))) => Is(t, Cases(t, syn(t, v), maybe(a), branches(r)));
+          Part(ts, Part(cs, z)) => Is(t, calls(Named(t, syns(ts)), cs));
+          Part(ps, Empty) => Parens(t, params(ps));
+          _ => Absent;
+        };
+        Calls => match ws { Part(xs, Part(r, z)) => Calling(t, syns(xs), r); _ => Absent; };
+        Pattern => match ws {
+          Part(p, Part(r, z)) => Shape(both(t, shape(t, p), shapes(r)));
+          Part(ps, z) => Shape(Make(t, shapes(ps)));
+          _ => match kind(t) { Under => Shape(Any(t)); _ => Shape(Var(t)); };
+        };
+        // An opening sign, a comma or a semicolon, and the rest of the list.
+        _ => match ws { Part(r, z) => r; _ => Absent; };
+      };
+      Part(v, ws) => match x {
+        ParamsIn => match ws { Part(r, z) => list(v, r); _ => Absent; };
+        TypesIn => match ws { Part(r, z) => list(v, r); _ => Absent; };
+        ArgsIn => match ws { Part(r, z) => list(v, r); _ => Absent; };
+        PatternsIn => match ws { Part(r, z) => list(v, r); _ => Absent; };
+        ParamBody => match ws { Part(o, z) => begun(v, o); _ => Absent; };
+        Expr => match ws { Part(e, Part(r, z)) => arrow(equation(v, e), r); _ => Absent; };
+        Arms => match ws {
+          Word(a, Part(b, Part(r, z))) => Branches(Cons(Case(shape(a, v), syn(a, b)), branches(r)));
+          _ => Absent;
+        };
+        _ => v;
+      };
+    }
+  }
+  fn second(ws: Values): Value { match ws { Word(t, r) => One(t); _ => Absent; } }
+  fn begun(v: Value, o: Value): Value {
+    match v { Is(t, a) => Params(Cons(typed(t, a, type_of(o)), Nil)); _ => Absent; }
+  }
+  fn equation(v: Value, e: Value): Value {
+    match e { Behind(t, b) => Is(start(t, v), Equation(t, syn(t, v), b)); _ => v; }
+  }
+  fn arrow(v: Value, r: Value): Value {
+    match r {
+      Behind(t, b) => match v {
+        Parens(s, ps) => Is(s, Function(s, t, fields(ps), b));
+        _ => let a = syn(t, v); Is(start(t, v), Function(t, t, Cons(Param(place(a), Without, Without, With(a)), Nil), b));
+      };
+      _ => match v { Parens(s, ps) => Is(s, tuple(s, fields(ps))); _ => v; };
+    }
+  }
+}

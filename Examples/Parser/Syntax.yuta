@@ -1,0 +1,49 @@
+// Programs of yuta as the rest of the toolchain reads them. A name is the token
+// where it is written, so nothing here depends on how letters are kept.
+Library Syntax {
+  use Grammar;
+  data List[T] { Nil; Cons(T, List[T]); }
+  data Maybe[T] { Without; With(T); }
+
+  data Pat { Any(Token); Var(Token); Make(Token, List[Pat]); Both(Token, Pat, Pat); }
+  data Syn {
+    Named(Token, List[Syn]);
+    Call(Token, Syn, List[Syn]);
+    Equation(Token, Syn, Syn);
+    // Where it begins, its arrow, its parameters, its result.
+    Function(Token, Token, List[Param], Syn);
+    Tuple(Token, Param, Syn);
+    Lambda(Token, List[Param], Syn);
+    Cases(Token, Syn, Maybe[Token], List[Case]);
+    Bind(Token, Maybe[Token], Pat, Maybe[Syn], Syn, Syn);
+    // With a token, the equation is used from right to left.
+    Replace(Token, Maybe[Token], Syn, Syn);
+    Hole(Token, Maybe[Token]);
+    // The grammar reads it, but it means nothing: `()`, or `f(x): T` as a parameter.
+    Wrong(Token);
+  }
+  // Where it begins, its usage, its name, its type.
+  data Param { Param(Token, Maybe[Token], Maybe[Token], Maybe[Syn]); }
+  data Case { Case(Pat, Syn); }
+
+  // Its name, its fields, its result, and the number that it adds.
+  data Ctor { Ctor(Token, List[Param], Maybe[Syn], Maybe[Token]); }
+  data Item {
+    // `data` or `type`, the name, and the constructors unless it is a hole.
+    Type(Token, Token, List[Token], List[Param], Maybe[List[Ctor]]);
+    // `fn` or `law`, the name, and the body unless it is a hole.
+    Def(Token, Token, List[Token], List[Param], Maybe[Syn], Maybe[Syn]);
+    Using(Token);
+  }
+  // Its role, its name, the Spec that it fills, the module that it is about.
+  data Module { Module(Token, Token, Maybe[Token], Maybe[Token], List[Item]); }
+
+  // The token that stands for the whole: `==` for an equation, `(` for a call.
+  fn place(a: Syn): Token {
+    match a {
+      Named(t, ts) => t; Call(t, f, xs) => t; Equation(t, l, r) => t; Function(t, w, ps, b) => t;
+      Tuple(t, p, r) => t; Lambda(t, ps, b) => t; Cases(t, x, e, r) => t; Bind(t, u, q, ty, x, b) => t;
+      Replace(t, d, e, b) => t; Hole(t, x) => t; Wrong(t) => t;
+    }
+  }
+}

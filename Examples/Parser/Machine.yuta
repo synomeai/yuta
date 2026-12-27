@@ -1,0 +1,38 @@
+// The same parser as a machine: one loop with a stack, instead of calls within calls.
+Impl Machine : Parser {
+  use Grammar;
+  use Action;
+  use Sets;
+  use Lookahead;
+  // A name that is being read: how, and what was read and is still to read around it.
+  data Stack { Base; Frame(Name, Nat, Values, Symbols, Stack); }
+  fn put(vs: Values, k: Token): Values {
+    match vs { Empty => Word(k, Empty); Word(j, r) => Word(j, put(r, k)); Part(v, r) => Part(v, put(r, k)); }
+  }
+  fn add_part(vs: Values, w: Value): Values {
+    match vs { Empty => Part(w, Empty); Word(j, r) => Word(j, add_part(r, w)); Part(v, r) => Part(v, add_part(r, w)); }
+  }
+  fn loop(n: Nat, ss: Symbols, vs: Values, st: Stack, ts: Tokens): Parsed {
+    match n {
+      Zero => Bad(ts);
+      Suc(m) => match ss {
+        None => match st {
+          Base => match ts { End => only(vs); Next(k, r) => Bad(ts); };
+          Frame(x, i, us, q, st) => loop(m, q, add_part(us, build(x, i, vs)), st, ts);
+        };
+        Then(Eat(w), q) => match ts {
+          End => Bad(End);
+          Next(k, r) => match fits(w, kind(k)) { Yes => loop(m, q, put(vs, k), st, r); No => Bad(ts); };
+        };
+        Then(Read(x), q) => match way(ways(x), pick(x, first(ts))) {
+          Never => Bad(ts);
+          By(p) => loop(m, p, Empty, Frame(x, pick(x, first(ts)), vs, q, st), ts);
+        };
+      };
+    }
+  }
+  fn only(vs: Values): Parsed {
+    match vs { Part(v, w) => match w { Empty => Good(v); _ => Bad(End); }; _ => Bad(End); }
+  }
+  fn parse(ts) { loop(add(budget(ts), cost(whole)), whole, Empty, Base, ts) }
+}

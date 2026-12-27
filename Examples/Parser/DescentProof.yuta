@@ -1,0 +1,127 @@
+Proof DescentRight : Parser for Descent {
+  use Grammar;
+  use Action;
+  use Sets;
+  use Lookahead;
+
+  // What the parser returns has a tree.
+  law read_right(n: Nat, ss: Symbols, ts: Tokens, vs: Values, rest: Tokens, e: read(n, ss, ts) == Got(vs, rest)):
+      (t: Tree, (join(show(t), rest) == ts, follows(t, ss) == Yes, mean(t, ss) == vs)) {
+    match n {
+      Zero => absurd(e);
+      Suc(m) => match ss {
+        None => { let (a, b) = inject(e); rewrite <- a; rewrite b; (Done, (refl, refl, refl)) };
+        Then(Eat(w), q) => match ts {
+          End => absurd(e);
+          Next(k, r) => match fits(w, kind(k)) as f {
+            No => absurd(e);
+            Yes => match read(m, q, r) as g {
+              Out => absurd(e);
+              Stuck(s) => absurd(e);
+              Got(us, s) => {
+                let (a, b) = inject(e);
+                rewrite <- a; rewrite <- b;
+                let (u, h, i, j) = read_right(m, q, r, us, s, g);
+                (Leaf(k, u), ({ rewrite h; refl }, { rewrite f; i }, { rewrite j; refl }))
+              };
+            };
+          };
+        };
+        Then(Read(x), q) => match way(ways(x), pick(x, first(ts))) as f {
+          Never => absurd(e);
+          By(p) => match read(m, p, ts) as g {
+            Out => absurd(e);
+            Stuck(s) => absurd(e);
+            Got(cs, r) => match read(m, q, r) as h {
+              Out => absurd(e);
+              Stuck(s) => absurd(e);
+              Got(us, s) => {
+                let (a, b) = inject(e);
+                rewrite <- a; rewrite <- b;
+                let (c, c1, c2, c3) = read_right(m, p, ts, cs, r, g);
+                let (u, u1, u2, u3) = read_right(m, q, r, us, s, h);
+                (Node(pick(x, first(ts)), c, u), (
+                  { rewrite join_twice(show(c), show(u), s); rewrite u1; c1 },
+                  { rewrite c2; u2 },
+                  { rewrite c3; rewrite u3; refl }))
+              };
+            };
+          };
+        };
+      };
+    }
+  }
+  law ended_right(s: Step, v: Value, e: ended(s) == Good(v)): s == Got(Part(v, Empty), End) {
+    match s {
+      Out => absurd(e);
+      Stuck(r) => absurd(e);
+      Got(vs, r) => match r {
+        Next(k, z) => absurd(e);
+        End => match vs {
+          Empty => absurd(e);
+          Word(k, w) => absurd(e);
+          Part(u, w) => match w {
+            Word(k, z) => absurd(e);
+            Part(k, z) => absurd(e);
+            Empty => { rewrite inject(e); refl };
+          };
+        };
+      };
+    }
+  }
+  law right(ts, v, e) {
+    let (t, a, b, c) = read_right(add(budget(ts), cost(whole)), whole, ts, Part(v, Empty), End,
+      ended_right(read(add(budget(ts), cost(whole)), whole, ts), v, e));
+    (t, ({ rewrite <- join_end(show(t)); a }, b, c))
+  }
+
+  // A tree in the grammar is the one that is read.
+  law read_finds(t: Tree, ss: Symbols, x: Name, rest: Tokens, more: Nat,
+      f: (k: Kind) -> covered(ss, x, k) == Yes, g: after(x, first(rest)) == Yes, e: follows(t, ss) == Yes):
+      read(add(steps(t), more), ss, join(show(t), rest)) == Got(mean(t, ss), rest) {
+    match t {
+      Done => match ss { None => refl; Then(y, q) => absurd(e); };
+      Leaf(k, r) => match ss {
+        None => absurd(e);
+        Then(Read(y), q) => absurd(e);
+        Then(Eat(w), q) => {
+          rewrite both_left(fits(w, kind(k)), follows(r, q), e);
+          rewrite read_finds(r, q, x, rest, more, f, g, both_right(fits(w, kind(k)), follows(r, q), e));
+          refl
+        };
+      };
+      Node(i, c, r) => match ss {
+        None => absurd(e);
+        Then(Eat(w), q) => absurd(e);
+        Then(Read(y), q) => match way(ways(y), i) as h {
+          Never => absurd(e);
+          By(p) => {
+            let e1 = both_left(follows(c, p), follows(r, q), e);
+            let e2 = both_right(follows(c, p), follows(r, q), e);
+            let then = join(show(r), rest);
+            let a = implied(comes(q, x, first(then)), after(y, first(then)),
+              both_left(implies(comes(q, x, first(then)), after(y, first(then))), covered(q, x, first(then)), f(first(then))),
+              arrives(r, q, x, rest, e2, g));
+            rewrite join_twice(show(c), show(r), rest);
+            rewrite picked(y, i, first(join(show(c), then)), p, h, arrives(c, p, y, then, e1, a));
+            rewrite add_twice(steps(c), steps(r), more);
+            rewrite read_finds(c, p, y, then, add(steps(r), more), fn(k) { follow_on(y, i, k, p, h) }, a, e1);
+            rewrite add_swap(steps(c), steps(r), more);
+            rewrite read_finds(r, q, x, rest, add(steps(c), more),
+              fn(k) { both_right(implies(comes(q, x, k), after(y, k)), covered(q, x, k), f(k)) }, g, e2);
+            refl
+          };
+        };
+      };
+    }
+  }
+  law finds(t, v, e, f) {
+    let (d, g) = enough(t, whole, e);
+    let h = read_finds(t, whole, start, End, d, fn(k) { only_after(after(start, k)) }, last, e);
+    rewrite g;
+    rewrite <- join_end(show(t));
+    rewrite h;
+    rewrite f;
+    refl
+  }
+}

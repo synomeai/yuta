@@ -44,6 +44,8 @@ Proof ByChain : Queue for Chain {
 - 法則を埋める証明が、Library を通って自分自身に戻る場合は `depends on itself` と断る。
 - Spec の中に書いた証明が、埋める部品の中身がわかって初めて通るものなら、断る。
 
+`Impl` と `Proof` は、別の Spec を埋める `Impl` も `use` できる。そのときは、その Spec の穴に何が入ったかを知って検査する。例えば、文法 `Grammar` を埋める `Brackets` があるとき、`Impl BracketSets : Sets { use Brackets; ... }` は、その文法だけの表を書ける。知っているのは `use` した部品だけで、Library と、`Grammar` だけを `use` する部品は、中身を知らないままである。`Impl` どうしが互いの中身を使う形は `Specs are filled in a circle` と断る。
+
 型引数を持つ Library の関数と法則も同じで、`s[H]` は、`H` の中身を知らないまま1回だけ作り、接続して渡す。部品だけが宣言した型は、中身のわからない型として扱う。例外は、型引数の型が、その型を使う Library の型と互いに参照する場合である。例えば `data K { K0; K1(List[K]); }` の `s[K]` は、部品の中身が見える状態で作る。`K` と `List[K]` は核で1つの族になり、中身のわからない型での `List` とは別の族だからである。
 
 ```sh

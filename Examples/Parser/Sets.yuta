@@ -1,0 +1,72 @@
+// Why one token is enough to choose the way, for grammars where it is.
+Spec Sets {
+  use Grammar;
+  // The kind of what follows the last token.
+  fn end: Kind;
+  // The way to go on when the next token has kind `k`.
+  fn pick(x: Name, k: Kind): Nat;
+  // Whether a text of the name can be empty, begin with `k`, or have `k` after it.
+  fn empty(x: Name): Answer;
+  fn begins(x: Name, k: Kind): Answer;
+  fn after(x: Name, k: Kind): Answer;
+  // How often a name can be read without a new token. Each token pays for `spare` more.
+  fn weight(x: Name): Nat;
+  fn spare: Nat;
+
+  fn either(a: Answer, b: Answer): Answer { match a { Yes => Yes; No => b; } }
+  fn implies(a: Answer, b: Answer): Answer { match a { Yes => b; No => Yes; } }
+  fn add(a: Nat, b: Nat): Nat { match a { Zero => b; Suc(k) => Suc(add(k, b)); } }
+  fn upto(a: Nat, b: Nat): Answer { match a { Zero => Yes; Suc(k) => match b { Zero => No; Suc(l) => upto(k, l); }; } }
+  fn equal(a: Nat, b: Nat): Answer {
+    match a { Zero => match b { Zero => Yes; _ => No; }; Suc(k) => match b { Suc(l) => equal(k, l); _ => No; }; }
+  }
+
+  fn all_empty(ss: Symbols): Answer {
+    match ss { None => Yes; Then(Eat(w), q) => No; Then(Read(x), q) => both(empty(x), all_empty(q)); }
+  }
+  fn opens(ss: Symbols, k: Kind): Answer {
+    match ss {
+      None => No;
+      Then(Eat(w), q) => fits(w, k);
+      Then(Read(x), q) => either(begins(x, k), both(empty(x), opens(q, k)));
+    }
+  }
+  // Whether `k` can come next, when `ss` is the rest of a way of `x`.
+  fn comes(ss: Symbols, x: Name, k: Kind): Answer { either(both(all_empty(ss), after(x, k)), opens(ss, k)) }
+  fn covered(ss: Symbols, x: Name, k: Kind): Answer {
+    match ss {
+      None => Yes;
+      Then(Eat(w), q) => covered(q, x, k);
+      Then(Read(y), q) => both(implies(comes(q, x, k), after(y, k)), covered(q, x, k));
+    }
+  }
+  fn cost(ss: Symbols): Nat {
+    match ss { None => Suc(Zero); Then(Eat(w), q) => cost(q); Then(Read(x), q) => Suc(add(weight(x), cost(q))); }
+  }
+  fn paid(ss: Symbols): Nat { match ss { None => Zero; Then(Eat(w), q) => add(spare, paid(q)); Then(Read(x), q) => paid(q); } }
+  fn fine(p: Symbols, x: Name, i: Nat, k: Kind): Answer {
+    both(implies(comes(p, x, k), equal(pick(x, k), i)),
+    both(implies(opens(p, k), begins(x, k)),
+    both(implies(all_empty(p), empty(x)),
+    both(covered(p, x, k), upto(cost(p), add(weight(x), paid(p)))))))
+  }
+
+  // The condition is tried on a list of all kinds.
+  data Kinds { Last; Kind(Kind, Kinds); }
+  data Found { Nothing; Found(Kind); }
+  fn at(ks: Kinds, n: Nat): Found {
+    match ks { Last => Nothing; Kind(k, r) => match n { Zero => Found(k); Suc(m) => at(r, m); }; }
+  }
+  fn kinds: Kinds;
+  fn number(k: Kind): Nat;
+  fn every(ks: Kinds, p: Symbols, x: Name, i: Nat): Answer {
+    match ks { Last => Yes; Kind(k, r) => both(fine(p, x, i, k), every(r, p, x, i)); }
+  }
+  fn each(ws: Ways, x: Name, i: Nat): Answer {
+    match ws { NoWay => Yes; Way(p, r) => both(every(kinds, p, x, i), each(r, x, Suc(i))); }
+  }
+
+  law last: after(start, end) == Yes;
+  law listed(k: Kind): at(kinds, number(k)) == Found(k);
+  law table(x: Name): each(ways(x), x, Zero) == Yes;
+}

@@ -377,14 +377,14 @@ copies of its text. The continuation learns how many binders were added. -/
 partial def nameCalls (s : Scope) (soon : List Nat) (goal : Expr) (k : Scope → Expr → Nat → M Expr) : M Expr := do
   if !s.proving then return ← k s goal 0
   -- A call that has a name already keeps it.
-  s.resume goal fun goal => go s goal 0 (waitingCalls soon goal)
+  s.resume goal fun goal => go false s goal 0 (waitingCalls soon goal)
 where
-  go (s : Scope) (goal : Expr) (n : Nat) : List Expr → M Expr
+  go (asked : Bool) (s : Scope) (goal : Expr) (n : Nat) : List Expr → M Expr
     | [] => k s goal n
     | call::rest => do
-      unless waits call do return ← go s goal n rest
+      unless waits asked call do return ← go asked s goal n rest
       let ty ← normal (← typeOf s call)
-      if anyVar (fun _ => true) ty then return ← go s goal n rest
+      if anyVar (fun _ => true) ty then return ← go asked s goal n rest
       -- The name may be used in the proof as often as what it is made of.
       let free := fun (i : Nat) => ((s.ctx[i]?).map (·.mode)) == some reuse
       let known : Bool := match call with
@@ -394,8 +394,8 @@ where
       let same ← eqType ty (.var 0) (lift 1 call)
       let .fam q all := same | throw (.said "expected an equation")
       let s' := (s.push ⟨mode,ty⟩ "").push ⟨reuse,same⟩ ""
-      let w : Waiting := ⟨.var 1,lift 2 call,.var 0,ty⟩
-      let body ← go {s' with waiting := w :: s'.waiting} (replace w.call w.name 0 (lift 2 goal)) (n+2) (rest.map (lift 2))
+      let w : Waiting := ⟨.var 1,lift 2 call,.var 0,ty,asked⟩
+      let body ← go asked {s' with waiting := w :: s'.waiting} (replace w.call w.name 0 (lift 2 goal)) (n+2) (rest.map (lift 2))
       return apps (.lam .once mode ty (.lam .once reuse same body)) [call,.intro q 0 (all.dropLast.dropLast ++ [call])]
 
 /-- A proof of `goal` from a proof of the goal without names for calls. -/
@@ -772,9 +772,9 @@ partial def checked (s : Scope) (e : Syn) (want : Expr) : M Expr := do
     let v ← if s.law then s.speakValue (← normal (← full v)) a else pure v
     let arms := arms.map fun (q,b) => (⟨[q],[],b,q.pos⟩ : Rule)
     -- With a name for a waiting call, what is known about it follows into the cases.
-    if s.proving && waits v then
+    if s.proving && waits true v then
       let v ← s.speakValue v (← normal a)
-      return ← nameCalls.go (fun s goal n => do
+      return ← nameCalls.go (asked := true) (fun s goal n => do
         let some w := if n == 0 then none else s.waiting.head? | matched s goal v a e arms p
         if e == "" then return ← matrix s goal [w.name] arms p
         let (h,same) ← flip s w.proof (← eqType w.type w.name w.call)

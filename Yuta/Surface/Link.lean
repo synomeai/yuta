@@ -95,7 +95,7 @@ theorem linkAllConflict {w i : World} {l : Linking} (bad : w.env.kernel.ProvesEm
 /-- Elaborate the fillers `fill` of a Spec, which see the modules `ms`. `rest`
 is the world of the modules that fill nothing. -/
 def checkFillers (ms fill : List Module) (spec : String) (rest : World) (diagnose := false) : Steps (World × List (String × World)) := do
-  let w ← load ms (fill.map (spec,·.name)) true diagnose
+  let w ← load ms (ms.filterMap fun m => m.of.map (·,m.name)) true diagnose
   let within := fun (ms : List Module) (k : String) => ms.any fun m => k.startsWith (m.name ++ ".")
   -- With something still to write, nothing can be taken: it may be needed.
   if !rest.failed.isEmpty || rest.holes.any fun h => !(h.kind matches .assumed) then return ← checkAll w

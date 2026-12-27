@@ -551,14 +551,19 @@ structure Waiting where
   call : Expr
   proof : Expr
   type : Expr
+  /-- A `match` in the source asked for the name, so it stays while anything
+  inside the call waits. -/
+  asked : Bool := false
   deriving Inhabited
 
 /-- Whether a call waits for a variable, or for what fills a hole. The
-recursion may return a function, applied to the arguments that change. -/
-def waits : Expr → Bool
+recursion may return a function, applied to the arguments that change. With
+`inside`, the value it takes apart may be the one that waits. -/
+def waits (inside := false) : Expr → Bool
   | .elim _ _ _ _ (.var _) => true
+  | .elim _ _ _ _ x => inside && waits inside x
   | .app (.var _) _ | .app (.global _) _ => true
-  | .app f _ => waits f
+  | .app f _ => waits inside f
   | _ => false
 
 /-- Whether the name still stands for an unknown result. Matching the result
@@ -568,7 +573,7 @@ def Waiting.unknown (w : Waiting) : Bool := w.name matches .var _
 /-- How to say things: the name for a call that waits, or the call once its
 variable is known, since it can go on then. -/
 def Waiting.better (w : Waiting) : Option (Bool × Expr × Expr) :=
-  if waits w.call then some (true,w.call,w.name)
+  if waits w.asked w.call then some (true,w.call,w.name)
   else if w.unknown then some (false,w.name,w.call)
   else none
 
@@ -593,7 +598,7 @@ def Scope.mapTerms (s : Scope) (f : Expr → Expr) : Scope :=
     sites := s.sites.map fun r => {r with
       part := f r.part, result := f r.result
       fixed := r.fixed.map fun (q,x) => (q,f x)}
-    waiting := s.waiting.map fun w => ⟨f w.name,f w.call,f w.proof,f w.type⟩}
+    waiting := s.waiting.map fun w => {w with name := f w.name, call := f w.call, proof := f w.proof, type := f w.type}}
 
 /-- What to replace in this scope, and by what, with the equation for it.
 Calls that can go on come first. A name may occur in a later call, so the

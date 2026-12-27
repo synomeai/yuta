@@ -1,0 +1,38 @@
+// Goes down from the start, and chooses each way by the next token.
+Impl Descent : Parser {
+  use Grammar;
+  use Action;
+  use Sets;
+  use Lookahead;
+  data Step { Out; Stuck(Tokens); Got(Values, Tokens); }
+  fn read(n: Nat, ss: Symbols, ts: Tokens): Step {
+    match n {
+      Zero => Out;
+      Suc(m) => match ss {
+        None => Got(Empty, ts);
+        Then(Eat(w), q) => match ts {
+          End => Stuck(End);
+          Next(k, r) => match fits(w, kind(k)) { Yes => word(k, read(m, q, r)); No => Stuck(ts); };
+        };
+        Then(Read(x), q) => let i = pick(x, first(ts)); match way(ways(x), i) {
+          Never => Stuck(ts);
+          By(p) => match read(m, p, ts) { Got(vs, r) => part(build(x, i, vs), read(m, q, r)); Stuck(r) => Stuck(r); Out => Out; };
+        };
+      };
+    }
+  }
+  fn word(k: Token, s: Step): Step { match s { Got(vs, r) => Got(Word(k, vs), r); Stuck(r) => Stuck(r); Out => Out; } }
+  fn part(v: Value, s: Step): Step { match s { Got(vs, r) => Got(Part(v, vs), r); Stuck(r) => Stuck(r); Out => Out; } }
+
+  fn parse(ts) { ended(read(add(budget(ts), cost(whole)), whole, ts)) }
+  fn ended(s: Step): Parsed {
+    match s {
+      Got(vs, r) => match r { End => only(vs); _ => Bad(r); };
+      Stuck(r) => Bad(r);
+      Out => Bad(End);
+    }
+  }
+  fn only(vs: Values): Parsed {
+    match vs { Part(v, w) => match w { Empty => Good(v); _ => Bad(End); }; _ => Bad(End); }
+  }
+}

@@ -1,0 +1,229 @@
+// What follows from the sets, for every parser that chooses a way by the next token.
+Library Lookahead {
+  use Grammar;
+  use Sets;
+  fn first(ts: Tokens): Kind { match ts { End => end; Next(t, r) => kind(t); } }
+  // Enough steps for a text of this length, `cost(ss)` more to read `ss`.
+  fn budget(ts: Tokens): Nat { match ts { End => Zero; Next(k, r) => add(Suc(spare), budget(r)); } }
+
+  law join_twice(a: Tokens, b: Tokens, c: Tokens): join(join(a, b), c) == join(a, join(b, c)) {
+    match a { End => refl; Next(k, r) => rewrite join_twice(r, b, c); refl; }
+  }
+  law join_end(a: Tokens): join(a, End) == a {
+    match a { End => refl; Next(k, r) => rewrite join_end(r); refl; }
+  }
+
+  // Yes and No.
+  law both_left(a: Answer, b: Answer, e: both(a, b) == Yes): a == Yes { match a { Yes => refl; No => absurd(e); } }
+  law both_right(a: Answer, b: Answer, e: both(a, b) == Yes): b == Yes { match a { Yes => e; No => absurd(e); } }
+  law either_right(a: Answer): either(a, Yes) == Yes { match a { Yes => refl; No => refl; } }
+  law implied(a: Answer, b: Answer, e: implies(a, b) == Yes, f: a == Yes): b == Yes {
+    match a { Yes => e; No => absurd(f); }
+  }
+  law only_after(a: Answer): both(implies(either(a, No), a), Yes) == Yes { match a { Yes => refl; No => refl; } }
+  law equal_same(a: Nat, b: Nat, e: equal(a, b) == Yes): a == b {
+    match a {
+      Zero => match b { Zero => refl; Suc(l) => absurd(e); };
+      Suc(k) => match b { Zero => absurd(e); Suc(l) => rewrite equal_same(k, l, e); refl; };
+    }
+  }
+
+  law every_kind(ks: Kinds, n: Nat, k: Kind, p: Symbols, x: Name, i: Nat, e: every(ks, p, x, i) == Yes, h: at(ks, n) == Found(k)):
+      fine(p, x, i, k) == Yes {
+    match ks {
+      Last => absurd(h);
+      Kind(j, r) => match n {
+        Zero => { rewrite <- inject(h); both_left(fine(p, x, i, j), every(r, p, x, i), e) };
+        Suc(m) => every_kind(r, m, k, p, x, i, both_right(fine(p, x, i, j), every(r, p, x, i), e), h);
+      };
+    }
+  }
+  law each_way(ws: Ways, x: Name, i: Nat, n: Nat, p: Symbols, e: each(ws, x, n) == Yes, h: way(ws, i) == By(p)):
+      every(kinds, p, x, add(i, n)) == Yes {
+    match ws {
+      NoWay => absurd(h);
+      Way(q, r) => match i {
+        Zero => { rewrite <- inject(h); both_left(every(kinds, q, x, n), each(r, x, Suc(n)), e) };
+        Suc(j) => { rewrite <- add_next(j, n);
+          each_way(r, x, j, Suc(n), p, both_right(every(kinds, q, x, n), each(r, x, Suc(n)), e), h) };
+      };
+    }
+  }
+  law good(x: Name, i: Nat, k: Kind, p: Symbols, e: way(ways(x), i) == By(p)): fine(p, x, i, k) == Yes {
+    let a = every_kind(kinds, number(k), k, p, x, add(i, Zero), each_way(ways(x), x, i, Zero, p, table(x), e), listed(k));
+    rewrite <- add_zero(i);
+    a
+  }
+
+  // What the table says of one way.
+  law five(a: Answer, b: Answer, c: Answer, d: Answer, f: Answer, h: both(a, both(b, both(c, both(d, f)))) == Yes):
+      (a == Yes, b == Yes, c == Yes, d == Yes, f == Yes) {
+    match a { No => absurd(h); Yes => match b { No => absurd(h); Yes => match c { No => absurd(h); Yes => match d {
+      No => absurd(h); Yes => (refl, refl, refl, refl, h); }; }; }; }
+  }
+  law facts(x: Name, i: Nat, k: Kind, p: Symbols, e: way(ways(x), i) == By(p)):
+      (implies(comes(p, x, k), equal(pick(x, k), i)) == Yes, implies(opens(p, k), begins(x, k)) == Yes,
+       implies(all_empty(p), empty(x)) == Yes, covered(p, x, k) == Yes, upto(cost(p), add(weight(x), paid(p))) == Yes) {
+    five(implies(comes(p, x, k), equal(pick(x, k), i)), implies(opens(p, k), begins(x, k)),
+      implies(all_empty(p), empty(x)), covered(p, x, k), upto(cost(p), add(weight(x), paid(p))), good(x, i, k, p, e))
+  }
+  law picked(x: Name, i: Nat, k: Kind, p: Symbols, e: way(ways(x), i) == By(p), f: comes(p, x, k) == Yes): pick(x, k) == i {
+    let (a, b, c, d, g) = facts(x, i, k, p, e);
+    equal_same(pick(x, k), i, implied(comes(p, x, k), equal(pick(x, k), i), a, f))
+  }
+  law begun(x: Name, i: Nat, k: Kind, p: Symbols, e: way(ways(x), i) == By(p), f: opens(p, k) == Yes): begins(x, k) == Yes {
+    let (a, b, c, d, g) = facts(x, i, k, p, e);
+    implied(opens(p, k), begins(x, k), b, f)
+  }
+  law emptied(x: Name, i: Nat, p: Symbols, e: way(ways(x), i) == By(p), f: all_empty(p) == Yes): empty(x) == Yes {
+    let (a, b, c, d, g) = facts(x, i, end, p, e);
+    implied(all_empty(p), empty(x), c, f)
+  }
+  law follow_on(x: Name, i: Nat, k: Kind, p: Symbols, e: way(ways(x), i) == By(p)): covered(p, x, k) == Yes {
+    let (a, b, c, d, g) = facts(x, i, k, p, e);
+    d
+  }
+  law cheap(x: Name, i: Nat, p: Symbols, e: way(ways(x), i) == By(p)): upto(cost(p), add(weight(x), paid(p))) == Yes {
+    let (a, b, c, d, g) = facts(x, i, end, p, e);
+    g
+  }
+
+  // The next token is one that the symbols can begin with, or there is none and they can be empty.
+  fn seen(ts: Tokens, ss: Symbols): Answer { match ts { End => all_empty(ss); Next(k, r) => opens(ss, kind(k)); } }
+  law sees(t: Tree, ss: Symbols, e: follows(t, ss) == Yes): seen(show(t), ss) == Yes {
+    match t {
+      Done => match ss { None => refl; Then(y, q) => absurd(e); };
+      Leaf(k, r) => match ss {
+        None => absurd(e);
+        Then(Read(x), q) => absurd(e);
+        Then(Eat(w), q) => both_left(fits(w, kind(k)), follows(r, q), e);
+      };
+      Node(i, c, r) => match ss {
+        None => absurd(e);
+        Then(Eat(w), q) => absurd(e);
+        Then(Read(x), q) => match way(ways(x), i) as f {
+          Never => absurd(e);
+          By(p) => {
+            let a = sees(c, p, both_left(follows(c, p), follows(r, q), e));
+            let b = sees(r, q, both_right(follows(c, p), follows(r, q), e));
+            match show(c) {
+              Next(k, z) => { rewrite begun(x, i, kind(k), p, f, a); refl };
+              End => {
+                let o = emptied(x, i, p, f, a);
+                match show(r) {
+                  End => { rewrite o; b };
+                  Next(k, z) => { rewrite o; rewrite b; either_right(begins(x, kind(k))) };
+                }
+              };
+            }
+          };
+        };
+      };
+    }
+  }
+  law arrives(t: Tree, ss: Symbols, x: Name, rest: Tokens, e: follows(t, ss) == Yes, g: after(x, first(rest)) == Yes):
+      comes(ss, x, first(join(show(t), rest))) == Yes {
+    let a = sees(t, ss, e);
+    match show(t) {
+      End => { rewrite a; rewrite g; refl };
+      Next(k, r) => { rewrite a; either_right(both(all_empty(ss), after(x, kind(k)))) };
+    }
+  }
+
+  // Numbers.
+  law add_twice(a: Nat, b: Nat, c: Nat): add(add(a, b), c) == add(a, add(b, c)) {
+    match a { Zero => refl; Suc(k) => rewrite add_twice(k, b, c); refl; }
+  }
+  law add_zero(a: Nat): add(a, Zero) == a { match a { Zero => refl; Suc(k) => rewrite add_zero(k); refl; } }
+  law add_next(a: Nat, b: Nat): add(a, Suc(b)) == Suc(add(a, b)) {
+    match a { Zero => refl; Suc(k) => rewrite add_next(k, b); refl; }
+  }
+  law add_swap(a: Nat, b: Nat, c: Nat): add(a, add(b, c)) == add(b, add(a, c)) {
+    match a { Zero => refl; Suc(k) => rewrite add_swap(k, b, c); rewrite add_next(b, add(k, c)); refl; }
+  }
+  law add_flip(a: Nat, b: Nat): add(a, b) == add(b, a) {
+    match a { Zero => { rewrite add_zero(b); refl }; Suc(k) => { rewrite add_next(b, k); rewrite add_flip(k, b); refl }; }
+  }
+  law upto_same(a: Nat): upto(a, a) == Yes { match a { Zero => refl; Suc(k) => upto_same(k); } }
+  law upto_add(a: Nat, b: Nat, c: Nat): upto(add(a, b), add(a, c)) == upto(b, c) {
+    match a { Zero => refl; Suc(k) => upto_add(k, b, c); }
+  }
+  law upto_trans(a: Nat, b: Nat, c: Nat, e: upto(a, b) == Yes, f: upto(b, c) == Yes): upto(a, c) == Yes {
+    match a {
+      Zero => refl;
+      Suc(k) => match b {
+        Zero => absurd(e);
+        Suc(l) => match c { Zero => absurd(f); Suc(m) => upto_trans(k, l, m, e, f); };
+      };
+    }
+  }
+  law upto_both(a: Nat, b: Nat, c: Nat, d: Nat, e: upto(a, b) == Yes, f: upto(c, d) == Yes): upto(add(a, c), add(b, d)) == Yes {
+    upto_trans(add(a, c), add(a, d), add(b, d), { rewrite upto_add(a, c, d); f },
+      { rewrite add_flip(a, d); rewrite add_flip(b, d); rewrite upto_add(d, a, b); e })
+  }
+  law upto_split(a: Nat, b: Nat, e: upto(a, b) == Yes): (d: Nat, b == add(a, d)) {
+    match a {
+      Zero => (b, refl);
+      Suc(k) => match b { Zero => absurd(e); Suc(l) => { let (d, g) = upto_split(k, l, e); (d, { rewrite g; refl }) }; };
+    }
+  }
+
+  // A tree is not too large for its text.
+  fn steps(t: Tree): Nat {
+    match t { Done => Suc(Zero); Leaf(k, r) => Suc(steps(r)); Node(i, c, r) => Suc(add(steps(c), steps(r))); }
+  }
+  law budget_join(a: Tokens, b: Tokens): budget(join(a, b)) == add(budget(a), budget(b)) {
+    match a {
+      End => refl;
+      Next(k, r) => { rewrite budget_join(r, b); rewrite add_twice(spare, budget(r), budget(b)); refl };
+    }
+  }
+  law small(t: Tree, ss: Symbols, e: follows(t, ss) == Yes): upto(add(steps(t), paid(ss)), add(budget(show(t)), cost(ss))) == Yes {
+    match t {
+      Done => match ss { None => refl; Then(y, q) => absurd(e); };
+      Leaf(k, r) => match ss {
+        None => absurd(e);
+        Then(Read(x), q) => absurd(e);
+        Then(Eat(w), q) => {
+          rewrite add_swap(steps(r), spare, paid(q));
+          rewrite add_twice(spare, budget(show(r)), cost(q));
+          rewrite upto_add(spare, add(steps(r), paid(q)), add(budget(show(r)), cost(q)));
+          small(r, q, both_right(fits(w, kind(k)), follows(r, q), e))
+        };
+      };
+      Node(i, c, r) => match ss {
+        None => absurd(e);
+        Then(Eat(w), q) => absurd(e);
+        Then(Read(x), q) => match way(ways(x), i) as f {
+          Never => absurd(e);
+          By(p) => {
+            let a = small(c, p, both_left(follows(c, p), follows(r, q), e));
+            let b = small(r, q, both_right(follows(c, p), follows(r, q), e));
+            let d = child(steps(c), paid(p), budget(show(c)), cost(p), weight(x), a, cheap(x, i, p, f));
+            rewrite budget_join(show(c), show(r));
+            rewrite add_next(add(budget(show(c)), budget(show(r))), add(weight(x), cost(q)));
+            rewrite add_twice(steps(c), steps(r), paid(q));
+            rewrite add_twice(budget(show(c)), budget(show(r)), add(weight(x), cost(q)));
+            rewrite add_swap(budget(show(r)), weight(x), cost(q));
+            rewrite <- add_twice(budget(show(c)), weight(x), add(budget(show(r)), cost(q)));
+            upto_both(steps(c), add(budget(show(c)), weight(x)), add(steps(r), paid(q)), add(budget(show(r)), cost(q)), d, b)
+          };
+        };
+      };
+    }
+  }
+  law child(s: Nat, y: Nat, b: Nat, c: Nat, w: Nat, e: upto(add(s, y), add(b, c)) == Yes, f: upto(c, add(w, y)) == Yes):
+      upto(s, add(b, w)) == Yes {
+    let g = upto_trans(add(s, y), add(b, c), add(b, add(w, y)), e, { rewrite upto_add(b, c, add(w, y)); f });
+    rewrite <- upto_add(y, s, add(b, w));
+    rewrite add_flip(y, s);
+    rewrite add_flip(y, add(b, w));
+    rewrite add_twice(b, w, y);
+    g
+  }
+  law enough(t: Tree, ss: Symbols, e: follows(t, ss) == Yes): (d: Nat, add(budget(show(t)), cost(ss)) == add(steps(t), d)) {
+    let a = small(t, ss, e);
+    let (d, g) = upto_split(add(steps(t), paid(ss)), add(budget(show(t)), cost(ss)), a);
+    (add(paid(ss), d), { rewrite <- add_twice(steps(t), paid(ss), d); g })
+  }
+}

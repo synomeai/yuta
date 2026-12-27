@@ -1,0 +1,362 @@
+// One token decides how to go on in the grammar of yuta. The table is written by
+// sets.py; the proof below tries every name, way and kind.
+Impl YutaSets : Sets {
+  use Yuta;
+  fn end { Stop }
+  fn set0(k: Kind): Answer { match k { Role => Yes; Filler => Yes; _ => No; } }
+  fn set1(k: Kind): Answer { match k { Colon => Yes; _ => No; } }
+  fn set2(k: Kind): Answer { match k { For => Yes; _ => No; } }
+  fn set3(k: Kind): Answer { match k { Data => Yes; Fn => Yes; Law => Yes; Use => Yes; BraceR => Yes; _ => No; } }
+  fn set4(k: Kind): Answer { match k { BraceL => Yes; Semi => Yes; _ => No; } }
+  fn set5(k: Kind): Answer { match k { Big => Yes; Number => Yes; BraceR => Yes; _ => No; } }
+  fn set6(k: Kind): Answer { match k { BrackL => Yes; _ => No; } }
+  fn set7(k: Kind): Answer { match k { Big => Yes; BrackR => Yes; _ => No; } }
+  fn set8(k: Kind): Answer { match k { BrackR => Yes; Comma => Yes; _ => No; } }
+  fn set9(k: Kind): Answer { match k { ParenL => Yes; _ => No; } }
+  fn set10(k: Kind): Answer { match k { Big => Yes; Small => Yes; Under => Yes; Number => Yes; BigFrom => Yes; SmallFrom => Yes; Own => Yes; Fn => Yes; Match => Yes; Usage => Yes; BraceL => Yes; ParenL => Yes; ParenR => Yes; Ask => Yes; AskNear => Yes; _ => No; } }
+  fn set11(k: Kind): Answer { match k { ParenR => Yes; Comma => Yes; _ => No; } }
+  fn set12(k: Kind): Answer { match k { Big => Yes; Small => Yes; Under => Yes; Number => Yes; BigFrom => Yes; SmallFrom => Yes; Own => Yes; Fn => Yes; Match => Yes; Usage => Yes; BraceL => Yes; ParenL => Yes; Ask => Yes; AskNear => Yes; _ => No; } }
+  fn set13(k: Kind): Answer { match k { Big => Yes; Small => Yes; Under => Yes; Number => Yes; BigFrom => Yes; SmallFrom => Yes; Own => Yes; Fn => Yes; Match => Yes; BraceL => Yes; ParenL => Yes; Ask => Yes; AskNear => Yes; _ => No; } }
+  fn set14(k: Kind): Answer { match k { Equal => Yes; _ => No; } }
+  fn set15(k: Kind): Answer { match k { BraceL => Yes; _ => No; } }
+  fn set16(k: Kind): Answer { match k { Big => Yes; Small => Yes; Number => Yes; BigFrom => Yes; SmallFrom => Yes; Own => Yes; Fn => Yes; Match => Yes; Let => Yes; Rewrite => Yes; BraceL => Yes; ParenL => Yes; Ask => Yes; AskNear => Yes; _ => No; } }
+  fn set17(k: Kind): Answer { match k { Usage => Yes; _ => No; } }
+  fn set18(k: Kind): Answer { match k { Back => Yes; _ => No; } }
+  fn set19(k: Kind): Answer { match k { Big => Yes; Small => Yes; Number => Yes; BigFrom => Yes; SmallFrom => Yes; Own => Yes; Fn => Yes; Match => Yes; BraceL => Yes; ParenL => Yes; Ask => Yes; AskNear => Yes; _ => No; } }
+  fn set20(k: Kind): Answer { match k { Same => Yes; _ => No; } }
+  fn set21(k: Kind): Answer { match k { Arrow => Yes; _ => No; } }
+  fn set22(k: Kind): Answer { match k { As => Yes; _ => No; } }
+  fn set23(k: Kind): Answer { match k { Big => Yes; Small => Yes; Under => Yes; Number => Yes; BigFrom => Yes; BraceR => Yes; ParenL => Yes; _ => No; } }
+  fn set24(k: Kind): Answer { match k { BraceR => Yes; Semi => Yes; _ => No; } }
+  fn set25(k: Kind): Answer { match k { Big => Yes; Small => Yes; Number => Yes; BigFrom => Yes; SmallFrom => Yes; Own => Yes; Fn => Yes; Match => Yes; BraceL => Yes; ParenL => Yes; BrackR => Yes; Ask => Yes; AskNear => Yes; _ => No; } }
+  fn set26(k: Kind): Answer { match k { Big => Yes; Small => Yes; Number => Yes; BigFrom => Yes; SmallFrom => Yes; Own => Yes; Fn => Yes; Match => Yes; BraceL => Yes; ParenL => Yes; ParenR => Yes; Ask => Yes; AskNear => Yes; _ => No; } }
+  fn set27(k: Kind): Answer { match k { Big => Yes; Small => Yes; Under => Yes; Number => Yes; BigFrom => Yes; ParenL => Yes; _ => No; } }
+  fn set28(k: Kind): Answer { match k { Big => Yes; Small => Yes; Under => Yes; Number => Yes; BigFrom => Yes; ParenL => Yes; ParenR => Yes; _ => No; } }
+  fn set29(k: Kind): Answer { match k { Stop => Yes; _ => No; } }
+  fn set30(k: Kind): Answer { match k { For => Yes; BraceL => Yes; _ => No; } }
+  fn set31(k: Kind): Answer { match k { Role => Yes; Filler => Yes; Stop => Yes; _ => No; } }
+  fn set32(k: Kind): Answer { match k { BraceL => Yes; ParenL => Yes; Semi => Yes; Colon => Yes; _ => No; } }
+  fn set33(k: Kind): Answer { match k { BraceL => Yes; Semi => Yes; Colon => Yes; Equal => Yes; _ => No; } }
+  fn set34(k: Kind): Answer { match k { As => Yes; BraceL => Yes; BraceR => Yes; ParenR => Yes; BrackR => Yes; Comma => Yes; Semi => Yes; Colon => Yes; Equal => Yes; Same => Yes; Arrow => Yes; _ => No; } }
+  fn set35(k: Kind): Answer { match k { BraceL => Yes; ParenR => Yes; Comma => Yes; Semi => Yes; Equal => Yes; _ => No; } }
+  fn set36(k: Kind): Answer { match k { Semi => Yes; _ => No; } }
+  fn set37(k: Kind): Answer { match k { Data => Yes; Fn => Yes; Law => Yes; Use => Yes; As => Yes; BraceL => Yes; BraceR => Yes; ParenR => Yes; BrackR => Yes; Comma => Yes; Semi => Yes; Colon => Yes; Equal => Yes; Same => Yes; Arrow => Yes; _ => No; } }
+  fn set38(k: Kind): Answer { match k { BraceL => Yes; BraceR => Yes; ParenR => Yes; BrackR => Yes; Comma => Yes; Semi => Yes; Colon => Yes; Equal => Yes; _ => No; } }
+  fn set39(k: Kind): Answer { match k { BraceL => Yes; BraceR => Yes; ParenR => Yes; BrackR => Yes; Comma => Yes; Semi => Yes; Colon => Yes; Equal => Yes; Arrow => Yes; _ => No; } }
+  fn set40(k: Kind): Answer { match k { As => Yes; BraceL => Yes; BraceR => Yes; ParenL => Yes; ParenR => Yes; BrackR => Yes; Comma => Yes; Semi => Yes; Colon => Yes; Equal => Yes; Same => Yes; Arrow => Yes; _ => No; } }
+  fn set41(k: Kind): Answer { match k { ParenR => Yes; Comma => Yes; Colon => Yes; Equal => Yes; Arm => Yes; _ => No; } }
+  fn empty(x) { match x { File => Yes; Of => Yes; Via => Yes; TypeNames => Yes; ParamsMay => Yes; Out => Yes; Adds => Yes; UsageMay => Yes; BackMay => Yes; SameMay => Yes; ArrowMay => Yes; AsMay => Yes; TypesMay => Yes; Calls => Yes; PatternsMay => Yes; _ => No; } }
+  fn begins(x, k) {
+    match x {
+      File => set0(k);
+      Of => set1(k);
+      Via => set2(k);
+      Items => set3(k);
+      DataBody => set4(k);
+      Ctors => set5(k);
+      FnBody => set4(k);
+      TypeNames => set6(k);
+      TypeNamesIn => set7(k);
+      TypeNamesMore => set8(k);
+      ParamsMay => set9(k);
+      ParamsIn => set10(k);
+      ParamsMore => set11(k);
+      Param => set12(k);
+      ParamBody => set13(k);
+      Out => set1(k);
+      Adds => set14(k);
+      Block => set15(k);
+      Body => set16(k);
+      UsageMay => set17(k);
+      BackMay => set18(k);
+      Expr => set19(k);
+      SameMay => set20(k);
+      ArrowMay => set21(k);
+      Sum => set19(k);
+      AsMay => set22(k);
+      Arms => set23(k);
+      ArmsMore => set24(k);
+      TypesMay => set6(k);
+      TypesIn => set25(k);
+      TypesMore => set8(k);
+      Calls => set9(k);
+      ArgsIn => set26(k);
+      ArgsMore => set11(k);
+      Pattern => set27(k);
+      PatternsMay => set9(k);
+      PatternsIn => set28(k);
+      PatternsMore => set11(k);
+    }
+  }
+  fn after(x, k) {
+    match x {
+      File => set29(k);
+      Of => set30(k);
+      Via => set15(k);
+      Items => set31(k);
+      DataBody => set3(k);
+      Ctors => set3(k);
+      FnBody => set3(k);
+      TypeNames => set32(k);
+      TypeNamesIn => set32(k);
+      TypeNamesMore => set32(k);
+      ParamsMay => set33(k);
+      ParamsIn => set34(k);
+      ParamsMore => set34(k);
+      Param => set11(k);
+      ParamBody => set11(k);
+      Out => set35(k);
+      Adds => set36(k);
+      Block => set37(k);
+      Body => set24(k);
+      UsageMay => set27(k);
+      BackMay => set19(k);
+      Expr => set38(k);
+      SameMay => set39(k);
+      ArrowMay => set38(k);
+      Sum => set34(k);
+      AsMay => set15(k);
+      Arms => set34(k);
+      ArmsMore => set34(k);
+      TypesMay => set40(k);
+      TypesIn => set40(k);
+      TypesMore => set40(k);
+      Calls => set34(k);
+      ArgsIn => set40(k);
+      ArgsMore => set40(k);
+      Pattern => set41(k);
+      PatternsMay => set41(k);
+      PatternsIn => set41(k);
+      PatternsMore => set41(k);
+    }
+  }
+  fn pick(x, k) {
+    match x {
+      File => match k { Role => Suc(Zero); Filler => Suc(Suc(Zero)); _ => Zero; };
+      Of => match k { Colon => Suc(Zero); _ => Zero; };
+      Via => match k { For => Suc(Zero); _ => Zero; };
+      Items => match k { Data => Suc(Suc(Zero)); Fn => Suc(Suc(Suc(Zero))); Law => Suc(Suc(Suc(Suc(Zero)))); Use => Suc(Zero); _ => Zero; };
+      DataBody => match k { BraceL => Suc(Zero); _ => Zero; };
+      Ctors => match k { Big => Suc(Zero); Number => Suc(Suc(Zero)); _ => Zero; };
+      FnBody => match k { BraceL => Suc(Zero); _ => Zero; };
+      TypeNames => match k { BrackL => Suc(Zero); _ => Zero; };
+      TypeNamesIn => match k { Big => Suc(Zero); _ => Zero; };
+      TypeNamesMore => match k { Comma => Suc(Zero); _ => Zero; };
+      ParamsMay => match k { ParenL => Suc(Zero); _ => Zero; };
+      ParamsIn => match k { Big => Suc(Zero); Small => Suc(Zero); Under => Suc(Zero); Number => Suc(Zero); BigFrom => Suc(Zero); SmallFrom => Suc(Zero); Own => Suc(Zero); Fn => Suc(Zero); Match => Suc(Zero); Usage => Suc(Zero); BraceL => Suc(Zero); ParenL => Suc(Zero); Ask => Suc(Zero); AskNear => Suc(Zero); _ => Zero; };
+      ParamsMore => match k { Comma => Suc(Zero); _ => Zero; };
+      Param => match k { Usage => Suc(Zero); _ => Zero; };
+      ParamBody => match k { Under => Suc(Zero); _ => Zero; };
+      Out => match k { Colon => Suc(Zero); _ => Zero; };
+      Adds => match k { Equal => Suc(Zero); _ => Zero; };
+      Block => Zero;
+      Body => match k { Let => Suc(Zero); Rewrite => Suc(Suc(Zero)); _ => Zero; };
+      UsageMay => match k { Usage => Suc(Zero); _ => Zero; };
+      BackMay => match k { Back => Suc(Zero); _ => Zero; };
+      Expr => Zero;
+      SameMay => match k { Same => Suc(Zero); _ => Zero; };
+      ArrowMay => match k { Arrow => Suc(Zero); _ => Zero; };
+      Sum => match k { Fn => Suc(Suc(Suc(Zero))); Match => Suc(Zero); BraceL => Suc(Suc(Zero)); ParenL => Suc(Suc(Suc(Suc(Zero)))); Ask => Suc(Suc(Suc(Suc(Suc(Zero))))); AskNear => Suc(Suc(Suc(Suc(Suc(Suc(Zero)))))); _ => Zero; };
+      AsMay => match k { As => Suc(Zero); _ => Zero; };
+      Arms => match k { Big => Suc(Zero); Small => Suc(Zero); Under => Suc(Zero); Number => Suc(Zero); BigFrom => Suc(Zero); ParenL => Suc(Zero); _ => Zero; };
+      ArmsMore => match k { Semi => Suc(Zero); _ => Zero; };
+      TypesMay => match k { BrackL => Suc(Zero); _ => Zero; };
+      TypesIn => match k { Big => Suc(Zero); Small => Suc(Zero); Number => Suc(Zero); BigFrom => Suc(Zero); SmallFrom => Suc(Zero); Own => Suc(Zero); Fn => Suc(Zero); Match => Suc(Zero); BraceL => Suc(Zero); ParenL => Suc(Zero); Ask => Suc(Zero); AskNear => Suc(Zero); _ => Zero; };
+      TypesMore => match k { Comma => Suc(Zero); _ => Zero; };
+      Calls => match k { ParenL => Suc(Zero); _ => Zero; };
+      ArgsIn => match k { Big => Suc(Zero); Small => Suc(Zero); Number => Suc(Zero); BigFrom => Suc(Zero); SmallFrom => Suc(Zero); Own => Suc(Zero); Fn => Suc(Zero); Match => Suc(Zero); BraceL => Suc(Zero); ParenL => Suc(Zero); Ask => Suc(Zero); AskNear => Suc(Zero); _ => Zero; };
+      ArgsMore => match k { Comma => Suc(Zero); _ => Zero; };
+      Pattern => match k { Big => Suc(Zero); Number => Suc(Zero); BigFrom => Suc(Zero); ParenL => Suc(Suc(Zero)); _ => Zero; };
+      PatternsMay => match k { ParenL => Suc(Zero); _ => Zero; };
+      PatternsIn => match k { Big => Suc(Zero); Small => Suc(Zero); Under => Suc(Zero); Number => Suc(Zero); BigFrom => Suc(Zero); ParenL => Suc(Zero); _ => Zero; };
+      PatternsMore => match k { Comma => Suc(Zero); _ => Zero; };
+    }
+  }
+  fn w0: Nat { Zero }
+  fn w1: Nat { Suc(w0) }
+  fn w2: Nat { Suc(w1) }
+  fn w3: Nat { Suc(w2) }
+  fn w4: Nat { Suc(w3) }
+  fn w5: Nat { Suc(w4) }
+  fn w6: Nat { Suc(w5) }
+  fn w7: Nat { Suc(w6) }
+  fn w8: Nat { Suc(w7) }
+  fn w9: Nat { Suc(w8) }
+  fn w10: Nat { Suc(w9) }
+  fn w11: Nat { Suc(w10) }
+  fn w12: Nat { Suc(w11) }
+  fn w13: Nat { Suc(w12) }
+  fn w14: Nat { Suc(w13) }
+  fn w15: Nat { Suc(w14) }
+  fn w16: Nat { Suc(w15) }
+  fn w17: Nat { Suc(w16) }
+  fn w18: Nat { Suc(w17) }
+  fn w19: Nat { Suc(w18) }
+  fn w20: Nat { Suc(w19) }
+  fn w21: Nat { Suc(w20) }
+  fn w22: Nat { Suc(w21) }
+  fn w23: Nat { Suc(w22) }
+  fn w24: Nat { Suc(w23) }
+  fn w25: Nat { Suc(w24) }
+  fn w26: Nat { Suc(w25) }
+  fn w27: Nat { Suc(w26) }
+  fn w28: Nat { Suc(w27) }
+  fn w29: Nat { Suc(w28) }
+  fn w30: Nat { Suc(w29) }
+  fn w31: Nat { Suc(w30) }
+  fn w32: Nat { Suc(w31) }
+  fn w33: Nat { Suc(w32) }
+  fn w34: Nat { Suc(w33) }
+  fn w35: Nat { Suc(w34) }
+  fn w36: Nat { Suc(w35) }
+  fn w37: Nat { Suc(w36) }
+  fn w38: Nat { Suc(w37) }
+  fn w39: Nat { Suc(w38) }
+  fn w40: Nat { Suc(w39) }
+  fn w41: Nat { Suc(w40) }
+  fn weight(x) {
+    match x {
+      File => w1;
+      Of => w1;
+      Via => w1;
+      Items => w0;
+      DataBody => w0;
+      Ctors => w0;
+      FnBody => w2;
+      TypeNames => w1;
+      TypeNamesIn => w0;
+      TypeNamesMore => w0;
+      ParamsMay => w1;
+      ParamsIn => w17;
+      ParamsMore => w0;
+      Param => w14;
+      ParamBody => w12;
+      Out => w1;
+      Adds => w1;
+      Block => w0;
+      Body => w10;
+      UsageMay => w1;
+      BackMay => w1;
+      Expr => w8;
+      SameMay => w1;
+      ArrowMay => w1;
+      Sum => w2;
+      AsMay => w1;
+      Arms => w0;
+      ArmsMore => w0;
+      TypesMay => w1;
+      TypesIn => w11;
+      TypesMore => w0;
+      Calls => w1;
+      ArgsIn => w11;
+      ArgsMore => w0;
+      Pattern => w0;
+      PatternsMay => w1;
+      PatternsIn => w3;
+      PatternsMore => w0;
+    }
+  }
+  fn spare { w19 }
+  fn kinds {
+    Kind(Big, Kind(Small, Kind(Under, Kind(Number, Kind(BigFrom, Kind(SmallFrom, Kind(Own, Kind(Plain,
+    Kind(Variable, Kind(Made, Kind(Called, Kind(Word, Kind(Data, Kind(Fn, Kind(Law, Kind(Use, Kind(Match,
+    Kind(As, Kind(Let, Kind(Rewrite, Kind(Role, Kind(Filler, Kind(For, Kind(Usage, Kind(BraceL, Kind(BraceR,
+    Kind(ParenL, Kind(ParenR, Kind(BrackL, Kind(BrackR, Kind(Comma, Kind(Semi, Kind(Colon, Kind(Equal, Kind(Ask,
+    Kind(AskNear, Kind(Same, Kind(Arm, Kind(Arrow, Kind(Back, Kind(Stop,
+    Last)))))))))))))))))))))))))))))))))))))))))
+  }
+  fn number(k) {
+    match k {
+      Big => w0;
+      Small => w1;
+      Under => w2;
+      Number => w3;
+      BigFrom => w4;
+      SmallFrom => w5;
+      Own => w6;
+      Plain => w7;
+      Variable => w8;
+      Made => w9;
+      Called => w10;
+      Word => w11;
+      Data => w12;
+      Fn => w13;
+      Law => w14;
+      Use => w15;
+      Match => w16;
+      As => w17;
+      Let => w18;
+      Rewrite => w19;
+      Role => w20;
+      Filler => w21;
+      For => w22;
+      Usage => w23;
+      BraceL => w24;
+      BraceR => w25;
+      ParenL => w26;
+      ParenR => w27;
+      BrackL => w28;
+      BrackR => w29;
+      Comma => w30;
+      Semi => w31;
+      Colon => w32;
+      Equal => w33;
+      Ask => w34;
+      AskNear => w35;
+      Same => w36;
+      Arm => w37;
+      Arrow => w38;
+      Back => w39;
+      Stop => w40;
+    }
+  }
+}
+
+Proof YutaFine : Sets for YutaSets {
+  use Yuta;
+  law last { refl }
+  law listed(k) { match k { Big => refl; Small => refl; Under => refl; Number => refl; BigFrom => refl; SmallFrom => refl; Own => refl; Plain => refl; Variable => refl; Made => refl; Called => refl; Word => refl; Data => refl; Fn => refl; Law => refl; Use => refl; Match => refl; As => refl; Let => refl; Rewrite => refl; Role => refl; Filler => refl; For => refl; Usage => refl; BraceL => refl; BraceR => refl; ParenL => refl; ParenR => refl; BrackL => refl; BrackR => refl; Comma => refl; Semi => refl; Colon => refl; Equal => refl; Ask => refl; AskNear => refl; Same => refl; Arm => refl; Arrow => refl; Back => refl; Stop => refl; } }
+  // Every name, with each of its ways and every kind, is tried here.
+  law table(x) {
+    match x {
+      File => refl;
+      Of => refl;
+      Via => refl;
+      Items => refl;
+      DataBody => refl;
+      Ctors => refl;
+      FnBody => refl;
+      TypeNames => refl;
+      TypeNamesIn => refl;
+      TypeNamesMore => refl;
+      ParamsMay => refl;
+      ParamsIn => refl;
+      ParamsMore => refl;
+      Param => refl;
+      ParamBody => refl;
+      Out => refl;
+      Adds => refl;
+      Block => refl;
+      Body => refl;
+      UsageMay => refl;
+      BackMay => refl;
+      Expr => refl;
+      SameMay => refl;
+      ArrowMay => refl;
+      Sum => refl;
+      AsMay => refl;
+      Arms => refl;
+      ArmsMore => refl;
+      TypesMay => refl;
+      TypesIn => refl;
+      TypesMore => refl;
+      Calls => refl;
+      ArgsIn => refl;
+      ArgsMore => refl;
+      Pattern => refl;
+      PatternsMay => refl;
+      PatternsIn => refl;
+      PatternsMore => refl;
+    }
+  }
+}
