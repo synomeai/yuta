@@ -2,6 +2,8 @@
 
 m uses ../MN and s uses SHR. Alternate the order after every pair.
 auto chooses a repetition count from the first three baseline CPU times.
+examples extend ms FILE adds runs up to 51 pairs for cases under 0.1 CPU s
+in FILE. Append the new records to the original ones before summarizing.
 """
 from pathlib import Path
 import ctypes, json, os, subprocess, sys, time
@@ -81,12 +83,23 @@ if __name__=='__main__':
     if sys.argv[1]=='slow': prepare()
     cases=list(examples())
     assert not set(map(str,root.rglob('*.yuta')))-set(sum(cases,[]))
+    extend = sys.argv[2] == 'extend'
+    if extend:
+        from summarize import load, stats
+        past = load(sys.argv[4])
     for n,args in enumerate(cases if sys.argv[1]=='examples' else slow()):
-        if len(sys.argv)>4 and not any(s in args[-1] for s in sys.argv[4:]): continue
+        first = 0
+        if extend:
+            baseline_runs = past[tuple(args)]['m']
+            if stats(baseline_runs)[0] >= .1:
+                continue
+            first = len(baseline_runs)
+        elif len(sys.argv)>4 and not any(s in args[-1] for s in sys.argv[4:]):
+            continue
         auto = sys.argv[2] == 'auto'
-        count = 15 if auto else int(sys.argv[2])
+        count = 51 if extend else 15 if auto else int(sys.argv[2])
         baseline = []
-        for i in range(count):
+        for i in range(first, count):
             if auto and i == 3:
                 t = sorted(baseline)[1]
                 count = 15 if t < .05 else 7 if t < 1 else 3
