@@ -11,7 +11,7 @@ Impl Slow : Notes {
     match h { Start => Ready; More(r, e) => delay(e, rule(serve(r), e)); }
   }
 }
-Proof BySlow : Notes for Slow {
+Proof BySlow : Notes(Slow) {
   use Protocol;
   law unchanged(w: Word, t: Turn): burn(w, t) == t {
     match w {

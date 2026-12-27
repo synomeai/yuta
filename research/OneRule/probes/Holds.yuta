@@ -17,15 +17,15 @@ Impl O : Old {
   data Holds(s: S,m: Bit) { Left(s: S): Holds(s,Off); }
   data Joint(s: S,t: S) { Just: Joint(A,A); }
 }
-Proof PO : Old for O { law init { Left(A) } law pair { Just } }
+Proof PO : Old(O) { law init { Left(A) } law pair { Just } }
 Impl N : New { data U { B; } fn start2 { B } fn see2(t) { Off }
   data Holds2(t: U,m: Bit) { Right(t: U): Holds2(t,On); }
 }
-Proof PN : New for N { law init2 { Right(B) } }
+Proof PN : New(N) { law init2 { Right(B) } }
 Impl M : Exchange { use O; use N;
   data R(s: S,t: U) { All(s: S,t: U): R(s,t); } fn move(s) { B }
 }
-Proof P : Exchange for M {
+Proof P : Exchange(M) {
   law root { All(A,B) } law moved(s,m,h) { All(s,B) }
   law keeps(s,t,h) { ((Off,Left(s)),(On,Right(t))) }
   law sees(s,t,h) { refl }

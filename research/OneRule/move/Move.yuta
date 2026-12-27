@@ -16,7 +16,7 @@ Impl Move : Exchange {
   fn load(v: View, p: Views): Buffer@2 { match v { View(b, a) => Zipper(b, a, p); } }
   fn moveBuffer(s) { match s { Flat(t, n, l) => load(split(Start, t, n), past(t, l)); } }
 }
-Proof Moved : Exchange for Move {
+Proof Moved : Exchange(Move) {
   use ByFlat;
   law split_at(b: Before, a: After): split(Start, join(b, a), size(b)) == View(b, a) {
     rewrite <- plus_zero(size(b)); rewrite split_join(b, a, 0, Start); rewrite cat_start(b); refl

@@ -53,7 +53,7 @@ Impl Flat : Editor {
       Stands(Flat(join(b, a), size(b), l), Model(View(b, a), p));
   }
 }
-Proof ByFlat : Editor for Flat {
+Proof ByFlat : Editor(Flat) {
   law starts { Kept(Start, End, Nil, None, Fresh(End)) }
   fn plus(n: Count, k: Count): Count { match n { 0 => k; S(i) => plus(i, S(k)); } }
   law plus_suc(n: Count, k: Count): plus(n, S(k)) == S(plus(n, k)) { match n { 0 => refl; S(i) => plus_suc(i, S(k)); } }

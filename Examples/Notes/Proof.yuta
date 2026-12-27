@@ -1,4 +1,4 @@
-Proof Safe : Notes for Server {
+Proof Safe : Notes(Server) {
   use Protocol;
   law agrees(n: Num, s: Phase, e: Event): handle(n, s, e) == rule(n, s, e) {
     match e {

@@ -20,7 +20,7 @@ Impl Move : Exchange { use O; use M; use N;
   data Q(y: Y,z: Z) { H(y: Y,z: Z): Q(y,z); }
   fn f(x) { Y0 } fn g(y) { Z0 }
 }
-Proof P : Exchange for Move {
+Proof P : Exchange(Move) {
   law root { L(X0,Y0) } law root2 { H(Y0,Z0) }
   law moved(x) { L(x,Y0) } law moved2(y) { H(y,Z0) }
   law first(x,y,r,k,m,a) { refl }

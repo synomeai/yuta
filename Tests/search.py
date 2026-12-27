@@ -277,7 +277,7 @@ def offered_cases():
     # A type added only in the new version can still be matched by its qualified names.
     first = "Spec S { data T; } Impl I : S { data T { X; } }"
     taken = """Impl M : Exchange { use I; use I@2; data SameT(a: T, b: T@2) { All(a: T, b: T@2): SameT(a, b); } fn moveT(s) { match f@2 { S@2.0(x) => x; S@2.1 => I@2.X; } } }
-      Proof P : Exchange for M { law movedT(s) { All(s, I@2.X) } }"""
+      Proof P : Exchange(M) { law movedT(s) { All(s, I@2.X) } }"""
     assert yuta("exchange", "$0", "--", "$1", "--", "$2", texts=[first, box, taken]) == (0, EXCHANGEABLE)
     # A Library is a program over the Specs, and another one now: that is said.
     assert call(version("", lib % "On"), version("", lib % "On")) == (0, EXCHANGEABLE)

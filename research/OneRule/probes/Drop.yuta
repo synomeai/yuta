@@ -22,13 +22,13 @@ Impl O : Old {
   fn put(s,x) { match x { A => Cold; B => Hot; } }
   fn see(s) { match s { Cold => Off; Hot => On; } }
 }
-Proof Init : Old for O { law begins { Good } }
+Proof Init : Old(O) { law begins { Good } }
 Impl N : New { data U { Only; } fn start2 { Only } fn put2(t,y) { Only } fn see2(t) { Off } }
 Impl M : Exchange { use O; use N;
   data Same(s: S,t: U) { Pair: Same(Cold,Only); }
   fn move(s) { Only }
 }
-Proof P : Exchange for M {
+Proof P : Exchange(M) {
   law starts { Pair }
   law moved(s,h) { match h { Good => Pair; } }
   law keeps(s,t,r) { match r { Pair => Good; } }
