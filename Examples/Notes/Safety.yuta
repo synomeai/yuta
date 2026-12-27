@@ -1,0 +1,56 @@
+// Evidence in the input itself. A successful login followed by zero or
+// more complete same-owner reads. No failure, new login or stray event in between.
+Library Safety {
+  use Protocol;
+  data Signed(h: History, u: Name) {
+    Enter(h: History, u: Name, k: Word):
+      Signed(More(More(h, Login(u, k)), Hear(OK(u))), u);
+    Continue(h: History, u: Name, b: Word, p: Signed(h, u)):
+      Signed(More(More(h, Read(u)), Hear(Note(u, b))), u);
+  }
+  data Origin(h: History, t: Turn) {
+    Idle: Origin(Start, Ready);
+    Refused(h: History): Origin(h, Say(Denied));
+    Prompt(h: History, u: Name, k: Word): Origin(More(h, Login(u, k)), Ask(Check(u, k)));
+    Greet(h: History, u: Name, k: Word):
+      Origin(More(More(h, Login(u, k)), Hear(OK(u))), Say(Welcome(u)));
+    Asked(h: History, u: Name, p: Signed(h, u)): Origin(More(h, Read(u)), Ask(Load(u)));
+    Shown(h: History, u: Name, b: Word, p: Signed(h, u)):
+      Origin(More(More(h, Read(u)), Hear(Note(u, b))), Say(Page(u, b)));
+  }
+
+  law guarded(h: History, v: Name, u: Name, t: Turn, good: v == u -> Origin(h, t)):
+      Origin(h, allow(User(v), u, t)) {
+    match (v, u) {
+      (Ann, Ann) => good(refl);
+      (Bob, Bob) => good(refl);
+      _ => Refused(h);
+    }
+  }
+  law advance(h: History, t: Turn, e: Event, o: Origin(h, t)): Origin(More(h, e), rule(t, e)) {
+    match e {
+      Login(u, k) => Prompt(h, u, k);
+      Read(u) => match o {
+        Greet(r, v, k) => guarded(More(h, e), v, u, Ask(Load(u)),
+          fn(eq) { match eq { refl => Asked(h, u, Enter(r, u, k)); } });
+        Shown(r, v, b, p) => guarded(More(h, e), v, u, Ask(Load(u)),
+          fn(eq) { match eq { refl => Asked(h, u, Continue(r, u, b, p)); } });
+        _ => Refused(More(h, e));
+      };
+      Hear(OK(u)) => match o {
+        Prompt(r, v, k) => guarded(More(h, e), v, u, Say(Welcome(u)),
+          fn(eq) { match eq { refl => Greet(r, u, k); } });
+        _ => Refused(More(h, e));
+      };
+      Hear(Note(u, b)) => match o {
+        Asked(r, v, p) => guarded(More(h, e), v, u, Say(Page(u, b)),
+          fn(eq) { match eq { refl => Shown(r, u, b, p); } });
+        _ => Refused(More(h, e));
+      };
+      Hear(Failed) => Refused(More(h, e));
+    }
+  }
+  law audit(h: History, t: Turn, p: Allowed(h, t)): Origin(h, t) {
+    match p { Initial => Idle; Step(r, v, e, q) => advance(r, v, e, audit(r, v, q)); }
+  }
+}
