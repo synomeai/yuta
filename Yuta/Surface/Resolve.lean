@@ -23,6 +23,14 @@ inductive Name where
   | ctor (means : List (String × String)) (x : String)
   deriving DecidableEq, Repr, Inhabited, Hashable
 
+/-- What a name may mean is a set: written in one order, two of them are the same
+where they have the same members, in whatever order the modules were read. -/
+def candidates (ks : List String) : List String := ks.eraseDups.mergeSort
+
+def Name.decls (ks : List String) (x : String) : Name := .decl (candidates ks) x
+def Name.ctors (ks : List (String × String)) (x : String) : Name :=
+  .ctor (ks.eraseDups.mergeSort fun a b => a.1 < b.1 || a.1 == b.1 && a.2 ≤ b.2) x
+
 /-- A declaration by meaning. `shown` are the names that its variables were
 given. They are not part of it: `fn f(x: N): N` and `fn f(y: N): N` are the same. -/
 structure Resolved where
@@ -78,8 +86,8 @@ end Traverse
 
 def Name.keys (f : String → String) : Name → Name
   | .bound i => .bound i
-  | .decl ks x => .decl (ks.map f) ((ks.head?.map fun k => lastName (f k)).getD x)
-  | .ctor ks x => .ctor (ks.map fun (k,d) => (f k,f d)) x
+  | .decl ks x => .decls (ks.map f) ((ks.head?.map fun k => lastName (f k)).getD x)
+  | .ctor ks x => .ctors (ks.map fun (k,d) => (f k,f d)) x
 
 def Name.uses : Name → List String
   | .bound _ => []
@@ -139,13 +147,13 @@ def Place.means (s : Place) (type : Bool) (x : String) : Name :=
   let from_ := fun (k : String) => s.all.find? (·.name == k)
   let named := fun (none_ : Bool) => if none_ then x else lastName x
   if isUpper x && !type then
-    let ks := List.eraseDups <| (s.sight.filterMap from_).flatMap fun m => m.items.filterMap fun
+    let ks := (s.sight.filterMap from_).flatMap fun m => m.items.filterMap fun
       | .data d => if (d.ctors.getD []).any (·.name == bare m.name x) then some (s.key m d.name,m.name ++ "." ++ d.name) else none
       | _ => none
-    .ctor ks (named ks.isEmpty)
+    .ctors ks (named ks.isEmpty)
   else
-    let ks := List.eraseDups <| (Names.front (nameScopes s.all s.home s.sight x)).filterMap fun k => (from_ k).map (s.key · (bare k x))
-    .decl ks (named ks.isEmpty)
+    let ks := (Names.front (nameScopes s.all s.home s.sight x)).filterMap fun k => (from_ k).map (s.key · (bare k x))
+    .decls ks (named ks.isEmpty)
 
 /-! Reading. -/
 
@@ -296,6 +304,22 @@ def Resolved.write (r : Resolved) : Item :=
       if x matches .bound _ then (new.lookup w).getD w else w
     return Id.run (r.item.walk (m := Id) name (fun p x ts => .name p (name x) ts) name)
   (go.run {}).1
+
+/-- A declaration that was made and not read: its variables are numbers, and each
+one that is used gets a name of its own to be written with. -/
+def Resolved.apart (r : Resolved) : Resolved := Id.run do
+  let binds := r.item.names.filterMap fun | .bound i => some i | _ => none
+  let mut used : List String := []
+  let mut shown := r.shown
+  for i in binds.eraseDups do
+    let x := shown[i]?.getD ""
+    -- Where it is only introduced it needs no name.
+    if x == "" && (binds.filter (· == i)).length == 1 then continue
+    let x := if x == "" then "x" else x
+    let y := if used.contains x then fresh used x else x
+    used := y::used
+    shown := shown.setIfInBounds i y
+  return {r with shown}
 
 /-- The program with each name written once: without its module where that changes
 nothing, and with no variable that has the name of a declaration used beside it. -/

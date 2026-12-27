@@ -117,10 +117,11 @@ can hide one. A number is read as constructors, which it does not name. -/
 private def small (p : Pos) (x : String) : P Unit := do
   if !x.isEmpty && isUpper x then fail p s!"variable {x} must start with a small letter"
 
+/-- A new variable. Without a name, which is written `_`, it is empty. -/
 private def variable_ : P (Pos × String) := do
   let (p,x) ← newName true
   small p x
-  return (p,x)
+  return (p,if x == "_" then "" else x)
 
 private partial def sepBy (close : String) (item : P α) : P (List α) := do
   if ← eat close then return []
@@ -134,7 +135,7 @@ are independent. Anonymous types and `_` have no name. -/
 private def distinctBinders (sites : List (Pos × String)) : P Unit := do
   let mut seen : List (String × Pos) := []
   for (p,x) in sites do
-    if x.isEmpty || x == "_" then continue
+    if x.isEmpty then continue
     if let some first := seen.lookup x then
       fail p s!"duplicate binder {x}, first bound at {first.show}"
     seen := (x,p) :: seen

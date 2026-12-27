@@ -204,6 +204,7 @@ private partial def pairs (v : Versions) (p : Pos) (ps : List (String × Option 
     L (List (List (Param Name) × Option (String × Syn Name)) × List (Syn Name) × List (Syn Name)) := do
   let mut (out,left,right) := ([],[],[])
   for (x,u,a) in ps do
+    let x := if x == "" then "x" else x
     let some t := a.ty | fail a.pos s!"the type of {x} is missing"
     let l ← intro_ x
     let t₁ := t.subst left
@@ -264,7 +265,7 @@ def Versions.exchange (v : Versions) : Err Module := do
   let blank := fun (i : Item Name) => (Id.run (i.walk (m := Id) (fun _ => "") (fun p _ ts => .name p "" ts) (fun _ => "")) : Item)
   let s := Place.at (v.all ++ [spec]) {spec with items := spec.items ++ items.map blank}
   let s := {s with all := v.all ++ [s.home]}
-  return {spec with items := spec.items ++ items.map fun i => Resolved.write s ⟨i,st.shown⟩}
+  return {spec with items := spec.items ++ items.map fun i => (Resolved.apart ⟨i,st.shown⟩).write s}
 
 /-- The interface of a version: what remains when nothing is filled. -/
 def interface (ms : List Module) : List Module := ms.filter (·.of.isNone)

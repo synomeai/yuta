@@ -411,8 +411,25 @@ with tempfile.TemporaryDirectory() as d:
     for law in ("miss == miss", "Miss == Miss", "B(B) == B"):
         old.write_text("Spec P { data B { B; H; } law l: %s; }" % law)
         rejects(["--compare", old, "--", old], "")
+    # The laws of an exchange speak of variables, whatever names these had.
+    old.write_text("Spec P { data B { L; H; } data T; fn f(B): B; fn k(T, _: B): T; fn m(s: T, s_new: T): B; fn u: T; }")
+    impl.write_text("Impl I : P { data T { C(B); } fn f(b) { b } fn k(t, b) { C(b) } fn m(s, t) { L } fn u { C(L) } }")
+    path.write_text("Impl M : Exchange { use I; use I'; data SameT(a: T, b: T') { Is(b: B): SameT(I.C(b), I'.C(b)); } fn moveT(s) { match s { I.C(b) => I'.C(b); } } } "
+                    "Proof R : Exchange for M { use I; use I'; law movedT(s) { match s { I.C(b) => Is(b); } } law f_same(x) { refl } law k_same(s, t, h, b) { Is(b) } "
+                    "law m_same(s, t, h, u, v, i) { refl } law u_same { Is(L) } }")
+    accepts(["--exchange", old, impl, "--", old, impl, "--", path], says="exchangeable")
+    # The order in which modules are read is no part of what a name means.
+    for p, x in ((old, "use A; use C;"), (new, "use C; use A;")):
+        p.write_text("Library A { data X { K; L; } } Library C { data Y { K; } } Spec P { %s fn f(X): X; law l: f(K) == K; law m(y: Y): y == K; }" % x)
+    accepts(["--compare", old, "--", new], says="equivalent\nthe second from the first: the laws are the same\nthe first from the second: the laws are the same")
+    # A constructor that stands for one type here and for another there. No type is expected, so its neighbour decides.
+    for l, r in (("A.K == K", "K == C.K"), ("g(A.K, K) == K", "g(K, C.K) == K")):
+        for p, x in ((old, l), (new, r)):
+            p.write_text("Library A { data U { K; } } Library C { data V { K; } } Spec P { use A; use C; fn g[X](x: X, y: X): X { x } law r: %s; }" % x)
+        out = subprocess.run([BIN, "--compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
+        assert "the laws are the same" not in out, out
     # Parameters without a name can be filled.
-    old.write_text("Spec P { data N { Z; S(N); } fn f(N, N): N; law l(n: N, m: N): f(n, m) == m; law k(N): f(Z, Z) == Z; }")
+    old.write_text("Spec P { data N { Z; S(N); } fn f(N, _: N): N; law l(n: N, m: N): f(n, m) == m; law k(_: N): f(Z, Z) == Z; }")
     accepts([old, "--fill"])
     for p, x in ((old, "A = 0; B = 1;"), (new, "A = 1; B = 0;")):
         p.write_text("Spec A { data N { %s } fn f(n: N): N { 0 } law l(n: N): f(n) == A; }" % x)
