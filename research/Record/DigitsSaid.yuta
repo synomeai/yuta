@@ -35,11 +35,16 @@ Spec Digits {
 }
 Impl Tens : Digits {
   use Decimal; use Prefix; use Quotients;
+  // 0 は先頭をまだ読んでいない印。表示そのものが "0" の場合は back で扱う。
   fn resume(x: U64, a: Bytes): Read { match isZero(x) { 1 => reads(a); 0 => more(a, x); } }
+  // 未知の x で digits の20段分を先に展開させない。same で元の表示と照合する。
   fn limit(x: U64): N { match x { U64(a, b, c, d, e, f, g, h) => 20; } }
   fn show(x, end) { match isZero(x) { 1 => More(48, end); 0 => digits(limit(x), x, end); } }
 }
 Proof TensRight : Digits for Tens {
+  law same(x: U64, end: Bytes): Digits.show(x, end) == Decimal.show(x, end) {
+    match x { U64(a, b, c, d, e, f, g, h) => refl; }
+  }
   law letterValue(r: Ten): digit(letter(r)) == Digit(value(r)) {
     match r { 0 => refl; 1 => refl; 2 => refl; 3 => refl; 4 => refl;
               5 => refl; 6 => refl; 7 => refl; 8 => refl; 9 => refl; }
@@ -64,8 +69,8 @@ Proof TensRight : Digits for Tens {
         later(x, q, value(r), letter(r), a, s, t, letterValue(r), y, u);
     }
   }
-  // Moving a nonzero word's last digit to the front of a suffix
-  // preserves f. After n moves there is no word left.
+  // 正の x の末尾一桁を a の先頭に移しても f の値が変わらないとする。
+  // n 回以内で商が 0 になるなら、全桁を移した後も f の値は同じ。
   law loop(n: N, x: U64, a: Bytes, h: down(n, x) == 0, index f: U64 -> Bytes -> Read,
       move: (x: U64) -> (q: U64) -> (r: Ten) -> (a: Bytes) -> ten(x) == (q, r) ->
         isZero(x) == 0 -> f(q, More(letter(r), a)) == f(x, a)):
@@ -101,6 +106,7 @@ Proof TensRight : Digits for Tens {
     match isZero(x) { 1 => rewrite z(refl); rewrite strictZero; refl; 0 => h; }
   }
 
+  // 既に積んだ a と、その後ろに付ける b を分けておく。
   law tail(n: N, x: U64, a: Bytes, b: Bytes):
       digits(n, x, cat(a, b)) == cat(digits(n, x, a), b) {
     match n {

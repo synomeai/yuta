@@ -1,4 +1,4 @@
-"""Exercise the exact executable definitions without requiring the two proofs."""
+"""Compare the original decimal code and the reader in Spec Digits with Python."""
 import random
 from tempfile import TemporaryDirectory
 from pathlib import Path
@@ -53,14 +53,20 @@ Library Probe {
     with TemporaryDirectory(dir=WORK) as temp:
         path = Path(temp)/'Probe.yuta'
         path.write_text(code)
-        p = run(['run', 'Word/Word.yuta', 'Word/Bytes.yuta', 'Tool/Decimal.yuta',
-                 path, '--', 'Probe.observe', '-'], '\n'.join(calls)+'\n')
-        if p.returncode:
-            sys.exit(p.stderr or p.stdout[-600:])
-        rows = p.stdout.splitlines()
-        assert len(rows) == len(expected), (len(rows), len(expected), rows[:1])
-        for call, got, want in zip(calls, rows, expected):
-            assert got == want, (call, got, want)
+        # The checker evaluates each call in the kernel. Keep individual
+        # runs short on a shared machine, retaining all boundary cases.
+        for start in range(0, len(calls), 160):
+            batch = calls[start:start + 160]
+            p = run(['run', 'Word/Word.yuta', 'Word/Bytes.yuta', 'Tool/Decimal.yuta',
+                     path, '--', 'Probe.observe', '-'], '\n'.join(batch) + '\n')
+            if p.returncode:
+                sys.exit(p.stderr or p.stdout[-600:])
+            rows = p.stdout.splitlines()
+            if len(rows) != len(batch):
+                sys.exit(f'expected {len(batch)} results, got {len(rows)}')
+            for i, got in enumerate(rows, start):
+                if got != expected[i]:
+                    sys.exit(f'{calls[i]} gave {got}, expected {expected[i]}')
     print(f'{len(xs)} U64 values, {len(bad)} invalid strings, no differences')
 
 

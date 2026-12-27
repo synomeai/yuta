@@ -15,6 +15,8 @@ Proof BinaryRight : Shift for Binary {
   law grow(n, b) { refl }
 }
 
+// Separate bit and byte proofs (Values.yuta) from the arithmetic using them.
+// word(a, x) appends the 64 bits of x to a. Thus mag(x) starts with a = 0.
 Spec Magnitudes {
   use Word; use Decimal; use Shift;
   fn plus(a: N, b: N): N { match a { 0 => b; S(i) => S(plus(i, b)); } }
@@ -29,6 +31,7 @@ Spec Magnitudes {
   fn number(d: Ten): N {
     match d { 0 => 0; 1 => 1; 2 => 2; 3 => 3; 4 => 4; 5 => 5; 6 => 6; 7 => 7; 8 => 8; 9 => 9;  }
   }
+  // 10*a + r, without machine overflow.
   fn dec(a: N, r: Ten): N {
     match a { 0 => number(r); S(i) => S(S(S(S(S(S(S(S(S(S(dec(i, r))))))))))); }
   }
@@ -52,6 +55,7 @@ Spec Magnitudes {
   }
   law wordLt(a: N, b: N, x: U64, y: U64, h: lt(a, b) == 1):
       lt(word(a, x), word(b, y)) == 1;
+  // Delay expansion of large constant words such as 2^64 - 1.
   fn fixed(k: Bit, x: U64): U64 { match k { 0 => x; 1 => x; } }
   law reveal(k: Bit, x: U64): fixed(k, x) == x;
   law wordFlip(a: N, b: N, x: U64, k: Bit):

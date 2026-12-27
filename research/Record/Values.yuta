@@ -109,7 +109,6 @@ Proof BlocksRight : Magnitudes for Blocks {
         } })));
     }; }
   }
-  // dec(a,r) is 10*a + r, without any machine overflow.
   law growTen(a: N, b: Bit): push(S(S(S(S(S(S(S(S(S(S(a)))))))))), b) == S(S(S(S(S(S(S(S(S(S(S(S(S(S(S(S(S(S(S(S(push(a, b))))))))))))))))))))) {
     rewrite grow(S(S(S(S(S(S(S(S(S(a))))))))), b);
     rewrite grow(S(S(S(S(S(S(S(S(a)))))))), b);
@@ -306,8 +305,6 @@ Proof BlocksRight : Magnitudes for Blocks {
       (u7, { rewrite v0; rewrite v1; rewrite v2; rewrite v3; rewrite v4; rewrite v5; rewrite v6; rewrite v7; refl });
     }; }
   }
-  // Preserve a symbolic input to word in the statement. Expanding
-  // 2^64 into unary successors during rereading would exhaust memory.
   law reveal(k, x) { match k { 0 => refl; 1 => refl; } }
   law wordFlip(a, b, x, k) {
     rewrite reveal(k, 0);

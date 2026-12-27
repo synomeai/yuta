@@ -1,9 +1,14 @@
 # 十進表示の読み戻し
 
-穴なし。反例は見つからず、`DigitsSaid.yuta` の `back` と `before` は DG で一括 `checked`（20.59秒）。`Spec Digits` は変更していない。
+反例は見つからず、穴は残っていない。`back`、`before` と `Decimal.show` との一致 `same` を、補題も含めて一括で検査した。DG は `checked`（16.69秒）、現行 main も `checked`（19.79秒）。`Spec Digits` と処理系は変更せず、新しい公理や `inject`、`absurd` は使っていない。
 
-`loop` は正の数の末尾一桁を、続きの先頭に移しても結果が変わらない関数についての帰納法。商が0なら `reads` で先頭を読み、それ以外は `more` に渡す。最大値を20回割った結果と商の単調性で桁数を抑え、加算の各段階が元の値を超えないことを使った。`before` は任意の末尾を取る `tail` から従う。
+正の数の末尾一桁を続きの先頭に移しても、読み戻す結果は変わらない。これを `consume` で示し、`loop` で全桁に広げた。商が0なら先頭として読み、それ以外は `more` で読み進める。最大値の商と余りから `fits` と20桁の上限を導き、`10q + d` の各加算が範囲内であることも示した。`before` は任意の末尾を取る `tail` の系。
 
-`python3 research/Record/check.py digits` で再検査する。検査時だけ `interfaces.py` が元の `addU64` と `ten` の本体を別名にして Spec の後ろに置く。定義との一致も同じ入力で `refl` により検査する。検査の上限は60秒、常駐メモリ2 GiB。反例探索は `python3 research/Record/digits_test.py` で U64 の923値と不正な文字列128件を確認した。
+そのまま展開すると60秒を超えたため、[検査用のスクリプト](interfaces.py) が元の `addU64` と `ten` の本体を別名で残し、呼び出しを `Spec` の後ろに置く。元の定義との等式も同じ検査で `refl` により証明する。再検査は DG のルートで行う。各 yuta 実行は2スレッド、60秒、常駐メモリ2 GiBが上限。
 
-今の main（`../MN/.lake/build/bin/yuta`）でも同じ一括検査は `checked`（30.08秒）。前回の切り分け用ファイルは `.work/` に移した。
+```sh
+python3 research/Record/check.py digits
+YUTA=../MN/.lake/build/bin/yuta python3 research/Record/check.py digits
+```
+
+別途 `python3 research/Record/digits_test.py` で元の関数を実行した。10と2のべき、最大値とその商の前後、固定シードの乱数を含む923値で表示・末尾・読み戻しが一致し、先頭の余分な0、非数字、範囲外など128件は全て拒否した。再実行は160件ずつ直列で計103秒。
