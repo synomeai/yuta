@@ -153,7 +153,7 @@ private def compare (a b proofs : List String) : Run UInt32 := do
   -- other direction, compare the other way round.
   let there ← MonadExcept.ofExcept (follows a b proofs {left := 800})
   let back ← MonadExcept.ofExcept (follows b a [] {left := 800})
-  let no := fun | Verdict.fails .. | .lacks _ => true | _ => false
+  let no := fun | Verdict.fails .. | .separated | .lacks _ => true | _ => false
   IO.println (match there,back with
     | .follows _,.follows _ => "equivalent"
     | .follows _,v => if no v then "stronger: the first Spec gives more" else "undecided"
@@ -163,6 +163,7 @@ private def compare (a b proofs : List String) : Run UInt32 := do
     match v with
     | .follows [] => IO.println s!"{title}: no other law to prove"
     | .follows p => IO.println s!"{title}: proved\n{← printed p}"
+    | .separated => pure ()
     | .fails l x m fits =>
       let at_ := if x.isEmpty then "" else " at " ++ x
       let model ← if m.isEmpty then pure "" else if fits then (" for\n" ++ ·) <$> printed m

@@ -353,6 +353,52 @@ def differing(out):
     return line[0].partition("these differ: ")[2]
 
 
+def joint_cases():
+    """A reported input belongs to the original functions, even after rereading."""
+    for extra, arg, call in [("", "", "g"), ("data T { K; }", "(y:T)", "g(K)")]:
+        head = "Spec S { data B { A; Z; } " + extra + " fn g" + arg + ": B { %s } fn f(x:B):B; "
+        left = head % "A" + "law keep: f(A) == A; }"
+        right = head % "Z" + ("data U { K; } " if extra else "") + "law l(x:B): f(x) == x; }"
+        impl = "Impl I : S { fn f(x) { " + call + " } } Proof H : S for I { law keep { refl } }"
+        texts = [left, impl, right]
+        assert yuta("$0", "$1", texts=texts) == (0, "checked")
+        for x in "AZ":
+            assert yuta("run", "$0", "$1", "--", "S.f", x, texts=texts) == (0, "A")
+        for args, verdict in [(("$0", "$1", "--", "$2"), "weaker"), (("$2", "--", "$0", "$1"), "stronger")]:
+            code, out = yuta("compare", *args, texts=texts)
+            assert code == 0 and out.startswith(verdict) and "S.l is false at x = Z" in out, out
+            assert "no Impl to try" in out and "is false at x = A" not in out, out
+
+    # The difference is two references away, through a Library.
+    lib = ("Library D { data B { A; Z; } fn first: B { %s } fn next:B { first } } "
+           "Spec S { use D; fn f(x:B):B; ")
+    texts = [lib % "A" + "}", "Impl I : S { fn f(x) { next } }", lib % "Z" + "law l(x:B): f(x) == x; }"]
+    code, out = yuta("compare", "$0", "$1", "--", "$2", texts=texts)
+    assert code == 0 and "is false at x = Z" in out and "no Impl to try" in out, out
+
+    # Different names for the same definition. An empty Proof contributes no operation.
+    same = "Library D { data B { A; Z; } } Library %s { use D; fn g:B { A } } Spec S { use %s; fn f:B; "
+    texts = [same % ("L", "L") + "}", "Impl I : S { fn f { g } }",
+             "Library P { } " + same % ("R", "R") + "law l: f == Z; }", "Proof P : S { }"]
+    for files in [("$0", "$1"), ("$0", "$1", "$3")]:
+        code, out = yuta("compare", *files, "--", "$2", texts=texts)
+        assert code == 0 and "S.l is false for\nImpl" in out and "no Impl to try" not in out, out
+
+    # An index-only term is legal inside the proof of a contradiction.
+    head = ("Spec S { data B { A; Z; } data D(B) { W(x:B):D(x); } "
+            "law pick(once x:B): B { A } ")
+    texts = [head + "}", head + "law l(h:D(pick(A))): A == Z; }"]
+    code, out = yuta("compare", "$0", "--", "$1", texts=texts)
+    assert code == 0 and out.startswith("weaker") and "is false at h = W(pick(A))" in out, out
+    assert "needed, some Impl of the others breaks it: S.l" in yuta("fill", "$1", texts=texts)[1]
+
+    # A distinct pair separates the Specs, but no empty-match proof is available.
+    head = "Spec S { data B { A; Z; } fn t:(B,B) { (A,A) } fn r:(B,B) { (A,Z) } "
+    texts = [head + "}", head + "law l(x:B): t == r; }"]
+    code, out = yuta("compare", "$0", "--", "$1", texts=texts)
+    assert code == 0 and out.startswith("weaker") and "is false" not in out and "x =" not in out, out
+
+
 def moved_cases(count=40):
     """An Impl of one version, put into the other. A model that is shown fits
     only one of them. Where one that fits is refused by the other although the
@@ -478,6 +524,7 @@ def main():
     offered_cases()
     pasted_cases()
     spec_cases()
+    joint_cases()
     moved_cases()
     hidden_cases()
     proof_cases()

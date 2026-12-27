@@ -1,4 +1,4 @@
-import Yuta.Surface.World
+import Yuta.Surface.Terms
 
 /-! Small closed values, to look for an input where a law is false. A law that
 survives is not proved by this; one that fails has a counterexample. -/
@@ -129,11 +129,68 @@ where
         if let some found ← go (max 4 (width / max 1 vs.length)) (← tried (subst [v] t)) k (v::xs) then return some found
       return none
 
-/-- Every checked law that is false for some small input, with that input. -/
+/-- Sampling alone suffices to prune a search. Reporting a counterexample
+requires checking the application and the contradiction below. -/
 def refuted (w : World) (only : String → Bool := fun _ => true) (tries : Nat := allTries) : List (String × String) :=
   w.fns.filterMap fun (k,e) => match e.state with
     | .done f => if f.law && k == f.key && only k then (refute w f (tries := tries)).map fun xs =>
         (k,", ".intercalate ((f.names.zip xs).map fun (n,x) => s!"{n} = {w.print [] x}")) else none
     | _ => none
+
+/-- A difference in a pair's type annotation alone is not an observation. -/
+private partial def different : Expr → Expr → Bool
+  | .intro k i xs,.intro l j ys => k == l && (i != j || (xs.zip ys).any fun (x,y) => different x y)
+  | .pack _ x y,.pack _ u v => different x u || different y v
+  | _,_ => false
+
+/-- Follow a negative observation down to the equation it contradicts.
+An arrow may introduce further arguments after the named parameters. -/
+private partial def negative (w : World) (n : Nat) (h p : Expr) : Option (Expr × Expr) := do
+  match ← (compute p).toOption with
+  | q@(.fam k ix) =>
+    guard (isEq k)
+    let y::x::_ := ix.reverse | none
+    guard (isValue x && isValue y && different x y)
+    return (h,q)
+  | .pi _ _ a t =>
+    let depth := match a with | .fam k _ => if isEq k then n+1 else n | _ => n
+    (valuesOf w.env depth a).findSome? fun x => negative w n (.app h x) (subst [x] t)
+  | .sigma _ _ a _ => negative w n (.split h (lift 1 a) (.var 1)) a
+  | _ => none
+
+/-- Use the same elimination as an empty match on an impossible equation.
+The fresh family and the proof are local to this check. Neither may be assumed. -/
+private def impossible (w : World) (h p : Expr) : Bool := Id.run do
+  let goal := Expr.fam "#empty" []
+  let .ok env := w.env.family "#empty" true ⟨[],[]⟩ | return false
+  let s : Scope := {mods := [], law := true, live := false}
+  let .ok (.error t,w) := (constraints s 0 goal [(h,p)]).run {w with env} | return false
+  let .ok d := w.env.constant "#absurd" .index goal t | return false
+  return (d.kernel.emptyLaw? "#absurd").isSome
+
+/-- A comparison uses the original law in the joint world. Only a checked
+derivation of the empty type licenses printing the input. A checked application
+with distinct closed normal forms still separates the specifications. -/
+def counterexample (w : World) (laws : List String) : Option (Option (String × String)) := do
+  let mut separated := false
+  for (k,e) in w.fns do
+    let .done f := e.state | continue
+    unless k == f.key && f.law && laws.contains k do continue
+    let some xs := refute w f | continue
+    let h := apps (.global k) xs
+    let mut p := expand w.defs f.ty
+    for x in xs do
+      let .ok (.pi _ _ _ t) := compute p | failure
+      p := subst [x] t
+    -- An index-only proof need not be an executable argument.
+    unless (w.env.constant "#application" .index p h).isOk do continue
+    let some (term,eq) := negative w 3 h p | continue
+    unless term == h || (w.env.constant "#equation" .index eq term).isOk do continue
+    if impossible w term eq then
+      let input := ", ".intercalate ((f.names.zip xs).map fun (n,x) => s!"{n} = {w.print [] x}")
+      return some (k,input)
+    separated := true
+  guard separated
+  return none
 
 end Surface
