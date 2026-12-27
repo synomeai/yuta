@@ -229,7 +229,7 @@ ACCEPTED = [
      ['g'], None),
     ('index tail',
      'data Vec[T](n: N) { VNil: Vec[T](Z); VCons(index n: N, T, Vec[T](n)): Vec[T](S(n)); } fn tail[T](index n: N, v: Vec[T](S(n))): Vec[T](n) { match v { VCons(m, x, r) => r; } } fn g: Vec[N](S(Z)) { tail(S(Z), VCons(S(Z), Z, VCons(Z, S(Z), VNil))) }',
-     ['g'], 'VCons(Z, S(Z), VNil)'),
+     ['g'], 'VCons(_, S(Z), VNil)'),
     ('index inversion',
      'data Le(a: N, b: N) { LZ(index b: N): Le(Z, b); LS(index a: N, index b: N, Le(a, b)): Le(S(a), S(b)); } law inv(a: N, b: N, h: Le(S(a), S(b))): Le(a, b) { match h { LS(x, y, r) => r; } }',
      [], None),
@@ -827,7 +827,7 @@ ACCEPTED += [
     ("dependent linear argument", REFINE[:-1] + """
       type Box(r:R) { Pack(index r:R):Box(r); }
       fn f(index r:R,m:Ok(r),b:Box(r)):Box(r) { match m { OE => b; OL(p,q,n) => b; } } }""",
-     ["f", "Or(E,E)", "OL(E,E,OE)", "Pack(Or(E,E))"], "Pack(Or(E, E))"),
+     ["f", "Or(E,E)", "OL(E,E,OE)", "Pack(Or(E,E))"], "Pack(_)"),
     ("inner tail", VEC + NESTED, ["f", "Z", PAIR], "E"),
     ("linear inner tail", VEC.replace("data", "type") + NESTED, ["f", "Z", PAIR], "E"),
     ("another index family", "data I { L; K(I); } data W(t:I) { A:W(L); D(index t:I,W(t)):W(K(t)); } "
@@ -835,9 +835,9 @@ ACCEPTED += [
      ["f","L","D(K(L),D(L,A))"], "A"),
     ("dependent sibling", VEC + "data W(n:N) { D(index i:N,V(i),V(i)):W(S(i)); } "
      "fn f(index n:N,w:W(S(S(n)))):V(S(n)) { match w { D(i,C(j,x,r),s) => s; } }",
-     ["f","Z","D(S(Z),C(Z,Z,E),C(Z,S(Z),E))"], "C(Z, S(Z), E)"),
+     ["f","Z","D(S(Z),C(Z,Z,E),C(Z,S(Z),E))"], "C(_, S(Z), E)"),
     ("both indices", VEC + "fn f(index n:N,v:V(S(S(n)))):(V(S(n)),V(n)) { "
-     "match v { C(i,x,C(j,y,r)) => (C(j,y,r),r); } }", ["f","Z",PAIR], "(C(Z, S(Z), E), E)"),
+     "match v { C(i,x,C(j,y,r)) => (C(j,y,r),r); } }", ["f","Z",PAIR], "(C(_, S(Z), E), E)"),
     ("independent outer and inner indices", VEC +
      "data W(a:N,b:N) { D(index i:N,index j:N,V(i),V(j)):W(S(i),S(j)); } "
      "fn f(index a:N,index b:N,w:W(S(a),S(S(b)))):(V(a),V(b)) { match w { D(i,j,v,C(k,y,r)) => (v,r); } }",

@@ -605,7 +605,17 @@ rejects(bounded, "nothing fills Bounded.starts", "init", "One")
 # Types that refer to each other: laws proved together, and recursion on a resource.
 indexed = HERE / "Indexed.yuta"
 accepts([indexed], says="checked")
-accepts([indexed], "pairs", says="More(1, (0, On), More(0, (1, Off), None))")
+accepts([indexed], "pairs", says="More(_, (0, On), More(_, (1, Off), None))")
+# What is gone when a program runs is not shown: two proofs give one answer.
+GONE = """Spec S { data B { A; Z; } data Box { Pack(index p: (x: B) -> x == x, erase b: B, B); } law same(x: B): x == x; fn see: Box { Pack(same, A, Z) }
+  fn both: (index b: B, B) { (A, Z) } }
+Proof P : S { law same(x) { %s } }"""
+with tempfile.TemporaryDirectory() as d:
+    path = pathlib.Path(d) / "Gone.yuta"
+    for proof in ("refl", "match x { A => refl; Z => refl; }"):
+        path.write_text(GONE % proof)
+        accepts([path], "see", says="Pack(_, _, Z)")
+        accepts([path], "both", says="(_, Z)")
 pairs = HERE / "Pairs.yuta"
 accepts([pairs], says="checked")
 accepts([pairs], "flip", "Push(Unit, Push(Two(Unit, Unit), None))", "None",

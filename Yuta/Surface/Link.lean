@@ -235,6 +235,17 @@ def Hole.show (h : Hole) : String :=
   let why := match h.kind with | .waiting t => [s!"  now {t}"] | _ => []
   "\n".intercalate ([title] ++ h.known.get.map ("    " ++ ·.show) ++ [s!"  ⊢ {h.asks.get}"] ++ budget ++ why)
 
+/-- A computed value as it is when a program runs. A field that is gone then,
+such as a proof or an `index`, is `_`. -/
+partial def World.live (w : World) (t : Expr) : Expr :=
+  let field := fun (m : YutaUsage.Mode) (x : Expr) => if m.live then w.live x else .global "_"
+  match t with
+  | .intro k j xs => .intro k j <| match ((w.env.families.lookup k).bind (·.2.rows[j]?)) with
+    | some row => (row.fields.zip xs).map fun (f,x) => field (f.binding k).mode x
+    | none => xs
+  | .pack a@(.sigma l r _ _) x y => .pack a (field l x) (field r y)
+  | t => t
+
 /-- For a world that nobody vouches for. A program is run by `CheckedWorld.run`. -/
 def World.run (w : World) (key : String) (inputs : List String) : Err String := do
   let some (e : FnEntry) := w.fns.lookup key | throw s!"unknown function {short key}"
@@ -255,6 +266,6 @@ def World.run (w : World) (key : String) (inputs : List String) : Err String := 
   unless env.kernel.accepts call ty do throw (env.reason ty call).show
   let answer := (← env.kernel.observe call).val
   -- What fills a type hole stays hidden in the output as well.
-  return {world with readers := some e.scope, shapes := []}.print [] (← env.kernel.read answer)
+  return {world with readers := some e.scope, shapes := []}.print [] (world.live (← env.kernel.read answer))
 
 end Surface
