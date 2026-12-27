@@ -1,5 +1,4 @@
 import Yuta.Kernel.UK3.Meaning
-import Yuta.Kernel.UK3.IotaUsage
 namespace UK3
 open UK2
 variable {d : Env} {g : Ctx} {a b t u : Expr}

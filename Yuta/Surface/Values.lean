@@ -1,5 +1,5 @@
-import Yuta.Surface.Tables
 import Yuta.Surface.Meaning
+import Yuta.Kernel.OneContext.Placed
 
 /-! Values of the source and closed kernel terms. `At K v t A` says that the
 value `v` is what the term `t` of the type `A` says: the same constructor with

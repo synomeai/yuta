@@ -1,5 +1,5 @@
 import Yuta.Kernel.Spec.Terms
-import Yuta.Kernel.Parameters.Renaming
+import Yuta.Kernel.UK3.Compute
 
 /-! Which types have values that may be copied, when some variables are marked. -/
 namespace OneContext

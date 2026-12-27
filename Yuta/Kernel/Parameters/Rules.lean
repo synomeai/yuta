@@ -1,5 +1,6 @@
 import Yuta.Kernel.Spec.Typing
 import Yuta.Kernel.Parameters.Interp
+import Yuta.Kernel.UK3.Signature
 
 /-! Columns of declarations over the typing rules in `Spec/Typing.lean`. A
 visible body unfolds before these rules are used. -/

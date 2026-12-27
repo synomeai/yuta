@@ -1,4 +1,5 @@
 import Yuta.Kernel.Parameters.Demand
+import Yuta.Kernel.Parameters.Decide
 
 /-! One walk over a term finds its type and its demand, as `M1.Total.walk` does
 for the present kernel. This is the checker for families with parameters and

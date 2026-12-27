@@ -1,5 +1,6 @@
 import Yuta.Kernel.OneContext.Module
 import Yuta.Kernel.OneContext.Sparse
+import Yuta.Kernel.Parameters.Renaming
 
 /-! The checker. One walk over a written term finds its type with the bodies in
 their places, and what it pays for the names. It accepts exactly what the rules
