@@ -1,5 +1,5 @@
 import Yuta.Surface.Fast
-import Yuta.Surface.Reread
+import Yuta.Surface.Closed
 
 /-! UK-H48. The loop outside for tools in the usual order (`Examples/Tool`), with
 the machine of `Surface.Fast`. That machine has no proof yet, so this is an
@@ -16,11 +16,8 @@ def chunk : USize := 65536
 
 private def go (files : List String) (arg : String) : Run UInt32 := do
   let all := (← files.mapM fun (p : String) => do ok (parse p (← IO.FS.readFile p))).flatten
-  let b ← ok (build all)
-  unless b.owed.isEmpty do throw "unfinished"
-  if let h::_ := openHoles all then throw s!"nothing fills {h.2}"
-  ok (Reread.everything all b)
-  let w := b.world
+  let c ← ok (do (release (← certify build all)).close)
+  let w := c.world
   let k := w.env.kernel
   let s := Fast.shapes w
   let (m,es) ← ok (Fast.entries s k.families k.module.items)

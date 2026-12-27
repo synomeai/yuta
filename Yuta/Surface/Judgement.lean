@@ -1,4 +1,5 @@
-import Yuta.Surface.Declarations
+import Yuta.Surface.Values
+import Yuta.Surface.Reread
 
 /-! A reading at the supplied inputs. Expressions in the judgement have
 already had their globals instantiated. Local variables are named by the
@@ -147,7 +148,7 @@ inductive Reads (D : Language) : Facts → Context → Syn → Expr → Expr →
       Reads D Φ Γ (.call p f xs) t a
   | unitFn : Reads D Φ Γ b t a → Reads D Φ Γ (.lam p [] b) t a
   | fn : (∀ u, Shut u → El D.sig.fams u X →
-      let next : Closure := ⟨(Meaning.paramName z,u,X)::Γ,zs,b⟩
+      let next : Closure := ⟨(Surface.Param.name z,u,X)::Γ,zs,b⟩
       Reads D Φ next.captured (next.resume p) (.app t u) (UK2.subst [u] B)) →
       Reads D Φ Γ (.lam p (z::zs) b) t (.pi k m X B)
   | pair : a.ty = some l → Reads D Φ Γ l x X → Reads D Φ Γ r y (UK2.subst [x] B) →

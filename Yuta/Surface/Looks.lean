@@ -155,47 +155,6 @@ theorem Looks.findM? {f : α → R Bool} (h : ∀ a, Looks (f a)) : ∀ xs : Lis
     · exact Looks.findM? h xs
     · exact .pure _
 
-theorem sameWaitingLooks (p ps b a f) : Looks (sameWaiting p ps b a f) := by
-  unfold sameWaiting
-  looks
-  refine Looks.allM (fun x => ?_) _
-  looks
-
-theorem laterError {p ps b a v c e} (q : later p ps b a v c = .error e) :
-    ∃ m, e = .wrong m := by
-  unfold later at q
-  rcases runError q with q | ⟨_,_,r,q⟩
-  · cases q
-  cases r
-  rcases runError q with q | ⟨r,_,_,q⟩
-  · exact (Looks.findM? (sameWaitingLooks p ps b a) _ v c).2 _ q
-  cases r <;> cases q
-
-open OneContext.Moves (El Shut)
-theorem Says.later {s : Sig} {P : SigMap → Prop} {L v c p ps b a}
-    (m : Made L v c) (ka : In L 0 a)
-    (value : ∀ θ, Good L θ s v c → P θ → ∃ u, Shut u ∧ El s.fams u (θ.act a)) :
-    Says s P L v c (Reread.later p ps b a) (fun L r => In L 0 r.1 ∧ r.2 = a)
-      fun θ r => El s.fams (θ.act r.1) (θ.act a) where
-  ok r d q := by
-    rcases laterRun q with ⟨rfl,f,i,hit,rfl⟩ | ⟨rfl,rfl⟩
-    · have live := (m.scope f i).1
-      refine ⟨L,.refl _ _,m,⟨live,rfl⟩,fun θ g _ => ⟨θ,.refl _ _,g,?_⟩⟩
-      have j := g.typed _ (m.reserved.table f i).2 rfl live
-      change El _ (θ.act (.global f.name)) (θ.act a)
-      rw [SigMap.act]
-      exact j.conv (((WaitingProof.sameWaitingSpec hit).2 rfl).type.agree g.fits)
-    · obtain ⟨gr,md⟩ := m.register (p := p) (ps := ps) (b := b) ka
-      refine ⟨_,gr,md,⟨.inr rfl,rfl⟩,fun θ g h => ?_⟩
-      obtain ⟨u,sh,j⟩ := value θ g h
-      obtain ⟨η,e,gd,_,i⟩ := g.register (p := p) (ps := ps) (b := b) m ka sh j
-      exact ⟨η,e,gd,i⟩
-  opened _ _ _ q := by obtain ⟨_,e⟩ := laterError q; cases e
-  never _ q := by obtain ⟨_,e⟩ := laterError q; cases e
-
-#print axioms sameWaitingLooks
-#print axioms Says.later
-
 /- A shape either succeeds, fails, or is impossible. Only the action
    inside everywhere may ask to open a value or report an absurd branch. -/
 private def FinalStop (e : Stop) : Prop := (∃ m, e = .wrong m) ∨ e = .impossible
@@ -264,16 +223,15 @@ private theorem everywhereFinal (x : R Unit) : ∀ n, NoRequest (everywhere n x)
     · cases q
     · cases q; exact .inl ⟨_,rfl⟩
     · cases q; exact .inr rfl
-    rename_i t a ws _
-    dsimp only at q
-    cases p : shapes t a v (c.keep ws) with
+    rename_i t a _
+    cases p : shapes t a v c with
     | error e' =>
       rw [p] at q; cases q
       exact .inl ((shapesLook _ _ _ _).2 _ p)
     | ok y =>
       obtain ⟨ss,d⟩ := y
       rw [p] at q
-      let f := fun (shape : R Unit) => (match shape v (c.keep ws) with
+      let f := fun (shape : R Unit) => (match shape v c with
         | .error .impossible => return
         | .error s => throw s
         | .ok (_,s) => do let _ ← everywhere n x v {s with next := c.next} : Except Stop Unit)
@@ -300,32 +258,6 @@ theorem everywhereError {x : R Unit} {n v c e} (q : everywhere n x v c = .error 
     (∃ m, e = .wrong m) ∨ e = .impossible :=
   everywhereFinal x n v c e q
 
-private theorem finalState {x : Except Stop Unit} {r : Unit} {c d : Case}
-    (q : (x >>= fun _ => pure ((),c)) = .ok (r,d)) : d = c := by
-  cases x <;> cases q
-  rfl
-theorem everywhereRestores {x : R Unit} {n v c r d} (q : everywhere n x v c = .ok (r,d)) : d = c := by
-  unfold everywhere at q
-  split at q
-  · cases q; rfl
-  · cases q; rfl
-  · cases q
-  · cases q
-  · rename_i t a ws _
-    cases n with
-    | zero => cases q
-    | succ n =>
-      dsimp only at q
-      cases p : shapes t a v (c.keep ws) with
-      | error e => rw [p] at q; cases q
-      | ok y =>
-        obtain ⟨ss,e⟩ := y
-        rw [p] at q
-        exact finalState (x := ss.forM (m := Except Stop) (fun shape => match shape v (c.keep ws) with
-          | .error .impossible => return
-          | .error s => throw s
-          | .ok (_,s) => do let _ ← everywhere n x v {s with next := c.next})) q
-
 theorem Says.everywhere {s : Sig} {P : SigMap → Prop} {L v c n} {x : R Unit} {y : R α} {A B}
     (h : Covered x v c → Says s P L v c y A B) :
     Says s P L v c (do everywhere n x; y) A B where
@@ -333,40 +265,52 @@ theorem Says.everywhere {s : Sig} {P : SigMap → Prop} {L v c n} {x : R Unit} {
     obtain ⟨_,_,p,q⟩ := runBind.mp q
     cases everywhereRestores p
     exact (h (everywhereCovers p)).ok _ _ q
-  opened _ _ _ q := by
+  opened _ _ q := by
     rcases runError q with q | ⟨_,_,p,q⟩
     · rcases everywhereFinal x n v c _ q with ⟨_,e⟩|e <;> cases e
     cases everywhereRestores p
-    exact (h (everywhereCovers p)).opened _ _ _ q
-  never _ q := by
+    exact (h (everywhereCovers p)).opened _ _ q
+  never q := by
     rcases runError q with q | ⟨_,_,p,q⟩
     · rcases everywhereFinal x n v c _ q with ⟨_,e⟩|e <;> cases e
     cases everywhereRestores p
-    exact (h (everywhereCovers p)).never _ q
+    exact (h (everywhereCovers p)).never q
 
 #print axioms Says.everywhere
 
-/-- A branch for the supplied interpretation, including its retained table.
-    The impossible alternative in Covered.withTable is ruled out by Says. -/
+/-- Choose a good branch for the given interpretation. -/
 theorem Covered.says {s : Sig} {L : String → Prop} {θ : SigMap} {v : View} {c : Case}
     {x : R Unit} {A : (String → Prop) → Unit → Prop} {B : SigMap → Unit → Prop}
-    {T : List Waiting → Prop} (D : Declared s) (full : s.holes = [])
-    (cover : Covered x v c) (m : Made L v c) (g : Good L θ s v c) (start : T c.waiting)
-    (steps : ∀ {M e}, T e.waiting → (∀ k, L k → M k) → Made M v e →
-      Says s (Ext L θ) M v e x A B)
-    (stable : ∀ {e d}, T e.waiting → Later e d → T d.waiting) :
-    ∃ e d M η, T e.waiting ∧ T d.waiting ∧ e.env.families = c.env.families ∧
+    (D : Declared s) (full : s.holes = [])
+    (cover : Covered x v c) (m : Made L v c) (g : Good L θ s v c)
+    (steps : ∀ {M e}, (∀ k, L k → M k) → Made M v e → Says s (Ext L θ) M v e x A B) :
+    ∃ e d M η, e.env.families = c.env.families ∧
       x v e = .ok ((),d) ∧ (∀ k, L k → M k) ∧ Ext L θ η ∧
       Made M v d ∧ Good M η s v d ∧ A M () ∧ B η () := by
-  obtain ⟨e,L',θ',⟨tab,fams⟩,sub,ext,me,ge,out⟩ :=
-    cover.withTable D full start (Says.interpretsOpen steps stable) m g
-  have h := steps tab sub me
-  rcases out with ⟨⟨u,d⟩,q⟩ | ⟨ws,q⟩
-  · obtain ⟨M,gr,md,ar,run⟩ := h.ok u d q
-    obtain ⟨η,ex,gd,b⟩ := run θ' ge ext
-    exact ⟨e,d,M,η,tab,stable tab gr.toLater,fams,q,fun k i => gr.sub k (sub k i),
-      ext.trans ex sub,md,gd,ar,b⟩
-  · exact (h.never _ q θ' ge ext).elim
+  let P := fun e : Case => e.env.families = c.env.families ∧
+    ∃ M η, (∀ k, L k → M k) ∧ Ext L θ η ∧ Made M v e ∧ Good M η s v e
+  have next : ∀ e t a ss d, P e → x v e = .error (.open_ t a) → shapes t a v e = .ok (ss,d) →
+      (∀ y ∈ ss, y v e = .error .impossible ∨ ∃ z, y v e = .ok ((),z)) →
+      ∃ y ∈ ss, ∃ z, y v e = .ok ((),z) ∧ P {z with next := e.next} := by
+    rintro e t a ss d ⟨fam,M,η,sub,ext,me,ge⟩ ask plan fine
+    obtain ⟨J,f,gr,_,kt,ka,read⟩ := (steps sub me).opened t a ask
+    obtain ⟨ξ,i,_,j⟩ := read η ge ext
+    have u := kt.mono gr.back
+    have b := ka.mono gr.back
+    rw [i.act u,i.act b] at j
+    obtain ⟨y,k,z,K,ζ,run,more,map,mz,gz,same⟩ := shapesCover D full me ge u b j plan fine
+    refine ⟨y,k,z,run,?_⟩
+    rw [← same]
+    exact ⟨(shapesSteady plan y k v _ _ _ run).trans fam,K,ζ,fun l a => more l (sub l a),
+      ext.trans map sub,mz,gz⟩
+  obtain ⟨e,⟨fam,M,η,sub,ext,me,ge⟩,out⟩ :=
+    Covered.found (P := P) next cover ⟨rfl,L,θ,fun _ i => i,.refl _ _,m,g⟩
+  have h := steps sub me
+  rcases out with ⟨⟨u,d⟩,q⟩ | q
+  · obtain ⟨J,gr,md,ar,run⟩ := h.ok u d q
+    obtain ⟨ξ,ex,gd,b⟩ := run η ge ext
+    exact ⟨e,d,J,ξ,fam,q,fun k i => gr.sub k (sub k i),ext.trans ex sub,md,gd,ar,b⟩
+  · exact (h.never q η ge ext).elim
 
 #print axioms Covered.says
 end Surface.Reread

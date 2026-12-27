@@ -1,5 +1,4 @@
-import Yuta.Surface.Halts
-import Yuta.Surface.Calm
+import Yuta.Surface.Declarations
 
 /-! **Putting parts together.** A part is checked while some of its names are
 unknown: the holes of the Specs that it uses. Here the names of the part get
@@ -416,11 +415,10 @@ theorem Ground.right (d : Declared L) (full : L.holes = []) : Right (after τ θ
 
 theorem Ground.here (d : Declared L) (full : L.holes = []) {M : Marks} (mk : Marked M (after τ θ) v v.w.env.families) (none_ : v.vars = []) :
     Here L M Plain (after τ θ) v (startOf v.w) := by
-  refine ⟨⟨G.known,fun _ h => h,fun n h => (h.1 n rfl).elim,fun n h => (h.2.1 n rfl).elim,fun x m => ?_,fun _ h => (by cases h),fun x m e _ => (G.typed x m e).1,fun _ h => (by rw [none_] at h; cases h),
-      ⟨fun n h => (h.2.2 n rfl).elim,fun x i n e => ((G.names x i).2.2 n e).elim,fun _ i => by cases i⟩,fun _ i => by cases i⟩,
-    ⟨G.right F d full,fun _ h => (by cases h),fun x m e _ => ?_,fun _ h => (by rw [none_] at h; cases h),fun _ i => by cases i⟩,mk⟩
+  refine ⟨⟨G.known,fun _ h => h,fun n h => (h.1 n rfl).elim,fun n h => (h.2 n rfl).elim,fun x m => ?_,fun _ h => (by cases h),fun x m e _ => (G.typed x m e).1,fun _ h => (by rw [none_] at h; cases h)⟩,
+    ⟨G.right F d full,fun _ h => (by cases h),fun x m e _ => ?_,fun _ h => (by rw [none_] at h; cases h)⟩,mk⟩
   · have := G.names x m
-    exact ⟨fun n e => (this.1 n e).elim,fun n e => (this.2.1 n e).elim⟩
+    exact ⟨fun n e => (this.1 n e).elim,fun n e => (this.2 n e).elim⟩
   · rw [actAfter F.given.fills G.bare]; exact (G.typed x m e).2.given F.given d full
 end
 
@@ -431,16 +429,7 @@ the part stand for in the result is what they stood for in the part, with
 closed members of the types of the holes in their place. So `same` and what
 `Fit` says of unknown types is all that is left to compare. -/
 theorem linkedValues {D : OneContext.Fams} {is : List OneContext.Item} (l : OneContext.Linked D is) (w : OneContext.Whole l.out.items) :
-    ∃ σ, _root_.Param.Maps D.sig σ (OneContext.scope is).ctx [] ∧ ∀ i, l.out.scope.sub (l.ren.to i) = UK3.run σ ((OneContext.scope is).sub i) := by
-  obtain ⟨T,f,e⟩ := l.ext
-  cases f with
-  | @mk σ h m =>
-    have z : h = [] := by
-      have := e.ctx
-      rw [l.out.eq,OneContext.wholeCtx w] at this
-      exact this.symm
-    subst z
-    exact ⟨σ,m.typed,fun i => congrFun e.sub i⟩
+    ∃ σ, _root_.Param.Maps D.sig σ (OneContext.scope is).ctx [] ∧ ∀ i, l.out.scope.sub (l.ren.to i) = UK3.run σ ((OneContext.scope is).sub i) := l.values w
 
 /-- An entry of a part, in the linked program: what `after τ θ` says of its name
 is what the kernel has for it. -/
@@ -453,10 +442,10 @@ theorem linkedEntry {D : OneContext.Fams} {is : List OneContext.Item} {P : Sig} 
 /-! ### Several parts -/
 
 /-- How a module reads a declaration. -/
-def viewOf (all : List Module) (w : World) (m : Module) (tps : List (String × TRef)) (law : Bool) : View :=
-  {w, all, mods := visible all m, tps, law}
+def viewOf (all : List Module) (w : World) (m : Module) (tps : List (String × TRef)) (law : Bool) (owner := "") : View :=
+  {w, owner, all, mods := visible all m, tps, law}
 /-- The ways in which the modules read. -/
-def Views (all : List Module) (w : World) (m : String) (v : View) : Prop := ∃ mod ∈ all, mod.name = m ∧ ∃ tps law, v = viewOf all w mod tps law
+def Views (all : List Module) (w : World) (m : String) (v : View) : Prop := ∃ mod ∈ all, mod.name = m ∧ ∃ tps law owner, v = viewOf all w mod tps law owner
 
 /-- A part, as it was read: the modules that it saw, its world, and what its names are in the linked program. -/
 structure Piece where
@@ -467,8 +456,8 @@ def Joined (ps : List Piece) : Views₀ := fun θ c m v => ∃ p ∈ ps, θ = p.
 
 /-- The part read the body `b` of `g` of the module `m`, as the function `f`. What fills the holes does not occur here. -/
 def Read (mods : List Module) (w : World) (f : FnInfo) (m : String) (g : FnDecl) (b : Syn) : Prop :=
-  ∃ p name own whole r, Views mods w m own ∧ w.defs.lookup f.key = some whole ∧
-    enter p name own b (g.params.map nameOf) f.ty whole [] own (startOf w) = .ok r ∧ noFn b = true
+  ∃ hs p name own whole r, Views mods w m own ∧ w.defs.lookup f.key = some whole ∧
+    enter hs p name own b (g.params.map Param.name) f.ty whole [] own (startOf w) = .ok r
 
 /-- **Parts that were read apart make one program.** For a name `x` that a part
 uses, some part read the body that the source runs (`Read`), and both parts have
@@ -477,26 +466,26 @@ theorem Program.join {s : Sig} {M : Marks} {all : List Module} {ps : List Piece}
     (here : ∀ p ∈ ps, ∀ m v, Views p.mods p.world m v → Here s M Plain p.map v (startOf p.world))
     (names : ∀ p ∈ ps, ∀ m v x f, Views p.mods p.world m v → Names v x f → (x == "refl") = false ∧ isUpper x = false)
     (told : ∀ p ∈ ps, ∀ m v x f m' d b, Views p.mods p.world m v → Names v x f → Meaning.body all m x = some (m',d) → d.body = some b →
-      (∃ pos, b = .name pos "refl" [] ∧ "refl" ∉ d.params.map nameOf ∧ Ends s M d.params.length (p.map.act f.ty)) ∨
+      (∃ pos, b = .name pos "refl" [] ∧ "refl" ∉ d.params.map Param.name ∧ Ends s M d.params.length (p.map.act f.ty)) ∨
       ∃ q ∈ ps, ∃ f', (∃ k e, (k,e) ∈ q.world.fns ∧ e.state = .done f') ∧ Read q.mods q.world f' m' d b ∧
         Ev (p.map.glob f.key) (q.map.glob f'.key) ∧ Ev (p.map.act f.ty) (q.map.act f'.ty)) :
     Program s M all (Joined ps) where
   here := fun ⟨p,h,a,b,vw⟩ => by
     subst a b
     have H := here p h _ _ vw
-    obtain ⟨mod,_,_,tps,law,e⟩ := vw
-    exact ⟨rfl,by rw [e]; rfl,H⟩
+    obtain ⟨mod,_,_,tps,law,owner,e⟩ := vw
+    exact ⟨by rw [e]; rfl,H⟩
   names := fun ⟨p,h,_,_,vw⟩ nm => names p h _ _ _ _ vw nm
   told := fun {_ _ _ _ _ f _ _ _} ⟨p,h,a,b,vw⟩ nm hb db => by
     subst a b
-    rcases told p h _ _ _ _ _ _ _ vw nm hb db with l | ⟨q,hq,f',⟨k,e,mem,st⟩,⟨pos,name,own,whole,r,vo,df,en,no⟩,eg,et⟩
+    rcases told p h _ _ _ _ _ _ _ vw nm hb db with l | ⟨q,hq,f',⟨k,e,mem,st⟩,⟨hs,pos,name,own,whole,r,vo,df,en⟩,eg,et⟩
     · exact .inl l
     have H := here q hq _ _ vo
-    have w : own.w = q.world := by obtain ⟨mod,_,_,tps,law,e⟩ := vo; rw [e]; rfl
+    have w : own.w = q.world := by obtain ⟨mod,_,_,tps,law,owner,e⟩ := vo; rw [e]; rfl
     have mem : (k,e) ∈ own.w.fns := w ▸ mem
     have df : own.w.defs.lookup f'.key = some whole := w ▸ df
     refine .inr ⟨q.map,startOf q.world,own,f'.ty,whole,⟨q,hq,rfl,rfl,vo⟩,⟨(H.made.known.fns _ _ _ mem st).2,fun θ h => by cases h; exact (H.good.right.fns _ _ _ mem st).ty⟩,
-      et,(H.made.known.defs _ _ df).2,?_,pos,name,own,r,H,en,fun _ _ _ _ _ _ => Calm.rests no _ _⟩
+      et,(H.made.known.defs _ _ df).2,?_,hs,pos,name,own,r,H,en⟩
     exact (by rw [SigMap.act,SigMap.act]; exact eg : Ev (p.map.act (.global f.key)) (q.map.act (.global f'.key))).trans (H.good.right.defs _ _ df)
 #print axioms Ground.here
 #print axioms linkedValues

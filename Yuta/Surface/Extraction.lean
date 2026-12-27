@@ -1,5 +1,7 @@
 import Yuta.Surface.Preservation
 import Yuta.Surface.Paths
+import Yuta.Surface.Inputs
+import Yuta.Surface.HintCover
 
 /-! Connecting a complete comparison to a closed source derivation. -/
 namespace Surface.Reread.Judgement
@@ -36,14 +38,14 @@ theorem values {ρ Γ} (h : Reread.Env s M all K θ ρ Γ) :
 
 /-- No evaluation hypothesis or semantic conclusion about the source. -/
 def Extracts (s : Sig) (M : Marks) (fragment : View → Syn → Expr → Prop) : Prop :=
-  ∀ {v c L θ p name e a t y}, Here s M L θ v c → c.waiting = [] →
+  ∀ {hs v c L θ p name e a t y}, Here s M L θ v c →
     IsTy s (One θ) L a → In L 0 t →
-    everywhere 256 (sameBody p name e a t) v c = .ok y → fragment v e a →
+    everywhere 256 (sameBody hs p name e a t) v c = .ok y → fragment v e a →
     Reads (language s M v θ) (facts θ c.facts) (inputs θ v.vars) e (θ.act t) (θ.act a)
 
 theorem Extracts.bodies {fragment} (h : Extracts s M fragment) : BodyRule s M all fragment := by
-  intro v c L θ p name e a t y home K N ρ w H st ka kt ok frag seen ev
-  exact (h H st ka kt ok frag).sound (factsTrue H.good.facts)
+  intro hs v c L θ p name e a t y home K N ρ w H ka kt ok frag seen ev
+  exact (h H ka kt ok frag).sound (factsTrue H.good.facts)
     (globals seen.knows) (values seen.env) ev
 
 /-- A successful one-step comparison supplies a source term and the comparison
@@ -53,18 +55,16 @@ structure Steps (D : Language) (Γ : Context) (e : Syn) (t a : Expr)
     (x : R Unit) (v : View) (I : Case → Facts → Prop) : Prop where
   returned : ∀ {c Φ r}, I c Φ → x v c = .ok r →
     ∃ u, Reads D Φ Γ e u a ∧ Same D Φ a t u
-  absurd : ∀ {c Φ ws}, I c Φ → x v c = .error (.never ws) → ¬ TrueAt Φ
-  opened : ∀ {c Φ u b ws ss d}, I c Φ → x v c = .error (.open_ u b ws) →
-    shapes u b v (c.keep ws) = .ok (ss,d) →
-    (∀ y ∈ ss, y v (c.keep ws) = .error .impossible ∨ ∃ z, y v (c.keep ws) = .ok ((),z)) →
-    Cover Φ (fun Ψ => ∃ y ∈ ss, ∃ z, y v (c.keep ws) = .ok ((),z) ∧
+  absurd : ∀ {c Φ}, I c Φ → x v c = .error .never → ¬ TrueAt Φ
+  opened : ∀ {c Φ u b ss d}, I c Φ → x v c = .error (.open_ u b) →
+    shapes u b v c = .ok (ss,d) →
+    (∀ y ∈ ss, y v c = .error .impossible ∨ ∃ z, y v c = .ok ((),z)) →
+    Cover Φ (fun Ψ => ∃ y ∈ ss, ∃ z, y v c = .ok ((),z) ∧
       I {z with next := c.next} (Ψ ++ Φ))
 
-theorem Steps.extract {D Γ e t a x I Φ n r}
+theorem Steps.ofCovered {D Γ e t a x I Φ}
     (step : Steps D Γ e t a x v I) (init : I c Φ)
-    (ok : everywhere n x v c = .ok r) : Reads D Φ Γ e t a := by
-  have tree := everywhereCovers ok
-  clear ok
+    (tree : Covered x v c) : Reads D Φ Γ e t a := by
   induction tree generalizing Φ with
   | holds run =>
     obtain ⟨u,body,cmp⟩ := step.returned init run
@@ -74,6 +74,11 @@ theorem Steps.extract {D Γ e t a x I Φ n r}
     refine .split (step.opened init run plan good) ?_
     rintro Ψ ⟨y,i,z,h,next⟩
     exact ih y i z h next
+
+theorem Steps.extract {D Γ e t a x I Φ n r}
+    (step : Steps D Γ e t a x v I) (init : I c Φ)
+    (ok : everywhere n x v c = .ok r) : Reads D Φ Γ e t a :=
+  step.ofCovered init (everywhereCovers ok)
 
 #print axioms Steps.extract
 #print axioms Extracts.bodies
@@ -87,44 +92,37 @@ theorem Same.ofMeets {D : Language} {Φ a t u} (h : Meets D.sig a t u) :
 
 attribute [local irreducible] deep
 
-/-- The comparison side of a returned leaf. Even when the final case
-contains private entries, it suffices that they are unused by the result
-and by the facts. No interpretation of those entries is required. -/
-theorem returned {p name e a t y Φ}
-    (ok : sameBody p name e a t v c = .ok y)
-    (H : Here s M L θ v c) (ka : IsTy s (One θ) L a) (kt : In L 0 t)
-    (read : ∀ {r d}, check deep e a v c = .ok (r,d) →
-      Unused d r ∧ In L 0 r ∧
+/-- A returned body is checked at the case in which it finished. -/
+theorem returned {hs p name e a t y Φ}
+    (ok : sameBody hs p name e a t v c = .ok y)
+    (ka : IsTy s (One θ) L a) (kt : In L 0 t)
+    (read : ∀ {r d}, check hs deep e a v c = .ok (r,d) →
+      Made L v d ∧ Good L θ s v d ∧ In L 0 r ∧
       Reads (language s M v θ) Φ (inputs θ v.vars) e (θ.act r) (θ.act a)) :
     ∃ u, Reads (language s M v θ) Φ (inputs θ v.vars) e u (θ.act a) ∧
       Same (language s M v θ) Φ (θ.act a) (θ.act t) u := by
   unfold sameBody at ok
   obtain ⟨r,d,q,last⟩ := runBind.mp ok
-  obtain ⟨free,kr,deriv⟩ := read q
+  obtain ⟨m,g,kr,deriv⟩ := read q
   obtain ⟨b,f,cmp,done⟩ := runBind.mp last
   split at done
   · rename_i yes
     subst b
-    have grow := (keep deep).check _ _ _ _ _ _ q
-    have later : Later c {c with next := d.next} :=
-      ⟨⟨[],rfl⟩,fun _ i => i,grow.next,rfl,rfl,rfl,fun _ i => .inl i,fun h => ⟨h.live,h.entries,h.table⟩⟩
-    refine ⟨_,deriv,Same.ofMeets ?_⟩
-    exact (free.comparison cmp).sound (c := {c with next := d.next}) rfl grow.facts
-      (H.made.back later rfl) (H.good.back H.made later rfl) kt kr ka.live (ka.mean θ rfl)
-  · exact (((Quiet.bind (B := fun _ _ _ => False) .read fun _ => (Quiet.settle _).bind fun _ =>
-      Quiet.bind .read fun _ => (Quiet.settle _).bind fun _ => .wrong) _ _).1 _ _ done).2.elim
+    exact ⟨_,deriv,Same.ofMeets (equalAtSame cmp m g kt kr ka.live (ka.mean θ rfl))⟩
+  · repeat' obtain ⟨_,_,_,done⟩ := runBind.mp done
+    cases done
 
 /-- A typed scrutinee covers the alternatives of the actual retry.
-The case used to type it may have a different table. Only the observable
+ Only the observable
 families, field counter and equations must agree. -/
-theorem openedCover {c₀ d : Case} {ws ss u b Φ}
+theorem openedCover {c₀ d : Case} {ss u b Φ}
     (D : _root_.Param.Declared s) (full : s.holes = [])
     (m : Made L v c₀) (g : Good L θ s v c₀)
     (proj : Derivation.atSplit c₀ = Derivation.atSplit c)
     (ku : In L 0 u) (kb : In L 0 b) (j : OneContext.Moves.El s.fams (θ.act u) (θ.act b))
-    (plan : shapes u b v (c.keep ws) = .ok (ss,d))
-    (fine : ∀ y ∈ ss, y v (c.keep ws) = .error .impossible ∨ ∃ z, y v (c.keep ws) = .ok ((),z)) :
-    Cover Φ (fun Ψ => ∃ y ∈ ss, ∃ z, y v (c.keep ws) = .ok ((),z) ∧
+    (plan : shapes u b v c = .ok (ss,d))
+    (fine : ∀ y ∈ ss, y v c = .error .impossible ∨ ∃ z, y v c = .ok ((),z)) :
+    Cover Φ (fun Ψ => ∃ y ∈ ss, ∃ z, y v c = .ok ((),z) ∧
       ∃ e L' η, Derivation.atSplit e = Derivation.atSplit z ∧
         (∀ k, L k → L' k) ∧ Ext L θ η ∧ Made L' v e ∧ Good L' η s v e ∧
         Ψ = facts η e.facts) := by

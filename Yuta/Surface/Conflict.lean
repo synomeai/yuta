@@ -85,18 +85,16 @@ structure St where
 
 abbrev F := StateM St
 
-private def name (x : String) : Syn := .name {} x []
-private def call (x : String) (xs : List Syn) : Syn := if xs.isEmpty then name x else .call {} (name x) xs
-
 private def fresh (x : String) : F String := do
   let s ← get
   let n := ((List.range' (s.next+1) 1000).find? fun n => !s.taken.contains s!"{x}{n}").getD (s.next+1)
   set {s with next := n}
   return s!"{x}{n}"
 
-private def norm (w : World) (t : Expr) : Option Expr := (compute (expand w.defs t)).toOption
+def norm (w : World) (t : Expr) : Option Expr := (compute (expand w.defs t)).toOption
 
-private def quote (w : World) (t : Expr) : Option Syn := (parseTerm (w.print [] t)).toOption
+/-- A normal form, as it would be written. -/
+def quote (w : World) (t : Expr) : Option Syn := (parseTerm (w.print [] t)).toOption
 
 private def line (l : Line) : F Unit := modify fun s => {s with lines := s.lines ++ [l]}
 
@@ -169,17 +167,13 @@ private def carry (r : Rule) (h : String) (a b : Expr) (forth : Bool) (says : Op
   let first := p == r.from_
   let same : Syn := if first then .same {} from_ (name z) else .same {} (name z) from_
   let bare := fun (t : Syn) => Param.mk {} none "" (some t)
-  let step : Syn := .lam {} [bare (name z),bare (name "e")] (.rewrite {} (!first) (name "e") (.lam {} [bare (name "x")] (name "x")))
+  let var := fun (x : String) => Param.mk {} none x none
+  let step : Syn := .lam {} [var z,var "e"] (.rewrite {} (!first) (name "e") (.lam {} [var "x"] (name "x")))
   let ty : Syn := .arrow {} false [.mk {} (some .index) z (some kind),.mk {} none "e" (some same)]
     (if forth then .arrow {} false [bare x] whole else .arrow {} false [bare whole] x)
   line {gives := [n,k,z], uses := [r.name,h], says
         wrap := fun t => .bind {} none (.var {} k) (some ty) step (.bind {} none (.var {} n) (some (if forth then y else x)) (call k [to_,name r.name,name h]) t)}
   return some n
-
-private def spine : Nat → Expr → Option (List Expr × Expr)
-  | 0,t => some ([],t)
-  | n+1,.pi _ _ a t => (spine n t).map fun (as,r) => (a::as,r)
-  | _,_ => none
 
 private def telescope : Expr → List Expr × Expr
   | .pi _ _ a t => let (as,r) := telescope t; (a::as,r)
@@ -290,13 +284,13 @@ private partial def learn (n : String) (ty : Expr) (label : String := "") : F Un
     for (x,c) in terms do addValue ⟨c,.global x,1⟩
     for (x,c) in claims do learn x c
   | .fam k ix =>
-    match clashing goal with
-    | some ((_,i,xs),(_,j,ys)) =>
-      if i != j then return ← finish (call "absurd" [name n]) [n]
-      let parts ← (xs.zip ys).mapM fun (a,b) => return (← fresh "h",a,b)
-      let some (_,f) := (match xs with | [] => none | _ => (sides goal).bind fun (a,_) => match a with | .intro d _ _ => w.env.families.lookup d | _ => none) | return
+    match equationStep goal with
+    | .clash .. => return ← finish (call "absurd" [name n]) [n]
+    | .fields d i pairs =>
+      if pairs.isEmpty then return
+      let parts ← pairs.mapM fun (a,b) => return (← fresh "h",a,b)
+      let some (_,f) := w.env.families.lookup d | return
       let some row := f.rows[i]? | return
-      let d := match sides goal with | some (.intro d _ _,_) => d | _ => ""
       -- Only fields whose types do not depend on the others.
       let types := row.fields.map fun f => (f.binding d).ty
       if types.any (anyVar fun _ => true) then return
@@ -311,7 +305,7 @@ private partial def learn (n : String) (ty : Expr) (label : String := "") : F Un
       line {gives := parts.map (·.1), uses := [n], wrap := .bind {} none pat none (call "inject" [name n])
             says := some (text,"")}
       for (x,e,_,_) in found do learn x e
-    | none =>
+    | .bind .. | .wait =>
       if (sides goal).isSome then
         let some r := oriented ⟨n,goal⟩ |
           if let some t ← endless n goal then
@@ -529,7 +523,7 @@ private partial def search (splits size : Nat) (s : St) : Option Proof × St := 
       let (g,s1) := (fresh "go").run s1
       let body : Syn := .bind {} none (.var {} g)
         (some (.arrow {} false [.mk {} (some .index) "x" (some kind)] (.arrow {} false [.mk {} none "" (some (.same {} about (name "x")))] (name s.never))))
-        (.lam {} [.mk {} none "" (some (name "x"))] (.cases {} (name "x") "" (arms.map fun (p,x,b) => (p,.lam {} [.mk {} none "" (some (name x))] b))))
+        (.lam {} [.mk {} none "x" none] (.cases {} (name "x") "" (arms.map fun (p,x,b) => (p,.lam {} [.mk {} none x none] b))))
         (call g [about,name "refl"])
       let (body,outer,more,lines) := closed s1.lines body uses
       return (some ⟨body,outer,(more ++ laws).eraseDups,s1.lemmas,lines ++ says⟩,s1)
@@ -623,9 +617,20 @@ structure Contradiction where
   /-- The module with the proof stands last. -/
   program : List Module
   checked : CheckedWorld build program
+  /-- Evidence taken from a definition in the checked kernel, including index laws. -/
+  refuted : checked.world.env.kernel.ProvesEmpty
   /-- The laws it uses, by module. -/
   laws : List String
   says : List Conflict.Said
+
+/-- No implementation can be linked with the checked part to obtain a closed world. -/
+theorem Contradiction.noCompletion (c : Contradiction) :
+    ¬ ∃ (i : World) (l : Linking), linkAll c.checked.world i = .ok l ∧
+      OneContext.Whole l.out.env.kernel.module.items := by
+  rintro ⟨_,_,linked,whole⟩
+  exact linkAllConflict c.refuted linked whole
+
+#print axioms Contradiction.noCompletion
 
 /-- A name that means nothing yet. -/
 private def unused (all : List Module) (x : String) : String :=
@@ -696,13 +701,15 @@ def contradiction (all : List Module) (splits : Nat := 3) (size : Nat := 3) (lef
   let program := (← (all ++ [ask]).mapM fun m => parse m.name m.text).flatten
   -- What is not accepted is no answer.
   let checked ← match certify build program with | .ok c => pure (release c) | .error _ => return none
+  -- Recover the typed witness independently of how the search built the source.
+  let some ⟨refuted⟩ := checked.world.env.kernel.emptyLaw? (title ++ "." ++ no) | return none
   let base := (more.flatMap fun d => (d.body.map (Syn.refs [])).getD []).filterMap fun x => do
     let k ← declares (all ++ [ask]) ask x
     guard (all.any fun m => m.items.any fun | .fn d => d.law && m.name ++ "." ++ d.name == k | _ => false)
     return k
   let names := ", ".intercalate (base.eraseDups.map short)
   let front := more.map fun d => (⟨[],[],some ("for every x: " ++ (d.out.map Syn.text |>.getD ""),s!"{d.name}, by induction from {names}"),0⟩ : Conflict.Said)
-  return some {program, checked, laws := (p.laws.filter fun l => !l.startsWith (ask.name ++ ".")) ++ base, says := front ++ p.says}
+  return some {program, checked, refuted, laws := (p.laws.filter fun l => !l.startsWith (ask.name ++ ".")) ++ base, says := front ++ p.says}
 
 /-- The proof for people. A line is numbered when it says something, and names
 the lines it comes from. -/

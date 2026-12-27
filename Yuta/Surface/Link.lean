@@ -1,5 +1,6 @@
 import Yuta.Surface.Check
 import Yuta.Surface.Observation
+import Yuta.Surface.Resolve
 
 /-! Filling holes. A module that uses a Spec is checked with that Spec's holes
 unknown, so it cannot depend on what fills them. Linking puts its declarations
@@ -53,9 +54,10 @@ def linkAll (w out : World) : Err Linking := do
   let made := w.env.log.reverse.map (·.1)
   let some kernel := out.env.kernel.adopt ⟨_,w.env.kernel.log⟩ | throw "the parts do not have the same types"
   let out := {out with env := {out.env with kernel}}
-  let l ← made.foldlM (init := {out}) fun l i => match i with
+  let step : Linking → Made → Except Refusal Linking := fun l i => match i with
     | .data k share hole f _ => linkType w ⟨check,synth,demand⟩ l k share hole f
     | .const k b body => linkTerm w ⟨check,synth,demand⟩ l k b body
+  let l ← (made.foldlM step {out}).mapError Refusal.show
   let d := l.out.env.kernel
   if let some kernel := d.link w.env.kernel l.fills l.names.name l.names.map.act then
     return {l with out := {l.out with env := {l.out.env with kernel}}}
@@ -65,6 +67,30 @@ def linkAll (w out : World) : Err Linking := do
       let some g := l.out.env.globals.find? (·.name == l.names.name k) | continue
       unless (same (l.placed g.binding.ty) (l.placed b.ty)).isOk do throw s!"{g.name} does not have the type of {k}"
   throw "the parts do not fit together"
+
+private theorem afterOk {α β} {x : Err α} {k : α → Err β} {b}
+    (h : (x >>= k) = .ok b) : ∃ a, k a = .ok b := by
+  cases x with
+  | error => cases h
+  | ok a => exact ⟨a,h⟩
+
+/-- A successful surface link uses the same kernel link, even if preparing
+the implementation introduced new entries or specialized generic functions. -/
+theorem linkAllConflict {w i : World} {l : Linking} (bad : w.env.kernel.ProvesEmpty)
+    (made : linkAll w i = .ok l) : ¬ OneContext.Whole l.out.env.kernel.module.items := by
+  unfold linkAll at made
+  split at made
+  · obtain ⟨_,h⟩ := afterOk made
+    dsimp only at h
+    split at h
+    · rename_i _ linked
+      cases h
+      exact Kernel.linkConflict bad linked
+    · obtain ⟨_,fail⟩ := afterOk h
+      cases fail
+  · cases made
+
+#print axioms linkAllConflict
 
 /-- Elaborate the fillers `fill` of a Spec, which see the modules `ms`. `rest`
 is the world of the modules that fill nothing. -/
@@ -166,6 +192,7 @@ structure Refused where
 unknown and nothing can be run. Nothing is linked while a part is unfinished.
 With `diagnose`, the modules are read on after a refusal. -/
 def assessing (all : List Module) (diagnose : Bool) : Steps (Except Refused Built) := do
+  let all := oneName all
   let parts ← splitting all diagnose
   let specs := parts.filterMap (·.spec)
   let holes := openHoles all
@@ -203,16 +230,19 @@ def Hole.show (h : Hole) : String :=
     | .wanted => s!"{h.pos.show}: {short h.key}"
     | .waiting _ => s!"{h.pos.show}: decided after the other holes"
     -- A reason that knows its own place may name a smaller one.
-    | .wrong t => if t.startsWith (h.pos.file ++ ":") then t else s!"{h.pos.show}: {t}"
+    | .wrong t => match t with
+      | .at_ p _ => if p.file == h.pos.file then t.show else s!"{h.pos.show}: {t.show}"
+      | _ => s!"{h.pos.show}: {t.show}"
   let refused := h.kind matches .wrong _
   let budget := h.budget.filterMap fun (i,t) => match h.names[i]? with
     -- After a refusal, only the values that the source can name here.
-    | some x => if refused && (!h.mine.contains x || h.names.idxOf x < i) then none else some s!"  {x}: {t}"
+    | some x => if refused && (!h.mine.contains x || h.names.idxOf x < i) then none else some s!"  {x}: {t.show}"
     | none => none
   let why := match h.kind with | .waiting t => [s!"  now {t}"] | _ => []
-  "\n".intercalate ([title] ++ h.known.get.map ("    " ++ ·) ++ [s!"  ⊢ {h.asks.get}"] ++ budget ++ why)
+  "\n".intercalate ([title] ++ h.known.get.map ("    " ++ ·.show) ++ [s!"  ⊢ {h.asks.get}"] ++ budget ++ why)
 
-def run (w : World) (key : String) (inputs : List String) : Err String := do
+/-- For a world that nobody vouches for. A program is run by `CheckedWorld.run`. -/
+def World.run (w : World) (key : String) (inputs : List String) : Err String := do
   let some (e : FnEntry) := w.fns.lookup key | throw s!"unknown function {short key}"
   let .done f := e.state | throw s!"{short key} was not checked"
   if f.law then throw s!"{short key} is a law, not a function"
@@ -223,12 +253,12 @@ def run (w : World) (key : String) (inputs : List String) : Err String := do
   let mut call := Expr.global f.key
   for src in inputs do
     let .pi _ _ a t ← compute ty | throw "arity"
-    let (x,w') ← (do full (← check {mods := e.scope} (← parseTerm src) a) : M Expr).run {world with shorts := {}}
+    let (x,w') ← {world with shorts := {}}.step (do full (← check {mods := e.scope} (← parseTerm src) a))
     world := w'
     call := .app call x
     ty := subst [x] t
   let env := world.env
-  unless env.kernel.accepts call ty do throw (env.reason ty call)
+  unless env.kernel.accepts call ty do throw (env.reason ty call).show
   let answer := (← env.kernel.observe call).val
   -- What fills a type hole stays hidden in the output as well.
   return {world with readers := some e.scope, shapes := []}.print [] (← env.kernel.read answer)

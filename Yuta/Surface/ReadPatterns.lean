@@ -1,4 +1,4 @@
-import Yuta.Surface.ReadVisits
+import Yuta.Surface.Preservation
 
 /-! The output bindings of a pattern are observed at their types.
 The expression returned by reaching a pair may contain a different
@@ -6,6 +6,9 @@ representative of a function in a component. -/
 namespace Surface.Reread.Judgement
 open UK2 UK3
 open Meaning (evalAt)
+
+def Semantic (D : Language) (Φ : Facts) (Γ : Context) (e : Syn) (t a : Expr) :=
+  ∀ all home, Result D all home Φ Γ e t a
 
 variable {D : Language} {Φ : Facts} {Γ Δ Θ : Context} {p : Pos} {q : Pat}
     {x y t a u b : Expr} {e f : Syn} {out : Option Context}

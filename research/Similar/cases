@@ -1,0 +1,6 @@
+fn f(x: U64): U64 { mul(x, x) }
+fn f(x: U64, y: U64): U64 { mul(x, y) }
+fn f(x: U64): U64 { mulU64(0, x, x) }
+fn f(x: U64, a: U64): U64 { mulU64(x, x, a) }
+fn f(x: U64, y: U64): U64 { mul(add(x, y), sub(x, y)) }
+fn f(x: U64, y: U64): U64 { sub(mul(x, x), mul(y, y)) }

@@ -261,7 +261,7 @@ structure Bodies (θ : SigMap) (δ : Names.Bodies) : Prop where
   body : ∀ k i t, δ k = some (i,t) → θ.glob k = θ.act t
 
 section
-open Names (weak reveal none_ parts pairwise similar Tells)
+open Names (weak reveal none_ parts pairwise similarBy similar Tells)
 variable {δ : Names.Bodies}
 theorem Agree.reduce (cl : θ.Closed) {t u} (h : Star t u) : Agree θ t u := .of (SigMap.join cl h)
 
@@ -340,11 +340,11 @@ theorem partsTells {go} (h : ∀ a b, Tells (go a b) (Agree θ a b)) (a b) : Tel
     exact (Tells.both (h _ _) (Tells.both (h _ _) (pairwiseTells h _ _))).imp fun ⟨x,_,b⟩ => .elim b x
   · exact .pureFalse
 
-/-- The comparison by names is right when it says yes. -/
-theorem similarTells (w : Bodies θ δ) : ∀ n a b, Tells (similar δ n a b) (Agree θ a b)
+private theorem similarByTells (tryParts : Expr → Expr → Bool) (w : Bodies θ δ) :
+    ∀ n a b, Tells (similarBy tryParts δ n a b) (Agree θ a b)
   | 0,_,_ => .pureFalse
   | n+1,a,b => by
-    have ih := similarTells w n
+    have ih := similarByTells tryParts w n
     have w0 : Bodies θ none_ := ⟨w.closed,fun _ _ _ h => by cases h⟩
     have back : ∀ {a' b'}, Agree θ a' b' → θ.act a' = θ.act (weak none_ n a) → θ.act b' = θ.act (weak none_ n b) → Agree θ a b := by
       intro a' b' h p q
@@ -352,20 +352,24 @@ theorem similarTells (w : Bodies θ δ) : ∀ n a b, Tells (similar δ n a b) (A
       rw [p,q] at h
       exact (weakSame w0 n a).trans (.trans h (weakSame w0 n b).symm)
     have sh := revealSame w
-    rw [similar]
+    rw [similarBy]
     split
     · rename_i e; rw [eq_of_beq e]; exact .pureTrue (.refl _)
     refine .bind (P := True) (fun _ _ => trivial) (fun _ => ?_) .pureFalse
     simp only [ite_true]
     split
     · rename_i e; exact .pureTrue (back (.refl _) rfl (by rw [eq_of_beq e]))
-    refine .bind (partsTells ih _ _) (fun p => .pureTrue (back p rfl rfl)) ?_
+    refine .bind (partsTells ih _ _).guard (fun p => .pureTrue (back p rfl rfl)) ?_
     simp only [Bool.false_eq_true,ite_false]
     split
     · refine (ih _ _).imp fun h => back h ?_ ?_ <;> split <;> first | exact sh _ | rfl
     · exact (ih _ _).imp fun h => back h (sh _) rfl
     · exact (ih _ _).imp fun h => back h rfl (sh _)
     · exact .pureFalse
+
+/-- The comparison by names is right when it says yes. -/
+theorem similarTells (w : Bodies θ δ) : ∀ n a b, Tells (similar δ n a b) (Agree θ a b) :=
+  fun n a b => .retry (similarByTells _ w n a b) (similarByTells _ w n a b)
 end
 
 /-- What a case knows is true of `θ`. -/
@@ -376,15 +380,6 @@ structure Fits (θ : SigMap) (v : View) (c : Case) : Prop where
 
 theorem byNameSame {δ l r} (w : Bodies θ δ) (h : byName δ l r = true) : Agree θ l r :=
   similarTells w 400 l r 1000 h
-
-/-- The two possible tests when no waiting name remains on the right. -/
-def look (bodies : Names.Bodies) (defs : List (String × Expr)) (facts : List (Expr × Expr))
-    (l r : Expr) : E (Bool × Expr × Expr) := do
-  let opened := openedAt (facts.filter (·.1 matches .global _)) 64
-  if byName bodies (opened l) (opened r) then return (true,l,r)
-  let l ← settleIn defs facts (opened l)
-  let r ← settleIn defs facts (opened r)
-  return (l == r,l,r)
 
 theorem lookSame {v c l r l' r'} (f : Fits θ v c)
     (h : look v.bodies v.w.defs c.facts l r = .ok (true,l',r')) : Agree θ l r := by
@@ -424,82 +419,20 @@ theorem mentionsNone (t : Expr) : UK3.mentions (fun _ => false) t = false := by
 
 def opened (c : Case) := openedAt (c.facts.filter (·.1 matches .global _)) 64
 
-private theorem afterRead {α} (k : View → R α) (v c) : (read >>= k) v c = k v v c := rfl
-private theorem afterGet {α} (k : Case → R α) (v c) : (get >>= k) v c = k c v c := rfl
-private theorem afterWaits {α} (t) (k : Bool → R α) (v c) :
-    (waits t >>= k) v c = k (UK3.mentions (c.waiting.map (·.name)).contains t) v c := rfl
-private theorem afterSettle {α} (t) (k : Expr → R α) (v c) :
-    (settle t >>= k) v c = match settleIn v.w.defs c.facts t with
-      | .ok u => k u v c | .error m => .error (.wrong m) := by
-  change Except.bind (ofE (settleIn v.w.defs c.facts t) v c) _ = _
-  cases settleIn v.w.defs c.facts t <;> rfl
-
-/-- No case fact can make equal search for a waiting function. -/
-def QuietFacts (c : Case) : Prop :=
-  ∀ f ∈ c.facts, UK3.mentions (c.waiting.map (·.name)).contains f.1 = false
-
-theorem quietFactsOfEmpty {c : Case} (none : c.waiting = []) : QuietFacts c := by
-  intro f _
-  rw [none]; exact mentionsNone _
-
-private theorem afterAsked {α} (k : List (Expr × Expr) → R α) (v c) (h : QuietFacts c) :
-    (c.facts.filterM (fun (x,_) => waits x) >>= k) v c = k [] v c := by
-  have aux : ∀ fs : List (Expr × Expr), (∀ f ∈ fs, UK3.mentions (c.waiting.map (·.name)).contains f.1 = false) →
-      List.filterAuxM (fun f => waits f.1) fs [] v c = .ok ([],c) := by
-    intro fs
-    induction fs with
-    | nil => intro; rfl
-    | cons a fs ih =>
-      intro q
-      rw [List.filterAuxM,afterWaits,q a (.head _)]
-      exact ih fun f m => q f (.tail _ m)
-  have q : List.filterM (m := R) (fun (x,_) => waits x) c.facts v c = .ok ([],c) := by
-    change Except.bind (List.filterAuxM (fun f : Expr × Expr => waits f.1) c.facts [] v c)
-      (fun p => .ok (p.1.reverse,p.2)) = _
-    rw [aux _ h]; rfl
-  change Except.bind (List.filterM (m := R) (fun (x,_) => waits x) c.facts v c) (fun p => k p.1 v p.2) = _
-  rw [q]; rfl
-
-theorem equalQuietRun {n l r v} {c : Case}
-    (facts : QuietFacts c) (quiet : UK3.mentions (c.waiting.map (·.name)).contains (opened c r) = false) :
+theorem equalRun {n l r v} {c : Case} :
     equal (n+1) l r v c = match look v.bodies v.w.defs c.facts l r with
-      | .ok (yes,_,_) => .ok (yes,c) | .error m => .error (.wrong m) := by
-  rw [equal,afterRead,afterGet]
-  unfold look
-  dsimp only
-  split
-  · rename_i yes; rw [ite_eq_left (by exact yes)]; rfl
-  · rename_i no
-    rw [afterGet,afterAsked _ _ _ facts,afterWaits]
-    rw [ite_eq_right (by
-      intro h
-      exact Bool.false_ne_true (quiet.symm.trans (by simpa only [List.isEmpty_nil, Bool.not_true, Bool.or_false] using! h)))]
-    rw [ite_eq_right (by exact no),afterSettle]
-    cases settleIn v.w.defs c.facts (openedAt (c.facts.filter (·.1 matches .global _)) 64 l) with
-    | error => rfl
-    | ok x =>
-      dsimp only
-      rw [afterSettle]
-      cases settleIn v.w.defs c.facts (openedAt (c.facts.filter (·.1 matches .global _)) 64 r) <;> rfl
+    | .ok (yes,_,_) => .ok (yes,c)
+    | .error m => .error (.wrong m) := rfl
 
-/-- The opened right operand and the left sides of case facts contain no waiting names. -/
-theorem equalQuiet {n v c c' l r} (f : Fits θ v c)
-    (facts : QuietFacts c) (quiet : UK3.mentions (c.waiting.map (·.name)).contains (opened c r) = false)
+theorem equalSame {n v c c' l r} (f : Fits θ v c)
     (h : equal n l r v c = .ok (true,c')) : Agree θ l r := by
   cases n with
   | zero => cases h
   | succ n =>
-    rw [equalQuietRun facts quiet] at h
+    rw [equalRun] at h
     split at h
     · rename_i q; cases h; exact lookSame f q
     · cases h
-
-/-- **A yes means equal**, for every value of the unknown constants that fits
-the case, where no `fn(...)` waits for its argument. -/
-theorem equalSame {n v c c' l r} (f : Fits θ v c) (none : c.waiting = [])
-    (h : equal n l r v c = .ok (true,c')) : Agree θ l r := by
-  apply equalQuiet f (quietFactsOfEmpty none) _ h
-  rw [none]; exact mentionsNone _
 
 section
 open _root_.Param (Sig Types Declared)
@@ -522,10 +455,10 @@ end
 the case cannot happen, or a value is opened and every shape of it is covered. -/
 inductive Covered (x : R Unit) (v : View) : Case → Prop where
   | holds : x v c = .ok r → Covered x v c
-  | never : x v c = .error (.never ws) → Covered x v c
-  | opened : x v c = .error (.open_ t a ws) → shapes t a v (c.keep ws) = .ok (ss,d) →
-      (∀ s ∈ ss, s v (c.keep ws) = .error .impossible ∨ ∃ e, s v (c.keep ws) = .ok ((),e)) →
-      (∀ s ∈ ss, ∀ e, s v (c.keep ws) = .ok ((),e) → Covered x v {e with next := c.next}) → Covered x v c
+  | never : x v c = .error .never → Covered x v c
+  | opened : x v c = .error (.open_ t a) → shapes t a v c = .ok (ss,d) →
+      (∀ s ∈ ss, s v c = .error .impossible ∨ ∃ e, s v c = .ok ((),e)) →
+      (∀ s ∈ ss, ∀ e, s v c = .ok ((),e) → Covered x v {e with next := c.next}) → Covered x v c
 
 theorem forMOk {α} {f : α → Except Stop Unit} : ∀ {xs : List α}, xs.forM f = .ok () → ∀ x ∈ xs, f x = .ok ()
   | [],_,_,m => by cases m
@@ -559,14 +492,13 @@ theorem everywhereCovers {x : R Unit} {v : View} : ∀ {n c r}, everywhere n x v
     · rename_i q; exact .never q
     · cases h
     · cases h
-    · rename_i t a ws q
-      dsimp only at h
-      cases p : shapes t a v (c.keep ws) with
+    · rename_i t a q
+      cases p : shapes t a v c with
       | error e => rw [p] at h; cases h
       | ok y =>
         obtain ⟨ss,d⟩ := y
         rw [p] at h
-        cases w : ss.forM (m := Except Stop) (fun shape => match shape v (c.keep ws) with
+        cases w : ss.forM (m := Except Stop) (fun shape => match shape v c with
           | .error .impossible => return
           | .error s => throw s
           | .ok (_,s) => do let _ ← everywhere n x v {s with next := c.next}) with
@@ -593,22 +525,20 @@ cases, such as that `θ` can be extended to fit them. If opening a value always
 leads from a case with `P` to one of its shapes with `P`, then `x` was compared
 in some case with `P`, or `x` says that some case with `P` cannot happen. -/
 theorem Covered.found {x : R Unit} {v : View} {P : Case → Prop}
-    (next : ∀ c t a ws ss d, P c → x v c = .error (.open_ t a ws) → shapes t a v (c.keep ws) = .ok (ss,d) →
-      (∀ s ∈ ss, s v (c.keep ws) = .error .impossible ∨ ∃ e, s v (c.keep ws) = .ok ((),e)) →
-      ∃ s ∈ ss, ∃ e, s v (c.keep ws) = .ok ((),e) ∧ P {e with next := c.next}) :
-    ∀ {c}, Covered x v c → P c → ∃ d, P d ∧ ((∃ r, x v d = .ok r) ∨ ∃ ws, x v d = .error (.never ws)) := by
+    (next : ∀ c t a ss d, P c → x v c = .error (.open_ t a) → shapes t a v c = .ok (ss,d) →
+      (∀ s ∈ ss, s v c = .error .impossible ∨ ∃ e, s v c = .ok ((),e)) →
+      ∃ s ∈ ss, ∃ e, s v c = .ok ((),e) ∧ P {e with next := c.next}) :
+    ∀ {c}, Covered x v c → P c → ∃ d, P d ∧ ((∃ r, x v d = .ok r) ∨ x v d = .error .never) := by
   intro c h
   induction h with
   | holds q => intro p; exact ⟨_,p,.inl ⟨_,q⟩⟩
-  | never q => intro p; exact ⟨_,p,.inr ⟨_,q⟩⟩
+  | never q => intro p; exact ⟨_,p,.inr q⟩
   | opened q w o _ ih =>
     intro p
-    obtain ⟨s,m,e,k,z⟩ := next _ _ _ _ _ _ p q w o
+    obtain ⟨s,m,e,k,z⟩ := next _ _ _ _ _ p q w o
     exact ih s m e k z
 
 end Surface.Reread
-#print axioms Surface.Reread.equalQuietRun
-#print axioms Surface.Reread.equalQuiet
 #print axioms Surface.Reread.equalSame
 #print axioms Surface.Reread.Agree.inside
 #print axioms Surface.Reread.everywhereCovers

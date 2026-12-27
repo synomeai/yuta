@@ -32,7 +32,7 @@ private def compare (w : World) (key : String) (inputs : List String) : Err Unit
     let .pi _ m a t := ty | throw "arity"
     let .lam _ _ _ b := body | throw "arity"
     unless m.live do throw "erased input"
-    let (x,w) ← (do full (← check {mods := e.scope} (← parseTerm src) a) : M Expr).run world
+    let (x,w) ← world.step (do full (← check {mods := e.scope} (← parseTerm src) a))
     (ty,body,world) := (t,b,w)
     source := .app source x
     frame := some (← UK25.payload w.env 256 x) :: frame

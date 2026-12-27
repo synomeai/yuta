@@ -7,7 +7,7 @@ the same rank with a lexicographically smaller pair of arguments. Nothing here l
 A function that is a parameter cannot be called in such a program: what it
 costs is not seen from its call. -/
 namespace Surface.Structural
-open Meaning (Val evalAt applyAt fits choose paramName)
+open Meaning (Val evalAt applyAt fits choose)
 
 /-- Compare two consecutive parameters, starting at the one in the plan.
 A variable is bounded by one coordinate, strictly so for a proper part. -/
@@ -102,7 +102,7 @@ def paramMarks (i : Nat) : List String → Sizes → Sizes
 
 def structuredFn (all : List Module) (plan : Plan) (m : String) (d : FnDecl) : Bool :=
   match plan m d.name,d.body with
-  | some (r,i),some b => ok all plan m r (paramMarks i (d.params.map paramName) []) b
+  | some (r,i),some b => ok all plan m r (paramMarks i (d.params.map Param.name) []) b
   | _,_ => true
 /-- **Every function of the plan is defined by structural recursion**, with
 functions of the plan. -/
@@ -126,9 +126,9 @@ partial def firstMatch (ps : List String) : Syn → Nat
 not fit until the rest does. -/
 def findPlan (all : List Module) : Plan :=
   let fns := all.flatMap fun m => m.items.filterMap fun | .fn d => d.body.map fun b => (m.name,d,b) | _ => none
-  let next := fns.map fun (m,d,b) => ((m,d.name),((b.refs (d.params.map paramName)).filterMap fun x => (Meaning.body all m x).map fun (k,e) => (k,e.name)).eraseDups)
+  let next := fns.map fun (m,d,b) => ((m,d.name),((b.refs (d.params.map Param.name)).filterMap fun x => (Meaning.body all m x).map fun (k,e) => (k,e.name)).eraseDups)
   let step := fun (xs : List (String × String)) => (xs ++ xs.flatMap fun x => (next.lookup x).getD []).eraseDups
-  let table := fns.map fun (m,d,b) => ((m,d.name),((List.range fns.length).foldl (fun xs _ => step xs) [(m,d.name)]).length,firstMatch (d.params.map paramName) b)
+  let table := fns.map fun (m,d,b) => ((m,d.name),((List.range fns.length).foldl (fun xs _ => step xs) [(m,d.name)]).length,firstMatch (d.params.map Param.name) b)
   let last := (List.range fns.length).foldl (fun table _ => table.filter fun ((m,x),_) => fns.all fun (k,d,_) =>
     k != m || d.name != x || structuredFn all (fun m x => table.lookup (m,x)) k d) table
   fun m x => last.lookup (m,x)

@@ -27,6 +27,11 @@
 ### 計算の意味
 
 - [yuta の計算を何によって同一視するか](notes/computation.md)　原文、核、機械の計算を、型のある項とその使い方で結ぶ。[Computation.lean](Computation.lean)
+- [通常の受理からどこまで意味保存が従うか](notes/c3.md)　UK-H59。受理だけでは足りない2つの反例と、閉じた呼び出しごとの検査器。[C3.lean](C3.lean)
+
+### 部品をつなぐ
+
+- [同じ Spec を何回でも埋める](Instances/README.md)　UK-H62。`use` ごとに埋め方を選ぶ設計と、[反例と証明](Instances/RESULT.md)。
 
 ### K 系列　論理核の実験
 

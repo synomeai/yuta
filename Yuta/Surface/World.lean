@@ -65,6 +65,56 @@ structure Shape where
   small : List (List Expr) := []
   deriving Inhabited
 
+/-- Why a step was refused. What decides how to go on is a case of its own, and
+`said` is only for people. Nothing reads the text of `show`. -/
+inductive Refusal where
+  | said (text : String)
+  /-- `f` calls itself on a value that no recursion here has the result of. -/
+  | notSmaller (f : String) (direct : Bool)
+  /-- `f` is needed to make `f`, and there is no recursion yet. -/
+  | needsItself (f : String)
+  /-- The kernel does not take the declaration `f`. -/
+  | kernel (f : String) (why : Reason)
+  /-- `f` fills a law that functions may use, and does not count its uses. -/
+  | uncounted (f : String)
+  | at_ (p : Pos) (r : Refusal)
+  /-- What fills a hole was refused at the types where it is used. -/
+  | filling (what : String) (r : Refusal)
+  deriving BEq, Inhabited
+
+private def miscounted (f : String) : String :=
+  s!"{f} does not use every value as declared. A 'once' value must be used exactly once, " ++
+    "and an 'index' value only in types and laws"
+
+def Refusal.show : Refusal → String
+  | .said m => m
+  | .notSmaller f direct => s!"{f} may call itself only on {if direct then "a direct part" else "a part"} of the value it matches first"
+  | .needsItself f => s!"{f} depends on itself"
+  | .kernel f .usage => miscounted f
+  | .kernel f why => s!"{f} was rejected by the kernel: {why.show.take 400}"
+  | .uncounted f => s!"{f} fills a law that functions may use, so its proof must count every use; {miscounted f}"
+  | .at_ p r => s!"{p.show}: {r.show}"
+  | .filling what r => s!"what fills {what} does not work at these types: {r.show}"
+
+namespace Refusal
+
+/-- The refusal itself, without where it happened. -/
+def core : Refusal → Refusal
+  | .at_ _ r | .filling _ r => r.core
+  | r => r
+
+/-- No result of a recursion was there. Another recursion may have it. -/
+def noResult (r : Refusal) : Bool := r.core matches .notSmaller .. | .needsItself _
+
+/-- Values are not used as declared. -/
+def usage (r : Refusal) : Bool := r.core matches .kernel _ .usage | .uncounted _
+
+end Refusal
+
+instance : Coe String Refusal := ⟨.said⟩
+instance : MonadLift (Except String) (Except Refusal) := ⟨Except.mapError .said⟩
+instance : MonadLift (Except Reason) (Except Refusal) := ⟨Except.mapError fun r => .said r.show⟩
+
 /-- `Γ ⊢ ?m : A`, the one form of everything that is missing. It is stored as
 an unknown constant of type `Γ → A`, applied to the variables of `Γ` where it
 is used, so nothing about it is new to the kernel. -/
@@ -76,8 +126,33 @@ inductive Missing where
   /-- A step that cannot be decided before other holes are filled. -/
   | waiting (why : String)
   /-- What is written here was refused. It is left out, so that the rest can be read. -/
-  | wrong (why : String)
+  | wrong (why : Refusal)
   deriving Inhabited
+
+/-- Who may use a single-use value of the context of a hole. -/
+inductive Share where
+  /-- Not decided yet. -/
+  | open_
+  | here
+  | elsewhere
+  /-- This hole or one of these. -/
+  | divided (others : List String)
+  deriving Inhabited
+
+def Share.show : Share → String
+  | .open_ => ""
+  | .here => "use it exactly once here"
+  | .elsewhere => "used elsewhere; only types and laws may mention it here"
+  | .divided others => s!"use it exactly once, here or in {", ".intercalate others}"
+
+/-- A line of the context of a hole: a name, or a call whose result is there. -/
+structure Known where
+  head : String
+  value : Option String := none
+  type : String
+  deriving Inhabited
+
+def Known.show (k : Known) : String := s!"{k.head}{(k.value.map (" = " ++ ·)).getD ""}: {k.type}"
 
 structure Hole where
   key : String
@@ -90,11 +165,11 @@ structure Hole where
   law : String := ""
   /-- The goal and the context as text, one line for each name. -/
   asks : Thunk String := ""
-  known : Thunk (List String) := .pure []
+  known : Thunk (List Known) := .pure []
   /-- The variables of `ctx` that have a name in the source. -/
   mine : List String := []
   /-- For each single-use variable of `ctx`, who may use it. -/
-  budget : List (Nat × String) := []
+  budget : List (Nat × Share) := []
   /-- Variables that name a call which waits, each with that call. -/
   calls : List (Expr × Expr) := []
   deriving Inhabited
@@ -110,7 +185,8 @@ def Renaming.map (n : Renaming) : UK3.SigMap := ⟨fun k => n.fams.getD k k,fun 
 /-- What a place in the source stands for, once its type is known. After the
 elaborator nothing reads the short form (`Yuta/Surface/Written.lean`). -/
 inductive Short where
-  /-- A constructor that still takes this many fields: the function of them. -/
+  /-- A constructor by its own name, without its module. When it still takes some
+  fields, the function of them. -/
   | function (more : Nat)
   /-- A number, by its constructors. -/
   | number (t : Syn)
@@ -121,7 +197,8 @@ inductive Recovery where
   | stop
   /-- The step is left out as a hole, and the rest is read. -/
   | go
-  /-- The same, also for a term that the kernel refuses with this reason. -/
+  /-- The same, also for a term that `UK2.infer` refuses in these words. The
+  kernel has no other way to say why. -/
   | probe (why : String)
   /-- The kernel has refused the declaration, and is not asked about a proof again. -/
   | told
@@ -166,6 +243,8 @@ structure World where
   of them needs, such as `D[Nat]` for a field of `D[T]`, stands for itself. -/
   making : List TRef := []
   recovery : Recovery := .stop
+  /-- Why the parts of a body that `leftOut` stands for were left out. -/
+  refusal : Refusal := default
   /-- Declarations that no hole could mend, with the reason. -/
   failed : List String := []
   /-- For a filler, the modules that fill nothing, checked with every hole
@@ -178,9 +257,12 @@ structure World where
   shorts : Std.HashMap Pos Short := {}
   deriving Inhabited
 
-abbrev M := StateT World Err
+abbrev M := StateT World (Except Refusal)
 
-def failAt (p : Pos) (msg : String) : M α := throw s!"{p.show}: {msg}"
+/-- For those who only tell why it failed. -/
+def World.step (w : World) (x : M α) : Err (α × World) := (x.run w).mapError Refusal.show
+
+def failAt (p : Pos) (why : Refusal) : M α := throw (.at_ p why)
 
 def normal (t : Expr) : M Expr := compute t
 
@@ -196,7 +278,7 @@ def recovering (r : Recovery) (x : M α) : M α := do
 /-- What `x` gives if it is accepted as it stands, or why it is not. The
 elaborator has no other way to look at a failure, so it reads a program the same
 way whatever `recovery` is. -/
-def attempt (x : M α) : M (Except String α) := do
+def attempt (x : M α) : M (Except Refusal α) := do
   try .ok <$> recovering .stop x catch m => return .error m
 
 def trial (x : M α) : M (Option α) := return (← attempt x).toOption
@@ -462,7 +544,8 @@ structure RecSite where
   fn : String
   /-- Position of the argument that gets smaller. -/
   at_ : Nat
-  arity : Nat
+  /-- Original telescope in declaration order, independent of branch binders. -/
+  params : List Binder
   /-- Positions that the recursive result still takes. -/
   open_ : List Nat
   part : Expr
@@ -472,6 +555,8 @@ structure RecSite where
   /-- Earlier coordinates must still be the values of these enclosing cases. -/
   fixed : List (Nat × Expr) := []
   deriving Inhabited
+
+def RecSite.arity (r : RecSite) := r.params.length
 
 /-- A call that waits for the value of a variable, such as `f(n, _)` with
 unknown `n`, spelled out in full. A law speaks of it as the variable `name`,

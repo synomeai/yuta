@@ -254,8 +254,8 @@ theorem callCost (K n) : K + n*(cost n+1) + cost n ≤ K + cost (n+1) := by
   rw [costStep]; omega
 
 theorem Results.fn {X B z zs p k m} (body : ∀ u, Shut u → El D.sig.fams u X →
-    Result D all home Φ ((Meaning.paramName z,u,X)::Γ)
-      (Closure.resume p ⟨(Meaning.paramName z,u,X)::Γ,zs,e⟩) (.app t u) (UK2.subst [u] B)) :
+    Result D all home Φ ((Surface.Param.name z,u,X)::Γ)
+      (Closure.resume p ⟨(Surface.Param.name z,u,X)::Γ,zs,e⟩) (.app t u) (UK2.subst [u] B)) :
     Result D all home Φ Γ (.lam p (z::zs) e) t (.pi k m X B) := by
   intro N K ρ w ok g v ev
   cases N with
@@ -268,7 +268,7 @@ theorem Results.fn {X B z zs p k m} (body : ∀ u, Shut u → El D.sig.fams u X 
     refine .fn (.refl _) ?_
     intro k' m' X' B' eq J n lt w u r sh j val ap
     obtain ⟨left,right⟩ := eq.ofPi
-    have env : Values D all (J+cost n) ((Meaning.paramName z,w)::ρ) ((Meaning.paramName z,u,X)::Γ) :=
+    have env : Values D all (J+cost n) ((Surface.Param.name z,w)::ρ) ((Surface.Param.name z,u,X)::Γ) :=
       .cons (val.conv (.refl _) left) (v.down (by omega))
     refine At.conv (t := .app t u) (A := UK2.subst [u] B) ?_ (.refl _) (right.inst (.refl _)).symm
     cases n with

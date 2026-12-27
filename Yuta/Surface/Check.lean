@@ -1,5 +1,5 @@
 import Yuta.Surface.Terms
-import Yuta.Surface.Names
+import Yuta.Surface.Resolve
 
 /-! Which names each module sees, and checking the modules seen together. -/
 namespace Surface
@@ -8,11 +8,18 @@ open YutaUsage (Mode)
 
 /-- A name means what its own module declares, or else the only declaration in
 sight. How a module is reached makes no difference. -/
-def settled (all : List Module) (m : Module) (p : Pos) (who : String) (names : List String) : Err Unit := do
-  let sight := visible all m
+def settled (all : List Module) (m : Module) (p : Pos) (who : String) (names : List Name) : Err Unit := do
   for x in names.eraseDups do
-    if let ks@(_::_::_) := Names.front (nameScopes all m sight x) then
-      fail p s!"{who} uses {x}, which is declared in {" and in ".intercalate ks}; rename one, or declare {x} in {m.name}"
+    match x with
+    | .decl [] x | .ctor [] x =>
+      let [k,y] := x.splitOn "." | continue
+      unless all.any (·.name == k) do fail p s!"{who} uses {x}, but there is no {k}"
+      unless (visible all m).contains k do fail p s!"{who} uses {x}, but {m.name} does not use {k}"
+      fail p s!"{who} uses {x}, but {k} does not declare {y}"
+    | .decl ks@(_::_::_) x =>
+      let ks := ks.map fun k => (k.splitOn ".").headD ""
+      fail p s!"{who} uses {x}, which is declared in {" and in ".intercalate ks}; write {" or ".intercalate (ks.map (· ++ "." ++ x))}"
+    | _ => pure ()
 
 def load (all : List Module) (fillers : List (String × String)) (assume : Bool) (diagnose := false) : Err World := do
   let mut w : World := {fillers, assume, recovery := if diagnose then .go else .stop}
@@ -24,7 +31,7 @@ def load (all : List Module) (fillers : List (String × String)) (assume : Bool)
     let names := m.items.filterMap fun | .use .. => none | i => some i.name
     for i in m.items do
       unless (names.filter (· == i.name)).length < 2 do fail i.pos s!"{i.name} is declared twice in {m.name}"
-      settled all m i.pos i.name i.refs
+      settled all m i.pos i.name (i.resolve (.at all m)).item.names
       let key := m.name ++ "." ++ i.name
       match i with
       | .use .. => pure ()
@@ -52,7 +59,8 @@ def generic (key : String) (d : FnDecl) : M (String × World) := do
   let found ← match ← attempt .stop false,← attempt .stop true with
     | .ok w,_ | _,.ok w => pure w
     | .error m,.error n =>
-      let resource := (n.splitOn "exactly once").length > 1
+      -- As information it was used twice or not at all, so it is a resource.
+      let resource := n.usage
       let refused := if resource then m else n
       if start.recovery matches .stop then throw refused
       match ← attempt start.recovery (!resource) with
@@ -79,7 +87,7 @@ instance : Monad Steps where
   bind := bind
 
 instance : MonadLift Err Steps := ⟨.done⟩
-instance : MonadLift M (StateT World Steps) := ⟨fun x w => .done (x w)⟩
+instance : MonadLift M (StateT World Steps) := ⟨fun x w => .done ((x w).mapError Refusal.show)⟩
 
 def last : Steps α → Err α
   | .done r => r
@@ -128,7 +136,7 @@ def checkAll (w : World) (wanted : String → Bool := fun _ => true) : Steps (Wo
     let before ← get
     try some <$> x catch m => do
       if w.recovery matches .stop then throw m
-      set {before with failed := before.failed ++ [m]}
+      set {before with failed := before.failed ++ [m.show]}
       return none
   let step : {α : Type} → M α → StateT World Steps (Option α) := fun x => do
     let a ← (retry x : M _)

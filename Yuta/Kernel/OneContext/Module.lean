@@ -110,18 +110,20 @@ theorem Follows.term (ok : Ready D.sig) {S' t a u} (f : Follows D S S') (j : Ter
   cases f with
   | mk m => exact ⟨by rw [atMap,atMap]; exact substitution ok.tidy j.typed m.typed,j.admit.move ok ⟨_,j.typed⟩ m,j.budget⟩
 
+private theorem plugBind (S : Scope) (m a x) :
+    (S.bind ⟨m,a⟩).map (plug [x]) S.ctx = S.put m x := by
+  simp only [Scope.put,Scope.bind,Scope.map,Scope.mk.injEq,true_and]
+  funext i
+  cases i with
+  | zero => simp only [Function.comp,up,runVar]; rfl
+  | succ i => simp only [Function.comp,up,put]; rw [runPlug]; exact dropOne _ _
+
 theorem fillHole (T : Table D) (h : Built D is) {m a t} (ok : ItemOK D (scope is) ⟨m,a,some t⟩) :
     Follows D (scope (⟨m,a,none⟩::is)) (scope (⟨m,a,some t⟩::is)) := by
   have st := h.stands T
   obtain ⟨j,g,_,s,_⟩ := ok.body t rfl
   have := Follows.mk (S := (scope is).bind ⟨m,(scope is).at_ a⟩) (plugMoved (b := ⟨m,_⟩) st.formed j g (s.shown T.ready st ⟨_,j⟩))
-  have e : ((scope is).bind ⟨m,(scope is).at_ a⟩).map (plug [(scope is).at_ t]) (scope is).ctx = (scope is).put m ((scope is).at_ t) := by
-    simp only [Scope.put,Scope.bind,Scope.map,Scope.mk.injEq,true_and]
-    funext i
-    cases i with
-    | zero => simp only [Function.comp,up,runVar]; rfl
-    | succ i => simp only [Function.comp,up,put]; rw [runPlug]; exact dropOne _ _
-  rw [e] at this
+  rw [plugBind] at this
   exact this
 
 /-- Giving a hole its body keeps every later entry, with no new check. -/
@@ -163,6 +165,107 @@ theorem Built.consistent (T : Table D) (K : Declared D.sig) (w : Whole is) {key 
   rw [wholeCtx w,atFam] at j
   exact K.consistent T.closed found none j
 
+/-- A definition of a family gives an inhabitant in the whole context, even
+if the definition is a law whose uses are not counted. -/
+theorem Built.inhabitedFamily (tidy : Tidy D.sig) (h : Built D is) {m key xs t}
+    (mem : (⟨m,.fam key xs,some t⟩ : Item) ∈ is) :
+    ∃ x ys, Types D.sig (scope is).ctx x (.fam key ys) := by
+  induction h with
+  | nil => cases mem
+  | @cons is i _ a ih =>
+    rcases List.mem_cons.mp mem with rfl | earlier
+    · have j := (a.body t rfl).1
+      rw [atFam] at j
+      exact ⟨_,_,j⟩
+    obtain ⟨x,ys,j⟩ := ih earlier
+    unfold scope Scope.add
+    cases i.body with
+    | some _ => exact ⟨_,_,j⟩
+    | none =>
+      have z := weaken tidy j ⟨i.mode,(scope is).at_ i.ty⟩
+      simp only [lift,mapVars] at z
+      exact ⟨_,_,z⟩
+
+/-- A context proving an empty family admits no typed substitution into the
+empty context. Both linking and filling provide such substitutions. -/
+theorem noClosedMap {d : Sig} (K : Declared d) (cl : d.holes = []) {g s}
+    (maps : Maps d s g []) {key f xs t} (found : d.find key = some f)
+    (empty : f.shape.rows = []) (j : Types d g t (.fam key xs)) : False := by
+  have typed := substitution K.tidy j maps
+  rw [runFam] at typed
+  exact K.consistent cl found empty typed
+
+/-! ## Successive fillings -/
+
+/-- Some of the holes of `is` have been filled, one after another, each by a term
+that was accepted over what stands before it. -/
+inductive Filling (D : Fams) : List Item → List Item → Prop where
+  | refl (is : List Item) : Filling D is is
+  | step {is : List Item} {late m a t js} : ItemOK D (scope js) ⟨m,a,some t⟩ →
+      Filling D is (late ++ ⟨m,a,none⟩::js) → Filling D is (late ++ ⟨m,a,some t⟩::js)
+
+/-- What was accepted over the holes is accepted after they are filled. -/
+theorem Filling.term (T : Table D) {is js} (h : Built D is) (f : Filling D is js) {x A u}
+    (ok : TermOK D (scope is) x A u) : Built D js ∧ TermOK D (scope js) x A u := by
+  induction f with
+  | refl => exact ⟨h, ok⟩
+  | step body _ ih =>
+    obtain ⟨built, term⟩ := ih
+    obtain ⟨built', moved⟩ := built.fill T body
+    exact ⟨built', moved.term T.ready term⟩
+
+/-- The typed substitution for a single step, lifted past later entries. -/
+private theorem fillingMap (tidy : Tidy D.sig) {js m a t}
+    (ok : ItemOK D (scope js) ⟨m,a,some t⟩) (late : List Item) :
+    ∃ s h, Maps D.sig s (scope (late ++ ⟨m,a,none⟩::js)).ctx h ∧
+      (scope (late ++ ⟨m,a,none⟩::js)).map s h = scope (late ++ ⟨m,a,some t⟩::js) := by
+  induction late with
+  | nil =>
+    exact ⟨_,_,plugTyped (b := ⟨m,(scope js).at_ a⟩) (ok.body t rfl).1,
+      plugBind (scope js) m ((scope js).at_ a) ((scope js).at_ t)⟩
+  | cons i late ih =>
+    obtain ⟨s,h,M,e⟩ := ih
+    simp only [List.cons_append,scope,Scope.add,← e]
+    cases i.body with
+    | none =>
+      refine ⟨_,_,mapsNext tidy M ⟨i.mode,_⟩,?_⟩
+      rw [mapBind,onBinder,atMap]
+    | some v =>
+      refine ⟨s,h,M,?_⟩
+      simp only [mapPut,atMap]
+
+theorem Filling.maps (tidy : Tidy D.sig) {js} (f : Filling D is js) :
+    ∃ s, Maps D.sig s (scope is).ctx (scope js).ctx := by
+  induction f with
+  | refl => exact ⟨.var,fun i b e => by rw [idRun]; exact .var e⟩
+  | @step late m a t js body _ ih =>
+    obtain ⟨r,prev⟩ := ih
+    obtain ⟨s,h,next,e⟩ := fillingMap tidy body late
+    rw [← e]
+    refine ⟨run s ∘ r,fun i b get => ?_⟩
+    rw [← runRun]
+    exact substitution tidy (prev i b get) next
+
+theorem Filling.conflictOfTypes (K : Declared D.sig) (cl : D.sig.holes = []) {is js} (f : Filling D is js)
+    (w : Whole js) {key g xs t} (found : D.sig.find key = some g) (none : g.shape.rows = [])
+    (ok : Types D.sig (scope is).ctx t (.fam key xs)) : False := by
+  obtain ⟨s,maps⟩ := f.maps K.tidy
+  rw [wholeCtx w] at maps
+  exact noClosedMap K cl maps found none ok
+
+/-- A contradiction rules out every complete filling. -/
+theorem Filling.conflict (T : Table D) (K : Declared D.sig) {is js} (_h : Built D is) (f : Filling D is js) (w : Whole js)
+    {key g xs t u} (found : D.sig.find key = some g) (none : g.shape.rows = [])
+    (ok : TermOK D (scope is) t (.fam key xs) u) : False := by
+  have j := ok.typed
+  rw [atFam] at j
+  exact f.conflictOfTypes K T.closed w found none j
+
+#print axioms Built.inhabitedFamily
+#print axioms noClosedMap
+#print axioms Filling.term
+#print axioms Filling.conflictOfTypes
+#print axioms Filling.conflict
 #print axioms Built.safe
 #print axioms TermOK.fill
 #print axioms Built.canonical

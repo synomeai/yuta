@@ -74,6 +74,7 @@ partial def ref : TRef → String
 partial def Param.text (n : Nat) : Param → String
   | .mk _ u x t => usageText u ++ (match x,t with
     | "",some t => t.text n
+    | "",none => "_"
     | x,some t => x ++ ": " ++ t.text n
     | x,none => x)
 end
@@ -88,7 +89,7 @@ def Item.text : Item → String
     match d.ctors with
     | none => head ++ ";"
     | some cs =>
-      let rows := cs.map fun c => c.name ++ params c.fields ++ ((c.result.map (": " ++ Syn.text 4 ·)).getD "") ++ ";"
+      let rows := cs.map fun c => c.name ++ params c.fields ++ ((c.result.map (": " ++ Syn.text 4 ·)).getD "") ++ ((c.adds.map (s!" = {·}")).getD "") ++ ";"
       let flat := head ++ " {" ++ String.join (rows.map (" " ++ ·)) ++ " }"
       if flat.length ≤ 96 then flat else head ++ " {" ++ String.join (rows.map ("\n    " ++ ·)) ++ "\n  }"
   | .fn d =>

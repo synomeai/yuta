@@ -33,7 +33,12 @@ where
     | c::cs,p,out =>
       if c.isWhitespace then go cs {p with col := p.col+1} out
       else if letter c || c == '_' then
-        let w := (c::cs).takeWhile fun c => letter c || c.isDigit || c == '_' || c == '\''
+        let one := fun (cs : List Char) => cs.takeWhile fun c => letter c || c.isDigit || c == '_' || c == '\''
+        let w := one (c::cs)
+        -- `Talk.next`: a name of the module in front of the dot.
+        let w := match (c::cs).drop w.length with
+          | '.'::d::rest => if c.isUpper && (letter d) then w ++ '.'::one (d::rest) else w
+          | _ => w
         go ((c::cs).drop w.length) {p with col := p.col+w.length} (out.push ⟨p,String.ofList w,true⟩)
       else if c.isDigit then
         let w := (c::cs).takeWhile fun c => letter c || c.isDigit || c == '_' || c == '\''
@@ -77,16 +82,23 @@ def usages : List (String × Mode) := [("once",.pass .linear),("reuse",.pass .re
 private def keywords := ["data","type","fn","law","use","match","as","let","rewrite","Spec","Impl",
   "Proof","Library","for"] ++ usages.map Prod.fst
 
-private def ident : P (Pos × String) := do
+/-- A name, with or without its module in front. -/
+private def reference (blank := false) : P (Pos × String) := do
   let t ← next
   unless t.word && !keywords.contains t.text && !isNumeral t.text do fail t.pos s!"expected a name before {describe t}"
+  if t.text == "_" && !blank then fail t.pos "_ stands for no name; write a name here"
   return (t.pos,t.text)
 
+private def ident (blank := false) : P (Pos × String) := do
+  let (p,x) ← reference blank
+  if x.contains '.' then fail p s!"{x} is a name of another module; write a name without a dot here"
+  return (p,x)
+
 /-- A name or a number. -/
-private def nameOrNumeral : P (Pos × String) := do
+private def nameOrNumeral (blank := false) : P (Pos × String) := do
   let t ← peek
   if t.word && isNumeral t.text then discard next; return (t.pos,t.text)
-  ident
+  reference blank
 
 /-- Names with a meaning of their own in expressions. Nothing else can have them. -/
 def builtin := ["refl","absurd","inject"]
@@ -95,10 +107,21 @@ private def notBuiltin (p : Pos) (x : String) : P Unit := do
   if builtin.contains x then fail p s!"{x} has a meaning of its own; choose another name"
 
 /-- A name that is introduced here. -/
-private def newName : P (Pos × String) := do
-  let (p,x) ← ident
+private def newName (blank := false) : P (Pos × String) := do
+  let (p,x) ← ident blank
   notBuiltin p x
   return (p,x)
+
+/-- A capital letter or a digit in front says type or constructor, so no variable
+can hide one. A number is read as constructors, which it does not name. -/
+private def small (p : Pos) (x : String) : P Unit := do
+  if !x.isEmpty && isUpper x then fail p s!"variable {x} must start with a small letter"
+
+/-- A new variable. Without a name, which is written `_`, it is empty. -/
+private def variable_ : P (Pos × String) := do
+  let (p,x) ← newName true
+  small p x
+  return (p,if x == "_" then "" else x)
 
 private partial def sepBy (close : String) (item : P α) : P (List α) := do
   if ← eat close then return []
@@ -108,7 +131,7 @@ private partial def sepBy (close : String) (item : P α) : P (List α) := do
   return x :: (← sepBy close item)
 
 /-- Only names introduced together compete. Outer scopes and other arms
-are independent. Anonymous types have no name. -/
+are independent. Anonymous types and `_` have no name. -/
 private def distinctBinders (sites : List (Pos × String)) : P Unit := do
   let mut seen : List (String × Pos) := []
   for (p,x) in sites do
@@ -119,8 +142,15 @@ private def distinctBinders (sites : List (Pos × String)) : P Unit := do
 
 private def checkParams (ps : List Param) : P Unit := do
   -- A name without a type was read as a type.
-  for a in ps do notBuiltin a.pos a.name
+  for a in ps do
+    notBuiltin a.pos a.name
+    small a.pos a.name
+    if a.name.contains '.' then fail a.pos s!"{a.name} is a name of another module; write a name without a dot here"
   distinctBinders (ps.map fun a => (a.pos,a.name))
+
+/-- Where a parameter without a name is a type, `_` is none. -/
+private def typed (ps : List Param) : P Unit := do
+  for a in ps do if a.ty.isNone then fail a.pos "_ stands for no name; write a type here"
 
 private partial def pattern : P Pat := do
   if ← is "(" then
@@ -130,10 +160,11 @@ private partial def pattern : P Pat := do
       | [a] => return a
       | a::ps => return .tuple p a (← nest ps)
     return ← nest (← sepBy ")" pattern)
-  let (p,x) ← nameOrNumeral
+  let (p,x) ← nameOrNumeral true
   if x == "_" then return .wild p
   unless isUpper x do
     notBuiltin p x
+    if x.contains '.' then fail p s!"{x} is not a constructor"
     return .var p x
   let args ← if ← eat "(" then sepBy ")" pattern else pure []
   return .ctor p x args
@@ -161,15 +192,15 @@ partial def sum : P Syn := do
   | "match" =>
     discard next
     let x ← sum
-    let eq ← if ← eat "as" then some <$> newName else pure none
+    let eq ← if ← eat "as" then some <$> variable_ else pure none
     want "{"
     return .cases t.pos x (eq.map Prod.snd |>.getD "") (← arms eq)
   | "{" => block
   | "fn" =>
     discard next
     want "("
-    let ps ← sepBy ")" param
-    checkParams (asNames ps)
+    let ps ← sepBy ")" (param true)
+    checkParams ps
     return .lam t.pos ps (← block)
   | "(" => parens
   | "?" =>
@@ -190,7 +221,8 @@ partial def sum : P Syn := do
 parenthesised list before an arrow is a parameter list. -/
 partial def parens : P Syn := do
   let p := (← next).pos
-  let ps ← sepBy ")" param
+  let ps ← sepBy ")" (param false)
+  typed ps
   let t ← peek
   if t.text == "->" || t.text == "-o" then
     discard next
@@ -206,14 +238,21 @@ where
     | a::ps => return .tuple p a (← nest p ps)
     | [] => fail p "empty parentheses"
 
-partial def param : P Param := do
+/-- **The name of a parameter, read here and nowhere else.** With a colon the
+name is in front of it. Without one, a lone small name is the parameter where a
+body follows (`body`), and anything else is its type. Such a parameter has no
+name: one is never made from the type. -/
+partial def param (body := false) : P Param := do
   let u ← usage
   let p := (← peek).pos
   if (← peek).word && (← peekAt 1).text == ":" then
-    let (_,x) ← newName
+    let (_,x) ← variable_
     want ":"
     return .mk p u x (some (← expr))
-  return .mk p u "" (some (← expr))
+  if ← eat "_" then return .mk p u "" none
+  let e ← expr
+  if body then if let .name _ x [] := e then if !isUpper x then return .mk p u x none
+  return .mk p u "" (some e)
 
 partial def arms (eq : Option (Pos × String)) : P (List (Pat × Syn)) := do
   if ← eat "}" then return []
@@ -252,13 +291,6 @@ partial def body : P Syn := do
   | _ => expr
 end
 
-/-- In a declaration a lone name is the parameter, not its type. -/
-private def declared : P Param := do
-  let .mk p u x t ← param
-  match x,t with
-  | "",some (.name _ y []) => if isUpper y then return .mk p u x t else return .mk p u y none
-  | _,_ => return .mk p u x t
-
 private def tparams : P (List String) := do
   unless ← eat "[" do return []
   let sites ← sepBy "]" newName
@@ -269,8 +301,10 @@ private def tparams : P (List String) := do
 private partial def ctors : P (List Ctor) := do
   if ← eat "}" then return []
   let (p,x) ← nameOrNumeral
+  if x.contains '.' then fail p s!"{x} is a name of another module; write a name without a dot here"
   unless isUpper x do fail p s!"constructor {x} must start with a capital letter"
-  let fields ← if ← eat "(" then sepBy ")" param else pure []
+  let fields ← if ← eat "(" then sepBy ")" (param false) else pure []
+  typed fields
   checkParams fields
   let result ← if ← eat ":" then some <$> expr else pure none
   let adds ← if ← eat "=" then
@@ -290,7 +324,7 @@ private def item : P Item := do
     let (p,x) ← ident
     unless isUpper x do fail p s!"type {x} must start with a capital letter"
     let ts ← tparams
-    let ix ← if ← eat "(" then sepBy ")" declared else pure []
+    let ix ← if ← eat "(" then sepBy ")" (param true) else pure []
     checkParams ix
     let cs ← if ← eat ";" then pure none else want "{"; some <$> ctors
     return .data ⟨p,x,t.text == "data",ts,ix,cs⟩
@@ -298,7 +332,7 @@ private def item : P Item := do
     let (p,x) ← newName
     if isUpper x then fail p s!"function {x} must start with a small letter"
     let ts ← tparams
-    let ps ← if ← eat "(" then sepBy ")" declared else pure []
+    let ps ← if ← eat "(" then sepBy ")" (param true) else pure []
     checkParams ps
     let out ← if ← eat ":" then some <$> expr else pure none
     let b ← if ← eat ";" then pure none else some <$> block

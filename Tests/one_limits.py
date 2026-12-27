@@ -572,7 +572,7 @@ REFUSED += [(f"{x} as {where}", program.replace("X", x), f"{x} has a meaning of 
     ("a variable", "fn f(n: N): N { let X = n; n }"),
     ("a part of a pattern", "fn f(n: N): N { match n { Z => Z; S(X) => Z; } }"),
     ("the equation of a match", "fn f(n: N): N { match n as X { _ => Z; } }"),
-    ("a parameter of fn", "fn at(f: N -> N): N { f(Z) } fn f: N { at(fn(X) { Z }) }"),
+    ("a parameter of fn", "fn at(f: N -> N): N { f(Z) } fn f: N { at(fn(X: N) { Z }) }"),
     ("the first part of a pair type", "fn f(p: (X: N, Z == Z)): N { Z }"),
     ("a field", "data D { D(X: N); }"),
 ]]
@@ -718,6 +718,164 @@ REFUSED += [
      "does not use every value"),
     ("tail beside its result", LINEAR.replace("C(y, inner(s, Original))", "C(y, s)"), "does not use every value"),
     ("direct linear merge", LEX.replace("data List", "type List").split("  law sorted")[0] + "}", "does not use every value"),
+]
+
+
+# A name with its module in front.
+TWO = """Library A { data N { 0; S(N) = 1; } data C { End; More(N, C); Pair; } data Pair { Pair(N); } fn next(n: N): N { S(n) }
+  fn len(c: C): N { match c { End => 0; More(x, r) => next(len(r)); _ => 0; } } data L[X] { Nil; Cons(X, L[X]); } fn id[X](x: X): X { x } }
+Library B { use A; data C { End; Stop; } data Pair { Pair(C); } fn next(n: N): N { 0 } fn id[X](x: X): X { x } }
+Library M { use A; use B; %s }"""
+ACCEPTED += [(name, TWO % program, run, says) for name, program, run, says in [
+    ("a function of a module", "fn f(n: N): N { A.next(n) }", ["f", "3"], "4"),
+    ("the same name in the other one", "fn f(n: N): N { B.next(n) }", ["f", "3"], "0"),
+    ("both in a law", "law l(n: N): A.next(B.next(n)) == 1 { refl }", [], None),
+    ("types and patterns", "fn f(c: A.C): N { match c { A.End => 1; A.More(x, r) => x; A.Pair => 2; } }", ["f", "More(5, End)"], "5"),
+    ("a type and a constructor of one name", "fn f(p: A.Pair): B.Pair { match p { A.Pair(n) => B.Pair(B.End); } }", ["f", "A.Pair(1)"], "Pair(End)"),
+    ("the module settles the type", "fn f: N { let x = B.End; match x { End => 1; Stop => 2; } }", ["f"], "1"),
+    ("a constructor of a module as a function", "fn ap(g: A.C -> A.C): A.C { g(End) } fn f: A.C { ap(A.More(2)) }", ["f"], "More(2, End)"),
+    ("type arguments", "fn g(l: A.L[N]): A.L[N] { A.id[A.L[N]](A.Cons(1, l)) }", ["g", "Nil"], "Cons(1, Nil)"),
+    ("a module is not hidden by a parameter", "fn f(next: N): N { A.next(next) }", ["f", "1"], "2"),
+    ("the own module", "fn f(n: N): N { match n { 0 => 0; S(k) => M.f(k); } }", ["f", "3"], "0"),
+    ("a recursion on a pattern with its module", "fn len2(c: A.C): N { match c { A.End => 0; A.More(x, r) => A.S(M.len2(r)); _ => 0; } }", ["len2", "More(1, More(1, End))"], "2"),
+    ("a recursion where one name stands alone", "fn len3(c: A.C): N { match c { A.More(x, A.More(y, r)) => S(len3(r)); More(x, r) => 1; _ => 0; } }", ["len3", "More(1, More(1, End))"], "1"),
+    ("a parameter with the name of its function", "fn f(f: N): N { match f { 0 => 5; S(k) => M.f(k); } }", ["f", "3"], "5"),
+    ("the own name and another", "fn next(n: N): N { 7 } fn f(n: N): N { A.next(next(n)) }", ["f", "1"], "8"),
+]]
+ACCEPTED += [("a constructor is not a type of the same name", "Library A { data End { X; } } Library B { data End { Y; } } "
+    "Library M { use A; use B; data T { End; More(T); } fn f(t: T): T { match t { End => More(End); More(x) => x; } } }", ["M.f", "End"], "More(End)")]
+# The name of a type is no name of a parameter. A constructor belongs to a type and to the module that shows it.
+SHOWN = "Spec S { data T; data U { K; } fn a: T; } Impl I : S { data T { K; L; } %s }"
+ACCEPTED += [
+    ("a type for a parameter without a name", "fn at(g: B -> B): B { g(T) } fn f(B): B { F } fn h: B { at(fn(B) { T }) }", ["h"], "T"),
+    ("a parameter of its own type's name", "data D { D; H; } fn f(D): D { D } law l: f(H) == D { refl }", ["f", "H"], "D"),
+    ("the constructor that a part shows", SHOWN % "fn a { I.K }", [], None),
+]
+REFUSED += [
+    *((f"no type after a colon, {where}", program, "unknown type missing") for where, program in [
+        ("in what fills a Spec", "Spec Q { data B { T; } fn f(b: B): B; } Impl I : Q { fn f(_: missing) { T } }"),
+        ("in a function", "fn f(_: missing): B { T }"),
+        ("in fn", "fn at(g: B -> B): B { g(T) } fn h: B { at(fn(_: missing) { T }) }"),
+        ("in a law", "law l(_: missing): T == T { refl }"),
+        ("in an index", "data D(_: missing) { C: D(T); }"),
+        ("in a field", "data D { C(_: missing); }"),
+        ("in a function type", "fn f(g: (_: missing) -> B): B { T }")]),
+    ("a type as a value", "data D { C; H; } fn f(D): D { D }", "D is not a constructor of"),
+    ("a parameter by the name of its type", "data D { D; H; } fn f(D): D { D } law l: f(H) == H { refl }", "the two sides differ"),
+    ("another type for a parameter of fn", "fn at(g: B -> B): B { g(T) } fn h: B { at(fn(N) { T }) }", "was expected"),
+    ("another type for a parameter without a name", "Spec Q { data N { Z; } data B { T; } fn f(N): N; } Impl I : Q { fn f(B) { Z } }", "but the Spec says N"),
+    ("a constructor that another module shows", SHOWN % "fn a { K } fn u: U { I.K }", "I.K is not a constructor of"),
+]
+# A variable gets another name only where the declaration beside it needs its own, and then one that nobody has.
+PRIMES = "Library A { data B { L; H; } fn x: B { L } fn x': B { H } %s }"
+ACCEPTED += [(name, PRIMES % program, run, says) for name, program, run, says in [
+    ("the new name of a variable is no declaration", "fn f(x: B): (B, B) { (A.x, A.x') }", ["f", "L"], "(L, H)"),
+    ("two variables stay two", "fn f(x: B, x': B): ((B, B), (B, B)) { ((x, x'), (A.x, A.x')) }", ["f", "H", "L"], "((H, L), (L, H))"),
+    ("nor another variable", "fn f(x: B, x'': B): ((B, B), (B, B)) { ((x, x''), (A.x, A.x')) }", ["f", "H", "L"], "((H, L), (L, H))"),
+]]
+REFUSED += [(name, TWO % program, reason) for name, program, reason in [
+    ("two in sight", "fn f(n: N): N { next(n) }", "f uses next, which is declared in A and in B; write A.next or B.next"),
+    ("a law about the other one", "law l(n: N): B.next(A.next(n)) == 1 { refl }", "the two sides differ"),
+    ("a pattern of another type", "fn f(c: A.C): N { match c { B.End => 1; _ => 0; } }", "B.End is not a constructor of"),
+    ("a constructor of another type", "fn f: A.C { B.End }", "B.End is not a constructor of"),
+    ("no such module", "fn f(n: N): N { Z.next(n) }", "there is no Z"),
+    ("no such name", "fn f(n: N): N { A.nope(n) }", "A does not declare nope"),
+    ("bound by fn with a dot", "fn ap(g: N -> N): N { g(0) } fn f: N { ap(fn(A.next) { A.next }) }", "write a name without a dot here"),
+    ("declared with a dot", "fn A.f(n: N): N { n }", "write a name without a dot here"),
+    ("bound with a dot", "fn f(n: N): N { let A.x = n; n }", "A.x is not a constructor"),
+    ("a module that is not used", "fn f(n: N): N { n } } Library K { use A; fn g(n: N): N { B.next(n) }", "K does not use B"),
+]]
+# An induction hypothesis already has an index. The written argument must
+# agree with it, even for a law whose body does not produce a runtime value.
+REFINE = """Library M {
+  data B { Y; N; }
+  data R { E; Or(R, R); }
+  data Ok(r: R) { OE: Ok(E); OL(p: R, q: R, Ok(p)): Ok(Or(p, q)); }
+  fn or(a: B, b: B): B { match a { Y => Y; N => b; } }
+  fn nul(r: R): B { match r { E => Y; Or(p, q) => or(nul(p), nul(q)); } }
+  law bad(r: R, m: Ok(r)): nul(r) == Y { match m { OE => refl; OL(p, q, n) => { rewrite bad(p, n); refl }; } }
+}"""
+VEC = "data V(n:N) { E:V(Z); C(index n:N,N,V(n)):V(S(n)); } "
+NESTED = "fn f(index n:N,v:V(S(S(n)))):V(n) { match v { C(i,x,C(j,y,r)) => r; } }"
+PAIR = "C(S(Z),Z,C(Z,S(Z),E))"
+LE = "data Le(a:N,b:N) { LZ(index b:N):Le(Z,b); LS(index a:N,index b:N,Le(a,b)):Le(S(a),S(b)); } "
+SAME = """fn cut(index a:N,index b:N,r:Le(a,b),v:V(b)):N { Z }
+fn same(index n:N,index m:N,h:Le(n,S(m)),v:V(m)):N {
+  match h { LZ(b) => Z; LS(a,b,r) => cut(a,b,r,v); }
+}"""
+# The goal says nothing about the index, so only the call can be wrong.
+FIXED = """data D(n:N) { A(index m:N):D(m); K(index m:N,D(m)):D(m); }
+law f(index n:N,d:D(n)):Z==Z { match d { A(m) => refl; K(m,r) => f(m,r); } }"""
+ACCEPTED += [
+    ("induction through evidence", REFINE, [], None),
+    ("index that the goal does not mention", FIXED, [], None),
+    ("refine a call", REFINE[:-1] + """
+      fn left(r:R):R { match r { E => E; Or(p,q) => p; } }
+      law f(r:R,m:Ok(left(r))):nul(left(r)) == Y {
+        match m { OE => refl; OL(p,q,n) => { rewrite bad(p,n); refl }; }
+      }
+      law call(r:R,m:Ok(left(r)),w:Ok(left(r))):Ok(left(r)) {
+        match m { OE => w; OL(p,q,n) => w; }
+      } }""", [], None),
+    ("nested evidence", REFINE[:-1] + """
+      law twice(p:R,q:R,z:R,m:Ok(Or(Or(p,q),z))):nul(p)==Y {
+        match m { OL(x,y,OL(a,b,w)) => bad(a,w); }
+      } }""", [], None),
+    ("dependent linear argument", REFINE[:-1] + """
+      type Box(r:R) { Pack(index r:R):Box(r); }
+      fn f(index r:R,m:Ok(r),b:Box(r)):Box(r) { match m { OE => b; OL(p,q,n) => b; } } }""",
+     ["f", "Or(E,E)", "OL(E,E,OE)", "Pack(Or(E,E))"], "Pack(Or(E, E))"),
+    ("inner tail", VEC + NESTED, ["f", "Z", PAIR], "E"),
+    ("linear inner tail", VEC.replace("data", "type") + NESTED, ["f", "Z", PAIR], "E"),
+    ("another index family", "data I { L; K(I); } data W(t:I) { A:W(L); D(index t:I,W(t)):W(K(t)); } "
+     "fn f(index t:I,w:W(K(K(t)))):W(t) { match w { D(i,D(j,r)) => r; } }",
+     ["f","L","D(K(L),D(L,A))"], "A"),
+    ("dependent sibling", VEC + "data W(n:N) { D(index i:N,V(i),V(i)):W(S(i)); } "
+     "fn f(index n:N,w:W(S(S(n)))):V(S(n)) { match w { D(i,C(j,x,r),s) => s; } }",
+     ["f","Z","D(S(Z),C(Z,Z,E),C(Z,S(Z),E))"], "C(Z, S(Z), E)"),
+    ("both indices", VEC + "fn f(index n:N,v:V(S(S(n)))):(V(S(n)),V(n)) { "
+     "match v { C(i,x,C(j,y,r)) => (C(j,y,r),r); } }", ["f","Z",PAIR], "(C(Z, S(Z), E), E)"),
+    ("independent outer and inner indices", VEC +
+     "data W(a:N,b:N) { D(index i:N,index j:N,V(i),V(j)):W(S(i),S(j)); } "
+     "fn f(index a:N,index b:N,w:W(S(a),S(S(b)))):(V(a),V(b)) { match w { D(i,j,v,C(k,y,r)) => (v,r); } }",
+     ["f","Z","Z","D(Z,S(Z),E,C(Z,Z,E))"], "(E, E)"),
+    ("linear fields and outside resource", "type R { R(N); } "
+     "type W(n:N) { A:W(Z); D(index n:N,R,W(n)):W(S(n)); } "
+     "fn f(index n:N,w:W(S(S(n))),u:R):(R,R,W(n),R) { match w { D(i,x,D(j,y,r)) => (x,y,r,u); } }",
+     ["f","Z","D(S(Z),R(Z),D(Z,R(S(Z)),A))","R(Z)"], None),
+    ("variable computation", VEC + "fn f(index n:N,v:V(S(S(n)))):N { match v { C(i,x,r) => x; } } "
+     "law g(n:N,x:N,r:V(S(n))): f(n,C(S(n),x,r)) == x { refl }", [], None),
+    ("same open eliminator", VEC +
+     "fn f(index n:N,v:V(S(S(n)))):N { match v { C(i,x,r) => x; } } "
+     "fn g(index n:N,v:V(S(n))):N { match v { C(i,x,r) => x; } } "
+     "law same(index n:N,v:V(S(S(n)))):f(n,v)==g(S(n),v) { refl } "
+     "law whole(index n:N,v:V(S(S(n)))):f(n,v)==f(n,v) { match v { C(i,x,r) => refl; } }", [], None),
+    ("nested priority", VEC + "fn f(index n:N,v:V(S(S(n)))):N { match v { C(i,x,C(j,y,r)) => y; _ => Z; } } "
+     "law g(n:N,x:N,y:N,r:V(n)): f(n,C(S(n),x,C(n,y,r))) == y { refl }", ["f","Z",PAIR], "S(Z)"),
+    ("same variable twice", "data D(a:N,b:N) { A:D(Z,Z); B1:D(Z,S(Z)); } "
+     "fn f(index n:N,d:D(n,n)):N { match d { A => Z; } }", ["f","Z","A"], "Z"),
+    ("repeated field", "data D(a:N,b:N) { A(index i:N):D(i,i); } "
+     "law no(d:D(Z,S(Z))):Never { match d {} }", [], None),
+    ("repeated argument", VEC + "data D(r:N,s:N) { D(index a:N,index b:N,V(a),V(b)):D(a,b); } "
+     "fn f(index r:N,d:D(r,r)):V(r) { match d { D(a,b,u,v) => v; } }", ["f","Z","D(Z,Z,E,E)"], "E"),
+    ("project a residual index", VEC + LE + SAME, ["same","S(Z)","Z","LS(Z,Z,LZ(Z))","E"], "Z"),
+    ("fixed recursive index", "data D(n:N) { A(index n:N):D(n); K(index n:N,D(n)):D(n); } "
+     "fn f(index n:N,d:D(n)):N { match d { A(j) => Z; K(j,r) => S(f(n,r)); } }", ["f","Z","K(Z,A(Z))"], "S(Z)"),
+]
+REFUSED += [
+    ("wrong induction index", REFINE.replace("bad(p, n)", "bad(q, n)"), "index does not match"),
+    ("keep changing index", REFINE.replace("bad(p, n)", "bad(r, n)"), "index does not match"),
+    ("wrong index where nothing depends on it", FIXED.replace("f(m,r)", "f(S(m),r)"), "index does not match"),
+    ("wrong refined goal", REFINE.replace("nul(r) == Y", "nul(r) == N"), "the two sides differ"),
+    ("cyclic index", REFINE[:-1] + " data D(r:R,s:R) { C(index r:R,index q:R):D(r,Or(r,q)); } "
+     "law f(r:R,d:D(r,r)):Y==N { match d {} } }", "no cases"),
+    ("unknown sum", VEC + "fn f(index a:N,index b:N,v:V(add(a,b))):N { match v { C(i,x,r) => x; } }", "no case for E"),
+    ("possible inner constructor", "data Fin(n:N) { FZ(index n:N):Fin(S(n)); FS(index n:N,Fin(n)):Fin(S(n)); } "
+     "fn f(index n:N,h:Fin(S(S(n)))):N { match h { FZ(i) => Z; FS(i,FS(j,k)) => S(Z); } }", "no case for FZ"),
+    ("wrong inner result", VEC + NESTED.replace("):V(n)", "):V(S(n))"), "type mismatch"),
+    ("discard linear tail", VEC.replace("data", "type") + NESTED.replace("):V(n)", "):N").replace("=> r", "=> Z"),
+     "does not use every value"),
+    ("projection cannot change length", VEC + LE + SAME.replace("cut(a,b,r,v)", "cut(a,S(b),r,v)"), "type mismatch"),
 ]
 
 

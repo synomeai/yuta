@@ -259,11 +259,11 @@ Library U { use Q; data Box { Box(Page); } data L[T] { Nil; Cons(T, L[T]); } %s 
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "Hidden.yuta"
     for body, reason in [
-        ("law bad(once s: State): Z == O { match s { } }", "no cases"),
-        ("law bad(p: Page): Z == O { match p { } }", "no cases"),
-        ("law bad(p: Page): Z == O { match p as e { } }", "no cases"),
-        ("law bad(b: Box): Z == O { match b { Box(p) => match p { }; } }", "no cases"),
-        ("law bad[T](x: T): Z == O { match x { } }", "no cases"),
+        ("law bad(once s: State): Z == O { match s { } }", "not public"),
+        ("law bad(p: Page): Z == O { match p { } }", "not public"),
+        ("law bad(p: Page): Z == O { match p as e { } }", "not public"),
+        ("law bad(b: Box): Z == O { match b { Box(p) => match p { }; } }", "not public"),
+        ("law bad[T](x: T): Z == O { match x { } }", "not public"),
         ("law bad(p: Page): Z == O { match p { X => ?a; } }", "not public"),
         ("law bad(p: Page): Z == O { match p { X => bad(p); } }", "not public"),
         ("law bad(p: Page): Z == O { match p { X(q) => bad(q); } }", "not public"),
@@ -298,7 +298,7 @@ with tempfile.TemporaryDirectory() as d:
         ("", "", "law bad(index c: C): Z == O { match c { C => refl; D(r) => bad(r); } }", "the two sides differ"),
         ("", "", "law bad(index c: C): Z == O { match c { C => bad(c); D(r) => bad(r); } }", "depends on itself"),
         ("", "", "law bad(index c: C): Z == O { match c { D(r) => bad(r); } }", "no case for C"),
-        ("", "", "law bad(index s: State): Z == O { match s { } }", "no cases"),
+        ("", "", "law bad(index s: State): Z == O { match s { } }", "not public"),
         ("", "", "law bad(index s: State): (v(s) == Z, v(s) == O) { (a(s), a(s)) }", "type mismatch"),
         ("", "", "fn dup(c: C): (C, C) { (c, c) }", "exactly once"),
         ("", "", "fn drop(c: C): N { Z }", "exactly once"),
@@ -353,7 +353,7 @@ with tempfile.TemporaryDirectory() as d:
          ("half", "S(S(Z))"), "(S(Z), S(S(Z)))"),
         ("fn f[A](n: N, x: A): N { match n { Z => Z; S(k) => { let f: N = k; S(f[A](k, x)) }; } } fn g(n: N): N { f(n, E[N]) }",
          ("g", "S(S(Z))"), "S(S(Z))"),
-        ("fn g(x: L[(N: N, N)]): N { match x { E => Z; C(p, r) => match p { (a, b) => b; }; } }",
+        ("fn g(x: L[(n: N, N)]): N { match x { E => Z; C(p, r) => match p { (a, b) => b; }; } }",
          ("g", "C((Z, S(Z)), E)"), "S(Z)"),
     ]:
         path.write_text(NAMES % body)
@@ -361,6 +361,86 @@ with tempfile.TemporaryDirectory() as d:
         accepts([path], *run, says=says)
     path.write_text(NAMES % "data P[a] { P(x: a); }")
     rejects([path], "type parameter a must start with a capital letter")
+    # The label must not hide the call that does not end. For the source to stop, no reading may miss it.
+    for label in ("test", "other"):
+        path.write_text(NAMES % ("fn test(x: N, y: N): N { match x { Z => Z; "
+                                 "S(j) => { let (_, h) = (%s: test(j, y), test(j, test(x, y))); h }; } }" % label))
+        rejects([path], "test may call itself only on a part of the value it matches first")
+    # A number is read as constructors, so no variable has the name of one.
+    for body in ("fn f(Z: N): N { Z }", "Spec Q { fn f(n: N): N; } Impl I : Q { fn f(n) { let g = fn(Z: N) { Z }; g(n) } }",
+                 "fn f(n: N): N { match n as Z { _ => n; } }", "fn f(p: (Z: N, N)): N { Z }", "fn f(n: N): (N, N) { (Z: n, n) }",
+                 "fn f(g: (Z: N) -> N): N { g(Z) }", "data D { D(Z: N); }"):
+        path.write_text(NAMES % body if "Impl" not in body else "Library L { data N { Z; S(N); } } " + body)
+        rejects([path], "variable Z must start with a small letter")
+    # `_` gives no name. As the name of a law it hid a recursion that does not end.
+    for body in ("law _(n: N): S(n) == Z { _(n) }", "fn _(n: N): N { n }", "fn f(_: N): N { _ }", "data D { D(_); }", "fn f: (N, N) { (_, Z) }"):
+        path.write_text(NAMES % body)
+        rejects([path], "_ stands for no name")
+    path.write_text(NAMES % "fn at(g: (_: N, _: N) -> N): N { g(Z, Z) } fn f(_: N, _: N): N { at(fn(_, _) { S(Z) }) }")
+    accepts([path], "f", "Z", "Z", says="S(Z)")
+    # A recursion has no equation, and `e` is not the law outside.
+    path.write_text(NAMES % "law e: Z == Z { refl } law l(n: N): Z == Z { match n as e { Z => e; S(k) => { let h = l(k); e }; } }")
+    rejects([path], "there is no equation e here")
+    # Two versions differ in `f[T]`, beside a variable `f`.
+    old, new = (pathlib.Path(d) / f"{n}.yuta" for n in ("Old", "New"))
+    for p, x in ((old, "Z"), (new, "S(Z)")):
+        p.write_text("Spec A { data N { Z; S(N); } fn f[T](): N { %s } fn g(f: N): N { f[N]() } law l(x: N): g(x) == Z; }" % x)
+    out = subprocess.run([BIN, "--compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
+    assert out.startswith("weaker") and "l is false" in out, out
+    # What is compared is what a declaration means: not the names of its variables, nor `P.B` for `B`.
+    old.write_text("Spec P { data B { L; H; } fn get: B; fn at(x: B): B; law l(x: B): at(x) == get; }")
+    new.write_text("Spec P { data B { L; H; } fn get: P.B; fn at(y: P.B): B; law l(z: B): P.at(z) == P.get; }")
+    impl = path.with_name("Impl.yuta")
+    impl.write_text("Impl I : P { fn get { L } fn at(x) { L } } Proof R : P for I { law l(x) { refl } }")
+    path.write_text("Proof M : Exchange { law get_same { refl } law at_same(x) { refl } }")
+    accepts(["--compare", old, "--", new], says="equivalent\nthe second from the first: the laws are the same\nthe first from the second: the laws are the same")
+    accepts(["--exchange", old, impl, "--", new, impl, "--", path], says="exchangeable")
+    for get in ("get", "P.get"):
+        old.write_text(f"Spec P {{ data B {{ L; H; }} fn get: B; law l: {get} == H; }}")
+        out = subprocess.run([BIN, old, "--fill"], capture_output=True, text=True, timeout=60).stdout
+        assert "fn get { H }" in out, out
+    # Neither is a value that the name of a type hides, nor a law about names that mean nothing.
+    for f, g in (("B", "x: B"), ("x: B", "y: B"), ("P.B", "B")):
+        for p, x in ((old, f), (new, g)):
+            p.write_text("Spec P { data B { B; H; } fn f(%s): B { B } fn g(b: B): B; law l: g(H) == f(H); }" % x)
+        accepts(["--compare", old, "--", new], says="equivalent\nthe second from the first: the laws are the same\nthe first from the second: the laws are the same")
+    old.write_text("Spec P { data B { B; H; } fn f(B): B { B } fn g(b: B): B; law l: g(H) == f(H); }")
+    new.write_text("Spec P { data B { B; H; } fn f(x: B): B { x } fn g(b: B): B; law l: g(H) == f(H); }")
+    out = subprocess.run([BIN, "--compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
+    assert out.startswith("incomparable"), out
+    for law in ("miss == miss", "Miss == Miss", "B(B) == B"):
+        old.write_text("Spec P { data B { B; H; } law l: %s; }" % law)
+        rejects(["--compare", old, "--", old], "")
+    # The laws of an exchange speak of variables, whatever names these had.
+    old.write_text("Spec P { data B { L; H; } data T; fn f(B): B; fn k(T, _: B): T; fn m(s: T, s_new: T): B; fn u: T; }")
+    impl.write_text("Impl I : P { data T { C(B); } fn f(b) { b } fn k(t, b) { C(b) } fn m(s, t) { L } fn u { C(L) } }")
+    path.write_text("Impl M : Exchange { use I; use I'; data SameT(a: T, b: T') { Is(b: B): SameT(I.C(b), I'.C(b)); } fn moveT(s) { match s { I.C(b) => I'.C(b); } } } "
+                    "Proof R : Exchange for M { use I; use I'; law movedT(s) { match s { I.C(b) => Is(b); } } law f_same(x) { refl } law k_same(s, t, h, b) { Is(b) } "
+                    "law m_same(s, t, h, u, v, i) { refl } law u_same { Is(L) } }")
+    accepts(["--exchange", old, impl, "--", old, impl, "--", path], says="exchangeable")
+    # The order in which modules are read is no part of what a name means.
+    for p, x in ((old, "use A; use C;"), (new, "use C; use A;")):
+        p.write_text("Library A { data X { K; L; } } Library C { data Y { K; } } Spec P { %s fn f(X): X; law l: f(K) == K; law m(y: Y): y == K; }" % x)
+    accepts(["--compare", old, "--", new], says="equivalent\nthe second from the first: the laws are the same\nthe first from the second: the laws are the same")
+    # A constructor that stands for one type here and for another there. No type is expected, so its neighbour decides.
+    for l, r in (("A.K == K", "K == C.K"), ("g(A.K, K) == K", "g(K, C.K) == K")):
+        for p, x in ((old, l), (new, r)):
+            p.write_text("Library A { data U { K; } } Library C { data V { K; } } Spec P { use A; use C; fn g[X](x: X, y: X): X { x } law r: %s; }" % x)
+        out = subprocess.run([BIN, "--compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
+        assert "the laws are the same" not in out, out
+    # Parameters without a name can be filled.
+    old.write_text("Spec P { data N { Z; S(N); } fn f(N, _: N): N; law l(n: N, m: N): f(n, m) == m; law k(_: N): f(Z, Z) == Z; }")
+    accepts([old, "--fill"])
+    for p, x in ((old, "A = 0; B = 1;"), (new, "A = 1; B = 0;")):
+        p.write_text("Spec A { data N { %s } fn f(n: N): N { 0 } law l(n: N): f(n) == A; }" % x)
+    out = subprocess.run([BIN, "--compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
+    assert out and not out.startswith("equivalent"), out
+    for p, x in ((old, "Z"), (new, "S(Z)")):
+        p.write_text("Library B { data N { Z; S(N); } fn f[T](): N { %s } fn h(f: N): N { f[N]() } } "
+                     "Spec A { use B; fn out(x: N): N; } Impl I : A { use B; fn out(x) { h(x) } }" % x)
+    path.write_text("Proof P : Exchange { law out_same(x) { refl } }")
+    p = subprocess.run([BIN, "--exchange", old, "--", new, "--", path], capture_output=True, text=True, timeout=60)
+    assert p.returncode and "the two sides differ" in p.stdout + p.stderr, (p.stdout, p.stderr)
 
 # The ring buffer, against the slots of a plain array.
 ring = [HERE / "Ring" / f"{n}.yuta" for n in ("Spec", "Rotation", "Proof")]

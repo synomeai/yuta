@@ -1,0 +1,6 @@
+Spec S {
+  data B { T; F; }
+  type R;
+  law give: (once r: R, T == T);
+  law bad(once r: R, once s: R): T == F;
+}

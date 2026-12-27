@@ -42,11 +42,12 @@ theorem onlyMem {xs : List α} {a} (h : only xs = some a) : a ∈ xs := by
 /-- Independent interpretation on parsed modules. A declaration of the
 current module wins. Else compare all providers, counting a filled Spec
 and the implementation of that name only once. -/
-def named (all : List Module) (home : String) (pick : Item → Option α) : Option (String × α) := do
+def named (all : List Module) (home x : String) (pick : String → Item → Option α) : Option (String × α) := do
   let m ← all.find? (·.name == home)
-  if let some d := m.items.findSome? pick then return (home,d)
+  if let some d := m.items.findSome? (pick (bare home x)) then return (home,d)
   let offers := (near all all.length [home]).filterMap fun k => do
     let n ← all.find? (·.name == k)
+    let pick := pick (bare k x)
     let i ← n.items.find? fun i => (pick i).isSome
     let hole := match i with
       | .fn d => d.body.isNone
@@ -80,12 +81,8 @@ def dataItem (x : String) : Item → Option DataDecl
 
 /-- The declaration whose body runs. -/
 def body (all : List Module) (home x : String) : Option (String × FnDecl) := do
-  let (m,d) ← named all home (fnItem x)
-  if d.body.isSome then return (m,d) else filler all m (fnItem x)
-
-def paramName : Param → String
-  | .mk _ _ "" (some (.name _ x [])) => x
-  | a => a.name
+  let (m,d) ← named all home x fnItem
+  if d.body.isSome then return (m,d) else filler all m (fnItem d.name)
 
 /-- The names that a pattern gives to the parts of a value. -/
 def fits : Pat → Val → Option (List (String × Val))
@@ -113,7 +110,7 @@ def evalAt (all : List Module) : Nat → String → List (String × Val) → Syn
     let declared := fun (x : String) => do
       let (m,d) ← body all home x
       let b ← d.body
-      if d.params.isEmpty then evalAt all n m [] b else return .fn m [] (d.params.map paramName) b
+      if d.params.isEmpty then evalAt all n m [] b else return .fn m [] (d.params.map Param.name) b
     match e with
     | .name _ x ts =>
       match local_ vars x ts with
@@ -129,7 +126,7 @@ def evalAt (all : List Module) : Nat → String → List (String × Val) → Syn
       else if (local_ vars x ts).isNone && x == "refl" then do applyAt all n (← declared x) (← xs.mapM go)
       else do applyAt all n (← go (.name p x ts)) (← xs.mapM go)
     | .call _ f xs => do applyAt all n (← go f) (← xs.mapM go)
-    | .lam _ ps b => if ps.isEmpty then go b else some (.fn home vars (ps.map paramName) b)
+    | .lam _ ps b => if ps.isEmpty then go b else some (.fn home vars (ps.map Param.name) b)
     | .tuple _ a b => return .pair (← go (← a.ty)) (← go b)
     | .bind _ _ p _ x b => do
       let more ← fits p (← go x)
@@ -221,11 +218,11 @@ def typeAt (all : List Module) : Nat → Names → Syn → Ty
   | 0,_,_ => .bad
   | n+1,s,e =>
     let go := typeAt all n s
-    let declared := fun (x : String) (ts xs : List Syn) => match named all s.home (dataItem x) with
+    let declared := fun (x : String) (ts xs : List Syn) => match named all s.home x dataItem with
       | none => .bad
       | some (m,d) =>
-        let (m,_) := if d.ctors.isSome then (m,d) else (filler all m (dataItem x)).getD (m,d)
-        .data m x (ts.map go) (xs.map (s.run all))
+        let (m,_) := if d.ctors.isSome then (m,d) else (filler all m (dataItem d.name)).getD (m,d)
+        .data m d.name (ts.map go) (xs.map (s.run all))
     match e with
     | .same _ a b =>
       match inferAt all n s a,inferAt all n s b with
@@ -254,7 +251,7 @@ def inferAt (all : List Module) : Nat → Names → Syn → Option Ty
         | _,_ => []
       else ps.zip (ts.map (typeAt all n s))
     let result := fun (x : String) (ts xs : List Syn) => do
-      let (m,d) ← named all s.home (fnItem x)
+      let (m,d) ← named all s.home x fnItem
       let rest := d.params.drop xs.length
       let types := known d.tparams ts d.params xs
       let s' := (d.params.zip xs).foldl (fun (t : Names) (a,x) =>
@@ -281,7 +278,7 @@ def inferAt (all : List Module) : Nat → Names → Syn → Option Ty
       | none =>
         if special "absurd" x ts xs || special "inject" x ts xs then none
         else if isUpper x then built x xs else do
-          let (_,d) ← named all s.home (fnItem x)
+          let (_,d) ← named all s.home x fnItem
           let k := d.params.length
           along (s.run all) (← result x ts (xs.take k)) (xs.drop k)
     | .call _ f xs => do along (s.run all) (← inferAt all n s f) xs

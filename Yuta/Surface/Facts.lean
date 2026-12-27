@@ -1,3 +1,4 @@
+import Yuta.Surface.Inputs
 import Yuta.Surface.Says
 
 /-! What is known of terms while a source is read again: that they are types,
@@ -24,9 +25,6 @@ theorem Stays.trans (h : Stays L Q L' Q') (k : Stays L' Q' L'' Q'') : Stays L Q 
     exact ⟨θ,q,e.trans e' h.sub⟩⟩
 theorem Stays.of (sub : ∀ k, L k → L' k) (h : ∀ θ, Q' θ → Q θ) : Stays L Q L' Q' := ⟨sub,fun θ q => ⟨θ,h θ q,.refl _ _⟩⟩
 
-structure IsTy (s : Sig) (Q : SigMap → Prop) (L : String → Prop) (a : Expr) : Prop where
-  live : In L 0 a
-  mean : ∀ θ, Q θ → Ty s.fams (θ.act a)
 structure Is (s : Sig) (Q : SigMap → Prop) (L : String → Prop) (t a : Expr) : Prop where
   live : In L 0 t
   type : In L 0 a
@@ -149,30 +147,4 @@ theorem varIs {x t a} (m : Made L v c) (h : v.vars.lookup x = some (t,a)) : Is s
       · exact .tail _ (ih h)
   exact ⟨(m.vars _ i).1,(m.vars _ i).2,fun θ q => q.2.vars _ i⟩
 
-/-- The part of reaching a constructor that needs the interpretation of the
-    waiting functions. A successful call must give a member of the same type. -/
-def CallsTyped (s : Sig) (n : Nat) : Prop :=
-  ∀ {P L v c t a}, Made L v c → Is s (Now s P L v c) L t a →
-    UK3.mentions (c.waiting.map (·.name)).contains t = true →
-    Says s P L v c (goesOn n t)
-      (fun M r => ∀ u, r = some u → In M 0 u)
-      (fun η r => ∀ u, r = some u → El s.fams (η.act u) (η.act a))
-
-theorem Is.reached {n} (calls : ∀ i, i < n → CallsTyped s i) {t a}
-    (m : Made L v c) (j : Is s (Now s P L v c) L t a) : ValueIs s P L v c a (Reread.reached n t) := by
-  induction n generalizing P L v c t with
-  | zero => exact .deep
-  | succ n ih =>
-    unfold Reread.reached
-    refine j.settle m fun t' j' _ => (Quiet.waits _).then_ fun w e => ?_
-    cases w
-    · exact j'.value m
-    refine Says.next (calls n (Nat.lt_succ_self _) m j' e.symm) fun r M Q d md st k h => ?_
-    cases r with
-    | none => exact (j'.on st).value md
-    | some u =>
-      exact ih (fun i l => calls i (Nat.lt_succ_of_lt l)) md
-        ⟨k u rfl,j.type.mono st.sub,fun θ p => h θ p u rfl⟩
-
-#print axioms Is.reached
 end Surface.Reread

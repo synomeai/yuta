@@ -19,18 +19,16 @@ syntax:
 Unknown values are fresh constants, not variables, so nothing here moves
 between contexts. A stuck match splits the comparison into one for each
 constructor. A case that hands a proof of `Z == S(Z)` to `absurd` cannot
-happen, so there is nothing to compare in it. A `fn(x) { ... }` that takes `x`
-apart has no single equation; it stays a constant that remembers its source,
-and is compared at an unknown `x` where the kernel term has a function. Shared with the translation are the parser, which modules a name
-may come from, the table of type instances and the kernel's `computeAt`. How it
-turns matches, recursion and groups into eliminators is not consulted. -/
+happen, so there is nothing to compare in it. When a function takes its own argument apart, compare the
+source body at fresh arguments against a separately type-checked candidate.
+No candidate is used to resolve a constructor or to interpret the source. -/
 namespace Surface.Reread
 open UK2 UK2.Expr Surface
 open YutaUsage (Mode)
 
 structure View where
-  /-- Set only while testing candidates for this declaration instance. -/
-  hintKey : Option String := none
+  /-- The declaration instance whose syntax is being read. -/
+  owner : String := ""
   w : World
   all : List Module
   mods : List String
@@ -43,34 +41,18 @@ structure View where
 /-- What is known of the unknown values. Reading again after a value was opened
 makes the same constants under the same names, so `parts`, which name its
 fields, are counted apart. -/
-structure Frame where
+structure Case where
   env : UK2.Env
   next : Nat := 0
   parts : Nat := 0
   facts : List (Expr × Expr) := []
 
-/-- A `fn(...)` that is compared where the kernel term has a function. `start`
-is what was known where it was read. -/
-structure Waiting where
-  name : String
-  view : View
-  start : Frame
-  pos : Pos
-  params : List Param
-  body : Syn
-  type : Expr
-
-/-- One way through the matches: what the opened values turned out to be. -/
-structure Case extends Frame where
-  waiting : List Waiting := []
-
-/-- Why a reading stops. A case that is asked for or left out rests on the
-functions that waited until then. -/
+/-- Why a reading stops. -/
 inductive Stop where
   | wrong (msg : String)
-  | open_ (value type : Expr) (waiting : List Waiting)
+  | open_ (value type : Expr)
   /-- What is known in this case is contradictory. -/
-  | never (waiting : List Waiting)
+  | never
   /-- An unknown value does not have this shape. -/
   | impossible
 
@@ -147,22 +129,13 @@ def part (a : Expr) : R Expr := do
   modify fun s => {s with parts := n+1}
   known (partName n) a
 
-def waits (t : Expr) : R Bool :=
-  return anyGlobal ((← get).waiting.map (·.name)).contains t
+/-- Request the shapes of a neutral value. -/
+def openUp (v a : Expr) : R α := throw (.open_ v a)
 
-/-- Ask for the cases of `v`. The functions that wait are kept for them, so
-what is learned of a value with one is known when the case is read again. -/
-def openUp (v a : Expr) : R α := do
-  if ← waits a then throw (.wrong "a match inside fn(...) cannot be compared in a type; give this function a name")
-  throw (.open_ v a (← get).waiting)
-
-/-- This case cannot happen. Everything that was read has its type, a `fn(...)`
-too (`lambda`), so no value of an empty type was made. -/
-def unreachable : R α := do throw (.never (← get).waiting)
+def unreachable : R α := throw .never
 
 /-- `t` under one new binder that stands for the constant `c`. -/
 def bindIn (c t : Expr) : R Expr := do
-  if ← waits t then throw (.wrong "a match inside fn(...) cannot be compared in a type; give this function a name")
   return replace (lift 1 c) (.var 0) 0 (lift 1 t)
 
 /-! Types -/
@@ -177,8 +150,8 @@ def typeNamed (x : String) : R (Option (DataDecl × String)) := do
   for m in v.mods do
     let some mod := v.all.find? (·.name == m) | continue
     if let some (.data d) := itemOf mod x then
-      let by_ := if d.ctors.isSome then none else fillerOf v m fun n => itemOf n x matches some (.data _)
-      return some (d,(by_.map (·.name)).getD m ++ "." ++ x)
+      let by_ := if d.ctors.isSome then none else fillerOf v m fun n => itemOf n d.name matches some (.data _)
+      return some (d,(by_.map (·.name)).getD m ++ "." ++ d.name)
   return none
 
 /-- Where a function name is declared. -/
@@ -189,9 +162,9 @@ def ownerOf (v : View) (x : String) : Option (String × FnDecl) :=
     | _ => none
 
 /-- What a function of `m` is called after the holes are filled. -/
-def baseOf (v : View) (x m : String) (d : FnDecl) : String :=
-  let by_ := if d.body.isSome then none else fillerOf v m fun n => itemOf n x matches some (.fn _)
-  (by_.map (·.name)).getD m ++ "." ++ x
+def baseOf (v : View) (m : String) (d : FnDecl) : String :=
+  let by_ := if d.body.isSome then none else fillerOf v m fun n => itemOf n d.name matches some (.fn _)
+  (by_.map (·.name)).getD m ++ "." ++ d.name
 
 /-- The type that has a constructor of this name. -/
 def makerOf (v : View) (c : String) : Option String :=
@@ -302,23 +275,6 @@ def equalityAt (p : Pos) (a : Expr) : R (String × List Expr) := do
 def within (vars : List (String × Expr × Expr)) (x : R α) : R α :=
   withReader (fun v => {v with vars := vars ++ v.vars}) x
 
-/-- Independent reading of abbreviated arguments, checked against the syntax rule. -/
-def nameOf : Param → String
-  | .mk _ _ "" (some (.name _ x [])) => x
-  | a => a.name
-
-theorem nameOf_eq (a : Param) : nameOf a = a.asBinder.name := by
-  obtain ⟨p,u,n,t⟩ := a
-  by_cases h : n = ""
-  · subst n
-    cases t with
-    | none => rfl
-    | some t =>
-      cases t <;> try rfl
-      rename_i xs
-      cases xs <;> rfl
-  · simp [nameOf, Param.asBinder, h, Param.name]
-
 /-- The answer of `x`, if what it reads is right. -/
 def attempt (x : R α) : R (Option α) := do
   try some <$> x catch
@@ -364,33 +320,16 @@ def opens (c v a : Expr) : R Bool := do
 def leaveBinder (x : R α) : R α := fun v c =>
   match x v c with
   | .ok (r,_) => .ok (r,c)
-  | .error (.open_ t a _) => .error (.open_ t a c.waiting)
   | .error e => .error e
 
-/-- A type below the binder of `c`. Check the condition of bindIn before
-    restoring the old table, while a reference to a local function is visible. -/
+/-- Only requests for names already in scope may cross a binder. -/
 def below (c : Expr) (x : R Expr) : R Expr := do
-  try leaveBinder (do
-    let t ← x
-    if ← waits t then throw (.wrong "a match inside fn(...) cannot be compared in a type; give this function a name")
-    return t)
+  try leaveBinder x
   catch
-    | .open_ v a ws => do
-      if ← opens c v a then throw (.open_ v a ws)
+    | .open_ v a => do
+      if ← opens c v a then throw (.open_ v a)
       throw (.wrong "a match in this type cannot be compared")
-    | .never _ => throw (.wrong "absurd cannot be used in a type")
-    | s => throw s
-
-/-- The body of a function, outside the binder of `c`. There is none when the
-body takes the argument apart. -/
-def outside (c : Expr) (x : R (Expr × Expr)) : R (Option Expr) := do
-  try leaveBinder (do
-    let (b,_) ← x
-    let w ← waits b
-    pure (if w then none else some b))
-  catch
-    | .open_ v a ws => do if ← opens c v a then throw (.open_ v a ws) else pure none
-    | .never _ => pure none
+    | .never => throw (.wrong "absurd cannot be used in a type")
     | s => throw s
 
 /-- The equality that `a` is: its family, the indices of its type and its two sides. -/
@@ -399,34 +338,6 @@ def equation (p : Pos) (m : String) (a : Expr) : R (String × List Expr × Expr 
   let (true,y::x::ix) := (isEq k,all.reverse) | wrong p m
   let _ ← ofE (family (← get).env k)
   return (k,ix.reverse,x,y)
-
-def waitName (n : Nat) : String := "$fn" ++ toString n
-
-/-- Whether `f` is the `fn(...)` at `p` with the same values for its names. -/
-def sameWaiting (p : Pos) (ps : List Param) (body : Syn) (g : Expr) (f : Waiting) : R Bool := do
-  let v ← read
-  unless f.pos == p && f.view.mods == v.mods && f.view.tps == v.tps do return false
-  -- A position alone need not identify a unique subtree. Also compare the
-  -- remaining parameters, since called consumes one at a time.
-  unless SourceEq.params f.params ps && SourceEq.syn f.body body do return false
-  unless (← settle f.type) == (← settle g) do return false
-  -- The values that the body uses.
-  (body.refs (ps.map nameOf)).allM fun x => do
-    match v.vars.lookup x,f.view.vars.lookup x with
-    | some (t,a),some (u,b) => return (← settle t) == (← settle u) && (← settle a) == (← settle b)
-    | none,none => return true
-    | _,_ => return false
-
-/-- A function that waits for its argument. Read again with the same values, it
-is the same constant. -/
-def later (p : Pos) (ps : List Param) (body : Syn) (g : Expr) : R (Expr × Expr) := do
-  let c ← get
-  if let some f ← c.waiting.findM? (sameWaiting p ps body g) then return (.global f.name,g)
-  let x := waitName c.waiting.length
-  let f ← known x g
-  let v ← read
-  modify fun s => {s with waiting := ⟨x,v,c.toFrame,p,ps,body,g⟩ :: s.waiting}
-  return (f,g)
 
 /-! Cases -/
 
@@ -477,25 +388,19 @@ def shapes (v a : Expr) : R (List (R Unit)) := do
       if !inst.ctors.any (·.2 == j) then none else some (shapeOf v k ix row j)
   | _ => throw (.wrong "match on another type")
 
-/-- The functions that waited where a value was asked for, known before it is opened. -/
-def Case.keep (ws : List Waiting) (c : Case) : Case :=
-  let new := ws.take (ws.length - c.waiting.length)
-  {c with waiting := ws, env := {c.env with globals := new.map (fun f => ⟨f.name,⟨reuse,f.type⟩,.external⟩) ++ c.env.globals}}
-
 /-- Compare in every case. The state holds what is known about the case, and is
 the same afterwards. -/
 def everywhere (n : Nat) (x : R Unit) : R Unit := fun v start => do
   match x v start with
-  | .ok _ | .error (.never _) => return ((),start)
+  | .ok _ | .error (.never) => return ((),start)
   | .error (.wrong m) => throw (.wrong m)
   | .error .impossible => throw .impossible
-  | .error (.open_ t a ws) =>
+  | .error (.open_ t a) =>
     match n with
     | 0 => throw (.wrong "too many nested cases to compare")
     | m+1 =>
-      let start' := start.keep ws
-      let (cases,_) ← shapes t a v start'
-      cases.forM fun shape => match shape v start' with
+      let (cases,_) ← shapes t a v start
+      cases.forM fun shape => match shape v start with
         | .error .impossible => return
         | .error s => throw s
         | .ok (_,s) => do let _ ← everywhere m x v {s with next := start.next}
@@ -517,10 +422,50 @@ A yes is what full normal forms would say (`UK3.Names.similarTells`); a no says
 nothing. -/
 def byName (bodies : UK3.Names.Bodies) (l r : Expr) : Bool := (UK3.Names.similar bodies 400 l r steps).1
 
-/-! ### Experimental reading with checked translation hints
+/-! Comparisons use names first, to avoid expanding large programs. -/
 
-There is one scope for all parameters of the lambda. Only its body may
-request cases. No unknown introduced here is returned to the caller. -/
+def look (bodies : UK3.Names.Bodies) (defs : List (String × Expr)) (facts : List (Expr × Expr))
+    (l r : Expr) : E (Bool × Expr × Expr) := do
+  let opened := openedAt (facts.filter (·.1 matches .global _)) 64
+  if byName bodies (opened l) (opened r) then return (true,l,r)
+  let l ← settleIn defs facts (opened l)
+  let r ← settleIn defs facts (opened r)
+  return (l == r,l,r)
+
+
+def equal (fuel : Nat) (l r : Expr) : R Bool :=
+  match fuel with
+  | 0 => tooDeep
+  | _+1 => fun v c =>
+    match look v.bodies v.w.defs c.facts l r with
+    | .ok (yes,_,_) => .ok (yes,c)
+    | .error m => .error (.wrong m)
+where
+  /-- In every case. An impossible case of `x` ends here, not in the caller. -/
+  holds (x : R Bool) : R Bool := do
+    try
+      everywhere 256 do unless ← x do throw (.wrong "")
+      pure true
+    catch _ => pure false
+
+/-- Compare two terms of type `a`, functions at an unknown argument. -/
+def equalAt (fuel : Nat) (a l r : Expr) : R Bool :=
+  match fuel with
+  | 0 => tooDeep
+  | fuel+1 => do
+  if ← equal deep l r then return true
+  match ← settle a with
+  | .pi _ _ x t =>
+    let c ← fresh x
+    -- A case about this argument belongs to this comparison. Replaying
+    -- the caller could give its name to a different binder.
+    equal.holds (equalAt fuel (subst [c] t) (.app l c) (.app r c))
+  | _ => return false
+
+
+/-! A table is supplied by the caller. It is not part of the reading state. -/
+abbrev Hints := List LambdaHint
+
 namespace Hints
 
 /-- Give the local constants used by the instantiated term to a temporary
@@ -552,54 +497,98 @@ def typed (d : Kernel) (t a : Expr) : Bool :=
       | .isFalse _ => false
     | _,_ => false
 
-def instantiate (h : LambdaHint) (g : Expr) : R Expr := do
-  let v ← read
+/-- Substitute current captures before asking the kernel for a derivation.
+The originating scope has no authority over the values of its names. -/
+def prepare (v : View) (c : Case) (h : LambdaHint) : E (Expr × Expr) := do
   unless fixedAt h.slots.length h.term && fixedAt h.slots.length h.type &&
       !anyGlobal (·.startsWith "$") h.term && !anyGlobal (·.startsWith "$") h.type do
-    wrong h.pos "unbound name in lambda hint"
+    throw "unbound name in lambda hint"
   let values ← h.slots.zipIdx.mapM fun (slot,i) => do
     if !uses i h.term && !uses i h.type then return Expr.univ 0
-    let some x := slot | wrong h.pos s!"unnamed variable {i} in lambda hint"
-    let some (u,_) := v.vars.lookup x | wrong h.pos s!"missing capture {x}"
-    settle u
-  let t := subst values h.term
-  let a := subst values h.type
-  let expected ← settle g
-  let some d := context v.w.env.kernel (← get).env [t,a,expected]
-    | wrong h.pos "invalid local context for lambda hint"
-  unless typed d t a && (a == expected || (typed d t expected && (← settle a) == expected)) do
-    wrong h.pos "ill-typed lambda hint"
-  return t
+    let some x := slot | throw s!"unnamed variable {i} in lambda hint"
+    let some (u,_) := v.vars.lookup x | throw s!"missing capture {x}"
+    settleIn v.w.defs c.facts u
+  return (subst values h.term,subst values h.type)
 
-/-- With no waiting names comparison needs just computation and, at
-function types, application to a fresh argument. -/
-def same : Nat → Expr → Expr → Expr → R Bool
-  | 0,_,_,_ => tooDeep
-  | n+1,a,t,u => do
-    let opened := openedAt ((← get).facts.filter (·.1 matches .global _)) 64
-    if byName (← read).bodies (opened t) (opened u) then return true
-    if (← settle t) == (← settle u) then return true
-    let .pi _ _ x b ← settle a | return false
-    let c ← fresh x
-    try
-      everywhere 256 do
-        unless ← same n (subst [c] b) (.app t c) (.app u c) do throw (.wrong "")
-      return true
-    catch _ => return false
+def instantiate (h : LambdaHint) (g : Expr) : R Expr := fun v c =>
+  match prepare v c h, settleIn v.w.defs c.facts g with
+  | .ok (t,a), .ok expected =>
+    match context v.w.env.kernel c.env [t,a,expected] with
+    | none => wrong h.pos "invalid local context for lambda hint" v c
+    | some d =>
+      if typed d t expected &&
+          (a == expected || (typed d t a && (settleIn v.w.defs c.facts a).toOption == some expected))
+      then .ok (t,c) else wrong h.pos "ill-typed lambda hint" v c
+  | .error m,_ | _,.error m => wrong h.pos m v c
 
-def under (readBody : Expr → R Expr) (p : Pos) : List Param → Expr → Expr → R Unit
-  | [],a,t => everywhere 256 do
-    let r ← readBody a
-    unless ← same deep a t r do wrong p "lambda hint disagrees with the source body"
-  | x::xs,a,t => do
+/-- Each leaf records the facts *after* reading the body, still under
+the fresh parameters. No part of this state escapes the comparison. -/
+structure Leaf where
+  args : List Expr
+  goal : Expr
+  value : Expr
+  state : Case
+
+/-- Read a body once per branch, independently of how many candidates
+need to be tried. An empty list still requires a typed candidate. -/
+def leaves (n : Nat) (x : R Expr) (args : List Expr) (a : Expr) (v : View) (start : Case) :
+    Except Stop (List Leaf) := do
+  match x v start with
+  | .ok (r,d) => return [⟨args,a,r,d⟩]
+  | .error .never => return []
+  | .error (.open_ t b) =>
+    match n with
+    | 0 => throw (.wrong "too many nested cases to compare")
+    | m+1 =>
+      let (cases,_) ← shapes t b v start
+      let rows ← cases.mapM fun shape => match shape v start with
+        | .error .impossible => pure []
+        | .error e => throw e
+        | .ok (_,s) => leaves m x args a v {s with next := start.next}
+      return rows.flatten
+  | .error e => throw e
+
+def under (readBody : Expr → R Expr) (p : Pos) :
+    List Param → Expr → List Expr → R (List Leaf)
+  | [],a,args => fun v c => (leaves 256 (readBody a) args.reverse a v c).map (·,c)
+  | x::xs,a,args => do
     let .pi _ _ b e ← settle a | wrong p "missing lambda parameter"
     let c ← fresh b
-    within [(nameOf x,c,b)] (under readBody p xs (subst [c] e) (.app t c))
+    within [(x.name,c,b)] (under readBody p xs (subst [c] e) (c::args))
 
-def verify (readBody : Expr → R Expr) (ps : List Param) (g : Expr) (h : LambdaHint) : R Expr := do
-  let t ← instantiate h g
-  leaveBinder (under readBody h.pos ps g t)
-  return t
+def same (v : View) (t : Expr) (leaf : Leaf) : Bool :=
+  match equalAt deep leaf.goal (apps t leaf.args) leaf.value v leaf.state with
+  | .ok (true,_) => true
+  | _ => false
+
+def verify (checks : List Leaf) (g : Expr) (h : LambdaHint) : R Expr := fun v c =>
+  match instantiate h g v c with
+  | .error e => .error e
+  | .ok (t,_) =>
+    if checks.all (same v t) then .ok (t,c)
+    else wrong h.pos "lambda hint disagrees with the source body" v c
+
+/-- Failure never passes a modified case to the next attempt. -/
+def choose (test : LambdaHint → R Expr) : LambdaHint → List LambdaHint → R Expr
+  | h,[] => test h
+  | h,k::ks => fun v c =>
+    match test h v c with
+    | .error (.wrong _) => choose test k ks v c
+    | r => r
+
+/-- The only lookup in H. Position, owner and syntax narrow the search.
+Every result is independently checked against all the source branches. -/
+def checked (H : Hints) (p : Pos) (ps : List Param) (body : Syn) (g : Expr)
+    (readBody : Expr → R Expr) : R Expr := fun v c =>
+  let candidates := H.filter fun h =>
+    (h.owner == v.owner || h.owner.isEmpty) && h.pos == p &&
+    SourceEq.syn ((Syn.lam p h.params h.body).written (v.w.shorts.get? ·)) (.lam p ps body)
+  match candidates with
+  | [] => wrong p s!"missing lambda hint for {v.owner}" v c
+  | h::hs =>
+    match under readBody p ps g [] v c with
+    | .error e => .error e
+    | .ok (checks,_) => choose (verify checks g) h hs v c
 
 /-- Keep the ordinary lambda rule whenever it produces a term. The whole
 parameter list belongs to one occurrence, even if a later argument splits. -/
@@ -608,31 +597,29 @@ def direct (readBody : Expr → R Expr) (p : Pos) : List Param → Expr → R Ex
   | x::xs,a => do
     let .pi k m b e ← settle a | wrong p "missing lambda parameter"
     let c ← fresh b
-    let t ← within [(nameOf x,c,b)] (direct readBody p xs (subst [c] e))
+    let t ← within [(Param.name x,c,b)] (direct readBody p xs (subst [c] e))
     return .lam k m b (← bindIn c t)
 
-def lambda (owner : String) (p : Pos) (ps : List Param) (body : Syn) (g : Expr)
-    (readBody : Expr → R Expr) : R (Expr × Expr) := do
-  if ps.isEmpty then return (← readBody g,g)
-  let first := Expr.global (freshName (← get).next)
-  try
-    return (← leaveBinder (direct readBody p ps g),g)
-  catch
-    | .open_ u a ws => do
-      if ← opens first u a then throw (.open_ u a ws)
-    | .never _ => pure ()
-    | s => throw s
-  let v ← read
-  let candidates := v.w.hints.filter fun h =>
-    (h.owner == owner || h.owner.isEmpty) && h.pos == p &&
-    SourceEq.syn ((Syn.lam p h.params h.body).written (v.w.shorts.get? ·)) (.lam p ps body)
-  let h::hs := candidates | wrong p s!"missing lambda hint for {owner}"
-  let tryOne := verify readBody ps g
-  let t ← hs.foldl (fun prev h => orElse prev (tryOne h)) (tryOne h)
-  return (t,g)
+/-- A successful reading is either direct or checked. Only a request
+local to this binder or a contradiction calls for the second rule. -/
+def lambda (H : Hints) (p : Pos) (ps : List Param) (body : Syn) (g : Expr)
+    (readBody : Expr → R Expr) : R (Expr × Expr) := fun v c =>
+  let use := fun _ : Unit => (checked H p ps body g readBody v c).map fun (t,d) => ((t,g),d)
+  match direct readBody p ps g v c with
+  | .ok (t,_) => .ok ((t,g),c)
+  | .error (.open_ u a) =>
+    match opens (.global (freshName c.next)) u a v c with
+    | .ok (true,_) => .error (.open_ u a)
+    | .ok (false,_) => use ()
+    | .error s => .error s
+  | .error .never => use ()
+  | .error s => .error s
 end Hints
 
 /-! Reading -/
+
+section
+variable (H : Hints)
 
 mutual
 def type (fuel : Nat) (e : Syn) : R Expr :=
@@ -640,7 +627,7 @@ def type (fuel : Nat) (e : Syn) : R Expr :=
   | 0 => tooDeep
   | fuel+1 => do
   try written fuel e catch
-    | .never _ => wrong e.pos "absurd cannot be used in a type"
+    | .never => wrong e.pos "absurd cannot be used in a type"
     | s => throw s
 
 def written (fuel : Nat) (e : Syn) : R Expr :=
@@ -715,7 +702,7 @@ def armsOf (fuel : Nat) (p : Pos) (same : List (String × Expr × Expr)) (v a : 
     let some vars ← bindPat fuel q v a | armsOf fuel p same v a split want arms
     if split && (q matches .var .. | .wild _) then
       if let .fam k ix ← settle a then
-        let v ← reached fuel v
+        let v ← settle v
         if !(v matches .intro ..) then openUp v (.fam k ix)
     within (vars ++ same) (term fuel b want)
   | [] => do
@@ -784,9 +771,7 @@ def term (fuel : Nat) (e : Syn) (want : Option Expr) : R (Expr × Expr) :=
     armsOf fuel p same v a (arms.any (·.1 matches .ctor ..)) want arms
   | .lam p ps body =>
     let some g := want | wrong p "a function needs a type here"
-    if let some key := (← read).hintKey then
-      Hints.lambda key p ps body g (check fuel body)
-    else lambda fuel p ps body g
+    Hints.lambda H p ps body g (check fuel body)
   | .tuple p a b =>
     let some x := a.ty | wrong p "pair"
     match want with
@@ -808,23 +793,6 @@ def term (fuel : Nat) (e : Syn) (want : Option Expr) : R (Expr × Expr) :=
     let (x,y) := if back then (y,x) else (x,y)
     return (← check fuel b (replace x y 0 (← settle g)),g)
   | _ => wrong e.pos "expected a value"
-
-def lambda (fuel : Nat) (p : Pos) (ps : List Param) (body : Syn) (g : Expr) : R (Expr × Expr) :=
-  match fuel with
-  | 0 => tooDeep
-  | fuel+1 => do
-  match ps with
-  | [] => return (← check fuel body g,g)
-  | a::rest =>
-    let .pi k m x t ← settle g | wrong p "a function of another type"
-    let c ← fresh x
-    match ← outside c (within [(nameOf a,c,x)] (lambda fuel p rest body (subst [c] t))) with
-    | some b => return (.lam k m x (← bindIn c b),g)
-    | none =>
-      -- A function that waits is a value like any other, as its body has its
-      -- type in every case.
-      everywhere 256 (discard <| within [(nameOf a,c,x)] (lambda fuel p rest body (subst [c] t)))
-      later p ps body g
 
 def apply (fuel : Nat) (p : Pos) (f a : Expr) (xs : List Syn) : R (Expr × Expr) :=
   match fuel with
@@ -886,7 +854,7 @@ def function (fuel : Nat) (p : Pos) (x : String) (ts : List Syn) (xs : List Syn)
   if special "inject" x ts xs then wrong p s!"{x} cannot be compared here; give this proof a law of its own" else
   let v ← read
   let some (m,d) := ownerOf v x | wrong p s!"unknown name {x}"
-  let base := baseOf v x m d
+  let base := baseOf v m d
   let call := fun (f : FnInfo) => do
     let head := Expr.global f.key
     apply fuel p head f.ty xs
@@ -907,41 +875,6 @@ def function (fuel : Nat) (p : Pos) (x : String) (ts : List Syn) (xs : List Syn)
   | [] => wrong p s!"{x} was not translated for these arguments"
   | _ => wrong p s!"the type parameters of {x} are not clear here"
 
-/-- The source of a waiting function, at the argument `x`. -/
-def called (fuel : Nat) (f : Waiting) (x : Expr) : R Expr :=
-  match fuel with
-  | 0 => tooDeep
-  | fuel+1 => do
-  let a::ps := f.params | throw (.wrong "fn")
-  let .pi _ _ d t ← settle f.type | throw (.wrong "fn")
-  let (r,_) ← withReader (fun _ => f.view) (within [(nameOf a,x,d)] (lambda fuel f.pos ps f.body (subst [x] t)))
-  return r
-
-/-- `r` after the call of a waiting function that it is stuck on. -/
-def goesOn (fuel : Nat) (r : Expr) : R (Option Expr) :=
-  match fuel with
-  | 0 => tooDeep
-  | fuel+1 => do
-  match r with
-  | .app g y => do
-    if let .global k := g then
-      if let some f := (← get).waiting.find? (·.name == k) then return some (← called fuel f y)
-    return (← goesOn fuel g).map (.app · y)
-  | .elim k i m bs x => do return (← goesOn fuel x).map (.elim k i m bs ·)
-  | .split x m b => do return (← goesOn fuel x).map (.split · m b)
-  | _ => return none
-
-/-- A value that is taken apart. A function that waits is called where the
-value is stuck on it. -/
-def reached (fuel : Nat) (v : Expr) : R Expr :=
-  match fuel with
-  | 0 => tooDeep
-  | fuel+1 => do
-  let v ← settle v
-  unless ← waits v do return v
-  let some v ← goesOn fuel v | return v
-  reached fuel v
-
 /-- The names a pattern gives to the parts of a value, or `none` when the
 value has another shape. An unknown value is opened first. -/
 def bindPat (fuel : Nat) (q : Pat) (v a : Expr) : R (Option (List (String × Expr × Expr))) :=
@@ -953,7 +886,7 @@ def bindPat (fuel : Nat) (q : Pat) (v a : Expr) : R (Option (List (String × Exp
   | .var _ x => return some [(x,v,a)]
   | .tuple p l r =>
     let .sigma _ _ s t ← settle a | wrong p "a pair pattern for another type"
-    let v ← reached fuel v
+    let v ← settle v
     let .pack _ x y := v | openUp v (← settle a)
     let some xs ← bindPat fuel l x s | return none
     let some ys ← bindPat fuel r y (subst [x] t) | return none
@@ -962,7 +895,7 @@ def bindPat (fuel : Nat) (q : Pat) (v a : Expr) : R (Option (List (String × Exp
     let .fam k ix ← settle a | wrong p "a constructor pattern for another type"
     let some inst := (← read).w.instOf k ix | wrong p "a constructor pattern for another type"
     let some (_,j) := inst.ctors.find? (·.1 == c) | wrong p s!"{c} builds another type"
-    let v ← reached fuel v
+    let v ← settle v
     let .intro _ i xs := v | openUp v (.fam k ix)
     if i != j then return none
     let some row := (← ofE (family (← get).env k)).rows[j]? | wrong p "missing constructor"
@@ -983,100 +916,11 @@ def bindAll (fuel : Nat) (k : String) (qs : List Pat) (xs : List Expr) (fs : Lis
   | _,_,_ => return some []
 end
 
-/-! Comparing -/
-
-/-- `t` with `f` of the value that it is stuck on, if `f` gives one. -/
-def stuckOn (f : Expr → R (Option Expr)) : Expr → R (Option Expr)
-  | .app g y => do return (← stuckOn f g).map (.app · y)
-  | .elim k i m bs x => do
-    if let some x ← stuckOn f x then return some (.elim k i m bs x)
-    return (← f x).map (.elim k i m bs ·)
-  | .split x m b => do
-    if let some x ← stuckOn f x then return some (.split x m b)
-    return (← f x).map (.split · m b)
-  | _ => return none
-
-/-- Whether the kernel term `l` computes to the source term `r`. Only `r`, and what
-was opened, can have waiting functions in it. Then this goes as `UK3.Names.similar` does, from
-head form to head form, and a waiting function is one more name to unfold. -/
-def equal (fuel : Nat) (l r : Expr) : R Bool :=
-  match fuel with
-  | 0 => tooDeep
-  | fuel+1 => do
-  let bodies := (← read).bodies
-  let opened := openedAt ((← get).facts.filter (·.1 matches .global _)) 64
-  let (l,r) := (opened l,opened r)
-  if byName bodies l r then return true
-  let asked ← (← get).facts.filterM fun (v,_) => waits v
-  unless (← waits r) || !asked.isEmpty do return (← settle l) == (← settle r)
-  if let .global k := r then
-    if let some f := (← get).waiting.find? (·.name == k) then
-      let .pi _ _ d _ ← settle f.type | return false
-      let c ← fresh d
-      return ← holds do equal fuel (.app l c) (← called deep f c)
-  let head := UK3.Names.weak UK3.Names.none_ deep
-  let (l,r) := (head l,head r)
-  let all := fun (xs ys : List Expr) => do
-    return xs.length == ys.length && (← (xs.zip ys).allM fun (x,y) => equal fuel x y)
-  let under := fun (a x y : Expr) => do
-    let c ← fresh a
-    holds (equal fuel (subst [c] x) (subst [c] y))
-  match l,r with
-  -- These are equal when their parts are.
-  | .lam k b a t,.lam j c x y | .pi k b a t,.pi j c x y =>
-    return k == j && b == c && (← equal fuel a x) && (← under a t y)
-  | .fam k xs,.fam j ys => return k == j && (← all xs ys)
-  | .intro k i xs,.intro j n ys => return k == j && i == n && (← all xs ys)
-  | .pack a x y,.pack b u v => return (← equal fuel a b) && (← all [x,y] [u,v])
-  | _,_ => pure ()
-  -- These may be equal in another way too.
-  if ← match l,r with
-    | .elim k i m bs x,.elim j n o cs y => if k == j && i == n then holds (all (m::x::bs) (o::y::cs)) else pure false
-    | .app f x,.app g y => holds (all [f,x] [g,y])
-    | _,_ => pure false
-  then return true
-  let age := UK3.Names.age bodies
-  let reveal := UK3.Names.reveal bodies
-  match age l,age r with
-  | some i,some j => equal fuel (if j ≤ i then reveal l else l) (if i ≤ j then reveal r else r)
-  | some _,none => equal fuel (reveal l) r
-  | none,some _ => equal fuel l (reveal r)
-  | none,none =>
-    if let some r ← goesOn deep r then return ← equal fuel l r
-    -- What is known of values that are not constants needs normal forms.
-    let (x,y) := (← settle l,← settle r)
-    unless x == l && y == r do return ← equal fuel x y
-    -- A value with a waiting function that was opened, as the kernel writes it.
-    let known := fun s => do
-      let some (_,t) ← asked.findM? fun (v,_) => equal fuel s v | return none
-      return some t
-    let some l ← stuckOn known l | return false
-    equal fuel l r
-where
-  /-- In every case. An impossible case of `x` ends here, not in the caller. -/
-  holds (x : R Bool) : R Bool := do
-    try
-      everywhere 256 do unless ← x do throw (.wrong "")
-      pure true
-    catch _ => pure false
-
-/-- Compare two terms of type `a`, functions at an unknown argument. -/
-def equalAt (fuel : Nat) (a l r : Expr) : R Bool :=
-  match fuel with
-  | 0 => tooDeep
-  | fuel+1 => do
-  if ← equal deep l r then return true
-  match ← settle a with
-  | .pi _ _ x t =>
-    let c ← fresh x
-    -- A case about this argument belongs to this comparison. Replaying
-    -- the caller could give its name to a different binder.
-    equal.holds (equalAt fuel (subst [c] t) (.app l c) (.app r c))
-  | _ => return false
+end
 
 /-- Whether the kernel term `t` of the type `a` is what `body` says in this case. -/
-def sameBody (p : Pos) (name : String) (body : Syn) (a t : Expr) : R Unit := do
-  let r ← check deep body a
+def sameBody (H : Hints) (p : Pos) (name : String) (body : Syn) (a t : Expr) : R Unit := do
+  let r ← check H deep body a
   unless ← equalAt deep a t r do
     wrong p s!"{name} was translated to something else:\n  source {(← read).w.print [] (← settle r)}\n  kernel {(← read).w.print [] (← settle t)}"
 
@@ -1093,7 +937,7 @@ private def pretty (t : Expr) : R String := do
   return (← read).w.print [] ((← settle t))
 
 /-- Compare a type and its constructors with the kernel family. -/
-private def data (i : Inst) (d : DataDecl) : R Unit := do
+private def data (H : Hints) (i : Inst) (d : DataDecl) : R Unit := do
   let f ← ofE (family (← get).env i.family)
   let group := (← read).w.insts.filter (·.family == i.family)
   let tags := group.flatMap fun j => j.ctors.map (·.2)
@@ -1107,7 +951,7 @@ private def data (i : Inst) (d : DataDecl) : R Unit := do
     | [],seen => unless seen.length == f.indices.length do wrong d.pos s!"{d.name} has other indices"
     | a::ps,seen => do
       let some t := a.ty | wrong a.pos "missing type"
-      let x ← type deep t
+      let x ← type H deep t
       let some y := f.indices[seen.length]? | wrong a.pos "too many indices"
       unless ← sameType x (subst seen.reverse y) do wrong a.pos s!"{a.name} has another type"
       let c ← fresh x
@@ -1119,13 +963,13 @@ private def data (i : Inst) (d : DataDecl) : R Unit := do
     let rec fields : List (Param × Field) → List Expr → R Unit
       | [],seen => do
         let made ← match c.result with
-          | some r => type deep r
+          | some r => type H deep r
           | none => pure (.fam i.family i.sort)
         unless ← sameType made (.fam i.family (row.result.map (subst seen))) do
           wrong c.pos s!"{c.name} builds another type"
       | (a,g)::rest,seen => do
         let some t := a.ty | wrong a.pos "missing type"
-        let x ← type deep t
+        let x ← type H deep t
         let b := g.binding i.family
         unless (← sameType x (subst seen b.ty)) && b.mode == (← modeOf a.usage t false) do
           wrong a.pos s!"a field of {c.name} differs from its source"
@@ -1147,7 +991,7 @@ def proofOnly : Expr → Bool
 
 /-- Whether the reader can read the body of a law. There is no reading of
 `inject(e)`. -/
-def readable (d : FnDecl) : Bool := !((d.body.map (·.refs (d.params.map nameOf))).getD []).contains "inject"
+def readable (d : FnDecl) : Bool := !((d.body.map (·.refs (d.params.map Param.name))).getD []).contains "inject"
 
 /-- The bodies of the functions, and of the laws that they take a value from: what
 such a law returns is part of what the function computes. The cases of a law
@@ -1170,12 +1014,12 @@ def running (w : World) : List (String × Expr) :=
     | _ => defs) w.defs
 
 /-- Compare the kernel term `t` of the type `a` with `body`, below the names of its parameters. -/
-def enter (p : Pos) (name : String) (own : View) (body : Syn) : List String → Expr → Expr → List (String × Expr × Expr) → R Unit
-  | [],a,t,vars => withReader (fun _ => {own with vars}) (everywhere 256 (sameBody p name body a t))
+def enter (H : Hints) (p : Pos) (name : String) (own : View) (body : Syn) : List String → Expr → Expr → List (String × Expr × Expr) → R Unit
+  | [],a,t,vars => withReader (fun _ => {own with vars}) (everywhere 256 (sameBody H p name body a t))
   | x::xs,a,t,vars => do
     let .pi _ _ b e ← settle a | wrong p "missing parameter"
     let c ← fresh b
-    enter p name own body xs (subst [c] e) (.app t c) ((x,c,b)::vars)
+    enter H p name own body xs (subst [c] e) (.app t c) ((x,c,b)::vars)
 
 /-- What the kernel has checked is the entry, not our own record `f` of it. -/
 private def recorded (f : FnInfo) (d : FnDecl) : R Expr := do
@@ -1186,7 +1030,7 @@ private def recorded (f : FnInfo) (d : FnDecl) : R Expr := do
 
 /-- Compare the type of a declaration, then the equations of its body.
 `says` is the declaration that gives the types: the hole, if there is one. -/
-private def declaration (f : FnInfo) (says d : FnDecl) (own : View) : R Unit := do
+private def declaration (H : Hints) (f : FnInfo) (says d : FnDecl) (own : View) : R Unit := do
   let some out := says.out | wrong says.pos "missing type"
   let start ← get
   let checked ← recorded f d
@@ -1199,14 +1043,14 @@ private def declaration (f : FnInfo) (says d : FnDecl) (own : View) : R Unit := 
     | [],.arrow _ once ps out => says_ fuel ps once out a
     | [],.tuple p b out =>
       let some t := b.ty | wrong p "missing type"
-      let .sigma m n x e ← settle a | alike p (← type deep (.tuple p b out)) a
+      let .sigma m n x e ← settle a | alike p (← type H deep (.tuple p b out)) a
       says_ fuel [] false t x
       let c ← fresh x
       within [(b.name,c,x)] do
         unless m == (← modeOf b.usage t false) && n == (← modeOf none out false) do
           wrong p s!"a pair in {d.name} is used differently"
         says_ fuel [] false out (subst [c] e)
-    | [],_ => alike out.pos (← type deep out) a
+    | [],_ => alike out.pos (← type H deep out) a
     | b::ps,_ =>
       let some t := b.ty | wrong b.pos "missing type"
       let m ← modeOf b.usage t says.law
@@ -1221,9 +1065,9 @@ private def declaration (f : FnInfo) (says d : FnDecl) (own : View) : R Unit := 
   let some whole := (← read).w.defs.lookup f.key | if says.law then return else wrong d.pos s!"{d.name} has no translation"
   -- What runs has every name unfolded. Where the entry says the same, its name will do.
   let whole := if (own.bodies f.key).isSome then .global f.key else whole
-  let names := d.params.map nameOf
+  let names := d.params.map Param.name
   set start
-  enter d.pos d.name own body names f.ty whole []
+  enter H d.pos d.name own body names f.ty whole []
 
 /-- The checked bodies of the functions, the oldest numbered lowest: only those
 that are what runs once every name in them is unfolded. -/
@@ -1243,18 +1087,15 @@ structure Reading where
   /-- The modules whose declarations are read. -/
   of : Option (List String) := none
 
-/-- Experimental switch for the command line and differential tests. -/
-def useLambdaHints := false
-
 /-- Read modules again and compare them with the world they were checked in.
 `only` is one function with type parameters, read at unknown types with all that
 it uses at them. -/
-def compare (all : List Module) (w : World) (only : Option String := none) (what : Reading := {}) (hints := useLambdaHints) : Err Unit := do
+def compareWith (H : Hints) (all : List Module) (w : World) (only : Option String := none) (what : Reading := {}) : Err Unit := do
   let go := fun (v : View) (x : R Unit) => match (x.run v).run {env := w.env} with
     | .ok _ => (pure () : Err Unit)
     | .error (.wrong m) => throw s!"the translation differs from its source, or could not be compared: {m}"
     | .error (.open_ ..) => throw "a match in this type cannot be compared"
-    | .error (.never _) | .error .impossible => throw "absurd cannot be used in a type"
+    | .error (.never) | .error .impossible => throw "absurd cannot be used in a type"
   let w := {w with defs := running w}
   unless w.sorted do throw "types that share a family are not told apart"
   let checked := bodiesOf w
@@ -1272,7 +1113,7 @@ def compare (all : List Module) (w : World) (only : Option String := none) (what
         if what.whole && only.isNone && d.tparams.isEmpty && !w.insts.any (·.ref.key == key) then fail d.pos s!"{d.name} was not translated"
         for i in w.insts do
           if i.ref.key == key && mine i.ref.args then
-            go {base with tps := d.tparams.zip i.ref.args, hintKey := if hints then some key else none} (data i d)
+            go {base with tps := d.tparams.zip i.ref.args, owner := key} (data H i d)
       | .fn d =>
         if what.of.any (!·.contains m.name) then continue
         -- The Spec says what a filler must be, in the names of the Spec.
@@ -1294,10 +1135,13 @@ def compare (all : List Module) (w : World) (only : Option String := none) (what
             found := true
             continue
           let given := (says.tparams.zip (e.tps.map (·.2)))
-          let hintKey := if hints then some f.key else none
-          go {view with tps := given, law := d.law, hintKey} (declaration f says d {base with tps := e.tps, law := d.law, hintKey})
+          go {view with tps := given, law := d.law, owner := f.key} (declaration H f says d {base with tps := e.tps, law := d.law, owner := f.key})
           found := true
         unless found do fail d.pos s!"{d.name} was not translated"
+
+/-- Extract the table at the boundary, before starting the reader. -/
+def compare (all : List Module) (w : World) (only : Option String := none) (what : Reading := {}) :=
+  compareWith w.hints all w only what
 
 /-- What fills the declaration `k` of a Spec, as the source says it. -/
 def filled (all : List Module) (k : String) : String :=
@@ -1352,25 +1196,38 @@ def joined (all : List Module) (out : World) (p : Placed) : Err Unit := do
       unless f.key == to && p.names.consts.get? k == some to && (to == base || to.startsWith (base ++ "[")) &&
         g.tps.map (·.2) == e.tps.map (filledRef all ·.2) do wrong ()
 
+/-- A table for each separate translation. Missing tables are empty. -/
+structure Tables where
+  linked : Hints := []
+  parts : List Hints := []
+  trials : List Hints := []
+
+def Tables.ofBuilt (b : Built) : Tables :=
+  ⟨b.world.hints, b.parts.map (·.part.world.hints), b.trials.map (·.2.2.hints)⟩
+
 /-- Everything that was checked, read again. A function is read where it was
 made: in the part of its module, whose holes are unknown there, so what fills
 them does not matter. What no part made for itself was made while a hole was
 filled, and is read in the linked world, with the types. -/
-def everything (all : List Module) (b : Built) (joins := true) (hints := useLambdaHints) : Err Unit := do
+def everythingWith (H : Tables) (all : List Module) (b : Built) (joins := true) : Err Unit := do
   let among := fun (all ms : List Module) => let names := ms.map (·.name); all.filter fun m => names.contains m.name
   -- One program is read, in every part: what the linked world wrote out.
   let full ← b.world.written all
   let mut done := {}
-  for p in b.parts do
+  for (p,i) in b.parts.zipIdx do
     let mods := among full p.part.modules
     let mine := (mods.filter fun m => p.part.spec.isNone || m.of == p.part.spec).map (·.name)
-    compare mods p.part.world none {whole := false, of := some mine} hints
+    compareWith (H.parts[i]?.getD []) mods p.part.world none {whole := false, of := some mine}
     if joins then joined full b.world p
     for (k,(e : FnEntry)) in p.part.world.fns do
       unless (e.state matches .done _) && p.names.name k == k do continue
       unless b.world.fns.any (·.1 == k) do throw s!"linking lost {k}"
       if mine.any fun m => k.startsWith (m ++ ".") then done := done.insert k
-  compare full b.world none {done} hints
-  for (ms,key,w) in b.trials do compare (← w.written (among all ms)) w (some key) {} hints
+  compareWith H.linked full b.world none {done}
+  for ((ms,key,w),i) in b.trials.zipIdx do
+    compareWith (H.trials[i]?.getD []) (← w.written (among all ms)) w (some key)
+
+def everything (all : List Module) (b : Built) (joins := true) : Err Unit :=
+  everythingWith (Tables.ofBuilt b) all b joins
 
 end Surface.Reread

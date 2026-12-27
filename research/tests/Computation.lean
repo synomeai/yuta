@@ -1,5 +1,6 @@
 import research.Computation
 import Tests.Certified
+import Yuta.Surface.Closed
 
 namespace Tests.Computation
 open Surface UK2 Yuta.Computation Tests.Certified
@@ -31,19 +32,14 @@ def functions : String := "Library M { data N { Z; S(N); }
   fn discard(x: N): N { Z }
   fn one(): N { S(Z) } }"
 
-private def get (w : World) (key : String) : E (Fed w.env.kernel) := do
-  let some e := w.fns.lookup key | throw "missing declaration"
-  let .done f := e.state | throw "missing definition"
-  Fed.load w.env.kernel (.global f.key) f.ty
-
 def distinguish : E Bool := do
-  let b ← Surface.accept (← parse "functions" functions)
-  let a ← get b.world "M.keep"
-  let c ← get b.world "M.discard"
-  let x ← get b.world "M.one"
+  let c ← (release (← certify build (← parse "functions" functions))).close
+  let a ← c.fn "M.keep"
+  let d ← c.fn "M.discard"
+  let x ← c.fn "M.one"
   let z ← (← a.apply x).view
-  let w ← (← c.apply x).view
-  return !a.view.isOk && !c.view.isOk && Observation.same z (← x.view) &&
+  let w ← (← d.apply x).view
+  return !a.view.isOk && !d.view.isOk && Observation.same z (← x.view) &&
     !Observation.same z w
 
 #guard distinguish.toOption == some true

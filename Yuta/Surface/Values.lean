@@ -1,4 +1,5 @@
-import Yuta.Surface.Tables
+import Yuta.Surface.Image
+import Yuta.Kernel.OneContext.Placed
 import Yuta.Surface.Meaning
 
 /-! Values of the source and closed kernel terms. `At K v t A` says that the
@@ -275,4 +276,33 @@ theorem applySplit {n home vars ps b v vs r} (h : applyAt all n (.fn home vars p
       · rename_i e; cases e
       · rename_i no _ _ e; cases e; exact (no rfl).elim
       · rename_i e; cases e; exact applyNil
+end Surface.Reread
+
+namespace Surface.Reread
+open UK2 UK3
+open _root_.Param (Sig)
+open OneContext.Moves (Ev Shut El)
+variable {s : Sig} {M : Marks} {all : List Module}
+
+/-- Equal members of `A`, functions at every closed argument. -/
+inductive Meets (s : Sig) : Expr → Expr → Expr → Prop where
+  | same : Ev l r → Meets s A l r
+  | each : Ev A (.pi k m X B) → (∀ u, Shut u → El s.fams u X → Meets s (UK2.subst [u] B) (.app l u) (.app r u)) → Meets s A l r
+
+/-- What is equal at every argument has the same values. -/
+theorem At.meets {A l r} (h : Meets s A l r) : ∀ {K w}, At s M all K w r A → At s M all K w l A := by
+  induction h with
+  | same e => exact fun j => j.conv e (.refl _)
+  | each e _ ih =>
+    intro K w j
+    have j := j.conv (.refl _) e.symm
+    refine At.conv ?_ (.refl _) e
+    rcases j.ofPi with ⟨rfl,p⟩ | ⟨_,_,_,_,rfl⟩
+    · exact .proof p
+    · rw [At.eq]
+      refine .fn (.refl _) fun {k' m' X B} e' J n lt w u r sh i a ap => ?_
+      obtain ⟨eX,eB⟩ := e'.ofPi
+      have i' := i.conv eX.symm
+      exact (ih u sh i' (j.app lt sh i' (a.conv (.refl _) eX) ap)).conv (.refl _) (eB.inst (.refl _)).symm
+
 end Surface.Reread

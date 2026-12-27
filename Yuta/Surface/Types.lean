@@ -12,7 +12,7 @@ abbrev Synth := Scope → Syn → Option Expr → M (Expr × Expr)
 
 def findType (w : World) (mods : List String) (x : String) :
     Option (String × DataDecl × List String) :=
-  mods.findSome? fun m => w.types.find? (·.1 == m ++ "." ++ x)
+  mods.findSome? fun m => w.types.find? (·.1 == m ++ "." ++ bare m x)
 
 /-- Follow a hole to the type that fills it. -/
 def fillType (w : World) (key : String) : String :=
@@ -86,7 +86,7 @@ where
     return t
 
 def lookupDecl (t : TRef) : M (DataDecl × List String) := do
-  let some (_,d) := (← get).types.find? (·.1 == t.key) | throw s!"unknown type {t.show false}"
+  let some (_,d) := (← get).types.find? (·.1 == t.key) | throw (.said s!"unknown type {t.show false}")
   return d
 
 def declScope (t : TRef) : M (DataDecl × Scope) := do
@@ -118,7 +118,7 @@ partial def reachable (todo seen : List TRef) : M (List TRef) := do
   | t::ts =>
     if seen.contains t then reachable ts seen else
     if seen.length > 200 || t.size > 2000 then
-      throw s!"type {(seen.getLast?.getD t).show false} expands without end"
+      throw (.said s!"type {(seen.getLast?.getD t).show false} expands without end")
     reachable (ts ++ (← mentioned t)) (t::seen)
 
 def mentions (u t : TRef) : M Bool :=
@@ -166,11 +166,11 @@ def eqFamily (a : Expr) : M (String × List Expr) := do
       let f ← family w.env k
       pure ("=" ++ k,ix,f.indices ++ [fam k ((List.range ix.length).reverse.map .var)])
     | _ =>
-      if anyVar (fun _ => true) a then throw "equality at this type is not supported"
+      if anyVar (fun _ => true) a then throw (.said "equality at this type is not supported")
       closed w a
   let w ← get
   if (w.env.families.lookup key).isNone then
-    let some last := types.getLast? | throw "equality"
+    let some last := types.getLast? | throw (.said "equality")
     let stored := types.map fun t => Field.stored (.index t)
     let n := ix.length
     let result := (List.range n).reverse.map (fun i => .var (i+1)) ++ [.var 0,.var 0]
@@ -304,17 +304,17 @@ partial def general (term : Checker) (synth : Synth) (wide : Bool) (t : TRef) : 
         let ref := fill h.ref
         if !ref.named then return ← refType term synth ref
         return ← (← instance_ term synth ref).whole (← get)
-      let some e := b.fns.lookup k | throw s!"{k} is not known"
+      let some e := b.fns.lookup k | throw (.said s!"{k} is not known")
       let owner := (k.splitOn ".").head!
       return (← synth {mods := [owner], live := false} (.name {} e.decl.name (e.tps.map fun (_,t) => .known (fill t))) none).1
-    | _ => throw "a family depends on more than names"
+    | _ => throw (.said "a family depends on more than names")
   let k := (← get).base.getD b |>.env.kernel
   return some ⟨n.name,args,⟨k.fams,k.log⟩⟩
 
 /-- Declare a type on first use, with every type it depends on. -/
 partial def instance_ (term : Checker) (synth : Synth) (t : TRef) : M Inst := do
   if let some i := (← get).insts.find? (·.ref == t) then return i
-  unless t.named do throw s!"{t.show false} has no constructors"
+  unless t.named do throw (.said s!"{t.show false} has no constructors")
   let (group,others) ← groupOf t
   for u in others do discard <| instance_ term synth u
   -- Every part that uses these types must list them in one order, whoever is
@@ -349,9 +349,9 @@ partial def instance_ (term : Checker) (synth : Synth) (t : TRef) : M Inst := do
       info := d.info, ctors := cs.zipIdx tag, opaque_ := abstracted}
     made := made ++ [one]
     tag := tag + cs.length
-  let some head := made.head? | throw "empty type group"
+  let some head := made.head? | throw (.said "empty type group")
   unless made.all (·.info == head.info) do
-    throw s!"{label}: types that refer to each other must all be data or all be type"
+    throw (.said s!"{label}: types that refer to each other must all be data or all be type")
   modify fun w => {w with insts := w.insts ++ made}
   let mut indices : List Expr := if sorted then [.fam sortKey []] else []
   let mut rows : List Row := []
@@ -395,10 +395,10 @@ partial def instance_ (term : Checker) (synth : Synth) (t : TRef) : M Inst := do
   let env := (← get).env
   match env.family label head.info shape (hole := head.opaque_) (known := known) with
   | .ok env => modify fun w => {w with env}
-  | .error "opaque resource in data" =>
+  | .error .holdsResource =>
     failAt d.pos s!"data {d.name} holds a resource; declare it with 'type'"
-  | .error m => failAt d.pos s!"{label}: {m}"
-  let some i := made.find? (·.ref == t) | throw "empty type group"
+  | .error m => failAt d.pos s!"{label}: {m.show}"
+  let some i := made.find? (·.ref == t) | throw (.said "empty type group")
   return i
 end
 

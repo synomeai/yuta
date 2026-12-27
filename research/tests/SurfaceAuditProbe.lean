@@ -100,7 +100,7 @@ def call (w : World) (name : String) (inputs : List String) : Err String := do
     let some head := M1.Total.normalizeTyped ⟨sig,valid⟩ [] ty | throw "unformed function type"
     unless head == (← compute ty) do throw "function type normalization mismatch"
     let .pi _ _ a b := head | throw "expected pi"
-    let (x,next) ← (do full (← check {mods := e.scope} (← parseTerm src) a) : M Expr).run world
+    let (x,next) ← world.step (do full (← check {mods := e.scope} (← parseTerm src) a))
     world := next
     t := .app t x
     ty := UK2.subst [x] b
@@ -113,7 +113,7 @@ def call (w : World) (name : String) (inputs : List String) : Err String := do
     unless directNF == (← compute t) do throw "old and direct normal forms differ"
     let val ← Machine.view env (← Machine.load env [] t)
     unless val == (← UK25.payload env limit directNF) do throw "payload mismatch"
-    return ← Surface.run w key inputs
+    return ← w.run key inputs
 
 def probe (paths : List String) : ExceptT String IO String := do
   let modules ← paths.mapM fun stem => do

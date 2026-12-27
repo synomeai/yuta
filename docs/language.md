@@ -49,7 +49,7 @@ Proof ByChain : Queue for Chain {
 ```sh
 yuta Spec.yuta Client.yuta                       # 穴を残したまま検査
 yuta Spec.yuta Chain.yuta Client.yuta --run two A B   # 部品とつないで実行
-yuta Spec.yuta --fill                            # 実装と証明を探す。法則どうしの矛盾も探す
+yuta Spec.yuta --fill                            # 実装と証明を探す。法則の矛盾、余分、不足も示す
 yuta --compare A.yuta -- B.yuta                  # 2つの仕様を比べる
 yuta --exchange OLD.yuta -- NEW.yuta             # 動いたまま交換する条件を出す
 ```
@@ -116,6 +116,7 @@ Draft.yuta:4:75: ?rest
 別々の枝で同じ名前を使ったり、内側の `let` で外側の名前を使い直したりできます。
 `refl`、`absurd`、`inject` は、関数、法則、引数、変数などの名前にできません。
 `id[N]` のように型の引数を付けた名前は、同じ名前の変数があっても宣言を指します。
+変数(引数、`let`、パターン、`as`、組の型の名前)は小文字で、型、型引数、構成子は大文字で始めます。だから変数が構成子を隠すことはなく、`250` のような数はいつでも宣言した構成子を指します。
 
 | 書き方 | 意味 |
 |---|---|

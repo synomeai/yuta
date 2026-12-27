@@ -22,10 +22,10 @@ partial def fillRef (w : World) : TRef → TRef
 /-- Run a step of the translation in the linked world. A hole with type
 parameters may be used at types that its own part never mentions, so what
 fills it is made here. -/
-def atUse (what : String) (w : World) (x : M α) : Err (α × World) :=
+def atUse (what : String) (w : World) (x : M α) : Except Refusal (α × World) :=
   match x.run w with
   | .ok r => return r
-  | .error m => throw s!"what fills {what} does not work at these types: {m}"
+  | .error m => throw (.filling what m)
 
 /-- The linked program, with some declarations of a part in it. -/
 structure Linking where
@@ -45,20 +45,20 @@ def Linking.shape (l : Linking) (f : Family) : Family :=
   at_ l.out.env.kernel.view (at_ l.names.map f)
 
 /-- A constant that the part has, for the elaborator. -/
-def Linking.constant (l : Linking) (k : String) (b : Binder) (body : Expr) : Err Linking := do
+def Linking.constant (l : Linking) (k : String) (b : Binder) (body : Expr) : Except Refusal Linking := do
   let i : Made := .const k b (some body)
   unless l.single do return {l with out := {l.out with env := l.out.env.know i}}
-  let some env := l.out.env.push i | throw s!"{k} does not fit what fills its holes: {l.out.env.reason b.ty (some body)}"
+  let some env := l.out.env.push i | throw (.said s!"{k} does not fit what fills its holes: {(l.out.env.reason b.ty (some body)).show}")
   return {l with out := {l.out with env}}
 
 /-- The next type of the part `w`. A type hole becomes the type that fills it. -/
-def linkType (w : World) (e : Elaborator) (l : Linking) (k : String) (share hole : Bool) (f : Family) : Err Linking := do
+def linkType (w : World) (e : Elaborator) (l : Linking) (k : String) (share hole : Bool) (f : Family) : Except Refusal Linking := do
   let to := fun (l : Linking) name => {l with names := {l.names with fams := l.names.fams.insert k name}}
   let inst := w.insts.find? (·.family == k)
   if hole then
-    let some i := inst | throw s!"nothing fills {k}"
+    let some i := inst | throw (.said s!"nothing fills {k}")
     let ref := fillRef l.out i.ref
-    if ref.key == i.ref.key && !l.single then throw s!"nothing fills {i.ref.show true}"
+    if ref.key == i.ref.key && !l.single then throw (.said s!"nothing fills {i.ref.show true}")
     let (j,next) ← atUse (i.ref.show false) l.out (instance_ e.check e.synth ref)
     let l := {l with out := next}
     let l := to l j.family
@@ -67,7 +67,7 @@ def linkType (w : World) (e : Elaborator) (l : Linking) (k : String) (share hole
     let ty := Kernel.typeOfHole (l.shape f)
     if l.single then return ← l.constant k ⟨if share then .copied else .index,ty⟩ (← j.whole next)
     let some kernel := next.env.kernel.push (.const k ⟨if share then .copied else .index,ty⟩ (some (← j.whole next)))
-      | throw s!"{j.ref.show true} does not have the indices or the usage of {i.ref.show true}"
+      | throw (.said s!"{j.ref.show true} does not have the indices or the usage of {i.ref.show true}")
     return {l with out := {next with env := {next.env with kernel}}, fills := some k::l.fills}
   let out := l.out
   let known := fun name => out.env.families.lookup name
@@ -90,7 +90,7 @@ def linkType (w : World) (e : Elaborator) (l : Linking) (k : String) (share hole
   while !found && (known name).isSome do
     if same name shape then found := true
     else if isEq k then name := name ++ "'"
-    else throw s!"{k} has two different meanings"
+    else throw (.said s!"{k} has two different meanings")
   let made : Made := .data name share false ⟨f.indices.map l.names.map.act,f.rows.map l.names.map.row⟩ none
   let out := if found then out else {out with env := out.env.know made}
   let l := to {l with out} name
@@ -108,17 +108,17 @@ def linkType (w : World) (e : Elaborator) (l : Linking) (k : String) (share hole
 
 /-- The next function or law of the part `w`. What fills a hole is made at the
 types of the hole, when nobody has used it there yet. -/
-def linkTerm (w : World) (e : Elaborator) (l : Linking) (k : String) (b : Binder) (body : Option Expr) : Err Linking := do
+def linkTerm (w : World) (e : Elaborator) (l : Linking) (k : String) (b : Binder) (body : Option Expr) : Except Refusal Linking := do
   let to := fun (l : Linking) name => {l with names := {l.names with consts := l.names.consts.insert k name}}
   let some body := body | do
-    let some (used : FnEntry) := w.fns.lookup k | throw s!"nothing fills {k}"
+    let some (used : FnEntry) := w.fns.lookup k | throw (.said s!"nothing fills {k}")
     let base := if used.tps.isEmpty then k else (k.splitOn "[").head!
-    unless l.out.fns.any (·.1 == base) do throw s!"nothing fills {k}"
+    unless l.out.fns.any (·.1 == base) do throw (.said s!"nothing fills {k}")
     let (f,next) ← atUse (short k) l.out (e.demand used.decl.pos base (used.tps.map fun (_,t) => fillRef l.out t))
     let l := {l with out := next}
-    let some g := next.env.globals.find? (·.name == f.key) | throw s!"nothing fills {k}"
+    let some g := next.env.globals.find? (·.name == f.key) | throw (.said s!"nothing fills {k}")
     -- A law that only laws may use can be filled by any proof.
-    unless b.mode == .index || g.binding.mode == b.mode do throw s!"{g.name} is used differently from {k}"
+    unless b.mode == .index || g.binding.mode == b.mode do throw (.said s!"{g.name} is used differently from {k}")
     return {to l f.key with fills := some f.key::l.fills}
   let l := {l with fills := none::l.fills}
   let out := l.out
@@ -126,7 +126,7 @@ def linkTerm (w : World) (e : Elaborator) (l : Linking) (k : String) (b : Binder
   if let some g := out.env.globals.find? (·.name == k) then
     let l' := to l k
     if (b.mode == .index || g.binding.mode == b.mode) && (out.env.kernel.bodies.get? k).any (fun t => t == l'.names.map.act body || out.env.kernel.view.act t == l'.placed body) then return l'
-    throw s!"{k} has two different meanings"
+    throw (.said s!"{k} has two different meanings")
   let act := l.names.map.act
   let l ← l.constant k ⟨b.mode,act b.ty⟩ (act body)
   let defs := if (w.defs.lookup k).isNone then out.defs else (k,expand out.defs (act body))::out.defs
@@ -192,7 +192,7 @@ partial def take (e : Elaborator) (k : String) : M Unit := do
     | .const _ _ (some _) => rest.fns.lookup k
     | _ => none
   if let some f := mine then
-    if let some {state := .busy, ..} := w.fns.lookup k then failAt f.decl.pos s!"{short k} depends on itself"
+    if let some {state := .busy, ..} := w.fns.lookup k then failAt f.decl.pos (.needsItself (short k))
     let busy := {f with state := .busy}
     set {w with fns := if w.fns.any (·.1 == k) then w.fns.map fun (x,old) => (x,if x == k then busy else old) else w.fns ++ [(k,busy)]}
   for x in i.needs do take e x

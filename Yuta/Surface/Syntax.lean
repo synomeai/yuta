@@ -12,11 +12,11 @@ structure Pos where
   col : Nat := 0
   deriving Inhabited, BEq, Repr, Hashable
 
-inductive Pat where
+inductive Pat (ν : Type := String) where
   | wild (p : Pos)
-  | var (p : Pos) (x : String)
-  | ctor (p : Pos) (c : String) (args : List Pat)
-  | tuple (p : Pos) (a b : Pat)
+  | var (p : Pos) (x : ν)
+  | ctor (p : Pos) (c : ν) (args : List (Pat ν))
+  | tuple (p : Pos) (a b : Pat ν)
   deriving Inhabited, BEq, Repr
 
 /-- A closed type, as an argument of another one: a name qualified by its
@@ -37,40 +37,33 @@ partial def TRef.holds (u t : TRef) : Bool := t == u || t.args.any (holds u)
 def TRef.named : TRef → Bool | .mk .. => true | _ => false
 
 mutual
-inductive Syn where
+inductive Syn (ν : Type := String) where
   /-- A type already resolved, never written in source. -/
   | known (t : TRef)
-  | name (p : Pos) (x : String) (targs : List Syn)
-  | call (p : Pos) (f : Syn) (args : List Syn)
-  | same (p : Pos) (a b : Syn)
-  | arrow (p : Pos) (once : Bool) (params : List Param) (out : Syn)
-  | tuple (p : Pos) (a : Param) (b : Syn)
-  | lam (p : Pos) (params : List Param) (body : Syn)
+  | name (p : Pos) (x : ν) (targs : List (Syn ν))
+  | call (p : Pos) (f : Syn ν) (args : List (Syn ν))
+  | same (p : Pos) (a b : Syn ν)
+  | arrow (p : Pos) (once : Bool) (params : List (Param ν)) (out : Syn ν)
+  | tuple (p : Pos) (a : Param ν) (b : Syn ν)
+  | lam (p : Pos) (params : List (Param ν)) (body : Syn ν)
   /-- With a name, each arm also gets the equation between `x` and its pattern. -/
-  | cases (p : Pos) (x : Syn) (eq : String) (arms : List (Pat × Syn))
-  | bind (p : Pos) (usage : Option Mode) (pat : Pat) (ty : Option Syn) (x body : Syn)
-  | rewrite (p : Pos) (back : Bool) (e body : Syn)
+  | cases (p : Pos) (x : Syn ν) (eq : ν) (arms : List (Pat ν × Syn ν))
+  | bind (p : Pos) (usage : Option Mode) (pat : Pat ν) (ty : Option (Syn ν)) (x body : Syn ν)
+  | rewrite (p : Pos) (back : Bool) (e body : Syn ν)
   /-- `?name`: a part still to be written. -/
   | hole (p : Pos) (x : String)
-/-- A missing name is empty. A missing type comes from the hole being filled
+/-- A missing name is empty, also where `_` is written. A missing type comes from the hole being filled
 or from the expected function type. -/
-inductive Param where
-  | mk (p : Pos) (usage : Option Mode) (name : String) (ty : Option Syn)
+inductive Param (ν : Type := String) where
+  | mk (p : Pos) (usage : Option Mode) (name : ν) (ty : Option (Syn ν))
 end
 deriving instance Inhabited for Syn
 deriving instance Inhabited for Param
 
-def Param.pos : Param → Pos | .mk p .. => p
-def Param.usage : Param → Option Mode | .mk _ u .. => u
-def Param.name : Param → String | .mk _ _ x _ => x
-def Param.ty : Param → Option Syn | .mk _ _ _ t => t
-
-/-- The parameters of `fn(x) { ... }`, where a lone name is the parameter and not its type. -/
-def Param.asBinder : Param → Param
-  | .mk p u "" (some (.name _ x [])) => .mk p u x none
-  | a => a
-
-def asNames (ps : List Param) : List Param := ps.map Param.asBinder
+def Param.pos : Param ν → Pos | .mk p .. => p
+def Param.usage : Param ν → Option Mode | .mk _ u .. => u
+def Param.name : Param ν → ν | .mk _ _ x _ => x
+def Param.ty : Param ν → Option (Syn ν) | .mk _ _ _ t => t
 
 def Syn.pos : Syn → Pos
   | .known _ => {}
@@ -82,50 +75,50 @@ def Pat.pos : Pat → Pos
 
 def Pos.show (p : Pos) : String := s!"{p.file}:{p.line}:{p.col}"
 
-structure Ctor where
+structure Ctor (ν : Type := String) where
   pos : Pos
   name : String
-  fields : List Param
-  result : Option Syn := none
+  fields : List (Param ν)
+  result : Option (Syn ν) := none
   /-- What it counts besides its fields: the `1` of `S(N) = 1`. -/
   adds : Option Nat := none
   deriving Inhabited
 
 /-- `data` is information: it may be dropped and used again. `type` is a
 resource, used exactly once. Without constructors either one is a hole. -/
-structure DataDecl where
+structure DataDecl (ν : Type := String) where
   pos : Pos
   name : String
   info : Bool
-  tparams : List String := []
-  indices : List Param := []
-  ctors : Option (List Ctor)
+  tparams : List ν := []
+  indices : List (Param ν) := []
+  ctors : Option (List (Ctor ν))
   deriving Inhabited
 
 /-- A function, or a law when its result is a proposition. Without a body it
 is a hole. -/
-structure FnDecl where
+structure FnDecl (ν : Type := String) where
   pos : Pos
   name : String
   law : Bool
-  tparams : List String := []
-  params : List Param := []
-  out : Option Syn
-  body : Option Syn
+  tparams : List ν := []
+  params : List (Param ν) := []
+  out : Option (Syn ν)
+  body : Option (Syn ν)
   deriving Inhabited
 
-inductive Item where
-  | data (d : DataDecl)
-  | fn (f : FnDecl)
+inductive Item (ν : Type := String) where
+  | data (d : DataDecl ν)
+  | fn (f : FnDecl ν)
   | use (p : Pos) (x : String)
   deriving Inhabited
 
-def Item.name : Item → String
+def Item.name : Item ν → String
   | .data d => d.name
   | .fn f => f.name
   | .use _ x => x
 
-def Item.pos : Item → Pos
+def Item.pos : Item ν → Pos
   | .data d => d.pos
   | .fn f => f.pos
   | .use p _ => p
@@ -134,20 +127,55 @@ inductive Role where
   | spec | impl | proof | library
   deriving BEq, Inhabited, Repr
 
-structure Module where
+section
+/-- Where something is written is no part of what it says. -/
+local instance (priority := high) : BEq Pos := ⟨fun _ _ => true⟩
+deriving instance BEq for Pat, Syn, Param
+deriving instance BEq for Ctor
+deriving instance BEq for DataDecl, FnDecl
+/-- Whether two declarations are the same, except for where they are written. -/
+def Item.same [BEq ν] : Item ν → Item ν → Bool
+  | .data a,.data b => a == b
+  | .fn a,.fn b => a == b
+  | .use _ x,.use _ y => x == y
+  | _,_ => false
+end
+
+structure Module (ν : Type := String) where
   pos : Pos
   role : Role
   name : String
   of : Option String := none
   via : Option String := none
-  items : List Item
+  items : List (Item ν)
   deriving Inhabited
 
 /-- A name written in digits. -/
 def isNumeral (x : String) : Bool := x.front.isDigit
 
+/-- The name without the module in front of it. -/
+def lastName (x : String) : String := if x.toList.contains '.' then ((x.splitOn ".").getLast?).getD x else x
+
+/-- What `x` is called inside the module `m`. Every declaration has two names,
+`next` and `Talk.next`: the second one is the first one in `Talk` and nothing in
+any other module. Where one of them is enough, the second is gone before this is
+asked (`Yuta/Surface/Resolve.lean`). -/
+def bare (m x : String) : String :=
+  if x.contains '.' && (m ++ ".").toList.isPrefixOf x.toList then String.ofList (x.toList.drop (m ++ ".").toList.length) else x
+
+theorem bare_or (m x : String) : x = bare m x ∨ x = m ++ "." ++ bare m x := by
+  unfold bare
+  split
+  · rename_i h
+    simp only [Bool.and_eq_true,List.isPrefixOf_iff_prefix] at h
+    obtain ⟨r,e⟩ := h.2
+    refine .inr (String.toList_inj.mp ?_)
+    rw [← e,List.drop_left]
+    simp only [String.toList_append,String.toList_ofList]
+  · exact .inl rfl
+
 /-- The name of a type or of a constructor. A constructor may be a number. -/
-def isUpper (x : String) : Bool := x.front.isUpper || isNumeral x
+def isUpper (x : String) : Bool := (lastName x).front.isUpper || isNumeral x
 
 /-- The smallest number that a constructor writes. A name that is a number says it. -/
 def Ctor.least (c : Ctor) : Option Nat := c.adds <|> if isNumeral c.name then c.name.toNat? else none
@@ -197,17 +225,6 @@ def Syn.free.pat (bound : List String) : Pat → List Occurrence
   | .tuple _ a b => pat bound a ++ pat bound b
   | _ => []
 
-private theorem asNames_size (ps : List Param) : sizeOf (asNames ps) ≤ sizeOf ps := by
-  have one (p : Param) : sizeOf p.asBinder ≤ sizeOf p := by
-    unfold Param.asBinder
-    split <;> simp <;> omega
-  induction ps with
-  | nil => exact Nat.le_refl _
-  | cons a ps ih =>
-    simp only [asNames,List.map_cons,List.cons.sizeOf_spec] at *
-    have := one a
-    omega
-
 mutual
 /-- A label in a pair binds only in a type. The argument list is recorded
 only at a directly applied name, even for nested applications. -/
@@ -222,7 +239,7 @@ def Syn.freeAt (type : Bool) (bound : List String) (args : List Syn) (e : Syn) :
   | .same _ a b => a.freeAt false bound [] ++ b.freeAt false bound []
   | .rewrite _ _ a b => a.freeAt false bound [] ++ b.freeAt type bound []
   | .arrow _ _ ps t => Syn.free.tel true bound ps t
-  | .lam _ ps t => Syn.free.tel false bound (asNames ps) t
+  | .lam _ ps t => Syn.free.tel false bound ps t
   | .tuple _ (.mk p u x ty) b =>
     (match ty with | some a => a.freeAt type bound [] | none => []) ++
       b.freeAt type (if type then boundNames (.param (.mk p u x ty)) ++ bound else bound) []
@@ -234,7 +251,7 @@ def Syn.freeAt (type : Bool) (bound : List String) (args : List Syn) (e : Syn) :
 termination_by sizeOf e
 decreasing_by
   all_goals simp_wf
-  all_goals first | omega | (have := asNames_size ps; omega) |
+  all_goals first | omega |
     (rename_i h; have := List.sizeOf_lt_of_mem h; (try simp at this); omega)
 
 def Syn.free.tel (type : Bool) (bound : List String) (ps : List Param) (t : Syn) : List Occurrence :=
@@ -322,8 +339,6 @@ def Syn.withParts (e : Syn) (xs : List Syn) : Syn := match e with
   | .bind p u q t _ _ => .bind p u q t (xs[0]?.getD default) (xs[1]?.getD default)
   | .rewrite p b h _ => .rewrite p b h (xs[0]?.getD default)
   | e => e
-
-private def unit : Syn := .name {} "" []
 
 def Item.refs : Item → List String
   | .use .. => []

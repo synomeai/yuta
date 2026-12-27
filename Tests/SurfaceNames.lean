@@ -27,7 +27,7 @@ private def checkGraph (edges defs : Nat) : Bool := Id.run do
     for all in [ms,ms.reverse] do
       let sight := visible all m
       if !decide sight.Nodup || !(labels.zipIdx.all fun (x,j) => sight.contains x == seen j) then return false
-      if (settled all m {} "test" ["f"]).isOk != decide (winners.length ≤ 1) then return false
+      if (settled all m {} "test" ((Syn.name {} "f" []).resolve (.at all m)).names).isOk != decide (winners.length ≤ 1) then return false
       if declares all m "f" != want.map (· ++ ".f") then return false
       if (Meaning.body all m.name "f").map Prod.fst != want then return false
   return true
@@ -60,7 +60,33 @@ private def depends (x src : String) : Option Bool := do return (← (parseTerm 
 #guard depends "x" "(x: A, B(x))" == some false
 #guard depends "x" "(y: A, B(x))" == some true
 #guard depends "x" "(y: A, B((x: Z, x)))" == some true
-#guard depends "N" "(M: N, N)" == some false
+#guard depends "N" "(n: N, N)" == some false
+
+/-! A declaration is the same as what is printed for it, wherever that is written. -/
+private def again (src : String) : Bool :=
+  let items := fun (s : String) => ((parse "" s).toOption.getD []).flatMap (·.items)
+  let xs := items s!"Library M {"{"} {src} {"}"}"
+  let ys := items ("\n\n" ++ (Module.text {pos := {}, role := .library, name := "M", items := xs}))
+  !xs.isEmpty && xs.length == ys.length && (xs.zip ys).all fun (a,b) => a.same b
+#guard again "data N { 0; S(N) = 1; } data B { A = 0; B(x: N) = 2; } type D[T](n: N) { C(once x: T, x == x): D[T](Z); }"
+#guard again "fn f[T](g: (x: T) -o (T, T), ghost n: N): (a: N, a == n) { let once (a, _) = g(n); rewrite <- h; match a as e { S(k) => (x: k, fn(y, _) { y }); _ => ?q; } } law l;"
+#guard !((parse "" "Library M { data N { A = 0; B = 1; } data N { A = 1; B = 0; } }").toOption.getD []).any fun m =>
+  match m.items with | [a,b] => a.same b | _ => true
+
+/-! What a declaration means does not depend on the names of its variables, and
+writing the meaning gives back what was read. -/
+private def both (f g : String) : Option (Resolved × Resolved × Bool) := do
+  let [m] ← (parse "" ("Library M { data N { Z; S(N); } fn h(n: N): N { n } " ++ f ++ " " ++ g ++ " }")).toOption | none
+  let s := Place.at [m] m
+  let [a,b] := m.items.drop 2 | none
+  return (a.resolve s,b.resolve s,(oneName [m]).all fun n => (n.items.zip m.items).all fun (i,j) => i.text == j.text)
+private def alike (f g : String) : Option (Bool × Bool) := (both f g).map fun (a,b,back) => (a.item.same (b.item.called a.item.name),back)
+#guard alike "fn f(x: N): (a: N, a == x) { match x { S(k) => (h(k), refl); y => (y, refl); } }"
+  "fn g(y: N): (x: N, x == y) { match y { S(x) => (h(x), refl); k => (k, refl); } }" == some (true,true)
+#guard alike "fn f(x: N, y: N): N { x }" "fn g(x: N, y: N): N { y }" == some (false,true)
+#guard alike "fn f(x: N): (N, N) { (x: h(x), x) }" "fn g(y: N): (N, N) { (k: h(y), y) }" == some (true,true)
+#guard alike "fn f[T](x: T): N { h(Z) }" "fn g[N](x: N): N { h(Z) }" == some (false,true)
+#guard alike "fn f(h: N): N { h }" "fn g(h: N): N { M.h(h) }" == some (false,false)
 
 /-! What `refs` leaves out does not matter to what an expression computes. All
 expressions of two levels from the ones below, at two values for each variable. -/
@@ -107,18 +133,6 @@ private def owner (source : String) : Option (Option String × Option String) :=
 #guard owner "Library A { fn f: N { Z } } Library B { use A; fn f: N { S(Z) } }
   Library M { use B; }" == some (none,none)
 #guard Surface.Names.walk (fun _ => []) (List.replicate 4096 "x" ++ ["y"]) ["x","y"] == ["x","y"]
-
-theorem source_binder (a : Param) : Meaning.paramName a = a.asBinder.name := by
-  obtain ⟨p,u,n,t⟩ := a
-  by_cases h : n = ""
-  · subst n
-    cases t with
-    | none => rfl
-    | some t =>
-      cases t <;> try rfl
-      rename_i xs
-      cases xs <;> rfl
-  · simp [Meaning.paramName, Param.asBinder, h, Param.name]
 
 #print axioms Surface.Names.call_lookup
 #print axioms Surface.Syn.call_iff

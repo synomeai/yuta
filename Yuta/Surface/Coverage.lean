@@ -112,10 +112,7 @@ private theorem used {mode b} (h : Uses x mode b) (bs args) (no : x ∉ bs) :
   | @lam b p ps outside _ ih =>
     rw [Syn.freeAt]
     refine telBody (fun ns h => ih ns [] h) ?_ bs no
-    have eq : (asNames ps).map Surface.Param.name = ps.map Meaning.paramName := by
-      rw [asNames,List.map_map]
-      exact List.map_congr_left fun a _ => (nameOf_eq a).symm.trans (nameParam a)
-    rwa [eq]
+    exact outside
   | lhs _ ih | proof _ ih => rw [Syn.freeAt]; exact (ih bs [] no).left
   | rhs _ ih | rewritten _ ih => rw [Syn.freeAt]; exact (ih bs [] no).right
   | @left _ _ _ z _ eq _ ih =>
@@ -162,18 +159,7 @@ theorem covers (ps : List Surface.Param) (b : Syn) : Covers ps b := by
   intro k outside h
   obtain ⟨o,i,e⟩ := used h [] [] (by simp)
   refine List.mem_map.mpr ⟨o,List.mem_filter.mpr ⟨i,?_⟩,e⟩
-  have ident : ps.map nameOf = ps.map Meaning.paramName :=
-    List.map_congr_left fun a _ => nameParam a
-  simp [Occurrence.outside,e,ident,outside]
-
-theorem reuseClosure {v : View} {c d : Case} {p ps b g} {w : Reread.Waiting} {θ : SigMap}
-    (fits : TrueAt Φ → Reread.Fits θ v c)
-    (run : sameWaiting p ps b g w v c = .ok (true,d))
-    (old : Reads D Φ (inputs θ w.view.vars) (.lam p w.params w.body) t (θ.act w.type)) :
-    Reads D Φ (inputs θ v.vars) (.lam p ps b) t (θ.act g) :=
-  reuse fits run (covers ps b) old
+  simp [Occurrence.outside,e,outside]
 
 #print axioms covers
-#print axioms reuseClosure
-
 end Surface.Reread.Judgement

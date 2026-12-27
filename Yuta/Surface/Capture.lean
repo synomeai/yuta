@@ -1,5 +1,4 @@
 import Yuta.Surface.Extraction
-import Yuta.Surface.Waiting
 
 /-! Transport derivations along agreement of the visible bindings.
 Only a successful pattern introduces bindings in an arm. -/
@@ -13,7 +12,7 @@ inductive Uses (x : String) : Bool → Syn → Prop where
   | name : Uses x false (.name p x [])
   | head : Uses x false f → Uses x false (.call p f xs)
   | arg : r ∈ xs → Uses x false r → Uses x mode (.call p f xs)
-  | lam : x ∉ ps.map Meaning.paramName → Uses x false b → Uses x false (.lam p ps b)
+  | lam : x ∉ ps.map Surface.Param.name → Uses x false b → Uses x false (.lam p ps b)
   | lhs : Uses x false l → Uses x true (.same p l r)
   | rhs : Uses x false r → Uses x true (.same p l r)
   | left : z.ty = some l → Uses x mode l → Uses x mode (.tuple p z r)
@@ -97,8 +96,8 @@ theorem Constructor.move {xs} (o : Constructor Γ x e xs) (h : On Γ Δ e) :
     exact fun _ i k u => h k (.arg i u)
 
 theorem On.fn {p z zs b u X} (h : On Γ Δ (.lam p (z::zs) b)) :
-    On ((Meaning.paramName z,u,X)::Γ) ((Meaning.paramName z,u,X)::Δ)
-      (Closure.resume p ⟨(Meaning.paramName z,u,X)::Γ,zs,b⟩) := by
+    On ((Surface.Param.name z,u,X)::Γ) ((Surface.Param.name z,u,X)::Δ)
+      (Closure.resume p ⟨(Surface.Param.name z,u,X)::Γ,zs,b⟩) := by
   intro k used
   apply underOne
   intro ne
@@ -207,37 +206,8 @@ theorem Reads.inBranch (h : Reads D Φ Γ e t a) (agree : TrueAt Φ → On Γ Δ
   · exact .impossible ok
 
 def Covers (ps : List Surface.Param) (b : Syn) :=
-  ∀ k, k ∉ ps.map Meaning.paramName → Uses k false b → k ∈ b.refs (ps.map nameOf)
+  ∀ k, k ∉ ps.map Surface.Param.name → Uses k false b → k ∈ b.refs (ps.map Surface.Param.name)
 
-/-- Reuse the derivation of the stored closure at the new capture.
-Both environments are instantiated in the same branch. -/
-theorem reuse {v : View} {c d : Case} {p ps b g} {w : Reread.Waiting} {θ : SigMap}
-    (fits : TrueAt Φ → Reread.Fits θ v c)
-    (run : sameWaiting p ps b g w v c = .ok (true,d))
-    (covers : Covers ps b)
-    (old : Reads D Φ (inputs θ w.view.vars) (.lam p w.params w.body) t (θ.act w.type)) :
-    Reads D Φ (inputs θ v.vars) (.lam p ps b) t (θ.act g) := by
-  by_cases ok : TrueAt Φ
-  · obtain ⟨_,params,body,eq,m⟩ := WaitingProof.sameWaitingAgrees (fits ok) run
-      (used := fun k => k ∉ ps.map Meaning.paramName ∧ Uses k false b)
-      (fun k i => covers k i.1 i.2)
-    rw [params,body] at old
-    refine .conv (old.move ?_) (.compute eq)
-    intro k i
-    cases i with
-    | lam no used =>
-      have same := m k ⟨no,used⟩
-      unfold Matches
-      rw [lookupInputs,lookupInputs]
-      cases h : v.vars.lookup k <;> cases h' : w.view.vars.lookup k <;>
-        rw [h,h'] at same
-      · exact .absent
-      · contradiction
-      · contradiction
-      · exact .hit (Agree.symm same.1) (Agree.symm same.2)
-  · exact .impossible ok
 
 #print axioms Reads.move
-#print axioms reuse
-
 end Surface.Reread.Judgement
