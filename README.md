@@ -6,6 +6,10 @@
 
 Yuta is a programming language for proving that code meets its specification, including limits on work and memory use.
 
+- **Dependent types** let you express specifications as types and write programs and proofs in the same language.
+- **Linear types** let you require exactly one use of a resource, such as a memory block, at compile time.
+- **Separate specifications, implementations, and proofs** let you keep one `Spec` and provide a `Proof` for each `Impl`. See [two implementations of the same specification](Examples/Format).
+
 ## Copying n bits
 
 [CopyCost.yuta](Examples/CopyCost.yuta) proves that the copy matches the input, takes exactly **2n reads and writes in total**, and uses **n output cells**. The model counts one read and one write per bit and excludes runtime overhead.
@@ -40,11 +44,7 @@ lake build -q
 | [Queue migration](Examples/Queue/Move.yuta) | Moving a queue to another implementation preserves item order. |
 | [Command authorization](Examples/SignedCommand.yuta) | If verified signatures are authentic and the signer signs only authorized commands, the receiver accepts only authorized commands. |
 
-## Language and proof status
-
-Dependent types let you write programs and proofs in the same language. Linear types let you require that a resource be used exactly once.
-
-Yuta separates specifications (`Spec`), implementations (`Impl`), and proofs (`Proof`). The [file format example](Examples/Format) verifies two implementations against the same specification.
+## Proof status
 
 Yuta is a research preview. The [Lean 4 proofs](research/SharedEvaluation.lean) cover sharing a computed value in a pure consumer. General referential transparency is still under study.
 
