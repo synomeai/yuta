@@ -22,7 +22,7 @@ def separate(path, library, name, helper, args, result, params, laws, proofs):
 Impl Concrete{library} : {library} {{
   fn {name}({params}) {{ {helper}({params}) }}
 }}
-Proof Concrete{library}Right : {library} for Concrete{library} {{
+Proof Concrete{library}Right : {library}(Concrete{library}) {{
   law {name}Is({params}) {{ refl }}
 {proofs}
 }}
