@@ -3,7 +3,7 @@ import Yuta.Surface.Closed
 
 /-! UK-H48. The loop outside for tools in the usual order (`Examples/Tool`), with
 the machine of `Surface.Fast`. That machine has no proof yet, so this is an
-experiment and `yuta --run` does not use it.
+experiment and `yuta run` does not use it.
 
     tool-host FILE.yuta ... -- [ARGUMENT] < input -/
 open Surface

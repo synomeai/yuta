@@ -17,6 +17,14 @@ open OneContext.Many (erase eraseJoin eraseSub Each)
 
 /-- The family that an unknown type is, until it is filled. -/
 def unknown (k : String) : Bool := k.toList.head? == some '?'
+
+-- Look at one character when checking the family names of a large body.
+private def unknownFront (k : String) : Bool := k.front? == some '?'
+
+@[csimp] private theorem unknown_front : @unknown = @unknownFront := by
+  funext k
+  simp only [unknown,unknownFront,String.front?_eq]
+
 mutual
 /-- Without constants and unknown types. -/
 def still : Expr → Bool

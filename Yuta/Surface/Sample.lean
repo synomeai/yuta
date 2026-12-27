@@ -1,4 +1,4 @@
-import Yuta.Surface.Link
+import Yuta.Surface.World
 
 /-! Small closed values, to look for an input where a law is false. A law that
 survives is not proved by this; one that fails has a counterexample. -/

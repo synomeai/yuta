@@ -1,7 +1,7 @@
 // A queue with a fixed number of places. How it keeps the pages is not told.
 Spec Bounded {
   data Page { A; B; C; }
-  data Count { Z; S(Count); }
+  data Count { 0; S(Count) = 1; }
   data Capacity { One; More(Capacity); }
   data Pages { None; First(Page, Pages); }      // the oldest first
   data Bit { No; Yes; }
@@ -16,13 +16,13 @@ Spec Bounded {
 
   fn less(a: Count, b: Count): Bit {
     match a {
-      Z => match b { Z => No; S(k) => Yes; };
-      S(m) => match b { Z => No; S(k) => less(m, k); };
+      0 => match b { 0 => No; S(k) => Yes; };
+      S(m) => match b { 0 => No; S(k) => less(m, k); };
     }
   }
-  fn size(xs: Pages): Count { match xs { None => Z; First(x, r) => S(size(r)); } }
+  fn size(xs: Pages): Count { match xs { None => 0; First(x, r) => S(size(r)); } }
   fn cat(xs: Pages, ys: Pages): Pages { match xs { None => ys; First(x, r) => First(x, cat(r, ys)); } }
-  fn pred(c: Capacity): Count { match c { One => Z; More(k) => S(pred(k)); } }
+  fn pred(c: Capacity): Count { match c { One => 0; More(k) => S(pred(k)); } }
   fn cap(c: Capacity): Count { S(pred(c)) }
 
   // `Holds(n, s, xs)`: the state `s` has `n` places, and `xs` in them.

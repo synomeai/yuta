@@ -1,14 +1,14 @@
 // Proof shapes: induction with other laws about the parts, induction over types
 // that refer to each other, predicates, hypotheses, witnesses.
 Library Laws {
-  data Nat { Zero; Suc(Nat); }
+  data Nat { 0; S(Nat) = 1; }
   data Bit { No; Yes; }
   data List[T] { Nil; Cons(T, List[T]); }
   data Tree { Leaf(Nat); Fork(Trees); }
   data Trees { Empty; Grow(Tree, Trees); }
   data Le(a: Nat, b: Nat) {
-    Zeros(index n: Nat): Le(Zero, n);
-    Sucs(index m: Nat, index n: Nat, Le(m, n)): Le(Suc(m), Suc(n));
+    Zeros(index n: Nat): Le(0, n);
+    Sucs(index m: Nat, index n: Nat, Le(m, n)): Le(S(m), S(n));
   }
 
   fn append[T](a: List[T], b: List[T]): List[T] {
@@ -50,20 +50,20 @@ Library Laws {
   law for_nat(a: List[Nat]): reverse(reverse(a)) == a { reverse_twice(a) }
 
   fn not(b: Bit): Bit { match b { No => Yes; Yes => No; } }
-  fn even(n: Nat): Bit { match n { Zero => Yes; Suc(m) => odd(m); } }
-  fn odd(n: Nat): Bit { match n { Zero => No; Suc(m) => even(m); } }
+  fn even(n: Nat): Bit { match n { 0 => Yes; S(m) => odd(m); } }
+  fn odd(n: Nat): Bit { match n { 0 => No; S(m) => even(m); } }
   law not_even(n: Nat): not(even(n)) == odd(n) {
-    match n { Zero => refl; Suc(m) => not_odd(m); }
+    match n { 0 => refl; S(m) => not_odd(m); }
   }
   law not_odd(n: Nat): not(odd(n)) == even(n) {
-    match n { Zero => refl; Suc(m) => not_even(m); }
+    match n { 0 => refl; S(m) => not_even(m); }
   }
 
   fn flip(t: Tree): Tree { match t { Leaf(n) => Leaf(n); Fork(ts) => Fork(flips(ts)); } }
   fn flips(ts: Trees): Trees { match ts { Empty => Empty; Grow(t, r) => Grow(flip(t), flips(r)); } }
-  fn count(t: Tree): Nat { match t { Leaf(n) => Suc(Zero); Fork(ts) => counts(ts); } }
-  fn counts(ts: Trees): Nat { match ts { Empty => Zero; Grow(t, r) => add(count(t), counts(r)); } }
-  fn add(a: Nat, b: Nat): Nat { match a { Zero => b; Suc(m) => Suc(add(m, b)); } }
+  fn count(t: Tree): Nat { match t { Leaf(n) => 1; Fork(ts) => counts(ts); } }
+  fn counts(ts: Trees): Nat { match ts { Empty => 0; Grow(t, r) => add(count(t), counts(r)); } }
+  fn add(a: Nat, b: Nat): Nat { match a { 0 => b; S(m) => S(add(m, b)); } }
   law flip_count(t: Tree): count(flip(t)) == count(t) {
     match t { Leaf(n) => refl; Fork(ts) => flips_count(ts); }
   }
@@ -75,10 +75,10 @@ Library Laws {
   }
 
   law le_refl(n: Nat): Le(n, n) {
-    match n { Zero => Zeros(Zero); Suc(m) => Sucs(m, m, le_refl(m)); }
+    match n { 0 => Zeros(0); S(m) => Sucs(m, m, le_refl(m)); }
   }
-  law le_suc(index a: Nat, index b: Nat, h: Le(a, b)): Le(a, Suc(b)) {
-    match h { Zeros(n) => Zeros(Suc(n)); Sucs(m, n, k) => Sucs(m, Suc(n), le_suc(m, n, k)); }
+  law le_suc(index a: Nat, index b: Nat, h: Le(a, b)): Le(a, S(b)) {
+    match h { Zeros(n) => Zeros(S(n)); Sucs(m, n, k) => Sucs(m, S(n), le_suc(m, n, k)); }
   }
   law same_map[T, U](index f: T -> U, index g: T -> U, h: (x: T) -> f(x) == g(x), a: List[T]):
       map(f, a) == map(g, a) {
@@ -87,6 +87,6 @@ Library Laws {
       Cons(x, r) => rewrite h(x); rewrite same_map(f, g, h, r); refl;
     }
   }
-  law halves(n: Nat): (m: Nat, add(Zero, m) == n) { (n, refl) }
-  law use_pair(n: Nat): (add(Zero, n) == n, even(Zero) == Yes) { (refl, refl) }
+  law halves(n: Nat): (m: Nat, add(0, m) == n) { (n, refl) }
+  law use_pair(n: Nat): (add(0, n) == n, even(0) == Yes) { (refl, refl) }
 }

@@ -37,6 +37,7 @@ theorem Closed.preserves {prepare : Builder} {all : List Module} (c : Closed pre
   | error e =>
     unfold Reread.everythingWith at read
     rw [written] at read
+    obtain ⟨_,_,read⟩ := Reread.passed read
     cases read
   | ok ms =>
     exact ⟨b,ms,made,eq,by rw [← eq]; exact written,Reread.acceptedWith _ written read whole⟩

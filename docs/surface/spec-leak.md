@@ -54,7 +54,7 @@ law reads(n: Count, s: State, x: Page, xs: Pages, h: Holds(n, s, First(x, xs))):
 | Ring の Spec | 35宣言。うち10が表現か組み立ての手順(`State`、`Queue`、`Phase`、`Script`、`seed`、`script`、`items`、`observe`、`late_put`、`late_get`) | [Bounded](../../Examples/Bounded/Spec.yuta)。22宣言、表現はなし |
 | 実装 | 回転する2本の列だけ。ほかの作りでも `Ring(...)` の形で結果を返す必要がある | 同じ回転する列、列2本と空き、列1本と容量の3つ |
 
-元の [Ring](../../Examples/Ring/Spec.yuta) と [Lending](../../Examples/Lending/Spec.yuta) は残してある。約束の対応は次のとおり。
+元の Ring と Lending は 2026-12-27 に外した(main 0f47e5f まで)。約束の対応は次のとおり。`late_put` と `late_get` だけは引き継いでいない。容量を `Capacity` の引数で受け取るので、使い始めた後に容量を増やす操作は、書いても型が付かない。棚の上を動く貸し出し(以前の Lending/Shelf)は [Shelf](../../Examples/Shelf.yuta) に残した。
 
 | 元の法則 | 書き直した例の法則 |
 |---|---|
@@ -76,7 +76,7 @@ law reads(n: Count, s: State, x: Page, xs: Pages, h: Holds(n, s, First(x, xs))):
 | Ring | 上の10宣言 | 状態の形が決まる | 書き方 |
 | Sort(`Cells`) | `left`、`middle`、`right` という手順 | 隣どうしの比較による並べ替えだけになる | 書き方。書き手の Spec は整列と個数だけで済んだ |
 | Codegen | 意味 `mean` と機械 `run` の歩数 `n` が同じこと | 歩数の減る最適化ができない | 言語と書き方 |
-| Parser | 歩数 `n`、`Out`、`steps` | 歩数の数え方が決まる | 言語 |
+| Parser(古い版) | 歩数 `n`、`Out`、`steps` | 歩数の数え方が決まる | 書き方。[今の版](yuta-parser.md)は歩数を実装の側で計算し、足りることを証明する |
 | Lending、Shelf、Frame | 参照実装(`desk`、`scope`)。Slots とほぼ同じ場合分け | 狭まらない。結果が等しければよい | 書き方 |
 | Queue、Box、Policy、Machine、Format、Lexer | なし。ただし Queue、Policy、Machine の法則は全状態を量化する | 不変条件を持つ部品では狭まる | 書き方 |
 
@@ -88,7 +88,7 @@ Codegen の例: `App(Lam(On, Var(Zero)), Type)` を `Absent` に縮めたコー�
 
 | 起きること | 例 | 直し方の案 |
 |---|---|---|
-| 自分自身を呼べるのは直接の部品だけなので、停止が構造から出ない関数は、歩数を Spec の引数に出す | Parser の `parse(n, ss, ts)` | 到達可能性の証拠についての再帰。証拠を消える引数にできれば、歩数、`Out`、`steps` が要らない。今は、関数の欄の中の自分自身を再帰に使えないので書けない([制限](one-limits.md#残した制限)) |
+| 自分自身を呼べるのは直接の部品だけなので、停止が構造から出ない関数は歩数を数える | Parser の `read(n, ss, ts)` | 歩数を入力から計算し、足りることを証明すれば、Spec には出ない([Parser](yuta-parser.md))。その証明は要る。到達可能性の証拠についての再帰があれば実装からも消えるが、今は、関数の欄の中の自分自身を再帰に使えないので書けない([制限](one-limits.md#残した制限)) |
 | 組の型の中の `match` を照合が読み違え、正しい法則を断る | `law p(a: Bit): (c: Bit, c == match same(a, c) { Yes => a; No => c; });` で、source が `x0 == x0` になる | 2026-12-26 に照合を直した。例を書いた時点では Spec に補助関数(Loans の `changed`)が要った |
 | 部品の証明が `use` した Library は、実装の中身が見える状態で検査し直され、単独で通った証明が落ちる | `rewrite starts(n)` が `W(Z, n) does not occur in the goal Z == Z` になる | 2026-12-26 に直した。Library は穴のまま1回だけ検査し、部品にはその結果を接続する([書き方](../language.md))。型引数を持つ法則も同じである(例外は型が互いに参照する場合だけ) |
 

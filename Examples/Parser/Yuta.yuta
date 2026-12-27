@@ -1,39 +1,51 @@
 // The grammar of yuta itself.
 Impl Yuta : Grammar {
   data Kind {
-    // Words. `Ident`, `Lower` and `Word` are only asked for, never found.
-    Big; Small; Under; Ident; Lower; Word;
-    Data; Fn; Law; Use; Match; As; Let; Rewrite; Role; For; Usage;
+    // Names. `BigFrom` and `SmallFrom` have their module in front, `Own` is `refl`, `absurd` or `inject`.
+    Big; Small; Under; Number; BigFrom; SmallFrom; Own;
+    // Only asked for: a name without its module, a variable, a constructor, anything with a meaning, any word.
+    Plain; Variable; Made; Called; Word;
+    // Keywords. `Role` is Spec or Library, `Filler` is Impl or Proof.
+    Data; Fn; Law; Use; Match; As; Let; Rewrite; Role; Filler; For; Usage;
     // Signs. `AskNear` is a question mark that touches the word after it.
     BraceL; BraceR; ParenL; ParenR; BrackL; BrackR; Comma; Semi; Colon; Equal; Ask; AskNear;
     Same; Arm; Arrow; Back;
+    // What follows the last token. No token has it.
     Stop;
   }
   // The place of a token in the text.
   data Stuff { Null; Even(Stuff); Odd(Stuff); }
 
   data Name {
-    File; Of; Via; Items; Item; DataBody; Ctors; FnBody;
+    File; Of; Via; Items; DataBody; Ctors; FnBody;
     TypeNames; TypeNamesIn; TypeNamesMore;
     ParamsMay; ParamsIn; ParamsMore; Param; ParamBody; Out; Adds;
-    Block; Body; UsageMay; BackMay; Expr; SameMay; ArrowMay; Sum; AsMay; Arms; ArmEnd;
+    Block; Body; UsageMay; BackMay; Expr; SameMay; ArrowMay; Sum; AsMay; Arms; ArmsMore;
     TypesMay; TypesIn; TypesMore; Calls; ArgsIn; ArgsMore;
     Pattern; PatternsMay; PatternsIn; PatternsMore;
   }
+  fn start { File }
 
-  fn end { Stop }
+  fn name(k: Kind): Answer {
+    match k { Big => Yes; Small => Yes; Number => Yes; BigFrom => Yes; SmallFrom => Yes; Own => Yes; _ => No; }
+  }
   fn word(k: Kind): Answer {
     match k {
-      Big => Yes; Small => Yes; Under => Yes; Data => Yes; Fn => Yes; Law => Yes; Use => Yes; Match => Yes;
-      As => Yes; Let => Yes; Rewrite => Yes; Role => Yes; For => Yes; Usage => Yes; _ => No;
+      Under => Yes; Data => Yes; Fn => Yes; Law => Yes; Use => Yes; Match => Yes; As => Yes; Let => Yes;
+      Rewrite => Yes; Role => Yes; Filler => Yes; For => Yes; Usage => Yes; _ => name(k);
     }
   }
   fn fits(w, k) {
     match w {
-      Big => match k { Big => Yes; _ => No; };
-      Ident => match k { Big => Yes; Small => Yes; Under => Yes; _ => No; };
-      Lower => match k { Small => Yes; Under => Yes; _ => No; };
+      Plain => match k { Big => Yes; Small => Yes; Own => Yes; _ => No; };
+      Variable => match k { Small => Yes; Under => Yes; _ => No; };
+      Made => match k { Big => Yes; BigFrom => Yes; Number => Yes; _ => No; };
+      Called => name(k);
       Word => word(k);
+      Under => match k { Under => Yes; _ => No; };
+      Big => match k { Big => Yes; _ => No; };
+      Small => match k { Small => Yes; _ => No; };
+      Number => match k { Number => Yes; _ => No; };
       Data => match k { Data => Yes; _ => No; };
       Fn => match k { Fn => Yes; _ => No; };
       Law => match k { Law => Yes; _ => No; };
@@ -43,6 +55,7 @@ Impl Yuta : Grammar {
       Let => match k { Let => Yes; _ => No; };
       Rewrite => match k { Rewrite => Yes; _ => No; };
       Role => match k { Role => Yes; _ => No; };
+      Filler => match k { Filler => Yes; _ => No; };
       For => match k { For => Yes; _ => No; };
       Usage => match k { Usage => Yes; _ => No; };
       BraceL => match k { BraceL => Yes; _ => No; };
@@ -70,89 +83,84 @@ Impl Yuta : Grammar {
   fn three(a: Symbol, b: Symbol, c: Symbol): Symbols { Then(a, two(b, c)) }
   fn four(a: Symbol, b: Symbol, c: Symbol, d: Symbol): Symbols { Then(a, three(b, c, d)) }
   fn five(a: Symbol, b: Symbol, c: Symbol, d: Symbol, e: Symbol): Symbols { Then(a, four(b, c, d, e)) }
+  fn six(a: Symbol, b: Symbol, c: Symbol, d: Symbol, e: Symbol, f: Symbol): Symbols { Then(a, five(b, c, d, e, f)) }
 
-  fn choose(x, a, b) {
+  fn only(p: Symbols): Ways { Way(p, NoWay) }
+  fn or(p: Symbols, q: Symbols): Ways { Way(p, only(q)) }
+  // Nothing, or `p`.
+  fn may(p: Symbols): Ways { or(None, p) }
+  // The rest of a list, after an opening sign, and after an item of it.
+  fn list(close: Kind, item: Symbol, more: Name): Ways { or(one(Eat(close)), two(item, Read(more))) }
+  fn more(close: Kind, sign: Kind, again: Name): Ways { or(one(Eat(close)), two(Eat(sign), Read(again))) }
+
+  fn ways(x) {
     match x {
-      File => match a {
-        Stop => By(None);
-        _ => By(Then(Eat(Role), Then(Eat(Ident), five(Read(Of), Read(Via), Eat(BraceL), Read(Items), Read(File)))));
-      };
-      Of => match a { Colon => By(two(Eat(Colon), Eat(Ident))); _ => By(None); };
-      Via => match a { For => By(two(Eat(For), Eat(Ident))); _ => By(None); };
-      Items => match a { BraceR => By(one(Eat(BraceR))); _ => By(two(Read(Item), Read(Items))); };
-      Item => match a {
-        Use => By(three(Eat(Use), Eat(Ident), Eat(Semi)));
-        Data => By(five(Eat(Data), Eat(Big), Read(TypeNames), Read(ParamsMay), Read(DataBody)));
-        Fn => By(Then(Eat(Fn), five(Eat(Lower), Read(TypeNames), Read(ParamsMay), Read(Out), Read(FnBody))));
-        Law => By(Then(Eat(Law), five(Eat(Lower), Read(TypeNames), Read(ParamsMay), Read(Out), Read(FnBody))));
-        _ => Never;
-      };
-      DataBody => match a { Semi => By(one(Eat(Semi))); _ => By(two(Eat(BraceL), Read(Ctors))); };
-      Ctors => match a {
-        BraceR => By(one(Eat(BraceR)));
-        _ => By(Then(Eat(Big), five(Read(ParamsMay), Read(Out), Read(Adds), Eat(Semi), Read(Ctors))));
-      };
-      FnBody => match a { Semi => By(one(Eat(Semi))); _ => By(one(Read(Block))); };
+      File =>
+        Way(None,
+        Way(Then(Eat(Role), six(Eat(Plain), Read(Of), Read(Via), Eat(BraceL), Read(Items), Read(File))),
+        Way(Then(Eat(Filler), Then(Eat(Plain), six(Eat(Colon), Eat(Plain), Read(Via), Eat(BraceL), Read(Items), Read(File)))), NoWay)));
+      Of => may(two(Eat(Colon), Eat(Plain)));
+      Via => may(two(Eat(For), Eat(Plain)));
+      Items =>
+        Way(one(Eat(BraceR)),
+        Way(four(Eat(Use), Eat(Plain), Eat(Semi), Read(Items)),
+        Way(six(Eat(Data), Eat(Big), Read(TypeNames), Read(ParamsMay), Read(DataBody), Read(Items)),
+        Way(Then(Eat(Fn), six(Eat(Small), Read(TypeNames), Read(ParamsMay), Read(Out), Read(FnBody), Read(Items))),
+        Way(Then(Eat(Law), six(Eat(Small), Read(TypeNames), Read(ParamsMay), Read(Out), Read(FnBody), Read(Items))), NoWay)))));
+      DataBody => or(one(Eat(Semi)), two(Eat(BraceL), Read(Ctors)));
+      Ctors =>
+        Way(one(Eat(BraceR)),
+        Way(six(Eat(Big), Read(ParamsMay), Read(Out), Read(Adds), Eat(Semi), Read(Ctors)),
+        Way(five(Eat(Number), Read(ParamsMay), Read(Out), Eat(Semi), Read(Ctors)), NoWay)));
+      FnBody => or(one(Eat(Semi)), one(Read(Block)));
 
-      TypeNames => match a { BrackL => By(two(Eat(BrackL), Read(TypeNamesIn))); _ => By(None); };
-      TypeNamesIn => match a { BrackR => By(one(Eat(BrackR))); _ => By(two(Eat(Ident), Read(TypeNamesMore))); };
-      TypeNamesMore => match a { BrackR => By(one(Eat(BrackR))); _ => By(two(Eat(Comma), Read(TypeNamesIn))); };
-      ParamsMay => match a { ParenL => By(two(Eat(ParenL), Read(ParamsIn))); _ => By(None); };
-      ParamsIn => match a { ParenR => By(one(Eat(ParenR))); _ => By(two(Read(Param), Read(ParamsMore))); };
-      ParamsMore => match a { ParenR => By(one(Eat(ParenR))); _ => By(two(Eat(Comma), Read(ParamsIn))); };
-      Param => match a { Usage => By(two(Eat(Usage), Read(ParamBody))); _ => By(one(Read(ParamBody))); };
-      ParamBody => match b {
-        Colon => match word(a) {
-          Yes => By(three(Eat(Ident), Eat(Colon), Read(Expr)));
-          No => By(one(Read(Expr)));
-        };
-        _ => By(one(Read(Expr)));
-      };
-      Adds => match a { Equal => By(two(Eat(Equal), Eat(Big))); _ => By(None); };
-      Out => match a { Colon => By(two(Eat(Colon), Read(Expr))); _ => By(None); };
+      TypeNames => may(two(Eat(BrackL), Read(TypeNamesIn)));
+      TypeNamesIn => list(BrackR, Eat(Big), TypeNamesMore);
+      TypeNamesMore => more(BrackR, Comma, TypeNamesIn);
+      ParamsMay => may(two(Eat(ParenL), Read(ParamsIn)));
+      ParamsIn => list(ParenR, Read(Param), ParamsMore);
+      ParamsMore => more(ParenR, Comma, ParamsIn);
+      Param => or(one(Read(ParamBody)), two(Eat(Usage), Read(ParamBody)));
+      // One token does not tell a name before a colon from an expression, so it is read as one.
+      ParamBody => or(two(Read(Expr), Read(Out)), two(Eat(Under), Read(Out)));
+      Out => may(two(Eat(Colon), Read(Expr)));
+      Adds => may(two(Eat(Equal), Eat(Number)));
 
-      Block => By(three(Eat(BraceL), Read(Body), Eat(BraceR)));
-      Body => match a {
-        Let => By(Then(Eat(Let), Then(Read(UsageMay), Then(Read(Pattern),
-                  five(Read(Out), Eat(Equal), Read(Expr), Eat(Semi), Read(Body))))));
-        Rewrite => By(five(Eat(Rewrite), Read(BackMay), Read(Expr), Eat(Semi), Read(Body)));
-        _ => By(one(Read(Expr)));
-      };
-      UsageMay => match a { Usage => By(one(Eat(Usage))); _ => By(None); };
-      BackMay => match a { Back => By(one(Eat(Back))); _ => By(None); };
-      Expr => By(three(Read(Sum), Read(SameMay), Read(ArrowMay)));
-      SameMay => match a { Same => By(two(Eat(Same), Read(Sum))); _ => By(None); };
-      ArrowMay => match a { Arrow => By(two(Eat(Arrow), Read(Expr))); _ => By(None); };
-      Sum => match a {
-        Match => By(five(Eat(Match), Read(Sum), Read(AsMay), Eat(BraceL), Read(Arms)));
-        BraceL => By(one(Read(Block)));
-        Fn => By(four(Eat(Fn), Eat(ParenL), Read(ParamsIn), Read(Block)));
-        ParenL => By(three(Eat(ParenL), Read(ParamsIn), Read(ArrowMay)));
-        Ask => By(one(Eat(Ask)));
-        AskNear => By(two(Eat(AskNear), Eat(Word)));
-        _ => By(three(Eat(Ident), Read(TypesMay), Read(Calls)));
-      };
-      AsMay => match a { As => By(two(Eat(As), Eat(Ident))); _ => By(None); };
-      Arms => match a {
-        BraceR => By(one(Eat(BraceR)));
-        _ => By(five(Read(Pattern), Eat(Arm), Read(Body), Read(ArmEnd), Read(Arms)));
-      };
-      ArmEnd => match a { BraceR => By(None); _ => By(one(Eat(Semi))); };
-      TypesMay => match a { BrackL => By(two(Eat(BrackL), Read(TypesIn))); _ => By(None); };
-      TypesIn => match a { BrackR => By(one(Eat(BrackR))); _ => By(two(Read(Expr), Read(TypesMore))); };
-      TypesMore => match a { BrackR => By(one(Eat(BrackR))); _ => By(two(Eat(Comma), Read(TypesIn))); };
-      Calls => match a { ParenL => By(three(Eat(ParenL), Read(ArgsIn), Read(Calls))); _ => By(None); };
-      ArgsIn => match a { ParenR => By(one(Eat(ParenR))); _ => By(two(Read(Expr), Read(ArgsMore))); };
-      ArgsMore => match a { ParenR => By(one(Eat(ParenR))); _ => By(two(Eat(Comma), Read(ArgsIn))); };
+      Block => only(three(Eat(BraceL), Read(Body), Eat(BraceR)));
+      Body =>
+        Way(one(Read(Expr)),
+        Way(Then(Eat(Let), Then(Read(UsageMay), six(Read(Pattern), Read(Out), Eat(Equal), Read(Expr), Eat(Semi), Read(Body)))),
+        Way(five(Eat(Rewrite), Read(BackMay), Read(Expr), Eat(Semi), Read(Body)), NoWay)));
+      UsageMay => may(one(Eat(Usage)));
+      BackMay => may(one(Eat(Back)));
+      Expr => only(three(Read(Sum), Read(SameMay), Read(ArrowMay)));
+      SameMay => may(two(Eat(Same), Read(Sum)));
+      ArrowMay => may(two(Eat(Arrow), Read(Expr)));
+      Sum =>
+        Way(three(Eat(Called), Read(TypesMay), Read(Calls)),
+        Way(five(Eat(Match), Read(Sum), Read(AsMay), Eat(BraceL), Read(Arms)),
+        Way(one(Read(Block)),
+        Way(four(Eat(Fn), Eat(ParenL), Read(ParamsIn), Read(Block)),
+        Way(two(Eat(ParenL), Read(ParamsIn)),
+        Way(one(Eat(Ask)),
+        Way(two(Eat(AskNear), Eat(Word)), NoWay)))))));
+      AsMay => may(two(Eat(As), Eat(Variable)));
+      Arms => or(one(Eat(BraceR)), four(Read(Pattern), Eat(Arm), Read(Body), Read(ArmsMore)));
+      ArmsMore => more(BraceR, Semi, Arms);
+      TypesMay => may(two(Eat(BrackL), Read(TypesIn)));
+      TypesIn => list(BrackR, Read(Expr), TypesMore);
+      TypesMore => more(BrackR, Comma, TypesIn);
+      Calls => may(three(Eat(ParenL), Read(ArgsIn), Read(Calls)));
+      ArgsIn => list(ParenR, Read(Expr), ArgsMore);
+      ArgsMore => more(ParenR, Comma, ArgsIn);
 
-      Pattern => match a {
-        ParenL => By(two(Eat(ParenL), Read(PatternsIn)));
-        Big => By(two(Eat(Big), Read(PatternsMay)));
-        _ => By(one(Eat(Lower)));
-      };
-      PatternsMay => match a { ParenL => By(two(Eat(ParenL), Read(PatternsIn))); _ => By(None); };
-      PatternsIn => match a { ParenR => By(one(Eat(ParenR))); _ => By(two(Read(Pattern), Read(PatternsMore))); };
-      PatternsMore => match a { ParenR => By(one(Eat(ParenR))); _ => By(two(Eat(Comma), Read(PatternsIn))); };
+      Pattern =>
+        Way(one(Eat(Variable)),
+        Way(two(Eat(Made), Read(PatternsMay)),
+        Way(three(Eat(ParenL), Read(Pattern), Read(PatternsMore)), NoWay)));
+      PatternsMay => may(two(Eat(ParenL), Read(PatternsIn)));
+      PatternsIn => list(ParenR, Read(Pattern), PatternsMore);
+      PatternsMore => more(ParenR, Comma, PatternsIn);
     }
   }
 }

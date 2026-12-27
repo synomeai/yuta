@@ -1,4 +1,5 @@
 import Yuta.Kernel.UK3.Iota
+import Yuta.Kernel.UK2.Check
 namespace UK3
 open UK2 Expr
 

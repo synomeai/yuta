@@ -27,9 +27,10 @@ theorem written {a b} (ok : Surface.accept a = .ok b) :
   cases e : b.world.written a with
   | ok f => exact ⟨f,rfl⟩
   | error msg =>
-    unfold Reread.everything at h
+    unfold Reread.everything Reread.everythingWith at h
     rw [e] at h
-    contradiction
+    obtain ⟨_,_,h⟩ := Reread.passed h
+    cases h
 
 /-- If a proof-only transformation hides the body of a called declaration,
 increasing the source evaluation bound cannot recover the missing answer. -/

@@ -92,10 +92,20 @@ theorem linkAllConflict {w i : World} {l : Linking} (bad : w.env.kernel.ProvesEm
 
 #print axioms linkAllConflict
 
+/-- A filler of another Spec that only some of the modules `fill` use: the
+module that does not, the one that does, and the filler. The modules of `fill`
+are checked in one world, which knows what every filler in it contains, so one
+of them would learn more than it uses. -/
+def unshared (all fill : List Module) : Option (Module × Module × Module) := do
+  let r ← fill.head?
+  (all.filter fun m => m.of.isSome && m.of != r.of).firstM fun m => do
+    let sees := fun (r : Module) => (visible all r).contains m.name
+    return (← fill.find? (!sees ·),← fill.find? sees,m)
+
 /-- Elaborate the fillers `fill` of a Spec, which see the modules `ms`. `rest`
 is the world of the modules that fill nothing. -/
 def checkFillers (ms fill : List Module) (spec : String) (rest : World) (diagnose := false) : Steps (World × List (String × World)) := do
-  let w ← load ms (fill.map (spec,·.name)) true diagnose
+  let w ← load ms (ms.filterMap fun m => m.of.map (·,m.name)) true diagnose
   let within := fun (ms : List Module) (k : String) => ms.any fun m => k.startsWith (m.name ++ ".")
   -- With something still to write, nothing can be taken: it may be needed.
   if !rest.failed.isEmpty || rest.holes.any fun h => !(h.kind matches .assumed) then return ← checkAll w
@@ -117,6 +127,8 @@ def splitting (all : List Module) (diagnose := false) : Steps (List Part) := do
     for role in [Role.impl,Role.proof] do
       if let _::m::_ := fill.filter (·.role == role) then
         fail m.pos s!"{spec} is filled twice; give one Impl and one Proof at a time"
+    if let some (r,user,m) := unshared all fill then
+      fail r.pos s!"{user.name} uses {m.name}, so {r.name} has to use it as well: both fill {spec}"
     let seen := (fill.flatMap (visible all)).eraseDups
     let ms := all.filter fun m => seen.contains m.name
     let missing := (openHoles ms).filter fun (_,x) => x.startsWith (spec ++ ".")
@@ -139,10 +151,9 @@ def splitParts (all : List Module) (diagnose := false) : Err (List Part) := (spl
 /-- Add one checked part. -/
 def addPart (out : World) (p : Part) (linkAll : World → World → Err Linking := linkAll) : Err (World × Placed) := do
   let w := p.world
-  let out := {out with
+  let out := {out.learn w with
     types := out.types ++ w.types.filter fun (k,_) => !out.types.any (·.1 == k)
     fillers := (out.fillers ++ w.fillers).eraseDups
-    shorts := w.shorts.fold (·.insert) out.shorts
     base := match out.base,w.base with
       | some a,some b => some {a with
           types := a.types ++ b.types.filter fun (k,_) => !a.types.any (·.1 == k)
@@ -211,15 +222,12 @@ def assessing (all : List Module) (diagnose : Bool) : Steps (Except Refused Buil
   let (w,placed) ← link parts
   return .ok ⟨{w with fillers := all.filterMap fun m => m.of.map (·,m.name)},[],trials,placed⟩
 
-def assess (all : List Module) (diagnose : Bool) : Err (Except Refused Built) := (assessing all diagnose).last
-
-/-- `assess`, for those who only want the program. -/
-def built (diagnose : Bool) (all : List Module) : Err Built := do
-  match ← assess all diagnose with
+/-- The one builder that decides what is accepted. It stops at the first fault.
+To tell the others, `assessing` reads what was refused once more. -/
+def build (all : List Module) : Err Built := do
+  match ← (assessing all false).last with
   | .ok b => return b
   | .error _ => throw "refused"
-
-def build (all : List Module) : Err Built := built false all
 
 /-! Running. The machine and the kernel compute the same call, and must agree. -/
 

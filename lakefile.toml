@@ -32,6 +32,10 @@ root = "Tests.Qualified"
 name = "one-link"
 root = "Tests.OneLink"
 
+[[lean_exe]]
+name = "one-parser"
+root = "Tests.OneParser"
+
 # The loop that connects a checked step function with real files.
 [[lean_exe]]
 name = "copy-host"
@@ -77,7 +81,31 @@ root = "research.tests.ColumnKernels.Main"
 # use them (research/README.md).
 [[lean_lib]]
 name = "Research"
-globs = ["research.+"]
+# Keep standalone, untracked drafts out of the library.
+# Right also keeps historical counterexamples for removed readers (see PROOF17).
+globs = [
+  "research.B64D.+", "research.C3.+", "research.CSZ.+",
+  "research.Copyable.+", "research.Four.+", "research.Frames.+",
+  "research.HoleConflict.+", "research.Instances.+", "research.M1.+",
+  "research.Parameters.+", "research.Primitive.+", "research.Recovery.+",
+  "research.Similar.+", "research.UK2.+", "research.UK25.+",
+  "research.UK3.+", "research.UK35.+", "research.UK4.+",
+  "research.UKModel.+", "research.YutaRun.+", "research.kernel.+",
+  "research.tests.+", "research.BasisChange", "research.C3",
+  "research.Computation", "research.DiscoverView", "research.Ecosystem",
+  "research.FoundState", "research.Information", "research.JointRows",
+  "research.OpenCorrectness", "research.Ownership", "research.PlannedStream",
+  "research.PolicyRefinement", "research.Propagation", "research.RecipientBasis",
+  "research.Remaining", "research.RequirementRules", "research.Residual",
+  "research.ResidualPlan", "research.ResourceAI", "research.SymbolicStream",
+  "research.ToolchainContract", "research.Worlds", "research.Right.Axioms15",
+  "research.Right.Boundary17", "research.Right.Check15", "research.Right.Depth14",
+  "research.Right.EtaGap", "research.Right.Expansion11", "research.Right.HintSurvey",
+  "research.Right.Hints", "research.Right.Model6", "research.Right.Probe16",
+  "research.Right.Program15", "research.Right.Raw11", "research.Right.Running11",
+  "research.Right.Scan11", "research.Right.ThirdGap", "research.Right.Timing14",
+  "research.Right.Transport11", "research.Right.Typed11",
+]
 
 [[lean_exe]]
 name = "signature-search"
@@ -102,3 +130,7 @@ root = "research.tests.OneKernels"
 [[lean_exe]]
 name = "verified-context"
 root = "research.tests.VerifiedContext"
+
+[[lean_exe]]
+name = "round-trip"
+root = "Tests.RoundTrip"

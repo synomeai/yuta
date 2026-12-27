@@ -1,5 +1,7 @@
 import Yuta.Kernel.Spec.Terms
 import Yuta.Kernel.UK3.Linear
+import Yuta.Kernel.UK2.Check
+import Yuta.Kernel.UK3.Iota
 namespace UK3
 open UK2
 open YutaUsage (Mode Fits Calls)

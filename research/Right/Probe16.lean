@@ -35,7 +35,7 @@ def describe (label : String) (ms : List Module) (expect := true) : IO Unit := d
 
 def run : IO Unit := do
   let ms ← IO.ofExcept (parse "input" "Library M { data N { Z; S; } fn f(n: N): N { Z } }")
-  for (name,arg) in [("f","n"),("refl","n"),("F","n"),("f","refl"),("$0","n"),("f","$0")] do
+  for (name,arg) in [("f","n"),("refl","n"),("F","n"),("f","refl"),("f","F"),("$0","n"),("f","$0")] do
     describe s!"{name}({arg})" (ms.map fun m => {m with items := m.items.map fun
       | .fn d => .fn {d with name, params := d.params.map fun p => .mk p.pos p.usage arg p.ty}
       | i => i}) (name != "refl" && name != "F")

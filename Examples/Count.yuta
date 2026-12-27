@@ -1,13 +1,13 @@
 // Laws about a single-use value. A proof is never run, so it may take the same
 // value apart, or hand it to other laws, any number of times.
 Library Count {
-  data Nat { Zero; Suc(once Nat); }
+  data Nat { 0; S(once Nat) = 1; }
   data Done { Closed(once Nat); }
   type Tape { Blank; Mark(Tape); }
 
-  fn size(t: Tape): Nat { match t { Blank => Zero; Mark(r) => Suc(size(r)); } }
+  fn size(t: Tape): Nat { match t { Blank => 0; Mark(r) => S(size(r)); } }
   fn turn(t: Tape, done: Tape): Tape { match t { Blank => done; Mark(r) => Mark(turn(r, done)); } }
-  fn add(once a: Nat, once b: Nat): Nat { match a { Zero => b; Suc(k) => Suc(add(k, b)); } }
+  fn add(once a: Nat, once b: Nat): Nat { match a { 0 => b; S(k) => S(add(k, b)); } }
   fn close(t: Tape): Done { Closed(size(t)) }
 
   law end(index t: Tape): turn(t, Blank) == t { match t { Blank => refl; Mark(r) => rewrite end(r); refl; } }

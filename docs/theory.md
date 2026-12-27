@@ -38,7 +38,7 @@ D ::= · | D, data F^S (Δ) : Ix → Type
 | 5 | 型を述語として読む。強正規化、標準形、無矛盾性 | 3、4 | `strong`、`Built.canonical`、`Built.consistent` |
 | 6 | 判定可能性。検査器は規則が受理するものをちょうど受理する | 4、5 | `dataR`、`push_iff`、`termR` |
 | 7 | 部品。穴埋めと接続の後に再検査が要らない | 3 | `Built.fill`、`TermOK.fill`、`linkAll`、`Linked.term` |
-| 8 | 実行。`--run` の機械は必ず結果を返し、核の計算と一致する | 4、5、6 | `Surface.Machine.runs`、`agrees` |
+| 8 | 実行。`yuta run` の機械は必ず結果を返し、核の計算と一致する | 4、5、6 | `Surface.Machine.runs`、`agrees` |
 | 9 | 型を関係として読む。隠した実装を交換しても答えが同じ | 3、4、5 | `Many.abstraction`、`Many.interchange`、`Many.modules` |
 | 10 | `.yuta` の意味と、変換の正しさの主張 | 8 | `Runs.unique`。**変換の正しさ `Right` は未証明** |
 
@@ -134,7 +134,7 @@ D ::= · | D, data F^S (Δ) : Ix → Type
 
 | 内容 | Lean の名前 | 状態 |
 |---|---|---|
-| 穴のないモジュールの上で受理された項は、上限を十分大きくすれば `yuta --run` の機械が必ず値を返し、その表示は `UK2.compute` の結果の表示と一致する | `Surface.Machine.runs`、`Surface.Kernel.runs` | 証明済み |
+| 穴のないモジュールの上で受理された項は、上限を十分大きくすれば `yuta run` の機械が必ず値を返し、その表示は `UK2.compute` の結果の表示と一致する | `Surface.Machine.runs`、`Surface.Kernel.runs` | 証明済み |
 | 上限の取り方によらず、機械と計算がどちらも結果を示せば、同じ結果である | `Surface.Machine.agrees` | 証明済み |
 
 機械が動かすのは、核が受理した項そのものである。固定の上限 `2^40` で足りることは示していない。
@@ -168,7 +168,7 @@ D ::= · | D, data F^S (Δ) : Ix → Type
    2. 照合が通れば、ソースに値があるとき核の値と一致する。照合が「等しい」と答えた2項は、`fn(...)` が引数を待っていなければ、どの閉じた一階のデータの中でも同じ値になる(`Surface.Reread.equalSame`、`Agree.inside`、証明済み)。閉じた値は、比べた場合のどれかに必ず当たる(`Surface.Reread.Covered.good`、証明済み)。照合の読み取りは型の要素を作り(`reads`)、どの閉じた引数でも、核の項と、読んだ項が等しい(`compared`)。どちらも証明済み。読んだ項はソースの値を表し(`speaks`)、関数全部についての帰納で、ソースに値があれば核の項はその値を表す(`Program.right`、証明済み)。前提はプログラムごとに `certify` が判定し、成り立てば証明を返す。例の19組のうち17組で成り立つ。残りは、前提がどのプログラムでも成り立つことと、本体に `fn(...)` がある関数(残る2組)。法則の証明の書き方は、ほとんど比べない(54個のうち2個だけ)。
    3. 構造的な再帰だけのソースには、型に合う引数の全部で値があり、核の項はその値を表す(`Program.halts`、`Program.total`、証明済み)。前提はプログラムごとに `total?` が判定する。残りは、引数の関数を呼ぶ関数、組み立て直した引数での再帰、`fn(...)`([値があること](kernel/uk-source-meaning.md#値があること))。
    4. `Surface.Kernel.runs` とつなぎ、ソースから実行結果までを1つの定理にする。
-2. **操作が関係を保つことの確かめ方。** `Many.modules` の前提は、実装ごとに Lean で示す。`yuta --exchange` は有限の範囲で比べるだけで、この定理とはつながっていない。
+2. **操作が関係を保つことの確かめ方。** `Many.modules` の前提は、実装ごとに Lean で示す。`yuta exchange` は有限の範囲で比べるだけで、この定理とはつながっていない。
 3. **実行の上限。** `runs` の上限は項ごとに十分大きい数で、`2^40` で足りるとは言っていない。
 
 以前のギャップのうち、本番の検査器の固定の上限は、検査器が `termR` になってなくなった。
@@ -203,6 +203,8 @@ git show archive/before-proof-cleanup:research/UK3/Hidden.lean
 | UK4 | | `yuta` は使わない | コンパイラの正しさの唯一の証明 |
 
 上の4行を消すには、使う側の `M1.Linked` と UK4 を、1つの文脈の核の上に書き直す必要がある。旧核に依存しない単独の模型(`research/CSZ`、`research/Ecosystem.lean` など)は、証明の重複ではないので残した。
+
+消した中から、核の種類によらず、main に代わりがない模型を `research/Recovery` と `research/Frames` に戻した。以前の核を import しない。
 
 2026-12-26 にはさらに、リリースのために約120ファイルを消した。使われていなかった最初の核(`Yuta/Kernel` の旧版と `KernelTests`)、UK より前の試作 `B51`〜`B65` と `UK0`、以前の構文の例、クラウドに残っていた資料、`Tools/` の検査スクリプトである。直前の main のタグは `archive/before-release`。
 

@@ -1,4 +1,4 @@
-import Yuta.Surface.Link
+import Yuta.Surface.Reread
 
 /-! Linking compares the types of what fills the holes, and does not check the
 declarations again (`OneContext.linkAll`). This checks the outcome the long
@@ -9,12 +9,12 @@ open Surface UK2
 
 def programs : List (String × List String) := [
   ("Frame",["Spec","Direct"]),("Frame",["Spec","Routed"]),
-  ("Lending",["Spec","Promise","Slots"]),("Lending",["Spec","Promise","Slips"]),
+  ("Loans",["Spec","Shelf","Promises"]),("Loans",["Spec","Slips","Promises"]),
   ("Queue",["Spec","Chain","Client"]),("Queue",["Spec","Tagged","Client"]),
   ("Policy",["Spec","Low"]),("Policy",["Spec","High"]),("Policy",["Spec","Recent"]),
   ("Format",["Spec","Direct"]),("Format",["Spec","Rebuild"]),
   ("Sort",["Spec","Direct","Order"]),("Machine",["Spec","Counter"]),
-  ("Ring",["Spec","Rotation","Proof"]),("Box",["Spec","Twice","Client"])]
+  ("Bounded",["Spec","Rotation","Proof","History"]),("Box",["Spec","Twice","Client"])]
 
 /-- How many entries the kernel accepts again. -/
 def again (w : World) : IO Nat := do
@@ -102,9 +102,33 @@ Impl H : P {
 Proof Hp : P for H { law keep(s) { refl } }
 Library Cl { use P; fn first: B { reply(start) } 
   law again(ghost s: State): reply(s) == C { hold(s, keep(s)) } }"
+/-- `S` was checked knowing what filled `T`. With another part for `T` it still
+links, as nothing in it names a value of `T`, but the source is not this one. -/
+def mixed (bit : String) : String := "Spec T { data Bit { On; Off; } fn bit: Bit; }
+Spec S { use T; fn p: bit == On; }
+Impl " ++ bit ++ " }
+Impl I : S { fn p { refl } "
+def before := mixed "J : T { fn bit { On }" ++ "use J; }"
+def after := mixed "K : T { fn bit { Off }" ++ "use K; }"
+
+def mixes : IO Unit := do
+  let read := fun s => do return Surface.oneName (← Surface.parse "text" s)
+  let old ← IO.ofExcept (read before)
+  let new ← IO.ofExcept (read after)
+  let parts ← IO.ofExcept (splitParts old)
+  let part ← IO.ofExcept (splitParts (new.filter fun m => m.name == "T" || m.name == "K"))
+  let some t := part.find? (·.spec == some "T") | throw (IO.userError "no part for T")
+  let (w,placed) ← IO.ofExcept (link (t :: parts.filter (·.spec != some "T")))
+  let w := {w with fillers := new.filterMap fun m => m.of.map (·,m.name)}
+  match Reread.everything new {world := w, parts := placed} with
+  | .error "J was checked with another source" => pure ()
+  | .error m => throw (IO.userError m)
+  | .ok _ => throw (IO.userError "a part checked with J passed for one checked with K")
+
 end OneLink
 
 def main (args : List String) : IO Unit := do
+  OneLink.mixes
   let mut count := 0
   let programs := OneLink.programs ++ if args == ["long"] then [("Codegen",["Spec","Direct","Proof"])] else []
   for (dir,names) in programs do count := count + (← OneLink.check dir names)

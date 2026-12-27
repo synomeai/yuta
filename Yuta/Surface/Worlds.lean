@@ -24,6 +24,15 @@ def site (ms : List Module) (w : World) (l : Kernel) (ρ : Renaming) (r : Readin
 
 def Site.placement (q : Site) : Placing :=
   ⟨q.mods,comparedWorld q.w,q.own,q.holes,q.fill,q.values⟩
+private def cachedPlacement (q : Site) : Placing :=
+  ⟨q.mods,{q.w with defs := q.defs},q.own,q.holes,q.fill,q.values⟩
+
+@[csimp] private theorem placement_eq : @Site.placement = @cachedPlacement := by
+  funext q
+  unfold cachedPlacement
+  rw [q.correct]
+  rfl
+
 def Site.map (q : Site) := after (q.fill.map id) (q.own.map ("?" ++ ·))
 def Site.ran (q : Site) := ∃ hs, compareWith hs q.mods q.w none q.rules = .ok ()
 
@@ -36,17 +45,113 @@ def Base (l : Kernel) (qs : List Site) (q : Site) :=
 def views (l : Kernel) (qs : List Site) : Views₀ := fun θ c m v =>
   ∃ q ∈ qs, Base l qs q ∧ actualViews q.mods q.w q.map θ c m v
 
+/-- Bodies are compared before expansion. Each entry only expands names
+already justified by its declaration suffix. Transfer the comparison and
+scope proofs along this expansion instead of normalizing the expanded DAG. -/
+private def SoundDefs (θ : SigMap) (ds : List (String × Expr)) :=
+  ∀ k t, ds.lookup k = some t → Plain k ∧ In Plain 0 t ∧ Agree θ (.global k) t
+
+private def definitions? (θ : SigMap) (body : UK3.Names.Bodies)
+    (checked : ∀ k i t, body k = some (i,t) → Plain k ∧ In Plain 0 t ∧ Agree θ (.global k) t) :
+    (ds : List (String × Expr)) → Option (Shown (SoundDefs θ ds))
+  | [] => some ⟨fun _ _ h => by cases h⟩
+  | (k,t)::ds => do
+    let ⟨tail⟩ ← definitions? θ body checked ds
+    let head : Option (Shown (Plain k ∧ In Plain 0 t ∧ Agree θ (.global k) t)) := do
+      match e : body k with
+      | none => none
+      | some (i,u) =>
+        let ⟨eq⟩ ← same? (expand ds u) t
+        let h := checked k i u e
+        some ⟨by
+          rw [← eq]
+          exact ⟨h.1,expandIn (fun j v q => (tail j v q).2.1) h.2.1,
+            h.2.2.trans (expandSame (fun j v q => (tail j v q).2.2) u)⟩⟩
+    -- A law made visible by running need not follow the declaration order.
+    let ⟨one⟩ ← head <|> (do
+      let ⟨a⟩ ← sure (plainB k = true)
+      let ⟨b⟩ ← sure (inB 0 t = true)
+      let ⟨j⟩ ← even? (θ.glob k) (θ.act t)
+      some ⟨plainOf a,inOf _ b,by unfold Agree; rw [SigMap.act]; exact j⟩)
+    some ⟨by
+      intro x v e
+      rw [List.lookup_cons] at e
+      split at e
+      · rename_i same; cases eq_of_beq same; cases e; exact one
+      · exact tail _ _ e⟩
+
+/-- An empty filling acts as the identity, also on very large shared terms. -/
+private def identity? (t : Terms) : Option (Shown (t.map id = {})) := do
+  let ⟨a⟩ ← sure (t.fams.toList.isEmpty = true)
+  let ⟨b⟩ ← sure (t.globs.toList.isEmpty = true)
+  some ⟨by
+    have hf : (t.map id).fam = ({} : SigMap).fam := by
+      funext k
+      rcases t.famAt id k with ⟨f,i,_⟩ | e
+      · rw [List.isEmpty_iff.mp a] at i; cases i
+      · exact e
+    have hg : (t.map id).glob = ({} : SigMap).glob := by
+      funext k
+      rcases t.globAt id k with ⟨f,i,_⟩ | e
+      · rw [List.isEmpty_iff.mp b] at i; cases i
+      · exact e
+    change SigMap.mk (t.map id).fam (t.map id).glob = _
+    rw [hf,hg]⟩
+
+/-- For a completed site use the kernel's existing closed judgment directly.
+For a site with parameters use that judgment under the closing substitution. -/
+private def members? (l d : Kernel) (p : Placing) {σ}
+    (table : ∀ k f, d.fams.sig.find k = some f → stillDecl f = true)
+    (gn : Given d.fams.sig l.fams.sig d.module.scope.ctx p.holes p.filling σ) :
+    Option (Shown (∀ k e f, (k,e) ∈ p.world.fns → e.state = .done f →
+      (Plain f.key ∧ In Plain 0 f.ty) ∧
+      OneContext.Moves.El l.fams.sig.fams (p.filling.act (p.ground.glob f.key))
+        (p.filling.act (p.ground.act f.ty)))) := do
+  let trivial? : Option (Shown (d.module.scope.ctx = [] ∧ p.filling = {})) := do
+    let ⟨z⟩ ← sure (d.module.scope.ctx.isEmpty = true)
+    let ⟨id⟩ ← identity? p.fill
+    some ⟨List.isEmpty_iff.mp z,id⟩
+  have log := l.log.tabled.table
+  let ⟨all⟩ ← every (P := fun q : String × FnEntry => ∀ f, q.2.state = .done f →
+      (Plain f.key ∧ In Plain 0 f.ty) ∧
+      OneContext.Moves.El l.fams.sig.fams (p.filling.act (p.ground.glob f.key))
+        (p.filling.act (p.ground.act f.ty))) p.world.fns fun q _ => do
+    match st : q.2.state with
+    | .pending | .busy => some ⟨fun _ h => by cases st.symm.trans h⟩
+    | .done f =>
+      let ⟨key⟩ ← sure (plainB f.key = true)
+      let ⟨ty⟩ ← sure (inB 0 f.ty = true)
+      let ⟨valid⟩ ← (show Option (Shown (OneContext.Moves.El l.fams.sig.fams
+          (p.filling.act (p.ground.glob f.key)) (p.filling.act (p.ground.act f.ty)))) from do
+        match trivial? with
+        | some ⟨z,id⟩ =>
+          let ⟨pair,typed,_⟩ ← cell? d f.key
+          let ⟨term⟩ ← even? pair.1 (p.ground.glob f.key)
+          let ⟨type⟩ ← even? pair.2 (p.ground.act f.ty)
+          some ⟨by
+            have h := gn.grow typed
+            rw [z] at h
+            rw [id,SigMap.actId,SigMap.actId]
+            exact ((OneContext.Moves.El.of log.1 log.2.closed h).conv type).even term⟩
+        | none =>
+          let ⟨h⟩ ← placedMember? d p table f <|> member? d p.holes f.key (p.ground.glob f.key) (p.ground.act f.ty)
+          some ⟨h.given gn log.1 log.2.closed⟩)
+      some ⟨fun _ e => by cases st.symm.trans e; exact ⟨⟨plainOf key,inOf _ ty⟩,valid⟩⟩
+  some ⟨fun _ _ f i h => all _ i f h⟩
+
 def base? (l : Kernel) (qs : List Site) (q : Site) (mem : q ∈ qs) :
     Option (Shown (Base l qs q)) := do
   let ms := q.mods
   let w := q.w
   let p := q.placement
   let v := viewOf ms p.world default [] false
+  let v₀ := {v with w := {v.w with defs := [], fns := []}}
   let θ := p.piece.map
   let ⟨whole⟩ ← sure (l.module.items.all (·.body.isSome) = true)
   have z : l.module.scope.ctx = [] := by rw [l.module.eq]; exact OneContext.wholeCtx (List.all_eq_true.mp whole)
-  let ⟨G⟩ ← ground? p.own p.holes v w.env.kernel fun _ => rfl
-  let ⟨_,F⟩ ← fit? p v w.env.kernel l z
+  let ⟨G⟩ ← ground? p.own p.holes v₀ w.env.kernel fun _ => rfl
+  let ⟨_,F⟩ ← fitAddresses? p v₀ w.env.kernel l z
+  let ⟨members⟩ ← members? l w.env.kernel p G.table F.given
   let ⟨M⟩ ← marked? (pieces qs) p.piece (List.mem_map_of_mem mem) v rfl
   let bs := bodiesOf (comparedWorld w)
   let ⟨names⟩ ← every (P := fun pair : String × Thunk (Option (Nat × Expr)) =>
@@ -72,19 +177,25 @@ def base? (l : Kernel) (qs : List Site) (q : Site) (mem : q ∈ qs) :
             let ⟨post⟩ ← even? (θ.glob key) (θ.act t)
             some ⟨by unfold Agree; rw [SigMap.act]; exact post⟩)
         some ⟨fun _ _ q => by dsimp only at q; rw [e] at q; cases q; exact ⟨plainOf a,inOf _ b,j⟩⟩
-  some ⟨by
-    have fact : ∀ k i t, (actualView ms w default [] false "").bodies k = some (i,t) →
+  have fact : ∀ k i t, (actualView ms w default [] false "").bodies k = some (i,t) →
         Plain k ∧ In Plain 0 t ∧ Agree θ (.global k) t := by
       intro k i t q
       obtain ⟨r,found,ok⟩ := Option.bind_eq_some_iff.mp q
       exact names _ (Std.HashMap.mem_toList_iff_getElem?_eq_some.mpr found) _ _ ok
+  let ⟨defs⟩ ← definitions? θ (fun k => bs[k]?.bind (·.get)) fact q.defs
+  some ⟨by
+    rw [q.correct] at defs
     have log := l.log.tabled.table
-    have H := Ground.here G F log.1 log.2.closed M rfl
-    obtain ⟨⟨⟨_,a,b,c,d,e,f,g,h⟩,i,j,k,u,o,r,y⟩,⟨⟨old,A,B,C,D⟩,E,J,K⟩,mk⟩ := H
-    exact ⟨⟨⟨fun key n t q => ⟨(fact _ _ _ q).1,(fact _ _ _ q).2.1⟩,a,b,c,d,e,f,g,h⟩,i,j,k,u,o,r,y⟩,
-      ⟨⟨⟨old.closed,fun key n t q => (fact _ _ _ q).2.2⟩,A,fun key n f q => by
+    have H := Ground.here G F log.1 log.2.closed
+      (M := marksOf (pieces qs)) ⟨M.names,M.same,M.once,M.eq,M.data,M.known⟩ rfl
+    obtain ⟨⟨⟨_,_,b,c,d,e,f,g,_⟩,i,j,k,u,o,r,y⟩,⟨⟨old,_,B,C,_⟩,E,J,K⟩,mk⟩ := H
+    exact ⟨⟨⟨fun key n t q => ⟨(fact _ _ _ q).1,(fact _ _ _ q).2.1⟩,fun k t e => ⟨(defs k t e).1,(defs k t e).2.1⟩,b,c,d,e,f,g,fun k e f m h => (members k e f m h).1⟩,i,j,k,u,o,r,y⟩,
+      ⟨⟨⟨old.closed,fun key n t q => (fact _ _ _ q).2.2⟩,fun k t e => (defs k t e).2.2,fun key n f q => by
         obtain ⟨g,s⟩ := B key n f q
-        exact ⟨g,s.found,s.front,s.size,s.rows,s.indices⟩,C,D⟩,E,J,K⟩,
+        exact ⟨g,s.found,s.front,s.size,s.rows,s.indices⟩,C,fun k e f m h => by
+        change OneContext.Moves.El _ _ ((after p.filling p.ground).act _)
+        rw [actAfter (θ := p.ground) F.given.fills G.bare]
+        exact (members k e f m h).2⟩,E,J,K⟩,
       ⟨mk.names,mk.same,mk.once,mk.eq,mk.data,mk.known⟩⟩⟩
 
 
@@ -172,13 +283,27 @@ private def first? {α : Type} {P : Prop} : (xs : List α) →
     | some h => some h
     | none => first? xs fun a i => test a (.tail _ i)
 
+/-- The identity filling still handles unknown *families* using `after`.
+Only its action on an already placed global is free. -/
+private def mapped (p : Site) : {θ : SigMap // θ = p.map} :=
+  match identity? p.fill with
+  | none => ⟨p.map,rfl⟩
+  | some ⟨idEq⟩ =>
+    let own := p.own.map ("?" ++ ·)
+    ⟨{p.map with glob := own.glob},by
+      have h : p.map.glob = own.glob := by
+        funext k
+        change (p.fill.map id).act (own.glob k) = own.glob k
+        rw [idEq,SigMap.actId]
+      rw [← h]⟩
+
 private def locate? (l : Kernel) (qs : List Site) (dest : List (Destination l qs)) (p : Site) (f : FnInfo)
     (home : String) (g : FnDecl) (b : Syn) : Option (Shown (Located l qs p f home g b)) := do
   match zb : b with
   | .name pos x ts =>
     if z : (x = "refl" ∧ ts.isEmpty = true) ∧ "refl" ∉ g.params.map Param.name ∧
-        proofB (eqsOf (pieces qs)) g.params.length (p.map.act f.ty) = true then
-      return ⟨.inl ⟨pos,by simp [zb,z.1.1,List.isEmpty_iff.mp z.1.2],z.2.1,endsOf eqsMark z.2.2⟩⟩
+        proofAt (eqsOf (pieces qs)) p.map g.params.length f.ty = true then
+      return ⟨.inl ⟨pos,by simp [zb,z.1.1,List.isEmpty_iff.mp z.1.2],z.2.1,endsOf eqsMark ((proofAt_eq ..).symm.trans z.2.2)⟩⟩
   | _ => pure ()
   first? dest fun ⟨⟨q,iq⟩,initial⟩ _ => first? q.mods fun m im => do
     let ⟨homeEq⟩ ← same? m.name home
@@ -204,11 +329,13 @@ private def locate? (l : Kernel) (qs : List Site) (dest : List (Destination l qs
               match df : q.defs.lookup f'.key with
               | none => none
               | some whole =>
-                let ⟨et⟩ ← even? (p.map.act f.ty) (q.map.act f'.ty)
-                let ⟨eg⟩ ← even? (p.map.glob f.key) (q.map.glob f'.key)
+                let ⟨π,hπ⟩ := mapped p
+                let ⟨τ,hτ⟩ := mapped q
+                let ⟨et⟩ ← even? (π.act f.ty) (τ.act f'.ty)
+                let ⟨eg⟩ ← even? (π.glob f.key) (τ.glob f'.key)
                 let ⟨baseOK⟩ ← initial.get
                 some ⟨.inr ⟨q,iq,baseOK,m,im,homeEq,allow,d,ie ▸ i,db.trans (congrArg some ((SourceEq.syn_eq _ _).mp eq)),
-                  params,k,e,f',whole,entry,st,same,key,skip,by rw [← q.correct]; exact df,eg,et⟩⟩
+                  params,k,e,f',whole,entry,st,same,key,skip,by rw [← q.correct]; exact df,by rw [← hπ,← hτ]; exact eg,by rw [← hπ,← hτ]; exact et⟩⟩
 
 /-- In the common case the entry belongs to this very site. The two
 terms and types are identical, so their expanded syntax need not be
@@ -241,35 +368,89 @@ private def localEntry? (l : Kernel) (qs : List Site) (p : Site) (ip : p ∈ qs)
             some ⟨.inr ⟨p,ip,baseOK,m,im,homeEq,allow,d,ie ▸ i,db.trans (congrArg some ((SourceEq.syn_eq _ _).mp eq)),
               params,k,e,f,whole,entry,st,same,key,skip,by rw [← p.correct]; exact df,.refl _,.refl _⟩⟩
 
-private def resolves? (l : Kernel) (qs : List Site) (dest : List (Destination l qs)) (src : List Module) (p : Site)
-    (ip : p ∈ qs) (initial : Thunk (Option (Shown (Base l qs p))))
-    (mod : Module) (x : String) : Option (Shown (∀ q ∈ p.w.fns, ∀ f, q.2.state = .done f →
-      named (viewOf p.mods p.w mod [] false) x q.1 = true →
+/-- Collect the actual lookups once. A qualified and an unqualified
+reference often require exactly the same comparison. -/
+private structure Need where
+  base : String
+  generic : Bool
+  home : String
+  decl : FnDecl
+  body : Syn
+
+private def Need.selects (n : Need) (k : String) :=
+  if n.generic then k.startsWith (n.base ++ "[") else k == n.base
+
+private def requests (src : List Module) (p : Site) : List Need :=
+  let names := fnNames p.mods
+  p.mods.flatMap fun m =>
+    let v := viewOf p.mods p.w m [] false
+    names.filterMap fun x => do
+      let (owner,d) ← ownerOf v x
+      let (home,g) ← Meaning.body src m.name x
+      let b ← g.body
+      return ⟨baseOf v owner d,!d.tparams.isEmpty,home,g,b⟩
+
+private theorem requested {src : List Module} {p : Site} {mod x k home g b}
+    (im : mod ∈ p.mods) (ix : x ∈ fnNames p.mods)
+    (h : named (viewOf p.mods p.w mod [] false) x k = true)
+    (mb : Meaning.body src mod.name x = some (home,g)) (db : g.body = some b) :
+    ∃ n ∈ requests src p, n.selects k = true ∧ n.home = home ∧ n.decl = g ∧ n.body = b := by
+  unfold named at h
+  split at h
+  · rename_i owner d o
+    refine ⟨⟨baseOf (viewOf p.mods p.w mod [] false) owner d,!d.tparams.isEmpty,home,g,b⟩,
+      List.mem_flatMap.mpr ⟨mod,im,List.mem_filterMap.mpr ⟨x,ix,?_⟩⟩,?_,rfl,rfl,rfl⟩
+    · simp [o,mb,db]
+    · cases t : d.tparams.isEmpty <;> simpa [Need.selects,t] using h
+  · cases h
+
+private def Need.ok (l : Kernel) (qs : List Site) (p : Site) (f : FnInfo) (n : Need) :=
+  Located l qs p f n.home n.decl n.body
+
+private def reuse? {p f} (n u : Need) (h : n.ok l qs p f) :
+    Option (Shown (u.ok l qs p f)) := do
+  let ⟨home⟩ ← same? u.home n.home
+  let ⟨params⟩ ← same? (u.decl.params.map Param.name) (n.decl.params.map Param.name)
+  let ⟨body⟩ ← sure (SourceEq.syn u.body n.body = true)
+  some ⟨by
+    have len := congrArg List.length params
+    simp only [List.length_map] at len
+    unfold Need.ok Located
+    rw [home,params,len,(SourceEq.syn_eq _ _).mp body]
+    exact h⟩
+
+private def resolves? (l : Kernel) (qs : List Site) (dest : List (Destination l qs)) (src : List Module)
+    (p : Site) (ip : p ∈ qs) (initial : Thunk (Option (Shown (Base l qs p)))) :
+    Option (Shown (∀ mod ∈ p.mods, ∀ x ∈ fnNames p.mods, ∀ q ∈ p.w.fns,
+      ∀ f, q.2.state = .done f → named (viewOf p.mods p.w mod [] false) x q.1 = true →
       ∀ m' g b, Meaning.body src mod.name x = some (m',g) → g.body = some b →
         Located l qs p f m' g b)) := do
-  let v := viewOf p.mods p.w mod [] false
-  match o : ownerOf v x with
-  | none => some ⟨fun _ _ _ _ n => by change named v _ _ = _ at n; unfold named at n; rw [o] at n; cases n⟩
-  | some (owner,d) =>
-    match mb : Meaning.body src mod.name x with
-    | none => some ⟨fun _ _ _ _ _ _ _ _ h => by cases mb.symm.trans h⟩
-    | some (m',g) =>
-      match r : g.body with
-      | none => some ⟨fun _ _ _ _ _ _ _ _ h k => by cases mb.symm.trans h; cases r.symm.trans k⟩
-      | some b =>
-        let base := baseOf v owner d
-        let test := fun k : String => if d.tparams.isEmpty then k == base else k.startsWith (base ++ "[")
-        have testEq (k) : named v x k = test k := by unfold named; rw [o]
-        every _ fun (key,e) entry => do
-          if n : test key = true then
-            match st : e.state with
-            | .pending | .busy => some ⟨fun _ h => by cases st.symm.trans h⟩
-            | .done f =>
-              let ⟨t⟩ ← localEntry? l qs p ip initial key e entry f st m' g b <|>
-                locate? l qs dest p f m' g b
-              some ⟨fun _ h _ _ _ _ k j => by
-                cases st.symm.trans h; cases mb.symm.trans k; cases r.symm.trans j; exact t⟩
-          else some ⟨fun _ _ h => (n ((testEq key).symm.trans h)).elim⟩
+  let needs := requests src p
+  let ⟨all⟩ ← every (P := fun q : String × FnEntry => ∀ f, q.2.state = .done f →
+      ∀ n ∈ needs.filter (·.selects q.1), n.ok l qs p f) p.w.fns fun (k,e) i => do
+    match st : e.state with
+    | .pending | .busy => some ⟨fun _ h => by cases st.symm.trans h⟩
+    | .done f =>
+      let checkOne : (n : Need) → Option (Shown (n.ok l qs p f)) := fun n =>
+        localEntry? l qs p ip initial k e i f st n.home n.decl n.body <|>
+        locate? l qs dest p f n.home n.decl n.body
+      match eq : needs.filter (·.selects k) with
+      | [] => some ⟨fun _ _ n h => by rw [eq] at h; cases h⟩
+      | n::ns =>
+        let ⟨first⟩ ← checkOne n
+        let ⟨more⟩ ← every (P := Need.ok l qs p f) ns fun u _ =>
+          reuse? n u first <|> checkOne u
+        some ⟨by
+          intro g hg u hu
+          cases st.symm.trans hg
+          rw [eq] at hu
+          rcases List.mem_cons.mp hu with rfl | mem
+          · exact first
+          · exact more _ mem⟩
+  some ⟨by
+    intro m im x ix q iq f st h home g b mb db
+    obtain ⟨n,i,j,rfl,rfl,rfl⟩ := requested im ix h mb db
+    exact all q iq f st n (List.mem_filter.mpr ⟨i,j⟩)⟩
 
 def valid? (l : Kernel) (qs : List Site) (src : List Module) : Option (Shown (Valid l qs src)) := do
   let dest : List (Destination l qs) := qs.attach.reverse.map fun q => ⟨q,.mk fun _ => base? l qs q.val q.property⟩
@@ -278,8 +459,8 @@ def valid? (l : Kernel) (qs : List Site) (src : List Module) : Option (Shown (Va
   let ⟨found⟩ ← every (P := fun a : Destination l qs => let p := a.1.val; ∀ mod ∈ p.mods, ∀ x ∈ fnNames p.mods, ∀ q ∈ p.w.fns,
     ∀ f, q.2.state = .done f → named (viewOf p.mods p.w mod [] false) x q.1 = true →
       ∀ m' g b, Meaning.body src mod.name x = some (m',g) → g.body = some b →
-        Located l qs p f m' g b) dest fun ⟨⟨p,ip⟩,initial⟩ _ => every _ fun m _ => every _ fun x _ =>
-          resolves? l qs dest src p ip initial m x
+        Located l qs p f m' g b) dest fun ⟨⟨p,ip⟩,initial⟩ _ =>
+          resolves? l qs dest src p ip initial
   some ⟨names,fun p ip =>
     found ⟨⟨p,ip⟩,.mk fun _ => base? l qs p ip⟩
       (List.mem_map_of_mem (List.mem_reverse.mpr (List.mem_attach qs ⟨p,ip⟩)))⟩

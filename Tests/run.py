@@ -1,8 +1,7 @@
 """Run the tests of the language: python3 Tests/run.py [NAME ...]
 
-First `lake build yuta Tests source-meaning one-link copy-host tool-host
-qualified`. With names,
-only the tests that contain one of them. About ten minutes on four cores."""
+First `lake build yuta Tests source-meaning one-link one-parser round-trip
+copy-host tool-host qualified`. With names, only the tests that contain one of them. About ten minutes on four cores."""
 import concurrent.futures
 import pathlib
 import subprocess
@@ -14,7 +13,7 @@ BIN = ".lake/build/bin/"
 LEAN = ["lake", "env", "lean", "--run"]
 # The long ones first.
 TESTS = [
-    LEAN + ["Tests/OneParser.lean"],
+    [BIN + "one-parser"],
     [sys.executable, "Tests/codegen.py"],
     [BIN + "source-meaning", "holes", "4000"],
     [BIN + "one-link", "long"],
@@ -35,6 +34,7 @@ TESTS = [
     [sys.executable, "Tests/lex_search.py"],
     [sys.executable, "Tests/diagnostics.py"],
     [sys.executable, "Tests/ecosystem.py"],
+    [BIN + "round-trip", "20000", *map(str, sorted((ROOT / "Examples").rglob("*.yuta")))],
     [sys.executable, "Tests/layers.py"],
 ]
 
@@ -51,7 +51,7 @@ with concurrent.futures.ThreadPoolExecutor(4) as pool:
     for f in concurrent.futures.as_completed([pool.submit(run, t) for t in wanted]):
         cmd, p, seconds = f.result()
         text = (p.stdout + p.stderr).strip()
-        name = " ".join(c for c in cmd if c not in LEAN and c != sys.executable)
+        name = " ".join(c for c in cmd if c not in LEAN and c != sys.executable)[:60]
         print(f"{'ok  ' if p.returncode == 0 else 'FAIL'} {seconds:4.0f}s {name}: {text.splitlines()[-1][:120] if text else ''}", flush=True)
         if p.returncode:
             failed += 1

@@ -1,0 +1,66 @@
+# 外した書き方と残した書き方
+
+2026-12-27。以前の版で書いたプログラムが読めなくなってもよい、という前提で見直した。基準は1つで、**同じことの書き方が2つあるもの、1つの書き方が2つの意味を持つもの、例のどこにもないものを外す。** 以前の書き方は警告でなく断る。
+
+## 外したもの
+
+| 以前 | 今 | 理由 | 戻し方 |
+|---|---|---|---|
+| `yuta FILES --run F X`、`yuta FILES --fill`、`yuta --compare`、`yuta --exchange` | `yuta run FILES -- F X`、`yuta fill FILES`、`yuta compare A -- B`、`yuta exchange OLD -- NEW` | 何をするかを決める語が、先頭と末尾の両方にあった。今は最初の1語で決まり、`--` は組の区切りだけに使う | コミット「The first word of a command says what it does」を revert |
+| 比較と交換で、新しい版の名前が `State'` | `State@2` | `'` は普通の名前にも使えるので、`Rest'` という型を持つ正しいプログラムを断っていた | コミット「The second of two versions has a number, not a prime」を revert |
+| 例の `data Nat { Zero; Suc(Nat); }` | `data Nat { 0; S(Nat) = 1; }` | 数字の書き方ができた後も、同じ数の型が何種類も残っていた。言語の規則は変えていない | 7b401154 を revert |
+| `Library L : T { … }`、Spec でないものを埋める `Impl L : M`、同じ Spec の Impl でないものを指す `Proof P : S for I` | `:` は `Impl` と `Proof` だけに書き、後ろは Spec の名前。`for` は `Proof` だけに書き、後ろは同じ Spec の `Impl` の名前 | 見出しが何の意味も持たないのに、黙って通っていた | コミット「Fillers of one Spec use the same Impls, and the counterexamples of Codex」の `moduleP` と `load` の検査を外す |
+| 例の `Ring`、`Lending` | `Bounded`、`Shelf.yuta`、`Loans` | 同じ内容の例が2つあった | 同じ |
+
+断られるようになったもの:
+
+```text
+yuta A.yuta --run two A B      # write: yuta run FILE.yuta ... -- FUNCTION INPUT ...
+yuta --compare A.yuta -- B.yuta   # write: yuta compare SPEC.yuta ... -- SPEC.yuta ...
+```
+
+```yuta
+Impl Move : Exchange { use Tagged'; … }     // Tagged@2 と書く
+Library L { data A@2 { B; } }               // A@2 is a name of another version
+```
+
+`run` という名前のファイルは `./run` と書く。`Rest'` のような名前は今も使え、比較も交換もできる。
+
+`@2` は、部品を (モジュール, 射) で決める設計([research/Instances](../../research/Instances/README.md))のキーに要る「版」の欄を、名前で書いたものである。その設計が入れば、同じ Spec の2つの実装は `use Queue = Chain as A;` のように分かれ、`@2` が残るのは Spec の文面が変わった比較だけになる。表示では番号の付かない名前が最初の版、`@2` が2つ目の版で、両方に共通の宣言には番号が付かない。
+
+## これから外すもの
+
+構文解析の変更([yuta-parser](yuta-parser.md))が main に入ってから、Lean と yuta の両方の構文解析をまとめて直す。
+
+| 今 | 変えた後 | 理由 |
+|---|---|---|
+| `A -o B` | `type A -> B`(案) | 「1回だけ呼べる関数」は、宣言 `type` と同じ「使い方が決まった値」である。`once A -> B` は、引数の `once x: A` と読み分けられない(`Merge(N, once L -> L)`)。`once f: U -> P` は資源を捕捉できず、`f: U -o P` はできるので、意味も違う |
+| `inject(e)`、`absurd(e)` | `e` の `match` | 自分で書いた `data Eq[T](T, T)` の `match` で同じことが言える。組み込みの等式だけの規則が要らなくなる。2語は普通の名前に戻る |
+| `fn f(): N`、`0()`、`g[]`、`(x: N,)`、`f(a,)` | `fn f: N`、`0`、`g`、`(x: N)`、`f(a)` | 空の括弧と最後の `,` は、無いものと同じ意味になる |
+| 値の中の `(once y: x, x)`、`(erase z: x, x)` | `(x, x)` | 値の組の名前と回数は読まれるだけで捨てられ、書いた人には効いているように見える |
+
+## 残すもの
+
+| 書き方 | 残す理由 |
+|---|---|
+| `once`、`reuse`、`index`、`erase`、`ghost` | 6つの使い方をそのまま残すと決めた(2026-12-27)。測った結果は次の節 |
+| `Proof P : Spec for Impl` | 後で決める |
+| `rewrite e;` と `rewrite <- e;` | 向きが違い、例で254回と32回使われている |
+| `(A, B) -> C` と `((A, B)) -> C` | 引数2つの関数と、組を1つ取る関数で、意味が違う |
+| `f(x)(y)` と `f(x, y)` | 関数を返す呼び出しをそのまま続けて書けるため。禁じるほうが規則が増える |
+| 最後の枝の `;` の省略 | `{ Z => a }` と1行で書くため |
+| 本体の前の引数の型の省略(`fn put(s, x) { … }`) | Spec に書いた型を Impl でもう一度書かないため |
+
+## 使い方の語を1つ外すとどうなるか
+
+例から作った44個のプログラムで、語を1つ別の語に置き換えて検査した。例での回数は `index` 44、`once` 10、`erase` 2、`ghost` 2、`reuse` 2。
+
+| 変え方 | 通った数 | 通らないもの |
+|---|---|---|
+| `ghost` を `index` に | 44 | 受理される範囲が違う。`ghost` は資源の型、数えない法則、消した資源から計算した値を断り、`index` は許す。逆に、`type P { P(erase N, N); }` の消した欄に渡せるのは `ghost` だけ |
+| `reuse` を消す | 44 | |
+| `index` を消す | 43 | `Indexed.zip`(添字の等式を解く変更で通る見込み) |
+| `index` を `ghost` に | 41 | `Count`(法則の中の資源)、`Box`(一般の `T`)、`Indexed` |
+| `once` を消す | 41 | `Count` と `Queue` の2つ |
+
+つまり今の例だけなら `ghost` と `reuse` はなくても書ける。それでも残すのは、語を減らすより核と同じ6つの区別がそのまま見えることを選んだためである。印を推論する案は採らない。

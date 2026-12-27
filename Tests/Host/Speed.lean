@@ -31,7 +31,7 @@ def main (args : List String) : IO Unit := do
   let t4 ← IO.monoMsNow
   let out := match st with | .node _ _ [.num _ a,.num _ b,.num _ c,_] => s!"{a} {b} {c}" | _ => "?"
   IO.println s!"{out}; check {t1-t0} ms, load {t2-t1} ms, run {t4-t3} ms"
-  -- The machine of `yuta --run` on the beginning of the file, and this one on the same.
+  -- The machine of `yuta run` on the beginning of the file, and this one on the same.
   let n := min data.size 20000
   let fed := fun key => ok (c.fn key)
   let (g,z) := ((← fed "Count.count").value,(← fed "Count.none").value)

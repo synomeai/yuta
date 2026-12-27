@@ -38,6 +38,8 @@ def load (paths : List String) : IO (List Module × World) := do
   let mut all : List Module := []
   for p in paths do all := all ++ (← IO.ofExcept (parse p (← IO.FS.readFile s!"Examples/{p}.yuta")))
   let {world := w, ..} ← IO.ofExcept (build all)
+  -- The numbers written out, which is what the reader compares.
+  all ← IO.ofExcept (w.written all)
   IO.ofExcept (Reread.compare all w)
   return (all,w)
 
@@ -58,17 +60,17 @@ def trial (name : String) (all : List Module) (w : World) (r : Tally) : Tally :=
 /-- Calls that reach every case of a function that has an impossible one. A
 change in the impossible case cannot be noticed, and never matters. -/
 def reached : List (String × List (List String)) :=
-  [("Local.pred",[["Suc(Zero)","Zero","refl"],["Suc(Suc(Zero))","Suc(Zero)","refl"],
-    ["Suc(Suc(Suc(Zero)))","Suc(Suc(Zero))","refl"]]),
-   ("Pairs.read",[["Empty","Zero"],["Bind(Two(Unit, Unit), Empty)","Zero"],["Bind(Unit, Bind(Shut(Empty), Empty))","Suc(Zero)"]]),
-   ("Large.head[Large.Nat]",[["Cons(Zero, Nil)","refl"],["Cons(Suc(Zero), Cons(Zero, Nil))","refl"]]),
-   ("Large.join[Large.Rose[Large.Nat]]",[["Nil","Cons(Node(Zero, Nil), Nil)"],
-    ["Cons(Node(Zero, Nil), Cons(Node(Suc(Zero), Nil), Nil))","Cons(Node(Zero, Cons(Node(Zero, Nil), Nil)), Nil)"]]),
-   ("Large.open",[["End","Ticket(Zero)"],["And(Leaf(Ticket(Zero)), End)","Ticket(Suc(Zero))"],
-    ["And(Fork(And(Leaf(Ticket(Suc(Zero))), End)), And(Leaf(Ticket(Zero)), End))","Ticket(Zero)"]]),
-   ("Indexed.zip[Indexed.Nat, Indexed.Bit]",[["Zero","None","None"],
-    ["Suc(Zero)","More(Zero, Suc(Zero), None)","More(Zero, On, None)"],
-    ["Suc(Suc(Zero))","More(Suc(Zero), Zero, More(Zero, Suc(Zero), None))","More(Suc(Zero), On, More(Zero, Off, None))"]])]
+  [("Local.pred",[["S(0)","0","refl"],["S(S(0))","S(0)","refl"],
+    ["S(S(S(0)))","S(S(0))","refl"]]),
+   ("Pairs.read",[["Empty","0"],["Bind(Two(Unit, Unit), Empty)","0"],["Bind(Unit, Bind(Shut(Empty), Empty))","S(0)"]]),
+   ("Large.head[Large.Nat]",[["Cons(0, Nil)","refl"],["Cons(S(0), Cons(0, Nil))","refl"]]),
+   ("Large.join[Large.Rose[Large.Nat]]",[["Nil","Cons(Node(0, Nil), Nil)"],
+    ["Cons(Node(0, Nil), Cons(Node(S(0), Nil), Nil))","Cons(Node(0, Cons(Node(0, Nil), Nil)), Nil)"]]),
+   ("Large.open",[["End","Ticket(0)"],["And(Leaf(Ticket(0)), End)","Ticket(S(0))"],
+    ["And(Fork(And(Leaf(Ticket(S(0))), End)), And(Leaf(Ticket(0)), End))","Ticket(0)"]]),
+   ("Indexed.zip[Indexed.Nat, Indexed.Bit]",[["0","None","None"],
+    ["S(0)","More(0, S(0), None)","More(0, On, None)"],
+    ["S(S(0))","More(S(0), 0, More(0, S(0), None))","More(S(0), On, More(0, Off, None))"]])]
 
 /-- Whether two terms give the same answers wherever `key` can be called. -/
 def sameCalls (w : World) (key : String) (t u : Expr) : Bool :=
@@ -125,8 +127,8 @@ def suite (paths : List String) (most : Nat) : IO Tally := do
 
 def main : IO Unit := do
   let work ← [(["Lex"],1000),(["Words"],12),(["Laws"],6),(["Count"],12),(["Local"],60),(["Nest"],12),(["Large"],12),(["Deep"],12),(["Indexed"],12),(["Box/Spec","Box/Twice","Box/Client"],12),(["Compiler"],12),(["Desk"],12),(["Frame/Spec","Frame/Direct"],12),
-    (["Lending/Spec","Lending/Promise","Lending/Slips"],2),(["Queue/Spec","Queue/Chain","Queue/Client"],12),
-    (["Machine/Spec","Machine/Counter"],12),(["Policy/Spec","Policy/Recent"],12),(["Guarded"],12),(["Lending/Shelf"],6),(["Pairs"],12),
+    (["Loans/Spec","Loans/Slips","Loans/Promises"],2),(["Queue/Spec","Queue/Chain","Queue/Client"],12),
+    (["Machine/Spec","Machine/Counter"],12),(["Policy/Spec","Policy/Recent"],12),(["Guarded"],12),(["Shelf"],6),(["Pairs"],12),
     (["Sort/Spec","Sort/Direct"],6)].mapM fun (p,n) =>
       return (p,← IO.asTask (suite p n))
   let mut bad := false

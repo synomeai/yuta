@@ -1,7 +1,7 @@
-import Yuta.Surface.Link
 import Yuta.Surface.Meaning
 import Yuta.Kernel.OneContext.Module
 import Yuta.Kernel.UK3.Families
+import Yuta.Surface.World
 
 /-! What it means that the translation of a program is right. `Surface.Meaning`
 says what the source means, and the kernel accepts a context with holes. The

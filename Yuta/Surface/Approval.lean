@@ -100,6 +100,7 @@ theorem accepted {all : List Module} {b : Built} (ok : accept all = .ok b)
     | error e =>
       unfold Reread.everythingWith at read
       rw [written] at read
+      obtain ⟨_,_,read⟩ := Reread.passed read
       cases read
     | ok ms => exact ⟨ms,rfl,Reread.acceptedWith _ written read whole⟩
 

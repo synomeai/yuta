@@ -55,9 +55,9 @@ def histories(changes, depth=4):
                 r = "Now"
                 for x in h: r = f"Then({r}, {x})"
                 return r
-            first = subprocess.run([bins / "yuta", files[0], c, s, "--run", "Copy.start"], capture_output=True, text=True).stdout.strip()
+            first = subprocess.run([bins / "yuta", "run", files[0], c, s, "--", "Copy.start"], capture_output=True, text=True).stdout.strip()
             lines = "\n".join(f"At({first}, Files(End, 0, End, {old}))\t{nest(h)}" for h in hs)
-            p = subprocess.run([bins / "yuta", files[0], c, s, "--run", "Safe.run", "-"], input=lines, capture_output=True, text=True)
+            p = subprocess.run([bins / "yuta", "run", files[0], c, s, "--", "Safe.run", "-"], input=lines, capture_output=True, text=True)
             assert p.returncode == 0, p.stderr
             for h, out in zip(hs, p.stdout.strip().split("\n")):
                 state, rest = out.removeprefix("At(").split(", Files(", 1)

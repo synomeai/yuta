@@ -77,7 +77,25 @@ private def validate (ms : List Module) (b : Built) (done : Std.HashSet String) 
     | none => .error "the linked declarations do not account for the source"
   else .ok ()
 
+-- Share one closed substitution across all parts, both as the destination
+-- of the link and as the kernel of the public world.
+private def sharedValidation (ms : List Module) (b : Built) (done : Std.HashSet String) :=
+  let d := shareEntries b.world.env.kernel
+  validate ms {b with world := {b.world with env := {b.world.env with kernel := d}}} done
+
+@[csimp] private theorem validation_eq : @validate = @sharedValidation := by
+  funext ms b done
+  unfold sharedValidation
+  rw [shareEntries_eq]
+  cases b with | mk w => cases w; rfl
+
+private def sameSources (all : List Module) (b : Built) : Err Unit := do
+  let sources := oneName all
+  for m in b.parts.flatMap (·.part.modules) do
+    unless sources.any m.same do throw s!"{m.name} was checked with another source"
+
 def everythingWith (H : Tables) (all : List Module) (b : Built) (joins := true) : Err Unit := do
+  sameSources all b
   let full ← b.world.written all
   let done ← readParts H full b.world joins b.parts 0 {}
   compareWith H.linked full b.world none {done := done.val}
@@ -96,6 +114,7 @@ private theorem readResult {joins} (written : b.world.written all = .ok ms)
       validate ms b d.val = .ok () := by
   unfold everythingWith at ok
   rw [written] at ok
+  obtain ⟨_,_,ok⟩ := passed ok
   obtain ⟨_,eq,ok⟩ := passed ok
   cases eq
   obtain ⟨d,h,ok⟩ := passed ok

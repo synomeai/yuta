@@ -86,7 +86,7 @@ Library M {
 
 ```sh
 lake build yuta source-meaning
-.lake/build/bin/yuta Examples/LinearMerge.yuta --run run 'C(Z,C(S(S(Z)),E))' 'C(S(Z),E)'
+.lake/build/bin/yuta run Examples/LinearMerge.yuta -- run 'C(Z,C(S(S(Z)),E))' 'C(S(Z),E)'
 python3 Tests/lex_search.py
 python3 Tests/one_limits.py
 .lake/build/bin/source-meaning 4000

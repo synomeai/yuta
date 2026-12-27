@@ -1,0 +1,13 @@
+--- a/Yuta/Surface/Reread.lean
++++ b/Yuta/Surface/Reread.lean
+@@ -1134,7 +1134,9 @@
+   let among := fun (all ms : List Module) => let names := ms.map (·.name); all.filter fun m => names.contains m.name
+   let sources := oneName all
+   for m in b.parts.flatMap (·.part.modules) do
+-    unless sources.any m.same do throw s!"{m.name} was checked with another source"
++    let [n] := sources.filter (·.name == m.name)
++      | throw s!"{m.name} was checked with another source"
++    unless m.same n do throw s!"{m.name} was checked with another source"
+   -- One program is read, in every part: what the linked world wrote out.
+   let full ← b.world.written all
+   let mut done := {}

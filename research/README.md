@@ -11,6 +11,8 @@
 | `kernel/` | [核](../Yuta/Kernel/README.md)から分けた、`yuta` も今の核の証明も使わない部分。以前の検査器(`UK2.Request.check`、`UK3.weave`、`M1.Total.accept`)とその証明。`import Yuta.Kernel.X` の残りを同じ名前の `research.kernel.X` に置く |
 | `UK35/`、`UK4/`、`UKModel/`、`YutaRun/` | 一階の関数のコンパイラとその正しさの証明、検査済みの項の再利用 |
 | `CSZ/`、`B64D/` | 要求、資源、状態の模型 |
+| `Recovery/` | 中断、再送、取消、途中からの再開、進行性の模型。UK より前の証明から戻した |
+| `Frames/` | 資源を分け合う部品の一般論と反例。UK より前の証明から戻した |
 | `Copyable/` | 複製できる型の判断の、前の規則との同値(UK-H51) |
 | `tests/` | 上の定理の試験と反例探し |
 | [foundations](foundations/README.md) | 基礎研究の Python とノート |
@@ -28,10 +30,13 @@
 
 - [yuta の計算を何によって同一視するか](notes/computation.md)　原文、核、機械の計算を、型のある項とその使い方で結ぶ。[Computation.lean](Computation.lean)
 - [通常の受理からどこまで意味保存が従うか](notes/c3.md)　UK-H59。受理だけでは足りない2つの反例と、閉じた呼び出しごとの検査器。[C3.lean](C3.lean)
+- [受理された世界を1回照合して、多数の呼び出しを保証する](C3/acceptance.md)と、その[続報](C3/progress.md)　UK-H59 の続編。全入口の照合、停止、リンク後への持ち越しと、成り立たない主張の反例
 
 ### 部品をつなぐ
 
 - [同じ Spec を何回でも埋める](Instances/README.md)　UK-H62。`use` ごとに埋め方を選ぶ設計と、[反例と証明](Instances/RESULT.md)。
+- [文脈・判断・置換・簡約からどこまで導けるか](Four/README.md)　UK-H64。交換、部分適用、要求の分解をこの4つから導く定理と、導けないもの(公開名、解の選択、運用方針)の反例
+- [文脈・判断・置換・簡約のうち何を原始とするか](Primitive/README.md)　UK-H65。4つのどれが他の観測から一意に復元できるかと、復元できない場合の反例
 
 ### K 系列　論理核の実験
 

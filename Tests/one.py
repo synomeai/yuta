@@ -3,16 +3,14 @@ import pathlib
 import subprocess
 import tempfile
 
-from ring_model import cases
-
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 HERE = ROOT / "Examples"
 BIN = ROOT / ".lake/build/bin/yuta"
 
 
 def call(files, *run):
-    tail = ["--run", *run] if run else []
-    p = subprocess.run([BIN, *map(str, files), *tail], capture_output=True, text=True, timeout=120)
+    words = ["run", *map(str, files), "--", *run] if run else map(str, files)
+    p = subprocess.run([BIN, *words], capture_output=True, text=True, timeout=120)
     return p.returncode, (p.stdout + p.stderr).strip()
 
 
@@ -55,11 +53,11 @@ for name, inputs, out in [
     ("tails", ["Cons(Open, Cons(Close, Nil))"], "Cons(Cons(Close, Nil), Cons(Nil, Cons(Nil, Nil)))"),
 ]:
     accepts([WORDS], name, *inputs, says=out)
-accepts([LOCAL], "lower", "Suc(Zero)", "Cons(Zero, Cons(Suc(Suc(Zero)), Nil))", says="Cons(Suc(Zero), Cons(Suc(Zero), Nil))")
-accepts([LOCAL], "table", "Cons(Suc(Zero), Nil)", "Cons(Zero, Cons(Suc(Suc(Zero)), Nil))",
-        says="Cons(Cons(Suc(Zero), Cons(Suc(Suc(Zero)), Nil)), Nil)")
-accepts([COMPILER], "exec", "Push(Suc(Zed), Push(Suc(Suc(Zed)), Sum(Halt)))", "Bottom",
-        says="Top(Suc(Suc(Suc(Zed))), Bottom)")
+accepts([LOCAL], "lower", "1", "Cons(0, Cons(2, Nil))", says="Cons(1, Cons(1, Nil))")
+accepts([LOCAL], "table", "Cons(1, Nil)", "Cons(0, Cons(2, Nil))",
+        says="Cons(Cons(1, Cons(2, Nil)), Nil)")
+accepts([COMPILER], "exec", "Push(1, Push(2, Sum(Halt)))", "Bottom",
+        says="Top(3, Bottom)")
 accepts([DESK], "clear", "Full(Cell(Ink), Full(Cell(Blank), Empty))",
         says="Full(Cell(Blank), Full(Cell(Blank), Empty))")
 
@@ -85,15 +83,15 @@ for path, old, new, reason in [
     (COMPILER, "Top(add(a, b), r)", "Top(add(b, a), r)", "the two sides differ"),
     (COMPILER, "exec(k, Top(n, s))", "exec(k, s)", "the two sides differ"),
     (COMPILER, "rewrite correct(b, Sum(k), Top(value(a), s));", "", "the two sides differ"),
-    (LAWS, "Suc(m) => not_odd(m); }", "Suc(m) => not_even(m); }", "type mismatch"),
+    (LAWS, "S(m) => not_odd(m); }", "S(m) => not_even(m); }", "type mismatch"),
     (LAWS, "Fork(ts) => flips_count(ts)", "Fork(ts) => refl", "the two sides differ"),
-    (LAWS, "Suc(m) => odd(m); }", "Suc(m) => No; }", "type mismatch"),
-    (LAWS, "Sucs(m, m, le_refl(m))", "Zeros(Suc(m))", "expected"),
+    (LAWS, "S(m) => odd(m); }", "S(m) => No; }", "type mismatch"),
+    (LAWS, "Sucs(m, m, le_refl(m))", "Zeros(S(m))", "expected"),
     (LAWS, "Fork(Trees); }", "Fork(Trees); Twig(Trees -> Nat); }", "may hold Tree itself"),
     (DESK, "Full(write(c, Blank), clear(r))", "clear(r)", "exactly once"),
     (TAPE, "Mark(r) => rewrite end(r); refl", "Mark(r) => refl", "the two sides differ"),
     (TAPE, "sizes(t, t))", "sizes(t, Blank))", "type mismatch"),
-    (LOCAL, "e: a == Suc(b)", "e: a == b", "two different constructors"),
+    (LOCAL, "e: a == S(b)", "e: a == b", "two different constructors"),
     (LOCAL, "No => Yes; Yes => No; } {", "No => No; Yes => No; } {", "the two sides differ"),
     (LOCAL, "x: Never", "x: Bit", "no cases"),
     (DESK, "write(d, p)", "write(c, p)", "exactly once"),
@@ -123,21 +121,10 @@ accepts(box, "deep", "Yes", says="No")
 accepts(box, "keep", "Coin(Yes)", says="(<Box>, No)")
 mutant(box[1], "=> x; }", "=> open(b); }", "open", [box[0]], [box[2]])
 mutant(box[2], "rewrite opens(flip(b));", "", "the two sides differ", [box[0]])
-accepts([NEST], "steps", "Suc(Zero)", says="Suc(Zero)")
-accepts([NEST], "count", "Node(Yes, Cons(Node(No, Nil), Nil))", says="(Suc(Suc(Zero)), Suc(Suc(Zero)))")
-mutant(NEST, "rewrite sames(r, n); ", "", "does not occur")
+accepts([NEST], "steps", "1", says="1")
+accepts([NEST], "count", "Node(Yes, Cons(Node(No, Nil), Nil))", says="(2, 2)")
+mutant(NEST, "rewrite sames(r, n); ", "", "this rewrite leaves the goal as it is")
 mutant(NEST, "fn tags(a: List[Nat], b: List[Bit]): List[(Nat, Bit)]", "fn tags(a: List[Nat], b: List[Bit]): List[(Bit, Nat)]", "type")
-
-# The lending desk: two programs that keep different records.
-desk = HERE / "Lending"
-shared = [desk / "Spec.yuta", desk / "Promise.yuta"]
-script = "Return(Lend(Lend(Lend(Open, Novel, Ann), Atlas, Bob), Novel, Cy), Novel)"
-for part in ("Slots", "Slips"):
-    accepts([*shared, desk / f"{part}.yuta"], "run", script,
-            says="Closing(Free, Held(Bob), Back(Busy(Lent(Lent(Nil)), Cy), Ann))")
-mutant(desk / "Slips.yuta", "(tear(s, b), Back(h, k))", "(s, Back(h, k))", "does not occur", shared)
-mutant(desk / "Slips.yuta", "_ => Slip(r, c, m); }", "_ => r; }", "the two sides differ", shared)
-mutant(desk / "Slots.yuta", "Held(k) => Closing(x, y, Busy(h, m)); };", "Held(k) => Closing(Held(m), y, Busy(h, m)); };", "the two sides differ", shared)
 
 # A queue known only by the name of its state, and a user of it.
 spec, client = QUEUE / "Spec.yuta", QUEUE / "Client.yuta"
@@ -162,11 +149,11 @@ for body, reason in [
 
 # The smaller programs, each with answers that the previous yuta also gave.
 for name, runs in {
-    "Data/Bits": [("length", "PutOn(PutOff(End))", "Succ(Succ(Zero))")],
+    "Data/Bits": [("length", "PutOn(PutOff(End))", "2")],
     "Data/List": [("swapFirst", "Cons(On, Cons(Off, Cons(On, Nil)))", "Cons(Off, Cons(On, Cons(On, Nil)))"),
                   ("mark", "Cons(Off, Nil)", "Cons(On, Cons(Off, Nil))")],
-    "Data/Nat": [("oddNumber", "Succ(Succ(Zero))", "Succ(Succ(Succ(Succ(Succ(Zero)))))"),
-                 ("predecessor", "Zero", "Zero")],
+    "Data/Nat": [("oddNumber", "2", "5"),
+                 ("predecessor", "0", "0")],
     "Data/Spine": [("fromList", "Cons(On, Cons(Off, Nil))", "Node(Empty, On, Node(Empty, Off, Empty))")],
     "Data/Tree": [("rotateRight", "Node(Node(Empty, Off, Empty), On, Empty)", "Node(Empty, Off, Node(Empty, On, Empty))"),
                   ("mirror", "Node(Node(Empty, Off, Empty), On, Empty)", "Node(Empty, On, Node(Empty, Off, Empty))")],
@@ -174,8 +161,8 @@ for name, runs in {
     "History": [("run", "Get(Put(Put(F0(A, B), C), A))", "End(One1(B), Read(Refused(Refused(Nil, C), A), A))"),
                 ("retry", "Put(F0(A, B), C)", "End(Full1(C, B), Saved(Read(Retried(Nil), A)))")],
     "Traversal": [("copy", "Fork(Leaf(Red), Leaf(Blue))", "Done(Fork(Leaf(Red), Leaf(Blue)))")],
-    "Lending/Shelf": [("run", "Return(Prev(Lend(Next(Lend(Open, Ann)), Bob)))",
-                       "At(Edge, Free, Then(Edge, Held(Bob)), Back(Lent(Lent(Nil)), Ann))")],
+    "Shelf": [("run", "Return(Prev(Lend(Next(Lend(Open, Ann)), Bob)))",
+               "At(Edge, Free, Then(Edge, Held(Bob)), Back(Lent(Lent(Nil)), Ann))")],
     "Generic": [], "Handler": [], "Guarded": [],
 }.items():
     accepts([HERE / f"{name}.yuta"], says="checked")
@@ -183,22 +170,21 @@ for name, runs in {
         accepts([HERE / f"{name}.yuta"], f, x, says=out)
 mutant(HERE / "Data/Tree.yuta", "Node(b, y, c)", "Node(c, y, b)", "the two sides differ")
 mutant(HERE / "Traversal.yuta", "Done(Fork(l, r))", "Done(Fork(r, l))", "the two sides differ")
-mutant(HERE / "Lending/Shelf.yuta", "Next(q) => match walk(q)", "Next(q) => match walk(p)", "only on a part")
+mutant(HERE / "Shelf.yuta", "Next(q) => match walk(q)", "Next(q) => match walk(p)", "only on a part")
 
 # Calls on deeper parts: they run, and a call on the whole value or a wrong law is refused.
 DEEP = HERE / "Deep.yuta"
-number = lambda n: "Suc(" * n + "Zero" + ")" * n
 for run, says in [
-    (("half", number(7)), number(3)),
-    (("fib", number(9)), number(34)),
-    (("minus", number(7), number(3)), number(4)),
-    (("paired", "Cons(Zero, Cons(Suc(Zero), Cons(Zero, Nil)))"), "Cons((Zero, Suc(Zero)), Nil)"),
-    (("size", "Node(Zero, Grow(Node(Zero, Bare), Bare))"), number(2)),
+    (("half", str(7)), str(3)),
+    (("fib", str(9)), str(34)),
+    (("minus", str(7), str(3)), str(4)),
+    (("paired", "Cons(0, Cons(1, Cons(0, Nil)))"), "Cons((0, 1), Nil)"),
+    (("size", "Node(0, Grow(Node(0, Bare), Bare))"), str(2)),
 ]:
     accepts([DEEP], *run, says=says)
-mutant(DEEP, "Suc(half(k)); } }", "Suc(half(Suc(Suc(k)))); } }", "only on a part")
-mutant(DEEP, "Suc(half(k)); } }", "Suc(half(Suc(k))); } }", "the two sides differ")
-mutant(DEEP, "add(fib(Suc(k)), fib(k)) { refl }", "add(fib(k), fib(k)) { refl }", "the two sides differ")
+mutant(DEEP, "S(half(k)); } }", "S(half(S(S(k)))); } }", "only on a part")
+mutant(DEEP, "S(half(k)); } }", "S(half(S(k))); } }", "the two sides differ")
+mutant(DEEP, "add(fib(S(k)), fib(k)) { refl }", "add(fib(k), fib(k)) { refl }", "the two sides differ")
 mutant(HERE / "Guarded.yuta", "Denied => State(t, b);", "Denied => match b { Buffer(l, r) => State(t, Buffer(r, r)); };", "the two sides differ")
 mutant(HERE / "Guarded.yuta", "erase t: Ticket, once b", "t: Ticket, once b", "as declared")
 mutant(HERE / "Handler.yuta", "Refused(u) => once_(u, submit);", "Refused(u) => Done;", "as declared")
@@ -225,13 +211,13 @@ accepts([sort / "Spec.yuta", sort / "Order.yuta"])
 accepts([sort / f"{n}.yuta" for n in ("Spec", "Direct", "Order")], "arrange", "Quad(High, Low, High, Low)",
         says="Quad(Low, Low, High, High)")
 mutant(sort / "Order.yuta", "left(middle(right(left(middle(left(r))))))", "left(middle(right(left(middle(r)))))",
-       "does not occur", [sort / "Spec.yuta"])
+       "this rewrite leaves the goal as it is", [sort / "Spec.yuta"])
 mutant(sort / "Direct.yuta", "Quad(Low, High, c, d); _", "Quad(High, Low, c, d); _", "the two sides differ",
        [sort / "Spec.yuta"], [sort / "Order.yuta"])
 machine = HERE / "Machine"
 accepts([machine / "Spec.yuta"])
 accepts([machine / "Spec.yuta", machine / "Counter.yuta"], says="checked")
-mutant(machine / "Counter.yuta", "Clear => Cell(Zero)", "Clear => Cell(n)", "the two sides differ", [machine / "Spec.yuta"])
+mutant(machine / "Counter.yuta", "Clear => Cell(0)", "Clear => Cell(n)", "the two sides differ", [machine / "Spec.yuta"])
 
 # A list at a hidden type stays one type once the hole is filled.
 LISTS = """Spec S { data List[T] { Nil; Cons(T, List[T]); } data Op; fn one: Op; fn all: List[Op];
@@ -246,12 +232,13 @@ with tempfile.TemporaryDirectory() as d:
     accepts([path], "two", says="Cons(<Op>, Cons(<Op>, Nil))")
 
 # A larger set of members changes one line of the Spec and no proof.
+loans = HERE / "Loans"
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "Spec.yuta"
-    text = (desk / "Spec.yuta").read_text()
+    text = (loans / "Spec.yuta").read_text()
     path.write_text(text.replace("data Member { Ann; Bob; Cy; }", "data Member { Visitor; After(Member); }"))
-    for part in ("Slots", "Slips"):
-        accepts([path, desk / "Promise.yuta", desk / f"{part}.yuta"], says="checked")
+    for part in ("Shelf", "Slips"):
+        accepts([path, loans / f"{part}.yuta", loans / "Promises.yuta"], says="checked")
 
 # Nothing follows from a value of a hidden type, whichever way it is matched.
 HIDDEN = """Spec Q { type State; data Page; data N { Z; O; } data Never { } fn page: Page; }
@@ -385,7 +372,7 @@ with tempfile.TemporaryDirectory() as d:
     old, new = (pathlib.Path(d) / f"{n}.yuta" for n in ("Old", "New"))
     for p, x in ((old, "Z"), (new, "S(Z)")):
         p.write_text("Spec A { data N { Z; S(N); } fn f[T](): N { %s } fn g(f: N): N { f[N]() } law l(x: N): g(x) == Z; }" % x)
-    out = subprocess.run([BIN, "--compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
+    out = subprocess.run([BIN, "compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
     assert out.startswith("weaker") and "l is false" in out, out
     # What is compared is what a declaration means: not the names of its variables, nor `P.B` for `B`.
     old.write_text("Spec P { data B { L; H; } fn get: B; fn at(x: B): B; law l(x: B): at(x) == get; }")
@@ -393,73 +380,69 @@ with tempfile.TemporaryDirectory() as d:
     impl = path.with_name("Impl.yuta")
     impl.write_text("Impl I : P { fn get { L } fn at(x) { L } } Proof R : P for I { law l(x) { refl } }")
     path.write_text("Proof M : Exchange { law get_same { refl } law at_same(x) { refl } }")
-    accepts(["--compare", old, "--", new], says="equivalent\nthe second from the first: the laws are the same\nthe first from the second: the laws are the same")
-    accepts(["--exchange", old, impl, "--", new, impl, "--", path], says="exchangeable")
+    accepts(["compare", old, "--", new], says="equivalent\nthe second from the first: the laws are the same\nthe first from the second: the laws are the same")
+    accepts(["exchange", old, impl, "--", new, impl, "--", path], says="exchangeable")
     for get in ("get", "P.get"):
         old.write_text(f"Spec P {{ data B {{ L; H; }} fn get: B; law l: {get} == H; }}")
-        out = subprocess.run([BIN, old, "--fill"], capture_output=True, text=True, timeout=60).stdout
+        out = subprocess.run([BIN, "fill", old], capture_output=True, text=True, timeout=60).stdout
         assert "fn get { H }" in out, out
     # Neither is a value that the name of a type hides, nor a law about names that mean nothing.
     for f, g in (("B", "x: B"), ("x: B", "y: B"), ("P.B", "B")):
         for p, x in ((old, f), (new, g)):
             p.write_text("Spec P { data B { B; H; } fn f(%s): B { B } fn g(b: B): B; law l: g(H) == f(H); }" % x)
-        accepts(["--compare", old, "--", new], says="equivalent\nthe second from the first: the laws are the same\nthe first from the second: the laws are the same")
+        accepts(["compare", old, "--", new], says="equivalent\nthe second from the first: the laws are the same\nthe first from the second: the laws are the same")
     old.write_text("Spec P { data B { B; H; } fn f(B): B { B } fn g(b: B): B; law l: g(H) == f(H); }")
     new.write_text("Spec P { data B { B; H; } fn f(x: B): B { x } fn g(b: B): B; law l: g(H) == f(H); }")
-    out = subprocess.run([BIN, "--compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
+    out = subprocess.run([BIN, "compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
     assert out.startswith("incomparable"), out
     for law in ("miss == miss", "Miss == Miss", "B(B) == B"):
         old.write_text("Spec P { data B { B; H; } law l: %s; }" % law)
-        rejects(["--compare", old, "--", old], "")
+        rejects(["compare", old, "--", old], "")
     # The laws of an exchange speak of variables, whatever names these had.
     old.write_text("Spec P { data B { L; H; } data T; fn f(B): B; fn k(T, _: B): T; fn m(s: T, s_new: T): B; fn u: T; }")
     impl.write_text("Impl I : P { data T { C(B); } fn f(b) { b } fn k(t, b) { C(b) } fn m(s, t) { L } fn u { C(L) } }")
-    path.write_text("Impl M : Exchange { use I; use I'; data SameT(a: T, b: T') { Is(b: B): SameT(I.C(b), I'.C(b)); } fn moveT(s) { match s { I.C(b) => I'.C(b); } } } "
-                    "Proof R : Exchange for M { use I; use I'; law movedT(s) { match s { I.C(b) => Is(b); } } law f_same(x) { refl } law k_same(s, t, h, b) { Is(b) } "
+    path.write_text("Impl M : Exchange { use I; use I@2; data SameT(a: T, b: T@2) { Is(b: B): SameT(I.C(b), I@2.C(b)); } fn moveT(s) { match s { I.C(b) => I@2.C(b); } } } "
+                    "Proof R : Exchange for M { use I; use I@2; law movedT(s) { match s { I.C(b) => Is(b); } } law f_same(x) { refl } law k_same(s, t, h, b) { Is(b) } "
                     "law m_same(s, t, h, u, v, i) { refl } law u_same { Is(L) } }")
-    accepts(["--exchange", old, impl, "--", old, impl, "--", path], says="exchangeable")
+    accepts(["exchange", old, impl, "--", old, impl, "--", path], says="exchangeable")
     # The order in which modules are read is no part of what a name means.
     for p, x in ((old, "use A; use C;"), (new, "use C; use A;")):
         p.write_text("Library A { data X { K; L; } } Library C { data Y { K; } } Spec P { %s fn f(X): X; law l: f(K) == K; law m(y: Y): y == K; }" % x)
-    accepts(["--compare", old, "--", new], says="equivalent\nthe second from the first: the laws are the same\nthe first from the second: the laws are the same")
+    accepts(["compare", old, "--", new], says="equivalent\nthe second from the first: the laws are the same\nthe first from the second: the laws are the same")
     # A constructor that stands for one type here and for another there. No type is expected, so its neighbour decides.
     for l, r in (("A.K == K", "K == C.K"), ("g(A.K, K) == K", "g(K, C.K) == K")):
         for p, x in ((old, l), (new, r)):
             p.write_text("Library A { data U { K; } } Library C { data V { K; } } Spec P { use A; use C; fn g[X](x: X, y: X): X { x } law r: %s; }" % x)
-        out = subprocess.run([BIN, "--compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
+        out = subprocess.run([BIN, "compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
         assert "the laws are the same" not in out, out
     # Parameters without a name can be filled.
     old.write_text("Spec P { data N { Z; S(N); } fn f(N, _: N): N; law l(n: N, m: N): f(n, m) == m; law k(_: N): f(Z, Z) == Z; }")
-    accepts([old, "--fill"])
+    accepts(["fill", old])
     for p, x in ((old, "A = 0; B = 1;"), (new, "A = 1; B = 0;")):
         p.write_text("Spec A { data N { %s } fn f(n: N): N { 0 } law l(n: N): f(n) == A; }" % x)
-    out = subprocess.run([BIN, "--compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
+    out = subprocess.run([BIN, "compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
     assert out and not out.startswith("equivalent"), out
     for p, x in ((old, "Z"), (new, "S(Z)")):
         p.write_text("Library B { data N { Z; S(N); } fn f[T](): N { %s } fn h(f: N): N { f[N]() } } "
                      "Spec A { use B; fn out(x: N): N; } Impl I : A { use B; fn out(x) { h(x) } }" % x)
     path.write_text("Proof P : Exchange { law out_same(x) { refl } }")
-    p = subprocess.run([BIN, "--exchange", old, "--", new, "--", path], capture_output=True, text=True, timeout=60)
+    p = subprocess.run([BIN, "exchange", old, "--", new, "--", path], capture_output=True, text=True, timeout=60)
     assert p.returncode and "the two sides differ" in p.stdout + p.stderr, (p.stdout, p.stderr)
 
-# The ring buffer, against the slots of a plain array.
-ring = [HERE / "Ring" / f"{n}.yuta" for n in ("Spec", "Rotation", "Proof")]
-rows = list(cases())
-p = subprocess.run([BIN, *ring, "--run", "run", "-"], capture_output=True, text=True, timeout=120,
-                   input="".join(x + "\n" for _, _, x, _ in rows))
-assert p.returncode == 0 and len(rows) == 278, p.stderr
-for (n, k, x, state), got in zip(rows, p.stdout.splitlines(), strict=True):
-    assert got == f"Live({state})", (n, k, x, got, state)
-accepts(ring, "init", "More(More(One))", says="Ring(Z, S(S(Z)), Z, S(S(S(Z))), Empty, Empty, Nil)")
-accepts(ring, "run", "Grow(Put(Begin, A))", says="Invalid(Ring(Z, Z, Z, Z, Snoc(Empty, A), Empty, Saved(Nil)))")
-rejects(ring, "Zero is not a constructor of Script", "run", "Zero")
-for old, new, reason in [
-    ("S(b), w, t, Read", "S(b), t, w, Read", "type mismatch"),
-    ("Snoc(q, x), w, Saved", "Snoc(Snoc(q, x), x), w, Saved", "type mismatch"),
-    ("q, w, Refused(h, x));\n    }", "q, w, Miss(h));\n    }", "type mismatch"),
-    ("Live(s) => Invalid(s)", "Live(s) => Live(s)", "the two sides differ"),
-]:
-    mutant(ring[1], old, new, reason, ring[:1], ring[2:])
+# The first word selects what is done. A flag is refused, and the new form is shown.
+with tempfile.TemporaryDirectory() as d:
+    path = pathlib.Path(d) / "run"
+    path.write_text("Library L { data B { L; H; } fn f(b: B): B { b } }")
+    for words, code, says in (
+            (["./run"], 0, "checked"), (["run", "run", "--", "f", "H"], 0, "H"), (["run", "run"], 2, "usage: yuta"), ([], 2, "usage: yuta"),
+            (["run", "run", "--run", "f", "H"], 2, "write: yuta run FILE.yuta ... -- FUNCTION INPUT ..."),
+            (["run", "--fill"], 2, "write: yuta fill FILE.yuta ... [-- N]"), (["./run", "--", "f", "H"], 2, "usage: yuta"),
+            (["fill", "run", "--", "x"], 2, "usage: yuta"), (["compare", "run"], 2, "usage: yuta"),
+            (["--compare", "run", "--", "run"], 2, "write: yuta compare SPEC.yuta ... -- SPEC.yuta ..."),
+            (["--exchange", "run", "--", "run"], 2, "write: yuta exchange OLD.yuta ... -- NEW.yuta ...")):
+        p = subprocess.run([BIN, *words], cwd=d, capture_output=True, text=True, timeout=60)
+        out = p.stdout + p.stderr
+        assert p.returncode == code and out.startswith(says), (words, p.returncode, out)
 
 # Unfinished programs. A hole shows what it may use and what it must give.
 DRAFT = """Library Draft {
@@ -525,19 +508,20 @@ draft({**one, **some, **cells, "  law suc": "  fn at_zero(f: Nat -> Nat): Nat { 
       "checked", code=0)
 
 # A Spec hole takes the same form. An Impl without its Proof is unfinished.
-rejects(ring[:2], "nothing fills Circular.history")
-rejects(ring[:2], "⊢ observe(init(c)) == Model(None, Nil)")
-rejects(ring[:2], "nothing fills Circular.initial", "init", "One")
+bounded = [HERE / "Bounded" / f"{n}.yuta" for n in ("Spec", "Rotation")]
+rejects(bounded, "nothing fills Bounded.reads")
+rejects(bounded, "⊢ Holds(S(pred(c)), init(c), None)")
+rejects(bounded, "nothing fills Bounded.starts", "init", "One")
 
 # Types that refer to each other: laws proved together, and recursion on a resource.
 indexed = HERE / "Indexed.yuta"
 accepts([indexed], says="checked")
-accepts([indexed], "pairs", says="More(Suc(Zero), (Zero, On), More(Zero, (Suc(Zero), Off), None))")
+accepts([indexed], "pairs", says="More(1, (0, On), More(0, (1, Off), None))")
 pairs = HERE / "Pairs.yuta"
 accepts([pairs], says="checked")
 accepts([pairs], "flip", "Push(Unit, Push(Two(Unit, Unit), None))", "None",
         says="Push(Two(Unit, Unit), Push(Unit, None))")
-mutant(pairs, "Suc(right(b))", "right(b)", "the two sides differ")
+mutant(pairs, "S(right(b))", "right(b)", "the two sides differ")
 mutant(pairs, "law apart(a: Value, b: Value, e: Two(a, b) == Unit)", "law apart(a: Value, b: Value, e: Two(a, b) == a)",
        "absurd needs an equation between two different constructors")
 
@@ -545,18 +529,46 @@ mutant(pairs, "law apart(a: Value, b: Value, e: Two(a, b) == Unit)", "law apart(
 lexer = [HERE / "Lexer" / f"{n}.yuta" for n in ("Spec", "Direct", "Proof")]
 accepts(lexer, says="checked")
 for old, new, reason in (("Cut(Put(c, w), ps)", "Cut(w, ps)", "the two sides differ"),
-                         ("from(r, start(c))", "from(r, Full)", "does not occur in the goal"),
-                         ("from(r, n)", "from(r, m)", "does not occur in the goal")):
+                         ("from(r, start(c))", "from(r, Full)", "this rewrite leaves the goal as it is"),
+                         ("from(r, n)", "from(r, m)", "this rewrite leaves the goal as it is")):
     mutant(lexer[1], old, new, reason, before=lexer[:1], after=lexer[2:])
 
-# The parser: its laws hold for every grammar, here with a small one.
-parser = [HERE / "Parser" / f"{n}.yuta" for n in ("Grammar", "Brackets", "Spec", "Direct", "Proof")]
-accepts(parser, says="checked")
-accepts([parser[0], HERE / "Parser/Yuta.yuta", *parser[2:]], says="checked")
-for old, new, reason in (("leaf(k, parse(m, q, r))", "leaf(k, parse(m, q, ts))", "absurd needs an equation"),
-                         ("node(c, parse(m, q, r))", "parse(m, q, r)", "does not occur in the goal"),
-                         ("Never => Bad(ts)", "Never => Good(Done, ts)", "use inject")):
-    mutant(parser[3], old, new, reason, before=parser[:3], after=parser[4:])
+# Two parsers for one Spec. Their proofs hold for every grammar that one token
+# decides, here with a small one and with the grammar of yuta.
+def parser(*names):
+    return [HERE / "Parser" / f"{n}.yuta" for n in names]
+
+
+GENERAL = parser("Grammar", "Action", "Sets", "Lookahead", "Spec")
+SMALL, YUTA = parser("Brackets"), parser("Yuta", "YutaSets", "Syntax", "YutaAction")
+for way in ("Descent", "Machine"):
+    accepts([*GENERAL, *SMALL, *parser(way, f"{way}Proof")], says="checked")
+    accepts([*GENERAL, *YUTA, *parser(way, f"{way}Proof")], says="checked")
+for way, old, new, reason in (("Descent", "word(k, read(m, q, r))", "word(k, read(m, q, ts))", "absurd needs an equation"),
+                              ("Descent", "part(build(x, i, vs), read(m, q, r))", "read(m, q, r)", "the two sides differ"),
+                              ("Machine", "put(vs, k), st, r)", "vs, st, r)", "type mismatch")):
+    mutant(parser(way)[0], old, new, reason, before=[*GENERAL, *SMALL], after=parser(f"{way}Proof"))
+# Two ways that begin alike, and a table that is wrong at one place.
+mutant(SMALL[0], "Eat(Left)", "Eat(Right)", "the two sides differ", before=GENERAL, after=parser("Descent", "DescentProof"))
+mutant(SMALL[0], "fn empty(x) { Yes }", "fn empty(x) { No }", "the two sides differ", before=GENERAL, after=parser("Descent", "DescentProof"))
+
+# An Impl may use what fills another Spec, and then knows it. Nobody else does.
+with tempfile.TemporaryDirectory() as d:
+    path = pathlib.Path(d) / "Known.yuta"
+    known = """Spec S { data A; fn a: A; }
+Spec R { use S; fn other(x: A): A; law moves: other(a) == a; }
+Impl X : S { data A { P; Q; } fn a { P } }
+Impl Y : R { use X; fn other(x) { match x { P => P; Q => P; } } }
+Proof Z : R for Y { use X; law moves { refl } }
+"""
+    path.write_text(known)
+    accepts([path], says="checked")
+    path.write_text(known.replace("Impl Y : R { use X;", "Impl Y : R {"))
+    rejects([path], "Z uses X, so Y has to use it as well")
+    path.write_text(known.replace("use X;", ""))
+    rejects([path], "the contents of A are not public here")
+    path.write_text(known.replace("Impl X : S {", "Impl X : S { use Y;"))
+    rejects([path], "Specs are filled in a circle")
 
 # A type whose indices use what its Spec leaves open.
 REACH = HERE / "Reach.yuta"

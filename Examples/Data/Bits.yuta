@@ -1,15 +1,15 @@
 // The length of a word of bits.
 Spec BitLength {
-  data Nat { Zero; Succ(Nat); }
+  data Nat { 0; S(Nat) = 1; }
   data Bits { End; PutOff(Bits); PutOn(Bits); }
   fn length(xs: Bits): Nat;
 }
 Impl Count : BitLength {
   fn length(xs) {
     match xs {
-      End => Zero;
-      PutOff(n) => Succ(length(n));
-      PutOn(n) => Succ(length(n));
+      End => 0;
+      PutOff(n) => S(length(n));
+      PutOn(n) => S(length(n));
     }
   }
 }

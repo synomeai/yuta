@@ -135,7 +135,7 @@ def run(exe, path, args):
     r = subprocess.run([exe, path], capture_output=True, text=True, timeout=60)
     assert r.returncode in (0, 1), r
     if not r.returncode and args:
-        r = subprocess.run([exe, path, "--run", *args], capture_output=True, text=True, timeout=60)
+        r = subprocess.run([exe, "run", path, "--", *args], capture_output=True, text=True, timeout=60)
         assert r.returncode == 0, (path, args, r.stderr)
     return (r.stdout.strip() if not r.returncode else None), r.stderr.strip()
 

@@ -16,8 +16,8 @@ private def make (n : Names) (c : String) (xs : List Expr) : E Expr := do
   return .intro k j xs
 
 private def nat (n : Names) : Nat → E Expr
-  | 0 => make n "Zero" []
-  | i+1 => do make n "Suc" [← nat n i]
+  | 0 => make n "0" []
+  | i+1 => do make n "S" [← nat n i]
 
 private def bit (n : Names) (b : Bool) : E Expr := make n (if b then "On" else "Off") []
 
@@ -102,11 +102,11 @@ def programs : List (List String) :=
   [["Codegen/Spec","Codegen/Direct"],
    ["Format/Spec","Format/Direct"],["Format/Spec","Format/Rebuild"],
    ["Frame/Spec","Frame/Direct"],["Frame/Spec","Frame/Routed"],
-   ["Lending/Spec","Lending/Promise","Lending/Slots"],["Lending/Spec","Lending/Promise","Lending/Slips"],
+   ["Loans/Spec","Loans/Shelf"],["Loans/Spec","Loans/Slips"],
    ["Machine/Spec","Machine/Counter"],
    ["Policy/Spec","Policy/High"],["Policy/Spec","Policy/Low"],["Policy/Spec","Policy/Recent"],
    ["Queue/Spec","Queue/Chain"],["Queue/Spec","Queue/Tagged"],
-   ["Ring/Spec","Ring/Rotation"],["Sort/Spec","Sort/Direct"]]
+   ["Bounded/Spec","Bounded/Rotation"],["Sort/Spec","Sort/Direct"]]
 
 end Tests.OneGenerate
 

@@ -1,5 +1,5 @@
 import Yuta.Kernel.Spec.Reduction
-import Yuta.Kernel.UK3.Scope
+import Yuta.Kernel.UK3.Iota
 namespace UK3
 open UK2 Expr
 def atDepth (s : Sub) : Action := fun d i => lift d (s i)

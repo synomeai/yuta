@@ -34,7 +34,7 @@ def run (s : String) : IO Unit := do
   let w : World := b.world
   let src := (Meaning.evalAt ms 400 "M" [] (.name {} "observe" [])).bind Tests.SourceMeaning.text
   let other := (Meaning.evalAt alt 400 "M" [] (.name {} "observe" [])).bind Tests.SourceMeaning.text
-  let kernel ← IO.ofExcept (Surface.run w "M.observe" [])
+  let kernel ← IO.ofExcept (w.run "M.observe" [])
   IO.println s!"kernel={kernel} src={src} alt={other}"
   IO.println s!"own={(everything ms b).isOk} swapped={(everything alt b).isOk}"
   IO.ofExcept (everything ms b)

@@ -1,9 +1,10 @@
 import Yuta.Surface.Link
 
-/-! The parser written in yuta (`Examples/Parser`) must build the trees that
-`Surface.parse` builds. yuta proves, for every grammar, that the parser returns
-only trees of the grammar and finds each of them; this checks that the grammar
-written in yuta is the one of the Lean version. -/
+/-! The parsers written in yuta (`Examples/Parser`) must build the programs that
+`Surface.parse` builds. yuta proves, for every grammar that one token decides,
+that a parser gives the meaning of a text exactly when the grammar has a tree
+for it; this checks that the grammar and the meaning written in yuta are those
+of the Lean version. -/
 namespace Tests.OneParser
 open Surface UK2 UK2.Expr
 open Machine (Value)
@@ -44,226 +45,126 @@ private def signs : List (String × String) :=
   [("{","BraceL"),("}","BraceR"),("(","ParenL"),(")","ParenR"),("[","BrackL"),("]","BrackR"),(",","Comma"),
    (";","Semi"),(":","Colon"),("=","Equal"),("==","Same"),("=>","Arm"),("->","Arrow"),("-o","Arrow"),("<-","Back"),
    ("data","Data"),("type","Data"),("fn","Fn"),("law","Law"),("use","Use"),("match","Match"),("as","As"),("let","Let"),
-   ("rewrite","Rewrite"),("Spec","Role"),("Impl","Role"),("Proof","Role"),("Library","Role"),("for","For")] ++
-  usages.map fun (x,_) => (x,"Usage")
+   ("rewrite","Rewrite"),("Spec","Role"),("Library","Role"),("Impl","Filler"),("Proof","Filler"),("for","For"),("_","Under")] ++
+  usages.map (fun (x,_) => (x,"Usage")) ++ builtin.map (·,"Own")
 
 private def kind (t : Tok) (after : Tok) : String :=
   if t.text == "?" then
     if after.word && after.pos.line == t.pos.line && after.pos.col == t.pos.col+1 then "AskNear" else "Ask"
   else match signs.lookup t.text with
     | some k => k
-    | none => if t.text == "_" then "Under" else if isUpper t.text then "Big" else "Small"
+    | none => if isNumeral t.text then "Number" else
+      (if isUpper t.text then "Big" else "Small") ++ (if t.text.contains '.' then "From" else "")
 
-/-! Trees of the grammar, as the parser returns them. -/
+/-! The program that the parser returns, with its tokens looked up. What the
+grammar reads but means nothing is refused here. The one check that is left to
+Lean is that a list or a pattern does not introduce a name twice. -/
+section
+variable (n : Names) (toks : Array Tok)
 
-inductive Tree where
-  | leaf (t : Tok)
-  | node (ts : List Tree)
-  deriving Inhabited
+private def bad : E α := throw "refused"
 
-private partial def trees (n : Names) (ts : Array Tok) (v : Value) : E (List Tree) := do
-  match ← title n v with
-  | ("Done",[]) => return []
-  | ("Leaf",[t,r]) =>
-    let ("Token",[_,i]) ← title n t | throw "expected a token"
-    return .leaf (ts[← index n i]?.getD default) :: (← trees n ts r)
-  | ("Node",[c,r]) => return .node (← trees n ts c) :: (← trees n ts r)
-  | _ => throw "expected trees"
-
-/-- The tree that the Lean parser makes of them. What it refuses beyond the
-grammar is refused here: empty parentheses, small and capital letters, and a
-name introduced twice in one list or one pattern. -/
-private def bad : Err α := .error "refused"
-
-private def distinct (xs : List String) : Err Unit :=
+private def distinct (xs : List String) : E Unit :=
   let xs := xs.filter (· != "")
   if xs.eraseDups.length == xs.length then return else bad
 
-private def bound (q : Pat) : List String := match q with
-  | .wild _ => []
-  | .var _ x => [x]
-  | .ctor _ _ qs => (qs.attach.map fun ⟨q,_⟩ => bound q).flatten
-  | .tuple _ a b => bound a ++ bound b
+private def tok (v : Value) : E Tok := do
+  let ("Token",[_,i]) ← title n v | throw "expected a token"
+  return toks[← index n i]?.getD default
 
-private def mode (t : Tree) : Err (Option Mode) :=
-  match t with
-  | .node [] => return none
-  | .node [.leaf t] => return usages.lookup t.text
-  | _ => bad
+private def may (item : Value → E α) (v : Value) : E (Option α) := do
+  match ← title n v with
+  | ("With",[x]) => some <$> item x
+  | _ => return none
 
-private partial def many (item : Tree → Err α) : List Tree → Err (List α)
-  | [.leaf _] => return []
-  | [x,.node (.leaf _ :: [])] => return [← item x]
-  | [x,.node [.leaf _,.node r]] => return (← item x) :: (← many item r)
-  | _ => bad
+private partial def many (item : Value → E α) (v : Value) : E (List α) := do
+  match ← title n v with
+  | ("Cons",[x,r]) => return (← item x) :: (← many item r)
+  | _ => return []
 
-private def name : Tree → Err String | .leaf t => return t.text | _ => bad
+private def text (v : Value) : E String := return (← tok n toks v).text
+private def variable_ (v : Value) : E String := return (match ← text n toks v with | "_" => "" | x => x)
+private def usage (v : Value) : E (Option Mode) := return (← may n (text n toks) v).bind (usages.lookup ·)
 
-private partial def pattern : Tree → Err Pat
-  | .node [.leaf p,.node ps] => do
-    if p.text == "(" then
-      let rec nest : List Pat → Err Pat
-        | [] => bad
-        | [a] => return a
-        | a::r => return .tuple p.pos a (← nest r)
-      return ← nest (← many pattern ps)
-    match ps with
-    | [] => return .ctor p.pos p.text []
-    | [.leaf _,.node xs] => return .ctor p.pos p.text (← many pattern xs)
-    | _ => bad
-  | .node [.leaf x] => return if x.text == "_" then .wild x.pos else .var x.pos x.text
-  | _ => bad
+private partial def pat (v : Value) : E Pat := do
+  match ← title n v with
+  | ("Any",[t]) => return .wild (← tok n toks t).pos
+  | ("Var",[t]) => let t ← tok n toks t; return .var t.pos t.text
+  | ("Make",[t,ps]) => let t ← tok n toks t; return .ctor t.pos t.text (← many n pat ps)
+  | ("Both",[t,a,b]) => return .tuple (← tok n toks t).pos (← pat a) (← pat b)
+  | _ => throw "expected a pattern"
 
 mutual
-private partial def expr : Tree → Err Syn
-  | .node [a,.node s,.node r] => do
-    let a ← sum a
-    let a ← match s with
-      | [] => pure a
-      | [.leaf e,b] => return ← arrow (.same e.pos a (← sum b)) r
-      | _ => bad
-    arrow a r
-  | _ => bad
+private partial def syn (v : Value) : E Syn := do
+  let (c,xs) ← title n v
+  let t::xs := xs | throw "expected a term"
+  let t ← tok n toks t
+  match c,xs with
+  | "Named",[ts] => return .name t.pos t.text (← many n syn ts)
+  | "Call",[f,xs] => return .call t.pos (← syn f) (← many n syn xs)
+  | "Equation",[a,b] => return .same t.pos (← syn a) (← syn b)
+  | "Function",[w,ps,b] => return .arrow t.pos ((← text n toks w) == "-o") (← params ps) (← syn b)
+  | "Tuple",[p,b] => return .tuple t.pos (← param p) (← syn b)
+  | "Lambda",[ps,b] => return .lam t.pos (← params ps) (← syn b)
+  | "Cases",[x,e,r] =>
+    let e := (← may n (variable_ n toks) e).getD ""
+    let r ← many n (fun v => do
+      let ("Case",[q,b]) ← title n v | throw "expected a case"
+      return (← pat n toks q,← syn b)) r
+    r.forM fun (q,_) => distinct (e :: q.binds)
+    return .cases t.pos (← syn x) e r
+  | "Bind",[u,q,a,x,b] =>
+    let q ← pat n toks q
+    distinct q.binds
+    return .bind t.pos (← usage n toks u) q (← may n syn a) (← syn x) (← syn b)
+  | "Replace",[d,e,b] => return .rewrite t.pos (← may n (tok n toks) d).isSome (← syn e) (← syn b)
+  | "Hole",[x] => return .hole t.pos ((← may n (text n toks) x).getD "")
+  | "Wrong",[] => bad
+  | _,_ => throw "expected a term"
 
-private partial def arrow (a : Syn) : List Tree → Err Syn
-  | [] => return a
-  | [.leaf t,b] => return .arrow t.pos (t.text == "-o") [.mk a.pos none "" (some a)] (← expr b)
-  | _ => bad
+private partial def param (v : Value) : E Param := do
+  let ("Param",[t,u,x,a]) ← title n v | throw "expected a parameter"
+  return .mk (← tok n toks t).pos (← usage n toks u) ((← may n (variable_ n toks) x).getD "") (← may n syn a)
 
-private partial def sum : Tree → Err Syn
-  | .node [.leaf t,x,.node e,.leaf _,.node r] => do
-    let e ← match e with | [_,.leaf e] => pure e.text | _ => pure ""
-    let r ← arms r
-    r.forM fun (q,_) => distinct (e :: bound q)
-    return .cases t.pos (← sum x) e r
-  | .node [b@(.node _)] => block b
-  | .node [.leaf t,.leaf _,.node ps,b] => do
-    let ps ← many declared ps
-    distinct (ps.map (·.name))
-    return .lam t.pos ps (← block b)
-  | .node [.leaf p] => return .hole p.pos ""
-  | .node [.leaf p,.leaf x] => return .hole p.pos x.text
-  | .node [.leaf t,.node ps,.node r] => do
-    if t.text == "(" then
-      let ps ← many param ps
-      match r with
-      | [.leaf a,b] =>
-        distinct (ps.map (·.name))
-        return .arrow t.pos (a.text == "-o") ps (← expr b)
-      | _ =>
-        let rec nest : List Param → Err Syn
-          | [.mk _ none "" (some a)] => return a
-          | a::ps => return .tuple t.pos a (← nest ps)
-          | [] => bad
-        return ← nest ps
-    let ts ← match ps with | [] => pure [] | [_,.node ts] => many expr ts | _ => bad
-    calls (.name t.pos t.text ts) r
-  | _ => bad
-
-private partial def calls (f : Syn) : List Tree → Err Syn
-  | [] => return f
-  | [.leaf q,.node xs,.node r] => do calls (.call q.pos f (← many expr xs)) r
-  | _ => bad
-
-private partial def param : Tree → Err Param
-  | .node xs => do
-    let (u,b) ← match xs with
-      | [.leaf u,.node b] => pure (some u,b)
-      | [.node b] => pure (none,b)
-      | _ => bad
-    let m := u.bind fun u => usages.lookup u.text
-    match b with
-    | [.leaf x,_,t] => return .mk x.pos m x.text (some (← expr t))
-    | [t] =>
-      let t' ← expr t
-      return .mk (start t).pos m "" (some t')
-    | _ => bad
-  | _ => bad
-
-private partial def declared (t : Tree) : Err Param := do
-  let .mk p u x t ← param t
-  match x,t with
-  | "",some (.name _ y []) => if isUpper y then return .mk p u x t else return .mk p u y none
-  | _,_ => return .mk p u x t
-
-private partial def start : Tree → Tok
-  | .leaf t => t
-  | .node ts => (ts.head?.map start).getD default
-
-private partial def arms : List Tree → Err (List (Pat × Syn))
-  | [.leaf _] => return []
-  | [q,_,b,_,.node r] => return (← pattern q,← body b) :: (← arms r)
-  | _ => bad
-
-private partial def block : Tree → Err Syn
-  | .node [_,b,_] => body b
-  | _ => bad
-
-private partial def body : Tree → Err Syn
-  | .node [.leaf t,u,q,.node ty,_,x,_,b] => do
-    let ty ← match ty with | [_,t] => some <$> expr t | _ => pure none
-    let q ← pattern q
-    distinct (bound q)
-    return .bind t.pos (← mode u) q ty (← expr x) (← body b)
-  | .node [.leaf t,.node back,e,_,b] => return .rewrite t.pos (!back.isEmpty) (← expr e) (← body b)
-  | .node [e] => expr e
-  | _ => bad
+/-- Parameters, which introduce their names together. -/
+private partial def params (v : Value) : E (List Param) := do
+  let ps ← many n param v
+  distinct (ps.map (·.name))
+  return ps
 end
 
-private def may (item : Tree → Err α) : Tree → Err (List α)
-  | .node [_,.node r] => many item r
-  | .node [] => return []
-  | _ => bad
+private def ctor (v : Value) : E Ctor := do
+  let ("Ctor",[t,ps,r,a]) ← title n v | throw "expected a constructor"
+  let t ← tok n toks t
+  return ⟨t.pos,t.text,← params n toks ps,← may n (syn n toks) r,(← may n (text n toks) a).bind (·.toNat?)⟩
 
-/-- A list that introduces its names together. -/
-private def together (item : Tree → Err α) (name : α → String) (t : Tree) : Err (List α) := do
-  let xs ← may item t
-  distinct (xs.map name)
-  return xs
+private def item (v : Value) : E Item := do
+  let (c,xs) ← title n v
+  let types := fun v => do
+    let ts ← many n (text n toks) v
+    distinct ts
+    return ts
+  match c,xs with
+  | "Using",[t] => let t ← tok n toks t; return .use t.pos t.text
+  | "Type",[k,t,ts,ps,cs] =>
+    let t ← tok n toks t
+    return .data ⟨t.pos,t.text,(← text n toks k) == "data",← types ts,← params n toks ps,← may n (many n (ctor n toks)) cs⟩
+  | "Def",[k,t,ts,ps,r,b] =>
+    let t ← tok n toks t
+    return .fn ⟨t.pos,t.text,(← text n toks k) == "law",← types ts,← params n toks ps,← may n (syn n toks) r,← may n (syn n toks) b⟩
+  | _,_ => throw "expected a declaration"
 
-private def out : Tree → Err (Option Syn)
-  | .node [] => return none
-  | .node [_,t] => some <$> expr t
-  | _ => bad
+private def module (v : Value) : E Module := do
+  let ("Module",[k,x,o,b,is]) ← title n v | throw "expected a module"
+  let k ← tok n toks k
+  let role := (([("Spec",.spec),("Impl",.impl),("Proof",.proof)] : List (String × Role)).lookup k.text).getD .library
+  return ⟨k.pos,role,← text n toks x,← may n (text n toks) o,← may n (text n toks) b,← many n (item n toks) is⟩
+end
 
-private partial def ctors : List Tree → Err (List Ctor)
-  | [.leaf _] => return []
-  | [.leaf x,ps,t,.node a,_,.node r] => do
-    -- The grammar reads any big name after `=`. Only a number has a meaning there.
-    let adds ← match a with
-      | [_,.leaf n] => if isNumeral n.text && !isNumeral x.text then pure n.text.toNat? else bad
-      | _ => pure none
-    return ⟨x.pos,x.text,← together param (·.name) ps,← out t,adds⟩ :: (← ctors r)
-  | _ => bad
-
-private def item : Tree → Err Item
-  | .node [_,.leaf x,.leaf _] => return .use x.pos x.text
-  | .node [.leaf t,.leaf x,ts,ps,.node b] => do
-    let cs ← match b with | [_,.node r] => some <$> ctors r | _ => pure none
-    return .data ⟨x.pos,x.text,t.text == "data",← together name id ts,← together declared (·.name) ps,cs⟩
-  | .node [.leaf t,.leaf x,ts,ps,o,.node b] => do
-    let b ← match b with | [b@(.node _)] => some <$> block b | _ => pure none
-    return .fn ⟨x.pos,x.text,t.text == "law",← together name id ts,← together declared (·.name) ps,← out o,b⟩
-  | _ => bad
-
-private partial def items : List Tree → Err (List Item)
-  | [.leaf _] => return []
-  | [x,.node r] => return (← item x) :: (← items r)
-  | _ => bad
-
-private partial def modules : Tree → Err (List Module)
-  | .node [] => return []
-  | .node [.leaf t,.leaf x,.node o,.node v,_,.node is,r] => do
-    let role := (([("Spec",.spec),("Impl",.impl),("Proof",.proof)] : List (String × Role)).lookup t.text).getD .library
-    let last := fun (ts : List Tree) => match ts with | [_,.leaf x] => some x.text | _ => none
-    if (role == .impl || role == .proof) && o.isEmpty then bad
-    return ⟨t.pos,role,x.text,last o,last v,← items is⟩ :: (← modules r)
-  | _ => bad
-
-/-- The parser with the grammar of yuta. Its laws are checked by `yuta`. -/
-def load : IO World := do
+/-- The parser `by_` with the grammar of yuta. Its laws are checked by `yuta`. -/
+def load (by_ : String) : IO World := do
   let mut all : List Module := []
-  for f in ["Grammar","Yuta","Spec","Direct"] do
+  for f in ["Grammar","Action","Sets","Lookahead","Spec","Yuta","YutaSets","Syntax","YutaAction",by_] do
     let path := s!"Examples/Parser/{f}.yuta"
     all := all ++ (← IO.ofExcept (Surface.parse path (← IO.FS.readFile path)))
   let r : Err Built := build (all.map fun m => {m with items := m.items.filter fun
@@ -272,7 +173,7 @@ def load : IO World := do
   return (← IO.ofExcept r).world
 
 inductive Answer where
-  | trees (ms : List Module)
+  | program (ms : List Module)
   /-- Where the text stops following the grammar. -/
   | stop (p : Pos)
   | refused
@@ -280,20 +181,18 @@ inductive Answer where
 def read (w : World) (n : Names) (parser : Expr) (toks : Array Tok) : E Answer := do
   let ts ← (toks.toList.dropLast.zipIdx).foldrM (fun (t,i) r => do
     make n "Next" [← make n "Token" [← make n (kind t (toks[i+1]?.getD default)) [],← place n i],r]) (← make n "End" [])
-  let mut fuel ← make n "Zero" []
-  for _ in List.range (10*toks.size+20) do fuel ← make n "Suc" [fuel]
-  let goal ← make n "Then" [← make n "Read" [← make n "File" []],← make n "None" []]
-  match ← title n (← Machine.load w.env [] (.app (.app (.app parser fuel) goal) ts)) with
-  | ("Good",[t,_]) =>
-    let [t] ← trees n toks t | throw "expected one tree"
-    return match modules t with | .ok ms => .trees ms | .error _ => .refused
-  | ("Bad",[r]) =>
-    match ← title n r with
-    | ("Next",[t,_]) =>
-      let ("Token",[_,i]) ← title n t | throw "expected a token"
-      return .stop (toks[← index n i]?.getD default).pos
+  match ← title n (← Machine.load w.env [] (.app parser ts)) with
+  | ("Good",[v]) => match ← title n v with
+    | ("Program",[ms]) => match many n (module n toks) ms with
+      | .ok ms => return .program ms
+      | .error "refused" => return .refused
+      | .error e => throw e
+    -- The empty text.
+    | _ => return .program []
+  | ("Bad",[r]) => match ← title n r with
+    | ("Next",[t,_]) => return .stop (← tok n toks t).pos
     | _ => return .stop toks.back!.pos
-  | _ => throw "the number was too small"
+  | _ => throw "expected a result"
 
 /-- Whether the text is a program, for both. -/
 def compare (w : World) (n : Names) (parser : Expr) (file src : String) : IO Bool := do
@@ -302,16 +201,16 @@ def compare (w : World) (n : Names) (parser : Expr) (file src : String) : IO Boo
   let differ := fun (why : String) => throw (IO.userError s!"{file}: {why}\n{src.take 300}")
   match read w n parser toks,lean with
   | .error e,_ => differ e
-  | .ok (.trees a),.ok b =>
-    unless reprStr a == reprStr b do discard <| differ s!"the trees differ\n{reprStr a}\n{reprStr b}"
+  | .ok (.program a),.ok b =>
+    unless reprStr a == reprStr b do discard <| differ s!"the programs differ\n{reprStr a}\n{reprStr b}"
     return true
   | .ok (.stop p),.error e =>
     -- Lean may complain earlier of something that the grammar allows.
-    if ["must name the Spec","empty parentheses","duplicate binder"].any fun m => (e.splitOn m).length > 1 then return false
+    if ["must name the Spec","empty parentheses","duplicate binder","has a meaning of its own","is a name of another version"].any fun m => (e.splitOn m).length > 1 then return false
     unless e.startsWith (p.show ++ ":") do discard <| differ s!"stopped at {p.show}, but Lean says {e}"
     return false
   | .ok .refused,.error _ => return false
-  | .ok (.trees _),.error e => differ s!"only Lean refuses: {e}"
+  | .ok (.program _),.error e => differ s!"only Lean refuses: {e}"
   | .ok (.stop p),.ok _ => differ s!"only yuta refuses, at {p.show}"
   | .ok .refused,.ok _ => differ "only yuta refuses"
 
@@ -332,23 +231,27 @@ def broken (toks : Array Tok) (count : Nat) : List String := Id.run do
       | _,_ => a) :: out
   return out
 
-def run : IO Unit := do
-  let w ← load
+def run (by_ : String) : IO Unit := do
+  let w ← load by_
   let names : Names := w.insts.flatMap fun i => i.ctors.map fun (c,j) => (c,i.family,j)
-  let some parser := w.defs.lookup "Direct.parse" <|> w.defs.lookup "Parser.parse" | throw (IO.userError "the parser is missing")
+  let some parser := w.defs.lookup s!"{by_}.parse" <|> w.defs.lookup "Parser.parse" | throw (IO.userError "the parser is missing")
   let mut programs := 0
-  let mut other := 0
   for path in ← System.FilePath.walkDir "Examples" do
     unless path.extension == some "yuta" do continue
-    if ← compare w names parser path.toString (← IO.FS.readFile path) then programs := programs+1 else other := other+1
-  IO.println s!"{programs} programs and {other} files of the earlier language: the parser in yuta and the one in Lean agree"
+    unless ← compare w names parser path.toString (← IO.FS.readFile path) do throw (IO.userError s!"{path} is refused")
+    programs := programs+1
+  IO.println s!"{by_}: {programs} programs, the same as in Lean"
   let mut (good,bad) := (0,0)
   for file in ["Pairs","Words","Local","Laws","Queue/Spec","Handler","Format/Draft"] do
     let path := s!"Examples/{file}.yuta"
     for s in broken (← IO.ofExcept (lex path (← IO.FS.readFile path))) 60 do
       if ← compare w names parser path s then good := good+1 else bad := bad+1
-  IO.println s!"{good+bad} changed programs: the same, {bad} of them refused by both"
+  -- Where an arrow stands behind `==` or `match`.
+  for t in ["x == a -> B","x == (a) -> B","x == (a, b) -> B","x == (a: A) -> B","x == ((a) -> B)","match (A) -> B { }",
+      "((A) -> B) -> C","(once x: A) -o B","() -> A","()","(x: A)","f(x): A","(f(x): A, B)","(_: A, B)","(_, B)"] do
+    if ← compare w names parser t s!"Library L \{ law l: {t}; }" then good := good+1 else bad := bad+1
+  IO.println s!"{by_}: {good+bad} changed programs, the same, {bad} of them refused by both"
 
 end Tests.OneParser
 
-def main : IO Unit := Tests.OneParser.run
+def main (args : List String) : IO Unit := (if args.isEmpty then ["Descent","Machine"] else args).forM Tests.OneParser.run

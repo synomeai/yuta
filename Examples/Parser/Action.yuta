@@ -1,0 +1,20 @@
+// What to build from a text: one value for each name, from what was read for it.
+Spec Action {
+  use Grammar;
+  data Value;
+  // A token for `Eat`, a value for `Read`.
+  data Values { Empty; Word(Token, Values); Part(Value, Values); }
+  // The number says which way the name was read.
+  fn build(x: Name, i: Nat, vs: Values): Value;
+
+  fn mean(t: Tree, ss: Symbols): Values {
+    match t {
+      Done => Empty;
+      Leaf(k, r) => match ss { Then(s, q) => Word(k, mean(r, q)); None => Empty; };
+      Node(i, c, r) => match ss {
+        Then(Read(x), q) => match way(ways(x), i) { By(p) => Part(build(x, i, mean(c, p)), mean(r, q)); Never => Empty; };
+        _ => Empty;
+      };
+    }
+  }
+}

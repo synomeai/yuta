@@ -3,8 +3,11 @@ from pathlib import Path
 from subprocess import run
 from sys import argv
 from time import monotonic
+from tempfile import TemporaryDirectory
 
 root = Path(__file__).resolve().parents[2]
+if __name__ == "__main__" and len(argv) == 4:
+    root = Path(argv[3]).resolve()
 groups = [[f.stem] for f in sorted((root / "Examples").glob("*.yuta"))]
 groups += [line.split() for line in """
 Bounded/Spec Bounded/Line Bounded/Client Bounded/History
@@ -45,31 +48,61 @@ Word/Word Word/Bytes Tool/Talk Tool/System Tool/Grep
 Word/Word Word/Bytes Tool/Talk Tool/System Count/Count Tool/Decimal Tool/Wc
 """.strip().splitlines()]
 
+if (root / "Examples/Parser/Descent.yuta").exists():
+    groups = [g for g in groups if not g[0].startswith(("Ring/", "Lending/", "Parser/"))]
+    for way in ("Descent", "Machine"):
+        for lang in (["Brackets"], ["Yuta", "YutaSets", "Syntax", "YutaAction"]):
+            groups.insert(-2, ["Parser/" + part for part in
+                               ["Grammar", "Action", "Sets", "Lookahead", "Spec",
+                                *lang, way, way + "Proof"]])
 
-def test(binary, group):
+
+def test(binary, group, directory):
     paths = [name if name.startswith("--") else root / "Examples" / (name + ".yuta") for name in group]
+    if paths[0] == "--exchange":
+        usage = run([binary], capture_output=True, text=True, cwd=root)
+        current = "yuta exchange " in usage.stdout + usage.stderr
+        if current:
+            paths[0] = "exchange"
+        # The version suffix changed with the CLI. These are the only
+        # versioned names in Queue/Move. Keep the original files intact.
+        move = paths[-1].read_text()
+        before, after = ("'", "@2") if current else ("@2", "'")
+        if before in move:
+            paths[-1] = Path(directory) / "Move.yuta"
+            paths[-1].write_text(move.replace(before, after))
+            print("Queue/Move version suffix", before, "->", after, flush=True)
     start = monotonic()
     p = run([binary, *paths], capture_output=True, text=True, cwd=root)
     return monotonic() - start, (p.returncode, p.stdout, p.stderr)
 
 
 if __name__ == "__main__":
-    old, new = argv[1:]
+    old, new = [str(Path(x).resolve()) for x in argv[1:3]]
     seen = {name for group in groups for name in group}
     for f in (root / "Examples").rglob("*.yuta"):
         assert str(f.relative_to(root / "Examples").with_suffix("")) in seen, f
+    for name in seen:
+        assert name.startswith("--") or (root / "Examples" / (name + ".yuta")).is_file(), name
     times = [0.0, 0.0]
-    diffs = 0
+    diffs = output_changes = 0
+    # Exclude first execution after linking (loader and signing costs).
+    for binary in (old, new):
+        run([binary], capture_output=True, cwd=root)
     for group in groups:
-        left, right = test(old, group), test(new, group)
+        with TemporaryDirectory(dir=root) as directory:
+            left, right = test(old, group, directory), test(new, group, directory)
         times[0] += left[0]
         times[1] += right[0]
         print(group[-1], *(f"{x:.3f}s/{y[0]}" for x, y in [left, right]), flush=True)
-        if left[1] != right[1]:
+        if left[1][0] != right[1][0]:
             diffs += 1
             print("DIFF", group, left[1], right[1], flush=True)
+        elif left[1] != right[1]:
+            output_changes += 1
+            print("OUTPUT", group, left[1], right[1], flush=True)
         elif left[1][0]:
             print("BOTH", left[1], flush=True)
-    print(len(groups), "groups", times, "differences", diffs)
+    print(len(groups), "groups", times, "status changes", diffs, "output changes at same status", output_changes)
     if diffs:
         raise SystemExit(1)

@@ -55,7 +55,7 @@ private theorem sourceDecl {m : Module} {θ : SigMap} {eqs} {g : FnDecl} {b}
         cases e
         dsimp only at body
         obtain ⟨_,a,rfl⟩ := Option.map_eq_some_iff.mp body
-        exact ⟨rfl,rfl,by simp [a],.inr ⟨rfl,List.all_eq_true.mp proof⟩⟩
+        exact ⟨rfl,rfl,by simp [a],.inr ⟨rfl,fun f i => (proofAt_eq ..).symm.trans (List.all_eq_true.mp proof f i)⟩⟩
       · cases e; cases body
 
 

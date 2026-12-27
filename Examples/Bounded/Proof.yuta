@@ -1,24 +1,24 @@
 Proof ByRotation : Bounded for Rotation {
   // Counting.
-  law plus_zero(a: Count): plus(Z, a) == a { match a { Z => refl; S(k) => rewrite plus_zero(k); refl; } }
+  law plus_zero(a: Count): plus(0, a) == a { match a { 0 => refl; S(k) => rewrite plus_zero(k); refl; } }
   law plus_suc(a: Count, b: Count): plus(S(a), b) == S(plus(a, b)) {
-    match b { Z => refl; S(k) => rewrite plus_suc(a, k); refl; }
+    match b { 0 => refl; S(k) => rewrite plus_suc(a, k); refl; }
   }
   law plus_swap(a: Count, b: Count, c: Count): plus(plus(a, b), c) == plus(plus(a, c), b) {
-    match b { Z => refl; S(k) => rewrite plus_suc(plus(a, k), c); rewrite plus_swap(a, k, c); refl; }
+    match b { 0 => refl; S(k) => rewrite plus_suc(plus(a, k), c); rewrite plus_swap(a, k, c); refl; }
   }
-  law plus_none(a: Count, b: Count, e: plus(a, b) == Z): (a == Z, b == Z) {
-    match b { Z => (e, refl); S(k) => absurd(e); }
+  law plus_none(a: Count, b: Count, e: plus(a, b) == 0): (a == 0, b == 0) {
+    match b { 0 => (e, refl); S(k) => absurd(e); }
   }
   law plus_comm(a: Count, b: Count): plus(a, b) == plus(b, a) {
-    match b { Z => rewrite plus_zero(a); refl; S(k) => rewrite plus_suc(k, a); rewrite plus_comm(a, k); refl; }
+    match b { 0 => rewrite plus_zero(a); refl; S(k) => rewrite plus_suc(k, a); rewrite plus_comm(a, k); refl; }
   }
   law plus_left(a: Count, b: Count, c: Count): plus(a, plus(b, c)) == plus(b, plus(a, c)) {
-    match c { Z => plus_comm(a, b); S(k) => rewrite plus_left(a, b, k); refl; }
+    match c { 0 => plus_comm(a, b); S(k) => rewrite plus_left(a, b, k); refl; }
   }
-  law less_self(a: Count): less(a, a) == No { match a { Z => refl; S(k) => less_self(k); } }
+  law less_self(a: Count): less(a, a) == No { match a { 0 => refl; S(k) => less_self(k); } }
   law less_more(a: Count, k: Count): less(a, S(plus(a, k))) == Yes {
-    match a { Z => refl; S(m) => rewrite plus_suc(m, k); less_more(m, k); }
+    match a { 0 => refl; S(m) => rewrite plus_suc(m, k); less_more(m, k); }
   }
 
   // Lists of pages.
@@ -33,10 +33,10 @@ Proof ByRotation : Bounded for Rotation {
     match q {
       Empty => refl;
       Snoc(t, x) => rewrite size_cat(items(t), First(x, None)); rewrite size_items(t);
-        rewrite plus_suc(Z, count(t)); rewrite plus_zero(count(t)); refl;
+        rewrite plus_suc(0, count(t)); rewrite plus_zero(count(t)); refl;
     }
   }
-  law count_none(q: Queue, e: count(q) == Z): q == Empty { match q { Empty => refl; Snoc(t, x) => absurd(e); } }
+  law count_none(q: Queue, e: count(q) == 0): q == Empty { match q { Empty => refl; Snoc(t, x) => absurd(e); } }
 
   // What `front` finds.
   data Found(q: Queue, v: View) {
@@ -67,7 +67,7 @@ Proof ByRotation : Bounded for Rotation {
       Holds(n, Ring(i, j, i, e, q, Empty), items(q)) { rewrite a; Straight(i, j, e, q, u) }
   law wrapped(n: Count, i: Count, j: Count, b: Count, q: Queue, w: Queue,
       a: n == S(plus(i, j)), u: count(q) == S(j), l: plus(count(w), b) == i):
-      Holds(n, Ring(i, j, b, Z, q, w), cat(items(q), items(w))) { rewrite a; Wrapped(i, j, b, q, w, u, l) }
+      Holds(n, Ring(i, j, b, 0, q, w), cat(items(q), items(w))) { rewrite a; Wrapped(i, j, b, q, w, u, l) }
 
   law pushed(n: Count, s: State, xs: Pages, x: Page, r: Holds(n, s, xs)):
       Put(n, offer(s, x), xs, x, less(size(xs), n)) {
@@ -78,29 +78,29 @@ Proof ByRotation : Bounded for Rotation {
         In(S(plus(count(q), plus(i, k))), Ring(i, plus(count(q), k), i, k, Snoc(q, x), Empty), items(q), x,
           straight(S(plus(count(q), plus(i, k))), i, plus(count(q), k), k, Snoc(q, x),
             { rewrite plus_left(i, count(q), k); refl }, plus_suc(count(q), k)));
-      Straight(S(d), j, Z, q, u) =>
+      Straight(S(d), j, 0, q, u) =>
         rewrite size_items(q); rewrite u; rewrite plus_suc(d, j); rewrite plus_comm(d, j); rewrite less_more(j, d);
-        In(S(S(plus(j, d))), Ring(S(d), j, d, Z, q, Snoc(Empty, x)), items(q), x,
+        In(S(S(plus(j, d))), Ring(S(d), j, d, 0, q, Snoc(Empty, x)), items(q), x,
           wrapped(S(S(plus(j, d))), S(d), j, d, q, Snoc(Empty, x),
             { rewrite plus_suc(d, j); rewrite plus_comm(d, j); refl }, u,
-            { rewrite plus_suc(Z, d); rewrite plus_zero(d); refl }));
-      Straight(Z, j, Z, q, u) =>
+            { rewrite plus_suc(0, d); rewrite plus_zero(d); refl }));
+      Straight(0, j, 0, q, u) =>
         rewrite size_items(q); rewrite u; rewrite plus_zero(j); rewrite less_self(j);
-        Out(S(j), Ring(Z, j, Z, Z, q, Empty), items(q), x,
-          straight(S(j), Z, j, Z, q, { rewrite plus_zero(j); refl }, u));
+        Out(S(j), Ring(0, j, 0, 0, q, Empty), items(q), x,
+          straight(S(j), 0, j, 0, q, { rewrite plus_zero(j); refl }, u));
       Wrapped(i, j, S(d), q, w, u, l) =>
         rewrite size_cat(items(q), items(w)); rewrite size_items(q); rewrite size_items(w); rewrite u;
         rewrite <- l; rewrite plus_suc(plus(count(w), d), j); rewrite plus_swap(count(w), d, j);
         rewrite less_more(plus(count(w), j), d);
-        In(S(S(plus(plus(count(w), j), d))), Ring(S(plus(count(w), d)), j, d, Z, q, Snoc(w, x)), cat(items(q), items(w)), x, {
+        In(S(S(plus(plus(count(w), j), d))), Ring(S(plus(count(w), d)), j, d, 0, q, Snoc(w, x)), cat(items(q), items(w)), x, {
           rewrite cat_cat(items(q), items(w), First(x, None));
           wrapped(S(S(plus(plus(count(w), j), d))), S(plus(count(w), d)), j, d, q, Snoc(w, x),
             { rewrite plus_suc(plus(count(w), d), j); rewrite plus_swap(count(w), d, j); refl }, u,
             plus_suc(count(w), d)) });
-      Wrapped(i, j, Z, q, w, u, l) =>
+      Wrapped(i, j, 0, q, w, u, l) =>
         rewrite size_cat(items(q), items(w)); rewrite size_items(q); rewrite size_items(w); rewrite u;
         rewrite <- l; rewrite less_self(plus(count(w), j));
-        Out(S(plus(count(w), j)), Ring(count(w), j, Z, Z, q, w), cat(items(q), items(w)), x, Wrapped(count(w), j, Z, q, w, u, refl));
+        Out(S(plus(count(w), j)), Ring(count(w), j, 0, 0, q, w), cat(items(q), items(w)), x, Wrapped(count(w), j, 0, q, w, u, refl));
     }
   }
   law popped(n: Count, s: State, xs: Pages, r: Holds(n, s, xs)): Get(n, take(s), xs) {
@@ -111,9 +111,9 @@ Proof ByRotation : Bounded for Rotation {
           let v: S(plus(count(t), e)) == S(j) = { rewrite <- plus_suc(count(t), e); rewrite <- c; u };
           rewrite f;
           match j {
-            Z => let (a, b) = plus_none(count(t), e, inject(v)); rewrite b; rewrite count_none(t, a);
-              One(S(i), Ring(Z, i, Z, S(i), Empty, Empty), x, None,
-                straight(S(i), Z, i, S(i), Empty, { rewrite plus_zero(i); refl }, plus_zero(S(i))));
+            0 => let (a, b) = plus_none(count(t), e, inject(v)); rewrite b; rewrite count_none(t, a);
+              One(S(i), Ring(0, i, 0, S(i), Empty, Empty), x, None,
+                straight(S(i), 0, i, S(i), Empty, { rewrite plus_zero(i); refl }, plus_zero(S(i))));
             S(k) => One(S(S(plus(i, k))), Ring(S(i), k, S(i), e, t, Empty), x, items(t),
               straight(S(S(plus(i, k))), S(i), k, e, t, { rewrite plus_suc(i, k); refl }, inject(v)));
           };
@@ -124,10 +124,10 @@ Proof ByRotation : Bounded for Rotation {
           let v: S(count(t)) == S(j) = { rewrite <- c; u };
           rewrite f;
           match j {
-            Z => rewrite count_none(t, inject(v));
-              One(S(i), Ring(Z, i, Z, S(b), w, Empty), x, items(w),
-                straight(S(i), Z, i, S(b), w, { rewrite plus_zero(i); refl }, { rewrite l; refl }));
-            S(k) => One(S(S(plus(i, k))), Ring(S(i), k, S(b), Z, t, w), x, cat(items(t), items(w)),
+            0 => rewrite count_none(t, inject(v));
+              One(S(i), Ring(0, i, 0, S(b), w, Empty), x, items(w),
+                straight(S(i), 0, i, S(b), w, { rewrite plus_zero(i); refl }, { rewrite l; refl }));
+            S(k) => One(S(S(plus(i, k))), Ring(S(i), k, S(b), 0, t, w), x, cat(items(t), items(w)),
               wrapped(S(S(plus(i, k))), S(i), k, S(b), t, w,
                 { rewrite plus_suc(i, k); refl }, inject(v), { rewrite l; refl }));
           };
@@ -136,12 +136,12 @@ Proof ByRotation : Bounded for Rotation {
   }
 
 
-  law fresh(c: Capacity): start(c) == Ring(Z, pred(c), Z, S(pred(c)), Empty, Empty) {
+  law fresh(c: Capacity): start(c) == Ring(0, pred(c), 0, S(pred(c)), Empty, Empty) {
     match c { One => refl; More(k) => rewrite fresh(k); refl; }
   }
   law starts(c) {
     rewrite fresh(c);
-    straight(S(pred(c)), Z, pred(c), S(pred(c)), Empty, { rewrite plus_zero(pred(c)); refl }, plus_zero(S(pred(c))))
+    straight(S(pred(c)), 0, pred(c), S(pred(c)), Empty, { rewrite plus_zero(pred(c)); refl }, plus_zero(S(pred(c))))
   }
   law was_in(n: Count, r: Offered, xs: Pages, x: Page, b: Bit, p: Put(n, r, xs, x, b), e: b == Yes):
       (t: State, r == Saved(t), Holds(n, t, cat(xs, First(x, None)))) {
