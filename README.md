@@ -2,7 +2,26 @@
 
 [日本語](README.ja.md) · [Examples](Examples/README.md) · [Theory](docs/theory.md) · [Apache 2.0](LICENSE)
 
-**Yuta is a dependently typed programming language with linear types.** Write a specification, implementation, and proof in Yuta to check that your code satisfies its specification.
+**Let's build a world without software bugs.**
+
+Yuta lets you prove what your program does and reason about the resources it uses.
+
+- **Dependent types** express specifications in types.
+- **Linear types** let the checker enforce how many times a resource is used.
+- **Formal verification** lets you write programs and proofs in the same language.
+
+Yuta separates specifications, implementations, and proofs. As software evolves, you can keep a specification fixed and check each new implementation against it.
+
+## What can you prove?
+
+| Engineering question | Property checked in Yuta |
+|---|---|
+| How much work and storage does a copy require? | [CopyCost](Examples/CopyCost.yuta) proves that copying *n* bits preserves the input sequence, takes 2*n* read/write steps, and uses *n* output cells. |
+| Can a write corrupt another allocation? | [Allocator](Examples/Allocator/Laws.yuta) proves that writing to one live block preserves the value read from a distinct live block. |
+| Can a new reader handle old messages? | [Compatibility](Examples/Compatibility.yuta) proves that the new reader recovers every payload written by the old encoder. |
+| Can a queue change representation without losing its contents? | [Queue](Examples/Queue/Move.yuta) proves that migration preserves the sequence of items and that subsequent insertions keep the two representations in sync. |
+
+The copy example counts operations and output cells in an explicit model. It does not predict elapsed time or peak process memory.
 
 ## Example
 
@@ -30,6 +49,10 @@ d=Examples/Format
 
 "$yuta" "$d/Spec.yuta" "$d/Direct.yuta"
 # checked
+
+"$yuta" Examples/CopyCost.yuta
+"$yuta" Examples/Compatibility.yuta
+"$yuta" Examples/Allocator/Spec.yuta Examples/Allocator/FirstFit.yuta Examples/Allocator/Laws.yuta
 
 "$yuta" run "$d/Spec.yuta" "$d/Direct.yuta" -- upgrade 'Cons(V1, Cons(Data, Nil))'
 # Ok(Cons(V2, Cons(Data, Nil)))

@@ -2,7 +2,26 @@
 
 [English](README.md) · [言語ガイド](docs/language.md) · [証明の範囲](docs/theory.md)
 
-**Yuta は、依存型と線形型を備えたプログラミング言語です。** 関数の仕様・実装・証明を同じ言語で書き、実装が仕様を満たすことを検査できます。
+**バグのない世界を作ろう。**
+
+Yuta は、プログラムの振る舞いと、計算やメモリにかかるコストを一緒に検証できる言語です。
+
+- **依存型** — プログラムの仕様を型として表現できます。
+- **線形型** — 資源を何回使うかをコンパイル時に検査できます。
+- **形式検証** — プログラムと数学的な証明を同じ言語で書けます。
+
+Yuta では、仕様・実装・証明を分離しています。開発のスピードが上がっても、仕様を固定したまま実装を変更し、そのたびに同じ法則が成り立つかを確かめられます。
+
+## 何を証明できる？
+
+| 開発中の問い | Yuta で証明する性質 |
+|---|---|
+| コピーには何回の操作とどれだけのメモリが必要か？ | [コピー](Examples/CopyCost.yuta)では、長さ n のビット列を変えずに複製でき、読み書きは計 2n 回、出力に必要な領域は n セルです。 |
+| 書き込みで別の領域を壊さないか？ | [メモリアロケータ](Examples/Allocator/Laws.yuta)では、使用中のブロックに書き込んでも、別の使用中のブロックから読み出す値は変わりません。 |
+| 新しいソフトウェアで古いデータを読めるか？ | [後方互換性](Examples/Compatibility.yuta)では、旧版が書き出したどのメッセージも、新版の読み手が元の内容に復元できます。 |
+| 内部表現を変更してもデータを引き継げるか？ | [キューの移行](Examples/Queue/Move.yuta)では、移行後も要素の順序が保たれ、さらに要素を追加しても新旧のキューの内容が一致します。 |
+
+コピーの例で数えるのは、モデルで定義した読み書きと出力用のセルです。実機での処理時間やプロセス全体のピークメモリは対象外です。
 
 ## 例：ファイル形式の更新
 
@@ -31,6 +50,10 @@ d=Examples/Format
 # 仕様、実装、証明を検査する
 .lake/build/bin/yuta $d/Spec.yuta $d/Direct.yuta
 # checked
+
+.lake/build/bin/yuta Examples/CopyCost.yuta
+.lake/build/bin/yuta Examples/Compatibility.yuta
+.lake/build/bin/yuta Examples/Allocator/Spec.yuta Examples/Allocator/FirstFit.yuta Examples/Allocator/Laws.yuta
 # 検査してから実行する
 .lake/build/bin/yuta run $d/Spec.yuta $d/Direct.yuta -- upgrade 'Cons(V1, Cons(Data, Nil))'
 # Ok(Cons(V2, Cons(Data, Nil)))

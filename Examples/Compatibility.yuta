@@ -1,0 +1,19 @@
+// Two wire formats. The new reader must also understand every old message.
+Spec Compatibility {
+  data Bit { Off; On; }
+  data Payload { End; More(Bit, Payload); }
+  data Packet { V1(Payload); V2(Bit, Payload); }
+  fn oldWrite(p: Payload): Packet { V1(p) }
+  fn write(p: Payload): Packet;
+  fn read(packet: Packet): Payload;
+  law backward(p: Payload): read(oldWrite(p)) == p;
+  law roundtrip(p: Payload): read(write(p)) == p;
+}
+Impl NewCodec : Compatibility {
+  fn write(p) { V2(On, p) }
+  fn read(packet) { match packet { V1(p) => p; V2(flag, p) => p; } }
+}
+Proof Compatible : Compatibility(NewCodec) {
+  law backward(p) { refl }
+  law roundtrip(p) { refl }
+}
