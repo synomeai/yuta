@@ -1,0 +1,1 @@
+Spec S { data B { A; Z; } fn g: B { Z } fn f(x: B): B; law l(x: B): f(x) == x; }

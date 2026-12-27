@@ -467,6 +467,12 @@ with tempfile.TemporaryDirectory() as d:
     accepts(["compare", new, "--", old], says="stronger: the first Spec gives more\nthe second from the first: no other law to prove\nthe first from the second: it has no g\n" + BESIDES % "P.g")
     new.write_text("Spec P { data B { L; H; } fn f(b: B, c: B): B; law l(b: B): f(b, b) == b; }")
     rejects(["compare", old, "--", new], "do not both have f with this type")
+    # An input that breaks a law may be a proof about a large value. It is no deeper than the value.
+    kept = "Spec P { data B { L; H; } data V { V(B, B); } data M { M(V, V); } data T; fn u: T; fn see(t: T): M; data Is(t: T, m: M); law is(t: T, m: M): Is(t, m);%s }"
+    old.write_text(kept % " law sees(t: T, m: M, h: Is(t, m)): see(t) == m;")
+    new.write_text(kept % "")
+    out = subprocess.run([BIN, "compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
+    assert out.startswith("stronger") and "P.sees is false" in out, out
     # The laws of an exchange speak of variables, whatever names these had.
     old.write_text("Spec P { data B { L; H; } data T; fn f(B): B; fn k(T, _: B): T; fn m(s: T, s_new: T): B; fn u: T; }")
     impl.write_text("Impl I : P { data T { C(B); } fn f(b) { b } fn k(t, b) { C(b) } fn m(s, t) { L } fn u { C(L) } }")

@@ -15,10 +15,11 @@ namespace Surface
 inductive Verdict where
   /-- With the modules that prove it. -/
   | follows (proof : List Module)
-  /-- A law, an input for which it is false, and what fills the first Spec.
-  `fits` when the same words, read in the second Spec, break the law there too.
-  Otherwise a name in them means something else there. -/
+  /-- A checked contradiction at the displayed input in the joint world.
+  `fits` describes only whether the operations can be read unchanged in b. -/
   | fails (law input : String) (model : List Module) (fits : Bool)
+  /-- Different closed results, without a certificate to display. -/
+  | separated
   /-- What is still to be proved. -/
   | unsettled (asked : List Module)
   /-- A function or type of the second Spec that the first one does not have. -/
@@ -63,29 +64,27 @@ private def operations (model : List Module) : List Module :=
   (model.map fun m => {m with items := m.items.filter fun | .fn d => !d.law | _ => true}).filter fun m =>
     m.role == .impl || m.items.any fun i => !(i matches .use ..)
 
-/-- A law of `b`, among `laws` by their names in `v`, that is false for `model`,
-which fills `a`. The operations are the same on both sides, so this decides the
-question. Then the model is read in `b` itself, to see whether it can be shown
-as an Impl that only the first Spec accepts. -/
-private def countered (v : Versions) (a b model : List Module) (laws : List String) : Option (String × String × Bool) := do
-  let joint ← (allAtOnce (v.all ++ model)).toOption
-  let (k,x)::rest := refuted joint.world laws.contains | none
-  let whole := interface a ++ model
-  guard ((openHoles whole).isEmpty && (certify build whole).isOk)
+/-- Compare checked definitions, including the definitions behind every
+reference. Kernel.view follows the declaration order all the way to assumptions.
+Explicit families retain their checked shapes and parameters. -/
+def alike (ms : List Module) (w w' : World) : Bool :=
+  let own := fun (k : String) => ms.any fun m => k.startsWith (m.name ++ ".")
+  let (d,d') := (w.env.kernel,w'.env.kernel)
+  let meaning := fun (d : Kernel) t => d.explicit (d.view.act t)
+  let same := fun (s t : UK2.Expr) =>
+    let (x,y) := (meaning d s,meaning d' t)
+    x == y && (d.close [x]).all fun k => d.open_.get? k == d'.open_.get? k
+  (d'.bodies.toList.all fun (k,t) => !own k || (d.bodies.get? k).any fun s => same s t) &&
+  d'.needs.toList.all fun (k,n) => !own k || (d.needs.get? k).any fun m =>
+    m.name == n.name && m.args == n.args && m.types == n.types
+
+/-- Read the operations alone to decide the portability note. No observation
+or counterexample is taken from this reading. -/
+private def portable (model b : List Module) (w : World) : Bool :=
   let mine := operations model
-  let there := do
-    -- Its words have to mean the same declarations there, and its names be free.
-    guard (model.all fun m => !b.any fun n => n.of.isNone && n.name == m.name)
-    let (here,there) := (meant whole,meant (interface b ++ mine))
-    guard (mine.all fun m => m.items.all fun i => i matches .use .. ||
-      match here.lookup (m.name ++ "." ++ i.name),there.lookup (m.name ++ "." ++ i.name) with
-        | some r,some r' => r.item.same r'.item
-        | _,_ => false)
-    let b ← (build (interface b ++ mine)).toOption
-    (refuted b.world fun h => ((k,x)::rest).any (·.1 == v.moved h)).head?
-  return match there with
-    | some (h,y) => (h,y,true)
-    | none => (".".intercalate ((k.splitOn ".").map original),x,false)
+  let there := interface b
+  !mine.any (fun m => there.any (·.name == m.name)) &&
+    (build (there ++ mine)).toOption.any fun r => alike mine w r.world
 
 /-- Modules whose Specs are finished. With a hole in a body, or a proof that is
 still to be read again, a Spec says nothing yet that could be compared. The
@@ -107,11 +106,23 @@ def follows (a b : Stated) (proofs : List Module) (plan : Plan) : Err Verdict :=
   -- What fills the first Spec here would be one Impl of it, not whatever fills it.
   unfilled v.old proofs "must stay unknown while the Specs are compared"
   let mut other := none
-  for m in models a.modules plan do
-    if let some (k,x,fits) := countered v a.modules b.modules m laws then
-      if fits then return .fails k x m true
-      other := other.or (some (k,x,m))
-  if let some (k,x,m) := other then return .fails k x m false
+  for model in models a.modules plan do
+    -- Even a Proof with no definitions may carry imports for another part.
+    -- Check and print exactly the same modules.
+    let m := model.filter fun part => part.role != .proof || !part.items.isEmpty ||
+      part.via.isSome || model.any fun n => (importsOf model n.name).contains part.name
+    let some joint := (allAtOnce (v.all ++ m)).toOption | continue
+    let some found := counterexample joint.world laws | continue
+    let whole := v.old ++ m
+    unless (openHoles whole).isEmpty do continue
+    let .ok checked := certify build whole | continue
+    let some (k,x) := found | do
+      other := other.or (some Verdict.separated)
+      continue
+    let law := ".".intercalate ((k.splitOn ".").map original)
+    if portable m b.modules checked.val.world then return .fails law x m true
+    other := some (.fails law x m false)
+  if let some verdict := other then return verdict
   let start := oneName (v.all ++ proofs)
   unless (openHoles start).any fun h => laws.contains h.2 do
     discard <| certify (look v) start
@@ -173,7 +184,8 @@ private def argsOf (all : List Module) (ps : List Param) : List (List Syn) :=
 
 /-- Whether something fills `less` and gives another answer than the law `d`
 of `m` at one of its smallest inputs. -/
-private def broken (less : List Module) (m : Module) (d : FnDecl) (plan : Plan) : Bool :=
+private def broken (less : List Module) (m : Module) (d : FnDecl) (plan : Plan)
+    (confirm : List Module → Bool) : Bool :=
   match d.tparams,d.out with
   | [],some (.same _ (.call _ (.name _ f []) xs) v) => try_ f (some xs) v
   | [],some (.same _ (.name _ f []) v) => try_ f none v
@@ -185,7 +197,13 @@ where
       let put := fun e => by_.foldl (fun e (x,a) => (instead x a e)) e
       let o := match xs with | some xs => Syn.call {} (.name {} f []) (xs.map put) | none => .name {} f []
       let v := put v
-      ((answers less f).filter (unlike v)).take 3 |>.any fun w => !(fillSpecs (with_ less m.name o w) 1 plan).1.isEmpty
+      ((answers less f).filter (unlike v)).take 3 |>.any fun w =>
+        -- An extra equation guides the search only. Remove its proof and
+        -- check the resulting model against the original law in both Specs.
+        (fillSpecs (with_ less m.name o w) 1 plan).1.any fun found =>
+          let model := (found.program.filter (·.of.isSome)).map fun part =>
+            if part.of != some m.name then part else {part with items := part.items.filter (·.name != "answer_")}
+          !model.isEmpty && confirm (less ++ model)
   instead (x : String) (a : Syn) (e : Syn) : Syn := (swap (fun | .name _ y [] => if x == y then some a else none | _ => none) e).getD e
 
 /-- What the other laws say about each law. -/
@@ -219,7 +237,8 @@ def overlap (all : List Module) : Overlap := Id.run do
     | .ok (.fails ..) => out := {out with needed := l::out.needed}
     | _ =>
       let other := now.any fun m => m.items.any fun
-        | .fn d => m.name ++ "." ++ d.name == l && broken less m d {left}
+        | .fn d => m.name ++ "." ++ d.name == l && broken less m d {left} fun candidate =>
+          (compared candidate now matches .ok (.fails ..))
         | _ => false
       out := if other then {out with needed := l::out.needed} else {out with open_ := l::out.open_}
   return out
@@ -237,7 +256,8 @@ structure Choices where
 private def answer (w : World) (mods : List String) (key : String) (o : Syn) : Option Syn := do
   let .done f := (← w.fns.lookup key).state | none
   let (_,t) ← spine f.names.length f.ty
-  let (e,_) ← ((check {mods, ctx := [], names := [], vars := [], live := false} o t >>= full).run w).toOption
+  let (e,w) ← ((check {mods, live := false} o t).run w).toOption
+  guard (w.env.constant "#observation" .index t e).isOk
   Conflict.quote w (← Conflict.norm w e)
 
 /-- Compare `Γ` with `Γ, o == v` for observations `o` and answers `v`. When the

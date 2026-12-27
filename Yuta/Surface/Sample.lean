@@ -1,4 +1,4 @@
-import Yuta.Surface.World
+import Yuta.Surface.Terms
 
 /-! Small closed values, to look for an input where a law is false. A law that
 survives is not proved by this; one that fails has a counterexample. -/
@@ -28,19 +28,38 @@ def tried (t : Expr) : Tries (E Expr) := do
 /-- More tries than any search has time for. -/
 def allTries : Nat := 1000000000000
 
+/-- What the fields of a constructor must be for its result `r` to be the index
+`i`: `C(x, y): D(S(x), y)` at `D(S(Z), Z)` has `x = Z` and `y = Z`. None if two
+constructors differ. What a call in `r` says of a field is left to the check of
+the whole index. -/
+def forced (r i : Expr) (known : List (Nat × Expr)) : Option (List (Nat × Expr)) :=
+  match r,i with
+  | .var v,i => some (if (known.lookup v).isSome then known else (v,i)::known)
+  | .intro k j xs,.intro k' j' ys =>
+    if k != k' || j != j' then none else
+    (xs.attach.zip ys).foldlM (fun known (⟨x,_⟩,y) => forced x y known) known
+  | _,_ => some known
+
 mutual
 /-- Closed values of a closed type with at most `n` constructors inside each
-other. Functions are not listed. -/
+other. Functions are not listed. A field that the index names is read off it, so
+it is as large as it is there: a proof about a value is no deeper than one about
+another. -/
 partial def valuesIn (d : UK2.Env) (n : Nat) (a : Expr) : Tries (List Expr) := do
   match n,← tried a with
   | n+1,.ok (.fam k ix) => match d.families.lookup k with
     | none => return []
     | some (_,f) => do
       let mut out := []
+      let at_ ← ix.mapM tried
       for (row,j) in f.rows.zipIdx do
-        for xs in ← fieldsIn d n k row.fields [[]] do
-          if row.result.length == ix.length && (← (row.result.zip ix).allM fun (r,i) =>
-              return agreeOnIndex (← tried (subst xs r)) (← tried i)) then
+        let read := fun known (r,i) => match i with
+          | .ok i => forced r i known
+          | .error _ => some known
+        let some known := (row.result.zip at_).foldlM read [] | continue
+        for xs in ← fieldsIn d n k known row.fields [[]] do
+          if row.result.length == ix.length && (← (row.result.zip at_).allM fun (r,i) =>
+              return agreeOnIndex (← tried (subst xs r)) i) then
             out := .intro k j xs.reverse :: out
       return out.reverse.take few
   | _,.ok s@(.sigma _ _ x t) => do
@@ -48,12 +67,14 @@ partial def valuesIn (d : UK2.Env) (n : Nat) (a : Expr) : Tries (List Expr) := d
     return (← us.flatMapM fun u => return ((← valuesIn d n (subst [u] t)).take (max 3 (few / us.length))).map (.pack s u ·)).take few
   | _,_ => return []
 
-/-- Every field varies, also when not every combination is listed. -/
-partial def fieldsIn (d : UK2.Env) (n : Nat) (k : String) : List Field → List (List Expr) → Tries (List (List Expr))
+/-- Every field varies, also when not every combination is listed, but for the
+ones in `known`, by their variables under all of the fields. -/
+partial def fieldsIn (d : UK2.Env) (n : Nat) (k : String) (known : List (Nat × Expr)) : List Field → List (List Expr) → Tries (List (List Expr))
   | [],done => return done
   | f::fs,done => do
+    if let some x := known.lookup fs.length then return ← fieldsIn d n k known fs (done.map (x :: ·))
     let next ← done.flatMapM fun xs => return ((← valuesIn d n (subst xs (f.binding k).ty)).take (max 3 (few / done.length))).map (· :: xs)
-    fieldsIn d n k fs (next.take (4 * few))
+    fieldsIn d n k known fs (next.take (4 * few))
 end
 
 def valuesOf (d : UK2.Env) (n : Nat) (a : Expr) : List Expr := ((valuesIn d n a).run allTries).1
@@ -108,11 +129,68 @@ where
         if let some found ← go (max 4 (width / max 1 vs.length)) (← tried (subst [v] t)) k (v::xs) then return some found
       return none
 
-/-- Every checked law that is false for some small input, with that input. -/
+/-- Sampling alone suffices to prune a search. Reporting a counterexample
+requires checking the application and the contradiction below. -/
 def refuted (w : World) (only : String → Bool := fun _ => true) (tries : Nat := allTries) : List (String × String) :=
   w.fns.filterMap fun (k,e) => match e.state with
     | .done f => if f.law && k == f.key && only k then (refute w f (tries := tries)).map fun xs =>
         (k,", ".intercalate ((f.names.zip xs).map fun (n,x) => s!"{n} = {w.print [] x}")) else none
     | _ => none
+
+/-- A difference in a pair's type annotation alone is not an observation. -/
+private partial def different : Expr → Expr → Bool
+  | .intro k i xs,.intro l j ys => k == l && (i != j || (xs.zip ys).any fun (x,y) => different x y)
+  | .pack _ x y,.pack _ u v => different x u || different y v
+  | _,_ => false
+
+/-- Follow a negative observation down to the equation it contradicts.
+An arrow may introduce further arguments after the named parameters. -/
+private partial def negative (w : World) (n : Nat) (h p : Expr) : Option (Expr × Expr) := do
+  match ← (compute p).toOption with
+  | q@(.fam k ix) =>
+    guard (isEq k)
+    let y::x::_ := ix.reverse | none
+    guard (isValue x && isValue y && different x y)
+    return (h,q)
+  | .pi _ _ a t =>
+    let depth := match a with | .fam k _ => if isEq k then n+1 else n | _ => n
+    (valuesOf w.env depth a).findSome? fun x => negative w n (.app h x) (subst [x] t)
+  | .sigma _ _ a _ => negative w n (.split h (lift 1 a) (.var 1)) a
+  | _ => none
+
+/-- Use the same elimination as an empty match on an impossible equation.
+The fresh family and the proof are local to this check. Neither may be assumed. -/
+private def impossible (w : World) (h p : Expr) : Bool := Id.run do
+  let goal := Expr.fam "#empty" []
+  let .ok env := w.env.family "#empty" true ⟨[],[]⟩ | return false
+  let s : Scope := {mods := [], law := true, live := false}
+  let .ok (.error t,w) := (constraints s 0 goal [(h,p)]).run {w with env} | return false
+  let .ok d := w.env.constant "#absurd" .index goal t | return false
+  return (d.kernel.emptyLaw? "#absurd").isSome
+
+/-- A comparison uses the original law in the joint world. Only a checked
+derivation of the empty type licenses printing the input. A checked application
+with distinct closed normal forms still separates the specifications. -/
+def counterexample (w : World) (laws : List String) : Option (Option (String × String)) := do
+  let mut separated := false
+  for (k,e) in w.fns do
+    let .done f := e.state | continue
+    unless k == f.key && f.law && laws.contains k do continue
+    let some xs := refute w f | continue
+    let h := apps (.global k) xs
+    let mut p := expand w.defs f.ty
+    for x in xs do
+      let .ok (.pi _ _ _ t) := compute p | failure
+      p := subst [x] t
+    -- An index-only proof need not be an executable argument.
+    unless (w.env.constant "#application" .index p h).isOk do continue
+    let some (term,eq) := negative w 3 h p | continue
+    unless term == h || (w.env.constant "#equation" .index eq term).isOk do continue
+    if impossible w term eq then
+      let input := ", ".intercalate ((f.names.zip xs).map fun (n,x) => s!"{n} = {w.print [] x}")
+      return some (k,input)
+    separated := true
+  guard separated
+  return none
 
 end Surface
