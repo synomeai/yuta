@@ -895,6 +895,30 @@ REFUSED += [(name, DIGITS % program, reason) for name, program, reason in [
     ("a number declared with a dot", "data D { C.0; }", "write a name without a dot here"),
     ("a number with a dot as where a type starts", "data D { K = A.1; }", "expected a number"),
 ]]
+# Even a unique constructor must keep its module if dropping it would give a number.
+ORIGIN = """Library A { data D { 2; } }
+Library B { data N { 0; S(N) = 1; } }
+Library L { use A; use B; fn d: D { A.2 } %s }"""
+MIXED = """Library A {
+  data N { 0; 1; }
+  fn f(x:N): N { match x { 0 => 0; A.0 => 1; 1 => 1; } }
+  fn g(x:N): N { match x { A.0 => 1; 0 => 0; 1 => 1; } }
+}"""
+ACCEPTED += [
+    ("the constructor and the number", ORIGIN % "fn f: N { 2 } law value: f == S(S(0)) { refl }", ["d"], "2"),
+    ("the bare pattern comes first", MIXED, ["f", "0"], "0"),
+    ("the qualified pattern comes first", MIXED, ["g", "0"], "1"),
+    ("a digit constructor as a function", "Library A { data N { 0; 1(N); } fn next: N -> N { A.1 } law ok: next(1) == A.1(1) { refl } }", [], None),
+    ("a qualified digit has an owner without a goal", "Library A { data N { 0; } fn f: N { let x = A.0; x } }", ["f"], "0"),
+]
+REFUSED += [
+    ("a constructor is not a number of another module", ORIGIN % "fn f: N { A.2 }", "A.2 is not a constructor of N"),
+    ("a constructor is not a number of another type", "Library A { data D { 2; } data N { 0; S(N) = 1; } fn f: N { A.2 } }", "A.2 is not a constructor of N"),
+    ("a digit still needs its field", "Library A { data N { 0; 1(N); } fn f: N { A.1 } }", "1 takes 1 fields"),
+    ("zero still needs its field", "Library A { data B { 0; 1; } data T { 0(B); } fn f: T { A.0 } }", "0 takes 1 fields"),
+    ("a digit pattern still needs its field", "Library A { data N { 0; 1(N); } fn f(x:N): N { match x { A.1 => 0; _ => 1; } } }", "1 has 1 fields"),
+    ("a qualified pattern cannot match a number", ORIGIN % "fn f(x:N): N { match x { A.2 => 0; _ => 1; } }", "A.2 is not a constructor of N"),
+]
 # A variable gets another name only where the declaration beside it needs its own, and then one that nobody has.
 PRIMES = "Library A { data B { L; H; } fn x: B { L } fn x': B { H } %s }"
 ACCEPTED += [(name, PRIMES % program, run, says) for name, program, run, says in [

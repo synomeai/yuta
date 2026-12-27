@@ -261,6 +261,10 @@ def offered_cases():
     box = "Spec S { data T; data N { 0(T); 1; } fn f: N; } Impl I : S { data T { X; } fn f { 0(X) } }"
     code, out = yuta("exchange", "$0", "--", "$0", texts=[box])
     assert code == 1 and "0(index x0: T, index x0_new: T@2, SameT(x0, x0_new)): SameN(S.0(x0), S@2.0(x0_new));" in out, out
+    # A qualified use in a body moves to S@2.0 with its type.
+    named = "Spec S { data T; data N { 0(T); 1; } fn a: T; fn f: N { S.0(a) } fn g: N; }"
+    code, out = yuta("exchange", "$0", "--", "$0", texts=[named])
+    assert code == 1 and "SameN(S.0(x0), S@2.0(x0_new))" in out, out
     taken = """Impl M : Exchange { use I; use I@2; data SameT(a: T, b: T@2) { All(a: T, b: T@2): SameT(a, b); } fn moveT(s) { match f@2 { S@2.0(x) => x; S@2.1 => I@2.X; } } }
       Proof P : Exchange for M { law movedT(s) { All(s, I@2.X) } law f_same { %s } }"""
     for proof, want in [("0(I.X, I@2.X, All(I.X, I@2.X))", 0), ("1", 1)]:
