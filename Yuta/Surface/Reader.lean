@@ -112,6 +112,27 @@ def nodes : Expr → Nat
 termination_by t => t
 decreasing_by all_goals first | (simp_wf; omega) | (have := List.sizeOf_lt_of_mem ‹_›; simp_wf; omega)
 
+/- Avoid the intermediate lists of sizes on every pass through the
+termination check. -/
+mutual
+private def count : Expr → Nat
+  | .pi _ _ a b | .lam _ _ a b | .sigma _ _ a b | .app a b => 1 + count a + count b
+  | .pack a b c | .split a b c => 1 + count a + count b + count c
+  | .intro _ _ xs | .fam _ xs => 1 + counts xs
+  | .elim _ _ m bs x => 1 + count m + count x + counts bs
+  | _ => 1
+private def counts : List Expr → Nat
+  | [] => 0
+  | t::ts => count t + counts ts
+end
+
+@[csimp] private theorem nodes_eq : nodes = count := by
+  funext t
+  induction t using Expr.rec (motive_2 := fun ts => (ts.map nodes).sum = counts ts) with
+  | nil => rfl
+  | cons => simp only [counts,List.map_cons,List.sum_cons, *]
+  | _ => simp only [nodes,count, *]
+
 abbrev Equations := List (Expr × Expr)
 
 /-- A state of the bottom-up tree automaton is a term in its class.
@@ -211,6 +232,171 @@ def settleAt (facts : Equations) (t : Expr) : E Expr :=
 
 def settleIn (defs : List (String × Expr)) (facts : List (Expr × Expr)) (t : Expr) : E Expr := do
   settleAt facts (← compute (unmoved (← compute (expand defs t))))
+
+/-! The left side of a declaration is fixed before any case is opened.
+Only the last part of settling it depends on the equations. -/
+namespace Prepared
+
+/-- If every key contains a name, a subtree with no names is constant. -/
+private inductive Part (α : Type) where
+  | fixed (x : α)
+  | change (f : Equations → α)
+
+private def Part.run (fs : Equations) : Part α → α
+  | .fixed x => x
+  | .change f => f fs
+
+private def combine (f : α → β → γ) : Part α → Part β → Part γ
+  | .fixed a, .fixed b => .fixed (f a b)
+  | x, y => .change fun fs => f (x.run fs) (y.run fs)
+
+@[simp] private theorem runCombine (f : α → β → γ) (x y fs) :
+    (combine f x y).run fs = f (x.run fs) (y.run fs) := by
+  cases x <;> cases y <;> rfl
+
+private def transition : Part Expr → Part Expr
+  | .fixed t => .fixed t
+  | .change f => .change fun fs => target fs (f fs)
+
+private theorem emptyStep (q : Part Expr) : (transition q).run [] = q.run [] := by
+  cases q <;> rfl
+
+mutual
+private def plan : Expr → Part Expr
+  | .global x => .change fun fs => target fs (.global x)
+  | .pi k b a t => transition <| combine (.pi k b) (plan a) (plan t)
+  | .lam k b a t => transition <| combine (.lam k b) (plan a) (plan t)
+  | .sigma b c a t => transition <| combine (.sigma b c) (plan a) (plan t)
+  | .app a t => transition <| combine Expr.app (plan a) (plan t)
+  | .pack a x y => transition <| combine (fun a p => .pack a p.1 p.2) (plan a) (combine Prod.mk (plan x) (plan y))
+  | .split x m t => transition <| combine (fun a p => .split a p.1 p.2) (plan x) (combine Prod.mk (plan m) (plan t))
+  | .fam k xs => transition <| combine (fun xs _ => .fam k xs) (plans xs) (.fixed ())
+  | .intro k j xs => transition <| combine (fun xs _ => .intro k j xs) (plans xs) (.fixed ())
+  | .elim k r m bs x => transition <| combine (fun m p => .elim k r m p.1 p.2) (plan m) (combine Prod.mk (plans bs) (plan x))
+  | t => .fixed t
+private def plans : List Expr → Part (List Expr)
+  | [] => .fixed []
+  | t::ts => combine List.cons (plan t) (plans ts)
+end
+
+private theorem emptyPlan (t : Expr) : (plan t).run [] = t := by
+  induction t using Expr.rec (motive_2 := fun ts => (plans ts).run [] = ts) with
+  | nil | global | univ | var => rfl
+  | _ => simp only [plan,plans,emptyStep,runCombine, *]
+
+private def hasName (t : Expr) : Bool :=
+  match plan t with
+  | .fixed _ => false
+  | .change _ => true
+
+private theorem miss (h : fs.all (fun p : Expr × Expr => hasName p.1) = true)
+    {t} (e : hasName t = false) : target fs t = t := by
+  unfold target
+  induction fs with
+  | nil => rfl
+  | cons p ps ih =>
+    obtain ⟨a,b⟩ := p
+    simp only [List.all_cons,Bool.and_eq_true] at h
+    have ne : t ≠ a := fun q => by rw [q,h.1] at e; contradiction
+    simpa only [List.lookup_cons,beq_eq_false_iff_ne.mpr ne,beq_eq_false_iff_ne.mpr (Ne.symm ne),
+      Bool.false_eq_true,ite_false] using ih h.2
+
+private theorem runStep {fs : Equations} (h : fs.all (fun p => hasName p.1) = true)
+    (t : Expr) (q : Part Expr) (e : plan t = transition q) :
+    (plan t).run fs = target fs (q.run fs) := by
+  cases q with
+  | change => rw [e]; rfl
+  | fixed x =>
+    have eq := emptyPlan t
+    rw [e] at eq
+    change x = t at eq
+    subst x
+    change (plan t).run fs = target fs t
+    rw [miss h (t := t) (by unfold hasName; rw [e]; rfl),e]
+    rfl
+
+private theorem runPlan {fs : Equations} (h : fs.all (fun p => hasName p.1) = true) (t : Expr) :
+    (plan t).run fs = canon fs t := by
+  induction t using Expr.rec (motive_2 := fun ts => (plans ts).run fs = ts.map (canon fs)) with
+  | nil => rfl
+  | cons => simp only [plans,runCombine,List.map_cons, *]
+  | global => rw [canon_layer]; rfl
+  | univ | var =>
+    rw [canon_layer,miss h (by rfl)]
+    rfl
+  | _ =>
+    rw [canon_layer, runStep h _ _ (by rw [plan])]
+    simp only [runCombine,layer, *]
+
+private def applyFacts (t : Expr) (p : Part Expr) (fs : Equations) :=
+  if fs.all (fun q => hasName q.1) then p.run fs else canon fs t
+
+/-- Opening a name normally changes the subject of a match. Check that
+path before comparing all the branches. A match there is inconclusive. -/
+private def focus : Expr → Expr
+  | .elim _ _ _ _ x | .split x _ _ | .app x _ => focus x
+  | t => t
+
+private def unchanged (u t : Expr) : Bool :=
+  match focus t with
+  | .global k => focus u == .global k && u == t
+  | _ => u == t
+
+private theorem unchanged_eq (u t : Expr) : unchanged u t = (u == t) := by
+  by_cases h : u = t
+  · subst u; unfold unchanged; split <;> simp_all
+  · unfold unchanged; split <;> simp [h]
+
+/-- Cache just the first transition and the size of its input. Subsequent
+transitions still use the ordinary termination test, including its masks. -/
+private def reduce (t : Expr) (size : Thunk Nat) (p : Thunk (Part Expr)) (fs : Equations) : E Expr := do
+  if fs.isEmpty then return t
+  let u := applyFacts t p.get fs
+  if unchanged u t then return t
+  let v ← compute u
+  if v == u || v == t then return u
+  if nodes v < size.get then reduceWith fs [] v else reduceWith fs [support fs t] v
+
+/-- Store data, so the compiler cannot move preparation under the
+function taking the next branch's facts by eta-expansion. -/
+private structure ReadyTerm where
+  term : Expr
+  size : Thunk Nat
+  parts : Thunk (Part Expr)
+
+private def prepare (defs : List (String × Expr)) (t : Expr) : E ReadyTerm := do
+  let u ← compute (unmoved (← compute (expand defs t)))
+  return ⟨u,Thunk.mk fun _ => nodes u,Thunk.mk fun _ => plan u⟩
+
+private def run (left : E ReadyTerm) (fs : Equations) : E Expr := do
+  let u ← left
+  reduce u.term u.size u.parts fs
+
+private theorem reduce_eq (t : Expr) (fs : Equations) :
+    reduce t (Thunk.mk fun _ => nodes t) (Thunk.mk fun _ => plan t) fs = settleAt fs t := by
+  have h : applyFacts t (plan t) fs = canon fs t := by
+    unfold applyFacts; split
+    · exact runPlan ‹_› _
+    · rfl
+  unfold reduce settleAt
+  simp only [Thunk.get,h,unchanged_eq]
+  split
+  · rfl
+  rw [reduceWith]
+  simp only [List.not_mem_nil,not_false_eq_true,dite_true]
+  rfl
+
+private theorem prepare_eq (defs t fs) : run (prepare defs t) fs = settleIn defs fs t := by
+  unfold run prepare settleIn
+  cases h : compute (expand defs t) with
+  | error => rfl
+  | ok u =>
+    simp only [bind,Except.bind]
+    cases compute (unmoved u) with
+    | error => rfl
+    | ok => exact reduce_eq _ _
+
+end Prepared
 
 def settle (t : Expr) : R Expr := do ofE (settleIn (← read).w.defs (← get).facts t)
 
@@ -1201,9 +1387,63 @@ def running (w : World) : List (String × Expr) :=
     | .definition t => if used.any (part · g.name) then (g.name,expand defs t)::defs else defs
     | _ => defs) w.defs
 
+namespace Prepared
+
+/-- The table may change on each replay. The view, including definitions,
+is fixed even when a branch asks to open a further value. -/
+private theorem sameView (v : View) (x y : R Unit) (h : x v = y v) (n : Nat) :
+    everywhere n x v = everywhere n y v := by
+  induction n with
+  | zero => funext c; rw [everywhere,everywhere,h]
+  | succ n ih => funext c; rw [everywhere,everywhere,h]; simp only [ih]
+
+private def test (left : Thunk (E ReadyTerm)) (a t r : Expr) : R Bool := do
+  let first : R Bool := fun v c =>
+    let looked : E (Bool × Expr × Expr) := do
+      let opened := openedAt (c.facts.filter (·.1 matches .global _))
+      if byName v.bodies (opened t) (opened r) then return (true,t,r)
+      let l ← run left.get c.facts
+      let rhs ← settleIn v.w.defs c.facts r
+      return (l == rhs,l,rhs)
+    match looked with
+    | .ok (yes,_,_) => .ok (yes,c)
+    | .error m => .error (.wrong m)
+  if ← first then return true
+  match ← settle a with
+  | .pi _ _ x b =>
+    let c ← fresh x
+    equal.holds (equalAt (deep-1) (subst [c] b) (.app t c) (.app r c))
+  | _ => return false
+
+private def replay (H : Hints) (p : Pos) (name : String) (body : Syn) (a t : Expr) : R Unit := fun v =>
+  let left := Thunk.mk fun _ => prepare v.w.defs t
+  everywhere 256 (do
+    let r ← check H deep body a
+    unless ← test left a t r do
+      wrong p s!"{name} was translated to something else:\n  source {(← read).w.print [] (← settle r)}\n  kernel {(← read).w.print [] (← settle t)}") v
+
+private def casesOf (H : Hints) (p : Pos) (name : String) (body : Syn) (a t : Expr) :=
+  everywhere 256 (sameBody H p name body a t)
+
+private theorem test_eq (v : View) (a t r : Expr) :
+    test (Thunk.mk fun _ => prepare v.w.defs t) a t r v = equalAt deep a t r v := by
+  have h : run (prepare v.w.defs t) = (fun fs => settleIn v.w.defs fs t) := funext (prepare_eq _ _)
+  conv => rhs; rw [show deep = (deep-1)+1 from rfl,equalAt]
+  funext c
+  simp only [test,Thunk.get,h]
+  rfl
+
+@[csimp] private theorem replay_eq : @casesOf = @replay := by
+  funext H p name body a t v
+  apply sameView
+  funext c
+  simp only [sameBody, ReaderT.bind, StateT.bind, bind, Except.bind, test_eq]
+
+end Prepared
+
 /-- Compare the kernel term `t` of the type `a` with `body`, below the names of its parameters. -/
 def enter (H : Hints) (p : Pos) (name : String) (own : View) (body : Syn) : List String → Expr → Expr → List (String × Expr × Expr) → R Unit
-  | [],a,t,vars => withReader (fun _ => {own with vars}) (everywhere 256 (sameBody H p name body a t))
+  | [],a,t,vars => withReader (fun _ => {own with vars}) (Prepared.casesOf H p name body a t)
   | x::xs,a,t,vars => do
     let .pi _ _ b e ← settle a | wrong p "missing parameter"
     let c ← fresh b

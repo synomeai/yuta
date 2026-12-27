@@ -747,7 +747,7 @@ def ownEntry (s : Scope) (goal t : Expr) : M Expr := do
   -- Counted within the law, so that every world gives it the same name.
   let stem := s!"{s.inside}.case "
   let key := s!"{stem}{(w.env.globals.filter (·.name.startsWith stem)).length}"
-  match w.env.constant key reuse (bind .pi goal) (bind .lam t) with
+  match w.env.attempt key reuse (bind .pi goal) (bind .lam t) with
   | .error _ => return t
   | .ok env =>
     set {w with env}
@@ -1634,9 +1634,9 @@ partial def finish (key : String) (d : FnDecl) (names : List String) (ty term : 
   unless d.law do
     if let some why := w.telling s!"{d.name} is a function, but it" term then failAt d.pos why
   let whole := expand w.defs term
-  let attempt := match w.env.constant key reuse ty term with
+  let attempt := match w.env.attempt key reuse ty term with
     -- A proof is never run, so it may be checked where nothing is consumed.
-    | .error m => if d.law then (w.env.constant key .index ty term).mapError fun _ => m else .error m
+    | .error m => if d.law then (w.env.attempt key .index ty term).mapError fun _ => m else .error m
     | ok => ok
   match attempt with
   | .error m => do
@@ -1648,7 +1648,7 @@ partial def finish (key : String) (d : FnDecl) (names : List String) (ty term : 
       return ← finish key d names ty (lams bs (← leave s d.pos "" out (.waiting "waits for the refused parts of its body"))) true
     if let some k := if d.law then none else w.lawOnly.find? fun k => anyGlobal (· == k) term then
       failAt d.pos s!"{d.name} is a function, but it uses the law {short k}, whose proof does not count single-use values; only laws may use it"
-    failAt d.pos (.kernel d.name m)
+    failAt d.pos (.kernel d.name m.get)
   | .ok env =>
     if (← countedHole key) && (env.globals.head?.any (·.binding.mode == .index)) then
       failAt d.pos (.uncounted d.name)
@@ -1690,7 +1690,7 @@ partial def share (d : FnDecl) (w : World) (key : String) (ty term : Expr) : M W
       | none => i
     | _ => i
   let choices := (pairs.foldr (fun p acc => acc ++ acc.map (p :: ·)) [[]]).filter fun c =>
-    (retype c).any fun env => (env.constant key reuse ty term).isOk
+    (retype c).any fun env => (env.attempt key reuse ty term).isOk
   let some first := choices.head? | return w
   let holes := w.holes.map fun h =>
     if !mine.any (·.key == h.key) then h else
