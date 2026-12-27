@@ -9,7 +9,7 @@
 
 ## 1. 添字で枝を省くときに未確認の仮定が消える
 
-[Unsure.lean](Unsure.lean) の `traceGap` が次のプログラムを読み、ビルドし、`everything` の成功を確認する。
+Unsure.lean の `traceGap` が次のプログラムを読み、ビルドし、`everything` の成功を確認する。
 
 ```yuta
 Library M {
