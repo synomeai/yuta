@@ -5,7 +5,7 @@
 | more | 件数上限に届かない試験で反例未発見 |
 | answer | 反例あり。旧版からの入力の取り違え |
 
-[base](base.yuta) に [pick](pick.yuta) の最後の法則だけを足す。EVD は `weaker … is false at h = W(pick(A))`、fill は `needed`。MN は `undecided`、fill も不明。`pick(once x: B) { A }` は x を使わず、核が index としてのみ受理する。添字から通常の欄へそのまま移すと、[Check.lean](Check.lean) で値と法則適用の `Kernel.accepts` は共に false、`Env.constant .index` は共に true。W の欄に `index` を付けるか pick を `{ x }` にすると全て true。法則の反証には使えるため、この例で強弱が誤ったとは言えない。
+[base](base.yuta) に [pick](pick.yuta) の最後の法則だけを足す。EVD は `weaker … is false at h = W(pick(A))`、fill は `needed`。MN は `undecided`、fill も不明。`pick(once x: B) { A }` は x を使わず、核が index としてのみ受理する。添字から通常の欄へそのまま移すと、[Check.lean](Check.lean) で値と法則適用の `Kernel.accepts` は共に false、`Env.constant .index` は共に true。W の欄に `index` を付けるか pick を `{ x }` にすると W と法則適用はいずれも true。[穴のない版](closed.yuta) でも同じ値が挙がり、`run` は値を返す law の使用を拒む。証明内では使えるため、この例で強弱が誤ったとは言えない。
 
 EVD 9c1d2721 と MN の両方で [Means の例](../Means/RESULT.md) が再現する。最初の仕様が要求し核が受理した `f(A) == A` を、A で偽と表示する。原因は実装を読み直した後の入力の差し替え。添字からの列挙が原因で強弱・同値を誤る例は未発見。
 
@@ -20,7 +20,8 @@ mkdir -p .work
 export LEAN_NUM_THREADS=2 LEAN_PATH="$PWD/.lake/build/lib/lean" TMPDIR="$PWD/.work"
 python3 -B research/Evidence/limit.py lean -j2 -M1250 research/Evidence/Forced.lean
 d=research/Evidence
-python3 -B "$d/limit.py" lean -j2 -M1250 --run "$d/Check.lean" "$d/pick.yuta"
+python3 -B "$d/limit.py" lean -j2 -M1250 --run "$d/Check.lean" "$d/pick.yuta" "$d/closed.yuta"
+python3 -B "$d/limit.py" .lake/build/bin/yuta run "$d/closed.yuta" -- S.check 'W(pick(A))'  # 拒否を確認
 m=research/Means
 for y in .lake/build/bin/yuta ../MN/.lake/build/bin/yuta; do
   python3 -B "$d/limit.py" "$y" compare "$d/base.yuta" -- "$d/pick.yuta"
