@@ -261,7 +261,7 @@ structure Bodies (θ : SigMap) (δ : Names.Bodies) : Prop where
   body : ∀ k i t, δ k = some (i,t) → θ.glob k = θ.act t
 
 section
-open Names (weak reveal none_ parts pairwise similar Tells)
+open Names (weak reveal none_ parts pairwise similarBy similar Tells)
 variable {δ : Names.Bodies}
 theorem Agree.reduce (cl : θ.Closed) {t u} (h : Star t u) : Agree θ t u := .of (SigMap.join cl h)
 
@@ -340,11 +340,11 @@ theorem partsTells {go} (h : ∀ a b, Tells (go a b) (Agree θ a b)) (a b) : Tel
     exact (Tells.both (h _ _) (Tells.both (h _ _) (pairwiseTells h _ _))).imp fun ⟨x,_,b⟩ => .elim b x
   · exact .pureFalse
 
-/-- The comparison by names is right when it says yes. -/
-theorem similarTells (w : Bodies θ δ) : ∀ n a b, Tells (similar δ n a b) (Agree θ a b)
+private theorem similarByTells (tryParts : Expr → Expr → Bool) (w : Bodies θ δ) :
+    ∀ n a b, Tells (similarBy tryParts δ n a b) (Agree θ a b)
   | 0,_,_ => .pureFalse
   | n+1,a,b => by
-    have ih := similarTells w n
+    have ih := similarByTells tryParts w n
     have w0 : Bodies θ none_ := ⟨w.closed,fun _ _ _ h => by cases h⟩
     have back : ∀ {a' b'}, Agree θ a' b' → θ.act a' = θ.act (weak none_ n a) → θ.act b' = θ.act (weak none_ n b) → Agree θ a b := by
       intro a' b' h p q
@@ -352,20 +352,24 @@ theorem similarTells (w : Bodies θ δ) : ∀ n a b, Tells (similar δ n a b) (A
       rw [p,q] at h
       exact (weakSame w0 n a).trans (.trans h (weakSame w0 n b).symm)
     have sh := revealSame w
-    rw [similar]
+    rw [similarBy]
     split
     · rename_i e; rw [eq_of_beq e]; exact .pureTrue (.refl _)
     refine .bind (P := True) (fun _ _ => trivial) (fun _ => ?_) .pureFalse
     simp only [ite_true]
     split
     · rename_i e; exact .pureTrue (back (.refl _) rfl (by rw [eq_of_beq e]))
-    refine .bind (partsTells ih _ _) (fun p => .pureTrue (back p rfl rfl)) ?_
+    refine .bind (partsTells ih _ _).guard (fun p => .pureTrue (back p rfl rfl)) ?_
     simp only [Bool.false_eq_true,ite_false]
     split
     · refine (ih _ _).imp fun h => back h ?_ ?_ <;> split <;> first | exact sh _ | rfl
     · exact (ih _ _).imp fun h => back h (sh _) rfl
     · exact (ih _ _).imp fun h => back h rfl (sh _)
     · exact .pureFalse
+
+/-- The comparison by names is right when it says yes. -/
+theorem similarTells (w : Bodies θ δ) : ∀ n a b, Tells (similar δ n a b) (Agree θ a b) :=
+  fun n a b => .retry (similarByTells _ w n a b) (similarByTells _ w n a b)
 end
 
 /-- What a case knows is true of `θ`. -/

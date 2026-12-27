@@ -7,10 +7,9 @@ import Yuta.Kernel.UK2.Normalization
 import Yuta.Kernel.UK25.Payload
 import Yuta.Kernel.UK3.Compute
 
-/-! Comparing by name first. Two terms are compared part by part; a definition is
-unfolded only where the parts differ, the newest one first. When that does not
-settle it within `budget` steps, both sides are normalized as before. The
-answer is the same as that of normalizing: `equalAgrees`. -/
+/-! Compare by parts first where the blocking names agree. If that fails,
+try comparing by parts regardless of names. Each search can use `budget`
+steps before we fall back to normalizing both sides (`equalAgrees`). -/
 namespace UK3.Names
 open UK2 UK3 Expr
 
@@ -78,7 +77,7 @@ def parts (go : Expr → Expr → Count Bool) : Expr → Expr → Count Bool
   | _,_ => pure false
 
 /-- `true` only for equal terms. `false` says nothing. -/
-def similar (δ : Bodies) : Nat → Expr → Expr → Count Bool
+def similarBy (tryParts : Expr → Expr → Bool) (δ : Bodies) : Nat → Expr → Expr → Count Bool
   | 0,_,_ => pure false
   | n+1,a,b => do
     if a == b then return true
@@ -86,13 +85,29 @@ def similar (δ : Bodies) : Nat → Expr → Expr → Count Bool
     let a := weak none_ n a
     let b := weak none_ n b
     if a == b then return true
-    if ← parts (similar δ n) a b then return true
+    if ← (if tryParts a b then parts (similarBy tryParts δ n) a b else pure false) then return true
     match age δ a,age δ b with
     | some i,some j =>
-      similar δ n (if j ≤ i then reveal δ a else a) (if i ≤ j then reveal δ b else b)
-    | some _,none => similar δ n (reveal δ a) b
-    | none,some _ => similar δ n a (reveal δ b)
+      similarBy tryParts δ n (if j ≤ i then reveal δ a else a) (if i ≤ j then reveal δ b else b)
+    | some _,none => similarBy tryParts δ n (reveal δ a) b
+    | none,some _ => similarBy tryParts δ n a (reveal δ b)
     | none,none => return false
+
+/-- A failed search says nothing. Give the second search its own copy of the
+initial budget, only at the outermost comparison. -/
+def retry (first second : Count Bool) : Count Bool := fun s =>
+  let r := first s
+  if r.1 then r else second s
+
+theorem retry_true (x y : Count Bool) (s : Nat) :
+    (retry x y s).1 = true ↔ (x s).1 = true ∨ (y s).1 = true := by
+  cases e : (x s).1 <;> simp [retry,e]
+
+/-- Different heads often hide a short unfolding. But unfolding can duplicate
+arguments or cost depth on every application, so retain congruence as a fallback. -/
+def similar (δ : Bodies) (n : Nat) (a b : Expr) : Count Bool :=
+  retry (similarBy (fun x y => blocks x == blocks y) δ n a b)
+    (similarBy (fun _ _ => true) δ n a b)
 
 /-- What the bodies and a view have in common. -/
 structure Reads (θ : SigMap) (δ : Bodies) : Prop where
@@ -224,6 +239,12 @@ theorem pairwiseTells {go} (h : ∀ a b, Tells (go a b) (Same θ a b)) : ∀ xs 
 
 theorem Tells.ite {c : Prop} [Decidable c] {x y : Count Bool} {P : Prop} (h : c → Tells x P) (k : ¬c → Tells y P) :
     Tells (if c then x else y) P := by split <;> simp_all
+theorem Tells.guard {c : Prop} [Decidable c] {x : Count Bool} {P : Prop} (h : Tells x P) :
+    Tells (if c then x else pure false) P := .ite (fun _ => h) (fun _ => .pureFalse)
+
+theorem Tells.retry {x y : Count Bool} {P : Prop} (h : Tells x P) (k : Tells y P) :
+    Tells (retry x y) P := fun s r => ((retry_true x y s).mp r).elim (h s) (k s)
+
 theorem Tells.imp {c : Count Bool} {P Q : Prop} (h : Tells c P) (k : P → Q) : Tells c Q := fun n r => k (h n r)
 
 theorem partsTells {go} (h : ∀ a b, Tells (go a b) (Same θ a b)) (a b) : Tells (parts go a b) (Same θ a b) := by
@@ -267,11 +288,11 @@ theorem partsTells {go} (h : ∀ a b, Tells (go a b) (Same θ a b)) (a b) : Tell
       (b.join (.elim _ _ _ · _) (fun q => .elim (.same _) q (.same _)))
   · exact .pureFalse
 
-/-- The comparison by names is right when it says yes. -/
-theorem similarTells (w : Reads θ δ) : ∀ n a b, Tells (similar δ n a b) (Same θ a b)
+private theorem similarByTells (tryParts : Expr → Expr → Bool) (w : Reads θ δ) :
+    ∀ n a b, Tells (similarBy tryParts δ n a b) (Same θ a b)
   | 0,_,_ => .pureFalse
   | n+1,a,b => by
-    have ih := similarTells w n
+    have ih := similarByTells tryParts w n
     have w0 : Reads θ none_ := ⟨w.closed,fun _ _ _ h => by cases h⟩
     have back : ∀ {a' b'}, Same θ a' b' → θ.act a' = θ.act (weak none_ n a) → θ.act b' = θ.act (weak none_ n b) → Same θ a b := by
       intro a' b' h p q
@@ -279,20 +300,24 @@ theorem similarTells (w : Reads θ δ) : ∀ n a b, Tells (similar δ n a b) (Sa
       rw [p,q] at h
       exact (weakSame w0 n a).trans (.trans h (weakSame w0 n b).symm)
     have sh := revealSame w
-    rw [similar]
+    rw [similarBy]
     split
     · rename_i e; rw [eq_of_beq e]; exact .pureTrue (.refl _)
     refine .bind (P := True) (fun _ _ => trivial) (fun _ => ?_) .pureFalse
     simp only [ite_true]
     split
     · rename_i e; exact .pureTrue (back (.refl _) rfl (by rw [eq_of_beq e]))
-    refine .bind (partsTells ih _ _) (fun p => .pureTrue (back p rfl rfl)) ?_
+    refine .bind (partsTells ih _ _).guard (fun p => .pureTrue (back p rfl rfl)) ?_
     simp only [Bool.false_eq_true,ite_false]
     split
     · refine (ih _ _).imp fun h => back h ?_ ?_ <;> split <;> first | exact sh _ | rfl
     · exact (ih _ _).imp fun h => back h (sh _) rfl
     · exact (ih _ _).imp fun h => back h rfl (sh _)
     · exact .pureFalse
+
+/-- The comparison by names is right when it says yes. -/
+theorem similarTells (w : Reads θ δ) : ∀ n a b, Tells (similar δ n a b) (Same θ a b) :=
+  fun n a b => .retry (similarByTells _ w n a b) (similarByTells _ w n a b)
 
 def budget : Nat := 20000
 
