@@ -28,6 +28,7 @@
 | [Machine](Machine/Spec.yuta)、[Switch](Switch.yuta) | 状態を持つ部品と、操作の列についての法則 |
 | [Outside](Outside/Tool.yuta) | 外の世界とのつなぎ目。どの道具もこの Spec を埋める([文書](../docs/surface/outside.md)) |
 | [Copy](Copy/Copy.yuta)、[Wc](Tool/Wc.yuta)、[Grep](Tool/Grep.yuta) | その道具。ファイルの複写と証明、行と語の数、語のある行 |
+| [Notes](Notes/Spec.yuta) | 本人のノートだけを読む。要求に番号を振り、遅れて届いた応答を無視する([証明](Notes/Consequences.yuta)) |
 | [Guarded](Guarded.yuta)、[Handler](Handler.yuta) | 許可の要る操作と、相手に頼む操作 |
 
 ## 証明の書き方

@@ -3,7 +3,7 @@ Spec Lexer {
   // Binary, the lowest digit first.
   data Num { Null; Even(Num); Odd(Num); }
   // What a character is for the lexer. The signs that can make a pair stand apart.
-  // `Digit` is all that a name can have inside, and not right after a dot.
+  // `Digit` is what a name can have inside besides letters.
   data Char {
     Capital(Num); Letter(Num); Digit(Num);
     Blank(Num); Line;
@@ -18,7 +18,7 @@ Spec Lexer {
   // What has been read of a piece decides how it can go on. In `Talk.next`, `Talk` is a
   // `Module` until the dot, and `next` is a `Word`: a name has one dot at most.
   // A piece can end at the dot. That it is not a name is for its reader, as with `1a`.
-  data Mode { Full; Module; Dotted; Word; Note; After(Pair); }
+  data Mode { Full; Module; Word; Note; After(Pair); }
   data Pair { Equals; Dashes; Back; Slashes; }
   data Step { Stop; Go(Mode); }
   fn start(c: Char): Mode {
@@ -33,10 +33,9 @@ Spec Lexer {
       Full => Stop;
       Module => match c {
         Capital(n) => Go(Module); Letter(n) => Go(Module); Digit(n) => Go(Module);
-        Dot => Go(Dotted);
+        Dot => Go(Word);
         _ => Stop;
       };
-      Dotted => match c { Capital(n) => Go(Word); Letter(n) => Go(Word); _ => Stop; };
       Word => match c {
         Capital(n) => Go(Word); Letter(n) => Go(Word); Digit(n) => Go(Word);
         _ => Stop;

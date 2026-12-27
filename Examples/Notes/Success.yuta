@@ -1,0 +1,58 @@
+Library Progress {
+  use Protocol; use Safety; use Notes; use Consequences;
+
+  // Any number of unrelated answers. Between requests even duplicates are harmless.
+  data Gap(h: History, g: History, s: Phase) {
+    Empty(h: History, s: Phase): Gap(h, h, s);
+    Drop(h: History, g: History, s: Phase, i: Num, a: Answer, p: Gap(h, g, s),
+      old: equal(i, count(g)) == No): Gap(h, More(g, Hear(i, a)), s);
+    Between(h: History, g: History, u: Name, i: Num, a: Answer, p: Gap(h, g, Member(u))):
+      Gap(h, More(g, Hear(i, a)), Member(u));
+  }
+  law stay(h: History, g: History, s: Phase, p: Gap(h, g, s), start: phase(serve(h)) == s):
+      (count(g) == count(h), phase(serve(g)) == s) {
+    match p {
+      Empty(r, v) => (refl, start);
+      Drop(r, t, v, i, a, q, old) =>
+        let (n, k) = stay(r, t, v, q, start);
+        let (silent, sameNumber) = stale(t, i, a, old);
+        rewrite silent; (n, k);
+      Between(r, t, u, i, a, q) =>
+        let (n, k) = stay(r, t, Member(u), q, start);
+        rewrite next(t, Hear(i, a)); rewrite k;
+        match equal(i, count(t)) { No => (n, refl); Yes => (n, refl); };
+    }
+  }
+  fn accepted(h: History, u: Name, n: Num): History { More(h, Hear(n, OK(u))) }
+  law success(h: History, u: Name, k: Word, b: Word, x: History, y: History, z: History,
+      a: Gap(More(h, Login(u, k)), x, Checking(u)),
+      c: Gap(accepted(x, u, S(count(h))), y, Member(u)),
+      d: Gap(More(y, Read(u)), z, Loading(u))):
+      (serve(More(h, Login(u, k))) == Ask(S(count(h)), Check(u, k)),
+       serve(accepted(x, u, S(count(h)))) == Say(Welcome(u)),
+       serve(More(y, Read(u))) == Ask(S(S(count(h))), Load(u)),
+       serve(More(z, Hear(S(S(count(h))), Note(u, b)))) == Say(Page(u, b))) {
+    let first = next(h, Login(u, k));
+    let (nx, sx) = stay(More(h, Login(u, k)), x, Checking(u), a, { rewrite first; refl });
+    let second = welcome(x, u, S(count(h)), nx, sx);
+    let (ny, sy) = stay(accepted(x, u, S(count(h))), y, Member(u), c, { rewrite second; refl });
+    let third = load(y, u, sy);
+    let (nz, sz) = stay(More(y, Read(u)), z, Loading(u), d, { rewrite third; refl });
+    (first, second, { rewrite third; rewrite ny; rewrite nx; refl },
+      page(z, u, b, S(S(count(h))), { rewrite nz; rewrite ny; rewrite nx; refl }, sz))
+  }
+  law welcome(h: History, u: Name, i: Num, n: count(h) == i, s: phase(serve(h)) == Checking(u)):
+      serve(accepted(h, u, i)) == Say(Welcome(u)) {
+    rewrite next(h, Hear(i, OK(u))); rewrite s; rewrite n; rewrite self(i);
+    match u { Ann => refl; Bob => refl; }
+  }
+  law load(h: History, u: Name, s: phase(serve(h)) == Member(u)):
+      serve(More(h, Read(u))) == Ask(S(count(h)), Load(u)) {
+    rewrite next(h, Read(u)); rewrite s; match u { Ann => refl; Bob => refl; }
+  }
+  law page(h: History, u: Name, b: Word, i: Num, n: count(h) == i, s: phase(serve(h)) == Loading(u)):
+      serve(More(h, Hear(i, Note(u, b)))) == Say(Page(u, b)) {
+    rewrite next(h, Hear(i, Note(u, b))); rewrite s; rewrite n; rewrite self(i);
+    match u { Ann => refl; Bob => refl; }
+  }
+}

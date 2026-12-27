@@ -1,0 +1,69 @@
+// These laws use only the contract.
+Library Consequences {
+  use Protocol; use Notes; use Safety;
+  law origin(h: History, t: Turn, eq: serve(h) == t): Origin(h, t) {
+    rewrite <- eq; audit(h, serve(h), conversation(h))
+  }
+  law loads(h: History, i: Num, u: Name, eq: serve(h) == Ask(i, Load(u))):
+      (r: History, h == More(r, Read(u)), i == S(count(r)), Trace(r, Member(u))) {
+    match origin(h, Ask(i, Load(u)), eq) { Asked(r, v, p) => (r, refl, refl, p); }
+  }
+  law pages(h: History, u: Name, b: Word, eq: serve(h) == Say(Page(u, b))):
+      (r: History, h == More(r, Hear(count(r), Note(u, b))), Trace(r, Loading(u))) {
+    match origin(h, Say(Page(u, b)), eq) { Shown(r, v, x, p) => (r, refl, p); }
+  }
+  law unique(h: History, t: Turn, p: Allowed(h, t), v: Turn, q: Allowed(h, v)): t == v {
+    match p {
+      Initial => match q { Initial => refl; };
+      Step(r, a, e, x) => match q { Step(s, b, f, y) => rewrite unique(r, a, x, b, y); refl; };
+    }
+  }
+  law next(h: History, e: Event): serve(More(h, e)) == rule(count(h), phase(serve(h)), e) {
+    unique(More(h, e), serve(More(h, e)), conversation(More(h, e)),
+      rule(count(h), phase(serve(h)), e), Step(h, serve(h), e, conversation(h)))
+  }
+  // No new request or reply. Both the phase and the number stay put.
+  law stale(h: History, i: Num, a: Answer, old: equal(i, count(h)) == No):
+      (serve(More(h, Hear(i, a))) == Quiet(phase(serve(h))), count(More(h, Hear(i, a))) == count(h)) {
+    rewrite next(h, Hear(i, a)); rewrite old; (refl, refl)
+  }
+
+  data Prefix(h: History, g: History) {
+    Here(h: History): Prefix(h, h);
+    Extend(h: History, g: History, e: Event, p: Prefix(h, g)): Prefix(h, More(g, e));
+  }
+  // The next number after any extension differs from this prefix's number.
+  data Le(i: Num, j: Num) {
+    Zero(j: Num): Le(0, j);
+    Both(i: Num, j: Num, p: Le(i, j)): Le(S(i), S(j));
+  }
+  law reflexive(i: Num): Le(i, i) { match i { 0 => Zero(0); S(x) => Both(x, x, reflexive(x)); } }
+  law up(i: Num, j: Num, p: Le(i, j)): Le(i, S(j)) {
+    match p { Zero(y) => Zero(S(y)); Both(x, y, a) => Both(x, S(y), up(x, y, a)); }
+  }
+  law apart(i: Num, j: Num, p: Le(i, j)): equal(i, S(j)) == No {
+    match p { Zero(y) => refl; Both(x, y, a) => apart(x, y, a); }
+  }
+  law grows(h: History, g: History, p: Prefix(h, g)): Le(count(h), count(g)) {
+    match p {
+      Here(r) => reflexive(count(r));
+      Extend(r, s, e, q) => match e {
+        Hear(i, a) => grows(r, s, q);
+        _ => up(count(r), count(s), grows(r, s, q));
+      };
+    }
+  }
+  law numbered(h: History, i: Num, q: Query, sent: serve(h) == Ask(i, q)): i == count(h) {
+    match origin(h, Ask(i, q), sent) { Prompt(r, u, k) => refl; Asked(r, u, p) => refl; }
+  }
+  law issued(g: History, e: Event, j: Num, q: Query, sent: serve(More(g, e)) == Ask(j, q)):
+      j == S(count(g)) {
+    match origin(More(g, e), Ask(j, q), sent) { Prompt(r, u, k) => refl; Asked(r, u, p) => refl; }
+  }
+  law fresh(h: History, g: History, e: Event, i: Num, j: Num, q: Query, v: Query,
+      p: Prefix(h, g), first: serve(h) == Ask(i, q), second: serve(More(g, e)) == Ask(j, v)):
+      equal(i, j) == No {
+    rewrite numbered(h, i, q, first); rewrite issued(g, e, j, v, second);
+    apart(count(h), count(g), grows(h, g, p))
+  }
+}

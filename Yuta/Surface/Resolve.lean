@@ -19,7 +19,8 @@ inductive Name where
   /-- The constructor `x` of one of the types `means`: the expected type decides.
   With each type comes the declaration that shows its constructors, which is
   another one where a hidden type is filled. Empty for a number that is not the
-  name of one. -/
+  name of one. A digit name keeps its spelling: removing the module would
+  also allow the short form of a number. -/
   | ctor (means : List (String × String)) (x : String)
   deriving DecidableEq, Repr, Inhabited, Hashable
 
@@ -87,7 +88,13 @@ end Traverse
 def Name.keys (f : String → String) : Name → Name
   | .bound i => .bound i
   | .decl ks x => .decls (ks.map f) ((ks.head?.map fun k => lastName (f k)).getD x)
-  | .ctor ks x => .ctors (ks.map fun (k,d) => (f k,f d)) x
+  | .ctor ks x =>
+    let moved := ks.map fun (k,d) => (f k,f d)
+    -- The module moves with the type that shows the constructor, not its digits.
+    let x := match moved with
+      | (_,d)::_ => if x.contains '.' then (d.splitOn ".").headD "" ++ "." ++ lastName x else x
+      | [] => x
+    .ctors moved x
 
 def Name.uses : Name → List String
   | .bound _ => []
@@ -150,7 +157,7 @@ def Place.means (s : Place) (type : Bool) (x : String) : Name :=
     let ks := (s.sight.filterMap from_).flatMap fun m => m.items.filterMap fun
       | .data d => if (d.ctors.getD []).any (·.name == bare m.name x) then some (s.key m d.name,m.name ++ "." ++ d.name) else none
       | _ => none
-    .ctors ks (named ks.isEmpty)
+    .ctors ks (named (ks.isEmpty || isNumeral (lastName x)))
   else
     let ks := (Names.front (nameScopes s.all s.home s.sight x)).filterMap fun k => (from_ k).map (s.key · (bare k x))
     .decls ks (named ks.isEmpty)
@@ -273,7 +280,7 @@ private def Place.word (y : Name) : Read String := do
     | .ctor ks x => (false,ks.map Prod.snd,x)
   let alone ← outside s type x
   return match (from_.map fun k => (k.splitOn ".").headD "").eraseDups with
-    | [k] => if alone == y then x else k ++ "." ++ x
+    | [k] => if alone == y then x else k ++ "." ++ lastName x
     | _ => x
 
 /-- `x` with primes, until nobody has the name. -/

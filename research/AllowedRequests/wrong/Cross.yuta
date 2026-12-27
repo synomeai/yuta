@@ -1,0 +1,11 @@
+Impl Cross : Notes {
+  use Protocol; use Counterexamples;
+  fn serve(h) { cross(h) }
+}
+
+// forced makes this equality necessary for conversation. The last line must fail.
+Proof ProbeCross : Notes for Cross {
+  use Protocol; use Counterexamples;
+  law impossible(p: (h: History) -> Allowed(h, serve(h))): Never { noCross(p) }
+  law necessary: serve(foreign) == expected(foreign) { refl }
+}

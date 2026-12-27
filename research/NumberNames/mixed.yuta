@@ -1,0 +1,5 @@
+Library A {
+  data N { 0; 1; }
+  fn f(x:N): N { match x { 0 => 0; A.0 => 1; 1 => 1; } }
+  fn g(x:N): N { match x { A.0 => 1; 0 => 0; 1 => 1; } }
+}
