@@ -1,1 +1,1 @@
-Proof H : S for I { law keep { refl } }
+Proof H : S(I) { law keep { refl } }

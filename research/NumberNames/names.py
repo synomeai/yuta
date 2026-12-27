@@ -30,7 +30,7 @@ if __name__=='__main__':
             rc,out=call(m,'exchange',V,'--',V)
             print('exchange',ns,m,rc,'S@2.'+ns+'(' in out,out[:70])
     V.write_text('Spec S { data T; data N { 0(T); 1; } fn f: N; } Impl I : S { data T { X; } fn f { 0(X) } }')
-    move='Impl M : Exchange { use I; use I@2; data SameT(a:T,b:T@2) { All(a:T,b:T@2): SameT(a,b); } fn moveT(s) { match %s { S@2.0(x) => x; S@2.1 => I@2.X; } } } Proof P : Exchange for M { law movedT(s) { All(s,I@2.X) } law f_same { 0(I.X,I@2.X,All(I.X,I@2.X)) } }'
+    move='Impl M : Exchange { use I; use I@2; data SameT(a:T,b:T@2) { All(a:T,b:T@2): SameT(a,b); } fn moveT(s) { match %s { S@2.0(x) => x; S@2.1 => I@2.X; } } } Proof P : Exchange(M) { law movedT(s) { All(s,I@2.X) } law f_same { 0(I.X,I@2.X,All(I.X,I@2.X)) } }'
     for x in ['f@2','S@2.0(I@2.X)']:
         T.write_text(move%x)
         print('move',x,call('NN','exchange',V,'--',V,'--',T))

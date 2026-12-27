@@ -10,7 +10,7 @@ Spec Shift {
 Impl Binary : Shift {
   fn push(n, b) { match n { 0 => val(b); S(m) => S(S(push(m, b))); } }
 }
-Proof BinaryRight : Shift for Binary {
+Proof BinaryRight : Shift(Binary) {
   law base(b) { refl }
   law grow(n, b) { refl }
 }

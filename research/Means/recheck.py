@@ -42,7 +42,7 @@ def test(tmp):
             path.write_text(spec(row))
             for t in sorted(implementations(row)):
                 proof = " ".join("law at%s { refl }" % x for x, c in zip(bits, row) if c)
-                i.write_text("Impl I : S { fn f(x) { %s } } Proof P : S for I { %s }" %
+                i.write_text("Impl I : S { fn f(x) { %s } } Proof P : S(I) { %s }" %
                              (fun(t), proof))
                 assert invoke(NOW, path, i) == "checked"
         old, new = map(verdict, compare(a, b))
@@ -92,7 +92,7 @@ def test(tmp):
             changes[key + " wrong note"] += (("no Impl to try" in msg) != (t != s))
         # Also check equality to the observed result by reflexivity in the first Spec.
         x = re.search(r"is false at x = ([AZ])", new)[1]
-        p.write_text("Proof Q : S for I { law observed: f(%s) == %s { refl } }" % (x, t[bits.index(x)]))
+        p.write_text("Proof Q : S(I) { law observed: f(%s) == %s { refl } }" % (x, t[bits.index(x)]))
         assert invoke(NOW, a, i, p) == "checked"
         changes["displayed"] += 1
     print("models", changes, flush=True)

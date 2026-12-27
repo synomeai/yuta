@@ -6,7 +6,7 @@ Impl Move : Exchange {
   fn load(v: View): State@2 { match v { Empty(e) => Idle; Front(o, l) => Busy(o, l); } }
   fn moveState(s) { match s { Chain(r) => load(front(r)); } }
 }
-Proof Moved : Exchange for Move {
+Proof Moved : Exchange(Move) {
   law added(v: View, x: Page): close@2(load(add(v, x))) == Held(close@2(load(v)), x) { match v { Empty(e) => refl; Front(o, l) => refl; } }
   law same(r: Rest): r == close@2(load(front(r))) { match r { End => refl; Held(q, x) => rewrite added(front(q), x); rewrite <- same(q); refl; } }
   law movedState(s) { match s { Chain(r) => Seen(Chain(r), load(front(r)), same(r)); } }

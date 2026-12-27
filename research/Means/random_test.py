@@ -51,7 +51,7 @@ def main(tmp):
             # Have the kernel check all satisfying tables and their proofs.
             for t in sorted(implementations(row)):
                 proof = " ".join("law at%s { refl }" % x for x, c in zip(bits, row) if c)
-                i.write_text("Impl I : S { fn f(x) { %s } } Proof P : S for I { %s }" %
+                i.write_text("Impl I : S { fn f(x) { %s } } Proof P : S(I) { %s }" %
                              (fun(t), proof))
                 assert check(file, i).strip() == "checked"
         out = check("compare", a, "--", b, codes=(0, 1))

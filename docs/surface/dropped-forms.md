@@ -9,7 +9,7 @@
 | `yuta FILES --run F X`、`yuta FILES --fill`、`yuta --compare`、`yuta --exchange` | `yuta run FILES -- F X`、`yuta fill FILES`、`yuta compare A -- B`、`yuta exchange OLD -- NEW` | 何をするかを決める語が、先頭と末尾の両方にあった。今は最初の1語で決まり、`--` は組の区切りだけに使う | コミット「The first word of a command says what it does」を revert |
 | 比較と交換で、新しい版の名前が `State'` | `State@2` | `'` は普通の名前にも使えるので、`Rest'` という型を持つ正しいプログラムを断っていた | コミット「The second of two versions has a number, not a prime」を revert |
 | 例の `data Nat { Zero; Suc(Nat); }` | `data Nat { 0; S(Nat) = 1; }` | 数字の書き方ができた後も、同じ数の型が何種類も残っていた。言語の規則は変えていない | 7b401154 を revert |
-| `Library L : T { … }`、Spec でないものを埋める `Impl L : M`、同じ Spec の Impl でないものを指す `Proof P : S for I` | `:` は `Impl` と `Proof` だけに書き、後ろは Spec の名前。`for` は `Proof` だけに書き、後ろは同じ Spec の `Impl` の名前 | 見出しが何の意味も持たないのに、黙って通っていた | コミット「Fillers of one Spec use the same Impls, and the counterexamples of Codex」の `moduleP` と `load` の検査を外す |
+| `Library L : T { … }`、Spec でないものを埋める `Impl L : M`、同じ Spec の Impl でないものを指す `Proof P : S(I)` | `:` の後ろは Spec の名前。証明の型の引数には同じ Spec の Impl を書く | 見出しが何の意味も持たないのに、黙って通っていた | コミット「Fillers of one Spec use the same Impls, and the counterexamples of Codex」の `moduleP` と `load` の検査を外す |
 | 小文字で始まるモジュール名(`Library q { }`、`use q;`) | `Library Q { }`、`use Q;` | 型や構成子と同じく、点の前に立つ名前は大文字で始める | コミット「A module starts with a capital letter, as a type does」を revert |
 | `A -o B` | `type A -> B` | 「ちょうど1回だけ呼び、1回だけ使う値を中に持ってよい関数」は、宣言 `type` と同じく資源である。`once A -> B` にしないのは、`Merge(N, once L -> L)` の欄の印と読み分けられず、意味も違うため(`once f: U -> P` は1回だけ使う値を持てない)。`type` はすぐ後の矢印1つだけにかかり、矢印がなければ断る。反例探しで、宣言の `type` とぶつかる例はなかった | コミット「A function that is a resource is written type A -> B」を revert |
 | `() -> A == A == A` を Lean 版だけが読む | 断る | 文法にない読み方だった(yuta 版は断っていた) | 同じ |
@@ -46,14 +46,14 @@ fn p: (N, N) { (x: 0, 0) }                  // a part of a value has no name and
 
 `run` という名前のファイルは `./run` と書く。`Rest'` のような名前は今も使え、比較も交換もできる。
 
-`@2` は、部品を (モジュール, 射) で決める設計([research/Instances](../../research/Instances/README.md))のキーに要る「版」の欄を、名前で書いたものである。その設計が入れば、同じ Spec の2つの実装は `use Queue = Chain as A;` のように分かれ、`@2` が残るのは Spec の文面が変わった比較だけになる。表示では番号の付かない名前が最初の版、`@2` が2つ目の版で、両方に共通の宣言には番号が付かない。
+`@2` は比較・交換で2つ目の版を示す。両方に共通の宣言には番号が付かない。
 
 ## 残すもの
 
 | 書き方 | 残す理由 |
 |---|---|
 | `once`、`reuse`、`index`、`erase`、`ghost` | 6つの使い方をそのまま残すと決めた(2026-12-27)。測った結果は次の節 |
-| `Proof P : Spec for Impl` | 後で決める |
+| `Proof P : Spec(Impl)` | 後で決める |
 | `rewrite e;` と `rewrite <- e;` | 向きが違い、例で254回と32回使われている |
 | `(A, B) -> C` と `((A, B)) -> C` | 引数2つの関数と、組を1つ取る関数で、意味が違う |
 | `f(x)(y)` と `f(x, y)` | 関数を返す呼び出しをそのまま続けて書けるため。禁じるほうが規則が増える |

@@ -17,7 +17,7 @@ Impl Rebuild : Format {
     }
   }
 }
-Proof ByRebuild : Format for Rebuild {
+Proof ByRebuild : Format(Rebuild) {
   law missing { refl }
   law unknown(h, rest) { fn(n0) { match h {
     V1 => match n0(refl) { };

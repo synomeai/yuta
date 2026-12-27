@@ -36,7 +36,7 @@ def check (dir : String) (names : List String) : IO Nat := do
 
 /-- The proof numbers its equations before the Spec does, so `=#0` is an
 equation of bits in one part and of numbers in the other. -/
-def numbered := "Proof RealOk : Two for Real {
+def numbered := "Proof RealOk : Two(Real) {
   law paired: (On, Off) == (On, Off) { refl }
   law sized { refl }
 }
@@ -73,7 +73,7 @@ Impl One : Cell {
   fn wrap[T](x) { Box(x) }
   fn turn[T](b) { match b { Box(x) => Box(x); } }
 }
-Proof OneOk : Cell for One {
+Proof OneOk : Cell(One) {
   law same[T](b) { match b { Box(x) => refl; } }
 }
 Library Use {
@@ -99,7 +99,7 @@ Impl H : P {
   fn start { S0 }
   fn step(s) { (C, S0) }
 }
-Proof Hp : P for H { law keep(s) { refl } }
+Proof Hp : P(H) { law keep(s) { refl } }
 Library Cl { use P; fn first: B { reply(start) } 
   law again(ghost s: State): reply(s) == C { hold(s, keep(s)) } }"
 /-- `S` was checked knowing what filled `T`. With another part for `T` it still

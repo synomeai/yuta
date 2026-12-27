@@ -25,7 +25,7 @@ Impl BracketSets : Sets {
   fn kinds { Kind(Left, Kind(Right, Kind(Stop, Last))) }
   fn number(k) { match k { Left => 0; Right => 1; Stop => 2; } }
 }
-Proof BracketsFine : Sets for BracketSets {
+Proof BracketsFine : Sets(BracketSets) {
   use Brackets;
   law last { refl }
   law listed(k) { match k { Left => refl; Right => refl; Stop => refl; } }

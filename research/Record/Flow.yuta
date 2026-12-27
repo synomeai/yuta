@@ -53,7 +53,7 @@ Impl Flows : Careful {
       Good(At(Ended(n), f), a, o);
   }
 }
-Proof FlowsSafe : Careful for Flows {
+Proof FlowsSafe : Careful(Flows) {
   law starts(arg, old) { Ready(arg, End, End, old, none(arg), nothing(arg)) }
   law keeps(m, arg, old, c, h) {
     match h {

@@ -4,8 +4,9 @@ Impl Cross : Notes {
 }
 
 // forced makes this equality necessary for conversation. The last line must fail.
-Proof ProbeCross : Notes for Cross {
+Proof ProbeCross : Notes(Cross) {
   use Protocol; use Counterexamples;
   law impossible(p: (h: History) -> Allowed(h, serve(h))): Never { noCross(p) }
+  law conversation(h) { match necessary { } }
   law necessary: serve(foreign) == expected(foreign) { refl }
 }

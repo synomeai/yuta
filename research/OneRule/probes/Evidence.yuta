@@ -18,7 +18,7 @@ Impl M : Exchange { use O; use N;
   data R(x: X,y: Y) { All(x: X,y: Y): R(x,y); } fn move(x) { B }
   fn both: (Bit,Bit) { (ask(start,refl),ask2(move(start),refl)) }
 }
-Proof P : Exchange for M {
+Proof P : Exchange(M) {
   law moved(x) { All(x,B) } law root { All(A,B) } law sees(x,y,r) { refl }
   law asks(x,y,r,h,k) { refl } law never(e,f) { match e { } }
 }

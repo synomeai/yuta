@@ -41,7 +41,7 @@ move = """Impl M : Exchange {
   data SameX(a: X, b: X@2) { All(index a: X, index b: X@2): SameX(a, b); }
   fn moveX(s) { match s { Old => New; } }
 }
-Proof R : Exchange for M {
+Proof R : Exchange(M) {
   use I; use I@2;
   law movedX(s) { All(s, moveX(s)) }
   law start_same { All(Old, New) }

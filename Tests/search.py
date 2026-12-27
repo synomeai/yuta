@@ -244,12 +244,15 @@ def offered_cases():
         got = laws(old, new)
         assert got == want if isinstance(want, list) else want in got, (old, new, got)
     move = """Impl M : Exchange { data SameState(a: State, b: State@2) { All(a: State, b: State@2): SameState(a, b); } fn moveState(s) { start@2 } }
-      Proof P : Exchange for M { law movedState(s) { All(s, start@2) } law start_same { All(start, start@2) } law tick_same(s, t, h) { All(tick(s), tick@2(t)) }
+      Proof P : Exchange(M) { law movedState(s) { All(s, start@2) } law start_same { All(start, start@2) } law tick_same(s, t, h) { All(tick(s), tick@2(t)) }
         law look_same(s, t, h) { refl } }"""
     call = lambda old, new: yuta("exchange", "$0", "--", "$1", "--", "$2", texts=[old, new, move])
     off, on = version("fn see(s: State): Bit { Off }"), version("fn see(s: State): Bit { On }")
     code, out = call(off, on)
-    assert code == 1 and "Exchange.see_same" in out and "Off == On" in out, out
+    assert code == 1 and "P: nothing fills Exchange.see_same" in out, out
+    draft = move.replace("law look_same", "law see_same(s, t, h) { ?see } law look_same")
+    code, out = yuta("exchange", "$0", "--", "$1", "--", "$2", texts=[off, on, draft])
+    assert code == 1 and "Off == On" in out, out
     # Another way to the same answer is proved.
     told = move.replace("law look_same", "law see_same(s, t, h) { refl } law look_same")
     for new, code in [(version("fn see(s: State): Bit { look(s) }"), 0), (on, 1)]:
@@ -274,7 +277,7 @@ def offered_cases():
     # A type added only in the new version can still be matched by its qualified names.
     first = "Spec S { data T; } Impl I : S { data T { X; } }"
     taken = """Impl M : Exchange { use I; use I@2; data SameT(a: T, b: T@2) { All(a: T, b: T@2): SameT(a, b); } fn moveT(s) { match f@2 { S@2.0(x) => x; S@2.1 => I@2.X; } } }
-      Proof P : Exchange for M { law movedT(s) { All(s, I@2.X) } }"""
+      Proof P : Exchange(M) { law movedT(s) { All(s, I@2.X) } }"""
     assert yuta("exchange", "$0", "--", "$1", "--", "$2", texts=[first, box, taken]) == (0, EXCHANGEABLE)
     # A Library is a program over the Specs, and another one now: that is said.
     assert call(version("", lib % "On"), version("", lib % "On")) == (0, EXCHANGEABLE)
@@ -285,9 +288,9 @@ def offered_cases():
 def rule_cases():
     """One rule makes the laws of an exchange, by the form of each type."""
     def version(spec, impl, proof=""):
-        return "Spec P { data Bit { Off; On; } data X; %s }\nImpl I : P { data X { %s } %s }" % (spec, *impl) + (proof and f" Proof Q : P for I {{ {proof} }}")
+        return "Spec P { data Bit { Off; On; } data X; %s }\nImpl I : P { data X { %s } %s }" % (spec, *impl) + (proof and f" Proof Q : P(I) {{ {proof} }}")
     def exchange(old, new, *move):
-        texts = [old, new, *(["Impl M : Exchange { use I@2; %s fn moveX(s) { C } } Proof R : Exchange for M { use I; use I@2; law movedX(s%s) { All(s, C) } %s }" % move] if move else [])]
+        texts = [old, new, *(["Impl M : Exchange { use I@2; %s fn moveX(s) { C } } Proof R : Exchange(M) { use I; use I@2; law movedX(s%s) { All(s, C) } %s }" % move] if move else [])]
         return yuta("exchange", "$0", "--", "$1", *(["--", "$2"] if move else []), texts=texts)
     every = "data SameX(a: X, b: X@2) { All(index a: X, index b: X@2): SameX(a, b); }"
     one, two = "A;", "C; D;"
@@ -424,7 +427,7 @@ def spec_cases():
     # An Impl of the first Spec among the proofs would settle only its own case.
     hidden = "Spec S { data Bit { L; H; } type T; fn mk: T; fn f(index t: T): Bit; %s }"
     low = "Impl Low : S { type T { One; } fn mk { One } fn f(t) { L } } "
-    for of in ("S@2", "S@2 for Low"):
+    for of in ("S@2", "S@2(Low)"):
         refused("must stay unknown", "compare", "$0", "--", "$1", "--", "$2",
                 texts=[hidden % "", hidden % "law low(index t: T): f(t) == L;", low + "Proof P : %s { law low@2(t) { refl } }" % of])
     # The same words over a helper that means something else are another law.
@@ -461,7 +464,7 @@ def joint_cases():
         head = "Spec S { data B { A; Z; } " + extra + " fn g" + arg + ": B { %s } fn f(x:B):B; "
         left = head % "A" + "law keep: f(A) == A; }"
         right = head % "Z" + ("data U { K; } " if extra else "") + "law l(x:B): f(x) == x; }"
-        impl = "Impl I : S { fn f(x) { " + call + " } } Proof H : S for I { law keep { refl } }"
+        impl = "Impl I : S { fn f(x) { " + call + " } } Proof H : S(I) { law keep { refl } }"
         texts = [left, impl, right]
         assert yuta("$0", "$1", texts=texts) == (0, "checked")
         for x in "AZ":
@@ -481,7 +484,7 @@ def joint_cases():
     # Different names for the same definition. An empty Proof contributes no operation.
     same = "Library D { data B { A; Z; } } Library %s { use D; fn g:B { A } } Spec S { use %s; fn f:B; "
     texts = [same % ("L", "L") + "}", "Impl I : S { fn f { g } }",
-             "Library P { } " + same % ("R", "R") + "law l: f == Z; }", "Proof P : S { }"]
+             "Library P { } " + same % ("R", "R") + "law l: f == Z; }", "Proof P : S(I) { }"]
     for files in [("$0", "$1"), ("$0", "$1", "$3")]:
         code, out = yuta("compare", *files, "--", "$2", texts=texts)
         assert code == 0 and "S.l is false for\nImpl" in out and "no Impl to try" not in out, out
@@ -516,7 +519,7 @@ def moved_cases(count=40):
         specs = [head % (g, s) for g, s in zip(gs, says)]
         body = [rng.choice(["A", "B", "g", "g", "x"]) for _ in range(2)]
         impl = "Impl I : S { fn f(x) { match x { A => %s; B => %s; } } }" % tuple(body)
-        proofs = ["Proof P : S for I { %s }" % " ".join("law %s { refl }" % x.lower() for x, v in row if v) for row in laws]
+        proofs = ["Proof P : S(I) { %s }" % " ".join("law %s { refl }" % x.lower() for x, v in row if v) for row in laws]
         fits = [yuta("$0", "$1", "$2", texts=[s, impl, p])[0] == 0 for s, p in zip(specs, proofs)]
         if not fits[0]:
             continue
@@ -537,7 +540,7 @@ def moved_cases(count=40):
     assert code == 0 and "use L in S, use R in S" == differing(out), out
     # An Impl is no counterexample for the second Spec when its words name something else there.
     texts = ["Library L { data T { A; B; C; } fn g: T { B } } Library R { use L; fn g: T { C } } Spec S { use L; fn f: T; }",
-             "Proof Q : S { use L; } Impl I : S { use Q; fn f { g } }"]
+             "Proof Q : S(I) { use L; } Impl I : S { use Q; fn f { g } }"]
     texts.append(texts[0].replace("Spec S { use L; fn f: T; }", "Library Q { use R; } Spec S { use L; fn f: T; law l: f == A; }"))
     code, out = yuta("compare", "$0", "$1", "--", "$2", texts=texts)
     assert "S.l is false" in out and "it is no Impl to try here" in out, out
@@ -552,7 +555,7 @@ def moved_cases(count=40):
     assert "S.l is false" in out and "no Impl to try" not in out, out
     # A type of the Impl that is made of another one there.
     texts = ["Library L { data V { O; } } Library R { data V { O; P; } } Spec S { data T { A; B; } fn f: T; }",
-             "Proof Q : S { use L; } Impl I : S { use Q; data W { C(V); } fn g(w: W): T { match w { C(t) => B; } } fn f { B } }"]
+             "Proof Q : S(I) { use L; } Impl I : S { use Q; data W { C(V); } fn g(w: W): T { match w { C(t) => B; } } fn f { B } }"]
     texts.append(texts[0].replace("Spec S", "Library Q { use R; } Spec S").replace("fn f: T;", "fn f: T; law l: f == A;"))
     code, out = yuta("compare", "$0", "$1", "--", "$2", texts=texts)
     assert "S.l is false" in out and "it is no Impl to try here" in out, out

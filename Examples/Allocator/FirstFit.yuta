@@ -43,7 +43,7 @@ Impl FirstFit : Allocator {
   }
   fn close(s) { match s { Packed(r) => Done; } }
 }
-Proof ByFirst : Allocator for FirstFit {
+Proof ByFirst : Allocator(FirstFit) {
   law merged(r: Runs): expand(merge(r)) == Next(Free, expand(r)) {
     match r { Tail(k) => refl; Before(k, a, n, x, t) => refl; }
   }

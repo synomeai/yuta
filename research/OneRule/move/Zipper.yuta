@@ -14,7 +14,7 @@ Impl Zipper : Editor {
   }
   fn look(s) { match s { Zipper(b, a, p) => View(b, a); } }
 }
-Proof ByZipper : Editor for Zipper {
+Proof ByZipper : Editor(Zipper) {
   law starts { Same(Start, End, None) }
   law presses(s, m, k, h) {
     match h { Same(b, a, p) => match k {

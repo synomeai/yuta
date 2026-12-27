@@ -11,7 +11,7 @@ Impl High : Policy {
     }
   }
 }
-Proof HighAllowed : Policy for High {
+Proof HighAllowed : Policy(High) {
   law allowed(s, o) {
     match (s, o) {
       (S0, Take) => Second; (S0, Release0) => Twice0; (S0, Release1) => Twice1;

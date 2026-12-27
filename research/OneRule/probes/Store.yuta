@@ -8,4 +8,4 @@ Impl A : Store {
   data Holds(s: S) { Low: Holds(Idle); High: Holds(Idle); }
   fn start { Idle }
 }
-Proof K : Store for A { law live { Low } }
+Proof K : Store(A) { law live { Low } }

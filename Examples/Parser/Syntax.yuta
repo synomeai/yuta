@@ -36,7 +36,9 @@ Library Syntax {
     Using(Token);
   }
   // Its role, its name, the Spec that it fills, the module that it is about.
-  data Module { Module(Token, Token, Maybe[Token], Maybe[Token], List[Item]); }
+  data Module { Module(Token, Token, Maybe[Token], Maybe[Token], List[Item], Maybe[Adoption]); }
+  // Start of the term, its first name and optional evidence.
+  data Adoption { Adopt(Token, Token, Maybe[Token]); }
 
   // The token that stands for the whole: `==` for an equation, `(` for a call.
   fn place(a: Syn): Token {

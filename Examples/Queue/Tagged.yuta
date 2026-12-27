@@ -11,7 +11,7 @@ Impl Tagged : Queue {
     match later { End => Held(End, o); Held(r, x) => Held(under(o, r), x); }
   }
 }
-Proof ByTagged : Queue for Tagged {
+Proof ByTagged : Queue(Tagged) {
   law starts { refl }
   law puts(s, x) { match s { Idle => refl; Busy(o, later) => refl; } }
 }

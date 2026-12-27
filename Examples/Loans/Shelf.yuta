@@ -9,7 +9,7 @@ Impl Shelf : Loans {
   fn lend(d, b, m) { match holder(d, b) { Nobody => Lent(put(d, b, Held(m))); Held(k) => Refused; } }
   fn giveBack(d, b) { match holder(d, b) { Nobody => NotLent; Held(k) => Returned(k, put(d, b, Nobody)); } }
 }
-Proof ShelfProof : Loans for Shelf {
+Proof ShelfProof : Loans(Shelf) {
   law put_get(d: Desk, b: Book, h: Holder, c: Book):
       holder(put(d, b, h), c) == changed(b, h, c, holder(d, c)) {
     match (d, b, c) {

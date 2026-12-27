@@ -20,7 +20,7 @@ Impl M : Exchange { use O; use N;
   data Same(x: X,y: Y) { All(x: X,y: Y): Same(x,y); }
   fn move(x) { B }
 }
-Proof P : Exchange for M {
+Proof P : Exchange(M) {
   law moved(x) { All(x,B) }
   law starts { All(A,B) }
   law diagonal(y: Y): Off == diff(y,y) { match y { B => refl; C => refl; } }

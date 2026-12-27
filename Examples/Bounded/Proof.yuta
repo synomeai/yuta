@@ -1,4 +1,4 @@
-Proof ByRotation : Bounded for Rotation {
+Proof ByRotation : Bounded(Rotation) {
   // Counting.
   law plus_zero(a: Count): plus(0, a) == a { match a { 0 => refl; S(k) => rewrite plus_zero(k); refl; } }
   law plus_suc(a: Count, b: Count): plus(S(a), b) == S(plus(a, b)) {

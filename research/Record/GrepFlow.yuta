@@ -35,7 +35,7 @@ Impl Grep : Flow {
       Holds(a, r, t, s);
   }
 }
-Proof GrepFinds : Flow for Grep {
+Proof GrepFinds : Flow(Grep) {
   law assoc(a: Bytes, b: Bytes, c: Bytes): cat(cat(a, b), c) == cat(a, cat(b, c)) {
     match a { End => refl; More(x, r) => rewrite assoc(r, b, c); refl; }
   }

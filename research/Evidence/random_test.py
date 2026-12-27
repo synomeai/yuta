@@ -98,7 +98,7 @@ def compare(tmp, rng):
         a.write_text(src + "}")
         b.write_text(src + f"law l(h:D({n})): f == {right}; }}")
         i.write_text("Impl I : S { fn f { %s } }" % wrong)
-        good.write_text("Impl J : S { fn f { %s } } Proof P : S for J { law l(h) { refl } }" % right)
+        good.write_text("Impl J : S { fn f { %s } } Proof P : S(J) { law l(h) { refl } }" % right)
         assert invoke(NEW, b, good).strip() == "checked"
         assert invoke(NEW, "run", a, i, "--", "S.f").strip() == wrong
         changed = []

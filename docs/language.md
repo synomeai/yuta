@@ -23,7 +23,9 @@ Spec Queue {
 
 Impl は型と関数の穴を、Proof は法則の穴を埋める。穴に書いてある型は省いてよい。
 
-1つの穴は、1つの宣言だけが埋める。守る規則はこれだけで、どの種類のモジュールが埋めるかによらない。同じ穴を2つのモジュールが埋めると、並べる順によらず `is filled twice` と断る。Spec に本体のある宣言は Spec が埋めているので、部品がもう一度宣言しても同じく断る。1つの Spec の穴を、いくつかの Impl や Proof に分けて埋めてよい。Proof が関数の穴を埋めてもよい。法則は Impl には書けない。
+Spec に型か操作の穴があれば、候補が1つでも `Proof P : S(I)` の引数 `I` は省けない。
+
+1つの Impl に型と関数の穴を全部、1つの Proof に法則の穴を全部書く。別の Impl や Proof に同じ名前があっても、不足分を補うことはできない。不足があれば、部品の名前と位置、仕様の穴の名前と位置が出る。
 
 ```text
 Impl Chain : Queue {
@@ -32,7 +34,7 @@ Impl Chain : Queue {
   fn put(s, x) { match s { Chain(r) => Chain(Held(r, x)); } }
   fn close(s) { match s { Chain(r) => r; } }
 }
-Proof ByChain : Queue for Chain {
+Proof ByChain : Queue(Chain) {
   law starts { refl }
   law puts(s, x) { match s { Chain(r) => refl; } }
 }
@@ -46,13 +48,11 @@ Proof ByChain : Queue for Chain {
 - 法則を埋める証明が、Library を通って自分自身に戻る場合は `depends on itself` と断る。
 - Spec の中に書いた証明が、埋める部品の中身がわかって初めて通るものなら、断る。
 
-`Impl` と `Proof` は、別の Spec を埋める `Impl` も `use` できる。そのときは、その Spec の穴に何が入ったかを知って検査する。例えば、文法 `Grammar` を埋める `Brackets` があるとき、`Impl BracketSets : Sets { use Brackets; ... }` は、その文法だけの表を書ける。知っているのは、同じ Spec を埋める部品のどれかが、直接か、ほかの部品を通して `use` した `Impl` の中身だけである。Library と、`Grammar` だけを `use` する部品は、中身を知らないままである。`Impl` どうしが互いの中身を使う形は `Specs are filled in a circle` と断る。
+`Impl` と `Proof` は、別の Spec を埋める `Impl` も `use` できる。そのときは、その Spec の穴に何が入ったかを知って検査する。例えば、文法 `Grammar` を埋める `Brackets` があるとき、`Impl BracketSets : Sets { use Brackets; ... }` は、その文法だけの表を書ける。知っているのは、同じ組の Impl か Proof が、直接か、ほかの部品を通して `use` した `Impl` の中身だけである。Library と、`Grammar` だけを `use` する部品は、中身を知らないままである。`Impl` どうしが互いの中身を使う形は `Specs are filled in a circle` と断る。
 
-同じ Spec を埋める部品は、いくつに分けても、全部合わせて1つの実装である。まとめて検査するので、互いに参照する型や、互いに呼び合う関数を、別々の部品に置ける。書いてよい名前は、部品ごとに自分の `use` で決まる。検査に使う中身は、どれかの部品が `use` していれば全部の部品で使える。例えば `Proof` だけが `J` を `use` していても、`I` の検査で `J` の中身を使う。隠したい境界があれば、Spec を2つに分ける。
+同じ組の Impl と Proof は一緒に検査する。書いてよい名前はそれぞれの `use` で決まる。例えば Proof だけが別の実装 `J` を `use` しているとき、同じ組の Impl の検査でも J の中身を使って計算できる。別の候補の宣言はこの組に入らない。
 
-中身は `use` をたどって届く。`P` が `V` を、`V` が `I` を `use` していると、`P` は `I` を `use` していなくても、`I` と、`I` と同じ Spec を埋める部品の中身に頼れる。`P` に `I` の名前を直接書くことはできない。だから部品を1つ替えたら、同じ Spec を埋めるほかの部品と、そのどれかに `use` をたどって届く部品を、全部検査し直す。直接 `use` している部品だけでは足りない。何も埋めない Library と、Spec だけを `use` する部品には、中身は届かない。
-
-1つに書いたときと答えが違うことはある。省いた型引数は、呼ぶ先が同じ部品にあるかどうかで決まり方が変わる。
+中身は `use` をたどって届く。`P` が `V` を、`V` が `I` を `use` していると、`P` は `I` を `use` していなくても、`I` と、`I` と同じ組の部品の中身に頼れる。`P` に `I` の名前を直接書くことはできない。だから部品を1つ替えたら、同じ組のほかの部品と、そのどれかに `use` をたどって届く部品を、全部検査し直す。直接 `use` している部品だけでは足りない。何も埋めない Library と、Spec だけを `use` する部品には、中身は届かない。
 
 型引数を持つ Library の関数と法則も同じで、`s[H]` は、`H` の中身を知らないまま1回だけ作り、接続して渡す。部品だけが宣言した型は、中身のわからない型として扱う。例外は、型引数の型が、その型を使う Library の型と互いに参照する場合である。例えば `data K { K0; K1(List[K]); }` の `s[K]` は、部品の中身が見える状態で作る。`K` と `List[K]` は核で1つの族になり、中身のわからない型での `List` とは別の族だからである。
 
@@ -73,6 +73,28 @@ yuta exchange OLD.yuta -- NEW.yuta                    # 動いたまま交換す
 `compare` は2つの仕様を並べ、共通の操作に同じ実装を入れて両方向の法則を調べる。`is false at x = Z` は、その場で `x = Z` を法則に渡すと矛盾することを核が検査したという意味。添字から取った証拠も、証明の中で使えるかを調べる。`run` の入力として使えるとは限らない。異なる答えを確認しても矛盾の証明が作れないときは、強弱だけを示す。
 
 `it is no Impl to try here` は、その実装を相手の仕様で読み直すと同じ操作になると確認できなかった、という注意。参照する定義を先までたどって比べる。表示した反例は元の実装についてのもの。`fill` の `needed` も、法則を1つ除いた仕様と元の仕様を[同じ方法で比べる](one-search.md#比較)。
+
+## 実装と証明を選ぶ
+
+[Choice.yuta](../Examples/Choice.yuta) は1ファイルで試せる。`yuta run Examples/Choice.yuta -- answer` は `L` を返す。採用を `(High, HighOnce)` に替えると、同じ利用側で `H` を返す。
+
+[Queue](../Examples/Queue/Spec.yuta) の見出しを次のように書くと、[Chain](../Examples/Queue/Chain.yuta) とその証明 ByChain を採用する。[Tagged](../Examples/Queue/Tagged.yuta) も同時に渡せる。
+
+```text
+Spec (Chain, ByChain) : Queue {
+```
+
+```sh
+cd Examples/Queue
+yuta run Spec.yuta Chain.yuta Tagged.yuta Client.yuta -- two A B
+# Held(Held(End, A), B)
+```
+
+`(Chain, ByChain) : Queue` を「項 : 型」と読む。第2成分の型は第1成分に依存する。例えば `(Tagged, ByChain)` の第2成分には `Queue(Tagged)` が必要だが、ByChain の型は `Queue(Chain)` なので合わない。`(Chain, ?order)` と書くと未完成になり、証明すべき法則を穴として表示する。型と操作の穴しかないなら `Spec I : S` と `Impl I : S`、法則の穴しかないなら `Spec P : S` と `Proof P : S` でよい。
+
+[Client](../Examples/Queue/Client.yuta) は常に `use Queue;` と書く。採用の指定で見える宣言は増えない。検査には選ばなかった候補も含む。同じ実装に対する2つの証明も別々の候補になる。指定がないときは候補が1つならそれを使う。複数なら検査はでき、実行に必要になったときに候補の一覧が出る。指定先のファイルを省いたときも仕様と利用側を検査できる。実行時にほかの候補へ切り替わることはない。
+
+`compare` と `exchange` は見出しの選択を取り除いて左右を扱う。特定の実装の中身を使う移行処理には、左右それぞれに対応する実装と証明のファイルを渡す。
 
 ## 状態を持つ部品の仕様
 

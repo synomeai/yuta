@@ -1,5 +1,6 @@
 import Yuta.Surface.Conflict
 import Yuta.Surface.Compare
+import Yuta.Surface.Choose
 open Surface UK2 UK2.Expr
 
 private def usage := "usage: yuta FILE.yuta ...                                   check
@@ -11,7 +12,13 @@ private def usage := "usage: yuta FILE.yuta ...                                 
 private abbrev Run := ExceptT String IO
 
 private def readAll (files : List String) : Run (List Module) := do
-  return (← files.mapM fun (p : String) => do MonadExcept.ofExcept (parse p (← IO.FS.readFile p))).flatten
+  let all := (← files.mapM fun (p : String) => do MonadExcept.ofExcept (parse p (← IO.FS.readFile p))).flatten
+  for warning in Choose.deferred all do IO.eprintln warning
+  return all
+
+/-- Each side of a comparison or exchange is its own program. -/
+private def readProgram (files : List String) (comparing := false) : Run (List Module) := do
+  MonadExcept.ofExcept (Choose.decided (← readAll files) comparing)
 
 /-- Modules as a file that says the same when it is read again. -/
 private def printed (ms : List Module) : Run String := do
@@ -88,7 +95,7 @@ private def idle (w : World) : List String :=
 /-- Tell what is wrong in modules that were refused with `why`. Each fault is
 told as soon as its declaration was read, and the rest is read on. Nothing that
 is found here can accept them. -/
-private def diagnose (all : List Module) (why : String) : Run UInt32 := do
+private def diagnose (all : List Module) (why : String) : Run α := do
   let told ← IO.mkRef {}
   match ← (liftM ((assessing all true).follow (tell told)) : Run (Err (Except Refused Built))) with
   | .error e => throw e
@@ -100,29 +107,40 @@ private def diagnose (all : List Module) (why : String) : Run UInt32 := do
   | .ok (.ok _) => throw why
 
 private def check (files rest : List String) : Run UInt32 := do
-  let all ← readAll files
-  match made : build all with
-  | .error e => diagnose all e
-  | .ok raw =>
-    unless raw.owed.isEmpty do
-      IO.println (unfinished raw.owed)
-      return 1
-    let b := release (← MonadExcept.ofExcept (finishBuild build all raw made))
-    if rest.isEmpty then
-      let missing := openHoles all
-      IO.println (if missing.isEmpty then "checked" else s!"checked, open: {", ".intercalate (missing.map Prod.snd)}")
-      for m in idle b.world do IO.println m
-      -- What is still open may ask for the impossible. This only warns: what a
-      -- short look finds must not decide what is accepted.
-      if let .ok (some c) := contradiction (oneName all) 1 2 300 then
-        IO.println s!"warning: {c.show}"
-    runs all b rest
-    return 0
+  let source ← readAll files
+  let choice ← MonadExcept.ofExcept (Choose.choose source)
+  let (all,others) := choice.forCheck
+  let mut owed := []
+  for ms in others do
+    match Choose.inspect ms with
+    | .error e => return ← diagnose ms e
+    | .ok holes => owed := owed ++ holes
+  let some b ← (show Run (Option (CheckedWorld build all)) from do
+    match made : build all with
+    | .error e => diagnose all e
+    | .ok raw =>
+      unless raw.owed.isEmpty && !choice.pending && owed.isEmpty do
+        let lines := Choose.inventory source [] (owed ++ raw.owed)
+        IO.println ("unfinished\n" ++ "\n".intercalate lines)
+        return none
+      return some (release (← MonadExcept.ofExcept (finishBuild build all raw made)))) | return 1
+  if let f::_ := rest then
+    if let some why := Choose.unready source choice f then throw why
+  if rest.isEmpty then
+    let missing := openHoles choice.program
+    IO.println (if missing.isEmpty then "checked" else s!"checked, open: {", ".intercalate (missing.map Prod.snd)}")
+    for m in idle b.world do IO.println m
+    -- What is still open may ask for the impossible. This only warns: what a
+    -- short look finds must not decide what is accepted.
+    if let .ok (some c) := contradiction (oneName all) 1 2 300 then
+      IO.println s!"warning: {c.show}"
+  runs all b rest
+  return 0
 
 /-- Fill holes, and Specs that nobody filled. Prints the modules that are new
 or changed; nothing is written to a file. -/
 private def fill (files : List String) (most : Nat) : Run UInt32 := do
-  let all := oneName (← readAll files)
+  let all := oneName (← readProgram files)
   -- Only to say what is wrong. Each answer below was checked by itself.
   discard <| MonadExcept.ofExcept (build all)
   if let some c ← MonadExcept.ofExcept (contradiction all) then
@@ -147,8 +165,20 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
   return 0
 
 private def compare (a b proofs : List String) : Run UInt32 := do
-  let (a,b,proofs) := (← readAll a,← readAll b,← readAll proofs)
+  let (a,b,proofs) := (← readProgram a true,← readProgram b true,← readAll proofs)
   let (a,b) := (← MonadExcept.ofExcept (toCompare a),← MonadExcept.ofExcept (toCompare b))
+  -- The Specs that a proof can fill include those named with @2. Both
+  -- interfaces stay at the front: neither contains any filler.
+  let versions ← MonadExcept.ofExcept (sideBySide a.toReadable b.toReadable true)
+  MonadExcept.ofExcept (unfilled versions.old proofs "must stay unknown while the Specs are compared")
+  let joint ← MonadExcept.ofExcept (Choose.decided (versions.all ++ proofs))
+  -- Like exchange, read the whole third group in the joint context. Even
+  -- when there are no laws left, every supplied body must check.
+  unless proofs.isEmpty do
+    let b ← MonadExcept.ofExcept (allAtOnce (oneName joint))
+    let owed := b.owed.filter (!Requirements.delegated (fun _ => true) ·)
+    unless owed.isEmpty do throw (unfinished owed)
+  let proofs := joint.drop versions.all.length
   -- What is given proves the second Spec over the holes of the first. For the
   -- other direction, compare the other way round.
   let there ← MonadExcept.ofExcept (follows a b proofs {left := 800})
@@ -172,7 +202,7 @@ private def compare (a b proofs : List String) : Run UInt32 := do
     | .unsettled ms => IO.println s!"{title}: still to be proved\n{← printed ms}"
     | .lacks x => IO.println s!"{title}: it has no {x}"
   -- The laws need not speak of all that others rely on.
-  let changed := (← MonadExcept.ofExcept (sideBySide a.toReadable b.toReadable true)).changed ++ importsChanged (interface a.modules) (interface b.modules)
+  let changed := versions.changed ++ importsChanged (interface a.modules) (interface b.modules)
   IO.println ("This compares laws about the same operations. Whether an Impl of one fits the other was not checked" ++
     if changed.isEmpty then "." else s!"; besides laws, these differ: {", ".intercalate changed}")
   -- Everything follows from laws that contradict each other.
@@ -183,8 +213,9 @@ private def compare (a b proofs : List String) : Run UInt32 := do
     | .unsettled _,_ | _,.unsettled _ => 1
     | _,_ => 0
 
-private def exchange (old new move rest : List String) : Run UInt32 := do
-  let (old,new,move) := (← readAll old,← readAll new,← readAll move)
+private def exchangeProgram (old new move : List Module) (rest : List String) : Run UInt32 := do
+  let old ← MonadExcept.ofExcept (Choose.decided old true)
+  let new ← MonadExcept.ofExcept (Choose.decided new true)
   let taken := fun (all : List Module) => return (release (← MonadExcept.ofExcept (certify build all))).readable
   let v ← MonadExcept.ofExcept (sideBySide (← taken old) (← taken new) false)
   let spec ← MonadExcept.ofExcept v.exchange
@@ -192,7 +223,7 @@ private def exchange (old new move rest : List String) : Run UInt32 := do
     IO.println (← printed [spec])
     return 1
   MonadExcept.ofExcept (unfilled v.all move "belongs to a version; give it there")
-  let all := oneName (v.all ++ [spec] ++ move)
+  let all := oneName (← MonadExcept.ofExcept (Choose.decided (v.all ++ [spec] ++ move)))
   match made : allAtOnce all with
   | .error e => throw e
   | .ok b =>
@@ -216,6 +247,16 @@ private def exchange (old new move rest : List String) : Run UInt32 := do
       if rest.isEmpty then IO.println m else IO.eprintln m
     runs program checked rest
   return 0
+
+private def exchange (old new move rest : List String) : Run UInt32 := do
+  let (a,b) := (← readAll old,← readAll new)
+  let result ← exchangeProgram a b (← readAll move) rest
+  let notices := (a ++ b).filterMap fun m => do
+    let term ← m.adoption
+    let p ← term.evidence.filter (·.startsWith "?")
+    return s!"adoption ({term.first}, {p}) for {m.name} is unfinished"
+  for msg in notices.eraseDups do IO.println msg
+  return result
 
 /-- The words of a command, and what to say of the flags that selected it once. -/
 private def commands : List (String × String) := [

@@ -12,7 +12,7 @@ Impl Recent : Policy {
     }
   }
 }
-Proof RecentAllowed : Policy for Recent {
+Proof RecentAllowed : Policy(Recent) {
   law allowed(s, o) {
     match (s, o) {
       (Zero, Take) => Empty; (Zero, Release0) => Back0; (Zero, Release1) => Back1;

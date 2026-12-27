@@ -13,7 +13,7 @@ Impl M : Exchange { use A; use B;
   }
   fn moveDoc(d) { E } fn movePart(d,p) { Q(E) }
 }
-Proof P : Exchange for M {
+Proof P : Exchange(M) {
   law movedDoc(d) { Both(d,E) }
   law movedPart(d,p) { Pair(d,E,movedDoc(d),p,Q(E)) }
   law doc_same { Both(D,E) }

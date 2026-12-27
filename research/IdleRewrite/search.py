@@ -8,7 +8,7 @@ def trial(tag,src,others=[]):
         if not rc:
             # fill prints only the modules it supplies. Retain the other inputs.
             if tag in ('early','hole'):
-                text=src.split('Proof P : S for I')[0]+text+'\n'+('Library L '+src.split('Library L ')[1] if tag=='hole' else '')
+                text=src.split('Proof P : S(I)')[0]+text+'\n'+('Library L '+src.split('Library L ')[1] if tag=='hole' else '')
             if tag=='opaque':text=src.split('Library L')[0]+text
             q=work/'out.yuta';q.write_text(text)
             result=cli(m,*others,q)[:2]

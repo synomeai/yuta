@@ -84,7 +84,7 @@ Impl N : New {{ data Y {{ B0; B1; }} fn start2 {{ B{b} }}
 Impl M : Exchange {{ use O; use N; data R(x: X,y: Y) {{ {rows} }}
   fn move(x) {{ match x {{ A0 => B{m[0]}; A1 => B{m[1]}; }} }}
 }}
-Proof P : Exchange for M {{
+Proof P : Exchange(M) {{
   law root {{ R{a}{b} }}
   law moved(x) {{ match x {{ A0 => R0{m[0]}; A1 => R1{m[1]}; }} }}
   law ticks(x,y,r) {{ match r {{ {arms(lambda i,j:f'R{f[i]}{g[j]}')} }} }}

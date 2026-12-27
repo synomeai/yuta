@@ -1,4 +1,4 @@
-Proof BlocksRight : Magnitudes for Blocks {
+Proof BlocksRight : Magnitudes(Blocks) {
   law right(a, b) {
     match a { 0 => refl; S(i) => rewrite right(i, b); refl; }
   }

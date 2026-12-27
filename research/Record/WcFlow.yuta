@@ -58,7 +58,7 @@ Impl Wc : Flow {
     Counted(a: Bytes, r: Bytes, v: Count, e: v == count(r, Count.none)): Holds(a, r, End, Of(v));
   }
 }
-Proof WcSums : Flow for Wc {
+Proof WcSums : Flow(Wc) {
   law nothing(arg) { Counted(arg, End, Count.none, refl) }
   law append(r: Bytes, b: Bytes, c: Count): count(cat(r, b), c) == count(b, count(r, c)) {
     match r { End => refl; More(x, q) => append(q, b, see(c, x)); }

@@ -374,6 +374,17 @@ private partial def items : P (List Item) := do
   let x ← item
   return x :: (← items)
 
+private def evidence : P String := do
+  let t ← peek
+  unless ← eat "?" do return ← moduleName
+  let next_ ← peek
+  unless next_.word && next_.pos.line == t.pos.line && next_.pos.col == t.pos.col + 1 do
+    fail t.pos "expected a proof hole such as '?order'"
+  let (p,x) ← ident
+  unless !isUpper x && !builtin.contains x do
+    fail p "expected a proof hole such as '?order'"
+  return "?" ++ x
+
 private def moduleP : P Module := do
   let t ← next
   let role ← match t.text with
@@ -382,7 +393,21 @@ private def moduleP : P Module := do
     | "Proof" => pure .proof
     | "Library" => pure .library
     | _ => fail t.pos s!"expected Spec, Impl, Proof or Library before {describe t}"
-  let x ← moduleName
+  let (x,adoption) ← if role == .spec && (← is "(") then do
+      let p ← next
+      let impl ← moduleName
+      want ","
+      let proof ← evidence
+      want ")"
+      want ":"
+      pure (← moduleName, some (⟨p.pos,impl,some proof⟩ : Adoption))
+    else do
+      let p := (← peek).pos
+      let x ← moduleName
+      if role == .spec && (← is ":") then
+        discard next
+        pure (← moduleName,some ⟨p,x,none⟩)
+      else pure (x,none)
   let fills := role == .impl || role == .proof
   let named := fun (may : Bool) (word : String) => do
     unless ← is word do return none
@@ -390,11 +415,20 @@ private def moduleP : P Module := do
     discard next
     some <$> moduleName
   let of ← named fills ":"
-  let via ← named (role == .proof) "for"
+  if ← is "for" then
+    let p ← next
+    let i := (← peek).text
+    fail p.pos s!"'for' is no longer used; write 'Proof {x} : {of.getD "Spec"}({i})'"
+  let via ← if role == .proof && (← is "(") then do
+      discard next
+      let i ← moduleName
+      want ")"
+      pure (some i)
+    else pure none
   if fills && of.isNone then
     fail t.pos s!"{t.text} {x} must name the Spec it fills, as in '{t.text} {x} : Name'"
   want "{"
-  return ⟨t.pos,role,x,of,via,← items⟩
+  return ⟨t.pos,role,x,of,via,← items,adoption⟩
 
 private partial def modules : P (List Module) := do
   if (← peek).text == "" then return []

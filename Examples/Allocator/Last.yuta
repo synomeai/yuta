@@ -26,7 +26,7 @@ Impl Last : Allocator {
   fn close(s) { match s { Flat(m) => Done; } }
 }
 
-Proof ByLast : Allocator for Last {
+Proof ByLast : Allocator(Last) {
   law none(a: N, n: N): fits(End, a, n) == No { match a { 0 => refl; S(i) => refl; } }
   law extend(c: Cell, r: Mem, n: N, p: Pick, h: Legal(r, n, p)):
       Legal(Next(c, r), n, prefer(Next(c, r), n, p)) {
