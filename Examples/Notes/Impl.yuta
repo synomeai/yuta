@@ -1,0 +1,26 @@
+Impl Server : Notes {
+  use Protocol;
+  fn decide(v: Name, u: Name, yes: Turn): Turn {
+    match same(v, u) { Yes => yes; No => Say(Denied); }
+  }
+  fn handle(t: Turn, e: Event): Turn {
+    match e {
+      Login(u, k) => Ask(Check(u, k));
+      Read(u) => match t {
+        Say(Welcome(v)) => decide(v, u, Ask(Load(u)));
+        Say(Page(v, b)) => decide(v, u, Ask(Load(u)));
+        _ => Say(Denied);
+      };
+      Hear(OK(u)) => match t {
+        Ask(Check(v, k)) => decide(v, u, Say(Welcome(u)));
+        _ => Say(Denied);
+      };
+      Hear(Note(u, b)) => match t {
+        Ask(Load(v)) => decide(v, u, Say(Page(u, b)));
+        _ => Say(Denied);
+      };
+      Hear(Failed) => Say(Denied);
+    }
+  }
+  fn serve(h) { match h { Start => Ready; More(r, e) => handle(serve(r), e); } }
+}

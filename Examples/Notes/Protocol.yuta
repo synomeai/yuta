@@ -1,0 +1,46 @@
+// The caller owns this entire protocol. No trusted session or proof comes from the input.
+Library Protocol {
+  data Name { Ann; Bob; }
+  data Word { End; A(Word); B(Word); }
+  data Answer { OK(Name); Note(Name, Word); Failed; }
+  // In chronological order, with the newest event on the right.
+  data Event { Login(Name, Word); Read(Name); Hear(Answer); }
+  data History { Start; More(History, Event); }
+  data Query { Check(Name, Word); Load(Name); }
+  data Result { Welcome(Name); Page(Name, Word); Denied; }
+  data Turn { Ready; Ask(Query); Say(Result); }
+
+  data Who { Nobody; User(Name); }
+  data Bit { No; Yes; }
+  fn same(x: Name, y: Name): Bit {
+    match (x, y) { (Ann, Ann) => Yes; (Bob, Bob) => Yes; _ => No; }
+  }
+  fn active(t: Turn): Who {
+    match t { Say(Welcome(u)) => User(u); Say(Page(u, b)) => User(u); _ => Nobody; }
+  }
+  fn checking(t: Turn): Who { match t { Ask(Check(u, k)) => User(u); _ => Nobody; } }
+  fn loading(t: Turn): Who { match t { Ask(Load(u)) => User(u); _ => Nobody; } }
+  fn allow(w: Who, u: Name, good: Turn): Turn {
+    match w {
+      Nobody => Say(Denied);
+      User(v) => match same(v, u) { Yes => good; No => Say(Denied); };
+    }
+  }
+
+  // Each input consumes the previous turn. A fresh login supersedes it.
+  // A failure or an unexpected input clears the session. A page permits another read.
+  fn rule(t: Turn, e: Event): Turn {
+    match e {
+      Login(u, k) => Ask(Check(u, k));
+      Read(u) => allow(active(t), u, Ask(Load(u)));
+      Hear(OK(u)) => allow(checking(t), u, Say(Welcome(u)));
+      Hear(Note(u, b)) => allow(loading(t), u, Say(Page(u, b)));
+      Hear(Failed) => Say(Denied);
+    }
+  }
+
+  data Allowed(h: History, t: Turn) {
+    Initial: Allowed(Start, Ready);
+    Step(h: History, t: Turn, e: Event, p: Allowed(h, t)): Allowed(More(h, e), rule(t, e));
+  }
+}

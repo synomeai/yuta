@@ -1,0 +1,5 @@
+Spec Notes {
+  use Protocol;
+  fn serve(h: History): Turn;
+  law conversation(h: History): Allowed(h, serve(h));
+}
