@@ -1,15 +1,43 @@
-// What a parser needs to know of a language.
+// What a grammar is: for each name, the ways to read it. Nothing here says
+// how to find the right one.
 Spec Grammar {
   data Answer { No; Yes; }
+  data Nat { 0; S(Nat) = 1; }
   data Kind;
   data Name;
+  // What a token carries besides its kind.
   data Stuff;
+  data Token { Token(Kind, Stuff); }
+  data Tokens { End; Next(Token, Tokens); }
+
   data Symbol { Eat(Kind); Read(Name); }
   data Symbols { None; Then(Symbol, Symbols); }
-  data Choice { Never; By(Symbols); }
-  // The kind of what follows the last token.
-  fn end: Kind;
+  data Ways { NoWay; Way(Symbols, Ways); }
+  fn start: Name;
+  fn ways(x: Name): Ways;
   fn fits(wanted: Kind, found: Kind): Answer;
-  // How to go on with a name, by the next two tokens.
-  fn choose(x: Name, a: Kind, b: Kind): Choice;
+
+  // A tree for a list of symbols: a token for `Eat`, for `Read` the number of a way and the tree of it.
+  data Tree { Done; Leaf(Token, Tree); Node(Nat, Tree, Tree); }
+  data Choice { Never; By(Symbols); }
+  fn way(ws: Ways, i: Nat): Choice {
+    match ws { NoWay => Never; Way(p, r) => match i { 0 => By(p); S(j) => way(r, j); }; }
+  }
+  fn kind(t: Token): Kind { match t { Token(k, s) => k; } }
+  fn both(a: Answer, b: Answer): Answer { match a { Yes => b; No => No; } }
+  fn follows(t: Tree, ss: Symbols): Answer {
+    match t {
+      Done => match ss { None => Yes; _ => No; };
+      Leaf(k, r) => match ss { Then(Eat(w), q) => both(fits(w, kind(k)), follows(r, q)); _ => No; };
+      Node(i, c, r) => match ss {
+        Then(Read(x), q) => match way(ways(x), i) { By(p) => both(follows(c, p), follows(r, q)); Never => No; };
+        _ => No;
+      };
+    }
+  }
+  // The text of a tree.
+  fn join(a: Tokens, b: Tokens): Tokens { match a { End => b; Next(t, r) => Next(t, join(r, b)); } }
+  fn show(t: Tree): Tokens {
+    match t { Done => End; Leaf(k, r) => Next(k, show(r)); Node(i, c, r) => join(show(c), show(r)); }
+  }
 }

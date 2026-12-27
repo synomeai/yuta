@@ -32,6 +32,10 @@ root = "Tests.Qualified"
 name = "one-link"
 root = "Tests.OneLink"
 
+[[lean_exe]]
+name = "one-parser"
+root = "Tests.OneParser"
+
 # The loop that connects a checked step function with real files.
 [[lean_exe]]
 name = "host"
@@ -97,3 +101,7 @@ root = "research.tests.OneKernels"
 [[lean_exe]]
 name = "verified-context"
 root = "research.tests.VerifiedContext"
+
+[[lean_exe]]
+name = "round-trip"
+root = "Tests.RoundTrip"

@@ -240,7 +240,19 @@ structure World where
   taken : Renaming := {}
   /-- The short forms, by where they are written. -/
   shorts : Std.HashMap Pos Short := {}
+  /-- For each `rewrite`, by where it is written, a goal that it left as it was.
+  One text can be read for several cases or types, so there is none once it has
+  changed a goal. -/
+  rewrites : Std.HashMap Pos (Option String) := {}
   deriving Inhabited
+
+/-- What a reading of the `rewrite` at `p` did. -/
+def World.rewrote (w : World) (p : Pos) (idle : Option String) : World :=
+  {w with rewrites := w.rewrites.insert p ((w.rewrites.getD p idle).bind fun g => idle.map fun _ => g)}
+
+/-- Take over what `v` found out about places in the source. -/
+def World.learn (w v : World) : World :=
+  v.rewrites.fold World.rewrote {w with shorts := v.shorts.fold (·.insert) w.shorts}
 
 abbrev M := StateT World (Except Refusal)
 
@@ -293,6 +305,20 @@ def anyVar (p : Nat → Bool) (t : Expr) : Bool :=
   mapVars (fun d i => if p i then .univ 0 else .var (i+d)) 0 t != t
 
 def uses (i : Nat) : Expr → Bool := anyVar (· == i)
+
+/-- The free variables of a term, as the bits of a number. -/
+def free : Expr → Nat
+  | .var i => 1 <<< i
+  | .univ _ | .global _ => 0
+  | .pi _ _ a t | .lam _ _ a t | .sigma _ _ a t => free a ||| free t >>> 1
+  | .app f x => free f ||| free x
+  | .pack a x y => free a ||| free x ||| free y
+  | .split x m b => free x ||| free m >>> 1 ||| free b >>> 2
+  | .fam _ xs | .intro _ _ xs => all xs
+  | .elim _ _ m bs x => free m ||| all bs ||| free x
+where all : List Expr → Nat
+  | [] => 0
+  | x::xs => free x ||| all xs
 
 /-- A cheap test that two terms may be equal, before comparing them whole. -/
 def sameHead : Expr → Expr → Bool
@@ -551,14 +577,19 @@ structure Waiting where
   call : Expr
   proof : Expr
   type : Expr
+  /-- A `match` in the source asked for the name, so it stays while anything
+  inside the call waits. -/
+  asked : Bool := false
   deriving Inhabited
 
 /-- Whether a call waits for a variable, or for what fills a hole. The
-recursion may return a function, applied to the arguments that change. -/
-def waits : Expr → Bool
+recursion may return a function, applied to the arguments that change. With
+`inside`, the value it takes apart may be the one that waits. -/
+def waits (inside := false) : Expr → Bool
   | .elim _ _ _ _ (.var _) => true
+  | .elim _ _ _ _ x => inside && waits inside x
   | .app (.var _) _ | .app (.global _) _ => true
-  | .app f _ => waits f
+  | .app f _ => waits inside f
   | _ => false
 
 /-- Whether the name still stands for an unknown result. Matching the result
@@ -568,7 +599,7 @@ def Waiting.unknown (w : Waiting) : Bool := w.name matches .var _
 /-- How to say things: the name for a call that waits, or the call once its
 variable is known, since it can go on then. -/
 def Waiting.better (w : Waiting) : Option (Bool × Expr × Expr) :=
-  if waits w.call then some (true,w.call,w.name)
+  if waits w.asked w.call then some (true,w.call,w.name)
   else if w.unknown then some (false,w.name,w.call)
   else none
 
@@ -593,7 +624,7 @@ def Scope.mapTerms (s : Scope) (f : Expr → Expr) : Scope :=
     sites := s.sites.map fun r => {r with
       part := f r.part, result := f r.result
       fixed := r.fixed.map fun (q,x) => (q,f x)}
-    waiting := s.waiting.map fun w => ⟨f w.name,f w.call,f w.proof,f w.type⟩}
+    waiting := s.waiting.map fun w => {w with name := f w.name, call := f w.call, proof := f w.proof, type := f w.type}}
 
 /-- What to replace in this scope, and by what, with the equation for it.
 Calls that can go on come first. A name may occur in a later call, so the

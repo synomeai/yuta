@@ -123,7 +123,7 @@ mutant(box[1], "=> x; }", "=> open(b); }", "open", [box[0]], [box[2]])
 mutant(box[2], "rewrite opens(flip(b));", "", "the two sides differ", [box[0]])
 accepts([NEST], "steps", "1", says="1")
 accepts([NEST], "count", "Node(Yes, Cons(Node(No, Nil), Nil))", says="(2, 2)")
-mutant(NEST, "rewrite sames(r, n); ", "", "does not occur")
+mutant(NEST, "rewrite sames(r, n); ", "", "this rewrite leaves the goal as it is")
 mutant(NEST, "fn tags(a: List[Nat], b: List[Bit]): List[(Nat, Bit)]", "fn tags(a: List[Nat], b: List[Bit]): List[(Bit, Nat)]", "type")
 
 # A queue known only by the name of its state, and a user of it.
@@ -211,7 +211,7 @@ accepts([sort / "Spec.yuta", sort / "Order.yuta"])
 accepts([sort / f"{n}.yuta" for n in ("Spec", "Direct", "Order")], "arrange", "Quad(High, Low, High, Low)",
         says="Quad(Low, Low, High, High)")
 mutant(sort / "Order.yuta", "left(middle(right(left(middle(left(r))))))", "left(middle(right(left(middle(r)))))",
-       "does not occur", [sort / "Spec.yuta"])
+       "this rewrite leaves the goal as it is", [sort / "Spec.yuta"])
 mutant(sort / "Direct.yuta", "Quad(Low, High, c, d); _", "Quad(High, Low, c, d); _", "the two sides differ",
        [sort / "Spec.yuta"], [sort / "Order.yuta"])
 machine = HERE / "Machine"
@@ -529,18 +529,46 @@ mutant(pairs, "law apart(a: Value, b: Value, e: Two(a, b) == Unit)", "law apart(
 lexer = [HERE / "Lexer" / f"{n}.yuta" for n in ("Spec", "Direct", "Proof")]
 accepts(lexer, says="checked")
 for old, new, reason in (("Cut(Put(c, w), ps)", "Cut(w, ps)", "the two sides differ"),
-                         ("from(r, start(c))", "from(r, Full)", "does not occur in the goal"),
-                         ("from(r, n)", "from(r, m)", "does not occur in the goal")):
+                         ("from(r, start(c))", "from(r, Full)", "this rewrite leaves the goal as it is"),
+                         ("from(r, n)", "from(r, m)", "this rewrite leaves the goal as it is")):
     mutant(lexer[1], old, new, reason, before=lexer[:1], after=lexer[2:])
 
-# The parser: its laws hold for every grammar, here with a small one.
-parser = [HERE / "Parser" / f"{n}.yuta" for n in ("Grammar", "Brackets", "Spec", "Direct", "Proof")]
-accepts(parser, says="checked")
-accepts([parser[0], HERE / "Parser/Yuta.yuta", *parser[2:]], says="checked")
-for old, new, reason in (("leaf(k, parse(m, q, r))", "leaf(k, parse(m, q, ts))", "absurd needs an equation"),
-                         ("node(c, parse(m, q, r))", "parse(m, q, r)", "does not occur in the goal"),
-                         ("Never => Bad(ts)", "Never => Good(Done, ts)", "use inject")):
-    mutant(parser[3], old, new, reason, before=parser[:3], after=parser[4:])
+# Two parsers for one Spec. Their proofs hold for every grammar that one token
+# decides, here with a small one and with the grammar of yuta.
+def parser(*names):
+    return [HERE / "Parser" / f"{n}.yuta" for n in names]
+
+
+GENERAL = parser("Grammar", "Action", "Sets", "Lookahead", "Spec")
+SMALL, YUTA = parser("Brackets"), parser("Yuta", "YutaSets", "Syntax", "YutaAction")
+for way in ("Descent", "Machine"):
+    accepts([*GENERAL, *SMALL, *parser(way, f"{way}Proof")], says="checked")
+    accepts([*GENERAL, *YUTA, *parser(way, f"{way}Proof")], says="checked")
+for way, old, new, reason in (("Descent", "word(k, read(m, q, r))", "word(k, read(m, q, ts))", "absurd needs an equation"),
+                              ("Descent", "part(build(x, i, vs), read(m, q, r))", "read(m, q, r)", "the two sides differ"),
+                              ("Machine", "put(vs, k), st, r)", "vs, st, r)", "type mismatch")):
+    mutant(parser(way)[0], old, new, reason, before=[*GENERAL, *SMALL], after=parser(f"{way}Proof"))
+# Two ways that begin alike, and a table that is wrong at one place.
+mutant(SMALL[0], "Eat(Left)", "Eat(Right)", "the two sides differ", before=GENERAL, after=parser("Descent", "DescentProof"))
+mutant(SMALL[0], "fn empty(x) { Yes }", "fn empty(x) { No }", "the two sides differ", before=GENERAL, after=parser("Descent", "DescentProof"))
+
+# An Impl may use what fills another Spec, and then knows it. Nobody else does.
+with tempfile.TemporaryDirectory() as d:
+    path = pathlib.Path(d) / "Known.yuta"
+    known = """Spec S { data A; fn a: A; }
+Spec R { use S; fn other(x: A): A; law moves: other(a) == a; }
+Impl X : S { data A { P; Q; } fn a { P } }
+Impl Y : R { use X; fn other(x) { match x { P => P; Q => P; } } }
+Proof Z : R for Y { use X; law moves { refl } }
+"""
+    path.write_text(known)
+    accepts([path], says="checked")
+    path.write_text(known.replace("Impl Y : R { use X;", "Impl Y : R {"))
+    rejects([path], "Z uses X, so Y has to use it as well")
+    path.write_text(known.replace("use X;", ""))
+    rejects([path], "the contents of A are not public here")
+    path.write_text(known.replace("Impl X : S {", "Impl X : S { use Y;"))
+    rejects([path], "Specs are filled in a circle")
 
 # A type whose indices use what its Spec leaves open.
 REACH = HERE / "Reach.yuta"

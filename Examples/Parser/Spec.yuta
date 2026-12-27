@@ -1,52 +1,14 @@
-// A parser for every grammar that is decided by the next two tokens.
+// A parser gives the meaning of a text, exactly when the grammar has a tree for it.
 Spec Parser {
   use Grammar;
-  data Nat { Zero; Suc(Nat); }
-  data Token { Token(Kind, Stuff); }
-  data Tokens { End; Next(Token, Tokens); }
-  fn kind(t: Token): Kind { match t { Token(k, s) => k; } }
-  fn first(ts: Tokens): Kind { match ts { End => end; Next(t, r) => kind(t); } }
-  fn second(ts: Tokens): Kind { match ts { End => end; Next(t, r) => first(r); } }
-  fn join(a: Tokens, b: Tokens): Tokens { match a { End => b; Next(t, r) => Next(t, join(r, b)); } }
+  use Action;
+  // `Bad` holds what was left when the parser gave up. Where that is, is not promised.
+  data Parsed { Bad(Tokens); Good(Value); }
+  fn parse(ts: Tokens): Parsed;
 
-  // Trees for a list of symbols: a token for `Eat`, the trees of a choice for `Read`.
-  data Trees { Done; Leaf(Token, Trees); Node(Trees, Trees); }
-  fn show(t: Trees): Tokens {
-    match t { Done => End; Leaf(k, r) => Next(k, show(r)); Node(c, r) => join(show(c), show(r)); }
-  }
-  fn ahead(x: Name, ts: Tokens): Choice { choose(x, first(ts), second(ts)) }
-  // Whether the trees follow the grammar when `rest` comes after them.
-  fn follows(t: Trees, ss: Symbols, rest: Tokens): Answer {
-    match t {
-      Done => match ss { None => Yes; _ => No; };
-      Leaf(k, r) => match ss {
-        Then(Eat(w), q) => match fits(w, kind(k)) { Yes => follows(r, q, rest); No => No; };
-        _ => No;
-      };
-      Node(c, r) => match ss {
-        Then(Read(x), q) => match ahead(x, join(show(c), join(show(r), rest))) {
-          By(p) => match follows(c, p, join(show(r), rest)) { Yes => follows(r, q, rest); No => No; };
-          Never => No;
-        };
-        _ => No;
-      };
-    }
-  }
-
-  // `Bad` tells where the text stops following the grammar, `Out` that the number was too small.
-  data Parsed { Out; Bad(Tokens); Good(Trees, Tokens); }
-  fn parse(n: Nat, ss: Symbols, ts: Tokens): Parsed;
-
-  // The trees hold every token that was read, and follow the grammar.
-  law whole(n: Nat, ss: Symbols, ts: Tokens, t: Trees, rest: Tokens, e: parse(n, ss, ts) == Good(t, rest)):
-      join(show(t), rest) == ts;
-  law right(n: Nat, ss: Symbols, ts: Tokens, t: Trees, rest: Tokens, e: parse(n, ss, ts) == Good(t, rest)):
-      follows(t, ss, rest) == Yes;
-  // Trees that follow the grammar are found, whenever the number is large enough for them.
-  fn add(a: Nat, b: Nat): Nat { match a { Zero => b; Suc(k) => Suc(add(k, b)); } }
-  fn steps(t: Trees): Nat {
-    match t { Done => Suc(Zero); Leaf(k, r) => Suc(steps(r)); Node(c, r) => Suc(add(steps(c), steps(r))); }
-  }
-  law finds(t: Trees, ss: Symbols, rest: Tokens, more: Nat, e: follows(t, ss, rest) == Yes):
-      parse(add(steps(t), more), ss, join(show(t), rest)) == Good(t, rest);
+  fn whole: Symbols { Then(Read(start), None) }
+  law right(ts: Tokens, v: Value, e: parse(ts) == Good(v)):
+      (t: Tree, (show(t) == ts, follows(t, whole) == Yes, mean(t, whole) == Part(v, Empty)));
+  law finds(t: Tree, v: Value, e: follows(t, whole) == Yes, f: mean(t, whole) == Part(v, Empty)):
+      parse(show(t)) == Good(v);
 }
