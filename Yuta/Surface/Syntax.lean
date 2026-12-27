@@ -180,7 +180,7 @@ theorem bare_or (m x : String) : x = bare m x ∨ x = m ++ "." ++ bare m x := by
   · exact .inl rfl
 
 /-- The name of a type or of a constructor. A constructor may be a number. -/
-def isUpper (x : String) : Bool := (lastName x).front.isUpper || isNumeral x
+def isUpper (x : String) : Bool := (lastName x).front.isUpper || isNumeral (lastName x)
 
 /-- The smallest number that a constructor writes. A name that is a number says it. -/
 def Ctor.least (c : Ctor) : Option Nat := c.adds <|> if isNumeral c.name then c.name.toNat? else none
