@@ -1,93 +1,85 @@
-# yuta
+# Yuta
 
-[研究・開発索引](docs/index.md) · [yuta の原則](docs/principles.md)
+[日本語](README.ja.md) · [Examples](Examples/README.md) · [Theory](docs/theory.md) · [Apache 2.0](LICENSE)
 
-yuta は、大きなソフトウェアの部品を一つずつ交換しながら、必要な性質が今も成立するかを確かめるための言語です。
+**Yuta is a programming language for checking that a replacement implementation still keeps the promises your code relies on.** Write those promises once, then check each implementation against them.
 
-たとえば、保存したデータを読み戻せることを保証したいとします。新しい書き込み処理を導入しても、以前のデータは読める必要があります。そこで旧版と新版の書き手に同じ仕様を適用し、読み手を共有します。
+Yuta is a research preview. The language and command line may change.
 
-| 役割 | この例で書くこと |
+## What happens when you replace a file converter?
+
+Suppose a converter upgrades a file from V1 to V2. It must keep the contents intact. If it cannot upgrade the file, it must return the original input and explain why.
+
+| Input | Expected result |
 |---|---|
-| Spec | 書いた値を読み出すと元に戻るという法則 |
-| Impl | 旧版の書き手、新版の書き手、共通の読み手 |
-| Proof | 選んだ書き手と読み手の組ごとに法則が成り立つ根拠 |
+| V1 followed by data | Change the header to V2 and keep the data |
+| V1 alone | Report a truncated file and return the original input |
+| Empty input | Report a missing header |
+| Any other header | Report an unknown format and return the original input |
 
-新版の書き手だけを変更したとき、旧版の証明が変更箇所に依存しなければ再利用したい。読み手を変更したときは両方の証明への影響を調べたい。どちらの場合も、最初から検査したときと同じ判定を得ることが目標です。
+Here is the success rule from [the specification](Examples/Format/Spec.yuta).
 
-## 始める
+```text
+law success(x: Byte, tail: List[Byte]):
+  upgrade(Cons(V1, Cons(x, tail))) == Ok(Cons(V2, Cons(x, tail)));
+```
 
-Lean の道具 [elan](https://github.com/leanprover/elan) を入れておくと、[指定の版の Lean](lean-toolchain) は最初のビルドのときに自動で入ります。ほかのライブラリは使いません。
+`Cons` puts one item at the front of a list. The same `x` and `tail` appear on both sides, so the rule covers every nonempty payload in this model.
 
-~~~sh
-lake build -q                       # コマンド yuta を作る
+- **Spec** declares the operations and laws.
+- **Impl** defines how the operations work. [Direct](Examples/Format/Direct.yuta) returns the original input on failure. [Rebuild](Examples/Format/Rebuild.yuta) reconstructs it.
+- **Proof** shows why each law holds for that implementation. Look below the implementation in either file.
+
+## Try it
+
+Install [elan](https://github.com/leanprover/elan) and run these commands from the repository root. The first build downloads the [pinned Lean toolchain](lean-toolchain) if needed.
+
+```sh
+lake build -q
+yuta=.lake/build/bin/yuta
 d=Examples/Format
-# 仕様、実装、証明を検査する
-.lake/build/bin/yuta $d/Spec.yuta $d/Direct.yuta
+
+"$yuta" "$d/Spec.yuta" "$d/Direct.yuta"
 # checked
-# 検査してから実行する
-.lake/build/bin/yuta run $d/Spec.yuta $d/Direct.yuta -- upgrade 'Cons(V1, Cons(Data, Nil))'
+
+"$yuta" run "$d/Spec.yuta" "$d/Direct.yuta" -- upgrade 'Cons(V1, Cons(Data, Nil))'
 # Ok(Cons(V2, Cons(Data, Nil)))
-# 別の実装に交換する
-.lake/build/bin/yuta run $d/Spec.yuta $d/Rebuild.yuta -- upgrade 'Cons(V1, Cons(Data, Nil))'
-# 書きかけの所に、何が使えて何が要るかを見る
-.lake/build/bin/yuta $d/Spec.yuta $d/Draft.yuta
-~~~
 
-Spec、Impl、Proof は同じ言葉で書きます。自分の部品を書くときは、[書き方](docs/language.md)と[例の案内](Examples/README.md)から始めてください。
+"$yuta" run "$d/Spec.yuta" "$d/Rebuild.yuta" -- upgrade 'Cons(V1, Nil)'
+# Err(Truncated, Cons(V1, Nil))
+```
 
-## 穴を埋める、比べる、交換する
+### Break a promise
 
-書きかけの所に入る式や証明は、処理系に探させられます。見つかった候補は、人が書いたものと同じ検査を通ったときだけ表示します。[使い方と限界](docs/one-search.md)
+In a copy of `Direct.yuta`, replace the successful return value `Ok(Cons(V2, Cons(x, tail)))` with `Ok(Cons(V1, Cons(x, tail)))`. Check the edited file against the original specification. Yuta reports a concrete input that exposes the bug.
 
-~~~sh
-d=Examples/Queue
-# 仕様から実装と証明を作る
-.lake/build/bin/yuta fill Examples/Format/Spec.yuta
-# 二つの仕様のどちらが強いかを調べる
-.lake/build/bin/yuta compare OLD.yuta -- NEW.yuta
-# 動いている部品の状態を、新しい部品に移して続ける
-.lake/build/bin/yuta exchange $d/Spec.yuta $d/Chain.yuta -- $d/Spec.yuta $d/Tagged.yuta \
-  -- $d/Move.yuta -- live A B C
-# Held(Held(Held(End, A), B), C)
-~~~
+```text
+the law success is false at x = V1, tail = Nil
+```
 
-Spec・Impl・Proof はすべて AI に書かせられます。守りたい法則と、その意味を決める依存先は利用側が別に持ち、提案された実装をその仕様で検査します。仕様の側を変えられると結果が逆転する例は [B4.0](docs/design/b40.md) にあります。
+The converter left the V1 header in place. The proof failed even though the return type was still correct.
 
-以前の構文と、そのコマンド `yuta-old`、`yuta-gen` は 2026-12-25 に外しました。タグ `archive/yuta-old` で読めます。[外したものと代わり](docs/history/removed-commands.md)
+## What does a proof cover?
 
-## 判断に迷ったとき
+A proof covers the laws you wrote. This example models a file as a list of symbols. It says nothing about disk writes or power failures. Two implementations can also differ in any behavior the specification leaves open.
 
-部品の配り方、互換性の言い方、新しい機能の入れ方は、[yuta の原則](docs/principles.md)から決めます。根拠になる定理と、まだ証明していないことを並べて書いてあります。
+Yuta combines dependent types with quantitative usage rules. Its kernel tracks how terms use resources. The [Lean development](Yuta/Kernel/README.md) includes [strong normalization for typed terms](Yuta/Kernel/Parameters/Strong.lean) and [agreement between the kernel and the execution machine](Yuta/Kernel/OneContext/Runs.lean) under the hypotheses in those files. These results do not establish end-to-end memory safety of native code.
 
-## 何がどこにあるか
+## Explore further
 
-| 場所 | 内容 |
-|---|---|
-| [Yuta/Surface](Yuta/Surface) | 処理系。構文解析、検査、実行、探索と、それについての証明 |
-| [Yuta/Kernel](Yuta/Kernel/README.md) | 核。型と使用量の規則、検査器、その正しさの証明 |
-| [Examples](Examples/README.md) | `.yuta` で書いた例 |
-| [Tests](Tests) | 試験。`python3 Tests/run.py` で走らせる |
-| [docs](docs/index.md) | 文書。書き方、理論、設計、経緯 |
-| [research](research/README.md) | 模型、以前の核、実験の記録。`yuta` は使わない |
+Most detailed guides are in Japanese.
 
-| 知りたいこと | 読むもの |
-|---|---|
-| 書き方と制限 | [一つの言葉での書き方](docs/language.md) |
-| 核の規則、主定理、証明の状態 | [理論の地図](docs/theory.md) |
-| 何を試し、何が成り立たなかったか | [仮説と検証結果の一覧](docs/hypotheses.md) |
-| 部品の配り方、互換性の言い方 | [yuta の原則](docs/principles.md) |
-| 完成条件 | [完成条件と実装順序](docs/v5-completion.md) |
+- [Language guide](docs/language.md) and [examples](Examples/README.md) for writing a component.
+- [Queue](Examples/Queue) for moving state between implementations. The [Japanese walkthrough](README.ja.md) includes the command.
+- [Theory and proof status](docs/theory.md) for assumptions and limitations.
+- [Research notes](research/README.md) for experiments and earlier designs.
 
-## 証明と試験を確かめる
+To check the Lean development and run the language tests, use Python 3 and the pinned toolchain.
 
-~~~sh
-lake build Yuta        # 核と処理系の証明を全部検査する
+```sh
+lake build Yuta
 lake build Tests source-meaning one-link host
-python3 Tests/run.py   # 言語の試験
-~~~
+python3 Tests/run.py
+```
 
-`lake build Research` は、文書が根拠にしている模型と以前の核を検査します。
-
-## ライセンス
-
-[Apache License 2.0](LICENSE)
+Licensed under the [Apache License 2.0](LICENSE).
