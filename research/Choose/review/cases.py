@@ -55,10 +55,13 @@ Proof Q : S(I) { law b { refl } }'''
         expect(args,1,'needs an implementation')
         expect(args,code,word,exe='../MN/'+y)
     put((d/'cycle.yuta').read_text())
+    expect([p],0,'checked')
     expect(['run',p,'--','f'],0,'L')
+    before=[run(y,*args) for args in commands(p)[3:]]
     put(p.read_text().replace('Spec A','Spec X'))
     expect([p],0,'checked')
     expect(['run',p,'--','f'],0,'L')
+    assert before==[run(y,*args) for args in commands(p)[3:]]
     x=p.read_text()
     put(x.replace('Spec D','Spec Y'))
     expect([p],1,'circle')
@@ -67,7 +70,9 @@ Proof Q : S(I) { law b { refl } }'''
     put(p.read_text().split('Impl Y')[0])
     expect(['run',p,'--','f'],0,'L')
     reject(d/'pending.yuta','P: nothing fills S.b','?p : S(I)','S.a','S.b')
-    expect([d/'orphan.yuta'],0,'open','Q was not checked because I was not given')
+    for args, code, word in zip(commands(d/'orphan.yuta'),[0,1,1,0,1],
+                               ['open','not given','not given','equivalent','Spec Exchange']):
+        expect(args,code,word,'Q was not checked because I was not given')
     expect([put((d/'orphan.yuta').read_text()+i)],1,'unknown name bad')
 with TemporaryDirectory(dir=tmp) as td:
     z=Path(td,'z.yuta')

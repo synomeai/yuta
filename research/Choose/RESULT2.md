@@ -2,7 +2,9 @@
 |---|---|---|
 |extra|compare が bad を読まず equivalent|compare・exchange とも追加の Proof と Impl の bad を拒否（合格）|
 |cycle|X,D の採用で未採用の Y と循環|X,D は checked、run f は L。採用した X,Y の循環は拒否|
-|ready・pending・body|独立の組や宣言不足で他の穴が消える|ready は S.a と目標、pending は P の S.b と ?p の法則、body は S.b と ?x を併記|
+|ready|独立の J を足すと ?p の目標が消える|S.a と目標を表示。I が未指定の U に依存しても表示|
+|pending|P で欠けた S.b しか出ない|P の S.b、?p の S.a と S.b を併記|
+|body|P の S.b の不足だけが出る|S.b と P.a の ?x を位置付きで併記|
 |orphan|未検査の Q を黙って省く|I がないので Q を未検査と明示。I があれば bad を拒否|
 |Spec S@2|yuta 版だけ受理|Descent・Machine とも拒否|
 |draft|exchangeable だけで採用の未完成を示さない|判定後に採用 (I, ?p) の未完成を1行表示|
@@ -22,4 +24,14 @@
 
 ## 検証
 
-指定のビルドとホストの再リンクに成功。review/cases.py、parser.sh、prove.sh が成功し、4補題の公理は propext、Classical.choice、Quot.sound のみ。randomized.py は種 20261228 の112組に、2、3、4個の Spec の輪の全採用パターン（4＋8＋16組）を追加。check 380、run 380、fill 60、compare 90、exchange 90 の計1000回で期待と一致した。指定9項目を直列で検証中。
+指定のビルドとホストの再リンクに成功。review/cases.py、parser.sh、prove.sh が成功し、4補題の公理は propext、Classical.choice、Quot.sound のみ。randomized.py は種 20261228 の112組に、2、3、4個の Spec の輪の全採用パターン（4＋8＋16組）を追加。check 380、run 380、fill 60、compare 90、exchange 90 の計1000回で期待と一致した。
+
+`lake build Yuta yuta Tests one-parser round-trip` が成功。指定の9項目を直列で実行し **9/9合格**。choose.py、pieces.py、one.py、one_limits.py、search.py、spec_parts.py、diagnostics.py、round-trip（2万件と109ファイル）、one-parser（変更例486件、共通の拒否439件）。構文解析の変更は Tests/OneParser.lean での復元時の版名検査とその照合例だけ。Parse、Print、Examples/Parser、Yuta/Kernel と受理の定理は変更していない。
+
+全試験は走らせていない。Tests/run.py の未実行項目は codegen.py、source-meaning（holes と通常）、one-link、conflict.py、OneLexer.lean、OneReread.lean、qualified、outside.py、long.py、tools.py、SourceGaps.lean、OneGenerate.lean、lex_search.py、ecosystem.py、layers.py の16項目。
+
+## 番号付き Notes の例
+
+wrong の6件は、各誤実装に必要な等式が成立すれば矛盾から conversation を導ける形にした。必要な等式そのものを refl で証明できず、それぞれ想定した左右の値で `the law necessary is false` になる。Slow は現行の Hear と rule の引数で合格した。
+
+旧 Review の主張は弱めず、応答に当時の要求番号を付けた。以前は同じだった入力が番号で区別でき、古い OK は読出しを許さず、古い Note は新しい読出しを完了させず、古い Failed も新しい確認を消さない。旧予測7件は等式の不一致として拒否される。これを意図した拒否例として check.py に加えた。

@@ -91,4 +91,16 @@ for name, actual, required in [
 ]:
     check([protocol, spec, counterexamples, wrong / f"{name}.yuta"],
           [f"⊢ {actual} == {required}", "the law necessary is false", "1 wrong, 0 waiting"], 1)
+# The old predictions are negative examples with numbered replies. The
+# implementation that takes extra time still satisfies the whole contract.
+review = wrong.parent / "review"
+slow = [protocol, spec, examples / "Safety.yuta", examples / "Consequences.yuta",
+        examples / "Run.yuta", review / "Slow.yuta"]
+check(slow, ["checked"])
+check([*slow, review / "Review.yuta"], [
+    "the law indistinguishable is false", "the law samePageInput is false",
+    "⊢ Say(Denied) == Ask(3, Load(Ann))", "⊢ Quiet(Loading(Ann)) == Say(Page(Ann, w))",
+    "⊢ allow(v, u, Ask(S(count(h)), Load(u))) == Say(Denied)",
+    "⊢ Quiet(Guest) == Say(Denied)", "⊢ Say(Welcome(Ann)) == Say(Denied)",
+    "7 wrong, 0 waiting"], 1)
 print("Notes checks passed")

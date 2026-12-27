@@ -1,3 +1,5 @@
+> 以下は要求番号を導入する前のレビュー記録。現在の [Review.yuta](review/Review.yuta) では、応答に実際の番号を付けて当時の予測を再検査し、7件の等式の拒否を確認する。[Slow.yuta](review/Slow.yuta) は引き続き適合する。現行版の再現には `python3 research/AllowedRequests/check.py` を使う。
+
 | 約束 | 判定 | 根拠（Consequences.yuta） |
 |---|---|---|
 | 1 成功前に読まない | 同名の OK が必要。どの試行への OK かは不明 | loads、Signed |
