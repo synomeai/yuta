@@ -875,6 +875,50 @@ REFUSED += [
     ("another type for a parameter without a name", "Spec Q { data N { Z; } data B { T; } fn f(N): N; } Impl I : Q { fn f(B) { Z } }", "but the Spec says N"),
     ("a constructor that another module shows", SHOWN % "fn a { K } fn u: U { I.K }", "I.K is not a constructor of"),
 ]
+# A constructor that is called by a number has a module in front of it like any other.
+DIGITS = """Library A { data Bit { 0; 1; } data N { 0; S(N) = 1; } data M { 0(Bit); 250; } }
+Library B { data Bit { 0; 1; } }
+Library C { use A; use B; %s }"""
+ACCEPTED += [(name, DIGITS % program, run, says) for name, program, run, says in [
+    ("a number of a module", "data Two { Two(A.Bit, B.Bit); } fn f: Two { Two(A.0, B.1) }", ["f"], "Two(0, 1)"),
+    ("in a pattern", "fn f(b: B.Bit): A.Bit { match b { B.0 => A.1; B.1 => 0; } }", ["f", "1"], "0"),
+    ("with a field", "fn f(b: A.Bit): M { A.0(b) }", ["f", "1"], "0(1)"),
+    ("with a dot it is a name, and without one a number", "fn f: M { A.250 } fn g: N { 250 } law l: g == 250 { refl }", ["f"], "250"),
+]]
+REFUSED += [(name, DIGITS % program, reason) for name, program, reason in [
+    ("a number that is not a name", "fn f: N { A.5 }", "A does not declare 5"),
+    ("a number of another module", "fn f: A.Bit { B.0 }", "B.0 is not a constructor of"),
+    ("zeros in front, after a dot", "fn f: A.Bit { A.01 }", "write 1 without zeros in front"),
+    ("letters after digits, after a dot", "fn f: A.Bit { A.1a }", "1a is neither a number nor a name"),
+    ("a dot between numbers", "fn f: N { 1.0 }", "unexpected character '.'"),
+    ("two dots", "fn f: A.Bit { A.0.1 }", "unexpected character '.'"),
+    ("a number declared with a dot", "data D { C.0; }", "write a name without a dot here"),
+    ("a number with a dot as where a type starts", "data D { K = A.1; }", "expected a number"),
+]]
+# Even a unique constructor must keep its module if dropping it would give a number.
+ORIGIN = """Library A { data D { 2; } }
+Library B { data N { 0; S(N) = 1; } }
+Library L { use A; use B; fn d: D { A.2 } %s }"""
+MIXED = """Library A {
+  data N { 0; 1; }
+  fn f(x:N): N { match x { 0 => 0; A.0 => 1; 1 => 1; } }
+  fn g(x:N): N { match x { A.0 => 1; 0 => 0; 1 => 1; } }
+}"""
+ACCEPTED += [
+    ("the constructor and the number", ORIGIN % "fn f: N { 2 } law value: f == S(S(0)) { refl }", ["d"], "2"),
+    ("the bare pattern comes first", MIXED, ["f", "0"], "0"),
+    ("the qualified pattern comes first", MIXED, ["g", "0"], "1"),
+    ("a digit constructor as a function", "Library A { data N { 0; 1(N); } fn next: N -> N { A.1 } law ok: next(1) == A.1(1) { refl } }", [], None),
+    ("a qualified digit has an owner without a goal", "Library A { data N { 0; } fn f: N { let x = A.0; x } }", ["f"], "0"),
+]
+REFUSED += [
+    ("a constructor is not a number of another module", ORIGIN % "fn f: N { A.2 }", "A.2 is not a constructor of N"),
+    ("a constructor is not a number of another type", "Library A { data D { 2; } data N { 0; S(N) = 1; } fn f: N { A.2 } }", "A.2 is not a constructor of N"),
+    ("a digit still needs its field", "Library A { data N { 0; 1(N); } fn f: N { A.1 } }", "1 takes 1 fields"),
+    ("zero still needs its field", "Library A { data B { 0; 1; } data T { 0(B); } fn f: T { A.0 } }", "0 takes 1 fields"),
+    ("a digit pattern still needs its field", "Library A { data N { 0; 1(N); } fn f(x:N): N { match x { A.1 => 0; _ => 1; } } }", "1 has 1 fields"),
+    ("a qualified pattern cannot match a number", ORIGIN % "fn f(x:N): N { match x { A.2 => 0; _ => 1; } }", "A.2 is not a constructor of N"),
+]
 # A variable gets another name only where the declaration beside it needs its own, and then one that nobody has.
 PRIMES = "Library A { data B { L; H; } fn x: B { L } fn x': B { H } %s }"
 ACCEPTED += [(name, PRIMES % program, run, says) for name, program, run, says in [

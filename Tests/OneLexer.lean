@@ -69,11 +69,12 @@ private partial def tokens (n : Names) (file : String) (out : Array Tok) (v : Va
     let (d,w,(k,_)) := (← char n d,← chars n w,← title n d)
     -- yuta cuts a number as a word. What a number looks like is for its reader.
     let all := d::w
-    if d.isDigit && !all.all (·.isDigit) then return fail p s!"{String.ofList all} is neither a number nor a name"
-    if d == '0' && !w.isEmpty then return fail p s!"write {(String.ofList all).toNat?.getD 0} without zeros in front"
-    -- A piece that ends at its dot is a name, and a dot that belongs to nothing.
-    if !w.isEmpty && k == "Capital" && w.getLast? == some '.' then
-      return fail {p with col := p.col + w.length} "unexpected character '.'"
+    let own := (all.dropWhile (· != '.')).drop 1
+    if k == "Capital" && all.contains '.' && !(letter (own.headD ' ') || (own.headD ' ').isDigit) then
+      return fail {p with col := p.col + (all.takeWhile (· != '.')).length} "unexpected character '.'"
+    if let some why := misspelt all then return fail p why
+    if k == "Capital" then if let some why := misspelt own then
+      return fail {p with col := p.col + all.length - own.length} why
     if k == "Strange" || k == "Dot" || "'@".contains d || (w.isEmpty && ["Dash","Less","Greater","Slash"].contains k) then
       return fail p s!"unexpected character '{d}'"
     tokens n file (out.push ⟨p,String.ofList all,["Capital","Letter","Digit"].contains k⟩) r
@@ -127,7 +128,7 @@ def run : IO Unit := do
     discard <| compare w names cut path.toString src
     (files,size) := (files+1,size+src.length)
   let mut (read,refused) := (0,0)
-  let dots := ["A.b","A.B c","Ab1.o(","A.","A.\n","A..b","A.b.c","A.1","A._","A.'","a.b","_.b","1.b",".b","A .b","A. b","é.b","A@2.b"]
+  let dots := ["A.b","A.B c","Ab1.o(","A.","A.\n","A..b","A.b.c","A.1","A._","A.'","a.b","_.b","1.b",".b","A .b","A. b","é.b","A@2.b","A.0","A.250","A.01","A.1a","A.0.1","A'.0"]
   for s in dots ++ noise 5000 do
     if ← compare w names cut "noise" s then read := read+1 else refused := refused+1
   IO.println s!"{files} files, {size} characters: the lexer in yuta and the one in Lean agree"

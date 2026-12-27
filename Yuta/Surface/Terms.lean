@@ -1169,10 +1169,11 @@ partial def construct (s : Scope) (p : Pos) (f : Syn) (xs : List Syn) (want : Op
   let (long,c) := (c,ownCtor inst c)
   let rows := (← family (← get).env inst.family).rows
   let known := inst.ctors.find? (·.1 == c)
-  -- A constructor that is a number and has fields is a number without them, too.
+  -- Only digits written on their own can stand for a number. Look up the
+  -- constructor by its local name, but read a number from the original word.
   let bare := match known with | some (_,j) => (rows[j]?).all (·.fields.isEmpty) | none => false
-  if isNumeral c && xs.isEmpty && more == 0 && !bare then
-    let t ← number p inst (c.toNat?.getD 0)
+  if isNumeral long && xs.isEmpty && more == 0 && !bare then
+    let t ← number p inst (long.toNat?.getD 0)
     shorten p (.number t)
     let a := want.getD (.fam inst.family inst.sort)
     return (← check s t a,← normal a)

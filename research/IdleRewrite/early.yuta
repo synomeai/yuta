@@ -1,0 +1,11 @@
+Spec T { data B { On; Off; } fn bit: B; }
+Impl J : T { fn bit { On } }
+Spec S {
+ use T;
+ data V(b:B) { C: V(On); }
+ fn cast(e:bit == On): V(bit);
+ fn read(index b:B, v:V(b)): B { match v { C => On; } }
+ law same(e:bit == On): read(bit,cast(e)) == On;
+}
+Impl I : S { use J; fn cast(e) { rewrite e; C } }
+Proof P : S for I { law same(e) { refl } }

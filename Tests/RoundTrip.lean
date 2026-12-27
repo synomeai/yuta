@@ -30,7 +30,7 @@ def some_ (n : Nat) (x : G α) : G (List α) := do (List.range ((← pick n)+1))
 def maybe (x : G α) : G (Option α) := do if (← pick 2) == 0 then return none else some <$> x
 
 def smalls := ["x","y","f","L.g","refl"]
-def bigs := ["A","S","Pair","L.T","0","7"]
+def bigs := ["A","S","Pair","L.T","0","7","L.0","L.250"]
 def own := ["a","b","c'","d1","e_","h"]
 def usage : G (Option Mode) := do if (← pick 3) == 0 then return some (← one usages).2 else return none
 

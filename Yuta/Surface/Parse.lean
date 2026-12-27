@@ -27,6 +27,13 @@ def letter (c : Char) : Bool :=
 after `@`, and `sideBySide` alone makes such names. -/
 def inName (c : Char) : Bool := letter c || c.isDigit || c == '_' || c == '\'' || c == '@'
 
+/-- Why a word that starts with a digit is no number. -/
+def misspelt (w : List Char) : Option String :=
+  if !(w.headD 'a').isDigit then none
+  else if !w.all (·.isDigit) then some s!"{String.ofList w} is neither a number nor a name"
+  else if w.length > 1 && w.head? == some '0' then some s!"write {(String.ofList w).toNat?.getD 0} without zeros in front"
+  else none
+
 partial def lex (file src : String) : Err (Array Tok) :=
   go src.toList {file, line := 1, col := 1} #[]
 where
@@ -39,17 +46,17 @@ where
       else if letter c || c == '_' then
         let one := fun (cs : List Char) => cs.takeWhile inName
         let w := one (c::cs)
-        -- `Talk.next`: a name of the module in front of the dot.
-        let w := match (c::cs).drop w.length with
-          | '.'::d::rest => if c.isUpper && (letter d) then w ++ '.'::one (d::rest) else w
-          | _ => w
+        -- `Talk.next`, `Talk.0`: a name of the module in front of the dot.
+        let own := match (c::cs).drop w.length with
+          | '.'::d::rest => if c.isUpper && (letter d || d.isDigit) then one (d::rest) else []
+          | _ => []
+        if let some why := misspelt own then fail {p with col := p.col+w.length+1} why else
+        let w := if own.isEmpty then w else w ++ '.'::own
         go ((c::cs).drop w.length) {p with col := p.col+w.length} (out.push ⟨p,String.ofList w,true⟩)
       else if c.isDigit then
         let w := (c::cs).takeWhile inName
-        let n := String.ofList w
-        if !w.all (·.isDigit) then fail p s!"{n} is neither a number nor a name"
-        else if n.length > 1 && c == '0' then fail p s!"write {n.toNat?.getD 0} without zeros in front"
-        else go ((c::cs).drop w.length) {p with col := p.col+w.length} (out.push ⟨p,n,true⟩)
+        if let some why := misspelt w then fail p why else
+        go ((c::cs).drop w.length) {p with col := p.col+w.length} (out.push ⟨p,String.ofList w,true⟩)
       else match cs with
         | 'o'::_ => if c == '-' then fail p "write 'type A -> B' instead of 'A -o B'" else one c cs p out
         | d::rest =>

@@ -252,6 +252,10 @@ def run (by_ : String) : IO Unit := do
       "A == type B -> C","A == (type B -> C)","type (A, B) -> C","type ((A, B)) -> C","type type A -> B -> C","match type A -> B { }","match (type A -> B) { }","()","(x: A)","f(x): A","(f(x): A, B)","(_: A, B)","(_, B)",
       "match e { refl => t; }","match e { refl(x) => t; }","match e { (refl, a) => t; }","match e { S(refl) => t; refl => u; }","match e { M.refl => t; }","let refl = e; t"] do
     if ← compare w names parser t s!"Library L \{ law l: {t}; }" then good := good+1 else bad := bad+1
+  -- A number with a module in front of it is a name.
+  for t in ["fn f: B { A.0 }","fn f: B { A.0(x) }","fn f(b: B): B { match b { A.0 => 1; A.1(x) => x; } }","data D { A.0; }","fn A.0: B { x }",
+      "data D { K = A.0; }","fn f: A.0 { x }","fn f(A.0: B): B { x }"] do
+    if ← compare w names parser t s!"Library L \{ {t} }" then good := good+1 else bad := bad+1
   -- What names a module.
   for t in ["Library l { }","Library L { use m; }","Library L { use M; }","Impl i : S { }","Impl I : s { }","Impl I : S { }",
       "Proof P : S for i { }","Proof P : S for I { }","Library refl { }","Library L { use M.N; }",
