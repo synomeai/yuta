@@ -270,9 +270,9 @@ def offered_cases():
 def rule_cases():
     """One rule makes the laws of an exchange, by the form of each type."""
     def version(spec, impl, proof=""):
-        return "Spec P { data Bit { Off; On; } data X; %s }\nImpl I : P { data X { %s } %s }" % (spec, *impl) + (proof and f" Proof Q : P for I {{ {proof} }}")
+        return "Spec P { data Bit { Off; On; } data X; %s }\nImpl I : P { data X { %s } %s }" % (spec, *impl) + (proof and f" Proof Q : P(I) {{ {proof} }}")
     def exchange(old, new, *move):
-        texts = [old, new, *(["Impl M : Exchange { use I@2; %s fn moveX(s) { C } } Proof R : Exchange for M { use I; use I@2; law movedX(s%s) { All(s, C) } %s }" % move] if move else [])]
+        texts = [old, new, *(["Impl M : Exchange { use I@2; %s fn moveX(s) { C } } Proof R : Exchange(M) { use I; use I@2; law movedX(s%s) { All(s, C) } %s }" % move] if move else [])]
         return yuta("exchange", "$0", "--", "$1", *(["--", "$2"] if move else []), texts=texts)
     every = "data SameX(a: X, b: X@2) { All(index a: X, index b: X@2): SameX(a, b); }"
     one, two = "A;", "C; D;"
@@ -446,7 +446,7 @@ def joint_cases():
         head = "Spec S { data B { A; Z; } " + extra + " fn g" + arg + ": B { %s } fn f(x:B):B; "
         left = head % "A" + "law keep: f(A) == A; }"
         right = head % "Z" + ("data U { K; } " if extra else "") + "law l(x:B): f(x) == x; }"
-        impl = "Impl I : S { fn f(x) { " + call + " } } Proof H : S for I { law keep { refl } }"
+        impl = "Impl I : S { fn f(x) { " + call + " } } Proof H : S(I) { law keep { refl } }"
         texts = [left, impl, right]
         assert yuta("$0", "$1", texts=texts) == (0, "checked")
         for x in "AZ":
