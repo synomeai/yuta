@@ -2,13 +2,13 @@
 
 ## exp/outside を main に入れる前に直すべきこと
 
-**「何も失敗しなければ成功する」という一般の説明は、今の4法則からは出ない。** [Gate](claim5/Gate.yuta) は `makes` と `says` が Copy と同じで、1片を受け取って EOF を迎えると1を返す。2片を受け取って EOF を迎えると永久に Discard を頼む。どちらにも失敗も無応答もない。4法則はすべて `yuta` が受理した。具体的な Copy 自身は通常の有限入力で成功する。
+**「何も失敗しなければ成功する」という一般の説明は、今の4法則からは出ない。** [Gate](Gate.yuta) は `makes` と `says` が Copy と同じで、1片を受け取って EOF を迎えると1を返す。2片を受け取って EOF を迎えると永久に Discard を頼む。どちらにも失敗も無応答もない。4法則はすべて `yuta` が受理した。具体的な Copy 自身は通常の有限入力で成功する。
 
 1. 利用者が先に出力関数と番号の意味を指定し、道具にその契約を証明させる。汎用のまま入れる場合も「Careful を埋めた」だけでコピーや 0/1/2 の意味を認定しない。確認対象に `makes` と `says` を含める。
 2. `finishes` の証人を、実際の問いに沿って有限個の片を順に渡し、EOF を1回だけ返す実行に限定する。今のままなら説明を「各片列に対して、ある `Smooth` 列で成功する」に弱め、Copy の通常時の成功には `Safe.closes` を明記する。
 3. 「2 は無応答のときだけ」を残すなら、2 に入る遷移の根拠を示す。現状は Copy の `next` と `act` から確認できるが、`Told` の `Unsure` には原因がない。
 
-[修正案](claim5/Strict.yuta)、[正常実行の一意性と停止の一般証明](claim5/Normal.yuta)、[Copy の証明](claim5/StrictCopy.yuta) は `checked`。`start/turn/next` と状態の定義は元の Copy と同一。以下は模型についての結果で、ホストや実ファイルの検査はしていない。
+[修正案](Strict.yuta)、[正常実行の一意性と停止の一般証明](Normal.yuta)、[Copy の証明](StrictCopy.yuta) は `checked`。`start/turn/next` と状態の定義は元の Copy と同一。以下は模型についての結果で、ホストや実ファイルの検査はしていない。
 
 ## 後でよいこと
 
@@ -26,7 +26,7 @@
 
 **一部当たり。** `Swap` は 0 を Same、1 を Placed とする。`Other` は成功を42で知らせる。`Vague` は通常の対応のまま、Read・Write・Commit のどの失敗でも2を返す。`Unsure` が要求するのは `Either` との一致と `Fits` だけで、道具がどちらかを知っていてもよい。
 
-一方、全番号を Either とする案は外れ。[Consequences.onePlaced](claim5/Consequences.yuta) は `finishes(End, End, Last)` から `(n: Byte, says(n) == Placed)` を取り出す。常に Either なら異なる構成子を結ぶ `Either == Placed` が必要になる。Same や Either の番号を必ず使うという対称な要求はない。
+一方、全番号を Either とする案は外れ。[Consequences.onePlaced](Consequences.yuta) は `finishes(End, End, Last)` から `(n: Byte, says(n) == Placed)` を取り出す。常に Either なら異なる構成子を結ぶ `Either == Placed` が必要になる。Same や Either の番号を必ず使うという対称な要求はない。
 
 最小の直しは利用者が番号表を固定すること。ただし Copy の `_ => Either` は 3〜255 も許す。返せる番号の範囲と「2 になるのは Commit の Silent のときだけ」は遷移について別に指定する。
 
@@ -49,13 +49,13 @@
 
 ### 5. whole、再読、Commit、書き込み
 
-**最初の EOF より前の Commit だけは外れ。** [Consequences.noEarly](claim5/Consequences.yuta) は到達した `whole = 0` の状態で `turn(s) == Ask(Commit)` を仮定し、`End == More(7, End)` を導く。`blind/same` により、同じ引数・選択列なら旧内容を変えても状態、read、whole、temp は同じ。次を Works にすれば target は temp。`prior` により EOF 前は旧内容でなければならず、`forced` でその同じ temp が任意の旧内容に等しくなる。旧内容が偶然一致する1実行だけでは逃げられない。
+**最初の EOF より前の Commit だけは外れ。** [Consequences.noEarly](Consequences.yuta) は到達した `whole = 0` の状態で `turn(s) == Ask(Commit)` を仮定し、`End == More(7, End)` を導く。`blind/same` により、同じ引数・選択列なら旧内容を変えても状態、read、whole、temp は同じ。次を Works にすれば target は temp。`prior` により EOF 前は旧内容でなければならず、`forced` でその同じ temp が任意の旧内容に等しくなる。旧内容が偶然一致する1実行だけでは逃げられない。
 
 **ほかは当たり。** `whole` は一度でも EOF があった印。以後の `Hands(b)` は read を伸ばし、印を消さない。`Gate.stale` は `WHWW` で EOF、Got、書き込み、Commit と進み、最後の Got の後に EOF を待たず0になる。`Erase` は Commit 成功後に非空の Write、Discard、2回目の Commit を行う。どの時点も自分の `Fits` に収まる。再読禁止には `Read ⇒ whole = 0`、再設置禁止には成功した Commit の直後に停止する規則が小さい。単に `whole` をリセットするだけでは再読そのものは防げない。
 
 ### 6. 一時ファイル
 
-**当たり。** `Dirty` は Commit が失敗しても Discard せず1になる。`Before` は temp を制約しない。`finishes` の `temp = End` は選ばれた成功列にしか効かない。さらに元の Copy でも `HWWL` は2で停止し、temp に読んだ1バイトが残る。[leftover](claim5/Legacy.inc) が任意の片列について同じことを示す。
+**当たり。** `Dirty` は Commit が失敗しても Discard せず1になる。`Before` は temp を制約しない。`finishes` の `temp = End` は選ばれた成功列にしか効かない。さらに元の Copy でも `HWWL` は2で停止し、temp に読んだ1バイトが残る。leftover が任意の片列について同じことを示す。
 
 内容だけなら停止時に必要な番号について `temp = End` を要求する。Discard 自体が必要なら遷移で指定する。2 でも必ず空にするには Copy の Silent 後にも Discard を挟んでから2を返す変更が必要。模型の End はファイルの不存在まで表さない。
 
@@ -81,11 +81,11 @@
 
 | 道具 | 列 | 観測または証明 |
 |---|---|---|
-| [Gate](claim5/Gate.yuta) | `HW` | Got([7]), Eof で1、target は [9]。同じ1片に `WWHWWW` なら0。最初の2回の EOF を利用した後者を `finishes` が選ぶ |
+| [Gate](Gate.yuta) | `HW` | Got([7]), Eof で1、target は [9]。同じ1片に `WWHWWW` なら0。最初の2回の EOF を利用した後者を `finishes` が選ぶ |
 | Gate | `HHW` | Got, Got, Eof を経て Spin。以後 Works だけでも終わらない。`two/forever/asking` |
 | Gate | `B`、`L`、`D` | 直ちに同じループ。`WHWW` なら古い EOF の印で再読後に成功 |
-| [Blank](claim5/Blank.yuta) | `WEW` と `EWWW` | 両方とも同じ空片1個の Smooth。前者は Write 成功、空片を受け取り、Discard 成功で1。後者は Write が Failed、Discard、EOF、Commit で0。空片を読み渡さずに `all(p) = End` が合う |
-| [Erase](claim5/Erase.yuta) | `HWWWWW` | 非空入力を読んでも空にして0。3歩後に target はすでに空、その後 Write([7])、Discard、Commit |
+| [Blank](Blank.yuta) | `WEW` と `EWWW` | 両方とも同じ空片1個の Smooth。前者は Write 成功、空片を受け取り、Discard 成功で1。後者は Write が Failed、Discard、EOF、Commit で0。空片を読み渡さずに `all(p) = End` が合う |
+| [Erase](Erase.yuta) | `HWWWWW` | 非空入力を読んでも空にして0。3歩後に target はすでに空、その後 Write([7])、Discard、Commit |
 | Swap | `BW`、`WW` | 前者は EOF 前で元のまま0。後者は空を設置して1 |
 | Other | `WW` | 成功を42で報告 |
 | Vague | `BW` | 読み取り失敗、Discard 成功で2。Silent は一度もない |
@@ -102,7 +102,7 @@ Gate と Blank は恒等変換かつ Copy と同じ番号表なので、利用�
 LEAN_NUM_THREADS=2 python3 research/Outside/claim5/search.py
 ```
 
-[search.py](claim5/search.py) は Copy と Safe から番号・失敗処理と対応する不変条件や証明を機械的に変えた5個を作る。元の Copy と手書きの3個を合わせて9個。各候補は `checked` だけを受け付け、`checked, open` や穴、検査失敗なら試験を止める。証明を削らず [Observe.now](claim5/Observe.yuta) で実際の `run` を `--run` し、Python は列挙と結果判定を担う。途中の問いは各接頭辞の観測から取る。6種類の選択で長さ0〜4の全1,555列、計13,995組と、別途長い列を実行した。実行は直列で一時生成物は同じディレクトリ内に置いて消す。
+search.py は Copy と Safe から番号・失敗処理と対応する不変条件や証明を機械的に変えた5個を作る。元の Copy と手書きの3個を合わせて9個。各候補は `checked` だけを受け付け、`checked, open` や穴、検査失敗なら試験を止める。証明を削らず [Observe.now](Observe.yuta) で実際の `run` を `--run` し、Python は列挙と結果判定を担う。途中の問いは各接頭辞の観測から取る。6種類の選択で長さ0〜4の全1,555列、計13,995組と、別途長い列を実行した。実行は直列で一時生成物は同じディレクトリ内に置いて消す。
 
 `smooth-nonzero` は選択の形だけで判定する。`normal-nonzero` は EOF 前の Read にだけ Hands または Works、ほかの問いには Works を使っても0以外で停止した例。`partial-or-wrong` は恒等コピーを基準にした判定で、`dirty-2` は2で一時内容が残った印。ループの表示は既知の到達例を確認したもので、非停止の根拠は各道具の帰納法。有限探索だけで全入力の正しさや非停止を結論していない。
 
@@ -133,12 +133,12 @@ rm "$p"
 - World の Bit、Byte、Bytes、cat は Word / Bytes に分かれた。Request、Reply は System へ移り、Append は Write。Read・Write・Commit・Discard の各分岐で `act` の応答と4欄の更新は同じ。Choice、Answered、Files の対応もそのまま。
 - Copy の `ask/Next` は `turn/Ask`、`Copied/Kept/Unsure` は `0/1/2`。引数は無視される。旧5状態と各応答の分岐はこの対応で一致する。新しい Ended は任意の Byte を取れるが、Copy.Good の停止時の構成子は0、1、2に限定される。旧 Result の3択をすべての Tool に要求する型上の制限はない。
 - 旧 Safe の Choices、Moment、hear、go、run は Careful へ移動。初期値は `begin(End, old)`。Good の8構成子は同じ添字に arg が増えただけ。Reading と Writing の w が任意なのも旧版どおり。Piece の引数を `(b,r)` から `(r,b)` に入れ替えると all と Copy の smooth の順序は同じ。
-- [Adapter](claim5/Adapter.yuta) で Plain の start が Of で包み、turn が同じ問いを出し、任意の Reply に対し next が再び Of で包むことを3本の `refl` で確認した。帰納的にループから見た応答は保存される。Plain 自体は Tool しか要求せず、Tool 一般が Careful であるという逆向きの根拠にはならない。
+- [Adapter](Adapter.yuta) で Plain の start が Of で包み、turn が同じ問いを出し、任意の Reply に対し next が再び Of で包むことを3本の `refl` で確認した。帰納的にループから見た応答は保存される。Plain 自体は Tool しか要求せず、Tool 一般が Careful であるという逆向きの根拠にはならない。
 - Make の reply、choice、more、got、hands、breaks、after、from は法則なしの構成用関数。削除による同名 API の消失はある。Work は import の変更で計算は同じ。両方とも旧 law の欠落はない。
 
 ### 旧 law 全12本
 
-[Legacy.inc](claim5/Legacy.inc) は `Safe` 内で旧引数に特殊化して補題を使い直す。補助関数が見えるように試験用コピーの閉じ括弧の前にだけ挿入する。`alwaysOld` は一般の [Consequences](claim5/Consequences.yuta) 側に置いた。
+Legacy.inc は `Safe` 内で旧引数に特殊化して補題を使い直す。補助関数が見えるように試験用コピーの閉じ括弧の前にだけ挿入する。`alwaysOld` は一般の [Consequences](Consequences.yuta) 側に置いた。
 
 | OLD18 | 旧版が示した文 | 新版での根拠 |
 |---|---|---|
@@ -161,7 +161,7 @@ rm "$p"
 
 **利用者への約束**　有限の入力片列を決めると、正常な実行はどこから続けても同じ終点に着く。そこで番号は0、写す先は `makes(arg, all(p))`、一時内容は空になる。
 
-[Strict.yuta](claim5/Strict.yuta) と [StrictCopy.yuta](claim5/StrictCopy.yuta) の定義・証明は変更していない。[Library Normal](claim5/Normal.yuta) は Strict の `Careful` を使い、個別の道具の状態も Good の構成子も参照しない。正常時に使う道具側の法則は `finishes` だけ。検査時には Copy で全ての穴を閉じた。
+[Strict.yuta](Strict.yuta) と [StrictCopy.yuta](StrictCopy.yuta) の定義・証明は変更していない。[Library Normal](Normal.yuta) は Strict の `Careful` を使い、個別の道具の状態も Good の構成子も参照しない。正常時に使う道具側の法則は `finishes` だけ。検査時には Copy で全ての穴を閉じた。
 
 - 利用者が `Policy` で `makes`、`says` と失敗時の手順を指定する。ここでは恒等コピー。道具は状態、操作、Good と法則の証明を持つ。
 - `Smooth(a,o,x,r,w)` の `r` は**そこまでに渡した片**。Read に Hands を渡す Hand と、Read に Works を渡す Finish は EOF 前だけ。Work は Read 以外の Ask に Works を渡す。停止後はどの選択も足せない。空片も1片として数える。
@@ -195,9 +195,9 @@ law succeeds(a: Bytes, o: Bytes, p: Chunks):
 
 ### 旧反例はどこで落ちるか
 
-[Reject.gate](claim5/Reject.yuta) は `Now`、`Hands(b)` の後、さらに Works の後の観測が順に Read、Read、Stop(1) なら、Hand と Finish で正常列を作り、`stopped` と合わせて空の型 `Never` を導く。[Gate の gateTrace](claim5/Gate.yuta) はまさにその3観測を任意の引数・旧内容・片について実装から示す。`Reject.blank` も EOF 前の停止を `stillAsking` で反証する。どちらも `follows` を使わない。
+[Reject.gate](Reject.yuta) は `Now`、`Hands(b)` の後、さらに Works の後の観測が順に Read、Read、Stop(1) なら、Hand と Finish で正常列を作り、`stopped` と合わせて空の型 `Never` を導く。[Gate の gateTrace](Gate.yuta) はまさにその3観測を任意の引数・旧内容・片について実装から示す。`Reject.blank` も EOF 前の停止を `stillAsking` で反証する。どちらも `follows` を使わない。
 
-さらに `Reject.obeys` は任意の到達列と次の選択で `Policy.allowed == 1` を `Promises.always` と `follows` から導く。[search.py](claim5/search.py) の `refute` は旧版の道具と証明を残し、修正版と同じ Policy を読み込んだ試験用コピーに `violates道具名` を足す。表の列の最終歩で **実装を評価すると `allowed == 0`** になることを任意の引数・旧内容について `refl` で検査した。8本とも `checked`。Good を選び直しても到達した時点を除外できない。表の記号は上の反例と同じ。
+さらに `Reject.obeys` は任意の到達列と次の選択で `Policy.allowed == 1` を `Promises.always` と `follows` から導く。search.py の `refute` は旧版の道具と証明を残し、修正版と同じ Policy を読み込んだ試験用コピーに `violates道具名` を足す。表の列の最終歩で **実装を評価すると `allowed == 0`** になることを任意の引数・旧内容について `refl` で検査した。8本とも `checked`。Good を選び直しても到達した時点を除外できない。表の記号は上の反例と同じ。
 
 | 道具 | `follows` への反証列 | どの要求に反するか |
 |---|---|---|
@@ -221,4 +221,4 @@ LEAN_NUM_THREADS=2 .lake/build/bin/yuta Examples/Word/Word.yuta Examples/Word/By
   "$d/Strict.yuta" "$d/Normal.yuta" "$d/Reject.yuta" "$d/StrictCopy.yuta"
 ```
 
-依頼の証明に未完の箇所はない。2つの添字付き証拠に直接辞書式再帰を使ったときに、到達不能な枝を要求された。[小さい再現例と対照例](claim5/IndexedMatch.md) を残した。`split` を先に証明する形にすると、`Smooth` の意味や添字の順を変えずに済んだ。
+依頼の証明に未完の箇所はない。2つの添字付き証拠に直接辞書式再帰を使ったときに、到達不能な枝を要求された。小さい再現例と対照例 を残した。`split` を先に証明する形にすると、`Smooth` の意味や添字の順を変えずに済んだ。
