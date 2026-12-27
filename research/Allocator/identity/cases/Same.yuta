@@ -1,0 +1,8 @@
+Library Same {
+  use Mini;
+  fn cross(c: N): Unit {
+    let (h, s) = init(c);
+    let (j, t) = init(c);
+    free(j, t, take(h, s))
+  }
+}

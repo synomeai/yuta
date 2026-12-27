@@ -1,0 +1,82 @@
+// Only the public contract and its consequences. A scope may nest further
+// requests; if its own allocation fails it skips the body.
+Library Client {
+  use Allocator;
+  use Laws;
+  data Jobs { Stop; Then(Jobs, Jobs); Scope(N, Jobs); }
+  fn during(id: Id, n: N, g: Grant(id, n), body: (once w: State(id)) -> State(id)): State(id) {
+    match g { Full(id, j, t) => t; Got(id, j, t, a, k) => free(id, body(t), a, j, k); }
+  }
+  fn work(id: Id, p: Jobs, s: State(id)): State(id) {
+    match p {
+      Stop => s;
+      Then(u, v) => work(id, v, work(id, u, s));
+      Scope(n, u) => during(id, n, alloc(id, s, n), fn(t) { work(id, u, t) });
+    }
+  }
+  law scoped(id: Id, n: N, g: Grant(id, n), m: Mem, h: Step(id, m, n, g), body: (once w: State(id)) -> State(id),
+      rule: (s: State(id)) -> (r: Mem) -> Holds(id, s, r) -> Holds(id, body(s), r)):
+      Holds(id, during(id, n, g, body), m) {
+    match h {
+      Failure(id, _, _, t, no, u) => u;
+      Success(id, _, _, t, a, k, ok, u) => rewrite <- undo(m, a, n, ok);
+        frees(id, body(t), reserve(m, a, n), a, n, k, rule(t, reserve(m, a, n), u));
+    }
+  }
+  // For every starting snapshot, the entire map (including free space)
+  // is restored. No bound on depth, number of requests, or their sizes.
+  law restored(id: Id, p: Jobs, s: State(id), m: Mem, h: Holds(id, s, m)): Holds(id, work(id, p, s), m) {
+    match p {
+      Stop => h;
+      Then(u, v) => restored(id, v, work(id, u, s), m, restored(id, u, s, m, h));
+      Scope(n, u) => scoped(id, n, alloc(id, s, n), m, allocates(id, s, m, n, h),
+        fn(t) { work(id, u, t) }, fn(t, r, e) { restored(id, u, t, r, e) });
+    }
+  }
+
+  data Answer { Missing; Seen(N, N); }
+  fn finish(id: Id, a: N, n: N, reply: IO(id, a, n)): Answer {
+    match reply { Back(id, b, j, s, k, y) => match close(id, free(id, s, b, j, k)) { Done => Seen(b, y); }; }
+  }
+  fn after(id: Id, p: Jobs, a: N, n: N, reply: IO(id, a, n)): Answer {
+    match reply { Back(id, b, j, s, k, x) => finish(id, b, j, read(id, work(id, p, s), b, j, k, First(j))); }
+  }
+  fn keep(id: Id, p: Jobs, n: N, g: Grant(id, n), x: N): Answer {
+    match g { Full(id, j, s) => match close(id, s) { Done => Missing; };
+      Got(id, j, s, a, k) => after(id, p, a, j, write(id, s, a, j, k, First(j), x)); }
+  }
+  fn boot(pair: (id: Id, State(id)), p: Jobs, x: N): Answer {
+    let (id, s) = pair; keep(id, p, 0, alloc(id, s, 0), x)
+  }
+  fn demo(cap: N, p: Jobs, x: N): Answer { boot(init(cap), p, x) }
+  law ended(u: Unit): u == Done { match u { Done => refl; } }
+  law observed(id: Id, p: Jobs, s: State(id), m: Mem, a: N, n: N, q: Key(id, a, n), x: N, h: Holds(id, s, m),
+      e: word(at(m, add(a, indexOf(n, First(n))))) == x):
+      after(id, p, a, n, Back(id, a, n, s, q, x)) == Seen(a, x) {
+    rewrite known(id, work(id, p, s), m, a, n, q, First(n), restored(id, p, s, m, h), x, e);
+    rewrite ended(close(id, free(id, work(id, p, s), a, n, q))); refl
+  }
+  law kept(id: Id, p: Jobs, s: State(id), m: Mem, a: N, n: N, q: Key(id, a, n), x: N, h: Holds(id, s, m), l: Live(m, a, n)):
+      keep(id, p, n, Got(id, n, s, a, q), x) == Seen(a, x) {
+    let (t, e, u) = writes(id, s, m, a, n, q, First(n), x, h);
+    rewrite e;
+    observed(id, p, t, update(m, a, n, First(n), x), a, n, q, x, u,
+      { rewrite stored(m, a, n, l, First(n), x); refl })
+  }
+  law startCase(id: Id, m: Mem, n: N, g: Grant(id, n), h: Step(id, m, n, g), ok: fits(m, 0, n) == Yes, p: Jobs, x: N):
+      (a: N, keep(id, p, n, g, x) == Seen(a, x)) {
+    match h {
+      Failure(id, _, _, t, no, u) => let bad: No == Yes = { rewrite <- no(0); ok }; match bad { };
+      Success(id, _, _, t, a, q, e, u) => (a, kept(id, p, t, reserve(m, a, n), a, n, q, x, u, allocated(m, a, n, e)));
+    }
+  }
+  law booted(c: N, pair: (id: Id, State(id)), u: Start(S(c), pair), p: Jobs, x: N):
+      (a: N, boot(pair, p, x) == Seen(a, x)) {
+    match u { Started(_, id, s, h) =>
+      startCase(id, blanks(S(c), End), 0, alloc(id, s, 0),
+        allocates(id, s, blanks(S(c), End), 0, h), refl, p, x); }
+  }
+  law sentinel(c: N, p: Jobs, x: N): (a: N, demo(S(c), p, x) == Seen(a, x)) {
+    booted(c, init(S(c)), starts(S(c)), p, x)
+  }
+}

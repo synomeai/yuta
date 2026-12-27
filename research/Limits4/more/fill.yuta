@@ -1,0 +1,10 @@
+Spec Q {
+  data F[A];
+  data T { L; D(F[T]); }
+  fn id(t:T):T { t }
+  fn f(t:T):T;
+}
+Impl I : Q {
+  data F[A] { K(A); }
+  fn f(t) { id(t) }
+}

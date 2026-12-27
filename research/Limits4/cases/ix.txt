@@ -1,0 +1,20 @@
+## fixed list index
+data T1(w: List[B]) { E1(w: List[B]): T1(w); P1(index b: B, index w: List[B], T1(w)): T1(Cons(b, w)); S1(index w: List[B], h: T1(w)): T1(w); } fn f(t: T1(Nil)): N { match t { E1(w) => Z; S1(w, h) => S(f(h)); } }
+## fixed, index implicit in part | --run f D1(FZ)
+data Fx(n: N) { F1(index n: N): Fx(S(n)); G1(index n: N, Fx(n)): Fx(S(n)); H1(index n: N, Fx(n)): Fx(n); } fn f(x: Fx(S(Z))): N { match x { F1(n) => Z; G1(n, y) => match y { H1(m, z) => Z; }; H1(n, y) => S(f(y)); } }
+## resource
+data Rr(w: B) { A1: Rr(T); C1(N): Rr(F); D1(index w: B, once h: Rr(w)): Rr(w); } fn f(once r: Rr(T)): N { match r { A1 => Z; D1(w, h) => S(f(h)); } }
+## wrong
+data T0(w: B) { A: T0(T); C: T0(F); D(w: B, h: T0(w)): T0(w); } fn one(k: T0(T)): N { match k { D(v, g) => S(one(g)); } }
+## wrong not smaller
+data T0(w: B) { A: T0(T); C: T0(F); D(w: B, h: T0(w)): T0(w); } fn one(k: T0(T)): N { match k { A => Z; D(v, g) => S(one(D(v, g))); } }
+## wrong index changes
+data T0(w: B) { A: T0(T); C: T0(F); D(w: B, h: T0(F)): T0(w); } fn one(k: T0(T)): N { match k { A => Z; D(v, g) => S(one(g)); } }
+## wrong law
+data T0(w: B) { A: T0(T); C: T0(F); D(w: B, h: T0(w)): T0(w); } fn one(k: T0(T)): N { match k { A => Z; D(v, g) => S(one(g)); } } law l(k: T0(T)): one(k) == Z { match k { A => refl; D(v, g) => l(g); } }
+## law about it
+data T0(w: B) { A: T0(T); C: T0(F); D(w: B, h: T0(w)): T0(w); } fn one(k: T0(T)): N { match k { A => Z; D(v, g) => one(g); } } law l(k: T0(T)): one(k) == Z { match k { A => refl; D(v, g) => l(g); } }
+## changing argument
+data T0(w: B) { A: T0(T); C: T0(F); D(w: B, h: T0(w)): T0(w); } fn one(k: T0(T), n: N): N { match k { A => n; D(v, g) => one(g, S(n)); } }
+## deep
+data T0(w: B) { A: T0(T); C: T0(F); D(w: B, h: T0(w)): T0(w); } fn one(k: T0(T)): N { match k { A => Z; D(v, g) => match g { A => S(Z); D(u, h) => S(S(one(h))); }; } }

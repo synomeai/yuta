@@ -1,0 +1,8 @@
+Library Impossible {
+  data B { Yes; No; }
+  data M { End; Free(M); Busy(M); }
+  fn gap(m: M): B { match m { Free(t) => Yes; _ => No; } }
+  law exists(m: M, e: gap(m) == Yes): (t: M, m == Free(t)) {
+    match m { Free(t) => (t, refl); }
+  }
+}

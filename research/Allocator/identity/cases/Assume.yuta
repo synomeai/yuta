@@ -1,0 +1,4 @@
+Library Assume {
+  use Mini;
+  fn same(h: Id, j: Id): h == j { refl }
+}
