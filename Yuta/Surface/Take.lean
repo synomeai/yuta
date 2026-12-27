@@ -49,7 +49,7 @@ def Linking.shape (l : Linking) (f : Family) : Family :=
 def Linking.constant (l : Linking) (k : String) (b : Binder) (body : Expr) : Except Refusal Linking := do
   let i : Made := .const k b (some body)
   unless l.single do return {l with out := {l.out with env := l.out.env.know i}}
-  let some env := l.out.env.push i | throw (.said s!"{k} does not fit what fills its holes: {(l.out.env.reason b.ty (some body)).show}")
+  let some env := l.out.env.push i | throw (.unfit k (l.out.env.reason b.ty (some body)))
   return {l with out := {l.out with env}}
 
 /-- The next type of the part `w`. A type hole becomes the type that fills it. -/

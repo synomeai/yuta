@@ -269,7 +269,7 @@ def World.run (w : World) (key : String) (inputs : List String) : Err String := 
     ty := subst [x] t
   if let some why := world.telling "the input" call then throw why
   let env := world.env
-  unless env.kernel.accepts call ty do throw (env.reason ty call).show
+  unless env.kernel.accepts call ty do throw (Refusal.kernel "the input" (env.reason ty call)).show
   let answer := (← env.kernel.observe call).val
   -- What fills a type hole stays hidden in the output as well.
   return {world with readers := some e.scope, shapes := []}.print [] (world.live (← env.kernel.read answer))

@@ -78,6 +78,10 @@ inductive Refusal where
   | kernel (f : String) (why : Reason)
   /-- `f` fills a law that functions may use, and does not count its uses. -/
   | uncounted (f : String)
+  /-- The kernel does not take the type of `what`, which has no body yet. -/
+  | untyped (what : String) (why : Reason)
+  /-- The declaration `f` of a part, with what fills its holes in their places. -/
+  | unfit (f : String) (why : Reason)
   | at_ (p : Pos) (r : Refusal)
   /-- What fills a hole was refused at the types where it is used. -/
   | filling (what : String) (r : Refusal)
@@ -87,12 +91,17 @@ private def miscounted (f : String) : String :=
   s!"{f} does not use every value as declared. A 'once' value must be used exactly once, " ++
     "and an 'index' value only in types and laws"
 
+private def refused (f : String) : Reason → String
+  | .usage => miscounted f
+  | why => s!"{f} was rejected by the kernel: {why.show.take 400}"
+
 def Refusal.show : Refusal → String
   | .said m => m
   | .notSmaller f direct => s!"{f} may call itself only on {if direct then "a direct part" else "a part"} of the value it matches first"
   | .needsItself f => s!"{f} depends on itself"
-  | .kernel f .usage => miscounted f
-  | .kernel f why => s!"{f} was rejected by the kernel: {why.show.take 400}"
+  | .kernel f why => refused f why
+  | .untyped what why => s!"the type of {what} does not hold together here: {why.show.take 400}"
+  | .unfit f why => s!"{f} does not fit what fills its holes: {refused f why}"
   | .uncounted f => s!"{f} fills a law that functions may use, so its proof must count every use; {miscounted f}"
   | .at_ p r => s!"{p.show}: {r.show}"
   | .filling what r => s!"what fills {what} does not work at these types: {r.show}"
@@ -114,7 +123,9 @@ end Refusal
 
 instance : Coe String Refusal := ⟨.said⟩
 instance : MonadLift (Except String) (Except Refusal) := ⟨Except.mapError .said⟩
-instance : MonadLift (Except Reason) (Except Refusal) := ⟨Except.mapError fun r => .said r.show⟩
+
+/-- A reason of the kernel is about something, and `at_` says what. -/
+def Reason.about (at_ : Reason → Refusal) (x : Except Reason α) : Except Refusal α := x.mapError at_
 
 /-- `Γ ⊢ ?m : A`, the one form of everything that is missing. It is stored as
 an unknown constant of type `Γ → A`, applied to the variables of `Γ` where it
