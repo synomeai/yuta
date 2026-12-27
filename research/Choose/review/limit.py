@@ -10,7 +10,7 @@ def rss(pid):
     if lib.proc_pid_rusage(pid,2,a): return 0
     ids=(c.c_int*256)()
     n=lib.proc_listchildpids(pid,ids,c.sizeof(ids))
-    return a[8]+sum(rss(x) for x in ids[:max(0,n)//4] if x>0)
+    return a[8]+sum(rss(x) for x in ids[:max(0,n)] if x>0)
 def run(*args,timeout=20,capture=True):
     with subprocess.Popen(args,stdin=subprocess.DEVNULL,stdout=subprocess.PIPE if capture else None,
             stderr=subprocess.PIPE if capture else None,text=True,start_new_session=True) as p:
