@@ -431,33 +431,54 @@ partial def readType (d : UK2.Env) (unfold : Expr → Expr) (g : Ctx) (t : Expr)
     let .fam _ ix ← read g x | throw "expected family"
     return apps m (ix ++ [x])
 
-/-- Why a declaration was refused. This only words the message. A term of the
-right type that is refused does not use its values as declared. -/
-def Env.reason (d : Env) (a : Expr) (body : Option Expr) : String :=
+/-- Why the kernel does not take a declaration. It answers only yes or no, so
+this is found out afterwards. -/
+inductive Reason where
+  /-- It holds for some fillers of a hidden type and not for others. -/
+  | hidden
+  | otherType
+  /-- It has the right type, but does not use its values as declared. -/
+  | usage
+  /-- A resource in a type whose values may be copied. -/
+  | holdsResource
+  | said (text : String)
+  deriving BEq, Inhabited
+
+def Reason.show : Reason → String
+  | .hidden => "this depends on what fills a hidden type"
+  | .otherType => "the value has another type than declared"
+  | .usage => "binder usage"
+  | .holdsResource => "opaque resource in data"
+  | .said m => m
+
+instance : MonadLift (Except String) (Except Reason) := ⟨Except.mapError .said⟩
+
+/-- A term of the right type that is refused does not use its values as declared. -/
+def Env.reason (d : Env) (a : Expr) (body : Option Expr) : Reason :=
   -- An unknown type is a variable in the kernel, so nothing takes its values apart.
-  if (a::body.toList).any fun t => !UK3.avoids d.kernel.open_.contains t then "this depends on what fills a hidden type" else
+  if (a::body.toList).any fun t => !UK3.avoids d.kernel.open_.contains t then .hidden else
   let unfold := d.kernel.view.act
   let fits : E Bool := do
     let some t := body | return true
     return (← compute (unfold (← readType d unfold [] t))) == (← compute (unfold a))
   match fits with
-  | .error m => m
-  | .ok false => "the value has another type than declared"
-  | .ok true => "binder usage"
+  | .error m => .said m
+  | .ok false => .otherType
+  | .ok true => .usage
 
 /-- Add a constant. Without a body it is unknown. With mode `index` its body
 consumes nothing, and no term that runs can use the name. -/
-def Env.constant (d : Env) (name : String) (mode : Mode) (ty : Expr) (body : Option Expr := none) : E Env := do
-  if d.globals.any (·.name == name) then throw "duplicate global"
+def Env.constant (d : Env) (name : String) (mode : Mode) (ty : Expr) (body : Option Expr := none) : Except Reason Env := do
+  if d.globals.any (·.name == name) then throw (.said "duplicate global")
   let some e := d.push (.const name ⟨mode,ty⟩ body) | throw (d.reason ty body)
   return e
 
 /-- Add a family, or a `hole` for one. `data` says that its values may be copied. -/
-def Env.family (d : Env) (name : String) (data : Bool) (f : Family) (hole := false) (known : Option Alias := none) : E Env := do
-  if (d.families.lookup name).isSome then throw "duplicate family"
+def Env.family (d : Env) (name : String) (data : Bool) (f : Family) (hole := false) (known : Option Alias := none) : Except Reason Env := do
+  if (d.families.lookup name).isSome then throw (.said "duplicate family")
   match d.push (.data name data hole f known) with
   | some e => return e
-  | none => throw (if data then "opaque resource in data" else "this family is not well formed")
+  | none => throw (if data then .holdsResource else .said "this family is not well formed")
 
 /-- The equality of a type with `m` indices, for every such type. Its parameters
 are the types of the indices, each over the ones before it, and the type. -/

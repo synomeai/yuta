@@ -21,7 +21,7 @@ def parts (w : World) (key : String) (inputs : List String) : Run (Array (String
   let mut (world,ty,call) := (w,f.ty,Expr.global f.key)
   for s in syns do
     let .pi _ _ a t ← lift' (compute ty) | throw "arity"
-    let (x,w') ← lift' ((do full (← check {mods := e.scope} s a) : M Expr).run world)
+    let (x,w') ← lift' (world.step (do full (← check {mods := e.scope} s a)))
     world := w'; call := .app call x; ty := subst [x] t
   t1 ← IO.monoNanosNow; ts := ts.push ("elaborate",t1-t0); t0 := t1
   let k := world.env.kernel

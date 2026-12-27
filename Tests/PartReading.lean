@@ -20,8 +20,8 @@ def linkAll (change : Linking → Linking) (w out : World) : Err Linking := do
   let some kernel := out.env.kernel.adopt ⟨_,w.env.kernel.log⟩ | throw "types"
   let out := {out with env := {out.env with kernel}}
   let l ← made.foldlM (init := {out}) fun l i => match i with
-    | .data k share hole f _ => linkType w ⟨check,synth,demand⟩ l k share hole f
-    | .const k b body => linkTerm w ⟨check,synth,demand⟩ l k b body
+    | .data k share hole f _ => (linkType w ⟨check,synth,demand⟩ l k share hole f).mapError Refusal.show
+    | .const k b body => (linkTerm w ⟨check,synth,demand⟩ l k b body).mapError Refusal.show
   let l := change l
   let some kernel := l.out.env.kernel.link w.env.kernel l.fills l.names.name l.names.map.act | throw "the kernel refuses"
   return {l with out := {l.out with env := {l.out.env with kernel}}}

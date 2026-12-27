@@ -59,7 +59,8 @@ def generic (key : String) (d : FnDecl) : M (String × World) := do
   let found ← match ← attempt .stop false,← attempt .stop true with
     | .ok w,_ | _,.ok w => pure w
     | .error m,.error n =>
-      let resource := (n.splitOn "exactly once").length > 1
+      -- As information it was used twice or not at all, so it is a resource.
+      let resource := n.usage
       let refused := if resource then m else n
       if start.recovery matches .stop then throw refused
       match ← attempt start.recovery (!resource) with
@@ -86,7 +87,7 @@ instance : Monad Steps where
   bind := bind
 
 instance : MonadLift Err Steps := ⟨.done⟩
-instance : MonadLift M (StateT World Steps) := ⟨fun x w => .done (x w)⟩
+instance : MonadLift M (StateT World Steps) := ⟨fun x w => .done ((x w).mapError Refusal.show)⟩
 
 def last : Steps α → Err α
   | .done r => r
@@ -135,7 +136,7 @@ def checkAll (w : World) (wanted : String → Bool := fun _ => true) : Steps (Wo
     let before ← get
     try some <$> x catch m => do
       if w.recovery matches .stop then throw m
-      set {before with failed := before.failed ++ [m]}
+      set {before with failed := before.failed ++ [m.show]}
       return none
   let step : {α : Type} → M α → StateT World Steps (Option α) := fun x => do
     let a ← (retry x : M _)

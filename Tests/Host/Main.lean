@@ -19,7 +19,7 @@ private def written (c : Closed build all) (key text : String) : Run (Fed c.worl
   let some e := c.world.fns.lookup key | throw s!"no function {key}"
   let .done f := e.state | throw s!"{key} is not finished"
   let .pi _ _ a _ ← ok (UK2.compute f.ty) | throw s!"{key} takes nothing"
-  let (x,_) ← ok ((do full (← check {mods := e.scope} (← parseTerm text) a) : M UK2.Expr).run c.world)
+  let (x,_) ← ok (c.world.step (do full (← check {mods := e.scope} (← parseTerm text) a)))
   ok (c.load x a)
 
 /-- What the loop applies. -/

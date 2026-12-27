@@ -62,7 +62,8 @@ private def tell (told : IO.Ref Told) (w : World) : IO Unit := do
       told.modify fun t => {t with faults := (none,m)::t.faults}
       IO.eprintln m
   for h in w.holes do
-    let .wrong m := h.kind | continue
+    let .wrong r := h.kind | continue
+    let m := r.show
     let now ← told.get
     -- What is only said of a whole declaration is said once.
     if now.faults.any fun (p,n) => n == m && (p.isNone || p == some h.pos) then continue

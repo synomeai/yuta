@@ -100,7 +100,7 @@ def call (w : World) (name : String) (inputs : List String) : Err String := do
     let some head := M1.Total.normalizeTyped ⟨sig,valid⟩ [] ty | throw "unformed function type"
     unless head == (← compute ty) do throw "function type normalization mismatch"
     let .pi _ _ a b := head | throw "expected pi"
-    let (x,next) ← (do full (← check {mods := e.scope} (← parseTerm src) a) : M Expr).run world
+    let (x,next) ← world.step (do full (← check {mods := e.scope} (← parseTerm src) a))
     world := next
     t := .app t x
     ty := UK2.subst [x] b
