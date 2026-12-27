@@ -117,14 +117,14 @@ private def checkProgram (all : List Module) : Run (Option (CheckedWorld build a
 private def check (files rest : List String) : Run UInt32 := do
   let source ← readAll files
   let choice ← MonadExcept.ofExcept (Choose.choose source)
-  let all := choice.program
+  let (all,others) := choice.forCheck
   let some b ← checkProgram all | return 1
-  for ms in choice.others do
+  for ms in others do
     let some _ ← checkProgram ms | return 1
   if let f::_ := rest then
     if let some why := Choose.unready source choice f then throw why
   if rest.isEmpty then
-    let missing := openHoles all
+    let missing := openHoles choice.program
     IO.println (if missing.isEmpty then "checked" else s!"checked, open: {", ".intercalate (missing.map Prod.snd)}")
     for m in idle b.world do IO.println m
     -- What is still open may ask for the impossible. This only warns: what a

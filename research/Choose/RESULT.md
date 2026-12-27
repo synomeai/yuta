@@ -1,15 +1,32 @@
-1. コマンドとホストへの接続　実装済み。yuta と host のビルド、Frame の未指定の検査、Queue の指定あり・なしの実行を確認。
-2. yuta の文法と OneParser　実装済み。両方式の文法の証明が通った。全例との照合はこれから。
-3. 試験と言語文書　Tests/one.py の Frame の期待値を更新。
-4. 比較　main は未実施。exp/many は参照なし
+1. コマンドとホスト　接続済み。未指定の Spec に別の実装が依存する場合に制約あり（下記）。
+2. yuta の文法と OneParser　完了。
+3. 試験と言語文書　追加済み。新しい試験は単独で合格。全試験を実行中。
+4. 比較　main と照合中。exp/many は両方の参照がなく比較できない。
 
-## 作業開始時点
+## 実装と確認
 
-この CHO は exp/choose-2 の d7048503（import exp/choose-2 fc721c0d2）で、親は 3636a847。指定の実装途中の5ファイルを確認した。git show で exp/many と origin/exp/many のどちらからも Tests/many.py を取得できなかったため、試験は新しく書く。main の比較には指定された ../MN/.lake/build/bin/yuta がある。
+作業開始時の CHO は exp/choose-2 の d7048503（import exp/choose-2 fc721c0d2）で、親は 3636a8475。指定された実装途中の5ファイルが入っていた。配布されていない choose.bundle へのリンクは Tests/layers.py のリンク検査のためファイル名表記に直した。README の規則は変更していない。
 
-## 最初の確認
+- 検査と実行は Choose.choose、1つに決める必要のあるコマンドとホストは同じ処理を通る Choose.decided を使う。左右の版は別々に選ぶ。ホストは組み込みの Tool も含めて選ぶ。使う側には通常の use だけが残る。
+- 選ばなかった実装を検査するときも、指定で加わる部品が読むモジュールと、候補が1つの依存先の全部品を同じ探索で集める。無関係な実装があるときは未指定の Spec とその利用側を開いたまま別に検査し、独立した部品を実行できるようにした。
+- sets.py で表を再生成（39 names、42 kinds、38 sets）。Descent と Machine の両方で文法と証明が checked。one-parser は Examples の全ファイルと変更した475例を各方式で照合して合格。
+- Tests/one.py の Frame を新しい期待値に更新。Tests/choose.py は両候補、衝突の位置、隠蔽、未選択の証明、組別の穴、間接指定、各コマンド、ホスト、構文の往復を検査。docs/language.md に Queue の実行例と規則を追加した。項目5は CLAIMS.md の未証明の文だけ。
+- `lake build Yuta yuta Tests one-parser round-trip` 成功。試験用の host、source-meaning、qualified、one-link もビルドした。依存先の修正後も指定5ターゲットと host のビルド成功。LEAN_NUM_THREADS=2、Lean の起動と試験の並列度を1に制限。作業用の監視で実行時間と子孫プロセス合計の常駐メモリ（5 GiB）を制限した。
 
-- `lake build Yuta yuta Tests one-parser round-trip` 成功（659 jobs）。試験用の host、source-meaning、qualified、one-link もビルド。
-- sets.py で再生成（39 names、42 kinds、38 sets）。Descent と Machine それぞれの文法と証明を yuta で検査し、両方 checked。指定を含むファイルの round-trip 成功。
-- Tests/layers.py が実在する文書リンクを検査するため、配布されていない choose.bundle のリンクはファイル名表記に直した。規則は変更していない。
-- 追加確認中の点は、別プログラムで検査する実装からの依存先と、未選択の Spec と別の Spec の実装が同居する場合の扱い。
+## 規則だけでは進められなかった範囲
+
+候補が複数ある S を未指定のまま、別の Spec の実装が S を必要とする場合、S を除けばその実装を検査できず、S を残すと既存の build は接続前に `nothing fills S.f` で止まる。例は次のとおり。
+
+```text
+Spec S { data B { L; H; } fn f: B; }
+Impl I : S { fn f { L } }
+Impl J : S { fn f { H } }
+Spec T { use S; fn g: B; }
+Impl K : T { use S; fn g { f } }
+```
+
+この場合に検査のためにどの実装を入れるか、あるいは穴を残したまま接続を許すかは決めず、既存の build の拒否を残した。S を無関係な Spec と一緒に渡す場合、または S の実装を指定した場合はこの制約に当たらない。
+
+## 比較
+
+`git show exp/many:Tests/many.py` と `git show origin/exp/many:Tests/many.py` はともに invalid object name。新しく試験を書いた。exp/many 版との直接比較は未実施。

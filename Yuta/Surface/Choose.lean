@@ -52,9 +52,16 @@ def wanted (ss : List Several) (m : Module) : List (Pos × Several × List Strin
       | .use p x => if way.contains x then some (p,s,way) else none
       | _ => none
 
-/-- The modules `start`, with every implementation that one of them asks for. -/
+/-- Follow imports and choices in the same walk. A choice can bring in
+another module whose imports were not in the original program. A Spec with
+only one implementation always brings all its parts along. -/
 def closed (all : List Module) (ss : List Several) (start : List String) : List String :=
-  Names.walk (fun x => (all.filter (·.name == x)).flatMap fun m => (wanted ss m).flatMap (·.2.2)) start (all.map (·.name))
+  let next := fun x =>
+    let single := if ss.any (·.spec == x) then [] else
+      (all.filter (·.of == some x)).map (·.name)
+    let picks := (all.filter (·.name == x)).flatMap fun m => (wanted ss m).flatMap (·.2.2)
+    importsOf all x ++ single ++ picks
+  Names.walk next start (all.map (·.name))
 
 /-- The program made of `start` and what it asks for. No Spec may have two. -/
 def program (all : List Module) (ss : List Several) (start : List String) : Err (List Module) := do
@@ -106,23 +113,31 @@ private def sane (all : List Module) (ss : List Several) : Err Unit := do
           String.join (s.ways.map line) ++
           "\nWhat belongs to one implementation has to 'use' the rest of it, or be 'for' it")
 
-/-- The modules that `start` names, however far away. -/
-private def reached (all : List Module) (start : List String) : List String :=
-  Names.walk (importsOf all) start (all.map (·.name))
-
 def choose (all : List Module) : Err Choice := do
-  -- Said by `load`, before anything is chosen by a name.
-  for m in all do
-    if (all.filter (·.name == m.name)).length > 1 then fail m.pos s!"module {m.name} appears twice"
   let ss := all.filterMap fun m =>
     let ways := implementations all m.name
     if m.role == .spec && ways.length > 1 then some ⟨m.name,ways⟩ else none
+  if ss.isEmpty && all.all (·.picks.isEmpty) then return {program := all}
+  -- Said by `load`, before anything is chosen by a name.
+  for m in all do
+    if (all.filter (·.name == m.name)).length > 1 then fail m.pos s!"module {m.name} appears twice"
   sane all ss
   let optional := ss.flatMap fun s => s.ways.flatten
   let main ← program all ss ((all.map (·.name)).filter (!optional.contains ·))
   let has := fun (way : List String) => way.any fun x => main.any (·.name == x)
-  let others ← ss.flatMap (·.ways) |>.filter (!has ·) |>.mapM fun way => program all ss (reached all way)
+  let others ← ss.flatMap (·.ways) |>.filter (!has ·) |>.mapM (program all ss)
   return {program := main, others, undecided := ss.filter fun s => !s.ways.any has}
+
+/-- The linker needs every hole filled as soon as there is a part to
+link. Check the open interfaces and their clients together, and link the
+independent modules on their own. Never omit a filler from both checks. -/
+def Choice.forCheck (c : Choice) : List Module × List (List Module) := Id.run do
+  if c.undecided.isEmpty || c.program.all (·.of.isNone) then return (c.program,c.others)
+  let independent := c.program.filter fun m =>
+    !(visible c.program m).any fun x => c.undecided.any (·.spec == x)
+  if independent.any (·.of.isSome) && c.program.all (fun m => m.of.isNone || independent.any (·.name == m.name)) then
+    return (independent,(c.program.filter (·.of.isNone)) :: c.others)
+  return (c.program,c.others)
 
 /-- How to say which one is meant. -/
 def Several.show (all : List Module) (s : Several) : String :=
