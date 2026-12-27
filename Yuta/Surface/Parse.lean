@@ -90,7 +90,6 @@ private def keywords := ["data","type","fn","law","use","match","as","let","rewr
 /-- A name, with or without its module in front. -/
 private def reference (blank := false) : P (Pos × String) := do
   let t ← next
-  if t.text == "absurd" || t.text == "inject" then fail t.pos s!"{t.text} was removed; use match on the equation"
   unless t.word && !keywords.contains t.text && !isNumeral t.text do fail t.pos s!"expected a name before {describe t}"
   if t.text == "_" && !blank then fail t.pos "_ stands for no name; write a name here"
   return (t.pos,t.text)

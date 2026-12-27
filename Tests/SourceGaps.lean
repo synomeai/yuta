@@ -205,9 +205,10 @@ def names : IO Unit := do
     for text in [s!"fn {x}(n: N): N \{ n }",s!"fn f({x}: N): N \{ {x} }"] do
       if (parse "names" (head ++ text ++ " }")).isOk then throw (IO.userError s!"{x} can be declared")
   for x in ["absurd", "inject"] do
-    match parseTerm (x ++ "(h)") with
-    | .error m => unless (toString m).contains "match" do throw (IO.userError "missing migration message")
-    | .ok _ => throw (IO.userError "obsolete equation syntax")
+    for text in [s!"fn {x}(n: N): N \{ n } fn g(n: N): N \{ {x}(n) }",s!"fn f({x}: N): N \{ {x} }"] do
+      discard <| IO.ofExcept (parse "names" (head ++ text ++ " }") >>= build)
+    if ((parse "names" (head ++ s!"law l(h: Z == S(Z)): T == F \{ {x}(h) }" ++ " }")) >>= build).isOk then
+      throw (IO.userError s!"{x} is known without a declaration")
   IO.println "names with type arguments, reserved names: as expected"
 
 /-- In `trials`, whether the second reading notices. -/

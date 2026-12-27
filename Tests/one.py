@@ -19,6 +19,7 @@ EQUIVALENT = """equivalent
 the second from the first: no other law to prove
 the first from the second: no other law to prove
 This compares laws about the same operations. Whether an Impl of one fits the other was not checked."""
+BESIDES = "This compares laws about the same operations. Whether an Impl of one fits the other was not checked; besides laws, these differ: %s"
 
 
 def accepts(files, *run, says=None):
@@ -454,8 +455,8 @@ with tempfile.TemporaryDirectory() as d:
     # A function that only one of them has does not follow from the other.
     old.write_text("Spec P { data B { L; H; } fn f(b: B): B; law l(b: B): f(b) == b; }")
     new.write_text("Spec P { data B { L; H; } fn f(b: B): B; fn g(b: B): B; law l(b: B): f(b) == b; }")
-    accepts(["compare", old, "--", new], says="weaker: the first Spec gives less\nthe second from the first: it has no g\nthe first from the second: the laws are the same\nwritten differently: P.g")
-    accepts(["compare", new, "--", old], says="stronger: the first Spec gives more\nthe second from the first: the laws are the same\nthe first from the second: it has no g\nwritten differently: P.g")
+    accepts(["compare", old, "--", new], says="weaker: the first Spec gives less\nthe second from the first: it has no g\nthe first from the second: no other law to prove\n" + BESIDES % "P.g")
+    accepts(["compare", new, "--", old], says="stronger: the first Spec gives more\nthe second from the first: no other law to prove\nthe first from the second: it has no g\n" + BESIDES % "P.g")
     new.write_text("Spec P { data B { L; H; } fn f(b: B, c: B): B; law l(b: B): f(b, b) == b; }")
     rejects(["compare", old, "--", new], "do not both have f with this type")
     # The laws of an exchange speak of variables, whatever names these had.
@@ -465,6 +466,18 @@ with tempfile.TemporaryDirectory() as d:
                     "Proof R : Exchange for M { use I; use I@2; law movedT(s) { match s { I.C(b) => Is(b); } } law f_same(x) { refl } law k_same(s, t, h, b) { Is(b) } "
                     "law m_same(s, t, h, u, v, i) { refl } law u_same { Is(L) } }")
     accepts(["exchange", old, impl, "--", old, impl, "--", path], says="exchangeable")
+    # `refl` in a pattern belongs to no version, also where the type of the equation has two.
+    own = ("data W(t: T) { W(index t: T): W(t); } fn cast(index a: T, index b: T, e: a == b, w: W(a)): W(b) { match e { refl => w; } } ")
+    laws = ("law same(index a: T, index b: T, e: C(a) == C(b)): a == b { match e { refl => refl; } } law no(index a: T, e: A == C(a)): L == H { match e { } }")
+    for p, x in ((old, ""), (new, " D;")):
+        p.write_text("Spec P { data B { L; H; } data T { A; C(T);%s } %s fn f(b: B): B; law l(b: B): f(b) == b; }" % (x, own + laws))
+    accepts(["compare", old, "--", new], says=EQUIVALENT.removesuffix(EQUIVALENT.split("\n")[-1]) + BESIDES % "P.T")
+    old.write_text("Spec P { data B { L; H; } fn f(b: B): B; law l(b: B): f(b) == b; }")
+    impl2 = path.with_name("Impl2.yuta")
+    for p, x in ((impl, ""), (impl2, " D;")):
+        p.write_text("Impl I : P { data T { A; C(T);%s } %s fn f(b) { b } } Proof R : P for I { law l(b) { refl } }" % (x, own))
+    path.write_text("Proof M : Exchange { law f_same(b) { refl } }")
+    accepts(["exchange", old, impl, "--", old, impl2, "--", path], says="exchangeable")
     # The order in which modules are read is no part of what a name means.
     for p, x in ((old, "use A; use C;"), (new, "use C; use A;")):
         p.write_text("Library A { data X { K; L; } } Library C { data Y { K; } } Spec P { %s fn f(X): X; law l: f(K) == K; law m(y: Y): y == K; }" % x)

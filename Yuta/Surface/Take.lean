@@ -83,6 +83,13 @@ def linkType (w : World) (e : Elaborator) (l : Linking) (k : String) (share hole
       let ref := fillRef out i.ref
       if ref == i.ref then none else
       (out.insts.find? (·.ref == ref)).bind fun j => if same j.family shape then some j.family else none
+  -- Here the type may be one family with what fills a hole in it. The type that
+  -- the function was made with is another one then.
+  if l.single && !isEq k then
+    if let some i := inst then
+      let ref := fillRef out i.ref
+      if (out.insts.find? (·.ref == ref)).any (·.sort.length != i.sort.length) then
+        throw (.said s!"{i.ref.show false} is one family with what fills a hole in it")
   -- An equation is named after its type, so it is found again when a hole is
   -- filled at a type that only this part uses.
   let own := if isEq k then ((l.names.fams[(k.drop 1).toString]?).map ("=" ++ ·)).getD k else k

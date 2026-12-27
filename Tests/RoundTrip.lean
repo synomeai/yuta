@@ -44,7 +44,7 @@ partial def pattern (names : List String) (n : Nat) : G (Pat × List String) := 
   match ← pick (if n == 0 then 3 else 5) with
   | 0 => return (.wild {},names)
   | 1 => match names with | x::xs => return (.var {} x,xs) | [] => return (.wild {},[])
-  | 2 => return (.ctor {} (← one bigs) [],names)
+  | 2 => return (.ctor {} (← one ("refl" :: bigs)) [],names)
   | 3 =>
     let mut names := names
     let mut ps := []
