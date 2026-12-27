@@ -1,3 +1,4 @@
+import Yuta.Kernel.UK2.Sharing
 import Yuta.Kernel.OneContext.Module
 import Yuta.Kernel.OneContext.Sparse
 import Yuta.Kernel.Parameters.Renaming
@@ -737,10 +738,85 @@ termination_by _ _ t => sizeOf t
 decreasing_by
   all_goals first | decreasing_tactic | (have := List.sizeOf_lt_of_mem (by assumption); simp_wf; omega)
 
+
+/-! ## Shared normal forms
+
+Each scope has its own table. Only the computation of a child is shared:
+`Each` still has a cons for *each* field, and `handsR` charges all of them. -/
+namespace DAG
+open UK2.Shared
+variable (ok : Ready D.sig) (n : Known D S)
+abbrev Store := Table (β := Walk D S) (walk ok n)
+
+def fields (go : ∀ t, StateM (Store ok n) (Result (walk ok n t))) :
+    (xs : List Expr) → StateM (Store ok n) (Result (Each.build xs fun x _ => walk ok n x))
+  | [] => pure ⟨.nil,rfl⟩
+  | x::xs => do
+    let a ← go x
+    let b ← fields go xs
+    return ⟨.cons a.val b.val,by rw [a.property,b.property]; rfl⟩
+
+/-- A demand can be asked at either liveness. Forcing it twice still
+supplies two inputs to the addition above. -/
+def reuse {t : Expr} (w : Walk D S t) : Walk D S t :=
+  match w with
+  | .no h => .no h
+  | .yes g =>
+    let off := Thunk.mk fun _ => g.use false
+    let on_ := Thunk.mk fun _ => g.use true
+    .yes {g with use := fun
+      | false => off.get
+      | true => on_.get}
+
+theorem reuse_eq {t : Expr} (w : Walk D S t) : reuse w = w := by
+  cases w with
+  | no => rfl
+  | yes g =>
+    have h : (fun | false => (Thunk.mk fun _ => g.use false).get
+                  | true => (Thunk.mk fun _ => g.use true).get : (b : Bool) → Paid (Admit D S b t)) = g.use := by
+      funext b; cases b <;> rfl
+    unfold reuse
+    simp only [h]
+
+def visit : (fuel : Nat) → (t : Expr) → StateM (Store ok n) (Result (walk ok n t))
+  | 0,t => pure ⟨walk ok n t,rfl⟩
+  | fuel+1,t => memo (f := walk ok n) t 0 t exprEq do
+    match t with
+    | .intro k i xs =>
+      let ws ← fields ok n (visit fuel) xs
+      return ⟨reuse (introW ok n.formed k i (gather ws.val)),by rw [reuse_eq,ws.property,walk]⟩
+    | .fam k xs =>
+      let ws ← fields ok n (visit fuel) xs
+      return ⟨reuse (famW ok n.formed k (gather ws.val)),by rw [reuse_eq,ws.property,walk]⟩
+    | .elim k p m bs x =>
+      let u ← visit fuel m
+      let ws ← fields ok n (visit fuel) bs
+      let v ← visit fuel x
+      return ⟨reuse (elimW ok n.formed k p u.val (gather ws.val) v.val),by rw [reuse_eq,u.property,v.property,ws.property,walk]⟩
+    | .pack a x y =>
+      let u ← visit fuel a
+      let v ← visit fuel x
+      let w ← visit fuel y
+      return ⟨reuse (packW ok n.formed (u.val.sorted ok n.formed) v.val w.val),by rw [reuse_eq,u.property,v.property,w.property,walk]⟩
+    | t => return ⟨reuse (walk ok n t),reuse_eq _⟩
+
+end DAG
+
+/-- Open the parameters with the usual rules. A new context starts a fresh
+table. Descending into a field does not reset the table. -/
+def sharedWalk (ok : Ready D.sig) : {S : Scope} → Known D S → (t : Expr) → Walk D S t
+  | S,n,.pi _ b a e => match (walk ok n a).sorted ok n.formed with
+    | .no bad => .no fun h => bad (finePi h).1
+    | .yes a' _ l j => piW ok n.formed a'.eq ⟨l,j⟩ l j a'.use ((sharedWalk ok (n.bind ok ⟨b,a'.out⟩ ⟨l,j⟩) e).sorted ok (formedOn n.formed (b := ⟨b,_⟩) ⟨l,j⟩))
+  | S,n,.lam _ b a e => match (walk ok n a).sorted ok n.formed with
+    | .no bad => .no fun h => bad (fineLam h).1
+    | .yes a' _ l j => lamW ok n.formed a'.eq ⟨l,j⟩ l j a'.use (sharedWalk ok (n.bind ok ⟨b,a'.out⟩ ⟨l,j⟩) e)
+  | _,n,t => if UK2.Shared.large t then (UK2.Shared.value (DAG.visit ok n limit t)).val else walk ok n t
+
 /-! ## Entries and terms -/
 
 def typeR (ok : Ready D.sig) (n : Known D S) (a : Expr) : Decidable (TypeOf D.sig S.ctx (S.at_ a) ∧ ∃ u, Admit D S false a u) :=
-  match (walk ok n a).sorted ok n.formed with
+  match (sharedWalk ok n a).sorted ok n.formed with
   | .no bad => .isFalse fun ⟨⟨l,j⟩,u,h⟩ => bad ⟨⟨l,j⟩,⟨_,j⟩,_,u,h⟩
   | .yes g ty _ _ => both (.isTrue ty) fun _ => existsR (g.use false)
 
@@ -754,7 +830,7 @@ def budgetR (r : Ctx) (u : Uses) : Decidable (Budget r u) :=
 /-- A term against a type that is known to be one. -/
 def bodyR (ok : Ready D.sig) (n : Known D S) {a : Expr} (ty : TypeOf D.sig S.ctx a) (live : Bool) (t : Expr) {P : Uses → Prop}
     (p : (s : Sparse) → Decidable (P s.den)) : Decidable (Types D.sig S.ctx (S.at_ t) a ∧ ∃ u, Admit D S live t u ∧ P u) :=
-  match walk ok n t with
+  match sharedWalk ok n t with
   | .no bad => .isFalse fun ⟨j,u,h,_⟩ => bad ⟨⟨_,j⟩,_,u,h⟩
   | .yes g => both (match against ok n.formed ty g.ans with
       | .isTrue j => .isTrue (g.eq ▸ j)
@@ -766,7 +842,7 @@ inductive Step (D : Fams) (S : Scope) (i : Item) where
   | no (bad : ¬ ItemOK D S i)
 
 def step (ok : Ready D.sig) (n : Known D S) (i : Item) : Step D S i :=
-  match (walk ok n i.ty).sorted ok n.formed with
+  match (sharedWalk ok n i.ty).sorted ok n.formed with
   | .no bad => .no fun h => bad ⟨h.type,⟨_,h.type.choose_spec⟩,false,h.shown⟩
   | .yes a _ l j => match existsR (a.use false) with
     | .isFalse bad => .no fun h => bad h.shown
@@ -774,7 +850,7 @@ def step (ok : Ready D.sig) (n : Known D S) (i : Item) : Step D S i :=
       have T : TypeOf D.sig S.ctx (S.at_ i.ty) := ⟨l,a.eq ▸ j⟩
       match e : i.body with
       | none => .yes ⟨T,sh,fun t h => by rw [e] at h; cases h⟩ (S.bind ⟨i.mode,a.out⟩) (by simp only [Scope.add,e,a.eq]) (n.bind ok _ ⟨l,j⟩)
-      | some t => match walk ok n t with
+      | some t => match sharedWalk ok n t with
         | .no bad => .no fun h => by obtain ⟨j,_,u,a,_⟩ := h.body t e; exact bad ⟨⟨_,j⟩,_,u,a⟩
         | .yes x => match against ok n.formed (a := a.out) ⟨l,j⟩ x.ans with
           | .isFalse bad => .no fun h => bad (x.eq ▸ a.eq ▸ (h.body t e).1)
@@ -811,7 +887,7 @@ theorem push_iff (ok : Ready D.sig) (m : Module D) (i : Item) : (m.push ok i).is
 
 /-- The checker accepts a term exactly when the rules do. -/
 def termR (ok : Ready D.sig) (n : Known D S) (t a : Expr) : Decidable (TypeOf D.sig S.ctx (S.at_ a) ∧ (∃ u, Admit D S false a u) ∧ ∃ u, TermOK D S t a u) :=
-  match (walk ok n a).sorted ok n.formed with
+  match (sharedWalk ok n a).sorted ok n.formed with
   | .no bad => .isFalse fun h => bad ⟨h.1,⟨_,h.1.choose_spec⟩,_,h.2.1⟩
   | .yes A _ l j => match existsR (A.use false) with
     | .isFalse bad => .isFalse fun h => bad h.2.1

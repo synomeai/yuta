@@ -1,0 +1,89 @@
+"""Run from SHR. Compare complete CLI output, CPU time and peak resident bytes on Darwin."""
+from pathlib import Path
+import json, os, resource, signal, subprocess, sys, time, ctypes
+
+root = Path('Examples')
+work = Path('.work')
+work.mkdir(exist_ok=True)
+os.environ.update(LEAN_NUM_THREADS='2', TMPDIR=str(work.resolve()))
+lib = ctypes.CDLL('/usr/lib/libproc.dylib')
+def rss(pid):
+    info = (ctypes.c_uint64*32)()
+    return info[1] if lib.proc_pidinfo(pid,4,0,ctypes.byref(info),ctypes.sizeof(info)) > 0 else 0
+
+def measure(binary, args, limit):
+    start = time.monotonic()
+    with (work/'stdout').open('wb') as out, (work/'stderr').open('wb') as err:
+        with subprocess.Popen([binary, *args], stdout=out, stderr=err) as p:
+            reason = ''
+            while True:
+                pid, status, usage = os.wait4(p.pid, os.WNOHANG)
+                if pid: break
+                if time.monotonic()-start > limit: reason = 'time'
+                if rss(p.pid) > 1600000000: reason = 'rss'
+                if reason:
+                    p.kill()
+                    pid, status, usage = os.wait4(p.pid, 0)
+                    break
+                time.sleep(.01)
+            p.returncode = os.waitstatus_to_exitcode(status)
+    return [reason or p.returncode, usage.ru_utime + usage.ru_stime, usage.ru_maxrss,
+            time.monotonic()-start, (work/'stdout').read_text(), (work/'stderr').read_text()]
+
+def files(group):
+    return [i if i in ['exchange','--'] else str(root/(i+'.yuta')) for i in group.split()]
+
+def examples():
+    for f in sorted(root.glob('*.yuta')) + sorted((root/'Data').glob('*.yuta')):
+        yield [str(f)]
+    for folder, parts in [
+        ('Bounded',['Line History Client','Halves History Client','Rotation Proof History Client']),
+        ('Box',['Twice Client']), ('Codegen',['Direct Proof']), ('Format',['Direct','Draft','Rebuild']),
+        ('Frame',['Direct','Routed']), ('Lexer',['Direct Proof']), ('Loans',['Shelf Promises Client','Slips Promises Client']),
+        ('Machine',['Counter']), ('Policy',['High','Low','Recent']), ('Queue',['Chain Client','Tagged Client']),
+        ('Sort',['Direct Order'])]:
+        for part in parts:
+            yield files(' '.join(folder+'/'+f for f in ['Spec',*part.split()]))
+    for part in ['Brackets Descent DescentProof','Yuta YutaSets Syntax YutaAction Machine MachineProof']:
+        yield files(' '.join('Parser/'+f for f in ('Grammar Action Sets Lookahead Spec '+part).split()))
+    yield files('exchange Queue/Spec Queue/Chain -- Queue/Spec Queue/Tagged -- Queue/Move')
+    yield files('Word/Word Word/Bytes Copy/Work Copy/Limits')
+    for part in ['Copy/Wanted Outside/Careful Copy/Copy Copy/Safe','Tool/Talk Tool/Steps Count/Count Tool/Decimal Tool/Wc','Tool/Talk Tool/Steps Tool/Grep']:
+        yield files('Word/Word Word/Bytes Outside/System Outside/Tool Outside/World '+part)
+
+def slow():
+    for f in sorted((work/'research/Slow').rglob('*.yuta')):
+        yield (files('Word/Word Word/Bytes Tool/Decimal') if 'use Decimal' in f.read_text() else []) + [str(f)]
+    for f in ['tree40','head40','growth']:
+        yield [str(work/(f+'.yuta'))]
+
+def prepare():
+    for f in subprocess.check_output(['git','ls-tree','-r','--name-only','origin/exp/slow-check','research/Slow'],text=True).splitlines():
+        if f.endswith('.yuta'):
+            (work/f).parent.mkdir(exist_ok=True,parents=True)
+            (work/f).write_bytes(subprocess.check_output(['git','show','origin/exp/slow-check:'+f]))
+    for kind,n,x in [('tree',16,'x'),('head',19,'Z')]:
+        t=(work/('research/Slow/'+kind+'.yuta')).read_text()
+        for f in ['d','e']:
+            t=t.replace((f+'(')*n+x+')'*n,(f+'(')*40+x+')'*40)
+        (work/(kind+'40.yuta')).write_text(t)
+    t='Library G { data T { Z; P(T,T); } fn f0(x: T): T { x }\n'
+    for i in range(1,19):
+        t+=f'fn f{i}(x: T): T {{ P(f{i-1}(P(Z,x)), f{i-1}(P(P(Z,Z),x))) }}\n'
+    (work/'growth.yuta').write_text(t+'law go: f18(Z) == f18(Z) { refl } }\n')
+
+if __name__=='__main__':
+    prepare()
+    cases=list(examples())
+    assert not set(map(str,root.rglob('*.yuta')))-set(sum(cases,[]))
+    for n,args in enumerate(cases if sys.argv[1]=='examples' else slow()):
+        if len(sys.argv)>4 and not any(s in args[-1] for s in sys.argv[4:]): continue
+        for i in range(int(sys.argv[2])):
+            pair={}
+            for mode in sys.argv[3][::(-1 if i%2 else 1)]:
+                binary=('../MN/' if mode=='m' else '')+'.lake/build/bin/yuta'
+                result=measure(binary,args,180 if sys.argv[1]=='examples' else 18)
+                print(json.dumps([n,args,i,mode,*result]),flush=True)
+                pair[mode]=result
+            if len(pair)==2 and all(type(x[0]) is int for x in pair.values()):
+                assert pair['m'][::4]+pair['m'][5:]==pair['s'][::4]+pair['s'][5:], args
