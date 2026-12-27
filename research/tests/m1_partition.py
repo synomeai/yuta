@@ -58,8 +58,8 @@ def queue():
             args = "y), x" if reverse else "x), y"
             client.write_text("Library User { use Queue; fn two(x: Page, y: Page): Rest {"
                               " close(put(put(start, " + args + ")) } }")
-            p = subprocess.run([ROOT / ".lake/build/bin/yuta", QUEUE / "Spec.yuta", impl,
-                                proof, client, "--run", "two", "A", "B"],
+            p = subprocess.run([ROOT / ".lake/build/bin/yuta", "run", QUEUE / "Spec.yuta", impl,
+                                proof, client, "--", "two", "A", "B"],
                                capture_output=True, text=True, timeout=60)
             detail = (p.stdout + p.stderr).strip()
             if a == b:

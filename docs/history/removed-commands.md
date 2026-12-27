@@ -33,7 +33,7 @@ cd ../yuta-old && lake build yuta7 k102 k103 k104 k105 deliver k11
 | 外したもの | 代わり |
 |---|---|
 | `yuta4` | [一つの言葉](../language.md)の `yuta` に Spec と使う側を渡す。以前の代わりだった `.yutap` も外した |
-| `testExchange` | `yuta` に同じ Spec と別の Impl を渡す。動いている状態も移すなら [`yuta --exchange`](../one-search.md#交換) |
+| `testExchange` | `yuta` に同じ Spec と別の Impl を渡す。動いている状態も移すなら [`yuta exchange`](../one-search.md#交換) |
 | `k101`、`k102f`、`k106`、`k106compare`、`verifyBuffer` | 後の世代で置き換わった試作。結果は K10.6(`docs/k106-results.md`) などの記録に残る |
 | 計測用の `r4bench`、`lookupbench`、`k7bench`、`k91bench`、`k95bench`、`k98cost`、`k98profile`、`k104cost`、`f6bench` | なし。測った値は各記録に残る |
 
@@ -54,7 +54,7 @@ cd ../yuta-old-kernel && lake build yuta-old yuta6 yuta8
 | `.yutap` の接続 | `yuta check`、`run PROJECT.yutap` | 仕様、実装、証明のファイルと、使う提供者を1つのファイルで指定する。提供者を決めずに利用側だけを検査することもできる | 項を直接書く構文 | `YutaRun/Project.lean`、`YutaLink/`、`YutaLang/Resolve.lean`、`Open.lean`。B0(`docs/b0.md`)、B1(`docs/b1.md`) |
 | 項を直接書く構文 | 上の全部 | 型や関数を引数に取る関数を、型理論の項で書く | 帰納型を直接は書けない | `YutaLang/Lower.lean` |
 
-部品の接続と、型を引数に取る関数は、[一つの言葉](../language.md)の `yuta` で書ける。保存、復旧、移行に代わるものはない。生成は [`yuta --fill`](../one-search.md) にある。
+部品の接続と、型を引数に取る関数は、[一つの言葉](../language.md)の `yuta` で書ける。保存、復旧、移行に代わるものはない。生成は [`yuta fill`](../one-search.md) にある。
 
 **保存と復旧を作り直すときの要点。** 次の動作は `Tests/persistent8.py` と `Tests/delivery6.py`(どちらもタグの中)が確かめていた。
 
@@ -81,7 +81,7 @@ cd ../yuta-before-one && lake build yuta-old yuta-gen
 
 | 機能 | コマンド | できたこと | 今 |
 |---|---|---|---|
-| 部品の列の探索 | `yuta-gen`、`yuta-old compose` | 要素を並べ替える部品をつなぐ順序と、後段から逆算した中間の仕様を見つける | **失われた。** `--fill` は部品をつなぐ長い式を見つけられない。B3.1(`docs/b31.md`)、B3.2c(`docs/b32c.md`) |
+| 部品の列の探索 | `yuta-gen`、`yuta-old compose` | 要素を並べ替える部品をつなぐ順序と、後段から逆算した中間の仕様を見つける | **失われた。** `yuta fill` は部品をつなぐ長い式を見つけられない。B3.1(`docs/b31.md`)、B3.2c(`docs/b32c.md`) |
 | 選択の保存と取り消し | `yuta-old draft` | 決めた式と証拠に番号を付け、保存、撤回、再開する | 作らない。決めたことを文に書けば、保存は文そのもの、撤回は文を戻すことになる。B4.4(`docs/b44.md`) |
 | 機械が読む診断 | `goals`、`compare`、`verify` の JSON | 穴の期待型、残る資源、入出力の全件の差を JSON で返す | **失われた。** 同じ内容の一部を文字で表示する。B4.1(`docs/b41.md`)、[B4.5](../design/b45.md) |
 | 専用の状態とスレッドの構文 | `Batch`、`thread` | 操作の列を順に実行し、状態を引き継ぐ | 要らない。操作の列は普通のデータ型と再帰で書ける([Bounded](../../Examples/Bounded/Spec.yuta)、[History](../../Examples/History.yuta)) |

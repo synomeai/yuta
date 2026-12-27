@@ -433,7 +433,7 @@ def shapes (w : World) : Shapes := Id.run do
 
 /-! ### The two machines -/
 
-/-- Data of the machine of `yuta --run`, as this machine keeps it. -/
+/-- Data of the machine of `yuta run`, as this machine keeps it. -/
 partial def pack (s : Shapes) (m : Tables) : Machine.Value → E Value
   | .node k j xs => do return m.intro (← s.find k) j (← xs.mapM (pack s m))
   | .pair _ _ x y => return .pair (← pack s m x) (← pack s m y)

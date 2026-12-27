@@ -8,7 +8,7 @@
 
 - `Count` と `Flip` の両方で埋めると `Machine is filled twice` と断る(Link.lean)。
 - `Histories`(どの機械でも成り立つ法則)は、1つのプログラムで1つの機械にしか使えない。
-- `--compare` と `--exchange` は2つの版を並べるために、片方の全部の名前に `'` を付ける(Versions.lean)。`Rest'` という名前が既にある正しいプログラムは断られる。
+- `yuta compare` と `yuta exchange` は2つの版を並べるために、片方の全部の名前に `'` を付ける(Versions.lean)。`Rest'` という名前が既にある正しいプログラムは断られる。
 
 ## 形
 
@@ -45,9 +45,9 @@ lake env lean --run Two.lean     # 処理系をビルドした checkout で
 ## 消えるもの
 
 - `is filled twice` の拒否、`fillers : List (String × String)`、`key.startsWith (spec ++ ".")` による所有の判定。
-- `--exchange` は「同じ `Δ` への2つの射 `old`、`new`」になり、交換の法則は `use Queue = old as A; use Queue = new as B;` の上の普通の Spec になる。`prime`、`moved`、付け替え後に読み直して意味を比べる処理、`is already a name` が要らない。2つの版で共通の宣言が同じ型であることは、上の4から出る。
+- `yuta exchange` は「同じ `Δ` への2つの射 `old`、`new`」になり、交換の法則は `use Queue = old as A; use Queue = new as B;` の上の普通の Spec になる。`prime`、`moved`、付け替え後に読み直して意味を比べる処理、`is already a name` が要らない。2つの版で共通の宣言が同じ型であることは、上の4から出る。
 
-**ただし `'` は、これだけでは消えきらない。** `--compare` や、Spec の文面も変わった `--exchange` では、`Machine` という名前のモジュール自体が2つある。これは同じ `Δ` への2つの射ではなく、2つの文脈 `Δ₁`、`Δ₂` である。宣言のキーに「どの版か」の欄が要る。名前の計画(declarations/names/PLAN.md)の段階3で、キーを文字列でなく値にするとき、その値を (版, モジュール, σ, 名前) にすれば、両方が1つの仕組みになる。文字列のキーのまま実装すると、`'` が `Count/` に替わるだけなので、**段階3の後に実装する。**
+**ただし `'` は、これだけでは消えきらない。** `yuta compare` や、Spec の文面も変わった `yuta exchange` では、`Machine` という名前のモジュール自体が2つある。これは同じ `Δ` への2つの射ではなく、2つの文脈 `Δ₁`、`Δ₂` である。宣言のキーに「どの版か」の欄が要る。名前の計画(declarations/names/PLAN.md)の段階3で、キーを文字列でなく値にするとき、その値を (版, モジュール, σ, 名前) にすれば、両方が1つの仕組みになる。文字列のキーのまま実装すると、`'` が `Count/` に替わるだけなので、**段階3の後に実装する。**
 
 ## 主張(Claims.lean)
 

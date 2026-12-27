@@ -14,7 +14,7 @@ QUEUES = (["Line"], ["Halves"], ["Rotation", "Proof"])
 
 def call(folder, names, *run):
     files = [HERE / folder / f"{n}.yuta" for n in names]
-    return subprocess.run([BIN, *files, *run], capture_output=True, text=True, timeout=60)
+    return subprocess.run([BIN, *(["run", *files, "--", *run] if run else files)], capture_output=True, text=True, timeout=60)
 
 
 def capacity(c):
@@ -50,7 +50,7 @@ def round_trips(n, rng):
 
 def agrees(job):
     part, (c, ops, log) = job
-    p = call("Bounded", ["Spec", *part, "History"], "--run", "fromNew", capacity(c), ops)
+    p = call("Bounded", ["Spec", *part, "History"], "fromNew", capacity(c), ops)
     assert p.returncode == 0 and p.stdout.splitlines()[0] == log, (part, ops, p.stdout, log)
 
 

@@ -5,7 +5,7 @@ import Yuta.Surface.Closed
 question for each state, and the next state for each reply. This loop asks,
 does what is asked to real files, and gives the reply back. Each function is
 checked once and then applied to values (`Fed.apply`), with no text in between. The kernel and the
-machine of `yuta --run` know nothing about files.
+machine of `yuta run` know nothing about files.
 
 Afterwards the choices the outside made are given to the model, and the files
 of the model are compared with the real ones. -/

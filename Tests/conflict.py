@@ -77,7 +77,7 @@ def laws_out(text, laws):
 
 def case(job):
     kind, name, text, want = job
-    code, out = yuta("$0", "--fill", texts=[text])
+    code, out = yuta("fill", "$0", texts=[text])
     got = blamed(out)
     if want is None:
         assert got, (name, out)
@@ -91,9 +91,9 @@ def case(job):
         assert again.startswith("checked, open:"), (name, again)
         # None of these laws can be left out.
         for l in got:
-            rest = yuta("$0", "--fill", texts=[laws_out(text, [l])])[1]
+            rest = yuta("fill", "$0", texts=[laws_out(text, [l])])[1]
             assert not blamed(rest) or not blamed(rest) <= got, (name, l, rest)
-    # Without `--fill` it is a warning: the Spec is accepted either way.
+    # Without `fill` it is a warning: the Spec is accepted either way.
     code, out = yuta("$0", texts=[text])
     quick = blamed(out)
     assert code == 0 and bool(quick) == ("\nwarning: contradiction" in out), (name, out)
@@ -118,7 +118,7 @@ def main():
             assert out.startswith("checked, open:") and not blamed(out), (name, out)
     if "-v" in sys.argv:
         for kind, name, got, quick in rows:
-            print(f"{kind:12} {name:18} {'at once' if quick else '--fill' if got else '-':8} {' '.join(sorted(got))}")
+            print(f"{kind:12} {name:18} {'at once' if quick else 'fill' if got else '-':8} {' '.join(sorted(got))}")
     for kind, group in itertools.groupby(rows, key=lambda r: r[0]):
         group = list(group)
         print(f"{kind}: {sum(bool(r[2]) for r in group)} of {len(group)} contradictions shown", end="; ")

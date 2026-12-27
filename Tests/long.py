@@ -70,7 +70,7 @@ def tokens(s):
 
 def run(path, function, *inputs):
     start = time.time()
-    p = subprocess.run([BIN, path, "--run", function, "-"], input="\t".join(inputs) + "\n",
+    p = subprocess.run([BIN, "run", path, "--", function, "-"], input="\t".join(inputs) + "\n",
                        capture_output=True, text=True, timeout=60)
     assert p.returncode == 0, (function, p.stderr[:300])
     return p.stdout.strip(), time.time() - start

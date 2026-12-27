@@ -85,7 +85,7 @@ Correspond.lean(`research/UK2/Correspond.lean`) は、元の構文の枝を一�
 
 | 不足 | 影響する経路 |
 |---|---|
-| `Surface.Machine` が、検査に通った呼び出しで必ず結果を返すことの証明。UK4 には `complete` がある | `yuta --run`([説明](evaluators.md#まだ言えないこと)) |
+| `Surface.Machine` が、検査に通った呼び出しで必ず結果を返すことの証明。UK4 には `complete` がある | `yuta run`([説明](evaluators.md#まだ言えないこと)) |
 | 永続データ(`YutaRun.Persistent` に当たるもの) | 状態の保存と復旧 |
 | 変換の正しさの証明 | 保証の全体。移行の作業そのものは止めない |
 

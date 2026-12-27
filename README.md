@@ -25,10 +25,10 @@ d=Examples/Format
 .lake/build/bin/yuta $d/Spec.yuta $d/Direct.yuta
 # checked
 # 検査してから実行する
-.lake/build/bin/yuta $d/Spec.yuta $d/Direct.yuta --run upgrade 'Cons(V1, Cons(Data, Nil))'
+.lake/build/bin/yuta run $d/Spec.yuta $d/Direct.yuta -- upgrade 'Cons(V1, Cons(Data, Nil))'
 # Ok(Cons(V2, Cons(Data, Nil)))
 # 別の実装に交換する
-.lake/build/bin/yuta $d/Spec.yuta $d/Rebuild.yuta --run upgrade 'Cons(V1, Cons(Data, Nil))'
+.lake/build/bin/yuta run $d/Spec.yuta $d/Rebuild.yuta -- upgrade 'Cons(V1, Cons(Data, Nil))'
 # 書きかけの所に、何が使えて何が要るかを見る
 .lake/build/bin/yuta $d/Spec.yuta $d/Draft.yuta
 ~~~
@@ -42,12 +42,12 @@ Spec、Impl、Proof は同じ言葉で書きます。自分の部品を書くと
 ~~~sh
 d=Examples/Queue
 # 仕様から実装と証明を作る
-.lake/build/bin/yuta Examples/Format/Spec.yuta --fill
+.lake/build/bin/yuta fill Examples/Format/Spec.yuta
 # 二つの仕様のどちらが強いかを調べる
-.lake/build/bin/yuta --compare OLD.yuta -- NEW.yuta
+.lake/build/bin/yuta compare OLD.yuta -- NEW.yuta
 # 動いている部品の状態を、新しい部品に移して続ける
-.lake/build/bin/yuta --exchange $d/Spec.yuta $d/Chain.yuta -- $d/Spec.yuta $d/Tagged.yuta \
-  -- $d/Move.yuta --run live A B C
+.lake/build/bin/yuta exchange $d/Spec.yuta $d/Chain.yuta -- $d/Spec.yuta $d/Tagged.yuta \
+  -- $d/Move.yuta -- live A B C
 # Held(Held(Held(End, A), B), C)
 ~~~
 

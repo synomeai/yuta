@@ -37,7 +37,7 @@
 | [UK-H16](../kernel/uk-observation.md)、[K8](../kernel/m1-boundaries.md) | 観測を指定したシミュレーション・交換 | 全利用側について自動的に決められるわけではない |
 | [Surface.Machine.agrees](../../Yuta/Kernel/OneContext/Runs.lean) | 同じ環境・項で両者の観測が成功したときの一致 | 成功の存在、実際に同じ対象を渡したこと、原文との対応が残る |
 
-README の旧機能一覧には時差がある。現行の [UK-H22](../one-search.md) と Main には --fill、--compare、--exchange がある。以前の探索範囲、編集決定の取消し、詳細な差分出力まで同じとは限らない。移行はコマンド数より、保存する判断ごとに追う。
+README の旧機能一覧には時差がある。現行の [UK-H22](../one-search.md) と Main には `fill`、`compare`、`exchange` がある。以前の探索範囲、編集決定の取消し、詳細な差分出力まで同じとは限らない。移行はコマンド数より、保存する判断ごとに追う。
 
 ## 小実験で分かった境界
 
@@ -168,8 +168,8 @@ i は範囲内の添字。sum は UK3.zero と plus を使う。先に単要素�
 lake build Yuta.Surface.Versions Yuta.Kernel.M1.Audit yuta
 lake env lean --run research/tests/SurfaceAuditProbe.lean
 d=Examples/Queue
-.lake/build/bin/yuta --exchange "$d/Spec.yuta" "$d/Chain.yuta" -- \
-  "$d/Spec.yuta" "$d/Tagged.yuta" -- "$d/Move.yuta" --run live A B C
+.lake/build/bin/yuta exchange "$d/Spec.yuta" "$d/Chain.yuta" -- \
+  "$d/Spec.yuta" "$d/Tagged.yuta" -- "$d/Move.yuta" -- live A B C
 ```
 
 呼び出し試験では入力を現行の Surface で読み、入力処理後の World.audited に N5 の build、checkIn を適用した。次に同じ監査環境で Machine.view と正規化後の payload の一致を確認した。表示文字列は別に既存の Surface.run で検査した。

@@ -2,10 +2,11 @@ import Yuta.Surface.Conflict
 import Yuta.Surface.Compare
 open Surface UK2 UK2.Expr
 
-private def usage := "usage: yuta FILE.yuta ... [--run FUNCTION (INPUT ... | -)]
-       yuta FILE.yuta ... --fill [N]
-       yuta --compare SPEC.yuta ... -- SPEC.yuta ... [-- PROOF.yuta ...]
-       yuta --exchange OLD.yuta ... -- NEW.yuta ... [-- MOVE.yuta ... [--run FUNCTION (INPUT ... | -)]]"
+private def usage := "usage: yuta FILE.yuta ...                                   check
+       yuta run FILE.yuta ... -- FUNCTION (INPUT ... | -)
+       yuta fill FILE.yuta ... [-- N]
+       yuta compare SPEC.yuta ... -- SPEC.yuta ... [-- PROOF.yuta ...]
+       yuta exchange OLD.yuta ... -- NEW.yuta ... [-- MOVE.yuta ... [-- FUNCTION (INPUT ... | -)]]"
 
 private abbrev Run := ExceptT String IO
 
@@ -183,24 +184,32 @@ private def exchange (old new move rest : List String) : Run UInt32 := do
     runs f.program f.checked rest
   return 0
 
+/-- The words of a command, and what to say of the flags that selected it once. -/
+private def commands : List (String × String) := [
+  ("run","yuta run FILE.yuta ... -- FUNCTION INPUT ..."),
+  ("fill","yuta fill FILE.yuta ... [-- N]"),
+  ("compare","yuta compare SPEC.yuta ... -- SPEC.yuta ..."),
+  ("exchange","yuta exchange OLD.yuta ... -- NEW.yuta ...")]
+
+/-- The first word selects what is done, and `--` stands between the groups. A
+file with such a name is written `./run`. -/
 def main (args : List String) : IO UInt32 := do
-  let files := args.takeWhile (· != "--run")
-  let rest := (args.drop files.length).drop 1
-  let groups := (files.drop 1).splitOn "--"
-  let go : Option (Run UInt32) := match files,groups with
-    | "--compare"::_,[a,b] => if rest.isEmpty then some (compare a b []) else none
-    | "--compare"::_,[a,b,c] => if rest.isEmpty then some (compare a b c) else none
-    | "--exchange"::_,[a,b] => if rest.isEmpty then some (exchange a b [] []) else none
-    | "--exchange"::_,[a,b,c] => some (exchange a b c rest)
-    | _,_ =>
-      match files.splitOn "--fill" with
-      | [[],_] | [[]] => none
-      | [fs,n] => if !rest.isEmpty then none else match n with
-        | [] => some (fill fs 1)
-        | [n] => n.toNat?.map (fill fs)
-        | _ => none
-      | [fs] => some (check fs rest)
-      | _ => none
+  if let some (_,new) := commands.find? fun (c,_) => args.contains ("--" ++ c) then
+    IO.eprintln s!"write: {new}"; return 2
+  let go : Option (Run UInt32) := match args with
+    | c::rest =>
+      let groups := rest.splitOn "--"
+      match c,groups with
+      | "run",[fs@(_::_),call@(_::_)] => some (check fs call)
+      | "fill",[fs@(_::_)] => some (fill fs 1)
+      | "fill",[fs@(_::_),[n]] => n.toNat?.map (fill fs)
+      | "compare",[a@(_::_),b@(_::_)] => some (compare a b [])
+      | "compare",[a@(_::_),b@(_::_),c@(_::_)] => some (compare a b c)
+      | "exchange",[a@(_::_),b@(_::_)] => some (exchange a b [] [])
+      | "exchange",[a@(_::_),b@(_::_),c@(_::_)] => some (exchange a b c [])
+      | "exchange",[a@(_::_),b@(_::_),c@(_::_),call@(_::_)] => some (exchange a b c call)
+      | _,_ => if (commands.lookup c).isSome || groups.length > 1 then none else some (check args [])
+    | [] => none
   let some go := go | IO.eprintln usage; return 2
   match ← go.run with
   | .ok code => return code

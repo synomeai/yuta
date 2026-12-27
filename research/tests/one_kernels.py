@@ -30,7 +30,7 @@ def record(cmd, *args, **kw):
     p = real(cmd, *args, **kw)
     if str(cmd[0]).endswith("bin/yuta") and p.returncode == 0:
         files = [str(x) for x in cmd[1:]]
-        files = files[:files.index("--run")] if "--run" in files else files
+        files = files[1:files.index("--")] if files[0] == "run" else files
         with lock:
             programs[tuple(pathlib.Path(f).read_text() for f in files)] = None
     return p

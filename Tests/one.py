@@ -9,8 +9,8 @@ BIN = ROOT / ".lake/build/bin/yuta"
 
 
 def call(files, *run):
-    tail = ["--run", *run] if run else []
-    p = subprocess.run([BIN, *map(str, files), *tail], capture_output=True, text=True, timeout=120)
+    words = ["run", *map(str, files), "--", *run] if run else map(str, files)
+    p = subprocess.run([BIN, *words], capture_output=True, text=True, timeout=120)
     return p.returncode, (p.stdout + p.stderr).strip()
 
 
@@ -372,7 +372,7 @@ with tempfile.TemporaryDirectory() as d:
     old, new = (pathlib.Path(d) / f"{n}.yuta" for n in ("Old", "New"))
     for p, x in ((old, "Z"), (new, "S(Z)")):
         p.write_text("Spec A { data N { Z; S(N); } fn f[T](): N { %s } fn g(f: N): N { f[N]() } law l(x: N): g(x) == Z; }" % x)
-    out = subprocess.run([BIN, "--compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
+    out = subprocess.run([BIN, "compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
     assert out.startswith("weaker") and "l is false" in out, out
     # What is compared is what a declaration means: not the names of its variables, nor `P.B` for `B`.
     old.write_text("Spec P { data B { L; H; } fn get: B; fn at(x: B): B; law l(x: B): at(x) == get; }")
@@ -380,54 +380,69 @@ with tempfile.TemporaryDirectory() as d:
     impl = path.with_name("Impl.yuta")
     impl.write_text("Impl I : P { fn get { L } fn at(x) { L } } Proof R : P for I { law l(x) { refl } }")
     path.write_text("Proof M : Exchange { law get_same { refl } law at_same(x) { refl } }")
-    accepts(["--compare", old, "--", new], says="equivalent\nthe second from the first: the laws are the same\nthe first from the second: the laws are the same")
-    accepts(["--exchange", old, impl, "--", new, impl, "--", path], says="exchangeable")
+    accepts(["compare", old, "--", new], says="equivalent\nthe second from the first: the laws are the same\nthe first from the second: the laws are the same")
+    accepts(["exchange", old, impl, "--", new, impl, "--", path], says="exchangeable")
     for get in ("get", "P.get"):
         old.write_text(f"Spec P {{ data B {{ L; H; }} fn get: B; law l: {get} == H; }}")
-        out = subprocess.run([BIN, old, "--fill"], capture_output=True, text=True, timeout=60).stdout
+        out = subprocess.run([BIN, "fill", old], capture_output=True, text=True, timeout=60).stdout
         assert "fn get { H }" in out, out
     # Neither is a value that the name of a type hides, nor a law about names that mean nothing.
     for f, g in (("B", "x: B"), ("x: B", "y: B"), ("P.B", "B")):
         for p, x in ((old, f), (new, g)):
             p.write_text("Spec P { data B { B; H; } fn f(%s): B { B } fn g(b: B): B; law l: g(H) == f(H); }" % x)
-        accepts(["--compare", old, "--", new], says="equivalent\nthe second from the first: the laws are the same\nthe first from the second: the laws are the same")
+        accepts(["compare", old, "--", new], says="equivalent\nthe second from the first: the laws are the same\nthe first from the second: the laws are the same")
     old.write_text("Spec P { data B { B; H; } fn f(B): B { B } fn g(b: B): B; law l: g(H) == f(H); }")
     new.write_text("Spec P { data B { B; H; } fn f(x: B): B { x } fn g(b: B): B; law l: g(H) == f(H); }")
-    out = subprocess.run([BIN, "--compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
+    out = subprocess.run([BIN, "compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
     assert out.startswith("incomparable"), out
     for law in ("miss == miss", "Miss == Miss", "B(B) == B"):
         old.write_text("Spec P { data B { B; H; } law l: %s; }" % law)
-        rejects(["--compare", old, "--", old], "")
+        rejects(["compare", old, "--", old], "")
     # The laws of an exchange speak of variables, whatever names these had.
     old.write_text("Spec P { data B { L; H; } data T; fn f(B): B; fn k(T, _: B): T; fn m(s: T, s_new: T): B; fn u: T; }")
     impl.write_text("Impl I : P { data T { C(B); } fn f(b) { b } fn k(t, b) { C(b) } fn m(s, t) { L } fn u { C(L) } }")
     path.write_text("Impl M : Exchange { use I; use I'; data SameT(a: T, b: T') { Is(b: B): SameT(I.C(b), I'.C(b)); } fn moveT(s) { match s { I.C(b) => I'.C(b); } } } "
                     "Proof R : Exchange for M { use I; use I'; law movedT(s) { match s { I.C(b) => Is(b); } } law f_same(x) { refl } law k_same(s, t, h, b) { Is(b) } "
                     "law m_same(s, t, h, u, v, i) { refl } law u_same { Is(L) } }")
-    accepts(["--exchange", old, impl, "--", old, impl, "--", path], says="exchangeable")
+    accepts(["exchange", old, impl, "--", old, impl, "--", path], says="exchangeable")
     # The order in which modules are read is no part of what a name means.
     for p, x in ((old, "use A; use C;"), (new, "use C; use A;")):
         p.write_text("Library A { data X { K; L; } } Library C { data Y { K; } } Spec P { %s fn f(X): X; law l: f(K) == K; law m(y: Y): y == K; }" % x)
-    accepts(["--compare", old, "--", new], says="equivalent\nthe second from the first: the laws are the same\nthe first from the second: the laws are the same")
+    accepts(["compare", old, "--", new], says="equivalent\nthe second from the first: the laws are the same\nthe first from the second: the laws are the same")
     # A constructor that stands for one type here and for another there. No type is expected, so its neighbour decides.
     for l, r in (("A.K == K", "K == C.K"), ("g(A.K, K) == K", "g(K, C.K) == K")):
         for p, x in ((old, l), (new, r)):
             p.write_text("Library A { data U { K; } } Library C { data V { K; } } Spec P { use A; use C; fn g[X](x: X, y: X): X { x } law r: %s; }" % x)
-        out = subprocess.run([BIN, "--compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
+        out = subprocess.run([BIN, "compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
         assert "the laws are the same" not in out, out
     # Parameters without a name can be filled.
     old.write_text("Spec P { data N { Z; S(N); } fn f(N, _: N): N; law l(n: N, m: N): f(n, m) == m; law k(_: N): f(Z, Z) == Z; }")
-    accepts([old, "--fill"])
+    accepts(["fill", old])
     for p, x in ((old, "A = 0; B = 1;"), (new, "A = 1; B = 0;")):
         p.write_text("Spec A { data N { %s } fn f(n: N): N { 0 } law l(n: N): f(n) == A; }" % x)
-    out = subprocess.run([BIN, "--compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
+    out = subprocess.run([BIN, "compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
     assert out and not out.startswith("equivalent"), out
     for p, x in ((old, "Z"), (new, "S(Z)")):
         p.write_text("Library B { data N { Z; S(N); } fn f[T](): N { %s } fn h(f: N): N { f[N]() } } "
                      "Spec A { use B; fn out(x: N): N; } Impl I : A { use B; fn out(x) { h(x) } }" % x)
     path.write_text("Proof P : Exchange { law out_same(x) { refl } }")
-    p = subprocess.run([BIN, "--exchange", old, "--", new, "--", path], capture_output=True, text=True, timeout=60)
+    p = subprocess.run([BIN, "exchange", old, "--", new, "--", path], capture_output=True, text=True, timeout=60)
     assert p.returncode and "the two sides differ" in p.stdout + p.stderr, (p.stdout, p.stderr)
+
+# The first word selects what is done. A flag is refused, and the new form is shown.
+with tempfile.TemporaryDirectory() as d:
+    path = pathlib.Path(d) / "run"
+    path.write_text("Library L { data B { L; H; } fn f(b: B): B { b } }")
+    for words, code, says in (
+            (["./run"], 0, "checked"), (["run", "run", "--", "f", "H"], 0, "H"), (["run", "run"], 2, "usage: yuta"), ([], 2, "usage: yuta"),
+            (["run", "run", "--run", "f", "H"], 2, "write: yuta run FILE.yuta ... -- FUNCTION INPUT ..."),
+            (["run", "--fill"], 2, "write: yuta fill FILE.yuta ... [-- N]"), (["./run", "--", "f", "H"], 2, "usage: yuta"),
+            (["fill", "run", "--", "x"], 2, "usage: yuta"), (["compare", "run"], 2, "usage: yuta"),
+            (["--compare", "run", "--", "run"], 2, "write: yuta compare SPEC.yuta ... -- SPEC.yuta ..."),
+            (["--exchange", "run", "--", "run"], 2, "write: yuta exchange OLD.yuta ... -- NEW.yuta ...")):
+        p = subprocess.run([BIN, *words], cwd=d, capture_output=True, text=True, timeout=60)
+        out = p.stdout + p.stderr
+        assert p.returncode == code and out.startswith(says), (words, p.returncode, out)
 
 # Unfinished programs. A hole shows what it may use and what it must give.
 DRAFT = """Library Draft {

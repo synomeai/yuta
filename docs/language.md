@@ -47,12 +47,14 @@ Proof ByChain : Queue for Chain {
 型引数を持つ Library の関数と法則も同じで、`s[H]` は、`H` の中身を知らないまま1回だけ作り、接続して渡す。部品だけが宣言した型は、中身のわからない型として扱う。例外は、型引数の型が、その型を使う Library の型と互いに参照する場合である。例えば `data K { K0; K1(List[K]); }` の `s[K]` は、部品の中身が見える状態で作る。`K` と `List[K]` は核で1つの族になり、中身のわからない型での `List` とは別の族だからである。
 
 ```sh
-yuta Spec.yuta Client.yuta                       # 穴を残したまま検査
-yuta Spec.yuta Chain.yuta Client.yuta --run two A B   # 部品とつないで実行
-yuta Spec.yuta --fill                            # 実装と証明を探す。法則の矛盾、余分、不足も示す
-yuta --compare A.yuta -- B.yuta                  # 2つの仕様を比べる
-yuta --exchange OLD.yuta -- NEW.yuta             # 動いたまま交換する条件を出す
+yuta Spec.yuta Client.yuta                            # 穴を残したまま検査
+yuta run Spec.yuta Chain.yuta Client.yuta -- two A B  # 部品とつないで実行
+yuta fill Spec.yuta                                   # 実装と証明を探す。法則の矛盾、余分、不足も示す
+yuta compare A.yuta -- B.yuta                         # 2つの仕様を比べる
+yuta exchange OLD.yuta -- NEW.yuta                    # 動いたまま交換する条件を出す
 ```
+
+最初の1語が何をするかを決め、`--` がファイルの組、呼び出しの順に区切る。1語がなければ検査する。`run` という名前のファイルは `./run` と書く。
 
 ## 状態を持つ部品の仕様
 
@@ -156,7 +158,7 @@ Draft.yuta:4:75: ?rest
 | 穴 `Γ ⊢ ?m : A` | 型が `Γ → A` の未知の定数を、`Γ` の変数に当てはめたもの |
 | 仕様を使う部品 | 穴を未知のまま検査し、後で中身に置き換えて、全体をもう一度検査 |
 
-できた宣言は、1つずつ検査器を通ったものだけが環境に入る([宣言 Σ](kernel/declarations.md))。`--run` は、実行した結果が核の正規形と同じことも毎回確かめる([計算のしかた](kernel/input-size.md))。
+できた宣言は、1つずつ検査器を通ったものだけが環境に入る([宣言 Σ](kernel/declarations.md))。`yuta run` は、実行した結果が核の正規形と同じことも毎回確かめる([計算のしかた](kernel/input-size.md))。
 
 ### 中身を隠した型
 
