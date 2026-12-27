@@ -644,7 +644,7 @@ def RecSite.all (s : Scope) (r : RecSite) : M (List (Expr × M Expr)) := do
     let all ← alongPath r.result (← typeOf s r.result) path
     component (typeOf s all) c.count all c.pick)
 
-/-- The names that a hole may use, as its author sees them. -/
+/-- The names that a hole may use, as its author sees them. `readTogether` finishes the text. -/
 def inScope (s : Scope) : M (List Known) := do
   let mut seen : List String := []
   let mut out : List Known := []
@@ -652,20 +652,26 @@ def inScope (s : Scope) : M (List Known) := do
     if seen.contains x || x == "" then continue
     seen := x::seen
     let some a ← (some <$> typeOf s t) <|> pure none | continue
-    let value ← if t matches .var _ then pure none else some <$> pretty s t
-    out := {head := x, value, type := ← pretty s a} :: out
+    let value ← if t matches .var _ then pure none else some <$> prettyPart s t
+    out := {head := x, value, type := ← prettyPart s a} :: out
   for (r,x,result) in (← s.sites.flatMapM fun r => return (← r.all s).map (r,·)) do
     let some a ← (some <$> (typeOf s =<< result)) <|> pure none | continue
-    let part ← pretty s x
+    let part ← prettyPart s x
     let args := ", ".intercalate ((List.range r.arity).map fun q => if q == r.at_ then part else "_")
-    out := out ++ [{head := s!"{r.fn}({args})", type := ← pretty s a}]
+    out := out ++ [{head := s!"{r.fn}({args})", type := ← prettyPart s a}]
   return out
 
 /-- A goal and what is in scope, as text. Few holes are ever shown. -/
 def shown (s : Scope) (goal : Expr) : M (Thunk String × Thunk (List Known)) := do
   let w ← get
-  let text := fun {α : Type} (x : M α) (none : α) => Thunk.mk fun _ => ((x.run' w).toOption).getD none
-  return (text (pretty s goal) "",text (inScope s) [])
+  let text := fun {α : Type} (x : M α) (none : α) => ((x.run' w).toOption).getD none
+  -- The goal and the names are read together.
+  let both := Thunk.mk fun _ =>
+    let known := text (inScope s) []
+    let lines := readTogether (text (prettyPart s goal) "" :: known.flatMap fun k => [k.head,k.value.getD "",k.type])
+    let line := fun (i : Nat) => lines.getD i ""
+    (line 0,known.zipIdx.map fun (k,i) => {head := line (3*i+1), value := k.value.map fun _ => line (3*i+2), type := line (3*i+3)})
+  return (both.map Prod.fst,both.map Prod.snd)
 
 def Hole.type (h : Hole) (takes : List Nat) : Expr :=
   let seen := h.ctx.zipIdx.map fun (b,i) =>
@@ -885,7 +891,9 @@ partial def checked (s : Scope) (e : Syn) (want : Expr) : M Expr := do
     -- With nothing to rewrite, the goal stays, and so does the proof. A module that
     -- knows more computes further, and may have come this far already.
     if next == goal then
-      if [goal,x].any (unsettled (← get)) then return ← leave s p "" goal (.waiting s!"{← pretty s x} does not occur in the goal {← pretty s goal}")
+      if [goal,x].any (unsettled (← get)) then
+        let (part,whole) ← prettyBoth s x goal
+        return ← leave s p "" goal (.waiting s!"{part} does not occur in the goal {whole}")
       let shown ← pretty s goal
       modify (·.rewrote p (some shown))
       return ← check s body goal
@@ -908,7 +916,9 @@ partial def checked (s : Scope) (e : Syn) (want : Expr) : M Expr := do
     unless isEq k do failAt p s!"refl proves an equation, but the goal is {← pretty s goal}"
     let x := all[all.length-2]?.getD default
     let y := all[all.length-1]?.getD default
-    unless x == y do return ← undecided s p goal [] s!"the two sides differ:\n  {← pretty s x}\n  {← pretty s y}"
+    unless x == y do
+      let (l,r) ← prettyBoth s x y
+      return ← undecided s p goal [] s!"the two sides differ:\n  {l}\n  {r}"
     return .intro k 0 all.dropLast
   | .same p .. | .arrow p .. => failAt p "a type cannot be used as a value here"
   | _ => inferred s e goal
@@ -948,7 +958,8 @@ partial def lambda (s : Scope) (p : Pos) (ps : List Param) (body : Syn) (goal : 
       | .mk q u n (some ty) => do
         let y ← elabType check synth s ty
         unless (← normal y) == (← normal x) do
-          failAt q s!"parameter {n} has type {← pretty s y}, but {← pretty s x} was expected"
+          let (found,expected) ← prettyBoth s y x
+          failAt q s!"parameter {n} has type {found}, but {expected} was expected"
         if u.isSome && u != some m then failAt q s!"parameter {n} is used differently from its type"
         pure n
       | .mk _ _ n none => pure n
@@ -1464,12 +1475,14 @@ partial def signature (key base : String) (entry : FnEntry) : M (List String × 
       if let .mk q _ n (some t) := a then
         let x ← normal (← elabType check synth s t)
         unless x == (← normal b.ty) do
-            failAt q s!"{if n == "" then "this parameter" else n} has type {← pretty s x}, but the Spec says {← pretty s b.ty}"
+            let (here,there) ← prettyBoth s x b.ty
+            failAt q s!"{if n == "" then "this parameter" else n} has type {here}, but the Spec says {there}"
       s := s.push b a.name
     if let some t := d.out then
       let x ← normal (← elabType check synth s t)
       unless x == out do
-        failAt t.pos s!"{d.name} returns {← pretty s x}, but the Spec says {← pretty s out}"
+        let (here,there) ← prettyBoth s x out
+        failAt t.pos s!"{d.name} returns {here}, but the Spec says {there}"
     let _ := key
     return (names,bs,out)
 
