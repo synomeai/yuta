@@ -141,7 +141,7 @@ def names : IO Unit := do
     fn f(reuse id: (reuse x: N) -> N, n: N): N { let g: (reuse x: N) -> N = id[N]; g(id[N](n)) } fn r(n: N): N { f(two, n) } }"))
   let b ← IO.ofExcept (build all)
   IO.ofExcept (Reread.everything all b)
-  let ran ← IO.ofExcept (Surface.run b.world "M.r" ["Z"])
+  let ran ← IO.ofExcept (b.world.run "M.r" ["Z"])
   let meant := Meaning.evalAt all 60 "M" [] (← IO.ofExcept (parseTerm "r(Z)"))
   unless ran == "Z" && (meant matches some (.con "Z" [])) do throw (IO.userError "a name with type arguments is not the declaration")
   for x in builtin do

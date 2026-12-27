@@ -238,7 +238,8 @@ def Hole.show (h : Hole) : String :=
   let why := match h.kind with | .waiting t => [s!"  now {t}"] | _ => []
   "\n".intercalate ([title] ++ h.known.get.map ("    " ++ ·) ++ [s!"  ⊢ {h.asks.get}"] ++ budget ++ why)
 
-def run (w : World) (key : String) (inputs : List String) : Err String := do
+/-- For a world that nobody vouches for. A program is run by `CheckedWorld.run`. -/
+def World.run (w : World) (key : String) (inputs : List String) : Err String := do
   let some (e : FnEntry) := w.fns.lookup key | throw s!"unknown function {short key}"
   let .done f := e.state | throw s!"{short key} was not checked"
   if f.law then throw s!"{short key} is a law, not a function"

@@ -34,6 +34,9 @@ where
 
 def prime (x : String) : String := x ++ "'"
 
+/-- The interface of a version: what remains when nothing is filled. -/
+def interface (ms : List Module) : List Module := ms.filter (·.of.isNone)
+
 structure Versions where
   old : List Module
   /-- The second version without what is common, under its new names. -/
@@ -59,8 +62,13 @@ def Item.called (x : String) : Item ν → Item ν
 def Versions.other (v : Versions) (i : Item Name) : Item Name := (i.keys v.moved).called (prime i.name)
 
 /-- Put two versions into one program. Afterwards every name is read again: it
-has to mean what it meant when the versions were apart. -/
-def sideBySide (old new : List Module) (holes : Bool) : Err Versions := do
+has to mean what it meant when the versions were apart. Words that mean nothing
+could be alike, so each version has to be a program. With `holes`, only the
+interfaces are put side by side, and share their holes. -/
+def sideBySide {p q : Builder} (old : Readable p) (new : Readable q) (holes : Bool) : Err Versions := do
+  -- What is filled in one version says nothing about the holes that both share.
+  let part := fun (ms : List Module) => if holes then interface ms else ms
+  let (old,new) := (part old.modules,part new.modules)
   -- An ambiguous reference must not be mistaken for an absent reference
   -- when deciding which parts may be shared or renamed.
   for all in [old,new] do
@@ -266,8 +274,5 @@ def Versions.exchange (v : Versions) : Err Module := do
   let s := Place.at (v.all ++ [spec]) {spec with items := spec.items ++ items.map blank}
   let s := {s with all := v.all ++ [s.home]}
   return {spec with items := spec.items ++ items.map fun i => (Resolved.apart ⟨i,st.shown⟩).write s}
-
-/-- The interface of a version: what remains when nothing is filled. -/
-def interface (ms : List Module) : List Module := ms.filter (·.of.isNone)
 
 end Surface

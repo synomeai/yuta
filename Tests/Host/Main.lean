@@ -1,6 +1,5 @@
 import Yuta.Surface.Link
-import Yuta.Surface.Reread
-import Yuta.Surface.Feed
+import Yuta.Surface.Closed
 
 /-! UK-H41. The loop outside the kernel. A checked program is a state, a
 question for each state, and the next state for each reply. This loop asks,
@@ -15,19 +14,13 @@ open Surface
 private abbrev Run := ExceptT String IO
 private def ok (x : Except String α) : Run α := MonadExcept.ofExcept x
 
-/-- An accepted function of the program. -/
-private def fn (w : World) (key : String) : Run (Fed w.env.kernel) := do
-  let some e := w.fns.lookup key | throw s!"no function {key}"
-  let .done f := e.state | throw s!"{key} is not finished"
-  ok (Fed.load _ (.global f.key) f.ty)
-
 /-- A term written at the type of the first argument of `key`. The kernel checks it. -/
-private def written (w : World) (key text : String) : Run (Fed w.env.kernel) := do
-  let some e := w.fns.lookup key | throw s!"no function {key}"
+private def written (c : Closed build all) (key text : String) : Run (Fed c.world.env.kernel) := do
+  let some e := c.world.fns.lookup key | throw s!"no function {key}"
   let .done f := e.state | throw s!"{key} is not finished"
   let .pi _ _ a _ ← ok (UK2.compute f.ty) | throw s!"{key} takes nothing"
-  let (x,_) ← ok ((do full (← check {mods := e.scope} (← parseTerm text) a) : M UK2.Expr).run w)
-  ok (Fed.load _ x a)
+  let (x,_) ← ok ((do full (← check {mods := e.scope} (← parseTerm text) a) : M UK2.Expr).run c.world)
+  ok (c.load x a)
 
 /-- What the loop applies. -/
 structure Tools (d : Kernel) where
@@ -110,29 +103,27 @@ private def contents (p : String) : IO ByteArray := do if ← System.FilePath.pa
 
 private def drive (files : List String) (source target : String) (chunk : Nat) (fault : Fault) (at_ : Nat) : Run UInt32 := do
   let all := (← files.mapM fun (p : String) => do MonadExcept.ofExcept (parse p (← IO.FS.readFile p))).flatten
-  let b ← MonadExcept.ofExcept (build all)
-  unless b.owed.isEmpty do throw "unfinished"
   -- Only a term fills a hole. The outside never does, so nothing is assumed of it here.
-  if let h::_ := openHoles all then throw s!"nothing fills {h.2}"
-  MonadExcept.ofExcept (Reread.everything all b)
-  let w := b.world
-  let reply := written w "Make.reply"
-  let choice := written w "Make.choice"
+  let c ← ok (do (release (← certify build all)).close)
+  let w := c.world
+  let fn := fun key => ok (c.fn key)
+  let reply := written c "Make.reply"
+  let choice := written c "Make.choice"
   let t : Tools w.env.kernel := {
-    ask := ← fn w "Copy.ask", next := ← fn w "Copy.next"
+    ask := ← fn "Copy.ask", next := ← fn "Copy.next"
     eof := ← reply "Eof", done := ← reply "Done", failed := ← reply "Failed", silent := ← reply "Silent"
     works := ← choice "Works", quietI := ← choice "Quiet(1)", quietO := ← choice "Quiet(0)"
-    more := ← fn w "Make.more", got := ← fn w "Make.got", hands := ← fn w "Make.hands", breaks := ← fn w "Make.breaks", after := ← fn w "Make.after"
-    nil := ← written w "Make.got" "End"
-    bytes := ← (Array.range 256).mapM fun i => written w "Make.more" (byteText (UInt8.ofNat i)) }
+    more := ← fn "Make.more", got := ← fn "Make.got", hands := ← fn "Make.hands", breaks := ← fn "Make.breaks", after := ← fn "Make.after"
+    nil := ← written c "Make.got" "End"
+    bytes := ← (Array.range 256).mapM fun i => written c "Make.more" (byteText (UInt8.ofNat i)) }
   let old ← contents target
   let tempPath := target ++ ".yuta-part"
   -- Fails when the file is already there: it must be ours alone.
   let temp ← IO.FS.Handle.mk tempPath .writeNew
   let mut o : Outside := {source := ← IO.FS.Handle.mk source .read,temp,tempPath,target,chunk}
-  let start ← fn w "Copy.start"
+  let start ← fn "Copy.start"
   let mut s := start
-  let mut choices ← written w "Make.after" "Now"
+  let mut choices ← written c "Make.after" "Now"
   let mut steps := 0
   let started ← IO.monoMsNow
   repeat
@@ -147,9 +138,9 @@ private def drive (files : List String) (source target : String) (chunk : Nat) (
       let (r,_) ← top w "Copy.Result" r
       let took := (← IO.monoMsNow) - started
       let old ← t.put old
-      let begin_ ← ok ((← fn w "Make.from").apply start)
+      let begin_ ← ok ((← fn "Make.from").apply start)
       let begin_ ← ok (begin_.apply old)
-      let model ← ok ((← fn w "Safe.run").apply begin_)
+      let model ← ok ((← fn "Safe.run").apply begin_)
       let m ← ok (model.apply choices)
       let .node _ _ [_,.node _ _ [read,_,part,goal]] := m.value | throw "unexpected model"
       let same := (← ok (bytes read)) == o.read

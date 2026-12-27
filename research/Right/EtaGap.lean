@@ -24,9 +24,9 @@ def run : IO Unit := do
   let k ← IO.ofExcept (parse "kernel" alt)
   let b ← IO.ofExcept (Surface.build k)
   let showR := fun (r : Err Unit) => match r with | .ok _ => "OK" | .error e => e
-  IO.println s!"base {showR (everything k b)}, swapped {showR (everything ms b)}, kernel {← IO.ofExcept (Surface.run b.world "M.observe" [])}, source {((Meaning.evalAt ms 400 "M" [] (.name {} "observe" [])).bind Tests.SourceMeaning.text)}"
+  IO.println s!"base {showR (everything k b)}, swapped {showR (everything ms b)}, kernel {← IO.ofExcept (b.world.run "M.observe" [])}, source {((Meaning.evalAt ms 400 "M" [] (.name {} "observe" [])).bind Tests.SourceMeaning.text)}"
   let own ← IO.ofExcept (Surface.build ms)
-  IO.println s!"own {showR (everything ms own)}, kernel {← IO.ofExcept (Surface.run own.world "M.observe" [])}"
+  IO.println s!"own {showR (everything ms own)}, kernel {← IO.ofExcept (own.world.run "M.observe" [])}"
 
 end Right.EtaGap
 

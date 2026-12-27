@@ -9,7 +9,7 @@ def bitText (b : UInt8) (i : Nat) : String := if (b.toNat >>> i) % 2 == 1 then "
 def bytesText (b : ByteArray) : String :=
   b.toList.foldr (fun x r => s!"More(B({", ".intercalate ([7,6,5,4,3,2,1,0].map (bitText x))}), {r})") "End"
 
-/-- `Surface.run`, taken apart. -/
+/-- `World.run`, taken apart. -/
 def parts (w : World) (key : String) (inputs : List String) : Run (Array (String × Nat) × Machine.Value) := do
   let some (e : FnEntry) := w.fns.lookup key | throw key
   let .done f := e.state | throw "?"

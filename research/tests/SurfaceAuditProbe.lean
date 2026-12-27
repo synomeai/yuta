@@ -113,7 +113,7 @@ def call (w : World) (name : String) (inputs : List String) : Err String := do
     unless directNF == (← compute t) do throw "old and direct normal forms differ"
     let val ← Machine.view env (← Machine.load env [] t)
     unless val == (← UK25.payload env limit directNF) do throw "payload mismatch"
-    return ← Surface.run w key inputs
+    return ← w.run key inputs
 
 def probe (paths : List String) : ExceptT String IO String := do
   let modules ← paths.mapM fun stem => do

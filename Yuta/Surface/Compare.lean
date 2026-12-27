@@ -20,8 +20,8 @@ private def openLaws (ms : List Module) : List String :=
   ms.flatMap fun m => m.items.filterMap fun | .fn d => if d.law && d.body.isNone then some (m.name ++ "." ++ d.name) else none | _ => none
 
 /-- The second Spec over the holes of the first. -/
-def asks (a b : List Module) : Err Versions := do
-  let v ← sideBySide (interface a) (interface b) true
+def asks (a b : Readable build) : Err Versions := do
+  let v ← sideBySide a b true
   for m in v.new do for i in m.items do
     match i with
     | .fn d => if d.body.isNone && !d.law then fail d.pos s!"the Specs do not both have {d.name.dropEnd 1} with this type"
@@ -38,17 +38,17 @@ private def look (v : Versions) (all : List Module) : Err Built := do
 /-- Ways to fill `a`: the given one, or some that the search finds. -/
 private def models (a : List Module) (plan : Plan) : List (List Module) :=
   let mine := a.filter (·.of.isSome)
-  if !mine.isEmpty then (if (accept a).isOk then [mine] else []) else
+  if !mine.isEmpty then (if (certify build a).isOk then [mine] else []) else
   (fillSpecs a 12 plan).1.map fun f => f.program.filter (·.of.isSome)
 
 /-- Whether whatever fills `a` keeps the laws of `b`. `proofs` may prove some. -/
-def follows (a b proofs : List Module) (plan : Plan) : Err Verdict := do
+def follows (a b : Readable build) (proofs : List Module) (plan : Plan) : Err Verdict := do
   let v ← asks a b
   let laws := openLaws v.new
   if laws.isEmpty then return .follows []
   -- What fills the first Spec here would be one Impl of it, not whatever fills it.
   unfilled v.old proofs "must stay unknown while the Specs are compared"
-  for m in models a plan do
+  for m in models a.modules plan do
     if let .ok b := allAtOnce (v.all ++ m) then
       if let (k,x)::_ := refuted b.world laws.contains then
         return .fails ((k.splitOn ".").getLast!.dropEnd 1).toString x m
@@ -143,11 +143,12 @@ def overlap (all : List Module) : Overlap := Id.run do
   let specs := all.filter (·.role == .spec)
   let mut now := holesOnly all
   let left := looks now
+  let compared := fun (a b : List Module) => do follows (← readable build a) (← readable build b) [] {left}
   let mut out : Overlap := {}
   -- What was added last is the likelier addition.
   for l in ((openLaws specs).filter ((openHoles all).map Prod.snd).contains).reverse do
     let less := now.map fun m => {m with items := m.items.filter fun i => m.name ++ "." ++ i.name != l}
-    match follows less now [] {left} with
+    match compared less now with
     | .ok (.follows ps@(_::_)) =>
       -- The comparison calls the law `l'`.
       let bodies := (ps.flatMap fun m => m.items.filterMap fun | .fn d => d.body | _ => none).map

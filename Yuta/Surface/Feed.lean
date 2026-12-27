@@ -77,15 +77,13 @@ namespace Fed
 variable {d : Kernel}
 
 /-- The kernel checks the term, here and nowhere else. -/
-def load (d : Kernel) (t ty : Expr) : E (Fed d) :=
-  if whole : d.module.items.all (·.body.isSome) = true then
-    match OneContext.termR d.log.tabled.table.2.ready d.module.known (d.entry t) (d.entry ty) with
-    | .isFalse _ => throw "the kernel refuses it"
-    | .isTrue ok =>
-      match e : d.load t, c : compute (d.module.scope.at_ (d.entry ty)) with
-      | .ok v, .ok a => return ⟨(· = d.module.scope.at_ (d.entry t)),a,v,loaded (List.all_eq_true.mp whole) ok.2.2 e c⟩
-      | .error m, _ | _, .error m => throw m
-  else throw "a hole is open"
+def load (d : Kernel) (whole : OneContext.Whole d.module.items) (t ty : Expr) : E (Fed d) :=
+  match OneContext.termR d.log.tabled.table.2.ready d.module.known (d.entry t) (d.entry ty) with
+  | .isFalse _ => throw "the kernel refuses it"
+  | .isTrue ok =>
+    match e : d.load t, c : compute (d.module.scope.at_ (d.entry ty)) with
+    | .ok v, .ok a => return ⟨(· = d.module.scope.at_ (d.entry t)),a,v,loaded whole ok.2.2 e c⟩
+    | .error m, _ | _, .error m => throw m
 
 /-- `f x`. The types are compared, and nothing else is. -/
 def apply (f x : Fed d) : E (Fed d) :=
