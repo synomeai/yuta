@@ -5,11 +5,13 @@
 - 組の型、未完成、未指定、非採用の組の検査、指定先不在　実装済み。個別試験が通った。
 - 片方の役割だけ必要な Spec　実装済み。必要な項1つをコロンの前に書く。`Spec I : S` と `Spec P : S` の区別は本体のない宣言から決まる。
 - 利用側・比較・交換　採用を Spec の意味から除外した。Queue の組を替える個別試験が通った。
-- 両パーサー・印字・照合・例・文書　実装済み。印字と再解析はランダム2万件で一致。Descent・Machine の照合も通った。全試験は実行中。editor/ はない。
+- 両パーサー・印字・照合・例・文書　実装済み。印字と再解析はランダム2万件で一致。Descent・Machine の照合も通った。全試験は再検証中。editor/ はない。
 
 ## 検証
 
 `lake build Yuta yuta Tests one-parser round-trip host source-meaning one-link qualified`（674ジョブ）、Tests/choose.py、Tests/pieces.py が成功。Parser の Descent と Machine はそれぞれ証明まで含めて checked。one-parser は Examples の100ファイルと変更例476件で両実装の結果が Lean と一致。新しい Examples/Choice.yuta の答えは Low で L、High で H。
+
+初回の全試験では Frame.layout を改名する試験が従来の診断を期待していた。不足を確認する試験と、法則がそろっていて余分な宣言を断る試験に分けた。個別再実行で YutaSets を含む Descent が120秒に達したため、この表を検査する入力だけ上限を600秒にした。変更後の Tests/one.py は Descent と Machine の証明、誤った文法や証明の拒否を含めて成功。
 
 ### main との比較
 

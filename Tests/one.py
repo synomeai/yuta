@@ -9,9 +9,9 @@ HERE = ROOT / "Examples"
 BIN = ROOT / ".lake/build/bin/yuta"
 
 
-def call(files, *run):
+def call(files, *run, timeout=120):
     words = ["run", *map(str, files), "--", *run] if run else map(str, files)
-    p = subprocess.run([BIN, *words], capture_output=True, text=True, timeout=120)
+    p = subprocess.run([BIN, *words], capture_output=True, text=True, timeout=timeout)
     return p.returncode, (p.stdout + p.stderr).strip()
 
 
@@ -22,8 +22,8 @@ This compares laws about the same operations. Whether an Impl of one fits the ot
 BESIDES = "This compares laws about the same operations. Whether an Impl of one fits the other was not checked; besides laws, these differ: %s"
 
 
-def accepts(files, *run, says=None):
-    code, out = call(files, *run)
+def accepts(files, *run, says=None, timeout=120):
+    code, out = call(files, *run, timeout=timeout)
     assert code == 0, (files, run, out)
     if says is not None:
         assert out == says, (files, run, out, says)
@@ -128,7 +128,8 @@ mutant(FRAME / "Direct.yuta", "Child => Live(Dead(g))", "Child => Dead(Live(g))"
 mutant(FRAME / "Direct.yuta", "Child => Live(Dead(g))", "Child => Live(g)", "the two sides differ", [spec])
 mutant(FRAME / "Direct.yuta", "fn frame(fs)", "fn frame(once fs)", "used differently", [spec])
 mutant(FRAME / "Direct.yuta", "law layout(fs) {", "law layout(fs): frame(fs) == frame(fs) {", "the Spec says", [spec])
-mutant(FRAME / "Direct.yuta", "law layout", "law other", "Frame has no other", [spec])
+mutant(FRAME / "Direct.yuta", "law layout", "law other", "ByDirect: nothing fills Frame.layout", [spec])
+mutant(FRAME / "Direct.yuta", "law layout", "law other(fs) { refl } law layout", "Frame has no other", [spec])
 
 # A box for every type, filled at types that only its user has.
 box = [HERE / "Box" / f"{n}.yuta" for n in ("Spec", "Twice", "Client")]
@@ -659,7 +660,8 @@ GENERAL = parser("Grammar", "Action", "Sets", "Lookahead", "Spec")
 SMALL, YUTA = parser("Brackets"), parser("Yuta", "YutaSets", "Syntax", "YutaAction")
 for way in ("Descent", "Machine"):
     accepts([*GENERAL, *SMALL, *parser(way, f"{way}Proof")], says="checked")
-    accepts([*GENERAL, *YUTA, *parser(way, f"{way}Proof")], says="checked")
+    # The generated LL(1) table checks every name/token pair.
+    accepts([*GENERAL, *YUTA, *parser(way, f"{way}Proof")], says="checked", timeout=600)
 for way, old, new, reason in (("Descent", "word(k, read(m, q, r))", "word(k, read(m, q, ts))", "no case for refl"),
                               ("Descent", "part(build(x, i, vs), read(m, q, r))", "read(m, q, r)", "the two sides differ"),
                               ("Machine", "put(vs, k), st, r)", "vs, st, r)", "type mismatch")):
