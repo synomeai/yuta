@@ -70,3 +70,24 @@ Parser/MachineProof は 38.849 秒に対し 45.605 秒だった。再読の内�
 List.lookup で、比較のたびに候補・リストの参照を増減していた。
 共有比較の引数を借用し、表の検索を含む各所への一括適用をやめた。
 修正後の lake build Yuta yuta Tests が成功し、40段も受理した。
+## ビルドと試験
+
+`LEAN_NUM_THREADS=2`。指定された `turn.py` の順番待ちの後、時間・メモリ制限付きで実行した。
+`lake build Yuta yuta Tests` は657件成功。追加のテスト用実行ファイルもビルドした。
+`Tests/Sharing.lean` は束縛変数、止まる場合分け、進む場合分け、計算上限による失敗を含む11項を、上限0から13まで元の `computeAt` と照合する。
+
+選択した3項目はすべて成功した（合計70秒）。実行コマンドは `python3 Tests/run.py OneReread.lean one_limits.py diagnostics.py`。外側・内側とも実行用スレッドを1に制限した。
+
+| 選んだ試験 | 選んだ理由 |
+|---|---|
+| OneReread.lean | 正規形を共有しても、翻訳先の変数・構築子・分岐を故意に変えた誤りを再読で検出できるか確かめる。 |
+| one_limits.py | 40段の木の受理、異なる葉の拒否、線形な値を2つの欄に渡す拒否を含め、検査の境界を確かめる。 |
+| diagnostics.py | 正規形の比較に失敗した際の位置・反例・診断表示を確かめる。 |
+
+全24項目の実行は中断後に再開していない。中断前に `one-parser` と `codegen.py` は成功した。
+`source-meaning holes 4000` は中断時点で完了記録がなく、未確認とした。
+次の18項目は実行しなかった。
+
+- `one-link long`、`search.py`、`conflict.py`、`OneLexer.lean`、`one.py`、`source-meaning 4000`
+- `qualified 4000`、`outside.py`、`long.py`、`tools.py`、`spec_parts.py`、`pieces.py`
+- `SourceGaps.lean`、`OneGenerate.lean`、`lex_search.py`、`ecosystem.py`、`round-trip 20000`、`layers.py`

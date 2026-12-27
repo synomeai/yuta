@@ -1,4 +1,8 @@
-"""Run from SHR. Compare complete CLI output, CPU time and peak resident bytes on Darwin."""
+"""Run from SHR on Darwin with e.g. examples auto ms or slow 3 ms.
+
+m uses ../MN and s uses SHR. Alternate the order after every pair.
+auto chooses a repetition count from the first three baseline CPU times.
+"""
 from pathlib import Path
 import ctypes, json, os, subprocess, sys, time
 
@@ -79,7 +83,15 @@ if __name__=='__main__':
     assert not set(map(str,root.rglob('*.yuta')))-set(sum(cases,[]))
     for n,args in enumerate(cases if sys.argv[1]=='examples' else slow()):
         if len(sys.argv)>4 and not any(s in args[-1] for s in sys.argv[4:]): continue
-        for i in range(int(sys.argv[2])):
+        auto = sys.argv[2] == 'auto'
+        count = 15 if auto else int(sys.argv[2])
+        baseline = []
+        for i in range(count):
+            if auto and i == 3:
+                t = sorted(baseline)[1]
+                count = 15 if t < .05 else 7 if t < 1 else 3
+            if i >= count:
+                break
             pair={}
             for mode in sys.argv[3][::(-1 if i%2 else 1)]:
                 binary=('../MN/' if mode=='m' else '')+'.lake/build/bin/yuta'
@@ -87,6 +99,7 @@ if __name__=='__main__':
                         else measure(binary,args,50))
                 print(json.dumps([n,args,i,mode,*result]),flush=True)
                 pair[mode]=result
+                if mode == "m": baseline.append(result[1])
             if len(pair)==2 and all(type(x[0]) is int for x in pair.values()):
                 for col in (0,4,5):
                     assert pair['m'][col]==pair['s'][col], args
