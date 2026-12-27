@@ -127,6 +127,8 @@ contradiction: nothing can satisfy Queue.puts, Queue.forget together
 
 「従わない」と言うのは、`A` を満たす検査済みの Impl と、`B` の法則が偽になる入力を示せたときだけ。Impl は渡されたものか、生成したものを使う。どちらも見つからなければ、残る法則を Spec の形で表示して `undecided`(終了コード1)とする。その Spec の Proof を3つ目に渡すと、それを使う。
 
+片方の Spec にしかない関数や型は、もう片方からは従わない。残りが従えば `stronger` か `weaker` になる。
+
 同じ文字の法則でも、使っている補助の関数の意味が違えば、別の法則として扱う。
 
 ## 交換

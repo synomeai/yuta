@@ -473,9 +473,17 @@ def Task.subject (t : Task) : Expr := .var (t.slot t.at_)
 def Task.site (t : Task) (part result : Expr) (course : Option Course := none) (depth := 0) : RecSite :=
   ⟨t.name,t.at_,t.params,t.open_,part,result,course,t.fixed.map fun (q,v) => (q,lift depth v)⟩
 
+/-- The parameters that the recursion waits for, given those that change between
+calls. A value that may be used many times has a result that may be used many
+times. A resource is not such a result, but a function that makes one is. So a
+recursion that would return a resource as it is waits for its own subject, once
+more, and does not look at it. -/
+def waitsFor (at_ : Nat) (changing : List Nat) (law copied free : Bool) : List Nat :=
+  if changing.isEmpty && !law && copied && !free then [at_] else changing
+
 /-- Parameters that change between calls, by name, as seen in a deeper scope. -/
 def Task.changing (t : Task) (s : Scope) : List (String × Expr) :=
-  t.open_.map fun q => (t.names[q]?.getD "",
+  t.open_.map fun q => if q == t.at_ then ("",.var 1000000) else (t.names[q]?.getD "",
     if t.grouped then .var 1000000 else lift (s.ctx.length - t.scope.ctx.length) (.var (t.slot q)))
 
 /-- Calls not covered by direct children may need another coordinate, or
@@ -531,7 +539,7 @@ def Task.motive (t : Task) : Expr := Id.run do
     once := once || !YutaUsage.unrestricted (binder q).mode
   return chain.foldr (fun (q,once) g =>
     .pi (if once then .once else .many) (binder q).mode (lift (t.slot q+1) (binder q).ty)
-      (abstractAt (.var (t.slot q)) g)) t.out
+      (if q == t.at_ then lift 1 g else abstractAt (.var (t.slot q)) g)) t.out
 
 /-- Whether this law fills a law of a Spec that functions may use. -/
 def countedHole (key : String) : M Bool := do
@@ -1319,6 +1327,10 @@ partial def demand (p : Pos) (base : String) (targs : List TRef) : M FnInfo := d
   | .done f => return f
   | .busy => failAt p (.needsItself (short base))
   | .pending =>
+    -- A function may call itself at other types, but these must have an end.
+    let again := !targs.isEmpty && (← get).fns.any fun (_,e) =>
+      e.state matches .busy && e.decl.pos == entry.decl.pos && e.decl.name == entry.decl.name
+    if again && (← endlessCalls base) then failAt p s!"{short base} calls itself at larger and larger types"
     if let some f ← takeFn ⟨check,synth,demand⟩ key base entry then return f
     define key base entry
 
@@ -1615,6 +1627,7 @@ partial def single (key : String) (entry : FnEntry) (names : List String) (bs : 
   let once := fun (i : Nat) => s.ctx[i]?.any (!YutaUsage.unrestricted ·.mode)
   let open_ := (dependents s (.var (slot r)::ix) fun i =>
     !fixed (slot i) || (once i && !once (slot r))).map slot
+  let open_ := waitsFor r open_ d.law (!once (slot r)) (← isInfo s.mods out)
   nameCalls s (anchors ++ open_.map slot) out fun s out _ => do
   let task : Task := ⟨d.name,d.law,names,bs,s,r,open_,out,arms.map fun (q,b) => ⟨[q],[],b,q.pos⟩,p,false,[],[]⟩
   recurse task
@@ -1720,7 +1733,9 @@ partial def together (group : List (String × String)) : M Unit := do
       | failAt d.pos s!"{d.name} calls itself through others, so its body must start with a match on a parameter"
     unnamed p e
     let some r := names.idxOf? x | failAt p s!"{x} is not a parameter of {d.name}"
-    let task : Task := ⟨d.name,d.law,names,bs,s,r,(List.range names.length).filter (· != r),out,
+    let copied := s.ctx[names.length-1-r]?.any (YutaUsage.unrestricted ·.mode)
+    let open_ := waitsFor r ((List.range names.length).filter (· != r)) d.law copied (← isInfo s.mods out)
+    let task : Task := ⟨d.name,d.law,names,bs,s,r,open_,out,
       arms.map fun (q,b) => ⟨[q],[],b,q.pos⟩,p,true,[],[]⟩
     return (key,d,bs,task)
   let old := (← get).holes.length

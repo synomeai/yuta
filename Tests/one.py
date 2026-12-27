@@ -411,6 +411,13 @@ with tempfile.TemporaryDirectory() as d:
     for law in ("miss == miss", "Miss == Miss", "B(B) == B"):
         old.write_text("Spec P { data B { B; H; } law l: %s; }" % law)
         rejects(["--compare", old, "--", old], "")
+    # A function that only one of them has does not follow from the other.
+    old.write_text("Spec P { data B { L; H; } fn f(b: B): B; law l(b: B): f(b) == b; }")
+    new.write_text("Spec P { data B { L; H; } fn f(b: B): B; fn g(b: B): B; law l(b: B): f(b) == b; }")
+    accepts(["--compare", old, "--", new], says="weaker: the first Spec gives less\nthe second from the first: it has no g\nthe first from the second: the laws are the same")
+    accepts(["--compare", new, "--", old], says="stronger: the first Spec gives more\nthe second from the first: the laws are the same\nthe first from the second: it has no g")
+    new.write_text("Spec P { data B { L; H; } fn f(b: B, c: B): B; law l(b: B): f(b, b) == b; }")
+    rejects(["--compare", old, "--", new], "do not both have f with this type")
     # The laws of an exchange speak of variables, whatever names these had.
     old.write_text("Spec P { data B { L; H; } data T; fn f(B): B; fn k(T, _: B): T; fn m(s: T, s_new: T): B; fn u: T; }")
     impl.write_text("Impl I : P { data T { C(B); } fn f(b) { b } fn k(t, b) { C(b) } fn m(s, t) { L } fn u { C(L) } }")

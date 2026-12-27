@@ -226,7 +226,8 @@ def fits (rest : World) (ks : List String) : M Bool := do
   return true
 
 /-- The function `key` of a module that fills nothing, as it was made there. At
-types that only the filler has, it is made there with these unknown. -/
+types that only the filler has, it is made there with these unknown. Without a
+result it has to be read again here. -/
 def takeFn (e : Elaborator) (key base : String) (entry : FnEntry) : M (Option FnInfo) := do
   let w ← get
   let some rest := w.rest | return none
@@ -243,7 +244,12 @@ def takeFn (e : Elaborator) (key base : String) (entry : FnEntry) : M (Option Fn
     new := (after.env.log.take (after.env.log.length-rest.env.log.length)).reverse.map (·.1.name)
     set (← w.beside after)
     unless ← fits after (k::new) do set w; return none
-  for x in new ++ [k] do take e x
+  -- What it takes apart may be one family here with what fills a hole in it.
+  match ← attempt (for x in new ++ [k] do take e x) with
+  | .ok _ => pure ()
+  | .error m =>
+    if ← fits (w.rest.getD rest) [k] then throw m
+    return none
   let some {state := .done f, ..} := (← get).fns.lookup k | return none
   modify fun w => {w with fns := w.fns.map fun (x,old) => (x,if x == key then {old with state := .done f} else old)}
   return some f

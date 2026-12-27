@@ -254,6 +254,17 @@ ACCEPTED = [
 ]
 
 # Name, program, and part of the message.
+# What fills `F` refers back to `T`, which has `F[T]` in it.
+OPEN_F = """Spec Q { data N { Z; S(N); } data F[A]; data T { L; Nd(F[T]); }
+  fn leaf(t: T): N { match t { L => Z; Nd(f) => S(Z); } } fn all(t: T): N; }
+"""
+ACCEPTED += [
+    ("a hole filled at the type around it", OPEN_F + "Impl I : Q { data F[A] { F(A, A); E; } fn all(t: T): N { S(leaf(t)) } fn mk: T { Nd(F(L, L)) } }", ("I.all", "Nd(F(L, L))"), "S(S(Z))"),
+    ("a hole without parameters filled so", "Spec Q { data N { Z; S(N); } data X; data P { C(X); L; } fn u(p: P): N { match p { C(g) => Z; L => S(Z); } } } Impl I : Q { data X { K; Nd(P); } }", ("u", "L"), "S(Z)"),
+    ("a function at a larger type once", "fn g[A](n: N, a: A): N { match n { Z => Z; S(k) => h[List[A]](k, Nil); } } fn h[A](n: N, a: A): N { match n { Z => Z; S(k) => h[A](k, a); } }", (), "checked"),
+    ("a function at one other type", "fn g[A](n: N, a: A): N { match n { Z => Z; S(k) => g[(N, N)](k, (Z, Z)); } }", (), "checked"),
+]
+
 REFUSED = [
     ('absurd same',
      'fn f(a: N, e: S(Z) == S(a)): N { absurd(e) }',
@@ -876,6 +887,39 @@ REFUSED += [
     ("discard linear tail", VEC.replace("data", "type") + NESTED.replace("):V(n)", "):N").replace("=> r", "=> Z"),
      "does not use every value"),
     ("projection cannot change length", VEC + LE + SAME.replace("cut(a,b,r,v)", "cut(a,S(b),r,v)"), "type mismatch"),
+]
+
+
+# A recursion on information that makes a resource, and limits that were numbers.
+MAKE = "type R { E; C(R); } data Vec[T](n: N) { VNil: Vec[T](Z); VCons(index n: N, T, Vec[T](n)): Vec[T](S(n)); } "
+MANY = "".join(f"data D{i} {{ C{i}(D{i+1}); }} " for i in range(250)) + "data D250 { E; } "
+ACCEPTED += [
+    ("a resource made from information", MAKE + "fn mk(n: N): R { match n { Z => E; S(k) => C(mk(k)); } } fn at(n: N): N { size(mk(n), Z) } "
+     "fn size(r: R, n: N): N { match r { E => n; C(q) => size(q, S(n)); } }", ["at", "S(S(Z))"], "S(S(Z))"),
+    ("the same with an argument that stays", MAKE + "fn mk(n: N, u: B): R { match n { Z => E; S(k) => C(mk(k, u)); } }", [], None),
+    ("the same twice", MAKE + "type P { P(R, R); } fn mk(n: N): P { match n { Z => P(E, E); S(k) => match mk(k) { P(a, b) => match mk(k) { P(c, d) => "
+     "P(two(a, b), two(c, d)); }; }; } } fn two(a: R, b: R): R { match a { E => b; C(q) => C(two(q, b)); } }", [], None),
+    ("the same on an indexed value", MAKE + "fn mk(index n: N, v: Vec[N](n)): R { match v { VNil => E; VCons(m, x, r) => C(mk(m, r)); } }", [], None),
+    ("the same at any type", "type L[A] { E; C(A, L[A]); } fn rep[A](reuse f: (reuse x: B) -> A, n: N): L[A] { match n { Z => E; S(k) => C(f(T), rep(f, k)); } }", [], None),
+    ("the same for two functions", MAKE + "fn a(n: N): R { match n { Z => E; S(k) => C(b(k)); } } fn b(n: N): R { match n { Z => E; S(k) => a(k); } }", [], None),
+    ("the same two steps down", MAKE + "fn mk(n: N): R { match n { S(S(k)) => C(mk(k)); _ => E; } }", [], None),
+    ("the same with a law", MAKE + "fn mk(n: N): R { match n { Z => E; S(k) => C(mk(k)); } } law l(n: N): mk(S(S(n))) == C(C(mk(n))) { refl }", [], None),
+    ("more than 200 types", MANY + "fn f(x: D0): D0 { x }", [], None),
+]
+REFUSED += [
+    ("a resource made and dropped", MAKE + "fn mk(n: N): R { match n { Z => E; S(k) => { let r = mk(k); E }; } }", "does not use every value"),
+    ("a resource made once and used twice", MAKE + "type P { P(R, R); } fn mk(n: N): P { match n { Z => P(E, E); S(k) => match mk(k) { P(a, b) => P(a, a); }; } }", "does not use every value"),
+    ("a wrong law about it", MAKE + "fn mk(n: N): R { match n { Z => E; S(k) => C(mk(k)); } } law l(n: N): mk(S(n)) == mk(n) { refl }", "the two sides differ"),
+    ("a type that grows by a list", "data G[X] { G(G[List[X]]); } fn f(x: G[N]): N { Z }", "expands without end"),
+    ("a function at larger and larger types", "fn g[A](n: N, a: A): N { match n { Z => Z; S(k) => g[(A, A)](k, (a, a)); } }", "larger and larger types"),
+]
+REFUSED += [
+    ("two parameters that change places and grow", "fn g[A, B](n: N, a: A, b: B): N { match n { Z => Z; S(k) => g[B, List[A]](k, b, Nil); } }", "larger and larger types"),
+    ("functions that call each other at larger types", "fn g[A](n: N, a: A): N { match n { Z => Z; S(k) => h[List[A]](k, Cons(a, Nil)); } } fn h[B](n: N, a: B): N { match n { Z => Z; S(k) => g[B](k, a); } }", "larger and larger types"),
+    ("what fills a hole has a function from the type around it", OPEN_F + "Impl I : Q { data F[A] { F(A -> N); } }", "may hold F itself, but not a function"),
+    ("a module checked apart takes a type that refers back", """Spec Q { data N { Z; S(N); } data G; data P { C(G); L; } fn mk: P; }
+Library U { use Q; fn leaf(t: P): N { match t { L => Z; C(f) => S(Z); } } fn go: N { leaf(mk) } }
+Impl I : Q { data G { G(P, P); E; } fn mk: P { C(G(L, L)) } }""", "refers back to P"),
 ]
 
 
