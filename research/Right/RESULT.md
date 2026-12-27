@@ -45,3 +45,7 @@ Lexer では表層から `OneContext.Module.push` を呼ぶ直前と直後にカ
 ## 確認
 
 `lake build Yuta yuta Tests` は652ジョブ成功。試験用実行ファイルを含むビルドは671ジョブ成功。`Program.right`、`acceptedWith`、`accepted`、`Closed.preserves` の文に変更なし。いずれも `#print axioms` は `[propext, Classical.choice, Quot.sound]`。診断試験の拒否例13件は MN と終了コード、標準出力、標準エラーが一致した。
+
+`LEAN_NUM_THREADS=2` で、時間とプロセス群のメモリに上限を設定した。`python3 Tests/run.py` は最後に1回実行し **24/24成功**。試験ファイルには手を入れず、実行時だけ Python のスレッドプールを1本に制限した。`one.py`、`one_limits.py`、`OneReread`、`diagnostics.py` を含む。穴のある4,000プログラムの657,938呼び出しで意味の相違は0件。印刷と再読は無作為の20,000件と全99ファイルで一致した。
+
+比較したのは CLI の出力と合否で、全項を別途書き出した差分試験はしていない。翻訳で組み立てる項や登録する項の選択には触れていない。
