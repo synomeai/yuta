@@ -255,6 +255,17 @@ def spec_cases():
     turned = swap(text, ("(High, High) => High; _ => Low;", "(Low, Low) => Low; _ => High;"))
     code, out = yuta("--compare", "$0", "--", "$1", texts=[text, turned])
     assert code == 0 and out.startswith("incomparable"), out
+    # What no law speaks of may differ all the same, and is named. What only
+    # uses it, or writes it with other variables, is not.
+    base = """Spec S { data B { F; T; } fn f(b: B): B; law l: f(F) == T; }
+      Library L { use S; fn say(b: B): B { match b { F => T; T => F; } } fn twice(b: B): B { say(say(b)) } }"""
+    say = "fn say(b: B): B { match b { F => T; T => F; } }"
+    for change, names in [(say, ""), ("fn say(c: B): B { match c { F => T; T => F; } }", ""),
+                          ("fn say(b: B): B { b }", "L.say"), (say + " fn more: B { F }", "L.more")]:
+        for pair in ([base, swap(base, (say, change))], [swap(base, (say, change)), base]):
+            code, out = yuta("--compare", "$0", "--", "$1", texts=pair)
+            said = [l for l in out.splitlines() if l.startswith("written differently")]
+            assert code == 0 and out.startswith("equivalent") and said == ([f"written differently: {names}"] if names else []), (change, out)
     # A hidden type: the given Impl decides that a law does not follow.
     queue, chain = (HERE / "Queue/Spec.yuta").read_text(), HERE / "Queue/Chain.yuta"
     other = swap(queue, ("== Held(close(s), x)", "== Held(End, x)"))

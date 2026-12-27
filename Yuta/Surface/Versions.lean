@@ -100,6 +100,23 @@ def sideBySide {p q : Builder} (old : Readable p) (new : Readable q) (holes : Bo
       return i}
   return {v with new := moved, after := meant (old ++ moved)}
 
+/-- The types and functions that the second version writes in another way, or
+that only one version has. What merely uses such a declaration is not named, and
+laws are not either: they are what a comparison is about. -/
+def Versions.changed (v : Versions) : List String :=
+  let law := fun | .fn d => d.law | (_ : Item Name) => false
+  let own := fun (rs : List (String × Resolved)) => rs.filter fun (_,r) => !law r.item
+  let olds := own (v.before.filter fun (k,_) => v.old.any fun m => k.startsWith (m.name ++ "."))
+  let differs := olds.filterMap fun (k,r) =>
+    if v.same.contains k then none else match v.after.lookup (v.moved k) with
+      | some r' => if r'.item.same (v.other r.item) then none else some k
+      | none => some k
+  let known := olds.map (v.moved ·.1)
+  let added := v.new.flatMap fun m => (named m).filterMap fun i =>
+    if i matches .fn {law := true, ..} || known.contains (m.name ++ "." ++ i.name) then none
+    else some s!"{m.name.dropEnd 1}.{i.name.dropEnd 1}"
+  differs ++ added
+
 /-- Check modules with every filler in its place, for programs that work with
 the contents of several parts at once. Whatever is still open is reported. -/
 def allAtOnce (all : List Module) : Err Built := do

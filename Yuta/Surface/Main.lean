@@ -143,6 +143,9 @@ private def compare (a b proofs : List String) : Run UInt32 := do
     | .follows p => IO.println s!"{title}: proved\n{printed p}"
     | .fails l x m => IO.println s!"{title}: {l} is false at {x} for\n{printed m}"
     | .unsettled ms => IO.println s!"{title}: still to be proved\n{printed ms}"
+  -- The laws need not speak of all that others rely on.
+  let changed := (← MonadExcept.ofExcept (sideBySide a b true)).changed
+  unless changed.isEmpty do IO.println s!"written differently: {", ".intercalate changed}"
   -- Everything follows from laws that contradict each other.
   for (title,s) in [("first",a),("second",b)] do
     if let .ok (some c) := contradiction (oneName (interface s.modules)) then
