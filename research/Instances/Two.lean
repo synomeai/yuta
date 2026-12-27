@@ -10,7 +10,7 @@ def library := "Library Histories { use Machine; data History { Start; Then(Hist
 def impl (name zero one flip : String) := s!"Impl {name} : Machine \{ data Op \{ Tick{name}; } data State \{ {zero}; {one}; } data Model \{ M{zero}; M{one}; }
   fn begin \{ {zero} } fn step(s, o) \{ match s \{ {zero} => {one}; {one} => {flip}; } } fn view(s) \{ match s \{ {zero} => M{zero}; {one} => M{one}; } }
   fn start \{ M{zero} } fn next(m, o) \{ match m \{ M{zero} => M{one}; M{one} => M{flip}; } } }
-Proof P{name} : Machine for {name} \{ law begins \{ refl } law steps(s, o) \{ match s \{ {zero} => refl; {one} => refl; } } }"
+Proof P{name} : Machine({name}) \{ law begins \{ refl } law steps(s, o) \{ match s \{ {zero} => refl; {one} => refl; } } }"
 def once (d p : Kernel) (from_ : List String) (tag : String) : Option Kernel :=
   let names := p.level.toList.mergeSort fun a b => a.2 ≥ b.2
   let of := fun k => from_.findSome? fun m => let n := m ++ "." ++ short k; if d.level.contains n then some n else none

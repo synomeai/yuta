@@ -11,7 +11,7 @@ Impl Low : Policy {
     }
   }
 }
-Proof LowAllowed : Policy for Low {
+Proof LowAllowed : Policy(Low) {
   law allowed(s, o) {
     match (s, o) {
       (S0, Take) => Empty; (S0, Release0) => Back0; (S0, Release1) => Back1;

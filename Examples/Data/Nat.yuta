@@ -14,7 +14,7 @@ Impl Unary : Arithmetic {
   fn twice(n) { match n { 0 => 0; S(doubled) => S(S(twice(doubled))); } }
   fn oddNumber(n) { increment(twice(n)) }
 }
-Proof Counted : Arithmetic for Unary {
+Proof Counted : Arithmetic(Unary) {
   law floor { refl }
   law cancel(k) { refl }
 }

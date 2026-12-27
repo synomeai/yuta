@@ -43,7 +43,7 @@ def isThree : Meaning.Val → Bool | .con "S" [.con "S" [.con "S" [.con "0" []]]
 
 def parts : String := "Library D { data N { 0; S(N) = 1; } } Spec C { use D; type T; fn make(n: N): T; fn size(t: T): N; law same(n: N): size(make(n)) == n; }
   Impl I : C { data T { T(N); } fn make(n: N): T { T(n) } fn size(t: T): N { match t { T(n) => n; } } }
-  Proof P : C for I { law same(n: N): size(make(n)) == n { refl } }
+  Proof P : C(I) { law same(n: N): size(make(n)) == n { refl } }
   Library U { use D; use C; fn got: N { size(make(3)) } law is: got == 3 { same(3) } }"
 #guard Certified.holds parts == some true
 /-! Every part is read as the linked world wrote it out. -/

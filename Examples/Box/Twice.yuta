@@ -4,6 +4,6 @@ Impl Twice : Box {
   fn wrap[T](x) { Box(Cover(x)) }
   fn open[T](b) { match b { Box(Cover(x)) => x; } }
 }
-Proof TwiceProof : Box for Twice {
+Proof TwiceProof : Box(Twice) {
   law opens[T](x) { refl }
 }

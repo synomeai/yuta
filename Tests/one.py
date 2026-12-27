@@ -10,9 +10,9 @@ BIN = ROOT / ".lake/build/bin/yuta"
 EXCHANGEABLE = "exchangeable\nThe same remaining work gives the same answers if it type-checks in every version you move to."
 
 
-def call(files, *run):
+def call(files, *run, timeout=120):
     words = ["run", *map(str, files), "--", *run] if run else map(str, files)
-    p = subprocess.run([BIN, *words], capture_output=True, text=True, timeout=120)
+    p = subprocess.run([BIN, *words], capture_output=True, text=True, timeout=timeout)
     return p.returncode, (p.stdout + p.stderr).strip()
 
 
@@ -23,8 +23,8 @@ This compares laws about the same operations. Whether an Impl of one fits the ot
 BESIDES = "This compares laws about the same operations. Whether an Impl of one fits the other was not checked; besides laws, these differ: %s"
 
 
-def accepts(files, *run, says=None):
-    code, out = call(files, *run)
+def accepts(files, *run, says=None, timeout=120):
+    code, out = call(files, *run, timeout=timeout)
     assert code == 0, (files, run, out)
     if says is not None:
         assert out == says, (files, run, out, says)
@@ -114,30 +114,23 @@ accepts([spec], says="checked, open: Frame.frame, Frame.layout")
 for part in ("Direct", "Routed"):
     accepts([spec, FRAME / f"{part}.yuta"], says="checked")
     accepts([spec, FRAME / f"{part}.yuta"], "frame", "Then(Then(None, Child), Erased)", says="Dead(Live(Dead(Outer)))")
-rejects([spec, FRAME / "Direct.yuta", FRAME / "Routed.yuta"], "filled twice")
-# A hole goes to one declaration, whatever kind of module it is in, and in any
-# order of the files. The holes of one Spec may be filled in several modules.
+accepts([spec, FRAME / "Direct.yuta", FRAME / "Routed.yuta"], says="checked, open: Frame.frame, Frame.layout")
+# A proof can refer to its other laws, independently of file order.
 with tempfile.TemporaryDirectory() as d:
     put = lambda name, text: (pathlib.Path(d, name).write_text(text), pathlib.Path(d, name))[1]
     q = put("q", "Spec Q { data B { L; H; } fn f: B; fn g: B; law a: f == L; law b: f == L; }")
-    i, j, k = (put(n, "Impl %s : Q { %s }" % x) for n, x in (("i", ("I", "fn f { L }")), ("j", ("J", "fn g { H }")), ("k", ("K", "fn f { L } fn g { L }"))))
-    pa, pb = (put(n, "Proof P%s : Q for I { law %s { refl } }" % (n, n)) for n in "ab")
-    both, one_, by, ab, ba = (put(n, "Proof %s : Q { %s }" % (n.upper(), x)) for n, x in (
-        ("both", "fn f { L } law a { refl } law b { refl }"), ("one", "law b { a }"), ("by", "law a { refl } law b { refl }"),
-        ("ab", "law a { b }"), ("ba", "law b { a }")))
-    for files in itertools.permutations([q, i, j, pa, pb]):
+    i = put("i", "Impl I : Q { fn f { L } fn g { H } }")
+    p = put("p", "Proof P : Q(I) { law b { a } law a { refl } }")
+    for files in itertools.permutations([q, i, p]):
         accepts(files, says="checked")
-    accepts([q, i, j, pa, one_], says="checked")
-    accepts([q, j, both], says="checked")
-    for files, hole in (([q, i, j, k, by], "f"), ([q, i, j, both], "f"), ([q, i, j, by, pa], "a"), ([q, i, j, by, pb], "b")):
-        for order in itertools.permutations(files):
-            rejects(order, f"Q.{hole} is filled twice")
-    rejects([q, i, j, ab, ba], "calls itself through others")
+    p.write_text("Proof P : Q(I) { law a { b } law b { a } }")
+    rejects([q, i, p], "calls itself through others")
 mutant(FRAME / "Direct.yuta", "Child => Live(Dead(g))", "Child => Dead(Live(g))", "the two sides differ", [spec])
 mutant(FRAME / "Direct.yuta", "Child => Live(Dead(g))", "Child => Live(g)", "the two sides differ", [spec])
 mutant(FRAME / "Direct.yuta", "fn frame(fs)", "fn frame(once fs)", "used differently", [spec])
 mutant(FRAME / "Direct.yuta", "law layout(fs) {", "law layout(fs): frame(fs) == frame(fs) {", "the Spec says", [spec])
-mutant(FRAME / "Direct.yuta", "law layout", "law other", "Frame has no other", [spec])
+mutant(FRAME / "Direct.yuta", "law layout", "law other", "ByDirect: nothing fills Frame.layout", [spec])
+mutant(FRAME / "Direct.yuta", "law layout", "law other(fs) { refl } law layout", "Frame has no other", [spec])
 
 # A box for every type, filled at types that only its user has.
 box = [HERE / "Box" / f"{n}.yuta" for n in ("Spec", "Twice", "Client")]
@@ -250,7 +243,7 @@ mutant(machine / "Counter.yuta", "Clear => Cell(0)", "Clear => Cell(n)", "the tw
 LISTS = """Spec S { data List[T] { Nil; Cons(T, List[T]); } data Op; fn one: Op; fn all: List[Op];
   fn same(x: List[Op]): List[Op]; law ones: all == Cons(one, Nil); law sames(x: List[Op]): same(x) == x; }
 Impl I : S { data Op { A; } fn one { A } fn all { Cons(A, Nil) } fn same(x) { x } }
-Proof P : S for I { law ones { refl } law sames(x) { refl } }
+Proof P : S(I) { law ones { refl } law sames(x) { refl } }
 Library U { use S; fn two: List[Op] { Cons(one, same(all)) }
   law known: two == Cons(one, Cons(one, Nil)) { rewrite sames(all); rewrite ones; refl } }"""
 with tempfile.TemporaryDirectory() as d:
@@ -296,7 +289,7 @@ with tempfile.TemporaryDirectory() as d:
 COUNT = """Spec Q { data N { Z; O; } data V(n: N) { V: V(Z); } type State; fn st: State; fn g(s: State): State; fn v(s: State): N;
   law a(once s: State): v(g(s)) == Z; %s }
 Impl I : Q { type State { A; B(State); } fn st { A } fn g(s) { B(s) } fn v(s) { match s { A => Z; B(r) => v(r); } } }
-Proof P : Q for I { law zero(index s: State): v(s) == Z { match s { A => refl; B(r) => zero(r); } }
+Proof P : Q(I) { law zero(index s: State): v(s) == Z { match s { A => refl; B(r) => zero(r); } }
   law a(s) { let e = zero(s); zero(s) } %s }
 Library U { use Q; type C { C; D(C); } fn size(c: C): N { match c { C => Z; D(r) => size(r); } }
   law none(index c: C): size(c) == Z { match c { C => refl; D(r) => none(r); } }
@@ -376,7 +369,7 @@ with tempfile.TemporaryDirectory() as d:
 FLIP = """Spec Flip { fn flip[T, U](p: (T, U)): (U, T);
   law back[T, U](x: T, y: U): flip(flip((x, y))) == (x, y); }
 Impl Open : Flip { fn flip[T, U](p) { let (x, y) = p; (y, x) } }
-Proof Both : Flip for Open { law back[T, U](x, y) { refl } }"""
+Proof Both : Flip(Open) { law back[T, U](x, y) { refl } }"""
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "Flip.yuta"
     for old, new, reason in [
@@ -408,7 +401,7 @@ with tempfile.TemporaryDirectory() as d:
         accepts([path], *run, says=says)
     path.write_text(NAMES % "data P[a] { P(x: a); }")
     rejects([path], "type parameter a must start with a capital letter")
-    for text in ("Library q { }", "Library Q { use q; }", "Spec S { } Impl i : S { }", "Spec S { } Impl I : s { }", "Spec S { } Impl I : S { } Proof P : S for i { }"):
+    for text in ("Library q { }", "Library Q { use q; }", "Spec S { } Impl i : S { }", "Spec S { } Impl I : s { }", "Spec S { } Impl I : S { } Proof P : S(i) { }"):
         path.write_text(text)
         rejects([path], " must start with a capital letter")
     # A part of a pair that is not used still has to end.
@@ -440,7 +433,7 @@ with tempfile.TemporaryDirectory() as d:
     old.write_text("Spec P { data B { L; H; } fn get: B; fn at(x: B): B; law l(x: B): at(x) == get; }")
     new.write_text("Spec P { data B { L; H; } fn get: P.B; fn at(y: P.B): B; law l(z: B): P.at(z) == P.get; }")
     impl = path.with_name("Impl.yuta")
-    impl.write_text("Impl I : P { fn get { L } fn at(x) { L } } Proof R : P for I { law l(x) { refl } }")
+    impl.write_text("Impl I : P { fn get { L } fn at(x) { L } } Proof R : P(I) { law l(x) { refl } }")
     path.write_text("Proof M : Exchange { law get_same { refl } law at_same(x) { refl } }")
     accepts(["compare", old, "--", new], says=EQUIVALENT)
     accepts(["exchange", old, impl, "--", new, impl, "--", path], says=EXCHANGEABLE)
@@ -477,7 +470,7 @@ with tempfile.TemporaryDirectory() as d:
     old.write_text("Spec P { data B { L; H; } data T; fn f(B): B; fn k(T, _: B): T; fn m(s: T, s_new: T): B; fn u: T; }")
     impl.write_text("Impl I : P { data T { C(B); } fn f(b) { b } fn k(t, b) { C(b) } fn m(s, t) { L } fn u { C(L) } }")
     path.write_text("Impl M : Exchange { use I; use I@2; data SameT(a: T, b: T@2) { Is(b: B): SameT(I.C(b), I@2.C(b)); } fn moveT(s) { match s { I.C(b) => I@2.C(b); } } } "
-                    "Proof R : Exchange for M { use I; use I@2; law movedT(s) { match s { I.C(b) => Is(b); } } law f_same(x) { refl } law k_same(s, t, h, b) { Is(b) } "
+                    "Proof R : Exchange(M) { use I; use I@2; law movedT(s) { match s { I.C(b) => Is(b); } } law f_same(x) { refl } law k_same(s, t, h, b) { Is(b) } "
                     "law m_same(s, t, h, u, v, i) { refl } law u_same { Is(L) } }")
     accepts(["exchange", old, impl, "--", old, impl, "--", path], says=EXCHANGEABLE)
     # `refl` in a pattern belongs to no version, also where the type of the equation has two.
@@ -489,7 +482,7 @@ with tempfile.TemporaryDirectory() as d:
     old.write_text("Spec P { data B { L; H; } fn f(b: B): B; law l(b: B): f(b) == b; }")
     impl2 = path.with_name("Impl2.yuta")
     for p, x in ((impl, ""), (impl2, " D;")):
-        p.write_text("Impl I : P { data T { A; C(T);%s } %s fn f(b) { b } } Proof R : P for I { law l(b) { refl } }" % (x, own))
+        p.write_text("Impl I : P { data T { A; C(T);%s } %s fn f(b) { b } } Proof R : P(I) { law l(b) { refl } }" % (x, own))
     path.write_text("Proof M : Exchange { law f_same(b) { refl } }")
     accepts(["exchange", old, impl, "--", old, impl2, "--", path], says=EXCHANGEABLE)
     # The order in which modules are read is no part of what a name means.
@@ -674,7 +667,8 @@ GENERAL = parser("Grammar", "Action", "Sets", "Lookahead", "Spec")
 SMALL, YUTA = parser("Brackets"), parser("Yuta", "YutaSets", "Syntax", "YutaAction")
 for way in ("Descent", "Machine"):
     accepts([*GENERAL, *SMALL, *parser(way, f"{way}Proof")], says="checked")
-    accepts([*GENERAL, *YUTA, *parser(way, f"{way}Proof")], says="checked")
+    # The generated LL(1) table checks every name/token pair.
+    accepts([*GENERAL, *YUTA, *parser(way, f"{way}Proof")], says="checked", timeout=600)
 for way, old, new, reason in (("Descent", "word(k, read(m, q, r))", "word(k, read(m, q, ts))", "no case for refl"),
                               ("Descent", "part(build(x, i, vs), read(m, q, r))", "read(m, q, r)", "the two sides differ"),
                               ("Machine", "put(vs, k), st, r)", "vs, st, r)", "type mismatch")):
@@ -690,7 +684,7 @@ with tempfile.TemporaryDirectory() as d:
 Spec R { use S; fn other(x: A): A; law moves: other(a) == a; }
 Impl X : S { data A { P; Q; } fn a { P } }
 Impl Y : R { use X; fn other(x) { match x { P => P; Q => P; } } }
-Proof Z : R for Y { use X; law moves { refl } }
+Proof Z : R(Y) { use X; law moves { refl } }
 """
     path.write_text(known)
     accepts([path], says="checked")

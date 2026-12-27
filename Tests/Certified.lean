@@ -130,7 +130,7 @@ def filledBy (fields impl : String) : String := "Spec Q { data N { Z; S(N); } da
   Library U { use Q; data P[A] { P0; P1(A, P[A]); } fn len[X](p: P[X]): N { match p { P0 => Z; P1(a, r) => S(len(r)); } }
     fn via(n: N): N { get(mk(n)) } fn two: N { len(P1(mk(Z), P1(mk(S(Z)), P0))) } law t(n: N): via(n) == n { ok(n) } }
   Impl I : Q { use U; data H { K(" ++ fields ++ "); } " ++ impl ++ " }
-  Proof W : Q for I { use U; law ok(n) { refl } }
+  Proof W : Q(I) { use U; law ok(n) { refl } }
   Library C { use U; use Q; fn main: N { via(two) } }"
 def byNumber : String := filledBy "N" "fn mk(n) { K(n) } fn get(h) { match h { K(n) => n; } }"
 /-- The type that fills `H` has a field of the Library's type `P`, at another type. -/

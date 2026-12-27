@@ -40,7 +40,7 @@ Impl Blank : Careful {
   }
 }
 // Whatever the outside chooses, at every moment.
-Proof Safe : Careful for Blank {
+Proof Safe : Careful(Blank) {
   law assoc(a: Bytes, b: Bytes, c: Bytes): cat(cat(a, b), c) == cat(a, cat(b, c)) {
     match a { End => refl; More(x, r) => rewrite assoc(r, b, c); refl; } }
 

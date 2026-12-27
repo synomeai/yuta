@@ -1,4 +1,4 @@
-Proof MachineRight : Parser for Machine {
+Proof MachineRight : Parser(Machine) {
   use Grammar;
   use Action;
   use Sets;

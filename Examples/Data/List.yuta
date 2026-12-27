@@ -25,7 +25,7 @@ Impl Bits : Sequences {
   }
   fn swapBack(xs) { swapFirst(swapFirst(xs)) }
 }
-Proof Swapped : Sequences for Bits {
+Proof Swapped : Sequences(Bits) {
   law empty { refl }
   law singleton(x) { refl }
   law exchange(x, y, rest) { refl }

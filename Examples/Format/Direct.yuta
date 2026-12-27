@@ -17,7 +17,7 @@ Impl Direct : Format {
     }
   }
 }
-Proof ByDirect : Format for Direct {
+Proof ByDirect : Format(Direct) {
   law missing { refl }
   law unknown(h, rest) { fn(n0) { match h {
     V1 => match n0(refl) { };

@@ -1,0 +1,17 @@
+// Both answers satisfy the law. Change the pair to (High, HighOnce) to run with H.
+Spec (Low, LowOnce) : Switch {
+  data Bit { L; H; }
+  fn set(b: Bit): Bit;
+  law twice(b: Bit): set(set(b)) == set(b);
+}
+Impl Low : Switch { fn set(b) { L } }
+Proof LowOnce : Switch(Low) { law twice(b) { refl } }
+
+Impl High : Switch { fn set(b) { H } }
+Proof HighOnce : Switch(High) { law twice(b) { refl } }
+
+Library Client {
+  use Switch;
+  fn answer: Bit { set(L) }
+  law stable: set(answer) == answer { twice(L) }
+}

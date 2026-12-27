@@ -31,7 +31,7 @@ Impl Repeat : Careful {
     Exit(a: Bytes, o: Bytes, n: Byte, f: Files, h: Told(Stop(n), f, a, o)): Good(At(Ended(n), f), a, o);
   }
 }
-Proof Twice : Careful for Repeat {
+Proof Twice : Careful(Repeat) {
   law starts(arg, old) { Input(arg, old, End, 0, Well) }
   law fit(i: Bit, a: Bytes, o: Bytes, r: Bytes, t: Bytes, g: Went): Fits(Files(r, 1, t, dst(i, r, o), g), a, o) {
     match i { 0 => Before(r, 1, t, g, a, o); 1 => After(r, t, g, a, o); }

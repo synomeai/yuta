@@ -40,7 +40,7 @@ for name, text in re.findall(r"^      (\w+) =>\s*(.*?);\n(?=\s*\w+ =>|\s*\n|    
 assert set(WAYS) == set(NAMES), set(NAMES) ^ set(WAYS)
 
 NAMED = {"Big", "Small", "Number", "BigFrom", "SmallFrom", "Own"}
-WORDS = NAMED | {"Under", "Data", "Fn", "Law", "Use", "Match", "As", "Let", "Rewrite", "Role", "Filler", "Prover", "For", "Usage"}
+WORDS = NAMED | {"Under", "Data", "Fn", "Law", "Use", "Match", "As", "Let", "Rewrite", "Role", "Contract", "Filler", "Prover", "For", "Usage"}
 FITS = {"Variable": {"Small", "Under"}, "Made": {"Big", "BigFrom", "Number"},
         "Called": NAMED, "Word": WORDS, "Stop": set()}
 
@@ -191,7 +191,7 @@ Impl YutaSets : Sets {{
   }}
 }}
 
-Proof YutaFine : Sets for YutaSets {{
+Proof YutaFine : Sets(YutaSets) {{
   use Yuta;
   law last {{ refl }}
   law listed(k) {{ match k {{ {" ".join(f"{k} => refl;" for k in KINDS)} }} }}

@@ -116,7 +116,12 @@ def Item.text : Item → String
 def Module.text (m : Module) : String :=
   let role := match m.role with
     | .spec => "Spec" | .impl => "Impl" | .proof => "Proof" | .library => "Library"
-  s!"{role} {m.name}" ++ ((m.of.map (" : " ++ ·)).getD "") ++ ((m.via.map (" for " ++ ·)).getD "") ++
+  let term := match m.adoption with
+    | none => ""
+    | some a => match a.evidence with
+      | none => s!"{a.first} : "
+      | some e => s!"({a.first}, {e}) : "
+  s!"{role} {term}{m.name}" ++ ((m.of.map (" : " ++ ·)).getD "") ++ ((m.via.map ("(" ++ · ++ ")")).getD "") ++
     " {\n" ++ String.join (m.items.map fun i => "  " ++ i.text ++ "\n") ++ "}\n"
 
 /-! Changing names and holes in a whole tree. -/

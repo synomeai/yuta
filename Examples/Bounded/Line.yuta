@@ -8,7 +8,7 @@ Impl Line : Bounded {
   }
   fn take(s) { match s { Line(n, xs) => match xs { None => Miss(s); First(x, r) => Read(Line(n, r), x); }; } }
 }
-Proof ByLine : Bounded for Line {
+Proof ByLine : Bounded(Line) {
   law form(n: Count, s: State, xs: Pages, h: Holds(n, s, xs)): s == Line(n, xs) { match h { Same(_, _) => refl; } }
   law starts(c) { Same(cap(c), None) }
   law saves(n, s, xs, x, h, room) {

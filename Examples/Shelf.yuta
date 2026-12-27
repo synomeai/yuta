@@ -67,7 +67,7 @@ Impl Walker : Shelf {
   }
   fn closed(x: Slot, h: Log): Log { match x { Free => Missing(h); Held(k) => Back(h, k); } }
 }
-Proof ByWalker : Shelf for Walker {
+Proof ByWalker : Shelf(Walker) {
   law history(p) {
     match p {
       Open => refl;

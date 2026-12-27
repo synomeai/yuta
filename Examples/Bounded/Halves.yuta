@@ -20,7 +20,7 @@ Impl Halves : Bounded {
     }; }
   }
 }
-Proof ByHalves : Bounded for Halves {
+Proof ByHalves : Bounded(Halves) {
   law cat_none(xs: Pages): cat(xs, None) == xs { match xs { None => refl; First(x, r) => rewrite cat_none(r); refl; } }
   law cat_cat(xs: Pages, ys: Pages, zs: Pages): cat(cat(xs, ys), zs) == cat(xs, cat(ys, zs)) {
     match xs { None => refl; First(x, r) => rewrite cat_cat(r, ys, zs); refl; }

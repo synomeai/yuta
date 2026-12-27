@@ -28,7 +28,7 @@ Impl Erase : Careful {
     Maybe(f: Files, a: Bytes, o: Bytes, h: Fits(f, a, o)): Good(At(Ended(2), f), a, o);
   }
 }
-Proof Safe : Careful for Erase {
+Proof Safe : Careful(Erase) {
   law starts(arg, old) { R(End, arg, old) }
   law keeps(m, arg, old, c, h) {
     match h {

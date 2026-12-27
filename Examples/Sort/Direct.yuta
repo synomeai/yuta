@@ -3,7 +3,7 @@ Impl Direct : Cells {
   fn middle(r) { match r { Quad(a, High, Low, d) => Quad(a, Low, High, d); _ => r; } }
   fn right(r) { match r { Quad(a, b, High, Low) => Quad(a, b, Low, High); _ => r; } }
 }
-Proof InOrder : Cells for Direct {
+Proof InOrder : Cells(Direct) {
   law lefts(a, b, c, d) { match (a, b) { (High, Low) => refl; (High, High) => refl; (Low, Low) => refl; (Low, High) => refl; } }
   law middles(a, b, c, d) { match (b, c) { (High, Low) => refl; (High, High) => refl; (Low, Low) => refl; (Low, High) => refl; } }
   law rights(a, b, c, d) { match (c, d) { (High, Low) => refl; (High, High) => refl; (Low, Low) => refl; (Low, High) => refl; } }

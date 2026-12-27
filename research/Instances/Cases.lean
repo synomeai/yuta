@@ -46,7 +46,7 @@ def exampleCases : List (String × Bool × String) := [
   ("law",true,"Spec S { data B { Z; W; } law eq(x: B): x == x; }
       Library L { use S; law again(x: B): x == x { eq(x) } }"),
   ("proof",true,"Spec S { data B { Z; W; } law eq(x: B): x == x; }
-      Impl X : S { } Proof P : S for X { law eq(x) { match x { Z => refl; W => refl; } } }"),
+      Impl X : S { } Proof P : S(X) { law eq(x) { match x { Z => refl; W => refl; } } }"),
   ("empty",true,"Spec Bad { data Void { } law absurdity: Void; }
     Library Use { use Bad; law boom: Void { absurdity } }")]
 def requireTrue (b : Bool) (msg : String) : IO Unit :=
@@ -162,7 +162,7 @@ def evidence (d : Kernel) : IO Unit := do
   let p ← part "law"
   let m ← part "proof"
   let r ← IO.ofExcept (readPart "Spec S { data B { Z; W; } law eq(x: B): x == x; }
-    Impl Y : S { } Proof R : S for Y { law eq(x) { refl } }")
+    Impl Y : S { } Proof R : S(Y) { law eq(x) { refl } }")
   let both ← get (attach m r "Y/" []) "proofs"
   let l ← get (attach both p "A/" [("S.eq","P.eq")]) "cases"
   let k ← get (attach l p "B/" [("S.eq","Y/R.eq")]) "refl"

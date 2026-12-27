@@ -34,7 +34,7 @@ def candidate(name):
         cs = f'Then({cs}, {choice})'
     # Any starts/keeps invariant contains badMoment. Its tells or ends
     # would therefore supply the argument of reject.
-    source = SPEC + '}\n' + tool(name) + '}\nProof Reject : Careful for '+name+' {\n' + '''
+    source = SPEC + '}\n' + tool(name) + '}\nProof Reject : Careful('+name+') {\n' + '''
   data Never { }
 ''' + REQUIRED + '''
   law impossible(h: Required(badMoment, End, More(9, End))): Never {

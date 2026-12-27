@@ -42,7 +42,7 @@ private def source : Source := ⟨"Spec S {
   fn id(x) { inner(x) }
   fn inner(once x: Bit): Bit { x }
   fn keep(x) { x }
-}", some "Proof Q : S for P { law z { refl } law s { refl } law a { refl } }"⟩
+}", some "Proof Q : S(P) { law z { refl } law s { refl } law a { refl } }"⟩
 
 private def turned := ": Bit { match x { O => I; I => O; } }"
 
@@ -99,7 +99,7 @@ private def moduleFor (provider : String) (flip : Bool) : E Stored := do
   let spec := if flip then spec.replace "== O" "== I" else spec
   let impl := s!"Impl {provider} : Sort \{ fn sort(x) \{ " ++
     (if flip then "match x { O => I; I => O; }" else "x") ++ " } }"
-  let src : Source := ⟨spec,impl,some s!"Proof Q : Sort for {provider} \{ law first \{ refl } }"⟩
+  let src : Source := ⟨spec,impl,some s!"Proof Q : Sort({provider}) \{ law first \{ refl } }"⟩
   return ⟨src,← resolve src none⟩
 
 /-- An index names what an export is called outside its module. -/

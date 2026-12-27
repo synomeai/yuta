@@ -1,0 +1,110 @@
+"""Spec selections, dependent proof types and abstract clients."""
+from pathlib import Path
+import subprocess
+import tempfile
+
+ROOT = Path(__file__).resolve().parents[1]
+BIN = ROOT / ".lake/build/bin"
+QUEUE = ROOT / "Examples/Queue"
+
+
+def call(*args, exe="yuta", code=0, says=None, mentions=()):
+    p = subprocess.run([BIN / exe, *args], input="", capture_output=True, text=True, timeout=120)
+    out = (p.stdout + p.stderr).strip()
+    assert p.returncode == code, (args, p.returncode, out)
+    if says is not None:
+        assert out == says, (out, says)
+    for word in mentions:
+        assert word in out, (word, out)
+    return out
+
+
+with tempfile.TemporaryDirectory() as tmp:
+    def put(name, source):
+        path = Path(tmp, name + ".yuta")
+        path.write_text(source)
+        return path
+
+    spec, chain, tagged, client, move = (QUEUE / f"{k}.yuta" for k in ("Spec", "Chain", "Tagged", "Client", "Move"))
+    def select(term):
+        return put("Select" + str(len(list(Path(tmp).iterdir()))),
+                   spec.read_text().replace("Spec Queue", f"Spec {term} : Queue"))
+
+    a = select("(Chain, ByChain)")
+    b = select("(Tagged, ByTagged)")
+    for files in ([chain, tagged], [tagged, chain]):
+        call(spec, *files, client)
+        call("run", spec, *files, client, "--", "two", "A", "B", code=1,
+             mentions=["(Chain, ByChain)", "(Tagged, ByTagged)"])
+        for picked in [a, b]:
+            call("run", picked, *files, client, "--", "two", "A", "B", says="Held(Held(End, A), B)")
+            call(picked, *files, put("Leak", "Library Leak { use Queue; fn make: State { Chain(End) } }"),
+                 code=1, mentions=["not public"])
+    call(select("(Tagged, ByChain)"), chain, tagged, code=1,
+         mentions=["type mismatch", "ByChain", "Queue(Chain)", "expected Queue(Tagged)"])
+    call(select("(Chain, ?order)"), chain, tagged, code=1,
+         mentions=["unfinished", "?order : Queue(Chain)", "Queue.starts", "Queue.puts", "⊢"])
+    pending = call(select("(Chain, ?order)"), client, code=1,
+                   mentions=["?order : Queue(Chain)", "Queue.starts", "Queue.puts"])
+    assert "nothing fills Queue.start\n" not in pending, pending
+    call(a, client)
+    call(a, tagged, client)
+    call("run", a, tagged, client, "--", "two", "A", "B", code=1, mentions=["Chain", "was not given"])
+    half = put("Half", chain.read_text().split("Proof ByChain")[0])
+    call(a, half, client)
+    body = put("OnlyProof", "Proof ByChain" + chain.read_text().split("Proof ByChain")[1])
+    call(a, body, client)
+    call("compare", a, body, "--", spec, mentions=["equivalent"])
+    call(a, chain, put("JustTagged", tagged.read_text().split("Proof ByTagged")[0]), says="checked")
+    call("run", a, half, client, "--", "two", "A", "B", code=1, mentions=["ByChain", "was not given"])
+    call(spec, put("Old", "Proof P : Queue for Chain {}"), code=1, mentions=["Proof P : Queue(Chain)"])
+    call(spec, put("Override", "Library L { use Queue = Chain; }"), code=1)
+    wrong = put("Wrong", tagged.read_text().replace("Held(under(o, r), x)", "Held(under(x, r), o)"))
+    call("run", a, chain, wrong, "--", "start", code=1, mentions=["Wrong.yuta", "the two sides differ"])
+    wrong = put("Wrong", tagged.read_text().replace("law starts { refl }", "law starts { bad }"))
+    call(a, chain, wrong, code=1, mentions=["bad"])
+    # A second proof for the same implementation is another choice.
+    other = put("Other", "Proof Again" + chain.read_text().split("Proof ByChain")[1])
+    call(a, chain, other, says="checked")
+    call(spec, chain, other)
+    call("run", spec, chain, other, "--", "start", code=1, mentions=["(Chain, Again)", "(Chain, ByChain)"])
+    call("0", a, chain, select("(Chain, ?order)"), exe="round-trip")
+    # The very same input files, except for the header term.
+    for command, args, code in [("compare", [], 0), ("exchange", [], 1)]:
+        answers = [call(command, x, chain, tagged, "--", y, chain, tagged, *args, code=code)
+                   for x, y in [(a, b), (b, a)]]
+        assert answers[0] == answers[1], answers
+    call("exchange", a, chain, "--", b, tagged, "--", move, "--", "live", "A", "B", "C",
+         says="Held(Held(Held(End, A), B), C)")
+
+    # One remaining obligation is a single term.
+    source = """Spec S { data B { L; H; } fn f: B; }
+Impl I : S { fn f { L } }
+Impl J : S { fn f { H } }"""
+    s = put("S", source)
+    for name, answer in [("I", "L"), ("J", "H")]:
+        selected = put("Chosen", source.replace("Spec S", f"Spec {name} : S"))
+        call("run", selected, "--", "f", says=answer)
+        draft = put("Draft", "Library Draft { use S; law same: f == f { ?it } }")
+        call("fill", selected, draft, mentions=["refl"])
+    law = put("Law", """Spec P : X { data D { D; } law l: D == D; }
+Proof P : X { law l { refl } } Proof R : X { law l { refl } }""")
+    call(law, says="checked")
+    t = "Spec T { use S; fn g: B; } Impl K : T { fn g { f } }"
+    call(s, put("Good", t))
+    call(s, put("Bad", t.replace("g { f", "g { bad")), code=1, mentions=["bad"])
+    u = put("U", "Spec U { data C { A; } fn g: C; } Impl V : U { fn g { A } }")
+    call("run", s, u, "--", "g", says="A")
+    call("run", s, u, "--", "f", code=1, mentions=["S can be I or J"])
+    # Tool is supplied by the host, which must take part in selection.
+    tool = """Impl %s : Tool {
+  data State { Done; }
+  fn start(arg) { Done }
+  fn turn(s) { Stop(%d) }
+  fn next(s, a) { Done }
+}"""
+    tools = put("Tools", (tool % ("Zero", 0)) + "\n" + (tool % ("One", 1)))
+    call(tools, exe="host", code=3, mentions=["Tool can be One or Zero"])
+    call(put("Zero", tool % ("Zero", 0)), exe="host", says="")
+
+print("choosing implementations: passed")

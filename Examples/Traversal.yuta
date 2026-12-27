@@ -16,7 +16,7 @@ Impl Rebuild : Traversal {
     }
   }
 }
-Proof Copied : Traversal for Rebuild {
+Proof Copied : Traversal(Rebuild) {
   law rebuild(t) {
     match t {
       Leaf(x) => refl;
