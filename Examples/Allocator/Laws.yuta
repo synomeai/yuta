@@ -279,9 +279,18 @@ Library Laws {
       allocates(init(1), blanks(1, End), 0, starts(1)), 0, refl);
     conflict(0, alloc(init(1), 0), u, a, q, t, e, fail)
   }
+  fn result(a: N, n: N, w: IO(a, n)): N {
+    match w { Back(b, j, s, q, x) => match close(free(s, b, j, q)) { Done => x; }; }
+  }
+  law unit(d: Unit): d == Done { match d { Done => refl; } }
+  law decode(a: N, n: N, q: Key(a, n), u: State, w: IO(a, n), x: N,
+      p: w == Back(a, n, u, q, x)): result(a, n, w) == x {
+    rewrite p; rewrite unit(close(free(u, a, n, q))); refl
+  }
   law disagree(a: N, n: N, q: Key(a, n), u: State, w: IO(a, n),
       p: w == Back(a, n, u, q, 0), r: w == Back(a, n, u, q, 1)): Never {
-    match p { refl => match r { }; }
+    let bad: 0 == S(0) = { rewrite <- decode(a, n, q, u, w, 1, r); rewrite decode(a, n, q, u, w, 0, p); refl };
+    match bad { }
   }
   law distinct(a: N, n: N, q: Key(a, n), i: Offset(n), u: State, v: State,
       p: read(u, a, n, q, i) == Back(a, n, u, q, 0), r: read(v, a, n, q, i) == Back(a, n, v, q, 1),
