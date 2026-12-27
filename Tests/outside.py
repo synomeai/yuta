@@ -1,7 +1,7 @@
 """The loop outside (Tests/Host). A tool that copies files, on real files and with
 something going wrong at every step, against the model; histories that break a
 changed tool; and tools that do not fit the loop. `Tests/tools.py` runs the others."""
-import itertools, os, pathlib, random, subprocess, sys, tempfile, time
+import itertools, os, pathlib, random, shutil, subprocess, sys, tempfile, time
 root = pathlib.Path(__file__).resolve().parent.parent
 bins = root / ".lake/build/bin"
 E = root / "Examples"
@@ -57,8 +57,14 @@ def locked(d):
     dst = place / "dst"; dst.write_bytes(b"old")
     # Nobody stops the superuser, so the tool is somebody else then.
     other = {"user": 65534, "group": 65534, "extra_groups": []} if os.geteuid() == 0 else {}
-    if other: pathlib.Path(d).chmod(0o755)
-    p = subprocess.Popen([bins / "host", "--to", dst, *copy], stdin=subprocess.PIPE, stderr=subprocess.PIPE, **other)
+    run, files = bins / "host", copy
+    if other:
+        # What they run has to be where they may read.
+        pathlib.Path(d).chmod(0o755)
+        run, *files = [pathlib.Path(shutil.copy(f, d)) for f in (run, *copy)]
+        run.chmod(0o755)
+        for f in files: f.chmod(0o644)
+    p = subprocess.Popen([run, "--to", dst, *files], stdin=subprocess.PIPE, stderr=subprocess.PIPE, **other)
     p.stdin.write(b"new"); p.stdin.flush()
     part = place / "dst.yuta-part"
     for _ in range(600):
