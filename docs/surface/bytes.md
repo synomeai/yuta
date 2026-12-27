@@ -37,7 +37,7 @@ v が t を表すなら、v の見える結果は、核が t を計算した結�
 | 200,000バイト | 100秒で終わらず | 68 ms |
 | 1,000,000バイト | 測っていない | 352 ms |
 
-故障を入れた125回は、すべて模型と一致した(`Tests/copy_host.py`)。模型との照合は `cat` を左から重ねるので、大きさの2乗の時間がかかる。上の時間には含めていない。
+故障を入れた125回は、すべて模型と一致した(`Tests/outside.py`)。模型との照合は `cat` を左から重ねるので、大きさの2乗の時間がかかる。上の時間には含めていない。
 
 `State` が1回だけ使う `type` なら、このループは `ask(s)` と `next(s, r)` で `s` を2度使うことになる。値は書き換えないので結果は正しいが、使い方の約束は破る。その場合は `step : State → Request × (Reply → State)` の形で1度に取り出す必要がある。
 
@@ -103,17 +103,17 @@ packedLoadOK     読み込みでも同じ。速い実装を入れた関数を含
 
 ## 言語への要望
 
-- 構成子を関数として渡せるとよい。外側のループのために `fn more(x, r) { More(x, r) }` のような関数を6つ書いた(`Make.yuta`)。
+- 構成子を関数として渡せるとよい。外側のループのために `fn more(x, r) { More(x, r) }` のような関数を6つ書いた。UK-H45 で構成子をそのまま渡せるようになり、今はない。
 - 数の書き方がない。250 を `B(I, I, I, I, I, O, I, O)` と書く。UK-H46 で `250` と書けるようにした([数の書き方](short-forms.md))。
 
-どちらも作り始めていない。
+どちらも、その後に作った。
 
 ## 再現
 
 ```sh
-lake build yuta copy-host host-cost
-yuta Examples/Copy/World.yuta Examples/Copy/Work.yuta Examples/Copy/Limits.yuta
-python3 Tests/copy_host.py
-.lake/build/bin/host-cost Examples/Copy/World.yuta Examples/Copy/Copy.yuta Examples/Copy/Work.yuta
+lake build yuta host host-cost
+yuta Examples/Word/Word.yuta Examples/Word/Bytes.yuta Examples/Copy/Work.yuta Examples/Copy/Limits.yuta
+python3 Tests/outside.py
+.lake/build/bin/host-cost Examples/Word/Word.yuta Examples/Word/Bytes.yuta Examples/Outside/*.yuta Examples/Copy/*.yuta
 # 2の測定は、タグ archive/UK-H42 で同じ命令を使う
 ```

@@ -82,7 +82,7 @@ Spec・Impl・Proof はすべて AI に書かせられます。守りたい法�
 
 ~~~sh
 lake build Yuta        # 核と処理系の証明を全部検査する
-lake build Tests source-meaning one-link copy-host
+lake build Tests source-meaning one-link host
 python3 Tests/run.py   # 言語の試験
 ~~~
 

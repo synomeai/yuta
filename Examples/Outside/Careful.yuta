@@ -1,0 +1,88 @@
+// A tool that writes a file, and what it promises whatever the outside chooses. What the
+// output is and what the numbers mean is not for the tool to say: whoever uses it
+// writes `Library Wanted` first, with `makes`, `code`, `kept` and `unsure`.
+Spec Careful {
+  use Word; use Bytes; use System; use World; use Wanted;
+  data State;
+  fn start(arg: Bytes): State;
+  fn turn(s: State): Turn;
+  fn next(s: State, a: Reply): State;
+
+  // The tool and the outside together, for any choices.
+  data Choices { Now; Then(Choices, Choice); }
+  data Moment { At(State, Files); }
+  fn hear(s: State, a: Answered): Moment { match a { Answered(r, f) => At(next(s, r), f); } }
+  fn go(m: Moment, c: Choice): Moment {
+    match m { At(s, f) => match turn(s) { Ask(q) => hear(s, act(f, q, c)); Stop(n) => At(s, f); }; }
+  }
+  fn run(m: Moment, cs: Choices): Moment { match cs { Now => m; Then(r, c) => go(run(m, r), c); } }
+  // `old` is what the target held before we started.
+  fn begin(arg: Bytes, old: Bytes): Moment { At(start(arg), Files(End, 0, End, old, Well)) }
+
+  // The target is as before, or it is the whole output for the whole input.
+  data Fits(f: Files, arg: Bytes, old: Bytes) {
+    Before(read: Bytes, w: Bit, temp: Bytes, g: Went, arg: Bytes, old: Bytes): Fits(Files(read, w, temp, old, g), arg, old);
+    After(read: Bytes, temp: Bytes, g: Went, arg: Bytes, old: Bytes): Fits(Files(read, 1, temp, makes(arg, read), g), arg, old);
+  }
+  // The number for the shell is right. Who says that nothing was done has a reason, and who
+  // does not know was not told. Only then something of our own may be left.
+  data Told(t: Turn, f: Files, arg: Bytes, old: Bytes) {
+    Going(q: Request, f: Files, arg: Bytes, old: Bytes, h: Fits(f, arg, old)): Told(Ask(q), f, arg, old);
+    Placed(read: Bytes, g: Went, arg: Bytes, old: Bytes): Told(Stop(code(arg, read)), Files(read, 1, End, makes(arg, read), g), arg, old);
+    Same(read: Bytes, w: Bit, g: Went, arg: Bytes, old: Bytes, e: well(g) == 0): Told(Stop(kept), Files(read, w, End, old, g), arg, old);
+    Either(f: Files, arg: Bytes, old: Bytes, e: unheard(f) == 1, h: Fits(f, arg, old)): Told(Stop(unsure), f, arg, old);
+  }
+  fn well(g: Went): Bit { match g { Well => 1; _ => 0; } }
+  fn unheard(f: Files): Bit { match f { Files(r, w, t, d, g) => match g { Unheard => 1; _ => 0; }; } }
+
+  // The outside when all works: it hands over these pieces, says that was all, and does what
+  // it is asked. The tool decides when. So for these pieces there is one way to go on.
+  data Pieces { Last; Piece(Bytes, Pieces); }
+  data Steps { Enough; Next(Steps); }
+  fn all(p: Pieces): Bytes { match p { Last => End; Piece(b, r) => cat(b, all(r)); } }
+  fn reads(m: Moment): Bit { match m { At(s, f) => match turn(s) { Ask(q) => match q { Read => 1; _ => 0; }; Stop(n) => 0; }; } }
+  fn stops(m: Moment): Bit { match m { At(s, f) => match turn(s) { Ask(q) => 0; Stop(n) => 1; }; } }
+  fn play(n: Steps, m: Moment, p: Pieces): Moment {
+    match n {
+      Enough => m;
+      Next(k) => match reads(m) {
+        0 => play(k, go(m, Works), p);
+        1 => match p { Last => play(k, go(m, Works), Last); Piece(b, r) => play(k, go(m, Hands(b)), r); };
+      };
+    }
+  }
+
+  // What is true at every moment. The tool says what; whoever uses it only passes it on.
+  data Good(m: Moment, arg: Bytes, old: Bytes);
+  law starts(arg: Bytes, old: Bytes): Good(begin(arg, old), arg, old);
+  law keeps(m: Moment, arg: Bytes, old: Bytes, c: Choice, h: Good(m, arg, old)): Good(go(m, c), arg, old);
+  law tells(s: State, f: Files, arg: Bytes, old: Bytes, h: Good(At(s, f), arg, old)): Told(turn(s), f, arg, old);
+  // Whatever happened before, it comes to an end once all works.
+  law ends(m: Moment, arg: Bytes, old: Bytes, p: Pieces, h: Good(m, arg, old)): (n: Steps, stops(play(n, m, p)) == 1);
+}
+// Any number of steps. This holds for every tool that keeps the laws.
+Library Promises {
+  use Word; use Bytes; use System; use World; use Wanted; use Careful;
+  law always(arg: Bytes, old: Bytes, cs: Choices): Good(run(begin(arg, old), cs), arg, old) {
+    match cs { Now => starts(arg, old); Then(r, c) => keeps(run(begin(arg, old), r), arg, old, c, always(arg, old, r)); }
+  }
+  law told(arg: Bytes, old: Bytes, cs: Choices, s: State, f: Files, e: run(begin(arg, old), cs) == At(s, f)): Told(turn(s), f, arg, old) {
+    tells(s, f, arg, old, good(arg, old, cs, s, f, e))
+  }
+  law good(arg: Bytes, old: Bytes, cs: Choices, s: State, f: Files, e: run(begin(arg, old), cs) == At(s, f)): Good(At(s, f), arg, old) {
+    rewrite <- e; always(arg, old, cs)
+  }
+  // When nothing goes wrong, the whole output is put in place, and the number says so.
+  law finishes(arg: Bytes, old: Bytes, p: Pieces):
+    (n: Steps, (s: State, (play(n, begin(arg, old), p) == At(s, Files(all(p), 1, End, makes(arg, all(p)), Well)), turn(s) == Stop(code(arg, all(p)))))) {
+    ?finishes
+  }
+}
+// Every such tool is a tool.
+Impl Plain : Tool {
+  use Careful;
+  data State { Of(Careful.State); }
+  fn start(arg) { Of(Careful.start(arg)) }
+  fn turn(s) { match s { Of(t) => Careful.turn(t); } }
+  fn next(s, a) { match s { Of(t) => Of(Careful.next(t, a)); } }
+}

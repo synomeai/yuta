@@ -1,20 +1,28 @@
-// The tool: read, append to a file of our own, and put that in place at the end.
-Library Copy {
-  use World;
-  data Result { Copied; Kept; Unsure; }
-  data State { Reading; Writing(Bytes); Closing; Dropping; Ended(Result); }
-  data Ask { Next(Request); Stop(Result); }
-  fn start: State { Reading }
-  fn ask(s: State): Ask {
-    match s { Reading => Next(Read); Writing(b) => Next(Append(b)); Closing => Next(Commit); Dropping => Next(Discard); Ended(r) => Stop(r); }
+// The tool: read, append to the output, and have it put in place at the end.
+Impl Copy : Careful {
+  data State { Reading; Writing(Bytes); Closing; Dropping; Ended(Byte); }
+  fn start(arg) { Reading }
+  fn turn(s) {
+    match s { Reading => Ask(Read); Writing(b) => Ask(Write(b)); Closing => Ask(Commit); Dropping => Ask(Discard); Ended(n) => Stop(n); }
   }
-  fn next(s: State, a: Reply): State {
+  fn next(s, a) {
     match s {
       Reading => match a { Got(b) => Writing(b); Eof => Closing; _ => Dropping; };
       Writing(b) => match a { Done => Reading; _ => Dropping; };
-      Closing => match a { Done => Ended(Copied); Failed => Dropping; _ => Ended(Unsure); };
-      Dropping => Ended(Kept);
-      Ended(r) => Ended(r);
+      Closing => match a { Done => Ended(0); Failed => Dropping; _ => Ended(2); };
+      Dropping => Ended(1);
+      Ended(n) => Ended(n);
     }
+  }
+  // `g` is how it went, and only the outside says that.
+  data Good(m: Moment, arg: Bytes, old: Bytes) {
+    IsReading(read: Bytes, g: Went, arg: Bytes, old: Bytes): Good(At(Reading, Files(read, 0, read, old, g)), arg, old);
+    IsWriting(read: Bytes, temp: Bytes, b: Bytes, g: Went, arg: Bytes, old: Bytes, e: read == cat(temp, b)): Good(At(Writing(b), Files(read, 0, temp, old, g)), arg, old);
+    IsClosing(read: Bytes, g: Went, arg: Bytes, old: Bytes): Good(At(Closing, Files(read, 1, read, old, g)), arg, old);
+    IsDropping(read: Bytes, w: Bit, temp: Bytes, g: Went, arg: Bytes, old: Bytes, e: well(g) == 0): Good(At(Dropping, Files(read, w, temp, old, g)), arg, old);
+    IsCopied(read: Bytes, g: Went, arg: Bytes, old: Bytes): Good(At(Ended(0), Files(read, 1, End, read, g)), arg, old);
+    IsKept(read: Bytes, w: Bit, g: Went, arg: Bytes, old: Bytes, e: well(g) == 0): Good(At(Ended(1), Files(read, w, End, old, g)), arg, old);
+    MaybeDone(read: Bytes, temp: Bytes, arg: Bytes, old: Bytes): Good(At(Ended(2), Files(read, 1, temp, read, Unheard)), arg, old);
+    MaybeNot(read: Bytes, temp: Bytes, arg: Bytes, old: Bytes): Good(At(Ended(2), Files(read, 1, temp, old, Unheard)), arg, old);
   }
 }

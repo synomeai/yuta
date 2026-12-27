@@ -227,7 +227,7 @@ Draft.yuta:4:75: ?rest
 ## 再現
 
 ```sh
-lake build yuta Tests source-meaning one-link copy-host
+lake build yuta Tests source-meaning one-link host
 python3 Tests/run.py            # 全部
 python3 Tests/run.py one.py     # 名前を含むものだけ
 lake env lean --run research/tests/OneCodegen.lean

@@ -1,0 +1,14 @@
+// What a tool may ask of the outside, and how it may be answered.
+Library System {
+  use Word; use Bytes;
+  data Request {
+    Read;                   // the next piece of the input
+    Write(Bytes);           // more of the output
+    Commit;                 // the output is whole: put it in place
+    Discard;                // the output is not to be used
+  }
+  // `Silent` is no answer: it may have been done, or not.
+  data Reply { Got(Bytes); Eof; Done; Failed; Silent; }
+  // `Stop` has the number for the shell.
+  data Turn { Ask(Request); Stop(Byte); }
+}

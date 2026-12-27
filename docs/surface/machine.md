@@ -56,7 +56,7 @@ fn round(c: Count): Round[Request, Reply, Count, Exit] {
 
 ## 道具と速さ
 
-[wc](../../Examples/Tool/Wc.yuta) と [grep -F](../../Examples/Tool/Grep.yuta) を書き、`tool-host` で本物のファイルを読ませた。`python3 Tests/tools.py` は、空のファイル、最後に改行のないファイル、全部のバイト、リポジトリの文書など7つの入力で、`wc` は Python で数えた値と、`grep` は5つの語で本物の `grep` と、出力と終了の番号を比べる。違いは0件。
+[wc](../../Examples/Tool/Wc.yuta) と [grep -F](../../Examples/Tool/Grep.yuta) を書き、`host` で本物のファイルを読ませた。`python3 Tests/tools.py` は、空のファイル、最後に改行のないファイル、全部のバイト、リポジトリの文書など7つの入力で、`wc` は Python で数えた値と、`grep` は5つの語で本物の `grep` と、出力と終了の番号を比べる。違いは0件。
 
 | 100万バイト | 時間 |
 |---|---:|

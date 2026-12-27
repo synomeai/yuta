@@ -17,9 +17,9 @@ Library Talk {
   // the state for another round, or for good. Every round asks, so there is no
   // round that the outside does not see.
   data After[S, R] { Again(S); Done(R); }
-  data Round[Q, A, S, R] { Ask(Q, A -> Talk[Q, A, After[S, R]]); }
+  data Round[Q, A, S, R] { Round(Q, A -> Talk[Q, A, After[S, R]]); }
   fn begin[Q, A, S, R](round: S -> Round[Q, A, S, R], s: S): Talk[Q, A, After[S, R]] {
-    match round(s) { Ask(q, k) => ask(q, k); }
+    match round(s) { Round(q, k) => ask(q, k); }
   }
   fn next[Q, A, S, R](round: S -> Round[Q, A, S, R], t: Talk[Q, A, After[S, R]], a: A): Talk[Q, A, After[S, R]] {
     let u = hear(t, a);
