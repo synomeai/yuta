@@ -1184,7 +1184,7 @@ def joined (all : List Module) (out : World) (p : Placed) : Err Unit := do
     let wrong := fun (_ : Unit) => (throw s!"linking put something else in the place of {k}" : Err Unit)
     if !hole then
       -- Another part may have the same declaration.
-      let same := match out.env.kernel.bodies.get? k,(w.env.kernel.bodies.get? k).map p.names.map.act with
+      let same := match out.env.kernel.bodies.get? k,(w.env.kernel.bodies.get? k).map p.names.act with
         | some s,some t => s == t || out.env.kernel.view.act s == out.env.kernel.view.act t
         | _,_ => false
       unless fill.isNone && p.names.name k == k && same do wrong ()

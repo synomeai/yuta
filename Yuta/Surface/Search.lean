@@ -549,7 +549,7 @@ def outline (all : List Module) (which : Module → Bool := fun _ => true) (shap
   let mut out := []
   for s in all do
     if s.role != .spec || !which s then continue
-    let holes := s.items.filter isHole
+    let holes := s.items.filter fun i => isHole i && (fillersOf all s.name i.name).isEmpty
     let fillers := all.filter (·.of == some s.name)
     let put := fun (d : FnDecl) => Item.fn {d with
       params := (givenNames (all.flatMap fun m => m.items.map Item.name) d.params).map (.mk d.pos none · none), out := none, body := some (.hole d.pos d.name)}

@@ -26,7 +26,7 @@ def openHoles (ms : List Module) : List (Pos × String) :=
     | .data d => d.ctors.isNone
     | .fn d => d.body.isNone
     | _ => false).filterMap fun i =>
-      if ms.any fun n => n.of == some m.name && n.items.any (·.name == i.name) then none
+      if !(fillersOf ms m.name i.name).isEmpty then none
       else some (i.pos,s!"{m.name}.{i.name}")
 
 /-- Specs whose fillers must be in place before this part. -/
@@ -59,7 +59,7 @@ def linkAll (w out : World) : Err Linking := do
     | .const k b body => linkTerm w ⟨check,synth,demand⟩ l k b body
   let l ← (made.foldlM step {out}).mapError Refusal.show
   let d := l.out.env.kernel
-  if let some kernel := d.link w.env.kernel l.fills l.names.name l.names.map.act then
+  if let some kernel := d.link w.env.kernel l.fills l.names.name l.names.act then
     return {l with out := {l.out with env := {l.out.env with kernel}}}
   -- Find the hole again, to name it.
   for i in made do
@@ -92,16 +92,6 @@ theorem linkAllConflict {w i : World} {l : Linking} (bad : w.env.kernel.ProvesEm
 
 #print axioms linkAllConflict
 
-/-- A filler of another Spec that only some of the modules `fill` use: the
-module that does not, the one that does, and the filler. The modules of `fill`
-are checked in one world, which knows what every filler in it contains, so one
-of them would learn more than it uses. -/
-def unshared (all fill : List Module) : Option (Module × Module × Module) := do
-  let r ← fill.head?
-  (all.filter fun m => m.of.isSome && m.of != r.of).firstM fun m => do
-    let sees := fun (r : Module) => (visible all r).contains m.name
-    return (← fill.find? (!sees ·),← fill.find? sees,m)
-
 /-- Elaborate the fillers `fill` of a Spec, which see the modules `ms`. `rest`
 is the world of the modules that fill nothing. -/
 def checkFillers (ms fill : List Module) (spec : String) (rest : World) (diagnose := false) : Steps (World × List (String × World)) := do
@@ -124,13 +114,7 @@ def splitting (all : List Module) (diagnose := false) : Steps (List Part) := do
     pure (some (others,w,trials))
   for spec in specs do
     let fill := all.filter (·.of == some spec)
-    for role in [Role.impl,Role.proof] do
-      if let _::m::_ := fill.filter (·.role == role) then
-        fail m.pos s!"{spec} is filled twice; give one Impl and one Proof at a time"
-    if let some (r,user,m) := unshared all fill then
-      fail r.pos s!"{user.name} uses {m.name}, so {r.name} has to use it as well: both fill {spec}"
-    let seen := (fill.flatMap (visible all)).eraseDups
-    let ms := all.filter fun m => seen.contains m.name
+    let ms := beside all fill
     let missing := (openHoles ms).filter fun (_,x) => x.startsWith (spec ++ ".")
     if let some (p,x) := missing.find? fun (_,x) => isUpper (short x) then fail p s!"nothing fills {x}"
     -- Users may copy and drop a value of an open `data`, so a resource cannot fill it.
@@ -172,7 +156,9 @@ def addPart (out : World) (p : Part) (linkAll : World → World → Err Linking 
     shapes := out.shapes ++ shapes.filter fun f => !out.shapes.any (·.key == f.key)},⟨p,names,fills⟩)
 
 /-- Put the checked parts together, fillers before their users. -/
-def link (parts : List Part) : Err (World × List Placed) :=
+def link (parts : List Part) : Err (World × List Placed) := do
+  let specs := parts.filterMap (·.spec)
+  if let some s := specs.find? fun s => specs.count s > 1 then throw s!"{s} is filled twice, by two parts"
   (parts.filter (·.adds)).foldlM (fun (out,done) p => do
     let (out,q) ← addPart out p
     return (out,done ++ [q])) (({} : World),[])

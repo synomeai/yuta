@@ -28,6 +28,7 @@ TESTS = [
     [sys.executable, "Tests/long.py"],
     [sys.executable, "Tests/tools.py"],
     [sys.executable, "Tests/spec_parts.py"],
+    [sys.executable, "Tests/pieces.py"],
     [sys.executable, "Tests/one_limits.py"],
     LEAN + ["Tests/SourceGaps.lean"],
     LEAN + ["Tests/OneGenerate.lean"],
