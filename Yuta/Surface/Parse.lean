@@ -338,10 +338,15 @@ private def moduleName : P String := do
   unless isUpper x do fail p s!"module {x} must start with a capital letter"
   return x
 
-private def item : P Item := do
+private def item : P (Item × Option Pick) := do
   let t ← next
   match t.text with
-  | "use" => let p := (← peek).pos; let x ← moduleName; want ";"; return .use p x
+  | "use" =>
+    let p := (← peek).pos
+    let x ← moduleName
+    let i ← if ← eat "=" then some <$> moduleName else pure none
+    want ";"
+    return (.use p x,i.map (⟨p,x,·⟩))
   | "data" | "type" =>
     let (p,x) ← ident
     unless isUpper x do fail p s!"type {x} must start with a capital letter"
@@ -349,7 +354,7 @@ private def item : P Item := do
     let ix ← if ← eat "(" then sepBy ")" (param true) else pure []
     checkParams ix
     let cs ← if ← eat ";" then pure none else want "{"; some <$> ctors
-    return .data ⟨p,x,t.text == "data",ts,ix,cs⟩
+    return (.data ⟨p,x,t.text == "data",ts,ix,cs⟩,none)
   | "fn" | "law" =>
     let (p,x) ← ident
     notBuiltin p x
@@ -359,10 +364,10 @@ private def item : P Item := do
     checkParams ps
     let out ← if ← eat ":" then some <$> expr else pure none
     let b ← if ← eat ";" then pure none else some <$> block
-    return .fn ⟨p,x,t.text == "law",ts,ps,out,b⟩
+    return (.fn ⟨p,x,t.text == "law",ts,ps,out,b⟩,none)
   | _ => fail t.pos s!"expected data, type, fn, law or use before {describe t}"
 
-private partial def items : P (List Item) := do
+private partial def items : P (List (Item × Option Pick)) := do
   if ← eat "}" then return []
   let x ← item
   return x :: (← items)
@@ -387,7 +392,8 @@ private def moduleP : P Module := do
   if fills && of.isNone then
     fail t.pos s!"{t.text} {x} must name the Spec it fills, as in '{t.text} {x} : Name'"
   want "{"
-  return ⟨t.pos,role,x,of,via,← items⟩
+  let xs ← items
+  return ⟨t.pos,role,x,of,via,xs.map Prod.fst,xs.filterMap Prod.snd⟩
 
 private partial def modules : P (List Module) := do
   if (← peek).text == "" then return []
