@@ -1,6 +1,6 @@
 """Run from SHR. Compare complete CLI output, CPU time and peak resident bytes on Darwin."""
 from pathlib import Path
-import json, os, resource, signal, subprocess, sys, time, ctypes
+import ctypes, json, os, subprocess, sys, time
 
 root = Path('Examples')
 work = Path('.work')
@@ -11,7 +11,7 @@ def rss(pid):
     info = (ctypes.c_uint64*32)()
     return info[1] if lib.proc_pidinfo(pid,4,0,ctypes.byref(info),ctypes.sizeof(info)) > 0 else 0
 
-def measure(binary, args, limit):
+def measure(binary, args, limit, memory=1600000000):
     start = time.monotonic()
     with (work/'stdout').open('wb') as out, (work/'stderr').open('wb') as err:
         with subprocess.Popen([binary, *args], stdout=out, stderr=err) as p:
@@ -20,15 +20,16 @@ def measure(binary, args, limit):
                 pid, status, usage = os.wait4(p.pid, os.WNOHANG)
                 if pid: break
                 if time.monotonic()-start > limit: reason = 'time'
-                if rss(p.pid) > 1600000000: reason = 'rss'
+                if rss(p.pid) > memory: reason = 'rss'
                 if reason:
                     p.kill()
                     pid, status, usage = os.wait4(p.pid, 0)
                     break
                 time.sleep(.01)
             p.returncode = os.waitstatus_to_exitcode(status)
+    # Preserve CR, LF and all other bytes in output comparisons.
     return [reason or p.returncode, usage.ru_utime + usage.ru_stime, usage.ru_maxrss,
-            time.monotonic()-start, (work/'stdout').read_text(), (work/'stderr').read_text()]
+            time.monotonic()-start, (work/'stdout').read_bytes().decode(), (work/'stderr').read_bytes().decode()]
 
 def files(group):
     return [i if i in ['exchange','--'] else str(root/(i+'.yuta')) for i in group.split()]
@@ -73,7 +74,7 @@ def prepare():
     (work/'growth.yuta').write_text(t+'law go: f18(Z) == f18(Z) { refl } }\n')
 
 if __name__=='__main__':
-    prepare()
+    if sys.argv[1]=='slow': prepare()
     cases=list(examples())
     assert not set(map(str,root.rglob('*.yuta')))-set(sum(cases,[]))
     for n,args in enumerate(cases if sys.argv[1]=='examples' else slow()):
@@ -82,8 +83,10 @@ if __name__=='__main__':
             pair={}
             for mode in sys.argv[3][::(-1 if i%2 else 1)]:
                 binary=('../MN/' if mode=='m' else '')+'.lake/build/bin/yuta'
-                result=measure(binary,args,180 if sys.argv[1]=='examples' else 18)
+                result=(measure(binary,args,480,2400000000) if sys.argv[1]=='examples'
+                        else measure(binary,args,50))
                 print(json.dumps([n,args,i,mode,*result]),flush=True)
                 pair[mode]=result
             if len(pair)==2 and all(type(x[0]) is int for x in pair.values()):
-                assert pair['m'][::4]+pair['m'][5:]==pair['s'][::4]+pair['s'][5:], args
+                for col in (0,4,5):
+                    assert pair['m'][col]==pair['s'][col], args

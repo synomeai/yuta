@@ -1,9 +1,35 @@
+import Yuta.Kernel.UK2.Sharing
 import Yuta.Kernel.Spec.Typing
 import Yuta.Kernel.Parameters.Schema
 import Yuta.Kernel.M1.Validity
 import Yuta.Kernel.M1.Conversion
 import Yuta.Kernel.UK3.Principal
 import Yuta.Kernel.M1.Schema
+
+namespace UK2.Shared
+open UK3
+
+def nf (t : Expr) (s : SN t) : Expr :=
+  if large t then
+    match normal limit t with
+    | .ok v => v
+    | .error _ => M1.Total.nf t s
+  else M1.Total.nf t s
+
+theorem nf_eq (t s) : M1.Total.nf t s = nf t s := by
+  unfold nf; split
+  · split
+    · rename_i e; rw [normal_eq] at e; exact M1.Total.agrees s e
+    · rfl
+  · rfl
+
+def same (x y : Expr) (a : SN x) (b : SN y) : Bool :=
+  equal x y || equal (nf x a) (nf y b)
+
+@[csimp] theorem same_eq : @M1.Total.same = @same := by
+  funext x y a b
+  simp only [M1.Total.same,same,nf_eq,equal_eq]
+end UK2.Shared
 
 namespace Param
 open UK2 UK3 Expr

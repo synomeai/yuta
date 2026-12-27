@@ -1,3 +1,4 @@
+import Yuta.Kernel.UK3.Substitution
 import Yuta.Kernel.UK2.Compute
 import Std.Data.HashMap.Basic
 
@@ -259,21 +260,23 @@ namespace UK2.Shared
 
 /- Choose between the tree loop and the shared loop. This is a bound on
 the probe alone, never a bound on checking or on evaluation. -/
-mutual
-def left (n : Nat) (t : Expr) : Nat :=
-  if n == 0 then 0 else
-  match t with
-  | .pi _ _ a b | .lam _ _ a b | .app a b | .sigma _ _ a b => left (left (n-1) a) b
-  | .pack a b c | .split a b c => left (left (left (n-1) a) b) c
-  | .fam _ xs | .intro _ _ xs => leftAll (n-1) xs
-  | .elim _ _ m bs x => left (leftAll (left (n-1) m) bs) x
-  | _ => n-1
-def leftAll (n : Nat) : List Expr → Nat
-  | [] => n
-  | x::xs => if n == 0 then 0 else leftAll (left n x) xs
-end
+/-- Look for a long chain of branching values before allocating a table.
+A negative answer only selects the original implementation. -/
+def branches : Nat → Expr → Bool
+  | 0,_ => true
+  | n+1,.intro _ _ (x::y::_) | n+1,.fam _ (x::y::_)
+  | n+1,.pack _ x y =>
+    match x with
+    | .intro .. | .pack .. | .fam .. => branches n x
+    | _ => branches n y
+  | _,_ => false
 
-def large (t : Expr) := left 16384 t == 0
+def large : Expr → Bool
+  | .pi _ _ a t | .lam _ _ a t | .sigma _ _ a t => large t || large a
+  | .fam _ xs | .intro _ _ xs => xs.any (branches 11)
+  | .app f x => branches 11 x || branches 11 f
+  | .elim _ _ _ _ x => branches 11 x
+  | t => branches 11 t
 
 def run (a : Action) (f : Nat → Expr → Expr) (law : ∀ d t, a.step d t f = f d t)
     (d : Nat) (t : Expr) : Expr :=
@@ -289,10 +292,6 @@ def vars (f : Nat → Nat → Expr) := run
   (by intro d t; cases t <;> rw [mapVars] <;> rfl)
 
 def shift (n : Nat) := vars (fun d i => .var (i+n+d)) 0
-def plug (xs : List Expr) := vars (fun d i =>
-  match xs[i]? with
-  | some x => shift d x
-  | none => .var (i-xs.length+d)) 0
 
 /-- Intern the normal form, including equal results of distinct computations.
 The Lean primitive is the identity in the logic. -/
@@ -326,7 +325,23 @@ theorem equal_eq (x y) : equal x y = (x == y) := by
 theorem vars_eq : @mapVars = @vars := by
   funext f d t; exact (run_eq ..).symm
 theorem shift_eq : @lift = @shift := by unfold shift lift; rw [vars_eq]
-theorem plug_eq : @subst = @plug := by unfold plug subst; rw [vars_eq,shift_eq]; rfl
+
+def liftFast (n : Nat) (t : Expr) : Expr := if n == 0 then t else shift n t
+@[csimp] theorem liftFast_eq : @lift = @liftFast := by
+  funext n t; unfold liftFast
+  split
+  · rename_i e; rw [eq_of_beq e,UK3.lift_zero]
+  · rw [shift_eq]
+
+def substFast (xs : List Expr) := vars (fun d i =>
+  match xs[i]? with
+  | some x => liftFast d x
+  | none => .var (i-xs.length+d)) 0
+
+@[csimp] theorem substFast_eq : @subst = @substFast := by
+  unfold subst substFast; rw [vars_eq,liftFast_eq]; rfl
+
+
 
 #print axioms normal_eq
 #print axioms run_eq
@@ -337,21 +352,19 @@ namespace UK2.Shared
 compact expressions which produce a large value. -/
 def choose (t : Expr) : E Expr := if large t then normal limit t else do
   let v ← Val.eval limit [] t
-  if wide 4096 v == 0 then
+  if wide 11 v then
     let e ← (value (rb limit 0 v)).val
     return ShareCommon.shareCommon' e
   else Val.readback limit 0 v
 where
-  wide (n : Nat) (v : Val) : Nat :=
-    if n == 0 then 0 else
-    match v with
-    | .node _ _ xs | .fam _ xs => xs.foldl wide (n-1)
-    | .app f x => wide (wide (n-1) f) x
-    | .pair s x y => wide (wide (wide (n-1) s) x) y
-    | .split x .. | .elim _ _ _ _ _ x => wide (n-1) x
-    | _ => n-1
-  termination_by sizeOf v
-  decreasing_by all_goals first | decreasing_tactic | (have := List.sizeOf_lt_of_mem (by assumption); simp_wf; omega)
+  wide : Nat → Val → Bool
+    | 0,_ => true
+    | n+1,.node _ _ (x::y::_) | n+1,.pair _ x y =>
+      match x with
+      | .node .. | .pair .. => wide n x
+      | _ => wide n y
+    | n+1,.fam _ xs => xs.any (wide n)
+    | _,_ => false
 
 theorem choose_eq : @compute = @choose := by
   funext t

@@ -310,18 +310,16 @@ def courseBody (goal body : Expr) (visited : List Expr) : M Expr := do
 def branchGoal (b : Branch) (k : String) (j : Nat) (row : Row) (motive : Expr) : M Expr :=
   normal (b.goal k j row motive)
 
-/-- The calls in `t` that wait for a variable, apart from those that wait for
-one of `soon`. Small ones are not worth a name. -/
-partial def waitingCalls (soon : List Nat) (t : Expr) : List Expr :=
-  (go 0 t []).eraseDups
-where
-  go (d : Nat) (t : Expr) (out : List Expr) : List Expr :=
+
+namespace WaitingCalls
+open UK2.Shared
+partial def go (soon : List Nat) (d : Nat) (t : Expr) (out : List Expr) : List Expr :=
     match t with
-    | .pi _ _ a t | .lam _ _ a t | .sigma _ _ a t => go d a (go (d+1) t out)
-    | .app f x => go d f (go d x out)
-    | .pack a x y => go d a (go d x (go d y out))
-    | .split x m b => go d x (go (d+1) m (go (d+2) b out))
-    | .fam _ xs | .intro _ _ xs => xs.foldr (go d) out
+    | .pi _ _ a t | .lam _ _ a t | .sigma _ _ a t => go soon d a (go soon (d+1) t out)
+    | .app f x => go soon d f (go soon d x out)
+    | .pack a x y => go soon d a (go soon d x (go soon d y out))
+    | .split x m b => go soon d x (go soon (d+1) m (go soon (d+2) b out))
+    | .fam _ xs | .intro _ _ xs => xs.foldr (go soon d) out
     | .elim _ r m bs x =>
       let own := match x with
         | .var i => i ≥ d && !soon.contains (i-d) && r.any (·.any id) && !anyVar (· != i) t
@@ -329,8 +327,55 @@ where
       if own then
         let call := lower d 0 t
         if out.contains call then out else call :: out
-      else go d m (go d x (bs.foldr (go d) out))
+      else go soon d m (go soon d x (bs.foldr (go soon d) out))
     | _ => out
+
+def children (d : Nat) : Expr → List (Nat × Expr)
+  | .pi _ _ a t | .lam _ _ a t | .sigma _ _ a t => [(d,a),(d+1,t)]
+  | .app f x => [(d,f),(d,x)]
+  | .pack a x y => [(d,a),(d,x),(d,y)]
+  | .split x m b => [(d,x),(d+1,m),(d+2,b)]
+  | .fam _ xs | .intro _ _ xs => xs.map (d,·)
+  | .elim _ _ m bs x => (m::x::bs).map (d,·)
+  | _ => []
+
+def own (soon : List Nat) (d : Nat) (t : Expr) : Bool :=
+  match t with
+  | .elim _ r _ _ (.var i) =>
+    i ≥ d && !soon.contains (i-d) && r.any (·.any id) && !anyVar (· != i) t
+  | _ => false
+
+-- As in the right fold below, the last occurrence determines the order.
+def merge (xs : List (List Expr)) : List Expr :=
+  xs.foldr (fun more out => more.foldr (fun x kept => if kept.contains x then kept else x::kept) out) []
+
+def all (soon : List Nat) : Nat → Request → List Expr
+  | 0,(d,t) => go soon d t []
+  | fuel+1,(d,t) => if own soon d t then [lower d 0 t]
+    else merge ((children d t).map (all soon fuel))
+
+abbrev Store (soon : List Nat) := UK2.Shared.Table (β := fun _ : Nat × Request => List Expr)
+  (fun p => all soon p.1 p.2)
+
+def visit (soon : List Nat) : (fuel : Nat) → (p : Request) → StateM (Store soon) (Result (all soon fuel p))
+  | 0,(d,t) => pure ⟨go soon d t [],rfl⟩
+  | fuel+1,(d,t) =>
+    cache (f := fun p : Nat × Request => all soon p.1 p.2) t d (fuel+1,d,t)
+      (fun x y => letI : DecidableEq Request := requestEq; inferInstance)
+      (if own soon d t then pure [lower d 0 t]
+       else merge <$> (children d t).mapM (fun q => Subtype.val <$> visit soon fuel q))
+      (by
+        change _ = all soon (fuel+1) (d,t)
+        rw [all]
+        split <;> simp only [valMap,valList,valPure,resultEq])
+
+end WaitingCalls
+
+/-- The calls in `t` that wait for a variable, apart from those that wait for
+one of `soon`. Small ones are not worth a name. -/
+def waitingCalls (soon : List Nat) (t : Expr) : List Expr :=
+  if UK2.Shared.large t then (UK2.Shared.value (WaitingCalls.visit soon limit (0,t))).val
+  else (WaitingCalls.go soon 0 t []).eraseDups
 
 /-- Names for waiting calls in a value, and calls for names that can go on. -/
 def Scope.speak (s : Scope) (t : Expr) : M Expr := do

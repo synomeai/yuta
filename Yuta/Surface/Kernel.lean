@@ -11,6 +11,31 @@ again later. The lists repeat what the elaborator looks up.
 The elaborator writes names. In the kernel a hole, a law, an unknown type and a
 definition are all entries of one context, and a family is closed: the entries
 that it needs are its first parameters, and `List[Page]` is `List` at `Page`. -/
+namespace UK2.Shared
+def expanded (defs : List (String × Expr)) := run
+  {glob := fun _ k => (defs.lookup k).getD (.global k)}
+  (fun _ => expand defs) (by intro d t; cases t <;> rw [expand.eq_def] <;> rfl) 0
+
+@[csimp] theorem expanded_eq : @expand = @expanded := by
+  funext defs t; unfold expanded; rw [run_eq]
+
+def renamed (θ : UK3.SigMap) := run {
+    glob := fun _ => θ.glob
+    fam := fun _ k => .fam (θ.fam k)
+    intro := fun _ k => .intro (θ.fam k)
+    elim := fun _ k => .elim (θ.fam k)
+  } (fun _ => θ.act) (by intro d t; cases t <;> rw [UK3.SigMap.act] <;> rfl) 0
+
+@[csimp] theorem renamed_eq : @UK3.SigMap.act = @renamed := by
+  funext θ t; unfold renamed; rw [run_eq]
+
+def scope (n : Nat) (t : Expr) := equal (vars (restrictVars n) 0 t) t
+@[csimp] theorem scope_eq : @fixedAt = @scope := by
+  funext n t; unfold fixedAt scope; rw [vars_eq,equal_eq]
+
+attribute [csimp] choose_eq comparison_eq
+end UK2.Shared
+
 namespace Surface
 open UK2 UK2.Expr
 open YutaUsage (Mode Calls)
@@ -90,6 +115,32 @@ def writeAll (look : String → Nat → Expr) (needs : String → Nat → Option
   | [] => []
   | x::xs => write look needs n x::writeAll look needs n xs
 end
+
+
+/-- Keep sharing when translating a normal form into the kernel's signature. -/
+private theorem writeMap (look needs d xs) :
+    xs.map (write look needs d) = writeAll look needs d xs := by
+  induction xs <;> simp [writeAll, *]
+
+private def written (look : String → Nat → Expr) (needs : String → Nat → Option Needs) :=
+  UK2.Shared.run {
+    glob := fun d k => look k d
+    fam := fun d k xs => match needs k d with
+      | some f => .fam f.name (f.args ++ xs)
+      | none => apps (look k d) xs
+    intro := fun d k i xs =>
+      let f := (needs k d).getD {name := k}
+      .intro f.name i (f.args ++ xs)
+    elim := fun d k p m bs x =>
+      let f := (needs k d).getD {name := k}
+      .elim f.name (p.map (List.replicate f.args.length false ++ ·)) (f.idle .many m)
+        (bs.map (f.idle .once)) x
+    } (write look needs) (by
+      intro d t
+      cases t <;> rw [write] <;> simp only [UK2.Shared.Action.step,writeMap])
+
+@[csimp] private theorem written_eq : @write = @written := by
+  funext look needs d t; exact (UK2.Shared.run_eq ..).symm
 
 /-- Put `look k n` for the names, and leave the families as they are. -/
 def bindNames (look : String → Nat → Expr) (n : Nat) (t : Expr) : Expr := write look (fun k _ => some {name := k}) n t

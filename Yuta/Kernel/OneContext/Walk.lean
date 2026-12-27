@@ -96,6 +96,31 @@ theorem withinSame (f : Nat → Nat → Expr) (t : Expr) : ∀ n, within n t = t
   | cons _ _ a b => rename_i n h; simp_all [withinAll]
   | _ => intro n h; simp_all [within,mapVars]
 
+
+private theorem withinTest (t : Expr) (n : Nat) :
+    (mapVars (fun _ _ => .univ 0) n t == t) = within n t := by
+  induction t using Expr.rec (motive_2 := fun xs => ∀ n,
+      (xs.map (mapVars (fun _ _ => .univ 0) n) == xs) = withinAll n xs) generalizing n with
+  | var i => by_cases e : i < n <;> simp [mapVars,within,e]
+  | nil => rfl
+  | cons x xs h k =>
+    apply Bool.eq_iff_iff.mpr
+    simp only [withinAll,← h,← k,List.map_cons,Bool.and_eq_true,beq_iff_eq,List.cons.injEq]
+  | _ =>
+    apply Bool.eq_iff_iff.mpr
+    simp only [mapVars,within,Bool.and_eq_true,beq_iff_eq,Expr.pi.injEq,Expr.lam.injEq,
+      Expr.sigma.injEq,Expr.app.injEq,Expr.pack.injEq,Expr.split.injEq,Expr.fam.injEq,
+      Expr.intro.injEq,Expr.elim.injEq, true_and, and_assoc] <;>
+      simp_all only [← beq_iff_eq (α := Expr),← beq_iff_eq (α := List Expr)]
+
+def sharedWithin (n : Nat) (t : Expr) :=
+  if UK2.Shared.large t then UK2.Shared.equal (UK2.Shared.vars (fun _ _ => .univ 0) n t) t else within n t
+
+@[csimp] theorem within_eq : @within = @sharedWithin := by
+  funext n t; unfold sharedWithin; split
+  · rw [UK2.Shared.equal_eq,← UK2.Shared.vars_eq,withinTest]
+  · rfl
+
 /-- What a name stands for, or its type. -/
 structure Body where
   term : Expr
@@ -264,6 +289,48 @@ theorem placeFromIs (s : Sub) (t : Expr) : ∀ cells n, Reads s cells n → plac
   | case13 s k p m bs x a b c => intro _ _ h; rw [placeFrom,place,a _ _ h,b _ _ h,c _ _ h]
   | case14 => intros; rw [placeEach,placeAll]
   | case15 s x xs p q => rename_i h; rw [placeEach,placeAll,p _ _ h,q _ _ h]
+
+
+namespace Placing
+open UK2.Shared
+variable (s : Sub) (cs : List Cell) (n : Nat)
+
+abbrev Store := UK2.Shared.Table (β := fun _ => Expr) (placeFrom s cs n)
+private theorem fields (xs) : xs.map (placeFrom s cs n) = placeEach s cs n xs := by
+  induction xs <;> simp [placeEach, *]
+
+def visit : (fuel : Nat) → (t : Expr) → StateM (Store s cs n) (Result (placeFrom s cs n t))
+  | 0,t => pure ⟨placeFrom s cs n t,rfl⟩
+  | fuel+1,t => cache (f := placeFrom s cs n) t 0 t exprEq (do
+    let sub := fun x => Subtype.val <$> visit fuel x
+    match t with
+    | .fam k xs => return .fam k (← xs.mapM sub)
+    | .intro k i xs => return .intro k i (← xs.mapM sub)
+    | .pack a x y => return .pack (← sub a) (← sub x) (← sub y)
+    | .elim k p m bs x => return .elim k p (← sub m) (← bs.mapM sub) (← sub x)
+    | _ => return placeFrom s cs n t)
+    (by
+      cases t <;> simp only [valBind,valPure,valMap,valList,resultEq] <;> try rfl
+      all_goals rw [placeFrom]; try simp only [fields])
+
+def run : (s : Sub) → (cs : List Cell) → (n : Nat) → (t : Expr) → Result (placeFrom s cs n t)
+  | s,cs,n,.lam k b a t =>
+    let v := run (up s) (.fresh n::cs) (n+1) t
+    ⟨.lam k b (placeFrom s cs n a) v.val,by rw [v.property,placeFrom]⟩
+  | s,cs,n,.pi k b a t =>
+    let v := run (up s) (.fresh n::cs) (n+1) t
+    ⟨.pi k b (placeFrom s cs n a) v.val,by rw [v.property,placeFrom]⟩
+  | s,cs,n,t => value (visit s cs n limit t)
+
+def shared (t : Expr) := if large t then (run s cs n t).val else placeFrom s cs n t
+
+@[csimp] theorem shared_eq : @placeFrom = @shared := by
+  funext s cs n t
+  unfold shared
+  split
+  · exact (run s cs n t).property.symm
+  · rfl
+end Placing
 
 def Known.place (k : Known D S) (t : Expr) : Expr := placeFrom S.sub k.cells k.depth t
 theorem Known.placeIs (k : Known D S) (t : Expr) : k.place t = S.at_ t :=
@@ -694,13 +761,13 @@ def walk (ok : Ready D.sig) : {S : Scope} → Known D S → (t : Expr) → Walk 
   | _,_,.univ l => univW l
   | _,n,.var i => varW n i
   | _,_,.global _ => .no fun ⟨_,_,_,h⟩ => nomatch h
-  | S,n,.pi _ b a e => match (walk ok n a).sorted ok n.formed with
+  | _,n,.pi _ b a e => match (walk ok n a).sorted ok n.formed with
     | .no bad => .no fun h => bad (finePi h).1
     | .yes a' _ l j => piW ok n.formed a'.eq ⟨l,j⟩ l j a'.use ((walk ok (n.bind ok ⟨b,a'.out⟩ ⟨l,j⟩) e).sorted ok (formedOn n.formed (b := ⟨b,_⟩) ⟨l,j⟩))
   | S,n,.sigma b _ a e => match (walk ok n a).sorted ok n.formed with
     | .no bad => .no fun h => bad (fineSigma h).1
     | .yes a' _ l j => sigmaW ok n.formed a'.eq ⟨l,j⟩ l j a'.use ((walk ok (n.bind ok ⟨b,a'.out⟩ ⟨l,j⟩) e).sorted ok (formedOn n.formed (b := ⟨b,_⟩) ⟨l,j⟩))
-  | S,n,.lam _ b a e => match (walk ok n a).sorted ok n.formed with
+  | _,n,.lam _ b a e => match (walk ok n a).sorted ok n.formed with
     | .no bad => .no fun h => bad (fineLam h).1
     | .yes a' _ l j => lamW ok n.formed a'.eq ⟨l,j⟩ l j a'.use (walk ok (n.bind ok ⟨b,a'.out⟩ ⟨l,j⟩) e)
   | S,n,.app (.lam _ b a e) x => match (walk ok n a).sorted ok n.formed with
@@ -746,10 +813,10 @@ Each scope has its own table. Only the computation of a child is shared:
 namespace DAG
 open UK2.Shared
 variable (ok : Ready D.sig) (n : Known D S)
-abbrev Store := Table (β := Walk D S) (walk ok n)
+abbrev WalkStore := UK2.Shared.Table (β := Walk D S) (walk ok n)
 
-def fields (go : ∀ t, StateM (Store ok n) (Result (walk ok n t))) :
-    (xs : List Expr) → StateM (Store ok n) (Result (Each.build xs fun x _ => walk ok n x))
+def fields (go : ∀ t, StateM (WalkStore ok n) (Result (walk ok n t))) :
+    (xs : List Expr) → StateM (WalkStore ok n) (Result (Each.build xs fun x _ => walk ok n x))
   | [] => pure ⟨.nil,rfl⟩
   | x::xs => do
     let a ← go x
@@ -778,37 +845,37 @@ theorem reuse_eq {t : Expr} (w : Walk D S t) : reuse w = w := by
     unfold reuse
     simp only [h]
 
-def visit : (fuel : Nat) → (t : Expr) → StateM (Store ok n) (Result (walk ok n t))
+def visit : (fuel : Nat) → (t : Expr) → StateM (WalkStore ok n) (Result (walk ok n t))
   | 0,t => pure ⟨walk ok n t,rfl⟩
-  | fuel+1,t => memo (f := walk ok n) t 0 t exprEq do
+  | fuel+1,t => memo (f := walk ok n) t 0 t exprEq <|
     match t with
-    | .intro k i xs =>
+    | .intro k i xs => do
       let ws ← fields ok n (visit fuel) xs
       return ⟨reuse (introW ok n.formed k i (gather ws.val)),by rw [reuse_eq,ws.property,walk]⟩
-    | .fam k xs =>
+    | .fam k xs => do
       let ws ← fields ok n (visit fuel) xs
       return ⟨reuse (famW ok n.formed k (gather ws.val)),by rw [reuse_eq,ws.property,walk]⟩
-    | .elim k p m bs x =>
+    | .elim k p m bs x => do
       let u ← visit fuel m
       let ws ← fields ok n (visit fuel) bs
       let v ← visit fuel x
       return ⟨reuse (elimW ok n.formed k p u.val (gather ws.val) v.val),by rw [reuse_eq,u.property,v.property,ws.property,walk]⟩
-    | .pack a x y =>
+    | .pack a x y => do
       let u ← visit fuel a
       let v ← visit fuel x
       let w ← visit fuel y
       return ⟨reuse (packW ok n.formed (u.val.sorted ok n.formed) v.val w.val),by rw [reuse_eq,u.property,v.property,w.property,walk]⟩
-    | t => return ⟨reuse (walk ok n t),reuse_eq _⟩
+    | t => pure ⟨reuse (walk ok n t),reuse_eq _⟩
 
 end DAG
 
 /-- Open the parameters with the usual rules. A new context starts a fresh
 table. Descending into a field does not reset the table. -/
 def sharedWalk (ok : Ready D.sig) : {S : Scope} → Known D S → (t : Expr) → Walk D S t
-  | S,n,.pi _ b a e => match (walk ok n a).sorted ok n.formed with
+  | _,n,.pi _ b a e => match (walk ok n a).sorted ok n.formed with
     | .no bad => .no fun h => bad (finePi h).1
     | .yes a' _ l j => piW ok n.formed a'.eq ⟨l,j⟩ l j a'.use ((sharedWalk ok (n.bind ok ⟨b,a'.out⟩ ⟨l,j⟩) e).sorted ok (formedOn n.formed (b := ⟨b,_⟩) ⟨l,j⟩))
-  | S,n,.lam _ b a e => match (walk ok n a).sorted ok n.formed with
+  | _,n,.lam _ b a e => match (walk ok n a).sorted ok n.formed with
     | .no bad => .no fun h => bad (fineLam h).1
     | .yes a' _ l j => lamW ok n.formed a'.eq ⟨l,j⟩ l j a'.use (sharedWalk ok (n.bind ok ⟨b,a'.out⟩ ⟨l,j⟩) e)
   | _,n,t => if UK2.Shared.large t then (UK2.Shared.value (DAG.visit ok n limit t)).val else walk ok n t

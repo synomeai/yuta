@@ -102,6 +102,24 @@ def unmoved (t : Expr) : Expr :=
 termination_by t
 decreasing_by all_goals first | (simp_wf; omega) | (have := List.sizeOf_lt_of_mem ‹_›; simp_wf; omega)
 
+
+private def unmovedShared := UK2.Shared.run {
+    elim := fun _ k r m bs x =>
+      match r,bs with
+      | [fields],[b] =>
+        match if isEq k && fields.all (!·) then ignores fields.length b else none with
+        | some t => t
+        | none => .elim k [fields] m [b] x
+      | _,_ => .elim k r m bs x
+  } (fun _ => unmoved) (by
+    intro d t
+    cases t <;> rw [unmoved.eq_def] <;> try rfl
+    rename_i k r m bs x
+    rcases r with _|⟨a,_|⟨b,rs⟩⟩ <;> rcases bs with _|⟨u,_|⟨v,us⟩⟩ <;> rfl) 0
+
+@[csimp] private theorem unmoved_eq : @unmoved = @unmovedShared := by
+  funext t; unfold unmovedShared; rw [UK2.Shared.run_eq]
+
 /-- Count nodes, disregarding the lengths of names. -/
 def nodes : Expr → Nat
   | .pi _ _ a b | .lam _ _ a b | .sigma _ _ a b | .app a b => 1 + nodes a + nodes b

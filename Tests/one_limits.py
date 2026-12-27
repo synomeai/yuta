@@ -1099,6 +1099,26 @@ REFUSED += [
 ]
 
 
+# Each side has 2**41 - 1 nodes when unfolded. The two computations are
+# different even though they give the same normal form.
+def nested(name, x, n):
+    return (name + "(") * n + x + ")" * n
+
+
+TREE = """Library Sharing {
+  data Tree { Leaf; Fork(Tree, Tree); }
+  fn d(x: Tree): Tree { Fork(x, x) }
+  fn id(x: Tree): Tree { x }
+  fn e(x: Tree): Tree { Fork(id(x), x) }
+  law go(x: Tree): %s == %s { refl }
+}"""
+ACCEPTED.append(("shared normal forms", TREE % (nested("d", "x", 40), nested("e", "x", 40)), [], "checked"))
+REFUSED.append(("different leaves", TREE % (nested("d", "x", 6), nested("e", "Leaf", 6)), "the two sides differ"))
+REFUSED.append(("both edges consume the resource",
+                "type R { R(N); } type W { Pair(R, R); } fn twice(x: R): W { Pair(x, x) }",
+                "does not use every value"))
+
+
 def call(program, run=()):
     text = program if program.startswith(("Spec", "Library")) else "Library M {\n%s\n%s\n}" % (BASE, program)
     with tempfile.TemporaryDirectory() as d:
