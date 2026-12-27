@@ -7,7 +7,7 @@
 | 空の Proof | 名前の衝突だけで警告 | 警告なし |
 | 対 (A,A) と (A,Z) | A を入力として偽と表示 | weaker のみ。該当方向の反例行なし |
 
-**取り込み判断**　個別例と無作為試験に合格。全体試験を続けている。
+**取り込み判断**　個別例、無作為試験、Tests/search.py に合格。全体試験を続けている。
 
 ## 何を検査したか
 
@@ -32,4 +32,4 @@
 python3 -B research/Means/recheck.py .work/before
 ```
 
-`lake build Yuta yuta Tests` 成功（652 jobs）。[Tests/search.py](../../Tests/search.py) の joint_cases、moved_cases も通過。
+`lake build Yuta yuta Tests` 成功（652 jobs）。[Tests/search.py](../../Tests/search.py) の全試験が成功。関数を1段以上経由する例、空の Proof、逆向きの強弱、矛盾の証明が作れない対の例を含む。
