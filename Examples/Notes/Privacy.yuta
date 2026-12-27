@@ -1,0 +1,53 @@
+Library Privacy {
+  use Protocol; use Notes; use Consequences;
+
+  // Replace any bodies, including pages that were once authorized.
+  data Alike(h: History, g: History) {
+    Same(h: History): Alike(h, h);
+    Keep(h: History, g: History, e: Event, p: Alike(h, g)): Alike(More(h, e), More(g, e));
+    Replace(h: History, g: History, i: Num, u: Name, x: Word, y: Word, p: Alike(h, g)):
+      Alike(More(h, Hear(i, Note(u, x))), More(g, Hear(i, Note(u, y))));
+  }
+  law forget(n: Num, s: Phase, i: Num, u: Name, x: Word, y: Word):
+      phase(rule(n, s, Hear(i, Note(u, x)))) == phase(rule(n, s, Hear(i, Note(u, y)))) {
+    match equal(i, n) {
+      No => refl;
+      Yes => match s {
+        Loading(v) => match same(v, u) { Yes => refl; No => refl; };
+        _ => refl;
+      };
+    }
+  }
+  law alike(h: History, g: History, p: Alike(h, g)):
+      (count(h) == count(g), phase(serve(h)) == phase(serve(g))) {
+    match p {
+      Same(r) => (refl, refl);
+      Keep(r, t, e, q) => let (n, s) = alike(r, t, q);
+        rewrite next(r, e); rewrite next(t, e);
+        match e { Hear(i, a) => rewrite n; rewrite s; (refl, refl); _ => rewrite n; rewrite s; (refl, refl); };
+      Replace(r, t, i, u, x, y, q) => let (n, s) = alike(r, t, q);
+        rewrite next(r, Hear(i, Note(u, x))); rewrite next(t, Hear(i, Note(u, y)));
+        rewrite n; rewrite s; (refl, forget(count(t), phase(serve(t)), i, u, x, y));
+    }
+  }
+  law later(h: History, g: History, p: Alike(h, g), e: Event): serve(More(h, e)) == serve(More(g, e)) {
+    let (n, s) = alike(h, g, p);
+    rewrite next(h, e); rewrite next(g, e); rewrite n; rewrite s; refl
+  }
+  data Never { }
+  law hidden(s: Phase, u: Name, x: Word, y: Word, other: s == Loading(u) -> Never):
+      answer(s, Note(u, x)) == answer(s, Note(u, y)) {
+    match (s, u) {
+      (Loading(Ann), Ann) => match other(refl) { };
+      (Loading(Bob), Bob) => match other(refl) { };
+      _ => refl;
+    }
+  }
+  law private(h: History, g: History, p: Alike(h, g), i: Num, u: Name, x: Word, y: Word,
+      other: phase(serve(h)) == Loading(u) -> Never):
+      serve(More(h, Hear(i, Note(u, x)))) == serve(More(g, Hear(i, Note(u, y)))) {
+    rewrite <- later(h, g, p, Hear(i, Note(u, y)));
+    rewrite next(h, Hear(i, Note(u, x))); rewrite next(h, Hear(i, Note(u, y)));
+    match equal(i, count(h)) { No => refl; Yes => hidden(phase(serve(h)), u, x, y, other); }
+  }
+}

@@ -272,6 +272,13 @@ accepts([machine / "Spec.yuta"])
 accepts([machine / "Spec.yuta", machine / "Counter.yuta"], says="checked")
 mutant(machine / "Counter.yuta", "Clear => Cell(0)", "Clear => Cell(n)", "the two sides differ", [machine / "Spec.yuta"])
 
+# Retry a login. An old OK or failure leaves the second check pending.
+notes = sorted((HERE / "Notes").glob("*.yuta"))
+for answer in ("OK(Ann)", "Failed"):
+    accepts(notes, "demo", answer, "B(End)",
+            says="(Ask(1, Check(Ann, A(End))), (Ask(2, Check(Ann, B(End))), (Quiet(Checking(Ann)), "
+                 "(Say(Welcome(Ann)), (Ask(3, Load(Ann)), Say(Page(Ann, B(End))))))))")
+
 # A list at a hidden type stays one type once the hole is filled.
 LISTS = """Spec S { data List[T] { Nil; Cons(T, List[T]); } data Op; fn one: Op; fn all: List[Op];
   fn same(x: List[Op]): List[Op]; law ones: all == Cons(one, Nil); law sames(x: List[Op]): same(x) == x; }

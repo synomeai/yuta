@@ -1,0 +1,86 @@
+Library Safety {
+  use Protocol;
+  law self(i: Num): equal(i, i) == Yes {
+    match i { 0 => refl; S(j) => self(j); }
+  }
+  law exact(i: Num, j: Num, e: equal(i, j) == Yes): i == j {
+    match i {
+      0 => match j { 0 => refl; S(y) => match e { }; };
+      S(x) => match j { 0 => match e { }; S(y) => rewrite exact(x, y, e); refl; };
+    }
+  }
+
+  // Evidence in the input alone. Only a matching OK can start membership.
+  data Trace(h: History, s: Phase) {
+    Out(h: History): Trace(h, Guest);
+    Begin(h: History, u: Name, k: Word): Trace(More(h, Login(u, k)), Checking(u));
+    Enter(h: History, u: Name, p: Trace(h, Checking(u))):
+      Trace(More(h, Hear(count(h), OK(u))), Member(u));
+    ReadOwn(h: History, u: Name, p: Trace(h, Member(u))):
+      Trace(More(h, Read(u)), Loading(u));
+    Finish(h: History, u: Name, b: Word, p: Trace(h, Loading(u))):
+      Trace(More(h, Hear(count(h), Note(u, b))), Member(u));
+    Late(h: History, s: Phase, i: Num, a: Answer, p: Trace(h, s), old: equal(i, count(h)) == No):
+      Trace(More(h, Hear(i, a)), s);
+    Extra(h: History, u: Name, i: Num, a: Answer, p: Trace(h, Member(u))):
+      Trace(More(h, Hear(i, a)), Member(u));
+  }
+  data Origin(h: History, t: Turn) {
+    Silent(h: History, s: Phase, p: Trace(h, s)): Origin(h, Quiet(s));
+    Refused(h: History): Origin(h, Say(Denied));
+    Prompt(h: History, u: Name, k: Word): Origin(More(h, Login(u, k)), Ask(S(count(h)), Check(u, k)));
+    Greet(h: History, u: Name, p: Trace(h, Checking(u))):
+      Origin(More(h, Hear(count(h), OK(u))), Say(Welcome(u)));
+    Asked(h: History, u: Name, p: Trace(h, Member(u))):
+      Origin(More(h, Read(u)), Ask(S(count(h)), Load(u)));
+    Shown(h: History, u: Name, b: Word, p: Trace(h, Loading(u))):
+      Origin(More(h, Hear(count(h), Note(u, b))), Say(Page(u, b)));
+  }
+  law trace(h: History, t: Turn, o: Origin(h, t)): Trace(h, phase(t)) {
+    match o {
+      Silent(r, s, p) => p;
+      Refused(r) => Out(r);
+      Prompt(r, u, k) => Begin(r, u, k);
+      Greet(r, u, p) => Enter(r, u, p);
+      Asked(r, u, p) => ReadOwn(r, u, p);
+      Shown(r, u, b, p) => Finish(r, u, b, p);
+    }
+  }
+  law guarded(h: History, v: Name, u: Name, t: Turn, good: v == u -> Origin(h, t)):
+      Origin(h, allow(v, u, t)) {
+    match (v, u) { (Ann, Ann) => good(refl); (Bob, Bob) => good(refl); _ => Refused(h); }
+  }
+  law current(h: History, s: Phase, a: Answer, p: Trace(h, s)):
+      Origin(More(h, Hear(count(h), a)), answer(s, a)) {
+    match (s, a) {
+      (Checking(v), OK(u)) => guarded(More(h, Hear(count(h), a)), v, u, Say(Welcome(u)),
+        fn(eq) { match eq { refl => Greet(h, u, p); } });
+      (Loading(v), Note(u, b)) => guarded(More(h, Hear(count(h), a)), v, u, Say(Page(u, b)),
+        fn(eq) { match eq { refl => Shown(h, u, b, p); } });
+      (Guest, _) => Silent(More(h, Hear(count(h), a)), Guest, Out(More(h, Hear(count(h), a))));
+      (Member(v), _) => Silent(More(h, Hear(count(h), a)), s, Extra(h, v, count(h), a, p));
+      _ => Refused(More(h, Hear(count(h), a)));
+    }
+  }
+  law advance(h: History, s: Phase, e: Event, p: Trace(h, s)):
+      Origin(More(h, e), rule(count(h), s, e)) {
+    match e {
+      Login(u, k) => Prompt(h, u, k);
+      Read(u) => match s {
+        Member(v) => guarded(More(h, e), v, u, Ask(S(count(h)), Load(u)),
+          fn(eq) { match eq { refl => Asked(h, u, p); } });
+        _ => Refused(More(h, e));
+      };
+      Hear(i, a) => match equal(i, count(h)) as test {
+        No => Silent(More(h, e), s, Late(h, s, i, a, p, test));
+        Yes => rewrite exact(i, count(h), test); current(h, s, a, p);
+      };
+    }
+  }
+  law audit(h: History, t: Turn, p: Allowed(h, t)): Origin(h, t) {
+    match p {
+      Initial => Silent(Start, Guest, Out(Start));
+      Step(r, v, e, q) => advance(r, phase(v), e, trace(r, v, audit(r, v, q)));
+    }
+  }
+}
