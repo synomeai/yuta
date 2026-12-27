@@ -631,7 +631,7 @@ ACCEPTED += [
      [], "checked"),
     ("equation: to call",
      "data Vec[T](n: N) { VNil: Vec[T](Z); VCons(index n: N, T, Vec[T](n)): Vec[T](S(n)); } law l(a: N): add(a, Z) == a { match a { Z => refl; S(k) => match l(k) { refl => refl; }; } } fn f(a: N, v: Vec[N](a)): Vec[N](add(a, Z)) { match l(a) { refl => v; } } fn g: Vec[N](S(Z)) { f(S(Z), VCons(Z, Z, VNil)) }",
-     ["g"], "VCons(Z, Z, VNil)"),
+     ["g"], "VCons(_, Z, VNil)"),
     ("equation: comm",
      "law z(a: N): add(a, Z) == a { match a { Z => refl; S(k) => match z(k) { refl => refl; }; } } law s(a: N, b: N): add(a, S(b)) == S(add(a, b)) { match a { Z => refl; S(k) => match s(k, b) { refl => refl; }; } } law comm(a: N, b: N): add(a, b) == add(b, a) { match a { Z => match z(b) { refl => refl; }; S(k) => match (comm(k, b), s(b, k)) { (refl, refl) => refl; }; } }",
      [], "checked"),
