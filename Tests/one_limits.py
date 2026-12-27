@@ -893,6 +893,11 @@ NAMED = """Library L { data B { A; C; } type R { R1; R2; }
   law l(x: B): x == x { match f(%s)%s { R1 => refl; R2 => refl; } } }"""
 ACCEPTED += [
     ("the Impl uses it", KNOWN % ("use J; ", ""), [], "checked"),
+    # What fills one Spec is one implementation, whichever part has the `use`.
+    ("only the Proof uses it", KNOWN % ("", "use J; "), [], "checked"),
+    ("only the Impl uses it", (KNOWN % ("use J; ", "")).replace(" for I", ""), [], "checked"),
+    ("what another part of the Impl fills", """Spec S { data B { A; C; } fn f: B; fn g: B; } Impl I : S { fn f { A } } Impl J : S { fn g { A } }
+Spec R { use S; law l: g == A; } Proof P : R { use I; law l { refl } }""", [], "checked"),
     ("another Impl uses that Impl", KNOWN % ("use J; ", "") + "Spec U { use T; fn r: bit == On; } Impl K : U { use I; fn r { p } }", [], "checked"),
     ("a law says what a Library may know", GET % "On" + "Library L { use S; law l: bit == On { show } }", [], "checked"),
     *((f"a law about a call that gives a resource, {name}", NAMED % case, [], "checked") for name, case in [
@@ -913,8 +918,6 @@ Impl K : S { use J; } Proof I : S for K { law test { rewrite ok; refl } }""", []
 ]
 REFUSED += [
     ("nobody uses it", KNOWN % ("", ""), "the two sides differ"),
-    ("only the Proof uses it", KNOWN % ("", "use J; "), "P uses J, so I has to use it as well"),
-    ("only the Impl uses it", (KNOWN % ("use J; ", "")).replace(" for I", ""), "I uses J, so P has to use it as well"),
     ("a Library does not know it", KNOWN % ("use J; ", "") + "Library L { use T; law l: bit == On { refl } }", "the two sides differ"),
     ("nor does it know it from the Spec", GET % "On" + "Library L { use S; law l: get == On { refl } }", "the two sides differ"),
     ("it is filled with something else", GET % "Off", "the two sides differ"),

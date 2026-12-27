@@ -1,4 +1,5 @@
 """The single language for Spec, Impl and Proof: what it accepts, runs and rejects."""
+import itertools
 import pathlib
 import subprocess
 import tempfile
@@ -12,6 +13,12 @@ def call(files, *run):
     words = ["run", *map(str, files), "--", *run] if run else map(str, files)
     p = subprocess.run([BIN, *words], capture_output=True, text=True, timeout=120)
     return p.returncode, (p.stdout + p.stderr).strip()
+
+
+EQUIVALENT = """equivalent
+the second from the first: no other law to prove
+the first from the second: no other law to prove
+This compares laws about the same operations. Whether an Impl of one fits the other was not checked."""
 
 
 def accepts(files, *run, says=None):
@@ -106,6 +113,24 @@ for part in ("Direct", "Routed"):
     accepts([spec, FRAME / f"{part}.yuta"], says="checked")
     accepts([spec, FRAME / f"{part}.yuta"], "frame", "Then(Then(None, Child), Erased)", says="Dead(Live(Dead(Outer)))")
 rejects([spec, FRAME / "Direct.yuta", FRAME / "Routed.yuta"], "filled twice")
+# A hole goes to one declaration, whatever kind of module it is in, and in any
+# order of the files. The holes of one Spec may be filled in several modules.
+with tempfile.TemporaryDirectory() as d:
+    put = lambda name, text: (pathlib.Path(d, name).write_text(text), pathlib.Path(d, name))[1]
+    q = put("q", "Spec Q { data B { L; H; } fn f: B; fn g: B; law a: f == L; law b: f == L; }")
+    i, j, k = (put(n, "Impl %s : Q { %s }" % x) for n, x in (("i", ("I", "fn f { L }")), ("j", ("J", "fn g { H }")), ("k", ("K", "fn f { L } fn g { L }"))))
+    pa, pb = (put(n, "Proof P%s : Q for I { law %s { refl } }" % (n, n)) for n in "ab")
+    both, one_, by, ab, ba = (put(n, "Proof %s : Q { %s }" % (n.upper(), x)) for n, x in (
+        ("both", "fn f { L } law a { refl } law b { refl }"), ("one", "law b { a }"), ("by", "law a { refl } law b { refl }"),
+        ("ab", "law a { b }"), ("ba", "law b { a }")))
+    for files in itertools.permutations([q, i, j, pa, pb]):
+        accepts(files, says="checked")
+    accepts([q, i, j, pa, one_], says="checked")
+    accepts([q, j, both], says="checked")
+    for files, hole in (([q, i, j, k, by], "f"), ([q, i, j, both], "f"), ([q, i, j, by, pa], "a"), ([q, i, j, by, pb], "b")):
+        for order in itertools.permutations(files):
+            rejects(order, f"Q.{hole} is filled twice")
+    rejects([q, i, j, ab, ba], "calls itself through others")
 mutant(FRAME / "Direct.yuta", "Child => Live(Dead(g))", "Child => Dead(Live(g))", "the two sides differ", [spec])
 mutant(FRAME / "Direct.yuta", "Child => Live(Dead(g))", "Child => Live(g)", "the two sides differ", [spec])
 mutant(FRAME / "Direct.yuta", "fn frame(fs)", "fn frame(once fs)", "used differently", [spec])
@@ -408,7 +433,7 @@ with tempfile.TemporaryDirectory() as d:
     impl = path.with_name("Impl.yuta")
     impl.write_text("Impl I : P { fn get { L } fn at(x) { L } } Proof R : P for I { law l(x) { refl } }")
     path.write_text("Proof M : Exchange { law get_same { refl } law at_same(x) { refl } }")
-    accepts(["compare", old, "--", new], says="equivalent\nthe second from the first: the laws are the same\nthe first from the second: the laws are the same")
+    accepts(["compare", old, "--", new], says=EQUIVALENT)
     accepts(["exchange", old, impl, "--", new, impl, "--", path], says="exchangeable")
     for get in ("get", "P.get"):
         old.write_text(f"Spec P {{ data B {{ L; H; }} fn get: B; law l: {get} == H; }}")
@@ -418,7 +443,7 @@ with tempfile.TemporaryDirectory() as d:
     for f, g in (("B", "x: B"), ("x: B", "y: B"), ("P.B", "B")):
         for p, x in ((old, f), (new, g)):
             p.write_text("Spec P { data B { B; H; } fn f(%s): B { B } fn g(b: B): B; law l: g(H) == f(H); }" % x)
-        accepts(["compare", old, "--", new], says="equivalent\nthe second from the first: the laws are the same\nthe first from the second: the laws are the same")
+        accepts(["compare", old, "--", new], says=EQUIVALENT)
     old.write_text("Spec P { data B { B; H; } fn f(B): B { B } fn g(b: B): B; law l: g(H) == f(H); }")
     new.write_text("Spec P { data B { B; H; } fn f(x: B): B { x } fn g(b: B): B; law l: g(H) == f(H); }")
     out = subprocess.run([BIN, "compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
@@ -436,13 +461,13 @@ with tempfile.TemporaryDirectory() as d:
     # The order in which modules are read is no part of what a name means.
     for p, x in ((old, "use A; use C;"), (new, "use C; use A;")):
         p.write_text("Library A { data X { K; L; } } Library C { data Y { K; } } Spec P { %s fn f(X): X; law l: f(K) == K; law m(y: Y): y == K; }" % x)
-    accepts(["compare", old, "--", new], says="equivalent\nthe second from the first: the laws are the same\nthe first from the second: the laws are the same")
+    accepts(["compare", old, "--", new], says=EQUIVALENT)
     # A constructor that stands for one type here and for another there. No type is expected, so its neighbour decides.
     for l, r in (("A.K == K", "K == C.K"), ("g(A.K, K) == K", "g(K, C.K) == K")):
         for p, x in ((old, l), (new, r)):
             p.write_text("Library A { data U { K; } } Library C { data V { K; } } Spec P { use A; use C; fn g[X](x: X, y: X): X { x } law r: %s; }" % x)
         out = subprocess.run([BIN, "compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
-        assert "the laws are the same" not in out, out
+        assert "no other law to prove" not in out, out
     # Parameters without a name can be filled.
     old.write_text("Spec P { data N { Z; S(N); } fn f(N, _: N): N; law l(n: N, m: N): f(n, m) == m; law k(_: N): f(Z, Z) == Z; }")
     accepts(["fill", old])
@@ -626,7 +651,7 @@ Proof Z : R for Y { use X; law moves { refl } }
     path.write_text(known)
     accepts([path], says="checked")
     path.write_text(known.replace("Impl Y : R { use X;", "Impl Y : R {"))
-    rejects([path], "Z uses X, so Y has to use it as well")
+    rejects([path], "the contents of A are not public here")
     path.write_text(known.replace("use X;", ""))
     rejects([path], "the contents of A are not public here")
     path.write_text(known.replace("Impl X : S {", "Impl X : S { use Y;"))

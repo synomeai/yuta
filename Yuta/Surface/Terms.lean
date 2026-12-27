@@ -1515,11 +1515,21 @@ partial def defined (key base : String) (entry : FnEntry) : M FnInfo := do
       let f : FnInfo := ⟨key,names,d.law,ty⟩
       setState key (.done f)
       return f
-  -- Functions of the same module that call each other are defined together.
+  -- Functions of one implementation that call each other are defined together,
+  -- also when they stand in several modules.
+  let spec := (w.fillers.find? (·.2 == owner)).map (·.1)
+  let ours := fun m => m == owner || spec.any fun s => w.fillers.contains (s,m)
   let refsOf := fun k => match w.fns.lookup k with
-    | some (e : FnEntry) => (Item.fn e.decl).refs.filterMap fun x =>
-      let k := owner ++ "." ++ x
-      if w.fns.any (·.1 == k) then some k else none
+    | some (e : FnEntry) => (Item.fn e.decl).refs.filterMap fun x => do
+      let (k,f) ← e.scope.findSome? fun m =>
+        let k := m ++ "." ++ bare m x
+        (w.fns.lookup k).map (k,·)
+      let m := (k.splitOn ".").head!
+      if f.decl.body.isSome then if ours m then some k else none else
+        guard (some m == spec)
+        w.fillers.findSome? fun (h,by_) =>
+          let k := by_ ++ "." ++ f.decl.name
+          if h == m && w.fns.any (·.1 == k) then some k else none
     | none => []
   let domain := w.fns.map Prod.fst
   let near := fun k => Names.walk refsOf (refsOf k) domain
