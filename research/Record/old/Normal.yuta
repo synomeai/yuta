@@ -32,7 +32,7 @@ Library Normal {
   }
   law blocked(a: Bytes, o: Bytes, x: Choices, y: Choices, h: Steps(a, o, x, y),
       e: nonread(atStep(a, o, x)) == 0): x == y {
-    match h { Here(i, j, t) => refl; MoreWork(i, j, t, u, f, k) => absurd(clash(nonread(atStep(i, j, t)), e, f)); }
+    match h { Here(i, j, t) => refl; MoreWork(i, j, t, u, f, k) => match clash(nonread(atStep(i, j, t)), e, f) { }; }
   }
   fn zero: Bit { 0 }
   law clash(b: Bit, l: b == 0, r: b == 1): zero == 1 { rewrite <- l; r }
@@ -263,6 +263,6 @@ Library Normal {
     }
   }
   law asks(t: Turn, e: nonread(t) == 1): asking(t) == 1 {
-    match t { Ask(q) => refl; Stop(n) => absurd(e); }
+    match t { Ask(q) => refl; Stop(n) => match e { }; }
   }
 }

@@ -15,7 +15,7 @@ Library Reject {
     conflict(atStep(a, o, Then(Then(Now, Hands(b)), Works)), last, ok)
   }
   law conflict(t: Turn, bad: t == Stop(1), ok: t == Stop(0)): Never {
-    absurd(clash(code(t, 1), { rewrite ok; refl }, { rewrite bad; refl }))
+    match clash(code(t, 1), { rewrite ok; refl }, { rewrite bad; refl }) { }
   }
 
   // Blank: a non-Read request, an empty chunk, a non-Read request, then Stop.
@@ -31,7 +31,7 @@ Library Reject {
     premature(atStep(a, o, x), n, last, stillAsking(a, o, x, Piece(Last, End), g))
   }
   law premature(t: Turn, n: Byte, e: t == Stop(n), h: asking(t) == 1): Never {
-    match t { Ask(q) => absurd(e); Stop(b) => absurd(h); }
+    match t { Ask(q) => match e { }; Stop(b) => match h { }; }
   }
 
   // Every reachable transition must pass the client's decision table, even

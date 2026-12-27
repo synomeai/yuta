@@ -5,8 +5,8 @@ Library Index {
       h: Strict.Told(Stop(0), Files(r, 1, End, t, Well), a, o)): t == r {
     match h {
       InPlace(n, b, u, g, i, j, e) => refl;
-      AsBefore(n, b, w, u, g, i, j, e) => absurd(e);
-      Unsure(n, f, i, j, e, k) => absurd(e);
+      AsBefore(n, b, w, u, g, i, j, e) => match e { };
+      Unsure(n, f, i, j, e, k) => match e { };
     }
   }
 }

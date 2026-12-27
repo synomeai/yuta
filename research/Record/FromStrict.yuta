@@ -127,7 +127,7 @@ Library Normal {
   }
   law blocked(a: Bytes, o: Bytes, x: Choices, y: Choices, h: Steps(a, o, x, y),
       e: nonread(atStep(a, o, x)) == 0): x == y {
-    match h { Here(i, j, t) => refl; MoreWork(i, j, t, u, f, k) => absurd(clash(nonread(atStep(i, j, t)), e, f)); }
+    match h { Here(i, j, t) => refl; MoreWork(i, j, t, u, f, k) => match clash(nonread(atStep(i, j, t)), e, f) { }; }
   }
   fn zero: Bit { 0 }
   law clash(b: Bit, l: b == 0, r: b == 1): zero == 1 { rewrite <- l; r }
@@ -230,7 +230,7 @@ Library Normal {
     }
   }
   law asks(t: Turn, e: nonread(t) == 1): asking(t) == 1 {
-    match t { Ask(q) => refl; Stop(n) => absurd(e); }
+    match t { Ask(q) => refl; Stop(n) => match e { }; }
   }
 }
 Impl FromStrict : Careful {
@@ -256,13 +256,13 @@ Impl FromStrict : Careful {
 Proof FromStrictSafe : Careful for FromStrict {
   law starts(arg, old) { Clean(Strict.start(arg), End, 0, End, arg, old, Strict.Now, Strict.Last, Still(arg, old), refl, Strict.starts(arg, old), opening(arg)) }
   law isOne(t: Turn, h: Policy.code(t, 1) == 1): t == Stop(1) {
-    match t { Ask(q) => absurd(h); Stop(b) => match b { 0 => absurd(h); 1 => refl; 2 => absurd(h); _ => absurd(h); }; }
+    match t { Ask(q) => match h { }; Stop(b) => match b { 0 => match h { }; 1 => refl; 2 => match h { }; _ => match h { }; }; }
   }
   law isTwo(t: Turn, h: Policy.code(t, 2) == 1): t == Stop(2) {
-    match t { Ask(q) => absurd(h); Stop(b) => match b { 0 => absurd(h); 1 => absurd(h); 2 => refl; _ => absurd(h); }; }
+    match t { Ask(q) => match h { }; Stop(b) => match b { 0 => match h { }; 1 => match h { }; 2 => refl; _ => match h { }; }; }
   }
   law isZero(t: Turn, h: Policy.code(t, 0) == 1): t == Stop(0) {
-    match t { Ask(q) => absurd(h); Stop(b) => match b { 0 => refl; 1 => absurd(h); 2 => absurd(h); _ => absurd(h); }; }
+    match t { Ask(q) => match h { }; Stop(b) => match b { 0 => refl; 1 => match h { }; 2 => match h { }; _ => match h { }; }; }
   }
   law ending(a: Bytes, o: Bytes, x: Strict.Choices, p: Chunks, w: Bit, h: Smooth(a, o, x, p, w),
       e: atStep(a, o, x) == Stop(1)): Normal.zero == 1 {
@@ -277,8 +277,8 @@ Proof FromStrictSafe : Careful for FromStrict {
   law placed(f: Files, a: Bytes, o: Bytes, h: Strict.Told(Stop(0), f, a, o)): dest(f) == source(f) {
     match h {
       InPlace(n, b, u, g, i, j, e) => refl;
-      AsBefore(n, b, w, u, g, i, j, e) => absurd(e);
-      Unsure(n, f, i, j, e, k) => absurd(e);
+      AsBefore(n, b, w, u, g, i, j, e) => match e { };
+      Unsure(n, f, i, j, e, k) => match e { };
     }
   }
   law correct(s: Strict.State, r: Bytes, t: Bytes, a: Bytes, o: Bytes,
@@ -299,10 +299,10 @@ Proof FromStrictSafe : Careful for FromStrict {
         let at: atStep(a, o, x) == Strict.turn(u) = { rewrite e; refl };
         let step: Strict.run(Strict.begin(a, o), Strict.Then(x, c)) == Strict.go(Strict.At(u, f), c) = { rewrite e; refl };
         match Strict.turn(u) {
-          Stop(n) => absurd(v);
+          Stop(n) => match v { };
           Ask(q) => match q {
             Read => match w {
-              1 => absurd(l);
+              1 => match l { };
               0 => match c {
                 Works => Clean(Strict.next(u, Eof), r, 1, t, a, o, Strict.Then(x, Works), p, Finish(a, o, x, p, i, at), step, j, l);
                 Hands(b) => Clean(Strict.next(u, Got(b)), cat(r, b), 0, t, a, o, Strict.Then(x, Hands(b)), Strict.Piece(p, b), Hand(a, o, x, p, b, i, at), step, j, l);
@@ -317,10 +317,10 @@ Proof FromStrictSafe : Careful for FromStrict {
               Breaks(v1) => DropNext(Strict.next(u, Failed), r, w, v1, a, o, j, l);
               Quiet(d) => DropNext(Strict.next(u, Silent), r, w, t, a, o, j, l);
             };
-            Discard => absurd(ending(a, o, Strict.Then(x, Works), p, w, Work(a, o, x, p, w, i, { rewrite at; refl }),
-              { rewrite e; isOne(Strict.turn(Strict.next(u, Done)), ok) }));
+            Discard => match ending(a, o, Strict.Then(x, Works), p, w, Work(a, o, x, p, w, i, { rewrite at; refl }),
+              { rewrite e; isOne(Strict.turn(Strict.next(u, Done)), ok) }) { };
             Commit => match w {
-              0 => absurd(l);
+              0 => match l { };
               1 => let eq = correct(Strict.next(u, Done), r, t, a, o, goodWork, ok);
                 match c {
                   Works => Halt(Strict.next(u, Done), Files(r, 1, End, t, Well), a, o, 0, isZero(Strict.turn(Strict.next(u, Done)), l),
@@ -343,11 +343,11 @@ Proof FromStrictSafe : Careful for FromStrict {
   law tells(s, f, arg, old, h) {
     match h {
       Clean(u, r, w, t, a, o, x, p, i, e, k, v) => match Strict.turn(u) {
-        Stop(n) => absurd(v);
+        Stop(n) => match v { };
         Ask(q) => Careful.Going(q, Files(r, w, t, o, Well), a, o, Careful.Before(r, w, t, Well, a, o));
       };
       DropNext(u, r, w, t, a, o, k, e) => match Strict.turn(u) {
-        Stop(n) => absurd(e);
+        Stop(n) => match e { };
         Ask(q) => Careful.Going(q, Files(r, w, t, o, Badly), a, o, Careful.Before(r, w, t, Badly, a, o));
       };
       Halt(u, v, a, o, n, e, k) => rewrite e; k;
@@ -363,8 +363,8 @@ Proof FromStrictSafe : Careful for FromStrict {
   }
   law skip(m: Strict.Moment, e: nonread(current(m)) == 1): reads(lift(m)) == 0 {
     match m { Strict.At(s, f) => match Strict.turn(s) {
-      Stop(n) => absurd(e);
-      Ask(q) => match q { Read => absurd(e); Write(b) => refl; Commit => refl; Discard => refl; };
+      Stop(n) => match e { };
+      Ask(q) => match q { Read => match e { }; Write(b) => refl; Commit => refl; Discard => refl; };
     }; }
   }
   law wants(m: Strict.Moment, e: current(m) == Ask(Read)): reads(lift(m)) == 1 {
@@ -427,15 +427,15 @@ Proof FromStrictSafe : Careful for FromStrict {
     }
   }
   law discarding(t: Turn, e: drop(t) == 1): t == Ask(Discard) {
-    match t { Ask(q) => match q { Read => absurd(e); Write(b) => absurd(e); Commit => absurd(e); Discard => refl; }; Stop(n) => absurd(e); }
+    match t { Ask(q) => match q { Read => match e { }; Write(b) => match e { }; Commit => match e { }; Discard => refl; }; Stop(n) => match e { }; }
   }
   law dropped(s: Strict.State, r: Bytes, w: Bit, t: Bytes, a: Bytes, o: Bytes,
       k: Strict.Good(Strict.At(s, Files(r, w, t, o, Badly)), a, o), e: drop(Strict.turn(s)) == 1):
       Strict.turn(Strict.next(s, Done)) == Stop(1) {
     let f = Files(r, w, t, o, Badly);
     let h = follows(s, f, a, o, Works, k);
-    match Strict.turn(s) { Stop(n) => absurd(e); Ask(q) => match q {
-      Read => absurd(e); Write(b) => absurd(e); Commit => absurd(e);
+    match Strict.turn(s) { Stop(n) => match e { }; Ask(q) => match q {
+      Read => match e { }; Write(b) => match e { }; Commit => match e { };
       Discard => isOne(Strict.turn(Strict.next(s, Done)), h);
     }; }
   }
