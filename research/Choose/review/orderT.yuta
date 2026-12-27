@@ -1,0 +1,1 @@
+Spec T { data C { H; } fn g: C; }

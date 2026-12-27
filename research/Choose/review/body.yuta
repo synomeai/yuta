@@ -1,0 +1,2 @@
+Spec P : S { data B { L; } law a: L == L; law b: L == L; }
+Proof P : S { law a { ?x } }

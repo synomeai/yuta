@@ -1,0 +1,3 @@
+Spec (I, ?p) : S { data B { L; } fn f: B; law a: f == f; law b: L == L; }
+Impl I : S { fn f { L } }
+Proof P : S(I) { law a { refl } }
