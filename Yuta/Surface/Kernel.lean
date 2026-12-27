@@ -470,12 +470,18 @@ def Env.reason (d : Env) (a : Expr) (body : Option Expr) : Reason :=
   | .ok false => .otherType
   | .ok true => .usage
 
+/-- Trials that are discarded, or retried at another mode, do not need
+the second traversal that explains a refusal. -/
+def Env.attempt (d : Env) (name : String) (mode : Mode) (ty : Expr) (body : Option Expr) :
+    Except (Thunk Reason) Env := do
+  if d.globals.any (·.name == name) then throw (Thunk.mk fun _ => .said "duplicate global")
+  let some e := d.push (.const name ⟨mode,ty⟩ body) | throw (Thunk.mk fun _ => d.reason ty body)
+  return e
+
 /-- Add a constant. Without a body it is unknown. With mode `index` its body
 consumes nothing, and no term that runs can use the name. -/
-def Env.constant (d : Env) (name : String) (mode : Mode) (ty : Expr) (body : Option Expr := none) : Except Reason Env := do
-  if d.globals.any (·.name == name) then throw (.said "duplicate global")
-  let some e := d.push (.const name ⟨mode,ty⟩ body) | throw (d.reason ty body)
-  return e
+def Env.constant (d : Env) (name : String) (mode : Mode) (ty : Expr) (body : Option Expr := none) : Except Reason Env :=
+  (d.attempt name mode ty body).mapError Thunk.get
 
 /-- Add a family, or a `hole` for one. `data` says that its values may be copied. -/
 def Env.family (d : Env) (name : String) (data : Bool) (f : Family) (hole := false) (known : Option Alias := none) : Except Reason Env := do
