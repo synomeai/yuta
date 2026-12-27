@@ -564,6 +564,8 @@ Proof Z : R for Y { use X; law moves { refl } }
     path.write_text(known)
     accepts([path], says="checked")
     path.write_text(known.replace("Impl Y : R { use X;", "Impl Y : R {"))
+    rejects([path], "Z uses X, so Y has to use it as well")
+    path.write_text(known.replace("use X;", ""))
     rejects([path], "the contents of A are not public here")
     path.write_text(known.replace("Impl X : S {", "Impl X : S { use Y;"))
     rejects([path], "Specs are filled in a circle")
