@@ -21,27 +21,38 @@ def functions (w : World) (full : List Module) : Err Bool := do
 
 open Yuta.Computation.Mixed
 
-def changed := injected.replace "(n, inject" "(S(n), inject"
+/-- The body of a law alone. -/
+def changed := (injected "").replace "(n, inject" "(S(n), inject"
+
+/-- A function took the first part of what this law gives, so another body of
+the law gave another answer to an accepted program. Both programs are refused
+now: a function takes no value from a law. -/
+def taking := injected "fn took: N { let (m, e) = some(Z, Z, refl, Z); m }"
+
+def refusal (text : String) : Option String :=
+  match parse "C3" text with
+  | .error _ => none
+  | .ok a => match Surface.certify build a with | .error m => some (toString m) | .ok _ => none
+
+#guard [taking,taking.replace "(n, inject" "(S(n), inject"].all fun s =>
+  ((refusal s).map fun m => (m.splitOn "which gives a value").length == 2) == some true
 
 def law (w : World) (full : List Module) : Err Bool :=
   return (mixed? w full).isSome
 
+/-- Without that function the two bodies of the law stay apart as well. -/
 def swap (builder : Builder) : Err Bool := do
-  let a ← parse "C3" injected
+  let a ← parse "C3" (injected "")
   let c ← parse "C3" changed
-  let b := release (← Surface.certify builder a)
   let d ← Surface.certify builder c
-  let u ← b.run "M.took" []
-  let v ← d.val.world.run "M.took" []
-  return (Reread.everything a d.val).isOk && u == "Z" && v == "S(Z)" &&
+  return (Reread.everything a d.val).isOk && (← d.val.world.run "M.one" []) == "S(Z)" &&
     (basis? d.val.world.env.kernel (parts d.val.world (← d.val.world.written a)) (← d.val.world.written a)).isNone &&
     (mixed? d.val.world (← d.val.world.written a)).isNone
 
-#guard (via build injected law).toOption == some true
+#guard (via build (injected "") law).toOption == some true
 #guard (swap build).toOption == some true
 
-
-def unfilled := "Spec Q { data N { Z; S(N); } fn get(): N; fn use_(): N { get() } fn own(): N { Z } }"
+def unfilled := "Spec Q { data N { Z; S(N); } fn get: N; fn use_: N { get } fn own: N { Z } }"
 
 def checkOpen (w : World) (full : List Module) : Err Bool := do
   return (Meaning.body full "Q" "get").isNone && !(w.run "Q.use_" []).isOk &&
@@ -54,7 +65,7 @@ def general (text : String) : Err Bool := do
   let c := release (← Surface.certify build a)
   return (cover? c).isSome
 #guard (general lambda).toOption == some true
-#guard (general injected).toOption == some true
+#guard (general (injected "")).toOption == some true
 #guard (general small).toOption == some true
 #guard (general nested).toOption == some true
 
@@ -67,16 +78,16 @@ def renamed := "Library Renamed { data T { A; B(T); }
 #guard (general changed).toOption == some true
 #guard (general (changed.replace "S(n), inject" "S(S(S(n))), inject")).toOption == some true
 #guard (general (renamed.replace "(value, inject" "(B(B(value)), inject")).toOption == some true
-#guard (trial changed ⟨"M","took",[]⟩).toOption == some true
+#guard (trial changed ⟨"M","one",[]⟩).toOption == some true
 
 /-- A same-typed target is still not the declaration selected by the name. -/
 def falseLink (w : World) (full : List Module) : Err Bool := do
-  let good : Root := ⟨"M","took","M.took","M.took"⟩
+  let good : Root := ⟨"M","two","M.two","M.two"⟩
   let other := {good with target := "M.one"}
   let both := {other with lookup := "M.one"}
   return (resolve? w full good).isSome && (resolve? w full other).isNone &&
     (resolve? w full both).isNone
-#guard (via build injected falseLink).toOption == some true
+#guard (via build (injected "fn two: N { Z }") falseLink).toOption == some true
 #guard (general higherArg).toOption == some true
 #guard (general unfilled).toOption == some false
 

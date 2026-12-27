@@ -27,9 +27,9 @@ theorem logInsufficient (w : World) (qs : List Site) :
 #print axioms Surface.Reread.acceptedWith
 #print axioms Surface.accepted
 
-def linked := "Spec Q { data N { Z; S(N); } fn make(): N; }
-Impl I : Q { fn make() { Z } }
-Library U { use Q; fn get(): N { make() } }"
+def linked := "Spec Q { data N { Z; S(N); } fn make: N; }
+Impl I : Q { fn make { Z } }
+Library U { use Q; fn get: N { make } }"
 
 def run : IO Unit := do
   let ms ← IO.ofExcept (parse "parts" linked)

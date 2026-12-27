@@ -12,5 +12,5 @@ Library M {
     } });
     match b { K => a; Bad(v) => match v {}; }
   }
-  fn observe(): N { test(fn(g) { g(Z) }, K) }
+  fn observe: N { test(fn(g) { g(Z) }, K) }
 }

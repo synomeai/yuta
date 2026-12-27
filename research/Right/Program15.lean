@@ -63,7 +63,7 @@ def run : IO Unit := do
   let ms ← IO.ofExcept (parse "Program15" "Library M {
     data N { Z; S; } data E {}
     fn h(f: E -> N): N { Z }
-    fn run(): N { h(fn(x) { match x {} }) }
+    fn run: N { h(fn(x) { match x {} }) }
   }")
   let b ← IO.ofExcept (Surface.build ms)
   IO.ofExcept (everything ms b)

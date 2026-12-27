@@ -18,8 +18,8 @@ def wildcard := "Library M {
       } };
     }
   }
-  fn p(): Box[N](S) { f[N](T,S)(Z)(Z) }
-  fn q(): Box[B](T) { f[B](F,T)(S)(Z) }
+  fn p: Box[N](S) { f[N](T,S)(Z)(Z) }
+  fn q: Box[B](T) { f[B](F,T)(S)(Z) }
 }"
 
 
@@ -44,7 +44,7 @@ def check : IO Unit := do
 
   let ex ← IO.ofExcept (parse "swap" "Library M {
     data N { Z; S; }
-    fn f(): N -> N { fn(x) { match x { Z => S; S => Z; } } }
+    fn f: N -> N { fn(x) { match x { Z => S; S => Z; } } }
   }")
   let built ← IO.ofExcept (build ex)
   let h := Reread.Tables.ofBuilt built

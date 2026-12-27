@@ -32,7 +32,7 @@ def probe (text m x : String) : Except String Bool := do
 def functions : String := "Library M { data N { Z; S(N); }
   fn keep(x: N): N { x }
   fn discard(x: N): N { Z }
-  fn one(): N { S(Z) } }"
+  fn one: N { S(Z) } }"
 
 def distinguish : E Bool := do
   let c ← (release (← certify build (← parse "functions" functions))).close

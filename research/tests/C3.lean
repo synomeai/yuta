@@ -10,12 +10,12 @@ def trial (s : String) (q : Call) (depth := 100) : Err Bool := do
   let orig ← b.world.env.kernel.observe q.term
   return orig.val == r.val
 
-def lambda := (waiting.dropEnd 1).toString ++ " fn one(): N { S(Z) } }"
-def higher := (outside.dropEnd 1).toString ++ " fn two(): N { S(S(Z)) } }"
-def number := "Library M { data N { 0; S(N) = 1; } fn main(): N { 1 } }"
-def pairs := "Library M { data N { Z; S(N); } fn both(): (N, N) { (S(Z),Z) } }"
+def lambda := (waiting.dropEnd 1).toString ++ " fn one: N { S(Z) } }"
+def higher := (outside.dropEnd 1).toString ++ " fn two: N { S(S(Z)) } }"
+def number := "Library M { data N { 0; S(N) = 1; } fn main: N { 1 } }"
+def pairs := "Library M { data N { Z; S(N); } fn both: (N, N) { (S(Z),Z) } }"
 def cases3 : List (String × Call) :=
-  [(lambda,⟨"M","use_",["one"]⟩),(injected,⟨"M","took",[]⟩),
+  [(lambda,⟨"M","use_",["one"]⟩),(injected "",⟨"M","one",[]⟩),
    (small,⟨"M","add",["two","lengths"]⟩),(number,⟨"M","main",[]⟩),
    (higher,⟨"M","after",["two"]⟩),(pairs,⟨"M","both",[]⟩),
    (dependent,⟨"M","main",[]⟩)] ++ [byNumber,byLibrary,byItself].map (·,⟨"C","main",[]⟩)
@@ -23,7 +23,7 @@ def cases3 : List (String × Call) :=
 def higherArg := "Library M { data N { Z; S(N); }
  fn identity(x: N): N { x }
  fn force(f: (n: N) -> N): N { f(Z) }
- fn good(): N { force(identity) } }"
+ fn good: N { force(identity) } }"
 
 def negative : Err Bool := do
   let a ← parse "C3" higherArg
@@ -34,19 +34,17 @@ def negative : Err Bool := do
 #guard negative.toOption == some true
 #guard (trial higherArg ⟨"M","good",[]⟩).toOption == some true
 
+/-- A function that takes a value from a law had no value in the written
+meaning. It is refused before the comparison now. -/
 def lost : Err Bool := do
-  let a ← parse "C3" injected
-  let b ← accept a
-  let u ← loadAll a .parts
-  let full ← b.world.written a
-  return u.certified?.isSome && (erased? u.srcs).isSome &&
-    (Meaning.evalAt full 50 "M" [] (.name {} "took" []) matches some (.con "Z" []))
+  let a ← parse "C3" (injected "fn took: N { let (m, e) = some(Z, Z, refl, Z); m }")
+  return !(accept a).isOk
 #guard lost.toOption == some true
 #guard (trial lambda ⟨"M","use_",[]⟩).isOk == false
 #guard (trial lambda ⟨"M","use_",["one"]⟩ 0).isOk == false
 #guard (trial small ⟨"M","absent",[]⟩).isOk == false
 #guard (trial small ⟨"M","zero",["two"]⟩).isOk == false
-#guard (trial "Library M { data N { Z; } fn bad(): N { missing } }" ⟨"M","bad",[]⟩).isOk == false
+#guard (trial "Library M { data N { Z; } fn bad: N { missing } }" ⟨"M","bad",[]⟩).isOk == false
 
 #eval show IO Unit from do
   let mut count := 0
@@ -68,7 +66,7 @@ def lost : Err Bool := do
 /-- Same family and accepted term. Mutate the constructor name or the
 number of fields in the purported source value. -/
 def altered : Err Bool := do
-  let a ← parse "C3" injected
+  let a ← parse "C3" (injected "")
   let b ← accept a
   let q : Call := ⟨"M","one",[]⟩
   let some A := q.type? b.world | throw "type"

@@ -29,7 +29,7 @@ def after (x : Input) (text : String) : Option Bool :=
 #guard after beforeB "Library A { data N { Z; } }" == some true
 
 def request := Surface.parse "goal"
-  "Library F { data N { Z; S(N); } fn main(): N { ?x } }"
+  "Library F { data N { Z; S(N); } fn main: N { ?x } }"
 #guard ((advance request (.fill 1 0)).map fun x => (read x).isOk) == some true
 #guard (advance request (.fill 1 1)).isNone
 

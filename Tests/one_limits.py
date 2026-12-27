@@ -319,7 +319,7 @@ REFUSED = [
      'type C { C; } fn f(x: List[(C, N)]): N { Z }',
      "data List holds a resource; declare it with 'type'"),
     ('once fn in data',
-     'fn f(x: List[N -o N]): N { Z }',
+     'fn f(x: List[type N -> N]): N { Z }',
      "data List holds a resource; declare it with 'type'"),
     ('type list dup',
      'type Li[X] { E; A(X, Li[X]); } type C { C; } fn f(x: Li[(C, N)]): (Li[(C, N)], Li[(C, N)]) { (x, x) }',
@@ -523,7 +523,7 @@ ACCEPTED += [
 # kernel are `P[H]`. Each part is read in its own world, where there is one.
 ACCEPTED += [
     ("what fills a hole and a type of the Library refer to each other",
-     'Spec Q { data N { Z; S(N); } data H; fn mk(n: N): H; fn get(h: H): N; law ok(n: N): get(mk(n)) == n; }\nLibrary U { use Q; data P[A] { P0; P1(A, P[A]); } fn len[X](p: P[X]): N { match p { P0 => Z; P1(a, r) => S(len(r)); } }\n fn via(n: N): N { get(mk(n)) } fn two(): N { len(P1(mk(Z), P1(mk(S(Z)), P0))) } law t(n: N): via(n) == n { ok(n) } }\nImpl I : Q { use U; data H { K(N, P[H]); } fn mk(n) { K(n, P1(K(n, P0), P0)) } fn get(h) { match h { K(n, p) => n; } } fn inner(h: H): N { match h { K(n, p) => len(p); } } }\nProof W : Q for I { use U; law ok(n) { refl } }\nLibrary C { use U; use Q; fn main(): N { via(two()) } }',
+     'Spec Q { data N { Z; S(N); } data H; fn mk(n: N): H; fn get(h: H): N; law ok(n: N): get(mk(n)) == n; }\nLibrary U { use Q; data P[A] { P0; P1(A, P[A]); } fn len[X](p: P[X]): N { match p { P0 => Z; P1(a, r) => S(len(r)); } }\n fn via(n: N): N { get(mk(n)) } fn two: N { len(P1(mk(Z), P1(mk(S(Z)), P0))) } law t(n: N): via(n) == n { ok(n) } }\nImpl I : Q { use U; data H { K(N, P[H]); } fn mk(n) { K(n, P1(K(n, P0), P0)) } fn get(h) { match h { K(n, p) => n; } } fn inner(h: H): N { match h { K(n, p) => len(p); } } }\nProof W : Q for I { use U; law ok(n) { refl } }\nLibrary C { use U; use Q; fn main: N { via(two) } }',
      ["C.main"], "S(S(Z))"),
 ]
 
@@ -599,7 +599,7 @@ ACCEPTED += [(name, SHORT % program, run, says) for name, program, run, says in 
     ("a constructor of one type inside another", "fn f(l: L[N]): L[L[N] -> L[N]] { map(Cons, l) }", [], None),
     ("a constructor is the function that builds it", "fn s(n: N): N { S(n) } law a: S == s { refl } law b: s == S { refl }", [], None),
     ("a generic function by its name", "fn f(l: L[N]): L[N] { map(id, l) }", ["f", "Cons(3, Nil)"], "Cons(3, Nil)"),
-    ("a constructor that takes resources", "fn k(f: U -> U -o P, x: U, y: U): P { f(x)(y) } fn f(x: U, y: U): P { k(P, x, y) }", ["f", "U(3)", "U(4)"], "P(U(3), U(4))"),
+    ("a constructor that takes resources", "fn k(f: U -> type U -> P, x: U, y: U): P { f(x)(y) } fn f(x: U, y: U): P { k(P, x, y) }", ["f", "U(3)", "U(4)"], "P(U(3), U(4))"),
     ("a field that later types mention", "data V(n: N) { E: V(0); C(n: N, v: V(n)): V(S(n)); } fn f: (n: N) -> V(n) -> V(S(n)) { C } fn g: V(1) -> V(2) { C(1) }", [], None),
     ("the digits of a number", "law a: 250 == B(1, 1, 1, 1, 1, 0, 1, 0) { refl } law b: 255 == B(1, 1, 1, 1, 1, 1, 1, 1) { refl } law c: 42 == Two(4, 2) { refl }", [], None),
     ("one number at several types", "fn a: Bit { 1 } fn b: Byte { 1 } fn c: N { 1 } fn d: D { 1 } fn e: Two { 1 } law f: c == S(0) { refl } law g: b == B(0, 0, 0, 0, 0, 0, 0, 1) { refl }", [], None),
@@ -639,7 +639,7 @@ REFUSED += [(name, SHORT % program, reason) for name, program, reason in [
     ("a constructor for a function of more", "fn f: N -> N -> N { S }", "S takes 1 fields"),
     ("the wrong type argument", "fn f(l: L[N]): L[N] { Cons[Bit](3, l) }", "does not build L[N]"),
     ("a resource behind a function to use again", "fn f(x: U): U -> P { P(x) }", "does not use every value as declared"),
-    ("a resource in two functions", "fn f(x: U): (U -o P, U -o P) { (P(x), P(x)) }", "does not use every value as declared"),
+    ("a resource in two functions", "fn f(x: U): (type U -> P, type U -> P) { (P(x), P(x)) }", "does not use every value as declared"),
 ]]
 
 

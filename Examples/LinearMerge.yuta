@@ -4,7 +4,7 @@ Library LinearMerge {
   data B { T; F; }
   type L { E; C(N, L); }
   fn le(a: N, b: N): B { match a { 0 => T; S(j) => match b { 0 => F; S(k) => le(j, k); }; } }
-  type Request { Original; Merge(N, L -o L); }
+  type Request { Original; Merge(N, type L -> L); }
   fn inner(ys: L, q: Request): L {
     match ys {
       E => match q { Original => E; Merge(x, f) => C(x, f(E)); };
@@ -17,7 +17,7 @@ Library LinearMerge {
       };
     }
   }
-  fn merge(xs: L): L -o L {
+  fn merge(xs: L): type L -> L {
     match xs { E => fn(ys) { ys }; C(x, r) => fn(ys) { inner(ys, Merge(x, merge(r))) }; }
   }
   fn run(xs: L, ys: L): L { merge(xs, ys) }

@@ -29,7 +29,7 @@ for place in ("I", "C", "IC"):
         src = mutual
         for m in place:
             before = "fn inner" if m == "I" else "fn main"
-            src = src.replace(before, f"fn extra{m}(): N {{ len[{typ}](P1({value}, P0)) }} " + before)
+            src = src.replace(before, f"fn extra{m}: N {{ len[{typ}](P1({value}, P0)) }} " + before)
         assert status(new, src, []) == 0, src
         cases.append((f"extra {place} {typ}", src, [], 0))
 losses = []

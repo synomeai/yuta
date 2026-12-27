@@ -781,6 +781,12 @@ def Scope.lambdaHint (s : Scope) (p : Pos) (ps : List Param) (body : Syn)
         a := b
   return ⟨s.owner,p,ps,body,slots,t,a⟩
 
+/-- The first part of a pair. A name or a usage in front of it would say
+nothing: the type of the pair has them. -/
+private def part : Param → M (Option Syn)
+  | .mk _ none "" a => return a
+  | .mk p _ _ _ => failAt p "a part of a value has no name and no usage; write them in its type"
+
 mutual
 partial def check (s : Scope) (e : Syn) (want : Expr) : M Expr := do
   let before ← get
@@ -871,7 +877,7 @@ partial def checked (s : Scope) (e : Syn) (want : Expr) : M Expr := do
     return t
   | .tuple p a b => do
     let .sigma c d x t := goal | failAt p s!"a pair cannot have type {← pretty s goal}"
-    let some a := a.ty | failAt p "expected a pair"
+    let some a ← part a | failAt p "expected a pair"
     let u ← check {s with live := s.live && c.consumes} a x
     let v ← check {s with live := s.live && d.consumes} b (subst [← full u] t)
     return .pack (.sigma c d x t) u v
@@ -980,7 +986,7 @@ partial def synth (s : Scope) (e : Syn) (want : Option Expr) : M (Expr × Expr) 
     | some a => return (← check s e a,a)
     | none =>
       if let .tuple _ a b := e then
-        if let some x := a.ty then
+        if let some x ← part a then
           let (u,x) ← synth s x none
           let (v,y) ← synth s b none
           let ty := Expr.sigma (← defaultMode {s with law := false} x) (← defaultMode {s with law := false} y) x (lift 1 y)

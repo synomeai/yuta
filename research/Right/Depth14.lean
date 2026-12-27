@@ -15,7 +15,7 @@ def source (d : Nat) : String := Id.run do
   for i in [1:d] do
     let ps := ", ".intercalate ((List.range i).map fun j => "y" ++ toString j)
     out := out ++ "fn ones" ++ toString i ++ "(): " ++ ty i ++ " { fn(" ++ ps ++ ") { S } } "
-  return out ++ "fn test(): " ++ ty d ++ " { " ++ term d ++ " } }"
+  return out ++ "fn test: " ++ ty d ++ " { " ++ term d ++ " } }"
 
 def zero : Expr → Expr
   | .pi k m a t => .lam k m a (zero t)
