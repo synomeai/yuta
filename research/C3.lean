@@ -29,7 +29,8 @@ theorem written {a b} (ok : Surface.accept a = .ok b) :
   | error msg =>
     unfold Reread.everything at h
     rw [e] at h
-    contradiction
+    simp only [bind,Except.bind] at h
+    split at h <;> contradiction
 
 /-- If a proof-only transformation hides the body of a called declaration,
 increasing the source evaluation bound cannot recover the missing answer. -/

@@ -99,7 +99,8 @@ theorem original {prepare input} (c : CheckedWorld prepare input) :
   | error =>
     unfold Reread.everything at ok
     rw [h] at ok
-    contradiction
+    simp only [bind,Except.bind] at ok
+    split at ok <;> contradiction
 
 /-- A basis of names suffices for any finite assembly by application.
 Leaves may be imported or supplied by a client. No premise about the
