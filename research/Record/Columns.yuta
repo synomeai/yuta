@@ -1,0 +1,81 @@
+// Append a low bit to a natural number. Keep the result symbolic even
+// for fixed 64-bit constants. The implementation is ordinary doubling.
+Spec Shift {
+  use Word; use Decimal;
+  fn push(n: N, b: Bit): N;
+  fn val(b: Bit): N { match b { 0 => 0; 1 => 1; } }
+  law base(b: Bit): push(0, b) == val(b);
+  law grow(n: N, b: Bit): push(S(n), b) == S(S(push(n, b)));
+}
+Impl Binary : Shift {
+  fn push(n, b) { match n { 0 => val(b); S(m) => S(S(push(m, b))); } }
+}
+Proof BinaryRight : Shift for Binary {
+  law base(b) { refl }
+  law grow(n, b) { refl }
+}
+
+// Separate bit and byte proofs (Values.yuta) from the arithmetic using them.
+// word(a, x) appends the 64 bits of x to a. Thus mag(x) starts with a = 0.
+Spec Magnitudes {
+  use Word; use Decimal; use Shift;
+  fn plus(a: N, b: N): N { match a { 0 => b; S(i) => S(plus(i, b)); } }
+  law right(a: N, b: N): plus(a, S(b)) == S(plus(a, b));
+  law nil(a: N): plus(a, 0) == a;
+  fn total(a: N, b: N, c: Bit): N { match c { 0 => plus(a, b); 1 => S(plus(a, b)); } }
+  fn octet(a: N, x: Byte): N;
+  fn word(a: N, x: U64): N;
+  law wordSum(x: U64, y: U64, c: Bit):
+      (d: Bit, (z: U64, (addU64(x, y, c) == (d, z),
+        (a: N) -> (b: N) -> total(word(a, x), word(b, y), c) == word(total(a, b, d), z))));
+  fn number(d: Ten): N {
+    match d { 0 => 0; 1 => 1; 2 => 2; 3 => 3; 4 => 4; 5 => 5; 6 => 6; 7 => 7; 8 => 8; 9 => 9;  }
+  }
+  // 10*a + r, without machine overflow.
+  fn dec(a: N, r: Ten): N {
+    match a { 0 => number(r); S(i) => S(S(S(S(S(S(S(S(S(S(dec(i, r))))))))))); }
+  }
+  law low(n: N, b: Bit): push(n, b) == total(plus(n, n), 0, b);
+  law octetDiv(x: Byte, r: Ten):
+      (q: Byte, (s: Ten, (tenByte(r, x) == (q, s),
+        (a: N) -> octet(dec(a, r), x) == dec(octet(a, q), s))));
+  law wordDiv(x: U64):
+      (q: U64, (s: Ten, (ten(x) == (q, s),
+        (a: N) -> word(dec(a, 0), x) == dec(word(a, q), s))));
+  fn mag(x: U64): N { word(0, x) }
+  fn lt(a: N, b: N): Bit {
+    match a { 0 => match b { 0 => 0; S(j) => 1; };
+      S(i) => match b { 0 => 0; S(j) => lt(i, j); }; }
+  }
+  data Zero(b: Bit) { Yes: Zero(0); }
+  data Never { }
+  law none(h: Zero(1)): Never { match h { } }
+  law conflict(b: Bit, e: b == 0, f: b == 1): Never {
+    none({ rewrite <- f; rewrite e; Yes })
+  }
+  law wordLt(a: N, b: N, x: U64, y: U64, h: lt(a, b) == 1):
+      lt(word(a, x), word(b, y)) == 1;
+  // Delay expansion of large constant words such as 2^64 - 1.
+  fn fixed(k: Bit, x: U64): U64 { match k { 0 => x; 1 => x; } }
+  law reveal(k: Bit, x: U64): fixed(k, x) == x;
+  law wordFlip(a: N, b: N, x: U64, k: Bit):
+      total(word(a, x), word(b, flipU64(x)), 1) == word(total(a, b, 1), fixed(k, 0));
+  law unique(x: U64, y: U64, e: mag(x) == mag(y)): x == y;
+  law zeroByte: octet(0, 0) == 0;
+  law small(b: Byte): mag(U64(0, 0, 0, 0, 0, 0, 0, b)) == octet(0, b);
+  law zero: mag(0) == 0;
+  law one: mag(1) == 1;
+  law six: mag(6) == 6;
+}
+Impl Blocks : Magnitudes {
+  fn octet(a, x) {
+    match x { B(x7, x6, x5, x4, x3, x2, x1, x0) =>
+      push(push(push(push(push(push(push(push(a, x7), x6), x5), x4), x3), x2), x1), x0); }
+  }
+  fn word(a, x) {
+    match x { U64(x7, x6, x5, x4, x3, x2, x1, x0) =>
+      octet(octet(octet(octet(octet(octet(octet(octet(a, x7), x6), x5), x4), x3), x2), x1), x0); }
+  }
+  fn pop(n: N): N { match n { 0 => 0; S(i) => match i { 0 => 0; S(j) => S(pop(j)); }; } }
+  fn lowBit(n: N): Bit { match n { 0 => 0; S(i) => flipBit(lowBit(i)); } }
+}

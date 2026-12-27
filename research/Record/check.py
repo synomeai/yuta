@@ -1,5 +1,4 @@
 """Recheck the closed programs, one at a time. No host, smoke tests or `yuta run`."""
-import os
 from pathlib import Path
 import subprocess
 import sys
@@ -7,9 +6,10 @@ from tempfile import TemporaryDirectory
 from time import monotonic
 
 sys.dont_write_bytecode = True
-from reject import HERE, EX, CASES, candidate
+from reject import CASES, candidate
+from bounded import HERE, WORK, run
+from interfaces import arithmetic
 
-YUTA = EX.parent / '.lake/build/bin/yuta'
 BASE = ['Word/Word.yuta', 'Word/Bytes.yuta', 'Outside/System.yuta',
         'Outside/World.yuta']
 COPY = 'Copy/Wanted.yuta'
@@ -18,14 +18,12 @@ FLOW = HERE / 'Flow.yuta'
 IDENTITY = HERE / 'CopyFlow.yuta'
 
 
-def check(label, *files, refused=None):
+def check(label, *files, refused=None, base=BASE):
     start = monotonic()
     if CAREFUL in files:
         files = ("Outside/Tool.yuta", *files)
     try:
-        result = subprocess.run(
-            [YUTA, *BASE, *files], cwd=EX, text=True, capture_output=True,
-            env=dict(os.environ, LEAN_NUM_THREADS='2'), timeout=60)
+        result = run([*base, *files])
     except subprocess.TimeoutExpired:
         sys.exit(f'{label} exceeded 60 seconds')
     if refused:
@@ -39,7 +37,16 @@ def check(label, *files, refused=None):
 
 
 if __name__ == '__main__':
-    with TemporaryDirectory(dir=HERE) as folder:
+    if sys.argv[1:] not in ([], ['digits']):
+        sys.exit('usage: check.py [digits]')
+    WORK.mkdir(exist_ok=True)
+    with TemporaryDirectory(dir=WORK) as folder:
+        check('5 Digits', HERE / 'Columns.yuta', HERE / 'Values.yuta', HERE / 'Exact.yuta',
+              HERE / 'Quotients.yuta', HERE / 'Prefix.yuta', HERE / 'DigitsSaid.yuta',
+              base=arithmetic(folder))
+    if sys.argv[1:]:
+        sys.exit(0)
+    with TemporaryDirectory(dir=WORK) as folder:
         for case in CASES:
             path = Path(folder) / (case + '.yuta')
             path.write_text(candidate(case))
