@@ -202,6 +202,53 @@ def swap(text, *pairs):
     return text
 
 
+def offered_cases():
+    """What a Spec offers with a body is compared like what it leaves open."""
+    def version(offers, library=""):
+        return ("Spec Box { data Bit { Off; On; } data State; fn start: State; fn tick(s: State): State; fn look(s: State): Bit; %s }\n"
+                "Impl I : Box { data State { Cell; } fn start { Cell } fn tick(s) { s } fn look(s) { Off } }\n%s" % (offers, library))
+    def laws(old, new):
+        code, out = yuta("exchange", "$0", "--", "$1", texts=[old, new])
+        assert code == 1, out
+        return [l.split("law ")[1].split(":")[0].split("(")[0] for l in out.splitlines() if "  law " in l][4:] if out.startswith("Spec") else out
+    see, g = "fn see(s: State): Bit { look(tick(s)) }", "fn g(s: State): Bit { %s } fn see(s: State): Bit { g(tick(s)) }"
+    each = "fn each(s: State, k: State -> Bit): Bit { k(tick(s)) }"
+    lib = "Library L { use Box; data C { P; Q; } fn say(c: C): Bit { %s } fn both(s: State): Bit { say(P) } }"
+    shared = "Library W { data Bit { Off; On; } fn say(b: Bit): Bit { %s } }\n"
+    over = lambda body: shared % body + version("use W; " + see.replace("look(tick(s))", "say(look(s))")).replace("data Bit { Off; On; } ", "")
+    for old, new, want in [
+        # The same words about holes, whatever the variables are called.
+        (version(see), version(see.replace("s: State", "z: State").replace("(s)", "(z)")), []),
+        (version(each), version(each), []),
+        # Another body. What only calls it needs nothing more.
+        (version(see), version(see.replace("tick(s)", "s")), ["see_same"]),
+        (version(g % "look(s)"), version(g % "look(tick(s))"), ["g_same"]),
+        (version("fn say(b: Bit): Bit { b }"), version("fn say(b: Bit): Bit { Off }"), ["say_same"]),
+        # The same words in the Spec, over a Library that says something else.
+        (over("b"), over("b"), []), (over("b"), over("Off"), ["see_same"]),
+        (version(each), version(each.replace("tick(s)", "s")), "cannot be exchanged: only first-order types"),
+        (version(see), version(""), "the new version has no see with the same type"),
+        (version(see), version("fn see(s: State, b: Bit): Bit { b }"), "the new version has no see with the same type"),
+    ]:
+        got = laws(old, new)
+        assert got == want if isinstance(want, list) else want in got, (old, new, got)
+    move = """Impl M : Exchange { data SameState(a: State, b: State@2) { All(a: State, b: State@2): SameState(a, b); } fn moveState(s) { start@2 } }
+      Proof P : Exchange for M { law movedState(s) { All(s, start@2) } law start_same { All(start, start@2) } law tick_same(s, t, h) { All(tick(s), tick@2(t)) }
+        law look_same(s, t, h) { refl } }"""
+    call = lambda old, new: yuta("exchange", "$0", "--", "$1", "--", "$2", texts=[old, new, move])
+    off, on = version("fn see(s: State): Bit { Off }"), version("fn see(s: State): Bit { On }")
+    code, out = call(off, on)
+    assert code == 1 and "Exchange.see_same" in out and "Off == On" in out, out
+    # Another way to the same answer is proved.
+    told = move.replace("law look_same", "law see_same(s, t, h) { refl } law look_same")
+    for new, code in [(version("fn see(s: State): Bit { look(s) }"), 0), (on, 1)]:
+        assert yuta("exchange", "$0", "--", "$1", "--", "$2", texts=[off, new, told])[0] == code
+    # A Library is a program over the Specs, and another one now: that is said.
+    assert call(version("", lib % "On"), version("", lib % "On")) == (0, "exchangeable")
+    assert call(version("", lib % "On"), version("", lib % "Off")) == (
+        0, "exchangeable\nnot compared, because the Library is another program now: L.say, L.both")
+
+
 def queue_cases():
     """A live queue moves from a chain to a tagged queue."""
     one, two = [HERE / f"Queue/{n}.yuta" for n in ("Spec", "Chain")], [HERE / f"Queue/{n}.yuta" for n in ("Spec", "Tagged")]
@@ -349,6 +396,7 @@ def proof_cases():
 
 def main():
     queue_cases()
+    offered_cases()
     spec_cases()
     hidden_cases()
     proof_cases()
