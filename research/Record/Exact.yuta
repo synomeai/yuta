@@ -1,5 +1,5 @@
 Library Exact {
-  use Word; use Decimal; use Shift; use Columns; use Values;
+  use Word; use Decimal; use Shift; use Magnitudes;
   law swap(a: N, b: N): plus(a, b) == plus(b, a) {
     match a { 0 => rewrite nil(b); refl; S(i) => rewrite right(b, i); rewrite swap(i, b); refl; }
   }

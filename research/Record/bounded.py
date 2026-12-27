@@ -8,6 +8,7 @@ import time
 
 HERE = Path(__file__).resolve().parent
 EX = HERE.parents[1] / 'Examples'
+WORK = EX.parent / '.work'
 YUTA = Path(os.environ.get('YUTA', EX.parent / '.lake/build/bin/yuta')).resolve()
 LIMIT = 2 << 30
 
@@ -30,8 +31,9 @@ else:
 
 
 def run(args, data=None, seconds=60):
+    WORK.mkdir(exist_ok=True)
     start = time.monotonic()
-    with subprocess.Popen([YUTA, *args], cwd=EX, env=dict(os.environ, LEAN_NUM_THREADS='2'),
+    with subprocess.Popen([YUTA, *args], cwd=EX, env=dict(os.environ, LEAN_NUM_THREADS='2', TMPDIR=str(WORK)),
                           text=True, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.PIPE) as proc:
         try:

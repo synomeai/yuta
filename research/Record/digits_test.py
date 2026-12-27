@@ -4,7 +4,7 @@ from tempfile import TemporaryDirectory
 from pathlib import Path
 import sys
 sys.dont_write_bytecode = True
-from bounded import HERE, run
+from bounded import HERE, WORK, run
 
 
 def term(bs):
@@ -49,7 +49,8 @@ Library Probe {
   }
 }
 '''
-    with TemporaryDirectory(dir=HERE) as temp:
+    WORK.mkdir(exist_ok=True)
+    with TemporaryDirectory(dir=WORK) as temp:
         path = Path(temp)/'Probe.yuta'
         path.write_text(code)
         p = run(['run', 'Word/Word.yuta', 'Word/Bytes.yuta', 'Tool/Decimal.yuta',

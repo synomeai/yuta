@@ -34,12 +34,73 @@ Spec Digits {
   law before(x: U64, end: Bytes): show(x, end) == cat(show(x, End), end);
 }
 Impl Tens : Digits {
-  use Decimal;
+  use Decimal; use Prefix; use Quotients;
+  fn resume(x: U64, a: Bytes): Read { match isZero(x) { 1 => reads(a); 0 => more(a, x); } }
   fn limit(x: U64): N { match x { U64(a, b, c, d, e, f, g, h) => 20; } }
   fn show(x, end) { match isZero(x) { 1 => More(48, end); 0 => digits(limit(x), x, end); } }
 }
 Proof TensRight : Digits for Tens {
-  law back(x) { ?back }
+  law letterValue(r: Ten): digit(letter(r)) == Digit(value(r)) {
+    match r { 0 => refl; 1 => refl; 2 => refl; 3 => refl; 4 => refl;
+              5 => refl; 6 => refl; 7 => refl; 8 => refl; 9 => refl; }
+  }
+  law first(x: U64, b: Byte, v: Byte, a: Bytes, s: Bytes, t: s == More(v, a), e: digit(v) == Digit(b),
+      u: wide(b) == x, p: less(0, wide(b)) == 1): reads(s) == more(a, x) {
+    rewrite t; rewrite e; rewrite p; rewrite u; refl
+  }
+  law later(x: U64, q: U64, b: Byte, v: Byte, a: Bytes, s: Bytes, t: s == More(v, a), e: digit(v) == Digit(b),
+      y: fits(q, wide(b)) == 1, u: add(tenfold(q), wide(b)) == x):
+      more(s, q) == more(a, x) {
+    rewrite t; rewrite e; rewrite y; rewrite u; refl
+  }
+  law consume(x: U64, q: U64, r: Ten, a: Bytes, s: Bytes, t: s == More(letter(r), a),
+      h: ten(x) == (q, r), z: isZero(x) == 0, b: Bit, e: isZero(q) == b):
+      resume(q, s) == resume(x, a) {
+    rewrite z; rewrite e;
+    match b {
+      1 => let (u, p) = initial(x, q, r, h, z, e);
+        first(x, value(r), letter(r), a, s, t, letterValue(r), u, p);
+      0 => let (y, u) = extend(x, q, r, h);
+        later(x, q, value(r), letter(r), a, s, t, letterValue(r), y, u);
+    }
+  }
+  // Moving a nonzero word's last digit to the front of a suffix
+  // preserves f. After n moves there is no word left.
+  law loop(n: N, x: U64, a: Bytes, h: down(n, x) == 0, index f: U64 -> Bytes -> Read,
+      move: (x: U64) -> (q: U64) -> (r: Ten) -> (a: Bytes) -> ten(x) == (q, r) ->
+        isZero(x) == 0 -> f(q, More(letter(r), a)) == f(x, a)):
+      f(0, digits(n, x, a)) == f(x, a) {
+    match n {
+      0 => rewrite h; refl;
+      S(i) =>
+        let z: isZero(x) == 1 -> x == 0 = fn(e) { isNil(x, e) };
+        let t: isZero(x) == 0 -> f(0, digits(i, quo(x), More(letter(rem(x)), a))) == f(x, a) =
+          fn(e) {
+            rewrite loop(i, quo(x), More(letter(rem(x)), a), h, f, move);
+            move(x, quo(x), rem(x), a, pair(x), e)
+          };
+        match isZero(x) {
+          1 => rewrite z(refl); refl;
+          0 => rewrite pair(x); t(refl);
+        };
+    }
+  }
+  law twenty(x: U64): limit(x) == 20 { match x { U64(a, b, c, d, e, f, g, h) => refl; } }
+  law initialState(a: Bytes): resume(0, a) == reads(a) { rewrite emptyWord; refl }
+  law startOf(x: U64, a: Bytes, e: resume(0, a) == resume(x, End)): reads(a) == resume(x, End) {
+    rewrite <- initialState(a); e
+  }
+  law back(x) {
+    let t = loop(limit(x), x, End, enough(limit(x), x, twenty(x)),
+      fn(u) { fn(b) { resume(u, b) } },
+      fn(y) { fn(q) { fn(r) { fn(a) { fn(e) { fn(v) {
+        consume(y, q, r, a, More(letter(r), a), refl, e, v, isZero(q), refl)
+      } } } } } });
+    let h = startOf(x, digits(limit(x), x, End), t);
+    let z: (isZero(x) == 1) -> x == 0 = fn(e) { isNil(x, e) };
+    match isZero(x) { 1 => rewrite z(refl); rewrite strictZero; refl; 0 => h; }
+  }
+
   law tail(n: N, x: U64, a: Bytes, b: Bytes):
       digits(n, x, cat(a, b)) == cat(digits(n, x, a), b) {
     match n {

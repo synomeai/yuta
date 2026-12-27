@@ -1,12 +1,15 @@
 // Compare quotients using the shared radix, then use the maximum
 // word once for both the parser's overflow test and the print bound.
 Library Quotients {
-  use Word; use Decimal; use Columns; use Values; use Exact; use Shift;
-  fn quo(x: U64): U64 { let (q, r) = ten(x); q }
-  fn rem(x: U64): Ten { let (q, r) = ten(x); r }
-  law split(x: U64): mag(x) == dec(mag(quo(x)), rem(x)) {
+  use Word; use Decimal; use Magnitudes; use Exact; use Shift;
+  law pair(x: U64): ten(x) == (quo(x), rem(x)) { match ten(x) { (q, r) => refl; } }
+  fn result(p: (U64, Ten)): N { let (q, r) = p; dec(mag(q), r) }
+  law valueOf(x: U64): mag(x) == result(ten(x)) {
     let (q, (r, (e, h))) = wordDiv(x);
     rewrite e; h(0)
+  }
+  law split(x: U64): mag(x) == dec(mag(quo(x)), rem(x)) {
+    rewrite valueOf(x); rewrite pair(x); refl
   }
   law monotone(a: N, b: N, r: Ten, s: Ten, h: lt(dec(a, r), dec(b, s)) == 0): lt(a, b) == 0 {
     match a {
@@ -25,9 +28,6 @@ Library Quotients {
   law step(x: U64, y: U64, h: lt(mag(x), mag(y)) == 0): lt(mag(quo(x)), mag(quo(y))) == 0 {
     monotone(mag(quo(x)), mag(quo(y)), rem(x), rem(y), { rewrite <- split(x); rewrite <- split(y); h })
   }
-  fn down(n: N, x: U64): U64 {
-    match n { 0 => x; S(i) => down(i, quo(x)); }
-  }
   law iter(n: N, x: U64, y: U64, h: lt(mag(x), mag(y)) == 0):
       lt(mag(down(n, x)), mag(down(n, y))) == 0 {
     match n { 0 => h; S(i) => iter(i, quo(x), quo(y), step(x, y, h)); }
@@ -35,7 +35,7 @@ Library Quotients {
   law smallZero(n: N, h: lt(0, n) == 0): n == 0 {
     match n { 0 => refl; S(i) => match conflict(lt(0, S(i)), h, refl) { }; }
   }
-  law topDown: down(20, 18446744073709551615) == 0 { refl }
+
   law keep(a: N, b: N, c: N, z: a == c, h: lt(a, b) == 0): lt(c, b) == 0 { rewrite <- z; h }
   law toZero(a: N, b: N, z: a == 0, h: lt(a, b) == 0): b == 0 {
     smallZero(b, keep(a, b, 0, z, h))
