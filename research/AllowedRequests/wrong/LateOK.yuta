@@ -1,0 +1,11 @@
+Impl LateOK : Notes {
+  use Protocol; use Counterexamples;
+  fn serve(h) { lateOK(h) }
+}
+
+// forced makes this equality necessary for conversation. The last line must fail.
+Proof ProbeLateOK : Notes for LateOK {
+  use Protocol; use Counterexamples;
+  law impossible(p: (h: History) -> Allowed(h, serve(h))): Never { noLateOK(p) }
+  law necessary: serve(oldOK) == expected(oldOK) { refl }
+}

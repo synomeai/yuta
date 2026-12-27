@@ -49,40 +49,45 @@ def check(args, expected, exit_code=0):
     print(output.strip())
 
 
-check([protocol, spec, examples / "Safety.yuta", examples / "Consequences.yuta"],
+check([f for f in all_files if f.stem not in ("Proof", "Impl")],
       ["checked, open: Notes.serve, Notes.conversation"])
 check(all_files, ["checked"])
 check([protocol, counterexamples], ["checked"])
-for answer, target, owner, result in [
-    ("OK(Ann)", "Ann", "Ann", "Say(Page(Ann, B(End)))"),
-    ("OK(Ann)", "Ann", "Bob", "Say(Denied)"),
-    ("OK(Ann)", "Bob", "Bob", "Say(Denied)"),
-    ("OK(Bob)", "Bob", "Bob", "Say(Denied)"),
-    ("Failed", "Ann", "Ann", "Say(Denied)"),
-]:
-    welcome = "Say(Welcome(Ann))" if answer == "OK(Ann)" else "Say(Denied)"
-    load = "Ask(Load(Ann))" if answer == "OK(Ann)" and target == "Ann" else "Say(Denied)"
-    check(["run", *all_files, "--", "demo", "Ann", "A(End)", answer, target, f"Note({owner}, B(End))"],
-          [f"(Ask(Check(Ann, A(End))), ({welcome}, ({load}, {result})))"])
 
-# A second read is allowed. A pending read cannot survive a fresh login.
-def serve(*events):
-    history = "Start"
+
+def turn(expected, *events):
+    h = "Start"
     for event in events:
-        history = f"More({history}, {event})"
-    return ["run", *all_files, "--", "serve", history]
+        h = f"More({h}, {event})"
+    check(["run", *all_files, "--", "serve", h], [expected])
 
 
-prefix = ("Login(Bob, End)", "Hear(OK(Bob))", "Read(Bob)")
-check(serve(*prefix, "Hear(Note(Bob, End))", "Read(Bob)"), ["Ask(Load(Bob))"])
-check(serve(*prefix, "Login(Ann, End)", "Hear(Note(Bob, A(End)))"), ["Say(Denied)"])
-check(serve("Hear(OK(Bob))", "Read(Bob)"), ["Say(Denied)"])
+login = ("Login(Ann, A(End))",)
+retry = (*login, "Login(Ann, B(End))")
+signed = (*login, "Hear(1, OK(Ann))")
+request = (*signed, "Read(Ann)")
+again = (*request, "Login(Ann, B(End))", "Hear(3, OK(Ann))", "Read(Ann)")
+turn("Say(Denied)", *login, "Hear(1, Failed)", "Read(Ann)")
+turn("Say(Denied)", *signed, "Read(Bob)")
+turn("Say(Denied)", *request, "Hear(2, Note(Bob, B(End)))")
+turn("Say(Page(Ann, B(End)))", *request, "Hear(2, Note(Ann, B(End)))")
+turn("Quiet(Checking(Ann))", *retry, "Hear(1, OK(Ann))")
+turn("Quiet(Loading(Ann))", *again, "Hear(2, Note(Ann, A(End)))")
+turn("Say(Welcome(Ann))", *retry, "Hear(1, Failed)", "Hear(2, OK(Ann))")
+turn("Say(Page(Ann, B(End)))", *again, "Hear(2, Failed)", "Hear(1, OK(Ann))",
+     "Hear(2, Note(Ann, A(End)))", "Hear(4, Note(Ann, B(End)))")
+turn("Ask(3, Load(Ann))", *request, "Hear(2, Note(Ann, End))", "Read(Ann)")
+turn("Say(Denied)", *login, "Hear(1, OK(Bob))")
+turn("Say(Denied)", *request, "Hear(2, OK(Ann))")
+turn("Say(Denied)", "Hear(0, OK(Ann))", "Read(Ann)")
 
 for name, actual, required in [
-    ("Early", "Ask(Load(Ann))", "Say(Denied)"),
-    ("Cross", "Ask(Load(Bob))", "Say(Denied)"),
+    ("Early", "Ask(2, Load(Ann))", "Say(Denied)"),
+    ("Cross", "Ask(2, Load(Bob))", "Say(Denied)"),
     ("Leak", "Say(Page(Ann, B(End)))", "Say(Denied)"),
     ("Silent", "Say(Denied)", "Say(Page(Ann, B(End)))"),
+    ("LateOK", "Say(Welcome(Ann))", "Quiet(Checking(Ann))"),
+    ("LateNote", "Say(Page(Ann, A(End)))", "Quiet(Loading(Ann))"),
 ]:
     check([protocol, spec, counterexamples, wrong / f"{name}.yuta"],
           [f"⊢ {actual} == {required}", "the law necessary is false", "1 wrong, 0 waiting"], 1)

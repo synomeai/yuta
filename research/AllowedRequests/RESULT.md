@@ -1,26 +1,26 @@
-| 約束 | Spec に記述 | 証明 | 誤実装を拒否（実際 → 必須） |
-|---|---|---|---|
-| 1 成功前に読まない | ○ | ○ loads | ○ Early　確認失敗後に Load(Ann) → Denied |
-| 2 本人だけ読む | ○ | ○ loads | ○ Cross　Ann で Bob を指定、Load(Bob) → Denied |
-| 3 他人の本文を返さない | ○ | ○ pages・private | ○ Leak　Bob の本文を Page(Ann, B(End)) → Denied |
-| 4 正常なら本人の本文を返す | ○ | ○ success | ○ Silent　常に拒否、Denied → Page(Ann, B(End)) |
+| 約束 | Spec からの証明 | 誤実装の拒否 |
+|---|---|---|
+| 同じ履歴内で番号を再利用しない | ○ numbered・fresh | 発行する2手について証明 |
+| 古い OK はログインを許さない | ○ stale | LateOK　1番の OK で2番を承認 |
+| 古い Note を返さない | ○ stale・pages | LateNote　2番の本文で4番に返事 |
+| 古い Failed で待機を消さない | ○ stale・stay | 確認中・読出中の実行も確認 |
+| 成功前に読まない | ○ loads・Trace | Early　確認失敗後に読む |
+| 本人だけ読む | ○ loads・Trace | Cross　Ann で Bob を読む |
+| 他人の本文を返さない | ○ pages・private・later | Leak　Bob の本文を Ann 名義にする |
+| 古い応答が何件挟まっても正常時は本人の本文を返す | ○ success | Silent　何も要求しない |
 
-**証明行数**　`law` 宣言から閉じ括弧までで実装の適合 14 行（Proof.yuta 全体 17 行）、共通の帰結 99 行（Safety 34 ＋ Consequences 65）、閉じた反証 16 行（Counterexamples）。
+**法則**　Spec の唯一の義務は `conversation(h): Allowed(h, serve(h))`。任意の有限履歴について、閉じた Protocol の Initial と Step が各手を決める。番号は Login と Read の通算位置（1始まり、拒否は欠番）。応答 Hear では進まない。
+
+- `fresh` は先の Ask の履歴が後の Ask の直前までの履歴の接頭辞なら、両番号の比較が No と示す。`stale` は `equal(i,count(h)) == No` なら任意の a で `serve(More(h,Hear(i,a))) == Quiet(phase(serve(h)))` かつ番号不変。Quiet は要求も返事も出さない。
+- `loads` は本人の Read と Member の証拠を、`pages` は同じ番号・名前・本文の Note と Loading の証拠を返す。過去の本文を任意に替えても続く同じ入力の出力は同じ。本人を読んでいなければ今の本文を替えても同じ。
+- `success` は任意の過去から Login、同じ番号と名前の OK、本人の Read、同じ番号と名前の Note に対する4手を保証。各間の Gap は任意長で、確認後から Read までは重複も許す。正しい番号を偽った応答や名義の真偽、計算量は対象外。
+
+**行数**　law 宣言から閉じ括弧まで。実装の適合16行、共通の証明196行（Safety 56、Consequences 54、Privacy 41、Success 45）、閉じた反証22行。誤実装6件は `forced` で各入力の必須出力を導き、どんな適合証明からも空の型 Never が出ることを検査。各 Impl の必要条件も6件とも false。
 
 ```sh
-.lake/build/bin/yuta run Examples/Notes/*.yuta -- demo Ann 'A(End)' 'OK(Ann)' Ann 'Note(Ann, B(End))'
-# (Ask(Check(Ann, A(End))), (Say(Welcome(Ann)), (Ask(Load(Ann)), Say(Page(Ann, B(End))))))
-.lake/build/bin/yuta Examples/Notes/Protocol.yuta research/AllowedRequests/wrong/Counterexamples.yuta
-python3 research/AllowedRequests/check.py  # 全検査。各回60秒、RSS 1 GiB、2スレッド、直列
+.lake/build/bin/yuta run Examples/Notes/*.yuta -- demo 'OK(Ann)' 'B(End)'
+# Check 1 → Check 2 → Quiet(Checking(Ann)) → Welcome(Ann) → Load 3 → Page(Ann, B(End))
+python3 research/AllowedRequests/check.py
 ```
 
-**一つの関係**　`Spec.yuta` の法則は `conversation(h): Allowed(h, serve(h))` だけ。閉じた `Protocol.yuta` の Initial と Step が各接頭辞の一手を一意に決める。入力は Login・Read・Hear の任意の有限列（右端が最新）。名前は Ann と Bob、合言葉と本文は任意長。再ログインで上書きし、失敗や順序違いで失効する。
-
-`Signed(r,u)` は同名の確認成功後、本人の読み出し成功だけが続く履歴。Load と Page の双方からこの証拠を取り出せる。未要求・別人名義の本文を何か所変えても、以後の同じ入力で要求も返事も変わらない。本人に返した本文も次の入力からは出力に影響しない（`Earlier`）。正常系は任意の過去から本人の OK と本人名義の Note が届く場合の全4手を保証する。外が本人と偽って付けた名義や OK の真偽は観測できない。
-
-**反例**　4件とも `Notes.conversation` に反する。2番目の命令で、任意の適合証明を与えると具体例から空の型 Never が出ることを検査した。各誤実装末尾の `necessary` は `forced` が導く必要条件で、4件とも `the law necessary is false`。Leak は読み出し先が正しくても、Bob の本文だけを A から B に変えると返事が変わる（`changes`）。
-
-**書きにくさと要望**　手書きの `=>` の削減見込み順。
-
-1. 構成子で分けて計算で閉じる枝を一括で証明できれば、`agrees` 4枝、`forget` 6枝、`success` 2枝の計12枝を省ける。`agrees` は同時 match と `_` で既に15末端から4枝に減らした。
-2. 添字で唯一残る構成子の欄を let で取り出せれば、`loads` と `pages` の1枝ずつを省ける。
+番号付きの例・実行12件・反証6件が合格。旧版のレビューは番号を導入する前の記録。

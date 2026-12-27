@@ -1,0 +1,11 @@
+Impl LateNote : Notes {
+  use Protocol; use Counterexamples;
+  fn serve(h) { lateNote(h) }
+}
+
+// forced makes this equality necessary for conversation. The last line must fail.
+Proof ProbeLateNote : Notes for LateNote {
+  use Protocol; use Counterexamples;
+  law impossible(p: (h: History) -> Allowed(h, serve(h))): Never { noLateNote(p) }
+  law necessary: serve(oldNote) == expected(oldNote) { refl }
+}

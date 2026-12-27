@@ -1,17 +1,19 @@
 Proof Safe : Notes for Server {
   use Protocol;
-  law agrees(t: Turn, e: Event): handle(t, e) == rule(t, e) {
-    match (e, t) {
-      (Read(u), Say(Welcome(v))) => refl;
-      (Hear(OK(u)), Ask(Check(v, k))) => refl;
-      (Hear(Note(u, b)), Ask(Load(v))) => refl;
-      _ => refl;
+  law agrees(n: Num, s: Phase, e: Event): handle(n, s, e) == rule(n, s, e) {
+    match e {
+      Login(u, k) => refl;
+      Read(u) => match s { Member(v) => refl; _ => refl; };
+      Hear(i, a) => match equal(i, n) {
+        No => match s { Checking(v) => refl; Loading(v) => refl; _ => refl; };
+        Yes => match (s, a) { (Checking(v), OK(u)) => refl; (Loading(v), Note(u, b)) => refl; _ => refl; };
+      };
     }
   }
   law conversation(h) {
     match h {
       Start => Initial;
-      More(r, e) => rewrite agrees(serve(r), e); Step(r, serve(r), e, conversation(r));
+      More(r, e) => rewrite agrees(count(r), phase(serve(r)), e); Step(r, serve(r), e, conversation(r));
     }
   }
 }

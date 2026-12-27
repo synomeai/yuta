@@ -1,3 +1,4 @@
+// The contract observes turns, not the time or space spent computing them.
 Spec Notes {
   use Protocol;
   fn serve(h: History): Turn;

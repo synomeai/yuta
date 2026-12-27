@@ -1,12 +1,12 @@
 Library Demo {
   use Protocol; use Notes;
-
-  // One actual turn for each prefix, with a fresh login at the start.
-  fn demo(user: Name, key: Word, auth: Answer, target: Name, reply: Answer):
-      (Turn, Turn, Turn, Turn) {
-    let a = More(Start, Login(user, key));
-    let b = More(a, Hear(auth));
-    let c = More(b, Read(target));
-    (serve(a), serve(b), serve(c), serve(More(c, Hear(reply))))
+  // Retry a login. A late answer comes before the new OK.
+  fn demo(a: Answer, b: Word): (Turn, Turn, Turn, Turn, Turn, Turn) {
+    let first = More(Start, Login(Ann, A(End)));
+    let retry = More(first, Login(Ann, B(End)));
+    let late = More(retry, Hear(1, a));
+    let signed = More(late, Hear(2, OK(Ann)));
+    let read = More(signed, Read(Ann));
+    (serve(first), serve(retry), serve(late), serve(signed), serve(read), serve(More(read, Hear(3, Note(Ann, b)))))
   }
 }
