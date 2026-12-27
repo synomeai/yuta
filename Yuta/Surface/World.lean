@@ -169,6 +169,30 @@ def Share.show : Share → String
   | .elsewhere => "used elsewhere; only types and laws may mention it here"
   | .divided others => s!"use it exactly once, here or in {", ".intercalate others}"
 
+/-- Where a single use becomes many, and which local changes checked. -/
+inductive Receiver where
+  | argument | field | binding
+  deriving Inhabited
+
+structure Reused where
+  receiver : Receiver
+  name : String
+  canMatch : Bool
+  canOnce : Bool
+  deriving Inhabited
+
+def Reused.show (r : Reused) (x : String) : String :=
+  let place := match r.receiver with
+    | .argument => if r.name == "" then "an argument" else s!"parameter {r.name}"
+    | .field => if r.name == "" then "a field" else s!"field {r.name}"
+    | .binding => if r.name == "" then "a 'let' binding" else s!"'let' binding {r.name}"
+  let fix := match r.canMatch,r.canOnce with
+    | true,true => " Use 'match' on the value first or declare " ++ r.name ++ " 'once'."
+    | true,false => " Use 'match' on the value first."
+    | false,true => s!" Declare {r.name} 'once'."
+    | false,false => ""
+  s!"a value computed from {x} goes to {place}, which may be used many times.{fix}"
+
 /-- A line of the context of a hole: a name, or a call whose result is there. -/
 structure Known where
   head : String
@@ -194,6 +218,8 @@ structure Hole where
   mine : List String := []
   /-- For each single-use variable of `ctx`, who may use it. -/
   budget : List (Nat × Share) := []
+  /-- A more specific explanation for a refused term, by context slot. -/
+  reused : Thunk (List (Nat × Reused)) := .pure []
   /-- Variables that name a call which waits, each with that call. -/
   calls : List (Expr × Expr) := []
   deriving Inhabited
@@ -246,7 +272,7 @@ inductive Recovery where
   kernel has no other way to say why. -/
   | probe (why : String)
   /-- The kernel has refused the declaration, and is not asked about a proof again. -/
-  | told
+  | told (original : Syn)
   deriving Inhabited
 
 /-- A candidate for an occurrence of a lambda. Slots are in de Bruijn

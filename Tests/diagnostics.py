@@ -44,6 +44,30 @@ told("  fn ack(a: N, b: N): N { match a { Z => Y;\n    S(m) => match b { Z => T;
 # The kernel refuses a whole declaration; the place is found by leaving parts out.
 told("  fn f(r: R, s: R): R { match r { R(a) =>\n    r; } }\n", [(7, "r;")], (1, 0),
      "f does not use every value as declared", "s: use it exactly once here")
+# A single occurrence may sit in a place whose demand is many.
+SAVE = "  fn save(s: R): N { match s { R(x) => x; } }\n"
+LOAD = "  fn load(r: N): R { match r { Z => R(Z); S(n) => R(S(n)); } }\n"
+MATCH = " Use 'match' on the value first."
+BOTH = " Use 'match' on the value first or declare r 'once'."
+for decl, body, start, source, place, hint in [
+    (LOAD, "go(s: R): R { load(save(s)) }", "(save", "s", "parameter r", BOTH),
+    (LOAD, "via(s: R): R { let r = save(s); load(r) }", "let", "s", "'let' binding r", MATCH),
+    ("", "local(s: R): N { let r = save(s); r }", "let", "s", "'let' binding r", BOTH),
+    ("  fn ignore(_: N): N { Z }\n", "anon(state: R): N { ignore(save(state)) }", "(save", "state", "an argument", MATCH),
+    ("", "box(s: R): R { R(save(s)) }", "(save", "s", "a field", MATCH),
+    ("  data D { D(item: N); }\n", "named(s: R): D { D(save(s)) }", "(save", "s", "field item", MATCH),
+    ("", "pair(s: R): (N, N) { (save(s), Z) }", "(save", "s", "a field", MATCH),
+    ("", "apply(s: R, f: N -> N): N { f(save(s)) }", "(save", "s", "an argument", MATCH),
+    ("", "apply(s: R, f: (v: N) -> N): N { f(save(s)) }", "(save", "s", "parameter v", MATCH),
+    ("  fn applyTo(f: N -> N): N { f(Z) }\n", "applyOnce(once g: N -> N): N { applyTo(g) }", "(g)", "g", "parameter f", " Declare f 'once'."),
+    ("  fn twice(x: N): (N, N) { (x, x) }\n", "dup(s: R): (N, N) { twice(save(s)) }", "(save", "s", "parameter x", MATCH),
+    ("  fn twice(f: N -> N): N { f(f(Z)) }\n", "closed(once g: N -> N): N { twice(g) }", "(g)", "g", "parameter f", ""),
+]:
+    told(SAVE + decl + "  fn " + body + "\n", [(7 + decl.count("\n"), start)], (1, 0),
+         f"a value computed from {source} goes to {place}, which may be used many times.{hint}\n")
+# A missing use or two written uses still get the old message.
+for expr, start in [("Z", "Z"), ("add(save(s), save(s))", "(save(s),")]:
+    told(SAVE + "  fn f(s: R): N { " + expr + " }\n", [(7, start)], (1, 0), "s: use it exactly once here")
 # A wrong type inside the term is no wrong use of a value, and its place is found too.
 told("""  data D(n: N, m: N) { D(n: N, m: N): D(n, m); }
   law d(n: N): D(n, add(n, n)) { D(n, add(n, n)) }
