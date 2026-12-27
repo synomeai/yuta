@@ -393,6 +393,20 @@ def moved_cases(count=40):
     texts.append(texts[0].replace("Spec S { use L; fn f: T; }", "Library Q { use R; } Spec S { use L; fn f: T; law l: f == A; }"))
     code, out = yuta("compare", "$0", "$1", "--", "$2", texts=texts)
     assert "S.l is false" in out and "it is no Impl to try here" in out, out
+    # A constructor is what the type asked for makes of its name, and other types may use the name too.
+    texts = ["Spec S { data T { A; B; } fn f: T; }", "Impl I : S { fn f { B } }", "Spec S { data T { A; B; } data U { B; } fn f: T; law l: f == A; }"]
+    code, out = yuta("compare", "$0", "$1", "--", "$2", texts=texts)
+    assert "S.l is false" in out and "no Impl to try" not in out, out
+    # The same with a type and a function of the Impl itself.
+    texts[1] = "Impl I : S { data W { B; C(T); } fn g(w: W): T { match w { B => A; C(t) => t; } } fn f { g(C(B)) } }"
+    code, out = yuta("compare", "$0", "$1", "--", "$2", texts=texts)
+    assert "S.l is false" in out and "no Impl to try" not in out, out
+    # A type of the Impl that is made of another one there.
+    texts = ["Library L { data V { O; } } Library R { data V { O; P; } } Spec S { data T { A; B; } fn f: T; }",
+             "Proof Q : S { use L; } Impl I : S { use Q; data W { C(V); } fn g(w: W): T { match w { C(t) => B; } } fn f { B } }"]
+    texts.append(texts[0].replace("Spec S", "Library Q { use R; } Spec S").replace("fn f: T;", "fn f: T; law l: f == A;"))
+    code, out = yuta("compare", "$0", "$1", "--", "$2", texts=texts)
+    assert "S.l is false" in out and "it is no Impl to try here" in out, out
     # A hole in a body says nothing that could be compared.
     code, out = yuta("compare", "$0", "--", "$1", texts=["Spec S { data T { A; B; } law l: A == A { refl } }", "Spec S { data T { A; B; } law l: A == B { ?x } }"])
     assert code == 1 and out.startswith("unfinished"), out

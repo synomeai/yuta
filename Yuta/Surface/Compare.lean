@@ -53,6 +53,15 @@ private def operations (model : List Module) : List Module :=
   (model.map fun m => {m with items := m.items.filter fun | .fn d => !d.law | _ => true}).filter fun m =>
     m.role == .impl || m.items.any fun i => !(i matches .use ..)
 
+/-- What `ms` declare is the same in both worlds. The terms are compared after
+they were checked: which constructor a name is depends on the type asked for,
+and a type is named by what it is made of. -/
+def alike (ms : List Module) (w w' : World) : Bool :=
+  let own := fun (k : String) => ms.any fun m => k.startsWith (m.name ++ ".")
+  let (d,d') := (w.env.kernel,w'.env.kernel)
+  (d'.bodies.toList.all fun (k,t) => !own k || (d.bodies.get? k).any fun s => d.explicit s == d'.explicit t) &&
+  d'.needs.toList.all fun (k,n) => !own k || (d.needs.get? k).any fun m => m.name == n.name && m.args == n.args
+
 /-- A law of `b`, among `laws` by their names in `v`, that is false for `model`,
 which fills `a`. The operations are the same on both sides, so this decides the
 question. Then the model is read in `b` itself, to see whether it can be shown
@@ -61,17 +70,13 @@ private def countered (v : Versions) (a b model : List Module) (laws : List Stri
   let joint ← (allAtOnce (v.all ++ model)).toOption
   let (k,x)::rest := refuted joint.world laws.contains | none
   let whole := interface a ++ model
-  guard ((openHoles whole).isEmpty && (certify build whole).isOk)
+  guard (openHoles whole).isEmpty
+  let a ← (certify build whole).toOption
   let mine := operations model
   let there := do
-    -- Its words have to mean the same declarations there, and its names be free.
     guard (model.all fun m => !b.any fun n => n.of.isNone && n.name == m.name)
-    let (here,there) := (meant whole,meant (interface b ++ mine))
-    guard (mine.all fun m => m.items.all fun i => i matches .use .. ||
-      match here.lookup (m.name ++ "." ++ i.name),there.lookup (m.name ++ "." ++ i.name) with
-        | some r,some r' => r.item.same r'.item
-        | _,_ => false)
     let b ← (build (interface b ++ mine)).toOption
+    guard (alike mine a.val.world b.world)
     (refuted b.world fun h => ((k,x)::rest).any (·.1 == v.moved h)).head?
   return match there with
     | some (h,y) => (h,y,true)
