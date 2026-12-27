@@ -16,12 +16,14 @@ def groups():
     yield ['exchange',E/'Queue/Spec.yuta',E/'Queue/Chain.yuta','--',E/'Queue/Spec.yuta',E/'Queue/Tagged.yuta','--',E/'Queue/Move.yuta']
 def examples():
     seen=set();idle=set()
+    hits={p:len(re.findall(r'\brewrite\b',re.sub('//.*','',p.read_text()))) for p in E.rglob('*.yuta')}
+    print('rewrite',sum(bool(n) for n in hits.values()),'files',sum(hits.values()),'sites')
     for files in groups():
         rc,o,t=cli('IR',*files)
         print(files[-1].relative_to(E),rc,t,o[:210],flush=True)
         if not rc:seen.update(x for x in files if isinstance(x,Path))
         idle.update(re.findall(r'warning: (.*?:\d+:\d+): this rewrite',o))
-    missing=[x.name for x in E.rglob('*.yuta') if 'rewrite ' in x.read_text() and x not in seen]
+    missing=[x.name for x,n in hits.items() if n and x not in seen]
     print('examples',len(idle),sorted(idle),'missing',missing)
 def limits():
     f=work/'IR/Tests/one_limits.py'

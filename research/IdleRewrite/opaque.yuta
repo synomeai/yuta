@@ -1,6 +1,6 @@
 Spec S { data N { Z; } law ok: Z == Z; }
 Library L {
  use S;
- law copy(x:N): N { rewrite ok; x }
+ fn copy(x:N): N { rewrite ok; x }
  law same(x:N): copy(x) == x { refl }
 }

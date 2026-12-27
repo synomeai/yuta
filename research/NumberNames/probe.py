@@ -3,7 +3,8 @@ from tests import *
 from itertools import product
 def lean(mod):
     return Path('Tests',mod+'.lean').read_text().split('def main (args')[0].split('def main : IO Unit := Tests.')[0].split('\n',1)[1]
-lex=lean('OneLexer').split('/-- Short texts')[0].replace('return same mine lean','''if same mine (lex file src) then return true
+lex=lean('OneLexer').split('/-- Short texts')[0]
+lex+=lex[lex.index('def compare ('):].replace('def compare (','def raw (').replace('return same mine lean','''if same mine (lex file src) then return true
     if let .error e := mine then if let .error f := lex file src then throw (e ++ " vs " ++ f)
     return false''')
 parser=lean('OneParser').split('/-- Programs with one token')[0]
@@ -16,13 +17,13 @@ def main (args : List String) : IO Unit := do
   let [mode,path] := args | throw (IO.userError "mode path")
   let rows := (← IO.FS.readFile path).splitOn "\\n"
   let mut (diff,ok,printed) := (0,0,0)
-  if mode == "lex" then
+  if mode == "lex" || mode == "raw" then
     let w ← OneLexer.load
     let names : OneLexer.Names := w.insts.flatMap fun i => i.ctors.map fun (c,j) => (c,i.family,j)
     let some cut := w.defs.lookup "Lexer.lex" | throw (IO.userError "lexer")
     for s in rows do
       try
-        if ← OneLexer.compare w names cut "test" s then ok := ok+1
+        if ← (if mode == "raw" then OneLexer.raw else OneLexer.compare) w names cut "test" s then ok := ok+1
       catch e =>
         if diff < 6 then IO.println s!"{repr s} {e}"
         diff := diff+1
@@ -52,7 +53,7 @@ if __name__=='__main__':
     alphabet="Aaz0_1'.@/ αあ"
     texts=['-o','A.0 -o','-on','-oA.2']+['A.'+''.join(xs) for xs in product(alphabet,repeat=3)]
     texts+=[''.join(xs) for xs in product("A.a0_'@1-/ ",repeat=3)]
-    for mode,rows in [('lex',texts),('Descent',list(inputs())),('Machine',list(inputs()))]:
+    for mode,rows in [('lex',texts),('raw',texts),('Descent',list(inputs())),('Machine',list(inputs()))]:
         f=work/'inp'
         f.write_text('\n'.join(rows))
         print(run([b,mode,f]),flush=True)

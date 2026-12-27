@@ -1,3 +1,8 @@
-Spec S { data N { Z; } law ok: Z == Z; law copy: N; law same: copy == Z; }
+Spec S { data N { Z; } law ok: Z == Z; }
 Impl I : S { }
-Proof P : S for I { law ok { ?p } law copy { rewrite ok; Z } law same { refl } }
+Proof P : S for I { law ok { ?p } }
+Library L {
+ use S;
+ fn copy(x:N): N { rewrite ok; x }
+ law same(x:N): copy(x) == x { refl }
+}

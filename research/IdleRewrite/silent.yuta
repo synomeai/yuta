@@ -1,0 +1,7 @@
+Library Q {
+ data B { A; D; }
+ fn f(x:B): B { match x { A => D; D => A; } }
+ law go(x:B,e:x == A): A == A {
+   match f(x) { A => { rewrite e; refl }; D => refl; }
+ }
+}
