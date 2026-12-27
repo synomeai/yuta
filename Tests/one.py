@@ -259,11 +259,11 @@ Library U { use Q; data Box { Box(Page); } data L[T] { Nil; Cons(T, L[T]); } %s 
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "Hidden.yuta"
     for body, reason in [
-        ("law bad(once s: State): Z == O { match s { } }", "no cases"),
-        ("law bad(p: Page): Z == O { match p { } }", "no cases"),
-        ("law bad(p: Page): Z == O { match p as e { } }", "no cases"),
-        ("law bad(b: Box): Z == O { match b { Box(p) => match p { }; } }", "no cases"),
-        ("law bad[T](x: T): Z == O { match x { } }", "no cases"),
+        ("law bad(once s: State): Z == O { match s { } }", "not public"),
+        ("law bad(p: Page): Z == O { match p { } }", "not public"),
+        ("law bad(p: Page): Z == O { match p as e { } }", "not public"),
+        ("law bad(b: Box): Z == O { match b { Box(p) => match p { }; } }", "not public"),
+        ("law bad[T](x: T): Z == O { match x { } }", "not public"),
         ("law bad(p: Page): Z == O { match p { X => ?a; } }", "not public"),
         ("law bad(p: Page): Z == O { match p { X => bad(p); } }", "not public"),
         ("law bad(p: Page): Z == O { match p { X(q) => bad(q); } }", "not public"),
@@ -298,7 +298,7 @@ with tempfile.TemporaryDirectory() as d:
         ("", "", "law bad(index c: C): Z == O { match c { C => refl; D(r) => bad(r); } }", "the two sides differ"),
         ("", "", "law bad(index c: C): Z == O { match c { C => bad(c); D(r) => bad(r); } }", "depends on itself"),
         ("", "", "law bad(index c: C): Z == O { match c { D(r) => bad(r); } }", "no case for C"),
-        ("", "", "law bad(index s: State): Z == O { match s { } }", "no cases"),
+        ("", "", "law bad(index s: State): Z == O { match s { } }", "not public"),
         ("", "", "law bad(index s: State): (v(s) == Z, v(s) == O) { (a(s), a(s)) }", "type mismatch"),
         ("", "", "fn dup(c: C): (C, C) { (c, c) }", "exactly once"),
         ("", "", "fn drop(c: C): N { Z }", "exactly once"),
