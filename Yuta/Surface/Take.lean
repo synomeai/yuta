@@ -38,11 +38,12 @@ structure Linking where
   single : Bool := false
 
 /-- A term of the part as the linked program says it, with every body in its place. -/
-def Linking.placed (l : Linking) (t : Expr) : Expr := l.out.env.kernel.view.act (l.names.map.act t)
+def Linking.placed (l : Linking) (t : Expr) : Expr := l.out.env.kernel.view.act (l.names.act t)
 
 def Linking.shape (l : Linking) (f : Family) : Family :=
-  let at_ := fun (m : UK3.SigMap) (f : Family) => (⟨f.indices.map m.act,f.rows.map m.row⟩ : Family)
-  at_ l.out.env.kernel.view (at_ l.names.map f)
+  let view := l.out.env.kernel.view
+  let f := l.names.family f
+  ⟨f.indices.map view.act,f.rows.map view.row⟩
 
 /-- A constant that the part has, for the elaborator. -/
 def Linking.constant (l : Linking) (k : String) (b : Binder) (body : Expr) : Except Refusal Linking := do
@@ -62,6 +63,7 @@ def linkType (w : World) (e : Elaborator) (l : Linking) (k : String) (share hole
     let (j,next) ← atUse (i.ref.show false) l.out (instance_ e.check e.synth ref)
     let l := {l with out := next}
     let l := to l j.family
+    let l := if j.sort.isEmpty then l else {l with names := {l.names with sorts := l.names.sorts.insert k j.sort}}
     -- The hole is a name in the kernel, so the type that fills it gets one there.
     if next.env.kernel.level.contains k then return {l with fills := some k::l.fills}
     let ty := Kernel.typeOfHole (l.shape f)
@@ -91,19 +93,19 @@ def linkType (w : World) (e : Elaborator) (l : Linking) (k : String) (share hole
     if same name shape then found := true
     else if isEq k then name := name ++ "'"
     else throw (.said s!"{k} has two different meanings")
-  let made : Made := .data name share false ⟨f.indices.map l.names.map.act,f.rows.map l.names.map.row⟩ none
+  let made : Made := .data name share false (l.names.family f) none
   let out := if found then out else {out with env := out.env.know made}
   let l := to {l with out} name
   let kernel := l.out.env.kernel.learn w.env.kernel k name fun x => l.names.consts.getD x x
   let out := {out with env := {out.env with kernel}}
   let mut equalities := out.equalities
   if let some (a,_) := w.equalities.find? (·.2 == k) then
-    let a ← compute (l.names.map.act a)
+    let a ← compute (l.names.act a)
     if (equalities.lookup a).isNone then equalities := (a,name)::equalities
   -- A type that fills a later hole may be made of this one.
   let insts := (w.insts.filter (·.family == k)).filterMap fun i =>
     let ref := fillRef out i.ref
-    if out.insts.any (·.ref == ref) then none else some {i with ref, family := name, sort := i.sort.map l.names.map.act}
+    if out.insts.any (·.ref == ref) then none else some {i with ref, family := name, sort := i.sort.map l.names.act}
   return {l with out := {out with equalities, insts := out.insts ++ insts}}
 
 /-- The next function or law of the part `w`. What fills a hole is made at the
@@ -125,9 +127,9 @@ def linkTerm (w : World) (e : Elaborator) (l : Linking) (k : String) (b : Binder
   -- Two parts may contain the same declaration.
   if let some g := out.env.globals.find? (·.name == k) then
     let l' := to l k
-    if (b.mode == .index || g.binding.mode == b.mode) && (out.env.kernel.bodies.get? k).any (fun t => t == l'.names.map.act body || out.env.kernel.view.act t == l'.placed body) then return l'
+    if (b.mode == .index || g.binding.mode == b.mode) && (out.env.kernel.bodies.get? k).any (fun t => t == l'.names.act body || out.env.kernel.view.act t == l'.placed body) then return l'
     throw (.said s!"{k} has two different meanings")
-  let act := l.names.map.act
+  let act := l.names.act
   let l ← l.constant k ⟨b.mode,act b.ty⟩ (act body)
   let defs := if (w.defs.lookup k).isNone then out.defs else (k,expand out.defs (act body))::out.defs
   return to {l with out := {l.out with defs}} k
@@ -135,12 +137,12 @@ def linkTerm (w : World) (e : Elaborator) (l : Linking) (k : String) (b : Binder
 /-- A checked function of a part, in the linked world. -/
 def Renaming.entry (n : Renaming) (out : World) (e : FnEntry) : FnEntry := match e.state with
   | .done f => {e with
-      state := .done {f with ty := expand out.defs (n.map.act f.ty)}
+      state := .done {f with ty := expand out.defs (n.act f.ty)}
       tps := e.tps.map fun (x,t) => (x,fillRef out t)}
   | _ => e
 
 def Renaming.shape (n : Renaming) (out : World) (f : Shape) : Shape :=
-  let go := fun t => expand out.defs (n.map.act t)
+  let go := fun t => expand out.defs (n.act t)
   {f with body := go f.body, small := f.small.map (·.map go)}
 
 /-! ### One declaration at a time

@@ -298,6 +298,12 @@ partial def general (term : Checker) (synth : Synth) (wide : Bool) (t : TRef) : 
     | .fn once m x y => .fn once m (placed x) (placed y)
   let i := (b.insts.find? fun h => placed h.ref == t).getD i
   let some n := b.env.kernel.needs.get? i.family | return none
+  -- A type that refers back to `t` is made together with it, so `t` is not
+  -- something at that type.
+  for a in n.args do
+    if let .global k := a then
+      if let some h := b.insts.find? (·.family == k) then
+        if (← reachable [fill h.ref] []).contains t then return none
   let args ← n.args.mapM fun
     | .global k => do
       if let some h := b.insts.find? (·.family == k) then

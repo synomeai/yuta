@@ -115,6 +115,15 @@ def Versions.changed (v : Versions) : List String :=
     else some s!"{original m.name}.{original i.name}"
   differs ++ added
 
+/-- The modules whose `use` lines differ. The same name may then mean another
+declaration, or none, though no declaration changed. -/
+def importsChanged (old new : List Module) : List String :=
+  old.flatMap fun m => match new.find? (·.name == m.name) with
+    | none => []
+    | some n =>
+      let (us,vs) := ((usesOf m).eraseDups,(usesOf n).eraseDups)
+      (us.filter (!vs.contains ·) ++ vs.filter (!us.contains ·)).map fun x => s!"use {x} in {m.name}"
+
 /-- Check modules with every filler in its place, for programs that work with
 the contents of several parts at once. Whatever is still open is reported. -/
 def allAtOnce (all : List Module) : Err Built := do

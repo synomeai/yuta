@@ -178,9 +178,30 @@ structure Hole where
 structure Renaming where
   fams : Std.HashMap String String := {}
   consts : Std.HashMap String String := {}
+  /-- Types that refer to each other share a family, whose first index tells
+  them apart. So a hole that one of them fills gets this index as well. -/
+  sorts : Std.HashMap String (List Expr) := {}
 
 def Renaming.name (n : Renaming) (k : String) : String := (n.consts.get? k).getD (n.fams.getD k k)
-def Renaming.map (n : Renaming) : UK3.SigMap := ⟨fun k => n.fams.getD k k,fun k => .global (n.consts.getD k k)⟩
+private def Renaming.map (n : Renaming) : UK3.SigMap := ⟨fun k => n.fams.getD k k,fun k => .global (n.consts.getD k k)⟩
+
+private def Renaming.sorted (n : Renaming) (t : Expr) : Expr := if n.sorts.isEmpty then t else go t
+where go : Expr → Expr
+  | .pi k b a t => .pi k b (go a) (go t)
+  | .lam k b a t => .lam k b (go a) (go t)
+  | .app f x => .app (go f) (go x)
+  | .sigma b c a t => .sigma b c (go a) (go t)
+  | .pack s x y => .pack (go s) (go x) (go y)
+  | .split x m t => .split (go x) (go m) (go t)
+  | .fam k xs => .fam k (n.sorts.getD k [] ++ xs.map go)
+  | .intro k j xs => .intro k j (xs.map go)
+  | .elim k p m bs x => .elim k p (go m) (bs.map go) (go x)
+  | t => t
+
+def Renaming.act (n : Renaming) (t : Expr) : Expr := n.map.act (n.sorted t)
+def Renaming.family (n : Renaming) (f : Family) : Family :=
+  let field := fun | .stored b => Field.stored {b with ty := n.sorted b.ty} | .child m xs => .child m (xs.map n.sorted)
+  ⟨f.indices.map n.act,f.rows.map fun r => n.map.row ⟨r.fields.map field,r.result.map n.sorted⟩⟩
 
 /-- What a place in the source stands for, once its type is known. After the
 elaborator nothing reads the short form (`Yuta/Surface/Written.lean`). -/

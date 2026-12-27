@@ -77,7 +77,6 @@ contradiction: nothing can satisfy Queue.puts, Queue.forget together
 | `nothing found`、`no contradiction found` | なし。矛盾がないとは言っていない | 1 |
 
 - `yuta Spec.yuta` だけでも、短い時間で見つかる矛盾は `warning:` として表示する。終了コードは0のままにする。合否は規則だけで決まり、探索が何を見つけるかでは変わらない。何も出ないことは、矛盾がないことを示さない。
-- `yuta compare` は、2つの版で書き方が違う型と関数の名前を `written differently:` に並べる。どの法則も触れない関数の違いは、法則だけを比べても `equivalent` になるため。違う宣言を使っているだけのものと、法則は並べない。
 - `yuta compare` は、比べた仕様が矛盾していれば、それも表示する。矛盾した仕様からは何でも従うため。
 
 [Conflict](../Yuta/Surface/Conflict.lean) の探索は、目標からでなく `Γ` から前に進む。構築子、関数、法則、仮定を、どれも「引数を取って `Γ ⊢ s : A` を作るもの」として同じに扱い、小さい引数から順に当てはめる。等式は簡単な側へ向けて書き換えに使う。`(t: A, P)` は開いて、`t` を新しい名前にする。異なる構築子の等式か、どの構築子でも作れない証拠が出たら終わる。出なければ、値のわからない項を構築子で場合分けする。帰納法は2か所で使う。
@@ -124,9 +123,22 @@ contradiction: nothing can satisfy Queue.puts, Queue.forget together
 
 ## 比較
 
-`A` の穴を未知のまま、`B` だけにある法則を証明できれば、`A` を満たすものは必ず `B` も満たす。両方向を調べ、`equivalent`、`stronger`、`weaker`、`incomparable`、`undecided` のどれかを返す。
+比べるのは法則である。`A` と `B` に共通の型と操作を1つに取り、どう解釈しても `A` の法則が全部成り立てば `B` の法則も成り立つか、を調べる。`A` の穴を未知のまま、`B` だけにある法則を証明できれば、そうである。両方向を調べ、`equivalent`、`stronger`、`weaker`、`incomparable`、`undecided` のどれかを返す。
 
-「従わない」と言うのは、`A` を満たす検査済みの Impl と、`B` の法則が偽になる入力を示せたときだけ。Impl は渡されたものか、生成したものを使う。どちらも見つからなければ、残る法則を Spec の形で表示して `undecided`(終了コード1)とする。その Spec の Proof を3つ目に渡すと、それを使う。
+**`A` の Impl のファイルがそのまま `B` の Impl になる、とは言わない。** 同じ文字でも、2つの Spec で指すものが違えば別の実装になる。たとえば `fn f { g }` の値は、Spec に書かれた `g` の中身で決まる。`f == A` という法則が同じでも、`g` が片方で `A`、片方で `B` なら、この Impl は片方でしか通らない。そこで、法則のほかに違う所を毎回表示する。中身や型の違う宣言は名前で、`use` の違いは `use L in S` の形で並べる。
+
+```text
+equivalent
+the second from the first: no other law to prove
+the first from the second: no other law to prove
+This compares laws about the same operations. Whether an Impl of one fits the other was not checked; besides laws, these differ: S.g
+```
+
+違う宣言を使っているだけのものは並べない。一覧が空でも、移せる保証はない。Impl の補助の関数の名前が、もう一方の Spec の名前とぶつかることがある。移せるかどうかは、移した先で検査すれば分かる。
+
+「従わない」と言うのは、`A` を満たす検査済みの Impl と、`B` の法則が偽になる入力を示せたときだけ。Impl は渡されたものか、生成したものを使う。生成するときは、同じ文字を `B` に入れて読み直しても偽になるものを先に選ぶ。それがなく、文字の指すものが `B` では違うときは、`it is no Impl to try here` と書いて、`A` の側の関数として見せる。どちらも見つからなければ、残る法則を Spec の形で表示して `undecided`(終了コード1)とする。その Spec の Proof を3つ目に渡すと、それを使う。
+
+比べる Spec は先に単独で検査する。`?x` の残る Spec は `unfinished` と断る。
 
 同じ文字の法則でも、使っている補助の関数の意味が違えば、別の法則として扱う。
 
