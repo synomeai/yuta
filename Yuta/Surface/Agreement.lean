@@ -378,15 +378,28 @@ structure Fits (θ : SigMap) (v : View) (c : Case) : Prop where
   defs : Defines θ v.w.defs
   facts : Holds θ c.facts
 
+theorem byNameSame {δ l r} (w : Bodies θ δ) (h : byName δ l r = true) : Agree θ l r :=
+  similarTells w 400 l r 1000 h
+
+/-- The two possible tests when no waiting name remains on the right. -/
+def look (bodies : Names.Bodies) (defs : List (String × Expr)) (facts : List (Expr × Expr))
+    (l r : Expr) : E (Bool × Expr × Expr) := do
+  let opened := openedAt (facts.filter (·.1 matches .global _)) 64
+  if byName bodies (opened l) (opened r) then return (true,l,r)
+  let l ← settleIn defs facts (opened l)
+  let r ← settleIn defs facts (opened r)
+  return (l == r,l,r)
+
 theorem lookSame {v c l r l' r'} (f : Fits θ v c)
     (h : look v.bodies v.w.defs c.facts l r = .ok (true,l',r')) : Agree θ l r := by
   have cl := f.names.closed
   have facts' : Holds θ (c.facts.filter (·.1 matches .global _)) := fun x m => f.facts x (List.mem_filter.mp m).1
+  refine (openedSame cl facts' 64 l).trans (.trans ?_ (openedSame cl facts' 64 r).symm)
   unfold look at h
   dsimp only at h
   split at h
   · rename_i q
-    exact ((openedSame cl facts' _ l).trans (similarTells f.names _ _ _ _ q)).trans (openedSame cl facts' _ r).symm
+    exact byNameSame f.names q
   · simp only [bindOK] at h
     obtain ⟨a,p,b,q,h⟩ := h
     have h := Except.ok.inj h
@@ -409,29 +422,59 @@ theorem runOfE {α} {x : E α} {v c a d} (h : ofE x v c = .ok (a,d)) : x = .ok a
   | error => cases h
   | ok => cases h; exact ⟨rfl,rfl⟩
 
-/-- **A yes means equal**, for every value of the unknown constants that fits
-the case, where no `fn(...)` waits for its argument. -/
-theorem equalSame {n v c c' l r} (f : Fits θ v c) (none : c.waiting = [])
-   
+theorem mentionsNone (t : Expr) : UK3.mentions (fun _ => false) t = false := by
+  induction t using Expr.rec (motive_2 := fun xs => (xs.map (UK3.mentions (fun _ => false))).any id = false)
+    <;> simp_all [UK3.mentions]
+
+def opened (c : Case) := openedAt (c.facts.filter (·.1 matches .global _)) 64
+
+private theorem afterRead {α} (k : View → R α) (v c) : (read >>= k) v c = k v v c := rfl
+private theorem afterGet {α} (k : Case → R α) (v c) : (get >>= k) v c = k c v c := rfl
+private theorem afterWaits {α} (t) (k : Bool → R α) (v c) :
+    (waits t >>= k) v c = k (UK3.mentions (c.waiting.map (·.name)).contains t) v c := rfl
+private theorem afterSettle {α} (t) (k : Expr → R α) (v c) :
+    (settle t >>= k) v c = match settleIn v.w.defs c.facts t with
+      | .ok u => k u v c | .error m => .error (.wrong m) := by
+  change Except.bind (ofE (settleIn v.w.defs c.facts t) v c) _ = _
+  cases settleIn v.w.defs c.facts t <;> rfl
+
+theorem equalQuietRun {n l r v} {c : Case}
+    (quiet : UK3.mentions (c.waiting.map (·.name)).contains (opened c r) = false) :
+    equal (n+1) l r v c = match look v.bodies v.w.defs c.facts l r with
+      | .ok (yes,_,_) => .ok (yes,c) | .error m => .error (.wrong m) := by
+  rw [equal,afterRead,afterGet]
+  unfold look
+  dsimp only
+  split
+  · rename_i yes; rw [ite_eq_left (by exact yes)]; rfl
+  · rename_i no
+    rw [afterWaits, ite_eq_right (by exact fun h => Bool.false_ne_true (quiet.symm.trans h))]
+    rw [ite_eq_right (by exact no),afterSettle]
+    cases settleIn v.w.defs c.facts (openedAt (c.facts.filter (·.1 matches .global _)) 64 l) with
+    | error => rfl
+    | ok x =>
+      dsimp only
+      rw [afterSettle]
+      cases settleIn v.w.defs c.facts (openedAt (c.facts.filter (·.1 matches .global _)) 64 r) <;> rfl
+
+/-- Only the right operand after opening needs to be free of waiting names. -/
+theorem equalQuiet {n v c c' l r} (f : Fits θ v c)
+    (quiet : UK3.mentions (c.waiting.map (·.name)).contains (opened c r) = false)
     (h : equal n l r v c = .ok (true,c')) : Agree θ l r := by
   cases n with
   | zero => cases h
   | succ n =>
-    unfold equal at h
-    obtain ⟨_,_,p,h⟩ := runBind.mp h; cases p
-    obtain ⟨_,_,p,h⟩ := runBind.mp h; cases p
-    obtain ⟨_,_,p,h⟩ := runBind.mp h; cases p
-    obtain ⟨⟨yes,l',r'⟩,_,p,h⟩ := runBind.mp h
-    obtain ⟨p,rfl⟩ := runOfE p
-    cases yes with
-    | true => exact lookSame f p
-    | false =>
-      exfalso
-      dsimp only at h
-      rw [ite_eq_right (by simp)] at h
-      obtain ⟨_,_,q,h⟩ := runBind.mp h; cases q
-      rw [ite_eq_left (by simp [none])] at h
-      cases h
+    rw [equalQuietRun quiet] at h
+    split at h
+    · rename_i q; cases h; exact lookSame f q
+    · cases h
+
+/-- **A yes means equal**, for every value of the unknown constants that fits
+the case, where no `fn(...)` waits for its argument. -/
+theorem equalSame {n v c c' l r} (f : Fits θ v c) (none : c.waiting = [])
+    (h : equal n l r v c = .ok (true,c')) : Agree θ l r := by
+  apply equalQuiet f _ h
+  rw [none]; exact mentionsNone _
 
 section
 open _root_.Param (Sig Types Declared)
@@ -539,6 +582,7 @@ theorem Covered.found {x : R Unit} {v : View} {P : Case → Prop}
     exact ih s m e k z
 
 end Surface.Reread
+#print axioms Surface.Reread.equalQuiet
 #print axioms Surface.Reread.equalSame
 #print axioms Surface.Reread.Agree.inside
 #print axioms Surface.Reread.everywhereCovers

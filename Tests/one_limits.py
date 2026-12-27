@@ -589,6 +589,7 @@ data L[A] { Nil; Cons(A, L[A]); } type U { U(N); } type P { P(U, U); }
 fn map[A, B](f: A -> B, l: L[A]): L[B] { match l { Nil => Nil; Cons(x, r) => Cons(f(x), map(f, r)); } } fn id[A](x: A): A { x }
 %s }"""
 ACCEPTED += [(name, SHORT % program, run, says) for name, program, run, says in [
+    ("what to do with a reply, by cases", "data W { W(N -> N); } fn get(t: W, n: N): N { match t { W(f) => f(n); } } fn ask(q: N, k: N -> W): W { W(fn(h) { match h { 0 => q; S(r) => get(k(r), r); } }) } fn one(r: N): W { W(fn(h) { r }) } fn say(b: N): W { ask(b, fn(r) { match r { 0 => one(1); _ => one(2); } }) } fn f(n: N): N { get(say(7), n) }", ["f", "2"], "2"),
     ("a constructor as an argument", "fn f(l: L[N]): L[N] { map(S, l) }", ["f", "Cons(3, Cons(0, Nil))"], "Cons(4, Cons(1, Nil))"),
     ("its type is known without a goal", "fn f(l: L[N]): L[N] { let r = map(S, l); r }", [], None),
     ("a constructor with some of its fields", "fn f: L[N] -> L[N] { Cons(3) } fn g(l: L[N]): L[N] { f(l) }", ["g", "Nil"], "Cons(3, Nil)"),
