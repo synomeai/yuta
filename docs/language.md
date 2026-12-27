@@ -47,12 +47,14 @@ Proof ByChain : Queue for Chain {
 型引数を持つ Library の関数と法則も同じで、`s[H]` は、`H` の中身を知らないまま1回だけ作り、接続して渡す。部品だけが宣言した型は、中身のわからない型として扱う。例外は、型引数の型が、その型を使う Library の型と互いに参照する場合である。例えば `data K { K0; K1(List[K]); }` の `s[K]` は、部品の中身が見える状態で作る。`K` と `List[K]` は核で1つの族になり、中身のわからない型での `List` とは別の族だからである。
 
 ```sh
-yuta Spec.yuta Client.yuta                       # 穴を残したまま検査
-yuta Spec.yuta Chain.yuta Client.yuta --run two A B   # 部品とつないで実行
-yuta Spec.yuta --fill                            # 実装と証明を探す。法則の矛盾、余分、不足も示す
-yuta --compare A.yuta -- B.yuta                  # 2つの仕様を比べる
-yuta --exchange OLD.yuta -- NEW.yuta             # 動いたまま交換する条件を出す
+yuta Spec.yuta Client.yuta                            # 穴を残したまま検査
+yuta run Spec.yuta Chain.yuta Client.yuta -- two A B  # 部品とつないで実行
+yuta fill Spec.yuta                                   # 実装と証明を探す。法則の矛盾、余分、不足も示す
+yuta compare A.yuta -- B.yuta                         # 2つの仕様を比べる
+yuta exchange OLD.yuta -- NEW.yuta                    # 動いたまま交換する条件を出す
 ```
+
+最初の1語が何をするかを決め、`--` がファイルの組、呼び出しの順に区切る。1語がなければ検査する。`run` という名前のファイルは `./run` と書く。
 
 ## 状態を持つ部品の仕様
 
@@ -78,19 +80,19 @@ law reads(n: Count, s: State, x: Page, xs: Pages, h: Holds(n, s, First(x, xs))):
 まだ書いていない所に `?名前` と書く。書けている所だけが検査され、残りは「使えるもの ⊢ 求める型」の形で表示される。
 
 ```text
-fn add(a: Nat, b: Nat): Nat { match a { Zero => b; Suc(k) => ?step; } }
-law zero(a: Nat): add(a, Zero) == a { match a { Zero => refl; Suc(k) => ?rest; } }
-law suc(a: Nat): add(Suc(Zero), a) == Suc(a) { refl }
+fn add(a: Nat, b: Nat): Nat { match a { 0 => b; S(k) => ?step; } }
+law zero(a: Nat): add(a, 0) == a { match a { 0 => refl; S(k) => ?rest; } }
+law suc(a: Nat): add(1, a) == S(a) { refl }
 ```
 
-`?step` に `Suc(add(k, b))` と書くと、`?rest` の表示は次のようになる。帰納法の仮定も並ぶ。
+`?step` に `S(add(k, b))` と書くと、`?rest` の表示は次のようになる。帰納法の仮定も並ぶ。
 
 ```text
 Draft.yuta:4:75: ?rest
-    a = Suc(k): Nat
+    a = S(k): Nat
     k: Nat
-    zero(k): add(k, Zero) == k
-  ⊢ Suc(add(k, Zero)) == Suc(k)
+    zero(k): add(k, 0) == k
+  ⊢ S(add(k, 0)) == S(k)
 ```
 
 - **仕様の穴も同じ形で出る。** Spec と Impl だけを渡すと、まだない証明が「何を使って何を示すか」として並ぶ。
@@ -132,8 +134,8 @@ Draft.yuta:4:75: ?rest
 | `250` | 型が数を持つとき、その数。パターンにも書ける([決まり](surface/short-forms.md#数の決まり)) |
 | `a == b` | 等しいという命題 |
 | `refl` | 両辺を計算すると同じになる |
-| `absurd(e)` | 起こりえない等式 `e`(例: `Zero == Suc(a)`)から、どんな目標でも閉じる |
-| `inject(e)` | `Suc(a) == Suc(b)` から `a == b` を取り出す。欄が複数なら組になる |
+| `absurd(e)` | 起こりえない等式 `e`(例: `0 == S(a)`)から、どんな目標でも閉じる |
+| `inject(e)` | `S(a) == S(b)` から `a == b` を取り出す。欄が複数なら組になる |
 | `?name` | まだ書いていない所 |
 | `rewrite e;` `rewrite <- e;` | 等式 `e` を使って、示したい式を書き換える |
 
@@ -156,7 +158,7 @@ Draft.yuta:4:75: ?rest
 | 穴 `Γ ⊢ ?m : A` | 型が `Γ → A` の未知の定数を、`Γ` の変数に当てはめたもの |
 | 仕様を使う部品 | 穴を未知のまま検査し、後で中身に置き換えて、全体をもう一度検査 |
 
-できた宣言は、1つずつ検査器を通ったものだけが環境に入る([宣言 Σ](kernel/declarations.md))。`--run` は、実行した結果が核の正規形と同じことも毎回確かめる([計算のしかた](kernel/input-size.md))。
+できた宣言は、1つずつ検査器を通ったものだけが環境に入る([宣言 Σ](kernel/declarations.md))。`yuta run` は、実行した結果が核の正規形と同じことも毎回確かめる([計算のしかた](kernel/input-size.md))。
 
 ### 中身を隠した型
 
@@ -176,7 +178,7 @@ Draft.yuta:4:75: ?rest
 | 法則、関数の型 | 命題や型をもう一度組み立てて、核の型と同じか |
 | 関数の中身 | 場合分けの通り道ごとに一つの等式にする。訳した項を計算すると右辺になるか |
 
-例えば `fn add(a, b) { match a { Zero => b; Suc(k) => Suc(add(k, b)); } }` からは、`add(Zero, b) = b` と `add(Suc(k), b) = Suc(add(k, b))` の二つができる。`b` や `k` は中身の決まらない値のままなので、個別の入力ではなく全部の入力を扱う。
+例えば `fn add(a, b) { match a { 0 => b; S(k) => S(add(k, b)); } }` からは、`add(0, b) = b` と `add(S(k), b) = S(add(k, b))` の二つができる。`b` や `k` は中身の決まらない値のままなので、個別の入力ではなく全部の入力を扱う。
 
 等式の両辺は、まず関数の名前と引数で比べ、違うときだけ関数の中身を開く([Similar](../Yuta/Kernel/UK3/Similar.lean))。一致と答えたら正規形も等しいことを `equalAgrees` で証明した。一致と答えなかったときは、全部開いて計算し直して比べる。名前のまま比べてよいのは、名前の付いた定義を全部開くと、実際に走る本体と同じになる関数だけで、照合のたびに確かめる。
 
@@ -187,9 +189,9 @@ Draft.yuta:4:75: ?rest
 | 基準 | 結果 |
 |---|---|
 | 以前は書けなかった6つの形 | 全部書けて、動く([Words](../Examples/Words.yuta))。一階のものは UK4 のコード生成でも同じ結果([試験](../research/tests/OneCodegen.lean)) |
-| 仕様と証明が同じ書き方 | [Frame](../Examples/Frame/Spec.yuta) の2部品、[コンパイラの正しさ](../Examples/Compiler.yuta)、[本の貸し出し](../Examples/Lending/Spec.yuta) の2部品が合格 |
+| 仕様と証明が同じ書き方 | [Frame](../Examples/Frame/Spec.yuta) の2部品、[コンパイラの正しさ](../Examples/Compiler.yuta)、[本の貸し出し](../Examples/Loans/Spec.yuta) の2部品が合格 |
 | 中身を隠した交換 | [キュー](../Examples/Queue/Spec.yuta) の2部品を、同じ使う側のプログラムとつないで実行。中身をのぞく使う側は拒否 |
-| いちばん大きい証明 | [リングバッファ](../Examples/Ring/Spec.yuta) の5つの法則が合格。検査は約0.7秒(以前の書き方では約54秒)。278件の操作列の結果が、配列で計算した期待値と一致 |
+| 作りを隠した部品 | [容量の決まったキュー](../Examples/Bounded/Spec.yuta) の3部品が同じ法則に合格。48件の操作列の応答が、普通の列で計算した期待値と一致([試験](../Tests/spec_parts.py)) |
 | 書きかけのプログラム | 穴の表示、待つ等式、1回だけの値の分け方、最後まで埋めたときの受理を [Tests/one.py](../Tests/one.py) で確認 |
 | 訳し間違いの発見 | 19の例で、変換後の関数、法則、型を一か所ずつ変えた1492件を、照合がすべて見つけた([試験](../Tests/OneReread.lean))。結果に影響しない変更39件は数えていない |
 | 中身を隠した部品の上の証明 | [Sort](../Examples/Sort/Order.yuta) は、並べ替えの部品の法則だけを使って「結果が整列し、中身が変わらない」を示す。[Machine](../Examples/Machine/Spec.yuta) は、1回の操作が模型と合うなら、どんな操作列でも合うことを、機械の中身を知らずに示す |
@@ -202,7 +204,7 @@ Draft.yuta:4:75: ?rest
 
 ### 検査が速くなった理由
 
-リングバッファの検査は、以前の構文の `verify`(タグ `archive/yuta-old`)で約54秒、`yuta` で約0.7秒。どちらも5つの法則の検査までで、操作列の実行は含まない。証明は書き直したので、同じ証明の比較ではない。
+以前の例 Ring(リングバッファ、main 0f47e5f まで)の検査は、以前の構文の `verify`(タグ `archive/yuta-old`)で約54秒、`yuta` で約0.7秒。どちらも5つの法則の検査までで、操作列の実行は含まない。証明は書き直したので、同じ証明の比較ではない。
 
 | 測ったもの | 以前 | 新しい方 |
 |---|---|---|

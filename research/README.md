@@ -30,10 +30,13 @@
 
 - [yuta の計算を何によって同一視するか](notes/computation.md)　原文、核、機械の計算を、型のある項とその使い方で結ぶ。[Computation.lean](Computation.lean)
 - [通常の受理からどこまで意味保存が従うか](notes/c3.md)　UK-H59。受理だけでは足りない2つの反例と、閉じた呼び出しごとの検査器。[C3.lean](C3.lean)
+- [受理された世界を1回照合して、多数の呼び出しを保証する](C3/acceptance.md)と、その[続報](C3/progress.md)　UK-H59 の続編。全入口の照合、停止、リンク後への持ち越しと、成り立たない主張の反例
 
 ### 部品をつなぐ
 
 - [同じ Spec を何回でも埋める](Instances/README.md)　UK-H62。`use` ごとに埋め方を選ぶ設計と、[反例と証明](Instances/RESULT.md)。
+- [道具の約束を、起きたことの記録で言う](Record/README.md)　UK-H41 の続き。`Careful` の[証明と反例](Record/RESULT.md)、写し、wc、grep を1つの形 `Flow` で埋めたもの。
+- [文脈・判断・置換・簡約からどこまで導けるか](Four/README.md)　UK-H64。交換、部分適用、要求の分解をこの4つから導く定理と、導けないもの(公開名、解の選択、運用方針)の反例
 
 ### K 系列　論理核の実験
 

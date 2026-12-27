@@ -63,7 +63,7 @@ def compare_case(seed):
         # Laws that contradict each other imply everything; a few of those are enough.
         if allowed(a) and allowed(b) or rng.random() < .1:
             break
-    code, out = yuta("--compare", "$0", "--", "$1", texts=[spec(a), spec(b)])
+    code, out = yuta("compare", "$0", "--", "$1", texts=[spec(a), spec(b)])
     says = out.split("\n")[0].split(":")[0]
     x, y = allowed(a), allowed(b)
     truth = "equivalent" if x == y else "stronger" if x < y else "weaker" if x > y else "incomparable"
@@ -96,7 +96,7 @@ def judged(laws, out):
 
 def fill_case(seed):
     laws = random_laws(random.Random(seed))
-    code, out = yuta("$0", "--fill", texts=[spec(laws)])
+    code, out = yuta("fill", "$0", texts=[spec(laws)])
     if code == 0:
         assert allowed(laws), (seed, laws, out)
         judged(laws, out)
@@ -178,9 +178,9 @@ def exchange_case(seed):
              and all((one[1][a, x], two[1][b, x]) in related for a, b in related for x in BITS)
              and all(one[2][a] == two[2][b] for a, b in related))
     ctors = " ".join(f"P{a}{b}: SameState(S{a}, S{b});" for a, b in sorted(related))
-    moved = (f"Impl Move : Exchange {{\n  use A; use {other}';\n  data SameState(a: State, b: State') {{ {ctors} }}\n"
+    moved = (f"Impl Move : Exchange {{\n  use A; use {other}@2;\n  data SameState(a: State, b: State@2) {{ {ctors} }}\n"
              f"  fn moveState(s) {{ match s {{ {' '.join(f'S{a} => S{b};' for a, b in move.items())} }} }}\n}}\n")
-    code, out = yuta("--exchange", "$0", "$1", "--", "$0", "$2", "--", "$3",
+    code, out = yuta("exchange", "$0", "$1", "--", "$0", "$2", "--", "$3",
                      texts=[MACHINE, machine("A", one, apart), machine(other, two, apart), moved])
     assert code == 0 or not out.endswith("exchangeable"), (seed, out)
     if code == 0:
@@ -205,34 +205,47 @@ def swap(text, *pairs):
 def queue_cases():
     """A live queue moves from a chain to a tagged queue."""
     one, two = [HERE / f"Queue/{n}.yuta" for n in ("Spec", "Chain")], [HERE / f"Queue/{n}.yuta" for n in ("Spec", "Tagged")]
-    way = ["--exchange", *one, "--", *two]
+    way = ["exchange", *one, "--", *two]
     move = (HERE / "Queue/Move.yuta").read_text()
     assert yuta(*way, "--", "$0", texts=[move]) == (0, "exchangeable")
-    assert yuta(*way, "--", "$0", "--run", "live", "A", "B", "C", texts=[move]) == (0, "Held(Held(Held(End, A), B), C)")
+    assert yuta(*way, "--", "$0", "--", "live", "A", "B", "C", texts=[move]) == (0, "Held(Held(Held(End, A), B), C)")
     code, out = yuta(*way)
-    assert code == 1 and "law close_same(once s: State, once s_new: State', s_same: SameState(s, s_new)): close(s) == close'(s_new);" in out, out
+    assert code == 1 and "law close_same(once s: State, once s_new: State@2, s_same: SameState(s, s_new)): close(s) == close@2(s_new);" in out, out
     for reason, *pairs in [
         # A move that loses a page, turns two around, or starts afresh.
         ("the two sides differ", ("Front(o, l) => Busy(o, l);", "Front(o, l) => Busy(o, End);")),
         ("the two sides differ", ("Front(o, l) => Front(o, Held(l, x));", "Front(o, l) => Front(x, Held(l, o));")),
         ("", ("match s { Chain(r) => load(front(r)); }", "Idle")),
         # A relation that says too little, or that nothing satisfies.
-        ("expected close(a) == close'(b)", ("close(a) == close'(b)): SameState(a, b)", "End == End): SameState(a, b)"),
+        ("expected close(a) == close@2(b)", ("close(a) == close@2(b)): SameState(a, b)", "End == End): SameState(a, b)"),
          ("Seen(Chain(r), load(front(r)), same(r))", "Seen(Chain(r), load(front(r)), refl)"),
-         ("{ rewrite puts(s, x); rewrite puts'(t, x); rewrite close_same(s, t, h); refl }", "refl")),
-        ("Seen", ("Seen(index a: State, index b: State', close(a) == close'(b)): SameState(a, b);", "")),
+         ("{ rewrite puts(s, x); rewrite puts@2(t, x); rewrite close_same(s, t, h); refl }", "refl")),
+        ("Seen", ("Seen(index a: State, index b: State@2, close(a) == close@2(b)): SameState(a, b);", "")),
         # Laws that stand on each other or on themselves.
         ("calls itself", ("match h { Seen(a, b, e) => e; }", "close_same(s, t, h)")),
         # Nothing else than the exchange may open both versions.
-        ("not public", ("use Chain; use Tagged';", "use Tagged';")),
+        ("not public", ("use Chain; use Tagged@2;", "use Tagged@2;")),
     ]:
         refused(reason, *way, "--", "$0", texts=[swap(move, *pairs)])
+    # A program may already have names that end in a sign.
+    marked = lambda path: path.read_text().replace("Rest", "Rest'").replace("close", "close'").replace("Tagged", "Chain'")
+    texts = [*map(marked, (one[0], one[1], two[1])), marked(HERE / "Queue/Move.yuta")]
+    call = ["exchange", "$0", "$1", "--", "$0", "$2", "--", "$3"]
+    assert yuta(*call, texts=texts) == (0, "exchangeable")
+    assert yuta(*call, "--", "live", "A", "B", "C", texts=texts) == (0, "Held(Held(Held(End, A), B), C)")
+    assert yuta("compare", "$0", "--", "$0", texts=texts)[1].startswith("equivalent")
+    # Only the names of a version have a number, and nothing new takes one.
+    for text in ("Library L@2 { }", "Library L { data A@2 { B; } }", "Library L { data A { B@2; } }", "Library L { data A { B; } fn f@2: A { B } }",
+                 "Library L { data A { B; } fn f(x@2: A): A { B } }", "Library L { data A { B; } fn f(x: A): A { let y@2 = x; B } }",
+                 "Library L { data A { B(A); C; } fn f(x: A): A { match x { B(y@2) => C; C => C; } } }", "Library L { data A[T@2] { B; } }",
+                 "Library L { data A { B; } fn f(x: A) : A -> A { fn(y@2) { y@2 } } }"):
+        refused("is a name of another version", "$0", texts=[text])
     # What a version leaves open is not filled by the move.
     chain = (HERE / "Queue/Chain.yuta").read_text()
-    refused("fills Queue, which belongs to a version", "--exchange", one[0], "--", *two, "--", "$0", texts=[chain + move])
+    refused("fills Queue, which belongs to a version", "exchange", one[0], "--", *two, "--", "$0", texts=[chain + move])
     # A version that does not keep its own Spec is refused before any exchange.
     lossy = swap((HERE / "Queue/Tagged.yuta").read_text(), ("Busy(o, Held(later, x))", "Busy(o, later)"))
-    refused("the two sides differ", "--exchange", *one, "--", one[0], "$1", "--", "$0", texts=[move, lossy])
+    refused("the two sides differ", "exchange", *one, "--", one[0], "$1", "--", "$0", texts=[move, lossy])
 
 
 def spec_cases():
@@ -240,20 +253,20 @@ def spec_cases():
     text = (HERE / "Sort/Spec.yuta").read_text()
     first = swap(text, ("left(Quad(a, b, c, d)) == Quad(min(a, b), max(a, b), c, d)", "first(left(Quad(a, b, c, d))) == min(a, b)"),
                  ("  law lefts", "  fn first(r: Row): Bit { match r { Quad(a, b, c, d) => a; } }\n  law lefts"))
-    proof = "Proof P : Cells' { law lefts'(a, b, c, d) { %s } }"
-    code, out = yuta("--compare", "$0", "--", "$1", "--", "$2", texts=[text, first, proof % "rewrite lefts(a, b, c, d); refl"])
+    proof = "Proof P : Cells@2 { law lefts@2(a, b, c, d) { %s } }"
+    code, out = yuta("compare", "$0", "--", "$1", "--", "$2", texts=[text, first, proof % "rewrite lefts(a, b, c, d); refl"])
     assert "the second from the first: proved" in out, out
-    refused("calls itself", "--compare", "$0", "--", "$1", "--", "$2", texts=[text, first, proof % "lefts'(a, b, c, d)"])
-    refused("the two sides differ", "--compare", "$0", "--", "$1", "--", "$2", texts=[text, first, proof % "refl"])
+    refused("calls itself", "compare", "$0", "--", "$1", "--", "$2", texts=[text, first, proof % "lefts@2(a, b, c, d)"])
+    refused("the two sides differ", "compare", "$0", "--", "$1", "--", "$2", texts=[text, first, proof % "refl"])
     # An Impl of the first Spec among the proofs would settle only its own case.
     hidden = "Spec S { data Bit { L; H; } type T; fn mk: T; fn f(index t: T): Bit; %s }"
     low = "Impl Low : S { type T { One; } fn mk { One } fn f(t) { L } } "
-    for of in ("S'", "S' for Low"):
-        refused("must stay unknown", "--compare", "$0", "--", "$1", "--", "$2",
-                texts=[hidden % "", hidden % "law low(index t: T): f(t) == L;", low + "Proof P : %s { law low'(t) { refl } }" % of])
+    for of in ("S@2", "S@2 for Low"):
+        refused("must stay unknown", "compare", "$0", "--", "$1", "--", "$2",
+                texts=[hidden % "", hidden % "law low(index t: T): f(t) == L;", low + "Proof P : %s { law low@2(t) { refl } }" % of])
     # The same words over a helper that means something else are another law.
     turned = swap(text, ("(High, High) => High; _ => Low;", "(Low, Low) => Low; _ => High;"))
-    code, out = yuta("--compare", "$0", "--", "$1", texts=[text, turned])
+    code, out = yuta("compare", "$0", "--", "$1", texts=[text, turned])
     assert code == 0 and out.startswith("incomparable"), out
     # What no law speaks of may differ all the same, and is named. What only
     # uses it, or writes it with other variables, is not.
@@ -263,13 +276,13 @@ def spec_cases():
     for change, names in [(say, ""), ("fn say(c: B): B { match c { F => T; T => F; } }", ""),
                           ("fn say(b: B): B { b }", "L.say"), (say + " fn more: B { F }", "L.more")]:
         for pair in ([base, swap(base, (say, change))], [swap(base, (say, change)), base]):
-            code, out = yuta("--compare", "$0", "--", "$1", texts=pair)
+            code, out = yuta("compare", "$0", "--", "$1", texts=pair)
             said = [l for l in out.splitlines() if l.startswith("written differently")]
             assert code == 0 and out.startswith("equivalent") and said == ([f"written differently: {names}"] if names else []), (change, out)
     # A hidden type: the given Impl decides that a law does not follow.
     queue, chain = (HERE / "Queue/Spec.yuta").read_text(), HERE / "Queue/Chain.yuta"
     other = swap(queue, ("== Held(close(s), x)", "== Held(End, x)"))
-    code, out = yuta("--compare", "$0", chain, "--", "$1", texts=[queue, other])
+    code, out = yuta("compare", "$0", chain, "--", "$1", texts=[queue, other])
     assert "the second from the first: puts is false at s = Chain(Held(End, A)), x = A" in out, out
 
 
@@ -303,12 +316,12 @@ def hidden_cases():
     specs |= {k: ((HERE / k / "Spec.yuta").read_text(), said) for k, said in
               (("Box", ""), ("Bounded", "=> Saved(State("), ("Loans", "// decided where tried: Loans.holder: holder(open, Novel) == Nobody"))}
     for name, (spec_, said) in specs.items():
-        code, out = yuta("$0", "--fill", texts=[spec_])
+        code, out = yuta("fill", "$0", texts=[spec_])
         assert code == 0 and said in out, (name, out)
         assert yuta("$0", "$1", texts=[spec_, out]) == (0, "checked"), (name, out)
     # A Library is proved from the laws alone, whatever fills them here.
     use = "Library T { use Queue; law q: close(put(start, A)) == Held(End, A) { ?it } }"
-    code, out = yuta("$0", "$1", "--fill", texts=[specs["Queue"][0], use])
+    code, out = yuta("fill", "$0", "$1", texts=[specs["Queue"][0], use])
     assert code == 0 and "rewrite puts(start, A)" in out, out
 
 
@@ -319,18 +332,18 @@ def proof_cases():
         at = text.index(f"  law {name}")
         body = text.index(" {\n", at)
         end = text.index("\n  }", body) + 4
-        code, out = yuta("$0", "--fill", texts=[text[:body] + " { ?it }" + text[end:]])
+        code, out = yuta("fill", "$0", texts=[text[:body] + " { ?it }" + text[end:]])
         assert code == 0 and yuta("$0", texts=[out]) == (0, "checked"), (name, out)
     # User holes must stay distinct from placeholders for the other laws.
     for hole in ("other_T_b", "h0_", "it_rest"):
         src = ("Library T { data N { Z; } law a: (x: N) -> x == x { ?" + hole
                + " } law b: Z == Z { ?b } }")
-        code, out = yuta("$0", "--fill", texts=[src])
+        code, out = yuta("fill", "$0", texts=[src])
         assert code == 0 and yuta("$0", texts=[out]) == (0, "checked"), (hole, out)
     bad = "Library T { data Bit { L; H; } data Bits { E; C(Bit, Bits); } law %s }"
     for law in ("all(a: Bit): a == L { ?it }", "eq(a: Bits, b: Bits): a == b { ?it }",
                 "a1(x: Bit): x == L { a2(x) } law a2(x: Bit): x == L { ?it }"):
-        code, out = yuta("$0", "--fill", texts=[bad % law])
+        code, out = yuta("fill", "$0", texts=[bad % law])
         assert code == 1, (law, out)
 
 

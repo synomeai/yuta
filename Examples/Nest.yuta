@@ -1,12 +1,12 @@
 // Pairs and functions as type arguments, and functions with type parameters
 // that call each other.
 Library Nest {
-  data Nat { Zero; Suc(Nat); }
+  data Nat { 0; S(Nat) = 1; }
   data Bit { No; Yes; }
   data List[T] { Nil; Cons(T, List[T]); }
   data Rose[T] { Node(T, List[Rose[T]]); }
 
-  fn add(a: Nat, b: Nat): Nat { match a { Zero => b; Suc(k) => Suc(add(k, b)); } }
+  fn add(a: Nat, b: Nat): Nat { match a { 0 => b; S(k) => S(add(k, b)); } }
 
   fn zip[A, B](a: List[A], b: List[B]): List[(A, B)] {
     match a {
@@ -19,13 +19,13 @@ Library Nest {
   fn names(l: List[(Nat, Bit)]): List[Nat] { lefts(l) }
 
   fn all(l: List[Nat -> Nat], a: Nat): Nat { match l { Nil => a; Cons(f, r) => all(r, f(a)); } }
-  fn steps(b: Nat): Nat { all(Cons(fn(x) { add(x, b) }, Cons(fn(x) { match x { Zero => b; Suc(k) => k; } }, Nil)), b) }
+  fn steps(b: Nat): Nat { all(Cons(fn(x) { add(x, b) }, Cons(fn(x) { match x { 0 => b; S(k) => k; } }, Nil)), b) }
 
-  fn size[T](t: Rose[T]): Nat { match t { Node(x, ts) => Suc(sizes(ts)); } }
-  fn sizes[T](ts: List[Rose[T]]): Nat { match ts { Nil => Zero; Cons(t, r) => add(size(t), sizes(r)); } }
-  fn depth[T](t: Rose[T], n: Nat): Nat { match t { Node(x, ts) => Suc(depths(ts, n)); } }
+  fn size[T](t: Rose[T]): Nat { match t { Node(x, ts) => S(sizes(ts)); } }
+  fn sizes[T](ts: List[Rose[T]]): Nat { match ts { Nil => 0; Cons(t, r) => add(size(t), sizes(r)); } }
+  fn depth[T](t: Rose[T], n: Nat): Nat { match t { Node(x, ts) => S(depths(ts, n)); } }
   fn depths[T](ts: List[Rose[T]], n: Nat): Nat { match ts { Nil => n; Cons(t, r) => depth(t, depths(r, n)); } }
-  fn count(t: Rose[Bit]): (Nat, Nat) { (size(t), depth(t, Zero)) }
+  fn count(t: Rose[Bit]): (Nat, Nat) { (size(t), depth(t, 0)) }
 
   law same[T](t: Rose[T], index n: Nat): depth(t, n) == add(size(t), n) {
     match t { Node(x, ts) => rewrite sames(ts, n); refl; }
@@ -37,6 +37,6 @@ Library Nest {
     }
   }
   law assoc(index a: Nat, index b: Nat, index c: Nat): add(add(a, b), c) == add(a, add(b, c)) {
-    match a { Zero => refl; Suc(k) => rewrite assoc(k, b, c); refl; }
+    match a { 0 => refl; S(k) => rewrite assoc(k, b, c); refl; }
   }
 }

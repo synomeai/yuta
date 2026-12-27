@@ -4,12 +4,12 @@ Proof Correct : Codegen for Direct {
   }
   // `r` is what is left of the scope after `i` steps of looking for a name.
   law reads(r: Env, i: Nat, index m: Nat, h: Frame, w: Nat, e: load(h, w) == load(frame(r), i)):
-      run(Suc(m), h, slot(bits(r), i, w)) == out(read(r, i)) {
+      run(S(m), h, slot(bits(r), i, w)) == out(read(r, i)) {
     match r {
       Empty => refl;
       Bind(b, v, s) => match i {
-        Zero => match b { Off => refl; On => e; };
-        Suc(j) => reads(s, j, m, h, w, e);
+        0 => match b { Off => refl; On => e; };
+        S(j) => reads(s, j, m, h, w, e);
       };
     }
   }
@@ -17,14 +17,14 @@ Proof Correct : Codegen for Direct {
     match c { None => NoWay; Some(f, t) => Way(f, code(t, l)); }
   }
   law finds(a: Arms, j: Nat, l: Live): find(cases(a, l), j) == way(pick(a, j), l) {
-    match a { NoArms => refl; Arm(f, t, r) => match j { Zero => refl; Suc(i) => finds(r, i, l); }; }
+    match a { NoArms => refl; Arm(f, t, r) => match j { 0 => refl; S(i) => finds(r, i, l); }; }
   }
   fn all_out(r: Results): Outs { match r { Fails => Stops; Oks(vs) => Outs(hold_all(vs)); } }
 
   law same(n: Nat, g: Env, t: Term): run(n, frame(g), code(t, bits(g))) == out(mean(n, g, t)) {
     match n {
-      Zero => refl;
-      Suc(m) => match t {
+      0 => refl;
+      S(m) => match t {
         Var(i) => reads(g, i, m, frame(g), i, refl);
         Type => refl;
         Lam(b, u) => refl;
@@ -53,8 +53,8 @@ Proof Correct : Codegen for Direct {
   }
   law enters(n: Nat, f: Value, v: Value): enter(n, holds(f), holds(v)) == out(apply(n, f, v)) {
     match n {
-      Zero => refl;
-      Suc(m) => match f {
+      0 => refl;
+      S(m) => match f {
         Gone => refl;
         Tree(j, vs) => refl;
         Both(a, x, b, y) => refl;
@@ -64,8 +64,8 @@ Proof Correct : Codegen for Direct {
   }
   law alls(n: Nat, g: Env, xs: Args): runs(n, frame(g), codes(xs, bits(g))) == all_out(means(n, g, xs)) {
     match n {
-      Zero => refl;
-      Suc(m) => match xs {
+      0 => refl;
+      S(m) => match xs {
         NoArgs => refl;
         Arg(b, x, r) => {
           rewrite only_keep(b, x, bits(g)); rewrite same(m, g, keep(b, x)); match mean(m, g, keep(b, x)) {
@@ -78,8 +78,8 @@ Proof Correct : Codegen for Direct {
   }
   law jumps(n: Nat, g: Env, a: Arms, v: Value): jump(n, frame(g), cases(a, bits(g)), holds(v)) == out(choose(n, g, a, v)) {
     match n {
-      Zero => refl;
-      Suc(m) => match v {
+      0 => refl;
+      S(m) => match v {
         Gone => refl;
         Both(b, x, c, y) => refl;
         Closure(h, b, t) => refl;
@@ -96,8 +96,8 @@ Proof Correct : Codegen for Direct {
   law passes(n: Nat, g: Env, a: Arms, f: Fields, vs: Values, h: Value):
       pass(n, frame(g), cases(a, bits(g)), f, hold_all(vs), holds(h)) == out(feed(n, g, a, f, vs, h)) {
     match n {
-      Zero => refl;
-      Suc(m) => match f {
+      0 => refl;
+      S(m) => match f {
         NoFields => refl;
         Field(again, s) => match vs {
           NoValues => refl;

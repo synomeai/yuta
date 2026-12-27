@@ -6,7 +6,7 @@
 
 | 実装 | 役割 | 判断 |
 |---|---|---|
-| `UK2.compute` | 環境と、変数で止まった値による正規化。型の比較、原文の検査、照合、探索で使う | 残す。`--run` の答えも同じ計算 `Kernel.answer` で求める |
+| `UK2.compute` | 環境と、変数で止まった値による正規化。型の比較、原文の検査、照合、探索で使う | 残す。`yuta run` の答えも同じ計算 `Kernel.answer` で求める |
 | `UK3.Closed` | 閉じた項だけの環境評価 | `compute` の特別な場合。UK-H17 で削除 |
 | `M1.Total.nf` | 停止の証明を受け取り、固定上限なしで正規形を返す | [Direct](m1-direct-normalization.md) で内部燃料・再試行も撤廃。M1 の共通実装 |
 | `Surface.Machine` | 実行時に消えるものを省いたコードと、その実行機械 | 役割が違うので残す。必ず結果を返し、`compute` と一致することを証明した |
@@ -46,7 +46,7 @@
 | `elim` の枝が、計算すると関数になる項である | 枝の形が違う |
 | `ghost` の値を計算して、`ghost` の引数に渡す | 値がないと言って止まる |
 
-最後のものは普通の `.yuta` で書ける。`fn outer(ghost p: Nat, n: Nat): Nat { keep(pred(p), n) }`(`keep` の1つ目の引数は `ghost`)は検査に通るが、`--run` が失敗した。
+最後のものは普通の `.yuta` で書ける。`fn outer(ghost p: Nat, n: Nat): Nat { keep(pred(p), n) }`(`keep` の1つ目の引数は `ghost`)は検査に通るが、`yuta run` が失敗した。
 
 規則を次の2つにした。
 

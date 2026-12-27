@@ -1,7 +1,4 @@
 import Yuta.Kernel.Spec.Terms
-import Yuta.Kernel.UK3.Signature
-import Yuta.Kernel.UK3.Iota
-import Yuta.Kernel.Usage.Mode
 
 namespace UK3
 open UK2

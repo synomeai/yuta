@@ -3,8 +3,8 @@ import Yuta.Surface.Approval
 
 /-! Two versions of the same modules, side by side. What both versions say in
 the same words, about the same things, stays one declaration. The rest of the
-second version gets a prime after each name, so `put` and `put'` can be written
-in one program. The result is ordinary source, checked like any other. -/
+second version gets its number after each name, so `put` and `put@2` can be written
+in one program. Nothing else is declared with `@`, so no such name is taken. The result is ordinary source, checked like any other. -/
 namespace Surface
 
 private def named (m : Module) : List Item := m.items.filter fun | .use .. => false | _ => true
@@ -32,7 +32,10 @@ where
     let keep := same.filter fun (_,r) => r.item.uses.all keys.contains
     if keep.length == same.length then keys else shrink keep
 
-def prime (x : String) : String := x ++ "'"
+/-- A name in the second version. -/
+def second (x : String) : String := x ++ "@2"
+/-- The name without its version. -/
+def original (x : String) : String := (x.takeWhile (· != '@')).toString
 
 /-- The interface of a version: what remains when nothing is filled. -/
 def interface (ms : List Module) : List Module := ms.filter (·.of.isNone)
@@ -49,7 +52,7 @@ structure Versions where
 
 /-- The key in the second version. -/
 def Versions.moved (v : Versions) (k : String) : String :=
-  if v.same.contains k then k else ".".intercalate ((k.splitOn ".").map prime)
+  if v.same.contains k then k else ".".intercalate ((k.splitOn ".").map second)
 
 def Versions.all (v : Versions) : List Module := v.old ++ v.new
 
@@ -59,7 +62,7 @@ def Item.called (x : String) : Item ν → Item ν
   | i => i
 
 /-- A declaration as the second version has it if nothing changed. -/
-def Versions.other (v : Versions) (i : Item Name) : Item Name := (i.keys v.moved).called (prime i.name)
+def Versions.other (v : Versions) (i : Item Name) : Item Name := (i.keys v.moved).called (second i.name)
 
 /-- Put two versions into one program. Afterwards every name is read again: it
 has to mean what it meant when the versions were apart. Words that mean nothing
@@ -75,28 +78,23 @@ def sideBySide {p q : Builder} (old : Readable p) (new : Readable q) (holes : Bo
     for m in all do
       for i in named m do settled all m i.pos i.name (i.resolve (.at all m)).item.names
   let v : Versions := ⟨old,[],common old new holes,meant old,[]⟩
-  let taken := fun (xs : List String) (x : String) => do
-    if xs.contains (prime x) then throw s!"{prime x} is already a name; two versions need it for the new {x}"
-  for m in new do
-    taken ((old ++ new).map (·.name)) m.name
-    for i in named m do unless v.same.contains (m.name ++ "." ++ i.name) do taken ((named m).map (·.name)) i.name
-  let module_ := fun x => if new.any (·.name == x) then prime x else x
+  let module_ := fun x => if new.any (·.name == x) then second x else x
   let outline := new.map fun m =>
     let (shared,own) := (named m).partition fun i => v.same.contains (m.name ++ "." ++ i.name)
     ({m with
-      name := prime m.name, of := m.of.map module_, via := m.via.map module_
+      name := second m.name, of := m.of.map module_, via := m.via.map module_
       items := (if shared.isEmpty then [] else [.use m.pos m.name]) ++
-        (usesOf m).map (.use m.pos ∘ module_) ++ own.map fun i => i.called (prime i.name)} : Module)
+        (usesOf m).map (.use m.pos ∘ module_) ++ own.map fun i => i.called (second i.name)} : Module)
   let was := meant new
   let moved ← (new.zip outline).mapM fun (m,m') => do
     let s := Place.at (old ++ outline) m'
     return {m' with items := ← m'.items.mapM fun i => do
       if i matches .use .. then return i
-      let some r := was.lookup (m.name ++ "." ++ (i.name.dropEnd 1).toString) | return i
+      let some r := was.lookup (m.name ++ "." ++ original i.name) | return i
       let r := {r with item := v.other r.item}
       let i := r.write s
       unless (i.resolve s).item.same r.item do
-        fail i.pos s!"{(i.name.dropEnd 1).toString} would mean something else beside the other version"
+        fail i.pos s!"{original i.name} would mean something else beside the other version"
       return i}
   return {v with new := moved, after := meant (old ++ moved)}
 
@@ -114,7 +112,7 @@ def Versions.changed (v : Versions) : List String :=
   let known := olds.map (v.moved ·.1)
   let added := v.new.flatMap fun m => (named m).filterMap fun i =>
     if i matches .fn {law := true, ..} || known.contains (m.name ++ "." ++ i.name) then none
-    else some s!"{m.name.dropEnd 1}.{i.name.dropEnd 1}"
+    else some s!"{original m.name}.{original i.name}"
   differs ++ added
 
 /-- Check modules with every filler in its place, for programs that work with
@@ -255,7 +253,7 @@ def Versions.exchange (v : Versions) : Err Module := do
     let mut moves : List (Item Name) := []
     let mut laws : List (Item Name) := []
     for m in specs do
-      unless v.new.any (·.name == prime m.name) do fail m.pos s!"the new version has no Spec {m.name}"
+      unless v.new.any (·.name == second m.name) do fail m.pos s!"the new version has no Spec {m.name}"
       for i in open_ m do
         let key := m.name ++ "." ++ i.name
         let some r := v.before.lookup key | continue
@@ -286,7 +284,7 @@ def Versions.exchange (v : Versions) : Err Module := do
     return (moves,laws)
   let ((moves,laws),st) ← go.run {}
   let items := st.made.map (fun (_,d) => Item.data d) ++ moves ++ laws
-  let spec : Module := {pos := home.pos, role := .spec, name := "Exchange", items := specs.flatMap fun m => [Item.use m.pos m.name,.use m.pos (prime m.name)]}
+  let spec : Module := {pos := home.pos, role := .spec, name := "Exchange", items := specs.flatMap fun m => [Item.use m.pos m.name,.use m.pos (second m.name)]}
   let blank := fun (i : Item Name) => (Id.run (i.walk (m := Id) (fun _ => "") (fun p _ ts => .name p "" ts) (fun _ => "")) : Item)
   let s := Place.at (v.all ++ [spec]) {spec with items := spec.items ++ items.map blank}
   let s := {s with all := v.all ++ [s.home]}

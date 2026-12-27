@@ -1,5 +1,5 @@
-import Yuta.Kernel.Parameters.Decide
 import Yuta.Kernel.M1.Real
+import Yuta.Kernel.Parameters.Check
 
 /-! What a term may consume. A column keeps the types and bodies of its
 constants with every older body unfolded. A term is written with the names, is

@@ -1,4 +1,4 @@
-"""Recheck the closed programs, one at a time. No host, smoke tests or --run."""
+"""Recheck the closed programs, one at a time. No host, smoke tests or `yuta run`."""
 import os
 from pathlib import Path
 import subprocess
@@ -18,7 +18,7 @@ FLOW = HERE / 'Flow.yuta'
 IDENTITY = HERE / 'CopyFlow.yuta'
 
 
-def check(label, *files):
+def check(label, *files, refused=None):
     start = monotonic()
     if CAREFUL in files:
         files = ("Outside/Tool.yuta", *files)
@@ -28,6 +28,11 @@ def check(label, *files):
             env=dict(os.environ, LEAN_NUM_THREADS='2'), timeout=60)
     except subprocess.TimeoutExpired:
         sys.exit(f'{label} exceeded 60 seconds')
+    if refused:
+        if result.returncode != 1 or refused not in result.stderr:
+            sys.exit(f'{label} was not refused\n{result.stdout}{result.stderr}')
+        print(f'{label:20} refused  {monotonic()-start:.2f}s', flush=True)
+        return
     if result.returncode or result.stdout.strip() != 'checked':
         sys.exit(f'{label} failed\n{result.stdout}{result.stderr}')
     print(f'{label:20} checked  {monotonic()-start:.2f}s', flush=True)
@@ -41,7 +46,8 @@ if __name__ == '__main__':
             check(case, COPY, path)
     check('World', HERE / 'Limits.yuta')
     check('Repeat', COPY, CAREFUL, HERE / 'Repeat.yuta')
-    check('Ambiguous codes', HERE / 'Collision.yuta', CAREFUL, FLOW, IDENTITY)
+    # Equal numbers would keep every other law, so `Promises` asks for `apart`.
+    check('Ambiguous codes', HERE / 'Collision.yuta', CAREFUL, FLOW, IDENTITY, refused='apart')
     check('0 Promises + Copy', COPY, CAREFUL, 'Copy/Copy.yuta', 'Copy/Safe.yuta', HERE / 'Necessary.yuta')
     check('4 Strict', COPY, HERE / 'FromStrict.yuta', CAREFUL, HERE / 'StrictCopy.yuta')
     check('1 Flow', COPY, CAREFUL, FLOW, IDENTITY)

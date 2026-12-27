@@ -20,8 +20,9 @@
 
 | 例 | 内容 |
 |---|---|
-| [Lending](Lending/Spec.yuta)、[Loans](Loans/Spec.yuta) | 本の貸し出し窓口 |
-| [Bounded](Bounded/Spec.yuta)、[Ring](Ring/Spec.yuta)、[History](History.yuta) | 置き場所の数が決まったキューと、操作の列 |
+| [Loans](Loans/Spec.yuta) | 本の貸し出し窓口 |
+| [Shelf](Shelf.yuta) | 長さの決まっていない棚の上を動いて貸し出す |
+| [Bounded](Bounded/Spec.yuta)、[History](History.yuta) | 置き場所の数が決まったキューと、操作の列 |
 | [Policy](Policy/Spec.yuta) | 仕様が選択を残し、実装が選ぶ |
 | [Box](Box/Spec.yuta) | 法則だけで知られる入れ物 |
 | [Machine](Machine/Spec.yuta)、[Switch](Switch.yuta) | 状態を持つ部品と、操作の列についての法則 |

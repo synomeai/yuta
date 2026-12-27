@@ -1,11 +1,11 @@
 // A compiler for sums and its correctness, for every later program and stack.
 Library Compiler {
-  data Num { Zed; Suc(Num); }
+  data Num { 0; S(Num) = 1; }
   data Term { Lit(Num); Add(Term, Term); }
   data Code { Halt; Push(Num, Code); Sum(Code); }
   data Stack { Bottom; Top(Num, Stack); }
 
-  fn add(a: Num, b: Num): Num { match b { Zed => a; Suc(k) => Suc(add(a, k)); } }
+  fn add(a: Num, b: Num): Num { match b { 0 => a; S(k) => S(add(a, k)); } }
   fn value(t: Term): Num { match t { Lit(n) => n; Add(a, b) => add(value(a), value(b)); } }
   fn compile(t: Term, k: Code): Code {
     match t { Lit(n) => Push(n, k); Add(a, b) => compile(a, compile(b, Sum(k))); }

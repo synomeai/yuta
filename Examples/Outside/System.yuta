@@ -11,4 +11,6 @@ Library System {
   data Reply { Got(Bytes); Eof; Done; Failed; Silent; }
   // `Stop` has the number for the shell.
   data Turn { Ask(Request); Stop(Byte); }
+  // Whether the shell can tell these numbers apart.
+  fn differ(n: Byte, k: Byte): Bit { let (c, d) = addByte(n, flipByte(k), 0); match d { 255 => 0; _ => 1; } }
 }

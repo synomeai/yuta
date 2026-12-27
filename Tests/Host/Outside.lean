@@ -140,7 +140,7 @@ def constructors {all : List Module} (c : Closed build all) (own : List Module) 
     let f := UK2.Expr.intro key j ((List.range args.length).reverse.map .var)
     return ((key,j),← c.load (args.foldr (.lam .many (.pass .reuse)) f) (args.foldr (.pi .many (.pass .reuse)) (.fam key [])))).flatten
 
-/-- The machine of `yuta --run`, where each application is proved (`Fed.apply`). -/
+/-- The machine of `yuta run`, where each application is proved (`Fed.apply`). -/
 def proved {all : List Module} (c : Closed build all) (made : List ((String × Nat) × Fed c.world.env.kernel)) : Machines where
   V := Fed c.world.env.kernel
   R := Machine.Value

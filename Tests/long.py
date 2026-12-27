@@ -70,13 +70,13 @@ def tokens(s):
 
 def run(path, function, *inputs):
     start = time.time()
-    p = subprocess.run([BIN, path, "--run", function, "-"], input="\t".join(inputs) + "\n",
+    p = subprocess.run([BIN, "run", path, "--", function, "-"], input="\t".join(inputs) + "\n",
                        capture_output=True, text=True, timeout=60)
     assert p.returncode == 0, (function, p.stderr[:300])
     return p.stdout.strip(), time.time() - start
 
 
-sources = [ROOT / "Examples" / n for n in ("Frame/Spec.yuta", "Laws.yuta", "Ring/Proof.yuta")]
+sources = [ROOT / "Examples" / n for n in ("Frame/Spec.yuta", "Laws.yuta", "Bounded/Proof.yuta")]
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "Long.yuta"
     path.write_text(program())

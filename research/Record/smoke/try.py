@@ -48,7 +48,7 @@ def nest(h):
     for c in h: r=f"Then({r},{A[c]})"
     return r
 def run(fs,fn,lines):
-    p=subprocess.run([Y,*fs,'--run',fn,'-'],input="\n".join(lines)+"\n",capture_output=True,text=True,cwd=E)
+    p=subprocess.run([Y,'run',*fs,'--',fn,'-'],input="\n".join(lines)+"\n",capture_output=True,text=True,cwd=E)
     assert p.returncode==0,(p.stdout[-500:],p.stderr[-800:])
     out=p.stdout.splitlines(); assert len(out)==len(lines),out[:3]; return out
 def parse(l):

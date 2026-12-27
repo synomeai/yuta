@@ -22,7 +22,7 @@ def verdict(direct):
 # wrong bit, and an arm is compiled in another scope.
 for old, new, law, why in [
     ("Off => Absent; On => c;", "Off => c; On => c;", "only_keep", "the two sides differ"),
-    ("On => Slot(whole)", "On => Slot(Zero)", "reads", "type mismatch"),
+    ("On => Slot(whole)", "On => Slot(0)", "reads", "type mismatch"),
     ("Pair(a, only", "Pair(b, only", "same", "the two sides differ"),
     ("Case(f, code(t, l)", "Case(f, code(t, Has(On, l))", "finds", "the two sides differ"),
 ]:

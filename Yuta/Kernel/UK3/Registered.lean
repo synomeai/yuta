@@ -1,4 +1,5 @@
 import Yuta.Kernel.UK3.Fundamental
+import Yuta.Kernel.UK3.Subject
 
 -- The environment audit supplies every premise about declared families.
 namespace UK3

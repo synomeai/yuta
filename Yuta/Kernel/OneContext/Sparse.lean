@@ -1,4 +1,3 @@
-import Yuta.Kernel.OneContext.Rules
 import Yuta.Kernel.M1.Real
 
 /-! Demands as data. A demand gives a number for every name, and nearly all of

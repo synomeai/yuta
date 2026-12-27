@@ -6,10 +6,10 @@
 
 | 機能 | 穴 | コマンド |
 |---|---|---|
-| 仕様からの生成 | Spec の関数と法則 | `yuta SPEC --fill [N]` |
-| 書きかけの候補の探索 | 本体の中の `?name` | `yuta FILES --fill [N]` |
-| 2つの仕様の比較 | 相手だけにある法則 | `yuta --compare A… -- B… [-- PROOF…]` |
-| 動いている状態の交換 | 状態の関係、移す関数、操作ごとの法則 | `yuta --exchange OLD… -- NEW… [-- MOVE…] [--run F …]` |
+| 仕様からの生成 | Spec の関数と法則 | `yuta fill SPEC [N]` |
+| 書きかけの候補の探索 | 本体の中の `?name` | `yuta fill FILES [N]` |
+| 2つの仕様の比較 | 相手だけにある法則 | `yuta compare A… -- B… [-- PROOF…]` |
+| 動いている状態の交換 | 状態の関係、移す関数、操作ごとの法則 | `yuta exchange OLD… -- NEW… [-- MOVE… [-- F …]]` |
 
 **探索は受理に関わらない。** [Search](../Yuta/Surface/Search.lean) が出した項は一度文字にし、構文解析、検査、[照合](language.md#書いた通りに訳されたかの照合)をやり直してから答えにする。候補を1手進めるときは、他の証明を未知のまま検査する。これは [UK-H15](kernel/uk-hole-order.md) の、穴を1つずつ検査してよい条件に当たる。
 
@@ -50,17 +50,17 @@ law lends(d: Desk, k: Kept(d), b: Book, m: Member, free: holder(d, b) == Nobody)
 | 仕様 | 実装 | 証明 | 原因 |
 |---|---|---|---|
 | `Policy` | 見つからない | | 法則が、構成子の多い関係 `Allowed(o, …)` で書かれている。どの構成子を選ぶかは実装の自由で、法則からは1つに決まらない |
-| `Lending` | `run(p) = desk(p)` と読める | `until_returned` だけ残る | 法則より強い補題を、自分で立てて帰納法で示す必要がある |
-| `Ring` | 見つからない | | 状態の中身は見えているが、`Script` についての再帰と、その間保たれる性質の両方を考え出す必要がある |
+| `Lending`(main 0f47e5f まで) | `run(p) = desk(p)` と読める | `until_returned` だけ残る | 法則より強い補題を、自分で立てて帰納法で示す必要がある |
+| `Ring`(main 0f47e5f まで) | 見つからない | | 状態の中身は見えているが、`Script` についての再帰と、その間保たれる性質の両方を考え出す必要がある |
 
 ## 仕様の矛盾
 
 仕様は穴の文脈 `Γ`(型、関数、法則)である。`Γ ⊢ t : Never` となる `t` があれば、仕様は矛盾している。`Never` は構築子のない型。このとき `Γ` を埋めるものはない。埋めるものがあれば、`t` の穴を埋めた項が空の型の閉じた証明になり、核の無矛盾性に反するからである。穴が残る文脈から埋めた文脈へ移すこの1行は、まだ Lean の定理にしていない。
 
-コマンドは足していない。矛盾の証明も穴 `Γ ⊢ ?no : Never` の1つなので、`--fill` が埋める。
+コマンドは足していない。矛盾の証明も穴 `Γ ⊢ ?no : Never` の1つなので、`yuta fill` が埋める。
 
 ```text
-$ yuta Spec.yuta --fill
+$ yuta fill Spec.yuta
 contradiction: nothing can satisfy Queue.puts, Queue.forget together
   1. close(put(start, A)) == Held(close(start), A)    (puts(start, A))
   2. close(put(start, A)) == close(start)    (forget(start, A))
@@ -68,7 +68,7 @@ contradiction: nothing can satisfy Queue.puts, Queue.forget together
   4. impossible: no value is a part of itself    (by induction, from 3)
 ```
 
-`--fill` の答えは3つに分かれる。
+`yuta fill` の答えは3つに分かれる。
 
 | 答え | 根拠 | 終了コード |
 |---|---|---|
@@ -77,13 +77,13 @@ contradiction: nothing can satisfy Queue.puts, Queue.forget together
 | `nothing found`、`no contradiction found` | なし。矛盾がないとは言っていない | 1 |
 
 - `yuta Spec.yuta` だけでも、短い時間で見つかる矛盾は `warning:` として表示する。終了コードは0のままにする。合否は規則だけで決まり、探索が何を見つけるかでは変わらない。何も出ないことは、矛盾がないことを示さない。
-- `--compare` は、2つの版で書き方が違う型と関数の名前を `written differently:` に並べる。どの法則も触れない関数の違いは、法則だけを比べても `equivalent` になるため。違う宣言を使っているだけのものと、法則は並べない。
-- `--compare` は、比べた仕様が矛盾していれば、それも表示する。矛盾した仕様からは何でも従うため。
+- `yuta compare` は、2つの版で書き方が違う型と関数の名前を `written differently:` に並べる。どの法則も触れない関数の違いは、法則だけを比べても `equivalent` になるため。違う宣言を使っているだけのものと、法則は並べない。
+- `yuta compare` は、比べた仕様が矛盾していれば、それも表示する。矛盾した仕様からは何でも従うため。
 
 [Conflict](../Yuta/Surface/Conflict.lean) の探索は、目標からでなく `Γ` から前に進む。構築子、関数、法則、仮定を、どれも「引数を取って `Γ ⊢ s : A` を作るもの」として同じに扱い、小さい引数から順に当てはめる。等式は簡単な側へ向けて書き換えに使う。`(t: A, P)` は開いて、`t` を新しい名前にする。異なる構築子の等式か、どの構築子でも作れない証拠が出たら終わる。出なければ、値のわからない項を構築子で場合分けする。帰納法は2か所で使う。
 
 - 値が自分自身の部分に等しい、という等式を否定するとき。
-- `u(c) == d` が、どの小さい値 `x` でも `u(x) == e`(`e` は `d` と異なる)に反するとき。`for every x: u(x) == e` を補題として `--fill` と同じ探索で証明する。
+- `u(c) == d` が、どの小さい値 `x` でも `u(x) == e`(`e` は `d` と異なる)に反するとき。`for every x: u(x) == e` を補題として `yuta fill` と同じ探索で証明する。
 
 見つかったら、使った法則を1つずつ外して探し直し、残った組を表示する。
 
@@ -98,7 +98,7 @@ contradiction: nothing can satisfy Queue.puts, Queue.forget together
 
 ## 余分な法則
 
-法則 `L` を除いた仕様 `Γ∖L` が元の仕様 `Γ` に求めるものをすべて与えるなら、`L` は余分である。これは下の比較 `Γ∖L` 対 `Γ` そのものなので、`--fill` は法則ごとに比較を呼ぶ。後ろの法則から試し、余分と示せたものは除いたまま次へ進む。互いに従う2つの法則は片方だけが挙がり、挙がった法則は全部まとめて消せる。
+法則 `L` を除いた仕様 `Γ∖L` が元の仕様 `Γ` に求めるものをすべて与えるなら、`L` は余分である。これは下の比較 `Γ∖L` 対 `Γ` そのものなので、`yuta fill` は法則ごとに比較を呼ぶ。後ろの法則から試し、余分と示せたものは除いたまま次へ進む。互いに従う2つの法則は片方だけが挙がり、挙がった法則は全部まとめて消せる。
 
 ```text
 // redundant: Ok.c follows from Ok.b: b(S(Z))
@@ -109,7 +109,7 @@ contradiction: nothing can satisfy Queue.puts, Queue.forget together
 
 ## 足りない約束
 
-観測 `o` と答え `v` について、`Γ` と `Γ, o == v` を比べる。異なる2つの答え `v`、`w` のどちらを足しても埋められるなら、`Γ` は `o` を決めていない。`o == v` が `Γ` から従うか、他の答えがすべて矛盾するなら、`Γ` は `o` を `v` に決めている。`--fill` は、仕様を埋められたときに続けて調べる。
+観測 `o` と答え `v` について、`Γ` と `Γ, o == v` を比べる。異なる2つの答え `v`、`w` のどちらを足しても埋められるなら、`Γ` は `o` を決めていない。`o == v` が `Γ` から従うか、他の答えがすべて矛盾するなら、`Γ` は `o` を `v` に決めている。`yuta fill` は、仕様を埋められたときに続けて調べる。
 
 ```
 // not decided by the laws: get(new) may be L or H
@@ -132,18 +132,18 @@ contradiction: nothing can satisfy Queue.puts, Queue.forget together
 
 ## 交換
 
-2つの版を1つのプログラムに並べ、新しい版の名前に `'` を付ける。そこから、Spec の型を二項の論理関係に翻訳した Spec `Exchange` を作る。[UK-H16](kernel/uk-observation.md) の `Sim` を、関数を引数に取らない型について書いたものに当たる。
+2つの版を1つのプログラムに並べ、2つの版で違う宣言は、新しい版の名前の後ろに版の番号 `@2` を付ける(`State@2`、`Tagged@2`)。`@` の付く名前は、`Exchange` を埋めるときや比較の証明で読むだけで、プログラムの中で新しく宣言することはできない。だから、どんな名前の付いたプログラムでも並べられる。そこから、Spec の型を二項の論理関係に翻訳した Spec `Exchange` を作る。[UK-H16](kernel/uk-observation.md) の `Sim` を、関数を引数に取らない型について書いたものに当たる。
 
 ```text
-data SameState(a: State, b: State');                    // 選ぶ関係
-fn moveState(s: State): State';                         // 移す関数
+data SameState(a: State, b: State@2);                    // 選ぶ関係
+fn moveState(s: State): State@2;                         // 移す関数
 law movedState(once s: State): SameState(s, moveState(s));
-law start_same: SameState(start, start');
-law put_same(once s: State, once s_new: State', s_same: SameState(s, s_new), x: Page): SameState(put(s, x), put'(s_new, x));
-law close_same(once s: State, once s_new: State', s_same: SameState(s, s_new)): close(s) == close'(s_new);
+law start_same: SameState(start, start@2);
+law put_same(once s: State, once s_new: State@2, s_same: SameState(s, s_new), x: Page): SameState(put(s, x), put@2(s_new, x));
+law close_same(once s: State, once s_new: State@2, s_same: SameState(s, s_new)): close(s) == close@2(s_new);
 ```
 
-`MOVE` を渡さないと、この Spec を表示する。渡すと検査し、`--run` では古い版の状態を新しい版に移して動かせる。状態が有限なら、関係と移す関数だけを書けば、証明は探索で見つかることが多い。[キューの例](../Examples/Queue/Move.yuta)では、古いキューに2ページ入れたまま、新しいキューに移して続ける。
+`MOVE` を渡さないと、この Spec を表示する。渡すと検査し、さらに `-- F …` を続けると、古い版の状態を新しい版に移して動かせる。状態が有限なら、関係と移す関数だけを書けば、証明は探索で見つかることが多い。[キューの例](../Examples/Queue/Move.yuta)では、古いキューに2ページ入れたまま、新しいキューに移して続ける。
 
 以前の `exchange` は、2つの実装が同じ仕様に合格するかを調べるもので、状態は移さなかった。状態を移すのは新しい機能になる。
 

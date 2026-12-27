@@ -1,12 +1,12 @@
 // Six steps sort every row and keep what is in it, for any filled Cells.
 Library Order {
   use Cells;
-  data Nat { Zero; Suc(Nat); }
+  data Nat { 0; S(Nat) = 1; }
 
   fn arrange(r: Row): Row { left(middle(right(left(middle(left(r)))))) }
 
-  fn add(a: Nat, b: Nat): Nat { match a { Zero => b; Suc(m) => Suc(add(m, b)); } }
-  fn one(a: Bit): Nat { match a { Low => Zero; High => Suc(Zero); } }
+  fn add(a: Nat, b: Nat): Nat { match a { 0 => b; S(m) => S(add(m, b)); } }
+  fn one(a: Bit): Nat { match a { Low => 0; High => 1; } }
   fn highs(r: Row): Nat { match r { Quad(a, b, c, d) => add(one(a), add(one(b), add(one(c), one(d)))); } }
   fn sorted(r: Row): Bit {
     match r { Quad(a, b, c, d) => min(le(a, b), min(le(b, c), le(c, d))); }

@@ -1,6 +1,7 @@
 // A tool that writes a file, and what it promises whatever the outside chooses. What the
 // output is and what the numbers mean is not for the tool to say: whoever uses it
-// writes `Library Wanted` first, with `makes`, `code`, `kept` and `unsure`.
+// writes `Library Wanted` first, with `makes`, `code`, `kept` and `unsure`, and the law
+// `apart`: without it `Promises` is refused, since equal numbers would say nothing.
 Spec Careful {
   use Word; use Bytes; use System; use World; use Wanted;
   data State;
@@ -155,6 +156,9 @@ Library Promises {
       (s, ({ rewrite e; refl }, v));
     }
   }
+  // The user has shown that the number tells which of the three it is.
+  law numbers(arg: Bytes, read: Bytes):
+    (differ(code(arg, read), kept) == 1, (differ(code(arg, read), unsure) == 1, differ(kept, unsure) == 1)) { apart(arg, read) }
   // When nothing goes wrong, the whole output is put in place, and the number says so.
   law finishes(arg: Bytes, old: Bytes, p: Pieces):
     (n: Steps, (s: State, (play(n, begin(arg, old), p) == At(s, Files(all(p), 1, End, makes(arg, all(p)), Well)), turn(s) == Stop(code(arg, all(p)))))) {

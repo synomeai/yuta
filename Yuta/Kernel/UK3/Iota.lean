@@ -1,6 +1,5 @@
 import Yuta.Kernel.Spec.Reduction
 import Yuta.Kernel.UK3.Substitution
-import Yuta.Kernel.UK2.Check
 
 namespace UK3
 open UK2 Expr

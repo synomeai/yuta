@@ -1,7 +1,7 @@
 """The loop outside (Tests/Host). A tool that copies files, on real files and with
 something going wrong at every step, against the model; histories that break a
 changed tool; and tools that do not fit the loop. `Tests/tools.py` runs the others."""
-import itertools, os, pathlib, random, subprocess, sys, tempfile
+import itertools, os, pathlib, random, subprocess, sys, tempfile, time
 root = pathlib.Path(__file__).resolve().parent.parent
 bins = root / ".lake/build/bin"
 E = root / "Examples"
@@ -23,12 +23,17 @@ def real():
         for size, chunk in [(0, 16), (1, 16), (16, 16), (40, 16), (300, 64)]:
             data = rnd.randbytes(size)
             steps = 2 * -(-size // chunk) + 2      # the reads and writes, the end, the commit
-            cases = [()] + [("--fault", k, i) for k in ("fail", "half", "lost-done", "lost-not") for i in range(steps)]
+            cases = [()] + [("--fault", k, i) for k in ("fail", "half", "lost-done", "lost-not", "stuck") for i in range(steps)]
             for case in cases:
                 machine = ["--proved"] if n % 2 else []
                 src.write_bytes(data); dst.write_bytes(b"old")
                 code, out, err = host(*machine, "--model", *case, "--chunk", chunk, "--from", src, "--to", dst, *copy)
                 got = dst.read_bytes()
+                if "stuck" in case:
+                    # `World` has no answer for this, so there is no number of the tool.
+                    n += 1
+                    if (code, got) != (3, b"old") or "cannot be removed" not in err: sys.exit(f"WRONG {size} {case}: {code} {err}")
+                    continue
                 ok = "agrees" in err and len(os.listdir(d)) == 2
                 ok &= code in (0, 1, 2) and [got == data, got == b"old", got in (data, b"old")][code]
                 ok &= bool(case) or code == 0
@@ -41,9 +46,28 @@ def real():
         part = pathlib.Path(f"{dst}.yuta-part"); part.write_bytes(b"theirs"); before = dst.read_bytes()
         assert host("--from", src, "--to", dst, *copy)[0] == 3 and dst.read_bytes() == before
         assert part.read_bytes() == b"theirs"
+        locked(d)
         # The same tool on a stream.
         assert host(*copy, input=b"a\nb") == (0, b"a\nb", "")
     print(f"real files: {n} runs, model and files agree")
+
+def locked(d):
+    """The directory is closed while the tool runs: nothing can be put in place there, or removed."""
+    place = pathlib.Path(d) / "locked"; place.mkdir(mode=0o777); place.chmod(0o777)
+    dst = place / "dst"; dst.write_bytes(b"old")
+    # Nobody stops the superuser, so the tool is somebody else then.
+    other = {"user": 65534, "group": 65534, "extra_groups": []} if os.geteuid() == 0 else {}
+    if other: pathlib.Path(d).chmod(0o755)
+    p = subprocess.Popen([bins / "host", "--to", dst, *copy], stdin=subprocess.PIPE, stderr=subprocess.PIPE, **other)
+    p.stdin.write(b"new"); p.stdin.flush()
+    part = place / "dst.yuta-part"
+    for _ in range(600):
+        if part.exists() and part.read_bytes() == b"new" or p.poll() is not None: break
+        time.sleep(0.05)
+    place.chmod(0o555)
+    err = p.communicate()[1].decode()
+    place.chmod(0o777)
+    assert p.returncode == 3 and "cannot be removed" in err and dst.read_bytes() == b"old" and part.read_bytes() == b"new", (p.returncode, err)
 
 def fits():
     """What a tool brings does not change what the loop passes."""
@@ -88,7 +112,7 @@ def histories(changes, depth=4):
                 r = "Now"
                 for x in h: r = f"Then({r}, {x})"
                 return r
-            p = subprocess.run([bins / "yuta", *(p for p in own if p.name != "Tool.yuta"), copy[0], s, c, "--run", "Careful.now", "-"], input="\n".join(map(nest, hs)), capture_output=True, text=True)
+            p = subprocess.run([bins / "yuta", "run", *(p for p in own if p.name != "Tool.yuta"), copy[0], s, c, "--", "Careful.now", "-"], input="\n".join(map(nest, hs)), capture_output=True, text=True)
             assert p.returncode == 0, p.stderr
             for h, out in zip(hs, p.stdout.strip().split("\n")):
                 state, rest = out.removeprefix("Now(").split(", Files(", 1)

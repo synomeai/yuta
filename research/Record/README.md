@@ -1,13 +1,10 @@
 # `Careful` を、起きたことの記録で言う
 
-`careful-record.bundle` の `exp/careful-record`(main 0f47e5f の上に exp/outside を合わせたもの)。説明は `docs/surface/outside.md`。
-前の `Once.yuta`、`WcOnce.yuta` と、1つ上の README の依頼1から3と5は、これに置き換える。依頼4(`put` と `get`)はそのまま。
+説明は [outside.md](../../docs/surface/outside.md)、証明と反例探しの結果は [RESULT.md](RESULT.md)。検査は `python3 research/Record/check.py`(約50秒)。`old/` は、前の手順で言う約束の記録。
 
-変えた所は `Examples/Outside/World.yuta`(`Files` に具合 `went`、読み終えた後に片が届けば `whole` は 0)、`Careful.yuta`、`Copy/Wanted.yuta`(新しい)、`Copy/Copy.yuta`(`Good` を合わせた)、`Copy/Safe.yuta`(穴)。`turn` と `next` は変えていない。
+## 主張
 
-## Codex への依頼(反例探しが先)
-
-`?` を証明で埋める。`Good` と `Holds` の形は変えてよい。約束の文(`World`、`Careful`、`Flow` の法則、`Wanted`)を変えたくなったら知らせてほしい。検査は `Examples` で。
+0から4は証明済み。5 の `DigitsSaid.yuta` には穴がある。1つずつの検査は `Examples` で(下の `.yuta` のうち、`Examples` にないものはこのフォルダにある)。
 
     B="Word/Word.yuta Word/Bytes.yuta Outside/System.yuta Outside/Tool.yuta Outside/World.yuta"
     yuta $B Copy/Wanted.yuta Outside/Careful.yuta Copy/Copy.yuta Copy/Safe.yuta                      # 0
@@ -29,8 +26,6 @@
   `Swap`、`Other`、`Vague`、`Dirty`、`Stall`、`Gate`、`Blank`、`Erase` と、何もしない道具は、どれも落ちた。
   Strict の `allowed` には、`Hasty` も `Again` も合わない(失敗の次が Discard ではない)。
 - `smoke/flowtry.py`: 無作為に切った305個の入力で、`WcFlow` と `GrepFlow` の答え、`Wanted` の答え、本物(grep)か Python の数え方が一致した。
-  wc の数の書き方だけは、試験では8バイトのまま書く部品に替えた。
-- 本物のファイルの125回は、証明の穴がある間は `host` が断るので、法則を外した `Careful` で走らせて一致した。
 
 ## 具合を決めるのは外の世界だけ
 

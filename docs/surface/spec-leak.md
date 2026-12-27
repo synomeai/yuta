@@ -54,7 +54,7 @@ law reads(n: Count, s: State, x: Page, xs: Pages, h: Holds(n, s, First(x, xs))):
 | Ring の Spec | 35宣言。うち10が表現か組み立ての手順(`State`、`Queue`、`Phase`、`Script`、`seed`、`script`、`items`、`observe`、`late_put`、`late_get`) | [Bounded](../../Examples/Bounded/Spec.yuta)。22宣言、表現はなし |
 | 実装 | 回転する2本の列だけ。ほかの作りでも `Ring(...)` の形で結果を返す必要がある | 同じ回転する列、列2本と空き、列1本と容量の3つ |
 
-元の [Ring](../../Examples/Ring/Spec.yuta) と [Lending](../../Examples/Lending/Spec.yuta) は残してある。約束の対応は次のとおり。
+元の Ring と Lending は 2026-12-27 に外した(main 0f47e5f まで)。約束の対応は次のとおり。`late_put` と `late_get` だけは引き継いでいない。容量を `Capacity` の引数で受け取るので、使い始めた後に容量を増やす操作は、書いても型が付かない。棚の上を動く貸し出し(以前の Lending/Shelf)は [Shelf](../../Examples/Shelf.yuta) に残した。
 
 | 元の法則 | 書き直した例の法則 |
 |---|---|

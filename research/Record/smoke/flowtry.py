@@ -29,7 +29,7 @@ def flow(which):
         p="Last"
         for b in reversed(ps): p=f"Piece({by(b)}, {p})"
         ls.append(f"Case({by(a)}, {p}, {st})")
-    q=subprocess.run([Y,*fs,'--run','Observe.go_','-'],input="\n".join(ls)+"\n",capture_output=True,text=True,cwd=E,timeout=60,env=dict(os.environ,LEAN_NUM_THREADS='2'))
+    q=subprocess.run([Y,'run',*fs,'--','Observe.go_','-'],input="\n".join(ls)+"\n",capture_output=True,text=True,cwd=E,timeout=60,env=dict(os.environ,LEAN_NUM_THREADS='2'))
     assert q.returncode==0,(q.stdout[-600:],q.stderr[-600:])
     assert len(q.stdout.splitlines()) == len(cases)
     bad=0

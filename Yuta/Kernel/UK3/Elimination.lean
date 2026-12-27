@@ -1,5 +1,6 @@
 import Yuta.Kernel.UK3.Families
 import Yuta.Kernel.UK3.Reduction
+import Yuta.Kernel.UK3.Spine
 
 -- The dependent eliminator maps members of a family into the meaning of its
 -- motive. Constructors, routes and branch contexts stay generic.

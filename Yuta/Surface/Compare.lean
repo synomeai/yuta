@@ -24,8 +24,8 @@ def asks (a b : Readable build) : Err Versions := do
   let v ← sideBySide a b true
   for m in v.new do for i in m.items do
     match i with
-    | .fn d => if d.body.isNone && !d.law then fail d.pos s!"the Specs do not both have {d.name.dropEnd 1} with this type"
-    | .data d => if d.ctors.isNone then fail d.pos s!"the Specs do not both have the type {d.name.dropEnd 1}"
+    | .fn d => if d.body.isNone && !d.law then fail d.pos s!"the Specs do not both have {original d.name} with this type"
+    | .data d => if d.ctors.isNone then fail d.pos s!"the Specs do not both have the type {original d.name}"
     | _ => pure ()
   return v
 
@@ -51,13 +51,13 @@ def follows (a b : Readable build) (proofs : List Module) (plan : Plan) : Err Ve
   for m in models a.modules plan do
     if let .ok b := allAtOnce (v.all ++ m) then
       if let (k,x)::_ := refuted b.world laws.contains then
-        return .fails ((k.splitOn ".").getLast!.dropEnd 1).toString x m
+        return .fails (original (k.splitOn ".").getLast!) x m
   let start := oneName (v.all ++ proofs)
   unless (openHoles start).any fun h => laws.contains h.2 do
     discard <| certify (look v) start
     return .follows proofs
   let more ← outline start fun m => v.new.any (·.name == m.name)
-  let (found,_) ← fillHoles (start ++ more) 1 {plan with look := look v} (look v)
+  let (found,_) ← fillHoles start more 1 {plan with look := look v} (look v)
   match found with
   | f::_ => return .follows (f.program.filter (·.of.any fun s => v.new.any (·.name == s)))
   | [] => return .unsettled v.new
@@ -150,9 +150,9 @@ def overlap (all : List Module) : Overlap := Id.run do
     let less := now.map fun m => {m with items := m.items.filter fun i => m.name ++ "." ++ i.name != l}
     match compared less now with
     | .ok (.follows ps@(_::_)) =>
-      -- The comparison calls the law `l'`.
+      -- The comparison calls the law `l@2`.
       let bodies := (ps.flatMap fun m => m.items.filterMap fun | .fn d => d.body | _ => none).map
-        (Syn.map (fun x => if x == prime (short l) then short l else x) .hole)
+        (Syn.map (fun x => if x == second (short l) then short l else x) .hole)
       let laws := (openLaws less).filter fun k => bodies.any fun b => (b.refs []).contains (short k)
       out := {out with extra := out.extra ++ [(l,laws,", ".intercalate (bodies.map (·.body)))]}
       now := less
@@ -222,7 +222,7 @@ def choices (all filled : List Module) : Choices := Id.run do
         | [v] =>
           let claim : Module := {pos := {file := "search", line := 1}, role := .library, name := "Answer_", items := [.use {} m.name
             ,.fn {pos := {file := "search", line := 2}, name := "answer_", law := true, out := some (.same {} o v), body := some (.hole {file := "search", line := 3} "answer")}]}
-          let shown := match fillHoles (now ++ [claim]) 1 plan with | .ok (_::_,_) => true | _ => false
+          let shown := match fillHoles now [claim] 1 plan with | .ok (_::_,_) => true | _ => false
           -- Of values that can all be listed, the others may each be impossible.
           let listed := now.any fun n => n.items.any fun | .data t => t.ctors.any (·.any fun c => c.name == v.text) && t.ctors.any fun cs => cs.all (·.fields.isEmpty) && cs.length == answers.length | _ => false
           let ruled := listed && far.all fun w => match contradiction (with_ now m.name o w) 1 2 plan.left with | .ok (some _) => true | _ => false

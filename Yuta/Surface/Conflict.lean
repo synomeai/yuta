@@ -602,7 +602,7 @@ def tidy (p : Proof) (taken : List String) : Proof := Id.run do
     let mut out := ""
     let mut word := ""
     for c in t.toList do
-      if c.isAlphanum || c == '_' || c == '\'' then word := word.push c else
+      if inName c then word := word.push c else
         out := (out ++ one word).push c
         word := ""
     return out ++ one word
@@ -698,7 +698,7 @@ def contradiction (all : List Module) (splits : Nat := 3) (size : Nat := 3) (lef
   let used := p.body.refs []
   more := more.filter fun d => used.contains d.name
   let ask := asking (more ++ p.lemmas.filter fun d => used.contains d.name) p.body
-  let program := (← (all ++ [ask]).mapM fun m => parse m.name m.text).flatten
+  let program := (← (all ++ [ask]).mapM fun m => reparse m.name m.text).flatten
   -- What is not accepted is no answer.
   let checked ← match certify build program with | .ok c => pure (release c) | .error _ => return none
   -- Recover the typed witness independently of how the search built the source.

@@ -1736,7 +1736,7 @@ theorem agrees (T : OneContext.Table D) {is : List Item} (h : OneContext.Built D
   have y := keepsUpto (fun n => viewNext n v) (Nat.le_max_right l r) b ((sh r b).mpr hb)
   exact Except.ok.inj (x.symm.trans y)
 
-/-- The case of `yuta --run`. -/
+/-- The case of `yuta run`. -/
 theorem _root_.Surface.Kernel.runs (d : Kernel) (whole : OneContext.Whole d.module.items) {t ty} (ok : d.accepts t ty = true) :
     ∃ v w, (∃ n, ∀ m ≥ n, loadAt d.families m d.module.items (d.entry t) = .ok v) ∧
       (∀ n w', answerAt n d.module.items (d.entry t) = .ok w' → w' = w) ∧

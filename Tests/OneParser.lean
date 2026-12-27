@@ -307,7 +307,7 @@ def compare (w : World) (n : Names) (parser : Expr) (file src : String) : IO Boo
     return true
   | .ok (.stop p),.error e =>
     -- Lean may complain earlier of something that the grammar allows.
-    if ["must name the Spec","empty parentheses","duplicate binder"].any fun m => (e.splitOn m).length > 1 then return false
+    if ["must name the Spec","empty parentheses","duplicate binder","has a meaning of its own","is a name of another version"].any fun m => (e.splitOn m).length > 1 then return false
     unless e.startsWith (p.show ++ ":") do discard <| differ s!"stopped at {p.show}, but Lean says {e}"
     return false
   | .ok .refused,.error _ => return false
