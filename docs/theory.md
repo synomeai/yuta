@@ -204,6 +204,8 @@ git show archive/before-proof-cleanup:research/UK3/Hidden.lean
 
 上の4行を消すには、使う側の `M1.Linked` と UK4 を、1つの文脈の核の上に書き直す必要がある。旧核に依存しない単独の模型(`research/CSZ`、`research/Ecosystem.lean` など)は、証明の重複ではないので残した。
 
+消した中から、核の種類によらず、main に代わりがない模型を `research/Recovery` と `research/Frames` に戻した。以前の核を import しない。
+
 2026-12-26 にはさらに、リリースのために約120ファイルを消した。使われていなかった最初の核(`Yuta/Kernel` の旧版と `KernelTests`)、UK より前の試作 `B51`〜`B65` と `UK0`、以前の構文の例、クラウドに残っていた資料、`Tools/` の検査スクリプトである。直前の main のタグは `archive/before-release`。
 
 ## ビルドの対象

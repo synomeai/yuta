@@ -11,6 +11,8 @@
 | `kernel/` | [核](../Yuta/Kernel/README.md)から分けた、`yuta` も今の核の証明も使わない部分。以前の検査器(`UK2.Request.check`、`UK3.weave`、`M1.Total.accept`)とその証明。`import Yuta.Kernel.X` の残りを同じ名前の `research.kernel.X` に置く |
 | `UK35/`、`UK4/`、`UKModel/`、`YutaRun/` | 一階の関数のコンパイラとその正しさの証明、検査済みの項の再利用 |
 | `CSZ/`、`B64D/` | 要求、資源、状態の模型 |
+| `Recovery/` | 中断、再送、取消、途中からの再開、進行性の模型。UK より前の証明から戻した |
+| `Frames/` | 資源を分け合う部品の一般論と反例。UK より前の証明から戻した |
 | `Copyable/` | 複製できる型の判断の、前の規則との同値(UK-H51) |
 | `tests/` | 上の定理の試験と反例探し |
 | [foundations](foundations/README.md) | 基礎研究の Python とノート |
