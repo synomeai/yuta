@@ -127,7 +127,22 @@ inductive Recovery where
   | told
   deriving Inhabited
 
+/-- A candidate for an occurrence of a lambda. Slots are in de Bruijn
+order, newest first. No local value from the elaborator is trusted. -/
+structure LambdaHint where
+  owner : String
+  pos : Pos
+  params : List Param
+  body : Syn
+  slots : List (Option String)
+  term : Expr
+  type : Expr
+
+def LambdaHint.rename (h : LambdaHint) (n : Renaming) : LambdaHint :=
+  {h with owner := n.name h.owner, term := n.map.act h.term, type := n.map.act h.type}
+
 structure World where
+  hints : List LambdaHint := []
   holes : List Hole := []
   env : Env := {}
   types : List (String × DataDecl × List String) := []
@@ -500,6 +515,7 @@ structure Scope where
   waiting : List Waiting := []
   /-- The declaration that this belongs to. -/
   inside : String := ""
+  hintOwner : String := ""
   deriving Inhabited
 
 def Scope.mapTerms (s : Scope) (f : Expr → Expr) : Scope :=
@@ -529,7 +545,9 @@ def Scope.push (s : Scope) (b : Binder) (x : String) : Scope :=
   let t := s.enter [b] [if x == "" || x == "_" then s!"x{s.ctx.length}" else x]
   if x == "" || x == "_" then t else {t with vars := (x,.var 0)::t.vars}
 
-def Scope.still (s : Scope) : Scope := {s with live := false, inside := ""}
+def Scope.owner (s : Scope) := if s.inside.isEmpty then s.hintOwner else s.inside
+
+def Scope.still (s : Scope) : Scope := {s with live := false, inside := "", hintOwner := s.owner}
 
 /-- Whether a proof is written here, not a type or an index argument, whose
 terms must stay as they compute. -/

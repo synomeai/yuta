@@ -29,6 +29,8 @@ open UK2 UK2.Expr Surface
 open YutaUsage (Mode)
 
 structure View where
+  /-- Set only while testing candidates for this declaration instance. -/
+  hintKey : Option String := none
   w : World
   all : List Module
   mods : List String
@@ -499,6 +501,137 @@ def everywhere (n : Nat) (x : R Unit) : R Unit := fun v start => do
         | .ok (_,s) => do let _ ← everywhere m x v {s with next := start.next}
       return ((),start)
 
+/-- How many steps to compare by names, before both sides are unfolded. -/
+private def steps : Nat := 1000
+
+/-- The term with the values that a case has opened, not computed. -/
+def openedAt (facts : List (Expr × Expr)) : Nat → Expr → Expr
+  | 0,t => t
+  | n+1,t =>
+    let next := facts.foldl (fun t (x,y) => replace x y 0 t) t
+    if next == t then t else openedAt facts n next
+
+/-- Whether two terms are equal by their names, without unfolding all of them.
+Unfolding every name can make a term that no memory holds, so this comes first.
+A yes is what full normal forms would say (`UK3.Names.similarTells`); a no says
+nothing. -/
+def byName (bodies : UK3.Names.Bodies) (l r : Expr) : Bool := (UK3.Names.similar bodies 400 l r steps).1
+
+/-! ### Experimental reading with checked translation hints
+
+There is one scope for all parameters of the lambda. Only its body may
+request cases. No unknown introduced here is returned to the caller. -/
+namespace Hints
+
+/-- Give the local constants used by the instantiated term to a temporary
+kernel context, following dependencies of their types, oldest first. -/
+def context (d : Kernel) (env : UK2.Env) (ts : List Expr) : Option Kernel := do
+  let mut needed := namesInAll ts []
+  let mut locals := []
+  for e in env.globals do
+    if e.name.startsWith "$" && needed.contains e.name then
+      unless e.source == .external do return ← none
+      needed := namesIn e.binding.ty needed
+      locals := e :: locals
+  let mut out := d
+  for e in locals do
+    if out.level.contains e.name then return ← none
+    out ← out.push (.const e.name (.index e.binding.ty) none)
+  return out
+
+/-- Use the same typing judgement as the kernel. Resource accounting is
+still done on the actual declaration, not on this temporary copy. -/
+def typed (d : Kernel) (t a : Expr) : Bool :=
+  fixedAt 0 t && fixedAt 0 a &&
+    let ok := d.log.tabled.table.2.ready
+    let n := d.module.known
+    match (OneContext.walk ok n (d.entry a)).sorted ok n.formed,OneContext.walk ok n (d.entry t) with
+    | .yes A _ l j,.yes g =>
+      match _root_.Param.against ok n.formed (a := A.out) ⟨l,j⟩ g.ans with
+      | .isTrue _ => true
+      | .isFalse _ => false
+    | _,_ => false
+
+def instantiate (h : LambdaHint) (g : Expr) : R Expr := do
+  let v ← read
+  unless fixedAt h.slots.length h.term && fixedAt h.slots.length h.type &&
+      !anyGlobal (·.startsWith "$") h.term && !anyGlobal (·.startsWith "$") h.type do
+    wrong h.pos "unbound name in lambda hint"
+  let values ← h.slots.zipIdx.mapM fun (slot,i) => do
+    if !uses i h.term && !uses i h.type then return Expr.univ 0
+    let some x := slot | wrong h.pos s!"unnamed variable {i} in lambda hint"
+    let some (u,_) := v.vars.lookup x | wrong h.pos s!"missing capture {x}"
+    settle u
+  let t := subst values h.term
+  let a := subst values h.type
+  let expected ← settle g
+  let some d := context v.w.env.kernel (← get).env [t,a,expected]
+    | wrong h.pos "invalid local context for lambda hint"
+  unless typed d t a && (a == expected || (typed d t expected && (← settle a) == expected)) do
+    wrong h.pos "ill-typed lambda hint"
+  return t
+
+/-- With no waiting names comparison needs just computation and, at
+function types, application to a fresh argument. -/
+def same : Nat → Expr → Expr → Expr → R Bool
+  | 0,_,_,_ => tooDeep
+  | n+1,a,t,u => do
+    let opened := openedAt ((← get).facts.filter (·.1 matches .global _)) 64
+    if byName (← read).bodies (opened t) (opened u) then return true
+    if (← settle t) == (← settle u) then return true
+    let .pi _ _ x b ← settle a | return false
+    let c ← fresh x
+    try
+      everywhere 256 do
+        unless ← same n (subst [c] b) (.app t c) (.app u c) do throw (.wrong "")
+      return true
+    catch _ => return false
+
+def under (readBody : Expr → R Expr) (p : Pos) : List Param → Expr → Expr → R Unit
+  | [],a,t => everywhere 256 do
+    let r ← readBody a
+    unless ← same deep a t r do wrong p "lambda hint disagrees with the source body"
+  | x::xs,a,t => do
+    let .pi _ _ b e ← settle a | wrong p "missing lambda parameter"
+    let c ← fresh b
+    within [(nameOf x,c,b)] (under readBody p xs (subst [c] e) (.app t c))
+
+def verify (readBody : Expr → R Expr) (ps : List Param) (g : Expr) (h : LambdaHint) : R Expr := do
+  let t ← instantiate h g
+  leaveBinder (under readBody h.pos ps g t)
+  return t
+
+/-- Keep the ordinary lambda rule whenever it produces a term. The whole
+parameter list belongs to one occurrence, even if a later argument splits. -/
+def direct (readBody : Expr → R Expr) (p : Pos) : List Param → Expr → R Expr
+  | [],a => readBody a
+  | x::xs,a => do
+    let .pi k m b e ← settle a | wrong p "missing lambda parameter"
+    let c ← fresh b
+    let t ← within [(nameOf x,c,b)] (direct readBody p xs (subst [c] e))
+    return .lam k m b (← bindIn c t)
+
+def lambda (owner : String) (p : Pos) (ps : List Param) (body : Syn) (g : Expr)
+    (readBody : Expr → R Expr) : R (Expr × Expr) := do
+  if ps.isEmpty then return (← readBody g,g)
+  let first := Expr.global (freshName (← get).next)
+  try
+    return (← leaveBinder (direct readBody p ps g),g)
+  catch
+    | .open_ u a ws => do
+      if ← opens first u a then throw (.open_ u a ws)
+    | .never _ => pure ()
+    | s => throw s
+  let v ← read
+  let candidates := v.w.hints.filter fun h =>
+    (h.owner == owner || h.owner.isEmpty) && h.pos == p &&
+    SourceEq.syn ((Syn.lam p h.params h.body).written (v.w.shorts.get? ·)) (.lam p ps body)
+  let h::hs := candidates | wrong p s!"missing lambda hint for {owner}"
+  let tryOne := verify readBody ps g
+  let t ← hs.foldl (fun prev h => orElse prev (tryOne h)) (tryOne h)
+  return (t,g)
+end Hints
+
 /-! Reading -/
 
 mutual
@@ -651,7 +784,9 @@ def term (fuel : Nat) (e : Syn) (want : Option Expr) : R (Expr × Expr) :=
     armsOf fuel p same v a (arms.any (·.1 matches .ctor ..)) want arms
   | .lam p ps body =>
     let some g := want | wrong p "a function needs a type here"
-    lambda fuel p ps body g
+    if let some key := (← read).hintKey then
+      Hints.lambda key p ps body g (check fuel body)
+    else lambda fuel p ps body g
   | .tuple p a b =>
     let some x := a.ty | wrong p "pair"
     match want with
@@ -849,22 +984,6 @@ def bindAll (fuel : Nat) (k : String) (qs : List Pat) (xs : List Expr) (fs : Lis
 end
 
 /-! Comparing -/
-
-/-- How many steps to compare by names, before both sides are unfolded. -/
-private def steps : Nat := 1000
-
-/-- The term with the values that a case has opened, not computed. -/
-def openedAt (facts : List (Expr × Expr)) : Nat → Expr → Expr
-  | 0,t => t
-  | n+1,t =>
-    let next := facts.foldl (fun t (x,y) => replace x y 0 t) t
-    if next == t then t else openedAt facts n next
-
-/-- Whether two terms are equal by their names, without unfolding all of them.
-Unfolding every name can make a term that no memory holds, so this comes first.
-A yes is what full normal forms would say (`UK3.Names.similarTells`); a no says
-nothing. -/
-def byName (bodies : UK3.Names.Bodies) (l r : Expr) : Bool := (UK3.Names.similar bodies 400 l r steps).1
 
 /-- `t` with `f` of the value that it is stuck on, if `f` gives one. -/
 def stuckOn (f : Expr → R (Option Expr)) : Expr → R (Option Expr)
@@ -1124,10 +1243,13 @@ structure Reading where
   /-- The modules whose declarations are read. -/
   of : Option (List String) := none
 
+/-- Experimental switch for the command line and differential tests. -/
+def useLambdaHints := false
+
 /-- Read modules again and compare them with the world they were checked in.
 `only` is one function with type parameters, read at unknown types with all that
 it uses at them. -/
-def compare (all : List Module) (w : World) (only : Option String := none) (what : Reading := {}) : Err Unit := do
+def compare (all : List Module) (w : World) (only : Option String := none) (what : Reading := {}) (hints := useLambdaHints) : Err Unit := do
   let go := fun (v : View) (x : R Unit) => match (x.run v).run {env := w.env} with
     | .ok _ => (pure () : Err Unit)
     | .error (.wrong m) => throw s!"the translation differs from its source, or could not be compared: {m}"
@@ -1150,7 +1272,7 @@ def compare (all : List Module) (w : World) (only : Option String := none) (what
         if what.whole && only.isNone && d.tparams.isEmpty && !w.insts.any (·.ref.key == key) then fail d.pos s!"{d.name} was not translated"
         for i in w.insts do
           if i.ref.key == key && mine i.ref.args then
-            go {base with tps := d.tparams.zip i.ref.args} (data i d)
+            go {base with tps := d.tparams.zip i.ref.args, hintKey := if hints then some key else none} (data i d)
       | .fn d =>
         if what.of.any (!·.contains m.name) then continue
         -- The Spec says what a filler must be, in the names of the Spec.
@@ -1172,7 +1294,8 @@ def compare (all : List Module) (w : World) (only : Option String := none) (what
             found := true
             continue
           let given := (says.tparams.zip (e.tps.map (·.2)))
-          go {view with tps := given, law := d.law} (declaration f says d {base with tps := e.tps, law := d.law})
+          let hintKey := if hints then some f.key else none
+          go {view with tps := given, law := d.law, hintKey} (declaration f says d {base with tps := e.tps, law := d.law, hintKey})
           found := true
         unless found do fail d.pos s!"{d.name} was not translated"
 
@@ -1233,7 +1356,7 @@ def joined (all : List Module) (out : World) (p : Placed) : Err Unit := do
 made: in the part of its module, whose holes are unknown there, so what fills
 them does not matter. What no part made for itself was made while a hole was
 filled, and is read in the linked world, with the types. -/
-def everything (all : List Module) (b : Built) (joins := true) : Err Unit := do
+def everything (all : List Module) (b : Built) (joins := true) (hints := useLambdaHints) : Err Unit := do
   let among := fun (all ms : List Module) => let names := ms.map (·.name); all.filter fun m => names.contains m.name
   -- One program is read, in every part: what the linked world wrote out.
   let full ← b.world.written all
@@ -1241,13 +1364,13 @@ def everything (all : List Module) (b : Built) (joins := true) : Err Unit := do
   for p in b.parts do
     let mods := among full p.part.modules
     let mine := (mods.filter fun m => p.part.spec.isNone || m.of == p.part.spec).map (·.name)
-    compare mods p.part.world none {whole := false, of := some mine}
+    compare mods p.part.world none {whole := false, of := some mine} hints
     if joins then joined full b.world p
     for (k,(e : FnEntry)) in p.part.world.fns do
       unless (e.state matches .done _) && p.names.name k == k do continue
       unless b.world.fns.any (·.1 == k) do throw s!"linking lost {k}"
       if mine.any fun m => k.startsWith (m ++ ".") then done := done.insert k
-  compare full b.world none {done}
-  for (ms,key,w) in b.trials do compare (← w.written (among all ms)) w (some key)
+  compare full b.world none {done} hints
+  for (ms,key,w) in b.trials do compare (← w.written (among all ms)) w (some key) {} hints
 
 end Surface.Reread
