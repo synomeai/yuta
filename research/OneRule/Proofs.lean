@@ -1,4 +1,4 @@
-/-! UK-H72. Claims.lean の定義と定理の型を保存した独立な検査用ファイル。 -/
+/-! UK-H72 の1回目の文と証明。 -/
 namespace OneRule
 
 /-- `hole i` は隠した型、`data` は両版で同じ普通の型。 -/

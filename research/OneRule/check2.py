@@ -1,18 +1,11 @@
-"""Repeat the finite search and kernel check without importing the pending claims."""
+"""Repeat the finite search and kernel check."""
 import sys
 from tempfile import TemporaryDirectory
 
 from limit import ROOT, HERE, env, run
 
 
-def definitions(filename, end):
-    source = (HERE / filename).read_text()
-    return source[source.index("namespace OneRule2"):source.index(end)]
-
-
 if __name__ == "__main__":
-    if definitions("Claims2.lean", "/-- 6.") != definitions("Counterexample2.lean", "namespace Counterexample"):
-        raise RuntimeError("Claims2 and Counterexample2 use different definitions")
     work = ROOT / ".work"
     work.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=work) as tmp:

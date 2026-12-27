@@ -1,4 +1,4 @@
-/-! UK-H72 第3回。Claims2 からの条件の変更は Play.move の ok だけ。 -/
+/-! UK-H72 の3回目の文と証明。反例のあった2回目(Counterexample2.lean)からの変更は Play.move の ok だけ。 -/
 namespace OneRule3
 
 /-- `grow j` は、版が進むと構成子が増えてよい公開の型。 -/
