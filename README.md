@@ -2,9 +2,15 @@
 
 [日本語](README.ja.md) · [Examples](Examples/README.md) · [Theory](docs/theory.md) · [Apache 2.0](LICENSE)
 
-**Yuta is a programming language for checking that a replacement implementation still keeps the promises your code relies on.** Write those promises once, then check each implementation against them.
+**Yuta is a dependently typed programming language with linear types and machine-checked proofs about its core language.** You write a specification, implement it, and prove that the implementation satisfies the specification. Yuta checks all three.
 
-Yuta is a research preview. The language and command line may change.
+| Feature | What it lets you express |
+|---|---|
+| Dependent types | A result type can depend on an input value. For example, the type of a vector can include its length. |
+| Linear types | A function can require that an argument be used exactly once. The checker tracks logical uses and runtime uses separately. |
+| Specifications and proofs | Two implementations of the same API can discharge the same proof obligations independently. |
+
+The core uses **quantitative type theory** to track variable use. The [metatheory](#what-does-a-proof-cover) is formalized in Lean 4. Yuta is a research preview.
 
 ## What happens when you replace a file converter?
 
@@ -63,7 +69,16 @@ The converter left the V1 header in place. The proof failed even though the retu
 
 A proof covers the laws you wrote. This example models a file as a list of symbols. It says nothing about disk writes or power failures. Two implementations can also differ in any behavior the specification leaves open.
 
-Yuta combines dependent types with quantitative usage rules. Its kernel tracks how terms use resources. The [Lean development](Yuta/Kernel/README.md) includes [strong normalization for typed terms](Yuta/Kernel/Parameters/Strong.lean) and [agreement between the kernel and the execution machine](Yuta/Kernel/OneContext/Runs.lean) under the hypotheses in those files. These results do not establish end-to-end memory safety of native code.
+The following theorems describe the core language. Each link leads to the proof and its assumptions.
+
+| Property | Guarantee |
+|---|---|
+| [Strong normalization](Yuta/Kernel/Parameters/Strong.lean) | Every reduction sequence of a well-typed term in a well-formed context over a declared signature terminates. |
+| [Type and usage preservation](Yuta/Kernel/OneContext/Module.lean) | Reducing an accepted term preserves its type and respects its resource budget. |
+| [Consistency](Yuta/Kernel/OneContext/Module.lean) | In a complete, well-formed module, no accepted term inhabits a data type with no constructors. |
+| [Execution agreement](Yuta/Kernel/OneContext/Runs.lean) | For accepted entries in a complete module, the execution machine and the kernel agree on observable results. |
+
+These guarantees concern the formalized core and machine. They do not establish memory safety of native code or a general theorem for replacing arbitrary expressions in every source context.
 
 ## Explore further
 
