@@ -11,14 +11,21 @@ private def usage := "usage: yuta FILE.yuta ...                                 
 
 private abbrev Run := ExceptT String IO
 
+private def readModules (files : List String) : Run (List Module) := do
+  return (← files.mapM fun (p : String) => do MonadExcept.ofExcept (parse p (← IO.FS.readFile p))).flatten
+
 private def readAll (files : List String) : Run (List Module) := do
-  let all := (← files.mapM fun (p : String) => do MonadExcept.ofExcept (parse p (← IO.FS.readFile p))).flatten
+  let all ← readModules files
   for warning in Choose.deferred all do IO.eprintln warning
   return all
 
-/-- Each side of a comparison or exchange is its own program. -/
-private def readProgram (files : List String) (comparing := false) : Run (List Module) := do
-  MonadExcept.ofExcept (Choose.decided (← readAll files) comparing)
+/-- Check for deferred bodies before selection can remove them. -/
+private def readGroups (left right extra : List String) :
+    Run (List Module × List Module × List Module) := do
+  let (a,b,c) := (← readModules left, ← readModules right, ← readModules extra)
+  let reasons := ([a,b,c].flatMap Choose.deferred).eraseDups
+  unless reasons.isEmpty do throw ("\n".intercalate reasons)
+  return (a,b,c)
 
 /-- Modules as a file that says the same when it is read again. -/
 private def printed (ms : List Module) : Run String := do
@@ -140,7 +147,7 @@ private def check (files rest : List String) : Run UInt32 := do
 /-- Fill holes, and Specs that nobody filled. Prints the modules that are new
 or changed; nothing is written to a file. -/
 private def fill (files : List String) (most : Nat) : Run UInt32 := do
-  let all := oneName (← readProgram files)
+  let all := oneName (← MonadExcept.ofExcept (Choose.decided (← readAll files)))
   -- Only to say what is wrong. Each answer below was checked by itself.
   discard <| MonadExcept.ofExcept (build all)
   if let some c ← MonadExcept.ofExcept (contradiction all) then
@@ -165,7 +172,8 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
   return 0
 
 private def compare (a b proofs : List String) : Run UInt32 := do
-  let (a,b,proofs) := (← readProgram a true,← readProgram b true,← readAll proofs)
+  let (a,b,proofs) ← readGroups a b proofs
+  let (a,b) := (← MonadExcept.ofExcept (Choose.decided a true),← MonadExcept.ofExcept (Choose.decided b true))
   let (a,b) := (← MonadExcept.ofExcept (toCompare a),← MonadExcept.ofExcept (toCompare b))
   -- The Specs that a proof can fill include those named with @2. Both
   -- interfaces stay at the front: neither contains any filler.
@@ -249,8 +257,8 @@ private def exchangeProgram (old new move : List Module) (rest : List String) : 
   return 0
 
 private def exchange (old new move rest : List String) : Run UInt32 := do
-  let (a,b) := (← readAll old,← readAll new)
-  let result ← exchangeProgram a b (← readAll move) rest
+  let (a,b,c) ← readGroups old new move
+  let result ← exchangeProgram a b c rest
   let notices := (a ++ b).filterMap fun m => do
     let term ← m.adoption
     let p ← term.evidence.filter (·.startsWith "?")

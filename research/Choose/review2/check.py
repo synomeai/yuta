@@ -128,22 +128,26 @@ for cmd, a, b, verdict in [("compare", empty, empty, "equivalent"),
         bad = put("Bad", text)
         for files in [(pad, bad), (bad, pad)]:
             out = call(*prefix, *files, code=1, has=[reason])
-            assert not any(v in out for v in ("equivalent", "stronger", "weaker", "exchangeable")), out
+            assert not any(v in out for v in ("equivalent", "stronger", "weaker", "incomparable", "exchangeable")), out
 print("additional files", count)
 
-# A deferred proof in group three blocks the verdict. The same proof on
-# a side is announced but still allows all four verdicts (counterexamples).
+# No verdict if a body is deferred in any input group.
 z = put("Z", "Spec Z {}")
-call("compare", z, "--", z, "--", orphan, code=1, has=[notice, "S needs I"])
 g = put("G", orphan.read_text().replace("f: B;", "f: B; fn g: B;"))
 r = put("R", "Impl J : S { fn f { L } } Proof R : S(J) { law a { refl } }")
-for args, verdict in [
-    (("compare", orphan, "--", orphan), "equivalent"),
-    (("compare", orphan, "--", g), "weaker"),
-    (("compare", g, "--", orphan), "stronger"),
-    (("exchange", orphan, r, "--", orphan, r, "--", move), "exchangeable"),
+clean = put("Clean", orphan.read_text().split("Proof Q")[0])
+for args in [
+    ("compare", z, "--", z, "--", orphan),
+    ("compare", orphan, "--", orphan),
+    ("compare", orphan, "--", g),
+    ("compare", g, "--", orphan),
+    ("exchange", orphan, r, "--", orphan, r, "--", move),
+    ("compare", clean, "--", orphan),
+    ("compare", orphan, "--", clean),
+    ("exchange", clean, r, "--", orphan, r, "--", move),
+    ("exchange", orphan, r, "--", clean, r, "--", move),
+    ("exchange", side, "--", side, "--", move, orphan),
 ]:
-    out = call(*args, has=[notice])
-    assert out.startswith(verdict), out
-    print("counterexample:", verdict, "+", notice)
+    out = call(*args, code=1, has=[notice])
+    assert not any(v in out for v in ("equivalent", "stronger", "weaker", "incomparable", "exchangeable")), out
 print(count, "calls")

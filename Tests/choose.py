@@ -55,7 +55,13 @@ Impl Y : T { use S; fn g { R } }"""
     pending = given.replace("law a:", "law b: L == L; law a:").replace("{ refl }", "{ ?x }")
     call(put("Pending", pending), code=1, mentions=["P: nothing fills S.b", "?x", "?p : S(I)", "S.a"])
     orphan = draft.replace("?p", "P") + " Proof Q : S(I) { law a { bad } }"
-    call(put("Orphan", orphan), mentions=["checked, open", "Q was not checked because I was not given"])
+    q = put("Orphan", orphan)
+    notice = "Q was not checked because I was not given"
+    call(q, mentions=["checked, open", notice])
+    for cmd, clean in [("compare", empty), ("exchange", side)]:
+        for args in [(q, "--", clean), (clean, "--", q), (clean, "--", clean, "--", q)]:
+            out = call(cmd, *args, code=1, mentions=[notice])
+            assert not any(v in out for v in ("equivalent", "stronger", "weaker", "incomparable", "exchangeable")), out
     call(put("Supplied", orphan + " Impl I : S { fn f { L } }"), code=1, mentions=["unknown name bad"])
     f = put("Draft", given)
     move = put("Move", "Proof E : Exchange { law f_same { refl } }")
@@ -91,7 +97,7 @@ Impl Y : T { use S; fn g { R } }"""
     call(a, half, client)
     body = put("OnlyProof", "Proof ByChain" + chain.read_text().split("Proof ByChain")[1])
     call(a, body, client)
-    call("compare", a, body, "--", spec, mentions=["equivalent"])
+    call("compare", a, body, "--", spec, code=1, mentions=["ByChain was not checked because Chain was not given"])
     call(a, chain, put("JustTagged", tagged.read_text().split("Proof ByTagged")[0]), says="checked")
     call("run", a, half, client, "--", "two", "A", "B", code=1, mentions=["ByChain", "was not given"])
     call(spec, put("Old", "Proof P : Queue for Chain {}"), code=1, mentions=["Proof P : Queue(Chain)"])
