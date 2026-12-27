@@ -83,7 +83,7 @@ Proof GrepFinds : Flow for Grep {
   }
   fn both(i: Bit, j: Bit): Bit { match i { 0 => 0; 1 => j; } }
   law bothTrue(i: Bit, j: Bit, e: both(i, j) == 1): (i == 1, j == 1) {
-    match i { 0 => absurd(e); 1 => (refl, e); }
+    match i { 0 => match e { }; 1 => (refl, e); }
   }
   law firstPair(x: Byte, y: Byte, q: Bytes, v: Bytes, e: at(More(x, q), More(y, v)) == 1):
       (equal(x, y) == 1, at(q, v) == 1) {
@@ -94,7 +94,7 @@ Proof GrepFinds : Flow for Grep {
     match p {
       End => (End, (a, (Empty, refl)));
       More(x, q) => match a {
-        End => absurd(e);
+        End => match e { };
         More(y, v) => let (pair, tail) = firstPair(x, y, q, v, e);
           let (b, (r, (k, f))) = extract(q, v, tail);
           (More(y, b), (r, (Both(x, y, q, b, pair, k), { rewrite f; refl })));
@@ -137,8 +137,8 @@ Proof GrepFinds : Flow for Grep {
   }
   law bitEq(u: Bit, v: Bit, h: u == 1 -> v == 1, k: v == 1 -> u == 1): u == v {
     match u {
-      0 => match v { 0 => refl; 1 => absurd(k(refl)); };
-      1 => match v { 0 => absurd(h(refl)); 1 => refl; };
+      0 => match v { 0 => refl; 1 => match k(refl) { }; };
+      1 => match v { 0 => match h(refl) { }; 1 => refl; };
     }
   }
   law reversed(p: Bytes, l: Bytes): Grep.has(back(p, End), l) == Wanted.has(p, back(l, End)) {
@@ -248,13 +248,12 @@ Proof GrepFinds : Flow for Grep {
       let reach: (q: Bytes) -> (cat(t, rest(Grep.read(q, Grep.read(b, s)))) == makes(a, cat(r, cat(b, q))),
           number(Grep.read(q, Grep.read(b, s))) == code(a, cat(r, cat(b, q)))) =
         fn(q) { rewrite <- append(b, q, s); k(cat(b, q)) };
-      match Grep.read(b, s) { Seen(p, l, u, f) =>
-      let (x, y) = inject(e); rewrite <- x; rewrite <- y;
+      match Grep.read(b, s) { Seen(p, l, u, f) => match e { refl =>
       Future(a, cat(r, b), cat(t, back(u, End)), Seen(p, l, End, f), fn(q) {
         rewrite assoc(r, b, q);
         transfer(q, Seen(p, l, End, f), t, u, a, cat(r, cat(b, q)),
           reach(q))
-      });
+      }); };
     }; }
   }
 

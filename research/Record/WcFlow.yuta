@@ -65,8 +65,7 @@ Proof WcSums : Flow for Wc {
   }
   law takes(arg, read, out, c, b, o, d, h, e) {
     match h { Counted(a, r, v, z) =>
-      let (i, j) = inject(e);
-      rewrite <- i; rewrite <- j; Counted(a, cat(r, b), count(b, v), { rewrite z; rewrite append(r, b, Count.none); refl });
+      match e { refl => Counted(a, cat(r, b), count(b, v), { rewrite z; rewrite append(r, b, Count.none); refl }); };
     }
   }
   law render(a: Bytes, r: Bytes, v: Count,

@@ -13,7 +13,7 @@ Impl Identity : Flow {
 Proof IdentityProof : Flow for Identity {
   law nothing(arg) { Equal(arg, End) }
   law takes(arg, read, out, c, b, o, d, h, e) {
-    match h { Equal(a, r) => let (u, v) = inject(e); rewrite <- u; rewrite <- v; Equal(a, cat(r, b)); }
+    match h { Equal(a, r) => match e { refl => Equal(a, cat(r, b)); }; }
   }
   law endCat(r: Bytes): cat(r, End) == r { match r { End => refl; More(x, q) => rewrite endCat(q); refl; } }
   law whole(arg, read, out, c, h) { match h { Equal(a, r) => (endCat(r), refl); } }

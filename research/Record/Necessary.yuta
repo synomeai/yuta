@@ -26,8 +26,8 @@ Library Necessary {
   law cannotSkip(n: Byte, r: Bytes, t: Bytes, d: Bytes, a: Bytes, o: Bytes,
       h: Told(Stop(n), Files(r, 0, t, d, Well), a, o)): Never {
     match h {
-      Same(b, w, g, i, j, e) => absurd(e);
-      Either(f, i, j, e, k) => absurd(e);
+      Same(b, w, g, i, j, e) => match e { };
+      Either(f, i, j, e, k) => match e { };
     }
   }
   law wrong(h: Fits(Files(End, 0, End, More(7, End), Well), End, End)): Never { match h { } }
