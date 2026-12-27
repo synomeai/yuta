@@ -262,6 +262,7 @@ def World.run (w : World) (key : String) (inputs : List String) : Err String := 
     world := w'
     call := .app call x
     ty := subst [x] t
+  if let some why := world.telling "the input" call then throw why
   let env := world.env
   unless env.kernel.accepts call ty do throw (env.reason ty call).show
   let answer := (← env.kernel.observe call).val

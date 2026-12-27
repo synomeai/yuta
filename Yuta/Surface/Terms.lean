@@ -3,7 +3,6 @@ import Yuta.Surface.Take
 import Yuta.Surface.Names
 import Yuta.Surface.Written
 import Yuta.Surface.Requirements
-import Yuta.Kernel.OneContext.Erase
 
 /-! Terms, proofs and case analysis. Laws are functions whose result is a
 proposition, so `match` is also case analysis and a self call is also an
@@ -1561,14 +1560,11 @@ partial def stated (key : String) (d : FnDecl) (names : List String) (ty : Expr)
   setState key (.done f)
   return f
 
-/-- A function with a value from a law would answer otherwise with another
-proof. A type in it may name any law: nothing computes with it. -/
 partial def finish (key : String) (d : FnDecl) (names : List String) (ty term : Expr) (partly := false) : M FnInfo := do
   if d.law && ((← get).recovery matches .told) then return ← stated key d names ty
   let w ← share d (← get) key ty term
   unless d.law do
-    if let some k := (w.telling (OneContext.Many.erase term)) then
-      failAt d.pos s!"{d.name} is a function, but it uses the law {short k}, which gives a value: another proof could give another one. Only an equation can be used from a law; write {short k} with fn to use what it gives"
+    if let some why := w.telling s!"{d.name} is a function, but it" term then failAt d.pos why
   let whole := expand w.defs term
   let attempt := match w.env.constant key reuse ty term with
     -- A proof is never run, so it may be checked where nothing is consumed.

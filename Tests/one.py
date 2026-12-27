@@ -350,6 +350,11 @@ with tempfile.TemporaryDirectory() as d:
             path.write_text(GIVES % (given, body))
             code, out = call([path])
             assert reason in out and (code == 0) == (reason == "checked"), (body, given, out)
+    # An input is a program as well.
+    path.write_text(GIVES % (" { A }", "fn echo(b: B): B { b } fn at(b: B, h: b == A): B { b }"))
+    accepts([path], "echo", "A", says="A")
+    accepts([path], "at", "A", "same(A, refl)", says="A")
+    rejects([path], "the input uses the law pick", "echo", "pick")
 
 # What fills a type hole has the usage and the indices that its users were told.
 FILL = "Spec Q { data N { Z; S(N); } data M { Y; } data P(n: N); type R; } %s Library U { use Q; fn two(index n: N, p: P(n)): N { Z } }"

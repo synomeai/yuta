@@ -1,4 +1,5 @@
 import Yuta.Surface.Parse
+import Yuta.Kernel.OneContext.Erase
 import Yuta.Surface.Kernel
 import Yuta.Kernel.UK2.Check
 import Yuta.Kernel.UK3.Weaving
@@ -750,10 +751,13 @@ def World.silent (w : World) : Expr → Bool
   | .fam k _ => isEq k || (w.env.families.lookup k).any fun (_,f) => f.rows.isEmpty && !w.env.kernel.open_.contains k
   | _ => false
 
-/-- A law in `t` whose proof could be told from another one. -/
-def World.telling (w : World) (t : Expr) : Option String :=
+/-- Why the program `t`, called `what`, cannot run: it has a value from a law,
+so it would answer otherwise with another proof. A type in it may name any law:
+nothing computes with it. -/
+def World.telling (w : World) (what : String) (t : Expr) : Option String :=
+  let t := OneContext.Many.erase t
   let found := w.env.globals.find? fun g =>
     (w.fns.lookup (g.name.splitOn "[").head!).any (·.decl.law) && anyGlobal (· == g.name) t && !w.silent g.binding.ty
-  found.map (·.name)
+  found.map fun g => s!"{what} uses the law {short g.name}, which gives a value: another proof could give another one. Only an equation can be used from a law; write {short g.name} with fn to use what it gives"
 
 end Surface
