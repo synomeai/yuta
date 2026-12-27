@@ -44,6 +44,11 @@ told("  fn ack(a: N, b: N): N { match a { Z => Y;\n    S(m) => match b { Z => T;
 # The kernel refuses a whole declaration; the place is found by leaving parts out.
 told("  fn f(r: R, s: R): R { match r { R(a) =>\n    r; } }\n", [(7, "r;")], (1, 0),
      "f does not use every value as declared", "s: use it exactly once here")
+# A wrong type inside the term is no wrong use of a value, and its place is found too.
+told("""  data D(n: N, m: N) { D(n: N, m: N): D(n, m); }
+  law d(n: N): D(n, add(n, n)) { D(n, add(n, n)) }
+  law l(n: N): n == n { match d(n) as z { D(_, _) => refl; } }
+""", [(8, "match d")], (1, 0), "type mismatch: a part of this")
 # An equation is false, or only its proof is wrong.
 told("  law l(a: N): add(a, Z) == S(a) { match a { Z =>\n    refl; S(m) => refl; } }\n", [(7, "refl; S"), (7, "refl; }")], (2, 0),
      "the law l is false at a = Z")
