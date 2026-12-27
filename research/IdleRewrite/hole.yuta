@@ -1,0 +1,3 @@
+Spec S { data N { Z; } law ok: Z == Z; law copy: N; law same: copy == Z; }
+Impl I : S { }
+Proof P : S for I { law ok { ?p } law copy { rewrite ok; Z } law same { refl } }

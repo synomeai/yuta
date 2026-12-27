@@ -1,0 +1,6 @@
+Spec T { data B { On; Off; } fn bit: B; law ok: bit == On; }
+Impl J : T { fn bit { On } }
+Proof P : T for J { law ok { refl } }
+Spec S { use T; data V(b:B) { C: V(On); } law get: V(bit); law same: get == C; }
+Impl I : S { use J; }
+Proof Q : S for I { law get { rewrite ok; C } law same { refl } }
