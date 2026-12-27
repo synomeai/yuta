@@ -84,15 +84,15 @@ theorem Ordinary.move {xs} (o : Ordinary Γ xs e) (h : On Γ Δ e) : Ordinary Δ
     rw [q] at m
     obtain ⟨_,_,q,_⟩ := m.some
     exact .localName q
-  | name q up ne ab inj => exact .name (h.no q) up ne ab inj
+  | name q up ne => exact .name (h.no q) up ne
   | other no => exact .other no
 
 theorem Constructor.move {xs} (o : Constructor Γ x e xs) (h : On Γ Δ e) :
     Constructor Δ x e xs ∧ ∀ b ∈ xs, On Γ Δ b := by
   cases o with
   | bare q up ne => exact ⟨.bare (h.no q) up ne,fun _ i => by cases i⟩
-  | call q up ab inj =>
-    refine ⟨.call (On.no (fun x i => h x (.head i)) q) up ab inj,?_⟩
+  | call q up =>
+    refine ⟨.call (On.no (fun x i => h x (.head i)) q) up,?_⟩
     exact fun _ i k u => h k (.arg i u)
 
 theorem On.fn {p z zs b u X} (h : On Γ Δ (.lam p (z::zs) b)) :

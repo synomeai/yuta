@@ -350,21 +350,11 @@ theorem haltArms {p same x a split want arms t b ρ ms ρ' below e N y} (H : Her
   · -- No arm is left: the reading does not end.
     obtain ⟨a',ka,ea,q⟩ := settleAt_ H j.type q
     exfalso
-    have no : ∀ {α} {r : α × Case}, (unreachable : R α) v c ≠ .ok r := unreachableOk
     split at q
-    · rename_i k ix
-      have q := readAt q
-      cases hi : v.w.instOf k ix with
-      | none => rw [show World.instOf v.w k ix = none from hi] at q; cases q
-      | some inst =>
-        rw [show World.instOf v.w k ix = some inst from hi] at q
-        obtain ⟨_,_,_,q⟩ := looksAt (Quiet.ofE _) (getAt q)
-        rcases iteRun q with q | q
-        · obtain ⟨_,_,p,_⟩ := runBind.mp q; exact no p
-        · obtain ⟨_,_,_,q⟩ := runBind.mp q
-          rcases iteRun q with q | q
-          · obtain ⟨_,_,p,_⟩ := runBind.mp q; cases p
-          · cases q
+    · obtain ⟨_,_,_,q⟩ := runBind.mp (readAt q)
+      rcases iteRun q with q | q
+      · obtain ⟨_,_,p,_⟩ := runBind.mp q; cases p
+      · cases q
     · cases q
 
 include h in
@@ -415,8 +405,6 @@ theorem haltFunction {p x ts xs want t a ρ ms} (H : Here s M L θ v c) (q : fun
             (fun u e => by cases hw.symm.trans e; exact le)
             (fun u e => by cases hv.symm.trans e; exact Nat.le_refl _) .nil⟩
   unfold Reread.function at q
-  rcases iteRun q with q | q
-  · cases q
   have q := readAt q
   cases ho : ownerOf v x with
   | none => rw [ho] at q; cases q
@@ -531,67 +519,33 @@ theorem haltCall {p p' x ts xs want t a ρ ms} (H : Here s M L θ v c) (w : Want
   have l : local_ ρ x ts = none := localNone F.marked (Option.isNone_iff_eq_none.mp lm)
   unfold Reread.term at q
   dsimp only at q
-  have rest : (if special "absurd" x ts xs = true then (do
-        let [x] := xs | Reread.wrong p "absurd needs an equation"
-        let (_,_,.intro _ i _,.intro _ j _) ← equation p "absurd needs an equation" (← term hs n x none).2 | Reread.wrong p "absurd needs two constructors"
-        if i == j then Reread.wrong p "absurd needs two different constructors"
-        return ← unreachable)
-      else if isUpper x = true then build hs n p' x xs want else function hs n p' x ts xs want : R (Expr × Expr)) v c = .ok ((t,a),d) → Has all home ρ (.call p (.name p' x ts) xs) := fun q => by
+  have rest : (if isUpper x = true then build hs n p' x xs want else function hs n p' x ts xs want : R (Expr × Expr)) v c = .ok ((t,a),d) → Has all home ρ (.call p (.name p' x ts) xs) := fun q => by
     split at q
-    · exfalso
-      cases xs with
-      | nil => cases q
-      | cons x₀ r =>
-      cases r with
-      | cons => cases q
-      | nil =>
-      · obtain ⟨⟨_,_⟩,_,_,q⟩ := runBind.mp q
-        obtain ⟨⟨_,_,x₁,x₂⟩,_,_,q⟩ := runBind.mp q
-        dsimp only at q
-        cases x₁ <;> first
-          | (cases q; done)
-          | (cases x₂ <;> first
-              | (cases q; done)
-              | (rcases iteRun q with q | q <;> first | (cases q; done) | (obtain ⟨_,_,p,_⟩ := runBind.mp q; first | (cases p; done) | exact unreachableOk p) | exact unreachableOk q))
-    · rename_i nab
-      have nab := Bool.eq_false_iff.mpr nab
-      split at q
-      · rename_i up
-        have inj : special "inject" x ts xs = false := by
-          cases i : special "inject" x ts xs with
-          | false => rfl
-          | true => simp only [special,Bool.and_eq_true] at i; cases eq_of_beq i.1.1; exact (show ¬ isUpper "inject" = true by decide) up |>.elim
-        obtain ⟨N,ws,es⟩ := h.build H w q os F
-        refine ⟨N+1,.con x ws,?_⟩
-        rw [evalAt.eq_def]; dsimp only
-        simp [l,nab,inj,up,es]
-      · rename_i up
-        have up := Bool.eq_false_iff.mpr up
-        have inj : special "inject" x ts xs = false := by
-          cases i : special "inject" x ts xs with
-          | false => rfl
-          | true =>
-            cases n with
-            | zero => cases q
-            | succ n => unfold Reread.function at q; rw [ite_eq_left i] at q; cases q
-        have co : callOK all plan home rank ms x xs = true := by simpa [nab,inj,up] using o
-        obtain ⟨nr,m,g,b,N,ws,hb,db,es,len,k⟩ := h.function H q os co F
-        obtain ⟨N₁,f,ev,cl,op⟩ := nameHas (p := p') (ts := ts) l (by simp [nr]) up hb db fun e => by
-          rw [e] at len k
+    · rename_i up
+      obtain ⟨N,ws,es⟩ := h.build H w q os F
+      refine ⟨N+1,.con x ws,?_⟩
+      rw [evalAt.eq_def]; dsimp only
+      simp [l,up,es]
+    · rename_i up
+      have up := Bool.eq_false_iff.mpr up
+      have co : callOK all plan home rank ms x xs = true := by simpa [up] using o
+      obtain ⟨nr,m,g,b,N,ws,hb,db,es,len,k⟩ := h.function H q os co F
+      obtain ⟨N₁,f,ev,cl,op⟩ := nameHas (p := p') (ts := ts) l (by simp [nr]) up hb db fun e => by
+        rw [e] at len k
+        cases List.length_eq_zero_iff.mp len
+        exact k
+      have ap : ∃ N o, applyAt all N f ws = some o := by
+        by_cases e : g.params = []
+        · rw [e] at len
           cases List.length_eq_zero_iff.mp len
-          exact k
-        have ap : ∃ N o, applyAt all N f ws = some o := by
-          by_cases e : g.params = []
-          · rw [e] at len
-            cases List.length_eq_zero_iff.mp len
-            exact ⟨0,f,applyNil⟩
-          · rw [cl e]; exact applyHas (by simpa using len) (by simpa using e) k
-        obtain ⟨N₂,o,ap⟩ := ap
-        refine ⟨max N (max N₁ N₂)+1,o,?_⟩
-        rw [evalAt.eq_def]; dsimp only
-        simp only [l,nab,inj,up,nr,Option.isNone_none,Bool.true_and,Bool.false_eq_true,ite_false]
-        rw [evalUp (by omega : N₁ ≤ _) ev,evalsUp (by omega : N ≤ _) es]
-        exact applyUp (by omega) ap
+          exact ⟨0,f,applyNil⟩
+        · rw [cl e]; exact applyHas (by simpa using len) (by simpa using e) k
+      obtain ⟨N₂,o,ap⟩ := ap
+      refine ⟨max N (max N₁ N₂)+1,o,?_⟩
+      rw [evalAt.eq_def]; dsimp only
+      simp only [l,up,nr,Option.isNone_none,Bool.true_and,Bool.false_eq_true,ite_false]
+      rw [evalUp (by omega : N₁ ≤ _) ev,evalsUp (by omega : N ≤ _) es]
+      exact applyUp (by omega) ap
   have q := readAt q
   rcases sameLocal (x := x) (ts := ts) (F.sees 0).env with ⟨_,l'⟩ | ⟨_,_,_,l',_⟩
   · have loc : local_ v.vars x ts = none := by unfold local_; split; exact l' ‹_›; rfl

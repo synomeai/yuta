@@ -249,7 +249,8 @@ def run (by_ : String) : IO Unit := do
   -- Where an arrow stands behind `==` or `match`.
   for t in ["x == a -> B","x == (a) -> B","x == (a, b) -> B","x == (a: A) -> B","x == ((a) -> B)","match (A) -> B { }",
       "((A) -> B) -> C","type (once x: A) -> B","() -> A","() -> A == A == A","(A) -> A == A == A","type A","type (A -> B)","type A -> B -> C","A -> type B -> C","type A == B -> C",
-      "A == type B -> C","A == (type B -> C)","type (A, B) -> C","type ((A, B)) -> C","type type A -> B -> C","match type A -> B { }","match (type A -> B) { }","()","(x: A)","f(x): A","(f(x): A, B)","(_: A, B)","(_, B)"] do
+      "A == type B -> C","A == (type B -> C)","type (A, B) -> C","type ((A, B)) -> C","type type A -> B -> C","match type A -> B { }","match (type A -> B) { }","()","(x: A)","f(x): A","(f(x): A, B)","(_: A, B)","(_, B)",
+      "match e { refl => t; }","match e { refl(x) => t; }","match e { (refl, a) => t; }","match e { S(refl) => t; refl => u; }","match e { M.refl => t; }","let refl = e; t"] do
     if ← compare w names parser t s!"Library L \{ law l: {t}; }" then good := good+1 else bad := bad+1
   -- What names a module.
   for t in ["Library l { }","Library L { use m; }","Library L { use M; }","Impl i : S { }","Impl I : s { }","Impl I : S { }",

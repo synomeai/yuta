@@ -29,7 +29,7 @@ def few (n : Nat) (x : G α) : G (List α) := do (List.range (← pick (n+1))).m
 def some_ (n : Nat) (x : G α) : G (List α) := do (List.range ((← pick n)+1)).mapM fun _ => x
 def maybe (x : G α) : G (Option α) := do if (← pick 2) == 0 then return none else some <$> x
 
-def smalls := ["x","y","f","L.g","refl","absurd","inject"]
+def smalls := ["x","y","f","L.g","refl"]
 def bigs := ["A","S","Pair","L.T","0","7"]
 def own := ["a","b","c'","d1","e_","h"]
 def usage : G (Option Mode) := do if (← pick 3) == 0 then return some (← one usages).2 else return none
@@ -44,7 +44,7 @@ partial def pattern (names : List String) (n : Nat) : G (Pat × List String) := 
   match ← pick (if n == 0 then 3 else 5) with
   | 0 => return (.wild {},names)
   | 1 => match names with | x::xs => return (.var {} x,xs) | [] => return (.wild {},[])
-  | 2 => return (.ctor {} (← one bigs) [],names)
+  | 2 => return (.ctor {} (← one ("refl" :: bigs)) [],names)
   | 3 =>
     let mut names := names
     let mut ps := []

@@ -1,7 +1,7 @@
 // The grammar of yuta itself.
 Impl Yuta : Grammar {
   data Kind {
-    // Names. `BigFrom` and `SmallFrom` have their module in front, `Own` is `refl`, `absurd` or `inject`.
+    // Names. `BigFrom` and `SmallFrom` have their module in front, `Own` is `refl`.
     Big; Small; Under; Number; BigFrom; SmallFrom; Own;
     // Only asked for: a variable, a constructor, anything with a meaning, any word.
     Variable; Made; Called; Word;
@@ -45,6 +45,7 @@ Impl Yuta : Grammar {
       Big => match k { Big => Yes; _ => No; };
       Small => match k { Small => Yes; _ => No; };
       Number => match k { Number => Yes; _ => No; };
+      Own => match k { Own => Yes; _ => No; };
       Data => match k { Data => Yes; _ => No; };
       Kept => match k { Kept => Yes; _ => No; };
       Fn => match k { Fn => Yes; _ => No; };
@@ -160,8 +161,9 @@ Impl Yuta : Grammar {
 
       Pattern =>
         Way(one(Eat(Variable)),
+        Way(one(Eat(Own)),
         Way(two(Eat(Made), Read(PatternsMay)),
-        Way(three(Eat(ParenL), Read(Pattern), Read(PatternsMore)), NoWay)));
+        Way(three(Eat(ParenL), Read(Pattern), Read(PatternsMore)), NoWay))));
       PatternsMay => may(two(Eat(ParenL), Read(PatternsIn)));
       PatternsIn => list(Read(Pattern), PatternsMore);
       PatternsMore => more(ParenR, Comma, PatternsIn);

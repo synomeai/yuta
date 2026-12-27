@@ -335,10 +335,18 @@ theorem readBindPat (ih : PatternReads s H n) {q x a} (m : Made L v c) (j : Is s
   · refine j.ty.settle m fun a' ka ea => ?_
     have j' := j.conv ka.live ea
     split
-    · refine Quiet.then_ .read fun v' e => ?_
+    · split
+      · split
+        · refine Quiet.then_ .get fun _ _ => Quiet.then_ (.ofE _) fun _ _ => ?_
+          refine j'.settle m fun u ju _ => ?_
+          split
+          · exact varsPure m fun _ i => by cases i
+          · exact ju.openUp m
+        · exact Says.bind .wrong (A := fun _ _ => False) (B := fun _ _ => False) fun _ _ _ _ _ h => h.elim
+      refine Quiet.then_ .read fun v' e => ?_
       subst e
       split
-      · rename_i k ix _ inst hi
+      · rename_i inst hi
         obtain ⟨mi,rfl⟩ := instAt hi
         split
         · rename_i tag
@@ -474,24 +482,6 @@ theorem lookupMem {α : Type} {k : String} {x : α} : ∀ {xs : List (String × 
 theorem Says.cut {α β : Type} {x : R α} {f : α → R β} {A' : (String → Prop) → β → Prop} {B' : SigMap → β → Prop} (h : Says s P L v c x (fun _ _ => False) fun _ _ => False) :
     Says s P L v c (x >>= f) A' B' := h.bind fun _ _ _ _ _ h => h.elim
 
-omit h in
-include D full in
-/-- A type without constructors has no closed member. -/
-theorem emptyType (m : Made L v c) {x k ix i b f} (j : Is s (Now s P L v c) L x (.fam k ix)) (hi : v.w.instOf k ix = some i) (o : i.opaque_ = false)
-    (at_ : c.env.families.lookup k = some (b,f)) (e : f.rows.isEmpty = true) : ∀ θ, Good L θ s v c → P θ → False := fun θ g p => by
-  obtain ⟨mi,rfl⟩ := instAt hi
-  have shown : ¬ Hidden v i.family := by
-    rintro ⟨i',mi',e',o'⟩
-    rw [(m.known.hidden i' mi' o').2 i mi e'.symm] at o; cases o
-  obtain ⟨G,S⟩ := g.right.tables _ b f at_
-  have w := j.mean θ ⟨p,g⟩
-  rw [actFam] at w
-  obtain ⟨_,_,_,tag,_⟩ := w.dataAt D full S.found (S.first shown) (g.shut j.live) fun y i => by
-    obtain ⟨y,i',rfl⟩ := List.mem_map.mp i; exact g.shut (Ins.mem j.type i')
-  obtain ⟨_,tag,_⟩ := S.row shown tag
-  rw [List.isEmpty_iff.mp e] at tag
-  cases tag
-
 include D full h in
 theorem readArms {p same x a split want arms} (m : Made L v c)
     (vs : Vars s (Now s P L v c) L same) (j : Is s (Now s P L v c) L x a)
@@ -517,19 +507,8 @@ theorem readArms {p same x a split want arms} (m : Made L v c)
     split
     · refine Quiet.then_ .read fun v' e => ?_
       subst e
-      split
-      · rename_i i hi
-        refine Quiet.then_ .get fun c' e => ?_
-        subst e
-        refine Quiet.then_ (.ofE _) fun f qf => ?_
-        obtain ⟨b,at_⟩ := familyOf qf
-        split
-        · rename_i e
-          simp only [Bool.and_eq_true,Bool.not_eq_true'] at e
-          exact .cut (.absurd (emptyType D full m (j.conv ka.live ea) hi e.1 at_ e.2))
-        · refine (j.conv ka.live ea).settle m fun u ju _ => ?_
-          split <;> split <;> first | exact .cut (ju.openUp m) | exact .wrong
-      · exact .wrong
+      refine (j.conv ka.live ea).settle m fun u ju _ => ?_
+      split <;> split <;> first | exact .cut (ju.openUp m) | exact .wrong
     · exact .wrong
 
 #print axioms readArms
@@ -542,8 +521,6 @@ theorem doneIn {v : View} {key : String} {f : FnInfo} (q : doneOf v key = some f
 include h in
 theorem readFunction {p x ts xs want} (m : Made L v c) (w : Wants s (Now s P L v c) L want) : TermIs s P L v c (function H (n+1) p x ts xs want) := by
   unfold function
-  split
-  · exact .wrong
   refine Quiet.then_ .read fun v' e => ?_
   subst e
   have call : ∀ {f : FnInfo}, (∃ k e, (k,e) ∈ v'.w.fns ∧ e.state = .done f) → ∀ {P' L' d}, Made L' v' d → TermIs s P' L' v' d (apply H n p (.global f.key) f.ty xs) :=
@@ -647,7 +624,6 @@ theorem readTerm {e want} (m : Made L v c) (w : Wants s (Now s P L v c) L want) 
       split
       · exact h.build _ _ _ _ m w
       · exact h.function _ _ _ _ _ m w
-    dsimp only
     refine Quiet.then_ .read fun v' e => ?_
     subst e
     split
@@ -656,29 +632,7 @@ theorem readTerm {e want} (m : Made L v c) (w : Wants s (Now s P L v c) L want) 
       split at hl
       · exact h.apply _ _ _ _ m (varIs m hl)
       · cases hl
-    all_goals
-      try dsimp only
-      split
-      · split
-        · refine TermIs.next (h.term _ _ m .none) fun t a L₁ P₁ d₁ m₁ g₁ j => ?_
-          refine Quiet.then_ (equationLooks _ _ _).run fun ⟨k,ix,x,y⟩ q => ?_
-          obtain ⟨ek,⟨⟨b,f⟩,at_⟩,k',e⟩ := equationIs m₁ j.ty q
-          dsimp only at ek at_ k' e ⊢
-          split
-          · rename_i l i _ l' j' _ hr
-            have says := eqSays D full m₁ at_ ek (j.conv k'.live e)
-            split
-            · exact .cut .wrong
-            · rename_i ne
-              refine (.absurd fun θ g p => ?_)
-              have := says θ ⟨p,g⟩
-              simp only [Prod.mk.injEq] at hr
-              rw [hr.2.2.1,hr.2.2.2] at this
-              simp only [Agree,SigMap.act,erase] at this
-              exact ne (by simpa using (OneContext.Moves.Even.ofIntro this).2.1)
-          · exact .cut .wrong
-        · exact .cut .wrong
-      · exact rest
+    · exact rest
   · exact TermIs.next (h.term _ _ m .none) fun f a L₁ P₁ d₁ m₁ g₁ j => h.apply _ _ _ _ m₁ j
   · rename_i q t x b
     have rest : ∀ {t a P' L' d}, Made L' v d → Stays L (Now s P L v c) L' (Now s P' L' v d) → Is s (Now s P' L' v d) L' t a →

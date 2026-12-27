@@ -141,6 +141,30 @@ theorem speakBindPat {q₀ x a r} (H : Here s M L θ v c) (j : Is s (One θ) L x
     have j' := j.one ka ea
     split at q
     · rename_i k ix
+      split at q
+      · rename_i eq
+        split at q
+        · rename_i tag
+          simp only [Bool.and_eq_true,beq_iff_eq,List.isEmpty_iff] at tag
+          obtain ⟨rfl,rfl⟩ := tag
+          obtain ⟨_,_,fam,q⟩ := looksAt (Quiet.ofE _) (getAt q)
+          obtain ⟨b,lookup⟩ := familyOf fam
+          obtain ⟨u,_,_,q⟩ := settleAt_ H j.live q
+          split at q
+          · have res : some [] = r := congrArg Prod.fst (Except.ok.inj q)
+            subst r
+            have V := J.conv (Ev.refl _) ea.symm
+            rw [actFam] at V
+            have pick := EquationStep.chooseRefl (p := p) (body := Syn.name p "refl" []) (rest := [])
+              (H.marked.eq k _ eq lookup).2 V
+            simp only [Meaning.choose,List.findSome?_cons,List.findSome?_nil] at pick
+            refine ⟨fun e => (by cases e),fun _ e => ?_⟩
+            cases e
+            refine ⟨[],?_,.nil⟩
+            cases hfit : Meaning.fits (.ctor p "refl" []) y <;> simp [hfit] at pick
+            exact congrArg some pick
+          · cases q
+        · cases q
       have q := readAt q
       cases hi : v.w.instOf k ix with
       | none => rw [show World.instOf v.w k ix = none from hi] at q; cases q
@@ -383,8 +407,6 @@ theorem speakFunction {p x ts xs want t a} (H : Here s M L θ v c) (q : function
     refine h.apply H' ⟨H'.made.plain _ k₁,k₂.mono H'.made.plain,fun _ e => ?_⟩ q S ((S.knows x f nm).2 p' ts N _ g (Nat.le_refl _) (ev (S.knows x f nm).1)) es ap
     cases e; rw [SigMap.act]; exact H'.good.right.fns key en f mi st
   unfold Reread.function at q
-  rcases iteRun q with q | q
-  · cases q
   have q := readAt q
   cases ho : ownerOf v x with
   | none => rw [ho] at q; cases q

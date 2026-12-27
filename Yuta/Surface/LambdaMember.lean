@@ -123,7 +123,7 @@ theorem TypedSub.domain (i : TypedSub s L θ v c) (ka : In L 0 a)
       In (More L c) 0 (subst [z] e) ∧ η.act (subst [z] e) = subst [u] (θ.act e) := by
   have eq := settleSame i.good.fits.names.closed i.good.fits.defs i.good.facts q
   have kp := settleIn' (fun k t j => (i.made.known.defs k t j).2.mono i.made.plain)
-    i.made.facts q ka
+    i.made.prepared.scoped q ka
   refine ⟨by unfold Agree at eq; rwa [SigMap.act] at eq,?_⟩
   intro x u sh j z η
   have ext : Ext L θ η := extSet i.made θ u

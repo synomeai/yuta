@@ -234,7 +234,7 @@ private def proofSteps (w : World) (all : List Module) (m : Module) (h : Hole) :
     | .fam k ix =>
       if isEq k then
         if let some (.intro _ i _,.intro _ j _) := do return (← ix[ix.length-2]?,← ix.getLast?) then
-          if i != j then out := out ++ [(call "absurd" [name x],[])]
+          if i != j then out := out ++ [(.cases {} (name x) "" [],[])]
       else if let some i := w.instOf k ix then
         if i.ctors.isEmpty && !i.opaque_ then out := out ++ [(.cases {} (name x) "" [],[])]
     | .pi _ _ (.fam k ix) (.fam n _) =>

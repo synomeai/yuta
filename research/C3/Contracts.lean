@@ -60,7 +60,7 @@ theorem force_iff {p q r : Pos} {S : Spec} :
     Returns a (force p q r) f S ↔ Returns a f zero S := by
   have up : isUpper "Z" = true := by decide
   have step (n : Nat) : applyAt a (n+3) (force p q r) [f] = applyAt a (n+1) f [zero] := by
-    simp [force,applyAt,evalAt,local_,special,up,List.lookup,zero]
+    simp [force,applyAt,evalAt,local_,up,List.lookup,zero]
   constructor
   · rintro ⟨v,⟨n,h⟩,ok⟩
     have e := applyUp (show n ≤ n+3 by omega) h

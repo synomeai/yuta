@@ -26,9 +26,9 @@ Impl YutaSets : Sets {
   fn set20(k: Kind): Answer { match k { Same => Yes; _ => No; } }
   fn set21(k: Kind): Answer { match k { Arrow => Yes; _ => No; } }
   fn set22(k: Kind): Answer { match k { As => Yes; _ => No; } }
-  fn set23(k: Kind): Answer { match k { Big => Yes; Small => Yes; Under => Yes; Number => Yes; BigFrom => Yes; BraceR => Yes; ParenL => Yes; _ => No; } }
+  fn set23(k: Kind): Answer { match k { Big => Yes; Small => Yes; Under => Yes; Number => Yes; BigFrom => Yes; Own => Yes; BraceR => Yes; ParenL => Yes; _ => No; } }
   fn set24(k: Kind): Answer { match k { BraceR => Yes; Semi => Yes; _ => No; } }
-  fn set25(k: Kind): Answer { match k { Big => Yes; Small => Yes; Under => Yes; Number => Yes; BigFrom => Yes; ParenL => Yes; _ => No; } }
+  fn set25(k: Kind): Answer { match k { Big => Yes; Small => Yes; Under => Yes; Number => Yes; BigFrom => Yes; Own => Yes; ParenL => Yes; _ => No; } }
   fn set26(k: Kind): Answer { match k { Stop => Yes; _ => No; } }
   fn set27(k: Kind): Answer { match k { Role => Yes; Filler => Yes; Prover => Yes; Stop => Yes; _ => No; } }
   fn set28(k: Kind): Answer { match k { BraceL => Yes; ParenL => Yes; Semi => Yes; Colon => Yes; _ => No; } }
@@ -154,7 +154,7 @@ Impl YutaSets : Sets {
       ArrowMay => match k { Arrow => 1; _ => 0; };
       Sum => match k { Fn => 3; Match => 1; BraceL => 2; ParenL => 4; Ask => 5; AskNear => 6; _ => 0; };
       AsMay => match k { As => 1; _ => 0; };
-      Arms => match k { Big => 1; Small => 1; Under => 1; Number => 1; BigFrom => 1; ParenL => 1; _ => 0; };
+      Arms => match k { Big => 1; Small => 1; Under => 1; Number => 1; BigFrom => 1; Own => 1; ParenL => 1; _ => 0; };
       ArmsMore => match k { Semi => 1; _ => 0; };
       TypesMay => match k { BrackL => 1; _ => 0; };
       TypesIn => 0;
@@ -162,7 +162,7 @@ Impl YutaSets : Sets {
       Calls => match k { ParenL => 1; _ => 0; };
       ArgsIn => 0;
       ArgsMore => match k { Comma => 1; _ => 0; };
-      Pattern => match k { Big => 1; Number => 1; BigFrom => 1; ParenL => 2; _ => 0; };
+      Pattern => match k { Big => 2; Number => 2; BigFrom => 2; Own => 1; ParenL => 3; _ => 0; };
       PatternsMay => match k { ParenL => 1; _ => 0; };
       PatternsIn => 0;
       PatternsMore => match k { Comma => 1; _ => 0; };

@@ -61,12 +61,17 @@ def linkAll (w out : World) : Err Linking := do
   let d := l.out.env.kernel
   if let some kernel := d.link w.env.kernel l.fills l.names.name l.names.act then
     return {l with out := {l.out with env := {l.out.env with kernel}}}
+  -- A type of the part may be one family with what fills a hole in it. The part
+  -- was checked with a type of its own there.
+  let joined := (w.insts.find? fun i => i.sort.isEmpty && !i.opaque_ &&
+    l.out.insts.any fun j => j.ref == fillRef l.out i.ref && !j.sort.isEmpty).map fun i =>
+      s!"; what fills a hole of {i.ref.show false} refers back to {i.ref.show false}, and a module that was checked with that hole open cannot take its values yet"
   -- Find the hole again, to name it.
   for i in made do
     if let .const k b none := i then
       let some g := l.out.env.globals.find? (·.name == l.names.name k) | continue
-      unless (same (l.placed g.binding.ty) (l.placed b.ty)).isOk do throw s!"{g.name} does not have the type of {k}"
-  throw "the parts do not fit together"
+      unless (same (l.placed g.binding.ty) (l.placed b.ty)).isOk do throw s!"{g.name} does not have the type of {k}{joined.getD ""}"
+  throw s!"the parts do not fit together{joined.getD ""}"
 
 private theorem afterOk {α β} {x : Err α} {k : α → Err β} {b}
     (h : (x >>= k) = .ok b) : ∃ a, k a = .ok b := by

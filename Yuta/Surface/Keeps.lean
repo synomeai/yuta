@@ -26,8 +26,6 @@ theorem Keeps.catch_ {h : Stop → R α} (a : Keeps x) (b : ∀ e, Keeps (h e)) 
 theorem Keeps.within {vars} (h : Keeps x) : Keeps (Reread.within vars x) := fun v c => h {v with vars := vars ++ v.vars} c
 theorem Keeps.fresh_ (a) : Keeps (fresh a) := fun v c _ _ q => by rw [runFresh] at q; cases q; exact laterMore c a
 theorem Keeps.openUp (t a) : Keeps (Reread.openUp t a : R α) := .stop
-theorem Keeps.unreachable_ : Keeps (unreachable : R α) := fun v c _ _ q => by
-  rcases runUnreachable (α := α) (v := v) (c := c) with e | ⟨_,e⟩ <;> rw [e] at q <;> cases q
 theorem Keeps.orElse (h : Keeps x) (k : Keeps y) : Keeps (Reread.orElse x y) := .catch_ h fun e => by cases e <;> first | exact k | exact .stop
 theorem Keeps.attempt (h : Keeps x) : Keeps (Reread.attempt x) := fun v c r d q => by
   rw [runAttempt] at q
@@ -69,7 +67,7 @@ macro "keeps" : tactic => `(tactic| repeat first
     | assumption | exact .wrongBind | refine Keeps.freshBind fun _ => ?_ | refine Keeps.bind ?_ fun _ => ?_
     | exact .pure _ | exact .wrong | exact .stop | refine Keeps.orElse ?_ ?_ | refine Keeps.below ?_ | refine Keeps.within ?_
     | refine Keeps.fitting (fun _ => ?_) _ | split
-  | exact .pure _ | exact .wrong | exact .stop | exact .deep_ | exact .openUp _ _ | exact .unreachable_ | exact .lambda_ | exact .everywhere_ | assumption
+  | exact .pure _ | exact .wrong | exact .stop | exact .deep_ | exact .openUp _ _ | exact .lambda_ | exact .everywhere_ | assumption
   | exact Quiet.keeps .read | exact Quiet.keeps .get | exact Quiet.keeps (.ofE _) | exact Quiet.keeps (.settle _)
   | exact (modeOfLooks _ _ _).keeps | exact (refOfLooks _ _).keeps | exact (instNamedLooks _ _).keeps | exact (equalityLooks _ _).keeps
   | exact (equationLooks _ _ _).keeps | exact .bindIn_ _ _ | exact (distinctIn _ _).keeps
@@ -77,7 +75,7 @@ macro "keeps" : tactic => `(tactic| repeat first
   | refine Keeps.freshBind fun _ => ?_ | refine Keeps.orElse ?_ ?_ | refine Keeps.below ?_ | refine Keeps.within ?_
   | refine Keeps.fitting (fun _ => ?_) _ | refine Keeps.bind ?_ fun _ => ?_ | split | dsimp only)
 
-attribute [local irreducible] deep Reread.settle Reread.fresh Reread.openUp Reread.bindIn Reread.orElse Reread.below Reread.within Reread.fitting Reread.distinct equation equalityAt modeOf refOf instNamed Hints.lambda everywhere unreachable
+attribute [local irreducible] deep Reread.settle Reread.fresh Reread.openUp Reread.bindIn Reread.orElse Reread.below Reread.within Reread.fitting Reread.distinct equation equalityAt modeOf refOf instNamed Hints.lambda everywhere
 variable {H : Hints}
 structure Keep (H : Hints) (n : Nat) : Prop where
   type : ∀ e, Keeps (type H n e)
@@ -130,8 +128,6 @@ theorem keep (H : Hints) : ∀ n, Keep H n
     · intro p k xs i; unfold Reread.buildIn; keeps
     · intro k fs xs seen; unfold Reread.fields; keeps
     · intro p x ts xs want; unfold Reread.function; dsimp only
-      split
-      · exact .wrong
       refine Quiet.read.keeps.bind fun _ => ?_
       split
       · split

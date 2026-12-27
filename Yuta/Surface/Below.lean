@@ -40,7 +40,7 @@ theorem runBelow {x : R Expr} {k : String} :
         | .ok (true,_) => .error (.open_ u b)
         | .ok (false,_) => .error (.wrong "a match in this type cannot be compared")
         | .error e => .error e
-      | .error .never => .error (.wrong "absurd cannot be used in a type")
+      | .error .never => .error (.wrong "a case that cannot happen has no value in a type")
       | .error z => .error z := by
   unfold below
   rw [runCatch]
@@ -100,7 +100,7 @@ theorem Says.below {α} {x : Expr → R Expr} {f : Expr → Expr → R α} {A B}
           obtain ⟨_,_,grow,_,kt,_,_⟩ := j.opened _ _ ask
           have live : L entry.name := (grow.back _ kt).resolve_right ne
           have kb := settleIn' (fun k t h => (md.known.defs k t h).2.mono md.plain)
-            md.facts eq (md.typed _ mem src live)
+            md.prepared.scoped eq (md.typed _ mem src live)
           refine ⟨L,_,g,md,live,kb,fun θ good _ => ?_⟩
           have valid := good.back m g.toLater
           refine ⟨θ,.refl _ _,valid,?_⟩

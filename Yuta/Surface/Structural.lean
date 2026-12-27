@@ -75,7 +75,7 @@ def ok (ms : Sizes) : Syn → Bool
       | none => false
       | some (_,d) => d.body.isSome && (!d.params.isEmpty || callOK all plan home rank ms x []))
   | .call _ (.name _ x ts) xs =>
-    (local_ ms x ts).isNone && oks ms xs && (special "absurd" x ts xs || special "inject" x ts xs || isUpper x || callOK all plan home rank ms x xs)
+    (local_ ms x ts).isNone && oks ms xs && (isUpper x || callOK all plan home rank ms x xs)
   | .tuple _ (.mk _ _ _ (some a)) b => ok ms a && ok ms b
   | .cases _ x eq arms => ok ms x && armsOK ms (if eq.isEmpty then ms else (eq,.any)::ms) x arms
   | .bind _ _ p _ x b => ok ms x && ok (boundBy ms x p ++ ms) b
@@ -202,6 +202,11 @@ theorem patSized {B} : ∀ (p : Pat) {y more} {m : Mark}, fits p y = some more �
       split at h
       · exact goSized ps h fun v i => Mark.inside k (by have := sizeMem i; simp; omega)
       · cases h
+    | proof =>
+      by_cases e : c = "refl"
+      · subst c; cases ps <;> simp [fits] at h
+        subst more; exact .nil
+      · simp [fits,e] at h
     | _ => simp [fits] at h
 theorem goSized {B} : ∀ (ps : List Pat) {vs more} {m : Mark}, fits.go ps vs = some more → (∀ v ∈ vs, m.inner.holds B v) → Sized B more (patMarks.go m ps)
   | [],vs,more,m,h,_ => by cases vs <;> simp [fits.go] at h; subst h; exact .nil

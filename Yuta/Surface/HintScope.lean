@@ -103,7 +103,7 @@ theorem prepare_live {L v c h t a} (m : Made L v c) (q : prepare v c h = .ok (t,
         · split at eq
           · rename_i name u ty lookup
             exact settleIn' (fun k t j => (m.known.defs k t j).2.mono m.plain)
-              m.facts eq (m.vars _ (lookupMem lookup)).1
+              m.prepared.scoped eq (m.vars _ (lookupMem lookup)).1
           · cases eq
         · cases eq)
     exact ⟨In.subst (by rw [Nat.zero_add,clean.1,List.length_zipIdx]; exact

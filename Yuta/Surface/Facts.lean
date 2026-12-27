@@ -104,13 +104,13 @@ theorem Is.value {t a} (m : Made L v c) (h : Is s (Now s P L v c) L t a) : Value
 theorem IsTy.settle {a} {f : Expr → R β} (m : Made L v c) (h : IsTy s (Now s P L v c) L a)
     (k : ∀ b, IsTy s (Now s P L v c) L b → (∀ θ, Now s P L v c θ → Agree θ a b) → Says s P L v c (f b) A' B') : Says s P L v c (Reread.settle a >>= f) A' B' :=
   (Quiet.settle a).then_ fun b q => by
-    have l := settleIn' (fun k t e => (m.known.defs k t e).2.mono m.plain) m.facts q h.live
+    have l := settleIn' (fun k t e => (m.known.defs k t e).2.mono m.plain) m.prepared.scoped q h.live
     have e : ∀ θ, Now s P L v c θ → Agree θ a b := fun θ g => settleSame g.2.right.names.closed g.2.right.defs g.2.facts q
     exact k b (h.conv l e) e
 theorem Is.settle {t a} {f : Expr → R β} (m : Made L v c) (h : Is s (Now s P L v c) L t a)
     (k : ∀ u, Is s (Now s P L v c) L u a → (∀ θ, Now s P L v c θ → Agree θ t u) → Says s P L v c (f u) A' B') : Says s P L v c (Reread.settle t >>= f) A' B' :=
   (Quiet.settle t).then_ fun b q => by
-    have l := settleIn' (fun k t e => (m.known.defs k t e).2.mono m.plain) m.facts q h.live
+    have l := settleIn' (fun k t e => (m.known.defs k t e).2.mono m.plain) m.prepared.scoped q h.live
     have e : ∀ θ, Now s P L v c θ → Agree θ t b := fun θ g => settleSame g.2.right.names.closed g.2.right.defs g.2.facts q
     exact k b (h.even l e) e
 /-- Two types that settle to the same term. -/

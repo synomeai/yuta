@@ -10,104 +10,7 @@ open Meaning (Val evalAt applyAt fits choose)
 open OneContext.Moves (Ev)
 open _root_.Param (Sig Declared)
 
-mutual
-def fresh : Pat → Bool
-  | .wild _ => true
-  | .var _ x => "refl" != x
-  | .tuple _ p q => fresh p && fresh q
-  | .ctor _ _ ps => freshAll ps
-def freshAll : List Pat → Bool
-  | [] => true
-  | p::ps => fresh p && freshAll ps
-end
-
-abbrev Clear (ρ : List (String × Val)) := ρ.lookup "refl" = none
-
-theorem append {ρ σ} (h : Clear ρ) (g : Clear σ) : Clear (ρ ++ σ) := by
-  rw [Clear,List.lookup_append,h,g]; rfl
-
-mutual
-theorem matched : ∀ {p v ρ}, fresh p = true → fits p v = some ρ → Clear ρ
-  | .wild _,_,_,_,e => by cases e; rfl
-  | .var _ _,_,_,h,e => by cases e; simp [fresh] at h; simp [Clear,List.lookup,beq_eq_false_iff_ne.mpr h]
-  | .tuple _ p q,v,_,h,e => by
-    simp only [fresh,Bool.and_eq_true] at h
-    cases v <;> simp only [Meaning.fits] at e
-    all_goals first | contradiction | (obtain ⟨_,u,r⟩ := boundOption e
-                                       obtain ⟨_,l,t⟩ := boundOption r
-                                       cases t
-                                       exact append (matched h.2 u) (matched h.1 l))
-  | .ctor _ _ _,v,_,h,e => by
-    cases v <;> simp only [Meaning.fits] at e
-    all_goals first | contradiction | (split at e; exact matchedAll h e; contradiction)
-theorem matchedAll : ∀ {ps vs ρ}, freshAll ps = true → fits.go ps vs = some ρ → Clear ρ
-  | [],[],_,_,e => by cases e; rfl
-  | [],_::_,_,_,e | _::_,[],_,_,e => by cases e
-  | _::_,_::_,_,h,e => by
-    simp only [freshAll,Bool.and_eq_true] at h
-    rw [fits.go] at e
-    obtain ⟨_,u,r⟩ := boundOption e
-    obtain ⟨_,l,t⟩ := boundOption r
-    cases t
-    exact append (matchedAll h.2 u) (matched h.1 l)
-end
-
-mutual
-def pureProof : Syn → Bool
-  | .name _ x ts => x == "refl" && ts.isEmpty
-  | .cases _ _ e arms => ("refl" != e) && branches arms
-  | .bind _ _ p _ _ b => fresh p && pureProof b
-  | .rewrite _ _ _ b => pureProof b
-  | _ => false
-def branches : List (Pat × Syn) → Bool
-  | [] => true
-  | (p,b)::xs => fresh p && pureProof b && branches xs
-end
-
-theorem selected {xs v ρ b} (h : branches xs = true)
-    (e : choose xs v = some (ρ,b)) : Clear ρ ∧ pureProof b = true := by
-  induction xs with
-  | nil => cases e
-  | cons hd xs ih =>
-    obtain ⟨p,u⟩ := hd
-    simp only [branches,Bool.and_eq_true] at h
-    unfold choose at e
-    rw [List.findSome?_cons] at e
-    cases k : fits p v with
-    | none => exact ih h.2 (by simpa [k,choose] using e)
-    | some s =>
-      simp [k] at e
-      obtain ⟨rfl,rfl⟩ := e
-      exact ⟨matched h.1.1 k,h.1.2⟩
-
 variable {s : Sig} {M : Marks} {all : List Module}
-theorem proofValue {m b ρ n v} (h : pureProof b = true) (z : Clear ρ)
-    (e : evalAt all n m ρ b = some v) : v = .proof := by
-  induction n generalizing ρ b with
-  | zero => cases e
-  | succ n ih =>
-    cases b <;> simp only [pureProof,Bool.and_eq_true,bne_iff_ne,beq_iff_eq,List.isEmpty_iff] at h
-    all_goals try contradiction
-    case name =>
-      obtain ⟨rfl,rfl⟩ := h
-      simpa [evalAt,local_,z] using e.symm
-    case rewrite => exact ih h z e
-    case bind =>
-      rw [evalAt.eq_def] at e
-      obtain ⟨_,_,e⟩ := boundOption e
-      obtain ⟨_,k,e⟩ := boundOption e
-      exact ih h.2 (append (matched h.1 k) z) e
-    case cases p x eq arms =>
-      rw [evalAt.eq_def] at e
-      obtain ⟨_,_,e⟩ := boundOption e
-      obtain ⟨⟨u,t⟩,k,e⟩ := boundOption e
-      obtain ⟨a,b⟩ := selected h.2 k
-      have g : Clear (if eq == "" then [] else [(eq,Val.proof)]) := by
-        split
-        · rfl
-        · simp [Clear,List.lookup,beq_eq_false_iff_ne.mpr h.1]
-      exact ih b (append (append a g) z) e
-
 /-- A result can be discharged without comparing a body if all its
 successful evaluations are proof values at proof types. For an empty
 elimination no success is possible. The auxiliary marks are only used
@@ -132,39 +35,6 @@ theorem voidRule {aux p x e} : Terminal s M aux (.cases p x e []) "refl" := by
     obtain ⟨_,h,_⟩ := boundOption ev
     cases h
 
-/-- A component of inject is a proof. The local variable check matters
-even if a parser would never allow a binder named inject. -/
-theorem component {p u q l r a b ty t j x o z}
-    (which : o = a ∨ o = b) :
-    Terminal s M M (.bind p u (.tuple q (.var l a) (.var r b)) ty
-      (.call t (.name j "inject" []) [x]) (.name z o [])) "inject" := by
-  intro all m n ρ v A clear ev h
-  refine ⟨?_,h⟩
-  match n with
-  | 0 | 1 => cases ev
-  | n+2 =>
-    have look : local_ ([(b,Val.proof),(a,Val.proof)] ++ ρ) o [] = some .proof := by
-      rcases which with rfl|rfl <;> simp [local_,List.lookup] <;> split <;> rfl
-    have val : evalAt all (n+1) m ρ (.call t (.name j "inject" []) [x]) = some .proof := by
-      rw [evalAt.eq_def]; simp [clear,special]
-    rw [evalAt.eq_def] at ev
-    dsimp only at ev
-    rw [val] at ev
-    change evalAt all (n+1) m ([(b,Val.proof),(a,Val.proof)] ++ ρ) (.name z o []) = some v at ev
-    rw [evalAt.eq_def] at ev
-    dsimp only at ev
-    rw [look] at ev
-    cases ev
-    rfl
-
-def terminal? (s : Sig) (M : Marks) (b : Syn) :
-    Option (Shown (Terminal s M M b "inject")) := do
-  match pat : b with
-  | .bind _ _ (.tuple _ (.var _ a) (.var _ b)) _ (.call _ (.name _ "inject" []) [_]) (.name _ o []) =>
-    let ⟨which⟩ ← sure (o = a ∨ o = b)
-    some ⟨by rw [pat]; exact component which⟩
-  | _ => none
-
 def headKeys : Expr → List String
   | .pi _ _ _ t => headKeys t
   | .fam k _ => [k]
@@ -179,12 +49,8 @@ def rule? (s : Sig) (ps : List Piece) (params : List (Surface.Param)) (A : Expr)
     some ⟨by rw [pat]; exact ⟨{marksOf ps with eq := fun _ => True},_,voidRule,ne,endsOf (fun _ _ => trivial) h⟩⟩
   | _ =>
     let ⟨h⟩ ← sure (proofB (eqsOf ps) params.length A = true)
-    if pb : pureProof b = true then
-      some ⟨⟨_,_,pureRule pb,ne,endsOf eqsMark h⟩⟩
-    else do
-      let ⟨ni⟩ ← sure ("inject" ∉ params.map Param.name)
-      let ⟨t⟩ ← terminal? s (marksOf ps) b
-      some ⟨⟨_,_,t,ni,endsOf eqsMark h⟩⟩
+    let ⟨pb⟩ ← sure (pureProof b = true)
+    some ⟨⟨_,_,pureRule pb,ne,endsOf eqsMark h⟩⟩
 
 theorem pureAt {m b aux reserved} (pb : Terminal s M aux b reserved) : ∀ {xs ρ A t K}, xs ≠ [] → Ends s aux xs.length A → reserved ∉ xs → local_ ρ reserved [] = none → At s M all K (.fn m ρ xs b) t A
   | [],_,_,_,_,n,_,_,_ => (n rfl).elim

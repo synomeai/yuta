@@ -21,8 +21,11 @@ def functions (w : World) (full : List Module) : Err Bool := do
 
 open Yuta.Computation.Mixed
 
-/-- The body of a law alone. -/
-def changed := (injected "").replace "(n, inject" "(S(n), inject"
+/-- This particular test quantifies over *all* raw values, including values
+which could never be proofs. The second arm makes it total on those too. -/
+def totalLaw := (injected "").replace "refl => refl;" "refl => refl; _ => refl;"
+/-- Another body of the law. -/
+def changed := (injected "").replace "(n, match" "(S(n), match"
 
 /-- A function took the first part of what this law gives, so another body of
 the law gave another answer to an accepted program. Both programs are refused
@@ -34,7 +37,7 @@ def refusal (text : String) : Option String :=
   | .error _ => none
   | .ok a => match Surface.certify build a with | .error m => some (toString m) | .ok _ => none
 
-#guard [taking,taking.replace "(n, inject" "(S(n), inject"].all fun s =>
+#guard [taking,taking.replace "(n, match" "(S(n), match"].all fun s =>
   ((refusal s).map fun m => (m.splitOn "which gives a value").length == 2) == some true
 
 def law (w : World) (full : List Module) : Err Bool :=
@@ -49,7 +52,7 @@ def swap (builder : Builder) : Err Bool := do
     (basis? d.val.world.env.kernel (parts d.val.world (← d.val.world.written a)) (← d.val.world.written a)).isNone &&
     (mixed? d.val.world (← d.val.world.written a)).isNone
 
-#guard (via build (injected "") law).toOption == some true
+#guard (via build totalLaw law).toOption == some true
 #guard (swap build).toOption == some true
 
 def unfilled := "Spec Q { data N { Z; S(N); } fn get: N; fn use_: N { get } fn own: N { Z } }"
@@ -73,11 +76,11 @@ def renamed := "Library Renamed { data T { A; B(T); }
   fn apply_(g: (item: T) -> T, val: T): T { g(val) }
   fn go(arg: T): T { apply_(fn(inner) { inner }, arg) }
   law pair(index left: T, index right: T, proof: B(left) == B(right), value: T):
-    (z: T, left == right) { (value, inject(proof)) } }"
+    (z: T, left == right) { (value, match proof { refl => refl; }) } }"
 #guard (general renamed).toOption == some true
 #guard (general changed).toOption == some true
-#guard (general (changed.replace "S(n), inject" "S(S(S(n))), inject")).toOption == some true
-#guard (general (renamed.replace "(value, inject" "(B(B(value)), inject")).toOption == some true
+#guard (general (changed.replace "S(n), match" "S(S(S(n))), match")).toOption == some true
+#guard (general (renamed.replace "(value, match" "(B(B(value)), match")).toOption == some true
 #guard (trial changed ⟨"M","one",[]⟩).toOption == some true
 
 /-- A same-typed target is still not the declaration selected by the name. -/

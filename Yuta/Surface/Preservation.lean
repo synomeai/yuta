@@ -190,9 +190,9 @@ theorem Ordinary.eval {f p xs} (h : Ordinary Γ xs f) (v : Values D all K ρ Γ)
     · rw [evalAt.eq_def]
       simp only [src,Option.isNone_some,Bool.false_and,Bool.false_eq_true,↓reduceIte]
       rfl
-  | name q up ne ab inj =>
+  | name q up ne =>
     rw [evalAt.eq_def]
-    simp only [v.absent q,up,ne,ab,inj,Bool.and_false,Bool.false_eq_true,↓reduceIte]
+    simp only [v.absent q,up,ne,Bool.and_false,Bool.false_eq_true,↓reduceIte]
     rfl
   | other no =>
     cases f <;> first | exact (no _ _ _ rfl).elim | (rw [evalAt.eq_def]; rfl)
@@ -206,9 +206,9 @@ theorem Constructor.eval {xs x} (h : Constructor Γ x e xs) (v : Values D all K 
     simp only [v.absent q,ne,Bool.false_and,Bool.false_eq_true,up,↓reduceIte] at ev
     cases ev
     exact ⟨[],rfl,rfl⟩
-  | call q up ab inj =>
+  | call q up =>
     rw [evalAt.eq_def] at ev
-    simp only [v.absent q,up,ab,inj,Option.isNone_none,Bool.true_and,Bool.false_eq_true,↓reduceIte] at ev
+    simp only [v.absent q,up,Option.isNone_none,Bool.true_and,Bool.false_eq_true,↓reduceIte] at ev
     obtain ⟨ws,j,k⟩ := Option.bind_eq_some_iff.mp ev
     cases k; exact ⟨ws,j,rfl⟩
 

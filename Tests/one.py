@@ -19,6 +19,7 @@ EQUIVALENT = """equivalent
 the second from the first: no other law to prove
 the first from the second: no other law to prove
 This compares laws about the same operations. Whether an Impl of one fits the other was not checked."""
+BESIDES = "This compares laws about the same operations. Whether an Impl of one fits the other was not checked; besides laws, these differ: %s"
 
 
 def accepts(files, *run, says=None):
@@ -98,7 +99,7 @@ for path, old, new, reason in [
     (DESK, "Full(write(c, Blank), clear(r))", "clear(r)", "exactly once"),
     (TAPE, "Mark(r) => rewrite end(r); refl", "Mark(r) => refl", "the two sides differ"),
     (TAPE, "sizes(t, t))", "sizes(t, Blank))", "type mismatch"),
-    (LOCAL, "e: a == S(b)", "e: a == b", "two different constructors"),
+    (LOCAL, "e: a == S(b)", "e: a == b", "no case for refl"),
     (LOCAL, "No => Yes; Yes => No; } {", "No => No; Yes => No; } {", "the two sides differ"),
     (LOCAL, "x: Never", "x: Bit", "no cases"),
     (DESK, "write(d, p)", "write(c, p)", "exactly once"),
@@ -283,8 +284,8 @@ with tempfile.TemporaryDirectory() as d:
         ("law bad(once s: State): Z == O { match s { X(t) => bad(t); } }", "not public"),
         ("fn no(p: Page): Never { match p { X(q) => no(q); } }", "not public"),
         ("law a(p: Page): Z == O { match p { X(q) => b(q); } } law b(p: Page): Z == O { match p { X(q) => a(q); } }", "not public"),
-        ("law bad(p: Page): Z == O { absurd(p) }", "absurd needs"),
-        ("law bad(p: Page, h: p == page): Z == O { absurd(h) }", "absurd needs"),
+        ("law bad(p: Page): Z == O { match p { } }", "not public"),
+        ("law bad(p: Page, h: p == page): Z == O { match h { } }", "no case for refl"),
     ]:
         path.write_text(HIDDEN % body)
         rejects([path], reason)
@@ -328,7 +329,7 @@ with tempfile.TemporaryDirectory() as d:
 # equation, or a type without values. Otherwise its answer depends on the proof.
 GIVES = """Spec S { data B { A; Z; } data No { } data H; data P(b: B) { P: P(A); }
   law pick: B%s law held: P(A) { P } law hidden: H; law same(b: B, h: b == A): A == b { rewrite h; refl }
-  law no(b: B, h: b == A, k: b == Z): No { match b { A => absurd(k); Z => absurd(h); } }
+  law no(b: B, h: b == A, k: b == Z): No { match b { A => match k { }; Z => match h { }; } }
   law via: P(A) { held } law one: pick == pick { refl } %s }"""
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "Gives.yuta"
@@ -458,6 +459,13 @@ with tempfile.TemporaryDirectory() as d:
     for law in ("miss == miss", "Miss == Miss", "B(B) == B"):
         old.write_text("Spec P { data B { B; H; } law l: %s; }" % law)
         rejects(["compare", old, "--", old], "")
+    # A function that only one of them has does not follow from the other.
+    old.write_text("Spec P { data B { L; H; } fn f(b: B): B; law l(b: B): f(b) == b; }")
+    new.write_text("Spec P { data B { L; H; } fn f(b: B): B; fn g(b: B): B; law l(b: B): f(b) == b; }")
+    accepts(["compare", old, "--", new], says="weaker: the first Spec gives less\nthe second from the first: it has no g\nthe first from the second: no other law to prove\n" + BESIDES % "P.g")
+    accepts(["compare", new, "--", old], says="stronger: the first Spec gives more\nthe second from the first: no other law to prove\nthe first from the second: it has no g\n" + BESIDES % "P.g")
+    new.write_text("Spec P { data B { L; H; } fn f(b: B, c: B): B; law l(b: B): f(b, b) == b; }")
+    rejects(["compare", old, "--", new], "do not both have f with this type")
     # The laws of an exchange speak of variables, whatever names these had.
     old.write_text("Spec P { data B { L; H; } data T; fn f(B): B; fn k(T, _: B): T; fn m(s: T, s_new: T): B; fn u: T; }")
     impl.write_text("Impl I : P { data T { C(B); } fn f(b) { b } fn k(t, b) { C(b) } fn m(s, t) { L } fn u { C(L) } }")
@@ -465,6 +473,18 @@ with tempfile.TemporaryDirectory() as d:
                     "Proof R : Exchange for M { use I; use I@2; law movedT(s) { match s { I.C(b) => Is(b); } } law f_same(x) { refl } law k_same(s, t, h, b) { Is(b) } "
                     "law m_same(s, t, h, u, v, i) { refl } law u_same { Is(L) } }")
     accepts(["exchange", old, impl, "--", old, impl, "--", path], says="exchangeable")
+    # `refl` in a pattern belongs to no version, also where the type of the equation has two.
+    own = ("data W(t: T) { W(index t: T): W(t); } fn cast(index a: T, index b: T, e: a == b, w: W(a)): W(b) { match e { refl => w; } } ")
+    laws = ("law same(index a: T, index b: T, e: C(a) == C(b)): a == b { match e { refl => refl; } } law no(index a: T, e: A == C(a)): L == H { match e { } }")
+    for p, x in ((old, ""), (new, " D;")):
+        p.write_text("Spec P { data B { L; H; } data T { A; C(T);%s } %s fn f(b: B): B; law l(b: B): f(b) == b; }" % (x, own + laws))
+    accepts(["compare", old, "--", new], says=EQUIVALENT.removesuffix(EQUIVALENT.split("\n")[-1]) + BESIDES % "P.T")
+    old.write_text("Spec P { data B { L; H; } fn f(b: B): B; law l(b: B): f(b) == b; }")
+    impl2 = path.with_name("Impl2.yuta")
+    for p, x in ((impl, ""), (impl2, " D;")):
+        p.write_text("Impl I : P { data T { A; C(T);%s } %s fn f(b) { b } } Proof R : P for I { law l(b) { refl } }" % (x, own))
+    path.write_text("Proof M : Exchange { law f_same(b) { refl } }")
+    accepts(["exchange", old, impl, "--", old, impl2, "--", path], says="exchangeable")
     # The order in which modules are read is no part of what a name means.
     for p, x in ((old, "use A; use C;"), (new, "use C; use A;")):
         p.write_text("Library A { data X { K; L; } } Library C { data Y { K; } } Spec P { %s fn f(X): X; law l: f(K) == K; law m(y: Y): y == K; }" % x)
@@ -627,7 +647,7 @@ accepts([pairs], "flip", "Push(Unit, Push(Two(Unit, Unit), None))", "None",
         says="Push(Two(Unit, Unit), Push(Unit, None))")
 mutant(pairs, "S(right(b))", "right(b)", "the two sides differ")
 mutant(pairs, "law apart(a: Value, b: Value, e: Two(a, b) == Unit)", "law apart(a: Value, b: Value, e: Two(a, b) == a)",
-       "absurd needs an equation between two different constructors")
+       "no case for refl")
 
 # The lexer: its three laws, and lexers that lose a character, or cut in the wrong place.
 lexer = [HERE / "Lexer" / f"{n}.yuta" for n in ("Spec", "Direct", "Proof")]
@@ -648,7 +668,7 @@ SMALL, YUTA = parser("Brackets"), parser("Yuta", "YutaSets", "Syntax", "YutaActi
 for way in ("Descent", "Machine"):
     accepts([*GENERAL, *SMALL, *parser(way, f"{way}Proof")], says="checked")
     accepts([*GENERAL, *YUTA, *parser(way, f"{way}Proof")], says="checked")
-for way, old, new, reason in (("Descent", "word(k, read(m, q, r))", "word(k, read(m, q, ts))", "absurd needs an equation"),
+for way, old, new, reason in (("Descent", "word(k, read(m, q, r))", "word(k, read(m, q, ts))", "no case for refl"),
                               ("Descent", "part(build(x, i, vs), read(m, q, r))", "read(m, q, r)", "the two sides differ"),
                               ("Machine", "put(vs, k), st, r)", "vs, st, r)", "type mismatch")):
     mutant(parser(way)[0], old, new, reason, before=[*GENERAL, *SMALL], after=parser(f"{way}Proof"))

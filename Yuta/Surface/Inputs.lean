@@ -48,7 +48,8 @@ structure Marked (M : Marks) (θ : SigMap) (v : View) (fs : Fams) : Prop where
   names : ∀ i ∈ v.w.insts, ∀ x j, (x,j) ∈ i.ctors → M.ctor (θ.fam i.family).name j x
   same : ∀ i ∈ v.w.insts, ∀ x y j, (x,j) ∈ i.ctors → M.ctor (θ.fam i.family).name j y → y = x
   once : ∀ i ∈ v.w.insts, ∀ x j k, (x,j) ∈ i.ctors → (x,k) ∈ i.ctors → j = k
-  eq : ∀ k p, isEq k = true → fs.lookup k = some p → M.eq (θ.fam k).name
+  eq : ∀ k p, isEq k = true → fs.lookup k = some p → M.eq (θ.fam k).name ∧
+    ∀ j x, ¬ M.ctor (θ.fam k).name j x
   data : ∀ i ∈ v.w.insts, ¬ M.eq (θ.fam i.family).name
   known : ∀ i ∈ v.w.insts, ∃ p, fs.lookup i.family = some p
 

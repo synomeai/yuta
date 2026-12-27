@@ -15,8 +15,9 @@ structure ContextOfSplit where
   families : Fams
   parts : Nat
   facts : Facts
+  equations : Facts
 
-def atSplit (c : Case) : ContextOfSplit := ⟨c.env.families,c.parts,c.facts⟩
+def atSplit (c : Case) : ContextOfSplit := ⟨c.env.families,c.parts,c.facts,c.equations⟩
 
 variable {α β : Type} {v : View} {c d : Case} {t a : Expr}
 
@@ -63,9 +64,14 @@ private theorem Uniform.settle (t) : Uniform (settle t) := by
 private theorem Uniform.learn (a b) : Uniform (learn a b) := by
   intro v c d eq
   simp only [atSplit,ContextOfSplit.mk.injEq] at eq
-  refine ⟨fun r e q => ?_,fun _ q => by cases q⟩
-  cases q
-  exact ⟨_,rfl,by simp [atSplit,eq.1,eq.2.1,eq.2.2]⟩
+  unfold Reread.learn
+  dsimp only
+  rw [eq.2.2.2]
+  split
+  · exact ⟨fun _ _ q => (by cases q),fun _ q => q⟩
+  · refine ⟨fun r e q => ?_,fun _ q => by cases q⟩
+    cases q
+    exact ⟨_,rfl,by simp [atSplit,eq.1,eq.2.1]⟩
 
 private theorem Uniform.part (a) : Uniform (part a) := by
   intro v c d eq
@@ -73,7 +79,7 @@ private theorem Uniform.part (a) : Uniform (part a) := by
   refine ⟨fun r e q => ?_,fun _ q => by cases q⟩
   cases q
   rw [eq.2.1]
-  exact ⟨_,rfl,by simp [atSplit,eq.1,eq.2.2]⟩
+  exact ⟨_,rfl,by simp [atSplit,eq.1,eq.2.2.1,eq.2.2.2]⟩
 
 private theorem Uniform.allM {f : α → R Bool} (h : ∀ x, Uniform (f x)) :
     ∀ xs : List α, Uniform (xs.allM f)
@@ -104,7 +110,7 @@ private theorem Uniform.shapeOf (t k ix row j) : Uniform (shapeOf t k ix row j) 
   (Uniform.partsOf _ _ _).bind fun _ =>
     (Uniform.allM (fun _ => .agree _ _ _) _).bind fun b => by
       split
-      · exact .learn _ _
+      · exact (Uniform.settle _).bind fun _ => .learn _ _
       · exact .stop
 
 private theorem uniformShapes {r} (q : shapes t a v c = .ok r) :
@@ -124,11 +130,15 @@ theorem shapesAtSplit {ss e} (eq : atSplit c = atSplit d) (q : shapes t a v c = 
     obtain ⟨_,_,p,q₁⟩ := runBind.mp q; cases p
     obtain ⟨f,_,p,q₂⟩ := runBind.mp q₁
     obtain ⟨found,rfl⟩ := runOfE p
-    obtain ⟨_,_,p,q₃⟩ := runBind.mp q₂; cases p
-    refine runBind.mpr ⟨_,_,rfl,runBind.mpr ⟨f,d,?_,runBind.mpr ⟨_,_,rfl,?_⟩⟩⟩
+    refine runBind.mpr ⟨_,_,rfl,runBind.mpr ⟨f,d,?_,?_⟩⟩
     · change ofE (family d.env k) v d = _
       rw [← same,found]; rfl
-    · cases hi : v.w.instOf k ix with
+    · split at q₂ <;> rename_i eqk
+      · rw [ite_eq_left eqk]; cases q₂; rfl
+      rw [ite_eq_right eqk]
+      obtain ⟨_,_,p,q₃⟩ := runBind.mp q₂; cases p
+      refine runBind.mpr ⟨_,_,rfl,?_⟩
+      cases hi : v.w.instOf k ix with
       | none => rw [show (World.instOf v.w k ix) = none from hi] at q₃; cases q₃
       | some i =>
         rw [show (World.instOf v.w k ix) = some i from hi] at q₃

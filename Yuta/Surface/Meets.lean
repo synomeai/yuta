@@ -143,7 +143,7 @@ theorem Comparison.sound {facts i a l r}
   | @each a k u x t i l r p _ ih =>
     subst i facts
     have e := settleSame g.fits.names.closed g.fits.defs g.facts p
-    have ka' := settleIn' (fun k t e => (m.known.defs k t e).2.mono m.plain) m.facts p ka
+    have ka' := settleIn' (fun k t e => (m.known.defs k t e).2.mono m.plain) m.prepared.scoped p ka
     have ty' : Ty s.fams (.pi k u (θ.act x) (θ.act t)) := by have := ty.conv e; rwa [SigMap.act] at this
     refine .each (by have := e; unfold Agree at this; rw [SigMap.act] at this; exact this) fun w sh j => ?_
     have m' := m.more ka'.1

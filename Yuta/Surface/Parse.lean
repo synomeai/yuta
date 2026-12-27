@@ -106,7 +106,7 @@ private def nameOrNumeral (blank := false) : P (Pos × String) := do
   reference blank
 
 /-- Names with a meaning of their own in expressions. Nothing else can have them. -/
-def builtin := ["refl","absurd","inject"]
+def builtin := ["refl"]
 
 private def notBuiltin (p : Pos) (x : String) : P Unit := do
   if builtin.contains x then fail p s!"{x} has a meaning of its own; choose another name"
@@ -174,6 +174,8 @@ private partial def pattern : P Pat := do
     return ← nest (← sepBy ")" pattern)
   let (p,x) ← nameOrNumeral true
   if x == "_" then return .wild p
+  -- The one case of an equation.
+  if x == "refl" then return .ctor p x []
   unless isUpper x do
     notBuiltin p x
     noVersion p x

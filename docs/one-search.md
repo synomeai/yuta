@@ -140,6 +140,8 @@ This compares laws about the same operations. Whether an Impl of one fits the ot
 
 比べる Spec は先に単独で検査する。`?x` の残る Spec は `unfinished` と断る。
 
+片方の Spec にしかない関数や型は、もう片方からは従わない。残りが従えば `stronger` か `weaker` になる。
+
 同じ文字の法則でも、使っている補助の関数の意味が違えば、別の法則として扱う。
 
 ## 交換

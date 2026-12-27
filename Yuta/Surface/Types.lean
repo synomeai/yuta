@@ -112,24 +112,92 @@ where
     | .tuple _ a t => return (← (a.ty.toList ++ [t]).mapM (walk s)).flatten
     | _ => return []
 
-partial def reachable (todo seen : List TRef) : M (List TRef) := do
+/-- The ways round on which a type parameter only gets larger, each as the
+declarations on it. `uses k Xs` is what the declaration `k` with the parameters
+`Xs` mentions, each with its type arguments. One that mentions `D[.., X, ..]`
+passes its parameter `X` on as it is, and one that mentions `D[.., L[X], ..]`
+passes on a larger type. Declarations are needed at types without end exactly
+when some way round passes on a larger one (Kennedy and Pierce, 2007), so no
+number of types has to be chosen. -/
+partial def widening (arity : String → M Nat) (uses : String → List TRef → M (List (String × List TRef)))
+    (start : List String) : M (List (List String)) := do
+  let mark := fun (i : Nat) => TRef.mk s!"${i}" []
+  let rec edges (todo seen : List String) (out : List ((String × Nat) × (String × Nat) × Bool)) :
+      M (List ((String × Nat) × (String × Nat) × Bool)) := do
+    match todo with
+    | [] => return out
+    | k::ks =>
+      if seen.contains k then edges ks seen out else
+      let marks := (List.range (← arity k)).map mark
+      let found ← uses k marks
+      let new := found.flatMap fun (g,as) => as.zipIdx.flatMap fun (a,j) => marks.zipIdx.filterMap fun (m,i) =>
+        if m.holds a then some ((k,i),(g,j),a != m) else none
+      edges (ks ++ found.map Prod.fst) (k::seen) (out ++ new)
+  let es := (← edges start [] []).eraseDups
+  let rec from_ (todo seen : List (String × Nat)) : List (String × Nat) := match todo with
+    | [] => seen
+    | x::xs => if seen.contains x then from_ xs seen else
+      from_ (xs ++ es.filterMap fun (u,v,_) => if u == x then some v else none) (x::seen)
+  return es.filterMap fun (u,v,larger) =>
+    let round := if larger then from_ [v] [] else []
+    if round.contains u then some ((round.filter fun x => (from_ [x] []).contains u).map Prod.fst) else none
+
+/-- Whether the types reached from `ts` have no end. -/
+def endless (ts : List TRef) : M Bool := do
+  let rec parts : Nat → TRef → List TRef
+    | 0,t => [t]
+    | n+1,t => t :: t.args.flatMap (parts n)
+  let named := fun (t : TRef) => (parts t.size t).filter fun t => t.named && !t.key.startsWith "$"
+  let ways ← widening (fun k => return (← lookupDecl (.mk k [])).1.tparams.length)
+    (fun k xs => return ((← mentioned (.mk k xs)).flatMap named).map fun t => (t.key,t.args))
+    ((ts.flatMap named).map TRef.key)
+  return !ways.isEmpty
+
+/-- Whether the function `f` calls itself, perhaps through others, at larger and
+larger types. -/
+def endlessCalls (f : String) : M Bool := do
+  let entry := fun k => return ((← get).fns.lookup k).getD default
+  let ways ← widening (fun k => return (← entry k).decl.tparams.length) (start := [f]) fun k xs => do
+    let w ← get
+    let e : FnEntry ← entry k
+    let d := e.decl
+    let s : Scope := {mods := e.scope, tps := d.tparams.zip xs}
+    let filled := w.fillers.filterMap fun (hole,by_) =>
+      if d.body.isNone && k == hole ++ "." ++ d.name then some (by_ ++ "." ++ d.name,xs) else none
+    let types := d.params.filterMap Param.ty ++ d.out.toList
+    let names := types.flatMap (Syn.free true []) ++ d.body.toList.flatMap (Syn.free false [])
+    let calls ← names.filterMapM fun o => do
+      if o.type || o.targs.isEmpty || isUpper o.name then return none
+      let some g := e.scope.findSome? fun m =>
+        let g := m ++ "." ++ bare m o.name
+        if w.fns.any (·.1 == g) then some g else none | return none
+      return some (g,(← o.targs.mapM (typeRef s)).filterMap id)
+    return filled ++ calls
+  return ways.any (·.contains f)
+
+/-- `asked` once the types are known to have an end. -/
+partial def reachable (todo seen : List TRef) (asked := false) : M (List TRef) := do
   match todo with
   | [] => return seen.reverse
   | t::ts =>
-    if seen.contains t then reachable ts seen else
-    if seen.length > 200 || t.size > 2000 then
-      throw (.said s!"type {(seen.getLast?.getD t).show false} expands without end")
-    reachable (ts ++ (← mentioned t)) (t::seen)
-
-def mentions (u t : TRef) : M Bool :=
-  return (← reachable (← mentioned u) []).contains t
+    if seen.contains t then reachable ts seen asked else
+    let many := seen.length > 200 || t.size > 2000
+    if many && !asked then
+      if ← endless [seen.getLast?.getD t] then
+        throw (.said s!"type {(seen.getLast?.getD t).show false} expands without end")
+    reachable (ts ++ (← mentioned t)) (t::seen) (asked || many)
 
 /-- The types that `t` refers to, those of its own group that refer back to it,
 and the others. -/
-def groupOf (t : TRef) : M (List TRef × List TRef) := do
-  let all := (← reachable [t] []).filter (·.named)
-  let group ← all.filterM fun u => return u == t || (← mentions u t)
-  return (group,all.filter (!group.contains ·))
+partial def groupOf (t : TRef) : M (List TRef × List TRef) := do
+  let all ← reachable [t] []
+  let next ← all.mapM fun u => return (u,← mentioned u)
+  let rec back (todo seen : List TRef) : List TRef := match todo with
+    | [] => seen
+    | u::us => if seen.contains u then back us seen else
+      back ((next.filterMap fun (v,ws) => if ws.contains u then some v else none) ++ us) (u::seen)
+  let group := back [t] []
+  return (all.filter (·.named)).partition group.contains
 
 /-- The type as a function of its indices. A hole is a name. -/
 def Inst.whole (i : Inst) (w : World) : E Expr := do
@@ -266,8 +334,10 @@ partial def pis (once : Bool) : List Binder → Expr → Expr
       (pis (once || !YutaUsage.unrestricted b.mode) bs t)
 
 /-- What `t` is when nothing is known of any hole, and with `wide` nothing of its
-arguments either, and the arguments that give `t` back. -/
-partial def general (term : Checker) (synth : Synth) (wide : Bool) (t : TRef) : M (Option Alias) := do
+arguments either, and the arguments that give `t` back. There are none when one
+of them would be made of `t`: what fills a hole may refer back to the type that
+the hole is in. The types of such a `group` can only be declared together. -/
+partial def general (term : Checker) (synth : Synth) (wide : Bool) (t : TRef) (group : List TRef) : M (Option Alias) := do
   let .mk key targs := t | return none
   let (d,_) ← lookupDecl t
   let w ← get
@@ -298,16 +368,12 @@ partial def general (term : Checker) (synth : Synth) (wide : Bool) (t : TRef) : 
     | .fn once m x y => .fn once m (placed x) (placed y)
   let i := (b.insts.find? fun h => placed h.ref == t).getD i
   let some n := b.env.kernel.needs.get? i.family | return none
-  -- A type that refers back to `t` is made together with it, so `t` is not
-  -- something at that type.
-  for a in n.args do
-    if let .global k := a then
-      if let some h := b.insts.find? (·.family == k) then
-        if (← reachable [fill h.ref] []).contains t then return none
+  let filled := fun k => (b.insts.find? (·.family == k)).map fun h => fill h.ref
+  let back := n.args.any fun | .global k => (filled k).any group.contains | _ => false
+  if back then return none
   let args ← n.args.mapM fun
     | .global k => do
-      if let some h := b.insts.find? (·.family == k) then
-        let ref := fill h.ref
+      if let some ref := filled k then
         if !ref.named then return ← refType term synth ref
         return ← (← instance_ term synth ref).whole (← get)
       let some e := b.fns.lookup k | throw (.said s!"{k} is not known")
@@ -337,7 +403,7 @@ partial def instance_ (term : Checker) (synth : Synth) (t : TRef) : M Inst := do
   let sorted := group.length > 1
   let sortKey := s!"sort {group.length}"
   let open_ := (← lookupDecl first).1.ctors.isNone
-  let known ← if open_ then pure none else general term synth true first <|> pure none
+  let known ← if open_ then pure none else general term synth true first group <|> pure none
   if sorted && !(← get).env.families.any (·.1 == sortKey) then
     let env ← (← get).env.family sortKey true ⟨[],group.map fun _ => ⟨[],[]⟩⟩
     modify fun w => {w with env}
@@ -397,7 +463,7 @@ partial def instance_ (term : Checker) (synth : Synth) (t : TRef) : M Inst := do
   -- order. Then only the holes are unknown, as they are to whoever cannot see
   -- what fills them.
   let fits := (← get).env.kernel.uses label head.info shape
-  let known ← if open_ || known.any fits then pure known else general term synth false first <|> pure none
+  let known ← if open_ || known.any fits then pure known else general term synth false first group <|> pure none
   let env := (← get).env
   match env.family label head.info shape (hole := head.opaque_) (known := known) with
   | .ok env => modify fun w => {w with env}
