@@ -1,0 +1,60 @@
+// Flat cells. Scan suffixes, keeping the highest fitting address.
+Impl Last : Allocator {
+  type State { Flat(Mem); }
+  type Key(a: N, n: N) { Token(index a: N, index n: N): Key(a, n); }
+  data Holds(s: State, m: Mem) { Exact(m: Mem): Holds(Flat(m), m); }
+
+  fn prefer(m: Mem, n: N, p: Pick): Pick {
+    match p { Hit(a) => Hit(S(a)); Miss => match prefix(m, n) { Yes => Hit(0); No => Miss; }; }
+  }
+  fn last(m: Mem, n: N): Pick {
+    match m { End => Miss; Next(c, r) => prefer(m, n, last(r, n)); }
+  }
+  fn issue(m: Mem, n: N, p: Pick): Grant(n) {
+    match p { Miss => Full(n, Flat(m));
+      Hit(a) => Got(n, Flat(reserve(m, a, n)), a, Token(a, n)); }
+  }
+  fn init(cap) { Flat(blanks(cap, End)) }
+  fn alloc(s, n) { match s { Flat(m) => issue(m, n, last(m, n)); } }
+  fn free(s, a, n, k) { match k { Token(b, j) => match s { Flat(m) => Flat(release(m, a, n)); }; } }
+  fn read(s, a, n, k, i) {
+    match s { Flat(m) => Back(a, n, Flat(m), k, word(at(m, add(a, indexOf(n, i))))); }
+  }
+  fn write(s, a, n, k, i, x) {
+    match s { Flat(m) => Back(a, n, Flat(update(m, a, n, i, x)), k, x); }
+  }
+  fn close(s) { match s { Flat(m) => Done; } }
+}
+
+Proof ByLast : Allocator for Last {
+  law none(a: N, n: N): fits(End, a, n) == No { match a { 0 => refl; S(i) => refl; } }
+  law extend(c: Cell, r: Mem, n: N, p: Pick, h: Legal(r, n, p)):
+      Legal(Next(c, r), n, prefer(Next(c, r), n, p)) {
+    match h {
+      Enough(_, _, a, ok) => Enough(Next(c, r), n, S(a), ok);
+      Short(_, _, no) => match prefix(Next(c, r), n) as e {
+        Yes => Enough(Next(c, r), n, 0, e);
+        No => Short(Next(c, r), n, fn(a) { match a { 0 => e; S(i) => no(i); } });
+      };
+    }
+  }
+  law legal(m: Mem, n: N): Legal(m, n, last(m, n)) {
+    match m { End => Short(End, n, fn(a) { none(a, n) });
+      Next(c, r) => extend(c, r, n, last(r, n), legal(r, n)); }
+  }
+  law issued(m: Mem, n: N, p: Pick, h: Legal(m, n, p)): Step(m, n, issue(m, n, p)) {
+    match h {
+      Enough(_, _, a, ok) => Success(m, n, Flat(reserve(m, a, n)), a, Token(a, n), ok, Exact(reserve(m, a, n)));
+      Short(_, _, no) => Failure(m, n, Flat(m), no, Exact(m));
+    }
+  }
+  law starts(cap) { Exact(blanks(cap, End)) }
+  law allocates(s, m, n, h) { match h { Exact(r) => issued(r, n, last(r, n), legal(r, n)); } }
+  law frees(s, m, a, n, k, h) {
+    match h { Exact(r) => match k { Token(b, j) => Exact(release(r, a, n)); }; }
+  }
+  law reads(s, m, a, n, k, i, h) { match h { Exact(r) => refl; } }
+  law writes(s, m, a, n, k, i, x, h) {
+    match h { Exact(r) => (Flat(update(r, a, n, i, x)), refl, Exact(update(r, a, n, i, x))); }
+  }
+}

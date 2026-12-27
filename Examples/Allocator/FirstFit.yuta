@@ -1,0 +1,122 @@
+// A free run (possibly empty) ends at a busy word or the end of the arena.
+// There is no way to store two adjacent free runs.
+Impl FirstFit : Allocator {
+  data Runs { Tail(N); Before(N, N, N, N, Runs); }
+  type State { Packed(Runs); }
+  type Key(a: N, n: N) { Ticket(index a: N, index n: N): Key(a, n); }
+  fn expand(r: Runs): Mem {
+    match r { Tail(k) => blanks(k, End);
+      Before(k, a, n, x, t) => blanks(k, Next(Mark(a, n, x), expand(t))); }
+  }
+  data Holds(s: State, m: Mem) { Image(r: Runs): Holds(Packed(r), expand(r)); }
+  fn merge(r: Runs): Runs {
+    match r { Tail(k) => Tail(S(k)); Before(k, a, n, x, t) => Before(S(k), a, n, x, t); }
+  }
+  fn pack(m: Mem): Runs {
+    match m { End => Tail(0); Next(Free, r) => merge(pack(r));
+      Next(Mark(a, n, x), r) => Before(0, a, n, x, pack(r)); }
+  }
+  fn bump(p: Pick): Pick { match p { Miss => Miss; Hit(a) => Hit(S(a)); } }
+  fn skip(k: N, p: Pick): Pick { match k { 0 => p; S(j) => bump(skip(j, p)); } }
+  fn first(r: Runs, n: N): Pick {
+    match r {
+      Tail(k) => match lt(n, k) { Yes => Hit(0); No => Miss; };
+      Before(k, a, b, x, t) => match lt(n, k) {
+        Yes => Hit(0); No => skip(k, bump(first(t, n)));
+      };
+    }
+  }
+  fn issue(r: Runs, n: N, p: Pick): Grant(n) {
+    match p { Miss => Full(n, Packed(r));
+      Hit(a) => Got(n, Packed(pack(reserve(expand(r), a, n))), a, Ticket(a, n)); }
+  }
+  fn init(cap) { Packed(Tail(cap)) }
+  fn alloc(s, n) { match s { Packed(r) => issue(r, n, first(r, n)); } }
+  fn free(s, a, n, k) {
+    match k { Ticket(b, j) => match s { Packed(r) => Packed(pack(release(expand(r), a, n))); }; }
+  }
+  fn read(s, a, n, k, i) {
+    match s { Packed(r) => Back(a, n, Packed(r), k, word(at(expand(r), add(a, indexOf(n, i))))); }
+  }
+  fn write(s, a, n, k, i, x) {
+    match s { Packed(r) => Back(a, n, Packed(pack(update(expand(r), a, n, i, x))), k, x); }
+  }
+  fn close(s) { match s { Packed(r) => Done; } }
+}
+Proof ByFirst : Allocator for FirstFit {
+  law merged(r: Runs): expand(merge(r)) == Next(Free, expand(r)) {
+    match r { Tail(k) => refl; Before(k, a, n, x, t) => refl; }
+  }
+  law round(m: Mem): expand(pack(m)) == m {
+    match m { End => refl;
+      Next(Free, t) => rewrite merged(pack(t)); rewrite round(t); refl;
+      Next(Mark(a, n, x), t) => rewrite round(t); refl; }
+  }
+  law image(r: Runs, m: Mem, eq: expand(r) == m): Holds(Packed(r), m) {
+    rewrite <- eq; Image(r)
+  }
+  law packed(m: Mem): Holds(Packed(pack(m)), m) { image(pack(m), m, round(m)) }
+
+  law length(k: N, m: Mem, n: N, stop: (j: N) -> prefix(m, j) == No):
+      prefix(blanks(k, m), n) == lt(n, k) {
+    match k {
+      0 => match n { 0 => stop(0); S(i) => stop(S(i)); };
+      S(j) => match n { 0 => refl; S(i) => length(j, m, i, stop); };
+    }
+  }
+  law shorter(k: N, n: N, small: lt(n, S(k)) == No): lt(n, k) == No {
+    match k { 0 => match n { 0 => refl; S(j) => refl; };
+      S(i) => match n { 0 => match small { }; S(j) => shorter(i, j, small); }; }
+  }
+  law advance(c: Cell, m: Mem, n: N, p: Pick, h: Legal(m, n, p), bad: prefix(Next(c, m), n) == No):
+      Legal(Next(c, m), n, bump(p)) {
+    match h {
+      Enough(_, _, a, ok) => Enough(Next(c, m), n, S(a), ok);
+      Short(_, _, no) => Short(Next(c, m), n, fn(a) { match a { 0 => bad; S(i) => no(i); } });
+    }
+  }
+  law across(k: N, m: Mem, n: N, p: Pick, h: Legal(m, n, p),
+      stop: (j: N) -> prefix(m, j) == No, small: lt(n, k) == No):
+      Legal(blanks(k, m), n, skip(k, p)) {
+    match k { 0 => h;
+      S(i) => advance(Free, blanks(i, m), n, skip(i, p),
+        across(i, m, n, p, h, stop, shorter(i, n, small)),
+        { rewrite length(S(i), m, n, stop); small }); }
+  }
+  law none(a: N, n: N): fits(End, a, n) == No { match a { 0 => refl; S(j) => refl; } }
+  law skipped(k: N): skip(k, Miss) == Miss {
+    match k { 0 => refl; S(i) => rewrite skipped(i); refl; }
+  }
+  law legal(r: Runs, n: N): Legal(expand(r), n, first(r, n)) {
+    match r {
+      Tail(k) => match lt(n, k) as e {
+        Yes => Enough(blanks(k, End), n, 0, { rewrite length(k, End, n, fn(j) { refl }); e });
+        No => rewrite <- skipped(k);
+          across(k, End, n, Miss, Short(End, n, fn(a) { none(a, n) }), fn(j) { refl }, e);
+      };
+      Before(k, a, b, x, t) => match lt(n, k) as e {
+        Yes => Enough(blanks(k, Next(Mark(a, b, x), expand(t))), n, 0,
+          { rewrite length(k, Next(Mark(a, b, x), expand(t)), n, fn(j) { refl }); e });
+        No => across(k, Next(Mark(a, b, x), expand(t)), n, bump(first(t, n)),
+          advance(Mark(a, b, x), expand(t), n, first(t, n), legal(t, n), refl), fn(j) { refl }, e);
+      };
+    }
+  }
+  law issued(r: Runs, n: N, p: Pick, h: Legal(expand(r), n, p)): Step(expand(r), n, issue(r, n, p)) {
+    match h {
+      Enough(_, _, a, ok) => Success(expand(r), n, Packed(pack(reserve(expand(r), a, n))), a,
+        Ticket(a, n), ok, packed(reserve(expand(r), a, n)));
+      Short(_, _, no) => Failure(expand(r), n, Packed(r), no, Image(r));
+    }
+  }
+  law starts(cap) { Image(Tail(cap)) }
+  law allocates(s, m, n, h) { match h { Image(r) => issued(r, n, first(r, n), legal(r, n)); } }
+  law frees(s, m, a, n, k, h) {
+    match h { Image(r) => match k { Ticket(b, j) => packed(release(expand(r), a, n)); }; }
+  }
+  law reads(s, m, a, n, k, i, h) { match h { Image(r) => refl; } }
+  law writes(s, m, a, n, k, i, x, h) {
+    match h { Image(r) => (Packed(pack(update(expand(r), a, n, i, x))), refl,
+      packed(update(expand(r), a, n, i, x))); }
+  }
+}

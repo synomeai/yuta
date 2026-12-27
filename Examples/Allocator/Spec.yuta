@@ -79,7 +79,7 @@ Spec Allocator {
   }
   law starts(cap: N): Holds(init(cap), blanks(cap, End));
   law allocates(s: State, m: Mem, n: N, h: Holds(s, m)): Step(m, n, alloc(s, n));
-  law frees(s: State, m: Mem, a: N, n: N, k: Key(a, n), h: Holds(s, m)):
+  law frees(s: State, m: Mem, a: N, n: N, once k: Key(a, n), h: Holds(s, m)):
     Holds(free(s, a, n, k), release(m, a, n));
   law reads(s: State, m: Mem, a: N, n: N, k: Key(a, n), i: Offset(n), h: Holds(s, m)):
     read(s, a, n, k, i) == Back(a, n, s, k, word(at(m, add(a, indexOf(n, i)))));
