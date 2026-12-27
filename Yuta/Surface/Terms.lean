@@ -763,6 +763,41 @@ private def recursor (tasks : List Task) (k : String) (f : Family)
     let whole := Expr.elim k routes all arms subject
     if deep then alongPath whole (← normal (apps all (ix ++ [subject]))) [] else return whole
 
+/-- A direct recursive result can be a private variable of the kernel
+branch. Spell it as the corresponding partial call in the hint only.
+The reader checks both this new term and its behaviour. -/
+def Scope.hintTerm (s : Scope) (term : Expr) : Expr := Id.run do
+  let mut t := s.spell term
+  for r in s.sites do
+    let .var i := r.result | continue
+    unless uses i t && r.fn == short s.owner && r.course.isNone do continue
+    let count := r.arity - r.open_.length
+    unless r.open_ == List.range' count r.open_.length do continue
+    let some args := (List.range count).mapM fun q =>
+      if q == r.at_ then some r.part else r.fixed.lookup q | continue
+    t := replace r.result (apps (.global s.owner) args) 0 t
+  return t
+
+/-- A wildcard may hide a constructor field that occurs in the kernel
+only as part of the original scrutinee. Capture the whole visible value. -/
+def Scope.lambdaHint (s : Scope) (p : Pos) (ps : List Param) (body : Syn)
+    (term goal : Expr) : LambdaHint := Id.run do
+  let mut slots := (List.range s.ctx.length).map fun i =>
+    (s.vars.find? fun (x,v) => v == .var i && s.vars.lookup x == some v).map Prod.fst
+  let mut t := s.hintTerm term
+  let mut a := s.hintTerm goal
+  let hidden := slots.zipIdx.filterMap fun (x,i) => if x.isNone then some i else none
+  if hidden.any (fun i => uses i t || uses i a) then
+    for (name,v) in s.vars do
+      unless s.vars.lookup name == some v && hidden.any (uses · v) do continue
+      let u := replace v (.var slots.length) 0 t
+      let b := replace v (.var slots.length) 0 a
+      if t != u || a != b then
+        slots := slots ++ [some name]
+        t := u
+        a := b
+  return ⟨s.owner,p,ps,body,slots,t,a⟩
+
 mutual
 partial def check (s : Scope) (e : Syn) (want : Expr) : M Expr := do
   let before ← get
@@ -842,7 +877,11 @@ partial def checked (s : Scope) (e : Syn) (want : Expr) : M Expr := do
       return ← undecided s p goal [x] s!"{← pretty s x} does not occur in the goal {← pretty s goal}"
     let rest ← check s body next
     rewriteGoal h a goal rest
-  | .lam p ps body => lambda s p ps body goal
+  | .lam p ps body =>
+    let t ← lambda s p ps body goal
+    let hint := s.lambdaHint p ps body t goal
+    modify fun w => {w with hints := hint :: w.hints}
+    return t
   | .tuple p a b => do
     let .sigma c d x t := goal | failAt p s!"a pair cannot have type {← pretty s goal}"
     let some a := a.ty | failAt p "expected a pair"
@@ -1388,7 +1427,7 @@ partial def signature (key base : String) (entry : FnEntry) : M (List String × 
   let names := d.params.map (·.name)
   match hole with
   | none =>
-    let s : Scope := {mods := entry.scope, tps := entry.tps, law := d.law, live := false}
+    let s : Scope := {mods := entry.scope, tps := entry.tps, law := d.law, live := false, hintOwner := key}
     let spec := w.fillers.find? (·.2 == owner)
     if let (some a,some (h,_)) := (d.params.find? (·.ty.isNone),spec) then
       failAt a.pos s!"the type of {a.name} is missing, and {h} has no {d.name} to take it from"
@@ -1402,7 +1441,7 @@ partial def signature (key base : String) (entry : FnEntry) : M (List String × 
     let (_,bs,out) ← signature hk hk {h with tps := h.decl.tparams.zip (entry.tps.map Prod.snd)}
     unless bs.length == names.length do
       failAt d.pos s!"{d.name} has {bs.length} parameters in the Spec, but {names.length} here"
-    let mut s : Scope := {mods := entry.scope, tps := entry.tps, law := d.law, live := false}
+    let mut s : Scope := {mods := entry.scope, tps := entry.tps, law := d.law, live := false, hintOwner := key}
     for (a,b) in d.params.zip bs do
       if a.usage.isSome && a.usage != some b.mode then
         failAt a.pos s!"{a.name} is used differently from the Spec"

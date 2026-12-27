@@ -6,9 +6,7 @@ import Std.Data.String.ToNat
 the values that were opened. `Good θ` says that `θ` gives every constant a closed
 term of its type, and that the equations of the case hold. When a value of data
 or a pair is opened, a closed term has a constructor at its head, so one of the
-shapes is good for some extension of `θ` (`shapesCover`). So whatever `θ` is, a
-comparison that went through all cases made it in a case that is good for `θ`
-(`Covered.good`). -/
+shapes is good for some extension of `θ` (`shapesCover`). -/
 namespace Surface.Reread
 open UK2 UK2.Expr UK3
 open _root_.Param (Sig Types Insts Declared Value Meet)
@@ -33,8 +31,9 @@ theorem freshPart {m n} (h : freshName m = partName n) : False := by
     rw [← this,h]; exact .head _)
   revert d; decide
 
-/-- A name that is not made for an unknown value. -/
-def Plain (k : String) : Prop := (∀ n, k ≠ freshName n) ∧ ∀ n, k ≠ partName n
+/-- Both namespaces belong to the second reading. -/
+def Plain (k : String) : Prop :=
+  (∀ n, k ≠ freshName n) ∧ (∀ n, k ≠ partName n)
 
 /-- `θ'` gives the constants in `L` the same values. -/
 structure Ext (L : String → Prop) (θ θ' : SigMap) : Prop where
@@ -191,7 +190,6 @@ structure Made (L : String → Prop) (v : View) (c : Case) : Prop where
   facts : ∀ f ∈ c.facts, In L 0 f.1 ∧ In L 0 f.2
   typed : ∀ g ∈ c.env.globals, g.source = .external → L g.name → In L 0 g.binding.ty
   vars : ∀ x ∈ v.vars, In L 0 x.2.1 ∧ In L 0 x.2.2
-
 /-- `θ` gives every constant of the case a closed member of its type, and the
 equations of the case hold. -/
 structure Good (L : String → Prop) (θ : SigMap) (s : Sig) (v : View) (c : Case) : Prop where
@@ -240,6 +238,9 @@ theorem allTrue {α} {P : Case → Prop} {f : α → R Bool} : ∀ {xs : List α
     obtain ⟨rfl,p⟩ := w x (.head _) _ _ _ p q
     exact allTrue (fun y m => w y (.tail _ m)) p h
 
+theorem runUnreachable {α} {v c} : (unreachable : R α) v c = .error .never ∨ ∃ m, (unreachable : R α) v c = .error (.wrong m) := .inl rfl
+theorem unreachableOk {α} {v c} {r : α × Case} (e : (unreachable : R α) v c = .ok r) : False := by
+  rcases runUnreachable (α := α) (v := v) (c := c) with q | ⟨_,q⟩ <;> rw [q] at e <;> cases e
 theorem runError {α β} {x : R α} {f : α → R β} {v c e} (h : (x >>= f) v c = .error e) :
     x v c = .error e ∨ ∃ a d, x v c = .ok (a,d) ∧ f a v d = .error e := by
   change Except.bind (x v c) (fun p => f p.1 v p.2) = _ at h
@@ -426,15 +427,6 @@ theorem agreesSays {n} {g : Expr × Expr → Expr} : ∀ {xs : List (Expr × Exp
 theorem runLearn {a b : Expr} {r} (h : learn a b v c = .ok (r,d)) : d = {c with facts := c.facts ++ [(a,b)]} := by
   unfold learn at h; cases h; rfl
 
-/-- Every function that waits has a member of its type, whatever the values that
-were unknown where it was read. The kernel term has such a function in its place. -/
-def Filled (s : Sig) (ws : List Waiting) : Prop := ∀ w ∈ ws, ∀ L θ, Made L w.view ⟨w.start,[]⟩ → Good L θ s w.view ⟨w.start,[]⟩ →
-  Ty s.fams (θ.act w.type) → ∃ u, Shut u ∧ El s.fams u (θ.act w.type)
-
-/-- The value `t`, which `x` wants to open, is a member of its type. -/
-def Opens (s : Sig) (x : R Unit) (v : View) (L : String → Prop) (θ : SigMap) : Prop := ∀ L' θ' c t a ws, c.waiting = [] → (∀ k, L k → L' k) → Ext L θ θ' →
-  Made L' v c → Good L' θ' s v c → x v c = .error (.open_ t a ws) → Filled s ws → In L' 0 t ∧ In L' 0 a ∧ El s.fams (θ'.act t) (θ'.act a)
-
 theorem Good.shut (g : Good L θ s v c) {t} (h : In L 0 t) : Shut (θ.act t) := fun r => actedIn g.right.names.closed r h
 
 /-- **One of the shapes of a closed value is good.** -/
@@ -571,19 +563,19 @@ theorem shapesCover (D : Declared s) (full : s.holes = []) (m : Made L v c) (g :
 
 /-- The numbers for the unknown values of a reading start anew. -/
 theorem Made.again (m : Made L v d) (h : d.next = c.next) : Made L v {d with next := c.next} := by
-  have : {d with next := c.next} = d := by obtain ⟨⟨_,_,_,_⟩,_⟩ := d; cases h; rfl
+  have : {d with next := c.next} = d := by cases d; cases h; rfl
   rw [this]; exact m
 
-/-- Steps that leave the functions that wait and the types as they are. -/
-def Steady {α} (x : R α) : Prop := ∀ v c r d, x v c = .ok (r,d) → d.waiting = c.waiting ∧ d.env.families = c.env.families
-theorem Steady.pure {α} (r : α) : Steady (pure r) := fun _ _ _ _ q => by cases q; exact ⟨rfl,rfl⟩
+/-- Steps that leave the families as they are. -/
+def Steady {α} (x : R α) : Prop := ∀ v c r d, x v c = .ok (r,d) → d.env.families = c.env.families
+theorem Steady.pure {α} (r : α) : Steady (pure r) := fun _ _ _ _ q => by cases q; exact rfl
 theorem Steady.stop {α e} : Steady (throw e : R α) := fun _ _ _ _ q => by cases q
 theorem Steady.bind {α β} {x : R α} {f : α → R β} (h : Steady x) (k : ∀ r, Steady (f r)) : Steady (x >>= f) := fun v c r d q => by
   obtain ⟨_,_,a,b⟩ := runBind.mp q
-  exact ⟨(k _ _ _ _ _ b).1.trans (h _ _ _ _ a).1,(k _ _ _ _ _ b).2.trans (h _ _ _ _ a).2⟩
-theorem Steady.settle (t) : Steady (settle t) := fun _ _ _ _ q => by rw [(runSettle q).1]; exact ⟨rfl,rfl⟩
-theorem Steady.learn (a b) : Steady (learn a b) := fun _ _ _ _ q => by cases runLearn q; exact ⟨rfl,rfl⟩
-theorem Steady.part (a) : Steady (part a) := fun _ _ _ _ q => by cases q; exact ⟨rfl,rfl⟩
+  exact (k _ _ _ _ _ b).trans (h _ _ _ _ a)
+theorem Steady.settle (t) : Steady (settle t) := fun _ _ _ _ q => by rw [(runSettle q).1]
+theorem Steady.learn (a b) : Steady (learn a b) := fun _ _ _ _ q => by cases runLearn q; exact rfl
+theorem Steady.part (a) : Steady (part a) := fun _ _ _ _ q => by cases q; exact rfl
 theorem Steady.allM {α} {f : α → R Bool} (h : ∀ x, Steady (f x)) : ∀ xs : List α, Steady (xs.allM f)
   | [] => .pure _
   | x::xs => by rw [List.allM]; exact (h x).bind fun b => by cases b; exact .pure _; exact Steady.allM h xs
@@ -607,13 +599,19 @@ theorem Steady.shapeOf (t k ix row j) : Steady (shapeOf t k ix row j) := (Steady
   split
   · exact .learn _ _
   · exact .stop
-theorem shapesSteady {t a r} (q : shapes t a v c = .ok r) : ∀ x ∈ r.1, Steady x := by
+theorem shapesSatisfy {P : R Unit → Prop} {t a r}
+    (pair : ∀ b c s u, P (do
+      let x ← part s
+      let y ← part (UK2.subst [x] u)
+      learn t (.pack (.sigma b c s u) x y)))
+    (ctor : ∀ k ix r j, P (shapeOf t k ix r j))
+    (q : shapes t a v c = .ok r) : ∀ x ∈ r.1, P x := by
   unfold shapes at q
   split at q
   · cases q
     intro x i
     cases List.mem_singleton.mp i
-    exact (Steady.part _).bind fun _ => (Steady.part _).bind fun _ => .learn _ _
+    exact pair _ _ _ _
   · rename_i k ix
     obtain ⟨_,_,p,q₁⟩ := runBind.mp q; cases p
     obtain ⟨f,_,p,q₂⟩ := runBind.mp q₁
@@ -633,22 +631,85 @@ theorem shapesSteady {t a r} (q : shapes t a v c = .ok r) : ∀ x ∈ r.1, Stead
       dsimp only at e
       split at e
       · cases e
-      · cases e; exact .shapeOf _ _ _ _ _
+      · cases e; exact ctor _ _ _ _
   · cases q
 
-/-- **Every closed case is compared.** Whatever closed terms `θ` gives to the
-constants, a comparison that went through all cases made it in a case that is
-good for `θ`, extended to the fields of the values that were opened. There `x`
-holds, or it says that the case is contradictory. -/
-theorem Covered.good (D : Declared s) (full : s.holes = []) {x : R Unit} (still : c.waiting = []) (o : Opens s x v L θ)
-    (fill : ∀ c t a ws, c.waiting = [] → x v c = .error (.open_ t a ws) → Filled s ws) (h : Covered x v c) (m : Made L v c) (g : Good L θ s v c) :
-    ∃ e L' θ', (e.waiting = [] ∧ e.env.families = c.env.families) ∧ (∀ k, L k → L' k) ∧ Ext L θ θ' ∧ Made L' v e ∧ Good L' θ' s v e ∧ ((∃ r, x v e = .ok r) ∨ ∃ ws, x v e = .error (.never ws)) := by
-  obtain ⟨e,⟨L',θ',st,w,x,m',g'⟩,r⟩ := Covered.found (P := fun e => ∃ L' θ', (e.waiting = [] ∧ e.env.families = c.env.families) ∧ (∀ k, L k → L' k) ∧ Ext L θ θ' ∧ Made L' v e ∧ Good L' θ' s v e)
-    (fun e t a ws ss d ⟨L',θ',st,w,ext,m',g'⟩ q z f => by
-      obtain ⟨kt,ka,j⟩ := o L' θ' e t a ws st.1 w ext m' g' q (fill _ _ _ _ st.1 q)
-      obtain ⟨y,i,e',L'',η,run,w',ext',m'',g'',n⟩ := shapesCover D full m' g' kt ka j z f
-      exact ⟨y,i,e',run,L'',η,(have k := shapesSteady z y i _ _ _ _ run; ⟨k.1.trans st.1,k.2.trans st.2⟩),fun k h => w' k (w k h),ext.trans ext' w,m''.again n,⟨g''.right,g''.facts,g''.typed,g''.vars⟩⟩) h ⟨L,θ,⟨still,rfl⟩,fun _ h => h,.refl _ _,m,g⟩
-  exact ⟨e,L',θ',st,w,x,m',g',r⟩
+theorem shapesSteady {t a r} (q : shapes t a v c = .ok r) : ∀ x ∈ r.1, Steady x :=
+  shapesSatisfy (P := Steady)
+    (fun _ _ _ _ => (Steady.part _).bind fun _ => (Steady.part _).bind fun _ => .learn _ _)
+    (fun _ _ _ _ => .shapeOf _ _ _ _ _) q
+
 end
-#print axioms Covered.good
+
+variable {s : Sig} {v : View} {c : Case}
+abbrev More (L : String → Prop) (c : Case) (k : String) : Prop := L k ∨ k = freshName c.next
+/-- The case with one more constant. -/
+def Case.more (c : Case) (a : Expr) : Case :=
+  {c with next := c.next+1, env := {c.env with globals := ⟨freshName c.next,⟨reuse,a⟩,.external⟩ :: c.env.globals}}
+theorem runFresh (a : Expr) : fresh a v c = .ok (.global (freshName c.next),c.more a) := rfl
+
+theorem notFresh (m : Made L v c) : ¬ L (freshName c.next) := fun h => Nat.lt_irrefl _ (m.fresh _ h)
+theorem extSet (m : Made L v c) (θ : SigMap) (u : Expr) : Ext L θ (SigMap.set θ (freshName c.next) u) :=
+  ⟨rfl,fun _ o => setThere fun e => notFresh m (e ▸ o)⟩
+
+theorem Made.more {a : Expr} (m : Made L v c) (k : In L 0 a) : Made (More L c) v (c.more a) := by
+  have sub : ∀ k, L k → More L c k := fun _ => .inl
+  refine ⟨m.known,fun k p => .inl (m.plain k p),fun n h => ?_,fun n h => ?_,?_,fun f i => ⟨(m.facts f i).1.mono sub,(m.facts f i).2.mono sub⟩,fun g i x l => ?_,
+    fun x i => ⟨(m.vars x i).1.mono sub,(m.vars x i).2.mono sub⟩⟩
+  · rcases h with h | h
+    · exact Nat.lt_succ_of_lt (m.fresh n h)
+    · cases freshInj h; exact Nat.lt_succ_self _
+  · exact h.elim (m.parts n) fun e => (freshPart e.symm).elim
+  · intro g i
+    cases i with
+    | head => exact ⟨fun _ e => by cases freshInj e; exact Nat.lt_succ_self _, fun _ e => (freshPart e).elim⟩
+    | tail _ i => exact ⟨fun n h => Nat.lt_succ_of_lt ((m.below g i).1 n h),(m.below g i).2⟩
+  · cases i with
+    | head => exact k.mono sub
+    | tail _ i =>
+      rcases l with l | l
+      · exact (m.typed g i x l).mono sub
+      · exact (Nat.lt_irrefl _ ((m.below g i).1 _ l)).elim
+theorem Good.more {a u : Expr} {θ : SigMap} (m : Made L v c) (g : Good L θ s v c) (k : In L 0 a) (j : El s.fams u (θ.act a)) (sh : Shut u) :
+    Good (More L c) (SigMap.set θ (freshName c.next) u) s v (c.more a) := by
+  have ext := extSet m θ u
+  refine ⟨g.right.ext m.known m.plain ext (setClosed g.right.names.closed sh),fun f i => (ext.agree (m.facts f i).1 (m.facts f i).2).mpr (g.facts f i),fun x i y l => ?_,
+    fun x i => by rw [ext.act (m.vars x i).1,ext.act (m.vars x i).2]; exact g.vars x i⟩
+  cases i with
+  | head => rw [ext.act k,setHere]; exact j
+  | tail _ i =>
+    rcases l with l | l
+    · rw [ext.act (m.typed x i y l),ext.glob _ l]; exact g.typed x i y l
+    · exact (Nat.lt_irrefl _ ((m.below x i).1 _ l)).elim
+
+
+theorem runCatch {α} {x : R α} {h : Stop → R α} : (tryCatch x h) v c = match x v c with | .ok r => .ok r | .error e => h e v c := by
+  change (tryCatch (x v c) fun e => h e v c : Except Stop (α × Case)) = _
+  cases x v c <;> rfl
+
+private theorem finalState {x : Except Stop Unit} {r : Unit} {c d : Case}
+    (q : (x >>= fun _ => pure ((),c)) = .ok (r,d)) : d = c := by
+  cases x <;> cases q
+  rfl
+theorem everywhereRestores {x : R Unit} {n v c r d} (q : everywhere n x v c = .ok (r,d)) : d = c := by
+  unfold everywhere at q
+  split at q
+  · cases q; rfl
+  · cases q; rfl
+  · cases q
+  · cases q
+  · rename_i t a _
+    cases n with
+    | zero => cases q
+    | succ n =>
+      cases p : shapes t a v c with
+      | error e => rw [p] at q; cases q
+      | ok y =>
+        obtain ⟨ss,e⟩ := y
+        rw [p] at q
+        exact finalState (x := ss.forM (m := Except Stop) (fun shape => match shape v c with
+          | .error .impossible => return
+          | .error s => throw s
+          | .ok (_,s) => do let _ ← everywhere n x v {s with next := c.next})) q
+
 end Surface.Reread

@@ -130,7 +130,8 @@ def linkTerm (w : World) (e : Elaborator) (l : Linking) (k : String) (b : Binder
   let act := l.names.map.act
   let l ← l.constant k ⟨b.mode,act b.ty⟩ (act body)
   let defs := if (w.defs.lookup k).isNone then out.defs else (k,expand out.defs (act body))::out.defs
-  return to {l with out := {l.out with defs}} k
+  let hints := (w.hints.filter (·.owner == k)).map (·.rename l.names)
+  return to {l with out := {l.out with defs, hints := hints ++ l.out.hints}} k
 
 /-- A checked function of a part, in the linked world. -/
 def Renaming.entry (n : Renaming) (out : World) (e : FnEntry) : FnEntry := match e.state with

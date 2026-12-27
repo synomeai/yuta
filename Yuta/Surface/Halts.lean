@@ -327,7 +327,7 @@ theorem haltArms {p same x a split want arms t b ρ ms ρ' below e N y} (H : Her
         cases f₁.symm.trans f₂; exact E₂
       rw [f₁]
       refine ⟨m₁,body,rfl,?_⟩
-      have typed := VarsIs.at ((reads D full n).bindPat _ _ _ H.made (j.on toNow)) H p₁ z₁
+      have typed := Here.pattern D full H j p₁ z₁
       have go : Reread.within (vars ++ same) (term n body want) v e₁ = .ok ((t,b),d) → Has all home (m₁++(ρ'++ρ)) body := fun q => by
         have mk' := (boundSized F.marked q₀ ev f₁).append mk
         rw [← List.append_assoc] at mk' ⊢
@@ -345,7 +345,7 @@ theorem haltArms {p same x a split want arms t b ρ ms ρ' below e N y} (H : Her
   · -- No arm is left: the reading does not end.
     obtain ⟨a',ka,ea,q⟩ := settleAt_ H j.type q
     exfalso
-    have no : ∀ {α} {r : α × Case}, (unreachable : R α) v c ≠ .ok r := fun e => by cases e
+    have no : ∀ {α} {r : α × Case}, (unreachable : R α) v c ≠ .ok r := unreachableOk
     split at q
     · rename_i k ix
       have q := readAt q
@@ -543,7 +543,7 @@ theorem haltCall {p p' x ts xs want t a ρ ms} (H : Here s M L θ v c) (w : Want
           | (cases q; done)
           | (cases x₂ <;> first
               | (cases q; done)
-              | (rcases iteRun q with q | q <;> first | (cases q; done) | (obtain ⟨_,_,p,_⟩ := runBind.mp q; cases p)))
+              | (rcases iteRun q with q | q <;> first | (cases q; done) | (obtain ⟨_,_,p,_⟩ := runBind.mp q; first | (cases p; done) | exact unreachableOk p) | exact unreachableOk q))
     · rename_i nab
       have nab := Bool.eq_false_iff.mpr nab
       split at q
@@ -607,7 +607,7 @@ theorem haltBind {p u q₀ ty x b want t a ρ ms} (H : Here s M L θ v c) (w : W
       have fit := fun K => ((speaks (home := home) D full n).bindPat H₁ j p₂ z₂ (J ex K)).2 _ rfl
       obtain ⟨m₁,f₁,_⟩ := fit 0
       have E : ∀ K, Env s M all K θ m₁ vars := fun K => by obtain ⟨m₂,f₂,E⟩ := fit K; cases f₁.symm.trans f₂; exact E
-      have vs := VarsIs.at ((reads D full n).bindPat _ _ _ H₁.made (j.on toNow)) H₁ p₂ z₂
+      have vs := Here.pattern D full H₁ j p₂ z₂
       obtain ⟨N',r,er⟩ := h.term (H₂.within vs) w q₂ z o.2 (F.within E ((boundSized F.marked q₀ ex f₁).append F.marked))
       refine ⟨max N N'+1,r,?_⟩
       rw [evalAt.eq_def]; dsimp only

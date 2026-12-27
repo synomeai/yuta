@@ -208,36 +208,63 @@ structure Occurrence where
 def Occurrence.outside (bound : List String) (o : Occurrence) : Bool :=
   o.type || o.args.isNone || !(o.targs.isEmpty && bound.contains o.name)
 
-/-- **What is in scope where.** `(x: a, b)` is a type or a value. In the type `x`
-stands for the first part in `b`. In the value it is a label and binds nothing.
-So the walk knows whether `e` is a `type`. -/
-partial def Syn.free (type : Bool) (bound : List String) (e : Syn) : List Occurrence :=
-  let value := Syn.free false bound
+/-- A parameter (after expanding the fn shorthand), or a pattern and its
+optional match equation. Only an omitted equation has no binding. In
+particular a variable pattern with an empty name still binds that name. -/
+inductive BindingSite where
+  | param (p : Param)
+  | pattern (p : Pat) (eq : String := "")
+
+def boundNames : BindingSite → List String
+  | .param p => [p.name]
+  | .pattern p eq => (if eq == "" then [] else [eq]) ++ p.binds
+
+def Syn.free.pat (bound : List String) : Pat → List Occurrence
+  | .ctor _ c xs => ⟨c,false,[],bound,none⟩ ::
+      xs.attach.flatMap fun ⟨a,_⟩ => pat bound a
+  | .tuple _ a b => pat bound a ++ pat bound b
+  | _ => []
+
+mutual
+/-- A label in a pair binds only in a type. The argument list is recorded
+only at a directly applied name, even for nested applications. -/
+def Syn.freeAt (type : Bool) (bound : List String) (args : List Syn) (e : Syn) : List Occurrence :=
   match e with
   | .known _ | .hole .. => []
-  | .name _ x ts => head bound x ts []
-  | .call _ (.name _ x ts) xs => head bound x ts xs ++ xs.flatMap value
-  | .call _ f xs => f.free type bound ++ xs.flatMap value
-  | .same _ a b => value a ++ value b
-  | .rewrite _ _ a b => value a ++ b.free type bound
-  | .arrow _ _ ps t => tel true bound ps t
-  | .lam _ ps t => tel false bound ps t
-  | .tuple _ a b => if type then tel true bound [a] b else (a.ty.map value).getD [] ++ value b
-  | .cases _ x e arms => value x ++ arms.flatMap fun (p,b) =>
-      pat bound p ++ b.free type (e :: p.binds ++ bound)
-  | .bind _ _ p t x b => (t.map (free true bound)).getD [] ++ value x ++
-      pat bound p ++ b.free type (p.binds ++ bound)
-where
-  head (bound : List String) (x : String) (ts xs : List Syn) : List Occurrence :=
-    [⟨x,type,ts,bound,some xs⟩].filter (·.outside bound) ++ ts.flatMap (free true bound)
-  /-- Parameters, each in scope of what follows it, and what they are in front of. -/
-  tel (type : Bool) (bound : List String) : List Param → Syn → List Occurrence
-    | [],t => t.free type bound
-    | p::ps,t => (p.ty.map (free true bound)).getD [] ++ tel type (p.name::bound) ps t
-  pat (bound : List String) : Pat → List Occurrence
-    | .ctor _ c xs => ⟨c,false,[],bound,none⟩ :: xs.flatMap (pat bound)
-    | .tuple _ a b => pat bound a ++ pat bound b
-    | _ => []
+  | .name _ x ts =>
+    [⟨x,type,ts,bound,some args⟩].filter (·.outside bound) ++
+      ts.attach.flatMap fun ⟨t,_⟩ => t.freeAt true bound []
+  | .call _ f xs => f.freeAt type bound xs ++
+      xs.attach.flatMap fun ⟨x,_⟩ => x.freeAt false bound []
+  | .same _ a b => a.freeAt false bound [] ++ b.freeAt false bound []
+  | .rewrite _ _ a b => a.freeAt false bound [] ++ b.freeAt type bound []
+  | .arrow _ _ ps t => Syn.free.tel true bound ps t
+  | .lam _ ps t => Syn.free.tel false bound ps t
+  | .tuple _ (.mk p u x ty) b =>
+    (match ty with | some a => a.freeAt type bound [] | none => []) ++
+      b.freeAt type (if type then boundNames (.param (.mk p u x ty)) ++ bound else bound) []
+  | .cases _ x eq alts => x.freeAt false bound [] ++ alts.attach.flatMap fun ⟨(p,b),_⟩ =>
+      Syn.free.pat bound p ++ b.freeAt type (boundNames (.pattern p eq) ++ bound) []
+  | .bind _ _ p t x b =>
+    (match t with | some a => a.freeAt true bound [] | none => []) ++ x.freeAt false bound [] ++
+      Syn.free.pat bound p ++ b.freeAt type (boundNames (.pattern p) ++ bound) []
+termination_by sizeOf e
+decreasing_by
+  all_goals simp_wf
+  all_goals first | omega |
+    (rename_i h; have := List.sizeOf_lt_of_mem h; (try simp at this); omega)
+
+def Syn.free.tel (type : Bool) (bound : List String) (ps : List Param) (t : Syn) : List Occurrence :=
+  match ps with
+  | [] => t.freeAt type bound []
+  | .mk p u x ty :: rest =>
+    (match ty with | some a => a.freeAt true bound [] | none => []) ++
+      Syn.free.tel type (boundNames (.param (.mk p u x ty)) ++ bound) rest t
+termination_by sizeOf ps + sizeOf t
+decreasing_by all_goals simp_wf; all_goals omega
+end
+
+def Syn.free (type : Bool) (bound : List String) (t : Syn) := t.freeAt type bound []
 
 /-- Parameters of the surrounding function mask free uses without becoming
 inner binders themselves. Constructor patterns do not look up variables. -/

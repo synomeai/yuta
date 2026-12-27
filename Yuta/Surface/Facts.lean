@@ -1,3 +1,4 @@
+import Yuta.Surface.Inputs
 import Yuta.Surface.Says
 
 /-! What is known of terms while a source is read again: that they are types,
@@ -24,9 +25,6 @@ theorem Stays.trans (h : Stays L Q L' Q') (k : Stays L' Q' L'' Q'') : Stays L Q 
     exact ⟨θ,q,e.trans e' h.sub⟩⟩
 theorem Stays.of (sub : ∀ k, L k → L' k) (h : ∀ θ, Q' θ → Q θ) : Stays L Q L' Q' := ⟨sub,fun θ q => ⟨θ,h θ q,.refl _ _⟩⟩
 
-structure IsTy (s : Sig) (Q : SigMap → Prop) (L : String → Prop) (a : Expr) : Prop where
-  live : In L 0 a
-  mean : ∀ θ, Q θ → Ty s.fams (θ.act a)
 structure Is (s : Sig) (Q : SigMap → Prop) (L : String → Prop) (t a : Expr) : Prop where
   live : In L 0 t
   type : In L 0 a
@@ -126,8 +124,8 @@ theorem sameSettled {a b : Expr} {f : R β} {p m'} (m : Made L v c) (ka : In L 0
     · exact .wrong
 
 /-- Opening a value of a type. -/
-theorem Is.openUp {t a} (h : Is s (Now s P L v c) L t a) {A : (String → Prop) → α → Prop} {B : SigMap → α → Prop} : Says s P L v c (Reread.openUp t a : R α) A B :=
-  .openUp h.live h.type fun θ g p => h.mean θ ⟨p,g⟩
+theorem Is.openUp {t a} (h : Is s (Now s P L v c) L t a) (m : Made L v c) {A : (String → Prop) → α → Prop} {B : SigMap → α → Prop} : Says s P L v c (Reread.openUp t a : R α) A B :=
+  .openUp m h.live h.type fun θ g p => h.mean θ ⟨p,g⟩
 
 /-- Names for values. -/
 abbrev Vars (s : Sig) (Q : SigMap → Prop) (L : String → Prop) (vars : List (String × Expr × Expr)) : Prop := ∀ x ∈ vars, Is s Q L x.2.1 x.2.2
@@ -148,4 +146,5 @@ theorem varIs {x t a} (m : Made L v c) (h : v.vars.lookup x = some (t,a)) : Is s
       · rename_i e; cases h; cases eq_of_beq e; exact .head _
       · exact .tail _ (ih h)
   exact ⟨(m.vars _ i).1,(m.vars _ i).2,fun θ q => q.2.vars _ i⟩
+
 end Surface.Reread

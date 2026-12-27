@@ -1,4 +1,4 @@
-import Yuta.Surface.Looks
+import Yuta.Surface.Reads
 
 /-! **The second reading gives members of types.** Whatever closed members of
 their types the unknown constants are, a type that is read has a meaning, and a
@@ -12,50 +12,7 @@ open OneContext.Moves (Even El Ty Vals Shut Ev Tells)
 
 variable {s : Sig} {P : SigMap → Prop} {L : String → Prop} {v : View} {c : Case}
 
-abbrev Wants (s : Sig) (Q : SigMap → Prop) (L : String → Prop) (want : Option Expr) : Prop := ∀ g, want = some g → IsTy s Q L g
-theorem Wants.none {Q} : Wants s Q L none := fun _ e => by cases e
-theorem IsTy.want {Q g} (h : IsTy s Q L g) : Wants s Q L (some g) := fun _ e => by cases e; exact h
-theorem Wants.on {Q Q' L'} {want} (h : Wants s Q L want) (g : Stays L Q L' Q') : Wants s Q' L' want := fun a e => (h a e).on g
-theorem Vars.on {Q Q' L'} {vars} (h : Vars s Q L vars) (g : Stays L Q L' Q') : Vars s Q' L' vars := fun x i => (h x i).on g
-
-/-- `x` gives a member of `g` and says so. -/
-abbrev AsIs (s : Sig) (P : SigMap → Prop) (L : String → Prop) (v : View) (c : Case) (g : Expr) (x : R (Expr × Expr)) : Prop :=
-  Says s P L v c x (fun L r => In L 0 r.1 ∧ r.2 = g) fun θ r => El s.fams (θ.act r.1) (θ.act g)
-/-- What a pattern gives. -/
-abbrev VarsIs (s : Sig) (P : SigMap → Prop) (L : String → Prop) (v : View) (c : Case) (x : R (Option (List (String × Expr × Expr)))) : Prop :=
-  Says s P L v c x (fun L r => ∀ vars, r = some vars → ∀ x ∈ vars, In L 0 x.2.1 ∧ In L 0 x.2.2)
-    fun θ r => ∀ vars, r = some vars → ∀ x ∈ vars, El s.fams (θ.act x.2.1) (θ.act x.2.2)
-
-/-- What every reader says with the bound `n`. -/
-structure Reads (s : Sig) (n : Nat) : Prop where
-  type : ∀ {P L v c} e, Made L v c → TypeIs s P L v c (type n e)
-  written : ∀ {P L v c} e, Made L v c → TypeIs s P L v c (written n e)
-  family_ : ∀ {P L v c} p r xs, Made L v c → TypeIs s P L v c (family_ n p r xs)
-  indices : ∀ {P L v c} p as xs done, Made L v c → IsTele s (Now s P L v c) L done.reverse (as.map Binder.index) →
-    Says s P L v c (indices n p as xs done) (fun L r => Ins L 0 r)
-      fun θ r => ∃ more : List Expr, r = done ++ more ∧ Vals s.fams (done.reverse.map θ.act) ((as.map Binder.index).map θ.binder) (more.map θ.act)
-  check : ∀ {P L v c} e a, Made L v c → IsTy s (Now s P L v c) L a → ValueIs s P L v c a (check n e a)
-  params : ∀ {P L v c} ps law once out seen, Made L v c → (∀ {P L v c} seen, Made L v c → TypeIs s P L v c (out seen)) →
-    TypeIs s P L v c (params n ps law once out seen)
-  term : ∀ {P L v c} e want, Made L v c → Wants s (Now s P L v c) L want → TermIs s P L v c (term n e want)
-  lambda : ∀ {P L v c} p ps body g, Made L v c → IsTy s (Now s P L v c) L g → AsIs s P L v c g (lambda n p ps body g)
-  apply : ∀ {P L v c} p f a xs, Made L v c → Is s (Now s P L v c) L f a → TermIs s P L v c (apply n p f a xs)
-  build : ∀ {P L v c} p k xs want, Made L v c → Wants s (Now s P L v c) L want → TermIs s P L v c (build n p k xs want)
-  buildIn : ∀ {P L v c} p k xs inst, Made L v c → inst ∈ v.w.insts → TermIs s P L v c (buildIn n p k xs inst)
-  fields : ∀ {P L v c} k fs xs seen, Made L v c → fs.length = xs.length → IsTele s (Now s P L v c) L seen (fs.map (Field.binding k)) →
-    Says s P L v c (fields n k fs xs seen) (fun L r => Ins L 0 r ∧ r.length = seen.length+fs.length)
-      fun θ r => ∃ more : List Expr, r = more.reverse ++ seen ∧ Vals s.fams (seen.map θ.act) ((fs.map (Field.binding k)).map θ.binder) (more.map θ.act)
-  function : ∀ {P L v c} p x ts xs want, Made L v c → Wants s (Now s P L v c) L want → TermIs s P L v c (function n p x ts xs want)
-  arms : ∀ {P L v c} p same x a split want arms, Made L v c → Vars s (Now s P L v c) L same → Is s (Now s P L v c) L x a → Wants s (Now s P L v c) L want →
-    TermIs s P L v c (armsOf n p same x a split want arms)
-  bindPat : ∀ {P L v c} q x a, Made L v c → Is s (Now s P L v c) L x a → VarsIs s P L v c (bindPat n q x a)
-  bindAll : ∀ {P L v c} k qs xs fs seen, Made L v c → IsTele s (Now s P L v c) L seen (fs.map (Field.binding k)) →
-    AreVals s (Now s P L v c) L seen (fs.map (Field.binding k)) xs → VarsIs s P L v c (bindAll n k qs xs fs seen)
-
-theorem Reads.zero : Reads s 0 := by
-  constructor <;> intros <;> first | (unfold Reread.armsOf; exact .deep) | exact .deep
-
-variable (D : Declared s) (full : s.holes = []) {n : Nat} (h : Reads s n)
+variable (D : Declared s) (full : s.holes = []) {n : Nat} (h : Unrestricted s n)
 
 theorem Stays.refl (L Q) : Stays L Q L Q := .of (fun _ h => h) fun _ h => h
 
@@ -68,7 +25,7 @@ theorem freshIs {a : Expr} (m : Made L v c) (k : IsTy s (Now s P L v c) L a) :
   · rintro _ ⟨⟨θ,u,p,g,_,j,rfl⟩,_⟩
     rw [(extSet m θ u).act k.live,SigMap.act,setHere]; exact j
 
-theorem readCheck {e a} (h : Reads s n) (m : Made L v c) (k : IsTy s (Now s P L v c) L a) : ValueIs s P L v c a (check (n+1) e a) := by
+theorem readCheck {e a} (h : Reads s n) (m : Ready s P L v c) (k : IsTy s (Now s P L v c) L a) : ValueIs s P L v c a (check (n+1) e a) := by
   unfold check
   refine TermIs.next (h.term e _ m k.want) fun t b L' P' d m' g j => ?_
   dsimp only
@@ -90,7 +47,7 @@ theorem readIndices {p} : ∀ {as xs done P L v c}, Made L v c → IsTele s (Now
     refine ValueIs.next (h.check x _ m k) k.live fun r L' P' d m' g j => ?_
     have t' := t.on g
     have t' := t'.tail Now.closes j
-    refine (h.indices p as xs (done ++ [r]) m' (by simpa using t')).weaken (fun _ _ p => p) (fun _ _ _ _ a => a) ?_
+    refine (h.indices p as xs (done ++ [r]) m' trivial (by simpa using t')).weaken (fun _ _ p => p) (fun _ _ _ _ a => a) ?_
     rintro L₂ d₂ θ θ' r' g₂ p₂ ext g₃ _ ⟨more,rfl,w⟩
     refine ⟨r::more,by simp,?_,by simpa using w⟩
     have := j.mean θ ⟨p₂,g₂⟩
@@ -102,8 +59,7 @@ theorem readIndices {p} : ∀ {as xs done P L v c}, Made L v c → IsTele s (Now
   · exact .wrong
   · exact .wrong
 
-include h in
-theorem readType {e} (m : Made L v c) : TypeIs s P L v c (type (n+1) e) := by
+theorem readType {e} (h : Reads s n) (m : Ready s P L v c) : TypeIs s P L v c (type (n+1) e) := by
   have h := h.written (P := P) e m
   unfold type
   refine ⟨fun r d q => ?_,fun t a ws q => ?_,fun ws q => ?_⟩
@@ -133,23 +89,24 @@ abbrev Below (s : Sig) (P : SigMap → Prop) (L : String → Prop) (v : View) (c
   P θ ∧ Good L θ s v c ∧ Body s L c a B θ
 theorem Below.stays {B : SigMap → Prop} : Stays L (Now s P L v c) L (Now s (Below s P L v c a B) L v d) := .of (fun _ h => h) fun _ q => ⟨q.1.1,q.1.2.1⟩
 include ka hL kr w
-theorem boundPi {k b} : IsTy s (Now s (Below s P L v c a fun θ' => Ty s.fams (θ'.act r)) L v d) L (.pi k b a (under c r)) :=
+theorem boundPiAt {out : Case} {k b} : IsTy s (Now s (Below s P L v c a fun θ' => Ty s.fams (θ'.act r)) L v out) L (.pi k b a (under c r)) :=
   have ⟨_,l,e⟩ := boundTerm hL kr w
   ⟨⟨ka.live,l⟩,fun θ ⟨⟨p,g,body⟩,_⟩ => by
     rw [SigMap.act]
     refine Ty.pi (ka.mean θ ⟨p,g⟩) fun u sh j => ?_
     obtain ⟨θ',x,_,t⟩ := body u sh j
     rw [e θ θ' u g.right.names.closed sh x]; exact t⟩
-theorem boundSigma {k b} : IsTy s (Now s (Below s P L v c a fun θ' => Ty s.fams (θ'.act r)) L v d) L (.sigma k b a (under c r)) :=
+theorem boundPi {k b} : IsTy s (Now s (Below s P L v c a fun θ' => Ty s.fams (θ'.act r)) L v d) L (.pi k b a (under c r)) := boundPiAt ka hL kr w
+theorem boundSigmaAt {out : Case} {k b} : IsTy s (Now s (Below s P L v c a fun θ' => Ty s.fams (θ'.act r)) L v out) L (.sigma k b a (under c r)) :=
   have ⟨_,l,e⟩ := boundTerm hL kr w
   ⟨⟨ka.live,l⟩,fun θ ⟨⟨p,g,body⟩,_⟩ => by
     rw [SigMap.act]
     refine Ty.sigma (ka.mean θ ⟨p,g⟩) fun u sh j => ?_
     obtain ⟨θ',x,_,t⟩ := body u sh j
     rw [e θ θ' u g.right.names.closed sh x]; exact t⟩
+theorem boundSigma {k b} : IsTy s (Now s (Below s P L v c a fun θ' => Ty s.fams (θ'.act r)) L v d) L (.sigma k b a (under c r)) := boundSigmaAt ka hL kr w
 end
 
-theorem oneVar {Q x t a} (h : Is s Q L t a) : Vars s Q L [(x,t,a)] := fun _ i => by cases List.mem_singleton.mp i; exact h
 
 include h in
 theorem readParams {ps law once seen} {out : List Expr → R Expr} (m : Made L v c) (ho : ∀ {P L v c} seen, Made L v c → TypeIs s P L v c (out seen)) :
@@ -162,9 +119,9 @@ theorem readParams {ps law once seen} {out : List Expr → R Expr} (m : Made L v
     · rename_i t _
       refine TypeIs.next (h.type t m) fun x L₁ P₁ d₁ m g k => ?_
       refine Quiet.then_ (modeOfLooks _ _ _) fun mode _ => ?_
-      refine Says.below (A := fun L r => In L 0 r) (B := fun θ r => Ty s.fams (θ.act r)) m k.live (fun m₂ => ?_) fun r L' d lt md hL kr => ?_
+      refine Says.below (A := fun L r => In L 0 r) (B := fun θ r => Ty s.fams (θ.act r)) m k.live (fun m₂ => ?_) fun r L' d md hL kr clear => ?_
       · exact (oneVar (freshIs m k).2).within m₂ fun P₃ m₃ _ => h.params _ _ _ _ _ m₃ ho
-      · exact (Quiet.bindIn _ r).then_ fun t' ⟨w,e⟩ => by subst e; exact (boundPi k hL kr w).done md
+      · exact (Quiet.bindIn _ r).then_ fun t' ⟨_,e⟩ => by subst e; exact (boundPiAt k hL kr clear).done md
     · exact .wrong
 
 theorem plugLift (x t : Expr) : UK2.subst [x] (UK2.lift 1 t) = t := by
@@ -195,7 +152,7 @@ theorem readFamily {p r xs} (m : Made L v c) : TypeIs s P L v c (family_ (n+1) p
     refine Quiet.then_ (.ofE _) fun f qf => ?_
     obtain ⟨b,at_⟩ := familyOf qf
     obtain ⟨vals,tele⟩ := instVals D full (P := P) m mi at_
-    refine Says.bind (h.indices p _ xs _ m tele) fun r L' d g m' kr => ?_
+    refine Says.bind (h.indices p _ xs _ m trivial tele) fun r L' d g m' kr => ?_
     refine Says.pure m' kr fun θ g' ⟨⟨more,e,w⟩,θ₀,p₀,g₀,ext⟩ => ?_
     subst e
     -- The indices are values where they were read.
@@ -258,10 +215,10 @@ theorem readWritten {e} (m : Made L v c) : TypeIs s P L v c (written (n+1) e) :=
     · rename_i b _
       refine TypeIs.next (h.type b m) fun x L₁ P₁ d₁ m₁ g k => ?_
       refine Quiet.then_ (modeOfLooks _ _ _) fun mode _ => ?_
-      refine Says.below (A := fun L r => In L 0 r) (B := fun θ r => Ty s.fams (θ.act r)) m₁ k.live (fun m₂ => ?_) fun r L' d lt md hL kr => ?_
+      refine Says.below (A := fun L r => In L 0 r) (B := fun θ r => Ty s.fams (θ.act r)) m₁ k.live (fun m₂ => ?_) fun r L' d md hL kr clear => ?_
       · exact (oneVar (freshIs m₁ k).2).within m₂ fun P₃ m₃ _ => h.type _ m₃
       · refine (withinLooks (modeOfLooks _ _ _)).then_ fun mode' _ => ?_
-        exact (Quiet.bindIn _ r).then_ fun t' ⟨w,e⟩ => by subst e; exact (boundSigma k hL kr w).done md
+        exact (Quiet.bindIn _ r).then_ fun t' ⟨_,e⟩ => by subst e; exact (boundSigmaAt k hL kr clear).done md
     · exact .wrong
   · refine Quiet.then_ (refOfLooks _ _) fun r _ => ?_
     split
@@ -275,12 +232,6 @@ theorem readWritten {e} (m : Made L v c) : TypeIs s P L v c (written (n+1) e) :=
 
 /-! ### Values -/
 
-theorem Is.sub {Q t a} (h : Is s Q L t a) {k m x b} (cl : Closes Q) (f : Is s Q L k (.pi m x a b)) : Is s Q L (.app k t) (UK2.subst [t] b) :=
-  ⟨⟨f.live,h.live⟩,liveSub (seen := [t]) f.type.2 ⟨h.live,trivial⟩,fun θ q => by
-    rw [SigMap.actSub (cl θ q),SigMap.act]
-    have := f.mean θ q
-    rw [SigMap.act] at this
-    exact this.app (h.mean θ q)⟩
 theorem Is.parts {Q S x y b c a t} (cl : Closes Q) (h : Is s Q L (.pack S x y) (.sigma b c a t)) : Is s Q L x a ∧ Is s Q L y (UK2.subst [x] t) := by
   have w := fun θ q => by have := h.mean θ q; rw [SigMap.act,SigMap.act] at this; exact this.parts
   exact ⟨⟨h.live.2.1,h.type.1,fun θ q => (w θ q).1⟩,⟨h.live.2.2,liveSub (seen := [x]) h.type.2 ⟨h.live.2.1,trivial⟩,fun θ q => by
@@ -297,10 +248,6 @@ theorem IsTy.parts {Q b c a t} (cl : Closes Q) (h : IsTy s Q L (.sigma b c a t))
   have w := fun θ q => by have := h.mean θ q; rw [SigMap.act] at this; exact this.ofSigma
   exact ⟨⟨h.live.1,fun θ q => (w θ q).1⟩,fun x j => ⟨liveSub (seen := [x]) h.live.2 ⟨j.live,trivial⟩,fun θ q => by
     rw [SigMap.actSub (cl θ q)]; exact (w θ q).2 _ (j.mean θ q)⟩⟩
-theorem IsTy.dom {Q b c a t} (cl : Closes Q) (h : IsTy s Q L (.pi b c a t)) : IsTy s Q L a ∧ ∀ x, Is s Q L x a → IsTy s Q L (UK2.subst [x] t) := by
-  have w := fun θ q => by have := h.mean θ q; rw [SigMap.act] at this; exact this.ofPi
-  exact ⟨⟨h.live.1,fun θ q => (w θ q).1⟩,fun x j => ⟨liveSub (seen := [x]) h.live.2 ⟨j.live,trivial⟩,fun θ q => by
-    rw [SigMap.actSub (cl θ q)]; exact (w θ q).2 _ (j.mean θ q)⟩⟩
 
 include h in
 theorem readFields {k fs xs seen} (m : Made L v c) (len : fs.length = xs.length) (t : IsTele s (Now s P L v c) L seen (fs.map (Field.binding k))) :
@@ -312,7 +259,7 @@ theorem readFields {k fs xs seen} (m : Made L v c) (len : fs.length = xs.length)
     have kt := t.head Now.closes
     refine ValueIs.next (h.check x _ m kt) kt.live fun r L' P' d m' g j => ?_
     have t' := (t.on g).tail Now.closes j
-    refine (h.fields k fs xs (r::seen) m' (by simpa using len) t').weaken (fun _ _ p => p) (fun _ _ _ _ a => ⟨a.1,by have := a.2; simp only [List.length_cons] at this ⊢; omega⟩) ?_
+    refine (h.fields k fs xs (r::seen) m' trivial (by simpa using len) t').weaken (fun _ _ p => p) (fun _ _ _ _ a => ⟨a.1,by have := a.2; simp only [List.length_cons] at this ⊢; omega⟩) ?_
     rintro L₂ d₂ θ θ' r' g₂ p₂ ext g₃ _ ⟨more,rfl,w⟩
     refine ⟨r::more,by simp,?_,by simpa using w⟩
     have := j.mean θ ⟨p₂,g₂⟩
@@ -351,21 +298,55 @@ theorem VarsIs.next {β : Type} {x : R (Option (List (String × Expr × Expr)))}
     | some vars => exact some_ vars L' P' d m g fun x i => ⟨(a _ rfl x i).1,(a _ rfl x i).2,fun θ q => b θ q _ rfl x i⟩
 theorem Vars.append {Q xs ys} (h : Vars s Q L xs) (k : Vars s Q L ys) : Vars s Q L (xs ++ ys) := fun x i => (List.mem_append.mp i).elim (h x) (k x)
 
-include h in
-theorem readBindAll {k qs xs fs seen} (m : Made L v c) (t : IsTele s (Now s P L v c) L seen (fs.map (Field.binding k)))
-    (a : AreVals s (Now s P L v c) L seen (fs.map (Field.binding k)) xs) : VarsIs s P L v c (bindAll (n+1) k qs xs fs seen) := by
+theorem ValueIs.after {β : Type} {a} {x : R Expr} {f : Expr → R β}
+    {A : (String → Prop) → β → Prop} {B : SigMap → β → Prop}
+    (h : ValueIs s P L v c a x) (ka : In L 0 a)
+    (k : ∀ r M Q d, Following s P L v c x r Q M d → Is s (Now s Q M v d) M r a →
+      Says s Q M v d (f r) A B) : Says s P L v c (x >>= f) A B :=
+  h.bindRun fun r M d run gr md l =>
+    k r M _ d ⟨run,md,gr.sub,fun _ ⟨⟨_,θ,p,g,e⟩,_⟩ => ⟨θ,⟨p,g⟩,e⟩⟩
+      ⟨l,ka.mono gr.sub,fun _ q => q.1.1⟩
+
+theorem VarsIs.after {β : Type} {x : R (Option (List (String × Expr × Expr)))}
+    {f : Option (List (String × Expr × Expr)) → R β}
+    {A : (String → Prop) → β → Prop} {B : SigMap → β → Prop}
+    (h : VarsIs s P L v c x)
+    (none_ : ∀ M Q d, Following s P L v c x none Q M d → Says s Q M v d (f none) A B)
+    (some_ : ∀ vars M Q d, Following s P L v c x (some vars) Q M d →
+      Vars s (Now s Q M v d) M vars → Says s Q M v d (f (some vars)) A B) :
+    Says s P L v c (x >>= f) A B := by
+  refine h.bindRun fun r M d run gr md l => ?_
+  cases r with
+  | none => exact none_ M _ d ⟨run,md,gr.sub,fun _ ⟨⟨_,θ,p,g,e⟩,_⟩ => ⟨θ,⟨p,g⟩,e⟩⟩
+  | some vars =>
+    exact some_ vars M _ d ⟨run,md,gr.sub,fun _ ⟨⟨_,θ,p,g,e⟩,_⟩ => ⟨θ,⟨p,g⟩,e⟩⟩
+      fun y i => ⟨(l _ rfl y i).1,(l _ rfl y i).2,fun _ q => q.1.1 _ rfl y i⟩
+
+structure PatternReads (s : Sig) (n : Nat) : Prop where
+  one : ∀ {P L v c q x a}, Made L v c → Is s (Now s P L v c) L x a →
+    PatPath s v n P L c q x → VarsIs s P L v c (bindPat n q x a)
+  many : ∀ {P L v c k qs xs fs seen}, Made L v c →
+    IsTele s (Now s P L v c) L seen (fs.map (Field.binding k)) →
+    AreVals s (Now s P L v c) L seen (fs.map (Field.binding k)) xs →
+    AllPaths s v n P L c qs xs → VarsIs s P L v c (bindAll n k qs xs fs seen)
+
+theorem readBindAll (ih : PatternReads s n) {k qs xs fs seen} (m : Made L v c) (t : IsTele s (Now s P L v c) L seen (fs.map (Field.binding k)))
+    (a : AreVals s (Now s P L v c) L seen (fs.map (Field.binding k)) xs)
+    (path : AllPaths s v (n+1) P L c qs xs) : VarsIs s P L v c (bindAll (n+1) k qs xs fs seen) := by
   unfold bindAll
   split
   · rename_i q qs x xs f fs
     have j := a.head Now.closes t
     have t' := t.tail Now.closes j
-    refine VarsIs.next (h.bindPat q x _ m j) (fun L' P' d m g => varsNone m) fun here L₁ P₁ d₁ m₁ g₁ i₁ => ?_
-    refine VarsIs.next (h.bindAll k qs xs fs _ m₁ (t'.on g₁) (a.tail.on t' g₁)) (fun L' P' d m g => varsNone m) fun more L₂ P₂ d₂ m₂ g₂ i₂ => ?_
+    refine VarsIs.after (ih.one m j path.1) (fun _ _ _ e => varsNone e.2.1) fun here L₁ P₁ d₁ e i₁ => ?_
+    obtain ⟨m₁,g₁⟩ := e.2
+    refine VarsIs.next (ih.many m₁ (t'.on g₁) (a.tail.on t' g₁) (path.2 _ _ _ _ _ e)) (fun L' P' d m g => varsNone m) fun more L₂ P₂ d₂ m₂ g₂ i₂ => ?_
     exact varsPure m₂ (i₂.append (i₁.on g₂))
   · exact varsPure m fun _ i => by cases i
 
-include D full h in
-theorem readBindPat {q x a} (m : Made L v c) (j : Is s (Now s P L v c) L x a) : VarsIs s P L v c (bindPat (n+1) q x a) := by
+include D full in
+theorem readBindPat (ih : PatternReads s n) {q x a} (m : Made L v c) (j : Is s (Now s P L v c) L x a)
+    (path : PatPath s v (n+1) P L c q x) : VarsIs s P L v c (bindPat (n+1) q x a) := by
   unfold bindPat
   split
   · exact varsPure m fun _ i => by cases i
@@ -373,14 +354,20 @@ theorem readBindPat {q x a} (m : Made L v c) (j : Is s (Now s P L v c) L x a) : 
   · refine j.ty.settle m fun a' ka ea => ?_
     have j' := j.conv ka.live ea
     split
-    · refine j'.settle m fun x' jx ex => ?_
+    · refine ValueIs.after (reachedChecked m j' path.1) j'.type fun x' L₀ P₀ d₀ run jx => ?_
+      obtain ⟨m₀,g₀⟩ := run.2
       split
       · obtain ⟨j₁,j₂⟩ := jx.parts Now.closes
-        refine VarsIs.next (h.bindPat _ _ _ m j₁) (fun L' P' d m g => varsNone m) fun xs L₁ P₁ d₁ m₁ g₁ i₁ => ?_
-        refine VarsIs.next (h.bindPat _ _ _ m₁ (j₂.on g₁)) (fun L' P' d m g => varsNone m) fun ys L₂ P₂ d₂ m₂ g₂ i₂ => ?_
+        obtain ⟨left,right⟩ := path.2 _ _ _ _ _ _ run
+        refine VarsIs.after (ih.one m₀ j₁ left) (fun _ _ _ e => varsNone e.2.1) fun xs L₁ P₁ d₁ e i₁ => ?_
+        obtain ⟨m₁,g₁⟩ := e.2
+        refine VarsIs.next (ih.one m₁ (j₂.on g₁) (right _ _ _ _ _ e)) (fun L' P' d m g => varsNone m) fun ys L₂ P₂ d₂ m₂ g₂ i₂ => ?_
         exact varsPure m₂ (i₂.append (i₁.on g₂))
-      · refine j.settle m fun x'' jx' _ => jx'.ty.settle m fun a'' ka' ea' => ?_
-        exact (jx'.conv ka'.live ea').openUp
+      · refine (j.on g₀).ty.settle m₀ fun a'' ka' ea' => ?_
+        have jb := jx.conv (j.on g₀).type fun θ q => by
+          obtain ⟨θ₀,p,e⟩ := g₀.back θ q
+          exact (e.agree ka.live j.type).mpr (ea θ₀ p).symm
+        exact (jb.conv ka'.live ea').openUp m₀
     · exact .wrong
   · refine j.ty.settle m fun a' ka ea => ?_
     have j' := j.conv ka.live ea
@@ -392,10 +379,11 @@ theorem readBindPat {q x a} (m : Made L v c) (j : Is s (Now s P L v c) L x a) : 
         obtain ⟨mi,rfl⟩ := instAt hi
         split
         · rename_i tag
-          refine j'.settle m fun x' jx ex => ?_
+          refine ValueIs.after (reachedChecked m j' path.1) j'.type fun x' L₀ P₀ d₀ run jx => ?_
+          obtain ⟨m₀,g₀⟩ := run.2
           split
           · split
-            · exact varsNone m
+            · exact varsNone m₀
             · rename_i ne
               simp only [bne_iff_ne,ne_eq,Decidable.not_not] at ne
               subst ne
@@ -407,14 +395,20 @@ theorem readBindPat {q x a} (m : Made L v c) (j : Is s (Now s P L v c) L x a) : 
               · rename_i row hr
                 dsimp only
                 split
-                · exact h.bindAll _ _ _ _ [] m (rowTele D full m at_ (tagShown m mi tag) hr) (fieldsOf D full at_ (tagShown m mi tag) hr jx)
+                · exact ih.many m₀ (rowTele D full m₀ at_ (tagShown m₀ mi tag) hr) (fieldsOf D full at_ (tagShown m₀ mi tag) hr jx) (path.2 _ _ _ _ _ _ run)
                 · exact Says.bind .wrong (A := fun _ _ => False) (B := fun _ _ => False) fun _ _ _ _ _ h => h.elim
               · exact .wrong
-          · refine j.settle m fun x'' jx' _ => ?_
-            exact (jx'.conv ka.live ea).openUp
+          · exact jx.openUp m₀
         · exact .wrong
       · exact .wrong
     · exact .wrong
+
+include D full in
+theorem readPatterns : ∀ n, PatternReads s n
+  | 0 => ⟨fun _ _ _ => .deep,fun _ _ _ _ => .deep⟩
+  | n+1 => ⟨readBindPat D full (readPatterns n),readBindAll (readPatterns n)⟩
+
+#print axioms readPatterns
 
 theorem Says.nextIn {α β : Type} {x : R α} {A : (String → Prop) → α → Prop} {B : SigMap → α → Prop} {A' : (String → Prop) → β → Prop} {B' : SigMap → β → Prop}
     {f : α → R β} (h : Says s P L v c x A B)
@@ -422,8 +416,8 @@ theorem Says.nextIn {α β : Type} {x : R α} {A : (String → Prop) → α → 
     Says s P L v c (x >>= f) A' B' :=
   h.bind fun r L' d g m a => k r L' _ d m g.fams a fun _ q => q.1.1
 
-include D full h in
-theorem readBuildIn {p k xs inst} (m : Made L v c) (mi : inst ∈ v.w.insts) : TermIs s P L v c (buildIn (n+1) p k xs inst) := by
+include D full in
+theorem readBuildIn {p k xs inst} (h : Reads s n) (m : Ready s P L v c) (mi : inst ∈ v.w.insts) : TermIs s P L v c (buildIn (n+1) p k xs inst) := by
   unfold buildIn
   split
   · rename_i tag
@@ -436,8 +430,8 @@ theorem readBuildIn {p k xs inst} (m : Made L v c) (mi : inst ∈ v.w.insts) : T
       dsimp only
       split
       · rename_i len
-        have shown := tagShown m mi tag
-        refine Says.nextIn (h.fields _ _ _ [] m (eq_of_beq len) (rowTele D full m at_ shown hr)) fun r L' P' d m' e a w => ?_
+        have shown := tagShown m.toMade mi tag
+        refine Says.nextIn (h.fields _ _ _ [] m (fun _ i => by cases i) (eq_of_beq len) (rowTele D full m.toMade at_ shown hr)) fun r L' P' d m' e a w => ?_
         have at_' : d.env.families.lookup inst.family = some (b,f) := e ▸ at_
         have vals : AreVals s (Now s P' L' v d) L' [] (row.fields.map (Field.binding inst.family)) r.reverse := ⟨a.1.reverse,fun θ q => by
           obtain ⟨more,e,w⟩ := w θ q
@@ -466,28 +460,6 @@ theorem fittingAre {α : Type} {f : α → R (Expr × Expr)} : ∀ {xs : List α
     exact .pure m₂ (fun y i => (List.mem_append.mp i).elim (fun i => ⟨(one y i).live,(one y i).type⟩) (a₂ y))
       fun θ g p y i => (List.mem_append.mp i).elim (fun i => (one y i).mean θ ⟨p,g⟩) (b₂ θ ⟨p,g⟩ y)
 
-theorem anyLooks {α : Type} {f : α → R Bool} (h : ∀ a, Looks (f a)) : ∀ xs : List α, Looks (xs.anyM f)
-  | [] => .pure _
-  | x::xs => by
-    rw [List.anyM]
-    refine (h x).bind fun b => ?_
-    cases b
-    · exact anyLooks h xs
-    · exact .pure _
-theorem distinctIn : ∀ xs seen, Quiet (distinct xs seen) fun _ _ r => ∀ y ∈ r, y ∈ xs ∨ y ∈ seen
-  | [],seen => by unfold distinct; exact .pure fun _ _ _ i => .inr i
-  | (t,a)::rest,seen => by
-    unfold distinct
-    refine Quiet.bind (anyLooks (fun u => ?_) _) fun b => (distinctIn rest _).weaken fun _ _ r w _ y i => ?_
-    · exact (Quiet.looks (.settle _)).bind fun _ => (Quiet.looks (.settle _)).bind fun _ => .pure _
-    · rcases w y i with i | i
-      · exact .inl (.tail _ i)
-      · split at i
-        · exact .inr i
-        · rcases List.mem_append.mp i with i | i
-          · exact .inr i
-          · cases List.mem_singleton.mp i; exact .inl (.head _)
-
 /-- The only one of some terms. -/
 theorem theOnly {p : Pos} {m₁ m₂ : String} (m : Made L v c) (rs : List (Expr × Expr)) : (∀ y ∈ rs, Is s (Now s P L v c) L y.1 y.2) →
     TermIs s P L v c (match rs with | [r] => pure r | [] => Reread.wrong p m₁ | _ => Reread.wrong p m₂) := by
@@ -515,25 +487,58 @@ theorem readBuild {p k xs want} (m : Made L v c) (w : Wants s (Now s P L v c) L 
       exact theOnly m₁ rs fun y i => ⟨(a y i).1,(a y i).2,fun θ q => b θ q y i⟩
     · exact .wrong
 
-include h in
-theorem readApply {p f a xs} (m : Made L v c) (j : Is s (Now s P L v c) L f a) : TermIs s P L v c (apply (n+1) p f a xs) := by
+/-- On success choose a predicate for the new interpretation. Its inhabitants
+    must extend the old ones, and every old interpretation must lift. -/
+structure Advance (s : Sig) (v : View) (P : SigMap → Prop) (L : String → Prop) (c : Case)
+    (Q : SigMap → Prop) (M : String → Prop) (d : Case) : Prop where
+  grow : Grow L c M d
+  ready : Ready s Q M v d
+  stays : Stays L (Now s P L v c) M (Now s Q M v d)
+  forward : ∀ θ, Good L θ s v c → P θ → ∃ η, Ext L θ η ∧ Good M η s v d ∧ Q η
+
+/-- What must survive the reading of a single actual argument. -/
+def ApplyStep (s : Sig) (n : Nat) (P : SigMap → Prop) (L : String → Prop)
+    (v : View) (c : Case) (f a : Expr) (xs : List Syn) : Prop :=
+  match xs with
+  | [] => True
+  | x::_ =>
+    ∀ k b A B, settleIn v.w.defs c.facts a = .ok (.pi k b A B) →
+      ∀ u t d, term n x (some A) v c = .ok ((u,t),d) →
+        ∃ Q M, Advance s v P L c Q M d ∧
+          InCase s Q M v d f (.pi k b A B) ∧ InCase s Q M v d u t ∧
+          (WaitingProof.Common v d t A → Domains s Q M v d (.app f u))
+
+theorem readApply {p f a xs} (h : Reads s n) (m : Ready s P L v c)
+    (j : ReadyValue s P L v c f a) (step : ApplyStep s n P L v c f a xs) :
+    TermIs s P L v c (apply (n+1) p f a xs) := by
   unfold apply
   split
-  · exact j.done m
-  · refine j.ty.settle m fun a' ka ea => ?_
+  · exact j.typed.toIs.done m.toMade
+  · refine (Quiet.settle _).then_ fun r eq => ?_
     split
-    · rename_i d t
-      have j' := j.conv ka.live ea
-      obtain ⟨kd,_⟩ := ka.dom Now.closes
-      refine TermIs.next (h.term _ _ m kd.want) fun u b L₁ P₁ d₁ m₁ g₁ i => ?_
+    · have ka := j.typed.toIs.ty
+      have pi := ka.conv (settleIn' (fun k t e => (m.known.defs k t e).2.mono m.plain) m.facts eq ka.live)
+        fun _ g => settleSame g.2.right.names.closed g.2.right.defs g.2.facts eq
+      have kd := (pi.dom Now.closes).1
+      refine (h.term _ _ m kd.want).bindWith fun ⟨u,t⟩ d run => ?_
+      obtain ⟨Q,M,adv,fn,arg,dom⟩ := step _ _ _ _ eq u t d run
+      refine ⟨M,Q,adv.grow,adv.forward,?_⟩
       dsimp only
-      refine sameSettled m₁ i.type (kd.live.mono g₁.sub) fun e => ?_
-      exact h.apply _ _ _ _ m₁ ((i.conv (kd.live.mono g₁.sub) e).sub Now.closes (j'.on g₁))
+      refine (Quiet.settle _).then_ fun a' qa => (Quiet.settle _).then_ fun b' qb => ?_
+      split
+      · rename_i equal
+        cases eq_of_beq equal
+        have same : WaitingProof.Common v d t _ := ⟨_,qa,qb⟩
+        exact h.apply _ _ _ _ adv.ready
+          ⟨.app fn (.conv arg (kd.live.mono adv.grow.sub) same),dom same⟩
+      · exact .wrong
     · exact .wrong
 
-theorem Is.lam (m : Made L v c) {a r B : Expr} {d : Case} {L' : String → Prop} {k b k' b'} (g : IsTy s (Now s P L v c) L (.pi k b a B)) (hL : ∀ k, L' k → More L c k ∨ Waits d k) (kr : In L' 0 r)
+#print axioms readApply
+
+theorem Is.lamAt {out : Case} (m : Made L v c) {a r B : Expr} {d : Case} {L' : String → Prop} {k b k' b'} (g : IsTy s (Now s P L v c) L (.pi k b a B)) (hL : ∀ k, L' k → More L c k ∨ Waits d k) (kr : In L' 0 r)
     (w : UK3.mentions (fun k => (d.waiting.map (·.name)).contains k) r = false) :
-    Is s (Now s (Below s P L v c a fun θ' => El s.fams (θ'.act r) (θ'.act (UK2.subst [.global (freshName c.next)] B))) L v d) L (.lam k' b' a (under c r)) (.pi k b a B) :=
+    Is s (Now s (Below s P L v c a fun θ' => El s.fams (θ'.act r) (θ'.act (UK2.subst [.global (freshName c.next)] B))) L v out) L (.lam k' b' a (under c r)) (.pi k b a B) :=
   have ⟨_,l,e⟩ := boundTerm hL kr w
   ⟨⟨g.live.1,l⟩,g.live,fun θ ⟨⟨p,y,body⟩,_⟩ => by
     have t := g.mean θ ⟨p,y⟩
@@ -546,27 +551,54 @@ theorem Is.lam (m : Made L v c) {a r B : Expr} {d : Case} {L' : String → Prop}
     rw [e θ θ' u y.right.names.closed sh x]
     have at_ : θ'.act (.global (freshName c.next)) = u := by rw [SigMap.act,x.glob _ (.inr rfl),setHere]
     rwa [List.map_cons,List.map_nil,at_] at t⟩
+theorem Is.lam (m : Made L v c) {a r B : Expr} {d : Case} {L' : String → Prop} {k b k' b'} (g : IsTy s (Now s P L v c) L (.pi k b a B)) (hL : ∀ k, L' k → More L c k ∨ Waits d k) (kr : In L' 0 r)
+    (w : UK3.mentions (fun k => (d.waiting.map (·.name)).contains k) r = false) :
+    Is s (Now s (Below s P L v c a fun θ' => El s.fams (θ'.act r) (θ'.act (UK2.subst [.global (freshName c.next)] B))) L v d) L (.lam k' b' a (under c r)) (.pi k b a B) := Is.lamAt m g hL kr w
 
 theorem Is.asIs {t g} (m : Made L v c) (h : Is s (Now s P L v c) L t g) : AsIs s P L v c g (pure (t,g)) := .pure m ⟨h.live,rfl⟩ fun θ g p => h.mean θ ⟨p,g⟩
 
-include h in
-theorem readLambda {p ps body g} (m : Made L v c) (k : IsTy s (Now s P L v c) L g) : AsIs s P L v c g (lambda (n+1) p ps body g) := by
+/-- One expression for all arguments, even when the reader splits.
+    Choosing a separate result for each argument would not give an Expr. -/
+def Realizer (s : Sig) (θ : SigMap) (k : YutaUsage.Calls) (b : Mode) (a t : Expr) :=
+  ∃ r, Shut (.lam k b (θ.act a) r) ∧ ∀ x, Shut x → El s.fams x (θ.act a) →
+    El s.fams (UK2.subst [x] r) (UK2.subst [x] (θ.act t))
+
+def LambdaStep (s : Sig) (n : Nat) (P : SigMap → Prop) (L : String → Prop)
+    (v : View) (c : Case) (p : Pos) (ps : List Param) (body : Syn) (g : Expr) : Prop :=
+  match ps with
+  | [] => ValueIs s P L v c g (check n body g)
+  | arg::rest =>
+    ∀ k b a t, settleIn v.w.defs c.facts g = .ok (.pi k b a t) →
+      let x := global (freshName c.next)
+      let run := Reread.within [(nameOf arg,x,a)] (lambda n p rest body (UK2.subst [x] t))
+      AsIs s (Bound s P L v c a) (More L c) v (c.more a) (UK2.subst [x] t) run ∧
+      (Covered (discard run) v (c.more a) → ∀ θ, Now s P L v c θ → Realizer s θ k b a t)
+
+theorem readLambda {p ps body g} (m : Made L v c) (k : IsTy s (Now s P L v c) L g)
+    (step : LambdaStep s n P L v c p ps body g) : AsIs s P L v c g (lambda (n+1) p ps body g) := by
   unfold lambda
   split
-  · refine ValueIs.next (h.check _ _ m k) k.live fun r L₁ P₁ d₁ m₁ g₁ j => ?_
+  · refine ValueIs.next step k.live fun r L₁ P₁ d₁ m₁ g₁ j => ?_
     exact .pure m₁ ⟨j.live,rfl⟩ fun θ g p => j.mean θ ⟨p,g⟩
-  · refine k.settle m fun g' kg eg => ?_
+  · refine (Quiet.settle g).then_ fun g' eq => ?_
+    have eg : ∀ θ, Now s P L v c θ → Agree θ g g' :=
+      fun θ q => settleSame q.2.right.names.closed q.2.right.defs q.2.facts eq
+    have kg := k.conv (settleIn' (fun k t e => (m.known.defs k t e).2.mono m.plain) m.facts eq k.live) eg
     split
     · rename_i a t
+      obtain ⟨inner,realize⟩ := step _ _ _ _ eq
       obtain ⟨ka,_⟩ := kg.dom Now.closes
       refine Says.outside (A := fun L' r => In L' 0 r.1 ∧ r.2 = UK2.subst [.global (freshName c.next)] t)
-        (B := fun θ' r => El s.fams (θ'.act r.1) (θ'.act (UK2.subst [.global (freshName c.next)] t))) m ka.live (fun m₂ => ?_) (fun d lt md => ?_) fun b _ L' d lt md hL kr w => ?_
-      · obtain ⟨st,i⟩ := freshIs (P := P) m ka
-        exact (oneVar i).within m₂ fun P₃ m₃ st' => h.lambda _ _ _ _ m₃ (((kg.on st).dom Now.closes).2 _ i |>.on st')
-      · exact .later md k.live fun θ _ p => k.mean θ p
-      · refine (Quiet.bindIn _ b).then_ fun t' ⟨w,e⟩ => ?_
+        (B := fun θ' r => El s.fams (θ'.act r.1) (θ'.act (UK2.subst [.global (freshName c.next)] t))) m ka.live (fun _ => inner) ?_ fun b _ L' d md hL kr clear => ?_
+      · refine Says.everywhere fun covered => ?_
+        refine Says.later (m.back (laterMore c a) rfl) k.live fun θ _ q => ?_
+        obtain ⟨r,sh,j⟩ := realize covered θ q
+        have pi := kg.mean θ q
+        rw [SigMap.act] at pi
+        exact ⟨_,sh,(El.lam pi j).conv (by have h := (eg θ q).symm; unfold Agree at h; rw [SigMap.act] at h; exact h)⟩
+      · refine (Quiet.bindIn _ b).then_ fun t' ⟨_,e⟩ => ?_
         subst e
-        exact Is.asIs md ((Is.lam m kg hL kr.1 w).conv k.live fun θ q => (eg θ ⟨q.1.1,q.1.2.1⟩).symm)
+        exact Is.asIs md ((Is.lamAt m kg hL kr.1 clear).conv k.live fun θ q => (eg θ ⟨q.1.1,q.1.2.1⟩).symm)
     · exact .wrong
 
 theorem lookupMem {α : Type} {k : String} {x : α} : ∀ {xs : List (String × α)}, xs.lookup k = some x → (k,x) ∈ xs
@@ -598,25 +630,44 @@ theorem emptyType (m : Made L v c) {x k ix i b f} (j : Is s (Now s P L v c) L x 
   rw [List.isEmpty_iff.mp e] at tag
   cases tag
 
-include D full h in
-theorem readArms {p same x a split want arms} (m : Made L v c) (vs : Vars s (Now s P L v c) L same) (j : Is s (Now s P L v c) L x a)
-    (w : Wants s (Now s P L v c) L want) : TermIs s P L v c (armsOf (n+1) p same x a split want arms) := by
+def ArmStep (s : Sig) (n : Nat) (P : SigMap → Prop) (L : String → Prop) (v : View)
+    (c : Case) (p : Pos) (same : List (String × Expr × Expr)) (x a : Expr) (split : Bool)
+    (want : Option Expr) (arms : List (Pat × Syn)) : Prop :=
+  match arms with
+  | [] => True
+  | (q,b)::rest =>
+    PatPath s v n P L c q x ∧
+    (∀ M Q d, Following s P L v c (bindPat n q x a) none Q M d →
+      TermIs s Q M v d (armsOf n p same x a split want rest)) ∧
+    (∀ vars M Q d, Following s P L v c (bindPat n q x a) (some vars) Q M d →
+      Vars s (Now s Q M v d) M vars →
+      CheckedPath s v n Q M d x ∧
+      TermIs s Q M v d (Reread.within (vars ++ same) (term n b want)) ∧
+      ∀ r K R e, Following s Q M v d (reached n x) r R K e →
+        TermIs s R K v e (Reread.within (vars ++ same) (term n b want)))
+
+include D full in
+theorem readArms {p same x a split want arms} (m : Made L v c) (j : Is s (Now s P L v c) L x a)
+    (step : ArmStep s n P L v c p same x a split want arms) :
+    TermIs s P L v c (armsOf (n+1) p same x a split want arms) := by
   unfold armsOf
   dsimp only
   split
   · rename_i q b arms
-    refine VarsIs.next (h.bindPat q x a m j) (fun L' P' d m g => h.arms _ _ _ _ _ _ _ m (vs.on g) (j.on g) (w.on g)) fun vars L₁ P₁ d₁ m₁ g₁ i => ?_
-    have go : TermIs s P₁ L₁ v d₁ (Reread.within (vars ++ same) (term n b want)) :=
-      (i.append (vs.on g₁)).within m₁ fun P₂ m₂ g₂ => h.term _ _ m₂ ((w.on g₁).on g₂)
+    obtain ⟨path,next,body⟩ := step
+    refine VarsIs.after ((readPatterns D full n).one m j path) next fun vars L₁ P₁ d₁ run i => ?_
+    obtain ⟨path',go,nextBody⟩ := body _ _ _ _ run i
+    obtain ⟨m₁,g₁⟩ := run.2
     dsimp only
     split <;> split <;> first
       | exact go
       | refine (j.on g₁).ty.settle m₁ fun a' ka ea => ?_
         split
-        · refine (j.on g₁).settle m₁ fun x' jx _ => ?_
+        · have jt := (j.on g₁).conv ka.live ea
+          refine ValueIs.after (reachedChecked m₁ jt path') jt.type fun x' L₂ P₂ d₂ run' jx => ?_
           split <;> split <;> first
-            | exact go
-            | exact .cut (jx.conv ka.live ea).openUp
+            | exact nextBody _ _ _ _ run'
+            | exact .cut (jx.openUp run'.2.1)
         · exact go
   · refine j.ty.settle m fun a' ka ea => ?_
     split
@@ -635,6 +686,9 @@ theorem readArms {p same x a split want arms} (m : Made L v c) (vs : Vars s (Now
         · exact .wrong
       · exact .wrong
     · exact .wrong
+
+#print axioms readArms
+#print axioms readLambda
 
 theorem doneIn {v : View} {key : String} {f : FnInfo} (q : doneOf v key = some f) : ∃ k e, k = key ∧ (k,e) ∈ v.w.fns ∧ e.state = .done f := by
   unfold doneOf at q
@@ -736,12 +790,14 @@ theorem readTerm {e want} (m : Made L v c) (w : Wants s (Now s P L v c) L want) 
         · exact .cut .wrong
       · exact rest
     dsimp only
+    refine Quiet.then_ .read fun v' e => ?_
+    subst e
     split
-    · refine Quiet.then_ .read fun v' e => ?_
-      subst e
-      split
-      · rename_i r hl; exact (varIs m hl).done m
-      · exact here
+    · rename_i r hl
+      unfold local_ at hl
+      split at hl
+      · exact (varIs m hl).done m
+      · cases hl
     · exact here
   · rename_i p q x ts xs
     have rest : TermIs s P L v c (if isUpper x = true then build n q x xs want else function n q x ts xs want) := by
@@ -749,11 +805,14 @@ theorem readTerm {e want} (m : Made L v c) (w : Wants s (Now s P L v c) L want) 
       · exact h.build _ _ _ _ m w
       · exact h.function _ _ _ _ _ m w
     dsimp only
-    split
     refine Quiet.then_ .read fun v' e => ?_
     subst e
     split
-    · rename_i f a hl; exact h.apply _ _ _ _ m (varIs m hl)
+    · rename_i f a hl
+      unfold local_ at hl
+      split at hl
+      · exact h.apply _ _ _ _ m (varIs m hl)
+      · cases hl
     all_goals
       try dsimp only
       split
@@ -850,28 +909,71 @@ theorem readTerm {e want} (m : Made L v c) (w : Wants s (Now s P L v c) L want) 
     · exact .wrong
   · exact .wrong
 
+/-- The next argument, including the path that may be used while the
+    body processes it. The caller supplies no result for called. -/
+def CallArguments (s : Sig) (P : SigMap → Prop) (L : String → Prop) (v : View)
+    (c : Case) (n : Nat) (t : Expr) : Prop :=
+  ∀ {key x f depth i}, Focus key x depth t → n = i+1+depth →
+    c.waiting.find? (·.name == key) = some f →
+    ∀ {k b A B}, settle f.type v c = .ok (.pi k b A B,c) →
+      Domains s P L v c x ∧ CheckedPath s v i P L c x
+
+theorem Ready.callsAt {t} (m : Ready s P L v c) (args : CallArguments s P L v c n t) :
+    CallsAt s P L v c n t := by
+  intro key x f depth i focus fuel hit k b a B pi xj
+  obtain ⟨dom,path⟩ := args focus fuel hit pi
+  have result := m.table f (List.mem_of_find?_eq_some hit) i x k b a B pi ⟨xj,dom⟩ path
+  have name := List.find?_some hit
+  rwa [show f.name = key from eq_of_beq name] at result
+
+theorem goesOnReady {t a} (m : Ready s P L v c) (j : ReadyValue s P L v c t a)
+    (args : CallArguments s P L v c n t) : Unfolds s P L v c t (goesOn n t) :=
+  goesOnChecked m.toMade j.typed.toIs.live j.domains (m.callsAt args)
+
 include D full in
-/-- **Every reader gives members of types**, whatever the bound on the nesting. -/
-theorem reads : ∀ n, Reads s n
+theorem bindPatReady {q x a} (m : Ready s P L v c)
+    (j : ReadyValue s P L v c x a) (path : PatPath s v n P L c q x) :
+    VarsIs s P L v c (bindPat n q x a) :=
+  (readPatterns D full n).one m.toMade j.typed.toIs path
+
+#print axioms readCheck
+#print axioms readType
+#print axioms goesOnReady
+#print axioms bindPatReady
+/-- These are the remaining obligations for the simultaneous induction.
+    No unrestricted induction hypothesis is used by readsWith. -/
+structure ReadStep (s : Sig) (n : Nat) : Prop where
+  core : ReaderCore s (n+1) (Ready s)
+    (fun P L v c xs => ∀ x ∈ xs, ∃ a, ReadyValue s P L v c x a)
+  lambda : ∀ {P L v c} p ps b g, Ready s P L v c → IsTy s (Now s P L v c) L g →
+    LambdaStep s n P L v c p ps b g
+  apply : ∀ {P L v c} f a xs, Ready s P L v c → ReadyValue s P L v c f a →
+    ApplyStep s n P L v c f a xs
+  arms : ∀ {P L v c} p same x a split want arms, Ready s P L v c →
+    (∀ u ∈ same, ReadyValue s P L v c u.2.1 u.2.2) →
+    ReadyValue s P L v c x a → Wants s (Now s P L v c) L want →
+    ArmStep s n P L v c p same x a split want arms
+
+include D full in
+theorem readsWith (step : ∀ i, Reads s i → ReadStep s i) : ∀ n, Reads s n
   | 0 => .zero
   | n+1 => by
-    have h := reads n
+    have ih := readsWith step n
+    have next := step n ih
     exact {
-      type _ m := readType h m
-      written _ m := readWritten D full h m
-      family_ _ _ _ m := readFamily D full h m
-      indices _ _ _ _ m t := readIndices h m t
-      check _ _ m k := readCheck h m k
-      params _ _ _ _ _ m o := readParams h m o
-      term _ _ m w := readTerm D full h m w
-      lambda _ _ _ _ m k := readLambda h m k
-      apply _ _ _ _ m j := readApply h m j
-      build _ _ _ _ m w := readBuild h m w
-      buildIn _ _ _ _ m i := readBuildIn D full h m i
-      fields _ _ _ _ m l t := readFields h m l t
-      function _ _ _ _ _ m w := readFunction h m w
-      arms _ _ _ _ _ _ _ m vs j w := readArms D full h m vs j w
-      bindPat _ _ _ m j := readBindPat D full h m j
-      bindAll _ _ _ _ _ m t a := readBindAll h m t a }
-#print axioms reads
+      toReaderCore := next.core
+      type _ m := readType ih m
+      check _ _ m k := readCheck ih m k
+      buildIn _ _ _ _ m i := readBuildIn D full ih m i
+      lambda p ps b g m k := readLambda m.toMade k (next.lambda p ps b g m k)
+      apply _ f a xs m j := readApply ih m j (next.apply f a xs m j)
+      arms p same x a split want arms m vs j w := readArms D full m.toMade j.typed.toIs
+        (next.arms p same x a split want arms m vs j w)
+      bindPat _ _ _ m j := bindPatReady D full m j.1 j.2
+      bindAll _ _ _ _ _ m xs t a := (readPatterns D full _).many m.toMade t a xs.2 }
+
+#print axioms Says.bindWith
+#print axioms Says.bindRun
+#print axioms readBuildIn
+#print axioms readsWith
 end Surface.Reread

@@ -1,0 +1,116 @@
+import Yuta.Surface.Meets
+
+/-! Substituting the slots cannot introduce a new reserved name. -/
+namespace Surface.Reread.Hints
+open UK2 UK3
+
+private theorem ordinary {k : String} (h : k.startsWith "$" = false) : Plain k := by
+  rw [String.startsWith_string_eq_false_iff] at h
+  constructor <;> intro n e <;> apply h <;> subst k
+  · exact ⟨(toString n).toList, by simp [freshName]⟩
+  · exact ⟨"part".toList ++ (toString n).toList, by simp [partName]⟩
+
+private theorem restrict (n : Nat) (t : Expr) : ∀ d,
+    UK3.mentions (·.startsWith "$") t = false → In Plain (n+d) (mapVars (restrictVars n) d t) := by
+  induction t using Expr.rec (motive_2 := fun ts => ∀ d,
+      (ts.map (UK3.mentions (·.startsWith "$"))).any id = false →
+      Ins Plain (n+d) (ts.map (mapVars (restrictVars n) d))) with
+  | nil => trivial
+  | univ => intros; rw [mapVars]; trivial
+  | global => intro d h; rw [mapVars]; exact ordinary (by simpa [UK3.mentions] using h)
+  | var i =>
+    intro d _
+    rw [mapVars]
+    split
+    · change i < n+d; omega
+    · unfold restrictVars; split
+      · change i-d+d < n+d; omega
+      · trivial
+  | cons _ _ a b =>
+    rename_i d h
+    simp only [List.map_cons,List.any_cons,id,Bool.or_eq_false_iff] at h
+    exact ⟨a _ h.1,b _ h.2⟩
+  | pi _ _ _ _ a b | lam _ _ _ _ a b | sigma _ _ _ _ a b =>
+    intro d h; simp only [UK3.mentions,Bool.or_eq_false_iff] at h
+    simp only [mapVars,In]; exact ⟨a d h.1,b (d+1) h.2⟩
+  | app _ _ a b =>
+    intro d h; simp only [UK3.mentions,Bool.or_eq_false_iff] at h
+    simp only [mapVars,In]; exact ⟨a d h.1,b d h.2⟩
+  | split _ _ _ a b c =>
+    intro d h; simp only [UK3.mentions,Bool.or_eq_false_iff] at h
+    simp only [mapVars,In]; exact ⟨a d h.1.1,b (d+1) h.1.2,c (d+2) h.2⟩
+  | pack _ _ _ a b c | elim _ _ _ _ _ a b c =>
+    intro d h; simp only [UK3.mentions,Bool.or_eq_false_iff] at h
+    simp only [mapVars,In]; exact ⟨a _ h.1.1,b _ h.1.2,c _ h.2⟩
+  | fam _ _ a | intro _ _ _ a =>
+    intro d h; simp only [UK3.mentions] at h
+    simp only [mapVars,In]; exact a d h
+
+private theorem bounded {n t} (fix : fixedAt n t = true)
+    (no : anyGlobal (·.startsWith "$") t = false) : In Plain n t := by
+  have r := restrict n t 0 no
+  rw [show mapVars (restrictVars n) 0 t = t from eq_of_beq fix] at r
+  exact r
+
+private theorem mapped {α L} {xs : List α} {f : α → E Expr} {ys}
+    (live : ∀ x y, f x = .ok y → In L 0 y) (ok : xs.mapM f = .ok ys) :
+    ys.length = xs.length ∧ Ins L 0 ys := by
+  induction xs generalizing ys with
+  | nil => cases ok; exact ⟨rfl,trivial⟩
+  | cons x xs ih =>
+    rw [List.mapM_cons] at ok
+    cases a : f x with
+    | error => rw [a] at ok; cases ok
+    | ok y =>
+      rw [a] at ok
+      cases b : xs.mapM f with
+      | error => rw [b] at ok; cases ok
+      | ok zs =>
+        rw [b] at ok; cases ok
+        exact ⟨congrArg Nat.succ (ih b).1,live _ _ a,(ih b).2⟩
+
+private theorem lookupMem {α : Type} {k : String} {x : α} :
+    ∀ {xs : List (String × α)}, xs.lookup k = some x → (k,x) ∈ xs
+  | [],h => by cases h
+  | (j,y)::xs,h => by
+    rw [List.lookup_cons] at h
+    split at h
+    · rename_i e; cases h; cases eq_of_beq e; exact .head _
+    · exact .tail _ (lookupMem h)
+
+private theorem bindOk {α β} {x : E α} {f : α → E β} {r} (q : (x >>= f) = .ok r) :
+    ∃ y, x = .ok y ∧ f y = .ok r := by
+  cases x with
+  | error => cases q
+  | ok => exact ⟨_,rfl,q⟩
+
+theorem prepare_live {L v c h t a} (m : Made L v c) (q : prepare v c h = .ok (t,a)) :
+    In L 0 t ∧ In L 0 a := by
+  unfold prepare at q
+  dsimp only at q
+  split at q
+  · rename_i pass
+    simp only [Bool.and_eq_true,Bool.not_eq_true'] at pass
+    obtain ⟨ys,ok,end_⟩ := bindOk q
+    cases end_
+    have good := mapped (L := L) (ok := ok)
+    have clean := good (by
+      rintro ⟨slot,i⟩ y eq
+      dsimp only at eq
+      split at eq
+      · cases eq; trivial
+      · split at eq
+        · split at eq
+          · rename_i name u ty lookup
+            exact settleIn' (fun k t j => (m.known.defs k t j).2.mono m.plain)
+              m.facts eq (m.vars _ (lookupMem lookup)).1
+          · cases eq
+        · cases eq)
+    exact ⟨In.subst (by rw [Nat.zero_add,clean.1,List.length_zipIdx]; exact
+        (bounded pass.1.1.1 pass.1.2).mono m.plain) clean.2,
+      In.subst (by rw [Nat.zero_add,clean.1,List.length_zipIdx]; exact
+        (bounded pass.1.1.2 pass.2).mono m.plain) clean.2⟩
+  · cases q
+
+#print axioms prepare_live
+end Surface.Reread.Hints
