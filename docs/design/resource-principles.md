@@ -4,7 +4,7 @@
 
 **提案**　yuta の共通ライブラリでは、部分可換モノイドで資源の合成を記述し、各提供者が最小の対象に対する操作規則を与える。操作が独立な資源を保存することを要求すれば、より大きな状態での振る舞いを導ける。論理核にこのための構文や規則を追加しない。
 
-一般証明(`K11/H/Principles.lean`)・反例と既存模型への適用(`Tests/Principles.lean`)・[前回の権限模型](authority.md)
+一般証明([Extension.lean](../../research/Frames/Extension.lean))・反例と既存模型への適用([Counterexamples.lean](../../research/Frames/Counterexamples.lean))・[前回の権限模型](authority.md)
 
 ## バッファ一つから考える
 

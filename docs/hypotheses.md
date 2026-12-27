@@ -497,5 +497,6 @@ H01〜H05 は Python の有限模型による実験である。
 
 ## 載せていないもの
 
+- **戻した模型**　UK より前の証明のうち、main に代わりがない6つ。中断、再送、取消、再開、進行性は `research/Recovery`、資源を分け合う部品の一般論と反例は `research/Frames` にある。新しい仮説ではないので番号は付けない。元のファイルはタグ `archive/before-proof-cleanup`。
 - **番号や判定の表がない検討**　B1〜B5、ST、K1〜K7 の個別の実験など。[研究・開発索引](index.md) と [research の案内](../research/README.md) から探す。
 - **クラウドに残っていた初期の記録と基礎研究**　cloud(タグ `archive/before-release` の `research/cloud/README.md`) と [foundations](../research/foundations/README.md) にある。現在の本体と照合していない。
