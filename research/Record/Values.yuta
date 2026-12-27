@@ -1,0 +1,148 @@
+// Exact magnitudes. Appending equally many bits preserves strict order,
+// and the high part and the appended block can both be recovered.
+Library Values {
+  use Word; use Decimal; use Shift; use Columns;
+  fn mag(x: U64): N { word(0, x) }
+  fn lt(a: N, b: N): Bit {
+    match a { 0 => match b { 0 => 0; S(j) => 1; };
+      S(i) => match b { 0 => 0; S(j) => lt(i, j); }; }
+  }
+  data Zero(b: Bit) { Yes: Zero(0); }
+  data Never { }
+  law none(h: Zero(1)): Never { match h { } }
+  law conflict(b: Bit, e: b == 0, f: b == 1): Never {
+    none({ rewrite <- f; rewrite e; Yes })
+  }
+  law strict(a: N, b: N, x: Bit, y: Bit, h: lt(a, b) == 1):
+      lt(push(a, x), push(b, y)) == 1 {
+    match a {
+      0 => match b {
+        0 => match conflict(lt(0, 0), refl, h) { };
+        S(j) => rewrite grow(j, y); rewrite base(x); match x { 0 => refl; 1 => refl; };
+      };
+      S(i) => match b {
+        0 => match conflict(lt(S(i), 0), refl, h) { };
+        S(j) => rewrite grow(i, x); rewrite grow(j, y); strict(i, j, x, y, h);
+      };
+    }
+  }
+  fn pop(n: N): N { match n { 0 => 0; S(i) => match i { 0 => 0; S(j) => S(pop(j)); }; } }
+  fn lowBit(n: N): Bit { match n { 0 => 0; S(i) => flipBit(lowBit(i)); } }
+  law undo(n: N, x: Bit): (pop(push(n, x)) == n, lowBit(push(n, x)) == x) {
+    match n {
+      0 => rewrite base(x); match x { 0 => (refl, refl); 1 => (refl, refl); };
+      S(i) => let (a, b) = undo(i, x); rewrite grow(i, x); rewrite a; rewrite b;
+        match x { 0 => (refl, refl); 1 => (refl, refl); };
+    }
+  }
+  law separate(a: N, b: N, x: Bit, y: Bit, e: push(a, x) == push(b, y)): (a == b, x == y) {
+    let (l, m) = undo(a, x); let (r, n) = undo(b, y);
+    ({ rewrite <- l; rewrite <- r; rewrite e; refl }, { rewrite <- m; rewrite <- n; rewrite e; refl })
+  }
+  law complement(a: N, b: N, x: Bit):
+      total(push(a, x), push(b, flipBit(x)), 1) == push(total(a, b, 1), 0) {
+    column(a, b, x, flipBit(x), 1, 1, 0, { rewrite grow(0, 0); rewrite base(0); match x { 0 => refl; 1 => refl; } })
+  }
+  law octetLt(a: N, b: N, x: Byte, y: Byte, h: lt(a, b) == 1):
+      lt(octet(a, x), octet(b, y)) == 1 {
+    match x { B(x7, x6, x5, x4, x3, x2, x1, x0) => match y { B(y7, y6, y5, y4, y3, y2, y1, y0) =>
+      let h7 = strict(a, b, x7, y7, h);
+      let h6 = strict(push(a, x7), push(b, y7), x6, y6, h7);
+      let h5 = strict(push(push(a, x7), x6), push(push(b, y7), y6), x5, y5, h6);
+      let h4 = strict(push(push(push(a, x7), x6), x5), push(push(push(b, y7), y6), y5), x4, y4, h5);
+      let h3 = strict(push(push(push(push(a, x7), x6), x5), x4), push(push(push(push(b, y7), y6), y5), y4), x3, y3, h4);
+      let h2 = strict(push(push(push(push(push(a, x7), x6), x5), x4), x3), push(push(push(push(push(b, y7), y6), y5), y4), y3), x2, y2, h3);
+      let h1 = strict(push(push(push(push(push(push(a, x7), x6), x5), x4), x3), x2), push(push(push(push(push(push(b, y7), y6), y5), y4), y3), y2), x1, y1, h2);
+      let h0 = strict(push(push(push(push(push(push(push(a, x7), x6), x5), x4), x3), x2), x1), push(push(push(push(push(push(push(b, y7), y6), y5), y4), y3), y2), y1), x0, y0, h1);
+      h0;
+    }; }
+  }
+  law octetEq(a: N, b: N, x: Byte, y: Byte, e: octet(a, x) == octet(b, y)):
+      (a == b, x == y) {
+    match x { B(x7, x6, x5, x4, x3, x2, x1, x0) => match y { B(y7, y6, y5, y4, y3, y2, y1, y0) =>
+      let (u0, v0) = separate(push(push(push(push(push(push(push(a, x7), x6), x5), x4), x3), x2), x1), push(push(push(push(push(push(push(b, y7), y6), y5), y4), y3), y2), y1), x0, y0, e);
+      let (u1, v1) = separate(push(push(push(push(push(push(a, x7), x6), x5), x4), x3), x2), push(push(push(push(push(push(b, y7), y6), y5), y4), y3), y2), x1, y1, u0);
+      let (u2, v2) = separate(push(push(push(push(push(a, x7), x6), x5), x4), x3), push(push(push(push(push(b, y7), y6), y5), y4), y3), x2, y2, u1);
+      let (u3, v3) = separate(push(push(push(push(a, x7), x6), x5), x4), push(push(push(push(b, y7), y6), y5), y4), x3, y3, u2);
+      let (u4, v4) = separate(push(push(push(a, x7), x6), x5), push(push(push(b, y7), y6), y5), x4, y4, u3);
+      let (u5, v5) = separate(push(push(a, x7), x6), push(push(b, y7), y6), x5, y5, u4);
+      let (u6, v6) = separate(push(a, x7), push(b, y7), x6, y6, u5);
+      let (u7, v7) = separate(a, b, x7, y7, u6);
+      (u7, { rewrite v0; rewrite v1; rewrite v2; rewrite v3; rewrite v4; rewrite v5; rewrite v6; rewrite v7; refl });
+    }; }
+  }
+  law octetFlip(a: N, b: N, x: Byte):
+      total(octet(a, x), octet(b, flipByte(x)), 1) == octet(total(a, b, 1), 0) {
+    match x { B(x7, x6, x5, x4, x3, x2, x1, x0) =>
+      rewrite complement(push(push(push(push(push(push(push(a, x7), x6), x5), x4), x3), x2), x1), push(push(push(push(push(push(push(b, flipBit(x7)), flipBit(x6)), flipBit(x5)), flipBit(x4)), flipBit(x3)), flipBit(x2)), flipBit(x1)), x0);
+      rewrite complement(push(push(push(push(push(push(a, x7), x6), x5), x4), x3), x2), push(push(push(push(push(push(b, flipBit(x7)), flipBit(x6)), flipBit(x5)), flipBit(x4)), flipBit(x3)), flipBit(x2)), x1);
+      rewrite complement(push(push(push(push(push(a, x7), x6), x5), x4), x3), push(push(push(push(push(b, flipBit(x7)), flipBit(x6)), flipBit(x5)), flipBit(x4)), flipBit(x3)), x2);
+      rewrite complement(push(push(push(push(a, x7), x6), x5), x4), push(push(push(push(b, flipBit(x7)), flipBit(x6)), flipBit(x5)), flipBit(x4)), x3);
+      rewrite complement(push(push(push(a, x7), x6), x5), push(push(push(b, flipBit(x7)), flipBit(x6)), flipBit(x5)), x4);
+      rewrite complement(push(push(a, x7), x6), push(push(b, flipBit(x7)), flipBit(x6)), x5);
+      rewrite complement(push(a, x7), push(b, flipBit(x7)), x6);
+      rewrite complement(a, b, x7);
+      refl;
+    }
+  }
+  law wordLt(a: N, b: N, x: U64, y: U64, h: lt(a, b) == 1):
+      lt(word(a, x), word(b, y)) == 1 {
+    match x { U64(x7, x6, x5, x4, x3, x2, x1, x0) => match y { U64(y7, y6, y5, y4, y3, y2, y1, y0) =>
+      let h7 = octetLt(a, b, x7, y7, h);
+      let h6 = octetLt(octet(a, x7), octet(b, y7), x6, y6, h7);
+      let h5 = octetLt(octet(octet(a, x7), x6), octet(octet(b, y7), y6), x5, y5, h6);
+      let h4 = octetLt(octet(octet(octet(a, x7), x6), x5), octet(octet(octet(b, y7), y6), y5), x4, y4, h5);
+      let h3 = octetLt(octet(octet(octet(octet(a, x7), x6), x5), x4), octet(octet(octet(octet(b, y7), y6), y5), y4), x3, y3, h4);
+      let h2 = octetLt(octet(octet(octet(octet(octet(a, x7), x6), x5), x4), x3), octet(octet(octet(octet(octet(b, y7), y6), y5), y4), y3), x2, y2, h3);
+      let h1 = octetLt(octet(octet(octet(octet(octet(octet(a, x7), x6), x5), x4), x3), x2), octet(octet(octet(octet(octet(octet(b, y7), y6), y5), y4), y3), y2), x1, y1, h2);
+      let h0 = octetLt(octet(octet(octet(octet(octet(octet(octet(a, x7), x6), x5), x4), x3), x2), x1), octet(octet(octet(octet(octet(octet(octet(b, y7), y6), y5), y4), y3), y2), y1), x0, y0, h1);
+      h0;
+    }; }
+  }
+  law wordEq(a: N, b: N, x: U64, y: U64, e: word(a, x) == word(b, y)):
+      (a == b, x == y) {
+    match x { U64(x7, x6, x5, x4, x3, x2, x1, x0) => match y { U64(y7, y6, y5, y4, y3, y2, y1, y0) =>
+      let (u0, v0) = octetEq(octet(octet(octet(octet(octet(octet(octet(a, x7), x6), x5), x4), x3), x2), x1), octet(octet(octet(octet(octet(octet(octet(b, y7), y6), y5), y4), y3), y2), y1), x0, y0, e);
+      let (u1, v1) = octetEq(octet(octet(octet(octet(octet(octet(a, x7), x6), x5), x4), x3), x2), octet(octet(octet(octet(octet(octet(b, y7), y6), y5), y4), y3), y2), x1, y1, u0);
+      let (u2, v2) = octetEq(octet(octet(octet(octet(octet(a, x7), x6), x5), x4), x3), octet(octet(octet(octet(octet(b, y7), y6), y5), y4), y3), x2, y2, u1);
+      let (u3, v3) = octetEq(octet(octet(octet(octet(a, x7), x6), x5), x4), octet(octet(octet(octet(b, y7), y6), y5), y4), x3, y3, u2);
+      let (u4, v4) = octetEq(octet(octet(octet(a, x7), x6), x5), octet(octet(octet(b, y7), y6), y5), x4, y4, u3);
+      let (u5, v5) = octetEq(octet(octet(a, x7), x6), octet(octet(b, y7), y6), x5, y5, u4);
+      let (u6, v6) = octetEq(octet(a, x7), octet(b, y7), x6, y6, u5);
+      let (u7, v7) = octetEq(a, b, x7, y7, u6);
+      (u7, { rewrite v0; rewrite v1; rewrite v2; rewrite v3; rewrite v4; rewrite v5; rewrite v6; rewrite v7; refl });
+    }; }
+  }
+  // Preserve a symbolic input to word in the statement. Expanding
+  // 2^64 into unary successors during rereading would exhaust memory.
+  fn fixed(k: Bit, x: U64): U64 { match k { 0 => x; 1 => x; } }
+  law reveal(k: Bit, x: U64): fixed(k, x) == x { match k { 0 => refl; 1 => refl; } }
+  law wordFlip(a: N, b: N, x: U64, k: Bit):
+      total(word(a, x), word(b, flipU64(x)), 1) == word(total(a, b, 1), fixed(k, 0)) {
+    rewrite reveal(k, 0);
+    match x { U64(x7, x6, x5, x4, x3, x2, x1, x0) =>
+      rewrite octetFlip(octet(octet(octet(octet(octet(octet(octet(a, x7), x6), x5), x4), x3), x2), x1), octet(octet(octet(octet(octet(octet(octet(b, flipByte(x7)), flipByte(x6)), flipByte(x5)), flipByte(x4)), flipByte(x3)), flipByte(x2)), flipByte(x1)), x0);
+      rewrite octetFlip(octet(octet(octet(octet(octet(octet(a, x7), x6), x5), x4), x3), x2), octet(octet(octet(octet(octet(octet(b, flipByte(x7)), flipByte(x6)), flipByte(x5)), flipByte(x4)), flipByte(x3)), flipByte(x2)), x1);
+      rewrite octetFlip(octet(octet(octet(octet(octet(a, x7), x6), x5), x4), x3), octet(octet(octet(octet(octet(b, flipByte(x7)), flipByte(x6)), flipByte(x5)), flipByte(x4)), flipByte(x3)), x2);
+      rewrite octetFlip(octet(octet(octet(octet(a, x7), x6), x5), x4), octet(octet(octet(octet(b, flipByte(x7)), flipByte(x6)), flipByte(x5)), flipByte(x4)), x3);
+      rewrite octetFlip(octet(octet(octet(a, x7), x6), x5), octet(octet(octet(b, flipByte(x7)), flipByte(x6)), flipByte(x5)), x4);
+      rewrite octetFlip(octet(octet(a, x7), x6), octet(octet(b, flipByte(x7)), flipByte(x6)), x5);
+      rewrite octetFlip(octet(a, x7), octet(b, flipByte(x7)), x6);
+      rewrite octetFlip(a, b, x7);
+      refl;
+    }
+  }
+  law unique(x: U64, y: U64, e: mag(x) == mag(y)): x == y {
+    let (u, v) = wordEq(0, 0, x, y, e); v
+  }
+  law zeroByte: octet(0, 0) == 0 {
+    rewrite base(0); rewrite base(0); rewrite base(0); rewrite base(0); rewrite base(0); rewrite base(0); rewrite base(0); rewrite base(0); refl
+  }
+  law small(b: Byte): mag(U64(0, 0, 0, 0, 0, 0, 0, b)) == octet(0, b) {
+    rewrite zeroByte; rewrite zeroByte; rewrite zeroByte; rewrite zeroByte; rewrite zeroByte; rewrite zeroByte; rewrite zeroByte; refl
+  }
+  law zero: mag(0) == 0 { rewrite small(0); zeroByte }
+  law one: mag(1) == 1 { rewrite small(1); rewrite base(0); rewrite base(0); rewrite base(0); rewrite base(0); rewrite base(0); rewrite base(0); rewrite base(0); rewrite base(1); refl }
+  law six: mag(6) == 6 { rewrite small(6); rewrite base(0); rewrite base(0); rewrite base(0); rewrite base(0); rewrite base(0); rewrite base(1);
+    rewrite grow(0, 1); rewrite base(1); rewrite grow(2, 0); rewrite grow(1, 0); rewrite grow(0, 0); rewrite base(0); refl }
+}

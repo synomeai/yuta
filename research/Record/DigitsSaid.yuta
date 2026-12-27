@@ -33,8 +33,25 @@ Spec Digits {
   law back(x: U64): reads(show(x, End)) == Is(x);
   law before(x: U64, end: Bytes): show(x, end) == cat(show(x, End), end);
 }
-Impl Tens : Digits { use Decimal; fn show(x, end) { Decimal.show(x, end) } }
+Impl Tens : Digits {
+  use Decimal;
+  fn limit(x: U64): N { match x { U64(a, b, c, d, e, f, g, h) => 20; } }
+  fn show(x, end) { match isZero(x) { 1 => More(48, end); 0 => digits(limit(x), x, end); } }
+}
 Proof TensRight : Digits for Tens {
   law back(x) { ?back }
-  law before(x, end) { ?before }
+  law tail(n: N, x: U64, a: Bytes, b: Bytes):
+      digits(n, x, cat(a, b)) == cat(digits(n, x, a), b) {
+    match n {
+      0 => refl;
+      S(k) => match isZero(x) {
+        1 => refl;
+        0 => match ten(x) { (q, r) => tail(k, q, More(letter(r), a), b); };
+      };
+    }
+  }
+  law before(x, end) {
+    let h = tail(limit(x), x, End, end);
+    match isZero(x) { 1 => refl; 0 => h; }
+  }
 }

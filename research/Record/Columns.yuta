@@ -1,0 +1,250 @@
+// Append a low bit to a natural number. Keep the result symbolic even
+// for fixed 64-bit constants. The implementation is ordinary doubling.
+Spec Shift {
+  use Word; use Decimal;
+  fn push(n: N, b: Bit): N;
+  fn val(b: Bit): N { match b { 0 => 0; 1 => 1; } }
+  law base(b: Bit): push(0, b) == val(b);
+  law grow(n: N, b: Bit): push(S(n), b) == S(S(push(n, b)));
+}
+Impl Binary : Shift {
+  fn push(n, b) { match n { 0 => val(b); S(m) => S(S(push(m, b))); } }
+}
+Proof BinaryRight : Shift for Binary {
+  law base(b) { refl }
+  law grow(n, b) { refl }
+}
+
+Library Columns {
+  use Word; use Decimal; use Shift;
+  fn plus(a: N, b: N): N { match a { 0 => b; S(i) => S(plus(i, b)); } }
+  law right(a: N, b: N): plus(a, S(b)) == S(plus(a, b)) {
+    match a { 0 => refl; S(i) => rewrite right(i, b); refl; }
+  }
+  law nil(a: N): plus(a, 0) == a {
+    match a { 0 => refl; S(i) => rewrite nil(i); refl; }
+  }
+  fn total(a: N, b: N, c: Bit): N { match c { 0 => plus(a, b); 1 => S(plus(a, b)); } }
+  law rise(a: N, b: N, c: Bit): total(S(a), b, c) == S(total(a, b, c)) {
+    match c { 0 => refl; 1 => refl; }
+  }
+  law riseR(a: N, b: N, c: Bit): total(a, S(b), c) == S(total(a, b, c)) {
+    match c { 0 => right(a, b); 1 => rewrite right(a, b); refl; }
+  }
+  law column(a: N, b: N, x: Bit, y: Bit, c: Bit, d: Bit, z: Bit,
+      e: total(val(x), val(y), c) == push(val(d), z)):
+      total(push(a, x), push(b, y), c) == push(total(a, b, d), z) {
+    match a {
+      0 => columnR(b, x, y, c, d, z, e);
+      S(i) => rewrite grow(i, x); rewrite rise(S(push(i, x)), push(b, y), c);
+        rewrite rise(push(i, x), push(b, y), c); rewrite rise(i, b, d);
+        rewrite grow(total(i, b, d), z); rewrite column(i, b, x, y, c, d, z, e); refl;
+    }
+  }
+  law columnR(b: N, x: Bit, y: Bit, c: Bit, d: Bit, z: Bit,
+      e: total(val(x), val(y), c) == push(val(d), z)):
+      total(push(0, x), push(b, y), c) == push(total(0, b, d), z) {
+    match b {
+      0 => rewrite base(x); rewrite base(y); match d { 0 => e; 1 => e; };
+      S(i) => rewrite grow(i, y); rewrite riseR(push(0, x), S(push(i, y)), c);
+        rewrite riseR(push(0, x), push(i, y), c); rewrite riseR(0, i, d);
+        rewrite grow(total(0, i, d), z); rewrite columnR(i, x, y, c, d, z, e); refl;
+    }
+  }
+  law bit(x: Bit, y: Bit, c: Bit):
+      (d: Bit, (z: Bit, (addBit(x, y, c) == (d, z),
+        (a: N) -> (b: N) -> total(push(a, x), push(b, y), c) == push(total(a, b, d), z)))) {
+    let (d, (z, (e, h))) = table(x, y, c);
+    (d, (z, (e, fn(a) { fn(b) { column(a, b, x, y, c, d, z, h) } })))
+  }
+  law table(x: Bit, y: Bit, c: Bit):
+      (d: Bit, (z: Bit, (addBit(x, y, c) == (d, z), total(val(x), val(y), c) == push(val(d), z)))) {
+    match x {
+      0 => match y {
+        0 => (0, (c, (refl, { rewrite base(c); refl })));
+        1 => match c {
+          0 => (0, (1, (refl, { rewrite base(1); refl })));
+          1 => (1, (0, (refl, { rewrite grow(0, 0); rewrite base(0); refl })));
+        };
+      };
+      1 => match y {
+        0 => match c {
+          0 => (0, (1, (refl, { rewrite base(1); refl })));
+          1 => (1, (0, (refl, { rewrite grow(0, 0); rewrite base(0); refl })));
+        };
+        1 => (1, (c, (refl, { rewrite grow(0, c); rewrite base(c); match c { 0 => refl; 1 => refl; } })));
+      };
+    }
+  }
+  fn octet(a: N, x: Byte): N {
+    match x { B(x7, x6, x5, x4, x3, x2, x1, x0) =>
+      push(push(push(push(push(push(push(push(a, x7), x6), x5), x4), x3), x2), x1), x0); }
+  }
+  law octetSum(x: Byte, y: Byte, c: Bit):
+      (d: Bit, (z: Byte, (addByte(x, y, c) == (d, z),
+        (a: N) -> (b: N) -> total(octet(a, x), octet(b, y), c) == octet(total(a, b, d), z)))) {
+    match x { B(x7, x6, x5, x4, x3, x2, x1, x0) => match y { B(y7, y6, y5, y4, y3, y2, y1, y0) =>
+      let (d0, (z0, (e0, h0))) = bit(x0, y0, c);
+      let (d1, (z1, (e1, h1))) = bit(x1, y1, d0);
+      let (d2, (z2, (e2, h2))) = bit(x2, y2, d1);
+      let (d3, (z3, (e3, h3))) = bit(x3, y3, d2);
+      let (d4, (z4, (e4, h4))) = bit(x4, y4, d3);
+      let (d5, (z5, (e5, h5))) = bit(x5, y5, d4);
+      let (d6, (z6, (e6, h6))) = bit(x6, y6, d5);
+      let (d7, (z7, (e7, h7))) = bit(x7, y7, d6);
+      (d7, (B(z7, z6, z5, z4, z3, z2, z1, z0), (
+        { rewrite e0; rewrite e1; rewrite e2; rewrite e3; rewrite e4; rewrite e5; rewrite e6; rewrite e7; refl },
+        fn(a) { fn(b) {
+          rewrite h0(push(push(push(push(push(push(push(a, x7), x6), x5), x4), x3), x2), x1), push(push(push(push(push(push(push(b, y7), y6), y5), y4), y3), y2), y1));
+          rewrite h1(push(push(push(push(push(push(a, x7), x6), x5), x4), x3), x2), push(push(push(push(push(push(b, y7), y6), y5), y4), y3), y2));
+          rewrite h2(push(push(push(push(push(a, x7), x6), x5), x4), x3), push(push(push(push(push(b, y7), y6), y5), y4), y3));
+          rewrite h3(push(push(push(push(a, x7), x6), x5), x4), push(push(push(push(b, y7), y6), y5), y4));
+          rewrite h4(push(push(push(a, x7), x6), x5), push(push(push(b, y7), y6), y5));
+          rewrite h5(push(push(a, x7), x6), push(push(b, y7), y6));
+          rewrite h6(push(a, x7), push(b, y7));
+          rewrite h7(a, b);
+          refl
+        } })));
+    }; }
+  }
+  fn word(a: N, x: U64): N {
+    match x { U64(x7, x6, x5, x4, x3, x2, x1, x0) =>
+      octet(octet(octet(octet(octet(octet(octet(octet(a, x7), x6), x5), x4), x3), x2), x1), x0); }
+  }
+  law wordSum(x: U64, y: U64, c: Bit):
+      (d: Bit, (z: U64, (addU64(x, y, c) == (d, z),
+        (a: N) -> (b: N) -> total(word(a, x), word(b, y), c) == word(total(a, b, d), z)))) {
+    match x { U64(x7, x6, x5, x4, x3, x2, x1, x0) => match y { U64(y7, y6, y5, y4, y3, y2, y1, y0) =>
+      let (d0, (z0, (e0, h0))) = octetSum(x0, y0, c);
+      let (d1, (z1, (e1, h1))) = octetSum(x1, y1, d0);
+      let (d2, (z2, (e2, h2))) = octetSum(x2, y2, d1);
+      let (d3, (z3, (e3, h3))) = octetSum(x3, y3, d2);
+      let (d4, (z4, (e4, h4))) = octetSum(x4, y4, d3);
+      let (d5, (z5, (e5, h5))) = octetSum(x5, y5, d4);
+      let (d6, (z6, (e6, h6))) = octetSum(x6, y6, d5);
+      let (d7, (z7, (e7, h7))) = octetSum(x7, y7, d6);
+      (d7, (U64(z7, z6, z5, z4, z3, z2, z1, z0), (
+        { rewrite e0; rewrite e1; rewrite e2; rewrite e3; rewrite e4; rewrite e5; rewrite e6; rewrite e7; refl },
+        fn(a) { fn(b) {
+          rewrite h0(octet(octet(octet(octet(octet(octet(octet(a, x7), x6), x5), x4), x3), x2), x1), octet(octet(octet(octet(octet(octet(octet(b, y7), y6), y5), y4), y3), y2), y1));
+          rewrite h1(octet(octet(octet(octet(octet(octet(a, x7), x6), x5), x4), x3), x2), octet(octet(octet(octet(octet(octet(b, y7), y6), y5), y4), y3), y2));
+          rewrite h2(octet(octet(octet(octet(octet(a, x7), x6), x5), x4), x3), octet(octet(octet(octet(octet(b, y7), y6), y5), y4), y3));
+          rewrite h3(octet(octet(octet(octet(a, x7), x6), x5), x4), octet(octet(octet(octet(b, y7), y6), y5), y4));
+          rewrite h4(octet(octet(octet(a, x7), x6), x5), octet(octet(octet(b, y7), y6), y5));
+          rewrite h5(octet(octet(a, x7), x6), octet(octet(b, y7), y6));
+          rewrite h6(octet(a, x7), octet(b, y7));
+          rewrite h7(a, b);
+          refl
+        } })));
+    }; }
+  }
+  // dec(a,r) is 10*a + r, without any machine overflow.
+  fn number(d: Ten): N {
+    match d { 0 => 0; 1 => 1; 2 => 2; 3 => 3; 4 => 4; 5 => 5; 6 => 6; 7 => 7; 8 => 8; 9 => 9;  }
+  }
+  fn dec(a: N, r: Ten): N {
+    match a { 0 => number(r); S(i) => S(S(S(S(S(S(S(S(S(S(dec(i, r))))))))))); }
+  }
+  law growTen(a: N, b: Bit): push(S(S(S(S(S(S(S(S(S(S(a)))))))))), b) == S(S(S(S(S(S(S(S(S(S(S(S(S(S(S(S(S(S(S(S(push(a, b))))))))))))))))))))) {
+    rewrite grow(S(S(S(S(S(S(S(S(S(a))))))))), b);
+    rewrite grow(S(S(S(S(S(S(S(S(a)))))))), b);
+    rewrite grow(S(S(S(S(S(S(S(a))))))), b);
+    rewrite grow(S(S(S(S(S(S(a)))))), b);
+    rewrite grow(S(S(S(S(S(a))))), b);
+    rewrite grow(S(S(S(S(a)))), b);
+    rewrite grow(S(S(S(a))), b);
+    rewrite grow(S(S(a)), b);
+    rewrite grow(S(a), b);
+    rewrite grow(a, b);
+    refl
+  }
+  law propagate(a: N, r: Ten, x: Bit, q: Bit, s: Ten,
+      e: push(number(r), x) == dec(val(q), s)):
+      push(dec(a, r), x) == dec(push(a, q), s) {
+    match a {
+      0 => rewrite base(q); e;
+      S(i) => rewrite growTen(dec(i, r), x); rewrite grow(i, q); rewrite propagate(i, r, x, q, s, e); refl;
+    }
+  }
+  law low(n: N, b: Bit): push(n, b) == total(plus(n, n), 0, b) {
+    match n {
+      0 => rewrite base(b); match b { 0 => refl; 1 => refl; };
+      S(i) => rewrite grow(i, b); rewrite right(i, i); rewrite low(i, b);
+        match b { 0 => refl; 1 => refl; };
+    }
+  }
+  law divTable(x: Bit, r: Ten):
+      (q: Bit, (s: Ten, (tenBit(r, x) == (q, s), total(plus(number(r), number(r)), 0, x) == dec(val(q), s)))) {
+    match r {
+      0 => match x { 0 => (0, (0, (refl, refl))); 1 => (0, (1, (refl, refl))); };
+      1 => match x { 0 => (0, (2, (refl, refl))); 1 => (0, (3, (refl, refl))); };
+      2 => match x { 0 => (0, (4, (refl, refl))); 1 => (0, (5, (refl, refl))); };
+      3 => match x { 0 => (0, (6, (refl, refl))); 1 => (0, (7, (refl, refl))); };
+      4 => match x { 0 => (0, (8, (refl, refl))); 1 => (0, (9, (refl, refl))); };
+      5 => match x { 0 => (1, (0, (refl, refl))); 1 => (1, (1, (refl, refl))); };
+      6 => match x { 0 => (1, (2, (refl, refl))); 1 => (1, (3, (refl, refl))); };
+      7 => match x { 0 => (1, (4, (refl, refl))); 1 => (1, (5, (refl, refl))); };
+      8 => match x { 0 => (1, (6, (refl, refl))); 1 => (1, (7, (refl, refl))); };
+      9 => match x { 0 => (1, (8, (refl, refl))); 1 => (1, (9, (refl, refl))); };
+    }
+  }
+  law bitDiv(x: Bit, r: Ten):
+      (q: Bit, (s: Ten, (tenBit(r, x) == (q, s), (a: N) -> push(dec(a, r), x) == dec(push(a, q), s)))) {
+    let (q, (s, (e, h))) = divTable(x, r);
+    (q, (s, (e, fn(a) { propagate(a, r, x, q, s, { rewrite low(number(r), x); h }) })))
+  }
+  law octetDiv(x: Byte, r: Ten):
+      (q: Byte, (s: Ten, (tenByte(r, x) == (q, s),
+        (a: N) -> octet(dec(a, r), x) == dec(octet(a, q), s)))) {
+    match x { B(x7, x6, x5, x4, x3, x2, x1, x0) =>
+      let (q7, (s7, (e7, h7))) = bitDiv(x7, r);
+      let (q6, (s6, (e6, h6))) = bitDiv(x6, s7);
+      let (q5, (s5, (e5, h5))) = bitDiv(x5, s6);
+      let (q4, (s4, (e4, h4))) = bitDiv(x4, s5);
+      let (q3, (s3, (e3, h3))) = bitDiv(x3, s4);
+      let (q2, (s2, (e2, h2))) = bitDiv(x2, s3);
+      let (q1, (s1, (e1, h1))) = bitDiv(x1, s2);
+      let (q0, (s0, (e0, h0))) = bitDiv(x0, s1);
+      (B(q7, q6, q5, q4, q3, q2, q1, q0), (s0, (
+        { rewrite e7; rewrite e6; rewrite e5; rewrite e4; rewrite e3; rewrite e2; rewrite e1; rewrite e0; refl },
+        fn(a) {
+          rewrite h7(a);
+          rewrite h6(push(a, q7));
+          rewrite h5(push(push(a, q7), q6));
+          rewrite h4(push(push(push(a, q7), q6), q5));
+          rewrite h3(push(push(push(push(a, q7), q6), q5), q4));
+          rewrite h2(push(push(push(push(push(a, q7), q6), q5), q4), q3));
+          rewrite h1(push(push(push(push(push(push(a, q7), q6), q5), q4), q3), q2));
+          rewrite h0(push(push(push(push(push(push(push(a, q7), q6), q5), q4), q3), q2), q1));
+          refl
+        })));
+    }
+  }
+  law wordDiv(x: U64):
+      (q: U64, (s: Ten, (ten(x) == (q, s),
+        (a: N) -> word(dec(a, 0), x) == dec(word(a, q), s)))) {
+    match x { U64(x7, x6, x5, x4, x3, x2, x1, x0) =>
+      let (q7, (s7, (e7, h7))) = octetDiv(x7, 0);
+      let (q6, (s6, (e6, h6))) = octetDiv(x6, s7);
+      let (q5, (s5, (e5, h5))) = octetDiv(x5, s6);
+      let (q4, (s4, (e4, h4))) = octetDiv(x4, s5);
+      let (q3, (s3, (e3, h3))) = octetDiv(x3, s4);
+      let (q2, (s2, (e2, h2))) = octetDiv(x2, s3);
+      let (q1, (s1, (e1, h1))) = octetDiv(x1, s2);
+      let (q0, (s0, (e0, h0))) = octetDiv(x0, s1);
+      (U64(q7, q6, q5, q4, q3, q2, q1, q0), (s0, (
+        { rewrite e7; rewrite e6; rewrite e5; rewrite e4; rewrite e3; rewrite e2; rewrite e1; rewrite e0; refl },
+        fn(a) {
+          rewrite h7(a);
+          rewrite h6(octet(a, q7));
+          rewrite h5(octet(octet(a, q7), q6));
+          rewrite h4(octet(octet(octet(a, q7), q6), q5));
+          rewrite h3(octet(octet(octet(octet(a, q7), q6), q5), q4));
+          rewrite h2(octet(octet(octet(octet(octet(a, q7), q6), q5), q4), q3));
+          rewrite h1(octet(octet(octet(octet(octet(octet(a, q7), q6), q5), q4), q3), q2));
+          rewrite h0(octet(octet(octet(octet(octet(octet(octet(a, q7), q6), q5), q4), q3), q2), q1));
+          refl
+        })));
+    }
+  }
+}

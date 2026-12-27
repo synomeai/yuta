@@ -1,0 +1,7 @@
+Library Fuel {
+  use Word; use Decimal;
+  fn down(n: N, x: U64): U64 {
+    match n { 0 => x; S(k) => let (q,r) = ten(x); down(k,q); }
+  }
+  law limit: down(20, 18446744073709551615) == 0 { refl }
+}
