@@ -34,12 +34,12 @@ def trials : List (String × Bool × String × String) := [
   ("same",false,"fn f(n: N): N { match n { Z => Z; S(k) => f(k); } }","fn f(n: N): N { match n { Z => Z; S(k) => f(k); } }"),
   ("other result",true,"fn f(n: N): N { match n { Z => Z; S(k) => f(k); } }","fn f(n: N): N { match n { Z => Z; S(k) => S(f(k)); } }"),
   ("never returns",false,"fn f(n: N): N { match n { Z => Z; S(k) => f(k); } }","fn f(n: N): N { match n { Z => Z; S(k) => f(S(k)); } }"),
-  ("false refl, then absurd",true,"fn f(n: N): N { n }","fn f(n: N): N { let e: Z == S(Z) = refl; absurd(e) }"),
+  ("false refl, then absurd",true,"fn f(n: N): N { n }","fn f(n: N): N { let e: Z == S(Z) = refl; match e { } }"),
   ("let of another type",true,"fn f(n: N): N { n }","fn f(n: N): N { let e: B = Z; n }"),
   ("let of another type, used",true,"fn f(n: N): N { n }","fn f(n: N): N { let e: B = n; e }"),
   ("resource dropped",true,"fn f(r: R, n: N): N { match r { K => n; } }","fn f(r: R, n: N): N { n }"),
   ("resource used twice",true,"fn f(r: R): (R, R) { match r { K => (K, K); } }","fn f(r: R): (R, R) { (r, r) }"),
-  ("proof of a law",false,"law f(n: N): n == n { refl }","law f(n: N): n == n { absurd(n) }"),
+  ("proof of a law",false,"law f(n: N): n == n { refl }","law f(n: N): n == n { match n { } }"),
   ("wrong rewrite",false,"fn f(n: N, e: n == Z): N { n }","fn f(n: N, e: n == Z): N { rewrite e; n }"),
   ("rewrite the wrong way",true,at_ ++ "{ rewrite e; p }",at_ ++ "{ rewrite <- e; p }"),
   ("a reply",false,talk "match r { Z => one(b); S(k) => one(k); }",talk "match r { Z => one(b); S(k) => one(k); }"),
@@ -125,14 +125,13 @@ def taken : IO Unit := do
   let b ← IO.ofExcept (build made)
   IO.ofExcept (Reread.compare made b.world)
   tell "a function takes another value from a law" true !(Reread.compare written b.world).isOk
-  -- A law with `inject` is not read, so the program is accepted and a change is not seen.
-  let program := fun x => head ++ "law some(index a: N, index b: N, e: S(a) == S(b), n: N): (m: N, a == b) { (" ++ x ++ ", inject(e)) }
+  let program := fun x => head ++ "law some(index a: N, index b: N, e: S(a) == S(b), n: N): (m: N, a == b) { (" ++ x ++ ", match e { refl => refl; }) }
     fn f(n: N): N { let (m, e) = some(Z, Z, refl, n); m } }"
   let made ← IO.ofExcept (parse "kernel" (program "n"))
   let written ← IO.ofExcept (parse "source" (program "Z"))
   let b ← IO.ofExcept (build made)
   IO.ofExcept (Reread.compare made b.world)
-  tell "the same, from a law with inject" false !(Reread.compare written b.world).isOk
+  tell "the same, from a law that uses an equation" true !(Reread.compare written b.world).isOk
 
 /-- A name with type arguments is a declaration, also where a variable has the
 name. -/
@@ -145,7 +144,7 @@ def names : IO Unit := do
   let meant := Meaning.evalAt all 60 "M" [] (← IO.ofExcept (parseTerm "r(Z)"))
   unless ran == "Z" && (meant matches some (.con "Z" [])) do throw (IO.userError "a name with type arguments is not the declaration")
   for x in builtin do
-    for text in [s!"fn {x}(n: N): N \{ n }",s!"fn f({x}: N): N \{ {x} }",s!"fn f(n: N): N \{ let {x} = n; n }"] do
+    for text in [s!"fn {x}(n: N): N \{ n }",s!"fn f({x}: N): N \{ {x} }"] do
       if (parse "names" (head ++ text ++ " }")).isOk then throw (IO.userError s!"{x} can be declared")
   IO.println "names with type arguments, reserved names: as expected"
 

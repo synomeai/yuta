@@ -25,9 +25,9 @@ Library Pairs {
     match g { Empty => refl; Bind(v, r) => rewrite copy_same(v); rewrite copies_same(r); refl; }
   }
   law first(a: Value, b: Value, c: Value, d: Value, e: Two(a, b) == Two(c, d)): a == c {
-    let (l, r) = inject(e); l
+    match e { refl => refl; }
   }
-  law apart(a: Value, b: Value, e: Two(a, b) == Unit): a == b { absurd(e) }
+  law apart(a: Value, b: Value, e: Two(a, b) == Unit): a == b { match e { } }
 
   // Each law looks at the parts beside the hypotheses about them.
   fn left(v: Value): Nat { match v { Unit => Zero; Two(a, b) => Suc(right(b)); Shut(g) => Zero; } }

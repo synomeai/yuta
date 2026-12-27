@@ -231,10 +231,9 @@ private def endless (n : String) (goal : Expr) : F (Option Syn) := do
     let r ← f.rows[l]?
     let vs := (List.range r.fields.length).map fun q => s!"k{q}"
     let pat := Pat.ctor {} c' (vs.map (.var {} ·))
-    if l != j then return (pat,call "absurd" [name "e"])
-    let es := (List.range xs.length).map fun q => Pat.var {} s!"e{q}"
-    let bind := match es.reverse with | [] => Pat.wild {} | e::es => es.foldl (fun acc q => .tuple {} q acc) e
-    return (pat,.bind {} none bind none (call "inject" [name "e"]) (call law (var "k" at_ :: others.map (var "k") ++ [var "e" at_])))
+    if l != j then return (pat,.cases {} (name "e") "" [])
+    let inner := Syn.cases {} (name "e") "" [(.ctor {} "refl" [],name "refl")]
+    return (pat,call law (var "k" at_ :: others.map (var "k") ++ [inner]))
   let same : Syn := if first then .same {} (name "x") big else .same {} big (name "x")
   let never := (← get).never
   modify fun s => {s with lemmas := s.lemmas ++ [{
@@ -285,7 +284,7 @@ private partial def learn (n : String) (ty : Expr) (label : String := "") : F Un
     for (x,c) in claims do learn x c
   | .fam k ix =>
     match equationStep goal with
-    | .clash .. => return ← finish (call "absurd" [name n]) [n]
+    | .clash .. => return ← finish (.cases {} (name n) "" []) [n]
     | .fields d i pairs =>
       if pairs.isEmpty then return
       let parts ← pairs.mapM fun (a,b) => return (← fresh "h",a,b)
@@ -301,8 +300,13 @@ private partial def learn (n : String) (ty : Expr) (label : String := "") : F Un
       let pat := match (parts.map fun (x,_) => Pat.var {} x).reverse with
         | [] => Pat.wild {}
         | p::ps => ps.foldl (fun acc q => .tuple {} q acc) p
+      let pairs := fun (xs : List Syn) => match xs.reverse with
+        | [] => name "refl"
+        | x::xs => xs.foldl (fun acc x => .tuple {} (.mk {} none "" (some x)) acc) x
+      let some types := found.mapM fun (_,e,_) => quote w e | return
       let text := ", ".intercalate (found.filterMap fun (_,e,a,b) => if a == b then none else some (w.print [] e))
-      line {gives := parts.map (·.1), uses := [n], wrap := .bind {} none pat none (call "inject" [name n])
+      line {gives := parts.map (·.1), uses := [n], wrap := .bind {} none pat (some (pairs types))
+              (.cases {} (name n) "" [(.ctor {} "refl" [],pairs (types.map fun _ => name "refl"))])
             says := some (text,"")}
       for (x,e,_,_) in found do learn x e
     | .bind .. | .wait =>

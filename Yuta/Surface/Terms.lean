@@ -234,12 +234,12 @@ def widen (s : Scope) (is : List Nat) (goal : Expr) : Expr :=
     | none => g) goal
 
 /-- Unify: refine variables by the equations left by the motive. An equation
-that cannot be solved yet waits, and is read again after every solution. What
-still waits at the end stays a hypothesis. A clash consumes even linear fields. -/
+that cannot be solved yet waits, and is read again after every solution. The
+second list has what still waits at the end. A clash consumes even linear fields. -/
 partial def constraints (s : Scope) (n : Nat) (goal : Expr) (todo : List (Expr × Expr))
     (solved : List (Nat × Expr × Expr × Expr) := []) (later : List (Expr × Expr) := []) :
-    M (Except Expr (List (Nat × Expr × Expr × Expr))) := do
-  let (h,a)::rest := todo | return .ok solved
+    M (Except Expr (List (Nat × Expr × Expr × Expr) × List (Expr × Expr))) := do
+  let (h,a)::rest := todo | return .ok (solved,later)
   let wait := constraints s n goal rest solved (later ++ [(h,a)])
   -- The value may be younger than the variable, but not made from what depends on it.
   let apart := fun (i : Nat) (t : Expr) =>
@@ -786,10 +786,12 @@ partial def checked (s : Scope) (e : Syn) (want : Expr) : M Expr := do
   | .hole p x => if x == leftOut then leave s p "" goal (.wrong (← get).refusal) else leave s p x goal .wanted
   | .cases p x e arms => do
     let (v,a) ← proofOf s x none
-    let v ← if s.law then s.speakValue (← normal (← full v)) a else pure v
+    let equation := match ← normal a with | .fam k _ => isEq k | _ => false
+    let v ← if equation then pure v else if s.law then s.speakValue (← normal (← full v)) a else pure v
     let arms := arms.map fun (q,b) => (⟨[q],[],b,q.pos⟩ : Rule)
     -- With a name for a waiting call, what is known about it follows into the cases.
-    if s.proving && waits v then
+    -- The value of a proof is never looked at.
+    if s.proving && !equation && waits v then
       let v ← s.speakValue v (← normal a)
       return ← nameCalls.go (fun s goal n => do
         let some w := if n == 0 then none else s.waiting.head? | matched s goal v a e arms p
@@ -854,13 +856,6 @@ partial def checked (s : Scope) (e : Syn) (want : Expr) : M Expr := do
     let y := all[all.length-1]?.getD default
     unless x == y do return ← undecided s p goal [] s!"the two sides differ:\n  {← pretty s x}\n  {← pretty s y}"
     return .intro k 0 all.dropLast
-  | .call p (.name _ "absurd" []) [x] => do
-    let (h,a) ← proofOf s x none
-    let a ← normal a
-    match a,equationStep a with
-    | .fam q _,.clash d i => absurd s goal h q d i
-    | _,.fields .. => failAt p "both sides start with the same constructor; use inject"
-    | _,_ => failAt x.pos s!"absurd needs an equation between two different constructors, but this is {← pretty s a}"
   | .same p .. | .arrow p .. => failAt p "a type cannot be used as a value here"
   | _ => inferred s e goal
 
@@ -923,18 +918,6 @@ partial def synth (s : Scope) (e : Syn) (want : Option Expr) : M (Expr × Expr) 
     let targs ← if targs.isEmpty then guess s p x [] want else pure targs
     let f ← resolveFn s p (.name p x targs)
     return (.global f.key,f.ty)
-  | .call p (.name _ "inject" []) [x] => do
-    let (h,a) ← proofOf s x none
-    let a ← normal a
-    let found ← match a,equationStep a with
-      | .fam q _,.fields d i (u::us) => injectFields s h q d i (u::us)
-      | _,.clash .. | _,.fields .. =>
-        failAt x.pos s!"inject needs the same constructor with fields on both sides, but this is {← pretty s a}"
-      | _,_ => failAt x.pos s!"inject needs an equation between two constructors, but this is {← pretty s a}"
-    let some last := found.getLast? | failAt p "inject"
-    return found.dropLast.foldr (fun (t,a) (u,b) =>
-      let whole := Expr.sigma reuse reuse a (lift 1 b)
-      (.pack whole t u,whole)) last
   | .call p f xs => do
     let mut f := f
     if let .name q x targs := f then
@@ -1214,6 +1197,7 @@ partial def matrix (s : Scope) (goal : Expr) (xs : List Expr) (rows : List Rule)
     let xs := inPlace (xs.map (move ∘ lift 2)) c [.var 1,.var 0]
     return .split v motive (← matrix (s2.mapTerms move) (← normal (exposePair (.sigma b m x t) motive)) xs rows p)
   | .fam k ix => do
+    if isEq k then return ← equationCase s goal xs rows p c v a
     let some inst := (← get).instOf k ix | failAt p s!"cannot match a value of type {← pretty s a}"
     if inst.opaque_ || !s.mods.contains inst.owner then
       failAt p s!"the contents of {inst.ref.show false} are not public here"
@@ -1254,7 +1238,7 @@ partial def matrix (s : Scope) (goal : Expr) (xs : List Expr) (rows : List Rule)
         let todo := if refining then todo else todo.filter fun (_,a) => equationStep a matches .clash ..
         let result ← constraints s' n g todo
         if let .error t := result then return (false,close t)
-        let facts := result.toOption.getD []
+        let facts := (result.toOption.getD ([],[])).1
         let specialize := fun e => facts.foldl (fun e (i,t,_) => replace (.var i) t 0 e) e
         let move := fun e =>
           let e := if v matches .var _ then replace (lift n v) whole 0 e else e
@@ -1293,6 +1277,52 @@ partial def matrix (s : Scope) (goal : Expr) (xs : List Expr) (rows : List Rule)
       if let some body ← trial (build {shapes with asks := shapes.asks.filter (·.clash)} false) then return body
     build shapes true
   | _ => failAt p s!"cannot match a value of type {← pretty s a}"
+
+/-- The one case of an equation, or none. Both sides are unified as the indices
+of a constructor are. An equation that this cannot solve is used as `rewrite`
+does: a call is replaced by the other side, a value that holds the other side by
+that side, and else the left side by the right one. -/
+partial def equationCase (s : Scope) (goal : Expr) (xs : List Expr) (rows : List Rule) (p : Pos)
+    (c : Nat) (v a : Expr) : M Expr := do
+  let a ← normal a
+  match ← constraints s 0 goal [(v,a)] with
+  | .error t => return t
+  | .ok (solved,later) =>
+    if rows.isEmpty then failAt p s!"no case for refl: {← pretty s a} may hold"
+    let call := fun (t : Expr) => !(t matches .var _ | .intro .. | .pack .. | .lam ..)
+    let holds := fun (x y : Expr) => replace y (.univ 0) 0 x != x
+    let others ← later.filterMapM fun (h,a) => do
+      let .fam _ all := a | return none
+      let (x,y) := (all[all.length-2]?.getD default,all[all.length-1]?.getD default)
+      if x == y then return none
+      unless holds y x || (call y && !call x && !holds x y) do return some (x,y,h,a)
+      let (h,a) ← flip s h a
+      return some (y,x,h,a)
+    let known := solved.map fun (i,t,h,a) => (Expr.var i,t,h,a)
+    let facts := known ++ others
+    let rows ← rows.mapM fun r => do
+      if let some (.ctor q x args) := r.col c then
+        unless x == "refl" && args.isEmpty do failAt q s!"{x} is not a case of an equation; its only case is refl"
+      return {r with pats := inPlace r.pats c []}
+    let say := fun facts e => facts.foldl (fun e (x,t,_) => replace x t 0 e) e
+    let specialize := say known
+    -- The name of a waiting call hides the variable it waits for.
+    let hidden := s.waiting.any fun w => say facts w.call != w.call && replace w.name (.univ 0) 0 goal != goal
+    let written := fun (proof : Expr → M Expr) => if hidden then s.spelled goal (proof (s.spell goal)) else proof goal
+    written fun goal => do
+    -- What the equation says is used up here, so it stays unless a type is about it.
+    let about := match v with
+      | .var j => uses j goal || s.ctx.zipIdx.any fun (b,i) => i < j && uses (j-i-1) b.ty
+      | _ => false
+    let fields := dependents s (facts.map (·.1)) (fun _ => false) fun i => about || v != .var i
+    let all ← normal <| widen s fields goal
+    let body ← reopen (s.mapTerms specialize) fields (say facts all) fun s g ren => do
+      let g ← normal g
+      matrix s g ((inPlace xs c []).map (ren ∘ specialize)) (rows.map (·.map (ren ∘ specialize))) p
+    let (_,undo) := facts.foldl (fun (g,undo) (x,t,h,a) =>
+      (replace x t 0 g,(h,a,g)::undo)) (all,[])
+    let body ← undo.foldlM (fun b (h,a,g) => rewriteGoal h a g b) body
+    return apps body (fields.map .var)
 
 /-- Bring moved hypotheses back into scope under their old names. -/
 partial def reopen (s : Scope) (old : List Nat) (goal : Expr)

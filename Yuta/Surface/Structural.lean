@@ -75,7 +75,7 @@ def ok (ms : Sizes) : Syn → Bool
       | none => false
       | some (_,d) => d.body.isSome && (!d.params.isEmpty || callOK all plan home rank ms x []))
   | .call _ (.name _ x ts) xs =>
-    (local_ ms x ts).isNone && oks ms xs && (special "absurd" x ts xs || special "inject" x ts xs || isUpper x || callOK all plan home rank ms x xs)
+    (local_ ms x ts).isNone && oks ms xs && (isUpper x || callOK all plan home rank ms x xs)
   | .tuple _ (.mk _ _ _ (some a)) b => ok ms a && ok ms b
   | .cases _ x eq arms => ok ms x && armsOK ms (if eq.isEmpty then ms else (eq,.any)::ms) x arms
   | .bind _ _ p _ x b => ok ms x && ok (boundBy ms x p ++ ms) b

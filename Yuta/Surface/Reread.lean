@@ -17,7 +17,7 @@ syntax:
 
 Unknown values are fresh constants, not variables, so nothing here moves
 between contexts. A stuck match splits the comparison into one for each
-constructor. A case that hands a proof of `Z == S(Z)` to `absurd` cannot
+constructor. A case that hands a proof of `Z == S(Z)` to an empty `match` cannot
 happen, so there is nothing to compare in it. A `fn(x) { ... }` that takes `x`
 apart has no single equation; it stays a constant that remembers its source,
 and is compared at an unknown `x` where the kernel term has a function. Shared with the translation are the parser, which modules a name
@@ -343,7 +343,7 @@ def below (c : Expr) (x : R Expr) : R Expr := do
     | .open_ v a ws => do
       if ← opens c v a then throw (.open_ v a ws)
       throw (.wrong "a match in this type cannot be compared")
-    | .never _ => throw (.wrong "absurd cannot be used in a type")
+    | .never _ => throw (.wrong "a case that cannot happen has no value in a type")
     | s => throw s
 
 /-- The body of a function, outside the binder of `c`. There is none when the
@@ -379,7 +379,7 @@ def type (fuel : Nat) (e : Syn) : R Expr :=
   | 0 => tooDeep
   | fuel+1 => do
   try written fuel e catch
-    | .never _ => wrong e.pos "absurd cannot be used in a type"
+    | .never _ => wrong e.pos "a case that cannot happen has no value in a type"
     | s => throw s
 
 def written (fuel : Nat) (e : Syn) : R Expr :=
@@ -459,8 +459,10 @@ def armsOf (fuel : Nat) (p : Pos) (same : List (String × Expr × Expr)) (v a : 
     within (vars ++ same) (term fuel b want)
   | [] => do
     if let .fam k ix ← settle a then
-      if let some i := (← read).w.instOf k ix then
-        if !i.opaque_ && (← ofE (family (← get).env k)).rows.isEmpty then unreachable
+      -- No arm may be left out by mistake: every case that can be is refused.
+      let known := ((← read).w.instOf k ix).any (!·.opaque_)
+      let v ← settle v
+      if (known || isEq k) && !(v matches .intro ..) then openUp v (.fam k ix)
     wrong p "no case fits this value"
 
 /-- A function type, from its parameters as written. -/
@@ -499,11 +501,6 @@ def term (fuel : Nat) (e : Syn) (want : Option Expr) : R (Expr × Expr) :=
   | .call p (.name q x ts) xs =>
     if ts.isEmpty then
       if let some (f,a) := (← read).vars.lookup x then return ← apply fuel p f a xs
-    if special "absurd" x ts xs then
-      let [x] := xs | wrong p "absurd needs an equation"
-      let (_,_,.intro _ i _,.intro _ j _) ← equation p "absurd needs an equation" (← term fuel x none).2 | wrong p "absurd needs two constructors"
-      if i == j then wrong p "absurd needs two different constructors"
-      return ← unreachable
     if isUpper x then return ← build fuel q x xs want
     function fuel q x ts xs want
   | .call p f xs =>
@@ -619,7 +616,6 @@ def function (fuel : Nat) (p : Pos) (x : String) (ts : List Syn) (xs : List Syn)
   match fuel with
   | 0 => tooDeep
   | fuel+1 => do
-  if special "inject" x ts xs then wrong p s!"{x} cannot be compared here; give this proof a law of its own" else
   let v ← read
   let some (m,d) := ownerOf v x | wrong p s!"unknown name {x}"
   let base := baseOf v m d
@@ -660,6 +656,10 @@ def bindPat (fuel : Nat) (q : Pat) (v a : Expr) : R (Option (List (String × Exp
     return some (ys ++ xs)
   | .ctor p c args =>
     let .fam k ix ← settle a | wrong p "a constructor pattern for another type"
+    if isEq k then
+      unless c == "refl" && args.isEmpty do wrong p s!"{c} builds another type"
+      let .intro .. ← settle v | openUp (← settle v) (.fam k ix)
+      return some []
     let some inst := (← read).w.instOf k ix | wrong p "a constructor pattern for another type"
     let some (_,j) := inst.ctors.find? (·.1 == c) | wrong p s!"{c} builds another type"
     let .intro _ i xs ← settle v | openUp (← settle v) (.fam k ix)
@@ -684,6 +684,12 @@ end
 
 /-! Comparing -/
 
+/-- `x` is `y`. What is known already is said again about `y`, so that a value
+that was opened keeps its shape. A value that holds the other one is replaced by it. -/
+def learn (x y : Expr) : R Unit := modify fun s =>
+  let (x,y) := if replace x (.univ 0) 0 y != y then (y,x) else (x,y)
+  {s with facts := s.facts.map (fun (a,b) => (replace x y 0 a,replace x y 0 b)) ++ [(x,y)]}
+
 /-- Learn what two equal indices say about unknown values. `none` when they
 cannot be equal. -/
 def agree (fuel : Nat) (a b : Expr) : R Bool :=
@@ -697,8 +703,8 @@ def agree (fuel : Nat) (a b : Expr) : R Bool :=
   | .intro _ i xs,.intro _ j ys =>
     if i != j || xs.length != ys.length then return false
     (xs.zip ys).allM fun (x,y) => agree fuel x y
-  | .intro ..,_ => modify fun s => {s with facts := s.facts ++ [(b,a)]}; return true
-  | _,_ => modify fun s => {s with facts := s.facts ++ [(a,b)]}; return true
+  | .intro ..,_ => learn b a; return true
+  | _,_ => learn a b; return true
 
 /-- New constants for the fields of a constructor, the last one first. -/
 def partsOf (k : String) : List Field → List Expr → R (List Expr)
@@ -707,12 +713,10 @@ def partsOf (k : String) : List Field → List Expr → R (List Expr)
     let x ← part (subst seen (f.binding k).ty)
     partsOf k fs (x::seen)
 
-def learn (v t : Expr) : R Unit := modify fun s => {s with facts := s.facts ++ [(v,t)]}
-
 /-- The case where `v`, of the type `k ix`, has constructor `j`. -/
 def shapeOf (v : Expr) (k : String) (ix : List Expr) (row : Row) (j : Nat) : R Unit := do
   let seen ← partsOf k row.fields []
-  if ← (ix.zip row.result).allM fun (i,r) => agree deep i (subst seen r) then learn v (.intro k j seen.reverse)
+  if ← (ix.zip row.result).allM fun (i,r) => agree deep i (subst seen r) then learn (← settle v) (.intro k j seen.reverse)
   else throw .impossible
 
 /-- Every shape that an unknown value can have, each as its own case. -/
@@ -725,6 +729,7 @@ def shapes (v a : Expr) : R (List (R Unit)) := do
       learn v (.pack (.sigma b c s t) x y)]
   | .fam k ix =>
     let f ← ofE (family (← get).env k)
+    if isEq k then return f.rows.zipIdx.map fun (row,j) => shapeOf v k ix row j
     let some inst := (← read).w.instOf k ix | throw (.wrong "match on another type")
     if inst.opaque_ then throw (.wrong "match on a type without known constructors")
     return f.rows.zipIdx.filterMap fun (row,j) =>
@@ -923,17 +928,13 @@ def proofOnly : Expr → Bool
   | .sigma _ _ a t => proofOnly a && proofOnly t
   | _ => false
 
-/-- Whether the reader can read the body of a law. There is no reading of
-`inject(e)`. -/
-def readable (d : FnDecl) : Bool := !((d.body.map (·.refs (d.params.map Param.name))).getD []).contains "inject"
-
 /-- The bodies of the functions, and of the laws that they take a value from: what
 such a law returns is part of what the function computes. The cases of a law
 have names of their own. A law that the reader cannot read stays an unknown
 value, so its body is not compared. -/
 def running (w : World) : List (String × Expr) :=
   let told := w.fns.filterMap fun (k,(e : FnEntry)) => match e.state with
-    | .done f => if f.law && readable e.decl && !((compute (expand w.defs f.ty)).toOption.any proofOnly) then some k else none
+    | .done f => if f.law && !((compute (expand w.defs f.ty)).toOption.any proofOnly) then some k else none
     | _ => none
   let part := fun (l x : String) => x == l || x.startsWith (l ++ ".case ")
   let used := if told.isEmpty then [] else w.env.globals.foldl (fun used g =>
@@ -1029,7 +1030,7 @@ def compare (all : List Module) (w : World) (only : Option String := none) (what
     | .ok _ => (pure () : Err Unit)
     | .error (.wrong m) => throw s!"the translation differs from its source, or could not be compared: {m}"
     | .error (.open_ ..) => throw "a match in this type cannot be compared"
-    | .error (.never _) | .error .impossible => throw "absurd cannot be used in a type"
+    | .error (.never _) | .error .impossible => throw "a case that cannot happen has no value in a type"
   let w := {w with defs := running w}
   unless w.sorted do throw "types that share a family are not told apart"
   let checked := bodiesOf w

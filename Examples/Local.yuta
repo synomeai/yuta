@@ -19,7 +19,7 @@ Library Local {
   fn either(a: Nat): (Nat, Bit) -> Nat { fn(x, b) { match b { No => a; Yes => x; } } }
 
   // The equation or the value rules a case out.
-  fn pred(a: Nat, index b: Nat, e: a == Suc(b)): Nat { match a { Zero => absurd(e); Suc(k) => k; } }
+  fn pred(a: Nat, index b: Nat, e: a == Suc(b)): Nat { match a { Zero => match e { }; Suc(k) => k; } }
   fn never[T](x: Never): T { match x { } }
 
   // What a law says may depend on a value.

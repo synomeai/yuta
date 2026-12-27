@@ -93,7 +93,7 @@ for path, old, new, reason in [
     (DESK, "Full(write(c, Blank), clear(r))", "clear(r)", "exactly once"),
     (TAPE, "Mark(r) => rewrite end(r); refl", "Mark(r) => refl", "the two sides differ"),
     (TAPE, "sizes(t, t))", "sizes(t, Blank))", "type mismatch"),
-    (LOCAL, "e: a == Suc(b)", "e: a == b", "two different constructors"),
+    (LOCAL, "e: a == Suc(b)", "e: a == b", "no case for refl"),
     (LOCAL, "No => Yes; Yes => No; } {", "No => No; Yes => No; } {", "the two sides differ"),
     (LOCAL, "x: Never", "x: Bit", "no cases"),
     (DESK, "write(d, p)", "write(c, p)", "exactly once"),
@@ -271,8 +271,8 @@ with tempfile.TemporaryDirectory() as d:
         ("law bad(once s: State): Z == O { match s { X(t) => bad(t); } }", "not public"),
         ("fn no(p: Page): Never { match p { X(q) => no(q); } }", "not public"),
         ("law a(p: Page): Z == O { match p { X(q) => b(q); } } law b(p: Page): Z == O { match p { X(q) => a(q); } }", "not public"),
-        ("law bad(p: Page): Z == O { absurd(p) }", "absurd needs"),
-        ("law bad(p: Page, h: p == page): Z == O { absurd(h) }", "absurd needs"),
+        ("law bad(p: Page): Z == O { match p { } }", "not public"),
+        ("law bad(p: Page, h: p == page): Z == O { match h { } }", "no case for refl"),
     ]:
         path.write_text(HIDDEN % body)
         rejects([path], reason)
@@ -546,7 +546,7 @@ accepts([pairs], "flip", "Push(Unit, Push(Two(Unit, Unit), None))", "None",
         says="Push(Two(Unit, Unit), Push(Unit, None))")
 mutant(pairs, "Suc(right(b))", "right(b)", "the two sides differ")
 mutant(pairs, "law apart(a: Value, b: Value, e: Two(a, b) == Unit)", "law apart(a: Value, b: Value, e: Two(a, b) == a)",
-       "absurd needs an equation between two different constructors")
+       "no case for refl")
 
 # The lexer: its three laws, and lexers that lose a character, or cut in the wrong place.
 lexer = [HERE / "Lexer" / f"{n}.yuta" for n in ("Spec", "Direct", "Proof")]
@@ -560,9 +560,9 @@ for old, new, reason in (("Cut(Put(c, w), ps)", "Cut(w, ps)", "the two sides dif
 parser = [HERE / "Parser" / f"{n}.yuta" for n in ("Grammar", "Brackets", "Spec", "Direct", "Proof")]
 accepts(parser, says="checked")
 accepts([parser[0], HERE / "Parser/Yuta.yuta", *parser[2:]], says="checked")
-for old, new, reason in (("leaf(k, parse(m, q, r))", "leaf(k, parse(m, q, ts))", "absurd needs an equation"),
+for old, new, reason in (("leaf(k, parse(m, q, r))", "leaf(k, parse(m, q, ts))", "no case for refl"),
                          ("node(c, parse(m, q, r))", "parse(m, q, r)", "does not occur in the goal"),
-                         ("Never => Bad(ts)", "Never => Good(Done, ts)", "use inject")):
+                         ("Never => Bad(ts)", "Never => Good(Done, ts)", "no case for refl")):
     mutant(parser[3], old, new, reason, before=parser[:3], after=parser[4:])
 
 # A type whose indices use what its Spec leaves open.

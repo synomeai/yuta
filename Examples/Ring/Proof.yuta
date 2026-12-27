@@ -8,7 +8,7 @@ Proof Simulation : Circular for Rotation {
     match b { Z => refl; S(k) => rewrite plus_suc(plus(a, k), c); rewrite plus_swap(a, k, c); refl; }
   }
   law plus_none(a: Count, b: Count, e: plus(a, b) == Z): (a == Z, b == Z) {
-    match b { Z => (e, refl); S(k) => absurd(e); }
+    match b { Z => (e, refl); S(k) => match e { }; }
   }
   law plus_comm(a: Count, b: Count): plus(a, b) == plus(b, a) {
     match b { Z => rewrite plus_zero(a); refl; S(k) => rewrite plus_suc(k, a); rewrite plus_comm(a, k); refl; }
@@ -37,7 +37,7 @@ Proof Simulation : Circular for Rotation {
         rewrite plus_suc(Z, count(t)); rewrite plus_zero(count(t)); refl;
     }
   }
-  law count_none(q: Queue, e: count(q) == Z): q == Empty { match q { Empty => refl; Snoc(t, x) => absurd(e); } }
+  law count_none(q: Queue, e: count(q) == Z): q == Empty { match q { Empty => refl; Snoc(t, x) => match e { }; } }
 
   // What `front` finds.
   data Taken(q: Queue, v: View) {
@@ -82,10 +82,10 @@ Proof Simulation : Circular for Rotation {
       Rel(n, push(s, x), put(n, m, x)) {
     match r {
       Straight(i, j, S(k), q, h, u) =>
-        rewrite size_items(q); rewrite <- inject(u); rewrite plus_left(i, count(q), k);
+        rewrite size_items(q); match u { refl => rewrite plus_left(i, count(q), k);
         rewrite less_more(count(q), plus(i, k));
         straight(S(plus(count(q), plus(i, k))), i, plus(count(q), k), k, Snoc(q, x), Saved(h),
-          { rewrite plus_left(i, count(q), k); refl }, plus_suc(count(q), k));
+          { rewrite plus_left(i, count(q), k); refl }, plus_suc(count(q), k)); };
       Straight(S(d), j, Z, q, h, u) =>
         rewrite size_items(q); rewrite u; rewrite plus_suc(d, j); rewrite plus_comm(d, j); rewrite less_more(j, d);
         wrapped(S(S(plus(j, d))), S(d), j, d, q, Snoc(Empty, x), Saved(h),
@@ -116,21 +116,21 @@ Proof Simulation : Circular for Rotation {
           let v: S(plus(count(t), e)) == S(j) = { rewrite <- plus_suc(count(t), e); rewrite <- c; u };
           rewrite f;
           match j {
-            Z => let (a, b) = plus_none(count(t), e, inject(v)); rewrite b; rewrite count_none(t, a);
+            Z => let (a, b) = plus_none(count(t), e, match v { refl => refl; }); rewrite b; rewrite count_none(t, a);
               straight(S(i), Z, i, S(i), Empty, Read(h, x), { rewrite plus_zero(i); refl }, plus_zero(S(i)));
-            S(k) => straight(S(S(plus(i, k))), S(i), k, e, t, Read(h, x), { rewrite plus_suc(i, k); refl }, inject(v));
+            S(k) => straight(S(S(plus(i, k))), S(i), k, e, t, Read(h, x), { rewrite plus_suc(i, k); refl }, match v { refl => refl; });
           };
       };
       Wrapped(i, j, b, q, w, h, u, l) => match fronted(q) {
-        Nothing_left => absurd(u);
+        Nothing_left => match u { };
         Oldest_first(_, t, x, c, f) =>
           let v: S(count(t)) == S(j) = { rewrite <- c; u };
           rewrite f;
           match j {
-            Z => rewrite count_none(t, inject(v));
+            Z => rewrite count_none(t, match v { refl => refl; });
               straight(S(i), Z, i, S(b), w, Read(h, x), { rewrite plus_zero(i); refl }, { rewrite l; refl });
             S(k) => wrapped(S(S(plus(i, k))), S(i), k, S(b), t, w, Read(h, x),
-              { rewrite plus_suc(i, k); refl }, inject(v), { rewrite l; refl });
+              { rewrite plus_suc(i, k); refl }, match v { refl => refl; }, { rewrite l; refl });
           };
       };
     }

@@ -5,35 +5,32 @@ Proof Correct : Parser for Direct {
   }
   law whole(n, ss, ts, t, rest, e) {
     match n {
-      Zero => absurd(e);
+      Zero => match e { };
       Suc(m) => match ss {
-        None => { let (a, b) = inject(e); rewrite <- a; rewrite b; refl };
+        None => { match e { refl => refl; } };
         Then(Eat(w), q) => match ts {
-          End => absurd(e);
+          End => match e { };
           Next(k, r) => match fits(w, kind(k)) {
-            No => absurd(e);
+            No => match e { };
             Yes => match parse(m, q, r) as g {
-              Out => absurd(e);
-              Bad(s) => absurd(e);
-              Good(u, s) => { let (a, b) = inject(e); rewrite <- a; rewrite <- b; rewrite whole(m, q, r, u, s, g); refl };
+              Out => match e { };
+              Bad(s) => match e { };
+              Good(u, s) => { match e { refl => rewrite whole(m, q, r, u, s, g); refl; } };
             };
           };
         };
         Then(Read(x), q) => match ahead(x, ts) {
-          Never => absurd(e);
+          Never => match e { };
           By(p) => match parse(m, p, ts) as g {
-            Out => absurd(e);
-            Bad(s) => absurd(e);
+            Out => match e { };
+            Bad(s) => match e { };
             Good(c, r) => match parse(m, q, r) as h {
-              Out => absurd(e);
-              Bad(s) => absurd(e);
+              Out => match e { };
+              Bad(s) => match e { };
               Good(u, s) => {
-                let (a, b) = inject(e);
-                rewrite <- a; rewrite <- b;
-                rewrite join_twice(show(c), show(u), s);
+                match e { refl => rewrite join_twice(show(c), show(u), s);
                 rewrite whole(m, q, r, u, s, h);
-                whole(m, p, ts, c, r, g)
-              };
+                whole(m, p, ts, c, r, g); } };
             };
           };
         };
@@ -42,40 +39,35 @@ Proof Correct : Parser for Direct {
   }
   law right(n, ss, ts, t, rest, e) {
     match n {
-      Zero => absurd(e);
+      Zero => match e { };
       Suc(m) => match ss {
-        None => { let (a, b) = inject(e); rewrite <- a; refl };
+        None => { match e { refl => refl; } };
         Then(Eat(w), q) => match ts {
-          End => absurd(e);
+          End => match e { };
           Next(k, r) => match fits(w, kind(k)) as f {
-            No => absurd(e);
+            No => match e { };
             Yes => match parse(m, q, r) as g {
-              Out => absurd(e);
-              Bad(s) => absurd(e);
+              Out => match e { };
+              Bad(s) => match e { };
               Good(u, s) => {
-                let (a, b) = inject(e);
-                rewrite <- a; rewrite <- b; rewrite f;
-                right(m, q, r, u, s, g)
-              };
+                match e { refl => rewrite f;
+                right(m, q, r, u, s, g); } };
             };
           };
         };
         Then(Read(x), q) => match ahead(x, ts) as f {
-          Never => absurd(e);
+          Never => match e { };
           By(p) => match parse(m, p, ts) as g {
-            Out => absurd(e);
-            Bad(s) => absurd(e);
+            Out => match e { };
+            Bad(s) => match e { };
             Good(c, r) => match parse(m, q, r) as h {
-              Out => absurd(e);
-              Bad(s) => absurd(e);
+              Out => match e { };
+              Bad(s) => match e { };
               Good(u, s) => {
-                let (a, b) = inject(e);
-                rewrite <- a; rewrite <- b;
-                rewrite whole(m, q, r, u, s, h);
+                match e { refl => rewrite whole(m, q, r, u, s, h);
                 rewrite whole(m, p, ts, c, r, g);
                 rewrite right(m, p, ts, c, r, g);
-                right(m, q, r, u, s, h)
-              };
+                right(m, q, r, u, s, h); } };
             };
           };
         };
@@ -93,24 +85,24 @@ Proof Correct : Parser for Direct {
   }
   law finds(t, ss, rest, more, e) {
     match t {
-      Done => match ss { None => refl; Then(y, q) => absurd(e); };
+      Done => match ss { None => refl; Then(y, q) => match e { }; };
       Leaf(k, r) => match ss {
-        None => absurd(e);
-        Then(Read(x), q) => absurd(e);
+        None => match e { };
+        Then(Read(x), q) => match e { };
         Then(Eat(w), q) => match fits(w, kind(k)) {
-          No => absurd(e);
+          No => match e { };
           Yes => { rewrite finds(r, q, rest, more, e); refl };
         };
       };
       Node(c, r) => match ss {
-        None => absurd(e);
-        Then(Eat(w), q) => absurd(e);
+        None => match e { };
+        Then(Eat(w), q) => match e { };
         Then(Read(x), q) => {
           rewrite join_twice(show(c), show(r), rest);
           match ahead(x, join(show(c), join(show(r), rest))) {
-            Never => absurd(e);
+            Never => match e { };
             By(p) => match follows(c, p, join(show(r), rest)) as f {
-              No => absurd(e);
+              No => match e { };
               Yes => {
                 rewrite add_twice(steps(c), steps(r), more);
                 rewrite finds(c, p, join(show(r), rest), add(steps(r), more), f);

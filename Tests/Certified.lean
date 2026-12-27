@@ -109,13 +109,12 @@ def waiting : String := "Library M { data N { Z; S(N); } fn at(f: (n: N) -> N, n
 #guard (load waiting).isSome
 #guard holds waiting == some false
 
-/-- A law with `inject` is not read. The theorem has no value for what takes one
-from it (`took`), and still speaks of the rest (`one`). -/
+/-- A law that uses what an equation says. What takes a value from it has one. -/
 def injected : String := "Library M { data N { Z; S(N); }
-  law some(index a: N, index b: N, e: S(a) == S(b), n: N): (m: N, a == b) { (n, inject(e)) }
+  law some(index a: N, index b: N, e: S(a) == S(b), n: N): (m: N, a == b) { (n, match e { refl => refl; }) }
   fn took(): N { let (m, e) = some(Z, Z, refl, Z); m } fn one(): N { S(Z) } }"
 #guard holds injected == some true
-#guard ((value injected "M" "took").isSome,(value injected "M" "one").isSome) == (false,true)
+#guard ((value injected "M" "took").isSome,(value injected "M" "one").isSome) == (true,true)
 
 /-! ### Parts -/
 
