@@ -522,7 +522,7 @@ with tempfile.TemporaryDirectory() as d:
                          ("fn f(x: type B): B { x }", "expected '->' before ')'"), ("fn f(x: type (B -> B)): B { x }", "expected '->' before ')'"),
                          ("law l: B == type B -> B;", "expected a name before 'type'"), ("fn f: (B) -> B == B == B { 0 }", "expected '{' before '=='"),
                          ("fn f(u: U): type B -> B -> U { fn(a) { fn(b) { u } } }", "does not use every value as declared"),
-                         ("fn f(reuse g: type B -> B): B { g(0) }", "does not use every value as declared"),
+                         ("fn f(reuse g: type B -> B): B { g(0) }", "sharing requires evidence"),
                          ("data D { C(type B -> B); }", "declare it with 'type'")):
         path.write_text(L % body)
         rejects([path], reason)

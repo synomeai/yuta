@@ -453,14 +453,15 @@ def Reason.show : Reason → String
 
 instance : MonadLift (Except String) (Except Reason) := ⟨Except.mapError .said⟩
 
-/-- A term of the right type that is refused does not use its values as declared. -/
+/-- Types come first, in every part of the term. Only a term that has the right
+type can fail to use its values as declared. -/
 def Env.reason (d : Env) (a : Expr) (body : Option Expr) : Reason :=
   -- An unknown type is a variable in the kernel, so nothing takes its values apart.
   if (a::body.toList).any fun t => !UK3.avoids d.kernel.open_.contains t then .hidden else
   let unfold := d.kernel.view.act
   let fits : E Bool := do
     let some t := body | return true
-    return (← compute (unfold (← readType d unfold [] t))) == (← compute (unfold a))
+    return (← compute (← infer d.toEnv limit false [] (unfold t)).ty) == (← compute (unfold a))
   match fits with
   | .error m => .said m
   | .ok false => .otherType

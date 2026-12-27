@@ -65,8 +65,8 @@ def deep : Nat → Expr
 
 def runTests (audit : env.audit true = .ok ()) : E Unit := do
   let checkBit := M1.Total.check (Basis.legacy audit) formed .nil
-  let .error "sharing requires evidence" := Request.check ⟨[],.univ 1⟩ {} opaqueReuse
-    | throw "expected reuse failure"
+  let .error why := Request.check ⟨[],.univ 1⟩ {} opaqueReuse | throw "expected reuse failure"
+  unless why.startsWith "sharing requires evidence" do throw why
   unless verify (Basis.legacy audit) formed [Binder.index bit] (.var 0) bit do throw "open term"
   if verify (Basis.legacy audit) formed [Binder.index (.var 0)] bit (.univ 0) then throw "invalid context"
   let ty := sigma lin .index bit bit
