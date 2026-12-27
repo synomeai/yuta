@@ -210,7 +210,7 @@ private partial def related (v : Versions) (p : Pos) (t x y : Syn Name) : L (Syn
     | _ =>
       let shown := (← get).shown
       let text := (Id.run (t.walk (m := Id) (shownBy shown) (fun p x ts => .name p (shownBy shown x) ts) (shownBy shown)) : Syn).text
-      fail p s!"values of type {text} cannot be exchanged: only first-order types over a hidden type can be related"
+      fail p s!"whether the versions agree here cannot be checked: a relation between values of type {text} cannot be made yet, as for all functions over a hidden type"
   modify fun s => {s with made := s.made.map fun (k,d) => if k == t then (k,{d with ctors}) else (k,d)}
   return app_ (here name) [x,y]
 
