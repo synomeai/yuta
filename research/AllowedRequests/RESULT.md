@@ -24,3 +24,5 @@ python3 research/AllowedRequests/check.py
 ```
 
 番号付きの例・実行12件・反証6件が合格。旧版のレビューは番号を導入する前の記録。
+
+**統合検査**　`lake build Yuta yuta Tests`、round-trip、OneGenerate、one.py、spec_parts.py、OneLexer、one-parser が合格。spec_parts.py は直列で実行。one.py は既存の Parser/MachineProof が120秒を超えたため、再実行時だけ各呼び出しの上限を480秒にして全件通した。リポジトリの上限は変更していない。
