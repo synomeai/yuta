@@ -98,7 +98,7 @@ theorem speakRepresented {body g} (H : Here s M L θ v c) (k : IsTy s (One θ) L
     obtain ⟨k₁,m₁,X,B,b,run,child,act⟩ := rep.step checks H kt
     have i : TypedSub s L θ v c := ⟨H.made,H.good⟩
     obtain ⟨eg,step⟩ := i.domain k.live run
-    have kp := settleIn' (fun k t j => (H.made.known.defs k t j).2.mono H.made.plain) H.made.facts run k.live
+    have kp := settleIn' (fun k t j => (H.made.known.defs k t j).2.mono H.made.plain) H.made.prepared.scoped run k.live
     refine At.conv ?_ (.refl _) eg
     rw [At.eq]
     refine .fn (.refl _) fun {k' m' X' B'} e J N lt w u r sh j wj ap => ?_

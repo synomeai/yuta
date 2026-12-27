@@ -34,14 +34,15 @@ def negative : Err Bool := do
 #guard negative.toOption == some true
 #guard (trial higherArg ⟨"M","good",[]⟩).toOption == some true
 
-def lost : Err Bool := do
+def retained : Err Bool := do
   let a ← parse "C3" injected
   let b ← accept a
   let u ← loadAll a .parts
   let full ← b.world.written a
-  return u.certified?.isSome && (erased? u.srcs).isSome &&
+  return u.certified?.isSome && (erased? u.srcs).isNone &&
+    (Meaning.evalAt u.srcs 50 "M" [] (.name {} "took" []) matches some (.con "Z" [])) &&
     (Meaning.evalAt full 50 "M" [] (.name {} "took" []) matches some (.con "Z" []))
-#guard lost.toOption == some true
+#guard retained.toOption == some true
 #guard (trial lambda ⟨"M","use_",[]⟩).isOk == false
 #guard (trial lambda ⟨"M","use_",["one"]⟩ 0).isOk == false
 #guard (trial small ⟨"M","absent",[]⟩).isOk == false

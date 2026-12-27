@@ -224,7 +224,7 @@ theorem blocked (a n p q r) : applyAt a n (force p q r) [stuck] = none := by
   | 0 | 1 | 2 => rfl
   | n+3 =>
     have up : isUpper "Z" = true := by decide
-    simp [force,applyAt,evalAt,local_,special,up,List.lookup,never]
+    simp [force,applyAt,evalAt,local_,up,List.lookup,never]
 
 theorem notTotal {s M a θ f k m X B j l C p q r t}
     (run : Meaning.Runs a "M" [] (.name {} "force" []) (force p q r))
@@ -269,7 +269,7 @@ def obstruction (d : Kernel) (a : List Module) (ps : List Piece)
     | _ => none
   | _ => none
 
-/-- The original injected example, after sources erased the law. -/
+/-- The mixed-law example, after sources erased the law. -/
 theorem erased {a : List Module} {d : FnDecl} {p u pat ty q r xs b}
     (hb : Meaning.body a "M" "took" = some ("M",d)) (args : d.params = [])
     (body : d.body = some (.bind p u pat ty (.call q (.name r "some" []) xs) b))
@@ -285,7 +285,7 @@ theorem erased {a : List Module} {d : FnDecl} {p u pat ty q r xs b}
   match n with
   | 0 | 1 | 2 => simp [evalAt,local_,up,hb,args,body] at res
   | n+3 =>
-    simp [evalAt,local_,up,hb,args,body,down,special,no] at res
+    simp [evalAt,local_,up,hb,args,body,down,no] at res
 
 def erased? (a : List Module) : Option (Shown
     (∀ pos v, ¬ Meaning.Runs a "M" [] (.name pos "took" []) v)) := do

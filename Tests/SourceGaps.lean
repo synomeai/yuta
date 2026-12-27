@@ -14,7 +14,10 @@ def passes (kernel source : String) : IO Bool := do
   let other ← IO.ofExcept (parse "source" (head ++ source ++ " }"))
   let b ← IO.ofExcept (build all)
   IO.ofExcept (Reread.everything all b)
-  match Reread.everything other {b with trials := b.trials.map fun (_,k,w) => (other,k,w)} with
+  -- The candidate positions and bodies belong to the source being read.
+  -- Ill-formed sources may have no candidates. Keep the original kernel.
+  let tables := ((build other).toOption.map Reread.Tables.ofBuilt).getD {}
+  match Reread.everythingWith tables other {b with trials := b.trials.map fun (_,k,w) => (other,k,w)} with
   | .ok _ => return true
   | .error _ => return false
 
@@ -36,7 +39,7 @@ def inner := "at0(fn(y) { match y { Z => Z; S(k) => match h(fn(x) { match x { Z 
 /-- What `h` answers is unknown, so it is opened while the outer function is read. -/
 def higher := "fn at0(h: N -> N): N { h(Z) } fn f(h: (N -> N) -> N): N { " ++ inner ++ " }"
 /-- The same, in a case that cannot happen. -/
-def higherNever := "fn at0(h: N -> N): N { h(Z) } fn f(h: (N -> N) -> N, e: Z == S(Z)): N { let a: N = " ++ inner ++ "; absurd(e) }"
+def higherNever := "fn at0(h: N -> N): N { h(Z) } fn f(h: (N -> N) -> N, e: Z == S(Z)): N { let a: N = " ++ inner ++ "; match e { } }"
 
 /-- `h` is asked about one `fn(...)` twice, with `x` as `Z` and as `S(Z)`. -/
 def twice (pair : String) := "fn f(h: (N -> N) -> N): N {
@@ -55,20 +58,18 @@ def trials : List (String × Bool × String × String) := [
   ("same",false,"fn f(n: N): N { match n { Z => Z; S(k) => f(k); } }","fn f(n: N): N { match n { Z => Z; S(k) => f(k); } }"),
   ("other result",true,"fn f(n: N): N { match n { Z => Z; S(k) => f(k); } }","fn f(n: N): N { match n { Z => Z; S(k) => S(f(k)); } }"),
   ("never returns",false,"fn f(n: N): N { match n { Z => Z; S(k) => f(k); } }","fn f(n: N): N { match n { Z => Z; S(k) => f(S(k)); } }"),
-  ("false refl, then absurd",true,"fn f(n: N): N { n }","fn f(n: N): N { let e: Z == S(Z) = refl; absurd(e) }"),
+  ("false refl, then empty match",true,"fn f(n: N): N { n }","fn f(n: N): N { let e: Z == S(Z) = refl; match e { } }"),
   ("let of another type",true,"fn f(n: N): N { n }","fn f(n: N): N { let e: B = Z; n }"),
   ("let of another type, used",true,"fn f(n: N): N { n }","fn f(n: N): N { let e: B = n; e }"),
   ("resource dropped",true,"fn f(r: R, n: N): N { match r { K => n; } }","fn f(r: R, n: N): N { n }"),
   ("resource used twice",true,"fn f(r: R): (R, R) { match r { K => (K, K); } }","fn f(r: R): (R, R) { (r, r) }"),
-  ("proof of a law",false,"law f(n: N): n == n { refl }","law f(n: N): n == n { absurd(n) }"),
+  ("proof of a law",false,"law f(n: N): n == n { refl }","law f(n: N): n == n { match n { } }"),
   ("wrong rewrite",false,"fn f(n: N, e: n == Z): N { n }","fn f(n: N, e: n == Z): N { rewrite e; n }"),
   ("rewrite the wrong way",true,at_ ++ "{ rewrite e; p }",at_ ++ "{ rewrite <- e; p }"),
   ("a reply",false,talk "match r { Z => one(b); S(k) => one(k); }",talk "match r { Z => one(b); S(k) => one(k); }"),
   ("a reply, the other field",true,talk "match r { Z => one(b); S(k) => one(k); }",talk "match r { Z => one(b); S(k) => one(b); }"),
   ("a reply, the arms exchanged",true,talk "match r { Z => one(Z); _ => one(b); }",talk "match r { Z => one(b); _ => one(Z); }"),
   ("a reply, one more question",true,talk "match r { Z => one(b); S(k) => one(k); }",talk "match r { Z => one(b); S(k) => ask(k, fn(x) { one(S(k)) }); }"),
-  -- Here the inner question is never the last one, so the value is the same for every reply.
-  ("a reply, a question that says the same",false,talk "match r { Z => one(b); S(k) => one(k); }",talk "match r { Z => one(b); S(k) => ask(k, fn(x) { one(k) }); }"),
   ("a reply, the answer to the inner question",true,talk "match r { Z => one(b); S(k) => ask(k, fn(x) { match x { Z => one(k); _ => one(x); } }); }",
     talk "match r { Z => one(b); S(k) => ask(k, fn(x) { match x { Z => one(k); _ => one(S(x)); } }); }"),
   ("function of another type, then no case",true,empty ++ "fn f(n: N): N { Z }",empty ++ "fn f(n: N): N { match boom(fn(x) { match x { Z => T; S(k) => T; } }) { } }"),
@@ -97,6 +98,21 @@ def trials : List (String × Bool × String × String) := [
   ("the same, another result",true,given ++ "fn f(k: N): N { match at0(fn(y) { match y { Z => k; S(j) => j; } }) { Z => Z; S(i) => i; } }",given ++ "fn f(k: N): N { match at0(fn(y) { match y { Z => S(k); S(j) => j; } }) { Z => Z; S(i) => i; } }"),
   ("the same, in a case that is not asked for",false,given ++ "fn f(n: N): N { at0(fn(y) { match y { Z => Z; S(k) => match app(fn(x) { match x { Z => Z; S(j) => j; } }, k) { Z => Z; S(i) => i; }; } }) }",given ++ "fn f(n: N): N { at0(fn(y) { match y { Z => Z; S(k) => match app(fn(x) { match x { Z => Z; S(j) => j; } }, k) { Z => Z; S(i) => i; }; } }) }"),
   ("arm that is never reached",false,"fn f(n: N): N { match n { Z => Z; S(k) => k; } }","fn f(n: N): N { match n { Z => Z; S(k) => k; _ => T; } }")]
+
+/-- The same answer to every question, with different functions stored in W.
+The reader compares at fresh arguments only at function type. Require the
+comparison to reach the body of say, including the candidate checks. -/
+def sameReply : IO Unit := do
+  let program := fun t => head ++ talk t ++ " }"
+  let ms ← IO.ofExcept (parse "kernel" (program "match r { Z => one(b); S(k) => one(k); }"))
+  let other ← IO.ofExcept (parse "source" (program "match r { Z => one(b); S(k) => ask(k, fn(x) { one(k) }); }"))
+  let b ← IO.ofExcept (build ms)
+  let alt ← IO.ofExcept (build other)
+  IO.ofExcept (Reread.everything ms b)
+  IO.ofExcept (Reread.everything other alt)
+  let .error m := Reread.everythingWith (Reread.Tables.ofBuilt alt) other b
+    | throw (IO.userError "comparison under W changed")
+  unless m.contains "say was translated to something else" do throw (IO.userError m)
 
 /-- `app` returns its second argument. -/
 def swapApp (w : World) : World :=
@@ -171,14 +187,13 @@ def taken : IO Unit := do
   let b ← IO.ofExcept (build made)
   IO.ofExcept (Reread.compare made b.world)
   tell "a function takes another value from a law" true !(Reread.compare written b.world).isOk
-  -- A law with `inject` is not read, so the program is accepted and a change is not seen.
-  let program := fun x => head ++ "law some(index a: N, index b: N, e: S(a) == S(b), n: N): (m: N, a == b) { (" ++ x ++ ", inject(e)) }
+  let program := fun x => head ++ "law some(index a: N, index b: N, e: S(a) == S(b), n: N): (m: N, a == b) { (" ++ x ++ ", match e { refl => refl; }) }
     fn f(n: N): N { let (m, e) = some(Z, Z, refl, n); m } }"
   let made ← IO.ofExcept (parse "kernel" (program "n"))
   let written ← IO.ofExcept (parse "source" (program "Z"))
   let b ← IO.ofExcept (build made)
   IO.ofExcept (Reread.compare made b.world)
-  tell "the same, from a law with inject" false !(Reread.compare written b.world).isOk
+  tell "the same, from a law that uses an equation" true !(Reread.compare written b.world).isOk
 
 /-- A name with type arguments is a declaration, also where a variable has the
 name. -/
@@ -191,13 +206,18 @@ def names : IO Unit := do
   let meant := Meaning.evalAt all 60 "M" [] (← IO.ofExcept (parseTerm "r(Z)"))
   unless ran == "Z" && (meant matches some (.con "Z" [])) do throw (IO.userError "a name with type arguments is not the declaration")
   for x in builtin do
-    for text in [s!"fn {x}(n: N): N \{ n }",s!"fn f({x}: N): N \{ {x} }",s!"fn f(n: N): N \{ let {x} = n; n }"] do
+    for text in [s!"fn {x}(n: N): N \{ n }",s!"fn f({x}: N): N \{ {x} }"] do
       if (parse "names" (head ++ text ++ " }")).isOk then throw (IO.userError s!"{x} can be declared")
+  for x in ["absurd", "inject"] do
+    match parseTerm (x ++ "(h)") with
+    | .error m => unless (toString m).contains "match" do throw (IO.userError "missing migration message")
+    | .ok _ => throw (IO.userError "obsolete equation syntax")
   IO.println "names with type arguments, reserved names: as expected"
 
 /-- In `trials`, whether the second reading notices. -/
 def main : IO Unit := do
   for (x,seen,a,b) in trials do tell x seen (!(← passes a b))
+  sameReply
   tables
   unknown
   hidden

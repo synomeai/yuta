@@ -38,11 +38,11 @@ ACCEPTED = [
     ('a deep recursion that returns a resource',
      'type R { R(N); } fn f(n: N, r: R): R { match n { Z => r; S(m) => match m { Z => r; S(k) => f(k, r); }; } }',
      [], None),
-    ('absurd fn',
-     'fn f(a: N, e: Z == S(a)): N { absurd(e) }',
+    ('clash fn',
+     'fn f(a: N, e: Z == S(a)): N { match e { } }',
      [], None),
-    ('absurd branch',
-     'fn pred(a: N, index b: N, e: a == S(b)): N { match a { Z => absurd(e); S(k) => k; } }',
+    ('clash branch',
+     'fn pred(a: N, index b: N, e: a == S(b)): N { match a { Z => match e { }; S(k) => k; } }',
      [], None),
     ('never',
      'fn f(x: Never): N { match x { } }',
@@ -65,8 +65,8 @@ ACCEPTED = [
     ('applied',
      'fn ap(f: N -> N, x: N): N { f(x) } fn g(a: N): N { ap(fn(x) { match x { Z => a; S(k) => k; } }, a) }',
      ['g', 'S(Z)'], 'Z'),
-    ('lambda absurd',
-     'fn f(a: N): (Z == S(a)) -> N { fn(e) { absurd(e) } }',
+    ('lambda clash',
+     'fn f(a: N): (Z == S(a)) -> N { fn(e) { match e { } } }',
      [], None),
     ('type match',
      'fn is(n: N): B { match n { Z => T; S(k) => F; } } law f(n: N): is(n) == match n { Z => T; S(k) => F; } { match n { Z => refl; S(k) => refl; } }',
@@ -203,17 +203,17 @@ ACCEPTED = [
     ('own list',
      'Spec Q { data N { Z; O; } type Box[X]; fn wrap[X](x: X): Box[X]; fn open_[X](b: Box[X]): X; law ow[X](index x: X): open_(wrap(x)) == x; } Impl I : Q { type Box[X] { B(X); } fn wrap[X](x) { B(x) } fn open_[X](b) { match b { B(x) => x; } } } Proof P : Q for I { law ow[X](x) { refl } } Library U { use Q; data L[X] { E; A(X, L[X]); } fn go: L[N] { open_(wrap(A(O, E))) } }',
      ['go'], 'A(O, E)'),
-    ('absurd any',
-     'fn f[X](e: Z == S(Z)): X { absurd(e) }',
+    ('clash any',
+     'fn f[X](e: Z == S(Z)): X { match e { } }',
      [], None),
-    ('absurd function',
-     'fn f[X](e: Z == S(Z)): X -> X { absurd(e) }',
+    ('clash function',
+     'fn f[X](e: Z == S(Z)): X -> X { match e { } }',
      [], None),
-    ('absurd empty',
-     'fn f(x: List[N], e: T == F): (N, Never) { absurd(e) }',
+    ('clash empty',
+     'fn f(x: List[N], e: T == F): (N, Never) { match e { } }',
      [], None),
     ('head',
-     'fn some[X](a: List[X]): B { match a { Nil => F; Cons(x, r) => T; } } fn head[X](a: List[X], e: some(a) == T): X { match a { Nil => absurd(e); Cons(x, r) => x; } } fn g: N { head(Cons(S(Z), Nil), refl) }',
+     'fn some[X](a: List[X]): B { match a { Nil => F; Cons(x, r) => T; } } fn head[X](a: List[X], e: some(a) == T): X { match a { Nil => match e { }; Cons(x, r) => x; } } fn g: N { head(Cons(S(Z), Nil), refl) }',
      ['g'], 'S(Z)'),
     ('mirror',
      'data Rose[X] { Node(X, List[Rose[X]]); } fn app[X](a: List[X], b: List[X]): List[X] { match a { Nil => b; Cons(x, r) => Cons(x, app(r, b)); } } fn mir[X](r: Rose[X]): Rose[X] { match r { Node(n, rs) => Node(n, mirs(rs)); } } fn mirs[X](rs: List[Rose[X]]): List[Rose[X]] { match rs { Nil => Nil; Cons(r, q) => app(mirs(q), Cons(mir(r), Nil)); } } fn g: Rose[B] { mir(Node(T, Cons(Node(F, Nil), Cons(Node(T, Nil), Nil)))) }',
@@ -254,18 +254,26 @@ ACCEPTED = [
 ]
 
 # Name, program, and part of the message.
+# What fills `F` refers back to `T`, which has `F[T]` in it.
+OPEN_F = """Spec Q { data N { Z; S(N); } data F[A]; data T { L; Nd(F[T]); }
+  fn leaf(t: T): N { match t { L => Z; Nd(f) => S(Z); } } fn all(t: T): N; }
+"""
+ACCEPTED += [
+    ("a hole filled at the type around it", OPEN_F + "Impl I : Q { data F[A] { F(A, A); E; } fn all(t: T): N { S(leaf(t)) } fn mk: T { Nd(F(L, L)) } }", ("I.all", "Nd(F(L, L))"), "S(S(Z))"),
+    ("a hole without parameters filled so", "Spec Q { data N { Z; S(N); } data X; data P { C(X); L; } fn u(p: P): N { match p { C(g) => Z; L => S(Z); } } } Impl I : Q { data X { K; Nd(P); } }", ("u", "L"), "S(Z)"),
+    ("a function at a larger type once", "fn g[A](n: N, a: A): N { match n { Z => Z; S(k) => h[List[A]](k, Nil); } } fn h[A](n: N, a: A): N { match n { Z => Z; S(k) => h[A](k, a); } }", (), "checked"),
+    ("a function at one other type", "fn g[A](n: N, a: A): N { match n { Z => Z; S(k) => g[(N, N)](k, (Z, Z)); } }", (), "checked"),
+]
+
 REFUSED = [
-    ('absurd same',
-     'fn f(a: N, e: S(Z) == S(a)): N { absurd(e) }',
-     'both sides start with the same constructor; use inject'),
+    ('no clash',
+     'fn f(a: N, e: S(Z) == S(a)): N { match e { } }',
+     'no case for refl: S(Z) == S(a) may hold'),
     ('type match wrong',
      'fn is(n: N): B { match n { Z => T; S(k) => F; } } law f(n: N): is(n) == match n { Z => F; S(k) => F; } { match n { Z => refl; S(k) => refl; } }',
      'the two sides differ:'),
-    ('absurd type',
-     'law f(e: Z == S(Z), n: N): absurd(e) == n { absurd(e) }',
-     'absurd cannot be used in a type'),
-    ('absurd value',
-     'law f(e: Z == S(Z)): absurd(e) == Z { refl }',
+    ('clash value',
+     'law f(e: Z == S(Z)): (match e { }) == Z { refl }',
      'the two sides differ:'),
     ('match hidden',
      'fn f(a: N): N { match a { } }',
@@ -354,14 +362,14 @@ REFUSED = [
     ('dup only',
      'Spec Q { data N { Z; O; } type Box[X]; fn wrap[X](x: X): Box[X]; fn open_[X](b: Box[X]): X; fn two[X](x: X): (X, X); law ow[X](index x: X): open_(wrap(x)) == x; } Impl I : Q { type Box[X] { B(X); } fn wrap[X](x) { B(x) } fn two[X](x) { (x, x) } fn open_[X](b) { match b { B(x) => x; } } } Proof P : Q for I { law ow[X](x) { refl } } Library U { use Q; type C { C(N); } fn t(c: C): (C, C) { two(c) } fn go: N { open_(wrap(O)) } fn k(c: C): C { open_(wrap(c)) } fn pr: (N, N) { open_(wrap((Z, O))) } law h: go == O { ow(O) } }',
      'what fills two does not work at these types'),
-    ('absurd call',
-     'fn f[X](e: Z == S(Z)): X { absurd(e) } fn g: Never { f(refl) }',
+    ('clash call',
+     'fn f[X](e: Z == S(Z)): X { match e { } } fn g: Never { f(refl) }',
      'the two sides differ'),
-    ('absurd open',
-     'fn f[X](a: N, e: a == S(Z)): X { absurd(e) }',
-     'absurd needs an equation between two different constructors'),
+    ('open equation',
+     'fn f[X](a: N, e: a == S(Z)): X { match e { } }',
+     'no case for refl: a == S(Z) may hold'),
     ('head empty',
-     'fn some[X](a: List[X]): B { match a { Nil => F; Cons(x, r) => T; } } fn head[X](a: List[X], e: some(a) == T): X { match a { Nil => absurd(e); Cons(x, r) => x; } } fn g: Never { head(Nil, refl) }',
+     'fn some[X](a: List[X]): B { match a { Nil => F; Cons(x, r) => T; } } fn head[X](a: List[X], e: some(a) == T): X { match a { Nil => match e { }; Cons(x, r) => x; } } fn g: Never { head(Nil, refl) }',
      'the two sides differ'),
     ('mirror wrong',
      'data Rose[X] { Node(X, List[Rose[X]]); } fn app[X](a: List[X], b: List[X]): List[X] { match a { Nil => b; Cons(x, r) => Cons(x, app(r, b)); } } fn mir[X](r: Rose[X]): Rose[X] { match r { Node(n, rs) => Node(n, mirs(rs)); } } fn mirs[X](rs: List[Rose[X]]): List[Rose[X]] { match rs { Nil => Nil; Cons(r, q) => app(mirs(q), Cons(mir(r), Nil)); } } law t[X](a: Rose[X], b: Rose[X]): mirs(Cons(a, Cons(b, Nil))) == Cons(mir(a), Cons(mir(b), Nil)) { refl }',
@@ -561,9 +569,107 @@ REFUSED += [
 ]
 
 
-# `refl`, `absurd` and `inject` cannot name anything else.
-REFUSED += [(f"{x} as {where}", program.replace("X", x), f"{x} has a meaning of its own; choose another name")
-            for x in ("refl", "absurd", "inject") for where, program in [
+# An equation has one case, `refl`, or none. What it says is used in the case.
+ACCEPTED += [
+    ("equation: cycle under S",
+     "Library M { data N { Z; S(N); } fn test(f:N -> N,a:N,b:N,c:N,e0:a == f(c),e1:c == f(a),e2:S(f(c)) == S(f(f(Z)))):N { "
+     "match e1 { refl => match e0 { refl => match e2 { refl => match c { Z => c; S(t) => t; }; }; }; } } "
+     "fn flip(x:N):N { match x { Z => S(Z); S(y) => Z; } } fn run():N { test(flip,Z,Z,S(Z),refl,refl,refl) } }",
+     ["run"], "Z"),
+    ("equation: coincident arguments of f",
+     "Library M { data N { Z; S(N); } fn test(f:N -> N,a:N,b:N,c:N,e0:a == a,e1:c == f(f(f(b))),e2:f(f(Z)) == a,e3:S(b) == S(a)):N { "
+     "match e0 { refl => match e1 { refl => match e2 { refl => match e3 { refl => match b { Z => c; S(t) => t; }; }; }; }; } } "
+     "fn flip(x:N):N { match x { Z => S(Z); S(y) => Z; } } fn run():N { test(flip,Z,Z,S(Z),refl,refl,refl,refl) } }",
+     ["run"], "S(Z)"),
+    ("equation: two paths to c",
+     "Library M { data N { Z; S(N); } fn test(f:N -> N,a:N,b:N,c:N,e0:a == f(c),e1:c == f(a),e2:f(f(f(Z))) == c,e3:a == f(f(Z))):N { "
+     "match e1 { refl => match e0 { refl => match e2 { refl => match e3 { refl => match c { Z => c; S(t) => t; }; }; }; }; } } "
+     "fn flip(x:N):N { match x { Z => S(Z); S(y) => Z; } } fn run():N { test(flip,Z,Z,S(Z),refl,refl,refl,refl) } }",
+     ["run"], "Z"),
+    ("equation: a call becomes a subterm of its result",
+     "fn test(f:N -> N,a:N,e:f(a) == S(f(f(Z)))):N { match e { refl => match a { Z => Z; S(k) => Z; }; } } "
+     "fn flip(n:N):N { match n { Z => S(Z); S(k) => Z; } } fn run():N { test(flip,Z,refl) }",
+     ["run"], "Z"),
+    ("equation: two copies of the same call",
+     "Library M { data N { Z; F(N,N); } fn test(f:N -> N,a:N,e:f(a) == F(f(f(Z)),f(f(Z)))):N { "
+     "match e { refl => match a { Z => Z; F(l,r) => Z; }; } } "
+     "fn flip(n:N):N { match n { Z => F(Z,Z); F(l,r) => Z; } } fn run():N { test(flip,Z,refl) } }",
+     ["run"], "Z"),
+    ("equation: a self equation rules out Z and identifies the field of S",
+     "fn test(f:N -> N,c:N,e:S(f(c)) == c):N { match e { refl => match S(f(c)) { Z => c; S(t) => t; }; } } "
+     "fn flip(n:N):N { match n { Z => S(Z); S(k) => Z; } } fn run():N { test(flip,S(Z),refl) }",
+     ["run"], "Z"),
+    ("equation: refl fn vec",
+     "data Vec[T](n: N) { VNil: Vec[T](Z); VCons(index n: N, T, Vec[T](n)): Vec[T](S(n)); } fn f(index a: N, index b: N, e: S(a) == S(b), v: Vec[N](a)): Vec[N](b) { match e { refl => v; } }",
+     [], "checked"),
+    ("equation: two args",
+     "law f(a: N, b: N, c: N, d: N, e: (a == b, c == d)): add(a, c) == add(b, d) { match e { (refl, refl) => refl; } }",
+     [], "checked"),
+    ("equation: nested clash",
+     "fn f(a: N, e: S(S(a)) == S(Z)): N { match e { } }",
+     [], "checked"),
+    ("equation: call bind",
+     "law f(a: N, b: N, c: N, e: add(a, b) == c): S(add(a, b)) == S(c) { match e { refl => refl; } }",
+     [], "checked"),
+    ("equation: resource moves",
+     "type R(n: N) { E: R(Z); C(index n: N, R(n)): R(S(n)); } fn f(index a: N, index b: N, e: S(a) == S(b), r: R(a)): R(b) { match e { refl => r; } }",
+     [], "checked"),
+    ("equation: list",
+     "law f(a: N, b: N, r: List[N], s: List[N], e: Cons(a, r) == Cons(b, s)): (a == b, r == s) { match e { refl => (refl, refl); } }",
+     [], "checked"),
+    ("equation: as name",
+     "law f(a: N, b: N, e: a == b): S(a) == S(b) { match e as d { refl => refl; } }",
+     [], "checked"),
+    ("equation: generic list",
+     "law f[A](reuse a: A, reuse b: A, e: Cons(a, Nil) == Cons(b, Nil)): a == b { match e { refl => refl; } }",
+     [], "checked"),
+    ("equation: two calls",
+     "law f(a: N, b: N, e: add(a, b) == add(b, a)): S(add(a, b)) == S(add(b, a)) { match e { refl => refl; } }",
+     [], "checked"),
+    ("equation: to call",
+     "data Vec[T](n: N) { VNil: Vec[T](Z); VCons(index n: N, T, Vec[T](n)): Vec[T](S(n)); } law l(a: N): add(a, Z) == a { match a { Z => refl; S(k) => match l(k) { refl => refl; }; } } fn f(a: N, v: Vec[N](a)): Vec[N](add(a, Z)) { match l(a) { refl => v; } } fn g: Vec[N](S(Z)) { f(S(Z), VCons(Z, Z, VNil)) }",
+     ["g"], "VCons(Z, Z, VNil)"),
+    ("equation: comm",
+     "law z(a: N): add(a, Z) == a { match a { Z => refl; S(k) => match z(k) { refl => refl; }; } } law s(a: N, b: N): add(a, S(b)) == S(add(a, b)) { match a { Z => refl; S(k) => match s(k, b) { refl => refl; }; } } law comm(a: N, b: N): add(a, b) == add(b, a) { match a { Z => match z(b) { refl => refl; }; S(k) => match (comm(k, b), s(b, k)) { (refl, refl) => refl; }; } }",
+     [], "checked"),
+    ("equation: cyc part",
+     "law f(a: N, b: N, r: List[N], s: List[N], e: Cons(a, Cons(b, r)) == Cons(S(a), Cons(Z, s))): b == Z { match e { refl => refl; } }",
+     [], "checked"),
+    ("equation: endless by hand",
+     "law endless(x: N, e: x == S(x)): Never { match x { Z => match e { }; S(k) => endless(k, match e { refl => refl; }); } }",
+     [], "checked"),
+    ("equation: endless two",
+     "law endless(x: N, e: x == S(S(x))): Never { match x { Z => match e { }; S(k) => endless(k, match e { refl => refl; }); } }",
+     [], "checked"),
+    ("equation: value kept",
+     "fn f(a: N, index b: N, e: S(a) == S(b)): (x: N, x == b) { (a, match e { refl => refl; }) }",
+     [], "checked"),
+    ("equation: two once match",
+     "type R { E; } type Q { K(R); } fn f(a: R, b: R, e: K(a) == K(b)): (x: R, (y: R, x == y)) { (a, (b, match e { refl => refl; })) }",
+     [], "checked"),
+    ("equation: sum",
+     "law f(a: N, b: N, e: S(a) == S(b)): add(a, a) == add(b, b) { match e { refl => refl; } }",
+     [], "checked"),
+    ("equation: named hyp",
+     "law f(a: N, b: N, e: S(a) == S(b), h: add(a, Z) == Z): add(b, Z) == Z { match e { refl => h; } }",
+     [], "checked"),
+    ("equation: named both",
+     "law f(a: N, b: N, e: S(a) == S(b), h: add(a, Z) == S(Z)): (add(b, Z) == add(a, Z), add(a, a) == add(b, a)) { match e { refl => (refl, refl); } }",
+     [], "checked"),
+    ("equation: named rewrite after",
+     "law f(a: N, b: N, e: S(a) == S(b), h: add(a, a) == Z): S(add(b, b)) == S(Z) { match e { refl => rewrite h; refl; } }",
+     [], "checked"),
+    ("equation: a type about a value that cannot be", "law f(e: Z == S(Z), n: N): (match e { }) == n { match e { } }", [], "checked"),
+]
+REFUSED += [
+    ("equation: says less", "law f(a: N, b: N, e: add(a, b) == add(b, a)): a == b { match e { refl => refl; } }", "the two sides differ:"),
+    ("equation: a value in itself is not refused by itself", "law f(a: N, e: a == S(a)): Z == S(Z) { match e { } }", "no case for refl: a == S(a) may hold"),
+    ("equation: another case", "law f(a: N, b: N, e: a == b): a == b { match e { Z => refl; } }", "its only case is refl"),
+]
+
+# `refl` cannot name anything else.
+REFUSED += [(f"{x} as {where}", program.replace("X", x), "refl is not a constructor of N" if "pattern" in where or where == "a variable" else f"{x} has a meaning of its own; choose another name")
+            for x in ("refl",) for where, program in [
     ("a function", "fn X(n: N): N { n }"),
     ("a law", "law X(n: N): n == n { refl }"),
     ("a parameter", "fn f(X: N): N { Z }"),
@@ -897,7 +1003,7 @@ ACCEPTED += [
         ("a call inside, not named", ("g(x)", ""))]),
     *((f"what is known of a resource in its cases, {mode or 'as information'}, {goal}", """Library L { data B { A; C; } type R { R1; R2; }
   fn f(x: B): R { match x { A => R1; C => R2; } }
-  law l(%sx: B, h: f(x) == R1): %s { match f(x) as e { R1 => refl; R2 => absurd(h); } } }""" % (mode, goal), [], "checked")
+  law l(%sx: B, h: f(x) == R1): %s { match f(x) as e { R1 => refl; R2 => match h { }; } } }""" % (mode, goal), [], "checked")
       for mode in ("index ", "once ", "") for goal in ("A == A", "f(x) == R1")),
     # A `rewrite` that finds nothing leaves the proof as it is, with a warning.
     ("nothing to rewrite", "law f(a: N, b: N, e: a == a): b == b { rewrite e; refl }", [], IDLE % "7:40" + "b == b"),
@@ -919,6 +1025,70 @@ REFUSED += [
      "Impl J : T { fn b { A } } Proof P : S for J { fn p { refl } }", "P is for J, which is not an Impl of S"),
     ("a Library that fills a Spec", "Spec T { data B { A; } fn b: B; } Library L : T { fn b { A } }", "Library L cannot have ':'"),
     ("an Impl of a Library", "Library T { data B { A; } } Impl L : T { }", "L fills T, which is not a Spec"),
+]
+
+
+# A recursion on information that makes a resource, and limits that were numbers.
+MAKE = "type R { E; C(R); } data Vec[T](n: N) { VNil: Vec[T](Z); VCons(index n: N, T, Vec[T](n)): Vec[T](S(n)); } "
+MANY = "".join(f"data D{i} {{ C{i}(D{i+1}); }} " for i in range(250)) + "data D250 { E; } "
+ACCEPTED += [
+    ("a resource made from information", MAKE + "fn mk(n: N): R { match n { Z => E; S(k) => C(mk(k)); } } fn at(n: N): N { size(mk(n), Z) } "
+     "fn size(r: R, n: N): N { match r { E => n; C(q) => size(q, S(n)); } }", ["at", "S(S(Z))"], "S(S(Z))"),
+    ("the same with an argument that stays", MAKE + "fn mk(n: N, u: B): R { match n { Z => E; S(k) => C(mk(k, u)); } }", [], None),
+    ("the same twice", MAKE + "type P { P(R, R); } fn mk(n: N): P { match n { Z => P(E, E); S(k) => match mk(k) { P(a, b) => match mk(k) { P(c, d) => "
+     "P(two(a, b), two(c, d)); }; }; } } fn two(a: R, b: R): R { match a { E => b; C(q) => C(two(q, b)); } }", [], None),
+    ("the same on an indexed value", MAKE + "fn mk(index n: N, v: Vec[N](n)): R { match v { VNil => E; VCons(m, x, r) => C(mk(m, r)); } }", [], None),
+    ("the same at any type", "type L[A] { E; C(A, L[A]); } fn rep[A](reuse f: (reuse x: B) -> A, n: N): L[A] { match n { Z => E; S(k) => C(f(T), rep(f, k)); } }", [], None),
+    ("the same for two functions", MAKE + "fn a(n: N): R { match n { Z => E; S(k) => C(b(k)); } } fn b(n: N): R { match n { Z => E; S(k) => a(k); } }", [], None),
+    ("the same two steps down", MAKE + "fn mk(n: N): R { match n { S(S(k)) => C(mk(k)); _ => E; } }", [], None),
+    ("the same with a law", MAKE + "fn mk(n: N): R { match n { Z => E; S(k) => C(mk(k)); } } law l(n: N): mk(S(S(n))) == C(C(mk(n))) { refl }", [], None),
+    ("more than 200 types", MANY + "fn f(x: D0): D0 { x }", [], None),
+]
+REFUSED += [
+    ("a resource made and dropped", MAKE + "fn mk(n: N): R { match n { Z => E; S(k) => { let r = mk(k); E }; } }", "does not use every value"),
+    ("a resource made once and used twice", MAKE + "type P { P(R, R); } fn mk(n: N): P { match n { Z => P(E, E); S(k) => match mk(k) { P(a, b) => P(a, a); }; } }", "does not use every value"),
+    ("a wrong law about it", MAKE + "fn mk(n: N): R { match n { Z => E; S(k) => C(mk(k)); } } law l(n: N): mk(S(n)) == mk(n) { refl }", "the two sides differ"),
+    ("a type that grows by a list", "data G[X] { G(G[List[X]]); } fn f(x: G[N]): N { Z }", "expands without end"),
+    ("a function at larger and larger types", "fn g[A](n: N, a: A): N { match n { Z => Z; S(k) => g[(A, A)](k, (a, a)); } }", "larger and larger types"),
+]
+REFUSED += [
+    ("two parameters that change places and grow", "fn g[A, B](n: N, a: A, b: B): N { match n { Z => Z; S(k) => g[B, List[A]](k, b, Nil); } }", "larger and larger types"),
+    ("functions that call each other at larger types", "fn g[A](n: N, a: A): N { match n { Z => Z; S(k) => h[List[A]](k, Cons(a, Nil)); } } fn h[B](n: N, a: B): N { match n { Z => Z; S(k) => g[B](k, a); } }", "larger and larger types"),
+    ("what fills a hole has a function from the type around it", OPEN_F + "Impl I : Q { data F[A] { F(A -> N); } }", "may hold F itself, but not a function"),
+    ("a module checked apart takes a type that refers back", """Spec Q { data N { Z; S(N); } data G; data P { C(G); L; } fn mk: P; }
+Library U { use Q; fn leaf(t: P): N { match t { L => Z; C(f) => S(Z); } } fn go: N { leaf(mk) } }
+Impl I : Q { data G { G(P, P); E; } fn mk: P { C(G(L, L)) } }""", "refers back to P"),
+]
+
+
+# The equations of the indices, solved to the end.
+EQ = "data Eq2(a: N, b: N) { Rf(index a: N): Eq2(a, a); } data Vec[T](n: N) { VNil: Vec[T](Z); VCons(index n: N, T, Vec[T](n)): Vec[T](S(n)); } " \
+    "data Fin(n: N) { FZ(index n: N): Fin(S(n)); FS(index n: N, Fin(n)): Fin(S(n)); } type Ve(n: N) { VE: Ve(Z); VC(index n: N, Ve(n)): Ve(S(n)); } "
+ROWS = """Library M { data K { Left; Right; } data Nm { Many; } data D { Flat; Deeper(D); } data Sy { Eat(K); Read(Nm); } data Ss { None; Then(Sy, Ss); }
+data V(x: Nm) { Many_(D): V(Many); }
+data Vs(ss: Ss) { Empty: Vs(None); Word(w: K, q: Ss, D, Vs(q)): Vs(Then(Eat(w), q)); Part(x: Nm, q: Ss, V(x), Vs(q)): Vs(Then(Read(x), q)); }
+fn after(vs: Vs(Then(Eat(Right), Then(Read(Many), None)))): D { match vs { Word(w, q, t, r) => match r { Part(x, u, b, z) => match b { Many_(d) => %s; }; }; } } }"""
+ACCEPTED += [
+    ("a tree for a list of symbols", ROWS % "Deeper(d)", [], None),
+    ("two variables outside", EQ + "law f(a: N, b: N, e: Eq2(S(a), S(b))): a == b { match e { Rf(c) => refl; } }", [], None),
+    ("a hypothesis moves along", EQ + "fn f(index a: N, index b: N, e: Eq2(S(a), S(b)), v: Vec[N](a)): Vec[N](b) { match e { Rf(c) => v; } }", [], None),
+    ("a resource moves along", EQ + "fn f(index a: N, index b: N, e: Eq2(S(a), S(b)), v: Ve(a)): Ve(b) { match e { Rf(c) => v; } }", [], None),
+    ("a field that runs", EQ + "data W(n: N) { A(k: N, Fin(k)): W(S(k)); } fn g(i: Fin(Z)): N { Z } fn f(w: W(S(Z))): N { match w { A(k, i) => g(i); } }", [], None),
+    ("a call that goes on later", EQ + "data P5(b: N, a: N) { Mk(index k: N): P5(k, add(k, S(Z))); } law f(a: N, e: P5(Z, S(a))): a == Z { match e { Mk(k) => refl; } }", [], None),
+    ("a younger value", EQ + "law f(b: N, v: Vec[N](b), m: N, e: Eq2(S(b), S(S(m)))): Vec[N](S(m)) { match e { Rf(c) => v; } }", [], None),
+    ("values that run stay", EQ + "data Eq3(a: N, b: N) { Rg(a: N): Eq3(a, a); } fn f(a: N, b: N, e: Eq3(S(a), S(b))): (N, N) { match e { Rg(c) => (a, b); } } "
+     "fn go(a: N): (N, N) { f(a, a, Rg(S(a))) }", ["go", "S(Z)"], "(S(Z), S(Z))"),
+]
+REFUSED += [
+    ("a tree of another type", ROWS % "d2", "unknown name d2"),
+    ("an equation about another variable", EQ + "law f(a: N, b: N, c: N, e: Eq2(S(a), S(b))): a == c { match e { Rf(d) => refl; } }", "the two sides differ"),
+    ("an equation in a circle", EQ + "law f(a: N, e: Eq2(a, S(a))): a == Z { match e { Rf(d) => refl; } }", "the two sides differ"),
+    ("a circle does not leave the case out", EQ + "law f(a: N, e: Eq2(a, S(a))): Never { match e { } }", "no cases"),
+    ("a function is not turned round", EQ + "data P4(a: N) { Mk(index k: N, Fin(k)): P4(add(k, k)); } fn f(index a: N, e: P4(add(a, a))): Fin(a) { match e { Mk(k, i) => i; } }", "type mismatch"),
+    ("an index does not run through an equation", EQ + "fn f(index a: N, b: N, e: Eq2(S(b), S(a))): N { match e { Rf(c) => a; } }", "does not use every value"),
+    ("a resource that moved is used twice", EQ + "type W2(n: N) { W2(index n: N, Ve(n), Ve(n)): W2(n); } "
+     "fn f(index a: N, index b: N, e: Eq2(S(a), S(b)), v: Ve(a)): W2(b) { match e { Rf(c) => W2(b, v, v); } }", "does not use every value"),
+    ("a resource that moved is dropped", EQ + "fn f(index a: N, index b: N, e: Eq2(S(a), S(b)), v: Ve(a)): N { match e { Rf(c) => Z; } }", "does not use every value"),
 ]
 
 

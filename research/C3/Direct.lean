@@ -82,7 +82,7 @@ theorem localId {f y n x : String} (distinct : f ≠ y) {m h H d p q r l i j k o
     simp [local_,List.lookup,beq_eq_false_iff_ne.mpr ne,hi,nr,decl,body,nn,bs]
   rw [applyAt.eq_def]; dsimp only
   rw [evalAt.eq_def]; dsimp only
-  simp [local_,List.lookup,beq_eq_false_iff_ne.mpr ne,special,hi,foo,nr]
+  simp [local_,List.lookup,beq_eq_false_iff_ne.mpr ne,hi,foo,nr]
   have lam : evalAt a 7 m [(n,v)] (.lam r [.mk l mode x ann] (.name i x [])) =
       some (.fn m [(n,v)] [x] (.name i x [])) := rfl
   simp [selfEval,lam,helper distinct,applyNil]

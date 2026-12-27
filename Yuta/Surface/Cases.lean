@@ -1,4 +1,4 @@
-import Yuta.Surface.Live
+import Yuta.Surface.EquationScope
 import Yuta.Kernel.OneContext.Placed
 import Std.Data.String.ToNat
 
@@ -188,18 +188,21 @@ structure Made (L : String → Prop) (v : View) (c : Case) : Prop where
   fresh : ∀ n, L (freshName n) → n < c.next
   parts : ∀ n, L (partName n) → n < c.parts
   below : ∀ g ∈ c.env.globals, (∀ n, g.name = freshName n → n < c.next) ∧ ∀ n, g.name = partName n → n < c.parts
-  facts : ∀ f ∈ c.facts, In L 0 f.1 ∧ In L 0 f.2
+  prepared : ScopedTable L c.equations c.facts
   typed : ∀ g ∈ c.env.globals, g.source = .external → L g.name → In L 0 g.binding.ty
   vars : ∀ x ∈ v.vars, In L 0 x.2.1 ∧ In L 0 x.2.2
 /-- `θ` gives every constant of the case a closed member of its type, and the
 equations of the case hold. -/
 structure Good (L : String → Prop) (θ : SigMap) (s : Sig) (v : View) (c : Case) : Prop where
   right : Right θ s v c.env.families
-  facts : Holds θ c.facts
+  valid : Holds θ c.equations ∧ Ground.solve c.equations = .ok c.facts
   typed : ∀ g ∈ c.env.globals, g.source = .external → L g.name → El s.fams (θ.glob g.name) (θ.act g.binding.ty)
   vars : ∀ x ∈ v.vars, El s.fams (θ.act x.2.1) (θ.act x.2.2)
 
-theorem Good.fits {s v c} (g : Good L θ s v c) : Fits θ v c := ⟨g.right.names,g.right.defs,g.facts⟩
+theorem Good.facts {s v c} (g : Good L θ s v c) : Holds θ c.facts :=
+  (EquationStep.solveIff g.right.names.closed g.valid.2).mpr g.valid.1
+
+theorem Good.fits {s v c} (g : Good L θ s v c) : Fits θ v c := ⟨g.right.names,g.right.defs,g.facts,g.valid.1⟩
 theorem familyOf {env : UK2.Env} {k f} (h : UK2.family env k = .ok f) : ∃ b, env.families.lookup k = some (b,f) := by
   unfold UK2.family at h
   cases q : env.families.lookup k with
@@ -217,15 +220,37 @@ theorem runSettle {t u} (h : settle t v c = .ok (u,d)) : d = c ∧ settleIn v.w.
   exact ⟨rfl,p⟩
 theorem Made.settles (m : Made L v c) {t u} (h : settle t v c = .ok (u,d)) (k : In L 0 t) : d = c ∧ In L 0 u := by
   obtain ⟨rfl,p⟩ := runSettle h
-  exact ⟨rfl,settleIn' (fun k t e => (m.known.defs k t e).2.mono m.plain) m.facts p k⟩
+  exact ⟨rfl,settleIn' (fun k t e => (m.known.defs k t e).2.mono m.plain) m.prepared.scoped p k⟩
 theorem Good.settles (g : Good L θ s v c) {t u} (h : settle t v c = .ok (u,d)) : Agree θ t u := by
   obtain ⟨rfl,p⟩ := runSettle h
   exact settleSame g.fits.names.closed g.fits.defs g.fits.facts p
 
-theorem Made.learn (m : Made L v c) {a b} (ka : In L 0 a) (kb : In L 0 b) : Made L v {c with facts := c.facts ++ [(a,b)]} :=
-  ⟨m.known,m.plain,m.fresh,m.parts,m.below,fun f i => (List.mem_append.mp i).elim (m.facts f) fun i => by cases List.mem_singleton.mp i; exact ⟨ka,kb⟩,m.typed,m.vars⟩
-theorem Good.learn (g : Good L θ s v c) {a b} (h : Agree θ a b) : Good L θ s v {c with facts := c.facts ++ [(a,b)]} :=
-  ⟨g.right,fun f i => (List.mem_append.mp i).elim (g.facts f) fun i => by cases List.mem_singleton.mp i; exact h,g.typed,g.vars⟩
+theorem runLearn {a b : Expr} {r} (h : learn a b v c = .ok (r,d)) :
+    ∃ fs, Ground.solve ((a,b)::c.equations) = .ok fs ∧
+      d = {c with equations := (a,b)::c.equations, facts := fs} := by
+  unfold learn at h
+  dsimp only at h
+  split at h
+  · cases h
+  · rename_i eq; cases h; exact ⟨_,eq,rfl⟩
+
+theorem Made.learn (m : Made L v c) {a b fs} (ka : In L 0 a) (kb : In L 0 b)
+    (q : Ground.solve ((a,b)::c.equations) = .ok fs) :
+    Made L v {c with equations := (a,b)::c.equations, facts := fs} := by
+  refine ⟨m.known,m.plain,m.fresh,m.parts,m.below,⟨?_,q⟩,m.typed,m.vars⟩
+  intro p i
+  rcases List.mem_cons.mp i with rfl | i
+  · exact ⟨ka,kb⟩
+  · exact m.prepared.source p i
+
+theorem Good.learn (g : Good L θ s v c) {a b fs} (h : Agree θ a b)
+    (q : Ground.solve ((a,b)::c.equations) = .ok fs) :
+    Good L θ s v {c with equations := (a,b)::c.equations, facts := fs} :=
+  ⟨g.right,⟨EquationStep.holdsCons.mpr ⟨h,g.valid.1⟩,q⟩,g.typed,g.vars⟩
+
+theorem Good.extendFacts (g : Good L θ s v c) (m : Made L v c) (ext : Ext L θ θ') :
+    Holds θ' c.equations ∧ Ground.solve c.equations = .ok c.facts :=
+  ⟨fun p i => (ext.agree (m.prepared.source p i).1 (m.prepared.source p i).2).mpr (g.valid.1 p i),g.valid.2⟩
 
 /-- What learning an equation leaves alone. -/
 def Beside (c d : Case) : Prop := d.parts = c.parts ∧ d.env = c.env ∧ d.next = c.next
@@ -239,9 +264,6 @@ theorem allTrue {α} {P : Case → Prop} {f : α → R Bool} : ∀ {xs : List α
     obtain ⟨rfl,p⟩ := w x (.head _) _ _ _ p q
     exact allTrue (fun y m => w y (.tail _ m)) p h
 
-theorem runUnreachable {α} {v c} : (unreachable : R α) v c = .error .never ∨ ∃ m, (unreachable : R α) v c = .error (.wrong m) := .inl rfl
-theorem unreachableOk {α} {v c} {r : α × Case} (e : (unreachable : R α) v c = .ok r) : False := by
-  rcases runUnreachable (α := α) (v := v) (c := c) with q | ⟨_,q⟩ <;> rw [q] at e <;> cases e
 theorem runError {α β} {x : R α} {f : α → R β} {v c e} (h : (x >>= f) v c = .error e) :
     x v c = .error e ∨ ∃ a d, x v c = .ok (a,d) ∧ f a v d = .error e := by
   change Except.bind (x v c) (fun p => f p.1 v p.2) = _ at h
@@ -293,10 +315,12 @@ theorem agreeGood : ∀ {n a b c r d}, agree n a b v c = .ok (r,d) → Made L v 
           (Ins.mem kb (List.mem_of_getElem? p2)) (w'.get (i := i) (by simp [p1]) (by simp [p2]))
         exact ⟨u,⟨m',g'⟩,b'.1.trans p.2.1,b'.2.1.trans p.2.2.1,b'.2.2.trans p.2.2.2⟩) ⟨⟨m,g⟩,rfl,rfl,rfl⟩ h
       exact ⟨this.1,this.2.1.1,this.2.1.2,this.2.2⟩
-    · obtain ⟨_,_,p,h⟩ := runBind.mp h; cases p; cases h
-      exact ⟨rfl,m.learn kb ka,g.learn e.symm,rfl,rfl,rfl⟩
-    · obtain ⟨_,_,p,h⟩ := runBind.mp h; cases p; cases h
-      exact ⟨rfl,m.learn ka kb,g.learn e,rfl,rfl,rfl⟩
+    · obtain ⟨_,_,p,h⟩ := runBind.mp h; cases h
+      obtain ⟨_,z,rfl⟩ := runLearn p
+      exact ⟨rfl,m.learn kb ka z,g.learn e.symm z,rfl,rfl,rfl⟩
+    · obtain ⟨_,_,p,h⟩ := runBind.mp h; cases h
+      obtain ⟨_,z,rfl⟩ := runLearn p
+      exact ⟨rfl,m.learn ka kb z,g.learn e z,rfl,rfl,rfl⟩
 
 /-- One more field. -/
 theorem partGood {a x t} (h : part a v c = .ok (x,d)) (m : Made L v c) (g : Good L θ s v c) (k : In L 0 a) (j : El s.fams t (θ.act a)) (sh : Shut t) :
@@ -322,7 +346,7 @@ theorem partGood {a x t} (h : part a v c = .ok (x,d)) (m : Made L v c) (g : Good
     cases i with
     | head => exact ⟨fun n e => (freshPart e.symm).elim,fun n e => by cases partInj e; exact Nat.lt_succ_self _⟩
     | tail _ i => exact ⟨(m.below e i).1,fun n h => Nat.lt_succ_of_lt ((m.below e i).2 n h)⟩
-  · exact fun f i => ⟨(m.facts f i).1.mono sub,(m.facts f i).2.mono sub⟩
+  · exact m.prepared.mono sub
   · intro e i x l
     cases i with
     | head => exact k.mono sub
@@ -330,7 +354,7 @@ theorem partGood {a x t} (h : part a v c = .ok (x,d)) (m : Made L v c) (g : Good
       rcases l with l | l
       · exact (m.typed e i x l).mono sub
       · exact (Nat.lt_irrefl _ ((m.below e i).2 _ l)).elim
-  · exact fun f i => (ext.agree (m.facts f i).1 (m.facts f i).2).mpr (g.facts f i)
+  · exact g.extendFacts m ext
   · intro e i x l
     cases i with
     | head => rw [ext.act k,setHere]; exact j
@@ -367,67 +391,6 @@ theorem partsGood {k : String} : ∀ {fs seen c L θ out xs}, partsOf k fs seen 
     exact ⟨L₂,θ₂,fun k h => w₂ k (w₁ k h),e₁.trans e₂ w₁,m₂,g₂,by rw [ao,List.map_cons,ay,e₁.acts ks]; simp,ko,ef'.trans ef,ev'.trans ev,en'.trans en,
       by rw [len]; simp; omega⟩
 
-/-- Learning from two indices never says by itself that the shape is impossible. -/
-theorem agreeSays : ∀ {n a b c}, agree n a b v c ≠ .error .impossible := by
-  have plain : ∀ {t c}, settle t v c ≠ .error .impossible := by
-    intro t c h
-    unfold settle at h
-    rcases runError h with h | ⟨_,_,p,h⟩
-    · cases h
-    cases p
-    rcases runError h with h | ⟨_,_,p,h⟩
-    · cases h
-    cases p
-    unfold ofE at h
-    cases q : settleIn v.w.defs c.facts t with
-    | ok => rw [q] at h; cases h
-    | error => rw [q] at h; cases h
-  have all : ∀ {f : Expr × Expr → R Bool}, (∀ x c, f x v c ≠ .error .impossible) → ∀ {xs : List (Expr × Expr)} {c}, (xs.allM f : R Bool) v c ≠ .error .impossible := by
-    intro f w xs
-    induction xs with
-    | nil => intro c h; cases h
-    | cons x xs ih =>
-      intro c h
-      rw [List.allM] at h
-      rcases runError h with h | ⟨b,_,_,h⟩
-      · exact w _ _ h
-      · cases b
-        · cases h
-        · exact ih h
-  intro n
-  induction n with
-  | zero => intro _ _ _ h; cases h
-  | succ n ih =>
-    intro a b c h
-    unfold agree at h
-    rcases runError h with h | ⟨a',_,_,h₁⟩
-    · exact plain h
-    rcases runError h₁ with h | ⟨b',_,_,h₂⟩
-    · exact plain h
-    split at h₂
-    · cases h₂
-    split at h₂
-    · split at h₂
-      · cases h₂
-      · exact all (fun x c => ih) h₂
-    · cases h₂
-    · cases h₂
-theorem agreesSays {n} {g : Expr × Expr → Expr} : ∀ {xs : List (Expr × Expr)} {c}, (xs.allM (fun p => agree n p.1 (g p)) : R Bool) v c ≠ .error .impossible := by
-  intro xs
-  induction xs with
-  | nil => intro c h; cases h
-  | cons x xs ih =>
-    intro c h
-    rw [List.allM] at h
-    rcases runError h with h | ⟨b,_,_,h⟩
-    · exact agreeSays h
-    · cases b
-      · cases h
-      · exact ih h
-
-theorem runLearn {a b : Expr} {r} (h : learn a b v c = .ok (r,d)) : d = {c with facts := c.facts ++ [(a,b)]} := by
-  unfold learn at h; cases h; rfl
-
 theorem Good.shut (g : Good L θ s v c) {t} (h : In L 0 t) : Shut (θ.act t) := fun r => actedIn g.right.names.closed r h
 
 /-- **One of the shapes of a closed value is good.** -/
@@ -438,54 +401,71 @@ theorem shapesCover (D : Declared s) (full : s.holes = []) (m : Made L v c) (g :
   have cl := g.right.names.closed
   unfold shapes at q
   split at q
-  · rename_i u w A B
+  · rename_i mul mul' A B
     cases q
     simp only [SigMap.act] at j
-    obtain ⟨x,y,sx,sy,st,jx,jy⟩ := j.pair (g.shut kt) (θ.act (.sigma u w A B)) (g.shut ka)
+    obtain ⟨x,y,sx,sy,st,jx,jy⟩ := j.pair (g.shut kt) (θ.act (.sigma mul mul' A B)) (g.shut ka)
     refine ⟨_,.head _,?_⟩
-    rcases fine _ (.head _) with bad | ⟨e,ok⟩
-    · exfalso
-      revert bad
-      simp only [part,known]
-      intro h; cases h
-    · obtain ⟨u,c1,p,h₁⟩ := runBind.mp ok
-      obtain ⟨w,c2,q,h₂⟩ := runBind.mp h₁
-      obtain ⟨L₁,θ₁,w₁,e₁,m₁,g₁,ax,kx,_,_,n₁⟩ := partGood p m g ka.1 jx sx
-      have kB : In L₁ 0 (UK2.subst [u] B) := In.subst (xs := [u]) (ka.2.mono w₁) ⟨kx,trivial⟩
-      obtain ⟨L₂,θ₂,w₂,e₂,m₂,g₂,ay,ky,_,_,n₂⟩ := partGood q m₁ g₁ kB (by
-        rw [SigMap.actSub g₁.right.names.closed,List.map_cons,List.map_nil,ax,e₁.act ka.2]; exact jy) sy
-      have eT := e₁.trans e₂ w₁
-      have wT := fun k h => w₂ k (w₁ k h)
-      cases runLearn h₂
-      refine ⟨_,L₂,θ₂,ok,wT,eT,m₂.learn (kt.mono wT) ⟨ka.mono wT,kx.mono w₂,ky⟩,g₂.learn ?_,n₂.trans n₁⟩
+    obtain ⟨u,c1,p⟩ : ∃ u c1, part A v c = .ok (u,c1) := ⟨_,_,rfl⟩
+    obtain ⟨w,c2,q⟩ : ∃ w c2, part (UK2.subst [u] B) v c1 = .ok (w,c2) := ⟨_,_,rfl⟩
+    obtain ⟨L₁,θ₁,w₁,e₁,m₁,g₁,ax,kx,_,_,n₁⟩ := partGood p m g ka.1 jx sx
+    have kB : In L₁ 0 (UK2.subst [u] B) := In.subst (xs := [u]) (ka.2.mono w₁) ⟨kx,trivial⟩
+    obtain ⟨L₂,θ₂,w₂,e₂,m₂,g₂,ay,ky,_,_,n₂⟩ := partGood q m₁ g₁ kB (by
+      rw [SigMap.actSub g₁.right.names.closed,List.map_cons,List.map_nil,ax,e₁.act ka.2]; exact jy) sy
+    have eT := e₁.trans e₂ w₁
+    have wT := fun k h => w₂ k (w₁ k h)
+    have pair : Agree θ₂ t (.pack (.sigma mul mul' A B) u w) := by
       unfold Agree
       rw [eT.act kt]
       simp only [SigMap.act,erase,ay,e₂.act kx,ax]
       simpa only [OneContext.Moves.Ev,erase] using st
+    rcases fine _ (.head _) with bad | ⟨e,ok⟩
+    · rcases EquationStep.learned g₂.fits pair with ⟨_,h⟩ | ⟨_,_,h,_⟩ <;>
+        simp only [ReaderT.bind,StateT.bind,bind,Except.bind,p,q,h] at bad <;> cases bad
+    · obtain ⟨_,_,p',h₁⟩ := runBind.mp ok
+      cases p.symm.trans p'
+      obtain ⟨_,_,q',h₂⟩ := runBind.mp h₁
+      cases q.symm.trans q'
+      obtain ⟨_,z,rfl⟩ := runLearn h₂
+      exact ⟨_,L₂,θ₂,ok,wT,eT,m₂.learn (kt.mono wT) ⟨ka.mono wT,kx.mono w₂,ky⟩ z,g₂.learn pair z,n₂.trans n₁⟩
   · rename_i k ix
     obtain ⟨_,_,p,q₁⟩ := runBind.mp q; cases p
     obtain ⟨f,_,p,q₂⟩ := runBind.mp q₁
     obtain ⟨found,e⟩ := runOfE p
     rw [e] at q₂
-    obtain ⟨_,_,p,q₃⟩ := runBind.mp q₂; cases p
-    cases hi : v.w.instOf k ix with
-    | none => rw [show (World.instOf v.w k ix) = none from hi] at q₃; cases q₃
-    | some inst =>
-      rw [show (World.instOf v.w k ix) = some inst from hi] at q₃
-      dsimp only at q₃
-      split at q₃
-      · cases q₃
-      rename_i open_
-      have q₃ : _ = r := Except.ok.inj q₃
-      subst q₃
-      have shown : ¬ Hidden v k := by
-        rintro ⟨i,mi,rfl,o⟩
-        have mem := List.mem_of_find?_eq_some hi
-        have here := List.find?_some hi
-        simp only [Bool.and_eq_true,beq_iff_eq] at here
-        exact open_ ((m.known.hidden i mi o).2 inst mem here.1)
-      obtain ⟨b,found⟩ := familyOf found
-      obtain ⟨_,plain⟩ := m.known.tables k b f found
+    obtain ⟨b,found⟩ := familyOf found
+    have selected : ¬ Hidden v k ∧ ∀ row j, f.rows[j]? = some row →
+        (∀ inst, v.w.instOf k ix = some inst → inst.ctors.any (·.2 == j) = true) →
+        shapeOf t k ix row j ∈ r.1 := by
+      split at q₂
+      · rename_i eq
+        have res : _ = r := Except.ok.inj q₂
+        subst r
+        refine ⟨?_,fun row j tag _ => List.mem_map.mpr ⟨(row,j),List.mem_of_getElem? (i := j) (by simp [tag]),rfl⟩⟩
+        rintro ⟨i,mi,eqi,_⟩
+        exact (m.known.equal k b f found eq).1 i mi eqi
+      obtain ⟨_,_,p,q₃⟩ := runBind.mp q₂; cases p
+      cases hi : v.w.instOf k ix with
+      | none => rw [show (World.instOf v.w k ix) = none from hi] at q₃; cases q₃
+      | some inst =>
+        rw [show (World.instOf v.w k ix) = some inst from hi] at q₃
+        dsimp only at q₃
+        split at q₃
+        · cases q₃
+        rename_i open_
+        have q₃ : _ = r := Except.ok.inj q₃
+        subst q₃
+        have shown : ¬ Hidden v k := by
+          rintro ⟨i,mi,rfl,o⟩
+          have mem := List.mem_of_find?_eq_some hi
+          have here := List.find?_some hi
+          simp only [Bool.and_eq_true,beq_iff_eq] at here
+          exact open_ ((m.known.hidden i mi o).2 inst mem here.1)
+        refine ⟨shown,fun row j tag kn => List.mem_filterMap.mpr ⟨(row,j),List.mem_of_getElem? (i := j) (by simp [tag]),?_⟩⟩
+        dsimp only
+        rw [kn inst rfl]; rfl
+    obtain ⟨shown,selectRow⟩ := selected
+    · obtain ⟨_,plain⟩ := m.known.tables k b f found
       obtain ⟨G,S⟩ := g.right.tables k b f found
       simp only [SigMap.act] at j
       obtain ⟨j,row',xs,tag,sx,st,args,land⟩ := j.dataAt D full S.found (S.first shown) (g.shut kt) (fun x i => by
@@ -495,7 +475,8 @@ theorem shapesCover (D : Declared s) (full : s.holes = []) (m : Made L v c) (g :
       have land := Ev.back re land
       have mem := List.mem_of_getElem? tag
       obtain ⟨kf,kr⟩ := plain row mem
-      have known_ : inst.ctors.any (·.2 == j) = true := by
+      have mm := selectRow row j tag (by
+        intro inst hi
         cases b' : inst.ctors.any (·.2 == j) with
         | true => rfl
         | false =>
@@ -503,9 +484,7 @@ theorem shapesCover (D : Declared s) (full : s.holes = []) (m : Made L v c) (g :
           obtain ⟨p,l,a,l',b,h1,h2,ne⟩ := m.known.sorted k b f ix inst j row found hi tag b'
           have := land.get (i := p) (by simp [h1]; rfl) (by simp [h2]; rfl)
           simp only [OneContext.Moves.Ev,SigMap.act,List.map_nil,UK2.subst,mapVars,erase] at this
-          exact ne (OneContext.Moves.Even.ofIntro this).2.1
-      have mm : shapeOf t k ix row j ∈ f.rows.zipIdx.filterMap fun (row,j) => if !inst.ctors.any (·.2 == j) then none else some (shapeOf t k ix row j) :=
-        List.mem_filterMap.mpr ⟨(row,j),List.mem_of_getElem? (i := j) (by simp [tag]),by dsimp only; rw [known_]; rfl⟩
+          exact ne (OneContext.Moves.Even.ofIntro this).2.1)
       refine ⟨_,mm,?_⟩
       have here := fine _ mm
       have size : xs.length = row.fields.length := by simpa using args.length
@@ -542,20 +521,29 @@ theorem shapesCover (D : Declared s) (full : s.holes = []) (m : Made L v c) (g :
       rcases here with bad | ⟨e,ok⟩
       · exfalso
         obtain ⟨⟨out,d₁⟩,p⟩ := partsRun (v := v) (k := k) (fs := row.fields) (seen := []) (c := c)
-        rcases runError bad with h | ⟨_,_,p',h₁⟩
-        · rw [p] at h; cases h
-        cases p.symm.trans p'
-        rcases runError h₁ with h | ⟨yes,d₂,q,h₂⟩
-        · exact agreesSays (g := fun p => UK2.subst out p.2) h
-        obtain ⟨rfl,_⟩ := after p q
-        rw [ite_eq_left rfl] at h₂
-        cases h₂
+        obtain ⟨L',θ',w,x,m',g',ao,ko,n',len⟩ := runs p
+        have fit : Fits θ' v c := by
+          have raw := (g.extendFacts m x).1
+          exact ⟨g'.right.names,g'.right.defs,(EquationStep.solveIff g'.right.names.closed g.valid.2).mpr raw,raw⟩
+        have real : EquationStep.Real θ' v c t k ix row j := by
+          intro out' d' p'
+          cases p.symm.trans p'
+          refine ⟨?_,fun z i => (index w x g'.right.names.closed ao ko len z i).2.2⟩
+          unfold Agree
+          rw [x.act kt]
+          simp only [SigMap.act,x.fam,List.map_reverse,ao,List.reverse_reverse]
+          exact st
+        rcases EquationStep.rowSafe fit real with ⟨_,h⟩ | ⟨_,_,h,_⟩ <;>
+          unfold shapeOf at h <;> rw [h] at bad <;> cases bad
       · obtain ⟨out,d₁,p,h₁⟩ := runBind.mp ok
         obtain ⟨yes,d₂,q,h₂⟩ := runBind.mp h₁
         obtain ⟨rfl,L',θ',w,x,m',g',n',ao,ko⟩ := after p q
         rw [ite_eq_left rfl] at h₂
-        cases runLearn h₂
-        refine ⟨_,L',θ',ok,w,x,m'.learn (kt.mono w) ko.reverse,g'.learn ?_,n'⟩
+        obtain ⟨u,_,sett,h₃⟩ := runBind.mp h₂
+        have eq := g'.settles sett
+        obtain ⟨rfl,ku⟩ := m'.settles sett (kt.mono w)
+        obtain ⟨_,z,rfl⟩ := runLearn h₃
+        refine ⟨_,L',θ',ok,w,x,m'.learn ku ko.reverse z,g'.learn (eq.symm.trans ?_) z,n'⟩
         unfold Agree
         rw [x.act kt]
         simp only [SigMap.act,x.fam,List.map_reverse,ao,List.reverse_reverse]
@@ -575,7 +563,7 @@ theorem Steady.bind {α β} {x : R α} {f : α → R β} (h : Steady x) (k : ∀
   obtain ⟨_,_,a,b⟩ := runBind.mp q
   exact (k _ _ _ _ _ b).trans (h _ _ _ _ a)
 theorem Steady.settle (t) : Steady (settle t) := fun _ _ _ _ q => by rw [(runSettle q).1]
-theorem Steady.learn (a b) : Steady (learn a b) := fun _ _ _ _ q => by cases runLearn q; exact rfl
+theorem Steady.learn (a b) : Steady (learn a b) := fun _ _ _ _ q => by obtain ⟨_,_,rfl⟩ := runLearn q; exact rfl
 theorem Steady.part (a) : Steady (part a) := fun _ _ _ _ q => by cases q; exact rfl
 theorem Steady.allM {α} {f : α → R Bool} (h : ∀ x, Steady (f x)) : ∀ xs : List α, Steady (xs.allM f)
   | [] => .pure _
@@ -598,7 +586,7 @@ theorem Steady.partsOf (k) : ∀ fs seen, Steady (partsOf k fs seen)
   | f::fs,seen => (Steady.part _).bind fun _ => Steady.partsOf k fs _
 theorem Steady.shapeOf (t k ix row j) : Steady (shapeOf t k ix row j) := (Steady.partsOf _ _ _).bind fun _ => (Steady.allM (fun _ => .agree _ _ _) _).bind fun b => by
   split
-  · exact .learn _ _
+  · exact (Steady.settle _).bind fun _ => .learn _ _
   · exact .stop
 theorem shapesSatisfy {P : R Unit → Prop} {t a r}
     (pair : ∀ b c s u, P (do
@@ -617,6 +605,12 @@ theorem shapesSatisfy {P : R Unit → Prop} {t a r}
     obtain ⟨_,_,p,q₁⟩ := runBind.mp q; cases p
     obtain ⟨f,_,p,q₂⟩ := runBind.mp q₁
     obtain ⟨_,rfl⟩ := runOfE p
+    split at q₂
+    · have res : _ = r := Except.ok.inj q₂
+      subst r
+      intro x i
+      obtain ⟨⟨row,j⟩,_,rfl⟩ := List.mem_map.mp i
+      exact ctor _ _ _ _
     obtain ⟨_,_,p,q₃⟩ := runBind.mp q₂; cases p
     cases hi : v.w.instOf k ix with
     | none => rw [show (World.instOf v.w k ix) = none from hi] at q₃; cases q₃
@@ -655,7 +649,7 @@ theorem extSet (m : Made L v c) (θ : SigMap) (u : Expr) : Ext L θ (SigMap.set 
 
 theorem Made.more {a : Expr} (m : Made L v c) (k : In L 0 a) : Made (More L c) v (c.more a) := by
   have sub : ∀ k, L k → More L c k := fun _ => .inl
-  refine ⟨m.known,fun k p => .inl (m.plain k p),fun n h => ?_,fun n h => ?_,?_,fun f i => ⟨(m.facts f i).1.mono sub,(m.facts f i).2.mono sub⟩,fun g i x l => ?_,
+  refine ⟨m.known,fun k p => .inl (m.plain k p),fun n h => ?_,fun n h => ?_,?_,m.prepared.mono sub,fun g i x l => ?_,
     fun x i => ⟨(m.vars x i).1.mono sub,(m.vars x i).2.mono sub⟩⟩
   · rcases h with h | h
     · exact Nat.lt_succ_of_lt (m.fresh n h)
@@ -674,7 +668,7 @@ theorem Made.more {a : Expr} (m : Made L v c) (k : In L 0 a) : Made (More L c) v
 theorem Good.more {a u : Expr} {θ : SigMap} (m : Made L v c) (g : Good L θ s v c) (k : In L 0 a) (j : El s.fams u (θ.act a)) (sh : Shut u) :
     Good (More L c) (SigMap.set θ (freshName c.next) u) s v (c.more a) := by
   have ext := extSet m θ u
-  refine ⟨g.right.ext m.known m.plain ext (setClosed g.right.names.closed sh),fun f i => (ext.agree (m.facts f i).1 (m.facts f i).2).mpr (g.facts f i),fun x i y l => ?_,
+  refine ⟨g.right.ext m.known m.plain ext (setClosed g.right.names.closed sh),g.extendFacts m ext,fun x i y l => ?_,
     fun x i => by rw [ext.act (m.vars x i).1,ext.act (m.vars x i).2]; exact g.vars x i⟩
   cases i with
   | head => rw [ext.act k,setHere]; exact j

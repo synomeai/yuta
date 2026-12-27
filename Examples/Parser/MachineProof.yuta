@@ -37,20 +37,20 @@ Proof MachineRight : Parser for Machine {
 
   law only_right(vs: Values, v: Value, e: only(vs) == Good(v)): vs == Part(v, Empty) {
     match vs {
-      Empty => absurd(e);
-      Word(k, w) => absurd(e);
-      Part(u, w) => match w { Word(k, z) => absurd(e); Part(k, z) => absurd(e); Empty => { rewrite inject(e); refl }; };
+      Empty => match e { };
+      Word(k, w) => match e { };
+      Part(u, w) => match w { Word(k, z) => match e { }; Part(k, z) => match e { }; Empty => match e { refl => refl }; };
     }
   }
   law loop_right(n: Nat, ss: Symbols, vs: Values, st: Stack, ts: Tokens, v: Value, e: loop(n, ss, vs, st, ts) == Good(v)):
       (t: Tree, us: Trees, (join(show(t), text(us)) == ts, follows(t, ss) == Yes, fit(us, st) == Yes,
         result(us, st, append(vs, mean(t, ss))) == Part(v, Empty))) {
     match n {
-      0 => absurd(e);
+      0 => match e { };
       S(m) => match ss {
         None => match st {
           Base => match ts {
-            Next(k, r) => absurd(e);
+            Next(k, r) => match e { };
             End => (Done, Nothing, (refl, refl, refl, { rewrite append_empty(vs); only_right(vs, v, e) }));
           };
           Frame(x, i, ws, q, s) => {
@@ -60,9 +60,9 @@ Proof MachineRight : Parser for Machine {
           };
         };
         Then(Eat(w), q) => match ts {
-          End => absurd(e);
+          End => match e { };
           Next(k, r) => match fits(w, kind(k)) as f {
-            No => absurd(e);
+            No => match e { };
             Yes => {
               let (t, us, a, b, c, d) = loop_right(m, q, put(vs, k), st, r, v, e);
               (Leaf(k, t), us, ({ rewrite a; refl }, b, c, { rewrite <- put_append(vs, k, mean(t, q)); d }))
@@ -70,11 +70,11 @@ Proof MachineRight : Parser for Machine {
           };
         };
         Then(Read(x), q) => match way(ways(x), pick(x, first(ts))) as f {
-          Never => absurd(e);
+          Never => match e { };
           By(p) => {
             let (c, us, a, b, g, d) = loop_right(m, p, Empty, Frame(x, pick(x, first(ts)), vs, q, st), ts, v, e);
             match us {
-              Nothing => absurd(g);
+              Nothing => match g { };
               Also(t, ws) => (Node(pick(x, first(ts)), c, t), ws, (
                 { rewrite join_twice(show(c), show(t), text(ws)); a },
                 { rewrite b; both_left(follows(t, q), fit(ws, st), g) },
@@ -88,17 +88,17 @@ Proof MachineRight : Parser for Machine {
   }
   law right(ts, v, e) {
     let (t, us, a, b, c, d) = loop_right(add(budget(ts), cost(whole)), whole, Empty, Base, ts, v, e);
-    match us { Also(u, r) => absurd(c); Nothing => (t, ({ rewrite <- join_end(show(t)); a }, b, d)); }
+    match us { Also(u, r) => match c { }; Nothing => (t, ({ rewrite <- join_end(show(t)); a }, b, d)); }
   }
 
   law loop_finds(t: Tree, ss: Symbols, x: Name, rest: Tokens, more: Nat, vs: Values, st: Stack,
       f: (k: Kind) -> covered(ss, x, k) == Yes, g: after(x, first(rest)) == Yes, e: follows(t, ss) == Yes):
       loop(add(steps(t), more), ss, vs, st, join(show(t), rest)) == loop(S(more), None, append(vs, mean(t, ss)), st, rest) {
     match t {
-      Done => match ss { None => { rewrite append_empty(vs); refl }; Then(y, q) => absurd(e); };
+      Done => match ss { None => { rewrite append_empty(vs); refl }; Then(y, q) => match e { }; };
       Leaf(k, r) => match ss {
-        None => absurd(e);
-        Then(Read(y), q) => absurd(e);
+        None => match e { };
+        Then(Read(y), q) => match e { };
         Then(Eat(w), q) => {
           rewrite both_left(fits(w, kind(k)), follows(r, q), e);
           rewrite <- put_append(vs, k, mean(r, q));
@@ -106,10 +106,10 @@ Proof MachineRight : Parser for Machine {
         };
       };
       Node(i, c, r) => match ss {
-        None => absurd(e);
-        Then(Eat(w), q) => absurd(e);
+        None => match e { };
+        Then(Eat(w), q) => match e { };
         Then(Read(y), q) => match way(ways(y), i) as h {
-          Never => absurd(e);
+          Never => match e { };
           By(p) => {
             let e1 = both_left(follows(c, p), follows(r, q), e);
             let e2 = both_right(follows(c, p), follows(r, q), e);

@@ -91,7 +91,7 @@ Library Promises {
     match m { At(s, f) => match h { On(r, w, t, d, q, y, e, l) => match turn(s) {
       Stop(n) => On(r, w, t, d, q, y, e, l);
       Ask(u) => match u {
-        Read => absurd(z);
+        Read => match z { };
         Write(b) => On(r, w, cat(t, b), d, q, y, e, l);
         Discard => On(r, w, End, d, q, y, e, l);
         Commit => On(r, w, End, t, q, y, e, l);
@@ -101,20 +101,20 @@ Library Promises {
   law eofStep(m: Moment, x: Bytes, h: Track(file(m), Last, x), z: reads(m) == 1):
       Track(file(go(m, Works)), Last, x) {
     match m { At(s, f) => match h { On(r, w, t, d, q, y, e, l) => match turn(s) {
-      Stop(n) => absurd(z);
+      Stop(n) => match z { };
       Ask(u) => match u {
         Read => On(r, 1, t, d, Last, y, e, refl);
-        Write(b) => absurd(z); Discard => absurd(z); Commit => absurd(z);
+        Write(b) => match z { }; Discard => match z { }; Commit => match z { };
       };
     }; }; }
   }
   law readStep(m: Moment, x: Bytes, b: Bytes, v: Pieces, h: Track(file(m), Piece(b, v), x), z: reads(m) == 1):
       Track(file(go(m, Hands(b))), v, x) {
     match m { At(s, f) => match h { On(r, w, t, d, q, y, e, l) => match turn(s) {
-      Stop(n) => absurd(z);
+      Stop(n) => match z { };
       Ask(u) => match u {
         Read => On(cat(r, b), 0, t, d, v, y, { rewrite join(r, b, all(v)); e }, refl);
-        Write(j) => absurd(z); Discard => absurd(z); Commit => absurd(z);
+        Write(j) => match z { }; Discard => match z { }; Commit => match z { };
       };
     }; }; }
   }
@@ -135,9 +135,9 @@ Library Promises {
   law result(t: Turn, f: Files, a: Bytes, o: Bytes, p: Pieces, x: Bytes, h: Told(t, f, a, o), k: Track(f, p, x), z: over(t) == 1):
       (f == Files(x, 1, End, makes(a, x), Well), t == Stop(code(a, x))) {
     match h {
-      Going(q, v, i, j, g) => absurd(z);
-      Same(r, w, g, i, j, e) => match k { On(b, u, c, d, q, y, v, l) => absurd(e); };
-      Either(v, i, j, e, g) => match k { On(b, u, c, d, q, y, f1, l) => absurd(e); };
+      Going(q, v, i, j, g) => match z { };
+      Same(r, w, g, i, j, e) => match k { On(b, u, c, d, q, y, v, l) => match e { }; };
+      Either(v, i, j, e, g) => match k { On(b, u, c, d, q, y, f1, l) => match e { }; };
       Placed(r, g, i, j) => let (v, l) = readAll(r, End, makes(i, r), g, p, x, k);
         rewrite v; rewrite l; (refl, refl);
     }
@@ -146,7 +146,7 @@ Library Promises {
       k: Track(Files(r, 1, t, d, g), p, x)): (r == x, g == Well) {
     match k { On(b, u, c, v, q, y, e, l) => match q {
       Last => rewrite <- e; rewrite empty(b); (refl, refl);
-      Piece(m, more) => absurd(l);
+      Piece(m, more) => match l { };
     }; }
   }
   law finalState(m: Moment, a: Bytes, o: Bytes, p: Pieces, x: Bytes, h: Good(m, a, o), k: Track(file(m), p, x), z: stops(m) == 1):

@@ -8,7 +8,7 @@ Proof ByRotation : Bounded for Rotation {
     match b { 0 => refl; S(k) => rewrite plus_suc(plus(a, k), c); rewrite plus_swap(a, k, c); refl; }
   }
   law plus_none(a: Count, b: Count, e: plus(a, b) == 0): (a == 0, b == 0) {
-    match b { 0 => (e, refl); S(k) => absurd(e); }
+    match b { 0 => (e, refl); S(k) => match e { }; }
   }
   law plus_comm(a: Count, b: Count): plus(a, b) == plus(b, a) {
     match b { 0 => rewrite plus_zero(a); refl; S(k) => rewrite plus_suc(k, a); rewrite plus_comm(a, k); refl; }
@@ -36,7 +36,7 @@ Proof ByRotation : Bounded for Rotation {
         rewrite plus_suc(0, count(t)); rewrite plus_zero(count(t)); refl;
     }
   }
-  law count_none(q: Queue, e: count(q) == 0): q == Empty { match q { Empty => refl; Snoc(t, x) => absurd(e); } }
+  law count_none(q: Queue, e: count(q) == 0): q == Empty { match q { Empty => refl; Snoc(t, x) => match e { }; } }
 
   // What `front` finds.
   data Found(q: Queue, v: View) {
@@ -73,11 +73,11 @@ Proof ByRotation : Bounded for Rotation {
       Put(n, offer(s, x), xs, x, less(size(xs), n)) {
     match r {
       Straight(i, j, S(k), q, u) =>
-        rewrite size_items(q); rewrite <- inject(u); rewrite plus_left(i, count(q), k);
+        rewrite size_items(q); match u { refl => rewrite plus_left(i, count(q), k);
         rewrite less_more(count(q), plus(i, k));
         In(S(plus(count(q), plus(i, k))), Ring(i, plus(count(q), k), i, k, Snoc(q, x), Empty), items(q), x,
           straight(S(plus(count(q), plus(i, k))), i, plus(count(q), k), k, Snoc(q, x),
-            { rewrite plus_left(i, count(q), k); refl }, plus_suc(count(q), k)));
+            { rewrite plus_left(i, count(q), k); refl }, plus_suc(count(q), k))); };
       Straight(S(d), j, 0, q, u) =>
         rewrite size_items(q); rewrite u; rewrite plus_suc(d, j); rewrite plus_comm(d, j); rewrite less_more(j, d);
         In(S(S(plus(j, d))), Ring(S(d), j, d, 0, q, Snoc(Empty, x)), items(q), x,
@@ -111,25 +111,25 @@ Proof ByRotation : Bounded for Rotation {
           let v: S(plus(count(t), e)) == S(j) = { rewrite <- plus_suc(count(t), e); rewrite <- c; u };
           rewrite f;
           match j {
-            0 => let (a, b) = plus_none(count(t), e, inject(v)); rewrite b; rewrite count_none(t, a);
+            0 => let (a, b) = plus_none(count(t), e, match v { refl => refl; }); rewrite b; rewrite count_none(t, a);
               One(S(i), Ring(0, i, 0, S(i), Empty, Empty), x, None,
                 straight(S(i), 0, i, S(i), Empty, { rewrite plus_zero(i); refl }, plus_zero(S(i))));
             S(k) => One(S(S(plus(i, k))), Ring(S(i), k, S(i), e, t, Empty), x, items(t),
-              straight(S(S(plus(i, k))), S(i), k, e, t, { rewrite plus_suc(i, k); refl }, inject(v)));
+              straight(S(S(plus(i, k))), S(i), k, e, t, { rewrite plus_suc(i, k); refl }, match v { refl => refl; }));
           };
       };
       Wrapped(i, j, b, q, w, u, l) => match fronted(q) {
-        Nothing_left => absurd(u);
+        Nothing_left => match u { };
         Oldest_first(_, t, x, c, f) =>
           let v: S(count(t)) == S(j) = { rewrite <- c; u };
           rewrite f;
           match j {
-            0 => rewrite count_none(t, inject(v));
+            0 => rewrite count_none(t, match v { refl => refl; });
               One(S(i), Ring(0, i, 0, S(b), w, Empty), x, items(w),
                 straight(S(i), 0, i, S(b), w, { rewrite plus_zero(i); refl }, { rewrite l; refl }));
             S(k) => One(S(S(plus(i, k))), Ring(S(i), k, S(b), 0, t, w), x, cat(items(t), items(w)),
               wrapped(S(S(plus(i, k))), S(i), k, S(b), t, w,
-                { rewrite plus_suc(i, k); refl }, inject(v), { rewrite l; refl }));
+                { rewrite plus_suc(i, k); refl }, match v { refl => refl; }, { rewrite l; refl }));
           };
       };
     }
@@ -145,22 +145,22 @@ Proof ByRotation : Bounded for Rotation {
   }
   law was_in(n: Count, r: Offered, xs: Pages, x: Page, b: Bit, p: Put(n, r, xs, x, b), e: b == Yes):
       (t: State, r == Saved(t), Holds(n, t, cat(xs, First(x, None)))) {
-    match p { In(_, t, _, _, h) => (t, refl, h); Out(_, t, _, _, h) => absurd(e); }
+    match p { In(_, t, _, _, h) => (t, refl, h); Out(_, t, _, _, h) => match e { }; }
   }
   law was_out(n: Count, r: Offered, xs: Pages, x: Page, b: Bit, p: Put(n, r, xs, x, b), e: b == No):
       (t: State, r == Refused(t, x), Holds(n, t, xs)) {
-    match p { In(_, t, _, _, h) => absurd(e); Out(_, t, _, _, h) => (t, refl, h); }
+    match p { In(_, t, _, _, h) => match e { }; Out(_, t, _, _, h) => (t, refl, h); }
   }
   law was_one(n: Count, r: Taken, ys: Pages, x: Page, xs: Pages, g: Get(n, r, ys), e: ys == First(x, xs)):
       (t: State, r == Read(t, x), Holds(n, t, xs)) {
     match g {
-      One(_, t, y, zs, h) => let (a, b) = inject(e); rewrite <- a; rewrite <- b; (t, refl, h);
-      Not(_, t, h) => absurd(e);
+      One(_, t, y, zs, h) => match e { refl => (t, refl, h); };
+      Not(_, t, h) => match e { };
     }
   }
   law was_none(n: Count, r: Taken, ys: Pages, g: Get(n, r, ys), e: ys == None):
       (t: State, r == Miss(t), Holds(n, t, None)) {
-    match g { One(_, t, y, zs, h) => absurd(e); Not(_, t, h) => (t, refl, h); }
+    match g { One(_, t, y, zs, h) => match e { }; Not(_, t, h) => (t, refl, h); }
   }
   law saves(n, s, xs, x, h, room) { was_in(n, offer(s, x), xs, x, less(size(xs), n), pushed(n, s, xs, x, h), room) }
   law refuses(n, s, xs, x, h, room) { was_out(n, offer(s, x), xs, x, less(size(xs), n), pushed(n, s, xs, x, h), room) }

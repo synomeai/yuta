@@ -14,26 +14,26 @@ Library Lookahead {
   }
 
   // Yes and No.
-  law both_left(a: Answer, b: Answer, e: both(a, b) == Yes): a == Yes { match a { Yes => refl; No => absurd(e); } }
-  law both_right(a: Answer, b: Answer, e: both(a, b) == Yes): b == Yes { match a { Yes => e; No => absurd(e); } }
+  law both_left(a: Answer, b: Answer, e: both(a, b) == Yes): a == Yes { match a { Yes => refl; No => match e { }; } }
+  law both_right(a: Answer, b: Answer, e: both(a, b) == Yes): b == Yes { match a { Yes => e; No => match e { }; } }
   law either_right(a: Answer): either(a, Yes) == Yes { match a { Yes => refl; No => refl; } }
   law implied(a: Answer, b: Answer, e: implies(a, b) == Yes, f: a == Yes): b == Yes {
-    match a { Yes => e; No => absurd(f); }
+    match a { Yes => e; No => match f { }; }
   }
   law only_after(a: Answer): both(implies(either(a, No), a), Yes) == Yes { match a { Yes => refl; No => refl; } }
   law equal_same(a: Nat, b: Nat, e: equal(a, b) == Yes): a == b {
     match a {
-      0 => match b { 0 => refl; S(l) => absurd(e); };
-      S(k) => match b { 0 => absurd(e); S(l) => rewrite equal_same(k, l, e); refl; };
+      0 => match b { 0 => refl; S(l) => match e { }; };
+      S(k) => match b { 0 => match e { }; S(l) => rewrite equal_same(k, l, e); refl; };
     }
   }
 
   law every_kind(ks: Kinds, n: Nat, k: Kind, p: Symbols, x: Name, i: Nat, e: every(ks, p, x, i) == Yes, h: at(ks, n) == Found(k)):
       fine(p, x, i, k) == Yes {
     match ks {
-      Last => absurd(h);
+      Last => match h { };
       Kind(j, r) => match n {
-        0 => { rewrite <- inject(h); both_left(fine(p, x, i, j), every(r, p, x, i), e) };
+        0 => match h { refl => both_left(fine(p, x, i, j), every(r, p, x, i), e) };
         S(m) => every_kind(r, m, k, p, x, i, both_right(fine(p, x, i, j), every(r, p, x, i), e), h);
       };
     }
@@ -41,9 +41,9 @@ Library Lookahead {
   law each_way(ws: Ways, x: Name, i: Nat, n: Nat, p: Symbols, e: each(ws, x, n) == Yes, h: way(ws, i) == By(p)):
       every(kinds, p, x, add(i, n)) == Yes {
     match ws {
-      NoWay => absurd(h);
+      NoWay => match h { };
       Way(q, r) => match i {
-        0 => { rewrite <- inject(h); both_left(every(kinds, q, x, n), each(r, x, S(n)), e) };
+        0 => { let same: q == p = match h { refl => refl; }; rewrite <- same; both_left(every(kinds, q, x, n), each(r, x, S(n)), e) };
         S(j) => { rewrite <- add_next(j, n);
           each_way(r, x, j, S(n), p, both_right(every(kinds, q, x, n), each(r, x, S(n)), e), h) };
       };
@@ -58,8 +58,8 @@ Library Lookahead {
   // What the table says of one way.
   law five(a: Answer, b: Answer, c: Answer, d: Answer, f: Answer, h: both(a, both(b, both(c, both(d, f)))) == Yes):
       (a == Yes, b == Yes, c == Yes, d == Yes, f == Yes) {
-    match a { No => absurd(h); Yes => match b { No => absurd(h); Yes => match c { No => absurd(h); Yes => match d {
-      No => absurd(h); Yes => (refl, refl, refl, refl, h); }; }; }; }
+    match a { No => match h { }; Yes => match b { No => match h { }; Yes => match c { No => match h { }; Yes => match d {
+      No => match h { }; Yes => (refl, refl, refl, refl, h); }; }; }; }
   }
   law facts(x: Name, i: Nat, k: Kind, p: Symbols, e: way(ways(x), i) == By(p)):
       (implies(comes(p, x, k), equal(pick(x, k), i)) == Yes, implies(opens(p, k), begins(x, k)) == Yes,
@@ -92,17 +92,17 @@ Library Lookahead {
   fn seen(ts: Tokens, ss: Symbols): Answer { match ts { End => all_empty(ss); Next(k, r) => opens(ss, kind(k)); } }
   law sees(t: Tree, ss: Symbols, e: follows(t, ss) == Yes): seen(show(t), ss) == Yes {
     match t {
-      Done => match ss { None => refl; Then(y, q) => absurd(e); };
+      Done => match ss { None => refl; Then(y, q) => match e { }; };
       Leaf(k, r) => match ss {
-        None => absurd(e);
-        Then(Read(x), q) => absurd(e);
+        None => match e { };
+        Then(Read(x), q) => match e { };
         Then(Eat(w), q) => both_left(fits(w, kind(k)), follows(r, q), e);
       };
       Node(i, c, r) => match ss {
-        None => absurd(e);
-        Then(Eat(w), q) => absurd(e);
+        None => match e { };
+        Then(Eat(w), q) => match e { };
         Then(Read(x), q) => match way(ways(x), i) as f {
-          Never => absurd(e);
+          Never => match e { };
           By(p) => {
             let a = sees(c, p, both_left(follows(c, p), follows(r, q), e));
             let b = sees(r, q, both_right(follows(c, p), follows(r, q), e));
@@ -152,8 +152,8 @@ Library Lookahead {
     match a {
       0 => refl;
       S(k) => match b {
-        0 => absurd(e);
-        S(l) => match c { 0 => absurd(f); S(m) => upto_trans(k, l, m, e, f); };
+        0 => match e { };
+        S(l) => match c { 0 => match f { }; S(m) => upto_trans(k, l, m, e, f); };
       };
     }
   }
@@ -164,7 +164,7 @@ Library Lookahead {
   law upto_split(a: Nat, b: Nat, e: upto(a, b) == Yes): (d: Nat, b == add(a, d)) {
     match a {
       0 => (b, refl);
-      S(k) => match b { 0 => absurd(e); S(l) => { let (d, g) = upto_split(k, l, e); (d, { rewrite g; refl }) }; };
+      S(k) => match b { 0 => match e { }; S(l) => { let (d, g) = upto_split(k, l, e); (d, { rewrite g; refl }) }; };
     }
   }
 
@@ -180,10 +180,10 @@ Library Lookahead {
   }
   law small(t: Tree, ss: Symbols, e: follows(t, ss) == Yes): upto(add(steps(t), paid(ss)), add(budget(show(t)), cost(ss))) == Yes {
     match t {
-      Done => match ss { None => refl; Then(y, q) => absurd(e); };
+      Done => match ss { None => refl; Then(y, q) => match e { }; };
       Leaf(k, r) => match ss {
-        None => absurd(e);
-        Then(Read(x), q) => absurd(e);
+        None => match e { };
+        Then(Read(x), q) => match e { };
         Then(Eat(w), q) => {
           rewrite add_swap(steps(r), spare, paid(q));
           rewrite add_twice(spare, budget(show(r)), cost(q));
@@ -192,10 +192,10 @@ Library Lookahead {
         };
       };
       Node(i, c, r) => match ss {
-        None => absurd(e);
-        Then(Eat(w), q) => absurd(e);
+        None => match e { };
+        Then(Eat(w), q) => match e { };
         Then(Read(x), q) => match way(ways(x), i) as f {
-          Never => absurd(e);
+          Never => match e { };
           By(p) => {
             let a = small(c, p, both_left(follows(c, p), follows(r, q), e));
             let b = small(r, q, both_right(follows(c, p), follows(r, q), e));

@@ -153,18 +153,19 @@ private def compare (a b proofs : List String) : Run UInt32 := do
   -- other direction, compare the other way round.
   let there ← MonadExcept.ofExcept (follows a b proofs {left := 800})
   let back ← MonadExcept.ofExcept (follows b a [] {left := 800})
+  let no := fun | Verdict.fails .. | .lacks _ => true | _ => false
   IO.println (match there,back with
     | .follows _,.follows _ => "equivalent"
-    | .follows _,.fails .. => "stronger: the first Spec gives more"
-    | .fails ..,.follows _ => "weaker: the first Spec gives less"
-    | .fails ..,.fails .. => "incomparable"
-    | _,_ => "undecided")
+    | .follows _,v => if no v then "stronger: the first Spec gives more" else "undecided"
+    | v,.follows _ => if no v then "weaker: the first Spec gives less" else "undecided"
+    | u,v => if no u && no v then "incomparable" else "undecided")
   for (title,v) in [("the second from the first",there),("the first from the second",back)] do
     match v with
     | .follows [] => IO.println s!"{title}: the laws are the same"
     | .follows p => IO.println s!"{title}: proved\n{← printed p}"
     | .fails l x m => IO.println s!"{title}: {l} is false at {x} for\n{← printed m}"
     | .unsettled ms => IO.println s!"{title}: still to be proved\n{← printed ms}"
+    | .lacks x => IO.println s!"{title}: it has no {x}"
   -- The laws need not speak of all that others rely on.
   let changed := (← MonadExcept.ofExcept (sideBySide a b true)).changed
   unless changed.isEmpty do IO.println s!"written differently: {", ".intercalate changed}"

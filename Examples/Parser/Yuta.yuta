@@ -1,7 +1,7 @@
 // The grammar of yuta itself.
 Impl Yuta : Grammar {
   data Kind {
-    // Names. `BigFrom` and `SmallFrom` have their module in front, `Own` is `refl`, `absurd` or `inject`.
+    // Names. `BigFrom` and `SmallFrom` have their module in front, `Own` is `refl`.
     Big; Small; Under; Number; BigFrom; SmallFrom; Own;
     // Only asked for: a variable, a constructor, anything with a meaning, any word.
     Variable; Made; Called; Word;

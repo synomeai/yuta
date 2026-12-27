@@ -27,27 +27,21 @@ Proof Correct : Lexer for Direct {
     match t {
       End => match a {
         Cut(End, None) => refl;
-        Cut(End, Piece(d, w, ps)) => absurd(e);
-        Cut(Put(d, w), ps) => absurd(e);
+        Cut(End, Piece(d, w, ps)) => match e { };
+        Cut(Put(d, w), ps) => match e { };
       };
       Put(c, r) => match a {
-        Cut(End, None) => absurd(e);
+        Cut(End, None) => match e { };
         Cut(End, Piece(d, w, ps)) => {
-          let (same, rest) = inject(e);
-          rewrite <- same;
-          match next(m, d) {
-            Go(n) => absurd(f);
-            Stop => { rewrite only_from(r, start(d), Cut(w, ps), rest, f); refl };
-          }
-        };
+          match e { refl => match next(m, d) {
+            Go(n) => match f { };
+            Stop => { rewrite only_from(r, start(d), Cut(w, ps), refl, f); refl };
+          }; } };
         Cut(Put(d, w), ps) => {
-          let (same, rest) = inject(e);
-          rewrite <- same;
-          match next(m, d) {
-            Go(n) => { rewrite only_from(r, n, Cut(w, ps), rest, f); refl };
-            Stop => absurd(f);
-          }
-        };
+          match e { refl => match next(m, d) {
+            Go(n) => { rewrite only_from(r, n, Cut(w, ps), refl, f); refl };
+            Stop => match f { };
+          }; } };
       };
     }
   }

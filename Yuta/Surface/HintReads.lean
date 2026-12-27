@@ -43,7 +43,7 @@ theorem belowReads {D Φ base readBody body t L₀ θ₀ v c ps a args L θ} (p 
   | @param a k m b e v xs args c x q _ ih =>
     have eq := settleSame h.good.fits.names.closed h.good.fits.defs h.good.facts q
     have kp := settleIn' (fun k t j => (h.made.known.defs k t j).2.mono h.made.plain)
-      h.made.facts q ty.live
+      h.made.prepared.scoped q ty.live
     have pi : Ev (θ.act a) (.pi k m (θ.act b) (θ.act e)) := by
       unfold Agree at eq
       rwa [SigMap.act] at eq
@@ -116,7 +116,7 @@ theorem directLive {readBody p ps a v c r d L} (live : LiveBody readBody)
   | nil => rw [Hints.direct] at q; exact live h ka q
   | cons z zs ih =>
     obtain ⟨_,_,b,e,y,eq,run,rfl⟩ := directStep q
-    have kp := settleIn' (fun k t j => (h.known.defs k t j).2.mono h.plain) h.facts eq ka
+    have kp := settleIn' (fun k t j => (h.known.defs k t j).2.mono h.plain) h.prepared.scoped eq ka
     have inc : ∀ k, L k → More L c k := fun _ => .inl
     have m := h.more kp.1
     have env : Made (More L c) {v with vars := (z.name,.global (freshName c.next),b)::v.vars}
@@ -155,7 +155,7 @@ theorem directReads {D Φ base readBody body r L₀ θ₀ v c ps a d L θ p}
     obtain ⟨k,m,b,e,y,run,inner,rfl⟩ := directStep q
     have eq := settleSame h.good.fits.names.closed h.good.fits.defs h.good.facts run
     have kp := settleIn' (fun k t j => (h.made.known.defs k t j).2.mono h.made.plain)
-      h.made.facts run ty.live
+      h.made.prepared.scoped run ty.live
     have pi : Ev (θ.act a) (.pi k m (θ.act b) (θ.act e)) := by
       unfold Agree at eq
       rwa [SigMap.act] at eq

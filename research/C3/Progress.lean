@@ -91,8 +91,6 @@ theorem Extends.steps (ext : Extends a b) : ∀ n, (∀ home vars e, Below (eval
         cases f with
         | name q x ts =>
           dsimp only
-          split; exact .refl _
-          split; exact .refl _
           split; exact Below.bind (xs' xs) fun _ => .refl _
           split
           · exact Below.bind (.bind (ext home x) fun _ => .bind (.refl _) fun _ => by split; exact ev _ _ _; exact .refl _) fun _ => Below.bind (xs' xs) fun _ => ap _ _
@@ -139,7 +137,7 @@ theorem forward {p q r : Pos} {d : FnDecl} {o : Val}
     rw [evalAt.eq_def]
     simp [local_,show isUpper "use_" = false by decide,lookup,defn,no]
     rw [evalAt.eq_def]
-    simp [local_,special,show isUpper "get" = false by decide,applyNil]
+    simp [local_,show isUpper "get" = false by decide,applyNil]
   constructor
   · rintro ⟨n,ev⟩
     exact ⟨n,(step n).symm.trans (evalUp (Nat.le_add_right n 2) ev)⟩

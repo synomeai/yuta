@@ -88,7 +88,6 @@ inductive Equation (D : Language) : String → Context → Prop where
 inductive Ordinary (Γ : Context) (xs : List Syn) : Syn → Prop where
   | localName : local_ Γ x ts = some pair → Ordinary Γ xs (.name p x ts)
   | name : local_ Γ x ts = none → isUpper x = false → (x == "refl") = false →
-      special "absurd" x ts xs = false → special "inject" x ts xs = false →
       Ordinary Γ xs (.name p x ts)
   | other : (∀ p x ts, f ≠ .name p x ts) → Ordinary Γ xs f
 
@@ -96,7 +95,6 @@ inductive Constructor (Γ : Context) (x : String) : Syn → List Syn → Prop wh
   | bare : local_ Γ x ts = none → isUpper x = true → (x == "refl") = false →
       Constructor Γ x (.name p x ts) []
   | call : local_ Γ x ts = none → isUpper x = true →
-      special "absurd" x ts xs = false → special "inject" x ts xs = false →
       Constructor Γ x (.call p (.name q x ts) xs) xs
 
 /-- A closure is a captured environment and the residual source. -/

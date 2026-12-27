@@ -18,7 +18,7 @@ syntax:
 
 Unknown values are fresh constants, not variables, so nothing here moves
 between contexts. A stuck match splits the comparison into one for each
-constructor. A case that hands a proof of `Z == S(Z)` to `absurd` cannot
+constructor. A case that hands a proof of `Z == S(Z)` to an empty `match` cannot
 happen, so there is nothing to compare in it. When a function takes its own argument apart, compare the
 source body at fresh arguments against a separately type-checked candidate.
 No candidate is used to resolve a constructor or to interpret the source. -/
@@ -45,6 +45,9 @@ structure Case where
   env : UK2.Env
   next : Nat := 0
   parts : Nat := 0
+  /-- Original ground equations and their bottom-up transition table.
+  Keeping the inputs avoids feeding display terms back into the next graph. -/
+  equations : List (Expr × Expr) := []
   facts : List (Expr × Expr) := []
 
 /-- Why a reading stops. -/
@@ -99,16 +102,115 @@ def unmoved (t : Expr) : Expr :=
 termination_by t
 decreasing_by all_goals first | (simp_wf; omega) | (have := List.sizeOf_lt_of_mem ‹_›; simp_wf; omega)
 
-/-- Use the equations of a case until nothing changes. -/
-def settleAt (facts : List (Expr × Expr)) : Nat → Expr → E Expr
-  | 0,_ => throw "the equations of a case do not settle"
-  | n+1,t => do
-    let next ← compute (facts.foldl (fun t (x,y) => replace x y 0 t) t)
-    if next == t then return t else settleAt facts n next
+/-- Count nodes, disregarding the lengths of names. -/
+def nodes : Expr → Nat
+  | .pi _ _ a b | .lam _ _ a b | .sigma _ _ a b | .app a b => 1 + nodes a + nodes b
+  | .pack a b c | .split a b c => 1 + nodes a + nodes b + nodes c
+  | .intro _ _ xs | .fam _ xs => 1 + (xs.map nodes).sum
+  | .elim _ _ m bs x => 1 + nodes m + nodes x + (bs.map nodes).sum
+  | _ => 1
+termination_by t => t
+decreasing_by all_goals first | (simp_wf; omega) | (have := List.sizeOf_lt_of_mem ‹_›; simp_wf; omega)
 
-/-- The normal form of a term, with every name unfolded and with what is known in the case. -/
+abbrev Equations := List (Expr × Expr)
+
+/-- A state of the bottom-up tree automaton is a term in its class.
+An absent transition builds an ordinary term from the child states. -/
+def target (fs : Equations) (t : Expr) := (fs.lookup t).getD t
+
+def layer (f : Expr → Expr) : Expr → Expr
+  | .pi k b a t => .pi k b (f a) (f t)
+  | .lam k b a t => .lam k b (f a) (f t)
+  | .sigma b c a t => .sigma b c (f a) (f t)
+  | .app a t => .app (f a) (f t)
+  | .pack a x y => .pack (f a) (f x) (f y)
+  | .split x m b => .split (f x) (f m) (f b)
+  | .fam k xs => .fam k (xs.map f)
+  | .intro k i xs => .intro k i (xs.map f)
+  | .elim k r m bs x => .elim k r (f m) (bs.map f) (f x)
+  | t => t
+
+def canon (fs : Equations) (t : Expr) : Expr :=
+  target fs <| match t with
+  | .pi k b a u => .pi k b (canon fs a) (canon fs u)
+  | .lam k b a u => .lam k b (canon fs a) (canon fs u)
+  | .sigma b c a u => .sigma b c (canon fs a) (canon fs u)
+  | .app a u => .app (canon fs a) (canon fs u)
+  | .pack a x y => .pack (canon fs a) (canon fs x) (canon fs y)
+  | .split x m b => .split (canon fs x) (canon fs m) (canon fs b)
+  | .fam k xs => .fam k (xs.map (canon fs))
+  | .intro k i xs => .intro k i (xs.map (canon fs))
+  | .elim k r m bs x => .elim k r (canon fs m) (bs.map (canon fs)) (canon fs x)
+  | t => t
+termination_by t
+decreasing_by all_goals first | (simp_wf; omega) | (have := List.sizeOf_lt_of_mem ‹_›; simp_wf; omega)
+
+theorem canon_layer (fs : Equations) (t : Expr) :
+    canon fs t = target fs (layer (canon fs) t) := by
+  rw [canon.eq_def]; cases t <;> rfl
+
+/-- Did the new computation expose this key? -/
+def containsState (s t : Expr) : Bool :=
+  s == t || match t with
+  | .pi _ _ a b | .lam _ _ a b | .sigma _ _ a b | .app a b => containsState s a || containsState s b
+  | .pack a b c | .split a b c => containsState s a || containsState s b || containsState s c
+  | .intro _ _ xs | .fam _ xs => xs.any (containsState s)
+  | .elim _ _ m bs x => containsState s m || bs.any (containsState s) || containsState s x
+  | _ => false
+termination_by t
+decreasing_by all_goals first | (simp_wf; omega) | (have := List.sizeOf_lt_of_mem ‹_›; simp_wf; omega)
+
+def support (fs : Equations) (v : Expr) := fs.map fun p => containsState p.1 v
+
+/-- Only in the termination argument. No power set is built at runtime. -/
+def masks : Nat → List (List Bool)
+  | 0 => [[]]
+  | n+1 => (masks n).map (false :: ·) ++ (masks n).map (true :: ·)
+
+def remaining (fs : Equations) : List (List Bool) → List (List Bool)
+  | [] => masks fs.length
+  | x::xs => (remaining fs xs).erase x
+
+theorem freshMask {fs : Equations} {v seen} (h : support fs v ∉ seen) :
+    (remaining fs (support fs v :: seen)).length < (remaining fs seen).length := by
+  have mem : support fs v ∈ remaining fs seen := by
+    induction seen with
+    | nil =>
+      rw [remaining]; clear h
+      induction fs with
+      | nil => simp [support,masks]
+      | cons a fs ih =>
+        simp only [List.length_cons,masks,List.mem_append, List.mem_map]
+        cases q : containsState a.1 v
+        · exact .inl ⟨_,ih,by simp [support,q]⟩
+        · exact .inr ⟨_,ih,by simp [support,q]⟩
+    | cons a seen ih =>
+      simp only [List.mem_cons,not_or] at h
+      exact (List.mem_erase_of_ne h.1).mpr (ih h.2)
+  rw [remaining,List.length_erase_of_mem mem]
+  have := List.length_pos_of_mem mem
+  omega
+
+/-- Kernel reduction can expose a different set of keys, even when
+it grows a term. Between first visits to such sets require strict
+descent. This does not complete the combined reduction system. -/
+def reduceWith (fs : Equations) (seen : List (List Bool)) (t : Expr) : E Expr := do
+  let u := canon fs t
+  if u == t then return t
+  let v ← compute u
+  if v == u || v == t then return u
+  if _h : nodes v < nodes t then reduceWith fs seen v else
+  if _h : support fs t ∉ seen then reduceWith fs (support fs t :: seen) v else return canon fs v
+termination_by ((remaining fs seen).length, nodes t)
+decreasing_by
+  · exact Prod.Lex.right _ _h
+  · exact Prod.Lex.left _ _ (freshMask _h)
+
+def settleAt (facts : Equations) (t : Expr) : E Expr :=
+  if facts.isEmpty then .ok t else reduceWith facts [] t
+
 def settleIn (defs : List (String × Expr)) (facts : List (Expr × Expr)) (t : Expr) : E Expr := do
-  settleAt facts 64 (← compute (unmoved (← compute (expand defs t))))
+  settleAt facts (← compute (unmoved (← compute (expand defs t))))
 
 def settle (t : Expr) : R Expr := do ofE (settleIn (← read).w.defs (← get).facts t)
 
@@ -131,8 +233,6 @@ def part (a : Expr) : R Expr := do
 
 /-- Request the shapes of a neutral value. -/
 def openUp (v a : Expr) : R α := throw (.open_ v a)
-
-def unreachable : R α := throw .never
 
 /-- `t` under one new binder that stands for the constant `c`. -/
 def bindIn (c t : Expr) : R Expr := do
@@ -329,7 +429,7 @@ def below (c : Expr) (x : R Expr) : R Expr := do
     | .open_ v a => do
       if ← opens c v a then throw (.open_ v a)
       throw (.wrong "a match in this type cannot be compared")
-    | .never => throw (.wrong "absurd cannot be used in a type")
+    | .never => throw (.wrong "a case that cannot happen has no value in a type")
     | s => throw s
 
 /-- The equality that `a` is: its family, the indices of its type and its two sides. -/
@@ -341,7 +441,106 @@ def equation (p : Pos) (m : String) (a : Expr) : R (String × List Expr × Expr 
 
 /-! Cases -/
 
-/-- Learn what two equal indices say about unknown values. `none` when they
+namespace Ground
+
+/-- Terms in equations are ground (the local names are constants).
+The pool contains even the intermediate nodes of nested applications. -/
+def collect (seen : List Expr) (t : Expr) : List Expr :=
+  if seen.contains t then seen else
+  let acc := t :: seen
+  match t with
+  | .pi _ _ a b | .lam _ _ a b | .sigma _ _ a b | .app a b => collect (collect acc a) b
+  | .pack a b c | .split a b c => collect (collect (collect acc a) b) c
+  | .fam _ xs | .intro _ _ xs => xs.foldl collect acc
+  | .elim _ _ m bs x => collect (bs.foldl collect (collect acc m)) x
+  | _ => acc
+termination_by t
+decreasing_by all_goals first | (simp_wf; omega) | (have := List.sizeOf_lt_of_mem ‹_›; simp_wf; omega)
+
+def pool (fs : Equations) : List Expr :=
+  (fs.foldl (fun ts (a,b) => collect (collect ts a) b) []).reverse
+
+/-- Prefer states whose outer form can be inspected. This is a choice of
+display name only. Edges are looked up once, never followed recursively. -/
+def rank : Expr → Nat
+  | .intro .. | .pack .. | .lam .. | .pi .. | .sigma .. | .fam .. => 0
+  | .global _ => 1
+  | _ => 2
+
+def redirect (r : Equations) (a b : Expr) : Equations :=
+  (a,b) :: r.map fun (t,u) => (t,if u == a then b else u)
+
+def join (r : Equations) (p : Expr × Expr) : Equations :=
+  let a := target r p.1
+  let b := target r p.2
+  if a == b then r else
+  if rank a < rank b then redirect r b a else redirect r a b
+
+def edges (ts : List Expr) (r : Equations) : Equations :=
+  ts.map fun t => (layer (target r) t,target r t)
+
+/-- Two transitions with the same input, or two constructors in the
+same class. The latter also give equations between corresponding fields. -/
+def consequences (p q : Expr × Expr) : Equations :=
+  if p.1 == q.1 then [(p.2,q.2)] else
+  if p.2 != q.2 then [] else
+  match p.1,q.1 with
+  | .intro _ _ xs,.intro _ _ ys => xs.zip ys
+  | _,_ => []
+
+/-- A pair of identity transitions cannot force a union. -/
+def pending (fs : Equations) : Option (Expr × Expr) :=
+  (fs.filter (fun p => p.1 != p.2)).findSome? fun p =>
+    fs.findSome? fun q => (consequences p q).find? fun (x,y) => x != y
+
+/-- Each union removes one distinct state of the finite subterm pool. -/
+def close (ts : List Expr) (r : Equations) : List Expr → Equations
+  | [] => r
+  | _::rest =>
+    match pending (edges ts r) with
+    | none => r
+    | some p => close ts (join r p) rest
+
+def transitionTable (ts : List Expr) (r : Equations) : Equations :=
+  (edges ts r).filter fun p => p.1 != p.2
+
+def clash : Expr × Expr → Bool
+  | (.intro _ i _, .intro _ j _) => i != j
+  | _ => false
+
+def model (table fs : Equations) :=
+  fs.all fun (x,y) => canon table x == canon table y
+
+/-- A table of constructor assignments often already is a model. -/
+def direct (fs : Equations) :=
+  fs.all (fun p => !(p.1 matches .intro ..)) && model fs fs
+
+def compile (fs : Equations) : Option Equations :=
+  let ts := pool fs
+  let r := close ts (fs.foldl join []) ts
+  if r.any clash then none else some (transitionTable ts r)
+
+/-- Check the defining equations of the finite algebra. This certificate
+also suffices for contexts that were not in the original subterm pool. -/
+def solve (fs : Equations) : Except Stop Equations :=
+  if direct fs then .ok fs else
+  match compile fs with
+  | none => .error .impossible
+  | some table =>
+    if model table fs && model table table then .ok table else .error (.wrong "invalid case congruence")
+
+end Ground
+
+def learn (x y : Expr) : R Unit := fun _ s =>
+  let equations := (x,y)::s.equations
+  match Ground.solve equations with
+  | .error e => .error e
+  | .ok fs => .ok ((),{s with equations, facts := fs})
+
+def openedAt (facts : Equations) (t : Expr) : Expr :=
+  if facts.isEmpty then t else canon facts t
+
+/-- Learn what two equal indices say about unknown values. `false` when they
 cannot be equal. -/
 def agree (fuel : Nat) (a b : Expr) : R Bool :=
   match fuel with
@@ -354,8 +553,8 @@ def agree (fuel : Nat) (a b : Expr) : R Bool :=
   | .intro _ i xs,.intro _ j ys =>
     if i != j || xs.length != ys.length then return false
     (xs.zip ys).allM fun (x,y) => agree fuel x y
-  | .intro ..,_ => modify fun s => {s with facts := s.facts ++ [(b,a)]}; return true
-  | _,_ => modify fun s => {s with facts := s.facts ++ [(a,b)]}; return true
+  | .intro ..,_ => learn b a; return true
+  | _,_ => learn a b; return true
 
 /-- New constants for the fields of a constructor, the last one first. -/
 def partsOf (k : String) : List Field → List Expr → R (List Expr)
@@ -364,12 +563,10 @@ def partsOf (k : String) : List Field → List Expr → R (List Expr)
     let x ← part (subst seen (f.binding k).ty)
     partsOf k fs (x::seen)
 
-def learn (v t : Expr) : R Unit := modify fun s => {s with facts := s.facts ++ [(v,t)]}
-
 /-- The case where `v`, of the type `k ix`, has constructor `j`. -/
 def shapeOf (v : Expr) (k : String) (ix : List Expr) (row : Row) (j : Nat) : R Unit := do
   let seen ← partsOf k row.fields []
-  if ← (ix.zip row.result).allM fun (i,r) => agree deep i (subst seen r) then learn v (.intro k j seen.reverse)
+  if ← (ix.zip row.result).allM fun (i,r) => agree deep i (subst seen r) then learn (← settle v) (.intro k j seen.reverse)
   else throw .impossible
 
 /-- Every shape that an unknown value can have, each as its own case. -/
@@ -382,6 +579,7 @@ def shapes (v a : Expr) : R (List (R Unit)) := do
       learn v (.pack (.sigma b c s t) x y)]
   | .fam k ix =>
     let f ← ofE (family (← get).env k)
+    if isEq k then return f.rows.zipIdx.map fun (row,j) => shapeOf v k ix row j
     let some inst := (← read).w.instOf k ix | throw (.wrong "match on another type")
     if inst.opaque_ then throw (.wrong "match on a type without known constructors")
     return f.rows.zipIdx.filterMap fun (row,j) =>
@@ -409,13 +607,6 @@ def everywhere (n : Nat) (x : R Unit) : R Unit := fun v start => do
 /-- How many steps to compare by names, before both sides are unfolded. -/
 private def steps : Nat := 1000
 
-/-- The term with the values that a case has opened, not computed. -/
-def openedAt (facts : List (Expr × Expr)) : Nat → Expr → Expr
-  | 0,t => t
-  | n+1,t =>
-    let next := facts.foldl (fun t (x,y) => replace x y 0 t) t
-    if next == t then t else openedAt facts n next
-
 /-- Whether two terms are equal by their names, without unfolding all of them.
 Unfolding every name can make a term that no memory holds, so this comes first.
 A yes is what full normal forms would say (`UK3.Names.similarTells`); a no says
@@ -426,10 +617,10 @@ def byName (bodies : UK3.Names.Bodies) (l r : Expr) : Bool := (UK3.Names.similar
 
 def look (bodies : UK3.Names.Bodies) (defs : List (String × Expr)) (facts : List (Expr × Expr))
     (l r : Expr) : E (Bool × Expr × Expr) := do
-  let opened := openedAt (facts.filter (·.1 matches .global _)) 64
+  let opened := openedAt (facts.filter (·.1 matches .global _))
   if byName bodies (opened l) (opened r) then return (true,l,r)
-  let l ← settleIn defs facts (opened l)
-  let r ← settleIn defs facts (opened r)
+  let l ← settleIn defs facts l
+  let r ← settleIn defs facts r
   return (l == r,l,r)
 
 
@@ -627,7 +818,7 @@ def type (fuel : Nat) (e : Syn) : R Expr :=
   | 0 => tooDeep
   | fuel+1 => do
   try written fuel e catch
-    | .never => wrong e.pos "absurd cannot be used in a type"
+    | .never => wrong e.pos "a case that cannot happen has no value in a type"
     | s => throw s
 
 def written (fuel : Nat) (e : Syn) : R Expr :=
@@ -707,12 +898,10 @@ def armsOf (fuel : Nat) (p : Pos) (same : List (String × Expr × Expr)) (v a : 
     within (vars ++ same) (term fuel b want)
   | [] => do
     if let .fam k ix ← settle a then
-      if let some i := (← read).w.instOf k ix then
-        if !i.opaque_ && (← ofE (family (← get).env k)).rows.isEmpty then unreachable
-        -- The indices can exclude every row. A known constructor means
-        -- that a reachable arm is missing, even on a retry.
-        let v ← settle v
-        if !i.opaque_ && !(v matches .intro ..) then openUp v (.fam k ix)
+      -- No arm may be left out by mistake: every case that can be is refused.
+      let known := ((← read).w.instOf k ix).any (!·.opaque_)
+      let v ← settle v
+      if (known || isEq k) && !(v matches .intro ..) then openUp v (.fam k ix)
     wrong p "no case fits this value"
 
 /-- A function type, from its parameters as written. -/
@@ -748,11 +937,6 @@ def term (fuel : Nat) (e : Syn) (want : Option Expr) : R (Expr × Expr) :=
     function fuel p x ts [] want
   | .call p (.name q x ts) xs =>
     if let some (f,a) := local_ (← read).vars x ts then return ← apply fuel p f a xs
-    if special "absurd" x ts xs then
-      let [x] := xs | wrong p "absurd needs an equation"
-      let (_,_,.intro _ i _,.intro _ j _) ← equation p "absurd needs an equation" (← term fuel x none).2 | wrong p "absurd needs two constructors"
-      if i == j then wrong p "absurd needs two different constructors"
-      return ← unreachable
     if isUpper x then return ← build fuel q x xs want
     function fuel q x ts xs want
   | .call p f xs =>
@@ -855,7 +1039,6 @@ def function (fuel : Nat) (p : Pos) (x : String) (ts : List Syn) (xs : List Syn)
   match fuel with
   | 0 => tooDeep
   | fuel+1 => do
-  if special "inject" x ts xs then wrong p s!"{x} cannot be compared here; give this proof a law of its own" else
   let v ← read
   let some (m,d) := ownerOf v x | wrong p s!"unknown name {x}"
   let base := baseOf v m d
@@ -897,6 +1080,12 @@ def bindPat (fuel : Nat) (q : Pat) (v a : Expr) : R (Option (List (String × Exp
     return some (ys ++ xs)
   | .ctor p c args =>
     let .fam k ix ← settle a | wrong p "a constructor pattern for another type"
+    if isEq k then
+      unless c == "refl" && args.isEmpty do wrong p s!"{c} builds another type"
+      let _ ← ofE (family (← get).env k)
+      let u ← settle v
+      let .intro .. := u | openUp u (.fam k ix)
+      return some []
     let some inst := (← read).w.instOf k ix | wrong p "a constructor pattern for another type"
     let some (_,j) := inst.ctors.find? (·.1 == c) | wrong p s!"{c} builds another type"
     let v ← settle v
@@ -993,17 +1182,12 @@ def proofOnly : Expr → Bool
   | .sigma _ _ a t => proofOnly a && proofOnly t
   | _ => false
 
-/-- Whether the reader can read the body of a law. There is no reading of
-`inject(e)`. -/
-def readable (d : FnDecl) : Bool := !((d.body.map (·.refs (d.params.map Param.name))).getD []).contains "inject"
-
 /-- The bodies of the functions, and of the laws that they take a value from: what
 such a law returns is part of what the function computes. The cases of a law
-have names of their own. A law that the reader cannot read stays an unknown
-value, so its body is not compared. -/
+have names of their own. -/
 def running (w : World) : List (String × Expr) :=
   let told := w.fns.filterMap fun (k,(e : FnEntry)) => match e.state with
-    | .done f => if f.law && readable e.decl && !((compute (expand w.defs f.ty)).toOption.any proofOnly) then some k else none
+    | .done f => if f.law && !((compute (expand w.defs f.ty)).toOption.any proofOnly) then some k else none
     | _ => none
   let part := fun (l x : String) => x == l || x.startsWith (l ++ ".case ")
   let used := if told.isEmpty then [] else w.env.globals.foldl (fun used g =>
@@ -1099,7 +1283,7 @@ def compareWith (H : Hints) (all : List Module) (w : World) (only : Option Strin
     | .ok _ => (pure () : Err Unit)
     | .error (.wrong m) => throw s!"the translation differs from its source, or could not be compared: {m}"
     | .error (.open_ ..) => throw "a match in this type cannot be compared"
-    | .error (.never) | .error .impossible => throw "absurd cannot be used in a type"
+    | .error (.never) | .error .impossible => throw "a case that cannot happen has no value in a type"
   let w := {w with defs := running w}
   unless w.sorted do throw "types that share a family are not told apart"
   let checked := bodiesOf w
