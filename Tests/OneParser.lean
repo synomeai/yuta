@@ -83,13 +83,19 @@ private partial def many (item : Value → E α) (v : Value) : E (List α) := do
   | _ => return []
 
 private def text (v : Value) : E String := return (← tok n toks v).text
-private def variable_ (v : Value) : E String := return (match ← text n toks v with | "_" => "" | x => x)
+
+/-- Only introductions need a fresh name. References keep their version. -/
+private def newName (v : Value) : E Tok := do
+  let t ← tok n toks v
+  if t.text.contains '@' then bad else return t
+
+private def variable_ (v : Value) : E String := return (match (← newName n toks v).text with | "_" => "" | x => x)
 private def usage (v : Value) : E (Option Mode) := return (← may n (text n toks) v).bind (usages.lookup ·)
 
 private partial def pat (v : Value) : E Pat := do
   match ← title n v with
   | ("Any",[t]) => return .wild (← tok n toks t).pos
-  | ("Var",[t]) => let t ← tok n toks t; return .var t.pos t.text
+  | ("Var",[t]) => let t ← newName n toks t; return .var t.pos t.text
   | ("Make",[t,ps]) => let t ← tok n toks t; return .ctor t.pos t.text (← many n pat ps)
   | ("Both",[t,a,b]) => return .tuple (← tok n toks t).pos (← pat a) (← pat b)
   | _ => throw "expected a pattern"
@@ -135,22 +141,23 @@ end
 
 private def ctor (v : Value) : E Ctor := do
   let ("Ctor",[t,ps,r,a]) ← title n v | throw "expected a constructor"
-  let t ← tok n toks t
+  let t ← newName n toks t
   return ⟨t.pos,t.text,← params n toks ps,← may n (syn n toks) r,(← may n (text n toks) a).bind (·.toNat?)⟩
 
-private def item (v : Value) : E Item := do
+private def item (fillingVersion : Bool) (v : Value) : E Item := do
   let (c,xs) ← title n v
+  let itemName := if fillingVersion then tok n toks else newName n toks
   let types := fun v => do
-    let ts ← many n (text n toks) v
+    let ts ← many n (fun x => Tok.text <$> newName n toks x) v
     distinct ts
     return ts
   match c,xs with
   | "Using",[t] => let t ← tok n toks t; return .use t.pos t.text
   | "Type",[k,t,ts,ps,cs] =>
-    let t ← tok n toks t
+    let t ← itemName t
     return .data ⟨t.pos,t.text,(← text n toks k) == "data",← types ts,← params n toks ps,← may n (many n (ctor n toks)) cs⟩
   | "Def",[k,t,ts,ps,r,b] =>
-    let t ← tok n toks t
+    let t ← itemName t
     return .fn ⟨t.pos,t.text,(← text n toks k) == "law",← types ts,← params n toks ps,← may n (syn n toks) r,← may n (syn n toks) b⟩
   | _,_ => throw "expected a declaration"
 
@@ -162,10 +169,9 @@ private def module (v : Value) : E Module := do
     let ("Adopt",[t,i,e]) ← title n v | throw "expected an adoption"
     let evidence ← may n (text n toks) e
     return (⟨(← tok n toks t).pos,← text n toks i,evidence.map fun x => if isUpper x then x else "?" ++ x⟩ : Adoption)) a
-  let m : Module := ⟨k.pos,role,← text n toks x,← may n (text n toks) o,← may n (text n toks) b,← many n (item n toks) is,adoption⟩
-  if m.name.contains '@' || (!m.of.any (·.contains '@') &&
-      m.items.any fun i => !(i matches .use ..) && i.name.contains '@') then bad
-  return m
+  let target ← may n (text n toks) o
+  let items ← many n (item n toks (target.any (·.contains '@'))) is
+  return ⟨k.pos,role,(← newName n toks x).text,target,← may n (text n toks) b,items,adoption⟩
 end
 
 /-- The parser `by_` with the grammar of yuta. Its laws are checked by `yuta`. -/
@@ -263,6 +269,12 @@ def run (by_ : String) : IO Unit := do
   for t in ["fn f: B { A.0 }","fn f: B { A.0(x) }","fn f(b: B): B { match b { A.0 => 1; A.1(x) => x; } }","data D { A.0; }","fn A.0: B { x }",
       "data D { K = A.0; }","fn f: A.0 { x }","fn f(A.0: B): B { x }"] do
     if ← compare w names parser t s!"Library L \{ {t} }" then good := good+1 else bad := bad+1
+  -- Versioned references are allowed, including the names of holes being filled.
+  for t in ["Spec S { data B { L@2; } }", "Spec S { data B { L(x@2: T); } }",
+      "Spec S { fn f[A@2](x: A): A; }", "Spec S { fn f(x@2): T; }",
+      "Library M { fn f { let L(x@2) = a; x } }", "Library M { fn f { match a as e@2 { L => a; } } }",
+      "Library M { use S@2; fn f: B@2 { L@2 } }", "Proof P : S@2 { law a@2 { refl } }"] do
+    if ← compare w names parser t t then good := good+1 else bad := bad+1
   -- What names a module.
   for t in ["Spec S@2 {}","Spec S { fn f@2: T; }","Library l { }","Library L { use m; }","Library L { use M; }","Impl i : S { }","Impl I : s { }","Impl I : S { }",
       "Proof P : S(i) { }","Proof P : S(I) { }","Library refl { }","Library L { use M.N; }",
