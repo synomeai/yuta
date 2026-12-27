@@ -352,4 +352,47 @@ def lexSearch (count : Nat) (broken : Bool) : IO Unit := do
       throw (IO.userError s!"lex #{i}: {src}\n{repr compared}\n{s.wrong}, skipped {s.skipped}")
   IO.println s!"lex (broken={broken}): {count} generated, {count} accepted ({lists} lists, {deep} deep), {calls} calls, {wrong} differ, {noticed} programs flagged by reread"
 
+/-- Every generated function opens a known nonempty tail, sometimes twice.
+The mutant returns another field of the same type and keeps the same tail. -/
+def nestedProgram : G (String × String × Bool × Bool) := do
+  let linear ← chance 2
+  let deep ← chance 2
+  let depth := if deep then 3 else 2
+  let (z,s) ← pick [("Z","S"),("Leaf","Fork")]
+  let (e,c) ← pick [("E","C"),("Nil","Cons")]
+  let decl := if linear then "type" else "data"
+  let names ← pick [["x","y","z"],["z","x","y"],["y","z","x"]]
+  let fields := names.take depth
+  let pat := fields.zipIdx.foldr (fun (x,i) t => s!"{c}(m{i}, {x}, {t})") "r"
+  let len := fields.foldl (fun t _ => s!"{s}({t})") "n"
+  let i ← pick (List.range depth)
+  let flip ← chance 2
+  let src := fun x =>
+    let bit := if flip then s!"match {x} \{ T => F; F => T; }" else x
+    s!"Library M \{ data I \{ {z}; {s}(I); } data B \{ T; F; }
+      {decl} V(n: I) \{ {e}: V({z}); {c}(index n: I, B, V(n)): V({s}(n)); }
+      fn f(index n: I, v: V({len})): (B, V(n)) \{ match v \{ {pat} => ({bit}, r); } } }"
+  return (src fields[i]!,src fields[(i+1)%depth]!,linear,deep)
+
+def nestedSearch (count : Nat) (broken : Bool) : IO Unit := do
+  let mut g := mkStdGen 1
+  let mut (linear,deep,calls,wrong,noticed) := (0,0,0,0,0)
+  for i in List.range count do
+    let ((src,other,once,three),next) := nestedProgram.run g
+    g := next
+    if once then linear := linear+1
+    if three then deep := deep+1
+    let all ← IO.ofExcept (parse "" src)
+    let b ← IO.ofExcept (build (← IO.ofExcept (parse "" (if broken then other else src))))
+    let compared := Reread.everything all b
+    let t := SourceMeaning.suite all b.world 8 4
+    let n := t.same + t.wrong.length
+    calls := calls + n
+    wrong := wrong + t.wrong.length
+    if !compared.isOk then noticed := noticed+1
+    unless n > 0 && t.skipped.isEmpty && compared.isOk == !broken && t.wrong.isEmpty == !broken &&
+        t.wrong.all (·.contains ": source ") do
+      throw (IO.userError s!"nested #{i}: {src}\n{repr compared}\n{n} calls, {t.wrong}, skipped {t.skipped}")
+  IO.println s!"nested (broken={broken}): {count} generated, {count} accepted ({linear} linear, {deep} three levels), {calls} calls, {wrong} differ, {noticed} programs flagged by reread"
+
 end Tests.SourceSearch

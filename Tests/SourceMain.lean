@@ -2,6 +2,8 @@ import Tests.PartReading
 
 /-- The examples first, then `N` random programs. -/
 def main (args : List String) : IO Unit := do
+  if let "nested"::n::more := args then
+    return ← Tests.SourceSearch.nestedSearch (n.toNat?.getD 400) (more == ["broken"])
   if let "lex"::n::more := args then
     return ← Tests.SourceSearch.lexSearch (n.toNat?.getD 400) (more == ["broken"])
   if let "holes"::args := args then

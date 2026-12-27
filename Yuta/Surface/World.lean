@@ -448,7 +448,8 @@ structure RecSite where
   fn : String
   /-- Position of the argument that gets smaller. -/
   at_ : Nat
-  arity : Nat
+  /-- Original telescope in declaration order, independent of branch binders. -/
+  params : List Binder
   /-- Positions that the recursive result still takes. -/
   open_ : List Nat
   part : Expr
@@ -458,6 +459,8 @@ structure RecSite where
   /-- Earlier coordinates must still be the values of these enclosing cases. -/
   fixed : List (Nat × Expr) := []
   deriving Inhabited
+
+def RecSite.arity (r : RecSite) := r.params.length
 
 /-- A call that waits for the value of a variable, such as `f(n, _)` with
 unknown `n`, spelled out in full. A law speaks of it as the variable `name`,

@@ -284,13 +284,13 @@ private partial def learn (n : String) (ty : Expr) (label : String := "") : F Un
     for (x,c) in terms do addValue ⟨c,.global x,1⟩
     for (x,c) in claims do learn x c
   | .fam k ix =>
-    match clashing goal with
-    | some ((_,i,xs),(_,j,ys)) =>
-      if i != j then return ← finish (call "absurd" [name n]) [n]
-      let parts ← (xs.zip ys).mapM fun (a,b) => return (← fresh "h",a,b)
-      let some (_,f) := (match xs with | [] => none | _ => (sides goal).bind fun (a,_) => match a with | .intro d _ _ => w.env.families.lookup d | _ => none) | return
+    match equationStep goal with
+    | .clash .. => return ← finish (call "absurd" [name n]) [n]
+    | .fields d i pairs =>
+      if pairs.isEmpty then return
+      let parts ← pairs.mapM fun (a,b) => return (← fresh "h",a,b)
+      let some (_,f) := w.env.families.lookup d | return
       let some row := f.rows[i]? | return
-      let d := match sides goal with | some (.intro d _ _,_) => d | _ => ""
       -- Only fields whose types do not depend on the others.
       let types := row.fields.map fun f => (f.binding d).ty
       if types.any (anyVar fun _ => true) then return
@@ -305,7 +305,7 @@ private partial def learn (n : String) (ty : Expr) (label : String := "") : F Un
       line {gives := parts.map (·.1), uses := [n], wrap := .bind {} none pat none (call "inject" [name n])
             says := some (text,"")}
       for (x,e,_,_) in found do learn x e
-    | none =>
+    | .bind .. | .wait =>
       if (sides goal).isSome then
         let some r := oriented ⟨n,goal⟩ |
           if let some t ← endless n goal then

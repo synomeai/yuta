@@ -1,3 +1,4 @@
+import Yuta.Surface.Indices
 import Yuta.Surface.Take
 import Yuta.Surface.Names
 import Yuta.Surface.Written
@@ -99,103 +100,6 @@ def Rule.bindVars (r : Rule) (s : Scope) (xs : List Expr) : Scope :=
 
 private def plain : Pat → Bool | .wild _ | .var .. => true | _ => false
 
-/-- What an index of the matched value says about it. An index built from
-constructors has a shape, as far as every constructor of the type says what is
-there. The rest of an index, a variable or a call, has none. -/
-inductive IndexShape where
-  | plain (e : Expr)
-  /-- The same, with a proof in family `q` that the index is `e`. -/
-  | same (q : String) (e : Expr)
-  | made (family : String) (tag : Nat) (parts : List IndexShape)
-  deriving Inhabited
-
-/-- What the parts of a shape are where the index is `result`. Nothing if it
-cannot be, so that the case never happens. -/
-partial def IndexShape.solve : IndexShape → Expr → Option (List (Expr × Expr))
-  | .plain e,r | .same _ e,r => some [(e,r)]
-  | .made _ i ps,.intro _ j rs =>
-    if i != j then none else return (← (ps.zip rs).mapM fun (p,r) => p.solve r).flatten
-  | .made ..,_ => none
-
-/-- The shapes of `index`, where the values of the type have one of `results`.
-An index says something only about the values that the ones before it allow. -/
-partial def shapesFrom (w : World) (results : List (List Expr)) : List Expr → List IndexShape
-  | [] => []
-  | x::xs =>
-    let column := results.filterMap List.head?
-    let shape := match x with
-      | .intro d i ps =>
-        if column.all (· matches .intro ..) && (w.env.families.lookup d).any (·.2.indices.isEmpty) then
-          .made d i (shapesFrom w (column.filterMap fun
-            | .intro _ j ys => if i == j then some ys else none
-            | _ => none) ps)
-        else .plain x
-      | _ => .plain x
-    shape :: shapesFrom w (results.filterMap fun
-      | y::ys => if (shape.solve y).isSome then some ys else none
-      | [] => none) xs
-
-partial def IndexShape.parts : IndexShape → List Expr
-  | .plain e | .same _ e => [e]
-  | .made _ _ ps => ps.flatMap IndexShape.parts
-
-/-- Whether an equation between a value and an index can never hold. -/
-def apart : Expr → Expr → Bool
-  | .intro _ i _,.intro _ j _ => i != j
-  | _,_ => false
-
-def solveAll (shapes : List IndexShape) (result : List Expr) : Option (List (Expr × Expr)) :=
-  return (← (shapes.zip result).mapM fun (p,r) => p.solve r).flatten
-
-/-- A function from a value of family `k` to a type, which a match on its
-indices computes. Where the indices have the wanted shapes it is `leaf`,
-in terms of their parts. Anywhere else it is the type of the value itself, so
-a branch that cannot happen gives its value back. `items` are the parts of the
-indices still to look at, and there are `depth` binders so far. -/
-partial def shapeMotive (k : String) (sort : Expr) (leaf : Nat → List (Expr × Expr) → Expr)
-    (depth : Nat) (idx : List Expr) (done : List (Expr × Expr)) : List (Expr × IndexShape) → M Expr
-  | [] => return .lam .many .index (.fam k idx) (leaf (depth+1) (done.map fun (z,e) => (lift 1 z,e)))
-  | (z,.plain e)::rest | (z,.same _ e)::rest => shapeMotive k sort leaf depth idx (done ++ [(z,e)]) rest
-  | (z,.made d i ps)::rest => do
-    let f : Family ← family (← get).env d
-    let large := .lam .many .index (.fam d []) (.pi .many .index
-      (.fam k (idx.map fun t => replace (lift 1 z) (.var 0) 0 (lift 1 t))) sort)
-    let bits := f.rows.map fun row => row.fields.map fun _ => false
-    let arms ← (f.rows.zipIdx.zip bits).mapM fun ((row,j),mask) => do
-      let b ← branchScope d row mask large
-      let n := b.ctx.length
-      let parts := b.originals.reverse
-      let up := fun t => replace (lift n z) (.intro d j parts) 0 (lift n t)
-      let idx := idx.map up
-      if i != j then return b.abstractBody (.lam .many .index (.fam k idx) (.fam k (idx.map (lift 1))))
-      let rest := parts.zip ps ++ rest.map fun (z,p) => (up z,p)
-      return b.abstractBody (← shapeMotive k sort leaf (depth+n) idx (done.map fun (z,e) => (up z,e)) rest)
-    return .elim d bits large arms z
-
-/-- The shapes of the indices `ix`, as far as every row says what is there. -/
-def shapesOf (f : Family) (ix : List Expr) : M (List IndexShape) :=
-  return shapesFrom (← get) (← f.rows.mapM (·.result.mapM normal)) ix
-
-/-- Shapes for a match, which also ask for an equation where one case has another
-constructor than the index and one does not say. For `h : Le(n, Z)` the case
-`Le(Z, b)` can happen and `Le(S(a), S(b))` cannot, but no match on the second
-index tells them apart without looking at `b`. -/
-def shapesAsking (s : Scope) (f : Family) (ix : List Expr) : M (List IndexShape) := do
-  let results ← f.rows.mapM (·.result.mapM normal)
-  (← shapesOf f ix).zipIdx.mapM fun
-    | (.plain e@(.intro d i _),n) => do
-      let other := results.any fun r => match r[n]? with | some (.intro _ j _) => i != j | _ => false
-      let .fam _ [] ← normal (← typeOf s e) | return .plain e
-      if !other || isEq d then return .plain e
-      return .same (← eqFamily (.fam d [])).1 e
-    | (shape,_) => return shape
-
-/-- The equations that a motive asks for, where the indices are `at_`. -/
-def asked (shapes : List IndexShape) (at_ : List Expr) : List (String × Expr × Expr) :=
-  (shapes.zip at_).filterMap fun
-    | (.same q e,z) => some (q,z,e)
-    | _ => none
-
 /-- The motive for values of several types that refer to each other. Each type
 has its own result, which may depend on the value. -/
 def sortMotive (k : String) (bodies : List (List Expr × Expr)) : M Expr := do
@@ -211,107 +115,150 @@ def sortMotive (k : String) (bodies : List (List Expr × Expr)) : M Expr := do
   | [] => return .lam .many .index (.fam k []) ((bodies.lookup []).getD (.fam k []))
   | _ => throw "group"
 
-/-- The motive of an elimination, as a function of the family indices and the
-subject. Indices vary with the subject, as far as their shapes say. -/
-def motiveOf (k : String) (shapes : List IndexShape) (sort x goal : Expr) : M Expr := do
+/-- Replay the column tests as large eliminations. A mismatch returns the
+subject's own type. Remaining constructor constraints become equations. -/
+def motiveOf (k : String) (p : Indices) (sort x goal : Expr) : M Expr := do
   let f ← family (← get).env k
-  let n := shapes.length
-  let slots := (List.range n).reverse.map Expr.var
-  let leaf := fun (d : Nat) (parts : List (Expr × Expr)) =>
-    -- A variable may occur inside another index, so variables come last.
-    let (vars,calls) := parts.partition (·.2 matches .var _)
-    (calls ++ vars).foldl (fun g (z,e) => if e matches .intro .. then g else replace (lift d e) z 0 g)
-      (replace (lift d x) (.var 0) 0 (lift d goal))
-  -- The indices themselves are just outside of the value.
-  let leaf := fun (d : Nat) (parts : List (Expr × Expr)) =>
-    let eqs := shapes.filterMap fun | .same q e => (parts.find? (·.2 == e)).map fun (z,_) => (q,z,e) | _ => none
-    eqs.zipIdx.foldr (fun ((q,z,e),i) g => .pi .once reuse (lift i (.fam q [z,lift d e])) g)
-      (lift eqs.length (leaf d parts))
+  let slots := (List.range f.indices.length).reverse.map Expr.var
   let inside := f.indices.foldr (.lam .many .index)
-  if shapes.all (· matches .plain _ | .same ..) then
-    let parts := (slots.map (lift 1)).zip (shapes.flatMap IndexShape.parts)
-    return inside (.lam .many .index (.fam k slots) (leaf (n+1) parts))
+  if p.tests.isEmpty then return inside (← go slots.length slots slots [])
   let at_ := slots.map (lift 1)
-  return inside (.lam .many .index (.fam k slots)
-    (.app (← shapeMotive k sort leaf (n+1) at_ [] (at_.zip shapes)) (.var 0)))
+  return inside (.lam .many .index (.fam k slots) (.app (← go (slots.length+1) at_ at_ p.tests) (.var 0)))
+where
+  go (depth : Nat) (idx parts : List Expr) : List IndexTest → M Expr
+    | [] => do
+      let goal ← if p.parts.any (fun e => !(e matches .var _ | .intro ..)) then normal goal else pure goal
+      let d := depth+1
+      let zs := parts.map (lift 1)
+      let (vars,calls) := (p.parts.zip zs).partition (·.1 matches .var _)
+      let g := (calls ++ vars).foldl (fun g (e,z) =>
+        if e matches .intro .. then g else replace (lift d e) z 0 g)
+        (replace (lift d x) (.var 0) 0 (lift d goal))
+      let wide := p.asks.zipIdx.foldr (fun (⟨i,q,prev,_⟩,j) g =>
+        let rhs := (prev.bind (zs[·]?)).getD (lift d (p.parts[i]?.getD default))
+        .pi .once reuse (lift j (.fam q [zs[i]?.getD default,rhs])) g) (lift p.asks.length g)
+      return .lam .many .index (.fam k idx) wide
+    | ⟨c,d,i,_⟩::rest => do
+      let some z := parts[c]? | throw "missing index"
+      let f ← family (← get).env d
+      let up := fun n r t => replace (lift n z) r 0 (lift n t)
+      let large := .lam .many .index (.fam d []) (.pi .many .index (.fam k (idx.map (up 1 (.var 0)))) sort)
+      let bits := f.rows.map fun row => row.fields.map fun _ => false
+      let arms ← (f.rows.zipIdx.zip bits).mapM fun ((row,j),mask) => do
+        let b ← branchScope d row mask large
+        let n := b.ctx.length
+        let fields := b.originals.reverse
+        let put := up n (.intro d j fields)
+        let idx := idx.map put
+        if i != j then return b.abstractBody (.lam .many .index (.fam k idx) (.fam k (idx.map (lift 1))))
+        return b.abstractBody (← go (depth+n) idx (inPlace (parts.map put) c fields) rest)
+      return .elim d bits large arms z
 
-/-- The two sides of an equation, if both are constructors. -/
-def clashing (a : Expr) : Option ((String × Nat × List Expr) × (String × Nat × List Expr)) :=
-  match a with
-  | .fam k all => match isEq k,all.drop (all.length-2) with
-    | true,[.intro d i us,.intro c j vs] => some ((d,i,us),(c,j,vs))
-    | _,_ => none
-  | _ => none
+def equationStep : Expr → IndexStep
+  | .fam k all => match all.reverse with
+    | y::x::_ => if isEq k then indexStep x y else .wait
+    | _ => .wait
+  | _ => .wait
 
-/-- From `e : u == v`, prove `g u == g v`, where `g` looks at the outer
-constructor of its argument. -/
-def underEquation (s : Scope) (e : Expr) (q : String) (qix : List Expr) (a : Expr)
-    (arm : Nat → Branch → Expr) : M Expr := do
-  let ty ← normal (← typeOf s e)
-  let (.fam p _,some ((d,_),_)) := (ty,clashing ty) | throw "expected an equation between constructors"
+/-- Map both sides of an equation by inspecting their outer constructor.
+The client supplies the type to prove and its proof at reflexivity. -/
+def underEquation (e : Expr) (p d : String) (a : Expr) (arm : Nat → Branch → Expr)
+    (conclusion : (Nat → Expr → Expr) → Nat → Expr) (refl : Expr → Nat → Expr) : M Expr := do
   let f ← family (← get).env d
   let n := f.indices.length
-  let whole := Expr.fam d ((List.range n).reverse.map .var)
   let bits := f.rows.map fun r => r.fields.map fun _ => false
-  let target := f.indices.foldr (.lam .many .index) (.lam .many .index whole (lift (n+1) a))
+  let target := f.indices.foldr (.lam .many .index)
+    (.lam .many .index (.fam d ((List.range n).reverse.map .var)) (lift (n+1) a))
   let arms ← (f.rows.zipIdx.zip bits).mapM fun ((row,j),mask) => do
     let b ← branchScope d row mask target
     return b.abstractBody (arm j b)
   let look := fun (m : Nat) (z : Expr) => Expr.elim d bits (lift m target) (arms.map (lift m)) z
   let eqs ← family (← get).env p
   let m := eqs.indices.length
-  let sides := qix.map (lift (m+1)) ++ [look (m+1) (.var 2),look (m+1) (.var 1)]
   let motive := eqs.indices.foldr (.lam .many .index)
-    (.lam .many .index (.fam p ((List.range m).reverse.map .var)) (.fam q sides))
+    (.lam .many .index (.fam p ((List.range m).reverse.map .var)) (conclusion look (m+1)))
   let some row := eqs.rows.head? | throw "expected an equation"
   let mask := row.fields.map fun _ => false
   let b ← branchScope p row mask motive
   let m := b.ctx.length
-  let step := b.abstractBody (.intro q 0 (qix.map (lift m) ++ [look m (b.originals.headD default)]))
-  return .elim p [mask] motive [step] e
+  return .elim p [mask] motive [b.abstractBody (refl (look m (b.originals.headD default)) m)] e
 
-/-- Close a goal from an equation between two different constructors. A match
-computes a type: `goal -> goal` at the left constructor and `goal` at every
-other one. Moving the identity along the equation gives the goal. -/
-def absurd (s : Scope) (goal e : Expr) : M Expr := do
+def injectFields (s : Scope) (h : Expr) (p d : String) (i : Nat)
+    (ps : List (Expr × Expr)) : M (List (Expr × Expr)) :=
+  ps.zipIdx.mapM fun ((u,v),n) => do
+    let a ← typeOf s u
+    let (q,ix) ← eqFamily a
+    let t ← underEquation h p d a
+      (fun j b => if j == i then b.originals.reverse[n]?.getD default else lift b.ctx.length u)
+      (fun look m => .fam q (ix.map (lift m) ++ [look m (.var 2),look m (.var 1)]))
+      (fun x m => .intro q 0 (ix.map (lift m) ++ [x]))
+    return (t,.fam q (ix ++ [u,v]))
+
+/-- Transport the identity from the left constructor to the right. -/
+def absurd (s : Scope) (goal e : Expr) (p d : String) (i : Nat) : M Expr := do
   let goal ← normal goal
-  let ty ← normal (← typeOf s e)
-  let (.fam p _,some ((d,i,_),_)) := (ty,clashing ty) | throw "expected an equation between constructors"
-  let f ← family (← get).env d
-  let n := f.indices.length
-  let bits := f.rows.map fun r => r.fields.map fun _ => false
-  let large := f.indices.foldr (.lam .many .index)
-    (.lam .many .index (.fam d ((List.range n).reverse.map .var)) (← typeOf s goal))
-  let arms ← (f.rows.zipIdx.zip bits).mapM fun ((row,j),mask) => do
-    let b ← branchScope d row mask large
-    return b.abstractBody (lift b.ctx.length (if j == i then .pi .once lin goal (lift 1 goal) else goal))
-  let look := fun (m : Nat) (z : Expr) => Expr.elim d bits (lift m large) (arms.map (lift m)) z
-  let eqs ← family (← get).env p
-  let m := eqs.indices.length
-  let motive := eqs.indices.foldr (.lam .many .index)
-    (.lam .many .index (.fam p ((List.range m).reverse.map .var))
-      (.pi .once lin (look (m+1) (.var 2)) (look (m+2) (.var 2))))
-  let some row := eqs.rows.head? | throw "expected an equation"
-  let mask := row.fields.map fun _ => false
-  let b ← branchScope p row mask motive
-  let step := b.abstractBody (.lam .once lin (look b.ctx.length (b.originals.headD default)) (.var 0))
-  return .app (.elim p [mask] motive [step] e) (.lam .once lin goal (.var 0))
+  let t ← underEquation e p d (← typeOf s goal)
+    (fun j b => lift b.ctx.length (if j == i then .pi .once lin goal (lift 1 goal) else goal))
+    (fun look m => .pi .once lin (look m (.var 2)) (look (m+1) (.var 2)))
+    (fun x _ => .lam .once lin x (.var 0))
+  return .app t (.lam .once lin goal (.var 0))
 
 /-- Recurse into the children that `to` wants, in the cases that can happen. -/
-def routesTo (f : Family) (shapes : List IndexShape) (to : List Expr → Bool) : M (List (List Bool)) :=
-  f.rows.mapM fun row => do
-    let some _ := solveAll shapes (← row.result.mapM normal) | return row.fields.map fun _ => false
-    return row.fields.map fun
-      | .child _ ix => to ix
-      | .stored .. => false
+def routesTo (f : Family) (p : Indices) (to : List Expr → Bool) : M (List (List Bool)) :=
+  (f.rows.zip p.rows).mapM fun (row,result) => row.fields.mapM fun
+    | .child _ ix => do
+      unless result.isSome && to ix do return false
+      let parts ← ix.mapM normal
+      return (p.tests.foldlM (fun r test => (IndexTest.step test r).join) parts).isSome
+    | .stored .. => pure false
 
-/-- An elimination where no case can happen. -/
-def giveBack (k : String) (f : Family) (motive v : Expr) : M Expr := do
-  let bits := f.rows.map fun row => row.fields.map fun _ => false
-  let arms ← (f.rows.zipIdx.zip bits).mapM fun ((row,j),mask) => do
-    let b ← branchScope k row mask motive
-    return b.abstractBody (.intro k j b.originals.reverse)
-  return .elim k bits motive arms v
+/-- Close the set of changed arguments under dependence, oldest first.
+A stuck call can be abstracted as a whole, never by solving its inputs. -/
+def dependents (s : Scope) (anchors : List Expr) (forced : Nat → Bool)
+    (include_ : Nat → Bool := fun _ => true) : List Nat :=
+  let calls := anchors.filter fun x => !(x matches .var _ | .intro ..)
+  let vars := anchors.filterMap fun | .var i => some i | _ => none
+  s.ctx.zipIdx.reverse.foldl (fun moved (b,i) =>
+    if vars.contains i || !include_ i then moved else
+    let changed := (vars ++ moved).any fun j => j > i && uses (j-i-1) b.ty
+    let mentions := fun x =>
+      let ty := lift (i+1) ((compute b.ty).toOption.getD b.ty)
+      replace x (.univ 0) 0 ty != ty
+    if forced i || changed || calls.any mentions
+    then moved ++ [i] else moved) []
+
+/-- Abstract a telescope before changing a variable in its types. -/
+def widen (s : Scope) (is : List Nat) (goal : Expr) : Expr :=
+  is.reverse.foldl (fun g i => match s.ctx[i]? with
+    | some b => .pi .once b.mode (lift (i+1) b.ty) (abstractAt (.var i) g)
+    | none => g) goal
+
+/-- Refine fresh index fields by the equations left by the motive. Keep
+unknown equations as hypotheses. A clash consumes even linear fields. -/
+partial def constraints (s : Scope) (n : Nat) (goal : Expr) (todo : List (Expr × Expr))
+    (solved : List (Nat × Expr × Expr × Expr) := []) : M (Except Expr (List (Nat × Expr × Expr × Expr))) := do
+  let (h,a)::rest := todo | return .ok solved
+  let .fam q args := a | throw "expected an equation"
+  let (h,a) ← match args.reverse with
+    | .var i::x::_ => if !anyVar (· <= i) x then flip s h a else pure (h,a)
+    | _ => pure (h,a)
+  match equationStep a with
+  | .fields d i ps => constraints s n goal ((← injectFields s h q d i ps) ++ rest) solved
+  | .clash d i =>
+    let held := (List.range n).reverse.filter fun j => (s.ctx[j]?).any (!YutaUsage.unrestricted ·.mode)
+    return .error (apps (← absurd s (widen s held goal) h q d i) (held.map .var))
+  | .bind i t =>
+    -- Only solve a fresh field in terms of older values. Push the
+    -- substitution through the remaining proofs as well as their types.
+    if i >= n || anyVar (· <= i) t || !(s.ctx[i]?).any (fun b => s.law || b.mode == .index) then
+      return ← constraints s n goal rest solved
+    let rest ← rest.mapM fun (u,b) => do
+      unless uses i b do return (u,b)
+      let (rev,ty) ← flip s h a
+      let v ← transport rev ty (fun z d => replace (.var (i+d)) z 0 (lift d b)) u
+      return (v,← normal (replace (.var i) t 0 b))
+    constraints s n goal rest (solved ++ [(i,t,h,a)])
+  | .wait => constraints s n goal rest solved
 
 /-- Whether every part that a recursion visits may be used many times. -/
 def reusableParts (f : Family) (routes : List (List Bool)) : Bool :=
@@ -463,9 +410,6 @@ def Scope.spelled (s : Scope) (goal : Expr) (proof : M Expr) : M Expr := do
   for (e,same,before) in goals do t ← rewriteGoal e same before t
   return t
 
-/-- `ys` in the place of the element `c`. -/
-def inPlace (xs : List α) (c : Nat) (ys : List α) : List α := xs.take c ++ ys ++ xs.drop (c+1)
-
 /-- The rows that survive once column `c` is known to be constructor `name`,
 with its fields as new columns in its place: patterns are decided in the order
 in which they are read. `move` carries older terms into the branch. -/
@@ -512,6 +456,7 @@ structure Task where
   name : String
   law : Bool
   names : List String
+  params : List Binder
   scope : Scope
   /-- Position of the parameter matched at this level. -/
   at_ : Nat
@@ -532,7 +477,7 @@ def Task.slot (t : Task) (q : Nat) : Nat :=
 def Task.subject (t : Task) : Expr := .var (t.slot t.at_)
 
 def Task.site (t : Task) (part result : Expr) (course : Option Course := none) (depth := 0) : RecSite :=
-  ⟨t.name,t.at_,t.names.length,t.open_,part,result,course,t.fixed.map fun (q,v) => (q,lift depth v)⟩
+  ⟨t.name,t.at_,t.params,t.open_,part,result,course,t.fixed.map fun (q,v) => (q,lift depth v)⟩
 
 /-- Parameters that change between calls, by name, as seen in a deeper scope. -/
 def Task.changing (t : Task) (s : Scope) : List (String × Expr) :=
@@ -904,11 +849,11 @@ partial def checked (s : Scope) (e : Syn) (want : Expr) : M Expr := do
     return .intro k 0 all.dropLast
   | .call p (.name _ "absurd" []) [x] => do
     let (h,a) ← proofOf s x none
-    match clashing (← normal a) with
-    | some ((_,i,_),(_,j,_)) =>
-      if i == j then failAt p "both sides start with the same constructor; use inject"
-      absurd s goal h
-    | none => failAt x.pos s!"absurd needs an equation between two different constructors, but this is {← pretty s a}"
+    let a ← normal a
+    match a,equationStep a with
+    | .fam q _,.clash d i => absurd s goal h q d i
+    | _,.fields .. => failAt p "both sides start with the same constructor; use inject"
+    | _,_ => failAt x.pos s!"absurd needs an equation between two different constructors, but this is {← pretty s a}"
   | .same p .. | .arrow p .. => failAt p "a type cannot be used as a value here"
   | _ => inferred s e goal
 
@@ -973,16 +918,12 @@ partial def synth (s : Scope) (e : Syn) (want : Option Expr) : M (Expr × Expr) 
     return (.global f.key,f.ty)
   | .call p (.name _ "inject" []) [x] => do
     let (h,a) ← proofOf s x none
-    let some ((_,i,us),(_,j,vs)) := clashing (← normal a)
-      | failAt x.pos s!"inject needs an equation between two constructors, but this is {← pretty s a}"
-    unless i == j && !us.isEmpty do
-      failAt x.pos s!"inject needs the same constructor with fields on both sides, but this is {← pretty s a}"
-    let found ← (us.zip vs).zipIdx.mapM fun ((u,v),n) => do
-      let a ← typeOf s u
-      let (q,qix) ← eqFamily a
-      let t ← underEquation s h q qix a fun j b =>
-        if j == i then (b.originals.reverse[n]?).getD default else lift b.ctx.length u
-      return (t,Expr.fam q (qix ++ [u,v]))
+    let a ← normal a
+    let found ← match a,equationStep a with
+      | .fam q _,.fields d i (u::us) => injectFields s h q d i (u::us)
+      | _,.clash .. | _,.fields .. =>
+        failAt x.pos s!"inject needs the same constructor with fields on both sides, but this is {← pretty s a}"
+      | _,_ => failAt x.pos s!"inject needs an equation between two constructors, but this is {← pretty s a}"
     let some last := found.getLast? | failAt p "inject"
     return found.dropLast.foldr (fun (t,a) (u,b) =>
       let whole := Expr.sigma reuse reuse a (lift 1 b)
@@ -1041,6 +982,30 @@ partial def fit (s : Scope) (ps : List String) (xs : List (Syn × Syn)) (found :
     if let some a := a then found := learn (← get) ps t (← normal a) found
   return found
 
+/-- An induction hypothesis already supplies the part and any fixed prefix.
+Instantiate their declared types with the written arguments, even under
+constructors and even when the conclusion forgets the indices. Only read
+parameters on which those types depend, in the original telescope order. -/
+partial def checkIndices (s : Scope) (r : RecSite) (part : Expr) (xs : List Syn) : M Unit := do
+  let given := (r.at_,part) :: r.fixed
+  let mut needed := given.map Prod.fst
+  for (b,i) in r.params.zipIdx.reverse do
+    if needed.contains i then
+      for j in List.range i do
+        if uses (i-1-j) b.ty then needed := j :: needed
+  let mut args := []
+  for ((b,y),i) in (r.params.zip xs).zipIdx do
+    if !needed.contains i then
+      -- No type we instantiate can mention this slot.
+      args := default :: args
+    else if let some v := given.lookup i then
+      if b.ty matches .fam _ (_::_) then
+        unless (← normal (← full (subst args b.ty))) == (← typeOf s v) do
+          failAt y.pos "an argument of another type: index does not match the smaller part"
+      args := v :: args
+    else
+      args := (← full (← check s.still y (subst args b.ty))) :: args
+
 partial def selfCall (s : Scope) (p : Pos) (x : String) (xs : List Syn) : M (Expr × Expr) := do
   let sites := s.sites.filter (·.fn == x)
   let some first := sites.head? | failAt p s!"unknown function {x}"
@@ -1058,7 +1023,11 @@ partial def selfCall (s : Scope) (p : Pos) (x : String) (xs : List Syn) : M (Exp
         | _,some c => if arg.open_ then pure none else
           trial (normal =<< full =<< check s.still arg c.sort)
         | _,none => pure none
-      if let some (_,result) := (← r.all s).find? (some ·.1 == t) then return some (r,← result)
+      if let some (part,result) := (← r.all s).find? (some ·.1 == t) then
+        -- Reread checks function arguments with the branch equations.
+        -- For a law it may only read the statement.
+        if s.law then checkIndices s r part xs
+        return some (r,← result)
     return none
   let some (site,result) ← smaller
     | failAt p s!"{x} {onlyOnParts} {if first.course.isNone then "a direct part" else "a part"} of the value it matches first"
@@ -1200,21 +1169,13 @@ partial def spell (inst : Inst) (c : Nat) (r : Rule) : M Rule := do
 to open next. -/
 partial def matrix (s : Scope) (goal : Expr) (xs : List Expr) (rows : List Rule) (p : Pos)
     (taken : List Nat := []) : M Expr := do
-  let some r := rows.head? | do
-    -- A value of a type without constructors closes any goal.
-    let v := xs.head?.getD default
-    if let .fam k ix ← typeOf s v then
-      let some inst := (← get).instOf k ix | failAt p s!"cannot match a value of this type"
-      unless inst.opaque_ || !s.mods.contains inst.owner do
-        let f ← family (← get).env k
-        let shapes ← shapesOf f ix
-        if ← f.rows.allM fun row => return (solveAll shapes (← row.result.mapM normal)).isNone then
-          return ← giveBack k f (← motiveOf k shapes (← typeOf s goal) v goal) v
-    failAt p "this match has no cases"
-  let some c := r.pats.findIdx? (!plain ·) | do
-    check (r.bindVars s xs) r.body goal
-  let v := xs[c]?.getD default
+  -- An empty matrix must rule out every constructor of the subject.
+  if let some r := rows.head? then
+    if r.pats.all plain then return ← check (r.bindVars s xs) r.body goal
+  let c := (rows.head?.bind fun r => r.pats.findIdx? (!plain ·)).getD 0
+  let some v := xs[c]? | failAt p "this match has no cases"
   let a ← typeOf s v
+  if rows.isEmpty && !(a matches .fam ..) then failAt p "this match has no cases"
   let rows ← match a with
     | .fam k ix => match (← get).instOf k ix with
       | some inst => rows.mapM (spell inst c)
@@ -1251,83 +1212,79 @@ partial def matrix (s : Scope) (goal : Expr) (xs : List Expr) (rows : List Rule)
       failAt p s!"the contents of {inst.ref.show false} are not public here"
     let before ← get
     -- Hypotheses about the value move into the goal, so they are refined too.
-    let anchors := (match v with | .var i => [i] | _ => []) ++
-      ix.filterMap fun | .var i => some i | _ => none
-    -- An index such as `S(n)` says what `n` is in each case.
     let f ← family (← get).env k
-    let shapes ← shapesAsking s f ix
-    let inside := shapes.flatMap IndexShape.parts
-    let anchors := (List.range s.ctx.length).filter fun i => anchors.contains i || inside.contains (.var i)
-    let mut moved : List Nat := []
-    for i in (List.range s.ctx.length).reverse do
-      if let some b := s.ctx[i]? then
-        unless anchors.contains i do
-          -- A law about `f(x)` also refines what is assumed about `f(x)`.
-          let same := s.law && !(v matches .var _) && replace v (.univ 0) 0 (lift (i+1) b.ty) != lift (i+1) b.ty
-          if same || taken.contains i || (anchors ++ moved).any fun j => j > i && uses (j-i-1) b.ty then moved := moved ++ [i]
+    let shapes ← indicesOf f ix (scope := some s)
+    -- Old copies of reopened resources remain in the kernel context.
+    -- Only move a linear value that the branch can still refer to.
+    let visible := goal :: xs ++ s.vars.map Prod.snd ++ rows.flatMap (·.vars.map Prod.snd) ++
+      s.sites.flatMap (fun r => [r.part,r.result])
+    let moved := dependents s (v::shapes.parts) taken.contains fun i =>
+      (s.ctx[i]?).any (YutaUsage.unrestricted ·.mode) || visible.any (uses i)
     -- Equations for the names of calls come first: the rest is said with them.
     let naming := fun i => s.waiting.any (·.proof == .var i)
     let first := (moved.filter naming).length
-    moved := moved.filter naming ++ moved.filter (!naming ·)
-    let wide := moved.reverse.foldl (fun g i => match s.ctx[i]? with
-      | some b => .pi .once b.mode (lift (i+1) b.ty) (abstractAt (.var i) g)
-      | none => g) goal
+    let moved := moved.filter naming ++ moved.filter (!naming ·)
+    let wide := widen s moved goal
     let bits := f.rows.map fun row => row.fields.map fun _ => false
-    let motive ← motiveOf k shapes (← typeOf s wide) v wide
-    let arms ← (f.rows.zipIdx.zip bits).mapM fun ((row,j),mask) => do
-      let b ← branchScope k row mask motive
-      let g ← branchGoal b k j row motive
-      let title := (inst.ctors.find? (·.2 == j)).map Prod.fst
-      let s' := s.enter b.ctx (branchNames s.ctx.length rows c (title.getD "") mask)
-      let result ← row.result.mapM fun r => normal (subst b.originals r)
-      if (solveAll shapes result).isNone then return b.abstractBody (.intro k j b.originals.reverse)
-      let (s',g,eqs) ← (asked shapes result).foldlM (fun (s,g,eqs) _ => do
-        let .pi _ m a g ← normal g | failAt p "match"
-        return (s.push ⟨m,a⟩ "",g,(⟨m,a⟩ : Binder)::eqs)) (s',g,([] : List Binder))
-      let close := fun t => b.abstractBody (eqs.foldl (fun t e => .lam .once e.mode e.ty t) t)
-      let n := b.ctx.length+eqs.length
-      let own := b.originals.map (lift eqs.length)
-      let whole := Expr.intro k j own.reverse
-      let same := (solveAll shapes (result.map (lift eqs.length))).getD []
-      if let some i := (asked shapes result).reverse.findIdx? fun (_,z,e) => apart z e then
-        -- The resources of the case go into the goal, and with it.
-        let held := (List.range n).reverse.filter fun i => (s'.ctx[i]?).any (!YutaUsage.unrestricted ·.mode)
-        let all := held.reverse.foldl (fun g i => match s'.ctx[i]? with
-          | some b => .pi .once b.mode (lift (i+1) b.ty) (abstractAt (.var i) g)
-          | none => g) g
-        return close (apps (← absurd s' all (.var i)) (held.map .var))
-      -- In a type or a law, a variable index means what this case says it is.
-      let same := same.filter fun
-        | (.var i,_) => s.law || (s.ctx[i]?).any (·.mode == .index)
-        | _ => false
-      let move := fun e =>
-        let e := match v with
-          | .var _ => replace (lift n v) whole 0 e
-          | _ => e
-        same.foldl (fun e (i,r) => match i with
-          | .var _ => replace (lift n i) r 0 e
-          | _ => e) e
-      let some name := title | failAt p "match"
-      let rows ← openRows inst rows c name own.length (move ∘ lift n)
-      if rows.isEmpty then failAt p s!"no case for {name}"
-      let xs := inPlace (xs.map (move ∘ lift n)) c own.reverse
-      let body ← reopen (s'.mapTerms move) ((moved.take first).map (· + n)) g fun s g ren => do
-        let xs := xs.map ren
-        let soon := xs.filterMap fun | .var i => some i | _ => none
-        nameCalls s soon g fun s g d =>
-          reopen s ((moved.drop first).map (· + n + first + d)) g fun s g again => do
-            ownEntry s g (← matrix s g (xs.map (again ∘ lift d)) (rows.map (·.map (again ∘ lift d ∘ ren))) p)
-      return close body
-    -- A resource that the branches use is not there for one that never happens,
-    -- so it moves into the goal as well.
-    let made := (arms.zip f.rows).filterMap fun (a,row) =>
-      if (solveAll shapes row.result).isSome && !(asked shapes row.result).any (fun (_,z,e) => apart z e) then some a else none
-    let used := (List.range s.ctx.length).filter fun i => !s.law && taken.isEmpty && made.any (uses i) &&
-      (s.ctx[i]?).any (!YutaUsage.unrestricted ·.mode)
-    if made.length < arms.length && !used.isEmpty then
-      set before
-      return ← matrix s goal xs rows p used
-    return apps (.elim k bits motive arms v) ((asked shapes ix).map (fun (q,_,e) => .intro q 0 [e]) ++ moved.map .var)
+    -- Extra equation arguments change computation on an open subject.
+    -- First use only the equations that exclude a constructor outright.
+    let build := fun (shapes : Indices) (refining : Bool) => do
+      let motive ← motiveOf k shapes (← typeOf s wide) v wide
+      let arms ← (f.rows.zipIdx.zip bits).mapM fun ((row,j),mask) => do
+        let b ← branchScope k row mask motive
+        let g ← branchGoal b k j row motive
+        let title := (inst.ctors.find? (·.2 == j)).map Prod.fst
+        let s' := s.enter b.ctx (branchNames s.ctx.length rows c (title.getD "") mask)
+        if shapes.rows[j]?.join.isNone then return (false,b.abstractBody (.intro k j b.originals.reverse))
+        let (s',g,eqs) ← shapes.asks.foldlM (fun (s,g,eqs) _ => do
+          let .pi _ m a g ← normal g | failAt p "match"
+          return (s.push ⟨m,a⟩ "",g,(⟨m,a⟩ : Binder)::eqs)) (s',g,([] : List Binder))
+        let close := fun t => b.abstractBody (eqs.foldl (fun t e => .lam .once e.mode e.ty t) t)
+        let n := b.ctx.length+eqs.length
+        let own := b.originals.map (lift eqs.length)
+        let whole := Expr.intro k j own.reverse
+        let todo ← (List.range eqs.length).mapM fun i => do return (Expr.var i,← typeOf s' (.var i))
+        let todo := if refining then todo else todo.filter fun (_,a) => equationStep a matches .clash ..
+        let result ← constraints s' n g todo
+        if let .error t := result then return (false,close t)
+        let facts := result.toOption.getD []
+        let specialize := fun e => facts.foldl (fun e (i,t,_) => replace (.var i) t 0 e) e
+        let move := fun e =>
+          let e := if v matches .var _ then replace (lift n v) whole 0 e else e
+          specialize (shapes.refine s j n own e)
+        let some name := title | failAt p "match"
+        if rows.isEmpty then failAt p "this match has no cases"
+        let rows ← openRows inst rows c name own.length (move ∘ lift n)
+        if rows.isEmpty then failAt p s!"no case for {name}"
+        let xs := inPlace (xs.map (move ∘ lift n)) c (own.reverse.map specialize)
+        -- Transport the function of the remaining fields, not each field
+        -- separately: later fields and the goal may depend on earlier ones.
+        let fields := if facts.isEmpty then [] else
+          dependents s' (facts.map (.var ·.1)) (fun _ => false) (fun i => i >= eqs.length && i < n)
+        let all := widen s' fields g
+        let back := fields ++ (moved.take first).map (· + n)
+        let body ← reopen (s'.mapTerms move) back (specialize all) fun s g ren => do
+          let xs := xs.map ren
+          let soon := xs.filterMap fun | .var i => some i | _ => none
+          nameCalls s soon g fun s g d =>
+            reopen s ((moved.drop first).map (· + n + back.length + d)) g fun s g again => do
+              ownEntry s g (← matrix s g (xs.map (again ∘ lift d)) (rows.map (·.map (again ∘ lift d ∘ ren))) p)
+        let (_,undo) := facts.foldl (fun (g,undo) (i,t,h,a) =>
+          (replace (.var i) t 0 g,(h,a,g)::undo)) (all,[])
+        let body ← undo.foldlM (fun b (h,a,g) => rewriteGoal h a g b) body
+        return (true,close (apps body (fields.map .var)))
+      -- Only reachable branches determine which outer resources to move.
+      let made := (arms.filter Prod.fst).map Prod.snd
+      let used := (List.range s.ctx.length).filter fun i => !s.law && taken.isEmpty && made.any (uses i) &&
+        (s.ctx[i]?).any (!YutaUsage.unrestricted ·.mode)
+      if made.length < arms.length && !used.isEmpty then
+        set before
+        return ← matrix s goal xs rows p used
+      let proofs := shapes.asks.map fun a => Expr.intro a.equation 0 [shapes.parts[a.column]?.getD default]
+      return apps (.elim k bits motive (arms.map Prod.snd) v) (proofs ++ moved.map .var)
+    unless shapes.asks.isEmpty do
+      if let some body ← trial (build {shapes with asks := shapes.asks.filter (·.clash)} false) then return body
+    build shapes true
   | _ => failAt p s!"cannot match a value of type {← pretty s a}"
 
 /-- Bring moved hypotheses back into scope under their old names. -/
@@ -1665,18 +1622,14 @@ partial def single (key : String) (entry : FnEntry) (names : List String) (bs : 
   let ix ← match ← typeOf s (.var (slot r)) with
     | .fam _ ix => pure ix
     | _ => failAt p s!"{x} cannot be matched"
-  let anchors := slot r :: ix.filterMap fun | .var i => some i | _ => none
-  let mut open_ : List Nat := []
-  for q in List.range n do
-    unless anchors.contains (slot q) do
-      let ty := (s.ctx[slot q]?.map (·.ty)).getD default
-      let depends := (anchors ++ open_.map slot).any fun j => j > slot q && uses (j-slot q-1) ty
-      -- A recursion that may run many times cannot hold a value to use once.
-      let once := fun (i : Nat) => s.ctx[i]?.any (!YutaUsage.unrestricted ·.mode)
-      let held := once (slot q) && !once (slot r)
-      if !fixed q || depends || held then open_ := open_ ++ [q]
-  nameCalls s (slot r :: open_.map slot) out fun s out _ => do
-  let task : Task := ⟨d.name,d.law,names,s,r,open_,out,arms.map fun (q,b) => ⟨[q],[],b,q.pos⟩,p,false,[],[]⟩
+  -- Do not hide a call on an index behind a name outside its induction.
+  let anchors := slot r :: (List.range n).filter fun i => ix.any (uses i)
+  -- A recursion that may run many times cannot hold a value to use once.
+  let once := fun (i : Nat) => s.ctx[i]?.any (!YutaUsage.unrestricted ·.mode)
+  let open_ := (dependents s (.var (slot r)::ix) fun i =>
+    !fixed (slot i) || (once i && !once (slot r))).map slot
+  nameCalls s (anchors ++ open_.map slot) out fun s out _ => do
+  let task : Task := ⟨d.name,d.law,names,bs,s,r,open_,out,arms.map fun (q,b) => ⟨[q],[],b,q.pos⟩,p,false,[],[]⟩
   recurse task
 
 /-- Structural recursion for one function, in the scope of its parameters. -/
@@ -1689,19 +1642,19 @@ partial def recurse (t : Task) : M Expr := do
   let some inst := (← get).instOf k ix | failAt t.pos s!"{t.name} cannot match this value"
   -- Parts of a type that refers to this one share its family, but stay fields.
   let own := inst.sort.isPrefixOf
-  let shapes ← shapesOf f ix
+  let shapes ← indicesOf f ix
   let motive ← motiveOf k shapes (← typeOf s goal) t.subject goal
-  -- At a part whose indices have other shapes, the motive says nothing.
-  let routes ← routesTo f shapes fun ci => own ci && (solveAll shapes ci).isSome
+  let routes ← routesTo f shapes own
   let eliminate ← recursor [t] k f routes motive fun deep row j bits b own => do
-    if (solveAll shapes (← row.result.mapM normal)).isNone then return .intro k j own
+    if shapes.rows[j]?.join.isNone then return .intro k j own
     let g ← branchGoal b k j row motive
     let title := ((inst.ctors.find? (·.2 == j)).map Prod.fst).getD ""
     let s' := s.enter b.ctx (branchNames s.ctx.length t.arms 0 title bits)
     let course := if deep then some ⟨routes,.fam k ix,false,1,0⟩ else none
     let sites := (bits.zip (own.zip b.slots)).filterMap fun (r,x,slot) =>
       if r then some (t.site x slot course b.ctx.length) else none
-    arm t inst k j s' g own sites
+    let refine := shapes.refine s j b.ctx.length b.originals
+    arm t inst k j (s'.mapTerms refine) g own sites
   return apps (← eliminate ix t.subject) (t.open_.map (.var ∘ t.slot))
 
 /-- One branch of a recursion. `sites` pairs each smaller part with what the
@@ -1780,7 +1733,7 @@ partial def together (group : List (String × String)) : M Unit := do
       | failAt d.pos s!"{d.name} calls itself through others, so its body must start with a match on a parameter"
     unnamed p e
     let some r := names.idxOf? x | failAt p s!"{x} is not a parameter of {d.name}"
-    let task : Task := ⟨d.name,d.law,names,s,r,(List.range names.length).filter (· != r),out,
+    let task : Task := ⟨d.name,d.law,names,bs,s,r,(List.range names.length).filter (· != r),out,
       arms.map fun (q,b) => ⟨[q],[],b,q.pos⟩,p,true,[],[]⟩
     return (key,d,bs,task)
   let old := (← get).holes.length
