@@ -34,7 +34,7 @@
 
 ## 添字付きの置換
 
-`python3 -B research/Limits4/run.py MN ../ALO/research/Allocator/cases/IndexedRewrite.yuta` は型不一致。`Terms:43–62` は変数添字を目標で置き換えるが、`f` の定義域は `R(Z)` のまま。添字だけを変数にしても解消しない。等式の両端と、それらを使う項の型を一緒に動かす。
+`python3 -B research/Limits4/run.py MN research/Allocator/cases/IndexedRewrite.yuta` は型不一致。`Terms:43–62` は変数添字を目標で置き換えるが、`f` の定義域は `R(Z)` のまま。添字だけを変数にしても解消しない。等式の両端と、それらを使う項の型を一緒に動かす。
 
 [Indexed3.lean](Indexed3.lean) は `rewrite e; refl` という合同の断片で、動機を `λ i x y e. Π f:(once z:R(i))→N, f(x)==f(y)` として、反射枝で `λ f. refl(f(x))` を作り、最後に元の `f` を渡す。**原文**を `signature → finish → certify prepare` で検査し、元例、`R(S(Z))`、構成子の改名が `approved`。結論や仮定を変えると試作の形検査で拒否。独自の `Builder` であり標準 `accept` の変更はない。他の Python 試作は**展開後**のソースを MN が検査する。原文の照合まで通るという主張はそちらにはしない。
 
@@ -78,4 +78,4 @@ Q14 は同じ型で捕捉先だけ違う関数が `S(Z)` と `Z` を返す。A5c
 
 最初は **省略した枝だけ** で仮定から空の除去を作る。次は一回用の続きと、証明中の一意な場合分けを分けて入れる。`Indexed3` はこの続きと同じ依存順を使うが、証明専用の独立した変更にできる。再帰・型・接続・照合はそれぞれ別に進められる。表全体を簡約規則にする変更は要らない。
 
-`python3 -B research/Limits4/audit3.py` で26行と4例の対応、元の拒否、[以前の試作](forms.py) の入れ子と式添字、上記の Python 試験を順に確認する。終了時は `all surface probes passed`。Lean の試験は上記の1命令で別に実行。入力は `../ALO/research/Allocator/cases/` と`../ALO/Examples/Allocator/`、`../ALO/research/Allocator/Trace.yuta`、試作中の小例。生成器は記載した構文の断片用で、任意の原文の意味保存は未証明。核と受理の定理は変更していない。
+`python3 -B research/Limits4/audit3.py` で26行と4例の対応、元の拒否、[以前の試作](forms.py) の入れ子と式添字、上記の Python 試験を順に確認する。終了時は `all surface probes passed`。Lean の試験は上記の1命令で別に実行。入力は `research/Allocator/cases/` と`../ALO/Examples/Allocator/`、`research/Allocator/Trace.yuta`、試作中の小例。生成器は記載した構文の断片用で、任意の原文の意味保存は未証明。核と受理の定理は変更していない。

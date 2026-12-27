@@ -46,7 +46,7 @@ def test (source : String) : Err Unit := do
   discard <| certify prepare ms
 
 #eval show IO Unit from do
-  let s ← IO.FS.readFile "../ALO/research/Allocator/cases/IndexedRewrite.yuta"
+  let s ← IO.FS.readFile "research/Allocator/cases/IndexedRewrite.yuta"
   for (tag,src,ok) in [("fixed",s,true),("shift",s.replace "R(Z)" "R(S(Z))",true),
       ("renamed",s.replace "Make" "Node",true),
       ("wrong result",s.replace "== f(w)" "== Z",false),

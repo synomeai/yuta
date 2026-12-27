@@ -1,6 +1,6 @@
 """Reusable driver for the independent experiments. Run at the checkout root."""
 from run import *
-A = ROOT.parent/'ALO'
+A = ROOT
 CASES = A/'research/Allocator/cases'
 ALLOC = A/'Examples/Allocator'
 def sample(name):
