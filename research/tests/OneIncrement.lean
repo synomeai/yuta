@@ -61,7 +61,7 @@ def caches : E Unit := do
   let .error .provider := go warm.cache source {r with provider := "Other"} 64 | throw "provider"
   let changed := {source with impl := source.impl.replace "inner(once x: Bit): Bit { x }" ("inner(once x: Bit)" ++ turned)}
   let law := {source with spec := source.spec.replace "id(O) == O" "id(O) == I"}
-  let stale := {source with proof := source.proof.map (·.replace "for P" "for Old")}
+  let stale := {source with proof := source.proof.map (·.replace "S(P)" "S(Old)")}
   let open_ := {source with proof := none}
   for bad in [changed,law,stale,open_] do
     if (reuse bad warm.cache.source).isSome then throw "stale verification"
