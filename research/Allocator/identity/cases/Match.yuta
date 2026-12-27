@@ -1,0 +1,6 @@
+Library Match {
+  use Mini;
+  fn cross(c: N): Unit {
+    match init(c) { (h,s) => match init(c) { (j,t) => free(j,t,take(h,s)); }; }
+  }
+}

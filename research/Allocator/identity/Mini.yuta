@@ -1,0 +1,11 @@
+Spec Mini {
+  data N { 0; S(N) = 1; }
+  data Id;
+  type State(h: Id);
+  type Key(h: Id);
+  data Unit { Done; }
+  fn init(c: N): (h: Id, State(h));
+  fn take(h: Id, s: State(h)): Key(h);
+  fn free(h: Id, s: State(h), k: Key(h)): Unit;
+  fn close(h: Id, s: State(h)): Unit;
+}

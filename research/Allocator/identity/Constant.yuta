@@ -1,0 +1,9 @@
+Impl Constant : Mini {
+ data Id { One; }
+ type State(h:Id) { Arena(index h:Id,N):State(h); }
+ type Key(h:Id) { Tag(index h:Id):Key(h); }
+ fn init(c) { (One,Arena(One,c)) }
+ fn take(h,s) { match s { Arena(j,c)=>Tag(j); } }
+ fn free(h,s,k) { match s { Arena(j,c)=>match k {Tag(l)=>Done;}; } }
+ fn close(h,s) { match s { Arena(j,c)=>Done; } }
+}
