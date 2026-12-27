@@ -1,5 +1,5 @@
 /-! UK-H72 の普通の構成子が変わる拡張。入力の型も変わるので
-Claims の data（同一の型）とは異なる。状態一つ、入力一つの操作だけで検査。 -/
+Proofs.lean の data（同一の型）とは異なる。状態一つ、入力一つの操作だけで検査。 -/
 namespace OneRule.Boundary
 
 structure Machine (S A : Type) where

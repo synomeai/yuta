@@ -24,7 +24,7 @@
 
 ## 再現
 
-OR2 のルートで `python3 -B research/OneRule/check2.py` を実行する。元の [Claims2.lean](Claims2.lean) と定義部分を照合し、[有限探索](search2.py)と Lean の検査を直列に行う。反例の公理依存は `propext` と `Classical.choice`。
+OR2 のルートで `python3 -B research/OneRule/check2.py` を実行する。[有限探索](search2.py)と Lean の検査を直列に行う。反例の公理依存は `propext` と `Classical.choice`。
 
 - `span` は左右各0〜3要素の全689関係について、関係する組を P にして左右の射影から元の関係が復元できた。yuta の使用量や添字の検査は含まない。
 - `grown` は構成子を上表の順に増やし、2状態の版の応答表、関係、移行を固定種72で無作為生成した。全27関数どうしの組で高階の法則を検査し、32,090試行目、両交換を通った6組目で差が出た。Lean では状態を1個に縮めた。

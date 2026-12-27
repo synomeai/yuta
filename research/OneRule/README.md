@@ -1,6 +1,6 @@
 # UK-H72　`yuta exchange` の法則を1つの規則から作る
 
-設計と主張。実装はまだ。文は [Claims.lean](Claims.lean)(単純な型の模型、`sorry` つきで型は通る)、書ける形かどうかの確認は [cases](cases)。
+設計と主張。実装はまだ。文と証明は [Proofs.lean](Proofs.lean)(単純な型の模型)、書ける形かどうかの確認は [cases](cases)。
 
 ## 規則
 
@@ -69,7 +69,7 @@
 
 ## 反例を探してほしい文
 
-Claims.lean の1から5。ほかに、模型に入っていない次の点を、生成される形を手で書いた `.yuta` で。
+Proofs.lean の `abstraction`、`anywhere`、`route`、`compose`、`generic`。ほかに、模型に入っていない次の点を、生成される形を手で書いた `.yuta` で。
 
 - 添字のある状態。`movedPart` の型が証明 `movedDoc(d)` に触れてよいか
 - 等式と空の型を「いつも関係する」とすること。型は両版で違う等式になる

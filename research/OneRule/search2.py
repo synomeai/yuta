@@ -1,4 +1,4 @@
-"""Finite checks of the two Claims2 models. Stop at the first grown witness."""
+"""Finite checks of the two models in Counterexample2.lean. Stop at the first grown witness."""
 from itertools import product
 from random import Random
 
