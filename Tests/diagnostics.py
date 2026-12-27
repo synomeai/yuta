@@ -70,7 +70,7 @@ with tempfile.TemporaryDirectory() as d:
     text = given[1].read_text()
     assert "On => Slot(whole)" in text
     changed = pathlib.Path(d) / "Direct.yuta"
-    changed.write_text(text.replace("On => Slot(whole)", "On => Slot(Zero)"))
+    changed.write_text(text.replace("On => Slot(whole)", "On => Slot(0)"))
     p = subprocess.Popen([YUTA, given[0], changed, given[2]], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
     try:
         first = p.stderr.readline()

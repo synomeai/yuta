@@ -1,17 +1,17 @@
 // Numbers.
 Spec Arithmetic {
-  data Nat { Zero; Succ(Nat); }
+  data Nat { 0; S(Nat) = 1; }
   fn increment(n: Nat): Nat;
   fn predecessor(n: Nat): Nat;
   fn twice(n: Nat): Nat;
   fn oddNumber(n: Nat): Nat;
-  law floor: predecessor(Zero) == Zero;
-  law cancel(k: Nat): predecessor(Succ(k)) == k;
+  law floor: predecessor(0) == 0;
+  law cancel(k: Nat): predecessor(S(k)) == k;
 }
 Impl Unary : Arithmetic {
-  fn increment(n) { match n { Zero => Succ(Zero); Succ(k) => Succ(Succ(k)); } }
-  fn predecessor(n) { match n { Zero => Zero; Succ(k) => k; } }
-  fn twice(n) { match n { Zero => Zero; Succ(doubled) => Succ(Succ(twice(doubled))); } }
+  fn increment(n) { match n { 0 => 1; S(k) => S(S(k)); } }
+  fn predecessor(n) { match n { 0 => 0; S(k) => k; } }
+  fn twice(n) { match n { 0 => 0; S(doubled) => S(S(twice(doubled))); } }
   fn oddNumber(n) { increment(twice(n)) }
 }
 Proof Counted : Arithmetic for Unary {

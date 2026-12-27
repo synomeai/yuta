@@ -12,7 +12,7 @@
 | 組 | 数 | 結果 |
 |---|---|---|
 | そのまま比べられた | 56 | 968回の実行結果がすべて一致。法則123個もすべて証明できた |
-| 以前は拒否、今は受理 | 7 | Probes(`Examples/Toolchain/Probes`) の「書けなかった形」6つと、貸し出しの素直な書き方。新しい例は [Words](../../Examples/Words.yuta) と [Lending](../../Examples/Lending/Spec.yuta)。値の複製と破棄は、`data` では許し、`type` では拒否する |
+| 以前は拒否、今は受理 | 7 | Probes(`Examples/Toolchain/Probes`) の「書けなかった形」6つと、貸し出しの素直な書き方。新しい例は [Words](../../Examples/Words.yuta) と Lending(main 0f47e5f まで。今は [Loans](../../Examples/Loans/Spec.yuta))。値の複製と破棄は、`data` では許し、`type` では拒否する |
 | どちらも拒否 | 1 | 対の中の値に対する再帰。引数を二つに分ければ書ける([Words](../../Examples/Words.yuta) の `join`) |
 | 変換ツールの対象外 | 9 | 別のフォルダの Spec を使う、専用の構文 `Batch` を使う、など。下の表のとおり手で書き直したか、同じ内容の例がある |
 
@@ -26,9 +26,9 @@
 | 部品の合成による整列(B31、B32) | [Sort](../../Examples/Sort/Spec.yuta) |
 | ページの割り当て方の違う3部品(B43B) | [Policy](../../Examples/Policy/Spec.yuta)。「許される動き」を法則にした |
 | 模型との対応を操作列に広げる補題(B64、B64D、Boundary) | [Machine](../../Examples/Machine/Spec.yuta) |
-| 貸し出しの変種(Lending/Variants) | [Shelf](../../Examples/Lending/Shelf.yuta)。会員の型だけを変えた例は `Tests/one.py` |
+| 貸し出しの変種(Lending/Variants) | [Shelf](../../Examples/Shelf.yuta)。会員の型だけを変えた例は `Tests/one.py` |
 | 書きかけの実装(B41〜B43) | [Draft](../../Examples/Format/Draft.yuta) |
-| リングバッファと操作列(P1、B60〜B63) | [Ring](../../Examples/Ring/Spec.yuta)、[History](../../Examples/History.yuta) |
+| リングバッファと操作列(P1、B60〜B63) | Ring(main 0f47e5f まで。今は [Bounded](../../Examples/Bounded/Spec.yuta))、[History](../../Examples/History.yuta) |
 
 ## 書き直していないもの
 

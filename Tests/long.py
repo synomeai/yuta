@@ -76,7 +76,7 @@ def run(path, function, *inputs):
     return p.stdout.strip(), time.time() - start
 
 
-sources = [ROOT / "Examples" / n for n in ("Frame/Spec.yuta", "Laws.yuta", "Ring/Proof.yuta")]
+sources = [ROOT / "Examples" / n for n in ("Frame/Spec.yuta", "Laws.yuta", "Bounded/Proof.yuta")]
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "Long.yuta"
     path.write_text(program())

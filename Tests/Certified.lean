@@ -171,7 +171,7 @@ def crossed : Option Bool := do
 def examples : List (List String) := [["Words"],["Laws"],["Count"],["Large"],["Deep"],["Indexed"],
   ["Pairs"],["Guarded"],["Desk"],["Compiler"],["Box/Spec","Box/Twice","Box/Client"],["Frame/Spec","Frame/Direct"],
   ["Queue/Spec","Queue/Chain","Queue/Client"],["Machine/Spec","Machine/Counter"],["Policy/Spec","Policy/Recent"],
-  ["Lending/Shelf"],["Sort/Spec","Sort/Direct"]]
+  ["Shelf"],["Sort/Spec","Sort/Direct"]]
 /-- The functions and laws with a body, and whether that body is `refl`. -/
 def bodies (all : List Module) : List (String × Bool × Bool) := all.flatMap fun m => m.items.filterMap fun
   | .fn d => d.body.map fun b => (m.name ++ "." ++ d.name,d.law,isRefl b)
