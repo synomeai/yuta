@@ -1,7 +1,9 @@
 import Yuta.Surface.Parse
 
 /-! Writing a program back as source. What a command makes is printed, read
-again and checked as a file, so a mistake here cannot make anything pass. -/
+again and checked as a file, so a mistake here cannot make anything pass. What
+the parser gives is read back as it was (`Tests/RoundTrip.lean`), and a command
+prints no file that would not be (`printed` in `Main.lean`). -/
 namespace Surface
 open YutaUsage (Mode)
 
@@ -15,6 +17,11 @@ def Pat.text : Pat → String
   | .ctor _ c [] => c
   | .ctor _ c xs => c ++ "(" ++ ", ".intercalate (xs.attach.map fun ⟨x,_⟩ => x.text) ++ ")"
   | .tuple _ a b => "(" ++ a.text ++ ", " ++ b.text ++ ")"
+
+/-- Whether an expression is a small name and nothing else. -/
+private def Syn.small : Syn → Bool
+  | .name _ x [] => !isUpper x
+  | _ => false
 
 private def indent (n : Nat) : String := "".pushn ' ' n
 
@@ -30,10 +37,10 @@ partial def Syn.text (n : Nat := 0) : Syn → String
       | [.mk _ none "" (some a)] => match a with
         | .arrow .. | .tuple .. => "(" ++ a.text n ++ ")"
         | _ => a.text n
-      | _ => "(" ++ ", ".intercalate (ps.map (Param.text n)) ++ ")"
+      | _ => "(" ++ ", ".intercalate (ps.map (Param.text n ·)) ++ ")"
     from_ ++ (if once then " -o " else " -> ") ++ t.text n
   | .tuple _ a b => "(" ++ ", ".intercalate (Param.text n a :: parts n b) ++ ")"
-  | .lam _ ps b => "fn(" ++ ", ".intercalate (ps.map (Param.text n)) ++ ") { " ++ b.body n ++ " }"
+  | .lam _ ps b => "fn(" ++ ", ".intercalate (ps.map (Param.text n · true)) ++ ") { " ++ b.body n ++ " }"
   | .cases _ x e arms =>
     let rows := arms.map fun (p,b) => p.text ++ " => " ++ b.body (n+2) ++ ";"
     let head := "match " ++ side n x ++ (if e == "" then "" else " as " ++ e) ++ " {"
@@ -71,21 +78,23 @@ partial def ref : TRef → String
   | .pair _ _ x y => s!"({ref x}, {ref y})"
   | .fn once _ x y => s!"({ref x} {if once then "-o" else "->"} {ref y})"
 
-partial def Param.text (n : Nat) : Param → String
+/-- With a body behind it (`body`), a small name alone is the name of a
+parameter, so a type like that has `_` in front. -/
+partial def Param.text (n : Nat) (a : Param) (body := false) : String := match a with
   | .mk _ u x t => usageText u ++ (match x,t with
-    | "",some t => t.text n
+    | "",some t => (if body && t.small then "_: " else "") ++ t.text n
     | "",none => "_"
     | x,some t => x ++ ": " ++ t.text n
     | x,none => x)
 end
 
-private def params (ps : List Param) : String :=
-  if ps.isEmpty then "" else "(" ++ ", ".intercalate (ps.map (Param.text 4)) ++ ")"
+private def params (ps : List Param) (body := false) : String :=
+  if ps.isEmpty then "" else "(" ++ ", ".intercalate (ps.map (Param.text 4 · body)) ++ ")"
 
 def Item.text : Item → String
   | .use _ x => s!"use {x};"
   | .data d =>
-    let head := (if d.info then "data " else "type ") ++ d.name ++ targs d.tparams ++ params d.indices
+    let head := (if d.info then "data " else "type ") ++ d.name ++ targs d.tparams ++ params d.indices true
     match d.ctors with
     | none => head ++ ";"
     | some cs =>
@@ -93,7 +102,7 @@ def Item.text : Item → String
       let flat := head ++ " {" ++ String.join (rows.map (" " ++ ·)) ++ " }"
       if flat.length ≤ 96 then flat else head ++ " {" ++ String.join (rows.map ("\n    " ++ ·)) ++ "\n  }"
   | .fn d =>
-    let head := (if d.law then "law " else "fn ") ++ d.name ++ targs d.tparams ++ params d.params ++
+    let head := (if d.law then "law " else "fn ") ++ d.name ++ targs d.tparams ++ params d.params true ++
       ((d.out.map (": " ++ Syn.text 4 ·)).getD "")
     match d.body with
     | none => head ++ ";"

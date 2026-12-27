@@ -13,7 +13,13 @@ private abbrev Run := ExceptT String IO
 private def readAll (files : List String) : Run (List Module) := do
   return (← files.mapM fun (p : String) => do MonadExcept.ofExcept (parse p (← IO.FS.readFile p))).flatten
 
-private def printed (ms : List Module) : String := "\n".intercalate (ms.map Module.text)
+/-- Modules as a file that says the same when it is read again. -/
+private def printed (ms : List Module) : Run String := do
+  let text := "\n".intercalate (ms.map Module.text)
+  let again ← MonadExcept.ofExcept (reparse "output" text)
+  unless again.length == ms.length && (again.zip ms).all fun (m,n) => m.same n do
+    throw s!"this cannot be written as a file:\n{text}"
+  return text
 
 private def unfinished (owed : List Hole) : String := "unfinished\n" ++ "\n".intercalate (owed.map Hole.show)
 
@@ -120,7 +126,7 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
   -- Only to say what is wrong. Each answer below was checked by itself.
   discard <| MonadExcept.ofExcept (build all)
   if let some c ← MonadExcept.ofExcept (contradiction all) then
-    IO.println (c.show ++ "\n\n" ++ printed (c.program.drop all.length))
+    IO.println (c.show ++ "\n\n" ++ (← printed (c.program.drop all.length)))
     return 1
   -- As comments, so that all of the output can be read as a file.
   let laws := overlap all
@@ -137,7 +143,7 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
   for (f,os) in told.fixed do IO.println s!"// decided where tried: {f}: {", ".intercalate os}"
   unless told.open_.isEmpty do IO.println s!"// not known whether the laws decide it: {", ".intercalate told.open_}"
   let old := all.map Module.text
-  IO.println ("\n---\n\n".intercalate (found.map fun f => printed (f.program.filter fun m => !old.contains m.text)))
+  IO.println ("\n---\n\n".intercalate (← found.mapM fun f => printed (f.program.filter fun m => !old.contains m.text)))
   return 0
 
 private def compare (a b proofs : List String) : Run UInt32 := do
@@ -156,9 +162,9 @@ private def compare (a b proofs : List String) : Run UInt32 := do
   for (title,v) in [("the second from the first",there),("the first from the second",back)] do
     match v with
     | .follows [] => IO.println s!"{title}: the laws are the same"
-    | .follows p => IO.println s!"{title}: proved\n{printed p}"
-    | .fails l x m => IO.println s!"{title}: {l} is false at {x} for\n{printed m}"
-    | .unsettled ms => IO.println s!"{title}: still to be proved\n{printed ms}"
+    | .follows p => IO.println s!"{title}: proved\n{← printed p}"
+    | .fails l x m => IO.println s!"{title}: {l} is false at {x} for\n{← printed m}"
+    | .unsettled ms => IO.println s!"{title}: still to be proved\n{← printed ms}"
   -- The laws need not speak of all that others rely on.
   let changed := (← MonadExcept.ofExcept (sideBySide a b true)).changed
   unless changed.isEmpty do IO.println s!"written differently: {", ".intercalate changed}"
@@ -176,7 +182,7 @@ private def exchange (old new move rest : List String) : Run UInt32 := do
   let v ← MonadExcept.ofExcept (sideBySide (← taken old) (← taken new) false)
   let spec ← MonadExcept.ofExcept v.exchange
   if move.isEmpty then
-    IO.println (printed [spec])
+    IO.println (← printed [spec])
     return 1
   MonadExcept.ofExcept (unfilled v.all move "belongs to a version; give it there")
   let all := oneName (v.all ++ [spec] ++ move)
@@ -194,7 +200,7 @@ private def exchange (old new move rest : List String) : Run UInt32 := do
     if rest.isEmpty then
       unless b.owed.isEmpty do
         let old := all.map Module.text
-        IO.println (printed (program.filter fun m => !old.contains m.text))
+        IO.println (← printed (program.filter fun m => !old.contains m.text))
       IO.println "exchangeable"
     runs program checked rest
   return 0
