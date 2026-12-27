@@ -329,10 +329,17 @@ private partial def ctors : P (List Ctor) := do
   want ";"
   return ⟨p,x,fields,result,adds⟩ :: (← ctors)
 
+/-- A module, where it is declared and where it is named. No other name of a
+declaration can stand in front of a dot. -/
+private def moduleName : P String := do
+  let (p,x) ← ident
+  unless isUpper x do fail p s!"module {x} must start with a capital letter"
+  return x
+
 private def item : P Item := do
   let t ← next
   match t.text with
-  | "use" => let (p,x) ← ident; want ";"; return .use p x
+  | "use" => let p := (← peek).pos; let x ← moduleName; want ";"; return .use p x
   | "data" | "type" =>
     let (p,x) ← ident
     unless isUpper x do fail p s!"type {x} must start with a capital letter"
@@ -366,13 +373,13 @@ private def moduleP : P Module := do
     | "Proof" => pure .proof
     | "Library" => pure .library
     | _ => fail t.pos s!"expected Spec, Impl, Proof or Library before {describe t}"
-  let (_,x) ← ident
+  let x ← moduleName
   let fills := role == .impl || role == .proof
   let named := fun (may : Bool) (word : String) => do
     unless ← is word do return none
     unless may do fail t.pos s!"{t.text} {x} cannot have '{word}'"
     discard next
-    (some ∘ Prod.snd) <$> ident
+    some <$> moduleName
   let of ← named fills ":"
   let via ← named (role == .proof) "for"
   if fills && of.isNone then
