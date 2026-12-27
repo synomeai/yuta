@@ -1,0 +1,5 @@
+Library Twice {
+  use Allocator;
+  use Bundle;
+  fn twice(p: Package): Unit { match drop(p) { Done => drop(p); } }
+}

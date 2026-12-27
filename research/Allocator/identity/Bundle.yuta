@@ -1,0 +1,19 @@
+// A single linear constructor binds both fields at once.
+Library Bundle {
+  use Allocator;
+  use Mixed;
+  type Package { Pack(h: Id, State(h)); }
+  fn start(c: N): Package { let (h, s) = init(c); Pack(h, s) }
+  fn label(p: Package): Id {
+    match p { Pack(h, s) => match close(h, s) { Done => h; }; }
+  }
+  fn drop(p: Package): Unit { match p { Pack(h, s) => close(h, s); } }
+  law dropped(c: N): drop(start(c)) == Done { match drop(start(c)) { Done => refl; } }
+  fn extract(p: Package): type (e: drop(p) == Done) -> State(label(p)) {
+    match p { Pack(h, s) => fn(e) { rewrite e; s }; }
+  }
+  fn arena(c: N): State(label(start(c))) { extract(start(c))(dropped(c)) }
+  fn bundled: Observation {
+    both(label(start(1)), alloc(label(start(1)), arena(1), 0), arena(1))
+  }
+}
