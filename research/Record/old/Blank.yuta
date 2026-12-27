@@ -1,0 +1,148 @@
+// No Read after EOF. Fail on an initial empty chunk. In the existential
+// witness alone, route that chunk to Write (Failed), then recover via Discard.
+Impl Blank : Careful {
+  data State { Init; Recover; First; Reading; Writing(Bytes); Closing; Dropping; Ended(Byte); }
+  fn start(arg) { Init }
+  fn turn(s) {
+    match s {
+      Init => Ask(Write(End)); Recover => Ask(Discard); First => Ask(Read);
+      Reading => Ask(Read); Writing(b) => Ask(Write(b)); Closing => Ask(Commit); Dropping => Ask(Discard); Ended(n) => Stop(n); }
+  }
+  fn next(s, a) {
+    match s {
+      Init => match a { Done => First; _ => Recover; };
+      Recover => Reading;
+      First => match a {
+        Eof => Closing; Got(b) => match b { End => Dropping; More(x, r) => Writing(More(x, r)); };
+        _ => Dropping;
+      };
+      Reading => match a { Got(b) => Writing(b); Eof => Closing; _ => Dropping; };
+      Writing(b) => match a { Done => Reading; _ => Dropping; };
+      Closing => match a { Done => Ended(0); Failed => Dropping; _ => Ended(2); };
+      Dropping => Ended(1);
+      Ended(n) => Ended(n);
+    }
+  }
+  fn makes(arg, read) { read }
+  fn says(n) { match n { 0 => Placed; 1 => Same; _ => Either; } }
+  data Good(m: Moment, arg: Bytes, old: Bytes) {
+    Start(a: Bytes, o: Bytes): Good(At(Init, Files(End, 0, End, o)), a, o);
+    Retry(t: Bytes, a: Bytes, o: Bytes): Good(At(Recover, Files(End, 0, t, o)), a, o);
+    Fresh(a: Bytes, o: Bytes): Good(At(First, Files(End, 0, End, o)), a, o);
+    IsReading(read: Bytes, w: Bit, arg: Bytes, old: Bytes): Good(At(Reading, Files(read, w, read, old)), arg, old);
+    IsWriting(read: Bytes, w: Bit, temp: Bytes, b: Bytes, arg: Bytes, old: Bytes, e: read == cat(temp, b)): Good(At(Writing(b), Files(read, w, temp, old)), arg, old);
+    IsClosing(read: Bytes, arg: Bytes, old: Bytes): Good(At(Closing, Files(read, 1, read, old)), arg, old);
+    IsDropping(read: Bytes, w: Bit, temp: Bytes, arg: Bytes, old: Bytes): Good(At(Dropping, Files(read, w, temp, old)), arg, old);
+    IsCopied(read: Bytes, temp: Bytes, arg: Bytes, old: Bytes): Good(At(Ended(0), Files(read, 1, temp, read)), arg, old);
+    IsKept(read: Bytes, w: Bit, temp: Bytes, arg: Bytes, old: Bytes): Good(At(Ended(1), Files(read, w, temp, old)), arg, old);
+    MaybeDone(read: Bytes, temp: Bytes, arg: Bytes, old: Bytes): Good(At(Ended(2), Files(read, 1, temp, read)), arg, old);
+    MaybeNot(read: Bytes, temp: Bytes, arg: Bytes, old: Bytes): Good(At(Ended(2), Files(read, 1, temp, old)), arg, old);
+  }
+}
+// Whatever the outside chooses, at every moment.
+Proof Safe : Careful for Blank {
+  law assoc(a: Bytes, b: Bytes, c: Bytes): cat(cat(a, b), c) == cat(a, cat(b, c)) {
+    match a { End => refl; More(x, r) => rewrite assoc(r, b, c); refl; } }
+
+  law starts(arg, old) { Start(arg, old) }
+  law keeps(m, arg, old, c, h) {
+    match h {
+      Start(a, o) => match c {
+        Works => Fresh(a, o); Hands(b) => Retry(End, a, o);
+        Breaks(b) => Retry(b, a, o); Quiet(d) => Retry(End, a, o);
+      };
+      Retry(t, a, o) => IsReading(End, 0, a, o);
+      Fresh(a, o) => match c {
+        Works => IsClosing(End, a, o);
+        Hands(b) => match b {
+          End => IsDropping(End, 0, End, a, o);
+          More(x, t) => IsWriting(More(x, t), 0, End, More(x, t), a, o, refl);
+        };
+        Breaks(b) => IsDropping(End, 0, End, a, o); Quiet(d) => IsDropping(End, 0, End, a, o);
+      };
+      IsReading(read, w, a, o) => match c {
+        Works => IsClosing(read, a, o);
+        Hands(b) => IsWriting(cat(read, b), w, read, b, a, o, refl);
+        Breaks(b) => IsDropping(read, w, read, a, o);
+        Quiet(d) => IsDropping(read, w, read, a, o);
+      };
+      IsWriting(read, w, temp, b, a, o, e) => match c {
+        Works => rewrite e; IsReading(cat(temp, b), w, a, o);
+        Hands(x) => IsDropping(read, w, temp, a, o);
+        Breaks(x) => IsDropping(read, w, x, a, o);
+        Quiet(d) => IsDropping(read, w, temp, a, o);
+      };
+      IsClosing(read, a, o) => match c {
+        Works => IsCopied(read, End, a, o);
+        Hands(x) => IsDropping(read, 1, read, a, o);
+        Breaks(x) => IsDropping(read, 1, x, a, o);
+        Quiet(d) => match d { 1 => MaybeDone(read, End, a, o); 0 => MaybeNot(read, read, a, o); };
+      };
+      IsDropping(read, w, temp, a, o) => IsKept(read, w, End, a, o);
+      IsCopied(read, temp, a, o) => IsCopied(read, temp, a, o);
+      IsKept(read, w, temp, a, o) => IsKept(read, w, temp, a, o);
+      MaybeDone(read, temp, a, o) => MaybeDone(read, temp, a, o);
+      MaybeNot(read, temp, a, o) => MaybeNot(read, temp, a, o);
+    }
+  }
+  law tells(s, f, arg, old, h) {
+    match h {
+      Start(a, o) => Going(Write(End), Files(End, 0, End, o), a, o, Before(End, 0, End, a, o));
+      Retry(t, a, o) => Going(Discard, Files(End, 0, t, o), a, o, Before(End, 0, t, a, o));
+      Fresh(a, o) => Going(Read, Files(End, 0, End, o), a, o, Before(End, 0, End, a, o));
+      IsReading(read, w, a, o) => Going(Read, Files(read, w, read, o), a, o, Before(read, w, read, a, o));
+      IsWriting(read, w, temp, b, a, o, e) => Going(Write(b), Files(read, w, temp, o), a, o, Before(read, w, temp, a, o));
+      IsClosing(read, a, o) => Going(Commit, Files(read, 1, read, o), a, o, Before(read, 1, read, a, o));
+      IsDropping(read, w, temp, a, o) => Going(Discard, Files(read, w, temp, o), a, o, Before(read, w, temp, a, o));
+      IsCopied(read, temp, a, o) => InPlace(0, read, temp, a, o, refl);
+      IsKept(read, w, temp, a, o) => AsBefore(1, read, w, temp, a, o, refl);
+      MaybeDone(read, temp, a, o) => Unsure(2, Files(read, 1, temp, read), a, o, refl, After(read, temp, a, o));
+      MaybeNot(read, temp, a, o) => Unsure(2, Files(read, 1, temp, o), a, o, refl, Before(read, 1, temp, a, o));
+    }
+  }
+
+  fn step(cs: Choices, b: Bytes): Choices { Then(Then(cs, Hands(b)), Works) }
+  fn smooth(p: Chunks): Choices {
+    match p {
+      Last => Then(Now, Works);
+      Piece(r, b) => match r {
+        Last => match b { End => step(Now, End); More(x, t) => step(Then(Now, Works), More(x, t)); };
+        Piece(u, v) => step(smooth(Piece(u, v)), b);
+      };
+    }
+  }
+  law extend(cs: Choices, p: Chunks, b: Bytes, h: Smooth(cs, p)): Smooth(step(cs, b), Piece(p, b)) {
+    Work(Then(cs, Hands(b)), Piece(p, b), Hand(cs, p, b, h))
+  }
+  law isSmooth(p: Chunks): Smooth(smooth(p), p) {
+    match p {
+      Last => Work(Now, Last, Still);
+      Piece(r, b) => match r {
+        Last => match b {
+          End => extend(Now, Last, End, Still);
+          More(x, t) => extend(Then(Now, Works), Last, More(x, t), Work(Now, Last, Still));
+        };
+        Piece(u, v) => extend(smooth(Piece(u, v)), Piece(u, v), b, isSmooth(Piece(u, v)));
+      };
+    }
+  }
+  law reading(a: Bytes, o: Bytes, r: Chunks, b: Bytes):
+    run(begin(a, o), smooth(Piece(r, b))) == At(Reading, Files(all(Piece(r, b)), 0, all(Piece(r, b)), o)) {
+    match r {
+      Last => match b { End => refl; More(x, t) => refl; };
+      Piece(u, v) => rewrite reading(a, o, u, v); refl;
+    }
+  }
+  law ordinary: Smooth(step(Then(Now, Works), End), Piece(Last, End)) {
+    extend(Then(Now, Works), Last, End, Work(Now, Last, Still))
+  }
+  law rejects(o: Bytes):
+    run(begin(End, o), step(Then(Now, Works), End)) == At(Ended(1), Files(End, 0, End, o)) { refl }
+  law finishes(arg, old, p) {
+    (Then(Then(smooth(p), Works), Works), (Ended(0), (0, (Work(Then(smooth(p), Works), p, Work(smooth(p), p, isSmooth(p))), closes(arg, old, p), refl, refl))))
+  }
+  law closes(arg: Bytes, old: Bytes, p: Chunks):
+    run(begin(arg, old), Then(Then(smooth(p), Works), Works)) == At(Ended(0), Files(all(p), 1, End, all(p))) {
+    match p { Last => refl; Piece(r, b) => rewrite reading(arg, old, r, b); refl; }
+  }
+}

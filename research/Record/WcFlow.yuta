@@ -1,0 +1,78 @@
+Library Totals {
+  use Word; use Bytes; use Count; use Wanted;
+  // One byte contributes at most one to each counter. Slide this
+  // contribution through the fold, leaving its inside flag untouched.
+  fn bump(c: Count, u: Bit, v: Bit): Count {
+    match c { Count(l, w, n, i) => Count(one(l, u), one(w, v), add(n, 1), i); }
+  }
+  law commute(c: Count, b: Byte, u: Bit, v: Bit):
+      see(bump(c, u, v), b) == bump(see(c, b), u, v) {
+    match c { Count(l, w, n, i) => match space(b) {
+      0 => match i { 0 => match v { 0 => refl; 1 => refl; }; 1 => refl; };
+      1 => match line(b) { 0 => refl; 1 => match u { 0 => refl; 1 => refl; }; };
+    }; }
+  }
+  law slide(r: Bytes, c: Count, u: Bit, v: Bit): count(r, bump(c, u, v)) == bump(count(r, c), u, v) {
+    match r {
+      End => refl;
+      More(b, q) => rewrite commute(c, b, u, v); slide(q, see(c, b), u, v);
+    }
+  }
+  fn init(i: Bit): Count { Count(0, 0, 0, i) }
+  fn invalid(x: Bit, y: Bit): Bit { match x { 0 => 0; 1 => y; } }
+  law flags(b: Byte): (space(b) == flipBit(letters(b)), line(b) == newline(b),
+      invalid(letters(b), newline(b)) == 0) {
+    match b {
+      32 => (refl, refl, refl); 9 => (refl, refl, refl); 10 => (refl, refl, refl);
+      11 => (refl, refl, refl); 12 => (refl, refl, refl); 13 => (refl, refl, refl);
+      _ => (refl, refl, refl);
+    }
+  }
+  law first(b: Byte, i: Bit, l: U64, w: U64, n: U64):
+      see(Count(l, w, n, i), b) == bump(Count(l, w, n, letters(b)), newline(b), begins(i, b)) {
+    let (e, f, g) = flags(b);
+    rewrite e; rewrite f;
+    match letters(b) {
+      0 => match i { 0 => match newline(b) { 0 => refl; 1 => refl; }; 1 => match newline(b) { 0 => refl; 1 => refl; }; };
+      1 => rewrite g; match i { 0 => refl; 1 => refl; };
+    }
+  }
+  fn inside(r: Bytes, i: Bit): Bit { match r { End => i; More(b, q) => inside(q, letters(b)); } }
+  law total(r: Bytes, i: Bit): count(r, init(i)) == Count(lines(r), words(i, r), size(r), inside(r, i)) {
+    match r {
+      End => refl;
+      More(b, q) => rewrite first(b, i, 0, 0, 0); rewrite slide(q, init(letters(b)), newline(b), begins(i, b));
+        rewrite total(q, letters(b)); refl;
+    }
+  }
+}
+// 主張2。wc は `Flow` を埋める。
+Impl Wc : Flow {
+  use Count; use Digits; use Totals;
+  data Sum { Of(Count); }
+  fn none(arg) { Of(Count.none) }
+  fn take(b, c) { match c { Of(x) => Step(End, Of(count(b, x))); } }
+  fn rest(c) { match c { Of(x) => match x { Count(l, w, n, inside) => show(l, More(32, show(w, More(32, show(n, More(10, End)))))); }; } }
+  fn number(c) { 0 }
+  data Holds(arg: Bytes, read: Bytes, out: Bytes, c: Sum) {
+    Counted(a: Bytes, r: Bytes, v: Count, e: v == count(r, Count.none)): Holds(a, r, End, Of(v));
+  }
+}
+Proof WcSums : Flow for Wc {
+  law nothing(arg) { Counted(arg, End, Count.none, refl) }
+  law append(r: Bytes, b: Bytes, c: Count): count(cat(r, b), c) == count(b, count(r, c)) {
+    match r { End => refl; More(x, q) => append(q, b, see(c, x)); }
+  }
+  law takes(arg, read, out, c, b, o, d, h, e) {
+    match h { Counted(a, r, v, z) =>
+      let (i, j) = inject(e);
+      rewrite <- i; rewrite <- j; Counted(a, cat(r, b), count(b, v), { rewrite z; rewrite append(r, b, Count.none); refl });
+    }
+  }
+  law render(a: Bytes, r: Bytes, v: Count,
+      k: v == Count(lines(r), words(0, r), size(r), inside(r, 0))):
+      rest(Of(v)) == makes(a, r) { rewrite k; refl }
+  law whole(arg, read, out, c, h) {
+    match h { Counted(a, r, v, z) => (render(a, r, v, { rewrite z; total(r, 0) }), refl); }
+  }
+}

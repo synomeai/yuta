@@ -1,0 +1,115 @@
+// This library belongs to the client. Choose it before checking a tool.
+Library Policy {
+  use Word; use Bytes; use System; use World;
+  fn makes(arg: Bytes, read: Bytes): Bytes { read }
+  data Claim { Placed; Same; Either; }
+  fn says(n: Byte): Claim { match n { 0 => Placed; 1 => Same; _ => Either; } }
+
+  fn asking(t: Turn): Bit { match t { Ask(q) => 1; Stop(n) => 0; } }
+  fn nonread(t: Turn): Bit {
+    match t { Ask(q) => match q { Read => 0; _ => 1; }; Stop(n) => 0; }
+  }
+  fn drop(t: Turn): Bit { match t { Ask(Discard) => 1; _ => 0; } }
+  fn code(t: Turn, n: Byte): Bit {
+    match t { Stop(k) => match (k, n) { (0, 0) => 1; (1, 1) => 1; (2, 2) => 1; _ => 0; }; _ => 0; }
+  }
+  // Optional fail-fast policy. A silent commit is terminal even if temp remains.
+  fn allowed(t: Turn, f: Files, c: Choice, u: Turn): Bit {
+    match f { Files(r, w, tmp, dst) => match t {
+      Stop(n) => 1;
+      Ask(q) => match q {
+        Read => match w {
+          1 => 0; 0 => match c { Works => asking(u); Hands(b) => asking(u); _ => drop(u); };
+        };
+        Write(b) => match c { Works => asking(u); _ => drop(u); };
+        Discard => code(u, 1);
+        Commit => match w {
+          0 => 0; 1 => match c { Works => code(u, 0); Quiet(d) => code(u, 2); _ => drop(u); };
+        };
+      };
+    }; }
+  }
+}
+// A tool that writes a file, and what it promises whatever the outside chooses.
+Spec Careful {
+  use Word; use Bytes; use System; use World; use Policy;
+  data State;
+  fn start(arg: Bytes): State;
+  fn turn(s: State): Turn;
+  fn next(s: State, a: Reply): State;
+
+  // The tool and the outside together, for any choices.
+  data Choices { Now; Then(Choices, Choice); }
+  data Moment { At(State, Files); }
+  fn hear(s: State, a: Answered): Moment { match a { Answered(r, f) => At(next(s, r), f); } }
+  fn go(m: Moment, c: Choice): Moment {
+    match m { At(s, f) => match turn(s) { Ask(q) => hear(s, act(f, q, c)); Stop(n) => At(s, f); }; }
+  }
+  fn run(m: Moment, cs: Choices): Moment { match cs { Now => m; Then(r, c) => go(run(m, r), c); } }
+  // `old` is what the target held before we started.
+  fn begin(arg: Bytes, old: Bytes): Moment { At(start(arg), Files(End, 0, End, old)) }
+
+  // The target is as before, or it is the whole output for the whole input.
+  data Fits(f: Files, arg: Bytes, old: Bytes) {
+    Before(read: Bytes, w: Bit, temp: Bytes, arg: Bytes, old: Bytes): Fits(Files(read, w, temp, old), arg, old);
+    After(read: Bytes, temp: Bytes, arg: Bytes, old: Bytes): Fits(Files(read, 1, temp, makes(arg, read)), arg, old);
+  }
+  // What a number for the shell says about the target.
+  // And it is so. A tool that has not stopped says nothing.
+  data Told(t: Turn, f: Files, arg: Bytes, old: Bytes) {
+    Going(q: Request, f: Files, arg: Bytes, old: Bytes, h: Fits(f, arg, old)): Told(Ask(q), f, arg, old);
+    InPlace(n: Byte, read: Bytes, temp: Bytes, arg: Bytes, old: Bytes, e: says(n) == Placed): Told(Stop(n), Files(read, 1, temp, makes(arg, read)), arg, old);
+    AsBefore(n: Byte, read: Bytes, w: Bit, temp: Bytes, arg: Bytes, old: Bytes, e: says(n) == Same): Told(Stop(n), Files(read, w, temp, old), arg, old);
+    Unsure(n: Byte, f: Files, arg: Bytes, old: Bytes, e: says(n) == Either, h: Fits(f, arg, old)): Told(Stop(n), f, arg, old);
+  }
+
+  // What is true at every moment. The tool says what; whoever uses it only passes it on.
+  data Good(m: Moment, arg: Bytes, old: Bytes);
+  law starts(arg: Bytes, old: Bytes): Good(begin(arg, old), arg, old);
+  law keeps(m: Moment, arg: Bytes, old: Bytes, c: Choice, h: Good(m, arg, old)): Good(go(m, c), arg, old);
+  law tells(s: State, f: Files, arg: Bytes, old: Bytes, h: Good(At(s, f), arg, old)): Told(turn(s), f, arg, old);
+
+  // Doing nothing would be careful as well. When nothing goes wrong, the output is put in place.
+  data Chunks { Last; Piece(Chunks, Bytes); }
+  fn all(p: Chunks): Bytes { match p { Last => End; Piece(r, b) => cat(all(r), b); } }
+  fn current(m: Moment): Turn { match m { At(s, f) => turn(s); } }
+  fn atStep(a: Bytes, o: Bytes, cs: Choices): Turn { current(run(begin(a, o), cs)) }
+  law opening(a: Bytes): asking(turn(start(a))) == 1;
+  law follows(s: State, f: Files, a: Bytes, o: Bytes, c: Choice, h: Good(At(s, f), a, o)):
+    allowed(turn(s), f, c, current(go(At(s, f), c))) == 1;
+
+  // A certificate of the deterministic run for a finite list of chunks.
+  data Smooth(a: Bytes, o: Bytes, cs: Choices, p: Chunks, w: Bit) {
+    Still(a: Bytes, o: Bytes): Smooth(a, o, Now, Last, 0);
+    Hand(a: Bytes, o: Bytes, cs: Choices, p: Chunks, b: Bytes, h: Smooth(a, o, cs, p, 0),
+      e: atStep(a, o, cs) == Ask(Read)): Smooth(a, o, Then(cs, Hands(b)), Piece(p, b), 0);
+    Work(a: Bytes, o: Bytes, cs: Choices, p: Chunks, w: Bit, h: Smooth(a, o, cs, p, w),
+      e: nonread(atStep(a, o, cs)) == 1): Smooth(a, o, Then(cs, Works), p, w);
+    Finish(a: Bytes, o: Bytes, cs: Choices, p: Chunks, h: Smooth(a, o, cs, p, 0),
+      e: atStep(a, o, cs) == Ask(Read)): Smooth(a, o, Then(cs, Works), p, 1);
+  }
+  law finishes(arg: Bytes, old: Bytes, p: Chunks):
+    (cs: Choices, (s: State, (Smooth(arg, old, cs, p, 1),
+      run(begin(arg, old), cs) == At(s, Files(all(p), 1, End, makes(arg, all(p)))), turn(s) == Stop(0))));
+}
+// Any number of steps. This holds for every tool that keeps the laws.
+Library Promises {
+  use Word; use Bytes; use System; use World; use Careful;
+  law always(arg: Bytes, old: Bytes, cs: Choices): Good(run(begin(arg, old), cs), arg, old) {
+    match cs { Now => starts(arg, old); Then(r, c) => keeps(run(begin(arg, old), r), arg, old, c, always(arg, old, r)); }
+  }
+  law told(arg: Bytes, old: Bytes, cs: Choices, s: State, f: Files, e: run(begin(arg, old), cs) == At(s, f)): Told(turn(s), f, arg, old) {
+    tells(s, f, arg, old, good(arg, old, cs, s, f, e))
+  }
+  law good(arg: Bytes, old: Bytes, cs: Choices, s: State, f: Files, e: run(begin(arg, old), cs) == At(s, f)): Good(At(s, f), arg, old) {
+    rewrite <- e; always(arg, old, cs)
+  }
+}
+// Every such tool is a tool.
+Impl Plain : Tool {
+  use Careful;
+  data State { Of(Careful.State); }
+  fn start(arg) { Of(Careful.start(arg)) }
+  fn turn(s) { match s { Of(t) => Careful.turn(t); } }
+  fn next(s, a) { match s { Of(t) => Of(Careful.next(t, a)); } }
+}

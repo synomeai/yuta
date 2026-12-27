@@ -1,0 +1,12 @@
+// Check alongside Strict and Copy/Wanted.
+Library Index {
+  use Word; use Bytes; use System; use World; use Wanted; use Policy; use Strict;
+  law placed(r: Bytes, t: Bytes, a: Bytes, o: Bytes,
+      h: Strict.Told(Stop(0), Files(r, 1, End, t, Well), a, o)): t == r {
+    match h {
+      InPlace(n, b, u, g, i, j, e) => refl;
+      AsBefore(n, b, w, u, g, i, j, e) => absurd(e);
+      Unsure(n, f, i, j, e, k) => absurd(e);
+    }
+  }
+}

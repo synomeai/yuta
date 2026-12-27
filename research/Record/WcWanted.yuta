@@ -1,0 +1,17 @@
+// wc に頼むこと。道具の計算とは別に、簡単な定義で書く。
+Library Wanted {
+  use Word; use Bytes; use Digits;
+  fn one(n: U64, b: Bit): U64 { match b { 0 => n; 1 => add(n, 1); } }
+  fn newline(x: Byte): Bit { match x { 10 => 1; _ => 0; } }
+  fn letters(x: Byte): Bit { match x { 32 => 0; 9 => 0; 10 => 0; 11 => 0; 12 => 0; 13 => 0; _ => 1; } }
+  fn lines(a: Bytes): U64 { match a { End => 0; More(x, r) => one(lines(r), newline(x)); } }
+  // 語の始まりを数える。`inside` は、前のバイトが語の中か。
+  fn begins(inside: Bit, x: Byte): Bit { match inside { 0 => letters(x); 1 => 0; } }
+  fn words(inside: Bit, a: Bytes): U64 { match a { End => 0; More(x, r) => one(words(letters(x), r), begins(inside, x)); } }
+  fn makes(arg: Bytes, read: Bytes): Bytes {
+    show(lines(read), More(32, show(words(0, read), More(32, show(size(read), More(10, End))))))
+  }
+  fn code(arg: Bytes, read: Bytes): Byte { 0 }
+  fn kept: Byte { 1 }
+  fn unsure: Byte { 2 }
+}

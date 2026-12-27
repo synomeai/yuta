@@ -1,0 +1,264 @@
+// 主張3。grep は `Flow` を埋める。計算は `Examples/Tool/Grep.yuta` と同じ。
+Impl Grep : Flow {
+  // Before `end`, backwards.
+  fn back(a: Bytes, end: Bytes): Bytes { match a { End => end; More(x, r) => back(r, More(x, end)); } }
+  fn zero(x: Byte): Bit { match x { 0 => 1; _ => 0; } }
+  // x + (255 - y) is 255 for the same bytes and for no others.
+  fn sameByte(x: Byte, y: Byte): Bit { let (c, d) = addByte(x, flipByte(y), 0); zero(flipByte(d)) }
+  fn begins(p: Bytes, a: Bytes): Bit {
+    match p { End => 1; More(x, p1) => match a { End => 0; More(y, r) => match sameByte(x, y) { 0 => 0; 1 => begins(p1, r); }; }; }
+  }
+  fn has(p: Bytes, a: Bytes): Bit {
+    match a { End => begins(p, End); More(x, r) => match begins(p, More(x, r)) { 1 => 1; 0 => has(p, r); }; }
+  }
+  // The pattern, the line so far, what is to be written, and whether a line was found.
+  data Sum { Seen(pattern: Bytes, line: Bytes, out: Bytes, found: Bit); }
+  fn close(s: Sum): Sum {
+    match s { Seen(p, line, out, f) => match has(p, line) { 0 => Seen(p, End, out, f); 1 => Seen(p, End, More(10, cat(line, out)), 1); }; }
+  }
+  fn newline(b: Byte): Bit { match b { 10 => 1; _ => 0; } }
+  fn byte(s: Sum, b: Byte): Sum {
+    match newline(b) { 1 => close(s); 0 => match s { Seen(p, line, out, f) => Seen(p, More(b, line), out, f); }; }
+  }
+  fn read(a: Bytes, s: Sum): Sum { match a { End => s; More(b, r) => read(r, byte(s, b)); } }
+  // The last line need not end.
+  fn last(s: Sum): Sum { match s { Seen(p, line, out, f) => match line { End => s; More(x, r) => close(s); }; } }
+  fn none(arg) { Seen(back(arg, End), End, End, 0) }
+  fn take(b, c) { match read(b, c) { Seen(p, line, out, f) => Step(back(out, End), Seen(p, line, End, f)); } }
+  fn rest(c) { match last(c) { Seen(p, line, out, f) => back(out, End); } }
+  fn number(c) { match last(c) { Seen(p, line, out, f) => match f { 0 => 1; 1 => 0; }; } }
+  // For every continuation the pending state completes exactly the
+  // requested output and returns the requested number.
+  data Holds(arg: Bytes, read: Bytes, out: Bytes, c: Sum) {
+    Future(a: Bytes, r: Bytes, t: Bytes, s: Sum,
+      h: (q: Bytes) -> (cat(t, rest(read(q, s))) == makes(a, cat(r, q)), number(read(q, s)) == code(a, cat(r, q)))):
+      Holds(a, r, t, s);
+  }
+}
+Proof GrepFinds : Flow for Grep {
+  law assoc(a: Bytes, b: Bytes, c: Bytes): cat(cat(a, b), c) == cat(a, cat(b, c)) {
+    match a { End => refl; More(x, r) => rewrite assoc(r, b, c); refl; }
+  }
+  law nil(a: Bytes): cat(a, End) == a { match a { End => refl; More(x, r) => rewrite nil(r); refl; } }
+  law revCat(a: Bytes, b: Bytes, c: Bytes): back(cat(a, b), c) == back(b, back(a, c)) {
+    match a { End => refl; More(x, r) => revCat(r, b, More(x, c)); }
+  }
+  law suffix(a: Bytes, b: Bytes, c: Bytes): back(a, cat(b, c)) == cat(back(a, b), c) {
+    match a { End => refl; More(x, r) => suffix(r, More(x, b), c); }
+  }
+  law twice(a: Bytes, b: Bytes): back(back(a, b), End) == cat(back(b, End), a) {
+    match a {
+      End => rewrite nil(back(b, End)); refl;
+      More(x, r) => rewrite twice(r, More(x, b)); rewrite <- suffix(b, More(x, End), r); rewrite suffix(b, End, More(x, r)); refl;
+    }
+  }
+  // Byte equality is needed only pointwise. Keep the two matching
+  // strings separate, so the proof need not reason about carries.
+  fn ff(d: Byte): Bit { match d { 255 => 1; _ => 0; } }
+  law complement(d: Byte): zero(flipByte(d)) == ff(d) { match d { 255 => refl; _ => refl; } }
+  law same(x: Byte, y: Byte): sameByte(x, y) == equal(x, y) {
+    match addByte(x, flipByte(y), 0) { (c, d) => complement(d); }
+  }
+  law prefix(p: Bytes, a: Bytes): begins(p, a) == at(p, a) {
+    match p { End => refl; More(x, q) => match a {
+      End => refl;
+      More(y, r) => rewrite same(x, y); match equal(x, y) { 0 => refl; 1 => prefix(q, r); };
+    }; }
+  }
+  law test(p: Bytes, a: Bytes): Grep.has(p, a) == Wanted.has(p, a) {
+    match a { End => prefix(p, End); More(y, r) => rewrite prefix(p, More(y, r));
+      match at(p, More(y, r)) { 1 => refl; 0 => test(p, r); };
+    }
+  }
+  data Aligned(p: Bytes, a: Bytes) {
+    Empty: Aligned(End, End);
+    Both(x: Byte, y: Byte, p: Bytes, a: Bytes, e: equal(x, y) == 1, h: Aligned(p, a)): Aligned(More(x, p), More(y, a));
+  }
+  law mirror(p: Bytes, a: Bytes, h: Aligned(p, a), q: Bytes, b: Bytes, k: Aligned(q, b)):
+      Aligned(back(p, q), back(a, b)) {
+    match h {
+      Empty => k;
+      Both(x, y, u, v, e, g) => mirror(u, v, g, More(x, q), More(y, b), Both(x, y, q, b, e, k));
+    }
+  }
+  fn both(i: Bit, j: Bit): Bit { match i { 0 => 0; 1 => j; } }
+  law bothTrue(i: Bit, j: Bit, e: both(i, j) == 1): (i == 1, j == 1) {
+    match i { 0 => absurd(e); 1 => (refl, e); }
+  }
+  law firstPair(x: Byte, y: Byte, q: Bytes, v: Bytes, e: at(More(x, q), More(y, v)) == 1):
+      (equal(x, y) == 1, at(q, v) == 1) {
+    bothTrue(equal(x, y), at(q, v), e)
+  }
+  law extract(p: Bytes, a: Bytes, e: at(p, a) == 1):
+      (b: Bytes, (r: Bytes, (Aligned(p, b), a == cat(b, r)))) {
+    match p {
+      End => (End, (a, (Empty, refl)));
+      More(x, q) => match a {
+        End => absurd(e);
+        More(y, v) => let (pair, tail) = firstPair(x, y, q, v, e);
+          let (b, (r, (k, f))) = extract(q, v, tail);
+          (More(y, b), (r, (Both(x, y, q, b, pair, k), { rewrite f; refl })));
+      };
+    }
+  }
+  law headHit(p: Bytes, b: Bytes, h: Aligned(p, b), r: Bytes): at(p, cat(b, r)) == 1 {
+    match h {
+      Empty => refl;
+      Both(x, y, u, v, e, k) => rewrite e; headHit(u, v, k, r);
+    }
+  }
+  law present(p: Bytes, a: Bytes, e: at(p, a) == 1): Wanted.has(p, a) == 1 {
+    match a { End => e; More(y, v) => rewrite e; refl; }
+  }
+  law anywhere(l: Bytes, p: Bytes, a: Bytes, h: Wanted.has(p, a) == 1): Wanted.has(p, cat(l, a)) == 1 {
+    match l { End => h; More(x, r) => match at(p, More(x, cat(r, a))) {
+      1 => refl; 0 => anywhere(r, p, a, h);
+    }; }
+  }
+  law flipped(p: Bytes, a: Bytes, q: Bytes, e: at(p, a) == 1):
+      Wanted.has(back(p, End), back(a, q)) == 1 {
+    let (b, (r, (k, f))) = extract(p, a, e);
+    rewrite f; rewrite revCat(b, r, q);
+    rewrite suffix(r, End, back(b, q));
+    rewrite suffix(b, End, q);
+    let m = mirror(p, b, k, End, End, Empty);
+    anywhere(back(r, End), back(p, End), cat(back(b, End), q),
+      present(back(p, End), cat(back(b, End), q), headHit(back(p, End), back(b, End), m, q)))
+  }
+  law backward(a: Bytes, p: Bytes, q: Bytes, h: Wanted.has(p, a) == 1):
+      Wanted.has(back(p, End), back(a, q)) == 1 {
+    match a {
+      End => flipped(p, End, q, h);
+      More(x, r) => match at(p, More(x, r)) {
+        1 => flipped(p, More(x, r), q, refl);
+        0 => backward(r, p, More(x, q), h);
+      };
+    }
+  }
+  law bitEq(u: Bit, v: Bit, h: u == 1 -> v == 1, k: v == 1 -> u == 1): u == v {
+    match u {
+      0 => match v { 0 => refl; 1 => absurd(k(refl)); };
+      1 => match v { 0 => absurd(h(refl)); 1 => refl; };
+    }
+  }
+  law reversed(p: Bytes, l: Bytes): Grep.has(back(p, End), l) == Wanted.has(p, back(l, End)) {
+    rewrite test(back(p, End), l);
+    bitEq(Wanted.has(back(p, End), l), Wanted.has(p, back(l, End)),
+      fn(h) { let u = backward(l, back(p, End), End, h);
+        reverseLeft(p, back(l, End), u) },
+      fn(h) { let u = backward(back(l, End), p, End, h);
+        reverseRight(back(p, End), l, u) })
+  }
+  law reverseLeft(p: Bytes, l: Bytes, h: Wanted.has(back(back(p, End), End), l) == 1): Wanted.has(p, l) == 1 {
+    rewrite <- twice(p, End); h
+  }
+  law reverseRight(p: Bytes, l: Bytes, h: Wanted.has(p, back(back(l, End), End)) == 1): Wanted.has(p, l) == 1 {
+    rewrite <- twice(l, End); h
+  }
+
+  // Attach a reversed unfinished line to the first remaining line.
+  // With neither pending bytes nor suffix, there is no phantom line.
+  fn merge(l: Bytes, ls: Lines): Lines {
+    match ls {
+      Done => match l { End => Done; More(x, r) => Line(back(l, End), Done); };
+      Line(h, r) => Line(back(l, h), r);
+    }
+  }
+  fn status(f: Bit, n: Byte): Byte { match f { 0 => n; 1 => 0; } }
+  law blank(p: Bytes, t: Bytes, f: Bit):
+      (rest(Seen(back(p, End), End, t, f)) == cat(back(t, End), chosen(p, Done)),
+       number(Seen(back(p, End), End, t, f)) == status(f, found(p, Done))) {
+    rewrite nil(back(t, End)); match f { 0 => (refl, refl); 1 => (refl, refl); }
+  }
+  law prepend(l: Bytes, t: Bytes, q: Bytes):
+      cat(back(More(10, cat(l, t)), End), q) == cat(back(t, End), cat(back(l, End), More(10, q))) {
+    rewrite revCat(l, t, More(10, End)); rewrite <- suffix(t, back(l, More(10, End)), q);
+    rewrite <- suffix(l, More(10, End), q); rewrite suffix(t, End, back(l, More(10, q)));
+    rewrite suffix(l, End, More(10, q)); refl
+  }
+  law nl(b: Byte): Grep.newline(b) == Wanted.newline(b) { match b { 10 => refl; _ => refl; } }
+  fn extend(b: Byte, ls: Lines): Lines {
+    match ls { Done => Line(More(b, End), Done); Line(l, r) => Line(More(b, l), r); }
+  }
+  law longer(l: Bytes, b: Byte, ls: Lines): merge(l, extend(b, ls)) == merge(More(b, l), ls) {
+    match ls { Done => refl; Line(x, r) => refl; }
+  }
+  law emptyLine(ls: Lines): merge(End, ls) == ls { match ls { Done => refl; Line(x, r) => refl; } }
+  law scan(a: Bytes, p: Bytes, l: Bytes, t: Bytes, f: Bit):
+      (rest(Grep.read(a, Seen(back(p, End), l, t, f))) == cat(back(t, End), chosen(p, merge(l, lines(a)))),
+       number(Grep.read(a, Seen(back(p, End), l, t, f))) == status(f, found(p, merge(l, lines(a))))) {
+    match a {
+      End => match l {
+        End => blank(p, t, f);
+        More(x, u) => rewrite reversed(p, More(x, u)); match Wanted.has(p, back(More(x, u), End)) {
+          0 => blank(p, t, f);
+          1 => rewrite <- prepend(More(x, u), t, End); rewrite nil(back(More(10, cat(More(x, u), t)), End));
+            match f { 0 => (refl, refl); 1 => (refl, refl); };
+        };
+      };
+      More(b, q) => rewrite nl(b); match Wanted.newline(b) {
+        0 => rewrite longer(l, b, lines(q)); scan(q, p, More(b, l), t, f);
+        1 => rewrite reversed(p, l); match Wanted.has(p, back(l, End)) {
+          0 => rewrite <- emptyLine(lines(q)); scan(q, p, End, t, f);
+          1 => rewrite <- prepend(l, t, chosen(p, lines(q))); rewrite <- emptyLine(lines(q));
+            let (e, v) = scan(q, p, End, More(10, cat(l, t)), 1);
+            (e, { match f { 0 => v; 1 => v; } });
+        };
+      };
+    }
+  }
+  law nothing(arg) {
+    Future(arg, End, End, none(arg), fn(q) { rewrite <- emptyLine(lines(q)); scan(q, arg, End, End, 0) })
+  }
+  // Flushing is equivalent to keeping the same bytes at the far end
+  // of the backwards output accumulator until all future reads finish.
+  fn push(s: Sum, t: Bytes): Sum { match s { Seen(p, l, u, f) => Seen(p, l, cat(u, t), f); } }
+  law pushClose(s: Sum, t: Bytes): close(push(s, t)) == push(close(s), t) {
+    match s { Seen(p, l, u, f) => match Grep.has(p, l) {
+      0 => refl; 1 => rewrite assoc(l, u, t); refl;
+    }; }
+  }
+  law pushByte(s: Sum, t: Bytes, x: Byte): byte(push(s, t), x) == push(byte(s, x), t) {
+    match Grep.newline(x) { 1 => pushClose(s, t); 0 => match s { Seen(p, l, u, f) => refl; }; }
+  }
+  law pushRead(q: Bytes, s: Sum, t: Bytes): Grep.read(q, push(s, t)) == push(Grep.read(q, s), t) {
+    match q { End => refl; More(x, r) => rewrite pushByte(s, t, x); pushRead(r, byte(s, x), t); }
+  }
+  law pushLast(s: Sum, t: Bytes): last(push(s, t)) == push(last(s), t) {
+    match s { Seen(p, l, u, f) => match l {
+      End => refl; More(x, r) => pushClose(Seen(p, More(x, r), u, f), t);
+    }; }
+  }
+  law flushed(s: Sum, t: Bytes):
+      (rest(push(s, t)) == cat(back(t, End), rest(s)), number(push(s, t)) == number(s)) {
+    rewrite pushLast(s, t);
+    match last(s) { Seen(p, l, u, f) => rewrite revCat(u, t, End); rewrite suffix(t, End, back(u, End)); (refl, refl); }
+  }
+  law append(b: Bytes, q: Bytes, s: Sum): Grep.read(cat(b, q), s) == Grep.read(q, Grep.read(b, s)) {
+    match b { End => refl; More(x, r) => append(r, q, byte(s, x)); }
+  }
+  law transfer(q: Bytes, s: Sum, t: Bytes, u: Bytes, a: Bytes, r: Bytes,
+      h: (cat(t, rest(Grep.read(q, push(s, u)))) == makes(a, r), number(Grep.read(q, push(s, u))) == code(a, r))):
+      (cat(cat(t, back(u, End)), rest(Grep.read(q, s))) == makes(a, r), number(Grep.read(q, s)) == code(a, r)) {
+    let (e, v) = flushed(Grep.read(q, s), u);
+    rewrite assoc(t, back(u, End), rest(Grep.read(q, s))); rewrite <- e; rewrite <- v; rewrite <- pushRead(q, s, u); h
+  }
+  law takes(arg, read, out, c, b, o, d, h, e) {
+    match h { Future(a, r, t, s, k) =>
+      let reach: (q: Bytes) -> (cat(t, rest(Grep.read(q, Grep.read(b, s)))) == makes(a, cat(r, cat(b, q))),
+          number(Grep.read(q, Grep.read(b, s))) == code(a, cat(r, cat(b, q)))) =
+        fn(q) { rewrite <- append(b, q, s); k(cat(b, q)) };
+      match Grep.read(b, s) { Seen(p, l, u, f) =>
+      let (x, y) = inject(e); rewrite <- x; rewrite <- y;
+      Future(a, cat(r, b), cat(t, back(u, End)), Seen(p, l, End, f), fn(q) {
+        rewrite assoc(r, b, q);
+        transfer(q, Seen(p, l, End, f), t, u, a, cat(r, cat(b, q)),
+          reach(q))
+      });
+    }; }
+  }
+
+  law whole(arg, read, out, c, h) {
+    match h { Future(a, r, t, s, k) => rewrite <- nil(r); k(End); }
+  }
+}

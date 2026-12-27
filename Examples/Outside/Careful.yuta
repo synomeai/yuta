@@ -72,10 +72,95 @@ Library Promises {
   law good(arg: Bytes, old: Bytes, cs: Choices, s: State, f: Files, e: run(begin(arg, old), cs) == At(s, f)): Good(At(s, f), arg, old) {
     rewrite <- e; always(arg, old, cs)
   }
+  law join(a: Bytes, b: Bytes, c: Bytes): cat(cat(a, b), c) == cat(a, cat(b, c)) {
+    match a { End => refl; More(x, r) => rewrite join(r, b, c); refl; }
+  }
+  law empty(a: Bytes): cat(a, End) == a {
+    match a { End => refl; More(x, r) => rewrite empty(r); refl; }
+  }
+  fn file(m: Moment): Files { match m { At(s, f) => f; } }
+  fn left(w: Bit, p: Pieces): Bit { match w { 0 => 1; 1 => match p { Last => 1; Piece(b, r) => 0; }; } }
+  data Track(f: Files, p: Pieces, x: Bytes) {
+    On(r: Bytes, w: Bit, t: Bytes, d: Bytes, p: Pieces, x: Bytes, e: cat(r, all(p)) == x, l: left(w, p) == 1):
+      Track(Files(r, w, t, d, Well), p, x);
+  }
+  // A successful step consumes a piece exactly when Read receives Hands.
+  law work(m: Moment, p: Pieces, x: Bytes, h: Track(file(m), p, x), z: reads(m) == 0):
+      Track(file(go(m, Works)), p, x) {
+    match m { At(s, f) => match h { On(r, w, t, d, q, y, e, l) => match turn(s) {
+      Stop(n) => On(r, w, t, d, q, y, e, l);
+      Ask(u) => match u {
+        Read => absurd(z);
+        Write(b) => On(r, w, cat(t, b), d, q, y, e, l);
+        Discard => On(r, w, End, d, q, y, e, l);
+        Commit => On(r, w, End, t, q, y, e, l);
+      };
+    }; }; }
+  }
+  law eofStep(m: Moment, x: Bytes, h: Track(file(m), Last, x), z: reads(m) == 1):
+      Track(file(go(m, Works)), Last, x) {
+    match m { At(s, f) => match h { On(r, w, t, d, q, y, e, l) => match turn(s) {
+      Stop(n) => absurd(z);
+      Ask(u) => match u {
+        Read => On(r, 1, t, d, Last, y, e, refl);
+        Write(b) => absurd(z); Discard => absurd(z); Commit => absurd(z);
+      };
+    }; }; }
+  }
+  law readStep(m: Moment, x: Bytes, b: Bytes, v: Pieces, h: Track(file(m), Piece(b, v), x), z: reads(m) == 1):
+      Track(file(go(m, Hands(b))), v, x) {
+    match m { At(s, f) => match h { On(r, w, t, d, q, y, e, l) => match turn(s) {
+      Stop(n) => absurd(z);
+      Ask(u) => match u {
+        Read => On(cat(r, b), 0, t, d, v, y, { rewrite join(r, b, all(v)); e }, refl);
+        Write(j) => absurd(z); Discard => absurd(z); Commit => absurd(z);
+      };
+    }; }; }
+  }
+  law trace(n: Steps, m: Moment, a: Bytes, o: Bytes, p: Pieces, x: Bytes, k: Good(m, a, o), h: Track(file(m), p, x)):
+      (q: Pieces, (Good(play(n, m, p), a, o), Track(file(play(n, m, p)), q, x))) {
+    match n {
+      Enough => (p, (k, h));
+      Next(i) => match reads(m) {
+        0 => trace(i, go(m, Works), a, o, p, x, keeps(m, a, o, Works, k), work(m, p, x, h, refl));
+        1 => match p {
+          Last => trace(i, go(m, Works), a, o, Last, x, keeps(m, a, o, Works, k), eofStep(m, x, h, refl));
+          Piece(b, r) => trace(i, go(m, Hands(b)), a, o, r, x, keeps(m, a, o, Hands(b), k), readStep(m, x, b, r, h, refl));
+        };
+      };
+    }
+  }
+  fn over(t: Turn): Bit { match t { Ask(q) => 0; Stop(n) => 1; } }
+  law result(t: Turn, f: Files, a: Bytes, o: Bytes, p: Pieces, x: Bytes, h: Told(t, f, a, o), k: Track(f, p, x), z: over(t) == 1):
+      (f == Files(x, 1, End, makes(a, x), Well), t == Stop(code(a, x))) {
+    match h {
+      Going(q, v, i, j, g) => absurd(z);
+      Same(r, w, g, i, j, e) => match k { On(b, u, c, d, q, y, v, l) => absurd(e); };
+      Either(v, i, j, e, g) => match k { On(b, u, c, d, q, y, f1, l) => absurd(e); };
+      Placed(r, g, i, j) => let (v, l) = readAll(r, End, makes(i, r), g, p, x, k);
+        rewrite v; rewrite l; (refl, refl);
+    }
+  }
+  law readAll(r: Bytes, t: Bytes, d: Bytes, g: Went, p: Pieces, x: Bytes,
+      k: Track(Files(r, 1, t, d, g), p, x)): (r == x, g == Well) {
+    match k { On(b, u, c, v, q, y, e, l) => match q {
+      Last => rewrite <- e; rewrite empty(b); (refl, refl);
+      Piece(m, more) => absurd(l);
+    }; }
+  }
+  law finalState(m: Moment, a: Bytes, o: Bytes, p: Pieces, x: Bytes, h: Good(m, a, o), k: Track(file(m), p, x), z: stops(m) == 1):
+      (s: State, (m == At(s, Files(x, 1, End, makes(a, x), Well)), turn(s) == Stop(code(a, x)))) {
+    match m { At(s, f) =>
+      let (e, v) = result(turn(s), f, a, o, p, x, tells(s, f, a, o, h), k, z);
+      (s, ({ rewrite e; refl }, v));
+    }
+  }
   // When nothing goes wrong, the whole output is put in place, and the number says so.
   law finishes(arg: Bytes, old: Bytes, p: Pieces):
     (n: Steps, (s: State, (play(n, begin(arg, old), p) == At(s, Files(all(p), 1, End, makes(arg, all(p)), Well)), turn(s) == Stop(code(arg, all(p)))))) {
-    ?finishes
+    let (n, z) = ends(begin(arg, old), arg, old, p, starts(arg, old));
+    let (q, (h, k)) = trace(n, begin(arg, old), arg, old, p, all(p), starts(arg, old), On(End, 0, End, old, p, all(p), refl, refl));
+    (n, finalState(play(n, begin(arg, old), p), arg, old, q, all(p), h, k, z))
   }
 }
 // Every such tool is a tool.

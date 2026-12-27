@@ -1,7 +1,61 @@
 // Whatever the outside chooses, at every moment.
 Proof Safe : Careful for Copy {
-  law starts(arg, old) { ?starts }
-  law keeps(m, arg, old, c, h) { ?keeps }
-  law tells(s, f, arg, old, h) { ?tells }
-  law ends(m, arg, old, p, h) { ?ends }
+  law failure(g: Went): well(bad(g)) == 0 {
+    match g { Well => refl; Badly => refl; Unheard => refl; }
+  }
+  law starts(arg, old) { IsReading(End, Well, arg, old) }
+  law keeps(m, arg, old, c, h) {
+    match h {
+      IsReading(r, g, a, o) => match c {
+        Works => IsClosing(r, g, a, o);
+        Hands(b) => IsWriting(cat(r, b), r, b, g, a, o, refl);
+        Breaks(x) => IsDropping(r, 0, r, bad(g), a, o, failure(g));
+        Quiet(d) => IsDropping(r, 0, r, bad(g), a, o, failure(g));
+      };
+      IsWriting(r, t, b, g, a, o, e) => match c {
+        Works => rewrite e; IsReading(cat(t, b), g, a, o);
+        Hands(x) => IsDropping(r, 0, t, bad(g), a, o, failure(g));
+        Breaks(x) => IsDropping(r, 0, x, bad(g), a, o, failure(g));
+        Quiet(d) => IsDropping(r, 0, t, bad(g), a, o, failure(g));
+      };
+      IsClosing(r, g, a, o) => match c {
+        Works => IsCopied(r, g, a, o);
+        Hands(x) => IsDropping(r, 1, r, bad(g), a, o, failure(g));
+        Breaks(x) => IsDropping(r, 1, x, bad(g), a, o, failure(g));
+        Quiet(d) => match d { 1 => MaybeDone(r, End, a, o); 0 => MaybeNot(r, r, a, o); };
+      };
+      IsDropping(r, w, t, g, a, o, e) => IsKept(r, w, g, a, o, e);
+      IsCopied(r, g, a, o) => IsCopied(r, g, a, o);
+      IsKept(r, w, g, a, o, e) => IsKept(r, w, g, a, o, e);
+      MaybeDone(r, t, a, o) => MaybeDone(r, t, a, o);
+      MaybeNot(r, t, a, o) => MaybeNot(r, t, a, o);
+    }
+  }
+  law tells(s, f, arg, old, h) {
+    match h {
+      IsReading(r, g, a, o) => Going(Read, Files(r, 0, r, o, g), a, o, Before(r, 0, r, g, a, o));
+      IsWriting(r, t, b, g, a, o, e) => Going(Write(b), Files(r, 0, t, o, g), a, o, Before(r, 0, t, g, a, o));
+      IsClosing(r, g, a, o) => Going(Commit, Files(r, 1, r, o, g), a, o, Before(r, 1, r, g, a, o));
+      IsDropping(r, w, t, g, a, o, e) => Going(Discard, Files(r, w, t, o, g), a, o, Before(r, w, t, g, a, o));
+      IsCopied(r, g, a, o) => Placed(r, g, a, o);
+      IsKept(r, w, g, a, o, e) => Same(r, w, g, a, o, e);
+      MaybeDone(r, t, a, o) => Either(Files(r, 1, t, r, Unheard), a, o, refl, After(r, t, Unheard, a, o));
+      MaybeNot(r, t, a, o) => Either(Files(r, 1, t, o, Unheard), a, o, refl, Before(r, 1, t, Unheard, a, o));
+    }
+  }
+  fn cost(p: Pieces): Steps { match p { Last => Next(Next(Enough)); Piece(b, r) => Next(Next(cost(r))); } }
+  law reading(p: Pieces, f: Files): stops(play(cost(p), At(Reading, f), p)) == 1 {
+    match p { Last => match f { Files(r, w, t, d, g) => refl; };
+      Piece(b, q) => match f { Files(r, w, t, d, g) => reading(q, Files(cat(r, b), 0, cat(t, b), d, g)); };
+    }
+  }
+  law ends(m, arg, old, p, h) {
+    match m { At(s, f) => match f { Files(r, w, t, d, g) => match s {
+      Reading => (cost(p), reading(p, Files(r, w, t, d, g)));
+      Writing(b) => (Next(cost(p)), reading(p, Files(r, w, cat(t, b), d, g)));
+      Closing => (Next(Enough), refl);
+      Dropping => (Next(Enough), refl);
+      Ended(n) => (Enough, refl);
+    }; }; }
+  }
 }

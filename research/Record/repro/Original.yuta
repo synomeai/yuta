@@ -1,0 +1,4 @@
+// 数を書く部品。`Wanted` と wc の証明は、どう書くかを見ない。
+// 展開しないので、`show` を3つ重ねても検査が終わる。
+Spec Digits { use Word; use Bytes; fn show(x: U64, end: Bytes): Bytes; }
+Impl Tens : Digits { use Decimal; fn show(x, end) { Decimal.show(x, end) } }
