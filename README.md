@@ -6,13 +6,9 @@
 
 Yuta is a programming language for proving what your code does, how much work it performs, and how it manages memory.
 
-## Keeping up with faster software development
+You can replace an implementation and verify that the new code satisfies the same specification.
 
-As AI speeds up development, we need to check that each change still meets the same requirements. Yuta lets you keep a specification fixed and verify new implementations against it, whoever wrote them.
-
-## What can you prove?
-
-### Examples checked in Yuta
+## Verified examples
 
 | Area | Proven property |
 |---|---|
@@ -26,7 +22,7 @@ As AI speeds up development, we need to check that each change still meets the s
 
 Each proof covers the linked specification and model. The copy example counts output cells and makes no claim about peak process memory. The signature example does not establish cryptographic security or replay protection.
 
-### Future applications
+## Future applications
 
 | Area | Property to prove |
 |---|---|
@@ -36,7 +32,7 @@ Each proof covers the linked specification and model. The copy example counts ou
 | Numerical computing | For every input in the specified range, even intermediate integer operations stay within bounds. |
 | AI-generated changes | A rewritten function returns the same result as the original for every input allowed by the specification. |
 
-## How it works
+## Dependent and linear types
 
 Dependent types let you express specifications as types and write programs and proofs in the same language. Linear types let you require exactly one use of a resource. Yuta separates specifications (`Spec`), implementations (`Impl`), and proofs (`Proof`).
 
@@ -44,7 +40,7 @@ Dependent types let you express specifications as types and write programs and p
 
 Replacing an expression with its value should preserve the meaning of the program. [Lean 4 proofs](research/SharedEvaluation.lean) establish that successful evaluations of the same entry in the same environment yield a unique value that can be shared in a pure consumer. The general substitution theorem for arbitrary Yuta source contexts is still in progress.
 
-## Example
+## Example: Upgrading a file format
 
 Upgrade a header from V1 to V2 and keep the rest of the file intact. Here is the rule from [Format](Examples/Format/Spec.yuta).
 
@@ -94,7 +90,7 @@ the law success is false at x = V1, tail = Nil
 
 The converter left the V1 header in place. The proof failed even though the return type was still correct.
 
-## What does a proof cover?
+## Scope of the proofs
 
 A proof covers the laws you wrote. This example models a file as a list of symbols. It says nothing about disk writes or power failures. Two implementations can also differ in any behavior the specification leaves open.
 
