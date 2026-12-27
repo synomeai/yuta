@@ -30,3 +30,11 @@ Impl K : T { use S; fn g { f } }
 ## 比較
 
 `git show exp/many:Tests/many.py` と `git show origin/exp/many:Tests/many.py` はともに invalid object name。新しく試験を書いた。exp/many 版との直接比較は未実施。
+
+同一パス・同一引数で ../MN/.lake/build/bin/yuta と終了コード、標準出力、標準エラー出力を別々に比較した。Examples の全99ファイルを1つずつ渡す比較は99件一致（成功40、拒否59。依存先のない単独ファイルもそのまま比較）。Tests には単独の .yuta はないので、Python 試験の入力を両方のバイナリに渡している。
+
+補足として、CHO には2候補と指定、main には選んだ実装だけを渡して比較した。Queue の Chain と Tagged をそれぞれ検査し two を2通りと start を実行、Frame の Direct と Routed をそれぞれ検査し frame を2通り実行した計14件がすべて一致した。これは exp/many との比較には数えていない。
+
+## 追加の確認
+
+比較の第3群の証明では `X@2`、交換の移行用モジュールでは `Exchange` が生成されて初めて指定を解釈できる。左右を選んだあとにこれらを含めて Choose.decided に渡す。両方の例、未選択の依存先がさらに Library を読む例を Tests/choose.py に追加。指定のビルドと追加試験が再度通った。

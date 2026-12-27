@@ -162,8 +162,12 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
   return 0
 
 private def compare (a b proofs : List String) : Run UInt32 := do
-  let (a,b,proofs) := (← readProgram a,← readProgram b,← readProgram proofs)
+  let (a,b,proofs) := (← readProgram a,← readProgram b,← readAll proofs)
   let (a,b) := (← MonadExcept.ofExcept (toCompare a),← MonadExcept.ofExcept (toCompare b))
+  -- The Specs that a proof can fill include those named with @2. Both
+  -- interfaces stay at the front: neither contains any filler.
+  let versions ← MonadExcept.ofExcept (sideBySide a.toReadable b.toReadable true)
+  let proofs := (← MonadExcept.ofExcept (Choose.decided (versions.all ++ proofs))).drop versions.all.length
   -- What is given proves the second Spec over the holes of the first. For the
   -- other direction, compare the other way round.
   let there ← MonadExcept.ofExcept (follows a b proofs {left := 800})
@@ -186,7 +190,7 @@ private def compare (a b proofs : List String) : Run UInt32 := do
     | .unsettled ms => IO.println s!"{title}: still to be proved\n{← printed ms}"
     | .lacks x => IO.println s!"{title}: it has no {x}"
   -- The laws need not speak of all that others rely on.
-  let changed := (← MonadExcept.ofExcept (sideBySide a.toReadable b.toReadable true)).changed ++ importsChanged (interface a.modules) (interface b.modules)
+  let changed := versions.changed ++ importsChanged (interface a.modules) (interface b.modules)
   IO.println ("This compares laws about the same operations. Whether an Impl of one fits the other was not checked" ++
     if changed.isEmpty then "." else s!"; besides laws, these differ: {", ".intercalate changed}")
   -- Everything follows from laws that contradict each other.
@@ -198,7 +202,7 @@ private def compare (a b proofs : List String) : Run UInt32 := do
     | _,_ => 0
 
 private def exchange (old new move rest : List String) : Run UInt32 := do
-  let (old,new,move) := (← readProgram old,← readProgram new,← readProgram move)
+  let (old,new,move) := (← readProgram old,← readProgram new,← readAll move)
   let taken := fun (all : List Module) => return (release (← MonadExcept.ofExcept (certify build all))).readable
   let v ← MonadExcept.ofExcept (sideBySide (← taken old) (← taken new) false)
   let spec ← MonadExcept.ofExcept v.exchange
@@ -206,7 +210,7 @@ private def exchange (old new move rest : List String) : Run UInt32 := do
     IO.println (← printed [spec])
     return 1
   MonadExcept.ofExcept (unfilled v.all move "belongs to a version; give it there")
-  let all := oneName (v.all ++ [spec] ++ move)
+  let all := oneName (← MonadExcept.ofExcept (Choose.decided (v.all ++ [spec] ++ move)))
   match made : allAtOnce all with
   | .error e => throw e
   | .ok b =>

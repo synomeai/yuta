@@ -54,6 +54,9 @@ with tempfile.TemporaryDirectory() as tmp:
     call("exchange", *queue, a, "--", *queue, b, "--", move, "--", "live", "A", "B", "C",
          says="Held(Held(Held(End, A), B), C)")
 
+    selected_move = put("Move", move.read_text().replace("use Exchange;", "use Exchange = Move;"))
+    call("exchange", spec, chain, "--", spec, tagged, "--", selected_move, says="exchangeable")
+
     s = put("S", """Spec S { data B { L; H; } fn f: B; }
 Impl I : S { fn f { L } }
 Impl J : S { fn f { H } }""")
@@ -64,11 +67,17 @@ Impl K : T { use I; fn g { f } }
 Impl M : T { use S = J; fn g { f } }""")
     k = put("K", "Library First { use T = K; fn go: B { g } }")
     m = put("M", "Library Last { use T = M; fn go: B { g } }")
+    call(s, t, says="checked, open: S.f, T.g")
+    call("run", s, t, "--", "f", code=1, mentions=["S can be I or J"])
     for select, value in ((k, "L"), (m, "H")):
         call("run", s, t, select, "--", "go", says=value)
         call("run", select, t, s, "--", "f", says=value)
     call(s, t, k, j, code=1, mentions=["T.yuta:2:", "J.yuta:1:", "one implementation of S"])
     call("compare", s, i, "--", s, j, mentions=["equivalent"])
+    old = put("Old", "Spec X { data Bit { L; H; } fn x: Bit; law low: x == L; }")
+    new = put("New", old.read_text().replace("low", "also"))
+    proof = put("Proof", "Proof P : X@2 { law also@2 { low } } Library Pick { use X@2 = P; }")
+    call("compare", old, "--", new, "--", proof, mentions=["the second from the first: proved"])
     draft = put("Draft", "Library Draft { use S = I; law same: f == f { ?it } }")
     call("fill", s, draft, mentions=["refl"])
     for cmd in (["fill", s], ["compare", s, "--", s, j], ["exchange", s, i, "--", s]):
@@ -76,7 +85,10 @@ Impl M : T { use S = J; fn g { f } }""")
     lone = put("Lone", s.read_text().split("Impl J")[0])
     # An unchosen implementation also needs the single implementation of a dependency.
     call(lone, put("Other", t.read_text().replace("S = J", "S = I")), k, says="checked")
-    other = put("Other", "Spec U { data C { A; } fn g: C; } Impl V : U { fn g { A } }")
+    extra = put("Extra", "Library Extra { }")
+    depends = put("Depends", s.read_text().replace("fn f { H }", "use Extra; fn f { H }"))
+    call(depends, extra, t, k, says="checked")
+    other = put("Independent", "Spec U { data C { A; } fn g: C; } Impl V : U { fn g { A } }")
     call("run", s, other, "--", "g", says="A")
     call("run", s, other, "--", "f", code=1, mentions=["S can be I or J"])
     call("0", a, t, m, exe="round-trip")
