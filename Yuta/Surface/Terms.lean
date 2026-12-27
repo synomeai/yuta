@@ -25,7 +25,7 @@ def unit : Expr := .fam "nothing" []
 def makeUnit : M Unit := do
   let w ← get
   if (w.env.families.lookup "nothing").isNone then
-    set {w with env := ← w.env.family "nothing" true ⟨[],[⟨[],[]⟩]⟩}
+    set {w with env := ← Reason.about (.untyped "nothing") (w.env.family "nothing" true ⟨[],[⟨[],[]⟩]⟩)}
 
 /-- A value of the type, or the type, that is only made when it is asked for.
 Whatever the type, a function that may be called many times may be copied. -/
@@ -692,7 +692,11 @@ def leave (s : Scope) (p : Pos) (x : String) (goal : Expr) (kind : Missing) : M 
     key := s!"{owner}.?{label}", law := s.inside, pos := p, kind, names := s.titles, ctx := s.ctx, goal
     asks, known, mine := s.vars.map (·.1), budget := if s.live then budget else []
     calls := s.waiting.filterMap fun w => if w.unknown then some (w.name,w.call) else none}
-  let env ← w.env.constant h.key reuse (h.type [])
+  -- The hole has no body, so a fault is in what stands in front of `⊢` or behind it.
+  let whose := fun _ : Unit => ((List.range h.ctx.length).reverse.find? fun i => match h.ctx[i]? with
+      | some b => !(infer w.env limit false (h.ctx.drop (i+1)) (expand w.defs b.ty)).isOk
+      | none => false).bind (h.names[·]?)
+  let env ← Reason.about (fun why => .at_ p <| .untyped ((whose ()).getD "what is wanted") why) (w.env.constant h.key reuse (h.type []))
   modify fun w => {w with env, holes := w.holes ++ [h]}
   return apps (.global h.key) vars
 
@@ -1556,7 +1560,7 @@ partial def defined (key base : String) (entry : FnEntry) : M FnInfo := do
       let (names,bs,out) ← signature key base entry
       let ty := pis false bs out
       -- Only laws may use a law with a single-use parameter, so its proof need not count uses.
-      let env ← (← get).env.constant key (if d.law && bs.any (·.mode == lin) then .index else reuse) ty
+      let env ← Reason.about (.at_ d.pos <| .untyped d.name ·) ((← get).env.constant key (if d.law && bs.any (·.mode == lin) then .index else reuse) ty)
       let s := (names.zip bs).foldl (fun s (x,b) => s.push b x) ({mods := entry.scope, law := d.law} : Scope)
       let (asks,known) ← shown s out
       let h : Hole := {
@@ -1605,7 +1609,7 @@ partial def defined (key base : String) (entry : FnEntry) : M FnInfo := do
 
 /-- A refused declaration, for those that use it. -/
 partial def stated (key : String) (d : FnDecl) (names : List String) (ty : Expr) : M FnInfo := do
-  let env ← (← get).env.constant key reuse ty
+  let env ← Reason.about (.at_ d.pos <| .untyped d.name ·) ((← get).env.constant key reuse ty)
   modify ({· with env})
   let f : FnInfo := ⟨key,names,d.law,ty⟩
   setState key (.done f)

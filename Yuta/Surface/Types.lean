@@ -246,7 +246,7 @@ def eqFamily (a : Expr) : M (String × List Expr) := do
     let known := (equalities (n+1)).map fun table => {
       name := (equality n).name, table
       args := types.zipIdx.map fun (t,j) => (types.take j).foldr (.lam .many .index) t : Alias}
-    let env ← w.env.family key true ⟨types ++ [lift 1 last],[⟨stored,result⟩]⟩ (known := known)
+    let env ← Reason.about (.untyped key) (w.env.family key true ⟨types ++ [lift 1 last],[⟨stored,result⟩]⟩ (known := known))
     set {w with env}
   return (key,ix)
 where
@@ -405,7 +405,7 @@ partial def instance_ (term : Checker) (synth : Synth) (t : TRef) : M Inst := do
   let open_ := (← lookupDecl first).1.ctors.isNone
   let known ← if open_ then pure none else general term synth true first group <|> pure none
   if sorted && !(← get).env.families.any (·.1 == sortKey) then
-    let env ← (← get).env.family sortKey true ⟨[],group.map fun _ => ⟨[],[]⟩⟩
+    let env ← Reason.about (.untyped label) ((← get).env.family sortKey true ⟨[],group.map fun _ => ⟨[],[]⟩⟩)
     modify fun w => {w with env}
   let mut tag := 0
   let mut made : List Inst := []
