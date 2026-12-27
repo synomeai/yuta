@@ -26,12 +26,14 @@ Library Consequences {
     unique(More(h, e), serve(More(h, e)), conversation(More(h, e)),
       rule(serve(h), e), Step(h, serve(h), e, conversation(h)))
   }
-  // Change arbitrarily many unsolicited or wrong-owner payloads. Events after
-  // the changes are unconstrained, but the two histories receive the same events.
+  // Replace any unsolicited or wrong-owner payload, even the latest one.
+  // Earlier also allows an authorized body to vary once the next input arrives.
   data Never { }
   data Vary(h: History, g: History) {
     Identical(h: History): Vary(h, h);
     Later(h: History, g: History, e: Event, p: Vary(h, g)): Vary(More(h, e), More(g, e));
+    Earlier(h: History, g: History, p: Vary(h, g), u: Name, x: Word, y: Word, e: Event):
+      Vary(More(More(h, Hear(Note(u, x))), e), More(More(g, Hear(Note(u, y))), e));
     Replace(h: History, g: History, p: Vary(h, g), u: Name, x: Word, y: Word,
         other: loading(serve(h)) == User(u) -> Never):
       Vary(More(h, Hear(Note(u, x))), More(g, Hear(Note(u, y))));
@@ -44,10 +46,24 @@ Library Consequences {
       _ => refl;
     }
   }
+  law forget(w: Who, u: Name, x: Word, y: Word, e: Event):
+      rule(allow(w, u, Say(Page(u, x))), e) == rule(allow(w, u, Say(Page(u, y))), e) {
+    match w {
+      Nobody => refl;
+      User(v) => match same(v, u) {
+        No => refl;
+        Yes => match e { Hear(Failed) => refl; _ => refl; };
+      };
+    }
+  }
   law private(h: History, g: History, p: Vary(h, g)): serve(h) == serve(g) {
     match p {
       Identical(r) => refl;
       Later(r, s, e, q) => rewrite next(r, e); rewrite next(s, e); rewrite private(r, s, q); refl;
+      Earlier(r, s, q, u, x, y, e) =>
+        rewrite next(More(r, Hear(Note(u, x))), e); rewrite next(More(s, Hear(Note(u, y))), e);
+        rewrite next(r, Hear(Note(u, x))); rewrite next(s, Hear(Note(u, y)));
+        rewrite <- private(r, s, q); forget(loading(serve(r)), u, x, y, e);
       Replace(r, s, q, u, x, y, other) =>
         rewrite next(r, Hear(Note(u, x))); rewrite next(s, Hear(Note(u, y)));
         rewrite <- private(r, s, q); hidden(loading(serve(r)), u, x, y, other);
