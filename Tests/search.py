@@ -15,6 +15,7 @@ from concurrent.futures import ThreadPoolExecutor
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 HERE = ROOT / "Examples"
 BIN = ROOT / ".lake/build/bin/yuta"
+EXCHANGEABLE = "exchangeable\nThe same remaining work gives the same answers if it type-checks in every version you move to."
 BITS = "LH"
 
 
@@ -182,7 +183,7 @@ def exchange_case(seed):
              f"  fn moveState(s) {{ match s {{ {' '.join(f'S{a} => S{b};' for a, b in move.items())} }} }}\n}}\n")
     code, out = yuta("exchange", "$0", "$1", "--", "$0", "$2", "--", "$3",
                      texts=[MACHINE, machine("A", one, apart), machine(other, two, apart), moved])
-    assert code == 0 or not out.endswith("exchangeable"), (seed, out)
+    assert code == 0 or "exchangeable" not in out.splitlines(), (seed, out)
     if code == 0:
         assert valid, (seed, one, two, move, related, out)
         return "exchange accepted"
@@ -258,9 +259,9 @@ def offered_cases():
     for a, b in [(" { Off }", " { On }"), (";", ";")]:
         assert "see is a function, but it uses the law pick" in yuta("exchange", "$0", "--", "$1", texts=[leak % a, leak % b])[1]
     # A Library is a program over the Specs, and another one now: that is said.
-    assert call(version("", lib % "On"), version("", lib % "On")) == (0, "exchangeable")
+    assert call(version("", lib % "On"), version("", lib % "On")) == (0, EXCHANGEABLE)
     assert call(version("", lib % "On"), version("", lib % "Off")) == (
-        0, "exchangeable\nnot compared, because the Library is another program now: L.say, L.both")
+        0, EXCHANGEABLE + "\nnot compared, because the Library is another program now: L.say, L.both")
 
 
 def rule_cases():
@@ -288,12 +289,12 @@ def rule_cases():
         old, new = version(spec, (one, fills)), version(spec, (two, fills))
         code, out = exchange(old, new)
         assert code == 1 and law in out, (spec, out)
-        assert exchange(old, new, every, "", proof) == (0, "exchangeable"), (spec, exchange(old, new, every, "", proof))
+        assert exchange(old, new, every, "", proof) == (0, EXCHANGEABLE), (spec, exchange(old, new, every, "", proof))
     # The interface may grow, and what it had stays, wherever it is written.
     req = "data Req { %s } fn go(r: Req, s: X): X;"
     go, kept = "fn go(r, s) { s }", "law go_same(r, q, e, s, t, h) { h }"
     grown = version(req % "R; P; Q(Bit);", (two, go))
-    assert exchange(version(req % "P; Q(Bit);", (one, go)), grown, every, "", kept) == (0, "exchangeable")
+    assert exchange(version(req % "P; Q(Bit);", (one, go)), grown, every, "", kept) == (0, EXCHANGEABLE)
     # Every Spec says what the states of its own version are.
     holds = "data N { Z; S; } data Holds(s: X, m: N); data Other(s: X, t: X); fn new: X; law first: Holds(new, Z); law other(s: X): Other(s, s);"
     real = "data Holds(s: X, m: N) { H(s: X, m: N): Holds(s, m); } data Other(s: X, t: X) { O(s: X, t: X): Other(s, t); } fn new { %s }"
@@ -301,7 +302,7 @@ def rule_cases():
     code, out = exchange(old, new)
     assert "law movedX(s: X, m: N, h: Holds(s, m)): SameX(s, moveX(s));" in out and "Other" not in out, out
     assert "law keeps_Holds_new(s: X, s_new: X@2, s_same: SameX(s, s_new)): (m: N, Holds@2(s_new, m));" in out, out
-    assert exchange(old, new, every, ", m, h", "law keeps_Holds(s, t, h) { (Z, I.H(s, Z)) } law keeps_Holds_new(s, t, h) { (Z, I@2.H(t, Z)) } law new_same { All(new, new@2) }") == (0, "exchangeable")
+    assert exchange(old, new, every, ", m, h", "law keeps_Holds(s, t, h) { (Z, I.H(s, Z)) } law keeps_Holds_new(s, t, h) { (Z, I@2.H(t, Z)) } law new_same { All(new, new@2) }") == (0, EXCHANGEABLE)
     # Counterexamples to weaker rules. The same callback is used at two types, so equality at `T` is not enough.
     see = "fn see[T](k: X -> T, l: T -> X): Bit;"
     old, new = version(see, (one, "fn see[T](k, l) { Off }")), version(see, (two, "fn see[T](k, l) { match l(k(D)) { C => Off; D => On; } }"))
@@ -332,7 +333,18 @@ def rule_cases():
     own = lambda ctors: "Library L { data D { %s } } " % ctors
     see, off = "fn see(s: X): Bit;", "fn see(s) { Off }"
     for ctors, note in [("1; 0;", "\nnot compared, because the Library is another program now: L.D"), ("0; 1;", "")]:
-        assert exchange(own("0; 1;") + version(see, (one, off)), own(ctors) + version(see, (two, off)), every, "", "law see_same(s, t, h) { refl }") == (0, "exchangeable" + note)
+        assert exchange(own("0; 1;") + version(see, (one, off)), own(ctors) + version(see, (two, off)), every, "", "law see_same(s, t, h) { refl }") == (0, EXCHANGEABLE + note)
+
+    # Move a live editor after erasing B. Undo needs the history as well as the screen.
+    editor = ROOT / "research/OneRule/move"
+    spec = editor / "Spec.yuta"
+    way = ["exchange", spec, editor / "Flat.yuta", "--", spec, editor / "Zipper.yuta", "--"]
+    live = editor / "Live.yuta"
+    move = editor / "Move.yuta"
+    assert yuta(*way, move, live) == (0, EXCHANGEABLE)
+    assert yuta(*way, move, live, "--", "undo1") == (0, "View(Then(Then(Start, A), B), End)")
+    lost = swap(move.read_text(), ("load(split(Start, t, n), past(t, l))", "load(split(Start, t, n), None)"))
+    refused("Zipper(b, a, None)", *way, "$0", live, texts=[lost])
 
 
 def queue_cases():
@@ -340,7 +352,7 @@ def queue_cases():
     one, two = [HERE / f"Queue/{n}.yuta" for n in ("Spec", "Chain")], [HERE / f"Queue/{n}.yuta" for n in ("Spec", "Tagged")]
     way = ["exchange", *one, "--", *two]
     move = (HERE / "Queue/Move.yuta").read_text()
-    assert yuta(*way, "--", "$0", texts=[move]) == (0, "exchangeable")
+    assert yuta(*way, "--", "$0", texts=[move]) == (0, EXCHANGEABLE)
     assert yuta(*way, "--", "$0", "--", "live", "A", "B", "C", texts=[move]) == (0, "Held(Held(Held(End, A), B), C)")
     code, out = yuta(*way)
     assert code == 1 and "law close_same(once s: State, once s_new: State@2, s_same: SameState(s, s_new)): close(s) == close@2(s_new);" in out, out
@@ -364,7 +376,7 @@ def queue_cases():
     marked = lambda path: path.read_text().replace("Rest", "Rest'").replace("close", "close'").replace("Tagged", "Chain'")
     texts = [*map(marked, (one[0], one[1], two[1])), marked(HERE / "Queue/Move.yuta")]
     call = ["exchange", "$0", "$1", "--", "$0", "$2", "--", "$3"]
-    assert yuta(*call, texts=texts) == (0, "exchangeable")
+    assert yuta(*call, texts=texts) == (0, EXCHANGEABLE)
     assert yuta(*call, "--", "live", "A", "B", "C", texts=texts) == (0, "Held(Held(Held(End, A), B), C)")
     assert yuta("compare", "$0", "--", "$0", texts=texts)[1].startswith("equivalent")
     # Only the names of a version have a number, and nothing new takes one.

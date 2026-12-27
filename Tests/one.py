@@ -7,6 +7,7 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 HERE = ROOT / "Examples"
 BIN = ROOT / ".lake/build/bin/yuta"
+EXCHANGEABLE = "exchangeable\nThe same remaining work gives the same answers if it type-checks in every version you move to."
 
 
 def call(files, *run):
@@ -442,7 +443,7 @@ with tempfile.TemporaryDirectory() as d:
     impl.write_text("Impl I : P { fn get { L } fn at(x) { L } } Proof R : P for I { law l(x) { refl } }")
     path.write_text("Proof M : Exchange { law get_same { refl } law at_same(x) { refl } }")
     accepts(["compare", old, "--", new], says=EQUIVALENT)
-    accepts(["exchange", old, impl, "--", new, impl, "--", path], says="exchangeable")
+    accepts(["exchange", old, impl, "--", new, impl, "--", path], says=EXCHANGEABLE)
     for get in ("get", "P.get"):
         old.write_text(f"Spec P {{ data B {{ L; H; }} fn get: B; law l: {get} == H; }}")
         out = subprocess.run([BIN, "fill", old], capture_output=True, text=True, timeout=60).stdout
@@ -472,7 +473,7 @@ with tempfile.TemporaryDirectory() as d:
     path.write_text("Impl M : Exchange { use I; use I@2; data SameT(a: T, b: T@2) { Is(b: B): SameT(I.C(b), I@2.C(b)); } fn moveT(s) { match s { I.C(b) => I@2.C(b); } } } "
                     "Proof R : Exchange for M { use I; use I@2; law movedT(s) { match s { I.C(b) => Is(b); } } law f_same(x) { refl } law k_same(s, t, h, b) { Is(b) } "
                     "law m_same(s, t, h, u, v, i) { refl } law u_same { Is(L) } }")
-    accepts(["exchange", old, impl, "--", old, impl, "--", path], says="exchangeable")
+    accepts(["exchange", old, impl, "--", old, impl, "--", path], says=EXCHANGEABLE)
     # `refl` in a pattern belongs to no version, also where the type of the equation has two.
     own = ("data W(t: T) { W(index t: T): W(t); } fn cast(index a: T, index b: T, e: a == b, w: W(a)): W(b) { match e { refl => w; } } ")
     laws = ("law same(index a: T, index b: T, e: C(a) == C(b)): a == b { match e { refl => refl; } } law no(index a: T, e: A == C(a)): L == H { match e { } }")
@@ -484,7 +485,7 @@ with tempfile.TemporaryDirectory() as d:
     for p, x in ((impl, ""), (impl2, " D;")):
         p.write_text("Impl I : P { data T { A; C(T);%s } %s fn f(b) { b } } Proof R : P for I { law l(b) { refl } }" % (x, own))
     path.write_text("Proof M : Exchange { law f_same(b) { refl } }")
-    accepts(["exchange", old, impl, "--", old, impl2, "--", path], says="exchangeable")
+    accepts(["exchange", old, impl, "--", old, impl2, "--", path], says=EXCHANGEABLE)
     # The order in which modules are read is no part of what a name means.
     for p, x in ((old, "use A; use C;"), (new, "use C; use A;")):
         p.write_text("Library A { data X { K; L; } } Library C { data Y { K; } } Spec P { %s fn f(X): X; law l: f(K) == K; law m(y: Y): y == K; }" % x)

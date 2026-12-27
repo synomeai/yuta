@@ -133,6 +133,13 @@ private def sorted (v : Versions) (new : Bool) : List String × List String :=
 
 /-! ### The rule -/
 
+private def spanOf (e : List Two) (t : Syn Name) : Option Span :=
+  (e.find? fun b => var b.name == t).bind (·.span)
+
+/-- Interleave each pair of arguments with the evidence that relates them. -/
+private def flat (gs : List (List (Param Name) × Option (String × Syn Name))) (named := true) : L (List (Param Name)) :=
+  gs.flatMapM fun (xs,same) => return xs ++ (← same.toList.mapM fun (x,t) => return arg (← intro_ (if named then x else "")) t)
+
 /-- The declaration of a type in the old version, if the new version has all of
 it. It may have more constructors. With numbers it may not: they would count
 something else then. -/
@@ -167,11 +174,11 @@ private partial def related (v : Versions) (quiet : List String) (p : Pos) (e : 
     let (gs,e) ← pairs v quiet e (ps.map fun a => (shownBy shown a.name,some .index,a))
     let mine := e.drop (e.length - ps.length)
     let some r ← related v quiet p e b (app x (mine.map (·.left))) (app y (mine.map (·.right))) | return none
-    let ps ← gs.flatMapM fun (xs,same) => return xs ++ (← same.toList.mapM fun (_,t) => return arg (← intro_ "") t)
+    let ps ← flat gs false
     return some (.arrow {} false ps r)
   | .tuple .. => some <$> named_ v quiet p e "" [t] [] x y
   | _ =>
-    if let some g := (e.find? fun b => var b.name == t).bind (·.span) then
+    if let some g := spanOf e t then
       let z ← intro_ "z"
       let none_ := intro_ ""
       return some (.tuple {} (arg z (var g.pairs)) (.tuple {} (arg (← none_) (.same {} (app (var g.left) [var z]) x)) (.same {} (app (var g.right) [var z]) y)))
@@ -219,8 +226,9 @@ private partial def named_ (v : Versions) (quiet : List String) (p : Pos) (e : L
   let bare := fun (ps : List (Param Name)) => ps.map fun a => Param.mk a.pos none a.name a.ty
   let (ps,e₀) ← again
   let (x,y) := (← intro_ "a",← intro_ "b")
-  let start := fun ps t => ({pos := p, name, info := true, tparams := types.flatMap fun (_,t,u,z) => [t,u,z]
-                             indices := bare ps ++ [arg x (onLeft e₀ t),arg y (onRight v e₀ t)], ctors := none} : DataDecl Name)
+  let start := fun ps e t =>
+    ({pos := p, name, info := true, tparams := types.flatMap fun (_,t,u,z) => [t,u,z]
+      indices := bare ps ++ [arg x (onLeft e t),arg y (onRight v e t)], ctors := none} : DataDecl Name)
   let add := fun d => modify fun s => {s with made := s.made ++ [(key,d)]}
   let finish := fun cs => modify fun s => {s with made := s.made.map fun (j,d) => if j == key then (j,{d with ctors := cs}) else (j,d)}
   -- One constructor on both sides, with related fields.
@@ -234,7 +242,7 @@ private partial def named_ (v : Versions) (quiet : List String) (p : Pos) (e : L
              result := some (app (var (← here name) (targs e)) (lead e ++ ends))} : Ctor Name)
   if k == "" then
     let [t@(.tuple _ a b)] := ts | fail p "not a pair"
-    add (start ps t)
+    add (start ps e₀ t)
     let first ← intro_ ""
     let c ← lifted "Both" [a,.mk {} none (← intro_ "") (some b)] (fun _ => []) fun _ xs => match xs with
       | [x,y] => .tuple {} (arg first x) y
@@ -253,7 +261,7 @@ private partial def named_ (v : Versions) (quiet : List String) (p : Pos) (e : L
       e := e ++ [{name := a.name, ty := some t, left := var l, right := var r}]
       ix := ix ++ [var a.name]
     let t := app (var (known k) ts) ix
-    add {start (ps ++ qs) t with indices := bare (ps ++ qs) ++ [arg x (onLeft e t),arg y (onRight v e t)]}
+    add (start (ps ++ qs) e t)
     if let some cs := d.ctors then
       finish <| some (← cs.mapM fun c => do
         let fields := c.fields.map fun | .mk q u x t => Param.mk q u x (t.map (·.subst σ))
@@ -282,7 +290,7 @@ private partial def pairs (v : Versions) (quiet : List String) (e : List Two) (p
     if onLeft e t == onRight v e t then
       out := out ++ [([arg l (onLeft e t) u],none)]
       e := e ++ [two (var l) (var l)]
-    else if let some g := (e.find? fun b => var b.name == t).bind (·.span) then
+    else if let some g := spanOf e t then
       out := out ++ [([arg l (var g.pairs) u],none)]
       e := e ++ [two (app (var g.left) [var l]) (app (var g.right) [var l])]
     else
@@ -292,9 +300,6 @@ private partial def pairs (v : Versions) (quiet : List String) (e : List Two) (p
       e := e ++ [two (var l) (var r)]
   return (out,e)
 end
-
-private def flat (gs : List (List (Param Name) × Option (String × Syn Name))) : L (List (Param Name)) :=
-  gs.flatMapM fun (xs,same) => return xs ++ (← same.toList.mapM fun (x,t) => return arg (← intro_ x) t)
 
 /-! ### The states -/
 
