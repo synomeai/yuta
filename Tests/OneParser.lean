@@ -138,27 +138,31 @@ private def ctor (v : Value) : E Ctor := do
   let t ← tok n toks t
   return ⟨t.pos,t.text,← params n toks ps,← may n (syn n toks) r,(← may n (text n toks) a).bind (·.toNat?)⟩
 
-private def item (v : Value) : E Item := do
+private def item (v : Value) : E (Item × Option Pick) := do
   let (c,xs) ← title n v
   let types := fun v => do
     let ts ← many n (text n toks) v
     distinct ts
     return ts
   match c,xs with
-  | "Using",[t] => let t ← tok n toks t; return .use t.pos t.text
+  | "Using",[t,p] =>
+    let t ← tok n toks t
+    let impl ← may n (text n toks) p
+    return (.use t.pos t.text,impl.map (⟨t.pos,t.text,·⟩))
   | "Type",[k,t,ts,ps,cs] =>
     let t ← tok n toks t
-    return .data ⟨t.pos,t.text,(← text n toks k) == "data",← types ts,← params n toks ps,← may n (many n (ctor n toks)) cs⟩
+    return (.data ⟨t.pos,t.text,(← text n toks k) == "data",← types ts,← params n toks ps,← may n (many n (ctor n toks)) cs⟩,none)
   | "Def",[k,t,ts,ps,r,b] =>
     let t ← tok n toks t
-    return .fn ⟨t.pos,t.text,(← text n toks k) == "law",← types ts,← params n toks ps,← may n (syn n toks) r,← may n (syn n toks) b⟩
+    return (.fn ⟨t.pos,t.text,(← text n toks k) == "law",← types ts,← params n toks ps,← may n (syn n toks) r,← may n (syn n toks) b⟩,none)
   | _,_ => throw "expected a declaration"
 
 private def module (v : Value) : E Module := do
   let ("Module",[k,x,o,b,is]) ← title n v | throw "expected a module"
   let k ← tok n toks k
   let role := (([("Spec",.spec),("Impl",.impl),("Proof",.proof)] : List (String × Role)).lookup k.text).getD .library
-  return ⟨k.pos,role,← text n toks x,← may n (text n toks) o,← may n (text n toks) b,← many n (item n toks) is⟩
+  let items ← many n (item n toks) is
+  return ⟨k.pos,role,← text n toks x,← may n (text n toks) o,← may n (text n toks) b,items.map Prod.fst,items.filterMap Prod.snd⟩
 end
 
 /-- The parser `by_` with the grammar of yuta. Its laws are checked by `yuta`. -/
@@ -255,6 +259,9 @@ def run (by_ : String) : IO Unit := do
   -- What names a module.
   for t in ["Library l { }","Library L { use m; }","Library L { use M; }","Impl i : S { }","Impl I : s { }","Impl I : S { }",
       "Proof P : S for i { }","Proof P : S for I { }","Library refl { }","Library L { use M.N; }",
+      "Library L { use Queue = Chain; use A; use B = C; }","Impl I : T { use S = J; }",
+      "Library L { use S = ; }","Library L { use S = i; }","Library L { use S = I.J; }",
+      "Library L { use S == I; }","Library L { use S = I }",
       "Spec S : T { }","Impl I : S for J { }","Library L for I { }"] do
     if ← compare w names parser t t then good := good+1 else bad := bad+1
   IO.println s!"{by_}: {good+bad} changed programs, the same, {bad} of them refused by both"

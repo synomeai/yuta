@@ -114,10 +114,11 @@ Impl YutaAction : Action {
           _ => Absent;
         };
         Via => second(ws);
+        Pick => second(ws);
         AsMay => second(ws);
         Adds => second(ws);
         Items => match ws {
-          Word(n, Word(s, Part(r, z))) => Members(Cons(Using(n), members(r)));
+          Word(n, Part(p, Word(s, Part(r, z)))) => Members(Cons(Using(n, maybe(p)), members(r)));
           Word(n, Part(ts, Part(ps, Part(c, Part(r, Empty))))) =>
             Members(Cons(Type(t, n, names(ts), declared(params(ps)), making(c)), members(r)));
           Word(n, Part(ts, Part(ps, Part(o, Part(b, Part(r, z)))))) =>

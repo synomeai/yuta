@@ -33,7 +33,8 @@ Library Syntax {
     Type(Token, Token, List[Token], List[Param], Maybe[List[Ctor]]);
     // `fn` or `law`, the name, and the body unless it is a hole.
     Def(Token, Token, List[Token], List[Param], Maybe[Syn], Maybe[Syn]);
-    Using(Token);
+    // The module in scope, and the implementation if one was named.
+    Using(Token, Maybe[Token]);
   }
   // Its role, its name, the Spec that it fills, the module that it is about.
   data Module { Module(Token, Token, Maybe[Token], Maybe[Token], List[Item]); }

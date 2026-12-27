@@ -1,5 +1,6 @@
 import Yuta.Surface.Fast
 import Yuta.Surface.Closed
+import Yuta.Surface.Choose
 
 /-! **The outside is a part too, and its interface is one Spec.** A loop has the
 text of `Tool` and of the types in it, and nobody else gives them. A tool is what
@@ -32,6 +33,8 @@ structure Connected where
 
 def connect (tool : List Module) : Err Connected := do
   let own ← own
+  -- The loop supplies only Specs and Libraries, so its prefix stays in place.
+  let tool := (← Choose.decided (own ++ tool)).drop own.length
   return ⟨own,tool,← (release (← certify build (own ++ tool))).close⟩
 
 /-- A value of a type that the loop declares. -/

@@ -113,7 +113,7 @@ accepts([spec], says="checked, open: Frame.frame, Frame.layout")
 for part in ("Direct", "Routed"):
     accepts([spec, FRAME / f"{part}.yuta"], says="checked")
     accepts([spec, FRAME / f"{part}.yuta"], "frame", "Then(Then(None, Child), Erased)", says="Dead(Live(Dead(Outer)))")
-rejects([spec, FRAME / "Direct.yuta", FRAME / "Routed.yuta"], "filled twice")
+accepts([spec, FRAME / "Direct.yuta", FRAME / "Routed.yuta"], says="checked, open: Frame.frame, Frame.layout")
 # A hole goes to one declaration, whatever kind of module it is in, and in any
 # order of the files. The holes of one Spec may be filled in several modules.
 with tempfile.TemporaryDirectory() as d:

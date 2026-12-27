@@ -17,7 +17,7 @@ Impl Yuta : Grammar {
   data Stuff { Null; Even(Stuff); Odd(Stuff); }
 
   data Name {
-    File; Via; Items; DataBody; Ctors; FnBody;
+    File; Via; Pick; Items; DataBody; Ctors; FnBody;
     TypeNames; TypeNamesIn; TypeNamesMore;
     ParamsMay; ParamsIn; ParamsMore; Param; ParamBody; Out; Adds;
     Block; Body; UsageMay; BackMay; Expr; Head; SameMay; ArrowMay; Sum; AsMay; Arms; ArmsMore;
@@ -103,9 +103,10 @@ Impl Yuta : Grammar {
         Way(Then(Eat(Filler), six(Eat(Big), Eat(Colon), Eat(Big), Eat(BraceL), Read(Items), Read(File))),
         Way(Then(Eat(Prover), Then(Eat(Big), six(Eat(Colon), Eat(Big), Read(Via), Eat(BraceL), Read(Items), Read(File)))), NoWay))));
       Via => may(two(Eat(For), Eat(Big)));
+      Pick => may(two(Eat(Equal), Eat(Big)));
       Items =>
         Way(one(Eat(BraceR)),
-        Way(four(Eat(Use), Eat(Big), Eat(Semi), Read(Items)),
+        Way(five(Eat(Use), Eat(Big), Read(Pick), Eat(Semi), Read(Items)),
         Way(six(Eat(Data), Eat(Big), Read(TypeNames), Read(ParamsMay), Read(DataBody), Read(Items)),
         Way(six(Eat(Kept), Eat(Big), Read(TypeNames), Read(ParamsMay), Read(DataBody), Read(Items)),
         Way(Then(Eat(Fn), six(Eat(Small), Read(TypeNames), Read(ParamsMay), Read(Out), Read(FnBody), Read(Items))),
