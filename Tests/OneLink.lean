@@ -9,12 +9,12 @@ open Surface UK2
 
 def programs : List (String × List String) := [
   ("Frame",["Spec","Direct"]),("Frame",["Spec","Routed"]),
-  ("Lending",["Spec","Promise","Slots"]),("Lending",["Spec","Promise","Slips"]),
+  ("Loans",["Spec","Shelf","Promises"]),("Loans",["Spec","Slips","Promises"]),
   ("Queue",["Spec","Chain","Client"]),("Queue",["Spec","Tagged","Client"]),
   ("Policy",["Spec","Low"]),("Policy",["Spec","High"]),("Policy",["Spec","Recent"]),
   ("Format",["Spec","Direct"]),("Format",["Spec","Rebuild"]),
   ("Sort",["Spec","Direct","Order"]),("Machine",["Spec","Counter"]),
-  ("Ring",["Spec","Rotation","Proof"]),("Box",["Spec","Twice","Client"])]
+  ("Bounded",["Spec","Rotation","Proof","History"]),("Box",["Spec","Twice","Client"])]
 
 /-- How many entries the kernel accepts again. -/
 def again (w : World) : IO Nat := do

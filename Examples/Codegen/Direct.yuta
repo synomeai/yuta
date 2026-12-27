@@ -23,7 +23,7 @@ Impl Direct : Codegen {
   fn slot(l: Live, i: Nat, whole: Nat): Code {
     match l {
       Outer => Absent;
-      Has(b, r) => match i { Zero => match b { Off => Absent; On => Slot(whole); }; Suc(j) => slot(r, j, whole); };
+      Has(b, r) => match i { 0 => match b { Off => Absent; On => Slot(whole); }; S(j) => slot(r, j, whole); };
     }
   }
 }

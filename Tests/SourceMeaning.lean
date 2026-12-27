@@ -72,7 +72,9 @@ def kernel (w : World) (key : String) (types : List TRef) (inputs : List String)
     let .pi _ _ a b ← UK2.compute ty | throw "arity"
     let (x,w') ← world.step (do full (← check {mods := e.scope ++ mods} (← parseTerm src) a))
     (world,ty,t) := (w',UK2.subst [x] b,.app t x)
-  return {world with readers := none, shapes := []}.print [] (← world.env.kernel.read (← world.env.kernel.answer t))
+  -- The source keeps `S(S(0))`, so no value may be shown as a number.
+  let types := world.types.map fun (k,d,x) => (k,{d with ctors := d.ctors.map (·.map ({· with adds := none}))},x)
+  return {world with readers := none, shapes := [], types}.print [] (← world.env.kernel.read (← world.env.kernel.answer t))
 
 /-- Whether a value belongs to a type. What a function does is not asked. -/
 def member (all : List Module) : Nat → Ty → Val → Bool
@@ -178,7 +180,7 @@ def read (paths : List String) : IO (List Module) := do
 def programs : List (List String) := [["Words"],["Laws"],["Count"],["Local"],["Nest"],["Large"],["Deep"],["Indexed"],
   ["Pairs"],["Guarded"],["Desk"],["Compiler"],["Box/Spec","Box/Twice","Box/Client"],["Frame/Spec","Frame/Direct"],
   ["Queue/Spec","Queue/Chain","Queue/Client"],["Machine/Spec","Machine/Counter"],["Policy/Spec","Policy/Recent"],
-  ["Lending/Shelf"],["Sort/Spec","Sort/Direct"]]
+  ["Shelf"],["Sort/Spec","Sort/Direct"]]
 
 /-- Equations where one side does not tell the whole type, and a type indexed by
 functions: `At(a)` and `At(b)` are one type, since `a` and `b` compute alike. -/
@@ -196,7 +198,7 @@ def main (args : List String) : IO Unit := do
   let work ← programs.mapM fun ps => return (ps,← IO.asTask do
     let all ← if ps == ["Readings"] then IO.ofExcept (parse "Readings" readings) else read ps
     let b ← IO.ofExcept (build all)
-    return suite all b.world 12 4)
+    return suite (← IO.ofExcept (b.world.written all)) b.world 12 4)
   let mut sum : Tally := {}
   for (ps,t) in work do
     let r ← IO.ofExcept t.get

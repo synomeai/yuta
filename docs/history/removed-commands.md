@@ -84,7 +84,7 @@ cd ../yuta-before-one && lake build yuta-old yuta-gen
 | 部品の列の探索 | `yuta-gen`、`yuta-old compose` | 要素を並べ替える部品をつなぐ順序と、後段から逆算した中間の仕様を見つける | **失われた。** `--fill` は部品をつなぐ長い式を見つけられない。B3.1(`docs/b31.md`)、B3.2c(`docs/b32c.md`) |
 | 選択の保存と取り消し | `yuta-old draft` | 決めた式と証拠に番号を付け、保存、撤回、再開する | 作らない。決めたことを文に書けば、保存は文そのもの、撤回は文を戻すことになる。B4.4(`docs/b44.md`) |
 | 機械が読む診断 | `goals`、`compare`、`verify` の JSON | 穴の期待型、残る資源、入出力の全件の差を JSON で返す | **失われた。** 同じ内容の一部を文字で表示する。B4.1(`docs/b41.md`)、[B4.5](../design/b45.md) |
-| 専用の状態とスレッドの構文 | `Batch`、`thread` | 操作の列を順に実行し、状態を引き継ぐ | 要らない。操作の列は普通のデータ型と再帰で書ける([Ring](../../Examples/Ring/Spec.yuta)、[History](../../Examples/History.yuta)) |
+| 専用の状態とスレッドの構文 | `Batch`、`thread` | 操作の列を順に実行し、状態を引き継ぐ | 要らない。操作の列は普通のデータ型と再帰で書ける([Bounded](../../Examples/Bounded/Spec.yuta)、[History](../../Examples/History.yuta)) |
 | 公開モデルと証明の専用の言語 | `model`、`induct`、`Std/` | 法則を帰納法で証明する手順の言語と、自然数、列、履歴の補題集 | 要らない。証明は普通の関数として書く。補題集は [Laws](../../Examples/Laws.yuta) などに、使うものだけ書き直した。P1(`docs/p1.md`) |
 | Lean への書き出し | B6.4 の `export` | 以前の構文の関数を Lean の定義にして、Lean で証明する | 作らない。証明は `yuta` で書ける。B6.4b(`docs/b64b.md`) |
 

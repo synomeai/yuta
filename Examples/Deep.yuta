@@ -1,48 +1,48 @@
 // Recursion on parts that are deeper than the first match.
 Library Deep {
-  data Nat { Zero; Suc(Nat); }
+  data Nat { 0; S(Nat) = 1; }
   data List[X] { Nil; Cons(X, List[X]); }
   data Bit { Off; On; }
-  data Vec(Nat) { None: Vec(Zero); Put(index n: Nat, Nat, Vec(n)): Vec(Suc(n)); }
+  data Vec(Nat) { None: Vec(0); Put(index n: Nat, Nat, Vec(n)): Vec(S(n)); }
   data Tree { Node(Nat, Trees); }
   data Trees { Bare; Grow(Tree, Trees); }
-  data Le(Nat, Nat) { Least(index b: Nat): Le(Zero, b); Both(index a: Nat, index b: Nat, Le(a, b)): Le(Suc(a), Suc(b)); }
+  data Le(Nat, Nat) { Least(index b: Nat): Le(0, b); Both(index a: Nat, index b: Nat, Le(a, b)): Le(S(a), S(b)); }
 
-  fn add(a: Nat, b: Nat): Nat { match a { Zero => b; Suc(k) => Suc(add(k, b)); } }
-  fn double(n: Nat): Nat { match n { Zero => Zero; Suc(k) => Suc(Suc(double(k))); } }
-  fn half(n: Nat): Nat { match n { Zero => Zero; Suc(Zero) => Zero; Suc(Suc(k)) => Suc(half(k)); } }
-  fn fib(n: Nat): Nat { match n { Zero => Zero; Suc(Zero) => Suc(Zero); Suc(Suc(k)) => add(fib(Suc(k)), fib(k)); } }
+  fn add(a: Nat, b: Nat): Nat { match a { 0 => b; S(k) => S(add(k, b)); } }
+  fn double(n: Nat): Nat { match n { 0 => 0; S(k) => S(S(double(k))); } }
+  fn half(n: Nat): Nat { match n { 0 => 0; 1 => 0; S(S(k)) => S(half(k)); } }
+  fn fib(n: Nat): Nat { match n { 0 => 0; 1 => 1; S(S(k)) => add(fib(S(k)), fib(k)); } }
   fn pairs[X](xs: List[X]): List[(X, X)] {
     match xs { Nil => Nil; Cons(a, r) => match r { Nil => Nil; Cons(b, s) => Cons((a, b), pairs[X](s)); }; }
   }
   fn paired(xs: List[Nat]): List[(Nat, Nat)] { pairs[Nat](xs) }
   // Every other element, where the length says how many there are.
   fn sum(index n: Nat, v: Vec(n)): Nat {
-    match v { None => Zero; Put(m, a, r) => match r { None => a; Put(k, b, s) => add(a, sum(k, s)); }; }
+    match v { None => 0; Put(m, a, r) => match r { None => a; Put(k, b, s) => add(a, sum(k, s)); }; }
   }
   // The other argument goes down at the same time.
   fn minus(a: Nat, b: Nat): Nat {
-    match a { Zero => Zero; Suc(m) => match m {
-      Zero => match b { Zero => Suc(Zero); Suc(j) => Zero; };
-      Suc(k) => match b { Zero => Suc(Suc(k)); Suc(j) => match j { Zero => Suc(k); Suc(i) => minus(k, i); }; };
+    match a { 0 => 0; S(m) => match m {
+      0 => match b { 0 => 1; S(j) => 0; };
+      S(k) => match b { 0 => S(S(k)); S(j) => match j { 0 => S(k); S(i) => minus(k, i); }; };
     }; }
   }
   fn size(t: Tree): Nat {
-    match t { Node(n, f) => match f { Bare => Suc(Zero); Grow(u, r) => add(size(u), sizes(r)); }; }
+    match t { Node(n, f) => match f { Bare => 1; Grow(u, r) => add(size(u), sizes(r)); }; }
   }
-  fn sizes(f: Trees): Nat { match f { Bare => Suc(Zero); Grow(t, r) => add(size(t), sizes(r)); } }
+  fn sizes(f: Trees): Nat { match f { Bare => 1; Grow(t, r) => add(size(t), sizes(r)); } }
 
-  law step(k: Nat): half(Suc(Suc(k))) == Suc(half(k)) { refl }
-  law next(k: Nat): fib(Suc(Suc(k))) == add(fib(Suc(k)), fib(k)) { refl }
-  law halved(n: Nat): half(double(n)) == n { match n { Zero => refl; Suc(k) => { rewrite halved(k); refl }; } }
-  law up(index a: Nat, index b: Nat, h: Le(a, b)): Le(a, Suc(b)) {
-    match h { Least(b) => Least(Suc(b)); Both(a, b, r) => Both(a, Suc(b), up(a, b, r)); }
+  law step(k: Nat): half(S(S(k))) == S(half(k)) { refl }
+  law next(k: Nat): fib(S(S(k))) == add(fib(S(k)), fib(k)) { refl }
+  law halved(n: Nat): half(double(n)) == n { match n { 0 => refl; S(k) => { rewrite halved(k); refl }; } }
+  law up(index a: Nat, index b: Nat, h: Le(a, b)): Le(a, S(b)) {
+    match h { Least(b) => Least(S(b)); Both(a, b, r) => Both(a, S(b), up(a, b, r)); }
   }
   // The proof goes down two steps as well.
   law smaller(n: Nat): Le(half(n), n) {
-    match n { Zero => Least(Zero); Suc(m) => match m {
-      Zero => Least(Suc(Zero));
-      Suc(k) => Both(half(k), Suc(k), up(half(k), k, smaller(k)));
+    match n { 0 => Least(0); S(m) => match m {
+      0 => Least(1);
+      S(k) => Both(half(k), S(k), up(half(k), k, smaller(k)));
     }; }
   }
 }

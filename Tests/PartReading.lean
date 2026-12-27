@@ -152,7 +152,7 @@ def verdicts (n : Nat) : IO Unit := do
     else if x.isOk != y.isOk then
       let why := fun (x : Err Unit) => match x with | .ok _ => "yes" | .error m => m
       IO.println s!"{i}: linked {why x}\n parts {why y}"
-  for d in ["Codegen","Parser","Ring","Lending","Queue","Machine"] do
+  for d in ["Codegen","Parser","Bounded","Loans","Queue","Machine"] do
     let mut text := ""
     for f in ← System.FilePath.readDir s!"Examples/{d}" do
       if f.path.extension == some "yuta" then text := text ++ "\n" ++ (← IO.FS.readFile f.path)

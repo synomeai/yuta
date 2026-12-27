@@ -9,15 +9,15 @@ Impl Rotation : Bounded {
   fn init(c) { start(c) }
   fn start(c: Capacity): State {
     match c {
-      One => Ring(Z, Z, Z, S(Z), Empty, Empty);
+      One => Ring(0, 0, 0, 1, Empty, Empty);
       More(k) => match start(k) { Ring(i, j, b, e, q, w) => Ring(i, S(j), b, S(e), q, w); };
     }
   }
   fn offer(s, x) {
     match s {
       Ring(i, j, b, S(e), q, w) => Saved(Ring(i, j, b, e, Snoc(q, x), w));
-      Ring(i, j, S(b), Z, q, w) => Saved(Ring(i, j, b, Z, q, Snoc(w, x)));
-      Ring(i, j, Z, Z, q, w) => Refused(s, x);
+      Ring(i, j, S(b), 0, q, w) => Saved(Ring(i, j, b, 0, q, Snoc(w, x)));
+      Ring(i, j, 0, 0, q, w) => Refused(s, x);
     }
   }
   fn take(s) { match s { Ring(i, j, b, e, q, w) => advance(i, j, b, e, front(q), w); } }
@@ -28,19 +28,19 @@ Impl Rotation : Bounded {
   fn advance(i: Count, j: Count, b: Count, e: Count, v: View, w: Queue): Taken {
     match (v, j) {
       (Nothing, _) => Miss(Ring(i, j, b, e, Empty, w));
-      (Oldest(t, x), Z) => Read(Ring(Z, i, e, S(b), w, t), x);
+      (Oldest(t, x), 0) => Read(Ring(0, i, e, S(b), w, t), x);
       (Oldest(t, x), S(k)) => Read(Ring(S(i), k, S(b), e, t, w), x);
     }
   }
 
   // Either nothing has wrapped yet, or every place after the head is used.
   fn items(q: Queue): Pages { match q { Empty => None; Snoc(t, x) => cat(items(t), First(x, None)); } }
-  fn plus(a: Count, b: Count): Count { match b { Z => a; S(k) => S(plus(a, k)); } }
-  fn count(q: Queue): Count { match q { Empty => Z; Snoc(t, x) => S(count(t)); } }
+  fn plus(a: Count, b: Count): Count { match b { 0 => a; S(k) => S(plus(a, k)); } }
+  fn count(q: Queue): Count { match q { Empty => 0; Snoc(t, x) => S(count(t)); } }
   data Holds(n: Count, s: State, xs: Pages) {
     Straight(i: Count, j: Count, e: Count, q: Queue, plus(count(q), e) == S(j)):
       Holds(S(plus(i, j)), Ring(i, j, i, e, q, Empty), items(q));
     Wrapped(i: Count, j: Count, b: Count, q: Queue, w: Queue, count(q) == S(j), plus(count(w), b) == i):
-      Holds(S(plus(i, j)), Ring(i, j, b, Z, q, w), cat(items(q), items(w)));
+      Holds(S(plus(i, j)), Ring(i, j, b, 0, q, w), cat(items(q), items(w)));
   }
 }

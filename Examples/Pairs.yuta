@@ -1,6 +1,6 @@
 // Types that refer to each other, and laws that are proved together.
 Library Pairs {
-  data Nat { Zero; Suc(Nat); }
+  data Nat { 0; S(Nat) = 1; }
   data Value { Unit; Two(Value, Value); Shut(Scope); }
   data Scope { Empty; Bind(Value, Scope); }
 
@@ -10,7 +10,7 @@ Library Pairs {
   fn copies(g: Scope): Scope { match g { Empty => Empty; Bind(v, r) => Bind(copy(v), copies(r)); } }
   // The part `v` is a value of another type than `g`, and used as it is.
   fn read(g: Scope, i: Nat): Value {
-    match g { Empty => Unit; Bind(v, r) => match i { Zero => v; Suc(j) => read(r, j); }; }
+    match g { Empty => Unit; Bind(v, r) => match i { 0 => v; S(j) => read(r, j); }; }
   }
 
   // Both sides are values of a type that shares its family with another.
@@ -30,8 +30,8 @@ Library Pairs {
   law apart(a: Value, b: Value, e: Two(a, b) == Unit): a == b { absurd(e) }
 
   // Each law looks at the parts beside the hypotheses about them.
-  fn left(v: Value): Nat { match v { Unit => Zero; Two(a, b) => Suc(right(b)); Shut(g) => Zero; } }
-  fn right(v: Value): Nat { match v { Unit => Zero; Two(a, b) => Suc(left(b)); Shut(g) => Zero; } }
+  fn left(v: Value): Nat { match v { Unit => 0; Two(a, b) => S(right(b)); Shut(g) => 0; } }
+  fn right(v: Value): Nat { match v { Unit => 0; Two(a, b) => S(left(b)); Shut(g) => 0; } }
   law sides(v: Value): left(copy(v)) == right(v) {
     match v {
       Unit => refl;
