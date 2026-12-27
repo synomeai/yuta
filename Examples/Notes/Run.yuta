@@ -1,0 +1,12 @@
+Library Demo {
+  use Protocol; use Notes;
+
+  // One actual turn for each prefix, with a fresh login at the start.
+  fn demo(user: Name, key: Word, auth: Answer, target: Name, reply: Answer):
+      (Turn, Turn, Turn, Turn) {
+    let a = More(Start, Login(user, key));
+    let b = More(a, Hear(auth));
+    let c = More(b, Read(target));
+    (serve(a), serve(b), serve(c), serve(More(c, Hear(reply))))
+  }
+}
