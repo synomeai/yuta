@@ -106,3 +106,7 @@ root = "research.tests.OneKernels"
 [[lean_exe]]
 name = "verified-context"
 root = "research.tests.VerifiedContext"
+
+[[lean_exe]]
+name = "round-trip"
+root = "Tests.RoundTrip"
