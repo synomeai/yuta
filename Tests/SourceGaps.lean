@@ -11,10 +11,12 @@ def head := "Library M { data N { Z; S(N); } data B { T; F; } type R { K; } data
 
 def passes (kernel source : String) : IO Bool := do
   let all ← IO.ofExcept (parse "kernel" (head ++ kernel ++ " }"))
-  let other ← IO.ofExcept (parse "source" (head ++ source ++ " }"))
+  let other ← IO.ofExcept (parse "kernel" (head ++ source ++ " }"))
   let b ← IO.ofExcept (build all)
   IO.ofExcept (Reread.everything all b)
-  match Reread.everything other {b with trials := b.trials.map fun (_,k,w) => (other,k,w)} with
+  -- The hints of the program that is read, so that a refusal is not for want of a hint.
+  let hints := match build other with | .ok c => c | .error _ => b
+  match Reread.everythingWith (.ofBuilt hints) other {b with trials := b.trials.map fun (_,k,w) => (other,k,w)} with
   | .ok _ => return true
   | .error _ => return false
 
@@ -67,8 +69,8 @@ def trials : List (String × Bool × String × String) := [
   ("a reply, the other field",true,talk "match r { Z => one(b); S(k) => one(k); }",talk "match r { Z => one(b); S(k) => one(b); }"),
   ("a reply, the arms exchanged",true,talk "match r { Z => one(Z); _ => one(b); }",talk "match r { Z => one(b); _ => one(Z); }"),
   ("a reply, one more question",true,talk "match r { Z => one(b); S(k) => one(k); }",talk "match r { Z => one(b); S(k) => ask(k, fn(x) { one(S(k)) }); }"),
-  -- Here the inner question is never the last one, so the value is the same for every reply.
-  ("a reply, a question that says the same",false,talk "match r { Z => one(b); S(k) => one(k); }",talk "match r { Z => one(b); S(k) => ask(k, fn(x) { one(k) }); }"),
+  -- The values agree, but the program that was checked has no constant for this `fn(...)`.
+  ("a reply, a question that says the same",true,talk "match r { Z => one(b); S(k) => one(k); }",talk "match r { Z => one(b); S(k) => ask(k, fn(x) { one(k) }); }"),
   ("a reply, the answer to the inner question",true,talk "match r { Z => one(b); S(k) => ask(k, fn(x) { match x { Z => one(k); _ => one(x); } }); }",
     talk "match r { Z => one(b); S(k) => ask(k, fn(x) { match x { Z => one(k); _ => one(S(x)); } }); }"),
   ("function of another type, then no case",true,empty ++ "fn f(n: N): N { Z }",empty ++ "fn f(n: N): N { match boom(fn(x) { match x { Z => T; S(k) => T; } }) { } }"),
@@ -129,7 +131,7 @@ def tables : IO Unit := do
 /-- A law proved at an unknown type, about a function that is another one there. -/
 def unknown : IO Unit := do
   let program := fun app => head ++ "fn app[A](a: L[A], b: L[A]): L[A] " ++ app ++ " law same[A](a: L[A]): app(a, E) == a { match a { E => refl; C(x, r) => { rewrite same(r); refl } } } }"
-  let written ← IO.ofExcept (parse "source" (program "{ match a { E => b; C(x, r) => C(x, app(r, b)); } }"))
+  let written ← IO.ofExcept (parse "kernel" (program "{ match a { E => b; C(x, r) => C(x, app(r, b)); } }"))
   let made ← IO.ofExcept (parse "kernel" ((program "{ a }").replace "{ rewrite same(r); refl }" "refl"))
   let b ← IO.ofExcept (build made)
   for (_,key,w) in b.trials do
@@ -140,7 +142,7 @@ def unknown : IO Unit := do
 def hidden : IO Unit := do
   let program := fun body => "Spec H { data N { Z; S(N); } data T; } Library U { use H; fn f(t: T, n: N): N { " ++ body ++ " } }"
   let made ← IO.ofExcept (parse "kernel" (program "n"))
-  let written ← IO.ofExcept (parse "source" (program "match t { x => S(n); Z => n; }"))
+  let written ← IO.ofExcept (parse "kernel" (program "match t { x => S(n); Z => n; }"))
   let b ← IO.ofExcept (build made)
   IO.ofExcept (Reread.compare made b.world)
   tell "match on a type without known constructors" true !(Reread.compare written b.world).isOk
@@ -153,7 +155,7 @@ def waiting : IO Unit := do
   let program := fun body => head ++ "fn pick(n: N, x: N): N { match n { Z => Z; S(k) => x; } }
     fn f(reuse h: (reuse g: (reuse x: N) -> N) -> B, n: N): N { " ++ body ++ " } }"
   let made ← IO.ofExcept (parse "kernel" (program "Z"))
-  let written ← IO.ofExcept (parse "source" (program
+  let written ← IO.ofExcept (parse "kernel" (program
     "let a: (reuse x: N) -> N = fn(x) { match pick(n, x) { Z => Z; S(k) => k; } };
      let b: (reuse x: N) -> N = fn(x) { match pick(n, x) { Z => Z; S(k) => k; } };
      match h(fn(x) { match x { Z => Z; S(k) => k; } }) {
@@ -167,7 +169,7 @@ def waiting : IO Unit := do
 def taken : IO Unit := do
   let program := fun x => head ++ "law some(n: N): (m: N, m == m) { (" ++ x ++ ", refl) } fn f(n: N): N { let (m, e) = some(n); m } }"
   let made ← IO.ofExcept (parse "kernel" (program "Z"))
-  let written ← IO.ofExcept (parse "source" (program "S(n)"))
+  let written ← IO.ofExcept (parse "kernel" (program "S(n)"))
   let b ← IO.ofExcept (build made)
   IO.ofExcept (Reread.compare made b.world)
   tell "a function takes another value from a law" true !(Reread.compare written b.world).isOk
@@ -175,7 +177,7 @@ def taken : IO Unit := do
   let program := fun x => head ++ "law some(index a: N, index b: N, e: S(a) == S(b), n: N): (m: N, a == b) { (" ++ x ++ ", inject(e)) }
     fn f(n: N): N { let (m, e) = some(Z, Z, refl, n); m } }"
   let made ← IO.ofExcept (parse "kernel" (program "n"))
-  let written ← IO.ofExcept (parse "source" (program "Z"))
+  let written ← IO.ofExcept (parse "kernel" (program "Z"))
   let b ← IO.ofExcept (build made)
   IO.ofExcept (Reread.compare made b.world)
   tell "the same, from a law with inject" false !(Reread.compare written b.world).isOk
