@@ -348,6 +348,9 @@ with tempfile.TemporaryDirectory() as d:
         accepts([path], *run, says=says)
     path.write_text(NAMES % "data P[a] { P(x: a); }")
     rejects([path], "type parameter a must start with a capital letter")
+    for text in ("Library q { }", "Library Q { use q; }", "Spec S { } Impl i : S { }", "Spec S { } Impl I : s { }", "Spec S { } Impl I : S { } Proof P : S for i { }"):
+        path.write_text(text)
+        rejects([path], " must start with a capital letter")
     # The label must not hide the call that does not end. For the source to stop, no reading may miss it.
     for label in ("test", "other"):
         path.write_text(NAMES % ("fn test(x: N, y: N): N { match x { Z => Z; "

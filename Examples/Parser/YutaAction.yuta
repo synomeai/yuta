@@ -105,13 +105,14 @@ Impl YutaAction : Action {
       Empty => Absent;
       Word(t, ws) => match x {
         File => match ws {
-          Word(n, Part(o, Part(v, Word(b, Part(is, Part(r, z)))))) =>
-            Program(Cons(Module(t, n, maybe(o), maybe(v), members(is)), program(r)));
+          Word(n, Word(b, Part(is, Part(r, z)))) =>
+            Program(Cons(Module(t, n, Without, Without, members(is)), program(r)));
+          Word(n, Word(c, Word(o, Word(b, Part(is, Part(r, z)))))) =>
+            Program(Cons(Module(t, n, With(o), Without, members(is)), program(r)));
           Word(n, Word(c, Word(o, Part(v, Word(b, Part(is, Part(r, z))))))) =>
             Program(Cons(Module(t, n, With(o), maybe(v), members(is)), program(r)));
           _ => Absent;
         };
-        Of => second(ws);
         Via => second(ws);
         AsMay => second(ws);
         Adds => second(ws);

@@ -45,7 +45,7 @@ private def signs : List (String × String) :=
   [("{","BraceL"),("}","BraceR"),("(","ParenL"),(")","ParenR"),("[","BrackL"),("]","BrackR"),(",","Comma"),
    (";","Semi"),(":","Colon"),("=","Equal"),("==","Same"),("=>","Arm"),("->","Arrow"),("-o","Arrow"),("<-","Back"),
    ("data","Data"),("type","Data"),("fn","Fn"),("law","Law"),("use","Use"),("match","Match"),("as","As"),("let","Let"),
-   ("rewrite","Rewrite"),("Spec","Role"),("Library","Role"),("Impl","Filler"),("Proof","Filler"),("for","For"),("_","Under")] ++
+   ("rewrite","Rewrite"),("Spec","Role"),("Library","Role"),("Impl","Filler"),("Proof","Prover"),("for","For"),("_","Under")] ++
   usages.map (fun (x,_) => (x,"Usage")) ++ builtin.map (·,"Own")
 
 private def kind (t : Tok) (after : Tok) : String :=
@@ -206,7 +206,7 @@ def compare (w : World) (n : Names) (parser : Expr) (file src : String) : IO Boo
     return true
   | .ok (.stop p),.error e =>
     -- Lean may complain earlier of something that the grammar allows.
-    if ["must name the Spec","empty parentheses","duplicate binder","has a meaning of its own","is a name of another version"].any fun m => (e.splitOn m).length > 1 then return false
+    if ["must name the Spec","cannot have","empty parentheses","duplicate binder","has a meaning of its own","is a name of another version"].any fun m => (e.splitOn m).length > 1 then return false
     unless e.startsWith (p.show ++ ":") do discard <| differ s!"stopped at {p.show}, but Lean says {e}"
     return false
   | .ok .refused,.error _ => return false
@@ -250,6 +250,11 @@ def run (by_ : String) : IO Unit := do
   for t in ["x == a -> B","x == (a) -> B","x == (a, b) -> B","x == (a: A) -> B","x == ((a) -> B)","match (A) -> B { }",
       "((A) -> B) -> C","(once x: A) -o B","() -> A","()","(x: A)","f(x): A","(f(x): A, B)","(_: A, B)","(_, B)"] do
     if ← compare w names parser t s!"Library L \{ law l: {t}; }" then good := good+1 else bad := bad+1
+  -- What names a module.
+  for t in ["Library l { }","Library L { use m; }","Library L { use M; }","Impl i : S { }","Impl I : s { }","Impl I : S { }",
+      "Proof P : S for i { }","Proof P : S for I { }","Library refl { }","Library L { use M.N; }",
+      "Spec S : T { }","Impl I : S for J { }","Library L for I { }"] do
+    if ← compare w names parser t t then good := good+1 else bad := bad+1
   IO.println s!"{by_}: {good+bad} changed programs, the same, {bad} of them refused by both"
 
 end Tests.OneParser
