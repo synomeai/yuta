@@ -878,6 +878,36 @@ REFUSED += [
     ("projection cannot change length", VEC + LE + SAME.replace("cut(a,b,r,v)", "cut(a,S(b),r,v)"), "type mismatch"),
 ]
 
+# What fills another Spec is known only to those that use it.
+KNOWN = ("Spec T { data Bit { On; Off; } fn bit: Bit; } Spec S { use T; fn p: bit == On; law q: bit == On; } "
+         "Impl J : T { fn bit { On } } Impl I : S { %sfn p { refl } } Proof P : S for I { %slaw q { refl } } ")
+GET = ("Spec T { data Bit { On; Off; } fn bit: Bit; } Spec S { use T; fn get: Bit; law show: bit == On; } "
+       "Impl J : T { fn bit { %s } } Impl I : S { use J; fn get { bit } } Proof P : S for I { law show { refl } } ")
+NAMED = """Library L { data B { A; C; } type R { R1; R2; }
+  fn f(x: B): R { match x { A => R1; C => R2; } }
+  fn g(x: B): B { match x { A => A; C => C; } }
+  law l(x: B): x == x { match f(%s)%s { R1 => refl; R2 => refl; } } }"""
+ACCEPTED += [
+    ("the Impl uses it", KNOWN % ("use J; ", ""), [], "checked"),
+    ("another Impl uses that Impl", KNOWN % ("use J; ", "") + "Spec U { use T; fn r: bit == On; } Impl K : U { use I; fn r { p } }", [], "checked"),
+    ("a law says what a Library may know", GET % "On" + "Library L { use S; law l: bit == On { show } }", [], "checked"),
+    *((f"a law about a call that gives a resource, {name}", NAMED % case, [], "checked") for name, case in [
+        ("named", ("x", " as e")), ("not named", ("x", "")), ("a call inside, named", ("g(x)", " as e")),
+        ("a call inside, not named", ("g(x)", ""))]),
+]
+REFUSED += [
+    ("nobody uses it", KNOWN % ("", ""), "the two sides differ"),
+    ("only the Proof uses it", KNOWN % ("", "use J; "), "P uses J, so I has to use it as well"),
+    ("only the Impl uses it", (KNOWN % ("use J; ", "")).replace(" for I", ""), "I uses J, so P has to use it as well"),
+    ("a Library does not know it", KNOWN % ("use J; ", "") + "Library L { use T; law l: bit == On { refl } }", "the two sides differ"),
+    ("nor does it know it from the Spec", GET % "On" + "Library L { use S; law l: get == On { refl } }", "the two sides differ"),
+    ("it is filled with something else", GET % "Off", "the two sides differ"),
+    ("a Proof for an Impl of another Spec", "Spec T { data B { A; } fn b: B; } Spec S { use T; fn p: b == A; } "
+     "Impl J : T { fn b { A } } Proof P : S for J { fn p { refl } }", "P is for J, which is not an Impl of S"),
+    ("a Library that fills a Spec", "Spec T { data B { A; } fn b: B; } Library L : T { fn b { A } }", "Library L cannot have ':'"),
+    ("an Impl of a Library", "Library T { data B { A; } } Impl L : T { }", "L fills T, which is not a Spec"),
+]
+
 
 def call(program, run=()):
     text = program if program.startswith(("Spec", "Library")) else "Library M {\n%s\n%s\n}" % (BASE, program)

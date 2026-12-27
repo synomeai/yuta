@@ -705,11 +705,9 @@ def ownEntry (s : Scope) (goal t : Expr) : M Expr := do
   if !s.proving then return t
   let t ← full t
   if unsettled {w with holes := w.holes.map ({· with kind := .wanted})} t then return t
-  let types := s.ctx.map (·.ty)
-  let mut used : List Nat := []
-  for i in List.range types.length do
-    let inTypes := used.any fun j => (types[j]?.map (uses (i-j-1))).getD false
-    if inTypes || uses i t || uses i goal then used := used ++ [i]
+  -- What the types of these variables mention stands further out in `ctx`.
+  let used := ((s.ctx.zipIdx.foldl (fun (out,all) (b,i) =>
+    if all.testBit i then (i::out,all ||| free b.ty <<< (i+1)) else (out,all)) ([],free t ||| free goal)).1).reverse
   if used.any fun i => !((s.ctx[i]?.map (·.mode)) == some .index || (s.ctx[i]?.map (·.mode)) == some reuse) then return t
   -- Variable `i`, counted without the ones that are left out.
   let new := fun (above : Nat) (e : Expr) => mapVars (fun d i =>
@@ -772,7 +770,8 @@ partial def checked (s : Scope) (e : Syn) (want : Expr) : M Expr := do
     let v ← if s.law then s.speakValue (← normal (← full v)) a else pure v
     let arms := arms.map fun (q,b) => (⟨[q],[],b,q.pos⟩ : Rule)
     -- With a name for a waiting call, what is known about it follows into the cases.
-    if s.proving && waits true v then
+    let named ← if s.proving && waits true v then isInfo s.mods a else pure false
+    if named then
       let v ← s.speakValue v (← normal a)
       return ← nameCalls.go (asked := true) (fun s goal n => do
         let some w := if n == 0 then none else s.waiting.head? | matched s goal v a e arms p

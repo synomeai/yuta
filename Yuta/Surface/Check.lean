@@ -27,6 +27,11 @@ def load (all : List Module) (fillers : List (String × String)) (assume : Bool)
     if (all.filter (·.name == m.name)).length > 1 then fail m.pos s!"module {m.name} appears twice"
     for x in m.of.toList ++ m.via.toList ++ usesOf m do
       unless all.any (·.name == x) do fail m.pos s!"{m.name} refers to {x}, which was not given"
+    if let some s := m.of then
+      unless all.any fun n => n.name == s && n.role == .spec do fail m.pos s!"{m.name} fills {s}, which is not a Spec"
+    if let some i := m.via then
+      unless all.any fun n => n.name == i && n.role == .impl && n.of == m.of do
+        fail m.pos s!"{m.name} is for {i}, which is not an Impl of {m.of.getD ""}"
     let scope := visible all m
     let names := m.items.filterMap fun | .use .. => none | i => some i.name
     for i in m.items do

@@ -150,6 +150,11 @@ structure Module (ν : Type := String) where
   items : List (Item ν)
   deriving Inhabited
 
+/-- Whether two modules say the same, wherever they are written. -/
+def Module.same (m n : Module) : Bool :=
+  m.role == n.role && m.name == n.name && m.of == n.of && m.via == n.via &&
+    m.items.length == n.items.length && (m.items.zip n.items).all fun (i,j) => i.same j
+
 /-- A name written in digits. -/
 def isNumeral (x : String) : Bool := x.front.isDigit
 

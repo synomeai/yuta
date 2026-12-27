@@ -294,6 +294,20 @@ def anyVar (p : Nat → Bool) (t : Expr) : Bool :=
 
 def uses (i : Nat) : Expr → Bool := anyVar (· == i)
 
+/-- The free variables of a term, as the bits of a number. -/
+def free : Expr → Nat
+  | .var i => 1 <<< i
+  | .univ _ | .global _ => 0
+  | .pi _ _ a t | .lam _ _ a t | .sigma _ _ a t => free a ||| free t >>> 1
+  | .app f x => free f ||| free x
+  | .pack a x y => free a ||| free x ||| free y
+  | .split x m b => free x ||| free m >>> 1 ||| free b >>> 2
+  | .fam _ xs | .intro _ _ xs => all xs
+  | .elim _ _ m bs x => free m ||| all bs ||| free x
+where all : List Expr → Nat
+  | [] => 0
+  | x::xs => free x ||| all xs
+
 /-- A cheap test that two terms may be equal, before comparing them whole. -/
 def sameHead : Expr → Expr → Bool
   | .elim i _ _ _ x,.elim j _ _ _ y => i == j && sameHead x y

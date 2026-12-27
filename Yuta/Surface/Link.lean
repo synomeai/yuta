@@ -92,6 +92,16 @@ theorem linkAllConflict {w i : World} {l : Linking} (bad : w.env.kernel.ProvesEm
 
 #print axioms linkAllConflict
 
+/-- A filler of another Spec that only some of the modules `fill` use: the
+module that does not, the one that does, and the filler. The modules of `fill`
+are checked in one world, which knows what every filler in it contains, so one
+of them would learn more than it uses. -/
+def unshared (all fill : List Module) : Option (Module × Module × Module) := do
+  let r ← fill.head?
+  (all.filter fun m => m.of.isSome && m.of != r.of).firstM fun m => do
+    let sees := fun (r : Module) => (visible all r).contains m.name
+    return (← fill.find? (!sees ·),← fill.find? sees,m)
+
 /-- Elaborate the fillers `fill` of a Spec, which see the modules `ms`. `rest`
 is the world of the modules that fill nothing. -/
 def checkFillers (ms fill : List Module) (spec : String) (rest : World) (diagnose := false) : Steps (World × List (String × World)) := do
@@ -117,6 +127,8 @@ def splitting (all : List Module) (diagnose := false) : Steps (List Part) := do
     for role in [Role.impl,Role.proof] do
       if let _::m::_ := fill.filter (·.role == role) then
         fail m.pos s!"{spec} is filled twice; give one Impl and one Proof at a time"
+    if let some (r,user,m) := unshared all fill then
+      fail r.pos s!"{user.name} uses {m.name}, so {r.name} has to use it as well: both fill {spec}"
     let seen := (fill.flatMap (visible all)).eraseDups
     let ms := all.filter fun m => seen.contains m.name
     let missing := (openHoles ms).filter fun (_,x) => x.startsWith (spec ++ ".")

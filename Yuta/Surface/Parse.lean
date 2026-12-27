@@ -367,9 +367,15 @@ private def moduleP : P Module := do
     | "Library" => pure .library
     | _ => fail t.pos s!"expected Spec, Impl, Proof or Library before {describe t}"
   let (_,x) ← ident
-  let of ← if ← eat ":" then (some ∘ Prod.snd) <$> ident else pure none
-  let via ← if ← eat "for" then (some ∘ Prod.snd) <$> ident else pure none
-  if (role == .impl || role == .proof) && of.isNone then
+  let fills := role == .impl || role == .proof
+  let named := fun (may : Bool) (word : String) => do
+    unless ← is word do return none
+    unless may do fail t.pos s!"{t.text} {x} cannot have '{word}'"
+    discard next
+    (some ∘ Prod.snd) <$> ident
+  let of ← named fills ":"
+  let via ← named (role == .proof) "for"
+  if fills && of.isNone then
     fail t.pos s!"{t.text} {x} must name the Spec it fills, as in '{t.text} {x} : Name'"
   want "{"
   return ⟨t.pos,role,x,of,via,← items⟩
