@@ -258,19 +258,24 @@ def offered_cases():
     leak = version("law pick: Bit%s fn see(s: State): Bit { pick }")
     for a, b in [(" { Off }", " { On }"), (";", ";")]:
         assert "see is a function, but it uses the law pick" in yuta("exchange", "$0", "--", "$1", texts=[leak % a, leak % b])[1]
-    # A constructor that is called by a number, and of which version it is.
+    # A numeric constructor with a hidden field is not shared, even for identical sources.
+    numbers = "N has numbers, so all that it is made of has to be the same in both versions"
     box = "Spec S { data T; data N { 0(T); 1; } fn f: N; } Impl I : S { data T { X; } fn f { 0(X) } }"
-    code, out = yuta("exchange", "$0", "--", "$0", texts=[box])
-    assert code == 1 and "0(index x0: T, index x0_new: T@2, SameT(x0, x0_new)): SameN(S.0(x0), S@2.0(x0_new));" in out, out
-    # A qualified use in a body moves to S@2.0 with its type.
     named = "Spec S { data T; data N { 0(T); 1; } fn a: T; fn f: N { S.0(a) } fn g: N; }"
-    code, out = yuta("exchange", "$0", "--", "$0", texts=[named])
-    assert code == 1 and "SameN(S.0(x0), S@2.0(x0_new))" in out, out
+    for source in (box, named):
+        refused(numbers, "exchange", "$0", "--", "$0", texts=[source])
+    # The same public value prints as 1 * size(T) + 1. Only the hidden radix changes.
+    digits = ("Spec S { data Bit { Off = 0; On = 1; } data T; data N { 0(Bit, T); } "
+              "fn a: T; fn f: N { S.0(On, a) } } Impl I : S { data T { A = 0; B = 1; %s } fn a { B } }")
+    versions = [digits % "", digits % "C = 2; D = 3;"]
+    for source, answer in zip(versions, ["3", "5"]):
+        assert yuta("run", "$0", "--", "f", texts=[source]) == (0, answer)
+    refused(numbers, "exchange", "$0", "--", "$1", texts=versions)
+    # A type added only in the new version can still be matched by its qualified names.
+    first = "Spec S { data T; } Impl I : S { data T { X; } }"
     taken = """Impl M : Exchange { use I; use I@2; data SameT(a: T, b: T@2) { All(a: T, b: T@2): SameT(a, b); } fn moveT(s) { match f@2 { S@2.0(x) => x; S@2.1 => I@2.X; } } }
-      Proof P : Exchange for M { law movedT(s) { All(s, I@2.X) } law f_same { %s } }"""
-    for proof, want in [("0(I.X, I@2.X, All(I.X, I@2.X))", 0), ("1", 1)]:
-        code, out = yuta("exchange", "$0", "--", "$0", "--", "$1", texts=[box, taken % proof])
-        assert code == want, out
+      Proof P : Exchange for M { law movedT(s) { All(s, I@2.X) } }"""
+    assert yuta("exchange", "$0", "--", "$1", "--", "$2", texts=[first, box, taken]) == (0, EXCHANGEABLE)
     # A Library is a program over the Specs, and another one now: that is said.
     assert call(version("", lib % "On"), version("", lib % "On")) == (0, EXCHANGEABLE)
     assert call(version("", lib % "On"), version("", lib % "Off")) == (
