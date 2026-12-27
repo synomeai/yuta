@@ -312,7 +312,7 @@ theorem normal_eq (n t) : normal n t = computeAt n t := by
 
 /-- Use the same table for both roots before comparing. The structural test
 also covers nodes for which the runtime did not coalesce allocations. -/
-def equal (x y : Expr) : Bool :=
+def equal (x y : @& Expr) : Bool :=
   withPtrEq x y (fun _ =>
     if large x && large y then
       let (a,b) := ShareCommon.shareCommon' (x,y)

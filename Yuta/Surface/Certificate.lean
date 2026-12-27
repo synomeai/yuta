@@ -6,6 +6,7 @@ import Yuta.Kernel.OneContext.Runs
 premises of the program argument. The theorem about the meaning of a
 body is separate. Candidate lookup is confined to the reader. -/
 namespace Surface.Reread
+attribute [local csimp] UK2.Shared.comparison_eq
 open UK2 UK2.Expr UK3
 open _root_.Param (Sig Declared Decl Types TypeOf)
 open OneContext.Moves (Even El Ty Vals Shut Ev First Front SameTypes indicesFrom indicesAt fieldsAt resultAt)

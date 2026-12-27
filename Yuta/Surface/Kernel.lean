@@ -33,7 +33,7 @@ def scope (n : Nat) (t : Expr) := equal (vars (restrictVars n) 0 t) t
 @[csimp] theorem scope_eq : @fixedAt = @scope := by
   funext n t; unfold fixedAt scope; rw [vars_eq,equal_eq]
 
-attribute [csimp] choose_eq comparison_eq
+attribute [csimp] choose_eq
 end UK2.Shared
 
 namespace Surface

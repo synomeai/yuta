@@ -8,6 +8,7 @@ import Yuta.Surface.Requirements
 proposition, so `match` is also case analysis and a self call is also an
 induction hypothesis. -/
 namespace Surface
+attribute [local csimp] UK2.Shared.comparison_eq
 open UK2 UK2.Expr
 open YutaUsage (Mode Calls)
 

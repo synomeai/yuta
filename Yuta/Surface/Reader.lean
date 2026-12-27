@@ -625,6 +625,10 @@ def everywhere (n : Nat) (x : R Unit) : R Unit := fun v start => do
 /-- How many steps to compare by names, before both sides are unfolded. -/
 private def steps : Nat := 1000
 
+-- Keep the ordinary borrowed structural test in the inner lookup loop.
+-- Compare complete normal forms with sharing.
+attribute [local csimp] UK2.Shared.comparison_eq
+
 /-- Whether two terms are equal by their names, without unfolding all of them.
 Unfolding every name can make a term that no memory holds, so this comes first.
 A yes is what full normal forms would say (`UK3.Names.similarTells`); a no says
