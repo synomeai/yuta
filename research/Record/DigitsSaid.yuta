@@ -34,7 +34,7 @@ Spec Digits {
   law before(x: U64, end: Bytes): show(x, end) == cat(show(x, End), end);
 }
 Impl Tens : Digits { use Decimal; fn show(x, end) { Decimal.show(x, end) } }
-Proof TensRight : Digits for Tens {
+Proof TensRight : Digits(Tens) {
   law back(x) { ?back }
   law before(x, end) { ?before }
 }

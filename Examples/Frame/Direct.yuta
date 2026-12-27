@@ -11,7 +11,7 @@ Impl Direct : Frame {
     }
   }
 }
-Proof ByDirect : Frame for Direct {
+Proof ByDirect : Frame(Direct) {
   law layout(fs) {
     match fs {
       None => refl;

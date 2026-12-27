@@ -10,7 +10,7 @@ Impl Identity : Flow {
     Equal(a: Bytes, r: Bytes): Holds(a, r, r, Unit);
   }
 }
-Proof IdentityProof : Flow for Identity {
+Proof IdentityProof : Flow(Identity) {
   law nothing(arg) { Equal(arg, End) }
   law takes(arg, read, out, c, b, o, d, h, e) {
     match h { Equal(a, r) => match e { refl => Equal(a, cat(r, b)); }; }

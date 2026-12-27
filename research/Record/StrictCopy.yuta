@@ -26,7 +26,7 @@ Impl Copy : Strict {
   }
 }
 // Whatever the outside chooses, at every moment.
-Proof Safe : Strict for Copy {
+Proof Safe : Strict(Copy) {
   law starts(arg, old) { IsReading(End, arg, old, Well) }
   law keeps(m, arg, old, c, h) {
     match h {

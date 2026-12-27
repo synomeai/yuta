@@ -1,4 +1,4 @@
-Proof Correct : Codegen for Direct {
+Proof Correct : Codegen(Direct) {
   law only_keep(b: Bit, x: Term, l: Live): only(b, code(x, l)) == code(keep(b, x), l) {
     match b { Off => refl; On => refl; }
   }

@@ -28,7 +28,7 @@ def impl(name, outputs, step):
   fn step(s, x) {{ match (s, x) {{ {rows} }} }}
   fn out(s) {{ match s {{ {show} }} }}
 }}
-Proof Good{name} : M for {name} {{ law initial {{ refl }} }}
+Proof Good{name} : M({name}) {{ law initial {{ refl }} }}
 """
 def migration(move, pairs):
     ctrs=' '.join(f'P{i}{j}: SameState(S{i}, S{j});' for i,j in pairs)
@@ -118,7 +118,7 @@ with TemporaryDirectory() as folder:
     put('weak',weak)
     put('strong',strong)
     put('a','Impl A : One { fn f(x) { L } }')
-    put('b','Impl B : One { fn f(x) { L } } Proof Good : One for B { law low(x) { refl } }')
+    put('b','Impl B : One { fn f(x) { L } } Proof Good : One(B) { law low(x) { refl } }')
     put('m','Impl Move : Exchange {}')
     cases=[('compare','weak','--','strong'), ('compare','weak','a','--','strong','b'),
         ('exchange','weak','a','--','strong','b'),('exchange','weak','a','--','strong','b','--','m')]

@@ -253,7 +253,7 @@ Impl FromStrict : Careful {
       Good(Careful.At(Of(s), f), a, o);
   }
 }
-Proof FromStrictSafe : Careful for FromStrict {
+Proof FromStrictSafe : Careful(FromStrict) {
   law starts(arg, old) { Clean(Strict.start(arg), End, 0, End, arg, old, Strict.Now, Strict.Last, Still(arg, old), refl, Strict.starts(arg, old), opening(arg)) }
   law isOne(t: Turn, h: Policy.code(t, 1) == 1): t == Stop(1) {
     match t { Ask(q) => match h { }; Stop(b) => match b { 0 => match h { }; 1 => refl; 2 => match h { }; _ => match h { }; }; }

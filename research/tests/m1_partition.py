@@ -54,7 +54,7 @@ def queue():
             source = (QUEUE / (a + ".yuta")).read_text().split("Proof ")[0]
             impl.write_text(source.replace("Impl " + a + " :", "Impl TestImpl :"))
             body = (QUEUE / (b + ".yuta")).read_text().split("Proof ")[1]
-            proof.write_text("Proof " + body.replace(" for " + b + " {", " for TestImpl {"))
+            proof.write_text("Proof " + body.replace("(" + b + ") {", "(TestImpl) {"))
             args = "y), x" if reverse else "x), y"
             client.write_text("Library User { use Queue; fn two(x: Page, y: Page): Rest {"
                               " close(put(put(start, " + args + ")) } }")

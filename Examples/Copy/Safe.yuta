@@ -1,5 +1,5 @@
 // Whatever the outside chooses, at every moment.
-Proof Safe : Careful for Copy {
+Proof Safe : Careful(Copy) {
   law failure(g: Went): well(bad(g)) == 0 {
     match g { Well => refl; Badly => refl; Unheard => refl; }
   }

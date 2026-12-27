@@ -129,7 +129,7 @@ private def owner (source : String) : Option (Option String × Option String) :=
 #guard owner "Spec A { fn f: N; } Impl B : A { fn f { Z } } Impl C : A { fn f { S(Z) } }
   Library M { use A; use B; use C; }" == some (none,none)
 #guard owner "Spec A { fn f: N; } Impl B : A { fn f { Z } }
-  Proof M : A for B { }" == some (some "B.f",some "B")
+  Proof M : A(B) { }" == some (some "B.f",some "B")
 #guard owner "Library A { fn f: N { Z } } Library B { use A; fn f: N { S(Z) } }
   Library M { use B; }" == some (none,none)
 #guard Surface.Names.walk (fun _ => []) (List.replicate 4096 "x" ++ ["y"]) ["x","y"] == ["x","y"]

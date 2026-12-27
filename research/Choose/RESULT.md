@@ -1,49 +1,25 @@
-1. コマンドとホスト　接続済み。未指定の Spec に別の実装が依存する場合に制約あり（下記）。
-2. yuta の文法と OneParser　完了。
-3. 試験と言語文書　追加済み。新しい試験は単独で合格。全試験を実行中。
-4. 比較　main と照合中。exp/many は両方の参照がなく比較できない。
+## 規則ごとの状態
 
-## 実装と確認
+- 1部品で1役割を全部埋める検査と候補分離　実装済み。旧 `implementations` の「重複なしなら合算」「重複ありなら use と for の連結成分に分割」の **2経路** を削除した。これは分割か候補かを判定する二択1か所の両枝を数えたもの。プログラム全体の条件文の純減数ではない。分けないと書けない例は0件。
+- Spec の採用、Proof の引数、旧構文の拒否　実装済み。利用側は `use S;` のみ。採用を上書きする構文、別名なし。
+- 組の型、未完成、未指定、非採用の組の検査、指定先不在　実装済み。個別試験が通った。
+- 片方の役割だけ必要な Spec　実装済み。必要な項1つをコロンの前に書く。`Spec I : S` と `Spec P : S` の区別は本体のない宣言から決まる。
+- 利用側・比較・交換　採用を Spec の意味から除外した。Queue の組を替える個別試験が通った。
+- 両パーサー・印字・照合・例・文書　実装済み。印字と再解析はランダム2万件で一致。Descent・Machine の照合も通った。全試験は実行中。editor/ はない。
 
-作業開始時の CHO は exp/choose-2 の d7048503（import exp/choose-2 fc721c0d2）で、親は 3636a8475。指定された実装途中の5ファイルが入っていた。配布されていない choose.bundle へのリンクは Tests/layers.py のリンク検査のためファイル名表記に直した。README の規則は変更していない。
+## 検証
 
-- 検査と実行は Choose.choose、1つに決める必要のあるコマンドとホストは同じ処理を通る Choose.decided を使う。左右の版は別々に選ぶ。ホストは組み込みの Tool も含めて選ぶ。使う側には通常の use だけが残る。
-- 選ばなかった実装を検査するときも、指定で加わる部品が読むモジュールと、候補が1つの依存先の全部品を同じ探索で集める。無関係な実装があるときは未指定の Spec とその利用側を開いたまま別に検査し、独立した部品を実行できるようにした。
-- sets.py で表を再生成（39 names、42 kinds、38 sets）。Descent と Machine の両方で文法と証明が checked。one-parser は Examples の全ファイルと変更した475例を各方式で照合して合格。
-- Tests/one.py の Frame を新しい期待値に更新。Tests/choose.py は両候補、衝突の位置、隠蔽、未選択の証明、組別の穴、間接指定、各コマンド、ホスト、構文の往復を検査。docs/language.md に Queue の実行例と規則を追加した。項目5は CLAIMS.md の未証明の文だけ。
-- `lake build Yuta yuta Tests one-parser round-trip` 成功。試験用の host、source-meaning、qualified、one-link もビルドした。依存先の修正後も指定5ターゲットと host のビルド成功。LEAN_NUM_THREADS=2、Lean の起動と試験の並列度を1に制限。作業用の監視で実行時間と子孫プロセス合計の常駐メモリ（5 GiB）を制限した。
+`lake build Yuta yuta Tests one-parser round-trip host source-meaning one-link qualified`（674ジョブ）、Tests/choose.py、Tests/pieces.py が成功。Parser の Descent と Machine はそれぞれ証明まで含めて checked。one-parser は Examples の100ファイルと変更例476件で両実装の結果が Lean と一致。新しい Examples/Choice.yuta の答えは Low で L、High で H。
 
-## 規則だけでは進められなかった範囲
+### main との比較
 
-候補が複数ある S を未指定のまま、別の Spec の実装が S を必要とする場合、S を除けばその実装を検査できず、S を残すと既存の build は接続前に `nothing fills S.f` で止まる。例は次のとおり。
+旧版に渡すコピーだけ Proof の引数を for に戻した。既存の Examples 99件・research 42件を単独で渡した場合、OneLink の組15件、Frame と Queue の実行4件、Queue の比較と移行実行各1件、one_limits の受理例257件・拒否例186件（試験の不足診断を調整する前）で合否と実行結果がすべて一致した。合計605件。単独入力では依存ファイルが足りず最初に指摘するモジュールが違うものが6件。one_limits では不足を先に示すものが2件、証明の引数の表記が3字短くなって位置が変わるものが警告1件と拒否4件。追加の Choice.yuta は旧版が採用の構文を読まないので別集計。
 
-```text
-Spec S { data B { L; H; } fn f: B; }
-Impl I : S { fn f { L } }
-Impl J : S { fn f { H } }
-Spec T { use S; fn g: B; }
-Impl K : T { use S; fn g { f } }
-```
+## 分割の調査
 
-この場合に検査のためにどの実装を入れるか、あるいは穴を残したまま接続を許すかは決めず、既存の build の拒否を残した。S を無関係な Spec と一緒に渡す場合、または S の実装を指定した場合はこの制約に当たらない。
+変更前の Examples 99ファイル（Impl 43、Proof 30）、research 42ファイル（Impl 17、Proof 14）、Tests・docs は .yuta が0ファイル。各部品の宣言と対象の Spec の穴を照合。別実装、異なる版、作成途中の CopyDraft、生成される Exchange を分割と区別した。分けないと書けない例は見つからなかった。旧 Tests/pieces.py は45プログラムから134通りを作る。112通りで Proof が複数になり、うち34通りでは複数に宣言がある。元のまとまった形がある。Tests/one.py の Q と one_limits.py の S の分割もまとめられる。
 
-## 比較
 
-`git show exp/many:Tests/many.py` と `git show origin/exp/many:Tests/many.py` はともに invalid object name。新しく試験を書いた。exp/many 版との直接比較は未実施。
+## ファイル不足時の検査範囲
 
-同一パス・同一引数で ../MN/.lake/build/bin/yuta と終了コード、標準出力、標準エラー出力を別々に比較した。Examples の全99ファイルを1つずつ渡す比較は99件一致（成功40、拒否59。依存先のない単独ファイルもそのまま比較）。Tests には単独の .yuta はないので、Python 試験の入力を両方のバイナリに渡している。
-
-補足として、CHO には2候補と指定、main には選んだ実装だけを渡して比較した。Queue の Chain と Tagged をそれぞれ検査し two を2通りと start を実行、Frame の Direct と Routed をそれぞれ検査し frame を2通り実行した計14件がすべて一致した。これは exp/many との比較には数えていない。
-
-## 追加の確認
-
-比較の第3群の証明では `X@2`、交換の移行用モジュールでは `Exchange` が生成されて初めて指定を解釈できる。左右を選んだあとにこれらを含めて Choose.decided に渡す。両方の例、未選択の依存先がさらに Library を読む例を Tests/choose.py に追加。指定のビルドと追加試験が再度通った。
-
-比較・交換の第3群を調整した後で Tests/search.py も全件再実行し合格。試験が起動した418件の yuta 呼び出しは、main と終了コード・標準出力・標準エラーがすべて一致した。
-
-### 指定のない入力で main と差が出る範囲
-
-Tests/one.py のうち次の385件で差を確認した。どれも `use S = I;` を書かず、同じ穴を埋める部品を複数渡している。README の規則を優先し、旧挙動には戻していない。
-
-- Frame の Spec・Direct・Routed を一緒に渡す1件。main は `Frame.frame is filled twice` で拒否。CHO は完成した2候補をそれぞれ検査し `checked, open: Frame.frame, Frame.layout` で成功。
-- Q の不完全な組を渡す4通りの全384順列（120 + 24 + 120 + 120）。両方とも終了コード1。CHO は重複に加えて組ごとに何が足りないかを表示し、指摘位置も組に合わせる。
+指定先の Impl が未提供で、依存する Proof だけが手元にある場合、組の型の表記と法則の揃いを検査する。具体的な実装の構築子や計算を使える Proof 本文は、Impl のファイルがそろって初めて検査できる。この組は実行には渡さない。ほかのファイルがそろっている候補は検査する。実装がなくても `?order` には操作を混ぜず、法則だけを表示する。

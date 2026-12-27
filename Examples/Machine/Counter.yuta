@@ -10,7 +10,7 @@ Impl Counter : Machine {
   fn start { Count(0) }
   fn next(m, o) { match m { Count(n) => match o { Up => Count(S(n)); Clear => Count(0); }; } }
 }
-Proof CounterFollows : Machine for Counter {
+Proof CounterFollows : Machine(Counter) {
   law begins { refl }
   law steps(s, o) { match s { Cell(n) => match o { Up => refl; Clear => refl; }; } }
 }

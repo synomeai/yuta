@@ -8,6 +8,7 @@ Impl YutaAction : Action {
     One(Token);
     Names(List[Token]);
     Program(List[Module]);
+    Heading(Token, Maybe[Adoption]);
     Members(List[Item]);
     Making(Maybe[List[Ctor]]);
     Makers(List[Ctor]);
@@ -105,20 +106,29 @@ Impl YutaAction : Action {
       Empty => Absent;
       Word(t, ws) => match x {
         File => match ws {
+          Part(Heading(n, a), Word(b, Part(is, Part(r, z)))) =>
+            Program(Cons(Module(t, n, Without, Without, members(is), a), program(r)));
           Word(n, Word(b, Part(is, Part(r, z)))) =>
-            Program(Cons(Module(t, n, Without, Without, members(is)), program(r)));
+            Program(Cons(Module(t, n, Without, Without, members(is), Without), program(r)));
           Word(n, Word(c, Word(o, Word(b, Part(is, Part(r, z)))))) =>
-            Program(Cons(Module(t, n, With(o), Without, members(is)), program(r)));
+            Program(Cons(Module(t, n, With(o), Without, members(is), Without), program(r)));
           Word(n, Word(c, Word(o, Part(v, Word(b, Part(is, Part(r, z))))))) =>
-            Program(Cons(Module(t, n, With(o), maybe(v), members(is)), program(r)));
+            Program(Cons(Module(t, n, With(o), maybe(v), members(is), Without), program(r)));
           _ => Absent;
         };
         Via => second(ws);
-        Pick => second(ws);
+        Header => match ws {
+          Part(One(n), z) => Heading(n, With(Adopt(t, t, Without)));
+          Part(v, z) => Heading(t, Without);
+          Word(i, Word(c, Part(e, Word(b, Word(d, Word(n, z)))))) => Heading(n, With(Adopt(t, i, maybe(e))));
+          _ => Absent;
+        };
+        Target => second(ws);
+        Evidence => match ws { Empty => One(t); _ => second(ws); };
         AsMay => second(ws);
         Adds => second(ws);
         Items => match ws {
-          Word(n, Part(p, Word(s, Part(r, z)))) => Members(Cons(Using(n, maybe(p)), members(r)));
+          Word(n, Word(s, Part(r, z))) => Members(Cons(Using(n), members(r)));
           Word(n, Part(ts, Part(ps, Part(c, Part(r, Empty))))) =>
             Members(Cons(Type(t, n, names(ts), declared(params(ps)), making(c)), members(r)));
           Word(n, Part(ts, Part(ps, Part(o, Part(b, Part(r, z)))))) =>

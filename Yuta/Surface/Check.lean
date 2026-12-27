@@ -32,7 +32,7 @@ def load (all : List Module) (fillers : List (String × String)) (assume : Bool)
     if let some i := m.via then
       unless all.any fun n => n.name == i && n.role == .impl && n.of == m.of do
         fail m.pos s!"{m.name} is for {i}, which is not an Impl of {m.of.getD ""}"
-    if let k::_ := m.picks then fail k.pos s!"'use {k.spec} = {k.impl};' says which implementation a whole program has, and this is only a part of one"
+    if let some a := m.adoption then fail a.pos "resolve the Spec selection before checking a part"
     let scope := visible all m
     let names := m.items.filterMap fun | .use .. => none | i => some i.name
     for i in m.items do

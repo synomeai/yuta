@@ -1,4 +1,4 @@
-Proof DescentRight : Parser for Descent {
+Proof DescentRight : Parser(Descent) {
   use Grammar;
   use Action;
   use Sets;

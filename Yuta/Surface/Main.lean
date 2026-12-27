@@ -15,8 +15,8 @@ private def readAll (files : List String) : Run (List Module) := do
   return (← files.mapM fun (p : String) => do MonadExcept.ofExcept (parse p (← IO.FS.readFile p))).flatten
 
 /-- Each side of a comparison or exchange is its own program. -/
-private def readProgram (files : List String) : Run (List Module) := do
-  MonadExcept.ofExcept (Choose.decided (← readAll files))
+private def readProgram (files : List String) (comparing := false) : Run (List Module) := do
+  MonadExcept.ofExcept (Choose.decided (← readAll files) comparing)
 
 /-- Modules as a file that says the same when it is read again. -/
 private def printed (ms : List Module) : Run String := do
@@ -105,12 +105,17 @@ private def diagnose (all : List Module) (why : String) : Run α := do
   | .ok (.ok _) => throw why
 
 /-- The same check and diagnostics for every program, including those left out. -/
-private def checkProgram (all : List Module) : Run (Option (CheckedWorld build all)) := do
+private def checkProgram (all : List Module) (pending : List (String × String) := []) : Run (Option (CheckedWorld build all)) := do
   match made : build all with
   | .error e => diagnose all e
   | .ok raw =>
-    unless raw.owed.isEmpty do
-      IO.println (unfinished raw.owed)
+    unless raw.owed.isEmpty && pending.isEmpty do
+      let tags := pending.map Prod.snd
+      let goals := raw.world.holes.filter fun h =>
+        all.any fun m => pending.any (·.1 == m.name) &&
+          m.items.any fun i => Choose.lawHole i && h.key == m.name ++ "." ++ i.name
+      let owed := raw.owed ++ goals.filter fun h => !raw.owed.any (·.key == h.key)
+      IO.println ("\n".intercalate ("unfinished" :: tags ++ owed.map Hole.show))
       return none
     return some (release (← MonadExcept.ofExcept (finishBuild build all raw made)))
 
@@ -118,9 +123,9 @@ private def check (files rest : List String) : Run UInt32 := do
   let source ← readAll files
   let choice ← MonadExcept.ofExcept (Choose.choose source)
   let (all,others) := choice.forCheck
-  let some b ← checkProgram all | return 1
+  let some b ← checkProgram all choice.pending | return 1
   for ms in others do
-    let some _ ← checkProgram ms | return 1
+    if let .error e := Choose.inspect choice ms then return ← diagnose ms e
   if let f::_ := rest then
     if let some why := Choose.unready source choice f then throw why
   if rest.isEmpty then
@@ -162,11 +167,12 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
   return 0
 
 private def compare (a b proofs : List String) : Run UInt32 := do
-  let (a,b,proofs) := (← readProgram a,← readProgram b,← readAll proofs)
+  let (a,b,proofs) := (← readProgram a true,← readProgram b true,← readAll proofs)
   let (a,b) := (← MonadExcept.ofExcept (toCompare a),← MonadExcept.ofExcept (toCompare b))
   -- The Specs that a proof can fill include those named with @2. Both
   -- interfaces stay at the front: neither contains any filler.
   let versions ← MonadExcept.ofExcept (sideBySide a.toReadable b.toReadable true)
+  MonadExcept.ofExcept (unfilled versions.old proofs "must stay unknown while the Specs are compared")
   let proofs := (← MonadExcept.ofExcept (Choose.decided (versions.all ++ proofs))).drop versions.all.length
   -- What is given proves the second Spec over the holes of the first. For the
   -- other direction, compare the other way round.
@@ -202,7 +208,7 @@ private def compare (a b proofs : List String) : Run UInt32 := do
     | _,_ => 0
 
 private def exchange (old new move rest : List String) : Run UInt32 := do
-  let (old,new,move) := (← readProgram old,← readProgram new,← readAll move)
+  let (old,new,move) := (← readProgram old true,← readProgram new true,← readAll move)
   let taken := fun (all : List Module) => return (release (← MonadExcept.ofExcept (certify build all))).readable
   let v ← MonadExcept.ofExcept (sideBySide (← taken old) (← taken new) false)
   let spec ← MonadExcept.ofExcept v.exchange

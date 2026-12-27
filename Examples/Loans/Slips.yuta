@@ -14,7 +14,7 @@ Impl Slips : Loans {
   }
   fn giveBack(d, b) { match holder(d, b) { Nobody => NotLent; Held(k) => Returned(k, remove(d, b)); } }
 }
-Proof BySlips : Loans for Slips {
+Proof BySlips : Loans(Slips) {
   law and_yes(h: Holder, t: Bit, q: and(h, t) == Yes): (h == Nobody, t == Yes) {
     match h { Nobody => (refl, q); Held(k) => match q { }; }
   }

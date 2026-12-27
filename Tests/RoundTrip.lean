@@ -117,7 +117,10 @@ def module (n : Nat) : G Module := do
   let for_ ← maybe (one ["I","J"])
   let of := if role == .impl || role == .proof then some filled else none
   let via := if role == .proof then for_ else none
-  return {pos := {}, role, name := ← one ["M","N@2"], of, via, items := ← few 3 (item n)}
+  let adoption ← if role == .spec then
+      one [none, some (⟨{},"I",none⟩ : Adoption), some ⟨{},"I@2",some "P"⟩, some ⟨{},"I",some "?order"⟩]
+    else pure none
+  return {pos := {}, role, name := ← one ["M","N@2"], of, via, items := ← few 3 (item n), adoption}
 
 end Tests.RoundTrip
 

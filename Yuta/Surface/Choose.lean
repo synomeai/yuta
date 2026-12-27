@@ -1,171 +1,197 @@
 import Yuta.Surface.Approval
 
-/-! Which implementation of a Spec a program has.
+/-! A candidate is an implementation and a proof indexed by that implementation.
+The term in a Spec header selects one candidate. It is neither an import nor
+part of the interface checked by the builder. -/
+namespace Surface.Choose
 
-A Spec may have any number of implementations, and a program has one of them:
-the one that `use Queue = Chain;` names. The others are left out, and what stays
-is checked and linked like any program that never had them. So nothing here can
-accept what `build` would refuse. Every implementation that is left out is
-checked as well, in a program of its own.
+def lawHole : Item → Bool
+  | .fn f => f.law && f.body.isNone
+  | _ => false
 
-A module that says `use Queue;` knows the Spec alone, whichever is chosen. A
-module that says `use Chain;` names an implementation too. -/
-namespace Surface
-namespace Choose
+private def operations (s : Module) := s.items.any fun i => isHole i && !lawHole i
 
-/-- The implementations of the Spec `s`, each a list of modules. All that fills
-the Spec is one, unless a hole is filled twice. Then `use` and `for` say what
-belongs together. -/
-def implementations (all : List Module) (s : String) : List (List String) := Id.run do
-  let fill := all.filter (·.of == some s)
-  if fill.isEmpty then return []
-  let twice := (fill.flatMap fun m => m.items.filterMap fun | .use .. => none | i => some i.name)
-    |>.any fun x => (all.find? (·.name == s)).any fun n => (itemOf n x).any isHole && (fillersOf all s x).length > 1
-  if !twice then return [fill.map (·.name)]
-  let to := fun (n : Module) => usesOf n ++ n.via.toList
-  let near := fun x => fill.filterMap fun m =>
-    if (to m).contains x || (fill.find? (·.name == x)).any fun n => (to n).contains m.name then some m.name else none
-  let mut out : List (List String) := []
-  for m in fill do
-    unless out.any (·.contains m.name) do
-      let mine := Names.walk near [m.name] (fill.map (·.name))
-      out := out ++ [fill.filterMap fun n => if mine.contains n.name then some n.name else none]
-  return out
+structure Candidate where
+  impl : Option String
+  proof : Option String
+  deriving BEq, Inhabited
 
-/-- A Spec with more than one implementation. -/
-structure Several where
-  spec : String
-  ways : List (List String)
-  deriving Inhabited
+def Candidate.names (c : Candidate) := c.impl.toList ++ c.proof.toList
 
-/-- What an implementation is called: an Impl in it, if there is one. -/
-def called (all : List Module) (way : List String) : String :=
-  (way.find? fun x => all.any fun m => m.name == x && m.role == .impl).getD (way.headD "")
+def Candidate.show (c : Candidate) : String :=
+  match c.names with
+  | [x] => x
+  | xs => "(" ++ ", ".intercalate xs ++ ")"
 
-def sorted (xs : List String) : List String := xs.mergeSort (· ≤ ·)
+private def proofType (s : String) (impl : Option String) :=
+  s ++ (impl.map (fun i => "(" ++ i ++ ")")).getD ""
 
-/-- What is asked of the choice in the module `m`, with the place. -/
-def wanted (ss : List Several) (m : Module) : List (Pos × Several × List String) :=
-  ss.flatMap fun s => s.ways.flatMap fun way =>
-    (m.picks.filterMap fun k => if k.spec == s.spec && way.contains k.impl then some (k.pos,s,way) else none) ++
-    if m.of == some s.spec then [] else m.items.filterMap fun
-      | .use p x => if way.contains x then some (p,s,way) else none
-      | _ => none
+/-- Each proof determines the first projection of its pair. An implementation
+with no proof still has to be checked. -/
+private def candidates (parts : List Module) : List Candidate :=
+  let proofs := parts.filter (·.role == .proof)
+  let alone := parts.filter fun m => m.role == .impl && !proofs.any (·.via == some m.name)
+  proofs.map (fun p => ⟨p.via,some p.name⟩) ++ alone.map (fun i => ⟨some i.name,none⟩)
 
-/-- Follow imports and choices in the same walk. A choice can bring in
-another module whose imports were not in the original program. A Spec with
-only one implementation always brings all its parts along. -/
-def closed (all : List Module) (ss : List Several) (start : List String) : List String :=
-  let next := fun x =>
-    let single := if ss.any (·.spec == x) then [] else
-      (all.filter (·.of == some x)).map (·.name)
-    let picks := (all.filter (·.name == x)).flatMap fun m => (wanted ss m).flatMap (·.2.2)
-    importsOf all x ++ single ++ picks
-  Names.walk next start (all.map (·.name))
+/-- A pair degenerates to a single term when there is just one obligation. -/
+private def term (s : Module) (a : Adoption) : Err Candidate := do
+  let ops := operations s
+  let laws := s.items.any lawHole
+  if ops && laws then
+    unless a.evidence.isSome do fail a.pos s!"{s.name} needs an implementation and its proof"
+    return ⟨some a.first,a.evidence⟩
+  if a.evidence.isSome then fail a.pos s!"{s.name} needs only one name"
+  if ops then return ⟨some a.first,none⟩
+  if laws then return ⟨none,some a.first⟩
+  fail a.pos s!"{s.name} has no holes to fill"
 
-/-- The program made of `start` and what it asks for. No Spec may have two. -/
-def program (all : List Module) (ss : List Several) (start : List String) : Err (List Module) := do
-  let names := closed all ss start
-  let ms := all.filter fun m => names.contains m.name
-  let asked := ms.flatMap (wanted ss)
-  for s in ss do
-    let here := s.ways.filter (·.any names.contains)
-    if let a::b::_ := here then
-      let why := fun way => ((asked.find? fun (_,t,w) => t.spec == s.spec && w == way).map fun (p,_) => s!" at {p.show}").getD ""
-      let p := ((asked.filter fun (_,t,_) => t.spec == s.spec).getLast?.map Prod.fst).getD {}
-      fail p s!"a program has one implementation of {s.spec}, but this one asks for {called all a}{why a} and for {called all b}{why b}"
-  return ms.map fun m => {m with picks := []}
+/-- Check the names even for candidates that will be left out. An absent
+component of the selected pair is an external reference, not another choice. -/
+private def validate (all : List Module) (s : Module) (parts : List Module)
+    (want : Option Candidate) : Err Unit := do
+  let lookup := fun x => all.find? (·.name == x)
+  if let some c := want then
+    let pos := (s.adoption.map (·.pos)).getD s.pos
+    if let some i := c.impl.bind lookup then
+      unless i.role == .impl && i.of == some s.name do fail pos s!"type mismatch: {i.name} is not an Impl of {s.name}"
+    if let some p := c.proof.bind lookup then
+      let need := proofType s.name c.impl
+      unless p.role == .proof && p.of == some s.name && p.via == c.impl do
+        let found := if p.role == .proof then proofType (p.of.getD "") p.via else "not a proof"
+        fail pos s!"type mismatch: {p.name} has type {found}, expected {need}"
+  for m in parts do
+    if m.role == .proof then
+      if let some x := m.via then
+        match lookup x with
+        | some i => unless i.role == .impl && i.of == some s.name do
+            fail m.pos s!"{m.name} is for {x}, which is not an Impl of {s.name}"
+        | none => unless want.any (·.impl == some x) do
+            fail m.pos s!"{m.name} refers to {x}, which was not given"
+      else if operations s then
+        fail m.pos s!"{m.name} needs an implementation; write 'Proof {m.name} : {s.name}(ImplName)'"
+    for i in s.items.filter isHole do
+      if let some d := itemOf m i.name then
+        if lawHole i != (m.role == .proof) then
+          fail d.pos s!"only {if lawHole i then "a Proof" else "an Impl"} may fill {s.name}.{i.name}"
+
+/-- Missing declarations belong to the individual part, even when another
+part supplies a declaration of the same name. -/
+private def missing (s : Module) (m : Module) : List String :=
+  s.items.filterMap fun i => do
+    guard (isHole i && lawHole i == (m.role == .proof) && (itemOf m i.name).isNone)
+    return s!"{m.pos.show}: {m.name}: nothing fills {s.name}.{i.name} (declared at {i.pos.show})"
 
 structure Choice where
-  /-- What runs. No Spec has two implementations here. -/
   program : List Module
-  /-- For every implementation that is left out, the program that it is checked in. -/
   others : List (List Module) := []
-  /-- Specs with several implementations of which none was chosen. -/
-  undecided : List Several := []
+  unavailable : List (String × String) := []
+  pending : List (String × String) := []
 
-/-- What is wrong with the names, and with an implementation that is not whole. -/
-private def sane (all : List Module) (ss : List Several) : Err Unit := do
-  for m in all do
-    for k in m.picks do
-      for x in [k.spec,k.impl] do
-        unless all.any (·.name == x) do fail k.pos s!"{m.name} refers to {x}, which was not given"
-      unless all.any fun n => n.name == k.spec && n.role == .spec do fail k.pos s!"{k.spec} is not a Spec, so there is nothing to choose; write 'use {k.spec};'"
-      unless all.any fun n => n.name == k.impl && n.of == some k.spec do fail k.pos s!"{k.impl} does not fill {k.spec}"
-  for s in ss do
-    let some spec := all.find? (·.name == s.spec) | continue
-    let holes := spec.items.filter isHole
-    let fill := fun (way : List String) (i : Item) => ((fillersOf all s.spec i.name).map (·.name)).filter way.contains
-    let some bad := s.ways.find? fun way => holes.any fun i => (fill way i).length != 1 | continue
-    let twiceIn := holes.findSome? fun i => do
-      let n ← (fill bad i)[1]?
-      return (← itemOf (← all.find? (·.name == n)) i.name).pos
-    let at_ := twiceIn.getD (((all.find? fun m => bad.contains m.name).map (·.pos)).getD spec.pos)
-    let listed := fun (is : List Item) => ", ".intercalate (is.map Item.name)
-    let line := fun (way : List String) =>
-      let open_ := holes.filter fun i => (fill way i).isEmpty
-      let says := (if open_.isEmpty then [] else if open_.length == holes.length then ["fills nothing of it"] else [s!"leaves {listed open_} open"]) ++
-        (holes.filter fun i => (fill way i).length > 1).map fun i => s!"fills {i.name} twice, in {" and in ".intercalate (fill way i)}"
-      s!"\n  {", ".intercalate way}: {if says.isEmpty then "whole" else "; ".intercalate says}"
-    for h in holes do
-      if let a::b::_ := fillersOf all s.spec h.name then
-        fail at_ (s!"{s.spec}.{h.name} is filled twice, by {a.name} and by {b.name}. Several implementations of {s.spec} have to be whole, each filling every hole once:" ++
-          String.join (s.ways.map line) ++
-          "\nWhat belongs to one implementation has to 'use' the rest of it, or be 'for' it")
+/-- Include the selected parts of each imported Spec, recursively. This walk
+only finds dependencies. It never groups parts into implementations. -/
+private def reach (ms : List Module) (start : List String) : List String :=
+  Names.walk (fun x => importsOf ms x ++ (ms.filter (·.of == some x)).map (·.name)) start (ms.map (·.name))
 
-def choose (all : List Module) : Err Choice := do
-  let ss := all.filterMap fun m =>
-    let ways := implementations all m.name
-    if m.role == .spec && ways.length > 1 then some ⟨m.name,ways⟩ else none
-  if ss.isEmpty && all.all (·.picks.isEmpty) then return {program := all}
-  -- Said by `load`, before anything is chosen by a name.
+private def project (ms : List Module) (keep : List String) : List Module :=
+  ms.filterMap fun m =>
+    if m.of.isNone || keep.contains m.name then some {m with adoption := none} else none
+
+/-- A comparison sees the same input for every choice of the header term.
+Where the files themselves give just one model it is still available. -/
+def choose (all : List Module) (comparing := false) : Err Choice := do
   for m in all do
     if (all.filter (·.name == m.name)).length > 1 then fail m.pos s!"module {m.name} appears twice"
-  sane all ss
-  let optional := ss.flatMap fun s => s.ways.flatten
-  let main ← program all ss ((all.map (·.name)).filter (!optional.contains ·))
-  let has := fun (way : List String) => way.any fun x => main.any (·.name == x)
-  let others ← ss.flatMap (·.ways) |>.filter (!has ·) |>.mapM (program all ss)
-  return {program := main, others, undecided := ss.filter fun s => !s.ways.any has}
+    if let some s := m.of then
+      let some spec := all.find? (·.name == s) | fail m.pos s!"{m.name} refers to {s}, which was not given"
+      unless spec.role == .spec do fail m.pos s!"{m.name} fills {s}, which is not a Spec"
+  let mut keep := []
+  let mut rest := []
+  let mut unavailable := []
+  let mut pending := []
+  let mut holes := []
+  for s in all.filter (·.role == .spec) do
+    let parts := all.filter (·.of == some s.name)
+    let want ← s.adoption.mapM (term s)
+    validate all s parts want
+    holes := holes ++ parts.flatMap (missing s)
+    -- Without the first projection the proof cannot be elaborated. Keep
+    -- checking its header and declarations above, never link it on its own.
+    let cs := (candidates parts).filter fun c => c.impl.all fun x => parts.any (·.name == x)
+    let only := match cs with | [c] => some c | _ => none
+    let mut chosen := only
+    if let some c := want then
+      if !comparing then
+        chosen := some c
+        if let some p := c.proof.filter (·.startsWith "?") then
+          pending := pending ++ [(s.name,s!"{p} : {proofType s.name c.impl}")]
+          chosen := some {c with proof := none}
+        let absent := c.names.filter fun x => !x.startsWith "?" && !parts.any (·.name == x)
+        unless absent.isEmpty do
+          unavailable := unavailable ++ [(s.name,s!"{s.name} needs {", ".intercalate absent}, which was not given")]
+          chosen := none
+    if chosen.isNone && cs.length > 1 && !unavailable.any (·.1 == s.name) then
+      let names := (cs.map Candidate.show).mergeSort (· ≤ ·)
+      unavailable := unavailable ++ [(s.name,s!"{s.name} can be {" or ".intercalate names}; choose one in the Spec header")]
+    keep := keep ++ chosen.toList.flatMap Candidate.names
+    for c in cs do
+      if chosen != some c then
+        rest := rest ++ [(s.name,c.names)]
+  unless holes.isEmpty do throw ("unfinished\n" ++ "\n".intercalate holes)
+  let program := project all keep
+  let others := rest.map fun (spec,names) =>
+    let ms := project all ((keep.filter fun x => !all.any fun m => m.name == x && m.of == some spec) ++ names)
+    let seen := reach ms names
+    ms.filter fun m => seen.contains m.name
+  return {program,others,unavailable,pending}
 
-/-- The linker needs every hole filled as soon as there is a part to
-link. Check the open interfaces and their clients together, and link the
-independent modules on their own. Never omit a filler from both checks. -/
+def Choice.blocked (c : Choice) (names : List String) : Option String :=
+  let seen := reach c.program names
+  (c.unavailable.find? (fun (s,_) => seen.contains s)).map Prod.snd
+
+/-- An open interface can be checked on its own. Link only the modules that
+do not depend on an unresolved choice. -/
 def Choice.forCheck (c : Choice) : List Module × List (List Module) := Id.run do
-  if c.undecided.isEmpty || c.program.all (·.of.isNone) then return (c.program,c.others)
-  let independent := c.program.filter fun m =>
-    !(visible c.program m).any fun x => c.undecided.any (·.spec == x)
-  if independent.any (·.of.isSome) && c.program.all (fun m => m.of.isNone || independent.any (·.name == m.name)) then
-    return (independent,(c.program.filter (·.of.isNone)) :: c.others)
-  return (c.program,c.others)
+  if c.unavailable.isEmpty || c.program.all (·.of.isNone) then return (c.program,c.others)
+  let ready := c.program.filter fun m => (c.blocked [m.name]).isNone
+  let open_ := c.program.filter (·.of.isNone)
+  -- Check blocked fillers against open imports too, without trying to link.
+  let jobs := if ready.any (·.of.isSome) then (ready,open_ :: c.others) else (open_,c.others)
+  if c.program.any (fun m => m.of.isSome && !ready.any (·.name == m.name)) then
+    return (jobs.1,c.program :: jobs.2)
+  return jobs
 
-/-- How to say which one is meant. -/
-def Several.show (all : List Module) (s : Several) : String :=
-  let names := sorted (s.ways.map (called all))
-  s!"{s.spec} can be {" or ".intercalate names}; say which in a Library, as in 'use {s.spec} = {names.headD ""};'"
-
-/-- Why the function `f` or `Module.f` cannot be run in the program that was
-chosen, though `all` declares it. -/
+/-- Why a declared function cannot run in the selected program. -/
 def unready (all : List Module) (c : Choice) (f : String) : Option String := do
-  let m := if (f.splitOn ".").length > 1 then (f.splitOn ".").headD "" else ""
-  let homes := fun (ms : List Module) => ms.filter fun n => (m == "" || m == n.name) && (itemOf n (lastName f)).any fun i => i matches .fn ..
+  let home := if (f.splitOn ".").length > 1 then (f.splitOn ".").headD "" else ""
+  let homes := fun (ms : List Module) => ms.filter fun n =>
+    (home == "" || home == n.name) && (itemOf n (lastName f)).any fun i => i matches .fn ..
   match homes c.program with
-  | [] => do
+  | [] =>
     let n ← (homes all).head?
     let s ← n.of
-    match c.undecided.find? (·.spec == s) with
-    | some u => some (u.show all)
-    | none => some s!"{f} is in {n.name}, but {s} is {((c.program.find? fun k => k.of == some s && k.role == .impl).map (·.name)).getD "another"} in this program"
-  | hs => do
-    let near := beside c.program hs
-    let u ← c.undecided.find? fun u => near.any (·.name == u.spec)
-    some (u.show all)
+    return (c.unavailable.lookup s).getD s!"{f} is in {n.name}, which was not adopted for {s}"
+  | hs => c.blocked (hs.map (·.name))
 
-/-- The program for a command that needs one, after the others were checked. -/
-def decided (all : List Module) : Err (List Module) := do
-  let c ← choose all
-  if let u::_ := c.undecided then throw (u.show all)
-  for ms in c.others do discard <| certify build ms
-  return c.program
-end Choose
-end Surface
+/-- A dependency left open by selection prevents linking. Check all the
+parts in their own scopes in that case. No such world is used for execution. -/
+def inspect (c : Choice) (ms : List Module) : Err Unit := do
+  -- An Impl inspected on its own owes operations, never a proof. Missing
+  -- declarations of an actual Proof were reported before projection.
+  let open_ := c.unavailable.map Prod.fst ++ ms.filterMap fun m =>
+    if m.role == .impl && !ms.any (·.via == some m.name) then m.of else none
+  let delegated := fun (key : String) => open_.any fun s => key.startsWith (s ++ ".")
+  if (openHoles ms).any (delegated ·.2) then
+    let parts ← splitParts (oneName ms)
+    let owed := (parts.flatMap Part.owes).filter (!Requirements.delegated delegated ·)
+    unless owed.isEmpty do throw ("unfinished\n" ++ "\n".intercalate (owed.map Hole.show))
+  else
+    discard <| certify build ms
+
+def decided (all : List Module) (comparing := false) : Err (List Module) := do
+  let c ← choose all comparing
+  let (program,others) := c.forCheck
+  for ms in others do inspect c ms
+  unless comparing do
+    if let (_,why)::_ := c.unavailable then throw why
+  return program
+end Surface.Choose

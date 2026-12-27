@@ -32,7 +32,7 @@ with tempfile.TemporaryDirectory() as td:
         value = "(Z, refl)".join(body.rsplit("refl", 1))
         impl.write_text("Impl I : P { fn helper(a:N, b:N, e:S(a) == S(b)): (N, a == b) { " +
                         value + " } fn get { let (x,h) = helper(Z,Z,refl); x } } "
-                        "Proof R : P for I { law unit { refl } }")
+                        "Proof R : P(I) { law unit { refl } }")
         versions.append((path, impl))
     for (left, old), (right, new) in permutations(versions, 2):
         check("--compare", left, "--", right)

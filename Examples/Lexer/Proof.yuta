@@ -1,4 +1,4 @@
-Proof Correct : Lexer for Direct {
+Proof Correct : Lexer(Direct) {
   // What `from` returns is the rest of a piece and the pieces after it.
   fn paste(a: Cut): Text { match a { Cut(w, ps) => join(w, show(ps)); } }
   fn fits(m: Mode, a: Cut): Answer {

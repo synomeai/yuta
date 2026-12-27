@@ -25,7 +25,7 @@ Impl Binary : Trees {
   }
   fn mirrorBack(tree) { mirror(mirror(tree)) }
 }
-Proof Rotated : Trees for Binary {
+Proof Rotated : Trees(Binary) {
   law empty { refl }
   law fixed(x, r) { refl }
   law rotate(a, x, b, y, c) { refl }

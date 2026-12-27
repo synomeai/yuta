@@ -20,7 +20,7 @@ Impl Routed : Frame {
     }
   }
 }
-Proof ByRouted : Frame for Routed {
+Proof ByRouted : Frame(Routed) {
   law layout(fs) {
     match fs {
       None => refl;

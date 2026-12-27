@@ -5,7 +5,7 @@ Impl Tens : Digits {
   fn limit(x: U64): N { match x { U64(a, b, c, d, e, f, g, h) => 20; } }
   fn show(x, end) { match isZero(x) { 1 => More(48, end); 0 => digits(limit(x), x, end); } }
 }
-Proof Equivalent : Digits for Tens {
+Proof Equivalent : Digits(Tens) {
   law same(x: U64, end: Bytes): Digits.show(x, end) == Decimal.show(x, end) {
     match x { U64(a, b, c, d, e, f, g, h) => refl; }
   }

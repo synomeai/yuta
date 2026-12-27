@@ -338,15 +338,10 @@ private def moduleName : P String := do
   unless isUpper x do fail p s!"module {x} must start with a capital letter"
   return x
 
-private def item : P (Item × Option Pick) := do
+private def item : P Item := do
   let t ← next
   match t.text with
-  | "use" =>
-    let p := (← peek).pos
-    let x ← moduleName
-    let i ← if ← eat "=" then some <$> moduleName else pure none
-    want ";"
-    return (.use p x,i.map (⟨p,x,·⟩))
+  | "use" => let p := (← peek).pos; let x ← moduleName; want ";"; return .use p x
   | "data" | "type" =>
     let (p,x) ← ident
     unless isUpper x do fail p s!"type {x} must start with a capital letter"
@@ -354,7 +349,7 @@ private def item : P (Item × Option Pick) := do
     let ix ← if ← eat "(" then sepBy ")" (param true) else pure []
     checkParams ix
     let cs ← if ← eat ";" then pure none else want "{"; some <$> ctors
-    return (.data ⟨p,x,t.text == "data",ts,ix,cs⟩,none)
+    return .data ⟨p,x,t.text == "data",ts,ix,cs⟩
   | "fn" | "law" =>
     let (p,x) ← ident
     notBuiltin p x
@@ -364,13 +359,24 @@ private def item : P (Item × Option Pick) := do
     checkParams ps
     let out ← if ← eat ":" then some <$> expr else pure none
     let b ← if ← eat ";" then pure none else some <$> block
-    return (.fn ⟨p,x,t.text == "law",ts,ps,out,b⟩,none)
+    return .fn ⟨p,x,t.text == "law",ts,ps,out,b⟩
   | _ => fail t.pos s!"expected data, type, fn, law or use before {describe t}"
 
-private partial def items : P (List (Item × Option Pick)) := do
+private partial def items : P (List Item) := do
   if ← eat "}" then return []
   let x ← item
   return x :: (← items)
+
+private def evidence : P String := do
+  let t ← peek
+  unless ← eat "?" do return ← moduleName
+  let next_ ← peek
+  unless next_.word && next_.pos.line == t.pos.line && next_.pos.col == t.pos.col + 1 do
+    fail t.pos "expected a proof hole such as '?order'"
+  let (p,x) ← ident
+  unless !isUpper x && !builtin.contains x do
+    fail p "expected a proof hole such as '?order'"
+  return "?" ++ x
 
 private def moduleP : P Module := do
   let t ← next
@@ -380,7 +386,21 @@ private def moduleP : P Module := do
     | "Proof" => pure .proof
     | "Library" => pure .library
     | _ => fail t.pos s!"expected Spec, Impl, Proof or Library before {describe t}"
-  let x ← moduleName
+  let (x,adoption) ← if role == .spec && (← is "(") then do
+      let p ← next
+      let impl ← moduleName
+      want ","
+      let proof ← evidence
+      want ")"
+      want ":"
+      pure (← moduleName, some (⟨p.pos,impl,some proof⟩ : Adoption))
+    else do
+      let p := (← peek).pos
+      let x ← moduleName
+      if role == .spec && (← is ":") then
+        discard next
+        pure (← moduleName,some ⟨p,x,none⟩)
+      else pure (x,none)
   let fills := role == .impl || role == .proof
   let named := fun (may : Bool) (word : String) => do
     unless ← is word do return none
@@ -388,12 +408,20 @@ private def moduleP : P Module := do
     discard next
     some <$> moduleName
   let of ← named fills ":"
-  let via ← named (role == .proof) "for"
+  if ← is "for" then
+    let p ← next
+    let i := (← peek).text
+    fail p.pos s!"'for' is no longer used; write 'Proof {x} : {of.getD "Spec"}({i})'"
+  let via ← if role == .proof && (← is "(") then do
+      discard next
+      let i ← moduleName
+      want ")"
+      pure (some i)
+    else pure none
   if fills && of.isNone then
     fail t.pos s!"{t.text} {x} must name the Spec it fills, as in '{t.text} {x} : Name'"
   want "{"
-  let xs ← items
-  return ⟨t.pos,role,x,of,via,xs.map Prod.fst,xs.filterMap Prod.snd⟩
+  return ⟨t.pos,role,x,of,via,← items,adoption⟩
 
 private partial def modules : P (List Module) := do
   if (← peek).text == "" then return []

@@ -5,8 +5,8 @@ Impl Yuta : Grammar {
     Big; Small; Under; Number; BigFrom; SmallFrom; Own;
     // Only asked for: a variable, a constructor, anything with a meaning, any word.
     Variable; Made; Called; Word;
-    // Keywords. `Kept` is `type`, `Role` is Spec or Library, `Filler` is Impl, `Prover` is Proof.
-    Data; Kept; Fn; Law; Use; Match; As; Let; Rewrite; Role; Filler; Prover; For; Usage;
+    // Keywords. `Kept` is `type`, `Role` is Library, `Contract` is Spec, `Filler` is Impl, `Prover` is Proof.
+    Data; Kept; Fn; Law; Use; Match; As; Let; Rewrite; Role; Contract; Filler; Prover; For; Usage;
     // Signs. `AskNear` is a question mark that touches the word after it.
     BraceL; BraceR; ParenL; ParenR; BrackL; BrackR; Comma; Semi; Colon; Equal; Ask; AskNear;
     Same; Arm; Arrow; Back;
@@ -17,7 +17,7 @@ Impl Yuta : Grammar {
   data Stuff { Null; Even(Stuff); Odd(Stuff); }
 
   data Name {
-    File; Via; Pick; Items; DataBody; Ctors; FnBody;
+    File; Header; Target; Evidence; Via; Items; DataBody; Ctors; FnBody;
     TypeNames; TypeNamesIn; TypeNamesMore;
     ParamsMay; ParamsIn; ParamsMore; Param; ParamBody; Out; Adds;
     Block; Body; UsageMay; BackMay; Expr; Head; SameMay; ArrowMay; Sum; AsMay; Arms; ArmsMore;
@@ -32,7 +32,7 @@ Impl Yuta : Grammar {
   fn word(k: Kind): Answer {
     match k {
       Under => Yes; Data => Yes; Kept => Yes; Fn => Yes; Law => Yes; Use => Yes; Match => Yes; As => Yes; Let => Yes;
-      Rewrite => Yes; Role => Yes; Filler => Yes; Prover => Yes; For => Yes; Usage => Yes; _ => name(k);
+      Rewrite => Yes; Role => Yes; Contract => Yes; Filler => Yes; Prover => Yes; For => Yes; Usage => Yes; _ => name(k);
     }
   }
   fn fits(w, k) {
@@ -56,6 +56,7 @@ Impl Yuta : Grammar {
       Let => match k { Let => Yes; _ => No; };
       Rewrite => match k { Rewrite => Yes; _ => No; };
       Role => match k { Role => Yes; _ => No; };
+      Contract => match k { Contract => Yes; _ => No; };
       Filler => match k { Filler => Yes; _ => No; };
       Prover => match k { Prover => Yes; _ => No; };
       For => match k { For => Yes; _ => No; };
@@ -99,14 +100,18 @@ Impl Yuta : Grammar {
     match x {
       File =>
         Way(None,
+        Way(five(Eat(Contract), Read(Header), Eat(BraceL), Read(Items), Read(File)),
         Way(five(Eat(Role), Eat(Big), Eat(BraceL), Read(Items), Read(File)),
         Way(Then(Eat(Filler), six(Eat(Big), Eat(Colon), Eat(Big), Eat(BraceL), Read(Items), Read(File))),
-        Way(Then(Eat(Prover), Then(Eat(Big), six(Eat(Colon), Eat(Big), Read(Via), Eat(BraceL), Read(Items), Read(File)))), NoWay))));
-      Via => may(two(Eat(For), Eat(Big)));
-      Pick => may(two(Eat(Equal), Eat(Big)));
+        Way(Then(Eat(Prover), Then(Eat(Big), six(Eat(Colon), Eat(Big), Read(Via), Eat(BraceL), Read(Items), Read(File)))), NoWay)))));
+      Header => or(two(Eat(Big), Read(Target)),
+        Then(Eat(ParenL), six(Eat(Big), Eat(Comma), Read(Evidence), Eat(ParenR), Eat(Colon), Eat(Big))));
+      Target => may(two(Eat(Colon), Eat(Big)));
+      Evidence => or(one(Eat(Big)), two(Eat(AskNear), Eat(Small)));
+      Via => may(three(Eat(ParenL), Eat(Big), Eat(ParenR)));
       Items =>
         Way(one(Eat(BraceR)),
-        Way(five(Eat(Use), Eat(Big), Read(Pick), Eat(Semi), Read(Items)),
+        Way(four(Eat(Use), Eat(Big), Eat(Semi), Read(Items)),
         Way(six(Eat(Data), Eat(Big), Read(TypeNames), Read(ParamsMay), Read(DataBody), Read(Items)),
         Way(six(Eat(Kept), Eat(Big), Read(TypeNames), Read(ParamsMay), Read(DataBody), Read(Items)),
         Way(Then(Eat(Fn), six(Eat(Small), Read(TypeNames), Read(ParamsMay), Read(Out), Read(FnBody), Read(Items))),

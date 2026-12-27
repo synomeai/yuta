@@ -141,13 +141,14 @@ def Item.same [BEq ν] : Item ν → Item ν → Bool
   | _,_ => false
 end
 
-/-- `use Queue = Chain;` stands where `use Queue;` could, and says which
-implementation the program has. `pos` is that of the `use`. -/
-structure Pick where
+/-- The term before the colon in a Spec header. A single name when only
+one component is needed, otherwise an implementation and its evidence.
+A named hole in the evidence retains its leading question mark. -/
+structure Adoption where
   pos : Pos
-  spec : String
-  impl : String
-  deriving Inhabited, BEq, Repr
+  first : String
+  evidence : Option String := none
+  deriving Inhabited, Repr
 
 structure Module (ν : Type := String) where
   pos : Pos
@@ -156,14 +157,13 @@ structure Module (ν : Type := String) where
   of : Option String := none
   via : Option String := none
   items : List (Item ν)
-  /-- They are gone before a program is checked (Yuta/Surface/Choose.lean). -/
-  picks : List Pick := []
+  adoption : Option Adoption := none
   deriving Inhabited
 
 /-- Whether two modules say the same, wherever they are written. -/
 def Module.same (m n : Module) : Bool :=
   m.role == n.role && m.name == n.name && m.of == n.of && m.via == n.via &&
-    m.picks.map (fun p => (p.spec,p.impl)) == n.picks.map (fun p => (p.spec,p.impl)) &&
+    m.adoption.map (fun a => (a.first,a.evidence)) == n.adoption.map (fun a => (a.first,a.evidence)) &&
     m.items.length == n.items.length && (m.items.zip n.items).all fun (i,j) => i.same j
 
 /-- A name written in digits. -/
