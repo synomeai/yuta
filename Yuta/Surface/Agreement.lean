@@ -226,14 +226,36 @@ theorem expandSame {defs} (h : Defines θ defs) (e : Expr) : Agree θ e (expand 
 
 theorem computeSame (cl : θ.Closed) {t u} (h : compute t = .ok u) : Agree θ t u := .of (SigMap.join cl (Compute.star h))
 
-theorem settleAtSame (cl : θ.Closed) {facts} (h : Holds θ facts) : ∀ {n t u}, settleAt facts n t = .ok u → Agree θ t u
-  | 0,_,_,q => by cases q
-  | n+1,t,u,q => by
-    rw [settleAt,bindOK] at q
-    obtain ⟨v,p,q⟩ := q
+theorem applyFactSame (cl : θ.Closed) {x y} (e : Agree θ x y) (t) :
+    Agree θ t (applyFact x y t) := by
+  rw [applyFact]
+  dsimp only
+  split
+  · exact .refl _
+  · split
+    · exact (replaceSame cl e t 0).trans (applyFactSame cl e _)
+    · exact replaceSame cl e t 0
+termination_by nodes t
+
+theorem replaySame (cl : θ.Closed) {facts} (h : Holds θ facts) {t u}
+    (q : replay facts t = .ok u) : Agree θ t u := by
+  induction facts generalizing t u with
+  | nil => cases q; exact .refl _
+  | cons f fs ih =>
+    have rest : Holds θ fs := fun x m => h x (.tail _ m)
+    rw [replay,bindOK] at q
+    obtain ⟨a,p,q⟩ := q
+    dsimp only at q
     split at q
-    · cases q; exact .refl _
-    · exact ((factsSame cl h t).trans (computeSame cl p)).trans (settleAtSame cl h q)
+    · cases q; exact ih rest p
+    · rw [bindOK] at q
+      obtain ⟨v,r,q⟩ := q
+      exact ((ih rest p).trans (applyFactSame cl (h _ (.head _)) a)).trans
+        ((computeSame cl r).trans (ih rest q))
+
+theorem settleAtSame (cl : θ.Closed) {facts} (h : Holds θ facts) {t u}
+    (q : settleAt facts t = .ok u) : Agree θ t u :=
+  replaySame cl (facts := facts.reverse) (fun x m => h x (List.mem_reverse.mp m)) q
 
 /-- **Settling a term keeps what it says**, whatever the unknown constants are. -/
 theorem settleSame (cl : θ.Closed) {defs facts t u} (d : Defines θ defs) (h : Holds θ facts)
@@ -244,14 +266,8 @@ theorem settleSame (cl : θ.Closed) {defs facts t u} (d : Defines θ defs) (h : 
   obtain ⟨b,r,q⟩ := q
   exact ((((expandSame d t).trans (computeSame cl p)).trans (unmovedAgree cl a)).trans (computeSame cl r)).trans (settleAtSame cl h q)
 
-theorem openedSame (cl : θ.Closed) {facts} (h : Holds θ facts) : ∀ n t, Agree θ t (openedAt facts n t)
-  | 0,t => .refl _
-  | n+1,t => by
-    rw [openedAt]
-    dsimp only
-    split
-    · exact .refl _
-    · exact (factsSame cl h t).trans (openedSame cl h n _)
+theorem openedSame (cl : θ.Closed) {facts} (h : Holds θ facts) (t) :
+    Agree θ t (openedAt facts t) := factsSame cl h t
 
 /-! ### Comparing by names -/
 
@@ -385,11 +401,11 @@ theorem lookSame {v c l r l' r'} (f : Fits θ v c)
     (h : look v.bodies v.w.defs c.facts l r = .ok (true,l',r')) : Agree θ l r := by
   have cl := f.names.closed
   have facts' : Holds θ (c.facts.filter (·.1 matches .global _)) := fun x m => f.facts x (List.mem_filter.mp m).1
-  refine (openedSame cl facts' 64 l).trans (.trans ?_ (openedSame cl facts' 64 r).symm)
   unfold look at h
   dsimp only at h
   split at h
   · rename_i q
+    refine (openedSame cl facts' l).trans (.trans ?_ (openedSame cl facts' r).symm)
     exact byNameSame f.names q
   · simp only [bindOK] at h
     obtain ⟨a,p,b,q,h⟩ := h
@@ -417,7 +433,7 @@ theorem mentionsNone (t : Expr) : UK3.mentions (fun _ => false) t = false := by
   induction t using Expr.rec (motive_2 := fun xs => (xs.map (UK3.mentions (fun _ => false))).any id = false)
     <;> simp_all [UK3.mentions]
 
-def opened (c : Case) := openedAt (c.facts.filter (·.1 matches .global _)) 64
+def opened (c : Case) := openedAt (c.facts.filter (·.1 matches .global _))
 
 theorem equalRun {n l r v} {c : Case} :
     equal (n+1) l r v c = match look v.bodies v.w.defs c.facts l r with

@@ -86,24 +86,39 @@ end
 
 theorem computeIn {t u} (q : compute t = .ok u) (h : In L 0 t) : In L 0 u := h.star (Compute.star q)
 
+theorem applyFactIn {x y t} (hy : In L 0 y) (h : In L 0 t) : In L 0 (applyFact x y t) := by
+  rw [applyFact]
+  dsimp only
+  split
+  · exact h
+  · split
+    · exact applyFactIn hy (replaceIn hy (Nat.zero_le _) h)
+    · exact replaceIn hy (Nat.zero_le _) h
+termination_by nodes t
+
+theorem replayIn {facts : List (Expr × Expr)} (f : ∀ f ∈ facts, In L 0 f.1 ∧ In L 0 f.2)
+    {t u} (q : replay facts t = .ok u) (h : In L 0 t) : In L 0 u := by
+  induction facts generalizing t u with
+  | nil => cases q; exact h
+  | cons a fs ih =>
+    have rest : ∀ g ∈ fs, In L 0 g.1 ∧ In L 0 g.2 := fun g m => f g (.tail _ m)
+    rw [replay,bindOK] at q
+    obtain ⟨v,p,q⟩ := q
+    dsimp only at q
+    split at q
+    · cases q; exact ih rest p h
+    · rw [bindOK] at q
+      obtain ⟨w,r,q⟩ := q
+      exact ih rest q (computeIn r (applyFactIn (f _ (.head _)).2 (ih rest p h)))
+
 theorem settleIn' {defs : List (String × Expr)} {facts : List (Expr × Expr)} (d : ∀ k t, defs.lookup k = some t → In L 0 t)
     (f : ∀ f ∈ facts, In L 0 f.1 ∧ In L 0 f.2) {t u} (q : settleIn defs facts t = .ok u) (h : In L 0 t) : In L 0 u := by
-  have at_ : ∀ {n t u}, settleAt facts n t = .ok u → In L 0 t → In L 0 u := by
-    intro n
-    induction n with
-    | zero => intro _ _ q; cases q
-    | succ n ih =>
-      intro t u q h
-      rw [settleAt,bindOK] at q
-      obtain ⟨v,p,q⟩ := q
-      split at q
-      · cases q; exact h
-      · exact ih q (computeIn p (factsIn f h))
   rw [settleIn,bindOK] at q
   obtain ⟨a,p,q⟩ := q
   rw [bindOK] at q
   obtain ⟨b,r,q⟩ := q
-  exact at_ q (computeIn r (unmovedIn (computeIn p (expandIn d h))))
+  exact replayIn (facts := facts.reverse) (fun g m => f g (List.mem_reverse.mp m)) q
+    (computeIn r (unmovedIn (computeIn p (expandIn d h))))
 
 /-! ### A constant that becomes a variable -/
 

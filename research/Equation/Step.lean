@@ -34,24 +34,111 @@ theorem settled (h : Fits θ v c) (t : Expr) :
   | error m => exact .inl ⟨m,rfl⟩
   | ok u => exact .inr ⟨u,c,rfl,rfl,settleSame h.names.closed h.defs h.facts q⟩
 
-theorem rewriteFacts (h : Fits θ v c) (e : Agree θ x y) :
-    Fits θ v {c with facts := c.facts.map (fun (a,b) =>
-      (replace x y 0 a, replace x y 0 b)) ++ [(x,y)]} := by
-  refine ⟨h.names,h.defs,?_⟩
-  intro f mem
-  rcases List.mem_append.mp mem with m | m
-  · obtain ⟨⟨a,b⟩,old,rfl⟩ := List.mem_map.mp m
-    exact (replaceSame h.names.closed e a 0).symm.trans
-      ((h.facts _ old).trans (replaceSame h.names.closed e b 0))
-  · cases List.mem_singleton.mp m
-    exact e
+theorem holdsCons {fs} : Holds θ ((x,y)::fs) ↔ Agree θ x y ∧ Holds θ fs := by
+  constructor
+  · exact fun h => ⟨h _ (.head _),fun f m => h f (.tail _ m)⟩
+  · rintro ⟨e,h⟩ f m
+    rcases List.mem_cons.mp m with rfl | m
+    · exact e
+    · exact h f m
+
+theorem holdsBoth {fs gs} : Holds θ (fs ++ gs) ↔ Holds θ fs ∧ Holds θ gs := by
+  simp only [Holds,List.mem_append,or_imp,forall_and]
+
+theorem orientedIff : Holds θ [oriented x y] ↔ Agree θ x y := by
+  have one (a b) : Holds θ [(a,b)] ↔ Agree θ a b :=
+    ⟨fun h => h _ (.head _), fun e => holdsCons.mpr ⟨e,fun _ m => nomatch m⟩⟩
+  have both (p : Bool) : Holds θ [if p then (y,x) else (x,y)] ↔ Agree θ x y := by
+    split
+    · rw [one]; exact ⟨Agree.symm,Agree.symm⟩
+    · exact one _ _
+  unfold oriented
+  apply both
+
+theorem sameFields {k i xs ys} (e : Agree θ (.intro k i xs) (.intro k i ys)) :
+    Alike θ xs ys := by
+  simp only [Agree,SigMap.act,erase] at e
+  have w := (OneContext.Moves.Even.ofIntro e).2.2.drop (θ.fam k).args.length
+  rw [← List.map_drop,← List.map_drop,List.drop_left,List.drop_left] at w
+  clear e
+  induction xs generalizing ys with
+  | nil => cases ys <;> cases w; exact .nil
+  | cons x xs ih =>
+    cases ys <;> cases w
+    rename_i a b
+    exact .cons a (ih b)
+
+mutual
+theorem rulesIff (a b : Expr) : Holds θ (rules a b) ↔ Agree θ a b := by
+  rw [rules.eq_def]
+  split
+  · rename_i k i xs l j ys
+    split
+    · rename_i h
+      simp only [Bool.and_eq_true,beq_iff_eq] at h
+      obtain ⟨⟨rfl,rfl⟩,len⟩ := h
+      rw [fieldsIff xs ys len]
+      exact ⟨Agree.intro,sameFields⟩
+    · exact orientedIff
+  · exact orientedIff
+termination_by sizeOf a
+
+theorem fieldsIff (xs ys : List Expr) (len : xs.length = ys.length) :
+    Holds θ (fieldRules xs ys) ↔ Alike θ xs ys := by
+  cases xs <;> cases ys <;> simp only [List.length_cons,List.length_nil] at len
+  · simp only [fieldRules]; exact ⟨fun _ => .nil,fun _ _ m => nomatch m⟩
+  · contradiction
+  · contradiction
+  · rw [fieldRules,holdsBoth,rulesIff,fieldsIff _ _ (Nat.succ.inj len)]
+    exact ⟨fun ⟨a,b⟩ => .cons a b,fun h => by cases h; exact ⟨by assumption,by assumption⟩⟩
+termination_by sizeOf xs
+end
+
+/-- Compilation preserves the set of interpretations in both directions,
+even for cyclic constraints and coincident keys. -/
+theorem solveIff (cl : θ.Closed) {fs todo} :
+    Holds θ (solve fs todo) ↔ Holds θ fs ∧ Holds θ todo := by
+  induction todo generalizing fs with
+  | nil => exact ⟨fun h => ⟨h,fun f m => nomatch m⟩,fun h => h.1⟩
+  | cons f rest ih =>
+    obtain ⟨x,y⟩ := f
+    let read := fun t => fs.foldl (fun t (a,b) => replace a b 0 t) t
+    have same (h : Holds θ fs) : Agree θ x y ↔ Agree θ (read x) (read y) :=
+      ⟨fun e => (factsSame cl h x).symm.trans (e.trans (factsSame cl h y)),
+       fun e => (factsSame cl h x).trans (e.trans (factsSame cl h y).symm)⟩
+    rw [solve,holdsCons]
+    dsimp only
+    split
+    · rename_i q
+      have eq : read x = read y := eq_of_beq q
+      rw [ih]
+      refine ⟨fun ⟨h,t⟩ => ⟨h,(same h).mpr ?_,t⟩,fun ⟨h,_,t⟩ => ⟨h,t⟩⟩
+      rw [eq]
+      exact .refl _
+    · rw [ih,holdsBoth,rulesIff]
+      exact ⟨fun ⟨⟨h,e⟩,t⟩ => ⟨h,(same h).mpr e,t⟩,
+        fun ⟨h,e,t⟩ => ⟨⟨h,(same h).mp e⟩,t⟩⟩
+
+theorem consistent {fs} (h : Holds θ fs) : fs.any clash = false := by
+  apply List.any_eq_false.mpr
+  rintro ⟨a,b⟩ m
+  have e : Agree θ a b := h _ m
+  cases a <;> cases b <;> simp [clash]
+  simp only [Agree,SigMap.act,erase] at e
+  simp [(OneContext.Moves.Even.ofIntro e).2.1]
 
 theorem learned (h : Fits θ v c) (e : Agree θ x y) :
     Safe v c (learn x y) (fun _ d => Fits θ v d) := by
-  unfold learn
-  by_cases r : (replace x (.univ 0) 0 y != y) = true
-  · simp only [ite_eq_left r]; exact .inr ⟨_,_,rfl,rewriteFacts h e.symm⟩
-  · simp only [ite_eq_right r]; exact .inr ⟨_,_,rfl,rewriteFacts h e⟩
+  have ok : Holds θ (updateFacts c.facts x y) := by
+    let keep := fun (p : Expr × Expr) => replace x (.univ 0) 0 p.1 == p.1
+    have old : Holds θ (c.facts.takeWhile keep ++ c.facts.dropWhile keep) := by
+      rw [List.takeWhile_append_dropWhile]
+      exact h.facts
+    apply (solveIff h.names.closed).mpr
+    exact ⟨fun f m => old f (List.mem_append_left _ m),
+      holdsCons.mpr ⟨e,fun f m => old f (List.mem_append_right _ m)⟩⟩
+  refine .inr ⟨(),{c with facts := updateFacts c.facts x y},?_,h.names,h.defs,ok⟩
+  simp [learn,consistent ok]
 
 theorem each {f : α → R Bool} (h : Fits θ v c) {xs : List α}
     (step : ∀ p ∈ xs, ∀ d, Fits θ v d → Safe v d (f p) (fun b r => b = true ∧ Fits θ v r)) :
@@ -329,6 +416,7 @@ theorem hintLeaf {l : Hints.Leaf} {candidate k ix}
   · cases ok
 
 end Surface.Reread.EquationStep
+#print axioms Surface.Reread.EquationStep.solveIff
 #print axioms Surface.Reread.EquationStep.reflReal
 #print axioms Surface.Reread.EquationStep.chooseRefl
 #print axioms Surface.Reread.EquationStep.oneStep

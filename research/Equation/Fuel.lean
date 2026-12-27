@@ -20,6 +20,14 @@ def tree : Nat → Expr → Nat × Nat
   | n+1,.app _ x => let (s,d) := tree n x; (s+1,d+1)
   | _,_ => (1,1)
 
+-- origin/main 0f47e5f, Reread.settleAt. Its agree appends the same
+-- pairs on this acyclic chain (fresh variables, no previous occurrences).
+def mainSettle (facts : List (Expr × Expr)) : Nat → Expr → E Expr
+  | 0,_ => throw "the equations of a case do not settle"
+  | n+1,t => do
+    let next ← compute (facts.foldl (fun t (x,y) => replace x y 0 t) t)
+    if next == t then return t else mainSettle facts n next
+
 def bench (v : View) (width n : Nat) : IO Unit := do
   let start ← IO.monoNanosNow
   let mut c : Case := {env := v.w.env}
@@ -32,7 +40,14 @@ def bench (v : View) (width n : Nat) : IO Unit := do
   let (nodes,depth) := tree (n+2) out
   unless nodes == (if width == 1 then n+1 else 2^(n+1)-1) && depth == n+1 do
     throw (IO.userError "unexpected tree")
-  IO.println s!"width={width} facts={c.facts.length} depth={depth} nodes={nodes} us={us}"
+  let stored := c.facts.foldl (fun total (x,y) =>
+    total + (tree (n+2) x).1 + (tree (n+2) y).1) 0
+  unless stored == (width+2)*n do throw (IO.userError "nonlinear storage")
+  let mainFacts := (List.range n).map fun i =>
+    (varAt i, Expr.intro "Tree" width (List.replicate width (varAt (i+1))))
+  let old ← IO.ofExcept (mainSettle mainFacts 64 (varAt 0))
+  unless old == out do throw (IO.userError "different from main")
+  IO.println s!"width={width} facts={c.facts.length} stored={stored} depth={depth} nodes={nodes} main={(tree (n+2) old).1} us={us}"
 
 -- A real row for equality, followed by the Z row of N. Use the index
 -- terms from the checked signature, substituting fresh names as enter does.
@@ -49,18 +64,42 @@ def replay (v : View) (binary := false) : IO Unit := do
   let z := Expr.intro "M.N" 0 []
   let call := Expr.app (varAt 0) z
   for (x,y) in r.facts do IO.println s!"{v.w.print [] x} -> {v.w.print [] y}"
-  let mut t := call
-  let rounds := if binary then 10 else 64
-  for i in [1:rounds+1] do
-    t ← IO.ofExcept (compute (r.facts.foldl (fun u (x,y) => replace x y 0 u) t))
-    let (size,depth) := tree 256 t
-    if binary then
-      unless size == 5 * 2^i - 3 do throw (IO.userError s!"unexpected size {size}")
-    unless depth == 2*i+2 do throw (IO.userError "unexpected depth")
-    if [1,2,4,8,10,16,32,64].contains i then IO.println s!"round={i} depth={depth} nodes={size}"
-  for n in (if binary then [1,8,10] else [1,8,64,128]) do
-    let .error "the equations of a case do not settle" := settleAt r.facts n call
-      | throw (IO.userError "unexpected settleAt result")
+  let original := Expr.app (varAt 0) (varAt 1)
+  let rhs := Expr.intro "M.N" 1 (List.replicate (if binary then 2 else 1) (.app (varAt 0) call))
+  let point := Expr.global (partName 0)
+  -- main has no equality match. Supply its append-only solver the same
+  -- index and Z equations. The proof itself is absent from both queries.
+  let mainFacts := [(original, point),(point, rhs),(varAt 1,z)]
+  for t in [original,call,rhs] do
+    let u ← IO.ofExcept (settleAt r.facts t)
+    let (size,depth) := tree 256 u
+    let old ← IO.ofExcept (mainSettle mainFacts 64 t)
+    IO.println s!"binary={binary} {v.w.print [] t} => {v.w.print [] u}, depth={depth} nodes={size} main={(tree 256 old).1}"
+    unless u == point do throw (IO.userError "lost common representative")
+    unless (← IO.ofExcept (settleAt r.facts u)) == u do throw (IO.userError "unstable result")
+  -- A hypothesis that already contains its own left side still has force.
+  let (true,self) ← runR v c (agree deep call rhs) | throw (IO.userError "self clash")
+  let (true,_) ← runR v self (equal deep rhs call) | throw (IO.userError "lost self equation")
+
+-- Purely syntactic stress test. A self equation can be used more than
+-- 64 times in one query. A key shared after specialization keeps both values.
+def stress (v : View) : IO Unit := do
+  let c : Case := {env := v.w.env}
+  let x := varAt 1
+  let y := varAt 2
+  let z := Expr.intro "M.N" 0 []
+  let succ := fun a => Expr.intro "M.N" 1 [a]
+  let f := Expr.app (varAt 0)
+  let (true,s) ← runR v c (agree deep x (succ x)) | throw (IO.userError "self")
+  let nested := (List.range 128).foldl (fun t _ => succ t) x
+  let (true,_) ← runR v s (equal deep nested x) | throw (IO.userError "128 contractions")
+  let (true,d) ← runR v c (agree deep (f x) y) | throw (IO.userError "first key")
+  let (true,d) ← runR v d (agree deep (f z) (succ z)) | throw (IO.userError "second key")
+  let (true,d) ← runR v d (agree deep x z) | throw (IO.userError "same argument")
+  for t in [f x,f z,y] do
+    let (true,_) ← runR v d (equal deep t (succ z)) | throw (IO.userError "lost collision")
+  let (false,_) ← runR v d (agree deep y z) | throw (IO.userError "lost clash")
+  IO.println "128 contractions, common key and clash checked"
 
 def check : IO Unit := do
   let file := "research/Equation/Fuel.yuta"
@@ -69,21 +108,20 @@ def check : IO Unit := do
   let b ← IO.ofExcept (Surface.build ms)
   let answer ← IO.ofExcept (b.world.run "M.run" [])
   unless answer == "Z" do throw (IO.userError answer)
-  let .error msg := everything ms b | throw (IO.userError "expected refusal")
-  unless msg.contains "the equations of a case do not settle" do throw (IO.userError msg)
-  IO.println s!"kernel={answer}, reader={msg}"
+  IO.ofExcept (everything ms b)
+  IO.println s!"kernel={answer}, reader=ok"
   let v : View := {w := b.world, all := ms, mods := ["M"]}
   replay v
+  stress v
   let swapped := src.replace "match e { refl => match a { Z => Z; S(k) => Z; }; }"
     "match a { Z => match e { refl => Z; }; S(k) => match e { refl => Z; }; }"
+  if swapped == src then throw (IO.userError "missing swap")
   let other ← IO.ofExcept (parse file swapped)
   let alt ← IO.ofExcept (Surface.build other)
   IO.ofExcept (everything other alt)
   let again ← IO.ofExcept (alt.world.run "M.run" [])
   unless answer == again do throw (IO.userError "reversed order")
   IO.println s!"reversed order checked, kernel={again}"
-  -- Running all 64 rounds on this second program would expand a
-  -- binary tree. Stop after a measured prefix of exactly the same steps.
   let binary := "Library M {
     data N { Z; F(N,N); }
     fn test(f:N -> N, a:N, e:f(a) == F(f(f(Z)),f(f(Z)))):N {
@@ -95,6 +133,8 @@ def check : IO Unit := do
   let bs ← IO.ofExcept (parse "binary" binary)
   let bb ← IO.ofExcept (Surface.build bs)
   unless (← IO.ofExcept (bb.world.run "M.run" [])) == "Z" do throw (IO.userError "binary")
+  IO.ofExcept (everything bs bb)
+  IO.println "binary kernel=Z, reader=ok"
   replay {w := bb.world, all := bs, mods := ["M"]} true
   for n in [4,8,16,32,64] do bench v 1 n
   for n in [4,6,8,10,12,14] do bench v 2 n

@@ -571,6 +571,19 @@ REFUSED += [
 
 # An equation has one case, `refl`, or none. What it says is used in the case.
 ACCEPTED += [
+    ("equation: a call becomes a subterm of its result",
+     "fn test(f:N -> N,a:N,e:f(a) == S(f(f(Z)))):N { match e { refl => match a { Z => Z; S(k) => Z; }; } } "
+     "fn flip(n:N):N { match n { Z => S(Z); S(k) => Z; } } fn run():N { test(flip,Z,refl) }",
+     ["run"], "Z"),
+    ("equation: two copies of the same call",
+     "Library M { data N { Z; F(N,N); } fn test(f:N -> N,a:N,e:f(a) == F(f(f(Z)),f(f(Z)))):N { "
+     "match e { refl => match a { Z => Z; F(l,r) => Z; }; } } "
+     "fn flip(n:N):N { match n { Z => F(Z,Z); F(l,r) => Z; } } fn run():N { test(flip,Z,refl) } }",
+     ["run"], "Z"),
+    ("equation: a self equation rules out Z and identifies the field of S",
+     "fn test(f:N -> N,c:N,e:S(f(c)) == c):N { match e { refl => match S(f(c)) { Z => c; S(t) => t; }; } } "
+     "fn flip(n:N):N { match n { Z => S(Z); S(k) => Z; } } fn run():N { test(flip,S(Z),refl) }",
+     ["run"], "Z"),
     ("equation: refl fn vec",
      "data Vec[T](n: N) { VNil: Vec[T](Z); VCons(index n: N, T, Vec[T](n)): Vec[T](S(n)); } fn f(index a: N, index b: N, e: S(a) == S(b), v: Vec[N](a)): Vec[N](b) { match e { refl => v; } }",
      [], "checked"),

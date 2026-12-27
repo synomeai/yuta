@@ -99,16 +99,36 @@ def unmoved (t : Expr) : Expr :=
 termination_by t
 decreasing_by all_goals first | (simp_wf; omega) | (have := List.sizeOf_lt_of_mem ‹_›; simp_wf; omega)
 
-/-- Use the equations of a case until nothing changes. -/
-def settleAt (facts : List (Expr × Expr)) : Nat → Expr → E Expr
-  | 0,_ => throw "the equations of a case do not settle"
-  | n+1,t => do
-    let next ← compute (facts.foldl (fun t (x,y) => replace x y 0 t) t)
-    if next == t then return t else settleAt facts n next
+/-- Count nodes, disregarding the lengths of names. -/
+def nodes : Expr → Nat
+  | .pi _ _ a b | .lam _ _ a b | .sigma _ _ a b | .app a b => 1 + nodes a + nodes b
+  | .pack a b c | .split a b c => 1 + nodes a + nodes b + nodes c
+  | .intro _ _ xs | .fam _ xs => 1 + (xs.map nodes).sum
+  | .elim _ _ m bs x => 1 + nodes m + nodes x + (bs.map nodes).sum
+  | _ => 1
+termination_by t => t
+decreasing_by all_goals first | (simp_wf; omega) | (have := List.sizeOf_lt_of_mem ‹_›; simp_wf; omega)
 
-/-- The normal form of a term, with every name unfolded and with what is known in the case. -/
+/-- Contract nested occurrences of the same pattern. -/
+def applyFact (x y t : Expr) : Expr :=
+  let u := replace x y 0 t
+  if u == t then t else
+  if _h : nodes u < nodes t then applyFact x y u else u
+termination_by nodes t
+
+/-- The newest substitution acts on the result of earlier ones. Computation
+can expose an old key, so give the result to the strictly shorter prefix. -/
+def replay : List (Expr × Expr) → Expr → E Expr
+  | [],t => return t
+  | (x,y)::earlier,t => do
+    let t ← replay earlier t
+    let u := applyFact x y t
+    if u == t then return t else replay earlier (← compute u)
+
+def settleAt (facts : List (Expr × Expr)) (t : Expr) := replay facts.reverse t
+
 def settleIn (defs : List (String × Expr)) (facts : List (Expr × Expr)) (t : Expr) : E Expr := do
-  settleAt facts 64 (← compute (unmoved (← compute (expand defs t))))
+  settleAt facts (← compute (unmoved (← compute (expand defs t))))
 
 def settle (t : Expr) : R Expr := do ofE (settleIn (← read).w.defs (← get).facts t)
 
@@ -341,11 +361,59 @@ def equation (p : Pos) (m : String) (a : Expr) : R (String × List Expr × Expr 
 
 /-! Cases -/
 
-/-- `x` is `y`. What is known already is said again about `y`, so that a value
-that was opened keeps its shape. A value that holds the other one is replaced by it. -/
-def learn (x y : Expr) : R Unit := modify fun s =>
-  let (x,y) := if replace x (.univ 0) 0 y != y then (y,x) else (x,y)
-  {s with facts := s.facts.map (fun (a,b) => (replace x y 0 a,replace x y 0 b)) ++ [(x,y)]}
+/-- Prefer the constructor as the result, unless it contains the other
+side. In that case contract the larger expression. -/
+def oriented (a b : Expr) : Expr × Expr :=
+  if replace a (.univ 0) 0 b != b ||
+      (a matches .intro ..) && !(b matches .intro ..) && replace b (.univ 0) 0 a == a
+  then (b,a) else (a,b)
+
+mutual
+/-- Previously different keys may coincide. Decompose the resulting
+equation between constructor values, just as for the indices in agree. -/
+def rules (a b : Expr) : List (Expr × Expr) :=
+  match a,b with
+  | .intro k i xs,.intro l j ys =>
+    if k == l && i == j && xs.length == ys.length then fieldRules xs ys else [oriented a b]
+  | _,_ => [oriented a b]
+termination_by sizeOf a
+
+def fieldRules : List Expr → List Expr → List (Expr × Expr)
+  | x::xs,y::ys => rules x y ++ fieldRules xs ys
+  | _,_ => []
+termination_by xs _ => sizeOf xs
+end
+
+/-- The term with the values that a case has opened, not computed. -/
+def openedAt (facts : List (Expr × Expr)) (t : Expr) : Expr :=
+  facts.foldl (fun t (x,y) => replace x y 0 t) t
+
+/-- Compile constraints to a sequence of substitutions. Read both sides in
+the coordinates of the prefix already chosen. In particular two keys that
+have become equal give an equation on their values. -/
+def solve (done : List (Expr × Expr)) : List (Expr × Expr) → List (Expr × Expr)
+  | [] => done
+  | (x,y)::todo =>
+    let a := openedAt done x
+    let b := openedAt done y
+    if a == b then solve done todo else
+    solve (done ++ rules a b) todo
+
+def clash : Expr × Expr → Bool
+  | (.intro _ i _, .intro _ j _) => i != j
+  | _ => false
+
+/-- Keep the prefix whose keys cannot mention x. Rebuild the suffix
+starting with the new equation, so a later specialization of an argument
+also specializes earlier calls. The untouched prefix can share results. -/
+def updateFacts (facts : List (Expr × Expr)) (x y : Expr) : List (Expr × Expr) :=
+  let keep := fun (p : Expr × Expr) => replace x (.univ 0) 0 p.1 == p.1
+  solve (facts.takeWhile keep) ((x,y)::facts.dropWhile keep)
+
+/-- A constructor clash may have appeared only after specializing an old key. -/
+def learn (x y : Expr) : R Unit := fun _ s =>
+  let fs := updateFacts s.facts x y
+  if fs.any clash then .error .impossible else .ok ((),{s with facts := fs})
 
 /-- Learn what two equal indices say about unknown values. `false` when they
 cannot be equal. -/
@@ -414,13 +482,6 @@ def everywhere (n : Nat) (x : R Unit) : R Unit := fun v start => do
 /-- How many steps to compare by names, before both sides are unfolded. -/
 private def steps : Nat := 1000
 
-/-- The term with the values that a case has opened, not computed. -/
-def openedAt (facts : List (Expr × Expr)) : Nat → Expr → Expr
-  | 0,t => t
-  | n+1,t =>
-    let next := facts.foldl (fun t (x,y) => replace x y 0 t) t
-    if next == t then t else openedAt facts n next
-
 /-- Whether two terms are equal by their names, without unfolding all of them.
 Unfolding every name can make a term that no memory holds, so this comes first.
 A yes is what full normal forms would say (`UK3.Names.similarTells`); a no says
@@ -431,10 +492,10 @@ def byName (bodies : UK3.Names.Bodies) (l r : Expr) : Bool := (UK3.Names.similar
 
 def look (bodies : UK3.Names.Bodies) (defs : List (String × Expr)) (facts : List (Expr × Expr))
     (l r : Expr) : E (Bool × Expr × Expr) := do
-  let opened := openedAt (facts.filter (·.1 matches .global _)) 64
+  let opened := openedAt (facts.filter (·.1 matches .global _))
   if byName bodies (opened l) (opened r) then return (true,l,r)
-  let l ← settleIn defs facts (opened l)
-  let r ← settleIn defs facts (opened r)
+  let l ← settleIn defs facts l
+  let r ← settleIn defs facts r
   return (l == r,l,r)
 
 
