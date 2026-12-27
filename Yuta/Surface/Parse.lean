@@ -238,7 +238,8 @@ where
     | a::ps => return .tuple p a (← nest p ps)
     | [] => fail p "empty parentheses"
 
-partial def param : P Param := do
+/-- `own` says that a small name alone is the parameter, and not its type. -/
+partial def param (own := false) : P Param := do
   let u ← usage
   let p := (← peek).pos
   if (← peek).word && (← peekAt 1).text == ":" then
@@ -246,16 +247,14 @@ partial def param : P Param := do
     want ":"
     return .mk p u x (some (← expr))
   if ← eat "_" then return .mk p u "" none
-  return .mk p u "" (some (← expr))
+  match ← expr with
+  | .name q y [] => if own && !isUpper y then return .mk p u y none else return .mk p u "" (some (.name q y []))
+  | t => return .mk p u "" (some t)
 
 /-- **The name of a parameter, read here and nowhere else.** In front of a body a
 lone small name is the parameter. Anything else is its type, and the parameter
 has no name: one is never made from the type. -/
-partial def declared : P Param := do
-  let .mk p u x t ← param
-  match x,t with
-  | "",some (.name _ y []) => if isUpper y then return .mk p u x t else return .mk p u y none
-  | _,_ => return .mk p u x t
+partial def declared : P Param := param true
 
 partial def arms (eq : Option (Pos × String)) : P (List (Pat × Syn)) := do
   if ← eat "}" then return []
