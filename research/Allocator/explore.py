@@ -6,15 +6,11 @@ def maps(cap, base=0):
     if base == cap:
         yield ()
         return
-    yield from maps_with_gap(cap, base)
+    yield from maps(cap, base + 1)
     for size in range(1, cap - base + 1):
         for words in product(range(2), repeat=size):
             for tail in maps(cap, base + size):
                 yield ((base, words),) + tail
-
-
-def maps_with_gap(cap, base):
-    yield from maps(cap, base + 1)
 
 
 def flatten(cap, blocks):
@@ -70,9 +66,10 @@ def explore():
                     new = flatten(cap, rest + ((a, changed),))
                     assert new[a+i] == (a, size, x)
                     assert all(new[j] == cells[j] for j in range(cap) if j != a+i)
-                    if x != 0:
+                    if new[a+i][2] != 0:
                         killed.setdefault("always read zero", (cap, blocks, a, i, x))
-                    if any(0 in w for _, w in rest) and x:
+                    overwritten = [(b, (x,) * len(w)) for b, w in rest]
+                    if flatten(cap, overwritten) != cleared:
                         killed.setdefault("overwrite all", (cap, blocks, a, i, x))
     assert len(killed) == 4
     print(states, "maps,", requests, "requests,", frees, "frees,", writes, "writes")

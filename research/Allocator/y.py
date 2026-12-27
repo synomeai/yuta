@@ -18,6 +18,13 @@ with subprocess.Popen([root / ".lake/build/bin/yuta", *sys.argv[1:]], env=env) a
     try:
         while proc.poll() is None:
             count = lib.proc_pidinfo(proc.pid, 4, 0, task, ctypes.sizeof(task))
+            if count != ctypes.sizeof(task):
+                error = ctypes.get_errno()
+                try:
+                    proc.wait(timeout=.2)
+                    break
+                except subprocess.TimeoutExpired:
+                    raise OSError(error, "cannot monitor yuta")
             if time.monotonic() > deadline or task[1] > 2 * 1024**3:
                 raise SystemExit("yuta exceeded 90 s or 2 GiB RSS")
             time.sleep(.08)
