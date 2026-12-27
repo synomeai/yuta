@@ -82,3 +82,28 @@ with TemporaryDirectory(dir=tmp) as td:
             elif term:check(z==(0,'L'),z)
             else:check(z[0]==1 and 'choose one' in z[1],z)
 print(counts)
+
+# All subsets of each ring, including exactly one missing edge. Only the
+# complete ring of adopted implementations must fail at link time.
+for size in range(2, 5):
+    with TemporaryDirectory(dir=tmp) as td:
+        for mask in range(1 << size):
+            n = (size, mask)
+            parts = []
+            for k in range(size):
+                pick = 'Edge' if mask & (1 << k) else 'Base'
+                parts.extend([
+                    f'Spec {pick}{k} : S{k} {{ data B{k} {{ L{k}; }} fn f{k}: B{k}; }}',
+                    f'Impl Base{k} : S{k} {{ fn f{k} {{ L{k} }} }}',
+                    f'Impl Edge{k} : S{k} {{ use S{(k+1)%size}; fn f{k} {{ L{k} }} }}'])
+            parts.append('Library C { use S0; fn answer: B0 { f0 } }')
+            r.shuffle(parts)
+            path = Path(td, 'ring.yuta')
+            path.write_text('\n'.join(parts))
+            for cmd in ('check','run'):
+                z = call(cmd,[path])
+                if mask == (1 << size)-1:
+                    check(z[0]==1 and 'circle' in z[1],cmd,z)
+                else:
+                    check(z==(0,'checked' if cmd=='check' else 'L0'),cmd,z)
+print(counts)

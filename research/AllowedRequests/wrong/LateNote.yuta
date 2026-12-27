@@ -7,5 +7,6 @@ Impl LateNote : Notes {
 Proof ProbeLateNote : Notes(LateNote) {
   use Protocol; use Counterexamples;
   law impossible(p: (h: History) -> Allowed(h, serve(h))): Never { noLateNote(p) }
+  law conversation(h) { match necessary { } }
   law necessary: serve(oldNote) == expected(oldNote) { refl }
 }

@@ -162,7 +162,10 @@ private def module (v : Value) : E Module := do
     let ("Adopt",[t,i,e]) ← title n v | throw "expected an adoption"
     let evidence ← may n (text n toks) e
     return (⟨(← tok n toks t).pos,← text n toks i,evidence.map fun x => if isUpper x then x else "?" ++ x⟩ : Adoption)) a
-  return ⟨k.pos,role,← text n toks x,← may n (text n toks) o,← may n (text n toks) b,← many n (item n toks) is,adoption⟩
+  let m : Module := ⟨k.pos,role,← text n toks x,← may n (text n toks) o,← may n (text n toks) b,← many n (item n toks) is,adoption⟩
+  if m.name.contains '@' || (!m.of.any (·.contains '@') &&
+      m.items.any fun i => !(i matches .use ..) && i.name.contains '@') then bad
+  return m
 end
 
 /-- The parser `by_` with the grammar of yuta. Its laws are checked by `yuta`. -/
@@ -261,7 +264,7 @@ def run (by_ : String) : IO Unit := do
       "data D { K = A.0; }","fn f: A.0 { x }","fn f(A.0: B): B { x }"] do
     if ← compare w names parser t s!"Library L \{ {t} }" then good := good+1 else bad := bad+1
   -- What names a module.
-  for t in ["Library l { }","Library L { use m; }","Library L { use M; }","Impl i : S { }","Impl I : s { }","Impl I : S { }",
+  for t in ["Spec S@2 {}","Spec S { fn f@2: T; }","Library l { }","Library L { use m; }","Library L { use M; }","Impl i : S { }","Impl I : s { }","Impl I : S { }",
       "Proof P : S(i) { }","Proof P : S(I) { }","Library refl { }","Library L { use M.N; }",
       "Spec (Chain, InOrder) : Queue { }","Spec (Chain, ?order) : Queue { }","Spec Chain : Queue { }",
       "Spec (I, ) : S { }","Spec (I, ? q) : S { }","Spec (I, Q) S { }","Proof P : S() { }",

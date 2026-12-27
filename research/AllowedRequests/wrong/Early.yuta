@@ -7,5 +7,6 @@ Impl Early : Notes {
 Proof ProbeEarly : Notes(Early) {
   use Protocol; use Counterexamples;
   law impossible(p: (h: History) -> Allowed(h, serve(h))): Never { noEarly(p) }
+  law conversation(h) { match necessary { } }
   law necessary: serve(failed) == expected(failed) { refl }
 }

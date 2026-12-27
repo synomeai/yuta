@@ -7,5 +7,6 @@ Impl LateOK : Notes {
 Proof ProbeLateOK : Notes(LateOK) {
   use Protocol; use Counterexamples;
   law impossible(p: (h: History) -> Allowed(h, serve(h))): Never { noLateOK(p) }
+  law conversation(h) { match necessary { } }
   law necessary: serve(oldOK) == expected(oldOK) { refl }
 }

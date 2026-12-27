@@ -12,7 +12,9 @@ private def usage := "usage: yuta FILE.yuta ...                                 
 private abbrev Run := ExceptT String IO
 
 private def readAll (files : List String) : Run (List Module) := do
-  return (← files.mapM fun (p : String) => do MonadExcept.ofExcept (parse p (← IO.FS.readFile p))).flatten
+  let all := (← files.mapM fun (p : String) => do MonadExcept.ofExcept (parse p (← IO.FS.readFile p))).flatten
+  for warning in Choose.deferred all do IO.eprintln warning
+  return all
 
 /-- Each side of a comparison or exchange is its own program. -/
 private def readProgram (files : List String) (comparing := false) : Run (List Module) := do
@@ -104,28 +106,24 @@ private def diagnose (all : List Module) (why : String) : Run α := do
     throw s!"{(← told.get).faults.length} wrong, {waiting.length} waiting for them"
   | .ok (.ok _) => throw why
 
-/-- The same check and diagnostics for every program, including those left out. -/
-private def checkProgram (all : List Module) (pending : List (String × String) := []) : Run (Option (CheckedWorld build all)) := do
-  match made : build all with
-  | .error e => diagnose all e
-  | .ok raw =>
-    unless raw.owed.isEmpty && pending.isEmpty do
-      let tags := pending.map Prod.snd
-      let goals := raw.world.holes.filter fun h =>
-        all.any fun m => pending.any (·.1 == m.name) &&
-          m.items.any fun i => Choose.lawHole i && h.key == m.name ++ "." ++ i.name
-      let owed := raw.owed ++ goals.filter fun h => !raw.owed.any (·.key == h.key)
-      IO.println ("\n".intercalate ("unfinished" :: tags ++ owed.map Hole.show))
-      return none
-    return some (release (← MonadExcept.ofExcept (finishBuild build all raw made)))
-
 private def check (files rest : List String) : Run UInt32 := do
   let source ← readAll files
   let choice ← MonadExcept.ofExcept (Choose.choose source)
   let (all,others) := choice.forCheck
-  let some b ← checkProgram all choice.pending | return 1
+  let mut owed := []
   for ms in others do
-    if let .error e := Choose.inspect choice ms then return ← diagnose ms e
+    match Choose.inspect ms with
+    | .error e => return ← diagnose ms e
+    | .ok holes => owed := owed ++ holes
+  let some b ← (show Run (Option (CheckedWorld build all)) from do
+    match made : build all with
+    | .error e => diagnose all e
+    | .ok raw =>
+      unless raw.owed.isEmpty && !choice.pending && owed.isEmpty do
+        let lines := Choose.inventory source [] (owed ++ raw.owed)
+        IO.println ("unfinished\n" ++ "\n".intercalate lines)
+        return none
+      return some (release (← MonadExcept.ofExcept (finishBuild build all raw made)))) | return 1
   if let f::_ := rest then
     if let some why := Choose.unready source choice f then throw why
   if rest.isEmpty then
@@ -215,8 +213,9 @@ private def compare (a b proofs : List String) : Run UInt32 := do
     | .unsettled _,_ | _,.unsettled _ => 1
     | _,_ => 0
 
-private def exchange (old new move rest : List String) : Run UInt32 := do
-  let (old,new,move) := (← readProgram old true,← readProgram new true,← readAll move)
+private def exchangeProgram (old new move : List Module) (rest : List String) : Run UInt32 := do
+  let old ← MonadExcept.ofExcept (Choose.decided old true)
+  let new ← MonadExcept.ofExcept (Choose.decided new true)
   let taken := fun (all : List Module) => return (release (← MonadExcept.ofExcept (certify build all))).readable
   let v ← MonadExcept.ofExcept (sideBySide (← taken old) (← taken new) false)
   let spec ← MonadExcept.ofExcept v.exchange
@@ -248,6 +247,16 @@ private def exchange (old new move rest : List String) : Run UInt32 := do
       if rest.isEmpty then IO.println m else IO.eprintln m
     runs program checked rest
   return 0
+
+private def exchange (old new move rest : List String) : Run UInt32 := do
+  let (a,b) := (← readAll old,← readAll new)
+  let result ← exchangeProgram a b (← readAll move) rest
+  let notices := (a ++ b).filterMap fun m => do
+    let term ← m.adoption
+    let p ← term.evidence.filter (·.startsWith "?")
+    return s!"adoption ({term.first}, {p}) for {m.name} is unfinished"
+  for msg in notices.eraseDups do IO.println msg
+  return result
 
 /-- The words of a command, and what to say of the flags that selected it once. -/
 private def commands : List (String × String) := [

@@ -39,6 +39,6 @@ with tempfile.TemporaryDirectory() as tmp:
         for files in [[q, i, a, b], [b, a, i, q]]:
             check(files, "P.yuta:1:", "P: nothing fills Q.b", "R.yuta:1:", "R: nothing fills Q.a")
     check([q, i, part("Bad", PROOF.replace("law a", "fn f { L } law a"))], "only an Impl")
-    check([q, i, part("Bare", PROOF.replace("Q(I)", "Q"))], "Proof P : Q(ImplName)")
+    check([q, i, part("Bare", PROOF.replace("Q(I)", "Q"))], "Proof P : Q(I)")
     check([q, i, p, p], "module P appears twice")
 print("Each Impl and each Proof fills its own holes.")

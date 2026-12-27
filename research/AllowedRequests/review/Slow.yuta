@@ -5,10 +5,10 @@ Impl Slow : Notes {
     match w { End => t; A(r) => burn(r, burn(r, t)); B(r) => burn(r, t); }
   }
   fn delay(e: Event, t: Turn): Turn {
-    match e { Hear(Note(u, w)) => burn(w, t); _ => t; }
+    match e { Hear(i, Note(u, w)) => burn(w, t); _ => t; }
   }
   fn serve(h) {
-    match h { Start => Ready; More(r, e) => delay(e, rule(serve(r), e)); }
+    match h { Start => Quiet(Guest); More(r, e) => delay(e, rule(count(r), phase(serve(r)), e)); }
   }
 }
 Proof BySlow : Notes(Slow) {
@@ -21,12 +21,12 @@ Proof BySlow : Notes(Slow) {
     }
   }
   law exact(e: Event, t: Turn): delay(e, t) == t {
-    match e { Hear(Note(u, w)) => unchanged(w, t); _ => refl; }
+    match e { Hear(i, Note(u, w)) => unchanged(w, t); _ => refl; }
   }
   law conversation(h) {
     match h {
       Start => Initial;
-      More(r, e) => rewrite exact(e, rule(serve(r), e)); Step(r, serve(r), e, conversation(r));
+      More(r, e) => rewrite exact(e, rule(count(r), phase(serve(r)), e)); Step(r, serve(r), e, conversation(r));
     }
   }
 }

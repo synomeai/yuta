@@ -34,6 +34,34 @@ with tempfile.TemporaryDirectory() as tmp:
         for cmd, arg in [("compare", empty), ("exchange", side)]:
             call(cmd, arg, "--", arg, "--", extra, code=1, mentions=["unknown name bad"])
 
+    # Imports of an interface cannot bring a selected rival into a candidate.
+    ring = """Spec X : S { data B { L; } fn f: B; }
+Impl X : S { use T; fn f { L } }
+Spec D : T { data C { R; } fn g: C; }
+Impl D : T { fn g { R } }
+Impl Y : T { use S; fn g { R } }"""
+    call("run", put("Ring", ring), "--", "f", says="L")
+    call(put("Cycle", ring.replace("Spec D", "Spec Y")), code=1, mentions=["circle"])
+    call(put("Broken", ring.replace("use S; fn g { R", "use S; fn g { bad")), code=1, mentions=["bad"])
+    # An explicitly imported implementation is still concrete.
+    direct = ring.replace("use S; fn g { R }", "use X; fn g { R } fn equal: f == L { refl }")
+    call(put("Direct", direct))
+    call(put("Opaque", direct.replace("use X;", "use S;")), code=1, mentions=["two sides differ"])
+
+    draft = "Spec (I, ?p) : S { data B { L; } fn f: B; law a: f == f; }"
+    independent = draft + " Spec T { data U { R; } fn g: U; } Impl J : T { fn g { R } }"
+    call(put("Ready", independent), code=1, mentions=["?p : S(I)", "nothing fills S.a", "⊢ f == f"])
+    given = draft + " Impl I : S { fn f { L } } Proof P : S(I) { law a { refl } }"
+    pending = given.replace("law a:", "law b: L == L; law a:").replace("{ refl }", "{ ?x }")
+    call(put("Pending", pending), code=1, mentions=["P: nothing fills S.b", "?x", "?p : S(I)", "S.a"])
+    orphan = draft.replace("?p", "P") + " Proof Q : S(I) { law a { bad } }"
+    call(put("Orphan", orphan), mentions=["checked, open", "Q was not checked because I was not given"])
+    call(put("Supplied", orphan + " Impl I : S { fn f { L } }"), code=1, mentions=["unknown name bad"])
+    f = put("Draft", given)
+    move = put("Move", "Proof E : Exchange { law f_same { refl } }")
+    answer = call("exchange", f, "--", f, "--", move, mentions=["exchangeable"])
+    assert answer.splitlines()[-1] == "adoption (I, ?p) for S is unfinished", answer
+
     spec, chain, tagged, client, move = (QUEUE / f"{k}.yuta" for k in ("Spec", "Chain", "Tagged", "Client", "Move"))
     def select(term):
         return put("Select" + str(len(list(Path(tmp).iterdir()))),

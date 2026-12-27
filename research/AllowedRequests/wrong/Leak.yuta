@@ -7,5 +7,6 @@ Impl Leak : Notes {
 Proof ProbeLeak : Notes(Leak) {
   use Protocol; use Counterexamples;
   law impossible(p: (h: History) -> Allowed(h, serve(h))): Never { noLeak(p) }
+  law conversation(h) { match necessary { } }
   law necessary: serve(forged(B(End))) == expected(forged(B(End))) { refl }
 }

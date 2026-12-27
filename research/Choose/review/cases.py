@@ -57,21 +57,26 @@ Proof Q : S(I) { law b { refl } }'''
     put((d/'cycle.yuta').read_text())
     expect(['run',p,'--','f'],0,'L')
     put(p.read_text().replace('Spec A','Spec X'))
+    expect([p],0,'checked')
+    expect(['run',p,'--','f'],0,'L')
+    x=p.read_text()
+    put(x.replace('Spec D','Spec Y'))
     expect([p],1,'circle')
     expect(['run',p,'--','f'],1,'circle')
+    put(x)
     put(p.read_text().split('Impl Y')[0])
     expect(['run',p,'--','f'],0,'L')
-    reject(d/'pending.yuta','P: nothing fills S.b')
-    expect([d/'orphan.yuta'],0,'open')
+    reject(d/'pending.yuta','P: nothing fills S.b','?p : S(I)','S.a','S.b')
+    expect([d/'orphan.yuta'],0,'open','Q was not checked because I was not given')
     expect([put((d/'orphan.yuta').read_text()+i)],1,'unknown name bad')
 with TemporaryDirectory(dir=tmp) as td:
     z=Path(td,'z.yuta')
     z.write_text('Spec S {}')
     expect([d/'extra.yuta'],1,'unknown name bad')
-    expect(['compare',z,'--',z,'--',d/'extra.yuta'],0,'equivalent')
+    expect(['compare',z,'--',z,'--',d/'extra.yuta'],1,'unknown name bad')
     f=d/'draft.yuta'
     expect([f],1,'unfinished','?p')
-    expect(['exchange',f,'--',f,'--',d/'move.yuta'],0,'exchangeable')
+    expect(['exchange',f,'--',f,'--',d/'move.yuta'],0,'exchangeable','adoption (I, ?p) for S is unfinished')
     expect(['fill',f],0,'Proof ShownS')
 with TemporaryDirectory(dir=tmp) as td:
     f=d/'ready.yuta'
@@ -79,15 +84,15 @@ with TemporaryDirectory(dir=tmp) as td:
     first.write_text(f.read_text().splitlines()[0])
     expect([first],1,'S.a')
     for args in [[f],['run',f,'--','g']]:
-        assert expect(args,1,'unfinished')=='unfinished\n?p : S(I)'
+        expect(args,1,'unfinished','?p : S(I)','S.a','⊢')
     full=Path(td,'full.yuta')
     full.write_text(f.read_text()+'''Impl I : S { use U; fn f { L } }
 Spec U { data D { A; } fn h: D; }
 Impl X : U { fn h { A } }
 Impl Y : U { fn h { A } }''')
-    assert expect([full],1,'unfinished')=='unfinished\n?p : S(I)'
+    expect([full],1,'unfinished','?p : S(I)','S.a','⊢')
     for args in commands(d/'body.yuta'):
-        assert '?x' not in expect(args,1,'P: nothing fills S.b')
+        expect(args,1,'P: nothing fills S.b','?x')
     for a,b in [('S','T'),('T','S')]:
         fs=[d/f'order{k}.yuta' for k in [a,b]]
         msg=expect(['exchange',*fs,'--',*fs],1,'f_same','g_same')

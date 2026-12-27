@@ -7,5 +7,6 @@ Impl Silent : Notes {
 Proof ProbeSilent : Notes(Silent) {
   use Protocol; use Counterexamples;
   law impossible(p: (h: History) -> Allowed(h, serve(h))): Never { noSilent(p) }
+  law conversation(h) { match necessary { } }
   law necessary: serve(success) == expected(success) { refl }
 }
