@@ -12,13 +12,29 @@ As AI speeds up development, we need to check that each change still meets the s
 
 ## What can you prove?
 
-- **Memory management** — [Nested allocations](Examples/Allocator/Client.yuta) restore the original memory map when their scopes end. [Writing to one live block](Examples/Allocator/Laws.yuta) preserves the contents of other live blocks.
-- **Work and storage** — [Copying n bits](Examples/CopyCost.yuta) preserves the sequence, takes 2n read/write steps, and uses n output cells.
-- **Backward compatibility** — [A new reader](Examples/Compatibility.yuta) recovers every payload written by an older encoder.
-- **Data migration** — [A queue](Examples/Queue/Move.yuta) preserves item order across a change of representation. Further insertions keep both versions in sync.
-- **Protocol security** — [A signed command receiver](Examples/SignedCommand.yuta) accepts only authorized commands, assuming that every verified command was signed by the trusted signer and that the signer signs only authorized commands.
+### Examples checked in Yuta
 
-Each proof is scoped to its model. The copy example does not predict peak process memory. The command example assumes signature authenticity and does not establish replay protection or the security of a cryptographic algorithm.
+| Area | Proven property |
+|---|---|
+| [Leak prevention](Examples/Allocator/Client.yuta) | After all nested allocation scopes end, the entire memory map returns to its initial state, including free space. |
+| [Memory isolation](Examples/Allocator/Laws.yuta) | Writing to one live block preserves the value read from another. |
+| [Work](Examples/CopyCost.yuta) | Copying n bits takes exactly 2n read and write operations in total. |
+| [Storage](Examples/CopyCost.yuta) | Copying n bits uses exactly n output cells. |
+| [Backward compatibility](Examples/Compatibility.yuta) | The new reader recovers every payload written by the old encoder. |
+| [Data migration](Examples/Queue/Move.yuta) | Migration preserves queue order. Inserting the same item into both versions preserves agreement. |
+| [Command authorization](Examples/SignedCommand.yuta) | If verified signatures are authentic and the signer signs only authorized commands, the receiver accepts only authorized commands. |
+
+Each proof covers the linked specification and model. The copy example counts output cells and makes no claim about peak process memory. The signature example does not establish cryptographic security or replay protection.
+
+### Future applications
+
+| Area | Property to prove |
+|---|---|
+| Crash recovery | After a power failure during a write, restarting restores the last committed state. |
+| Privacy | Changing only secret inputs leaves public outputs unchanged. |
+| Concurrency | No permitted schedule leads to a cycle of tasks waiting forever for each other's locks. |
+| Numerical computing | For every input in the specified range, even intermediate integer operations stay within bounds. |
+| AI-generated changes | A rewritten function returns the same result as the original for every input allowed by the specification. |
 
 ## How it works
 
