@@ -1,0 +1,6 @@
+Library Discard {
+  type T { T; }
+  data U { Done; }
+  fn finish(t: T): U { match t { T => Done; } }
+  fn drop(t: T): U { let _ = finish(t); Done }
+}

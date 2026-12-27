@@ -251,4 +251,48 @@ Library Laws {
       known(t, update(m, a, n, i, x), b, k, z, j, u, word(at(m, add(b, indexOf(k, j)))),
         { rewrite writeOther(m, a, n, b, k, l, r, diff, i, x, j); refl }))
   }
+
+  // The converse of granted. No fitting address means failure with no change.
+  law exhausted(m: Mem, n: N, g: Grant(n), h: Step(m, n, g),
+      no: (a: N) -> fits(m, a, n) == No): (t: State, g == Full(n, t), Holds(t, m)) {
+    match h {
+      Failure(_, _, t, f, u) => (t, refl, u);
+      Success(_, _, t, a, q, ok, u) => let bad: No == Yes = { rewrite <- no(a); ok }; match bad { };
+    }
+  }
+  law fresh(m: Mem, a: N, n: N, b: N, k: N, ok: fits(m, a, n) == Yes, l: Live(m, b, k),
+      eq: a == b): Never {
+    let (x, e) = cell(m, b, k, l, First(k));
+    let f: at(m, add(a, 0)) == Here(Free) = clear(a, m, n, First(n), ok);
+    let bad: Here(Free) == Here(Mark(b, k, x)) = { rewrite <- f; rewrite eq; e };
+    match bad { }
+  }
+
+  // Non-vacuity. The very first request can force a grant, and two
+  // different writes with the same ticket must give distinguishable states.
+  law conflict(n: N, g: Grant(n), u: State, a: N, q: Key(a, n), t: State,
+      p: g == Got(n, u, a, q), r: g == Full(n, t)): Never {
+    match p { refl => match r { }; }
+  }
+  law notAlwaysFull(t: State, fail: alloc(init(1), 0) == Full(0, t)): Never {
+    let (u, a, q, e, h, l) = granted(blanks(1, End), 0, alloc(init(1), 0),
+      allocates(init(1), blanks(1, End), 0, starts(1)), 0, refl);
+    conflict(0, alloc(init(1), 0), u, a, q, t, e, fail)
+  }
+  law disagree(a: N, n: N, q: Key(a, n), u: State, w: IO(a, n),
+      p: w == Back(a, n, u, q, 0), r: w == Back(a, n, u, q, 1)): Never {
+    match p { refl => match r { }; }
+  }
+  law distinct(a: N, n: N, q: Key(a, n), i: Offset(n), u: State, v: State,
+      p: read(u, a, n, q, i) == Back(a, n, u, q, 0), r: read(v, a, n, q, i) == Back(a, n, v, q, 1),
+      eq: u == v): Never {
+    match eq { refl => disagree(a, n, q, u, read(u, a, n, q, i), p, r); }
+  }
+  law remembers(s: State, m: Mem, a: N, n: N, q: Key(a, n), i: Offset(n), h: Holds(s, m), l: Live(m, a, n)):
+      (u: State, v: State, write(s, a, n, q, i, 0) == Back(a, n, u, q, 0),
+       write(s, a, n, q, i, 1) == Back(a, n, v, q, 1), u == v -> Never) {
+    let (u, e, p) = readBack(s, m, a, n, q, i, 0, h, l);
+    let (v, f, r) = readBack(s, m, a, n, q, i, 1, h, l);
+    (u, v, e, f, fn(eq) { distinct(a, n, q, i, u, v, p, r, eq) })
+  }
 }

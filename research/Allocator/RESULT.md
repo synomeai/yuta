@@ -3,7 +3,8 @@
 |仕様|任意の有限容量、線形の状態・札、Holds と Step。誤用2件を型で拒否|なし|
 |Laws|範囲・容量不変・非重複、確保/解放/書込時の他区間保存、読戻し・分離、再利用と成功の保証|なし|
 |反例探索|345状態を調査、誤り4種に反例|下記の実行で標本確認|
-|実装|FirstFit と Last の全操作を証明。容量4・長さ2の先頭は0と2|利用側の帰納法・実行|
+|実装|FirstFit と Last の全操作を証明。容量4・長さ2の先頭は0と2|なし|
+|Client|任意の入れ子と連結で全体を復元する restored、正容量で初めに書いた値を最後に読む sentinel|なし|
 
 番地は0始まり、引数 n は長さ−1。各セルは空きか、先頭番地・長さ−1・値を持つ。Holds でこの像を操作ごとに引き継ぐ。連続した空きがなければ失敗。空き総量だけでは容量3で中央のみ使用中に長さ2を誤受理する。整列を要求する buddy も容量4の中央2セルだけ空くと誤拒否するので、同じ仕様で圧縮した空き列と逆順探索を使う。
 
@@ -20,6 +21,10 @@ y $a/{Spec,Laws,Last}.yuta
 y $a/{Spec,Laws,FirstFit}.yuta
 for impl in FirstFit Last; do y run $a/Spec.yuta $a/$impl.yuta -- alloc "init(4)" 1; done
 python3 $r/explore.py
+y $a/{Spec,Laws,Client}.yuta
+for impl in FirstFit Last; do
+  y run $a/{Spec,Laws,Client}.yuta $a/$impl.yuta -- demo 4 "Then(Scope(1,Scope(0,Stop)),Scope(3,Stop))" 7
+done  # Seen(0, 7), Seen(3, 7)
 y run $a/Spec.yuta -- fits 'Next(Free,End)' 0 0
 y run $a/Spec.yuta -- fits 'Next(Free,Next(Mark(1,0,0),Next(Free,End)))' 0 1
 y run $a/Spec.yuta -- update 'Next(Mark(0,0,0),End)' 0 0 'First(0)' 1
