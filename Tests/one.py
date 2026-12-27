@@ -123,7 +123,7 @@ mutant(box[1], "=> x; }", "=> open(b); }", "open", [box[0]], [box[2]])
 mutant(box[2], "rewrite opens(flip(b));", "", "the two sides differ", [box[0]])
 accepts([NEST], "steps", "1", says="1")
 accepts([NEST], "count", "Node(Yes, Cons(Node(No, Nil), Nil))", says="(2, 2)")
-mutant(NEST, "rewrite sames(r, n); ", "", "does not occur")
+mutant(NEST, "rewrite sames(r, n); ", "", "this rewrite leaves the goal as it is")
 mutant(NEST, "fn tags(a: List[Nat], b: List[Bit]): List[(Nat, Bit)]", "fn tags(a: List[Nat], b: List[Bit]): List[(Bit, Nat)]", "type")
 
 # A queue known only by the name of its state, and a user of it.
@@ -211,7 +211,7 @@ accepts([sort / "Spec.yuta", sort / "Order.yuta"])
 accepts([sort / f"{n}.yuta" for n in ("Spec", "Direct", "Order")], "arrange", "Quad(High, Low, High, Low)",
         says="Quad(Low, Low, High, High)")
 mutant(sort / "Order.yuta", "left(middle(right(left(middle(left(r))))))", "left(middle(right(left(middle(r)))))",
-       "does not occur", [sort / "Spec.yuta"])
+       "this rewrite leaves the goal as it is", [sort / "Spec.yuta"])
 mutant(sort / "Direct.yuta", "Quad(Low, High, c, d); _", "Quad(High, Low, c, d); _", "the two sides differ",
        [sort / "Spec.yuta"], [sort / "Order.yuta"])
 machine = HERE / "Machine"
@@ -529,8 +529,8 @@ mutant(pairs, "law apart(a: Value, b: Value, e: Two(a, b) == Unit)", "law apart(
 lexer = [HERE / "Lexer" / f"{n}.yuta" for n in ("Spec", "Direct", "Proof")]
 accepts(lexer, says="checked")
 for old, new, reason in (("Cut(Put(c, w), ps)", "Cut(w, ps)", "the two sides differ"),
-                         ("from(r, start(c))", "from(r, Full)", "does not occur in the goal"),
-                         ("from(r, n)", "from(r, m)", "does not occur in the goal")):
+                         ("from(r, start(c))", "from(r, Full)", "this rewrite leaves the goal as it is"),
+                         ("from(r, n)", "from(r, m)", "this rewrite leaves the goal as it is")):
     mutant(lexer[1], old, new, reason, before=lexer[:1], after=lexer[2:])
 
 # Two parsers for one Spec. Their proofs hold for every grammar that one token

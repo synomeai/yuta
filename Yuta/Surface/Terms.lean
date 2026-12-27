@@ -390,7 +390,8 @@ where
       let known : Bool := match call with
         | .elim _ _ _ _ (.var i) => free i
         | _ => (List.range s.ctx.length).all fun i => free i || !uses i call
-      let mode := if known then reuse else .index
+      -- A resource that a `match` asks for is only spoken of.
+      let mode := if known && (!asked || (← isInfo s.mods ty)) then reuse else .index
       let same ← eqType ty (.var 0) (lift 1 call)
       let .fam q all := same | throw (.said "expected an equation")
       let s' := (s.push ⟨mode,ty⟩ "").push ⟨reuse,same⟩ ""
@@ -770,8 +771,7 @@ partial def checked (s : Scope) (e : Syn) (want : Expr) : M Expr := do
     let v ← if s.law then s.speakValue (← normal (← full v)) a else pure v
     let arms := arms.map fun (q,b) => (⟨[q],[],b,q.pos⟩ : Rule)
     -- With a name for a waiting call, what is known about it follows into the cases.
-    let named ← if s.proving && waits true v then isInfo s.mods a else pure false
-    if named then
+    if s.proving && waits true v then
       let v ← s.speakValue v (← normal a)
       return ← nameCalls.go (asked := true) (fun s goal n => do
         let some w := if n == 0 then none else s.waiting.head? | matched s goal v a e arms p
@@ -814,12 +814,18 @@ partial def checked (s : Scope) (e : Syn) (want : Expr) : M Expr := do
     -- The name of a waiting call hides the variable it waits for.
     let hidden := s.waiting.any fun w => replace x y 0 w.call != w.call && replace w.name (.univ 0) 0 goal != goal
     if hidden then
+      modify (·.rewrote p none)
       let plain := s.spell goal
       return ← s.spelled goal (do rewriteGoal h a plain (← check s body (replace x y 0 plain)))
     let next := replace x y 0 goal
-    -- Two functions may compute the same term. Then nothing changes, but `x` is there.
-    if next == goal && (x != y || replace x (.univ 0) 0 goal == goal) then
-      return ← undecided s p goal [x] s!"{← pretty s x} does not occur in the goal {← pretty s goal}"
+    -- With nothing to rewrite, the goal stays, and so does the proof. A module that
+    -- knows more computes further, and may have come this far already.
+    if next == goal then
+      if [goal,x].any (unsettled (← get)) then return ← leave s p "" goal (.waiting s!"{← pretty s x} does not occur in the goal {← pretty s goal}")
+      let shown ← pretty s goal
+      modify (·.rewrote p (some shown))
+      return ← check s body goal
+    modify (·.rewrote p none)
     let rest ← check s body next
     rewriteGoal h a goal rest
   | .lam p ps body => lambda s p ps body goal

@@ -240,7 +240,19 @@ structure World where
   taken : Renaming := {}
   /-- The short forms, by where they are written. -/
   shorts : Std.HashMap Pos Short := {}
+  /-- For each `rewrite`, by where it is written, a goal that it left as it was.
+  One text can be read for several cases or types, so there is none once it has
+  changed a goal. -/
+  rewrites : Std.HashMap Pos (Option String) := {}
   deriving Inhabited
+
+/-- What a reading of the `rewrite` at `p` did. -/
+def World.rewrote (w : World) (p : Pos) (idle : Option String) : World :=
+  {w with rewrites := w.rewrites.insert p ((w.rewrites.getD p idle).bind fun g => idle.map fun _ => g)}
+
+/-- Take over what `v` found out about places in the source. -/
+def World.learn (w v : World) : World :=
+  v.rewrites.fold World.rewrote {w with shorts := v.shorts.fold (·.insert) w.shorts}
 
 abbrev M := StateT World (Except Refusal)
 

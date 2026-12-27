@@ -22,7 +22,7 @@ Proof DescentRight : Parser for Descent {
                 let (a, b) = inject(e);
                 rewrite <- a; rewrite <- b;
                 let (u, h, i, j) = read_right(m, q, r, us, s, g);
-                (Leaf(k, u), ({ rewrite h; refl }, { rewrite f; i }, { rewrite j; refl }))
+                (Leaf(k, u), ({ rewrite h; refl }, i, { rewrite j; refl }))
               };
             };
           };

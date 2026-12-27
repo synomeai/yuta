@@ -151,10 +151,9 @@ def splitParts (all : List Module) (diagnose := false) : Err (List Part) := (spl
 /-- Add one checked part. -/
 def addPart (out : World) (p : Part) (linkAll : World → World → Err Linking := linkAll) : Err (World × Placed) := do
   let w := p.world
-  let out := {out with
+  let out := {out.learn w with
     types := out.types ++ w.types.filter fun (k,_) => !out.types.any (·.1 == k)
     fillers := (out.fillers ++ w.fillers).eraseDups
-    shorts := w.shorts.fold (·.insert) out.shorts
     base := match out.base,w.base with
       | some a,some b => some {a with
           types := a.types ++ b.types.filter fun (k,_) => !a.types.any (·.1 == k)

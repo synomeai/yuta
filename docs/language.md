@@ -141,7 +141,7 @@ Draft.yuta:4:75: ?rest
 | `absurd(e)` | 起こりえない等式 `e`(例: `0 == S(a)`)から、どんな目標でも閉じる |
 | `inject(e)` | `S(a) == S(b)` から `a == b` を取り出す。欄が複数なら組になる |
 | `?name` | まだ書いていない所 |
-| `rewrite e;` `rewrite <- e;` | 等式 `e` を使って、示したい式を書き換える |
+| `rewrite e;` `rewrite <- e;` | 等式 `e` を使って、示したい式を書き換える。書き換える所がなければ式は変わらず、`warning: ... this rewrite leaves the goal as it is` と表示する(合否には関係しない) |
 
 証明は実行しないので、法則の中では、1回だけの値を何回使ってもよい。`index` の値を `match` してもよい。ただし、そう証明した法則と、仕様の `once` の引数を持つ法則は、関数の中では使えない([理由](kernel/uk-uncounted.md))。
 

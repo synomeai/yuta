@@ -65,7 +65,7 @@ Proof MachineRight : Parser for Machine {
             No => absurd(e);
             Yes => {
               let (t, us, a, b, c, d) = loop_right(m, q, put(vs, k), st, r, v, e);
-              (Leaf(k, t), us, ({ rewrite a; refl }, { rewrite f; b }, c, { rewrite <- put_append(vs, k, mean(t, q)); d }))
+              (Leaf(k, t), us, ({ rewrite a; refl }, b, c, { rewrite <- put_append(vs, k, mean(t, q)); d }))
             };
           };
         };

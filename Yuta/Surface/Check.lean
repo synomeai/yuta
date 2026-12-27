@@ -71,7 +71,7 @@ def generic (key : String) (d : FnDecl) : M (String × World) := do
       match ← attempt start.recovery (!resource) with
       | .ok w => pure w
       | .error _ => throw refused
-  modify fun w => {w with shorts := found.shorts.fold (·.insert) w.shorts, holes := w.holes ++ found.holes.filter fun h => !w.holes.any fun g => g.pos == h.pos}
+  modify fun w => {w.learn found with holes := w.holes ++ found.holes.filter fun h => !w.holes.any fun g => g.pos == h.pos}
   return (key,found)
 
 /-- A check that shows the world after each step on the way. What it gives does

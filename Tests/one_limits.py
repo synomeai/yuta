@@ -396,9 +396,9 @@ REFUSED = [
     ('index twice',
      'type Wec[T](n: N) { WNil: Wec[T](Z); WCons(index n: N, T, Wec[T](n)): Wec[T](S(n)); } type R { R(N); } fn f(index n: N, v: Wec[R](S(n)), c: R): (R, Wec[R](n), R, R) { match v { WCons(m, x, r) => (x, r, c, c); } }',
      'f does not use every value as declared'),
-    ('rewrite absent',
-     'law f(a: N, b: N, e: a == a): b == b { rewrite e; refl }',
-     'does not occur in the goal'),
+    ('rewrite absent, and the goal stays wrong',
+     'law f(a: N, b: N, e: a == a): b == Z { rewrite e; refl }',
+     'this rewrite leaves the goal as it is: b == Z'),
     ('index of one case',
      'data Le(a: N, b: N) { LZ(index b: N): Le(Z, b); LS(index a: N, index b: N, Le(a, b)): Le(S(a), S(b)); } law z(n: N, h: Le(n, Z)): n == S(Z) { match h { LZ(x) => refl; } }',
      'the two sides differ:'),
@@ -878,6 +878,7 @@ REFUSED += [
     ("projection cannot change length", VEC + LE + SAME.replace("cut(a,b,r,v)", "cut(a,S(b),r,v)"), "type mismatch"),
 ]
 
+IDLE = "checked\nwarning: %s: this rewrite leaves the goal as it is: "
 # What fills another Spec is known only to those that use it.
 KNOWN = ("Spec T { data Bit { On; Off; } fn bit: Bit; } Spec S { use T; fn p: bit == On; law q: bit == On; } "
          "Impl J : T { fn bit { On } } Impl I : S { %sfn p { refl } } Proof P : S for I { %slaw q { refl } } ")
@@ -894,6 +895,18 @@ ACCEPTED += [
     *((f"a law about a call that gives a resource, {name}", NAMED % case, [], "checked") for name, case in [
         ("named", ("x", " as e")), ("not named", ("x", "")), ("a call inside, named", ("g(x)", " as e")),
         ("a call inside, not named", ("g(x)", ""))]),
+    *((f"what is known of a resource in its cases, {mode or 'as information'}, {goal}", """Library L { data B { A; C; } type R { R1; R2; }
+  fn f(x: B): R { match x { A => R1; C => R2; } }
+  law l(%sx: B, h: f(x) == R1): %s { match f(x) as e { R1 => refl; R2 => absurd(h); } } }""" % (mode, goal), [], "checked")
+      for mode in ("index ", "once ", "") for goal in ("A == A", "f(x) == R1")),
+    # A `rewrite` that finds nothing leaves the proof as it is, with a warning.
+    ("nothing to rewrite", "law f(a: N, b: N, e: a == a): b == b { rewrite e; refl }", [], IDLE % "7:40" + "b == b"),
+    ("the Impl that is used has computed it already", """Library None { }
+Spec T { data Bit { On; Off; } fn bit: Bit; law ok: bit == On; } Impl J : T { fn bit { On } } Proof Q : T for J { law ok { refl } }
+Spec S { use T; fn g(x: Bit): Bit { match x { On => Off; Off => On; } } law test: g(bit) == Off; }
+Impl K : S { use J; } Proof I : S for K { law test { rewrite ok; refl } }""", [], IDLE % "4:54" + "Off == Off"),
+    ("something to rewrite in one of the cases that share a text", "data D { D0; D1; D2; } fn k(d: D, a: N): N { match d { D1 => a; _ => Z; } } "
+     "law f(a: N, d: D, e: a == Z): k(d, a) == Z { match d { D0 => refl; _ => { rewrite e; refl } } }", [], "checked"),
 ]
 REFUSED += [
     ("nobody uses it", KNOWN % ("", ""), "the two sides differ"),
@@ -915,7 +928,7 @@ def call(program, run=()):
         path = pathlib.Path(d) / "Case.yuta"
         path.write_text(text)
         p = subprocess.run([BIN, *(["run", path, "--", *run] if run else [path])], capture_output=True, text=True, timeout=60)
-    return p.returncode, (p.stdout + p.stderr).strip()
+    return p.returncode, (p.stdout + p.stderr).replace(f"{path}:", "").strip()
 
 
 def accepted(case):
