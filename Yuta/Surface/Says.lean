@@ -203,31 +203,43 @@ theorem Says.settle {t : Expr} {f : Expr → R β} {A : (String → Prop) → β
     fun _ g => settleSame g.right.names.closed g.right.defs g.facts q
 
 theorem Made.view {v' : View} (m : Made L v c) (w : v'.w = v.w) (b : v'.bodies = v.bodies) (h : ∀ x ∈ v'.vars, In L 0 x.2.1 ∧ In L 0 x.2.2) : Made L v' c := by
-  obtain ⟨⟨a,b',c,d,e,f,g,h',i⟩,k,l,m,n,o,p,_,res⟩ := m
-  refine ⟨⟨b ▸ a,w ▸ b',c,?_,w ▸ e,f,w ▸ g,w ▸ h',w ▸ i⟩,k,l,m,n,o,p,h,res⟩
+  obtain ⟨⟨a,b',c,d,e,f,g,h',i⟩,k,l,m,n,o,p,_,res,sc⟩ := m
+  refine ⟨⟨b ▸ a,w ▸ b',c,?_,w ▸ e,f,w ▸ g,w ▸ h',w ▸ i⟩,k,l,m,n,o,p,h,res,sc.view w b⟩
   unfold Sorted at *; rw [w]; exact d
 theorem Good.view {v' : View} {θ : SigMap} (g : Good L θ s v c) (w : v'.w = v.w) (b : v'.bodies = v.bodies) (h : ∀ x ∈ v'.vars, El s.fams (θ.act x.2.1) (θ.act x.2.2)) : Good L θ s v' c := by
-  obtain ⟨⟨a,b',c,d,e⟩,f,h',_⟩ := g
-  refine ⟨⟨b ▸ a,w ▸ b',fun k y f l => ?_,w ▸ d,w ▸ e⟩,f,h',h⟩
+  obtain ⟨⟨a,b',c,d,e⟩,f,h',_,captured⟩ := g
+  refine ⟨⟨b ▸ a,w ▸ b',fun k y f l => ?_,w ▸ d,w ▸ e⟩,f,h',h,captured⟩
   obtain ⟨g,S⟩ := c k y f l
   exact ⟨g,S.found,S.front,fun o => S.size (by unfold Hidden at *; rwa [w] at o),fun o => S.rows (by unfold Hidden at *; rwa [w] at o),S.indices⟩
+
+/-- Run a reader in a saved view, then restore the caller's variables. -/
+theorem Says.withView (update : View → View) (m : Made L v c) (world : (update v).w = v.w) (bodies : (update v).bodies = v.bodies)
+    (kv : ∀ x ∈ (update v).vars, In L 0 x.2.1 ∧ In L 0 x.2.2)
+    (jv : ∀ θ, Good L θ s v c → P θ → ∀ x ∈ (update v).vars, El s.fams (θ.act x.2.1) (θ.act x.2.2))
+    (h : Made L (update v) c → Says s (fun θ => P θ ∧ Good L θ s v c) L (update v) c x A B) :
+    Says s P L v c (withReader update x) A B := by
+  have h := h (m.view world bodies kv)
+  have good : ∀ θ, Good L θ s v c → P θ → Good L θ s (update v) c :=
+    fun θ g p => g.view world bodies (jv θ g p)
+  refine ⟨fun r d q => ?_,fun t a ws q => ?_,fun ws q => fun θ g p => h.never ws q θ (good θ g p) ⟨p,g⟩⟩
+  · obtain ⟨L',g,m',a,w⟩ := h.ok r d q
+    refine ⟨L',g,m'.view (v' := v) world.symm bodies.symm fun x i => ⟨(m.vars x i).1.mono g.sub,(m.vars x i).2.mono g.sub⟩,a,fun θ y p => ?_⟩
+    obtain ⟨θ',e,g',b⟩ := w θ (good θ y p) ⟨p,y⟩
+    exact ⟨θ',e,g'.view (v' := v) world.symm bodies.symm fun x i => by rw [e.act (m.vars x i).1,e.act (m.vars x i).2]; exact y.vars x i,b⟩
+  · obtain ⟨L',d,g,tab,m',a,b,w⟩ := h.opened t a ws q
+    refine ⟨L',d,g,tab,m'.view (v' := v) world.symm bodies.symm (fun x i => ⟨(m.vars x i).1.mono g.sub,(m.vars x i).2.mono g.sub⟩),a,b,fun θ y p => ?_⟩
+    obtain ⟨η,e,g',j⟩ := w θ (good θ y p) ⟨p,y⟩
+    exact ⟨η,e,g'.view (v' := v) world.symm bodies.symm fun x i => by rw [e.act (m.vars x i).1,e.act (m.vars x i).2]; exact y.vars x i,j⟩
 
 /-- Reading with more names in scope. -/
 theorem Says.within {vars : List (String × Expr × Expr)} (m : Made L v c) (kv : ∀ x ∈ vars, In L 0 x.2.1 ∧ In L 0 x.2.2)
     (jv : ∀ θ, Good L θ s v c → P θ → ∀ x ∈ vars, El s.fams (θ.act x.2.1) (θ.act x.2.2))
     (h : Made L {v with vars := vars ++ v.vars} c → Says s (fun θ => P θ ∧ Good L θ s v c) L {v with vars := vars ++ v.vars} c x A B) : Says s P L v c (within vars x) A B := by
-  have h := h (m.view rfl rfl fun x i => (List.mem_append.mp i).elim (kv x) (m.vars x))
-  have good : ∀ θ, Good L θ s v c → P θ → Good L θ s {v with vars := vars ++ v.vars} c := fun θ g p =>
-    g.view rfl rfl fun x i => (List.mem_append.mp i).elim (jv θ g p x) (g.vars x)
-  refine ⟨fun r d q => ?_,fun t a ws q => ?_,fun ws q => fun θ g p => h.never ws q θ (good θ g p) ⟨p,g⟩⟩
-  · obtain ⟨L',g,m',a,w⟩ := h.ok r d q
-    refine ⟨L',g,m'.view (v' := v) rfl rfl fun x i => ⟨(m.vars x i).1.mono g.sub,(m.vars x i).2.mono g.sub⟩,a,fun θ y p => ?_⟩
-    obtain ⟨θ',e,g',b⟩ := w θ (good θ y p) ⟨p,y⟩
-    exact ⟨θ',e,g'.view (v' := v) rfl rfl fun x i => by rw [e.act (m.vars x i).1,e.act (m.vars x i).2]; exact y.vars x i,b⟩
-  · obtain ⟨L',d,g,tab,m',a,b,w⟩ := h.opened t a ws q
-    refine ⟨L',d,g,tab,m'.view (v' := v) rfl rfl (fun x i => ⟨(m.vars x i).1.mono g.sub,(m.vars x i).2.mono g.sub⟩),a,b,fun θ y p => ?_⟩
-    obtain ⟨η,e,g',j⟩ := w θ (good θ y p) ⟨p,y⟩
-    exact ⟨η,e,g'.view (v' := v) rfl rfl fun x i => by rw [e.act (m.vars x i).1,e.act (m.vars x i).2]; exact y.vars x i,j⟩
+  exact Says.withView (fun v => {v with vars := vars ++ v.vars}) m rfl rfl
+    (fun x i => (List.mem_append.mp i).elim (kv x) (m.vars x))
+    (fun θ g p x i => (List.mem_append.mp i).elim (jv θ g p x) (g.vars x)) h
+
+#print axioms Says.withView
 
 theorem runWaits {t : Expr} {b : Bool} (h : waits t v c = .ok (b,d)) : d = c ∧ b = UK3.mentions (fun k => (c.waiting.map (·.name)).contains k) t := by
   unfold waits at h; cases h; exact ⟨rfl,rfl⟩
@@ -257,8 +269,8 @@ theorem Says.openUp {t a : Expr} (m : Made L v c) (kt : In L 0 t) (ka : In L 0 a
 /-! ### Binders -/
 
 /-- What was good for the constants of `L` stays so. -/
-theorem Made.back (m : Made L v c) (h : Later c d) : Made L v d := by
-  refine ⟨h.fams ▸ m.known,m.plain,fun n l => Nat.lt_of_lt_of_le (m.fresh n l) h.next,h.parts ▸ m.parts,fun g i => ?_,h.facts ▸ m.facts,fun g i x l => ?_,m.vars,h.names m.reserved⟩
+theorem Made.back (m : Made L v c) (h : Later c d) (same : d.waiting = c.waiting) : Made L v d := by
+  refine ⟨h.fams ▸ m.known,m.plain,fun n l => Nat.lt_of_lt_of_le (m.fresh n l) h.next,h.parts ▸ m.parts,fun g i => ?_,h.facts ▸ m.facts,fun g i x l => ?_,m.vars,h.names m.reserved,same.symm ▸ m.scope⟩
   · rcases h.globs g i with i | ⟨n,_,lt,e⟩ | ⟨n,_,_,e⟩
     · exact ⟨fun n e => Nat.lt_of_lt_of_le ((m.below g i).1 n e) h.next,h.parts ▸ (m.below g i).2⟩
     · exact ⟨fun k e' => by cases freshInj (e.symm.trans e'); exact lt,fun k e' => (freshPart (e.symm.trans e')).elim⟩
@@ -267,8 +279,8 @@ theorem Made.back (m : Made L v c) (h : Later c d) : Made L v d := by
     · exact m.typed g i x l
     · exact (Nat.not_lt_of_le le (m.fresh n (e ▸ l))).elim
     · exact (Nat.not_lt_of_le le (m.reserved.live n (e ▸ l))).elim
-theorem Good.back {θ : SigMap} (m : Made L v c) (g : Good L θ s v c) (h : Later c d) : Good L θ s v d := by
-  refine ⟨h.fams ▸ g.right,h.facts ▸ g.facts,fun x i y l => ?_,g.vars⟩
+theorem Good.back {θ : SigMap} (m : Made L v c) (g : Good L θ s v c) (h : Later c d) (same : d.waiting = c.waiting) : Good L θ s v d := by
+  refine ⟨h.fams ▸ g.right,h.facts ▸ g.facts,fun x i y l => ?_,g.vars,same.symm ▸ g.captured⟩
   rcases h.globs x i with i | ⟨n,le,_,e⟩ | ⟨n,le,_,e⟩
   · exact g.typed x i y l
   · exact (Nat.not_lt_of_le le (m.fresh n (e ▸ l))).elim
@@ -300,10 +312,10 @@ theorem extSet (m : Made L v c) (θ : SigMap) (u : Expr) : Ext L θ (SigMap.set 
 
 theorem Made.more {a : Expr} (m : Made L v c) (k : In L 0 a) : Made (More L c) v (c.more a) := by
   have sub : ∀ k, L k → More L c k := fun _ => .inl
-  have b := m.back (laterMore c a)
+  have b := m.back (laterMore c a) rfl
   refine ⟨b.known,fun k p => .inl (m.plain k p),fun n h => ?_,fun n h => ?_,b.below,fun f i => ⟨(m.facts f i).1.mono sub,(m.facts f i).2.mono sub⟩,fun g i x l => ?_,
     fun x i => ⟨(m.vars x i).1.mono sub,(m.vars x i).2.mono sub⟩,
-    ⟨fun n p => p.elim (m.reserved.live n) (fun e => (waitFresh e).elim),b.reserved.entries,b.reserved.table⟩⟩
+    ⟨fun n p => p.elim (m.reserved.live n) (fun e => (waitFresh e).elim),b.reserved.entries,b.reserved.table⟩,m.scope.mono sub⟩
   · rcases h with h | h
     · exact Nat.lt_succ_of_lt (m.fresh n h)
     · cases freshInj h; exact Nat.lt_succ_self _
@@ -318,7 +330,7 @@ theorem Good.more {a u : Expr} {θ : SigMap} (m : Made L v c) (g : Good L θ s v
     Good (More L c) (SigMap.set θ (freshName c.next) u) s v (c.more a) := by
   have ext := extSet m θ u
   refine ⟨g.right.ext m.known m.plain ext (setClosed g.right.names.closed sh),fun f i => (ext.agree (m.facts f i).1 (m.facts f i).2).mpr (g.facts f i),fun x i y l => ?_,
-    fun x i => by rw [ext.act (m.vars x i).1,ext.act (m.vars x i).2]; exact g.vars x i⟩
+    fun x i => by rw [ext.act (m.vars x i).1,ext.act (m.vars x i).2]; exact g.vars x i,g.captured.ext m.scope ext⟩
   cases i with
   | head => rw [ext.act k,setHere]; exact j
   | tail _ i =>
@@ -436,7 +448,7 @@ theorem Grow.restore (g : Grow L c M d) (m : Made L v c) (md : Made M v d) :
     · exact List.mem_append_right _ (m.reserved.table _ j).2
   constructor
   · refine ⟨m.known,md.plain,?_,?_,?_,g.facts ▸ md.facts,
-      fun x i => md.typed _ (sub x i),md.vars,names⟩
+      fun x i => md.typed _ (sub x i),md.vars,names,md.scope⟩
     · intro n l
       exact (g.added _ l).elim (m.fresh n) fun ⟨_,_,e,_⟩ => (waitFresh e.symm).elim
     · intro n l
@@ -448,7 +460,7 @@ theorem Grow.restore (g : Grow L c M d) (m : Made L v c) (md : Made M v d) :
         exact ⟨fun _ h => (waitFresh (e.symm.trans h)).elim,fun _ h => (waitPart (e.symm.trans h)).elim⟩
       · exact m.below _ i
   · intro θ q
-    exact ⟨g.fams ▸ q.right,g.facts ▸ q.facts,fun x i => q.typed _ (sub x i),q.vars⟩
+    exact ⟨g.fams ▸ q.right,g.facts ▸ q.facts,fun x i => q.typed _ (sub x i),q.vars,q.captured⟩
 
 /-- The opening clause for arbitrary compositions of reading steps. -/
 theorem Says.interpretsOpen {θ : SigMap} {x : R Unit} {A : (String → Prop) → Unit → Prop} {B : SigMap → Unit → Prop} {T : List Waiting → Prop}
@@ -601,7 +613,7 @@ theorem Says.under {γ : Type} {a : Expr} {x : R α} {y : Expr → R β} {accept
   · obtain ⟨r₀,d,p,q⟩ := runBind.mp q
     obtain ⟨rfl,yes⟩ := leaves.ok _ _ p
     obtain ⟨M,g,md,ar,b⟩ := (next r₀ yes).ok _ _ q
-    exact ⟨M,gr.trans g,md,ar,fun θ good p => b θ (good.back m lt) ⟨p,good⟩⟩
+    exact ⟨M,gr.trans g,md,ar,fun θ good p => b θ (good.back m lt rfl) ⟨p,good⟩⟩
   · rcases runError q with q|⟨r₀,d,p,q⟩
     · obtain ⟨rfl,⟨_,q⟩,op⟩ := leaves.opened _ _ _ q
       obtain ⟨_,_,g,_,_,kt,_⟩ := h.opened _ _ _ q
@@ -609,11 +621,11 @@ theorem Says.under {γ : Type} {a : Expr} {x : R α} {y : Expr → R β} {accept
       exact ⟨L,c,.refl _ _,rfl,m,kt,kb,fun θ good _ => ⟨θ,.refl _ _,good,j _ good⟩⟩
     · obtain ⟨rfl,yes⟩ := leaves.ok _ _ p
       obtain ⟨M,e,g,tab,md,kt,kb,j⟩ := (next r₀ yes).opened _ _ _ q
-      exact ⟨M,e,gr.trans g,tab,md,kt,kb,fun θ good p => j θ (good.back m lt) ⟨p,good⟩⟩
+      exact ⟨M,e,gr.trans g,tab,md,kt,kb,fun θ good p => j θ (good.back m lt rfl) ⟨p,good⟩⟩
   · rcases runError q with q|⟨r₀,d,p,q⟩
     · exact (leaves.never _ q).elim
     obtain ⟨rfl,yes⟩ := leaves.ok _ _ p
-    exact fun θ good p => (next r₀ yes).never _ q θ (good.back m lt) ⟨p,good⟩
+    exact fun θ good p => (next r₀ yes).never _ q θ (good.back m lt rfl) ⟨p,good⟩
 
 theorem Says.bodyOf {a : Expr} {r : α} (m : Made L v c) (ka : In L 0 a)
     (h : Says s (Bound s P L v c a) (More L c) v (c.more a) x A B)
@@ -637,7 +649,7 @@ theorem Says.below {a : Expr} {body : Expr → R Expr} {f : Expr → Expr → R 
   refine Says.under m h (belowLeaves _ _ _ _) ?_
   rintro r ⟨d,q,w⟩
   obtain ⟨M,sub,ar,b⟩ := Says.bodyOf m ka h q
-  exact (hf r M d (m.back (laterMore c a)) sub ar w).weaken
+  exact (hf r M d (m.back (laterMore c a) rfl) sub ar w).weaken
     (fun θ _ p => ⟨p.1,p.2,b θ p.1 p.2⟩) (fun _ _ _ _ x => x) (fun _ _ _ _ _ _ _ _ _ _ x => x)
 
 theorem Says.outside {a : Expr} {body : Expr → R (Expr × Expr)} {f : Expr → Option Expr → R β}
@@ -655,7 +667,7 @@ theorem Says.outside {a : Expr} {body : Expr → R (Expr × Expr)} {f : Expr →
   · exact none_
   obtain ⟨t,d,q,w⟩ := ok b rfl
   obtain ⟨M,sub,ar,j⟩ := Says.bodyOf m ka h q
-  exact (some_ b t M d (m.back (laterMore c a)) sub ar w).weaken
+  exact (some_ b t M d (m.back (laterMore c a) rfl) sub ar w).weaken
     (fun θ _ p => ⟨p.1,p.2,j θ p.1 p.2⟩) (fun _ _ _ _ x => x) (fun _ _ _ _ _ _ _ _ _ _ x => x)
 
 #print axioms Says.openUp
@@ -706,15 +718,19 @@ abbrev WithName (L : String → Prop) (c : Case) (k : String) := L k ∨ k = wai
 theorem Made.register (m : Made L v c) (k : In L 0 a) :
     Grow L c (WithName L c) (c.register v p ps b a) ∧ Made (WithName L c) v (c.register v p ps b a) := by
   have sub : ∀ x, L x → WithName L c x := fun _ => .inl
-  have md := m.back (laterRegister (v := v) (p := p) (ps := ps) (b := b) (a := a))
+  have names := (laterRegister (v := v) (p := p) (ps := ps) (b := b) (a := a)).names m.reserved
   refine ⟨⟨laterRegister,sub,fun x l => l.imp_right fun e => ⟨_,Nat.le_refl _,e,?_⟩⟩,
-    md.known,fun x h => sub x (m.plain x h),?_,?_,md.below,
-    fun f i => ⟨(md.facts f i).1.mono sub,(md.facts f i).2.mono sub⟩,?_,
-    fun x i => ⟨(md.vars x i).1.mono sub,(md.vars x i).2.mono sub⟩,
-    ⟨?_,md.reserved.entries,md.reserved.table⟩⟩
+    m.known,fun x h => sub x (m.plain x h),?_,?_,?_,
+    fun f i => ⟨(m.facts f i).1.mono sub,(m.facts f i).2.mono sub⟩,?_,
+    fun x i => ⟨(m.vars x i).1.mono sub,(m.vars x i).2.mono sub⟩,
+    ⟨?_,names.entries,names.table⟩,?_⟩
   · subst x; simp [Waits,Case.register]
-  · intro n l; exact l.elim (md.fresh n) fun e => (waitFresh e.symm).elim
-  · intro n l; exact l.elim (md.parts n) fun e => (waitPart e.symm).elim
+  · intro n l; exact l.elim (m.fresh n) fun e => (waitFresh e.symm).elim
+  · intro n l; exact l.elim (m.parts n) fun e => (waitPart e.symm).elim
+  · intro x i
+    cases i with
+    | head => exact ⟨fun _ eq => (waitFresh eq).elim,fun _ eq => (waitPart eq).elim⟩
+    | tail _ i => exact m.below _ i
   · intro x i src l
     cases i with
     | head => exact k.mono sub
@@ -724,8 +740,12 @@ theorem Made.register (m : Made L v c) (k : In L 0 a) :
       · exact (Nat.lt_irrefl _ (m.reserved.entries _ i _ e)).elim
   · intro n l
     rcases l with l|e
-    · exact md.reserved.live _ l
+    · exact names.live _ l
     · cases waitInj e; exact Nat.lt_succ_self _
+  · intro f i
+    cases i with
+    | head => exact ⟨.inr rfl,rfl,rfl,k.mono sub,fun x j => ⟨(m.vars x j).1.mono sub,(m.vars x j).2.mono sub⟩⟩
+    | tail _ i => exact m.scope.mono sub _ i
 
 theorem Good.register {θ u} (m : Made L v c) (g : Good L θ s v c) (k : In L 0 a)
     (sh : Shut u) (j : El s.fams u (θ.act a)) :
@@ -738,7 +758,7 @@ theorem Good.register {θ u} (m : Made L v c) (g : Good L θ s v c) (k : In L 0 
   have here : η.glob (waitName c.waiting.length) = u := setHere ..
   refine ⟨η,ext,⟨g.right.ext m.known m.plain ext (setClosed g.right.names.closed sh),
     fun f i => (ext.agree (m.facts f i).1 (m.facts f i).2).mpr (g.facts f i),?_,
-    fun x i => by rw [ext.act (m.vars x i).1,ext.act (m.vars x i).2]; exact g.vars x i⟩,here,?_⟩
+    fun x i => by rw [ext.act (m.vars x i).1,ext.act (m.vars x i).2]; exact g.vars x i,?_⟩,here,?_⟩
   · intro x i src l
     cases i with
     | head => rw [ext.act k,here]; exact j
@@ -746,6 +766,13 @@ theorem Good.register {θ u} (m : Made L v c) (g : Good L θ s v c) (k : In L 0 
       rcases l with l|e
       · rw [ext.act (m.typed _ i src l),ext.glob _ l]; exact g.typed _ i src l
       · exact (Nat.lt_irrefl _ (m.reserved.entries _ i _ e)).elim
+  · intro f i
+    cases i with
+    | head =>
+      intro x a
+      rw [ext.act (m.vars x a).1,ext.act (m.vars x a).2]
+      exact g.vars x a
+    | tail _ i => exact g.captured.ext m.scope ext _ i
   · rw [SigMap.act,here,ext.act k]; exact j
 
 #print axioms laterRegister

@@ -136,7 +136,7 @@ theorem known : Known view before.env.families := by
     rcases m with rfl|rfl <;> exact ⟨trivial,Nat.zero_le _⟩
 
 theorem made : Made live view before := by
-  refine ⟨known,fun _ => .inl,?_,?_,?_,fun _ h => (by cases h),?_,?_,?_⟩
+  refine ⟨known,fun _ => .inl,?_,?_,?_,fun _ h => (by cases h),?_,?_,?_,fun _ i => by cases i⟩
   · intro i p
     rcases p with h|e
     · exact (h.1 i rfl).elim
@@ -164,7 +164,7 @@ theorem zv : El s.fams z N :=
 
 theorem good : Good live θ s view before := by
   refine ⟨⟨⟨?_,fun _ _ _ h => by cases h⟩,fun _ _ h => (by cases h),?_,?_,fun _ _ _ h => by cases h⟩,
-    fun _ h => (by cases h),?_,?_⟩
+    fun _ h => (by cases h),?_,?_,fun _ i => by cases i⟩
   · exact ⟨fun k _ => (by simp only [θ]; split <;> simp [Waiting3.Example.constZ,N,z]),fun _ _ h => (by cases h),
       fun _ => ⟨Nat.le_refl _,fun _ _ h => (by simp [θ] at h)⟩,fun _ => rfl,fun _ _ _ => rfl⟩
   · intro k b f h
@@ -267,7 +267,7 @@ def askedName : Option Expr := match compareDifferent view before with
   | .error (.open_ t _ _) => some t
   | _ => none
 
-theorem freshRequest : askedName = some (.global (freshName 3)) := by cbv
+theorem noFreshRequest : askedName = none := by cbv
 
 section
 open Waiting3.Example (A)
@@ -296,20 +296,6 @@ theorem etaGood : Good live θ s etaView before := by
     El.lam ty fun _ _ _ => by simpa [N,z,subst,mapVars] using zv
   simpa [θ,A,N,SigMap.act] using j
 
-theorem etaFresh : etaRequest = some (.global (freshName 3)) := by cbv
-theorem etaNotInterpreted (T : List Reread.Waiting → Prop) (start : T []) :
-    ¬ InterpretsOpen s compareEta etaView live θ T := by
-  intro interprets
-  have run := etaFresh
-  unfold etaRequest at run
-  split at run
-  · rename_i t a ws q
-    cases run
-    obtain ⟨M,η,_,_,_,m,_,kt,_⟩ :=
-      interprets live θ before _ _ _ start (fun _ l => l) (.refl _ _) etaMade etaGood q
-    exact (by decide : ¬ 3 < 1) (m.fresh 3 kt)
-  · cases run
-
 private theorem allSuccess (f : String → R Bool) (xs : List String) (v : View) (c : Case)
     (h : ∀ k, f k v c = .ok (true,c)) : xs.allM f v c = .ok (true,c) := by
   induction xs with
@@ -320,21 +306,28 @@ private theorem allSuccess (f : String → R Bool) (xs : List String) (v : View)
     rw [h]
     exact ih
 
-theorem etaAccepted : (everywhere 256 compareEta etaView before).isOk = true := by
+theorem etaSuccess : (compareEta etaView before).isOk = true := by
   cbv
-  rw [allSuccess]
-  · cbv
-    rw [allSuccess]
-    · cbv
-    · intro k; simp only [List.lookup_cons]; split <;> cbv
-  · intro k; simp only [List.lookup_cons]; split <;> cbv
+  repeat first
+    | (rw [goesOn]; cbv)
+    | (rw [allSuccess]; cbv)
+  all_goals first | (intro k; simp only [List.lookup_cons]; split <;> cbv) | simp
+
+theorem etaPrivate : etaRequest = none := by
+  have h := etaSuccess
+  unfold etaRequest
+  cases e : compareEta etaView before <;> rw [e] at h <;> first | rfl | cases h
+
+theorem etaAccepted : (everywhere 256 compareEta etaView before).isOk = true := by
+  have h := etaSuccess
+  unfold everywhere
+  cases e : compareEta etaView before <;> rw [e] at h <;> first | rfl | cases h
 end
 
 section
 open Waiting3.Example (A constZ)
 
-/-- A previous registration may have a value but be outside the smaller L
-    supplied by Made.back. Reusing it is not allocating a new name. -/
+/-- The original scope must be extended when registering a function. -/
 def previous := before.register view {} ps (branch "Z") A
 def rereadZ := Reread.lambda 64 {} ps (branch "Z") A
 
@@ -348,16 +341,13 @@ theorem reuseOld : rereadZ view previous = .ok ((.global (waitName 0),A),previou
     · cbv
     · split <;> cbv
 
-theorem dormant :
-    Made live view previous ∧ Good live θ s view previous ∧
-    ¬ Says s (fun _ => True) live view previous rereadZ
-      (fun L r => UK3.In L 0 r.1 ∧ r.2 = A) (fun η r => El s.fams (η.act r.1) (η.act A)) := by
-  refine ⟨made.back laterRegister,good.back made laterRegister,fun h => ?_⟩
-  obtain ⟨L,g,_,i,_⟩ := h.ok _ _ reuseOld
-  rcases g.added (waitName 0) i.1 with l | ⟨n,le,e,_⟩
-  · exact (by decide : ¬ 0 < 0) (made.reserved.live 0 l)
-  · cases waitInj e
-    exact (by decide : ¬ 1 ≤ 0) le
+theorem dormantExcluded : ¬ Made live view previous := by
+  intro h
+  have l : live (waitName 0) := (h.scope _ (.head _)).1
+  exact (by decide : ¬ 0 < 0) (made.reserved.live 0 l)
+
+theorem previousScoped : Made (WithName live before) view previous :=
+  (made.register (p := {}) (ps := ps) (b := branch "Z") (a := A) ⟨trivial,trivial⟩).2
 
 /-- Even a live, well-typed slot needs the relation to its source. -/
 def callZ := Expr.app (.global (waitName 0)) z
@@ -387,46 +377,25 @@ theorem unfaithful :
   simp [Agree,z,SigMap.act,OneContext.Many.erase] at bad
   cases bad.ofIntro.2.1
 
-/-- The external entry and its type are unchanged. Nothing in Made or
-    Good checks the environment stored inside the waiting entry. -/
+/-- The external entry and its type are unchanged. InScope checks the environment stored in the waiting entry. -/
 def staleView := {view with vars := [("n",Expr.global (freshName 3),N)]}
 def stale := before.register staleView {} ps (nm "n") A
 
-theorem staleCall :
-    Made (WithName live before) view stale ∧
-    (∃ η, Ext live θ η ∧ Good (WithName live before) η s view stale) ∧
-    goesOn 64 callZ view stale = .ok (some (.global (freshName 3)),stale) := by
-  obtain ⟨m,η,ex,g,_⟩ := unfaithful
-  refine ⟨⟨m.known,m.plain,m.fresh,m.parts,m.below,m.facts,m.typed,m.vars,
-    m.reserved.live,m.reserved.entries,?_⟩,
-    ⟨η,ex,g.right,g.facts,g.typed,g.vars⟩,by cbv⟩
-  intro f i
-  cases List.mem_singleton.mp i
-  exact ⟨⟨0,rfl⟩,.head _⟩
-
-theorem callsNeedScope : ¬ CallsTyped s 64 := by
+theorem staleExcluded : ¬ Made (WithName live before) view stale := by
   intro h
-  obtain ⟨m,⟨η,ex,g⟩,q⟩ := staleCall
-  have j : Is s (Now s (· = η) (WithName live before) view stale) (WithName live before) callZ N := by
-    refine ⟨⟨.inr rfl,trivial⟩,trivial,?_⟩
-    intro ξ p
-    obtain ⟨eq,gd⟩ := p
-    subst ξ
-    have i := gd.typed (⟨waitName 0,⟨reuse,A⟩,.external⟩ : Entry) (.head _) rfl (Or.inr rfl)
-    simp [A,N,SigMap.act,ex.fam,θ] at i
-    simpa [callZ,N,z,UK2.subst,mapVars,SigMap.act,ex.fam,θ] using i.app zv
-  obtain ⟨M,gr,md,k,_⟩ := (h m j (by cbv)).ok _ _ q
-  exact (by decide : ¬ 3 < 1) (md.fresh 3 (k _ rfl))
+  have l : WithName live before (freshName 3) := ((h.scope _ (.head _)).2.2.2.2 _ (.head _)).1
+  exact (by decide : ¬ 3 < 1) (h.fresh 3 l)
 end
 
-#print axioms staleCall
-#print axioms callsNeedScope
+#print axioms staleExcluded
+#print axioms previousScoped
 #print axioms reuseOld
-#print axioms dormant
+#print axioms dormantExcluded
 #print axioms unfaithful
 #print axioms etaAccepted
-#print axioms etaNotInterpreted
-#print axioms etaFresh
+#print axioms noFreshRequest
+#print axioms etaSuccess
+#print axioms etaPrivate
 #print axioms escaped
 #print axioms keptGood
 #print axioms reserved

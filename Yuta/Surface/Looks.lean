@@ -173,14 +173,15 @@ private theorem laterError {p ps b a v c e} (q : later p ps b a v c = .error e) 
 
 open OneContext.Moves (El Shut)
 theorem Says.later {s : Sig} {P : SigMap → Prop} {L v c p ps b a}
-    (m : Made L v c) (ka : In L 0 a) (live : ∀ f ∈ c.waiting, L f.name)
+    (m : Made L v c) (ka : In L 0 a)
     (value : ∀ θ, Good L θ s v c → P θ → ∃ u, Shut u ∧ El s.fams u (θ.act a)) :
     Says s P L v c (Reread.later p ps b a) (fun L r => In L 0 r.1 ∧ r.2 = a)
       fun θ r => El s.fams (θ.act r.1) (θ.act a) where
   ok r d q := by
     rcases laterRun q with ⟨rfl,f,i,hit,rfl⟩ | ⟨rfl,rfl⟩
-    · refine ⟨L,.refl _ _,m,⟨live f i,rfl⟩,fun θ g _ => ⟨θ,.refl _ _,g,?_⟩⟩
-      have j := g.typed _ (m.reserved.table f i).2 rfl (live f i)
+    · have live := (m.scope f i).1
+      refine ⟨L,.refl _ _,m,⟨live,rfl⟩,fun θ g _ => ⟨θ,.refl _ _,g,?_⟩⟩
+      have j := g.typed _ (m.reserved.table f i).2 rfl live
       change El _ (θ.act (.global f.name)) (θ.act a)
       rw [SigMap.act]
       exact j.conv (((WaitingProof.sameWaitingSpec hit).2 rfl).type.agree g.fits)

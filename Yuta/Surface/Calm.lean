@@ -242,7 +242,6 @@ theorem calms : ∀ n, Calms n
 /-- **Nothing waits in a body without `fn(...)`.** -/
 theorem Calm.rests {s : Sig} {body : Syn} (no : noFn body = true) (v : View) (a : Expr) : Rests s v body a := by
   have h := (calms deep).check body a no v
-  have none_ : Filled s [] := fun _ h => by cases h
-  exact ⟨fun c u b ws z q => (h c z).2.1 _ _ _ q ▸ none_,fun c ws z q => (h c z).2.2 _ q ▸ none_,fun c r d z q => (h c z).1 _ _ q⟩
+  exact ⟨fun c r d z q => (h c z).1 _ _ q⟩
 #print axioms Calm.rests
 end Surface.Reread

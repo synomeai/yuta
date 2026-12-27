@@ -950,7 +950,9 @@ def equalAt (fuel : Nat) (a l r : Expr) : R Bool :=
   match ← settle a with
   | .pi _ _ x t =>
     let c ← fresh x
-    equalAt fuel (subst [c] t) (.app l c) (.app r c)
+    -- A case about this argument belongs to this comparison. Replaying
+    -- the caller could give its name to a different binder.
+    equal.holds (equalAt fuel (subst [c] t) (.app l c) (.app r c))
   | _ => return false
 
 /-- Whether the kernel term `t` of the type `a` is what `body` says in this case. -/

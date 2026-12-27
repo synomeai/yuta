@@ -209,6 +209,24 @@ structure Reserved (L : String → Prop) (c : Case) : Prop where
   table : ∀ f ∈ c.waiting, (∃ n, f.name = waitName n) ∧
     (⟨f.name,⟨reuse,f.type⟩,.external⟩ : UK2.Entry) ∈ c.env.globals
 
+/-- A closure in the table belongs to this world, its name has a
+    denotation, and every value it captured is still in scope. -/
+def InScope (L : String → Prop) (v : View) (ws : List Waiting) : Prop :=
+  ∀ f ∈ ws, L f.name ∧ f.view.w = v.w ∧ f.view.bodies = v.bodies ∧
+    In L 0 f.type ∧ ∀ x ∈ f.view.vars, In L 0 x.2.1 ∧ In L 0 x.2.2
+
+theorem InScope.mono {L M v ws} (h : InScope L v ws) (sub : ∀ k, L k → M k) :
+    InScope M v ws := by
+  intro f i
+  obtain ⟨l,w,b,k,vars⟩ := h f i
+  exact ⟨sub _ l,w,b,k.mono sub,fun x j => ⟨(vars x j).1.mono sub,(vars x j).2.mono sub⟩⟩
+
+theorem InScope.view {L v v' ws} (h : InScope L v ws) (w : v'.w = v.w)
+    (b : v'.bodies = v.bodies) : InScope L v' ws := by
+  intro f i
+  obtain ⟨l,u,r,k,vars⟩ := h f i
+  exact ⟨l,u.trans w.symm,r.trans b.symm,k,vars⟩
+
 /-- What a case is made of. The names in `L` have a value. -/
 structure Made (L : String → Prop) (v : View) (c : Case) : Prop where
   known : Known v c.env.families
@@ -220,6 +238,19 @@ structure Made (L : String → Prop) (v : View) (c : Case) : Prop where
   typed : ∀ g ∈ c.env.globals, g.source = .external → L g.name → In L 0 g.binding.ty
   vars : ∀ x ∈ v.vars, In L 0 x.2.1 ∧ In L 0 x.2.2
   reserved : Reserved L c
+  scope : InScope L v c.waiting
+
+/-- Captured local values remain typed in the interpretation used to
+    call a waiting function, even after the calling view has changed. -/
+def Captured (s : Sig) (θ : SigMap) (ws : List Waiting) : Prop :=
+  ∀ f ∈ ws, ∀ x ∈ f.view.vars, El s.fams (θ.act x.2.1) (θ.act x.2.2)
+
+theorem Captured.ext {s v ws} (h : Captured s θ ws) (scope : InScope L v ws)
+    (e : Ext L θ η) : Captured s η ws := by
+  intro f i x j
+  obtain ⟨kx,ka⟩ := (scope f i).2.2.2.2 x j
+  rw [e.act kx,e.act ka]
+  exact h f i x j
 
 /-- `θ` gives every constant of the case a closed member of its type, and the
 equations of the case hold. -/
@@ -228,6 +259,7 @@ structure Good (L : String → Prop) (θ : SigMap) (s : Sig) (v : View) (c : Cas
   facts : Holds θ c.facts
   typed : ∀ g ∈ c.env.globals, g.source = .external → L g.name → El s.fams (θ.glob g.name) (θ.act g.binding.ty)
   vars : ∀ x ∈ v.vars, El s.fams (θ.act x.2.1) (θ.act x.2.2)
+  captured : Captured s θ c.waiting
 
 theorem Good.fits {s v c} (g : Good L θ s v c) : Fits θ v c := ⟨g.right.names,g.right.defs,g.facts⟩
 theorem familyOf {env : UK2.Env} {k f} (h : UK2.family env k = .ok f) : ∃ b, env.families.lookup k = some (b,f) := by
@@ -253,9 +285,9 @@ theorem Good.settles (g : Good L θ s v c) {t u} (h : settle t v c = .ok (u,d)) 
   exact settleSame g.fits.names.closed g.fits.defs g.fits.facts p
 
 theorem Made.learn (m : Made L v c) {a b} (ka : In L 0 a) (kb : In L 0 b) : Made L v {c with facts := c.facts ++ [(a,b)]} :=
-  ⟨m.known,m.plain,m.fresh,m.parts,m.below,fun f i => (List.mem_append.mp i).elim (m.facts f) fun i => by cases List.mem_singleton.mp i; exact ⟨ka,kb⟩,m.typed,m.vars,⟨m.reserved.live,m.reserved.entries,m.reserved.table⟩⟩
+  ⟨m.known,m.plain,m.fresh,m.parts,m.below,fun f i => (List.mem_append.mp i).elim (m.facts f) fun i => by cases List.mem_singleton.mp i; exact ⟨ka,kb⟩,m.typed,m.vars,⟨m.reserved.live,m.reserved.entries,m.reserved.table⟩,m.scope⟩
 theorem Good.learn (g : Good L θ s v c) {a b} (h : Agree θ a b) : Good L θ s v {c with facts := c.facts ++ [(a,b)]} :=
-  ⟨g.right,fun f i => (List.mem_append.mp i).elim (g.facts f) fun i => by cases List.mem_singleton.mp i; exact h,g.typed,g.vars⟩
+  ⟨g.right,fun f i => (List.mem_append.mp i).elim (g.facts f) fun i => by cases List.mem_singleton.mp i; exact h,g.typed,g.vars,g.captured⟩
 
 /-- What learning an equation leaves alone. -/
 def Beside (c d : Case) : Prop := d.parts = c.parts ∧ d.env = c.env ∧ d.next = c.next
@@ -341,8 +373,8 @@ theorem partGood {a x t} (h : part a v c = .ok (x,d)) (m : Made L v c) (g : Good
   have ext : Ext L θ (SigMap.set θ (partName c.parts) t) := ⟨rfl,fun k o => setThere fun e => new (e ▸ o)⟩
   have cl := setClosed (k := partName c.parts) g.right.names.closed sh
   have sub : ∀ k, L k → L k ∨ k = partName c.parts := fun _ => .inl
-  refine ⟨fun k => L k ∨ k = partName c.parts,_,sub,ext,⟨m.known,fun k p => .inl (m.plain k p),?_,?_,?_,?_,?_,fun x i => ⟨(m.vars x i).1.mono sub,(m.vars x i).2.mono sub⟩,?_⟩,
-    ⟨g.right.ext m.known m.plain ext cl,?_,?_,fun x i => by rw [ext.act (m.vars x i).1,ext.act (m.vars x i).2]; exact g.vars x i⟩,by simp only [SigMap.act]; exact setHere ..,.inr rfl,rfl,rfl,rfl⟩
+  refine ⟨fun k => L k ∨ k = partName c.parts,_,sub,ext,⟨m.known,fun k p => .inl (m.plain k p),?_,?_,?_,?_,?_,fun x i => ⟨(m.vars x i).1.mono sub,(m.vars x i).2.mono sub⟩,?_,m.scope.mono sub⟩,
+    ⟨g.right.ext m.known m.plain ext cl,?_,?_,fun x i => by rw [ext.act (m.vars x i).1,ext.act (m.vars x i).2]; exact g.vars x i, g.captured.ext m.scope ext⟩,by simp only [SigMap.act]; exact setHere ..,.inr rfl,rfl,rfl,rfl⟩
   · intro n h; exact h.elim (m.fresh n) fun e => (freshPart e).elim
   · intro n h
     rcases h with h | h
@@ -689,25 +721,27 @@ theorem shapesSteady {t a r} (q : shapes t a v c = .ok r) : ∀ x ∈ r.1, Stead
 /-- Keeping a table changes no previous obligations. This is the precise
     additional typing obligation for a fixed interpretation and live set. -/
 theorem Good.keep_iff (g : Good L θ s v c) (ws : List Waiting) :
-    Good L θ s v (c.keep ws) ↔
+    Good L θ s v (c.keep ws) ↔ Captured s θ ws ∧
     ∀ f ∈ ws.take (ws.length - c.waiting.length), L f.name →
       El s.fams (θ.glob f.name) (θ.act f.type) := by
   constructor
-  · intro h f mem l
+  · intro h
+    refine ⟨h.captured,?_⟩
+    intro f mem l
     exact h.typed ⟨f.name,⟨reuse,f.type⟩,.external⟩
       (List.mem_append_left _ (List.mem_map.mpr ⟨f,mem,rfl⟩)) rfl l
-  · intro added
-    refine ⟨g.right,g.facts,?_,g.vars⟩
+  · rintro ⟨captured,added⟩
+    refine ⟨g.right,g.facts,?_,g.vars,captured⟩
     intro x mem ext l
     rcases List.mem_append.mp mem with m|m
     · obtain ⟨f,i,rfl⟩ := List.mem_map.mp m
       exact added f i l
     · exact g.typed x m ext l
 
-theorem Made.keep (m : Made L v c) (ws : List Waiting) (names : Reserved L (c.keep ws))
+theorem Made.keep (m : Made L v c) (ws : List Waiting) (names : Reserved L (c.keep ws)) (scope : InScope L v ws)
     (added : ∀ f ∈ ws.take (ws.length - c.waiting.length),
       ((∀ n, f.name ≠ freshName n) ∧ ∀ n, f.name ≠ partName n) ∧ In L 0 f.type) : Made L v (c.keep ws) := by
-  refine ⟨m.known,m.plain,m.fresh,m.parts,?_,m.facts,?_,m.vars,names⟩
+  refine ⟨m.known,m.plain,m.fresh,m.parts,?_,m.facts,?_,m.vars,names,scope⟩
   · intro x mem
     rcases List.mem_append.mp mem with h|h
     · obtain ⟨f,i,rfl⟩ := List.mem_map.mp h
@@ -751,7 +785,7 @@ theorem Covered.withTable (D : Declared s) (full : s.holes = []) {x : R Unit} {T
       have le := fun k p => sub k (w k p)
       have tab' : T e'.waiting := keep.1.symm ▸ (show T (e.keep ws).waiting from tab)
       exact ⟨y,i,e',run,L'',η',⟨tab',keep.2.trans st.2⟩,fun k p => w' k (le k p),
-        (ext.trans ex w).trans ext' le,m''.again n,⟨g''.right,g''.facts,g''.typed,g''.vars⟩⟩)
+        (ext.trans ex w).trans ext' le,m''.again n,⟨g''.right,g''.facts,g''.typed,g''.vars,g''.captured⟩⟩)
     h ⟨L,θ,⟨start,rfl⟩,fun _ h => h,.refl _ _,m,g⟩
   exact ⟨e,L',θ',st,w,x,m',g',r⟩
 
@@ -772,12 +806,9 @@ theorem Covered.good (D : Declared s) (full : s.holes = []) {x : R Unit} (still 
 end
 #print axioms Covered.withTable
 #print axioms Covered.good
-/-- What the comparison of a body rests on: where a case is asked for or left
-out, each function that waits then has a value. There is none for a body whose
-functions wait for no argument. -/
+/-- The successful branch of a comparison that leaves no waiting names.
+    Requests and contradictions are handled by the reading itself. -/
 structure Rests (s : Sig) (v : View) (body : Syn) (a : Expr) : Prop where
-  opened : ∀ c u b ws, c.waiting = [] → check deep body a v c = .error (.open_ u b ws) → Filled s ws
-  never : ∀ c ws, c.waiting = [] → check deep body a v c = .error (.never ws) → Filled s ws
   done : ∀ c r d, c.waiting = [] → check deep body a v c = .ok (r,d) → d.waiting = []
 
 
