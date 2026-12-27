@@ -161,7 +161,7 @@ theorem sameWaitingLooks (p ps b a f) : Looks (sameWaiting p ps b a f) := by
   refine Looks.allM (fun x => ?_) _
   looks
 
-private theorem laterError {p ps b a v c e} (q : later p ps b a v c = .error e) :
+theorem laterError {p ps b a v c e} (q : later p ps b a v c = .error e) :
     ∃ m, e = .wrong m := by
   unfold later at q
   rcases runError q with q | ⟨_,_,r,q⟩
@@ -295,6 +295,10 @@ private theorem everywhereFinal (x : R Unit) : ∀ n, NoRequest (everywhere n x)
           cases a : everywhere n x v {s with next := c.next} with
           | ok => rw [a] at q; cases q
           | error => rw [a] at q; cases q; exact ih _ _ _ a
+
+theorem everywhereError {x : R Unit} {n v c e} (q : everywhere n x v c = .error e) :
+    (∃ m, e = .wrong m) ∨ e = .impossible :=
+  everywhereFinal x n v c e q
 
 private theorem finalState {x : Except Stop Unit} {r : Unit} {c d : Case}
     (q : (x >>= fun _ => pure ((),c)) = .ok (r,d)) : d = c := by

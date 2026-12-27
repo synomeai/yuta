@@ -296,22 +296,10 @@ theorem etaGood : Good live θ s etaView before := by
     El.lam ty fun _ _ _ => by simpa [N,z,subst,mapVars] using zv
   simpa [θ,A,N,SigMap.act] using j
 
-private theorem allSuccess (f : String → R Bool) (xs : List String) (v : View) (c : Case)
-    (h : ∀ k, f k v c = .ok (true,c)) : xs.allM f v c = .ok (true,c) := by
-  induction xs with
-  | nil => rfl
-  | cons k ks ih =>
-    rw [List.allM]
-    change Except.bind (f k v c) _ = _
-    rw [h]
-    exact ih
-
 theorem etaSuccess : (compareEta etaView before).isOk = true := by
   cbv
-  repeat first
-    | (rw [goesOn]; cbv)
-    | (rw [allSuccess]; cbv)
-  all_goals first | (intro k; simp only [List.lookup_cons]; split <;> cbv) | simp
+  repeat (rw [goesOn]; cbv)
+  all_goals simp
 
 theorem etaPrivate : etaRequest = none := by
   have h := etaSuccess
@@ -333,13 +321,6 @@ def rereadZ := Reread.lambda 64 {} ps (branch "Z") A
 
 theorem reuseOld : rereadZ view previous = .ok ((.global (waitName 0),A),previous.more N) := by
   cbv
-  rw [allSuccess]
-  · cbv
-  · intro k
-    simp only [List.lookup_cons]
-    split
-    · cbv
-    · split <;> cbv
 
 theorem dormantExcluded : ¬ Made live view previous := by
   intro h

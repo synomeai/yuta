@@ -28,57 +28,14 @@ theorem asks (t) : work t v frame = .error (.open_ tag N [slot]) := by
 
 theorem plan : shapes tag N v kept = .ok ([tagShape tag "N" 0,tagShape tag "N" 1],kept) := by cbv
 
-def localTest (x : String) : R Bool := do
-  match v.vars.lookup x,slot.view.vars.lookup x with
-  | some (t,a),some (u,b) =>
-    return (← settle t) == (← settle u) && (← settle a) == (← settle b)
-  | none,none => return true
-  | _,_ => return false
-
-theorem everyTest {view : View} {c : Case} {f : String → R Bool} {names : List String}
-    (one : ∀ x, f x view c = .ok (true,c)) :
-    List.allM f names view c = .ok (true,c) := by
-  induction names with
-  | nil => rfl
-  | cons x xs ih =>
-    rw [List.allM]
-    exact runBind.mpr ⟨_,_,one x,ih⟩
-
-theorem testTrue (q : Expr) (h : q = z ∨ q = yes) (x : String) :
-    localTest x v ((atValue q).more N) = .ok (true,(atValue q).more N) := by
-  unfold localTest
-  change (match v.vars.lookup x,v.vars.lookup x with
-    | some (t,a),some (u,b) => do
-      return (← settle t) == (← settle u) && (← settle a) == (← settle b)
-    | none,none => pure true
-    | _,_ => pure false : R Bool) v _ = _
-  cases eq : v.vars.lookup x with
-  | none => rfl
-  | some z' =>
-    have mem := lookupMem eq
-    simp only [Request5.v,List.mem_cons,List.not_mem_nil,or_false,Prod.mk.injEq] at mem
-    rcases mem with ⟨_,rfl⟩|⟨_,rfl⟩|⟨_,rfl⟩ <;> rcases h with rfl|rfl <;> cbv
-
 theorem left : check deep src N v (atValue z) = .ok (yes,(atValue z).more N) := by
   cbv
-  rw [everyTest]
-  · cbv
-  · exact testTrue z (.inl rfl)
 
 theorem right : check deep src N v (atValue yes) = .ok (z,(atValue yes).more N) := by
   cbv
-  rw [everyTest]
-  · cbv
-  · exact testTrue yes (.inr rfl)
 
 theorem run : everywhere 256 (work target) v frame = .ok ((),frame) := by
   cbv
-  rw [everyTest]
-  · cbv
-    rw [everyTest]
-    · cbv
-    · exact testTrue yes (.inr rfl)
-  · exact testTrue z (.inl rfl)
 
 inductive Outcome : Facts → Expr → Prop where
   | zero : Outcome [(tag,z)] yes

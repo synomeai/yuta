@@ -1,5 +1,5 @@
 import research.Right.Retry6
-import Yuta.Surface.Capture
+import Yuta.Surface.Coverage
 import Tests.SourceMeaning
 open Surface Surface.Reread
 namespace Right.Empty7
@@ -33,11 +33,21 @@ def test := Syn.bind {} none (.var {} "make") none
   (.call {} (nm "wrap") [fn "" (fn "y" (inner ""))])
   (branch (useMake "Z") (useMake "S") (nm "Z"))
 def work := sameBody {} "test" test N z
-def Missing := (inner "").refs ["y"] = ["Z","S","Z"]
+theorem visible : (inner "").refs ["y"] = ["Z","","S","Z"] := by cbv
+
+/-- Only the empty equation name is absent. An actual empty variable
+can still be introduced by a parameter, a match pattern or a let. -/
+theorem bindings :
+    (fn "" (nm "")).refs [] = [] ∧
+    (Syn.cases {} (nm "z") "" [(.var {} "",nm "")]).refs [] = ["z"] ∧
+    (Syn.bind {} none (.var {} "") none (nm "z") (nm "")).refs [] = ["z"] ∧
+    (Syn.cases {} (nm "z") "" [(.wild {},nm "")]).refs [] = ["z",""] ∧
+    (Syn.cases {} (nm "z") "eq" [(.wild {},nm "eq")]).refs [] = ["z"] := by
+  repeat' first | constructor | cbv
 
 theorem actual : Meaning.evalAt mods 32 "M" args test = some (.con "S" []) := by cbv
 
-theorem accepted (miss : Missing) : everywhere 256 work start before = .ok ((),before) := by
+theorem rejected : (everywhere 256 work start before).isOk = false := by
   cbv
   rw [term]
   cbv
@@ -46,10 +56,6 @@ theorem accepted (miss : Missing) : everywhere 256 work start before = .ok ((),b
   rw [term]
   cbv
   rw [goesOn]
-  cbv
-  unfold Missing at miss
-  cbv at miss
-  rw [miss]
   cbv
   all_goals simp
 
@@ -89,24 +95,15 @@ theorem readsEmpty : Judgement.Uses "" false (inner "") := by
       (by intro d m; simpa [D,language,marks] using m.2) .nil
   exact .arm (.hit pat) .none rfl .name
 
-theorem missingCapture (miss : Missing) : ¬ Judgement.Covers ps (inner "") := by
-  intro h
-  have mem := h "" (by decide) readsEmpty
-  change "" ∈ (inner "").refs ["y"] at mem
-  unfold Missing at miss
-  simp [miss] at mem
+theorem captured : "" ∈ (inner "").refs ["y"] :=
+  Judgement.covers ps (inner "") "" (by decide) readsEmpty
 
 def withValue (u : Expr) := {env with vars := [("",u,N)]}
 def entry : Reread.Waiting :=
   ⟨waitName 0,withValue z,before.toFrame,{},ps,inner "",A⟩
 
-theorem reused (miss : Missing) :
-    sameWaiting {} ps (inner "") A entry (withValue yes) before = .ok (true,before) := by
-  cbv
-  unfold Missing at miss
-  cbv at miss
-  rw [miss]
-  cbv
+theorem separate :
+    sameWaiting {} ps (inner "") A entry (withValue yes) before = .ok (false,before) := by cbv
 
 theorem different :
     called deep entry z env before = .ok (z,before) ∧
@@ -184,22 +181,17 @@ theorem noDerivation : ¬ Judgement.Reads D (facts θ before.facts) (inputs θ s
   cases q
   simp [marks] at mark
 
-theorem noExtraction (miss : Missing) :
-    ¬ Judgement.Extracts s marks (fun _ _ _ => True) := by
-  intro h
-  exact noDerivation (h here rfl ⟨trivial,by rintro _ rfl; rw [show θ.act N = N by cbv]; exact Kept3.zv.ty⟩
-    trivial (accepted miss) trivial)
-
-#print axioms missingCapture
-#print axioms reused
+#print axioms bindings
+#print axioms visible
+#print axioms captured
+#print axioms separate
 #print axioms different
-#print axioms accepted
+#print axioms rejected
 #print axioms notRests
 #print axioms noDerivation
-#print axioms noExtraction
 
-/- When one starts with an arbitrary table, even the empty-name issue
-and opacity of refs can be avoided. A typed entry must also stand for
+/- When one starts with an arbitrary table, the result does not depend on
+any free-name calculation. A typed entry must also stand for
 its own body. Here it computes flip but is interpreted as const Z. -/
 section
 open Kept3 (callZ)
@@ -277,10 +269,8 @@ def run : IO Unit := do
       let accepted := (everything ms b).isOk
       IO.println s!"capture={repr x} refs={repr ((inner x).refs ["y"])} accepted={accepted} kernel={kernel} source={observed}"
       unless kernel == expected && observed == some "S" &&
-          accepted == (if x == "" then expected == "Z" else expected == "S") do
+          accepted == (expected == "S") do
         throw (IO.userError "comparison changed")
-  unless (inner "").refs ["y"] == ["Z","S","Z"] && (everywhere 256 work start before).isOk do
-    throw (IO.userError "check the Missing hypothesis and the run again")
 end Right.Empty7
 
 def main := Right.Empty7.run
