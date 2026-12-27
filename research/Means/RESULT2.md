@@ -7,7 +7,7 @@
 | 空の Proof | 名前の衝突だけで警告 | 警告なし |
 | 対 (A,A) と (A,Z) | A を入力として偽と表示 | weaker のみ。該当方向の反例行なし |
 
-**取り込み判断**　個別例、無作為試験、Tests/search.py に合格。全体試験を続けている。
+**取り込み判断**　**この修正をまとめて main に入れてよい。** 反例の入力と警告の誤りは今回の試験で0件。強弱・同値からの後退もなく、全体試験は24項目すべて通った。
 
 ## 何を検査したか
 
@@ -32,4 +32,13 @@
 python3 -B research/Means/recheck.py .work/before
 ```
 
-`lake build Yuta yuta Tests` 成功（652 jobs）。[Tests/search.py](../../Tests/search.py) の全試験が成功。関数を1段以上経由する例、空の Proof、逆向きの強弱、矛盾の証明が作れない対の例を含む。
+[回帰試験](../../Tests/search.py) の `joint_cases` には参照をたどる例、空の Proof、逆向きの強弱、矛盾の証明が作れない対の例も入れた。a/b は次の命令で MN の A と今回の Z を比較できる。
+
+```sh
+m=research/Means
+for y in ../MN/.lake/build/bin/yuta .lake/build/bin/yuta; do
+  python3 -B research/Evidence/limit.py "$y" compare "$m/a.yuta" "$m/i.yuta" "$m/eq.yuta" -- "$m/b.yuta"
+done
+```
+
+`lake build Yuta yuta Tests` は652ジョブ成功。`python3 Tests/run.py` は24/24成功。どちらも turn.py 経由、同時実行1、LEAN_NUM_THREADS=2、合計メモリ上限4 GiB。ビルドの時間上限は20分、全体試験は90分とした。核と受理定理の文に変更はない。
