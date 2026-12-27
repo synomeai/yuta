@@ -109,7 +109,11 @@ def main():
         jobs.append(("examples", d, text.replace(a, b, 1), w))
     for f in sorted(HERE.glob("*/Spec.yuta")):
         if f.parent.name not in ("Parser", "Codegen"):
-            jobs.append(("as they are", f.parent.name, f.read_text(), ""))
+            # With the files beside it that it uses.
+            text = f.read_text()
+            used = [f.with_name(m + ".yuta") for m in re.findall(r"\buse (\w+);", text)]
+            text = "\n".join([g.read_text() for g in used if g.exists()] + [text])
+            jobs.append(("as they are", f.parent.name, text, ""))
     fast = [j for j in jobs if j[0] != "as they are"]
     with ThreadPoolExecutor(4) as pool:
         rows = list(pool.map(case, fast))
