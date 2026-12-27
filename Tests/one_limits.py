@@ -752,6 +752,14 @@ ACCEPTED += [
     ("the constructor that a part shows", SHOWN % "fn a { I.K }", [], None),
 ]
 REFUSED += [
+    *((f"no type after a colon, {where}", program, "unknown type missing") for where, program in [
+        ("in what fills a Spec", "Spec Q { data B { T; } fn f(b: B): B; } Impl I : Q { fn f(_: missing) { T } }"),
+        ("in a function", "fn f(_: missing): B { T }"),
+        ("in fn", "fn at(g: B -> B): B { g(T) } fn h: B { at(fn(_: missing) { T }) }"),
+        ("in a law", "law l(_: missing): T == T { refl }"),
+        ("in an index", "data D(_: missing) { C: D(T); }"),
+        ("in a field", "data D { C(_: missing); }"),
+        ("in a function type", "fn f(g: (_: missing) -> B): B { T }")]),
     ("a type as a value", "data D { C; H; } fn f(D): D { D }", "D is not a constructor of"),
     ("a parameter by the name of its type", "data D { D; H; } fn f(D): D { D } law l: f(H) == H { refl }", "the two sides differ"),
     ("another type for a parameter of fn", "fn at(g: B -> B): B { g(T) } fn h: B { at(fn(N) { T }) }", "was expected"),

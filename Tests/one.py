@@ -418,13 +418,6 @@ with tempfile.TemporaryDirectory() as d:
                     "Proof R : Exchange for M { use I; use I'; law movedT(s) { match s { I.C(b) => Is(b); } } law f_same(x) { refl } law k_same(s, t, h, b) { Is(b) } "
                     "law m_same(s, t, h, u, v, i) { refl } law u_same { Is(L) } }")
     accepts(["--exchange", old, impl, "--", old, impl, "--", path], says="exchangeable")
-    # What stands behind `_:` is a type, also where a small name alone would be a parameter.
-    for text, name in (("Spec M { fn f[B]: B -> B { fn(_: x) { x } } }", "x"),
-                       ("Spec M { data B { L; H; } fn f(B): B; } Impl I : M { fn f(_: missing) { L } }", "missing"),
-                       ("Spec M { data B { L; H; } fn f(b: B): B { b } law r(b: B): f(b) == b { refl } law s(_: missing): L == L { refl } }", "missing")):
-        path.write_text(text)
-        code, out = call([path])
-        assert code == 1 and f"unknown type {name}" in out, (text, out)
     # The order in which modules are read is no part of what a name means.
     for p, x in ((old, "use A; use C;"), (new, "use C; use A;")):
         p.write_text("Library A { data X { K; L; } } Library C { data Y { K; } } Spec P { %s fn f(X): X; law l: f(K) == K; law m(y: Y): y == K; }" % x)

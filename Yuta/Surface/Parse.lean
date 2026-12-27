@@ -199,7 +199,7 @@ partial def sum : P Syn := do
   | "fn" =>
     discard next
     want "("
-    let ps ← sepBy ")" declared
+    let ps ← sepBy ")" (param true)
     checkParams ps
     return .lam t.pos ps (← block)
   | "(" => parens
@@ -221,7 +221,7 @@ partial def sum : P Syn := do
 parenthesised list before an arrow is a parameter list. -/
 partial def parens : P Syn := do
   let p := (← next).pos
-  let ps ← sepBy ")" param
+  let ps ← sepBy ")" (param false)
   typed ps
   let t ← peek
   if t.text == "->" || t.text == "-o" then
@@ -238,8 +238,11 @@ where
     | a::ps => return .tuple p a (← nest p ps)
     | [] => fail p "empty parentheses"
 
-/-- `own` says that a small name alone is the parameter, and not its type. -/
-partial def param (own := false) : P Param := do
+/-- **The name of a parameter, read here and nowhere else.** With a colon the
+name is in front of it. Without one, a lone small name is the parameter where a
+body follows (`body`), and anything else is its type. Such a parameter has no
+name: one is never made from the type. -/
+partial def param (body := false) : P Param := do
   let u ← usage
   let p := (← peek).pos
   if (← peek).word && (← peekAt 1).text == ":" then
@@ -247,14 +250,9 @@ partial def param (own := false) : P Param := do
     want ":"
     return .mk p u x (some (← expr))
   if ← eat "_" then return .mk p u "" none
-  match ← expr with
-  | .name q y [] => if own && !isUpper y then return .mk p u y none else return .mk p u "" (some (.name q y []))
-  | t => return .mk p u "" (some t)
-
-/-- **The name of a parameter, read here and nowhere else.** In front of a body a
-lone small name is the parameter. Anything else is its type, and the parameter
-has no name: one is never made from the type. -/
-partial def declared : P Param := param true
+  let e ← expr
+  if body then if let .name _ x [] := e then if !isUpper x then return .mk p u x none
+  return .mk p u "" (some e)
 
 partial def arms (eq : Option (Pos × String)) : P (List (Pat × Syn)) := do
   if ← eat "}" then return []
@@ -305,7 +303,7 @@ private partial def ctors : P (List Ctor) := do
   let (p,x) ← nameOrNumeral
   if x.contains '.' then fail p s!"{x} is a name of another module; write a name without a dot here"
   unless isUpper x do fail p s!"constructor {x} must start with a capital letter"
-  let fields ← if ← eat "(" then sepBy ")" param else pure []
+  let fields ← if ← eat "(" then sepBy ")" (param false) else pure []
   typed fields
   checkParams fields
   let result ← if ← eat ":" then some <$> expr else pure none
@@ -326,7 +324,7 @@ private def item : P Item := do
     let (p,x) ← ident
     unless isUpper x do fail p s!"type {x} must start with a capital letter"
     let ts ← tparams
-    let ix ← if ← eat "(" then sepBy ")" declared else pure []
+    let ix ← if ← eat "(" then sepBy ")" (param true) else pure []
     checkParams ix
     let cs ← if ← eat ";" then pure none else want "{"; some <$> ctors
     return .data ⟨p,x,t.text == "data",ts,ix,cs⟩
@@ -334,7 +332,7 @@ private def item : P Item := do
     let (p,x) ← newName
     if isUpper x then fail p s!"function {x} must start with a small letter"
     let ts ← tparams
-    let ps ← if ← eat "(" then sepBy ")" declared else pure []
+    let ps ← if ← eat "(" then sepBy ")" (param true) else pure []
     checkParams ps
     let out ← if ← eat ":" then some <$> expr else pure none
     let b ← if ← eat ";" then pure none else some <$> block
