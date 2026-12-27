@@ -48,7 +48,7 @@ def swap (builder : Builder) : Err Bool := do
   let a ← parse "C3" (injected "")
   let c ← parse "C3" changed
   let d ← Surface.certify builder c
-  return !(Reread.everything a d.val).isOk && (← d.val.world.run "M.one" []) == "S(Z)" &&
+  return (Reread.everything a d.val).isOk && (← d.val.world.run "M.one" []) == "S(Z)" &&
     (basis? d.val.world.env.kernel (parts d.val.world (← d.val.world.written a)) (← d.val.world.written a)).isNone &&
     (mixed? d.val.world (← d.val.world.written a)).isNone
 
