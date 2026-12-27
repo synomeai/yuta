@@ -23,6 +23,10 @@ def letter (c : Char) : Bool :=
     within 0x3041 0x3096 || within 0x30A1 0x30FA || c == 'ー' || c == '々' ||
     within 0x4E00 0x9FFF || within 0xAC00 0xD7A3
 
+/-- What may follow the first letter of a name. The number of a version stands
+after `@`, and `sideBySide` alone makes such names. -/
+def inName (c : Char) : Bool := letter c || c.isDigit || c == '_' || c == '\'' || c == '@'
+
 partial def lex (file src : String) : Err (Array Tok) :=
   go src.toList {file, line := 1, col := 1} #[]
 where
@@ -33,7 +37,7 @@ where
     | c::cs,p,out =>
       if c.isWhitespace then go cs {p with col := p.col+1} out
       else if letter c || c == '_' then
-        let one := fun (cs : List Char) => cs.takeWhile fun c => letter c || c.isDigit || c == '_' || c == '\''
+        let one := fun (cs : List Char) => cs.takeWhile inName
         let w := one (c::cs)
         -- `Talk.next`: a name of the module in front of the dot.
         let w := match (c::cs).drop w.length with
@@ -41,7 +45,7 @@ where
           | _ => w
         go ((c::cs).drop w.length) {p with col := p.col+w.length} (out.push ⟨p,String.ofList w,true⟩)
       else if c.isDigit then
-        let w := (c::cs).takeWhile fun c => letter c || c.isDigit || c == '_' || c == '\''
+        let w := (c::cs).takeWhile inName
         let n := String.ofList w
         if !w.all (·.isDigit) then fail p s!"{n} is neither a number nor a name"
         else if n.length > 1 && c == '0' then fail p s!"write {n.toNat?.getD 0} without zeros in front"
@@ -106,10 +110,14 @@ def builtin := ["refl","absurd","inject"]
 private def notBuiltin (p : Pos) (x : String) : P Unit := do
   if builtin.contains x then fail p s!"{x} has a meaning of its own; choose another name"
 
+private def noVersion (p : Pos) (x : String) : Err Unit := do
+  if x.contains '@' then fail p s!"{x} is a name of another version; write a new name without @ here"
+
 /-- A name that is introduced here. -/
 private def newName (blank := false) : P (Pos × String) := do
   let (p,x) ← ident blank
   notBuiltin p x
+  noVersion p x
   return (p,x)
 
 /-- A capital letter or a digit in front says type or constructor, so no variable
@@ -144,6 +152,7 @@ private def checkParams (ps : List Param) : P Unit := do
   -- A name without a type was read as a type.
   for a in ps do
     notBuiltin a.pos a.name
+    noVersion a.pos a.name
     small a.pos a.name
     if a.name.contains '.' then fail a.pos s!"{a.name} is a name of another module; write a name without a dot here"
   distinctBinders (ps.map fun a => (a.pos,a.name))
@@ -164,6 +173,7 @@ private partial def pattern : P Pat := do
   if x == "_" then return .wild p
   unless isUpper x do
     notBuiltin p x
+    noVersion p x
     if x.contains '.' then fail p s!"{x} is not a constructor"
     return .var p x
   let args ← if ← eat "(" then sepBy ")" pattern else pure []
@@ -303,6 +313,7 @@ private partial def ctors : P (List Ctor) := do
   let (p,x) ← nameOrNumeral
   if x.contains '.' then fail p s!"{x} is a name of another module; write a name without a dot here"
   unless isUpper x do fail p s!"constructor {x} must start with a capital letter"
+  noVersion p x
   let fields ← if ← eat "(" then sepBy ")" (param false) else pure []
   typed fields
   checkParams fields
@@ -329,7 +340,8 @@ private def item : P Item := do
     let cs ← if ← eat ";" then pure none else want "{"; some <$> ctors
     return .data ⟨p,x,t.text == "data",ts,ix,cs⟩
   | "fn" | "law" =>
-    let (p,x) ← newName
+    let (p,x) ← ident
+    notBuiltin p x
     if isUpper x then fail p s!"function {x} must start with a small letter"
     let ts ← tparams
     let ps ← if ← eat "(" then sepBy ")" (param true) else pure []
@@ -365,8 +377,19 @@ private partial def modules : P (List Module) := do
   let m ← moduleP
   return m :: (← modules)
 
-def parse (file src : String) : Err (List Module) := do
+/-- Read what was printed. It may be a version. -/
+def reparse (file src : String) : Err (List Module) := do
   (·.1) <$> modules.run (← lex file src,0)
+
+/-- Read what somebody wrote. Only what fills a Spec of the second version has
+the names of its holes. -/
+def parse (file src : String) : Err (List Module) := do
+  let ms ← reparse file src
+  for m in ms do
+    noVersion m.pos m.name
+    unless m.of.any (·.contains '@') do
+      for i in m.items do unless i matches .use .. do noVersion i.pos i.name
+  return ms
 
 def parseTerm (src : String) : Err Syn := do
   let (e,ts,i) ← expr.run (← lex "input" src,0)

@@ -401,8 +401,8 @@ with tempfile.TemporaryDirectory() as d:
     # The laws of an exchange speak of variables, whatever names these had.
     old.write_text("Spec P { data B { L; H; } data T; fn f(B): B; fn k(T, _: B): T; fn m(s: T, s_new: T): B; fn u: T; }")
     impl.write_text("Impl I : P { data T { C(B); } fn f(b) { b } fn k(t, b) { C(b) } fn m(s, t) { L } fn u { C(L) } }")
-    path.write_text("Impl M : Exchange { use I; use I'; data SameT(a: T, b: T') { Is(b: B): SameT(I.C(b), I'.C(b)); } fn moveT(s) { match s { I.C(b) => I'.C(b); } } } "
-                    "Proof R : Exchange for M { use I; use I'; law movedT(s) { match s { I.C(b) => Is(b); } } law f_same(x) { refl } law k_same(s, t, h, b) { Is(b) } "
+    path.write_text("Impl M : Exchange { use I; use I@2; data SameT(a: T, b: T@2) { Is(b: B): SameT(I.C(b), I@2.C(b)); } fn moveT(s) { match s { I.C(b) => I@2.C(b); } } } "
+                    "Proof R : Exchange for M { use I; use I@2; law movedT(s) { match s { I.C(b) => Is(b); } } law f_same(x) { refl } law k_same(s, t, h, b) { Is(b) } "
                     "law m_same(s, t, h, u, v, i) { refl } law u_same { Is(L) } }")
     accepts(["exchange", old, impl, "--", old, impl, "--", path], says="exchangeable")
     # The order in which modules are read is no part of what a name means.

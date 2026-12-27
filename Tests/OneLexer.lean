@@ -36,7 +36,7 @@ private def signs : List (Char × String) :=
   [('o',"O"),('\n',"Line"),('=',"Equal"),('-',"Dash"),('<',"Less"),('>',"Greater"),('/',"Slash")]
 
 private def kind (c : Char) : String :=
-  if letter c || c == '_' then "Letter" else if c.isDigit || c == '\'' then "Digit"
+  if letter c || c == '_' then "Letter" else if c.isDigit || "'@".contains c then "Digit"
   else if c.isWhitespace then "Blank" else if "{}()[],;:?".contains c then "Mark" else "Strange"
 
 private def quote (n : Names) (c : Char) : E Expr := do
@@ -71,7 +71,7 @@ private partial def tokens (n : Names) (file : String) (out : Array Tok) (v : Va
     let all := d::w
     if d.isDigit && !all.all (·.isDigit) then return fail p s!"{String.ofList all} is neither a number nor a name"
     if d == '0' && !w.isEmpty then return fail p s!"write {(String.ofList all).toNat?.getD 0} without zeros in front"
-    if k == "Strange" || d == '\'' || (w.isEmpty && ["Dash","Less","Greater","Slash"].contains k) then
+    if k == "Strange" || "'@".contains d || (w.isEmpty && ["Dash","Less","Greater","Slash"].contains k) then
       return fail p s!"unexpected character '{d}'"
     tokens n file (out.push ⟨p,String.ofList all,["Letter","O","Digit"].contains k⟩) r
   | _ => throw "expected tokens"
@@ -100,7 +100,7 @@ def compare (w : World) (n : Names) (cut : Expr) (file src : String) : IO Bool :
 
 /-- Short texts, most of them with signs that touch. -/
 def noise (count : Nat) : List String := Id.run do
-  let from_ := "ooab10'_=-<>//\n\n  {:?.+é漢×".toList
+  let from_ := "ooab10'@_=-<>//\n\n  {:?.+é漢×".toList
   let mut seed := 7
   let mut all := []
   for i in List.range count do

@@ -132,15 +132,15 @@ contradiction: nothing can satisfy Queue.puts, Queue.forget together
 
 ## 交換
 
-2つの版を1つのプログラムに並べ、新しい版の名前に `'` を付ける。そこから、Spec の型を二項の論理関係に翻訳した Spec `Exchange` を作る。[UK-H16](kernel/uk-observation.md) の `Sim` を、関数を引数に取らない型について書いたものに当たる。
+2つの版を1つのプログラムに並べ、2つの版で違う宣言は、新しい版の名前の後ろに版の番号 `@2` を付ける(`State@2`、`Tagged@2`)。`@` の付く名前は、`Exchange` を埋めるときや比較の証明で読むだけで、プログラムの中で新しく宣言することはできない。だから、どんな名前の付いたプログラムでも並べられる。そこから、Spec の型を二項の論理関係に翻訳した Spec `Exchange` を作る。[UK-H16](kernel/uk-observation.md) の `Sim` を、関数を引数に取らない型について書いたものに当たる。
 
 ```text
-data SameState(a: State, b: State');                    // 選ぶ関係
-fn moveState(s: State): State';                         // 移す関数
+data SameState(a: State, b: State@2);                    // 選ぶ関係
+fn moveState(s: State): State@2;                         // 移す関数
 law movedState(once s: State): SameState(s, moveState(s));
-law start_same: SameState(start, start');
-law put_same(once s: State, once s_new: State', s_same: SameState(s, s_new), x: Page): SameState(put(s, x), put'(s_new, x));
-law close_same(once s: State, once s_new: State', s_same: SameState(s, s_new)): close(s) == close'(s_new);
+law start_same: SameState(start, start@2);
+law put_same(once s: State, once s_new: State@2, s_same: SameState(s, s_new), x: Page): SameState(put(s, x), put@2(s_new, x));
+law close_same(once s: State, once s_new: State@2, s_same: SameState(s, s_new)): close(s) == close@2(s_new);
 ```
 
 `MOVE` を渡さないと、この Spec を表示する。渡すと検査し、さらに `-- F …` を続けると、古い版の状態を新しい版に移して動かせる。状態が有限なら、関係と移す関数だけを書けば、証明は探索で見つかることが多い。[キューの例](../Examples/Queue/Move.yuta)では、古いキューに2ページ入れたまま、新しいキューに移して続ける。

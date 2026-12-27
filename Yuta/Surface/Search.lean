@@ -593,7 +593,7 @@ def fillHoles (all : List Module) (most : Nat := 1) (plan : Plan := {}) (prepare
   let (found,plan) := (ways all (holes.filterMap fun (x,l) => if l then none else some x) laws most).run plan
   -- What is not accepted is no answer.
   let done := found.filterMap fun p => (do
-    let program := (← p.mapM fun m => parse m.name m.text).flatten
+    let program := (← p.mapM fun m => reparse m.name m.text).flatten
     return ({program, checked := release (← certify prepare program)} : Filled prepare) : Err (Filled prepare)).toOption
   return (done,plan.left == 0)
 

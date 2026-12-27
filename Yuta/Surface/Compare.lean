@@ -24,8 +24,8 @@ def asks (a b : Readable build) : Err Versions := do
   let v ← sideBySide a b true
   for m in v.new do for i in m.items do
     match i with
-    | .fn d => if d.body.isNone && !d.law then fail d.pos s!"the Specs do not both have {d.name.dropEnd 1} with this type"
-    | .data d => if d.ctors.isNone then fail d.pos s!"the Specs do not both have the type {d.name.dropEnd 1}"
+    | .fn d => if d.body.isNone && !d.law then fail d.pos s!"the Specs do not both have {original d.name} with this type"
+    | .data d => if d.ctors.isNone then fail d.pos s!"the Specs do not both have the type {original d.name}"
     | _ => pure ()
   return v
 
@@ -51,7 +51,7 @@ def follows (a b : Readable build) (proofs : List Module) (plan : Plan) : Err Ve
   for m in models a.modules plan do
     if let .ok b := allAtOnce (v.all ++ m) then
       if let (k,x)::_ := refuted b.world laws.contains then
-        return .fails ((k.splitOn ".").getLast!.dropEnd 1).toString x m
+        return .fails (original (k.splitOn ".").getLast!) x m
   let start := oneName (v.all ++ proofs)
   unless (openHoles start).any fun h => laws.contains h.2 do
     discard <| certify (look v) start
@@ -150,9 +150,9 @@ def overlap (all : List Module) : Overlap := Id.run do
     let less := now.map fun m => {m with items := m.items.filter fun i => m.name ++ "." ++ i.name != l}
     match compared less now with
     | .ok (.follows ps@(_::_)) =>
-      -- The comparison calls the law `l'`.
+      -- The comparison calls the law `l@2`.
       let bodies := (ps.flatMap fun m => m.items.filterMap fun | .fn d => d.body | _ => none).map
-        (Syn.map (fun x => if x == prime (short l) then short l else x) .hole)
+        (Syn.map (fun x => if x == second (short l) then short l else x) .hole)
       let laws := (openLaws less).filter fun k => bodies.any fun b => (b.refs []).contains (short k)
       out := {out with extra := out.extra ++ [(l,laws,", ".intercalate (bodies.map (·.body)))]}
       now := less

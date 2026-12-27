@@ -1,20 +1,20 @@
 Impl Move : Exchange {
-  use Chain; use Tagged';
-  data SameState(a: State, b: State') { Seen(index a: State, index b: State', close(a) == close'(b)): SameState(a, b); }
+  use Chain; use Tagged@2;
+  data SameState(a: State, b: State@2) { Seen(index a: State, index b: State@2, close(a) == close@2(b)): SameState(a, b); }
   fn front(r: Rest): View { match r { End => Empty(End); Held(q, x) => add(front(q), x); } }
   fn add(v: View, x: Page): View { match v { Empty(e) => Front(x, End); Front(o, l) => Front(o, Held(l, x)); } }
-  fn load(v: View): State' { match v { Empty(e) => Idle; Front(o, l) => Busy(o, l); } }
+  fn load(v: View): State@2 { match v { Empty(e) => Idle; Front(o, l) => Busy(o, l); } }
   fn moveState(s) { match s { Chain(r) => load(front(r)); } }
 }
 Proof Moved : Exchange for Move {
-  law added(v: View, x: Page): close'(load(add(v, x))) == Held(close'(load(v)), x) { match v { Empty(e) => refl; Front(o, l) => refl; } }
-  law same(r: Rest): r == close'(load(front(r))) { match r { End => refl; Held(q, x) => rewrite added(front(q), x); rewrite <- same(q); refl; } }
+  law added(v: View, x: Page): close@2(load(add(v, x))) == Held(close@2(load(v)), x) { match v { Empty(e) => refl; Front(o, l) => refl; } }
+  law same(r: Rest): r == close@2(load(front(r))) { match r { End => refl; Held(q, x) => rewrite added(front(q), x); rewrite <- same(q); refl; } }
   law movedState(s) { match s { Chain(r) => Seen(Chain(r), load(front(r)), same(r)); } }
-  law start_same { Seen(start, start', refl) }
-  law put_same(s, t, h, x) { Seen(put(s, x), put'(t, x), { rewrite puts(s, x); rewrite puts'(t, x); rewrite close_same(s, t, h); refl }) }
+  law start_same { Seen(start, start@2, refl) }
+  law put_same(s, t, h, x) { Seen(put(s, x), put@2(t, x), { rewrite puts(s, x); rewrite puts@2(t, x); rewrite close_same(s, t, h); refl }) }
   law close_same(s, t, h) { match h { Seen(a, b, e) => e; } }
 }
 Library Live {
   use Exchange;
-  fn live(x: Page, y: Page, z: Page): Rest { close'(put'(moveState(put(put(start, x), y)), z)) }
+  fn live(x: Page, y: Page, z: Page): Rest { close@2(put@2(moveState(put(put(start, x), y)), z)) }
 }
