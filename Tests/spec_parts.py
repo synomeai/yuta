@@ -78,6 +78,8 @@ parts = [("Bounded", ["Spec", "History", "Client"], "checked, open"),
          ("Loans", ["Spec", "Promises", "Client"], "checked, open")]
 parts += [("Bounded", ["Spec", *q, "History", "Client"], "checked\n") for q in QUEUES]
 parts += [("Loans", ["Spec", d, "Promises", "Client"], "checked\n") for d in ("Shelf", "Slips")]
+notes = ["Protocol", "Spec", "Safety", "Consequences", "Privacy", "Success"]
+parts += [("Notes", notes, "checked, open"), ("Notes", [*notes, "Impl", "Proof", "Run"], "checked\n")]
 rng = random.Random(1)
 jobs = [(q, requests(rng)) for q in QUEUES for _ in range(12)]
 jobs += [(q, round_trips(n, rng)) for q in QUEUES for n in (1, 2, 3, 7)]

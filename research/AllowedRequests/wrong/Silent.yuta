@@ -1,0 +1,11 @@
+Impl Silent : Notes {
+  use Protocol; use Counterexamples;
+  fn serve(h) { silent(h) }
+}
+
+// forced makes this equality necessary for conversation. The last line must fail.
+Proof ProbeSilent : Notes for Silent {
+  use Protocol; use Counterexamples;
+  law impossible(p: (h: History) -> Allowed(h, serve(h))): Never { noSilent(p) }
+  law necessary: serve(success) == expected(success) { refl }
+}

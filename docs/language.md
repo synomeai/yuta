@@ -215,6 +215,7 @@ Draft.yuta:4:75: ?rest
 | 以前は書けなかった6つの形 | 全部書けて、動く([Words](../Examples/Words.yuta))。一階のものは UK4 のコード生成でも同じ結果([試験](../research/tests/OneCodegen.lean)) |
 | 仕様と証明が同じ書き方 | [Frame](../Examples/Frame/Spec.yuta) の2部品、[コンパイラの正しさ](../Examples/Compiler.yuta)、[本の貸し出し](../Examples/Loans/Spec.yuta) の2部品が合格 |
 | 中身を隠した交換 | [キュー](../Examples/Queue/Spec.yuta) の2部品を、同じ使う側のプログラムとつないで実行。中身をのぞく使う側は拒否 |
+| 応答の列と次の要求 | [Notes](../Examples/Notes/Protocol.yuta) は許された会話から、古い応答を何件挟んでも本人のノートが返ることを[証明](../Examples/Notes/Success.yuta) |
 | 作りを隠した部品 | [容量の決まったキュー](../Examples/Bounded/Spec.yuta) の3部品が同じ法則に合格。48件の操作列の応答が、普通の列で計算した期待値と一致([試験](../Tests/spec_parts.py)) |
 | 書きかけのプログラム | 穴の表示、待つ等式、1回だけの値の分け方、最後まで埋めたときの受理を [Tests/one.py](../Tests/one.py) で確認 |
 | 訳し間違いの発見 | 19の例で、変換後の関数、法則、型を一か所ずつ変えた1492件を、照合がすべて見つけた([試験](../Tests/OneReread.lean))。結果に影響しない変更39件は数えていない |

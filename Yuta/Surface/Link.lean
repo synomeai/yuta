@@ -235,7 +235,11 @@ def Hole.show (h : Hole) : String :=
   let refused := h.kind matches .wrong _
   let budget := h.budget.filterMap fun (i,t) => match h.names[i]? with
     -- After a refusal, only the values that the source can name here.
-    | some x => if refused && (!h.mine.contains x || h.names.idxOf x < i) then none else some s!"  {x}: {t.show}"
+    | some x =>
+      if refused && (!h.mine.contains x || h.names.idxOf x < i) then none else
+      match t,h.reused.get.lookup i with
+      | .here,some r => some s!"  {r.show x}"
+      | _,_ => some s!"  {x}: {t.show}"
     | none => none
   let why := match h.kind with | .waiting t => [s!"  now {t}"] | _ => []
   "\n".intercalate ([title] ++ h.known.get.map ("    " ++ ·.show) ++ [s!"  ⊢ {h.asks.get}"] ++ budget ++ why)

@@ -104,6 +104,7 @@ def programs : List (List String) :=
    ["Frame/Spec","Frame/Direct"],["Frame/Spec","Frame/Routed"],
    ["Loans/Spec","Loans/Shelf"],["Loans/Spec","Loans/Slips"],
    ["Machine/Spec","Machine/Counter"],
+   ["Notes/Protocol","Notes/Spec","Notes/Impl","Notes/Proof","Notes/Run"],
    ["Policy/Spec","Policy/High"],["Policy/Spec","Policy/Low"],["Policy/Spec","Policy/Recent"],
    ["Queue/Spec","Queue/Chain"],["Queue/Spec","Queue/Tagged"],
    ["Bounded/Spec","Bounded/Rotation"],["Sort/Spec","Sort/Direct"]]

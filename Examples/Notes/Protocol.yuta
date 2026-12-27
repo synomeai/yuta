@@ -1,0 +1,63 @@
+// Histories grow to the right. Only client requests take a number.
+Library Protocol {
+  data Name { Ann; Bob; }
+  data Word { End; A(Word); B(Word); }
+  data Num { 0; S(Num) = 1; }
+  data Answer { OK(Name); Note(Name, Word); Failed; }
+  data Event { Login(Name, Word); Read(Name); Hear(Num, Answer); }
+  data History { Start; More(History, Event); }
+  data Query { Check(Name, Word); Load(Name); }
+  data Result { Welcome(Name); Page(Name, Word); Denied; }
+  data Phase { Guest; Checking(Name); Member(Name); Loading(Name); }
+  // Quiet records the state without sending anything.
+  data Turn { Quiet(Phase); Ask(Num, Query); Say(Result); }
+  data Bit { No; Yes; }
+
+  fn count(h: History): Num {
+    match h { Start => 0; More(r, Hear(i, a)) => count(r); More(r, e) => S(count(r)); }
+  }
+  fn equal(i: Num, j: Num): Bit {
+    match i {
+      0 => match j { 0 => Yes; S(y) => No; };
+      S(x) => match j { 0 => No; S(y) => equal(x, y); };
+    }
+  }
+  fn same(u: Name, v: Name): Bit {
+    match (u, v) { (Ann, Ann) => Yes; (Bob, Bob) => Yes; _ => No; }
+  }
+  fn phase(t: Turn): Phase {
+    match t {
+      Quiet(s) => s;
+      Ask(i, Check(u, k)) => Checking(u);
+      Ask(i, Load(u)) => Loading(u);
+      Say(Welcome(u)) => Member(u);
+      Say(Page(u, b)) => Member(u);
+      Say(Denied) => Guest;
+    }
+  }
+  fn allow(v: Name, u: Name, t: Turn): Turn {
+    match same(v, u) { Yes => t; No => Say(Denied); }
+  }
+  fn answer(s: Phase, a: Answer): Turn {
+    match (s, a) {
+      (Checking(v), OK(u)) => allow(v, u, Say(Welcome(u)));
+      (Loading(v), Note(u, b)) => allow(v, u, Say(Page(u, b)));
+      (Guest, _) => Quiet(Guest);
+      (Member(v), _) => Quiet(Member(v));
+      _ => Say(Denied);
+    }
+  }
+  fn rule(n: Num, s: Phase, e: Event): Turn {
+    match e {
+      Login(u, k) => Ask(S(n), Check(u, k));
+      Read(u) => match s { Member(v) => allow(v, u, Ask(S(n), Load(u))); _ => Say(Denied); };
+      Hear(i, a) => match equal(i, n) { Yes => answer(s, a); No => Quiet(s); };
+    }
+  }
+
+  data Allowed(h: History, t: Turn) {
+    Initial: Allowed(Start, Quiet(Guest));
+    Step(h: History, t: Turn, e: Event, p: Allowed(h, t)):
+      Allowed(More(h, e), rule(count(h), phase(t), e));
+  }
+}

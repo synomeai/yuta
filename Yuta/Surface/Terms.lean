@@ -1,4 +1,5 @@
 import Yuta.Surface.Indices
+import Yuta.Surface.Reuse
 import Yuta.Surface.Take
 import Yuta.Surface.Names
 import Yuta.Surface.Written
@@ -680,7 +681,8 @@ def Hole.type (h : Hole) (takes : List Nat) : Expr :=
 
 /-- Leave `Γ ⊢ ?x : goal`. The single-use values of `Γ` are only shown to it
 here; `finish` decides which holes use them. -/
-def leave (s : Scope) (p : Pos) (x : String) (goal : Expr) (kind : Missing) : M Expr := do
+def leave (s : Scope) (p : Pos) (x : String) (goal : Expr) (kind : Missing)
+    (reused : Thunk (List (Nat × Reused)) := .pure []) : M Expr := do
   let w ← get
   let goal ← full goal
   let owner := s.mods.head?.getD ""
@@ -696,7 +698,7 @@ def leave (s : Scope) (p : Pos) (x : String) (goal : Expr) (kind : Missing) : M 
   let (asks,known) ← shown s goal
   let h : Hole := {
     key := s!"{owner}.?{label}", law := s.inside, pos := p, kind, names := s.titles, ctx := s.ctx, goal
-    asks, known, mine := s.vars.map (·.1), budget := if s.live then budget else []
+    asks, known, reused, mine := s.vars.map (·.1), budget := if s.live then budget else []
     calls := s.waiting.filterMap fun w => if w.unknown then some (w.name,w.call) else none}
   -- The hole has no body, so a fault is in what stands in front of `⊢` or behind it.
   let whose := fun _ : Unit => ((List.range h.ctx.length).reverse.find? fun i => match h.ctx[i]? with
@@ -821,7 +823,7 @@ partial def check (s : Scope) (e : Syn) (want : Expr) : M Expr := do
     if !s.live && !s.proving then throw m
     leave s e.pos "" want (.wrong m)
   match before.recovery with
-  | .stop | .told => checked s e want
+  | .stop | .told _ => checked s e want
   | .go => try checked s e want catch m => refused m
   | .probe why => do
     let t ← try checked s e want catch m => refused m
@@ -833,7 +835,10 @@ partial def check (s : Scope) (e : Syn) (want : Expr) : M Expr := do
 partial def checked (s : Scope) (e : Syn) (want : Expr) : M Expr := do
   s.resume (← normal want) fun goal => do
   match e with
-  | .hole p x => if x == leftOut then leave s p "" goal (.wrong (← get).refusal) else leave s p x goal .wanted
+  | .hole p x =>
+    if x != leftOut then return ← leave s p x goal .wanted
+    let w ← get
+    leave s p "" goal (.wrong w.refusal) (Reused.reasons check tryOnce w s p goal)
   | .cases p x e arms => do
     let (v,a) ← proofOf s x none
     let equation := match ← normal a with | .fam k _ => isEq k | _ => false
@@ -1487,6 +1492,17 @@ partial def signature (key base : String) (entry : FnEntry) : M (List String × 
     let _ := key
     return (names,bs,out)
 
+/-- Recheck a changed parameter under a fresh kernel name. Only a diagnostic
+trial sees this definition. A Spec or the body itself may forbid the change. -/
+partial def tryOnce (key : String) (i : Nat) : M Unit := do
+  let some e := (← get).fns.lookup key | throw (.said "unknown function")
+  let d := e.decl
+  let some (.mk p _ x a) := d.params[i]? | throw (.said "no parameter")
+  unless d.body.isSome && !d.law && d.tparams.isEmpty do throw (.said "fixed signature")
+  let params := d.params.set i (.mk p (some lin) x a)
+  let f ← defined (key ++ "!") key {e with decl := {d with params}}
+  setState key (.done f)
+
 partial def define (key base : String) (entry : FnEntry) : M FnInfo := do
   let before ← get
   if before.recovery matches .stop then return ← defined key base entry
@@ -1510,7 +1526,7 @@ partial def define (key base : String) (entry : FnEntry) : M FnInfo := do
   unless ← fits (hole body) do
     set before
     throw m
-  again .told (some (← narrow fits hole id body)) refusal
+  again (.told body) (some (← narrow fits hole id body)) refusal
 
 /-- `put (hole e)` is accepted. Leave out less of `e`, so that `put` still accepts what is left. -/
 partial def narrow (fits : Syn → M Bool) (hole : Syn → Syn) (put : Syn → Syn) (e : Syn) : M Syn := do
@@ -1630,7 +1646,7 @@ partial def stated (key : String) (d : FnDecl) (names : List String) (ty : Expr)
   return f
 
 partial def finish (key : String) (d : FnDecl) (names : List String) (ty term : Expr) (partly := false) : M FnInfo := do
-  if d.law && ((← get).recovery matches .told) then return ← stated key d names ty
+  if d.law && ((← get).recovery matches .told _) then return ← stated key d names ty
   let w ← share d (← get) key ty term
   unless d.law do
     if let some why := w.telling s!"{d.name} is a function, but it" term then failAt d.pos why
