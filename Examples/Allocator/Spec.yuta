@@ -1,0 +1,88 @@
+// Addresses start at 0. n in a request or ticket means length S(n).
+// Memory is a finite map. Each occupied cell records its whole block's
+// (base, length - 1) and its own independently writable word.
+Spec Allocator {
+  data N { 0; S(N) = 1; }
+  data Bit { No; Yes; }
+  data Cell { Free; Mark(N, N, N); }
+  data Mem { End; Next(Cell, Mem); }
+  data View { Wall; Here(Cell); }
+  data Offset(n: N) {
+    First(index n: N): Offset(n);
+    Later(index n: N, Offset(n)): Offset(S(n));
+  }
+  fn indexOf(n: N, i: Offset(n)): N {
+    match i { First(j) => 0; Later(j, r) => S(indexOf(j, r)); }
+  }
+  fn add(a: N, b: N): N { match b { 0 => a; S(j) => add(S(a), j); } }
+  fn lt(a: N, b: N): Bit {
+    match a { 0 => match b { 0 => No; S(j) => Yes; };
+      S(i) => match b { 0 => No; S(j) => lt(i, j); }; }
+  }
+  fn blanks(k: N, m: Mem): Mem { match k { 0 => m; S(j) => Next(Free, blanks(j, m)); } }
+  fn capacity(m: Mem): N { match m { End => 0; Next(c, r) => S(capacity(r)); } }
+  fn at(m: Mem, a: N): View {
+    match m { End => Wall; Next(c, r) => match a { 0 => Here(c); S(i) => at(r, i); }; }
+  }
+  fn word(v: View): N { match v { Here(Mark(a, n, x)) => x; _ => 0; } }
+  fn fill(m: Mem, len: N, c: Cell): Mem {
+    match len { 0 => m; S(k) => match m { End => End; Next(d, r) => Next(c, fill(r, k, c)); }; }
+  }
+  fn paint(m: Mem, a: N, len: N, c: Cell): Mem {
+    match a { 0 => fill(m, len, c);
+      S(j) => match m { End => End; Next(d, r) => Next(d, paint(r, j, len, c)); }; }
+  }
+  fn reserve(m: Mem, a: N, n: N): Mem { paint(m, a, S(n), Mark(a, n, 0)) }
+  fn release(m: Mem, a: N, n: N): Mem { paint(m, a, S(n), Free) }
+  fn update(m: Mem, a: N, n: N, i: Offset(n), x: N): Mem {
+    paint(m, add(a, indexOf(n, i)), 1, Mark(a, n, x))
+  }
+
+  // Fragmentation counts. Only a contiguous, entirely free interval fits.
+  fn prefix(m: Mem, n: N): Bit {
+    match m {
+      Next(Free, r) => match n { 0 => Yes; S(j) => prefix(r, j); };
+      _ => No;
+    }
+  }
+  fn fits(m: Mem, a: N, n: N): Bit {
+    match a { 0 => prefix(m, n); S(i) => match m { End => No; Next(c, r) => fits(r, i, n); }; }
+  }
+  data Pick { Miss; Hit(N); }
+  data Legal(m: Mem, n: N, p: Pick) {
+    Enough(m: Mem, n: N, a: N, fits(m, a, n) == Yes): Legal(m, n, Hit(a));
+    Short(m: Mem, n: N, (a: N) -> fits(m, a, n) == No): Legal(m, n, Miss);
+  }
+
+  type State;
+  type Key(a: N, n: N);
+  type Grant(n: N) {
+    Got(n: N, State, a: N, Key(a, n)): Grant(n);
+    Full(n: N, State): Grant(n);
+  }
+  type IO(a: N, n: N) { Back(a: N, n: N, State, Key(a, n), N): IO(a, n); }
+  data Unit { Done; }
+  fn init(cap: N): State;
+  fn alloc(s: State, n: N): Grant(n);
+  fn free(s: State, a: N, n: N, k: Key(a, n)): State;
+  fn read(s: State, a: N, n: N, k: Key(a, n), i: Offset(n)): IO(a, n);
+  fn write(s: State, a: N, n: N, k: Key(a, n), i: Offset(n), x: N): IO(a, n);
+  fn close(s: State): Unit;
+
+  // One simulation relation for all operations. Only the part knows its witness.
+  data Holds(s: State, m: Mem);
+  data Step(m: Mem, n: N, g: Grant(n)) {
+    Success(m: Mem, n: N, index t: State, a: N, index k: Key(a, n),
+      fits(m, a, n) == Yes, Holds(t, reserve(m, a, n))): Step(m, n, Got(n, t, a, k));
+    Failure(m: Mem, n: N, index t: State, (a: N) -> fits(m, a, n) == No,
+      Holds(t, m)): Step(m, n, Full(n, t));
+  }
+  law starts(cap: N): Holds(init(cap), blanks(cap, End));
+  law allocates(s: State, m: Mem, n: N, h: Holds(s, m)): Step(m, n, alloc(s, n));
+  law frees(s: State, m: Mem, a: N, n: N, k: Key(a, n), h: Holds(s, m)):
+    Holds(free(s, a, n, k), release(m, a, n));
+  law reads(s: State, m: Mem, a: N, n: N, k: Key(a, n), i: Offset(n), h: Holds(s, m)):
+    read(s, a, n, k, i) == Back(a, n, s, k, word(at(m, add(a, indexOf(n, i)))));
+  law writes(s: State, m: Mem, a: N, n: N, k: Key(a, n), i: Offset(n), x: N, h: Holds(s, m)):
+    (t: State, write(s, a, n, k, i, x) == Back(a, n, t, k, x), Holds(t, update(m, a, n, i, x)));
+}
