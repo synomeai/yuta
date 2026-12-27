@@ -297,6 +297,33 @@ with tempfile.TemporaryDirectory() as d:
         path.write_text(COUNT % (spec_, proof, body))
         rejects([path], reason)
 
+# A function may use a law only if all its proofs are as good as any other: an
+# equation, or a type without values. Otherwise its answer depends on the proof.
+GIVES = """Spec S { data B { A; Z; } data No { } data H; data P(b: B) { P: P(A); }
+  law pick: B%s law held: P(A) { P } law hidden: H; law same(b: B, h: b == A): A == b { rewrite h; refl }
+  law no(b: B, h: b == A, k: b == Z): No { match b { A => absurd(k); Z => absurd(h); } }
+  law via: P(A) { held } law one: pick == pick { refl } %s }"""
+with tempfile.TemporaryDirectory() as d:
+    path = pathlib.Path(d) / "Gives.yuta"
+    for body, reason in [
+        ("", "checked"),
+        ("fn f(x: B, h: x == A, p: P(x)): P(A) { rewrite <- h; p }", "checked"),
+        ("fn f(x: B, h: x == A, p: P(x)): P(A) { rewrite same(x, h); p }", "checked"),
+        ("fn f(x: B, h: x == A, k: x == Z): B { match no(x, h, k) { } }", "checked"),
+        ("fn f(p: P(pick)): P(pick) { p }", "checked"),
+        ("fn f: B { pick }", "uses the law pick"),
+        ("fn f: (B, B) { (A, pick) }", "uses the law pick"),
+        ("fn f(b: B): B { match b { A => pick; Z => A; } }", "uses the law pick"),
+        ("fn f: P(A) { held }", "uses the law held"),
+        ("fn f: H { hidden }", "uses the law hidden"),
+        ("law any[T](x: T): T { x } fn f(b: B): B { any(b) }", "uses the law any"),
+        ("fn f: B { g } fn g: B { pick }", "uses the law pick"),
+    ]:
+        for given in (";", " { A }"):
+            path.write_text(GIVES % (given, body))
+            code, out = call([path])
+            assert reason in out and (code == 0) == (reason == "checked"), (body, given, out)
+
 # What fills a type hole has the usage and the indices that its users were told.
 FILL = "Spec Q { data N { Z; S(N); } data M { Y; } data P(n: N); type R; } %s Library U { use Q; fn two(index n: N, p: P(n)): N { Z } }"
 with tempfile.TemporaryDirectory() as d:

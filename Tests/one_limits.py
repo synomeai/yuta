@@ -438,8 +438,8 @@ ACCEPTED += [
      f"Library U {{ {NAT} data V(N) {{ E: V(Z); C(n: N, V(n)): V(S(n)); }} fn add(a: N, b: N): N {{ match a {{ Z => b; S(k) => S(add(k, b)); }} }}"
      " law zero(a: N): add(a, Z) == a { match a { Z => refl; S(k) => { rewrite zero(k); refl } } }"
      " fn cut(n: N, v: V(add(n, Z))): V(n) { rewrite <- zero(n); v } }", ["cut", "S(Z)", "C(Z, E)"], "C(Z, E)"),
-    ("a function reads a value off a law",
-     f"Library U {{ {NAT} law next(n: N): (m: N, m == S(n)) {{ (S(n), refl) }} fn f(n: N): N {{ let (m, p) = next(n); m }} }}",
+    ("a function with a value and what holds of it",
+     f"Library U {{ {NAT} fn next(n: N): (m: N, m == S(n)) {{ (S(n), refl) }} fn f(n: N): N {{ let (m, p) = next(n); m }} }}",
      ["f", "Z"], "S(Z)"),
     ("a name for all other cases of a recursion",
      f"Library U {{ {NAT} fn f(n: N, a: N): N {{ match n {{ S(S(k)) => f(k, a); a => a; }} }} }}", ["f", "S(S(S(Z)))", "Z"], "S(Z)"),
@@ -450,6 +450,9 @@ ACCEPTED += [
 A = f"Library A {{ {NAT} fn one: N {{ S(Z) }} }} Library B {{ use A; fn one: N {{ Z }} }} "
 TWO = "f uses one, which is declared in "
 REFUSED += [
+    ("a function reads a value off a law",
+     f"Library U {{ {NAT} law next(n: N): (m: N, m == S(n)) {{ (S(n), refl) }} fn f(n: N): N {{ let (m, p) = next(n); m }} }}",
+     "f is a function, but it uses the law next"),
     ("two used modules declare the name", A + "Library M { use B; use A; fn f: N { one } }", TWO + "A and in B"),
     ("one module is nearer", A + "Library M { use B; fn f: N { one } }", TWO + "A and in B"),
     ("in the other order", A + "Library M { use A; use B; fn f: N { one } }", TWO + "A and in B"),

@@ -243,6 +243,10 @@ def offered_cases():
     told = move.replace("law look_same", "law see_same(s, t, h) { refl } law look_same")
     for new, code in [(version("fn see(s: State): Bit { look(s) }"), 0), (on, 1)]:
         assert yuta("exchange", "$0", "--", "$1", "--", "$2", texts=[off, new, told])[0] == code
+    # A law cannot carry a value into an answer, so no exchange has to ask for it.
+    leak = version("law pick: Bit%s fn see(s: State): Bit { pick }")
+    for a, b in [(" { Off }", " { On }"), (";", ";")]:
+        assert "see is a function, but it uses the law pick" in yuta("exchange", "$0", "--", "$1", texts=[leak % a, leak % b])[1]
     # A Library is a program over the Specs, and another one now: that is said.
     assert call(version("", lib % "On"), version("", lib % "On")) == (0, "exchangeable")
     assert call(version("", lib % "On"), version("", lib % "Off")) == (
