@@ -81,6 +81,32 @@ with tempfile.TemporaryDirectory() as d:
 }""")
     accepts([path], "outer", "Suc(Zero)", "Suc(Zero)", says="Suc(Zero)")
 
+# Passing a computed value to a reusable input. Both ways of moving the
+# consumption outside that input are checked as complete programs.
+with tempfile.TemporaryDirectory() as d:
+    path = pathlib.Path(d) / "Restore.yuta"
+    restore = """Library Restore {
+  data Page { A; B; }
+  data Rest { End; Held(Rest, Page); }
+  type State { Mk(Rest); }
+  fn start: State { Mk(End) }
+  fn put(s: State, x: Page): State { match s { Mk(r) => Mk(Held(r, x)); } }
+  fn save(s: State): Rest { match s { Mk(r) => r; } }
+  fn load(r: Rest): State { match r { End => start; Held(q, x) => put(load(q), x); } }
+  fn go(s: State): State { %s }
+}"""
+    for expr, place in [("load(save(s))", "parameter r"), ("let r = save(s); load(r)", "'let' binding r")]:
+        path.write_text(restore % expr)
+        rejects([path], f"a value computed from s goes to {place}, which may be used many times. Use 'match' on the value first.\n")
+    path.write_text(restore % "match save(s) { End => load(End); Held(q, x) => load(Held(q, x)); }")
+    accepts([path], says="checked")
+    path.write_text(restore.replace("load(r:", "load(once r:") % "load(save(s))")
+    rejects([path], "sharing requires evidence")
+    simple = restore.replace("put(load(q), x)", "Mk(Held(q, x))").replace("load(r:", "load(once r:")
+    for expr in ("load(save(s))", "let once r = save(s); load(r)"):
+        path.write_text(simple % expr)
+        accepts([path], says="checked")
+
 # Wrong programs and wrong proofs.
 for path, old, new, reason in [
     (WORDS, "_ => Bad;", "", "no case for Open"),
