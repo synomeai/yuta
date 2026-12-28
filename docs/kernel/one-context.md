@@ -162,6 +162,14 @@ Codegen だけが約3秒遅い。核の検査の時間は両方とも約15秒で
 
 [IdleCost.lean](../../Yuta/Kernel/Parameters/IdleCost.lean) の `counted` は実行時の `tree` の残予算から手数を求める。`counted_fast` は答えが `idleFast` と同じこと、`counted_le` は予算 b に対して木の走査が `min (size t) b` 手以下であることを示す。`size t ≤ b` なら表を使わず検査全体が `size t` 手以下(`small`)。表を使う走査は高々1回で、そのとき木の走査はちょうど b 手(`tables_le`、`restart`)。表を使う走査の手数は、高さの検査、鍵の比較、検索、更新も含めて証明していない。共有で節点が数十個に収まる項でも、木が大きければ先に 2^20 手を使うため、最初から共有を使う方が速い例もある。
 
+## パラメータを付け直すときの持ち上げ
+
+動機と分岐の型に Π を k 個付けるとき、`Param.given` は内側から Π を1つ付けるたびに本文全体を持ち上げる。k は型の列と引数列の長さの小さい方。[Given.lean](../../Yuta/Kernel/Parameters/Given.lean) の `given_eq` で、外から数えて i 番目(0から)の代入後の型注釈 Aᵢ に `lift i`、本文 t に `lift k` をそれぞれ1回だけ行う `givenFast` に置き換える。持ち上げる量が0なら何もしない。束縛の下で持ち上げをまとめられることが `Prefix.bindLift`。
+
+[GivenCost.lean](../../Yuta/Kernel/Parameters/GivenCost.lean) の `Prefix.given_cost` は、新旧の値と手数を示す。木の上で持ち上げが訪れる `Expr` と `List Expr` の各節点を上と同じく1手とすると、元は本文だけで `k * size t` 手、置き換えた後は注釈を含めて `size t + Σ size Aᵢ` 手以下。代入は数えない。`Shared.large` のときの表を使った持ち上げの手数は証明していない。
+
+[Kernel.lean](../../Yuta/Surface/Kernel.lean) の `Needs.idle_eq` で、動機と分岐の先頭に λ を付けるときにも同じ持ち上げを使う。型の列に添字を付けた `f.types.zipIdx` を使い、各型にそれより前の引数を代入したものを Aᵢ とする。`Prefix.build_zero` で元の右畳み込みと一致し、`Prefix.counted_le` と `Prefix.previous_ge` で上と同じ手数の上限と下限が得られる。
+
 ## 残り
 
 - `.yuta` から核の項への変換(`Yuta/Surface/` と `entry`)が、書いた意味を保つことの証明。
