@@ -129,10 +129,15 @@ def variant(kind, text, flags, seed):
     return s
 
 
+def window_status(result):
+    return (f'// window: {result}. In theory this class is decidable '
+            '(a nonempty implementation or a contradiction). This command is not proved to reach a decision.')
+
+
 def checked_output(spec):
     code, out = yuta('fill', '$0', texts=[spec])
     status = 'checked solution' if code == 0 else 'checked proof of Never'
-    assert f'// window: {status}\n' in out, (spec, out)
+    assert window_status(status) in out.splitlines(), (spec, out)
     if code == 0:
         assert 'Impl ' in out and 'Proof ' in out, (spec, out)
         assert yuta('$0', '$1', texts=[spec, out]) == (0, 'checked'), (spec, out)

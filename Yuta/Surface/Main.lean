@@ -203,6 +203,10 @@ private def executable (files : List String) (out : String) (fn : Option String)
     IO.eprintln "experimental: the WebAssembly translation has not been proved correct"
     return 0
 
+private def windowStatus (result : String) : IO Unit :=
+  IO.println ("// window: " ++ result ++ ". In theory this class is decidable " ++
+    "(a nonempty implementation or a contradiction). This command is not proved to reach a decision.")
+
 private def printChoices (notes : List String) : IO Unit := do
   let limit := 12
   for note in notes.take limit do IO.println ("// not decided by the laws: " ++ note)
@@ -219,7 +223,7 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
   if specOnly then
     match Window.search all built.world with
     | .yes proposal answer =>
-      IO.println "// window: checked solution"
+      windowStatus "checked solution"
       printChoices proposal.notes
       for line in proposal.fixed do IO.println ("// decided where tried: " ++ line)
       IO.println (← printed (answer.program.drop all.length))
@@ -230,14 +234,14 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
         | .fn f => if f.law && refs.contains f.name then some (m.name ++ "." ++ f.name) else none
         | _ => none
       IO.println ("contradiction: nothing can satisfy " ++ ", ".intercalate laws ++ " together")
-      IO.println "// window: checked proof of Never"
+      windowStatus "checked proof of Never"
       IO.println (← printed (answer.program.drop all.length))
       return 1
     | .limit =>
-      IO.println "// window: work limit reached, no conclusion"
+      windowStatus "work limit reached, no conclusion"
       return 1
     | .noStart laws =>
-      IO.println s!"// window: no nonempty model found for {laws}, no closed starting state for a refutation, no conclusion"
+      windowStatus s!"no nonempty model found for {laws}, no closed starting state for a refutation, no conclusion"
       return 1
     | .unsupported reason =>
       status := "// not supported yet: " ++ reason.replace "\n" " " ++ ". Search is heuristic, a miss proves nothing.\n"

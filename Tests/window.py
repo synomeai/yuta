@@ -5,13 +5,14 @@ import re
 from pathlib import Path
 
 from search import HERE, yuta
+from window_variants import window_status
 
 
 def examples():
     for name in ("Settings", "Policy"):
         spec = HERE / name / "Spec.yuta"
         code, out = yuta("fill", spec)
-        assert code == 0 and out.startswith("// window: checked solution\n"), out
+        assert code == 0 and out.startswith(window_status("checked solution") + "\n"), out
         assert yuta(spec, "$0", texts=[out]) == (0, "checked"), out
         if name == "Settings":
             assert "State(Got, Got, Got, Got, Got, Got)" in out
@@ -57,11 +58,11 @@ def roots():
       law b: get(go(other)) == H;
     }"""
     code, out = yuta("fill", "$0", texts=[spec])
-    assert code == 0 and out.startswith("// window: checked solution\n"), out
+    assert code == 0 and out.startswith(window_status("checked solution") + "\n"), out
     assert yuta("$0", "$1", texts=[spec, out]) == (0, "checked")
     mixed = spec[:-1] + "law same(s: X): get(s) == get(new); }"
     code, out = yuta("fill", "$0", texts=[mixed])
-    assert code == 1 and "law no: Never" in out and "// window: checked proof of Never\n" in out, out
+    assert code == 1 and "law no: Never" in out and window_status("checked proof of Never") in out.splitlines(), out
     assert yuta("$0", "$1", texts=[mixed, out[out.index("Library "):]])[0] == 0
 
 
@@ -74,7 +75,7 @@ def boundaries():
       law sets(s: X, k: K, h: get(s,k) == L): get(a(s,k),k) == H;
     }"""
     code, out = yuta("fill", "$0", texts=[spec])
-    assert code == 0 and out.startswith("// window: checked solution\n") and "not decided" in out
+    assert code == 0 and out.startswith(window_status("checked solution") + "\n") and "not decided" in out
     assert yuta("$0", "$1", texts=[spec, out]) == (0, "checked")
     nested = """Spec Maybe {
       data Bit { L; H; } data Got { None; Is(Bit); } data X;
@@ -83,7 +84,7 @@ def boundaries():
       law later(s: X, v: Bit, h: get(s) == Is(v)): get(next(s)) == None;
     }"""
     code, out = yuta("fill", "$0", texts=[nested])
-    assert code == 0 and out.startswith("// window: checked solution\n") and "X(Got)" in out, out
+    assert code == 0 and out.startswith(window_status("checked solution") + "\n") and "X(Got)" in out, out
     assert yuta("$0", "$1", texts=[nested, out]) == (0, "checked")
     huge = source([(True, None, "abababab", "L")])
     code, out = yuta("fill", "$0", texts=[huge])
@@ -93,7 +94,7 @@ def boundaries():
     assert code == 0 and yuta("$0", "$1", texts=[varied, out]) == (0, "checked"), out
     limited = source([(True, None, "abababab", v) for v in "LH"])
     code, out = yuta("fill", "$0", texts=[limited])
-    assert code == 1 and out.strip() == "// window: work limit reached, no conclusion" and "contradiction" not in out, out
+    assert code == 1 and out.strip() == window_status("work limit reached, no conclusion") and "contradiction" not in out, out
     hidden = source([])[:-1] + "law reset(s: X): a(s) == new; }"
     _, out = yuta("fill", "$0", texts=[hidden])
     assert "outside window class" in out and "reset equates hidden states" in out, out
@@ -154,7 +155,8 @@ def structured():
       law bad(s: X): L == H;
     }"""
     code, out = yuta("fill", "$0", texts=[open_spec])
-    assert code == 1 and "no nonempty model found" in out and "no conclusion" in out and "contradiction:" not in out, out
+    assert code == 1 and out.strip() == window_status(
+        "no nonempty model found for bad, no closed starting state for a refutation, no conclusion"), out
 
 
 def brute(rules):
@@ -224,7 +226,7 @@ def random_case(seed):
     possible = brute(rules)
     code, out = yuta("fill", "$0", texts=[spec])
     status = "checked solution" if code == 0 else "checked proof of Never"
-    assert f"// window: {status}\n" in out and "limit reached" not in out, (seed, spec, out)
+    assert window_status(status) in out.splitlines() and "limit reached" not in out, (seed, spec, out)
     if code == 0:
         assert "Impl " in out and "Proof " in out, (seed, out)
         assert yuta("$0", "$1", texts=[spec, out]) == (0, "checked"), (seed, out)
