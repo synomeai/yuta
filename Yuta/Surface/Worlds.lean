@@ -499,7 +499,7 @@ private theorem byKey_eq (ns k) : (byKey ns).get k = ns.filter (·.selects k) :=
       cases e : n.generic with
       | false => rfl
       | true => exact False.elim (h (List.any_eq_true.mpr ⟨n,i,e⟩))
-    simp only [Need.selects,g,Bool.false_eq_true,if_false]
+    simp only [Need.selects,g,Bool.false_eq_true,ite_false]
     rw [Bool.eq_iff_iff,beq_iff_eq,beq_iff_eq]; exact eq_comm
 
 private def collect (src : List Module) (p : Site) (names : List String) : List Need :=

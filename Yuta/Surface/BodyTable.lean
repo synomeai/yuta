@@ -5,6 +5,7 @@ import Yuta.Kernel.UK2.Sharing
 展開は見つけた値に再帰しない。値の中の変更は値そのものの比較で拾う。 -/
 namespace Surface.Reread.BodyTable
 open UK2
+attribute [local csimp] UK2.Shared.comparison_eq
 
 abbrev Defs := List (String × Expr)
 abbrev Read := String → Option Expr
@@ -45,7 +46,7 @@ theorem expand_eq (a b : Defs) (t : Expr) :
       [observe,observations,expand,List.map_cons,List.map_nil,List.cons.injEq,separate] at * <;> try grind
   all_goals intro; rw [expand,expand] <;> simp
 
-local instance : DecidableEq Expr := UK2.Shared.exprEq
+local instance : DecidableEq Expr := fun x y => decidable_of_iff (x == y) (Expr.eqb_iff x y)
 
 structure Input where
   term : Expr

@@ -28,8 +28,7 @@ theorem done_eq (old xs : List (String × FnEntry)) (done : FnEntry → Bool) :
 
 #print axioms fresh_eq
 #print axioms done_eq
-end Surface.LinkIndex
-namespace Surface.LinkIndex
+
 open Std
 
 private def unique [BEq α] [Hashable α] : List α → List α → HashSet α → List α
@@ -57,9 +56,6 @@ theorem first_eq [BEq α] [Hashable α] [LawfulBEq α] (xs : List α) : first xs
   unique_eq xs [] {} (by simp)
 
 #print axioms first_eq
-end Surface.LinkIndex
-
-namespace Surface.LinkIndex
 
 /-- 各部品の追加時に、今までの充足部の全ての組を比較せずに済ませる。 -/
 def distinct [BEq α] [Hashable α] [LawfulBEq α] (xs : List α) := xs.eraseDups

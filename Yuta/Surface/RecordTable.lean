@@ -3,9 +3,10 @@ import Yuta.Surface.Reader
 /-! 記録と核の型の照合に成功した行だけを次に渡す。 -/
 namespace Surface.Reread
 open UK2
+attribute [local csimp] UK2.Shared.comparison_eq
 
 namespace RecordTable
-local instance : DecidableEq Expr := UK2.Shared.exprEq
+local instance : DecidableEq Expr := fun x y => decidable_of_iff (x == y) (Expr.eqb_iff x y)
 deriving instance DecidableEq for RecordInput
 
 structure Row where
