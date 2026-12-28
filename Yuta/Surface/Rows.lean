@@ -122,7 +122,7 @@ def backOne (s : Opened) : Ins → List Ins × Opened
         x == .var r.piece && a == .var (r.piece+1) && e == r.stop &&
         (!r.exclusive || !s.given.contains r.start)
       match same with
-      | some r => ([.set p (.bin .add r.start (.const 0)),.set q (.bin .add e (.const 0))],{s with given := r.start::s.given})
+      | some r => ([.set p (.bin .add r.start (.const 0)),.set q (.bin .add e (.const 0))],{s with given := s.given.insert r.start})
       | none =>
         let free := if near then (s.opened.find? fun r =>
           r.exclusive && !s.given.contains r.start).map (·.start) else none
@@ -138,7 +138,7 @@ def backCases (s : Opened) : List (List Ins × List Operand) → List (List Ins 
   | (c,xs)::cs =>
     let (c,t) := back s c
     let (cs,given) := backCases s cs
-    ((c,xs)::cs,t.given ++ given)
+    ((c,xs)::cs,(t.given ++ given).eraseDups)
 end
 
 /-- Restore opened rows along the selected path, including the last block. -/
