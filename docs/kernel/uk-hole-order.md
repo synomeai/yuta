@@ -58,7 +58,7 @@
 
 ### 核の項
 
-[HoleMerge.lean](../../research/tests/HoleMerge.lean) は、未完成のシグネチャと項、各穴の中身を無作為に作る。中身は古い穴だけを未知のまま見て検査する。無作為な順に1つずつ埋め、途中の全状態と、合わせた項を `UK2.infer` で検査した。
+[HolesMergeSearch.lean](../../research/HolesMergeSearch.lean) は、未完成のシグネチャと項、各穴の中身を無作為に作る。中身は古い穴だけを未知のまま見て検査する。無作為な順に1つずつ埋め、途中の全状態と、合わせた項を `UK2.infer` で検査した。
 
 受理された未完成の項238,201件、途中の状態562,062個で、項の不一致、途中の拒否、合流の失敗、局所変数の使用量の超過はどれも0件。このうち、埋めた穴が項に2つ以上直接出るものは11,785件、埋めた穴の型か中身が他の埋めた穴に触れるものは33,219件だった。
 
@@ -77,7 +77,7 @@
 
 ### `yuta` の処理系
 
-[HoleOrder.lean](../../research/tests/HoleOrder.lean) は、手で書いた22の題材について、穴を埋めた途中状態を全部検査する。単独で受理される2つの埋め方の組149のうち、合わせると拒否されるものが57あった。
+[HolesOrderSearch.lean](../../research/HolesOrderSearch.lean) は、手で書いた22の題材について、穴を埋めた途中状態を全部検査する。単独で受理される2つの埋め方の組149のうち、合わせると拒否されるものが57あった。
 
 | 原因 | 件数 | 例 |
 |---|---|---|
@@ -115,7 +115,7 @@
 ## 再現
 
 ```sh
-lake build hole-order hole-merge research.M1.Parallel   # UK3.Patches はタグ archive/before-proof-cleanup
+lake build hole-order hole-merge research.HolesParallel   # UK3.Patches はタグ archive/before-proof-cleanup
 .lake/build/bin/hole-order loud
 .lake/build/bin/hole-merge none 1 150000
 .lake/build/bin/hole-merge saw 1 30000

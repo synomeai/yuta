@@ -79,7 +79,7 @@ synthIff は判定可能な充足条件と与えたリストに限り、返さ�
 
 ## 有限全探索と再現
 
-[有限実験](../../research/scripts/construction_finite.py) で世界と出力を各 2 通りとし、各世界に対し空でない出力集合を選ぶ。候補は関係そのものとし、実装名の違いは含めない。
+[有限実験](../../research/scripts/finite/construction_finite.py) で世界と出力を各 2 通りとし、各世界に対し空でない出力集合を選ぶ。候補は関係そのものとし、実装名の違いは含めない。
 
 | 候補の範囲 | 候補集合の総数 | pre と post の往復で一致 |
 |---|---:|---:|
@@ -94,16 +94,16 @@ synthIff は判定可能な充足条件と与えたリストに限り、返さ�
 lake build ConstructionReview
 lake env lean -DwarningAsError=true research/ConstructionSpec.lean
 lake env lean -DwarningAsError=true research/ConstructionCases.lean
-python3 research/scripts/construction_finite.py
+python3 research/scripts/finite/construction_finite.py
 ```
 
 一般定理と反例(`research/ConstructionSpec.lean`) は本体から独立した研究ターゲットに置いた。依存方向は研究から本体へのみ。新しい構文や論理核の規則は追加していない。
 
 ## 過去の研究から引き継いだ判断
 
-- [F4〜F7](../../research/notes/f/f4-f7.md) の同じ中間証拠を共有する条件と [F8〜F12](../../research/notes/f/f8-f12.md) の環境の区別を、同じ候補 c、同じ世界 w、同じ中間値 y に反映した。
-- [K9.5](../../research/notes/k/k95.md) の共有と再計算、[K9.7](../../research/notes/k/k97.md) の公開観測、[実行世界](world-semantics.md) の資源同一性に従い、同じ型や入出力から同じ実体を推定しない。
-- [K9.9](../../research/notes/k/k99.md) の入力間の一様性と [B8](../../research/foundations/notes/yuta_b8.md) の方策の量化順序を受け、実装を世界ごとに選び直さない。A7.6(`docs/a76.md`) の仕様推論には候補集合へ戻したときに増える候補を反例として提示する方法が使える。
-- [構築と振る舞いの接続](../../research/foundations/notes/yuta_bridge.md) の観測による区別を公開構成にも適用した。[B7](../../research/foundations/notes/yuta_b7.md) の進行性と [B9](../../research/foundations/notes/yuta_b9.md) の情報到達時刻は、結果の集合だけでは扱えない。
+- [F4〜F7](../../research/EarlyFillingOverview.md) の同じ中間証拠を共有する条件と [F8〜F12](../../research/EarlyRuntimeOverview.md) の環境の区別を、同じ候補 c、同じ世界 w、同じ中間値 y に反映した。
+- [K9.5](../../research/EarlyEnvironment.md) の共有と再計算、[K9.7](../../research/EarlyClientGuarantee.md) の公開観測、[実行世界](world-semantics.md) の資源同一性に従い、同じ型や入出力から同じ実体を推定しない。
+- [K9.9](../../research/EarlyHolesFixedRequest.md) の入力間の一様性と [B8](../../research/EarlyStrategySplit.md) の方策の量化順序を受け、実装を世界ごとに選び直さない。A7.6(`docs/a76.md`) の仕様推論には候補集合へ戻したときに増える候補を反例として提示する方法が使える。
+- [構築と振る舞いの接続](../../research/EarlyConstructionBehaviour.md) の観測による区別を公開構成にも適用した。[B7](../../research/EarlyServiceProgress.md) の進行性と [B9](../../research/EarlyArchitectureFromSpec.md) の情報到達時刻は、結果の集合だけでは扱えない。
 
 次の実装候補は、結合器が保持する選択記録と、実行側が示す操作履歴を別々に検査する試験である。提供者だけを変えた場合、呼出しだけを消した場合、同じ提供者を二重に生成した場合を分ける。B2 の帰納型や使用量の規則は、この研究を理由には変更しない。

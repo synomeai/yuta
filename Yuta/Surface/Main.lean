@@ -3,6 +3,7 @@ import Yuta.Surface.Conflict
 import Yuta.Surface.Compare
 import Yuta.Surface.Choose
 import Yuta.Surface.Executable
+import Yuta.Surface.Incremental.Watch
 open Surface UK2 UK2.Expr
 
 private def usage := "usage: yuta FILE.yuta ...                                   check
@@ -126,28 +127,29 @@ private def diagnose (all : List Module) (why : String) : Run α := do
 
 /-- Adopt, check and link the modules, as every use of a finished program needs. -/
 private def withChecked (source : List Module)
-    (use : Choose.Choice → {all : List Module} → CheckedWorld build all → Run UInt32) : Run UInt32 := do
+    (use : Choose.Choice → {all : List Module} → CheckedWorld build all → Run UInt32)
+    (session : Option Incremental.Session := none) : Run UInt32 := do
   let choice ← MonadExcept.ofExcept (Choose.choose source)
   let (all,others) := choice.forCheck
   let mut owed := []
   for ms in others do
-    match Choose.inspect ms with
+    match ← (liftM (Incremental.inspect session ms) : Run (Err (List Hole))) with
     | .error e => return ← diagnose ms e
     | .ok holes => owed := owed ++ holes
   let some b ← (show Run (Option (CheckedWorld build all)) from do
-    match made : build all with
+    let c ← Incremental.prepare session all
+    match made : c.result with
     | .error e => diagnose all e
     | .ok raw =>
       unless raw.owed.isEmpty && !choice.pending && owed.isEmpty do
         let lines := Choose.inventory source [] (owed ++ raw.owed)
         IO.println ("unfinished\n" ++ "\n".intercalate lines)
         return none
-      return some (release (← MonadExcept.ofExcept (finishBuild build all raw made)))) | return 1
+      return some (← Incremental.finish session c raw made)) | return 1
   use choice b
 
-private def check (files rest : List String) : Run UInt32 := do
-  let source ← readAll files
-  withChecked source fun choice {all} b => do
+private def display (source : List Module) (rest : List String) (choice : Choose.Choice)
+    {prepare : Builder} {all : List Module} (b : CheckedWorld prepare all) : Run UInt32 := do
     if let f::_ := rest then
       if let some why := Choose.unready source choice f then throw why
     if rest.isEmpty then
@@ -160,6 +162,30 @@ private def check (files rest : List String) : Run UInt32 := do
         IO.println s!"warning: {c.show}"
     runs all b rest
     return 0
+
+private def report (source : List Module) (rest : List String)
+    (session : Option Incremental.Session := none) : Run UInt32 := do
+  if let some trial := session then
+    if (← trial.get).history.last.isSome then
+      if let .ok choice := Choose.choose source then
+        let (all,others) := choice.forCheck
+        if !choice.pending && others.isEmpty then
+          if let some ⟨_,b⟩ ← Incremental.attemptReplay trial all then
+            return ← display source rest choice b
+  withChecked (session := session) source fun choice {all} b => display source rest choice b
+
+private def check (files rest : List String) : Run UInt32 := do
+  report (← readAll files) rest
+
+private def watch (files rest : List String) : Run UInt32 := do
+  let paths := files.filter fun p => p != "--stdin" && p != "--off"
+  if paths.isEmpty || rest.drop 1 == ["-"] then
+    IO.eprintln "usage: yuta watch [--stdin] [--off] FILE.yuta ... [-- FUNCTION INPUT ...]"
+    return 2
+  Incremental.watch paths (files.contains "--stdin") (!files.contains "--off") fun session input start => do
+    let source ← Incremental.readFiles session input start
+    for warning in Choose.deferred source do IO.eprintln warning
+    report source rest (some session)
 
 private def executable (files : List String) (out : String) (fn : Option String) (forWorker := false) : Run UInt32 := do
   let given ← readAll files
@@ -342,6 +368,8 @@ def main (args : List String) : IO UInt32 := do
       | "build",["--worker"::fs@(_::_),[out],[f]] => some (executable fs out (some f) true)
       | "build",[fs@(_::_),[out]] => some (executable fs out none)
       | "build",[fs@(_::_),[out],[f]] => some (executable fs out (some f))
+      | "watch",[fs] => some (watch fs [])
+      | "watch",[fs,call@(_::_)] => some (watch fs call)
       | "run",[fs@(_::_),call@(_::_)] => some (check fs call)
       | "fill",[fs@(_::_)] => some (fill fs 1)
       | "fill",[fs@(_::_),[n]] => n.toNat?.map (fill fs)

@@ -6,7 +6,7 @@
 
 **判定基準**　全12構文で局所変数の保存と直接解決との一致を証明。束縛下の開いた提供項も試す。
 
-**条件付き成立。** [Abstract.lean](../../research/M1/Abstract.lean) の applySlots は全12構文、任意の外部名の表と型族名の対応表を扱う。表の最初の一致を選び、未登録名は残す。深さ d では外部名を d+i 番に、既存の自由変数を表の長さだけ後ろに送る。これに提供項を代入すると、各提供項を d だけ持ち上げて直接挿入した結果と一致する。split の本体では深さが2増える例も検査した。これは項と型に使える構文等式であり、宣言環境の変更で型・使用量が保存されることは別の課題。その後 [UK-H13](uk-substitution.md) の `UK3.Morphism.typed` と `UK3.Filled.preserves` が、射の条件の下で証明した。
+**条件付き成立。** [ExchangeAbstractNames.lean](../../research/ExchangeAbstractNames.lean) の applySlots は全12構文、任意の外部名の表と型族名の対応表を扱う。表の最初の一致を選び、未登録名は残す。深さ d では外部名を d+i 番に、既存の自由変数を表の長さだけ後ろに送る。これに提供項を代入すると、各提供項を d だけ持ち上げて直接挿入した結果と一致する。split の本体では深さが2増える例も検査した。これは項と型に使える構文等式であり、宣言環境の変更で型・使用量が保存されることは別の課題。その後 [UK-H13](uk-substitution.md) の `UK3.Morphism.typed` と `UK3.Filled.preserves` が、射の条件の下で証明した。
 
 ## M1-K4b　部品を安全な置換として一意に表せる
 
@@ -18,7 +18,7 @@
 
 公開する要求列を G、外部に求める依存を H、後から残る文脈を K とする。Wire(G,H) は G の各欄を H で実装し、型・資源の制約を保存する。記号 a ; x は先に a を組み立ててから依存を x で供給する順序。宣言環境は固定し、UK3.Signature を仮定する。
 
-[Component.lean](../../research/M1/Component.lean) では、部品 P を「どの K でも、H を実装する x を受け取り、G を実装して返す」操作と定義した。最初から置換による合成とは仮定しない。ただし安全な Wire を返す全域的な操作が対象。外部で失敗する探索器や実行中の状態そのものはこの定義に含めない。
+[ExchangeComponent.lean](../../research/ExchangeComponent.lean) では、部品 P を「どの K でも、H を実装する x を受け取り、G を実装して返す」操作と定義した。最初から置換による合成とは仮定しない。ただし安全な Wire を返す全域的な操作が対象。外部で失敗する探索器や実行中の状態そのものはこの定義に含めない。
 
 $$
 P_K:Wire(H,K)\to Wire(G,K)
@@ -36,7 +36,7 @@ $$
 
 ### なぜ安全な入出力だけでは足りないか
 
-[ComponentLimits.lean](../../research/M1/ComponentLimits.lean) で次の二点を証明した。
+[ExchangeComponentLimits.lean](../../research/ExchangeComponentLimits.lean) で次の二点を証明した。
 
 - 依存が残るときは受け取った型を返し、閉じたときだけ特定の型を選び直す部品。どちらの型も同じ要求を満たす安全な Wire だが、接続の順序で結果が変わる。恒等実装を渡すテストだけなら通常の中継部品と区別できない。impossible はこの部品を表す固定の Wire が存在しないことを示す。
 - 空文脈でも置換は全自然数上の関数なので、範囲外の番号で異なる二つの Wire がある。tooFine は全ての閉じた項に対する作用が一致しても、これらの Wire は等しくないと示す。構造の一意性と利用者から見た一意性を分ける必要がある。
@@ -47,7 +47,7 @@ $$
 
 ### 交換・移行・コンパイラを結ぶ関係
 
-[PolicyRefinement.lean](../../research/PolicyRefinement.lean) の Sim を、決定的かつ全域な機械 f の graph f に使う。状態型が違っても、共通の操作 a で出力が一致し、次の状態も R に属せばよい。初期状態が R に属することも必要。全有限操作列の出力一致と、そのような R の存在が同値（machineSim）。関係の合成は中間状態を存在量化する（Sim.compose）。中間機械と操作・出力の意味は揃える。最初の証明 research/M1/Simulation.lean は [UK-H20](uk-observation.md#以前の交換の定理との関係) で置き換えた。タグ archive/M1-K4b で読める。
+[ExchangePolicyRefinement.lean](../../research/ExchangePolicyRefinement.lean) の Sim を、決定的かつ全域な機械 f の graph f に使う。状態型が違っても、共通の操作 a で出力が一致し、次の状態も R に属せばよい。初期状態が R に属することも必要。全有限操作列の出力一致と、そのような R の存在が同値（machineSim）。関係の合成は中間状態を存在量化する（Sim.compose）。中間機械と操作・出力の意味は揃える。最初の証明 research/M1/Simulation.lean は [UK-H20](uk-observation.md#以前の交換の定理との関係) で置き換えた。タグ archive/M1-K4b で読める。
 
 - 交換の後の移行は、UK4.Certificate.exchange で得た履歴の一致と、移行写像の Sim を Incl.trans でつなぐ。移行写像が各操作と可換で出力を保存すれば Sim になる。
 - M1.Refinement.compiler は UK4.Agreement.settles から、受理済み入力ごとに十分な予算を取れば、核の正規化・値の取り出しと実行機械の出力が一致することを1呼出し単位で示す。状態は Unit。閾値の存在証明であり一律の燃料上限、命令列の対応、時間、メモリ消費の保存は主張しない。
@@ -58,7 +58,7 @@ $$
 
 **判定基準**　実際の使用量代数で同時と択一を比較し、独立資源と共有資源の境界を証明する。
 
-**共通の使用量代数は使えるが、同一の結合規則という主張は反証。** [Sharing.lean](../../research/M1/Sharing.lean) で、実際の UK2.charge と UK3.InBudget に対して次を証明した。1 は論理上も実行時も一度、0 はどちらも不使用を指す。
+**共通の使用量代数は使えるが、同一の結合規則という主張は反証。** [ResourcesSharing.lean](../../research/ResourcesSharing.lean) で、実際の UK2.charge と UK3.InBudget に対して次を証明した。1 は論理上も実行時も一度、0 はどちらも不使用を指す。
 
 | 線形資源1個の使い方 | 両方を実行 | 片方だけを選ぶ（再帰なし） |
 |---|---|---|
@@ -73,7 +73,7 @@ $$
 
 **判定基準**　固定点の不存在・非一意性・反復停止を分離。実際の依存順序と再帰も試す。
 
-**反証。** [Cycles.lean](../../research/M1/Cycles.lean) の solves は、各供給関数が低いランクの値だけに依存し、全ランクが N 未満なら、任意の初期値から N 回で一意の固定点に達すると証明する。供給関数は全域。型検査の成功までは仮定していない。
+**反証。** [HolesCycles.lean](../../research/HolesCycles.lean) の solves は、各供給関数が低いランクの値だけに依存し、全ランクが N 未満なら、任意の初期値から N 回で一意の固定点に達すると証明する。供給関数は全域。型検査の成功までは仮定していない。
 
 循環には保証がない。有限構文の等式 x = f(x) は項の大きさから解なし、x = x は複数解。意味上も、none を保ち二つの真偽値を反転する写像は固定点が一意でも反復が振動する。実際の Surface.order に合成した部品記録を渡すと相互依存を拒否し、片側を外すと B の後に A が並んだ。一方、Tests/one.py の Frame.Direct は構造再帰を使って実行できる。再帰の正当化と部品を依存順に並べる問題を分ける。
 

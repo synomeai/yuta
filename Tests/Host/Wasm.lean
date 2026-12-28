@@ -17,8 +17,8 @@ open Surface.Wasm Surface.Wasm.Rows in
   let new := fresh s.infos s.layouts
   s.fns.mapIdx fun id f =>
     let b := f.tidy id new
-    let (code,last) := backLast 1000 b.locals {views := (s.infos.getD id {}).rows} b.code b.last
-    let b := many data id {b with code,last,locals := b.locals+2} (s.infos.getD id {})
+    let (code,last) := backLast 1000 {views := (s.infos.getD id {}).rows} b.code b.last
+    let b := many data id {b with code,last} (s.infos.getD id {})
     let (l,last) := b.last.prune
     {b with code := (prune b.code l).1, last}
 

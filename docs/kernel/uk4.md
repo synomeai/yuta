@@ -18,7 +18,7 @@
 
 帰納族の宣言だけでは再帰位置は確定しない。例えば自然数の後続子の子は、直前の自然数として渡すことも、先に再帰呼び出しした答えとして渡すこともできる。宣言は可能な位置を与え、実際の選択は消去項の経路が決める。格納欄に再帰を要求する場合は既存の branchScope が拒否する。
 
-[Machine.lean](../../research/UK4/Machine.lean) は UK2 の展開済み関数を入力値を受け取る前に生成する。実行値は UK25.View。命令は変数、構築子、直接適用の束縛、消去した束縛、帰納族の分岐を表す。UK3 の閉項を特殊化する経路を呼ばない。従来の YutaRun.Code とは異なる一階関数向けの命令表現で、表層の型検査と法則検査は共用する。
+[ExecutionCompilerMachine.lean](../../research/ExecutionCompilerMachine.lean) は UK2 の展開済み関数を入力値を受け取る前に生成する。実行値は UK25.View。命令は変数、構築子、直接適用の束縛、消去した束縛、帰納族の分岐を表す。UK3 の閉項を特殊化する経路を呼ばない。従来の YutaRun.Code とは異なる一階関数向けの命令表現で、表層の型検査と法則検査は共用する。
 
 | 欄のモードと経路 | VM で束縛される値 |
 |---|---|
@@ -34,9 +34,9 @@ branchLive は成功した分岐の生存スロットと検査済み文脈の一
 ## d　証明した意味保存の境界
 
 - Meaning.correspondence(`research/UK4/Meaning.lean`) は、宣言のレイアウトと構築子名の対応を満たす任意の入れ子データについて、入力の符号化、消去後の値、製品の表示、UK4 の表示の対応を示す。
-- [Meaning.simulate と compileSound](../../research/UK4/MeaningRun.lean) は、コード生成が成功した構文全体について、任意の入力と実行燃料で VM とソース項の環境ベースの評価結果がエラーまで一致することを示す。参照評価は生成された命令を読まない。分岐文脈とラムダ列の処理は共用している。
-- [UK4.Evidence.agreement](../../research/UK4/Driver.lean) は実行と核の観測の対応を示す。実行後に UK25.observe が得た核の結果を構造比較し、一致した値だけを返す。エラー時に別の計算結果を返す経路はない。これは入力ごとの検証である。
-- [UK4.Agreement](../../research/UK4/Agreement.lean) は、入力ごとの照合なしで同じ一致を示す。`complete` は、`execute` が実行前に行う三つの確認(入力が構築子だけの木であること、呼び出しの型と使用量の検査、入力の投影)に通れば、十分な燃料で必ず値が返り、核の簡約も同じ値のデータに届くことを示す。`agreement` と `observeAgrees` は、`UK2.computeAt` も結果を返したときに値が等しいことを、`converse` は `UK2.computeAt` が結果を返せば実行も同じ値を返すことを示す。
+- [Meaning.simulate と compileSound](../../research/ExecutionCompilerMeaningRun.lean) は、コード生成が成功した構文全体について、任意の入力と実行燃料で VM とソース項の環境ベースの評価結果がエラーまで一致することを示す。参照評価は生成された命令を読まない。分岐文脈とラムダ列の処理は共用している。
+- [UK4.Evidence.agreement](../../research/ExecutionCompilerDriver.lean) は実行と核の観測の対応を示す。実行後に UK25.observe が得た核の結果を構造比較し、一致した値だけを返す。エラー時に別の計算結果を返す経路はない。これは入力ごとの検証である。
+- [UK4.Agreement](../../research/ExecutionCompilerAgreement.lean) は、入力ごとの照合なしで同じ一致を示す。`complete` は、`execute` が実行前に行う三つの確認(入力が構築子だけの木であること、呼び出しの型と使用量の検査、入力の投影)に通れば、十分な燃料で必ず値が返り、核の簡約も同じ値のデータに届くことを示す。`agreement` と `observeAgrees` は、`UK2.computeAt` も結果を返したときに値が等しいことを、`converse` は `UK2.computeAt` が結果を返せば実行も同じ値を返すことを示す。
 
 `computeAt` は実行時に消える引数も計算するが、検査に通った項の強正規化([証明](uk-normalization.md))により、こちらも必ず止まる。したがって十分な燃料では実行と `computeAt` の両方が結果を返し、値が一致する(`UK4.Agreement.settles`)。一方、必要な燃料の量は示していないので、既定の燃料で足りない場合は予算切れになる。
 
@@ -44,7 +44,7 @@ branchLive は成功した分岐の生存スロットと検査済み文脈の一
 
 ## e・g　受入試験と移行範囲
 
-[Review.lean](../../research/UK4/Review.lean) は各実装につき step を一度だけ生成する。各入力に対し FIFO の独立モデル、製品の比較用実行、同じ UK4 コードの実行、核の正規化を照合する。検査用の予算不足、型違い、非公開関数、順序を壊した実装への古い証拠も試す。
+[ExecutionCompilerReview.lean](../../research/ExecutionCompilerReview.lean) は各実装につき step を一度だけ生成する。各入力に対し FIFO の独立モデル、製品の比較用実行、同じ UK4 コードの実行、核の正規化を照合する。検査用の予算不足、型違い、非公開関数、順序を壊した実装への古い証拠も試す。
 
 | 実装 | 法則 | 同じコードでの動的実行 | 代替実行 |
 |---|---:|---:|---:|
@@ -57,7 +57,7 @@ branchLive は成功した分岐の生存スロットと検査済み文脈の一
 
 ## f・BL1〜4　部分再利用
 
-[IncrementQuery.lean](../../research/UK4/IncrementQuery.lean) の Q.run は問い合わせごとにキーと Option の回答を順序付きで保持する。決定的な同一の問い合わせ q を前提に、以前記録した全回答が一致すれば結果と新しい履歴が一致することを Q.same で証明した。Q.historyEq は任意長の編集列で各段階の結果と履歴が全再計算と一致することを示す。外部状態を暗黙に読む処理にはそのまま適用できない。
+[ExecutionCompilerIncrementQuery.lean](../../research/ExecutionCompilerIncrementQuery.lean) の Q.run は問い合わせごとにキーと Option の回答を順序付きで保持する。決定的な同一の問い合わせ q を前提に、以前記録した全回答が一致すれば結果と新しい履歴が一致することを Q.same で証明した。Q.historyEq は任意長の編集列で各段階の結果と履歴が全再計算と一致することを示す。外部状態を暗黙に読む処理にはそのまま適用できない。
 
 **存在しない宣言も依存である。** 検査済みの公開表を使い、local.sort がなければ standard.sort を選ぶ例を検証した。local を追加したとき、存在した宣言だけの比較は誤って成功する。実行結果は O から I に変わる。不存在を含む履歴は失効する。優先順変更、規則の版変更、候補削除後の失敗と復帰、無関係な追加も確認した。これは公開表上の試験用の優先順で、製品の名前解決にこの優先規則を追加したわけではない。別スレッドの有限探索の件数は今回の実測には含めない。
 
@@ -65,8 +65,8 @@ branchLive は成功した分岐の生存スロットと検査済み文脈の一
 |---|---|---|
 | UK2.infer の大域参照 | Binder とスロット番号、または不存在が一致。局所文脈・燃料・有効性は固定 | globalEq、globalReuse。使用量・失敗も含む |
 | 検査済み公開表からの選択 | 規則、優先順、実際に読んだシグネチャ、実装、証明入力、使用条件を再照合 | editsExact |
-| UK4.gen | 展開済み項、燃料、フレームを固定し、参照しうる族への回答が一致 | [genEq、compileEq、traceEq](../../research/UK4/Dependencies.lean)。全分岐を含む保守的な集合 |
-| 検証済みプロジェクト | 同一ソースだけ検証証拠を再利用し、変更後は再検査。公開操作の使用量を合算し、受け取り側の結合を毎回検査 | [settleEq、resolveEq、exact](../../research/UK4/Increment.lean) と adaptedExact |
+| UK4.gen | 展開済み項、燃料、フレームを固定し、参照しうる族への回答が一致 | [genEq、compileEq、traceEq](../../research/ExecutionCompilerDependencies.lean)。全分岐を含む保守的な集合 |
+| 検証済みプロジェクト | 同一ソースだけ検証証拠を再利用し、変更後は再検査。公開操作の使用量を合算し、受け取り側の結合を毎回検査 | [settleEq、resolveEq、exact](../../research/ExecutionCompilerIncrement.lean) と adaptedExact |
 
 編集試験(`research/UK4/IncrementTests.lean`) で、2操作の初回は0件、無変更は2件、補助関数と法則の変更後は1件を再利用。次に別の帰納族と公開操作を追加した。全表を比較すると0件、adapt で生成器が必要とする族に限定すると既存2件を両方再利用した。依存する族の削除、誤った供給元、古い証拠、衝突する割当は受理しない。YutaLink の義務と割当は受け取り側の入力であり、Rows から自動導出していない。
 
@@ -78,9 +78,9 @@ branchLive は成功した分岐の生存スロットと検査済み文脈の一
 
 ## BL5〜8　既存の意味論への接続
 
-**BL5　状態と失敗。** [Contracts.sequenceBudget](../../research/UK4/Contracts.lean) は、線形な状態を引数とする二つの依存関数と初期状態を順に適用し、一括検査の成功から結果の型と使用量の予算を導く。状態の二重使用と使用不足を拒否した。handlerOrder では書き込み後に失敗する操作について、復旧後の状態が処理順で異なると示した。効果の集合しか保存しない要約は不十分である。一般の高階ハンドラや継続の複製を導出できたとはいえない。
+**BL5　状態と失敗。** [Contracts.sequenceBudget](../../research/ExecutionCompilerContracts.lean) は、線形な状態を引数とする二つの依存関数と初期状態を順に適用し、一括検査の成功から結果の型と使用量の予算を導く。状態の二重使用と使用不足を拒否した。handlerOrder では書き込み後に失敗する操作について、復旧後の状態が処理順で異なると示した。効果の集合しか保存しない要約は不十分である。一般の高階ハンドラや継続の複製を導出できたとはいえない。
 
-**BL6　モデル検査。** [Certificate.lean](../../research/UK4/Certificate.lean) は既存の PolicyRefinement.Reach を使う。提出された有限状態集合が初期状態を含み、遷移に閉じ、全要素で不変条件が成立することを検査する。操作の網羅性または全遷移先を覆う代表性の証明を受け取り、全到達状態の安全性を導く。counterExact は反例列の存在と、到達可能な違反状態との対応を示す。UK4で生成した反転関数で、閉性の欠落や予算切れ、偽の反例を検出した。現段階の証明書検査は Lean 上で行う。任意の Spec から探索器や yuta の証明項を生成する機能は含まない。
+**BL6　モデル検査。** [ExecutionCompilerCertificate.lean](../../research/ExecutionCompilerCertificate.lean) は既存の PolicyRefinement.Reach を使う。提出された有限状態集合が初期状態を含み、遷移に閉じ、全要素で不変条件が成立することを検査する。操作の網羅性または全遷移先を覆う代表性の証明を受け取り、全到達状態の安全性を導く。counterExact は反例列の存在と、到達可能な違反状態との対応を示す。UK4で生成した反転関数で、閉性の欠落や予算切れ、偽の反例を検出した。現段階の証明書検査は Lean 上で行う。任意の Spec から探索器や yuta の証明項を生成する機能は含まない。
 
 **BL7　精緻化型。** 依存対と等式族で「0 に等しい値」を表現した。すべてのモードで誤証明は拒否され、正しい証明は実行時の投影から消える。次の違いは検査時に残る。
 
@@ -92,7 +92,7 @@ branchLive は成功した分岐の生存スロットと検査済み文脈の一
 
 GhostReuse は共有可能性の証拠を要する。不透明な等式族で拒否され、共有可能なデータ宣言として監査した場合に成功した。この例では現行 Binder の区別で足りる。任意の述語について自動的に共有できるわけではない。
 
-**BL8　増分生成と実行。** [UK35.incrementalVM](../../research/UK35/Reuse.lean) が既存の cleanEq と Dynamic.executeEq を接続する。UK4 の開いた関数では cachedRun が有効なキャッシュ項と compileSound を接続する。いずれも正当な生成証拠を前提にする。
+**BL8　増分生成と実行。** [UK35.incrementalVM](../../research/ExecutionReuseReuse.lean) が既存の cleanEq と Dynamic.executeEq を接続する。UK4 の開いた関数では cachedRun が有効なキャッシュ項と compileSound を接続する。いずれも正当な生成証拠を前提にする。
 
 ## 次の優先順位
 

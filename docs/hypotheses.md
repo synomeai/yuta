@@ -43,9 +43,9 @@ H で始まる番号が5つの別の系列で使われていたため、系列�
 
 | 新しい番号 | 以前の番号 | 対象 | 元の文書 |
 |---|---|---|---|
-| M0-H01〜H21 | H01〜H21 | 最初の論理核の境界 | [H01〜H05](../research/notes/topics/m0-h01-h05.md)、[H06〜H10](../research/notes/topics/post-sigma.md)、[H11〜H15](../research/notes/topics/contracts.md)、[H16〜H21](../research/notes/topics/architecture.md) |
+| M0-H01〜H21 | H01〜H21 | 最初の論理核の境界 | [H01〜H05](../research/EarlyKernelBoundaries.md)、[H06〜H10](../research/EarlyPairsAfter.md)、[H11〜H15](../research/EarlyCallContracts.md)、[H16〜H21](../research/EarlyTypeContents.md) |
 | R4-H1〜H9 | H1〜H9 | 型変換を加えた後の論理核の再検討 | 検証の順序(`docs/history.md`) |
-| S-H1〜H9 | H1〜H9 | 評価戦略と消去 | [strategy.md](../research/notes/topics/strategy.md) |
+| S-H1〜H9 | H1〜H9 | 評価戦略と消去 | [EarlyErasureStrategy.md](../research/EarlyErasureStrategy.md) |
 | K11-H1〜H7 | H1〜H7 | 部品の構築と交換 | [k11-h1-h7.md](design/k11-h1-h7.md) |
 | UK-H1〜H3 | H1〜H3、統一仮説 1 | 部分解の交換と引き継ぎ | [uk-residual-exchange.md](history/uk-residual-exchange.md)、[uk-handoff.md](history/uk-handoff.md) |
 
@@ -54,9 +54,9 @@ H で始まる番号が5つの別の系列で使われていたため、系列�
 | 以前 | 現在 |
 |---|---|
 | `docs/h1-h7.md` | `docs/design/k11-h1-h7.md` |
-| `research/notes/topics/hypotheses.md` | `research/notes/topics/m0-h01-h05.md` |
-| `research/notes/topics/h1-sharing.md` | `research/notes/topics/r4-h1-sharing.md` |
-| `research/notes/topics/h2-capabilities.md` | `research/notes/topics/r4-h2-capabilities.md` |
+| `research/notes/topics/hypotheses.md` | `research/EarlyKernelBoundaries.md` |
+| `research/notes/topics/h1-sharing.md` | `research/EarlyTypeReuse.md` |
+| `research/notes/topics/h2-capabilities.md` | `research/EarlyTypeRewriting.md` |
 | `Yuta.Pilot.H2` | `Yuta.Pilot.R4H2` |
 
 新しい仮説には、系列名と続きの番号を付ける。元の文書で番号のない仮説には、この一覧で表の順に番号を付けた(K76、K80、P0、B62L、UKU、GP)。
@@ -69,7 +69,7 @@ H で始まる番号が5つの別の系列で使われていたため、系列�
 
 | 番号 | 主張 | 結果 | 根拠 |
 |---|---|---|---|
-| M1-K1 | 固定した同時要求列の受理は、過不足のない対応・要求形成・候補の推論・型の照合・総使用量の判定で特徴付けられる | 成立 | [boundary と accepted](../research/M1/Boundary.lean)。任意の候補推論予算。確認を弱めた反例と16通りの照合。実験タグ `archive/M1-K1`。全構文の最小性は未決着 |
+| M1-K1 | 固定した同時要求列の受理は、過不足のない対応・要求形成・候補の推論・型の照合・総使用量の判定で特徴付けられる | 成立 | [boundary と accepted](../research/CheckerTotalBoundary.lean)。任意の候補推論予算。確認を弱めた反例と16通りの照合。実験タグ `archive/M1-K1`。全構文の最小性は未決着 |
 | M1-K4 | 関数適用・DI・リンク・穴埋めを文脈間の置換で説明できる | 条件付き | [証明と反例](kernel/m1-k4.md)。同一環境で安全な置換は合成できる。型だけでは線形資源が衝突し、局所置換だけでは外部名が変わらない。実験タグ `archive/M1-K4` |
 | M1-K4a | 外部名を局所変数に変換して充足できる | 条件付き | [結果](kernel/m1-wires.md)。全12構文で直接解決と一致。環境の移送はこの実験では未証明で、その後 UK-H13 の `UK3.Morphism.typed` が条件付きで証明した。実験タグ `archive/M1-K4a` |
 | M1-K4b | 部品を安全な置換として一意に表せる | 条件付き | [結果](kernel/m1-wires.md)。後続結合と可換であることが必要十分。観測同値版、交換後の移行、反例を証明。実験タグ `archive/M1-K4b` |
@@ -117,8 +117,8 @@ H で始まる番号が5つの別の系列で使われていたため、系列�
 | UK-H6 | 型を止まる項の集まりとして読む論理関係で、宇宙の階層を区切らずに、UK3 の型付き項の強正規化を Lean で証明できる | 条件付き | 証明 `UK3.strongNormalization`、`checkedNormalizes`。宇宙、変数、Π、λ、適用だけの項に限る。強正規化から `UK2.norm` の停止を導く `UK3.SN.halts` は全構文で成立。Σ、帰納族、大域参照は未証明。登録は結果と同時に行った。タグ `archive/UK-H6` | UK-H7 が全構文に広げた。`checkedNormalizes` は `checkedHalts` に置き換えた |
 | UK-H7 | UK-H6 の論理関係は Σ、添字のある帰納族、大域参照まで広げられ、検査に通った項すべての強正規化と、構築子のない型の無矛盾性を Lean で証明できる | 成立 | 証明 `UK3.strongNormalization`、`checkedStrong`、`checkedHalts`、`canonicity`、`consistency`。環境の監査が前提で、`Request.check` に含まれる。核の規則は変えていない。登録は結果と同時に行った。タグ `archive/UK-H7` | [強正規化と無矛盾性の証明](kernel/uk-normalization.md) |
 | UK-H8 | 新しい題材を、処理系を直さずに `.yuta` だけで、約束・部品・証明まで書き切れる | 条件付き | 実験。[本の貸し出し管理](surface/uk-h8-lending.md)で、作りの違う2部品の証明、両方向の `exchange`、不正な部品5件の拒否を確認。Lean の変更は0行。再帰型の欄に自分と1種類の型引数しか置けないため、「どの本を誰に」の履歴を自然な形で書けず、本ごとに操作を分けた。タグ `archive/UK-H8` | UK への切り替え後も同じ結果 |
-| UK-H9 | 処理系を書くのに要る形(複数の型の欄、互いに再帰する型、2入力、破棄、複製)は、核を変えずに表せ、止めているのは入口の構文である | 条件付き | 実験。5つの関数で確認し、どれも UK2 の検査に通った。UK4 のコード生成は、複製と互いに再帰する型は通り、2入力と破棄は入力を先に並べた形だけ通る。関数を返す再帰は未対応。登録は後追い。タグ `archive/UK-H9` の `research/tests/ToolchainReach.lean` と `Tests/toolchain.py` | 入口の構文の設計を検討中 |
-| UK-H10 | Spec、Impl、Proof を一つの構文と、UK2 への一本の変換で書ける。核は変えない | 条件付き | 核の変更は0行。以前は部品にできなかった6つの形を書いて動かせ、一階の5関数は UK4 と核の計算が一致した。Frame の2部品が同じ Spec に合格し、誤った部品は拒否された。`rewrite` と `match ... as` は、しばらく法則の中でしか受理されなかったが、照合を広げて関数の中でも使えるようにした。等式と無名関数の引数も場合分けできる。確かめたのは例と、わざと間違えた例まで。書いた法則と核の命題の照合は UK-H12。変換と新しい実行機械の正しさの証明はない | [書き方](language.md)、[設計](surface/one-language.md)、`Tests/one.py`、`research/tests/OneCodegen.lean`、タグ `archive/UK-H10` |
+| UK-H9 | 処理系を書くのに要る形(複数の型の欄、互いに再帰する型、2入力、破棄、複製)は、核を変えずに表せ、止めているのは入口の構文である | 条件付き | 実験。5つの関数で確認し、どれも UK2 の検査に通った。UK4 のコード生成は、複製と互いに再帰する型は通り、2入力と破棄は入力を先に並べた形だけ通る。関数を返す再帰は未対応。登録は後追い。タグ `archive/UK-H9` の `research/LanguageToolchainReach.lean` と `Tests/toolchain.py` | 入口の構文の設計を検討中 |
+| UK-H10 | Spec、Impl、Proof を一つの構文と、UK2 への一本の変換で書ける。核は変えない | 条件付き | 核の変更は0行。以前は部品にできなかった6つの形を書いて動かせ、一階の5関数は UK4 と核の計算が一致した。Frame の2部品が同じ Spec に合格し、誤った部品は拒否された。`rewrite` と `match ... as` は、しばらく法則の中でしか受理されなかったが、照合を広げて関数の中でも使えるようにした。等式と無名関数の引数も場合分けできる。確かめたのは例と、わざと間違えた例まで。書いた法則と核の命題の照合は UK-H12。変換と新しい実行機械の正しさの証明はない | [書き方](language.md)、[設計](surface/one-language.md)、`Tests/one.py`、`research/ExecutionCompilerSurface.lean`、タグ `archive/UK-H10` |
 | UK-H11 | 書きかけのプログラムも仕様の穴も、文脈と型の付いた穴 `Γ ⊢ ?m : A` という一つの形で、核を変えずに表せる | 条件付き | 核の変更は0行。穴は型が `Γ → A` の未知の定数として置く。使えるものと求める型の表示、穴の中身を待つ等式、1回だけの値の分け方、全部埋めたときの受理を `Tests/one.py` で確認。仕様の穴と書きかけの穴は、中身で真偽が決まる等式の扱い(拒否か保留か)を分ける必要がある。穴の置き換えが型と使用量を保つことは証明せず、全体の再検査で補う。登録は後追い | [設計](surface/one-language.md)、[書き方](language.md)、タグ `archive/UK-H11` |
 | UK-H12 | 一つの構文でも、書いた法則、型、関数と、核が検査したものが同じ意味かを、変換と別の手順で照合できる | 条件付き | 核の変更は0行。Examples の全部の例が照合に通り、変換後の項、法則、型を一か所ずつ変えた548件をすべて見つけた。変換の実装に「等式の両辺を同じにする」「両辺を入れ替える」誤りを入れる確認でも、偽の法則と、書いた文と違う命題を拒否した。共有するのは構文解析器、モジュールの見える範囲、型と番号の対応表、`norm`。法則でない関数の中の `match ... as`、`rewrite`、`fn` の引数の `match` は照合できず、拒否する。照合の正しさは証明していない。登録は後追い | [書き方](language.md)、`Yuta/Surface/Reread.lean`、`Tests/OneReread.lean`、タグ `archive/UK-H12` |
 | UK-H13 | 代入、穴埋め、大域定義の展開、Spec への Impl の接続は、シグネチャの射による1つの作用の例で、型と、重み付きの和にした使用量を保つ | 条件付き | 証明 `UK3.Morphism.typed`、`Filled.preserves`、`unfolding`、`Morphism.canonical`。先に反例を探し、受理された約15.4万件で違反0件。条件は、未知の型を elim しないこと、族の添字と構築子の一致、何回でも使える穴の中身が再利用できる資源だけを捕まえること。核の規則は変えていない。検査器の完全性は未証明。登録は結果と同時に行った | [置換の統一](kernel/uk-substitution.md)、タグ `archive/UK-H13` |
@@ -130,10 +130,10 @@ H で始まる番号が5つの別の系列で使われていたため、系列�
 | UK-H19 | 再帰の変換、照合、型引数、見える範囲の制限は、核を変えずに外せ、受理された法則の無矛盾性と、書いた文との照合は保たれる | 条件付き | 第1陣の結果。核の変更は0行。空の `match`、`fn` の中と型の中の `match`、型引数の組と関数、総称の相互再帰、見えるモジュール数の上限、ASCII 以外の名前などの制限を外した。隣り合う誤った例は拒否し(`Tests/one_limits.py`)、変換後の項を変えた1228件を照合がすべて見つけた。証明 `UK3.apart`。照合の正しさは証明していない。続き(UK-H24 の規則の上、核の追加の変更は0行): 添字の情報、起こらない場合、互いに参照する型を、添字についての `match` で計算する動機にまとめた。変換後の項を変えた1492件をすべて見つけた。深い再帰は UK-H28 の規則の上で外した。組の同時の再帰は外していない | [不要だった制限](surface/one-limits.md)、タグ `archive/UK-H19-1`、`archive/UK-H19-2` |
 | UK-H20 | 交換の定理は、UK-H16 の `Sim` とその追加条件の例として言い直せる | 条件付き | 証明。`UKModel.Unification.exchange`、`PolicyRefinement` の以前の定理、M1-K4b の機械の定理を同じ強さで導いてから消した。残るのは `PolicyRefinement.exchange` と、有限の証明書から使う `UK4.Certificate.exchange`。M1-K8 の同値は、前後の接続を操作とする系の履歴の一致(`asSystem`)。どの接続を許すか、指定した抽象化に従うことは、履歴の包含からは出ない | [以前の定理との関係](kernel/uk-observation.md#以前の交換の定理との関係)、タグ `archive/UK-H20` |
 | UK-H21 | 接続を UK-H13 の射として計算し、その条件だけを判定する関数が通れば、接続後の各定義の型と使用量は再検査なしで成り立つ | 条件付き | 証明 `UK3.surveySound`、`UK3.weaveSound`、`UK3.weaveShares`、`UK3.Good.consistent`。接続後の監査を `yuta` の通常の経路から外した。約56万個の部品で反例を探し、受理した約34万件に見直しで誤り0件。登録した基準(監査をしたときの合否と一致)は、1つの場合を除いて満たした。例外は、組の等式の番号の順が部品で違うプログラム(`Tests/OneLink.lean` の `numbered`)。以前は正しいのに拒否し、いまは受理する。つないだ結果は全体の監査に通るので、以前の接続の誤りとして直した。逆に、正しいのに拒否する誤りが導入後に1つ見つかり、直した(仕様が穴の上に書いた定義を両側が使う場合)。Codegen の検査は145秒から80秒になった。条件は、`Yuta/Surface/` が作る穴と中身の対応の正しさは証明していないこと。タグ `archive/UK-H21` | [接続](kernel/uk-linking.md) |
-| UK-H22 | 仕様からの生成、書きかけの穴の候補探索、2つの仕様の比較、動いている状態の交換は、どれも「シグネチャの穴を埋め、通常の検査と照合で受理する」という1つの操作の例として、核を変えずに書ける | 条件付き | 実装と有限の試験。4つとも、見つけた項を文字にし、通常の構文解析、核の検査、照合をやり直して受理する。専用の受理の経路はない。乱数の900件を総当たりの正解と比べ、誤った答えは0件。以前の構文、変換、照合を消し、`UK4`、`UK35`、`UKModel.Unification`、`M1.Refinement` の定理は、検査済みの環境か入口の検査を引数に取る形で残した。条件は、探索が完全でないこと(比較の300件中130件は未決着)、交換できる状態が型の引数と添字を持たないこと、隠した型のパラメトリシティが未証明なこと | [穴を埋める、比べる、交換する](one-search.md)、[消えた定理と移した定理](kernel/uk-migration.md#以前の構文の撤去)、`Tests/search.py`、`research/tests/OneIncrement.lean`、タグ `archive/UK-H22`、`archive/yuta-old`(消す直前) |
+| UK-H22 | 仕様からの生成、書きかけの穴の候補探索、2つの仕様の比較、動いている状態の交換は、どれも「シグネチャの穴を埋め、通常の検査と照合で受理する」という1つの操作の例として、核を変えずに書ける | 条件付き | 実装と有限の試験。4つとも、見つけた項を文字にし、通常の構文解析、核の検査、照合をやり直して受理する。専用の受理の経路はない。乱数の900件を総当たりの正解と比べ、誤った答えは0件。以前の構文、変換、照合を消し、`UK4`、`UK35`、`UKModel.Unification`、`M1.Refinement` の定理は、検査済みの環境か入口の検査を引数に取る形で残した。条件は、探索が完全でないこと(比較の300件中130件は未決着)、交換できる状態が型の引数と添字を持たないこと、隠した型のパラメトリシティが未証明なこと | [穴を埋める、比べる、交換する](one-search.md)、[消えた定理と移した定理](kernel/uk-migration.md#以前の構文の撤去)、`Tests/search.py`、`research/ExecutionReuseSurface.lean`、タグ `archive/UK-H22`、`archive/yuta-old`(消す直前) |
 | UK-H23 | `UK2.compute` は型の付く項で必ず結果を返す。これにより、検査器の比較から `M1.Total.nf` などの別の正規化を外せる | 条件付き | 証明 `UK3.Compute.ends`、`UK3.checkedComputes`。反例探しは UK-H17 の比較を使い、`norm` が結果を返した項で `compute` が返さなかったものは0件。`M1.Total.nf` は `compute` を呼ぶ形になり、`M1.Total` の定理は主張を変えずに通る。実行機械は役割が違うので残し、結果の一致 `Surface.Machine.agrees` を証明した(必ず結果を返すことは UK-H33)。条件は、上限が項ごとに十分大きいこと(固定の `2^40` で足りることは示していない)。`UK4` は増分コンパイルの定理が使うので残した。タグ `archive/UK-H23` | [評価の実装](kernel/evaluators.md) |
 | UK-H24 | 大きな除去(`match` で型を返すこと)を核に入れても、強正規化、無矛盾性、使用量の保存は保たれる | 成立 | 証明。動機の値域を任意の `Typeₗ` に緩めても、強正規化、無矛盾性、型と使用量の保存、M1-N1〜N4 の完全性が `sorry` なしで通る。以前の導出は `l = 0` としてそのまま残る。先に反例を探し、狙った例は全部拒否した。本人の決定で核に入れた(2026-12-25)。欄の中の関数の引数側に自分自身を入れる制限は、外すと `Empty` の閉じた項が作れるので残す(`paradox`)。本番の検査器の受理から M1 の統合判断が従うことは、その後に証明した(UK-H32) | [型を返す match](kernel/large-elimination.md)、`UK3/ReducibleTests.lean`、タグ `archive/UK-H24` |
-| UK-H25 | 核の `shareShape` を、変数で止まった `match` の型にも広げ、枝がすべて共有できるなら共有できるとしても、強正規化、無矛盾性、使用量の保存は保たれ、深い再帰と組の同時の再帰を1つの変換で書ける | 条件付き | 前半は証明。共有の判定は代入、簡約、接続で保たれ、閉じた具体例では以前の規則の形になる(`UK3.Shares.anywhere`、`par`、`moved`、`closed`)。UK3 と M1 の定理は主張を変えずに通る。先に型6万個と閉じた具体例104,836個で反例を探し、0件。誤らせた4つの規則では見つかる。後半は、この規則がなくても今の核で書けた(`research/tests/DeepRecursion.lean`)ので、規則は main に入れない。`.yuta` からの変換は UK-H28 の後に入れた | [待っている match の型の共有](kernel/shared-matches.md)、タグ `archive/UK-H25` |
+| UK-H25 | 核の `shareShape` を、変数で止まった `match` の型にも広げ、枝がすべて共有できるなら共有できるとしても、強正規化、無矛盾性、使用量の保存は保たれ、深い再帰と組の同時の再帰を1つの変換で書ける | 条件付き | 前半は証明。共有の判定は代入、簡約、接続で保たれ、閉じた具体例では以前の規則の形になる(`UK3.Shares.anywhere`、`par`、`moved`、`closed`)。UK3 と M1 の定理は主張を変えずに通る。先に型6万個と閉じた具体例104,836個で反例を探し、0件。誤らせた4つの規則では見つかる。後半は、この規則がなくても今の核で書けた(`research/CheckerDeepRecursion.lean`)ので、規則は main に入れない。`.yuta` からの変換は UK-H28 の後に入れた | [待っている match の型の共有](kernel/shared-matches.md)、タグ `archive/UK-H25` |
 | UK-H26 | 上限に達しない入力では、本番の検査(`Env.extend`、`declare`、`declareData`、`Request.check`、`survey`)と `M1.Total` の判定(`globalR`、`familyR`、`decideRequest`)は、宣言1つごと、要求1つごとに同じ合否を返す。未解決の宣言(`.external`)を型だけ検査した仮定として環境に加え、数えない法則を `Allow` の `live = false` で調べるようにした M1 でも、`survey` と一致する | 条件付き | 実験。元の宣言と要求9,211件、1か所変えた332,198件、名前の参照529,200件で食い違い0件。数えない法則のない閉じた環境全体240件も一致。M1 の条件を1つずつ外す対照では、7つの条件で食い違いを検出した(`fixedAt` は型付けから従うので0件)。条件は、未解決の宣言を含む比較で古い宣言の `Ready` を公理として仮定したこと、400節を超える宣言は変えていないこと、127本中2本(構文解析器)は M1 が300秒で終わらず未完だったこと。M1 の使用量の判定は本番の100倍以上遅く、主因は適用ごとの文脈の再検査。「本番が受理すれば M1 も受理する」は、その後に閉じた環境について証明した(UK-H32) | [本番の検査器と M1 の比較](kernel/one-checker.md)、タグ `archive/UK-H26` |
 | UK-H27 | 大域の宣言 Σ を1本の依存する列にし、帰納型の宣言と `c :^ρ A [:= t]` の2種類にすれば、隠した型(今は構成子0個の帰納型)、穴、定義、使用回数を数えない法則を、核の外の検査なしで区別できる。型付け、使用量、共有の判定は、宣言を中身で置き換える射で保たれる | 条件付き | 証明と実験。`yuta` の検査器を、この1本の列の検査器に置き換えた(2026-12-26 に main へ入れた)。穴の残る列も含めて、型と使用量の保存(`Param.multiType`、`multiUse`)、強正規化(`Built.strong`)、検査器の健全性と完全性(`push_iff`)、穴を埋めても受理が保たれること(`Linked.data`、`Linked.const`)を証明した。`sorry` なし、公理は標準の3つ。穴、定義、使用回数を数えない法則は、核の外の検査なしで区別できる。隠した型はまだ構築子のない族で表し、除去を核の外の `keepsHidden` で禁じているので、主張のこの部分は成り立っていない。その後 UK-H39 で `yuta` はこの列から1つの文脈へ移り、隠した型は変数になって `keepsHidden` はなくなった。反例探しは無作為な列160,000本で食い違い0件。前の main はタグ `archive/before-UK-H27`、実験は `archive/UK-H27` | [宣言 Σ を1本の列にする](kernel/declarations.md) |
 | UK-H28 | `elim` の枝で、再帰した欄が何度でも使える型なら、欄そのものも元の使い方のまま、再帰の結果と一緒に使える(今は欄が `index` になる)。核の規則は `Binder.descend` の1か所だけが変わる | 成立 | 証明。登録は試作の後に行った。使用量と型の保存、UK4 の生成コードと `--run` の機械の一致、M1 の定理が、主張を変えずに `sorry` なしで通る。残せる使い方はこの規則が最大(`Tests.KeepSearch.most`)。先に再帰10万個で反例を探し、0件。わざと弱めた3つの規則では2万個のうち45〜98件見つかる。1回だけの部品を結果と一緒に使う項は拒否する(`Tests/one_limits.py`)。`Yuta/Surface/` は190行減り31行増え、作り直しの処理がなくなった。コード生成の証明の検査は34.8秒から12.6秒 | [再帰した部品を、結果と一緒に使う](kernel/kept-parts.md)、タグ `archive/UK-H28` |
@@ -151,7 +151,7 @@ H で始まる番号が5つの別の系列で使われていたため、系列�
 | UK-H40 | 照合に通り、構造的な再帰だけを使うプログラムでは、関数は型に合う引数の全部で値を持つ | 条件付き | 証明 `Program.halts`、`Program.total`(`Tests/SourceProof/Halts.lean`)。`sorry` なし、公理は標準の3つ。核も `yuta` の受理も変えていない。先に反例を探し、受理される再帰の形に値のないものは見つからなかった。前提は `certify` の前提と、構文の判定 `structured`。`total?` がプログラムごとに判定し、`Examples` の17組で成り立ち、関数105個のうち103個が入る。引数も与えて前提を全部満たす例が `Tests/Certified.lean` にある。対象外は、引数で受け取った関数を呼ぶもの、パターンで取り出した値を組み立て直して渡す再帰、`fn(...)`、引数の一部だけを渡す呼び出し | [値があること](kernel/uk-source-meaning.md#値があること) |
 | UK-H43 | 部品を接続しても、核が受理した項は、書いたソースの値を表す | 条件付き | 証明 `Ground.here`、`linkedEntry`、`Program.join`(`Yuta/Surface/Parts.lean`)。`sorry` なし、公理は標準の3つ。核も `yuta` の受理も変えていない。先に反例を探し、例と、穴を含む無作為な4,000本で値の違いは0件。部品は穴を知らないまま1回だけ調べ、接続では埋める項の型と名前の対応だけを調べる。前提は `certify` がプログラムごとに判定する。`Examples` の17組(うち3組が複数の部品)と、型引数の型が Library の型と互いに参照する例(`fits` が偽)で成り立つ。無作為な100本では、`fn(...)` を含まない59本の全部で成り立つ。対象外は `fn(...)` を含む本体。互いに参照する例は、UK-H44 で `yuta` も受理するようになった。タグ `archive/UK-H43`、[構文の意味](kernel/uk-source-meaning.md#部品を接続するとき) |
 | UK-H44 | 照合を部品ごとに行っても、接続した全体の照合が見つける誤りを見逃さない | 条件付き | 部品の照合だけでは反証。同じ型の関数を取り違えて穴に入れる誤りを見逃す。接続の対応を見る `joined` を足すと、例6組と無作為な40本を1か所ずつ変えた試験で、全体の照合だけが見つける変更は0件。受理した変更の後の呼び出し約74万回で、値の違いは0件。無作為な4,000本は、以前と今の照合の両方が全部受理する。型引数の型が Library の型と互いに参照する例を新しく受理するので、書けるプログラムは増える(sanami さんが了承)。試験の結果で、証明ではない。`yuta` の照合から `Program.join` の前提が出ることも示していない。Codegen の照合は約1.4秒から約1.9秒に延びた | タグ `archive/UK-H44`、[照合も部品ごとに行う](kernel/uk-source-meaning.md#照合も部品ごとに行う)、`Tests/PartReading.lean` |
-| UK-H41 | 道具を1歩の関数、外の世界を「選択を受け取る全域関数」として書けば、核、構文、実行機械を変えずに、本物のファイルを扱い、どんな応答の列でも成り立つ性質を証明できる | 条件付き | 証明は `.yuta` の `Promises.always` と `Safe`。先に選択の列を総当たりし、変えた道具6個の全部に反例、書いた道具には反例なし。本物のファイルで故障を入れた125回が模型と一致。条件は、本物の振る舞いが模型の選択のどれかに当たること、外側のループを信じること。登録は結果と同時に行った。タグ `archive/UK-H41`。2026-12-27 に約束 `Careful` を直した。前の4つの法則は、失敗がなくても成功しない道具にも示せた(Codex の反例8個)。今は、外の世界だけが書く具合の記録で番号の意味を言い、`Promises.finishes`(何も失敗しなければ、全部を置いて止まる)を1度だけ証明した。`Copy`、wc、grep がこの約束を満たす | [外の世界とつなぐ](surface/outside.md)、`Tests/outside.py`、[Careful の証明と反例](../research/Record/RESULT.md) |
+| UK-H41 | 道具を1歩の関数、外の世界を「選択を受け取る全域関数」として書けば、核、構文、実行機械を変えずに、本物のファイルを扱い、どんな応答の列でも成り立つ性質を証明できる | 条件付き | 証明は `.yuta` の `Promises.always` と `Safe`。先に選択の列を総当たりし、変えた道具6個の全部に反例、書いた道具には反例なし。本物のファイルで故障を入れた125回が模型と一致。条件は、本物の振る舞いが模型の選択のどれかに当たること、外側のループを信じること。登録は結果と同時に行った。タグ `archive/UK-H41`。2026-12-27 に約束 `Careful` を直した。前の4つの法則は、失敗がなくても成功しない道具にも示せた(Codex の反例8個)。今は、外の世界だけが書く具合の記録で番号の意味を言い、`Promises.finishes`(何も失敗しなければ、全部を置いて止まる)を1度だけ証明した。`Copy`、wc、grep がこの約束を満たす | [外の世界とつなぐ](surface/outside.md)、`Tests/outside.py`、[Careful の証明と反例](../research/WorldRecordResult.md) |
 | UK-H42 | 機械の数とバイト列を速く扱うのに、言語と核への追加は要らない | 条件付き | 遅さの9割以上は、1歩ごとに文字へ直して検査し直す部分だった(ビット8個で持つためという見立ては反証)。値のまま渡すループは証明 `Fed.apply`、`Fed.shows`(`Yuta/Surface/Feed.lean`)、20,000バイトで 1,933 ms から 7 ms。バイトを1語で持つ機械は証明 `packed`、`packedLoadOK`(`Yuta/Surface/Packed.lean`。main に入れず、タグ `archive/UK-H42` に残した)、速い実装は65,536通りの照合に通ったものだけを使い、5〜20倍。`sorry` なし、公理は標準の3つ。桁あふれの反例3つは仕様の側の誤り(`Limits.yuta`)。64ビットの数、続いた領域の配列、`yuta --run` への接続は未着手。核に数を足す案は試作していない。[bytes.md](surface/bytes.md) |
 | UK-H45 | 構成子を関数として渡すのに、核、意味の定義、証明の変更は要らない。型から決まる短い書き方を、完全な形に書き下せば足りる | 成立 | `map(S, l)`、`Cons(3)`、資源を取る構成子、後の欄の型が前の欄を参照する構成子が通る。違う型、欄の数の違い、資源の2回使用は断る。型の引数を黙って無視する不具合も直した。渡した関数は `Program.right` の対象外(`fn(...)` と同じ) | [決まりと反例](surface/short-forms.md)、`Tests/one_limits.py`、`Tests/ShortForms.lean` |
 | UK-H46 | 数の書き方は、UK-H45 と同じ仕組みと、構成子の名前だけで決まる決まりで足りる | 成立 | `250 : Byte`、パターンの `250`、`3 : N` が通り、`256 : Byte` は検査の時点で断る。並び順を数とみなす案は `3 : Day` を受理するので採らない。数の記録は信じず、宣言から数え直す。`Program.right` は数を使うプログラムでも使える。`U64` を `Byte` 8個で書く形は未対応 | [決まりと反例](surface/short-forms.md)、`Tests/one_limits.py`、`Tests/ShortForms.lean` |
@@ -159,26 +159,26 @@ H で始まる番号が5つの別の系列で使われていたため、系列�
 | UK-H48 | 1語の数、配列、外の世界、普通の順番の書き方は、型の表現 `intro`、`out` についての1つの条件(`out` が `intro` を元に戻す)で扱え、核にも構文にも足さなくてよい | 途中 | 試作が動き、`.yuta` で書いた `wc` と `grep -F` が本物の道具と一致。100万バイトを約1秒(以前の機械の40倍以上)。機械から数と配列の場合分けは消えたが、速い関数は「結果は引数の多項式を大きさで割った余り」という1つの形で見つけ、引き算、掛け算、10で割る計算も同じ形に入る。比較は入らない。正しさの証明はない。[machine.md](surface/machine.md) |
 | UK-H49 | 誤りも書きかけの穴と同じ `Γ ⊢ ?m : A` で表せ、判定と受理の時間を変えずに、1回の検査で複数の誤りとその場所を示せる | 成立 | 測定による。証明はない。例と、例を1か所変えたプログラムで、受理と拒否が以前と一致する。拒否の時間は延びる。最後まで読むので、上限は受理の時間に、場所と反例を探す時間を足したもの(コード生成の証明で 10.0 → 12.7 秒)。誤りは、見つけた宣言を読み終えた時点で示す(始めの方に誤りがあると、最初の誤りは 0.5 秒で出て、読み終わりは約16秒。以前は 0.4 秒で止まった)。構文、宣言の型、部品の接続、照合の誤りは、最初の1つで止まる | [診断](surface/diagnostics.md)、`Tests/diagnostics.py` |
 | UK-H50 | 引数を順に `match` する辞書式の再帰は、核を変えずに、既存の再帰の入れ子として作れ、ソースの停止性の定理も保てる | 条件付き | `ack` と `merge` をそのまま受け付ける。`Program.halts` と `Program.total` の主張と前提は同じ。計画が比べるのは連続する2つの引数で、構成子で組み直した引数(`S(j)`)の大きさは追わない。呼び出しごとに小さくなる引数を選んでよい案は、止まらない関数を通すので採らない。前の版との合否の比較で、新しく断るものは0 | [決まりと反例](surface/lex-recursion.md)、`Tests/one_limits.py`、`Tests/lex_search.py` |
-| UK-H51 | 複製できる型の判断 `Copyable` から「正規形である」という条件を外しても、受理されるものは変わらない | 成立 | `copies` が簡約で保たれるので、正規形は判定の手続きだけに要る。前の規則との同値を、表、モジュール、項、使用量について証明した(`program_iff`)。強正規化する型に限らなければ2つの判断は違う(`differ`) | [前の規則との比較](../research/Copyable/Acceptance.lean)、`Tests/OneContext/Copies.lean` |
+| UK-H51 | 複製できる型の判断 `Copyable` から「正規形である」という条件を外しても、受理されるものは変わらない | 成立 | `copies` が簡約で保たれるので、正規形は判定の手続きだけに要る。前の規則との同値を、表、モジュール、項、使用量について証明した(`program_iff`)。強正規化する型に限らなければ2つの判断は違う(`differ`) | [前の規則との比較](../research/ResourcesCopyAcceptance.lean)、`Tests/OneContext/Copies.lean` |
 | UK-H52 | 何を受理するかの規則は、検査器にも計算の実装にも触れずに書ける | 成立 | `TermOK`、`ItemOK`、`Built`、`Copyable`、`DataOK` と、それらが使う定義を `Yuta/Kernel/Spec/` に移した。import するのは項の構文と使用量の代数だけで、`Tests/SpecBoundary.lean` がビルドのたびに確かめる。定義の中身は前と同じで、合否は変わらない | [核の案内](../Yuta/Kernel/README.md)、`Tests/SpecBoundary.lean` |
-| UK-H53 | 仕様の矛盾は、穴 `Γ ⊢ ?no : Never` を埋める探索として、核も受理の検査も変えずに示せる | 条件付き | 見つけた矛盾は `Never` の証明として出し、普通の証明と同じ検査を通ったものだけを示す。矛盾を示した部品は、どの実装と接続しても、宣言が全部埋まった形にはならない(`Contradiction.noCompletion`、証明済み)。残る条件は、元の仕様を満たす任意の実装から、表示した部品への接続が作れること。2つの値についての帰納法が要る矛盾と、大きさが減り続けることによる矛盾は見つからない。何も出ないことは、矛盾がないことを示さない。`yuta Spec.yuta` では警告だけで、合否は変わらない | [仕様の矛盾](one-search.md#仕様の矛盾)、`Tests/conflict.py`、`Tests/search.py`、[結果](../research/HoleConflict/RESULT3.md) |
+| UK-H53 | 仕様の矛盾は、穴 `Γ ⊢ ?no : Never` を埋める探索として、核も受理の検査も変えずに示せる | 条件付き | 見つけた矛盾は `Never` の証明として出し、普通の証明と同じ検査を通ったものだけを示す。矛盾を示した部品は、どの実装と接続しても、宣言が全部埋まった形にはならない(`Contradiction.noCompletion`、証明済み)。残る条件は、元の仕様を満たす任意の実装から、表示した部品への接続が作れること。2つの値についての帰納法が要る矛盾と、大きさが減り続けることによる矛盾は見つからない。何も出ないことは、矛盾がないことを示さない。`yuta Spec.yuta` では警告だけで、合否は変わらない | [仕様の矛盾](one-search.md#仕様の矛盾)、`Tests/conflict.py`、`Tests/search.py`、[結果](../research/HolesConflictResult3.md) |
 | UK-H55 | 名前が何を指すかは、今いる所が型か値かと、型引数が付くかだけで決まり、変換、照合、評価が同じ1つの決まりを使える | 条件付き | `Syn.free` と `local_` に置いた。組の値のラベルと同じ名前の関数、変数がある所での `f[A](…)` の再帰、組の型の型引数 `L[(n: N, N)]` が、断られずに通る。以前は、ラベルが再帰の呼び出しを隠して、原文では止まらない関数が受理される例もあった。`refs` に出ない変数の値を変えても評価の結果が変わらないことは、2段までの式で確かめただけで、証明はない。型の側は個別の例だけ。型引数は大文字、変数は小文字で始めることにした(型引数が小文字だとスタックがあふれて落ちることがあり、変数が `Z` だと数 `0` がその変数を指した)。`_` は宣言の名前にも式にも使えない(その名前の法則は、止まらない再帰を隠した)。再帰の先頭の `match x as e` は断る。`--compare` は、表示の文字列でなく宣言そのものを比べる(構成子の数だけが違う仕様を同じと答えていた) | [文法](language.md)、`Tests/SurfaceNames.lean`、`Tests/one.py` |
 | UK-H56 | 隠した型の中身は、仕様の操作だけから作る少数の候補で足り、法則が決めていない答えは、答えを1つ足した仕様どうしの比較として見つけられる | 条件付き | 観測の窓を使うと `Policy` は関係の表から埋まる。`Ring`、`Lending` は対象外(`Bounded` と `Loans` は UK-H58 で埋まる)。どれも埋まらないことは、仕様が満たせないことを示さない。候補も答えも普通の検査を通ったものだけを使い、核と受理の規則は変えていない。決まっているかどうかは、関数ごとに小さい閉じた入力4個までについてだけ言う | [隠した型の中身](one-search.md#隠した型の中身)、[足りない約束](one-search.md#足りない約束)、`Tests/search.py` |
 | UK-H57 | 書かれた名前は、ほかの処理が読む前に1か所で、局所の番号、宣言、構成子のどれかに変えられる。`Talk.next` のようにモジュールを指定する書き方も、比較と交換も、その値だけで済む | 条件付き | 名前のない引数には名前がない(`data B { B; C; }` の `fn f(B): B { B }` はいつも構成子 `B` を返す)。以前は型の名前を引数の名前と読む場所があり、`--compare` と `--exchange` が答えの違う2つの版を同じと答えた(直した。タグ `archive/before-parameter-names` に残る)。直した後、`--compare` は答えを別に計算した300組のうち296組で正しく、4組は時間内に終わらなかった。 `resolve` と `write`(`Yuta/Surface/Resolve.lean`)。`--compare` と `--exchange` は、引数の名前だけが違う宣言を同じとみなす。変換、照合、意味の定義は、まだ書き戻した名前を読む。3つの主張(`resolve` と `write` が逆、変数と宣言が重ならない、書き戻しても評価の結果が変わらない)は、作ったプログラム4,000個で反例がないだけで、証明はない | [名前の前にモジュールを書く](surface/surface-names.md#名前の前にモジュールを書く)、`Tests/Qualified.lean`、`Tests/one_limits.py` |
 | UK-H58 | 状態を別の型の中に返す操作の定義も、観測を述べる法則から読める。観測がすべて決まれば状態は1つに決まるので、法則はその操作の1つの場合になる | 条件付き | `Examples` の `Bounded`(約6秒)と `Loans`(約15秒)が、仕様だけから `--fill` で埋まる。観測されない `State` は、見える値と結ぶ関係の残りの場所を中身にする。変えたのは候補と探索だけで、答えは普通の検査を通ったものだけを使い、受理の規則は変えていない。UK-H57 の `--compare` の300組は、時間内に終わらなかった4組も含めて全部正しく答える。法則から1つに決まらない `Policy`、強い補題が要る `Lending` と `Ring` は埋まらない | [隠した型の中身](one-search.md#隠した型の中身)、`Yuta/Surface/Guess.lean`、`Tests/search.py` |
-| UK-H59 | 普通の検査で受理されたプログラムでは、閉じた呼び出しごとに、原文の値、核の計算、機械の結果が一致する | 条件付き | 閉じた呼び出しごとの一致は、原文の値と核の項の対応と同値(`boundary`)で、検査器 `check` が成功すればその呼び出しについて成り立つ。「受理したプログラムの全関数に、証明用に書き換えた原文で値がある」と「どの引数でも値がある」は反例で棄却。続編では、受理された世界を1回だけ照合して、その全部の入口で「原文の値があれば核と一致する」を示す検査器 `cover?`(例17組で成功)と、値があることも示す `all?`(17組のうち14組)を作った。未完成の Spec を含む場合と、型は合うが値を返さない引数を許す場合は、反例で棄却。受理だけから全部の正しい呼び出しで意味が保たれることは未証明 | [C3](../research/notes/c3.md)、続編の[初回](../research/C3/acceptance.md)と[続報](../research/C3/progress.md)、`research/C3.lean`、`research/tests/C3.lean` |
+| UK-H59 | 普通の検査で受理されたプログラムでは、閉じた呼び出しごとに、原文の値、核の計算、機械の結果が一致する | 条件付き | 閉じた呼び出しごとの一致は、原文の値と核の項の対応と同値(`boundary`)で、検査器 `check` が成功すればその呼び出しについて成り立つ。「受理したプログラムの全関数に、証明用に書き換えた原文で値がある」と「どの引数でも値がある」は反例で棄却。続編では、受理された世界を1回だけ照合して、その全部の入口で「原文の値があれば核と一致する」を示す検査器 `cover?`(例17組で成功)と、値があることも示す `all?`(17組のうち14組)を作った。未完成の Spec を含む場合と、型は合うが値を返さない引数を許す場合は、反例で棄却。受理だけから全部の正しい呼び出しで意味が保たれることは未証明 | [C3](../research/MeaningAcceptance.md)、続編の[初回](../research/MeaningAcceptanceClaims.md)と[続報](../research/MeaningAcceptanceProgress.md)、`research/MeaningAcceptance.lean`、`research/MeaningAcceptanceTests.lean` |
 | UK-H60 | 証拠の添字の等式は、1段の判定(代入、欄への分解、矛盾、保留)だけで解け、入れ子のパターンと起こらない場合をその1つの形で扱える | 条件付き | 解くのは1段ずつで、循環する等式と、関数を逆に解く等式は保留にして断る。証明したのは1段の判定(`indexStep_bind`、`indexStep_clash`、`indexStep_fields`)で、変換全体ではない。生成した項は毎回、核が検査する。核の規則と原文の意味は変えていない | [証拠の添字と入れ子のパターン](nested-patterns.md)、`Yuta/Surface/Indices.lean`、`Tests/one_limits.py` |
-| UK-H61 | 2つの項は、止まっている名前が同じときだけ部分を比べ、だめなら名前によらず部分を比べる順にすると、`mul(x, x)` のような短いプログラムの検査が終わり、前に通ったものも通る | 条件付き | 「等しい」と答えたら等しいことは証明済み(`similarTells`)。前の版で通ったものが通ることは探索で反例がないだけで、証明はない。検査時間とメモリの上限も示していない | [結果](../research/Similar/RESULT.md)、`Yuta/Kernel/UK3/Similar.lean`、`Tests/Similar.lean` |
-| UK-H62 | 1つの Spec を1つのプログラムで何回でも埋めることは、`use` ごとに射 σ を選ぶことにすぎず、核の規則を足さずに `linkAll` を射ごとに使えば足りる | 条件付き | 設計だけで、`yuta` には入っていない。5つの文のうち `whole`、`keeps`、`apart` は原文どおり証明した。`coherent`(値は埋め方だけで決まる)と `client`(利用者を検査し直さない)には反例があり、条件を足して証明した。`coherent` は穴に入れる番号がつなぐ前の出力の範囲内にあること、`client` は出力の全項目が使用回数0を許すこと。名前の表と実際のつなぎ先が食い違うと別の実体を指す例があるので、表層での安全性は未確定。同じ Spec の実体の間の循環を断ることも、実装がなく未検証 | [設計](../research/Instances/README.md)、[結果](../research/Instances/RESULT.md)、`research/Instances/Claims.lean` |
-| UK-H64 | 文脈・判断・置換・簡約から利用、合成、交換、観測と運用を導出できるか | 条件付き | 型付き置換の合成、依存する穴の分解、交換と全結果要求の一致を証明。実リンクで元の使用量を移す必要十分条件は対応元のない各位置でゼロ回を許すこと。核が同じでも公開名を交換すると実行結果が変わり、要求だけでは解や運用方針が一意に決まらない。本体は未変更。 | [結果](../research/Four/README.md)、`research/Four/Tests.lean` |
-| UK-H65 | 文脈・判断・置換・簡約はどこまで相互に復元できるか | 条件付き | 変数判断とモード観測から正規代表が一意に定まり、束縛下の弱化と構造保存から置換作用が一意に定まる。型判断と型付き置換は相互復元可能。変換可能性は変数判断で特徴付く。到達・正規形・強正規化まで一致しても一段簡約は異なりうる。 | [結果](../research/Primitive/README.md)、`research/Primitive/Tests.lean` |
-| UK-H66 | 循環なく導出するとき保存すべき最小の情報と規則は何か | 条件付き | 構文から19位置を生成し、根の三規則を閉じて一段簡約を再構成。型・資源の規則から TermOK と Built を復元。六モードは固定4問、適応的3問が最小。観測と全後続を保存する最小の商を証明し、リンク・追記・穴・運用に適用した。任意の符号化を許すと原始概念の個数は不変でない。 | [結果](../research/Foundation/README.md)、`research/Foundation/Tests.lean` |
-| UK-H67 | 型・資源・計算を一つの原理で循環なく導出できるか | 条件付き | 全10関係を局所規則の最小閉包として復元し、有限導出との同値を証明。最大固定点では U₀ : U₀ が通る。三つの根の計算は一つの同時置換で実行できる。型変換は一段の移送から、引数への課金は線形性と境界条件から導ける。配線順とモード選択には反例あり。 | [結果](../research/Closure/README.md)、`research/Closure/Tests.lean` |
-| UK-H68 | Same の有限判定と公開 Spec の compare・exchange は一致するか | 条件付き | 全リンクに対する十分条件と有限公開機械の完全判定を証明。法則の一致だけでは足りない。移行の存在には開始対の一致と全旧状態の挙動の包含が必要十分。4,356組中160組は開始から一致しても移行できない。 | [結果](../research/PublicSame/README.md)、`research/PublicSame/Public.lean`、`Kernel.lean` |
-| UK-H69 | 一般の Spec の交換・再利用を観測商の包含から導けるか | 条件付き | 個別の商では反例。有限引数の模型で局所規則の最小閉包と全クライアントの観測一致を同定。親射影と需要を保存する文脈ごとの応答像の包含から一様な移行を復元。二引数で最大関係が消失。現行核の once の識別と肯定的判断の再利用条件も証明。 | [結果](../research/ContextExchange/README.md)、`research/ContextExchange/Tests.lean` |
-| UK-H70 | 資源を文脈・置換・観測・局所規則から導出できるか | 条件付き | 経路の合流と置換から許可を保存する最小の五類を導出。再帰枝を含む使用判断を再構成し TermOK の存在と Built の同値を証明。残る経路が一本かも問えば六類。破棄、複製、コピー印は置換だけでは決まらない。 | [結果](../research/ResourceOrigin/README.md)、`research/ResourceOrigin/Tests.lean` |
-| UK-H71 | 複製・破棄・消去・コピー可能性を文脈と置換から導出できるか | 条件付き | 一種類の位置で置換に閉じる回数許可を完全分類。加算に安定な観測では周期まで絞れ、複数経路の一本を隠せることが once/reuse の二択と同値。供給と型の依存位置を与えれば五つの経路許可、Copyable、項と宣言列の受理を復元。 | [結果](../research/StructuralOrigin/README.md)、`research/StructuralOrigin/Tests.lean` |
-| UK-H72 | `yuta exchange` の法則を「関係する引数には関係する結果」の1つの規則から作れるか | 条件付き | 型の形ごとの規則1つで、隠した型、型引数、関数、添字、増えた構成子を扱う。何回移しても答えが変わらないこと（`grown`）と、任意の関係を2つの射で書けること（`span`）を模型で証明。条件は、残りの仕事が移行先ごとに書けること。条件なしの `grown` には反例。`yuta` の生成器と模型の対応は試験の範囲。 | [結果](../research/OneRule/RESULT3.md)、`Tests/search.py` |
+| UK-H61 | 2つの項は、止まっている名前が同じときだけ部分を比べ、だめなら名前によらず部分を比べる順にすると、`mul(x, x)` のような短いプログラムの検査が終わり、前に通ったものも通る | 条件付き | 「等しい」と答えたら等しいことは証明済み(`similarTells`)。前の版で通ったものが通ることは探索で反例がないだけで、証明はない。検査時間とメモリの上限も示していない | [結果](../research/LanguageSimilarResult.md)、`Yuta/Kernel/UK3/Similar.lean`、`Tests/Similar.lean` |
+| UK-H62 | 1つの Spec を1つのプログラムで何回でも埋めることは、`use` ごとに射 σ を選ぶことにすぎず、核の規則を足さずに `linkAll` を射ごとに使えば足りる | 条件付き | 設計だけで、`yuta` には入っていない。5つの文のうち `whole`、`keeps`、`apart` は原文どおり証明した。`coherent`(値は埋め方だけで決まる)と `client`(利用者を検査し直さない)には反例があり、条件を足して証明した。`coherent` は穴に入れる番号がつなぐ前の出力の範囲内にあること、`client` は出力の全項目が使用回数0を許すこと。名前の表と実際のつなぎ先が食い違うと別の実体を指す例があるので、表層での安全性は未確定。同じ Spec の実体の間の循環を断ることも、実装がなく未検証 | [設計](../research/HolesInstances.md)、[結果](../research/HolesInstancesResult.md)、`research/HolesInstancesClaims.lean` |
+| UK-H64 | 文脈・判断・置換・簡約から利用、合成、交換、観測と運用を導出できるか | 条件付き | 型付き置換の合成、依存する穴の分解、交換と全結果要求の一致を証明。実リンクで元の使用量を移す必要十分条件は対応元のない各位置でゼロ回を許すこと。核が同じでも公開名を交換すると実行結果が変わり、要求だけでは解や運用方針が一意に決まらない。本体は未変更。 | [結果](../research/PrinciplesDerive.md)、`research/PrinciplesDeriveTests.lean` |
+| UK-H65 | 文脈・判断・置換・簡約はどこまで相互に復元できるか | 条件付き | 変数判断とモード観測から正規代表が一意に定まり、束縛下の弱化と構造保存から置換作用が一意に定まる。型判断と型付き置換は相互復元可能。変換可能性は変数判断で特徴付く。到達・正規形・強正規化まで一致しても一段簡約は異なりうる。 | [結果](../research/PrinciplesPrimitive.md)、`research/PrinciplesPrimitiveTests.lean` |
+| UK-H66 | 循環なく導出するとき保存すべき最小の情報と規則は何か | 条件付き | 構文から19位置を生成し、根の三規則を閉じて一段簡約を再構成。型・資源の規則から TermOK と Built を復元。六モードは固定4問、適応的3問が最小。観測と全後続を保存する最小の商を証明し、リンク・追記・穴・運用に適用した。任意の符号化を許すと原始概念の個数は不変でない。 | [結果](../research/PrinciplesRules.md)、`research/PrinciplesRulesTests.lean` |
+| UK-H67 | 型・資源・計算を一つの原理で循環なく導出できるか | 条件付き | 全10関係を局所規則の最小閉包として復元し、有限導出との同値を証明。最大固定点では U₀ : U₀ が通る。三つの根の計算は一つの同時置換で実行できる。型変換は一段の移送から、引数への課金は線形性と境界条件から導ける。配線順とモード選択には反例あり。 | [結果](../research/PrinciplesClosure.md)、`research/PrinciplesClosureTests.lean` |
+| UK-H68 | Same の有限判定と公開 Spec の compare・exchange は一致するか | 条件付き | 全リンクに対する十分条件と有限公開機械の完全判定を証明。法則の一致だけでは足りない。移行の存在には開始対の一致と全旧状態の挙動の包含が必要十分。4,356組中160組は開始から一致しても移行できない。 | [結果](../research/ExchangePublic.md)、`research/ExchangePublicSame.lean`、`Kernel.lean` |
+| UK-H69 | 一般の Spec の交換・再利用を観測商の包含から導けるか | 条件付き | 個別の商では反例。有限引数の模型で局所規則の最小閉包と全クライアントの観測一致を同定。親射影と需要を保存する文脈ごとの応答像の包含から一様な移行を復元。二引数で最大関係が消失。現行核の once の識別と肯定的判断の再利用条件も証明。 | [結果](../research/ExchangeContext.md)、`research/ExchangeContextTests.lean` |
+| UK-H70 | 資源を文脈・置換・観測・局所規則から導出できるか | 条件付き | 経路の合流と置換から許可を保存する最小の五類を導出。再帰枝を含む使用判断を再構成し TermOK の存在と Built の同値を証明。残る経路が一本かも問えば六類。破棄、複製、コピー印は置換だけでは決まらない。 | [結果](../research/ResourcesPath.md)、`research/ResourcesPathTests.lean` |
+| UK-H71 | 複製・破棄・消去・コピー可能性を文脈と置換から導出できるか | 条件付き | 一種類の位置で置換に閉じる回数許可を完全分類。加算に安定な観測では周期まで絞れ、複数経路の一本を隠せることが once/reuse の二択と同値。供給と型の依存位置を与えれば五つの経路許可、Copyable、項と宣言列の受理を復元。 | [結果](../research/ResourcesSubstitution.md)、`research/ResourcesSubstitutionTests.lean` |
+| UK-H72 | `yuta exchange` の法則を「関係する引数には関係する結果」の1つの規則から作れるか | 条件付き | 型の形ごとの規則1つで、隠した型、型引数、関数、添字、増えた構成子を扱う。何回移しても答えが変わらないこと（`grown`）と、任意の関係を2つの射で書けること（`span`）を模型で証明。条件は、残りの仕事が移行先ごとに書けること。条件なしの `grown` には反例。`yuta` の生成器と模型の対応は試験の範囲。 | [結果](../research/ExchangeRelationResult3.md)、`Tests/search.py` |
 
 ### UKU　受理の統一
 
@@ -347,7 +347,7 @@ B6.2 後の検証(`docs/b62lib.md`)・B6.1b(`docs/b61b-review.md`)・B6.1d(`docs
 
 ### K9.3 と K9.5　部品の結合
 
-[K9.3](../research/notes/k/k93-next.md)・[K9.5](../research/notes/k/k95.md)
+[K9.3](../research/EarlyDeclarationsUpperProofs.md)・[K9.5](../research/EarlyEnvironment.md)
 
 | 番号 | 主張 | 結果 | 根拠 |
 |---|---|---|---|
@@ -366,7 +366,7 @@ B6.2 後の検証(`docs/b62lib.md`)・B6.1b(`docs/b61b-review.md`)・B6.1d(`docs
 
 ### K80　操作の置換と線形性
 
-[K8.0](../research/notes/k/k80.md)
+[K8.0](../research/EarlyOperationsLinear.md)
 
 | 番号 | 主張 | 結果 | 根拠 |
 |---|---|---|---|
@@ -383,7 +383,7 @@ B6.2 後の検証(`docs/b62lib.md`)・B6.1b(`docs/b61b-review.md`)・B6.1d(`docs
 
 ### K76 と K7.4　小さな核と仕様の書き方
 
-[K7.6](../research/notes/k/k76.md)・[K7.4](../research/notes/k/k74.md)
+[K7.6](../research/EarlyInductionConstructors.md)・[K7.4](../research/EarlyCorrectnessAsTypes.md)
 
 | 番号 | 主張 | 結果 | 根拠 |
 |---|---|---|---|
@@ -398,7 +398,7 @@ B6.2 後の検証(`docs/b62lib.md`)・B6.1b(`docs/b61b-review.md`)・B6.1d(`docs
 
 ### K45D　部品の差し替えと再利用
 
-[K4.5d](../research/notes/k/k45d.md)
+[K4.5d](../research/EarlyExchangeBreaks.md)
 
 | 番号 | 主張 | 結果 | 根拠 |
 |---|---|---|---|
@@ -413,13 +413,13 @@ B6.2 後の検証(`docs/b62lib.md`)・B6.1b(`docs/b61b-review.md`)・B6.1d(`docs
 
 | 番号 | 主張または問い | 結果 | 根拠 | 後の更新 |
 |---|---|---|---|---|
-| R4-H1 | 型を計算して見えた外形から共有を判定できる | 成立 | 証明 `equivalent`、`invariant`。[詳細](../research/notes/topics/r4-h1-sharing.md) | K2 の共有判定 |
-| R4-H2 | 等価な型と、契約に合う具体化で能力が保たれる | 条件付き | 証明 `Allowed.sub`。等価な型は双方向、具体化は一方向のみ `strict`。[詳細](../research/notes/topics/r4-h2-capabilities.md) | |
-| R4-H3 | 使用量を代数で扱える | 条件付き | [K1](../research/notes/k/k1.md)、[K1b](../research/notes/k/k1b.md)、[K1c](../research/notes/k/k1cde.md)。多重集合との一般対応は未検証 | |
-| R4-H4 | 線形変数への型の参照と消費を分けられる | 条件付き | [K1b](../research/notes/k/k1b.md)。純粋な添字の範囲 | |
+| R4-H1 | 型を計算して見えた外形から共有を判定できる | 成立 | 証明 `equivalent`、`invariant`。[詳細](../research/EarlyTypeReuse.md) | K2 の共有判定 |
+| R4-H2 | 等価な型と、契約に合う具体化で能力が保たれる | 条件付き | 証明 `Allowed.sub`。等価な型は双方向、具体化は一方向のみ `strict`。[詳細](../research/EarlyTypeRewriting.md) | |
+| R4-H3 | 使用量を代数で扱える | 条件付き | [K1](../research/EarlyAuthorityInTypes.md)、[K1b](../research/EarlyAuthorityMentions.md)、[K1c](../research/EarlyKernelContents.md)。多重集合との一般対応は未検証 | |
+| R4-H4 | 線形変数への型の参照と消費を分けられる | 条件付き | [K1b](../research/EarlyAuthorityMentions.md)。純粋な添字の範囲 | |
 | R4-H5 | 最小の Π 断片で置換と型保存が成り立つ | 条件付き | 証明 `Has.subst`、`beta`。K2(タグ `archive/before-release` の `docs/k2.md`)、K3(タグ `archive/before-release` の `docs/k3.md`)。直接のラムダ適用の簡約 | [UK3 の簡約](kernel/uk3-reduction.md) で多段・全構文へ拡張 |
 | R4-H6 | Σ を統合できる | 条件付き | この番号での判定記録はない。[UK3](kernel/uk3.md) の `preserve` が対の一段簡約での型保存を示す | [UK3 の簡約](kernel/uk3-reduction.md) |
-| R4-H7 | 消去と評価が対応する | 条件付き | K2(タグ `archive/before-release` の `docs/k2.md`) の `compileSound`、[K3e](../research/notes/k/k3-head.md) の有限回の弱頭簡約 | [UK4](kernel/uk4.md) |
+| R4-H7 | 消去と評価が対応する | 条件付き | K2(タグ `archive/before-release` の `docs/k2.md`) の `compileSound`、[K3e](../research/EarlyErasureEvaluation.md) の有限回の弱頭簡約 | [UK4](kernel/uk4.md) |
 | R4-H8 | 自動判定と明示証拠の境界 | 未決着 | この番号での判定記録は見つからない | |
 | R4-H9 | 検査費用と増分検証 | 未決着 | この番号での判定記録は見つからない。関連する計測は KB19、KB23〜26、増分検証は BL1〜4 | |
 
@@ -427,7 +427,7 @@ R4-H5〜H7 の結果は、番号ではなく内容が対応する後の文書か
 
 ## S-H　評価戦略と消去
 
-[strategy.md](../research/notes/topics/strategy.md)
+[EarlyErasureStrategy.md](../research/EarlyErasureStrategy.md)
 
 | 番号 | 主張 | 結果 | 根拠 |
 |---|---|---|---|
@@ -483,29 +483,29 @@ H01〜H05 は Python の有限模型による実験である。
 
 ## CS17〜Z5　部品の境界、資源、統合
 
-クラウドの記録から2026-12-25に統合した。元の文書は番号の範囲ごとに一つの問いを扱うので、ここでも中心の主張だけを載せる。証明の多くは数学の模型についてのもので、本体についての結果はその旨を書いた。全体の要約は [研究総覧](../research/notes/csz/README.md)、残る問いは [既存研究との重複と未解決点](../research/notes/csz/questions.md) にある。
+クラウドの記録から2026-12-25に統合した。元の文書は番号の範囲ごとに一つの問いを扱うので、ここでも中心の主張だけを載せる。証明の多くは数学の模型についてのもので、本体についての結果はその旨を書いた。全体の要約は [研究総覧](../research/PrinciplesBoundaryOverview.md)、残る問いは [既存研究との重複と未解決点](../research/PrinciplesOpenQuestions.md) にある。
 
 | 番号 | 主張 | 結果 | 根拠と条件 |
 |---|---|---|---|
-| [CS17〜24](../research/notes/csz/construction/intervention.md) | 部品を交換して観測すれば、どの提供者を使ったかまで分かる | 反証 | 証明 `noOrigin`。局所の試験で足りる条件は `localToGlobal` |
-| [CS25〜32](../research/notes/csz/construction/change-boundaries.md) | 独立に更新できる境界を、許す操作と保証から求められる | 条件付き | 証明 `split`、`autonomousCut`。各部品の責任の分け方は別に決める |
-| [CS33〜40](../research/notes/csz/construction/protocol.md) | 将来の変更に備える最小の返答を求められる | 条件付き | 証明 `readyIff`、`least`。問い合わせ方法、送信側、許す仕様の範囲を固定する |
-| [CS41〜48](../research/notes/csz/construction/semantic-type.md) | 前の検査を再利用しても、本体のリンクの結果は全再検査と一致する | 条件付き | 証明 `exactLink`。準備済みの同じ利用側に限る |
-| [T1〜8](../research/notes/csz/resources/type-origins.md) | 依存、線形性、消去、資源を同じ形で合成して検査できる | 条件付き | 証明 `largestDomain`、`exactFits`。必要な入力はそれぞれ違い、共通の最小の公理は出ない |
-| [U1〜3](../research/notes/csz/resources/usage-trace.md) | 使用量を集計してから置換しても、履歴を置換した結果と一致する | 条件付き | 証明 `exact`。分岐の相関を捨てた区間では近似になる |
-| [U4](../research/notes/csz/resources/usage-trace.md) | 使用量だけで状態の安全性を検査できる | 反証 | 使用量が同じでも、返却と書き込みの順で合否が変わる |
-| [V1〜8](../research/notes/csz/resources/obligations.md) | 線形な入力を一度使えば、その資源の義務は終わる | 反証 | 受け取って返すだけの関数。義務の保存は `conserved` |
-| [W1〜8](../research/notes/csz/resources/future.md) | 型検査から、将来の資源の移譲を導ける | 条件付き | 証明 `fundamental`、`checked`。線形な束縛と消去の範囲。再利用には反例がある |
-| [X1〜8](../research/notes/csz/resources/permissions.md) | 実装の本体から、公開する契約を一意に決められる | 反証 | 同じ恒等関数に四つの契約を付けられる |
-| [Z2](../research/notes/csz/integration/z2.md) | 検査に要る情報と、実行に残す情報は同じである | 反証 | 配列の長さの申告値は検査にだけ要る |
-| [Z3](../research/notes/csz/integration/z3.md) | 将来の観測から、最小の状態を構成できる | 条件付き | 証明 `distinguish`、`simulate`、`lower`。観測結果が一つに決まる場合。正答が複数あると最小のものがない例がある |
-| [Z4](../research/notes/csz/integration/z4.md) | 合成から、同時置換を復元できる | 条件付き | 複数の出力を任意の組で配線し、一つずつ取り出せる場合。値を複製する権利は出ない |
-| [Z5](../research/notes/csz/integration/z5.md) | Spec、Impl、Proof の三区分は数学的に必然である | 反証 | 一つの検証済み成果物にまとめても情報を保てる |
-| [Z5補論](../research/notes/csz/integration/z5-type.md) | 仕様、実装、証明の関係を、依存型と項で表せる | 条件付き | 本体で証明 `introduce`、`obligations`。条件を型族として書ける場合 |
-| [Z5補論](../research/notes/csz/integration/z5-type.md) | 期待する型を選び直すだけで、必要な保証をすべて検査できる | 反証 | 本体で証明 `resourceGap`。線形な使用と重複した使用で、型の合否がすべて同じになる |
+| [CS17〜24](../research/ExchangeDesignIntervention.md) | 部品を交換して観測すれば、どの提供者を使ったかまで分かる | 反証 | 証明 `noOrigin`。局所の試験で足りる条件は `localToGlobal` |
+| [CS25〜32](../research/ExchangeDesignChanges.md) | 独立に更新できる境界を、許す操作と保証から求められる | 条件付き | 証明 `split`、`autonomousCut`。各部品の責任の分け方は別に決める |
+| [CS33〜40](../research/ExchangeProtocol.md) | 将来の変更に備える最小の返答を求められる | 条件付き | 証明 `readyIff`、`least`。問い合わせ方法、送信側、許す仕様の範囲を固定する |
+| [CS41〜48](../research/PrinciplesSemanticType.md) | 前の検査を再利用しても、本体のリンクの結果は全再検査と一致する | 条件付き | 証明 `exactLink`。準備済みの同じ利用側に限る |
+| [T1〜8](../research/ResourcesTypeOrigins.md) | 依存、線形性、消去、資源を同じ形で合成して検査できる | 条件付き | 証明 `largestDomain`、`exactFits`。必要な入力はそれぞれ違い、共通の最小の公理は出ない |
+| [U1〜3](../research/ResourcesUsageTrace.md) | 使用量を集計してから置換しても、履歴を置換した結果と一致する | 条件付き | 証明 `exact`。分岐の相関を捨てた区間では近似になる |
+| [U4](../research/ResourcesUsageTrace.md) | 使用量だけで状態の安全性を検査できる | 反証 | 使用量が同じでも、返却と書き込みの順で合否が変わる |
+| [V1〜8](../research/ResourcesObligations.md) | 線形な入力を一度使えば、その資源の義務は終わる | 反証 | 受け取って返すだけの関数。義務の保存は `conserved` |
+| [W1〜8](../research/ResourcesTransfer.md) | 型検査から、将来の資源の移譲を導ける | 条件付き | 証明 `fundamental`、`checked`。線形な束縛と消去の範囲。再利用には反例がある |
+| [X1〜8](../research/ResourcesPermissions.md) | 実装の本体から、公開する契約を一意に決められる | 反証 | 同じ恒等関数に四つの契約を付けられる |
+| [Z2](../research/WorldGuarantee.md) | 検査に要る情報と、実行に残す情報は同じである | 反証 | 配列の長さの申告値は検査にだけ要る |
+| [Z3](../research/WorldHistory.md) | 将来の観測から、最小の状態を構成できる | 条件付き | 証明 `distinguish`、`simulate`、`lower`。観測結果が一つに決まる場合。正答が複数あると最小のものがない例がある |
+| [Z4](../research/WorldHistoryCompose.md) | 合成から、同時置換を復元できる | 条件付き | 複数の出力を任意の組で配線し、一つずつ取り出せる場合。値を複製する権利は出ない |
+| [Z5](../research/WorldContract.md) | Spec、Impl、Proof の三区分は数学的に必然である | 反証 | 一つの検証済み成果物にまとめても情報を保てる |
+| [Z5補論](../research/WorldContractTypes.md) | 仕様、実装、証明の関係を、依存型と項で表せる | 条件付き | 本体で証明 `introduce`、`obligations`。条件を型族として書ける場合 |
+| [Z5補論](../research/WorldContractTypes.md) | 期待する型を選び直すだけで、必要な保証をすべて検査できる | 反証 | 本体で証明 `resourceGap`。線形な使用と重複した使用で、型の合否がすべて同じになる |
 
 ## 載せていないもの
 
-- **戻した模型**　UK より前の証明のうち、main に代わりがない6つ。中断、再送、取消、再開、進行性は `research/Recovery`、資源を分け合う部品の一般論と反例は `research/Frames` にある。新しい仮説ではないので番号は付けない。元のファイルはタグ `archive/before-proof-cleanup`。
+- **戻した模型**　UK より前の証明のうち、main に代わりがない6つ。中断、再送、取消、再開、進行性は `research/WorldRecovery*.lean`、資源を分け合う部品の一般論と反例は `research/ResourcesFrame*.lean` にある。新しい仮説ではないので番号は付けない。元のファイルはタグ `archive/before-proof-cleanup`。
 - **番号や判定の表がない検討**　B1〜B5、ST、K1〜K7 の個別の実験など。[研究・開発索引](index.md) と [research の案内](../research/README.md) から探す。
-- **クラウドに残っていた初期の記録と基礎研究**　cloud(タグ `archive/before-release` の `research/cloud/README.md`) と [foundations](../research/foundations/README.md) にある。現在の本体と照合していない。
+- **クラウドに残っていた初期の記録と基礎研究**　cloud(タグ `archive/before-release` の `research/cloud/README.md`) と [foundations](../research/EarlyFoundations.md) にある。現在の本体と照合していない。

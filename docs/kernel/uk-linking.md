@@ -40,7 +40,7 @@
 | 根拠を持つ束縛を核の `Binder.validate` に渡すと、計算が結果を返せば必ず通る | `UK3.Share.validates` |
 | 穴を1つ埋めるときは、その中身を穴の型に対して検査するだけでよい。残りの宣言は見直さなくてよい | `UK3.fillOneSound` |
 
-`sorry` はなく、公理は `propext`、`Classical.choice`、`Quot.sound` だけである。関数は [Weaving.lean](../../Yuta/Kernel/UK3/Weaving.lean)、証明は [Weave.lean](../../research/UK3/Weave.lean) と [Sharing.lean](../../research/UK3/Sharing.lean)。`yuta` は前者だけを読み込む。
+`sorry` はなく、公理は `propext`、`Classical.choice`、`Quot.sound` だけである。関数は [Weaving.lean](../../Yuta/Kernel/UK3/Weaving.lean)、証明は [CheckerRuleWeave.lean](../../research/CheckerRuleWeave.lean) と [CheckerRuleWeaveSharing.lean](../../research/CheckerRuleWeaveSharing.lean)。`yuta` は前者だけを読み込む。
 
 共有の根拠(`sharing requires evidence`)は、型の判断 `Judges` に含まれないので、別に証明した。根拠は「束縛の型が、共有できる形 `u` に簡約で届く」である。射 `θ` は簡約を保ち、共有できる族を共有できる族へ送るので、`θ` で写した型は `θ(u)` に届く。
 
@@ -50,7 +50,7 @@
 
 ## 反例探し
 
-[WeaveSearch.lean](../../research/tests/WeaveSearch.lean) は、穴、定義、数えない証明の混じった部品と、正しい中身、誤った中身を無作為に作る。`weave` が受理した環境を `survey` で最初から検査し直した。
+[CheckerRuleWeaveSearch.lean](../../research/CheckerRuleWeaveSearch.lean) は、穴、定義、数えない証明の混じった部品と、正しい中身、誤った中身を無作為に作る。`weave` が受理した環境を `survey` で最初から検査し直した。
 
 | 条件 | 受理 | 見直しで見つかった誤り |
 |---|---|---|
@@ -110,7 +110,7 @@
 ## 再現
 
 ```sh
-lake build yuta weave-search research.UK3.Weave
+lake build yuta weave-search research.CheckerRuleWeave
 python3 Tests/one.py
 lake exe one-link
 .lake/build/bin/weave-search none 11 150000

@@ -196,7 +196,7 @@ Library は Spec の上に書いたプログラムなので、法則を求めな
 
 `MOVE` を渡さないと、この Spec を表示する。渡すと検査し、さらに `-- F …` を続けると、古い版の状態を新しい版に移して動かせる。状態が有限なら、関係と移す関数だけを書けば、証明は探索で見つかることが多い。[キューの例](../Examples/Queue/Move.yuta)では、古いキューに2ページ入れたまま、新しいキューに移して続ける。
 
-[編集欄の例](../research/OneRule/move/Move.yuta)では、文字を消した後で移っても、新しい版の `Undo` が消した文字を戻す。画面だけを移して履歴を捨てると、`movedBuffer` の証明が通らない。
+[編集欄の例](../research/scripts/exchange-relation/move/Move.yuta)では、文字を消した後で移っても、新しい版の `Undo` が消した文字を戻す。画面だけを移して履歴を捨てると、`movedBuffer` の証明が通らない。
 
 ```sh
 cd research/OneRule/move
