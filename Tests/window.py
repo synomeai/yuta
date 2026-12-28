@@ -39,6 +39,25 @@ def roots():
     assert yuta("$0", "$1", texts=[mixed, out[out.index("Library "):]])[0] == 0
 
 
+def boundaries():
+    # Ground visible arguments in both the premise and the transition.
+    spec = """Spec Key {
+      data B { L; H; } data K { A; C; } data X;
+      fn new: X; fn a(s: X, k: K): X; fn get(s: X, k: K): B;
+      law start(k: K): get(new,k) == L;
+      law sets(s: X, k: K, h: get(s,k) == L): get(a(s,k),k) == H;
+    }"""
+    code, out = yuta("fill", "$0", texts=[spec])
+    assert code == 0 and "inside window class" in out and "not decided" in out
+    assert yuta("$0", "$1", texts=[spec, out]) == (0, "checked")
+    huge = source([(True, None, "abababab", "L")])
+    code, out = yuta("fill", "$0", texts=[huge])
+    assert code == 1 and "work limit reached" in out and "contradiction" not in out, out
+    hidden = source([])[:-1] + "law reset(s: X): a(s) == new; }"
+    _, out = yuta("fill", "$0", texts=[hidden])
+    assert "outside window class" in out and "reset equates hidden states" in out, out
+
+
 def brute(rules):
     # Enumerate actual labelled machines. Any start can be renamed to 0.
     for n in range(1, 4):
@@ -115,6 +134,7 @@ def random_case(seed):
 if __name__ == "__main__":
     examples()
     roots()
+    boundaries()
     results = [random_case(seed) for seed in range(40)]
     assert "model" in results and "Never" in results
     print("Settings, Policy,", {r: results.count(r) for r in sorted(set(results))})

@@ -188,27 +188,41 @@ def relation (i : Input) : Option Proposal := do
     guard c.fields.isEmpty
     let (_, [a,b,v,t]) ← c.result.bind unpack | none
     return (a.text,b.text,v.text,t.text,c.name)
+  -- Each input has an independent constraint in this fragment. A
+  -- conjunction of nonempty columns is equivalent to a joint choice.
+  let options := fun (live : List String) (a b : String) =>
+    rows.filter fun (u,v,_,t,_) => u == a && v == b && live.contains t
+  let keep := fun live b => inputs.all fun a => !(options live a b).isEmpty
+  let live := (WindowModel.prune keep states.length states).live
+  guard (!live.isEmpty)
+  let full := live.length == states.length
+  let tag := fun b => if full then app i.state [b] else "W" ++ toString (live.idxOf b)
   let mut notes := []
   let mut moves := []
   let mut proofs := []
-  for b in states do
+  for b in live do
     let mut choices := []
     let mut evidence := []
     for a in inputs do
-      let (_,_,v,t,h)::rest := rows.filter (fun z => z.1 == a && z.2.1 == b) | none
+      let (_,_,v,t,h)::rest := options live a b | none
       let answers := (rest.map fun (_,_,u,d,_) => (u,d)).eraseDups.filter (· != (v,t))
       unless answers.isEmpty do
         let options := ((v,t)::answers).map fun (u,d) => s!"({u}, {d})"
         notes := notes ++ [s!"{step.name}({b}, {a}) may be {" or ".intercalate options}, chose {h}"]
-      choices := choices ++ [(a,"(" ++ v ++ ", " ++ app i.state [t] ++ ")")]
+      choices := choices ++ [(a,"(" ++ v ++ ", " ++ tag t ++ ")")]
       evidence := evidence ++ [(a,h)]
     moves := moves ++ [(b,casesOn o choices)]
     proofs := proofs ++ [(b,casesOn y evidence)]
-  let openState := fun z body => casesOn z [(app i.state ["w"],body)]
-  let get := define obs (openState (obs.params.headD default).name "w")
-  let act := define step (openState s (casesOn "w" moves))
-  let proof := define l (openState x (casesOn "w" proofs))
-  return i.propose (app i.state [result obs] ++ ";") [get,act] [proof] notes
+  let dispatch := fun z rows =>
+    if full then casesOn z [(app i.state ["w"],casesOn "w" rows)]
+    else casesOn z (rows.map fun (b,body) => (tag b,body))
+  let read := if full then casesOn (obs.params.headD default).name [(app i.state ["w"],"w")]
+    else dispatch (obs.params.headD default).name (live.map fun b => (b,b))
+  let get := define obs read
+  let act := define step (dispatch s moves)
+  let proof := define l (dispatch x proofs)
+  let ctors := if full then app i.state [result obs] ++ ";" else String.join (live.map fun b => tag b ++ "; ")
+  return i.propose ctors [get,act] [proof] notes
 
 def outside (all : List Module) : String := Id.run do
   let [s] := all | return "requires a single Spec"

@@ -71,7 +71,6 @@ private def compile (i : Input) : Option Problem := do
   let ops := i.ops.filter (result · == i.state)
   let starts := ops.filter (·.params.isEmpty)
   let actions := (← (ops.filter (!·.params.isEmpty)).mapM (columns i)).flatten
-  guard (!starts.isEmpty)
   let sensors := (← obs.mapM (columns i)).flatten
   let mut window := sensors.map fun o => [o]
   let mut rules := []
@@ -187,7 +186,7 @@ private def emit (p : Problem) (roots : Roots) (live : List Vector) : Option Pro
         let other := (alt.lookup a).getD []
         notes := notes ++ [s!"{applyAt a (tag v)} may be {tag u} or {tag other}, chose {tag u}"]
   let mut fixed := []
-  if notes.isEmpty then
+  if notes.isEmpty && !roots.isEmpty then
     -- Closed samples from a unique table, in the same order as choices.
     let samples := roots ++ roots.flatMap fun (x,v) =>
       ((table.lookup v).getD []).map fun (a,u) => (applyAt a x,u)
@@ -345,7 +344,7 @@ private def solve (all : List Module) (p : Problem) : Err (Answer all) := do
     let roots := starts.zip args
     guard (p.rules.all fun r => r.state.isSome || (r.proof (atRow p roots [] [] r)).isSome)
     let live := if mixed then (eliminate roots).live else base.live
-    guard (args.all live.contains)
+    guard (!live.isEmpty && args.all live.contains)
     return (roots,live)
   if let some (roots,live) := first vs attempt starts.length [] then
     let some proposal := emit p roots live | throw "table emission failed"
@@ -358,6 +357,7 @@ private def solve (all : List Module) (p : Problem) : Err (Answer all) := do
         notes := notes ++ [s!"{x} may have observations {v} or {(other.lookup x).getD []}, chose {v}"]
     let fixed := if notes.isEmpty then proposal.fixed else []
     return .yes {proposal with notes,fixed} (← check all proposal)
+  if starts.isEmpty then return .outside (outside all)
   let groups := if !mixed then [([],base.dead)] else
     (product vs starts.length).filterMap fun args => do
       let roots := starts.zip args
