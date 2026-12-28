@@ -10,6 +10,23 @@ import Yuta.Kernel.M1.Schema
 namespace UK2.Shared
 open UK3
 
+/-- Pass the evaluated value straight to readback, without constructing a
+plan for every request. Exhaustion leaves the decision to Direct. -/
+def nfFast (t : Expr) (s : SN t) : Expr :=
+  if UK2.normal true t then t else
+  match computeAt limit t with
+  | .ok v => v
+  | .error _ => M1.Direct.normalize t s
+
+@[csimp] theorem nfFast_eq : @M1.Total.nf = @nfFast := by
+  funext t s
+  unfold M1.Total.nf nfFast
+  split
+  · rfl
+  · split
+    · exact M1.Direct.agrees s (by assumption)
+    · rfl
+
 def nf (t : Expr) (s : SN t) : Expr :=
   if large t then
     match normal limit t with
