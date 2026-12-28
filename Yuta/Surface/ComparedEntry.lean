@@ -73,7 +73,7 @@ theorem compareEnterAt {m : Module} {d : FnDecl} {k e f b whole}
       enter hs d.pos d.name own b (d.params.map Param.name) f.ty
         (if (own.bodies f.key).isSome then .global f.key else whole) [] v (startOf w) = .ok u := by
   intro own
-  unfold compareWith at q
+  unfold compareWith compareVia at q
   dsimp only at q
   split at q
   case isFalse => cases q
@@ -89,9 +89,12 @@ theorem compareEnterAt {m : Module} {d : FnDecl} {k e f b whole}
   · rename_i h; rw [allowed] at h; contradiction
   clear q outer run items
   obtain ⟨_,fs,_⟩ := passed r
+  rw [Index.instances_eq] at fs
+  have selected : (k,e) ∈ w.fns.filter (fun x => Index.matchesKey x.1 (m.name ++ "." ++ (Item.fn d).name)) :=
+    List.mem_filter.mpr ⟨entry,matchesKey⟩
   obtain ⟨_,_,r⟩ := visited (by
     intro a _
-    repeat' first | exact nextStep _ | refine advance fun _ => ?_ | split) entry fs
+    repeat' first | exact nextStep _ | refine advance fun _ => ?_ | split) selected fs
   clear fs
   dsimp only at r
   rw [st] at r

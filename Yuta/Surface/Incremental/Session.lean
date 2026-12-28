@@ -65,6 +65,7 @@ structure Snapshot where
 
 /-- 成功した二世代を残す。直前の編集を取り消す場合も同じ照合を通る。 -/
 structure History where
+  bodies : Reread.BodyTable.Rows := {}
   again : Option Again := none
   last : Option Snapshot := none
   older : Option Snapshot := none
@@ -75,7 +76,7 @@ def Snapshot.rows (s : Snapshot) : Nat :=
   1 + (s.previous.map (fun p => p.rows.length + 1)).getD 0
 
 def History.rows (s : History) : Nat :=
-  s.files.length + s.others.length + (s.last.map Snapshot.rows).getD 0 +
+  s.bodies.size + s.files.length + s.others.length + (s.last.map Snapshot.rows).getD 0 +
     (s.older.map Snapshot.rows).getD 0 + (s.again.map (fun a => a.old.size + 1)).getD 0
 
 def History.retain (s : History) : History := if s.rows ≤ 8192 then s else {}
@@ -103,6 +104,17 @@ def fresh (ms : List Module) (v : Err Built) (e : build ms = v) : Candidate ms :
 def reuse (s : Snapshot) : Candidate s.modules :=
   ⟨.ok s.built,s.approved.1,fun _ h => some ⟨Except.ok.inj h ▸ s.approved⟩⟩
 
+def finishCached (rows : Reread.BodyTable.Rows) :=
+  finishBy (@Reread.cached rows) (Reread.cached_eq rows)
+
+theorem finishCached_eq (rows) : finishCached rows = finishBuild := by
+  unfold finishCached finishBuild
+  have same (f : List Module → Built → Bool → Err Unit) (e : f = @Reread.everything) :
+      finishBy f e = finishBy (@Reread.everything) rfl := by cases e; rfl
+  exact same _ _
+
+#print axioms finishCached_eq
+
 def Candidate.finish {ms : List Module} (c : Candidate ms) (b : Built) (h : c.result = .ok b) :
     Err {out // Approved build ms out} :=
   match c.saved b h with
@@ -121,7 +133,7 @@ theorem finish_eq {ms : List Module} (c : Candidate ms) (b : Built) (h : c.resul
     split
     · rename_i p _
       have ok := p.down
-      unfold finishBuild
+      unfold finishBuild finishBy
       split
       · rename_i e; rw [ok.2.1] at e; contradiction
       · split

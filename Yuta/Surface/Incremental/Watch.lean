@@ -8,6 +8,9 @@ abbrev Run := ExceptT String IO
 
 structure Trial where
   history : History
+  enabled : Bool := true
+  bodyHits : Nat := 0
+  bodyMisses : Nat := 0
   pending : Option Previous := none
   work : Work := {}
   aux : Work := {}
@@ -68,14 +71,21 @@ def finish (session : Option Session) {ms : List Module} (c : Candidate ms) (b :
     (h : c.result = .ok b) : Run (CheckedWorld build ms) := do
   let some trial := session | return release (← MonadExcept.ofExcept (c.finish b h))
   let start ← IO.monoNanosNow
-  let result := c.finish b h
+  let s ← trial.get
+  let batch := if s.enabled && !s.whole && b.owed.isEmpty then
+      Reread.BodyTable.prepare s.history.bodies {b.world with defs := Reread.running b.world}
+    else {rows := s.history.bodies}
+  let result := if s.enabled && !s.whole then
+      finishCached batch.rows build ms b (c.correct.trans h)
+    else c.finish b h
   let stop ← IO.monoNanosNow
   trial.modify fun s => {s with readTime := stop-start}
   let out ← MonadExcept.ofExcept result
   trial.modify fun s =>
     let row : Snapshot := ⟨ms,out.val,out.property,s.pending⟩
     let older := if s.whole then s.history.older else s.history.last
-    {s with history.again := none, history.last := some row, history.older := older, history.others := s.inspected.reverse, accepted := some stop}
+    {s with history.bodies := batch.rows, bodyHits := batch.hits, bodyMisses := batch.misses,
+            history.again := none, history.last := some row, history.older := older, history.others := s.inspected.reverse, accepted := some stop}
   return release out
 
 /-- 拒まれた候補からはメッセージも状態も引き継がず、通常経路に戻す。 -/
@@ -105,10 +115,12 @@ def attemptReplay (trial : Session) (ms : List Module) :
     | .error _ => return none
     | .ok b =>
       let u ← IO.monoNanosNow
-      let .ok out := finishBuild (replay old) ms b (replay_made h e) | return none
+      let batch := Reread.BodyTable.prepare s.history.bodies {b.world with defs := Reread.running b.world}
+      let .ok out := finishCached batch.rows (replay old) ms b (replay_made h e) | return none
       let stop ← IO.monoNanosNow
       let row : Again := ⟨ms,old,out.val,out.property⟩
       trial.set {s with
+        history.bodies := batch.rows, bodyHits := batch.hits, bodyMisses := batch.misses,
         history.again := some row, history.others := [],
         splitTime := t-start, linkTime := u-t, readTime := stop-u, accepted := some stop,
         kernelReused := plan.constants, replayed := n, work := ⟨count ms - n,n,plan.probes⟩}
@@ -136,7 +148,7 @@ def watch (paths : List String) (script enabled : Bool)
     else
       if prior.isSome then IO.sleep 300
     let start ← IO.monoNanosNow
-    let trial ← IO.mkRef ({history := if enabled then history else {}} : Trial)
+    let trial ← IO.mkRef ({enabled, history := if enabled then history else {}} : Trial)
     let mut code : UInt32 := 1
     try
       let input ← collect paths
@@ -155,7 +167,7 @@ def watch (paths : List String) (script enabled : Bool)
     let total := s.accepted.getD endTime - start
     let rss := (← Std.Internal.UV.System.getrusage).maxRSS
     (← IO.getStderr).flush
-    IO.println s!"@watch {code} total {total} parse {s.parseTime} split {s.splitTime} link {s.linkTime} read {s.readTime} checked {s.work.checked} reused {s.work.reused} probes {s.work.probes} parsed {s.parsed} whole {s.whole} auxChecked {s.aux.checked} auxReused {s.aux.reused} replayed {s.replayed} kernelReused {s.kernelReused} rows {history.rows} elapsed {endTime-start} rss {rss}"
+    IO.println s!"@watch {code} total {total} parse {s.parseTime} split {s.splitTime} link {s.linkTime} read {s.readTime} checked {s.work.checked} reused {s.work.reused} probes {s.work.probes} parsed {s.parsed} whole {s.whole} auxChecked {s.aux.checked} auxReused {s.aux.reused} replayed {s.replayed} kernelReused {s.kernelReused} bodyHits {s.bodyHits} bodyMisses {s.bodyMisses} rows {history.rows} elapsed {endTime-start} rss {rss}"
     stdout.flush
   return 0
 

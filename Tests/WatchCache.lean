@@ -58,3 +58,37 @@ private def confused : Bool := Id.run do
 #guard rows.head?.any fun row => ({files := List.replicate 8193 row} : History).retain.rows == 0
 
 end WatchCache
+
+namespace WatchCache
+open Surface.Reread
+
+/-- 核の結果は固定したまま、再読する原文だけを取り替える。
+行を交換しても、不一致を成功に変えてはならない。 -/
+private def changedSource : Bool := Id.run do
+  let .ok ms := parseFile ("R.yuta","Library R { data B { A; Z; } fn a: B { A } fn b: B { Z } }")
+    | return false
+  let .ok other := parseFile ("R.yuta","Library R { data B { A; Z; } fn a: B { Z } fn b: B { Z } }")
+    | return false
+  let .ok b := accept ms | return false
+  let w := {b.world with defs := running b.world}
+  let table := (BodyTable.prepare {} w).rows
+  let some a := table["R.a"]? | return false
+  let some z := table["R.b"]? | return false
+  let wrong := (table.insert "R.a" z).insert "R.b" a
+  return (cached wrong ms b).isOk && !(cached wrong other b).isOk &&
+    !(everything other b).isOk && (BodyTable.prepare wrong w).misses == 2
+
+#guard changedSource
+
+/-- 未定義と定義済み、同じ名前の別の値を区別する。 -/
+private def observed : Bool := Id.run do
+  let t := UK2.Expr.global "x"
+  let u := UK2.Expr.univ 0
+  let ds := [("x",u)]
+  let r := BodyTable.fresh ds (Index.lookup ds) rfl "f" t u
+  let rows := ({} : BodyTable.Rows).insert "f" r
+  return BodyTable.test rows ds "f" t u && !BodyTable.test rows [] "f" t u &&
+    !BodyTable.test rows [("x",.univ 1)] "f" t u
+
+#guard observed
+end WatchCache

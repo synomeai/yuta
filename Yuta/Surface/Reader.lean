@@ -1,5 +1,5 @@
 import Std.Data.HashMap
-import Yuta.Surface.Link
+import Yuta.Surface.BodyTable
 import Yuta.Surface.SyntaxEq
 import Yuta.Kernel.UK3.Similar
 import Yuta.Kernel.OneContext.Erase
@@ -1521,12 +1521,15 @@ def declaration (H : Hints) (f : FnInfo) (says d : FnDecl) (own : View) : R Unit
 
 /-- The checked bodies of the functions, the oldest numbered lowest: only those
 that are what runs once every name in them is unfolded. -/
-def bodiesOf (w : World) : Std.HashMap String (Thunk (Option (Nat × Expr))) :=
+def bodiesVia (test : BodyTable.Defs → String → Expr → Expr → Bool) (w : World) : Std.HashMap String (Thunk (Option (Nat × Expr))) :=
   let defs := Std.HashMap.ofList w.defs
+  let check := test w.defs
   w.env.globals.reverse.zipIdx.foldl (fun m (e,i) =>
     match e.source, defs[e.name]? with
-    | .definition t, some u => m.insert e.name (.mk fun _ => if expand w.defs t == u then some (i,t) else none)
+    | .definition t, some u => m.insert e.name (.mk fun _ => if check e.name t u then some (i,t) else none)
     | _, _ => m) {}
+
+def bodiesOf := bodiesVia BodyTable.original
 
 /-- What of a world is read. -/
 structure Reading where
@@ -1540,7 +1543,7 @@ structure Reading where
 /-- Read modules again and compare them with the world they were checked in.
 `only` is one function with type parameters, read at unknown types with all that
 it uses at them. -/
-def compareWith (H : Hints) (all : List Module) (w : World) (only : Option String := none) (what : Reading := {}) : Err Unit := do
+def compareVia (test : BodyTable.Defs → String → Expr → Expr → Bool) (H : Hints) (all : List Module) (w : World) (only : Option String := none) (what : Reading := {}) : Err Unit := do
   let go := fun (v : View) (x : R Unit) => match (x.run v).run {env := w.env} with
     | .ok _ => (pure () : Err Unit)
     | .error (.wrong m) => throw s!"the translation differs from its source, or could not be compared: {m}"
@@ -1548,7 +1551,8 @@ def compareWith (H : Hints) (all : List Module) (w : World) (only : Option Strin
     | .error (.never) | .error .impossible => throw "a case that cannot happen has no value in a type"
   let w := {w with defs := running w}
   unless w.sorted do throw "types that share a family are not told apart"
-  let checked := bodiesOf w
+  let checked := bodiesVia test w
+  let candidates := Index.instances Prod.fst w.fns
   let bodies : UK3.Names.Bodies := fun k => checked[k]?.bind (·.get)
   -- What `only` uses at the unknown types was made for it alone.
   let mine := fun (ts : List TRef) => only.all fun key => ts.any (·.anyKey (·.startsWith (key ++ ".")))
@@ -1575,7 +1579,7 @@ def compareWith (H : Hints) (all : List Module) (w : World) (only : Option Strin
           | some (s,h) => (h,{base with mods := visible all s})
           | none => (d,base)
         let mut found := (if only.isNone then !d.tparams.isEmpty else only != some key) || d.body.isNone || !what.whole
-        for (k,e) in w.fns do
+        for (k,e) in candidates key do
           let e : FnEntry := e
           let .done f := e.state | continue
           unless k == key || k.startsWith (key ++ "[") do continue
@@ -1588,6 +1592,9 @@ def compareWith (H : Hints) (all : List Module) (w : World) (only : Option Strin
           go {view with tps := given, law := d.law, owner := f.key} (declaration H f says d {base with tps := e.tps, law := d.law, owner := f.key})
           found := true
         unless found do fail d.pos s!"{d.name} was not translated"
+
+def compareWith (H : Hints) (all : List Module) (w : World) (only : Option String := none) (what : Reading := {}) : Err Unit :=
+  compareVia BodyTable.original H all w only what
 
 /-- Extract the table at the boundary, before starting the reader. -/
 def compare (all : List Module) (w : World) (only : Option String := none) (what : Reading := {}) :=

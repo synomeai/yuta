@@ -124,4 +124,11 @@ assert [int(r[i][1]["kernelReused"]) for i in [1,3,4]] == [1,1,1], r
 assert [int(r[i][1]["replayed"]) for i in [1,3,4]] == [3,2,4], r
 assert r[-1][1]["whole"] == "true"
 assert int(sequence([good,changed])[1][1]["replayed"]) == 2
+# 同じ参照名の値が変わった時、展開後の比較は呼出し側でもやり直す。
+assert int(r[1][1]["bodyMisses"]) >= 2 and int(r[1][1]["bodyHits"]) >= 1, r[1]
+shadow = lib.replace("fn b: B { a(A) }", "fn b: B { let a: B = A; a }")
+renamed = shadow.replace("let a: B = A; a", "let x: B = A; x")
+order = renamed.replace("fn c: B { b } fn other: B { Z }","fn other: B { Z } fn c: B { b }")
+r = sequence([(x,) for x in [lib, shadow, renamed, order, body]],["L.c"])
+assert [v[0][1].strip() for v in r] == ["A","A","A","A","Z"],r
 print(f"増分検査と通常検査が {total} 件で一致")
