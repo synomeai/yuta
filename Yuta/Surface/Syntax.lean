@@ -291,9 +291,6 @@ def Syn.external (bound : List String) (t : Syn) : List Occurrence :=
 def Syn.refs (bound : List String) (t : Syn) : List String :=
   (t.external bound).map Occurrence.name
 
-/-- The names that a type uses. -/
-def Syn.typeRefs (t : Syn) : List String := (t.free true []).map Occurrence.name
-
 /-- Whether a type depends on the variable `x`. -/
 def Syn.dependsOn (t : Syn) (x : String) : Bool := (t.free true []).any fun o => o.name == x && !o.outside [x]
 

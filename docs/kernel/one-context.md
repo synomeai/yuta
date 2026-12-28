@@ -19,7 +19,7 @@
 | 型の値が複製できるなら、その値が使用量を数える欄の型も全部複製できる | `Tabled.fields` | Copied |
 | 項目を途中に足しても、後の項目と項に再検査は要らない | `Built.insert`、`Extends.term` | Names |
 | 同じ表の上の2つの部品は、再検査なしで並べられる | `Built.beside` | Names |
-| 受理された項を実行機械にかけると必ず答えが返り、核の計算と同じ結果を示す | `Surface.Kernel.runs`、`Surface.Machine.runs` | Runs |
+| 受理された項を実行機械にかけると必ず答えが返り、核の計算と同じ結果を示す | `Surface.Kernel.runs`、`Surface.Machine.runs` | `Yuta/Surface/Runs.lean` |
 | 答えは、機械と核の計算の上限の取り方によらない | `Surface.Machine.agrees` | Runs |
 
 `runs` の前提は、穴の残っていない部品 `d` と、`d` の検査器が項を受理したことだけである。上限が十分大きいときの定理で、固定の `2^40` で足りることは示していない。

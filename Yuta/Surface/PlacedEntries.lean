@@ -1,5 +1,5 @@
 import Yuta.Surface.Parts
-import Yuta.Kernel.OneContext.Runs
+import Yuta.Surface.Runs
 
 /-! The closed module is a telescope consisting only of definitions.
 Rebuild its substitution from the checked entries. Every earlier image

@@ -1162,6 +1162,42 @@ REFUSED.append(("both edges consume the resource",
                 "does not use every value"))
 
 
+# What nobody uses is checked too, at types nobody knows.
+ACCEPTED.append(("an unused type with parameters", "Library U { data N { Z; } data P[A, B] { O; W(A, P[A, B]); L(A -> B, N); } type Q[A] { E; C(A, Q[A]); } }", [], None))
+for name, body, reason in (
+        ("an unknown type in it", "data F[X] { K(Nope); }", "unknown type Nope"),
+        ("a constructor twice in it", "data F[X] { K(X); K(X); }", "repeats a constructor name"),
+        ("itself in front of an arrow in it", "data F[X] { K(F[X] -> X); }", "but not a function or a pair with F inside"),
+        ("ever larger arguments in it", "data F[X] { K(F[(X, X)]); }", "expands without end")):
+    REFUSED.append((name, "Library U { data N { Z; } %s }" % body, reason))
+
+# Nothing is read and then left out.
+BESIDE = "Library U { data N { Z; O; } fn at(g: N -> N): N { g(Z) } type R { R; } data T { K(N, N); } %s }"
+ACCEPTED.append(("how one name is used", BESIDE % "fn f(r: R): R { let once s = r; s } fn g(x: N): N { let index _ = x; Z } fn h: N { at(fn(reuse x) { x }) }", [], "checked"))
+for name, body, reason in (
+        ("the use of an index", "data D(index n: N) { D: D(Z); }", "an index of D stands only in types"),
+        ("the use of a parameter without a type", "fn f: N { at(fn(once x) { x }) }", "parameter x is used differently from its type"),
+        ("the use of a pair", "fn f(p: (N, N)): N { let once (x, y) = p; x }", "'let' says how one name is used"),
+        ("the use of a constructor", "fn f(t: T): N { let reuse K(x, y) = t; x }", "'let' says how one name is used"),
+        ("an equation without a name", "fn f(x: N): N { match x as _ { Z => Z; O => O; } }", "'as _' names nothing"),
+        ("a hole named by a keyword", "fn f: N { ?fn }", "expected a name before 'fn'"),
+        ("a hole named by a number", "fn f: N { ?0 }", "expected a name before '0'"),
+        ("a hole named by a type", "fn f: N { ?N }", "a hole is named like a variable"),
+        ("another number behind @", "fn f(x: N): N { x@3 }", "only @2 can follow a name")):
+    REFUSED.append((name, BESIDE % body, reason))
+ACCEPTED.append(("a word that was a keyword", BESIDE % "fn f(for: N): N { for }", [], "checked"))
+
+# Modules rely on each other in one direction.
+ACCEPTED.append(("a module used on two ways", "Library A { data N { Z; } } Library B { use A; } Library C { use A; use B; }", [], "checked"))
+for name, program, reason in (
+        ("a module that uses itself", "Library A { use A; }", "A uses itself"),
+        ("a module used twice", "Library B { data N { Z; } } Library A { use B; use B; }", "A uses B twice"),
+        ("two modules that use each other", "Library A { use B; } Library B { use A; }", "A and B use each other"),
+        ("three modules in a circle", "Library A { use B; } Library B { use C; } Library C { use A; }", "A and C use each other"),
+        ("a Spec that uses what fills it", "Spec S { use I; data N; } Impl I : S { data N { Z; } }", "S refers to I, which was not given")):
+    REFUSED.append((name, program, reason))
+
+
 def call(program, run=()):
     text = program if program.startswith(("Spec", "Library")) else "Library M {\n%s\n%s\n}" % (BASE, program)
     with tempfile.TemporaryDirectory() as d:

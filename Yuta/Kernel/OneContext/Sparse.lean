@@ -52,7 +52,6 @@ def over (f : Nat → Count) : Nat → Sparse → Sparse
   | _,none => none
   | k,some g _ r => some g (f (k+g)) (over f (k+(g+1)) r)
 
-theorem denNone : den none = UK3.zero := rfl
 theorem denOne (i : Nat) : den (one i) = delta i := by
   funext j; simp only [one,den,delta]
   by_cases h : j < i

@@ -76,7 +76,6 @@ theorem Ren.pullDelta (i : Nat) : r.pull (delta i) = delta (r.to i) := by
     simp [this]
 theorem Ren.pullTail (u : Uses) : tail (r.up.pull u) = r.pull (tail u) := by
   funext j; simp only [tail,Ren.pull,Ren.up]; cases r.back j <;> rfl
-theorem Ren.pullTop (u : Uses) : r.up.pull u 0 = u 0 := rfl
 
 theorem Ren.pullSpent (ps : Bills) : r.pull (spent ps) = spent (through r.pull ps) := by
   funext j

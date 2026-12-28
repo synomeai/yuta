@@ -539,8 +539,8 @@ def moved_cases(count=40):
     code, out = yuta("compare", "$0", "--", "$1", texts=texts)
     assert code == 0 and "use L in S, use R in S" == differing(out), out
     # An Impl is no counterexample for the second Spec when its words name something else there.
-    texts = ["Library L { data T { A; B; C; } fn g: T { B } } Library R { use L; fn g: T { C } } Spec S { use L; fn f: T; }",
-             "Proof Q : S(I) { use L; } Impl I : S { use Q; fn f { g } }"]
+    texts = ["Library L { data T { A; B; C; } fn g: T { B } } Library R { use L; fn g: T { C } } Spec Z { } Spec S { use L; fn f: T; }",
+             "Proof Q : Z { use L; } Impl I : S { use Q; fn f { g } }"]
     texts.append(texts[0].replace("Spec S { use L; fn f: T; }", "Library Q { use R; } Spec S { use L; fn f: T; law l: f == A; }"))
     code, out = yuta("compare", "$0", "$1", "--", "$2", texts=texts)
     assert "S.l is false" in out and "it is no Impl to try here" in out, out
@@ -554,8 +554,8 @@ def moved_cases(count=40):
     code, out = yuta("compare", "$0", "$1", "--", "$2", texts=texts)
     assert "S.l is false" in out and "no Impl to try" not in out, out
     # A type of the Impl that is made of another one there.
-    texts = ["Library L { data V { O; } } Library R { data V { O; P; } } Spec S { data T { A; B; } fn f: T; }",
-             "Proof Q : S(I) { use L; } Impl I : S { use Q; data W { C(V); } fn g(w: W): T { match w { C(t) => B; } } fn f { B } }"]
+    texts = ["Library L { data V { O; } } Library R { data V { O; P; } } Spec Z { } Spec S { data T { A; B; } fn f: T; }",
+             "Proof Q : Z { use L; } Impl I : S { use Q; data W { C(V); } fn g(w: W): T { match w { C(t) => B; } } fn f { B } }"]
     texts.append(texts[0].replace("Spec S", "Library Q { use R; } Spec S").replace("fn f: T;", "fn f: T; law l: f == A;"))
     code, out = yuta("compare", "$0", "$1", "--", "$2", texts=texts)
     assert "S.l is false" in out and "it is no Impl to try here" in out, out

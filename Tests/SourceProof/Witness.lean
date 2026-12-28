@@ -1,7 +1,7 @@
 import Tests.SourceProof.Approval
 import Yuta.Surface.Witness
 import Tests.SourceProof.Translation
-import Yuta.Kernel.OneContext.Runs
+import Yuta.Surface.Runs
 
 /-! A sufficient fragment for semantic evidence, separate from operational
 approval. Constructor identity comes from the checked table, not its tag alone. -/

@@ -1011,9 +1011,9 @@ partial def lambda (s : Scope) (p : Pos) (ps : List Param) (body : Syn) (goal : 
         unless (← normal y) == (← normal x) do
           let (found,expected) ← prettyBoth s y x
           failAt q s!"parameter {n} has type {found}, but {expected} was expected"
-        if u.isSome && u != some m then failAt q s!"parameter {n} is used differently from its type"
         pure n
       | .mk _ _ n none => pure n
+    if a.usage.isSome && a.usage != some m then failAt a.pos s!"parameter {a.name} is used differently from its type"
     return .lam k m x (← lambda (s.push ⟨m,x⟩ name) p ps body t)
 
 /-- Apply a term to source arguments, one binder at a time. -/

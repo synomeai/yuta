@@ -96,9 +96,7 @@ def load : IO World := do
 def compare (w : World) (n : Names) (cut : Expr) (file src : String) : IO Bool := do
   let made : E Bool := do
     let mine ← tokens n file #[] (← Machine.load w.env [] (.app cut (← text n src)))
-    -- Lean says more of a sign that there was once.
-    let lean := (lex file src).mapError (·.replace "write 'type A -> B' instead of 'A -o B'" "unexpected character '-'")
-    return same mine lean
+    return same mine (lex file src)
   match made with
   | .ok true => return (lex file src).isOk
   | .ok false => throw (IO.userError s!"{file}: the two lexers differ on {(repr src).pretty.take 200}")
