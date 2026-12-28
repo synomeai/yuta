@@ -115,66 +115,67 @@ def resident(paths, off=False):
                             stderr=subprocess.STDOUT,text=True)
 
 
-def pair(name, series, paths, rep, mode):
-    def write(src):
-        for path,s in zip(paths,src):
-            path.write_text(s)
-    with resident(paths, mode=="off") as p:
-        # 比較元を起動する前に監視側を入力待ちにしておく。
-        time.sleep(0.1)
-        for i,(case,src) in enumerate(series):
-            if i > 1 and case!="fix":
-                write(series[0][1])
-                assert request(p)["code"] == 0
-            write(src)
-            # 直前の測定が終わってから次を起動する。奇数回は逆順。
-            runs = [("watch", lambda: request(p))]
-            if mode=="pair":
-                runs.insert(0, ("base",lambda: ordinary(base,paths)))
-                if i==0:
-                    runs.append(("cli",lambda: ordinary(exe,paths)))
-            for label,run in (reversed(runs) if rep%2 else runs):
-                row = run()
-                assert row["code"] == int(case=="error"), (name,case,row)
-                print(json.dumps(dict(name=name,case=case,rep=rep,
-                      mode="off" if mode=="off" else label,**row)),flush=True)
-        print("quit",file=p.stdin,flush=True)
+def write(paths, src):
+    assert len(paths) == len(src)
+    for path, text in zip(paths, src):
+        path.write_text(text)
+
+
+def cold(paths):
+    # 履歴なしの測定は別プロセス。標準入力待ちまでの時間は応答時間に含めない。
+    with resident(paths, True) as p:
+        time.sleep(.05)
+        row = request(p)
+        print("quit", file=p.stdin, flush=True)
         assert p.wait() == 0
+        return row
 
 
-def control(name, series, paths, rep):
-    # 同じ実行ファイルの監視同士を比べ、探索の改善と履歴の効果を分ける。
-    with resident(paths) as on, resident(paths,True) as off:
-        time.sleep(0.1)
-        for i,(case,src) in enumerate(series):
-            if i>1 and case!="fix":
-                for path,s in zip(paths,series[0][1]):
-                    path.write_text(s)
-                assert request(on)["code"] == 0
-            for path,s in zip(paths,src):
-                path.write_text(s)
-            order = [("watch",on),("off",off)]
-            for label,p in (reversed(order) if rep%2 else order):
-                r = request(p)
-                assert r["code"]==int(case=="error")
-                print(json.dumps(dict(name=name,case=case,rep=rep,mode=label,**r)),flush=True)
-        for p in (on,off):
-            print("quit",file=p.stdin,flush=True)
-            assert p.wait()==0
+def measure(name, series, paths, rep, modes):
+    slow = False
+    with resident(paths) as p:
+        time.sleep(.05)
+        for i, (case, src) in enumerate(series):
+            if i > 1 and case != "fix" and series[i-1][1] != series[0][1]:
+                write(paths, series[0][1])
+                assert request(p)["code"] == 0
+            write(paths, src)
+            runs = {"base": lambda: ordinary(base, paths), "cli": lambda: ordinary(exe, paths),
+                    "off": lambda: cold(paths), "watch": lambda: request(p)}
+            for label in (reversed(modes) if rep%2 else modes):
+                row = runs[label]()
+                assert row["code"] == int(case=="error"), (name, case, label, row)
+                slow |= row["wall"] > 20_000_000_000
+                print(json.dumps(dict(name=name, case=case, rep=rep, mode=label, **row)), flush=True)
+        print("quit", file=p.stdin, flush=True)
+        assert p.wait() == 0
+    return slow
+
+
+def growth():
+    for kind in ("chain", "independent", "spec"):
+        for n in (125, 250, 500, 1000, 2000):
+            yield kind+str(n), [(case, [generated(n, kind, case)]) for case in ("first", "middle")]
+    for n in (16, 32, 64, 128, 256, 512):
+        src = "\n".join(f"Spec Q{i} {{ data N{i} {{ Z{i}; }} fn f{i}: N{i}; }} "
+                         f"Impl I{i} : Q{i} {{ fn f{i} {{ Z{i} }} }}" for i in range(n))
+        yield "pairs"+str(n), [("first", [src])]
 
 
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv)>1 else "pair"
-    if mode not in ("pair","watch","off","control"):
-        raise SystemExit("python3 Tests/incremental_bench.py pair|watch|off|control [NAME ... | --all]")
+    kinds = {"pair": ("base","cli","off","watch"), "control": ("off","watch"),
+             "growth": ("watch",)}
+    if mode not in kinds:
+        raise SystemExit("python3 Tests/incremental_bench.py pair|control|growth [NAME ... | --all]")
     if mode=="pair" and not base.exists():
         subprocess.run([sys.executable,"Tests/incremental_baseline.py"],check=True,stdout=sys.stderr)
-    wanted = sys.argv[2:] or ["independent100"]
-    for name,series in workloads():
+    wanted = sys.argv[2:] or (["independent125"] if mode=="growth" else ["independent100"])
+    for name,series in (growth() if mode=="growth" else workloads()):
         if "--all" in wanted or name in wanted:
             paths = [work/f"p{i}.yuta" for i in range(len(series[0][1]))]
+            slow = False
             for rep in range(5):
-                if mode=="control":
-                    control(name,series,paths,rep)
-                else:
-                    pair(name,series,paths,rep,mode)
+                slow |= measure(name, series, paths, rep, kinds[mode])
+                if rep>=2 and slow:
+                    break
