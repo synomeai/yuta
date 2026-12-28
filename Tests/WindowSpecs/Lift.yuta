@@ -1,0 +1,23 @@
+// A lift with three floors. It moves only with the door shut.
+Spec Lift {
+  data Floor { Ground; First; Top; }
+  data Door { Shut; Open; }
+  data Button { Up; Down; OpenIt; ShutIt; }
+  data Answer { Done; Refused; }
+  data Lift;
+  fn start: Lift;
+  fn press(b: Button, l: Lift): (Lift, Answer);
+  fn floor(l: Lift): Floor;
+  fn door(l: Lift): Door;
+  fn then(b: Button, l: Lift): Lift { let (m, a) = press(b, l); m }
+  fn said(b: Button, l: Lift): Answer { let (m, a) = press(b, l); a }
+  fn above(f: Floor): Floor { match f { Ground => First; First => Top; Top => Top; } }
+  fn below(f: Floor): Floor { match f { Ground => Ground; First => Ground; Top => First; } }
+  law begins: (floor(start) == Ground, door(start) == Shut);
+  law up(l: Lift, h: door(l) == Shut): floor(then(Up, l)) == above(floor(l));
+  law down(l: Lift, h: door(l) == Shut): floor(then(Down, l)) == below(floor(l));
+  law safe(l: Lift, h: door(l) == Open): (floor(then(Up, l)) == floor(l), floor(then(Down, l)) == floor(l));
+  law refuses(l: Lift, h: door(l) == Open): (said(Up, l) == Refused, said(Down, l) == Refused);
+  law opens(l: Lift): (door(then(OpenIt, l)) == Open, floor(then(OpenIt, l)) == floor(l));
+  law shuts(l: Lift): (door(then(ShutIt, l)) == Shut, floor(then(ShutIt, l)) == floor(l));
+}

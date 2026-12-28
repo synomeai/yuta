@@ -1,0 +1,11 @@
+// Impossible: two values cannot return after three changes.
+Spec Flip {
+  data Side { Head; Tail; }
+  data Coin;
+  fn new: Coin;
+  fn flip(c: Coin): Coin;
+  fn side(c: Coin): Side;
+  fn other(s: Side): Side { match s { Head => Tail; Tail => Head; } }
+  law changes(c: Coin): side(flip(c)) == other(side(c));
+  law returns(c: Coin): side(flip(flip(flip(c)))) == side(c);
+}

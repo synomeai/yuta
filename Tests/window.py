@@ -1,6 +1,7 @@
 """Recheck window proposals as files alongside the unmodified Spec."""
 import itertools
 import random
+import re
 from pathlib import Path
 
 from search import HERE, yuta
@@ -20,6 +21,29 @@ def examples():
             assert ("when free(s) == Both, step(s, Take) may be (Got0, {free(t) == Only1}) "
                     "or (Got1, {free(t) == Only0}), chose (Got0, {free(t) == Only1})") in out, out
             assert "State(Free)" in out and "=> First;" in out
+
+
+def window_specs():
+    from window_variants import checked_output
+
+    specs = Path(__file__).with_name("WindowSpecs")
+    for path in sorted(specs.glob("*.yuta")):
+        kind, out = checked_output(path.read_text())
+        assert kind == ("Never" if path.stem == "Flip" else "filled"), path
+        notes = [line for line in out.splitlines() if line.startswith("// not decided by the laws:")]
+        assert len(notes) <= 12, path
+        for note in notes:
+            assert not re.search(r"\b(W\d+|refl)\b", note), (path, note)
+            options, chosen = note.rsplit(", chose ", 1)
+            assert options.endswith(" or " + chosen) or " may be " + chosen + " or " in options, note
+        if path.stem == "Login":
+            assert len(notes) == 12 and "// remaining undecided choices: 34" in out
+            assert "status(s) == Out" in notes[0] and "status(wrong(s)) == Out" in notes[0]
+            assert "wrong(s) may be {status(t) == " in notes[0]
+        if path.stem == "Lift":
+            assert len(notes) == 12 and "// remaining undecided choices: 12" in out
+            assert any("press(OpenIt, s)" in line and
+                       "chose ({floor(t) == Ground, door(t) == Open}, Done)" in line for line in notes)
 
 
 def roots():
@@ -219,8 +243,7 @@ if __name__ == "__main__":
     results = [random_case(seed) for seed in range(40)]
     from window_variants import small, variant, outcome
     small()
-    for path in sorted(Path(__file__).with_name("WindowSpecs").glob("*.yuta")):
-        assert outcome(path.read_text()) == "filled", path
+    window_specs()
     structured()
     for seed in (results.index("Never"), results.index("model")):
         flags = ["rename", "swap", "relation", "args", "duplicate", "shuffle"]

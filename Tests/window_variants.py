@@ -129,18 +129,22 @@ def variant(kind, text, flags, seed):
     return s
 
 
-def outcome(spec):
+def checked_output(spec):
     code, out = yuta('fill', '$0', texts=[spec])
     status = 'checked solution' if code == 0 else 'checked proof of Never'
     assert f'// window: {status}\n' in out, (spec, out)
     if code == 0:
         assert 'Impl ' in out and 'Proof ' in out, (spec, out)
         assert yuta('$0', '$1', texts=[spec, out]) == (0, 'checked'), (spec, out)
-        return 'filled'
+        return 'filled', out
     assert 'law no: Never' in out and 'Library ' in out, (spec, out)
     code, msg = yuta('$0', '$1', texts=[spec, out[out.index('Library '):]])
     assert code == 0 and msg.startswith('checked, open:'), (spec, out, msg)
-    return 'Never'
+    return 'Never', out
+
+
+def outcome(spec):
+    return checked_output(spec)[0]
 
 
 def small():
