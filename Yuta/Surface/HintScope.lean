@@ -69,15 +69,6 @@ private theorem mapped {α L} {xs : List α} {f : α → E Expr} {ys}
         rw [b] at ok; cases ok
         exact ⟨congrArg Nat.succ (ih b).1,live _ _ a,(ih b).2⟩
 
-private theorem lookupMem {α : Type} {k : String} {x : α} :
-    ∀ {xs : List (String × α)}, xs.lookup k = some x → (k,x) ∈ xs
-  | [],h => by cases h
-  | (j,y)::xs,h => by
-    rw [List.lookup_cons] at h
-    split at h
-    · rename_i e; cases h; cases eq_of_beq e; exact .head _
-    · exact .tail _ (lookupMem h)
-
 private theorem bindOk {α β} {x : E α} {f : α → E β} {r} (q : (x >>= f) = .ok r) :
     ∃ y, x = .ok y ∧ f y = .ok r := by
   cases x with

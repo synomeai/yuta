@@ -62,12 +62,6 @@ theorem Converts.computed {a b} (h : compute a = .ok b) : Converts a b := .joine
 theorem Converts.both {a b t} (l : compute a = .ok t) (r : compute b = .ok t) : Converts a b :=
   .joined ⟨t,Compute.star l,Compute.star r⟩
 
-theorem bindOK {α β : Type} {u : E α} {f : α → E β} {b : β} :
-    (u >>= f) = .ok b ↔ ∃ a, u = .ok a ∧ f a = .ok b := by
-  cases u <;> simp [Bind.bind,Except.bind]
-
-theorem pureOK {α : Type} {a b : α} : (pure a : E α) = .ok b ↔ a = b := Except.ok.injEq a b |>.to_iff
-
 variable {d : Env} {n : Nat}
 def Sound (d : Env) (n : Nat) := ∀ {live g t p}, infer d n live g t = .ok p → Judges d g t p.ty
 

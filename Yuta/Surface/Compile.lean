@@ -404,8 +404,6 @@ def outNum (c : Digits) (x : Operand) : M (List Sym) := do
       n ← bin .div n (.const size)
   return out
 
-def word := 2^64
-
 def outTy : Out → Ty
   | .num t _ => .num t
   | .pair a b => .pair (outTy a) (outTy b)
@@ -426,15 +424,15 @@ def callWay (w : Way) (xs : List Operand) : M Sym := do
     for (m,c) in w.poly do if c < 0 then n ← bin .sub n (← bin .mul (← product m) (.const (-c).toNat))
     return n
   let (low,high) := w.bounds ((xs.zip w.args).map fun (x,_,n) => match x with | .const c => ((c : Int),(c : Int)) | _ => (0,(n : Int)-1))
-  if word % size == 0 then
+  if wordSize % size == 0 then
     let n ← sum
-    return .dyn (outTy w.out) (← outWords w.out (← if size == word then pure n else bin .rem n (.const size)))
-  if 0 ≤ low && high < word then
+    return .dyn (outTy w.out) (← outWords w.out (← if size == wordSize then pure n else bin .rem n (.const size)))
+  if 0 ≤ low && high < wordSize then
     let n ← sum
     return .dyn (outTy w.out) (← outWords w.out (← if high < size then pure n else bin .rem n (.const size)))
   -- The low word, and in the high one what was carried.
   if let .pair a (.num _ b) := w.out then
-    if b == word && w.poly.all (fun (_,c) => c.natAbs < word) then
+    if b == wordSize && w.poly.all (fun (_,c) => c.natAbs < wordSize) then
       let mut (lo,hi) := (Operand.const 0,Operand.const 0)
       for (m,c) in w.poly do
         unless m.isEmpty || (m.length == 1 && c.natAbs == 1) do throw "a product of two words"
@@ -445,7 +443,7 @@ def callWay (w : Way) (xs : List Operand) : M Sym := do
         else
           hi ← bin .sub hi (← bin .lt lo x)
           lo ← bin .sub lo x
-      let high ← if word % a.size == 0 then bin .rem hi (.const a.size) else throw "a carry of this size"
+      let high ← if wordSize % a.size == 0 then bin .rem hi (.const a.size) else throw "a carry of this size"
       return .dyn (outTy w.out) ((← outWords a high) ++ [lo])
   throw "arithmetic on more than two words"
 
