@@ -1,3 +1,4 @@
+import Yuta.Kernel.UK2.Moving
 import Yuta.Surface.Parse
 import Yuta.Kernel.OneContext.Erase
 import Yuta.Surface.Kernel
@@ -252,6 +253,20 @@ where go : Expr → Expr
   | t => t
 
 def Renaming.act (n : Renaming) (t : Expr) : Expr := n.map.act (n.sorted t)
+
+private def Renaming.moved (n : Renaming) (t : Expr) : Expr :=
+  let x := n.sorted t
+  if Shared.large x then n.map.act x
+  else (Reuse.Names.visit (fun k => n.consts.getD k k) (fun k => n.fams.getD k k) x).getD x
+
+@[csimp] theorem Renaming.act_eq : @Renaming.act = @Renaming.moved := by
+  funext n t
+  unfold Renaming.moved
+  dsimp only
+  split
+  · rfl
+  · rw [Reuse.Names.visit_eq]; rfl
+
 def Renaming.family (n : Renaming) (f : Family) : Family :=
   let field := fun | .stored b => Field.stored {b with ty := n.sorted b.ty} | .child m xs => .child m (xs.map n.sorted)
   ⟨f.indices.map n.act,f.rows.map fun r => n.map.row ⟨r.fields.map field,r.result.map n.sorted⟩⟩

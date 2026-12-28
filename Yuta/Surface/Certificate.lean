@@ -51,14 +51,6 @@ end EachEntry
 
 /-! ### Names of declarations -/
 
-private theorem lookupMem {α : Type} {k : String} {x : α} : ∀ {xs : List (String × α)}, xs.lookup k = some x → (k,x) ∈ xs
-  | [],h => by cases h
-  | (j,y)::xs,h => by
-    rw [List.lookup_cons] at h
-    split at h
-    · rename_i e; cases h; cases eq_of_beq e; exact .head _
-    · exact .tail _ (lookupMem h)
-
 def plainB (k : String) : Bool := k.toList.head? != some '$'
 theorem plainOf {k} (h : plainB k = true) : Plain k := by
   refine ⟨?_,?_⟩ <;> intro n e <;> subst e <;> simp [plainB,freshName,partName,String.toList_append] at h

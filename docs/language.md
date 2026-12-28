@@ -234,7 +234,7 @@ Draft.yuta:4:75: ?rest
 
 | 基準 | 結果 |
 |---|---|
-| 以前は書けなかった6つの形 | 全部書けて、動く([Words](../Examples/Words.yuta))。一階のものは UK4 のコード生成でも同じ結果([試験](../research/tests/OneCodegen.lean)) |
+| 以前は書けなかった6つの形 | 全部書けて、動く([Words](../Examples/Words.yuta))。一階のものは UK4 のコード生成でも同じ結果([試験](../research/ExecutionCompilerSurface.lean)) |
 | 仕様と証明が同じ書き方 | [Frame](../Examples/Frame/Spec.yuta) の2部品、[コンパイラの正しさ](../Examples/Compiler.yuta)、[本の貸し出し](../Examples/Loans/Spec.yuta) の2部品が合格 |
 | 中身を隠した交換 | [キュー](../Examples/Queue/Spec.yuta) の2部品を、同じ使う側のプログラムとつないで実行。中身をのぞく使う側は拒否 |
 | 応答の列と次の要求 | [Notes](../Examples/Notes/Protocol.yuta) は許された会話から、古い応答を何件挟んでも本人のノートが返ることを[証明](../Examples/Notes/Success.yuta) |
@@ -278,5 +278,5 @@ Draft.yuta:4:75: ?rest
 lake build yuta Tests source-meaning one-link host
 python3 Tests/run.py            # 全部
 python3 Tests/run.py one.py     # 名前を含むものだけ
-lake env lean --run research/tests/OneCodegen.lean
+lake env lean --run research/ExecutionCompilerSurface.lean
 ```

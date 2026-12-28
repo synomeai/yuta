@@ -7,7 +7,7 @@ constants without a body: `complete`, and `Walk.use` for the demand. -/
 namespace Param
 open UK2 UK3 Expr
 open YutaUsage (Mode)
-open M1.Total (reaches nf same StableForm stableOfSettled stableUnique Real Rule found require thenR yields actual)
+open M1.Total (Each reaches nf same StableForm stableOfSettled stableUnique Real Rule found require thenR yields actual)
 open M1.Total.Real
 
 variable {d : Sig} {g : Ctx}

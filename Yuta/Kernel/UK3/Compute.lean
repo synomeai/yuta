@@ -1,15 +1,62 @@
 import Yuta.Kernel.UK3.Parallel
 import Yuta.Kernel.UK2.Expansion
 
-/-! Successful closure evaluation yields a reachable, settled term. -/
-namespace UK3.Compute
-open UK2 Expr UK2.Val
+/-! Successful closure evaluation yields a reachable normal form. -/
+namespace UK3
+open UK2
 
-private theorem bindOK {α β : Type} {u : E α} {f : α → E β} {b : β} :
+theorem bindOK {α β : Type} {u : E α} {f : α → E β} {b : β} :
     (u >>= f) = .ok b ↔ ∃ a, u = .ok a ∧ f a = .ok b := by
   cases u <;> simp [Bind.bind,Except.bind]
-private theorem pureOK {α : Type} {a b : α} : (pure a : E α) = .ok b ↔ a = b :=
-  Except.ok.injEq a b |>.to_iff
+
+theorem pureOK {α : Type} {a b : α} : (pure a : E α) = .ok b ↔ a = b := Except.ok.injEq a b |>.to_iff
+
+-- A route in the target list was already present in the source.
+theorem Pars.source {xs ys} (p : Pars xs ys) {j : Nat} {y} (h : ys[j]? = some y) :
+    ∃ x, xs[j]? = some x := by
+  have lt := (List.getElem?_eq_some_iff.mp h).choose
+  rw [← p.size] at lt
+  exact ⟨_,List.getElem?_eq_getElem lt⟩
+
+theorem Par.stable {allowGlobals} {t u} (p : Par t u) (n : normal allowGlobals t = true) : t = u := by
+  induction p using Par.rec (motive_2 := fun xs ys _ => (xs.map (normal allowGlobals)).all id = true → xs = ys) with
+  | iota _ bs xs arm path len _ _ _ =>
+    obtain ⟨_,e⟩ := bs.source arm
+    have h := headStable _ n
+    rw [dispatch e path (len.trans xs.size.symm)] at h
+    contradiction
+  | beta | pair => have h := headStable _ n; contradiction
+  | univ | var | global | nil => rfl
+  | cons _ _ l r =>
+    rename_i k
+    simp only [List.map_cons,List.all_cons,id_eq,Bool.and_eq_true] at k
+    rw [l k.1,r k.2]
+  | pi _ _ l r | lam _ _ l r | sigma _ _ l r =>
+    simp only [normal,Bool.and_eq_true] at n
+    rw [l n.1,r n.2]
+  | app _ _ l r =>
+    simp only [normal,Bool.and_eq_true] at n
+    rw [l n.1.2,r n.2]
+  | pack _ _ _ l r s =>
+    simp only [normal,Bool.and_eq_true] at n
+    rw [l n.1.1,r n.1.2,s n.2]
+  | split _ _ _ l r s | elim _ _ _ l r s =>
+    simp only [normal,Bool.and_eq_true] at n
+    rw [l n.1.1.2,r n.1.2,s n.2]
+  | intro _ l | fam _ l => rw [l (by simpa only [normal] using n)]
+
+theorem Star.stable {allowGlobals} {t u} (p : Star t u) (n : normal allowGlobals t = true) : t = u := by
+  induction p with
+  | refl => rfl
+  | cons l _ ih => cases l.stable n; exact ih n
+
+theorem Join.unique {allowGlobals} {a b} (p : Join a b) (l : normal allowGlobals a = true) (r : normal allowGlobals b = true) : a = b := by
+  obtain ⟨_,u,v⟩ := p
+  exact (u.stable l).trans (v.stable r).symm
+end UK3
+
+namespace UK3.Compute
+open UK2 Expr UK2.Val
 
 /-! ### Substitutions -/
 
@@ -392,66 +439,12 @@ theorem sound (N n : Nat) :
 
 /-! ### Reading the result -/
 
-/-- No step is possible anywhere. Unlike `normal`, names may remain. -/
-def settled : Expr → Bool
-  | .global _ | .var _ | .univ _ => true
-  | .pi _ _ a b | .lam _ _ a b | .sigma _ _ a b => settled a && settled b
-  | .app f x => (step (.app f x)).isNone && settled f && settled x
-  | .pack a x y => settled a && settled x && settled y
-  | .split x m t => (step (.split x m t)).isNone && settled x && settled m && settled t
-  | .intro _ _ xs | .fam _ xs => (xs.map settled).all id
-  | .elim k p m bs x =>
-    (step (.elim k p m bs x)).isNone && settled m && (bs.map settled).all id && settled x
-
-theorem headSettled (t : Expr) (h : settled t = true) : step t = none := by
-  cases t <;> try rfl
-  all_goals simp [settled] at h
-  all_goals first | exact h.1.1.1 | exact h.1.1
-
-theorem stable {t u} (p : Par t u) (n : settled t = true) : t = u := by
-  induction p using Par.rec (motive_2 := fun xs ys _ => (xs.map settled).all id = true → xs = ys) with
-  | iota _ bs xs arm path len _ _ _ =>
-    rename_i bs0 _ _ _ j _ _ _ _ _ _ _
-    have lt := (List.getElem?_eq_some_iff.mp arm).choose
-    rw [← bs.size] at lt
-    have h := headSettled _ n
-    rw [dispatch (List.getElem?_eq_getElem lt) path (len.trans xs.size.symm)] at h
-    contradiction
-  | beta | pair => have h := headSettled _ n; contradiction
-  | univ | var | global | nil => rfl
-  | cons _ _ l r =>
-    rename_i k
-    simp only [List.map_cons,List.all_cons,id_eq,Bool.and_eq_true] at k
-    rw [l k.1,r k.2]
-  | pi _ _ l r | lam _ _ l r | sigma _ _ l r =>
-    simp only [settled,Bool.and_eq_true] at n
-    rw [l n.1,r n.2]
-  | app _ _ l r =>
-    simp only [settled,Bool.and_eq_true] at n
-    rw [l n.1.2,r n.2]
-  | pack _ _ _ l r s =>
-    simp only [settled,Bool.and_eq_true] at n
-    rw [l n.1.1,r n.1.2,s n.2]
-  | split _ _ _ l r s | elim _ _ _ l r s =>
-    simp only [settled,Bool.and_eq_true] at n
-    rw [l n.1.1.2,r n.1.2,s n.2]
-  | intro _ l | fam _ l => rw [l (by simpa only [settled] using n)]
-
-theorem starSettled {t u} (p : Star t u) (n : settled t = true) : t = u := by
-  induction p with
-  | refl => rfl
-  | cons q _ ih => cases stable q n; exact ih n
-
-theorem unique {a b} (p : Join a b) (l : settled a = true) (r : settled b = true) : a = b := by
-  obtain ⟨_,u,v⟩ := p
-  exact (starSettled u l).trans (starSettled v r).symm
-
 /-- What `readback` returns has no step left, and the kernel reaches it. -/
-def Read (t : Expr) (r : E Expr) := ∀ u, r = .ok u → Star t u ∧ settled u = true
+def Read (t : Expr) (r : E Expr) := ∀ u, r = .ok u → Star t u ∧ normal true u = true
 
 theorem mapRead {go : α → E Expr} {f : α → Expr} (xs : List α) (ih : ∀ x ∈ xs, Read (f x) (go x))
     (us) (h : xs.mapM go = .ok us) :
-    us.length = xs.length ∧ Stars (xs.map f) us ∧ (us.map settled).all id = true := by
+    us.length = xs.length ∧ Stars (xs.map f) us ∧ (us.map (normal true)).all id = true := by
   induction xs generalizing us with
   | nil => cases h; exact ⟨rfl,.nil,rfl⟩
   | cons x xs rec =>
@@ -529,16 +522,16 @@ theorem read (n : Nat) : ∀ d v, Fine d v → Read (term d v) (readback n d v) 
       exact ⟨a'.trans b,b'⟩
     cases v with
     | free | global | univ =>
-      simp only [readback,Val.readLayer,pureOK] at h; subst u; exact ⟨by simp only [term]; exact .refl,by simp only [settled]⟩
+      simp only [readback,Val.readLayer,pureOK] at h; subst u; exact ⟨by simp only [term]; exact .refl,by simp only [normal]⟩
     | level l =>
-      simp only [readback,Val.readLayer,pureOK] at h; subst u; exact ⟨by simp only [term]; exact .refl,by simp only [settled]⟩
+      simp only [readback,Val.readLayer,pureOK] at h; subst u; exact ⟨by simp only [term]; exact .refl,by simp only [normal]⟩
     | fn g k b a t =>
       simp only [Fine] at fv
       simp only [readback,Val.readLayer,bindOK,pureOK] at h
       obtain ⟨a',⟨_,x,y⟩,t',⟨_,z,w⟩,rfl⟩ := h
       obtain ⟨p,p'⟩ := shut fv a a' (bindOK.mpr ⟨_,x,y⟩)
       obtain ⟨q,q'⟩ := under fv t t' (bindOK.mpr ⟨_,z,w⟩)
-      refine ⟨?_,by simp [settled,p',q']⟩
+      refine ⟨?_,by simp [normal,p',q']⟩
       simp only [term,runLam]
       exact (p.map (.lam k b · _) (fun r => .lam r (.same _))).trans (q.map (.lam k b _ ·) (fun r => .lam (.same _) r))
     | pi g k b a t =>
@@ -547,7 +540,7 @@ theorem read (n : Nat) : ∀ d v, Fine d v → Read (term d v) (readback n d v) 
       obtain ⟨a',⟨_,x,y⟩,t',⟨_,z,w⟩,rfl⟩ := h
       obtain ⟨p,p'⟩ := shut fv a a' (bindOK.mpr ⟨_,x,y⟩)
       obtain ⟨q,q'⟩ := under fv t t' (bindOK.mpr ⟨_,z,w⟩)
-      refine ⟨?_,by simp [settled,p',q']⟩
+      refine ⟨?_,by simp [normal,p',q']⟩
       simp only [term,runPi]
       exact (p.map (.pi k b · _) (fun r => .pi r (.same _))).trans (q.map (.pi k b _ ·) (fun r => .pi (.same _) r))
     | sigma g k b a t =>
@@ -556,7 +549,7 @@ theorem read (n : Nat) : ∀ d v, Fine d v → Read (term d v) (readback n d v) 
       obtain ⟨a',⟨_,x,y⟩,t',⟨_,z,w⟩,rfl⟩ := h
       obtain ⟨p,p'⟩ := shut fv a a' (bindOK.mpr ⟨_,x,y⟩)
       obtain ⟨q,q'⟩ := under fv t t' (bindOK.mpr ⟨_,z,w⟩)
-      refine ⟨?_,by simp [settled,p',q']⟩
+      refine ⟨?_,by simp [normal,p',q']⟩
       simp only [term,runSigma]
       exact (p.map (.sigma k b · _) (fun r => .sigma r (.same _))).trans (q.map (.sigma k b _ ·) (fun r => .sigma (.same _) r))
     | fam k xs =>
@@ -564,13 +557,13 @@ theorem read (n : Nat) : ∀ d v, Fine d v → Read (term d v) (readback n d v) 
       simp only [readback,Val.readLayer,bindOK,pureOK] at h
       obtain ⟨us,a,rfl⟩ := h
       obtain ⟨_,p,q⟩ := mapRead (f := term d) xs (fun x m => ih d x (fineMem fv x m)) us a
-      exact ⟨by rw [term,termsMap]; exact p.under (.fam k) (fun r => .fam r),by simpa only [settled] using q⟩
+      exact ⟨by rw [term,termsMap]; exact p.under (.fam k) (fun r => .fam r),by simpa only [normal] using q⟩
     | node k j xs =>
       simp only [Fine] at fv
       simp only [readback,Val.readLayer,bindOK,pureOK] at h
       obtain ⟨us,a,rfl⟩ := h
       obtain ⟨_,p,q⟩ := mapRead (f := term d) xs (fun x m => ih d x (fineMem fv x m)) us a
-      exact ⟨by rw [term,termsMap]; exact p.under (.intro k j) (fun r => .intro r),by simpa only [settled] using q⟩
+      exact ⟨by rw [term,termsMap]; exact p.under (.intro k j) (fun r => .intro r),by simpa only [normal] using q⟩
     | pair s x y =>
       simp only [Fine] at fv
       simp only [readback,Val.readLayer,bindOK,pureOK] at h
@@ -578,7 +571,7 @@ theorem read (n : Nat) : ∀ d v, Fine d v → Read (term d v) (readback n d v) 
       obtain ⟨a,a'⟩ := ih d _ fv.1 _ a
       obtain ⟨b,b'⟩ := ih d _ fv.2.1 _ b
       obtain ⟨c,c'⟩ := ih d _ fv.2.2 _ c
-      exact ⟨by rw [term]; exact starPack a b c,by simp [settled,a',b',c']⟩
+      exact ⟨by rw [term]; exact starPack a b c,by simp [normal,a',b',c']⟩
     | app f x =>
       simp only [Fine] at fv
       simp only [readback,Val.readLayer,bindOK,pureOK] at h
@@ -586,7 +579,7 @@ theorem read (n : Nat) : ∀ d v, Fine d v → Read (term d v) (readback n d v) 
       have no := stuckApp a fv.2.2
       obtain ⟨a,a'⟩ := ih d _ fv.1 _ a
       obtain ⟨b,b'⟩ := ih d _ fv.2.1 _ b
-      exact ⟨by rw [term]; exact starApp a b,by simp [settled,a',b',no]⟩
+      exact ⟨by rw [term]; exact starApp a b,by simp [normal,a',b',no]⟩
     | split x g m t =>
       simp only [Fine] at fv
       simp only [readback,Val.readLayer,bindOK,pureOK] at h
@@ -610,7 +603,7 @@ theorem read (n : Nat) : ∀ d v, Fine d v → Read (term d v) (readback n d v) 
       obtain ⟨e,e'⟩ := (sound (d+2) n).1 _ p t w e
       obtain ⟨f,f'⟩ := ih (d+2) w e _ f
       rw [p',o'] at e'
-      exact ⟨by rw [term]; exact starSplit a b (e'.trans f),by simp [settled,a',b',f',no]⟩
+      exact ⟨by rw [term]; exact starSplit a b (e'.trans f),by simp [normal,a',b',f',no]⟩
     | elim g k p m bs x =>
       simp only [Fine] at fv
       simp only [readback,Val.readLayer,bindOK,pureOK] at h
@@ -652,11 +645,11 @@ theorem read (n : Nat) : ∀ d v, Fine d v → Read (term d v) (readback n d v) 
             | (obtain ⟨_,_,_,_,_,_,_,_,rfl⟩ := e; rfl)
       obtain ⟨e,e'⟩ := ih d _ fv.1 _ e
       exact ⟨by rw [term]; exact starElim a c e,by
-        simp only [settled,no,a',c',e',Option.isNone_none,Bool.and_self]⟩
+        simp only [normal,no,a',c',e',Option.isNone_none,Bool.and_self]⟩
 
 /-! ### The normal form -/
 
-theorem correct {n t u} (h : computeAt n t = .ok u) : Star t u ∧ settled u = true := by
+theorem correct {n t u} (h : computeAt n t = .ok u) : Star t u ∧ normal true u = true := by
   simp only [computeAt,bindOK] at h
   obtain ⟨v,a,b⟩ := h
   obtain ⟨a,a'⟩ := (sound 0 n).1 [] trivial t v a

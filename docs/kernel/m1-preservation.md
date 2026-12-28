@@ -23,7 +23,7 @@ U(x) ⊆ U(y) なら x が果たしていた約束を y も果たす。
 
 ## 資源について証明した例
 
-[Preservation.lean](../../research/kernel/M1/Preservation.lean) の PreservesClients は、任意の重み a、周囲の使用量 w、再帰する引数のモード列 ms、約束した課金 k に対し
+[CheckerTotalPreservation.lean](../../research/CheckerTotalPreservation.lean) の PreservesClients は、任意の重み a、周囲の使用量 w、再帰する引数のモード列 ms、約束した課金 k に対し
 
     Pays ms (a·u + w) k → Pays ms (a·v + w) k
 
@@ -43,9 +43,9 @@ Pays 自体が既存の資源規則を含む。三つの等級や二つのチャ
 - 広げられた理由は、除去の合計の規則を `Bill` に締めたことにある。以前の `Pays` だけの規則では、枝が全部再帰するときに使わない変数へ1回の使用を課せた(`paysLoose`)。検査器の合計は `Bill` を満たす最小のもの(`chargeLeast`)なので、簡約後の `Spends` から検査器の計算へ戻れる。検査器の計算式 `charge` は変えていない。
 - `unifiedSubstitution`: `Assignment` と、置換する項の共有の印から、使用量 `z`、`Within z (F u)` の統合判断を得る。予算は別に要る。
 - `RequestOK.fill`: 穴を残して受理された要求は、穴を埋めた後も受理される。隠した型を中身に替えると共有できなくなる場合があるので、印を保つ条件 `Marks` が要る(反例 `marksNeeded`)。
-- `production`: 本番の検査器が通した要求は `accepts` も通す([Production.lean](../../research/M1/Production.lean))。
+- `production`: 本番の検査器が通した要求は `accepts` も通す([CheckerTotalProduction.lean](../../research/CheckerTotalProduction.lean))。
 
-[PreservationTests.lean](../../research/M1/PreservationTests.lean) の captureGap は外側の予算を外した Unified の β 保存を反証する。再利用可能な仮引数を複数回呼べる関数に捕捉させ、線形変数を渡すと簡約後に捕捉条件を破る。元の項は予算違反であり、受理からの反例ではない。
+[CheckerTotalPreservationTests.lean](../../research/CheckerTotalPreservationTests.lean) の captureGap は外側の予算を外した Unified の β 保存を反証する。再利用可能な仮引数を複数回呼べる関数に捕捉させ、線形変数を渡すと簡約後に捕捉条件を破る。元の項は予算違反であり、受理からの反例ではない。
 substitutionGap は Assignment と Safe だけで Unified が保存されるという主張を反証する。使用量ゼロの型の内部に根拠のない再利用を置ける。
 
 本番の判定規則は変更していない。

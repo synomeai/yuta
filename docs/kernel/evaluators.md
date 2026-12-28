@@ -59,7 +59,7 @@
 
 増分コンパイルの再利用(`UK4.Increment`、`UK4.Dependencies`)は、`UK4.gen` が読む宣言についての定理で、`Surface.Machine` に対応するものがない。`M1.Dependence` と `M1.Refinement` が使っている。
 
-以前の処理系 `yuta-old` は 2026-12-25 に外した(UK-H22)。`UK4` の定理は、どの構文から作った環境にも使えるように、検査済みの環境([UK35.Project](../../research/UK35/Project.lean))だけを前提にする形へ言い換えた。`yuta` のコマンドは `UK4` を使わない。
+以前の処理系 `yuta-old` は 2026-12-25 に外した(UK-H22)。`UK4` の定理は、どの構文から作った環境にも使えるように、検査済みの環境([UK35.Project](../../research/ExecutionReuseProject.lean))だけを前提にする形へ言い換えた。`yuta` のコマンドは `UK4` を使わない。
 
 ## 正規形の証明書
 
@@ -70,11 +70,11 @@
 |---|---|
 | `term` | 結果の項 u |
 | `reached` | `Star t u`。有限回の簡約で t から u に到達する |
-| `stable` | `normal u = true`。どの位置にも簡約が残らず、大域名も残らない |
+| `stable` | `normal false u = true`。どの位置にも簡約が残らず、大域名も残らない |
 
 `NormalForm.unique` は二つの証明書の結果が一致することを合流性から示す。
 `Replay` は展開後の項に対するこの証明書に、入力と結果の検査証拠を加える。
-[NormalContract.lean](../../research/M1/NormalContract.lean) の `normalCertificate` は検査済みの要求から
+[CheckerTotalNormalContract.lean](../../research/CheckerTotalNormalContract.lean) の `normalCertificate` は検査済みの要求から
 内部燃料と再試行なしで同じ型の証明書を作る。`certificateAgrees` はどの成功した
 `Result` とも結果が一致することを示す。大域名を残す一般の `nf` には
 `Star` と既約性からなる `M1.Total.Normalizes` を使う。
@@ -87,22 +87,22 @@
 Surface の従来の型検査と予算指定の `replay` は前者を使う。
 評価順序が変わったため、旧実装と同じ数値で成功する保証はない。
 
-[Termination.lean](../../research/UK3/Termination.lean) の `Total` は正規形へ到達する経路の存在を表す。
+[ExecutionFirstOrderTermination.lean](../../research/ExecutionFirstOrderTermination.lean) の `Total` は正規形へ到達する経路の存在を表す。
 未検査の項では捨てられる引数の計算が発散しうる。検査済みの項には
 `checkedStrong` と `Compute.ends` を適用して、十分な深さでの計算成功を別に証明する。
 
-[Observation.lean](../../research/UK3/Observation.lean) の `earlyEq` は強正規化する項で、
+[ExecutionFirstOrderObservation.lean](../../research/ExecutionFirstOrderObservation.lean) の `earlyEq` は強正規化する項で、
 十分な深さから先の全ての早期観測が、任意の投影予算で正規形の投影と等しいことを示す。
 早期観測と全正規化の必要な深さは別々に扱う。`Machine.lower` は早期観測と対応し、
 `Machine.compile` は全正規化後のデータを命令に変換する。
-[UK35 の実行](../../research/UK35/Execution.lean) では、データ経路が証明書の結果を直接使うため
+[UK35 の実行](../../research/ExecutionReuseExecution.lean) では、データ経路が証明書の結果を直接使うため
 再正規化は不要になった。動的経路の正しさも証明書の到達性と正規性から導く。
 
 ### 回帰検査
 
 [NormalizerBoundary.lean](../../Tests/NormalizerBoundary.lean) は Surface の依存関係と未検査の自己適用を、
-[LayerTests.lean](../../research/M1/LayerTests.lean) は証明書から判定器への依存を検査する。
-[m1_audit_paths.py](../../research/tests/m1_audit_paths.py) はビルドした現存モジュールの生成 C に
+[CheckerTotalLayerTests.lean](../../research/CheckerTotalLayerTests.lean) は証明書から判定器への依存を検査する。
+[m1_audit_paths.py](../../research/scripts/checker/m1_audit_paths.py) はビルドした現存モジュールの生成 C に
 旧関数の直接参照がないことと、M1 の入口が Direct を使うことを確認する。間接呼び出しの網羅的な証明ではない。
 
 ```sh

@@ -6,7 +6,7 @@
 
 ## 1　情報消去と復元
 
-[Information.lean](../../research/Information.lean) の `Keeps send see` は、許される入力の集合 X について次の条件をいう。
+[ExchangeInformation.lean](../../research/ExchangeInformation.lean) の `Keeps send see` は、許される入力の集合 X について次の条件をいう。
 
 $$
 \forall x,y\in X,\quad send(x)=send(y)\Rightarrow see(x)=see(y).
@@ -18,7 +18,7 @@ $$
 
 ## 2　名前・束縛・文脈
 
-[Names.lean](../../Yuta/Surface/Names.lean)、[AfterNames.lean](../../Yuta/Surface/AfterNames.lean)、[SurfaceResults.lean](../../research/tests/SurfaceResults.lean) を参照。
+[Names.lean](../../Yuta/Surface/Names.lean)、[AfterNames.lean](../../Yuta/Surface/AfterNames.lean)、[MeaningSurfaceResults.lean](../../research/MeaningSurfaceResults.lean) を参照。
 
 | 仮説 | 判定と根拠 |
 |---|---|
@@ -116,7 +116,7 @@ $$
 ## 再現
 
 ```sh
-lake build yuta Tests source-meaning research.Information
+lake build yuta Tests source-meaning research.ExchangeInformation
 python3 Tests/one.py
 python3 Tests/one_limits.py
 python3 Tests/search.py

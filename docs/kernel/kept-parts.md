@@ -86,8 +86,8 @@ Parts(C(..))  = 再帰で訪れる部品 y ごとの D(y) の組
 ## 再現
 
 ```sh
-lake build Research research.tests.DeepRecursion research.tests.KeepSearch
-lake env lean --run research/tests/KeepSearch.lean 100000
+lake build Research research.CheckerDeepRecursion research.CheckerKeepSearch
+lake env lean --run research/CheckerKeepSearch.lean 100000
 python3 Tests/one.py
 python3 Tests/one_limits.py
 python3 Tests/codegen.py

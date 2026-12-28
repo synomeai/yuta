@@ -9,7 +9,7 @@ accept. -/
 namespace OneContext
 open UK2 UK3 Expr Param
 open YutaUsage (Mode Fits Calls)
-open M1.Total (reaches nf same StableForm stableOfSettled stableUnique Rule found require thenR yields viaPi viaPair both)
+open M1.Total (Each reaches nf same StableForm stableOfSettled stableUnique Rule found require thenR yields viaPi viaPair both)
 open Via
 
 variable {D : Fams} {S : Scope} {g : Ctx}
@@ -296,6 +296,23 @@ theorem placeFromIs (s : Sub) (t : Expr) : ∀ cells n, Reads s cells n → plac
   | case15 s x xs p q => rename_i h; rw [placeEach,placeAll,p _ _ h,q _ _ h]
 
 
+namespace DAG
+private def pairs : Nat → Expr → Bool
+  | 0, _ => true
+  | n+1, .sigma _ _ _ t => pairs n t
+  | _, _ => false
+
+/-- Follow the projection to its motive. Checking pays off for shorter
+groups than sharing the whole result of a substitution. -/
+private def projection (width : Nat) : Expr → Bool
+  | .lam _ _ _ e | .app e _ | .split e _ _ | .elim _ _ e _ _ => projection width e
+  | t => pairs width t
+
+def group := projection 2
+def longGroup := projection 8
+
+end DAG
+
 namespace Placing
 open UK2.Shared
 variable (s : Sub) (cs : List Cell) (n : Nat)
@@ -327,14 +344,20 @@ def run : (s : Sub) → (cs : List Cell) → (n : Nat) → (t : Expr) → Result
     ⟨.pi k b (placeFrom s cs n a) v.val,by rw [v.property,placeFrom]⟩
   | s,cs,n,t => value (visit s cs n limit t)
 
-def shared (t : Expr) := if large t then (run s cs n t).val else placeFrom s cs n t
+/-- Both linked entries and rereading keep the placed body in a thunk.
+Merge projection prefixes again after substitution and reduction. -/
+def shared (t : Expr) :=
+  if large t then (run s cs n t).val
+  else
+    let x := placeFrom s cs n t
+    if DAG.longGroup t then ShareCommon.shareCommon' x else x
 
 @[csimp] theorem shared_eq : @placeFrom = @shared := by
   funext s cs n t
   unfold shared
   split
   · exact (run s cs n t).property.symm
-  · rfl
+  · dsimp only; split <;> rfl
 end Placing
 
 def Known.place (k : Known D S) (t : Expr) : Expr := placeFrom S.sub k.cells k.depth t
@@ -510,7 +533,7 @@ theorem headPi (ok : Ready D.sig) (w : Formed D.sig g) {f ty k b a e} (j : Types
   obtain ⟨r,n⟩ := reaches (typeSN ok w u)
   obtain ⟨_,l,z⟩ := r.join.symm.trans (Param.typeUnique j p)
   obtain ⟨C,E,e,_,_⟩ := z.pi
-  have h := (Compute.starSettled l n).trans e
+  have h := (Star.stable l n).trans e
   exact ⟨C,E,w,h ▸ j.conv r.join,h ▸ stableOfSettled n⟩
 
 theorem normalSigma (ok : Ready D.sig) (w : Formed D.sig g) {s b c l r} (u : TypeOf D.sig g s) (p : Join s (.sigma b c l r)) :
@@ -518,7 +541,7 @@ theorem normalSigma (ok : Ready D.sig) (w : Formed D.sig g) {s b c l r} (u : Typ
   obtain ⟨q,n⟩ := reaches (typeSN ok w u)
   obtain ⟨_,x,z⟩ := q.join.symm.trans p
   obtain ⟨C,E,e,_,_⟩ := z.sigma
-  have h := (Compute.starSettled x n).trans e
+  have h := (Star.stable x n).trans e
   exact ⟨C,E,w,u,h ▸ q,h ▸ stableOfSettled n⟩
 
 /-! ## One step of the walk for each form of a term -/
@@ -872,6 +895,88 @@ def visit : (fuel : Nat) → (t : Expr) → StateM (WalkStore ok n) (Result (wal
       return ⟨reuse (packW ok n.formed (u.val.sorted ok n.formed) v.val w.val),by rw [reuse_eq,u.property,v.property,w.property,walk]⟩
     | t => pure ⟨reuse (walk ok n t),reuse_eq _⟩
 
+/-- A projection checks its subject in the current scope. The motive and
+the body have their own binders, so neither uses the subject's table. -/
+def project {x m t} (v : Walk D S x) : Walk D S (.split x m t) :=
+  match v with
+    | .no bad => .no fun h => bad (fineSplit ok n.formed h).1
+    | .yes x' => match opens ok n.formed x'.ans with
+      | .no bad => .no fun h => bad (x'.eq ▸ (fineSplit ok n.formed h).2.1)
+      | .yes b c A B j ty _ =>
+        have l := (needs ty.choose_spec).1
+        have r := (needs ty.choose_spec).2
+        splitW ok n.formed x' j ty ((walk ok (n.bind ok (.index _) ty) m).sorted ok (formedOn n.formed ty))
+          (walk ok ((n.bind ok ⟨b,A⟩ l).bind ok ⟨c,B⟩ r) t)
+
+def under {k b a e} (go : {T : Scope} → (m : Known D T) → (t : Expr) → Result (walk ok m t)) :
+    Walk D S (.lam k b a e) :=
+  match (walk ok n a).sorted ok n.formed with
+    | .no bad => .no fun h => bad (fineLam h).1
+    | .yes a' _ l j => lamW ok n.formed a'.eq ⟨l,j⟩ l j a'.use (go (n.bind ok ⟨b,a'.out⟩ ⟨l,j⟩) e).val
+
+theorem plainApp {f x} (h : IsLambda f = false) :
+    appW ok n.formed h (walk ok n f) (walk ok n x) = walk ok n (.app f x) := by
+  cases f <;> first | contradiction | (conv => rhs; rw [walk])
+
+@[inline] def keep (t : Expr) (miss : StateM (WalkStore ok n) (Result (walk ok n t))) :=
+  if t matches .split .. then memo (f := walk ok n) t 0 t exprEq miss else miss
+
+/-- Follow projections through applications, pairs and branches. A lambda
+starts a fresh table. Other subterms use the original walk. -/
+def scan : (fuel : Nat) → {S : Scope} → (n : Known D S) → (t : Expr) →
+    StateM (WalkStore ok n) (Result (walk ok n t))
+  | 0,_,n,t => pure ⟨walk ok n t,rfl⟩
+  | fuel+1,_,n,t =>
+    keep ok n t <| match t with
+    | .lam k b a e =>
+      pure ⟨under ok n (fun m t => value (scan fuel m t)),by
+        rw [walk,under]
+        split <;> simp only [resultEq]⟩
+    | .split x m t => do
+      let v ← scan fuel n x
+      return ⟨reuse (project ok n v.val),by
+        rw [reuse_eq,v.property]
+        unfold project
+        conv => rhs; rw [walk]⟩
+    | .app f x => if h : IsLambda f = false then do
+        let u ← scan fuel n f
+        let v ← scan fuel n x
+        return ⟨appW ok n.formed h u.val v.val, by rw [u.property,v.property,plainApp]⟩
+      else pure ⟨walk ok n (.app f x),rfl⟩
+    | .pack a x y => do
+      let v ← scan fuel n x
+      let w ← scan fuel n y
+      return ⟨packW ok n.formed ((walk ok n a).sorted ok n.formed) v.val w.val,by
+        rw [v.property,w.property,walk]⟩
+    | .elim k p m bs x => do
+      let ws ← fields ok n (scan fuel n) bs
+      let v ← scan fuel n x
+      return ⟨elimW ok n.formed k p (walk ok n m) (gather ws.val) v.val,by rw [v.property,ws.property,walk]⟩
+    | t => pure ⟨walk ok n t,rfl⟩
+
+/-- A projection can hide a large group from the branching test. Keep
+common prefixes when writing names, with the depth as part of the key. -/
+def writeGroup (a : UK2.Shared.Action) (f : Nat → Expr → Expr) (law : ∀ d t, a.step d t f = f d t)
+    (d : Nat) (t : Expr) :=
+  if longGroup t then (value (transform a f law limit d t)).val
+  else UK2.Shared.run a f law d t
+
+@[csimp] theorem writeGroup_eq : @UK2.Shared.run = @writeGroup := by
+  funext a f law d t
+  unfold writeGroup
+  split
+  · rw [run_eq, resultEq]
+  · rfl
+
+def cached (ok : Ready D.sig) {S : Scope} (n : Known D S) (t : Expr) :=
+  if group t then (value (scan ok limit n t)).val else walk ok n t
+
+@[csimp] theorem cached_eq : @walk = @cached := by
+  funext D ok S n t
+  unfold cached; split
+  · exact (value (scan ok limit n t)).property.symm
+  · rfl
+
 end DAG
 
 /-- Open the parameters with the usual rules. A new context starts a fresh
@@ -951,6 +1056,15 @@ def Module.empty : Module D := ⟨[],{},rfl,.nil,.empty⟩
 def Module.push (ok : Ready D.sig) (m : Module D) (i : Item) : Option (Module D) := match step ok m.known i with
   | .yes h T e k => some ⟨i::m.items,T,by rw [e,m.eq]; rfl,.cons m.built (m.eq ▸ h),k⟩
   | .no _ => none
+
+/-- Merge equal subterms before checking and retaining the entry. -/
+def Module.insertShared (ok : Ready D.sig) (m : Module D) (i : Item) :=
+  m.push ok (if i.body.any DAG.group then ShareCommon.shareCommon' i else i)
+
+@[csimp] theorem Module.insertShared_eq : @Module.push = @Module.insertShared := by
+  funext D ok m i
+  unfold Module.insertShared
+  split <;> rfl
 
 /-- The checker accepts an entry exactly when the rules do. -/
 theorem push_iff (ok : Ready D.sig) (m : Module D) (i : Item) : (m.push ok i).isSome = true ↔ ItemOK D (OneContext.scope m.items) i := by

@@ -1,6 +1,6 @@
 # 部品の交換、状態の移行、コンパイラの正しさを1つの関係で扱う
 
-2026-12-25、UK-H16。核の規則は変えていない。証明は [関係と交換](../../research/PolicyRefinement.lean)、[利用側・移行・コンパイラ](../../research/M1/Refinement.lean) ｜ [反例探し](../../research/scripts/observation_finite.py)
+2026-12-25、UK-H16。核の規則は変えていない。証明は [関係と交換](../../research/ExchangePolicyRefinement.lean)、[利用側・移行・コンパイラ](../../research/ExchangeRefinement.lean) ｜ [反例探し](../../research/scripts/finite/observation_finite.py)
 
 ## 結論
 
@@ -133,5 +133,5 @@ UK-H20 で、以前の定理それぞれを新しい側から同じ強さで導�
 
 ```sh
 lake build Research
-python3 research/scripts/observation_finite.py    # 約10秒
+python3 research/scripts/finite/observation_finite.py    # 約10秒
 ```

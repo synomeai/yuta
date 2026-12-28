@@ -84,7 +84,7 @@
 data Tr : B → Type { node : N → Tr many → Tr one;  nil : Tr many;  more : Tr one → Tr many → Tr many }
 ```
 
-`Tr many` と `List (Tr one)` の間の変換は両方向とも型検査を通り、往復が恒等であることの証明項も通る([ParameterCases.lean](../../research/tests/ParameterCases.lean))。1つの `elim` で木と列の両方に再帰できる。ただし2つの型は変換では等しくないので、`List` の関数を使う所には変換が入る。`Surface` がこの族と変換を作る処理は書いていない。
+`Tr many` と `List (Tr one)` の間の変換は両方向とも型検査を通り、往復が恒等であることの証明項も通る([CheckerColumnCases.lean](../../research/CheckerColumnCases.lean))。1つの `elim` で木と列の両方に再帰できる。ただし2つの型は変換では等しくないので、`List` の関数を使う所には変換が入る。`Surface` がこの族と変換を作る処理は書いていない。
 
 核に入れ子の規則を足す場合は、引数が正の位置にだけ現れるという印、`List` の `elim` の中で帰納法の仮定を作る新しい簡約、族の意味が要素の集合について単調であることの証明が要る。
 
@@ -92,8 +92,8 @@ data Tr : B → Type { node : N → Tr many → Tr one;  nil : Tr many;  more : 
 
 - 無作為な列 160,000 本を、本体の一部を隠して検査し、全部見える列で検査し直した。食い違い0件。隠した資源を捕まえることを許した変異では、5,000本で29件の誤りが見つかる。
 - 書いた意味と核の計算の照合(`source-meaning 4000`): 4,000個のプログラムを受理し、305,456回の呼び出しと1,236本の等式で食い違い0件。
-- [SurfaceAuditProbe.lean](../../research/tests/SurfaceAuditProbe.lean) は、`yuta` が受理した例を、本体を全部入れた形で `M1.Total.audit` にも渡す。完成した11の例で全部受理された。名前のままの形では、法則の証明が名前の本体を見ないと型の合わない例(`Laws`)を M1 は拒否する。
-- `python3 research/tests/one_kernels.py 1 23 columns` は、以前の検査器と新しい検査器の合否を宣言ごとに比べる。146のプログラムで違いは886件あり、どれも新しい方だけが受理した。理由は2種類で、複製できない型の定数を何度も名前で呼べること(752件)と、名前の本体を見て型を比べること(134件)である。どちらも上の規則で意図した違いで、以前の検査器だけが受理した例は0件。比べるための [ColumnKernels.lean](../../research/tests/ColumnKernels.lean) は2つの公理を仮定するので、証明ではない。
+- [CheckerSurfaceAudit.lean](../../research/CheckerSurfaceAudit.lean) は、`yuta` が受理した例を、本体を全部入れた形で `M1.Total.audit` にも渡す。完成した11の例で全部受理された。名前のままの形では、法則の証明が名前の本体を見ないと型の合わない例(`Laws`)を M1 は拒否する。
+- `python3 research/scripts/checker/one_kernels.py 1 23 columns` は、以前の検査器と新しい検査器の合否を宣言ごとに比べる。146のプログラムで違いは886件あり、どれも新しい方だけが受理した。理由は2種類で、複製できない型の定数を何度も名前で呼べること(752件)と、名前の本体を見て型を比べること(134件)である。どちらも上の規則で意図した違いで、以前の検査器だけが受理した例は0件。比べるための [CheckerColumnKernels.lean](../../research/CheckerColumnKernels.lean) は2つの公理を仮定するので、証明ではない。
 - 複製の印の仮定「引数が複製できるなら」を、欄の束縛のモードの検査に使う規則には反例があった。いまの規則では使わない。
 
 ## 再現

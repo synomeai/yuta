@@ -8,7 +8,7 @@
 
 [Validity.lean](../../Yuta/Kernel/M1/Validity.lean) の `ValidEnv` は宣言の変数の範囲、先行する族に対する型付け、透過的なデータの登録と格納条件、大域定義の列を要求する。各大域定義はそれ以前の環境で型と本体を導出し、名前の新鮮さ、共有の根拠、捕捉する資源の再利用可能性と使用量を確認する。
 
-`validSchema : ValidEnv d → Schema d` は監査を仮定しない。[AuditSound.lean](../../research/kernel/M1/AuditSound.lean) の `auditSound` が既存の閉じた監査から `ValidEnv` を導く。逆向きは主張しない。監査には固定燃料があり、例えば大域定義の本体についても、宣言的な `Spends` から本体内部の全束縛の共有検査が成功するとは限らない。
+`validSchema : ValidEnv d → Schema d` は監査を仮定しない。[CheckerTotalAuditSound.lean](../../research/CheckerTotalAuditSound.lean) の `auditSound` が既存の閉じた監査から `ValidEnv` を導く。逆向きは主張しない。監査には固定燃料があり、例えば大域定義の本体についても、宣言的な `Spends` から本体内部の全束縛の共有検査が成功するとは限らない。
 
 [N1](m1-fuel-free.md) は環境の監査と `Schema` の両方を仮定した。`auditedSchema` は `d.audit true = .ok () → Schema d` を任意の環境で証明する。追加の証明を呼び出し側に求めず、再監査も行わない。
 
@@ -21,7 +21,7 @@
 | arm | 再帰時に増える帰納法の仮定を含めて文脈を形成し、元の構築子引数の位置を保つ |
 | target | 動機に添字列と対象を順に適用し、結果が宇宙に属することを示す |
 
-[Declarations.lean](../../research/kernel/M1/Declarations.lean) と [Scopes.lean](../../Yuta/Kernel/M1/Scopes.lean) に証明を置いた。特に `growTyped` は再帰するフィールドとしないフィールドが混在する場合も扱う。空環境や列挙型に限る仮定はない。未解決の入力を許す `audit false` は対象外。
+[CheckerTotalDeclarations.lean](../../research/CheckerTotalDeclarations.lean) と [Scopes.lean](../../Yuta/Kernel/M1/Scopes.lean) に証明を置いた。特に `growTyped` は再帰するフィールドとしないフィールドが混在する場合も扱う。空環境や列挙型に限る仮定はない。未解決の入力を許す `audit false` は対象外。
 
 ## N3　型付けと使用許可を分けてから合わせる
 
@@ -33,7 +33,7 @@
 
 `Allow` は12構文について使用量を関係として記述する。適用と組では型の正規形から引数のモードを取り、引数の使用量に重みを掛ける。分岐ごとの使用量は既存の `charge` で集約する。族の検索・分岐レイアウト・使用量の代数は既存の核と共通であり、これらの定義自体の妥当性を独立に検証する定理ではない。
 
-変換の根拠は共通の簡約先を表す `Join` で与える。`StableForm n` は `n` から到達できる項がすべて `n` に等しいことを表す。共有可能な形は命題 `Shareable` で定める。[LayerTests.lean](../../research/M1/LayerTests.lean) は四つの判断から定義と構築子の型をたどり、登録した判定器や固定燃料への依存を検出する。これは定義の依存に関するテストで、ファイルの import 制限ではない。
+変換の根拠は共通の簡約先を表す `Join` で与える。`StableForm n` は `n` から到達できる項がすべて `n` に等しいことを表す。共有可能な形は命題 `Shareable` で定める。[CheckerTotalLayerTests.lean](../../research/CheckerTotalLayerTests.lean) は四つの判断から定義と構築子の型をたどり、登録した判定器や固定燃料への依存を検出する。これは定義の依存に関するテストで、ファイルの import 制限ではない。
 
 `consequences` はこの判断から既存の `Judges` と `Spends`、`InBudget` を導く。逆向きには共有の検査が欠ける。N1 の `opaqueReuse` には型が付き予算にも収まるが、型変数だけでは再利用の根拠がなく `opaqueDenied` に抵触する。`captureDenied` は、繰り返し呼べる関数が外部の線形変数を使う例を排除する。
 
@@ -56,6 +56,6 @@
 
 ### 再現
 
-`lake build Research` で N1〜N4 をビルドし、警告と主要定理の依存公理を確認する。[AdmissionTests.lean](../../research/M1/AdmissionTests.lean) は期待値付き30件、外側と引数のモード各5種・呼出区分2種・本体5種の250件を比較する。さらに推論上限を1にした場合の unknown を検査する。確認対象には添字付きベクトルの再帰、空の型、大域定義、不正な環境、共有と捕捉、旧上限を超える項も含む。比較試験は全入力での互換性を保証しない。
+`lake build Research` で N1〜N4 をビルドし、警告と主要定理の依存公理を確認する。[CheckerTotalAdmissionTests.lean](../../research/CheckerTotalAdmissionTests.lean) は期待値付き30件、外側と引数のモード各5種・呼出区分2種・本体5種の250件を比較する。さらに推論上限を1にした場合の unknown を検査する。確認対象には添字付きベクトルの再帰、空の型、大域定義、不正な環境、共有と捕捉、旧上限を超える項も含む。比較試験は全入力での互換性を保証しない。
 
 今後、本番と接続するときに必要なのは、成功した本番の導出を `Admits` に移せるか、十分な上限のもとで逆方向を示せるかの検証である。実行時間とメモリの評価も残る。

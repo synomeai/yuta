@@ -39,7 +39,7 @@ private theorem origin {d g t a} (h : Judges d g t a) : âˆƒ b, Origin d g b t âˆ
   | _ => trivial
 
 theorem Join.levels {i j} (h : Join (.univ i) (.univ j)) : i = j := by
-  have e := h.unique (by simp [normal]) (by simp [normal])
+  have e := h.unique (allowGlobals := false) (by simp [normal]) (by simp [normal])
   exact Expr.univ.inj e
 
 theorem uniqueByNames {d g t a b} (ok : UniqueNames d.globals)
