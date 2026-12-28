@@ -12,6 +12,7 @@ structure Trial where
   work : Work := {}
   aux : Work := {}
   inspected : List (Entry Choose.inspect) := []
+  replayed : Nat := 0
   whole : Bool := false
   parseTime : Nat := 0
   splitTime : Nat := 0
@@ -73,8 +74,44 @@ def finish (session : Option Session) {ms : List Module} (c : Candidate ms) (b :
   trial.modify fun s =>
     let row : Snapshot := ⟨ms,out.val,out.property,s.pending⟩
     let older := if s.whole then s.history.older else s.history.last
-    {s with history.last := some row, history.older := older, history.others := s.inspected.reverse, accepted := some stop}
+    {s with history.again := none, history.last := some row, history.older := older, history.others := s.inspected.reverse, accepted := some stop}
   return release out
+
+/-- 拒まれた候補からはメッセージも状態も引き継がず、通常経路に戻す。 -/
+def attemptReplay (trial : Session) (ms : List Module) :
+    IO (Option ((p : Builder) × CheckedWorld p ms)) := do
+  let s ← trial.get
+  let start ← IO.monoNanosNow
+  if let some a := s.history.again then
+    if h : a.modules = ms then
+      let stop ← IO.monoNanosNow
+      trial.set {s with whole := true, work := {reused := count ms}, accepted := some stop,
+                         splitTime := stop-start}
+      return some ⟨replay a.old,release ⟨a.built,h ▸ a.approved⟩⟩
+  let some base := s.history.last | return none
+  if (s.history.find ms).isSome then return none
+  let (prev,w) := match s.history.again with
+    | some a => (a.modules,a.built.world)
+    | none => (base.modules,base.built.world)
+  unless supports prev ms do return none
+  let old := hints w
+  match h : replayParts old ms with
+  | .error _ => return none
+  | .ok (all,ps,plan) =>
+    let n := plan.rows.length
+    let t ← IO.monoNanosNow
+    match e : combine all (.ok ps) with
+    | .error _ => return none
+    | .ok b =>
+      let u ← IO.monoNanosNow
+      let .ok out := finishBuild (replay old) ms b (replay_made h e) | return none
+      let stop ← IO.monoNanosNow
+      let row : Again := ⟨ms,old,out.val,out.property⟩
+      trial.set {s with
+        history.again := some row, history.others := [],
+        splitTime := t-start, linkTime := u-t, readTime := stop-u, accepted := some stop,
+        replayed := n, work := ⟨count ms - n,n,plan.probes⟩}
+      return some ⟨replay old,release out⟩
 
 def collect (files : List String) : IO Files :=
   files.mapM fun (path : String) => do return (path,← IO.FS.readFile path)
@@ -112,12 +149,12 @@ def watch (paths : List String) (script enabled : Bool)
       prior := some []
       IO.eprintln e
     let s ← trial.get
-    if enabled && code == 0 then history := s.history
+    if enabled && code == 0 then history := s.history.retain
     let endTime ← IO.monoNanosNow
     let total := s.accepted.getD endTime - start
     let rss := (← Std.Internal.UV.System.getrusage).maxRSS
     (← IO.getStderr).flush
-    IO.println s!"@watch {code} total {total} parse {s.parseTime} split {s.splitTime} link {s.linkTime} read {s.readTime} checked {s.work.checked} reused {s.work.reused} probes {s.work.probes} parsed {s.parsed} whole {s.whole} auxChecked {s.aux.checked} auxReused {s.aux.reused} elapsed {endTime-start} rss {rss}"
+    IO.println s!"@watch {code} total {total} parse {s.parseTime} split {s.splitTime} link {s.linkTime} read {s.readTime} checked {s.work.checked} reused {s.work.reused} probes {s.work.probes} parsed {s.parsed} whole {s.whole} auxChecked {s.aux.checked} auxReused {s.aux.reused} replayed {s.replayed} rows {history.rows} elapsed {endTime-start} rss {rss}"
     stdout.flush
   return 0
 

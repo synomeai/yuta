@@ -147,9 +147,8 @@ private def withChecked (source : List Module)
       return some (← Incremental.finish session c raw made)) | return 1
   use choice b
 
-private def report (source : List Module) (rest : List String)
-    (session : Option Incremental.Session := none) : Run UInt32 := do
-  withChecked (session := session) source fun choice {all} b => do
+private def display (source : List Module) (rest : List String) (choice : Choose.Choice)
+    {prepare : Builder} {all : List Module} (b : CheckedWorld prepare all) : Run UInt32 := do
     if let f::_ := rest then
       if let some why := Choose.unready source choice f then throw why
     if rest.isEmpty then
@@ -162,6 +161,17 @@ private def report (source : List Module) (rest : List String)
         IO.println s!"warning: {c.show}"
     runs all b rest
     return 0
+
+private def report (source : List Module) (rest : List String)
+    (session : Option Incremental.Session := none) : Run UInt32 := do
+  if let some trial := session then
+    if (← trial.get).history.last.isSome then
+      if let .ok choice := Choose.choose source then
+        let (all,others) := choice.forCheck
+        if !choice.pending && others.isEmpty then
+          if let some ⟨_,b⟩ ← Incremental.attemptReplay trial all then
+            return ← display source rest choice b
+  withChecked (session := session) source fun choice {all} b => display source rest choice b
 
 private def check (files rest : List String) : Run UInt32 := do
   report (← readAll files) rest

@@ -113,4 +113,14 @@ generic = "Library Box { data Box[T] { Wrap(T); } }"
 r = sequence([(generic,), (generic.replace("Wrap(T)", "Wrap(Missing)"),), (generic,)])
 assert [v[0][0] for v in r] == [0,1,0]
 assert r[-1][1]["whole"] == "true"
+# 本体だけなら呼び出す側を残し、使用回数を変えれば直接の利用者まで戻る。
+lib = "Library L { data B { A; Z; } fn a(x: B): B { x } fn b: B { a(A) } fn c: B { b } fn other: B { Z } }"
+body = lib.replace("{ x }", "{ Z }")
+once = lib.replace("a(x:", "a(once x:")
+more = once[:-1] + " fn extra: B { c } }"
+r = sequence([(x,) for x in [lib,body,lib,once,more,more.replace("{ c }","{ bad }"),more]],["L.c"])
+assert [v[0][1].strip() for v in r] == ["A","Z","A","A","A","","A"], r
+assert [int(r[i][1]["replayed"]) for i in [1,3,4]] == [3,2,4], r
+assert r[-1][1]["whole"] == "true"
+assert int(sequence([good,changed])[1][1]["replayed"]) == 2
 print(f"増分検査と通常検査が {total} 件で一致")

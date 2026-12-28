@@ -1,0 +1,140 @@
+import Yuta.Surface.Incremental.Cache
+
+namespace Surface.Incremental
+
+/-- 展開前の項だけを取り出す。古い環境やその検査結果は渡さない。 -/
+structure Hint where
+  decl : FnDecl
+  info : FnInfo
+  body : UK2.Expr
+
+abbrev Hints := Std.HashMap String Hint
+
+def hints (w : World) : Hints := Id.run do
+  let globals : Std.HashMap String UK2.Source := Std.HashMap.ofList (w.env.globals.map fun g => (g.name,g.source))
+  let mut out : Hints := {}
+  for (k,e) in w.fns do
+    let .done f := e.state | continue
+    let some (UK2.Source.definition t) := globals[k]? | continue
+    out := out.insert k ⟨e.decl,f,t⟩
+  return out
+
+/-- 名前の増減、型の宣言、可視性の変更には慎重にする。末尾への追加は許す。 -/
+def supports (before after : List Module) : Bool :=
+  before.length == after.length && (before.zip after).all fun (a,b) =>
+    a.role == .library && b.role == .library && a.name == b.name &&
+    a.of.isNone && b.of.isNone && a.via.isNone && b.via.isNone &&
+    a.items.length ≤ b.items.length && (a.items.zip b.items).all (fun (x,y) =>
+      match x,y with
+      | .fn f,.fn g => f.name == g.name
+      | _,_ => x.same y) && (b.items.drop a.items.length).all (· matches .fn ..)
+
+abbrev Functions := List (String × FnEntry)
+
+def changedNames (old : Hints) (xs : Functions) : Std.HashSet String :=
+  xs.foldl (fun acc (k,e) =>
+    if old[k]?.any (fun r => (Item.fn {r.decl with body := none}).same
+        (.fn {e.decl with body := none})) then acc
+    else (acc.insert k).insert e.decl.name) {}
+
+def eligible (old : Hints) (dirty : Std.HashSet String) (k : String) (e : FnEntry) : Option Hint := do
+  let h ← old[k]?
+  guard (!e.decl.law && e.decl.tparams.isEmpty && e.decl.out.isSome &&
+    (Item.fn e.decl).same (.fn h.decl) && !(e.source.2.get.val.any dirty.contains))
+  return h
+
+/-- 旧表を一度引き、採用候補だけを書き出す。参照名の照合は別に数える。 -/
+structure Plan where
+  rows : List (String × Hint) := []
+  probes : Nat := 0
+  fresh : Nat := 0
+
+def selectRows (old : Hints) (dirty : Std.HashSet String) : Functions → Plan
+  | [] => {}
+  | (k,e)::xs =>
+    let p := selectRows old dirty xs
+    match eligible old dirty k e with
+    | some h => {p with rows := (k,h)::p.rows, probes := p.probes+1}
+    | none => {p with fresh := p.fresh+1, probes := p.probes+1}
+
+theorem select_bound (old : Hints) (dirty : Std.HashSet String) (xs : Functions) :
+    let p := selectRows old dirty xs
+    p.probes = xs.length ∧ p.rows.length + p.fresh = xs.length ∧
+    p.fresh = (xs.filter fun (k,e) => (eligible old dirty k e).isNone).length ∧
+    p.probes + p.rows.length ≤ 2 * xs.length := by
+  induction xs with
+  | nil => simp [selectRows]
+  | cons x xs ih =>
+    rcases x with ⟨k,e⟩
+    cases h : eligible old dirty k e <;>
+      simp [selectRows,h] at * <;> omega
+
+/-- 短絡評価で最初の変更名まで調べる。 -/
+def refProbes (dirty : Std.HashSet String) : List String → Nat
+  | [] => 0
+  | x::xs => if dirty.contains x then 1 else refProbes dirty xs + 1
+
+theorem ref_bound (dirty : Std.HashSet String) (xs : List String) :
+    refProbes dirty xs ≤ xs.length := by
+  induction xs with
+  | nil => exact Nat.le_refl _
+  | cons x xs ih => simp only [refProbes,List.length_cons]; split <;> omega
+
+theorem skip_dirty {old dirty k e h} (ok : eligible old dirty k e = some h) :
+    ∀ x ∈ e.source.2.get.val, dirty.contains x = false := by
+  unfold eligible at ok
+  cases a : old[k]? with
+  | none => simp [a] at ok
+  | some r =>
+    intro x hx
+    cases hit : dirty.contains x with
+    | false => rfl
+    | true =>
+      have any : e.source.2.get.val.any dirty.contains = true := List.any_eq_true.mpr ⟨x,hx,by simpa using hit⟩
+      simp [a,any,guard] at ok
+      cases ok
+
+#print axioms select_bound
+#print axioms ref_bound
+#print axioms skip_dirty
+
+/-- 依存名は候補を減らす手掛かり。採用する項も今の環境で検査し直す。 -/
+def visit (selected : Hints) (k : String) (e : FnEntry) : M Bool := do
+  if let some h := selected[k]? then
+    if let some ⟨_,_,_,.pending,_⟩ := (← get).fns.lookup k then
+      discard <| Surface.finish k e.decl h.info.names h.info.ty h.body
+      return true
+  discard <| demand e.decl.pos k []
+  return false
+
+def replayParts (old : Hints) (ms : List Module) : Err (List Module × List Part × Plan) := do
+  let all := oneName ms
+  unless all.all (fun m => m.role == .library && m.of.isNone) do throw "対象外"
+  let w ← load all [] true false
+  let p := selectRows old (changedNames old w.fns) w.fns
+  let (w,trials,n) ← (checkUsing w (fun _ => true) (visit (Std.HashMap.ofList p.rows))).last
+  unless n == p.rows.length do throw "別の宣言の検査中に展開済み"
+  return (all,partsOf all (some (all,w,trials)) [],p)
+
+def replay (old : Hints) : Builder := fun ms => do
+  let (all,ps,_) ← replayParts old ms
+  combine all (.ok ps)
+
+theorem replay_made {old ms all ps n b} (h : replayParts old ms = .ok (all,ps,n))
+    (e : combine all (.ok ps) = .ok b) : replay old ms = .ok b := by
+  unfold replay
+  rw [h]
+  exact e
+
+structure Again where
+  modules : List Module
+  old : Hints
+  built : Built
+  approved : Approved (replay old) modules built
+
+theorem replay_checked (a : Again) :
+    a.built.owed = [] ∧ Reread.everything a.modules a.built = .ok () := a.approved.2
+
+#print axioms replay_made
+#print axioms replay_checked
+end Surface.Incremental

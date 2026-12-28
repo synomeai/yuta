@@ -1,4 +1,4 @@
-import Yuta.Surface.Incremental.Cache
+import Yuta.Surface.Incremental.Replay
 import Yuta.Surface.Parse
 import Yuta.Surface.Choose
 
@@ -65,10 +65,28 @@ structure Snapshot where
 
 /-- 成功した二世代を残す。直前の編集を取り消す場合も同じ照合を通る。 -/
 structure History where
+  again : Option Again := none
   last : Option Snapshot := none
   older : Option Snapshot := none
   files : List (Entry parseFile) := []
   others : List (Entry Choose.inspect) := []
+
+def Snapshot.rows (s : Snapshot) : Nat :=
+  1 + (s.previous.map (fun p => p.rows.length + 1)).getD 0
+
+def History.rows (s : History) : Nat :=
+  s.files.length + s.others.length + (s.last.map Snapshot.rows).getD 0 +
+    (s.older.map Snapshot.rows).getD 0 + (s.again.map (fun a => a.old.size + 1)).getD 0
+
+def History.retain (s : History) : History := if s.rows ≤ 8192 then s else {}
+
+theorem retain_bound (s : History) : s.retain.rows ≤ 8192 := by
+  unfold History.retain
+  split
+  · assumption
+  · decide
+
+#print axioms retain_bound
 
 def History.find (s : History) (ms : List Module) : Option ({x : Snapshot // x.modules = ms} × Option Snapshot) :=
   [(s.last,s.older),(s.older,s.last)].findSome? fun (row,other) => row.bind fun x =>
