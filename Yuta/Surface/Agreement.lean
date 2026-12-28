@@ -305,7 +305,7 @@ theorem settleAtSame (cl : θ.Closed) {facts} (h : Holds θ facts) {t u}
 /-- **Settling a term keeps what it says**, whatever the unknown constants are. -/
 theorem settleSame (cl : θ.Closed) {defs facts t u} (d : Defines θ defs) (h : Holds θ facts)
     (q : settleIn defs facts t = .ok u) : Agree θ t u := by
-  rw [settleIn,bindOK] at q
+  rw [settleIn,settleExpanded,bindOK] at q
   obtain ⟨a,p,q⟩ := q
   rw [bindOK] at q
   obtain ⟨b,r,q⟩ := q

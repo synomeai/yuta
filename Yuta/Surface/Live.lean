@@ -122,7 +122,7 @@ decreasing_by
 
 theorem settleIn' {defs : List (String × Expr)} {facts : List (Expr × Expr)} (d : ∀ k t, defs.lookup k = some t → In L 0 t)
     (f : ∀ p ∈ facts, ∀ n, In L n p.1 → In L n p.2) {t u} (q : settleIn defs facts t = .ok u) (h : In L 0 t) : In L 0 u := by
-  rw [settleIn,bindOK] at q
+  rw [settleIn,settleExpanded,bindOK] at q
   obtain ⟨a,p,q⟩ := q
   rw [bindOK] at q
   obtain ⟨b,r,q⟩ := q

@@ -7,17 +7,17 @@ structure Hint where
   decl : FnDecl
   info : FnInfo
   body : UK2.Expr
-  saved : Option OneContext.Constant
+  saved : Option OneContext.ClosedItem
 
 abbrev Hints := Std.HashMap String Hint
 
 def hints (w : World) : Hints := Id.run do
   let globals : Std.HashMap String UK2.Source := Std.HashMap.ofList (w.env.globals.map fun g => (g.name,g.source))
   let mut after := w.env.kernel
-  let mut certs : Std.HashMap String OneContext.Constant := {}
+  let mut certs : Std.HashMap String OneContext.ClosedItem := {}
   for (i,_,before) in w.env.log do
     if let .const name .. := i then
-      if let some c := after.module.constant? then certs := certs.insert name c
+      if let some c := after.module.closedItem? then certs := certs.insert name c
     after := before
   let mut out : Hints := {}
   for (k,e) in w.fns do
@@ -29,12 +29,26 @@ def hints (w : World) : Hints := Id.run do
 /-- 名前の増減、型の宣言、可視性の変更には慎重にする。末尾への追加は許す。 -/
 def supports (before after : List Module) : Bool :=
   before.length == after.length && (before.zip after).all fun (a,b) =>
-    a.role == .library && b.role == .library && a.name == b.name &&
+    a.role == b.role && (a.role == .library || a.role == .spec) && a.name == b.name &&
     a.of.isNone && b.of.isNone && a.via.isNone && b.via.isNone &&
     a.items.length ≤ b.items.length && (a.items.zip b.items).all (fun (x,y) =>
       match x,y with
       | .fn f,.fn g => f.name == g.name
       | _,_ => x.same y) && (b.items.drop a.items.length).all (· matches .fn ..)
+
+/-- 最初に変わった関数を以前の未検査の宣言列で試す。失敗なら候補の組立てを
+省き、通常の検査からやり直す。ここで得た結果や診断は採用しない。 -/
+def plausible (w : World) (before after : List Module) : Bool := Id.run do
+  let some base := w.base | return true
+  for (a,b) in before.zip after do
+    for (x,y) in a.items.zip b.items do
+      let .fn d := y | continue
+      if x.same y || d.body.isNone || !d.tparams.isEmpty || d.law then continue
+      let key := b.name ++ "." ++ d.name
+      let some e := base.fns.lookup key | return true
+      let trial := {base with fns := (key,{decl := d,scope := e.scope}) :: base.fns.filter (·.1 != key)}
+      return ((demand d.pos key []).run trial).isOk
+  return true
 
 abbrev Functions := List (String × FnEntry)
 
@@ -77,15 +91,15 @@ theorem select_bound (old : Hints) (dirty : Std.HashSet String) (xs : Functions)
       simp [selectRows,h] at * <;> omega
 
 /-- 候補の各行に核の判断を付けられるのは一つまで。残りは通常の追加を行う。 -/
-def Plan.constants (p : Plan) := (p.rows.filter (·.2.saved.isSome)).length
+def Plan.transferred (p : Plan) := (p.rows.filter (·.2.saved.isSome)).length
 
 theorem kernel_bound (old : Hints) (dirty : Std.HashSet String) (xs : Functions) :
     let p := selectRows old dirty xs
-    p.constants ≤ p.rows.length ∧
-    xs.length - p.constants = p.fresh + (p.rows.length - p.constants) ∧
-    p.probes + p.rows.length + p.constants ≤ 3 * xs.length := by
+    p.transferred ≤ p.rows.length ∧
+    xs.length - p.transferred = p.fresh + (p.rows.length - p.transferred) ∧
+    p.probes + p.rows.length + p.transferred ≤ 3 * xs.length := by
   let p := selectRows old dirty xs
-  have le : p.constants ≤ p.rows.length := List.length_filter_le _ _
+  have le : p.transferred ≤ p.rows.length := List.length_filter_le _ _
   have ⟨a,b,_,c⟩ := select_bound old dirty xs
   dsimp only [p] at *
   omega
@@ -132,12 +146,15 @@ def visit (selected : Hints) (k : String) (e : FnEntry) : M Bool := do
 
 def replayParts (old : Hints) (ms : List Module) : Err (List Module × List Part × Plan) := do
   let all := oneName ms
-  unless all.all (fun m => m.role == .library && m.of.isNone) do throw "対象外"
-  let w ← load all [] true false
+  let ms := all.filter (·.of.isNone)
+  unless ms.any (·.role == .library) && ms.all (fun m => m.role == .library || m.role == .spec) do throw "対象外"
+  let w ← load ms [] true false
   let p := selectRows old (changedNames old w.fns) w.fns
   let (w,trials,n) ← (checkUsing w (fun _ => true) (visit (Std.HashMap.ofList p.rows))).last
   unless n == p.rows.length do throw "別の宣言の検査中に展開済み"
-  return (all,partsOf all (some (all,w,trials)) [],p)
+  let rest : Basis := some (ms,w,trials)
+  let jobs ← (checkJobs rest false (fillingJobs all)).last
+  return (all,partsOf all rest jobs,p)
 
 def replay (old : Hints) : Builder := fun ms => do
   let (all,ps,_) ← replayParts old ms

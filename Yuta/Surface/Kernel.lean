@@ -1,4 +1,4 @@
-import Yuta.Kernel.OneContext.Independent
+import Yuta.Kernel.OneContext.Portable
 import Yuta.Kernel.Parameters.Given
 import Yuta.Kernel.OneContext.Tables
 import Yuta.Surface.Machine
@@ -248,7 +248,7 @@ def closed (d : Kernel) (name : String) (share : Bool) (f : Family) : Needs × P
   (⟨own,args,types⟩,decl,copied)
 
 def extend (d : Kernel) (name : String) (i : Item) (f : Kernel → Kernel)
-    (saved : Option OneContext.Constant := none) : Option Kernel := do
+    (saved : Option OneContext.ClosedItem := none) : Option Kernel := do
   let m ← match saved with
     | none => d.module.push d.log.tabled.table.2.ready i
     | some c => c.use? d.module i
@@ -308,7 +308,7 @@ def alias (d : Kernel) (k : String) (share : Bool) (f : Family) (a : Alias) : Op
 def uses (d : Kernel) (k : String) (share : Bool) (f : Family) (a : Alias) : Bool :=
   (d.alias k share ⟨f.indices.map d.view.act,f.rows.map d.view.row⟩ a).isSome
 
-def pushUsing (d : Kernel) (saved : Option OneContext.Constant) : Made → Option Kernel
+def pushUsing (d : Kernel) (saved : Option OneContext.ClosedItem) : Made → Option Kernel
   | .data k share hole f known => do
     guard (familyScoped k f)
     let place := d.view
@@ -464,7 +464,7 @@ def table (d : UK2.Env) : Made → UK2.Env
   | .const name b body => {d with globals :=
       ⟨name,b,match body with | some t => .definition t | none => .external⟩::d.globals}
 
-def Env.pushUsing (d : Env) (saved : Option OneContext.Constant) (i : Made) : Option Env := do
+def Env.pushUsing (d : Env) (saved : Option OneContext.ClosedItem) (i : Made) : Option Env := do
   return {toEnv := table d.toEnv i, kernel := ← d.kernel.pushUsing saved i, log := (i,d.toEnv,d.kernel)::d.log}
 
 def Env.push (d : Env) : Made → Option Env := d.pushUsing none
@@ -542,7 +542,7 @@ def Env.reason (d : Env) (a : Expr) (body : Option Expr) : Reason :=
 /-- Trials that are discarded, or retried at another mode, do not need
 the second traversal that explains a refusal. -/
 def Env.attempt (d : Env) (name : String) (mode : Mode) (ty : Expr) (body : Option Expr)
-    (saved : Option OneContext.Constant := none) : Except (Thunk Reason) Env := do
+    (saved : Option OneContext.ClosedItem := none) : Except (Thunk Reason) Env := do
   if d.globals.any (·.name == name) then throw (Thunk.mk fun _ => .said "duplicate global")
   let some e := d.pushUsing saved (.const name ⟨mode,ty⟩ body) | throw (Thunk.mk fun _ => d.reason ty body)
   return e

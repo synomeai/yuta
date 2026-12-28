@@ -1,5 +1,5 @@
 import Std.Data.HashMap
-import Yuta.Surface.Link
+import Yuta.Surface.BodyTable
 import Yuta.Surface.SyntaxEq
 import Yuta.Kernel.UK3.Similar
 import Yuta.Kernel.OneContext.Erase
@@ -248,8 +248,11 @@ decreasing_by
 def settleAt (facts : Equations) (t : Expr) : E Expr :=
   if facts.isEmpty then .ok t else reduceWith facts [] t
 
-def settleIn (defs : List (String × Expr)) (facts : List (Expr × Expr)) (t : Expr) : E Expr := do
-  settleAt facts (← compute (unmoved (← compute (expand defs t))))
+def settleExpanded (facts : Equations) (t : Expr) : E Expr := do
+  settleAt facts (← compute (unmoved (← compute t)))
+
+def settleIn (defs : List (String × Expr)) (facts : List (Expr × Expr)) (t : Expr) : E Expr :=
+  settleExpanded facts (expand defs t)
 
 /-! The left side of a declaration is fixed before any case is opened.
 Only the last part of settling it depends on the equations. -/
@@ -405,7 +408,7 @@ private theorem reduce_eq (t : Expr) (fs : Equations) :
   rfl
 
 private theorem prepare_eq (defs t fs) : run (prepare defs t) fs = settleIn defs fs t := by
-  unfold run prepare settleIn
+  unfold run prepare settleIn settleExpanded
   cases h : compute (expand defs t) with
   | error => rfl
   | ok u =>
@@ -1471,19 +1474,41 @@ def enter (H : Hints) (p : Pos) (name : String) (own : View) (body : Syn) : List
     let c ← fresh b
     enter H p name own body xs (subst [c] e) (.app t c) ((x,c,b)::vars)
 
+/-- 宣言の記録のうち、核が検査した型との照合に必要な入力。
+診断の位置は、成功しなかったときに今回の原文から取る。 -/
+structure RecordInput where
+  actual : Expr
+  declared : Expr
+  facts : List (Expr × Expr)
+  required : Bool
+  defined : Bool
+
+def RecordInput.check (i : RecordInput) : E Bool := do
+  let settleOne := settleExpanded i.facts
+  return (← settleOne i.actual) == (← settleOne i.declared) && (!i.required || i.defined)
+
+abbrev RecordCheck := String → RecordInput → E Bool
+
+def directRecord : RecordCheck := fun _ i => i.check
+
+def recordInput (ds : BodyTable.Defs) (facts : List (Expr × Expr)) (f : FnInfo)
+    (entry : UK2.Entry) (d : FnDecl) : RecordInput :=
+  ⟨expand ds entry.binding.ty,expand ds f.ty,facts,d.body.isSome,entry.source matches .definition _⟩
+
 /-- What the kernel has checked is the entry, not our own record `f` of it. -/
-private def recorded (f : FnInfo) (d : FnDecl) : R Expr := do
+private def recorded (checkRecord : RecordCheck) (f : FnInfo) (d : FnDecl) : R Expr := do
   let some entry := (← get).env.globals.find? (·.name == f.key) | wrong d.pos s!"{d.name} was not checked"
-  unless (← settle entry.binding.ty) == (← settle f.ty) && (d.body.isNone || entry.source matches .definition _) do
+  let i := recordInput (← read).w.defs (← get).facts f entry d
+  unless ← ofE (checkRecord f.key i) do
     wrong d.pos s!"{d.name} was checked at another type"
   return entry.binding.ty
 
 /-- Compare the type of a declaration, then the equations of its body.
 `says` is the declaration that gives the types: the hole, if there is one. -/
-def declaration (H : Hints) (f : FnInfo) (says d : FnDecl) (own : View) : R Unit := do
+def declaration (checkRecord : RecordCheck) (H : Hints) (f : FnInfo) (says d : FnDecl) (own : View) : R Unit := do
   let some out := says.out | wrong says.pos "missing type"
   let start ← get
-  let checked ← recorded f d
+  let checked ← recorded checkRecord f d
   -- Binder by binder, so that a match in a type can depend on each of them.
   let rec says_ (fuel : Nat) (ps : List Param) (once : Bool) (out : Syn) (a : Expr) : R Unit :=
     match fuel with
@@ -1521,12 +1546,15 @@ def declaration (H : Hints) (f : FnInfo) (says d : FnDecl) (own : View) : R Unit
 
 /-- The checked bodies of the functions, the oldest numbered lowest: only those
 that are what runs once every name in them is unfolded. -/
-def bodiesOf (w : World) : Std.HashMap String (Thunk (Option (Nat × Expr))) :=
+def bodiesVia (test : BodyTable.Test) (w : World) : Std.HashMap String (Thunk (Option (Nat × Expr))) :=
   let defs := Std.HashMap.ofList w.defs
+  let check := (test w.defs).get
   w.env.globals.reverse.zipIdx.foldl (fun m (e,i) =>
     match e.source, defs[e.name]? with
-    | .definition t, some u => m.insert e.name (.mk fun _ => if expand w.defs t == u then some (i,t) else none)
+    | .definition t, some u => m.insert e.name (.mk fun _ => if check e.name t u then some (i,t) else none)
     | _, _ => m) {}
+
+def bodiesOf := bodiesVia BodyTable.plain
 
 /-- What of a world is read. -/
 structure Reading where
@@ -1540,7 +1568,7 @@ structure Reading where
 /-- Read modules again and compare them with the world they were checked in.
 `only` is one function with type parameters, read at unknown types with all that
 it uses at them. -/
-def compareWith (H : Hints) (all : List Module) (w : World) (only : Option String := none) (what : Reading := {}) : Err Unit := do
+def compareVia (checkRecord : RecordCheck) (test : BodyTable.Test) (H : Hints) (all : List Module) (w : World) (only : Option String := none) (what : Reading := {}) : Err Unit := do
   let go := fun (v : View) (x : R Unit) => match (x.run v).run {env := w.env} with
     | .ok _ => (pure () : Err Unit)
     | .error (.wrong m) => throw s!"the translation differs from its source, or could not be compared: {m}"
@@ -1548,7 +1576,8 @@ def compareWith (H : Hints) (all : List Module) (w : World) (only : Option Strin
     | .error (.never) | .error .impossible => throw "a case that cannot happen has no value in a type"
   let w := {w with defs := running w}
   unless w.sorted do throw "types that share a family are not told apart"
-  let checked := bodiesOf w
+  let checked := bodiesVia test w
+  let candidates := Index.instances Prod.fst w.fns
   let bodies : UK3.Names.Bodies := fun k => checked[k]?.bind (·.get)
   -- What `only` uses at the unknown types was made for it alone.
   let mine := fun (ts : List TRef) => only.all fun key => ts.any (·.anyKey (·.startsWith (key ++ ".")))
@@ -1575,19 +1604,22 @@ def compareWith (H : Hints) (all : List Module) (w : World) (only : Option Strin
           | some (s,h) => (h,{base with mods := visible all s})
           | none => (d,base)
         let mut found := (if only.isNone then !d.tparams.isEmpty else only != some key) || d.body.isNone || !what.whole
-        for (k,e) in w.fns do
+        for (k,e) in candidates.get key do
           let e : FnEntry := e
           let .done f := e.state | continue
           unless k == key || k.startsWith (key ++ "[") do continue
           unless f.key == k && mine (e.tps.map (·.2)) do continue
           if what.done.contains k then
-            go base (discard <| recorded f d)
+            go base (discard <| recorded checkRecord f d)
             found := true
             continue
           let given := (says.tparams.zip (e.tps.map (·.2)))
-          go {view with tps := given, law := d.law, owner := f.key} (declaration H f says d {base with tps := e.tps, law := d.law, owner := f.key})
+          go {view with tps := given, law := d.law, owner := f.key} (declaration checkRecord H f says d {base with tps := e.tps, law := d.law, owner := f.key})
           found := true
         unless found do fail d.pos s!"{d.name} was not translated"
+
+def compareWith (H : Hints) (all : List Module) (w : World) (only : Option String := none) (what : Reading := {}) : Err Unit :=
+  compareVia directRecord BodyTable.plain H all w only what
 
 /-- Extract the table at the boundary, before starting the reader. -/
 def compare (all : List Module) (w : World) (only : Option String := none) (what : Reading := {}) :=
