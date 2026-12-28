@@ -264,12 +264,7 @@ theorem Share.validates {b : Binder} (h : Share data b) {v} (run : compute b.ty 
   · rename_i on
     obtain ⟨u,p,s⟩ := h on
     obtain ⟨w,l,r⟩ := confluence p (Compute.star run)
-    have fixed : ∀ {t u}, Star t u → Compute.settled t = true → t = u := by
-      intro t u p n
-      induction p with
-      | refl => rfl
-      | cons q _ ih => cases Compute.stable q n; exact ih n
-    cases fixed r (Compute.correct run).2
+    cases r.stable (Compute.correct run).2
     simp only [run,Bind.bind,Except.bind,stays l s,ite_true]
     rfl
   · rfl

@@ -22,7 +22,7 @@ private theorem frame (m : Mode) : FrameOK {} (ctx m) := by
   refine ⟨trivial,?_,UK3.zero,?_⟩
   · unfold MayShare; split
     · exact ⟨_,⟨.nil,⟨_,.univ (l := 1)⟩,.refl,fun p =>
-        Compute.starSettled p (by simp [a,Compute.settled])⟩,trivial⟩
+        Star.stable (allowGlobals := true) p (by simp [a,UK2.normal])⟩,trivial⟩
     · trivial
   · change Allow _ _ _ (.univ 1) _; rw [Allow]; rfl
 
@@ -40,7 +40,7 @@ private theorem pack {t s u v}
       (.univ (n := 1)) (.univ (n := 1))
   have ty : TypeOf {} (ctx m) goal := ⟨_,j.project.1⟩
   have norm : Normal {} (ctx m) goal goal :=
-    ⟨formed m,ty,.refl,fun r => Compute.starSettled r (by simp [goal,a,Compute.settled])⟩
+    ⟨formed m,ty,.refl,fun r => Star.stable (allowGlobals := true) r (by simp [goal,a,UK2.normal])⟩
   apply factor_unified.mpr
   refine ⟨formed m,ty,frame m,⟨_,j.project.2⟩,?_⟩
   exact Joint.pack (x := t) (y := s) (u := u) (v := v) j .refl norm

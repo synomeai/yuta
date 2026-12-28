@@ -17,7 +17,7 @@ theorem uninhabited {d : Env} {key ix t} {f : Family} (ok : d.audit true = .ok (
   have j' := multiType sc j (Compute.star run)
   simp only [expanded,UK2.expand] at j'
   have bad := Canonical.noNormal (d := {d with globals := []}) found empty j'
-  have good : normal u = true := completeForm run (Delta.noGlobals j' rfl)
+  have good : normal false u = true := completeForm run (Delta.noGlobals j' rfl)
   rw [good] at bad
   contradiction
 

@@ -69,13 +69,12 @@ theorem underSkip {c m b t} (h : Under m b t) : ∀ n, Under (n+m) (skip c n b) 
   | 0 => by rw [Nat.zero_add]; exact h
   | n+1 => by rw [Nat.add_right_comm]; exact .under (underSkip h n)
 
-inductive Alike (θ : SigMap) : List Expr → List Expr → Prop where
-  | nil : Alike θ [] []
-  | cons : Agree θ x y → Alike θ xs ys → Alike θ (x::xs) (y::ys)
-theorem Alike.all : ∀ xs, Alike θ xs xs
+open Names (Alike)
+
+theorem Agree.all : ∀ xs, Alike (Agree θ) xs xs
   | [] => .nil
-  | _::xs => .cons (.refl _) (.all xs)
-theorem Alike.join {xs ys} (h : Alike θ xs ys) (f : List Expr → Expr) (k : ∀ {us vs}, Pars us vs → Par (f us) (f vs))
+  | _::xs => .cons (.refl _) (Agree.all xs)
+theorem Agree.joinList {xs ys} (h : Alike (Agree θ) xs ys) (f : List Expr → Expr) (k : ∀ {us vs}, Pars us vs → Par (f us) (f vs))
     (r : ∀ {us vs}, Drops us vs → Drop (f us) (f vs)) : Even (f (xs.map fun t => erase (θ.act t))) (f (ys.map fun t => erase (θ.act t))) := by
   induction h generalizing f with
   | nil => exact .refl _
@@ -100,16 +99,16 @@ theorem Agree.split {a a' b b' c c'} (w : Agree θ a a') (z : Agree θ c c') : A
   unfold Agree at *; simp only [SigMap.act,erase]
   exact (w.map (.split · _ _) (.split · (.same _) (.same _)) (.split · (.same _) (.same _))).trans
     (z.map (.split _ _ ·) (.split (.same _) (.same _) ·) (.split (.same _) (.same _) ·))
-theorem Agree.fam {k xs ys} (h : Alike θ xs ys) : Agree θ (.fam k xs) (.fam k ys) := by
+theorem Agree.fam {k xs ys} (h : Alike (Agree θ) xs ys) : Agree θ (.fam k xs) (.fam k ys) := by
   unfold Agree; simp only [SigMap.act,erase,List.map_append,List.map_map]
-  exact h.join (fun ws => .fam _ (_ ++ ws)) (fun p => .fam (parsFront _ p)) fun p => .fam (dropsFront _ p)
-theorem Agree.intro {k j xs ys} (h : Alike θ xs ys) : Agree θ (.intro k j xs) (.intro k j ys) := by
+  exact Agree.joinList h (fun ws => .fam _ (_ ++ ws)) (fun p => .fam (parsFront _ p)) fun p => .fam (dropsFront _ p)
+theorem Agree.intro {k j xs ys} (h : Alike (Agree θ) xs ys) : Agree θ (.intro k j xs) (.intro k j ys) := by
   unfold Agree; simp only [SigMap.act,erase,List.map_append,List.map_map]
-  exact h.join (fun ws => .intro _ _ (_ ++ ws)) (fun p => .intro (parsFront _ p)) fun p => .intro (dropsFront _ p)
-theorem Agree.elim {k p m m' bs bs' x x'} (w : Alike θ bs bs') (z : Agree θ x x') :
+  exact Agree.joinList h (fun ws => .intro _ _ (_ ++ ws)) (fun p => .intro (parsFront _ p)) fun p => .intro (dropsFront _ p)
+theorem Agree.elim {k p m m' bs bs' x x'} (w : Alike (Agree θ) bs bs') (z : Agree θ x x') :
     Agree θ (.elim k p m bs x) (.elim k p m' bs' x') := by
   unfold Agree at *; simp only [SigMap.act,erase,erasesIdle]
-  exact (w.join (fun ws => .elim _ _ _ (ws.map (skip .once (θ.fam k).types.length)) _) (fun p => .elim (.same _) (parsSkip p) (.same _)) (fun p => .elim (.same _) (dropsSkip p) (.same _))).trans
+  exact (Agree.joinList w (fun ws => .elim _ _ _ (ws.map (skip .once (θ.fam k).types.length)) _) (fun p => .elim (.same _) (parsSkip p) (.same _)) (fun p => .elim (.same _) (dropsSkip p) (.same _))).trans
     (z.map (.elim _ _ _ _ ·) (.elim (.same _) (.same _) ·) (.elim (.same _) (.same _) ·))
 
 theorem actErase (t : Expr) : ∀ {u}, erase t = erase u → erase (θ.act t) = erase (θ.act u) := by
@@ -137,7 +136,7 @@ theorem ignoresUnder (cl : θ.Closed) : ∀ {n b t}, ignores n b = some t → Un
 
 /-- **A move along an equation may be dropped**, also under a binder. -/
 theorem unmovedAgree (cl : θ.Closed) (t : Expr) : Agree θ t (unmoved t) := by
-  induction t using Expr.rec (motive_2 := fun xs => Alike θ xs (xs.map unmoved)) with
+  induction t using Expr.rec (motive_2 := fun xs => Alike (Agree θ) xs (xs.map unmoved)) with
   | nil => exact .nil
   | cons _ _ a b => exact .cons a b
   | var | univ | global => unfold unmoved; exact .refl _
@@ -181,7 +180,7 @@ theorem replaceSame (cl : θ.Closed) {x y} (h : Agree θ x y) (e : Expr) : ∀ d
       rw [SigMap.actLift cl,SigMap.actLift cl,eraseLift,eraseLift]
       exact Even.map h _ (·.shifted _) (·.shifted _)
     · exact k
-  induction e using Expr.rec (motive_2 := fun es => ∀ d, Alike θ es (replaceAll x y d es)) with
+  induction e using Expr.rec (motive_2 := fun es => ∀ d, Alike (Agree θ) es (replaceAll x y d es)) with
   | nil => exact .nil
   | cons _ _ a b => rename_i d; rw [replaceAll]; exact .cons (a d) (b d)
   | var | univ | global => intro d; rw [replace.eq_def]; exact here (.refl _)
@@ -201,7 +200,7 @@ def Holds (θ : SigMap) (facts : List (Expr × Expr)) : Prop := ∀ f ∈ facts,
 def Defines (θ : SigMap) (defs : List (String × Expr)) : Prop := ∀ k t, defs.lookup k = some t → Agree θ (.global k) t
 
 theorem expandSame {defs} (h : Defines θ defs) (e : Expr) : Agree θ e (expand defs e) := by
-  induction e using Expr.rec (motive_2 := fun es => Alike θ es (es.map (expand defs))) with
+  induction e using Expr.rec (motive_2 := fun es => Alike (Agree θ) es (es.map (expand defs))) with
   | nil => exact .nil
   | cons _ _ a b => exact .cons a b
   | global k =>
@@ -237,7 +236,7 @@ theorem targetSame {fs} (h : Holds θ fs) (t) : Agree θ t (target fs t) := by
   | some u => exact h _ (lookupEdge p)
 
 theorem layerSame {f : Expr → Expr} (h : ∀ t, Agree θ t (f t)) (t) : Agree θ t (layer f t) := by
-  have many : ∀ ts, Alike θ ts (ts.map f) := by
+  have many : ∀ ts, Alike (Agree θ) ts (ts.map f) := by
     intro ts
     induction ts with
     | nil => exact .nil
@@ -257,7 +256,7 @@ theorem layerSame {f : Expr → Expr} (h : ∀ t, Agree θ t (f t)) (t) : Agree 
   · exact .elim (many _) (h _)
 
 theorem canonSame {fs} (h : Holds θ fs) (t) : Agree θ t (canon fs t) := by
-  induction t using Expr.rec (motive_2 := fun ts => Alike θ ts (ts.map (canon fs))) with
+  induction t using Expr.rec (motive_2 := fun ts => Alike (Agree θ) ts (ts.map (canon fs))) with
   | nil => exact .nil
   | cons _ _ a b => exact .cons a b
   | _ =>
@@ -339,7 +338,7 @@ theorem Bodies.agrees {δ} (w : Bodies θ δ) : BodyAgreement θ δ := by
   exact .refl _
 
 section
-open Names (weak reveal none_ parts pairwise similarBy similar Tells)
+open Names (weak reveal parts pairwiseTells similar Tells)
 variable {δ : Names.Bodies}
 theorem Agree.reduce (cl : θ.Closed) {t u} (h : Star t u) : Agree θ t u := .of (SigMap.join cl h)
 
@@ -363,7 +362,7 @@ theorem weakAgrees (w : BodyAgreement θ δ) : ∀ n t, Agree θ t (weak δ n t)
         exact (h.trans (.reduce w.closed (.cons (.pair (.same _) (.same _) (.same _)) .refl))).trans (ih _)
       · exact h
     | elim k p m bs x =>
-      have h : Agree θ (.elim k p m bs x) (.elim k p m bs (weak δ n x)) := Agree.elim (.all bs) (ih x)
+      have h : Agree θ (.elim k p m bs x) (.elim k p m bs (weak δ n x)) := Agree.elim (Agree.all bs) (ih x)
       rw [weak]
       simp only
       split
@@ -388,7 +387,7 @@ theorem revealAgrees (w : BodyAgreement θ δ) (t) : Agree θ (reveal δ t) t :=
     | some z => exact (w.body k z.1 z.2 h).symm
   | case2 f x ih => rw [reveal]; exact .app ih (.refl _)
   | case3 x m b ih => rw [reveal]; exact .split ih (.refl _)
-  | case4 k p m bs x ih => rw [reveal]; exact .elim (.all _) ih
+  | case4 k p m bs x ih => rw [reveal]; exact .elim (Agree.all _) ih
   | case5 t => simp only [reveal]; exact .refl _
 
 theorem revealSame (w : Bodies θ δ) (t) : θ.act (reveal δ t) = θ.act t := by
@@ -400,13 +399,6 @@ theorem revealSame (w : Bodies θ δ) (t) : θ.act (reveal δ t) = θ.act t := b
     | some z => simp only [Option.elim,SigMap.act]; exact (w.body k z.1 z.2 h).symm
   | case2 _ _ ih | case3 _ _ _ ih | case4 _ _ _ _ _ ih => simp only [reveal,SigMap.act,ih]
   | case5 t => simp only [reveal]
-
-theorem pairwiseTells {go} (h : ∀ a b, Tells (go a b) (Agree θ a b)) : ∀ xs ys, Tells (pairwise go xs ys) (Alike θ xs ys)
-  | [],[] => .pureTrue .nil
-  | x::xs,y::ys => fun n r => by
-    obtain ⟨a,b⟩ := Tells.both (h x y) (pairwiseTells h xs ys) n r
-    exact .cons a b
-  | [],_::_ | _::_,[] => .pureFalse
 
 theorem partsTells {go} (h : ∀ a b, Tells (go a b) (Agree θ a b)) (a b) : Tells (parts go a b) (Agree θ a b) := by
   unfold parts
@@ -429,35 +421,11 @@ theorem partsTells {go} (h : ∀ a b, Tells (go a b) (Agree θ a b)) (a b) : Tel
     exact (Tells.both (h _ _) (Tells.both (h _ _) (pairwiseTells h _ _))).imp fun ⟨x,_,b⟩ => .elim b x
   · exact .pureFalse
 
-private theorem similarByTells (tryParts : Expr → Expr → Bool) (w : BodyAgreement θ δ) :
-    ∀ n a b, Tells (similarBy tryParts δ n a b) (Agree θ a b)
-  | 0,_,_ => .pureFalse
-  | n+1,a,b => by
-    have ih := similarByTells tryParts w n
-    have w0 : Bodies θ none_ := ⟨w.closed,fun _ _ _ h => by cases h⟩
-    have back : ∀ {a' b'}, Agree θ a' b' → Agree θ a' (weak none_ n a) →
-        Agree θ b' (weak none_ n b) → Agree θ a b := by
-      intro a' b' h p q
-      exact (weakSame w0 n a).trans (p.symm.trans (h.trans (q.trans (weakSame w0 n b).symm)))
-    have sh := revealAgrees w
-    rw [similarBy]
-    split
-    · rename_i e; rw [eq_of_beq e]; exact .pureTrue (.refl _)
-    refine .bind (P := True) (fun _ _ => trivial) (fun _ => ?_) .pureFalse
-    simp only [ite_true]
-    split
-    · rename_i e; exact .pureTrue (back (.refl _) (.refl _) (by rw [eq_of_beq e]; exact .refl _))
-    refine .bind (partsTells ih _ _).guard (fun p => .pureTrue (back p (.refl _) (.refl _))) ?_
-    simp only [Bool.false_eq_true,ite_false]
-    split
-    · refine (ih _ _).imp fun h => back h ?_ ?_ <;> split <;> first | exact sh _ | exact .refl _
-    · exact (ih _ _).imp fun h => back h (sh _) (.refl _)
-    · exact (ih _ _).imp fun h => back h (.refl _) (sh _)
-    · exact .pureFalse
-
 /-- The comparison by names is right when it says yes. -/
 theorem similarAgrees (w : BodyAgreement θ δ) : ∀ n a b, Tells (similar δ n a b) (Agree θ a b) :=
-  fun n a b => .retry (similarByTells _ w n a b) (similarByTells _ w n a b)
+  Names.similarTellsOf ⟨Agree.refl,Agree.symm,Agree.trans⟩
+    (weakSame ⟨w.closed,fun _ _ _ h => by cases h⟩) (revealAgrees w) partsTells
+
 theorem similarTells (w : Bodies θ δ) : ∀ n a b, Tells (similar δ n a b) (Agree θ a b) :=
   similarAgrees w.agrees
 end

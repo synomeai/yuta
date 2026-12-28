@@ -43,9 +43,9 @@ private theorem stepRename {s} (r : Renaming s) (t : Expr) :
             · simp [step,guard,a,z,l]; rfl
       · simp [step,guard,e]; rfl
 
-private theorem normalRename {s} (r : Renaming s) (t : Expr) : normal (run s t) = normal t := by
+private theorem normalRename {s} (r : Renaming s) (t : Expr) : normal false (run s t) = normal false t := by
   induction t using Expr.rec (motive_2 := fun xs => ∀ {s}, Renaming s →
-    ((xs.map (run s)).map normal).all id = (xs.map normal).all id) generalizing s with
+    ((xs.map (run s)).map (normal false)).all id = (xs.map (normal false)).all id) generalizing s with
   | var i => obtain ⟨_,e⟩ := r i; rw [runVar,e]; simp [normal]
   | app f x l k =>
     have h := stepRename r (.app f x)
@@ -96,11 +96,11 @@ theorem Method.template {n t} (h : Method n t) : Template t := by
   | bind a _ ih => exact .lam a ih
 
 private structure ToNF (x y : Expr) : Prop where
-  stable : normal y = true
+  stable : normal false y = true
   reached : Star x y
 
 private theorem ToNF.total {x y} (h : ToNF x y) : Total x := ⟨y,h.stable,h.reached⟩
-private theorem ToNF.refl {x} (h : normal x = true) : ToNF x x := ⟨h,.refl⟩
+private theorem ToNF.refl {x} (h : normal false x = true) : ToNF x x := ⟨h,.refl⟩
 
 private theorem ToNF.liftOne {x y} (h : ToNF x y) : ToNF (lift 1 x) (lift 1 y) := by
   have p := h.reached.map (lift 1) (fun e => e.shifted 1)
@@ -116,7 +116,7 @@ private theorem upNF {s r : Sub} (h : ∀ i, ToNF (s i) (r i)) (i) : ToNF (up s 
 private theorem onTemplate {t} (h : Template t) {s r : Sub} (e : ∀ i, ToNF (s i) (r i)) :
     ToNF (run s t) (run r t) := by
   induction h using Template.rec (motive_2 := fun xs _ => ∀ {s r : Sub}, (∀ i, ToNF (s i) (r i)) →
-      ((xs.map (run r)).map normal).all id = true ∧
+      ((xs.map (run r)).map (normal false)).all id = true ∧
       Compute.Stars (xs.map (run s)) (xs.map (run r))) generalizing s r with
   | var => rw [runVar,runVar]; exact e _
   | univ => rw [runUniv,runUniv]; exact .refl (by simp [normal])
@@ -174,7 +174,7 @@ theorem Template.total {t} (h : Template t) {s : Sub} (p : ∀ i, Total (s i)) :
   exact (onTemplate h (r := fun i => (z i).choose) (fun i => (z i).choose_spec)).total
 
 private def PartialArm (n : Nat) (f : Expr) :=
-  ∃ (t : Expr) (s : Sub), Method n t ∧ (∀ i, normal (s i) = true) ∧ ToNF f (run s t)
+  ∃ (t : Expr) (s : Sub), Method n t ∧ (∀ i, normal false (s i) = true) ∧ ToNF f (run s t)
 
 private def prepend (x : Expr) (s : Sub) : Sub
   | 0 => x
@@ -190,8 +190,8 @@ private theorem prependEq (x : Expr) (s : Sub) (t : Expr) :
   | succ i => exact (skipLift [x] 0 (s i)).trans (lift_zero _)
 
 private theorem prependNormal {x : Expr} {s : Sub}
-    (h : normal x = true) (p : ∀ i, normal (s i) = true) (i : Nat) :
-    normal (prepend x s i) = true := by
+    (h : normal false x = true) (p : ∀ i, normal false (s i) = true) (i : Nat) :
+    normal false (prepend x s i) = true := by
   cases i with
   | zero => exact h
   | succ i => exact p _
@@ -255,7 +255,7 @@ theorem totalFold {p bs key t} (m : Expr) (h : MethodsByShape p bs) (data : Tree
 
 theorem checkedFold {p bs key t m} {d : Env} {q : Request} (h : MethodsByShape p bs)
     (data : Tree key p bs t) (checked : q.check d (.elim key p m bs t) = .ok ()) :
-    ∃ u b, normal u = true ∧ Judges d q.ctx u q.expected ∧
+    ∃ u b, normal false u = true ∧ Judges d q.ctx u q.expected ∧
       ∀ n ≥ b, computeAt n (.elim key p m bs t) = .ok u :=
   typedFold h.arms data checked
 

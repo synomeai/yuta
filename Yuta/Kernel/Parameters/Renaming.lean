@@ -133,12 +133,12 @@ theorem unclaimed {d : Sig} (h : ∀ k c, d.hole? k = some c → c.share = none)
   | nil | cons => trivial
   | _ => intro n; rfl
 
-theorem starVar {i t} (h : Star (.var i) t) : t = .var i := (Compute.starSettled h (by rw [Compute.settled])).symm
-theorem starUniv {i t} (h : Star (.univ i) t) : t = .univ i := (Compute.starSettled h (by rw [Compute.settled])).symm
+theorem starVar {i t} (h : Star (.var i) t) : t = .var i := (Star.stable (allowGlobals := true) h (by rw [UK2.normal])).symm
+theorem starUniv {i t} (h : Star (.univ i) t) : t = .univ i := (Star.stable (allowGlobals := true) h (by rw [UK2.normal])).symm
 
-theorem starOf {a m} (j : Join a m) (s : Compute.settled m = true) : Star a m := by
+theorem starOf {a m} (j : Join a m) (s : UK2.normal true m = true) : Star a m := by
   obtain ⟨_,p,q⟩ := j
-  exact Compute.starSettled q s ▸ p
+  exact Star.stable q s ▸ p
 
 theorem meetAt {xs ys : List Expr} (h : Meet xs ys) : ∀ {i : Nat} {x : Expr}, xs[i]? = some x → ∃ y, ys[i]? = some y ∧ Join x y := by
   induction h with
@@ -150,8 +150,8 @@ theorem meetAt {xs ys : List Expr} (h : Meet xs ys) : ∀ {i : Nat} {x : Expr}, 
     | succ i => simpa using ih (by simpa using e)
 
 theorem Renames.copies {d e θ η abs} (R : Renames d e θ η abs) : ∀ {t free m}, copies d.sig free t = true →
-    Join (η.act t) m → Compute.settled m = true → Param.copies e.sig free m = true := by
-  suffices ∀ n t free m, sizeOf t ≤ n → Param.copies d.sig free t = true → Join (η.act t) m → Compute.settled m = true →
+    Join (η.act t) m → UK2.normal true m = true → Param.copies e.sig free m = true := by
+  suffices ∀ n t free m, sizeOf t ≤ n → Param.copies d.sig free t = true → Join (η.act t) m → UK2.normal true m = true →
     Param.copies e.sig free m = true from fun {t free m} => this _ t free m (Nat.le_refl _)
   intro n
   induction n with
@@ -170,7 +170,7 @@ theorem Renames.copies {d e θ η abs} (R : Renames d e θ η abs) : ∀ {t free
       rw [SigMap.act] at p
       obtain ⟨_,_,rfl,x,y⟩ := p.sigma
       simp only [Expr.sigma.sizeOf_spec] at le
-      simp only [Compute.settled,Bool.and_eq_true] at st
+      simp only [UK2.normal,Bool.and_eq_true] at st
       rw [Param.copies] at h ⊢
       simp only [Bool.and_eq_true,Bool.or_eq_true] at h ⊢
       exact ⟨h.1.imp_right fun h => ih a _ _ (by omega) h x.join st.1,h.2.imp_right fun h => ih t _ _ (by omega) h y.join st.2⟩
@@ -199,7 +199,7 @@ theorem Renames.copies {d e θ η abs} (R : Renames d e θ η abs) : ∀ {t free
             refine ih xs[i] _ _ ?_ z j ?_
             · have := List.sizeOf_lt_of_mem (List.getElem_mem l)
               simp only [Expr.fam.sizeOf_spec] at le; omega
-            · simp only [Compute.settled,List.all_eq_true,List.mem_map,id_eq,forall_exists_index,and_imp,forall_apply_eq_imp_iff₂] at st
+            · simp only [UK2.normal,List.all_eq_true,List.mem_map,id_eq,forall_exists_index,and_imp,forall_apply_eq_imp_iff₂] at st
               exact st _ (List.getElem_mem l')
           · contradiction
     | _ => rw [Param.copies] at h <;> first | (simp [unclaimed R.claims] at h) | (intros; contradiction)
@@ -339,7 +339,7 @@ theorem typeHead (ok : Ready e.sig) (w : Formed e.sig h) {t a} (j : Types e.sig 
   exact ⟨_,⟨w,j.conv p.join,stableOfSettled z⟩,p.join⟩
 
 theorem termNormal (ok : Ready e.sig) (w : Formed e.sig h) {a} (u : TypeOf e.sig h a) :
-    ∃ n, Normal e.sig h a n ∧ Compute.settled n = true := by
+    ∃ n, Normal e.sig h a n ∧ UK2.normal true n = true := by
   obtain ⟨p,z⟩ := reaches (typeSN ok w u)
   exact ⟨_,⟨w,u,p,stableOfSettled z⟩,z⟩
 

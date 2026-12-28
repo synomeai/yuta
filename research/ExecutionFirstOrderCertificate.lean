@@ -113,7 +113,7 @@ theorem certified {n t} (ok : certifies n t = true) : Total t := by
 
 theorem certifiedSafety {d q t n} (ok : Request.check q d t = .ok ())
     (shape : certifies n t = true) :
-    ∃ w i before after, normal w = true ∧ (∀ j ≥ i, computeAt j t = .ok w) ∧
+    ∃ w i before after, normal false w = true ∧ (∀ j ≥ i, computeAt j t = .ok w) ∧
       Judges d q.ctx w q.expected ∧ q.measure d t true = .ok before ∧
       Spends d q.ctx w after ∧ Within after before ∧ InBudget (resources d q.ctx) after :=
   Execution.totalSafety ok (certified shape)
@@ -128,7 +128,7 @@ open UK2
 -- observation itself depends on there being a first-order data image.
 theorem certifiedExecution {d a t n} (ok : Request.check ⟨[],a⟩ d t = .ok ())
     (shape : certifies n (expanded d t) = true) :
-    ∃ w i, normal w = true ∧ Judges {d with globals := []} [] w (expanded d a) ∧
+    ∃ w i, normal false w = true ∧ Judges {d with globals := []} [] w (expanded d a) ∧
       (∀ j ≥ i, computeAt j (expanded d t) = .ok w) ∧
       ∀ k v, UK25.payload d k w = .ok v → ∀ budget ≥ max i k, ∀ compiler,
         Dynamic.Ready d a t compiler → Dynamic.hybrid d a t compiler budget = .ok v := by

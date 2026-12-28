@@ -27,7 +27,7 @@ $$
 
 [Parallel.lean](../../Yuta/Kernel/UK3/Parallel.lean) では β、依存対の分解、ι を並行簡約 Par として定義した。経路による再帰引数の挿入を含めて置換との整合性を証明し、一段のダイヤモンド性から有限列の合流性を得た。[Compute.lean](../../Yuta/Kernel/UK3/Compute.lean) の `Compute.star` は正規化に成功した計算を Star に移す。View と Converts に共通の簡約先を持つ場合を加え、全規則がこの関係を保つことを証明した。これは宣言的な変換の拡張であり、実行時の型比較手順は変わらない。
 
-[Normalization.lean](../../Yuta/Kernel/UK2/Normalization.lean) で normal 判定に通った項が並行簡約で変わらないことを証明した。`uniqueReplay` は異なる計算予算でも成功した再生結果が一致すると示す。停止性、変換判定の完全性、すべての型の意味論的モデルまでは含まない。
+[Compute.lean](../../Yuta/Kernel/UK3/Compute.lean) の `Par.stable` は、`normal allowGlobals t` が真なら並行簡約で項が変わらないことを示す。`uniqueReplay` は異なる計算予算でも成功した再生結果が一致すると示す。停止性、変換判定の完全性、すべての型の意味論的モデルまでは含まない。
 
 ## 4　大域定義の展開
 

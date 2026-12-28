@@ -24,7 +24,7 @@ theorem apart {d : Env} {key A t k i xs k' j ys} (ok : d.audit true = .ok ())
   obtain ⟨b,u,run⟩ := (strongNormalization ok .nil h).halts
   have h' := multiType sc h (Compute.star run)
   simp only [expanded,UK2.expand,List.map_cons,List.map_nil] at h'
-  have good : normal u = true := completeForm run (Delta.noGlobals h' rfl)
+  have good : normal false u = true := completeForm run (Delta.noGlobals h' rfl)
   obtain ⟨_,l,r⟩ := Canonical.equalityValue (d := {d with globals := []}) found h' good
   obtain ⟨_,e⟩ := starIntro l rfl
   obtain ⟨_,f⟩ := starIntro r rfl

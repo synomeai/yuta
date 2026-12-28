@@ -183,7 +183,7 @@ theorem Morphism.canonical {A : String → Bool} {θ : SigMap} (ok : e.audit tru
   obtain ⟨b,u,all⟩ := Compute.ends (strongNormalization ok .nil k)
   have p := all b (Nat.le_refl _)
   have r := multiType sc k (Compute.star p)
-  have n : normal u = true := completeForm p (Delta.noGlobals r rfl)
+  have n : normal false u = true := completeForm p (Delta.noGlobals r rfl)
   exact ⟨b,u,Canonical.value r n,all⟩
 
 #print axioms unfolding

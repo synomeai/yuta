@@ -70,7 +70,7 @@
 |---|---|
 | `term` | 結果の項 u |
 | `reached` | `Star t u`。有限回の簡約で t から u に到達する |
-| `stable` | `normal u = true`。どの位置にも簡約が残らず、大域名も残らない |
+| `stable` | `normal false u = true`。どの位置にも簡約が残らず、大域名も残らない |
 
 `NormalForm.unique` は二つの証明書の結果が一致することを合流性から示す。
 `Replay` は展開後の項に対するこの証明書に、入力と結果の検査証拠を加える。
