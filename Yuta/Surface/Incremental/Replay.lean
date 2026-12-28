@@ -2,11 +2,45 @@ import Yuta.Surface.Incremental.Cache
 
 namespace Surface.Incremental
 
-/-- 展開前の項だけを取り出す。古い環境やその検査結果は渡さない。 -/
+/-- 短縮形や `rewrite` を記録できる位置を、書かれた順に並べる。
+位置だけが違う宣言では、同じ番号の場所が対応する。 -/
+partial def places : Syn → List Pos
+  | .known _ | .hole .. => []
+  | .name p _ ts => p :: ts.flatMap places
+  | .call p f xs => p :: places f ++ xs.flatMap places
+  | .same _ a b => places a ++ places b
+  | .rewrite p _ a b => p :: places a ++ places b
+  | .arrow _ _ ps t | .lam _ ps t => ps.flatMap param ++ places t
+  | .tuple _ a b => param a ++ places b
+  | .cases _ x _ arms => places x ++ arms.flatMap fun (q,b) => pat q ++ places b
+  | .bind _ _ q t x b => pat q ++ (t.map places).getD [] ++ places x ++ places b
+where
+  param (a : Param) : List Pos := (a.ty.map places).getD []
+  pat : Pat → List Pos
+    | .ctor p _ xs => p :: xs.flatMap pat
+    | .tuple _ a b => pat a ++ pat b
+    | .wild _ | .var .. => []
+
+def declPlaces (d : FnDecl) : List Pos :=
+  d.params.flatMap places.param ++ (d.out.map places).getD [] ++ (d.body.map places).getD []
+
+/-- 数を表す構成子は、どれも数が書かれた位置を持つ。 -/
+partial def placedAt (p : Pos) : Syn → Syn
+  | .name _ c ts => .name p c (ts.map (placedAt p))
+  | .call _ f xs => .call p (placedAt p f) (xs.map (placedAt p))
+  | t => t
+
+def moved (p : Pos) : Short → Short
+  | .number t => .number (placedAt p t)
+  | s => s
+
+/-- 展開前の項と、短縮形の読み方だけを取り出す。古い環境やその検査結果は渡さない。
+読み方は `declPlaces` の番号で持ち、今の位置に付け直す。誤った読み方は再読が拒む。 -/
 structure Hint where
   decl : FnDecl
   info : FnInfo
   body : UK2.Expr
+  shorts : List (Nat × Short)
   saved : Option OneContext.ClosedItem
 
 abbrev Hints := Std.HashMap String Hint
@@ -23,7 +57,11 @@ def hints (w : World) : Hints := Id.run do
   for (k,e) in w.fns do
     let .done f := e.state | continue
     let some (UK2.Source.definition t) := globals[k]? | continue
-    out := out.insert k ⟨e.decl,f,t,certs[k]?⟩
+    let ps := declPlaces e.decl
+    -- `rewrite` の警告は、利用先の本体が変わると変わり得る。毎回展開する。
+    if ps.any w.rewrites.contains then continue
+    let shorts := ps.zipIdx.filterMap fun (p,i) => w.shorts[p]?.map (i,·)
+    out := out.insert k ⟨e.decl,f,t,shorts,certs[k]?⟩
   return out
 
 /-- 名前の増減、型の宣言、可視性の変更には慎重にする。末尾への追加は許す。 -/
@@ -158,6 +196,10 @@ theorem skip_dirty {old dirty k e h} (ok : eligible old dirty k e = some h) :
 def visit (selected : Hints) (k : String) (e : FnEntry) : M Bool := do
   if let some h := selected[k]? then
     if let some ⟨_,_,_,.pending,_⟩ := (← get).fns.lookup k then
+      unless h.shorts.isEmpty do
+        let ps := (declPlaces e.decl).toArray
+        modify fun w => {w with shorts := h.shorts.foldl (fun m (i,x) =>
+          match ps[i]? with | some p => m.insert p (moved p x) | none => m) w.shorts}
       discard <| Surface.finish k e.decl h.info.names h.info.ty h.body false h.saved
       return true
   discard <| demand e.decl.pos k []
