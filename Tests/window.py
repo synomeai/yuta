@@ -1,6 +1,7 @@
 """Recheck window proposals as files alongside the unmodified Spec."""
 import itertools
 import random
+from pathlib import Path
 
 from search import HERE, yuta
 
@@ -71,6 +72,64 @@ def boundaries():
     hidden = source([])[:-1] + "law reset(s: X): a(s) == new; }"
     _, out = yuta("fill", "$0", texts=[hidden])
     assert "outside window class" in out and "reset equates hidden states" in out, out
+
+
+def structured():
+    from window_variants import outcome
+
+    assert outcome("""Spec Joint {
+     data B { L; H; }
+     data X;
+     fn new: X;
+     fn a(s: X): X;
+     fn b(s: X): X;
+     fn see(s: X): B;
+     data Flipped(x: B, y: B) { Up: Flipped(L,H); Down: Flipped(H,L); }
+     data Different(x: B, y: B) { Good(x: B, y: B, p: Flipped(x,y)): Different(x,y); }
+     law initial: see(new) == L;
+     law opposite(s: X): Different(see(a(s)), see(b(s)));
+     law require(s: X): see(b(s)) == L;
+    }""") == "filled"
+    assert outcome("""Spec Pair {
+     data Bit { O; I; }
+     data X;
+     data Out { Done(X, Bit, X); }
+     fn initial: X;
+     fn get(s: X): Bit;
+     fn pair(s: X): Out;
+     fn fst(s: X): X { match pair(s) { Done(a, b, c) => a; } }
+     fn snd(s: X): X { match pair(s) { Done(a, b, c) => c; } }
+     fn answer(s: X): Bit { match pair(s) { Done(a, b, c) => b; } }
+     law z: get(initial) == O;
+     law one(s: X): get(fst(s)) == O;
+     law two(s: X): get(snd(s)) == I;
+     law b(s: X): answer(s) == get(s);
+    }""") == "filled"
+    assert outcome("""Spec Index {
+     data B { L; H; } data X;
+     fn new: X;
+     fn get(k: B, s: X): B;
+     fn add(k: B, s: X): X;
+     law init: get(H,new) == L;
+     law x(s: X): get(get(H,s), add(get(L,s),s)) == H;
+    }""") == "filled"
+    assert outcome("""Spec Test {
+     data Bit { L; H; } data X;
+     fn new: X;
+     fn get(s: X): Bit;
+     fn step(s: X): (Bit,X);
+     fn reply(s: X): Bit { let (b,t) = step(s); b }
+     fn next(s: X): X { let (b,t) = step(s); t }
+     law zero(s: X): reply(s) == L;
+     law one(s: X): get(next(s)) == H;
+     law same(s: X): reply(s) == get(next(s));
+    }""") == "Never"
+    open_spec = """Spec Open {
+      data B { L; H; } data X; fn see(s: X): B;
+      law bad(s: X): L == H;
+    }"""
+    code, out = yuta("fill", "$0", texts=[open_spec])
+    assert code == 1 and "no nonempty model" in out and "contradiction:" not in out, out
 
 
 def brute(rules):
@@ -158,6 +217,9 @@ if __name__ == "__main__":
     results = [random_case(seed) for seed in range(40)]
     from window_variants import small, variant, outcome
     small()
+    for path in sorted(Path(__file__).with_name("WindowSpecs").glob("*.yuta")):
+        assert outcome(path.read_text()) == "filled", path
+    structured()
     for seed in (results.index("Never"), results.index("model")):
         flags = ["rename", "swap", "relation", "args", "duplicate", "shuffle"]
         text = variant("Random", source(random_rules(seed)), flags, seed)

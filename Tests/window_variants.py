@@ -74,6 +74,8 @@ def policy(flags):
 
 def variant(kind, text, flags, seed):
     rng = random.Random(seed)
+    if kind == 'Policy' and 'swap' in flags and 'start' not in flags and 'equation' not in flags:
+        flags = [*flags, 'equation']
     s = policy(flags) if kind == 'Policy' else text
     s = re.sub(r'//[^\n]*', '', s)
     s = re.sub(r':\s+', ': ', s)
@@ -90,6 +92,12 @@ def variant(kind, text, flags, seed):
                 s = s.replace(f'same(k, j, {v}, get(s, j))',
                               'match (k, j) { ' + ''.join(f'({k}, {k}) => {v}; ' for k in ['Theme', 'Lang', 'Sound']) + '_ => get(s, j); }')
     if 'args' in flags:
+        # For unary signatures first take the product with a singleton.
+        # Moving the state to the second slot now exercises a real change.
+        if kind in ('Lamp', 'Random'):
+            op = 'push' if kind == 'Lamp' else 'get'
+            s = s.replace('  data ', '  data Unit { U; }\n  data ', 1)
+            s = s.replace(op + '(', op + '(U, ').replace('fn ' + op + '(U, ', 'fn ' + op + '(u: Unit, ')
         for name, n in [('get', 2), ('set', 3), ('clear', 2), ('step', 2), ('Allowed', 4), ('Agree', 2)]:
             if kind == 'Random' and name == 'get':
                 continue
