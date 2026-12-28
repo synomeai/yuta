@@ -157,7 +157,8 @@ where
       (seen,k :: out)
 
 /-- Elaborate every declaration that is wanted, then let the kernel rebuild all of them. -/
-def checkAll (w : World) (wanted : String → Bool := fun _ => true) : Steps (World × List (String × World)) := do
+def checkUsing (w : World) (wanted : String → Bool) (visit : String → FnEntry → M Bool) :
+    Steps (World × List (String × World) × Nat) := do
   let retry : {α : Type} → M α → M (Option α) := fun x => do
     let before ← get
     try some <$> x catch m => do
@@ -168,20 +169,28 @@ def checkAll (w : World) (wanted : String → Bool := fun _ => true) : Steps (Wo
     let a ← (retry x : M _)
     unless w.recovery matches .stop do fun w => .seen w fun _ => pure ((),w)
     return a
-  let work : StateT World Steps (List (String × World)) := do
+  let work : StateT World Steps (List (String × World) × Nat) := do
+    let mut used := 0
     for (key,d,_) in w.types.filter (wanted ·.1) do
       if d.tparams.isEmpty then
         let key := if d.ctors.isNone then fillType w key else key
         discard <| (instance_ check synth (.mk key []) : M _)
     let fns := w.fns.filter (wanted ·.1)
     for (key,e) in inOrder w.fillers fns do
-      if e.decl.tparams.isEmpty then discard <| step (demand e.decl.pos key [])
+      if e.decl.tparams.isEmpty then
+        if (← step (visit key e)).getD false then used := used + 1
     let datas ← (w.types.filter fun (k,d,_) => wanted k && !d.tparams.isEmpty && d.ctors.isSome).filterMapM fun (key,d,_) => step (genericData key d)
     let fns ← (fns.filter fun (_,e) => !e.decl.tparams.isEmpty).filterMapM fun (key,e) => step (generic key e.decl)
-    return datas ++ fns
+    return (datas ++ fns,used)
   let (trials,w) ← work.run w
   if !w.assume && w.holes.isEmpty then
     if let some e := w.env.globals.find? (·.source matches .external) then (throw s!"nothing fills {e.name}" : Err Unit)
   return ({w with recovery := .stop},trials)
+
+def checkAll (w : World) (wanted : String → Bool := fun _ => true) : Steps (World × List (String × World)) := do
+  let (w,trials,_) ← checkUsing w wanted fun key e => do
+    discard <| demand e.decl.pos key []
+    return false
+  return (w,trials)
 
 end Surface
