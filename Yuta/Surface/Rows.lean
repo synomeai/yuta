@@ -141,17 +141,14 @@ def backCases (s : Opened) : List (List Ins × List Operand) → List (List Ins 
     ((c,xs)::cs,t.given ++ given)
 end
 
-/-- The same at the end. A helper that is called last is called and then its result given. -/
-def backLast (depth next : Nat) (d : Opened) (code : List Ins) (e : Last) : List Ins × Last :=
+/-- Restore opened rows along the selected path, including the last block. -/
+def backLast (depth : Nat) (d : Opened) (code : List Ins) (e : Last) : List Ins × Last :=
   match depth with
   | 0 => (code,e)
   | depth+1 =>
-    let (code,e) : List Ins × Last := match e with
-      | .call id xs => if id ≥ Helper.first then (code ++ [.call [next,next+1] id xs],.give [.var next,.var (next+1)]) else (code,e)
-      | _ => (code,e)
     let (code,d) := back d code
     match e with
-    | .switch w cs => (code,.switch w (cs.map fun (c,e) => backLast depth next d c e))
+    | .switch w cs => (code,.switch w (cs.map fun (c,e) => backLast depth d c e))
     | e => (code,e)
 
 /-! ### Check the operands before restoring opened heads -/
@@ -189,28 +186,24 @@ def arms (d : Opened) : List (List Ins × List Operand) → Bool
   | (c,_)::cs => block d c && arms d cs
 end
 
-def materialize (next : Nat) (code : List Ins) : Last → List Ins
-  | .call i xs => if i ≥ Helper.first then code ++ [.call [next,next+1] i xs] else code
-  | _ => code
-
-def checkLast (depth next : Nat) (d : Opened) (code : List Ins) (t : Last) : Bool :=
+def checkLast (depth : Nat) (d : Opened) (code : List Ins) (t : Last) : Bool :=
   match depth with
   | 0 => true
-  | k+1 => block d (materialize next code t) &&
+  | k+1 => block d code &&
     match t with
     | .switch _ cs =>
       let d := code.foldl advance d
-      cs.all fun (c,e) => checkLast k next d c e
+      cs.all fun (c,e) => checkLast k d c e
     | _ => true
 
 end Audit
 
-def audit (b : Body) (info : IR.Info := {}) := Audit.checkLast 1000 b.locals {views := info.rows} b.code b.last
+def audit (b : Body) (info : IR.Info := {}) := Audit.checkLast 1000 {views := info.rows} b.code b.last
 
 def checkedBack (b : Body) (info : IR.Info := {}) : Body :=
   if audit b info then
-    let (code,last) := backLast 1000 b.locals {views := info.rows} b.code b.last
-    {b with code, last, locals := b.locals+2}
+    let (code,last) := backLast 1000 {views := info.rows} b.code b.last
+    {b with code, last}
   else b
 
 /-! ### How long the tests stay the same -/
