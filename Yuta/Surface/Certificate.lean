@@ -47,25 +47,6 @@ def direct (xs : List α) (test : ∀ a ∈ xs, Sure (P a)) := go test xs (List.
   funext α P xs test
   exact step test xs (List.Subset.refl _)
 
-def calls (test : ∀ a ∈ all, Sure (P a)) : (xs : List α) → xs ⊆ all → Nat
-  | [],_ => 0
-  | a::xs,h => if (test a (h (.head _))).isSome then
-      1 + calls test xs (fun _ i => h (.tail _ i)) else 1
-
-def counted (xs : List α) (test : ∀ a ∈ xs, Sure (P a)) :=
-  (direct xs test,calls test xs (List.Subset.refl _))
-
-theorem counted_ok (xs : List α) (test : ∀ a ∈ xs, Sure (P a)) :
-    (counted xs test).1 = every xs test ∧ (counted xs test).2 ≤ xs.length := by
-  have bound (ys : List α) (h : ys ⊆ xs) : calls test ys h ≤ ys.length := by
-    induction ys with
-    | nil => exact Nat.le_refl _
-    | cons a ys ih =>
-      specialize ih (fun _ i => h (.tail _ i))
-      rw [calls,List.length_cons]
-      split <;> omega
-  rw [every_eq]
-  exact ⟨rfl,bound xs (List.Subset.refl _)⟩
 end EachEntry
 
 /-! ### Names of declarations -/
@@ -768,13 +749,6 @@ theorem success {D : OneContext.Fams} (xs : List Decl) (h : ∀ f ∈ xs, D.sig.
     · rfl
   · rfl
 
-def counted {D L : OneContext.Fams} (d : Log D) (l : Log L) :=
-  (fast d l,(Extension.cost d l).2)
-
-theorem counted_ok {D L : OneContext.Fams} (d : Log D) (l : Log L) :
-    (counted d l).1 = original d l ∧ (counted d l).2 ≤ D.sig.fams.length := by
-  rw [original_eq]
-  exact ⟨rfl,(Extension.cost_ok d l).2⟩
 end CommonTable
 
 /-- **What is compared when a part is linked**: the types of what fills its
