@@ -215,6 +215,13 @@ def choose (all : List Module) (s : Module) (constant : Bool) : List Item × Lis
     if ctors.all fun c => c.fields.any fun p => p.ty.any (holds t.name) then
       let result := if t.indices.isEmpty then none else some (call t.name (t.indices.map (name ·.name)))
       ctors := {pos := t.pos, name := own, fields := t.indices, result} :: ctors
+      -- A total indexed relation supplies its own witness at the requested indices.
+      if result.isSome then
+        for d in i.ops do
+          let some (.call _ (.name _ r _) args) := d.out | continue
+          if r == t.name then
+            let xs := givenNames (s.items.map Item.name) d.params
+            done := done ++ [.fn {d with params := xs.map (.mk d.pos none · none), out := none, body := some (call own args)}]
     used := used ++ ctors.map (·.name)
     types := types ++ [Item.data {t with ctors := some ctors}]
   let known := done.filterMap fun | .fn d => some d.name | _ => none
