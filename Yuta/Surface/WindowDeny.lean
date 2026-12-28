@@ -7,36 +7,99 @@ open UK2
 private abbrev Facts := List (String × Expr)
 private abbrev Questions := List (String × Column)
 private abbrev Leaf := String × List String
-private abbrev Tree := StateT (Nat × List String) Option
+private abbrev Tree := StateT (Nat × List String) (Except String)
 
 private def Query.atName (s : String) (q : Query) := term (if q.root == ":input" then s else q.root) q.path
 
 private def hyp (hyps : Facts) (x : String) : String :=
   ((hyps.findIdx? (·.1 == x)).map fun k => s!"h{k}").getD "refl"
 
-private def splitTree (p : Problem) (leaf : Facts → Option Leaf) :
-    Questions → Facts → Tree String
-  | todo, known => do
+-- Give each state returned by a constructor its own pattern variable.
+private partial def bindSlots (id : Nat) : Expr → StateM (List String) Expr
+  | .global ":hole" => do
+    let vars ← get
+    let x := s!"dest{id}_{vars.length}"
+    set (x::vars)
+    return .global x
+  | .intro k j xs => do return .intro k j (← xs.mapM (bindSlots id))
+  | .pack t a b => do return .pack t (← bindSlots id a) (← bindSlots id b)
+  | e => pure e
+
+private partial def slots : Expr → List String
+  | .global x => [x]
+  | .intro _ _ xs => xs.flatMap slots
+  | .pack _ a b => slots a ++ slots b
+  | _ => []
+
+private def ask (p : Problem) (x : String) : Questions :=
+  p.window.map fun w => (term x w,p.sensor w)
+
+private partial def splitTree (p : Problem) (leaf : Facts → Option Leaf)
+    (todo : Questions) (known : Facts) : Tree String := do
     let (n,defs) ← get
-    guard (n > 0)
+    if n == 0 then throw "work limit"
     set (n-1,defs)
     if let some (body,more) := leaf known then
       set (n-1,more ++ defs)
       return body
-    let (x,c)::xs := todo | failure
+    let (x,c)::xs := todo |
+      throw (", ".intercalate (p.i.laws.map FnDecl.name) ++ ": no printable contradiction for this branch")
     if (known.lookup x).isSome then return ← splitTree p leaf xs known
-    let arms ← c.values.mapM fun v => do
-      guard (!containsState v)
-      return (p.text v,← splitTree p leaf xs ((x,v)::known))
-    return casesOn x arms
-termination_by xs _ => xs.length
+    if !c.values.any containsState then
+      let arms ← c.values.mapM fun v => do
+        return (p.text v,← splitTree p leaf xs ((x,v)::known))
+      return casesOn x arms
+    -- Match before binding the continuations, so that even for a pair
+    -- the equality in their domain is refined to reflexivity.
+    let split := s!"split{n}"
+    let eq := s!"shape{n}"
+    let ks := c.values.zipIdx.map fun (_,j) => s!"k{j}"
+    let mut types := []
+    let mut arms := []
+    let mut cases := []
+    for (v,k) in c.values.zip ks do
+      let (pat,vars) := (bindSlots n v).run []
+      let args := vars.map (· ++ ": " ++ p.i.state)
+      let shape := p.text pat
+      types := types ++ [k ++ ": (" ++ ", ".intercalate (args ++ ["e: v == " ++ shape]) ++ ") -> Never"]
+      arms := arms ++ [(shape,app "fn" ks ++ " { " ++ app k (vars ++ ["refl"]) ++ " }")]
+      let facts := (":eq" ++ x,Expr.global eq)::(x,pat)::known
+      let body ← splitTree p leaf (vars.flatMap (ask p) ++ xs) facts
+      cases := cases ++ [app "fn" (vars ++ [eq]) ++ " { " ++ body ++ " }"]
+    let defn := "law " ++ split ++ "(v: " ++ result c.fn ++ "): (" ++ ", ".intercalate types ++
+      ") -> Never { " ++ casesOn "v" arms ++ " }\n"
+    modify fun (fuel,ds) => (fuel,defn::ds)
+    return app split (x::cases)
+
+-- For evaluation only, turn the fresh variables into their observed tuples.
+private def observed (p : Problem) (known : Facts) (e : Expr) : Option Expr := do
+  let mut v := e
+  for x in slots e do
+    let u ← p.window.mapM fun w => known.lookup (term x w)
+    v := replace (.global x) (state u) 0 v
+  return v
+
+-- The diagnostic printer abbreviates a split to "(open ...)". In a
+-- lemma type the actual projections must be printed.
+private partial def projections (p : Problem) (n : Nat) : Expr → Expr
+  | .split x _ t =>
+    let a := s!"part{n}"
+    let b := s!"rest{n}"
+    let print := fun e => p.w.print [] (projections p (n+1) e)
+    .global ("{ let (" ++ a ++ ", " ++ b ++ ") = " ++ print x ++ "; " ++
+      print (subst [.global b,.global a] t) ++ " }")
+  | .app f a => .app (projections p n f) (projections p n a)
+  | .fam k xs => .fam k (xs.map (projections p n))
+  | .intro k j xs => .intro k j (xs.map (projections p n))
+  | .sigma k u a b => .sigma k u (projections p n a) (projections p n b)
+  | e => e
 
 -- Use different variables even for two indices that compute to the
 -- same constructor. Rewriting one must not accidentally move the other.
 private def transport (p : Problem) (r : Rule) (t : Expr) (nm : String) : String :=
   let qs := r.queries.zipIdx
   let vars : String → List String := fun a => qs.map fun (q,j) => s!"index {a}{j}: {result (p.sensor q.path).fn}"
-  let claim := fun (a : String) => p.w.print [] (qs.foldl (fun e (q,j) => replace q.expr (.global s!"{a}{j}") 0 e) t)
+  let claim := fun (a : String) => p.w.print [] (projections p 0 (qs.foldl (fun e (q,j) => replace q.expr (.global s!"{a}{j}") 0 e) t))
   let eqs := qs.map fun (_,j) => s!"u{j}: x{j} == y{j}"
   let body := String.join (qs.map fun (_,j) => s!"rewrite <- u{j}; ")
   "law " ++ app nm (vars "x" ++ vars "y" ++ eqs ++ ["proof: " ++ claim "x"]) ++
@@ -46,7 +109,10 @@ private def move (r : Rule) (s : String) (hyps : Facts) (known : Facts) (p : Pro
     (nm value : String) (back : Bool) : String :=
   let xs := r.queries.map (Query.atName s)
   let ys := xs.map fun x => p.text ((known.lookup x).getD default)
-  let es := xs.map (hyp hyps)
+  let es := xs.map fun x =>
+    match known.lookup (":eq" ++ x) with
+    | some (.global h) => h
+    | _ => hyp hyps x
   if es.all (· == "refl") then value
   else app nm ((if back then ys ++ xs else xs ++ ys) ++
     (if back then es.map fun h => if h == "refl" then h else "match " ++ h ++ " { refl => refl; }" else es) ++ [value])
@@ -95,7 +161,7 @@ private partial def absurd (p : Problem) (t : Expr) (proof : String) (j : Nat) :
 
 private def refuteRule (p : Problem) (s : String) (hyps known : Facts) (entry : Rule × Nat) : Option Leaf := do
   let (r,j) := entry
-  let env ← r.queries.mapM fun q => do return (q.expr,← known.lookup (q.atName s))
+  let env ← r.queries.mapM fun q => do return (q.expr,← observed p known (← known.lookup (q.atName s)))
   let mut args := r.fixed
   for ((h,t),k) in r.premises.zipIdx do
     let t ← (instantiate p env t).toOption
@@ -115,10 +181,11 @@ private def deleted (p : Problem) (extra hyps : Facts) (bans : List (Vector × S
 private def bansFor (p : Problem) (dead : List Vector) (assumed : Facts) (batch : Nat) :
     Tree (List (String × String) × List (Vector × String)) := do
   let xs := p.window.map (term "z")
-  let next := p.actions.map fun a => applyAt a.key "z"
+  let next := (p.actions.filter Column.transition).map fun a => applyAt a.key "z"
   let rules := p.rules.zipIdx.filter (·.1.variable_.isSome)
   let queries := (rules.flatMap fun (r,_) => r.queries.map fun q => (q.atName "z",p.sensor q.path)) ++
-    next.flatMap fun x => p.window.map fun w => (term x w,p.sensor w)
+    next.flatMap (ask p) ++
+    (p.actions.filter (!·.transition)).map fun c => (applyAt c.key "z",c)
   let mut bans := []
   let mut lemmas := []
   for (v,j) in dead.zipIdx do
@@ -127,7 +194,7 @@ private def bansFor (p : Problem) (dead : List Vector) (assumed : Facts) (batch 
     let args := needed.zipIdx.map fun ((x,b),k) => s!"h{k}: {x} == {p.text b}"
     let leaf := fun (known : Facts) =>
       (rules.findSome? (refuteRule p "z" needed known)) <|>
-        next.findSome? fun x => deleted p assumed needed bans x known
+        (next ++ known.flatMap fun (key,e) => if key.startsWith ":eq" then [] else slots e).findSome? fun x => deleted p assumed needed bans x known
     let todo := queries.filter fun (x,_) => (needed.lookup x).isNone
     let body ← splitTree p leaf todo needed
     let text := "law " ++ app nm (("z: " ++ p.i.state)::args) ++ ": Never { " ++ body ++ " }\n"
@@ -149,7 +216,8 @@ def deny (p : Problem) (groups : List Table) : Tree String := do
       tables.findSome? fun (assumed,bans) => do
         guard (assumed.all fun pair => known.contains pair)
         starts.findSome? fun x => deleted p assumed [] bans x known
-  let body ← splitTree p leaf (starts.flatMap fun x => p.window.map fun w => (term x w,p.sensor w)) []
+  let initial := starts.flatMap (ask p) ++ (p.starts.filter (!·.transition)).map fun c => (c.key,c)
+  let body ← splitTree p leaf initial []
   let mut proof := "law no: Never { " ++ body ++ " } }"
   for (nm,text) in lemmas do
     if proof.contains (nm ++ "(") then proof := text ++ proof

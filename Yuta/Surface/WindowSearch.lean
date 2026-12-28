@@ -13,38 +13,42 @@ def check (all : List Module) (p : Proposal) : Err (Filled build all) := do
 inductive Answer (all : List Module) where
   | yes (proposal : Proposal) (answer : Filled build all)
   | no (answer : Filled build all) (empty : answer.checked.world.env.kernel.ProvesEmpty)
+  | noStart (laws : String)
   | limit
   | outside (reason : String)
   | unsupported (reason : String)
 
-private def solve (p : Problem) : Work (Except String Proposal) := do
+private inductive Result where
+  | model (proposal : Proposal)
+  | refutation (source : String)
+  | noStart
+
+private def solve (p : Problem) : Work Result := do
   let domains := p.window.map fun w => (p.sensor w).values
   let n := domains.foldl (fun n vs => n * vs.length) 1
   if n > 1024 then throw "work limit"
   let vs := domains.foldr (fun xs rest => xs.flatMap fun x => rest.map (x::·)) [[]]
   let (chosen,dead) ← solution p vs
-  if let some t := chosen then return .ok (← emit p t true)
-  if !p.starts.any Column.transition then
-    throw ("no nonempty model for " ++ ", ".intercalate (p.i.laws.map FnDecl.name) ++
-      ", a closed proof of Never needs a starting value")
+  if let some t := chosen then return .model (← emit p t true)
+  if !p.starts.any Column.transition then return .noStart
   if n > 128 then throw "work limit"
-  let some (source,_) := (deny p dead).run (4000,[]) | throw "work limit"
-  return .error source
+  let (source,_) ← MonadExcept.ofExcept ((deny p dead).run (4000,[]))
+  return .refutation source
 
 private def attempt (all : List Module) (p : Problem) : Err (Answer all) := do
   if let some proposal := direct p then
     if let .ok a := check all proposal then return .yes proposal a
   match (← (solve p).run {}).1 with
-  | .ok proposal => return .yes proposal (← check all proposal)
-  | .error source =>
+  | .noStart => return .noStart (", ".intercalate (p.i.laws.map FnDecl.name))
+  | .model proposal => return .yes proposal (← check all proposal)
+  | .refutation source =>
     let proof ← check all {source}
     let some ⟨empty⟩ := proof.checked.world.env.kernel.emptyLaw? "Contradiction.no" | throw "no empty law"
     return .no proof empty
 
 def search (all : List Module) (w : World) : Answer all := Id.run do
-  let some i := input all | return .outside (outside all)
-  let reason := outside all
-  if reason.contains "equates hidden" || reason.contains "recursive visible" then return .outside reason
+  if let some reason := violation all then return .outside reason
+  let some i := input all | return .outside "hidden type must be non-indexed data"
   let result := normalize ⟨i,w⟩ >>= attempt all
   match result with
   | .ok answer => return answer

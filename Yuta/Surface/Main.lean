@@ -205,6 +205,9 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
     | .limit =>
       IO.println "// inside window class: work limit reached, no conclusion"
       return 1
+    | .noStart laws =>
+      IO.println s!"// inside window class: no nonempty model for {laws}. A proof of Never needs a closed starting state."
+      return 1
     | .unsupported reason =>
       status := "// not supported yet: " ++ reason.replace "\n" " " ++ ". Search is heuristic, a miss proves nothing.\n"
     | .outside reason =>
