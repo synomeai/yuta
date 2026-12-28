@@ -1,7 +1,7 @@
-import Yuta.Surface.Fast
+import Yuta.Surface.Arithmetic
 import Yuta.Surface.Reread
 
-/-! UK-H48. The ways that are found (`Fast.find`) against the code, at the ends
+/-! UK-H48. The ways that are found (`Arithmetic.find`) against the code, at the ends
 of the types and at some numbers between, for the functions of `Word` and for
 functions that are almost right. -/
 open Surface UK2
@@ -53,22 +53,26 @@ def compare (texts : List String) : IO (List (String × String) × Nat × Nat) :
   let b ← ok (build all)
   ok (Reread.everything all b)
   let k := b.world.env.kernel
-  let s := Fast.shapes b.world
-  let (m,es) ← ok (Fast.entries s k.families k.module.items)
+  let s := Arithmetic.shapes b.world
+  let es ← ok (Arithmetic.entries s k.families k.module.items)
   let names := b.world.env.log.filterMap fun (e,_) => match e with | .const n _ _ => some n | _ => none
   let mut found := []
   let mut tried := 0
   let mut bad := 0
-  for (n,e) in names.zip es.toList do if let (some w,.op _ [] slow) := (e.way,e.value) then
+  for (n,e) in names.zip es do if let some w := e.way then
     found := (n,w.show)::found
-    let inputs := w.args.foldr (fun (t,n) r => (samples n).flatMap fun i => r.map (Fast.Value.num t i::·)) [[]]
+    let inputs := w.args.foldr (fun (t,n) r => (samples n).flatMap fun i => r.map ((t,i)::·)) [[]]
     for xs in inputs do
       tried := tried+1
-      match w.op.run xs.reverse,Fast.applyAll m slow xs with
-      | some a,.ok b => unless Fast.same a b do
+      let actual := do
+        let vs ← xs.mapM fun (t,i) => Arithmetic.numeral s limit t i
+        Arithmetic.answer s (← (vs.foldlM (Machine.enter (Machine.evalAt limit)) e.value).toOption)
+      let p := w.poly.at_ fun | .arg i => (xs.getD i (0,0)).2 | _ => 0
+      match actual with
+      | some (out,b) => unless out == w.out && (p % (w.out.size : Int)).toNat == b do
           bad := bad+1
           if bad < 5 then IO.println s!"{n} differs"
-      | _,_ => bad := bad+1; IO.println s!"{n} has no value"
+      | none => bad := bad+1; IO.println s!"{n} has no value"
   return (found,tried,bad)
 
 def main : IO UInt32 := do
@@ -77,7 +81,7 @@ def main : IO UInt32 := do
   let (found,tried,bad) ← compare [word,more]
   for (n,p) in found.reverse do IO.println s!"{n} = {p}"
   IO.println s!"{found.length} ways, {tried} inputs, {bad} differ"
-  failed := bad > 0
+  failed := bad > 0 || found.length < 22 || tried < 5136
   for n in ["addU64","flipU64","sub","mul"] do unless (found.lookup s!"Word.{n}").isSome do
     failed := true; IO.println s!"no way for {n}"
   for n in ["next","double","wide","there","sum","gap","times","neither"] do unless (found.lookup s!"More.{n}").isSome do
@@ -86,11 +90,11 @@ def main : IO UInt32 := do
   -- opens a number that was computed.
   for n in ["less","reopened"] do if (found.lookup s!"More.{n}").isSome then
     failed := true; IO.println s!"a way for {n}"
-  for (old,new,none_) in wrong do
+  for (old,new,none_) in wrong, minimum in [31,231,3487,957,31,231] do
     if (word.splitOn old).length != 2 then failed := true; IO.println s!"no place for {old}"
     let (found,tried,bad) ← compare [word.replace old new]
     IO.println s!"{new}: {tried} inputs, {bad} differ"
-    if bad > 0 then failed := true
+    if bad > 0 || tried < minimum then failed := true
     for n in none_ do if let some p := found.lookup s!"Word.{n}" then
       failed := true; IO.println s!"  a way for {n}: {p}"
   return if failed then 1 else 0

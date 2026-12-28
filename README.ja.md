@@ -77,7 +77,7 @@ lake build -q
 ```sh
 lake build Yuta               # 核と処理系の証明を全部検査する
 sh Tests/Transparency/run.sh  # 参照透過性の証明、公理依存、実行例を検査する
-lake build yuta Tests source-meaning one-link one-parser round-trip host qualified fast-forms compiled yuta-wasm
+lake build yuta Tests source-meaning one-link one-parser round-trip host qualified arithmetic-forms compiled yuta-wasm
 python3 Tests/run.py          # 言語の試験
 ```
 

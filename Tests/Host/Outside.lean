@@ -1,4 +1,3 @@
-import Yuta.Surface.Fast
 import Yuta.Surface.Outside
 
 /-! The loop itself works with `Data`: constructors by their names. Between that and
@@ -43,9 +42,8 @@ structure Machines where
   /-- Of this type, the constructor with this number, with its fields. -/
   intro : String → Nat → List V → Err V
   out : R → Err (Nat × List R)
-  /-- Faster ways for bytes in a row, when it has them. -/
+  /-- Cached byte constructors. -/
   putBytes : Option (ByteArray → Err V) := none
-  getBytes : R → Option ByteArray := fun _ => none
 
 namespace Machines
 variable (m : Machines) (own : List Module)
@@ -90,15 +88,14 @@ partial def getByte (v : m.R) : Err UInt8 := do
   let (_,bits) ← m.top own "Byte" v
   return UInt8.ofNat (← bits.foldlM (init := 0) fun n (t,b) => do return 2*n + (if (← m.top own t b).1 == "1" then 1 else 0))
 
-partial def getBytes' (v : m.R) (got : ByteArray := .empty) : Err ByteArray := do
-  if let some b := m.getBytes v then return got ++ b
+partial def getBytes (v : m.R) (got : ByteArray := .empty) : Err ByteArray := do
   match ← m.top own "Bytes" v with
-  | (_,[(_,x),(_,r)]) => getBytes' r (got.push (← m.getByte own x))
+  | (_,[(_,x),(_,r)]) => getBytes r (got.push (← m.getByte own x))
   | _ => return got
 
 partial def get (ty : String) (v : m.R) : Err Data := match ty with
   | "Byte" => .byte <$> m.getByte own v
-  | "Bytes" => .bytes <$> m.getBytes' own v
+  | "Bytes" => .bytes <$> m.getBytes own v
   | _ => do
     let (c,xs) ← m.top own ty v
     return .con c (← xs.mapM fun (t,x) => get t x)
@@ -128,27 +125,5 @@ def proved {all : List Module} (c : Closed build all) (made : List ((String × N
   out
     | .node _ j xs => .ok (j,xs)
     | _ => .error "not a constructor"
-
-/-- The machine with words and arrays (UK-H48), which has no proof yet, and what it has loaded. -/
-def fast {all : List Module} (c : Closed build all) (s : Fast.Shapes) (m : Fast.Tables) (es : Array Fast.Entry) : Machines where
-  V := Fast.Value
-  R := Fast.Value
-  look := id
-  apply := Fast.enter m UK2.limit
-  fn key := do
-    let some e := c.world.fns.lookup key | throw s!"no function {key}"
-    let .done f := e.state | throw s!"{key} is not finished"
-    -- The newest is the first.
-    let some e := (c.world.env.kernel.level.get? f.key).bind fun i => es[es.size-1-i]? | throw s!"{key} has no entry"
-    return e.value
-  intro key j xs := do
-    let k := match c.world.env.kernel.entry (.fam key []) with | .fam n _ => n | _ => key
-    let some t := s.findIdx? (·.name == k) | throw s!"no type {key}"
-    return m.intro t j xs
-  out v := match m.out v with | some r => .ok r | none => .error "not a constructor"
-  putBytes := (s.findIdx? (·.kind matches .list ..)).map fun t b => .ok (.piece t b 0)
-  getBytes
-    | .piece _ b i => some (b.extract i b.size)
-    | _ => none
 
 end Outside
