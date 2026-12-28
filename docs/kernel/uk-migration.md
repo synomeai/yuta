@@ -20,7 +20,7 @@
 
 | 段 | 状態 |
 |---|---|
-| 1 | 済み。使用量の代数は `Yuta/Kernel/Usage/`、VM の命令と値は `research/YutaRun/Code.lean` に分けた |
+| 1 | 済み。使用量の代数は `Yuta/Kernel/Usage/`、VM の命令と値は `research/ExecutionMachineCode.lean` に分けた |
 | 2 | 済み。構文と名前解決は `YutaLang/Source.lean`、UK2 への変換は `UK2/Bridge`、照合は `UK2/Correspond` |
 | 3 | 済み。`verify`、`replay`、`exchange`、`induct`、`compare` は旧核を import しない |
 | 4 | 済み。`goals`、`draft`、`compose`、`local`、`--impl` と、単独ファイルの `run`、`check` も UK で検査し、UK4 で実行する |
@@ -74,7 +74,7 @@ Correspond.lean(`research/UK2/Correspond.lean`) は、元の構文の枝を一�
 | 使う側 | 以前使っていたもの | 今 |
 |---|---|---|
 | `UK4/Increment` | `YutaLink.Link` の結合検査 | 受け取り側の検査の結果を引数に取る。`exact` はどの検査についても成り立つ |
-| `UK35/Tests`、`UK35/Review`、`UK4/IncrementTests` | `Tests/Link` の2スロットの例 | [Allocation.lean](../../research/UK35/Allocation.lean) の小さい模型。二つのスロットに同じ資源を割り当てると拒否する |
+| `UK35/Tests`、`UK35/Review`、`UK4/IncrementTests` | `Tests/Link` の2スロットの例 | [ExecutionReuseAllocation.lean](../../research/ExecutionReuseAllocation.lean) の小さい模型。二つのスロットに同じ資源を割り当てると拒否する |
 | `UK0/Elimination` | `YutaRun.Direct` の宣言の模型 | 木と畳み込みを InductiveTree.lean(タグ `archive/before-release` の `research/InductiveTree.lean`) に、VM の値の表現を Layout.lean(タグ `archive/before-release` の `YutaRun/Layout.lean`) に分けた |
 
 `UK1`、`KB`、`ST` の大部分は `YutaLink.Component` などの旧核の部品についての定理なので、旧核と一緒に外した。
@@ -135,7 +135,7 @@ Correspond.lean(`research/UK2/Correspond.lean`) は、元の構文の枝を一�
 | `UKModel.Lower.Receipt.sound` | 消えた。以前の公開モデルの言語から核への変換についての定理。今の `yuta` では、法則の証明も普通の定義として核の検査を通る |
 | `UK4.Program.invoke_success` | 言い換えた。以前は入出力の文字列について、今は値について述べる。文字列への変換は以前の構文のもの |
 
-`UK4` の一致の定理(`complete`、`agreement`、`converse`、`settles`、`observeAgrees`)、`UK35` の再利用、`UK4.Increment` と `UK4.Dependencies`、`UKModel.Unification`、`M1.Refinement` は残る。以前の構文から作った環境についての定理だったものは、検査済みの環境 [UK35.Project](../../research/UK35/Project.lean) か、入口の検査を引数 `verify` に取る形に一般化した。`yuta` の受理をその引数に入れて使えることは [OneIncrement](../../research/tests/OneIncrement.lean) で確かめている。
+`UK4` の一致の定理(`complete`、`agreement`、`converse`、`settles`、`observeAgrees`)、`UK35` の再利用、`UK4.Increment` と `UK4.Dependencies`、`UKModel.Unification`、`M1.Refinement` は残る。以前の構文から作った環境についての定理だったものは、検査済みの環境 [UK35.Project](../../research/ExecutionReuseProject.lean) か、入口の検査を引数 `verify` に取る形に一般化した。`yuta` の受理をその引数に入れて使えることは [OneIncrement](../../research/ExecutionReuseSurface.lean) で確かめている。
 
 **地図になかった定理で消えたもの**
 
@@ -156,7 +156,7 @@ Correspond.lean(`research/UK2/Correspond.lean`) は、元の構文の枝を一�
 
 | 以前 | 今 | 内容 |
 |---|---|---|
-| `YutaLang/Relation` | [JointRows](../../research/JointRows.lean) | 複数の穴の解を独立な表に分けられる条件 |
+| `YutaLang/Relation` | [JointRows](../../research/HolesJointRows.lean) | 複数の穴の解を独立な表に分けられる条件 |
 | `YutaGen/Relation` | Polarity(タグ `archive/before-release` の `research/Polarity.lean`) | 生成と推測のガロア接続 |
 | `YutaGen/Backward`、`LocalProof` | Comparators(タグ `archive/before-release` の `research/Comparators.lean`) | 比較器の列の逆算と局所証明 |
 | `YutaLang/Replay` | ReplayView(タグ `archive/before-release` の `research/ReplayView.lean`) | 有限の状態での観測の学習と、続きの操作の一致 |

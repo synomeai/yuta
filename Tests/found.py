@@ -80,7 +80,7 @@ with tempfile.TemporaryDirectory(dir=root / ".work") as tmp:
     run("lake", "env", "lean", "--run", "Tests/PoolCalls.lean", d)
     run(bin_dir/"yuta-wasm", d/"switch", "Tests/Host/Switch.yuta", "--", "Switch.two", "Switch.three")
     run(bin_dir/"yuta-wasm", d/"probe", *word, "Tests/Host/Row.yuta",
-        "research/Index/Probe.yuta", "--", "Probe.rowTest")
+        "research/scripts/execution-index/Probe.yuta", "--", "Probe.rowTest")
     walk = d/"Walk.yuta"
     walk.write_text("""Library Walk {
       use Word; use Bytes;

@@ -146,7 +146,7 @@ D ::= · | D, data F^S (Δ) : Ix → Type
 | 型の付く項は、隠した型に与えた関係を保つ | `Many.abstraction` | 仮定付き。穴の値が関係を保つこと |
 | 答えが一階のデータなら、どの実装でも同じ値を示す | `Many.interchange`、`Many.modules` | 仮定付き。同上 |
 | 状態機械のシミュレーションの1歩は、`S → O × S` の関係に入ることと同値 | `Many.simulation` | 証明済み |
-| 状態機械の模型での、部品の交換、合成、順序付きの利用 | [M1.Refinement](../research/M1/Refinement.lean) | 証明済み。模型の上の定理 |
+| 状態機械の模型での、部品の交換、合成、順序付きの利用 | [M1.Refinement](../research/ExchangeRefinement.lean) | 証明済み。模型の上の定理 |
 
 詳しい文書: [隠した型](kernel/uk-hidden-types.md)
 
@@ -202,9 +202,9 @@ git show archive/before-proof-cleanup:research/UK3/Hidden.lean
 | 名前の付け替えによる接続 `Parameters/Linking` | | 1つの文脈の形 | `Param.RequestOK` を使う変更が進行中 |
 | UK4 | | `yuta` は使わない | コンパイラの正しさの唯一の証明 |
 
-上の4行を消すには、使う側の `M1.Linked` と UK4 を、1つの文脈の核の上に書き直す必要がある。旧核に依存しない単独の模型(`research/CSZ`、`research/Ecosystem.lean` など)は、証明の重複ではないので残した。
+上の4行を消すには、使う側の `M1.Linked` と UK4 を、1つの文脈の核の上に書き直す必要がある。旧核に依存しない単独の模型(`research/WorldHistory.lean`、`research/WorldMaintenance.lean` など)は、証明の重複ではないので残した。
 
-消した中から、核の種類によらず、main に代わりがない模型を `research/Recovery` と `research/Frames` に戻した。以前の核を import しない。
+消した中から、核の種類によらず、main に代わりがない模型を `research/WorldRecovery*.lean` と `research/ResourcesFrame*.lean` に戻した。以前の核を import しない。
 
 2026-12-26 にはさらに、リリースのために約120ファイルを消した。使われていなかった最初の核(`Yuta/Kernel` の旧版と `KernelTests`)、UK より前の試作 `B51`〜`B65` と `UK0`、以前の構文の例、クラウドに残っていた資料、`Tools/` の検査スクリプトである。直前の main のタグは `archive/before-release`。
 

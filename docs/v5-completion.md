@@ -44,16 +44,16 @@
 
 ## P0 着手時の検査経路と残る境界
 
-- verify(`YutaLang/Laws.lean`) は UK35 の宣言構築を使い、実行指定時には [UK4.Driver](../research/UK4/Driver.lean) に接続する。Thread(`YutaLang/Thread.lean`) 経由の通常の run、実装単独の実行、プロジェクト(`YutaRun/Project.lean`)、induct(`YutaLang/Induction.lean`) の成功にはそれぞれ異なる意味がある。単独実行を法則の検証済みと表示しない。
+- verify(`YutaLang/Laws.lean`) は UK35 の宣言構築を使い、実行指定時には [UK4.Driver](../research/ExecutionCompilerDriver.lean) に接続する。Thread(`YutaLang/Thread.lean`) 経由の通常の run、実装単独の実行、プロジェクト(`YutaRun/Project.lean`)、induct(`YutaLang/Induction.lean`) の成功にはそれぞれ異なる意味がある。単独実行を法則の検証済みと表示しない。
 - FIFO(`Examples/B64D/FIFO.yuta`) と Layout(`Examples/B64D/Layout.yuta`) は 専用の検査用実装(`Examples/B64D/Verify.lean`) が読む。通常の check は両方とも fn を要求して失敗し、FIFO と Ring の verify も構文段階で止まる。P1 は 公開モデル(`Examples/P1/FIFO.yuta`) と 実装側証明(`Examples/P1/Proof.yuta`) を使い、この試験用記法には依存しない。
-- [動的実行の意味](../research/UK4/MeaningRun.lean) の対象と、核の簡約全体を区別する。`yuta verify` と `run` の実行は、VM が値を返せば核の計算と一致するという[証明](kernel/uk4.md)に基づき、入力ごとの照合をしない。`exchange` の実行は照合を続ける。深さや燃料の上限を超えたら未判定とし、証明成功にしない。実メモリ操作を二度実行しない設計が必要。
-- [増分検査](../research/UK4/Increment.lean) と [問い合わせ](../research/UK4/IncrementQuery.lean) の結果を再利用する。大域参照の規則や抽象問い合わせの定理だけから、実際の全構文・全編集の安全性は結論できない。受け取り側の資源検査も残る。
+- [動的実行の意味](../research/ExecutionCompilerMeaningRun.lean) の対象と、核の簡約全体を区別する。`yuta verify` と `run` の実行は、VM が値を返せば核の計算と一致するという[証明](kernel/uk4.md)に基づき、入力ごとの照合をしない。`exchange` の実行は照合を続ける。深さや燃料の上限を超えたら未判定とし、証明成功にしない。実メモリ操作を二度実行しない設計が必要。
+- [増分検査](../research/ExecutionCompilerIncrement.lean) と [問い合わせ](../research/ExecutionCompilerIncrementQuery.lean) の結果を再利用する。大域参照の規則や抽象問い合わせの定理だけから、実際の全構文・全編集の安全性は結論できない。受け取り側の資源検査も残る。
 
 ## 実装順序と完了判定
 
 ### P0　部品交換と検査・実行の境界(`docs/p0.md`)（対象範囲で完了）
 
-二セルの交換(`docs/a4.md`)、[仕様変更の比較](design/b45.md)、[UK4 の回帰試験](../research/UK4/Review.lean) を出発点とする。既にある単体試験は再実装しない。最初は毎回完全検査し、キャッシュがなくても正しい判定を得る。
+二セルの交換(`docs/a4.md`)、[仕様変更の比較](design/b45.md)、[UK4 の回帰試験](../research/ExecutionCompilerReview.lean) を出発点とする。既にある単体試験は再実装しない。最初は毎回完全検査し、キャッシュがなくても正しい判定を得る。
 
 | 入力変更 | 受け取り側で期待する判定 |
 |---|---|
