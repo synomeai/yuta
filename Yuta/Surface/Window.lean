@@ -103,12 +103,19 @@ def unpack : Syn → Option (String × List Syn)
   | _ => none
 
 private def slot := ":state"
-private def put (q : Syn) (s : Syn) := q |>
+def put (q : Syn) (s : Syn) := q |>
   swap fun | .name _ x [] => if x == slot then some s else none | _ => none
 
-private structure Field where
+def head : Syn → String
+  | .name _ x _ | .call _ (.name _ x _) _ => x
+  | _ => ""
+
+def Input.stateParam (i : Input) (p : Param) := p.ty.any (head · == i.state)
+
+structure Field where
   q : Syn
-  out : String
+  out : Syn
+  position : Nat
 
 -- From inside to outside, strip the innermost operation. Include the
 -- whole path on a closed start, even when two starts have the same tuple.
@@ -124,17 +131,20 @@ private partial def terms : Syn → List Syn
   | e@(.call _ _ xs) => e :: xs.flatMap terms
   | _ => []
 
-private def questions (i : Input) (obs : List FnDecl) : Option (List Field) := do
+def questions (i : Input) (obs : List FnDecl) : Option (List Field) := do
   let mut fields := []
   for o in obs do
-    let rows ← match o.params.drop 1 with
+    let pos ← o.params.findIdx? i.stateParam
+    let out ← o.out
+    let rows ← match o.params.eraseIdx pos with
       | [] => some [[]]
       | [k] => (i.values (ty k)).map (·.map fun x => [name x])
       | _ => none
     let mut paths := [[]]
     for l in i.laws do
       for e in (l.out.toList ++ l.params.filterMap Param.ty).flatMap terms do
-        let some (f,s::_) := unpack e | continue
+        let some (f,xs) := unpack e | continue
+        let some s := xs[pos]? | continue
         if f != o.name then continue
         let ps := path i s
         let closed := !(s.refs []).any fun x => l.params.any fun p => p.name == x && ty p == i.state
@@ -142,7 +152,7 @@ private def questions (i : Input) (obs : List FnDecl) : Option (List Field) := d
           unless paths.contains (ps.take n) do paths := paths ++ [ps.take n]
     for ps in paths do
       let s := ps.foldr (fun f x => call f [x]) (name slot)
-      for row in rows do fields := fields ++ [Field.mk (call o.name (s::row)) (result o)]
+      for row in rows do fields := fields ++ [Field.mk (call o.name (row.insertIdx pos s)) out pos]
   return fields
 
 private partial def bindArgs (vars : List String) (a b : Syn) : Option (List (String × Syn)) := do
@@ -152,15 +162,15 @@ private partial def bindArgs (vars : List String) (a b : Syn) : Option (List (St
   guard (f == g && xs.length == ys.length)
   return (← (xs.zip ys).mapM fun (x,y) => bindArgs vars x y).flatten
 
-private def readCell (i : Input) (fields : List Field) (f : FnDecl) (w : Field) : Option String := do
+private def readCell (i : Input) (fields : List Field) (f : FnDecl) (w : Field) : Option Syn := do
   let args := f.params.map (name ·.name)
   let target ← put w.q (call f.name args)
-  let old := f.params.find? (ty · == i.state)
+  let old := f.params.find? i.stateParam
   let read := fun (e : Syn) => do
     let p ← old
     let j ← fields.findIdx? fun v => (put v.q (name p.name)).any (·.text == e.text)
     return name s!"w{j}"
-  if let some v := read target then return v.text
+  if let some v := read target then return v
   i.laws.findSome? fun l => do
     let .same _ a b ← l.out | none
     let env ← bindArgs (l.params.map Param.name) a target
@@ -168,7 +178,30 @@ private def readCell (i : Input) (fields : List Field) (f : FnDecl) (w : Field) 
     let rhs ← swap (fun | .name _ x [] => env.lookup x | _ => none) b
     let body ← swap read rhs
     guard (!old.any fun p => (body.refs []).contains p.name)
-    return body.text
+    return body
+
+/-- Shared by complete tables and partially known implementations. -/
+def definition (i : Input) (fields : List Field) (ctor : String) (d : FnDecl) : Option FnDecl := do
+  let xs := givenNames (i.spec.items.map Item.name) d.params
+  let f := {d with params := List.zipWith (fun (p : Param) x => Param.mk p.pos p.usage x p.ty) d.params xs}
+  let body ← if f.out.any (head · == i.state) then do
+      pure (call ctor (← (WindowModel.readTable (readCell i fields f) fields).1))
+    else do
+      let pos ← f.params.findIdx? i.stateParam
+      let lookup : List Syn → Option Syn := fun args => do
+        let q := call f.name (args.insertIdx pos (name slot))
+        let j ← fields.findIdx? (fun (v : Field) => v.q.text == q.text)
+        return name s!"w{j}"
+      match f.params.eraseIdx pos with
+      | [] => lookup []
+      | [k] => do
+        let arms ← (← i.values (ty k)).mapM fun c => return (Pat.ctor {} c [],← lookup [name c])
+        pure (Syn.cases {} (name k.name) "" arms)
+      | _ => none
+  let body : Syn := match f.params.find? i.stateParam with
+    | none => body
+    | some p => .cases {} (name p.name) "" [(.ctor {} ctor (fields.zipIdx.map fun (_,j) => .var {} s!"w{j}"),body)]
+  return {d with params := xs.map (.mk d.pos none · none), out := none, body}
 
 -- Only finite, nondependent visible data. Visiting the same type again
 -- along a field path means this is not a finite constructor tree.
@@ -191,17 +224,8 @@ def direct (i : Input) : Option Proposal := do
     | some p => casesOn p.name [(pat,body)]
     | none => body
   let impl ← i.ops.mapM fun f => do
-    let body ← if result f == i.state then do
-      pure (app i.state (← (WindowModel.readTable (readCell i fields f) fields).1))
-    else do
-      let lookup := fun (xs : List Syn) => do
-        let j ← fields.findIdx? (·.q.text == (call f.name (name slot::xs)).text)
-        return s!"w{j}"
-      match f.params.drop 1 with
-      | [] => lookup []
-      | [k] => do pure (casesOn k.name (← (← i.values (ty k)).mapM fun c => return (c,← lookup [name c])))
-      | _ => none
-    return define f (split f.params body)
+    let d ← definition i fields i.state f
+    return define d (← d.body).text
   let proof ← i.laws.mapM fun l => do
     let .same _ a _ ← l.out | none
     let (o,xs) ← unpack a
@@ -211,7 +235,7 @@ def direct (i : Input) : Option Proposal := do
       if let some p := l.params.find? (·.name == x.text) then
         body := casesOn p.name ((← i.values (ty p)).map (·,body))
     return define l (split l.params body)
-  return i.propose (app i.state (fields.map Field.out) ++ ";") impl proof
+  return i.propose (app i.state (fields.map (·.out.text)) ++ ";") impl proof
 
 -- Relational tables: constructor indices are sparse rows
 -- (input, observation, reply, successor observation).
