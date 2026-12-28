@@ -242,6 +242,15 @@ def Extends (D : Fams) (r : Ren) (S S' : Scope) := ∃ T, Follows D S T ∧ Wide
 
 def Item.rename (r : Ren) (i : Item) : Item := ⟨i.mode,run r.sub i.ty,i.body.map (run r.sub)⟩
 
+def Item.moved (r : Ren) (i : Item) : Item :=
+  let move := Shared.vars (atDepth r.sub) 0
+  ⟨i.mode,move i.ty,i.body.map move⟩
+
+@[csimp] theorem Item.rename_eq : @Item.rename = @Item.moved := by
+  unfold Item.moved
+  rw [← Shared.vars_eq]
+  rfl
+
 theorem Extends.item (ok : Ready D.sig) {r S' i} (x : Extends D r S S') (a : ItemOK D S i) : ItemOK D S' (i.rename r) := by
   obtain ⟨T,f,w⟩ := x
   have a := f.item ok a
