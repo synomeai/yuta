@@ -113,10 +113,31 @@ def pair(name, series, paths, rep, mode):
         assert p.wait() == 0
 
 
+def control(name, series, paths, rep):
+    # 同じ実行ファイルの監視同士を比べ、探索の改善と履歴の効果を分ける。
+    with resident(paths) as on, resident(paths,True) as off:
+        time.sleep(0.1)
+        for i,(case,src) in enumerate(series):
+            if i>1 and case!="fix":
+                for path,s in zip(paths,series[0][1]):
+                    path.write_text(s)
+                assert request(on)["code"] == 0
+            for path,s in zip(paths,src):
+                path.write_text(s)
+            order = [("watch",on),("off",off)]
+            for label,p in (reversed(order) if rep%2 else order):
+                r = request(p)
+                assert r["code"]==int(case=="error")
+                print(json.dumps(dict(name=name,case=case,rep=rep,mode=label,**r)),flush=True)
+        for p in (on,off):
+            print("quit",file=p.stdin,flush=True)
+            assert p.wait()==0
+
+
 if __name__ == "__main__":
     mode = sys.argv[1] if len(sys.argv)>1 else "pair"
-    if mode not in ("pair","watch","off"):
-        raise SystemExit("python3 Tests/incremental_bench.py pair|watch|off [NAME ... | --all]")
+    if mode not in ("pair","watch","off","control"):
+        raise SystemExit("python3 Tests/incremental_bench.py pair|watch|off|control [NAME ... | --all]")
     if mode=="pair" and not base.exists():
         subprocess.run([sys.executable,"Tests/incremental_baseline.py"],check=True,stdout=sys.stderr)
     wanted = sys.argv[2:] or ["independent100"]
@@ -124,4 +145,7 @@ if __name__ == "__main__":
         if "--all" in wanted or name in wanted:
             paths = [work/f"p{i}.yuta" for i in range(len(series[0][1]))]
             for rep in range(5):
-                pair(name,series,paths,rep,mode)
+                if mode=="control":
+                    control(name,series,paths,rep)
+                else:
+                    pair(name,series,paths,rep,mode)
