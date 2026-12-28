@@ -20,6 +20,25 @@ def examples():
             assert "State(Free)" in out and "=> First;" in out
 
 
+def roots():
+    # Equal immediate answers, distinct answers after the same transition.
+    spec = """Spec Roots {
+      data Bit { L; H; } data X;
+      fn new: X; fn other: X; fn go(s: X): X; fn get(s: X): Bit;
+      law first: get(new) == L;
+      law second: get(other) == L;
+      law a: get(go(new)) == L;
+      law b: get(go(other)) == H;
+    }"""
+    code, out = yuta("fill", "$0", texts=[spec])
+    assert code == 0 and "inside window class" in out, out
+    assert yuta("$0", "$1", texts=[spec, out]) == (0, "checked")
+    mixed = spec[:-1] + "law same(s: X): get(s) == get(new); }"
+    code, out = yuta("fill", "$0", texts=[mixed])
+    assert code == 1 and "law no: Never" in out and "inside window class" in out, out
+    assert yuta("$0", "$1", texts=[mixed, out[out.index("Library "):]])[0] == 0
+
+
 def brute(rules):
     # Enumerate actual labelled machines. Any start can be renamed to 0.
     for n in range(1, 4):
@@ -95,6 +114,7 @@ def random_case(seed):
 
 if __name__ == "__main__":
     examples()
+    roots()
     results = [random_case(seed) for seed in range(40)]
     assert "model" in results and "Never" in results
     print("Settings, Policy,", {r: results.count(r) for r in sorted(set(results))})

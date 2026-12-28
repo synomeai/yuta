@@ -163,40 +163,49 @@ private def splitTree (p : Problem) (leaf : Facts → Option String) :
     return casesOn x arms
 termination_by xs _ => xs.length
 
-private def deleted (p : Problem) (bans : List (Vector × String)) (x : String) (known : Facts) : Option String := do
+private def deleted (p : Problem) (extra : Nat) (bans : List (Vector × String)) (x : String) (known : Facts) : Option String := do
   let v ← p.window.mapM fun w => known.lookup (term p x w)
   let lemma_ ← bans.lookup v
-  return app lemma_ (x :: List.replicate v.length "refl")
+  return app lemma_ (x :: List.replicate (v.length + extra) "refl")
 
-private def deny (p : Problem) (dead : List Vector) : Tree String := do
-  let [start] := p.starts | failure
-  -- These lemmas are independent of the initial tuple.
-  guard (p.rules.all fun r => r.state.isNone || (r.law.out.toList ++ r.law.params.filterMap Param.ty).all
-    fun t => !(t.refs []).contains start.name)
+-- A mixed law can use both a variable and observations on closed
+-- starts. Its deletion lemmas are conditional on precisely this root tuple.
+private def bansFor (p : Problem) (dead : List Vector) (assumed : Facts) (batch : Nat) :
+    Tree (String × List (Vector × String)) := do
   let xs := p.window.map (term p "z")
   let next := p.actions.map fun a => app a.name ["z"]
-  let queries := (xs ++ next.flatMap fun x => p.window.map (term p x)).eraseDups
+  let queries := ((assumed.map Prod.fst) ++ xs ++ next.flatMap fun x => p.window.map (term p x)).eraseDups
   let mut bans := []
   let mut lemmas := ""
   for (v,j) in dead.zipIdx do
-    let nm := s!"gone{j}"
-    let args := (xs.zip v).zipIdx.map fun ((x,b),k) => s!"h{k}: {x} == {b}"
+    let nm := s!"gone{batch}_{j}"
+    let needed := assumed ++ xs.zip v
+    let args := needed.zipIdx.map fun ((x,b),k) => s!"h{k}: {x} == {b}"
     let leaf := fun (known : Facts) => do
-      for ((x,b),k) in (xs.zip v).zipIdx do
+      for ((x,b),k) in needed.zipIdx do
         if (known.lookup x).any (· != b) then return casesOn s!"h{k}" []
       (p.rules.findSome? fun r => refuteRule p r "z" known) <|>
-        next.findSome? fun x => deleted p bans x known
+        next.findSome? fun x => deleted p assumed.length bans x known
     let body ← splitTree p leaf queries []
     lemmas := lemmas ++ "law " ++ app nm (("z: " ++ p.i.state)::args) ++ ": Never { " ++ body ++ " }\n"
     bans := (v,nm)::bans
-  let leaf := fun known => (p.rules.findSome? fun r => refuteRule p r start.name known) <|>
-    deleted p bans start.name known
-  let body ← splitTree p leaf (p.window.map (term p start.name)) []
+  return (lemmas,bans)
+
+private def deny (p : Problem) (groups : List (Facts × List Vector)) : Tree String := do
+  let mut lemmas := ""
+  let mut tables := []
+  for ((assumed,dead),j) in groups.zipIdx do
+    let (part,bans) ← bansFor p dead assumed j
+    lemmas := lemmas ++ part
+    tables := (assumed,bans)::tables
+  let starts := p.starts.map FnDecl.name
+  let leaf := fun known =>
+    (p.rules.findSome? fun r => refuteRule p r (starts.headD "") known) <|>
+      tables.findSome? fun (assumed,bans) => do
+        guard (assumed.all fun pair => known.contains pair)
+        starts.findSome? fun x => deleted p assumed.length bans x known
+  let body ← splitTree p leaf (starts.flatMap fun x => p.window.map (term p x)) []
   return "Library Contradiction { use " ++ p.i.spec.name ++ "; data Never { }\n" ++ lemmas ++ "law no: Never { " ++ body ++ " } }"
-
-end Surface.Window
-
-namespace Surface.Window
 
 inductive Answer (all : List Module) where
   | yes (proposal : Proposal) (answer : Filled build all)
@@ -204,7 +213,7 @@ inductive Answer (all : List Module) where
   | limit
   | outside (reason : String)
 
-private def product (vs : List String) : Nat → List Vector
+private def product {α : Type} (vs : List α) : Nat → List (List α)
   | 0 => [[]]
   | n+1 =>
     let tail := product vs n
@@ -241,7 +250,13 @@ private def solve (all : List Module) (p : Problem) : Err (Answer all) := do
       if let some (other,_) := alt then
         notes := notes ++ [s!"{x} may have observations {v} or {(other.lookup x).getD []}, chose {v}"]
     return .yes {proposal with notes} (← check all proposal)
-  let some (source,_) := (deny p base.dead).run 4000 | return .limit
+  let groups := if !mixed then [([],base.dead)] else
+    (product vs starts.length).filterMap fun args => do
+      let roots := starts.zip args
+      guard (p.rules.all fun r => r.state.isSome || (r.proof (atRow p roots [] [] r)).isSome)
+      let assumed := roots.flatMap fun (x,v) => (p.window.map (term p x)).zip v
+      return (assumed,(eliminate roots).dead)
+  let some (source,_) := (deny p groups).run 4000 | return .limit
   let proof ← check all ⟨source,[]⟩
   let some ⟨empty⟩ := proof.checked.world.env.kernel.emptyLaw? "Contradiction.no" | throw "no empty law"
   return .no proof empty
