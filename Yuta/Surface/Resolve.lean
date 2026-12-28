@@ -1,4 +1,4 @@
-import Yuta.Surface.Names
+import Yuta.Surface.ImportIndex
 import Std.Data.HashMap
 
 /-! What each name means, settled once. `resolve` is the only reader that knows

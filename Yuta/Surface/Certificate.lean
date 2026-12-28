@@ -23,6 +23,51 @@ def every {α : Type} {P : α → Prop} : (l : List α) → (∀ a ∈ l, Sure (
     let ⟨k⟩ ← every l fun b m => f b (.tail _ m)
     some ⟨fun b m => by cases m with | head => exact h | tail _ m => exact k b m⟩
 
+/- Carry one subset proof instead of wrapping the callback at each tail. -/
+namespace EachEntry
+variable {α : Type} {P : α → Prop} {all : List α}
+
+def go (test : ∀ a ∈ all, Sure (P a)) :
+    (xs : List α) → xs ⊆ all → Sure (∀ a ∈ xs, P a)
+  | [],_ => some ⟨fun _ h => by cases h⟩
+  | a::xs,h => do
+    let ⟨p⟩ ← test a (h (.head _))
+    let ⟨q⟩ ← go test xs (fun _ i => h (.tail _ i))
+    some ⟨fun b i => by cases i with | head => exact p | tail _ j => exact q b j⟩
+
+def direct (xs : List α) (test : ∀ a ∈ xs, Sure (P a)) := go test xs (List.Subset.refl _)
+
+@[csimp] theorem every_eq : @every = @direct := by
+  have step {α : Type} {P : α → Prop} {all : List α} (test : ∀ a ∈ all, Sure (P a))
+      (xs : List α) (h : xs ⊆ all) : every xs (fun a i => test a (h i)) = go test xs h := by
+    induction xs with
+    | nil => rfl
+    | cons a xs ih =>
+      rw [every,go,← ih (fun _ i => h (.tail _ i))]
+  funext α P xs test
+  exact step test xs (List.Subset.refl _)
+
+def calls (test : ∀ a ∈ all, Sure (P a)) : (xs : List α) → xs ⊆ all → Nat
+  | [],_ => 0
+  | a::xs,h => if (test a (h (.head _))).isSome then
+      1 + calls test xs (fun _ i => h (.tail _ i)) else 1
+
+def counted (xs : List α) (test : ∀ a ∈ xs, Sure (P a)) :=
+  (direct xs test,calls test xs (List.Subset.refl _))
+
+theorem counted_ok (xs : List α) (test : ∀ a ∈ xs, Sure (P a)) :
+    (counted xs test).1 = every xs test ∧ (counted xs test).2 ≤ xs.length := by
+  have bound (ys : List α) (h : ys ⊆ xs) : calls test ys h ≤ ys.length := by
+    induction ys with
+    | nil => exact Nat.le_refl _
+    | cons a ys ih =>
+      specialize ih (fun _ i => h (.tail _ i))
+      rw [calls,List.length_cons]
+      split <;> omega
+  rw [every_eq]
+  exact ⟨rfl,bound xs (List.Subset.refl _)⟩
+end EachEntry
+
 /-! ### Names of declarations -/
 
 private theorem lookupMem {α : Type} {k : String} {x : α} : ∀ {xs : List (String × α)}, xs.lookup k = some x → (k,x) ∈ xs
@@ -655,6 +700,83 @@ def vals? (l : Kernel) (z : l.module.scope.ctx = []) : (seen : List Expr) → (b
     some ⟨⟨((El.of l.log.tabled.table.1 l.log.tabled.table.2.closed (z ▸ h)).conv v).even u,k⟩⟩
   | _,_::_,[] | _,[],_::_ => none
 
+namespace CommonTable
+open OneContext (Log)
+
+def Agrees (D L : OneContext.Fams) (f : Decl) :=
+  L.sig.find f.name = some f ∧ L.need f.name = D.need f.name
+
+def compare (D L : OneContext.Fams) (f : Decl) : Sure (Agrees D L f) := do
+  let ⟨a⟩ ← found? L.sig f
+  let ⟨b⟩ ← same? (L.need f.name) (D.need f.name)
+  some ⟨a,b⟩
+
+def original {D L : OneContext.Fams} (_ : Log D) (_ : Log L) :=
+  every (P := Agrees D L) D.sig.fams fun f _ => compare D L f
+
+theorem present {D : OneContext.Fams} (d : Log D) : ∀ f ∈ D.sig.fams, D.sig.find f.name = some f := by
+  induction d with
+  | nil => simp
+  | @push D d g ns ok ih =>
+    intro f mem
+    rcases List.mem_cons.mp mem with rfl|h
+    · simp [OneContext.Fams.push,OneContext.findData]
+    have a := ih f h
+    have b : (OneContext.declStill g).name ≠ f.name := by
+      intro e
+      have e : g.name = f.name := e
+      rw [← e,ok.1.1.2.1] at a
+      contradiction
+    simp [OneContext.Fams.push,OneContext.findData,b,a]
+
+def fast {D L : OneContext.Fams} (d : Log D) (l : Log L) :=
+  if h : Extension.same d l then
+    some (⟨fun f i => by
+      unfold Agrees
+      rw [← Extension.same_eq d l h]
+      exact ⟨present d f i,rfl⟩⟩ : Shown (∀ f ∈ D.sig.fams, Agrees D L f))
+  else original d l
+
+theorem success {D : OneContext.Fams} (xs : List Decl) (h : ∀ f ∈ xs, D.sig.find f.name = some f) :
+    (every (P := Agrees D D) xs fun f _ => compare D D f).isSome = true := by
+  induction xs with
+  | nil => rfl
+  | cons f xs ih =>
+    have a := h f (.head _)
+    have b : (found? D.sig f).isSome = true := by
+      unfold found?
+      generalize D.sig.find f.name = o at a ⊢
+      subst o
+      simp [same?]
+    have c : (compare D D f).isSome = true := by
+      cases e : found? D.sig f <;> simp [compare,e,same?] at b ⊢
+    specialize ih (fun g i => h g (.tail _ i))
+    rw [every]
+    cases e : compare D D f <;> simp [e] at c ⊢
+    cases e : every (P := Agrees D D) xs (fun f _ => compare D D f) <;> simp [e] at ih ⊢
+
+@[csimp] theorem original_eq : @original = @fast := by
+  funext D L d l
+  unfold fast
+  split
+  · rename_i h
+    have e := Extension.same_eq d l h
+    subst L
+    have a : (original d l).isSome = true := success _ (present d)
+    cases e : original d l
+    · simp [e] at a
+    · rfl
+  · rfl
+
+def counted {D L : OneContext.Fams} (d : Log D) (l : Log L) :=
+  (fast d l,(Extension.cost d l).2)
+
+theorem counted_ok {D L : OneContext.Fams} (d : Log D) (l : Log L) :
+    (counted d l).1 = original d l ∧ (counted d l).2 ≤ D.sig.fams.length := by
+  rw [original_eq]
+  exact ⟨rfl,(Extension.cost_ok d l).2⟩
+end CommonTable
+
 /-- **What is compared when a part is linked**: the types of what fills its
 holes, and that an unknown type becomes a family of the linked table. Nothing
 that the part declares is looked at. -/
@@ -669,10 +791,7 @@ def fitAddresses? (p : Placing) (v : View) (d l : Kernel) (z : l.module.scope.ct
     match e : d.fams.sig.find q.2.name with
     | none => some ⟨a.1,a.2,b,fun _ h => by rw [e] at h; cases h⟩
     | some f => do let ⟨c⟩ ← sure (q.2.args.length = f.params); some ⟨a.1,a.2,b,fun _ h => by rw [e] at h; cases h; exact c⟩
-  let ⟨find⟩ ← every (P := fun f : Decl => l.fams.sig.find f.name = some f ∧ l.fams.need f.name = d.fams.need f.name) d.fams.sig.fams fun f _ => do
-    let ⟨a⟩ ← found? l.fams.sig f
-    let ⟨b⟩ ← same? (l.fams.need f.name) (d.fams.need f.name)
-    some ⟨a,b⟩
+  let ⟨find⟩ ← CommonTable.original d.log l.log
   let ⟨names⟩ ← every (P := fun f : Decl => unknown f.name = false) d.fams.sig.fams fun _ _ => sure _
   have larger : OneContext.Larger d.fams l.fams := ⟨fun k f h => by obtain ⟨m,rfl⟩ := tableFind h; exact (find f m).1,
     fun k c h => by simp [_root_.Param.Sig.hole?,d.log.tabled.table.2.closed] at h,fun k f h => by obtain ⟨m,rfl⟩ := tableFind h; exact (find f m).2⟩
