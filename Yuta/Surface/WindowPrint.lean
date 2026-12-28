@@ -94,14 +94,18 @@ private def bodyAt (p : Problem) (c : Column) (row : Row) (v : Vector) : Err Exp
     | throw s!"missing cell {c.key}"
   return value
 
-private def names (p : Problem) (v : Vector) := ", ".intercalate (v.map p.text)
+-- A state is described by the questions in the Spec, including the
+-- derived ones that distinguish otherwise identical rows. Use s before
+-- the operation and t locally inside each returned state.
+private def observations (p : Problem) (x : String) (v : Vector) : String :=
+  ", ".intercalate ((p.window.zip v).map fun (w,u) => term x w ++ " == " ++ p.text u)
 
-private def evidenceFor (p : Problem) (t : Table) (v : Vector) (row : Row) (key : String) :=
-  p.rules.findSome? fun r => do
-    guard ((r.localKeys p).contains key)
-    let some h ← (r.proof p t.roots v row).toOption | none
-    guard (h != "refl" && !h.startsWith "match ")
-    return h
+private def choice (p : Problem) (input : Option Vector) (op : String) (chosen other : Expr) :=
+  let condition := input.map (observations p "s") |>.getD ""
+  let context := if condition.isEmpty then "" else "when " ++ condition ++ ", "
+  let value := render p.w fun v => "{" ++ observations p "t" v ++ "}"
+  let selected := value chosen
+  context ++ applyAt op "s" ++ " may be " ++ selected ++ " or " ++ value other ++ ", chose " ++ selected
 
 -- Restrict large graphs to the closure of the chosen roots before printing.
 private def reachable (t : Table) : List (Vector × Row) := Id.run do
@@ -153,16 +157,14 @@ def emit (p : Problem) (t : Table) (complete : Bool) : Work Proposal := do
     for (a,u) in row.reverse do
       if let some alt ← witness p plan t.roots live v (some (a,u)) then
         let some other := alt.lookup a | continue
-        let choice := (evidenceFor p t v row a).getD (text u)
-        notes := notes ++ [s!"{applyAt a (names p v)} may be {text u} or {text other}, chose {choice}"]
+        notes := choice p (some v) a u other :: notes
   for (x,u) in t.roots do
     let alt ← if mixed p then do
         let (other,_) ← solution p (t.rows.map Prod.fst) (some (x,u))
         pure (other.map Table.roots)
       else startsFor p (t.rows.map Prod.fst) (some (x,u)) (fun r => pure (some r))
     if let some other := alt.bind (·.lookup x) then
-      let showRoot := render p.w (names p)
-      notes := notes ++ [s!"{x} may have observations {showRoot u} or {showRoot other}, chose {showRoot u}"]
+      notes := choice p none x u other :: notes
   let mut fixed := []
   if notes.isEmpty && complete && !t.roots.isEmpty then
     let roots := t.roots.reverse.filterMap fun (a,u) => (target u).map (a,·)
@@ -173,6 +175,6 @@ def emit (p : Problem) (t : Table) (complete : Bool) : Work Proposal := do
       let answers := samples.flatMap fun (x,v) =>
         asks.filterMap fun c => (p.field v [c.key]).map fun u => applyAt c.key x ++ " == " ++ p.text u
       unless answers.isEmpty do fixed := fixed ++ [p.i.spec.name ++ "." ++ f ++ ": " ++ ", ".intercalate (answers.take 4)]
-  return {p.i.propose ctors impl.reverse proofs.reverse notes with fixed}
+  return {p.i.propose ctors impl.reverse proofs.reverse notes.reverse with fixed}
 
 end Surface.Window

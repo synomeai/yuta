@@ -203,6 +203,11 @@ private def executable (files : List String) (out : String) (fn : Option String)
     IO.eprintln "experimental: the WebAssembly translation has not been proved correct"
     return 0
 
+private def printChoices (notes : List String) : IO Unit := do
+  let limit := 12
+  for note in notes.take limit do IO.println ("// not decided by the laws: " ++ note)
+  if notes.length > limit then IO.println s!"// remaining undecided choices: {notes.length - limit}"
+
 /-- Fill holes, and Specs that nobody filled. Prints the modules that are new
 or changed; nothing is written to a file. -/
 private def fill (files : List String) (most : Nat) : Run UInt32 := do
@@ -215,7 +220,7 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
     match Window.search all built.world with
     | .yes proposal answer =>
       IO.println "// window: checked solution"
-      for note in proposal.notes do IO.println ("// not decided by the laws: " ++ note)
+      printChoices proposal.notes
       for line in proposal.fixed do IO.println ("// decided where tried: " ++ line)
       IO.println (← printed (answer.program.drop all.length))
       return 0
@@ -253,7 +258,7 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
     IO.println ((if out then "nothing found within the budget" else "nothing found") ++ ", no conclusion")
     return 1
   let told := choices all (found.head?.elim [] (·.program))
-  for (o,v,w) in told.free do IO.println s!"// not decided by the laws: {o} may be {v} or {w}"
+  printChoices (told.free.map fun (o,v,w) => s!"{o} may be {v} or {w}")
   for (f,os) in told.fixed do IO.println s!"// decided where tried: {f}: {", ".intercalate os}"
   unless told.open_.isEmpty do IO.println s!"// not known whether the laws decide it: {", ".intercalate told.open_}"
   let old := all.map Module.text

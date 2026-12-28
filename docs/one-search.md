@@ -114,6 +114,12 @@ contradiction: nothing can satisfy Queue.puts, Queue.forget together
 
 ## 足りない約束
 
+窓の表では、状態を操作前の `s` と返り値の中の `t` に対する観測で表す。各欄について、採用した値と、ほかに選べた値の一例を表示する。未決定の欄が12件を超えるときは最初の12件と残りの件数を表示する。
+
+```
+// not decided by the laws: when free(s) == Both, step(s, Take) may be (Got0, {free(t) == Only1}) or (Got1, {free(t) == Only0}), chose (Got0, {free(t) == Only1})
+```
+
 観測 `o` と答え `v` について、`Γ` と `Γ, o == v` を比べる。異なる2つの答え `v`、`w` のどちらを足しても埋められるなら、`Γ` は `o` を決めていない。`o == v` が `Γ` から従うか、他の答えがすべて矛盾するなら、`Γ` は `o` を `v` に決めている。`yuta fill` は、仕様を埋められたときに続けて調べる。
 
 ```

@@ -17,7 +17,8 @@ def examples():
             assert out.count("  law ") == 9 and "not decided" not in out
         else:
             assert out.count("not decided by the laws") == 1
-            assert "Both, Take" in out and "chose First" in out
+            assert ("when free(s) == Both, step(s, Take) may be (Got0, {free(t) == Only1}) "
+                    "or (Got1, {free(t) == Only0}), chose (Got0, {free(t) == Only1})") in out, out
             assert "State(Free)" in out and "=> First;" in out
 
 
