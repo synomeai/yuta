@@ -1,4 +1,4 @@
-import Yuta.Surface.Window
+import Yuta.Surface.WindowSearch
 import Yuta.Surface.Conflict
 import Yuta.Surface.Compare
 import Yuta.Surface.Choose
@@ -184,14 +184,24 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
   -- Only to say what is wrong. Each answer below was checked by itself.
   discard <| MonadExcept.ofExcept (build all)
   let specOnly := all.all (·.role == .spec)
+  let mut status := ""
   if specOnly then
-    if let some (proposal,answer) := Window.propose all then
+    match Window.search all with
+    | .yes proposal answer =>
       IO.println "// inside window class: checked solution (guaranteed within the work limit)"
       for note in proposal.notes do IO.println ("// not decided by the laws: " ++ note)
       IO.println (← printed (answer.program.drop all.length))
       return 0
-  let status := if specOnly then "// outside window class: " ++ Window.outside all ++
-    ". Search is heuristic, a miss proves nothing.\n" else ""
+    | .no answer _ =>
+      IO.println "contradiction: no surviving initial state"
+      IO.println "// inside window class: checked proof of Never"
+      IO.println (← printed (answer.program.drop all.length))
+      return 1
+    | .limit =>
+      IO.println "// inside window class: work limit reached, no conclusion"
+      return 1
+    | .outside reason =>
+      status := "// outside window class: " ++ reason ++ ". Search is heuristic, a miss proves nothing.\n"
   if let some c ← MonadExcept.ofExcept (contradiction all) then
     IO.println (c.show ++ "\n\n" ++ status ++ (← printed (c.program.drop all.length)))
     return 1
