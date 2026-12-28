@@ -1,4 +1,5 @@
 import Std.Data.HashMap
+import Yuta.Surface.FactIndex
 import Yuta.Surface.Link
 import Yuta.Surface.SyntaxEq
 import Yuta.Kernel.UK3.Similar
@@ -187,6 +188,16 @@ decreasing_by all_goals first | (simp_wf; omega) | (have := List.sizeOf_lt_of_me
 theorem canon_layer (fs : Equations) (t : Expr) :
     canon fs t = target fs (layer (canon fs) t) := by
   rw [canon.eq_def]; cases t <;> rfl
+
+@[csimp] theorem canon_eq : @canon = @FactIndex.run := by
+  funext fs
+  rw [FactIndex.run_eq]
+  change canon fs = FactIndex.visit (target fs)
+  funext t
+  induction t using Expr.rec (motive_2 := fun xs => xs.map (canon fs) = xs.map (FactIndex.visit (target fs))) with
+  | nil => rfl
+  | cons => simp only [List.map_cons, *]
+  | _ => rw [canon_layer, FactIndex.visit.eq_def]; simp only [layer, *]
 
 /-- Did the new computation expose this key? -/
 def containsState (s t : Expr) : Bool :=
