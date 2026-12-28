@@ -48,6 +48,7 @@ TESTS = [
     [BIN + "round-trip", "20000", *map(str, sorted((ROOT / "Examples").rglob("*.yuta")))],
     [sys.executable, "Tests/choose.py"],
     [sys.executable, "Tests/chain.py"],
+    [sys.executable, "Tests/growth.py"],
     [sys.executable, "Tests/layers.py"],
 ]
 

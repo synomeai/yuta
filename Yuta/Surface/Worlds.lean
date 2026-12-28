@@ -284,6 +284,32 @@ private def first? {α : Type} {P : Prop} : (xs : List α) →
     | some h => some h
     | none => first? xs fun a i => test a (.tail _ i)
 
+
+/-- Keep the original callback throughout the search. Passing a restriction
+of the previous callback would add one function application at every miss. -/
+def seek {α : Type} {β : Type} {all : List α} (test : ∀ a ∈ all, Option β) :
+    (xs : List α) → xs ⊆ all → Option β
+  | [],_ => none
+  | a::xs,h => match test a (h (.head _)) with
+    | some v => some v
+    | none => seek test xs (fun _ i => h (.tail _ i))
+
+def direct {α : Type} {P : Prop} (xs : List α) (test : ∀ a ∈ xs, Option (Shown P)) :=
+  seek test xs (List.Subset.refl _)
+
+@[csimp] theorem first_eq : @first? = @direct := by
+  have go {α : Type} {P : Prop} {all : List α} (test : ∀ a ∈ all, Option (Shown P))
+      (xs : List α) (h : xs ⊆ all) : first? xs (fun a i => test a (h i)) = seek test xs h := by
+    induction xs with
+    | nil => rfl
+    | cons a xs ih =>
+      rw [first?, seek]
+      cases test a (h (.head _))
+      · exact ih (fun _ i => h (.tail _ i))
+      · rfl
+  funext α P xs test
+  exact go test xs (List.Subset.refl _)
+
 /-- The identity filling still handles unknown *families* using `after`.
 Only its action on an already placed global is free. -/
 private def mapped (p : Site) : {θ : SigMap // θ = p.map} :=
@@ -381,15 +407,66 @@ private structure Need where
 private def Need.selects (n : Need) (k : String) :=
   if n.generic then k.startsWith (n.base ++ "[") else k == n.base
 
-private def requests (src : List Module) (p : Site) : List Need :=
-  let names := fnNames p.mods
+/-- Resolve the module names once for all the spellings tried in this view.
+Missing modules contribute no candidate. -/
+def choices (v : View) :=
+  v.mods.map fun m => v.all.find? (·.name == m)
+
+def owners (mods : List (Option Module)) (x : String) : Option (String × FnDecl) :=
+  mods.findSome? fun o => o.bind fun m =>
+    match itemOf m x with
+    | some (.fn d) => some (m.name,d)
+    | _ => none
+
+theorem owners_eq (v) : owners (choices v) = ownerOf v := by
+  funext x
+  simp only [owners,choices,ownerOf]
+  induction v.mods with
+  | nil => rfl
+  | cons m ms ih =>
+    simp only [List.map_cons,List.findSome?_cons,ih]
+    cases h : v.all.find? (·.name == m) with
+    | none => rfl
+    | some a =>
+      have e := List.find?_some h
+      have e : a.name = m := eq_of_beq e
+      simp only [Option.bind_some, e]
+      rfl
+
+/-- One search in all per visible name, then at most one item lookup
+per visible module and spelling. Count probes, excluding item lookup. -/
+def probes (v : View) (names : List String) :=
+  let get := owners (choices v)
+  (names.map get, v.mods.length*v.all.length + names.length*(choices v).length)
+
+theorem probes_ok (v names) :
+    (probes v names).1 = names.map (ownerOf v) ∧
+    (probes v names).2 ≤ v.mods.length*(v.all.length+names.length) := by
+  simp only [probes,owners_eq]
+  simp [choices,Nat.mul_add,Nat.mul_comm]
+
+private def collect (src : List Module) (p : Site) (names : List String) : List Need :=
   p.mods.flatMap fun m =>
     let v := viewOf p.mods p.w m [] false
+    let get := owners (choices v)
     names.filterMap fun x => do
-      let (owner,d) ← ownerOf v x
+      let (owner,d) ← get x
       let (home,g) ← Meaning.body src m.name x
       let b ← g.body
       return ⟨baseOf v owner d,!d.tparams.isEmpty,home,g,b⟩
+
+private def requests (src : List Module) (p : Site) := collect src p (fnNames p.mods)
+
+private def needed (src : List Module) (p : Site) :=
+  let names := fnNames p.mods
+  if names.isEmpty then [] else collect src p names
+
+private theorem needed_eq (src p) : needed src p = requests src p := by
+  simp only [needed]
+  split
+  · rename_i h
+    simp [requests,collect,List.isEmpty_iff.mp h]
+  · rfl
 
 private theorem requested {src : List Module} {p : Site} {mod x k home g b}
     (im : mod ∈ p.mods) (ix : x ∈ fnNames p.mods)
@@ -401,7 +478,7 @@ private theorem requested {src : List Module} {p : Site} {mod x k home g b}
   · rename_i owner d o
     refine ⟨⟨baseOf (viewOf p.mods p.w mod [] false) owner d,!d.tparams.isEmpty,home,g,b⟩,
       List.mem_flatMap.mpr ⟨mod,im,List.mem_filterMap.mpr ⟨x,ix,?_⟩⟩,?_,rfl,rfl,rfl⟩
-    · simp [o,mb,db]
+    · simp [owners_eq,o,mb,db]
     · cases t : d.tparams.isEmpty <;> simpa [Need.selects,t] using h
   · cases h
 
@@ -426,7 +503,7 @@ private def resolves? (l : Kernel) (qs : List Site) (dest : List (Destination l 
       ∀ f, q.2.state = .done f → named (viewOf p.mods p.w mod [] false) x q.1 = true →
       ∀ m' g b, Meaning.body src mod.name x = some (m',g) → g.body = some b →
         Located l qs p f m' g b)) := do
-  let needs := requests src p
+  let needs := needed src p
   let ⟨all⟩ ← every (P := fun q : String × FnEntry => ∀ f, q.2.state = .done f →
       ∀ n ∈ needs.filter (·.selects q.1), n.ok l qs p f) p.w.fns fun (k,e) i => do
     match st : e.state with
@@ -451,7 +528,7 @@ private def resolves? (l : Kernel) (qs : List Site) (dest : List (Destination l 
   some ⟨by
     intro m im x ix q iq f st h home g b mb db
     obtain ⟨n,i,j,rfl,rfl,rfl⟩ := requested im ix h mb db
-    exact all q iq f st n (List.mem_filter.mpr ⟨i,j⟩)⟩
+    exact all q iq f st n (List.mem_filter.mpr ⟨by simpa only [needs,needed_eq] using i,j⟩)⟩
 
 def valid? (l : Kernel) (qs : List Site) (src : List Module) : Option (Shown (Valid l qs src)) := do
   let dest : List (Destination l qs) := qs.attach.reverse.map fun q => ⟨q,.mk fun _ => base? l qs q.val q.property⟩

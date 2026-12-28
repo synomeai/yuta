@@ -280,6 +280,97 @@ termination_by sizeOf ps + sizeOf t
 decreasing_by all_goals simp_wf; all_goals omega
 end
 
+namespace Syn.Free
+
+/- Build each occurrence directly in front of its successors. The same
+traversal can charge for visits and for the cells emitted at a node. -/
+variable {α : Type} (push : List Occurrence → α → α)
+
+mutual
+def visit (type : Bool) (bs : List String) (args : List Syn) : Syn → α → α
+  | .known _,z | .hole ..,z => push [] z
+  | .name _ x ts,z =>
+    push ([⟨x,type,ts,bs,some args⟩].filter (·.outside bs)) (many true bs ts z)
+  | .call _ f xs,z => push [] (visit type bs xs f (many false bs xs z))
+  | .same _ a b,z => push [] (visit false bs [] a (visit false bs [] b z))
+  | .rewrite _ _ a b,z => push [] (visit false bs [] a (visit type bs [] b z))
+  | .arrow _ _ ps t,z => push [] (params bs ps fun ys => visit true ys [] t z)
+  | .lam _ ps t,z => push [] (params bs ps fun ys => visit false ys [] t z)
+  | .tuple _ a@(.mk _ _ _ ty) b,z =>
+    push [] (opt type bs ty (visit type (if type then boundNames (.param a) ++ bs else bs) [] b z))
+  | .cases _ x eq alts,z => push [] (visit false bs [] x (arms type bs eq alts z))
+  | .bind _ _ p t x b,z =>
+    opt true bs t (visit false bs [] x
+      (push (free.pat bs p) (visit type (boundNames (.pattern p) ++ bs) [] b z)))
+def opt (type : Bool) (bs : List String) : Option Syn → α → α
+  | none,z => z
+  | some t,z => visit type bs [] t z
+def many (type : Bool) (bs : List String) : List Syn → α → α
+  | [],z => z
+  | x::xs,z => visit type bs [] x (many type bs xs z)
+def arms (type : Bool) (bs : List String) (eq : String) : List (Pat × Syn) → α → α
+  | [],z => z
+  | (p,b)::xs,z => push (free.pat bs p)
+      (visit type (boundNames (.pattern p eq) ++ bs) [] b (arms type bs eq xs z))
+def params (bs : List String) : List Param → (List String → α) → α
+  | [],k => k bs
+  | a@(.mk _ _ _ ty)::as,k => push [] (opt true bs ty (params (boundNames (.param a) ++ bs) as k))
+end
+
+variable (out : α → List Occurrence)
+  (law : ∀ xs z, out (push xs z) = xs ++ out z)
+include law in
+theorem visit_eq (t : Syn) (type bs args z) :
+    out (visit push type bs args t z) = t.freeAt type bs args ++ out z := by
+  let option := fun (a : Option Syn) => ∀ type bs z,
+    out (opt push type bs a z) = (a.toList.flatMap fun x => x.freeAt type bs []) ++ out z
+  let branch := fun (type : Bool) bs eq (a : Pat × Syn) =>
+    free.pat bs a.1 ++ a.2.freeAt type (boundNames (.pattern a.1 eq) ++ bs) []
+  revert type bs args z
+  apply Syn.rec (motive_1 := fun t => ∀ type bs args z,
+      out (visit push type bs args t z) = t.freeAt type bs args ++ out z)
+    (motive_2 := fun a => option a.ty)
+    (motive_3 := fun xs => ∀ type bs z, out (many push type bs xs z) =
+      (xs.flatMap fun x => x.freeAt type bs []) ++ out z)
+    (motive_4 := fun ps => ∀ type bs (t : Syn) z (k : List String → α), (∀ ys, out (k ys) = t.freeAt type ys [] ++ out z) →
+      out (params push bs ps k) = free.tel type bs ps t ++ out z)
+    (motive_5 := fun xs => ∀ type bs eq z, out (arms push type bs eq xs z) =
+      xs.flatMap (branch type bs eq) ++ out z)
+    (motive_6 := option)
+    (motive_7 := fun a => ∀ type bs args z,
+      out (visit push type bs args a.2 z) = a.2.freeAt type bs args ++ out z)
+    (t := t) <;> intros
+  all_goals try dsimp only [option,branch] at * <;> try assumption
+  all_goals try cases ‹Param›
+  all_goals try simp only [Param.ty] at *
+  all_goals simp [visit,opt,arms,params,many,freeAt,free.tel, *,List.append_assoc]
+  case arrow | lam => apply_assumption <;> intro <;> apply_assumption
+  case cases =>
+    rename_i p x eq alts _ _ type bs args z
+    simpa only [List.unattach_attach] using
+      (List.flatMap_subtype (l := alts.attach) (g := branch type bs eq)
+        (f := fun x => branch type bs eq x.val) (fun _ _ => rfl)).symm
+  all_goals cases ‹Option Syn› <;> simp [freeAt,free.tel,List.append_assoc]
+  all_goals apply_assumption <;> assumption
+
+def fast (type bs args t) := visit List.append type bs args t []
+
+@[csimp] theorem freeAt_eq : @freeAt = @fast := by
+  funext type bs args t
+  simpa [fast] using (visit_eq List.append id (fun _ _ => rfl) t type bs args []).symm
+
+def telescope (type bs ps t) := params List.append bs ps fun ys => fast type ys [] t
+
+@[csimp] theorem tel_eq : @free.tel = @telescope := by
+  funext type bs ps t
+  cases type
+  · simpa [freeAt,fast,telescope,visit] using
+      congrFun (congrFun (congrFun (congrFun freeAt_eq false) bs) []) (.lam {} ps t)
+  · simpa [freeAt,fast,telescope,visit] using
+      congrFun (congrFun (congrFun (congrFun freeAt_eq true) bs) []) (.arrow {} false ps t)
+
+end Syn.Free
+
 def Syn.free (type : Bool) (bound : List String) (t : Syn) := t.freeAt type bound []
 
 /-- Parameters of the surrounding function mask free uses without becoming
