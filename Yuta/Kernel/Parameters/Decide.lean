@@ -408,33 +408,7 @@ end Param
 
 namespace Param
 open UK2 UK3 Expr
-open M1.Total (reaches nf exactConversion exactJoin same)
-/-- One result for each element. Children are visited once, and what was found
-there is read by position. -/
-inductive Each {α : Type} (P : α → Type) : List α → Type where
-  | nil : Each P []
-  | cons : P x → Each P xs → Each P (x::xs)
-
-namespace Each
-variable {α β : Type} {P Q : α → Type}
-
-def build : (xs : List α) → (∀ x ∈ xs, P x) → Each P xs
-  | [],_ => .nil
-  | x::xs,f => .cons (f x (by simp)) (build xs fun y h => f y (List.mem_cons_of_mem x h))
-
-def map (f : ∀ x, P x → Q x) : {xs : List α} → Each P xs → Each Q xs
-  | _,.nil => .nil
-  | _,.cons p ps => .cons (f _ p) (ps.map f)
-
-/-- The results for arms, next to their rows and routes. -/
-def arms : (rs : List β) → (p : List γ) → {xs : List α} → Each P xs →
-    Each (fun z : β × γ × α => P z.2.2) (rs.zip (p.zip xs))
-  | [],_,_,_ => .nil
-  | _::_,[],_,_ => .nil
-  | _::_,_::_,_,.nil => .nil
-  | _::rs,_::p,_,.cons x xs => .cons x (arms rs p xs)
-end Each
-
+open M1.Total (reaches nf exactConversion exactJoin same Each)
 variable {d : Sig} {g : Ctx}
 def against (ok : Ready d) (w : Formed d g) {x a} (u : TypeOf d g a)
     (r : Answer d g x) : Decidable (Types d g x a) := by

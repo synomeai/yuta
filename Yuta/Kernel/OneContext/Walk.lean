@@ -9,7 +9,7 @@ accept. -/
 namespace OneContext
 open UK2 UK3 Expr Param
 open YutaUsage (Mode Fits Calls)
-open M1.Total (reaches nf same StableForm stableOfSettled stableUnique Rule found require thenR yields viaPi viaPair both)
+open M1.Total (Each reaches nf same StableForm stableOfSettled stableUnique Rule found require thenR yields viaPi viaPair both)
 open Via
 
 variable {D : Fams} {S : Scope} {g : Ctx}

@@ -2,14 +2,18 @@ import Yuta.Kernel.UK3.Parallel
 import Yuta.Kernel.UK2.Expansion
 
 /-! Successful closure evaluation yields a reachable, settled term. -/
-namespace UK3.Compute
-open UK2 Expr UK2.Val
+namespace UK3
+open UK2
 
-private theorem bindOK {α β : Type} {u : E α} {f : α → E β} {b : β} :
+theorem bindOK {α β : Type} {u : E α} {f : α → E β} {b : β} :
     (u >>= f) = .ok b ↔ ∃ a, u = .ok a ∧ f a = .ok b := by
   cases u <;> simp [Bind.bind,Except.bind]
-private theorem pureOK {α : Type} {a b : α} : (pure a : E α) = .ok b ↔ a = b :=
-  Except.ok.injEq a b |>.to_iff
+
+theorem pureOK {α : Type} {a b : α} : (pure a : E α) = .ok b ↔ a = b := Except.ok.injEq a b |>.to_iff
+end UK3
+
+namespace UK3.Compute
+open UK2 Expr UK2.Val
 
 /-! ### Substitutions -/
 
