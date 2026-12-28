@@ -1,9 +1,14 @@
-import Yuta.Kernel.Memory.Single
+import Yuta.Kernel.Memory.Connect
 
 /-! A stack derivation with permission to populate each reusable slot.
 Only the final allocation history needs to be related to the world. -/
 namespace Yuta.Memory
 open Model
+
+theorem runDone (n : Nat) (h : Heap) (v : Value) : run n (.done h v) = .done h v := by
+  induction n with
+  | zero => rfl
+  | succ n ih => exact ih
 
 inductive Path (share : Nat → Prop) (bs : Blocks) : Config → Config → Prop where
   | nil : Path share bs c c

@@ -1,4 +1,4 @@
-import Yuta.Kernel.Memory.Capture
+import Yuta.Kernel.Memory.Unique
 import Yuta.Kernel.OneContext.Copied
 
 /-! The type side of sharing. These statements are about kernel terms.
@@ -62,13 +62,5 @@ theorem payload {t a} (tab : Tabled D) (w : Param.Formed D.sig g) (j : Param.Typ
     obtain ⟨f,r,key,row,fields⟩ := tab.fields w sh (.conv j v.symm) (cp.join v.symm)
     refine ⟨f,r,key,row,fun q b found live => fields q b found ?_⟩
     cases z : b.mode <;> first | rfl | rw [z] at live; contradiction
-
-theorem checkedPayload {is : List Item} {t a u v} (tab : Tabled D)
-    (built : Built D is) (whole : Whole is) (ok : TermOK D (scope is) t a u)
-    (red : Star ((scope is).at_ t) v)
-    (copy : Copyable D.sig (marks []) ((scope is).at_ a)) : Payload D [] v := by
-  obtain ⟨j,sh,_⟩ := built.safe tab.table.2 ok red
-  rw [wholeCtx whole] at j sh
-  exact payload tab .nil j sh copy
 
 end Yuta.Memory

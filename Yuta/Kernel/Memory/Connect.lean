@@ -24,39 +24,7 @@ theorem TreeAt.lower {d g t r} (er : TreeAt d g t r) : Erase d g t r.lower := by
   | empty => exact .empty
   | cons _ _ x xs => exact .cons x xs
 
-theorem Erase.tree {d g t e} (er : Erase d g t e) : ∃ r, TreeAt d g t r ∧ r.lower = e := by
-  induction er using Erase.rec
-    (motive_2 := fun g ms xs es _ => ∃ rs, ArgsOf d g ms xs rs ∧ rs.lower = es)
-    (motive_3 := fun g k cs es _ => ∃ rs, MethodsOf d g k cs rs ∧ rs.lower = es) with
-  | var => exact ⟨_,.var,rfl⟩
-  | univ => exact ⟨_,.univ,rfl⟩
-  | pi => exact ⟨_,.pi,rfl⟩
-  | sigma => exact ⟨_,.sigma,rfl⟩
-  | fam => exact ⟨_,.fam,rfl⟩
-  | lam _ ih => obtain ⟨_,z,rfl⟩ := ih; exact ⟨_,.lam z,rfl⟩
-  | pack v _ ih => obtain ⟨_,z,rfl⟩ := ih; exact ⟨_,.pack v z,rfl⟩
-  | intro k j _ ih => obtain ⟨_,z,rfl⟩ := ih; exact ⟨_,.intro k j z,rfl⟩
-  | app j v _ _ l r =>
-    obtain ⟨_,x,rfl⟩ := l; obtain ⟨_,y,rfl⟩ := r; exact ⟨_,.app j v x y,rfl⟩
-  | split j v _ _ l r =>
-    obtain ⟨_,x,rfl⟩ := l; obtain ⟨_,y,rfl⟩ := r; exact ⟨_,.split j v x y,rfl⟩
-  | elim k p b _ _ l r =>
-    obtain ⟨_,x,rfl⟩ := l; obtain ⟨_,y,rfl⟩ := r; exact ⟨_,.elim k p b x y,rfl⟩
-  | nil => exact ⟨_,.nil,rfl⟩
-  | skip m _ ih => obtain ⟨_,z,rfl⟩ := ih; exact ⟨_,.skip m z,rfl⟩
-  | keep m _ _ l r =>
-    obtain ⟨_,x,rfl⟩ := l; obtain ⟨_,y,rfl⟩ := r; exact ⟨_,.keep m x y,rfl⟩
-  | empty => exact ⟨_,.empty,rfl⟩
-  | cons _ _ l r =>
-    obtain ⟨_,x,rfl⟩ := l; obtain ⟨_,y,rfl⟩ := r; exact ⟨_,.cons x y,rfl⟩
-
 variable {D : Fams} {is : List Item} {t a : Expr} {u : Uses}
-
-theorem treeExists (tab : Tabled D) (b : Built D is) (full : Whole is)
-    (ok : TermOK D (scope is) t a u) : ∃ r, TreeOf D.sig ((scope is).at_ t) r := by
-  obtain ⟨_,_,er,_⟩ := compiled tab.table.2 b full ok
-  obtain ⟨r,g,_⟩ := er.tree
-  exact ⟨r,g⟩
 
 theorem certify {r world v terms ty w}
     (er : TreeOf D.sig ((scope is).at_ t) r)

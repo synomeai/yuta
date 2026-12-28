@@ -1,4 +1,4 @@
-import Yuta.Kernel.Memory.Single
+import Yuta.Kernel.Memory.Frontend
 import Yuta.Kernel.Memory.Direct
 import Yuta.Kernel.Memory.Readback
 
@@ -37,13 +37,12 @@ theorem Realizes.owned {s t w v names ty tree} (er : TreeOf s t tree)
   exact ⟨names,ty,⟨tree,w,v,er,rfl,ev,tw,fun n => (links n).1⟩,fun n => ⟨⟨w,tw,(links n).1⟩,(links n).2,fun _ _ e =>
     uniqueReference tr.scheduled n (fun l _ => (links l).2) e⟩⟩
 
-theorem nullaryBack {share k j w v}
-    (ev : Eval share [] [] (.node k j [] .nil) w [] v) :
-    Realizes share (Tree.node k j [] .nil).lower.program w v := by
-  cases ev with
-  | node args =>
-    cases args
-    exact single share rfl (.intro (k := k) (j := j)) .node rfl
+theorem singletonTyped {s o x A} (desc : Describes s (fun _ => x) o x)
+    (j : Param.Types s [] x A) : TypedWorld s [o] (fun _ => x) (fun _ => A) := by
+  intro i c e
+  cases i <;> simp at e
+  subst c
+  exact ⟨desc,j⟩
 
 namespace Token
 def base : Fams := { sig := {} }
@@ -67,7 +66,7 @@ theorem own : Owned data.sig value p := by
   have er : TreeOf data.sig value tree := .intro found (r := ⟨[],[]⟩) rfl .nil
   have ev : Eval (shareAt data.sig (fun _ => ty)) [] [] tree [obj] [] (.ptr 0) :=
     .node .nil rfl (by simp [Grant,Object.slots,paintValues])
-  exact Realizes.owned er ev tw (nullaryBack ev)
+  exact Realizes.owned er ev tw (evalTrace ev)
 
 theorem live : cell (heapOf (run 1 (init p))) 0 = some ⟨.node "Token" 0,[],none⟩ := rfl
 

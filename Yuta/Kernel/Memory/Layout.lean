@@ -83,8 +83,6 @@ theorem Layout.write (q : Layout g r xs) (hit : r[i]? = some (some x)) (f : Fetc
 
 theorem SlotsOK.append (a : SlotsOK s xs) (b : SlotsOK s ys) : SlotsOK s (xs ++ ys) :=
   fun x m => (List.mem_append.mp m).elim (a x) (b x)
-theorem SlotsOK.left (a : SlotsOK s (xs ++ ys)) : SlotsOK s xs :=
-  fun _ m => a _ (List.mem_append_left _ m)
 theorem SlotsOK.right (a : SlotsOK s (xs ++ ys)) : SlotsOK s ys :=
   fun _ m => a _ (List.mem_append_right _ m)
 theorem SlotsOK.cons (a : SlotsOK s xs) (b : Allows s x.mode x.val) : SlotsOK s (x::xs) := by

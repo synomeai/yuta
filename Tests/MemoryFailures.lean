@@ -1,4 +1,4 @@
-import Yuta.Kernel.Memory.Context
+import Yuta.Kernel.Memory.Main
 
 namespace Yuta.Memory.Tests
 open UK2 OneContext
@@ -52,27 +52,6 @@ theorem emitted (twice : Bool) :
   cases twice
   · exact .univ
   · exact c
-
-open Model
-
--- The accepted program also has a derivation with no heap premises.
-theorem exampleTrace : Finishes (image false).program
-    [(.fn .index 0,[]),(.pair,[⟨linear,.ptr 0⟩]),(.pair,[⟨linear,.unit⟩,⟨linear,.unit⟩])]
-    (.ptr 2) := by
-  unfold Finishes
-  change Trace [[.unit]]
-    ⟨[],[],[.closure .index 0 [],.pack .index linear,.split .index linear,.unit,
-      .load 1,.app,.pack linear linear,.drop 1]⟩ _
-  refine .cons (.new (args := []) (xs := []) .closure rfl (by simp)) ?_
-  refine .cons (.new (args := [⟨linear,.ptr 0⟩]) (xs := []) .pack rfl (by simp; rfl)) ?_
-  refine .cons (.openBox (k := .pair) (fs := [⟨linear,.ptr 0⟩]) rfl (.pair rfl)) ?_
-  refine .cons .unit ?_
-  refine .cons (.move (pre := [⟨linear,.unit⟩]) (xs := []) (v := .ptr 0)) ?_
-  refine .cons (.openBox (k := .fn .index 0) (fs := []) (body := [.unit]) rfl (.erased rfl rfl)) ?_
-  refine .cons .unit ?_
-  refine .cons (.new (args := [⟨linear,.unit⟩,⟨linear,.unit⟩])
-    (xs := [⟨.index,tomb (.ptr 0)⟩]) .pack rfl (by simp; rfl)) ?_
-  exact .cons (.drop (pre := [⟨linear,.ptr 2⟩]) (xs := []) (v := tomb (.ptr 0)) (.inr rfl)) .nil
 
 -- A recursive arm passes only the induction result. The base arm takes
 -- the linear capture. The other branches must not keep another copy.

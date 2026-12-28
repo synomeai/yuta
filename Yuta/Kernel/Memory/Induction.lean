@@ -26,9 +26,6 @@ theorem Checked.star (q : Checked D T) (tab : Tabled D) (st : Star T U) : Checke
   ⟨⟨_,Param.multiType tab.table.2.ready.tidy q.has.choose_spec st⟩,
     multiShown tab.table.2.ready tab.table.2.plain .nil q.shown q.has st⟩
 
-theorem Future.prev {P} (q : Future b P) (e : Ext b c) : Future c P :=
-  fun _ _ h => q _ _ (e.prev h)
-
 theorem descend (st : Star T U) (next : Relation.TransGen Below V U) :
     Relation.TransGen Below V T := by
   have p := st.reds

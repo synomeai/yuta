@@ -94,16 +94,6 @@ theorem Stock.captured (q : Stock s b g σ r u f) {i : Nat} {x : Slot}
   cases get.symm.trans get'
   exact ⟨a,rest⟩
 
-theorem Stock.capOK (q : Stock s b g σ r u f) {names ty} (eq : Agrees b names ty) :
-    SlotsOK (shareAt s ty) ((selectEnv f r).filterMap id) := by
-  intro x mem
-  obtain ⟨o,atO,z⟩ := List.mem_filterMap.mp mem
-  change o = some x at z
-  subst o
-  obtain ⟨i,e⟩ := List.mem_iff_getElem?.mp atO
-  obtain ⟨_,_,_,_,p,a,_⟩ := q.captured e
-  exact p.allow eq a
-
 theorem Stock.clear (q : Stock s b g σ r u f) : Clear (burn f (selectEnv f r)) := by
   intro x mem
   obtain ⟨i,e⟩ := List.mem_iff_getElem?.mp mem

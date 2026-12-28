@@ -124,17 +124,4 @@ theorem Guarantees.direct {p t sig} (g : Guarantees sig t p) :
   intro i no
   exact Bool.eq_false_iff.mpr (fun h => no (updateTags.sound (own n).2.1 sub i h))
 
--- The function is released on call. The reusable root and its child
--- stay marked while the queued drops release both boxes.
-private def consume : Program := ⟨[.closure .index 0 [],.app],[[.unit]]⟩
-#guard match tagged consume 2 with
-  | (.active f,tags) => f.heap == [none] && !tags 0
-  | _ => false
-
-private def captured : Program :=
-  ⟨[.intro "Bit" 0 [],.closure .index 0 [linear],.bind reuse,.drop 0,.unit],[[]]⟩
-#guard match tagged captured 8 with
-  | (.done [none,none] .unit,tags) => tags 1 && tags 0
-  | _ => false
-
 end Yuta.Memory

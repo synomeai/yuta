@@ -11,11 +11,6 @@ inductive Trace (bs : List (List Op)) : Config → Config → Prop where
 
 variable {bs : List (List Op)} {c d e : Config} {h : Heap}
 
-theorem Trace.trans (x : Trace bs c d) (y : Trace bs d e) : Trace bs c e := by
-  induction x with
-  | nil => exact y
-  | cons r _ ih => exact .cons r (ih y)
-
 theorem Trace.plan (x : Trace bs c d) (endPlan : ∀ n, Plan bs n d) :
     ∀ n, Plan bs n c := by
   induction x with

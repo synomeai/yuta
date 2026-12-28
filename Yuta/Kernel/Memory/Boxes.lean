@@ -7,6 +7,19 @@ variable {D : Fams} {g : Ctx} {σ : Sub} {b : Book} {r : Rho} {u : Uses}
   {ms : List Mode} {xs : List Expr} {ts : Trees} {m n : Mode}
   {S x y A B : Expr} {fs : Stack} {s : Param.Sig} {names ty : Names}
 
+open Param in
+theorem fieldsTyped {s g seen bs xs} (h : Insts s g seen bs xs) :
+    ∀ x ∈ xs, Has s g x := by
+  induction h using Insts.rec (motive_1 := fun _ _ _ _ => True)
+    (motive_3 := fun _ _ _ _ _ _ _ _ => True) with
+  | nil => simp
+  | cons j _ _ ih =>
+    intro x mem
+    rcases List.mem_cons.mp mem with rfl|m
+    · exact ⟨_,j⟩
+    · exact ih x m
+  | _ => trivial
+
 theorem FieldsAt.children (q : FieldsAt b ms fs xs) (ok : SoundBook s b) (eq : Agrees b names ty) :
     ∀ {seen bs}, Param.Insts s [] seen bs xs → bs.map Binder.mode = ms →
     PaysFields s seen bs xs → ∀ z ∈ fs, ∀ i, z.val = .ptr i → shareAt s ty i := by
