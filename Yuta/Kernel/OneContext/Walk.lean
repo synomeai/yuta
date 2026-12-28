@@ -89,6 +89,11 @@ def withinAll (n : Nat) : List Expr → Bool
   | x::xs => within n x && withinAll n xs
 end
 
+theorem withinVars (n t) : within n t = testVars (fun d i => i < d) n t := by
+  induction t using Expr.rec (motive_2 := fun xs => ∀ n,
+      withinAll n xs = testList (fun d i => i < d) n xs) generalizing n <;>
+    simp [within,withinAll,testVars,testList, *]
+
 theorem withinSame (f : Nat → Nat → Expr) (t : Expr) : ∀ n, within n t = true → mapVars f n t = t := by
   induction t using Expr.rec (motive_2 := fun xs => ∀ n, withinAll n xs = true → xs.map (mapVars f n) = xs) with
   | var i => intro n h; simp only [within,decide_eq_true_eq] at h; simp [mapVars,h]
