@@ -67,6 +67,9 @@ structure FnEntry where
   scope : List String
   tps : List (String × TRef) := []
   state : State := .pending
+  /-- Keep the source with its references. Recovery may replace the declaration. -/
+  source : (d : FnDecl) × Thunk {xs : List String // xs = (Item.fn d).refs} :=
+    ⟨decl,Thunk.mk fun _ => ⟨_,rfl⟩⟩
   deriving Inhabited
 
 /-- A known function as conversion sees it. `small` lists, for each parameter,
