@@ -296,6 +296,23 @@ theorem placeFromIs (s : Sub) (t : Expr) : ∀ cells n, Reads s cells n → plac
   | case15 s x xs p q => rename_i h; rw [placeEach,placeAll,p _ _ h,q _ _ h]
 
 
+namespace DAG
+private def pairs : Nat → Expr → Bool
+  | 0, _ => true
+  | n+1, .sigma _ _ _ t => pairs n t
+  | _, _ => false
+
+/-- Follow the projection to its motive. Checking pays off for shorter
+groups than sharing the whole result of a substitution. -/
+private def projection (width : Nat) : Expr → Bool
+  | .lam _ _ _ e | .app e _ | .split e _ _ | .elim _ _ e _ _ => projection width e
+  | t => pairs width t
+
+def group := projection 2
+def longGroup := projection 8
+
+end DAG
+
 namespace Placing
 open UK2.Shared
 variable (s : Sub) (cs : List Cell) (n : Nat)
@@ -327,14 +344,20 @@ def run : (s : Sub) → (cs : List Cell) → (n : Nat) → (t : Expr) → Result
     ⟨.pi k b (placeFrom s cs n a) v.val,by rw [v.property,placeFrom]⟩
   | s,cs,n,t => value (visit s cs n limit t)
 
-def shared (t : Expr) := if large t then (run s cs n t).val else placeFrom s cs n t
+/-- Both linked entries and rereading keep the placed body in a thunk.
+Merge projection prefixes again after substitution and reduction. -/
+def shared (t : Expr) :=
+  if large t then (run s cs n t).val
+  else
+    let x := placeFrom s cs n t
+    if DAG.longGroup t then ShareCommon.shareCommon' x else x
 
 @[csimp] theorem shared_eq : @placeFrom = @shared := by
   funext s cs n t
   unfold shared
   split
   · exact (run s cs n t).property.symm
-  · rfl
+  · dsimp only; split <;> rfl
 end Placing
 
 def Known.place (k : Known D S) (t : Expr) : Expr := placeFrom S.sub k.cells k.depth t
@@ -931,12 +954,19 @@ def scan : (fuel : Nat) → {S : Scope} → (n : Known D S) → (t : Expr) →
       return ⟨elimW ok n.formed k p (walk ok n m) (gather ws.val) v.val,by rw [v.property,ws.property,walk]⟩
     | t => pure ⟨walk ok n t,rfl⟩
 
-/-- A projection out of a recursive group. Inspect just the path to the
-motive. A single pair has no chain of intermediate projections. -/
-def group : Expr → Bool
-  | .lam _ _ _ e | .app e _ | .split e _ _ | .elim _ _ e _ _ => group e
-  | .sigma _ _ _ (.sigma ..) => true
-  | _ => false
+/-- A projection can hide a large group from the branching test. Keep
+common prefixes when writing names, with the depth as part of the key. -/
+def writeGroup (a : UK2.Shared.Action) (f : Nat → Expr → Expr) (law : ∀ d t, a.step d t f = f d t)
+    (d : Nat) (t : Expr) :=
+  if longGroup t then (value (transform a f law limit d t)).val
+  else UK2.Shared.run a f law d t
+
+@[csimp] theorem writeGroup_eq : @UK2.Shared.run = @writeGroup := by
+  funext a f law d t
+  unfold writeGroup
+  split
+  · rw [run_eq, resultEq]
+  · rfl
 
 def cached (ok : Ready D.sig) {S : Scope} (n : Known D S) (t : Expr) :=
   if group t then (value (scan ok limit n t)).val else walk ok n t
