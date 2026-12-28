@@ -7,33 +7,44 @@ work.mkdir(parents=True, exist_ok=True)
 cases = "first same append front middle type independent error fix".split()
 
 def generated(n, kind, case):
-    # 先頭と中央以外の編集は末尾の独立な関数。型変更は利用側の型も合わせる。
+    # 定数だけの列を独立させる。他は引数を受け、鎖は 20 個ずつで区切る。
     groups = 4 if kind == "modules" else 1
     spec = kind == "spec"
     head = "data B { A; Z; } data D { K; }"
     if spec:
-        head = "Spec S { " + head + " fn source: B; }\nImpl I : S { fn source { A } }"
+        head = "Spec S { " + head + " fn source(x: B): B; }\nImpl I : S { fn source(x) { x } }"
+        if case == "type":
+            head = head.replace("source(x: B)", "source(x: B, flag: B)").replace("source(x)", "source(x, flag)")
+        if case == "front":
+            head = head.replace("source(x) { x }", "source(x) { A }")
     rows = []
     for i in range(n):
-        ty, body = "B", "A"
-        if (kind == "chain" and 0 < i < n-1 and i%20) or i == 1:
-            body = f"f{i-1}"
-        if case == "type" and i < (20 if kind == "chain" else 2):
-            ty = "D"
-            if i == 0:
-                body = "K"
-        if (case, i) in [("front",0), ("middle", n//2), ("independent",n-1)]:
-            body = "Z"
-        if case == "error" and i == n-1:
-            body = "K"
-        if spec and case == "front" and i == 0:
-            body = "A"
-            head = head.replace("source { A","source { Z")
-        if spec and i == 2:
-            body = "source"
-        rows.append(f"fn f{i}: {ty} {{ {body} }}")
-    if case == "append":
-        rows.append("fn extra: B { A }")
+        edit = (case,i) in [("front",0),("middle",n//2),("independent",n-1)]
+        wrong = case=="error" and i==n-1
+        if kind=="constants":
+            ty,body = ("D","K") if case=="type" and i==0 else ("B","Z" if edit else "A")
+            rows.append(f"fn f{i}: {ty} {{ {'K' if wrong else body} }}")
+            continue
+        # 鎖の末尾は独立。10 個ごとに一つは引数を一度だけ使う。
+        caller = (kind=="chain" and i%20 and i!=n-1) or i==1
+        once = "once " if i%10==8 else ""
+        body = "x" if once else "match x { A => Z; Z => A; }"
+        if caller and not once:
+            body = f"f{i-1}(x)"
+        if spec and i==2:
+            body = "source(x, A)" if case=="type" else "source(x)"
+        if edit and not (spec and i==0):
+            body = "match x { A => A; Z => Z; }"
+        args = once+"x: B"
+        if case=="type" and not spec:
+            if i==0:
+                args += ", flag: B"
+                body = "match flag { A => x; Z => A; }"
+            elif i==1:
+                body = "f0(x, A)"
+        rows.append(f"fn f{i}({args}): B {{ {'K' if wrong else body} }}")
+    if case=="append":
+        rows.append("fn extra: B { A }" if kind=="constants" else "fn extra(x: B): B { f0(x) }")
     result = [head] if spec else []
     for j in range(groups):
         prefix = "use S;" if spec else ("use M0;" if j else head)
@@ -41,18 +52,36 @@ def generated(n, kind, case):
         result.append(f"Library M{j} {{ {prefix}\n" + "\n".join(part) + "\n}")
     return "\n".join(result)
 
+
+def examples(name, src):
+    # 本体は同じ値を返す別の書き方。型変更では引数を一つ増やし、呼出し側も直す。
+    file, signature, call, arg, actual, body, changed = {
+        "Compiler": (0, "fn plus(", "plus(", "spare: Stack", "Bottom", "match s {", "let t: Stack = s; match t {"),
+        "Parser": (6, "fn word(", "word(", "spareStep: Step", "Out", "Got(Word(k, vs), r)", "let ws: Values = Word(k, vs); Got(ws, r)"),
+        "Codegen": (1, "fn only(", "only(", "spareCode: Code", "Absent", "Off => Absent; On => c;", "On => c; Off => Absent;"),
+    }[name]
+    front, error = src.copy(), src.copy()
+    assert body in src[file]
+    front[file] = src[file].replace(body, changed, 1)
+    error[file] = src[file].replace(body, "missingValue" if name=="Parser" else
+                                   ("match missingValue {" if name=="Compiler" else "Off => missingValue; On => c;"), 1)
+    typed = [s.replace(call, call+actual+", ").replace(signature+actual+", ", signature+arg+", ") for s in src]
+    assert signature+arg in typed[file] and any(call+actual in s for s in typed)
+    return list(zip(("first","same","front","type","error","fix"),(src,src,front,typed,error,src)))
+
+
 def workloads():
     for n in (100,1000):
-        for kind in ("chain","independent","modules","spec"):
+        for kind in ("chain","independent","modules","spec","constants"):
             yield kind+str(n), [(case,[generated(n,kind,case)]) for case in cases]
     for name, files in [
         ("Compiler", ["Compiler"]),
         ("Parser", ["Parser/"+x for x in "Grammar Action Sets Lookahead Spec Brackets Descent DescentProof".split()]),
         ("Codegen", ["Codegen/"+x for x in "Spec Direct Proof".split()])]:
         src = [Path("Examples", x+".yuta").read_text() for x in files]
-        yield name, [(case,src) for case in cases[:2]]
+        yield name, examples(name,src)
 
-base = work.parent / "yuta-6c6974df91fa15b6986779c84a595eaf293162a4"
+base = work.parent / "yuta-24324213ee976e8bd24cfaa9dfc051351353a37c"
 exe = Path(".lake/build/bin/yuta")
 
 
