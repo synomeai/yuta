@@ -1,0 +1,32 @@
+Spec Settings {
+  data Item { Theme; Lang; Sound; }
+  data Value { A; B; C; }
+  data Got { Unset; Is(Value); }
+  data State;
+  fn new: State;
+  fn set(s: State, k: Item, v: Value): State;
+  fn clear(s: State, k: Item): State;
+  fn get(s: State, k: Item): Got;
+  fn save(s: State): State;
+  fn restore(s: State): State;
+
+  fn same(k: Item, j: Item, yes: Got, no: Got): Got {
+    match (k, j) {
+      (Theme, Theme) => yes; (Lang, Lang) => yes; (Sound, Sound) => yes; _ => no;
+    }
+  }
+
+  law starts(k: Item): get(new, k) == Unset;
+  law sets(s: State, k: Item, v: Value, j: Item):
+    get(set(s, k, v), j) == same(k, j, Is(v), get(s, j));
+  law clears(s: State, k: Item, j: Item):
+    get(clear(s, k), j) == same(k, j, Unset, get(s, j));
+  law save_keeps(s: State, k: Item): get(save(s), k) == get(s, k);
+  law never_saved(k: Item): get(restore(new), k) == Unset;
+  law restores_saved(s: State, k: Item): get(restore(save(s)), k) == get(s, k);
+  law set_keeps_backup(s: State, k: Item, v: Value, j: Item):
+    get(restore(set(s, k, v)), j) == get(restore(s), j);
+  law clear_keeps_backup(s: State, k: Item, j: Item):
+    get(restore(clear(s, k)), j) == get(restore(s), j);
+  law backup_stays(s: State, k: Item): get(restore(restore(s)), k) == get(restore(s), k);
+}

@@ -1,0 +1,236 @@
+import Yuta.Surface.Search
+
+/-! Proposals only. The window is a list of visible questions with one state slot.
+A question about a successor can itself be an old field. -/
+namespace Surface.Window
+
+structure Input where
+  spec : Module
+  state : String
+  data : List DataDecl
+  ops : List FnDecl
+  laws : List FnDecl
+
+def input (all : List Module) : Option Input := do
+  let [s] := all | none
+  guard (s.role == .spec)
+  let ds := s.items.filterMap fun | .data d => some d | _ => none
+  let [x] := ds.filter (·.ctors.isNone) | none
+  guard (x.info && x.indices.isEmpty && x.tparams.isEmpty)
+  let fs := s.items.filterMap fun | .fn f => if f.body.isNone then some f else none | _ => none
+  return ⟨s,x.name,ds,fs.filter (!·.law),fs.filter (·.law)⟩
+
+def ty (p : Param) := (p.ty.map Syn.text).getD ""
+def result (d : FnDecl) := (d.out.map Syn.text).getD ""
+def Input.values (i : Input) (t : String) : Option (List String) := do
+  let cs ← (i.data.find? (·.name == t)).bind (·.ctors)
+  guard (!cs.isEmpty && cs.all (·.fields.isEmpty))
+  return cs.map (·.name)
+
+def app (f : String) (xs : List String) :=
+  if xs.isEmpty then f else f ++ "(" ++ ", ".intercalate xs ++ ")"
+
+def casesOn (x : String) (arms : List (String × String)) :=
+  "match " ++ x ++ " { " ++ String.join (arms.map fun (p,b) => p ++ " => " ++ b ++ "; ") ++ "}"
+
+def define (f : FnDecl) (body : String) :=
+  (if f.law then "law " else "fn ") ++ app f.name (f.params.map Param.name) ++ " { " ++ body ++ " }\n"
+
+structure Proposal where
+  source : String
+  notes : List String := []
+
+def Input.propose (i : Input) (ctors : String) (impl proof : List String) (notes : List String := []) : Proposal :=
+  let s := i.spec.name
+  let body := "Impl Found" ++ s ++ " : " ++ s ++ " { data " ++ i.state ++ " { " ++ ctors ++ " }\n" ++ String.join impl ++ "}\n"
+  let shown := "Proof Shown" ++ s ++ " : " ++ s ++ "(Found" ++ s ++ ") {\n" ++ String.join proof ++ "}"
+  ⟨body ++ (if proof.isEmpty then "" else shown),notes⟩
+
+def check (all : List Module) (p : Proposal) : Err (Filled build all) := do
+  let more ← reparse "window" p.source
+  let program := (← (all ++ more).mapM fun m => reparse m.name m.text).flatten
+  let checked := release (← certify build program)
+  if kept : kept all more program then return {more,program,checked,kept}
+  throw "window changed the input"
+
+def unpack : Syn → Option (String × List Syn)
+  | .name _ x [] => some (x,[])
+  | .call _ (.name _ x []) xs => some (x,xs)
+  | _ => none
+
+private def slot := ":state"
+private def put (q : Syn) (s : Syn) := q |>
+  swap fun | .name _ x [] => if x == slot then some s else none | _ => none
+
+private structure Field where
+  q : Syn
+  out : String
+
+-- From inside to outside, strip the innermost operation. Include the
+-- whole path on a closed start, even when two starts have the same tuple.
+private partial def path (i : Input) (e : Syn) : List String :=
+  match unpack e with
+  | some (f,[s]) =>
+    if i.ops.any (fun d => d.name == f && result d == i.state && ty (d.params.headD default) == i.state)
+    then f :: path i s else []
+  | _ => []
+
+private partial def terms : Syn → List Syn
+  | .same _ a b => terms a ++ terms b
+  | e@(.call _ _ xs) => e :: xs.flatMap terms
+  | _ => []
+
+private def questions (i : Input) (obs : List FnDecl) : Option (List Field) := do
+  let mut fields := []
+  for o in obs do
+    let rows ← match o.params.drop 1 with
+      | [] => some [[]]
+      | [k] => (i.values (ty k)).map (·.map fun x => [name x])
+      | _ => none
+    let mut paths := [[]]
+    for l in i.laws do
+      for e in (l.out.toList ++ l.params.filterMap Param.ty).flatMap terms do
+        let some (f,s::_) := unpack e | continue
+        if f != o.name then continue
+        let ps := path i s
+        let closed := !(s.refs []).any fun x => l.params.any fun p => p.name == x && ty p == i.state
+        for n in List.range (ps.length + (if closed then 1 else 0)) do
+          unless paths.contains (ps.take n) do paths := paths ++ [ps.take n]
+    for ps in paths do
+      let s := ps.foldr (fun f x => call f [x]) (name slot)
+      for row in rows do fields := fields ++ [Field.mk (call o.name (s::row)) (result o)]
+  return fields
+
+private partial def bindArgs (vars : List String) (a b : Syn) : Option (List (String × Syn)) := do
+  let (f,xs) ← unpack a
+  if vars.contains f && xs.isEmpty then return [(f,b)]
+  let (g,ys) ← unpack b
+  guard (f == g && xs.length == ys.length)
+  return (← (xs.zip ys).mapM fun (x,y) => bindArgs vars x y).flatten
+
+private def readCell (i : Input) (fields : List Field) (f : FnDecl) (w : Field) : Option String := do
+  let args := f.params.map (name ·.name)
+  let target ← put w.q (call f.name args)
+  let old := f.params.find? (ty · == i.state)
+  let read := fun (e : Syn) => do
+    let p ← old
+    let j ← fields.findIdx? fun v => (put v.q (name p.name)).any (·.text == e.text)
+    return name s!"w{j}"
+  if let some v := read target then return v.text
+  i.laws.findSome? fun l => do
+    let .same _ a b ← l.out | none
+    let env ← bindArgs (l.params.map Param.name) a target
+    guard (env.length == l.params.length && (env.map Prod.fst).eraseDups.length == env.length)
+    let rhs ← swap (fun | .name _ x [] => env.lookup x | _ => none) b
+    let body ← swap read rhs
+    guard (!old.any fun p => (body.refs []).contains p.name)
+    return body.text
+
+def direct (i : Input) : Option Proposal := do
+  let obs := i.ops.filter (result · != i.state)
+  guard (!obs.isEmpty && obs.all fun o => o.params.head?.any (ty · == i.state))
+  let fields ← questions i obs
+  let pat := app i.state (fields.zipIdx.map fun (_,j) => s!"w{j}")
+  let split := fun (ps : List Param) (body : String) =>
+    match ps.find? (ty · == i.state) with
+    | some p => casesOn p.name [(pat,body)]
+    | none => body
+  let impl ← i.ops.mapM fun f => do
+    let body ← if result f == i.state then do
+      pure (app i.state (← fields.mapM (readCell i fields f)))
+    else do
+      let lookup := fun (xs : List Syn) => do
+        let j ← fields.findIdx? (·.q.text == (call f.name (name slot::xs)).text)
+        return s!"w{j}"
+      match f.params.drop 1 with
+      | [] => lookup []
+      | [k] => do pure (casesOn k.name (← (← i.values (ty k)).mapM fun c => return (c,← lookup [name c])))
+      | _ => none
+    return define f (split f.params body)
+  let proof ← i.laws.mapM fun l => do
+    let .same _ a _ ← l.out | none
+    let (_,xs) ← unpack a
+    let mut body := "refl"
+    for x in xs.drop 1 do
+      if let some p := l.params.find? (·.name == x.text) then
+        body := casesOn p.name ((← i.values (ty p)).map (·,body))
+    return define l (split l.params body)
+  return i.propose (app i.state (fields.map Field.out) ++ ";") impl proof
+
+end Surface.Window
+
+namespace Surface.Window
+
+-- Relational tables: constructor indices are sparse rows
+-- (input, observation, reply, successor observation).
+def relation (i : Input) : Option Proposal := do
+  let [l] := i.laws | none
+  let (r,[_,_,_,_]) ← l.out.bind unpack | none
+  let cs ← (i.data.find? (·.name == r)).bind (·.ctors)
+  let [step] := i.ops.filter (·.params.length == 2) | none
+  let [obs] := i.ops.filter (·.params.length == 1) | none
+  let [s,o] := step.params.map Param.name | none
+  let [x,y] := l.params.map Param.name | none
+  let states ← i.values (result obs)
+  let inputs ← i.values (ty (step.params.getLast?.getD default))
+  guard (states.length * inputs.length * cs.length ≤ 100000)
+  let rows ← cs.mapM fun c => do
+    guard c.fields.isEmpty
+    let (_, [a,b,v,t]) ← c.result.bind unpack | none
+    return (a.text,b.text,v.text,t.text,c.name)
+  let mut notes := []
+  let mut moves := []
+  let mut proofs := []
+  for b in states do
+    let mut choices := []
+    let mut evidence := []
+    for a in inputs do
+      let (_,_,v,t,h)::rest := rows.filter (fun z => z.1 == a && z.2.1 == b) | none
+      let answers := (rest.map fun (_,_,u,d,_) => (u,d)).eraseDups.filter (· != (v,t))
+      unless answers.isEmpty do
+        let options := ((v,t)::answers).map fun (u,d) => s!"({u}, {d})"
+        notes := notes ++ [s!"{step.name}({b}, {a}) may be {" or ".intercalate options}, chose {h}"]
+      choices := choices ++ [(a,"(" ++ v ++ ", " ++ app i.state [t] ++ ")")]
+      evidence := evidence ++ [(a,h)]
+    moves := moves ++ [(b,casesOn o choices)]
+    proofs := proofs ++ [(b,casesOn y evidence)]
+  let openState := fun z body => casesOn z [(app i.state ["w"],body)]
+  let get := define obs (openState (obs.params.headD default).name "w")
+  let act := define step (openState s (casesOn "w" moves))
+  let proof := define l (openState x (casesOn "w" proofs))
+  return i.propose (app i.state [result obs] ++ ";") [get,act] [proof] notes
+
+end Surface.Window
+
+namespace Surface.Window
+
+def outside (all : List Module) : String := Id.run do
+  let [s] := all | return "requires a single Spec"
+  let ds := s.items.filterMap fun | .data d => some d | _ => none
+  let hidden := (ds.filter (·.ctors.isNone)).map DataDecl.name
+  let fs := s.items.filterMap fun | .fn f => some f | _ => none
+  let laws := fs.filter (·.law)
+  for l in laws do
+    let vars := l.params.filter fun p => hidden.contains (ty p)
+    if vars.length > 1 then return s!"{l.name} quantifies over multiple hidden values"
+    if let some (.same _ a b) := l.out then
+      for t in [a,b] do
+        if let some (f,_) := unpack t then
+          if vars.any (·.name == f) || fs.any (fun d => d.name == f && hidden.contains (result d)) then
+            return s!"{l.name} equates hidden states"
+    let used := (Item.fn l).refs
+    for d in ds do
+      if (d.ctors.getD []).any (fun c => c.fields.any (ty · == d.name)) &&
+          (used.contains d.name || fs.any fun f => used.contains f.name && result f == d.name) then
+        return s!"{l.name} uses recursive visible type {d.name}"
+  for f in fs.filter (!·.law) do
+    if (f.params.filter (fun p => hidden.contains (ty p))).length > 1 then return s!"{f.name} takes multiple states"
+  if hidden.length != 1 then return s!"requires one hidden type, found {hidden.length}"
+  return "unsupported law or operation form in " ++ ", ".intercalate (laws.map FnDecl.name)
+
+def propose (all : List Module) : Option (Proposal × Filled build all) := do
+  let i ← input all
+  let p ← direct i <|> relation i
+  return (p,← (check all p).toOption)
+
+end Surface.Window
