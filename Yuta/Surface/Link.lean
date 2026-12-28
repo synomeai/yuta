@@ -1,3 +1,4 @@
+import Yuta.Surface.LinkIndex
 import Yuta.Surface.Check
 import Yuta.Surface.Observation
 import Yuta.Surface.Resolve
@@ -165,24 +166,24 @@ def splitParts (all : List Module) (diagnose := false) : Err (List Part) := (spl
 def addPart (out : World) (p : Part) (linkAll : World → World → Err Linking := linkAll) : Err (World × Placed) := do
   let w := p.world
   let out := {out.learn w with
-    types := out.types ++ w.types.filter fun (k,_) => !out.types.any (·.1 == k)
+    types := Fresh.merge out.types w.types
     fillers := (out.fillers ++ w.fillers).eraseDups
     base := match out.base,w.base with
       | some a,some b => some {a with
-          types := a.types ++ b.types.filter fun (k,_) => !a.types.any (·.1 == k)
-          fns := a.fns ++ b.fns.filter fun (k,_) => !a.fns.any (·.1 == k)}
+          types := Fresh.merge a.types b.types
+          fns := a.fns ++ LinkIndex.fresh Prod.fst Prod.fst a.fns b.fns}
       | a,b => a.or b}
   let {out, names, fills, ..} ← linkAll w out
   -- A part leaves alone what it does not use of the other modules.
   let made := (w.fns.filter fun (k,_) => names.consts.getD k k == k).map fun (k,e) => (k,names.entry out e)
   let isDone := fun (e : FnEntry) => e.state matches .done _
   let done := out.fns.filter (isDone ·.2)
-  let done := done ++ made.filter fun (k,e) => isDone e && !done.any (·.1 == k)
-  let fns := out.fns ++ made.filter fun (k,_) => !out.fns.any (·.1 == k)
+  let done := done ++ LinkIndex.fresh Prod.fst Prod.fst done (made.filter (isDone ·.2))
+  let fns := out.fns ++ LinkIndex.fresh Prod.fst Prod.fst out.fns made
   let shapes := w.shapes.map (names.shape out)
   return ({out with
-    fns := (fns.filter fun (k,_) => !done.any (·.1 == k)) ++ done
-    shapes := out.shapes ++ shapes.filter fun f => !out.shapes.any (·.key == f.key)},⟨p,names,fills⟩)
+    fns := LinkIndex.fresh Prod.fst Prod.fst done fns ++ done
+    shapes := out.shapes ++ LinkIndex.fresh Shape.key Shape.key out.shapes shapes},⟨p,names,fills⟩)
 
 /-- Put the checked parts together, fillers before their users. -/
 def link (parts : List Part) : Err (World × List Placed) := do
