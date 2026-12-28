@@ -1,0 +1,91 @@
+Library Probe {
+  use Word; use Bytes; use Row;
+  type State { Empty; Full(Byte); }
+  fn save(s: State): State { match s { Empty => Empty; Full(x) => Full(flipByte(x)); } }
+  fn read(s: State): Byte { match s { Empty => B(0,0,0,0,0,0,0,0); Full(x) => x; } }
+  fn k(index s: State, x: Byte): Byte { x }
+  fn later(s: State): (Byte -> Byte, State) { (k(save(s)), s) }
+  fn readAfter(s: State, x: Byte): Byte { let y = k(save(s), x); read(s) }
+  fn write(s: State, x: Byte): (Byte, State) { (k(save(s), x), save(s)) }
+  fn back(s: State, x: Byte): (Byte, State) { (k(save(save(s)), x), s) }
+  fn local(s: State, x: Byte): (Byte, State) { let index t = save(s); (k(t, x), s) }
+  fn kr(index r: Row, x: Byte): Byte { x }
+  fn change(r: Row): Row { match r { Stop => Stop; Then(x, q) => Then(flipByte(x), q); } }
+  fn rows(r: Row, b: Bit): (Byte -> Byte, Row) { match b { 0 => (kr(change(r)), r); 1 => (kr(r), r); } }
+  fn rowTest(a: Bytes, x: Byte, flag: Bit): Bytes {
+    let (f, r) = rows(fill(a, Stop), flag); done(r, More(f(x), End))
+  }
+  fn num(index a: Byte, b: Byte): Byte { b }
+  fn numeric(x: Byte): Byte { num(flipByte(x), x) }
+  fn g(ghost a: Byte, b: Byte): Byte { b }
+  fn ghostTest(x: Byte): Byte { g(flipByte(x), x) }
+  data N { Z; S(N); }
+  fn slow(n: N, s: State): State { match n { Z => s; S(m) => slow(m, save(s)); } }
+  fn deep(n: N, s: State): (Byte -> Byte, State) { (k(slow(n, s)), s) }
+  fn loop(n: N, index a: State, s: State): State {
+    match n { Z => s; S(m) => loop(m, save(s), s); }
+  }
+  fn recTest(n: N, s: State): State { loop(n, save(s), s) }
+  fn poly[T](index s: State, x: T): T { x }
+  fn polyTest(s: State, a: Bytes): (Bytes, State) { (poly[Bytes](save(s), a), s) }
+  fn partial[T](x: T, index s: State, b: Byte): T { x }
+  fn keep(a: Bytes, s: State): (Byte -> Bytes, State) { (partial[Bytes](a, save(s)), s) }
+  type E { E(erase State, Byte); }
+  fn erased(erase s: State, b: Byte): E { E(s, b) }
+  fn eTest(erase s: State): type Byte -> E { erased(save(s)) }
+  fn gTest(x: Byte): Byte -> Byte { g(flipByte(x)) }
+  type C { C(index State, ghost Byte, State); }
+  fn ctor(s: State, x: Byte): C { C(save(s), flipByte(x), s) }
+  fn pair(s: State): (index State, State) { (save(s), s) }
+  law eq(index s: State): s == s { refl }
+  fn proof(index s: State, p: s == s, x: Byte): Byte { x }
+  fn lawTest(s: State, x: Byte): (Byte, State) { (proof(save(s), eq(save(s)), x), s) }
+  data F { F((index State, Byte) -> Byte); }
+  fn ptr(f: F, s: State, b: Byte): (Byte, State) { match f { F(h) => (h(save(s), b), s); } }
+  fn mk: F { F(k) }
+  fn eraseTest(x: Byte): (type Byte -> E, Byte) { (erased(save(Full(x))), x) }
+  fn ghostPartial(x: Byte): (Byte -> Byte, Byte) { (g(flipByte(x)), x) }
+  fn letGhost(x: Byte): Byte { let ghost a = flipByte(x); g(a, x) }
+  fn letErase(x: Byte): E { let erase a = save(Full(x)); erased(a, x) }
+  fn plain(x: Byte): (Byte, Byte) { let a = flipByte(x); (g(a, x), x) }
+  fn capture(s: State): (Byte -> Byte, State) { (fn(x) { k(save(s), x) }, s) }
+  fn via(x: Byte, b: Bit): Byte { match b { 0 => num(flipByte(x), x); 1 => x; } }
+  fn pairG(x: Byte): (ghost Byte, Byte) { (flipByte(x), x) }
+  fn pairE(x: Byte): (erase State, Byte) { (save(Full(x)), x) }
+  fn useFn(f: Byte -> Byte, x: Byte): Byte { f(x) }
+  fn useBytes(f: Byte -> Bytes, x: Byte): Bytes { f(x) }
+  fn useE(f: type Byte -> E, x: Byte): E { f(x) }
+  fn measure(n: N, s: State, x: Byte): (Byte, State) { let (f, t) = deep(n, s); (f(x), t) }
+  fn repeat(n: N, index a: Byte, x: Byte): Byte {
+    match n { Z => x; S(m) => repeat(m, flipByte(x), x); }
+  }
+  fn rep(n: N, x: Byte): Byte { repeat(n, flipByte(x), x) }
+  fn mixed(index i: State, erase e: State, ghost g: Byte, b: Byte): E { E(e, b) }
+  data Mixed { Mixed((index State, erase State, ghost Byte, Byte) -> E); }
+  fn makeMixed: Mixed { Mixed(mixed) }
+  fn indirect(f: Mixed, x: Byte): E {
+    match f { Mixed(h) => h(save(Full(x)), save(Full(x)), flipByte(x), x); }
+  }
+  fn recur(n: N, index i: State, erase e: State, ghost g: Byte, b: Byte): E {
+    match n { Z => E(e, b); S(m) => recur(m, save(i), save(e), flipByte(g), b); }
+  }
+  fn allModes(n: N, x: Byte): E { recur(n, save(Full(x)), save(Full(x)), flipByte(x), x) }
+  fn generic[T](index i: State, erase e: State, ghost g: Byte, b: T): (E, T) {
+    (E(e, B(0,0,0,0,0,0,0,1)), b)
+  }
+  fn generics(x: Byte, a: Bytes): (E, Bytes) { generic[Bytes](save(Full(x)), save(Full(x)), flipByte(x), a) }
+  fn kOnly(index s: State): Byte { B(0,0,0,0,0,0,0,1) }
+  fn single(s: State): (Byte, State) { (kOnly(save(s)), s) }
+  law geq(ghost a: Byte): a == a { refl }
+  fn see(index a: Byte, p: a == a, x: Byte): Byte { x }
+  fn ghostLaw(x: Byte, s: State): (Byte, State) { (see(flipByte(x), geq(flipByte(x)), x), s) }
+  fn select[T](index i: State, b: Bit, x: T, y: T): T { match b { 0 => x; 1 => y; } }
+  fn layout(s: State, b: Bit, a: Bytes, x: Byte): (Bytes, Byte, State) {
+    (select[Bytes](save(s), b, a, End), select[Byte](save(s), b, x, B(0,0,0,0,0,0,0,0)), s)
+  }
+  // Exceed the inlining threshold with a term whose value is erased.
+  fn large(index i: State, s: State, x: Byte): (Byte, State) {
+    (k(save(save(save(save(save(save(save(save(save(save(save(save(save(save(save(save(save(save(save(save(save(save(save(save(save(save(save(save(save(save(save(s))))))))))))))))))))))))))))))), x), s)
+  }
+  fn separate(s: State, x: Byte): (Byte, State) { large(save(s), s, x) }
+}

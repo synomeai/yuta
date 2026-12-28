@@ -1,7 +1,7 @@
 """Run the tests of the language: python3 Tests/run.py [NAME ...]
 
 First `lake build yuta Tests source-meaning one-link one-parser round-trip host
-qualified`. With names, only the tests that contain one of them. About ten minutes on four cores."""
+qualified fast-forms compiled yuta-wasm`. With names, only the tests that contain one of them. About ten minutes on four cores."""
 import concurrent.futures
 import pathlib
 import subprocess
@@ -27,6 +27,15 @@ TESTS = [
     [sys.executable, "Tests/outside.py"],
     [sys.executable, "Tests/long.py"],
     [sys.executable, "Tests/tools.py"],
+    [sys.executable, "Tests/tools.py", "wasm"],
+    [sys.executable, "Tests/worker.py"],
+    [sys.executable, "Tests/compiled.py"],
+    [sys.executable, "Tests/typed_random.py"],
+    [sys.executable, "Tests/rows.py"],
+    [sys.executable, "Tests/seek.py"],
+    [sys.executable, "Tests/found.py"],
+    [sys.executable, "Tests/deep.py"],
+    [BIN + "fast-forms"],
     [sys.executable, "Tests/spec_parts.py"],
     [sys.executable, "Tests/pieces.py"],
     [sys.executable, "Tests/one_limits.py"],

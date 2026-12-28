@@ -1,0 +1,16 @@
+Library Once {
+  use Word;
+  data Bit { Zero; One; }
+  data N { 0; S(N) = 1; }
+  type Box { Nil; Box(U64); }
+  fn first(t: Box, x: U64): Box { t }
+  fn other(t: Box, x: U64): Box { t }
+  fn loop(n: N, t: Box, b: Bit): Box {
+    match n {
+      0 => t;
+      S(k) => let f: type U64 -> Box = match b { Zero => first(t); One => other(t); };
+        match f(0) { Nil => loop(k, Box(1), b); Box(x) => loop(k, Box(add(x, 1)), b); };
+    }
+  }
+  fn bench(n: N, b: Bit): Box { loop(n, Nil, b) }
+}

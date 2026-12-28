@@ -51,6 +51,21 @@ root = "Tests.Host.Cost"
 name = "host-speed"
 root = "Tests.Host.Speed"
 
+# The ways that `Fast.find` finds against the code.
+[[lean_exe]]
+name = "fast-forms"
+root = "Tests.FastForms"
+
+# The compiler to WebAssembly (UK-H54).
+[[lean_exe]]
+name = "yuta-wasm"
+root = "Tests.Host.Wasm"
+
+[[lean_exe]]
+name = "compiled"
+root = "Tests.Compiled"
+
+
 # Searches for counterexamples to the theory of one context.
 [[lean_exe]]
 name = "one-context"

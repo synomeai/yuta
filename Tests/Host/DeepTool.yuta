@@ -1,0 +1,17 @@
+// Main.flips constructs More after the recursive call returns.
+Impl DeepTool : Tool {
+  use Main;
+  data State { Reading; Writing(Bytes); Closing; Ended(Byte); }
+  fn start(arg) { Reading }
+  fn turn(s) {
+    match s { Reading => Ask(Read); Writing(b) => Ask(Write(b)); Closing => Ask(Commit); Ended(n) => Stop(n); }
+  }
+  fn next(s, a) {
+    match s {
+      Reading => match a { Got(b) => Writing(flips(b)); Eof => Closing; _ => Ended(1); };
+      Writing(b) => match a { Done => Reading; _ => Ended(1); };
+      Closing => match a { Done => Ended(0); _ => Ended(1); };
+      Ended(n) => Ended(n);
+    }
+  }
+}

@@ -1,0 +1,16 @@
+// The first byte everywhere, and what was written since, the last first.
+Impl Log : Array {
+  type Array(n: Nat) { All(index n: Nat, Byte): Array(n); Write(index n: Nat, Nat, Byte, Array(n)): Array(n); }
+  fn make(n, x) { All(n, x) }
+  fn free(n, a) { match a { All(m, x) => Done; Write(m, j, x, r) => free(m, r); } }
+  fn pick(b: Bit, x: Byte, y: Byte): Byte { match b { 0 => y; 1 => x; } }
+  fn put(index n: Nat, j: Nat, x: Byte, b: Bit, once g: Got(n)): Got(n) { match g { Got(k, y, s) => Got(k, pick(b, x, y), Write(k, j, x, s)); } }
+  fn look(index n: Nat, a: Array(n), i: Nat): Got(n) {
+    match a {
+      All(m, x) => Got(m, x, All(m, x));
+      Write(m, j, x, r) => put(m, j, x, equal(i, j), look(m, r, i));
+    }
+  }
+  fn get(i, n, a, p) { look(n, a, i) }
+  fn set(i, x, n, a, p) { Write(n, i, x, a) }
+}

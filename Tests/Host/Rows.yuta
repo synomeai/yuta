@@ -1,0 +1,15 @@
+// Recursions on bytes, for Tests/rows.py.
+Library Main {
+  use Word; use Bytes;
+  fn sum(a: Bytes, s: U64): U64 { match a { End => s; More(x, r) => sum(r, add(s, U64(0, 0, 0, 0, 0, 0, 0, x))); } }
+  fn flips(a: Bytes): Bytes { match a { End => End; More(x, r) => More(flipByte(x), flips(r)); } }
+  fn rev(a: Bytes, b: Bytes): Bytes { match a { End => b; More(x, r) => rev(r, More(x, b)); } }
+  fn cat(a: Bytes, b: Bytes): Bytes { match a { End => b; More(x, r) => More(x, cat(r, b)); } }
+  fn newline(b: Byte): Bit { match b { 10 => 1; _ => 0; } }
+  fn find(a: Bytes): Bytes { match a { End => End; More(x, r) => match newline(x) { 1 => a; 0 => find(r); }; } }
+  fn nth(a: Bytes, i: U64): Byte { match a { End => 0; More(x, r) => match less(i, 1) { 1 => x; 0 => nth(r, sub(i, 1)); }; } }
+  fn set(a: Bytes, i: U64, v: Byte): Bytes { match a { End => End; More(x, r) => match less(i, 1) { 1 => More(v, r); 0 => More(x, set(r, sub(i, 1), v)); }; } }
+  fn bump(x: Byte): Byte { let (c, s) = addByte(x, 1, 0); s }
+  // Counts each byte of `a` in the table `t`.
+  fn hist(a: Bytes, t: Bytes): Bytes { match a { End => t; More(x, r) => let i = U64(0, 0, 0, 0, 0, 0, 0, x); hist(r, set(t, i, bump(nth(t, i)))); } }
+}

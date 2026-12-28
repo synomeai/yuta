@@ -16,7 +16,7 @@ def main (args : List String) : IO Unit := do
   let (m,es) ← ok (Fast.entries s k.families k.module.items)
   let names := w.env.log.filterMap fun (e,_) => match e with | .const n _ _ => some n | _ => none
   let t2 ← IO.monoMsNow
-  for (n,e) in names.zip es.toList do if let some o := e.way then IO.println s!"{n}: {match o with | .add .. => "add" | .plus .. => "plus" | .flip .. => "flip" | .step .. => "step"}"
+  for (n,e) in names.zip es.toList do if let some o := e.way then IO.println s!"{n}: {o.show}"
   let get := fun n => ((names.zip es.toList).lookup n).getD default |>.value
   let list := (s.findIdx? fun x => x.kind matches .list ..).getD 0
   let data ← IO.FS.readBinFile path

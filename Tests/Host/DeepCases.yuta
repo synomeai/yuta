@@ -1,0 +1,16 @@
+Library Cases {
+  data N { 0; S(N) = 1; }
+  data Bit { Off; On; }
+  fn count(n: N): N { match n { 0 => 0; S(k) => S(count(k)); } }
+  fn pick(b: Bit, y: N): N { match b { Off => 7; On => y; } }
+  fn test(n: N, b: Bit): N { pick(b, match n { 0 => 0; S(k) => count(k); }) }
+  data Depth { Z; D(Depth); }
+  fn loop(m: Depth, n: N, b: Bit): N { match m { Z => test(n, b); D(k) => S(loop(k, n, b)); } }
+  fn seven(b: Bit): N { 7 }
+  data Box { Wrap(Bit -> N); }
+  fn useBox(v: Box): N { match v { Wrap(f) => S(f(Off)); } }
+  fn reverse(n: N): N { useBox(match n { 0 => Wrap(seven); S(k) => Wrap(seven); }) }
+  fn ov(n: N, b: Bit): N { test(S(n), b) }
+  fn ovLoop(m: Depth, n: N, b: Bit): N { loop(m, S(n), b) }
+  fn ovRev(n: N): N { reverse(S(n)) }
+}
