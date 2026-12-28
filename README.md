@@ -8,7 +8,7 @@ Yuta is a programming language for proving that code meets its specification, in
 
 - **Dependent types** let you express specifications as types and write programs and proofs in the same language.
 - **Linear types** let you require exactly one use of a resource, such as a memory block, at compile time.
-- **Referential transparency (in progress)** means replacing an expression with its value preserves program behavior. [Lean 4 proofs](research/SharedEvaluation.lean) establish conditions for sharing a computed value. The general proof for Yuta is still in progress.
+- **Referential transparency** means replacing an expression with its value preserves program behavior. Lean 4 proofs cover substitution in the kernel and, [under stated conditions](#referential-transparency), in source programs. [Further proofs](research/SharedEvaluation.lean) establish conditions for sharing a computed value.
 
 ## Properties proved in Yuta
 
@@ -41,6 +41,21 @@ These are proposed verification goals.
 
 You can keep a specification (`Spec`) fixed and write a proof (`Proof`) for each implementation (`Impl`). In the [file format example](Examples/Format), two implementations upgrade a V1 header to V2 while preserving the payload.
 
+## Referential transparency
+
+If `id` is the identity function, replacing the right-hand side of `let x = id(A); f(x)` with `A` does not change the result. Yuta justifies such replacements by reduction in its kernel.
+
+**If two terms reduce to a common term, then substituting each of them into the same body also gives results that reduce to a common term.** This also holds when the variable occurs in the result type. It follows from [`joinOpen`](Yuta/Kernel/OneContext/Conversion.lean) in the kernel.
+
+For source programs, two theorems are proved in Lean, under conditions on reading in a closed world and on name binding.
+
+- `acceptedSubstitution`: when two expressions of the same type are bound by `let`, their agreement under kernel reduction carries over to the body and its result type.
+- `acceptedInline`: when a `let` binding can be removed without changing what its variables refer to, the expressions before and after have the same kernel term and type.
+
+These theorems do not guarantee that type inference and usage checking succeed again after an arbitrary rewrite. See the [assumptions and scope](Yuta/Surface/Transparency/README.md) and the [Lean theorems](Yuta/Surface/Transparency/Substitution/Accepted.lean).
+
+`yuta run` compares the result computed by the kernel with the output of the execution machine. A separate [evaluator](Tests/SourceProof/Meaning.lean) that runs source programs directly and compares them with the kernel is used only in tests.
+
 ## Build and verify
 
 Yuta is a research preview. Install [elan](https://github.com/leanprover/elan), then run the following commands.
@@ -54,5 +69,14 @@ lake build -q
 ```
 
 To compile a checked program, see [Build an executable with `yuta build`](docs/surface/build.md) (experimental WebAssembly).
+
+To check the proofs and run the language tests:
+
+```sh
+lake build Yuta               # kernel and language implementation proofs
+sh Tests/Transparency/run.sh  # referential transparency: proofs, axioms, examples
+lake build yuta Tests source-meaning one-link one-parser round-trip host qualified fast-forms compiled yuta-wasm
+python3 Tests/run.py          # language tests
+```
 
 [Examples](Examples/README.md) · [Language guide](docs/language.md) · [Kernel proofs](Yuta/Kernel/README.md) · [Documentation](docs/index.md) (mostly in Japanese)

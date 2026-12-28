@@ -1,4 +1,7 @@
-import Yuta.Surface.CertifiedReading
+import Yuta.Surface.Certificate
+import Yuta.Surface.Compared
+import Yuta.Surface.LambdaVisit
+import Yuta.Surface.Selected
 
 /-! Recover comparisons from the executable reader. In a single world
 no function was skipped on account of an earlier part. -/

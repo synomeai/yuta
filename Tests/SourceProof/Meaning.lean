@@ -1,4 +1,4 @@
-import Yuta.Surface.Syntax
+import Yuta.Surface.Resolution
 
 /-! What a program means, read off the syntax and nothing else. No kernel term,
 declaration or check occurs here, so a translation can be held against it.
@@ -19,44 +19,6 @@ inductive Val where
   | fn (home : String) (vars : List (String × Val)) (params : List String) (body : Syn)
   deriving Inhabited
 
-/-- Source interpretation has its own traversal of the import graph. It
-uses no elaboration tables. Candidate order has no semantic significance. -/
-def opened (m : Module) : List String :=
-  m.items.filterMap (fun | .use _ x => some x | _ => none) ++ m.via.toList ++ m.of.toList
-
-def near (all : List Module) : Nat → List String → List String
-  | 0,ms => ms
-  | n+1,ms => near all n (ms ++ (ms.flatMap fun x =>
-      ((all.find? (·.name == x)).map opened).getD []).filter (!ms.contains ·)).eraseDups
-
-private def only : List α → Option α
-  | [a] => some a
-  | _ => none
-
-theorem onlyMem {xs : List α} {a} (h : only xs = some a) : a ∈ xs := by
-  unfold only at h
-  split at h
-  · cases h; exact .head _
-  · cases h
-
-/-- Independent interpretation on parsed modules. A declaration of the
-current module wins. Else compare all providers, counting a filled Spec
-and the implementation of that name only once. -/
-def named (all : List Module) (home x : String) (pick : String → Item → Option α) : Option (String × α) := do
-  let m ← all.find? (·.name == home)
-  if let some d := m.items.findSome? (pick (bare home x)) then return (home,d)
-  let offers := (near all all.length [home]).filterMap fun k => do
-    let n ← all.find? (·.name == k)
-    let pick := pick (bare k x)
-    let i ← n.items.find? fun i => (pick i).isSome
-    let hole := match i with
-      | .fn d => d.body.isNone
-      | .data d => d.ctors.isNone
-      | _ => false
-    return (n, hole, ← pick i)
-  only (offers.filterMap fun (n,hole,d) =>
-    if hole && offers.any (fun o => o.1.of == some n.name) then none else some (n.name,d))
-
 /-- Without an expected type two constructors with the same spelling are
 ambiguous even in one module. -/
 private def constructorOwner (all : List Module) (home c : String) : Option (String × DataDecl) :=
@@ -65,24 +27,6 @@ private def constructorOwner (all : List Module) (home c : String) : Option (Str
     if !sight.contains m.name then [] else m.items.filterMap fun
       | .data d => if (d.ctors.getD []).any (·.name == c) then some (m.name,d) else none
       | _ => none)
-
-/-- The module that fills a hole of `spec`. -/
-def filler (all : List Module) (spec : String) (pick : Item → Option α) : Option (String × α) :=
-  only (all.filterMap fun m =>
-    if m.of == some spec then (m.items.findSome? pick).map (m.name,·) else none)
-
-def fnItem (x : String) : Item → Option FnDecl
-  | .fn d => if d.name == x then some d else none
-  | _ => none
-
-def dataItem (x : String) : Item → Option DataDecl
-  | .data d => if d.name == x then some d else none
-  | _ => none
-
-/-- The declaration whose body runs. -/
-def body (all : List Module) (home x : String) : Option (String × FnDecl) := do
-  let (m,d) ← named all home x fnItem
-  if d.body.isSome then return (m,d) else filler all m (fnItem d.name)
 
 /-- The names that a pattern gives to the parts of a value. -/
 def fits : Pat → Val → Option (List (String × Val))

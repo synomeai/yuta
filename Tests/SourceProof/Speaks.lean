@@ -1,5 +1,5 @@
+import Tests.SourceProof.Here
 import Yuta.Surface.Keeps
-import Yuta.Surface.Here
 
 /-! **What is read is what the source says.** Every successful reading agrees with source evaluation. -/
 namespace Surface.Reread

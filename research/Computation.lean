@@ -1,5 +1,5 @@
-import Yuta.Surface.Certify
-import Yuta.Surface.Witness
+import Tests.SourceProof.Certify
+import Tests.SourceProof.Witness
 import Yuta.Surface.Feed
 
 /-! A common result for three semantics. No cost or execution depth is

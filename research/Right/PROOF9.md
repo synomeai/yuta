@@ -175,7 +175,7 @@ def VisitsRead (s : Sig) (M : Marks) :=
 
 ## 試験とファイル
 
-- `lake build Yuta.Surface.ReadPatterns research.Right.Pair9 research.Right.Input9 research.Right.Retry9 yuta Tests.OneReread Tests.SourceMeaning` は成功（506 jobs）。
+- `lake build Tests.SourceProof.ReadPatterns research.Right.Pair9 research.Right.Input9 research.Right.Retry9 yuta Tests.OneReread Tests.SourceMeaning` は成功（506 jobs）。
 - `lake env lean --run Tests/OneReread.lean` は 21 組で検出 1727、影響なし 42、見逃し 0。
 - `lake env lean --run research/Right/ThirdGap.lean` は swapped が順に拒否、拒否、受理。
   最後の例は原文と核がともに Z。own は全件受理。

@@ -157,6 +157,7 @@ theorem Reads.move (r : Reads D Φ Γ e t a) (on : On Γ Δ e) : Reads D Φ Δ e
     rename_i h
     exact .field (ih (h _ (.head _))) (more fun _ i => h _ (.tail _ i))
   | none => exact .none
+  | checked h q k => exact .checked h q k
   | written _ ih =>
     rename_i h
     exact .written (ih (h _ rfl))

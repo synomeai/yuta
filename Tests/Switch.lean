@@ -1,4 +1,4 @@
-import Yuta.Surface.Meaning
+import Tests.SourceProof.Meaning
 import Yuta.Surface.Compile
 import Yuta.Surface.Link
 

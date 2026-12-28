@@ -1,8 +1,8 @@
 import research.Information
 import Yuta.Kernel.Parameters.Unique
 import Yuta.Surface.AfterNames
-import Yuta.Surface.Branches
-import Yuta.Surface.Witness
+import Tests.SourceProof.Branches
+import Tests.SourceProof.Witness
 import Yuta.Surface.Search
 import research.kernel.Parameters.Canonical
 import research.kernel.Parameters.Renaming

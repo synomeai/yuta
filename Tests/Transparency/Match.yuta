@@ -1,0 +1,5 @@
+Spec Demo {
+ data Bit { A; }
+ fn test(e: A == A): Bit { let z: A == A = e; match z { refl => A; } }
+ fn replaced(e: A == A): Bit { let z: A == A = refl; match z { refl => A; } }
+}

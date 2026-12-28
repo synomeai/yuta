@@ -1,4 +1,4 @@
-import Yuta.Surface.Meaning
+import Tests.SourceProof.Meaning
 import Yuta.Surface.Versions
 
 /-! Exhaust the 3-vertex graphs, including loops and cycles. The oracle

@@ -1,4 +1,4 @@
-import Yuta.Surface.SingleWorld
+import Tests.SourceProof.SingleWorld
 import Tests.LambdaHints
 import Tests.EmptyArms
 

@@ -1,5 +1,5 @@
 import Yuta.Surface.Link
-import Yuta.Surface.Meaning
+import Tests.SourceProof.Meaning
 
 open Surface Surface.Meaning
 

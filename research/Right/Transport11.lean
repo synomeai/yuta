@@ -1,4 +1,4 @@
-import Yuta.Surface.Values
+import Tests.SourceProof.Values
 
 namespace Right.Transport11
 open Surface Surface.Reread UK2 OneContext.Moves

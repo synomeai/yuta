@@ -1,4 +1,4 @@
-import Yuta.Surface.Approval
+import Tests.SourceProof.Approval
 
 /-! Boundary checks for the linked reader. -/
 namespace Right.Boundary17

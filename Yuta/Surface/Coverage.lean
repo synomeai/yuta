@@ -26,6 +26,7 @@ theorem Pattern.unbound (h : Pattern D Φ p t a (some Γ)) (no : Γ.lookup x = n
   induction h using Pattern.rec
     (motive_2 := fun ps _ _ _ out _ => ∀ {Γ}, Γ.lookup x = none → some Γ = out →
       ∀ q ∈ ps, x ∉ q.binds) generalizing Γ with
+  | refl => simp [Pat.binds,Pat.bindingSites]
   | wild => simp [Pat.binds,Pat.bindingSites]
   | var =>
     cases eq

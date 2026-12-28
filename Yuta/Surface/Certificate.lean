@@ -1,5 +1,4 @@
 import Yuta.Surface.PlacedEntries
-import Yuta.Surface.Translation
 import Yuta.Kernel.OneContext.Runs
 
 /-! A successful certificate supplies the declaration and linking
@@ -11,7 +10,6 @@ open UK2 UK2.Expr UK3
 open _root_.Param (Sig Declared Decl Types TypeOf)
 open OneContext.Moves (Even El Ty Vals Shut Ev First Front SameTypes indicesFrom indicesAt fieldsAt resultAt)
 open OneContext.Many (erase eraseJoin Each)
-open Meaning (evalAt)
 
 structure Shown (P : Prop) : Type where
   proof : P

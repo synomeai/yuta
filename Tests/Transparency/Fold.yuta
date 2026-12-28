@@ -1,0 +1,8 @@
+Spec Demo {
+ data Bit { A; }
+ data N { Z; S(N); }
+ fn fold(x: N, f: Bit -> Bit): Bit {
+  match x { Z => A; S(y) => f(fold(y, f)); }
+ }
+ fn works: Bit { fold(S(Z), fn(y) { y }) }
+}
