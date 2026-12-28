@@ -39,22 +39,4 @@ def fast (old new : Rows) :=
     simp [Names.mem_counts,List.mem_map]
     grind
 
-/-- Charge both projections and the comparison even on a pointer hit.
-The other passes project, size and index the keys, filter and append. -/
-def counted (old new : Rows) : Rows × Nat :=
-  let n := old.length + 2*new.length
-  if new.isEmpty || same old new then (old,n) else
-    let seen := Names.counts (old.map Prod.fst)
-    (old ++ new.filter fun (k,_) => !seen.contains k,n+4*old.length+new.length)
-
-theorem counted_ok (old new : Rows) :
-    (counted old new).1 = fast old new ∧
-    (counted old new).2 ≤ 5*old.length+3*new.length ∧
-    (counted old new).1.length ≤ old.length+new.length := by
-  simp only [counted, fast]
-  split
-  · simp; omega
-  · simp only [List.length_append, true_and, Nat.add_le_add_iff_left]
-    exact ⟨by omega, List.length_filter_le ..⟩
-
 end Surface.Fresh

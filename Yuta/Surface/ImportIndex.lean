@@ -1,4 +1,4 @@
-import Yuta.Surface.MatesCost
+import Yuta.Surface.Mates
 
 /-! Keep the first module of each name, even before duplicate checking. -/
 namespace Surface.ImportIndex
@@ -68,67 +68,5 @@ def cycle (ms : List Module) (m : Module) (xs : List String) :=
 @[csimp] theorem circle_eq : @circle = @cycle := by
   funext ms m xs
   simp only [cycle,next_eq,circle]
-
-/-- Two passes for the index, one for the domain, two to count it.
-Charge one queue removal per root or edge and an expansion per row. -/
-def queueCount (ms : List Module) (m : Module) :=
-  let rs := search (readImports (build ms.length ms)) [m.name] (ms.map Module.name)
-  (rs.map Prod.fst,5*ms.length+1+edges rs+rs.length)
-
-theorem walk_length (f roots xs) : (walk f roots xs).length ≤ xs.length := by
-  induction roots, xs using walk.induct f with
-  | case1 => simp [walk]
-  | case2 rest x xs h ih =>
-    rw [walk,dite_eq_left h,List.length_cons]
-    have := (List.perm_cons_erase h).length_eq
-    simp only [List.length_cons] at this
-    omega
-  | case3 rest x xs h ih => rwa [walk,dite_eq_right h]
-
-theorem queue_ok (ms m) : (queueCount ms m).1 = full ms m ∧
-    (queueCount ms m).2 ≤ 6*ms.length+1+volume (importsOf ms) (ms.map Module.name) := by
-  refine ⟨rfl,?_⟩
-  have h := search_le (readImports (build ms.length ms)) [m.name] (ms.map Module.name)
-  simp only [queueCount,next_eq] at *
-  rw [search_eq] at h ⊢
-  rw [edges_rows] at h ⊢
-  simp only [rows,List.length_map]
-  have := walk_length (importsOf ms) [m.name] (ms.map Module.name)
-  simp only [List.length_map] at this
-  omega
-
-def counted (ms : List Module) (m : Module) :=
-  if (importsOf ms m.name).isEmpty then
-    (if ms.any (·.name == m.name) then [m.name] else [],2*ms.length)
-  else
-    let r := queueCount ms m
-    (r.1,r.2+ms.length)
-
-theorem counted_ok (ms m) : (counted ms m).1 = sight ms m ∧
-    (counted ms m).2 ≤ 7*ms.length+1+volume (importsOf ms) (ms.map Module.name) := by
-  have ⟨a,b⟩ := queue_ok ms m
-  simp only [counted,sight,a]
-  split <;> exact ⟨rfl,by omega⟩
-
-/-- Count module lookups. Scanning a module's items is separate. -/
-def checked (ms : List Module) (m : Module) (xs : List String) :=
-  let read := readImports (build ms.length ms)
-  let rec go : List String → Option String × Nat
-    | [] => (none,0)
-    | x::ys =>
-      if (read x).contains m.name then (some x,1) else
-      let r := go ys
-      (r.1,r.2+1)
-  go xs
-
-theorem checked_ok (ms m xs) :
-    (checked ms m xs).1 = cycle ms m xs ∧ (checked ms m xs).2 ≤ xs.length := by
-  unfold checked cycle
-  induction xs with
-  | nil => simp [checked.go]
-  | cons x xs ih =>
-    cases h : (readImports (build ms.length ms) x).contains m.name <;>
-      simp only [checked.go, List.find?_cons, h, Bool.false_eq_true, ↓reduceIte, List.length_cons] <;>
-      simp_all
 
 end Surface.ImportIndex

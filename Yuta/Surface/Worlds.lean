@@ -310,24 +310,6 @@ def direct {α : Type} {P : Prop} (xs : List α) (test : ∀ a ∈ xs, Option (S
   funext α P xs test
   exact go test xs (List.Subset.refl _)
 
-def measured {α β : Type} {all : List α} (test : ∀ a ∈ all, Option β) :
-    (xs : List α) → xs ⊆ all → Option β × Nat
-  | [],_ => (none,0)
-  | a::xs,h => match test a (h (.head _)) with
-    | some v => (some v,1)
-    | none =>
-      let r := measured test xs (fun _ i => h (.tail _ i))
-      (r.1,r.2+1)
-
-theorem measured_ok {α β : Type} {all : List α} (test : ∀ a ∈ all, Option β)
-    (xs : List α) (h : xs ⊆ all) :
-    (measured test xs h).1 = seek test xs h ∧ (measured test xs h).2 ≤ xs.length := by
-  induction xs with
-  | nil => exact ⟨rfl, Nat.le_refl _⟩
-  | cons a xs ih =>
-    specialize ih (fun _ i => h (.tail _ i))
-    cases e : test a (h (.head _)) <;> simp [measured,seek,e,ih]
-
 /-- The identity filling still handles unknown *families* using `after`.
 Only its action on an already placed global is free. -/
 private def mapped (p : Site) : {θ : SigMap // θ = p.map} :=

@@ -71,47 +71,4 @@ def fast (w : World) (what : String) (t : Expr) : Option String :=
   | nil => simp [test,check,HashMap.contains_iff_mem,Names.mem_counts]
   | cons => rfl
 
-open Param.IdleTest
-
-def charge (t : Expr) (z : List String × Nat) := (keep t z.1,z.2+1)
-
-def Bound (out z : List String × Nat) (ks : List String) (n : Nat) : Prop :=
-  out.1 = ks ∧ out.2 ≤ z.2+n ∧ out.1.length ≤ z.1.length+n
-
-theorem visit_le (t z) : Bound (visit charge t z) z (visit keep t z.1) (size t) := by
-  induction t using Expr.rec (motive_2 := fun xs => ∀ z,
-    Bound (visits charge xs z) z (visits keep xs z.1) (listSize xs)) generalizing z with
-  | _ =>
-    simp only [visit, visits, size, listSize, charge, keep, Bound, List.length_cons]
-    grind only [Bound]
-
-def findCount (p : Entry → Bool) : List Entry → Option Entry × Nat
-  | [] => (none,0)
-  | g::gs => if p g then (some g,1) else
-      let r := findCount p gs
-      (r.1,r.2+1)
-
-theorem find_le (p gs) :
-    (findCount p gs).1 = gs.find? p ∧ (findCount p gs).2 ≤ gs.length := by
-  induction gs with
-  | nil => simp [findCount]
-  | cons g gs ih => cases h : p g <;> simp [findCount,h,ih]
-
-def counted (w : World) (what : String) (t : Expr) :=
-  let (ks,n) := visit charge t ([],0)
-  if ks.isEmpty then (none,n) else
-    let (g,m) := findCount (test w ks) w.env.globals
-    (g.map (message what),n+2*ks.length+2*w.fns.length+m)
-
-theorem counted_ok (w what t) :
-    (counted w what t).1 = fast w what t ∧
-    (counted w what t).2 ≤ 3*size t+2*w.fns.length+w.env.globals.length := by
-  have ⟨a,b,c⟩ := visit_le t ([],0)
-  have ⟨d,e⟩ := find_le (test w (visit keep t [])) w.env.globals
-  simp only [test] at d e
-  simp only [counted,fast,a,d,test]
-  simp at b c
-  rw [← a] at d e
-  split <;> simp only [true_and, ← a] <;> omega
-
 end Surface.Telling

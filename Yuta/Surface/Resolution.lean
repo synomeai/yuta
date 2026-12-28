@@ -42,30 +42,6 @@ theorem stationary (all ms) (h : round all ms = ms) (n) : near all n ms = ms := 
     · change near all n (round all ms) = _
       simp [untilStable,h,ih]
 
-def rounds (all : List Module) : Nat → List String → List String × Nat
-  | 0,ms => (ms,0)
-  | n+1,ms =>
-    let more := round all ms
-    if more == ms then (ms,1) else
-      let r := rounds all n more
-      (r.1,r.2+1)
-
-theorem rounds_ok (all n ms) :
-    (rounds all n ms).1 = untilStable all n ms ∧
-    (rounds all n ms).2 ≤ if round all ms = ms then 1 else n := by
-  induction n generalizing ms with
-  | zero => simp [rounds,untilStable]
-  | succ n ih =>
-    by_cases h : round all ms = ms
-    · simp [rounds,untilStable,h]
-    have ⟨a,b⟩ := ih (round all ms)
-    simp [rounds,untilStable,h,a]
-    split at b
-    · cases n with
-      | zero => simp [rounds]
-      | succ => omega
-    · exact b
-
 def only : List α → Option α
   | [a] => some a
   | _ => none

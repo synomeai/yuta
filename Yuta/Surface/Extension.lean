@@ -65,47 +65,6 @@ theorem join_eq (l : Log L) (d : Log D) : join l d = OneContext.union l d := by
   | none => rfl
   | some w => exact (included l d w.down).symm
 
-def cost : {D L : Fams} → Log D → Log L → Bool × Nat
-  | _,_,.nil,.nil => (true,0)
-  | _,_,.push d f ns _,.push l g ms _ =>
-    if f == g && ns == ms then
-      let r := cost d l
-      (r.1,r.2+1)
-    else (false,1)
-  | _,_,_,_ => (false,0)
-
-theorem cost_ok (d : Log D) (l : Log L) :
-    (cost d l).1 = same d l ∧ (cost d l).2 ≤ D.sig.fams.length := by
-  induction d generalizing L with
-  | nil => cases l <;> simp [cost,same]
-  | push d f ns ok ih =>
-    cases l with
-    | nil => simp [cost,same]
-    | push l g ms ok' =>
-      specialize ih l
-      cases h : f == g && ns == ms <;>
-        simp only [cost,same,h,Bool.false_eq_true,↓reduceIte,Fams.push,Param.Sig.data] <;>
-        simp [ih]
-
-/-- Count comparisons of log entries. The general union on failure is separate. -/
-def comparisons (d : Log D) : {L : Fams} → Log L → Nat
-  | _,.nil => 0
-  | _,.push l _ _ _ => (cost d l).2
-
-def counted (l : Log L) (d : Log D) :=
-  (join l d, (cost d l).2 + if (cost d l).1 then 0 else comparisons d l)
-
-theorem counted_ok (l : Log L) (d : Log D) :
-    (counted l d).1 = OneContext.union l d ∧ (counted l d).2 ≤ 2*D.sig.fams.length := by
-  have h := (cost_ok d l).2
-  have k : comparisons d l ≤ D.sig.fams.length := by
-    cases l with
-    | nil => simp [comparisons]
-    | push l _ _ _ => exact (cost_ok d l).2
-  refine ⟨join_eq l d,?_⟩
-  simp only [counted]
-  split <;> omega
-
 def adopt (d : Kernel) (T : Table) : Option Kernel := do
   let u ← join T.log d.log
   return {d with
