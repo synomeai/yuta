@@ -1,4 +1,5 @@
 import Yuta.Surface.Indices
+import Yuta.Surface.Group
 import Yuta.Surface.Reuse
 import Yuta.Surface.Take
 import Yuta.Surface.Telling
@@ -1908,7 +1909,7 @@ partial def together (group : List (String × String)) : M Unit := do
   let old := (← get).holes.length
   let terms ← groupBodies (tasks.map (·.2.2.2))
   let refused := ((← get).holes.drop old).any (·.kind matches .wrong _)
-  for (((key,d,bs,t),body),i) in (tasks.zip terms).zipIdx do
+  for (((key,d,bs,t),body),i) in groupEntries tasks terms do
     -- The terms differ only in the result that they read. After a refusal the first is enough.
     if refused && d.law && i > 0 then
       discard <| stated key d t.names (pis false bs t.out)
