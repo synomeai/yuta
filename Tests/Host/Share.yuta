@@ -1,0 +1,27 @@
+// Equal calls may share immutable trees. A writable row, including a
+// captured one, must stay separate even when its enclosing cell is immutable.
+Library CopyCell {
+  data T { E; S(T); }
+  fn copy(t: T): T { match t { E => E; S(u) => S(copy(u)); } }
+  fn go(t: T): (T,T) { (copy(t),copy(t)) }
+}
+
+Library Share {
+  use Word; use Bytes; use Row;
+  data N { Z; S(N); }
+  type Box { Empty; Hold(Row); }
+  fn wrap(n: N, b: Bytes): Box { match n { Z => Hold(fill(b, Stop)); S(k) => wrap(k,b); } }
+  fn get(t: Box): Row { match t { Empty => Stop; Hold(r) => r; } }
+  fn field(b: Bytes): (Bytes, Bytes) {
+    (done(put(get(wrap(S(Z),b)), 0, 77), End), done(get(wrap(S(Z),b)), End))
+  }
+  fn ignore(r: Row, x: Byte): Row { r }
+  type Later { None; Wait(type Byte -> Row); }
+  fn delay(n: N, b: Bytes): Later {
+    match n { Z => Wait(ignore(fill(b, Stop))); S(k) => delay(k,b); }
+  }
+  fn force(f: Later): Row { match f { None => Stop; Wait(g) => g(0); } }
+  fn capture(b: Bytes): (Bytes, Bytes) {
+    (done(put(force(delay(S(Z),b)), 0, 77), End), done(force(delay(S(Z),b)), End))
+  }
+}

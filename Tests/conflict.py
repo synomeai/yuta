@@ -101,6 +101,12 @@ def case(job):
     return kind, name, got, bool(quick)
 
 
+def check_example(job):
+    _, name, text, _ = job
+    dependencies = {"Array": [HERE / "Word/Word.yuta"]}
+    return yuta(*dependencies.get(name, []), "$0", texts=[text])[1]
+
+
 def main():
     jobs = [(k, n, f"Spec S {{ {t} }}\n", w) for k, n, t, w in CASES]
     for d, a, b, w in CHANGED:
@@ -118,7 +124,7 @@ def main():
     with ThreadPoolExecutor(4) as pool:
         rows = list(pool.map(case, fast))
         # The Specs of the examples are met by their parts, so nothing may be said.
-        for (_, name, _, _), out in zip(jobs[len(fast):], pool.map(lambda j: yuta("$0", texts=[j[2]])[1], jobs[len(fast):])):
+        for (_, name, _, _), out in zip(jobs[len(fast):], pool.map(check_example, jobs[len(fast):])):
             assert out.startswith("checked, open:") and not blamed(out), (name, out)
     if "-v" in sys.argv:
         for kind, name, got, quick in rows:

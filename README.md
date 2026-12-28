@@ -53,4 +53,6 @@ lake build -q
 # checked
 ```
 
+To compile a checked program, see [Build an executable with `yuta build`](docs/surface/build.md) (experimental WebAssembly).
+
 [Examples](Examples/README.md) · [Language guide](docs/language.md) · [Kernel proofs](Yuta/Kernel/README.md) · [Documentation](docs/index.md) (mostly in Japanese)

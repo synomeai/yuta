@@ -1,0 +1,56 @@
+Library Forest {
+  use Word;
+  data N { 0; S(N) = 1; }
+  type Heap { Empty; Leaf(U64); Fork(Heap, U64, Heap); }
+  fn bump(h: Heap): Heap {
+    match h {
+      Empty => Empty;
+      Leaf(x) => Leaf(add(x, 1));
+      Fork(l, x, r) => Fork(bump(l), add(x, 1), bump(r));
+    }
+  }
+  fn run(n: N, h: Heap): Heap {
+    match n { 0 => h; S(k) => run(k, bump(h)); }
+  }
+  fn tree(n: N): Heap { run(n, Fork(Leaf(2), 1, Leaf(3))) }
+
+  fn graft(p: (Heap, Heap)): Heap { let (a,b) = p; Fork(a,0,b) }
+  fn separate(h: Heap): (Heap, Heap) {
+    match h {
+      Empty => (Empty, Empty);
+      Leaf(x) => (Leaf(x), Empty);
+      Fork(a, x, b) => (b, a);
+    }
+  }
+  fn weave(n: N, p: (Heap, Heap)): Heap {
+    match n { 0 => graft(p); S(k) => weave(k, separate(bump(graft(p)))); }
+  }
+  fn heaps(n: N): Heap { weave(n, (Leaf(1), Leaf(2))) }
+
+  type Stack { Nil; Link(U64, Stack); }
+  fn merge(s: Stack, t: Stack): Stack {
+    match s { Nil => t; Link(x, r) => merge(r, Link(x, t)); }
+  }
+  fn mix(n: N, p: (Stack, Stack)): (Stack, Stack) {
+    match n { 0 => p; S(k) => let (s,t) = p; mix(k, (Nil, merge(t,s))); }
+  }
+  fn two(n: N): (Stack, Stack) { mix(n, (Link(1, Nil), Link(2, Nil))) }
+
+  type Cell { Off; On(U64); }
+  type Chain { End; More(Cell, Chain); }
+  fn tick(c: Cell): Cell { match c { Off => Off; On(x) => On(add(x,1)); } }
+  fn update(s: Chain): Chain {
+    match s { End => End; More(c, r) => More(tick(c), update(r)); }
+  }
+  fn walk(n: N, s: Chain): Chain {
+    match n { 0 => s; S(k) => walk(k, update(s)); }
+  }
+  fn cells(n: N): Chain { walk(n, More(On(1), More(On(2), End))) }
+
+  type A { Stop; Wrap(B); }
+  type B { Done; Pair(U64, A); }
+  fn visit(a: A): A { match a { Stop => Stop; Wrap(b) => Wrap(pass(b)); } }
+  fn pass(b: B): B { match b { Done => Done; Pair(x,a) => Pair(add(x,1),visit(a)); } }
+  fn repeat(n: N, a: A): A { match n { 0 => a; S(k) => repeat(k,visit(a)); } }
+  fn mutual(n: N): A { repeat(n, Wrap(Pair(1,Stop))) }
+}

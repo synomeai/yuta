@@ -1,5 +1,5 @@
-// grep -F: the lines that contain some bytes. Lines are kept backwards while
-// they are read, so the pattern is kept backwards too.
+// grep -F: the lines that contain some bytes. Complete lines are searched
+// in the input buffer. A partial line is kept backwards between reads.
 Impl Grep : Tool {
   use Word; use Bytes; use Talk; use Steps;
   // Before `end`, backwards.
@@ -7,24 +7,45 @@ Impl Grep : Tool {
   fn zero(x: Byte): Bit { match x { 0 => 1; _ => 0; } }
   // x + (255 - y) is 255 for the same bytes and for no others.
   fn sameByte(x: Byte, y: Byte): Bit { let (c, d) = addByte(x, flipByte(y), 0); zero(flipByte(d)) }
-  fn begins(p: Bytes, a: Bytes): Bit {
-    match p { End => 1; More(x, p1) => match a { End => 0; More(y, r) => match sameByte(x, y) { 0 => 0; 1 => begins(p1, r); }; }; }
-  }
-  fn has(p: Bytes, a: Bytes): Bit {
-    match a { End => begins(p, End); More(x, r) => match begins(p, More(x, r)) { 1 => 1; 0 => has(p, r); }; }
-  }
-  // The pattern, the line so far, what is to be written, and whether a line was found.
-  data Seen { Seen(pattern: Bytes, line: Bytes, out: Bytes, found: Bit); }
-  fn close(s: Seen): Seen {
-    match s { Seen(p, line, out, f) => match has(p, line) { 0 => Seen(p, End, out, f); 1 => Seen(p, End, More(10, cat(line, out)), 1); }; }
-  }
   fn newline(b: Byte): Bit { match b { 10 => 1; _ => 0; } }
-  fn byte(s: Seen, b: Byte): Seen {
-    match newline(b) { 1 => close(s); 0 => match s { Seen(p, line, out, f) => Seen(p, More(b, line), out, f); }; }
+  // Whether `a` begins with `p`, in one line.
+  fn begins(p: Bytes, a: Bytes): Bit {
+    match p { End => 1; More(x, p1) => match a { End => 0; More(y, r) => match sameByte(x, y) {
+      0 => 0;
+      1 => match newline(y) { 1 => 0; 0 => begins(p1, r); };
+    }; }; }
   }
-  fn read(a: Bytes, s: Seen): Seen { match a { End => s; More(b, r) => read(r, byte(s, b)); } }
+  // `line` with its end, backwards before `out`.
+  fn copy(line: Bytes, out: Bytes): Bytes {
+    match line { End => out; More(x, r) => match newline(x) { 1 => More(x, out); 0 => copy(r, More(x, out)); }; }
+  }
+  // The pattern, the start of a line that has not ended, what is to be written, and
+  // whether a line was found. The two in the middle are backwards.
+  data Seen { Seen(pattern: Bytes, left: Bytes, out: Bytes, found: Bit); }
+  // `a` is what is left of `line`, and `hit` is whether the pattern was found in it:
+  // then only its end is looked for. The pattern is `x0` and then `p1`.
+  fn lines(x0: Byte, p1: Bytes, a: Bytes, line: Bytes, hit: Bit, every: Bit, out: Bytes, f: Bit): (Bytes, Bytes, Bit) {
+    match a { End => (line, out, f); More(x, r) => match hit {
+      1 => match newline(x) { 1 => lines(x0, p1, r, r, every, every, copy(line, out), 1); 0 => lines(x0, p1, r, line, 1, every, out, f); };
+      0 => match newline(x) {
+        1 => lines(x0, p1, r, r, 0, every, out, f);
+        0 => match sameByte(x, x0) { 1 => lines(x0, p1, r, line, begins(p1, r), every, out, f); 0 => lines(x0, p1, r, line, 0, every, out, f); };
+      };
+    }; }
+  }
+  fn search(p: Bytes, a: Bytes, out: Bytes, f: Bit): (Bytes, Bytes, Bit) {
+    match p { End => lines(0, End, a, a, 1, 1, out, f); More(x0, p1) => lines(x0, p1, a, a, 0, 0, out, f); }
+  }
+  fn ends(a: Bytes): Bit { match a { End => 0; More(x, r) => match newline(x) { 1 => 1; 0 => ends(r); }; } }
+  // A long line is put together once, when it ends.
+  fn read(b: Bytes, s: Seen): Seen {
+    match s { Seen(p, left, out, f) => match ends(b) {
+      0 => Seen(p, back(b, left), out, f);
+      1 => { let (line, o, g) = search(p, back(left, b), out, f); Seen(p, back(line, End), o, g) };
+    }; }
+  }
   // The last line need not end.
-  fn last(s: Seen): Seen { match s { Seen(p, line, out, f) => match line { End => s; More(x, r) => close(s); }; } }
+  fn last(s: Seen): Seen { match s { Seen(p, left, out, f) => match left { End => s; More(x, r) => read(More(10, End), s); }; } }
 
   fn over(s: Seen): Talk[Request, Reply, After[Seen, Byte]] {
     match s { Seen(p, line, out, f) => match f { 0 => finish(1); 1 => say(back(out, End), 0); }; }
@@ -40,7 +61,7 @@ Impl Grep : Tool {
     } })
   }
   data State { At(Talk[Request, Reply, After[Seen, Byte]]); }
-  fn start(arg) { At(begin(round, Seen(back(arg, End), End, End, 0))) }
+  fn start(arg) { At(begin(round, Seen(arg, End, End, 0))) }
   fn turn(s) { match s { At(t) => now(t); } }
   fn next(s, a) { match s { At(t) => At(Talk.next(round, t, a)); } }
 }

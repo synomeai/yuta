@@ -1,0 +1,8 @@
+// Writes at two places, and reads at one.
+Library Client {
+  use Word; use Array;
+  fn last(index n: Nat, once g: Got(n)): (Byte, Done) { match g { Got(m, x, a) => (x, free(m, a)); } }
+  fn trial(n: Nat, z: Byte, i: Nat, x: Byte, j: Nat, y: Byte, k: Nat, p: below(i, n) == 1, q: below(j, n) == 1, r: below(k, n) == 1): (Byte, Done) {
+    last(n, get(k, n, set(j, y, n, set(i, x, n, make(n, z), p), q), r))
+  }
+}
