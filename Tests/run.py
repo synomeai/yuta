@@ -18,6 +18,7 @@ TESTS = [
     [BIN + "source-meaning", "holes", "4000"],
     [BIN + "one-link", "long"],
     [sys.executable, "Tests/search.py"],
+    [sys.executable, "Tests/window.py"],
     [sys.executable, "Tests/conflict.py"],
     LEAN + ["Tests/OneLexer.lean"],
     [sys.executable, "Tests/one.py"],

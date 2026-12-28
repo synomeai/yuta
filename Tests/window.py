@@ -1,4 +1,7 @@
 """Recheck window proposals as files alongside the unmodified Spec."""
+import itertools
+import random
+
 from search import HERE, yuta
 
 
@@ -17,6 +20,81 @@ def examples():
             assert "State(Free)" in out and "=> First;" in out
 
 
+def brute(rules):
+    # Enumerate actual labelled machines. Any start can be renamed to 0.
+    for n in range(1, 4):
+        states = range(n)
+        tables = list(itertools.product(states, repeat=n))
+        for bits in itertools.product("LH", repeat=n):
+            for a, b in itertools.product(tables, repeat=2):
+                def observe(path, s):
+                    if path in ("L", "H"):
+                        return path
+                    for op in path:
+                        s = (a if op == "a" else b)[s]
+                    return bits[s]
+
+                if all((premise and observe(premise[0], s) != premise[1])
+                       or observe(left, s) == observe(right, s)
+                       for closed, premise, left, right in rules
+                       for s in ([0] if closed else states)):
+                    return True
+    return False
+
+
+def source(rules):
+    text = """Spec Small {
+      data Bit { L; H; } data X;
+      fn new: X; fn a(s: X): X; fn b(s: X): X; fn get(s: X): Bit;
+    """
+    for j, (closed, premise, left, right) in enumerate(rules):
+        def obs(path):
+            if path in ("L", "H"):
+                return path
+            x = "new" if closed else "s"
+            for op in path:
+                x = f"{op}({x})"
+            return f"get({x})"
+
+        args = [] if closed else ["s: X"]
+        if premise:
+            args.append(f"h: {obs(premise[0])} == {premise[1]}")
+        params = "(" + ", ".join(args) + ")" if args else ""
+        text += f"law r{j}{params}: {obs(left)} == {obs(right)};\n"
+    return text + "}"
+
+
+def random_case(seed):
+    rng = random.Random(seed)
+    # Every nonempty open path drops its first transition. All remaining
+    # suffixes belong to the chosen chain, of length at most three.
+    chain = "".join(rng.choices("ab", k=seed % 4))
+    suffixes = [chain[k:] for k in range(len(chain) + 1)]
+    paths = [""] + [op + w for op in "ab" for w in suffixes]
+    rules = [(True, None, rng.choice(suffixes), rng.choice("LH")),
+             (False, ("", rng.choice("LH")), "a" + chain, rng.choice("LH"))]
+    for _ in range(rng.randrange(1, 6)):
+        closed = rng.randrange(4) == 0
+        pool = suffixes if closed else paths
+        cond = (rng.choice(pool), rng.choice("LH")) if rng.randrange(2) else None
+        rules.append((closed, cond, rng.choice(pool), rng.choice(pool + ["L", "H"])))
+    spec = source(rules)
+    possible = brute(rules)
+    code, out = yuta("fill", "$0", texts=[spec])
+    assert "inside window class" in out and "limit reached" not in out, (seed, spec, out)
+    if code == 0:
+        assert "Impl " in out and "Proof " in out, (seed, out)
+        assert yuta("$0", "$1", texts=[spec, out]) == (0, "checked"), (seed, out)
+        # A checked solution can require more than three states.
+        return "model" if possible else "larger"
+    assert not possible and code == 1 and "law no: Never" in out, (seed, spec, out)
+    checked, msg = yuta("$0", "$1", texts=[spec, out[out.index("Library "):]])
+    assert checked == 0 and msg.startswith("checked, open:"), (seed, msg)
+    return "Never"
+
+
 if __name__ == "__main__":
     examples()
-    print("Settings and Policy checked")
+    results = [random_case(seed) for seed in range(40)]
+    assert "model" in results and "Never" in results
+    print("Settings, Policy,", {r: results.count(r) for r in sorted(set(results))})
