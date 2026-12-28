@@ -117,7 +117,7 @@ def source(rules):
     return text + "}"
 
 
-def random_case(seed):
+def random_rules(seed):
     rng = random.Random(seed)
     # Every nonempty open path drops its first transition. All remaining
     # suffixes belong to the chosen chain, of length at most three.
@@ -131,6 +131,11 @@ def random_case(seed):
         pool = suffixes if closed else paths
         cond = (rng.choice(pool), rng.choice("LH")) if rng.randrange(2) else None
         rules.append((closed, cond, rng.choice(pool), rng.choice(pool + ["L", "H"])))
+    return rules
+
+
+def random_case(seed):
+    rules = random_rules(seed)
     spec = source(rules)
     possible = brute(rules)
     code, out = yuta("fill", "$0", texts=[spec])
@@ -151,5 +156,11 @@ if __name__ == "__main__":
     roots()
     boundaries()
     results = [random_case(seed) for seed in range(40)]
+    from window_variants import small, variant, outcome
+    small()
+    for seed in (results.index("Never"), results.index("model")):
+        flags = ["rename", "swap", "relation", "args", "duplicate", "shuffle"]
+        text = variant("Random", source(random_rules(seed)), flags, seed)
+        assert outcome(text) == ("Never" if results[seed] == "Never" else "filled")
     assert "model" in results and "Never" in results
     print("Settings, Policy,", {r: results.count(r) for r in sorted(set(results))})
