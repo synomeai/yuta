@@ -114,10 +114,11 @@ contradiction: nothing can satisfy Queue.puts, Queue.forget together
 
 ## 足りない約束
 
-窓の表では、状態を操作前の `s` と返り値の中の `t` に対する観測で表す。各欄について、採用した値と、ほかに選べた値の一例を表示する。未決定の欄が12件を超えるときは最初の12件と残りの件数を表示する。
+窓の表では、状態を操作前の `s` と返り値の中の `t` に対する観測で表す。各欄について、採用した値と、ほかに選べた値の一例を表示する。`when` には操作前の観測をすべて記す。操作の返答は常に示し、返り値に含まれる状態については、二つの選択肢で異なる観測だけを示す。法則が関係であれば、その値に対応する構成子の名前を角括弧で添える。未決定の欄が12件を超えるときは最初の12件と残りの件数を表示する。
 
 ```
-// not decided by the laws: when free(s) == Both, step(s, Take) may be (Got0, {free(t) == Only1}) or (Got1, {free(t) == Only0}), chose (Got0, {free(t) == Only1})
+// not decided by the laws: when free(s) == Both, step(s, Take) may be (Got0, {free(t) == Only1}) [First] or (Got1, {free(t) == Only0}) [Second], chose (Got0, {free(t) == Only1}) [First]
+// not decided by the laws: when floor(s) == Ground, door(s) == Shut, press(OpenIt, s) may be Done or Refused, chose Done
 ```
 
 観測 `o` と答え `v` について、`Γ` と `Γ, o == v` を比べる。異なる2つの答え `v`、`w` のどちらを足しても埋められるなら、`Γ` は `o` を決めていない。`o == v` が `Γ` から従うか、他の答えがすべて矛盾するなら、`Γ` は `o` を `v` に決めている。`yuta fill` は、仕様を埋められたときに続けて調べる。

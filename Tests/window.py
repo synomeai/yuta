@@ -19,8 +19,8 @@ def examples():
             assert out.count("  law ") == 9 and "not decided" not in out
         else:
             assert out.count("not decided by the laws") == 1
-            assert ("when free(s) == Both, step(s, Take) may be (Got0, {free(t) == Only1}) "
-                    "or (Got1, {free(t) == Only0}), chose (Got0, {free(t) == Only1})") in out, out
+            assert ("when free(s) == Both, step(s, Take) may be (Got0, {free(t) == Only1}) [First] "
+                    "or (Got1, {free(t) == Only0}) [Second], chose (Got0, {free(t) == Only1}) [First]") in out, out
             assert "State(Free)" in out and "=> First;" in out
 
 
@@ -40,11 +40,45 @@ def window_specs():
         if path.stem == "Login":
             assert len(notes) == 12 and "// remaining undecided choices: 34" in out
             assert "status(s) == Out" in notes[0] and "status(wrong(s)) == Out" in notes[0]
-            assert "wrong(s) may be {status(t) == " in notes[0]
+            assert notes[0].endswith(
+                "wrong(s) may be {status(wrong(wrong(wrong(t)))) == Out} or "
+                "{status(wrong(wrong(wrong(t)))) == In}, chose {status(wrong(wrong(wrong(t)))) == Out}")
         if path.stem == "Lift":
             assert len(notes) == 12 and "// remaining undecided choices: 12" in out
-            assert any("press(OpenIt, s)" in line and
-                       "chose ({floor(t) == Ground, door(t) == Open}, Done)" in line for line in notes)
+            assert any("press(OpenIt, s) may be Done or Refused, chose Done" in line for line in notes)
+            assert any("press(Up, s) may be ({door(t) == Shut}, Done) or ({door(t) == Open}, Done), "
+                       "chose ({door(t) == Shut}, Done)" in line for line in notes)
+
+
+def choice_details():
+    from window_variants import checked_output
+
+    cycle = """Spec Cycle {
+      data Bit { L; H; } data X;
+      fn new: X; fn next(s: X): X; fn get(s: X): Bit;
+      law starts: get(new) == L;
+      law changes: get(next(new)) == H;
+      law repeats(s: X): get(next(next(next(next(next(next(s))))))) == get(s);
+    }"""
+    kind, out = checked_output(cycle)
+    changed = "get(next(next(t)))"
+    assert kind == "filled" and (
+        f"new may be {{{changed} == L}} or {{{changed} == H}}, chose {{{changed} == L}}") in out, out
+
+    # The selected constructor has fields. Neither its arguments nor the
+    # equality proof paired with it should appear as part of its name.
+    kind, out = checked_output("""Spec Branch {
+      data Bit { L; H; } data X;
+      fn new: X; fn go(s: X): X; fn get(s: X): Bit;
+      data Allowed(before: Bit, after: Bit) {
+        Low(b: Bit): Allowed(b, L);
+        High(b: Bit): Allowed(b, H);
+      }
+      law choose(s: X): (Allowed(get(s),get(go(s))), get(s) == get(s));
+    }""")
+    assert kind == "filled" and (
+        "when get(s) == L, go(s) may be {get(t) == L} [Low] or {get(t) == H} [High], "
+        "chose {get(t) == L} [Low]") in out, out
 
 
 def roots():
@@ -94,7 +128,7 @@ def boundaries():
     assert code == 0 and yuta("$0", "$1", texts=[varied, out]) == (0, "checked"), out
     limited = source([(True, None, "abababab", v) for v in "LH"])
     code, out = yuta("fill", "$0", texts=[limited])
-    assert code == 1 and out.strip() == window_status("work limit reached, no conclusion") and "contradiction" not in out, out
+    assert code == 1 and out.strip() == window_status("work limit reached, no conclusion") and "contradiction:" not in out, out
     hidden = source([])[:-1] + "law reset(s: X): a(s) == new; }"
     _, out = yuta("fill", "$0", texts=[hidden])
     assert "outside window class" in out and "reset equates hidden states" in out, out
@@ -246,6 +280,7 @@ if __name__ == "__main__":
     from window_variants import small, variant, outcome
     small()
     window_specs()
+    choice_details()
     structured()
     for seed in (results.index("Never"), results.index("model")):
         flags = ["rename", "swap", "relation", "args", "duplicate", "shuffle"]

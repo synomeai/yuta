@@ -97,15 +97,41 @@ private def bodyAt (p : Problem) (c : Column) (row : Row) (v : Vector) : Err Exp
 -- A state is described by the questions in the Spec, including the
 -- derived ones that distinguish otherwise identical rows. Use s before
 -- the operation and t locally inside each returned state.
-private def observations (p : Problem) (x : String) (v : Vector) : String :=
-  ", ".intercalate ((p.window.zip v).map fun (w,u) => term x w ++ " == " ++ p.text u)
+private def observations (p : Problem) (x : String) (v : Vector) (other : Vector := []) : String :=
+  ", ".intercalate ((p.window.zip v).zipIdx.filterMap fun ((w,u),j) =>
+    if other[j]? == some u then none else some (term x w ++ " == " ++ p.text u))
 
-private def choice (p : Problem) (input : Option Vector) (op : String) (chosen other : Expr) :=
-  let condition := input.map (observations p "s") |>.getD ""
+-- Compare corresponding result slots. A reply stays visible even when
+-- both choices give it. A state with no differing observations drops out.
+private partial def differences (p : Problem) (u other : Expr) : Option String :=
+  match u,other with
+  | .intro ":state" _ v, .intro ":state" _ w =>
+    if v == w then none else some ("{" ++ observations p "t" v w ++ "}")
+  | .pack _ x y, .pack _ a b =>
+    match differences p x a, differences p y b with
+    | some l,some r => some ("(" ++ l ++ ", " ++ r ++ ")")
+    | l,none => l
+    | none,r => r
+  | .intro k j xs, .intro f i ys =>
+    if k == f && j == i && !(targets u).isEmpty then
+      some (app (p.w.ctorName k j) ((xs.zip ys).map fun (x,y) => (differences p x y).getD "_"))
+    else some (render p.w (fun v => "{" ++ observations p "t" v ++ "}") u)
+  | _,_ => some (render p.w (fun v => "{" ++ observations p "t" v ++ "}") u)
+
+private def choice (p : Problem) (roots : Row) (input : Option Vector) (op : String)
+    (row alt : Row) (chosen other : Expr) :=
+  let condition := input.map (observations p "s" ·) |>.getD ""
   let context := if condition.isEmpty then "" else "when " ++ condition ++ ", "
-  let value := render p.w fun v => "{" ++ observations p "t" v ++ "}"
-  let selected := value chosen
-  context ++ applyAt op "s" ++ " may be " ++ selected ++ " or " ++ value other ++ ", chose " ++ selected
+  let rules := p.rules.filter fun r =>
+    if input.isSome then (r.localKeys p).contains op else r.variable_.isNone && r.rootKeys.contains op
+  let value := fun (cells : Row) (x y : Expr) =>
+    let names := (rules.flatMap fun r =>
+      let proof := r.proof p (if input.isSome then roots else cells) (input.getD []) cells
+      ((proof.toOption.join).map Evidence.constructors).getD []).eraseDups
+    let label := if names.isEmpty then "" else " [" ++ ", ".intercalate names ++ "]"
+    (differences p x y).getD "{}" ++ label
+  let selected := value row chosen other
+  context ++ applyAt op "s" ++ " may be " ++ selected ++ " or " ++ value alt other chosen ++ ", chose " ++ selected
 
 -- Restrict large graphs to the closure of the chosen roots before printing.
 private def reachable (t : Table) : List (Vector × Row) := Id.run do
@@ -148,7 +174,7 @@ def emit (p : Problem) (t : Table) (complete : Bool) : Work Proposal := do
         spend
         let some h ← MonadExcept.ofExcept (r.proof p t.roots v row) | throw s!"{l.name}: missing evidence"
         let args := (if r.variable_.isSome then [tag v] else []) ++ r.fixed.map Prod.snd
-        branches := (args,h)::branches
+        branches := (args,h.source)::branches
     let body ← MonadExcept.ofExcept (dispatch (first.variable_.toList ++ first.fixed.map Prod.fst) branches.reverse)
     proofs := define l body::proofs
   let mut notes := []
@@ -157,14 +183,15 @@ def emit (p : Problem) (t : Table) (complete : Bool) : Work Proposal := do
     for (a,u) in row.reverse do
       if let some alt ← witness p plan t.roots live v (some (a,u)) then
         let some other := alt.lookup a | continue
-        notes := choice p (some v) a u other :: notes
+        notes := choice p t.roots (some v) a row alt u other :: notes
   for (x,u) in t.roots do
     let alt ← if mixed p then do
         let (other,_) ← solution p (t.rows.map Prod.fst) (some (x,u))
         pure (other.map Table.roots)
       else startsFor p (t.rows.map Prod.fst) (some (x,u)) (fun r => pure (some r))
-    if let some other := alt.bind (·.lookup x) then
-      notes := choice p none x u other :: notes
+    if let some cells := alt then
+      if let some other := cells.lookup x then
+        notes := choice p t.roots none x t.roots cells u other :: notes
   let mut fixed := []
   if notes.isEmpty && complete && !t.roots.isEmpty then
     let roots := t.roots.reverse.filterMap fun (a,u) => (target u).map (a,·)

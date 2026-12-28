@@ -51,31 +51,42 @@ def instantiate (p : Problem) (env : List (Expr × Expr)) (t : Expr) : Err Expr 
       current := next
     return current
 
+-- Keep relation constructors separate from the proof text. Equality and
+-- vacuous implications contribute no names to the description of a value.
+structure Evidence where
+  source : String
+  constructors : List String := []
+
 -- None denotes an empty *closed* condition. Unsupported forms and failed
 -- reductions must never be treated as evidence of emptiness.
-partial def evidence (p : Problem) (t : Expr) : Err (Option String) := do
+private partial def explain (p : Problem) (t : Expr) : Err (Option Evidence) := do
   match t with
   | .fam k ix =>
     unless ix.all closedValue do throw s!"unresolved index in {p.w.print [] t}"
     if isEq k then
       let b::a::_ := ix.reverse | throw "malformed equality"
-      return if a == b then some "refl" else none
+      return if a == b then some {source := "refl"} else none
     let vs ← p.values t
     if vs.any containsState then throw "relation requires a hidden witness"
-    return vs.head?.map p.text
+    let some v := vs.head? | return none
+    let .intro family j _ := v | throw "expected a relation constructor"
+    return some ⟨p.text v,[p.w.ctorName family j]⟩
   | .sigma _ _ a b =>
-    let some l ← evidence p a | return none
-    let some r ← evidence p (subst [.global ":proof"] b) | return none
-    return some ("(" ++ l ++ ", " ++ r ++ ")")
+    let some l ← explain p a | return none
+    let some r ← explain p (subst [.global ":proof"] b) | return none
+    return some ⟨"(" ++ l.source ++ ", " ++ r.source ++ ")",l.constructors ++ r.constructors⟩
   | _ => throw s!"cannot decide {p.w.print [] t}"
 
-def Rule.proof (p : Problem) (roots : Row) (v : Vector) (row : Row) (r : Rule) : Err (Option String) := do
+def evidence (p : Problem) (t : Expr) : Err (Option String) := do
+  return (← explain p t).map Evidence.source
+
+def Rule.proof (p : Problem) (roots : Row) (v : Vector) (row : Row) (r : Rule) : Err (Option Evidence) := do
   let env ← r.queries.mapM fun q => do
     let some a := q.read p roots v row | throw s!"missing answer for {term q.root q.path}"
     return (q.expr,a)
   for (h,t) in r.premises do
-    if (← evidence p (← instantiate p env t)).isNone then return some (Window.casesOn h [])
-  evidence p (← instantiate p env r.goal)
+    if (← evidence p (← instantiate p env t)).isNone then return some {source := Window.casesOn h []}
+  explain p (← instantiate p env r.goal)
 
 def Rule.localKeys (r : Rule) (p : Problem) :=
   r.queries.filterMap fun q => do
