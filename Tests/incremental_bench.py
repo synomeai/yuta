@@ -1,5 +1,5 @@
 """検査完了までの実時間。各系列は新しいプロセスから始める。"""
-import json, os, re, subprocess, sys
+import json, os, subprocess, sys, time
 from pathlib import Path
 
 work = Path(".work/bench/input")
@@ -52,75 +52,76 @@ def workloads():
         src = [Path("Examples", x+".yuta").read_text() for x in files]
         yield name, [(case,src) for case in cases[:2]]
 
-def record(name,case,rep,log,rss,mode):
-    times = {k:int(v) for k,v in re.findall(r"\b(parse|split|link|read|total|checked|reused) (\d+)",log)}
-    assert "total" in times and "split" in times, log
-    print(json.dumps(dict(name=name,case=case,rep=rep,mode=mode,rss=rss,**times)),flush=True)
+base = work.parent / "yuta-6c6974df91fa15b6986779c84a595eaf293162a4"
+exe = Path(".lake/build/bin/yuta")
 
-def watch(name, series, paths, rep):
-    args = [".lake/build/bin/yuta","watch","--stdin",*paths]
-    if sys.argv[1] == "off":
-        args.insert(3,"--off")
-    with subprocess.Popen(args,stdin=subprocess.PIPE,stdout=subprocess.PIPE,
-                          stderr=subprocess.STDOUT,text=True) as p:
-        def request(src):
-            for path,s in zip(paths,src):
-                path.write_text(s)
-            print("check",file=p.stdin,flush=True)
-            for line in p.stdout:
-                if line.startswith("@watch "):
-                    return line
-            raise RuntimeError((name,p.wait()))
-        for index,(case,src) in enumerate(series):
-            # 各変更は初版から。失敗の後だけは間に成功を挟まない。
-            if index > 1 and case not in ("same","fix"):
-                assert request(series[0][1]).startswith("@watch 0 ")
-            msg = request(src)
-            assert int(msg.split()[1]) == int(case=="error"), (name,case,msg)
-            rss = int(msg.split()[-1])*1024
-            record(name,case,rep,msg,rss,"off" if sys.argv[1]=="off" else "watch")
+
+def ordinary(binary, paths):
+    with (work/"log").open("w") as log:
+        start = time.perf_counter_ns()
+        p = subprocess.Popen([binary,*paths], stdout=log, stderr=log)
+        _,status,ru = os.wait4(p.pid,0)
+        wall = time.perf_counter_ns() - start
+        p.returncode = os.waitstatus_to_exitcode(status)
+    rss = ru.ru_maxrss if sys.platform=="darwin" else ru.ru_maxrss*1024
+    return dict(code=p.returncode, wall=wall, rss=rss)
+
+
+def request(p):
+    start = time.perf_counter_ns()
+    print("check",file=p.stdin,flush=True)
+    for line in p.stdout:
+        if line.startswith("@watch "):
+            wall = time.perf_counter_ns()-start
+            fields = line.split()
+            r = {k:int(v) for k,v in zip(fields[2::2],fields[3::2]) if v.isdigit()}
+            r["rss"] *= 1024
+            return dict(code=int(fields[1]), wall=wall, **r)
+    raise RuntimeError(p.wait())
+
+
+def resident(paths, off=False):
+    return subprocess.Popen([exe,"watch","--stdin",*(["--off"] if off else []),*paths],
+                            stdin=subprocess.PIPE,stdout=subprocess.PIPE,
+                            stderr=subprocess.STDOUT,text=True)
+
+
+def pair(name, series, paths, rep, mode):
+    def write(src):
+        for path,s in zip(paths,src):
+            path.write_text(s)
+    with resident(paths, mode=="off") as p:
+        # 比較元を起動する前に監視側を入力待ちにしておく。
+        time.sleep(0.1)
+        for i,(case,src) in enumerate(series):
+            if i > 1 and case!="fix":
+                write(series[0][1])
+                assert request(p)["code"] == 0
+            write(src)
+            # 直前の測定が終わってから次を起動する。奇数回は逆順。
+            runs = [("watch", lambda: request(p))]
+            if mode=="pair":
+                runs.insert(0, ("base",lambda: ordinary(base,paths)))
+                if i==0:
+                    runs.append(("cli",lambda: ordinary(exe,paths)))
+            for label,run in (reversed(runs) if rep%2 else runs):
+                row = run()
+                assert row["code"] == int(case=="error"), (name,case,row)
+                print(json.dumps(dict(name=name,case=case,rep=rep,
+                      mode="off" if mode=="off" else label,**row)),flush=True)
         print("quit",file=p.stdin,flush=True)
         assert p.wait() == 0
 
 
-def baseline(name, series, paths, rep):
-    for case,src in series:
-        for p,s in zip(paths,src):
-            p.write_text(s)
-        with (work/"log").open("w") as log:
-            p = subprocess.Popen([".work/bench/base",*paths],stdout=log,stderr=log)
-            _,status,ru = os.wait4(p.pid,0)
-            p.returncode = os.waitstatus_to_exitcode(status)
-        msg = (work/"log").read_text()
-        assert p.returncode == int(case=="error"), (name,case,msg)
-        rss = ru.ru_maxrss if sys.platform=="darwin" else ru.ru_maxrss*1024
-        record(name,case,rep,msg,rss,"base")
-
-
-def run():
-    if len(sys.argv)<2 or sys.argv[1] not in ("base","watch","off","pair"):
-        raise SystemExit("python3 Tests/incremental_bench.py base|watch|off|pair [NAME ...]")
-    mode = sys.argv[1]
-    if mode == "base":
-        subprocess.run([sys.executable,"Tests/incremental_baseline.py"],check=True,stdout=sys.stderr)
-    if mode == "pair" and not Path(".work/bench/base").is_file():
-        raise SystemExit("先に base で比較用の実行ファイルを作ってください")
-    for name, series in workloads():
-        if sys.argv[2:] and name not in sys.argv[2:]:
-            continue
-        paths = [work/f"p{i}.yuta" for i in range(len(series[0][1]))]
-        for rep in range(5):
-            if mode == "pair":
-                # 初回を交互に、仕様の例では実装の差し替えも続けて測る。
-                pair = [row for row in series if row[0]=="first" or
-                        (name.startswith("spec") and row[0]=="front")]
-                for run_one in ((watch,baseline) if rep%2 else (baseline,watch)):
-                    run_one(name,pair,paths,rep)
-            elif mode == "base":
-                baseline(name,series,paths,rep)
-            else:
-                watch(name,series,paths,rep)
-
-
 if __name__ == "__main__":
-    run()
+    mode = sys.argv[1] if len(sys.argv)>1 else "pair"
+    if mode not in ("pair","watch","off"):
+        raise SystemExit("python3 Tests/incremental_bench.py pair|watch|off [NAME ... | --all]")
+    if mode=="pair" and not base.exists():
+        subprocess.run([sys.executable,"Tests/incremental_baseline.py"],check=True,stdout=sys.stderr)
+    wanted = sys.argv[2:] or ["independent100"]
+    for name,series in workloads():
+        if "--all" in wanted or name in wanted:
+            paths = [work/f"p{i}.yuta" for i in range(len(series[0][1]))]
+            for rep in range(5):
+                pair(name,series,paths,rep,mode)
