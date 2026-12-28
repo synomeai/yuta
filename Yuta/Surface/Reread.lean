@@ -35,16 +35,23 @@ def partSite (full : List Module) (w : World) (p : Placed) : Site :=
 def sites (full : List Module) (b : Built) (done : Std.HashSet String) :=
   site full b.world b.world.env.kernel {} {done} :: b.parts.map (partSite full b.world)
 
-private def recordKeys (p : Placed) (w : World) (mine : List String)
+private def linkedKeys (w : World) := Thunk.mk fun _ => Std.HashSet.ofList (w.fns.map Prod.fst)
+
+theorem linkedKeys_eq (w : World) (k : String) :
+    (linkedKeys w).get.contains k = w.fns.any (·.1 == k) := by
+  rw [Bool.eq_iff_iff]
+  simp [linkedKeys,Thunk.get,List.mem_map]
+
+private def recordKeys (p : Placed) (keys : Thunk (Std.HashSet String)) (mine : List String)
     (seen : Std.HashSet String) : Err (Std.HashSet String) := do
   let mut done := seen
   for (k,(e : FnEntry)) in p.part.world.fns do
     unless (e.state matches .done _) && p.names.name k == k do continue
-    unless w.fns.any (·.1 == k) do throw s!"linking lost {k}"
+    unless keys.get.contains k do throw s!"linking lost {k}"
     if mine.any fun m => k.startsWith (m ++ ".") then done := done.insert k
   return done
 
-private def readParts (test : Method) (H : Tables) (full : List Module) (w : World) (joins : Bool) :
+private def readParts (keys : Thunk (Std.HashSet String)) (test : Method) (H : Tables) (full : List Module) (w : World) (joins : Bool) :
     (ps : List Placed) → Nat → Std.HashSet String →
     Err {_done : Std.HashSet String // ∀ q ∈ ps.map (partSite full w), q.ran}
   | [],_,seen => .ok ⟨seen,by simp⟩
@@ -56,8 +63,8 @@ private def readParts (test : Method) (H : Tables) (full : List Module) (w : Wor
     | .error e => .error e
     | .ok () =>
       if joins then joined full w p
-      let seen' ← recordKeys p w mine seen
-      let ⟨done,tail⟩ ← readParts test H full w joins ps (i+1) seen'
+      let seen' ← recordKeys p keys mine seen
+      let ⟨done,tail⟩ ← readParts keys test H full w joins ps (i+1) seen'
       return ⟨done,by
         intro q mem
         rcases List.mem_cons.mp mem with rfl | mem
@@ -93,6 +100,19 @@ private def sharedValidation (test : Method) (ms : List Module) (b : Built) (don
   rw [shareEntries_eq]
   cases b with | mk w => cases w; rfl
 
+theorem source_eq (all : List Module) (m : Module) :
+    ((Index.groups Module.name all).get m.name).any m.same = all.any m.same := by
+  rw [Index.groups_eq,Bool.eq_iff_iff,List.any_eq_true,List.any_eq_true]
+  constructor
+  · rintro ⟨x,i,h⟩; exact ⟨x,(List.mem_filter.mp i).1,h⟩
+  · rintro ⟨x,i,h⟩
+    refine ⟨x,List.mem_filter.mpr ⟨i,?_⟩,h⟩
+    simp only [Module.same,Bool.and_eq_true] at h
+    exact beq_iff_eq.mpr (eq_of_beq h.1.1.1.1.1.2).symm
+
+#print axioms linkedKeys_eq
+#print axioms source_eq
+
 private def sameSources (all : List Module) (b : Built) : Err Unit := do
   let sources := Index.groups Module.name all
   for m in b.parts.flatMap (·.part.modules) do
@@ -102,7 +122,7 @@ def everythingVia (record : RecordCheck) (test : Method) (H : Tables) (all : Lis
   let resolved := oneName all
   sameSources resolved b
   let full ← b.world.writtenFrom resolved all
-  let done ← readParts test H full b.world joins b.parts 0 {}
+  let done ← readParts (linkedKeys b.world) test H full b.world joins b.parts 0 {}
   compareVia record test.val H.linked full b.world none {done := done.val}
   trialsWith test H all b
   validate test full b done.val
@@ -139,7 +159,7 @@ theorem sourceWritten (ok : everything all b = .ok ()) :
 
 private theorem readResult {joins} (written : b.world.written all = .ok ms)
     (ok : everythingWith H all b joins = .ok ()) :
-    ∃ d, readParts normal H ms b.world joins b.parts 0 {} = .ok d ∧
+    ∃ d, readParts (linkedKeys b.world) normal H ms b.world joins b.parts 0 {} = .ok d ∧
       compareWith H.linked ms b.world none {done := d.val} = .ok () ∧
       validate normal ms b d.val = .ok () := by
   unfold everythingWith everythingVia at ok

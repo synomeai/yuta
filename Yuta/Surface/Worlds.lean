@@ -283,14 +283,20 @@ private def sources (p : Site) :=
     (⟨m,(Index.groups (fun i => i.val.name) m.val.items.attach).get⟩ :
       (m : {m // m ∈ p.mods}) × (String → List {i // i ∈ m.val.items}))
 
-@[inline] private def entries (p : Site) :=
-  (Index.instances (fun x => x.val.1) p.w.fns.attach).get
+/-- 一つの検査場所につき一度だけ、原文、実体、展開後の定義を引く表を作る。 -/
+private structure Catalogue (p : Site) where
+  mods : List ((m : {m // m ∈ p.mods}) × (String → List {i // i ∈ m.val.items}))
+  entries : Index.Search (List {x // x ∈ p.w.fns})
+  defs : Index.Search (Option Expr)
+  correct : ∀ k, defs.get k = p.defs.lookup k
+
+private def catalogue (p : Site) : Catalogue p :=
+  ⟨sources p,Index.instances (fun x => x.val.1) p.w.fns.attach,
+    Index.lookup p.defs,Index.lookup_eq _⟩
 
 /-- Check the initial context once, and only for sites that supply a body. -/
 private abbrev Destination (l : Kernel) (qs : List Site) :=
-  (q : {q // q ∈ qs}) × Thunk (Option (Shown (Base l qs q.val))) ×
-    (List ((m : {m // m ∈ q.val.mods}) × (String → List {i // i ∈ m.val.items}))) ×
-    (String → List {x // x ∈ q.val.w.fns})
+  (q : {q // q ∈ qs}) × Thunk (Option (Shown (Base l qs q.val))) × Catalogue q.val
 
 private def first? {α : Type} {P : Prop} : (xs : List α) →
     (∀ a ∈ xs, Option (Shown P)) → Option (Shown P)
@@ -347,7 +353,7 @@ private def locate? (l : Kernel) (qs : List Site) (dest : List (Destination l qs
         proofAt (eqsOf (pieces qs)) p.map g.params.length f.ty = true then
       return ⟨.inl ⟨pos,by simp [zb,z.1.1,List.isEmpty_iff.mp z.1.2],z.2.1,endsOf eqsMark ((proofAt_eq ..).symm.trans z.2.2)⟩⟩
   | _ => pure ()
-  first? dest fun ⟨⟨q,iq⟩,initial,mods,get⟩ _ => first? mods fun ⟨⟨m,im⟩,items⟩ _ => do
+  first? dest fun ⟨⟨q,iq⟩,initial,cat⟩ _ => first? cat.mods fun ⟨⟨m,im⟩,items⟩ _ => do
     let ⟨homeEq⟩ ← same? m.name home
     let ⟨allow⟩ ← sure (q.rules.of.any (!·.contains m.name) = false)
     first? (items g.name) fun ⟨it,i⟩ _ => do
@@ -361,14 +367,14 @@ private def locate? (l : Kernel) (qs : List Site) (dest : List (Destination l qs
         | some t =>
           let ⟨eq⟩ ← sure (SourceEq.syn t b = true)
           let base := m.name ++ "." ++ d.name
-          first? (get base) fun ⟨(k,e),entry⟩ _ => do
+          first? (cat.entries.get base) fun ⟨(k,e),entry⟩ _ => do
             let ⟨key⟩ ← sure ((k == base || k.startsWith (base ++ "[")) = true)
             let ⟨skip⟩ ← sure (q.rules.done.contains k = false)
             match st : e.state with
             | .busy | .pending => none
             | .done f' =>
               let ⟨same⟩ ← same? f'.key k
-              match df : q.defs.lookup f'.key with
+              match df : cat.defs.get f'.key with
               | none => none
               | some whole =>
                 let ⟨π,hπ⟩ := mapped p
@@ -377,23 +383,22 @@ private def locate? (l : Kernel) (qs : List Site) (dest : List (Destination l qs
                 let ⟨eg⟩ ← even? (π.glob f.key) (τ.glob f'.key)
                 let ⟨baseOK⟩ ← initial.get
                 some ⟨.inr ⟨q,iq,baseOK,m,im,homeEq,allow,d,ie ▸ i,db.trans (congrArg some ((SourceEq.syn_eq _ _).mp eq)),
-                  params,k,e,f',whole,entry,st,same,key,skip,by rw [← q.correct]; exact df,by rw [← hπ,← hτ]; exact eg,by rw [← hπ,← hτ]; exact et⟩⟩
+                  params,k,e,f',whole,entry,st,same,key,skip,by rw [← q.correct,← cat.correct]; exact df,by rw [← hπ,← hτ]; exact eg,by rw [← hπ,← hτ]; exact et⟩⟩
 
 /-- In the common case the entry belongs to this very site. The two
 terms and types are identical, so their expanded syntax need not be
 allocated and compared at every reference to the same declaration. -/
 private def localEntry? (l : Kernel) (qs : List Site) (p : Site)
-    (mods : List ((m : {m // m ∈ p.mods}) × (String → List {i // i ∈ m.val.items})))
-    (defs : String → Option Expr) (correct : ∀ k, defs k = p.defs.lookup k) (ip : p ∈ qs)
+    (cat : Catalogue p) (ip : p ∈ qs)
     (initial : Thunk (Option (Shown (Base l qs p)))) (k : String) (e : FnEntry)
     (entry : (k,e) ∈ p.w.fns) (f : FnInfo) (st : e.state = .done f)
     (home : String) (g : FnDecl) (b : Syn) : Option (Shown (Located l qs p f home g b)) := do
   let ⟨same⟩ ← same? f.key k
   let ⟨skip⟩ ← sure (p.rules.done.contains k = false)
-  match df : defs f.key with
+  match df : cat.defs.get f.key with
   | none => none
   | some whole =>
-    first? mods fun ⟨⟨m,im⟩,items⟩ _ => do
+    first? cat.mods fun ⟨⟨m,im⟩,items⟩ _ => do
       let ⟨homeEq⟩ ← same? m.name home
       let ⟨allow⟩ ← sure (p.rules.of.any (!·.contains m.name) = false)
       first? (items g.name) fun ⟨it,i⟩ _ => do
@@ -410,7 +415,7 @@ private def localEntry? (l : Kernel) (qs : List Site) (p : Site)
             let ⟨eq⟩ ← sure (SourceEq.syn t b = true)
             let ⟨baseOK⟩ ← initial.get
             some ⟨.inr ⟨p,ip,baseOK,m,im,homeEq,allow,d,ie ▸ i,db.trans (congrArg some ((SourceEq.syn_eq _ _).mp eq)),
-              params,k,e,f,whole,entry,st,same,key,skip,by rw [← p.correct,← correct]; exact df,.refl _,.refl _⟩⟩
+              params,k,e,f,whole,entry,st,same,key,skip,by rw [← p.correct,← cat.correct]; exact df,.refl _,.refl _⟩⟩
 
 /-- Collect the actual lookups once. A qualified and an unqualified
 reference often require exactly the same comparison. -/
@@ -556,22 +561,20 @@ private def reuse? {p f} (n u : Need) (h : n.ok l qs p f) :
     exact h⟩
 
 private def resolves? (l : Kernel) (qs : List Site) (dest : List (Destination l qs)) (src : List Module)
-    (p : Site) (ip : p ∈ qs) (initial : Thunk (Option (Shown (Base l qs p)))) :
+    (p : Site) (cat : Catalogue p) (ip : p ∈ qs) (initial : Thunk (Option (Shown (Base l qs p)))) :
     Option (Shown (∀ mod ∈ p.mods, ∀ x ∈ fnNames p.mods, ∀ q ∈ p.w.fns,
       ∀ f, q.2.state = .done f → named (viewOf p.mods p.w mod [] false) x q.1 = true →
       ∀ m' g b, Meaning.body src mod.name x = some (m',g) → g.body = some b →
         Located l qs p f m' g b)) := do
   let needs := needed src p
   let get := byKey needs
-  let mods := sources p
-  let defs := Index.lookup p.defs
   let ⟨all⟩ ← every (P := fun q : String × FnEntry => ∀ f, q.2.state = .done f →
       ∀ n ∈ get.get q.1, n.ok l qs p f) p.w.fns fun (k,e) i => do
     match st : e.state with
     | .pending | .busy => some ⟨fun _ h => by cases st.symm.trans h⟩
     | .done f =>
       let checkOne : (n : Need) → Option (Shown (n.ok l qs p f)) := fun n =>
-        localEntry? l qs p mods defs.get (Index.lookup_eq _) ip initial k e i f st n.home n.decl n.body <|>
+        localEntry? l qs p cat ip initial k e i f st n.home n.decl n.body <|>
         locate? l qs dest p f n.home n.decl n.body
       match eq : get.get k with
       | [] => some ⟨fun _ _ n h => by rw [eq] at h; cases h⟩
@@ -592,16 +595,16 @@ private def resolves? (l : Kernel) (qs : List Site) (dest : List (Destination l 
     exact all q iq f st n (by rw [show get.get q.1 = _ from byKey_eq needs q.1]; exact List.mem_filter.mpr ⟨by simpa only [needs,needed_eq] using i,j⟩)⟩
 
 def valid? (test : {f : BodyTable.Test // f = BodyTable.plain}) (l : Kernel) (qs : List Site) (src : List Module) : Option (Shown (Valid l qs src)) := do
-  let dest : List (Destination l qs) := qs.attach.reverse.map fun q => ⟨q,.mk fun _ => base? test l qs q.val q.property,sources q.val,entries q.val⟩
+  let dest : List (Destination l qs) := qs.attach.reverse.map fun q => ⟨q,.mk fun _ => base? test l qs q.val q.property,catalogue q.val⟩
   let ⟨names⟩ ← every (P := fun p : Site => ∀ x ∈ fnNames p.mods, (x == "refl") = false ∧
     isUpper x = false) qs fun _ _ => every _ fun _ _ => sure _
   let ⟨found⟩ ← every (P := fun a : Destination l qs => let p := a.1.val; ∀ mod ∈ p.mods, ∀ x ∈ fnNames p.mods, ∀ q ∈ p.w.fns,
     ∀ f, q.2.state = .done f → named (viewOf p.mods p.w mod [] false) x q.1 = true →
       ∀ m' g b, Meaning.body src mod.name x = some (m',g) → g.body = some b →
-        Located l qs p f m' g b) dest fun ⟨⟨p,ip⟩,initial,_⟩ _ =>
-          resolves? l qs dest src p ip initial
+        Located l qs p f m' g b) dest fun ⟨⟨p,ip⟩,initial,cat⟩ _ =>
+          resolves? l qs dest src p cat ip initial
   some ⟨names,fun p ip =>
-    found ⟨⟨p,ip⟩,.mk fun _ => base? test l qs p ip,sources p,entries p⟩
+    found ⟨⟨p,ip⟩,.mk fun _ => base? test l qs p ip,catalogue p⟩
       (List.mem_map_of_mem (List.mem_reverse.mpr (List.mem_attach qs ⟨p,ip⟩)))⟩
 
 #print axioms valid?
