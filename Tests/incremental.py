@@ -102,4 +102,15 @@ for i in range(100):
         ds.append(ds[0])
     random_edits.append(("Library L { data B { A; Z; } data D { K; } "+" ".join(ds)+" }",))
 sequence(random_edits,["L.c"])
+# 新しい use の制約は、正常な世界を記憶した後にも適用する。
+edge = ("Library A { use B; }", "Library B { }")
+r = sequence([edge, (edge[0],"Library B { use A; }"), edge,
+              ("Library A { use B; use B; }",edge[1]),edge])
+assert [v[0][0] for v in r] == [0,1,0,1,0]
+assert "each other" in r[1][0][2] and "twice" in r[3][0][2]
+# 使われなくても型引数を未知のまま検査する。
+generic = "Library Box { data Box[T] { Wrap(T); } }"
+r = sequence([(generic,), (generic.replace("Wrap(T)", "Wrap(Missing)"),), (generic,)])
+assert [v[0][0] for v in r] == [0,1,0]
+assert r[-1][1]["whole"] == "true"
 print(f"増分検査と通常検査が {total} 件で一致")
