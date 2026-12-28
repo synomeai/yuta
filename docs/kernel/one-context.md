@@ -170,6 +170,12 @@ Codegen だけが約3秒遅い。核の検査の時間は両方とも約15秒で
 
 [Kernel.lean](../../Yuta/Surface/Kernel.lean) の `Needs.idle_eq` で、動機と分岐の先頭に λ を付けるときにも同じ持ち上げを使う。型の列に添字を付けた `f.types.zipIdx` を使い、各型にそれより前の引数を代入したものを Aᵢ とする。`Prefix.build_zero` で元の右畳み込みと一致し、`Prefix.counted_le` と `Prefix.previous_ge` で上と同じ手数の上限と下限が得られる。
 
+## 変数の付け替えで変わらない部分項
+
+[Sharing.lean](../../Yuta/Kernel/UK2/Sharing.lean) の `Shared.varsFast_eq` で、持ち上げと代入の木の走査に [Reuse.lean](../../Yuta/Kernel/UK2/Reuse.lean) の `visit` を使う。深さ d の変数 i は、`i < d` か、付け替えた結果が同じ `.var i` なら変わらない。子が全部変わらなければ `none` を返して元の部分項を使う。結果は `mapVars` と一致する(`Reuse.visit_eq`)。入力は借用するので、単独所有の節点が変わるときは元の領域を使い回せないことがある。
+
+[ReuseCost.lean](../../Yuta/Kernel/Parameters/ReuseCost.lean) の `tree_cost` は、木の走査がちょうど `size t` 手で、新たに作る内部節点の数が、変わる変数を含む内部節点の数と等しいことを示す。リストの `::` も内部節点に含める。項が変わらなければ0個(`no_rebuild`)。変数に適用する関数の中は別に数える。`Option` の確保や実際のメモリ使用量は数えていない。`Shared.large` の判定と表を使う走査の手数は未証明。
+
 ## 残り
 
 - `.yuta` から核の項への変換(`Yuta/Surface/` と `entry`)が、書いた意味を保つことの証明。
