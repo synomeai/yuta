@@ -39,4 +39,22 @@ example (x : Entry parseFile) (msg : String) (bad : parseFile x.key = .error msg
   rw [x.valid] at bad
   contradiction
 
+/-- 別の構成子を認めた行を取り違えても、現在の項は承認できない。
+証明の行を外せば、同じ項は通常の核で検査できる。 -/
+private def confused : Bool := Id.run do
+  let .ok ms := parseFile ("L.yuta","Library L { data B { A; Z; } fn a: B { A } fn z: B { Z } }")
+    | return false
+  let .ok b := accept ms | return false
+  let rows := hints b.world
+  let some a := rows["L.a"]? | return false
+  let some z := rows["L.z"]? | return false
+  let some proof := z.saved | return false
+  let wrong := rows.insert "L.a" {a with saved := some proof}
+  let retry := rows.insert "L.a" {a with saved := none}
+  return (certify (replay wrong) ms).isOk == false && (certify (replay retry) ms).isOk
+
+#guard confused
+
+#guard rows.head?.any fun row => ({files := List.replicate 8193 row} : History).retain.rows == 0
+
 end WatchCache
