@@ -75,7 +75,7 @@ To check the proofs and run the language tests:
 ```sh
 lake build Yuta               # kernel and language implementation proofs
 sh Tests/Transparency/run.sh  # referential transparency: proofs, axioms, examples
-lake build Tests source-meaning one-link one-parser round-trip host qualified
+lake build yuta Tests source-meaning one-link one-parser round-trip host qualified fast-forms compiled yuta-wasm
 python3 Tests/run.py          # language tests
 ```
 
