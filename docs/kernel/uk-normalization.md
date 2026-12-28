@@ -33,7 +33,7 @@ UK3 の検査に通った項は必ず計算が終わり、矛盾は証明でき�
 | [Fundamental.lean](../../Yuta/Kernel/UK3/Fundamental.lean) | 型の付く項が自分の型の集まりに入ること |
 | [Registered.lean](../../Yuta/Kernel/UK3/Registered.lean) | 監査に通った環境が、証明に必要な条件を満たすこと |
 | [Normalization.lean](../../Yuta/Kernel/UK3/Normalization.lean) | 強正規化、停止、無矛盾性 |
-| [NormalizationTests.lean](../../research/UK3/NormalizationTests.lean)、[ReducibleTests.lean](../../research/UK3/ReducibleTests.lean) | 実際に検査に通る例と、拒否される例 |
+| [CheckerRuleNormalizationTests.lean](../../research/CheckerRuleNormalizationTests.lean)、[CheckerRuleReducibleTests.lean](../../research/CheckerRuleReducibleTests.lean) | 実際に検査に通る例と、拒否される例 |
 
 ## 分からないこと
 

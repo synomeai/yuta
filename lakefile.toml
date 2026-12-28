@@ -69,7 +69,7 @@ root = "Tests.Compiled"
 # Searches for counterexamples to the theory of one context.
 [[lean_exe]]
 name = "one-context"
-root = "research.tests.OneContext.Main"
+root = "research.CheckerContextMain"
 
 [[lean_exe]]
 name = "context-hidden"
@@ -77,15 +77,15 @@ root = "Tests.ContextHidden"
 
 [[lean_exe]]
 name = "context-search"
-root = "research.tests.ContextSearch"
+root = "research.CheckerContextSearch"
 
 [[lean_exe]]
 name = "parameter-search"
-root = "research.tests.ParameterSearch.Main"
+root = "research.CheckerColumnSearchMain"
 
 [[lean_exe]]
 name = "column-kernels"
-root = "research.tests.ColumnKernels.Main"
+root = "research.CheckerColumnKernelsMain"
 
 # Models and earlier kernels that the documents still point to. `yuta` does not
 # use them (research/README.md).
@@ -95,27 +95,27 @@ globs = ["research.+"]
 
 [[lean_exe]]
 name = "signature-search"
-root = "research.tests.SignatureMain"
+root = "research.CheckerSignatureMain"
 
 [[lean_exe]]
 name = "hole-order"
-root = "research.tests.HoleOrder"
+root = "research.HolesOrderSearch"
 
 [[lean_exe]]
 name = "hole-merge"
-root = "research.tests.HoleMerge"
+root = "research.HolesMergeSearch"
 
 [[lean_exe]]
 name = "weave-search"
-root = "research.tests.WeaveSearch"
+root = "research.CheckerRuleWeaveSearch"
 
 [[lean_exe]]
 name = "one-kernels"
-root = "research.tests.OneKernels"
+root = "research.CheckerKernels"
 
 [[lean_exe]]
 name = "verified-context"
-root = "research.tests.VerifiedContext"
+root = "research.CheckerContextVerified"
 
 [[lean_exe]]
 name = "round-trip"

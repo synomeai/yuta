@@ -29,7 +29,7 @@ law both(index t: Tape): (P(t), Q(t)) { (p(t), q(t)) }
 | 部品の検査に通れば、数えなかった証明にも法則の型が付く | `UK3.surveySound` |
 | 数えなかった証明を含む環境でも、つないだ後に、構築子のない型に項は付かない | `UK3.Good.consistent` |
 
-`sorry` はなく、公理は `propext`、`Classical.choice`、`Quot.sound` だけである([Unspent.lean](../../research/UK3/Unspent.lean)、[Weave.lean](../../research/UK3/Weave.lean))。
+`sorry` はなく、公理は `propext`、`Classical.choice`、`Quot.sound` だけである([CheckerRuleUnspent.lean](../../research/CheckerRuleUnspent.lean)、[CheckerRuleWeave.lean](../../research/CheckerRuleWeave.lean))。
 
 根拠は、型の判断 `UK3.Judges` が使用量を含まず、強正規化と無矛盾性がこの判断だけで成り立つことにある。
 
@@ -60,7 +60,7 @@ law both(index t: Tape): (P(t), Q(t)) { (p(t), q(t)) }
 ## 再現
 
 ```sh
-lake build yuta Tests research.UK3.Unspent
+lake build yuta Tests research.CheckerRuleUnspent
 python3 Tests/one.py
 lake env lean --run Tests/OneReread.lean
 ```

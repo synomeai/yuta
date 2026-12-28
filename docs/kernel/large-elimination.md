@@ -22,7 +22,7 @@ P : Π (i : I). F i → Typeₗ
 
 ## 反例の探索
 
-証明の前に、危ない組み合わせを検査器に渡した。すべて期待どおりに拒否した([ReducibleTests.lean](../../research/UK3/ReducibleTests.lean))。
+証明の前に、危ない組み合わせを検査器に渡した。すべて期待どおりに拒否した([CheckerRuleReducibleTests.lean](../../research/CheckerRuleReducibleTests.lean))。
 
 | 狙い | 例 | 結果 |
 |---|---|---|

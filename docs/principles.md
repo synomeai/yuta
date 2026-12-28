@@ -374,4 +374,4 @@ p\lesssim_{I,O,R}q\ \wedge\ q\lesssim_{I',O',R'}r\ \Longrightarrow\ p\lesssim_{I
 
 どの定理も機械検証済みで、使う公理は命題外延性、選択公理、商の健全性だけである。
 
-定理ごとの対象は[根拠の一覧](principles-sources.md)、証明は [research/Principles.lean](../research/Principles.lean) にある。
+定理ごとの対象は[根拠の一覧](principles-sources.md)、証明は [research/PrinciplesIndex.lean](../research/PrinciplesIndex.lean) にある。
