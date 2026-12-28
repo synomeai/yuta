@@ -30,6 +30,23 @@ with tempfile.TemporaryDirectory(dir=root / ".work") as tmp:
       }
     }""")
     run(bin_dir/"yuta-wasm", d/"rows", *word, walk, "Tests/Host/Seek.yuta", "--", "Walk.walk", "Seek.has")
+    plus = d/"Plus.yuta"
+    plus.write_text("""Library Plus {
+      use Word; use Bytes;
+      fn cat(a: Bytes, n: U64): Bytes {
+        match a { End => End; More(x,r) => match less(add(n,0),2) {
+          1 => More(x,cat(r,n)); 0 => More(9,r); }; }
+      }
+    }""")
+    fold = d/"Fold.yuta"
+    fold.write_text("""Library Fold {
+      use Word; use Bytes;
+      fn join(xs: Bytes, k: U64): Bytes {
+        match xs { End => End; More(y,ys) => match less(add(k,sub(1,1)),2) {
+          1 => More(y,join(ys,k)); 0 => More(9,ys); }; }
+      }
+    }""")
+    run(bin_dir/"yuta-wasm", d/"fixed", *word, plus, fold, "--", "Plus.cat", "Fold.join")
     run("node", "--input-type=module", "-e", """
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -51,6 +68,12 @@ assert.deepEqual(p.get(p.functions[name].result,a),Buffer.from([1,2,7]));
 const r = open(path+"rows");
 for (const [fn,k] of [["Walk.walk",2n],["Seek.has",256n]])
   assert.deepEqual(r.call(fn,...r.putBytes(Buffer.from([0])),k),[1n]);
-console.log("switch, index, walk, seek, duplicate destinations and pool calls OK");
+const fixed = open(path+"fixed");
+for (const fn of ["Plus.cat","Fold.join"])
+  for (const [k,want] of [[1n,[3,4]],[2n,[9,4]]]) {
+    const out = fixed.call(fn,...fixed.putBytes(Buffer.from([3,4])),k);
+    assert.deepEqual(fixed.get("bytes",out),Buffer.from(want));
+  }
+console.log("switch, index, walk, seek, fixed tests, duplicate destinations and pool calls OK");
 """, d)
 run("node", "Tests/Host/MoveShared.mjs")

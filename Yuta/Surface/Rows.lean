@@ -351,7 +351,7 @@ def renameEnds (s : Names) : List (List Ins × Last) → List (List Ins × Last)
 end
 
 /-- How many steps go the way: code that gives it, from the variable `next` on. -/
-def count (names : Names) (a e next : Nat) (us : List Until) : Option (List Ins × Nat × Operand × IR.Kinds) := do
+def count (locals : IR.Kinds) (names : Names) (a e next : Nat) (us : List Until) : Option (List Ins × Nat × Operand × IR.Kinds) := do
   let stops := (us.flatMap fun | .bytes xs => xs.map (·.under names) | _ => []).eraseDups
   let row := [(Operand.var a).under names,(Operand.var e).under names]
   let first ← match stops with
@@ -364,12 +364,25 @@ def count (names : Names) (a e next : Nat) (us : List Until) : Option (List Ins 
   for k in (us.filterMap fun | .zero k => some k | _ => none).eraseDups do
     code := code ++ [.call [n+1] Helper.min.id [.var n,(Operand.var k).under names]]
     n := n+1
+  let mut counts := (List.range (n+1-next)).map fun i => (next+i,IR.Kind.num)
   for u in us do
     if let .fixed c w j m := u then
-      code := renames names c ++ [.switch (w.under names) ((List.range m).map fun i => if i == j then (code,[.var n]) else ([],[.const 0])) [n+1]]
-      n := n+1
-  -- rest, scan, min and their joins all return unrestricted counts.
-  let counts := (List.range (n+1-next)).map fun i => (next+i,IR.Kind.num)
+      -- The original path still binds these locals. Copy the dependency
+      -- graph into fresh slots, sharing repeated operands of this test.
+      let mut subst := names
+      let mut copied := []
+      let mut dst := n+1
+      for ins in c do
+        let .set v e := ins | none
+        if (subst.lookup v).isSome then continue
+        let k ← locals.lookup v
+        copied := Ins.set dst (e.under subst) :: copied
+        counts := (dst,k)::counts
+        subst := (v,.var dst)::subst
+        dst := dst+1
+      code := copied.reverse ++ [.switch (w.under subst) ((List.range m).map fun i => if i == j then (code,[.var n]) else ([],[.const 0])) [dst]]
+      counts := (dst,.num)::counts
+      n := dst
   return (code,n+1,.var n,counts)
 
 /-- The parameters after `n` steps. -/
@@ -432,7 +445,7 @@ where
     let leaps := all.filterMap fun way => match way.tail,way.last with | [],.again xs => along way xs | _,_ => none
     if !leaps.isEmpty then
       let (code,next,names,kinds) := leaps.foldl (init := (([] : List Ins),f.locals,([] : Names),info.locals)) fun (code,next,names,kinds) (a,z,steps,us,_) =>
-        match count names a z next us with
+        match count info.locals names a z next us with
         | none => (code,next,names,kinds)
         | some (c,next,n,counts) =>
           let (more,next,names,decls) := advanceIfNonzero names n steps (alone a) a next
@@ -447,7 +460,7 @@ where
         if h != Helper.cons.id && h != Helper.near.id then none
         let (a,z,steps,us,piece) ← along way xs
         if x != .var piece then none
-        let (code,next,n,counts) ← count [] a z f.locals us
+        let (code,next,n,counts) ← count info.locals [] a z f.locals us
         let (more,next,names,decls) := after [] n steps (alone a) a next
         let put := if h == Helper.near.id && !alone a then Helper.beforeNew else Helper.before
         let new := (List.range rs.length).map (next+3+·)
