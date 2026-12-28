@@ -60,16 +60,16 @@ def original (ds : Defs) (_ : String) (t u : Expr) := expand ds t == u
 structure Row where
   key : Input
   answer : Bool
-  valid : ∀ ds k t u, input (Index.lookup ds) t u = key → original ds k t u = answer
+  valid : ∀ ds k t u, input (Index.lookup ds).get t u = key → original ds k t u = answer
 
 abbrev Rows := Std.HashMap String Row
 
-def fresh (ds : Defs) (get : Read) (eq : get = Index.lookup ds) (k : String) (t u : Expr) : Row :=
+def fresh (ds : Defs) (get : Read) (eq : get = (Index.lookup ds).get) (k : String) (t u : Expr) : Row :=
   ⟨input get t u, original ds k t u,by
     intro other name x y h
     simp only [input,Input.mk.injEq,eq] at h
     obtain ⟨rfl,rfl,h⟩ := h
-    have rwLookup (xs : Defs) : Index.lookup xs = fun k => xs.lookup k :=
+    have rwLookup (xs : Defs) : (Index.lookup xs).get = fun k => xs.lookup k :=
       funext (Index.lookup_eq xs)
     rw [rwLookup,rwLookup] at h
     unfold original
@@ -80,15 +80,21 @@ def find (rows : Rows) (get : Read) (k : String) (t u : Expr) :
   let r ← rows[k]?
   if h : input get t u = r.key then some ⟨r,h⟩ else none
 
-def test (rows : Rows) (ds : Defs) : String → Expr → Expr → Bool :=
-  let get := Index.lookup ds
-  fun k t u => match find rows get k t u with
-    | some r => r.val.answer
-    | none => original ds k t u
+abbrev Test := Defs → Index.Search (Expr → Expr → Bool)
 
-theorem test_eq (rows) : test rows = original := by
-  funext ds k t u
-  simp only [test]
+def plain : Test := fun ds => ⟨original ds⟩
+
+@[noinline] def test (rows : Rows) (ds : Defs) : Index.Search (Expr → Expr → Bool) :=
+  let get := Index.lookup ds
+  ⟨fun k t u => match find rows get.get k t u with
+    | some r => r.val.answer
+    | none => original ds k t u⟩
+
+theorem test_eq (rows) : test rows = plain := by
+  funext ds
+  unfold test plain
+  apply congrArg Index.Search.mk
+  funext k t u
   split
   · rename_i r _; exact (r.val.valid ds k t u r.property).symm
   · rfl
@@ -106,10 +112,10 @@ def prepare (old : Rows) (w : World) : Batch := Id.run do
   for e in w.env.globals.reverse do
     let .definition t := e.source | continue
     let some u := defs[e.name]? | continue
-    if let some r := find old get e.name t u then
+    if let some r := find old get.get e.name t u then
       batch := {batch with rows := batch.rows.insert e.name r.val, hits := batch.hits+1}
     else
-      let r := fresh w.defs get rfl e.name t u
+      let r := fresh w.defs get.get rfl e.name t u
       batch := {batch with rows := batch.rows.insert e.name r, misses := batch.misses+1}
   return batch
 

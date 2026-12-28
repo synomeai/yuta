@@ -75,7 +75,7 @@ private def changedSource : Bool := Id.run do
   let some a := table["R.a"]? | return false
   let some z := table["R.b"]? | return false
   let wrong := (table.insert "R.a" z).insert "R.b" a
-  return (cached wrong ms b).isOk && !(cached wrong other b).isOk &&
+  return (cached {bodies := wrong} ms b).isOk && !(cached {bodies := wrong} other b).isOk &&
     !(everything other b).isOk && (BodyTable.prepare wrong w).misses == 2
 
 #guard changedSource
@@ -85,10 +85,28 @@ private def observed : Bool := Id.run do
   let t := UK2.Expr.global "x"
   let u := UK2.Expr.univ 0
   let ds := [("x",u)]
-  let r := BodyTable.fresh ds (Index.lookup ds) rfl "f" t u
+  let r := BodyTable.fresh ds (Index.lookup ds).get rfl "f" t u
   let rows := ({} : BodyTable.Rows).insert "f" r
-  return BodyTable.test rows ds "f" t u && !BodyTable.test rows [] "f" t u &&
-    !BodyTable.test rows [("x",.univ 1)] "f" t u
+  return (BodyTable.test rows ds).get "f" t u && !(BodyTable.test rows []).get "f" t u &&
+    !(BodyTable.test rows [("x",.univ 1)]).get "f" t u
 
 #guard observed
+end WatchCache
+
+namespace WatchCache
+open Surface.Reread
+
+/-- 型、原文が本体を要求するか、核が本体を持つかも照合する。 -/
+private def changedType : Bool := Id.run do
+  let i : RecordInput := ⟨.univ 0,.univ 0,[],true,true⟩
+  match h : i.check with
+  | .ok true =>
+    let rows := ({} : RecordTable.Rows).insert "a" ⟨i,h⟩
+    let test := RecordTable.test rows "a"
+    return (test i).toOption == some true &&
+      (test {i with declared := .univ 1}).toOption == some false &&
+      (test {i with defined := false}).toOption == some false
+  | _ => return false
+
+#guard changedType
 end WatchCache
