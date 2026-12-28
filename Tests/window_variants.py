@@ -131,7 +131,8 @@ def variant(kind, text, flags, seed):
 
 def outcome(spec):
     code, out = yuta('fill', '$0', texts=[spec])
-    assert 'inside window class' in out, (spec, out)
+    status = 'checked solution' if code == 0 else 'checked proof of Never'
+    assert f'// window: {status}\n' in out, (spec, out)
     if code == 0:
         assert 'Impl ' in out and 'Proof ' in out, (spec, out)
         assert yuta('$0', '$1', texts=[spec, out]) == (0, 'checked'), (spec, out)

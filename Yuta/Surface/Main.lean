@@ -214,7 +214,7 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
   if specOnly then
     match Window.search all built.world with
     | .yes proposal answer =>
-      IO.println "// inside window class: checked solution (guaranteed within the work limit)"
+      IO.println "// window: checked solution"
       for note in proposal.notes do IO.println ("// not decided by the laws: " ++ note)
       for line in proposal.fixed do IO.println ("// decided where tried: " ++ line)
       IO.println (← printed (answer.program.drop all.length))
@@ -225,14 +225,14 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
         | .fn f => if f.law && refs.contains f.name then some (m.name ++ "." ++ f.name) else none
         | _ => none
       IO.println ("contradiction: nothing can satisfy " ++ ", ".intercalate laws ++ " together")
-      IO.println "// inside window class: checked proof of Never"
+      IO.println "// window: checked proof of Never"
       IO.println (← printed (answer.program.drop all.length))
       return 1
     | .limit =>
-      IO.println "// inside window class: work limit reached, no conclusion"
+      IO.println "// window: work limit reached, no conclusion"
       return 1
     | .noStart laws =>
-      IO.println s!"// inside window class: no nonempty model for {laws}. A proof of Never needs a closed starting state."
+      IO.println s!"// window: no nonempty model found for {laws}, no closed starting state for a refutation, no conclusion"
       return 1
     | .unsupported reason =>
       status := "// not supported yet: " ++ reason.replace "\n" " " ++ ". Search is heuristic, a miss proves nothing.\n"
@@ -250,7 +250,7 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
     unless ls.isEmpty do IO.println s!"// {what}: {", ".intercalate ls}"
   let (found,out) := fillSpecs all most
   if found.isEmpty then
-    IO.println ((if out then "nothing found within the budget" else "nothing found") ++ ": neither a way to fill it nor a contradiction")
+    IO.println ((if out then "nothing found within the budget" else "nothing found") ++ ", no conclusion")
     return 1
   let told := choices all (found.head?.elim [] (·.program))
   for (o,v,w) in told.free do IO.println s!"// not decided by the laws: {o} may be {v} or {w}"
