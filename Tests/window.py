@@ -64,6 +64,9 @@ def boundaries():
     assert code == 0 and yuta("$0", "$1", texts=[huge, out]) == (0, "checked"), out
     varied = source([(True, None, "abababab", "L"), (True, None, "", "H")])
     code, out = yuta("fill", "$0", texts=[varied])
+    assert code == 0 and yuta("$0", "$1", texts=[varied, out]) == (0, "checked"), out
+    limited = source([(True, None, "abababab", v) for v in "LH"])
+    code, out = yuta("fill", "$0", texts=[limited])
     assert code == 1 and "work limit reached" in out and "contradiction" not in out, out
     hidden = source([])[:-1] + "law reset(s: X): a(s) == new; }"
     _, out = yuta("fill", "$0", texts=[hidden])

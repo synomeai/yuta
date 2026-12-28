@@ -345,14 +345,18 @@ private def solve (all : List Module) (p : Problem) : Err (Answer all) := do
   let starts := p.starts.map FnDecl.name
   if c + starts.length > 12 then return .limit
   if n > 128 then
-    -- A constant row can be checked without constructing the product.
-    -- Its success says nothing about uniqueness among larger models.
-    for a in p.values do
-      let v := List.replicate k a
-      let roots := starts.map (·,v)
-      if valid p roots v (p.actions.map (·,v)) then
-        let some proposal := emit p roots [v] | continue
-        return .yes {proposal with fixed := []} (← check all proposal)
+    -- Try a constant successor. Immediate observations at the start
+    -- may differ. A small submodel cannot establish uniqueness.
+    if p.values.length ^ 2 * 2 ^ c ≤ 4096 then
+      for a in p.values do
+        let v := List.replicate k a
+        for b in p.values do
+          let start := p.window.map fun w => if w.length == 1 then b else a
+          let roots := starts.map (·,start)
+          let live := [start,v].eraseDups
+          if live.all (fun u => valid p roots u (p.actions.map (·,v))) then
+            let some proposal := emit p roots live | continue
+            return .yes {proposal with fixed := []} (← check all proposal)
     return .limit
   let mixed := p.rules.any fun r => r.state.isSome &&
     (r.law.out.toList ++ r.law.params.filterMap Param.ty).any fun t => (t.refs []).any starts.contains
