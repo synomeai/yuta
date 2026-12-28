@@ -1,3 +1,4 @@
+import Yuta.Kernel.Parameters.Idle
 import Yuta.Kernel.Spec.Families
 import Yuta.Kernel.UK2.Check
 
@@ -38,12 +39,6 @@ def shares (d : Sig) (fuel : Nat) (free : Nat → Bool) : Expr → Bool := match
 def validate (d : Sig) (b : Binder) : E Unit := do
   if b.mode == .pass .reuse || b.mode == .pass .ghostReuse then
     unless shares d limit (fun _ => false) (← compute b.ty) do throw "sharing requires evidence"
-
-/-- `n` binders that nobody uses. -/
-def idle : Nat → Expr → Bool
-  | 0,_ => true
-  | n+1,.lam _ _ _ t => lift 1 (subst [.univ 0] t) == t && idle n (subst [.univ 0] t)
-  | _,_ => false
 
 def infer (d : Sig) : Nat → Bool → Ctx → Expr → E Info
   | 0,_,_,_ => throw checkingExhausted
