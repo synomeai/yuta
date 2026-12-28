@@ -15,7 +15,7 @@ def Pull (d : Sig) (m n : Mask) (s : UK3.Sub) :=
     (fun p => (run s p.1,p.2))
 
 theorem variableTest (i : Nat) : Diagonal d m (.var i) ↔ m i = true := by
-  rw [normal (u := .var i) .refl (by rw [Compute.settled])]
+  rw [normal (u := .var i) .refl (by rw [UK2.normal])]
   simp [Clear,edges,released]
 
 theorem transfer : Pull d m n s ↔ Lawful d m n s := by
@@ -72,7 +72,7 @@ theorem betaGap :
     exact ⟨_,r,(accounts _ _ _).mpr (.inr (by simp [Clear,edges]))⟩
   · intro h
     have bad := transfer.mp h 0 rfl
-    rw [normal (u := idTy) .refl (by simp [idTy,Compute.settled])] at bad
+    rw [normal (u := idTy) .refl (by simp [idTy,UK2.normal])] at bad
     simp [Clear,edges,idTy,leave,released] at bad
 
 end Yuta.Structural

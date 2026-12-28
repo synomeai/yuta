@@ -12,13 +12,13 @@ def bill := plus (tail UK3.zero) (plus (times reuse.weight (delta 0)) UK3.zero)
 
 private theorem share {g} (f : Formed {} g) : MayShare {} g ⟨reuse,.univ 1⟩ := by
   unfold MayShare; rw [ite_eq_left (by decide)]
-  · exact ⟨_,⟨f,⟨_,.univ⟩,.refl,fun p => Compute.starSettled p (by simp [Compute.settled])⟩,trivial⟩
+  · exact ⟨_,⟨f,⟨_,.univ⟩,.refl,fun p => Star.stable (allowGlobals := true) p (by simp [UK2.normal])⟩,trivial⟩
 
 private theorem dropJoint : Unified {} (ctx reuse) drop (.univ 1) bill := by
   have f : Formed {} (ctx reuse) := .cons .nil (.univ (l := 1))
   have h : Head {} (ctx reuse) (.lam .once reuse (.univ 1) (.univ 0))
       (.pi .once reuse (.univ 1) (.univ 1)) :=
-    ⟨f,.lam .univ .univ,fun p => Compute.starSettled p (by simp [Compute.settled])⟩
+    ⟨f,.lam .univ .univ,fun p => Star.stable (allowGlobals := true) p (by simp [UK2.normal])⟩
   have x := Joint.var (d := {}) (g := ctx reuse) (h := ctx reuse) (l := true) (i := 0)
     (b := ⟨reuse,.univ 1⟩) rfl rfl
   simp only [lift,mapVars] at x

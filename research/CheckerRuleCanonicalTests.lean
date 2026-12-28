@@ -31,9 +31,9 @@ def accepted : UK2.E Bool := do
 -- Expansion cannot be dropped: a definition is stuck for 'computeAt' and is not
 -- a constructor, although it is a closed term of type N.
 example : computeAt 5 (global "c") = .ok (global "c") := rfl
-example : normal (global "c") = false := by simp [normal]
+example : normal false (global "c") = false := by simp [normal]
 #guard (do return (← computeAt 5 (expanded (← table) (global "c"))) == zero : UK2.E Bool).toOption == some true
 
 example : ¬ Join zero one := fun h =>
-  absurd (h.unique (by simp [zero,normal]) (by simp [zero,one,normal])) (by simp [zero,one])
+  absurd (h.unique (allowGlobals := false) (by simp [zero,normal]) (by simp [zero,one,normal])) (by simp [zero,one])
 end UK3.Canonical.Tests

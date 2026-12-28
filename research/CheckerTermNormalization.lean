@@ -26,7 +26,7 @@ def replay (d : Env) (a t : Expr) (fuel : Nat) : E (Replay d a t) := do
     match run : computeAt fuel (expanded d t) with
     | .error msg => throw msg
     | .ok u =>
-      if hn : normal u then
+      if hn : normal false u then
         match hu : goal.check env u with
         | .error msg => throw msg
         | .ok _ => return ⟨⟨u,UK3.Compute.star run,hn⟩,src,hu⟩

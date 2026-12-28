@@ -6,7 +6,6 @@ for a constant without a body. Without such constants every closed term reaches
 a value, and a family without constructors has no closed term. -/
 namespace Param
 open UK2 UK3 Expr
-open UK3.Compute (settled headSettled)
 open M1.Total (reaches)
 
 variable {d : Sig} {g : Ctx} {t a : Expr}

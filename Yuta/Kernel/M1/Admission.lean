@@ -85,7 +85,7 @@ theorem opaqueDenied :
   simp only [MayShare] at h
   split at h
   · obtain ⟨n,⟨_,_,r,_⟩,shape⟩ := h
-    have e := Compute.starSettled r (by rw [Compute.settled])
+    have e := Star.stable (allowGlobals := true) r (by rw [UK2.normal])
     subst n; simp [Shareable] at shape
   · rename_i ne
     exact ne (by decide)

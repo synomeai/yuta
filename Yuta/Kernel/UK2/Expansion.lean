@@ -18,18 +18,19 @@ def expand (defs : List (String × Expr)) : Expr → Expr
     .elim id bits (expand defs m) (bs.map (expand defs)) (expand defs x)
   | t => t
 
-def normal : Expr → Bool
-  | .global _ => false
+/-- No redex occurs anywhere. Expanded terms also exclude global names. -/
+@[specialize allowGlobals] def normal (allowGlobals : Bool) : Expr → Bool
+  | .global _ => allowGlobals
   | .var _ | .univ _ => true
-  | .pi _ _ a b | .lam _ _ a b | .sigma _ _ a b => normal a && normal b
-  | .app f x => (step (.app f x)).isNone && normal f && normal x
-  | .pack a x y => normal a && normal x && normal y
-  | .split x m t => (step (.split x m t)).isNone && normal x && normal m && normal t
-  | .intro _ _ xs | .fam _ xs => (xs.map normal).all id
+  | .pi _ _ a b | .lam _ _ a b | .sigma _ _ a b => normal allowGlobals a && normal allowGlobals b
+  | .app f x => (step (.app f x)).isNone && normal allowGlobals f && normal allowGlobals x
+  | .pack a x y => normal allowGlobals a && normal allowGlobals x && normal allowGlobals y
+  | .split x m t => (step (.split x m t)).isNone && normal allowGlobals x && normal allowGlobals m && normal allowGlobals t
+  | .intro _ _ xs | .fam _ xs => (xs.map (normal allowGlobals)).all id
   | .elim k p m bs x =>
-    (step (.elim k p m bs x)).isNone && normal m && (bs.map normal).all id && normal x
+    (step (.elim k p m bs x)).isNone && normal allowGlobals m && (bs.map (normal allowGlobals)).all id && normal allowGlobals x
 
-theorem headStable (t : Expr) (h : normal t = true) : step t = none := by
+theorem headStable {allowGlobals} (t : Expr) (h : normal allowGlobals t = true) : step t = none := by
   cases t <;> try rfl
   all_goals simp [normal] at h
   all_goals first | exact h.1.1.1 | exact h.1.1

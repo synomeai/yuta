@@ -87,16 +87,16 @@ open UK2 Expr
 private def Cycle (t : Expr) := t = loop ∨ t = mid ∨ t = last
 
 private theorem one {x y} (h : Cycle x) (p : Par x y) : Cycle y := by
-  have nf : normal fn = true := by simp [fn,unroll,motive,arm,F,D,normal,step]
-  have na : normal arg = true := by simp [arg,normal,nf]
-  have nb : normal (arm arg) = true := by simp [arm,normal,step,F,D,na]
-  have nm : normal motive = true := by simp [motive,D,normal]
+  have nf : normal false fn = true := by simp [fn,unroll,motive,arm,F,D,normal,step]
+  have na : normal false arg = true := by simp [arg,normal,nf]
+  have nb : normal false (arm arg) = true := by simp [arm,normal,step,F,D,na]
+  have nm : normal false motive = true := by simp [motive,D,normal]
   rcases h with rfl|rfl|rfl
   · cases p with
     | app l r => cases l.stable nf; cases r.stable na; exact .inl rfl
     | beta l r =>
       cases r.stable na
-      cases l.stable (by simp [unroll,motive,arm,F,D,normal,step])
+      cases l.stable (allowGlobals := false) (by simp [unroll,motive,arm,F,D,normal,step])
       exact .inr (.inl (Option.some.inj beta))
   · cases p with
     | elim m b x =>
@@ -118,12 +118,12 @@ private theorem one {x y} (h : Cycle x) (p : Par x y) : Cycle y := by
     | app l r => cases l.stable nb; cases r.stable nf; exact .inr (.inr rfl)
     | beta l r =>
       cases r.stable nf
-      cases l.stable (by simp [normal,step,na])
+      cases l.stable (allowGlobals := false) (by simp [normal,step,na])
       exact .inl (Option.some.inj recur)
 
 -- Every possible parallel path remains in the same three states, so the
 -- failure is independent of the selected evaluation order.
-theorem noNormal {u} (p : Star loop u) : ¬ normal u = true := by
+theorem noNormal {u} (p : Star loop u) : ¬ normal false u = true := by
   have reach : ∀ {x y}, Star x y → Cycle x → Cycle y := by
     intro x y h
     induction h with
@@ -144,7 +144,7 @@ open UK2 Expr
 
 -- Weak normalization is a mathematical property, including for raw terms.
 -- For checked terms strong normalization also gives executable convergence.
-def Total (t : Expr) := ∃ u, normal u = true ∧ Star t u
+def Total (t : Expr) := ∃ u, normal false u = true ∧ Star t u
 def AllTotal (xs : List Expr) := ∀ x ∈ xs, Total x
 
 theorem insufficient : ¬ (∀ {d t a}, Env.scoped d = true → Judges d [] t a → Total t) := by
@@ -153,15 +153,15 @@ theorem insufficient : ¬ (∀ {d t a}, Env.scoped d = true → Judges d [] t a 
   exact Negative.noNormal p n
 
 theorem Total.computes {d q t} (h : Total t) (ok : Request.check q d t = .ok ()) :
-    ∃ u b, normal u = true ∧ ∀ n ≥ b, computeAt n t = .ok u := by
+    ∃ u b, normal false u = true ∧ ∀ n ≥ b, computeAt n t = .ok u := by
   obtain ⟨u,n,p⟩ := h
   obtain ⟨b,v,r,f,e⟩ := checkedComputes ok
   obtain ⟨z,l,k⟩ := confluence p r
-  rw [l.stable n,← Compute.starSettled k f] at n
+  rw [l.stable n,← Star.stable k f] at n
   exact ⟨v,b,n,e⟩
 
 theorem Total.expandedComputes {d q t} (h : Total (expanded d t)) (ok : Request.check q d t = .ok ()) :
-    ∃ u b, normal u = true ∧ ∀ n ≥ b, computeAt n (expanded d t) = .ok u := by
+    ∃ u b, normal false u = true ∧ ∀ n ≥ b, computeAt n (expanded d t) = .ok u := by
   obtain ⟨u,n,p⟩ := h
   obtain ⟨b,v,f,e⟩ := checkedHalts ok
   cases (confluence p (Compute.star (e b (Nat.le_refl _)))).unique n f
@@ -184,7 +184,7 @@ theorem Total.identity {k m} (h : Total x) : Total (.app (.lam k m a (.var 0)) x
   apply Total.beta
   rw [← runPlug,runVar]; exact h
 
-theorem Total.ofNormal (h : normal t = true) : Total t := ⟨t,h,.refl⟩
+theorem Total.ofNormal (h : normal false t = true) : Total t := ⟨t,h,.refl⟩
 
 theorem Total.var (i) : Total (.var i) := .ofNormal (by rw [normal])
 theorem Total.univ (i) : Total (.univ i) := .ofNormal (by rw [normal])
@@ -217,7 +217,7 @@ theorem Total.pack (h : Total a) (r : Total x) (s : Total y) : Total (.pack a x 
   exact ⟨.pack u v z,by simp [normal,p,q,n],Compute.starPack l w k⟩
 
 theorem AllTotal.uniform (h : AllTotal xs) :
-    ∃ ys, (ys.map normal).all id = true ∧ Compute.Stars xs ys := by
+    ∃ ys, (ys.map (normal false)).all id = true ∧ Compute.Stars xs ys := by
   induction xs with
   | nil => exact ⟨[],rfl,.nil⟩
   | cons x xs ih =>
@@ -283,7 +283,7 @@ theorem recursiveTotal (m : Expr) (arms : Arms p bs) (data : Tree key p bs t) :
 
 theorem typedFold {q : Request} {d : Env} {m : Expr} (arms : Arms p bs)
     (data : Tree key p bs t) (checked : q.check d (.elim key p m bs t) = .ok ()) :
-    ∃ u b, normal u = true ∧ Judges d q.ctx u q.expected ∧
+    ∃ u b, normal false u = true ∧ Judges d q.ctx u q.expected ∧
       ∀ n ≥ b, computeAt n (.elim key p m bs t) = .ok u := by
   obtain ⟨u,b,h,go⟩ := (recursiveTotal m arms data).2.computes checked
   exact ⟨u,b,h,checkedNorm checked (go b (Nat.le_refl _)),go⟩

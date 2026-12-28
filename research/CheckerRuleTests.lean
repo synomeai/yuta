@@ -52,7 +52,7 @@ open UK2 UK2.Tests Expr
 theorem noSwap {d q} (r : Result d q z) : r.term ≠ s z := by
   have h := r.reached
   simp only [expanded,z,expand,List.map_nil] at h
-  rw [← h.stable (by simp [normal])]
+  rw [← h.stable (allowGlobals := false) (by simp [normal])]
   intro bad
   cases bad
 

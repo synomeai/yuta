@@ -33,7 +33,7 @@
 
 旧版は 1、3、7、… と上限を増やして先頭から実行し直した。新しい [nf](../../Yuta/Kernel/M1/Normalize.lean) にはこのループがない。seek、nfFrom、computedFrom、seedIndependent は廃止した。M1.Total.nf の呼び出し方は維持した。証明の中では旧計算の成功を定量化しているため、理論の構築から深さという概念まで削除したとは言えない。呼び出しのたびに異なる証明を実行したり、証明から数値を取り出したりする処理はない。
 
-従来 expandedNormal と canonicalResult が用いていた SN.halts → normStar → completeForm の経路を、直接得た正規形の到達可能性と、大域名が全て解決済みなら settled から normal が従う補題に変更した。大域名を保持する正規化と、定義展開後の正規化は入力が異なる。名前の展開を変換規則に勝手に加えない。
+従来 expandedNormal と canonicalResult が用いていた SN.halts → normStar → completeForm の経路を、直接得た正規形の到達可能性と、大域名が全て解決済みなら `normal true t` から `normal false t` が従う補題に変更した。大域名を保持する正規化と、定義展開後の正規化は入力が異なる。名前の展開を変換規則に勝手に加えない。
 
 ## d〜e　どの入口を使うか
 

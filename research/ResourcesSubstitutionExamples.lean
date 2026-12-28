@@ -10,7 +10,7 @@ def family (share : Option (List Nat)) : Sig :=
 theorem declaration (m : Mask) :
     Diagonal (family (some [])) m (.fam "Box" []) ∧
     ¬ Diagonal (family none) m (.fam "Box" []) := by
-  have e : Compute.settled (.fam "Box" []) = true := by simp [Compute.settled]
+  have e : UK2.normal true (.fam "Box" []) = true := by simp [UK2.normal]
   rw [normal .refl e,normal .refl e]
   have x : edges (family (some [])) (.fam "Box" []) = [] := by rw [edges]; rfl
   have y : edges (family none) (.fam "Box" []) = [none] := by rw [edges]; rfl
