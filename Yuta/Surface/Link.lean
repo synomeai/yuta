@@ -244,16 +244,52 @@ def Hole.show (h : Hole) : String :=
   let why := match h.kind with | .waiting t => [s!"  now {t}"] | _ => []
   "\n".intercalate ([title] ++ h.known.get.map ("    " ++ ·.show) ++ [s!"  ⊢ {h.asks.get}"] ++ budget ++ why)
 
-/-- A computed value as it is when a program runs. A field that is gone then,
-such as a proof or an `index`, is `_`. -/
-partial def World.live (w : World) (t : Expr) : Expr :=
-  let field := fun (m : YutaUsage.Mode) (x : Expr) => if m.live then w.live x else .global "_"
+/-- Locate the first visible non-data value in a failed projection. A hole
+can block a computation inside a field, while erased fields do not count. -/
+private def Kernel.blocked (d : Kernel) (t : Expr) : Option String :=
   match t with
-  | .intro k j xs => .intro k j <| match ((w.env.families.lookup k).bind (·.2.rows[j]?)) with
-    | some row => (row.fields.zip xs).map fun (f,x) => field (f.binding k).mode x
-    | none => xs
-  | .pack a@(.sigma l r _ _) x y => .pack a (field l x) (field r y)
-  | t => t
+  | .lam .. => some "the result is a function"
+  | .intro k j xs => do
+    let (_,f) ← d.families.families.lookup k
+    let row ← f.rows[j]?
+    let reasons := xs.map fun x => fun (_ : Unit) => d.blocked x
+    (row.fields.zip reasons).findSome? fun (field,why) =>
+      if (field.binding k).mode.live then why () else none
+  | .pack (.sigma l r _ _) x y =>
+    (if l.live then d.blocked x else none) <|> (if r.live then d.blocked y else none)
+  | _ => some "the result does not exist at run time"
+
+/-- The checked result type retains the surface name of each instance and
+the live sides of a pair. Only inspect the outer type constructors: indices
+can mention earlier fields, including ones that have been erased. -/
+private def World.readView (w : World) (ty : Expr) (v : UK25.View) : Option Expr :=
+  match v with
+  | .pair xs => do
+    let .sigma l r a b := ty | none
+    let hidden := Expr.global "_"
+    match l.live, r.live, xs with
+    | true, true, [x,y] => return .pack ty (← w.readView a x) (← w.readView b y)
+    | true, false, [x] => return .pack ty (← w.readView a x) hidden
+    | false, true, [y] => return .pack ty hidden (← w.readView b y)
+    | false, false, [] => return .pack ty hidden hidden
+    | _, _, _ => none
+  | .node g j xs => do
+    let .fam k _ := ty | none
+    let need ← w.env.kernel.needs.get? k
+    guard (need.name == g)
+    let (_,f) ← w.env.families.lookup k
+    let row ← f.rows[j]?
+    let mut rest := xs.map fun x => fun t => w.readView t x
+    let mut args := #[]
+    for field in row.fields do
+      let b := field.binding k
+      if b.mode.live then
+        let read::tail := rest | none
+        args := args.push (← read b.ty)
+        rest := tail
+      else args := args.push (.global "_")
+    guard rest.isEmpty
+    return .intro k j args.toList
 
 /-- For a world that nobody vouches for. A program is run by `CheckedWorld.run`. -/
 def World.run (w : World) (key : String) (inputs : List String) : Err String := do
@@ -274,8 +310,22 @@ def World.run (w : World) (key : String) (inputs : List String) : Err String := 
   if let some why := world.telling "the input" call then throw why
   let env := world.env
   unless env.kernel.accepts call ty do throw (Refusal.kernel "the input" (env.reason ty call)).show
-  let answer := (← env.kernel.observe call).val
   -- What fills a type hole stays hidden in the output as well.
-  return {world with readers := some e.scope, shapes := []}.print [] (world.live (← env.kernel.read answer))
+  let printer := {world with readers := some e.scope, shapes := []}
+  let d := env.kernel
+  -- Select the evaluator before running. Both branches produce the same
+  -- kind of observation, with no term to run again during printing.
+  let view ← if d.module.items.all (·.body.isSome) then do
+    -- Kernel.view_safe applies to the accepted call in this final world.
+    Machine.view d.families (← d.load call)
+  else do
+    -- Kernel.compute_safe also holds with holes. The shared normalizer
+    -- leaves them as distinct free variables until a result needs them.
+    let answer ← compute (d.module.scope.at_ (d.entry call))
+    match UK25.payload d.families limit answer with
+    | .ok v => pure v
+    | .error why => throw ((d.blocked answer).getD why)
+  let some result := world.readView ty view | throw "the result does not match its declared type"
+  return printer.print [] result
 
 end Surface

@@ -6,13 +6,13 @@
 
 | 実装 | 役割 | 判断 |
 |---|---|---|
-| `UK2.compute` | 環境と、変数で止まった値による正規化。型の比較、原文の検査、照合、探索で使う | 残す。`yuta run` の答えも同じ計算 `Kernel.answer` で求める |
+| `UK2.compute` | 環境と、変数で止まった値による正規化。型の比較、原文の検査、照合、探索で使う | 本体のない宣言が残る場合の実行にも使う |
 | `UK3.Closed` | 閉じた項だけの環境評価 | `compute` の特別な場合。UK-H17 で削除 |
 | `M1.Total.nf` | 停止の証明を受け取り、固定上限なしで正規形を返す | [Direct](m1-direct-normalization.md) で内部燃料・再試行も撤廃。M1 の共通実装 |
 | `Surface.Machine` | 実行時に消えるものを省いたコードと、その実行機械 | 役割が違うので残す。必ず結果を返し、`compute` と一致することを証明した |
 | `UK4` | 一階の関数のコンパイラと機械。以前の処理系の実行に使っていた | 今は消せない。下の「UK4 について」 |
 
-[Surface の実行経路](../surface/surface-results.md)では、閉じた呼び出しの答えを `Kernel.answer` で求め、`Kernel.observe` が機械の結果と見比べる。答えが型と使用予算を保つことは `Kernel.answer_safe` による。
+[Surface の実行経路](../surface/surface-results.md)では、呼び出しごとに評価方法を先に選ぶ。すべての宣言に本体があれば実行機械を使う（`Kernel.view_safe`）。本体のない宣言が残る場合は `Scope.at_` で定義を展開し、`UK2.compute` で正規化する（`Kernel.compute_safe`）。大きな値の共有には `UK2.Shared.choose` を使う（`choose_eq`）。`Kernel.observe` は両者を比較するための独立した経路として残る。
 
 ## 証明したこと
 
