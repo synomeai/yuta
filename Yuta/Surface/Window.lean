@@ -23,6 +23,9 @@ partial def swap (f : Syn → Option Syn) (e : Syn) : Option Syn :=
   | none => match e with
     | .name .. => some e
     | .call p g xs => return .call p g (← xs.mapM (swap f))
+    | .cases p x "" arms => do
+      guard (arms.all fun (pat,_) => pat.binds.isEmpty)
+      return .cases p (← swap f x) "" (← arms.mapM fun (pat,b) => do return (pat,← swap f b))
     | .tuple p (.mk q u "" (some a)) b => return .tuple p (.mk q u "" (some (← swap f a))) (← swap f b)
     | _ => none
 
@@ -136,10 +139,11 @@ def questions (i : Input) (obs : List FnDecl) : Option (List Field) := do
   for o in obs do
     let pos ← o.params.findIdx? i.stateParam
     let out ← o.out
-    let rows ← match o.params.eraseIdx pos with
-      | [] => some [[]]
-      | [k] => (i.values (ty k)).map (·.map fun x => [name x])
-      | _ => none
+    let mut rows := [[]]
+    for k in (o.params.eraseIdx pos).reverse do
+      let vs ← i.values (ty k)
+      guard (vs.length * rows.length ≤ 4096)
+      rows := vs.flatMap fun x => rows.map (name x::·)
     let mut paths := [[]]
     for l in i.laws do
       for e in (l.out.toList ++ l.params.filterMap Param.ty).flatMap terms do
@@ -172,13 +176,15 @@ private def readCell (i : Input) (fields : List Field) (f : FnDecl) (w : Field) 
     return name s!"w{j}"
   if let some v := read target then return v
   i.laws.findSome? fun l => do
-    let .same _ a b ← l.out | none
-    let env ← bindArgs (l.params.map Param.name) a target
-    guard (env.length == l.params.length && (env.map Prod.fst).eraseDups.length == env.length)
-    let rhs ← swap (fun | .name _ x [] => env.lookup x | _ => none) b
-    let body ← swap read rhs
-    guard (!old.any fun p => (body.refs []).contains p.name)
-    return body
+    let .same _ lhs rhs ← l.out | none
+    [(lhs,rhs),(rhs,lhs)].findSome? fun (a,b) => do
+      let env ← bindArgs (l.params.map Param.name) a target
+      guard (env.length == l.params.length && (env.map Prod.fst).eraseDups.length == env.length)
+      let rhs ← swap (fun | .name _ x [] => env.lookup x | _ => none) b
+      let body ← swap read rhs
+      guard (!old.any fun p => (body.refs []).contains p.name)
+      guard (!(body.refs []).contains f.name)
+      return body
 
 /-- Shared by complete tables and partially known implementations. -/
 def definition (i : Input) (fields : List Field) (ctor : String) (d : FnDecl) : Option FnDecl := do
@@ -192,103 +198,18 @@ def definition (i : Input) (fields : List Field) (ctor : String) (d : FnDecl) : 
         let q := call f.name (args.insertIdx pos (name slot))
         let j ← fields.findIdx? (fun (v : Field) => v.q.text == q.text)
         return name s!"w{j}"
-      match f.params.eraseIdx pos with
-      | [] => lookup []
-      | [k] => do
-        let arms ← (← i.values (ty k)).mapM fun c => return (Pat.ctor {} c [],← lookup [name c])
-        pure (Syn.cases {} (name k.name) "" arms)
-      | _ => none
+      let rec project (ps : List Param) (args : List Syn) : Option Syn := do
+        match ps with
+        | [] => lookup args.reverse
+        | k::ks =>
+          let arms ← (← i.values (ty k)).mapM fun c => do
+            return (Pat.ctor {} c [],← project ks (name c::args))
+          return Syn.cases {} (name k.name) "" arms
+      project (f.params.eraseIdx pos) []
   let body : Syn := match f.params.find? i.stateParam with
     | none => body
     | some p => .cases {} (name p.name) "" [(.ctor {} ctor (fields.zipIdx.map fun (_,j) => .var {} s!"w{j}"),body)]
   return {d with params := xs.map (.mk d.pos none · none), out := none, body}
-
--- Only finite, nondependent visible data. Visiting the same type again
--- along a field path means this is not a finite constructor tree.
-private def finite (i : Input) : Nat → String → Bool
-  | 0, _ => false
-  | n+1, t => ((i.data.find? (·.name == t)).bind (·.ctors)).any fun cs =>
-    !cs.isEmpty && cs.all fun c => c.fields.all fun q => finite i n (ty q)
-
-def direct (i : Input) : Option Proposal := do
-  let visible := finite i i.data.length
-  guard (i.ops.all fun f => (result f == i.state || visible (result f)) &&
-    f.params.all fun p => ty p == i.state || visible (ty p))
-  guard (i.laws.all fun l => l.params.all fun p => ty p == i.state || visible (ty p))
-  let obs := i.ops.filter (result · != i.state)
-  guard (!obs.isEmpty && obs.all fun o => o.params.head?.any (ty · == i.state))
-  let fields ← questions i obs
-  let pat := app i.state (fields.zipIdx.map fun (_,j) => s!"w{j}")
-  let split := fun (ps : List Param) (body : String) =>
-    match ps.find? (ty · == i.state) with
-    | some p => casesOn p.name [(pat,body)]
-    | none => body
-  let impl ← i.ops.mapM fun f => do
-    let d ← definition i fields i.state f
-    return define d (← d.body).text
-  let proof ← i.laws.mapM fun l => do
-    let .same _ a _ ← l.out | none
-    let (o,xs) ← unpack a
-    guard (obs.any (·.name == o))
-    let mut body := "refl"
-    for x in xs.drop 1 do
-      if let some p := l.params.find? (·.name == x.text) then
-        body := casesOn p.name ((← i.values (ty p)).map (·,body))
-    return define l (split l.params body)
-  return i.propose (app i.state (fields.map (·.out.text)) ++ ";") impl proof
-
--- Relational tables: constructor indices are sparse rows
--- (input, observation, reply, successor observation).
-def relation (i : Input) : Option Proposal := do
-  let [l] := i.laws | none
-  let (r,[_,_,_,_]) ← l.out.bind unpack | none
-  let cs ← (i.data.find? (·.name == r)).bind (·.ctors)
-  let [step] := i.ops.filter (·.params.length == 2) | none
-  let [obs] := i.ops.filter (·.params.length == 1) | none
-  let [s,o] := step.params.map Param.name | none
-  let [x,y] := l.params.map Param.name | none
-  let states ← i.values (result obs)
-  let inputs ← i.values (ty (step.params.getLast?.getD default))
-  guard (states.length * inputs.length * cs.length ≤ 100000)
-  let rows ← cs.mapM fun c => do
-    guard c.fields.isEmpty
-    let (_, [a,b,v,t]) ← c.result.bind unpack | none
-    return (a.text,b.text,v.text,t.text,c.name)
-  -- Each input has an independent constraint in this fragment. A
-  -- conjunction of nonempty columns is equivalent to a joint choice.
-  let options := fun (live : List String) (a b : String) =>
-    rows.filter fun (u,v,_,t,_) => u == a && v == b && live.contains t
-  let keep := fun live b => inputs.all fun a => !(options live a b).isEmpty
-  let live := (WindowModel.prune keep states.length states).live
-  guard (!live.isEmpty)
-  let full := live.length == states.length
-  let tag := fun b => if full then app i.state [b] else "W" ++ toString (live.idxOf b)
-  let mut notes := []
-  let mut moves := []
-  let mut proofs := []
-  for b in live do
-    let mut choices := []
-    let mut evidence := []
-    for a in inputs do
-      let (_,_,v,t,h)::rest := options live a b | none
-      let answers := (rest.map fun (_,_,u,d,_) => (u,d)).eraseDups.filter (· != (v,t))
-      unless answers.isEmpty do
-        let options := ((v,t)::answers).map fun (u,d) => s!"({u}, {d})"
-        notes := notes ++ [s!"{step.name}({b}, {a}) may be {" or ".intercalate options}, chose {h}"]
-      choices := choices ++ [(a,"(" ++ v ++ ", " ++ tag t ++ ")")]
-      evidence := evidence ++ [(a,h)]
-    moves := moves ++ [(b,casesOn o choices)]
-    proofs := proofs ++ [(b,casesOn y evidence)]
-  let dispatch := fun z rows =>
-    if full then casesOn z [(app i.state ["w"],casesOn "w" rows)]
-    else casesOn z (rows.map fun (b,body) => (tag b,body))
-  let read := if full then casesOn (obs.params.headD default).name [(app i.state ["w"],"w")]
-    else dispatch (obs.params.headD default).name (live.map fun b => (b,b))
-  let get := define obs read
-  let act := define step (dispatch s moves)
-  let proof := define l (dispatch x proofs)
-  let ctors := if full then app i.state [result obs] ++ ";" else String.join (live.map fun b => tag b ++ "; ")
-  return i.propose ctors [get,act] [proof] notes
 
 def outside (all : List Module) : String := Id.run do
   let [s] := all | return "requires a single Spec"
@@ -318,9 +239,7 @@ def outside (all : List Module) : String := Id.run do
   for f in fs.filter (!·.law) do
     if (f.params.filter (fun p => hidden.contains (ty p))).length > 1 then return s!"{f.name} takes multiple states"
   if hidden.length != 1 then return s!"requires one hidden type, found {hidden.length}"
-  if !fs.any (fun f => !f.law && f.params.isEmpty && hidden.contains (result f)) then
-    return "no closed state to instantiate " ++ ", ".intercalate (laws.map FnDecl.name)
-  return "unsupported law or operation form in " ++ ", ".intercalate (laws.map FnDecl.name)
+  return "hidden type must be non-indexed data"
 
 end Window
 end Surface

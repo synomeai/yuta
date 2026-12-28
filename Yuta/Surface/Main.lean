@@ -182,11 +182,11 @@ or changed; nothing is written to a file. -/
 private def fill (files : List String) (most : Nat) : Run UInt32 := do
   let all := oneName (← MonadExcept.ofExcept (Choose.decided (← readAll files)))
   -- Only to say what is wrong. Each answer below was checked by itself.
-  discard <| MonadExcept.ofExcept (build all)
+  let built ← MonadExcept.ofExcept (build all)
   let specOnly := all.all (·.role == .spec)
   let mut status := ""
   if specOnly then
-    match Window.search all with
+    match Window.search all built.world with
     | .yes proposal answer =>
       IO.println "// inside window class: checked solution (guaranteed within the work limit)"
       for note in proposal.notes do IO.println ("// not decided by the laws: " ++ note)
@@ -194,13 +194,19 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
       IO.println (← printed (answer.program.drop all.length))
       return 0
     | .no answer _ =>
-      IO.println "contradiction: no surviving initial state"
+      let refs := (answer.program.drop all.length).flatMap fun m => m.items.flatMap Item.refs
+      let laws := all.flatMap fun m => m.items.filterMap fun
+        | .fn f => if f.law && refs.contains f.name then some (m.name ++ "." ++ f.name) else none
+        | _ => none
+      IO.println ("contradiction: nothing can satisfy " ++ ", ".intercalate laws ++ " together")
       IO.println "// inside window class: checked proof of Never"
       IO.println (← printed (answer.program.drop all.length))
       return 1
     | .limit =>
       IO.println "// inside window class: work limit reached, no conclusion"
       return 1
+    | .unsupported reason =>
+      status := "// not supported yet: " ++ reason.replace "\n" " " ++ ". Search is heuristic, a miss proves nothing.\n"
     | .outside reason =>
       status := "// outside window class: " ++ reason ++ ". Search is heuristic, a miss proves nothing.\n"
   if let some c ← MonadExcept.ofExcept (contradiction all) then
