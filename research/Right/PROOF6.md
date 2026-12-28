@@ -283,7 +283,7 @@ Yuta/Surface/Compared.lean:31:2
 - 本体は `Yuta/Surface/Meets.lean`、`Yuta/Surface/Derivation.lean`、
   `Yuta/Surface/Beta.lean`、`Yuta/Surface/Registration.lean`、
   `Yuta/Surface/Paths.lean`、`Yuta/Surface/Declarations.lean`、
-  `Yuta/Surface/Programs.lean`。
+  `Tests/SourceProof/Programs.lean`。
 
 ## 成功した部分ビルドでの #print axioms
 

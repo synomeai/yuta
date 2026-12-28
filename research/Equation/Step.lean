@@ -1,4 +1,4 @@
-import Yuta.Surface.EquationStep
+import Tests.SourceProof.EquationStep
 namespace Surface.Reread.EquationStep
 open UK2 UK3
 open OneContext.Many (erase)

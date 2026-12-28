@@ -1,4 +1,4 @@
-import Yuta.Surface.Meaning
+import Tests.SourceProof.Meaning
 import Yuta.Kernel.OneContext.Module
 import Yuta.Kernel.UK3.Families
 import Yuta.Surface.World

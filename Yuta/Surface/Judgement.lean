@@ -1,5 +1,6 @@
 import Yuta.Surface.Values
 import Yuta.Surface.Reader
+import Yuta.Surface.Inputs
 
 /-! A reading at the supplied inputs. Expressions in the judgement have
 already had their globals instantiated. Local variables are named by the
@@ -50,6 +51,8 @@ def combine (a b : Option Context) : Option Context := do
 names. The tag is justified independently by the signature. -/
 mutual
 inductive Pattern (D : Language) (Φ : Facts) : Pat → Expr → Expr → Option Context → Prop where
+  | refl : D.marks.eq k → (∀ j c, ¬ D.marks.ctor k j c) →
+      Pattern D Φ (.ctor p "refl" []) t (.fam k ix) (some [])
   | wild : Pattern D Φ (.wild p) t a (some [])
   | var : Pattern D Φ (.var p x) t a (some [(x,t,a)])
   | conv : Equal Φ t u → Equal Φ a b → Pattern D Φ p u b out → Pattern D Φ p t a out
@@ -174,6 +177,11 @@ inductive Fields (D : Language) : Facts → Context → List Syn → List Expr �
       Fields D Φ Γ (e::es) seen (b::bs) (x::xs)
 inductive Annotation (D : Language) : Facts → Context → Option Syn → Expr → Prop where
   | none : Annotation D Φ Γ none a
+  /-- An erased annotation can also carry the actual successful type reading
+  and a formation proof in the interpretation used by that reading. -/
+  | checked {θ : SigMap} : Here D.sig D.marks L θ v c →
+      Reread.type hs n t v c = .ok (a,d) → Ty D.sig.fams (θ.act a) →
+      Annotation D Φ Γ (some t) (θ.act a)
   | written : Types D Φ Γ t a → Annotation D Φ Γ (some t) a
 inductive Types (D : Language) : Facts → Context → Syn → Expr → Prop where
   | reference : Atom r → (TrueAt Φ → Ty D.sig.fams a) → Types D Φ Γ r a
@@ -197,4 +205,22 @@ inductive Indices (D : Language) : Facts → Context → List Syn → List Expr 
       Indices D Φ Γ es (x::seen) bs xs → Indices D Φ Γ (e::es) seen (b::bs) (x::xs)
 end
 
+section
+variable {D : Language} {Φ : Facts} {a b t u : Expr}
+
+theorem Equal.sound (h : Equal Φ a b) (ok : TrueAt Φ) : Ev a b := by
+  induction h with
+  | compute q => exact q
+  | fact i => exact ok _ i
+  | symm _ ih => exact ih.symm
+  | trans _ _ i j => exact i.trans j
+  | app _ _ i j => exact i.app j
+  | inst _ _ i j => exact i.inst j
+
+theorem Same.sound (h : Same D Φ a t u) (ok : TrueAt Φ) : Meets D.sig a t u := by
+  induction h with
+  | equal q => exact .same (q.sound ok)
+  | each q _ ih => exact .each (q.sound ok) ih
+
+end
 end Surface.Reread.Judgement

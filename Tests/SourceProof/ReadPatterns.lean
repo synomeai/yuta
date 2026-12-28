@@ -1,4 +1,4 @@
-import Yuta.Surface.Preservation
+import Tests.SourceProof.Preservation
 
 /-! The output bindings of a pattern are observed at their types.
 The expression returned by reaching a pair may contain a different

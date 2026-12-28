@@ -167,7 +167,7 @@ extractsOfVisits (D : Declared s) (full : s.holes = []) (read : VisitsRead s M) 
 'Surface.Reread.rightOfVisits' depends on axioms: [propext, Classical.choice, Quot.sound]
 ```
 
-* `lake build Yuta.Surface.CertifiedReading Yuta.Surface.Keeps Yuta.Surface.Checked Yuta.Surface.Coverage Yuta.Surface.ReadPatterns Tests.LambdaHints yuta Tests.OneReread` 成功。新しい証明、候補の回帰試験、実行ファイルの区切り。
+* `lake build Tests.SourceProof.CertifiedReading Yuta.Surface.Keeps Yuta.Surface.Checked Yuta.Surface.Coverage Tests.SourceProof.ReadPatterns Tests.LambdaHints yuta Tests.OneReread` 成功。新しい証明、候補の回帰試験、実行ファイルの区切り。
 * `lake build Yuta yuta Tests` 失敗。直接の失敗は `Yuta/Surface/Typing.lean` だけ。15行目の旧 `Unrestricted` 以降、旧 `Ready`、H なしの読み、`waiting`、`reached`、`outside` などの参照が残る。依存順に `Yuta/Surface/Here.lean`、`Speaks.lean`、`Speech.lean`、`Spoken.lean`、`Programs.lean`、`Halts.lean`、`Certify.lean`、`Tests/Certified.lean` が検査まで進めない。停止性や証明書の利用側をビルド対象から外していない。`Program.right` とそれに依存する定理の公理は未確認。
 * `python3 Tests/one.py` 成功。`lake env lean --run Tests/OneReread.lean` 成功、21組、検出1727、影響なし42、見逃し0。`one_limits.py` でも旧版、切替前の試作、整理後の三つで受理191、拒否180。
 * `HintSurvey.lean 750` は生成に失敗した入力を件数に入れず、各750に達しなければ失敗する。削除前と整理後に全件成功。`HintBench.py` の Examples 全体では旧版と削除前の試作が31.0秒と28.1秒、別の測定で旧版と整理後が59.4秒と40.0秒。いずれも差0組。負荷差が大きく、高速化率は結論にしない。

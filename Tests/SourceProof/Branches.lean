@@ -1,4 +1,4 @@
-import Yuta.Surface.Meaning
+import Tests.SourceProof.Meaning
 
 /-! Branches as ordered partial observations. These laws concern the written
 semantics. Typing, single-use obligations and termination remain separate. -/

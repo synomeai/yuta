@@ -10,15 +10,8 @@ open OneContext.Moves (El)
 variable {s : Sig} {M : Marks} {all : List Module} {L : String → Prop}
   {v : View} {c first d : Case} {θ : SigMap} {x : R Unit} {Φ : Facts}
 
-/-- The extra condition on the view already follows from Sees, before
-the use of the source evaluation in the body theorem. -/
 def ExtractsNamed (s : Sig) (M : Marks) (fragment : View → Syn → Expr → Prop) :=
   Extracts s M (fun v e a => (∀ x f, Names v x f → (x == "refl") = false) ∧ fragment v e a)
-
-theorem ExtractsNamed.bodies {fragment} (h : ExtractsNamed s M fragment) :
-    BodyRule s M all fragment := by
-  intro hs v c L θ p name e a t y home K N ρ w H ka kt ok frag seen ev
-  exact Extracts.bodies h H ka kt ok ⟨fun x f nm => (seen.knows x f nm).1,frag⟩ seen ev
 
 /-- Good supplies the case equations. The surrounding source facts need
 only be true and can be carried unchanged under a binder. -/
@@ -79,6 +72,5 @@ theorem fromVisits {out} (D : Declared s) (full : s.holes = [])
   exact ⟨leaf,dead,fun r q => AtRetry.opened D full (request r q)⟩
 
 #print axioms fromVisits
-#print axioms ExtractsNamed.bodies
 #print axioms AtRetry.opened
 end Surface.Reread.Judgement

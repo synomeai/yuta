@@ -20,7 +20,7 @@ notRight : ¬ (_root_.Param.Declared s → s.holes = [] →
     ∀ K, At s marks lib K (.con "Z" []) (θ.act (.global mainInfo.key)) (θ.act mainInfo.ty))
 ```
 
-`RightClaim` は `Yuta/Surface/Programs.lean` の `Program.right` の量化と結論を、ビルドが止まるモジュールに依存せず書いた命題。`notRight` の括弧内は同じ文をこのプログラムに特殊化したもの。`Visit10` でも次を証明した。
+`RightClaim` は `Tests/SourceProof/Programs.lean` の `Program.right` の量化と結論を、ビルドが止まるモジュールに依存せず書いた命題。`notRight` の括弧内は同じ文をこのプログラムに特殊化したもの。`Visit10` でも次を証明した。
 
 ```lean
 notVisits : ¬ VisitsRead s marks

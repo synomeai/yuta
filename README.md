@@ -55,6 +55,21 @@ Spec・Impl・Proof はすべて AI に書かせられます。守りたい法�
 
 以前の構文と、そのコマンド `yuta-old`、`yuta-gen` は 2026-12-25 に外しました。タグ `archive/yuta-old` で読めます。[外したものと代わり](docs/history/removed-commands.md)
 
+## 参照透過性
+
+たとえば、`id` が恒等関数なら、`let x = id(A); f(x)` の右辺を `A` に置き換えても結果は変わりません。yuta では、こうした置換の根拠を核の簡約で表します。
+
+**二つの項が同じ項まで簡約できるなら、同じ本文にそれぞれを代入した結果も、同じ項まで簡約できます。** 変数が結果の型に現れる場合も同様です。核の [`joinOpen`](Yuta/Kernel/OneContext/Conversion.lean) から導けます。
+
+ソース記法についても、閉じた世界での読み取りや名前の束縛に関する条件のもと、次の二つを Lean で証明しています。
+
+- `acceptedSubstitution` は、同じ型の二式を `let` に入れたとき、核での簡約の一致が本文と結果型に引き継がれることを示します。
+- `acceptedInline` は、変数の参照先を保って `let` の束縛を取り除けるとき、変換前後の式に同じ核の項と型を与えられることを示します。
+
+任意の書き換え後に型推論や使用量の検査が再び通ることまでは保証しません。[証明の前提と範囲](Yuta/Surface/Transparency/README.md) · [Lean の定理](Yuta/Surface/Transparency/Substitution/Accepted.lean)
+
+通常の `yuta run` は核の計算結果と実行機械の出力を照合します。ソースを直接評価して核と比較する[独立した評価器](Tests/SourceProof/Meaning.lean)はテスト専用です。
+
 ## 判断に迷ったとき
 
 部品の配り方、互換性の言い方、新しい機能の入れ方は、[yuta の原則](docs/principles.md)から決めます。根拠になる定理と、まだ証明していないことを並べて書いてあります。
@@ -82,7 +97,8 @@ Spec・Impl・Proof はすべて AI に書かせられます。守りたい法�
 
 ~~~sh
 lake build Yuta        # 核と処理系の証明を全部検査する
-lake build Tests source-meaning one-link host
+sh Tests/Transparency/run.sh  # 参照透過性の証明、公理依存、実行例を検査する
+lake build Tests source-meaning one-link one-parser round-trip host qualified
 python3 Tests/run.py   # 言語の試験
 ~~~
 

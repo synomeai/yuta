@@ -1,4 +1,4 @@
-import Yuta.Surface.Meaning
+import Tests.SourceProof.Meaning
 
 /-! **Structural recursion, read from the source.** `structured` accepts a list
 of modules in which every call goes to a function of a lower rank, or to one of

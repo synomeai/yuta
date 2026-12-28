@@ -1,5 +1,5 @@
-import Yuta.Surface.SingleWorld
-import Yuta.Surface.Certify
+import Tests.SourceProof.SingleWorld
+import Tests.SourceProof.Certify
 
 namespace Surface.Reread
 #print axioms reads

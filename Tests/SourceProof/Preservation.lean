@@ -1,3 +1,4 @@
+import Tests.SourceProof.Values
 import Yuta.Surface.Judgement
 
 /-! Soundness of a source derivation, independently of the comparison algorithm. -/
@@ -9,20 +10,6 @@ open _root_.Param (Declared)
 
 variable {D : Language} {Φ : Facts} {Γ Δ : Context} {all : List Module} {home : String}
   {K N J : Nat} {ρ σ : List (String × Meaning.Val)} {a b u t : Expr} {w : Meaning.Val} {e : Syn}
-
-theorem Equal.sound (h : Equal Φ a b) (ok : TrueAt Φ) : Ev a b := by
-  induction h with
-  | compute q => exact q
-  | fact i => exact ok _ i
-  | symm _ ih => exact ih.symm
-  | trans _ _ i j => exact i.trans j
-  | app _ _ i j => exact i.app j
-  | inst _ _ i j => exact i.inst j
-
-theorem Same.sound (h : Same D Φ a t u) (ok : TrueAt Φ) : Meets D.sig a t u := by
-  induction h with
-  | equal q => exact .same (q.sound ok)
-  | each q _ ih => exact .each (q.sound ok) ih
 
 abbrev Relates (D : Language) (all : List Module) (K : Nat) :=
   At D.sig D.marks all K
@@ -95,6 +82,10 @@ theorem Pattern.sound {pat out} (h : Pattern D Φ pat t a out) (ok : TrueAt Φ)
   induction h using Pattern.rec
     (motive_2 := fun ps xs seen bs out _ => FieldLaw D all K ps xs seen bs out)
     generalizing w with
+  | refl _ sep =>
+    rw [Relates,At.eq] at value
+    cases Rel.canonicalEq value sep
+    exact ⟨[],rfl,.nil⟩
   | wild => exact ⟨[],by cases w <;> rfl,.nil⟩
   | var => exact ⟨_,by cases w <;> rfl,.cons value .nil⟩
   | conv x y _ ih => exact ih (At.conv value (x.sound ok).symm (y.sound ok).symm)
@@ -208,7 +199,7 @@ theorem Constructor.eval {xs x} (h : Constructor Γ x e xs) (v : Values D all K 
     exact ⟨[],rfl,rfl⟩
   | call q up =>
     rw [evalAt.eq_def] at ev
-    simp only [v.absent q,up,Option.isNone_none,Bool.true_and,Bool.false_eq_true,↓reduceIte] at ev
+    simp only [v.absent q,up,Option.isNone_none,Bool.true_and,↓reduceIte] at ev
     obtain ⟨ws,j,k⟩ := Option.bind_eq_some_iff.mp ev
     cases k; exact ⟨ws,j,rfl⟩
 

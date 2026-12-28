@@ -7,7 +7,7 @@ open UK2 UK3
 open OneContext.Moves (Ev Shut El)
 open Hints (Below atLeaf)
 
-private theorem inputs_ext {L θ η v c} (m : Made L v c) (e : Ext L θ η) :
+theorem inputs_ext {L θ η v c} (m : Made L v c) (e : Ext L θ η) :
     inputs η v.vars = inputs θ v.vars := by
   apply List.map_congr_left
   rintro ⟨x,u,a⟩ i

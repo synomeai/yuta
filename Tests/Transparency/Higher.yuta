@@ -1,0 +1,5 @@
+Spec Demo {
+ data Bit { A; }
+ fn useF(f: Bit -> Bit): Bit { f(A) }
+ fn works: Bit { useF(fn(x) { x }) }
+}

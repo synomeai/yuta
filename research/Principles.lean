@@ -3,7 +3,7 @@ import Yuta.Kernel.OneContext.Exchange
 import Yuta.Kernel.OneContext.Tables
 import Yuta.Kernel.OneContext.Data
 import Yuta.Kernel.OneContext.Walk
-import Yuta.Surface.Programs
+import Tests.SourceProof.Programs
 import Yuta.Surface.Parts
 import research.BasisChange
 import research.Closure.Agreement

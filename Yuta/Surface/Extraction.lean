@@ -1,4 +1,4 @@
-import Yuta.Surface.Preservation
+import Yuta.Surface.Judgement
 import Yuta.Surface.Paths
 import Yuta.Surface.Inputs
 import Yuta.Surface.HintCover
@@ -25,28 +25,12 @@ theorem factsTrue {fs} (h : Holds θ fs) : TrueAt (facts θ fs) := by
   obtain ⟨q,i,rfl⟩ := List.mem_map.mp mem
   exact h q i
 
-theorem globals (h : Knows s M all home K θ v) :
-    Globals (language s M v θ) all home K := by
-  rintro x t a ⟨f,nm,rfl,rfl⟩ p ts N J w le ev
-  exact (h x f nm).2 p ts N J w le ev
-
-theorem values {ρ Γ} (h : Reread.Env s M all K θ ρ Γ) :
-    Values (language s M v θ) all K ρ (inputs θ Γ) := by
-  induction h with
-  | nil => exact .nil
-  | cons a _ ih => exact .cons a ih
-
 /-- No evaluation hypothesis or semantic conclusion about the source. -/
 def Extracts (s : Sig) (M : Marks) (fragment : View → Syn → Expr → Prop) : Prop :=
   ∀ {hs v c L θ p name e a t y}, Here s M L θ v c →
     IsTy s (One θ) L a → In L 0 t →
     everywhere 256 (sameBody hs p name e a t) v c = .ok y → fragment v e a →
     Reads (language s M v θ) (facts θ c.facts) (inputs θ v.vars) e (θ.act t) (θ.act a)
-
-theorem Extracts.bodies {fragment} (h : Extracts s M fragment) : BodyRule s M all fragment := by
-  intro hs v c L θ p name e a t y home K N ρ w H ka kt ok frag seen ev
-  exact (h H ka kt ok frag).sound (factsTrue H.good.facts)
-    (globals seen.knows) (values seen.env) ev
 
 /-- A successful one-step comparison supplies a source term and the comparison
 with its representative. A split only needs a covering family of continuations.
@@ -81,7 +65,6 @@ theorem Steps.extract {D Γ e t a x I Φ n r}
   step.ofCovered init (everywhereCovers ok)
 
 #print axioms Steps.extract
-#print axioms Extracts.bodies
 
 
 theorem Same.ofMeets {D : Language} {Φ a t u} (h : Meets D.sig a t u) :

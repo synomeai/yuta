@@ -1,5 +1,6 @@
+import Tests.SourceProof.Spoken
+import Tests.SourceProof.Declarations
 import Yuta.Surface.Spoken
-import Yuta.Surface.Declarations
 
 /-! **A program that was compared does what its source says.** The functions of
 a program use each other, so nothing is known of one alone. The relation of

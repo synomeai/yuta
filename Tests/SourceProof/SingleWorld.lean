@@ -1,5 +1,5 @@
-import Yuta.Surface.Reread
-import Yuta.Surface.Halts
+import Tests.SourceProof.Reread
+import Tests.SourceProof.Halts
 
 /-! The correspondence needed at a single-world entry is about names.
 The source treatment of erased laws is discharged here. -/

@@ -1,5 +1,6 @@
+import Tests.SourceProof.Extraction
 import Yuta.Surface.Certificate
-import Yuta.Surface.Programs
+import Tests.SourceProof.Programs
 import Yuta.Surface.Compared
 import Yuta.Surface.LambdaVisit
 

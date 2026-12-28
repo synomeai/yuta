@@ -1,4 +1,4 @@
-import Yuta.Surface.Meaning
+import Tests.SourceProof.Meaning
 import Yuta.Surface.Reread
 
 /-! Run the written syntax by `Surface.Meaning` and the translated terms by the

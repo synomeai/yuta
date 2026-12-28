@@ -1,6 +1,8 @@
-# 書いた構文の意味と、変換の仕様
+# ソース評価器による変換の検証
 
-`.yuta` の構文に、核の項を使わずに意味を与え、変換が満たすべき条件を定義した。**変換が仕様を満たすことは証明していない。** 意味の定義は [Yuta/Surface/Meaning.lean](../../Yuta/Surface/Meaning.lean)、今の核についての主張は [Yuta/Surface/Translation.lean](../../Yuta/Surface/Translation.lean) の `Right`。
+独立したソース評価器と、ソースの値を核の項に対応付ける証明は [Tests/SourceProof](../../Tests/SourceProof) に置く。通常の `yuta run` は [World.run](../../Yuta/Surface/Link.lean) から核の項を観測する。受理時の照合には [名前解決](../../Yuta/Surface/Resolution.lean) を使う。ソース評価器は呼び出さない。
+
+`.yuta` の構文に、核の項を使わずに意味を与え、変換が満たすべき条件を定義した。**変換が仕様を満たすことは証明していない。** 意味の定義は [Tests/SourceProof/Meaning.lean](../../Tests/SourceProof/Meaning.lean)、今の核についての主張は [Tests/SourceProof/Translation.lean](../../Tests/SourceProof/Translation.lean) の `Right`。
 
 ## 意味の定義
 
@@ -87,7 +89,7 @@ Stands (a == b) _ _ =  ∃ v w, a ⇓ v ∧ b ⇓ w ∧ Same v w
 
 ## 反例探し
 
-`Surface.Meaning` でソースを直接実行し、核の計算と比べた。共有しているのは構文解析だけである。
+`Surface.Meaning` でソースを直接実行し、核の計算と比べた。照合と評価器は、構文解析に加えて宣言の名前解決を共有している。
 
 | 対象 | 結果 |
 |---|---|
@@ -164,15 +166,15 @@ f uses one, which is declared in A and in B; rename one, or declare one in M
 
 1. `Right` の証明。変換そのものではなく、照合が通ったことを仮定して示す。
    - 照合が読んだ項が `evalAt` の値を表すこと(値がある場合)。証明済み。前提は下の (a) から (d)。
-   - 構造的な再帰だけを使うソースに値があること。証明済み(`Program.halts`、[Halts.lean](../../Yuta/Surface/Halts.lean))。範囲は下の「値があること」。
+   - 構造的な再帰だけを使うソースに値があること。証明済み(`Program.halts`、[Halts.lean](../../Tests/SourceProof/Halts.lean))。範囲は下の「値があること」。
    - `Yuta/Surface/Reread.lean` は全域関数になったので、定理の対象にできる。上限は項の入れ子の深さ `2^40` で、届くと拒否する。
    - 未知の定数に閉じた項 `θ` を与え、場合の等式が成り立つとする。照合が「等しい」と答えた2項は、`θ` の下で `Agree` の関係にある(`equalSame`、[Agreement.lean](../../Yuta/Surface/Agreement.lean)、証明済み)。前提は、`fn(...)` が引数を待っていないことだけ。`Agree` は、計算と次の項目の規則で等しく、中に書かれた型の違いは問わない。
    - 場合分けは、値を1つ開くごとに全部の形を調べる木になる(`everywhereCovers`)。未知の定数にどの閉じた項 `θ` を与えても、開いた値は閉じた項なので構築子か組に計算され、形のどれかに当たる。添字の比較が「矛盾」と答えることはなく、そこで覚えた等式も `θ` の下で成り立つ(`shapesCover`)。したがって、比較は `θ` に合う場合で必ず行われている(`Covered.good`、[Cases.lean](../../Yuta/Surface/Cases.lean)、証明済み)。
    - 照合が読んだ項には型が付く(`reads`、[Typing.lean](../../Yuta/Surface/Typing.lean)、証明済み)。「型が付く」は核の型付けではなく、項が型の意味の要素であること(`El`、[Members.lean](../../Yuta/Kernel/OneContext/Members.lean))を指す。照合が使う型の等しさは次の項目の規則を含み、核の型付けはそれを知らないからである。開こうとする値も型の要素で、等式の空の `match` に着くのは等式が成り立たない場合だけである。
    - 以上から、照合が通った関数では、引数にどの閉じた値を与えても、核の項と、その場合にソースから読んだ項が等しい(`compared`、[Compared.lean](../../Yuta/Surface/Compared.lean)、証明済み)。結果が関数のときは、どの閉じた引数でも等しい(`Meets`)。1つの族を共有する型どうしが添字の先頭の構築子で区別されること(`Sorted`)は、照合が最初に `World.sorted` で検査する(`sortedView`)。
-   - 読んだ項は、ソースの値を表す(`speaks`、[Spoken.lean](../../Yuta/Surface/Spoken.lean)、証明済み)。値と閉じた項の対応 `At K v t A` は、段数 `K` を減らしながら定める([Values.lean](../../Yuta/Surface/Values.lean))。関数の値は、`K` より小さい段数で、対応する引数を対応する結果に写す。使う関数については、より小さい段数での対応だけを仮定する。
-   - 段数で帰納すると、互いに呼び合う関数の全部について次が言える(`Program.right`、[Programs.lean](../../Yuta/Surface/Programs.lean)、証明済み)。**照合に通った関数の本体が `evalAt` で値 `v` になるなら、核のその名前の項は `v` を表す。** 停止性は使わない。値がないソースについては何も言わない。
-   - `Program.right` の前提は `Program` にまとめた。**前提をプログラムごとに判定し、成り立つときは前提の証明を返す関数が `certify` である**([Certify.lean](../../Yuta/Surface/Certify.lean)、証明済み)。どのプログラムでも前提が成り立つ、とは証明していない。`yuta` のコマンドは `certify` を呼ばない。
+   - 読んだ項は、ソースの値を表す(`speaks`、[Spoken.lean](../../Tests/SourceProof/Spoken.lean)、証明済み)。値と閉じた項の対応 `At K v t A` は、段数 `K` を減らしながら定める([Values.lean](../../Tests/SourceProof/Values.lean))。関数の値は、`K` より小さい段数で、対応する引数を対応する結果に写す。使う関数については、より小さい段数での対応だけを仮定する。
+   - 段数で帰納すると、互いに呼び合う関数の全部について次が言える(`Program.right`、[Programs.lean](../../Tests/SourceProof/Programs.lean)、証明済み)。**照合に通った関数の本体が `evalAt` で値 `v` になるなら、核のその名前の項は `v` を表す。** 停止性は使わない。値がないソースについては何も言わない。
+   - `Program.right` の前提は `Program` にまとめた。**前提をプログラムごとに判定し、成り立つときは前提の証明を返す関数が `certify` である**([Certify.lean](../../Tests/SourceProof/Certify.lean)、証明済み)。どのプログラムでも前提が成り立つ、とは証明していない。`yuta` のコマンドは `certify` を呼ばない。
      - (a) 照合の開始時の表が正しい(`Here`)。宣言の型、構築子、関数の一覧が、受理された核の文脈と合うこと。`certify` が表の全部を調べる。
      - (b) 各関数の `enter` が通ることと、名前が同じ宣言を指すこと(`told`)。`certify` が関数ごとに `enter` を計算する。
      - (c) 場合分けをする時点と読み終えた時点で、引数を待つ `fn(...)` がないこと(`Rests`)。`certify` は、本体に `fn(...)` を含まない関数を認める(`Calm.rests`)。
@@ -265,7 +267,7 @@ Impl I : Q { data H { K(N, P[H]); } … }                                  -- H 
 
 `Program.right` は「値があれば」という主張なので、値があることは別に示す。
 
-- 判定は構文だけを見る(`structured`、[Structural.lean](../../Yuta/Surface/Structural.lean))。関数ごとに階数 `r` と引数の位置 `i` を1つずつ決める(計画)。本体の中の呼び出しは、引数を全部渡し、次のどちらかを満たす。
+- 判定は構文だけを見る(`structured`、[Structural.lean](../../Tests/SourceProof/Structural.lean))。関数ごとに階数 `r` と引数の位置 `i` を1つずつ決める(計画)。本体の中の呼び出しは、引数を全部渡し、次のどちらかを満たす。
   - 呼ぶ関数の階数が `r` より小さい。
   - 階数が同じで、呼ぶ関数の位置 `i'` に渡すのが、自分の `i` 番目の引数からパターンで取り出した、真に小さい変数である。
 - 定理(`Program.halts`): `Program` と `structured` が成り立つなら、計画にある関数は、型に合う引数の全部で値を持つ。引数は、閉じた核の項と全部の段数で対応する値である(`Suits`)。階数と、`i` 番目の引数の大きさの辞書式の帰納で示す。

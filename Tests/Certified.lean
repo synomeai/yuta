@@ -1,4 +1,4 @@
-import Yuta.Surface.Certify
+import Tests.SourceProof.Certify
 import Tests.SourceSearch
 
 /-! **The premises of `Program.right` can be met.** `certify` is run on programs

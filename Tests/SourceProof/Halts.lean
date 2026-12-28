@@ -1,5 +1,5 @@
-import Yuta.Surface.Programs
-import Yuta.Surface.Structural
+import Tests.SourceProof.Programs
+import Tests.SourceProof.Structural
 
 /-! **Structural recursion ends.** `Program.right` says what a value of the source
 is, if there is one. Here there is one: for a function of a plan

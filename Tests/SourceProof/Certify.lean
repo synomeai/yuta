@@ -1,5 +1,6 @@
+import Tests.SourceProof.Translation
 import Yuta.Surface.Certificate
-import Yuta.Surface.Halts
+import Tests.SourceProof.Halts
 
 namespace Surface.Reread
 open UK2 UK2.Expr UK3

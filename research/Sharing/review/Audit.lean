@@ -1,5 +1,5 @@
-import Yuta.Surface.Approval
-import Yuta.Surface.SingleWorld
+import Tests.SourceProof.Approval
+import Tests.SourceProof.SingleWorld
 import Yuta.Kernel.OneContext.Walk
 import Yuta.Kernel.Parameters.Decide
 
