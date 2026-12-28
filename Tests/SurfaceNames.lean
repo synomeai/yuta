@@ -69,7 +69,7 @@ private def again (src : String) : Bool :=
   let ys := items ("\n\n" ++ (Module.text {pos := {}, role := .library, name := "M", items := xs}))
   !xs.isEmpty && xs.length == ys.length && (xs.zip ys).all fun (a,b) => a.same b
 #guard again "data N { 0; S(N) = 1; } data B { A = 0; B(x: N) = 2; } type D[T](n: N) { C(once x: T, x == x): D[T](Z); }"
-#guard again "fn f[T](g: type (x: T) -> (T, T), ghost n: N): (a: N, a == n) { let once (a, _) = g(n); rewrite <- h; match a as e { S(k) => (x: k, fn(y, _) { y }); _ => ?q; } } law l;"
+#guard again "fn f[T](g: type (x: T) -> (T, T), ghost n: N): (a: N, a == n) { let (a, _) = g(n); rewrite <- h; match a as e { S(k) => (x: k, fn(y, _) { y }); _ => ?q; } } law l;"
 #guard !((parse "" "Library M { data N { A = 0; B = 1; } data N { A = 1; B = 0; } }").toOption.getD []).any fun m =>
   match m.items with | [a,b] => a.same b | _ => true
 

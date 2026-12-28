@@ -34,6 +34,10 @@ def load (all : List Module) (fillers : List (String × String)) (assume : Bool)
         fail m.pos s!"{m.name} is for {i}, which is not an Impl of {m.of.getD ""}"
     if let some a := m.adoption then fail a.pos "resolve the Spec selection before checking a part"
     let scope := visible all m
+    if let some x := twice (usesOf m) then fail m.pos s!"{m.name} uses {x} twice"
+    if let some x := circle all m scope then
+      fail m.pos (if x == m.name then s!"{x} uses itself" else
+        s!"{m.name} and {x} use each other, directly or through other modules")
     let names := m.items.filterMap fun | .use .. => none | i => some i.name
     for i in m.items do
       unless (names.filter (· == i.name)).length < 2 do fail i.pos s!"{i.name} is declared twice in {m.name}"
@@ -78,6 +82,17 @@ def generic (key : String) (d : FnDecl) : M (String × World) := do
       | .ok w => pure w
       | .error _ => throw refused
   modify fun w => {w.learn found with holes := w.holes ++ found.holes.filter fun h => !w.holes.any fun g => g.pos == h.pos}
+  return (key,found)
+
+/-- Check a data type with type parameters at information nobody knows, whether
+or not something uses it. A resource in its place can only be refused for what
+it is, which is asked where the type is used. -/
+def genericData (key : String) (d : DataDecl) : M (String × World) := do
+  let types := d.tparams.map fun t => (s!"{key}.{t}",({pos := d.pos, name := t, info := true, ctors := none} : DataDecl),([] : List String))
+  let trial : M Unit := do
+    modify fun w => {w with types := w.types ++ types}
+    discard <| instance_ check synth (.mk key (types.map fun (k,_) => .mk k []))
+  let (_,found) ← (trial.run (← get) : Except Refusal (Unit × World))
   return (key,found)
 
 /-- A check that shows the world after each step on the way. What it gives does
@@ -161,7 +176,9 @@ def checkAll (w : World) (wanted : String → Bool := fun _ => true) : Steps (Wo
     let fns := w.fns.filter (wanted ·.1)
     for (key,e) in inOrder w.fillers fns do
       if e.decl.tparams.isEmpty then discard <| step (demand e.decl.pos key [])
-    (fns.filter fun (_,e) => !e.decl.tparams.isEmpty).filterMapM fun (key,e) => step (generic key e.decl)
+    let datas ← (w.types.filter fun (k,d,_) => wanted k && !d.tparams.isEmpty && d.ctors.isSome).filterMapM fun (key,d,_) => step (genericData key d)
+    let fns ← (fns.filter fun (_,e) => !e.decl.tparams.isEmpty).filterMapM fun (key,e) => step (generic key e.decl)
+    return datas ++ fns
   let (trials,w) ← work.run w
   if !w.assume && w.holes.isEmpty then
     if let some e := w.env.globals.find? (·.source matches .external) then (throw s!"nothing fills {e.name}" : Err Unit)

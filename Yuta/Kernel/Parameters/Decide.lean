@@ -524,11 +524,6 @@ theorem declNeeds {t} (h : Has d g t) : DeclNeeds d g t := by
   | elim f p l x v len i m z => exact ⟨_,_,_,f,p,l,x.conv v,len,i,m,z⟩
   | _ => trivial
 
-def globalAnswer (ok : Ready d) (k : String) : Answer d g (.global k) := by
-  cases h : d.hole? k with
-  | none => exact .no fun j => by obtain ⟨_,e⟩ := declNeeds j; rw [h] at e; contradiction
-  | some c => exact .yes _ (.global h) (ok.schema.consts g k c h)
-
 def familyAnswer (ok : Ready d) (w : Formed d g) (k : String) (xs : List Expr) (ask : Each (Answer d g) xs) : Answer d g (.fam k xs) := by
   cases e : d.find k with
   | none => exact .no fun j => by obtain ⟨_,h,_⟩ := declNeeds j; rw [e] at h; contradiction

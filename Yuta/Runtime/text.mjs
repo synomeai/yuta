@@ -7,7 +7,7 @@ function read(types, type, source) {
   }
   function number(below) {
     const word = tokens[pos++];
-    if (!/^[0-9]+$/.test(word) || BigInt(word) >= BigInt(below))
+    if (!/^(0|[1-9][0-9]*)$/.test(word) || BigInt(word) >= BigInt(below))
       throw new Error(`expected a number from 0 to ${BigInt(below) - 1n}`);
     return BigInt(word);
   }

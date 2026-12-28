@@ -1,6 +1,6 @@
 import Tests.ContextExchange
 import Yuta.Surface.Entry
-import Yuta.Kernel.OneContext.Runs
+import Yuta.Surface.Runs
 
 /-! **The premises of the main theorems can be met.** Each `def` below ends with
 the theorem applied to closed declarations, so its type is the conclusion, with

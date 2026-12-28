@@ -185,7 +185,7 @@ def programs : List (List String) := [["Words"],["Laws"],["Count"],["Local"],["N
 /-- Equations where one side does not tell the whole type, and a type indexed by
 functions: `At(a)` and `At(b)` are one type, since `a` and `b` compute alike. -/
 def readings : String := "Library Readings { data N { Z; S(N); } data B { T; F; } data P[A] { O; W(A, P[A]); } data Two[A, C] { L(A); R(C); }
-  data At(index f: N -> N) { Here(index g: N -> N, N): At(g); }
+  data At(f: N -> N) { Here(index g: N -> N, N): At(g); }
   fn a(x: N): N { x } fn b(y: N): N { y }
   fn move(h: At(a)): At(b) { h } fn there(n: N): At(b) { move(Here(a, n)) }
   fn id(f: P[N -> N]): P[N -> N] { f } fn u[A](p: P[A], z: A): P[A] { W(z, p) } fn left(n: N): Two[N, B] { L(n) }

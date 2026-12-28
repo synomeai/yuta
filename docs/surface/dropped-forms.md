@@ -20,17 +20,30 @@
 | `inject(e)`、`absurd(e)` | `match e { refl => … }`、枝のない `match e { }` | 自分で書いた `data Eq[T](T, T)` の `match` で同じことが言える。組み込みの等式だけの規則が要らなくなった。2語は普通の名前に戻る | コミット「等式の match を照合の証明と合わせ、inject と absurd を消す」を含むマージを revert |
 | 例の `Ring`、`Lending` | `Bounded`、`Shelf.yuta`、`Loans` | 同じ内容の例が2つあった | 同じ |
 
+2026-12-28 に、残っていた次のものも外した。以前の書き方を案内するだけの処理も消したので、上の表の書き方は、ほかの書き誤りと同じ表示で断る。戻すときは、この節を足したコミットを revert する。
+
+| 以前 | 今 | 理由 |
+|---|---|---|
+| 予約語 `for` | 普通の名前 | 以前の `Proof P : S for I` を案内するためだけに残っていた |
+| `-o`、`--run`、`--fill`、`--compare`、`--exchange` の案内 | なし | 同じ。関数の入力が `--run` のときも断っていた |
+| `data D(once n: N)`、`data D(index n: N)` | `data D(n: N)` | 添字はいつも型の中でだけ使う。どの語を書いても `index` として読んでいた |
+| 型と違う印の `fn(once x) { … }` | 型と同じ印か、印なし | 引数の型を書いたときだけ比べていた |
+| `let once (x, y) = p;`、`let erase B(x) = p;` | `let (x, y) = p;` | 印は捨てられていた。1つの名前と `_` の前には今も書ける |
+| `match x as _ { … }` | `match x { … }` | 同じ意味だった |
+| 穴の名前 `?fn`、`?0`、`?Rest`、`?_` | `?rest` | 見出しの `?order` と同じく、変数と同じ名前だけにした |
+| `x@3`、`x@2@2` | なし | 作られるのは `@2` だけ。前は知らない名前として断っていた |
+| 自分自身や互いの `use`、2度書いた `use` | 一方向の `use` | [モジュールの参照は一方向](one-way.md) |
+
 断られるようになったもの:
 
 ```text
-yuta A.yuta --run two A B      # write: yuta run FILE.yuta ... -- FUNCTION INPUT ...
-yuta --compare A.yuta -- B.yuta   # write: yuta compare SPEC.yuta ... -- SPEC.yuta ...
+yuta --compare A.yuta -- B.yuta   # usage: yuta FILE.yuta ...
 ```
 
 ```yuta
 Impl Move : Exchange { use Tagged'; … }     // Tagged@2 と書く
 Library L { data A@2 { B; } }               // A@2 is a name of another version
-fn f(g: N -o N): N { g(0) }                 // write 'type A -> B' instead of 'A -o B'
+fn f(g: N -o N): N { g(0) }                 // unexpected character '-'
 fn f(): N { 0 }                             // nothing stands before ')'
 fn p: (N, N) { (x: 0, 0) }                  // a part of a value has no name and no usage
 ```

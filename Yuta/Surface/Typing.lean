@@ -82,7 +82,6 @@ theorem readType {e} (h : Members s H n) (m : Made L v c) : TypeIs s P L v c (ty
 
 section
 variable {a r : Expr} {d : Case} (ka : IsTy s (Now s P L v c) L a) (kr : In (More L c) 0 r)
-theorem Below.stays {B : SigMap → Prop} : Stays L (Now s P L v c) L (Now s (Below s P L v c a B) L v d) := .of (fun _ h => h) fun _ q => ⟨q.1.1,q.1.2.1⟩
 include ka kr
 theorem boundPiAt {out : Case} {k b} : IsTy s (Now s (Below s P L v c a fun θ' => Ty s.fams (θ'.act r)) L v out) L (.pi k b a (under c r)) :=
   have l := underIn kr

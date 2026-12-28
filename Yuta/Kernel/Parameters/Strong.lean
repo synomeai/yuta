@@ -80,25 +80,6 @@ def childHole (T : Table) (f : Decl) (ps : List Expr) : Hole :=
 theorem childGood (T f ps) : (childHole T f ps).Good :=
   ⟨fun _ => dataCandidate _,dataStable,fun h p => h.move smallTame (.refl _) p⟩
 
-theorem uniformChildren {n k : Nat} {fs : List Field} (h : uniformFields n k fs = true) : ∀ i m ix, fs[i]? = some (.child m ix) →
-    ix.take n = paramVars n (k+i) := by
-  induction fs generalizing k with
-  | nil => simp
-  | cons x fs ih =>
-    intro i m ix e
-    cases i with
-    | zero =>
-      simp only [List.getElem?_cons_zero,Option.some.injEq] at e
-      subst e
-      simp only [uniformFields,Bool.and_eq_true,beq_iff_eq] at h
-      exact h.1
-    | succ i =>
-      have h' : uniformFields n (k+1) fs = true := by
-        cases x <;> simp only [uniformFields,Bool.and_eq_true] at h
-        · exact h
-        · exact h.2
-      rw [ih h' i m ix (by simpa using e),show k+1+i = k+(i+1) by omega]
-
 section
 variable {d : Sig} {T : Table} (ad : Adequate d T) {f : Decl} {ps : List Expr}
   (len : ps.length = f.params) (le : f.params ≤ f.shape.indices.length)

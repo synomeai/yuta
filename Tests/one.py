@@ -613,7 +613,7 @@ with tempfile.TemporaryDirectory() as d:
                  "law l(x: B, e: type x == x -> B): x == x { refl }"):
         path.write_text(L % body)
         accepts([path], says="checked")
-    for body, reason in (("fn f(g: B -o B): B { g(0) }", "write 'type A -> B' instead of 'A -o B'"),
+    for body, reason in (("fn f(g: B -o B): B { g(0) }", "unexpected character '-'"),
                          ("fn f(x: type B): B { x }", "expected '->' before ')'"), ("fn f(x: type (B -> B)): B { x }", "expected '->' before ')'"),
                          ("law l: B == type B -> B;", "expected a name before 'type'"), ("fn f: (B) -> B == B == B { 0 }", "expected '{' before '=='"),
                          ("fn f(u: U): type B -> B -> U { fn(a) { fn(b) { u } } }", "does not use every value as declared"),
@@ -638,17 +638,16 @@ with tempfile.TemporaryDirectory() as d:
     path.write_text(L % "fn f: (x: B, y: B, x == y) { (0, 0, refl) } fn g(h: (x: B, B) -> B): B { h(0, 0) }")
     accepts([path], says="checked")
 
-# The first word selects what is done. A flag is refused, and the new form is shown.
+# The first word selects what is done. No flag stands in its place.
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "run"
     path.write_text("Library L { data B { L; H; } fn f(b: B): B { b } }")
     for words, code, says in (
             (["./run"], 0, "checked"), (["run", "run", "--", "f", "H"], 0, "H"), (["run", "run"], 2, "usage: yuta"), ([], 2, "usage: yuta"),
-            (["run", "run", "--run", "f", "H"], 2, "write: yuta run FILE.yuta ... -- FUNCTION INPUT ..."),
-            (["run", "--fill"], 2, "write: yuta fill FILE.yuta ... [-- N]"), (["./run", "--", "f", "H"], 2, "usage: yuta"),
+            (["run", "run", "--", "f", "--run"], 1, "input:1:1: unexpected character '-'"), (["build"], 2, "usage: yuta"), (["build", "run"], 2, "usage: yuta"),
+            (["--help"], 2, "usage: yuta"), (["./missing"], 1, "./missing: no such file"), (["./run", "--", "f", "H"], 2, "usage: yuta"),
             (["fill", "run", "--", "x"], 2, "usage: yuta"), (["compare", "run"], 2, "usage: yuta"),
-            (["--compare", "run", "--", "run"], 2, "write: yuta compare SPEC.yuta ... -- SPEC.yuta ..."),
-            (["--exchange", "run", "--", "run"], 2, "write: yuta exchange OLD.yuta ... -- NEW.yuta ...")):
+            (["--compare", "run", "--", "run"], 2, "usage: yuta")):
         p = subprocess.run([BIN, *words], cwd=d, capture_output=True, text=True, timeout=60)
         out = p.stdout + p.stderr
         assert p.returncode == code and out.startswith(says), (words, p.returncode, out)
@@ -788,6 +787,9 @@ Proof Z : R(Y) { use X; law moves { refl } }
     path.write_text(known.replace("use X;", ""))
     rejects([path], "the contents of A are not public here")
     path.write_text(known.replace("Impl X : S {", "Impl X : S { use Y;"))
+    rejects([path], "X and Y use each other")
+    # No module relies on itself here, but what fills the two Specs does.
+    path.write_text("Spec S { data N { Z; O; } fn f: N; } Spec T { use S; fn g: N; } Impl I : S { use T; fn f { g } } Impl J : T { use S; fn g { f } }")
     rejects([path], "Specs are filled in a circle")
 
 # A type whose indices use what its Spec leaves open.

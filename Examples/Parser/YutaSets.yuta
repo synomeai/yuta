@@ -227,11 +227,11 @@ Impl YutaSets : Sets {
   fn spare { 21 }
   fn kinds {
     Kind(Big, Kind(Small, Kind(Under, Kind(Number, Kind(BigFrom, Kind(SmallFrom, Kind(Own, Kind(Variable,
-    Kind(Made, Kind(Called, Kind(Word, Kind(Data, Kind(Kept, Kind(Fn, Kind(Law, Kind(Use, Kind(Match, Kind(As,
-    Kind(Let, Kind(Rewrite, Kind(Role, Kind(Contract, Kind(Filler, Kind(Prover, Kind(For, Kind(Usage,
-    Kind(BraceL, Kind(BraceR, Kind(ParenL, Kind(ParenR, Kind(BrackL, Kind(BrackR, Kind(Comma, Kind(Semi,
-    Kind(Colon, Kind(Equal, Kind(Ask, Kind(AskNear, Kind(Same, Kind(Arm, Kind(Arrow, Kind(Back, Kind(Stop,
-    Last)))))))))))))))))))))))))))))))))))))))))))
+    Kind(Made, Kind(Called, Kind(Data, Kind(Kept, Kind(Fn, Kind(Law, Kind(Use, Kind(Match, Kind(As, Kind(Let,
+    Kind(Rewrite, Kind(Role, Kind(Contract, Kind(Filler, Kind(Prover, Kind(Usage, Kind(BraceL, Kind(BraceR,
+    Kind(ParenL, Kind(ParenR, Kind(BrackL, Kind(BrackR, Kind(Comma, Kind(Semi, Kind(Colon, Kind(Equal, Kind(Ask,
+    Kind(AskNear, Kind(Same, Kind(Arm, Kind(Arrow, Kind(Back, Kind(Stop,
+    Last)))))))))))))))))))))))))))))))))))))))))
   }
   fn number(k) {
     match k {
@@ -245,39 +245,37 @@ Impl YutaSets : Sets {
       Variable => 7;
       Made => 8;
       Called => 9;
-      Word => 10;
-      Data => 11;
-      Kept => 12;
-      Fn => 13;
-      Law => 14;
-      Use => 15;
-      Match => 16;
-      As => 17;
-      Let => 18;
-      Rewrite => 19;
-      Role => 20;
-      Contract => 21;
-      Filler => 22;
-      Prover => 23;
-      For => 24;
-      Usage => 25;
-      BraceL => 26;
-      BraceR => 27;
-      ParenL => 28;
-      ParenR => 29;
-      BrackL => 30;
-      BrackR => 31;
-      Comma => 32;
-      Semi => 33;
-      Colon => 34;
-      Equal => 35;
-      Ask => 36;
-      AskNear => 37;
-      Same => 38;
-      Arm => 39;
-      Arrow => 40;
-      Back => 41;
-      Stop => 42;
+      Data => 10;
+      Kept => 11;
+      Fn => 12;
+      Law => 13;
+      Use => 14;
+      Match => 15;
+      As => 16;
+      Let => 17;
+      Rewrite => 18;
+      Role => 19;
+      Contract => 20;
+      Filler => 21;
+      Prover => 22;
+      Usage => 23;
+      BraceL => 24;
+      BraceR => 25;
+      ParenL => 26;
+      ParenR => 27;
+      BrackL => 28;
+      BrackR => 29;
+      Comma => 30;
+      Semi => 31;
+      Colon => 32;
+      Equal => 33;
+      Ask => 34;
+      AskNear => 35;
+      Same => 36;
+      Arm => 37;
+      Arrow => 38;
+      Back => 39;
+      Stop => 40;
     }
   }
 }
@@ -285,7 +283,7 @@ Impl YutaSets : Sets {
 Proof YutaFine : Sets(YutaSets) {
   use Yuta;
   law last { refl }
-  law listed(k) { match k { Big => refl; Small => refl; Under => refl; Number => refl; BigFrom => refl; SmallFrom => refl; Own => refl; Variable => refl; Made => refl; Called => refl; Word => refl; Data => refl; Kept => refl; Fn => refl; Law => refl; Use => refl; Match => refl; As => refl; Let => refl; Rewrite => refl; Role => refl; Contract => refl; Filler => refl; Prover => refl; For => refl; Usage => refl; BraceL => refl; BraceR => refl; ParenL => refl; ParenR => refl; BrackL => refl; BrackR => refl; Comma => refl; Semi => refl; Colon => refl; Equal => refl; Ask => refl; AskNear => refl; Same => refl; Arm => refl; Arrow => refl; Back => refl; Stop => refl; } }
+  law listed(k) { match k { Big => refl; Small => refl; Under => refl; Number => refl; BigFrom => refl; SmallFrom => refl; Own => refl; Variable => refl; Made => refl; Called => refl; Data => refl; Kept => refl; Fn => refl; Law => refl; Use => refl; Match => refl; As => refl; Let => refl; Rewrite => refl; Role => refl; Contract => refl; Filler => refl; Prover => refl; Usage => refl; BraceL => refl; BraceR => refl; ParenL => refl; ParenR => refl; BrackL => refl; BrackR => refl; Comma => refl; Semi => refl; Colon => refl; Equal => refl; Ask => refl; AskNear => refl; Same => refl; Arm => refl; Arrow => refl; Back => refl; Stop => refl; } }
   // Every name, with each of its ways and every kind, is tried here.
   law table(x) {
     match x {

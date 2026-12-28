@@ -1,5 +1,5 @@
 import Yuta.Surface.PlacedEntries
-import Yuta.Kernel.OneContext.Runs
+import Yuta.Surface.Runs
 
 /-! A successful certificate supplies the declaration and linking
 premises of the program argument. The theorem about the meaning of a

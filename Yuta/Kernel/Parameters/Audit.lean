@@ -237,9 +237,6 @@ variable {c : Column} {g : Ctx}
 def TypeOK (c : Column) (g : Ctx) (a : Expr) := TypeOf c.sig g (c.view.act a) ∧ ∃ u, Allow c g false a u
 def SmallOK (c : Column) (g : Ctx) (a : Expr) := Types c.sig g (c.view.act a) (.univ 0) ∧ ∃ u, Allow c g false a u
 
-def existsUse {t a} (w : Walk c g t) (j : Types c.sig g w.out a) : Decidable (∃ u, Allow c g false t u) :=
-  existsR (w.use ⟨_,j⟩ false)
-
 def typeR (v : c.Ready) (w : Formed c.sig g) (a : Expr) : Decidable (TypeOK c g a) :=
   let r := walk v w a
   both (match r.sort v.sig w with
@@ -603,14 +600,6 @@ def headDec (v : c.Ready) (f : Decl) : Decidable (HeadOK c f) :=
 
 def familyR (D : Declared c.sig) (v : c.Ready) (f : Decl) : Decidable (FamilyOK c f) :=
   both (headDec v f) fun h => allR (fun r => rowR (h.opened D v) f r.result f.params (h.formed D v) _) f.shape.rows
-
-/-- What is asked of the normal form of a term that is typed. -/
-def onNormal {t : Expr} (sn : SN t) (P : Expr → Prop) (p : ∀ x, Decidable (P x)) :
-    Decidable (∃ a, Star t a ∧ StableForm a ∧ P a) := by
-  obtain ⟨r,s⟩ := reaches sn
-  exact match p (nf t sn) with
-    | .isTrue h => .isTrue ⟨_,r,stableOfSettled s,h⟩
-    | .isFalse bad => .isFalse fun ⟨a,q,n,h⟩ => bad (stableUnique (r.join.symm.trans q.join) (stableOfSettled s) n ▸ h)
 
 def bodyR (v : c.Ready) {m : Mode} {a : Expr} (ty : TypeOf c.sig [] (c.view.act a)) (t : Expr) : Decidable (BodyOK c m a t) :=
   let r := walk v .nil t

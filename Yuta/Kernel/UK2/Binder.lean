@@ -55,9 +55,6 @@ theorem keepDemand (b : Mode) (x : D) : (keep b).weight * x + b.weight * x = b.w
   | index | copied => cases q <;> rfl
   | pass p => cases p <;> cases q <;> rfl
 
-theorem splitDemand (b : Binder) (ih : Expr) :
-    (b.descend ih).map Binder.mode = [b.mode,keep b.mode] := rfl
-
 theorem erasedNoRuntime (b : Binder) (h : b.mode.live = false) (u : D) :
     (b.scale u).get 1 = 0 := by
   obtain ⟨m,a⟩ := b
@@ -96,9 +93,6 @@ theorem noRuntimeFrom (check : Bool → Expr → E Info) (active : Bool)
             change (b.scale (p.use i)).get 1 + (rest i).get 1 = 0
             rw [erasedNoRuntime b (silent b (by simp)),h]
             rfl
-
-theorem erasedDescent :
-    descentCost [.pass .erased] 0 = 1 ∧ descentCost [.pass .erased] 1 = 0 := by decide
 
 theorem linearDescent (n : Nat) (c : Fin 2) :
     descentCost (List.replicate n lin) c = n := by

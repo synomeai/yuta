@@ -100,7 +100,7 @@ Impl Y : T { use S; fn g { R } }"""
     call("compare", a, body, "--", spec, code=1, mentions=["ByChain was not checked because Chain was not given"])
     call(a, chain, put("JustTagged", tagged.read_text().split("Proof ByTagged")[0]), says="checked")
     call("run", a, half, client, "--", "two", "A", "B", code=1, mentions=["ByChain", "was not given"])
-    call(spec, put("Old", "Proof P : Queue for Chain {}"), code=1, mentions=["Proof P : Queue(Chain)"])
+    call(spec, put("Old", "Proof P : Queue for Chain {}"), code=1, mentions=["expected '{' before 'for'"])
     call(spec, put("Override", "Library L { use Queue = Chain; }"), code=1)
     wrong = put("Wrong", tagged.read_text().replace("Held(under(o, r), x)", "Held(under(x, r), o)"))
     call("run", a, chain, wrong, "--", "start", code=1, mentions=["Wrong.yuta", "the two sides differ"])

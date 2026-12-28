@@ -1,5 +1,5 @@
 import Yuta.Surface.Kernel
-import Yuta.Kernel.OneContext.Runs
+import Yuta.Surface.Runs
 
 /-! UK-H42. **Checked once, applied many times.** A `Fed` is what the machine has
 for an accepted closed term, with the type. It is made by loading a term that the
@@ -22,8 +22,6 @@ structure Fed (d : Kernel) where
   ty : Expr
   value : Machine.Value
   stands : Stands d.fams term ty value
-
-theorem families_eq (d : Kernel) : d.families = Machine.families d.fams.sig := rfl
 
 /-- What ends at some depth ends the same at any depth that gives an answer. -/
 theorem Machine.Runs.answer {r : Nat → E α} {P : α → Prop} (h : Runs r P) (same : ∀ n m, Agree (r n) (r m)) {n v} (e : r n = .ok v) : P v := by

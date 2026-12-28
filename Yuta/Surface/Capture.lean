@@ -199,13 +199,6 @@ theorem lookupInputs (θ : SigMap) (Γ : Context) (k : String) :
     | true => rfl
     | false => exact ih
 
-/-- Agreement may use equations that hold only in this branch. -/
-theorem Reads.inBranch (h : Reads D Φ Γ e t a) (agree : TrueAt Φ → On Γ Δ e) :
-    Reads D Φ Δ e t a := by
-  by_cases ok : TrueAt Φ
-  · exact h.move (agree ok)
-  · exact .impossible ok
-
 def Covers (ps : List Surface.Param) (b : Syn) :=
   ∀ k, k ∉ ps.map Surface.Param.name → Uses k false b → k ∈ b.refs (ps.map Surface.Param.name)
 

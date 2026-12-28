@@ -35,7 +35,7 @@
 | [M1 の受け取り側](../../research/M1/Receiver.lean) | 利用側が要求列を固定し、候補は項だけを渡す | [Gates](../../research/M1/Boundary.lean) は infer・same・form に依存。L1 の定義にはそのまま置けない |
 | [UK-H15](../kernel/uk-hole-order.md)、[K4](../kernel/m1-wires.md) | 置換の合成、独立した穴の順序、資源の合成条件 | 宣言表の変更、保留等式、再帰、線形資源があると自由な合成はできない |
 | [UK-H16](../kernel/uk-observation.md)、[K8](../kernel/m1-boundaries.md) | 観測を指定したシミュレーション・交換 | 全利用側について自動的に決められるわけではない |
-| [Surface.Machine.agrees](../../Yuta/Kernel/OneContext/Runs.lean) | 同じ環境・項で両者の観測が成功したときの一致 | 成功の存在、実際に同じ対象を渡したこと、原文との対応が残る |
+| [Surface.Machine.agrees](../../Yuta/Surface/Runs.lean) | 同じ環境・項で両者の観測が成功したときの一致 | 成功の存在、実際に同じ対象を渡したこと、原文との対応が残る |
 
 README の旧機能一覧には時差がある。現行の [UK-H22](../one-search.md) と Main には `fill`、`compare`、`exchange` がある。以前の探索範囲、編集決定の取消し、詳細な差分出力まで同じとは限らない。移行はコマンド数より、保存する判断ごとに追う。
 

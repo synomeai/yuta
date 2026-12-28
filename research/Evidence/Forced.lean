@@ -1,5 +1,5 @@
 import Yuta.Surface.Sample
-import Yuta.Kernel.OneContext.Runs
+import Yuta.Surface.Runs
 
 open UK2 UK2.Expr UK3 Surface
 namespace Evidence

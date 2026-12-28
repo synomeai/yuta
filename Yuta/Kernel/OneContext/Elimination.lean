@@ -30,8 +30,6 @@ theorem Closed.fam {n key ix} (h : Closed n (.fam key ix)) : ∀ a ∈ ix, Close
   exact List.map_inj_left.mp ((Expr.fam.inj e).2.trans (List.map_id ix).symm) a m
 
 variable {ι : Type} [Conv]
-theorem imageAny {t : Expr} {xs : List (Tup ι)} {n} (h : Closed n t) (len : xs.length = n) (s r : Env ι) :
-    image (after s xs) t = image (after r xs) t := funext fun i => h.any (by simpa using len) (s i) (r i)
 
 /-! ### Binders that nobody uses -/
 

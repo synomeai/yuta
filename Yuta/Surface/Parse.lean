@@ -58,7 +58,6 @@ where
         if let some why := misspelt w then fail p why else
         go ((c::cs).drop w.length) {p with col := p.col+w.length} (out.push ⟨p,String.ofList w,true⟩)
       else match cs with
-        | 'o'::_ => if c == '-' then fail p "write 'type A -> B' instead of 'A -o B'" else one c cs p out
         | d::rest =>
           let two := String.ofList [c,d]
           if symbols.contains two then go rest {p with col := p.col+2} (out.push ⟨p,two,false⟩)
@@ -92,11 +91,18 @@ def usages : List (String × Mode) := [("once",.pass .linear),("reuse",.pass .re
   ("index",.index),("erase",.pass .erased),("ghost",.pass .ghostReuse)]
 
 private def keywords := ["data","type","fn","law","use","match","as","let","rewrite","Spec","Impl",
-  "Proof","Library","for"] ++ usages.map Prod.fst
+  "Proof","Library"] ++ usages.map Prod.fst
+
+/-- Whether an `@` stands only in front of the 2 of a second version, once in a name. -/
+def versioned (x : String) : Bool := (x.splitOn ".").all fun w => match w.splitOn "@" with
+  | [_] => true
+  | [n,v] => n != "" && v == "2"
+  | _ => false
 
 /-- A name, with or without its module in front. -/
 private def reference (blank := false) : P (Pos × String) := do
   let t ← next
+  unless versioned t.text do fail t.pos s!"{t.text} is no name; only @2 can follow a name, for the second of two versions"
   unless t.word && !keywords.contains t.text && !isNumeral t.text do fail t.pos s!"expected a name before {describe t}"
   if t.text == "_" && !blank then fail t.pos "_ stands for no name; write a name here"
   return (t.pos,t.text)
@@ -191,6 +197,15 @@ private partial def pattern : P Pat := do
   let args ← if ← eat "(" then sepBy ")" pattern else pure []
   return .ctor p x args
 
+/-- A name with a small letter in front, right after the question mark at `p`. -/
+private def holeName (p : Pos) (why : String) : P String := do
+  let t ← peek
+  unless t.word && t.pos.line == p.line && t.pos.col == p.col+1 do fail p why
+  let (q,x) ← ident
+  unless !isUpper x && !builtin.contains x do fail q why
+  noVersion q x
+  return x
+
 private def usage : P (Option Mode) := do
   match usages.lookup (← peek).text with
   | some m => discard next; return some m
@@ -221,7 +236,11 @@ partial def sum : P Syn := do
   | "match" =>
     discard next
     let x ← sum
-    let eq ← if ← eat "as" then some <$> variable_ else pure none
+    let eq ← if ← eat "as" then do
+        let (p,e) ← variable_
+        if e.isEmpty then fail p "'as _' names nothing; leave it out"
+        pure (some (p,e))
+      else pure none
     want "{"
     return .cases t.pos x (eq.map Prod.snd |>.getD "") (← arms eq)
   | "{" => block
@@ -236,7 +255,7 @@ partial def sum : P Syn := do
     let p := (← next).pos
     let t ← peek
     let near := t.word && t.pos.line == p.line && t.pos.col == p.col+1
-    if near then return .hole p (← next).text else return .hole p ""
+    return .hole p (← if near then holeName p "a hole is named like a variable, as in '?rest'" else pure "")
   | _ =>
     let (p,x) ← nameOrNumeral
     let ts ← if ← eat "[" then sepBy "]" expr else pure []
@@ -297,6 +316,8 @@ partial def body : P Syn := do
     discard next
     let u ← usage
     let q ← pattern
+    if u.isSome && !(q matches .var .. | .wild _) then
+      fail q.pos "'let' says how one name is used; the parts of a pattern are used as their type says"
     distinctBinders q.bindingSites
     let ty ← if ← eat ":" then some <$> expr else pure none
     want "="
@@ -355,6 +376,7 @@ private def item : P Item := do
     let ts ← tparams
     let ix ← if ← eat "(" then sepBy ")" (param true) else pure []
     checkParams ix
+    for a in ix do if a.usage.isSome then fail a.pos s!"an index of {x} stands only in types; write it without how it is used"
     let cs ← if ← eat ";" then pure none else want "{"; some <$> ctors
     return .data ⟨p,x,t.text == "data",ts,ix,cs⟩
   | "fn" | "law" =>
@@ -377,13 +399,7 @@ private partial def items : P (List Item) := do
 private def evidence : P String := do
   let t ← peek
   unless ← eat "?" do return ← moduleName
-  let next_ ← peek
-  unless next_.word && next_.pos.line == t.pos.line && next_.pos.col == t.pos.col + 1 do
-    fail t.pos "expected a proof hole such as '?order'"
-  let (p,x) ← ident
-  unless !isUpper x && !builtin.contains x do
-    fail p "expected a proof hole such as '?order'"
-  return "?" ++ x
+  return "?" ++ (← holeName t.pos "expected a proof hole such as '?order'")
 
 private def moduleP : P Module := do
   let t ← next
@@ -415,10 +431,6 @@ private def moduleP : P Module := do
     discard next
     some <$> moduleName
   let of ← named fills ":"
-  if ← is "for" then
-    let p ← next
-    let i := (← peek).text
-    fail p.pos s!"'for' is no longer used; write 'Proof {x} : {of.getD "Spec"}({i})'"
   let via ← if role == .proof && (← is "(") then do
       discard next
       let i ← moduleName
