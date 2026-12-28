@@ -1675,13 +1675,14 @@ partial def stated (key : String) (d : FnDecl) (names : List String) (ty : Expr)
   setState key (.done f)
   return f
 
-partial def finish (key : String) (d : FnDecl) (names : List String) (ty term : Expr) (partly := false) : M FnInfo := do
+partial def finish (key : String) (d : FnDecl) (names : List String) (ty term : Expr) (partly := false)
+    (saved : Option OneContext.Constant := none) : M FnInfo := do
   if d.law && ((← get).recovery matches .told _) then return ← stated key d names ty
   let w ← share d (← get) key ty term
   unless d.law do
     if let some why := w.telling s!"{d.name} is a function, but it" term then failAt d.pos why
   let whole := expand w.defs term
-  let attempt := match w.env.attempt key reuse ty term with
+  let attempt := match w.env.attempt key reuse ty term saved with
     -- A proof is never run, so it may be checked where nothing is consumed.
     | .error m => if d.law then (w.env.attempt key .index ty term).mapError fun _ => m else .error m
     | ok => ok
