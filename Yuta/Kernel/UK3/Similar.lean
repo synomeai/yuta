@@ -140,11 +140,11 @@ theorem Same.three {a a' b b' c c'} (f : Expr → Expr → Expr → Expr) (h : S
   exact ((Join.map h (f · (θ.act b) (θ.act c)) l).trans (Join.map k (f (θ.act a') · (θ.act c)) m)).trans
     (Join.map w (f (θ.act a') (θ.act b') ·) r)
 
-inductive Alike (θ : SigMap) : List Expr → List Expr → Prop where
-  | nil : Alike θ [] []
-  | cons : Same θ x y → Alike θ xs ys → Alike θ (x::xs) (y::ys)
+inductive Alike (R : Expr → Expr → Prop) : List Expr → List Expr → Prop where
+  | nil : Alike R [] []
+  | cons : R x y → Alike R xs ys → Alike R (x::xs) (y::ys)
 
-theorem Alike.join {xs ys} (h : Alike θ xs ys) (f : List Expr → Expr)
+theorem Alike.join {xs ys} (h : Alike (Same θ) xs ys) (f : List Expr → Expr)
     (k : ∀ {us vs}, Pars us vs → Par (f us) (f vs)) : Join (f (xs.map θ.act)) (f (ys.map θ.act)) := by
   induction h generalizing f with
   | nil => exact Join.refl _
@@ -232,7 +232,8 @@ theorem Tells.bind {c : Count Bool} {f : Bool → Count Bool} {P Q : Prop} (h : 
 theorem Tells.both {a b : Count Bool} {P Q : Prop} (h : Tells a P) (k : Tells b Q) : Tells (both a b) (P ∧ Q) :=
   h.bind (fun p n r => ⟨p,k n r⟩) .pureFalse
 
-theorem pairwiseTells {go} (h : ∀ a b, Tells (go a b) (Same θ a b)) : ∀ xs ys, Tells (pairwise go xs ys) (Alike θ xs ys)
+theorem pairwiseTells {R : Expr → Expr → Prop} {go} (h : ∀ a b, Tells (go a b) (R a b)) :
+    ∀ xs ys, Tells (pairwise go xs ys) (Alike R xs ys)
   | [],[] => .pureTrue .nil
   | x::xs,y::ys => fun n r => by
     obtain ⟨a,b⟩ := Tells.both (h x y) (pairwiseTells h xs ys) n r
@@ -290,36 +291,46 @@ theorem partsTells {go} (h : ∀ a b, Tells (go a b) (Same θ a b)) (a b) : Tell
       (b.join (.elim _ _ _ · _) (fun q => .elim (.same _) q (.same _)))
   · exact .pureFalse
 
-private theorem similarByTells (tryParts : Expr → Expr → Bool) (w : Reads θ δ) :
-    ∀ n a b, Tells (similarBy tryParts δ n a b) (Same θ a b)
-  | 0,_,_ => .pureFalse
-  | n+1,a,b => by
-    have ih := similarByTells tryParts w n
-    have w0 : Reads θ none_ := ⟨w.closed,fun _ _ _ h => by cases h⟩
-    have back : ∀ {a' b'}, Same θ a' b' → θ.act a' = θ.act (weak none_ n a) → θ.act b' = θ.act (weak none_ n b) → Same θ a b := by
-      intro a' b' h p q
-      unfold Same at h
-      rw [p,q] at h
-      exact (weakSame w0 n a).trans (.trans h (weakSame w0 n b).symm)
-    have sh := revealSame w
-    rw [similarBy]
-    split
-    · rename_i e; rw [eq_of_beq e]; exact .pureTrue (.refl _)
-    refine .bind (P := True) (fun _ _ => trivial) (fun _ => ?_) .pureFalse
-    simp only [ite_true]
-    split
-    · rename_i e; exact .pureTrue (back (.refl _) rfl (by rw [eq_of_beq e]))
-    refine .bind (partsTells ih _ _).guard (fun p => .pureTrue (back p rfl rfl)) ?_
-    simp only [Bool.false_eq_true,ite_false]
-    split
-    · refine (ih _ _).imp fun h => back h ?_ ?_ <;> split <;> first | exact sh _ | rfl
-    · exact (ih _ _).imp fun h => back h (sh _) rfl
-    · exact (ih _ _).imp fun h => back h rfl (sh _)
-    · exact .pureFalse
+/-- A successful comparison respects any equivalence preserved by weak reduction,
+unfolding and comparison of the parts. -/
+theorem similarTellsOf {R : Expr → Expr → Prop} (eqv : Equivalence R)
+    (reduces : ∀ n t, R t (weak none_ n t)) (unfolds : ∀ t, R (reveal δ t) t)
+    (congruent : ∀ {go}, (∀ a b, Tells (go a b) (R a b)) → ∀ a b, Tells (parts go a b) (R a b)) :
+    ∀ n a b, Tells (similar δ n a b) (R a b) := by
+  have similarByTells (tryParts : Expr → Expr → Bool) : ∀ n a b, Tells (similarBy tryParts δ n a b) (R a b) := by
+    intro n
+    induction n with
+    | zero => intro a b; rw [similarBy]; exact .pureFalse
+    | succ n ih =>
+      intro a b
+      have back {a' b'} (h : R a' b') (p : R a' (weak none_ n a)) (q : R b' (weak none_ n b)) : R a b := by
+        have left := eqv.trans (reduces n a) (eqv.symm p)
+        have right := eqv.trans (reduces n b) (eqv.symm q)
+        exact eqv.trans left (eqv.trans h (eqv.symm right))
+      rw [similarBy]
+      split
+      · rename_i e; rw [eq_of_beq e]; exact .pureTrue (eqv.refl _)
+      refine .bind (P := True) (fun _ _ => trivial) (fun _ => ?_) .pureFalse
+      simp only [ite_true]
+      split
+      · rename_i e; exact .pureTrue (back (eqv.refl _) (eqv.refl _) (by rw [eq_of_beq e]; exact eqv.refl _))
+      refine .bind (congruent ih _ _).guard (fun p => .pureTrue (back p (eqv.refl _) (eqv.refl _))) ?_
+      simp only [Bool.false_eq_true,ite_false]
+      split
+      · refine (ih _ _).imp fun h => back h ?_ ?_ <;> split <;> first | exact unfolds _ | exact eqv.refl _
+      · exact (ih _ _).imp fun h => back h (unfolds _) (eqv.refl _)
+      · exact (ih _ _).imp fun h => back h (eqv.refl _) (unfolds _)
+      · exact .pureFalse
+  exact fun n a b => .retry (similarByTells _ n a b) (similarByTells _ n a b)
 
 /-- The comparison by names is right when it says yes. -/
-theorem similarTells (w : Reads θ δ) : ∀ n a b, Tells (similar δ n a b) (Same θ a b) :=
-  fun n a b => .retry (similarByTells _ w n a b) (similarByTells _ w n a b)
+theorem similarTells (w : Reads θ δ) : ∀ n a b, Tells (similar δ n a b) (Same θ a b) := by
+  refine similarTellsOf ⟨Same.refl,Same.symm,Same.trans⟩
+    (weakSame ⟨w.closed,fun _ _ _ h => by cases h⟩) ?_ partsTells
+  intro t
+  unfold Same
+  rw [revealSame w]
+  exact Join.refl _
 
 def budget : Nat := 20000
 
