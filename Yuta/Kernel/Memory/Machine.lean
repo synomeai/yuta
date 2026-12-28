@@ -9,6 +9,8 @@ open YutaUsage (Mode)
 inductive Value where
   | unit
   | ptr (addr : Nat)
+  /-- A moved slot remembers its former address for diagnostics only. -/
+  | moved (addr : Option Nat)
   deriving DecidableEq, Repr
 
 abbrev linear := Mode.pass .linear
@@ -44,6 +46,7 @@ inductive Fault where
 
 inductive Op where
   | unit
+  | swap
   /-- Move a linear slot or retain a reusable one. -/
   | load (index : Nat)
   | drop (index : Nat)
@@ -84,7 +87,7 @@ def read (h : Heap) (i : Nat) : Result Box :=
   | some (some b) => .ok b
 
 def retain (h : Heap) : Value → Result Heap
-  | .unit => .ok h
+  | .unit | .moved _ => .ok h
   | .ptr i => do
     let b ← read h i
     return h.set i (some { b with refs := some (b.refs.getD 1 + 1) })
@@ -120,19 +123,29 @@ def enter (s : Frame) (id : Nat) : Result Frame := do
   let some body := s.blocks[id]? | throw .bounds
   return { s with code := body ++ s.code }
 
+def tomb : Value → Value
+  | .ptr i => .moved (some i)
+  | _ => .moved none
+
 def execute (s : Frame) (op : Op) : Result Frame := do
   match op with
   | .unit => return { s with stack := ⟨linear,.unit⟩ :: s.stack }
+  | .swap =>
+    let x::y::xs := s.stack | throw .bounds
+    return { s with stack := y::x::xs }
   | .load i =>
     let some x := s.stack[i]? | throw .bounds
     let top := Slot.mk linear x.val
     if x.mode == reuse then
       return { s with heap := ← retain s.heap x.val, stack := top :: s.stack }
-    if x.mode != linear then throw .badMode
-    return { s with stack := top :: s.stack.eraseIdx i }
+    if x.mode != linear then
+      if let .moved (some j) := x.val then
+        let _ ← read s.heap j
+      throw .badMode
+    return { s with stack := top :: s.stack.set i ⟨.index,tomb x.val⟩ }
   | .drop i =>
     let some x := s.stack[i]? | throw .bounds
-    if x.mode != reuse then throw .badMode
+    if x.mode != reuse && x.mode != .index then throw .badMode
     return { s with stack := s.stack.eraseIdx i, pending := x.val :: s.pending }
   | .bind m =>
     if !m.live then throw .badMode
@@ -163,7 +176,7 @@ def execute (s : Frame) (op : Op) : Result Frame := do
 /-- Process one discarded edge before resuming the instruction stream. -/
 def advance (s : Frame) : Result State := do
   match s.pending with
-  | .unit :: rest => return .active { s with pending := rest }
+  | .unit :: rest | .moved _ :: rest => return .active { s with pending := rest }
   | .ptr i :: rest =>
     let (heap,last) ← release s.heap i
     let pending ← if last then do
