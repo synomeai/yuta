@@ -8,7 +8,7 @@ open Typed11
 
 def pre := "Library M {
   data N { Z; S; }
-  data At(index f: N) { Here(index g: N, N): At(g); }
+  data At(f: N) { Here(index g: N, N): At(g); }
   law keep: N { Z }
 "
 def simple := pre ++ "
