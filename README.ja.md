@@ -54,7 +54,9 @@ Yuta は、プログラムの動作や計算量、メモリの使い方が仕様
 
 任意の書き換え後に型推論や使用量の検査が再び通ることまでは保証しません。[証明の前提と範囲](Yuta/Surface/Transparency/README.md) · [Lean の定理](Yuta/Surface/Transparency/Substitution/Accepted.lean)
 
-通常の `yuta run` は核の計算結果と実行機械の出力を照合します。ソースを直接評価して核と比較する[独立した評価器](Tests/SourceProof/Meaning.lean)はテスト専用です。
+`yuta run` は入力を検査した後、呼び出しを一度だけ評価します。すべての宣言に本体があれば実行機械を使い、未定義の宣言が残る場合は核で正規化します。表示には検査済みの戻り型と計算結果を使います。エラーの診断でも同じ呼び出しを再実行しません。
+
+ソースを直接評価して核と比較する[独立した評価器](Tests/SourceProof/Meaning.lean)はテスト専用です。
 
 ## インストールと動作確認
 

@@ -54,7 +54,9 @@ For source programs, two theorems are proved in Lean, under conditions on readin
 
 These theorems do not guarantee that type inference and usage checking succeed again after an arbitrary rewrite. See the [assumptions and scope](Yuta/Surface/Transparency/README.md) and the [Lean theorems](Yuta/Surface/Transparency/Substitution/Accepted.lean).
 
-`yuta run` compares the result computed by the kernel with the output of the execution machine. A separate [evaluator](Tests/SourceProof/Meaning.lean) that runs source programs directly and compares them with the kernel is used only in tests.
+`yuta run` checks its inputs and then evaluates the call once. It uses the execution machine when every declaration has a body, and normalizes in the kernel when a declaration is still undefined. The checked return type and the computed result give the printed answer. Error diagnosis does not run the call again.
+
+A separate [evaluator](Tests/SourceProof/Meaning.lean) that runs source programs directly and compares them with the kernel is used only in tests.
 
 ## Build and verify
 

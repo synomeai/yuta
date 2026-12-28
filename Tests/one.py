@@ -218,6 +218,68 @@ mutant(HERE / "Data/Tree.yuta", "Node(b, y, c)", "Node(c, y, b)", "the two sides
 mutant(HERE / "Traversal.yuta", "Done(Fork(l, r))", "Done(Fork(r, l))", "the two sides differ")
 mutant(HERE / "Shelf.yuta", "Next(q) => match walk(q)", "Next(q) => match walk(p)", "only on a part")
 
+# The checked types determine instance names and the positions of erased
+# fields, even inside another constructor or a dependent pair.
+with tempfile.TemporaryDirectory() as d:
+    path = pathlib.Path(d, "View.yuta")
+    path.write_text("""Library View {
+  data Nat { 0; S(Nat) = 1; }
+  data Box { Box(index n: Nat, Nat); }
+  data Wrap[X] { Wrap(X); }
+  data Item { Item(Wrap[Nat], Wrap[Box]); }
+  fn nested(n: Nat): Item { Item(Wrap(n), Wrap(Box(n, n))) }
+  fn right(n: Nat): (index i: Nat, Wrap[Box]) { (n, Wrap(Box(n, n))) }
+  fn both(n: Nat): (Box, Nat) { (Box(n, n), n) }
+  fn two(n: Nat): (Wrap[Nat], Wrap[Box]) { (Wrap(n), Wrap(Box(n, n))) }
+}
+""")
+    accepts([path], "both", "3", says="(Box(_, 3), 3)")
+    accepts([path], "two", "3", says="(Wrap(3), Wrap(Box(_, 3)))")
+    accepts([path], "nested", "3", says="Item(Wrap(3), Wrap(Box(_, 3)))")
+    accepts([path], "right", "3", says="(_, Wrap(Box(_, 3)))")
+
+# A missing definition outside the call does not prevent normalization.
+# A branch that mentions it still needs the original open-module semantics.
+with tempfile.TemporaryDirectory() as d:
+    path = pathlib.Path(d, "OpenCases.yuta")
+    path.write_text("""Spec OpenCases {
+ data Nat { 0; S(Nat) = 1; }
+ data Box { Box(index n: Nat, Nat); }
+ fn missing(n: Nat): Nat;
+ fn pending(n: Nat): Nat { missing(n) }
+ fn choose(n: Nat): Nat { match n { 0 => 0; S(k) => missing(k); } }
+ fn nested(n: Nat): (index i: Nat, Box) { (n, Box(n, n)) }
+ fn higher(n: Nat): Nat -> Nat { fn(m) { S(m) } }
+ fn masked(n: Nat): Box { Box(missing(n), n) }
+ fn stuck(n: Nat): Box { Box(n, missing(n)) }
+ fn left(n: Nat): (Nat, Nat -> Nat) { (missing(n), higher(n)) }
+ fn right(n: Nat): (Nat -> Nat, Nat) { (higher(n), missing(n)) }
+ fn next(n: Nat): Nat { S(n) }
+ fn apply(n: Nat): Nat { next(next(n)) }
+}
+""")
+    accepts([path], "apply", "3", says="5")
+    accepts([path], "nested", "3", says="(_, Box(_, 3))")
+    accepts([path], "choose", "0", says="0")
+    rejects([path], "the result does not exist at run time", "pending", "1")
+    rejects([path], "the result does not exist at run time", "choose", "1")
+    rejects([path], "the result is a function", "higher", "1")
+    accepts([path], "masked", "2", says="Box(_, 2)")
+    rejects([path], "the result does not exist at run time", "stuck", "2")
+    rejects([path], "the result does not exist at run time", "left", "2")
+    rejects([path], "the result is a function", "right", "2")
+
+    # An open module can return a branching value through the shared normalizer.
+    path.write_text("""Spec Trees {
+  data Tree { Leaf; Node(Tree, Tree); }
+  fn missing: Tree;
+  fn copy(t: Tree): Tree { t }
+}""")
+    tree = "Node(Leaf, Leaf)"
+    for _ in range(14):
+        tree = f"Node({tree}, Leaf)"
+    accepts([path], "copy", tree, says=tree)
+
 # Calls on deeper parts: they run, and a call on the whole value or a wrong law is refused.
 DEEP = HERE / "Deep.yuta"
 for run, says in [
