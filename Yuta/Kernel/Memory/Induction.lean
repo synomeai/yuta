@@ -1,7 +1,6 @@
 import Yuta.Kernel.Memory.Provenance
 namespace Yuta.Memory
 open UK2 UK3 OneContext
-open YutaUsage (Mode Fits)
 
 structure Checked (D : Fams) (t : Expr) : Prop where
   has : Param.Has D.sig [] t
@@ -20,19 +19,11 @@ def Task (D : Fams) (T : Expr) :=
 
 def Smaller (D : Fams) (T : Expr) := ∀ U, Relation.TransGen Below U T → Task D U
 
-variable {D : Fams} {T U V x y A B : Expr} {g : Ctx} {σ : Sub} {b c : Book}
+variable {D : Fams} {T U x y A B : Expr} {g : Ctx} {σ : Sub} {b : Book}
 
 theorem Checked.star (q : Checked D T) (tab : Tabled D) (st : Star T U) : Checked D U :=
   ⟨⟨_,Param.multiType tab.table.2.ready.tidy q.has.choose_spec st⟩,
     multiShown tab.table.2.ready tab.table.2.plain .nil q.shown q.has st⟩
-
-theorem descend (st : Star T U) (next : Relation.TransGen Below V U) :
-    Relation.TransGen Below V T := by
-  have p := st.reds
-  clear st
-  induction p with
-  | refl => exact next
-  | cons step _ ih => exact .tail (ih next) (.inl step)
 
 theorem mapsPush {s m} (maps : Param.Maps s σ g []) (j : Param.Types s [] x (UK3.run σ A)) :
     Param.Maps s (Compute.push σ x) (⟨m,A⟩::g) [] := by
@@ -51,19 +42,7 @@ theorem mapsPush {s m} (maps : Param.Maps s σ g []) (j : Param.Types s [] x (UK
 theorem Checked.app (q : Checked D (.app x y)) :
     ∃ k m A B, Param.Types D.sig [] x (.pi k m A B) ∧ Param.Types D.sig [] y A ∧
       Checked D x ∧ Checked D y := by
-  have args : ∀ {g t T}, Param.Types D.sig g t T → t = .app x y →
-      ∃ k m A B, Param.Types D.sig g x (.pi k m A B) ∧ Param.Types D.sig g y A := by
-    intro g t T j
-    induction j using Param.Types.rec (motive_2 := fun _ _ _ _ _ => True)
-      (motive_3 := fun _ _ _ _ _ _ _ _ => True) with
-    | app f v a _ _ =>
-      intro eq
-      cases eq
-      cases a with
-      | cons arg _ => exact ⟨_,_,_,_,.conv f v,by simpa using arg⟩
-    | conv _ _ ih => exact ih
-    | _ => first | trivial | intro e; contradiction
-  obtain ⟨k,m,A,B,f,a⟩ := args q.has.choose_spec rfl
+  obtain ⟨k,m,A,B,f,a⟩ := Param.needs q.has.choose_spec
   cases q.shown with
   | app _ _ fx ax _ => exact ⟨k,m,A,B,f,a,⟨⟨_,f⟩,fx⟩,⟨⟨_,a⟩,ax⟩⟩
 

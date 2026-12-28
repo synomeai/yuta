@@ -25,14 +25,12 @@ variable {D : Fams} {t x w : Expr} {ms : List Mode} {xs : List Expr} {m : Mode}
   {b : Book} {v : Value} {vs : List Value}
 
 theorem Under.small (h : Under D t) : Smaller D t := fun _ p => (h _ p).1
-theorem Under.star (h : Under D t) (st : Star t w) : Under D w := fun _ p => h _ (descend st p)
+theorem Under.star (h : Under D t) (st : Star t w) : Under D w := fun _ p => h _ ((Compute.Upto.star st).over p)
 theorem Under.down (h : Under D t) (p : Relation.TransGen Below w t) : Under D w :=
   fun _ q => h _ (q.trans p)
 
-theorem appsStar (st : Star t w) (xs : List Expr) : Star (apps t xs) (apps w xs) := by
-  induction xs generalizing t w with
-  | nil => exact st
-  | cons x xs ih => exact ih (Compute.starApp st (.refl (t := x)))
+theorem appsStar (st : Star t w) (xs : List Expr) : Star (apps t xs) (apps w xs) :=
+  st.map (apps · xs) (fun h => h.spine (.same _))
 
 theorem focus (ck : Checked D (apps t xs)) (h : Under D (apps t xs)) :
     Checked D t ∧ Under D t ∧ (Full D (apps t xs) → Full D t) := by

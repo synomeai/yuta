@@ -100,7 +100,7 @@ theorem evalSplit {ty z w t motive} (tab : Tabled D)
       have rem := (use.second sub.tracks (fun i => body.tracks (i+2))).ext e
       have stock := b2.push (A := B) body.tracks right (b1.push (A := A) mask left rem)
       have go := step.trans (.cons cut.par .refl)
-      obtain ⟨f,y,T,ext,sound,star,point,run⟩ := sm _ (descend step (.single (.inl cut)))
+      obtain ⟨f,y,T,ext,sound,star,point,run⟩ := sm _ ((Compute.Upto.star step).over (.single (.inl cut)))
         rfl body (mapsPush (mapsPush maps ja) jd) stock h (ck.star tab go)
       refine ⟨f,y,T,e.trans ext,sound,go.trans star,point,?_⟩
       intro names τ eq

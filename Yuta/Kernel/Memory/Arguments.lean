@@ -62,7 +62,7 @@ theorem argOne {vs} (len : List.length vs = ([m].filter Mode.live).length)
     | skip off => simp [on] at off
 
 theorem Smaller.star (sm : Smaller D T) {U} (st : Star T U) : Smaller D U :=
-  fun _ h => sm _ (descend st h)
+  fun _ h => sm _ ((Compute.Upto.star st).over h)
 
 theorem evalCall {k ty} (tab : Tabled D)
     (sm : Smaller D (UK3.run σ (.app f x)))

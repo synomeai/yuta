@@ -7,19 +7,6 @@ variable {D : Fams} {g : Ctx} {σ : Sub} {b : Book} {r : Rho} {u : Uses}
   {ms : List Mode} {xs : List Expr} {ts : Trees} {m n : Mode}
   {S x y A B : Expr} {fs : Stack} {s : Param.Sig} {names ty : Names}
 
-open Param in
-theorem fieldsTyped {s g seen bs xs} (h : Insts s g seen bs xs) :
-    ∀ x ∈ xs, Has s g x := by
-  induction h using Insts.rec (motive_1 := fun _ _ _ _ => True)
-    (motive_3 := fun _ _ _ _ _ _ _ _ => True) with
-  | nil => simp
-  | cons j _ _ ih =>
-    intro x mem
-    rcases List.mem_cons.mp mem with rfl|m
-    · exact ⟨_,j⟩
-    · exact ih x m
-  | _ => trivial
-
 theorem FieldsAt.children (q : FieldsAt b ms fs xs) (ok : SoundBook s b) (eq : Agrees b names ty) :
     ∀ {seen bs}, Param.Insts s [] seen bs xs → bs.map Binder.mode = ms →
     PaysFields s seen bs xs → ∀ z ∈ fs, ∀ i, z.val = .ptr i → shareAt s ty i := by
@@ -99,7 +86,7 @@ theorem evalIntro {k} {j : Nat} {f row} (tab : Tabled D) (sm : Smaller D (UK3.ru
     | intro _ _ sh _ _ =>
       intro z mem
       have hit := List.mem_map_of_mem (f := UK3.run σ) mem
-      exact ⟨sm _ (.single (.inr (.intro hit))),fieldsTyped args _ hit,sh _ hit⟩
+      exact ⟨sm _ (.single (.inr (.intro hit))),Param.instHas args _ hit,sh _ hit⟩
   obtain ⟨c,vs,ys,e,h,red,len,fields,ev⟩ := evalArgs p maps checks b r st ok
   have star := red.under (.intro k j) (fun q => .intro q)
   have check := ck.star tab star

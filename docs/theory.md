@@ -41,6 +41,7 @@ D ::= · | D, data F^S (Δ) : Ix → Type
 | 8 | 実行。`yuta run` の機械は必ず結果を返し、核の計算と一致する | 4、5、6 | `Surface.Machine.runs`、`agrees` |
 | 9 | 型を関係として読む。隠した実装を交換しても答えが同じ | 3、4、5 | `Many.abstraction`、`Many.interchange`、`Many.modules` |
 | 10 | `.yuta` の意味と、変換の正しさの主張 | 8 | `Runs.unique`。**変換の正しさ `Right` は未証明** |
+| 11 | 抽象ヒープ機械。定義を展開した項の実行と箱の所有 | 0、3、4、5、6 | `Surface.Kernel.memory`、`Yuta.Memory.Guarantees.direct` |
 
 段3では、帰納法が判断ごとに1回ずつある。段5と段9は、どちらも型の解釈と「受理された `data` はその解釈を保つ」(`adequate`)からなるが、別の証明である。[1つにしていない理由](kernel/uk-hidden-types.md#以前の証明uk-h34と比べて)。
 
@@ -136,7 +137,6 @@ D ::= · | D, data F^S (Δ) : Ix → Type
 |---|---|---|
 | 穴のないモジュールの上で受理された項は、上限を十分大きくすれば `yuta run` の機械が必ず値を返し、その表示は `UK2.compute` の結果の表示と一致する | `Surface.Machine.runs`、`Surface.Kernel.runs` | 証明済み |
 | 上限の取り方によらず、機械と計算がどちらも結果を示せば、同じ結果である | `Surface.Machine.agrees` | 証明済み |
-| 穴のないモジュールで受理された項を展開した後、[抽象ヒープ機械](design/memory-safety.md)のコードを生成できる。実行は安全に停止し、核の計算と一致し、漏れがない。複製できない型の生存箱には参照がちょうど 1 つある | `Surface.Kernel.memory`、`Yuta.Memory.safe`、`agrees`、`noLeaks`、`owned` | 証明済み |
 
 `yuta run` の機械が動かすのは、核が受理した項そのものである。固定の上限 `2^40` で足りることは示していない。
 
@@ -161,6 +161,18 @@ D ::= · | D, data F^S (Δ) : Ix → Type
 | 変換の正しさの主張。穴のあるモジュールと型引数を含む | `Surface.Translation.Right` | **未証明**。無作為な8,000本と例で違い0件 |
 
 書いた文を変換とは別の手順で読み直し、核が検査した項と[照合](language.md#書いた通りに訳されたかの照合)している。詳しい文書: [構文の意味](kernel/uk-source-meaning.md)
+
+## 11. 抽象ヒープ機械のメモリ安全性
+
+[Surface.Kernel.memory](../Yuta/Surface/Memory.lean) の前提は、検査器の受理 `d.accepts t ty = true` と、モジュールに穴がないこと `Whole d.module.items` の2つ。名前を文脈の番号に直し、定義を展開した項 `(scope d.module.items).at_ (d.entry t)` からコードを生成でき、どの生成結果にも次が成り立つ。
+
+| 内容 | [Yuta.Memory の定理](../Yuta/Kernel/Memory/Main.lean) | 状態 |
+|---|---|---|
+| 全実行過程で失敗せず、有限歩で停止する。結果が表す核の値は、十分な上限での核の計算と同じ正規形に至る | `safe`、`agrees` | 証明済み |
+| 終了時に残る箱は、結果から欄や閉包の捕捉をたどって届く箱と一致する | `noLeaks` | 証明済み |
+| 複製できない型の生存箱には常に参照がちょうど1つある。その箱の参照数を見ずに解放しても、毎歩の状態が一致する | `owned`、`Guarantees.direct` | 証明済み |
+
+この[メモリ安全性の証明](design/memory-safety.md)は、段8の `yuta run` の機械、評価済みの定義を共有する実装、ホストから渡される値、WebAssembly の実メモリには及ばない。ヒープから読み戻す一階のデータの一意性は `Represents.unique` で示した。関数の値の読み戻しの一意性は未証明。
 
 ## ギャップと、埋める順
 
@@ -211,7 +223,7 @@ git show archive/before-proof-cleanup:research/UK3/Hidden.lean
 
 ## ビルドの対象
 
-対象は3つある。`Yuta`(処理系、核、証明)、`Tests`(作るときに検査される例)、`Research`(模型と以前の核)。引数のない `lake build` は、コマンド `yuta` だけを作る。段2〜10の定理は次で確かめる。
+対象は3つある。`Yuta`(処理系、核、証明)、`Tests`(作るときに検査される例)、`Research`(模型と以前の核)。引数のない `lake build` は、コマンド `yuta` だけを作る。段2〜11の定理は次で確かめる。
 
 ```sh
 lake build Yuta

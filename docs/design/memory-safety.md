@@ -18,13 +18,13 @@
 
 まとめて使うには `guarantees` を使う。[Yuta/Surface/Memory.lean](../../Yuta/Surface/Memory.lean) の `Surface.Kernel.memory` は `d.accepts t ty = true` と `Whole d.module.items` だけから同じ保証を導く。対象は `(scope d.module.items).at_ (d.entry t)`。使用する公理は `propext`、`Classical.choice`、`Quot.sound` の範囲に限る。
 
-**対象外** はホストが渡す値、`yuta run` の実機と定義名を一度評価して共有する方式、WebAssembly の実メモリ。展開で定義名の各出現に本体が入り、構文上の直接の β 簡約も行われる。展開後に残った簡約は機械が実行する。使用量 1 だけから参照の一意性は導けない。
+**対象外** はホストが渡す値、`yuta run` の実機と定義名を一度評価して共有する方式、WebAssembly の実メモリ、関数の値の読み戻しの一意性。展開で定義名の各出現に本体が入り、構文上の直接の β 簡約も行われる。展開後に残った簡約は機械が実行する。使用量 1 だけから参照の一意性は導けない。
 
 ## 証明と試験
 
 * [Contract.lean](../../Yuta/Kernel/Memory/Contract.lean) が保証の定義。`Frontend.lean` の `acceptedEval` は核の強正規化を使い、消去した項の評価、割当て履歴の型付け、読み戻しを与える。`Backend.lean` の `evalTrace` はその評価を命令の実行に移す。`checkedAll` が両者を結び、`compiled_unique` が生成結果の一意性を示す。
 * `Ledger.lean` と `Safety.lean` は、スタック、解放待ち、箱の欄からの辺を重複込みで数える。欄が古い番地だけを指すので、根から届かない閉路は残らない。`Readback.lean` の `Represents.unique` は一階のデータの読み戻しの一意性を示す。関数の本体を機械が正規化する必要はない。
-* [Tests/Memory.lean](../../Tests/Memory.lean) は受理された項の展開結果と `Compiles` の証明を照合し、`Surface.Kernel.memory` を実際に動かすコードに適用する。線形引数の β、参照数 2 の共有、線形欄と共有欄での再帰を試す。`Witness.lean` には非複製型の箱に D を適用する例と、定義を展開して別の箱を作る例がある。
+* [Tests/Memory.lean](../../Tests/Memory.lean) は受理された項の展開結果と `Compiles` の証明を照合し、`Surface.Kernel.memory` を実際に動かすコードに適用する。線形引数の β、捕捉を持つ共有閉包、線形欄と共有欄での再帰を試す。`captureOwned` は `Token` とそれを捕捉した `once` 閉包の両方について、D から参照が 1 本で `refs = none` と導く。`Witness.lean` には非複製型の箱に D を適用する例と、定義を展開して別の箱を作る例がある。
 * [Tests/MemoryFailures.lean](../../Tests/MemoryFailures.lean) では線形の箱を二度使う項が拒否され、検査を外して同じ項を消去すると `freedRead` が起きる。[Tests/MemoryMachine.lean](../../Tests/MemoryMachine.lean) は解放、別名、命令の失敗、共有の印を個別に調べる。
 
 ## 設計時の調査
