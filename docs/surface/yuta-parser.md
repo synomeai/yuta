@@ -29,7 +29,7 @@ finds:  follows(t, whole) == Yes  ->  mean(t, whole) == Part(v, Empty)  ->  pars
 
 `Descent` と `Machine` の証明は、`Grammar`、`Action`、`Sets` の中身を使わない。どの LL(1) 文法、どの意味でも成り立つ。
 
-LL(1) の条件は有限個の検査なので、`Sets.table` は `refl` で済む。yuta の文法では、名前41、字句の種類43のすべての組を試す。表は `python3 Examples/Parser/sets.py` が文法から作る。表が誤っていれば `table` が通らないので、作る側は信用しなくてよい。
+LL(1) の条件は有限個の検査なので、`Sets.table` は `refl` で済む。yuta の文法では、名前41、字句の種類41のすべての組を試す。表は `python3 Examples/Parser/sets.py` が文法から作る。表が誤っていれば `table` が通らないので、作る側は信用しなくてよい。
 
 停止は実装の側で示す。`budget(ts)` は字句の数に比例する歩数で、`Lookahead.enough` が、文法に木があればこの歩数で足りることを証明する。必要な条件は、字句を読まずに名前を読み続ける回数に上限があること(`weight`、`spare`)で、これも `table` に入っている。
 
