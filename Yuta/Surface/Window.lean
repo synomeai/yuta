@@ -1,9 +1,40 @@
 import Yuta.Window
-import Yuta.Surface.Search
+import Yuta.Surface.Versions
+import Yuta.Surface.Print
 
 /-! Proposals only. The window is a list of visible questions with one state slot.
 A question about a successor can itself be an old field. -/
-namespace Surface.Window
+namespace Surface
+
+def name (x : String) : Syn := .name {} x []
+def call (x : String) (xs : List Syn) : Syn := if xs.isEmpty then name x else .call {} (name x) xs
+
+/-- A term as the pattern that it is the picture of. -/
+partial def isPattern : Syn → Option Pat
+  | .name p x [] => some (if isUpper x then .ctor p x [] else .var p x)
+  | .call p (.name _ x []) xs => if isUpper x then (xs.mapM isPattern).map (.ctor p x) else none
+  | .tuple p (.mk _ _ "" (some a)) b => do return .tuple p (← isPattern a) (← isPattern b)
+  | _ => none
+
+/-- Replace what `f` answers for, in a term without binders. -/
+partial def swap (f : Syn → Option Syn) (e : Syn) : Option Syn :=
+  match f e with
+  | some t => some t
+  | none => match e with
+    | .name .. => some e
+    | .call p g xs => return .call p g (← xs.mapM (swap f))
+    | .tuple p (.mk q u "" (some a)) b => return .tuple p (.mk q u "" (some (← swap f a))) (← swap f b)
+    | _ => none
+
+/-- The names of parameters where a body is made for them: a parameter without
+one gets one that nothing else has. -/
+def givenNames (used : List String) (ps : List Param) : List String :=
+  let used := used ++ ps.map Param.name
+  (ps.foldl (fun (xs,i) p => if p.name != "" then (xs ++ [p.name],i) else
+    let i := ((List.range (used.length+1)).find? fun j => !used.contains s!"a{i+j}").getD 0 + i
+    (xs ++ [s!"a{i}"],i+1)) ([],0)).1
+
+namespace Window
 
 structure Input where
   spec : Module
@@ -65,13 +96,6 @@ def Input.propose (i : Input) (ctors : String) (impl proof : List String) (notes
   let body := "Impl Found" ++ s ++ " : " ++ s ++ " { data " ++ i.state ++ " { " ++ ctors ++ " }\n" ++ String.join impl ++ "}\n"
   let shown := "Proof Shown" ++ s ++ " : " ++ s ++ "(Found" ++ s ++ ") {\n" ++ String.join proof ++ "}"
   ⟨body ++ (if proof.isEmpty then "" else shown),notes,[]⟩
-
-def check (all : List Module) (p : Proposal) : Err (Filled build all) := do
-  let more ← reparse "window" p.source
-  let program := (← (all ++ more).mapM fun m => reparse m.name m.text).flatten
-  let checked := release (← certify build program)
-  if kept : kept all more program then return {more,program,checked,kept}
-  throw "window changed the input"
 
 def unpack : Syn → Option (String × List Syn)
   | .name _ x [] => some (x,[])
@@ -274,9 +298,5 @@ def outside (all : List Module) : String := Id.run do
     return "no closed state to instantiate " ++ ", ".intercalate (laws.map FnDecl.name)
   return "unsupported law or operation form in " ++ ", ".intercalate (laws.map FnDecl.name)
 
-def propose (all : List Module) : Option (Proposal × Filled build all) := do
-  let i ← input all
-  let p ← direct i <|> relation i
-  return (p,← (check all p).toOption)
-
-end Surface.Window
+end Window
+end Surface

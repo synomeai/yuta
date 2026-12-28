@@ -1,19 +1,8 @@
-import Yuta.Surface.Versions
-import Yuta.Surface.Print
+import Yuta.Surface.Window
 
 /-! Guesses for what a Spec hides: the contents of its types, and the functions
 that its laws then define. A guess is source text like any other. -/
 namespace Surface
-
-def name (x : String) : Syn := .name {} x []
-def call (x : String) (xs : List Syn) : Syn := if xs.isEmpty then name x else .call {} (name x) xs
-
-/-- A term as the pattern that it is the picture of. -/
-partial def isPattern : Syn → Option Pat
-  | .name p x [] => some (if isUpper x then .ctor p x [] else .var p x)
-  | .call p (.name _ x []) xs => if isUpper x then (xs.mapM isPattern).map (.ctor p x) else none
-  | .tuple p (.mk _ _ "" (some a)) b => do return .tuple p (← isPattern a) (← isPattern b)
-  | _ => none
 
 /-- How to guess a hidden type. `seen`: by what the operations tell about a
 value, as far as they tell anything. `built`: by how the operations and laws
@@ -32,16 +21,6 @@ private structure View where
   /-- Where no operation tells anything: the relation that says what a value
   stands for, and its place there. The fields are the other places. -/
   evidence : Option (String × Nat) := none
-
-/-- Replace what `f` answers for, in a term without binders. -/
-partial def swap (f : Syn → Option Syn) (e : Syn) : Option Syn :=
-  match f e with
-  | some t => some t
-  | none => match e with
-    | .name .. => some e
-    | .call p g xs => return .call p g (← xs.mapM (swap f))
-    | .tuple p (.mk q u "" (some a)) b => return .tuple p (.mk q u "" (some (← swap f a))) (← swap f b)
-    | _ => none
 
 /-- `match` on `xs` in order, with an answer for every row of constructors. -/
 private def byRows (xs : List String) (rows : List (List String × Syn)) : Option Syn :=
@@ -237,14 +216,6 @@ private def cases (datas : List DataDecl) (fns : List FnDecl) (views : List View
     if (List.range w.size).any fun k => used.contains (field i k) then
       .cases {} (name x) "" [(.ctor {} w.ctor ((List.range w.size).map fun k => .var {} (field i k)),e)] else e) made
   return {d with params := params.map (.mk d.pos none · none), out := none, body}
-
-/-- The names of parameters where a body is made for them: a parameter without
-one gets one that nothing else has. -/
-def givenNames (used : List String) (ps : List Param) : List String :=
-  let used := used ++ ps.map Param.name
-  (ps.foldl (fun (xs,i) p => if p.name != "" then (xs ++ [p.name],i) else
-    let i := ((List.range (used.length+1)).find? fun j => !used.contains s!"a{i+j}").getD 0 + i
-    (xs ++ [s!"a{i}"],i+1)) ([],0)).1
 
 /-- What a Spec says about how its hidden types are chosen: the types, and the
 functions that the choice already decides, and laws about the choice. -/

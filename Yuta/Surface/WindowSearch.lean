@@ -1,9 +1,22 @@
+import Yuta.Surface.Search
 import Yuta.Surface.Window
 import Yuta.Window
 
 /-! Ground finite machines with unary transitions. A path starts at a law
 variable or at a named start. Its operations are stored in execution order. -/
 namespace Surface.Window
+
+def check (all : List Module) (p : Proposal) : Err (Filled build all) := do
+  let more ← reparse "window" p.source
+  let program := (← (all ++ more).mapM fun m => reparse m.name m.text).flatten
+  let checked := release (← certify build program)
+  if kept : kept all more program then return {more,program,checked,kept}
+  throw "window changed the input"
+
+def propose (all : List Module) : Option (Proposal × Filled build all) := do
+  let i ← input all
+  let p ← direct i <|> relation i
+  return (p,← (check all p).toOption)
 
 private abbrev Word := List String
 private abbrev Vector := List String
