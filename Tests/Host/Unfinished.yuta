@@ -1,0 +1,6 @@
+// The hole is in `f`, and `g` does not use it. The program is still not finished.
+Library Main {
+  data N { Z; S(N); }
+  fn f(n: N): N { match n { Z => ?rest; S(k) => k; } }
+  fn g(n: N): N { n }
+}

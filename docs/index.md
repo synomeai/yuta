@@ -47,6 +47,7 @@ git switch --detach archive/before-proof-cleanup   # 当時のコマンドを動
 - [評価と正規化の実装](kernel/evaluators.md)　UK-H23 の整理と、その後に導入した M1 の直接正規化。
 - [yuta で書いたコード生成](surface/yuta-codegen.md)、[字句解析](surface/yuta-lexer.md)、[構文解析](surface/yuta-parser.md)　処理系の部品を yuta で書き、正しさを yuta で証明した例。
 - [仕様に実装が入り込むか](surface/spec-leak.md)　状態の表す関係を仕様の穴にする書き方。UK-H36。
+- [Build an executable](surface/build.md)　`yuta build` (experimental WebAssembly).
 - [外の世界とつなぐ](surface/outside.md)　道具を1歩の関数、外の世界を選択を受け取る関数で書く。UK-H41。
 - [バイト列と機械の数](surface/bytes.md)　検査は1回、適用は何度でも。バイトの速い実装は、元のコードと全部のバイトで照合する。UK-H42。
 - [構成子を関数として渡すことと、数の書き方](surface/short-forms.md)　型から決まる短い書き方を、完全な形に書き下してから読む。UK-H45、UK-H46、UK-H47。

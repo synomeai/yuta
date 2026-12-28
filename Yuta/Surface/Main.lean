@@ -1,6 +1,7 @@
 import Yuta.Surface.Conflict
 import Yuta.Surface.Compare
 import Yuta.Surface.Choose
+import Yuta.Surface.Executable
 open Surface UK2 UK2.Expr
 
 private def usage := "usage: yuta FILE.yuta ...                                   check
@@ -37,15 +38,20 @@ private def printed (ms : List Module) : Run String := do
 
 private def unfinished (owed : List Hole) : String := "unfinished\n" ++ "\n".intercalate (owed.map Hole.show)
 
+/-- The same name, qualified or not, selects a function for run and build. -/
+private def functionOf (all : List Module) (w : World) (f : String) : Run (Module × String) := do
+  let known := all.filter fun m => w.fns.any fun (k,_) => k == f && k.startsWith (m.name ++ ".") || k == m.name ++ "." ++ f
+  let some home := known.head? | throw s!"unknown function {f}"
+  if let ks@(_::_::_) := declaring all (known.map (·.name)) f then
+    throw s!"{f} is declared in {" and in ".intercalate ks}; write {home.name}.{f}"
+  let key := if (f.splitOn ".").length > 1 then f else home.name ++ "." ++ f
+  return (home,key)
+
 /-- Run a function of a checked program, written `f` or `Module.f`. -/
 private def runs {prepare : Builder} (all : List Module) (b : CheckedWorld prepare all) : List String → Run Unit
   | [] => return
   | f::inputs => do
-    let known := all.filter fun m => b.world.fns.any fun (k,_) => k == f && k.startsWith (m.name ++ ".") || k == m.name ++ "." ++ f
-    let some home := known.head? | throw s!"unknown function {f}"
-    if let ks@(_::_::_) := declaring all (known.map (·.name)) f then
-      throw s!"{f} is declared in {" and in ".intercalate ks}; write {home.name}.{f}"
-    let key := if (f.splitOn ".").length > 1 then f else home.name ++ "." ++ f
+    let (home,key) ← functionOf all b.world f
     -- `-` reads one call from each line, with a tab between its inputs.
     let mut calls := [inputs]
     if inputs == ["-"] then
@@ -113,8 +119,9 @@ private def diagnose (all : List Module) (why : String) : Run α := do
     throw s!"{(← told.get).faults.length} wrong, {waiting.length} waiting for them"
   | .ok (.ok _) => throw why
 
-private def check (files rest : List String) : Run UInt32 := do
-  let source ← readAll files
+/-- Adopt, check and link the modules, as every use of a finished program needs. -/
+private def withChecked (source : List Module)
+    (use : Choose.Choice → {all : List Module} → CheckedWorld build all → Run UInt32) : Run UInt32 := do
   let choice ← MonadExcept.ofExcept (Choose.choose source)
   let (all,others) := choice.forCheck
   let mut owed := []
@@ -131,18 +138,39 @@ private def check (files rest : List String) : Run UInt32 := do
         IO.println ("unfinished\n" ++ "\n".intercalate lines)
         return none
       return some (release (← MonadExcept.ofExcept (finishBuild build all raw made)))) | return 1
-  if let f::_ := rest then
-    if let some why := Choose.unready source choice f then throw why
-  if rest.isEmpty then
-    let missing := openHoles choice.program
-    IO.println (if missing.isEmpty then "checked" else s!"checked, open: {", ".intercalate (missing.map Prod.snd)}")
-    for m in idle b.world do IO.println m
-    -- What is still open may ask for the impossible. This only warns: what a
-    -- short look finds must not decide what is accepted.
-    if let .ok (some c) := contradiction (oneName all) 1 2 300 then
-      IO.println s!"warning: {c.show}"
-  runs all b rest
-  return 0
+  use choice b
+
+private def check (files rest : List String) : Run UInt32 := do
+  let source ← readAll files
+  withChecked source fun choice {all} b => do
+    if let f::_ := rest then
+      if let some why := Choose.unready source choice f then throw why
+    if rest.isEmpty then
+      let missing := openHoles choice.program
+      IO.println (if missing.isEmpty then "checked" else s!"checked, open: {", ".intercalate (missing.map Prod.snd)}")
+      for m in idle b.world do IO.println m
+      -- What is still open may ask for the impossible. This only warns: what a
+      -- short look finds must not decide what is accepted.
+      if let .ok (some c) := contradiction (oneName all) 1 2 300 then
+        IO.println s!"warning: {c.show}"
+    runs all b rest
+    return 0
+
+private def executable (files : List String) (out : String) (fn : Option String) (forWorker := false) : Run UInt32 := do
+  let given ← readAll files
+  let own ← if fn.isNone then MonadExcept.ofExcept Outside.own else pure []
+  let source := own ++ given
+  withChecked source fun choice {all} b => do
+    if let some why := fn.bind (Choose.unready source choice) then throw why
+    -- An executable is a whole program, so every choice has to be made.
+    if let (_,why)::_ := choice.unavailable then throw why
+    if let (p,key)::_ := openHoles choice.program then throw s!"{p.show}: nothing fills {key}"
+    let c ← MonadExcept.ofExcept b.close
+    let name ← fn.mapM fun f => Prod.snd <$> functionOf all b.world f
+    let made ← MonadExcept.ofExcept (Executable.make c name forWorker out)
+    ExceptT.mk (Executable.save made)
+    IO.eprintln "experimental: the WebAssembly translation has not been proved correct"
+    return 0
 
 /-- Fill holes, and Specs that nobody filled. Prints the modules that are new
 or changed; nothing is written to a file. -/
@@ -282,6 +310,13 @@ def main (args : List String) : IO UInt32 := do
     | c::rest =>
       let groups := rest.splitOn "--"
       match c,groups with
+      | "build",["--worker"::fs@(_::_),[out]] => some (executable fs out none true)
+      | "build",["--worker"::fs@(_::_),[out],[f]] => some (executable fs out (some f) true)
+      | "build",[fs@(_::_),[out]] => some (executable fs out none)
+      | "build",[fs@(_::_),[out],[f]] => some (executable fs out (some f))
+      | "build",_::_::_ => some do
+        IO.eprintln "usage: yuta build [--worker] FILE.yuta ... -- OUT [-- FUNCTION]"
+        return 2
       | "run",[fs@(_::_),call@(_::_)] => some (check fs call)
       | "fill",[fs@(_::_)] => some (fill fs 1)
       | "fill",[fs@(_::_),[n]] => n.toNat?.map (fill fs)

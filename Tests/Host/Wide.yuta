@@ -1,0 +1,8 @@
+Library Wide {
+  data Bit { 0; 1; }
+  data Byte { B(Bit, Bit, Bit, Bit, Bit, Bit, Bit, Bit) = 0; }
+  data U64 { U(Byte, Byte, Byte, Byte, Byte, Byte, Byte, Byte) = 0; }
+  data Big { Low(U64) = 0; High(Byte) = 18446744073709551616; }
+  data Box { Box(Byte); }
+  fn up(b: Box): Big { match b { Box(x) => High(x); } }
+}

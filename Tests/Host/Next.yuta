@@ -1,0 +1,14 @@
+// A row of one byte that lies right before another row. When the first one is opened its
+// byte is free, but only once.
+Library Next {
+  use Word; use Bytes; use Row;
+  fn join(a: Row, b: Row): Row { match a { Stop => b; Then(x, q) => Then(x, join(q, b)); } }
+  // The byte is known only when the program runs, so the row is in memory.
+  fn one(b: Bytes): Row { match b { End => Stop; More(x, r) => Then(x, Stop); } }
+  fn both(c: Row, a: Row): Row { match a { Stop => c; Then(x, q) => join(Then(1, q), Then(2, c)); } }
+  fn keep(c: Row, a: Row): Row { match a { Stop => c; Then(x, q) => join(Then(x, q), Then(2, c)); } }
+  fn swap(c: Row, a: Row): Row { match a { Stop => c; Then(x, q) => join(Then(2, c), Then(x, q)); } }
+  fn new(b: Bytes): Bytes { done(both(fill(b, Stop), one(b)), End) }
+  fn same(b: Bytes): Bytes { done(keep(fill(b, Stop), one(b)), End) }
+  fn last(b: Bytes): Bytes { done(swap(fill(b, Stop), one(b)), End) }
+}

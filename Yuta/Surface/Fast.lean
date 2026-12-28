@@ -38,9 +38,20 @@ inductive Kind where
   | plain
   /-- `size` is 0 when there is no end. The constructors by their tags. -/
   | num (size : Nat) (cs : Array Digits)
-  /-- `End` and `More(b, r)` with a byte `b`. -/
-  | list (end_ more byte : Nat)
+  /-- `End` and `More(b, r)` with a byte `b`. `there` says which fields of `More`
+  exist when the program runs: only `b` and `r`, in this order. -/
+  | list (end_ more byte : Nat) (there : List Bool)
   deriving Inhabited
+
+/-- All fields, from those that exist. -/
+def spread (none_ : α) : List Bool → List α → List α
+  | [],_ => []
+  | true::bs,x::xs => x::spread none_ bs xs
+  | _::bs,xs => none_::spread none_ bs xs
+
+/-- The fields that exist. -/
+def gather (there : List Bool) (xs : List α) : List α :=
+  (there.zip xs).filterMap fun (b,x) => if b then some x else none
 
 structure Shape where
   name : String
@@ -60,6 +71,8 @@ inductive Value where
   /-- A function by its faster way, by its place in the table, with what it got
   so far (the last first) and the code. -/
   | op (o : Nat) (got : List Value) (slow : Value)
+  /-- The result of a recursion on `x`, not computed yet. Only a slot holds one. -/
+  | later (g : List Value) (routes : List (List Bool)) (arms : List Term) (x : Value)
 inductive Term where
   | slot (i : Nat)
   | known (v : Value)
@@ -67,6 +80,8 @@ inductive Term where
   | pair (x y : Term)
   | split (x b : Term)
   | fn (b : Term)
+  /-- As `fn`, for the result of a recursion that is computed where it is used. -/
+  | after (b : Term)
   | call (f x : Term)
   /-- A faster way with all that it takes, the last first, and the code. -/
   | prim (o : Nat) (xs : List Term) (slow : Value)
@@ -123,7 +138,9 @@ def slowly : Nat → Value → List Value → E Value
 def eval : Nat → List Value → Term → E Value
   | 0,_,_ => throw Machine.tooDeep
   | n+1,g,c => match c with
-    | .slot i => return g.getD i .absent
+    | .slot i => match g.getD i .absent with
+      | .later g routes arms x => dispatch n g routes arms x
+      | v => return v
     | .known v => return v
     | .node t j xs => return s.intro t j (← evalAll n g xs)
     | .pair x y => return .pair (← eval n g x) (← eval n g y)
@@ -131,7 +148,7 @@ def eval : Nat → List Value → Term → E Value
       match ← eval n g x with
       | .pair u v => eval n (v::u::g) b
       | _ => return .absent
-    | .fn b => return .fn g b
+    | .fn b | .after b => return .fn g b
     | .call f x => do enter n (← eval n g f) (← eval n g x)
     | .prim o xs slow => do
       let got ← evalAll n g xs
@@ -156,6 +173,7 @@ def dispatch : Nat → List Value → List (List Bool) → List Term → Value �
 /-- The code of a case takes the fields, and after a recursive one its result. -/
 def feed : Nat → List Value → List (List Bool) → List Term → Term → List Value → List Value → List Bool → E Value
   | 0,_,_,_,_,_,_,_ => throw Machine.tooDeep
+  | n+1,g,routes,arms,.fn (.after body),h,x::xs,true::bits => feed n g routes arms body (.later g routes arms x::x::h) xs bits
   | n+1,g,routes,arms,.fn body,h,x::xs,true::bits => do
     let r ← dispatch n g routes arms x
     match body with
@@ -206,45 +224,107 @@ def Kind.rep (t : Nat) : Kind → Rep
   | .num _ cs => {
       intro := fun j xs => do return .num t (← (← cs[j]?).join xs)
       out := fun | .num _ n => let j := tagOf cs n; (cs[j]?).map fun c => (j,c.split n) | _ => none }
-  | .list end_ more byte => {
+  | .list end_ more byte there => {
       out := fun
-        | .piece _ b i => some (if h : i < b.size then (more,[.num byte b[i].toNat,.piece t b (i+1)]) else (end_,[]))
+        | .piece _ b i => some (if h : i < b.size then (more,spread .absent there [.num byte b[i].toNat,.piece t b (i+1)]) else (end_,[]))
         | _ => none }
 
 abbrev Shapes := Array Shape
 
 def Shapes.tables (s : Shapes) : Tables := {reps := s.mapIdx fun t x => x.kind.rep t}
 
-/-- What a function of numbers computes. -/
-inductive Way where
-  /-- `x + y + c`, as the carry and the rest. -/
-  | add (bit t size : Nat)
-  /-- `x + y`, without the carry. -/
-  | plus (t size : Nat)
-  /-- `size - 1 - x`. -/
-  | flip (t size : Nat)
-  /-- `a * digit + x * d`, for a digit `d` of the type `u`. -/
-  | step (t size u digit : Nat)
-  deriving Inhabited, BEq
+/-! ### What a function of numbers computes
 
-def Way.op : Way → Op
-  | .add bit t size => ⟨3,fun
-    | [.num b c,.num t2 y,.num t1 x] =>
-      if b == bit && t1 == t && t2 == t then
-        let n := x+y+c
-        some (if n < size then .pair (.num bit 0) (.num t n) else .pair (.num bit 1) (.num t (n-size)))
-      else none
-    | _ => none⟩
-  | .plus t size => ⟨2,fun
-    | [.num t2 y,.num t1 x] => if t1 == t && t2 == t then some (.num t ((x+y) % size)) else none
-    | _ => none⟩
-  | .flip t size => ⟨1,fun
-    | [.num t1 x] => if t1 == t then some (.num t (size-1-x)) else none
-    | _ => none⟩
-  | .step t size u digit => ⟨3,fun
-    | [.num t3 d,.num t2 x,.num t1 a] =>
-      if t1 == t && t2 == t && t3 == u then some (.num t ((a*digit+x*d) % size)) else none
-    | _ => none⟩
+One form for all of them: **the result, read as one number, is a polynomial in
+the arguments, modulo how many results there are.** A pair is read like two
+digits, the first one higher.
+
+    add(x, y, c) = (c', r)     2^n·c' + r = x + y + c
+    not(x) = r                 r = (2^n - 1) - x
+    step(a, x, d) = r          r = 256·a + x·d
+    ten(r, x) = (q, r')        10·q + r' = 256·r + x -/
+
+/-- An unknown number: an argument, a field of an unknown number that was
+opened as a constructor of the type `t`, or one that came up on the way. -/
+inductive Var where
+  | arg (i : Nat)
+  | field (v : Var) (t i : Nat)
+  | made (n : Nat)
+  deriving BEq, DecidableEq, Inhabited
+
+/-- A sum of products, each with its factor. -/
+abbrev Poly := List (List Var × Int)
+namespace Poly
+def put (m : List Var) (c : Int) : Poly → Poly
+  | [] => if c == 0 then [] else [(m,c)]
+  | (n,d)::p => if m.isPerm n then (if c+d == 0 then p else (n,c+d)::p) else (n,d)::put m c p
+def const (c : Int) : Poly := put [] c []
+def var (v : Var) : Poly := [([v],1)]
+def add (p q : Poly) : Poly := q.foldl (fun r (m,c) => r.put m c) p
+def mul (p q : Poly) : Poly := p.foldl (fun r (m,c) => q.foldl (fun r (n,d) => r.put (m++n) (c*d)) r) []
+/-- With a polynomial for each unknown. -/
+def subst (f : Var → Poly) (p : Poly) : Poly :=
+  p.foldl (fun r (m,c) => r.add (m.foldl (fun q v => q.mul (f v)) (const c))) []
+def at_ (f : Var → Int) (p : Poly) : Int := p.foldl (fun r (m,c) => r + m.foldl (fun q v => q * f v) c) 0
+def const? : Poly → Option Int
+  | [] => some 0
+  | [([],c)] => some c
+  | _ => none
+end Poly
+
+/-- The numbers of a result. -/
+inductive Out where
+  | num (t size : Nat)
+  | pair (a b : Out)
+  deriving BEq, Inhabited
+def Out.size : Out → Nat
+  | .num _ n => n
+  | .pair a b => a.size * b.size
+def Out.value : Out → Nat → Value
+  | .num t _,n => .num t n
+  | .pair a b,n => .pair (a.value (n / b.size)) (b.value (n % b.size))
+
+structure Way where
+  /-- The types of the arguments, and how many values each has. -/
+  args : List (Nat × Nat)
+  out : Out
+  poly : Poly
+  deriving Inhabited
+
+/-- As a person writes it. -/
+def Way.show (w : Way) : String :=
+  let names := fun | .arg i => (["x","y","z","u","v","w"][i]?).getD "?" | _ => "?"
+  s!"{" + ".intercalate (w.poly.map fun (m,c) => "·".intercalate ((if c == 1 && !m.isEmpty then [] else [toString c]) ++ m.map names))} mod {w.out.size}"
+
+/-- The product of the numbers at these places. -/
+def product (xs : List Value) : List Nat → Nat → Nat
+  | [],r => r
+  | i::is,r => match xs.getD i .absent with
+    | .num _ n => product xs is (r*n)
+    | _ => 0
+def total (xs : List Value) : List (Nat × List Nat) → Nat → Nat
+  | [],r => r
+  | (c,is)::p,r => total xs p (r + product xs is c)
+def typed : List Nat → List Value → Bool
+  | [],[] => true
+  | t::ts,.num u _::xs => t == u && typed ts xs
+  | _,_ => false
+
+/-- The products with a factor of this sign, over the places of the arguments
+when the last comes first. -/
+def Way.part (w : Way) (sign : Int) : List (Nat × List Nat) :=
+  w.poly.filterMap fun (m,c) =>
+    if 0 < sign*c then some ((sign*c).toNat,m.map fun | .arg i => w.args.length-1-i | _ => w.args.length) else none
+
+/-- The same with words. The arguments come with the last first. -/
+def Way.op (w : Way) : Op :=
+  let (plus,minus,size,types) := (w.part 1,w.part (-1),w.out.size,w.args.reverse.map (·.1))
+  ⟨w.args.length,fun xs =>
+    if typed types xs then
+      let n := total xs plus 0
+      let n := match minus with | [] => n | _ => n + (size - total xs minus 0 % size)
+      some (w.out.value (if n < size then n else n % size))
+    else none⟩
 
 /-- A function of a small number, by all that it gives. -/
 def table (t : Nat) (all : Array Value) : Op := ⟨1,fun
@@ -253,40 +333,13 @@ def table (t : Nat) (all : Array Value) : Op := ⟨1,fun
 
 /-! ### Which functions have a faster way
 
-They are found by their code: at the bits by trying every input, and at a type
-with digits when the code goes from digit to digit with the way that was found
-for the digits. So one step of an induction covers every size. A function that is
-not found runs by its code. -/
-
-/-- `C(xₖ₋₁, …, x₀)` with the last field in slot `at_`. -/
-private def fns (k : Nat) (c : Code) : Code := (List.range k).foldl (fun c _ => .fn c) c
-private def opening (k : Nat) (body : Code) (i : Nat) : Code := .elim [List.replicate k false] [fns k body] (.slot i)
-
-/-- `x, y, c ↦` the digits from the lowest, each adder with the carry of the one before. -/
-def addCode (name : String) (k digit : Nat) : Code :=
-  -- After both are open there are 2k digits over c, y, x.
-  let rec go : Nat → Nat → Code
-    | 0,_ => .pair true true (.slot 1) (.node name 0 ((List.range k).reverse.map fun i => .slot (2*(k-1-i))))
-    | m+1,i => .split (.call (.call (.call (.slot (digit+3+2*k+2*i)) (.slot (k+i+2*i))) (.slot (i+2*i)))
-        (.slot (if i == 0 then 2*k else 1))) (go m (i+1))
-  fns 3 (opening k (opening k (go k 0) (k+1)) 2)
-
-def flipCode (name : String) (k digit : Nat) : Code :=
-  .fn (opening k (.node name 0 ((List.range k).reverse.map fun i => .call (.slot (digit+1+k)) (.slot i))) 0)
-
-/-- `a, x, d ↦` one step for each digit of `d`, the highest first. -/
-def stepCode (k digit : Nat) : Code :=
-  let body := (List.range k).reverse.foldl (fun a i => .call (.call (.call (.slot (digit+3+k)) a) (.slot (k+1))) (.slot i)) (.slot (k+2))
-  fns 3 (opening k body 0)
-
-/-- `x, y ↦ x + y` from the adder. -/
-def plusCode (bit : String) (zero adder : Nat) : Code :=
-  fns 2 (.split (.call (.call (.call (.slot (adder+2)) (.slot 1)) (.slot 0)) (.node bit zero [])) (.slot 0))
-
-/-- `a, x, d ↦ a + a` or `a + a + x`, for a digit that is 0 or 1. -/
-def firstCode (plus : Nat) : Code :=
-  let twice : Code := .call (.call (.slot (plus+3)) (.slot 2)) (.slot 2)
-  fns 3 (.elim [[],[]] [twice,.call (.call (.slot (plus+3)) twice) (.slot 1)] (.slot 0))
+The code is run with unknown numbers. A number is then a polynomial. A match
+on an unknown number asks which constructor it is, and each is tried: the number
+becomes `least + Σ field·place`. A call of a function that has a way gives new
+unknowns for the higher parts of its result, and the equation gives the lowest.
+What is left at the end is compared as polynomials. So there is no form that the
+code must have, and one run covers every size. A function that is not found runs
+by its code. -/
 
 /-! ### Loading -/
 
@@ -299,6 +352,24 @@ structure Entry where
 def Shapes.find (s : Shapes) (k : String) : E Nat := match s.findIdx? (·.name == k) with
   | some i => return i
   | none => throw s!"unknown type {k}"
+
+/-- How often a slot is used at most, on one way through the term. -/
+partial def uses (i : Nat) : Term → Nat
+  | .slot j => if i == j then 1 else 0
+  | .known _ => 0
+  | .node _ _ xs | .prim _ xs _ => (xs.map (uses i)).sum
+  | .pair x y | .call x y => uses i x + uses i y
+  | .split x b => uses i x + uses (i+2) b
+  | .fn b | .after b => uses (i+1) b
+  | .elim routes arms x =>
+    let us := arms.map (uses i)
+    uses i x + if routes.all (·.all (!·)) then us.foldl max 0 else 2*us.sum
+
+/-- The recursive results of an arm that are used at most once wait for that use. -/
+partial def waiting : List Bool → Term → Term
+  | true::bits,.fn (.fn b) => .fn (if uses 0 b ≤ 1 then .after (waiting bits b) else .fn (waiting bits b))
+  | false::bits,.fn b => .fn (waiting bits b)
+  | _,t => t
 
 def Tables.arity (m : Tables) (o : Nat) : Nat := (m.ops.getD o default).arity
 
@@ -322,7 +393,7 @@ def term (s : Shapes) (m : Tables) (g : Array Value) : Nat → Code → E Term
       | .call (.known (.op o [] slow)) y => if m.arity o == 2 then .prim o [x,y] slow else .call f x
       | .call (.call (.known (.op o [] slow)) z) y => if m.arity o == 3 then .prim o [x,y,z] slow else .call f x
       | _ => .call f x
-  | n,.elim r arms x => return .elim r (← arms.attach.mapM fun ⟨a,_⟩ => term s m g n a) (← term s m g n x)
+  | n,.elim r arms x => return .elim r (List.zipWith waiting r (← arms.attach.mapM fun ⟨a,_⟩ => term s m g n a)) (← term s m g n x)
 
 /-- Give a function its arguments. -/
 def applyAll (s : Tables) (f : Value) (xs : List Value) : E Value := xs.foldlM (enter s limit) f
@@ -339,46 +410,227 @@ def sameAll : List Value → List Value → Bool
   | _,_ => false
 end
 
-/-- Whether `o` and the function agree for all numbers below these bounds. -/
-def agrees (s : Tables) (o : Way) (f : Value) (sizes : List (Nat × Nat)) : Bool :=
-  let all := sizes.foldr (fun (t,n) rest => (List.range n).flatMap fun i => rest.map (Value.num t i::·)) [[]]
-  all.all fun xs => match o.op.run xs.reverse,applyAll s f xs with
-    | some v,.ok w => same v w
-    | _,_ => false
+/-- A value with unknown numbers in it. -/
+inductive Sym where
+  | absent
+  | num (t : Nat) (p : Poly)
+  | node (t j : Nat) (xs : List Sym)
+  | pair (x y : Sym)
+  | fn (g : List Sym) (c : Term)
+  | op (o : Nat) (got : List Sym) (slow : Value)
+instance : Inhabited Sym := ⟨.absent⟩
 
-/-- A type of digits: how many, and the type of each. -/
-def digitsOf (s : Shapes) (t : Nat) : Option (Nat × Nat × Nat) := do
-  let .num _ cs := (s.getD t default).kind | none
-  let [c] := cs.toList | none
-  let (u,b)::_ := c.fields | none
-  guard (c.least == 0 && c.fields.all (· == (u,b)))
-  return (c.fields.length,u,b)
+/-- Why a run stops: an unknown number has to be opened, or it is not arithmetic. -/
+inductive Stop where
+  | opens (v : Var) (t : Nat)
+  | no
 
-/-- The faster way of a function, from its code. `g` are the older entries. -/
-def find (s : Shapes) (m : Tables) (g : Array Entry) (c : Code) (f : Value) : Option Way := do
-  let types := (List.range s.size).filterMap fun t => match (s.getD t default).kind with
-    | .num (n+1) cs => some (t,n+1,cs)
+/-- The unknown numbers that were opened: their type and constructor. -/
+abbrev Path := List (Var × Nat × Nat)
+
+/-- A run counts the unknowns that it has made. -/
+abbrev Run := StateT Nat (Except Stop)
+
+/-- What a run knows: the types, the machine, the ways by their places in the
+table of the machine, and the path. -/
+structure Known where
+  shapes : Shapes
+  tables : Tables
+  ways : Array (Option Way)
+  path : Path := []
+
+def digitsAt (s : Shapes) (t j : Nat) : Option Digits := match (s.getD t default).kind with
+  | .num _ cs => cs[j]?
+  | _ => none
+
+/-- `least + Σ field·place`. -/
+def written (c : Digits) (xs : List Poly) : Poly :=
+  ((xs.zip c.fields).foldl (fun (n : Poly) (x,_,size) => (n.mul (.const size)).add x) []).add (.const c.least)
+
+/-- An unknown number by the fields that it was opened to. -/
+def Known.expand (k : Known) : Nat → Var → Poly
+  | 0,v => .var v
+  | n+1,v => match k.path.find? (·.1 == v) with
+    | some (_,t,j) => match digitsAt k.shapes t j with
+      | some c => written c ((List.range c.fields.length).map fun i => k.expand n (.field v t i))
+      | none => .var v
+    | none => .var v
+
+mutual
+def Sym.of : Value → Option Sym
+  | .absent => some .absent
+  | .num t n => some (.num t (.const n))
+  | .piece .. | .later .. => none
+  | .node t j xs => return .node t j (← Sym.ofAll xs)
+  | .pair x y => return .pair (← Sym.of x) (← Sym.of y)
+  | .fn g c => return .fn (← Sym.ofAll g) c
+  | .op o got slow => return .op o (← Sym.ofAll got) slow
+def Sym.ofAll : List Value → Option (List Sym)
+  | [] => some []
+  | x::xs => return (← Sym.of x)::(← Sym.ofAll xs)
+end
+
+def here (x : Option α) : Run α := match x with | some x => return x | none => throw .no
+def fresh : Run Poly := fun n => .ok (.var (.made n),n+1)
+
+/-- The least and the greatest value of a way, each argument between bounds. A
+polynomial that has each argument at most once in a product has them at corners. -/
+def Way.bounds (w : Way) (sides : List (Int × Int)) : Int × Int :=
+  let corners := sides.foldr (fun (a,b) r => r.flatMap fun xs => [a::xs,b::xs]) [[]]
+  let all := corners.map fun xs => w.poly.at_ fun | .arg i => xs.getD i 0 | _ => 0
+  (all.foldl min (all.headD 0),all.foldl max (all.headD 0))
+
+/-- A number `p` as the parts of a result: the higher ones are new. -/
+def Out.parts : Out → Poly → Run Sym
+  | .num t _,p => return .num t p
+  | .pair a b,p => do
+    let (x,high) ← go a
+    return .pair x (← b.parts (p.add (high.mul (.const (-b.size)))))
+where
+  go : Out → Run (Sym × Poly)
+    | .num t _ => do let v ← fresh; return (.num t v,v)
+    | .pair a b => do
+      let (x,p) ← go a
+      let (y,q) ← go b
+      return (.pair x y,(p.mul (.const b.size)).add q)
+
+/-- The result of a way for these arguments, the first one first. It is exact
+when the polynomial stays within one multiple of the size, and otherwise that
+multiple is one more unknown. -/
+def Way.sym (w : Way) (ps : List Poly) : Run Sym := do
+  let size : Int := w.out.size
+  let (low,high) := w.bounds <| (ps.zip w.args).map fun (p,_,n) => match p.const? with
+    | some c => (c,c)
+    | none => (0,(n : Int)-1)
+  let turns ← if low / size == high / size then pure (Poly.const (low / size)) else fresh
+  let p := (w.poly.subst fun | .arg i => ps.getD i [] | v => .var v).add (turns.mul (.const (-size)))
+  -- What a way computes is short, and a long sum takes long to work with.
+  if p.length > 200 then throw .no
+  w.out.parts p
+
+mutual
+def Known.enter (k : Known) : Nat → Sym → Sym → Run Sym
+  | 0,_,_ => throw .no
+  | n+1,f,x => match f with
+    | .fn g body => k.eval n (x::g) body
+    | .op o got slow =>
+      let got := x::got
+      if got.length < (k.tables.ops.getD o default).arity then return .op o got slow else k.fast n o got slow
+    | _ => throw .no
+/-- By the way when there is one, and by the code otherwise. -/
+def Known.fast (k : Known) : Nat → Nat → List Sym → Value → Run Sym
+  | 0,_,_,_ => throw .no
+  | n+1,o,got,slow => do
+    let nums := got.reverse.mapM fun | .num t p => some (t,p) | _ => none
+    match k.ways.getD o none,nums with
+    | some w,some nums =>
+      if nums.map (·.1) == w.args.map (·.1) then w.sym (nums.map (·.2))
+      else throw .no
+    | _,_ => got.reverse.foldlM (k.enter n) (← here (Sym.of slow))
+def Known.eval (k : Known) : Nat → List Sym → Term → Run Sym
+  | 0,_,_ => throw .no
+  | n+1,g,c => match c with
+    | .slot i => here g[i]?
+    | .known v => here (Sym.of v)
+    | .node t j xs => do
+      let xs ← xs.mapM (k.eval n g)
+      match (k.shapes.getD t default).kind with
+      | .num .. =>
+        let c ← here (digitsAt k.shapes t j)
+        let ps ← here (xs.mapM fun | .num u p => some (u,p) | _ => none)
+        if ps.map (·.1) == c.fields.map (·.1) then return .num t (written c (ps.map (·.2))) else throw .no
+      | _ => return .node t j xs
+    | .pair x y => return .pair (← k.eval n g x) (← k.eval n g y)
+    | .split x b => do
+      match ← k.eval n g x with
+      | .pair u v => k.eval n (v::u::g) b
+      | _ => throw .no
+    | .fn b => return .fn g b
+    -- The result of a recursion.
+    | .after _ => throw .no
+    | .call f x => do k.enter n (← k.eval n g f) (← k.eval n g x)
+    | .prim o xs slow => do k.fast n o (← xs.mapM (k.eval n g)) slow
+    | .elim routes arms x => do
+      let (j,xs) ← k.opened (← k.eval n g x)
+      if (routes.getD j []).any id then throw .no
+      xs.foldlM (k.enter n) (← k.eval n g (← here arms[j]?))
+/-- The constructor and the fields. -/
+def Known.opened (k : Known) : Sym → Run (Nat × List Sym)
+  | .node _ j xs => return (j,xs)
+  | .num t p => match p.const?,p with
+    | some c,_ => do
+      let (j,xs) ← here (k.tables.out (.num t c.toNat))
+      return (j,← here (Sym.ofAll xs))
+    | _,[([v],1)] => match k.path.find? (fun (u,a,_) => u == v && a == t) with
+      | some (_,_,j) => do
+        let c ← here (digitsAt k.shapes t j)
+        return (j,(List.range c.fields.length).zip c.fields |>.map fun (i,u,_) => .num u (.var (.field v t i)))
+      | none => throw (.opens v t)
+    | _,_ => throw .no
+  | _ => throw .no
+end
+
+/-- A result as one number. -/
+def Sym.read (s : Shapes) : Sym → Option (Out × Poly)
+  | .num t p => match (s.getD t default).kind with
+    | .num (n+1) _ => some (.num t (n+1),p)
     | _ => none
-  let ops := (List.range g.size).filterMap fun i => (g.getD i default).way.map fun o => (i,o)
-  let bits := types.filter fun (_,n,cs) => n == 2 && cs.all (·.fields.isEmpty)
-  let small := (bits.flatMap fun (b,_,_) => types.flatMap fun (t,n,cs) =>
-    if n ≤ 16 && cs.all (·.fields.isEmpty) then [(Way.add b t n,[(t,n),(t,n),(b,2)]),(Way.flip t n,[(t,n)])] else [])
-  let first := small.findSome? fun (o,sizes) => if agrees m o f sizes then some o else none
-  let more := fun _ => (types.findSome? fun (t,n,_) => do
-      let (k,u,b) ← digitsOf s t
-      let name := (s.getD t default).name
-      ops.findSome? fun (i,o) => match o with
-        | .add bit u' _ => if u' == u && c == addCode name k i then some (Way.add bit t n) else none
-        | .flip u' _ => if u' == u && c == flipCode name k i then some (Way.flip t n) else none
-        | .step t' size u' _ => if u' == u && c == stepCode k i then some (Way.step t' size t (b^k)) else none
-        | _ => none) <|>
-    ops.findSome? fun (i,o) => match o with
-      | .add bit t n => do
-        let .num _ cs := (s.getD bit default).kind | none
-        if c == plusCode (s.getD bit default).name (tagOf cs 0) i then some (.plus t n) else none
-      | .plus t n => bits.findSome? fun (b,_,cs) => if c == firstCode i && tagOf cs 0 == 0 then some (.step t n b 2) else none
-      | _ => none
-  first <|> more ()
+  | .pair x y => do
+    let (a,p) ← x.read s
+    let (b,q) ← y.read s
+    return (.pair a b,(p.mul (.const b.size)).add q)
+  | _ => none
+
+def Known.result (k : Known) (f : Value) (args : List (Nat × Nat)) : Except Stop (Out × Poly) := do
+  let xs := (List.range args.length).zip args |>.map fun (i,t,_) => Sym.num t (.var (.arg i))
+  let (r,_) ← (do xs.foldlM (k.enter 1000) (← here (Sym.of f)) : Run Sym) 0
+  match r.read k.shapes with | some r => return r | none => throw .no
+
+/-- Whether the code computes `w`, for every number on this path. -/
+def Known.holds (k : Known) (f : Value) (w : Way) : Nat → Bool
+  | 0 => false
+  | n+1 => match k.result f w.args with
+    | .ok (out,p) => out == w.out && ((p.add (w.poly.mul (.const (-1)))).subst (k.expand 100)).all fun (_,c) => c % (w.out.size : Int) == 0
+    | .error (.opens v t) => match (k.shapes.getD t default).kind with
+      | .num _ cs => (List.range cs.size).all fun j => holds {k with path := (v,t,j)::k.path} f w n
+      | _ => false
+    | .error .no => false
+
+/-- The arguments of a function that takes only numbers. -/
+def signature (s : Shapes) : Expr → List (Nat × Nat)
+  | .pi _ _ (.fam k []) b => match s.findIdx? (·.name == k) with
+    | some t => match (s.getD t default).kind with
+      | .num (n+1) _ => (t,n+1)::signature s b
+      | _ => []
+    | none => []
+  | _ => []
+
+/-- The only polynomial that can do, from what the function gives at 0 and 1. -/
+def guess (k : Known) (f : Value) (args : List (Nat × Nat)) : Option Way := do
+  let rec go : Nat → List (Nat × Nat) → List Value → Option (Out × Poly)
+    | _,[],xs => do
+      let v ← (applyAll k.tables f xs.reverse).toOption
+      (← Sym.of v).read k.shapes
+    | i,(t,n)::rest,xs => do
+      let (out,p) ← go (i+1) rest (.num t 0::xs)
+      if n == 1 then return (out,p)
+      let (_,q) ← go (i+1) rest (.num t 1::xs)
+      return (out,p.add ((q.add (p.mul (.const (-1)))).mul (.var (.arg i))))
+  let (out,p) ← go 0 args []
+  let size : Int := out.size
+  -- Of the factors that do the same modulo the size, the one nearest to 0.
+  return ⟨args,out,p.filterMap fun (m,c) =>
+    let c := if m.isEmpty || 2*c.natAbs ≤ size then c else c.bmod out.size
+    if c == 0 then none else some (m,c)⟩
+
+/-- The faster way of a function, from its code. -/
+def find (k : Known) (f : Value) (ty : Expr) : Option Way := do
+  let args := signature k.shapes ty
+  guard (0 < args.length && args.length ≤ 6)
+  if let .error .no := k.result f args then none
+  let w ← guess k f args
+  guard (k.holds f w 1000)
+  return w
 
 /-- A function of a small number, asked for all of them. -/
 def tabled (s : Shapes) (m : Tables) (f : Value) (ty : Expr) : Option Op := do
@@ -391,6 +643,10 @@ def tabled (s : Shapes) (m : Tables) (f : Value) (ty : Expr) : Option Op := do
   guard (all.all fun v => !(v matches .fn .. | .op ..))
   return table t all.toArray
 
+/-- The ways by their places in the table of the machine. -/
+def ways (g : Array Entry) : Array (Option Way) :=
+  g.toList.reverse.toArray.filterMap fun e => if e.value matches .op .. then some e.way else none
+
 /-- The entries of a module, newest first, each made from the older ones, and
 the faster ways that were found. -/
 def entries (s : Shapes) (d : UK2.Env) : List OneContext.Item → E (Tables × Array Entry)
@@ -401,7 +657,7 @@ def entries (s : Shapes) (d : UK2.Env) : List OneContext.Item → E (Tables × A
     if !i.mode.live then return (m,#[default] ++ g)
     let .ok c := Machine.genAt d limit (fun i => (OneContext.scope is).sub i) (is.map (·.mode.live)) t | return (m,#[default] ++ g)
     let v ← eval m limit [] (← term s m (g.map (·.value)) 0 c)
-    let way := find s m g c v
+    let way := find ⟨s,m,ways g,[]⟩ v i.ty
     let some o := (way.map Way.op).or (tabled s m v i.ty) | return (m,#[⟨v,none⟩] ++ g)
     return ({m with ops := m.ops.push o},#[⟨.op m.ops.size [] v,way⟩] ++ g)
 
@@ -418,16 +674,20 @@ def shapes (w : World) : Shapes := Id.run do
       let c ← cs.find? (·.name == c)
       return Digits.mk c.least (c.fields.map fun (f,n) => (at_ f.family,n.getD 0))
     return Kind.num (size.getD 0) tags.toArray
+  -- The byte of a list, and which fields exist. What does not exist can say how
+  -- long the list is, or anything else that is a value.
+  let list := fun (f : Family) => do
+    let [⟨ends,_⟩,⟨fs,_⟩] := f.rows | none
+    let live := fun | Field.stored b => b.mode.live | .child m _ => m.live
+    let [.stored b,.child _ _] := fs.filter live | none
+    let .fam e [] := b.ty | none
+    let some (.num 256 _) := w.insts.findSome? fun i => if name i.family == e then numeral i else none | none
+    guard (ends.isEmpty && f.indices.all (· matches .fam ..))
+    return Kind.list 0 1 (at_ e) (fs.map live)
   let mut out := #[]
   for (k,_,f) in all do
     let num := w.insts.findSome? fun i => if name i.family == k then numeral i else none
-    let kind := num.getD <| match f.rows with
-      | [⟨[],_⟩,⟨[.stored b,.child _ _],_⟩] => (match b.ty with
-        | .fam e [] => (match w.insts.findSome? fun i => if name i.family == e then numeral i else none with
-          | some (.num 256 _) => .list 0 1 (at_ e)
-          | _ => .plain)
-        | _ => .plain)
-      | _ => .plain
+    let kind := (num.or (list f)).getD .plain
     out := out.push ⟨k,kind⟩
   return out
 

@@ -53,4 +53,6 @@ lake build -q
 # checked
 ```
 
+検査したプログラムから実行ファイルを作る方法は、[`yuta build`](docs/surface/build.md)（WebAssembly、試験中）を見てください。
+
 [サンプル一覧](Examples/README.md) · [言語ガイド](docs/language.md) · [論理核の証明](Yuta/Kernel/README.md) · [文書一覧](docs/index.md)
