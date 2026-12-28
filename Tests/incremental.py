@@ -1,0 +1,105 @@
+"""同じパスの内容を書き換え、通常の検査と監視の出力、診断、終了値を比べる。"""
+import random
+import subprocess
+import tempfile
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+BIN = ROOT / ".lake/build/bin/yuta"
+work = ROOT / ".work"
+work.mkdir(exist_ok=True)
+rng = random.Random(9138)
+total = 0
+
+
+def sequence(edits, call=()):
+    global total
+    with tempfile.TemporaryDirectory(dir=work) as tmp:
+        files = [Path(tmp)/f"{i}.yuta" for i in range(len(edits[0]))]
+        args = [*files, *(["--", *call] if call else [])]
+        cmd = [BIN, *(["run"] if call else []), *args]
+        log = Path(tmp)/"err"
+        results = []
+        with log.open("w") as err, subprocess.Popen(
+                [BIN, "watch", "--stdin", *args], text=True,
+                stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=err) as p:
+            cursor = 0
+            for edit in edits:
+                if isinstance(edit,str):
+                    print(edit,file=p.stdin,flush=True)
+                    continue
+                assert len(edit)==len(files)
+                for f,source in zip(files,edit):
+                    f.write_text(source)
+                full = subprocess.run(cmd,text=True,capture_output=True,timeout=60)
+                print("check",file=p.stdin,flush=True)
+                out = []
+                for line in p.stdout:
+                    if line.startswith("@watch "):
+                        break
+                    out.append(line)
+                else:
+                    raise AssertionError(log.read_text())
+                msg = log.read_text()
+                observed = int(line.split()[1]), "".join(out), msg[cursor:]
+                cursor = len(msg)
+                expected = full.returncode, full.stdout, full.stderr
+                assert observed == expected, (edit,observed,expected)
+                fields = line.split()[2:]
+                results.append((observed,dict(zip(fields[::2],fields[1::2]))))
+                total += 1
+            print("quit",file=p.stdin,flush=True)
+            assert p.wait(timeout=10)==0
+        return results
+
+
+a = "Library L { data B { A; Z; } data D { K; } fn a: B { A } }"
+b = "Library M { use L; fn b: B { a } fn c: B { b } }"
+good = (a,b)
+bad = (a.replace("a: B { A","a: D { K"),b)
+changed = (a.replace("{ A }","{ Z }"),b)
+edits = [good,good,bad,good,changed,"off",changed,"on",changed,"clear",changed,
+         (a,b.replace("fn b: B { a }","")), (a,b.replace("fn c","fn b")),
+         (b,a), (a,"\n"+b.replace("a }","missing }")), (a,b[:-1]),good]
+r = sequence(edits,["M.c"])
+assert [v[0][1].strip() for v in r[:5]] == ["A","A","","A","Z"]
+assert [v[1]["whole"] for v in r[:8]] == "false true false true false false true false".split()
+sequence(edits)
+# 位置、負の探索、線形性、計算に依存する証明。
+law = a[:-1]+" law same: a == A { refl } }"
+resource = "Library R { type U { Token; } fn keep(x: U): U { x } }"
+r = sequence([(law,), (law.replace("{ A }","{ Z }"),), (resource,),
+              (resource.replace("{ x }","{ Token }"),), (resource,),
+              (resource.replace("type U","data U").replace("{ x }","{ Token }"),)])
+assert [v[0][0] for v in r] == [0,1,0,1,0,0]
+spec = "Spec S { data B { A; Z; } fn a: B; }"
+impl = "Impl I : S { fn a { A } }"
+extra = "Spec T { data D { K; } fn d: D; } Impl J : T { fn d { K } }"
+user = "Library U { use S; fn read: B { a } }"
+s = (spec,impl,extra,user)
+t = (spec,impl.replace("{ A }","{ Z }"),extra,user)
+r = sequence([s,t,(spec,impl.replace("{ A }","{ K }"),extra,user),t,
+              (impl,spec,extra,user), (spec,impl.replace("I :","Other :"),extra,user),
+              (spec,impl,extra.replace("D;","B;"),user),s],["U.read"])
+assert r[0][0][1].strip()=="A" and r[1][0][1].strip()=="Z",r
+assert int(r[1][1]["checked"])==1 and int(r[1][1]["reused"])>0
+assert r[2][0][0]==1 and r[3][1]["whole"]=="true"
+assert r[1][1]["parsed"]=="1"
+for name in ("Higher","Fold"):
+    src = (ROOT/f"Tests/Transparency/{name}.yuta").read_text()
+    different = src.replace("data Bit { A; }","data Bit { A; Z; }").replace("fn(x) { x }","fn(x) { Z }").replace("fn(y) { y }","fn(y) { Z }")
+    r = sequence([(src,),(different,),(different.replace("{ Z }","{ missing }"),),(src,)],["Demo.works"])
+    assert [v[0][1].strip() for v in r]==["A","Z","","A"], (name,r)
+# 宣言順と名前解決も変える。壊れた候補は通常の失敗として照合する。
+random_edits = []
+for i in range(100):
+    ds = ["fn a: B { "+rng.choice(["A","Z","missing","K"])+" }",
+          "fn b: B { a }","fn c: B { b }"]
+    rng.shuffle(ds)
+    if rng.randrange(4)==0:
+        ds.pop()
+    if rng.randrange(5)==0:
+        ds.append(ds[0])
+    random_edits.append(("Library L { data B { A; Z; } data D { K; } "+" ".join(ds)+" }",))
+sequence(random_edits,["L.c"])
+print(f"増分検査と通常検査が {total} 件で一致")
