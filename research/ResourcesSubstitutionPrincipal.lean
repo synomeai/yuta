@@ -58,13 +58,13 @@ theorem principal (d : Sig) (t : Expr) :
   · exact ⟨t,.refl,fun b => ⟨fun p => (good ⟨b,p⟩).elim,
       fun h => ⟨_,.refl,(exactEdges _ _ _).mp h⟩⟩⟩
 
-theorem normal (r : Star t u) (s : Compute.settled u = true) :
+theorem normal (r : Star t u) (s : UK2.normal true u = true) :
     Diagonal d m t ↔ Clear m (edges d u) := by
   rw [exactCopy]
   constructor
   · rintro ⟨v,tv,h⟩
     obtain ⟨w,uw,vw⟩ := confluence r tv
-    cases Compute.starSettled uw s
+    cases Star.stable uw s
     exact advance ((exactEdges _ _ _).mpr h) vw
   · exact fun h => ⟨_,r,(exactEdges _ _ _).mp h⟩
 

@@ -510,7 +510,7 @@ theorem headPi (ok : Ready D.sig) (w : Formed D.sig g) {f ty k b a e} (j : Types
   obtain ⟨r,n⟩ := reaches (typeSN ok w u)
   obtain ⟨_,l,z⟩ := r.join.symm.trans (Param.typeUnique j p)
   obtain ⟨C,E,e,_,_⟩ := z.pi
-  have h := (Compute.starSettled l n).trans e
+  have h := (Star.stable l n).trans e
   exact ⟨C,E,w,h ▸ j.conv r.join,h ▸ stableOfSettled n⟩
 
 theorem normalSigma (ok : Ready D.sig) (w : Formed D.sig g) {s b c l r} (u : TypeOf D.sig g s) (p : Join s (.sigma b c l r)) :
@@ -518,7 +518,7 @@ theorem normalSigma (ok : Ready D.sig) (w : Formed D.sig g) {s b c l r} (u : Typ
   obtain ⟨q,n⟩ := reaches (typeSN ok w u)
   obtain ⟨_,x,z⟩ := q.join.symm.trans p
   obtain ⟨C,E,e,_,_⟩ := z.sigma
-  have h := (Compute.starSettled x n).trans e
+  have h := (Star.stable x n).trans e
   exact ⟨C,E,w,u,h ▸ q,h ▸ stableOfSettled n⟩
 
 /-! ## One step of the walk for each form of a term -/

@@ -1114,7 +1114,7 @@ theorem genRuns (ok : Param.Ready D.sig) {S on t u} (a : Admit D S on t u) : Par
     · obtain ⟨n,S',h⟩ := Compute.ends (Param.rawSN ok w i)
       obtain ⟨st,fin⟩ := Compute.correct (h n (Nat.le_refl _))
       obtain ⟨z,p,q⟩ := st.join.symm.trans v
-      cases Compute.starSettled p fin
+      cases Star.stable p fin
       obtain ⟨_,_,rfl,_⟩ := q.sigma
       exact Runs.bind (P := (· = _)) ⟨_,rfl,n,h⟩ fun _ e => by subst e; exact parts _ _
   | @split b c a e S _ _ _ _ _ _ _ f ty _ _ _ _ x _ z =>
@@ -1196,9 +1196,9 @@ theorem formerStar {t u} (p : Star t u) (f : former t = true) : former u = true 
   | cons h _ ih => exact ih (by cases h <;> first | rfl | contradiction)
 
 /-- The fixed end of two reductions from `t`. -/
-theorem meets {t a u} (p : Star t a) (q : Star t u) (n : Compute.settled u = true) : Star a u := by
+theorem meets {t a u} (p : Star t a) (q : Star t u) (n : UK2.normal true u = true) : Star a u := by
   obtain ⟨_,l,r⟩ := confluence p q
-  cases Compute.starSettled r n; exact l
+  cases Star.stable r n; exact l
 
 theorem noView {l t} (h : former t = true ∨ ∃ k b a e, t = .lam k b a e) {b} : payload (families D.sig) l t ≠ .ok b := by
   cases l with
@@ -1209,7 +1209,7 @@ theorem noView {l t} (h : former t = true ∨ ∃ k b a e, t = .lam k b a e) {b}
     · exact nofun
 
 /-- The machine shows the result that the kernel shows, and only then. -/
-theorem shows (l : Nat) : ∀ {v t u b}, Holds D true v t → Star t u → Compute.settled u = true →
+theorem shows (l : Nat) : ∀ {v t u b}, Holds D true v t → Star t u → UK2.normal true u = true →
     (viewAt (families D.sig) l v = .ok b ↔ payload (families D.sig) l u = .ok b) := by
   induction l with
   | zero => intros; exact ⟨nofun,nofun⟩
@@ -1225,13 +1225,13 @@ theorem shows (l : Nat) : ∀ {v t u b}, Holds D true v t → Star t u → Compu
       exact ⟨nofun,fun h => (noView (.inr ⟨_,_,_,_,e⟩) h).elim⟩
     | @node _ k j xs vs _ f row q found tag flen vlen has =>
       obtain ⟨us,rfl,ulen,parts⟩ := introParts (meets q p n)
-      simp only [Compute.settled] at n
+      simp only [UK2.normal] at n
       simp only [viewAt,payload,bindOK,pureOK,findFamily found,Except.ok.injEq,exists_eq_left',tag,
         show row.fields.length = us.length by omega,beq_self_eq_true,ite_true]
       have list : ∀ (fs : List Field) (xs us : List Expr) (vs : List Value) out, us.length = xs.length → vs.length = xs.length →
           (∀ (i : Nat) (b : Field) x v, fs[i]? = some b → xs[i]? = some x → vs[i]? = some v →
             Holds D (true && (b.binding k).mode.live) v x) →
-          (∀ (i : Nat) x y, xs[i]? = some x → us[i]? = some y → Star x y) → (us.map Compute.settled).all id = true →
+          (∀ (i : Nat) x y, xs[i]? = some x → us[i]? = some y → Star x y) → (us.map (UK2.normal true)).all id = true →
           (((fs.zip vs).filter fun (f,_) => (f.binding k).mode.live).mapM (fun (_,x) => viewAt (families D.sig) l x) = .ok out ↔
            (retained ((fs.zip us).map fun (b,x) => ((b.binding k).mode,x))).mapM (payload (families D.sig) l) = .ok out) := by
         intro fs
@@ -1269,7 +1269,7 @@ theorem shows (l : Nat) : ∀ {v t u b}, Holds D true v t → Star t u → Compu
     | @pair _ _ _ x y _ vx vy B C q hx hy =>
       obtain ⟨_,_,_,rfl,ps,px,py⟩ := packParts (meets q p n)
       obtain ⟨_,_,rfl,_⟩ := ps.sigma
-      simp only [Compute.settled,Bool.and_eq_true] at n
+      simp only [UK2.normal,Bool.and_eq_true] at n
       have one := fun (b : View) (h : B.live = true) => ih (b := b) (v := vx) (t := x) (by simpa [h] using hx) px n.1.2
       have two := fun (b : View) (h : C.live = true) => ih (b := b) (v := vy) (t := y) (by simpa [h] using hy) py n.2
       simp only [viewAt,payload,bindOK,pureOK,visible]
@@ -1418,14 +1418,14 @@ theorem answerEntries {n} : ∀ {is : List Item} {r g}, OneContext.Whole is →
       | succ i => exact same i (by rwa [tailAt])
 
 theorem answerSound {is : List Item} {n t w} (whole : OneContext.Whole is) (h : answerAt n is t = .ok w) :
-    Star ((OneContext.scope is).at_ t) w ∧ Compute.settled w = true := by
+    Star ((OneContext.scope is).at_ t) w ∧ UK2.normal true w = true := by
   simp only [answerAt,bindOK] at h
   obtain ⟨g,gs,v,ev,rd⟩ := h
   obtain ⟨fine,same⟩ := answerEntries whole gs
   obtain ⟨fv,p⟩ := (Compute.sound 0 n).1 g fine t v ev
   obtain ⟨q,set⟩ := Compute.read n 0 v fv _ rd
   obtain ⟨z,a,b⟩ := Join.trans (Join.symm (joinPlace _ t _ same)) ⟨_,p.trans q,.refl⟩
-  cases Compute.starSettled b set
+  cases Star.stable b set
   exact ⟨a,set⟩
 
 /-! ### The entries -/
@@ -1706,7 +1706,7 @@ every body in its place, and what `answerAt` returns. Nothing is translated in
 between, since `t` is the accepted term. -/
 theorem runs (T : OneContext.Table D) {is : List Item} (h : OneContext.Built D is) (whole : OneContext.Whole is) {t a u}
     (ok : OneContext.TermOK D (OneContext.scope is) t a u) :
-    ∃ v w, (∃ n, ∀ m ≥ n, loadAt (families D.sig) m is t = .ok v) ∧ Star ((OneContext.scope is).at_ t) w ∧ Compute.settled w = true ∧
+    ∃ v w, (∃ n, ∀ m ≥ n, loadAt (families D.sig) m is t = .ok v) ∧ Star ((OneContext.scope is).at_ t) w ∧ UK2.normal true w = true ∧
       (∀ n w', answerAt n is t = .ok w' → w' = w) ∧
       ∀ l b, viewAt (families D.sig) l v = .ok b ↔ payload (families D.sig) l w = .ok b := by
   obtain ⟨v,hv,ev⟩ := loadRuns T h whole ok
@@ -1714,7 +1714,7 @@ theorem runs (T : OneContext.Table D) {is : List Item} (h : OneContext.Built D i
   obtain ⟨p,s⟩ := Compute.correct (e n (Nat.le_refl _))
   refine ⟨v,w,ev,p,s,fun n w' a => ?_,fun l b => shows l hv p s⟩
   obtain ⟨p',s'⟩ := answerSound whole a
-  exact Compute.starSettled (meets p' p s) s'
+  exact Star.stable (meets p' p s) s'
 
 /-- Whatever the bounds are, a result that the machine shows is the one that the
 kernel shows. -/

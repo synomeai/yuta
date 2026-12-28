@@ -155,7 +155,7 @@ theorem payloadStar {n t u v} (p : Star t u) (h : payload d n t = .ok v) : paylo
   | cons a _ ih => exact ih (payloadPar a h)
 
 -- Once a term denotes a view, any completed normalization projects to it.
-theorem Denotes.project {t u v} (p : Denotes d t v) (h : Star t u) (nf : normal u = true) :
+theorem Denotes.project {t u v} (p : Denotes d t v) (h : Star t u) (nf : normal false u = true) :
     ∃ k, ∀ m ≥ k, payload d m u = .ok v := by
   obtain ⟨w,k,s,q⟩ := p
   obtain ⟨z,a,b⟩ := confluence s h

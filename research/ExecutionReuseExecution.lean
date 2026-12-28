@@ -108,7 +108,7 @@ def Report.prove (r : Report d p m n) (rhs : Expr) : Except Failure (Law d p rhs
 variable {rhs : Expr}
 
 theorem Law.holds (l : Law d p rhs) :
-    Star (expanded d p.term) rhs ∧ normal rhs = true := by
+    Star (expanded d p.term) rhs ∧ normal false rhs = true := by
   rw [← l.conclusion]
   exact ⟨l.evidence.reached,l.evidence.stable⟩
 

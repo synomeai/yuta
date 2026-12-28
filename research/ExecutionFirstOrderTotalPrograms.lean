@@ -94,7 +94,7 @@ theorem directTotal {n t} (ok : direct n t = true) : Total t := by
 -- replay. The source check inside compile pays all erased obligations.
 theorem dynamicTotal {d a t m b n} (ok : Dynamic.compile d a t m = .ok b)
     (source : direct n (expanded d t) = true) :
-    ∃ u bound, normal u = true ∧
+    ∃ u bound, normal false u = true ∧
       Judges {d with globals := []} [] u (expanded d a) ∧
       (∀ k ≥ bound, computeAt k (expanded d t) = .ok u) ∧
       (∀ k v, UK25.payload d k u = .ok v → Dynamic.execute b k = .ok v) := by

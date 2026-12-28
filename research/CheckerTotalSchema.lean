@@ -133,7 +133,7 @@ def motiveOf (ok : Basis d) (sc : Schema d) (w : Formed d g)
     | isFalse bad =>
       refine .none fun ⟨i,z⟩ => bad ?_
       obtain ⟨_,u,q⟩ := r.1.join.symm.trans (uniqueByNames ok.names j z)
-      have e := Compute.starSettled u r.2
+      have e := Star.stable u r.2
       have h : l = i := Lands.level (e ▸ (motiveLands k f i).star q)
       rw [h]; exact z
 
@@ -169,7 +169,7 @@ def elimAnswer (ok : Basis d) (sc : Schema d) (w : Formed d g)
               obtain ⟨ix,l⟩ := (inv j).2.2.2.1
               obtain ⟨_,u,t⟩ := r.1.join.symm.trans (uniqueByNames ok.names v l)
               obtain ⟨ys,q,_⟩ := t.fam m
-              exact ⟨ys,(Compute.starSettled u r.2).trans q⟩
+              exact ⟨ys,(Star.stable u r.2).trans q⟩
             cases n : nf T sn with
             | fam key ix =>
               if eq : key = k then

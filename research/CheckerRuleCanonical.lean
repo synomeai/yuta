@@ -22,9 +22,9 @@ theorem fires {key p m bs j xs} {f : Family} {row : Row} (routes : p.length = f.
   rw [dispatch arm route len]
   exact Option.some_ne_none _
 
--- No premise on the environment is needed: 'normal' already excludes the
+-- No premise on the environment is needed: `normal false` already excludes the
 -- globals, and every other neutral head needs a local variable.
-private theorem valueAt (j : Judges d g t a) (n : normal t = true) (e : g = []) :
+private theorem valueAt (j : Judges d g t a) (n : normal false t = true) (e : g = []) :
     Value d a t := by
   induction j using Judges.rec (motive_2 := fun _ _ _ _ _ => True)
       (motive_3 := fun _ _ _ _ _ => True) with
@@ -57,11 +57,11 @@ private theorem valueAt (j : Judges d g t a) (n : normal t = true) (e : g = []) 
     exact absurd stuck (fires routes arms ms tag args)
   | _ => trivial
 
-theorem value (j : Judges d [] t a) (n : normal t = true) : Value d a t := valueAt j n rfl
+theorem value (j : Judges d [] t a) (n : normal false t = true) : Value d a t := valueAt j n rfl
 
 theorem noNormal {key ix} {f : Family} (found : family d key = .ok f) (empty : f.rows = [])
-    (j : Judges d [] t (.fam key ix)) : normal t = false := by
-  cases n : normal t with
+    (j : Judges d [] t (.fam key ix)) : normal false t = false := by
+  cases n : normal false t with
   | false => rfl
   | true =>
     obtain ⟨_,_,_,_,_,h,r,_⟩ := (value j n).data
@@ -72,7 +72,7 @@ theorem noNormal {key ix} {f : Family} (found : family d key = .ok f) (empty : f
 -- indices that already compute to the same term.
 theorem equalityValue {key x y A} (found : family d key =
       .ok ⟨[A,lift 1 A],[⟨[.stored (.index A)],[.var 0,.var 0]⟩]⟩)
-    (j : Judges d [] t (.fam key [x,y])) (n : normal t = true) : Join x y := by
+    (j : Judges d [] t (.fam key [x,y])) (n : normal false t = true) : Join x y := by
   obtain ⟨_,i,row,xs,_,h,r,args,p⟩ := (value j n).data
   cases found.symm.trans h
   cases i with
@@ -87,7 +87,7 @@ theorem equalityValue {key x y A} (found : family d key =
 
 -- Any reduction order may be used to reach the normal form.
 theorem reachedValue {q : Request} (closed : q.ctx = []) (ok : q.check d t = .ok ())
-    (p : Star (expanded d t) u) (n : normal u = true) :
+    (p : Star (expanded d t) u) (n : normal false u = true) :
     Value {d with globals := []} (expanded d q.expected) u := by
   have j := Delta.expandedMulti ok p
   rw [closed,List.map_nil] at j
@@ -102,8 +102,8 @@ theorem checkedValue {q : Request} {n} (closed : q.ctx = [])
 -- is not yet consistency: normalization would have to exclude the term.
 theorem emptyUnreachable {key ix} {f : Family} (found : family d key = .ok f)
     (empty : f.rows = []) (ok : Request.check ⟨[],.fam key ix⟩ d t = .ok ())
-    (p : Star (expanded d t) u) : normal u = false := by
-  cases n : normal u with
+    (p : Star (expanded d t) u) : normal false u = false := by
+  cases n : normal false u with
   | false => rfl
   | true =>
     have v := reachedValue rfl ok p n

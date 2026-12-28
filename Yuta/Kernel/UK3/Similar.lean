@@ -348,7 +348,7 @@ theorem equalAgrees (w : Reads θ δ) {a b x y} (p : compute (θ.act a) = .ok x)
     have j : Join x y := by
       have := equalSame w h
       exact ((Compute.star p).join.symm.trans this).trans (Compute.star q).join
-    exact Compute.unique j (Compute.correct p).2 (Compute.correct q).2
+    exact Join.unique j (Compute.correct p).2 (Compute.correct q).2
   · rintro rfl
     unfold equal
     split

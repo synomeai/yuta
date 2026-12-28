@@ -182,7 +182,7 @@ open UK2 UK3
 variable {d : Env} {t a : Expr}
 
 theorem canonicalResult (h : accepts d ⟨[],a⟩ t = true) :
-    ∃ u, Star (expanded d t) u ∧ normal u = true ∧
+    ∃ u, Star (expanded d t) u ∧ normal false u = true ∧
       Canonical.Value {d with globals := []} (expanded d a) u := by
   obtain ⟨v,_,_,j,_⟩ := (accepts_iff _ _ _).mp h
   obtain ⟨red,f⟩ := reaches (sound h).2.1
