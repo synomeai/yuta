@@ -190,6 +190,7 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
     | .yes proposal answer =>
       IO.println "// inside window class: checked solution (guaranteed within the work limit)"
       for note in proposal.notes do IO.println ("// not decided by the laws: " ++ note)
+      for line in proposal.fixed do IO.println ("// decided where tried: " ++ line)
       IO.println (← printed (answer.program.drop all.length))
       return 0
     | .no answer _ =>

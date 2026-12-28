@@ -19,6 +19,7 @@ def input (all : List Module) : Option Input := do
   let [x] := ds.filter (·.ctors.isNone) | none
   guard (x.info && x.indices.isEmpty && x.tparams.isEmpty)
   let fs := s.items.filterMap fun | .fn f => if f.body.isNone then some f else none | _ => none
+  guard (fs.all fun f => (f.params.filter fun p => p.ty.any (·.text == x.name)).length ≤ 1)
   return ⟨s,x.name,ds,fs.filter (!·.law),fs.filter (·.law)⟩
 
 def ty (p : Param) := (p.ty.map Syn.text).getD ""
@@ -40,12 +41,13 @@ def define (f : FnDecl) (body : String) :=
 structure Proposal where
   source : String
   notes : List String := []
+  fixed : List String := []
 
 def Input.propose (i : Input) (ctors : String) (impl proof : List String) (notes : List String := []) : Proposal :=
   let s := i.spec.name
   let body := "Impl Found" ++ s ++ " : " ++ s ++ " { data " ++ i.state ++ " { " ++ ctors ++ " }\n" ++ String.join impl ++ "}\n"
   let shown := "Proof Shown" ++ s ++ " : " ++ s ++ "(Found" ++ s ++ ") {\n" ++ String.join proof ++ "}"
-  ⟨body ++ (if proof.isEmpty then "" else shown),notes⟩
+  ⟨body ++ (if proof.isEmpty then "" else shown),notes,[]⟩
 
 def check (all : List Module) (p : Proposal) : Err (Filled build all) := do
   let more ← reparse "window" p.source
@@ -127,7 +129,18 @@ private def readCell (i : Input) (fields : List Field) (f : FnDecl) (w : Field) 
     guard (!old.any fun p => (body.refs []).contains p.name)
     return body.text
 
+-- Only finite, nondependent visible data. Visiting the same type again
+-- along a field path means this is not a finite constructor tree.
+private def finite (i : Input) : Nat → String → Bool
+  | 0, _ => false
+  | n+1, t => ((i.data.find? (·.name == t)).bind (·.ctors)).any fun cs =>
+    !cs.isEmpty && cs.all fun c => c.fields.all fun q => finite i n (ty q)
+
 def direct (i : Input) : Option Proposal := do
+  let visible := finite i i.data.length
+  guard (i.ops.all fun f => (result f == i.state || visible (result f)) &&
+    f.params.all fun p => ty p == i.state || visible (ty p))
+  guard (i.laws.all fun l => l.params.all fun p => ty p == i.state || visible (ty p))
   let obs := i.ops.filter (result · != i.state)
   guard (!obs.isEmpty && obs.all fun o => o.params.head?.any (ty · == i.state))
   let fields ← questions i obs
@@ -157,10 +170,6 @@ def direct (i : Input) : Option Proposal := do
         body := casesOn p.name ((← i.values (ty p)).map (·,body))
     return define l (split l.params body)
   return i.propose (app i.state (fields.map Field.out) ++ ";") impl proof
-
-end Surface.Window
-
-namespace Surface.Window
 
 -- Relational tables: constructor indices are sparse rows
 -- (input, observation, reply, successor observation).
@@ -201,10 +210,6 @@ def relation (i : Input) : Option Proposal := do
   let proof := define l (openState x (casesOn "w" proofs))
   return i.propose (app i.state [result obs] ++ ";") [get,act] [proof] notes
 
-end Surface.Window
-
-namespace Surface.Window
-
 def outside (all : List Module) : String := Id.run do
   let [s] := all | return "requires a single Spec"
   let ds := s.items.filterMap fun | .data d => some d | _ => none
@@ -214,19 +219,27 @@ def outside (all : List Module) : String := Id.run do
   for l in laws do
     let vars := l.params.filter fun p => hidden.contains (ty p)
     if vars.length > 1 then return s!"{l.name} quantifies over multiple hidden values"
-    if let some (.same _ a b) := l.out then
+    for e in l.out.toList ++ l.params.filterMap Param.ty do
+      let .same _ a b := e | continue
       for t in [a,b] do
         if let some (f,_) := unpack t then
           if vars.any (·.name == f) || fs.any (fun d => d.name == f && hidden.contains (result d)) then
             return s!"{l.name} equates hidden states"
     let used := (Item.fn l).refs
+    for f in fs.filter (!·.law) do
+      if used.contains f.name && (f.params.filter (fun p => hidden.contains (ty p))).length > 1 then
+        return s!"{l.name} uses {f.name}, which takes multiple states"
     for d in ds do
+      if d.ctors.isNone && !d.indices.isEmpty && used.contains d.name then
+        return s!"{l.name} uses hidden indexed relation {d.name}"
       if (d.ctors.getD []).any (fun c => c.fields.any (ty · == d.name)) &&
           (used.contains d.name || fs.any fun f => used.contains f.name && result f == d.name) then
         return s!"{l.name} uses recursive visible type {d.name}"
   for f in fs.filter (!·.law) do
     if (f.params.filter (fun p => hidden.contains (ty p))).length > 1 then return s!"{f.name} takes multiple states"
   if hidden.length != 1 then return s!"requires one hidden type, found {hidden.length}"
+  if !fs.any (fun f => !f.law && f.params.isEmpty && hidden.contains (result f)) then
+    return "no closed state to instantiate " ++ ", ".intercalate (laws.map FnDecl.name)
   return "unsupported law or operation form in " ++ ", ".intercalate (laws.map FnDecl.name)
 
 def propose (all : List Module) : Option (Proposal × Filled build all) := do

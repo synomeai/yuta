@@ -152,7 +152,12 @@ private def branch (i : Input) (leaf : List String → Option String) :
     return casesOn q.name arms
 
 private def emit (p : Problem) (roots : Roots) (live : List Vector) : Option Proposal := do
-  let tag := fun v => "W" ++ toString (live.idxOf v)
+  -- A product with no deletions needs only one constructor. Otherwise
+  -- only surviving tuples can be exposed as constructors.
+  let full := live.length == p.values.length ^ p.window.length
+  let tag := fun v => if full then app p.i.state v else "W" ++ toString (live.idxOf v)
+  let ctors := if full then app p.i.state (p.window.map fun _ => result (p.observers.headD default)) ++ ";"
+    else String.join (live.map fun v => tag v ++ "; ")
   let table ← live.mapM fun v => do return (v,← witness p roots live v)
   let select := fun (x : String) (f : Vector → Roots → String) =>
     casesOn x (table.map fun (v,row) => (tag v,f v row))
@@ -181,7 +186,17 @@ private def emit (p : Problem) (roots : Roots) (live : List Vector) : Option Pro
       if let some alt := witness p roots live v (fun t => t.lookup a != some u) then
         let other := (alt.lookup a).getD []
         notes := notes ++ [s!"{applyAt a (tag v)} may be {tag u} or {tag other}, chose {tag u}"]
-  return p.i.propose (String.join (live.map fun v => tag v ++ "; ")) (starts ++ ops) proofs notes
+  let mut fixed := []
+  if notes.isEmpty then
+    -- Closed samples from a unique table, in the same order as choices.
+    let samples := roots ++ roots.flatMap fun (x,v) =>
+      ((table.lookup v).getD []).map fun (a,u) => (applyAt a x,u)
+    for f in p.observers do
+      let asks ← columns p.i f
+      let answers := samples.flatMap fun (x,v) =>
+        asks.map fun a => applyAt a x ++ " == " ++ field p v [a]
+      fixed := fixed ++ [p.i.spec.name ++ "." ++ f.name ++ ": " ++ ", ".intercalate (answers.take 4)]
+  return {p.i.propose ctors (starts ++ ops) proofs notes with fixed}
 
 -- A refutation tree splits actual observations, so overlapping paths are
 -- automatically shared. A leaf uses a violated law or an earlier deletion.
@@ -341,7 +356,8 @@ private def solve (all : List Module) (p : Problem) : Err (Answer all) := do
         attempt args) starts.length []
       if let some (other,_) := alt then
         notes := notes ++ [s!"{x} may have observations {v} or {(other.lookup x).getD []}, chose {v}"]
-    return .yes {proposal with notes} (← check all proposal)
+    let fixed := if notes.isEmpty then proposal.fixed else []
+    return .yes {proposal with notes,fixed} (← check all proposal)
   let groups := if !mixed then [([],base.dead)] else
     (product vs starts.length).filterMap fun args => do
       let roots := starts.zip args
@@ -349,7 +365,7 @@ private def solve (all : List Module) (p : Problem) : Err (Answer all) := do
       let assumed := roots.flatMap fun (x,v) => (p.window.map (term x)).zip v
       return (assumed,(eliminate roots).dead)
   let some (source,_) := (deny p groups).run 4000 | return .limit
-  let proof ← check all ⟨source,[]⟩
+  let proof ← check all {source}
   let some ⟨empty⟩ := proof.checked.world.env.kernel.emptyLaw? "Contradiction.no" | throw "no empty law"
   return .no proof empty
 
