@@ -7,6 +7,7 @@
 - [理論の地図](theory.md)　定義、判定規則、主定理を依存の順に並べ、証明の状態と対象の核を示す。
 - [仮説と検証結果の一覧](hypotheses.md)　成立、反証、条件付き、未決着と、その根拠。新しい仮説の試し方もここにある。
 - [完成条件と実装順序](v5-completion.md)
+- [yuta build の規模と出力](build-scaling.md)　大きさを2倍ずつにした時間、メモリ、Wasm の大きさ。
 
 ## 文書の置き場所
 
@@ -105,4 +106,4 @@ git switch --detach archive/before-proof-cleanup   # 当時のコマンドを動
 
 ## 研究フォルダ
 
-[案内](../research/README.md)　ノート、実験、スクリプトを種類から探す。[CS・T〜Z の研究総覧](../research/notes/csz/README.md)、[基礎研究の索引](../research/foundations/README.md)、[統合レビュー](../research/foundations/review.md)
+[案内](../research/README.md)　research の証明と反例を、理論の順に読む。[CS・T〜Z の研究総覧](../research/PrinciplesBoundaryOverview.md)、[基礎研究の索引](../research/EarlyFoundations.md)、[統合レビュー](../research/EarlyFoundationsReview.md)

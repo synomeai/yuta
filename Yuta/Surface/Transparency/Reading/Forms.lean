@@ -90,7 +90,7 @@ theorem extractTuple {p b x} {a₀ : Surface.Param} (ax : a₀.ty = some x)
     cases q₄
     rw [SigMap.act.eq_def θ (.pack ..),SigMap.act.eq_def θ (.sigma ..)]
     refine .pair ax J₁ ?_
-    rwa [SigMap.actLift (H.closed θ rfl),plugLift]
+    rwa [SigMap.actLift (H.closed θ rfl),Param.dropOne]
 
 theorem extractRewrite {p back e b}
     (first : Extract D θ v L hs e) (second : Extract D θ v L hs b) :

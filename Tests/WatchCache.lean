@@ -1,0 +1,60 @@
+import Yuta.Surface.Incremental.Session
+import Yuta.Surface.Incremental.Cost
+
+/-! 行が入れ違っても、照合に失敗した位置だけを作り直す。
+入力と値の組自体が壊れた行は Entry.valid を満たせない。 -/
+open Surface Surface.Incremental
+
+namespace WatchCache
+
+#print axioms Surface.Incremental.last_bind
+
+private def files : Files :=
+  [("1.yuta","Library A { }"),("2.yuta","Library B { }")]
+
+private def rows := (scan [] files).rows
+
+#guard (scan rows files).parsed == 0
+#guard (scan rows.reverse files).parsed == 2
+#guard (scan (rows ++ rows) files).rows.length == 2
+#guard (scan rows [("1.yuta","Library A { ")]).modules matches .error _
+#guard (scan rows [("2.yuta","Library A { }")]).parsed == 1
+
+private def a : Surface.Module := {name := "A",items := [],role := .library,pos := {line := 1}}
+private def b : Surface.Module := {a with pos := {line := 2}}
+
+#guard a.same b
+#guard decide (a ≠ b)
+
+private def jobs : List FillingJob :=
+  [⟨"A",[],[],[]⟩,⟨"B",[],[],[]⟩]
+
+private def checked := refresh none [] jobs
+#guard checked.rows.length == 2
+#guard match (refresh none checked.rows.reverse jobs).parts with
+  | .ok ps => ps.map (·.spec) == [some "A",some "B"]
+  | .error _ => false
+
+example (x : Entry parseFile) (msg : String) (bad : parseFile x.key = .error msg) : False := by
+  rw [x.valid] at bad
+  contradiction
+
+/-- 別の構成子を認めた行を取り違えても、現在の項は承認できない。
+証明の行を外せば、同じ項は通常の核で検査できる。 -/
+private def confused : Bool := Id.run do
+  let .ok ms := parseFile ("L.yuta","Library L { data B { A; Z; } fn a: B { A } fn z: B { Z } }")
+    | return false
+  let .ok b := accept ms | return false
+  let rows := hints b.world
+  let some a := rows["L.a"]? | return false
+  let some z := rows["L.z"]? | return false
+  let some proof := z.saved | return false
+  let wrong := rows.insert "L.a" {a with saved := some proof}
+  let retry := rows.insert "L.a" {a with saved := none}
+  return (certify (replay wrong) ms).isOk == false && (certify (replay retry) ms).isOk
+
+#guard confused
+
+#guard rows.head?.any fun row => ({files := List.replicate 8193 row} : History).retain.rows == 0
+
+end WatchCache

@@ -65,7 +65,7 @@ fun (i : Nat) (v : Vec T i) => (match i { Z => fun v => Vec T Z ; S(m) => fun v 
 - 19の例で、変換後の関数、法則、型を一か所ずつ変えた1492件を、照合がすべて見つけた([試験](../../Tests/OneReread.lean))。結果に影響しない変更39件は数えていない。
 - 外した制限ごとに、通るはずの例と、隣り合う誤った例を並べた([試験](../../Tests/one_limits.py))。
 
-照合は `match e { }` で、`refl` の場合が起こりえないことを確かめる。`e` は異なる構築子の間の等式なので、その場合は起こらない。監査に通った環境に、そのような等式の閉じた証明がないことは `UK3.apart` で証明した([Apart.lean](../../research/UK3/Apart.lean)、`sorry` なし)。定理が扱うのは、添字のない型の等式である。構築子のない型は `UK3.uninhabited` による。
+照合は `match e { }` で、`refl` の場合が起こりえないことを確かめる。`e` は異なる構築子の間の等式なので、その場合は起こらない。監査に通った環境に、そのような等式の閉じた証明がないことは `UK3.apart` で証明した([CheckerRuleApart.lean](../../research/CheckerRuleApart.lean)、`sorry` なし)。定理が扱うのは、添字のない型の等式である。構築子のない型は `UK3.uninhabited` による。
 
 ## 残した制限
 
@@ -84,7 +84,7 @@ fun (i : Nat) (v : Vec T i) => (match i { Z => fun v => Vec T Z ; S(m) => fun v 
 ## 再現
 
 ```sh
-lake build yuta Tests research.UK3.Apart
+lake build yuta Tests research.CheckerRuleApart
 python3 Tests/one.py
 python3 Tests/one_limits.py
 lake env lean --run Tests/OneReread.lean

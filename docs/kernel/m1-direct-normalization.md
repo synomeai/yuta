@@ -44,9 +44,9 @@
 | Checked、要求、項 | normalizeIn | RequestOK と正規形の両方。予算を満たす |
 | 未完成の宣言、任意の探索途中の項 | 一律に nf へ渡せない | 型が付く断片では先に型を検査。仮定の正当性が必要な場合は別途証明する |
 
-[Audit.lean](../../research/kernel/M1/Audit.lean) に二つの入口と必要十分性を置いた。使わない線形変数を一つ持つ文脈で定数を与えると、normalizeTyped は成功し、normalizeIn は失敗する。Ω はどちらでも拒否される。Raw.noRaw は全ての Expr に必ず正規形を返す関数の存在を否定する。失敗を返せる型検査器や途中で中断できる共通の評価方法まで否定するものではない。
+[CheckerTotalAudit.lean](../../research/CheckerTotalAudit.lean) に二つの入口と必要十分性を置いた。使わない線形変数を一つ持つ文脈で定数を与えると、normalizeTyped は成功し、normalizeIn は失敗する。Ω はどちらでも拒否される。Raw.noRaw は全ての Expr に必ず正規形を返す関数の存在を否定する。失敗を返せる型検査器や途中で中断できる共通の評価方法まで否定するものではない。
 
-[NormalContract.lean](../../research/M1/NormalContract.lean) では正規化器の型を同じ契約に固定し、関数外延性で二つの実装が等しいことを示した。そのような実装を引数に取る純粋な利用側では、置換しても結果が等しい。入力の展開方針、資源判断、失敗の扱いまで違う二つの処理系の一致をこの定理だけからは導けない。
+[CheckerTotalNormalContract.lean](../../research/CheckerTotalNormalContract.lean) では正規化器の型を同じ契約に固定し、関数外延性で二つの実装が等しいことを示した。そのような実装を引数に取る純粋な利用側では、置換しても結果が等しい。入力の展開方針、資源判断、失敗の扱いまで違う二つの処理系の一致をこの定理だけからは導けない。
 
 ## f　同じ項を渡すだけでは実行できない
 
@@ -60,11 +60,11 @@
 
 ```sh
 lake build Research
-lake build Yuta.Surface.Versions research.M1.NormalContract
-lake env lean -DwarningAsError=true --run research/tests/SurfaceAuditProbe.lean
+lake build Yuta.Surface.Versions research.CheckerTotalNormalContract
+lake env lean -DwarningAsError=true --run research/CheckerSurfaceAudit.lean
 ```
 
-- [DirectTests](../../research/M1/DirectTests.lean) は五つのモード・二つの呼出しモード・32 入力から受理された β 192 件、再帰除去 80 件、添字付き Vec、大域名、開いた除去と組分解、束縛下、計算される組の型を比較した。期待値、computeAt 1024 と一致し、試験対象で再正規化しても同じ結果になった。1024 は深さ制限付き経路との比較用にだけ指定した。
-- [生成 C の検査](../../research/tests/m1_audit_paths.py) は旧 accept から旧監査を検出する対照を残し、nf、normalizeIn、normalizeTyped、audit、accepts、addFamily、addGlobal、checkIn から Direct.solve の展開先を検出し、旧評価器・再試行への参照を調べる。間接呼び出しまで網羅する証明ではない。
-- [Surface の試験](../../research/tests/SurfaceAuditProbe.lean) は Format の二実装、Count、Queue の二実装で引数型と呼び出し結果を両経路で照合する。入力を読む処理、原文照合、比較用の旧計算と CLI 実行、機械、payload には依然として上限がある。本番の Surface.normal、探索、旧 UK2 の入口は変更していない。
+- [DirectTests](../../research/CheckerTotalDirectTests.lean) は五つのモード・二つの呼出しモード・32 入力から受理された β 192 件、再帰除去 80 件、添字付き Vec、大域名、開いた除去と組分解、束縛下、計算される組の型を比較した。期待値、computeAt 1024 と一致し、試験対象で再正規化しても同じ結果になった。1024 は深さ制限付き経路との比較用にだけ指定した。
+- [生成 C の検査](../../research/scripts/checker/m1_audit_paths.py) は旧 accept から旧監査を検出する対照を残し、nf、normalizeIn、normalizeTyped、audit、accepts、addFamily、addGlobal、checkIn から Direct.solve の展開先を検出し、旧評価器・再試行への参照を調べる。間接呼び出しまで網羅する証明ではない。
+- [Surface の試験](../../research/CheckerSurfaceAudit.lean) は Format の二実装、Count、Queue の二実装で引数型と呼び出し結果を両経路で照合する。入力を読む処理、原文照合、比較用の旧計算と CLI 実行、機械、payload には依然として上限がある。本番の Surface.normal、探索、旧 UK2 の入口は変更していない。
 - 停止証明は物理メモリ、スタック、実行時間の上限を与えない。Plan と継続の割り当てを含む性能は別途比較が必要。

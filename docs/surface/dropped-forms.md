@@ -10,7 +10,7 @@
 | 比較と交換で、新しい版の名前が `State'` | `State@2` | `'` は普通の名前にも使えるので、`Rest'` という型を持つ正しいプログラムを断っていた | コミット「The second of two versions has a number, not a prime」を revert |
 | 例の `data Nat { Zero; Suc(Nat); }` | `data Nat { 0; S(Nat) = 1; }` | 数字の書き方ができた後も、同じ数の型が何種類も残っていた。言語の規則は変えていない | 7b401154 を revert |
 | `Library L : T { … }`、Spec でないものを埋める `Impl L : M`、同じ Spec の Impl でないものを指す `Proof P : S(I)` | `:` の後ろは Spec の名前。証明の型の引数には同じ Spec の Impl を書く | 見出しが何の意味も持たないのに、黙って通っていた | コミット「Fillers of one Spec use the same Impls, and the counterexamples of Codex」の `moduleP` と `load` の検査を外す |
-| `Proof P : S for I` | `Proof P : S(I)` | 証明の型 `S(I)` が、どの実装についての証明かを表す。`Spec (I, P) : S` の組の第2成分の型と同じ書き方になる | `Spec` の見出しで実装と証明を選ぶ変更([research/Choose](../../research/Choose/README.md))を revert |
+| `Proof P : S for I` | `Proof P : S(I)` | 証明の型 `S(I)` が、どの実装についての証明かを表す。`Spec (I, P) : S` の組の第2成分の型と同じ書き方になる | `Spec` の見出しで実装と証明を選ぶ変更([research/Choose](../../research/LanguageChoice.md))を revert |
 | 1つの Spec の穴を、いくつかの Impl や Proof に分けて埋める | 1つの Impl に型と操作を全部、1つの Proof に法則を全部書く | 2つ目の Impl や Proof は別の候補になる。分けて書けると、どれがどれに対応するかが見出しから分からない | 同じ |
 | 小文字で始まるモジュール名(`Library q { }`、`use q;`) | `Library Q { }`、`use Q;` | 型や構成子と同じく、点の前に立つ名前は大文字で始める | コミット「A module starts with a capital letter, as a type does」を revert |
 | `A -o B` | `type A -> B` | 「ちょうど1回だけ呼び、1回だけ使う値を中に持ってよい関数」は、宣言 `type` と同じく資源である。`once A -> B` にしないのは、`Merge(N, once L -> L)` の欄の印と読み分けられず、意味も違うため(`once f: U -> P` は1回だけ使う値を持てない)。`type` はすぐ後の矢印1つだけにかかり、矢印がなければ断る。反例探しで、宣言の `type` とぶつかる例はなかった | コミット「A function that is a resource is written type A -> B」を revert |

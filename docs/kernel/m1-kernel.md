@@ -20,9 +20,9 @@
 
 受け手が宣言環境 Δ、局所文脈 Γ、必要な型の列 A を保持する。提供者は項の列 t だけを提出する。ここでの「閉じた」は大域の未解決入力を許さないという意味で、局所文脈は空でなくてよい。
 
-[受け手の入口](../../research/M1/Receiver.lean) は型と項を順に対応させ、長さが違えば拒否する。検査は既存の UK2.batchAt に委ねる。新しい型付け規則はない。空列の拒否は現行 API の仕様であり、論理的必然性を主張しない。
+[受け手の入口](../../research/CheckerTotalReceiver.lean) は型と項を順に対応させ、長さが違えば拒否する。検査は既存の UK2.batchAt に委ねる。新しい型付け規則はない。空列の拒否は現行 API の仕様であり、論理的必然性を主張しない。
 
-[証明](../../research/M1/Boundary.lean) の boundary は次の必要十分条件を与える。対象は任意の有限列と候補推論予算 n。形成中の推論の上限は `UK2.limit`、型の比較は `UK2.compute`(UK-H17 以前は512段と96段)。
+[証明](../../research/CheckerTotalBoundary.lean) の boundary は次の必要十分条件を与える。対象は任意の有限列と候補推論予算 n。形成中の推論の上限は `UK2.limit`、型の比較は `UK2.compute`(UK-H17 以前は512段と96段)。
 
 1. A と t は同じ長さで空でない。対応の順序と重複を保存する。
 2. 各要求について宣言環境の監査、文脈と期待型の形成が通る。
@@ -33,7 +33,7 @@ accepted は成功から環境の監査、各項の UK3.Judges と UK3.Spends、
 
 ### 条件を弱めると何が起きるか
 
-[反例](../../research/M1/Controls.lean) では、同じ例を各確認を弱めた実験用関数と元の検査器の双方に渡した。
+[反例](../../research/CheckerTotalControls.lean) では、同じ例を各確認を弱めた実験用関数と元の検査器の双方に渡した。
 
 | 変更 | 見逃すもの |
 |---|---|
@@ -48,7 +48,7 @@ accepted は成功から環境の監査、各項の UK3.Judges と UK3.Spends、
 
 ### 境界の判断
 
-- [UK2.Acceptance](../../research/kernel/UK2/Acceptance.lean) は既存の形成・測定・合算・判定・解の発行を持つ。受け手はこれを直接 import できる。旧来の [UK2.Request](../../research/kernel/UK2/Request.lean) はこのモジュールを読み込むので既存の呼出名は変わらない。
+- [UK2.Acceptance](../../research/CheckerTermAcceptance.lean) は既存の形成・測定・合算・判定・解の発行を持つ。受け手はこれを直接 import できる。旧来の [UK2.Request](../../research/CheckerTermRequest.lean) はこのモジュールを読み込むので既存の呼出名は変わらない。
 - 探索、補助項の生成、再利用の方針を交換しても受理条件は変わらない。これらは yuta への移行候補。今回それらの実装言語は変えていない。
 - 受け手が元の要求を固定する責務は残る。同型の二欄の名前、Spec からの要求抽出、異なる実装への結合、出力の意味は、無名の型の列だけでは判別できない。法則や対象への依存を型や別の検査に残す必要がある。
 - 同時使用と分岐の選択は異なる。依存する後続要求を具体化する部分は [UK-H2](../history/uk-handoff.md) を参照。M1-K1 の一覧は同じ文脈の同時要求に限る。
@@ -56,7 +56,7 @@ accepted は成功から環境の監査、各項の UK3.Judges と UK3.Spends、
 
 ### 再現
 
-リポジトリ直下で `lake build Research` を実行する。依存関係の検査は [M1Imports](../../research/tests/M1Imports.lean) にある。受理の入口と、その性質を証明する Lean モジュールの依存は区別している。
+リポジトリ直下で `lake build Research` を実行する。依存関係の検査は [M1Imports](../../research/CheckerTotalImports.lean) にある。受理の入口と、その性質を証明する Lean モジュールの依存は区別している。
 
 M1-K4 では、関数適用、部品の受け渡し、リンク、穴埋めのうち、要求と提供者の対応を決めた後の部分だけが、核の置換で説明できると分かった。提供元の選択、順序付け、循環の拒否は置換の外に残る。リンクする名前の表は閉じた項だけなら、局所変数への置換と一致する(`M1.External.exactBoundary`)。核の規則は変えていない。
 

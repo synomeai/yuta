@@ -77,7 +77,7 @@ $$
 
 ### Impl と Proof はどこにあるか
 
-[ToolchainContract.lean](../../research/ToolchainContract.lean) の Goal が要求、Step.rebuild が組み直す実装、Step.sound がその証拠である。G → H → K と分解して K の回答 z を得たら、元の回答は r₁(r₂(z)) になる。次を Lean で確認した。
+[HolesConstruction.lean](../../research/HolesConstruction.lean) の Goal が要求、Step.rebuild が組み直す実装、Step.sound がその証拠である。G → H → K と分解して K の回答 z を得たら、元の回答は r₁(r₂(z)) になる。次を Lean で確認した。
 
 | 定理 | 処理系での読み方 |
 |---|---|
@@ -121,7 +121,7 @@ Checker は途中にも何度でも呼べる。論理核は判定の根拠とな
 
 **一つの正しい完成品を得ることと、未決定の方針を保ったまま先に進むことを別の契約にする。** 例えば p = x XOR y で、p は利用側が後から選ぶ方針とする。二つの担当が元の要求を見て x = 0 と y = 0 を提案する。それぞれ単独なら p は自由。両方を採用すると p = 1 が消える。全項の型が合い、完成品が一つ存在していても起こる。
 
-[Lean 模型](../../research/ToolchainContract.lean) では、欄の一括指定を候補への追加条件 c として表した。
+[Lean 模型](../../research/HolesConstruction.lean) では、欄の一括指定を候補への追加条件 c として表した。
 
 - safeIff は、元の各完成品について、同じ観測をもつ c 適合の完成品が存在することと Keeps の同値性を示す。完成品そのものをすべて保持する必要はない。
 - sequential は、最初の採用後の要求に対して次の保存を示すと、元の観測の選択肢が最後まで一致することを示す。

@@ -4,7 +4,7 @@
 
 **採用案**　資源をどう分けられるかは資源代数で決める。その資源を持つ側が今何をできるかは、提供者の状態遷移から導く。完了が不明な操作の回収には、提供者で何が確定したかを示す証拠も要求する。論理核には権限別の型や命令を追加しない。
 
-Lean の定義と証明([Authority.lean](../../research/Recovery/Authority.lean)、ヒープの部分は [Extension.lean](../../research/Frames/Extension.lean))・競合の実験(タグ `archive/before-proof-cleanup` の `Tests/Authority.lean`)・[前回の対話境界](dialog-boundary.md)
+Lean の定義と証明([WorldRecoveryAuthority.lean](../../research/WorldRecoveryAuthority.lean)、ヒープの部分は [ResourcesFrameExtension.lean](../../research/ResourcesFrameExtension.lean))・競合の実験(タグ `archive/before-proof-cleanup` の `Tests/Authority.lean`)・[前回の対話境界](dialog-boundary.md)
 
 ## 出発点となる反例
 
@@ -18,7 +18,7 @@ Lean の定義と証明([Authority.lean](../../research/Recovery/Authority.lean)
 
 ## 前提と導出を分ける
 
-[借用の実験](../../research/notes/k/k70.md) が示す通り、同じ対でも領域分割と共有読取りでは再結合条件が違う。[K9.7](../../research/notes/k/k97.md) の部分ヒープを今回の排他的管理に再利用した。資源のキー i は同じ対象を指し続ける。セッションや世代はキーに加えず値に入れる。世代が違うだけで同じバッファを別領域として合成できてしまうのを避ける。
+[借用の実験](../../research/EarlyBorrowPairs.md) が示す通り、同じ対でも領域分割と共有読取りでは再結合条件が違う。[K9.7](../../research/EarlyClientGuarantee.md) の部分ヒープを今回の排他的管理に再利用した。資源のキー i は同じ対象を指し続ける。セッションや世代はキーに加えず値に入れる。世代が違うだけで同じバッファを別領域として合成できてしまうのを避ける。
 
     H = I → Option Cell
     Cell = (セッション, 世代, 段階)

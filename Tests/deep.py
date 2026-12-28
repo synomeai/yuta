@@ -76,6 +76,11 @@ def main():
         compile_with(NEW, new, WORD)
         run("lake", "env", "lean", "-M", "2000", "--run", "Tests/Deep.lean", mutual)
         run("lake", "env", "lean", "-M", "2000", "--run", "Tests/DeepCheck.lean")
+        # An indirect call reads the low 32 bits of the number and traps outside the table.
+        for test in ("Deep7", "Deep8"):
+            base = tmp / test
+            run("lake", "env", "lean", "-M", "2000", "--run", f"Tests/{test}.lean", base)
+            run("node", HOST / f"{test.lower()}.mjs", base)
         # Match the single-export worlds in the two SameAnswer counterexamples.
         for name in ("Cases.ov", "Cases.ovRev"):
             base = tmp / name

@@ -118,17 +118,14 @@ theorem readParams {ps law once seen} {out : List Expr → R Expr} (m : Made L v
       · exact (Quiet.bindIn _ r).then_ fun t' e => by subst e; exact (boundPiAt k kr).done md
     · exact .wrong
 
-theorem plugLift (x t : Expr) : UK2.subst [x] (UK2.lift 1 t) = t := by
-  have := snocLift (plug []) x t
-  rwa [plugSnoc,runPlug,runPlug,runEmpty] at this
 theorem flatPi {Q a b k m} (cl : Closes Q) (ka : IsTy s Q L a) (kb : IsTy s Q L b) : IsTy s Q L (.pi k m a (UK2.lift 1 b)) :=
   ⟨⟨ka.live,by simpa using kb.live.lift 1⟩,fun θ q => by
     rw [SigMap.act]
-    exact Ty.pi (ka.mean θ q) fun u _ _ => by rw [SigMap.actLift (cl θ q),plugLift]; exact kb.mean θ q⟩
+    exact Ty.pi (ka.mean θ q) fun u _ _ => by rw [SigMap.actLift (cl θ q),Param.dropOne]; exact kb.mean θ q⟩
 theorem flatSigma {Q a b k m} (cl : Closes Q) (ka : IsTy s Q L a) (kb : IsTy s Q L b) : IsTy s Q L (.sigma k m a (UK2.lift 1 b)) :=
   ⟨⟨ka.live,by simpa using kb.live.lift 1⟩,fun θ q => by
     rw [SigMap.act]
-    exact Ty.sigma (ka.mean θ q) fun u _ _ => by rw [SigMap.actLift (cl θ q),plugLift]; exact kb.mean θ q⟩
+    exact Ty.sigma (ka.mean θ q) fun u _ _ => by rw [SigMap.actLift (cl θ q),Param.dropOne]; exact kb.mean θ q⟩
 
 include D full h in
 theorem readFamily {p r xs} (m : Made L v c) : TypeIs s P L v c (family_ H (n+1) p r xs) := by
@@ -470,14 +467,6 @@ theorem readApply {p f a xs} (m : Made L v c) (j : Is s (Now s P L v c) L f a) :
       exact h.apply _ _ _ _ m' ((arg.conv (kd.live.mono g.sub) same).sub Now.closes ((j.conv ka.live eq).on g))
     · exact .wrong
 
-theorem lookupMem {α : Type} {k : String} {x : α} : ∀ {xs : List (String × α)}, xs.lookup k = some x → (k,x) ∈ xs
-  | [],h => by cases h
-  | (j,y)::xs,h => by
-    rw [List.lookup_cons] at h
-    split at h
-    · rename_i e; cases h; cases eq_of_beq e; exact .head _
-    · exact .tail _ (lookupMem h)
-
 theorem Says.cut {α β : Type} {x : R α} {f : α → R β} {A' : (String → Prop) → β → Prop} {B' : SigMap → β → Prop} (h : Says s P L v c x (fun _ _ => False) fun _ _ => False) :
     Says s P L v c (x >>= f) A' B' := h.bind fun _ _ _ _ _ h => h.elim
 
@@ -681,7 +670,7 @@ theorem readTerm {e want} (m : Made L v c) (w : Wants s (Now s P L v c) L want) 
         have mode : ∀ a, Looks (do return if shareShape v'.w.env.data (← Reread.settle a) then reuse else lin : R Mode) := fun a => (Quiet.looks (.settle _)).bind fun _ => .pure _
         refine Quiet.then_ (mode _) fun b₁ _ => Quiet.then_ (mode _) fun b₂ _ => ?_
         have g := flatSigma (k := b₁) (m := b₂) Now.closes jx.ty jy.ty
-        exact (Is.pack Now.closes g g.live jx (by rw [plugLift]; exact jy)).done m₂
+        exact (Is.pack Now.closes g g.live jx (by rw [Param.dropOne]; exact jy)).done m₂
     · exact .wrong
   · split
     · rename_i g

@@ -110,10 +110,6 @@ theorem Moves.typedAt (w : Moves d e θ η abs) {t a} (ok : avoids abs t = true)
 theorem Moves.meets (w : Moves d e θ η abs) {a b} (s : Sub) (v : Join a b) : Join (run s (η.act a)) (run s (η.act b)) :=
   (SigMap.join w.sends.closed v).runBoth s
 
-theorem fieldModes {η : SigMap} (key : String) (r : Row) :
-    ((η.row r).fields.map (Field.binding (η.fam key))).map Binder.mode = (r.fields.map (Field.binding key)).map Binder.mode := by
-  simp [SigMap.row,List.map_map,Function.comp_def,SigMap.fieldBinding,SigMap.binder]
-
 theorem carry (w : Moves d e θ η abs)
     (P : Sub → Ctx → Ctx → (Uses → Uses) → (Nat → Prop) → Prop)
     (unpack : ∀ {s g h F N}, P s g h F N → Carries d e θ η s g h F N)

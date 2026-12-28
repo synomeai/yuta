@@ -8,7 +8,7 @@ Yuta is a programming language for proving that code meets its specification, in
 
 - **Dependent types** let you express specifications as types and write programs and proofs in the same language.
 - **Linear types** let you require exactly one use of a resource, such as a memory block, at compile time.
-- **Referential transparency** means replacing an expression with its value preserves program behavior. Lean 4 proofs cover substitution in the kernel and, [under stated conditions](#referential-transparency), in source programs. [Further proofs](research/SharedEvaluation.lean) establish conditions for sharing a computed value.
+- **Referential transparency** means replacing an expression with its value preserves program behavior. Lean 4 proofs cover substitution in the kernel and, [under stated conditions](#referential-transparency), in source programs. [Further proofs](research/MeaningSharedEvaluation.lean) establish conditions for sharing a computed value.
 
 ## Properties proved in Yuta
 

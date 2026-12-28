@@ -178,6 +178,9 @@ structure State where
   current : IR.Info := {}
   layouts : List (String × List (List IR.Kind)) := []
   globals : List (Nat × Nat) := []
+  -- Shared across blocks and exports. none selects the original translation.
+  inlineLeft : Option Nat := some 512
+  shared : List (Nat × List Sym × Sym × List IR.Kind × Nat) := []
   recs : List (Rec × Ty × List Sym × Nat) := []
   /-- With the types: `fn(x) { x }` is the same term at every type, but the words differ. -/
   closures : List ((Ty × Ty × Sym) × Nat) := []
@@ -189,6 +192,13 @@ def tooDeep : String := "the program is too deep to compile"
 def limit := 1000000
 
 abbrev M := ReaderT World (StateT State (Except String))
+
+/-- StateT rolls back the code on error. The amount spent is then unknown,
+so retire the remaining budget instead of paying for the same work again. -/
+def attempt (act : M α) (fallback : α) : M α := do
+  try act catch _ =>
+    modify fun s => {s with inlineLeft := s.inlineLeft.map fun _ => 0}
+    return fallback
 
 def put (i : Ins) : M Unit := modify fun s => {s with code := i::s.code}
 def fresh : M Nat := modifyGet fun s => (s.next,{s with next := s.next+1})
@@ -404,8 +414,6 @@ def outNum (c : Digits) (x : Operand) : M (List Sym) := do
       n ← bin .div n (.const size)
   return out
 
-def word := 2^64
-
 def outTy : Out → Ty
   | .num t _ => .num t
   | .pair a b => .pair (outTy a) (outTy b)
@@ -426,15 +434,15 @@ def callWay (w : Way) (xs : List Operand) : M Sym := do
     for (m,c) in w.poly do if c < 0 then n ← bin .sub n (← bin .mul (← product m) (.const (-c).toNat))
     return n
   let (low,high) := w.bounds ((xs.zip w.args).map fun (x,_,n) => match x with | .const c => ((c : Int),(c : Int)) | _ => (0,(n : Int)-1))
-  if word % size == 0 then
+  if wordSize % size == 0 then
     let n ← sum
-    return .dyn (outTy w.out) (← outWords w.out (← if size == word then pure n else bin .rem n (.const size)))
-  if 0 ≤ low && high < word then
+    return .dyn (outTy w.out) (← outWords w.out (← if size == wordSize then pure n else bin .rem n (.const size)))
+  if 0 ≤ low && high < wordSize then
     let n ← sum
     return .dyn (outTy w.out) (← outWords w.out (← if high < size then pure n else bin .rem n (.const size)))
   -- The low word, and in the high one what was carried.
   if let .pair a (.num _ b) := w.out then
-    if b == word && w.poly.all (fun (_,c) => c.natAbs < word) then
+    if b == wordSize && w.poly.all (fun (_,c) => c.natAbs < wordSize) then
       let mut (lo,hi) := (Operand.const 0,Operand.const 0)
       for (m,c) in w.poly do
         unless m.isEmpty || (m.length == 1 && c.natAbs == 1) do throw "a product of two words"
@@ -445,7 +453,7 @@ def callWay (w : Way) (xs : List Operand) : M Sym := do
         else
           hi ← bin .sub hi (← bin .lt lo x)
           lo ← bin .sub lo x
-      let high ← if word % a.size == 0 then bin .rem hi (.const a.size) else throw "a carry of this size"
+      let high ← if wordSize % a.size == 0 then bin .rem hi (.const a.size) else throw "a carry of this size"
       return .dyn (outTy w.out) ((← outWords a high) ++ [lo])
   throw "arithmetic on more than two words"
 
@@ -523,6 +531,13 @@ def Ty.higher : Ty → Bool
   | .fn a b => (a matches .fn ..) || b.higher
   | _ => false
 
+/-- A closure can use its declared signature only if no layout depends on
+specialization. In particular a polymorphic argument may still be unit. -/
+def Ty.concrete : Ty → Bool
+  | .only _ | .num _ | .bytes _ | .data _ [] => true
+  | .pair a b | .fn a b => a.concrete && b.concrete
+  | _ => false
+
 /-- The fields of a constructor from their words. -/
 def fieldsFrom (k : String) (args : List Ty) (j : Nat) (xs : List Operand) : M (List Sym) := do
   let fs ← fieldsOf k args j
@@ -581,16 +596,20 @@ def omitted : Ty → Sym → M (List Bool)
   | .pair a b,.pair x y => return (← omitted a x) ++ (← omitted b y)
   | t,_ => return List.replicate (← words t) false
 
-def write (id : Nat) (sig : IR.Sig) (body : M (List Operand)) : M Unit := do
+def writeResult (id : Nat) (sig : IR.Sig) (body : M (α × List Operand)) : M α := do
   let s ← get
   let params := sig.args.length
   modify ({· with code := [], next := params, current := {sig, locals := (List.range params).zip sig.args}})
-  let xs ← body
-  unless xs.length == sig.result.length do throw s!"Check: result width in {id}"
+  let (result,xs) ← body
+  unless xs.length == (← get).current.sig.result.length do throw s!"Check: result width in {id}"
   modify fun t => {t with
     code := s.code, next := s.next, current := s.current,
     infos := t.infos.setIfInBounds id t.current,
     fns := t.fns.setIfInBounds id ⟨params,xs.length,t.next,t.code.reverse,xs⟩}
+  return result
+
+def write (id : Nat) (sig : IR.Sig) (body : M (List Operand)) : M Unit :=
+  writeResult id sig do return ((),← body)
 
 /-- A value that is known, as one that may not be. -/
 def constant : Nat → Ty → Fast.Value → M Sym
@@ -682,8 +701,8 @@ def typeAlong (depth : Nat) (steps : Nat) (g : List Sym) (base : Nat) (e : Expr)
   | .elim k routes m bs x,_ => do
     -- No code comes from a type.
     let s ← get
-    let x ← eval deep g base x <|> pure .absent
-    set s
+    let x ← attempt (eval deep g base x) .absent
+    set {s with inlineLeft := (← get).inlineLeft}
     typeMatch deep steps (.mk g base k routes m bs 0) x st
   | _,_ => done .unit
 
@@ -808,7 +827,19 @@ def global (depth : Nat) (i : Nat) (st : List Sym) : M Sym := do
     if let some rows ← constants deep r all then
       let (xs,_) ← forceAll deep e.ty mine
       if let [.dyn _ [n]] := xs then return ← apply deep (← look deep i r rows n) more
-  if e.size ≤ 60 || e.ty.higher then return ← eval deep [] i body st
+  if e.size ≤ 60 || e.ty.higher then
+    match (← get).inlineLeft with
+    | some 0 =>
+      if e.parameters.length == arity then
+        let xs ← (mine.zip (e.parameters.zip e.ty.domains)).mapM fun (x,live,a) => do
+          let x ← force deep live x
+          -- Otherwise two different wrappers at each level give 2^n static environments.
+          if (a matches .fn ..) && a.concrete then return row a (← wordsAs deep a x)
+          return x
+        return ← apply deep (← sharedCall deep i body xs) more
+    | some (n+1) => modify ({· with inlineLeft := some n})
+    | none => pure ()
+    return ← eval deep [] i body st
   let (xs,r) ← forceAll deep e.ty mine
   let ops := (← (xs.zip e.ty.domains).mapM fun (x,a) => wordsAs deep a x).flatten
   let id ← match (← get).globals.lookup i with
@@ -832,6 +863,7 @@ def constants (depth : Nat) (r : Ty) (all : Array Fast.Value) : M (Option (Array
   let deep+1 := depth | throw tooDeep
   let mut out := #[]
   for v in all do
+    -- Constant trees contain no suspended calls, so this probe cannot spend inline credit.
     let (code,xs) ← block (do try some <$> wordsAs deep r (← constant deep r v) catch _ => pure none)
     let some xs := xs | return none
     let ns := xs.filterMap fun | .const n => some n | _ => none
@@ -992,6 +1024,29 @@ def shape (depth : Nat) (x : Sym) : StateT (Nat × List Operand) M Sym := do
   | .global i got => return .global i (← got.mapM (shape deep))
   | .recur (.mk g base k routes m bs n) y got => return .recur (.mk (← (trim (Machine.freeAll bs) g).mapM (shape deep)) base k routes m bs n) (← shape deep y) (← got.mapM (shape deep))
   | .later .. => shape deep (← force deep true x)
+
+/-- As for recursion, specialize on the static part of the arguments. Infer
+the result shape from the body, since a polymorphic result may have no
+layout until then. Only dynamic words cross the call boundary. -/
+def sharedCall (depth i : Nat) (body : Expr) (xs : List Sym) : M Sym := do
+  let deep+1 := depth | throw tooDeep
+  let (args,(_,ops)) ← (xs.mapM (shape deep)) (0,[])
+  let (out,ks,id) ← match (← get).shared.find? fun (j,ys,_) => i == j && beqs args ys with
+    | some (_,_,out,ks,id) => pure (out,ks,id)
+    | none =>
+      let id := (← get).fns.size
+      modify fun s => {s with fns := s.fns.push default, infos := s.infos.push {}}
+      let (out,ks) ← writeResult id (← signature .internal (args.flatMap rowsIn) .unit) do
+        let (out,(_,ws)) ← shape deep (← eval deep [] i body args) (0,[])
+        let ks := (← (rowsIn out).mapM (kinds 256)).flatten
+        modify fun s => {s with current := {s.current with sig := {s.current.sig with result := ks}}}
+        return ((out,ks),ws)
+      modify fun s => {s with shared := (i,args,out,ks,id)::s.shared}
+      pure (out,ks,id)
+  let ds ← freshes ks.length
+  note ds ks
+  put (.call ds id ops)
+  return place (ds.map .var) out
 
 /-- The arm for a constructor, with its fields and the results for them. A result is
 called where it is used, or once before when one way through the code uses it
@@ -1237,26 +1292,30 @@ def compile {prepare : Builder} {all : List Module} (c : CheckedWorld prepare al
     if text && (w.entries.getD i default).ty.domains.length != f.names.length then
       throw "the command cannot print a function"
     return (name,i)}
-  let ((exports,layout),s) ← ((do return (← exported names,← layout text makers names) : M _).run w).run {}
-  let data : Wasm.Tables := ⟨w.dataStart,s.data⟩
-  let annotated := Rows.finishTyped s.fns data s.infos s.layouts
-  let fs := annotated.map Prod.fst
-  let reuse := fun i => (s.infos[i]?).any fun info =>
-    info.sig.role == .recursive && (fs[i]?.bind (Reuse.plan · info)).isSome
-  unless fs.all Deep.Check.locals do throw "invalid local scope before reuse"
-  let report ← Pool.specialize fs exports s.infos s.layouts
-  let fs := report.bodies
-  let pools := report.plans.mapIdx fun i p => if reuse (report.origin i) then none else p
-  let direct := (List.range s.fns.size).countP reuse
-  let reuse := fun i => reuse (report.origin i)
-  let skipped := s.globals.length + s.recs.length - report.candidates
-  let reasons := [Pool.Reason.use,.layout,.late,.indirect,.join,.call,.certificate].map report.reasons.count
-  let stats := s!"\"reuse\": \{\"direct\": {direct}, \"unsupported\": {skipped}, \"candidates\": {report.candidates}, \"rejected\": {report.rejected}, \"blocked\": {report.blocked}, \"guarded\": {report.guarded}, \"reasons\": {repr reasons}, \"workers\": {(pools.filter (·.isSome)).size}}"
-  let kinds := fs.mapIdx fun i _ => (annotated[report.origin i]?).map Prod.snd |>.getD []
-  let p ← Deep.Check.checked fs 64 s.fns.size kinds
-  let entries := exports.map fun (name,id) => (name,p.start+id)
-  return (Wasm.binary p.bodies entries data p.frames reuse (pools ++ pools) fs.size (s.closures.map Prod.snd) s.fns.size p.kinds,
-    "{" ++ stats ++ ", " ++ (layout.drop 1).toString)
+  let translate := fun (initial : State) => do
+    let ((exports,layout),s) ← ((do return (← exported names,← layout text makers names) : M _).run w).run initial
+    let data : Wasm.Tables := ⟨w.dataStart,s.data⟩
+    let annotated := Rows.finishTyped s.fns data s.infos s.layouts
+    let fs := annotated.map Prod.fst
+    let reuse := fun i => (s.infos[i]?).any fun info =>
+      info.sig.role == .recursive && (fs[i]?.bind (Reuse.plan · info)).isSome
+    unless fs.all Deep.Check.locals do throw "invalid local scope before reuse"
+    let report ← Pool.specialize fs exports s.infos s.layouts
+    let fs := report.bodies
+    let pools := report.plans.mapIdx fun i p => if reuse (report.origin i) then none else p
+    let direct := (List.range s.fns.size).countP reuse
+    let reuse := fun i => reuse (report.origin i)
+    let skipped := s.globals.length + s.shared.length + s.recs.length - report.candidates
+    let reasons := [Pool.Reason.use,.layout,.late,.indirect,.join,.call,.certificate].map report.reasons.count
+    let stats := s!"\"reuse\": \{\"direct\": {direct}, \"unsupported\": {skipped}, \"candidates\": {report.candidates}, \"rejected\": {report.rejected}, \"blocked\": {report.blocked}, \"guarded\": {report.guarded}, \"reasons\": {repr reasons}, \"workers\": {(pools.filter (·.isSome)).size}}"
+    let kinds := fs.mapIdx fun i _ => (annotated[report.origin i]?).map Prod.snd |>.getD []
+    let p ← Deep.Check.checked fs 64 s.fns.size kinds
+    let entries := exports.map fun (name,id) => (name,p.start+id)
+    return (Wasm.binary p.bodies entries data p.frames reuse (pools ++ pools) fs.size (s.closures.map Prod.snd) s.fns.size p.kinds,
+      "{" ++ stats ++ ", " ++ (layout.drop 1).toString)
+
+  -- Some programs require static constructors or suspended arguments.
+  translate {} <|> translate {inlineLeft := none}
 
 /-- Name the constructors by their position in the source declaration. -/
 def named {all : List Module} (checked : CheckedWorld build all) (names : List String) (text := false) :

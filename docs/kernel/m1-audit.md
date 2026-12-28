@@ -24,9 +24,9 @@ Lean の名前は `M1.Total` 以下。環境は宣言を新しい順に格納す
 
 ## 循環をどう解いたか
 
-[Foundation.lean](../../research/kernel/M1/Foundation.lean) の `Foundation d` は、スコープ、宣言時の型導出、名前の一意性、大域型の形成、展開した定義の閉性と型付けを保持する。この証明から `Basis`（スコープ・一意性・強正規化）と `Schema` を導き、両方を持つ `Ready` を次の判定で使う。空環境ではすべて自明。新しい定義の本体は追加前の環境で判定する。新しい名前は過去の定義の意味を変えず、展開後も型を保つ。この二つが次の環境で強正規化を使える根拠になる。
+[CheckerTotalFoundation.lean](../../research/CheckerTotalFoundation.lean) の `Foundation d` は、スコープ、宣言時の型導出、名前の一意性、大域型の形成、展開した定義の閉性と型付けを保持する。この証明から `Basis`（スコープ・一意性・強正規化）と `Schema` を導き、両方を持つ `Ready` を次の判定で使う。空環境ではすべて自明。新しい定義の本体は追加前の環境で判定する。新しい名前は過去の定義の意味を変えず、展開後も型を保つ。この二つが次の環境で強正規化を使える根拠になる。
 
-実装は N1〜N4 の型推論と資源判断を共用する。内部関数の引数を監査成功の等式から、実際に必要な証明に一般化した。N4 の `acceptIn`、`accept`、`decideType` は従来どおり呼べる。追加 API は [Audit.lean](../../research/kernel/M1/Audit.lean) にある。
+実装は N1〜N4 の型推論と資源判断を共用する。内部関数の引数を監査成功の等式から、実際に必要な証明に一般化した。N4 の `acceptIn`、`accept`、`decideType` は従来どおり呼べる。追加 API は [CheckerTotalAudit.lean](../../research/CheckerTotalAudit.lean) にある。
 
 ### 再帰する型の扱い
 
@@ -44,8 +44,8 @@ Lean の名前は `M1.Total` 以下。環境は宣言を新しい順に格納す
 
 ## 反証と実験
 
-[AuditTests.lean](../../research/M1/AuditTests.lean) の `anyAuditLimit` は任意の n に対し、深さ n の Π 型を本体とする大域定義を新監査が認め、燃料 n の本体推論が成功できないことを示す。`oldAuditGap` は現行の `UK2.limit` に適用して、新監査に通るが旧監査が成功しない環境の存在を証明した。巨大な入力を実際に作る必要はない。上限到達は不正の証明にならない。
+[CheckerTotalAuditTests.lean](../../research/CheckerTotalAuditTests.lean) の `anyAuditLimit` は任意の n に対し、深さ n の Π 型を本体とする大域定義を新監査が認め、燃料 n の本体推論が成功できないことを示す。`oldAuditGap` は現行の `UK2.limit` に適用して、新監査に通るが旧監査が成功しない環境の存在を証明した。巨大な入力を実際に作る必要はない。上限到達は不正の証明にならない。
 
 `lake build Research` で N1〜N5 の定理と実行例を再確認できる。N5 は期待値付き36環境、捕捉条件の200通り、増分構築と6要求を比較した。統合時に UK-H24 の型を返す分岐について5環境、偽造した再帰型と12要求を追加した。いずれも期待した判定を得た。旧監査との有限比較は一般の互換性証明とは区別する。
 
-[Lean の依存検査](../../research/M1/LayerTests.lean) は Built の定義に検査器が混入していないか、新しい入口が固定上限付きの定義に依存しないかを検査する。[生成 C の回帰試験](../../research/tests/m1_audit_paths.py) は、旧 `accept` が `Env.audit` に到達することを対照に、正規化を含む8入口の参照先を調べる。固定上限付きの旧経路を検出する補助試験であり、間接呼び出しを網羅する証明ではない。実験タグは `archive/M1-N5`、UK-H24 対応と ValidEnv に関する証明は統合版に含む。
+[Lean の依存検査](../../research/CheckerTotalLayerTests.lean) は Built の定義に検査器が混入していないか、新しい入口が固定上限付きの定義に依存しないかを検査する。[生成 C の回帰試験](../../research/scripts/checker/m1_audit_paths.py) は、旧 `accept` が `Env.audit` に到達することを対照に、正規化を含む8入口の参照先を調べる。固定上限付きの旧経路を検出する補助試験であり、間接呼び出しを網羅する証明ではない。実験タグは `archive/M1-N5`、UK-H24 対応と ValidEnv に関する証明は統合版に含む。
