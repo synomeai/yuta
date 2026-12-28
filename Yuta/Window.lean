@@ -199,3 +199,74 @@ theorem eliminationBound {V : Type} (keep : List V → V → Bool) (xs : List V)
 #print axioms directBound
 #print axioms eliminationBound
 end WindowModel
+
+namespace WindowModel
+
+/-- Count complete joint rows, including the successful row. The product
+is traversed left to right, so no list of all rows is materialized. -/
+def scan {α β : Type} (test : α → Option β × Nat) : List α → Option β × Nat
+  | [] => (none,0)
+  | x::xs =>
+    let (answer,cost) := test x
+    match answer with
+    | some y => (some y,cost)
+    | none =>
+      let (later,n) := scan test xs
+      (later,cost+n)
+
+def first {α β : Type} (vs : List α) (test : List α → Option β) :
+    Nat → List α → Option β × Nat
+  | 0, acc => (test acc.reverse,1)
+  | n+1, acc => scan (fun v => first vs test n (v::acc)) vs
+
+variable {α β : Type}
+
+private theorem scanBound (f : α → Option β × Nat) (k : Nat)
+    (h : ∀ x, (f x).2 ≤ k) (xs : List α) :
+    (scan f xs).2 ≤ xs.length * k := by
+  induction xs with
+  | nil => simp [scan]
+  | cons x xs ih =>
+    have e := h x
+    rw [scan,List.length_cons,Nat.succ_mul]
+    dsimp only
+    cases q : (f x).1 <;> dsimp only <;> omega
+
+theorem firstBound (vs : List α) (test : List α → Option β) (n : Nat) (acc : List α) :
+    (first vs test n acc).2 ≤ vs.length ^ n := by
+  induction n generalizing acc with
+  | zero => simp [first]
+  | succ n ih =>
+    rw [first,Nat.pow_succ,Nat.mul_comm]
+    exact scanBound _ _ (fun _ => ih _) _
+
+private theorem scanMiss (f : α → Option β × Nat) (xs : List α) :
+    (scan f xs).1 = none ↔ ∀ x ∈ xs, (f x).1 = none := by
+  induction xs with
+  | nil => simp [scan]
+  | cons x xs ih =>
+    cases q : (f x).1 <;> simp [scan,q,ih]
+
+theorem firstMiss (vs : List α) (test : List α → Option β) (n : Nat) (acc : List α) :
+    (first vs test n acc).1 = none ↔
+    ∀ row : List α, row.length = n → (∀ a ∈ row, a ∈ vs) → test (acc.reverse ++ row) = none := by
+  induction n generalizing acc with
+  | zero => simp [first]
+  | succ n ih =>
+    rw [first,scanMiss]
+    constructor
+    · intro h row len mem
+      cases row with
+      | nil => simp at len
+      | cons x xs =>
+        simp only [List.length_cons,Nat.succ.injEq] at len
+        simpa using (ih (x::acc)).mp (h x (mem x (by simp))) xs len
+          (fun a ha => mem a (by simp [ha]))
+    · intro h x hx
+      apply (ih _).mpr
+      intro xs len mem
+      simpa using h (x::xs) (by simp [len]) (by simp [hx]; exact mem)
+
+#print axioms firstBound
+#print axioms firstMiss
+end WindowModel

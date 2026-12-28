@@ -1,3 +1,4 @@
+import Yuta.Window
 import Yuta.Surface.Search
 
 /-! Proposals only. The window is a list of visible questions with one state slot.
@@ -137,7 +138,7 @@ def direct (i : Input) : Option Proposal := do
     | none => body
   let impl ← i.ops.mapM fun f => do
     let body ← if result f == i.state then do
-      pure (app i.state (← fields.mapM (readCell i fields f)))
+      pure (app i.state (← (WindowModel.readTable (readCell i fields f) fields).1))
     else do
       let lookup := fun (xs : List Syn) => do
         let j ← fields.findIdx? (·.q.text == (call f.name (name slot::xs)).text)

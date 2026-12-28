@@ -99,9 +99,8 @@ private def valid (p : Problem) (roots : Roots) (v : Vector) (row : Roots) :=
   p.rules.all fun r => (r.proof (atRow p roots v row r)).isSome
 
 -- Depth-first product. Stop at the first witness without building the rows.
-private def first {α β : Type} (vs : List α) (test : List α → Option β) : Nat → List α → Option β
-  | 0, acc => test acc.reverse
-  | n+1, acc => vs.findSome? fun v => first vs test n (v::acc)
+private def first {α β : Type} (vs : List α) (test : List α → Option β) (n : Nat) (acc : List α) :=
+  (WindowModel.first vs test n acc).1
 
 private def witness (p : Problem) (roots : Roots) (live : List Vector) (v : Vector)
     (extra : Roots → Bool := fun _ => true) : Option Roots :=
