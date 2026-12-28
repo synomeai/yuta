@@ -1,7 +1,7 @@
 import Yuta.Surface.Indices
 import Yuta.Surface.Reuse
 import Yuta.Surface.Take
-import Yuta.Surface.Names
+import Yuta.Surface.Mates
 import Yuta.Surface.Written
 import Yuta.Surface.Requirements
 
@@ -1648,23 +1648,7 @@ partial def defined (key base : String) (entry : FnEntry) : M FnInfo := do
       return f
   -- Functions of one implementation that call each other are defined together,
   -- also when they stand in several modules.
-  let spec := (w.fillers.find? (·.2 == owner)).map (·.1)
-  let ours := fun m => m == owner || spec.any fun s => w.fillers.contains (s,m)
-  let refsOf := fun k => match w.fns.lookup k with
-    | some (e : FnEntry) => (Item.fn e.decl).refs.filterMap fun x => do
-      let (k,f) ← e.scope.findSome? fun m =>
-        let k := m ++ "." ++ bare m x
-        (w.fns.lookup k).map (k,·)
-      let m := (k.splitOn ".").head!
-      if f.decl.body.isSome then if ours m then some k else none else
-        guard (some m == spec)
-        w.fillers.findSome? fun (h,by_) =>
-          let k := by_ ++ "." ++ f.decl.name
-          if h == m && w.fns.any (·.1 == k) then some k else none
-    | none => []
-  let domain := w.fns.map Prod.fst
-  let near := fun k => Names.walk refsOf (refsOf k) domain
-  let mates := (near base).filter fun k => k != base && (near k).contains base
+  let mates := Names.group w owner base
   if mates.isEmpty then
     setState key .busy
     let (names,bs,out) ← signature key base entry
