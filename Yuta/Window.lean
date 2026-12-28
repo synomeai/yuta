@@ -270,3 +270,43 @@ theorem firstMiss (vs : List α) (test : List α → Option β) (n : Nat) (acc :
 #print axioms firstBound
 #print axioms firstMiss
 end WindowModel
+
+namespace WindowModel
+
+theorem directReads {K V : Type} (read : K → Option V) (ks : List K) :
+    (readTable read ks).1 = ks.mapM read := by
+  induction ks with
+  | nil => rfl
+  | cons k ks ih =>
+    cases h : read k <;> simp [readTable,h,List.mapM_cons,ih]
+    cases ks.mapM read <;> rfl
+
+/-- Each predicate call considers at most one product of choices of a
+successor and a reply for each cell. Charge each whole row for every
+ground law and every consistency test, even when it fails early. -/
+theorem rowBound {V R B : Type} (live : List V) (replies : List R) (cells laws N : Nat)
+    (size : live.length ≤ N) (test : List (V × R) → Option B) :
+    (first (live.flatMap fun v => replies.map (v,·)) test cells []).2 * (laws + cells + 1) ≤
+      rowBudget N cells laws replies.length := by
+  apply Nat.mul_le_mul_right
+  apply Nat.le_trans (firstBound ..)
+  have count : (live.flatMap fun v => replies.map (v,·)).length = live.length * replies.length := by
+    clear size
+    induction live with
+    | nil => simp
+    | cons v vs ih => simp [ih,Nat.succ_mul,Nat.add_comm]
+  rw [count]
+  exact Nat.pow_le_pow_left (Nat.mul_le_mul_right _ size) _
+
+/-- Outer loop for jointly choosing initial tuples. Each attempted assignment
+is charged for its initial constraints and a full elimination. -/
+theorem rootsBound {V B : Type} (vs : List V) (starts cells laws replies : Nat)
+    (test : List V → Option B) :
+    (first vs test starts []).2 * (laws + 1 + bound vs.length cells laws replies) ≤
+      vs.length ^ starts * (laws + 1 + bound vs.length cells laws replies) :=
+  Nat.mul_le_mul_right _ (firstBound ..)
+
+#print axioms directReads
+#print axioms rowBound
+#print axioms rootsBound
+end WindowModel
