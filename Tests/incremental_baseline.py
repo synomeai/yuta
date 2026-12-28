@@ -16,27 +16,39 @@ tail = link.split("let parts ← splitting all diagnose\n")[1].split("/-- The on
 code = """namespace Surface
 def downstream (all : List Module) (parts : List Part) : Steps (Except Refused Built) := do
 """ + tail + """
-def profile (ms : List Module) : IO (Err Built) := do
+private theorem timedBind (s : Steps α) (k : α → Steps β) :
+    (s >>= k).last = s.last.bind (fun x => (k x).last) := by
+  change (Steps.bind s k).last = _
+  induction s with
+  | done r => cases r <;> rfl
+  | seen w rest ih => exact ih ()
+
+def profile (ms : List Module) : IO {result // build ms = result} := do
   let t ← IO.monoNanosNow
   let all := oneName ms
   let parts := splitParts all
   let u ← IO.monoNanosNow
-  let b := parts.bind fun ps => ((downstream all ps).last.bind fun
-    | .ok b => .ok b
-    | .error _ => .error "refused")
+  let b : Err Built := do
+    match ← parts.bind (fun ps => (downstream all ps).last) with
+    | .ok b => return b
+    | .error _ => throw "refused"
+  have made : build ms = b := by
+    unfold build assessing
+    rw [timedBind]
+    rfl
   let v ← IO.monoNanosNow
   IO.eprintln s!"split {u-t} link {v-u}"
-  return b
+  return ⟨b,made⟩
 end Surface
 """
 main = main.replace("private def usage", code + "\nprivate def usage")
-main = main.replace("match made : build all with", "match ← (liftM (profile all) : Run (Err Built)) with")
+main = main.replace("match made : build all with", """let ⟨result,eq⟩ ← profile all
+    match made : result with""")
 main = main.replace("return some (release (← MonadExcept.ofExcept (finishBuild build all raw made))))", """let t ← IO.monoNanosNow
-      let r := Reread.everything all raw
+      let r := finishBuild build all raw (eq.trans made)
       IO.eprintln s!"read {(← IO.monoNanosNow)-t}"
-      discard <| MonadExcept.ofExcept r
-      return some raw)""").replace("Run (Option (CheckedWorld build all))","Run (Option Built)")
-main = main.replace("use choice b","return 0").replace("  let source ← readAll files\n  withChecked", """  let t ← IO.monoNanosNow
+      return some (release (← MonadExcept.ofExcept r)))""")
+main = main.replace("use choice b","return 0").replace("(use : Choose.Choice","(_use : Choose.Choice").replace("let some b ← (show Run","let some _b ← (show Run").replace("  let source ← readAll files\n  withChecked", """  let t ← IO.monoNanosNow
   let source ← readAll files
   IO.eprintln s!"parse {(← IO.monoNanosNow)-t}"
   withChecked""")

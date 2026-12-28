@@ -52,10 +52,10 @@ def workloads():
         src = [Path("Examples", x+".yuta").read_text() for x in files]
         yield name, [(case,src) for case in cases[:2]]
 
-def record(name,case,rep,log,rss):
+def record(name,case,rep,log,rss,mode):
     times = {k:int(v) for k,v in re.findall(r"\b(parse|split|link|read|total|checked|reused) (\d+)",log)}
     assert "total" in times and "split" in times, log
-    print(json.dumps(dict(name=name,case=case,rep=rep,rss=rss,**times)),flush=True)
+    print(json.dumps(dict(name=name,case=case,rep=rep,mode=mode,rss=rss,**times)),flush=True)
 
 def watch(name, series, paths, rep):
     args = [".lake/build/bin/yuta","watch","--stdin",*paths]
@@ -71,40 +71,56 @@ def watch(name, series, paths, rep):
                 if line.startswith("@watch "):
                     return line
             raise RuntimeError((name,p.wait()))
-        for case,src in series:
+        for index,(case,src) in enumerate(series):
             # 各変更は初版から。失敗の後だけは間に成功を挟まない。
-            if case not in ("first","same","fix"):
+            if index > 1 and case not in ("same","fix"):
                 assert request(series[0][1]).startswith("@watch 0 ")
             msg = request(src)
             assert int(msg.split()[1]) == int(case=="error"), (name,case,msg)
             rss = int(msg.split()[-1])*1024
-            record(name,case,rep,msg,rss)
+            record(name,case,rep,msg,rss,"off" if sys.argv[1]=="off" else "watch")
         print("quit",file=p.stdin,flush=True)
         assert p.wait() == 0
 
 
+def baseline(name, series, paths, rep):
+    for case,src in series:
+        for p,s in zip(paths,src):
+            p.write_text(s)
+        with (work/"log").open("w") as log:
+            p = subprocess.Popen([".work/bench/base",*paths],stdout=log,stderr=log)
+            _,status,ru = os.wait4(p.pid,0)
+            p.returncode = os.waitstatus_to_exitcode(status)
+        msg = (work/"log").read_text()
+        assert p.returncode == int(case=="error"), (name,case,msg)
+        rss = ru.ru_maxrss if sys.platform=="darwin" else ru.ru_maxrss*1024
+        record(name,case,rep,msg,rss,"base")
+
+
 def run():
-    if len(sys.argv)<2 or sys.argv[1] not in ("base","watch","off"):
-        raise SystemExit("python3 Tests/incremental_bench.py base|watch|off [NAME ...]")
-    if sys.argv[1] == "base":
+    if len(sys.argv)<2 or sys.argv[1] not in ("base","watch","off","pair"):
+        raise SystemExit("python3 Tests/incremental_bench.py base|watch|off|pair [NAME ...]")
+    mode = sys.argv[1]
+    if mode == "base":
         subprocess.run([sys.executable,"Tests/incremental_baseline.py"],check=True,stdout=sys.stderr)
+    if mode == "pair" and not Path(".work/bench/base").is_file():
+        raise SystemExit("先に base で比較用の実行ファイルを作ってください")
     for name, series in workloads():
         if sys.argv[2:] and name not in sys.argv[2:]:
             continue
         paths = [work/f"p{i}.yuta" for i in range(len(series[0][1]))]
         for rep in range(5):
-            if sys.argv[1] != "base":
+            if mode == "pair":
+                # 初回を交互に、仕様の例では実装の差し替えも続けて測る。
+                pair = [row for row in series if row[0]=="first" or
+                        (name.startswith("spec") and row[0]=="front")]
+                for run_one in ((watch,baseline) if rep%2 else (baseline,watch)):
+                    run_one(name,pair,paths,rep)
+            elif mode == "base":
+                baseline(name,series,paths,rep)
+            else:
                 watch(name,series,paths,rep)
-                continue
-            for case,src in series:
-                for p,s in zip(paths,src):
-                    p.write_text(s)
-                with (work/"log").open("w") as log:
-                    p = subprocess.Popen([".work/bench/base",*paths],stdout=log,stderr=log)
-                    _,status,ru = os.wait4(p.pid,0)
-                    p.returncode = os.waitstatus_to_exitcode(status)
-                msg = (work/"log").read_text()
-                assert p.returncode == int(case=="error"), (name,case,msg)
-                record(name,case,rep,msg,ru.ru_maxrss)
+
+
 if __name__ == "__main__":
     run()

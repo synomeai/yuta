@@ -7,6 +7,8 @@ open Surface Surface.Incremental
 
 namespace WatchCache
 
+#print axioms Surface.Incremental.last_bind
+
 private def files : Files :=
   [("1.yuta","Library A { }"),("2.yuta","Library B { }")]
 

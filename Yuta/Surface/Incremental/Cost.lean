@@ -66,6 +66,7 @@ theorem unchanged (r : Basis) (old : List (Entry (job r))) :
   | nil => rfl
   | cons j js ih => simp [changed,ih]
 
+#print axioms add_bound
 #print axioms refresh_changed
 #print axioms unchanged
 
