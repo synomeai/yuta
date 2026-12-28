@@ -1,3 +1,4 @@
+import Yuta.Kernel.Parameters.Given
 import Yuta.Kernel.OneContext.Tables
 import Yuta.Surface.Machine
 import Yuta.Kernel.UK2.Expansion
@@ -83,6 +84,15 @@ structure Needs where
 /-- A motive and a branch get the first arguments again, and do not use them. -/
 def Needs.idle (f : Needs) (c : Calls) (t : Expr) : Expr :=
   f.types.zipIdx.foldr (fun (a,i) t => .lam c .index (subst (f.args.take i).reverse a) (lift 1 t)) t
+
+def Needs.idleFast (f : Needs) (c : Calls) (t : Expr) : Expr :=
+  Param.Prefix.build (.lam c) (fun (a,i) => subst (f.args.take i).reverse a) 0 f.types.zipIdx t
+
+@[csimp] theorem Needs.idle_eq : @Needs.idle = @Needs.idleFast := by
+  funext f c t
+  unfold Needs.idleFast
+  rw [Param.Prefix.build_zero]
+  rfl
 
 /-! ### From the elaborator to the kernel
 

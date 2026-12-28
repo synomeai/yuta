@@ -35,6 +35,22 @@ namespace Param
 open UK2 UK3 Expr
 open M1.Total (reaches nf exactConversion exactJoin same stableOfSettled StableForm stableUnique)
 
+-- These abbreviations were compiled before given_eq.
+def Decl.motiveFast (f : Decl) (k : String) (ps : List Expr) (l : Nat) : Expr :=
+  givenFast .many [] (f.shape.indices.take f.params) ps (UK2.subst ps.reverse (motiveTy k f l))
+def Decl.armFast (f : Decl) (k : String) (ps : List Expr) (s : Branch) (j : Nat) (r : Row) (m : Expr) : Expr :=
+  givenFast .once [] (f.shape.indices.take f.params) ps (s.expected k j r m)
+
+@[csimp] theorem Decl.motive_eq : @Decl.motive = @Decl.motiveFast := by
+  funext f k ps l
+  unfold Decl.motive Decl.motiveFast
+  rw [given_eq]
+
+@[csimp] theorem Decl.arm_eq : @Decl.arm = @Decl.armFast := by
+  funext f k ps s j r m
+  unfold Decl.arm Decl.armFast
+  rw [given_eq]
+
 variable {d : Sig} {g : Ctx} {t a : Expr}
 
 theorem Declared.ready (h : Declared d) : Ready d := ⟨h.tidy,strong h,h.known.schema⟩
