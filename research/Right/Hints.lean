@@ -7,7 +7,7 @@ namespace HintTests
 
 def pre := "Library M {
   data N { Z; S; }
-  data At(index f: N -> N -> N) { Here(index g: N -> N -> N, N): At(g); }
+  data At(f: N -> N -> N) { Here(index g: N -> N -> N, N): At(g); }
   fn ident(x: N): N { x }
   fn generic(x: N -> N): N -> N -> N {
     fn(y,w) { match x(y) { Z => Z; S => S; } }

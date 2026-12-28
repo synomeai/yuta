@@ -48,6 +48,7 @@ TESTS = [
     [sys.executable, "Tests/choose.py"],
     [sys.executable, "Tests/incremental.py"],
     [sys.executable, "Tests/chain.py"],
+    [sys.executable, "Tests/growth.py"],
     [sys.executable, "Tests/layers.py"],
 ]
 
