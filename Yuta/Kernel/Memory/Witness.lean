@@ -102,7 +102,7 @@ def term := Expr.pack S (.var 0) (.var 0)
 
 theorem exclusive : ¬ Copyable Token.base.sig (marks []) T := by
   rintro ⟨_,st,yes⟩
-  cases Compute.starSettled st (by simp [Compute.settled,T])
+  cases st.stable (by simp [UK2.normal,T])
   simp [copies,T] at yes
 
 theorem expanded : (scope [it]).at_ term = .pack S f f := by rfl

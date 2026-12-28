@@ -47,7 +47,7 @@ theorem certify {r world v terms ty w}
     have link := (links n).1
     rw [stop] at link
     exact ⟨n,h,v,w,nf,stop,⟨terms,ty,⟨world,tw,link⟩,says,fun _ e => ledger.target e⟩,
-      star,(Compute.starSettled m settled).symm ▸ q,k,f⟩
+      star,(m.stable settled).symm ▸ q,k,f⟩
   · intro j
     exact ⟨⟨world,tw,(links j).1⟩,(links j).2,fun _ _ e =>
       uniqueReference plan j (fun l _ => (links l).2) e⟩
