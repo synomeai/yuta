@@ -43,7 +43,13 @@ private partial def closedValue : Expr → Bool
   | _ => false
 
 def instantiate (p : Problem) (env : List (Expr × Expr)) (t : Expr) : Err Expr :=
-  reduce p 128 (env.foldl (fun t (x,v) => replace x v 0 t) t)
+  do
+    let mut current := t
+    for _ in List.range (env.length + 1) do
+      let next ← reduce p 128 (env.foldl (fun e (x,v) => replace x v 0 e) current)
+      if next == current then break
+      current := next
+    return current
 
 -- None denotes an empty *closed* condition. Unsupported forms and failed
 -- reductions must never be treated as evidence of emptiness.
@@ -208,7 +214,7 @@ def solution (p : Problem) (vs : List Vector) (except : Option (String × Expr) 
   modify fun b => {b with rejected := []}
   let visit := fun row => do
     let t ← eliminate p row vs
-    let good := !t.rows.isEmpty && row.all fun (_,x) => (target x).all fun v => (t.rows.lookup v).isSome
+    let good := !t.rows.isEmpty && row.all fun (_,x) => (targets x).all fun v => (t.rows.lookup v).isSome
     modify fun b => {b with rejected := t::b.rejected}
     return if good then some row else none
   let result ← startsFor p vs except visit

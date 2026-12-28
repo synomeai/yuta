@@ -32,8 +32,11 @@ def productCtor (p : Problem) :=
 -- When an index variable occurs several times in a constructor result,
 -- its occurrences must agree. Use these equations to propose symbolic
 -- cells and the same constructor to prove the original condition.
-private def symbolic (i : Input) (l : FnDecl) : Option (List Syn × Syn) := do
-  let t ← l.out
+private partial def symbolic (i : Input) (t : Syn) : Option (List Syn × Syn) := do
+  if let .tuple p (.mk q u "" (some a)) b := t then
+    let (xs,l) ← symbolic i a
+    let (ys,r) ← symbolic i b
+    return (xs ++ ys,.tuple p (.mk q u "" (some l)) r)
   if let .same .. := t then return ([t],name "refl")
   let (r,args) ← unpack t
   let cs ← (i.data.find? (·.name == r)).bind (·.ctors)
@@ -41,12 +44,20 @@ private def symbolic (i : Input) (l : FnDecl) : Option (List Syn × Syn) := do
     let (_,ix) ← c.result.bind unpack
     let mut eqs := []
     let mut fields := []
+    let mut bound : List (String × Syn) := []
     for field in c.fields do
+      if let some (.same pos a b) := field.ty then
+        let arg := fun (e : Syn) => swap (fun | .name _ x [] => bound.lookup x | _ => none) e
+        eqs := eqs ++ [Syn.same pos (← arg a) (← arg b)]
+        fields := fields ++ [name "refl"]
+        continue
       let vals := (ix.zip args).filterMap fun (e,v) => if e.text == field.name then some v else none
       let first::rest := vals | none
       -- Prefer a read to an open match expression when both denote
       -- the same index: matching the state then exposes the actual field.
-      fields := fields ++ [(vals.find? fun v => i.ops.any (·.name == head v)).getD first]
+      let val := (vals.find? fun v => i.ops.any (·.name == head v)).getD first
+      fields := fields ++ [val]
+      bound := (field.name,val)::bound
       eqs := eqs ++ rest.map fun v => Syn.same {} first v
     guard (!eqs.isEmpty)
     return (eqs,call c.name fields)
@@ -58,7 +69,7 @@ def direct (p : Problem) : Option Proposal := do
   guard (!p.window.isEmpty && p.columns.all fun c => c.observer || c.transition)
   let fields ← fieldsOf p
   guard (p.rules.all (·.premises.isEmpty))
-  let claims ← i.laws.mapM (symbolic i)
+  let claims ← i.laws.mapM fun l => l.out.bind (symbolic i)
   let eqs := (i.laws.zip claims).flatMap fun (l,es,_) => es.map fun e => {l with out := some e}
   let pat := app i.state (fields.zipIdx.map fun (_,j) => s!"w{j}")
   let impl ← i.ops.mapM fun f => do
@@ -91,12 +102,6 @@ private def evidenceFor (p : Problem) (t : Table) (v : Vector) (row : Row) (key 
     let some h ← (r.proof p t.roots v row).toOption | none
     guard (h != "refl" && !h.startsWith "match ")
     return h
-
-private partial def targets : Expr → List Vector
-  | .intro ":state" _ v => [v]
-  | .intro _ _ xs => xs.flatMap targets
-  | .pack _ a b => targets a ++ targets b
-  | _ => []
 
 -- Restrict large graphs to the closure of the chosen roots before printing.
 private def reachable (t : Table) : List (Vector × Row) := Id.run do

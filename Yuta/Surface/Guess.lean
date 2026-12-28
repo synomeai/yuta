@@ -4,6 +4,50 @@ import Yuta.Surface.Window
 that its laws then define. A guess is source text like any other. -/
 namespace Surface
 
+-- The heuristic search may have only one usable observer. Its short
+-- unary paths do not define the finite solver's window.
+namespace Window
+-- From inside to outside, strip the innermost operation. Include the
+-- whole path on a closed start, even when two starts have the same tuple.
+private partial def path (i : Input) (e : Syn) : List String :=
+  match unpack e with
+  | some (f,[s]) =>
+    if i.ops.any (fun d => d.name == f && result d == i.state && ty (d.params.headD default) == i.state)
+    then f :: path i s else []
+  | _ => []
+
+private partial def terms : Syn → List Syn
+  | .same _ a b => terms a ++ terms b
+  | e@(.call _ _ xs) => e :: xs.flatMap terms
+  | _ => []
+
+def questions (i : Input) (obs : List FnDecl) : Option (List Field) := do
+  let mut fields := []
+  for o in obs do
+    let pos ← o.params.findIdx? i.stateParam
+    let out ← o.out
+    let mut rows := [[]]
+    for k in (o.params.eraseIdx pos).reverse do
+      let vs ← i.values (ty k)
+      guard (vs.length * rows.length ≤ 4096)
+      rows := vs.flatMap fun x => rows.map (name x::·)
+    let mut paths := [[]]
+    for l in i.laws do
+      for e in (l.out.toList ++ l.params.filterMap Param.ty).flatMap terms do
+        let some (f,xs) := unpack e | continue
+        let some s := xs[pos]? | continue
+        if f != o.name then continue
+        let ps := path i s
+        let closed := !(s.refs []).any fun x => l.params.any fun p => p.name == x && ty p == i.state
+        for n in List.range (ps.length + (if closed then 1 else 0)) do
+          unless paths.contains (ps.take n) do paths := paths ++ [ps.take n]
+    for ps in paths do
+      let s := ps.foldr (fun f x => call f [x]) (name ":state")
+      for row in rows do fields := fields ++ [Field.mk (call o.name (row.insertIdx pos s)) out pos]
+  return fields
+
+end Window
+
 /-- Extra information used to read existential and conditional laws. -/
 private structure View where
   type : String

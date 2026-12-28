@@ -120,45 +120,6 @@ structure Field where
   out : Syn
   position : Nat
 
--- From inside to outside, strip the innermost operation. Include the
--- whole path on a closed start, even when two starts have the same tuple.
-private partial def path (i : Input) (e : Syn) : List String :=
-  match unpack e with
-  | some (f,[s]) =>
-    if i.ops.any (fun d => d.name == f && result d == i.state && ty (d.params.headD default) == i.state)
-    then f :: path i s else []
-  | _ => []
-
-private partial def terms : Syn → List Syn
-  | .same _ a b => terms a ++ terms b
-  | e@(.call _ _ xs) => e :: xs.flatMap terms
-  | _ => []
-
-def questions (i : Input) (obs : List FnDecl) : Option (List Field) := do
-  let mut fields := []
-  for o in obs do
-    let pos ← o.params.findIdx? i.stateParam
-    let out ← o.out
-    let mut rows := [[]]
-    for k in (o.params.eraseIdx pos).reverse do
-      let vs ← i.values (ty k)
-      guard (vs.length * rows.length ≤ 4096)
-      rows := vs.flatMap fun x => rows.map (name x::·)
-    let mut paths := [[]]
-    for l in i.laws do
-      for e in (l.out.toList ++ l.params.filterMap Param.ty).flatMap terms do
-        let some (f,xs) := unpack e | continue
-        let some s := xs[pos]? | continue
-        if f != o.name then continue
-        let ps := path i s
-        let closed := !(s.refs []).any fun x => l.params.any fun p => p.name == x && ty p == i.state
-        for n in List.range (ps.length + (if closed then 1 else 0)) do
-          unless paths.contains (ps.take n) do paths := paths ++ [ps.take n]
-    for ps in paths do
-      let s := ps.foldr (fun f x => call f [x]) (name slot)
-      for row in rows do fields := fields ++ [Field.mk (call o.name (row.insertIdx pos s)) out pos]
-  return fields
-
 private partial def bindArgs (vars : List String) (a b : Syn) : Option (List (String × Syn)) := do
   let (f,xs) ← unpack a
   if vars.contains f && xs.isEmpty then return [(f,b)]
@@ -211,35 +172,35 @@ def definition (i : Input) (fields : List Field) (ctor : String) (d : FnDecl) : 
     | some p => .cases {} (name p.name) "" [(.ctor {} ctor (fields.zipIdx.map fun (_,j) => .var {} s!"w{j}"),body)]
   return {d with params := xs.map (.mk d.pos none · none), out := none, body}
 
-def outside (all : List Module) : String := Id.run do
-  let [s] := all | return "requires a single Spec"
+def violation (all : List Module) : Option String := Id.run do
+  let [s] := all | return some "requires a single Spec"
   let ds := s.items.filterMap fun | .data d => some d | _ => none
   let hidden := (ds.filter (·.ctors.isNone)).map DataDecl.name
   let fs := s.items.filterMap fun | .fn f => some f | _ => none
   let laws := fs.filter (·.law)
   for l in laws do
     let vars := l.params.filter fun p => hidden.contains (ty p)
-    if vars.length > 1 then return s!"{l.name} quantifies over multiple hidden values"
+    if vars.length > 1 then return some s!"{l.name} quantifies over multiple hidden values"
     for e in l.out.toList ++ l.params.filterMap Param.ty do
       let .same _ a b := e | continue
       for t in [a,b] do
         if let some (f,_) := unpack t then
           if vars.any (·.name == f) || fs.any (fun d => d.name == f && hidden.contains (result d)) then
-            return s!"{l.name} equates hidden states"
+            return some s!"{l.name} equates hidden states"
     let used := (Item.fn l).refs
     for f in fs.filter (!·.law) do
       if used.contains f.name && (f.params.filter (fun p => hidden.contains (ty p))).length > 1 then
-        return s!"{l.name} uses {f.name}, which takes multiple states"
+        return some s!"{l.name} uses {f.name}, which takes multiple states"
     for d in ds do
       if d.ctors.isNone && !d.indices.isEmpty && used.contains d.name then
-        return s!"{l.name} uses hidden indexed relation {d.name}"
+        return some s!"{l.name} uses hidden indexed relation {d.name}"
       if (d.ctors.getD []).any (fun c => c.fields.any (ty · == d.name)) &&
           (used.contains d.name || fs.any fun f => used.contains f.name && result f == d.name) then
-        return s!"{l.name} uses recursive visible type {d.name}"
+        return some s!"{l.name} uses recursive visible type {d.name}"
   for f in fs.filter (!·.law) do
-    if (f.params.filter (fun p => hidden.contains (ty p))).length > 1 then return s!"{f.name} takes multiple states"
-  if hidden.length != 1 then return s!"requires one hidden type, found {hidden.length}"
-  return "hidden type must be non-indexed data"
+    if (f.params.filter (fun p => hidden.contains (ty p))).length > 1 then return some s!"{f.name} takes multiple states"
+  if hidden.length != 1 then return some s!"requires one hidden type, found {hidden.length}"
+  return none
 
 end Window
 end Surface

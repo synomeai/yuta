@@ -17,6 +17,12 @@ def target : Expr → Option Vector
   | .intro ":state" _ xs => some xs
   | _ => none
 
+partial def targets : Expr → List Vector
+  | .intro ":state" _ v => [v]
+  | .intro _ _ xs => xs.flatMap targets
+  | .pack _ a b => targets a ++ targets b
+  | _ => []
+
 partial def containsState : Expr → Bool
   | .global ":hole" => true
   | .intro _ _ xs => xs.any containsState
@@ -39,6 +45,7 @@ def Signature.info (s : Signature) (f : FnDecl) : Err (List Expr × Expr) := do
 partial def render (w : World) (tag : Vector → String) : Expr → String
   | .intro ":state" _ xs => tag xs
   | .intro k j xs =>
+    if isEq k then "refl" else
     let c := (w.insts.find? (·.family == k)).bind fun i => i.ctors.find? (·.2 == j)
     app ((c.map Prod.fst).getD "refl") (xs.map (render w tag))
   | .pack _ a b => "(" ++ render w tag a ++ ", " ++ render w tag b ++ ")"
@@ -154,6 +161,28 @@ private partial def chain (p : Problem) (e : Expr) : Option (String × Word) := 
   let (root,w) ← chain p x
   return (root,w ++ [c.key])
 
+private def subterms (e : Expr) : List Expr :=
+  match e with
+    | .app f a => [f,a]
+    | .fam _ xs | .intro _ _ xs => xs
+    | .sigma _ _ a b | .pack _ a b => [a,b]
+    | .elim _ _ _ bs x => x::bs
+    | .split x _ b => [x,b]
+    | .lam _ _ _ b => [b]
+    | _ => []
+
+-- Finite arguments can themselves be observations. Collect the reads for
+-- every possible call, but let kernel computation select the actual one.
+private partial def dynamicArg (p : Problem) (e : Expr) : Option (Expr × List Expr) := Id.run do
+  if let some (k,args) := unapply e [] then
+    let cols := p.columns.filter fun c => p.key c.fn.name == k && c.fn.params.length == args.length
+    if let c::_ := cols then
+      let visible := if c.start then args else args.eraseIdx (c.fn.params.findIdx p.i.stateParam)
+      for (x,j) in visible.zipIdx do
+        let domain := (cols.filterMap fun col => col.args[j]?).eraseDups
+        if !domain.contains x then return some (x,domain)
+  return (subterms e).findSome? (dynamicArg p)
+
 -- A read on a pure state chain becomes a window question. Structured
 -- outputs remain whole until kernel reduction selects their components.
 private partial def queries (p : Problem) (e : Expr) : Err (List Query) := do
@@ -164,15 +193,19 @@ private partial def queries (p : Problem) (e : Expr) : Err (List Query) := do
         if c.observer then return [⟨e,root,w ++ [c.key]⟩]
         if !c.transition && root == ":input" && w.isEmpty then return [⟨e,root,[c.key]⟩]
         throw s!"cannot observe a structured transition along {term root (w ++ [c.key])}"
-  let children := match e with
-    | .app f a => [f,a]
-    | .fam _ xs | .intro _ _ xs => xs
-    | .sigma _ _ a b | .pack _ a b => [a,b]
-    | .elim _ _ _ bs x => x::bs
-    | .split x _ b => [x,b]
-    | .lam _ _ _ b => [b]
-    | _ => []
-  return (← children.mapM (queries p)).flatten
+  return (← (subterms e).mapM (queries p)).flatten
+
+private partial def allQueries (p : Problem) (t : Expr) : StateT Nat (Except String) (List Query) := do
+  let left ← get
+  if left == 0 then throw "work limit"
+  set (left - 1)
+  let some (x,domain) := dynamicArg p t | return ← MonadExcept.ofExcept (queries p t)
+  let mut qs ← allQueries p x
+  for value in domain do
+    let e ← MonadExcept.ofExcept (compute (replace x value 0 t))
+    if t == e then throw "could not ground a visible argument under a binder"
+    qs := qs ++ (← allQueries p e)
+  return qs.eraseDups
 
 private def claim (s : Signature) : Expr → Bool
   | .fam k ix => isEq k || (s.w.instOf k ix).any fun inst => ix.length > inst.sort.length
@@ -202,7 +235,8 @@ private def rulesFor (p : Problem) (l : FnDecl) : Err (List Rule) := do
         premises := premises ++ [(q.name,← compute (subst env a))]
         env := Expr.global (":" ++ q.name)::env
     let goal ← compute (subst env t)
-    let qs := (← (goal::premises.map Prod.snd).mapM (queries p)).flatten.eraseDups
+    let (reads,_) ← ((goal::premises.map Prod.snd).mapM (allQueries p)).run 4096
+    let qs := reads.flatten.eraseDups
     let fixed := row.map fun (k,v) => (k,p.text v)
     rules := ⟨l,fixed,x,premises,goal,qs⟩::rules
   return rules.reverse
