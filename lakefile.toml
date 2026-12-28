@@ -120,3 +120,8 @@ root = "research.CheckerContextVerified"
 [[lean_exe]]
 name = "round-trip"
 root = "Tests.RoundTrip"
+
+# 宣言ごとに世界を分けたときの初回検査を比べる。
+[[lean_exe]]
+name = "unit-probe"
+root = "Tests.UnitProbe"

@@ -27,7 +27,7 @@ theorem pushed {d d' : Kernel} {k b t}
     cases e : d.module.push d.log.tabled.table.2.ready i with
     | some => rfl
     | none =>
-      simp [Kernel.push,Kernel.extend,i,guard,Option.bind] at h e
+      simp [Kernel.push,Kernel.pushUsing,Kernel.extend,i,guard,Option.bind] at h e
       split at h <;> simp_all
   have j := (OneContext.push_iff ..).mp ok
   rw [← d.module.eq] at j

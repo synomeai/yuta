@@ -307,7 +307,7 @@ theorem entryPush {d e : Kernel} (t : d.Tidy) {m : Made}
     (new : ¬ d.Has (match m with | .data k .. | .const k .. => k))
     (made : d.push m = some e) {x} (h : Says d.Has 0 x) :
     e.entry x = d.entry x ∨ e.entry x = lift 1 (d.entry x) := by
-  unfold push at made
+  unfold push pushUsing at made
   cases m with
   | const k b body =>
     dsimp only at made new

@@ -335,7 +335,7 @@ private def locate? (l : Kernel) (qs : List Site) (dest : List (Destination l qs
   first? dest fun ⟨⟨q,iq⟩,initial⟩ _ => first? q.mods fun m im => do
     let ⟨homeEq⟩ ← same? m.name home
     let ⟨allow⟩ ← sure (q.rules.of.any (!·.contains m.name) = false)
-    first? m.items fun it i => do
+    first? (m.items.attach.filter fun x => match x.val with | .fn d => d.name == g.name | _ => false) fun ⟨it,i⟩ _ => do
       match ie : it with
       | .data .. | .use .. => none
       | .fn d =>
@@ -346,7 +346,7 @@ private def locate? (l : Kernel) (qs : List Site) (dest : List (Destination l qs
         | some t =>
           let ⟨eq⟩ ← sure (SourceEq.syn t b = true)
           let base := m.name ++ "." ++ d.name
-          first? q.w.fns fun (k,e) entry => do
+          first? (q.w.fns.attach.filter fun x => x.val.1 == base || x.val.1.startsWith (base ++ "[")) fun ⟨(k,e),entry⟩ _ => do
             let ⟨key⟩ ← sure ((k == base || k.startsWith (base ++ "[")) = true)
             let ⟨skip⟩ ← sure (q.rules.done.contains k = false)
             match st : e.state with
@@ -379,7 +379,7 @@ private def localEntry? (l : Kernel) (qs : List Site) (p : Site) (ip : p ∈ qs)
     first? p.mods fun m im => do
       let ⟨homeEq⟩ ← same? m.name home
       let ⟨allow⟩ ← sure (p.rules.of.any (!·.contains m.name) = false)
-      first? m.items fun it i => do
+      first? (m.items.attach.filter fun x => match x.val with | .fn d => d.name == g.name | _ => false) fun ⟨it,i⟩ _ => do
         match ie : it with
         | .data .. | .use .. => none
         | .fn d =>

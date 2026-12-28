@@ -1,3 +1,4 @@
+import Yuta.Surface.LinkIndex
 import Yuta.Surface.Check
 import Yuta.Surface.Observation
 import Yuta.Surface.Resolve
@@ -109,31 +110,55 @@ def checkFillers (ms fill : List Module) (spec : String) (rest : World) (diagnos
   let alone := fun (w : World) => {w with rest := none, made := {}, taken := {}}
   return (alone w,(trials.filter (within fill ·.1)).map fun (k,w) => (k,alone w))
 
-def splitting (all : List Module) (diagnose := false) : Steps (List Part) := do
-  let specs := (all.filterMap (·.of)).eraseDups
-  let mut out : List Part := []
-  -- Modules that fill nothing are checked once, with every hole unknown.
-  let others := all.filter (·.of.isNone)
-  let rest ← if others.isEmpty then pure none else do
-    let (w,trials) ← checkAll (← load others [] true diagnose)
-    pure (some (others,w,trials))
-  for spec in specs do
+/-- 何も埋めないモジュールは、穴を開けたまま一度だけ検査する。 -/
+abbrev Basis := Option (List Module × World × List (String × World))
+
+def checkBasis (others : List Module) (diagnose : Bool) : Steps Basis := do
+  if others.isEmpty then return none
+  let (w,trials) ← checkAll (← load others [] true diagnose)
+  return some (others,w,trials)
+
+/-- 一つの仕様を埋めるのに使う入力。共通の世界は別に渡す。 -/
+structure FillingJob where
+  spec : String
+  ms : List Module
+  fill : List Module
+  holes : List Item
+
+def fillingJobs (all : List Module) : List FillingJob :=
+  (all.filterMap (·.of)).eraseDups.map fun spec =>
     let fill := all.filter (·.of == some spec)
-    let ms := beside all fill
-    let missing := (openHoles ms).filter fun (_,x) => x.startsWith (spec ++ ".")
-    if let some (p,x) := missing.find? fun (_,x) => isUpper (short x) then fail p s!"nothing fills {x}"
-    -- Users may copy and drop a value of an open `data`, so a resource cannot fill it.
-    for hole in (all.filter (·.name == spec)).flatMap (·.items) do
-      let .data h := hole | continue
-      for item in fill.flatMap (·.items) do
-        let .data d := item | continue
-        if h.ctors.isNone && h.name == d.name && h.info && !d.info then
-          fail d.pos s!"{spec} says data {d.name}, so a type of resources cannot fill it"
-    let (w,trials) ← checkFillers ms fill spec ((rest.map (·.2.1)).getD {}) diagnose
-    out := out ++ [⟨some spec,ms,w,trials,true⟩]
-  -- A Spec that only its fillers see is in their part already.
+    ⟨spec,beside all fill,fill,(all.filter (·.name == spec)).flatMap (·.items)⟩
+
+def checkJob (rest : Basis) (diagnose : Bool) (job : FillingJob) : Steps Part := do
+  let ⟨spec,ms,fill,_⟩ := job
+  let missing := (openHoles ms).filter fun (_,x) => x.startsWith (spec ++ ".")
+  if let some (p,x) := missing.find? fun (_,x) => isUpper (short x) then fail p s!"nothing fills {x}"
+  -- Users may copy and drop a value of an open `data`, so a resource cannot fill it.
+  for hole in job.holes do
+    let .data h := hole | continue
+    for item in fill.flatMap (·.items) do
+      let .data d := item | continue
+      if h.ctors.isNone && h.name == d.name && h.info && !d.info then
+        fail d.pos s!"{spec} says data {d.name}, so a type of resources cannot fill it"
+  let (w,trials) ← checkFillers ms fill spec ((rest.map (·.2.1)).getD {}) diagnose
+  return ⟨some spec,ms,w,trials,true⟩
+
+def checkJobs (rest : Basis) (diagnose : Bool) : List FillingJob → Steps (List Part)
+  | [] => pure []
+  | j::js => do
+    let p ← checkJob rest diagnose j
+    return p :: (← checkJobs rest diagnose js)
+
+def partsOf (all : List Module) (rest : Basis) (out : List Part) : List Part :=
+  let specs := (all.filterMap (·.of)).eraseDups
+  let others := all.filter (·.of.isNone)
   let seen := (others.filter fun m => !specs.contains m.name).flatMap (visible all)
-  return out ++ rest.toList.map fun (ms,w,trials) => ⟨none,ms,w,trials,!seen.isEmpty⟩
+  out ++ rest.toList.map fun (ms,w,trials) => ⟨none,ms,w,trials,!seen.isEmpty⟩
+
+def splitting (all : List Module) (diagnose := false) : Steps (List Part) := do
+  let rest ← checkBasis (all.filter (·.of.isNone)) diagnose
+  return partsOf all rest (← checkJobs rest diagnose (fillingJobs all))
 
 def splitParts (all : List Module) (diagnose := false) : Err (List Part) := (splitting all diagnose).last
 
@@ -141,24 +166,24 @@ def splitParts (all : List Module) (diagnose := false) : Err (List Part) := (spl
 def addPart (out : World) (p : Part) (linkAll : World → World → Err Linking := linkAll) : Err (World × Placed) := do
   let w := p.world
   let out := {out.learn w with
-    types := out.types ++ w.types.filter fun (k,_) => !out.types.any (·.1 == k)
+    types := Fresh.merge out.types w.types
     fillers := (out.fillers ++ w.fillers).eraseDups
     base := match out.base,w.base with
       | some a,some b => some {a with
-          types := a.types ++ b.types.filter fun (k,_) => !a.types.any (·.1 == k)
-          fns := a.fns ++ b.fns.filter fun (k,_) => !a.fns.any (·.1 == k)}
+          types := Fresh.merge a.types b.types
+          fns := a.fns ++ LinkIndex.fresh Prod.fst Prod.fst a.fns b.fns}
       | a,b => a.or b}
   let {out, names, fills, ..} ← linkAll w out
   -- A part leaves alone what it does not use of the other modules.
   let made := (w.fns.filter fun (k,_) => names.consts.getD k k == k).map fun (k,e) => (k,names.entry out e)
   let isDone := fun (e : FnEntry) => e.state matches .done _
   let done := out.fns.filter (isDone ·.2)
-  let done := done ++ made.filter fun (k,e) => isDone e && !done.any (·.1 == k)
-  let fns := out.fns ++ made.filter fun (k,_) => !out.fns.any (·.1 == k)
+  let done := done ++ LinkIndex.fresh Prod.fst Prod.fst done (made.filter (isDone ·.2))
+  let fns := out.fns ++ LinkIndex.fresh Prod.fst Prod.fst out.fns made
   let shapes := w.shapes.map (names.shape out)
   return ({out with
-    fns := (fns.filter fun (k,_) => !done.any (·.1 == k)) ++ done
-    shapes := out.shapes ++ shapes.filter fun f => !out.shapes.any (·.key == f.key)},⟨p,names,fills⟩)
+    fns := LinkIndex.fresh Prod.fst Prod.fst done fns ++ done
+    shapes := out.shapes ++ LinkIndex.fresh Shape.key Shape.key out.shapes shapes},⟨p,names,fills⟩)
 
 /-- Put the checked parts together, fillers before their users. -/
 def link (parts : List Part) : Err (World × List Placed) := do
@@ -190,12 +215,8 @@ structure Refused where
   /-- The holes that were left for what is wrong, and for what needs it. -/
   faults : List (World × Hole)
 
-/-- Check every module. When nothing fills a hole anywhere, the holes stay
-unknown and nothing can be run. Nothing is linked while a part is unfinished.
-With `diagnose`, the modules are read on after a refusal. -/
-def assessing (all : List Module) (diagnose : Bool) : Steps (Except Refused Built) := do
-  let all := oneName all
-  let parts ← splitting all diagnose
+/-- 検査済みの部品を並べ、未解決の穴を調べて結合する。 -/
+def assemble (all : List Module) (parts : List Part) : Steps (Except Refused Built) := do
   let specs := parts.filterMap (·.spec)
   let holes := openHoles all
   let parts ← order specs (parts.length+1) parts []
@@ -212,6 +233,14 @@ def assessing (all : List Module) (diagnose : Bool) : Steps (Except Refused Buil
   if let (p,x)::_ := holes then fail p s!"nothing fills {x}"
   let (w,placed) ← link parts
   return .ok ⟨{w with fillers := all.filterMap fun m => m.of.map (·,m.name)},[],trials,placed⟩
+
+/-- Check every module. When nothing fills a hole anywhere, the holes stay
+unknown and nothing can be run. Nothing is linked while a part is unfinished.
+With `diagnose`, the modules are read on after a refusal. -/
+def assessing (all : List Module) (diagnose : Bool) : Steps (Except Refused Built) := do
+  let all := oneName all
+  let parts ← splitting all diagnose
+  assemble all parts
 
 /-- The one builder that decides what is accepted. It stops at the first fault.
 To tell the others, `assessing` reads what was refused once more. -/
