@@ -17,7 +17,7 @@ theorem captureGap :
   have f : Formed {} (ctx lin) := .cons .nil (.univ (l := 1))
   have share : MayShare {} (ctx lin) ⟨reuse,.univ 1⟩ := by
     unfold MayShare; rw [ite_eq_left (by decide)]
-    exact ⟨_,⟨f,⟨_,.univ⟩,.refl,fun p => Compute.starSettled p (by simp [Compute.settled])⟩,trivial⟩
+    exact ⟨_,⟨f,⟨_,.univ⟩,.refl,fun p => Star.stable (allowGlobals := true) p (by simp [UK2.normal])⟩,trivial⟩
   let g := (⟨reuse,.univ 1⟩ : Binder) :: ctx lin
   have x := Joint.var (d := {}) (g := ctx lin) (h := ctx lin) (l := true) (i := 0)
     (b := ⟨lin,.univ 1⟩) rfl rfl
@@ -33,8 +33,8 @@ theorem captureGap :
     · right; rw [z]; rfl
   have inner := Joint.lam (a := .univ 0) (by simp [MayShare]) .univ y c
   have fn := Joint.lam (k := .once) share .univ inner (fun _ => ⟨by decide,by intro e; contradiction⟩)
-  have z := Joint.app fn .refl ⟨f,fn.project.1,fun p => Compute.starSettled p
-    (by simp [Compute.settled])⟩ (x := .var 0) (v := delta 0) (by rw [runEmpty]; exact x)
+  have z := Joint.app fn .refl ⟨f,fn.project.1,fun p => Star.stable (allowGlobals := true) p
+    (by simp [UK2.normal])⟩ (x := .var 0) (v := delta 0) (by rw [runEmpty]; exact x)
   simp only [UK2.subst,mapVars] at z
   refine ⟨?_,fun b => (by decide : ¬ YutaUsage.Fits lin (bill 0)) (b ⟨0,by decide⟩),
     .cons (.beta (.same _) (.same _)) ?_,fun ⟨_,j⟩ => captureDenied _ j.project.2⟩

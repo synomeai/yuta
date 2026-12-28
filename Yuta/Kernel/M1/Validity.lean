@@ -46,8 +46,8 @@ def LocalDeclarations (d : Env) :=
     ∀ r ∈ z.2.2.rows, (∀ t ∈ r.result, Fixed r.fields.length t) ∧
       LocalTel 0 (r.fields.map (Field.binding z.1))
 
-theorem stableOfSettled {n} (h : Compute.settled n = true) : StableForm n :=
-  fun r => Compute.starSettled r h
+theorem stableOfSettled {n} (h : UK2.normal true n = true) : StableForm n :=
+  fun r => Star.stable r h
 
 theorem stableUnique {a b} (j : Join a b) (l : StableForm a) (r : StableForm b) : a = b := by
   obtain ⟨_,p,q⟩ := j

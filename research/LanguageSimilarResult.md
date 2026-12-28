@@ -94,9 +94,9 @@ Library Main {
 
 - もとの再帰を `similarBy tryParts` とし、弱頭部への簡約後に `if tryParts a b then parts … else pure false` を使う。展開する名前の順序、深さの減らし方、`tick`、`compute` は変えていない。
 - `similar` は `retry` で、最初に `fun x y => blocks x == blocks y`、失敗時のみ `fun _ _ => true` を選ぶ。入れ子の比較の中で再試行しない。返す残り歩数は最後に実行した探索のもの。
-- `Tells.guard` は既存の `Tells.ite` と `Tells.pureFalse` から、任意の条件 c と命題 P について `Tells x P → Tells (if c then x else pure false) P` を導く。どちらの帰納証明でも `(partsTells ih _ _).guard` を渡すだけでよい。条件が成立する理由は不要。
+- `Tells.guard` は既存の `Tells.ite` と `Tells.pureFalse` から、任意の条件 c と命題 P について `Tells x P → Tells (if c then x else pure false) P` を導く。共通の帰納証明で `(congruent ih _ _).guard` を渡すだけでよい。条件が成立する理由は不要。
 - `retry_true` は任意の初期歩数 s で `(retry x y s).1 = true ↔ (x s).1 = true ∨ (y s).1 = true` を示す。したがって、元の部分比較か条件版のいずれかが成功する組は、合成後も成功する。これは計算結果についての定理で、実行機のメモリや時間の保証ではない。
-- `Tells.retry` はこの選言を消去する。それぞれの `similarByTells` が任意の探索条件について `Same` と `Agree` を示すので、両 `similarTells` は元の型のまま `.retry` で2つの証明を合わせられる。
+- `Tells.retry` はこの選言を消去する。`UK3.Names.similarTellsOf` は任意の探索条件について `similarByTells` を示し、両探索の証明を `.retry` で合わせる。Kernel では `Same`、Surface では `Agree` に適用する。
 
 `import Yuta.Surface.Agreement` に続けて各名に `#print axioms` を実行した。
 

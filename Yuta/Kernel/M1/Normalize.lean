@@ -7,7 +7,7 @@ open UK2 UK3 UK3.Compute
 
 /-- One traversal of the accessible evaluation graph. No runtime bound. Most
 types that a checker meets are normal already, and stay as they are. -/
-def nf (t : Expr) (sn : SN t) : Expr := if settled t = true then t else Direct.normalize t sn
+def nf (t : Expr) (sn : SN t) : Expr := if UK2.normal true t = true then t else Direct.normalize t sn
 
 -- Compatibility in proofs only. No old evaluator is run to construct nf.
 theorem computed {t} (sn : SN t) : ∃ n, computeAt n t = .ok (nf t sn) := by
@@ -16,7 +16,7 @@ theorem computed {t} (sn : SN t) : ∃ n, computeAt n t = .ok (nf t sn) := by
   unfold nf
   split
   · rename_i s
-    exact ⟨n,by rw [e,← starSettled (correct e).1 s]⟩
+    exact ⟨n,by rw [e,← Star.stable (correct e).1 s]⟩
   · exact ⟨n,by rw [Direct.agrees sn e]; exact e⟩
 
 theorem agrees {t u n} (sn : SN t) (e : computeAt n t = .ok u) : nf t sn = u := by

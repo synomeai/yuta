@@ -3,7 +3,7 @@ import Yuta.Kernel.M1.Normalize
 namespace M1.Total
 open UK2 UK3 UK3.Compute
 
-theorem reaches {t} (s : SN t) : Star t (nf t s) ∧ settled (nf t s) = true := by
+theorem reaches {t} (s : SN t) : Star t (nf t s) ∧ UK2.normal true (nf t s) = true := by
   obtain ⟨_,p⟩ := computed s
   exact correct p
 
@@ -18,7 +18,7 @@ theorem noSelf {t} (sn : SN t) : ¬ Red t t := by
 theorem nfSpec {t} (sn : SN t) : Normalizes t (nf t sn) := by
   obtain ⟨s,f⟩ := reaches sn
   refine ⟨s,fun u r => ?_⟩
-  cases stable r.par f
+  cases r.par.stable f
   exact noSelf (sn.reds s.reds) r
 
 theorem irreducibleFixed {t u} (i : Irreducible t) (s : Star t u) : t = u := by
@@ -52,7 +52,7 @@ theorem exactJoin {a b} (x : SN a) (y : SN b) :
     · exact .refl _
     · exact ⟨_,p,e.symm ▸ q⟩
   · intro j
-    exact .inr (unique (p.join.symm.trans (j.trans q.join)) u v)
+    exact .inr (Join.unique (p.join.symm.trans (j.trans q.join)) u v)
 
 theorem exactConversion {a b} (x : SN a) (y : SN b) :
     same a b x y = true ↔ Converts a b :=

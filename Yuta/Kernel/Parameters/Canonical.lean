@@ -6,7 +6,6 @@ for a constant without a body. Without such constants every closed term reaches
 a value, and a family without constructors has no closed term. -/
 namespace Param
 open UK2 UK3 Expr
-open UK3.Compute (settled headSettled)
 open M1.Total (reaches)
 
 /-- The term that decides the next step is the constant `k`. -/
@@ -73,7 +72,7 @@ theorem fires {key p m bs j xs n Ps ps} {rs : List Row} {row : Row} (routes : p.
   rw [dispatch arm route ((scopeOK scope).2.1.trans (by simpa using (instLength args).symm))]
   exact Option.some_ne_none _
 
-theorem valueOr (j : Types d g t a) (n : settled t = true) (e : g = []) :
+theorem valueOr (j : Types d g t a) (n : UK2.normal true t = true) (e : g = []) :
     Value d a t ∨ ∃ k, Waits k t ∧ (d.hole? k).isSome = true := by
   induction j using Types.rec (motive_2 := fun _ _ _ _ _ => True) (motive_3 := fun _ _ _ _ _ _ _ _ => True) with
   | var h => subst e; simp at h
@@ -87,22 +86,22 @@ theorem valueOr (j : Types d g t a) (n : settled t = true) (e : g = []) :
   | intro f r i => subst e; exact .inl (.intro f r i (.refl _))
   | conv _ v ih => exact (ih n e).imp_left (·.convert v)
   | app _ v _ ih =>
-    have stuck := headSettled _ n
-    simp only [settled,Bool.and_eq_true] at n
+    have stuck := headStable _ n
+    simp only [UK2.normal,Bool.and_eq_true] at n
     rcases ih n.1.2 e with w | ⟨k,w,h⟩
     · obtain ⟨_,_,rfl⟩ := (w.convert v).function
       simp [step] at stuck
     · exact .inr ⟨k,.app w,h⟩
   | split _ v _ _ ih =>
-    have stuck := headSettled _ n
-    simp only [settled,Bool.and_eq_true] at n
+    have stuck := headStable _ n
+    simp only [UK2.normal,Bool.and_eq_true] at n
     rcases ih n.1.1.2 e with w | ⟨k,w,h⟩
     · obtain ⟨_,_,_,rfl⟩ := (w.convert v).pair
       simp [step] at stuck
     · exact .inr ⟨k,.split w,h⟩
   | elim found routes arms _ v _ _ _ ms ih _ _ =>
-    have stuck := headSettled _ n
-    simp only [settled,Bool.and_eq_true] at n
+    have stuck := headStable _ n
+    simp only [UK2.normal,Bool.and_eq_true] at n
     rcases ih n.2 e with w | ⟨k,w,h⟩
     · obtain ⟨_,_,_,_,rfl,f,tag,args,_⟩ := (w.convert v).data
       subst e
