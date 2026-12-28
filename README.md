@@ -8,37 +8,42 @@ Yuta is a programming language for proving that code meets its specification, in
 
 - **Dependent types** let you express specifications as types and write programs and proofs in the same language.
 - **Linear types** let you require exactly one use of a resource, such as a memory block, at compile time.
-- **Separate specifications, implementations, and proofs** let you keep one `Spec` and provide a `Proof` for each `Impl`. See [two implementations of the same specification](Examples/Format).
+- **Referential transparency (in progress)** means replacing an expression with its value preserves program behavior. [Lean 4 proofs](research/SharedEvaluation.lean) establish conditions for sharing a computed value. The general proof for Yuta is still in progress.
 
-## Verified examples
+## Properties proved in Yuta
 
-| Example | What the proof guarantees |
+| Area | Guarantee under the linked specification and model |
 |---|---|
-| [Allocator](Examples/Allocator/Client.yuta) | When all nested allocations end, the memory map returns to its initial state. |
-| [Memory isolation](Examples/Allocator/Laws.yuta) | Writing to one live block leaves the contents of another unchanged. |
-| [Backward compatibility](Examples/Compatibility.yuta) | The new reader recovers every payload written by the old encoder. |
-| [Queue migration](Examples/Queue/Move.yuta) | Moving a queue to another implementation preserves item order. |
+| [Leak prevention](Examples/Allocator/Client.yuta) | When all nested allocation scopes end, the entire memory map returns to its initial state, including free space. |
+| [Memory isolation](Examples/Allocator/Laws.yuta) | Writing to one live block preserves the value read from another. |
+| [Memory use](Examples/CopyCost.yuta) | Copying n bits uses exactly n output cells. |
+| [Work](Examples/CopyCost.yuta) | Copying n bits takes exactly 2n reads and writes in total. |
+| [Correctness](Examples/CopyCost.yuta) | For every input bit string, the copy matches the input. |
+| [Backward compatibility](Examples/Compatibility.yuta) | The new reader recovers every message written by the old encoder. |
+| [Data migration](Examples/Queue/Move.yuta) | Migrating a queue preserves item order. Adding the same item to both versions preserves agreement. |
 | [Command authorization](Examples/SignedCommand.yuta) | If verified signatures are authentic and the signer signs only authorized commands, the receiver accepts only authorized commands. |
 
-## Proof status
+The copy model counts output cells, reads, and writes. It excludes peak process memory and elapsed time.
 
-Yuta is a research preview. The [Lean 4 proofs](research/SharedEvaluation.lean) cover sharing a computed value in a pure consumer. General referential transparency is still under study.
+## Future applications
 
-## Copying n bits
+These are proposed verification goals.
 
-[CopyCost.yuta](Examples/CopyCost.yuta) proves that the copy matches the input, takes exactly **2n reads and writes in total**, and uses **n output cells**. The model counts one read and one write per bit and excludes runtime overhead.
+| Area | Property to prove |
+|---|---|
+| Memory safety | A stale reference cannot read or write freed memory. |
+| Concurrency | No permitted schedule leads to deadlock. |
+| Crash recovery | After a power failure during a write, the system can restore the last committed state. |
+| Refactoring | The original and revised implementations produce identical outputs for every input the specification permits. |
+| AI-generated code | A generated implementation meets predefined correctness and memory requirements. |
 
-```text
-law work(xs: Bits): steps(copy(xs)) == twice(length(xs)) {
-  match xs { Nil => refl; Cons(b, r) => { rewrite work(r); refl }; }
-}
-```
+## Specifications, implementations, and proofs
 
-Add an extra read per bit and the output still matches, but the proof of `work` fails.
+You can keep a specification (`Spec`) fixed and write a proof (`Proof`) for each implementation (`Impl`). In the [file format example](Examples/Format), two implementations upgrade a V1 header to V2 while preserving the payload.
 
-## Try it
+## Build and verify
 
-Install [elan](https://github.com/leanprover/elan), then run the following commands.
+Yuta is a research preview. Install [elan](https://github.com/leanprover/elan), then run the following commands.
 
 ```sh
 git clone https://github.com/synomeai/yuta.git
@@ -48,4 +53,4 @@ lake build -q
 # checked
 ```
 
-[Language guide](docs/language.md) · [Kernel proofs](Yuta/Kernel/README.md) · [Documentation](docs/index.md) (mostly in Japanese)
+[Examples](Examples/README.md) · [Language guide](docs/language.md) · [Kernel proofs](Yuta/Kernel/README.md) · [Documentation](docs/index.md) (mostly in Japanese)
