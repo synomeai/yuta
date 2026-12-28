@@ -166,15 +166,5 @@ theorem replay_made {old ms all ps n b} (h : replayParts old ms = .ok (all,ps,n)
   rw [h]
   exact e
 
-structure Again where
-  modules : List Module
-  old : Hints
-  built : Built
-  approved : Approved (replay old) modules built
-
-theorem replay_checked (a : Again) :
-    a.built.owed = [] ∧ Reread.everything a.modules a.built = .ok () := a.approved.2
-
 #print axioms replay_made
-#print axioms replay_checked
 end Surface.Incremental

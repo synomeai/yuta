@@ -1,7 +1,7 @@
 import Yuta.Surface.Incremental.Session
 import Std.Internal.UV.System
 
-/-! 監視中だけ、検査を終えた世界をプロセス内に置く。時刻の単位は ns。 -/
+/-! 監視中だけ、承認した応答をプロセス内に置く。時刻の単位は ns。 -/
 namespace Surface.Incremental
 
 abbrev Run := ExceptT String IO
@@ -13,6 +13,7 @@ structure Trial where
   typeMisses : Nat := 0
   bodyHits : Nat := 0
   bodyMisses : Nat := 0
+  source : Option Origin := none
   pending : Option Previous := none
   work : Work := {}
   aux : Work := {}
@@ -52,43 +53,37 @@ def inspect (session : Option Session) (ms : List Module) : IO (Err (List Hole))
     return .ok holes
 
 def prepare (session : Option Session) (ms : List Module) : IO (Candidate ms) := do
-  let some trial := session | return fresh ms (build ms) rfl
+  let some trial := session | return ⟨build ms,rfl⟩
   let start ← IO.monoNanosNow
   let history := (← trial.get).history
-  if let some (⟨row,h⟩,other) := history.find ms then
-    let work : Work := {reused := count ms}
-    let now ← IO.monoNanosNow
-    trial.modify fun s => {s with work, history.older := other, pending := row.previous, whole := true, splitTime := now-start}
-    return h ▸ reuse row
-  let old := history.last.bind (·.previous)
+  let old := history.previous
   let all := oneName ms
   let batch := split old all
   let t ← IO.monoNanosNow
   let b := combine all batch.parts
   let u ← IO.monoNanosNow
   trial.modify fun s => {s with pending := batch.next, work := batch.work, splitTime := t-start, linkTime := u-t}
-  return fresh ms b (build_eq old ms).symm
+  return ⟨b,(build_eq old ms).symm⟩
 
 def finish (session : Option Session) {ms : List Module} (c : Candidate ms) (b : Built)
     (h : c.result = .ok b) : Run (CheckedWorld build ms) := do
   let some trial := session | return release (← MonadExcept.ofExcept (c.finish b h))
   let start ← IO.monoNanosNow
   let s ← trial.get
-  let batch := if s.enabled && !s.whole && b.owed.isEmpty then
+  let batch := if s.enabled && b.owed.isEmpty then
       s.history.memo.refresh b.world
     else {rows := s.history.memo}
-  let result := if s.enabled && !s.whole then
+  let result := if s.enabled then
       finishCached batch.rows build ms b (c.correct.trans h)
     else c.finish b h
   let stop ← IO.monoNanosNow
   trial.modify fun s => {s with readTime := stop-start}
   let out ← MonadExcept.ofExcept result
   trial.modify fun s =>
-    let row : Snapshot := ⟨ms,out.val,out.property,s.pending⟩
-    let older := if s.whole then s.history.older else s.history.last
     {s with history.memo := batch.rows, bodyHits := batch.hits, bodyMisses := batch.misses,
             typeHits := batch.typeHits, typeMisses := batch.typeMisses,
-            history.again := none, history.last := some row, history.older := older, history.others := s.inspected.reverse, accepted := some stop}
+            source := if s.enabled then origin ms out.val else none,
+            history.previous := remaining s.pending, history.others := s.inspected.reverse, accepted := some stop}
   return release out
 
 /-- 拒まれた候補からはメッセージも状態も引き継がず、通常経路に戻す。 -/
@@ -96,25 +91,14 @@ def attemptReplay (trial : Session) (ms : List Module) :
     IO (Option ((p : Builder) × CheckedWorld p ms)) := do
   let s ← trial.get
   let start ← IO.monoNanosNow
-  if let some a := s.history.again then
-    if h : a.modules = ms then
-      let stop ← IO.monoNanosNow
-      trial.set {s with whole := true, work := {reused := count ms}, accepted := some stop,
-                         splitTime := stop-start}
-      return some ⟨replay a.old,release ⟨a.built,h ▸ a.approved⟩⟩
-  let some base := s.history.last | return none
-  if (s.history.find ms).isSome then return none
-  let (prev,built) := match s.history.again with
-    | some a => (a.modules,a.built)
-    | none => (base.modules,base.built)
-  let before := prev.filter (·.of.isNone)
+  let some src := s.history.recent.head?.bind (·.source) | return none
+  let before := src.modules
   let after := ms.filter (·.of.isNone)
-  unless after.any (·.role == .library) && supports before after do return none
-  if !built.parts.isEmpty && decide (before = after) then return none
-  let w := ((built.parts.find? (·.part.spec.isNone)).map (·.part.world)).getD built.world
-  if (built.parts.isEmpty || (before.zip after).all (fun (a,b) => a.role != .spec || a.same b)) &&
-      !plausible w before after then return none
-  let old := hints w
+  unless supports before after do return none
+  if ms.length != after.length && decide (before = after) then return none
+  if (before.zip after).all (fun (a,b) => a.role != .spec || a.same b) &&
+      !plausible {base := src.base} before after then return none
+  let old := src.terms
   match h : replayParts old ms with
   | .error _ => return none
   | .ok (all,ps,plan) =>
@@ -127,11 +111,10 @@ def attemptReplay (trial : Session) (ms : List Module) :
       let batch := s.history.memo.refresh b.world
       let .ok out := finishCached batch.rows (replay old) ms b (replay_made h e) | return none
       let stop ← IO.monoNanosNow
-      let row : Again := ⟨ms,old,out.val,out.property⟩
       trial.set {s with
         history.memo := batch.rows, bodyHits := batch.hits, bodyMisses := batch.misses,
         typeHits := batch.typeHits, typeMisses := batch.typeMisses,
-        history.again := some row, history.others := [],
+        source := origin ms out.val, history.others := [],
         splitTime := t-start, linkTime := u-t, readTime := stop-u, accepted := some stop,
         kernelReused := plan.transferred, replayed := n, work := ⟨count ms - n,n,plan.probes⟩}
       return some ⟨replay old,release out⟩
