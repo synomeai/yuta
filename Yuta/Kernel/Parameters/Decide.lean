@@ -1,3 +1,4 @@
+import Yuta.Kernel.UK3.Similar
 import Yuta.Kernel.UK2.Sharing
 import Yuta.Kernel.Spec.Typing
 import Yuta.Kernel.Parameters.Schema
@@ -23,12 +24,26 @@ theorem nf_eq (t s) : M1.Total.nf t s = nf t s := by
     · rfl
   · rfl
 
+/-- Compare common subterms before normalizing both types. A failed
+comparison falls through to the complete decision procedure. -/
+private def byParts (x y : Expr) : Bool :=
+  (Names.similarBy (fun _ _ => true) Names.none_ 8 x y 16).1
+
+private theorem byParts_join {x y : Expr} (h : byParts x y = true) : Join x y := by
+  have reads : Names.Reads {} Names.none_ :=
+    ⟨fun k s => runGlobal s k, fun _ _ _ e => by cases e⟩
+  have yes : (Names.similar Names.none_ 8 x y 16).1 = true :=
+    (Names.retry_true ..).mpr (.inr h)
+  simpa only [Names.Same, SigMap.actId] using Names.similarTells reads 8 x y 16 yes
+
 def same (x y : Expr) (a : SN x) (b : SN y) : Bool :=
-  equal x y || equal (nf x a) (nf y b)
+  equal x y || byParts x y || equal (nf x a) (nf y b)
 
 @[csimp] theorem same_eq : @M1.Total.same = @same := by
   funext x y a b
-  simp only [M1.Total.same,same,nf_eq,equal_eq]
+  cases h : byParts x y with
+  | true => simp [same, h, (M1.Total.exactJoin a b).mpr (byParts_join h)]
+  | false => simp [M1.Total.same, same, h, nf_eq, equal_eq]
 end UK2.Shared
 
 namespace Param
