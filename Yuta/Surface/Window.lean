@@ -24,13 +24,30 @@ def input (all : List Module) : Option Input := do
 
 def ty (p : Param) := (p.ty.map Syn.text).getD ""
 def result (d : FnDecl) := (d.out.map Syn.text).getD ""
-def Input.values (i : Input) (t : String) : Option (List String) := do
-  let cs ← (i.data.find? (·.name == t)).bind (·.ctors)
-  guard (!cs.isEmpty && cs.all (·.fields.isEmpty))
-  return cs.map (·.name)
-
 def app (f : String) (xs : List String) :=
   if xs.isEmpty then f else f ++ "(" ++ ", ".intercalate xs ++ ")"
+
+-- Enumerate a finite constructor tree, bounding intermediate products
+-- before allocating them. The fuel rules out recursive types.
+private def enumerate (i : Input) : Nat → String → Option (List String)
+  | 0, _ => none
+  | n+1, t => do
+    let d ← i.data.find? (·.name == t)
+    guard (d.indices.isEmpty && d.tparams.isEmpty)
+    let cs ← d.ctors
+    guard (!cs.isEmpty)
+    let mut values := []
+    for c in cs do
+      let mut rows := [[]]
+      for q in c.fields.reverse do
+        let vs ← enumerate i n (ty q)
+        guard (vs.length * rows.length ≤ 256)
+        rows := vs.flatMap fun v => rows.map (v::·)
+      guard (values.length + rows.length ≤ 256)
+      values := values ++ rows.map (app c.name)
+    return values
+
+def Input.values (i : Input) := enumerate i i.data.length
 
 def casesOn (x : String) (arms : List (String × String)) :=
   "match " ++ x ++ " { " ++ String.join (arms.map fun (p,b) => p ++ " => " ++ b ++ "; ") ++ "}"
@@ -163,7 +180,8 @@ def direct (i : Input) : Option Proposal := do
     return define f (split f.params body)
   let proof ← i.laws.mapM fun l => do
     let .same _ a _ ← l.out | none
-    let (_,xs) ← unpack a
+    let (o,xs) ← unpack a
+    guard (obs.any (·.name == o))
     let mut body := "refl"
     for x in xs.drop 1 do
       if let some p := l.params.find? (·.name == x.text) then

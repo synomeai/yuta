@@ -50,6 +50,15 @@ def boundaries():
     code, out = yuta("fill", "$0", texts=[spec])
     assert code == 0 and "inside window class" in out and "not decided" in out
     assert yuta("$0", "$1", texts=[spec, out]) == (0, "checked")
+    nested = """Spec Maybe {
+      data Bit { L; H; } data Got { None; Is(Bit); } data X;
+      fn new: X; fn next(s: X): X; fn get(s: X): Got;
+      law first: get(new) == Is(L);
+      law later(s: X, v: Bit, h: get(s) == Is(v)): get(next(s)) == None;
+    }"""
+    code, out = yuta("fill", "$0", texts=[nested])
+    assert code == 0 and "inside window class" in out and "X(Got)" in out, out
+    assert yuta("$0", "$1", texts=[nested, out]) == (0, "checked")
     huge = source([(True, None, "abababab", "L")])
     code, out = yuta("fill", "$0", texts=[huge])
     assert code == 1 and "work limit reached" in out and "contradiction" not in out, out
