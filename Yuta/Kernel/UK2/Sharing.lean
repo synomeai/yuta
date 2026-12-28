@@ -1,3 +1,4 @@
+import Yuta.Kernel.UK2.Reuse
 import Yuta.Kernel.UK3.Substitution
 import Yuta.Kernel.UK2.Compute
 import Std.Data.HashMap.Basic
@@ -290,6 +291,19 @@ theorem run_eq (a f law d t) : run a f law d t = f d t := by
 def vars (f : Nat → Nat → Expr) := run
   {var := fun d i => if i < d then .var i else f d (i-d)} (mapVars f)
   (by intro d t; cases t <;> rw [mapVars] <;> rfl)
+
+/-- Keep the table traversal for large terms. On the tree, only rebuild
+ancestors of a variable whose image differs from the original variable. -/
+def varsFast (f : Nat → Nat → Expr) (d : Nat) (t : Expr) : Expr :=
+  if large t then
+    (value (transform {var := fun d i => if i < d then .var i else f d (i-d)}
+      (mapVars f) (by intro d t; cases t <;> rw [mapVars] <;> rfl) limit d t)).val
+  else (Reuse.visit f d t).getD t
+
+@[csimp] theorem varsFast_eq : @vars = @varsFast := by
+  funext f d t
+  unfold vars run varsFast
+  rw [Reuse.visit_eq]
 
 def shift (n : Nat) := vars (fun d i => .var (i+n+d)) 0
 
