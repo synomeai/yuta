@@ -98,7 +98,10 @@ def indirect (p : Plan) (args results : Nat) : M Nat := do
   let cs := p.source.toList.zipIdx.map fun (f,j) =>
     if j < p.ordinaryCount && f.params == args+1 && f.results == results then ([],Last.call (p.deep j) (vars n))
     else ([],Last.switch (.const 0) [])
-  let j ← emit p ⟨n,p.width,n+1,[.set n (.load (.var 0) 0)],.switch (.var n) cs⟩
+  -- call_indirect wraps the header to i32. Reserve the default arm for traps.
+  let j ← emit p ⟨n,p.width,n+2,[.set n (.load (.var 0) 0),
+    .set (n+1) (.bin .rem (.var n) (.const (2^32)))],
+    .switch (.var (n+1)) (cs ++ [([], .switch (.const 0) [])])⟩
   modify fun s => {s with dispatch := ((args,results),j)::s.dispatch}
   return j
 

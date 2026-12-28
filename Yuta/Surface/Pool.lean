@@ -159,48 +159,10 @@ def rename (ts : Types) (s : Facts) (ds : List Nat) (xs : List Operand) : Test F
       else unless t.scalar x do throw .use
   return t
 
-def blocks (ts : Types) : Nat → List Facts → List Ins → Test (List Facts)
-  | _,ss,[] => pure ss
-  | 0,_,_ => throw .join
-  | n+1,ss,i::is => do
-    let mut out := []
-    for s in ss do
-      match i with
-      | .switch w cs ds =>
-        unless s.scalar w do throw .use
-        for ((c,ys),j) in cs.zipIdx do
-          let next ← arm ts s w cs.length j
-          for t in ← blocks ts n [next] c do
-            out := (← rename ts t ds ys)::out
-      | _ => out := (← scan ts s i)::out
-      if out.length > 512 then throw .join
-    blocks ts n out is
-
 def finish (ts : Types) (s : Facts) (result : Row) (id : Nat) (xs : List Operand) : Test Facts := do
   let some f := ts.fns[id]?.join | throw .call
   unless f.result == result do throw .layout
   move ts.defs s f.args xs
-
-def paths (ts : Types) (id : Nat) (result : Row) :
-    Nat → Facts → List Ins → Last → Test (List (List Event))
-  | 0,_,_,_ => throw .join
-  | n+1,s,c,e => do
-    let mut logs := []
-    for t in ← blocks ts 4096 [s] c do
-      if let .switch w cs := e then
-        unless t.scalar w do throw .use
-        for ((a,b),j) in cs.zipIdx do
-          let next ← arm ts t w cs.length j
-          logs := (← paths ts id result n next a b) ++ logs
-      else
-        let u ← match e with
-          | .give xs => move ts.defs t result xs
-          | .again xs => finish ts t result id xs
-          | .call j xs => finish ts t result j xs
-          | _ => throw .indirect
-        unless u.roots.isEmpty do throw .use
-        logs := u.log.reverse :: logs
-    return logs
 
 structure Certificate where
   logs : List (List Event)
@@ -229,9 +191,101 @@ def validate (logs : List (List Event)) : Test Certificate := do
         exact ⟨es,hes,inList⟩⟩
   throw .certificate
 
-def localPlan (ts : Types) (id : Nat) (f : Body) (a : Signature) : Test Certificate := do
-  let s ← Facts.bindRow {} (List.range f.params) a.args
-  validate (← paths ts id a.result 1000 s f.code f.last)
+namespace Budget
+
+/-- A local refusal keeps its remaining balance. Only exhaustion returns none. -/
+abbrev Job := ExceptT Reason (StateT Nat Option)
+
+def pay (n : Nat := 1) : Job Unit := fun left =>
+  if n ≤ left then some (.ok (),left-n) else none
+
+def test (x : Test α) : Job α := fun left => some (x,left)
+
+def blocks (ts : Types) : Nat → List Facts → List Ins → Job (List Facts)
+  | _,ss,[] => pure ss
+  | 0,_,_ => throw .join
+  | n+1,ss,i::is => do
+    let mut out := []
+    for s in ss do
+      pay 1
+      match i with
+      | .switch w cs ds =>
+        unless s.scalar w do throw .use
+        for ((c,ys),j) in cs.zipIdx do
+          pay 1
+          let next ← test (arm ts s w cs.length j)
+          for t in ← blocks ts n [next] c do
+            pay 1
+            out := (← test (rename ts t ds ys))::out
+      | _ => out := (← test (scan ts s i))::out
+      if out.length > 512 then throw .join
+    blocks ts n out is
+
+def paths (ts : Types) (id : Nat) (result : Row) :
+    Nat → Facts → List Ins → Last → Job (List (List Event))
+  | 0,_,_,_ => throw .join
+  | n+1,s,c,e => do
+    let mut logs := []
+    for t in ← blocks ts 4096 [s] c do
+      pay 1
+      if let .switch w cs := e then
+        unless t.scalar w do throw .use
+        for ((a,b),j) in cs.zipIdx do
+          pay 1
+          let next ← test (arm ts t w cs.length j)
+          logs := (← paths ts id result n next a b) ++ logs
+      else
+        let u ← test <| match e with
+          | .give xs => move ts.defs t result xs
+          | .again xs => finish ts t result id xs
+          | .call j xs => finish ts t result j xs
+          | _ => throw .indirect
+        unless u.roots.isEmpty do throw .use
+        pay u.log.length
+        logs := u.log.reverse :: logs
+    return logs
+
+def plan (ts : Types) (id : Nat) (f : Body) (a : Signature) : Job Certificate := do
+  let s ← test (Facts.bindRow {} (List.range f.params) a.args)
+  let logs ← paths ts id a.result 1000 s f.code f.last
+  test (validate logs)
+
+def run (n : Nat) (job : Job α) : Test α :=
+  match job.run.run n with
+  | some (x,_) => x
+  | none => .error .join
+
+
+mutual
+def nodes : List Ins → Nat
+  | [] => 0
+  | i::is => one i + nodes is
+def one : Ins → Nat
+  | .switch _ cs _ => 1 + branches cs
+  | _ => 1
+def branches : (List (List Ins × List Operand)) → Nat
+  | [] => 0
+  | (c,_)::cs => 1 + nodes c + branches cs
+end
+
+mutual
+def tailNodes : Last → Nat
+  | .switch _ cs => 1 + endNodes cs
+  | _ => 1
+def endNodes : (List (List Ins × Last)) → Nat
+  | [] => 0
+  | (c,e)::cs => 1 + nodes c + tailNodes e + endNodes cs
+end
+
+def size (f : Body) := nodes f.code + tailNodes f.last
+
+def atRate (k : Nat) (ts : Types) (id : Nat) (f : Body) (a : Signature) : Test Certificate :=
+  run (k * size f) (plan ts id f a)
+
+end Budget
+
+/-- The optional owned version may be refused without dropping the ordinary one. -/
+def localPlan := Budget.atRate 512
 
 /-- Checked closures that return their captures in order. The declaration is
 made while translating the body. A hand-written flag alone has no authority. -/

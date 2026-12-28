@@ -187,6 +187,10 @@ end
 
 /-! ### The end of a function -/
 
+/-- Reserved direct calls must stay in the instruction stream. They use
+their own ABI and do not take a recursion budget or continuation. -/
+def Helper.first := 2^32
+
 def putFor (ds : List Nat) (ys : List Operand) : Operand → Operand
   | .var i => ((ds.zip ys).lookup i).getD (.var i)
   | x => x
@@ -196,7 +200,10 @@ def ending (depth id : Nat) (code : List Ins) (rets : List Operand) : List Ins �
   match depth with
   | 0 => (code,.give rets)
   | depth+1 => match code.getLast? with
-    | some (.call ds j xs) => if rets == ds.map .var then (code.dropLast,if j == id then .again xs else .call j xs) else (code,.give rets)
+    | some (.call ds j xs) =>
+      if j < Helper.first ∧ rets == ds.map .var then
+        (code.dropLast,if j == id then .again xs else .call j xs)
+      else (code,.give rets)
     | some (.callPtr ds p xs) => if rets == ds.map .var then (code.dropLast,.callPtr p xs) else (code,.give rets)
     | some (.switch w cs ds) => (code.dropLast,.switch w (cs.map fun (c,ys) => ending depth id c (rets.map (putFor ds ys))))
     | _ => (code,.give rets)
@@ -348,7 +355,6 @@ inductive Helper where
 
 namespace Helper
 def all : List Helper := [cons,near,scan,rest,before,beforeNew,min]
-def first := 2^32
 def id (h : Helper) : Nat := first + all.idxOf h
 def at? (i : Nat) : Option Helper := if first ≤ i then all[i-first]? else none
 /-- How many words it takes and gives. -/

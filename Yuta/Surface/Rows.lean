@@ -122,7 +122,7 @@ def backOne (s : Opened) : Ins → List Ins × Opened
         x == .var r.piece && a == .var (r.piece+1) && e == r.stop &&
         (!r.exclusive || !s.given.contains r.start)
       match same with
-      | some r => ([.set p (.bin .add r.start (.const 0)),.set q (.bin .add e (.const 0))],{s with given := r.start::s.given})
+      | some r => ([.set p (.bin .add r.start (.const 0)),.set q (.bin .add e (.const 0))],{s with given := s.given.insert r.start})
       | none =>
         let free := if near then (s.opened.find? fun r =>
           r.exclusive && !s.given.contains r.start).map (·.start) else none
@@ -138,20 +138,17 @@ def backCases (s : Opened) : List (List Ins × List Operand) → List (List Ins 
   | (c,xs)::cs =>
     let (c,t) := back s c
     let (cs,given) := backCases s cs
-    ((c,xs)::cs,t.given ++ given)
+    ((c,xs)::cs,(t.given ++ given).eraseDups)
 end
 
-/-- The same at the end. A helper that is called last is called and then its result given. -/
-def backLast (depth next : Nat) (d : Opened) (code : List Ins) (e : Last) : List Ins × Last :=
+/-- Restore opened rows along the selected path, including the last block. -/
+def backLast (depth : Nat) (d : Opened) (code : List Ins) (e : Last) : List Ins × Last :=
   match depth with
   | 0 => (code,e)
   | depth+1 =>
-    let (code,e) : List Ins × Last := match e with
-      | .call id xs => if id ≥ Helper.first then (code ++ [.call [next,next+1] id xs],.give [.var next,.var (next+1)]) else (code,e)
-      | _ => (code,e)
     let (code,d) := back d code
     match e with
-    | .switch w cs => (code,.switch w (cs.map fun (c,e) => backLast depth next d c e))
+    | .switch w cs => (code,.switch w (cs.map fun (c,e) => backLast depth d c e))
     | e => (code,e)
 
 /-! ### Check the operands before restoring opened heads -/
@@ -189,28 +186,24 @@ def arms (d : Opened) : List (List Ins × List Operand) → Bool
   | (c,_)::cs => block d c && arms d cs
 end
 
-def materialize (next : Nat) (code : List Ins) : Last → List Ins
-  | .call i xs => if i ≥ Helper.first then code ++ [.call [next,next+1] i xs] else code
-  | _ => code
-
-def checkLast (depth next : Nat) (d : Opened) (code : List Ins) (t : Last) : Bool :=
+def checkLast (depth : Nat) (d : Opened) (code : List Ins) (t : Last) : Bool :=
   match depth with
   | 0 => true
-  | k+1 => block d (materialize next code t) &&
+  | k+1 => block d code &&
     match t with
     | .switch _ cs =>
       let d := code.foldl advance d
-      cs.all fun (c,e) => checkLast k next d c e
+      cs.all fun (c,e) => checkLast k d c e
     | _ => true
 
 end Audit
 
-def audit (b : Body) (info : IR.Info := {}) := Audit.checkLast 1000 b.locals {views := info.rows} b.code b.last
+def audit (b : Body) (info : IR.Info := {}) := Audit.checkLast 1000 {views := info.rows} b.code b.last
 
 def checkedBack (b : Body) (info : IR.Info := {}) : Body :=
   if audit b info then
-    let (code,last) := backLast 1000 b.locals {views := info.rows} b.code b.last
-    {b with code, last, locals := b.locals+2}
+    let (code,last) := backLast 1000 {views := info.rows} b.code b.last
+    {b with code, last}
   else b
 
 /-! ### How long the tests stay the same -/
@@ -358,7 +351,7 @@ def renameEnds (s : Names) : List (List Ins × Last) → List (List Ins × Last)
 end
 
 /-- How many steps go the way: code that gives it, from the variable `next` on. -/
-def count (names : Names) (a e next : Nat) (us : List Until) : Option (List Ins × Nat × Operand × IR.Kinds) := do
+def count (locals : IR.Kinds) (names : Names) (a e next : Nat) (us : List Until) : Option (List Ins × Nat × Operand × IR.Kinds) := do
   let stops := (us.flatMap fun | .bytes xs => xs.map (·.under names) | _ => []).eraseDups
   let row := [(Operand.var a).under names,(Operand.var e).under names]
   let first ← match stops with
@@ -371,12 +364,25 @@ def count (names : Names) (a e next : Nat) (us : List Until) : Option (List Ins 
   for k in (us.filterMap fun | .zero k => some k | _ => none).eraseDups do
     code := code ++ [.call [n+1] Helper.min.id [.var n,(Operand.var k).under names]]
     n := n+1
+  let mut counts := (List.range (n+1-next)).map fun i => (next+i,IR.Kind.num)
   for u in us do
     if let .fixed c w j m := u then
-      code := renames names c ++ [.switch (w.under names) ((List.range m).map fun i => if i == j then (code,[.var n]) else ([],[.const 0])) [n+1]]
-      n := n+1
-  -- rest, scan, min and their joins all return unrestricted counts.
-  let counts := (List.range (n+1-next)).map fun i => (next+i,IR.Kind.num)
+      -- The original path still binds these locals. Copy the dependency
+      -- graph into fresh slots, sharing repeated operands of this test.
+      let mut subst := names
+      let mut copied := []
+      let mut dst := n+1
+      for ins in c do
+        let .set v e := ins | none
+        if (subst.lookup v).isSome then continue
+        let k ← locals.lookup v
+        copied := Ins.set dst (e.under subst) :: copied
+        counts := (dst,k)::counts
+        subst := (v,.var dst)::subst
+        dst := dst+1
+      code := copied.reverse ++ [.switch (w.under subst) ((List.range m).map fun i => if i == j then (code,[.var n]) else ([],[.const 0])) [dst]]
+      counts := (dst,.num)::counts
+      n := dst
   return (code,n+1,.var n,counts)
 
 /-- The parameters after `n` steps. -/
@@ -439,7 +445,7 @@ where
     let leaps := all.filterMap fun way => match way.tail,way.last with | [],.again xs => along way xs | _,_ => none
     if !leaps.isEmpty then
       let (code,next,names,kinds) := leaps.foldl (init := (([] : List Ins),f.locals,([] : Names),info.locals)) fun (code,next,names,kinds) (a,z,steps,us,_) =>
-        match count names a z next us with
+        match count info.locals names a z next us with
         | none => (code,next,names,kinds)
         | some (c,next,n,counts) =>
           let (more,next,names,decls) := advanceIfNonzero names n steps (alone a) a next
@@ -454,7 +460,7 @@ where
         if h != Helper.cons.id && h != Helper.near.id then none
         let (a,z,steps,us,piece) ← along way xs
         if x != .var piece then none
-        let (code,next,n,counts) ← count [] a z f.locals us
+        let (code,next,n,counts) ← count info.locals [] a z f.locals us
         let (more,next,names,decls) := after [] n steps (alone a) a next
         let put := if h == Helper.near.id && !alone a then Helper.beforeNew else Helper.before
         let new := (List.range rs.length).map (next+3+·)
