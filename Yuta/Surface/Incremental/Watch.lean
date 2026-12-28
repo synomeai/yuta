@@ -12,6 +12,7 @@ structure Trial where
   work : Work := {}
   aux : Work := {}
   inspected : List (Entry Choose.inspect) := []
+  kernelReused : Nat := 0
   replayed : Nat := 0
   whole : Bool := false
   parseTime : Nat := 0
@@ -110,7 +111,7 @@ def attemptReplay (trial : Session) (ms : List Module) :
       trial.set {s with
         history.again := some row, history.others := [],
         splitTime := t-start, linkTime := u-t, readTime := stop-u, accepted := some stop,
-        replayed := n, work := ⟨count ms - n,n,plan.probes⟩}
+        kernelReused := plan.constants, replayed := n, work := ⟨count ms - n,n,plan.probes⟩}
       return some ⟨replay old,release out⟩
 
 def collect (files : List String) : IO Files :=
@@ -154,7 +155,7 @@ def watch (paths : List String) (script enabled : Bool)
     let total := s.accepted.getD endTime - start
     let rss := (← Std.Internal.UV.System.getrusage).maxRSS
     (← IO.getStderr).flush
-    IO.println s!"@watch {code} total {total} parse {s.parseTime} split {s.splitTime} link {s.linkTime} read {s.readTime} checked {s.work.checked} reused {s.work.reused} probes {s.work.probes} parsed {s.parsed} whole {s.whole} auxChecked {s.aux.checked} auxReused {s.aux.reused} replayed {s.replayed} rows {history.rows} elapsed {endTime-start} rss {rss}"
+    IO.println s!"@watch {code} total {total} parse {s.parseTime} split {s.splitTime} link {s.linkTime} read {s.readTime} checked {s.work.checked} reused {s.work.reused} probes {s.work.probes} parsed {s.parsed} whole {s.whole} auxChecked {s.aux.checked} auxReused {s.aux.reused} replayed {s.replayed} kernelReused {s.kernelReused} rows {history.rows} elapsed {endTime-start} rss {rss}"
     stdout.flush
   return 0
 

@@ -7,16 +7,23 @@ structure Hint where
   decl : FnDecl
   info : FnInfo
   body : UK2.Expr
+  saved : Option OneContext.Constant
 
 abbrev Hints := Std.HashMap String Hint
 
 def hints (w : World) : Hints := Id.run do
   let globals : Std.HashMap String UK2.Source := Std.HashMap.ofList (w.env.globals.map fun g => (g.name,g.source))
+  let mut after := w.env.kernel
+  let mut certs : Std.HashMap String OneContext.Constant := {}
+  for (i,_,before) in w.env.log do
+    if let .const name .. := i then
+      if let some c := after.module.constant? then certs := certs.insert name c
+    after := before
   let mut out : Hints := {}
   for (k,e) in w.fns do
     let .done f := e.state | continue
     let some (UK2.Source.definition t) := globals[k]? | continue
-    out := out.insert k ⟨e.decl,f,t⟩
+    out := out.insert k ⟨e.decl,f,t,certs[k]?⟩
   return out
 
 /-- 名前の増減、型の宣言、可視性の変更には慎重にする。末尾への追加は許す。 -/
@@ -69,6 +76,22 @@ theorem select_bound (old : Hints) (dirty : Std.HashSet String) (xs : Functions)
     cases h : eligible old dirty k e <;>
       simp [selectRows,h] at * <;> omega
 
+/-- 候補の各行に核の判断を付けられるのは一つまで。残りは通常の追加を行う。 -/
+def Plan.constants (p : Plan) := (p.rows.filter (·.2.saved.isSome)).length
+
+theorem kernel_bound (old : Hints) (dirty : Std.HashSet String) (xs : Functions) :
+    let p := selectRows old dirty xs
+    p.constants ≤ p.rows.length ∧
+    xs.length - p.constants = p.fresh + (p.rows.length - p.constants) ∧
+    p.probes + p.rows.length + p.constants ≤ 3 * xs.length := by
+  let p := selectRows old dirty xs
+  have le : p.constants ≤ p.rows.length := List.length_filter_le _ _
+  have ⟨a,b,_,c⟩ := select_bound old dirty xs
+  dsimp only [p] at *
+  omega
+
+#print axioms kernel_bound
+
 /-- 短絡評価で最初の変更名まで調べる。 -/
 def refProbes (dirty : Std.HashSet String) : List String → Nat
   | [] => 0
@@ -102,7 +125,7 @@ theorem skip_dirty {old dirty k e h} (ok : eligible old dirty k e = some h) :
 def visit (selected : Hints) (k : String) (e : FnEntry) : M Bool := do
   if let some h := selected[k]? then
     if let some ⟨_,_,_,.pending,_⟩ := (← get).fns.lookup k then
-      discard <| Surface.finish k e.decl h.info.names h.info.ty h.body
+      discard <| Surface.finish k e.decl h.info.names h.info.ty h.body false h.saved
       return true
   discard <| demand e.decl.pos k []
   return false

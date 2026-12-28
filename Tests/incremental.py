@@ -120,6 +120,7 @@ once = lib.replace("a(x:", "a(once x:")
 more = once[:-1] + " fn extra: B { c } }"
 r = sequence([(x,) for x in [lib,body,lib,once,more,more.replace("{ c }","{ bad }"),more]],["L.c"])
 assert [v[0][1].strip() for v in r] == ["A","Z","A","A","A","","A"], r
+assert [int(r[i][1]["kernelReused"]) for i in [1,3,4]] == [1,1,1], r
 assert [int(r[i][1]["replayed"]) for i in [1,3,4]] == [3,2,4], r
 assert r[-1][1]["whole"] == "true"
 assert int(sequence([good,changed])[1][1]["replayed"]) == 2
