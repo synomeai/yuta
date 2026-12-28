@@ -1,0 +1,21 @@
+// A wrong code never opens a locked safe. An open safe stays open until locked.
+Spec Lock {
+  data Code { Red; Blue; Green; }
+  data Bolt { Locked; Open; }
+  data Safe;
+  fn create(c: Code): Safe;
+  fn enter(c: Code, s: Safe): Safe;
+  fn lock(s: Safe): Safe;
+  fn bolt(s: Safe): Bolt;
+  law secure(c: Code): bolt(create(c)) == Locked;
+  law right(c: Code): bolt(enter(c, create(c))) == Open;
+  law wrong: bolt(enter(Blue, create(Red))) == Locked;
+  law wrong2: bolt(enter(Green, create(Red))) == Locked;
+  law wrong3: bolt(enter(Red, create(Blue))) == Locked;
+  law wrong4: bolt(enter(Green, create(Blue))) == Locked;
+  law wrong5: bolt(enter(Red, create(Green))) == Locked;
+  law wrong6: bolt(enter(Blue, create(Green))) == Locked;
+  law stays(s: Safe, c: Code, h: bolt(s) == Open): bolt(enter(c, s)) == Open;
+  law closed(s: Safe): bolt(lock(s)) == Locked;
+  law remembers(c: Code): bolt(enter(c, lock(enter(c, create(c))))) == Open;
+}
