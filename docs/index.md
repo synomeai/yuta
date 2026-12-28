@@ -105,4 +105,4 @@ git switch --detach archive/before-proof-cleanup   # 当時のコマンドを動
 
 ## 研究フォルダ
 
-[案内](../research/README.md)　ノート、実験、スクリプトを種類から探す。[CS・T〜Z の研究総覧](../research/notes/csz/README.md)、[基礎研究の索引](../research/foundations/README.md)、[統合レビュー](../research/foundations/review.md)
+[案内](../research/README.md)　research の証明と反例を、理論の順に読む。[CS・T〜Z の研究総覧](../research/PrinciplesBoundaryOverview.md)、[基礎研究の索引](../research/EarlyFoundations.md)、[統合レビュー](../research/EarlyFoundationsReview.md)

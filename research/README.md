@@ -1,154 +1,85 @@
 # research の案内
 
-研究の結論から探すときは [研究・開発索引](../docs/index.md) を参照してください。ここではファイルの種類から探せます。ノートに `docs/b32h.md` のようにリンクなしで書いてあり、`docs/` にない文書は、タグ `archive/old-docs` で読めます([読み方と、残した結論](../docs/history/archived-docs.md))。
+yuta の規則と保証について調べた、証明、反例、実験の記録。`yuta` はここのファイルを使わない。今の `yuta` で何が証明されているかは[理論の地図](../docs/theory.md)、仮説ごとの判定は[仮説と検証結果の一覧](../docs/hypotheses.md)にある。ここでは、その背景を理論の順に説明する。
 
-`yuta` はここの Lean を使わない。`lake build Research` で検査できる。
+## 探し方
 
-| 場所 | 内容 |
+ファイルはフォルダーに分けず、名前の先頭の語で分けている。同じ話の説明(`.md`)と証明(`.lean`)は、名前順に並べると隣に来る。
+
+| 先頭の語 | 答える問い |
 |---|---|
-| `*.lean` | 単独の模型。文書が根拠にしているもの |
-| `UK2/`、`UK25/`、`UK3/`、`M1/`、`Parameters/` | [核](../Yuta/Kernel/README.md)と同じ名前のフォルダのうち、今の証明が使わない定理と試験 |
-| `kernel/` | [核](../Yuta/Kernel/README.md)から分けた、`yuta` も今の核の証明も使わない部分。以前の検査器(`UK2.Request.check`、`UK3.weave`、`M1.Total.accept`)とその証明。`import Yuta.Kernel.X` の残りを同じ名前の `research.kernel.X` に置く |
-| `UK35/`、`UK4/`、`UKModel/`、`YutaRun/` | 一階の関数のコンパイラとその正しさの証明、検査済みの項の再利用 |
-| `CSZ/`、`B64D/` | 要求、資源、状態の模型 |
-| `Recovery/` | 中断、再送、取消、途中からの再開、進行性の模型。UK より前の証明から戻した |
-| `Frames/` | 資源を分け合う部品の一般論と反例。UK より前の証明から戻した |
-| `Copyable/` | 複製できる型の判断の、前の規則との同値(UK-H51) |
-| `tests/` | 上の定理の試験と反例探し |
-| [foundations](foundations/README.md) | 基礎研究の Python とノート |
-| [notes](#ノート) | 実験の説明と判断の記録 |
-| `scripts/` | Python の有限探索と計測。リポジトリ直下から実行する |
-| `data/` | 計測結果の CSV |
+| [`Principles`](#1-規則は何から出るか) | 規則は、どこまで少ない原理から導けるか |
+| [`Resources`](#2-1回だけ使うはどこから来るか) | 「1回だけ使う」などの規則は何から決まるか |
+| [`Checker`](#3-検査を通ると何が言えるか) | 検査を通ると何が保証されるか |
+| [`Holes`](#4-書きかけのプログラムに何が足りないか) | 書きかけのプログラムに、あと何が必要か |
+| [`Exchange`](#5-何が同じなら部品を交換できるか) | 何が同じなら、部品を交換できるか |
+| [`Meaning`](#6-書いた通りの意味になるか) | 書いたプログラムと計算の結果は一致するか |
+| [`Execution`](#7-機械で動かしても同じか) | 機械で動かしても結果は同じか |
+| [`World`](#8-外の世界があっても約束を守れるか) | ファイル、通信、中断があっても約束を守れるか |
+| [`Language`](#9-書き方と検査の改良) | 書き方、診断、検査の速さをどう直したか |
+| [`Early`](Early.md) | 今の核より前に何を試したか |
 
-## ノート
+`scripts/` には、反例探しと計測の Python、その入力の `.yuta`、計測結果がある。リポジトリの直下から実行する。Lean は `lake build Research` で検査できる。
 
-### CS・T〜Z 系列　部品の境界、資源、統合
+## 理論の筋道
 
-[研究総覧](notes/csz/README.md)から、[構成と変更](notes/csz/construction/README.md)、[型と資源](notes/csz/resources/README.md)、[統合](notes/csz/integration/README.md)の各ノートへ進める。Lean は `CSZ/`、有限探索は `scripts/` にある。
+前提は、項の構文、依存する文脈、型と使用量の判断、置換、簡約である。はじめの2節でこの前提を減らせるかを調べ、3節で検査が保証することを示し、その後で部品、意味、実行、外の世界へ広げる。
 
-### 計算の意味
+### 1. 規則は何から出るか
 
-- [yuta の計算を何によって同一視するか](notes/computation.md)　原文、核、機械の計算を、型のある項とその使い方で結ぶ。[Computation.lean](Computation.lean)
-- [通常の受理からどこまで意味保存が従うか](notes/c3.md)　UK-H59。受理だけでは足りない2つの反例と、閉じた呼び出しごとの検査器。[C3.lean](C3.lean)
-- [受理された世界を1回照合して、多数の呼び出しを保証する](C3/acceptance.md)と、その[続報](C3/progress.md)　UK-H59 の続編。全入口の照合、停止、リンク後への持ち越しと、成り立たない主張の反例
+- **言えること。** 型、資源、計算の判断は、どれも「局所規則で閉じた最小の集合」として作り直せる([説明](PrinciplesClosure.md))。計算を起こす規則は3つで、簡約できる19の位置は構文から決まる([説明](PrinciplesRules.md))。文脈、判断、置換、簡約から、利用、合成、交換の法則を導ける([説明](PrinciplesDerive.md))。
+- **言えないこと。** 局所規則そのものは決まらない。対の要素を渡す順番を変えると、型も使用量も同じまま結果だけが違う例がある。どの実装を公開名に割り当てるかや、運用の方針も決まらない。
+- **ほかに。** 4つの概念のうち[どれが他から復元できるか](PrinciplesPrimitive.md)、[証明を使い回すために残す区別](PrinciplesSemanticType.md)、[数学的な前提](PrinciplesPremises.md)、[既存研究との重複と未解決点](PrinciplesOpenQuestions.md)。[docs/principles.md](../docs/principles.md) の主張と証明の対応は [PrinciplesIndex.lean](PrinciplesIndex.lean) が検査する。
 
-### 部品をつなぐ
+### 2. 「1回だけ使う」はどこから来るか
 
-- [同じ Spec を何回でも埋める](Instances/README.md)　UK-H62。`use` ごとに埋め方を選ぶ設計と、[反例と証明](Instances/RESULT.md)。
-- [道具の約束を、起きたことの記録で言う](Record/README.md)　UK-H41 の続き。`Careful` の[証明と反例](Record/RESULT.md)、写し、wc、grep を1つの形 `Flow` で埋めたもの。
-- [文脈・判断・置換・簡約からどこまで導けるか](Four/README.md)　UK-H64。交換、部分適用、要求の分解をこの4つから導く定理と、導けないもの(公開名、解の選択、運用方針)の反例
-- [文脈・判断・置換・簡約のうち何を原始とするか](Primitive/README.md)　UK-H65。4つのどれが他の観測から一意に復元できるかと、復元できない場合の反例
-- [yuta の規則と観測をどこまで削れるか](Foundation/README.md)　UK-H66。一段簡約は3つの根の規則と、構文から作る19の位置で足りる。型と資源の規則を引数として `TermOK` と `Built` を組み直す。決めた観測と操作を保つ最も粗い状態の区別。Lean、`yuta` は変えない。
-- [型・資源・計算を1つの原理で導けるか](Closure/README.md)　UK-H67。全部の判断を局所規則の最小閉包として組み直す。配線の順とモードの選び方は決まらない。
-- [何が同じなら、何を交換できるか](PublicSame/README.md)　UK-H68。`compare` と `exchange` の条件。開始からの動きが同じでも移行できない例と、移行がある必要十分条件。
-- [何を一緒に移せば、使い方を保てるか](ContextExchange/README.md)　UK-H69。一般の Spec の交換と再利用。値や型ごとに確かめるだけでは足りない反例。
-- [資源は何から出るか](ResourceOrigin/README.md)　UK-H70。変数への経路を5つに分ければ、使用の判断を組み直せる。
-- [文脈と置換から局所規則はどこまで決まるか](StructuralOrigin/README.md)　UK-H71。置換で閉じる使用回数の許可の完全な分類。
+- **言えること。** 変数への経路を数え、許す配線を決めれば、使用の判断を組み直せる。許可だけを問うなら5つの区別で足りる([説明](ResourcesPath.md))。1種類の位置で置換と両立する使用回数の許可は、完全に分類できた([説明](ResourcesSubstitution.md))。
+- **言えないこと。** 捨ててよいか、複製してよいかは、置換の法則だけからは決まらない。言語が選ぶ。
+- **ほかに。** [型と資源のノートの総覧](ResourcesOverview.md)、[所有権の発行](ResourcesOwnership.md)、部品どうしで資源を分け合う一般論と反例(`ResourcesFrame*.lean`)、複製できる型の判断(`ResourcesCopy*.lean`)。
 
-### K 系列　論理核の実験
+### 3. 検査を通ると何が言えるか
 
-- [K1　型から参照したら、権限を使ったことになるか](notes/k/k1.md)
-- [K1b　型の中で権限に何度言及しても、消費は一度にできるか](notes/k/k1b.md)
-- [K2 の前に何を核に残すか](notes/k/k1cde.md)
-- [K3 前の反例探索　消去されるクロージャと β 簡約](notes/k/k2-counterexamples.md)
-- [K3 前の確認　何を保存するか](notes/k/k3-boundaries.md)
-- [K3e　弱頭評価と消去の対応](notes/k/k3-head.md)
-- [K4b　取得を一度だけ実行し、結果を共有する](notes/k/k4-acquisition.md)
-- [K4i〜K4l　割り当てに失敗しても元の権限を返せるか](notes/k/k4-linked.md)
-- [K4a　何を再利用するのか](notes/k/k4-reuse.md)
-- [K4c〜K4h　取得の履歴、残る資源、失敗時の引き渡し](notes/k/k4-stateful.md)
-- [K5　検査した操作を実行し、提供者を交換する](notes/k/k5.md)
-- [K6 続編　依存対をいつ取得し、いつ開くか](notes/k/k6-binding.md)
-- [K6　取得した対を受け手に渡して解放する](notes/k/k6-handoff.md)
-- [K6　長さ付きバッファを一つの値として渡す](notes/k/k6.md)
-- [K6a　長さによる分岐と線形資源](notes/k/k6a.md)
-- [K6b〜K6e　取得した値を安全に渡すために必要な規則](notes/k/k6bcde.md)
-- [K8.2〜K9　拒否された操作を安全に再試行する](notes/k/k9.md)
-- [K4.5d　部品の差し替えで何が壊れるか](notes/k/k45d.md)
-- [K4.6a　提供者を決めずに移行処理を検査する](notes/k/k46a.md)
-- [K4.6b　書き手を交換しても利用側の保証を保てるか](notes/k/k46b.md)
-- [K4.6c　抽象型を含む部品の交換](notes/k/k46c.md)
-- [K4.6d　同じ仕様を複数回使うときの結合](notes/k/k46d.md)
-- [K4.6e　証明を共有するときの線形資源](notes/k/k46e.md)
-- [K4.6f　内部状態の異なるストアを交換する](notes/k/k46f.md)
-- [K7.0a〜d　対を分けると所有権も分かれるか](notes/k/k70.md)
-- [K7.1　消去後にも借用を終えられるか](notes/k/k71.md)
-- [K7.2　回収の返り値を使わないとき、何を残すか](notes/k/k72.md)
-- [K7.3　型付き置換と線形な対の分解](notes/k/k73.md)
-- [K7.4　正しさはどこまで普通の型として書けるか](notes/k/k74.md)
-- [K7.5　分岐と帰納法をどこに置くか](notes/k/k75.md)
-- [K7.6　添字付き構築子の最小規則と七つの仮説](notes/k/k76.md)
-- [K7.7　借用の回収を例に、実装を交換できる条件を調べる](notes/k/k77.md)
-- [K7.8　独立した部品を結合し、交換し、更新する条件](notes/k/k78.md)
-- [K7.9　独立して検証した部品に誰が権限を渡すか](notes/k/k79.md)
-- [K8.0　操作を置換すると、継続の線形性は保たれるか](notes/k/k80.md)
-- [K8.1　公開操作を、別の添字体系を持つ実装に置き換える](notes/k/k81.md)
-- [K9.1a〜e　帰納族の実装前に決めること](notes/k/k91-next.md)
-- [K9.1　帰納型の最小原理](notes/k/k91.md)
-- [K9.2　同じプログラムを実行し、性質を検査する](notes/k/k92.md)
-- [K9.3a〜f　部品を交換しても上位の証明を使えるか](notes/k/k93-next.md)
-- [K9.3　宣言を共有しながら実装を交換する](notes/k/k93.md)
-- [K9.4　宣言環境と置換の保存条件](notes/k/k94.md)
-- [K9.5g〜i　起動できる入力、クロージャの捕捉、置換との対応](notes/k/k95-next.md)
-- [K9.5a〜f　型付き置換と実行環境による結合](notes/k/k95.md)
-- [K9.6　部品を交換できる小さな Key-Value Store](notes/k/k96.md)
-- [K9.7　局所証明から利用側全体の保証を導く](notes/k/k97.md)
-- [K9.8a〜d　実装と証拠を共通の穴に入れる](notes/k/k98.md)
-- [K9.8d.1〜4　共通の補完器で正しい候補を残しながら重複作業を減らす](notes/k/k98d.md)
-- [K9.9a・c・e　要求を固定し、実装と根拠を一緒に構築する](notes/k/k99.md)
-- [K10.1a〜e　仕様・実装・証明のどこを自動で補えるか](notes/k/k101-pilot.md)
-- [K10.2f　公開契約を通して利用側の証明を再利用する](notes/k/k102f.md)
-- [K10.6 追試　型に依存しても、権限を消費しないために](notes/k/k106-phases.md)
-- [消費ゼロの独立候補　置換と部品交換の境界](notes/k/k106-zero-boundaries.md)
-- [K10.6　消費ゼロを持つ独立候補](notes/k/k106-zero.md)
-- [K7.10　同じ権限を二度渡さず、実行中の保証を保つ](notes/k/k710.md)
+今の検査器の証明は [Yuta/Kernel](../Yuta/Kernel/README.md) と[理論の地図](../docs/theory.md)にある。ここにあるのは、以前の検査器とその証明、今の検査器との比較、反例探しである。`yuta` も今の証明も使わない。
 
-### F 系列　構築・置換・実行環境
+- `CheckerTerm*`、`CheckerRule*`　項と規則。以前の検査と、保存則、強正規化の試験。
+- `CheckerTotal*`　上限を置かずに必ず答えを返す検査器。
+- `CheckerColumn*`、`CheckerContext*`　宣言を1本の列、1つの文脈にした形の比較と反例探し。
 
-- [F4〜F7　構築を置換で表し、保証を精緻化で運ぶ](notes/f/f4-f7.md)
-- [F4　未完成の項と残る要求](notes/f/f4.md)
-- [F5　穴を埋める置換と実行時の結合](notes/f/f5.md)
-- [F6　証明付き規則で実装と証拠を組み立てる](notes/f/f6.md)
-- [F7　証拠付き置換と意味保存の境界](notes/f/f7.md)
-- [F8〜F12　実行環境をいつ、誰が埋めるか](notes/f/f8-f12.md)
-- [F8　実行環境を要求として残す](notes/f/f8.md)
-- [F9　操作への割り当てはどこまで変換を決めるか](notes/f/f9.md)
-- [F10　リンク・配置・初期化を部分適用として扱う](notes/f/f10.md)
-- [F11　動的応答の束縛と静的な補完](notes/f/f11.md)
-- [F12　下位実行器までの証明付き変換](notes/f/f12.md)
+### 4. 書きかけのプログラムに何が足りないか
 
-### R4 系列　型変換と検査費用
+- **言えること。** 残っている要求は、完成のさせ方についての条件として表せる(`HolesResidual.lean`、`HolesRemaining.lean`)。検査済みの矛盾を含む部品は、どう接続しても完成しない([説明](HolesConflictResult3.md))。別々に埋めた穴は、条件が合えば後で合わせられる(`HolesParallel.lean`、[条件](../docs/kernel/uk-hole-order.md))。
+- **言えないこと。** 別々に正しい埋め方が、1回だけの値を取り合ってぶつかることがある。
+- **設計だけのもの。** [同じ Spec を何回でも埋める](HolesInstances.md)。`yuta` には入っていない。[反例と証明](HolesInstancesResult.md)。
 
-- [R4　計算すると一致する型を引数に使う](notes/r4/r4.md)
-- [R4a　型族を具体化した後の型変換](notes/r4/r4a.md)
-- [R4b　型変換を含む依存対と消去](notes/r4/r4b.md)
-- [R4c　型変換付き検査器](notes/r4/r4c.md)
-- [R4d　型変換で書けるプログラムと検査費用](notes/r4/r4d.md)
-- [R4.5　検査器はどこで同じ作業を繰り返すか](notes/r4/r45.md)
-- [R4.6　依存型の添字を計算するとき、型のどこまで等しさが伝わるか](notes/r4/r46.md)
-- [R4.6b　束縛の型を変えても同じ本体を使える条件](notes/r4/r46b.md)
-- [R4.6c　型付けに依存しない等しさをどこまで使えるか](notes/r4/r46c.md)
+### 5. 何が同じなら部品を交換できるか
 
-### 主題別
+- **言えること。** 動いている状態を移せるのは、始まりの状態が対応し、旧い側のどの状態の振る舞いも新しい側にあるとき、かつそのときに限る([説明](ExchangePublic.md))。有限個の引数を取る模型では、一緒に使う値をまとめて比べれば、交換できる条件を導ける([説明](ExchangeContext.md))。
+- **言えないこと。** 始まりからの動きが全部同じでも、移行できない例がある。値や型を1つずつ比べるだけでも足りない。
+- **ほかに。** [交換の法則を1つの規則から作る](ExchangeRelation.md)([判定](ExchangeRelationResult3.md)。証明は模型の上のもの)、[部品の境界の決め方](ExchangeDesign.md)、状態機械の交換と合成(`ExchangeRefinement.lean`)。
 
-- [M0-H16〜H21　何を型に含め、何を利用時に要求するか](notes/topics/architecture.md)
-- [三軸を外したら何が失われるか](notes/topics/axes.md)
-- [ソフトウェアの単位を、交換したいものから考える](notes/topics/behavior.md)
-- [最初の核で見落としやすい二つの境界](notes/topics/boundaries.md)
-- [消去されるクロージャの捕捉をどこで検査するか](notes/topics/capture-policy.md)
-- [M0-H11〜H15　期待された呼び出し契約と型の簡約](notes/topics/contracts.md)
-- [P6〜P8　型を調べる計算と、実行に残す引数](notes/topics/conversion.md)
-- [検査器の前に確認したこと　P1〜P5](notes/topics/gates.md)
-- [R4-H1　型の再利用可能性を何から導くか](notes/topics/r4-h1-sharing.md)
-- [R4-H2　型を書き換えるとき、実装を差し替えるとき](notes/topics/r4-h2-capabilities.md)
-- [M0-H01〜H05　論理核を作る前に確認した境界](notes/topics/m0-h01-h05.md)
-- [IS-1　要求・応答・次の状態を共通にする](notes/topics/is1.md)
-- [R2　所有権の発行と排他性](notes/topics/ownership.md)
-- [置換を中心にした論理核の試作　Π断片](notes/topics/pi.md)
-- [M0-H06〜H10　依存対の実装後に見つかった境界](notes/topics/post-sigma.md)
-- [M0.35e　代入で何が保存されるか](notes/topics/preservation.md)
-- [R3　消去後の評価と検査の費用](notes/topics/simulation.md)
-- [評価戦略と消去　S-H1〜H9 の再検証](notes/topics/strategy.md)
-- [T7 追試　相互作用構造に高階の帰納型は必要か](notes/topics/t7-program.md)
-- [T1〜T8　Spec・Impl・Proof を何で統一するか](notes/topics/transforms.md)
-- [ZS-01〜03　型付き置換の後、実際の走査はどの資源を数えるか](notes/topics/zs.md)
+### 6. 書いた通りの意味になるか
+
+- **言えること。** 閉じた呼び出しごとに、書いたプログラムの値、核の計算、機械の結果の一致を確かめる検査器がある([説明](MeaningAcceptance.md))。計算を何によって同じと見なすかは、[計算の意味](MeaningComputation.md)にまとめた。
+- **言えないこと。** 検査に通っただけでは、すべての関数がどの引数でも値を返すとは言えない。反例がある。
+- **未証明。** 書いたプログラムから核への変換が、いつも意味を保つこと。残りは[理論の地図](../docs/theory.md#ギャップと埋める順)にある。`MeaningReread*` は、書いた文と検査した項の照合についての証明と費用の記録。
+
+### 7. 機械で動かしても同じか
+
+- **言えること。** 一階の関数のコンパイラは、検査に通ったプログラムと入力で、核の計算と同じ結果を返して止まる(`ExecutionCompilerAgreement.lean`、[説明](../docs/kernel/uk4.md))。このコンパイラを今の `yuta` は使わない。
+- **ほかに。** 検査済みの項の再利用(`ExecutionReuse*.lean`)、一階の命令と機械(`ExecutionFirstOrder*.lean`)、[WebAssembly の命令に書く情報の設計](ExecutionInstructions.md)。
+- **未証明。** WebAssembly を出すコンパイラの正しさ([設計](../docs/surface/compiler.md))。
+
+### 8. 外の世界があっても約束を守れるか
+
+- **言えること。** 操作の列と見える結果を決めれば、覚えておくべき最小の状態が決まる([説明](WorldHistory.md))。道具の約束を起きたことの記録で言えば、写し、`wc`、`grep` を同じ形で証明できる([結果](WorldRecordResult.md))。
+- **言えないこと。** 停止しても残る記録がなければ、どう再送しても「ちょうど1回の確定」は保証できない(`WorldRecoveryRetry.lean`)。更新のたびに仕事をやり直すと、いつまでも進まないことがある(`WorldRecoveryProgress.lean`)。
+- **ほかに。** [必要な操作と保証](WorldGuarantee.md)、[Spec、Impl、Proof の必然性](WorldContract.md)、[メモリの割り当て](WorldAllocatorResult.md)、[番号付きの要求と応答](WorldRequestsResult.md)、保守を続けられる条件(`WorldMaintenance.lean`)。
+
+### 9. 書き方と検査の改良
+
+処理系を直すときの反例探しと計測。理論の前提にはならない。
+
+- [残っている制限](LanguageLimitsResult.md)と[断る規則の一覧](LanguageRefusalsResult.md)
+- [Spec で実装と証明を選ぶ](LanguageChoice.md)、[等式の `match`](LanguageEquationRequest.md)、[何もしない `rewrite`](LanguageRewrite.md)、[点の後の数](LanguageNumbers.md)
+- [仕様の比較の誤り](LanguageCompareResult.md)、[反例の探し方](LanguageEvidence.md)、[1回だけの値の診断](LanguageOnceMessageResult.md)
+- [検査の時間](LanguageSpeedResult.md)、[似た項の探索とメモリ](LanguageSimilar.md)

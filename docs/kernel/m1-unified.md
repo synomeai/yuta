@@ -1,7 +1,7 @@
 # M1-N6　型と使用量の同時導出
 
 [空環境からの監査](m1-audit.md) に続き、項の受理と簡約後の保証を調べた。
-[導出と保存の証明](../../research/kernel/M1/Unified.lean) と [反例・有限試験](../../research/M1/UnifiedTests.lean) を
+[導出と保存の証明](../../research/CheckerTotalUnified.lean) と [反例・有限試験](../../research/CheckerTotalUnifiedTests.lean) を
 `lake build Research` で再検査できる。
 
 ## 一つの導出から二つの情報を得る

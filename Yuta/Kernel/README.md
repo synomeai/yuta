@@ -15,4 +15,4 @@
 
 今の規則だけを読むなら `Spec/Terms.lean` から始める。必要な定義は `Spec/`、`UK2/Syntax.lean`、`Usage/` で全部。定理の一覧と証明の状態は[理論の地図](../../docs/theory.md)、1つの文脈の形の説明は[こちら](../../docs/kernel/one-context.md)。
 
-今の証明も `yuta` も使わない以前の検査器と、その正しさの証明は [research/kernel](../../research/kernel) にある。
+今の証明も `yuta` も使わない以前の検査器と、その正しさの証明は [research の `Checker*.lean`](../../research/README.md) にある。

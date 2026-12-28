@@ -4,7 +4,7 @@
 
 ## 使用例
 
-`import research.M1.Batch` の下で次を実行できる。
+`import research.CheckerTotalBatch` の下で次を実行できる。
 
 ```lean
 open UK2
@@ -22,13 +22,13 @@ open UK2
 | 線形 x, y | x, y | 両方失敗 | 成功 |
 | 再利用可能な x | x, x | 両方成功 | 成功 |
 
-最初の二例は [BatchTests.lean](../../research/M1/BatchTests.lean) の doubleUse と complementary で証明した。
+最初の二例は [CheckerTotalBatchTests.lean](../../research/CheckerTotalBatchTests.lean) の doubleUse と complementary で証明した。
 
 ## 宣言と判定
 
 [Admission.lean](../../Yuta/Kernel/M1/Admission.lean) の Factor は文脈の形成、期待型の形成、項の型、文脈と期待型の許可、項の使用量をまとめる。factor_unified は項の部分が Unified と同値であることを示す。個々のラムダでの束縛や捕捉はここで検査する。
 
-[Batch.lean](../../research/M1/Batch.lean) の Factors は要求と回答を位置で対応させ、空列では使用量 0、先頭の追加ではその使用量と残りの和を返す。片方だけが空の場合の規則はない。
+[CheckerTotalBatch.lean](../../research/CheckerTotalBatch.lean) の Factors は要求と回答を位置で対応させ、空列では使用量 0、先頭の追加ではその使用量と残りの和を返す。片方だけが空の場合の規則はない。
 
 ```text
 BatchOK d g As ts =
