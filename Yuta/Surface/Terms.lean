@@ -1,7 +1,7 @@
 import Yuta.Surface.Indices
 import Yuta.Surface.Reuse
 import Yuta.Surface.Take
-import Yuta.Surface.Mates
+import Yuta.Surface.Telling
 import Yuta.Surface.Written
 import Yuta.Surface.Requirements
 

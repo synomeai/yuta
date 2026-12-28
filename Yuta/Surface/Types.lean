@@ -1,4 +1,5 @@
-import Yuta.Surface.World
+import Yuta.Surface.Fresh
+import Yuta.Surface.Extension
 
 /-! Types: names, holes, generic instances and groups of types that refer to
 each other. Terms may occur in a type, so their elaborator is a parameter. -/
@@ -346,8 +347,7 @@ partial def general (term : Checker) (synth : Synth) (wide : Bool) (t : TRef) (g
   let kinds := targs.map (refInfo w [])
   let names := (d.tparams.zip kinds).map fun (x,info) => s!"?{key}.{x}{if info then "" else "!"}"
   let holes := (d.tparams.zip (names.zip kinds)).map fun (x,n,info) => (n,({pos := d.pos, name := x, info, ctors := none} : DataDecl),([] : List String))
-  let fresh := fun (old new : List (String × DataDecl × List String)) => old ++ new.filter fun (k,_) => !old.any (·.1 == k)
-  let types := fresh (fresh mine.types w.types) holes
+  let types := Fresh.merge (Fresh.merge mine.types w.types) holes
   let rec fill : TRef → TRef
     | .mk k [] => match names.idxOf? k with
       | some j => targs[j]?.getD (.mk k [])

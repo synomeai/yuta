@@ -12,6 +12,60 @@ def near (all : List Module) : Nat → List String → List String
   | n+1,ms => near all n (ms ++ (ms.flatMap fun x =>
       ((all.find? (·.name == x)).map opened).getD []).filter (!ms.contains ·)).eraseDups
 
+/-- A stationary round cannot reveal a new provider later. Compare lists,
+including their order and multiplicity, even for arbitrary starting names. -/
+def round (all : List Module) (ms : List String) :=
+  (ms ++ (ms.flatMap fun x =>
+      ((all.find? (·.name == x)).map opened).getD []).filter (!ms.contains ·)).eraseDups
+
+def untilStable (all : List Module) : Nat → List String → List String
+  | 0,ms => ms
+  | n+1,ms =>
+    let more := round all ms
+    if more == ms then ms else untilStable all n more
+
+theorem stationary (all ms) (h : round all ms = ms) (n) : near all n ms = ms := by
+  induction n with
+  | zero => rfl
+  | succ n ih =>
+    change near all n (round all ms) = ms
+    rw [h,ih]
+
+@[csimp] theorem near_eq : @near = @untilStable := by
+  funext all n ms
+  induction n generalizing ms with
+  | zero => rfl
+  | succ n ih =>
+    by_cases h : round all ms = ms
+    · rw [stationary _ _ h]
+      simp [untilStable,h]
+    · change near all n (round all ms) = _
+      simp [untilStable,h,ih]
+
+def rounds (all : List Module) : Nat → List String → List String × Nat
+  | 0,ms => (ms,0)
+  | n+1,ms =>
+    let more := round all ms
+    if more == ms then (ms,1) else
+      let r := rounds all n more
+      (r.1,r.2+1)
+
+theorem rounds_ok (all n ms) :
+    (rounds all n ms).1 = untilStable all n ms ∧
+    (rounds all n ms).2 ≤ if round all ms = ms then 1 else n := by
+  induction n generalizing ms with
+  | zero => simp [rounds,untilStable]
+  | succ n ih =>
+    by_cases h : round all ms = ms
+    · simp [rounds,untilStable,h]
+    have ⟨a,b⟩ := ih (round all ms)
+    simp [rounds,untilStable,h,a]
+    split at b
+    · cases n with
+      | zero => simp [rounds]
+      | succ => omega
+    · exact b
+
 def only : List α → Option α
   | [a] => some a
   | _ => none
