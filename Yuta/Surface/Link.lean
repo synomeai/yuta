@@ -167,7 +167,7 @@ def addPart (out : World) (p : Part) (linkAll : World → World → Err Linking 
   let w := p.world
   let out := {out.learn w with
     types := Fresh.merge out.types w.types
-    fillers := (out.fillers ++ w.fillers).eraseDups
+    fillers := LinkIndex.distinct (out.fillers ++ w.fillers)
     base := match out.base,w.base with
       | some a,some b => some {a with
           types := Fresh.merge a.types b.types

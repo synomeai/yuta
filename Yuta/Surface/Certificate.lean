@@ -963,7 +963,7 @@ theorem ownerMem {v : View} {x m d} (h : ownerOf v x = some (m,d)) : ∃ mod ∈
     exact bare_or mod.name x
   · cases h
 /-- Both names of every function. -/
-def fnNames (all : List Module) : List String := (all.flatMap fun m => m.items.filterMap fun | .fn d => some [d.name,m.name ++ "." ++ d.name] | _ => none).flatten.eraseDups
+def fnNames (all : List Module) : List String := LinkIndex.distinct (all.flatMap fun m => m.items.filterMap fun | .fn d => some [d.name,m.name ++ "." ++ d.name] | _ => none).flatten
 theorem fnNamed {all : List Module} {mod d} (h : mod ∈ all) (i : .fn d ∈ mod.items) {x}
     (n : x = d.name ∨ x = mod.name ++ "." ++ d.name) : x ∈ fnNames all :=
   List.mem_eraseDups.mpr (List.mem_flatten.mpr ⟨[d.name,mod.name ++ "." ++ d.name],List.mem_flatMap.mpr ⟨mod,h,List.mem_filterMap.mpr ⟨_,i,rfl⟩⟩,by simpa using n⟩)

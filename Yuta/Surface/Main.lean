@@ -125,10 +125,9 @@ private def diagnose (all : List Module) (why : String) : Run α := do
   | .ok (.ok _) => throw why
 
 /-- Adopt, check and link the modules, as every use of a finished program needs. -/
-private def withChecked (source : List Module)
+private def withChoice (source : List Module) (choice : Choose.Choice)
     (use : Choose.Choice → {all : List Module} → CheckedWorld build all → Run UInt32)
     (session : Option Incremental.Session := none) : Run UInt32 := do
-  let choice ← MonadExcept.ofExcept (Choose.choose source)
   let (all,others) := choice.forCheck
   let mut owed := []
   for ms in others do
@@ -147,6 +146,10 @@ private def withChecked (source : List Module)
       return some (← Incremental.finish session c raw made)) | return 1
   use choice b
 
+private def withChecked (source : List Module)
+    (use : Choose.Choice → {all : List Module} → CheckedWorld build all → Run UInt32) : Run UInt32 := do
+  withChoice source (← MonadExcept.ofExcept (Choose.choose source)) use
+
 private def display (source : List Module) (rest : List String) (choice : Choose.Choice)
     {prepare : Builder} {all : List Module} (b : CheckedWorld prepare all) : Run UInt32 := do
     if let f::_ := rest then
@@ -164,14 +167,17 @@ private def display (source : List Module) (rest : List String) (choice : Choose
 
 private def report (source : List Module) (rest : List String)
     (session : Option Incremental.Session := none) : Run UInt32 := do
+  let choice ← MonadExcept.ofExcept (Choose.choose source)
   if let some trial := session then
-    if (← trial.get).history.last.isSome then
-      if let .ok choice := Choose.choose source then
-        let (all,others) := choice.forCheck
-        if !choice.pending && others.isEmpty then
-          if let some ⟨_,b⟩ ← Incremental.attemptReplay trial all then
-            return ← display source rest choice b
-  withChecked (session := session) source fun choice {all} b => display source rest choice b
+    let s ← trial.get
+    if s.history.last.isSome && !choice.pending then
+      let (all,others) := choice.forCheck
+      if others.isEmpty then
+        if let some ⟨_,b⟩ ← Incremental.attemptReplay trial all then
+          -- 監視では一度に一呼出しだけ。出力の前に拒まれた場合も通常の診断を使う。
+          try return ← display source rest choice b
+          catch _ => trial.set s
+  withChoice source choice (session := session) fun choice {all} b => display source rest choice b
 
 private def check (files rest : List String) : Run UInt32 := do
   report (← readAll files) rest

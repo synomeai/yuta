@@ -94,13 +94,7 @@ theorem original {prepare input} (c : CheckedWorld prepare input) :
     ∃ full, c.world.written input = .ok full := by
   obtain ⟨b,⟨_,_,ok⟩,eq⟩ := c.valid
   rw [← eq]
-  cases h : b.world.written input with
-  | ok f => exact ⟨f,rfl⟩
-  | error =>
-    unfold Reread.everything Reread.everythingWith at ok
-    rw [h] at ok
-    obtain ⟨_,_,ok⟩ := Reread.passed ok
-    cases ok
+  exact Reread.sourceWritten ok
 
 /-- A basis of names suffices for any finite assembly by application.
 Leaves may be imported or supplied by a client. No premise about the

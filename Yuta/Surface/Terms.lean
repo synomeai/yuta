@@ -1677,7 +1677,7 @@ partial def stated (key : String) (d : FnDecl) (names : List String) (ty : Expr)
   return f
 
 partial def finish (key : String) (d : FnDecl) (names : List String) (ty term : Expr) (partly := false)
-    (saved : Option OneContext.Constant := none) : M FnInfo := do
+    (saved : Option OneContext.ClosedItem := none) : M FnInfo := do
   if d.law && ((← get).recovery matches .told _) then return ← stated key d names ty
   let w ← share d (← get) key ty term
   unless d.law do
