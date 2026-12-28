@@ -817,31 +817,4 @@ def World.telling (w : World) (what : String) (t : Expr) : Option String :=
     (w.fns.lookup (g.name.splitOn "[").head!).any (·.decl.law) && anyGlobal (· == g.name) t && !w.silent g.binding.ty
   found.map fun g => s!"{what} uses the law {short g.name}, which gives a value: another proof could give another one. Only an equation can be used from a law; write {short g.name} with fn to use what it gives"
 
-/-- 法則が一つもないときは、定義ごとの名前探索を省ける。 -/
-private def World.tellingIfLaw (w : World) (what : String) (t : Expr) : Option String :=
-  if w.fns.any (·.2.decl.law) then w.telling what t else none
-
-private theorem noLaw (fs : List (String × FnEntry)) (k : String)
-    (h : fs.any (·.2.decl.law) = false) :
-    (fs.lookup k).any (·.decl.law) = false := by
-  induction fs with
-  | nil => rfl
-  | cons p ps ih =>
-    simp only [List.any_cons,Bool.or_eq_false_iff] at h
-    rw [List.lookup_cons]
-    split
-    · exact h.1
-    · exact ih h.2
-
-@[csimp] private theorem World.telling_eq : @World.telling = @World.tellingIfLaw := by
-  funext w what t
-  unfold tellingIfLaw
-  split
-  · rfl
-  · rename_i h
-    have no := fun k => noLaw w.fns k (Bool.eq_false_iff.mpr h)
-    simp [telling,no]
-
-#print axioms World.telling_eq
-
 end Surface
