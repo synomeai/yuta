@@ -29,12 +29,26 @@ def hints (w : World) : Hints := Id.run do
 /-- 名前の増減、型の宣言、可視性の変更には慎重にする。末尾への追加は許す。 -/
 def supports (before after : List Module) : Bool :=
   before.length == after.length && (before.zip after).all fun (a,b) =>
-    a.role == .library && b.role == .library && a.name == b.name &&
+    a.role == b.role && (a.role == .library || a.role == .spec) && a.name == b.name &&
     a.of.isNone && b.of.isNone && a.via.isNone && b.via.isNone &&
     a.items.length ≤ b.items.length && (a.items.zip b.items).all (fun (x,y) =>
       match x,y with
       | .fn f,.fn g => f.name == g.name
       | _,_ => x.same y) && (b.items.drop a.items.length).all (· matches .fn ..)
+
+/-- 最初に変わった関数を以前の未検査の宣言列で試す。失敗なら候補の組立てを
+省き、通常の検査からやり直す。ここで得た結果や診断は採用しない。 -/
+def plausible (w : World) (before after : List Module) : Bool := Id.run do
+  let some base := w.base | return true
+  for (a,b) in before.zip after do
+    for (x,y) in a.items.zip b.items do
+      let .fn d := y | continue
+      if x.same y || d.body.isNone || !d.tparams.isEmpty || d.law then continue
+      let key := b.name ++ "." ++ d.name
+      let some e := base.fns.lookup key | return true
+      let trial := {base with fns := (key,{decl := d,scope := e.scope}) :: base.fns.filter (·.1 != key)}
+      return ((demand d.pos key []).run trial).isOk
+  return true
 
 abbrev Functions := List (String × FnEntry)
 
@@ -132,12 +146,15 @@ def visit (selected : Hints) (k : String) (e : FnEntry) : M Bool := do
 
 def replayParts (old : Hints) (ms : List Module) : Err (List Module × List Part × Plan) := do
   let all := oneName ms
-  unless all.all (fun m => m.role == .library && m.of.isNone) do throw "対象外"
-  let w ← load all [] true false
+  let ms := all.filter (·.of.isNone)
+  unless ms.any (·.role == .library) && ms.all (fun m => m.role == .library || m.role == .spec) do throw "対象外"
+  let w ← load ms [] true false
   let p := selectRows old (changedNames old w.fns) w.fns
   let (w,trials,n) ← (checkUsing w (fun _ => true) (visit (Std.HashMap.ofList p.rows))).last
   unless n == p.rows.length do throw "別の宣言の検査中に展開済み"
-  return (all,partsOf all (some (all,w,trials)) [],p)
+  let rest : Basis := some (ms,w,trials)
+  let jobs ← (checkJobs rest false (fillingJobs all)).last
+  return (all,partsOf all rest jobs,p)
 
 def replay (old : Hints) : Builder := fun ms => do
   let (all,ps,_) ← replayParts old ms

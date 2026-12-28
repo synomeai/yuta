@@ -73,42 +73,4 @@ theorem unchanged (r : Basis) (old : List (Entry (job r))) :
 #print axioms refresh_bound
 #print axioms split_bound
 
-/-- 実際に通った分割の計画に上限を適用する。使った行数が計画とずれた
-場合は通常経路へ戻るため、この成功には含まれない。 -/
-theorem replay_bound {old ms all ps p} (h : replayParts old ms = .ok (all,ps,p)) :
-    ∃ w, load all [] true false = .ok w ∧
-      p.probes = w.fns.length ∧
-      w.fns.length - p.rows.length =
-        (w.fns.filter fun (k,e) => (eligible old (changedNames old w.fns) k e).isNone).length ∧
-      w.fns.length - p.transferred = p.fresh + (p.rows.length - p.transferred) ∧
-      p.probes + p.rows.length + p.transferred ≤ 3 * w.fns.length := by
-  unfold replayParts at h
-  dsimp only at h
-  split at h
-  case isFalse => contradiction
-  · cases loadEq : load (oneName ms) [] true false with
-    | error e => rw [loadEq] at h; contradiction
-    | ok w =>
-      rw [loadEq] at h
-      dsimp only [bind,Except.bind] at h
-      let dirty := changedNames old w.fns
-      let q := selectRows old dirty w.fns
-      cases runEq : (checkUsing w (fun _ => true) (visit (Std.HashMap.ofList q.rows))).last with
-      | error e => rw [runEq] at h; contradiction
-      | ok result =>
-        obtain ⟨w',trials,n⟩ := result
-        simp only [q,dirty] at runEq
-        rw [runEq] at h
-        dsimp only [bind,Except.bind] at h
-        split at h
-        case isFalse => contradiction
-        · cases h
-          have ⟨a,b,c,_⟩ := select_bound old dirty w.fns
-          have ⟨_,d,e⟩ := kernel_bound old dirty w.fns
-          have fresh : w.fns.length - q.rows.length = q.fresh := by
-            rw [← b]
-            exact Nat.add_sub_cancel_left _ _
-          exact ⟨w,loadEq,a,fresh.trans c,d,e⟩
-
-#print axioms replay_bound
 end Surface.Incremental

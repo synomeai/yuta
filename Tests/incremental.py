@@ -135,4 +135,10 @@ assert [v[0][1].strip() for v in r] == ["A","A","A","A","Z"],r
 match_fn = lib[:-1]+" fn flip(x: B): B { match x { A => Z; Z => A; } } }"
 r = sequence([(match_fn,),(match_fn.replace("other: B { Z }","other: B { A }"),)])
 assert int(r[1][1]["kernelReused"]) == 2, r
+# 仕様の型と実装、呼出しを同じ回に替える。無関係な関数の項を残す。
+use = user[:-1]+" fn other(x: B): B { x } }"
+typed = (spec.replace("a:", "a(x: B):"),impl.replace("a { A", "a(x) { x"),use.replace("{ a }","{ a(Z) }"))
+r = sequence([(spec,impl,use),typed,(typed[0],impl,typed[2]),typed],["U.read"])
+assert [v[0][1].strip() for v in r] == ["A","Z","","Z"], r
+assert int(r[1][1]["replayed"]) == 1 and r[3][1]["whole"] == "true",r
 print(f"増分検査と通常検査が {total} 件で一致")

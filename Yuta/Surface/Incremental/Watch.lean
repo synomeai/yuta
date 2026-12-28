@@ -101,10 +101,15 @@ def attemptReplay (trial : Session) (ms : List Module) :
       return some ⟨replay a.old,release ⟨a.built,h ▸ a.approved⟩⟩
   let some base := s.history.last | return none
   if (s.history.find ms).isSome then return none
-  let (prev,w) := match s.history.again with
-    | some a => (a.modules,a.built.world)
-    | none => (base.modules,base.built.world)
-  unless supports prev ms do return none
+  let (prev,built) := match s.history.again with
+    | some a => (a.modules,a.built)
+    | none => (base.modules,base.built)
+  let before := prev.filter (·.of.isNone)
+  let after := ms.filter (·.of.isNone)
+  unless after.any (·.role == .library) && supports before after do return none
+  if !built.parts.isEmpty && decide (before = after) then return none
+  let w := ((built.parts.find? (·.part.spec.isNone)).map (·.part.world)).getD built.world
+  if built.parts.isEmpty && !plausible w before after then return none
   let old := hints w
   match h : replayParts old ms with
   | .error _ => return none
