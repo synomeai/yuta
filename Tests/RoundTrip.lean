@@ -66,7 +66,7 @@ def filled (ps : G (List Param)) : G (List Param) := do
 mutual
 partial def tree (n : Nat) : G Syn := do
   if n == 0 then match ← pick 5 with
-    | 0 => return .hole {} (← one ["","x","A","7","match"])
+    | 0 => return .hole {} (← one ["","x","a","c'"])
     | 1 | 2 => return .name {} (← one smalls) []
     | _ => return .name {} (← one bigs) []
   else
@@ -85,7 +85,11 @@ partial def tree (n : Nat) : G Syn := do
       let (p,_) ← pattern (own.drop 1) 2
       return (p,← sub)
     return .cases {} (← sub) (← one ["","a"]) arms
-  | 10 => return .bind {} (← usage) (← pattern own 2).1 (← maybe sub) (← sub) (← sub)
+  | 10 =>
+    let p := (← pattern own 2).1
+    -- Only one name, or none, can say how it is used.
+    let u ← if p matches .var .. | .wild _ then usage else pure none
+    return .bind {} u p (← maybe sub) (← sub) (← sub)
   | _ => return .rewrite {} ((← pick 2) == 0) (← sub) (← sub)
 
 /-- Parameters that all have a type. -/
@@ -106,7 +110,7 @@ def item (n : Nat) : G Item := do
       let c ← one ["A","S","0","7"]
       let adds ← maybe (pick 9)
       return ({pos := {}, name := c, fields := ← types 3 n, result := ← maybe (tree n), adds := if isNumeral c then none else adds} : Ctor))
-    return .data {pos := {}, name := ← one ["A","Pair"], info := (← pick 2) == 0, tparams := ts, indices := ← params n, ctors := ctors}
+    return .data {pos := {}, name := ← one ["A","Pair"], info := (← pick 2) == 0, tparams := ts, indices := (← params n).map fun (.mk p _ x t) => .mk p none x t, ctors := ctors}
   | _ =>
     let (out,body) := (← maybe (tree n),← maybe (tree n))
     return .fn {pos := {}, name := ← one ["f","g'"], law := (← pick 2) == 0, tparams := ts, params := ← params n, out, body}

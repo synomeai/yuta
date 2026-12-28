@@ -1,6 +1,6 @@
 import research.Right.Typed11
 import Yuta.Surface.Image
-import Yuta.Kernel.OneContext.Runs
+import Yuta.Surface.Runs
 import Yuta.Kernel.OneContext.Names
 
 namespace Right.Expansion11

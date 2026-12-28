@@ -228,8 +228,6 @@ def shallowTyped (p : Plan) (id : Nat) (f : Body) (kinds : IR.Kinds) : Body × I
   return (⟨f.params+1,f.results,exit+1,init ++ [cmp.ins],
     .switch (.var test) [slow,fast]⟩,cmp.decl::dec.decl::kinds)
 
-def shallow (p : Plan) (id : Nat) (f : Body) : Body := (shallowTyped p id f []).1
-
 def entry (budget id : Nat) (f : Body) : Body :=
   ⟨f.params,f.results,f.params,[],.call id (vars f.params ++ [.const budget])⟩
 

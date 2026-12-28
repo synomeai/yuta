@@ -19,7 +19,7 @@
 | 型の値が複製できるなら、その値が使用量を数える欄の型も全部複製できる | `Tabled.fields` | Copied |
 | 項目を途中に足しても、後の項目と項に再検査は要らない | `Built.insert`、`Extends.term` | Names |
 | 同じ表の上の2つの部品は、再検査なしで並べられる | `Built.beside` | Names |
-| 受理された項を実行機械にかけると必ず答えが返り、核の計算と同じ結果を示す | `Surface.Kernel.runs`、`Surface.Machine.runs` | Runs |
+| 受理された項を実行機械にかけると必ず答えが返り、核の計算と同じ結果を示す | `Surface.Kernel.runs`、`Surface.Machine.runs` | `Yuta/Surface/Runs.lean` |
 | 答えは、機械と核の計算の上限の取り方によらない | `Surface.Machine.agrees` | Runs |
 
 `runs` の前提は、穴の残っていない部品 `d` と、`d` の検査器が項を受理したことだけである。上限が十分大きいときの定理で、固定の `2^40` で足りることは示していない。
@@ -161,6 +161,20 @@ Codegen だけが約3秒遅い。核の検査の時間は両方とも約15秒で
 次の節点で予算が足りなければ木の走査をやめ、先頭から表1つで調べ直す。部分項と深さ d を鍵に、`i ≥ d` である変数の `i-d` の最小値を残す(指定個数 n を上限とし、該当なしでも n)。この値が k 以上ならよい(`least_ok`)。型注釈ごとに k が違っても、同じ深さで同じ部分項の答えを使える。表を使う走査の中で、リストを含めて高さ8以下の部分木は表に登録せず直接調べる。`sharedScan_eq` は表を使った答えが `scan` と一致することを示す。
 
 [IdleCost.lean](../../Yuta/Kernel/Parameters/IdleCost.lean) の `counted` は実行時の `tree` の残予算から手数を求める。`counted_fast` は答えが `idleFast` と同じこと、`counted_le` は予算 b に対して木の走査が `min (size t) b` 手以下であることを示す。`size t ≤ b` なら表を使わず検査全体が `size t` 手以下(`small`)。表を使う走査は高々1回で、そのとき木の走査はちょうど b 手(`tables_le`、`restart`)。表を使う走査の手数は、高さの検査、鍵の比較、検索、更新も含めて証明していない。共有で節点が数十個に収まる項でも、木が大きければ先に 2^20 手を使うため、最初から共有を使う方が速い例もある。
+
+## パラメータを付け直すときの持ち上げ
+
+動機と分岐の型に Π を k 個付けるとき、`Param.given` は内側から Π を1つ付けるたびに本文全体を持ち上げる。k は型の列と引数列の長さの小さい方。[Given.lean](../../Yuta/Kernel/Parameters/Given.lean) の `given_eq` で、外から数えて i 番目(0から)の代入後の型注釈 Aᵢ に `lift i`、本文 t に `lift k` をそれぞれ1回だけ行う `givenFast` に置き換える。持ち上げる量が0なら何もしない。束縛の下で持ち上げをまとめられることが `Prefix.bindLift`。
+
+[GivenCost.lean](../../Yuta/Kernel/Parameters/GivenCost.lean) の `Prefix.given_cost` は、新旧の値と手数を示す。木の上で持ち上げが訪れる `Expr` と `List Expr` の各節点を上と同じく1手とすると、元は本文だけで `k * size t` 手、置き換えた後は注釈を含めて `size t + Σ size Aᵢ` 手以下。代入は数えない。`Shared.large` のときの表を使った持ち上げの手数は証明していない。
+
+[Kernel.lean](../../Yuta/Surface/Kernel.lean) の `Needs.idle_eq` で、動機と分岐の先頭に λ を付けるときにも同じ持ち上げを使う。型の列に添字を付けた `f.types.zipIdx` を使い、各型にそれより前の引数を代入したものを Aᵢ とする。`Prefix.build_zero` で元の右畳み込みと一致し、`Prefix.counted_le` と `Prefix.previous_ge` で上と同じ手数の上限と下限が得られる。
+
+## 変数の付け替えで変わらない部分項
+
+[Sharing.lean](../../Yuta/Kernel/UK2/Sharing.lean) の `Shared.varsFast_eq` で、持ち上げと代入の木の走査に [Reuse.lean](../../Yuta/Kernel/UK2/Reuse.lean) の `visit` を使う。深さ d の変数 i は、`i < d` か、付け替えた結果が同じ `.var i` なら変わらない。子が全部変わらなければ `none` を返して元の部分項を使う。結果は `mapVars` と一致する(`Reuse.visit_eq`)。入力は借用するので、単独所有の節点が変わるときは元の領域を使い回せないことがある。
+
+[ReuseCost.lean](../../Yuta/Kernel/Parameters/ReuseCost.lean) の `tree_cost` は、木の走査がちょうど `size t` 手で、新たに作る内部節点の数が、変わる変数を含む内部節点の数と等しいことを示す。リストの `::` も内部節点に含める。項が変わらなければ0個(`no_rebuild`)。変数に適用する関数の中は別に数える。`Option` の確保や実際のメモリ使用量は数えていない。`Shared.large` の判定と表を使う走査の手数は未証明。
 
 ## 残り
 

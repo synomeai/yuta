@@ -507,10 +507,6 @@ theorem runOfE {α} {x : E α} {v c a d} (h : ofE x v c = .ok (a,d)) : x = .ok a
   | error => cases h
   | ok => cases h; exact ⟨rfl,rfl⟩
 
-theorem mentionsNone (t : Expr) : UK3.mentions (fun _ => false) t = false := by
-  induction t using Expr.rec (motive_2 := fun xs => (xs.map (UK3.mentions (fun _ => false))).any id = false)
-    <;> simp_all [UK3.mentions]
-
 def opened (c : Case) := openedAt (c.facts.filter (·.1 matches .global _))
 
 theorem equalRun {n l r v} {c : Case} :

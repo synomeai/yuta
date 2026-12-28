@@ -270,10 +270,6 @@ private theorem everywhereFinal (x : R Unit) : ∀ n, NoRequest (everywhere n x)
           | ok => rw [a] at q; cases q
           | error => rw [a] at q; cases q; exact ih _ _ _ a
 
-theorem everywhereError {x : R Unit} {n v c e} (q : everywhere n x v c = .error e) :
-    (∃ m, e = .wrong m) ∨ e = .impossible :=
-  everywhereFinal x n v c e q
-
 theorem Says.everywhere {s : Sig} {P : SigMap → Prop} {L v c n} {x : R Unit} {y : R α} {A B}
     (h : Covered x v c → Says s P L v c y A B) :
     Says s P L v c (do everywhere n x; y) A B where

@@ -45,7 +45,7 @@ private def signs : List (String × String) :=
   [("{","BraceL"),("}","BraceR"),("(","ParenL"),(")","ParenR"),("[","BrackL"),("]","BrackR"),(",","Comma"),
    (";","Semi"),(":","Colon"),("=","Equal"),("==","Same"),("=>","Arm"),("->","Arrow"),("<-","Back"),
    ("data","Data"),("type","Kept"),("fn","Fn"),("law","Law"),("use","Use"),("match","Match"),("as","As"),("let","Let"),
-   ("rewrite","Rewrite"),("Spec","Contract"),("Library","Role"),("Impl","Filler"),("Proof","Prover"),("for","For"),("_","Under")] ++
+   ("rewrite","Rewrite"),("Spec","Contract"),("Library","Role"),("Impl","Filler"),("Proof","Prover"),("_","Under")] ++
   usages.map (fun (x,_) => (x,"Usage")) ++ builtin.map (·,"Own")
 
 private def kind (t : Tok) (after : Tok) : String :=
@@ -70,7 +70,8 @@ private def distinct (xs : List String) : E Unit :=
 
 private def tok (v : Value) : E Tok := do
   let ("Token",[_,i]) ← title n v | throw "expected a token"
-  return toks[← index n i]?.getD default
+  let t := toks[← index n i]?.getD default
+  if versioned t.text then return t else bad
 
 private def may (item : Value → E α) (v : Value) : E (Option α) := do
   match ← title n v with
@@ -122,9 +123,11 @@ private partial def syn (v : Value) : E Syn := do
   | "Bind",[u,q,a,x,b] =>
     let q ← pat n toks q
     distinct q.binds
-    return .bind t.pos (← usage n toks u) q (← may n syn a) (← syn x) (← syn b)
+    let u ← usage n toks u
+    if u.isSome && !(q matches .var .. | .wild _) then bad
+    return .bind t.pos u q (← may n syn a) (← syn x) (← syn b)
   | "Replace",[d,e,b] => return .rewrite t.pos (← may n (tok n toks) d).isSome (← syn e) (← syn b)
-  | "Hole",[x] => return .hole t.pos ((← may n (text n toks) x).getD "")
+  | "Hole",[x] => return .hole t.pos ((← may n (variable_ n toks) x).getD "")
   | "Wrong",[] => bad
   | _,_ => throw "expected a term"
 
@@ -155,7 +158,9 @@ private def item (fillingVersion : Bool) (v : Value) : E Item := do
   | "Using",[t] => let t ← tok n toks t; return .use t.pos t.text
   | "Type",[k,t,ts,ps,cs] =>
     let t ← itemName t
-    return .data ⟨t.pos,t.text,(← text n toks k) == "data",← types ts,← params n toks ps,← may n (many n (ctor n toks)) cs⟩
+    let ps ← params n toks ps
+    if ps.any (·.usage.isSome) then bad
+    return .data ⟨t.pos,t.text,(← text n toks k) == "data",← types ts,ps,← may n (many n (ctor n toks)) cs⟩
   | "Def",[k,t,ts,ps,r,b] =>
     let t ← itemName t
     return .fn ⟨t.pos,t.text,(← text n toks k) == "law",← types ts,← params n toks ps,← may n (syn n toks) r,← may n (syn n toks) b⟩

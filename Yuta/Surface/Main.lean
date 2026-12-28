@@ -6,6 +6,7 @@ import Yuta.Surface.Incremental.Watch
 open Surface UK2 UK2.Expr
 
 private def usage := "usage: yuta FILE.yuta ...                                   check
+       yuta build [--worker] FILE.yuta ... -- OUT [-- FUNCTION]
        yuta run FILE.yuta ... -- FUNCTION (INPUT ... | -)
        yuta fill FILE.yuta ... [-- N]
        yuta compare SPEC.yuta ... -- SPEC.yuta ... [-- PROOF.yuta ...]
@@ -14,7 +15,10 @@ private def usage := "usage: yuta FILE.yuta ...                                 
 private abbrev Run := ExceptT String IO
 
 private def readModules (files : List String) : Run (List Module) := do
-  return (← files.mapM fun (p : String) => do MonadExcept.ofExcept (parse p (← IO.FS.readFile p))).flatten
+  return (← files.mapM fun (p : String) => do
+    match ← (IO.FS.readFile p).toBaseIO with
+    | .ok text => MonadExcept.ofExcept (parse p text)
+    | .error e => throw s!"{p}: {e}").flatten
 
 private def readAll (files : List String) : Run (List Module) := do
   let all ← readModules files
@@ -310,18 +314,11 @@ private def exchange (old new move rest : List String) : Run UInt32 := do
   for msg in notices.eraseDups do IO.println msg
   return result
 
-/-- The words of a command, and what to say of the flags that selected it once. -/
-private def commands : List (String × String) := [
-  ("run","yuta run FILE.yuta ... -- FUNCTION INPUT ..."),
-  ("fill","yuta fill FILE.yuta ... [-- N]"),
-  ("compare","yuta compare SPEC.yuta ... -- SPEC.yuta ..."),
-  ("exchange","yuta exchange OLD.yuta ... -- NEW.yuta ...")]
+private def commands := ["run","build","fill","compare","exchange"]
 
 /-- The first word selects what is done, and `--` stands between the groups. A
 file with such a name is written `./run`. -/
 def main (args : List String) : IO UInt32 := do
-  if let some (_,new) := commands.find? fun (c,_) => args.contains ("--" ++ c) then
-    IO.eprintln s!"write: {new}"; return 2
   let go : Option (Run UInt32) := match args with
     | c::rest =>
       let groups := rest.splitOn "--"
@@ -330,9 +327,6 @@ def main (args : List String) : IO UInt32 := do
       | "build",["--worker"::fs@(_::_),[out],[f]] => some (executable fs out (some f) true)
       | "build",[fs@(_::_),[out]] => some (executable fs out none)
       | "build",[fs@(_::_),[out],[f]] => some (executable fs out (some f))
-      | "build",_::_::_ => some do
-        IO.eprintln "usage: yuta build [--worker] FILE.yuta ... -- OUT [-- FUNCTION]"
-        return 2
       | "watch",[fs] => some (watch fs [])
       | "watch",[fs,call@(_::_)] => some (watch fs call)
       | "run",[fs@(_::_),call@(_::_)] => some (check fs call)
@@ -343,7 +337,7 @@ def main (args : List String) : IO UInt32 := do
       | "exchange",[a@(_::_),b@(_::_)] => some (exchange a b [] [])
       | "exchange",[a@(_::_),b@(_::_),c@(_::_)] => some (exchange a b c [])
       | "exchange",[a@(_::_),b@(_::_),c@(_::_),call@(_::_)] => some (exchange a b c call)
-      | _,_ => if (commands.lookup c).isSome || groups.length > 1 then none else some (check args [])
+      | _,_ => if commands.contains c || c.startsWith "-" || groups.length > 1 then none else some (check args [])
     | [] => none
   let some go := go | IO.eprintln usage; return 2
   match ← go.run with

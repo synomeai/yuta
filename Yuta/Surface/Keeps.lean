@@ -24,7 +24,6 @@ theorem Keeps.catch_ {h : Stop → R α} (a : Keeps x) (b : ∀ e, Keeps (h e)) 
   · rename_i q'; cases q; exact a _ _ _ _ q'
   · exact b _ _ _ _ _ q
 theorem Keeps.within {vars} (h : Keeps x) : Keeps (Reread.within vars x) := fun v c => h {v with vars := vars ++ v.vars} c
-theorem Keeps.fresh_ (a) : Keeps (fresh a) := fun v c _ _ q => by rw [runFresh] at q; cases q; exact laterMore c a
 theorem Keeps.openUp (t a) : Keeps (Reread.openUp t a : R α) := .stop
 theorem Keeps.orElse (h : Keeps x) (k : Keeps y) : Keeps (Reread.orElse x y) := .catch_ h fun e => by cases e <;> first | exact k | exact .stop
 theorem Keeps.attempt (h : Keeps x) : Keeps (Reread.attempt x) := fun v c r d q => by

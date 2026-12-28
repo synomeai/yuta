@@ -35,6 +35,22 @@ namespace Param
 open UK2 UK3 Expr
 open M1.Total (reaches nf exactConversion exactJoin same stableOfSettled StableForm stableUnique)
 
+-- These abbreviations were compiled before given_eq.
+def Decl.motiveFast (f : Decl) (k : String) (ps : List Expr) (l : Nat) : Expr :=
+  givenFast .many [] (f.shape.indices.take f.params) ps (UK2.subst ps.reverse (motiveTy k f l))
+def Decl.armFast (f : Decl) (k : String) (ps : List Expr) (s : Branch) (j : Nat) (r : Row) (m : Expr) : Expr :=
+  givenFast .once [] (f.shape.indices.take f.params) ps (s.expected k j r m)
+
+@[csimp] theorem Decl.motive_eq : @Decl.motive = @Decl.motiveFast := by
+  funext f k ps l
+  unfold Decl.motive Decl.motiveFast
+  rw [given_eq]
+
+@[csimp] theorem Decl.arm_eq : @Decl.arm = @Decl.armFast := by
+  funext f k ps s j r m
+  unfold Decl.arm Decl.armFast
+  rw [given_eq]
+
 variable {d : Sig} {g : Ctx} {t a : Expr}
 
 theorem Declared.ready (h : Declared d) : Ready d := ⟨h.tidy,strong h,h.known.schema⟩
@@ -507,11 +523,6 @@ theorem declNeeds {t} (h : Has d g t) : DeclNeeds d g t := by
   | intro f r a _ => exact ⟨_,_,f,r,a⟩
   | elim f p l x v len i m z => exact ⟨_,_,_,f,p,l,x.conv v,len,i,m,z⟩
   | _ => trivial
-
-def globalAnswer (ok : Ready d) (k : String) : Answer d g (.global k) := by
-  cases h : d.hole? k with
-  | none => exact .no fun j => by obtain ⟨_,e⟩ := declNeeds j; rw [h] at e; contradiction
-  | some c => exact .yes _ (.global h) (ok.schema.consts g k c h)
 
 def familyAnswer (ok : Ready d) (w : Formed d g) (k : String) (xs : List Expr) (ask : Each (Answer d g) xs) : Answer d g (.fam k xs) := by
   cases e : d.find k with

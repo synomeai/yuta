@@ -56,7 +56,7 @@ printf 'check\ncheck\noff\ncheck\non\nclear\ncheck\nquit\n' |
 
 ## 保存した手順と検査結果
 
-作業場所の `.work/steps/NN/` に日本語の message.txt と files/ を保存。削除はない。Git のコミット、プッシュ、PR は行っていない。
+コミットごとの内容を示す。
 
 | 手順 | 内容 |
 |---|---|

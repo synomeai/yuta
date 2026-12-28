@@ -477,8 +477,6 @@ theorem memApps {f x : Expr} {xs : List Expr} (h : x ∈ xs) : Upto x (apps f xs
     · exact .part .appR (Upto.head _ _)
     · exact ih h
 
-theorem appsAppend (f : Expr) (xs ys : List Expr) : apps f (xs ++ ys) = apps (apps f xs) ys := by simp [apps]
-
 /-- What the arm is given: values for the arguments `xs`, whose binders are
 `bs`. A result of the recursion is only known to end. -/
 inductive Fed (D : Fams) (on : Bool) (again : Nat → Value → E Value) :
@@ -1669,12 +1667,6 @@ theorem keepsUpto {r : Nat → E α} (h : ∀ n, Keeps (r n) (r (n+1))) {n m} (l
   induction le with
   | refl => exact .refl
   | step _ ih => exact fun v e => h _ v (ih v e)
-
-/-- An answer at some bound is the answer from some bound on. -/
-theorem settles {r : Nat → E α} (h : ∀ n, Keeps (r n) (r (n+1))) {n v w} (e : r n = .ok v)
-    (k : ∃ n, ∀ m ≥ n, r m = .ok w) : v = w := by
-  obtain ⟨m,k⟩ := k
-  exact Except.ok.inj ((keepsUpto h (Nat.le_max_left n m) v e).symm.trans (k _ (Nat.le_max_right n m)))
 
 end
 

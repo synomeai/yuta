@@ -59,7 +59,7 @@ Stands (a == b) _ _ =  ∃ v w, a ⇓ v ∧ b ⇓ w ∧ Same v w
 
 | プログラム | 以前の仕様 | 直した仕様 |
 |---|---|---|
-| `data At(index f: N -> N) { Here(index g: N -> N, N): At(g); }`、`fn a(x) { x }`、`fn b(y) { y }` で、`fn move(h: At(a)): At(b) { h }` | 添字の値が同じ構文であることを求めたので、`At(a)` の値は `At(b)` に属さない | 添字の型での `Same` を求める(`Places`) |
+| `data At(f: N -> N) { Here(index g: N -> N, N): At(g); }`、`fn a(x) { x }`、`fn b(y) { y }` で、`fn move(h: At(a)): At(b) { h }` | 添字の値が同じ構文であることを求めたので、`At(a)` の値は `At(b)` に属さない | 添字の型での `Same` を求める(`Places`) |
 | `law one(x: N): u(O, x) == u(O, x) { refl }`(`O` は空の列、`u[A](p: P[A], z: A): P[A]`) | 等式の型を最初の引数 `O` だけから読み、要素の型が不明になるので、正しい法則が偽になる | 引数と両辺からわかることを合わせる(`Ty.or`) |
 
 ## 照合が保証する範囲

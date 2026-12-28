@@ -1,0 +1,315 @@
+import Yuta.Surface.Names
+import Yuta.Surface.World
+import Std.Data.HashMap.Lemmas
+import Init.Data.Queue
+
+/-! Mutual calls in the current world. Keep the breadth-first order of the
+forward search. Only vertices reached there can be on a path back. -/
+namespace Surface.Names
+open Std
+
+abbrev Row := String × List String
+abbrev Counts := HashMap String Nat
+abbrev Graph := HashMap String (List String)
+
+def countsFrom (cap : Nat) : List String → Counts
+  | [] => HashMap.emptyWithCapacity cap
+  | x::xs =>
+    (countsFrom cap xs).alter x fun n => some (n.getD 0 + 1)
+
+def counts (xs : List String) := countsFrom xs.length xs
+
+theorem get_count (xs : List String) (x : String) : (counts xs).getD x 0 = xs.count x := by
+  unfold counts
+  generalize xs.length = cap
+  induction xs with
+  | nil => simp [countsFrom]
+  | cons y ys ih =>
+    rw [countsFrom,List.count_cons,HashMap.getD_alter]
+    split <;> simp_all [← HashMap.getD_eq_getD_getElem?]
+
+theorem mem_counts (x : String) (xs : List String) : x ∈ counts xs ↔ x ∈ xs := by
+  unfold counts
+  generalize xs.length = cap
+  induction xs with
+  | nil => simp [countsFrom]
+  | cons y ys ih =>
+    rw [countsFrom,HashMap.mem_alter,List.mem_cons]
+    split <;> simp_all [beq_iff_eq] <;> grind
+
+def pending (q : Queue String) := q.dList ++ q.eList.reverse
+
+theorem pop (q : Queue String) :
+    pending q = match q.dequeue? with
+      | none => []
+      | some (x,r) => x :: pending r := by
+  obtain ⟨a,b⟩ := q
+  cases b <;> simp [pending,Queue.dequeue?]
+  cases a.reverse <;> simp
+
+/-- Multiplicities preserve even the behaviour of walk on repeated names. -/
+def explore (next : String → List String) (fuel : Nat) (q : Queue String) (m : Counts) :
+    List Row :=
+  match _h : q.dequeue? with
+  | none => []
+  | some (x,r) =>
+    if m.getD x 0 == 0 then explore next fuel r m
+    else match fuel with
+      | 0 => []
+      | n+1 =>
+        let ys := next x
+        (x,ys) :: explore next n (r.enqueueAll ys.reverse) (m.insert x (m.getD x 0 - 1))
+termination_by (fuel,(pending q).length)
+decreasing_by
+  · have e := pop q
+    rw [_h] at e
+    exact Prod.Lex.right _ (by simp [e])
+  · apply Prod.Lex.left; omega
+
+def rows (next : String → List String) (xs : List String) := xs.map fun x => (x,next x)
+
+theorem explore_eq (next : String → List String) (q : Queue String) (xs : List String)
+    (m : Counts) (ok : ∀ x, m.getD x 0 = xs.count x) :
+    explore next xs.length q m = rows next (walk next (pending q) xs) := by
+  rw [explore]
+  have e := pop q
+  split
+  · rename_i h; rw [h] at e; rw [e,walk]; rfl
+  rename_i x r h
+  rw [h] at e
+  change pending q = x :: pending r at e
+  rw [e,walk]
+  by_cases hx : x ∈ xs
+  · have pos := List.count_pos_iff.mpr hx
+    rw [dite_eq_left hx,ite_eq_right (by simp [ok]; omega)]
+    have step := explore_eq next (r.enqueueAll (next x).reverse) (xs.erase x)
+      (m.insert x (m.getD x 0 - 1)) (by
+        intro y
+        rw [List.count_erase,HashMap.getD_eq_getD_getElem?,HashMap.getElem?_insert]
+        by_cases a : x = y
+        · subst y; simp [ok]
+        · simp [a,← HashMap.getD_eq_getD_getElem?,ok])
+    have len := List.length_erase_of_mem hx
+    rw [show xs.length = (xs.erase x).length + 1 by have := List.length_pos_of_mem hx; omega]
+    simp only [step]
+    simp only [pending,Queue.enqueueAll,List.reverse_append,List.reverse_reverse,
+      List.append_assoc,rows,List.map_cons]
+  · rw [dite_eq_right hx,ite_eq_left (by simp [ok,List.count_eq_zero_of_not_mem hx])]
+    exact explore_eq next r xs m ok
+termination_by (xs.length,(pending q).length)
+decreasing_by
+  · apply Prod.Lex.left; rw [List.length_erase_of_mem hx]; have := List.length_pos_of_mem hx; omega
+  · exact Prod.Lex.right _ (by simp [e])
+
+def search (next : String → List String) (roots domain : List String) : List Row :=
+  explore next domain.length {dList := roots} (counts domain)
+
+theorem search_eq (next roots domain) :
+    search next roots domain = rows next (walk next roots domain) := by
+  unfold search
+  rw [explore_eq _ _ _ _ (get_count domain)]
+  simp [pending]
+
+def addEdges (x : String) (g : Graph) : List String → Graph
+  | [] => g
+  | y::ys => addEdges x (g.insert y (x :: g.getD y [])) ys
+
+def transpose : List Row → Graph
+  | [] => {}
+  | (x,ys)::rs => addEdges x (transpose rs) ys
+
+def back (rs : List Row) : String → List String :=
+  let g := transpose rs
+  fun y => g.getD y []
+
+theorem add_mem (x z y : String) (g : Graph) (ys : List String) :
+    z ∈ (addEdges x g ys).getD y [] ↔ (z = x ∧ y ∈ ys) ∨ z ∈ g.getD y [] := by
+  induction ys generalizing g with
+  | nil => simp [addEdges]
+  | cons a as ih =>
+    rw [addEdges,ih]
+    simp only [HashMap.getD_eq_getD_getElem?,HashMap.getElem?_insert,List.mem_cons]
+    split <;> simp_all only [Option.getD_some,List.mem_cons,beq_iff_eq] <;> grind
+
+theorem back_mem (next xs x y) :
+    x ∈ back (rows next xs) y ↔ x ∈ xs ∧ y ∈ next x := by
+  unfold back rows
+  induction xs with
+  | nil => simp [transpose]
+  | cons a as ih =>
+    simp only [List.map_cons,transpose,add_mem,ih,List.mem_cons]
+    grind
+
+def near (next : String → List String) (domain : List String) (x : String) :=
+  walk next (next x) domain
+
+theorem in_domain {next domain x y} (h : y ∈ near next domain x) : y ∈ domain := by
+  cases (walk_iff ..).mp h <;> assumption
+
+theorem extend {next domain x y z} (a : y ∈ near next domain x) (b : z ∈ near next domain y) :
+    z ∈ near next domain x := by
+  apply least next (next y) domain (fun t => t ∈ near next domain x) _ _ z b
+  · exact fun t ht hd => (closed ..).2 _ a t ht hd
+  · exact (closed ..).2
+
+def returning (rs : List Row) (base : String) :=
+  let xs := rs.map Prod.fst
+  if xs.contains base then
+    let g := transpose rs
+    (search (fun y => g.getD y []) [base] (counts xs).keys).map Prod.fst
+  else []
+
+@[simp] theorem keys_rows (next xs) : (rows next xs).map Prod.fst = xs := by
+  simp [rows, Function.comp_def]
+
+theorem returning_iff (next domain base k) (hk : k ∈ near next domain base) :
+    k ∈ returning (rows next (near next domain base)) base ↔
+      k = base ∨ base ∈ near next domain k := by
+  let xs := near next domain base
+  let g := back (rows next xs)
+  let vs := (counts xs).keys
+  have mem (x) : x ∈ vs ↔ x ∈ xs := by simp [vs,mem_counts]
+  unfold returning
+  simp only [keys_rows,List.contains_iff_mem,search_eq]
+  split
+  · rename_i hb
+    change k ∈ walk g [base] vs ↔ _
+    constructor
+    · intro p
+      refine (least g [base] vs (fun x => x ∈ vs ∧ (x = base ∨ base ∈ near next domain x)) ?_ ?_ k p).2
+      · simp
+      · intro x hx y hy vy
+        obtain ⟨_,edge⟩ := (back_mem ..).mp hy
+        have dx : x ∈ domain := in_domain ((mem x).mp hx.1)
+        have xy : x ∈ near next domain y := (closed ..).1 _ edge dx
+        exact ⟨vy,.inr (hx.2.elim (fun e => e ▸ xy) (extend xy))⟩
+    · intro h
+      have root : base ∈ walk g [base] vs := (closed ..).1 _ (by simp) ((mem _).mpr hb)
+      rcases h with rfl | h
+      · exact root
+      have lift : ∀ x ∈ near next domain k, x ∈ xs ∧
+          (x ∈ walk g [base] vs → k ∈ walk g [base] vs) := by
+        apply least next (next k) domain
+        · intro x edge dx
+          exact ⟨(closed ..).2 _ hk _ edge dx,fun p =>
+            (closed ..).2 _ p _ ((back_mem ..).mpr ⟨hk,edge⟩) ((mem _).mpr hk)⟩
+        · intro x h y edge dy
+          exact ⟨(closed ..).2 _ h.1 _ edge dy,fun p =>
+            h.2 ((closed ..).2 _ p _ ((back_mem ..).mpr ⟨h.1,edge⟩) ((mem _).mpr h.1))⟩
+      exact (lift _ h).2 root
+  · rename_i h
+    simp only [List.not_mem_nil,false_iff]
+    rintro (rfl | e)
+    · exact h hk
+    · exact h (extend hk e)
+
+def selectMates (base : String) (rs : List Row) (ys : List String) :=
+  let seen := counts ys
+  (rs.map Prod.fst).filter fun k => k != base && seen.contains k
+
+def mates (next : String → List String) (domain : List String) (base : String) :=
+  let roots := next base
+  if roots.all (· == base) then [] else
+    let rs := search (fun k => if k == base then roots else next k) roots domain
+    selectMates base rs (returning rs base)
+
+theorem cached (next : String → List String) (base : String) :
+    (fun k => if k == base then next base else next k) = next := by
+  funext k; split
+  · rename_i e; rw [eq_of_beq e]
+  · rfl
+
+theorem mates_eq (next domain base) :
+    mates next domain base = (near next domain base).filter
+      fun k => k != base && (near next domain k).contains base := by
+  unfold mates
+  simp only [cached,search_eq]
+  split
+  · rename_i h
+    have h' : ∀ k ∈ near next domain base, k = base := by
+      have r := List.all_eq_true.mp h
+      apply least next (next base) domain
+      · exact fun k hk _ => eq_of_beq (r _ hk)
+      · rintro _ rfl k hk _; exact eq_of_beq (r _ hk)
+    symm
+    apply List.filter_eq_nil_iff.mpr
+    intro k hk
+    simp [h' k hk]
+  · unfold selectMates
+    rw [keys_rows]
+    apply List.filter_congr
+    intro k hk
+    by_cases e : k = base
+    · simp [e]
+    · apply Bool.eq_iff_iff.mpr
+      simp only [Bool.and_eq_true,HashMap.contains_iff_mem,mem_counts,List.contains_iff_mem]
+      have ret := returning_iff next domain base k hk
+      unfold near at ret
+      rw [ret]
+      simp [e,near]
+
+/-- The key can survive a change of body during recovery. On a pointer
+miss compare the actual reference lists, never just the names. -/
+def sourceRefs (e : FnEntry) : List String :=
+  let xs := e.source.2.get.val
+  if withPtrEq e.decl e.source.1 (fun _ => (Item.fn e.decl).refs == xs)
+      (by intro h; simp [xs,h,e.source.2.get.property]) then xs else (Item.fn e.decl).refs
+
+theorem sourceRefs_eq (e : FnEntry) : sourceRefs e = (Item.fn e.decl).refs := by
+  simp only [sourceRefs,withPtrEq]
+  exact ite_eq_right_iff.mpr fun h => (eq_of_beq h).symm
+
+def indexFrom (cap : Nat) : List (String × FnEntry) → HashMap String FnEntry
+  | [] => HashMap.emptyWithCapacity cap
+  | (k,e)::xs => (indexFrom cap xs).insert k e
+
+def index (xs : List (String × FnEntry)) := indexFrom xs.length xs
+
+theorem index_eq (xs : List (String × FnEntry)) (k : String) :
+    (index xs)[k]? = xs.lookup k := by
+  unfold index
+  generalize xs.length = cap
+  induction xs with
+  | nil => simp [indexFrom]
+  | cons p xs ih =>
+    cases p
+    rw [indexFrom,HashMap.getElem?_insert,List.lookup_cons,ih]
+    simp only [beq_iff_eq]; grind
+
+def references (fillers : List (String × String)) (owner : String)
+    (lookup : String → Option FnEntry) (has : String → Bool) (refs : FnEntry → List String) (k : String) :=
+  let spec := (fillers.find? (·.2 == owner)).map (·.1)
+  let ours := fun m => m == owner || spec.any fun s => fillers.contains (s,m)
+  match lookup k with
+  | some e => (refs e).filterMap fun x => do
+    let (k,f) ← e.scope.findSome? fun m =>
+      let k := m ++ "." ++ bare m x
+      (lookup k).map (k,·)
+    let m := (k.splitOn ".").head!
+    if f.decl.body.isSome then if ours m then some k else none else
+      guard (some m == spec)
+      fillers.findSome? fun (h,by_) =>
+        let k := by_ ++ "." ++ f.decl.name
+        if h == m && has k then some k else none
+  | none => []
+
+def group (w : World) (owner base : String) :=
+  let m := index w.fns
+  mates (references w.fillers owner (fun k => m[k]?) (fun k => m[k]?.isSome) sourceRefs) (w.fns.map Prod.fst) base
+
+def original (w : World) (owner base : String) :=
+  let next := references w.fillers owner (fun k => w.fns.lookup k)
+    (fun k => w.fns.any (·.1 == k)) (fun e => (Item.fn e.decl).refs)
+  let reach := near next (w.fns.map Prod.fst)
+  (reach base).filter fun k => k != base && (reach k).contains base
+
+theorem group_eq (w owner base) : group w owner base = original w owner base := by
+  have has : (fun k => (w.fns.lookup k).isSome) = (fun k => w.fns.any (·.1 == k)) := by
+    funext k
+    apply Bool.eq_iff_iff.mpr
+    simp only [List.lookup_isSome_iff,List.any_eq_true,beq_iff_eq]
+    grind
+  simp only [group,original,mates_eq,index_eq,has]
+  rw [show sourceRefs = (fun e => (Item.fn e.decl).refs) from funext sourceRefs_eq]
+
+end Surface.Names

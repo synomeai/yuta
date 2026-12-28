@@ -633,7 +633,6 @@ theorem movingFree : @Many.Conv.Free byMoving := @Many.Conv.Free.mk byMoving (fu
 def closing : Sub := fun _ => .univ 0
 theorem closed (t : Expr) (s : Sub) : UK3.run s (UK3.run closing t) = UK3.run closing t := by
   rw [runRun]; congr 1; funext i; exact runUniv ..
-theorem closingSame {t : Expr} (h : ∀ s, UK3.run s t = t) : UK3.run closing t = t := h _
 
 /-- The same, once every variable is replaced by one closed term. Then every
 term is equal to a closed one (`toClosed`), so what is shown for the closed

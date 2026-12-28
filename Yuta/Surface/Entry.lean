@@ -218,9 +218,6 @@ theorem entryExtend {d e : Kernel} (t : d.Tidy) {name i} (f : Kernel → Kernel)
   rw [← runShift 1]
   exact entryMove t mv h
 
-theorem tidyEmpty : ({log := .nil, module := .empty} : Kernel).Tidy :=
-  ⟨fun k l h => by simp at h,fun k f h => by simp at h⟩
-
 /-- Adding an entry keeps the lists right. -/
 theorem tidyExtend {d e : Kernel} (t : d.Tidy) {name i} (level : e.level = d.level.insert name d.module.items.length)
     (items : e.module.items = i::d.module.items) (needs : e.needs = d.needs) : e.Tidy := by

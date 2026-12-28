@@ -21,10 +21,6 @@ structure Context where
   checked : List (Nat × Exp) := []
   pairs : List (Operand × Operand) := []
 
-def numeric : Kind → Bool
-  | .num | .byte => true
-  | _ => false
-
 def has (c : Context) (k : Kind) : Operand → Bool
   | .var v => c.info.locals.lookup v == some k
   | .const x => match k with

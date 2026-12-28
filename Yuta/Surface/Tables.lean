@@ -27,11 +27,6 @@ theorem famTele : IsTele s (Now s P L v c) L [] (f.indices.map Binder.index) := 
   obtain ⟨g,S⟩ := q.2.right.tables k b f at_
   exact (indicesFromTell D full S.found S.front).retype S.indices
 omit m in
-theorem famIs {ix} (h : AreVals s (Now s P L v c) L [] (f.indices.map Binder.index) ix) : IsTy s (Now s P L v c) L (.fam k ix) := by
-  refine ⟨h.live,fun θ q => ?_⟩
-  obtain ⟨g,S⟩ := q.2.right.tables k b f at_
-  rw [actFam]
-  exact Ty.famFrom D full S.found S.front ((h.mean θ q).retype S.indices.symm)
 omit m in
 theorem famOf {ix} (h : IsTy s (Now s P L v c) L (.fam k ix)) : AreVals s (Now s P L v c) L [] (f.indices.map Binder.index) ix := by
   refine ⟨h.live,fun θ q => ?_⟩

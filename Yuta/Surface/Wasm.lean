@@ -383,9 +383,6 @@ def branch (n j : Nat) := min j (n-1)
 /-- The final arm contains every selector at or above its index. -/
 def inArm (n i value : Nat) : Bool := branch n value == i
 
-theorem branch_lt {j n : Nat} (h : j < n) : branch n j = j :=
-  Nat.min_eq_left (by omega)
-
 mutual
 /-- The results of the function `id`. Those that need more than `depth` are `stopped`. -/
 def run (fns : Array Body) (data : Tables) (depth id : Nat) (xs : List Word) : List Word :=

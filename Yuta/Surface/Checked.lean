@@ -38,14 +38,6 @@ structure Checked (s : Sig) (Q : SigMap → Prop) (L : String → Prop) (c : Cas
     (t a : Expr) : Prop extends Is s Q L t a where
   deriv : Judges c.env [] t a
 
-def DerivedVars (c : Case) (v : View) : Prop :=
-  ∀ u ∈ v.vars, Judges c.env [] u.2.1 u.2.2
-
-structure CheckedState (L : String → Prop) (v : View) (c : Case) : Prop extends Made L v c where
-  unique : UniqueNames c.env.globals
-  locals : DerivedVars c v
-  equations : ∀ p ∈ c.facts, ∃ a, Judges c.env [] p.1 a ∧ Judges c.env [] p.2 a
-
 theorem Is.sub {Q t a} (h : Is s Q L t a) {k m x b} (cl : Closes Q) (f : Is s Q L k (.pi m x a b)) : Is s Q L (.app k t) (UK2.subst [t] b) :=
   ⟨⟨f.live,h.live⟩,liveSub (seen := [t]) f.type.2 ⟨h.live,trivial⟩,fun θ q => by
     rw [SigMap.actSub (cl θ q),SigMap.act]
