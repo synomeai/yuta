@@ -235,10 +235,10 @@ theorem Ledger.openBox (l : Ledger a h (.ptr i :: r)) (e : cell h i = some b) :
     ∃ t, unpack h (.ptr i) = .ok (t,b) ∧ Ledger a t (vals b.fields ++ r) := by
   obtain ⟨u,last,q,d,keep⟩ := l.remove e
   cases last with
-  | true => exact ⟨_,by simp [unpack,read,getCell e,q,bind,Except.bind,pure,Except.pure],d⟩
+  | true => exact ⟨_,by simp [unpack,unpackWith,read,getCell e,q,bind,Except.bind,pure,Except.pure],d⟩
   | false =>
     obtain ⟨t,n,f⟩ := d.copyAll b.fields (keep rfl)
     refine ⟨t,?_,f⟩
-    simp [unpack,read,getCell e,q,bind,Except.bind,pure,Except.pure,n]
+    simp [unpack,unpackWith,read,getCell e,q,bind,Except.bind,pure,Except.pure,n]
 
 end Yuta.Memory.Model

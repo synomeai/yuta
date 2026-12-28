@@ -90,6 +90,15 @@ def feed (k : String) (table : List (Nat × Nat)) (cs : List (Nat × Mode))
     if !r then direct else
       direct ++ gather cs (arity a+1) ++ [.load (i+1+cs.length),.elim k table,.swap,.app]
 
+def install (k : String) (base : Nat) (table : List (Nat × Nat)) (env : Env)
+    (cs : List (Nat × Mode)) (use : Nat → Bool) : List (Arm × Nat) → StateM Blocks Unit
+  | [] => pure ()
+  | (a,i)::rest => do
+    let body ← a.method.code (shift (arity a) env)
+    let block := body ++ feed k table (captures env use) a ++ cleanup (arity a + cs.length)
+    modify (·.set (base+i) block)
+    install k base table env cs use rest
+
 def dispatch (k : String) (x : Frag) (arms : List Arm) : Frag :=
   let use := fun i => arms.any (fun a => a.method.uses i)
   ⟨fun i => x.uses i || use i,fun g => do
@@ -98,10 +107,7 @@ def dispatch (k : String) (x : Frag) (arms : List Arm) : Frag :=
     let base := (← get).length
     let table := arms.zipIdx.map fun (a,i) => (base+i,arity a)
     modify (· ++ List.replicate arms.length [])
-    for (a,i) in arms.zipIdx do
-      let body ← a.method.code (shift (arity a) env)
-      let block := body ++ feed k table (captures env use) a ++ cleanup (arity a + cs.length)
-      modify (·.set (base+i) block)
+    install k base table env cs use arms.zipIdx
     -- Gather before the subject so its fields are immediately above the captures.
     let subject' ← x.code (shift cs.length g)
     return gather cs 0 ++ subject' ++ [.elim k table]⟩

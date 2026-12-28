@@ -104,12 +104,16 @@ def release (h : Heap) (i : Nat) : Result (Heap × Bool) := do
     | some (n+2) => return (h.set i (some { b with refs := some (n+1) }), false)
 
 /-- Opening a shared box leaves the other owners' field edges in place. -/
-def unpack (h : Heap) (v : Value) : Result (Heap × Box) := do
+abbrev Free := Nat → Result (Heap × Bool)
+
+def unpackWith (free : Free) (h : Heap) (v : Value) : Result (Heap × Box) := do
   let .ptr i := v | throw .wrongKind
   let b ← read h i
-  let (h,last) ← release h i
+  let (h,last) ← free i
   if last then return (h,b)
   return (← b.fields.foldlM (fun acc x => retain acc x.val) h, b)
+
+def unpack (h : Heap) := unpackWith (release h) h
 
 def alloc (s : Frame) (kind : Kind) (modes : List Mode) : Result Frame := do
   let ms := modes.filter Mode.live
@@ -127,7 +131,7 @@ def tomb : Value → Value
   | .ptr i => .moved (some i)
   | _ => .moved none
 
-def execute (s : Frame) (op : Op) : Result Frame := do
+def executeWith (openBox : Value → Result (Heap × Box)) (s : Frame) (op : Op) : Result Frame := do
   match op with
   | .unit => return { s with stack := ⟨linear,.unit⟩ :: s.stack }
   | .swap =>
@@ -156,7 +160,7 @@ def execute (s : Frame) (op : Op) : Result Frame := do
   | .intro k j ms => alloc s (.node k j) ms
   | .app | .split .. | .elim .. =>
     let x::xs := s.stack | throw .bounds
-    let (heap,b) ← unpack s.heap x.val
+    let (heap,b) ← openBox x.val
     let next := { s with heap, stack := b.fields ++ xs }
     match op,b.kind with
     | .app,.fn m id =>
@@ -173,12 +177,14 @@ def execute (s : Frame) (op : Op) : Result Frame := do
       enter next id
     | _,_ => throw .wrongKind
 
+def execute (s : Frame) := executeWith (unpack s.heap) s
+
 /-- Process one discarded edge before resuming the instruction stream. -/
-def advance (s : Frame) : Result State := do
+def advanceWith (free : Free) (exec : Frame → Op → Result Frame) (s : Frame) : Result State := do
   match s.pending with
   | .unit :: rest | .moved _ :: rest => return .active { s with pending := rest }
   | .ptr i :: rest =>
-    let (heap,last) ← release s.heap i
+    let (heap,last) ← free i
     let pending ← if last then do
         let b ← read s.heap i
         pure (b.fields.map Slot.val ++ rest)
@@ -186,10 +192,12 @@ def advance (s : Frame) : Result State := do
     return .active { s with heap, pending }
   | [] =>
     match s.code with
-    | op::ops => return .active (← execute { s with code := ops } op)
+    | op::ops => return .active (← exec { s with code := ops } op)
     | [] =>
       let [x] := s.stack | throw .bounds
       return .done s.heap x.val
+
+def advance (s : Frame) := advanceWith (release s.heap) execute s
 
 def step : State → State
   | .active s => match advance s with

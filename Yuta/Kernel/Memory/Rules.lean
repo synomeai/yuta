@@ -130,9 +130,9 @@ theorem Use.run {i body} (u : Use bs op k fs xs ys body)
   refine ⟨⟨bs,body ++ ops,ys,t,[]⟩,?_,rfl,rfl,rfl,r⟩
   cases u with
   | erased live found | call live found =>
-    simp [execute,p,bind,Except.bind,live,enter,found,pure,Except.pure]
-  | pair len => simp [execute,p,bind,Except.bind,len,pure,Except.pure]
-  | node tag found => simp [execute,p,bind,Except.bind,tag,enter,found,pure,Except.pure]
+    simp [execute,executeWith,p,bind,Except.bind,live,enter,found,pure,Except.pure]
+  | pair len => simp [execute,executeWith,p,bind,Except.bind,len,pure,Except.pure]
+  | node tag found => simp [execute,executeWith,p,bind,Except.bind,tag,enter,found,pure,Except.pure]
 
 
 
@@ -147,7 +147,7 @@ theorem Rule.run {c d} (rule : Rule bs c d) (l : Ledger c.history h (vals c.stac
     obtain ⟨s,p,q⟩ := this
     refine ⟨s,?_,q⟩
     cases rule <;> simp only [List.tail_cons,List.headD_cons] at p <;>
-      simp [step,advance,frame,p,pure,Except.pure] <;> rfl
+      simp [step,advance,advanceWith,frame,p,pure,Except.pure] <;> rfl
   cases rule with
   | new b len _ => exact b.run len l
   | openBox m u => exact u.run l m
@@ -158,20 +158,20 @@ theorem Rule.run {c d} (rule : Rule bs c d) (l : Ledger c.history h (vals c.stac
     refine ⟨_,rfl,rfl,rfl,rfl,l.change ?_⟩
     intro i; simp [vals,List.count_cons]; omega
   | bind live =>
-    simp only [List.tail_cons,List.headD_cons,execute,live,Bool.not_true, Bool.false_eq_true,
+    simp only [List.tail_cons,List.headD_cons,execute,executeWith,live,Bool.not_true, Bool.false_eq_true,
       ↓reduceIte,pure,Except.pure]
     exact ⟨_,rfl,rfl,rfl,rfl,l⟩
   | @move a pre xs ops v =>
     refine ⟨⟨bs,ops,⟨linear,v⟩::(pre ++ ⟨.index,tomb v⟩::xs),h,[]⟩,?_,rfl,rfl,rfl,l.change ?_⟩
-    · simp [execute,linear,reuse,pure,Except.pure]
+    · simp [execute,executeWith,linear,reuse,pure,Except.pure]
     · intro i; cases v <;> simp [vals,tomb,List.count_cons] <;> omega
   | @copy a pre xs ops v =>
     obtain ⟨t,p,q,_⟩ := l.copy (v := v) (by simp [vals])
     refine ⟨⟨bs,ops,⟨linear,v⟩::(pre ++ ⟨reuse,v⟩::xs),t,[]⟩,?_,rfl,rfl,rfl,q⟩
-    simp [execute,p,pure,Except.pure]; rfl
+    simp [execute,executeWith,p,pure,Except.pure]; rfl
   | @drop m a pre xs ops v ok =>
     refine ⟨⟨bs,ops,pre ++ xs,h,[v]⟩,?_,rfl,rfl,rfl,l.change ?_⟩
-    · rcases ok with rfl|rfl <;> simp [execute,removeAt,pure,Except.pure]
+    · rcases ok with rfl|rfl <;> simp [execute,executeWith,removeAt,pure,Except.pure]
     · intro i; simp [vals,List.count_cons]; omega
 
 end Yuta.Memory.Model

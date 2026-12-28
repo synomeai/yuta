@@ -104,23 +104,23 @@ theorem Private.unpack (p : Private share h) (children : Children share h)
   | unit | moved => contradiction
   | ptr i =>
     cases z : read h i with
-    | error => simp [Yuta.Memory.unpack,z,Bind.bind,Except.bind] at ok
+    | error => simp [Yuta.Memory.unpack,unpackWith,z,Bind.bind,Except.bind] at ok
     | ok c =>
       have e : cell h i = some c := by
         unfold read at z
         split at z <;> first | contradiction | (cases z; simp_all [cell])
       cases f : Yuta.Memory.release h i with
-      | error => simp [Yuta.Memory.unpack,z,f,Bind.bind,Except.bind] at ok
+      | error => simp [Yuta.Memory.unpack,unpackWith,z,f,Bind.bind,Except.bind] at ok
       | ok y =>
         obtain ⟨u,last⟩ := y
         obtain ⟨q,w⟩ := p.release f
         cases last with
         | true =>
-          simp [Yuta.Memory.unpack,z,f,Bind.bind,Except.bind,pure,Except.pure] at ok
+          simp [Yuta.Memory.unpack,unpackWith,z,f,Bind.bind,Except.bind,pure,Except.pure] at ok
           exact ok.1 ▸ q
         | false =>
           cases a : c.fields.foldlM (fun acc x => Yuta.Memory.retain acc x.val) u <;>
-            simp [Yuta.Memory.unpack,z,f,a,Bind.bind,Except.bind,pure,Except.pure] at ok
+            simp [Yuta.Memory.unpack,unpackWith,z,f,a,Bind.bind,Except.bind,pure,Except.pure] at ok
           exact ok.1 ▸ q.retainAll (children _ _ e (w rfl)) a
 
 
@@ -142,18 +142,18 @@ theorem Private.exec {s u : Frame} {op} (p : Private share s.heap)
   | unit => cases ok; exact p
   | closure | pack | intro => exact p.build ok
   | swap | drop | bind =>
-    simp only [execute] at ok
+    simp only [execute,executeWith] at ok
     repeat' first | contradiction | (cases ok; exact p) | split at ok
   | load idx =>
     cases f : s.stack[idx]? with
-    | none => simp [execute,f,throw] at ok
+    | none => simp [execute,executeWith,f,throw] at ok
     | some x =>
       by_cases z : x.mode = reuse
       · cases w : Yuta.Memory.retain s.heap x.val <;>
-          simp [execute,f,z,w,Bind.bind,Except.bind,pure,Except.pure] at ok
+          simp [execute,executeWith,f,z,w,Bind.bind,Except.bind,pure,Except.pure] at ok
         subst u
         exact p.retain (policy.1 _ (List.mem_of_getElem? f) z) w
-      · simp [execute,f,z] at ok
+      · simp [execute,executeWith,f,z] at ok
         split at ok
         · cases ok; exact p
         · split at ok
@@ -162,14 +162,14 @@ theorem Private.exec {s u : Frame} {op} (p : Private share s.heap)
           · contradiction
   | app | split | elim =>
     cases f : s.stack with
-    | nil => simp [execute,f,throw] at ok
+    | nil => simp [execute,executeWith,f,throw] at ok
     | cons x xs =>
       cases w : Yuta.Memory.unpack s.heap x.val with
-      | error => simp [execute,f,w,Bind.bind,Except.bind] at ok
+      | error => simp [execute,executeWith,f,w,Bind.bind,Except.bind] at ok
       | ok y =>
         obtain ⟨t,b⟩ := y
         have q := p.unpack policy.2 w
-        simp only [execute,f,w,Bind.bind,Except.bind] at ok
+        simp only [execute,executeWith,f,w,Bind.bind,Except.bind] at ok
         repeat' first | contradiction | (cases ok; exact q) | (exact Private.enter q ok) | split at ok
 
 
@@ -186,33 +186,33 @@ theorem Private.step {s : State} (p : Private share (heapOf s))
       cases code : s.code with
       | nil =>
         cases st : s.stack with
-        | nil => simp only [Yuta.Memory.step,advance,ps,code,st]; exact nil
+        | nil => simp only [Yuta.Memory.step,advance,advanceWith,ps,code,st]; exact nil
         | cons x xs =>
-          cases xs <;> simp only [Yuta.Memory.step,advance,ps,code,st] <;> first | exact p | exact nil
+          cases xs <;> simp only [Yuta.Memory.step,advance,advanceWith,ps,code,st] <;> first | exact p | exact nil
       | cons op ops =>
         cases z : execute {s with code := ops} op with
         | error =>
           simp only [ps] at z
-          simp [Yuta.Memory.step,advance,ps,code,z,Bind.bind,Except.bind]
+          simp [Yuta.Memory.step,advance,advanceWith,ps,code,z,Bind.bind,Except.bind]
           exact nil
         | ok f =>
           have post := Private.exec (s := {s with code := ops}) p policy z
           simp only [ps] at z
-          simp [Yuta.Memory.step,advance,ps,code,z,Bind.bind,Except.bind,pure,Except.pure]
+          simp [Yuta.Memory.step,advance,advanceWith,ps,code,z,Bind.bind,Except.bind,pure,Except.pure]
           exact post
     | cons x xs =>
       cases x with
-      | unit | moved => simp only [Yuta.Memory.step,advance,ps]; exact p
+      | unit | moved => simp only [Yuta.Memory.step,advance,advanceWith,ps]; exact p
       | ptr i =>
         cases z : Yuta.Memory.release s.heap i with
         | error =>
-          simp [Yuta.Memory.step,advance,ps,z,Bind.bind,Except.bind]
+          simp [Yuta.Memory.step,advance,advanceWith,ps,z,Bind.bind,Except.bind]
           exact nil
         | ok y =>
           obtain ⟨u,last⟩ := y
           have q := (p.release z).1
           cases last <;> cases f : read s.heap i <;>
-            simp [Yuta.Memory.step,advance,ps,z,f,Bind.bind,Except.bind,pure,Except.pure] <;>
+            simp [Yuta.Memory.step,advance,advanceWith,ps,z,f,Bind.bind,Except.bind,pure,Except.pure] <;>
             first | exact q | exact nil
 
 theorem Private.run {s : State} (p : Private share (heapOf s)) (n : Nat)

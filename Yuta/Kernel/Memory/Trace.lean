@@ -90,7 +90,7 @@ theorem drain (bs : List (List Op)) (c : Config) (h : Heap) (ps : List Value)
       obtain ⟨t,last,f,g,_⟩ := l.remove e
       have z : step (.active (frame bs c h (.ptr i::xs))) =
           .active (frame bs c t ((if last then vals b.fields else []) ++ xs)) := by
-        cases last <;> simp [frame,step,advance,f,read,getCell e,bind,Except.bind,
+        cases last <;> simp [frame,step,advance,advanceWith,f,read,getCell e,bind,Except.bind,
           pure,Except.pure,vals] <;> rfl
       have lt := release_less f
       obtain ⟨n,t',p,q⟩ := drain bs c t ((if last then vals b.fields else []) ++ xs)

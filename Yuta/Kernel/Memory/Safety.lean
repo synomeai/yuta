@@ -23,7 +23,7 @@ theorem pending {bs c x xs}
     obtain ⟨t,last,f,g,_⟩ := l.remove e
     have z : step (.active (frame bs c h (.ptr i::xs))) =
         .active (frame bs c t ((if last then vals b.fields else []) ++ xs)) := by
-      cases last <;> simp [frame,step,advance,f,read,getCell e,bind,Except.bind,
+      cases last <;> simp [frame,step,advance,advanceWith,f,read,getCell e,bind,Except.bind,
         pure,Except.pure,vals] <;> rfl
     rw [z]
     exact ⟨c,⟨rfl,rfl,rfl,by simp only [frame,List.append_assoc]; exact g⟩,q⟩
