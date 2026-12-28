@@ -10,6 +10,14 @@ open OneContext.Moves (Even El Ty Vals Shut Ev Tells)
 
 variable {s : Sig} {L : String → Prop} {θ : SigMap} {v : View} {c d : Case}
 
+theorem lookupMem {α : Type} {k : String} {x : α} : ∀ {xs : List (String × α)}, xs.lookup k = some x → (k,x) ∈ xs
+  | [],h => by cases h
+  | (j,y)::xs,h => by
+    rw [List.lookup_cons] at h
+    split at h
+    · rename_i e; cases h; cases eq_of_beq e; exact .head _
+    · exact .tail _ (lookupMem h)
+
 theorem equalLooks {n l r} : (∀ {b d}, equal n l r v c = .ok (b,d) → d = c) ∧ ∀ {e}, equal n l r v c = .error e → ∃ m, e = .wrong m := by
   cases n with
   | zero => exact ⟨fun h => (by cases h),fun h => by cases h; exact ⟨_,rfl⟩⟩
