@@ -1018,6 +1018,44 @@ inductive Step (D : Fams) (S : Scope) (i : Item) where
   | yes (ok : ItemOK D S i) (T : Scope) (eq : T = S.add i) (known : Known D T)
   | no (bad : ¬ ItemOK D S i)
 
+/-- An open substitution under binders can copy large arguments into both
+the body and its annotations. Keep the redex until the entry is used. -/
+private def nestedRedex : Expr → Bool
+  | .lam _ _ _ t => nestedRedex t
+  | .app (.app (.lam ..) _) _ => true
+  | _ => false
+
+private def saveBody (n : Known D S) (i : Item) (h : ItemOK D S i)
+    (t x a : Expr) (e : i.body = some t) (p : x = S.at_ t)
+    (r : Types D.sig S.ctx x a) (j : TypeOf D.sig S.ctx a) : Step D S i :=
+  .yes h (S.put i.mode x) (by simp only [Scope.add,e,p]) (n.put r j)
+
+private def delayBody (n : Known D S) (i : Item) (h : ItemOK D S i)
+    (t x a : Expr) (e : i.body = some t) (p : x = S.at_ t)
+    (r : Types D.sig S.ctx x a) (j : TypeOf D.sig S.ctx a) : Step D S i :=
+  if n.depth != 0 && nestedRedex t then
+    let v := Thunk.mk fun _ => n.place t
+    have q : v.get = S.at_ t := n.placeIs t
+    .yes h ⟨i.mode::S.names,S.ctx,putLazy S.sub v⟩
+      (by simp only [Scope.add,e,putLazyIs,q]; rfl)
+      (n.putLazy (x := v) (a := .pure a) ((p.trans q.symm) ▸ r) j)
+  else saveBody n i h t x a e p r j
+
+@[csimp] theorem saveBody_eq : @saveBody = @delayBody := by
+  funext D S n i h t x a e p r j
+  unfold delayBody
+  split
+  · have same {T R : Scope} (q : T = S.add i) (u : R = S.add i) (k : Known D T) (l : Known D R)
+        (c : k.cells = l.cells) (d : k.depth = l.depth) : Step.yes h T q k = Step.yes h R u l := by
+      cases q; cases u; cases k; cases l; simp_all
+    unfold saveBody
+    apply same
+    · have eq : (Thunk.mk fun _ => n.place t) = Thunk.pure x :=
+        Thunk.ext ((n.placeIs t).trans p.symm)
+      simp [Known.put, Known.putLazy, eq]
+    · simp [Known.put, Known.putLazy]
+  · rfl
+
 def step (ok : Ready D.sig) (n : Known D S) (i : Item) : Step D S i :=
   match (sharedWalk ok n i.ty).sorted ok n.formed with
   | .no bad => .no fun h => bad ⟨h.type,⟨_,h.type.choose_spec⟩,false,h.shown⟩
@@ -1036,8 +1074,8 @@ def step (ok : Ready D.sig) (n : Known D S) (i : Item) : Step D S i :=
             | .isTrue g => match satisfies (x.use i.mode.consumes) (test := fun u => i.mode.consumes = true → Reusable S.frame u)
                 (fun s _ e => whenR fun _ => by subst e; exact reusableR S.frame s) with
               | .isFalse bad => .no fun h => bad (h.body t e).2.2
-              | .isTrue u => .yes ⟨T,sh,fun t' h => by rw [e] at h; cases h; exact ⟨x.eq ▸ a.eq ▸ r,g,u⟩⟩
-                  (S.put i.mode x.out) (by simp only [Scope.add,e,x.eq]) (n.put r ⟨l,j⟩)
+              | .isTrue u => saveBody n i ⟨T,sh,fun t' h => by rw [e] at h; cases h; exact ⟨x.eq ▸ a.eq ▸ r,g,u⟩⟩
+                  t x.out a.out e x.eq r ⟨l,j⟩
 
 def itemR (ok : Ready D.sig) (n : Known D S) (i : Item) : Decidable (ItemOK D S i) := match step ok n i with
   | .yes h _ _ _ => .isTrue h
