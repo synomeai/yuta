@@ -13,10 +13,70 @@ def run(*args):
     subprocess.run(args, cwd=root, check=True, timeout=90)
 
 
+def check_inline(binary, d):
+    # 1024 constructors, but only ten doublings in the source.
+    from build_scale import build, source, timed
+    src, out = d / "Double.yuta", d / "double"
+    want = "Cons(" * 1024 + "Nil" + ")" * 1024
+
+    def check_case(text, answer=want, args=()):
+        src.write_text(text)
+        _, _, wasm, _ = build(binary, [src], "A.f", out)
+        assert len(wasm) < 32000, len(wasm)
+        assert timed([out, *args])[2].strip() == answer
+
+    # StateT restores the emitted code, but must not refund failed probes.
+    probe = d / "Failed.lean"
+    probe.write_text("""import Yuta.Surface.Compile
+open Surface.Compile
+def failed : M Nat := do
+  modify fun s => {s with inlineLeft := some 1}
+  put (.set 1 (.tag (.const 2)))
+  throw "test"
+def main : IO Unit := do
+  let w : World := ⟨#[], {}, 0, #[], []⟩
+  let (_,s) ← IO.ofExcept (((attempt failed 7).run w).run {inlineLeft := some 2})
+  unless s.inlineLeft == some 0 && s.code.isEmpty do throw (IO.userError "rollback")
+  IO.println "ok"
+""")
+    run("lake", "env", "lean", "-M3500", "--run", probe)
+    check_case(source("chain", 10), args=("Nil",))
+    for head, param, prefix, ty, step, end, answer in [
+        ("data L { Nil; Cons(L); }", "(h:L -> L,x:L)", "h,", "L", "h(x)",
+         "fn f:L { f10(fn(z){ Cons(z) },Nil) }", want),
+        ("data L[T] { Nil; Cons(L[T]); } data B { X; Y; }", "[T](x:L[T])", "", "L[T]", "Cons(x)",
+         "fn f:L[B] { f10[B](Nil) }", want),
+        ("data N { 0; S(N)=1; } data V(n:N) { E: V(0); C(index n:N,V(n)): V(n); } "
+         "fn count(index k:N,x:V(k)):N { match x { E => 0; C(j,r) => S(count(j,r)); } }",
+         "(index k:N,x:V(k))", "k,", "V(k)", "C(k,x)", "fn f:N { count(0,f10(0,E)) }", "1024"),
+    ]:
+        text = "Library A { " + head + f" fn f0{param}:{ty} {{ {step} }} "
+        for i in range(10):
+            call = f"f{i}" + ("[T]" if param.startswith("[") else "") + "(" + prefix
+            text += f"fn f{i+1}{param}:{ty} {{ {call}{call}x)) }} "
+        check_case(text + end + " }", answer)
+
+    # A different closure at each edge must not create a separate body for every path.
+    text = """Library A {
+      data L { Nil; Cons(L); }
+      data N { 0; S(N)=1; }
+      fn count(x:L):N { match x { Nil => 0; Cons(y) => S(count(y)); } }
+      fn f0(h:L -> L,x:L):L { h(x) }
+    """
+    for i in range(9):
+        text += (f"fn f{i+1}(h:L -> L,x:L):L {{ "
+                 f"f{i}(fn(y){{Cons(h(y))}},f{i}(fn(z){{h(Cons(z))}},x)) }} ")
+    src.write_text(text + "fn f:N { count(f9(fn(z){z},Nil)) } }")
+    _, _, wasm, _ = build(binary, [src], "A.f", out)
+    assert len(wasm) < 200000, len(wasm)
+    assert timed([out])[2].strip() == str(9 * 512)
+
+
 (root / ".work").mkdir(exist_ok=True)
 with tempfile.TemporaryDirectory(dir=root / ".work") as tmp:
     assert check(root, tmp) == 0
     d = Path(tmp)
+    check_inline(bin_dir/"yuta", d)
     run("lake", "env", "lean", "--run", "Tests/PoolCalls.lean", d)
     run(bin_dir/"yuta-wasm", d/"switch", "Tests/Host/Switch.yuta", "--", "Switch.two", "Switch.three")
     run(bin_dir/"yuta-wasm", d/"probe", *word, "Tests/Host/Row.yuta",
