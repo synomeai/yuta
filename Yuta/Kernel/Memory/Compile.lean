@@ -81,14 +81,19 @@ def arity (a : Arm) := (a.modes.filter Mode.live).length
 
 -- The method sits above the fields. Each call returns the next method.
 -- A linear recursive field is passed only to the recursive invocation.
+def feedFrom (k : String) (table : List (Nat × Nat)) (cs : List (Nat × Mode))
+    (total : Nat) : Nat → List Mode → List Bool → List Op
+  | i,m::ms,r::rs =>
+    let first := if !m.live then (if r then [Op.app,.app] else [.app]) else
+      let direct := if r && m == linear then [Op.app] else [.load (i+1),.swap,.app]
+      if !r then direct else
+        direct ++ gather cs (total+1) ++ [.load (i+1+cs.length),.elim k table,.swap,.app]
+    first ++ feedFrom k table cs total (if m.live then i+1 else i) ms rs
+  | _,_,_ => []
+
 def feed (k : String) (table : List (Nat × Nat)) (cs : List (Nat × Mode))
     (a : Arm) : List Op :=
-  (a.modes.zip a.bits).zipIdx.flatMap fun ((m,r),j) =>
-    let i := ((a.modes.take j).filter Mode.live).length
-    if !m.live then (if r then [.app,.app] else [.app]) else
-    let direct := if r && m == linear then [.app] else [.load (i+1),.swap,.app]
-    if !r then direct else
-      direct ++ gather cs (arity a+1) ++ [.load (i+1+cs.length),.elim k table,.swap,.app]
+  feedFrom k table cs (arity a) 0 a.modes a.bits
 
 def install (k : String) (base : Nat) (table : List (Nat × Nat)) (env : Env)
     (cs : List (Nat × Mode)) (use : Nat → Bool) : List (Arm × Nat) → StateM Blocks Unit

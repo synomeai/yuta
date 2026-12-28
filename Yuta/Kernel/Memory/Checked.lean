@@ -1,8 +1,7 @@
 import Yuta.Kernel.Memory.Values
 
-/-! The kernel boundary. Only the settled case supplies a complete
-stack derivation so far. Normalizing and then compiling is a different
-execution from compiling a term that still has redexes. -/
+/-! The settled case. Yuta.Memory.checkedAll in Frontend.lean
+also covers compilation before normalization. -/
 namespace Yuta.Memory
 open OneContext UK2 UK3 Model
 variable {D : Fams} {is : List Item} {t a w : Expr} {u : Uses} {p : Program}
