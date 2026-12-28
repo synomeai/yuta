@@ -185,7 +185,7 @@ def definition (i : Input) (fields : List Field) (ctor : String) (d : FnDecl) : 
   let xs := givenNames (i.spec.items.map Item.name) d.params
   let f := {d with params := List.zipWith (fun (p : Param) x => Param.mk p.pos p.usage x p.ty) d.params xs}
   let body ← if f.out.any (head · == i.state) then do
-      pure (call ctor (← (WindowModel.readTable (readCell i fields f) fields).1))
+      pure (call ctor (← WindowModel.readTable (readCell i fields f) fields))
     else do
       let pos ← f.params.findIdx? i.stateParam
       let lookup : List Syn → Option Syn := fun args => do

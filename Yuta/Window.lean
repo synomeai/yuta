@@ -7,15 +7,14 @@ variable {V : Type}
 structure Result (V : Type) where
   live : List V
   dead : List V
-  tests : Nat
 
 def prune (keep : List V → V → Bool) : Nat → List V → Result V
-  | 0, xs => ⟨xs,[],0⟩
+  | 0, xs => ⟨xs,[]⟩
   | n+1, xs =>
     let ys := xs.filter (keep xs)
-    if ys.length = xs.length then ⟨xs,[],xs.length⟩ else
+    if ys.length = xs.length then ⟨xs,[]⟩ else
     let r := prune keep n ys
-    ⟨r.live,xs.filter (fun x => !keep xs x) ++ r.dead,2*xs.length+r.tests⟩
+    ⟨r.live,xs.filter (fun x => !keep xs x) ++ r.dead⟩
 
 theorem stable (keep : List V → V → Bool) (n : Nat) (xs : List V) (h : xs.length ≤ n) :
     ∀ x ∈ (prune keep n xs).live, keep (prune keep n xs).live x = true := by
@@ -45,24 +44,6 @@ theorem survives (keep : List V → V → Bool) (p : V → Prop)
     split
     · exact h
     · exact ih _ fun v hv => List.mem_filter.mpr ⟨h v hv,step xs h v hv⟩
-
-theorem testBound (keep : List V → V → Bool) (n : Nat) (xs : List V) :
-    (prune keep n xs).tests ≤ n * (2*xs.length) := by
-  induction n generalizing xs with
-  | zero => simp [prune]
-  | succ n ih =>
-    rw [prune, Nat.succ_mul n]
-    dsimp only
-    split
-    · dsimp; omega
-    · have h := Nat.le_trans (ih _) (Nat.mul_le_mul_left n (Nat.mul_le_mul_left 2
-        (List.length_filter_le (keep xs) xs)))
-      dsimp
-      omega
-
-end WindowModel
-
-namespace WindowModel
 
 /-! A context is a word in grounded operations followed by an observation.
 Visible arguments have already been instantiated. A closed occurrence is
@@ -158,97 +139,36 @@ theorem completeness (universe_ : List (Tuple w A)) (cover : ∀ v, v ∈ univer
 
 #print axioms soundness
 #print axioms completeness
-#print axioms testBound
-end WindowModel
 
-namespace WindowModel
+/-- Read a table in order, stopping at the first missing definition. -/
+def readTable {K V : Type} (read : K → Option V) : List K → Option (List V)
+  | [] => some []
+  | k::ks => do return (← read k) :: (← readTable read ks)
 
-/-- One already-indexed definition lookup per cell. -/
-def readTable {K V : Type} (read : K → Option V) : List K → Option (List V) × Nat
-  | [] => (some [],0)
-  | k::ks =>
-    match read k with
-    | none => (none,1)
-    | some v =>
-      let (vs,n) := readTable read ks
-      (vs.map (v::·),n+1)
-
-theorem directBound {K V : Type} (read : K → Option V) (ks : List K) :
-    (readTable read ks).2 ≤ ks.length := by
+theorem directReads {K V : Type} (read : K → Option V) (ks : List K) :
+    readTable read ks = ks.mapM read := by
   induction ks with
-  | nil => exact Nat.le_refl _
-  | cons k ks ih =>
-    cases h : read k <;> simp [readTable,h,ih]
+  | nil => rfl
+  | cons k ks ih => simp only [readTable, List.mapM_cons, ih]
 
--- Each cell chooses one of N successors and one of R replies.
--- The cost unit is a local law test or a consistency check on one cell.
-def rowBudget (n cells laws replies : Nat) :=
-  (n * replies) ^ cells * (laws + cells + 1)
+#print axioms directReads
 
-def bound (n cells laws replies : Nat) :=
-  2*n*n * rowBudget n cells laws replies
-
-theorem eliminationBound {V : Type} (keep : List V → V → Bool) (xs : List V)
-    (cells laws replies : Nat) :
-    (prune keep xs.length xs).tests * rowBudget xs.length cells laws replies ≤
-      bound xs.length cells laws replies := by
-  apply Nat.mul_le_mul_right
-  rw [Nat.mul_comm (2*xs.length)]
-  exact testBound ..
-
-#print axioms directBound
-#print axioms eliminationBound
-end WindowModel
-
-namespace WindowModel
-
-/-- Count complete joint rows, including the successful row. The product
-is traversed left to right, so no list of all rows is materialized. -/
-def scan {α β : Type} (test : α → Option β × Nat) : List α → Option β × Nat
-  | [] => (none,0)
-  | x::xs =>
-    let (answer,cost) := test x
-    match answer with
-    | some y => (some y,cost)
-    | none =>
-      let (later,n) := scan test xs
-      (later,cost+n)
-
+/-- Traverse the product depth first, stopping at the first witness. -/
 def first {α β : Type} (vs : List α) (test : List α → Option β) :
-    Nat → List α → Option β × Nat
-  | 0, acc => (test acc.reverse,1)
-  | n+1, acc => scan (fun v => first vs test n (v::acc)) vs
+    Nat → List α → Option β
+  | 0, acc => test acc.reverse
+  | n+1, acc => vs.findSome? fun v => first vs test n (v::acc)
 
 variable {α β : Type}
 
-private theorem scanBound (f : α → Option β × Nat) (k : Nat)
-    (h : ∀ x, (f x).2 ≤ k) (xs : List α) :
-    (scan f xs).2 ≤ xs.length * k := by
+private theorem scanMiss (f : α → Option β) (xs : List α) :
+    xs.findSome? f = none ↔ ∀ x ∈ xs, f x = none := by
   induction xs with
-  | nil => simp [scan]
-  | cons x xs ih =>
-    have e := h x
-    rw [scan,List.length_cons,Nat.succ_mul]
-    dsimp only
-    cases q : (f x).1 <;> dsimp only <;> omega
-
-theorem firstBound (vs : List α) (test : List α → Option β) (n : Nat) (acc : List α) :
-    (first vs test n acc).2 ≤ vs.length ^ n := by
-  induction n generalizing acc with
-  | zero => simp [first]
-  | succ n ih =>
-    rw [first,Nat.pow_succ,Nat.mul_comm]
-    exact scanBound _ _ (fun _ => ih _) _
-
-private theorem scanMiss (f : α → Option β × Nat) (xs : List α) :
-    (scan f xs).1 = none ↔ ∀ x ∈ xs, (f x).1 = none := by
-  induction xs with
-  | nil => simp [scan]
-  | cons x xs ih =>
-    cases q : (f x).1 <;> simp [scan,q,ih]
+  | nil => simp
+  | cons x xs ih => cases q : f x <;> simp [List.findSome?, q, ih]
 
 theorem firstMiss (vs : List α) (test : List α → Option β) (n : Nat) (acc : List α) :
-    (first vs test n acc).1 = none ↔
+    first vs test n acc = none ↔
     ∀ row : List α, row.length = n → (∀ a ∈ row, a ∈ vs) → test (acc.reverse ++ row) = none := by
   induction n generalizing acc with
   | zero => simp [first]
@@ -267,46 +187,5 @@ theorem firstMiss (vs : List α) (test : List α → Option β) (n : Nat) (acc :
       intro xs len mem
       simpa using h (x::xs) (by simp [len]) (by simp [hx]; exact mem)
 
-#print axioms firstBound
 #print axioms firstMiss
-end WindowModel
-
-namespace WindowModel
-
-theorem directReads {K V : Type} (read : K → Option V) (ks : List K) :
-    (readTable read ks).1 = ks.mapM read := by
-  induction ks with
-  | nil => rfl
-  | cons k ks ih =>
-    cases h : read k <;> simp [readTable,h,List.mapM_cons,ih]
-    cases ks.mapM read <;> rfl
-
-/-- Each predicate call considers at most one product of choices of a
-successor and a reply for each cell. Charge each whole row for every
-ground law and every consistency test, even when it fails early. -/
-theorem rowBound {V R B : Type} (live : List V) (replies : List R) (cells laws N : Nat)
-    (size : live.length ≤ N) (test : List (V × R) → Option B) :
-    (first (live.flatMap fun v => replies.map (v,·)) test cells []).2 * (laws + cells + 1) ≤
-      rowBudget N cells laws replies.length := by
-  apply Nat.mul_le_mul_right
-  apply Nat.le_trans (firstBound ..)
-  have count : (live.flatMap fun v => replies.map (v,·)).length = live.length * replies.length := by
-    clear size
-    induction live with
-    | nil => simp
-    | cons v vs ih => simp [ih,Nat.succ_mul,Nat.add_comm]
-  rw [count]
-  exact Nat.pow_le_pow_left (Nat.mul_le_mul_right _ size) _
-
-/-- Outer loop for jointly choosing initial tuples. Each attempted assignment
-is charged for its initial constraints and a full elimination. -/
-theorem rootsBound {V B : Type} (vs : List V) (starts cells laws replies : Nat)
-    (test : List V → Option B) :
-    (first vs test starts []).2 * (laws + 1 + bound vs.length cells laws replies) ≤
-      vs.length ^ starts * (laws + 1 + bound vs.length cells laws replies) :=
-  Nat.mul_le_mul_right _ (firstBound ..)
-
-#print axioms directReads
-#print axioms rowBound
-#print axioms rootsBound
 end WindowModel

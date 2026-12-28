@@ -142,13 +142,9 @@ private def valid (p : Problem) (roots : Roots) (v : Vector) (row : Roots) :=
     | a::ws => field p v w == field p ((row.lookup a).getD []) ws) &&
   p.rules.all fun r => (r.proof (atRow p roots v row r)).isSome
 
--- Depth-first product. Stop at the first witness without building the rows.
-private def first {α β : Type} (vs : List α) (test : List α → Option β) (n : Nat) (acc : List α) :=
-  (WindowModel.first vs test n acc).1
-
 private def witness (p : Problem) (roots : Roots) (live : List Vector) (v : Vector)
     (extra : Roots → Bool := fun _ => true) : Option Roots :=
-  first live (fun vs =>
+  WindowModel.first live (fun vs =>
     let row := p.actions.zip vs
     if extra row && valid p roots v row then some row else none) p.actions.length []
 
@@ -362,7 +358,9 @@ private def solve (all : List Module) (p : Problem) : Err (Answer all) := do
     (r.law.out.toList ++ r.law.params.filterMap Param.ty).any fun t => (t.refs []).any starts.contains
   let count := n ^ starts.length
   let rounds := if mixed then count else 1
-  if count > 4096 || rounds * WindowModel.bound n c (p.rules.length + k) 1 > 5000000 then return .limit
+  -- Keep the preflight work limit independent of the search implementation.
+  let estimate := rounds * (2 * n * n) * n ^ c * (p.rules.length + k + c + 1)
+  if count > 4096 || estimate > 5000000 then return .limit
   let vs := product p.values k
   let localP := {p with rules := p.rules.filter (·.state.isSome)}
   let eliminate := fun roots => WindowModel.prune (fun live v => (witness localP roots live v).isSome) n vs
@@ -373,11 +371,11 @@ private def solve (all : List Module) (p : Problem) : Err (Answer all) := do
     let live := if mixed then (eliminate roots).live else base.live
     guard (!live.isEmpty && args.all live.contains)
     return (roots,live)
-  if let some (roots,live) := first vs attempt starts.length [] then
+  if let some (roots,live) := WindowModel.first vs attempt starts.length [] then
     let some proposal := emit p roots live | throw "table emission failed"
     let mut notes := proposal.notes
     for (x,v) in roots do
-      let alt := first vs (fun args => do
+      let alt := WindowModel.first vs (fun args => do
         guard ((starts.zip args).lookup x != some v)
         attempt args) starts.length []
       if let some (other,_) := alt then
