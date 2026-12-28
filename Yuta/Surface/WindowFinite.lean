@@ -221,6 +221,14 @@ def ground (s : Signature) (f : FnDecl) (params : List Expr) : Err (List (List (
     rows := rows.flatMap fun row => vs.map fun v => row ++ [(q.name,v)]
   return rows
 
+-- A law may itself supply an inhabitant even without a closed operation.
+-- Detect this before pruning: if every row dies, initial conditions would
+-- otherwise never be visited. Leave witness elimination to Conflict.
+private def hiddenWitness (p : Problem) : Expr → Bool
+  | .sigma _ _ a b => hiddenWitness p a || hiddenWitness p b
+  | .fam k _ => k == p.key p.i.state
+  | _ => false
+
 private def rulesFor (p : Problem) (l : FnDecl) : Err (List Rule) := do
   let (ps,t) ← p.info l
   let x := (l.params.find? p.i.stateParam).map Param.name
@@ -235,6 +243,7 @@ private def rulesFor (p : Problem) (l : FnDecl) : Err (List Rule) := do
         premises := premises ++ [(q.name,← compute (subst env a))]
         env := Expr.global (":" ++ q.name)::env
     let goal ← compute (subst env t)
+    if hiddenWitness p goal then throw s!"the conclusion requires a witness of hidden type {p.i.state}"
     let (reads,_) ← ((goal::premises.map Prod.snd).mapM (allQueries p)).run 4096
     let qs := reads.flatten.eraseDups
     let fixed := row.map fun (k,v) => (k,p.text v)
