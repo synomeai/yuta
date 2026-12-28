@@ -23,14 +23,7 @@ theorem accepts_iff {a b} : Surface.accept a = .ok b ↔ Approved build a b := b
 exists. It does not specify the proof-erased sources used by Program. -/
 theorem written {a b} (ok : Surface.accept a = .ok b) :
     ∃ full, b.world.written a = .ok full := by
-  have h := (accepts_iff.mp ok).2.2
-  cases e : b.world.written a with
-  | ok f => exact ⟨f,rfl⟩
-  | error msg =>
-    unfold Reread.everything Reread.everythingWith at h
-    rw [e] at h
-    obtain ⟨_,_,h⟩ := Reread.passed h
-    cases h
+  exact Reread.sourceWritten (accepts_iff.mp ok).2.2
 
 /-- If a proof-only transformation hides the body of a called declaration,
 increasing the source evaluation bound cannot recover the missing answer. -/

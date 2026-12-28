@@ -90,13 +90,14 @@ private def sharedValidation (ms : List Module) (b : Built) (done : Std.HashSet 
   cases b with | mk w => cases w; rfl
 
 private def sameSources (all : List Module) (b : Built) : Err Unit := do
-  let sources := oneName all
+  let sources := Index.groups Module.name all
   for m in b.parts.flatMap (·.part.modules) do
-    unless sources.any m.same do throw s!"{m.name} was checked with another source"
+    unless (sources m.name).any m.same do throw s!"{m.name} was checked with another source"
 
 def everythingWith (H : Tables) (all : List Module) (b : Built) (joins := true) : Err Unit := do
-  sameSources all b
-  let full ← b.world.written all
+  let resolved := oneName all
+  sameSources resolved b
+  let full ← b.world.writtenFrom resolved all
   let done ← readParts H full b.world joins b.parts 0 {}
   compareWith H.linked full b.world none {done := done.val}
   trialsWith H all b
@@ -107,12 +108,24 @@ def everything (all : List Module) (b : Built) (joins := true) : Err Unit :=
 
 variable {ms : List Module} {all : List Module} {b : Built} {H : Tables}
 
+/-- 再読に成功した世界には、短縮形を展開した原文がある。 -/
+theorem sourceWritten (ok : everything all b = .ok ()) :
+    ∃ full, b.world.written all = .ok full := by
+  unfold everything everythingWith at ok
+  obtain ⟨_,_,ok⟩ := passed ok
+  obtain ⟨ms,h,_⟩ := passed ok
+  exact ⟨ms,h⟩
+
+#print axioms sourceWritten
+
 private theorem readResult {joins} (written : b.world.written all = .ok ms)
     (ok : everythingWith H all b joins = .ok ()) :
     ∃ d, readParts H ms b.world joins b.parts 0 {} = .ok d ∧
       compareWith H.linked ms b.world none {done := d.val} = .ok () ∧
       validate ms b d.val = .ok () := by
   unfold everythingWith at ok
+  unfold World.written at written
+  dsimp only at ok
   rw [written] at ok
   obtain ⟨_,_,ok⟩ := passed ok
   obtain ⟨_,eq,ok⟩ := passed ok

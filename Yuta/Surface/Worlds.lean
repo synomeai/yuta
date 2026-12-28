@@ -1,4 +1,5 @@
 import Yuta.Surface.ComparedEntry
+import Yuta.Surface.ReadIndex
 
 /-! The linked world and each part have a common interface. The record
 keeps the selection used by compareWith. No hint comes from this record. -/
@@ -273,9 +274,19 @@ theorem Valid.program (h : Valid l qs src) (ran : ∀ q ∈ qs, q.ran) :
     exact h.names p i _ (fnNamed a b e)
   told := fun ⟨_,i,_,vw⟩ nm hb db => h.exported ran i vw nm hb db
 
+private def sources (p : Site) :=
+  p.mods.attach.map fun m =>
+    (⟨m,Index.groups (fun i => i.val.name) m.val.items.attach⟩ :
+      (m : {m // m ∈ p.mods}) × (String → List {i // i ∈ m.val.items}))
+
+private def entries (p : Site) :=
+  Index.instances (fun x => x.val.1) p.w.fns.attach
+
 /-- Check the initial context once, and only for sites that supply a body. -/
 private abbrev Destination (l : Kernel) (qs : List Site) :=
-  (q : {q // q ∈ qs}) × Thunk (Option (Shown (Base l qs q.val)))
+  (q : {q // q ∈ qs}) × Thunk (Option (Shown (Base l qs q.val))) ×
+    (List ((m : {m // m ∈ q.val.mods}) × (String → List {i // i ∈ m.val.items}))) ×
+    (String → List {x // x ∈ q.val.w.fns})
 
 private def first? {α : Type} {P : Prop} : (xs : List α) →
     (∀ a ∈ xs, Option (Shown P)) → Option (Shown P)
@@ -332,10 +343,10 @@ private def locate? (l : Kernel) (qs : List Site) (dest : List (Destination l qs
         proofAt (eqsOf (pieces qs)) p.map g.params.length f.ty = true then
       return ⟨.inl ⟨pos,by simp [zb,z.1.1,List.isEmpty_iff.mp z.1.2],z.2.1,endsOf eqsMark ((proofAt_eq ..).symm.trans z.2.2)⟩⟩
   | _ => pure ()
-  first? dest fun ⟨⟨q,iq⟩,initial⟩ _ => first? q.mods fun m im => do
+  first? dest fun ⟨⟨q,iq⟩,initial,mods,get⟩ _ => first? mods fun ⟨⟨m,im⟩,items⟩ _ => do
     let ⟨homeEq⟩ ← same? m.name home
     let ⟨allow⟩ ← sure (q.rules.of.any (!·.contains m.name) = false)
-    first? (m.items.attach.filter fun x => match x.val with | .fn d => d.name == g.name | _ => false) fun ⟨it,i⟩ _ => do
+    first? (items g.name) fun ⟨it,i⟩ _ => do
       match ie : it with
       | .data .. | .use .. => none
       | .fn d =>
@@ -346,7 +357,7 @@ private def locate? (l : Kernel) (qs : List Site) (dest : List (Destination l qs
         | some t =>
           let ⟨eq⟩ ← sure (SourceEq.syn t b = true)
           let base := m.name ++ "." ++ d.name
-          first? (q.w.fns.attach.filter fun x => x.val.1 == base || x.val.1.startsWith (base ++ "[")) fun ⟨(k,e),entry⟩ _ => do
+          first? (get base) fun ⟨(k,e),entry⟩ _ => do
             let ⟨key⟩ ← sure ((k == base || k.startsWith (base ++ "[")) = true)
             let ⟨skip⟩ ← sure (q.rules.done.contains k = false)
             match st : e.state with
@@ -367,19 +378,21 @@ private def locate? (l : Kernel) (qs : List Site) (dest : List (Destination l qs
 /-- In the common case the entry belongs to this very site. The two
 terms and types are identical, so their expanded syntax need not be
 allocated and compared at every reference to the same declaration. -/
-private def localEntry? (l : Kernel) (qs : List Site) (p : Site) (ip : p ∈ qs)
+private def localEntry? (l : Kernel) (qs : List Site) (p : Site)
+    (mods : List ((m : {m // m ∈ p.mods}) × (String → List {i // i ∈ m.val.items})))
+    (defs : String → Option Expr) (correct : ∀ k, defs k = p.defs.lookup k) (ip : p ∈ qs)
     (initial : Thunk (Option (Shown (Base l qs p)))) (k : String) (e : FnEntry)
     (entry : (k,e) ∈ p.w.fns) (f : FnInfo) (st : e.state = .done f)
     (home : String) (g : FnDecl) (b : Syn) : Option (Shown (Located l qs p f home g b)) := do
   let ⟨same⟩ ← same? f.key k
   let ⟨skip⟩ ← sure (p.rules.done.contains k = false)
-  match df : p.defs.lookup f.key with
+  match df : defs f.key with
   | none => none
   | some whole =>
-    first? p.mods fun m im => do
+    first? mods fun ⟨⟨m,im⟩,items⟩ _ => do
       let ⟨homeEq⟩ ← same? m.name home
       let ⟨allow⟩ ← sure (p.rules.of.any (!·.contains m.name) = false)
-      first? (m.items.attach.filter fun x => match x.val with | .fn d => d.name == g.name | _ => false) fun ⟨it,i⟩ _ => do
+      first? (items g.name) fun ⟨it,i⟩ _ => do
         match ie : it with
         | .data .. | .use .. => none
         | .fn d =>
@@ -393,7 +406,7 @@ private def localEntry? (l : Kernel) (qs : List Site) (p : Site) (ip : p ∈ qs)
             let ⟨eq⟩ ← sure (SourceEq.syn t b = true)
             let ⟨baseOK⟩ ← initial.get
             some ⟨.inr ⟨p,ip,baseOK,m,im,homeEq,allow,d,ie ▸ i,db.trans (congrArg some ((SourceEq.syn_eq _ _).mp eq)),
-              params,k,e,f,whole,entry,st,same,key,skip,by rw [← p.correct]; exact df,.refl _,.refl _⟩⟩
+              params,k,e,f,whole,entry,st,same,key,skip,by rw [← p.correct,← correct]; exact df,.refl _,.refl _⟩⟩
 
 /-- Collect the actual lookups once. A qualified and an unqualified
 reference often require exactly the same comparison. -/
@@ -445,13 +458,53 @@ theorem probes_ok (v names) :
   simp only [probes,owners_eq]
   simp [choices,Nat.mul_add,Nat.mul_comm]
 
+private def look (o : Option Module) : String → Option (String × FnDecl) :=
+  match o with
+  | none => fun _ => none
+  | some m =>
+    let get := Index.items m
+    fun x => match get x with
+      | some (.fn d) => some (m.name,d)
+      | _ => none
+
+private def indexed (mods : List (Option Module)) : String → Option (String × FnDecl) :=
+  let fs := mods.map look
+  fun x => fs.findSome? (· x)
+
+private theorem indexed_eq (mods) : indexed mods = owners mods := by
+  funext x
+  simp only [indexed,List.findSome?_map,Function.comp_def,owners]
+  congr 1
+  funext m
+  cases m <;> simp [look,Index.items_eq]
+
+private def byKey (ns : List Need) : String → List Need :=
+  if ns.any Need.generic then fun k => ns.filter (·.selects k)
+  else Index.groups Need.base ns
+
+private theorem byKey_eq (ns k) : byKey ns k = ns.filter (·.selects k) := by
+  unfold byKey
+  split
+  · rfl
+  · rename_i h
+    rw [Index.groups_eq]
+    apply List.filter_congr
+    intro n i
+    have g : n.generic = false := by
+      cases e : n.generic with
+      | false => rfl
+      | true => exact False.elim (h (List.any_eq_true.mpr ⟨n,i,e⟩))
+    simp only [Need.selects,g,Bool.false_eq_true,if_false]
+    rw [Bool.eq_iff_iff,beq_iff_eq,beq_iff_eq]; exact eq_comm
+
 private def collect (src : List Module) (p : Site) (names : List String) : List Need :=
   p.mods.flatMap fun m =>
     let v := viewOf p.mods p.w m [] false
-    let get := owners (choices v)
+    let get := indexed (choices v)
+    let readBody := Index.bodies src m.name
     names.filterMap fun x => do
       let (owner,d) ← get x
-      let (home,g) ← Meaning.body src m.name x
+      let (home,g) ← readBody x
       let b ← g.body
       return ⟨baseOf v owner d,!d.tparams.isEmpty,home,g,b⟩
 
@@ -478,7 +531,7 @@ private theorem requested {src : List Module} {p : Site} {mod x k home g b}
   · rename_i owner d o
     refine ⟨⟨baseOf (viewOf p.mods p.w mod [] false) owner d,!d.tparams.isEmpty,home,g,b⟩,
       List.mem_flatMap.mpr ⟨mod,im,List.mem_filterMap.mpr ⟨x,ix,?_⟩⟩,?_,rfl,rfl,rfl⟩
-    · simp [owners_eq,o,mb,db]
+    · simp [indexed_eq,Index.bodies_eq,owners_eq,o,mb,db]
     · cases t : d.tparams.isEmpty <;> simpa [Need.selects,t] using h
   · cases h
 
@@ -504,15 +557,18 @@ private def resolves? (l : Kernel) (qs : List Site) (dest : List (Destination l 
       ∀ m' g b, Meaning.body src mod.name x = some (m',g) → g.body = some b →
         Located l qs p f m' g b)) := do
   let needs := needed src p
+  let get := byKey needs
+  let mods := sources p
+  let defs := Index.lookup p.defs
   let ⟨all⟩ ← every (P := fun q : String × FnEntry => ∀ f, q.2.state = .done f →
-      ∀ n ∈ needs.filter (·.selects q.1), n.ok l qs p f) p.w.fns fun (k,e) i => do
+      ∀ n ∈ get q.1, n.ok l qs p f) p.w.fns fun (k,e) i => do
     match st : e.state with
     | .pending | .busy => some ⟨fun _ h => by cases st.symm.trans h⟩
     | .done f =>
       let checkOne : (n : Need) → Option (Shown (n.ok l qs p f)) := fun n =>
-        localEntry? l qs p ip initial k e i f st n.home n.decl n.body <|>
+        localEntry? l qs p mods defs (Index.lookup_eq _) ip initial k e i f st n.home n.decl n.body <|>
         locate? l qs dest p f n.home n.decl n.body
-      match eq : needs.filter (·.selects k) with
+      match eq : get k with
       | [] => some ⟨fun _ _ n h => by rw [eq] at h; cases h⟩
       | n::ns =>
         let ⟨first⟩ ← checkOne n
@@ -528,19 +584,19 @@ private def resolves? (l : Kernel) (qs : List Site) (dest : List (Destination l 
   some ⟨by
     intro m im x ix q iq f st h home g b mb db
     obtain ⟨n,i,j,rfl,rfl,rfl⟩ := requested im ix h mb db
-    exact all q iq f st n (List.mem_filter.mpr ⟨by simpa only [needs,needed_eq] using i,j⟩)⟩
+    exact all q iq f st n (by rw [show get q.1 = _ from byKey_eq needs q.1]; exact List.mem_filter.mpr ⟨by simpa only [needs,needed_eq] using i,j⟩)⟩
 
 def valid? (l : Kernel) (qs : List Site) (src : List Module) : Option (Shown (Valid l qs src)) := do
-  let dest : List (Destination l qs) := qs.attach.reverse.map fun q => ⟨q,.mk fun _ => base? l qs q.val q.property⟩
+  let dest : List (Destination l qs) := qs.attach.reverse.map fun q => ⟨q,.mk fun _ => base? l qs q.val q.property,sources q.val,entries q.val⟩
   let ⟨names⟩ ← every (P := fun p : Site => ∀ x ∈ fnNames p.mods, (x == "refl") = false ∧
     isUpper x = false) qs fun _ _ => every _ fun _ _ => sure _
   let ⟨found⟩ ← every (P := fun a : Destination l qs => let p := a.1.val; ∀ mod ∈ p.mods, ∀ x ∈ fnNames p.mods, ∀ q ∈ p.w.fns,
     ∀ f, q.2.state = .done f → named (viewOf p.mods p.w mod [] false) x q.1 = true →
       ∀ m' g b, Meaning.body src mod.name x = some (m',g) → g.body = some b →
-        Located l qs p f m' g b) dest fun ⟨⟨p,ip⟩,initial⟩ _ =>
+        Located l qs p f m' g b) dest fun ⟨⟨p,ip⟩,initial,_⟩ _ =>
           resolves? l qs dest src p ip initial
   some ⟨names,fun p ip =>
-    found ⟨⟨p,ip⟩,.mk fun _ => base? l qs p ip⟩
+    found ⟨⟨p,ip⟩,.mk fun _ => base? l qs p ip,sources p,entries p⟩
       (List.mem_map_of_mem (List.mem_reverse.mpr (List.mem_attach qs ⟨p,ip⟩)))⟩
 
 #print axioms valid?
