@@ -85,13 +85,13 @@ def response {p : Builder} {ms : List Module} (b : CheckedWorld p ms) : List Str
 structure Origin where
   modules : List Module
   terms : Hints
-  base : Option World
+  base : Option Declarations
 
 def origin (ms : List Module) (b : Built) : Option Origin := do
   let ms := ms.filter (·.of.isNone)
   guard (ms.any (·.role == .library))
   let w := ((b.parts.find? (·.part.spec.isNone)).map (·.part.world)).getD b.world
-  return ⟨ms,hints w,w.base⟩
+  return ⟨ms,hints w,w.base.map fun v => ⟨v.types,v.fns⟩⟩
 
 /-- 世界と構築器は存在証明の中だけに置く。出力は引数も一致した時に限って使える。 -/
 structure Receipt where

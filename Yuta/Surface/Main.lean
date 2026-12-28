@@ -182,7 +182,7 @@ private def report (source : List Module) (rest : List String)
         if let some ⟨_,b⟩ ← Incremental.attemptReplay trial all then
           -- 表示前に拒まれた場合も通常の診断を使う。
           try return ← display source rest choice session b
-          catch _ => trial.set s
+          catch _ => trial.set {s with attempted := true}
   withChoice source choice (session := session) fun choice {_all} b => display source rest choice session b
 
 private def check (files rest : List String) : Run UInt32 := do

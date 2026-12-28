@@ -19,6 +19,7 @@ structure Trial where
   aux : Work := {}
   inspected : List (Entry Choose.inspect) := []
   kernelReused : Nat := 0
+  attempted : Bool := false
   replayed : Nat := 0
   whole : Bool := false
   parseTime : Nat := 0
@@ -97,7 +98,9 @@ def attemptReplay (trial : Session) (ms : List Module) :
   unless supports before after do return none
   if ms.length != after.length && decide (before = after) then return none
   if (before.zip after).all (fun (a,b) => a.role != .spec || a.same b) &&
-      !plausible {base := src.base} before after then return none
+      src.base.any (fun base => !plausible base before after) then return none
+  let s := {s with attempted := true}
+  trial.set s
   let old := src.terms
   match h : replayParts old ms with
   | .error _ => return none
@@ -160,7 +163,7 @@ def watch (paths : List String) (script enabled : Bool)
     let total := s.accepted.getD endTime - start
     let rss := (← Std.Internal.UV.System.getrusage).maxRSS
     (← IO.getStderr).flush
-    IO.println s!"@watch {code} total {total} parse {s.parseTime} split {s.splitTime} link {s.linkTime} read {s.readTime} checked {s.work.checked} reused {s.work.reused} probes {s.work.probes} parsed {s.parsed} whole {s.whole} auxChecked {s.aux.checked} auxReused {s.aux.reused} replayed {s.replayed} kernelReused {s.kernelReused} typeHits {s.typeHits} typeMisses {s.typeMisses} bodyHits {s.bodyHits} bodyMisses {s.bodyMisses} rows {history.rows} elapsed {endTime-start} rss {rss}"
+    IO.println s!"@watch {code} total {total} parse {s.parseTime} split {s.splitTime} link {s.linkTime} read {s.readTime} checked {s.work.checked} reused {s.work.reused} probes {s.work.probes} parsed {s.parsed} whole {s.whole} auxChecked {s.aux.checked} auxReused {s.aux.reused} attempted {s.attempted} replayed {s.replayed} kernelReused {s.kernelReused} typeHits {s.typeHits} typeMisses {s.typeMisses} bodyHits {s.bodyHits} bodyMisses {s.bodyMisses} rows {history.rows} elapsed {endTime-start} rss {rss}"
     stdout.flush
   return 0
 

@@ -110,3 +110,40 @@ private def changedType : Bool := Id.run do
 
 #guard changedType
 end WatchCache
+
+namespace WatchCache
+
+/-- 応答は入力引数まで一致した時だけ使う。古い版に戻るとその版が先頭になる。 -/
+private def receipts : Bool := Id.run do
+  let .ok ms := parseFile ("L.yuta","Library L { data B { A; Z; } fn id(x: B): B { x } }")
+    | return false
+  let .ok out := certify build ms | return false
+  let b := release out
+  let make := fun (xs : List String) => match h : response b xs with
+    | .ok lines => some (⟨ms,xs,lines,none,build,b,h⟩ : Receipt)
+    | .error _ => none
+  let some a := make ["L.id","A"] | return false
+  let some z := make ["L.id","Z"] | return false
+  let some quiet := make [] | return false
+  let pair := (({} : History).touch a).touch z
+  let next := (pair.touch a).touch quiet
+  return (pair.find ms z.args).any (·.val.lines == ["Z"]) &&
+    (next.find ms a.args).any (·.val.lines == ["A"]) && (next.find ms z.args).isNone &&
+    (next.find [] a.args).isNone && (next.find ms ["L.id"]).isNone
+
+#guard receipts
+
+/- 一つだけの充足部は捨てても共通部分の証明は残る。 -/
+#guard match (split none []).next with
+  | some p => (remaining (some p)).isNone
+  | none => false
+
+#guard match remaining (some ⟨⟨[],none,rfl⟩,checked.rows.take 1⟩) with
+  | some p => p.rows.isEmpty
+  | none => false
+
+#guard match remaining (some ⟨⟨[],none,rfl⟩,checked.rows⟩) with
+  | some p => p.rows.length == 2
+  | none => false
+
+end WatchCache

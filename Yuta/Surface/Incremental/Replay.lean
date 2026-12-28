@@ -36,21 +36,40 @@ def supports (before after : List Module) : Bool :=
       | .fn f,.fn g => f.name == g.name
       | _,_ => x.same y) && (b.items.drop a.items.length).all (· matches .fn ..)
 
-/-- 最初に変わった関数を以前の未検査の宣言列で試す。失敗なら候補の組立てを
-省き、通常の検査からやり直す。ここで得た結果や診断は採用しない。 -/
-def plausible (w : World) (before after : List Module) : Bool := Id.run do
-  let some base := w.base | return true
-  for (a,b) in before.zip after do
-    for (x,y) in a.items.zip b.items do
-      let .fn d := y | continue
-      if x.same y || d.body.isNone || !d.tparams.isEmpty || d.law then continue
-      let key := b.name ++ "." ++ d.name
-      let some e := base.fns.lookup key | return true
-      let trial := {base with fns := (key,{decl := d,scope := e.scope}) :: base.fns.filter (·.1 != key)}
-      return ((demand d.pos key []).run trial).isOk
-  return true
-
 abbrev Functions := List (String × FnEntry)
+
+/-- 試行に使うのは読み込み直後の宣言だけ。環境、核、検査の履歴は持たない。 -/
+structure Declarations where
+  types : List (String × DataDecl × List String)
+  fns : Functions
+
+/-- 別の型の構成子に見えるなら候補を作らない。同名の場合も判定は通常経路に任せる。 -/
+def unlikely (base : Declarations) (d : FnDecl) : Bool := Id.run do
+  let some (.name _ ty []) := d.out | return false
+  let some (.name _ x []) := d.body | return false
+  if d.params.any (fun | .mk _ _ name _ => name == x) then return false
+  return base.types.any fun (_,t,_) =>
+    t.name != lastName ty && t.ctors.any (·.any (·.name == lastName x))
+
+/-- 末尾への追加と二件目以降の変更も調べる。展開を試すのは先頭の一件まで。
+ここで得た結果や診断は採用しない。 -/
+def plausible (base : Declarations) (before after : List Module) : Bool := Id.run do
+  let mut first := none
+  for (a,b) in before.zip after do
+    let mut prev := a.items
+    for y in b.items do
+      let old := prev.head?
+      prev := prev.tail
+      let .fn d := y | continue
+      if old.any (·.same y) || d.body.isNone || !d.tparams.isEmpty || d.law then continue
+      if unlikely base d then return false
+      if first.isNone && old.isSome then first := some (b.name ++ "." ++ d.name,d)
+  let some (key,d) := first | return true
+  let some e := base.fns.lookup key | return true
+  let trial : World := {
+    types := base.types, assume := true,
+    fns := (key,{decl := d,scope := e.scope}) :: base.fns.filter (·.1 != key)}
+  return ((demand d.pos key []).run trial).isOk
 
 def changedNames (old : Hints) (xs : Functions) : Std.HashSet String :=
   xs.foldl (fun acc (k,e) =>

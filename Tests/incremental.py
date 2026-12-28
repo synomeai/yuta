@@ -141,4 +141,21 @@ typed = (spec.replace("a:", "a(x: B):"),impl.replace("a { A", "a(x) { x"),use.re
 r = sequence([(spec,impl,use),typed,(typed[0],impl,typed[2]),typed],["U.read"])
 assert [v[0][1].strip() for v in r] == ["A","Z","","Z"], r
 assert int(r[1][1]["replayed"]) == 1 and r[3][1]["whole"] == "true",r
+# 三つ目の成功で追い出された版に戻る。直前の二版の間では取り消しを繰り返せる。
+third = lib.replace("{ x }", "{ A }")
+r = sequence([(x,) for x in (lib,body,third,lib,third,lib)],["L.c"])
+assert [x[1]["whole"] for x in r] == "false false false false true true".split(),r
+assert [x[0][1].strip() for x in r] == ["A","Z","A","A","A","A"]
+# 変更の二件目と追記で明らかな型違いを見つけた時は候補を作らない。
+
+two = (a[:-1]+" fn more: B { Z } }",)
+r = sequence([two,(two[0][:-1]+" fn wrong: B { K } }",), (two[0].replace("a: B { A","a: B { Z").replace("more: B { Z","more: B { K"),),two])
+assert [x[0][0] for x in r] == [0,1,1,0]
+assert [x[1]["attempted"] for x in r[1:3]] == ["false","false"]
+assert r[-1][1]["whole"]=="true"
+# 法則で拒まれた候補の後も成功した表からやり直す。修正は以前と違う本文。
+fixed = law.replace("a: B { A","a: B { Z").replace("a == A","a == Z")
+r = sequence([(law,),(law.replace("a: B { A","a: B { Z"),),(fixed,),(fixed,)])
+assert [x[0][0] for x in r] == [0,1,0,0] and r[1][1]["attempted"]=="true",r
+assert r[3][1]["whole"]=="true"
 print(f"増分検査と通常検査が {total} 件で一致")
