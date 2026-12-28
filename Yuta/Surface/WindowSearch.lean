@@ -343,7 +343,17 @@ private def solve (all : List Module) (p : Problem) : Err (Answer all) := do
   let n := p.values.length ^ k
   let c := p.actions.length
   let starts := p.starts.map FnDecl.name
-  if n > 128 || c + starts.length > 12 then return .limit
+  if c + starts.length > 12 then return .limit
+  if n > 128 then
+    -- A constant row can be checked without constructing the product.
+    -- Its success says nothing about uniqueness among larger models.
+    for a in p.values do
+      let v := List.replicate k a
+      let roots := starts.map (·,v)
+      if valid p roots v (p.actions.map (·,v)) then
+        let some proposal := emit p roots [v] | continue
+        return .yes {proposal with fixed := []} (← check all proposal)
+    return .limit
   let mixed := p.rules.any fun r => r.state.isSome &&
     (r.law.out.toList ++ r.law.params.filterMap Param.ty).any fun t => (t.refs []).any starts.contains
   let count := n ^ starts.length
