@@ -172,6 +172,12 @@ Codegen だけが約3秒遅い。核の検査の時間は両方とも約15秒で
 
 [Sharing.lean](../../Yuta/Kernel/UK2/Sharing.lean) の `Shared.varsFast_eq` で、持ち上げと代入の木の走査に [Reuse.lean](../../Yuta/Kernel/UK2/Reuse.lean) の `visit` を使う。深さ d の変数 i は、`i < d` か、付け替えた結果が同じ `.var i` なら変わらない。子が全部変わらなければ `none` を返して元の部分項を使う。結果は `mapVars` と一致する(`Reuse.visit_eq`)。入力は借用するので、単独所有の節点が変わるときは元の領域を使い回せないことがある。
 
+リンクで文脈の番号を付け替えるときも `Shared.vars` を使う。大域名と族名には [Moving.lean](../../Yuta/Kernel/UK2/Moving.lean) の `Reuse.Names.visit` を使い、除去も含めて名前と子が変わらなければ元の項を返す。`Shared.large` が真なら従来の表で変わった結果も共有する。`Item.rename_eq` と `Surface.Renaming.act_eq` が元の付け替えとの一致を示す。
+
+## 同じ組からの射影
+
+相互再帰の結果は右に続く組で、後の成分を取る式には前の射影が何度も現れる。[Walk.lean](../../Yuta/Kernel/OneContext/Walk.lean) の `Module.insertShared` は、本文のラムダや射影などをたどって右に続くΣが見つかったとき、項目の等しい部分項をまとめる。`DAG.scan` は同じ文脈の射影を表に置く。アドレスで引いてから項の一致を確かめ、λ の内側は別の表にする。使用量は `live` ごとに求め、同じ射影を2回使えば2回分を払う。元の検査との一致は `Module.insertShared_eq`、`DAG.cached_eq`。
+
 ## 残り
 
 - `.yuta` から核の項への変換(`Yuta/Surface/` と `entry`)が、書いた意味を保つことの証明。

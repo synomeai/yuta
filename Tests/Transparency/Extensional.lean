@@ -90,8 +90,8 @@ theorem etaSeparation :
     simpa [l,r,lift,mapVars] using OpenEq.lam .nil rfl .nil left e
   · have apart : ¬ Join (erase l) (erase r) := by
       intro j
-      have bad := Compute.unique j (by simp [l,F,U,erase,Compute.settled])
-        (by simp [r,F,U,erase,Compute.settled,step])
+      have bad := Join.unique (allowGlobals := true) j (by simp [l,F,U,erase,UK2.normal])
+        (by simp [r,F,U,erase,UK2.normal,step])
       simp [l,r,erase] at bad
     exact ⟨fun j => apart (eraseJoin j),apart⟩
 

@@ -90,14 +90,14 @@ theorem checkedStrong {q : Request} {d t} (h : q.check d t = .ok ()) :
   exact ⟨s.reflect _ (Red.expand (Delta.checkedClosed h)),s⟩
 
 theorem checkedHalts {q : Request} {d t} (h : q.check d t = .ok ()) :
-    ∃ b u, normal u = true ∧ ∀ n ≥ b, computeAt n (expanded d t) = .ok u := by
+    ∃ b u, normal false u = true ∧ ∀ n ≥ b, computeAt n (expanded d t) = .ok u := by
   obtain ⟨b,u,p⟩ := Compute.ends (checkedStrong h).2
   exact ⟨b,u,checkedNormal h (p b (Nat.le_refl _)),p⟩
 
 -- The checker compares types with `computeAt`. It answers on every accepted
 -- term, open or closed, once its bound is large enough.
 theorem checkedComputes {q : Request} {d t} (h : q.check d t = .ok ()) :
-    ∃ b u, Star t u ∧ Compute.settled u = true ∧ ∀ n ≥ b, computeAt n t = .ok u := by
+    ∃ b u, Star t u ∧ UK2.normal true u = true ∧ ∀ n ≥ b, computeAt n t = .ok u := by
   obtain ⟨b,u,p⟩ := Compute.ends (checkedStrong h).1
   obtain ⟨s,n⟩ := Compute.correct (p b (Nat.le_refl _))
   exact ⟨b,u,s,n,p⟩

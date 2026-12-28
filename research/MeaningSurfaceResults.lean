@@ -169,7 +169,7 @@ theorem answer_agrees (d : Kernel) (whole : OneContext.Whole d.module.items) {t 
     r = out := by
   obtain ⟨p,s,_⟩ := d.answer_safe whole ok h
   obtain ⟨q,s'⟩ := UK3.Compute.correct old
-  exact Compute.starSettled (Machine.meets p q s') s
+  exact Star.stable (Machine.meets p q s') s
 
 /-- Moving a bound occurrence cannot change its value if its binding is
 preserved. Both sides must resolve locally to exclude global fallbacks. -/

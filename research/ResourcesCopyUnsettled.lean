@@ -5,12 +5,11 @@ a normal form. The reduction lemmas themselves live in Copies. -/
 namespace OneContext.Unsettled
 open UK2 UK3 Expr
 open Param (Sig)
-open UK3.Compute (settled)
 
 abbrev Copyable := OneContext.Copyable
 
 def Old.Copyable (d : Sig) (free : Nat → Bool) (a : Expr) :=
-  ∃ n, Star a n ∧ settled n = true ∧ copies d free n = true
+  ∃ n, Star a n ∧ UK2.normal true n = true ∧ copies d free n = true
 
 theorem copiesPar {d free t u} (h : copies d free t = true) (p : Par t u) : copies d free u = true :=
   OneContext.copiesPar h p
@@ -32,11 +31,11 @@ can be Ω, whose only parallel reduct is itself. -/
 theorem differ : ∃ d free a, Copyable d free a ∧ ¬ Old.Copyable d free a := by
   have fixed : ∀ {t}, Par omega t → t = omega := by
     intro t p
-    have dupN : settled dup = true := by simp [dup,settled,UK2.step]
+    have dupN : UK2.normal true dup = true := by simp [dup,UK2.normal,UK2.step]
     cases p with
-    | app l r => rw [← Compute.stable l dupN,← Compute.stable r dupN]; rfl
+    | app l r => rw [← Par.stable l dupN,← Par.stable r dupN]; rfl
     | beta l r =>
-      rw [← Compute.stable l (by simp [settled,UK2.step]),← Compute.stable r dupN]
+      rw [← Par.stable (allowGlobals := true) l (by simp [UK2.normal,UK2.step]),← Par.stable r dupN]
       exact Option.some.inj spin
   have stuck : ∀ {t n}, Star t n → t = omega → n = omega := by
     intro t n p
@@ -47,7 +46,7 @@ theorem differ : ∃ d free a, Copyable d free a ∧ ¬ Old.Copyable d free a :=
   rintro ⟨_,p,s,_⟩
   obtain ⟨_,_,rfl,l,_⟩ := p.pi
   rw [stuck l rfl] at s
-  simp [settled,omega,dup,UK2.step] at s
+  simp [UK2.normal,omega,dup,UK2.step] at s
 
 #print axioms copiesPar
 #print axioms copiesStar

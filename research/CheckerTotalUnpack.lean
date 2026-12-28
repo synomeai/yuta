@@ -117,7 +117,7 @@ def opens (ok : Basis d) (w : Formed d g) {x : Expr} (arg : Answer d g x) : Pair
       refine .no fun ⟨b,c,A,B,k⟩ => ?_
       obtain ⟨_,l,z⟩ := r.1.join.symm.trans (uniqueByNames ok.names j k)
       obtain ⟨U,V,q,_,_⟩ := z.sigma
-      have := (Compute.starSettled l r.2).trans q
+      have := (Star.stable l r.2).trans q
       rw [e] at this; contradiction
 
 variable {x m t A B : Expr} {b c : YutaUsage.Mode}

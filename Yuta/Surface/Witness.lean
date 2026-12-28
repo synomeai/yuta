@@ -25,7 +25,7 @@ private theorem Kernel.reduction_safe (d : Kernel) {t ty r}
 when unrelated declarations still have no body. -/
 theorem Kernel.compute_safe (d : Kernel) {t ty r}
     (ok : d.accepts t ty = true) (h : compute (d.module.scope.at_ (d.entry t)) = .ok r) :
-    Star (d.module.scope.at_ (d.entry t)) r ∧ Compute.settled r = true ∧
+    Star (d.module.scope.at_ (d.entry t)) r ∧ UK2.normal true r = true ∧
     _root_.Param.Types d.fams.sig d.module.scope.ctx r (d.module.scope.at_ (d.entry ty)) ∧
       ∃ u, _root_.Param.Spends (_root_.Param.flat d.fams.sig) d.module.scope.ctx r u ∧
         _root_.Param.Budget (_root_.Param.frame d.fams.sig d.module.scope.ctx) u := by
@@ -36,7 +36,7 @@ theorem Kernel.compute_safe (d : Kernel) {t ty r}
 of the call, and it uses no more than the call may. -/
 theorem Kernel.answer_safe (d : Kernel) (whole : OneContext.Whole d.module.items) {t ty r}
     (ok : d.accepts t ty = true) (h : d.answer t = .ok r) :
-    Star (d.module.scope.at_ (d.entry t)) r ∧ Compute.settled r = true ∧
+    Star (d.module.scope.at_ (d.entry t)) r ∧ UK2.normal true r = true ∧
     _root_.Param.Types d.fams.sig [] r (d.module.scope.at_ (d.entry ty)) ∧
       ∃ u, _root_.Param.Spends (_root_.Param.flat d.fams.sig) [] r u ∧ _root_.Param.Budget (_root_.Param.frame d.fams.sig []) u := by
   obtain ⟨p,s⟩ := Machine.answerSound whole h

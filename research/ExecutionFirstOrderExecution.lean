@@ -59,7 +59,7 @@ theorem runs {b : Dynamic.Block} (gen : Dynamic.gen d m [] t = .ok b)
   exact ⟨x,u,r⟩
 
 theorem dynamicResult {b : Dynamic.Block} (gen : Dynamic.gen d m [] t = .ok b)
-    (sn : SN t) (ev : Star t u) (nf : normal u = true) (data : UK25.payload d k u = .ok v)
+    (sn : SN t) (ev : Star t u) (nf : normal false u = true) (data : UK25.payload d k u = .ok v)
     {fuel} (le : b.depth ≤ fuel) :
     ∃ x, YutaRun.eval fuel [] b.code = .ok x ∧ ∀ j ≥ k, Machine.read j x = some v := by
   obtain ⟨x,l,r⟩ := runs gen le
@@ -88,8 +88,8 @@ theorem hybridResult (ok : Request.check ⟨[],a⟩ d t = .ok ())
 
 theorem totalExecution (ok : Request.check ⟨[],a⟩ d t = .ok ())
     (total : Termination.Total (expanded d t))
-    (data : ∀ w, Star (expanded d t) w → normal w = true → ∃ j y, UK25.payload d j w = .ok y) :
-    ∃ w y bound, Judges {d with globals := []} [] w (expanded d a) ∧ normal w = true ∧
+    (data : ∀ w, Star (expanded d t) w → normal false w = true → ∃ j y, UK25.payload d j w = .ok y) :
+    ∃ w y bound, Judges {d with globals := []} [] w (expanded d a) ∧ normal false w = true ∧
       ∀ i ≥ bound, computeAt i (expanded d t) = .ok w ∧ UK25.payload d i w = .ok y ∧
         ∀ compiler, Dynamic.Ready d a t compiler → Dynamic.hybrid d a t compiler i = .ok y := by
   obtain ⟨w,i,nf,h⟩ := total.expandedComputes ok
@@ -99,7 +99,7 @@ theorem totalExecution (ok : Request.check ⟨[],a⟩ d t = .ok ())
     ⟨h _ (by omega),payloadMore p (by omega),hybridResult ok _ (h _ (by omega)) p (by omega)⟩⟩
 
 theorem totalSafety {q : Request} (ok : q.check d t = .ok ()) (total : Termination.Total t) :
-    ∃ w i before after, normal w = true ∧ (∀ j ≥ i, computeAt j t = .ok w) ∧
+    ∃ w i before after, normal false w = true ∧ (∀ j ≥ i, computeAt j t = .ok w) ∧
       Judges d q.ctx w q.expected ∧ q.measure d t true = .ok before ∧
       Spends d q.ctx w after ∧ Within after before ∧ InBudget (resources d q.ctx) after := by
   obtain ⟨w,i,nf,h⟩ := total.computes ok

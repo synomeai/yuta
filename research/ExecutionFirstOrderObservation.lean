@@ -39,11 +39,11 @@ def args (key : String) (fs : List Field) (xs : List Expr) :=
 -- Projection can discard fields before evaluation. Its cost need not
 -- coincide with the depth of closure evaluation.
 private def Matches (d : Env) (t : Expr) :=
-  ∃ u, Star t u ∧ Compute.settled u = true ∧
+  ∃ u, Star t u ∧ UK2.normal true u = true ∧
     ∃ b, ∀ n ≥ b, ∀ k, early d n k t = payload d k u
 
 private theorem fields {xs : List Expr} (h : ∀ x ∈ xs, Matches d x) :
-    ∃ ys, Compute.Stars xs ys ∧ (ys.map Compute.settled).all id = true ∧
+    ∃ ys, Compute.Stars xs ys ∧ (ys.map (UK2.normal true)).all id = true ∧
       xs.length = ys.length ∧ ∃ b, ∀ n ≥ b, ∀ k key fs,
         (args key fs xs).mapM (early d n k) = (args key fs ys).mapM (payload d k) := by
   induction xs with
@@ -84,7 +84,7 @@ private theorem matchesSN {t} (sn : SN t) : Matches d t := by
         obtain ⟨ys,q,g,len,i,r⟩ := fields (d := d) (xs := xs)
           (fun x m => ih x (.inr (.intro m)) (sn.child (.intro m)))
         refine ⟨.intro key j ys,q.under _ (fun e => .intro e),
-          by simpa only [Compute.settled] using g,i+1,?_⟩
+          by simpa only [UK2.normal] using g,i+1,?_⟩
         rintro (_|n) le (_|k)
         · omega
         · omega
@@ -106,7 +106,7 @@ private theorem matchesSN {t} (sn : SN t) : Matches d t := by
         obtain ⟨ps,fs⟩ := Compute.correct (hs i (Nat.le_refl _))
         obtain ⟨x',px,fx,j,ex⟩ := ih x (.inr .packL) (sn.child .packL)
         obtain ⟨y',py,fy,l,ey⟩ := ih y (.inr .packR) (sn.child .packR)
-        refine ⟨.pack s' x' y',Compute.starPack ps px py,by simp [Compute.settled,fs,fx,fy],i+j+l+1,?_⟩
+        refine ⟨.pack s' x' y',Compute.starPack ps px py,by simp [UK2.normal,fs,fx,fy],i+j+l+1,?_⟩
         rintro (_|n) le (_|k)
         · omega
         · omega
@@ -127,11 +127,11 @@ private theorem matchesSN {t} (sn : SN t) : Matches d t := by
         · rfl
         · rw [early.eq_def]; simp only [red,done (n+1) (by omega)]; rfl
 
-theorem earlyEq {t u} (sn : SN t) (path : Star t u) (nf : normal u = true) (d : Env) :
+theorem earlyEq {t u} (sn : SN t) (path : Star t u) (nf : normal false u = true) (d : Env) :
     ∃ b, ∀ n ≥ b, ∀ k, early d n k t = payload d k u := by
   obtain ⟨v,q,f,h⟩ := matchesSN (d := d) sn
   obtain ⟨z,l,r⟩ := confluence path q
-  rw [(l.stable nf).trans (Compute.starSettled r f).symm]
+  rw [(l.stable nf).trans (Star.stable r f).symm]
   exact h
 
 theorem replayEq {a t} (r : Replay d a t) :
