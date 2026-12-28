@@ -2,11 +2,45 @@ import Yuta.Surface.Incremental.Cache
 
 namespace Surface.Incremental
 
-/-- 展開前の項だけを取り出す。古い環境やその検査結果は渡さない。 -/
+/-- 短縮形や `rewrite` を記録できる位置を、書かれた順に並べる。
+位置だけが違う宣言では、同じ番号の場所が対応する。 -/
+partial def places : Syn → List Pos
+  | .known _ | .hole .. => []
+  | .name p _ ts => p :: ts.flatMap places
+  | .call p f xs => p :: places f ++ xs.flatMap places
+  | .same _ a b => places a ++ places b
+  | .rewrite p _ a b => p :: places a ++ places b
+  | .arrow _ _ ps t | .lam _ ps t => ps.flatMap param ++ places t
+  | .tuple _ a b => param a ++ places b
+  | .cases _ x _ arms => places x ++ arms.flatMap fun (q,b) => pat q ++ places b
+  | .bind _ _ q t x b => pat q ++ (t.map places).getD [] ++ places x ++ places b
+where
+  param (a : Param) : List Pos := (a.ty.map places).getD []
+  pat : Pat → List Pos
+    | .ctor p _ xs => p :: xs.flatMap pat
+    | .tuple _ a b => pat a ++ pat b
+    | .wild _ | .var .. => []
+
+def declPlaces (d : FnDecl) : List Pos :=
+  d.params.flatMap places.param ++ (d.out.map places).getD [] ++ (d.body.map places).getD []
+
+/-- 数を表す構成子は、どれも数が書かれた位置を持つ。 -/
+partial def placedAt (p : Pos) : Syn → Syn
+  | .name _ c ts => .name p c (ts.map (placedAt p))
+  | .call _ f xs => .call p (placedAt p f) (xs.map (placedAt p))
+  | t => t
+
+def moved (p : Pos) : Short → Short
+  | .number t => .number (placedAt p t)
+  | s => s
+
+/-- 展開前の項と、短縮形の読み方だけを取り出す。古い環境やその検査結果は渡さない。
+読み方は `declPlaces` の番号で持ち、今の位置に付け直す。誤った読み方は再読が拒む。 -/
 structure Hint where
   decl : FnDecl
   info : FnInfo
   body : UK2.Expr
+  shorts : List (Nat × Short)
   saved : Option OneContext.ClosedItem
 
 abbrev Hints := Std.HashMap String Hint
@@ -23,7 +57,11 @@ def hints (w : World) : Hints := Id.run do
   for (k,e) in w.fns do
     let .done f := e.state | continue
     let some (UK2.Source.definition t) := globals[k]? | continue
-    out := out.insert k ⟨e.decl,f,t,certs[k]?⟩
+    let ps := declPlaces e.decl
+    -- `rewrite` の警告は、利用先の本体が変わると変わり得る。毎回展開する。
+    if ps.any w.rewrites.contains then continue
+    let shorts := ps.zipIdx.filterMap fun (p,i) => w.shorts[p]?.map (i,·)
+    out := out.insert k ⟨e.decl,f,t,shorts,certs[k]?⟩
   return out
 
 /-- 名前の増減、型の宣言、可視性の変更には慎重にする。末尾への追加は許す。 -/
@@ -36,21 +74,40 @@ def supports (before after : List Module) : Bool :=
       | .fn f,.fn g => f.name == g.name
       | _,_ => x.same y) && (b.items.drop a.items.length).all (· matches .fn ..)
 
-/-- 最初に変わった関数を以前の未検査の宣言列で試す。失敗なら候補の組立てを
-省き、通常の検査からやり直す。ここで得た結果や診断は採用しない。 -/
-def plausible (w : World) (before after : List Module) : Bool := Id.run do
-  let some base := w.base | return true
-  for (a,b) in before.zip after do
-    for (x,y) in a.items.zip b.items do
-      let .fn d := y | continue
-      if x.same y || d.body.isNone || !d.tparams.isEmpty || d.law then continue
-      let key := b.name ++ "." ++ d.name
-      let some e := base.fns.lookup key | return true
-      let trial := {base with fns := (key,{decl := d,scope := e.scope}) :: base.fns.filter (·.1 != key)}
-      return ((demand d.pos key []).run trial).isOk
-  return true
-
 abbrev Functions := List (String × FnEntry)
+
+/-- 試行に使うのは読み込み直後の宣言だけ。環境、核、検査の履歴は持たない。 -/
+structure Declarations where
+  types : List (String × DataDecl × List String)
+  fns : Functions
+
+/-- 別の型の構成子に見えるなら候補を作らない。同名の場合も判定は通常経路に任せる。 -/
+def unlikely (base : Declarations) (d : FnDecl) : Bool := Id.run do
+  let some (.name _ ty []) := d.out | return false
+  let some (.name _ x []) := d.body | return false
+  if d.params.any (fun | .mk _ _ name _ => name == x) then return false
+  return base.types.any fun (_,t,_) =>
+    t.name != lastName ty && t.ctors.any (·.any (·.name == lastName x))
+
+/-- 末尾への追加と二件目以降の変更も調べる。展開を試すのは先頭の一件まで。
+ここで得た結果や診断は採用しない。 -/
+def plausible (base : Declarations) (before after : List Module) : Bool := Id.run do
+  let mut first := none
+  for (a,b) in before.zip after do
+    let mut prev := a.items
+    for y in b.items do
+      let old := prev.head?
+      prev := prev.tail
+      let .fn d := y | continue
+      if old.any (·.same y) || d.body.isNone || !d.tparams.isEmpty || d.law then continue
+      if unlikely base d then return false
+      if first.isNone && old.isSome then first := some (b.name ++ "." ++ d.name,d)
+  let some (key,d) := first | return true
+  let some e := base.fns.lookup key | return true
+  let trial : World := {
+    types := base.types, assume := true,
+    fns := (key,{decl := d,scope := e.scope}) :: base.fns.filter (·.1 != key)}
+  return ((demand d.pos key []).run trial).isOk
 
 def changedNames (old : Hints) (xs : Functions) : Std.HashSet String :=
   xs.foldl (fun acc (k,e) =>
@@ -139,6 +196,10 @@ theorem skip_dirty {old dirty k e h} (ok : eligible old dirty k e = some h) :
 def visit (selected : Hints) (k : String) (e : FnEntry) : M Bool := do
   if let some h := selected[k]? then
     if let some ⟨_,_,_,.pending,_⟩ := (← get).fns.lookup k then
+      unless h.shorts.isEmpty do
+        let ps := (declPlaces e.decl).toArray
+        modify fun w => {w with shorts := h.shorts.foldl (fun m (i,x) =>
+          match ps[i]? with | some p => m.insert p (moved p x) | none => m) w.shorts}
       discard <| Surface.finish k e.decl h.info.names h.info.ty h.body false h.saved
       return true
   discard <| demand e.decl.pos k []
@@ -166,15 +227,5 @@ theorem replay_made {old ms all ps n b} (h : replayParts old ms = .ok (all,ps,n)
   rw [h]
   exact e
 
-structure Again where
-  modules : List Module
-  old : Hints
-  built : Built
-  approved : Approved (replay old) modules built
-
-theorem replay_checked (a : Again) :
-    a.built.owed = [] ∧ Reread.everything a.modules a.built = .ok () := a.approved.2
-
 #print axioms replay_made
-#print axioms replay_checked
 end Surface.Incremental

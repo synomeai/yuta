@@ -1,6 +1,7 @@
 """検査完了までの実時間。各系列は新しいプロセスから始める。"""
 import json, os, subprocess, sys, time
 from pathlib import Path
+from contextlib import nullcontext
 
 work = Path(".work/bench/input")
 work.mkdir(parents=True, exist_ok=True)
@@ -60,14 +61,31 @@ def examples(name, src):
         "Parser": (6, "fn word(", "word(", "spareStep: Step", "Out", "Got(Word(k, vs), r)", "let ws: Values = Word(k, vs); Got(ws, r)"),
         "Codegen": (1, "fn only(", "only(", "spareCode: Code", "Absent", "Off => Absent; On => c;", "On => c; Off => Absent;"),
     }[name]
-    front, error = src.copy(), src.copy()
+    middle, error = src.copy(), src.copy()
     assert body in src[file]
-    front[file] = src[file].replace(body, changed, 1)
+    middle[file] = src[file].replace(body, changed, 1)
     error[file] = src[file].replace(body, "missingValue" if name=="Parser" else
                                    ("match missingValue {" if name=="Compiler" else "Off => missingValue; On => c;"), 1)
     typed = [s.replace(call, call+actual+", ").replace(signature+actual+", ", signature+arg+", ") for s in src]
     assert signature+arg in typed[file] and any(call+actual in s for s in typed)
-    return list(zip(("first","same","front","type","error","fix"),(src,src,front,typed,error,src)))
+    first, other, ty = {
+        "Compiler": ("0 => a;", "0 => let z: Num = a; z;", "Num"),
+        "Parser": ("0 => Out;", "0 => let z: Step = Out; z;", "Step"),
+        "Codegen": ("{ code(t, l) }", "{ let z: Code = code(t, l); z }", "Code"),
+    }[name]
+    assert first in src[file]
+    front, append = src.copy(), src.copy()
+    front[file] = src[file].replace(first,other,1)
+    head, tail = src[file].rsplit("}",1)
+    append[file] = head + f"  fn extra(x: {ty}): {ty} {{ x }}\n}}" + tail
+    # 独立した宣言を足した版を先に検査し、その本体だけを替える。
+    independent = side(src,"Z")
+    return list(zip(cases,(src,src,append,front,middle,typed,independent,error,src)))
+
+
+def side(src, value):
+    nearby = f"Library Nearby {{ data Flag {{ A; Z; }} fn flag(x: Flag): Flag {{ {value} }} }}"
+    return [*src[:-1], src[-1]+"\n"+nearby+"\n"]
 
 
 def workloads():
@@ -81,7 +99,7 @@ def workloads():
         src = [Path("Examples", x+".yuta").read_text() for x in files]
         yield name, examples(name,src)
 
-base = work.parent / "yuta-24324213ee976e8bd24cfaa9dfc051351353a37c"
+base = work.parent / "yuta-847a632ef0eafaacff4974c9b5dadac4d1c0e65b"
 exe = Path(".lake/build/bin/yuta")
 
 
@@ -121,34 +139,30 @@ def write(paths, src):
         path.write_text(text)
 
 
-def cold(paths):
-    # 履歴なしの測定は別プロセス。標準入力待ちまでの時間は応答時間に含めない。
-    with resident(paths, True) as p:
-        time.sleep(.05)
-        row = request(p)
-        print("quit", file=p.stdin, flush=True)
-        assert p.wait() == 0
-        return row
-
-
 def measure(name, series, paths, rep, modes):
     slow = False
-    with resident(paths) as p:
-        time.sleep(.05)
-        for i, (case, src) in enumerate(series):
-            if i > 1 and case != "fix" and series[i-1][1] != series[0][1]:
-                write(paths, series[0][1])
-                assert request(p)["code"] == 0
-            write(paths, src)
-            runs = {"base": lambda: ordinary(base, paths), "cli": lambda: ordinary(exe, paths),
-                    "off": lambda: cold(paths), "watch": lambda: request(p)}
-            for label in (reversed(modes) if rep%2 else modes):
-                row = runs[label]()
-                assert row["code"] == int(case=="error"), (name, case, label, row)
+    # 一系列ずつ交互に走らせる。停止中の別の監視プロセスも残さない。
+    for label in (reversed(modes) if rep%2 else modes):
+        watch = label in ("watch","off")
+        with resident(paths,label=="off") if watch else nullcontext() as p:
+            if watch:
+                time.sleep(.05)
+            for i, (case, src) in enumerate(series):
+                if watch and i > 1 and case != "fix" and series[i-1][1] != series[0][1]:
+                    original = series[0][1]
+                    if case=="independent" and name in ("Compiler","Parser","Codegen"):
+                        original = side(original,"A")
+                    write(paths, original)
+                    reset = request(p)
+                    assert reset["code"] == 0, (name,case,reset)
+                write(paths, src)
+                row = request(p) if watch else ordinary(base if label=="base" else exe, paths)
+                assert row["code"] == int(case=="error"), (name,case,label,row)
                 slow |= row["wall"] > 20_000_000_000
                 print(json.dumps(dict(name=name, case=case, rep=rep, mode=label, **row)), flush=True)
-        print("quit", file=p.stdin, flush=True)
-        assert p.wait() == 0
+            if watch:
+                print("quit",file=p.stdin,flush=True)
+                assert p.wait() == 0
     return slow
 
 

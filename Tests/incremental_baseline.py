@@ -5,7 +5,7 @@ import shutil
 import subprocess as sp
 import tempfile
 
-rev = "24324213ee976e8bd24cfaa9dfc051351353a37c"
+rev = "847a632ef0eafaacff4974c9b5dadac4d1c0e65b"
 out = Path(".work/bench")
 out.mkdir(parents=True, exist_ok=True)
 binary = out / ("yuta-" + rev)
