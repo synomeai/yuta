@@ -118,45 +118,46 @@ open UK2.Shared
 abbrev Cache (cap : Nat) :=
   Table (β := fun _ : Request => Nat) (fun q => least cap q.1 q.2)
 
-/- In the shared pass a small subtree costs less to read than to store.
-Bound the probe on lists as well as on expressions. -/
-mutual
-private def shallow : Nat → Expr → Bool
-  | 0,_ => false
-  | _+1,.var _ | _+1,.global _ | _+1,.univ _ => true
-  | h+1,.pi _ _ a t | h+1,.lam _ _ a t | h+1,.sigma _ _ a t | h+1,.app a t =>
-    shallow h a && shallow h t
-  | h+1,.pack a x y | h+1,.split a x y => shallow h a && shallow h x && shallow h y
-  | h+1,.fam _ xs | h+1,.intro _ _ xs => shallowList h xs
-  | h+1,.elim _ _ m bs x => shallow h m && shallowList h bs && shallow h x
-private def shallowList : Nat → List Expr → Bool
-  | 0,_ => false
-  | _+1,[] => true
-  | h+1,x::xs => shallow h x && shallowList h xs
-end
+@[inline] def certify {cap v : Nat} (work : StateM (Cache cap) Nat) (h : value work = v) :
+    StateM (Cache cap) (Result v) := fun s =>
+  let r := work s
+  (⟨r.1,by change (work s).1 = _; rw [Subsingleton.elim s default]; exact h⟩,r.2)
 
-def minimum (cap : Nat) : Nat → (d : Nat) → (t : Expr) →
+/- Borrow the parent while expanding it, so the children's ownership
+is visible. Request at least every sixth level, even
+on paths alternating shared applications and exclusive nodes. -/
+mutual
+def minimum (cap : Nat) : Nat → (d : Nat) → (t : @& Expr) →
     StateM (Cache cap) (Result (least cap d t))
   | 0,d,t => pure ⟨least cap d t,rfl⟩
   | fuel+1,d,t =>
-    if shallow 8 t then pure ⟨least cap d t,rfl⟩ else
-    cache (f := fun q : Request => least cap q.1 q.2) t d (d,t) requestEq (do
-      match t with
-      | .var i => return if i < d then cap else min cap (i-d)
-      | .global _ | .univ _ => return cap
-      | .pi _ _ a t | .lam _ _ a t | .sigma _ _ a t =>
-        return min (← minimum cap fuel d a).val (← minimum cap fuel (d+1) t).val
-      | .app f x => return min (← minimum cap fuel d f).val (← minimum cap fuel d x).val
-      | .pack a x y =>
-        return min (min (← minimum cap fuel d a).val (← minimum cap fuel d x).val) (← minimum cap fuel d y).val
-      | .split x m t =>
-        return min (min (← minimum cap fuel d x).val (← minimum cap fuel (d+1) m).val)
-          (← minimum cap fuel (d+2) t).val
-      | .fam _ xs | .intro _ _ xs => return (← xs.mapM fun x => Subtype.val <$> minimum cap fuel d x).foldr min cap
-      | .elim _ _ m bs x =>
-        return min (min (← minimum cap fuel d m).val
-          ((← bs.mapM fun b => Subtype.val <$> minimum cap fuel d b).foldr min cap)) (← minimum cap fuel d x).val)
-      (by cases t <;> simp only [least,valBind,valPure,valMap,valList,resultEq])
+    if t matches .var _ | .global _ | .univ _ then pure ⟨least cap d t,rfl⟩ else
+    withIsExclusive t (fun exclusive =>
+      if (exclusive || (t matches .app ..)) && fuel % 6 != 0 then expandMin cap fuel d t
+      else memo (f := fun q : Request => least cap q.1 q.2) t d (d,t) requestEq
+        (expandMin cap fuel d t))
+      (by funext; apply Prod.ext <;> exact Subsingleton.elim ..)
+
+def expandMin (cap fuel d : Nat) (t : @& Expr) :
+    StateM (Cache cap) (Result (least cap d t)) :=
+  certify (do
+    match t with
+    | .var i => return if i < d then cap else min cap (i-d)
+    | .global _ | .univ _ => return cap
+    | .pi _ _ a t | .lam _ _ a t | .sigma _ _ a t =>
+      return min (← minimum cap fuel d a).val (← minimum cap fuel (d+1) t).val
+    | .app f x => return min (← minimum cap fuel d f).val (← minimum cap fuel d x).val
+    | .pack a x y =>
+      return min (min (← minimum cap fuel d a).val (← minimum cap fuel d x).val) (← minimum cap fuel d y).val
+    | .split x m t =>
+      return min (min (← minimum cap fuel d x).val (← minimum cap fuel (d+1) m).val)
+        (← minimum cap fuel (d+2) t).val
+    | .fam _ xs | .intro _ _ xs => return (← xs.mapM fun x => Subtype.val <$> minimum cap fuel d x).foldr min cap
+    | .elim _ _ m bs x =>
+      return min (min (← minimum cap fuel d m).val
+        ((← bs.mapM fun b => Subtype.val <$> minimum cap fuel d b).foldr min cap)) (← minimum cap fuel d x).val)
+    (by cases t <;> simp only [least,valBind,valPure,valMap,valList,resultEq])
+end
 
 def sharedScan (cap k : Nat) : Nat → Expr → StateM (Cache cap) Bool
   | 0,t => do return k ≤ (← minimum cap limit 0 t).val
@@ -299,7 +300,7 @@ theorem tree_ok (k n b t) : Valid b (size t) (scan k n t) (tree k n b t) := by
       rw [tree]; simp only [scan,size,Nat.add_assoc]
       first | exact validNode (s := 0) fun _ => validDone | exact validNode fun _ => validDone
 
-def budget : Nat := 2^20
+def budget : Nat := 4096
 
 def run (b n : Nat) (t : Expr) : Bool :=
   match tree 0 n b t with
@@ -402,11 +403,53 @@ def fastRun (b n : Nat) (t : Expr) : Bool :=
   | exhausted => rfl
   | done r v => cases v <;> simp [encode]
 
+/-- Sample a bounded number of sibling pairs after the short pass.
+An address match is only a hint to skip the longer tree pass. -/
+def children : Expr → Option (Expr × Expr)
+  | .lam _ _ a t | .pi _ _ a t | .sigma _ _ a t | .app a t
+  | .pack _ a t | .split _ a t | .elim _ _ a _ t
+  | .fam _ (a::t::_) | .intro _ _ (a::t::_) => some (a,t)
+  | _ => none
+
+def pairs : Nat → Expr → List (Expr × Expr)
+  | 0,_ => []
+  | h+1,t => match children t with
+    | none => []
+    | some (x,y) => (x,y) :: (pairs h x ++ pairs h y)
+
+def sample {v : Bool} (go : Bool → Result v) : List (Expr × Expr) → Result v
+  | [] => go false
+  | (x,y)::ps =>
+    withPtrAddr x (fun a => withPtrAddr y (fun b =>
+      if a == b && (children x).isSome then go true else sample go ps) (fun _ _ => Subsingleton.elim ..))
+      (fun _ _ => Subsingleton.elim ..)
+
+def extended : Nat := 2^23
+
+def resume (n : Nat) (t : Expr) (shared : Bool) : Result (idle n t) :=
+  if shared then
+    ⟨value (sharedScan n 0 n t),by rw [sharedScan_eq _ _ _ _ (by omega),scan_eq]⟩
+  else ⟨run extended n t,run_eq ..⟩
+
+def adaptive (n : Nat) (t : Expr) : Bool :=
+  let r := fastTree 0 n (budget+2) t
+  if r = 1 then (sample (resume n t) (pairs 8 t)).val else r != 0
+
+theorem adaptive_eq (n t) : adaptive n t = idle n t := by
+  unfold adaptive
+  have h := run_eq budget n t
+  rw [fastRun_eq] at h
+  unfold fastRun at h
+  dsimp only at *
+  split
+  · exact resultEq _
+  · split at h <;> first | contradiction | exact h
+
 end IdleTest
 
-def idleFast := IdleTest.run IdleTest.budget
+def idleFast := IdleTest.adaptive
 
 @[csimp] theorem idle_eq : @idle = @idleFast := by
-  funext n t; exact (IdleTest.run_eq _ n t).symm
+  funext n t; exact (IdleTest.adaptive_eq n t).symm
 
 end Param
