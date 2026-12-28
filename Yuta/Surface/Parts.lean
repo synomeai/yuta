@@ -430,14 +430,12 @@ theorem Ground.here (d : Declared L) (full : L.holes = []) {M : Marks} (mk : Mar
   · rw [actAfter F.given.fills G.bare]; exact (G.typed x m e).2.given F.given d full
 end
 
-/-! ### What the kernel's linking gives -/
+/-! ### What the kernel's linking gives
 
-/-- **`linkAll` gives such values.** When no hole is left, what the entries of
+**`linkAll` gives such values** (`OneContext.Linked.values`). When no hole is left, what the entries of
 the part stand for in the result is what they stood for in the part, with
 closed members of the types of the holes in their place. So `same` and what
 `Fit` says of unknown types is all that is left to compare. -/
-theorem linkedValues {D : OneContext.Fams} {is : List OneContext.Item} (l : OneContext.Linked D is) (w : OneContext.Whole l.out.items) :
-    ∃ σ, _root_.Param.Maps D.sig σ (OneContext.scope is).ctx [] ∧ ∀ i, l.out.scope.sub (l.ren.to i) = UK3.run σ ((OneContext.scope is).sub i) := l.values w
 
 /-- An entry of a part, in the linked program: what `after τ θ` says of its name
 is what the kernel has for it. -/
@@ -496,7 +494,6 @@ theorem Program.join {s : Sig} {M : Marks} {all : List Module} {ps : List Piece}
       et,(H.made.known.defs _ _ df).2,?_,hs,pos,name,own,r,H,en⟩
     exact (by rw [SigMap.act,SigMap.act]; exact eg : Ev (p.map.act (.global f.key)) (q.map.act (.global f'.key))).trans (H.good.right.defs _ _ df)
 #print axioms Ground.here
-#print axioms linkedValues
 #print axioms linkedEntry
 #print axioms Program.join
 end Surface.Reread

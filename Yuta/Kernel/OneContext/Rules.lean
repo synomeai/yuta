@@ -20,17 +20,11 @@ theorem spentBill (ps : Bills) : Bill ps (spent ps) := by
 
 theorem runPut (r s : Sub) (x : Expr) : run r ∘ put s x = put (run r ∘ s) (run r x) := by funext i; cases i <;> rfl
 
-theorem runUp (r s : Sub) : run (up r) ∘ up s = up (run r ∘ s) := by
-  funext i
-  cases i with
-  | zero => simp [up,runVar]
-  | succ i => simp only [Function.comp,up]; exact runLift r 1 (s i)
-
 theorem runPlace (r : Sub) (s : Sub) (t : Expr) : run r (place s t) = place (run r ∘ s) t := by
   induction s, t using place.induct (motive_2 := fun s xs => ∀ r, (placeAll s xs).map (run r) = placeAll (run r ∘ s) xs) generalizing r with
   | case7 s k b a e x ih1 ih2 => rw [place,place,ih2,runPut,ih1]
   | case8 s f x no ih1 ih2 => rw [place.eq_8 _ _ _ no,place.eq_8 _ _ _ no,runApp,ih1,ih2]
-  | _ => simp_all only [place,placeAll,runUp,runGlobal,runUniv,runPi,runLam,runSigma,runPack,runSplit,runFam,runIntro,runElim,Function.comp,List.map_nil,List.map_cons]
+  | _ => simp_all only [place,placeAll,Compute.upFun,runGlobal,runUniv,runPi,runLam,runSigma,runPack,runSplit,runFam,runIntro,runElim,Function.comp,List.map_nil,List.map_cons]
 
 variable {D : Fams} {S : Scope}
 
@@ -39,7 +33,7 @@ def Scope.map (S : Scope) (r : Sub) (h : Ctx) : Scope := ⟨S.names,h,run r ∘ 
 
 theorem atMap (r : Sub) (h : Ctx) (t : Expr) : (S.map r h).at_ t = run r (S.at_ t) := (runPlace r S.sub t).symm
 theorem mapBind (r : Sub) (h : Ctx) (b : Binder) : (S.bind b).map (up r) (onBinder r b::h) = (S.map r h).bind (onBinder r b) := by
-  simp only [Scope.map,Scope.bind,runUp]; rfl
+  simp only [Scope.map,Scope.bind,Compute.upFun]; rfl
 theorem mapPut (r : Sub) (h : Ctx) (m : Mode) (x : Expr) : (S.put m x).map r h = (S.map r h).put m (run r x) := by
   simp only [Scope.map,Scope.put,runPut]
 
@@ -65,7 +59,7 @@ theorem mapAt (r : Sub) (h : Ctx) (xs : List Expr) : xs.map (S.map r h).at_ = (x
   rw [List.map_map]; exact List.map_congr_left fun x _ => atMap r h x
 
 theorem atUnder (r : Sub) (h : Ctx) {p q : Binder} {e : Expr} : ((S.map r h).bind p).at_ e = run (up r) ((S.bind q).at_ e) := by
-  simp only [Scope.at_,Scope.map,Scope.bind,runPlace,runUp]
+  simp only [Scope.at_,Scope.map,Scope.bind,runPlace,Compute.upFun]
 
 theorem Moved.under {r : Sub} {h : Ctx} (ok : Ready D.sig) (m : Moved D r S.ctx h) {b : Mode} {a : Expr} (u : TypeOf D.sig S.ctx a) :
     Moved D (up r) (S.bind ⟨b,a⟩).ctx (onBinder r ⟨b,a⟩::h) := m.next ok ⟨b,a⟩ (moveType ok m u) (mapsHas m.typed)

@@ -111,7 +111,7 @@ theorem Linked.conflict (T : Table D) (K : Declared D.sig) {is}
     (j : Types D.sig (scope is).ctx t (.fam key xs)) : False
 ```
 
-- `Linked.values` が `l.ext` と `wholeCtx w` から閉じた型付き代入を取り出す。[Parts.lean](../Yuta/Surface/Parts.lean) の `Reread.linkedValues` もこの証明を使う。
+- `Linked.values` が `l.ext` と `wholeCtx w` から閉じた型付き代入を取り出す。[Parts.lean](../Yuta/Surface/Parts.lean) の `Reread.linkedEntry` はこの結論を受け取る。
 - 逐次充足には `Filling.maps` が各段階の代入を合成する。`Filling.conflictOfTypes` は `wholeCtx w` で代入先を閉じ、同じ `noClosedMap` を使う。`Filling.conflict` はその特殊例である。1つの変数を置換する `plugTyped` と、名前の展開が一致する `plugBind` も既存の充足処理と共有した。
 - `Filling` だけでは追加宣言や改名を扱えない。一方、型付けだけの逐次充足に `Linked` が持つ使用量の証拠まで要求する必要はない。そこで両者に共通する `Maps` を選んだ。使用量も保存する元の `Filling.term` は `Built.fill` を使う。
 
