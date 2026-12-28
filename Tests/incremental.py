@@ -120,7 +120,7 @@ once = lib.replace("a(x:", "a(once x:")
 more = once[:-1] + " fn extra: B { c } }"
 r = sequence([(x,) for x in [lib,body,lib,once,more,more.replace("{ c }","{ bad }"),more]],["L.c"])
 assert [v[0][1].strip() for v in r] == ["A","Z","A","A","A","","A"], r
-assert [int(r[i][1]["kernelReused"]) for i in [1,3,4]] == [1,1,1], r
+assert [int(r[i][1]["kernelReused"]) for i in [1,3,4]] == [1,1,2], r
 assert [int(r[i][1]["replayed"]) for i in [1,3,4]] == [3,2,4], r
 assert r[-1][1]["whole"] == "true"
 assert int(sequence([good,changed])[1][1]["replayed"]) == 2
@@ -131,4 +131,8 @@ renamed = shadow.replace("let a: B = A; a", "let x: B = A; x")
 order = renamed.replace("fn c: B { b } fn other: B { Z }","fn other: B { Z } fn c: B { b }")
 r = sequence([(x,) for x in [lib, shadow, renamed, order, body]],["L.c"])
 assert [v[0][1].strip() for v in r] == ["A","A","A","A","Z"],r
+# 引数の使用と各枝を含む核の判断を移す。外の定義を読む b は移さない。
+match_fn = lib[:-1]+" fn flip(x: B): B { match x { A => Z; Z => A; } } }"
+r = sequence([(match_fn,),(match_fn.replace("other: B { Z }","other: B { A }"),)])
+assert int(r[1][1]["kernelReused"]) == 2, r
 print(f"増分検査と通常検査が {total} 件で一致")

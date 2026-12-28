@@ -80,8 +80,8 @@ theorem replay_bound {old ms all ps p} (h : replayParts old ms = .ok (all,ps,p))
       p.probes = w.fns.length ∧
       w.fns.length - p.rows.length =
         (w.fns.filter fun (k,e) => (eligible old (changedNames old w.fns) k e).isNone).length ∧
-      w.fns.length - p.constants = p.fresh + (p.rows.length - p.constants) ∧
-      p.probes + p.rows.length + p.constants ≤ 3 * w.fns.length := by
+      w.fns.length - p.transferred = p.fresh + (p.rows.length - p.transferred) ∧
+      p.probes + p.rows.length + p.transferred ≤ 3 * w.fns.length := by
   unfold replayParts at h
   dsimp only at h
   split at h

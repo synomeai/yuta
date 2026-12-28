@@ -7,17 +7,17 @@ structure Hint where
   decl : FnDecl
   info : FnInfo
   body : UK2.Expr
-  saved : Option OneContext.Constant
+  saved : Option OneContext.ClosedItem
 
 abbrev Hints := Std.HashMap String Hint
 
 def hints (w : World) : Hints := Id.run do
   let globals : Std.HashMap String UK2.Source := Std.HashMap.ofList (w.env.globals.map fun g => (g.name,g.source))
   let mut after := w.env.kernel
-  let mut certs : Std.HashMap String OneContext.Constant := {}
+  let mut certs : Std.HashMap String OneContext.ClosedItem := {}
   for (i,_,before) in w.env.log do
     if let .const name .. := i then
-      if let some c := after.module.constant? then certs := certs.insert name c
+      if let some c := after.module.closedItem? then certs := certs.insert name c
     after := before
   let mut out : Hints := {}
   for (k,e) in w.fns do
@@ -77,15 +77,15 @@ theorem select_bound (old : Hints) (dirty : Std.HashSet String) (xs : Functions)
       simp [selectRows,h] at * <;> omega
 
 /-- 候補の各行に核の判断を付けられるのは一つまで。残りは通常の追加を行う。 -/
-def Plan.constants (p : Plan) := (p.rows.filter (·.2.saved.isSome)).length
+def Plan.transferred (p : Plan) := (p.rows.filter (·.2.saved.isSome)).length
 
 theorem kernel_bound (old : Hints) (dirty : Std.HashSet String) (xs : Functions) :
     let p := selectRows old dirty xs
-    p.constants ≤ p.rows.length ∧
-    xs.length - p.constants = p.fresh + (p.rows.length - p.constants) ∧
-    p.probes + p.rows.length + p.constants ≤ 3 * xs.length := by
+    p.transferred ≤ p.rows.length ∧
+    xs.length - p.transferred = p.fresh + (p.rows.length - p.transferred) ∧
+    p.probes + p.rows.length + p.transferred ≤ 3 * xs.length := by
   let p := selectRows old dirty xs
-  have le : p.constants ≤ p.rows.length := List.length_filter_le _ _
+  have le : p.transferred ≤ p.rows.length := List.length_filter_le _ _
   have ⟨a,b,_,c⟩ := select_bound old dirty xs
   dsimp only [p] at *
   omega

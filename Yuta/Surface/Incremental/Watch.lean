@@ -123,7 +123,7 @@ def attemptReplay (trial : Session) (ms : List Module) :
         history.bodies := batch.rows, bodyHits := batch.hits, bodyMisses := batch.misses,
         history.again := some row, history.others := [],
         splitTime := t-start, linkTime := u-t, readTime := stop-u, accepted := some stop,
-        kernelReused := plan.constants, replayed := n, work := ⟨count ms - n,n,plan.probes⟩}
+        kernelReused := plan.transferred, replayed := n, work := ⟨count ms - n,n,plan.probes⟩}
       return some ⟨replay old,release out⟩
 
 def collect (files : List String) : IO Files :=
