@@ -1,6 +1,6 @@
 # UK-H2　部分解を引き継いだ後に何が解けるか
 
-2026-12-25　[Lean の証明と実験](../../research/tests/UKHandoff.lean) ｜ [UK-H1 交換後の解の存在](uk-residual-exchange.md)
+2026-12-25　[Lean の証明と実験](../../research/HolesHandoff.lean) ｜ [UK-H1 交換後の解の存在](uk-residual-exchange.md)
 
 **結論**　先頭から順に埋める依存引数列では、検査環境を固定し、既に与えた項・残りの宣言列・累積使用量を引き継げば、任意の続きについて一括検査と同じ合否になる。これらは十分な情報であり、最小の表現であるとは主張しない。
 
@@ -47,6 +47,6 @@ executable は引数列の長さ、分割回数、続きの項を限定しない
 - 次に、先頭の項を非公開にしても残りの解を保てる条件を調べる。UK-H3 では内部状態の異なる FIFO を例に、利用者が観測できる操作列と内部状態の対応を検証する。
 
 ~~~sh
-lake build research.UKModel.Unification
-lake env lean -DwarningAsError=true research/tests/UKHandoff.lean
+lake build research.ExchangeUnification
+lake env lean -DwarningAsError=true research/HolesHandoff.lean
 ~~~

@@ -357,7 +357,7 @@ def rule_cases():
         assert exchange(own("0; 1;") + version(see, (one, off)), own(ctors) + version(see, (two, off)), every, "", "law see_same(s, t, h) { refl }") == (0, EXCHANGEABLE + note)
 
     # Move a live editor after erasing B. Undo needs the history as well as the screen.
-    editor = ROOT / "research/OneRule/move"
+    editor = ROOT / "research/scripts/exchange-relation/move"
     spec = editor / "Spec.yuta"
     way = ["exchange", spec, editor / "Flat.yuta", "--", spec, editor / "Zipper.yuta", "--"]
     live = editor / "Live.yuta"

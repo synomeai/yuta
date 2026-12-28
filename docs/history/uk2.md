@@ -6,7 +6,7 @@
 
 ## 1　何を導出できたか
 
-[Hypothesis.lean](../../research/UK2/Hypothesis.lean) と UK0 の依存除去(タグ `archive/before-release` の `research/UK0/Elimination.lean`) を使用した。
+[CheckerTermHypothesis.lean](../../research/CheckerTermHypothesis.lean) と UK0 の依存除去(タグ `archive/before-release` の `research/UK0/Elimination.lean`) を使用した。
 
 | 問い | 判定と根拠 |
 |---|---|
@@ -28,7 +28,7 @@
 
 ## 3　試験と次の判断
 
-[Tests.lean](../../research/UK2/Tests.lean) の再検査位置は自然数 7、リスト 6、木 6、容量 2 のリング 12、追加の B6.3 リング 32。合計 63。これは構文中の結果位置数であり、入力列の網羅試験や FIFO 順序の証明とは区別する。
+[CheckerTermTests.lean](../../research/CheckerTermTests.lean) の再検査位置は自然数 7、リスト 6、木 6、容量 2 のリング 12、追加の B6.3 リング 32。合計 63。これは構文中の結果位置数であり、入力列の網羅試験や FIFO 順序の証明とは区別する。
 
 共通項でも EqZ i の一枝から At zero → At i の輸送を組み立て、反射での計算を確認した。添字付きの再帰例では、長さを示す先行欄、子、子の再帰結果を使って値を再構成する。21 件の拒否試験は添字不一致、枝の欠落、通常欄への再帰、負位置、入れ子再帰、使用量違反、変換予算切れ等を含む。
 

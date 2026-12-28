@@ -51,7 +51,7 @@ UK3 と M1 の既存の定理は、主張を変えずに通った。強正規化
 - UK-H25 の時点では、再帰の枝で部品を添字としてしか使えなかったので、元の値をもう一度渡し、同じ値だという等式を添えていた。[UK-H28](kept-parts.md) でどちらも要らなくなった。
 - 普通の関数が `y` と `Below(y)` を受け取り、`y` を何段 `match` しても、その分だけ `Below(y)` の計算が進む。
 
-[試験](../../research/tests/DeepRecursion.lean)で、`half`、`fib`、2つの引数を2段ずつ減らす `minus`、結果の型が引数に依存する例、資源を返す例が、今の核で通る。`half(S(S(k))) = S(half(k))` と `fib(S(S(k))) = add(fib(S(k)), fib(k))` は、`k` が変数のままで計算だけで成り立つ。値そのものでの再帰の呼び出しは拒否される。
+[試験](../../research/CheckerDeepRecursion.lean)で、`half`、`fib`、2つの引数を2段ずつ減らす `minus`、結果の型が引数に依存する例、資源を返す例が、今の核で通る。`half(S(S(k))) = S(half(k))` と `fib(S(S(k))) = add(fib(S(k)), fib(k))` は、`k` が変数のままで計算だけで成り立つ。値そのものでの再帰の呼び出しは拒否される。
 
 ## 残り
 
@@ -62,8 +62,8 @@ UK3 と M1 の既存の定理は、主張を変えずに通った。強正規化
 ## 再現
 
 ```sh
-lake build research.tests.DeepRecursion
+lake build research.CheckerDeepRecursion
 git switch --detach archive/UK-H25
-lake build research.UK3.Copyable research.UK3.Sharing Research
+lake build research.UK3.Copyable research.CheckerRuleWeaveSharing Research
 lake env lean --run Tests/ShareSearch.lean 60000
 ```
