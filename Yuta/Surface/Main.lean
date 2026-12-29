@@ -1,4 +1,4 @@
-import Yuta.Surface.WindowSearch
+import Yuta.Surface.InductionWindow
 import Yuta.Surface.Conflict
 import Yuta.Surface.Compare
 import Yuta.Surface.Choose
@@ -194,6 +194,16 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
   let specOnly := all.all (·.role == .spec)
   let mut status := ""
   if specOnly then
+    match Window.Induction.search all built.world with
+    | .ok (some (answer,notes)) =>
+      IO.println "// induction window: checked solution"
+      for note in notes do IO.println ("// " ++ note)
+      IO.println (← printed (answer.program.drop all.length))
+      return 0
+    | .ok none => pure ()
+    | .error why =>
+      IO.println ("// induction window: " ++ why.replace "\n" " " ++ ", no conclusion")
+      (← IO.getStdout).flush
     match Window.search all built.world with
     | .yes proposal answer =>
       windowStatus "checked solution"
@@ -220,11 +230,12 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
       status := "// not supported yet: " ++ reason.replace "\n" " " ++ ". Search is heuristic, a miss proves nothing.\n"
     | .outside reason =>
       status := "// outside window class: " ++ reason ++ ". Search is heuristic, a miss proves nothing.\n"
-  if let some c ← MonadExcept.ofExcept (contradiction all) then
-    IO.println (c.show ++ "\n\n" ++ status ++ (← printed (c.program.drop all.length)))
-    return 1
-  -- As comments, so that all of the output can be read as a file.
+  -- Flush even through a pipe before the heuristic search starts.
   IO.print status
+  (← IO.getStdout).flush
+  if let some c ← MonadExcept.ofExcept (contradiction all) then
+    IO.println (c.show ++ "\n\n" ++ (← printed (c.program.drop all.length)))
+    return 1
   let laws := overlap all
   for (l,from_,proof) in laws.extra do
     IO.println s!"// redundant: {l} follows from {if from_.isEmpty then "no other law" else ", ".intercalate from_}: {" ".intercalate ((proof.split Char.isWhitespace).toList.map (·.toString) |>.filter (· != ""))}"

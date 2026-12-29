@@ -1,0 +1,9 @@
+Spec Relay {
+  data Level { Low; High; }
+  data Events { Start; Click(Events); }
+  data Opposite(a: Level, b: Level) { LeftOn: Opposite(High, Low); RightOn: Opposite(Low, High); }
+  fn flip(x: Level): Level { match x { Low => High; High => Low; } }
+  fn left(t: Events): Level { match t { Start => High; Click(p) => flip(left(p)); } }
+  fn right(t: Events): Level { match t { Start => Low; Click(p) => flip(right(p)); } }
+  law paired(t: Events): (Opposite(left(t), right(t)), right(t) == flip(left(t)));
+}
