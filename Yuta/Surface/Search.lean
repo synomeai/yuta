@@ -116,7 +116,9 @@ uses them, ask for them at the types that the program mentions. -/
 def withGeneric (w : World) (all : List Module) (m : Module) : World :=
   let types := (w.fns.flatMap fun (_,e) => e.tps.map (·.2)).foldl (fun ts t => if ts.any (·.show true == t.show true) then ts else ts ++ [t]) []
   let asks := w.fns.flatMap fun (k,e) =>
-    if e.decl.law && !e.decl.tparams.isEmpty && e.tps.isEmpty && declares all m (short k) == some k then
+    -- 仕様だけを使う証明では、型引数のない法則も初めて使うまで保留される。
+    if e.decl.law && e.tps.isEmpty && declares all m (short k) == some k &&
+        (!e.decl.tparams.isEmpty || (e.state matches .pending)) then
       ((e.decl.tparams.foldr (fun _ acc => types.flatMap fun t => acc.map (t :: ·)) [[]]).take 8).map ((k,·)) else []
   asks.foldl (fun w (k,ts) => match (demand {} k ts).run w with | .ok (_,w) => w | .error _ => w) w
 
@@ -303,7 +305,9 @@ where
 the contents of a hole may be checked while other holes are unknown (UK-H15).
 A law that refers back to the one with the hole stays, because the two must
 descend together. -/
-private def around (law : String) (all : List Module) : List Module :=
+private def around (m : Module) (law : String) (all : List Module) : List Module :=
+  -- 別の仕様に対する候補が同時にあっても、補題は自分の組から見える仮定だけで探す。
+  let all := if m.role == .proof && m.via.isNone then beside all [m] else all
   let laws := all.flatMap fun m => m.items.filterMap fun | .fn f => if f.law then f.body.map fun b => (f.name,b.refs []) else none | _ => none
   let back := laws.foldl (fun seen _ => laws.foldl (fun seen (y,ys) =>
     if !seen.contains y && ys.any (seen.contains ·) then y::seen else seen) seen) [law]
@@ -315,7 +319,7 @@ private def around (law : String) (all : List Module) : List Module :=
 partial def prove (all : List Module) (x : String) (depth splits : Nat) (seen : List Expr) (opened : List String := [])
     (seen_ : Option Built := none) : S (Option (List Module)) := do
   let some (m,d) := siteOf all x | return none
-  let some b ← (match seen_ with | some b => pure (some b) | none => look (around d.name all)) | return none
+  let some b ← (match seen_ with | some b => pure (some b) | none => look (around m d.name all)) | return none
   let some h := wanted b x | return (if b.owed.any fun h => holeName h == x then none else some all)
   if depth == 0 || seen.contains h.goal then return none
   let w := withGeneric b.world all m
@@ -331,10 +335,10 @@ partial def prove (all : List Module) (x : String) (depth splits : Nat) (seen : 
     if opens > splits || subject.any opened.contains then continue
     let mut now := plug x step all
     if new.isEmpty then
-      if (← look (around d.name now)).any fun b => !b.owed.any fun h => h.key.startsWith (m.name ++ ".?") && h.pos == step.pos && (h.kind matches .waiting _) then
+      if (← look (around m d.name now)).any fun b => !b.owed.any fun h => h.key.startsWith (m.name ++ ".?") && h.pos == step.pos && (h.kind matches .waiting _) then
         return some now
       continue
-    let some b ← look (around d.name now) | continue
+    let some b ← look (around m d.name now) | continue
     let mut fresh := some b
     let mut done := true
     for y in new do

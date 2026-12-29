@@ -83,7 +83,13 @@ def check(name, spec):
 def check_condition(name, spec):
     code, out = yuta("fill", "$0", texts=[spec])
     if name == "BadMeter":
-        assert code == 1 and "Proof " not in out and "contradiction:" in out, out
+        assert code == 1 and "contradiction:" in out, out
+        # 仕様を埋める証明ではなく、矛盾だけを証明している。
+        assert out.count("Proof ") == 1 and "Proof Contradiction : Refutation" in out, out
+        again = out[out.index("Spec Refutation"):]
+        status, msg = yuta("$0", "$1", texts=[spec, again])
+        assert status == 0 and msg.splitlines()[0] == "checked, open: BadMeter.never_full", msg
+        assert "warning: contradiction: nothing can satisfy BadMeter.never_full" in msg, msg
         assert out.startswith("// induction window:") and "no conclusion" in out.splitlines()[0], out
         return
     assert code == 0 and "Proof " in out, (spec, out)
