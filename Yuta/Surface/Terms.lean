@@ -1,4 +1,6 @@
+import Yuta.Surface.EntryState
 import Yuta.Surface.Indices
+import Yuta.Surface.Group
 import Yuta.Surface.Reuse
 import Yuta.Surface.Take
 import Yuta.Surface.Telling
@@ -720,6 +722,24 @@ def shown (s : Scope) (goal : Expr) : M (Thunk String × Thunk (List Known)) := 
     (line 0,known.zipIdx.map fun (k,i) => {head := line (3*i+1), value := k.value.map fun _ => line (3*i+2), type := line (3*i+3)})
   return (both.map Prod.fst,both.map Prod.snd)
 
+/-- A nullary assumption with a simple result can keep its text instead of
+the world at the point where it was declared. -/
+private def assumptionText (s : Scope) (goal : Expr) : M (Thunk String × Thunk (List Known)) := do
+  let (asks,known) ← shown s goal
+  if s.vars.isEmpty && s.sites.isEmpty && (goal matches .fam _ []) then
+    return (Thunk.pure asks.get,Thunk.pure known.get)
+  return (asks,known)
+
+theorem assumptionText_eq : @assumptionText = @shown := by
+  funext s goal w
+  simp only [assumptionText,Bind.bind,StateT.bind,Pure.pure,Except.bind]
+  cases shown s goal w with
+  | error => rfl
+  | ok p =>
+    rcases p with ⟨⟨a,b⟩,w⟩
+    have force {α : Type} (t : Thunk α) : Thunk.pure t.get = t := Thunk.ext rfl
+    simp only [force,ite_self]; rfl
+
 def Hole.type (h : Hole) (takes : List Nat) : Expr :=
   let seen := h.ctx.zipIdx.map fun (b,i) =>
     if b.mode == lin && !takes.contains i then {b with mode := .index} else b
@@ -769,7 +789,7 @@ def instanceKey (base : String) (targs : List TRef) : M String := do
   let w ← get
   if (w.fns.lookup key).isNone then
     let some (generic : FnEntry) := w.fns.lookup base | throw (.said s!"unknown name {short base}")
-    set {w with fns := w.fns ++ [(key,{generic with tps := generic.decl.tparams.zip targs, state := .pending})]}
+    set {w with bySource := ⟨_,rfl⟩, fns := w.fns ++ [(key,{generic with tps := generic.decl.tparams.zip targs, state := .pending})]}
   return key
 
 /-- Give one case of a law a name of its own in the kernel. A proof is then a
@@ -1063,8 +1083,7 @@ partial def synth (s : Scope) (e : Syn) (want : Option Expr) : M (Expr × Expr) 
 /-- Type parameters left out of a call, read off its arguments and result. -/
 partial def guess (s : Scope) (p : Pos) (x : String) (xs : List Syn) (want : Option Expr) : M (List Syn) := do
   let w ← get
-  let some (e : FnEntry) := s.mods.findSome? fun m => w.fns.lookup (m ++ "." ++ bare m x) | return []
-  let d := e.decl
+  let some d := w.firstDecl s.mods x | return []
   if d.tparams.isEmpty then return []
   let mut found : List (String × TRef) := []
   -- What the call still takes is a part of its type.
@@ -1475,9 +1494,9 @@ partial def resolveFn (s : Scope) (p : Pos) (e : Syn) : M FnInfo := do
 it back. -/
 partial def demand (p : Pos) (base : String) (targs : List TRef) : M FnInfo := do
   let w ← get
-  let some generic := w.fns.lookup base | failAt p s!"unknown name {base}"
-  unless generic.decl.tparams.length == targs.length do
-    failAt p s!"{short base} takes {generic.decl.tparams.length} type parameters; write {short base}[...]"
+  let some generic := w.sourceDecl base | failAt p s!"unknown name {base}"
+  unless generic.tparams.length == targs.length do
+    failAt p s!"{short base} takes {generic.tparams.length} type parameters; write {short base}[...]"
   let key ← instanceKey base targs
   let some entry := (← get).fns.lookup key | failAt p "unknown name"
   match entry.state with
@@ -1492,7 +1511,7 @@ partial def demand (p : Pos) (base : String) (targs : List TRef) : M FnInfo := d
     define key base entry
 
 partial def setState (key : String) (st : State) : M Unit :=
-  modify fun w => {w with fns := w.fns.map fun (k,e) => if k == key then (k,{e with state := st}) else (k,e)}
+  modify fun w => EntryState.change w key st
 
 /-- Parameters, result and usage of a function. A filler may leave out what
 the hole already says, and may not contradict it. -/
@@ -1556,7 +1575,7 @@ partial def define (key base : String) (entry : FnEntry) : M FnInfo := do
   let again := fun (r : Recovery) (b : Option Syn) (refusal : Refusal) => do
     let e : FnEntry := {entry with decl := {entry.decl with body := b}}
     let put := fun ((k,f) : String × FnEntry) => if k == key then (k,{f with decl := e.decl}) else (k,f)
-    set {before with fns := before.fns.map put, refusal}
+    set {before with bySource := ⟨_,rfl⟩, fns := before.fns.map put, refusal}
     let f ← recovering r (defined key base e)
     modify ({· with refusal := before.refusal})
     return f
@@ -1638,7 +1657,7 @@ partial def defined (key base : String) (entry : FnEntry) : M FnInfo := do
       -- Only laws may use a law with a single-use parameter, so its proof need not count uses.
       let env ← Reason.about (.at_ d.pos <| .untyped d.name ·) ((← get).env.constant key (if d.law && bs.any (·.mode == lin) then .index else reuse) ty)
       let s := (names.zip bs).foldl (fun s (x,b) => s.push b x) ({mods := entry.scope, law := d.law} : Scope)
-      let (asks,known) ← shown s out
+      let (asks,known) ← assumptionText s out
       let h : Hole := {
         key, pos := d.pos, kind := .assumed, names := s.names, ctx := s.ctx, goal := out
         asks, known}
@@ -1676,7 +1695,7 @@ partial def stated (key : String) (d : FnDecl) (names : List String) (ty : Expr)
   return f
 
 partial def finish (key : String) (d : FnDecl) (names : List String) (ty term : Expr) (partly := false)
-    (saved : Option OneContext.Constant := none) : M FnInfo := do
+    (saved : Option OneContext.ClosedItem := none) : M FnInfo := do
   if d.law && ((← get).recovery matches .told _) then return ← stated key d names ty
   let w ← share d (← get) key ty term
   unless d.law do
@@ -1702,19 +1721,7 @@ partial def finish (key : String) (d : FnDecl) (names : List String) (ty term : 
       failAt d.pos (.uncounted d.name)
     set {w with env, defs := if d.law then w.defs else (key,whole)::w.defs}
     unless d.law do
-      let rec strip : Nat → Expr → Option Expr
-        | 0,t => some t
-        | n+1,.lam _ _ _ t => strip n t
-        | _,_ => none
-      if let some t := (brief whole).bind (strip names.length) then
-        let trivial := match t with | .var _ | .intro .. => true | _ => false
-        unless trivial do
-          let rec small : Expr → List (List Expr)
-            | .pi _ _ (.fam k []) t => ((w.env.families.lookup k).elim [] fun (_,f) =>
-                f.rows.zipIdx.filterMap fun (r,j) => if r.fields.isEmpty then some (.intro k j []) else none) :: small t
-            | .pi _ _ _ t => [] :: small t
-            | _ => []
-          modify fun w => {w with shapes := ⟨key,names.length,t,small ty⟩::w.shapes}
+      modify fun out => {out with shapes := Shape.delay key names.length whole ty w.env.families out.shapes}
     let f : FnInfo := ⟨key,names,d.law,ty⟩
     setState key (.done f)
     return f
@@ -1908,7 +1915,7 @@ partial def together (group : List (String × String)) : M Unit := do
   let old := (← get).holes.length
   let terms ← groupBodies (tasks.map (·.2.2.2))
   let refused := ((← get).holes.drop old).any (·.kind matches .wrong _)
-  for (((key,d,bs,t),body),i) in (tasks.zip terms).zipIdx do
+  for (((key,d,bs,t),body),i) in groupEntries tasks terms do
     -- The terms differ only in the result that they read. After a refusal the first is enough.
     if refused && d.law && i > 0 then
       discard <| stated key d t.names (pis false bs t.out)

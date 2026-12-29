@@ -7,7 +7,7 @@ open Surface Reread
 /-- The log of a kernel contains no assertion about an independently
 supplied elaborator dictionary. Even the underlying kernel is unchanged. -/
 def extra (w : World) : World :=
-  {w with fns := [], defs := [(freshName 0, .univ 0)]}
+  {w with bySource := ⟨_,rfl⟩, fns := [], defs := [(freshName 0, .univ 0)]}
 
 theorem logInsufficient (w : World) (qs : List Site) :
     (extra w).env.kernel = w.env.kernel ∧

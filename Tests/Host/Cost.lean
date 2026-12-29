@@ -33,7 +33,7 @@ def parts (w : World) (key : String) (inputs : List String) : Run (Array (String
   let a ← lift' (k.answer call)
   unless seen == (← lift' (UK25.payload k.families limit a)) do throw "disagree"
   t1 ← IO.monoNanosNow; ts := ts.push ("kernel compute",t1-t0); t0 := t1
-  let s := (({world with readers := some e.scope, shapes := []} : World).print [] (← lift' (k.read a)) : String)
+  let s := (({world with readers := some e.scope, shapes := .pure []} : World).print [] (← lift' (k.read a)) : String)
   if s.isEmpty then throw "nothing is shown"
   t1 ← IO.monoNanosNow; ts := ts.push ("print",t1-t0)
   return (ts,v)

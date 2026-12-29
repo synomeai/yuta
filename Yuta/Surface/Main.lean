@@ -44,27 +44,19 @@ private def printed (ms : List Module) : Run String := do
 
 private def unfinished (owed : List Hole) : String := "unfinished\n" ++ "\n".intercalate (owed.map Hole.show)
 
-/-- The same name, qualified or not, selects a function for run and build. -/
-private def functionOf (all : List Module) (w : World) (f : String) : Run (Module × String) := do
-  let known := all.filter fun m => w.fns.any fun (k,_) => k == f && k.startsWith (m.name ++ ".") || k == m.name ++ "." ++ f
-  let some home := known.head? | throw s!"unknown function {f}"
-  if let ks@(_::_::_) := declaring all (known.map (·.name)) f then
-    throw s!"{f} is declared in {" and in ".intercalate ks}; write {home.name}.{f}"
-  let key := if (f.splitOn ".").length > 1 then f else home.name ++ "." ++ f
-  return (home,key)
+open Surface.Incremental (functionOf idle)
 
 /-- Run a function of a checked program, written `f` or `Module.f`. -/
 private def runs {prepare : Builder} (all : List Module) (b : CheckedWorld prepare all) : List String → Run Unit
   | [] => return
   | f::inputs => do
-    let (home,key) ← functionOf all b.world f
+    let (home,key) ← MonadExcept.ofExcept (functionOf all b.world f)
     -- `-` reads one call from each line, with a tab between its inputs.
     let mut calls := [inputs]
     if inputs == ["-"] then
       let text ← (← IO.getStdin).readToEnd
       calls := (text.splitOn "\n").filter (· != "") |>.map (·.splitOn "\t")
-    for src in calls.flatten do
-      MonadExcept.ofExcept (settled all home {file := "input", line := 1, col := 1} "the input" ((← MonadExcept.ofExcept (parseTerm src)).resolve (.at all home)).names)
+    MonadExcept.ofExcept (Incremental.arguments all home calls.flatten)
     for c in calls do IO.println (← MonadExcept.ofExcept (b.run key c))
 
 /-- Where a refused equation is false: the law itself, or only what is left to prove. -/
@@ -105,12 +97,6 @@ private def tell (told : IO.Ref Told) (w : World) : IO Unit := do
     IO.eprintln (h.show ++ witness tries w h)
   (← IO.getStderr).flush
 
-/-- Each `rewrite` that never changed a goal, in the order of the source. -/
-private def idle (w : World) : List String :=
-  let before := fun (p q : Pos) => p.file < q.file || p.file == q.file && (p.line < q.line || p.line == q.line && p.col ≤ q.col)
-  ((w.rewrites.toList.filterMap fun (p,g) => g.map (p,·)).mergeSort fun a b => before a.1 b.1).map fun (p,g) =>
-    s!"warning: {p.show}: this rewrite leaves the goal as it is: {g}"
-
 /-- Tell what is wrong in modules that were refused with `why`. Each fault is
 told as soon as its declaration was read, and the rest is read on. Nothing that
 is found here can accept them. -/
@@ -126,10 +112,9 @@ private def diagnose (all : List Module) (why : String) : Run α := do
   | .ok (.ok _) => throw why
 
 /-- Adopt, check and link the modules, as every use of a finished program needs. -/
-private def withChecked (source : List Module)
+private def withChoice (source : List Module) (choice : Choose.Choice)
     (use : Choose.Choice → {all : List Module} → CheckedWorld build all → Run UInt32)
     (session : Option Incremental.Session := none) : Run UInt32 := do
-  let choice ← MonadExcept.ofExcept (Choose.choose source)
   let (all,others) := choice.forCheck
   let mut owed := []
   for ms in others do
@@ -148,31 +133,58 @@ private def withChecked (source : List Module)
       return some (← Incremental.finish session c raw made)) | return 1
   use choice b
 
+private def withChecked (source : List Module)
+    (use : Choose.Choice → {all : List Module} → CheckedWorld build all → Run UInt32) : Run UInt32 := do
+  withChoice source (← MonadExcept.ofExcept (Choose.choose source)) use
+
+private def emit (choice : Choose.Choice) (all : List Module) (rest lines : List String) : Run UInt32 := do
+  if rest.isEmpty then
+    let missing := openHoles choice.program
+    IO.println (if missing.isEmpty then "checked" else s!"checked, open: {", ".intercalate (missing.map Prod.snd)}")
+  for line in lines do IO.println line
+  if rest.isEmpty then
+    if let .ok (some c) := contradiction (oneName all) 1 2 300 then
+      IO.println s!"warning: {c.show}"
+  return 0
+
+private def ready (source : List Module) (choice : Choose.Choice) (rest : List String) : Run Unit := do
+  if let f::_ := rest then
+    if let some why := Choose.unready source choice f then throw why
+
 private def display (source : List Module) (rest : List String) (choice : Choose.Choice)
-    {prepare : Builder} {all : List Module} (b : CheckedWorld prepare all) : Run UInt32 := do
-    if let f::_ := rest then
-      if let some why := Choose.unready source choice f then throw why
-    if rest.isEmpty then
-      let missing := openHoles choice.program
-      IO.println (if missing.isEmpty then "checked" else s!"checked, open: {", ".intercalate (missing.map Prod.snd)}")
-      for m in idle b.world do IO.println m
-      -- What is still open may ask for the impossible. This only warns: what a
-      -- short look finds must not decide what is accepted.
-      if let .ok (some c) := contradiction (oneName all) 1 2 300 then
-        IO.println s!"warning: {c.show}"
+    (session : Option Incremental.Session) {prepare : Builder} {all : List Module}
+    (b : CheckedWorld prepare all) : Run UInt32 := do
+  ready source choice rest
+  if rest.drop 1 == ["-"] then
     runs all b rest
     return 0
+  match e : Incremental.response b rest with
+  | .error msg => throw msg
+  | .ok lines =>
+    if let some trial := session then
+      trial.modify fun s =>
+        let r : Incremental.Receipt := ⟨all,rest,lines,s.source,prepare,b,e⟩
+        {s with history.recent := r :: s.history.recent.take 1}
+    emit choice all rest lines
 
 private def report (source : List Module) (rest : List String)
     (session : Option Incremental.Session := none) : Run UInt32 := do
+  let choice ← MonadExcept.ofExcept (Choose.choose source)
   if let some trial := session then
-    if (← trial.get).history.last.isSome then
-      if let .ok choice := Choose.choose source then
-        let (all,others) := choice.forCheck
-        if !choice.pending && others.isEmpty then
-          if let some ⟨_,b⟩ ← Incremental.attemptReplay trial all then
-            return ← display source rest choice b
-  withChecked (session := session) source fun choice {all} b => display source rest choice b
+    let s ← trial.get
+    if s.enabled && !choice.pending then
+      let (all,others) := choice.forCheck
+      if others.isEmpty then
+        if let some ⟨r,_⟩ := s.history.find all rest then
+          if rest.head?.bind (Choose.unready source choice) |>.isNone then
+            let now ← IO.monoNanosNow
+            trial.set {s with history := s.history.touch r, whole := true, work := {reused := Incremental.count all}, accepted := some now}
+            return ← emit choice all rest r.lines
+        if let some ⟨_,b⟩ ← Incremental.attemptReplay trial all then
+          -- 表示前に拒まれた場合も通常の診断を使う。
+          try return ← display source rest choice session b
+          catch _ => trial.set {s with attempted := true}
+  withChoice source choice (session := session) fun choice {_all} b => display source rest choice session b
 
 private def check (files rest : List String) : Run UInt32 := do
   report (← readAll files) rest
@@ -197,7 +209,7 @@ private def executable (files : List String) (out : String) (fn : Option String)
     if let (_,why)::_ := choice.unavailable then throw why
     if let (p,key)::_ := openHoles choice.program then throw s!"{p.show}: nothing fills {key}"
     let c ← MonadExcept.ofExcept b.close
-    let name ← fn.mapM fun f => Prod.snd <$> functionOf all b.world f
+    let name ← fn.mapM fun f => Prod.snd <$> MonadExcept.ofExcept (functionOf all b.world f)
     let made ← MonadExcept.ofExcept (Executable.make c name forWorker out)
     ExceptT.mk (Executable.save made)
     IO.eprintln "experimental: the WebAssembly translation has not been proved correct"

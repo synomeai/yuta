@@ -37,7 +37,7 @@ def auxInfo : FnInfo := ⟨"M.h",["f"],false,H⟩
 def mainEntry : FnEntry := {decl := runDecl,scope := ["M"],state := .done mainInfo}
 def auxEntry : FnEntry := {decl := ignoreDecl,scope := ["M"],state := .done auxInfo}
 def constant := Expr.lam .many reuse outerType z
-def world := {w with fns := [("M.test",mainEntry),("M.h",auxEntry)],defs := [("M.h",h)]}
+def world := {w with bySource := ⟨_,rfl⟩, fns := [("M.test",mainEntry),("M.h",auxEntry)],defs := [("M.h",h)]}
 def v : View := {w := world,all := lib,mods := ["M"]}
 def c : Case := {env := world.env}
 

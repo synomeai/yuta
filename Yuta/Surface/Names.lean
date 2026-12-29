@@ -190,6 +190,20 @@ def isHole : Item → Bool
 
 def itemOf (m : Module) (x : String) : Option Item := m.items.find? fun i => !(i matches .use ..) && i.name == bare m.name x
 
+private def findItem (m : Module) (x : String) : Option Item :=
+  let name := bare m.name x
+  m.items.find? fun
+    | .fn d => d.name == name
+    | .data d => d.name == name
+    | .use .. => false
+
+@[csimp] theorem itemOf_eq : @itemOf = @findItem := by
+  funext m x
+  unfold itemOf findItem
+  congr 1
+  funext i
+  cases i <;> rfl
+
 def usesOf (m : Module) : List String := m.items.filterMap fun
   | .use _ x => some x
   | _ => none

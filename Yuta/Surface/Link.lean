@@ -1,5 +1,5 @@
 import Yuta.Surface.LinkIndex
-import Yuta.Surface.Check
+import Yuta.Surface.Load
 import Yuta.Surface.Observation
 import Yuta.Surface.Resolve
 
@@ -153,8 +153,31 @@ def checkJobs (rest : Basis) (diagnose : Bool) : List FillingJob → Steps (List
 def partsOf (all : List Module) (rest : Basis) (out : List Part) : List Part :=
   let specs := (all.filterMap (·.of)).eraseDups
   let others := all.filter (·.of.isNone)
-  let seen := (others.filter fun m => !specs.contains m.name).flatMap (visible all)
+  let seen := (others.filter fun m => !specs.contains m.name).flatMap (ImportIndex.index all).get
   out ++ rest.toList.map fun (ms,w,trials) => ⟨none,ms,w,trials,!seen.isEmpty⟩
+
+/-- Each remaining module sees itself. No need to concatenate all its imports. -/
+private def gathered (all : List Module) (rest : Basis) (out : List Part) :=
+  let specs := (all.filterMap (·.of)).eraseDups
+  let adds := all.any fun m => m.of.isNone && !specs.contains m.name
+  out ++ rest.toList.map fun (ms,w,trials) => (⟨none,ms,w,trials,adds⟩ : Part)
+
+@[csimp] theorem partsOf_eq : @partsOf = @gathered := by
+  funext all rest out
+  have seen (specs : List String) :
+      (!(((all.filter (·.of.isNone)).filter fun m => !specs.contains m.name).flatMap
+        (ImportIndex.index all).get).isEmpty) =
+        (all.any fun m => m.of.isNone && !specs.contains m.name) := by
+    apply Bool.eq_iff_iff.mpr
+    simp only [Bool.not_eq_true', List.isEmpty_eq_false_iff_exists_mem,
+      List.mem_flatMap, List.mem_filter, List.any_eq_true, Bool.and_eq_true]
+    constructor
+    · rintro ⟨_,m,⟨⟨h,a⟩,b⟩,_⟩
+      exact ⟨m,h,a,b⟩
+    · rintro ⟨m,h,a,b⟩
+      exact ⟨m.name,m,⟨⟨h,a⟩,b⟩,(visible_iff ..).mpr
+        (.start (by simp) (List.mem_map_of_mem h))⟩
+  simp only [partsOf,gathered,seen]
 
 def splitting (all : List Module) (diagnose := false) : Steps (List Part) := do
   let rest ← checkBasis (all.filter (·.of.isNone)) diagnose
@@ -162,16 +185,24 @@ def splitting (all : List Module) (diagnose := false) : Steps (List Part) := do
 
 def splitParts (all : List Module) (diagnose := false) : Err (List Part) := (splitting all diagnose).last
 
+def Renaming.linkShapes (n : Renaming) (defs : List (String × UK2.Expr))
+    (src dst : Thunk (List Shape)) := Thunk.mk fun _ =>
+  dst.get ++ LinkIndex.fresh Shape.key Shape.key dst.get (src.get.map (n.shapeWith defs))
+
+theorem Renaming.linkShapes_eq (n : Renaming) (w : World) (src) :
+    (n.linkShapes w.defs src w.shapes).get =
+    w.shapes.get ++ LinkIndex.fresh Shape.key Shape.key w.shapes.get (src.get.map (n.shape w)) := rfl
+
 /-- Add one checked part. -/
 def addPart (out : World) (p : Part) (linkAll : World → World → Err Linking := linkAll) : Err (World × Placed) := do
   let w := p.world
   let out := {out.learn w with
-    types := Fresh.merge out.types w.types
-    fillers := (out.fillers ++ w.fillers).eraseDups
+    typeBy := ⟨_,rfl⟩, types := Fresh.merge out.types w.types
+    fillers := LinkIndex.distinct (out.fillers ++ w.fillers)
     base := match out.base,w.base with
       | some a,some b => some {a with
-          types := Fresh.merge a.types b.types
-          fns := a.fns ++ LinkIndex.fresh Prod.fst Prod.fst a.fns b.fns}
+          typeBy := ⟨_,rfl⟩, types := Fresh.merge a.types b.types
+          bySource := ⟨_,rfl⟩, fns := a.fns ++ LinkIndex.fresh Prod.fst Prod.fst a.fns b.fns}
       | a,b => a.or b}
   let {out, names, fills, ..} ← linkAll w out
   -- A part leaves alone what it does not use of the other modules.
@@ -180,10 +211,9 @@ def addPart (out : World) (p : Part) (linkAll : World → World → Err Linking 
   let done := out.fns.filter (isDone ·.2)
   let done := done ++ LinkIndex.fresh Prod.fst Prod.fst done (made.filter (isDone ·.2))
   let fns := out.fns ++ LinkIndex.fresh Prod.fst Prod.fst out.fns made
-  let shapes := w.shapes.map (names.shape out)
   return ({out with
-    fns := LinkIndex.fresh Prod.fst Prod.fst done fns ++ done
-    shapes := out.shapes ++ LinkIndex.fresh Shape.key Shape.key out.shapes shapes},⟨p,names,fills⟩)
+    bySource := ⟨_,rfl⟩, fns := LinkIndex.fresh Prod.fst Prod.fst done fns ++ done
+    shapes := names.linkShapes out.defs w.shapes out.shapes},⟨p,names,fills⟩)
 
 /-- Put the checked parts together, fillers before their users. -/
 def link (parts : List Part) : Err (World × List Placed) := do
@@ -340,7 +370,7 @@ def World.run (w : World) (key : String) (inputs : List String) : Err String := 
   let env := world.env
   unless env.kernel.accepts call ty do throw (Refusal.kernel "the input" (env.reason ty call)).show
   -- What fills a type hole stays hidden in the output as well.
-  let printer := {world with readers := some e.scope, shapes := []}
+  let printer := {world with readers := some e.scope, shapes := .pure []}
   let d := env.kernel
   -- Select the evaluator before running. Both branches produce the same
   -- kind of observation, with no term to run again during printing.
