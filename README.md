@@ -76,6 +76,25 @@ Cost, isolation, authorization, and compatibility are usually covered by tests, 
 
 **These are statements about a model written in the `Spec`.** Work and memory are counted in the units the `Spec` defines, not in seconds or in the memory of the whole process. The allocator is a model of a memory map, not of a machine's RAM.
 
+## Compared with other languages
+
+If you need to ship verified software today, choose one of these. Yuta has no comparable track record, libraries, editor support, or proof automation.
+
+| Language | How code is checked | Where it is ahead of Yuta |
+|---|---|---|
+| [Dafny](https://dafny.org/) | A program verifier [built on Boogie and the Z3 SMT solver](https://dafny.org/dafny/DafnyRef/DafnyRef) | The solver discharges many proof steps. It compiles to C#, Java, JavaScript, Go, and Python, and has IDE plugins and industrial users. |
+| [Lean 4](https://lean-lang.org/) | Dependent types, with proofs checked by a [small trusted kernel](https://lean-lang.org/doc/reference/latest/Elaboration-and-Compilation/) | Mathlib has over a million lines of formalized mathematics. `grind` and `bv_decide` automate proofs. AWS uses it to verify Cedar, its authorization language. |
+| [Verus](https://verus-lang.github.io/verus/guide/overview.html) | Specifications and proofs written in Rust syntax, checked with Z3 | It verifies low-level Rust code, including concurrent code. [Published work](https://verus-lang.github.io/verus/publications-and-projects/) includes verified OS kernels. |
+| [Rust](https://www.rust-lang.org/) | Ownership and borrow checking. Whether a function does what you intend is [left to tests](https://doc.rust-lang.org/book/ch11-00-testing.html) | It is a general-purpose systems language with a large ecosystem, and is [used in the Linux kernel](https://docs.kernel.org/rust/index.html). |
+
+What Yuta does differently:
+
+- **Compared with Dafny and Verus,** Yuta does not ask an SMT solver whether a proof holds. A proof is a term, and a checker proved correct in Lean checks it. The price is that you write more of the proof yourself.
+- **Compared with Lean,** Yuta builds in resources that must be used exactly once, and the division into `Spec`, `Impl`, and `Proof`. Yuta itself is written and proved in Lean, so it relies on Lean.
+- **Compared with Rust,** Yuta can prove what a function computes. A linear value also cannot be silently dropped, whereas Rust [does not guarantee the absence of leaks](https://doc.rust-lang.org/book/ch15-06-reference-cycles.html).
+
+Counting work or memory in a model, as in the example above, is not unique to Yuta. Dafny, Lean, and Verus can state such properties too.
+
 ## Try it
 
 Install [elan](https://github.com/leanprover/elan), then build Yuta. This takes a few minutes.
