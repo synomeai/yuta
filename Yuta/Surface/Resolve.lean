@@ -295,6 +295,22 @@ private def outside (type : Bool) (x : String) : Read Name := do
   modify fun r => {r with known := r.known.insert (type,x) y}
   return y
 
+/-- 実装と証明では、自分の宣言に次いで、埋める仕様の宣言を採る。
+書き戻すときは元の候補を使い、ほかにも同名の宣言があれば修飾する。 -/
+private def partName (type : Bool) (x : String) : Read Name := do
+  let y ← outside s type x
+  let some spec := s.home.of | return y
+  if x.contains '.' then return y
+  match y with
+  | .decl ks@(_::_::_) n =>
+    let k := spec ++ "." ++ x
+    return if ks.contains k then .decl [k] n else y
+  | .ctor ks@(_::_::_) n =>
+    let own := ks.filter fun (_,k) => k.startsWith (s.home.name ++ ".")
+    let near := if own.isEmpty then ks.filter (·.1.startsWith (spec ++ ".")) else own
+    return if near.isEmpty then y else .ctor near n
+  | _ => return y
+
 /-- Introduce `x`. An unnamed variable has a number, too. -/
 private def enter (vars : Locals) (x : String) : Read (Name × Locals) := do
   let i := (← get).shown.size
@@ -305,7 +321,7 @@ private def pat (vars : Locals) : Pat → Read (Pat Name × Locals)
   | .wild p => return (.wild p,vars)
   | .var p x => do let (x,vars) ← enter vars x; return (.var p x,vars)
   | .ctor p c xs => do
-    let c ← outside s false c
+    let c ← partName s false c
     let (ys,vars) ← xs.attach.foldlM (fun (ys,vars) ⟨x,_⟩ => do let (y,vars) ← pat vars x; return (y::ys,vars)) ([],vars)
     return (.ctor p c ys.reverse,vars)
   | .tuple p a b => do
@@ -325,7 +341,7 @@ private partial def tree (type : Bool) (vars : Locals) (e : Syn) : Read (Syn Nam
   | .name p x ts =>
     let y ← match if ts.isEmpty && (type || !isUpper x) then vars.lookup x else none with
       | some i => pure (.bound i)
-      | none => outside s type x
+      | none => partName s type x
     return .name p y (← ts.mapM (tree true vars))
   | .call p f xs => return .call p (← tree type vars f) (← xs.mapM value)
   | .same p a b => return .same p (← value a) (← value b)

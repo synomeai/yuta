@@ -76,3 +76,17 @@ Impl J : More { use Queue; fn f { read(start) } }
 program("""Spec X { data B { T; F; } fn id[A](a: A): A; law ok: id(T) == T; }
 Spec Y { use X; law okY: id(T) == T; }
 Proof P : Y { use X; law okY { ok } }""", says="checked, open: X.id, X.ok")
+
+# 実装自身、担当する仕様、外部の宣言の順。変数と修飾名はそのまま読む。
+PRIORITY = """Spec Word { data B { T; F; } fn less: B { F } }
+Spec Limits { use Word; fn less: B { T } fn f: B; law a: f == T; }
+Impl I : Limits { use Word; fn f { less } fn other: B { Word.less } fn local(less: B): B { less } }
+Proof P : Limits(I) { use Word; law a { refl } law same: less == T { refl } }"""
+program(PRIORITY, "Limits.f", says="T")
+program(PRIORITY, "I.other", says="F")
+program(PRIORITY, "I.local", "F", says="F")
+program(PRIORITY.replace("fn f { less }", "fn f { Word.less }"), error="the two sides differ")
+program("""Spec A { data B { T; F; } fn x: B { T } }
+Spec Bx { use A; fn x: B { F } }
+Spec S { use A; fn f: B; }
+Impl I : S { use A; use Bx; fn f { x } }""", error="declared in")
