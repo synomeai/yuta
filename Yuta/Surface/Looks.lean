@@ -61,12 +61,14 @@ theorem isInfoLooks : ∀ n e, Looks (isInfo n e)
     unfold isInfo
     split
     · looks
-    · refine .bind ?_ fun _ => ?_
-      · rename_i a _
-        cases a.ty with
-        | none => exact .pure _
-        | some t => exact ih t
-      · exact (ih _).bind fun _ => .pure _
+    · split
+      · exact ih _
+      · refine .bind ?_ fun _ => ?_
+        · rename_i a _ _
+          cases a.ty with
+          | none => exact .pure _
+          | some t => exact ih t
+        · exact (ih _).bind fun _ => .pure _
     · looks
     · exact ih _
     · refine .bind (Quiet.looks .read) fun v => ?_
@@ -74,6 +76,14 @@ theorem isInfoLooks : ∀ n e, Looks (isInfo n e)
       · exact refIsInfoLooks _ _
       · exact (typeNamedLooks _).bind fun _ => .pure _
     · looks
+/-- The reader says of a tuple with an index what the kernel says of its type:
+the rest decides (`shareIndex`). -/
+theorem isInfoIndex {n p a t} (h : a.usage = some .index) : isInfo (n+1) (.tuple p a t) = isInfo n t := by
+  conv => lhs; unfold isInfo
+  simp [h]
+theorem shareIndex (data c a e) :
+    UK2.shareShape data (.sigma .index c a e) = (c == .index || UK2.shareShape data e) := by
+  simp [UK2.shareShape]
 theorem modeOfLooks (u e l) : Looks (modeOf u e l) := by
   have := isInfoLooks deep e
   unfold modeOf; looks

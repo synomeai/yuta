@@ -521,7 +521,10 @@ def isInfo (fuel : Nat) (e : Syn) : R Bool :=
   | fuel+1 => do
   match e with
   | .same .. => return true
-  | .tuple _ a t => return (← (a.ty.map (isInfo fuel)).getD (return true)) && (← isInfo fuel t)
+  | .tuple _ a t =>
+    -- As in `refIsInfo`: a part that is only an index does not count.
+    if a.usage == some .index then isInfo fuel t else
+    return (← (a.ty.map (isInfo fuel)).getD (return true)) && (← isInfo fuel t)
   | .arrow _ once .. => return !once
   | .call _ f _ => isInfo fuel f
   | .name _ x _ =>
