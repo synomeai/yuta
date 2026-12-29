@@ -33,11 +33,11 @@ theorem typed : Multi.Program {} ts [] a [] (tasks (f.code,f.last)) :=
 example {c : Path.Context} {api : Interface} {s : State} {ns : Bank} {fault : Fault}
     (plan : c.plan = cert.plan) (info : c.info = ts.info) (calls : CallEffects api c.invoke)
     (entry : Good s.heap) (clean : s.tickets = []) (back : Backed s.heap ns)
-    (reg : c.plan.sizes ⊆ s.heap.sizes) (constants : BoundedConstants ts.defs s.heap.start)
+    (reg : c.plan.sizes ⊆ s.heap.sizes) (regCalls : api.required ⊆ s.heap.sizes) (constants : BoundedConstants ts.defs s.heap.start)
     (words : Bounds s) (input : Forest ts.defs (view s) a ns) :
     ¬ Fails c f s (.violation fault) := by
   refine Multi.safe_body (D := layout ts.defs) (ss := []) (Γ := []) (abi := {}) accepted plan info (populated_of_check (n := 10) rfl)
-    (.empty calls) entry clean back reg constants words (a := a) rfl typed input
+    (.empty calls) entry clean back reg regCalls constants words (a := a) rfl typed input
     (by simp) (by simp) (by simp [Multi.Locals])
 
 end SwapChildren

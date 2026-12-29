@@ -47,7 +47,7 @@ theorem drop_backed {r : Nat} (good : Good s.heap) (back : Backed s.heap ns)
 
 def Transferred (c : Context) (api : Interface) (s : State) (ns : Bank)
     (k : List Task) (u : State) :=
-  ∃ ys, Answer c s ys k ∧ Backed u.heap (update c.plan api (view s) ns (view u) ys k) ∧
+  ∃ ys, Answer api c s ns ys k ∧ Backed u.heap (update c.plan api (view s) ns (view u) ys k) ∧
     u.heap.sizes = s.heap.sizes
 
 theorem transfer_set {v : Nat} {e : Exp} {rest : List Task}
@@ -55,7 +55,7 @@ theorem transfer_set {v : Nat} {e : Exp} {rest : List Task}
     (need : Needs api (view s) ns a (.ins (.set v e)::rest))
     (ok : setExp c s v e = .ok u) :
     Transferred c api s ns (.ins (.set v e)::rest) u := by
-  refine ⟨[],rfl,?_⟩
+  refine ⟨{},rfl,?_⟩
   cases e with
   | bin =>
     simp only [setExp] at ok
@@ -105,7 +105,7 @@ theorem transfer_set {v : Nat} {e : Exp} {rest : List Task}
       exact ⟨back.make good d valid,make_sizes d⟩
 
 theorem transfer_bank (calls : CallEffects api c.invoke) (good : Good s.heap)
-    (back : Backed s.heap ns) (need : Needs api (view s) ns a k)
+    (back : Backed s.heap ns) (reg : api.required ⊆ s.heap.sizes) (need : Needs api (view s) ns a k)
     (one : Step c s k u l) (auditOK : audit ts a s k = .ok b) :
     Transferred c api s ns k u := by
   cases one with
@@ -116,18 +116,19 @@ theorem transfer_bank (calls : CallEffects api c.invoke) (good : Good s.heap)
     · contradiction
     next t ys d =>
       rename_i ds id args rest
-      have b := calls.returned good back (req := directReq (view s) id args) need rfl d
+      obtain ⟨bs,b,post⟩ := calls.returned good back (req := directReq (view s) id args)
+        (need s.heap rfl rfl good back reg) rfl d
       have sz := calls.sizes d
       simp only [next,release] at ok
       cases ok
-      refine ⟨ys,⟨t,d⟩,?_⟩
+      refine ⟨⟨ys,bs⟩,⟨t,d,reg,b,post⟩,?_⟩
       simp only [update,assign_eq]
       exact ⟨b,sz⟩
   | indirect get ok =>
     rename_i ds r args req
     obtain ⟨_,_,_,_,_,ne,_⟩ := scan_ptr (a := a) (b := b) (ts := ts)
       (ds := ds) (r := r) (xs := args) auditOK
-    refine ⟨[],rfl,?_⟩
+    refine ⟨{},rfl,?_⟩
     by_cases eq : u.heap = s.heap
     · rw [eq]
       simp only [update]
@@ -157,18 +158,18 @@ theorem transfer_bank (calls : CallEffects api c.invoke) (good : Good s.heap)
       exact drop_backed good back ret
   | choose | endCase =>
     have same : ∀ w j, (arm c.info s w j).heap = s.heap := by intro w j; cases w <;> rfl
-    refine ⟨[],rfl,?_⟩
+    refine ⟨{},rfl,?_⟩
     rw [same]; exact ⟨back,rfl⟩
   | join =>
-    refine ⟨[],rfl,?_⟩
+    refine ⟨{},rfl,?_⟩
     rw [(assign_eq _ _ _).1]
     exact ⟨back,rfl⟩
 
 theorem corresponds_next (typed : Typing ts c api mark) (calls : CallEffects api c.invoke)
-    (inv : Corresponds c mark a k s ns)
+    (reg : api.required ⊆ s.heap.sizes) (inv : Corresponds c mark a k s ns)
     (one : Step c s k u l) (ok : audit ts a s k = .ok b) :
     ∃ more, u.heap.sizes = s.heap.sizes ∧ Corresponds c mark b l u more := by
-  obtain ⟨ys,d,back,sz⟩ := transfer_bank calls inv.safe.1 inv.placed
+  obtain ⟨ys,d,back,sz⟩ := transfer_bank calls inv.safe.1 inv.placed reg
     (typed.shape inv.assigned).operands one ok
   exact ⟨_,sz,(step_effect calls.success inv.safe one).1,typed.transfer inv.assigned inv.safe inv.placed one ok d,
     back,by rw [sz]; exact inv.registered⟩

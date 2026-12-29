@@ -31,7 +31,7 @@ theorem scan_make (ok : scan ts a (.set d (.make (.const j::args) key)) = .ok b)
         obtain ⟨rows,shape,tag⟩ := Option.bind_eq_some_iff.mp eq
         exact ⟨_,_,_,.data shape tag (by simpa using ne),m,h⟩
 
-theorem make_forest {api : Interface} {tail : List Task} {ys : List Value}
+theorem make_forest {api : Interface} {tail : List Task} {ys : Receipt}
     (small : BoundedConstants ts.defs s.heap.start)
     (wordSize : ∀ r, s.val r < modulus) (tag : j < modulus) (size : args.length+1 < limit)
     (nd : (a.roots.map Prod.fst).Nodup)

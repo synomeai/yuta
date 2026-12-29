@@ -46,7 +46,7 @@ theorem recorded_typing (accepted : localPlan ts id f sig = .ok cert) (plan : c.
     (shape : ∀ {a k u ns}, label a k u ns → Shape ts api a k u ns)
     (transfer : ∀ {a k s ns b t l ys}, label a k (view s) ns →
       Safe c s → Backed s.heap ns → Step c s k t l → audit ts a s k = .ok b →
-      Answer c s ys k → Recorded c.plan b →
+      Answer api c s ns ys k → Recorded c.plan b →
       label b l (view t) (update c.plan api (view s) ns (view t) ys k)) :
     Typing ts c api (along ts f sig label) := by
   refine ⟨fun h => shape h.2,?_⟩

@@ -31,8 +31,14 @@ theorem ptr_ok {ds : List Nat} {xs : List Operand}
     intro e fail
     have dom := sh.operands x m ref j data words
     unfold call at fail
-    rcases calls.progress g back dom with ⟨u,z,h⟩ | ⟨u,h⟩
-    · have same := calls.unpack _ _ _ _ rfl h
+    cases h : c.invoke s.heap (ptrReq (view s) r xs j) with
+    | error why =>
+      rw [h] at fail
+      cases fail
+      exact calls.excludes g back (dom _) h
+    | ok pair =>
+      obtain ⟨u,z⟩ := pair
+      have same := calls.unpack _ _ _ _ rfl h
       subst u
       have w : x.width = fields.length+1 := by simp [Cell.width,words,ch.length]
       have ptr : s.val r = x.ptr := eq
@@ -45,10 +51,9 @@ theorem ptr_ok {ds : List Nat} {xs : List Operand}
         have parked := (park_good g ⟨live.live,live.internal own (Nat.le_of_not_lt ge)⟩ registered).1
         rw [w] at parked
         simp [parked,next] at fail
-    · simp [h] at fail
 
 theorem no_stop (typed : Typing p.ts c api mark) (calls : CallEffects api c.invoke)
-    (info : c.info = p.ts.info) (uniform : UniformSites p.ts f sig c.plan)
+    (regCalls : api.required ⊆ s.heap.sizes) (info : c.info = p.ts.info) (uniform : UniformSites p.ts f sig c.plan)
     (indexed : Indexed p c.plan) (pop : Populated p.ts f sig)
     (prev : At p.ts f sig a k) (sched : Schedule p a k)
     (inv : Corresponds c mark a k s ns) : ¬ Stops c s k (.violation fault) := by
@@ -101,10 +106,12 @@ theorem no_stop (typed : Typing p.ts c api mark) (calls : CallEffects api c.invo
             rw [hit,h] at fail
             contradiction
   | @direct ds id xs k _ fail =>
-    change api.accepts ns (directReq (view s) id xs) at needs
+    have dom := needs s.heap rfl rfl g inv.placed regCalls
     change call c s ds (directReq (view s) id xs) none = _ at fail
-    rcases calls.progress g inv.placed needs with ⟨u,z,h⟩ | ⟨u,h⟩ <;>
-      simp [call,h,release,next] at fail
+    unfold call at fail
+    split at fail
+    · next why h => cases fail; exact calls.excludes g inv.placed dom h
+    · simp [release,next] at fail
   | header fail =>
     cases sched with
     | atom ok tail =>
@@ -120,15 +127,15 @@ theorem no_stop (typed : Typing p.ts c api mark) (calls : CallEffects api c.invo
     | last ok _ => contradiction
 
 theorem walk (typed : Typing p.ts c api mark) (calls : CallEffects api c.invoke)
-    (steps : Steps c s k t l) (prev : At p.ts f sig a k)
+    (regCalls : api.required ⊆ s.heap.sizes) (steps : Steps c s k t l) (prev : At p.ts f sig a k)
     (sched : Schedule p a k) (inv : Corresponds c mark a k s ns) :
     ∃ b more, t.heap.sizes = s.heap.sizes ∧ At p.ts f sig b l ∧ Schedule p b l ∧ Corresponds c mark b l t more := by
   induction steps generalizing a ns with
   | nil => exact ⟨_,_,rfl,prev,sched,inv⟩
   | cons one _ ih =>
     obtain ⟨b,ok,nextSched⟩ := schedule_next sched one
-    obtain ⟨_,sz,nextInv⟩ := corresponds_next typed calls inv one ok
-    obtain ⟨_,_,eq,rest⟩ := ih (at_next prev one ok) nextSched nextInv
+    obtain ⟨_,sz,nextInv⟩ := corresponds_next typed calls regCalls inv one ok
+    obtain ⟨_,_,eq,rest⟩ := ih (by rw [sz]; exact regCalls) (at_next prev one ok) nextSched nextInv
     exact ⟨_,_,eq.trans sz,rest⟩
 
 theorem no_violation {ts : Types} {id : Nat} {cert : Certificate}
@@ -138,15 +145,15 @@ theorem no_violation {ts : Types} {id : Nat} {cert : Certificate}
     (typed : Typing ts c api mark) (calls : CallEffects api c.invoke)
     (entry : Good s.heap) (clean : s.tickets = [])
     (back : Backed s.heap ns) (reg : c.plan.sizes ⊆ s.heap.sizes)
-    (init : ∀ a, Facts.bindRow {} (List.range f.params) sig.args = .ok a →
+    (regCalls : api.required ⊆ s.heap.sizes) (init : ∀ a, Facts.bindRow {} (List.range f.params) sig.args = .ok a →
       mark a (tasks (f.code,f.last)) (view s) ns) :
     ¬ Fails c f s (.violation fault) := by
   rintro ⟨t,l,steps,stop⟩
   obtain ⟨a,b,sched⟩ := schedule_plan accepted
   have inv : Corresponds c mark a (tasks (f.code,f.last)) s ns :=
     ⟨⟨entry,by simp [Ready,clean]⟩,init a b,back,reg⟩
-  obtain ⟨_,_,_,prev,last,d⟩ := walk (f := f) (sig := sig) typed calls steps (.start b) sched inv
-  refine no_stop typed calls info (by rw [plan]; exact uniform_sites accepted pop) ?_ pop prev last d stop
+  obtain ⟨_,_,sz,prev,last,d⟩ := walk (f := f) (sig := sig) typed calls regCalls steps (.start b) sched inv
+  refine no_stop typed calls (by rw [sz]; exact regCalls) info (by rw [plan]; exact uniform_sites accepted pop) ?_ pop prev last d stop
   obtain ⟨_,_,_,_,valid⟩ := done_plan accepted
   intro es m site h
   rw [plan]

@@ -4,7 +4,7 @@ namespace Surface.Wasm.Memory.Path.LinearIR.Rows.Multi
 open Pool
 
 variable {ts : Types} {u z : View} {ns bs xs ss : Bank} {s t : State} {ms : List Phase}
-  {r v d : Nat} {c : Context} {api : Interface} {ys : List Value} {tail : List Task}
+  {r v d : Nat} {c : Context} {api : Interface} {ys : Receipt} {tail : List Task}
   {D : Layout} {a b : Facts} {Γ : Env} {abi : Targets} {l : List Task}
 
 theorem plain_arm {w : Operand} {j n : Nat} (plain : Plain ms w)
@@ -22,7 +22,7 @@ theorem advance (info : c.info = ts.info) (calls : Calls (layout ts.defs) abi ap
     (constants : BoundedConstants ts.defs s.heap.start) (words : Bounds s)
     (res : Resource D ts a (view s) ns Γ ms)
     (safe : Safe c s) (back : Backed s.heap ns) (step : Step c s l t tail)
-    (answer : Answer c s ys l) (auditOk : audit ts a s l = .ok b) (record : Recorded c.plan b) :
+    (answer : Answer api c s ns ys l) (auditOk : audit ts a s l = .ok b) (record : Recorded c.plan b) :
     mark abi D ts b tail (view t) (update c.plan api (view s) ns (view t) ys l) := by
   induction code with
   | reorder _ p _ ih => exact ih (res.permute p) step answer auditOk
@@ -146,7 +146,8 @@ theorem advance (info : c.info = ts.info) (calls : Calls (layout ts.defs) abi ap
     | direct success =>
       simp only [audit,ok] at auditOk
       cases auditOk
-      obtain ⟨h,e⟩ := answer
+      obtain ⟨ys,bs⟩ := ys
+      obtain ⟨h,e,reg,placed,post⟩ := answer
       change c.invoke s.heap ⟨id,args.map (arg (view s)),false⟩ = .ok (h,ys) at e
       have same : eval s = arg (view s) := by funext op; cases op <;> rfl
       simp only [call,same,e,release,Path.next] at success
@@ -154,10 +155,10 @@ theorem advance (info : c.info = ts.info) (calls : Calls (layout ts.defs) abi ap
       obtain ⟨_,roots,sub,lin⟩ := res.forest
       obtain ⟨spent,rest,inp,remaining,p⟩ := move_args (u := view s) constants words moved nd roots sub
       have separated := linear_perm p lin
-      obtain ⟨st,gained,output,ex⟩ := (calls.direct _ _ _ target).reply safe.1 back inp
-        (List.pairwise_append.mp separated).1 e
+      obtain ⟨st,gained,output,ex⟩ := (calls.direct _ _ _ target).reply safe.1 back reg constants inp
+        (List.pairwise_append.mp separated).1 e placed post
       obtain ⟨keep,sep⟩ := ex.frame (rest := rest) safe.1 back
-        (calls.returned safe.1 back ((calls.direct _ _ _ target).domain inp) rfl e) output.present
+        placed output.present
         (fun _ m => sub (p.mem_iff.mp (List.mem_append_right spent m))) separated
       have ent := (calls.success.effect safe.1 e).2.entry
       let z := {barrier s with heap := h}
@@ -166,7 +167,7 @@ theorem advance (info : c.info = ts.info) (calls : Calls (layout ts.defs) abi ap
       rw [← ent] at sep
       obtain ⟨small,forest⟩ := install (s := z) words dest output old keep sep
       obtain ⟨ss,_,locals,_,stock⟩ := res
-      have shared : ss ⊆ api.result ns ⟨id,args.map (arg (view s)),false⟩ ys := by
+      have shared : ss ⊆ bs := by
         intro x m
         apply ex.kept x (stock.shared m)
         left
@@ -251,14 +252,15 @@ theorem safe_body {id : Nat} {f : Body} {sig : Signature} {cert : Certificate} {
     (planEq : c.plan = cert.plan) (info : c.info = ts.info) (pop : Populated ts f sig)
     (calls : Calls (layout ts.defs) abi api c.invoke)
     (entry : Good s.heap) (clean : s.tickets = []) (back : Backed s.heap ns)
-    (reg : c.plan.sizes ⊆ s.heap.sizes) (constants : BoundedConstants ts.defs s.heap.start)
+    (reg : c.plan.sizes ⊆ s.heap.sizes) (regCalls : api.required ⊆ s.heap.sizes)
+    (constants : BoundedConstants ts.defs s.heap.start)
     (words : Bounds s) (bindRow : Facts.bindRow {} (List.range f.params) sig.args = .ok a)
     (code : Program abi ts Γ a [] (tasks (f.code,f.last)))
     (input : Forest ts.defs (view s) a ns) (shared : ss ⊆ ns)
     (publicCells : ∀ x ∈ ss, x.privateCell = false)
     (locals : Locals D (view s) ss Γ) : ¬ Fails c f s (.violation fault) := by
   refine no_violation accepted planEq info pop (derived (D := D) accepted planEq pop info calls)
-    calls.toCallEffects entry clean back reg ?_
+    calls.toCallEffects entry clean back reg regCalls ?_
   intro b e
   rw [bindRow] at e; cases e
   exact ⟨.start bindRow,constants,words,_,_,code,ss,[],locals,.nil,shared,publicCells,by simp,input⟩

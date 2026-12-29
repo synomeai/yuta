@@ -1,11 +1,33 @@
 import Yuta.Surface.Compile
 import Yuta.Surface.Link
-import Tests.WasmMemoryCoverage
+import Tests.WasmMemoryTable
 import Yuta.Surface.WasmMemory.Branches
 
-open Surface Surface.Wasm
+open Surface Surface.Wasm Memory.Path.LinearIR.Rows.Multi
+-- Remove unsuccessful entries and recheck all remaining callers, including
+-- recursive components. The final pass constructs both table proofs.
+def closedCount (lib : String) (make : Array (Option Pool.Signature) → Workers)
+    (unpack : UnpackTable) (initial : Array (Option Pool.Signature)) : IO Nat := do
+  let mut fns := initial
+  for pass in [:initial.size+1] do
+    let w := make fns
+    let mut changed := false
+    for (sg,i) in w.fns.toList.zipIdx do
+      let some sig := sg | continue
+      match Coverage.worker w i sig with
+      | .ok _ => pure ()
+      | .error why =>
+        IO.println s!"  {lib} excluded worker {i} (pass {pass}): {why}"
+        fns := fns.setIfInBounds i none
+        changed := true
+    unless changed do
+      let _ ← IO.ofExcept (Coverage.checkedWorkers w)
+      let _ ← IO.ofExcept (Coverage.checkedUnpack unpack w.abi)
+      return (fns.filter Option.isSome).size
+  throw (IO.userError "table did not stabilize")
+
 -- Check the numbered workers, using the metadata of their originals.
-def inspectFile (lib : String) (names : List String) : IO (Nat × Nat × Nat) := do
+def inspectFile (lib : String) (names : List String) : IO (Nat × Nat × Nat × Nat) := do
   let host := ["Pool","Forest","Reuse","Once"].contains lib
   let dir := if host then "Tests/Host/" else if ["Opened","Target","Copied"].contains lib then
     "Tests/WasmMemoryInputs/" else "Examples/"
@@ -48,11 +70,27 @@ def inspectFile (lib : String) (names : List String) : IO (Nat × Nat × Nat) :=
     match Coverage.classify ts i f with
     | .ok _ => typed := typed+1
     | .error msg => IO.println s!"FAIL {lib} {i} (original {j}) {msg}"
-  IO.println s!"{lib} {typed}/{accepted} workers, empty env {noShared}, empty env + no nested calls {tailOnly}, direct reuse {reused}"
-  return (report.bodies.size,accepted,typed)
+  let mk := fun fns => ({
+    defs, fns, captures
+    body := fun i => report.bodies[i]?.getD default
+    ctx := fun i => ⟨s.infos[report.origin i]?.getD {},report.plans[i]?.join.getD ⟨[]⟩,
+      Workers.unused,{}⟩
+    abi := Coverage.targets {defs,fns,captures}
+    sharedField := fun name j i => do
+      let rows ← s.layouts.lookup name
+      let row ← rows[j]?
+      let .data key false ← row[i]? | none
+      some key } : Workers)
+  let full := mk fns
+  let _ ← IO.ofExcept (Coverage.checkedWorkers full (fun i => Coverage.inputs (full.types i)))
+  let _ ← IO.ofExcept (Coverage.checkedUnpack ⟨report.bodies,s.infos⟩ full.abi)
+  let closed ← closedCount lib mk ⟨report.bodies,s.infos⟩ fns
+  IO.println s!"{lib} {typed}/{accepted} workers, closed with shared inputs {accepted}, closed without {closed}, empty env {noShared}, empty env + no nested calls {tailOnly}, direct reuse {reused}"
+  return (report.bodies.size,accepted,typed,closed)
 
 def main : IO Unit := do
   let mut total := 0
+  let mut closed := 0
   let mut candidates := 0
   let mut typed := 0
   for (lib,ns) in [("Pool",["bench","cycle","remove","seed","shared"]),
@@ -61,9 +99,10 @@ def main : IO Unit := do
       ("Once",["bench"]),("Opened",["main"]),("Target",["main","twice"]),("Copied",["main"]),
       ("Count",["size","turn","add","close"]),("Desk",["write","read","clear","copy"]),
       ("Handler",["busy","open"]),("LinearMerge",["le","run"])] do
-    let (n,k,t) ← inspectFile lib ns
+    let (n,k,t,c) ← inspectFile lib ns
+    closed := closed+c
     total := total+n
     candidates := candidates+k
     typed := typed+t
-  IO.println s!"{total} bodies, {candidates} accepted workers, {typed} typed"
+  IO.println s!"{total} bodies, {candidates} accepted workers, {typed} closed with shared inputs, {closed} closed without"
   unless candidates == typed do throw (IO.userError "uncovered worker")

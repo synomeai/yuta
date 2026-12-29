@@ -30,14 +30,14 @@ def cert : Certificate := match localPlan ts 0 f sig with
 theorem accepted : localPlan ts 0 f sig = .ok cert := by rfl
 def D : LinearIR.Layout := ⟨ts.defs,fun _ _ _ => none⟩
 def api : Interface := ⟨⟨fun _ _ => [],fun _ _ => [],fun _ _ _ => False⟩,
-  fun _ _ => False,fun ns _ _ => ns⟩
+  [],fun _ _ _ => False,fun _ ns _ _ _ bs => bs = ns⟩
 def c : Path.Context := ⟨ts.info,cert.plan,fun h _ => .error (.trap h),{}⟩
 theorem calls : CallEffects api c.invoke := by
   constructor
   · constructor <;> intros <;> contradiction
   · intro _ _ _ _ _ e; contradiction
   · intros; contradiction
-  · intros; exact .inr ⟨_,rfl⟩
+  · intro _ _ _ _ _ _ _ e; cases e
   · intros; contradiction
 
 def l : LinearIR.Kind := .tree "Leaf"
@@ -50,7 +50,7 @@ example (s : State) (g : Good s.heap) (clean : s.tickets = [])
     ¬ Fails c f s (.violation fault) := by
   refine Multi.safe_body (D := D) (ss := []) (c := c) (abi := {}) accepted rfl rfl
     (populated_of_check (n := 10) rfl) (.empty calls) g clean
-    (ns := []) ⟨by simp,by simp⟩ ?_ constants small (a := {}) rfl syntax_ok
+    (ns := []) ⟨by simp,by simp⟩ ?_ (by simp [api]) constants small (a := {}) rfl syntax_ok
     ⟨[],.nil,by simp,by simp [Linear]⟩ (by simp) (by simp) (by simp [Multi.Locals])
   change [2] ⊆ s.heap.sizes
   simpa using size
@@ -70,7 +70,7 @@ def reply (h : Heap) (req : Request) : List Value :=
   | _,args => args
 
 def api : Interface := ⟨⟨fun _ _ => [],fun _ _ => [],fun _ _ _ => False⟩,
-  fun _ _ => True,fun ns _ _ => ns⟩
+  [],fun _ _ _ => True,fun _ ns _ _ _ bs => bs = ns⟩
 def invoke : Invoke := fun h req => .ok (h,reply h req)
 theorem calls : CallEffects api invoke := by
   constructor
@@ -80,8 +80,8 @@ theorem calls : CallEffects api invoke := by
     · intro s req t ys p n g e live _; cases e; exact ⟨live,rfl,fun _ _ => rfl⟩
   · intro h req t ys _ e; cases e; rfl
   · intro h req t ys e; cases e; rfl
-  · intros; exact .inl ⟨_,_,rfl⟩
-  · intro h ns req t ys g back _ _ e; cases e; exact back
+  · intro _ _ _ _ _ _ _ e; cases e
+  · intro h ns req t ys g back _ _ e; cases e; exact ⟨_,back,rfl⟩
 
 def abi : Targets := ⟨[(1,[l],[l])],[(word 0,1)]⟩
 theorem protocol : Calls D abi api invoke := by
@@ -89,14 +89,15 @@ theorem protocol : Calls D abi api invoke := by
   · intro id args result hit
     simp [abi] at hit
     obtain ⟨rfl,rfl,rfl⟩ := hit
-    refine ⟨fun _ => trivial,?_⟩
-    intro h ns vs spent t ys _ _ input lin e
-    cases e
+    refine ⟨fun _ _ _ _ _ _ => trivial,?_⟩
+    intro h ns vs spent t ys bs _ _ _ _ input lin e _ same
+    change bs = ns at same
+    subst bs; cases e
     exact ⟨rfl,spent,input,fun _ m _ => m,fun _ m => .inl m,lin⟩
   · intro j n hit
     simp [abi] at hit
     obtain ⟨rfl,rfl⟩ := hit
-    refine ⟨fun _ _ _ _ _ _ _ => trivial,?_⟩
+    refine ⟨fun _ _ _ _ _ _ _ _ => trivial,?_⟩
     intro h x ws arg t ys _ live data len e
     obtain ⟨w,rfl⟩ := List.length_eq_one_iff.mp len
     cases e
@@ -123,7 +124,7 @@ example (s : State) (g : Good s.heap) (clean : s.tickets = [])
     ¬ Fails c f s (.violation fault) := by
   refine Multi.safe_body (D := D) (ss := []) (c := c) (abi := abi) accepted rfl rfl
     (populated_of_check (n := 10) rfl) protocol g clean
-    (ns := []) ⟨by simp,by simp⟩ ?_ constants small (a := {}) rfl syntax_ok
+    (ns := []) ⟨by simp,by simp⟩ ?_ (by simp [api]) constants small (a := {}) rfl syntax_ok
     ⟨[],.nil,by simp,by simp [Linear]⟩ (by simp) (by simp) (by simp [Multi.Locals])
   change [2] ⊆ s.heap.sizes
   simpa using size
@@ -208,12 +209,12 @@ theorem typed : Multi.Program {} ts [(0,"D")] {} [] (tasks (f.code,f.last)) :=
 example {c : Path.Context} {api : Interface} {s : State} {ns ss : Bank} {fault : Fault}
     (plan : c.plan = cert.plan) (info : c.info = ts.info) (calls : CallEffects api c.invoke)
     (entry : Good s.heap) (clean : s.tickets = []) (back : Backed s.heap ns)
-    (reg : c.plan.sizes ⊆ s.heap.sizes) (small : BoundedConstants ts.defs s.heap.start)
+    (reg : c.plan.sizes ⊆ s.heap.sizes) (regCalls : api.required ⊆ s.heap.sizes) (small : BoundedConstants ts.defs s.heap.start)
     (words : Bounds s) (sharedCells : ss ⊆ ns) (pub : ∀ x ∈ ss, x.privateCell = false)
     (locals : Multi.Locals D (view s) ss [(0,"D")]) :
     ¬ Fails c f s (.violation fault) := by
   exact Multi.safe_body accepted plan info (populated_of_check (n := 9) rfl)
-    (.empty calls) entry clean back reg small words (a := {}) rfl typed
+    (.empty calls) entry clean back reg regCalls small words (a := {}) rfl typed
     ⟨[],.nil,by simp,by simp [Linear]⟩ sharedCells pub locals
 
 -- In contrast, a shared parameter supplies no opened row.

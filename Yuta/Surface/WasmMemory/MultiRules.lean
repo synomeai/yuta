@@ -139,9 +139,12 @@ theorem Program.needs {invoke : Invoke} (calls : Calls (layout ts.defs) abi api 
     Needs api u ns a l := by
   induction code with
   | direct _ nd _ target moved =>
-    obtain ⟨_,roots,sub,_⟩ := res.forest
-    obtain ⟨_,_,input,_⟩ := move_args constants words moved nd roots sub
-    exact (calls.direct _ _ _ target).domain input
+    obtain ⟨_,roots,sub,lin⟩ := res.forest
+    obtain ⟨xs,_,input,_,p⟩ := move_args constants words moved nd roots sub
+    intro h start entry good back reg
+    exact (calls.direct _ _ _ target).domain (spent := xs) good back reg
+      (by rw [start]; exact constants) (by rw [start]; exact input)
+      (by rw [entry]; exact (List.pairwise_append.mp (linear_perm p lin)).1)
   | @ptr _ _ _ r j _ _ op _ _ _ _ _ _ _ _ _ _ =>
     obtain ⟨_,_,_,saved,_⟩ := res
     cases saved with

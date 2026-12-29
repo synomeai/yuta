@@ -3,7 +3,7 @@ namespace Surface.Wasm.Memory.Path.LinearIR.Rows.Multi
 open Pool
 
 variable {ts : Types} {u z : View} {ns bs xs ss : Bank} {s t : State} {ms : List Phase}
-  {r v d : Nat} {c : Context} {api : Interface} {ys : List Value} {tail : List Task}
+  {r v d : Nat} {c : Context} {api : Interface} {ys : Receipt} {tail : List Task}
   {D : Layout} {a b : Facts} {Γ : Env} {plan : PoolPlan} {l : List Task}
 
 variable {row : Row} {bs' rest : Bank} {ws : List Word} {rs : List (Nat × Root)}

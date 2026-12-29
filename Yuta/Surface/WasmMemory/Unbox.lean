@@ -3,7 +3,7 @@ namespace Surface.Wasm.Memory.Path.LinearIR
 open Pool
 
 variable {ts : Types} {a b : Facts} {s t : State} {ns : Bank} {c : Context} {api : Interface}
-    {v r : Nat} {rows : List Row} {key : String} {tail : List Task} {ys : List Value}
+    {v r : Nat} {rows : List Row} {key : String} {tail : List Task} {ys : Receipt}
 
 def Pending (defs : Shapes) (u : View) (ns : Bank) (rs : List (Nat × Root))
     (r v : Nat) (rows : List Row) (ss extra : Bank := []) :=

@@ -86,7 +86,7 @@ theorem Resource.join {ds : List Nat} {args : List Operand}
   simp only [view,(assign_eq _ _ _).1]
   exact linear_perm (perm.append_left _) lin
 
-theorem Resource.make {args : List Operand} {key : Option String}
+theorem Resource.make {ys : Receipt} {args : List Operand} {key : Option String}
     (res : Resource D ts a (view s) ns Γ ms) (clear : Clear Γ d)
     (ok : setExp c s d (.make args key) = .ok t)
     (forest : Forest ts.defs (view t) b

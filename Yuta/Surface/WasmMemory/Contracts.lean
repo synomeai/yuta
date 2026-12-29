@@ -1,4 +1,4 @@
-import Yuta.Surface.WasmMemory.Values
+import Yuta.Surface.WasmMemory.Moving
 
 namespace Surface.Wasm.Memory.Path.LinearIR
 
@@ -27,18 +27,20 @@ structure Exchange (h : Heap) (ns spent bs gained : Bank) : Prop where
 
 structure Direct (D : Layout) (api : Interface) (invoke : Invoke)
     (id : Nat) (args result : List Kind) : Prop where
-  domain : ∀ {start ns vs spent}, Tuple D start ns args vs spent →
-    api.accepts ns ⟨id,vs,false⟩
-  reply : ∀ {h ns vs spent t ys}, Good h → Backed h ns →
+  domain : ∀ {h ns vs spent}, Good h → Backed h ns → api.required ⊆ h.sizes →
+    BoundedConstants D.defs h.start → Tuple D h.start ns args vs spent → Linear h.entry spent →
+    api.accepts h ns ⟨id,vs,false⟩
+  reply : ∀ {h ns vs spent t ys bs}, Good h → Backed h ns →
+    api.required ⊆ h.sizes → BoundedConstants D.defs h.start →
     Tuple D h.start ns args vs spent → Linear h.entry spent →
     invoke h ⟨id,vs,false⟩ = .ok (t,ys) →
+    Backed t bs → api.post h ns ⟨id,vs,false⟩ t ys bs →
     t.start = h.start ∧ ∃ gained,
-      Tuple D t.start (api.result ns ⟨id,vs,false⟩ ys) result ys gained ∧
-      Exchange h ns spent (api.result ns ⟨id,vs,false⟩ ys) gained
+      Tuple D t.start bs result ys gained ∧ Exchange h ns spent bs gained
 
 structure Captures (api : Interface) (invoke : Invoke) (j : Word) (n : Nat) : Prop where
   domain : ∀ ns x ws arg, x ∈ ns → x.data = j::ws → ws.length = n →
-    api.accepts ns ⟨j.val % limit,[x.ref,arg],true⟩
+    ∀ h, api.accepts h ns ⟨j.val % limit,[x.ref,arg],true⟩
   reply : ∀ h x ws arg t ys, Good h → Resides h x → x.data = j::ws → ws.length = n →
     invoke h ⟨j.val % limit,[x.ref,arg],true⟩ = .ok (t,ys) →
     ys = ws.map fun w => (w.val,h.epoch w.val)

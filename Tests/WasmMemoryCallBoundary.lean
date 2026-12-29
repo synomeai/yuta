@@ -1,5 +1,5 @@
 import Yuta.Surface.WasmMemory.Branches
-import Yuta.Surface.WasmMemory.Contracts
+import Tests.WasmMemoryTable
 import Yuta.Surface.IRCheck
 open Surface.Wasm Memory Memory.Path Pool
 namespace CallBoundary
@@ -22,7 +22,7 @@ def clo : Body := ⟨0,0,4,[.set 0 (.make [.const 0,.const 42] (some "T")),
 #guard checkUnpack unpack.plain callee.sig
 def bogus : Invoke := fun h _ => .ok (h,[(123,0)])
 def api : Interface := ⟨⟨fun _ _ => [],fun _ _ => [],fun _ _ _ => False⟩,
-  fun _ _ => True, fun ns _ _ => ns⟩
+  [],fun _ _ _ => True, fun _ ns _ _ _ bs => bs = ns⟩
 theorem satisfies : CallEffects api bogus := by
   constructor
   · constructor
@@ -31,8 +31,8 @@ theorem satisfies : CallEffects api bogus := by
     · intro s req t ys p n g e live _; cases e; exact ⟨live,rfl,fun _ _ => rfl⟩
   · intro h req t ys _ e; cases e; rfl
   · intro h req t ys e; cases e; rfl
-  · intros; exact .inl ⟨_,_,rfl⟩
-  · intro h ns req t ys g back _ _ e; cases e; exact back
+  · intro _ _ _ _ _ _ _ e; cases e
+  · intro h ns req t ys g back _ _ e; cases e; exact ⟨_,back,rfl⟩
 #guard match localPlan ty 1 clo ⟨[],[]⟩ with
   | .ok cert =>
     let c : Path.Context := ⟨ty.info,cert.plan,bogus,{}⟩
@@ -71,7 +71,7 @@ theorem impossible (label : Label) (typed : Typing ty ctx api label) :
     ¬ label {} (tasks (clo.code,clo.last)) (view start) [] := by
   intro init
   apply no_violation accepted rfl rfl (populated_of_check (n := 8) rfl)
-    typed satisfies good rfl (ns := []) ⟨by simp,by simp⟩ (List.Subset.refl _) _ fails
+    typed satisfies good rfl (ns := []) ⟨by simp,by simp⟩ (List.Subset.refl _) (by simp [api]) _ fails
   intro a e
   change Except.ok ({} : Facts) = Except.ok a at e
   cases e; exact init
@@ -94,4 +94,35 @@ theorem rejected (D : LinearIR.Layout) :
   have bad := (h.unpacked (word 0) 1 (by simp)).reply first.heap x [word 42] (0,0)
     first.heap [(123,0)] firstGood live rfl rfl rfl
   contradiction
+open LinearIR LinearIR.Rows.Multi
+
+def selected : UnpackTable := ⟨#[unpack.plain],#[callee]⟩
+def targets : Targets := {unpack := [(word 0,1)]}
+#guard (Coverage.checkedUnpack selected targets).isOk
+theorem tableValid : selected.Valid targets := by
+  constructor
+  · intro i f info a b _
+    cases i with
+    | zero => cases a; cases b; rfl
+    | succ => simp [selected] at a
+  · intro j n m
+    simp [targets] at m
+    obtain ⟨rfl,rfl⟩ := m
+    refine ⟨unpack.plain,callee,by decide,rfl,rfl,rfl,?_,rfl⟩
+    simp [Deep.Check.locals,unpack,Fn.plain,Deep.Check.code,Deep.Check.last,Deep.free,Deep.needed,Deep.inputs]
+    constructor
+    · decide
+    · change ∀ v ∈ [0], decide (v < 2) = true
+      simp
+
+-- A header with equal low bits is not a proof of the same function index.
+#guard (word limit).val % limit == 0
+#guard !(Coverage.checkedUnpack selected {unpack := [(word limit,1)]}).isOk
+
+example (h : Heap) (g : Good h) (x : Cell) (w : Memory.Word) (live : Resides h x)
+    (data : x.data = [word 0,w]) :
+    selected.invoke h ⟨0,[x.ref,(0,0)],true⟩ =
+      .ok (h,[(w.val,h.epoch w.val)]) :=
+  (tableValid.project (j := word 0) (n := 1) (by simp [targets]) _ x [w] (0,0)
+    g live data rfl).1
 end CallBoundary

@@ -1,4 +1,4 @@
-import Tests.WasmMemoryCoverage
+import Tests.WasmMemoryTable
 import Yuta.Surface.WasmMemory.Workers
 import Yuta.Surface.WasmMemory.Branches
 
@@ -16,8 +16,7 @@ def table : Workers := {
   defs := [("L",[[],[none]])], fns := #[some sig,some sig], captures := #[]
   body := fun i => fn (if i = 0 then 1 else 0)
   ctx := fun _ => ⟨{},⟨[]⟩,Workers.unused,{}⟩
-  abi := {}
-  api := ⟨⟨fun _ _ => [],fun _ _ => [],fun _ _ _ => False⟩,fun _ _ => False,fun ns _ _ => ns⟩ }
+  abi := {} }
 def cert (i : Nat) : Certificate := match localPlan (table.types i) i (table.body i) sig with
   | .ok d => d
   | .error _ => ⟨[],⟨[]⟩,by simp,by simp,by simp⟩
@@ -36,20 +35,19 @@ theorem checked : table.Checked := by
 
 def args (k : Nat) (v : Value) : List Value := [(k,0),v]
 
-theorem twice (h : Heap) (v : Value) :
-    Workers.Chain table 0 h (args 0 v) 1 h (args 2 v) := by
-  have loop : Workers.Chain table 0 h (args 0 v) 0 h (args 1 v) :=
-    .again (s := table.start 0 h (args 0 v)) .nil
-      ⟨.again [.const 1,.var 1],.cons (.endCase (b := ([],.again [.const 1,.var 1])) rfl) .nil,.again⟩
-  exact .tail (s := table.start 0 h (args 1 v)) (req := ⟨1,args 2 v,false⟩) loop
-    ⟨.call 1 [.const 2,.var 1],.cons (.endCase (b := ([],.call 1 [.const 2,.var 1])) rfl) .nil,.tail⟩
+def unpack : UnpackTable := ⟨#[],#[]⟩
+theorem valid : unpack.Valid table.abi :=
+  Coverage.of_check (Coverage.checkedUnpack _ _) rfl
 
-example (h : Heap) (v : Value) (entry : table.Entry 0 h (args 0 v) sig.result) :
-    ∃ ns, Backed h ns ∧ Outgoing (table.types 1) {heap := h} ns sig.result [v] := by
-  have last : Run (table.ctx 1) (table.body 1) (table.start 1 h (args 2 v))
-      (table.start 1 h (args 2 v)) (.give [v]) :=
-    ⟨.give [.var 1],.cons (.endCase (b := ([],.give [.var 1])) rfl) .nil,.give⟩
-  exact ((Workers.safe_closed checked rfl (fun _ => rfl) entry (twice h v)).2 _ _ last).2.2
+noncomputable def twice (h : Heap) (v : Value) :
+    Workers.Eval table unpack (.enter 0 h (args 0 v)) (.ok (h,[v])) := by
+  refine .enter (.step (.endCase (b := ([],.again [.const 1,.var 1])) rfl) (.again .again ?_))
+  refine .enter (.step (.endCase (b := ([],.call 1 [.const 2,.var 1])) rfl) (.tail .tail rfl ?_))
+  exact .enter (.step (.endCase (b := ([],.give [.var 1])) rfl) (.give .give))
+
+example {ns xs} (h : Heap) (v : Value) (entry : table.Input 0 h (args 0 v) sig ns xs []) :
+    Reply table.defs h ns xs [] sig.result h [v] :=
+  (Workers.direct checked valid entry (twice h v)).2 _ _ rfl
 
 -- This selector is independent of the still pending tag. It uses a bin
 -- result, and the nested constant switch can discard the pending row.

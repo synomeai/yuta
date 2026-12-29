@@ -66,7 +66,8 @@ theorem safe_activation (self : ts.fns[id]?.join = some sig)
     (planEq : c.plan = cert.plan) (info : c.info = ts.info) (pop : Populated ts f sig)
     (calls : Calls (layout ts.defs) abi api c.invoke)
     (entry : Good s.heap) (clean : s.tickets = []) (back : Backed s.heap ns)
-    (reg : c.plan.sizes ⊆ s.heap.sizes) (constants : BoundedConstants ts.defs s.heap.start)
+    (reg : c.plan.sizes ⊆ s.heap.sizes) (regCalls : api.required ⊆ s.heap.sizes)
+    (constants : BoundedConstants ts.defs s.heap.start)
     (words : Bounds s) (bindRow : Facts.bindRow {} (List.range f.params) sig.args = .ok a)
     (code : Program abi ts Γ a [] (tasks (f.code,f.last)))
     (input : Forest ts.defs (view s) a ns) (shared : ss ⊆ ns)
@@ -76,7 +77,7 @@ theorem safe_activation (self : ts.fns[id]?.join = some sig)
     ∀ t out, Run c f s t out → Good t.heap ∧ Frame s.heap t.heap ∧
       ∃ bs, Backed t.heap bs ∧ t.heap.sizes = s.heap.sizes ∧ Bounds t ∧
         BoundedConstants ts.defs t.heap.start ∧ Handoff ts sig t bs out := by
-  refine ⟨fun _ => safe_body accepted planEq info pop calls entry clean back reg constants words
+  refine ⟨fun _ => safe_body accepted planEq info pop calls entry clean back reg regCalls constants words
     bindRow code input shared publicCells locals,?_⟩
   intro t out run
   obtain ⟨g,frame,_⟩ := body_safe accepted planEq info entry clean calls.success calls.unpack run
@@ -86,7 +87,7 @@ theorem safe_activation (self : ts.fns[id]?.join = some sig)
       shared,publicCells,by simp,input⟩,back,reg⟩
   have sched := schedule_at accepted (.start bindRow)
   obtain ⟨_,bs,sz,_,tail,inv⟩ := walk (derived accepted planEq pop info calls) calls.toCallEffects
-    steps (.start bindRow) sched start
+    regCalls steps (.start bindRow) sched start
   exact ⟨g,frame,bs,inv.placed,sz,inv.assigned.2.2.1,inv.assigned.2.1,
     handoff self tail inv.assigned.2 fin⟩
 

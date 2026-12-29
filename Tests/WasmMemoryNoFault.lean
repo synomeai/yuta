@@ -18,14 +18,14 @@ def cert : Certificate := match localPlan ts 0 f sig with
 theorem accepted : localPlan ts 0 f sig = .ok cert := by rfl
 
 def api : Interface := ⟨⟨fun _ _ => [],fun _ _ => [],fun _ _ _ => False⟩,
-  fun _ _ => False,fun ns _ _ => ns⟩
+  [],fun _ _ _ => False,fun _ ns _ _ _ bs => bs = ns⟩
 def c : Path.Context := ⟨ts.info,cert.plan,fun h _ => .error (.trap h),{}⟩
 theorem calls : CallEffects api c.invoke := by
   constructor
   · constructor <;> intros <;> contradiction
   · intro _ _ _ _ _ e; contradiction
   · intros; contradiction
-  · intros; exact .inr ⟨_,rfl⟩
+  · intro _ _ _ _ _ _ _ e; cases e
   · intros; contradiction
 
 def h := initial 1 0 [2] (fun _ => word 0)
@@ -91,7 +91,7 @@ example (fault : Fault) : ¬ Fails c f s (.violation fault) := by
   have empty : Backed h [] := ⟨by simp,by simp⟩
   have back : Backed s.heap [x] := empty.make good made effect
   refine no_violation accepted rfl rfl pop typed calls
-    (make_frame good made).1 rfl back ?_ ?_
+    (make_frame good made).1 rfl back ?_ (by simp [api]) ?_
   · exact fun _ m => m
   · intro b e
     change Except.ok a = Except.ok b at e

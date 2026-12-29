@@ -36,7 +36,7 @@ def Avoid (ms : List Phase) (d : Nat) :=
     | .target r .. => r ≠ d
 
 variable {ts : Types} {u z : View} {ns bs xs ss : Bank} {s t : State} {ms : List Phase}
-  {r v d : Nat} {c : Context} {api : Interface} {ys : List Value} {tail : List Task}
+  {r v d : Nat} {c : Context} {api : Interface} {ys : Receipt} {tail : List Task}
 
 structure Shift (u z : View) (ns bs : Bank) (d : Nat) : Prop where
   start : z.start = u.start

@@ -1,6 +1,5 @@
-import Tests.WasmMemoryCoverage
+import Tests.WasmMemoryTable
 import Yuta.Surface.IRCheck
-import Yuta.Surface.WasmMemory.Workers
 
 open Surface.Wasm Memory Memory.Path Pool LinearIR LinearIR.Rows
 namespace ResultBank
@@ -49,17 +48,11 @@ theorem runs (c : Path.Context) (g : c.grow = {}) (h : Heap) (e : h = left ∨ h
   refine ⟨.give [.var 1],.cons (.set (t := child h) ?_) (.cons (.set (t := parent h) ?_) .nil),?_⟩
   all_goals rcases e with rfl|rfl <;> first | exact .give | simp only [setExp,g]; rfl
 
-theorem incompatible {api : Interface} {invoke : Invoke}
-    (l : invoke left req = .ok ((parent left).heap,ys))
-    (r : invoke right req = .ok ((parent right).heap,ys))
-    (effects : CallEffects api invoke) :
-    ¬ Direct (layout ts.defs) api invoke 0 [] [.tree "P"] := by
-  intro direct
-  have empty : ∀ h, Backed h [] := fun _ => ⟨by simp,by simp⟩
-  have input : Tuple (layout ts.defs) left.start [] [] [] [] := .nil
-  obtain ⟨_,_,output,_⟩ := direct.reply good.1 (empty _) input (by simp [Linear]) l
-  have bl := effects.returned good.1 (empty _) (direct.domain input) rfl l
-  have br := effects.returned good.2 (empty _) (direct.domain input) rfl r
+-- A single bank still cannot witness both successes.
+theorem incompatible {bs gained : Bank}
+    (bl : Backed (parent left).heap bs) (br : Backed (parent right).heap bs)
+    (output : Tuple (layout ts.defs) (parent left).heap.start bs [.tree "P"] ys gained) :
+    False := by
   cases output with
   | cons head =>
     obtain ⟨_,_,_,sub,valAt,_⟩ := head
@@ -78,5 +71,49 @@ theorem incompatible {api : Interface} {invoke : Invoke}
         have eq := ((bl.valid x m).words 1 _ hw).trans ((br.valid x m).words 1 _ hw).symm
         rw [← p] at eq
         exact (show word 8 ≠ word 24 by decide) eq
+
+open LinearIR.Rows.Multi
+
+-- Re-run the same allocation through a non-tail caller. Neither the
+-- initial ledger nor the result values identify the reused address.
+def caller : Body := ⟨0,1,1,[.call [0] 0 []],.give [.var 0]⟩
+def table : Workers := {
+  defs := ts.defs, fns := #[some sig,some sig], captures := #[]
+  body := fun i => if i = 0 then f else caller
+  ctx := fun i => ⟨if i = 0 then ts.info else {},⟨[]⟩,Workers.unused,{}⟩
+  abi := Coverage.targets ts }
+def unpack : UnpackTable := ⟨#[],#[]⟩
+
+theorem checked : table.Checked :=
+  Coverage.of_check (Coverage.checkedWorkers table) rfl
+
+theorem valid : unpack.Valid table.abi :=
+  Coverage.of_check (Coverage.checkedUnpack unpack table.abi) rfl
+
+theorem nested (h : Heap) (e : h = left ∨ h = right) :
+    Reply ts.defs h [] [] [] sig.result (parent h).heap ys := by
+  have entry : table.Input 1 h [] sig [] [] [] := by
+    refine ⟨rfl,e.elim (fun eq => eq.symm ▸ good.1) (fun eq => eq.symm ▸ good.2),
+      ?_,?_,⟨by simp,by simp⟩,.nil,by simp [Linear]⟩
+    · intro j sg hit; simp [table,PoolPlan.sizes]
+    · intro key j imm
+      cases j <;> by_cases l : key = "L" <;> by_cases r : key = "P" <;>
+        simp [Pool.immediate,table,ts,List.lookup_cons,l,r] at imm
+      all_goals simp [beq_eq_false_iff_ne.mpr l,beq_eq_false_iff_ne.mpr r] at imm
+  have fin : Finish (parent h) (.give [.var 1]) (.give ys) := by
+    rcases e with rfl|rfl <;> exact .give
+  have ev : Workers.Eval table unpack (.enter 1 h []) (.ok ((parent h).heap,ys)) := by
+    refine .enter (.call (h := (parent h).heap) (ys := ys) ?_ (.give .give))
+    refine .enter (.step (.set (t := child h) ?_) (.step (.set (t := parent h) ?_) (.give fin)))
+    all_goals rcases e with rfl | rfl <;> rfl
+  exact (Workers.direct checked valid entry ev).2 _ _ rfl
+
+example : Reply ts.defs left [] [] [] sig.result (parent left).heap ys ∧
+    Reply ts.defs right [] [] [] sig.result (parent right).heap ys :=
+  ⟨nested _ (.inl rfl),nested _ (.inr rfl)⟩
+
+-- Exhaustion in a proper subderivation is propagated to the caller.
+example (h : Heap) : Nonempty (Workers.Eval table unpack (.enter 1 h []) (.error .fuel)) :=
+  ⟨.enter (.propagate .fuel)⟩
 
 end ResultBank

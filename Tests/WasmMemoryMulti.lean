@@ -27,11 +27,11 @@ theorem typed : Multi.Program {} ts [] a [] (tasks (f.code,f.last)) :=
 example {c : Path.Context} {api : Interface} {s : State} {ns : Bank} {fault : Fault}
     (plan : c.plan = cert.plan) (info : c.info = ts.info) (calls : CallEffects api c.invoke)
     (entry : Good s.heap) (clean : s.tickets = []) (back : Backed s.heap ns)
-    (reg : c.plan.sizes ⊆ s.heap.sizes) (small : BoundedConstants ts.defs s.heap.start)
+    (reg : c.plan.sizes ⊆ s.heap.sizes) (regCalls : api.required ⊆ s.heap.sizes) (small : BoundedConstants ts.defs s.heap.start)
     (words : Bounds s) (input : Forest ts.defs (view s) a ns) :
     ¬ Fails c f s (.violation fault) := by
   refine Multi.safe_body (D := layout ts.defs) (ss := []) (Γ := []) (abi := {}) accepted
-    plan info (populated_of_check (n := 12) rfl) (.empty calls) entry clean back reg
+    plan info (populated_of_check (n := 12) rfl) (.empty calls) entry clean back reg regCalls
     small words (a := a) rfl ?_ input (by simp) (by simp) (by simp [Multi.Locals])
   exact typed
 
