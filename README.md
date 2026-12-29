@@ -4,13 +4,11 @@
 
 **Let's build a world without software bugs.**
 
-Yuta is a programming language in which you can prove that a program is correct and that it meets non-functional requirements such as limits on work, memory safety, and memory use. You write the specification with dependent types, and a small kernel checks the implementation and the proof. Once a proof is accepted, the property holds for every input the specification allows, not only for the inputs you tested.
+Yuta is a programming language in which you can prove that a program is correct and that it meets non-functional requirements such as limits on work, memory safety, and memory use.
 
-Yuta is a research preview. See [what is proved and what is not](#what-is-proved-and-what-is-not).
+Yuta has the following properties.
 
-## Properties of the language
-
-**Dependent types.** Types can depend on values, so you write a specification as a type and its proof as a program, in the same language. "The output equals the input" and "this takes 2n steps" are both types. When the proof type-checks, it has been verified.
+**Dependent types.** Types can depend on values, so you write a specification as a type and its proof as a program, in the same language. "The output equals the input" and "this takes 2n steps" are both types. When the proof type-checks, it has been verified, and the property holds for every input the specification allows.
 
 **Linear types.** A value declared as a resource must be used exactly once. Using it twice or dropping it is a compile-time error. If an API hands out a memory block or a session as a linear value, forgetting to release it and releasing it twice are both rejected before the program runs.
 
@@ -97,7 +95,7 @@ Counting work or memory in a model, as in the example above, is not unique to Yu
 
 ## Try it
 
-Install [elan](https://github.com/leanprover/elan), then build Yuta. This takes a few minutes.
+Yuta is a research preview. Install [elan](https://github.com/leanprover/elan), then build Yuta. This takes a few minutes.
 
 ```sh
 git clone https://github.com/synomeai/yuta.git
