@@ -55,7 +55,7 @@ private def spine {D : OneContext.Fams} : (is : List OneContext.Item) → OneCon
         rw [eq]
         exact scopedOfTyped typed
       let cell : Cell := ⟨0,.mk fun _ => ⟨u.get,true,fun _ => sh⟩,
-        .pure ⟨.univ 0,true,fun _ => rfl⟩⟩
+        .pure ⟨.univ 0,true,fun _ => rfl⟩,sh.symm⟩
       ⟨putLazy p.sub u,by rw [scope,Scope.add,e,putLazyIs,p.eq,eq]; rfl,
         cell::p.cells,by
           intro j c h

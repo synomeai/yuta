@@ -40,7 +40,7 @@ def check_wide(d):
 
 
 def check_sorts(d):
-    """A match on a known constructor of one of two types that mention each other."""
+    """Known and dynamic subjects of mutually defined types."""
     from build_scale import build, timed
     src, out = d / "Sorts.yuta", d / "sorts"
     src.write_text("""Spec Sorts { use Word;
@@ -61,6 +61,94 @@ def check_sorts(d):
         for cmd in ([bin_dir/"yuta", "run", "Examples/Word/Word.yuta", src, "--", "Sorts.all", str(x)], [out, str(x)]):
             got = timed(cmd)[2].strip().replace("((", "(").replace("))", ")")
             assert got.replace("(", "").replace(")", "") == want.replace("(", "").replace(")", ""), (x, got)
+
+    # A numeric input can turn the entire function into a lookup table.
+    src.write_text("""Spec Sorts { use Word;
+      data Flag { F; G; }
+      data A { Z; S(B); }
+      data B { T(A); Wide(U64,A); }
+      fn tag(a: A): Flag { match a { Z => F; _ => G; } }
+      fn joined(x: Flag): Flag { tag(match x { F => Z; G => S(T(Z)); }) }
+      fn number(a: A): U64 { match a { Z => 0; _ => 1; } }
+      fn separate(x: Flag): U64 { number(S(T(Z))) }
+      fn make(x: Flag): A { S(Wide(7,Z)) }
+      fn returned(x: Flag): Flag { match make(x) { Z => F; _ => G; } }
+      fn relay(a: A): A { match a { Z => Z; _ => a; } }
+      fn nested(x: Flag): Flag {
+        match relay(match x { F => Z; G => S(T(Z)); }) { Z => F; _ => G; } }
+    }""")
+    files = [word[0], src]
+    for name, answers in [("Sorts.joined", ["F", "G"]), ("Sorts.separate", ["1", "1"]),
+                          ("Sorts.returned", ["G", "G"]), ("Sorts.nested", ["F", "G"])]:
+        build(bin_dir / "yuta", files, name, out)
+        for x, want in zip(["F", "G"], answers):
+            interpreted = timed([bin_dir / "yuta", "run", *files, "--", name, x])[2].strip()
+            compiled = timed([out, x])[2].strip()
+            assert interpreted == compiled == want, (name, x, interpreted, compiled)
+
+    # An erased polynomial argument used to emit an unconditional trap.
+    # Sharing with the impossible arms below kept it alive through pruning.
+    src.write_text("""Spec Sorts { use Word; use Bytes;
+      data A { Z; Next(Low); }
+      data Low { T; Back(A); }
+      fn keep(index i: U64,x: U64): U64 { x }
+      fn go(a: Bytes,x: U64): (U64,Bytes) {
+        (keep(x,x),{ let b: Low = match a { End => T; _ => Back(Z); };
+          match b { T => End; Back(_) => More(1,End); } }) }
+    }""")
+    files = [*word, src]
+    build(bin_dir / "yuta", files, "Sorts.go", out)
+    for a in ["End", "More(5,End)"]:
+        args = ["Sorts.go", a, "254"]
+        interpreted = timed([bin_dir / "yuta", "run", *files, "--", *args])[2].strip()
+        compiled = timed([out, a, "254"])[2].strip()
+        assert interpreted == compiled, (a, interpreted, compiled)
+
+
+def check_unused_capture(d):
+    """The unused size call must not read fields omitted from the closure."""
+    from build_scale import build, timed
+    src, out = d / "Capture.yuta", d / "capture"
+    src.write_text("""Spec Capture { use Word; use Bytes;
+      fn f(a: Bytes): Byte {
+        let h: Byte -> Byte = match a {
+          End => flipByte;
+          More(c,s) => fn(u) { let b: U64 = size(a); u };
+        };
+        h(0) }
+    }""")
+    build(bin_dir / "yuta", [*word, src], "Capture.f", out)
+    for a, want in [("End", "255"), ("More(7,End)", "0"), ("More(1,More(2,End))", "0")]:
+        interpreted = timed([bin_dir / "yuta", "run", *word, src, "--", "Capture.f", a])[2].strip()
+        compiled = timed([out, a])[2].strip()
+        assert interpreted == compiled == want, (a, interpreted, compiled)
+
+
+def check_join(d):
+    """After a join `x` is a new cell on one path and the shared `d` on the other."""
+    from build_scale import build, timed
+    head = """
+      data Nat { 0; S(Nat) = 1; }
+      data D { A; P(Nat, Nat); }
+      type Box { Nil; Full(Nat); }
+      fn work(n: Nat, m: Nat, d: D): Box { match n { 0 => """
+    pick = "S(k) => let x: D = match m { 0 => P(k, k); S(j) => d; }; match x { A => "
+    tail = """
+      fn both(n: Nat, m: Nat, d: D): (Box, D) { (work(n, m, d), d) }
+      fn main(n: Nat, m: Nat): (Box, D) { both(n, m, P(m, n)) } }"""
+    works = {"Join": "Nil; " + pick + "work(k, m, d); P(_, _) => Full(k); }; } }",
+             "Two": "Full(m); " + pick + """Nil; P(_, _) => match work(k, m, d) {
+               Nil => Nil; Full(y) => Full(S(y)); }; }; } }"""}
+    for name, body in works.items():
+        src, out = d / f"{name}.yuta", d / name
+        src.write_text(f"Spec {name} {{" + head + body + tail)
+        build(bin_dir / "yuta", [src], f"{name}.main", out)
+        for n in range(4):
+            for m in range(3):
+                box = ("Nil" if n == 0 else f"Full({n-1})") if name == "Join" else f"Full({n+m})"
+                for cmd in ([bin_dir/"yuta", "run", src, "--", f"{name}.main"], [out]):
+                    got = timed([*cmd, str(n), str(m)])[2].strip()
+                    assert got == f"({box}, P({m}, {n}))", (name, n, m, cmd[0], got)
 
 
 def check_inline(binary, d):
@@ -129,6 +217,8 @@ with tempfile.TemporaryDirectory(dir=root / ".work") as tmp:
     check_inline(bin_dir/"yuta", d)
     check_wide(d)
     check_sorts(d)
+    check_unused_capture(d)
+    check_join(d)
     run("lake", "env", "lean", "--run", "Tests/PoolCalls.lean", d)
     run(bin_dir/"yuta-wasm", d/"switch", "Tests/Host/Switch.yuta", "--", "Switch.two", "Switch.three")
     run(bin_dir/"yuta-wasm", d/"probe", *word, "Tests/Host/Row.yuta",
