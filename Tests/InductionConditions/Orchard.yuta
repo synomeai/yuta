@@ -1,0 +1,11 @@
+Spec Orchard {
+  data Fruit { Apple; Pear; Spoiled; }
+  data Tree { Seed; Graft(Tree, Tree); }
+  data Quality { Fresh; Rotten; }
+  fn blend(a: Fruit, b: Fruit): Fruit {
+    match (a, b) { (Apple, Apple) => Pear; (Pear, Pear) => Apple; (Apple, Pear) => Apple; (Pear, Apple) => Pear; _ => Spoiled; }
+  }
+  fn crop(t: Tree): Fruit { match t { Seed => Apple; Graft(l, r) => blend(crop(l), crop(r)); } }
+  fn grade(f: Fruit): Quality { match f { Spoiled => Rotten; _ => Fresh; } }
+  law edible(t: Tree): Fresh == grade(crop(t));
+}
