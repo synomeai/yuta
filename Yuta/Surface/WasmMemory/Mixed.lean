@@ -45,7 +45,7 @@ theorem sound {scope} (c : CheckedOn m scope) (n : Nat) : SafeAt m scope n := by
       have ready := ih (.running hit ordinary a (by rw [eq]; exact reg) ok
         (by rw [eq]; exact first))
       simpa only [OK,Eval,ordinary,eq] using ready
-    | worker boundary tuple old back eq res known given =>
+    | worker boundary tuple old back eq hit fixed small given =>
       have input : m.w.Input _ _ _ _ _ _ [] :=
         ⟨boundary.decl,boundary.good,boundary.sizes,boundary.small,
         by simpa using boundary.backed,tuple,old.linear⟩
@@ -56,7 +56,10 @@ theorem sound {scope} (c : CheckedOn m scope) (n : Nat) : SafeAt m scope n := by
       rintro value ⟨run,_⟩
       apply unpublish back
       rw [← eq]
-      exact result (m := m) c.table c.forward c.valid boundary tuple old c.project res c.closed known given run
+      exact result (m := m) c.table c.forward c.valid boundary tuple old c.project hit c.closed
+        (fun j g sg decl copy => by
+          obtain ⟨_,_,res,_,known⟩ := c.copy j g sg decl copy
+          exact ⟨res,known⟩) fixed small given run
     | running hit ordinary inside reg ok first =>
       obtain ⟨Γ,a,code⟩ := inside
       simpa only [OK,Eval] using step c ih hit ordinary reg a code ok first

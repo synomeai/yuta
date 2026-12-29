@@ -1,5 +1,4 @@
-import Yuta.Surface.WasmMemory.MixedEcho
-import Yuta.Surface.WasmMemory.MixedBuild
+import Yuta.Surface.WasmMemory.PaintStep
 namespace Surface.Wasm.Memory.Path.LinearIR.Rows.Multi.Mixed
 open Borrow
 variable {D : Schema} {h t : Heap} {ns bs : Bank} {ks : List IR.Kind} {vs : List Value}
@@ -17,32 +16,41 @@ theorem claimedValues (vsok : Values D h.start ns ks vs) :
     obtain ⟨y,my,rfl⟩ := List.mem_map.mp m
     exact hd.2.2 y my
 
-theorem slotValue {k} (given : Values D h.start ns ks vs) (hit : ks[j]? = some k) :
-    ∃ v, vs[j]? = some v ∧ Borrow.Typed D h.start ns k v := by
-  induction given generalizing j with
-  | nil => simp at hit
-  | cons head _ ih =>
-    cases j with
-    | zero => cases hit; exact ⟨_,rfl,head⟩
-    | succ j => exact ih hit
+theorem mark_input {a : Marks} (given : Values D h.start ns (a.map Prod.fst) vs) :
+    Paired (Meaning D ns h) a vs := by
+  induction a generalizing vs with
+  | nil => cases given; exact .nil
+  | cons p a ih =>
+    cases given with
+    | cons hd tl =>
+      refine .cons ?_ (ih tl)
+      unfold Meaning
+      split
+      · exact hd
+      · exact paint hd
 
-theorem knownMissing {k v} (closed : complete D m.keys = true) (known : covered m.keys k = true) :
-    Missing D h.start ns k v := by
-  refine ⟨complete_gap closed known,?_⟩
-  cases k with
-  | data _ own => cases own <;> intros <;> contradiction
-  | _ => intros; contradiction
+theorem mark_output (given : Paired (Meaning D ns h) (loose ks) vs) (world : World h bs)
+    (sub : ns ⊆ bs) : Paired (Missing D h.start bs) ks vs := by
+  induction ks generalizing vs with
+  | nil => cases given; exact .nil
+  | cons k ks ih =>
+    cases given with
+    | cons hd tl =>
+      have val : Painted D ns h k _ := hd
+      exact .cons (val.2 h bs ⟨rfl,fun _ a => a⟩ world sub).1 (ih tl)
 
-theorem result {sig : Pool.Signature} {ss spent input}
+theorem result {sig : Pool.Signature} {ss spent}
     (table : m.w.CheckedFor m.env) (route : m.w.Forward m.env) (valid : m.p.Valid m.w.abi)
     (boundary : m.w.FromBorrow i h vs sig m.w.dataLayout (m.env i) ns ss)
     (tuple : Tuple (layout m.w.defs) h.start ns (sig.args.map erased) vs spent)
     (old : Old h spent)
-    (decl : Projected m.D m.w.defs) (res : sig.result = ks.map IR.Kind.root)
-    (closed : complete m.D m.keys = true) (known : Returns m i input ks)
-    (given : Values m.D h.start ns input vs)
+    (decl : Projected m.D m.w.defs) (hit : m.D.signatures[i]? = some f)
+    (closed : complete m.D m.keys = true) (refs : ReferenceTable m)
+    (fixed : ∀ x ∈ ns, x.ptr < h.entry ∨ x.privateCell = false)
+    (small : Small m.D h.start)
+    (given : Values m.D h.start ns f.args vs)
     (ev : Workers.Eval m.w m.p (.enter i h vs) out) :
-    Borrow.Answer m.D h (ns.map publish) ks out := by
+    Borrow.Answer m.D h (ns.map publish) f.result out := by
   have entry : m.w.Input i h vs sig ns spent [] :=
     ⟨boundary.decl,boundary.good,boundary.sizes,boundary.small,
       by simpa using boundary.backed,tuple,old.linear⟩
@@ -52,44 +60,17 @@ theorem result {sig : Pool.Signature} {ss spent input}
   have ans := Workers.sound_shared table valid ev boundary.publicCells reads
     sig ns spent [] entry boundary.shared
   change Workers.ReturnedTo m.w h ns spent [] sig.result out at ans
-  rw [res] at ans
+  rw [(refs i f sig hit boundary.decl).1] at ans
   cases out with
   | error => exact ans
   | ok pair =>
     obtain ⟨u,ys⟩ := pair
     apply resume_worker decl old ans
     intro bs gained flow back vals ex
-    cases known with
-    | closed check =>
-      clear ans res ex ev reads
-      induction ks generalizing ys gained with
-      | nil => cases vals; exact .nil
-      | cons k ks ih =>
-        obtain ⟨first,rest⟩ := Bool.and_eq_true_iff.mp check
-        cases vals with
-        | cons head tail => exact .cons (knownMissing (m := m) closed first) (ih _ _ tail rest)
-    | forward check slot lt code =>
-      obtain ⟨v,hit,typed⟩ := slotValue given slot
-      have keep := echoed lt code ev ⟨rfl,hit⟩ u ys rfl
-      have sub : ns ⊆ bs := by
-        intro x mem
-        by_cases e : x ∈ spent
-        · exact ex.kept x mem (.inr (old x e))
-        exact ex.kept x mem (.inl e)
-      have growth : Growth h ns u bs := ⟨⟨flow.good,back⟩,flow.frame,flow.start,flow.sizes,sub⟩
-      have typ := Borrow.Typed.grow typed growth
-      cases vals with
-      | cons _ tail =>
-        cases tail with
-        | cons _ last =>
-          cases last
-          cases keep
-          exact .cons (knownMissing (m := m) closed check)
-            (.cons ⟨.erased rfl typ.1,fun _ => typ.2.2⟩ .nil)
-    | rebuild shape pages blank code =>
-      obtain ⟨v,rfl,cs,shadow,tree,_⟩ := built table valid code boundary.publicCells ev reads
-        ⟨rfl,_,_,_,_,entry,boundary.shared⟩ u ys rfl
-      exact .cons ⟨gaps shape pages blank ⟨flow.good,back⟩ shadow tree,
-        by intro eq; contradiction⟩ .nil
+    have keep : Fixed ns h ns [] := ⟨boundary.backed.unique,fixed,by simp⟩
+    have vals' := traced table valid closed refs boundary.publicCells ev reads
+      (base := ns) (f := f) ⟨hit,small,mark_input (by simpa [modes,List.map_map,Function.comp_def] using given),
+        _,_,_,_,entry,boundary.shared,keep⟩ u ys rfl
+    exact mark_output vals' ⟨flow.good,back⟩ fun x mem => flow.old x mem (fixed x mem)
 
 end Surface.Wasm.Memory.Path.LinearIR.Rows.Multi.Mixed

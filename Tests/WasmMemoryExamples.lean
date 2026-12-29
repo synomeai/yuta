@@ -4,7 +4,7 @@ import Yuta.Surface.Link
 open Surface Surface.Wasm Memory.Path.LinearIR.Rows.Multi
 def inspectFile (lib : String) (names : List String) : IO (Nat × Nat × Nat × Nat × Bool) := do
   -- A function named in a specification belongs to the part that defines it.
-  let owner := fun n => if lib == "Count" then "TapeOps" else if (lib,n) == ("Desk","clear") then "DeskOps" else lib
+  let owner := fun n => if lib == "Pairs" then "PairsOps" else if lib == "Count" then "TapeOps" else if (lib,n) == ("Desk","clear") then "DeskOps" else lib
   let host := ["Pool","Forest","Reuse","Once"].contains lib
   let dir := if host then "Tests/Host/" else if ["Opened","Target","Copied"].contains lib then
     "Tests/WasmMemoryInputs/" else "Examples/"
@@ -48,22 +48,43 @@ def inspectFile (lib : String) (names : List String) : IO (Nat × Nat × Nat × 
   return (sel.report.bodies.size,workers,ordinary,0,false)
 
 -- Exercise the command that actually embeds the reuse statistics.
-def fallback : IO Unit := IO.FS.withTempDir fun dir => do
+def sharedFields : IO Unit := IO.FS.withTempDir fun dir => do
   let cli := ".lake/build/bin/yuta"
   let src := "Tests/WasmMemoryInputs/Fallback.yuta"
   let out := (dir / "fallback").toString
   let _ ← IO.Process.run {cmd := cli,args := #["build",src,"--",out,"--","Fallback.main"]}
   let script ← IO.FS.readFile out
-  unless script.contains "\"workers\": 0" && script.contains "\"name\":\"Fallback.work\"" &&
-      script.contains "erased reference in first result" do
-    throw (IO.userError "missing fallback diagnostic")
+  unless script.contains "\"workers\": 1" && script.contains "\"removed\":[]" do
+    throw (IO.userError "shared field disabled reuse")
+  let check := "const code=require('fs').readFileSync(process.argv[1],'utf8');" ++
+    "const b=Buffer.from(code.match(/Buffer.from[(]'([0-9a-f]+)/)[1],'hex');" ++
+    "const e=new WebAssembly.Instance(new WebAssembly.Module(b)).exports;" ++
+    "const bytes=e.memory.buffer.byteLength;for(const n of [1000n,100000n]){" ++
+    "e.reset();e['Fallback.main'](n);if(e.memory.buffer.byteLength!==bytes)throw Error('growth')}"
+  let _ ← IO.Process.run {cmd := "node",args := #["-e",check,out]}
   for n in ["0","1","3","10"] do
     let kernel ← IO.Process.run {cmd := cli,args := #["run",src,"--","Fallback.main",n]}
     let compiled ← IO.Process.run {cmd := out,args := #[n]}
     unless kernel == compiled do throw (IO.userError s!"fallback {n}: {kernel} vs {compiled}")
 
+  -- The executable adapter cannot encode the mutually recursive Value
+  -- index. Exercise the actual specialized table before that adapter.
+  let (_,workers,_,_,covered) ← inspectFile "Pairs" ["flip"]
+  unless workers == 1 && covered do throw (IO.userError "uncovered flip")
+  let file := "Tests/WasmMemoryInputs/SharedAfterPark.yuta"
+  let name := "SharedAfterPark.main"
+  let inputs := #["7"]
+  let dest := (dir / name).toString
+  let _ ← IO.Process.run {cmd := cli,args := #["build",file,"--",dest,"--",name]}
+  let code ← IO.FS.readFile dest
+  unless code.contains "\"workers\": 1" && code.contains "\"removed\":[]" &&
+      code.contains "\"entries\":[]" do throw (IO.userError s!"uncovered {name}")
+  let kernel ← IO.Process.run {cmd := cli,args := #["run",file,"--",name] ++ inputs}
+  let compiled ← IO.Process.run {cmd := dest,args := inputs}
+  unless kernel == compiled do throw (IO.userError s!"{name}: {kernel} vs {compiled}")
+
 def main : IO Unit := do
-  fallback
+  sharedFields
   let mut counts := (0,0,0,0,0,0)
   for (lib,ns) in [("Pool",["bench","cycle","remove","seed","shared"]),
       ("Forest",["tree","heaps","two","cells","mutual"]),

@@ -1,0 +1,24 @@
+Spec SharedAfterPark {
+  data Nat { 0; S(Nat) = 1; }
+  data D { Z; P(Nat, Nat); }
+  type Box { Nil; Full(D); }
+
+  // Recover the shared field after the worker parks the surrounding box.
+  fn swap(n: Nat, b: Box, d: D): (Box, D) {
+    match n {
+      0 => (b, d);
+      S(k) => match b {
+        Nil => swap(k, Full(d), d);
+        Full(x) => swap(k, Nil, x);
+      };
+    }
+  }
+  fn dup(b: Box): (Box, Box) {
+    match b { Nil => (Nil, Nil); Full(x) => (Full(x), Full(x)); }
+  }
+  fn main(n: Nat): (Box, Box, D) {
+    let (b, d) = swap(n, Nil, P(n, n));
+    let (c, e) = dup(b);
+    (c, e, d)
+  }
+}

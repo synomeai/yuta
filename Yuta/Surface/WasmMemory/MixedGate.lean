@@ -19,14 +19,16 @@ theorem direct (c : CheckedOn m scope) (a : Borrow.Valid m.D s ns Γ) (reg : Reg
       exact .plain allow hit ordinary a.world a.small reg (operands inputs a)
         (fun e => False.elim (plain e)) (fun e => False.elim (by simp [e] at ok))
     next sg decl =>
-      obtain ⟨_,row,res,slots,known⟩ := c.copy _ _ _ hit decl
+      obtain ⟨_,row,_,slots,_⟩ := c.copy _ _ _ hit decl
       rcases Bool.or_eq_true_iff.mp ok with lit | old
       · obtain ⟨xs,tuple,prev⟩ := guarded_args (pass_guard lit) a.bounds reg.2
           (ns := ns.map publish) (by simp [Parameters])
         refine .worker (bs := ns.map publish) (ss := ns.map publish)
           ⟨a.world.good,reg.1,reg.2,decl,published a.world.back,⟨xs,tuple,prev.linear⟩,
           List.Subset.refl _,?_,locals c.compat (operands inputs a).publishAll slots⟩
-          tuple prev a.world.back ?_ res known (operands inputs a).publishAll
+          tuple prev a.world.back ?_ hit
+          (by intro x m; obtain ⟨_,_,rfl⟩ := List.mem_map.mp m; exact .inr rfl)
+          a.small (operands inputs a).publishAll
         · intro _ mem; obtain ⟨_,_,rfl⟩ := List.mem_map.mp mem; rfl
         · rw [List.map_map]; rfl
       · simp only [Bool.and_eq_true,List.isEmpty_iff] at old
@@ -36,7 +38,8 @@ theorem direct (c : CheckedOn m scope) (a : Borrow.Valid m.D s ns Γ) (reg : Reg
         obtain ⟨xs,tuple,prev⟩ := guarded_args (pass_guard old.2) a.bounds reg.2 params
         refine .worker (bs := ns.map claim) (ss := [])
           ⟨a.world.good,reg.1,reg.2,decl,(before a.world e).1,⟨xs,tuple,prev.linear⟩,
-          by simp,by simp,by simp [old.1.2,Locals]⟩ tuple prev a.world.back ?_ res known (claimedValues (operands inputs a))
+          by simp,by simp,by simp [old.1.2,Locals]⟩ tuple prev a.world.back ?_ hit
+          (fun _ mem => .inl ((before a.world e).2 _ mem)) a.small (claimedValues (operands inputs a))
         rw [List.map_map]; rfl
 
 theorem indirect (c : CheckedOn m scope) (a : Borrow.Valid m.D s ns Γ) (reg : Reg m s.heap)

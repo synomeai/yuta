@@ -474,37 +474,107 @@ structure Image where
   env : Nat → Env
   keys : List String
 
-inductive Builds (i : Nat) : List Task → Prop where
-  | skip {d e k} (rest : Builds i k) : Builds i (.ins (.set d e)::k)
-  | branch {op cs} (arms : ∀ (j : Nat) b, cs[j]? = some b → Builds i (tasks b)) :
-      Builds i [.last (.switch op cs)]
-  | nil : Builds i [.last (.give [.const 0])]
-  | cons {d args v name} : Builds i [.ins (.call [d] i args),
-      .ins (.set v (.make [.const 1,.const 0,.var d] name)),.last (.give [.var v])]
+-- A true bit requires a value from the preserved input graph. Other
+-- positions may also carry trees built during this worker invocation.
+abbrev Marks := List (IR.Kind × Bool)
+def loose (ks : List IR.Kind) : Marks := ks.map (·,false)
 
--- Follow an unchanged shared parameter through back edges.
-def echo (r : Nat) : Nat → List Task → Bool
-  | n+1,.ins (.set d _)::l => r != d && echo r n l
-  | n+1,[.last (.switch _ cs)] => cs.all fun b => echo r n (tasks b)
-  | _+1,[.last (.again xs)] => match xs[r]? with
-    | some (.var d) => d == r
-    | _ => false
-  | _+1,[.last (.give xs)] => match xs[(1 : Nat)]? with
-    | some (.var d) => d == r
-    | _ => false
-  | _,_ => false
+inductive Source (D : Schema) (Γ : List Fact) (L : List Fact) : IR.Kind × Bool → Operand → Prop where
+  | base {k b x} (src : Has D Γ k x) : Source D Γ L (k,b) x
+  | localRef {k d b} (mem : Fact.slot d k ∈ L) (stable : b = false ∨ k.root = none) :
+      Source D Γ L (k,b) (.var d)
 
-inductive Returns (m : Image) (i : Nat) (input : List IR.Kind) : List IR.Kind → Prop where
-  | closed {output} (known : output.all (covered m.keys) = true) : Returns m i input output
-  | forward {key k r n} (known : covered m.keys k = true)
-      (slot : input[r]? = some (.data key false)) (lt : r < (m.w.body i).params)
-      (code : echo r n (tasks ((m.w.body i).code,(m.w.body i).last)) = true) :
-      Returns m i input [k,.data key false]
-  | rebuild {key page rows}
-      (shape : m.D.shapes.lookup key = some [[],[.data page false,.data key true]])
-      (pages : m.D.shapes.lookup page = some rows) (blank : rows[0]? = some [])
-      (code : Builds i (tasks ((m.w.body i).code,(m.w.body i).last))) :
-      Returns m i input [.data key true]
+inductive Deposit : List Fact → List Fact → List Nat → Marks → List Fact → List Fact → Prop where
+  | nil {Γ L} : Deposit Γ L [] [] Γ L
+  | stable {Γ L d ds k ks Δ M} (fresh : Fresh Γ d) (away : Fresh L d)
+      (next : Deposit (.slot d k::Γ) L ds ks Δ M) : Deposit Γ L (d::ds) ((k,true)::ks) Δ M
+  | tree {Γ L d ds k ks Δ M} (fresh : Fresh Γ d) (away : Fresh L d)
+      (next : Deposit Γ (.slot d k::L) ds ks Δ M) : Deposit Γ L (d::ds) ((k,false)::ks) Δ M
+
+-- Mark parameters used to load owned children. The mark is a hint for
+-- synthesis. Every edge, including a back edge, checks it again.
+mutual
+def loadedRoots : List Ins → List (Nat × Nat) → List (Nat × Nat)
+  | [], acc => acc
+  | .set d (.load (.var r) _)::xs, acc => loadedRoots xs ((r,d)::acc)
+  | .switch _ cs _::xs, acc => loadedRoots xs (loadedArms cs acc)
+  | _::xs, acc => loadedRoots xs acc
+def loadedArms : List (List Ins × List Operand) → List (Nat × Nat) → List (Nat × Nat)
+  | [], acc => acc
+  | (xs,_)::rest, acc => loadedArms rest (loadedRoots xs acc)
+end
+
+mutual
+def loadedEnd : Last → List (Nat × Nat) → List (Nat × Nat)
+  | .switch _ cs, acc => loadedEnds cs acc
+  | _, acc => acc
+def loadedEnds : List (List Ins × Last) → List (Nat × Nat) → List (Nat × Nat)
+  | [], acc => acc
+  | (xs,e)::rest, acc => loadedEnds rest (loadedEnd e (loadedRoots xs acc))
+end
+
+def modes (m : Image) (i : Nat) (ks : List IR.Kind) : Marks :=
+  let b := m.w.body i
+  let reads := loadedEnd b.last (loadedRoots b.code [])
+  ks.zipIdx.map fun (k,r) => (k,k.root.isNone || reads.any fun (q,d) =>
+    q == r && ((m.w.ctx i).info.locals.lookup d).any (·.root.isSome))
+
+def liveSlots (L : List Fact) := L.filter fun f => f matches .slot ..
+
+inductive TraceCode (m : Image) (i : Nat) (input : Marks) (output : List IR.Kind) :
+    List Fact → List Fact → List Task → Prop where
+  | simple {Γ L d e Δ l} (fresh : Fresh Γ d) (away : Fresh L d)
+      (rule : Borrow.Set m.D Γ d e Δ) (plain : ∀ xs key, e ≠ .make xs key)
+      (next : TraceCode m i input output Δ L l) :
+      TraceCode m i input output Γ L (.ins (.set d e)::l)
+  | drop {Γ L d r l key rows} (fresh : Fresh Γ d) (ne : r ≠ d)
+      (src : Fact.slot r (.data key true) ∈ L) (shape : m.D.shapes.lookup key = some rows)
+      (next : TraceCode m i input output Γ [.tag d r rows] l) :
+      TraceCode m i input output Γ L (.ins (.set d (.tag (.var r)))::l)
+  | read {Γ L d r idx row k l} (fresh : Fresh Γ d) (away : Fresh L d)
+      (src : Fact.opened r row ∈ L) (hit : row[idx]? = some k) (shared : k.root = none)
+      (next : TraceCode m i input output (.slot d k::Γ) L l) :
+      TraceCode m i input output Γ L (.ins (.set d (.load (.var r) (8*(idx+1))))::l)
+  | make {Γ L d n key name xs row l} (fresh : Fresh Γ d) (away : Fresh L d)
+      (head : Header m.D (.data key true) n row) (small : n < modulus) (size : xs.length+1 < limit)
+      (args : Paired (Source m.D Γ L) (loose row) xs)
+      (next : TraceCode m i input output Γ (.slot d (.data key true)::liveSlots L) l) :
+      TraceCode m i input output Γ L (.ins (.set d (.make (.const n::xs) name))::l)
+  | join {Γ L ds xs ks Δ M l base} (typed : Paired (Source m.D Γ L) ks xs)
+      (keep : base ⊆ Γ) (bind : Deposit base [] ds ks Δ M) (next : TraceCode m i input output Δ M l) :
+      TraceCode m i input output Γ L (.join ds xs::l)
+  | call {Γ L ds xs Δ M l j f} (decl : m.D.signatures[j]? = some f)
+      (typed : Paired (Source m.D Γ L) (modes m j f.args) xs)
+      (bind : Deposit Γ [] ds (loose f.result) Δ M) (next : TraceCode m i input output Δ M l) :
+      TraceCode m i input output Γ L (.ins (.call ds j xs)::l)
+  | choose {Γ L w} {cs : List (List Ins × List Operand)} {ds l} (pick live : Nat → List Fact)
+      (refineLive : ∀ j, j < cs.length → Refine L w cs.length j (live j))
+      (refineRow : ∀ j, j < cs.length → Refine Γ w cs.length j (pick j))
+      (arms : ∀ j code ys, cs[j]? = some (code,ys) →
+        TraceCode m i input output (pick j) (live j) (code.map Task.ins ++ .join ds ys::l)) :
+      TraceCode m i input output Γ L (.ins (.switch w cs ds)::l)
+  | branch {Γ L w} {cs : List (List Ins × Last)} (pick live : Nat → List Fact)
+      (refineLive : ∀ j, j < cs.length → Refine L w cs.length j (live j))
+      (refineRow : ∀ j, j < cs.length → Refine Γ w cs.length j (pick j))
+      (arms : ∀ j b, cs[j]? = some b → TraceCode m i input output (pick j) (live j) (tasks b)) :
+      TraceCode m i input output Γ L [.last (.switch w cs)]
+  | give {Γ L xs} (typed : Paired (Source m.D Γ L) (loose output) xs) :
+      TraceCode m i input output Γ L [.last (.give xs)]
+  | again {Γ L xs} (typed : Paired (Source m.D Γ L) input xs) :
+      TraceCode m i input output Γ L [.last (.again xs)]
+  | tail {Γ L xs j f} (decl : m.D.signatures[j]? = some f) (res : f.result = output)
+      (typed : Paired (Source m.D Γ L) (modes m j f.args) xs) :
+      TraceCode m i input output Γ L [.last (.call j xs)]
+
+def TraceBody (m : Image) (i : Nat) (args output : List IR.Kind) :=
+  let input := modes m i args
+  ∃ Γ L,
+    Deposit [] [] (m.w.params i) input Γ L ∧
+    TraceCode m i input output Γ L (tasks ((m.w.body i).code,(m.w.body i).last))
+
+-- The projected tree alone suffices when there are no hidden edges.
+def References (m : Image) (i : Nat) (args output : List IR.Kind) :=
+  output.all (covered m.keys) ≠ true → TraceBody m i args output
 
 def pass (defs : Pool.Shapes) (count : Option Nat) : Pool.Row → List Operand → Bool
   | [], [] => true

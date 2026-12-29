@@ -4,13 +4,13 @@ open Surface.Wasm Memory Memory.Path LinearIR LinearIR.Rows.Multi MemoryStage9
 namespace MemoryGate
 open PoolCheck
 
--- Two workers have the same body. Each result can contain a shared
--- reference that the ownership signature erases. Keep a third, valid
--- candidate to exercise renumbering after a batch is removed.
+-- The second arm has no continuation to log. The ordinary checker
+-- accepts this body, but its worker fails the population check.
+def emptyArm : Body := {src[1]! with last := .switch (.const 0) [([],.give [.var 0]),([],.switch (.const 0) [])]}
 def badLayouts : IR.Shapes := [("B",[[],[.data "D" false]]),("D",[[]])]
 def good := IR.Kind.data "C" true
 def batch : Input := {
-  fs := #[src[0]!,src[1]!,{src[0]! with last := .call 3 [.var 0]},src[1]!,
+  fs := #[src[0]!,emptyArm,{src[0]! with last := .call 3 [.var 0]},emptyArm,
     {src[0]! with last := .call 5 [.var 0]},src[1]!]
   infos := #[infos[0]!,infos[1]!,infos[0]!,infos[1]!,
     {sig := {api with args := [good], result := [good]},locals := [(0,good)]},
@@ -34,7 +34,7 @@ def v := inspect source report
 #guard !(inspect source {report with plans := #[none,none,none]}).accepted
 #guard !(inspect source {report with originals := #[0,1,0]}).accepted
 #guard !(inspect {source with exports := []} report).accepted
-#guard !(inspect {source with layouts := badLayouts} report).accepted
+#guard (inspect {source with layouts := badLayouts} report).accepted
 #guard !validates m v ⟨(· == 0),false⟩
 #guard !validates m {v with globalError := some "invalid"} .all
 #guard !validates m {v with errors := #[none,none,some "worker"]} ⟨fun _ => false,false⟩
@@ -79,5 +79,8 @@ def chain (n : Nat) : Input := {
 #guard closedKeys [("A",[[.data "B" true]]),("B",[[.data "A" true]]),
   ("C",[[.data "D" true]]),("D",[[.data "C" true,.data "A" false]]),
   ("E",[[.data "missing" true]])] == ["A","B"]
+
+#guard (Coverage.rootNames (List.range 128)).isOk
+#guard !(Coverage.rootNames ((List.range 128) ++ [17])).isOk
 
 end MemoryGate

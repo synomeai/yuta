@@ -28,7 +28,7 @@ structure CheckedOn (m : Image) (scope : Scope) : Prop where
     ∃ n, check scope m i n (m.publicAt i) (tasks ((m.w.body i).code,(m.w.body i).last)) = true
   copy : ∀ i f sg, m.D.signatures[i]? = some f → m.w.fns[i]?.join = some sg →
     f.role ≠ .closure ∧ sg.args = f.args.map IR.Kind.root ∧ sg.result = f.result.map IR.Kind.root ∧
-    Slots m.w i f.args (m.env i) ∧ Returns m i f.args f.result
+    Slots m.w i f.args (m.env i) ∧ References m i f.args f.result
 
 abbrev Checked (m : Image) := CheckedOn m .all
 
@@ -40,13 +40,14 @@ inductive Ready (m : Image) (scope : Scope) : Workers.Point → Heap → Bank �
       (typed : Values m.D h.start ns f.args vs)
       (cap : f.role = .closure → ∃ v rest, vs = v::rest ∧ Borrow.Payload m.D h.start ns v f.captures)
       (first : m.publicAt i = true → h.entry = h.top) : Ready m scope (.enter i h vs) h ns f.result
-  | worker {i h vs sg ns ss bs spent ks input}
+  | worker {i h vs sg ns ss bs spent f}
       (boundary : m.w.FromBorrow i h vs sg m.w.dataLayout (m.env i) bs ss)
       (tuple : Tuple (layout m.w.defs) h.start bs (sg.args.map erased) vs spent)
       (old : Old h spent) (back : Backed h ns) (eq : bs.map publish = ns.map publish)
-      (res : sg.result = ks.map IR.Kind.root) (known : Returns m i input ks)
-      (values : Values m.D h.start bs input vs) :
-      Ready m scope (.enter i h vs) h ns ks
+      (hit : m.D.signatures[i]? = some f)
+      (fixed : ∀ x ∈ bs, x.ptr < h.entry ∨ x.privateCell = false) (small : Small m.D h.start)
+      (values : Values m.D h.start bs f.args vs) :
+      Ready m scope (.enter i h vs) h ns f.result
   | running {i f s l ns front n} (hit : m.D.signatures[i]? = some f)
       (ordinary : m.w.fns[i]?.join = none) (a : Borrow.Inside m.D f s l ns)
       (reg : Reg m s.heap) (ok : check scope m i n front l = true)

@@ -77,25 +77,47 @@ example (n : Nat) : OK (Mixed.Eval m n (.enter 0 (reset h) vs)) (Mixed.Result D 
 #guard !Mixed.gate m 0 true 2 [.const 1]
 #guard !Mixed.gate {m with env := fun _ => [(0,"B")]} 0 true 2 [.var 0]
 #guard !Mixed.gate m 1 false 0 [.var 0]
-#guard !(MixedCoverage.inspect {m with keys := []} 2 idSig).isOk
+#guard (MixedCoverage.inspect {m with keys := []} 2 idSig).isOk
 #guard !(MixedCoverage.inspect m 2 {idSig with result := [.num]}).isOk
 
 -- Losing the provenance of a shared word invalidates the return proof.
-#guard echo 1 4 [.last (.again [.var 0,.var 1])]
-#guard !echo 1 4 [.last (.again [.var 0,.var 0])]
-#guard !echo 1 4 [.ins (.set 1 (.bin .add (.var 1) (.const 1))),.last (.give [.var 0,.var 1])]
-#guard !echo 1 4 [.last (.give [.var 1,.var 0])]
+def shared := IR.Kind.data "D" false
+def refSchema : Schema := ⟨[("B",[[],[shared,k]]),("D",[[]])],Array.replicate 6 {idSig with args := [k,shared],result := [k,shared]}⟩
+def referenceCode (l : List Task) :=
+  (traceBlock {m with D := refSchema} 5 [(k,true),(shared,true)] [k,shared]
+    (fun d => if d == 2 then some k else none) [.slot 0 k,.slot 1 shared] [] 10 l
+    (fun _ => []) (some ⟨rfl⟩) (fun _ _ _ _ => throw "unexpected join")).isOk
+def change (callee tag : Nat) (page link : Operand) (dest : Nat) : List Task :=
+  [.ins (.call [3,4] callee [.var 0,.var 1]),
+   .ins (.set 2 (.make [.const tag,page,link] (some "B"))),
+   .last (.give [.var dest,.var 4])]
+#guard referenceCode (change 5 1 (.var 1) (.var 3) 2)
+#guard referenceCode (change 5 1 (.var 4) (.var 3) 2)
+#guard referenceCode (change 4 1 (.var 4) (.var 3) 2)
+#guard !referenceCode (change 6 1 (.var 4) (.var 3) 2)
+#guard referenceCode [.last (.call 4 [.var 0,.var 1])]
+#guard !referenceCode [.last (.call 4 [.var 1,.var 0])]
+#guard referenceCode [.ins (.call [3,4] 4 [.var 0,.var 1]),.last (.again [.var 0,.var 4])]
+#guard referenceCode [.ins (.switch (.const 0) [([],[.var 0]),([],[.var 0])] [2]),
+  .last (.give [.var 2,.var 1])]
+#guard !referenceCode [.ins (.switch (.const 0) [([],[.var 0]),([],[.var 1])] [2]),
+  .last (.give [.var 2,.var 1])]
+#guard !referenceCode (change 5 0 (.var 1) (.var 3) 2)
+#guard !referenceCode (change 5 1 (.const 1) (.var 3) 2)
+#guard !referenceCode (change 5 1 (.var 0) (.var 3) 2)
+#guard !referenceCode (change 5 1 (.var 1) (.var 4) 2)
+#guard !referenceCode (change 5 1 (.var 1) (.var 3) 1)
+#guard referenceCode [.last (.again [.var 0,.var 1])]
+#guard !referenceCode [.last (.again [.var 0,.var 0])]
+#guard !referenceCode [.last (.give [.var 1,.var 0])]
 
-def change (callee tag page link dest : Nat) : List Task :=
-  [.ins (.call [1] callee [.var 0]),
-   .ins (.set 2 (.make [.const tag,.const page,.var link] (some "Slots"))),
-   .last (.give [.var dest])]
-#guard (builds 5 4 (change 5 1 0 1 2)).isOk
-#guard !(builds 5 4 (change 4 1 0 1 2)).isOk
-#guard !(builds 5 4 (change 5 0 0 1 2)).isOk
-#guard !(builds 5 4 (change 5 1 1 1 2)).isOk
-#guard !(builds 5 4 (change 5 1 0 0 2)).isOk
-#guard !(builds 5 4 (change 5 1 0 1 1)).isOk
+-- Even a data allocation is a root. A scalar destination is refused.
+def sharedAllocation : Pool.Types := {
+  defs := [("D",[[none]])], info := {cells := [(2,"D",0,2)]} }
+#guard match Pool.scan sharedAllocation {} (.set 2 (.make [.const 0,.const 3] (some "D"))) with
+  | .ok a => (Pool.move sharedAllocation.defs a [none] [.var 2]).toOption.isNone &&
+      (Pool.move sharedAllocation.defs a [some "D"] [.var 2]).isOk
+  | _ => false
 
 -- The relation exposes faults even when the static checker rejects a body.
 def bad (e : Exp) : Mixed.Image :=

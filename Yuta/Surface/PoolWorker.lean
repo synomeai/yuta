@@ -1,3 +1,4 @@
+import Std.Data.HashSet
 import Yuta.Surface.PoolSyntax
 
 open Surface.Wasm Memory Memory.Path Pool LinearIR LinearIR.Rows
@@ -170,6 +171,31 @@ abbrev Piece (abi : Targets) (ts : Types) (Γ : Multi.Env) (a : Facts) (ms : Lis
     (l : List Task) := Summary (fun o => ∀ suffix, After abi ts suffix o →
       Multi.Program abi ts Γ a ms (l ++ suffix))
 
+-- A repeated pairwise test at every instruction was cubic on a long
+-- sequence of constructors. Keep the proof, index the names once per scan.
+def distinctRoots (xs : List Nat) (seen : Std.HashSet Nat := ∅) :
+    Except String (Evidence (xs.Nodup ∧ ∀ x ∈ xs, x ∉ seen)) :=
+  match xs with
+  | [] => .ok ⟨by simp⟩
+  | x::tail => do
+    if mem : x ∈ seen then throw "duplicate root"
+    else
+      let rest ← distinctRoots tail (seen.insert x)
+      return ⟨by
+        obtain ⟨nd,fresh⟩ := rest.down
+        refine ⟨List.nodup_cons.mpr ⟨fun m => fresh x m (by simp),nd⟩,?_⟩
+        intro q h
+        rcases List.mem_cons.mp h with rfl|m
+        · exact mem
+        · exact fun a => fresh q m (Std.HashSet.mem_insert.mpr (.inr a))⟩
+
+-- Avoid allocating a hash table for the usual small live set.
+def rootNames (xs : List Nat) : Except String (Evidence xs.Nodup) := do
+  if xs.length ≤ 8 then need xs.Nodup "duplicate root"
+  else
+    let unique ← distinctRoots xs
+    return ⟨unique.down.1⟩
+
 def fragment (abi : Targets) (ts : Types) (Γ : Multi.Env) (fuel : Nat)
     (a : Facts) (ms : List Phase) (l : List Task) :
     Except String (Piece abi ts Γ a ms l) :=
@@ -177,7 +203,7 @@ def fragment (abi : Targets) (ts : Types) (Γ : Multi.Env) (fuel : Nat)
   | 0 => .error "fuel"
   | n+1 => do
     let vis ← visible ts.info ms a.fields
-    let nd ← need (a.roots.map Prod.fst).Nodup "duplicate root"
+    let nd ← rootNames (a.roots.map Prod.fst)
     match (dependent := true) l with
     | [] => return ⟨some (Γ,a,ms),fun _ h => h⟩
     | [.last (.give _)] => return ⟨none,fun suf (post : suf = []) => by subst suf; exact .done vis.down nd.down⟩
