@@ -643,15 +643,6 @@ def Task.motive (t : Task) : Expr := Id.run do
     .pi (if once then .once else .many) (binder q).mode (lift (t.slot q+1) (binder q).ty)
       (if q == t.at_ then lift 1 g else abstractAt (.var (t.slot q)) g)) t.out
 
-/-- Whether this law fills a law of a Spec that functions may use. -/
-def countedHole (key : String) : M Bool := do
-  let w ← get
-  let base := (key.splitOn "[").head!
-  let [owner,x] := base.splitOn "." | return false
-  return w.fillers.any fun (hole,by_) => by_ == owner &&
-    (w.fns.lookup (hole ++ "." ++ x)).any fun (e : FnEntry) => e.decl.body.isNone &&
-      !e.decl.params.any fun p => p.usage == some lin
-
 /-- Compare a declared type with an actual one, to learn its parameters. -/
 partial def learn (w : World) (ps : List String) (t : Syn) (a : Expr) (acc : List (String × TRef)) :
     List (String × TRef) :=
@@ -1702,8 +1693,8 @@ partial def defined (key base : String) (entry : FnEntry) : M FnInfo := do
       setState key .busy
       let (names,bs,out) ← signature key base entry
       let ty := pis false bs out
-      -- Only laws may use a law with a single-use parameter, so its proof need not count uses.
-      let env ← Reason.about (.at_ d.pos <| .untyped d.name ·) ((← get).env.constant key (if d.law && bs.any (·.mode == lin) then .index else reuse) ty)
+      -- 証明の使用回数は数えない。穴の段階から実行時に使えない位置に置く。
+      let env ← Reason.about (.at_ d.pos <| .untyped d.name ·) ((← get).env.constant key (if d.law then .index else reuse) ty)
       let s := (names.zip bs).foldl (fun s (x,b) => s.push b x) ({mods := entry.scope, law := d.law} : Scope)
       let (asks,known) ← assumptionText s out
       let h : Hole := {
@@ -1736,7 +1727,7 @@ partial def defined (key base : String) (entry : FnEntry) : M FnInfo := do
 
 /-- A refused declaration, for those that use it. -/
 partial def stated (key : String) (d : FnDecl) (names : List String) (ty : Expr) : M FnInfo := do
-  let env ← Reason.about (.at_ d.pos <| .untyped d.name ·) ((← get).env.constant key reuse ty)
+  let env ← Reason.about (.at_ d.pos <| .untyped d.name ·) ((← get).env.constant key (if d.law then .index else reuse) ty)
   modify ({· with env})
   let f : FnInfo := ⟨key,names,d.law,ty⟩
   setState key (.done f)
@@ -1748,11 +1739,7 @@ partial def finish (key : String) (d : FnDecl) (names : List String) (ty term : 
   unless d.law do
     if let some why := w.telling s!"{d.name} is a function, but it" term then failAt d.pos why
   let whole := expand w.defs term
-  let attempt := match w.env.attempt key reuse ty term with
-    -- A proof is never run, so it may be checked where nothing is consumed.
-    | .error m => if d.law then (w.env.attempt key .index ty term).mapError fun _ => m else .error m
-    | ok => ok
-  match attempt with
+  match w.env.attempt key (if d.law then .index else reuse) ty term with
   | .error m => do
     -- What is left of a body with a refused part may fail for that part alone.
     if !partly && !(w.recovery matches .stop) && (w.holes.any fun h => h.law == key && (h.kind matches .wrong _)) then
@@ -1761,11 +1748,9 @@ partial def finish (key : String) (d : FnDecl) (names : List String) (ty term : 
         ({mods := [(key.splitOn ".").headD ""], law := d.law, inside := key} : Scope)
       return ← finish key d names ty (lams bs (← leave s d.pos "" out (.waiting "waits for the refused parts of its body"))) true
     if let some k := if d.law then none else w.lawOnly.find? fun k => anyGlobal (· == k) term then
-      failAt d.pos s!"{d.name} is a function, but it uses the law {short k}, whose proof does not count single-use values; only laws may use it"
+      failAt d.pos s!"{d.name} is a function, but it uses the law {short k}, only laws may use it here; declare a fact needed by a function with fn"
     failAt d.pos (.kernel d.name m.get)
   | .ok env =>
-    if (← countedHole key) && (env.globals.head?.any (·.binding.mode == .index)) then
-      failAt d.pos (.uncounted d.name)
     let readDeps := if w.calls.isEmpty then w.readDeps else w.readDeps.insert key w.calls.eraseDups
     set {w with env, readDeps, defs := if d.law then w.defs else (key,whole)::w.defs}
     unless d.law do

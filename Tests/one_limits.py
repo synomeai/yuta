@@ -477,9 +477,9 @@ ACCEPTED += [
     ("a filler names its type parameters itself",
      f"Spec Q {{ {NAT} data B {{ T; F; }} fn swap[A, C](p: (A, C)): (C, A); }} Impl I : Q {{ fn swap[C, A](p) {{ let (x, y) = p; (y, x) }} }}"
      " Library U { use Q; fn go(n: N, b: B): (B, N) { swap((n, b)) } }", ["go", "Z", "T"], "(T, Z)"),
-    ("a law moves a value while a function runs",
+    ("a function moves a value with an equation",
      f"Library U {{ {NAT} data V(N) {{ E: V(Z); C(n: N, V(n)): V(S(n)); }} fn add(a: N, b: N): N {{ match a {{ Z => b; S(k) => S(add(k, b)); }} }}"
-     " law zero(a: N): add(a, Z) == a { match a { Z => refl; S(k) => { rewrite zero(k); refl } } }"
+     " fn zero(a: N): add(a, Z) == a { match a { Z => refl; S(k) => { rewrite zero(k); refl } } }"
      " fn cut(n: N, v: V(add(n, Z))): V(n) { rewrite <- zero(n); v } }", ["cut", "S(Z)", "C(Z, E)"], "C(Z, E)"),
     ("a function with a value and what holds of it",
      f"Library U {{ {NAT} fn next(n: N): (m: N, m == S(n)) {{ (S(n), refl) }} fn f(n: N): N {{ let (m, p) = next(n); m }} }}",
@@ -590,6 +590,9 @@ REFUSED += [
     ("the proof of a hole goes through another module back to itself", 'Spec Q { data N { Z; S(N); } fn f(n: N): N; law again(n: N): f(n) == Z; } Library Uses { use Q; law t(n: N): f(n) == Z { again(n) } } Impl I : Q { fn f(n) { n } } Proof P : Q(I) { use Uses; law again(n) { t(n) } }', "again depends on itself"),
     ("a law of a Spec is proved from what fills it",
      'Spec Q { data N { Z; S(N); } data State; data H(s: State, n: N); fn new: State; fn up(s: State): State; fn get(s: State): N; law h0: H(new, Z); law h1(s: State, n: N, h: H(s, n)): H(up(s), S(n)); law read(s: State, n: N, h: H(s, n)): get(s) == n; law one: get(up(new)) == S(Z) { refl } law two: get(up(up(new))) == S(S(Z)); }\nImpl I : Q { data State { C(N); } data H(s: State, n: N) { K(n: N): H(C(n), n); } fn new { C(Z) } fn up(s) { match s { C(n) => C(S(n)); } } fn get(s) { match s { C(n) => n; } } }\nProof P : Q(I) {  law h0 { K(Z) } law h1(s, n, h) { match h { K(m) => K(S(m)); } } law read(s, n, h) { match h { K(m) => refl; } } law two { refl } }',
+     "put the proof of one in a Proof"),
+    ("a function of a Spec assumes the implementation",
+     'Spec Q { data N { Z; S(N); } data State; data H(s: State, n: N); fn new: State; fn up(s: State): State; fn get(s: State): N; law h0: H(new, Z); law h1(s: State, n: N, h: H(s, n)): H(up(s), S(n)); law read(s: State, n: N, h: H(s, n)): get(s) == n; fn one: get(up(new)) == S(Z) { refl } law two: get(up(up(new))) == S(S(Z)); }\nImpl I : Q { data State { C(N); } data H(s: State, n: N) { K(n: N): H(C(n), n); } fn new { C(Z) } fn up(s) { match s { C(n) => C(S(n)); } } fn get(s) { match s { C(n) => n; } } }\nProof P : Q(I) {  law h0 { K(Z) } law h1(s, n, h) { match h { K(m) => K(S(m)); } } law read(s, n, h) { match h { K(m) => refl; } } law two { refl } }',
      "two sides differ"),
 ]
 
@@ -665,7 +668,7 @@ ACCEPTED += [
      "law f(a: N, b: N, e: add(a, b) == add(b, a)): S(add(a, b)) == S(add(b, a)) { match e { refl => refl; } }",
      [], "checked"),
     ("equation: to call",
-     "data Vec[T](n: N) { VNil: Vec[T](Z); VCons(index n: N, T, Vec[T](n)): Vec[T](S(n)); } law l(a: N): add(a, Z) == a { match a { Z => refl; S(k) => match l(k) { refl => refl; }; } } fn f(a: N, v: Vec[N](a)): Vec[N](add(a, Z)) { match l(a) { refl => v; } } fn g: Vec[N](S(Z)) { f(S(Z), VCons(Z, Z, VNil)) }",
+     "data Vec[T](n: N) { VNil: Vec[T](Z); VCons(index n: N, T, Vec[T](n)): Vec[T](S(n)); } fn l(a: N): add(a, Z) == a { match a { Z => refl; S(k) => match l(k) { refl => refl; }; } } fn f(a: N, v: Vec[N](a)): Vec[N](add(a, Z)) { match l(a) { refl => v; } } fn g: Vec[N](S(Z)) { f(S(Z), VCons(Z, Z, VNil)) }",
      ["g"], "VCons(_, Z, VNil)"),
     ("equation: comm",
      "law z(a: N): add(a, Z) == a { match a { Z => refl; S(k) => match z(k) { refl => refl; }; } } law s(a: N, b: N): add(a, S(b)) == S(add(a, b)) { match a { Z => refl; S(k) => match s(k, b) { refl => refl; }; } } law comm(a: N, b: N): add(a, b) == add(b, a) { match a { Z => match z(b) { refl => refl; }; S(k) => match (comm(k, b), s(b, k)) { (refl, refl) => refl; }; } }",

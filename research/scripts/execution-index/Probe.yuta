@@ -37,7 +37,7 @@ Library Probe {
   type C { C(index State, ghost Byte, State); }
   fn ctor(s: State, x: Byte): C { C(save(s), flipByte(x), s) }
   fn pair(s: State): (index State, State) { (save(s), s) }
-  law eq(index s: State): s == s { refl }
+  fn eq(index s: State): s == s { refl }
   fn proof(index s: State, p: s == s, x: Byte): Byte { x }
   fn lawTest(s: State, x: Byte): (Byte, State) { (proof(save(s), eq(save(s)), x), s) }
   data F { F((index State, Byte) -> Byte); }
@@ -76,7 +76,7 @@ Library Probe {
   fn generics(x: Byte, a: Bytes): (E, Bytes) { generic[Bytes](save(Full(x)), save(Full(x)), flipByte(x), a) }
   fn kOnly(index s: State): Byte { B(0,0,0,0,0,0,0,1) }
   fn single(s: State): (Byte, State) { (kOnly(save(s)), s) }
-  law geq(ghost a: Byte): a == a { refl }
+  fn geq(ghost a: Byte): a == a { refl }
   fn see(index a: Byte, p: a == a, x: Byte): Byte { x }
   fn ghostLaw(x: Byte, s: State): (Byte, State) { (see(flipByte(x), geq(flipByte(x)), x), s) }
   fn select[T](index i: State, b: Bit, x: T, y: T): T { match b { 0 => x; 1 => y; } }

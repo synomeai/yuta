@@ -42,7 +42,7 @@ def inspectLaw (src : String) : Option (YutaUsage.Mode × Bool × Bool × Bool) 
   let countOK := @decide _ (itemR ready pre.known {i with mode := .pass .reuse})
   return (i.mode, bodyOK, nameOK, countOK)
 
-#guard inspectLaw plain == some (.pass .reuse, true, true, true)
+#guard inspectLaw plain == some (.index, false, false, false)
 #guard inspectLaw single == some (.index, false, false, false)
 #guard inspectLaw resource == some (.index, false, false, false)
 

@@ -33,7 +33,7 @@ def talk (say : String) := "data W { W(N -> N); } fn get(t: W, n: N): N { match 
   fn ask(q: N, k: N -> W): W { W(fn(h) { match h { Z => q; S(r) => get(k(r), r); } }) }
   fn one(r: N): W { W(fn(h) { r }) } fn say(b: N): W { ask(b, fn(r) { " ++ say ++ " }) }"
 
-def empty := "data V { } fn boom(h: N -> V): V { h(Z) } law lie(h: N -> V): Z == S(Z) { match h(Z) { } } "
+def empty := "data V { } fn boom(h: N -> V): V { h(Z) } fn lie(h: N -> V): Z == S(Z) { match h(Z) { } } "
 
 def inner := "at0(fn(y) { match y { Z => Z; S(k) => match h(fn(x) { match x { Z => k; S(j) => j; } }) { Z => Z; S(i) => i; }; } })"
 /-- What `h` answers is unknown, so it is opened while the outer function is read. -/

@@ -258,8 +258,8 @@ def offered_cases():
     for new, code in [(version("fn see(s: State): Bit { look(s) }"), 0), (on, 1)]:
         assert yuta("exchange", "$0", "--", "$1", "--", "$2", texts=[off, new, told])[0] == code
     # A law cannot carry a value into an answer, so no exchange has to ask for it.
-    leak = version("law pick: Bit%s fn see(s: State): Bit { pick }")
-    for a, b in [(" { Off }", " { On }"), (";", ";")]:
+    leak = version("law pick: Bit; fn see(s: State): Bit { pick }", "%s")
+    for a, b in [("Proof P : Box(I) { law pick { Off } }", "Proof P : Box(I) { law pick { On } }"), ("", "")]:
         assert "see is a function, but it uses the law pick" in yuta("exchange", "$0", "--", "$1", texts=[leak % a, leak % b])[1]
     # A numeric constructor with a hidden field is not shared, even for identical sources.
     numbers = "N has numbers, so all that it is made of has to be the same in both versions"
@@ -290,7 +290,7 @@ def rule_cases():
     def version(spec, impl, proof=""):
         return "Spec P { data Bit { Off; On; } data X; %s }\nImpl I : P { data X { %s } %s }" % (spec, *impl) + (proof and f" Proof Q : P(I) {{ {proof} }}")
     def exchange(old, new, *move):
-        texts = [old, new, *(["Impl M : Exchange { use I@2; %s fn moveX(s) { C } } Proof R : Exchange(M) { use I; use I@2; law movedX(s%s) { All(s, C) } %s }" % move] if move else [])]
+        texts = [old, new, *(["Impl M : Exchange { use I@2; %s fn moveX(s) { I@2.C } } Proof R : Exchange(M) { use I; use I@2; law movedX(s%s) { All(s, I@2.C) } %s }" % move] if move else [])]
         return yuta("exchange", "$0", "--", "$1", *(["--", "$2"] if move else []), texts=texts)
     every = "data SameX(a: X, b: X@2) { All(index a: X, index b: X@2): SameX(a, b); }"
     one, two = "A;", "C; D;"
@@ -491,7 +491,7 @@ def joint_cases():
 
     # An index-only term is legal inside the proof of a contradiction.
     head = ("Spec S { data B { A; Z; } data D(B) { W(x:B):D(x); } "
-            "law pick(once x:B): B { A } ")
+            "law pick(once x:B): B; ")
     texts = [head + "}", head + "law l(h:D(pick(A))): A == Z; }"]
     code, out = yuta("compare", "$0", "--", "$1", texts=texts)
     assert code == 0 and out.startswith("weaker") and "is false at h = W(pick(A))" in out, out
@@ -560,7 +560,12 @@ def moved_cases(count=40):
     code, out = yuta("compare", "$0", "$1", "--", "$2", texts=texts)
     assert "S.l is false" in out and "it is no Impl to try here" in out, out
     # A hole in a body says nothing that could be compared.
-    code, out = yuta("compare", "$0", "--", "$1", texts=["Spec S { data T { A; B; } law l: A == A { refl } }", "Spec S { data T { A; B; } law l: A == B { ?x } }"])
+    code, out = yuta("compare", "$0", "--", "$1", texts=["Spec S { data T { A; B; } fn l: A == A { refl } }", "Spec S { data T { A; B; } fn l: A == B { ?x } }"])
+    assert code == 1 and out.startswith("unfinished"), out
+    # 比較で与える証明の穴も断る。
+    code, out = yuta("compare", "$0", "--", "$1", "--", "$2", texts=[
+        "Spec S { data T { A; B; } law l: A == A; }", "Spec S { data T { A; B; } law l: A == B; }",
+        "Proof P : S@2 { law l { ?x } }"])
     assert code == 1 and out.startswith("unfinished"), out
 
 

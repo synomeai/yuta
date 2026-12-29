@@ -10,7 +10,9 @@ def witness : Option (PLift (∃ (D : Fams) (is : List Item) (key : String) (g :
     Table D ∧ Param.Declared D.sig ∧ Built D is ∧ ¬ Whole is ∧
     D.sig.find key = some g ∧ g.shape.rows = [] ∧
     TermOK D (scope is) (.app (.var 0) (.var 1)) (.fam key []) u)) := do
-  let [spec, client] ← (Surface.parse "Conflict.yuta" (include_str "scripts/holes-conflict/Conflict.yuta")).toOption | none
+  -- TermOK は実行時の判断なので、ここでは否定を関数の仮定として渡す。
+  let src := (include_str "scripts/holes-conflict/Conflict.yuta").replace "law deny" "fn deny"
+  let [spec, client] ← (Surface.parse "Conflict.yuta" src).toOption | none
   let all ← (Surface.accept [spec, client]).toOption
   let body ← all.world.env.kernel.bodies.get? "Client.impossible"
   let d := (← (Surface.accept [spec]).toOption).world.env.kernel

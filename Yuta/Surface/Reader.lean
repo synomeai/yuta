@@ -1509,6 +1509,8 @@ def enter (H : Hints) (p : Pos) (name : String) (own : View) (body : Syn) : List
 /-- What the kernel has checked is the entry, not our own record `f` of it. -/
 private def recorded (entries : Index.Search (Option Entry)) (f : FnInfo) (d : FnDecl) : R Expr := do
   let some entry := entries.get f.key | wrong d.pos s!"{d.name} was not checked"
+  unless f.law == d.law && entry.binding.mode == (if d.law then .index else reuse) do
+    wrong d.pos s!"{d.name} was checked with another use"
   unless (← settle entry.binding.ty) == (← settle f.ty) && (d.body.isNone || entry.source matches .definition _) do
     wrong d.pos s!"{d.name} was checked at another type"
   return entry.binding.ty
@@ -1679,8 +1681,9 @@ def joined (all : List Module) (out : World) (p : Placed) : Err Unit := do
     else if let some i := w.insts.find? (·.family == k) then
       let some j := out.insts.find? (·.ref == filledRef all i.ref) | wrong ()
       unless fill == some k && p.names.fams.get? k == some j.family do wrong ()
-      if j.opaque_ then
-        unless j.ref.key == i.ref.key && j.family == k && out.env.kernel.open_.contains k do wrong ()
+      -- 型引数の置換で名前が変わったときは、開いた型への別名も下で照合する。
+      if j.opaque_ && j.family == k then
+        unless j.ref.key == i.ref.key && out.env.kernel.open_.contains k do wrong ()
       else
         unless out.env.kernel.bodies.get? k == some (← j.whole out) do wrong ()
     else

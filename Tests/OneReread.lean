@@ -126,7 +126,21 @@ def suite (paths : List String) (most : Nat) : IO Tally := do
       r := trial s!"{k} trivial" all (put {f with rows := [{row with result := row.result.set last (.var 1)}]}) r
   return r
 
+/-- 展開器を通さず、同じ大域名を数える項と数えない項から直接参照する。 -/
+private def lawMode : IO Unit := do
+  let spec := "Spec S { data B { T; } law eq: T == T; }"
+  for (src,k) in [(spec,"S.eq"), (spec ++ " Proof P : S { law eq { refl } }","P.eq")] do
+    let ms ← IO.ofExcept (parse "law" src)
+    let b ← IO.ofExcept (build ms)
+    IO.ofExcept (Reread.everything ms b)
+    let env := b.world.env
+    let some e := env.globals.find? (·.name == k) | throw (IO.userError k)
+    let push := fun mode => env.kernel.push (.const "test" ⟨mode,e.binding.ty⟩ (some (.global k)))
+    unless (push .index).isSome && (push reuse).isNone && !env.kernel.accepts (.global k) e.binding.ty do
+      throw (IO.userError s!"kernel usage of {k}")
+
 def main : IO Unit := do
+  lawMode
   let work ← [(["Lex"],1000),(["Words"],12),(["Laws"],6),(["Count"],12),(["Local"],60),(["Nest"],12),(["Large"],12),(["Deep"],12),(["Indexed"],12),(["Box/Spec","Box/Twice","Box/Client"],12),(["Compiler"],12),(["Desk"],12),(["Frame/Spec","Frame/Direct"],12),
     (["Loans/Spec","Loans/Slips","Loans/Promises"],2),(["Queue/Spec","Queue/Chain","Queue/Client"],12),
     (["Machine/Spec","Machine/Counter"],12),(["Policy/Spec","Policy/Recent"],12),(["Guarded"],12),(["Shelf"],6),(["Pairs"],12),

@@ -76,6 +76,10 @@ Impl J : More { use Queue; fn f { read(start) } }
 program("""Spec X { data B { T; F; } fn id[A](a: A): A; law ok: id(T) == T; }
 Spec Y { use X; law okY: id(T) == T; }
 Proof P : Y { use X; law okY { ok } }""", says="checked, open: X.id, X.ok")
+program("""Spec X { data Box[T]; fn wrap[T](x: T): Box[T]; }
+Spec Q { use X; data K; fn make(k: K): Box[K]; }
+Impl I : Q { use X; data K { A; } fn make(k) { wrap(k) } }""",
+        says="checked, open: X.Box, X.wrap")
 
 # 実装自身、担当する仕様、外部の宣言の順。変数と修飾名はそのまま読む。
 PRIORITY = """Spec Word { data B { T; F; } fn less: B { F } }
@@ -124,3 +128,18 @@ program(DROP + IGNORE)
 program(DROP + USE)
 program(DROP + IGNORE + USE, error="does not use every value")
 program(DROP + IGNORE + USE.replace("Spec U", "Spec I"), error="module I appears twice")
+
+# 法則と同じ型の証拠でも、関数から使うものは fn として検査する。
+FACT = """Spec Math { data N { Z; S(N); }
+  fn plus(a: N, b: N): N { match a { Z => b; S(k) => S(plus(k, b)); } }
+  fn zero(a: N): plus(Z, a) == a;
+  fn call(a: N): plus(Z, a) == a { zero(a) }
+}
+Impl I : Math { fn zero(a) { refl } }"""
+program(FACT)
+LAW = FACT.replace("fn zero", "law zero").replace("Impl I", "Proof I")
+program(LAW, error="only laws may use it")
+program(LAW.split("Proof")[0], error="only laws may use it")
+program(LAW.replace("fn call(a: N): plus(Z, a) == a { zero(a) }", "law call(a: N): plus(Z, a) == a;")
+        .replace("law zero(a) { refl }", "law zero(a) { refl } law call(a) { zero(a) }"))
+program("Spec S { data B { T; } law ok: T == T { refl } }", error="in a Proof")

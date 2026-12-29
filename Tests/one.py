@@ -412,6 +412,8 @@ with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "Count.yuta"
     path.write_text(COUNT % ("", "", ""))
     accepts([path], "go", says="Z")
+    path.write_text(COUNT % (PUB, "law pub(s) { zero(s) }", ""))
+    accepts([path], "go", says="Z")
     for spec_, proof, body, reason in [
         ("", "", "law bad(index c: C): Z == O { match c { C => refl; D(r) => bad(r); } }", "the two sides differ"),
         ("", "", "law bad(index c: C): Z == O { match c { C => bad(c); D(r) => bad(r); } }", "depends on itself"),
@@ -425,41 +427,45 @@ with tempfile.TemporaryDirectory() as d:
         ("", "", "fn cast(once s: State, x: V(v(g(s)))): V(Z) { rewrite <- a(s); x }", "only laws may use it"),
         # Types that differ in how often an argument is used are not shown alike.
         ("", "", "law same(k: (once s: State) -> N, l: State -> N): k == l { refl }", "(index x2: State) -> N"),
-        (PUB, "law pub(s) { zero(s) }", "", "its proof must count every use"),
+        (PUB, "law pub(s) { zero(s) }", "fn cast(index s: State, x: V(v(g(s)))): V(Z) { rewrite <- pub(s); x }", "only laws may use it"),
     ]:
         path.write_text(COUNT % (spec_, proof, body))
         rejects([path], reason)
 
-# A function may use a law only if all its proofs are as good as any other: an
-# equation, or a type without values. Otherwise its answer depends on the proof.
+# 法則の型が等式や空の型でも、関数の値には使えない。
 GIVES = """Spec S { data B { A; Z; } data No { } data H; data P(b: B) { P: P(A); }
-  law pick: B%s law held: P(A) { P } law hidden: H; law same(b: B, h: b == A): A == b { rewrite h; refl }
-  law no(b: B, h: b == A, k: b == Z): No { match b { A => match k { }; Z => match h { }; } }
-  law via: P(A) { held } law one: pick == pick { refl } %s }"""
+  law pick: B; law held: P(A); law hidden: H; law same(b: B, h: b == A): A == b;
+  law no(b: B, h: b == A, k: b == Z): No;
+  law via: P(A); law one: pick == pick; law any[T](x: T): T; %s }"""
+GIVEN = """Impl I : S { data H { U; } }
+Proof Q : S(I) { law pick { A } law held { P } law hidden { U } law same(b, h) { rewrite h; refl }
+  law no(b, h, k) { match b { A => match k { }; Z => match h { }; } }
+  law via { held } law one { refl } law any[T](x) { x } }"""
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "Gives.yuta"
     for body, reason in [
         ("", "checked"),
         ("fn f(x: B, h: x == A, p: P(x)): P(A) { rewrite <- h; p }", "checked"),
-        ("fn f(x: B, h: x == A, p: P(x)): P(A) { rewrite same(x, h); p }", "checked"),
-        ("fn f(x: B, h: x == A, k: x == Z): B { match no(x, h, k) { } }", "checked"),
+        ("fn f(x: B, h: x == A, p: P(x)): P(A) { rewrite same(x, h); p }", "only laws may use it"),
+        ("fn f(x: B, h: x == A, k: x == Z): B { match no(x, h, k) { } }", "only laws may use it"),
         ("fn f(p: P(pick)): P(pick) { p }", "checked"),
         ("fn f: B { pick }", "uses the law pick"),
         ("fn f: (B, B) { (A, pick) }", "uses the law pick"),
         ("fn f(b: B): B { match b { A => pick; Z => A; } }", "uses the law pick"),
         ("fn f: P(A) { held }", "uses the law held"),
         ("fn f: H { hidden }", "uses the law hidden"),
-        ("law any[T](x: T): T { x } fn f(b: B): B { any(b) }", "uses the law any"),
+        ("fn f(b: B): B { any(b) }", "uses the law any"),
         ("fn f: B { g } fn g: B { pick }", "uses the law pick"),
     ]:
-        for given in (";", " { A }"):
-            path.write_text(GIVES % (given, body))
+        for given in ("", GIVEN):
+            path.write_text(GIVES % body + given)
             code, out = call([path])
             assert reason in out and (code == 0) == (reason == "checked"), (body, given, out)
     # An input is a program as well.
-    path.write_text(GIVES % (" { A }", "fn echo(b: B): B { b } fn at(b: B, h: b == A): B { b }"))
+    path.write_text(GIVES % "fn echo(b: B): B { b } fn at(b: B, h: b == A): B { b }" + GIVEN)
     accepts([path], "echo", "A", says="A")
-    accepts([path], "at", "A", "same(A, refl)", says="A")
+    accepts([path], "at", "A", "refl", says="A")
+    rejects([path], "the input", "at", "A", "same(A, refl)")
     rejects([path], "the input uses the law pick", "echo", "pick")
 
 # What fills a type hole has the usage and the indices that its users were told.
@@ -588,7 +594,8 @@ with tempfile.TemporaryDirectory() as d:
     own = ("data W(t: T) { W(index t: T): W(t); } fn cast(index a: T, index b: T, e: a == b, w: W(a)): W(b) { match e { refl => w; } } ")
     laws = ("law same(index a: T, index b: T, e: C(a) == C(b)): a == b { match e { refl => refl; } } law no(index a: T, e: A == C(a)): L == H { match e { } }")
     for p, x in ((old, ""), (new, " D;")):
-        p.write_text("Spec P { data B { L; H; } data T { A; C(T);%s } %s fn f(b: B): B; law l(b: B): f(b) == b; }" % (x, own + laws))
+        p.write_text("Spec P { data B { L; H; } data T { A; C(T);%s } %s fn f(b: B): B; law l(b: B): f(b) == b; } "
+                     "Impl I : P { fn f(b) { b } } Proof R : P(I) { law l(b) { refl } %s }" % (x, own, laws))
     accepts(["compare", old, "--", new], says=EQUIVALENT.removesuffix(EQUIVALENT.split("\n")[-1]) + BESIDES % "P.T")
     old.write_text("Spec P { data B { L; H; } fn f(b: B): B; law l(b: B): f(b) == b; }")
     impl2 = path.with_name("Impl2.yuta")
@@ -715,13 +722,14 @@ moves = """  data Row(n: Nat) { End: Row(Zero); More(index n: Nat, Row(n)): Row(
   fn same(n: Nat, r: Row(add(n, Zero))): Row(n) { rewrite <- zero(n); r }
   fn back(n: Nat, r: Row(n)): Row(n) { match add(n, Zero) as e { Zero => r; Suc(k) => %s; } }
 """
-draft({**one, **some, **cells, "  law some": moves % "same(n, { rewrite zero(n); r })" + "  law some"}, "checked", code=0)
-draft({**one, **some, **cells, "  law some": moves % "k" + "  law some"}, "type mismatch")
+draft({**one, **some, **cells, "  law zero": "  fn zero", "  law some": moves % "same(n, { rewrite zero(n); r })" + "  law some"}, "checked", code=0)
+draft({**one, **some, **cells, "  law zero": "  fn zero", "  law some": moves % "k" + "  law some"}, "type mismatch")
 
 # A type without constructors closes any goal, and no other type does.
 empty = """Spec E { data Never { } data Bit { Off; On; }
   fn flip(x: Bit): Bit { match x { Off => On; On => Off; } }
-  law go(x: Bit): (x == Off -> Never) -> flip(x) == Off { fn(n) { match x { Off => %s; On => refl; } } } }
+  law go(x: Bit): (x == Off -> Never) -> flip(x) == Off; }
+Proof ByFlip : E { law go(x) { fn(n) { match x { Off => %s; On => refl; } } } }
 """
 draft({DRAFT: empty % "match n(refl) { }"}, "checked", code=0)
 draft({DRAFT: empty % "match x { }"}, "this match has no cases")

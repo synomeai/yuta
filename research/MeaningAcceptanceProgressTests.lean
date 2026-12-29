@@ -60,7 +60,7 @@ def refuted (builder : Builder) (s : String) :=
         | some (m,d) => (plan m d.name).isNone
       IO.println s!"partial {ps} certified={cert} outside plan={(missing.map (·.lookup)).eraseDups}"
   -- Pairs now has a complete comparison as well. Only Deep is outside the plan.
-  unless total == 16 && keys == 175 do throw (.userError "all-entry coverage changed")
+  unless total == 16 && keys == 182 do throw (.userError "all-entry coverage changed")
   IO.println s!"{total} of {examples.length} all-entry certificates, {keys} linked keys"
 #guard [build].all fun b =>
   ((parse "C3" higherArg).toOption.map fun a => (closedCounter? b a).isSome) == some true

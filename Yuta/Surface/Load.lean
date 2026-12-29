@@ -59,7 +59,8 @@ def fast (all : List Module) (fillers : List (String × String)) (assume : Bool)
         w := addType w (key,d,scope)
       | .fn d =>
         if d.body.isNone && m.role != .spec then fail d.pos s!"only a Spec may leave {d.name} open"
-        if d.law && m.role == .impl then fail d.pos s!"put the law {d.name} in a Proof or a Library"
+        if d.law && (m.role == .impl || (m.role == .spec && d.body.isSome)) then
+          fail d.pos s!"put the proof of {d.name} in a Proof"
         w := addFn w (key,{decl := d, scope})
   for m in all do
     for i in m.items do
