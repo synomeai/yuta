@@ -59,7 +59,7 @@ structure Evidence where
 
 -- None denotes an empty *closed* condition. Unsupported forms and failed
 -- reductions must never be treated as evidence of emptiness.
-private partial def explain (p : Problem) (t : Expr) : Err (Option Evidence) := do
+partial def explain (p : Signature) (t : Expr) : Err (Option Evidence) := do
   match t with
   | .fam k ix =>
     unless ix.all closedValue do throw s!"unresolved index in {p.w.print [] t}"
@@ -78,15 +78,22 @@ private partial def explain (p : Problem) (t : Expr) : Err (Option Evidence) := 
   | _ => throw s!"cannot decide {p.w.print [] t}"
 
 def evidence (p : Problem) (t : Expr) : Err (Option String) := do
-  return (← explain p t).map Evidence.source
+  return (← explain p.toSignature t).map Evidence.source
+
+/-- A false premise discharges the branch. Only decide its conclusion
+after checking the premises, which may themselves be indexed relations. -/
+def implication (s : Signature) (premises : Row) (eval : Expr → Err Expr)
+    (conclusion : Unit → Err (Option Evidence)) : Err (Option Evidence) := do
+  for (h,t) in premises do
+    if (← explain s (← eval t)).isNone then return some {source := Window.casesOn h []}
+  conclusion ()
 
 def Rule.proof (p : Problem) (roots : Row) (v : Vector) (row : Row) (r : Rule) : Err (Option Evidence) := do
   let env ← r.queries.mapM fun q => do
     let some a := q.read p roots v row | throw s!"missing answer for {term q.root q.path}"
     return (q.expr,a)
-  for (h,t) in r.premises do
-    if (← evidence p (← instantiate p env t)).isNone then return some {source := Window.casesOn h []}
-  explain p (← instantiate p env r.goal)
+  implication p.toSignature r.premises (instantiate p env) fun _ => do
+    explain p.toSignature (← instantiate p env r.goal)
 
 def Rule.localKeys (r : Rule) (p : Problem) :=
   r.queries.filterMap fun q => do
