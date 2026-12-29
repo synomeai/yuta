@@ -156,6 +156,29 @@ def partsOf (all : List Module) (rest : Basis) (out : List Part) : List Part :=
   let seen := (others.filter fun m => !specs.contains m.name).flatMap (ImportIndex.index all).get
   out ++ rest.toList.map fun (ms,w,trials) => ⟨none,ms,w,trials,!seen.isEmpty⟩
 
+/-- Each remaining module sees itself. No need to concatenate all its imports. -/
+private def gathered (all : List Module) (rest : Basis) (out : List Part) :=
+  let specs := (all.filterMap (·.of)).eraseDups
+  let adds := all.any fun m => m.of.isNone && !specs.contains m.name
+  out ++ rest.toList.map fun (ms,w,trials) => (⟨none,ms,w,trials,adds⟩ : Part)
+
+@[csimp] theorem partsOf_eq : @partsOf = @gathered := by
+  funext all rest out
+  have seen (specs : List String) :
+      (!(((all.filter (·.of.isNone)).filter fun m => !specs.contains m.name).flatMap
+        (ImportIndex.index all).get).isEmpty) =
+        (all.any fun m => m.of.isNone && !specs.contains m.name) := by
+    apply Bool.eq_iff_iff.mpr
+    simp only [Bool.not_eq_true', List.isEmpty_eq_false_iff_exists_mem,
+      List.mem_flatMap, List.mem_filter, List.any_eq_true, Bool.and_eq_true]
+    constructor
+    · rintro ⟨_,m,⟨⟨h,a⟩,b⟩,_⟩
+      exact ⟨m,h,a,b⟩
+    · rintro ⟨m,h,a,b⟩
+      exact ⟨m.name,m,⟨⟨h,a⟩,b⟩,(visible_iff ..).mpr
+        (.start (by simp) (List.mem_map_of_mem h))⟩
+  simp only [partsOf,gathered,seen]
+
 def splitting (all : List Module) (diagnose := false) : Steps (List Part) := do
   let rest ← checkBasis (all.filter (·.of.isNone)) diagnose
   return partsOf all rest (← checkJobs rest diagnose (fillingJobs all))
