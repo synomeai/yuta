@@ -41,7 +41,7 @@ Yuta は次の性質を持っています。
 | 言語 | Yuta が優れている点 |
 |---|---|
 | [Dafny](https://dafny.org/) | **証明の合否が SMT ソルバーに左右されません。** Dafny の検証器は [Boogie と Z3](https://dafny.org/dafny/DafnyRef/DafnyRef) を使い、式によっては Z3 がタイムアウトします。Yuta では証明そのものが項として残り、合否は核の規則だけで決まります。 |
-| [Verus](https://verus-lang.github.io/verus/guide/overview.html) | **検査器の正しさを証明しています。** Verus は Z3 で証明を検査し、検証器自体の検証は目標に含めていません。Yuta では、検査器が核の規則どおりに判定することを Lean で証明しています。 |
+| [Verus](https://verus-lang.github.io/verus/guide/overview.html) | **証明の合否を Z3 に任せず、正しさを Lean で証明した検査器で決めます。** Verus は[検証器自体の検証を目標に含めていません](https://verus-lang.github.io/verus/guide/overview.html)。また、Verus では仕様を関数や[トレイト](https://verus-lang.github.io/verus/guide/traits.html)に付けますが、Yuta では独立した `Spec` に書き、実装も証明も別のモジュールとして差し替えられます。 |
 | [Lean 4](https://lean-lang.org/) | **資源の使い方を型で強制できます。** Lean は資源を[参照カウント](https://lean-lang.org/doc/reference/latest/Run-Time-Code/Reference-Counting/)によって実行時に管理します。Yuta は、使い忘れと二重使用を型検査で断ります。`Spec`・`Impl`・`Proof` の分離も言語の構文に組み込んでいます。 |
 | [Rust](https://www.rust-lang.org/) | **関数が意図どおりの値を計算することまで証明できます。** Rust ではこれを[テストで確かめます](https://doc.rust-lang.org/book/ch11-00-testing.html)。また、Rust は[メモリリークがないことを保証しません](https://doc.rust-lang.org/book/ch15-06-reference-cycles.html)が、Yuta の線形な値は捨てるとコンパイルエラーになります。 |
 
