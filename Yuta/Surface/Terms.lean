@@ -722,6 +722,24 @@ def shown (s : Scope) (goal : Expr) : M (Thunk String × Thunk (List Known)) := 
     (line 0,known.zipIdx.map fun (k,i) => {head := line (3*i+1), value := k.value.map fun _ => line (3*i+2), type := line (3*i+3)})
   return (both.map Prod.fst,both.map Prod.snd)
 
+/-- A nullary assumption with a simple result can keep its text instead of
+the world at the point where it was declared. -/
+private def assumptionText (s : Scope) (goal : Expr) : M (Thunk String × Thunk (List Known)) := do
+  let (asks,known) ← shown s goal
+  if s.vars.isEmpty && s.sites.isEmpty && (goal matches .fam _ []) then
+    return (Thunk.pure asks.get,Thunk.pure known.get)
+  return (asks,known)
+
+theorem assumptionText_eq : @assumptionText = @shown := by
+  funext s goal w
+  simp only [assumptionText,Bind.bind,StateT.bind,Pure.pure,Except.bind]
+  cases shown s goal w with
+  | error => rfl
+  | ok p =>
+    rcases p with ⟨⟨a,b⟩,w⟩
+    have force {α : Type} (t : Thunk α) : Thunk.pure t.get = t := Thunk.ext rfl
+    simp only [force,ite_self]; rfl
+
 def Hole.type (h : Hole) (takes : List Nat) : Expr :=
   let seen := h.ctx.zipIdx.map fun (b,i) =>
     if b.mode == lin && !takes.contains i then {b with mode := .index} else b
@@ -1640,7 +1658,7 @@ partial def defined (key base : String) (entry : FnEntry) : M FnInfo := do
       -- Only laws may use a law with a single-use parameter, so its proof need not count uses.
       let env ← Reason.about (.at_ d.pos <| .untyped d.name ·) ((← get).env.constant key (if d.law && bs.any (·.mode == lin) then .index else reuse) ty)
       let s := (names.zip bs).foldl (fun s (x,b) => s.push b x) ({mods := entry.scope, law := d.law} : Scope)
-      let (asks,known) ← shown s out
+      let (asks,known) ← assumptionText s out
       let h : Hole := {
         key, pos := d.pos, kind := .assumed, names := s.names, ctx := s.ctx, goal := out
         asks, known}
