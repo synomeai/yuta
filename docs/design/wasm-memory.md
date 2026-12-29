@@ -1,6 +1,6 @@
 # Wasm の確保と空き一覧
 
-対象は [Wasm.lean](../../Yuta/Surface/Wasm.lean) の固定断片を写した[機械](../../Yuta/Surface/WasmMemory/Machine.lean)。段階 1 は既に物理配置が正しい状態からの局所的な保存を示す。Pool の合格からこの状態を導く部分は残っている。
+対象は [Wasm.lean](../../Yuta/Surface/Wasm.lean) の固定断片を写した[機械](../../Yuta/Surface/WasmMemory/Machine.lean)。段階 1 は既に物理配置が正しい状態からの局所的な保存を示す。段階 2 では Pool のログと具体的な正常実行を対応させる。検査合格だけから違反の不在は導けない。
 
 ## 何が保たれるか
 
@@ -23,10 +23,54 @@
 |tag_box の layout、reg、own|実タグと幅、選択したサイトと一覧が対応し、入口以降に回収する箱は内部所有。即値、表、箱の区別が正しい。|
 |resume と callPtr の呼出規約|正規の継続と返却先で、呼出後も対象が同じ所有世代に属する。resume は古い番地でも専有する枠を受け取る。保存欄を読み終えるまで再利用しない。|
 
-Pool の openCell は根を消費する。tag はその場で先頭語をリンクにするが、Pool.arm と scan は枝の宣言済みの欄を次の barrier まで読める。通常の load では freedRead になる。段階 2 では、消費した根の再使用と、未読の欄に限定した読み取りを区別し、読み取り中に再利用されないことを別に示す必要がある。検査が受理する IR があり、無条件の「返却後に一切読まない」は成立しない。
+Pool の openCell は根を消費する。tag はその場で先頭語をリンクにするが、Pool.arm と scan は枝の宣言済みの欄を次の barrier まで読める。通常の load では freedRead になる。段階 2 の read は、同じ世代で有効な arm の権限がある場合にだけ、この失敗から後続欄を読む。検査が受理する IR があり、無条件の「返却後に一切読まない」は成立しない。
+
+## 段階 2 で証明した範囲
+
+[Execute](../../Yuta/Surface/WasmMemory/Execute.lean) は Ins、Last と合流のための継続を順に実行する。分岐には実際の局所値と Wasm.branch を使い、合流の値を一括で評価する。末尾呼出と again は道の終端として引数を渡す。[Failure](../../Yuta/Surface/WasmMemory/Failure.lean) は失敗した命令とそこまでの実行を Fails で表す。
+
+[Body.body_safe](../../Yuta/Surface/WasmMemory/Body.lean) の対象は localPlan が受理し、下記の条件を満たして**正常終了した道**。結果は Good、Frame、CheckedRun の三つ。
+
+- [Replay.local_replay](../../Yuta/Surface/WasmMemory/Replay.lean) は実行時の分岐に沿う scan、arm、rename、move、finish と最終ログの所属を与える。Budget の燃料や 512 件の制限を緩めていない。[Sites.validate_site](../../Yuta/Surface/WasmMemory/Sites.lean) はログ内の全 openCell が生成側の検索で同じ幅を返すことを示す。
+- 各 tag と非末尾 callPtr で実際に返却したとき、対応する局所名は直前の Facts.roots にあり、その後は retired に残り根として再束縛されない。その番地は現世代の内部生存箱で、返却後は一覧に入る。[Returns.no_second](../../Yuta/Surface/WasmMemory/Returns.lean) により途中の Frame を挟む同一番地の 2 回の返却は、必ず異なる世代になる。Owned は別名の本数を表さない。
+- [Permission](../../Yuta/Surface/WasmMemory/Permission.lean) は実際の返却時に局所番号、番地、世代、タグ値、返却前の語を記録する。arm は対応する宣言から読める宛先と欄番号を選ぶ。確保と呼出で全権限を消す。read_permitted は返却後に成功した読みの権限と元の値を保証する。[Field.tag_field](../../Yuta/Surface/WasmMemory/Field.lean) は整合した箱と宣言の下で、tag 直後の該当 arm の読みが成功することも示す。入口前の箱は通常の load を使う。
+- [Run.run_effect](../../Yuta/Surface/WasmMemory/Run.lean) は成功した各ステップで Good と権限の整合性を保ち、表と外部所有の全語を保存する。until_stop は停止直前までの保存。割当 trap の直後は top が進み得る。
+
+### 必要な条件と反例
+
+1. Context の plan と info が検査時の値に一致し、入口は Good で一時権限が空。
+2. [UniformSites](../../Yuta/Surface/WasmMemory/Ownership.lean) は、任意の静的な道で scalar の tag を使う場合、その (tag,root) の検索が空になること。全分岐について Facts と名前だけで述べる。**現在の検査では保証されない。**
+3. CallSpec は成功した呼出の Good と Frame、渡した所有の範囲、戻り値の重複なしと所有移譲、渡さない生存箱の保存を要求する。Unpack は間接呼出の成功時にヒープが不変であること。body_safe が直接利用するのは CallSpec.effect と Unpack。入出力の所有木との対応とこれらの条件を実際の呼出から導く証明は残る。
+
+最初に手書きの IR で見つけた。片方の枝は共有型の make を局所 2 に入れて tag 3 で消費し、他方は共有引数を合流で局所 2 に入れて tag 3 で読む。後者には openCell がなく、前者のサイトだけが両方に適用される。IR.Check.program と Deep.Check.locals が受理し、Pool.specialize が所有版を作る。Rows と Deep を通した Wasm の観測値は一覧なしで [0,1,1]、ありで [0,1,0]。共有箱の先頭語が壊れる。
+
+同じ誤りは yuta のソースからも起きる。番号の重複は要らない。match の片方の枝が新しい箱、他方が共有の引数で、合流した値を次の match がタグだけで分けると、合流先の局所は一方の道でだけ根になる。Pool.rename は根でない値を黙って通すので、受理された本体が共有の箱を返却する。
+
+~~~
+Library Join {
+  data Nat { 0; S(Nat) = 1; }
+  data D { A; P(Nat, Nat); }
+  type Box { Nil; Full(Nat); }
+  fn work(n: Nat, m: Nat, d: D): Box {
+    match n {
+      0 => Nil;
+      S(k) => let x: D = match m { 0 => P(k, k); S(j) => d; }; match x {
+        A => work(k, m, d);
+        P(_, _) => Full(k);
+      };
+    }
+  }
+  fn both(n: Nat, m: Nat, d: D): (Box, D) { (work(n, m, d), d) }
+  fn main(n: Nat, m: Nat): (Box, D) { both(n, m, P(m, n)) }
+}
+~~~
+
+`Join.main 1 1` は核では (Full(0), P(1, 1))、生成した実行ファイルでは (Full(0), A)。2 番目の枝が欄を読む形なら scan が late で断る。UniformSites はこの本体で成り立たない。実装はまだ直していない。
+
+**未証明**なのは受理から違反なしの実行を導く部分。IR.Check.body のスコープ検査は枝内の局所名を別枝や合流後に再利用できる。assignment、load、casesOf、transfer の検査と最適化後の配置、即値の上限、共有欄の区別、全生存根と子孫の物理的な分離、所有世代の由来を結ぶ必要がある。検査だけから上の反例を除くことはできない。Deep.save の枠には Pool の arm がないので継続固有の権限付与が必要。段階 3 の相互呼出とループの合成も未証明。
 
 ## 対応の範囲
 
-サイト探索と呼出そのものは外側で行う。入力の語は評価済み。direct の反復上書き、列の操作、プログラム全体の合成、生成バイト列との一致は対象外。違反は監視用の結果であり、生成コードが検出するとは限らない。
+段階 2 のサイト探索は生成側と同じキーを使い、呼出本体の結果を外から受け取る。direct の反復上書き、列の操作、プログラム全体の合成、生成バイト列との一致は対象外。違反は監視用の結果であり、生成コードが検出するとは限らない。
 
 固定断片の対応は小さなスタック意味論で分けて証明できる見込みがある。park は local.get、wrap、global.get、store、global.set の直線列。spend は head のゼロ判定と load、alloc 呼出の仕様を加える。allocCode は size、grow の結果と失敗値、符号なし比較、シフト、unreachable、trap 時の global 更新が要る。次に実際の made の出力との対応には LEB と命令境界の復号も必要。現状の行番号は照合用で、これらの対応を証明していない。
