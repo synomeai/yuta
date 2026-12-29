@@ -6,7 +6,7 @@ import Yuta.Surface.ReadIndex
 premises of the program argument. The theorem about the meaning of a
 body is separate. Candidate lookup is confined to the reader. -/
 namespace Surface.Reread
-attribute [local csimp] BodyTable.comparison_eq
+attribute [local csimp] BodyComparison.comparison_eq
 open UK2 UK2.Expr UK3
 open _root_.Param (Sig Declared Decl Types TypeOf)
 open OneContext.Moves (Even El Ty Vals Shut Ev First Front SameTypes indicesFrom indicesAt fieldsAt resultAt)

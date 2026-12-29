@@ -107,19 +107,19 @@ def add (d : Kernel) (k : String) (share : Bool) (f : Family) (known : Option Al
     d.family k g need n
 
 theorem add_eq (d k share f known) : add d k share f known = d.push (.data k share false f known) := by
-  simp only [add,alias_eq,Kernel.push,Kernel.pushUsing,Bool.false_eq_true,↓reduceIte]
+  simp only [add,alias_eq,Kernel.push,Bool.false_eq_true,↓reduceIte]
   cases known.bind (d.alias k share ⟨f.indices.map d.view.act,f.rows.map d.view.row⟩) <;> rfl
 
 def push (d : Surface.Env) (k : String) (share hole : Bool) (f : Family) (known : Option Alias) :
     Option Surface.Env := do
   let i := Made.data k share hole f known
   if h : hole then d.push i else
-    d.advance i none (fun old => add old k share f known) (by
+    d.advance i (fun old => add old k share f known) (by
       simp [i,Bool.eq_false_iff.mpr h,add_eq,Kernel.push])
 
 theorem push_eq (d k share hole f known) : push d k share hole f known =
     d.push (.data k share hole f known) := by
-  cases hole <;> simp only [push,add_eq,Kernel.push,Surface.Env.push,Surface.Env.pushUsing,
+  cases hole <;> simp only [push,add_eq,Kernel.push,Surface.Env.push,
     Bool.false_eq_true,↓reduceIte] <;> rfl
 
 def family (d : Surface.Env) (name : String) (data : Bool) (f : Family)
