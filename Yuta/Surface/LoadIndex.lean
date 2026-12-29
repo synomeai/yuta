@@ -81,8 +81,9 @@ theorem prepare_eq (w) : prepare w = w := by
 private def table (fns : List (String × FnEntry)) : {f // f = sources fns} :=
   if fns.length < 32 then ⟨_,rfl⟩ else
   let m := Names.index fns
-  ⟨sourceIndex (fun k => m[k]?.map FnEntry.sourceOnly) (Thunk.mk fun _ => fns.map Prod.fst),by
-    simp [m,Names.index_eq,sources]⟩
+  ⟨sourceIndex (fun k => m[k]?.map FnEntry.sourceOnly) (Thunk.mk fun _ => fns.map Prod.fst) true,by
+    simp [m,Names.index_eq,sources,sourceIndex]
+    exact Quot.sound trivial⟩
 
 def functions (w : World) := {w with bySource := table w.fns}
 

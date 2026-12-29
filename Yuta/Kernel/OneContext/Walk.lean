@@ -216,13 +216,67 @@ private theorem closedOfTyped {d x a} (j : Types d [] x a) : within 0 x = true :
   have e : (fun (_ _ : Nat) => Expr.univ 0) = atDepth (fun _ => .univ 0) := by funext; simp [atDepth,lift,mapVars]
   rw [e]; exact typedFixed j _ (by simp)
 
+/-- A diagnostic hole leaves a nonempty context. An expanded body may
+occur at many different depths, so cache the least depth it needs. -/
+private def required : Expr → Nat
+  | .var i => i+1
+  | .global _ | .univ _ => 0
+  | .lam _ _ a t | .pi _ _ a t | .sigma _ _ a t => max (required a) (required t - 1)
+  | .app f x => max (required f) (required x)
+  | .pack a x y => max (required a) (max (required x) (required y))
+  | .split x m t => max (required x) (max (required m - 1) (required t - 2))
+  | .fam _ xs | .intro _ _ xs => (xs.map required).foldr max 0
+  | .elim _ _ m bs x => max (required m) (max ((bs.map required).foldr max 0) (required x))
+
+private theorem required_le (x : Expr) (n : Nat) : required x ≤ n ↔ within n x = true := by
+  have le : ∀ a b c : Nat, max a b ≤ c ↔ a ≤ c ∧ b ≤ c := by intros; omega
+  induction x using Expr.rec (motive_2 := fun xs => ∀ n,
+    (xs.map required).foldr max 0 ≤ n ↔ withinAll n xs = true) generalizing n with
+  | var i => simp [required,within]; omega
+  | _ => simp [required,within,withinAll,le,Nat.sub_le_iff_le_add,and_assoc, *]
+
+open Shared in
+private def measureBody : Nat → (t : Expr) →
+    StateM (Shared.Table (β := fun _ => Nat) required) (Result (required t))
+  | 0,t => pure ⟨required t,rfl⟩
+  | fuel+1,t => cache (f := required) t 0 t exprEq (do
+    let visit := fun e => Subtype.val <$> measureBody fuel e
+    match t with
+    | .var i => return i+1
+    | .global _ | .univ _ => return 0
+    | .lam _ _ a t | .pi _ _ a t | .sigma _ _ a t => return max (← visit a) ((← visit t) - 1)
+    | .app f x => return max (← visit f) (← visit x)
+    | .pack a x y => return max (← visit a) (max (← visit x) (← visit y))
+    | .split x m t => return max (← visit x) (max ((← visit m) - 1) ((← visit t) - 2))
+    | .fam _ xs | .intro _ _ xs => return (← xs.mapM visit).foldr max 0
+    | .elim _ _ m bs x => return max (← visit m) (max ((← bs.mapM visit).foldr max 0) (← visit x)))
+    (by cases t <;> simp only [required,valBind,valPure,valMap,valList,resultEq])
+
+open IdleTest in
+private def closedBody (x : Expr) :=
+  match visit (fun d i => i < d) 0 budget x with
+  | .done _ b => b
+  | .exhausted => (Shared.value (measureBody limit x)).val == 0
+
+open IdleTest in
+private theorem closedBody_eq (x) : closedBody x = within 0 x := by
+  have v := visit_ok (fun d i => i < d) 0 budget x
+  unfold closedBody
+  split
+  · rename_i h; rw [h] at v; exact v.2.2.trans (withinVars ..).symm
+  · rw [Shared.resultEq]
+    exact Bool.eq_iff_iff.mpr (by simp [← required_le])
+
+private def Body.checked (x : Expr) : Body :=
+  ⟨x,closedBody x,fun h => (closedBody_eq x).symm.trans h⟩
+
 private def Cell.checked (n : Nat) (x a : Thunk Expr) (_j : Types D.sig g x.get a.get) :=
   Cell.make n x a
 
 private def Cell.typed (n : Nat) (x a : Thunk Expr) (j : Types D.sig g x.get a.get) : Cell :=
   if h : g = [] then
     ⟨n,.mk fun _ => ⟨x.get,true,fun _ => closedOfTyped (d := D.sig) (a := a.get) (h ▸ j)⟩,.mk fun _ => .make a.get⟩
-  else .make n x a
+  else ⟨n,.mk fun _ => Body.checked x.get,.mk fun _ => .make a.get⟩
 
 @[csimp] theorem Cell.checked_eq : @Cell.checked = @Cell.typed := by
   funext D g n x a j
@@ -234,7 +288,13 @@ private def Cell.typed (n : Nat) (x a : Thunk Expr) (j : Types D.sig g x.get a.g
     apply Thunk.ext
     change Body.make x.get = _
     simp [Body.make,closedOfTyped j]; rfl
-  · rfl
+  · unfold make
+    congr 1
+    apply Thunk.ext
+    change Body.make x.get = Body.checked x.get
+    unfold Body.make Body.checked
+    simp only [closedBody_eq x.get]
+    split <;> simp_all
 
 /-- As `Scope.put`, for a body that nobody may ever look at. -/
 def Known.putLazy (k : Known D S) {m : Mode} {x a : Thunk Expr} (j : Types D.sig S.ctx x.get a.get) (u : TypeOf D.sig S.ctx a.get) :
