@@ -31,6 +31,8 @@ def closedCount (lib : String) (make : Array (Option Pool.Signature) → Workers
 
 -- Check the numbered workers, using the metadata of their originals.
 def inspectFile (lib : String) (names : List String) : IO (Nat × Nat × Nat × Nat × Nat × Nat) := do
+  -- A function named in a specification belongs to the part that defines it.
+  let owner := fun n => if lib == "Count" then "TapeOps" else if (lib,n) == ("Desk","clear") then "DeskOps" else lib
   let host := ["Pool","Forest","Reuse","Once"].contains lib
   let dir := if host then "Tests/Host/" else if ["Opened","Target","Copied"].contains lib then
     "Tests/WasmMemoryInputs/" else "Examples/"
@@ -41,7 +43,7 @@ def inspectFile (lib : String) (names : List String) : IO (Nat × Nat × Nat × 
     all := all ++ (← IO.ofExcept (Surface.parse file (← IO.FS.readFile file)))
   let checked := release (← IO.ofExcept (certify build all))
   let w ← IO.ofExcept (Compile.world checked.world)
-  let (ex,s) ← IO.ofExcept (((Compile.exported (names.map (fun n => lib ++ "." ++ n))).run w).run {})
+  let (ex,s) ← IO.ofExcept (((Compile.exported (names.map (fun n => owner n ++ "." ++ n))).run w).run {})
   IO.ofExcept (Compile.validateOutput w.dataStart w s)
   let fs := Rows.finish s.fns ⟨w.dataStart,s.data⟩ s.infos s.layouts
   let defs := s.layouts.map fun (k,rs) => (k,rs.map fun r => r.map IR.Kind.root)

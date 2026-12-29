@@ -1,4 +1,4 @@
-Library Opened {
+Spec Opened {
   data Nat { 0; S(Nat) = 1; }
   data D { A; P(Nat, Nat); }
   type Box { Nil; Full(Nat); }
