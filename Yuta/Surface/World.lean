@@ -424,7 +424,7 @@ structure World where
   /-- Bodies used by conversion, with earlier functions expanded. -/
   defs : List (String × Expr) := []
   /-- Normal bodies under their parameters, used only to print terms. -/
-  shapes : List Shape := []
+  shapes : Thunk (List Shape) := .pure []
   equalities : List (Expr × String) := []
   /-- When printing for these modules, types they cannot open stay closed. -/
   readers : Option (List String) := none
@@ -548,6 +548,31 @@ def brief (t : Expr) : Option Expr :=
   (read.run 20000).toOption.map Prod.fst
 
 end
+
+/-- Short names for printing. Keep the same readback budget even when
+the result is first requested after more declarations have been added. -/
+def Shape.add (key : String) (arity : Nat) (whole ty : Expr)
+    (families : List (String × Bool × Family)) (rest : List Shape) : List Shape :=
+  match (brief whole).bind (strip arity) with
+  | none | some (.var _) | some (.intro ..) => rest
+  | some t => ⟨key,arity,t,small ty⟩ :: rest
+where
+  strip : Nat → Expr → Option Expr
+    | 0,t => some t
+    | n+1,.lam _ _ _ t => strip n t
+    | _,_ => none
+  small : Expr → List (List Expr)
+    | .pi _ _ (.fam k []) t => ((families.lookup k).elim [] fun (_,f) =>
+        f.rows.zipIdx.filterMap fun (r,j) => if r.fields.isEmpty then some (.intro k j []) else none) :: small t
+    | .pi _ _ _ t => [] :: small t
+    | _ => []
+
+def Shape.delay (key : String) (arity : Nat) (whole ty : Expr)
+    (families : List (String × Bool × Family)) (rest : Thunk (List Shape)) :=
+  Thunk.mk fun _ => add key arity whole ty families rest.get
+
+theorem Shape.delay_eq (k n t a fs r) :
+    (delay k n t a fs r).get = add k n t a fs r.get := rfl
 
 def full (t : Expr) : M Expr := return expand (← get).defs t
 
@@ -781,7 +806,7 @@ partial def World.print (w : World) (names : List String) (t : Expr) (marks := f
     | _,some i => number i
     | _,_ => w.ctorName k j ++ args (xs.map go)
   | _ =>
-    let folded := w.shapes.findSome? fun f => do
+    let folded := w.shapes.get.findSome? fun f => do
       return say f.key ++ args ((← f.solve t).map go)
     folded.getD <| match t with
       | .pi k m a b => s!"{if k == .once then "type " else ""}({if marks then usageWord m ++ " " else ""}{fresh}: {go a}) -> {under b}"

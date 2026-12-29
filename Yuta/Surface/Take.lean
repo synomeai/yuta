@@ -149,9 +149,19 @@ def Renaming.entry (n : Renaming) (out : World) (e : FnEntry) : FnEntry := match
       tps := e.tps.map fun (x,t) => (x,fillRef out t)}
   | _ => e
 
-def Renaming.shape (n : Renaming) (out : World) (f : Shape) : Shape :=
-  let go := fun t => expand out.defs (n.act t)
+def Renaming.shapeWith (n : Renaming) (defs : List (String × Expr)) (f : Shape) : Shape :=
+  let go := fun t => expand defs (n.act t)
   {f with body := go f.body, small := f.small.map (·.map go)}
+
+def Renaming.shape (n : Renaming) (out : World) := n.shapeWith out.defs
+
+def Renaming.takeShapes (n : Renaming) (defs : List (String × Expr)) (k : String)
+    (src dst : Thunk (List Shape)) := Thunk.mk fun _ =>
+  (src.get.filter fun f => f.key == k && !dst.get.any (·.key == k)).map (n.shapeWith defs) ++ dst.get
+
+theorem Renaming.takeShapes_eq (n : Renaming) (w : World) (k src) :
+    (n.takeShapes w.defs k src w.shapes).get =
+    (src.get.filter fun f => f.key == k && !w.shapes.get.any (·.key == k)).map (n.shape w) ++ w.shapes.get := rfl
 
 /-! ### One declaration at a time
 
@@ -219,7 +229,7 @@ partial def take (e : Elaborator) (k : String) : M Unit := do
   let f := l.names.entry out f
   set {out with
     bySource := ⟨_,rfl⟩, fns := out.fns.map fun (x,old) => (x,if x == k then f else old)
-    shapes := (rest.shapes.filter fun (f : Shape) => f.key == k && !out.shapes.any (·.key == k)).map (l.names.shape out) ++ out.shapes}
+    shapes := l.names.takeShapes out.defs k rest.shapes out.shapes}
 
 /-- Whether the types that `ks` need refer to each other here as they do where
 nothing is known of the holes. If `H` has a field of type `List[H]`, these are

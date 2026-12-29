@@ -185,6 +185,14 @@ def splitting (all : List Module) (diagnose := false) : Steps (List Part) := do
 
 def splitParts (all : List Module) (diagnose := false) : Err (List Part) := (splitting all diagnose).last
 
+def Renaming.linkShapes (n : Renaming) (defs : List (String × UK2.Expr))
+    (src dst : Thunk (List Shape)) := Thunk.mk fun _ =>
+  dst.get ++ LinkIndex.fresh Shape.key Shape.key dst.get (src.get.map (n.shapeWith defs))
+
+theorem Renaming.linkShapes_eq (n : Renaming) (w : World) (src) :
+    (n.linkShapes w.defs src w.shapes).get =
+    w.shapes.get ++ LinkIndex.fresh Shape.key Shape.key w.shapes.get (src.get.map (n.shape w)) := rfl
+
 /-- Add one checked part. -/
 def addPart (out : World) (p : Part) (linkAll : World → World → Err Linking := linkAll) : Err (World × Placed) := do
   let w := p.world
@@ -203,10 +211,9 @@ def addPart (out : World) (p : Part) (linkAll : World → World → Err Linking 
   let done := out.fns.filter (isDone ·.2)
   let done := done ++ LinkIndex.fresh Prod.fst Prod.fst done (made.filter (isDone ·.2))
   let fns := out.fns ++ LinkIndex.fresh Prod.fst Prod.fst out.fns made
-  let shapes := w.shapes.map (names.shape out)
   return ({out with
     bySource := ⟨_,rfl⟩, fns := LinkIndex.fresh Prod.fst Prod.fst done fns ++ done
-    shapes := out.shapes ++ LinkIndex.fresh Shape.key Shape.key out.shapes shapes},⟨p,names,fills⟩)
+    shapes := names.linkShapes out.defs w.shapes out.shapes},⟨p,names,fills⟩)
 
 /-- Put the checked parts together, fillers before their users. -/
 def link (parts : List Part) : Err (World × List Placed) := do
@@ -363,7 +370,7 @@ def World.run (w : World) (key : String) (inputs : List String) : Err String := 
   let env := world.env
   unless env.kernel.accepts call ty do throw (Refusal.kernel "the input" (env.reason ty call)).show
   -- What fills a type hole stays hidden in the output as well.
-  let printer := {world with readers := some e.scope, shapes := []}
+  let printer := {world with readers := some e.scope, shapes := .pure []}
   let d := env.kernel
   -- Select the evaluator before running. Both branches produce the same
   -- kind of observation, with no term to run again during printing.

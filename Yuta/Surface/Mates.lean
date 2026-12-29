@@ -346,7 +346,7 @@ private def sharedGroup (w : World) (owner base : String) :=
     let rs := explore (fun k => if k == base then roots else next k) n {dList := roots} counts
     selectMates base rs (returning rs base)
 
-theorem sharedGroup_eq : @group = @sharedGroup := by
+@[csimp] theorem sharedGroup_eq : @group = @sharedGroup := by
   funext w owner base
   rw [← sparse_eq]
   simp only [indexedGroup,mates,index_eq,sharedGroup,ref_eq]
@@ -404,7 +404,7 @@ private def rankedGroup (w : World) (owner base : String) :=
       (next base).all fun y => rank.getD y 0 < rank.getD base 0) then []
   else sharedGroup w owner base
 
-@[csimp] theorem rankedGroup_eq : @group = @rankedGroup := by
+theorem rankedGroup_eq : @group = @rankedGroup := by
   funext w owner base
   unfold rankedGroup
   dsimp only
