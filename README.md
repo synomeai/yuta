@@ -38,22 +38,14 @@ Work and memory are proved for a model defined in the `Spec`, not for seconds or
 
 ## How Yuta differs from other languages
 
-Yuta is at the research stage. If you need a track record, these languages are a better fit. They are also ahead of Yuta in libraries, editor support, and proof automation.
+| Language | Where Yuta is stronger |
+|---|---|
+| [Dafny](https://dafny.org/) | **Whether a proof is accepted does not depend on an SMT solver.** Dafny's verifier uses [Boogie and Z3](https://dafny.org/dafny/DafnyRef/DafnyRef), and Z3 can time out on some expressions. In Yuta the proof itself is kept as a term, and it is checked by a checker proved to follow the rules exactly. |
+| [Verus](https://verus-lang.github.io/verus/guide/overview.html) | **The checker is proved correct.** Verus checks proofs with Z3, and verifying the verifier itself is not among its goals. In Yuta, propositions are also types, so you can pass proofs around as values. |
+| [Lean 4](https://lean-lang.org/) | **Types enforce how a resource is used.** Lean manages resources at run time by [reference counting](https://lean-lang.org/doc/reference/latest/Run-Time-Code/Reference-Counting/). Yuta's type checker rejects a resource that is forgotten or used twice. The division into `Spec`, `Impl`, and `Proof` is also part of the language's syntax. |
+| [Rust](https://www.rust-lang.org/) | **You can prove that a function computes what you intend.** In Rust this is [left to tests](https://doc.rust-lang.org/book/ch11-00-testing.html). Rust also [does not guarantee the absence of memory leaks](https://doc.rust-lang.org/book/ch15-06-reference-cycles.html), whereas dropping a linear value in Yuta is a compile-time error. |
 
-| Language | How code is checked | Where it is ahead of Yuta |
-|---|---|---|
-| [Dafny](https://dafny.org/) | A program verifier [built on Boogie and the Z3 SMT solver](https://dafny.org/dafny/DafnyRef/DafnyRef) | The solver discharges many proof steps. It compiles to C#, Java, JavaScript, Go, and Python, and has IDE plugins and industrial users. |
-| [Lean 4](https://lean-lang.org/) | Dependent types, with proofs checked by a [small trusted kernel](https://lean-lang.org/doc/reference/latest/Elaboration-and-Compilation/) | Mathlib has over a million lines of formalized mathematics. `grind` and `bv_decide` automate proofs. AWS uses it to verify Cedar, its authorization language. |
-| [Verus](https://verus-lang.github.io/verus/guide/overview.html) | Specifications and proofs written in Rust syntax, checked with Z3 | It verifies low-level Rust code, including concurrent code. [Published work](https://verus-lang.github.io/verus/publications-and-projects/) includes verified OS kernels. |
-| [Rust](https://www.rust-lang.org/) | Ownership and borrow checking. Whether a function does what you intend is [left to tests](https://doc.rust-lang.org/book/ch11-00-testing.html) | It is a general-purpose systems language with a large ecosystem, and is [used in the Linux kernel](https://docs.kernel.org/rust/index.html). |
-
-That said, Yuta differs in these ways:
-
-- **Compared with Dafny and Verus,** Yuta does not ask an SMT solver whether a proof holds. A proof is a term, and a checker proved correct in Lean checks it. The price is that you write more of the proof yourself.
-- **Compared with Lean,** Yuta builds in resources that must be used exactly once, and the division into `Spec`, `Impl`, and `Proof`.
-- **Compared with Rust,** Yuta can prove what a function computes. A linear value also cannot be silently dropped, whereas Rust [does not guarantee the absence of leaks](https://doc.rust-lang.org/book/ch15-06-reference-cycles.html).
-
-Proving work or memory use for a model is not unique to Yuta. Dafny, Lean, and Verus can state such properties too.
+Yuta is still at the research stage, and it does not yet match any of these languages in track record, libraries, or development tools.
 
 ## Try it
 

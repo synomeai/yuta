@@ -38,22 +38,14 @@ Yuta は次の性質を持っています。
 
 ## ほかの言語との違い
 
-Yuta は研究段階です。実績が必要なら、次の言語が向いています。ライブラリ、エディタ対応、証明の自動化でも、Yuta はまだ及びません。
+| 言語 | Yuta が優れている点 |
+|---|---|
+| [Dafny](https://dafny.org/) | **証明の合否が SMT ソルバーに左右されません。** Dafny の検証器は [Boogie と Z3](https://dafny.org/dafny/DafnyRef/DafnyRef) を使い、式によっては Z3 がタイムアウトします。Yuta では証明そのものが項として残り、規則どおりに判定することを証明した検査器が検査します。 |
+| [Verus](https://verus-lang.github.io/verus/guide/overview.html) | **検査器の正しさを証明しています。** Verus は Z3 で証明を検査し、検証器自体の検証は目標に含めていません。また、Yuta では命題が型なので、証明を値として受け渡しできます。 |
+| [Lean 4](https://lean-lang.org/) | **資源の使い方を型で強制できます。** Lean は資源を[参照カウント](https://lean-lang.org/doc/reference/latest/Run-Time-Code/Reference-Counting/)によって実行時に管理します。Yuta は、使い忘れと二重使用を型検査で断ります。`Spec`・`Impl`・`Proof` の分離も言語の構文に組み込んでいます。 |
+| [Rust](https://www.rust-lang.org/) | **関数が意図どおりの値を計算することまで証明できます。** Rust ではこれを[テストで確かめます](https://doc.rust-lang.org/book/ch11-00-testing.html)。また、Rust は[メモリリークがないことを保証しません](https://doc.rust-lang.org/book/ch15-06-reference-cycles.html)が、Yuta の線形な値は捨てるとコンパイルエラーになります。 |
 
-| 言語 | 検査の方法 | Yuta より進んでいる点 |
-|---|---|---|
-| [Dafny](https://dafny.org/) | [Boogie と SMT ソルバー Z3](https://dafny.org/dafny/DafnyRef/DafnyRef) を使う検証器 | 証明の多くの手順をソルバーが埋める。C#、Java、JavaScript、Go、Python にコンパイルでき、IDE のプラグインと産業での利用例がある。 |
-| [Lean 4](https://lean-lang.org/) | 依存型。証明は[信頼する小さな核](https://lean-lang.org/doc/reference/latest/Elaboration-and-Compilation/)が検査する | 形式化した数学のライブラリ Mathlib が 100 万行を超える。`grind` や `bv_decide` で証明を自動化できる。AWS が認可言語 Cedar の検証に使っている。 |
-| [Verus](https://verus-lang.github.io/verus/guide/overview.html) | Rust の構文で書いた仕様と証明を、Z3 で検査する | 並行処理を含む低レベルの Rust コードを検証できる。[発表された成果](https://verus-lang.github.io/verus/publications-and-projects/)には検証済みの OS カーネルもある。 |
-| [Rust](https://www.rust-lang.org/) | 所有権と借用の検査。関数が意図どおりに動くかは[テストで確かめる](https://doc.rust-lang.org/book/ch11-00-testing.html) | 大きなエコシステムを持つ汎用のシステム言語で、[Linux カーネルでも使われている](https://docs.kernel.org/rust/index.html)。 |
-
-そのうえで、Yuta には次の違いがあります。
-
-- **Dafny、Verus との違い** — 証明が正しいかどうかの判定に、SMT ソルバーを使いません。証明は項であり、正しさを Lean で証明した検査器が検査します。その代わり、自分で書く証明は多くなります。
-- **Lean との違い** — ちょうど 1 回使う資源と、`Spec`・`Impl`・`Proof` の分離を、言語に組み込んでいます。
-- **Rust との違い** — 関数が何を計算するかまで証明できます。また、線形な値は黙って捨てられません。Rust は[メモリリークがないことを保証していません](https://doc.rust-lang.org/book/ch15-06-reference-cycles.html)。
-
-計算量やメモリをモデルの上で証明することは、Yuta だけの特徴ではありません。Dafny、Lean、Verus でも、そうした性質を書けます。
+Yuta はまだ研究段階で、実績、ライブラリ、開発環境では、どの言語にも及びません。
 
 ## 試す
 
