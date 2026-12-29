@@ -44,7 +44,7 @@ def withBodies (w : World) (v : View) :=
 
 private theorem declarationEnter {f : FnInfo} {says d : FnDecl} {v own : View} {c y} {b whole}
     (body : d.body = some b) (df : v.w.defs.lookup f.key = some whole)
-    (q : declaration directRecord hs f says d own v c = .ok y) :
+    (q : declaration hs f says d own v c = .ok y) :
     ∃ u, enter hs d.pos d.name own b (d.params.map Param.name) f.ty
       (if (own.bodies f.key).isSome then .global f.key else whole) [] v c = .ok u := by
   unfold declaration at q
@@ -73,7 +73,7 @@ theorem compareEnterAt {m : Module} {d : FnDecl} {k e f b whole}
       enter hs d.pos d.name own b (d.params.map Param.name) f.ty
         (if (own.bodies f.key).isSome then .global f.key else whole) [] v (startOf w) = .ok u := by
   intro own
-  unfold compareWith compareVia at q
+  unfold compareWith at q
   dsimp only at q
   split at q
   case isFalse => cases q

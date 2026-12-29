@@ -107,7 +107,7 @@ def add (d : Kernel) (k : String) (share : Bool) (f : Family) (known : Option Al
     d.family k g need n
 
 theorem add_eq (d k share f known) : add d k share f known = d.push (.data k share false f known) := by
-  simp only [add,alias_eq,Kernel.push,Kernel.pushUsing,Bool.false_eq_true,↓reduceIte]
+  simp only [add,alias_eq,Kernel.push,Bool.false_eq_true,↓reduceIte]
   cases known.bind (d.alias k share ⟨f.indices.map d.view.act,f.rows.map d.view.row⟩) <;> rfl
 
 def push (d : Surface.Env) (k : String) (share hole : Bool) (f : Family) (known : Option Alias) :

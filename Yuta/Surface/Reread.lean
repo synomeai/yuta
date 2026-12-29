@@ -1,13 +1,9 @@
-import Yuta.Surface.RecordTable
 import Yuta.Surface.Worlds
 
 /-! A comparison is counted at the site where it ran. A linked entry
 which only checked the record cannot serve as the comparison of a body. -/
 namespace Surface.Reread
 open Worlds
-
-private abbrev Method := {f : BodyTable.Test // f = BodyTable.plain}
-private def normal : Method := ⟨BodyTable.plain,rfl⟩
 
 private def among (all ms : List Module) :=
   let names := ms.map (·.name)
@@ -51,7 +47,7 @@ private def recordKeys (p : Placed) (keys : Thunk (Std.HashSet String)) (mine : 
     if mine.any fun m => k.startsWith (m ++ ".") then done := done.insert k
   return done
 
-private def readParts (keys : Thunk (Std.HashSet String)) (test : Method) (H : Tables) (full : List Module) (w : World) (joins : Bool) :
+private def readParts (keys : Thunk (Std.HashSet String)) (H : Tables) (full : List Module) (w : World) (joins : Bool) :
     (ps : List Placed) → Nat → Std.HashSet String →
     Err {_done : Std.HashSet String // ∀ q ∈ ps.map (partSite full w), q.ran}
   | [],_,seen => .ok ⟨seen,by simp⟩
@@ -59,21 +55,21 @@ private def readParts (keys : Thunk (Std.HashSet String)) (test : Method) (H : T
     let mods := among full p.part.modules
     let mine := selection mods p
     let hs := H.parts[i]?.getD []
-    match ok : compareVia directRecord test.val hs mods p.part.world none (readModules mods p) with
+    match ok : compareWith hs mods p.part.world none (readModules mods p) with
     | .error e => .error e
     | .ok () =>
       if joins then joined full w p
       let seen' ← recordKeys p keys mine seen
-      let ⟨done,tail⟩ ← readParts keys test H full w joins ps (i+1) seen'
+      let ⟨done,tail⟩ ← readParts keys H full w joins ps (i+1) seen'
       return ⟨done,by
         intro q mem
         rcases List.mem_cons.mp mem with rfl | mem
-        · exact ⟨hs,by rw [test.property] at ok; exact ok⟩
+        · exact ⟨hs,ok⟩
         · exact tail q mem⟩
 
-private def trialsWith (test : Method) (H : Tables) (all : List Module) (b : Built) : Err Unit := do
+private def trialsWith (H : Tables) (all : List Module) (b : Built) : Err Unit := do
   for ((ms,key,w),i) in b.trials.zipIdx do
-    compareVia directRecord test.val (H.trials[i]?.getD []) (← w.written (among all ms)) w (some key)
+    compareWith (H.trials[i]?.getD []) (← w.written (among all ms)) w (some key)
 
 def Whole (w : World) := w.env.kernel.module.items.all (·.body.isSome) = true
 
@@ -81,21 +77,21 @@ def wholePiece (ms : List Module) (w : World) := (placing ms w w.env.kernel {}).
 
 def sourceOf (ms : List Module) (w : World) := Placing.sources ms (wholeOf ms w)
 
-private def validate (test : Method) (ms : List Module) (b : Built) (done : Std.HashSet String) : Err Unit :=
+private def validate (ms : List Module) (b : Built) (done : Std.HashSet String) : Err Unit :=
   if b.world.env.kernel.module.items.all (·.body.isSome) then
-    match valid? test b.world.env.kernel (sites ms b done) (sourceOf ms b.world) with
+    match valid? b.world.env.kernel (sites ms b done) (sourceOf ms b.world) with
     | some _ => .ok ()
     | none => .error "the linked declarations do not account for the source"
   else .ok ()
 
 -- Share one closed substitution across all parts, both as the destination
 -- of the link and as the kernel of the public world.
-private def sharedValidation (test : Method) (ms : List Module) (b : Built) (done : Std.HashSet String) :=
+private def sharedValidation (ms : List Module) (b : Built) (done : Std.HashSet String) :=
   let d := shareEntries b.world.env.kernel
-  validate test ms {b with world := {b.world with env := {b.world.env with kernel := d}}} done
+  validate ms {b with world := {b.world with env := {b.world.env with kernel := d}}} done
 
 @[csimp] private theorem validation_eq : @validate = @sharedValidation := by
-  funext test ms b done
+  funext ms b done
   unfold sharedValidation
   rw [shareEntries_eq]
   cases b with | mk w => cases w; rfl
@@ -118,39 +114,24 @@ private def sameSources (all : List Module) (b : Built) : Err Unit := do
   for m in b.parts.flatMap (·.part.modules) do
     unless (sources.get m.name).any m.same do throw s!"{m.name} was checked with another source"
 
-def everythingVia (record : RecordCheck) (test : Method) (H : Tables) (all : List Module) (b : Built) (joins := true) : Err Unit := do
+def everythingWith (H : Tables) (all : List Module) (b : Built) (joins := true) : Err Unit := do
   let resolved := oneName all
   sameSources resolved b
   let full ← b.world.writtenFrom resolved all
-  let done ← readParts (linkedKeys b.world) test H full b.world joins b.parts 0 {}
-  compareVia record test.val H.linked full b.world none {done := done.val}
-  trialsWith test H all b
-  validate test full b done.val
-
-def everythingWith (H : Tables) (all : List Module) (b : Built) (joins := true) :=
-  everythingVia directRecord normal H all b joins
+  let done ← readParts (linkedKeys b.world) H full b.world joins b.parts 0 {}
+  compareWith H.linked full b.world none {done := done.val}
+  trialsWith H all b
+  validate full b done.val
 
 def everything (all : List Module) (b : Built) (joins := true) : Err Unit :=
   everythingWith (Tables.ofBuilt b) all b joins
-
-def cached (rows : Memo) (all : List Module) (b : Built) (joins := true) :=
-  everythingVia (RecordTable.test rows.records) ⟨BodyTable.test rows.bodies,BodyTable.test_eq rows.bodies⟩ (Tables.ofBuilt b) all b joins
-
-theorem cached_eq (rows) : @cached rows = @everything := by
-  funext all b joins
-  unfold cached
-  rw [RecordTable.test_eq,show (⟨BodyTable.test rows.bodies,BodyTable.test_eq rows.bodies⟩ : Method)
-    = normal from Subtype.ext (BodyTable.test_eq rows.bodies)]
-  rfl
-
-#print axioms cached_eq
 
 variable {ms : List Module} {all : List Module} {b : Built} {H : Tables}
 
 /-- 再読に成功した世界には、短縮形を展開した原文がある。 -/
 theorem sourceWritten (ok : everything all b = .ok ()) :
     ∃ full, b.world.written all = .ok full := by
-  unfold everything everythingWith everythingVia at ok
+  unfold everything everythingWith at ok
   obtain ⟨_,_,ok⟩ := passed ok
   obtain ⟨ms,h,_⟩ := passed ok
   exact ⟨ms,h⟩
@@ -159,10 +140,10 @@ theorem sourceWritten (ok : everything all b = .ok ()) :
 
 private theorem readResult {joins} (written : b.world.written all = .ok ms)
     (ok : everythingWith H all b joins = .ok ()) :
-    ∃ d, readParts (linkedKeys b.world) normal H ms b.world joins b.parts 0 {} = .ok d ∧
+    ∃ d, readParts (linkedKeys b.world) H ms b.world joins b.parts 0 {} = .ok d ∧
       compareWith H.linked ms b.world none {done := d.val} = .ok () ∧
-      validate normal ms b d.val = .ok () := by
-  unfold everythingWith everythingVia at ok
+      validate ms b d.val = .ok () := by
+  unfold everythingWith at ok
   unfold World.written at written
   dsimp only at ok
   rw [written] at ok

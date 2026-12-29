@@ -229,8 +229,7 @@ theorem constant {env env' : Surface.Env} {k m a t}
   · cases h : env.kernel.push (.const k ⟨m,a⟩ (some t)) with
     | some e => exact Typed11.pushed h
     | none =>
-      unfold Kernel.push at h
-      simp [seen,Surface.Env.pushUsing,h,bind,Except.bind,pure,Except.pure,Except.mapError,throw,throwThe,MonadExceptOf.throw] at ok
+      simp [seen,Surface.Env.push,h,bind,pure,Except.mapError,throw,throwThe,MonadExceptOf.throw] at ok
 
 #print axioms constant
 #print axioms fromBuild

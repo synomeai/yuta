@@ -45,16 +45,13 @@ def release {prepare : Builder} {all : List Module}
     (b : {b // Approved prepare all b}) : CheckedWorld prepare all :=
   ⟨b.val.world,b.val,b.property,rfl⟩
 
-def finishBy (reader : List Module → Built → Bool → Err Unit) (eq : reader = @Reread.everything)
-    (prepare : Builder) (all : List Module) (b : Built) (made : prepare all = .ok b) :
+def finishBuild (prepare : Builder) (all : List Module) (b : Built) (made : prepare all = .ok b) :
     Err {out // Approved prepare all out} :=
   match pending : b.owed with
   | h::_ => .error s!"unfinished\n{h.show}"
-  | [] => match read : reader all b true with
+  | [] => match read : Reread.everything all b with
     | .error e => .error e
-    | .ok () => .ok ⟨b,made,pending,by rw [eq] at read; exact read⟩
-
-def finishBuild := finishBy (@Reread.everything) rfl
+    | .ok () => .ok ⟨b,made,pending,read⟩
 
 def certify (prepare : Builder) (all : List Module) : Err {b // Approved prepare all b} :=
   match made : prepare all with
@@ -72,7 +69,7 @@ theorem certify_iff (prepare : Builder) (all : List Module) (b : Built) :
     · rename_i out h
       have eq := Except.ok.inj (h.symm.trans made)
       subst out
-      unfold finishBuild finishBy
+      unfold finishBuild
       split
       · rename_i h; simp [pending] at h
       · split

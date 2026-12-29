@@ -1,4 +1,3 @@
-import Yuta.Kernel.OneContext.Portable
 import Yuta.Kernel.Parameters.Given
 import Yuta.Kernel.OneContext.Tables
 import Yuta.Surface.Machine
@@ -247,11 +246,8 @@ def closed (d : Kernel) (name : String) (share : Bool) (f : Family) : Needs × P
     if (d.level.get? k).any fun l => d.module.scope.names[d.module.items.length-1-l]? == some .copied then some i else none
   (⟨own,args,types⟩,decl,copied)
 
-def extend (d : Kernel) (name : String) (i : Item) (f : Kernel → Kernel)
-    (saved : Option OneContext.ClosedItem := none) : Option Kernel := do
-  let m ← match saved with
-    | none => d.module.push d.log.tabled.table.2.ready i
-    | some c => c.use? d.module i
+def extend (d : Kernel) (name : String) (i : Item) (f : Kernel → Kernel) : Option Kernel := do
+  let m ← d.module.push d.log.tabled.table.2.ready i
   return f {d with module := m, level := d.level.insert name d.module.items.length}
 
 def family (d : Kernel) (name : String) (f : Param.Decl) (need : List Nat) (n : Needs) : Option Kernel :=
@@ -308,7 +304,7 @@ def alias (d : Kernel) (k : String) (share : Bool) (f : Family) (a : Alias) : Op
 def uses (d : Kernel) (k : String) (share : Bool) (f : Family) (a : Alias) : Bool :=
   (d.alias k share ⟨f.indices.map d.view.act,f.rows.map d.view.row⟩ a).isSome
 
-def pushUsing (d : Kernel) (saved : Option OneContext.ClosedItem) : Made → Option Kernel
+def push (d : Kernel) : Made → Option Kernel
   | .data k share hole f known => do
     guard (familyScoped k f)
     let place := d.view
@@ -322,11 +318,9 @@ def pushUsing (d : Kernel) (saved : Option OneContext.ClosedItem) : Made → Opt
       d.family k g need n
   | .const k b body => do
     guard (fixedAt 0 b.ty && body.all (fixedAt 0))
-    d.extend k ⟨b.mode,d.entry b.ty,body.map d.entry⟩ (fun d' => match body with
+    d.extend k ⟨b.mode,d.entry b.ty,body.map d.entry⟩ fun d' => match body with
       | some t => {d' with bodies := d'.bodies.insert k t}
-      | none => {d' with open_ := d'.open_.insert k (d.explicit (d.view.act b.ty))}) saved
-
-def push (d : Kernel) : Made → Option Kernel := d.pushUsing none
+      | none => {d' with open_ := d'.open_.insert k (d.explicit (d.view.act b.ty))}
 
 /-- The family `k` of `p` is called `name` here, and the entry `x` is `rename x`. -/
 def learn (d p : Kernel) (k name : String) (rename : String → String) : Kernel :=
@@ -464,10 +458,8 @@ def table (d : UK2.Env) : Made → UK2.Env
   | .const name b body => {d with globals :=
       ⟨name,b,match body with | some t => .definition t | none => .external⟩::d.globals}
 
-def Env.pushUsing (d : Env) (saved : Option OneContext.ClosedItem) (i : Made) : Option Env := do
-  return {toEnv := table d.toEnv i, kernel := ← d.kernel.pushUsing saved i, log := (i,d.toEnv,d.kernel)::d.log}
-
-def Env.push (d : Env) : Made → Option Env := d.pushUsing none
+def Env.push (d : Env) (i : Made) : Option Env := do
+  return {toEnv := table d.toEnv i, kernel := ← d.kernel.push i, log := (i,d.toEnv,d.kernel)::d.log}
 
 /-- Repeat for the elaborator what the kernel gets by linking. -/
 def Env.know (d : Env) (i : Made) : Env := {d with toEnv := table d.toEnv i, log := (i,d.toEnv,d.kernel)::d.log}
@@ -541,10 +533,10 @@ def Env.reason (d : Env) (a : Expr) (body : Option Expr) : Reason :=
 
 /-- Trials that are discarded, or retried at another mode, do not need
 the second traversal that explains a refusal. -/
-def Env.attempt (d : Env) (name : String) (mode : Mode) (ty : Expr) (body : Option Expr)
-    (saved : Option OneContext.ClosedItem := none) : Except (Thunk Reason) Env := do
+def Env.attempt (d : Env) (name : String) (mode : Mode) (ty : Expr) (body : Option Expr) :
+    Except (Thunk Reason) Env := do
   if d.globals.any (·.name == name) then throw (Thunk.mk fun _ => .said "duplicate global")
-  let some e := d.pushUsing saved (.const name ⟨mode,ty⟩ body) | throw (Thunk.mk fun _ => d.reason ty body)
+  let some e := d.push (.const name ⟨mode,ty⟩ body) | throw (Thunk.mk fun _ => d.reason ty body)
   return e
 
 /-- Add a constant. Without a body it is unknown. With mode `index` its body
