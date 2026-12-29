@@ -10,6 +10,7 @@
 
 | 例 | 内容 |
 |---|---|
+| [CopyCost](CopyCost/Spec.yuta) | リストの複写。答えの正しさに加えて、読み書きの回数と出力セルの数を仕様に書く([実装](CopyCost/OnePass.yuta)、[証明](CopyCost/Proof.yuta)) |
 | [Format](Format/Spec.yuta) | ヘッダーの更新。仕様1つに実装が2つ([Direct](Format/Direct.yuta)、[Rebuild](Format/Rebuild.yuta))、書きかけが1つ([Draft](Format/Draft.yuta)) |
 | [Queue](Queue/Spec.yuta) | 中身を隠したキュー。2つの実装、使う側、状態の移し替え([Move](Queue/Move.yuta)) |
 | [Desk](Desk.yuta) | 1回だけ使える値と、何度でも使える値 |

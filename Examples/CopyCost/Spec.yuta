@@ -1,0 +1,27 @@
+// A cost model for copying a list. Read and Write each cost one step, and
+// each Write fills one output cell. Nil, the run itself, stack frames and
+// runtime bookkeeping are outside the model.
+Spec CopyCost {
+  data Nat { 0; S(Nat) = 1; }
+  data Bit { Off; On; }
+  data Bits { Nil; Cons(Bit, Bits); }
+  data Run { Done; Read(Run); Write(Bit, Run); }
+
+  fn output(t: Run): Bits {
+    match t { Done => Nil; Read(r) => output(r); Write(b, r) => Cons(b, output(r)); }
+  }
+  fn steps(t: Run): Nat {
+    match t { Done => 0; Read(r) => S(steps(r)); Write(b, r) => S(steps(r)); }
+  }
+  fn cells(t: Run): Nat {
+    match t { Done => 0; Read(r) => cells(r); Write(b, r) => S(cells(r)); }
+  }
+  fn length(xs: Bits): Nat { match xs { Nil => 0; Cons(b, r) => S(length(r)); } }
+  fn twice(n: Nat): Nat { match n { 0 => 0; S(k) => S(S(twice(k))); } }
+
+  fn copy(xs: Bits): Run;
+
+  law correct(xs: Bits): output(copy(xs)) == xs;
+  law work(xs: Bits): steps(copy(xs)) == twice(length(xs));
+  law space(xs: Bits): cells(copy(xs)) == length(xs);
+}

@@ -1,0 +1,5 @@
+Proof ByInduction : CopyCost(OnePass) {
+  law correct(xs) { match xs { Nil => refl; Cons(b, r) => rewrite correct(r); refl; } }
+  law work(xs) { match xs { Nil => refl; Cons(b, r) => rewrite work(r); refl; } }
+  law space(xs) { match xs { Nil => refl; Cons(b, r) => rewrite space(r); refl; } }
+}

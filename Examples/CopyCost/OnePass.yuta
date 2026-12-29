@@ -1,0 +1,5 @@
+Impl OnePass : CopyCost {
+  fn copy(xs) {
+    match xs { Nil => Done; Cons(b, r) => Read(Write(b, copy(r))); }
+  }
+}
