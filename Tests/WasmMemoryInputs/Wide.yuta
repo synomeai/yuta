@@ -1,0 +1,8 @@
+Spec Wide {
+  data Nat { 0; S(Nat) = 1; }
+  // More than 16 words: one constructor, but kept in a cell.
+  type Row { Row(Nat, Nat, Nat, Nat, Nat, Nat, Nat, Nat, Nat, Nat, Nat, Nat, Nat, Nat, Nat, Nat, Nat); }
+  fn turn(n: Nat, r: Row): Row { match n { 0 => r; S(k) => match r { Row(a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15, a16) => turn(k, Row(a16, a0, a1, a2, a3, a4, a5, a6, a7, a8, a9, a10, a11, a12, a13, a14, a15)); }; } }
+  fn make(n: Nat, m: Nat): Row { Row(m, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n, n) }
+  fn main(n: Nat, m: Nat): (Row, Row) { (turn(n, make(n, m)), turn(m, make(m, n))) }
+}

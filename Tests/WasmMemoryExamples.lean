@@ -34,7 +34,7 @@ def inspectFile (lib : String) (names : List String) : IO (Nat × Nat × Nat × 
   -- A function named in a specification belongs to the part that defines it.
   let owner := fun n => if lib == "Count" then "TapeOps" else if (lib,n) == ("Desk","clear") then "DeskOps" else lib
   let host := ["Pool","Forest","Reuse","Once"].contains lib
-  let dir := if host then "Tests/Host/" else if ["Opened","Target","Copied"].contains lib then
+  let dir := if host then "Tests/Host/" else if ["Opened","Target","Copied","Wide"].contains lib then
     "Tests/WasmMemoryInputs/" else "Examples/"
   let deps := if host then ["Examples/Word/Word.yuta"] ++
     (if lib == "Reuse" then ["Examples/Word/Bytes.yuta"] else []) else []
@@ -128,7 +128,7 @@ def main : IO Unit := do
   for (lib,ns) in [("Pool",["bench","cycle","remove","seed","shared"]),
       ("Forest",["tree","heaps","two","cells","mutual"]),
       ("Reuse","spin twins twice read delayed force together erased bench churn grow shift vary alternate".splitOn " "),
-      ("Once",["bench"]),("Opened",["main"]),("Target",["main","twice"]),("Copied",["main"]),
+      ("Once",["bench"]),("Opened",["main"]),("Target",["main","twice"]),("Copied",["main"]),("Wide",["turn","main"]),
       ("Count",["size","turn","add","close"]),("Desk",["write","read","clear","copy"]),
       ("Handler",["busy","open"]),("LinearMerge",["le","run"])] do
     let (n,k,t,c,b,r) ← inspectFile lib ns
