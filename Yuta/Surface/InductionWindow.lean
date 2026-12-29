@@ -57,27 +57,56 @@ private partial def expression (s : Context) (e : Syn) : Err Expr := do
   if xs.isEmpty then return .global x
   throw s!"unknown function {x}"
 
+-- Use the same expanded kernel telescope as the hidden-state window.
+-- Definitions inferred from equations are local to this proposal.
+private def bindBody : List Param → Expr → Expr → Err Expr
+  | [],_,b => pure b
+  | q::qs,.pi k m a t,b => do
+    return .lam k m a (abstractAt (.global q.name) (← bindBody qs t b))
+  | _,_,_ => throw "cannot bind operation parameters"
+
+private def withBodies (s : Context) : Err Context := do
+  let defs ← s.i.ops.mapM fun f => do
+    let some b := s.bodies.lookup f.name | throw "missing definition"
+    let some e := s.w.fns.lookup (s.key f.name) | throw "missing declaration"
+    let .done d := e.state | throw "incomplete declaration"
+    return (s.key f.name,← bindBody f.params d.ty (← expression s b))
+  return {s with w := {s.w with defs := defs ++ s.w.defs}}
+
 private structure Goal where
   law : FnDecl
-  witnesses : List Param
-  left : Syn
-  right : Syn
-
-private def peel : Syn → Option (List Param × Syn)
-  | .tuple _ q e => do
-    guard (q.name != "")
-    let (qs,b) ← peel e
-    return (q::qs,b)
-  | e => some ([],e)
-
-private def goal (s : Context) (l : FnDecl) : Option Goal := do
-  let (ws,.same _ a b) ← peel (← l.out) | none
-  return ⟨l,ws,← inlineOps s a,← inlineOps s b⟩
+  witnesses : List String
+  terms : List Syn
+  premises : Row
+  conclusion : Expr
 
 private partial def calls (e : Syn) : List Syn :=
   match unpack e with
   | some (_,args) => e :: args.flatMap calls
-  | none => []
+  | none => match e with
+    | .same _ a b => calls a ++ calls b
+    | .tuple _ p b => p.ty.toList.flatMap calls ++ calls b
+    | _ => []
+
+private def witnesses : Syn → List String
+  | .tuple _ p b => if p.name == "" then [] else p.name :: witnesses b
+  | _ => []
+
+private def goal (s : Context) (l : FnDecl) : Err Goal := do
+  let (ps,t) ← s.info l
+  let args := (l.params.zip ps).filterMap fun (q,a) =>
+    if claim s.toSignature a then none else some (q.name,Expr.global q.name)
+  let (hs,c) ← conditions l ps t args
+  let some out := l.out | throw "missing law type"
+  let types := out :: l.params.filterMap (·.ty)
+  let terms := (types.flatMap calls).filterMap (inlineOps s)
+  return ⟨l,witnesses out,terms,hs,c⟩
+
+private def reflexive : Expr → Bool
+  | .fam k ix => isEq k && match ix.reverse with
+    | b::a::_ => a == b
+    | _ => false
+  | _ => false
 
 private structure Focus where
   input : Param
@@ -89,7 +118,7 @@ private structure Focus where
 -- recursive variable or at the recursive producer of a script.
 private def focuses (s : Context) (g : Goal) : List Focus := Id.run do
   let mut out := []
-  for e in calls g.left ++ calls g.right do
+  for e in g.terms do
     let some (k,args) := unpack e | continue
     let some f := s.functions.find? (·.name == k) | continue
     unless f.body.any (fun b => (b.refs []).contains k) do continue
@@ -119,7 +148,7 @@ private structure Point where
   tails : List (Nat × String × String)
   deriving Inhabited
 
-private def product (xs : List (List Expr)) : Err (List (List Expr)) := do
+private def product {α : Type} (xs : List (List α)) : Err (List (List α)) := do
   let mut rows := [[]]
   for vs in xs do
     if rows.length * vs.length > 4096 then throw "work limit"
@@ -174,37 +203,39 @@ private def specialize (ds : List Split) (args : List Expr) (e : Expr) : Err Exp
 
 private structure Branch where
   pattern : String
-  previous : Option String
+  previous : List String
   splits : List Split
-  body : Expr
+  body : List Expr
 
-private def branches (s : Context) (g : Goal) (f : Focus) (points : List Point)
-    (pre : String) (focus : Expr) : Err (List Branch) := do
-  let t := ty f.input
+private def previousKey (child col : Nat) := Expr.global s!":previous{child}_{col}"
+
+private def branches (s : Context) (g : Goal) (input : Param) (fs : List Focus)
+    (domains : List (List Point)) (pre : String) (focus : List Expr) : Err (List Branch) := do
+  let t := ty input
   let mut out := []
   for (c,j) in (constructors s.toSignature t).zipIdx do
     let ns := c.fields.zipIdx.map fun (_,i) => s!"{pre}arg{i}"
     let fields := (c.fields.zip ns).map fun (q,x) => Param.mk q.pos q.usage x q.ty
-    let args := ns.map Expr.global
-    let param := Expr.global f.input.name
-    let mut body ← compute (replace param (.intro (s.key t) j args) 0 focus)
-    let mut prev := none
+    let param := Expr.global input.name
+    let node := Expr.intro (s.key t) j (ns.map Expr.global)
+    let mut body ← focus.mapM fun e => compute (replace param node 0 e)
+    let mut prev := []
     for q in fields.filter (fun q => ty q == t) do
-      let subterm := replace param (.global q.name) 0 focus
-      let next := replace subterm (.global ":previous") 0 body
-      if next != body then
-        if prev.isSome then throw "multiple recursive results are needed"
-        prev := some q.name
-        body := next
+      let before := body
+      for (e,i) in focus.zipIdx do
+        let subterm := replace param (.global q.name) 0 e
+        body := body.map (replace subterm (previousKey prev.length i) 0)
+      if body != before then prev := prev ++ [q.name]
     let mut ds := []
-    for seed in f.seeds do
-      let term ← compute (← expression s seed)
-      let x := Expr.global s!":seed{ds.length}"
-      let next := replace term x 0 body
-      if next != body then
-        ds := ds ++ [Split.mk seed.text x (points.map Point.value)]
-        body := next
-    ds := ds ++ (← splits s.toSignature (fields ++ g.law.params) [body])
+    for (f,domain) in fs.zip domains do
+      for seed in f.seeds do
+        let term ← compute (← expression s seed)
+        let x := Expr.global s!":seed{ds.length}"
+        let next := body.map (replace term x 0)
+        if next != body then
+          ds := ds ++ [Split.mk seed.text x (domain.map Point.value)]
+          body := next
+    ds := ds ++ (← splits s.toSignature (fields ++ g.law.params) body)
     out := ⟨app c.name ns,prev,ds,body⟩ :: out
   return out.reverse
 
@@ -227,101 +258,137 @@ private partial def unify (ws : List String) (env : Names) (a b : Expr) : Option
   guard (k == l && i == j && xs.length == ys.length)
   (xs.zip ys).foldlM (fun e (x,y) => unify ws e x y) env
 
-private def witnessText (s : Signature) (g : Goal) (a b : Expr) : Option String := do
-  let xs := g.witnesses.map Param.name
-  let env ← unify xs [] a b
-  if xs.isEmpty then return "refl"
-  let vs ← xs.mapM fun x => do return s.text (← env.lookup x)
-  return "(" ++ ", ".intercalate (vs ++ ["refl"]) ++ ")"
+-- Each coordinate is one call in the condition. Keep the coordinates
+-- correlated at a child, but allow independent observations at siblings.
+private abbrev Joint := List Point
+
+private def key (pt : Joint) := pt.map Point.value
+
+private def tails (pt : Joint) := pt.flatMap Point.tails
+
+private def childName (i : Nat) (x : String) := s!"{x}_at{i}"
+
+private def atChild (i : Nat) (pt : Joint) : List Expr :=
+  (key pt).map fun v => (tails pt).foldl (fun e (_,x,_) =>
+    replace (.global x) (.global (childName i x)) 0 e) v
 
 private structure Edge where
   branch : Nat
-  fromPoint : Option Expr
+  inputs : List Joint
   args : List Expr
-  dest : Point
+  dest : Joint
   payload : List Expr
 
--- Least forward closure. A forgotten field is an open variable, never a
--- sample. Classification succeeds only when every retained field reduces.
-private def close (points : List Point) (bs : List Branch) : Err (List Point × List Edge) := do
-  let mut live := []
+-- Partition by the first child reached on the last round. Each combination
+-- is evaluated once, including nullary branches on the initial round.
+private def frontier (old fresh : List Joint) (width : Nat) (initial : Bool) :
+    Err (List (List Joint)) := do
+  if initial then return if width == 0 then [[]] else []
+  let mut rows := []
+  for i in List.range width do
+    let domains := List.replicate i old ++ [fresh] ++ List.replicate (width-i-1) (old ++ fresh)
+    rows := rows ++ (← product domains)
+    if rows.length > 12000 then throw "work limit"
+  return rows
+
+private def close (domains : List (List Point)) (bs : List Branch) : Err (List Joint × List Edge) := do
+  let mut old := []
+  let mut fresh := []
   let mut edges := []
-  let mut todo := [none]
   let mut fuel := 12000
-  for _ in List.range (points.length+1) do
-    if todo.isEmpty then break
+  for round in List.range 257 do
     let mut more := []
-    for u in todo do
-      for (b,i) in bs.zipIdx do
-        unless b.previous.isSome == u.isSome do continue
-        let body := match u with
-          | some v => replace (.global ":previous") v 0 b.body
-          | none => b.body
+    for (b,i) in bs.zipIdx do
+      for inputs in ← frontier old fresh b.previous.length (round == 0) do
+        let mut body := b.body
+        for (pt,j) in inputs.zipIdx do
+          for (v,k) in (atChild j pt).zipIdx do
+            body := body.map (replace (previousKey j k) v 0)
         for args in ← product (b.splits.map Split.domain) do
           if fuel == 0 then throw "work limit"
           fuel := fuel-1
-          let value ← specialize b.splits args body
-          let some (dest,payload) := classify points value |
-            throw (reason points s!"{b.pattern} does not determine the finite fields")
-          unless live.any (fun x : Point => x.value == dest.value) do
-            live := live ++ [dest]
-            more := some dest.value :: more
-          edges := Edge.mk i u args dest payload :: edges
-    todo := more
-  if live.isEmpty then throw "no starting case"
-  return (live,edges.reverse)
+          let parts ← (domains.zip body).mapM fun (points,e) => do
+            let value ← specialize b.splits args e
+            let some part := classify points value |
+              throw (reason domains.flatten s!"{b.pattern} does not determine the finite fields")
+            return part
+          let dest := parts.map Prod.fst
+          unless (old ++ fresh ++ more).any (fun x => key x == key dest) do
+            more := more ++ [dest]
+          edges := Edge.mk i inputs args dest (parts.flatMap Prod.snd) :: edges
+    old := old ++ fresh
+    fresh := more
+    if fresh.isEmpty then break
+  if old.isEmpty then throw "no starting case"
+  return (old,edges.reverse)
 
-private def statement (s : Context) (g : Goal) (f : Focus) (pre : String) : Err (String × String × Nat × Nat) := do
-  let points ← domainOf s.toSignature f.resultType pre
-  let focus ← compute (← expression s f.term)
-  let bs ← branches s g f points pre focus
-  let (live,edges) ← close points bs
+-- The finite condition evaluator handles equations, relations and products.
+-- An existential may also need an arbitrary (forgotten) field as witness.
+private def conclude (s : Signature) (ws : List String) (t : Expr) : Err (Option Evidence) := do
+  if ws.isEmpty then return ← explain s t
+  let mut rest := t
+  for x in ws do
+    let .sigma _ _ _ b := rest | throw "expected a witness"
+    rest ← compute (subst [.global x] b)
+  if let .fam k ix := rest then
+    if isEq k then
+      let b::a::_ := ix.reverse | throw "malformed equality"
+      if let some env := unify ws [] a b then
+        if let some vs := ws.mapM (fun x => env.lookup x) then
+          return some {source := "(" ++ ", ".intercalate (vs.map s.text ++ ["refl"]) ++ ")"}
+      return none
+  return (← s.values t).head?.map fun e => {source := s.text e}
+
+private def statement (s : Context) (g : Goal) (input : Param) (fs : List Focus)
+    (pre : String) : Err (String × String × Nat × Nat) := do
+  let domains ← fs.zipIdx.mapM fun (f,i) => domainOf s.toSignature f.resultType s!"{pre}c{i}_"
+  let count := domains.foldl (fun n d => n*d.length) 1
+  if count > 256 then throw "work limit"
+  let focus ← fs.mapM fun f => do compute (← expression s f.term)
+  let bs ← branches s g input fs domains pre focus
+  let (live,edges) ← close domains bs
   let rel := "Reach" ++ pre.capitalize
-  let ctor := fun v => rel ++ "At" ++ toString (live.findIdx (fun pt => pt.value == v))
+  let ctor := fun v => rel ++ "At" ++ toString (live.findIdx (fun pt => key pt == key v))
   let inv := pre ++ "holds"
-  let params := g.law.params.filter fun p => (f.term.refs []).contains p.name
+  let params := g.law.params.filter fun p => fs.any fun f => (f.term.refs []).contains p.name
   let args := params.map Param.name
-  let proof := fun (u : String) => app inv (args.map fun x => if x == f.input.name then u else x)
-  let relation := fun r => app rel [r]
+  let proof := fun (u : String) => app inv (args.map fun x => if x == input.name then u else x)
   let ctors := live.map fun pt =>
-    let fields := pt.tails.map fun (_,x,t) => x ++ ": " ++ t
-    app (ctor pt.value) fields ++ ": " ++ relation (s.text pt.value) ++ "; "
-  let data := "data " ++ rel ++ "(r: " ++ f.resultType ++ ") { " ++ String.join ctors ++ "}\n"
-  let pattern := fun (pt : Point) => app (ctor pt.value) (pt.tails.map fun (_,x,_) => x)
+    let fields := (tails pt).map fun (_,x,t) => x ++ ": " ++ t
+    app (ctor pt) fields ++ ": " ++ app rel ((key pt).map s.text) ++ "; "
+  let indices := fs.zipIdx.map fun (f,i) => s!"{pre}r{i}: {f.resultType}"
+  let data := "data " ++ app rel indices ++ " { " ++ String.join ctors ++ "}\n"
+  let patternAt := fun (pt : Joint) (rename : String → String) =>
+    app (ctor pt) ((tails pt).map fun (_,x,_) => rename x)
   let arms ← bs.zipIdx.mapM fun (b,i) => do
     let rows := edges.filter (·.branch == i)
-    let renderAt := fun v => dispatch (b.splits.map Split.subject)
-      ((rows.filter (·.fromPoint == v)).map fun e =>
-        (e.args.map s.text,app (ctor e.dest.value) (e.payload.map s.text)))
-    let body ← match b.previous with
-      | none => renderAt none
-      | some x => do
-        let choices ← live.mapM fun pt => do return (pattern pt,← renderAt (some pt.value))
-        pure (casesOn (proof x) choices)
+    let subjects := b.previous.map proof ++ b.splits.map Split.subject
+    let body ← dispatch subjects (rows.map fun e =>
+      let pats := e.inputs.zipIdx.map fun (pt,j) => patternAt pt (childName j)
+      (pats ++ e.args.map s.text,app (ctor e.dest) (e.payload.map s.text)))
     return (b.pattern,body)
   let params := params.map fun q => q.name ++ ": " ++ ty q
-  let lemma_ := "law " ++ app inv params ++ ": " ++ relation f.term.text ++ " { " ++
-    casesOn f.input.name arms ++ " }\n"
-  let abstract_ := fun e => do
-    let t ← compute (← expression s e)
-    pure (replace focus (.global ":previous") 0 t)
-  let a ← abstract_ g.left
-  let b ← abstract_ g.right
-  let ds ← splits s.toSignature g.law.params [a,b]
+  let terms := fs.map fun f => f.term.text
+  let lemma_ := "law " ++ app inv params ++ ": " ++ app rel terms ++ " { " ++
+    casesOn input.name arms ++ " }\n"
+  let abstract_ := fun (e : Expr) => focus.zipIdx.foldl
+    (fun a (x,i) => replace x (previousKey 0 i) 0 a) e
+  let goal_ := abstract_ g.conclusion
+  let hs := g.premises.map fun (h,t) => (h,abstract_ t)
+  let ds ← splits s.toSignature g.law.params (goal_ :: hs.map Prod.snd)
   let cases ← product (ds.map Split.domain)
   if cases.length * live.length > 12000 then throw "work limit"
   let finish ← live.mapM fun pt => do
-    -- Try the open goal first, keeping any irrelevant arguments symbolic.
-    let atPoint := fun e => replace (.global ":previous") pt.value 0 e
-    if let some h := witnessText s.toSignature g (← compute (atPoint a)) (← compute (atPoint b)) then
-      return (pattern pt,h)
+    let atPoint := fun e => (key pt).zipIdx.foldl
+      (fun a (v,i) => replace (previousKey 0 i) v 0 a) e
     let rows ← cases.mapM fun xs => do
-      let inst := fun e => specialize ds xs (atPoint e)
-      let some h := witnessText s.toSignature g (← inst a) (← inst b) |
-        throw (reason points "the reachable observations do not imply the goal")
-      return (xs.map s.text,h)
-    return (pattern pt,← dispatch (ds.map Split.subject) rows)
-  return (data ++ lemma_,casesOn (proof f.input.name) finish,live.length,points.length)
+      let eval := fun e => specialize ds xs (atPoint e)
+      let some h ← implication s.toSignature hs eval (fun _ => do
+          conclude s.toSignature g.witnesses (← eval goal_)) |
+        throw (reason domains.flatten "a reachable tuple satisfies the premises but the conclusion could not be established")
+      return (xs.map s.text,h.source)
+    return (patternAt pt id,← dispatch (ds.map Split.subject) rows)
+  return (data ++ lemma_,casesOn (proof input.name) finish,live.length,count)
 
 private def context (all : List Module) (w : World) : Option Context := do
   let [m] := all | none
@@ -339,22 +406,33 @@ private def context (all : List Module) (w : World) : Option Context := do
 
 def propose (all : List Module) (w : World) : Err (Option (String × List String)) := do
   let some s := context all w | return none
+  let s ← withBodies s
   let sourceText := s.i.spec.text
   if sourceText.length > 64000 then throw "work limit"
   let mut notes := []
   let mut proofs := []
   let mut proven := []
   for (l,j) in s.i.laws.zipIdx do
-    let some g := goal s l | return none
-    if g.left.text == g.right.text then
+    let g ← goal s l
+    if reflexive g.conclusion then
       proofs := proofs ++ [define l "refl"]
       continue
-    let key := (l.params.map Param.name, (l.out.map Syn.text).getD "")
+    let key := (l.params.map Param.name, l.params.map ty, (l.out.map Syn.text).getD "")
     if let some k := proven.lookup key then
       proofs := proofs ++ [define l (app k key.1)]
       continue
-    let candidates := focuses s g
-    if candidates.isEmpty then return none
+    let reads := (focuses s g).foldl (fun (xs : List Focus) f =>
+      if xs.any (fun a => a.input.name == f.input.name && a.term.text == f.term.text) then xs else xs ++ [f]) []
+    -- A producer inside an observation need not be retained itself.
+    -- Try the outer calls first, then the joint tuple if both are required.
+    let candidates := l.params.flatMap fun v => Id.run do
+      let fs := reads.filter fun f => f.input.name == v.name
+      if fs.isEmpty then return []
+      let outer := fs.filter fun f => !fs.any fun other =>
+        (calls other.term).drop 1 |>.any fun e => e.text == f.term.text
+      if outer.length == fs.length then return [(v,fs)]
+      return [(v,outer),(v,fs)]
+    if candidates.isEmpty then throw s!"{l.name}: no visible recursive observation"
     let mut got := none
     let mut failure := ""
     -- Neither the induction hypothesis nor its pattern variables may
@@ -364,10 +442,10 @@ def propose (all : List Module) (w : World) : Err (Option (String × List String
       unless sourceText.contains pre || sourceText.contains ("Reach" ++ pre.capitalize) do break
       pre := pre ++ "_"
     if candidates.length > 32 || notes.length ≥ 16 then throw s!"{l.name}: work limit"
-    for f in candidates do
-      match statement s g f pre with
+    for (v,fs) in candidates do
+      match statement s g v fs pre with
       | .ok (aux,body,n,m) =>
-        got := some (aux,body,s!"{l.name}: {n} of {m} tuples in the invariant for {f.term.text}")
+        got := some (aux,body,s!"{l.name}: {n} of {m} tuples in the invariant for {", ".intercalate (fs.map fun f => f.term.text)}")
         break
       | .error e =>
         if e == "work limit" then throw s!"{l.name}: {e}"
