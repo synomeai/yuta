@@ -159,3 +159,8 @@ for specs, left, right, a, b in [
     program(base + specs + left + right, error="Specs are filled in a circle")
 program("Spec S { data B { T; } law a: T == T; law b: T == T; } Proof P : S { law a { b } law b { a } }",
         error="calls itself through others")
+
+# 使われなかった仮定の型も、先に接続した関数を使っている。
+program("""Spec X { data N { Z; } fn id(n: N): N { n } fn a: N; law b: id(Z) == Z; }
+Spec S { use X; fn f: N; } Impl I : S { use X; fn f { a } }""",
+        says="checked, open: X.a, X.b")

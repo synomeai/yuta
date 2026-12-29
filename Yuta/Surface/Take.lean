@@ -125,7 +125,10 @@ def linkTerm (w : World) (e : Elaborator) (l : Linking) (k : String) (b : Binder
     let base := if used.tps.isEmpty then k else (k.splitOn "[").head!
     -- 外部の仕様で初めて現れた穴にも核の位置を与える。
     -- 後続の部品は同じ位置に対して型と使用条件を照合する。
-    if !l.single && l.out.assume && !l.out.fns.any (·.1 == base) then
+    -- 名前だけが先に届いた場合もある。埋める部品がなく、核にもまだ
+    -- 位置がなければ、検査済みの型を使う。ここで原文を展開し直さない。
+    if !l.single && l.out.assume && !l.out.env.kernel.level.contains k &&
+        !l.out.fillers.any (fun (owner,_) => base.startsWith (owner ++ ".")) then
       let ty := expand l.out.defs (l.names.act b.ty)
       let env ← (l.out.env.constant k b.mode ty).mapError (.untyped k ·)
       return {to l k with out := {l.out with env}, fills := some k::l.fills}
