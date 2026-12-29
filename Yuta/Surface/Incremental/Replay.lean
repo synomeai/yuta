@@ -47,11 +47,11 @@ abbrev Hints := Std.HashMap String Hint
 
 def hints (w : World) : Hints := Id.run do
   let globals : Std.HashMap String UK2.Source := Std.HashMap.ofList (w.env.globals.map fun g => (g.name,g.source))
-  let mut after := w.env.kernel
+  let mut after := w.env.kernel.snapshot
   let mut certs : Std.HashMap String OneContext.ClosedItem := {}
   for (i,_,before) in w.env.log do
     if let .const name .. := i then
-      if let some c := after.module.closedItem? then certs := certs.insert name c
+      if let some c := after.last () then certs := certs.insert name c
     after := before
   let mut out : Hints := {}
   for (k,e) in w.fns do

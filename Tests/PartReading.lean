@@ -18,13 +18,13 @@ def partsOnly (all : List Module) (b : Built) : Err Unit := Reread.everything al
 def linkAll (change : Linking → Linking) (w out : World) : Err Linking := do
   let made := w.env.log.reverse.map (·.1)
   let some kernel := out.env.kernel.adopt ⟨_,w.env.kernel.log⟩ | throw "types"
-  let out := {out with env := {out.env with kernel}}
+  let out := {out with env := out.env.reset kernel}
   let l ← made.foldlM (init := {out}) fun l i => match i with
     | .data k share hole f _ => (linkType w ⟨check,synth,demand⟩ l k share hole f).mapError Refusal.show
     | .const k b body => (linkTerm w ⟨check,synth,demand⟩ l k b body).mapError Refusal.show
   let l := change l
   let some kernel := l.out.env.kernel.link w.env.kernel l.fills l.names.name l.names.act | throw "the kernel refuses"
-  return {l with out := {l.out with env := {l.out.env with kernel}}}
+  return {l with out := {l.out with env := l.out.env.reset kernel}}
 
 /-- The program again, with a changed linking of the part `n`. -/
 def relink (b : Built) (n : Nat) (change : Linking → Linking) (after : World → World := id) : Err Built := do
