@@ -39,6 +39,30 @@ def check_wide(d):
             assert got == [n % 2**64 for n in want], (x, cmd[0], got)
 
 
+def check_sorts(d):
+    """A match on a known constructor of one of two types that mention each other."""
+    from build_scale import build, timed
+    src, out = d / "Sorts.yuta", d / "sorts"
+    src.write_text("""Library Sorts { use Word;
+      data Up { Top; Down(Low); }
+      data Low { Floor; Lift(U64,Up); }
+      fn up(v: Up): U64 { match v { Top => 2; Down(w) => low(w); } }
+      fn low(w: Low): U64 { match w { Floor => 1; Lift(p,v) => sub(p,up(v)); } }
+      fn floor(x: U64): Low { Floor }
+      fn lift(x: U64): Low { Lift(x,Top) }
+      fn all(x: U64): (U64,(U64,U64)) {
+        (up(Down(Lift(x,Down(Lift(9,Top))))),
+          (match floor(x) { Floor => 1; Lift(v,r) => sub(2,v); },
+            match lift(x) { Floor => 1; Lift(v,r) => sub(v,2); })) }
+    }""")
+    build(bin_dir / "yuta", ["Examples/Word/Word.yuta", src], "Sorts.all", out)
+    for x in [0, 7, 2**64-1]:
+        want = f"({(x-7) % 2**64}, (1, {(x-2) % 2**64}))"
+        for cmd in ([bin_dir/"yuta", "run", "Examples/Word/Word.yuta", src, "--", "Sorts.all", str(x)], [out, str(x)]):
+            got = timed(cmd)[2].strip().replace("((", "(").replace("))", ")")
+            assert got.replace("(", "").replace(")", "") == want.replace("(", "").replace(")", ""), (x, got)
+
+
 def check_inline(binary, d):
     # 1024 constructors, but only ten doublings in the source.
     from build_scale import build, source, timed
@@ -104,6 +128,7 @@ with tempfile.TemporaryDirectory(dir=root / ".work") as tmp:
     d = Path(tmp)
     check_inline(bin_dir/"yuta", d)
     check_wide(d)
+    check_sorts(d)
     run("lake", "env", "lean", "--run", "Tests/PoolCalls.lean", d)
     run(bin_dir/"yuta-wasm", d/"switch", "Tests/Host/Switch.yuta", "--", "Switch.two", "Switch.three")
     run(bin_dir/"yuta-wasm", d/"probe", *word, "Tests/Host/Row.yuta",

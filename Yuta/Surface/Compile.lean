@@ -932,7 +932,17 @@ def elim (depth : Nat) (g : List Sym) (base : Nat) (k : String) (routes : List (
   let again := routes.any (·.any id)
   -- The function of a recursion is for every value of the type.
   let any := match x with | .node t .. => if again then .dyn t [] else x | _ => x
-  let (live,r) ← typeAlong deep 30 g base m (ix ++ any::st)
+  let (live,r) ← try typeAlong deep 30 g base m (ix ++ any::st) catch err =>
+    -- Value indices are erased from the layout. For a known constructor
+    -- its result still determines closed indices (e.g. a mutual sort).
+    -- A recursive motive must work for every constructor.
+    let .node _ j _ := x | throw err
+    if again || err != "types with two layouts" then throw err
+    let some row := fam.rows[j]? | throw err
+    let exactIx := (row.result.zip ix).map fun (e,v) => match e with
+      | .intro d i [] => Sym.node (.data d []) i []
+      | _ => v
+    typeAlong deep 30 g base m (exactIx ++ any::st)
   -- The index and the subject belong to the motive.
   let st ← (st.zip (live.drop (live.length-st.length))).mapM fun (x,live) => force deep live x
   if r == .univ then return .type (← typeMatch deep 30 (.mk g base k routes m bs 0) x st).2
