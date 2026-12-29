@@ -23,7 +23,7 @@ def f := body.plain
 def sig : Signature := ⟨[some "P"],[some "P"]⟩
 def cert : Certificate := match localPlan ts 0 f sig with
   | .ok d => d
-  | .error _ => ⟨[],⟨[]⟩,by simp,by simp⟩
+  | .error _ => ⟨[],⟨[]⟩,by simp,by simp,by simp⟩
 theorem accepted : localPlan ts 0 f sig = .ok cert := by rfl
 
 def a : Facts := {roots := [(0,.cell "P")],log := [.put 0]}
@@ -55,8 +55,8 @@ theorem vis {b : Facts} {row : Row} (fields : b.fields = one.fields) (len : row.
       exact ⟨1,rfl,rfl,by decide,by omega⟩
     · simp [beq_eq_false_iff_ne.mpr second] at h
 
-theorem typed : Program ts cert.plan a .free (tasks (f.code,f.last)) := by
-  refine .tag (b := opened) (key := "P") (rows := rows) rfl (by decide) rfl rfl rfl
+theorem typed : Program ts a .free (tasks (f.code,f.last)) := by
+  refine .tag (b := opened) (key := "P") (rows := rows) rfl (by decide) rfl rfl
     (by simp [FreshName,a]) (by decide) rfl ?_
   refine .choose rfl rfl ?_
   intro j row code ys b hit branch ok
@@ -88,14 +88,13 @@ theorem typed : Program ts cert.plan a .free (tasks (f.code,f.last)) := by
   | j+2 => simp [rows] at hit
 
 example {c : Path.Context} {api : Interface} {s : State} {ns : Bank} {fault : Fault}
-    (plan : c.plan = cert.plan) (info : c.info = ts.info) (calls : Calls api c.invoke)
+    (plan : c.plan = cert.plan) (info : c.info = ts.info) (calls : CallEffects api c.invoke)
     (entry : Good s.heap) (clean : s.tickets = []) (back : Backed s.heap ns)
     (reg : c.plan.sizes ⊆ s.heap.sizes) (constants : BoundedConstants ts.defs s.heap.start)
     (words : Bounds s) (input : Forest ts.defs (view s) a ns) :
     ¬ Fails c f s (.violation fault) := by
-  refine Rows.safe_body accepted plan info ?_ (populated_of_check (n := 10) rfl)
+  refine Rows.safe_body accepted plan info (populated_of_check (n := 10) rfl)
     calls entry clean back reg constants words (a := a) rfl ?_ input
-  · rw [plan]; exact check_uniform (fuel := 10) rfl
-  · rw [plan]; exact typed
+  · exact typed
 
 end SwapChildren

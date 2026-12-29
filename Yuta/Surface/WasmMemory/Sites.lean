@@ -40,7 +40,9 @@ theorem validate_inv {logs : List (List Event)} {c : Certificate}
     rw [reduce] at e
     split at e
     · split at e
-      · cases e; exact ⟨rfl,rfl⟩
+      · split at e
+        · contradiction
+        · cases e; exact ⟨rfl,rfl⟩
       · contradiction
     · contradiction
 
@@ -78,7 +80,7 @@ theorem collect_events {es : List Event} {ss out : List ParkSite}
   | cons x es ih =>
     rw [List.forIn_cons] at e
     cases x with
-    | put | take =>
+    | put | take | lookAt =>
       obtain ⟨u,v⟩ := ih (ss := ss) e
       exact ⟨u,by simpa using v⟩
     | openCell a =>

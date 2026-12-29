@@ -1,11 +1,11 @@
 import Yuta.Surface.WasmMemory.Branches
-import Yuta.Surface.WasmMemory.NoFault
+import Yuta.Surface.WasmMemory.Contracts
 import Yuta.Surface.IRCheck
 open Surface.Wasm Memory Memory.Path Pool
 namespace CallBoundary
 
 -- The checked callee really is an unpack body. The abstract invoke below
--- has no obligation in Calls to return the payload of that body.
+-- has no obligation in CallEffects to return the payload of that body.
 def owned := IR.Kind.data "T" true
 def fnTy := IR.Kind.clo "C"
 def callee : IR.Info := {
@@ -23,7 +23,7 @@ def clo : Body := ⟨0,0,4,[.set 0 (.make [.const 0,.const 42] (some "T")),
 def bogus : Invoke := fun h _ => .ok (h,[(123,0)])
 def api : Interface := ⟨⟨fun _ _ => [],fun _ _ => [],fun _ _ _ => False⟩,
   fun _ _ => True, fun ns _ _ => ns⟩
-theorem satisfies : Calls api bogus := by
+theorem satisfies : CallEffects api bogus := by
   constructor
   · constructor
     · intro s req t ys g e; cases e; exact ⟨g,.refl _⟩
@@ -37,7 +37,6 @@ theorem satisfies : Calls api bogus := by
   | .ok cert =>
     let c : Path.Context := ⟨ty.info,cert.plan,bogus,{}⟩
     let s : State := {heap := initial 1 0 cert.plan.sizes (fun _ => word 0)}
-    checkBody ty clo ⟨[],[]⟩ cert.plan 8 &&
     match build s 0 [0,42] {} with
     | .ok a => match build a 1 [0,a.val 0] {} with
       | .ok b => match call c b [2] ⟨0,[(b.val 1,0),(0,0)],true⟩ (some 1) with
@@ -54,7 +53,7 @@ theorem satisfies : Calls api bogus := by
   | _ => false
 def cert : Certificate := match localPlan ty 1 clo ⟨[],[]⟩ with
   | .ok d => d
-  | .error _ => ⟨[],⟨[]⟩,by simp,by simp⟩
+  | .error _ => ⟨[],⟨[]⟩,by simp,by simp,by simp⟩
 def ctx : Path.Context := ⟨ty.info,cert.plan,bogus,{}⟩
 def start : State := {heap := initial 1 0 cert.plan.sizes (fun _ => word 0)}
 def first := (build start 0 [0,42] {}).toOption.getD start
@@ -62,7 +61,6 @@ def second := (build first 1 [0,first.val 0] {}).toOption.getD start
 def req : Request := ⟨0,[(second.val 1,second.gen 1),(0,0)],true⟩
 def released := (call ctx second [2] req (some 1)).toOption.getD start
 theorem accepted : localPlan ty 1 clo ⟨[],[]⟩ = .ok cert := by rfl
-theorem uniform : UniformSites ty clo ⟨[],[]⟩ ctx.plan := check_uniform (fuel := 9) rfl
 theorem good : Good start.heap := initial_good 1 0 cert.plan.sizes (fun _ => word 0) (by decide)
 theorem fails : Fails ctx clo start (.violation .bounds) := by
   refine ⟨released, [.ins (.set 3 (.tag (.var 2))),.last (.give [])], ?_, .set rfl⟩
@@ -72,9 +70,28 @@ theorem fails : Fails ctx clo start (.violation .bounds) := by
 theorem impossible (label : Label) (typed : Typing ty ctx api label) :
     ¬ label {} (tasks (clo.code,clo.last)) (view start) [] := by
   intro init
-  apply no_violation accepted rfl rfl uniform (populated_of_check (n := 8) rfl)
+  apply no_violation accepted rfl rfl (populated_of_check (n := 8) rfl)
     typed satisfies good rfl (ns := []) ⟨by simp,by simp⟩ (List.Subset.refl _) _ fails
   intro a e
   change Except.ok ({} : Facts) = Except.ok a at e
   cases e; exact init
+-- The new contract rejects this implementation even for one capture.
+theorem rejected (D : LinearIR.Layout) :
+    ¬ LinearIR.Calls D ⟨[],[(word 0,1)]⟩ api bogus := by
+  intro h
+  let x : Cell := ⟨first.val 0,first.gen 0,true,[word 0,word 42]⟩
+  have live : Resides first.heap x := by
+    refine ⟨⟨by decide,rfl,by decide⟩,rfl,fun _ _ => rfl,?_⟩
+    intro i w e
+    match i with
+    | 0 | 1 => cases e; rfl
+    | _+2 => contradiction
+  have firstGood : Good first.heap := by
+    have made := make_safe (xs := [0,42]) good (by decide) (by decide) true {}
+    have eq : make start.heap true [0,42] {} = .ok first.heap (first.val 0) := by rfl
+    rw [eq] at made
+    exact made.1.1
+  have bad := (h.unpacked (word 0) 1 (by simp)).reply first.heap x [word 42] (0,0)
+    first.heap [(123,0)] firstGood live rfl rfl rfl
+  contradiction
 end CallBoundary

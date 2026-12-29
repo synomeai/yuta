@@ -104,7 +104,7 @@ theorem transfer_set {v : Nat} {e : Exp} {rest : List Task}
       simp only [update,view,Path.bind,put_at]
       exact ⟨back.make good d valid,make_sizes d⟩
 
-theorem transfer_bank (calls : Calls api c.invoke) (good : Good s.heap)
+theorem transfer_bank (calls : CallEffects api c.invoke) (good : Good s.heap)
     (back : Backed s.heap ns) (need : Needs api (view s) ns a k)
     (one : Step c s k u l) (auditOK : audit ts a s k = .ok b) :
     Transferred c api s ns k u := by
@@ -164,7 +164,7 @@ theorem transfer_bank (calls : Calls api c.invoke) (good : Good s.heap)
     rw [(assign_eq _ _ _).1]
     exact ⟨back,rfl⟩
 
-theorem corresponds_next (typed : Typing ts c api mark) (calls : Calls api c.invoke)
+theorem corresponds_next (typed : Typing ts c api mark) (calls : CallEffects api c.invoke)
     (inv : Corresponds c mark a k s ns)
     (one : Step c s k u l) (ok : audit ts a s k = .ok b) :
     ∃ more, Corresponds c mark b l u more := by

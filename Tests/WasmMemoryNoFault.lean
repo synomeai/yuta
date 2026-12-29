@@ -14,13 +14,13 @@ def f := code.plain
 def sig : Signature := ⟨[some "T"],[none]⟩
 def cert : Certificate := match localPlan ts 0 f sig with
   | .ok d => d
-  | .error _ => ⟨[],⟨[]⟩,by simp,by simp⟩
+  | .error _ => ⟨[],⟨[]⟩,by simp,by simp,by simp⟩
 theorem accepted : localPlan ts 0 f sig = .ok cert := by rfl
 
 def api : Interface := ⟨⟨fun _ _ => [],fun _ _ => [],fun _ _ _ => False⟩,
   fun _ _ => False,fun ns _ _ => ns⟩
 def c : Path.Context := ⟨ts.info,cert.plan,fun h _ => .error (.trap h),{}⟩
-theorem calls : Calls api c.invoke := by
+theorem calls : CallEffects api c.invoke := by
   constructor
   · constructor <;> intros <;> contradiction
   · intro _ _ _ _ _ e; contradiction
@@ -90,7 +90,7 @@ example (fault : Fault) : ¬ Fails c f s (.violation fault) := by
   rw [made] at effect
   have empty : Backed h [] := ⟨by simp,by simp⟩
   have back : Backed s.heap [x] := empty.make good made effect
-  refine no_violation accepted rfl rfl (check_uniform (fuel := 3) rfl) pop typed calls
+  refine no_violation accepted rfl rfl pop typed calls
     (make_frame good made).1 rfl back ?_ ?_
   · exact fun _ m => m
   · intro b e

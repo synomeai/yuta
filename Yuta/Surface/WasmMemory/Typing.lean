@@ -21,7 +21,7 @@ structure Interface where
 
 -- CallSpec constrains success only. Require totality up to traps on the
 -- callee's declared domain and backing for its returned resources.
-structure Calls (api : Interface) (invoke : Invoke) : Prop where
+structure CallEffects (api : Interface) (invoke : Invoke) : Prop where
   success : CallSpec api.boundary invoke
   unpack : Unpack invoke
   sizes : ∀ {h req t ys}, invoke h req = .ok (t,ys) → t.sizes = h.sizes

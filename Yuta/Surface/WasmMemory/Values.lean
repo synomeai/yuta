@@ -10,13 +10,15 @@ structure Layout where
 
 inductive Kind where
   | num
+  | tree (key : String)
   | shared (key : String)
   | imm (key : String)
   | box (key : String) (j : Word) (child : Kind)
   | clo (j : Word) (child : Kind)
+  deriving DecidableEq
 
 def Kind.field : Kind → Option String
-  | .imm key | .box key .. => some key
+  | .tree key | .imm key | .box key .. => some key
   | _ => none
 
 def Kind.root : Kind → Option Root
@@ -42,6 +44,7 @@ inductive Shared (D : Layout) (start : Nat) (ss : Bank) : String → Nat → Pro
       Shared D start ss key x.ptr
 
 inductive ValueAt (D : Layout) (start : Nat) (ss : Bank) : Kind → Nat → Bank → Prop where
+  | tree {key p xs} (h : Tree D.defs start (.cell key) p xs) : ValueAt D start ss (.tree key) p xs
   | num {n} : ValueAt D start ss .num n []
   | shared {key p} (graph : Shared D start ss key p) : ValueAt D start ss (.shared key) p []
   | imm {key j} (small : j < start) (empty : Pool.immediate D.defs key j = true) :
@@ -74,6 +77,7 @@ theorem toChild {w : Word} (ok : Storable k) (t : Projects D.defs start k w.val 
 
 theorem ValueAt.project (v : ValueAt D start ss k p xs) : Projects D.defs start k p xs := by
   induction v with
+  | tree h => exact h
   | num | shared => rfl
   | imm l e => exact Tree.imm l e
   | box a b _ ok data own _ ih =>

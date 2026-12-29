@@ -21,7 +21,7 @@ theorem arm_history {w : Operand} {count : Nat}
   · cases e; exact .refl _
 
 theorem scan_tag (e : scan ts a (.set v (.tag (.var r))) = .ok b) :
-    (a.scalar (.var r) = true ∧ b = a) ∨
+    (a.scalar (.var r) = true ∧ b = {a with log := .lookAt v :: a.log}) ∨
     ∃ key rows, a.roots.lookup r = some (.cell key) ∧ ts.defs.lookup key = some rows ∧
       b = {a.retire r (.openCell ⟨v,r,rows.map fun row => if row.isEmpty then 0 else row.length+1⟩)
         with opened := (v,r,rows)::a.opened} := by
@@ -45,7 +45,7 @@ theorem scan_history {i : Ins} (e : scan ts a i = .ok b) : History a b := by
   split at e
   · rename_i v r
     rcases scan_tag (ts := ts) (a := a) (v := v) (r := r) (b := b) e with z | z
-    · rw [z.2]; exact .refl _
+    · rw [z.2]; exact ⟨fun _ m => List.mem_cons_of_mem _ m,fun _ h => h⟩
     · obtain ⟨key,rows,_,_,rfl⟩ := z
       have h := retire_history a r (.openCell ⟨v,r,rows.map fun row => if row.isEmpty then 0 else row.length+1⟩)
       exact ⟨h.log,h.dead⟩

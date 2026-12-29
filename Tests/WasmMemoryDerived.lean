@@ -26,13 +26,13 @@ def f := body.plain
 def sig : Signature := ⟨[none],[some "Wrap"]⟩
 def cert : Certificate := match localPlan ts 0 f sig with
   | .ok d => d
-  | .error _ => ⟨[],⟨[]⟩,by simp,by simp⟩
+  | .error _ => ⟨[],⟨[]⟩,by simp,by simp,by simp⟩
 theorem accepted : localPlan ts 0 f sig = .ok cert := by rfl
 def D : LinearIR.Layout := ⟨ts.defs,fun _ _ _ => none⟩
 def api : Interface := ⟨⟨fun _ _ => [],fun _ _ => [],fun _ _ _ => False⟩,
   fun _ _ => False,fun ns _ _ => ns⟩
 def c : Path.Context := ⟨ts.info,cert.plan,fun h _ => .error (.trap h),{}⟩
-theorem calls : Calls api c.invoke := by
+theorem calls : CallEffects api c.invoke := by
   constructor
   · constructor <;> intros <;> contradiction
   · intro _ _ _ _ _ e; contradiction
@@ -50,7 +50,7 @@ def a5 : Facts := {a4 with roots := [(4,.cell "Leaf")],log := .put 4::a4.log}
 def a6 : Facts := {a5.barrier with roots := [(5,.cell "Wrap")],retired := 4::a5.retired, log := .put 5::.take 4::a5.log}
 def a7 : Facts := {a6 with roots := [(6,.cell "Wrap")],retired := 5::a6.retired, log := .put 6::.take 5::a6.log}
 
-theorem syntax_ok : Code D ts c.plan {} [] {} (.localAt 0 .num) (tasks (f.code,f.last)) := by
+theorem syntax_ok : Code D ts {} [] {} (.localAt 0 .num) (tasks (f.code,f.last)) := by
   have fresh : ∀ d, FreshName [] d := by simp [FreshName]
   have p : Packs D (word 0) .num (some "Leaf") l :=
     .box (rows := [[none]]) rfl rfl rfl rfl
@@ -58,7 +58,7 @@ theorem syntax_ok : Code D ts c.plan {} [] {} (.localAt 0 .num) (tasks (f.code,f
     .box (rows := [[some "Leaf"]]) rfl rfl rfl rfl
   refine .atom (b := a1) ⟨rfl,rfl⟩ (.pack p (fresh 1)) rfl ?_
   refine .atom (b := a2) ⟨rfl,rfl⟩ (.pack q (fresh 2)) rfl ?_
-  refine .atom (b := a3) ⟨rfl,rfl⟩ (.tag rfl (fresh 3) (by decide)) rfl ?_
+  refine .atom (b := a3) ⟨rfl,rfl⟩ (.tag (fresh 3) (by decide)) rfl ?_
   refine .choose (b := a4) (d := 4) (code := [.set 4 (.load (.var 2) 8),
     .set 5 (.make [.const 0,.var 4] (some "Wrap"))]) (ys := [.var 5])
     ⟨rfl,rfl⟩ rfl rfl (by decide) ?_
@@ -70,10 +70,9 @@ theorem syntax_ok : Code D ts c.plan {} [] {} (.localAt 0 .num) (tasks (f.code,f
 example (s : State) (g : Good s.heap) (clean : s.tickets = [])
     (size : 2 ∈ s.heap.sizes) (small : s.val 0 < modulus) (fault : Fault) :
     ¬ Fails c f s (.violation fault) := by
-  refine safe_body accepted rfl rfl (check_uniform (fuel := 10) rfl)
-    (populated_of_check (n := 10) rfl) rfl ?_ calls g clean
+  refine safe_body accepted rfl rfl
+    (populated_of_check (n := 10) rfl) rfl (abi := {}) (.empty calls) g clean
     (ns := []) ⟨by simp,by simp⟩ ?_ (a := {}) rfl syntax_ok ?_
-  · constructor <;> simp
   · change [2] ⊆ s.heap.sizes
     simpa using size
   · exact ⟨[],[],⟨by simp,by simp,by simp,[],.nil,by simp,by simp [Linear]⟩,
@@ -96,7 +95,7 @@ def reply (h : Heap) (req : Request) : List Value :=
 def api : Interface := ⟨⟨fun _ _ => [],fun _ _ => [],fun _ _ _ => False⟩,
   fun _ _ => True,fun ns _ _ => ns⟩
 def invoke : Invoke := fun h req => .ok (h,reply h req)
-theorem calls : Calls api invoke := by
+theorem calls : CallEffects api invoke := by
   constructor
   · constructor
     · intro s req t ys g e; cases e; exact ⟨g,.refl _⟩
@@ -107,16 +106,24 @@ theorem calls : Calls api invoke := by
   · intros; exact .inl ⟨_,_,rfl⟩
   · intro h ns req t ys g back _ _ e; cases e; exact back
 
-def abi : Targets := ⟨[1],[word 0]⟩
-theorem protocol : Protocol abi api invoke := by
-  constructor
-  · intro id _
-    exact ⟨fun _ _ => trivial,by intros; unfold invoke at *; simp_all [reply],fun _ _ => rfl⟩
-  · intro j _
-    refine ⟨fun _ _ _ _ _ _ => trivial,?_⟩
-    intro h x w arg t ys live data e
+def abi : Targets := ⟨[(1,[l],[l])],[(word 0,1)]⟩
+theorem protocol : Calls D abi api invoke := by
+  refine ⟨calls,?_,?_⟩
+  · intro id args result hit
+    simp [abi] at hit
+    obtain ⟨rfl,rfl,rfl⟩ := hit
+    refine ⟨fun _ => trivial,?_⟩
+    intro h ns vs spent t ys _ _ input lin e
     cases e
-    simp only [reply,Cell.ref,live.words 1 w (by simp [data])]
+    exact ⟨rfl,spent,input,fun _ m _ => m,fun _ m => .inl m,lin⟩
+  · intro j n hit
+    simp [abi] at hit
+    obtain ⟨rfl,rfl⟩ := hit
+    refine ⟨fun _ _ _ _ _ _ _ => trivial,?_⟩
+    intro h x ws arg t ys _ live data len e
+    obtain ⟨w,rfl⟩ := List.length_eq_one_iff.mp len
+    cases e
+    simp only [reply,Cell.ref,live.words 1 w (by simp [data]),List.map_cons,List.map_nil]
 
 def ts : Types := {
   defs := D.defs, fns := #[none,some ⟨[some "Leaf"],[some "Leaf"]⟩],
@@ -127,7 +134,7 @@ def f : Body := ⟨1,1,5,[.set 1 (.make [.const 0,.var 0] (some "Leaf")),
 def sig : Signature := ⟨[none],[some "Leaf"]⟩
 def cert : Certificate := match localPlan ts 0 f sig with
   | .ok d => d
-  | .error _ => ⟨[],⟨[]⟩,by simp,by simp⟩
+  | .error _ => ⟨[],⟨[]⟩,by simp,by simp,by simp⟩
 theorem accepted : localPlan ts 0 f sig = .ok cert := by rfl
 def c : Path.Context := ⟨ts.info,cert.plan,invoke,{}⟩
 def a1 := DerivedExample.a1
@@ -135,22 +142,22 @@ def a2 : Facts := {roots := [(2,.cell "Leaf")],retired := [1],log := [.put 2,.ta
 def a3 : Facts := {roots := [(3,.closure [some "Leaf"])],retired := [2,1],log := .put 3::.take 2::a2.log}
 def a4 : Facts := {roots := [(4,.cell "Leaf")],retired := [3,2,1],log := .put 4::.openCell ⟨4,3,[2]⟩::a3.log}
 
-theorem syntax_ok : Code D ts c.plan abi [] {} (.localAt 0 .num) (tasks (f.code,f.last)) := by
+theorem syntax_ok : Code D ts abi [] {} (.localAt 0 .num) (tasks (f.code,f.last)) := by
   have fresh : ∀ d, FreshName [] d := by simp [FreshName]
   have p : Packs D (word 0) .num (some "Leaf") l :=
     .box (rows := [[none]]) rfl rfl rfl rfl
   have q : Packs D (word 0) l none (.clo (word 0) l) := .clo rfl
   refine .atom (b := a1) ⟨rfl,rfl⟩ (.pack p (fresh 1)) rfl ?_
-  refine .atom (b := a2) ⟨rfl,rfl⟩ (.direct (by decide) (fresh 2)) rfl ?_
+  refine .atom (b := a2) ⟨rfl,rfl⟩ (.direct (out := l) (by decide) (fresh 2)) rfl ?_
   refine .atom (b := a3) ⟨rfl,rfl⟩ (.pack q (fresh 3)) rfl ?_
-  refine .atom (b := a4) ⟨rfl,rfl⟩ (.ptr (by decide) (fresh 4) (by decide) rfl) rfl ?_
+  refine .atom (b := a4) ⟨rfl,rfl⟩ (.ptr (by decide) (fresh 4) (by decide)) rfl ?_
   exact .give ⟨rfl,rfl⟩
 
 example (s : State) (g : Good s.heap) (clean : s.tickets = [])
     (size : 2 ∈ s.heap.sizes) (small : s.val 0 < modulus) (fault : Fault) :
     ¬ Fails c f s (.violation fault) := by
-  refine safe_body accepted rfl rfl (check_uniform (fuel := 8) rfl)
-    (populated_of_check (n := 8) rfl) rfl protocol calls g clean
+  refine safe_body accepted rfl rfl
+    (populated_of_check (n := 8) rfl) rfl protocol g clean
     (ns := []) ⟨by simp,by simp⟩ ?_ (a := {}) rfl syntax_ok ?_
   · change [2] ⊆ s.heap.sizes
     simpa using size
@@ -228,34 +235,34 @@ def f := body.plain
 def sig : Signature := ⟨[none],[none]⟩
 def cert : Certificate := match localPlan ts 0 f sig with
   | .ok d => d
-  | .error _ => ⟨[],⟨[]⟩,by simp,by simp⟩
+  | .error _ => ⟨[],⟨[]⟩,by simp,by simp,by simp⟩
 theorem accepted : localPlan ts 0 f sig = .ok cert := by rfl
 #guard widths cert.plan 2 1 == [2] && widths cert.plan 4 3 == []
 def source := LinearIR.Kind.shared "D"
 def a1 : Facts := {roots := [(1,.cell "H")], log := [.put 1]}
 def a2 : Facts := {a1.retire 1 (.openCell ⟨2,1,[2]⟩) with opened := [(2,1,[[none]])]}
 def a3 : Facts := {a2 with opened := [],fields := [(3,1,8,none)]}
+def a4 : Facts := {a3 with log := .lookAt 4 :: a3.log}
 
-theorem typed : Code D ts cert.plan {} [] {} (.localAt 0 source) (tasks (f.code,f.last)) := by
+theorem typed : Code D ts {} [] {} (.localAt 0 source) (tasks (f.code,f.last)) := by
   have fresh : ∀ d, FreshName [] d := by simp [FreshName]
   have p : Packs D (word 0) source (some "H") (.box "H" (word 0) source) :=
     .box (rows := [[none]]) rfl rfl rfl rfl
   refine .atom (b := a1) ⟨rfl,rfl⟩ (.pack p (fresh 1)) rfl ?_
-  refine .atom (b := a2) ⟨rfl,rfl⟩ (.tag rfl (fresh 2) (by decide)) rfl ?_
+  refine .atom (b := a2) ⟨rfl,rfl⟩ (.tag (fresh 2) (by decide)) rfl ?_
   refine .choose (b := a3) (d := 3) (code := [.set 3 (.load (.var 1) 8),
     .set 4 (.tag (.var 3))]) (ys := [.var 4]) ⟨rfl,rfl⟩ rfl rfl (by decide) ?_
   refine .atom (b := a3) ⟨rfl,rfl⟩ (.load (by decide) (fresh 3) (by decide)) rfl ?_
-  refine .atom (b := a3) ⟨rfl,rfl⟩ (.sharedField rfl (fresh 4) (by decide) (by decide)) rfl ?_
-  refine .copy (b := a3) ⟨rfl,rfl⟩ (fresh 5) (by decide) (by decide) rfl ?_
+  refine .atom (b := a4) ⟨rfl,rfl⟩ (.sharedField rfl (fresh 4) (by decide) (by decide)) rfl ?_
+  refine .copy (b := a4) ⟨rfl,rfl⟩ (fresh 5) (by decide) (by decide) rfl ?_
   exact .give ⟨rfl,rfl⟩
 
 example {c : Path.Context} {api : Interface} {s : State} {ns : Bank} {fault : Fault}
-    (plan : c.plan = cert.plan) (info : c.info = ts.info) (calls : Calls api c.invoke)
+    (plan : c.plan = cert.plan) (info : c.info = ts.info) (calls : CallEffects api c.invoke)
     (entry : Good s.heap) (clean : s.tickets = []) (back : Backed s.heap ns)
     (reg : c.plan.sizes ⊆ s.heap.sizes) (input : Local D (view s) ns [] 0 source) :
     ¬ Fails c f s (.violation fault) := by
-  refine safe_body accepted plan info ?_ (populated_of_check (n := 9) rfl)
-    rfl (abi := {}) (by constructor <;> simp) calls entry clean back reg (a := {}) rfl ?_ input
-  · rw [plan]; exact check_uniform (fuel := 9) rfl
-  · rw [plan]; exact typed
+  refine safe_body accepted plan info (populated_of_check (n := 9) rfl)
+    rfl (abi := {}) (.empty calls) entry clean back reg (a := {}) rfl ?_ input
+  · exact typed
 end SharedRead

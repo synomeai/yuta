@@ -2,8 +2,7 @@ import Yuta.Surface.WasmMemory.Audit
 namespace Surface.Wasm.Memory.Path
 open Pool
 
--- Static prefixes forget values and allow every switch arm. The extra
--- uniformity test inspects names only, never heap ownership or outcomes.
+-- Static prefixes forget values and allow every switch arm.
 inductive At (ts : Types) (f : Body) (sig : Signature) : Facts → List Task → Prop where
   | start {a} (e : Facts.bindRow {} (List.range f.params) sig.args = .ok a) :
       At ts f sig a (tasks (f.code,f.last))
@@ -62,15 +61,24 @@ def SiteLaw (ts : Types) (plan : PoolPlan) (a b : Facts) : List Task → Prop
       r ∉ ds ∧ Dead b r ∧ widths plan d r = [fields.length+1]
   | _ => True
 
-theorem site_law (unif : UniformSites ts f sig c.plan)
-    (prev : At ts f sig a k) (d : audit ts a s k = .ok b)
+theorem no_site {cert : Certificate} {es : List Event}
+    (m : es ∈ cert.logs) (read : Event.lookAt v ∈ es) (root : Nat) :
+    widths cert.plan v root = [] := by
+  have absent : cert.plan.sites.find? (fun x => x.tag == v && x.root == root) = none := by
+    apply List.find?_eq_none.mpr
+    intro x mem hit
+    simp at hit
+    exact cert.owned x mem es m (by rwa [hit.1])
+  simp [widths,absent]
+
+theorem site_law (scalar : ∀ v, Event.lookAt v ∈ b.log → ∀ r, widths c.plan v r = []) (d : audit ts a s k = .ok b)
     (record : ∀ site, Event.openCell site ∈ b.log →
       widths c.plan site.tag site.root = site.widths) : SiteLaw ts c.plan a b k := by
   unfold SiteLaw
   split
   · next v r rest =>
       rcases scan_tag (v := v) (r := r) (a := a) (ts := ts) (b := b) d with m | m
-      · exact .inl (unif a v r rest prev m.1)
+      · exact .inl (scalar v (by simp [m.2]) r)
       obtain ⟨key,rows,root,defs,rfl⟩ := m
       let site : ParkSite := ⟨v,r,rows.map fun row => if row.isEmpty then 0 else row.length+1⟩
       exact .inr ⟨key,rows,root,defs,removed a r (.openCell site),

@@ -12,8 +12,8 @@ def Slot (u : View) (ns : Bank) (r v j i : Nat) (w : Word) (fs : Option (List (N
 def layout (defs : Shapes) : Layout := ⟨defs,fun _ _ _ => none⟩
 
 def Payload (defs : Shapes) (u : View) (ns : Bank) (rs : List (Nat × Root))
-    (r v j : Nat) (row : Row) (fs : Option (List (Nat × Nat))) :=
-  ∃ xs ws, Stock (layout defs) u ns [] rs xs ∧ Children defs u.start row ws xs ∧
+    (r v j : Nat) (row : Row) (fs : Option (List (Nat × Nat))) (ss extra : Bank := []) :=
+  ∃ xs ws, Stock (layout defs) u ns ss rs (xs ++ extra) ∧ Children defs u.start row ws xs ∧
     ∀ i w, ws[i]? = some w → Slot u ns r v j i w fs
 
 variable {s t : State} {ns : Bank} {defs : Shapes} {rs : List (Nat × Root)}
@@ -41,8 +41,8 @@ theorem Slot.read (slot : Slot (view s) ns r v j i w (some (slots info v j)))
     rw [read_active (r := r) g ready h ptr gen root (by rwa [t,a]) (by rwa [t,a]) lt]
     exact congrArg (fun y : Word => Result.ok s.heap y.val) val
 
-theorem Payload.activate (h : Payload defs (view s) ns rs r v j row none) (info : IR.Info) :
-    Payload defs (view (Path.arm info s (.var v) j)) ns rs r v j row (some (slots info v j)) := by
+theorem Payload.activate {ss extra : Bank} (h : Payload defs (view s) ns rs r v j row none ss extra) (info : IR.Info) :
+    Payload defs (view (Path.arm info s (.var v) j)) ns rs r v j row (some (slots info v j)) ss extra := by
   obtain ⟨xs,ws,b,ch,loan⟩ := h
   refine ⟨xs,ws,b.keep rfl rfl (fun _ _ _ => ⟨rfl,rfl⟩),ch,?_⟩
   intro i w mem
@@ -62,13 +62,13 @@ def addField (rs : List (Nat × Root)) (d : Nat) : Option String → List (Nat �
   | none => rs
   | some key => (d,.cell key)::rs
 
-theorem Payload.load {k : Option String} {c : Context}
-    (h : Payload defs (view s) ns rs r v j row (some (slots info v j)))
+theorem Payload.load {ss extra : Bank} {k : Option String} {c : Context}
+    (h : Payload defs (view s) ns rs r v j row (some (slots info v j)) ss extra)
     (kind : row[i]? = some k) (decl : (d,i+1) ∈ slots info v j)
     (fresh : FreshName rs d) (ne : r ≠ d)
     (g : Good s.heap) (ready : Ready info s) (back : Backed s.heap ns)
     (ok : setExp c s d (.load (.var r) (8*(i+1))) = .ok t) :
-    Payload defs (view t) ns (addField rs d k) r v j (row.set i none) (some (slots info v j)) ∧
+    Payload defs (view t) ns (addField rs d k) r v j (row.set i none) (some (slots info v j)) ss extra ∧
     ∀ q, t.val q < modulus ∨ t.val q = s.val q := by
   obtain ⟨xs,ws,b,ch,loan⟩ := h
   have lt : i < ws.length := by rw [ch.length]; exact (List.getElem?_eq_some_iff.mp kind).choose

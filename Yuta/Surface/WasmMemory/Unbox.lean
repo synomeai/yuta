@@ -6,25 +6,31 @@ variable {ts : Types} {a b : Facts} {s t : State} {ns : Bank} {c : Context} {api
     {v r : Nat} {rows : List Row} {key : String} {tail : List Task} {ys : List Value}
 
 def Pending (defs : Shapes) (u : View) (ns : Bank) (rs : List (Nat × Root))
-    (r v : Nat) (rows : List Row) :=
-  ∃ row, rows[u.val v]? = some row ∧ Payload defs u ns rs r v (u.val v) row none
+    (r v : Nat) (rows : List Row) (ss extra : Bank := []) :=
+  ∃ row, rows[u.val v]? = some row ∧ Payload defs u ns rs r v (u.val v) row none ss extra
 
-theorem unbox
+theorem unbox {ss extra : Bank}
     (nd : (a.roots.map Prod.fst).Nodup) (root : a.roots.lookup r = some (.cell key))
     (shape : ts.defs.lookup key = some rows) (hit : widths c.plan v r = rowWidths rows)
     (fresh : FreshName a.roots v) (ne : r ≠ v)
-    (forest : Forest ts.defs (view s) a ns) (g : Good s.heap) (back : Backed s.heap ns)
+    (bank : Stock (layout ts.defs) (view s) ns ss a.roots extra) (g : Good s.heap) (back : Backed s.heap ns)
     (ok : setExp c s v (.tag (.var r)) = .ok t) :
     Pending ts.defs (view t)
       (update c.plan api (view s) ns (view t) ys (.ins (.set v (.tag (.var r)))::tail))
-      (a.roots.filter (·.1 != r)) r v rows ∧ t.heap.start = s.heap.start ∧
+      (a.roots.filter (·.1 != r)) r v rows ss extra ∧ t.heap.start = s.heap.start ∧
       (∀ q, t.val q < modulus ∨ t.val q = s.val q) := by
-  obtain ⟨all,roots,inc,lin⟩ := forest
+  obtain ⟨all,roots,inc,lin⟩ := bank.rest
+  change Roots ts.defs (view s) a.roots all at roots
   obtain ⟨xs,rest,tr,cur,keep,p⟩ := pick roots nd root
   have sub : xs ++ rest ⊆ ns := fun _ m => inc (p.mem_iff.mp m)
-  have stock : Stock (layout ts.defs) (view s) ns [] (a.roots.filter (·.1 != r)) xs :=
-    ⟨by simp,by simp,(List.append_subset.mp sub).1,rest,keep,(List.append_subset.mp sub).2,
-      linear_perm p lin⟩
+  have stock : Stock (layout ts.defs) (view s) ns ss (a.roots.filter (·.1 != r)) (xs ++ extra) := by
+    refine ⟨bank.shared,bank.publicCells,List.append_subset.mpr ⟨(List.append_subset.mp sub).1,
+      bank.present⟩,rest,keep,(List.append_subset.mp sub).2,linear_perm ?_ lin⟩
+    rw [List.append_assoc]
+    apply (show (xs ++ (extra ++ rest)).Perm ((extra ++ xs) ++ rest) by
+      rw [← List.append_assoc]; exact List.perm_append_comm.append_right _).trans
+    exact
+      (by rw [List.append_assoc]; exact p.append_left _)
   have f : FreshName (a.roots.filter (·.1 != r)) v :=
     fun q k m => fresh q k (List.mem_filter.mp m).1
   generalize eq : (view s).val r = q at tr

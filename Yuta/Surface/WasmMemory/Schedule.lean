@@ -1,4 +1,4 @@
-import Yuta.Surface.WasmMemory.Uniform
+import Yuta.Surface.WasmMemory.Failure
 
 namespace Surface.Wasm.Memory.Path
 open Pool Pool.Budget

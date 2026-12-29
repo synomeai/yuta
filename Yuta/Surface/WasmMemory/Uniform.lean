@@ -1,107 +1,61 @@
-import Yuta.Surface.WasmMemory.Failure
+import Yuta.Surface.WasmMemory.Prefix
 
 namespace Surface.Wasm.Memory.Path
 open Pool
 
--- Compare every scalar observation (including prefixes with no terminal
--- log) with every openCell, including the one emitted for a closure.
-def NoMixed (ts : Types) (f : Body) (sig : Signature) (logs : List (List Event)) :=
-  ∀ a v r k, At ts f sig a (.ins (.set v (.tag (.var r)))::k) →
-    a.scalar (.var r) = true → ∀ es ∈ logs, ∀ site, Event.openCell site ∈ es →
-      ¬ (site.tag = v ∧ site.root = r)
+variable {ts : Types} {id : Nat} {f : Body} {sig : Signature} {cert : Certificate}
+  {a b : Facts} {k : List Task}
 
-theorem uniform_of_noMixed {ts : Types} {f : Body} {sig : Signature} {cert : Certificate}
-    (ok : NoMixed ts f sig cert.logs) : UniformSites ts f sig cert.plan := by
-  intro a v r k at_ scalar
-  have eq : cert.plan.sites.find? (fun site => site.tag == v && site.root == r) = none := by
-    apply List.find?_eq_none.mpr
-    intro site mem
-    obtain ⟨es,m,h⟩ := cert.covered site mem
-    simpa using ok a v r k at_ scalar es m site h
-  simp [widths,eq]
+theorem schedule_at (ok : localPlan ts id f sig = .ok cert) (reach : At ts f sig a k) :
+    Schedule ⟨ts,id,sig.result,cert.logs⟩ a k := by
+  induction reach with
+  | start e =>
+    obtain ⟨_,h,s⟩ := schedule_plan ok
+    rw [h] at e; cases e; exact s
+  | atom _ e ih =>
+    cases ih with
+    | atom h rest => rw [show scan ts _ _ = _ from h] at e; cases e; exact rest
+    | choose => contradiction
+  | join _ e ih =>
+    cases ih with
+    | join h rest => rw [show rename ts _ _ _ = _ from h] at e; cases e; exact rest
+  | choose _ hit e ih =>
+    cases ih with
+    | atom h => contradiction
+    | choose _ rest => exact rest _ _ _ hit _ e
+  | endCase _ hit e ih =>
+    cases ih with
+    | last h => contradiction
+    | branch _ rest => exact rest _ _ hit _ e
 
-def isolated (plan : PoolPlan) (a : Facts) (v r : Nat) :=
-  !a.scalar (.var r) || !plan.sites.any (fun x => x.tag == v && x.root == r)
+-- The scanner has exactly one accepted form of tag expression.
+theorem tag_source {v : Nat} {op : Operand} (ok : scan ts a (.set v (.tag op)) = .ok b) :
+    ∃ r, op = .var r ∧ (a.scalar op = true →
+      b = {a with log := Event.lookAt v :: a.log}) := by
+  cases op with
+  | const => contradiction
+  | var r =>
+    refine ⟨r,rfl,?_⟩
+    intro scalar
+    simp only [scan,scalar,↓reduceIte] at ok
+    cases ok; rfl
 
--- This is a separate check, not a change to Pool. Exhaustion rejects.
-def checkSites (ts : Types) (plan : PoolPlan) : Nat → Facts → List Task → Bool
-  | 0,_,_ => false
-  | n+1,a,k =>
-    match k with
-    | .ins (.switch w cs ds)::rest =>
-      cs.zipIdx.all fun ((code,ys),j) =>
-        match Pool.arm ts a w cs.length j with
-        | .ok b => checkSites ts plan n b (code.map Task.ins ++ .join ds ys :: rest)
-        | .error _ => false
-    | .ins i::rest =>
-      (match i with
-       | .set v (.tag (.var r)) => isolated plan a v r
-       | _ => true) &&
-      match scan ts a i with
-      | .ok b => checkSites ts plan n b rest
-      | .error _ => false
-    | .join ds xs::rest =>
-      match rename ts a ds xs with
-      | .ok b => checkSites ts plan n b rest
-      | .error _ => false
-    | [.last (.switch w cs)] =>
-      cs.zipIdx.all fun (block,j) =>
-        match Pool.arm ts a w cs.length j with
-        | .ok b => checkSites ts plan n b (tasks block)
-        | .error _ => false
-    | _ => true
+theorem uniform_sites (ok : localPlan ts id f sig = .ok cert)
+    (pop : Populated ts f sig) : UniformSites ts f sig cert.plan := by
+  intro a v r k prev scalar
+  cases schedule_at ok prev with
+  | atom scanOk rest =>
+    obtain ⟨_,_,record⟩ := tag_source scanOk
+    obtain ⟨es,m,sub⟩ := prefix_log pop rest (.atom prev scanOk)
+    exact no_site (cert := cert) (v := v) m (sub (by simp [record scalar])) r
 
-def checkBody (ts : Types) (f : Body) (sig : Signature) (plan : PoolPlan) (fuel : Nat) :=
-  match Facts.bindRow {} (List.range f.params) sig.args with
-  | .ok a => checkSites ts plan fuel a (tasks (f.code,f.last))
-  | .error _ => false
-
-variable {ts : Types} {f : Body} {sig : Signature} {plan : PoolPlan} {fuel : Nat}
-
-theorem check_reaches (h : checkBody ts f sig plan fuel = true)
-    {a k} (d : At ts f sig a k) : ∃ n, checkSites ts plan n a k = true := by
-  induction d with
-  | start e => exact ⟨fuel,by simpa [checkBody,e] using h⟩
-  | atom prev e ih =>
-    obtain ⟨_|n,q⟩ := ih
-    · contradiction
-    rename_i a k i b
-    cases i with
-    | switch => contradiction
-    | set | call | callPtr =>
-      refine ⟨n,?_⟩
-      simp only [checkSites,Bool.and_eq_true,e] at q
-      exact q.2
-  | choose prev hit e ih =>
-    obtain ⟨_|n,q⟩ := ih
-    · contradiction
-    simp only [checkSites] at q
-    rename_i a k w cs ds j code ys b
-    have u := List.all_eq_true.mp q ((code,ys),j) (List.mem_zipIdx_iff_getElem?.mpr hit)
-    exact ⟨n,by simpa only [e] using u⟩
-  | join prev e ih =>
-    obtain ⟨_|n,q⟩ := ih
-    · contradiction
-    exact ⟨n,by simpa only [checkSites,e] using q⟩
-  | endCase prev hit e ih =>
-    obtain ⟨_|n,q⟩ := ih
-    · contradiction
-    simp only [checkSites] at q
-    rename_i a w cs j block b
-    have u := List.all_eq_true.mp q (block,j) (List.mem_zipIdx_iff_getElem?.mpr hit)
-    exact ⟨n,by simpa only [e] using u⟩
-
-theorem check_uniform (h : checkBody ts f sig plan fuel = true) : UniformSites ts f sig plan := by
-  intro a v r k d scalar
-  obtain ⟨_|n,q⟩ := check_reaches h d
-  · contradiction
-  simp only [checkSites,Bool.and_eq_true,isolated,scalar] at q
-  have eq : plan.sites.find? (fun site => site.tag == v && site.root == r) = none := by
-    apply List.find?_eq_none.mpr
-    intro x m hit
-    have : plan.sites.any (fun site => site.tag == v && site.root == r) = true :=
-      List.any_eq_true.mpr ⟨x,m,hit⟩
-    simp [this] at q
-  simp [widths,eq]
+theorem ptr_site {r : Nat} {ds : List Nat} {xs : List Operand} {es : List Event} {logs : List (List Event)}
+    (ok : scan ts a (.callPtr ds (.var r) xs) = .ok b)
+    (valid : validate logs = .ok cert) (m : es ∈ cert.logs) (sub : b.log ⊆ es) :
+    ∃ fields d rest, a.roots.lookup r = some (.closure fields) ∧ ds = d::rest ∧
+      widths cert.plan d r = [fields.length+1] ∧ ∀ log ∈ cert.logs, Event.lookAt d ∉ log := by
+  obtain ⟨fields,d,rest,h,e,_,_,hit⟩ := scan_ptr ok
+  obtain ⟨find,w⟩ := validate_site valid m (sub hit)
+  exact ⟨fields,d,rest,h,e,w,cert.owned _ (List.mem_of_find?_eq_some find)⟩
 
 end Surface.Wasm.Memory.Path

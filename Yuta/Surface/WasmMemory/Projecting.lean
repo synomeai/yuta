@@ -48,7 +48,9 @@ theorem Loan.read (h : Loan (view s) ns r v j w (some (slots info v j.val)))
     exact congrArg (fun y : Word => Result.ok s.heap y.val) val
 
 theorem ValueAt.head (h : ValueAt D u.start ss k p (x::xs)) : p = x.ptr := by
-  cases h <;> rfl
+  cases h with
+  | tree h => cases h; rfl
+  | box | clo => rfl
 
 theorem from_field (stock : Stock D (view s) ns ss rs xs)
     (obj : ValueAt D (view s).start ss k w.val xs) (back : Backed s.heap ns)

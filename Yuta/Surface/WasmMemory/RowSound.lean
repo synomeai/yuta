@@ -89,9 +89,12 @@ theorem actual_arm {α : Type} {cs : List α} {rows : List Row} {row : Row}
   change min (s.val v) (cs.length-1) = s.val v
   omega
 
-theorem derived (info : c.info = ts.info) : Typing ts c api (mark ts c.plan) := by
-  refine ⟨fun h => shape h,?_⟩
-  intro a k s ns b t l ys assigned safe back step auditOk _
+theorem derived {id : Nat} {f : Body} {sig : Signature} {cert : Certificate}
+    (accepted : localPlan ts id f sig = .ok cert) (planEq : c.plan = cert.plan)
+    (pop : Populated ts f sig) (info : c.info = ts.info) :
+    Typing ts c api (along ts f sig (mark ts)) := by
+  refine recorded_typing accepted planEq pop (fun h => shape h) ?_
+  intro a k s ns b t l ys assigned safe back step auditOk _ observed
   obtain ⟨constants,words,m,code,res⟩ := assigned
   cases code with
   | make _ nd tag size ok next =>
@@ -102,15 +105,16 @@ theorem derived (info : c.info = ts.info) : Typing ts c api (mark ts c.plan) := 
       obtain ⟨st,small⟩ := make_bounds safe.1 words (by simp) (by simpa using size) e
       exact ⟨by simpa [view,st] using constants,small,_,next,
         make_forest constants words tag size nd ok res.forest safe.1 back e⟩
-  | tag _ nd root decl hit fresh ne ok next =>
+  | tag _ nd root decl fresh ne ok next =>
     cases step with
     | set e =>
       simp only [audit,ok] at auditOk
       cases auditOk
       obtain ⟨pending,st,bound⟩ := unbox (api := api) (ys := ys) (tail := l)
-        nd root decl hit fresh ne res.forest safe.1 back e
+        nd root decl (observed.cell ok root decl) fresh ne (ss := []) (extra := [])
+        ⟨by simp,by simp,by simp,res.forest⟩ safe.1 back e
       refine ⟨by simpa [view,st] using constants,?_,_,next,?_⟩
-      · intro q; exact (bound q).elim id (fun h => Nat.lt_of_le_of_lt (Nat.le_of_eq h) (words q))
+      · intro q; exact (bound q).elim (fun x => x) (fun h => Nat.lt_of_le_of_lt (Nat.le_of_eq h) (words q))
       · simp only [Resource,scan_open root ok]; exact pending
   | choose _ size arms =>
     obtain ⟨row,hit,payload⟩ := res
@@ -144,7 +148,7 @@ theorem derived (info : c.info = ts.info) : Typing ts c api (mark ts c.plan) := 
         split at e <;> cases e
         rfl
       refine ⟨by simpa [view,heap] using constants,?_,_,next,?_⟩
-      · intro q; exact (bound q).elim id (fun h => Nat.lt_of_le_of_lt (Nat.le_of_eq h) (words q))
+      · intro q; exact (bound q).elim (fun x => x) (fun h => Nat.lt_of_le_of_lt (Nat.le_of_eq h) (words q))
       · simp only [Resource,scan_read field ok]; exact payload
   | join _ fresh apart nd ok next =>
     cases step
@@ -157,17 +161,17 @@ theorem derived (info : c.info = ts.info) : Typing ts c api (mark ts c.plan) := 
 theorem safe_body {id : Nat} {f : Body} {sig : Signature} {cert : Certificate} {fault : Fault}
     (accepted : localPlan ts id f sig = .ok cert)
     (planEq : c.plan = cert.plan) (info : c.info = ts.info)
-    (uniform : UniformSites ts f sig c.plan) (pop : Populated ts f sig)
-    (calls : Calls api c.invoke) (entry : Good s.heap) (clean : s.tickets = [])
+    (pop : Populated ts f sig)
+    (calls : CallEffects api c.invoke) (entry : Good s.heap) (clean : s.tickets = [])
     (back : Backed s.heap ns) (reg : c.plan.sizes ⊆ s.heap.sizes)
     (constants : BoundedConstants ts.defs s.heap.start) (words : Bounds s)
     (bindRow : Facts.bindRow {} (List.range f.params) sig.args = .ok a)
-    (code : Program ts c.plan a .free (tasks (f.code,f.last)))
+    (code : Program ts a .free (tasks (f.code,f.last)))
     (input : Forest ts.defs (view s) a ns) : ¬ Fails c f s (.violation fault) := by
-  refine no_violation accepted planEq info uniform pop (derived info) calls entry clean back reg ?_
+  refine no_violation accepted planEq info pop (derived accepted planEq pop info) calls entry clean back reg ?_
   intro b e
   rw [bindRow] at e
   cases e
-  exact ⟨constants,words,_,code,input⟩
+  exact ⟨.start bindRow,constants,words,_,code,input⟩
 
 end Surface.Wasm.Memory.Path.LinearIR.Rows

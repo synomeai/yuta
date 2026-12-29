@@ -6,15 +6,8 @@ variable {D : Layout} {rs : List (Nat × Root)} {s t : State} {ns ss xs : Bank}
     {u z : View} {r v d : Nat} {k : Kind} {c : Context} {api : Interface} {tail : List Task}
 variable {x : Cell} {j w : Word} {info : IR.Info} {fs : Option (List (Nat × Nat))}
 
-structure Projection (api : Interface) (invoke : Invoke) (j : Word) : Prop where
-  domain : ∀ ns x w arg, x ∈ ns → x.data = [j,w] →
-    api.accepts ns ⟨j.val % limit,[x.ref,arg],true⟩
-  reply : ∀ h x w arg t ys, Resides h x → x.data = [j,w] →
-    invoke h ⟨j.val % limit,[x.ref,arg],true⟩ = .ok (t,ys) →
-    ys = [(w.val,h.epoch w.val)]
-
 theorem ptr_domain {op : Operand}
-    (abi : Projection api c.invoke j) (loc : Local D u ns rs r (.clo j k))
+    (abi : Captures api c.invoke j 1) (loc : Local D u ns rs r (.clo j k))
     (nd : (ns.map Cell.ptr).Nodup) :
     ∀ x ∈ ns, Ref u r x → ∀ i data, x.data = i::data → api.accepts ns (ptrReq u r [op] i) := by
   obtain ⟨ss,xs,b,obj,_,_⟩ := loc
@@ -26,11 +19,11 @@ theorem ptr_domain {op : Operand}
     subst y
     rw [words] at h
     cases h
-    have ok := abi.domain ns x w (arg u op) m words
+    have ok := abi.domain ns x [w] (arg u op) m words rfl
     simpa only [ptrReq,List.map_cons,List.map_nil,arg,Cell.ref,ref.1,ref.2] using ok
 
 theorem ptr_step {op : Operand} {ys : List Value}
-    (abi : Projection api c.invoke j) (calls : Calls api c.invoke)
+    (abi : Captures api c.invoke j 1) (calls : CallEffects api c.invoke)
     (fresh : FreshName rs d) (ne : r ≠ d) (hit : widths c.plan d r = [2])
     (loc : Local D (view s) ns rs r (.clo j k)) (g : Good s.heap) (b : Backed s.heap ns)
     (step : Step c s (.ins (.callPtr [d] (.var r) [op])::tail) t l) :
@@ -55,8 +48,9 @@ theorem ptr_step {op : Operand} {ys : List Value}
       next h out e =>
         have same := calls.unpack _ _ _ _ rfl e
         subst h
-        have values := abi.reply _ _ _ (eval s op) _ out live data (by
+        have values := abi.reply _ _ _ (eval s op) _ out g live data rfl (by
           simpa only [Cell.ref,eval,List.map_cons,List.map_nil,ptr,gen] using e)
+        simp only [List.map_cons,List.map_nil] at values
         subst out
         have clean : r ∉ [d] := by simp [ne]
         simp only [release,assign_other clean,(assign_eq _ _ _).1,barrier,callPtr,hit,

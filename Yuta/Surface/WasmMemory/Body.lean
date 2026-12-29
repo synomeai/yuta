@@ -76,7 +76,7 @@ inductive CheckedRun (c : Context) (p : Policy) :
 
 theorem replay_checked {p : Policy} {x : Exit} {boundary : Boundary}
     (spec : CallSpec boundary c.invoke) (unpack : Unpack c.invoke)
-    (info : c.info = p.ts.info) (uniform : UniformSites p.ts f sig c.plan)
+    (info : c.info = p.ts.info) (scalar : ∀ es ∈ p.logs, ∀ v, Event.lookAt v ∈ es → ∀ r, widths c.plan v r = [])
     (sites : ∀ es ∈ p.logs, ∀ site, Event.openCell site ∈ es →
       widths c.plan site.tag site.root = site.widths)
     (start : At p.ts f sig a k) (safe : Safe c s)
@@ -85,7 +85,7 @@ theorem replay_checked {p : Policy} {x : Exit} {boundary : Boundary}
   | stop last ok empty mem => exact .stop last ok empty mem
   | more step ok rest ih =>
     obtain ⟨es,mem,sub⟩ := replay_log rest
-    have seen := site_law uniform start ok (fun site h => sites es mem site (sub _ h))
+    have seen := site_law (fun v h => scalar es mem v (sub _ h)) ok (fun site h => sites es mem site (sub _ h))
     have frame := step_effect spec safe step
     exact .more step ok (audit_history ok) seen (by rw [← info]; exact local_law safe unpack step ok seen) frame
       (ih (at_next start step ok) frame.1)
@@ -93,7 +93,7 @@ theorem replay_checked {p : Policy} {x : Exit} {boundary : Boundary}
 theorem body_safe {cert : Certificate} {id : Nat} {x : Exit} {boundary : Boundary}
     (accepted : localPlan ts id f sig = .ok cert)
     (plan : c.plan = cert.plan) (info : c.info = ts.info)
-    (uniform : UniformSites ts f sig c.plan) (entry : Good s.heap) (clean : s.tickets = [])
+    (entry : Good s.heap) (clean : s.tickets = [])
     (spec : CallSpec boundary c.invoke) (unpack : Unpack c.invoke)
     (run : Run c f s t x) :
     Good t.heap ∧ Frame s.heap t.heap ∧
@@ -103,7 +103,8 @@ theorem body_safe {cert : Certificate} {id : Nat} {x : Exit} {boundary : Boundar
   obtain ⟨a,h,replay⟩ := local_replay accepted run
   have frame := run_effect spec safe run
   obtain ⟨_,_,_,_,valid⟩ := done_plan accepted
-  refine ⟨frame.1.1,frame.2,a,h,replay_checked spec unpack info uniform ?_ (.start h) safe replay⟩
+  refine ⟨frame.1.1,frame.2,a,h,replay_checked spec unpack info ?_ ?_ (.start h) safe replay⟩
+  · intro es m v seen r; rw [plan]; exact no_site m seen r
   intro es m site d
   rw [plan]
   exact (validate_site valid m d).2

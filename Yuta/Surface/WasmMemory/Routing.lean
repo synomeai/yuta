@@ -1,4 +1,4 @@
-import Yuta.Surface.WasmMemory.Projecting
+import Yuta.Surface.WasmMemory.Contracts
 namespace Surface.Wasm.Memory.Path.LinearIR
 open Pool
 
@@ -52,33 +52,45 @@ theorem scalar_step {key : String} {ys : List Value}
       intro a i h
       exact ⟨put_ne (fresh a i h) _ _,put_ne (fresh a i h) _ _⟩
 
--- A restricted direct ABI: the callee returns its one argument unchanged.
--- No condition mentions Facts, the continuation or its forest.
-structure Echo (api : Interface) (invoke : Invoke) (id : Nat) : Prop where
-  domain : ∀ ns x, api.accepts ns ⟨id,[x],false⟩
-  reply : ∀ h x t ys, invoke h ⟨id,[x],false⟩ = .ok (t,ys) →
-    ys = [x] ∧ t.start = h.start
-  records : ∀ ns x, api.result ns ⟨id,[x],false⟩ [x] = ns
-
-theorem direct_step {id : Nat} {ys : List Value}
-    (abi : Echo api c.invoke id) (calls : Calls api c.invoke) (g : Good s.heap)
+theorem direct_step {id : Nat} {ys : List Value} {out : Kind}
+    (abi : Direct D api c.invoke id [k] [out]) (calls : CallEffects api c.invoke)
+    (g : Good s.heap) (back : Backed s.heap ns)
     (loc : Local D (view s) ns rs r k) (fresh : FreshName rs d)
     (step : Step c s (.ins (.call [d] id [.var r])::tail) t l)
     (ans : Answer c s ys (.ins (.call [d] id [.var r])::tail)) :
     l = tail ∧ Local D (view t)
-      (update c.plan api (view s) ns (view t) ys (.ins (.call [d] id [.var r])::tail)) rs d k := by
+      (update c.plan api (view s) ns (view t) ys (.ins (.call [d] id [.var r])::tail)) rs d out := by
   obtain ⟨h,e⟩ := ans
   change c.invoke s.heap ⟨id,[(s.val r,s.gen r)],false⟩ = .ok (h,ys) at e
-  obtain ⟨rfl,st⟩ := abi.reply _ _ _ _ e
+  obtain ⟨ss,xs,b,v,cur,lt⟩ := loc
+  obtain ⟨rest,roots,sub,lin⟩ := b.rest
+  have input : Tuple D s.heap.start ns [k] [(s.val r,s.gen r)] xs := by
+    rw [← List.append_nil xs]
+    exact .cons ⟨ss,b.shared,b.publicCells,b.present,v,cur,lt⟩ .nil
+  obtain ⟨st,gained,output,ex⟩ := abi.reply g back input (List.pairwise_append.mp lin).1 e
+  obtain ⟨keep,sep⟩ := ex.frame g back
+    (calls.returned g back (abi.domain input) rfl e) output.present sub lin
   have ent := (calls.success.effect g e).2.entry
-  cases step with
-  | direct ok =>
-    simp only [call,eval,List.map_cons,List.map_nil,e,release,next] at ok
-    cases ok
-    simp only [update,directReq,arg,List.map_cons,List.map_nil,view,abi.records]
-    refine ⟨trivial,relocate loc st ent ?_ (put_at _ _ _) (put_at _ _ _)⟩
-    intro a i h
-    exact ⟨put_ne (fresh a i h) _ _,put_ne (fresh a i h) _ _⟩
+  cases output with
+  | @cons _ y left _ _ _ data more =>
+    cases more
+    obtain ⟨pub,m,publicCells,inc,obj,current,small⟩ := data
+    rw [List.append_nil] at sep
+    cases step with
+    | direct ok =>
+      simp only [call,eval,List.map_cons,List.map_nil,e,release,next] at ok
+      cases ok
+      refine ⟨rfl,pub,left,⟨m,publicCells,inc,rest,?_,keep,?_⟩,?_,?_,?_⟩
+      · exact roots_keep (D := D) roots st fun a i p =>
+          ⟨put_ne (fresh a i p) _ _,put_ne (fresh a i p) _ _⟩
+      · change Linear h.entry _
+        rw [ent]; exact sep
+      · simpa only [view,assign,List.zip_cons_cons,List.zip_nil_left,List.foldl_cons,
+          List.foldl_nil,Path.bind,put_at] using obj
+      · simpa only [view,assign,List.zip_cons_cons,List.zip_nil_left,List.foldl_cons,
+          List.foldl_nil,Path.bind,put_at] using current
+      · simpa only [view,assign,List.zip_cons_cons,List.zip_nil_left,List.foldl_cons,
+          List.foldl_nil,Path.bind,put_at] using small
 
 theorem imm_step {key : String} {ys : List Value}
     (loc : Local D (view s) ns rs r (.imm key)) (fresh : FreshName rs v)

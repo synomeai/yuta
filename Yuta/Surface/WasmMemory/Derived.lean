@@ -4,7 +4,7 @@ open Pool
 
 variable {D : Layout} {rs : List (Nat × Root)} {s t : State} {ns : Bank}
     {u : View} {r v d : Nat} {k : Kind} {c : Context} {api : Interface} {tail : List Task}
-    {ts : Types} {a b : Facts} {m n : Mode} {plan : PoolPlan} {abi : Targets}
+    {ts : Types} {a b : Facts} {m n : Mode} {abi : Targets}
 
 theorem answer_unique {ys zs : List Value} {l : List Task} (step : Step c s tail t l)
     (a₁ : Answer c s ys tail) (a₂ : Answer c s zs tail) : ys = zs := by
@@ -23,22 +23,26 @@ theorem chosen {α : Type} {cs : List α} {block : α} {j : Word}
   change min ((view s).val v) (cs.length-1) = j.val
   rw [tag]; omega
 
-theorem derived (defs : D.defs = ts.defs) (info : c.info = ts.info)
-    (pr : Protocol abi api c.invoke) (calls : Calls api c.invoke) :
-    Typing ts c api (mark D ts c.plan abi rs) := by
-  refine ⟨fun h => mark_shape defs pr h,?_⟩
-  intro a k s ns b t l ys assigned safe back step auditOk ans
+theorem derived {id : Nat} {f : Body} {sig : Signature} {cert : Certificate}
+    (accepted : localPlan ts id f sig = .ok cert) (planEq : c.plan = cert.plan)
+    (pop : Populated ts f sig) (defs : D.defs = ts.defs) (info : c.info = ts.info)
+    (pr : Calls D abi api c.invoke) :
+    Typing ts c api (along ts f sig (mark D ts abi rs)) := by
+  refine recorded_typing accepted planEq pop (fun h => mark_shape defs pr h) ?_
+  intro a k s ns b t l ys assigned safe back step auditOk ans observed
   have needs := (mark_shape defs pr assigned).operands
-  obtain ⟨zs,answer,placed,_⟩ := transfer_bank calls safe.1 back needs step auditOk
+  obtain ⟨zs,answer,placed,_⟩ := transfer_bank pr.toCallEffects safe.1 back needs step auditOk
   have same := answer_unique step ans answer
   subst zs
   refine ⟨placed.unique,?_⟩
   obtain ⟨_,m,code,real⟩ := assigned
   cases code with
-  | atom align rule ok next =>
-    obtain ⟨rfl,h⟩ := rule.sound info pr calls real safe back step ans
-    cases rule <;> simp only [mk,audit] at auditOk <;> have eq := Except.ok.inj (ok.symm.trans auditOk) <;>
-      cases eq <;> exact ⟨_,next,h⟩
+  | @atom _ z _ _ _ _ align rule ok next =>
+    have same : z = b := by
+      cases rule <;> simp only [mk,audit] at auditOk <;> exact Except.ok.inj (ok.symm.trans auditOk)
+    subst z
+    obtain ⟨rfl,h⟩ := rule.sound info pr defs observed align ok real safe back step ans
+    exact ⟨_,next,h⟩
   | join _ fresh ok next =>
     obtain ⟨_,h⟩ := join_step real.1 fresh step
     simp only [audit,ok] at auditOk
@@ -86,23 +90,18 @@ theorem derived (defs : D.defs = ts.defs) (info : c.info = ts.info)
 theorem safe_body {id : Nat} {f : Body} {sig : Signature} {cert : Certificate} {fault : Fault}
     (accepted : localPlan ts id f sig = .ok cert)
     (planEq : c.plan = cert.plan) (info : c.info = ts.info)
-    (uniform : UniformSites ts f sig c.plan) (pop : Populated ts f sig)
-    (defs : D.defs = ts.defs) (pr : Protocol abi api c.invoke) (calls : Calls api c.invoke)
+    (pop : Populated ts f sig)
+    (defs : D.defs = ts.defs) (pr : Calls D abi api c.invoke)
     (entry : Good s.heap) (clean : s.tickets = [])
     (back : Backed s.heap ns) (reg : c.plan.sizes ⊆ s.heap.sizes)
     (bindRow : Facts.bindRow {} (List.range f.params) sig.args = .ok a)
-    (code : Code D ts c.plan abi rs a (.localAt r k) (tasks (f.code,f.last)))
+    (code : Code D ts abi rs a (.localAt r k) (tasks (f.code,f.last)))
     (input : Local D (view s) ns rs r k) : ¬ Fails c f s (.violation fault) := by
-  refine no_violation accepted planEq info uniform pop (derived (rs := rs) defs info pr calls)
-    calls entry clean back reg ?_
+  refine no_violation accepted planEq info pop (derived (rs := rs) accepted planEq pop defs info pr)
+    pr.toCallEffects entry clean back reg ?_
   intro b e
   rw [bindRow] at e
   cases e
-  exact ⟨back.unique,_,code,input,by simp⟩
-
--- With no non-tail calls the old Calls hypothesis suffices on its own.
-theorem derived_base (defs : D.defs = ts.defs) (info : c.info = ts.info)
-    (calls : Calls api c.invoke) : Typing ts c api (mark D ts c.plan {} rs) :=
-  derived defs info (by constructor <;> simp) calls
+  exact ⟨.start bindRow,back.unique,_,code,input,by simp⟩
 
 end Surface.Wasm.Memory.Path.LinearIR

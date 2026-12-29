@@ -40,15 +40,15 @@ variable {D : Layout} {ns ss : Bank} {rs : List (Nat × Root)} {s : State} {v : 
 theorem tree_head {x : Cell} {p : Nat} (tr : Tree defs start (.cell key) p (x::xs)) :
     p = x.ptr := by cases tr; rfl
 
-theorem extract_local (stock : Stock D (view s) ns ss rs xs)
+theorem extract_local {extra : Bank} (stock : Stock D (view s) ns ss rs (xs ++ extra))
     (cs : Children D.defs s.heap.start row ws xs) (back : Backed s.heap ns)
     (kind : row[i]? = some (some key)) (wordAt : ws[i]? = some w) (fresh : FreshName rs v) :
     ∃ left, Children D.defs s.heap.start (row.set i none) ws left ∧
       Stock D (view (Path.bind s v w.val (s.heap.epoch w.val))) ns ss
-        ((v,.cell key)::rs) left := by
+        ((v,.cell key)::rs) (left ++ extra) := by
   obtain ⟨ys,zs,tr,rem,p⟩ := extract cs kind wordAt
   obtain ⟨rest,t,m,lin⟩ := stock.rest
-  have inc : ys ++ zs ⊆ ns := fun _ h => stock.present (p.mem_iff.mp h)
+  have inc : ys ++ zs ⊆ ns := fun _ h => stock.present (List.mem_append_left _ (p.mem_iff.mp h))
   have use := (List.append_subset.mp inc).1
   let z := view (Path.bind s v w.val (s.heap.epoch w.val))
   have cur : ∀ x tail, ys = x::tail → x.gen = z.gen v := by
@@ -60,11 +60,13 @@ theorem extract_local (stock : Stock D (view s) ns ss rs xs)
   have keep : Roots D.defs z rs rest := by
     refine roots_keep (D := D) t rfl ?_
     intro q k h; exact ⟨put_ne (fresh q k h) _ _,put_ne (fresh q k h) _ _⟩
-  refine ⟨zs,rem,stock.shared,stock.publicCells,(List.append_subset.mp inc).2,
+  refine ⟨zs,rem,stock.shared,stock.publicCells,
+    List.append_subset.mpr ⟨(List.append_subset.mp inc).2,(List.append_subset.mp stock.present).2⟩,
     ys ++ rest, .cons ?_ cur keep,List.append_subset.mpr ⟨use,m⟩,?_⟩
   · simpa only [view,Path.bind,put_at] using tr
   · apply linear_perm _ lin
     rw [← List.append_assoc]
-    exact (List.perm_append_comm.trans p).append_right _
+    apply List.Perm.append_right
+    exact List.perm_append_comm.trans (by rw [← List.append_assoc]; exact p.append_right _)
 
 end Surface.Wasm.Memory.Path.LinearIR

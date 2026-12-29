@@ -1,4 +1,5 @@
 import Yuta.Surface.WasmMemory.Operands
+import Yuta.Surface.WasmMemory.Uniform
 
 namespace Surface.Wasm.Memory.Path
 open Pool
@@ -8,7 +9,7 @@ variable {p : Policy} {a b : Facts} {c : Context} {mark : Label} {ns : Bank}
   {fault : Fault} {r v : Nat}
 
 theorem ptr_ok {ds : List Nat} {xs : List Operand}
-    (calls : Calls api c.invoke) (indexed : Indexed p c.plan) (pop : Populated p.ts f sig)
+    (calls : CallEffects api c.invoke) (indexed : Indexed p c.plan) (pop : Populated p.ts f sig)
     (prev : At p.ts f sig a (.ins (.callPtr ds (.var r) xs)::k))
     (ok : scan p.ts a (.callPtr ds (.var r) xs) = .ok b) (tail : Schedule p b k)
     (g : Good s.heap) (back : Backed s.heap ns) (reg : c.plan.sizes ⊆ s.heap.sizes)
@@ -46,7 +47,7 @@ theorem ptr_ok {ds : List Nat} {xs : List Operand}
         simp [parked,next] at fail
     · simp [h] at fail
 
-theorem no_stop (typed : Typing p.ts c api mark) (calls : Calls api c.invoke)
+theorem no_stop (typed : Typing p.ts c api mark) (calls : CallEffects api c.invoke)
     (info : c.info = p.ts.info) (uniform : UniformSites p.ts f sig c.plan)
     (indexed : Indexed p c.plan) (pop : Populated p.ts f sig)
     (prev : At p.ts f sig a k) (sched : Schedule p a k)
@@ -118,7 +119,7 @@ theorem no_stop (typed : Typing p.ts c api mark) (calls : Calls api c.invoke)
     cases sched with
     | last ok _ => contradiction
 
-theorem walk (typed : Typing p.ts c api mark) (calls : Calls api c.invoke)
+theorem walk (typed : Typing p.ts c api mark) (calls : CallEffects api c.invoke)
     (steps : Steps c s k t l) (prev : At p.ts f sig a k)
     (sched : Schedule p a k) (inv : Corresponds c mark a k s ns) :
     ∃ b more, At p.ts f sig b l ∧ Schedule p b l ∧ Corresponds c mark b l t more := by
@@ -132,8 +133,8 @@ theorem walk (typed : Typing p.ts c api mark) (calls : Calls api c.invoke)
 theorem no_violation {ts : Types} {id : Nat} {cert : Certificate}
     (accepted : localPlan ts id f sig = .ok cert)
     (plan : c.plan = cert.plan) (info : c.info = ts.info)
-    (uniform : UniformSites ts f sig c.plan) (pop : Populated ts f sig)
-    (typed : Typing ts c api mark) (calls : Calls api c.invoke)
+    (pop : Populated ts f sig)
+    (typed : Typing ts c api mark) (calls : CallEffects api c.invoke)
     (entry : Good s.heap) (clean : s.tickets = [])
     (back : Backed s.heap ns) (reg : c.plan.sizes ⊆ s.heap.sizes)
     (init : ∀ a, Facts.bindRow {} (List.range f.params) sig.args = .ok a →
@@ -144,7 +145,7 @@ theorem no_violation {ts : Types} {id : Nat} {cert : Certificate}
   have inv : Corresponds c mark a (tasks (f.code,f.last)) s ns :=
     ⟨⟨entry,by simp [Ready,clean]⟩,init a b,back,reg⟩
   obtain ⟨_,_,prev,last,d⟩ := walk (f := f) (sig := sig) typed calls steps (.start b) sched inv
-  refine no_stop typed calls info uniform ?_ pop prev last d stop
+  refine no_stop typed calls info (by rw [plan]; exact uniform_sites accepted pop) ?_ pop prev last d stop
   obtain ⟨_,_,_,_,valid⟩ := done_plan accepted
   intro es m site h
   rw [plan]
