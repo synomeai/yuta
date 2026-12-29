@@ -29,7 +29,8 @@ def inspectFile (lib : String) (names : List String) : IO (Nat × Nat × Nat × 
   if ok : assessment.valid = true then
     have _ := PoolCheck.checkedOn sel (a := a) ok
     let omitted := ex.filterMap fun (name,i) => if a.has i then none else some name
-    unless omitted.length == (if lib == "Reuse" then 6 else 0) do throw (IO.userError "entry coverage")
+    -- Reuse in place is outside the proof.
+    unless omitted.length == (if lib == "Reuse" then 6 else if lib == "Wide" then 2 else 0) do throw (IO.userError "entry coverage")
     IO.println s!"{lib} {ex.length-omitted.length}/{ex.length} entries, excluded {omitted}"
   else throw (IO.userError "region")
   let mut ordinary := 0
@@ -41,7 +42,9 @@ def inspectFile (lib : String) (names : List String) : IO (Nat × Nat × Nat × 
   IO.println s!"{lib} {ordinary}/{fs.size} ordinary, {workers} workers, {sel.removed.size} removed"
   if ok : sel.verdict.accepted = true then
     let mut starts := 0
-    for (_,i) in ex do
+    for (name,i) in ex do
+      -- No row exists in an empty memory.
+      if name == "Wide.turn" then continue
       let _ ← IO.ofExcept (MixedCoverage.launch m (PoolCheck.selected sel ok) i)
       starts := starts+1
     return (sel.report.bodies.size,workers,ordinary,starts,true)
@@ -97,5 +100,5 @@ def main : IO Unit := do
     counts := (total+n,workers+k,ordinary+b,starts+e,tables+mixed.toNat,bodies+(if mixed then n else 0))
   let (total,workers,ordinary,starts,tables,bodies) := counts
   IO.println s!"{workers} workers, {ordinary}/{total-workers} ordinary"
-  IO.println s!"{tables}/11 complete tables, {bodies}/{total} bodies, {starts} cold entries"
-  unless counts == (145,45,99,27,10,105) do throw (IO.userError "IR coverage changed")
+  IO.println s!"{tables}/12 complete tables, {bodies}/{total} bodies, {starts} cold entries"
+  unless counts == (149,46,102,28,11,109) do throw (IO.userError "IR coverage changed")
