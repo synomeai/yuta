@@ -19,7 +19,7 @@ partial def bytes (makers : String → Nat → String) (t : Compile.Ty) (v : Mea
   let .list _ _ byte there := ((← read).shapes.getD i default).kind | throw "not bytes"
   if xs.isEmpty then return []
   -- As `fields`: the kernel's fields start with the type parameters.
-  match Fast.gather (there.drop (there.length-xs.length)) xs with
+  match Arithmetic.gather (there.drop (there.length-xs.length)) xs with
   | [x,r] => return (← number makers (.num byte) x)::(← bytes makers t r)
   | _ => return []
 

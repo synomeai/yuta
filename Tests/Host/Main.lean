@@ -9,7 +9,6 @@ files, and gives the reply back.
     --from FILE  --to FILE   the input and the output. A file is replaced when the
                              tool says `Commit`, and nobody sees a part of it
     --chunk N                how much is read at once
-    --proved                 the machine of `yuta run`, which is slower
     --model                  do the same to the files of `World.act`, compare
     --fault KIND STEP        fail, half, lost-done or lost-not at this step, or stuck: it
                              fails, and our own file cannot be removed after it
@@ -34,7 +33,6 @@ structure Options where
   source : Option String := none
   target : Option String := none
   chunk : Nat := 65536
-  proved : Bool := false
   model : Bool := false
   fault : Fault := .none
   step : Nat := 0
@@ -158,20 +156,14 @@ private def loop (opts : Options) (c : Connected) (m : Machines) (arg : String) 
 private def drive (opts : Options) (files : List String) (arg : String) : Run UInt32 := do
   let tool := (← files.mapM fun (p : String) => do ok (parse p (← IO.FS.readFile p))).flatten
   let c ← ok (connect tool)
-  if opts.proved then
-    let m := proved c.program (← ok (constructors c.program c.own))
-    let bytes ← ok (m.eachByte c.own)
-    return ← loop opts c {m with putBytes := some bytes} arg
-  let k := c.program.world.env.kernel
-  let s := Fast.shapes c.program.world
-  let (m,es) ← ok (Fast.entries s k.families k.module.items)
-  loop opts c (fast c.program s m es) arg
+  let m := proved c.program (← ok (constructors c.program c.own))
+  let bytes ← ok (m.eachByte c.own)
+  loop opts c {m with putBytes := some bytes} arg
 
 private def options (o : Options) : List String → Option (Options × List String)
   | "--from"::p::r => options {o with source := some p} r
   | "--to"::p::r => options {o with target := some p} r
   | "--chunk"::n::r => do options {o with chunk := ← n.toNat?} r
-  | "--proved"::r => options {o with proved := true} r
   | "--model"::r => options {o with model := true} r
   | "--fault"::k::n::r => do
     let fault ← match k with | "fail" => some .fail | "half" => some .half | "lost-done" => some .lostDone | "lost-not" => some .lostNot | "stuck" => some .stuck | _ => none
