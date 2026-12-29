@@ -1,4 +1,4 @@
-import Yuta.Surface.WindowSearch
+import Yuta.Surface.InductionWindow
 import Yuta.Surface.Conflict
 import Yuta.Surface.Compare
 import Yuta.Surface.Choose
@@ -232,7 +232,16 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
   let built ← MonadExcept.ofExcept (build all)
   let specOnly := all.all (·.role == .spec)
   let mut status := ""
+  let mut inductionMiss := none
   if specOnly then
+    match Window.Induction.search all built.world with
+    | .ok (some (answer,notes)) =>
+      IO.println "// induction window: checked solution"
+      for note in notes do IO.println ("// " ++ note)
+      IO.println (← printed (answer.program.drop all.length))
+      return 0
+    | .ok none => pure ()
+    | .error why => inductionMiss := some why
     match Window.search all built.world with
     | .yes proposal answer =>
       windowStatus "checked solution"
@@ -271,6 +280,8 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
     unless ls.isEmpty do IO.println s!"// {what}: {", ".intercalate ls}"
   let (found,out) := fillSpecs all most
   if found.isEmpty then
+    if let some why := inductionMiss then
+      IO.println ("// induction window: " ++ why.replace "\n" " " ++ ", no conclusion")
     IO.println ((if out then "nothing found within the budget" else "nothing found") ++ ", no conclusion")
     return 1
   let told := choices all (found.head?.elim [] (·.program))
