@@ -1,8 +1,8 @@
-import Yuta.Surface.WasmMemory.Derived
+import Tests.WasmMemoryCoverage
 import Yuta.Surface.WasmMemory.Branches
 import Yuta.Surface.IRCheck
 
-open Surface.Wasm Memory Memory.Path Pool LinearIR
+open Surface.Wasm Memory Memory.Path Pool LinearIR LinearIR.Rows
 namespace DerivedExample
 
 def leaf := IR.Kind.data "Leaf" true
@@ -40,43 +40,20 @@ theorem calls : CallEffects api c.invoke := by
   · intros; exact .inr ⟨_,rfl⟩
   · intros; contradiction
 
-def l : LinearIR.Kind := .box "Leaf" (word 0) .num
-def w : LinearIR.Kind := .box "Wrap" (word 0) l
-def a1 : Facts := {roots := [(1,.cell "Leaf")],log := [.put 1]}
-def a2 : Facts := {roots := [(2,.cell "Wrap")],retired := [1],log := [.put 2,.take 1,.put 1]}
-def a3 : Facts := {a2.retire 2 (.openCell ⟨3,2,[2]⟩) with opened := [(3,2,[[some "Leaf"]])]}
-def a4 : Facts := {a3 with opened := [],fields := [(4,2,8,some "Leaf")]}
-def a5 : Facts := {a4 with roots := [(4,.cell "Leaf")],log := .put 4::a4.log}
-def a6 : Facts := {a5.barrier with roots := [(5,.cell "Wrap")],retired := 4::a5.retired, log := .put 5::.take 4::a5.log}
-def a7 : Facts := {a6 with roots := [(6,.cell "Wrap")],retired := 5::a6.retired, log := .put 6::.take 5::a6.log}
-
-theorem syntax_ok : Code D ts {} [] {} (.localAt 0 .num) (tasks (f.code,f.last)) := by
-  have fresh : ∀ d, FreshName [] d := by simp [FreshName]
-  have p : Packs D (word 0) .num (some "Leaf") l :=
-    .box (rows := [[none]]) rfl rfl rfl rfl
-  have q : Packs D (word 0) l (some "Wrap") w :=
-    .box (rows := [[some "Leaf"]]) rfl rfl rfl rfl
-  refine .atom (b := a1) ⟨rfl,rfl⟩ (.pack p (fresh 1)) rfl ?_
-  refine .atom (b := a2) ⟨rfl,rfl⟩ (.pack q (fresh 2)) rfl ?_
-  refine .atom (b := a3) ⟨rfl,rfl⟩ (.tag (fresh 3) (by decide)) rfl ?_
-  refine .choose (b := a4) (d := 4) (code := [.set 4 (.load (.var 2) 8),
-    .set 5 (.make [.const 0,.var 4] (some "Wrap"))]) (ys := [.var 5])
-    ⟨rfl,rfl⟩ rfl rfl (by decide) ?_
-  refine .atom (b := a5) ⟨rfl,rfl⟩ (.load (by decide) (fresh 4) (by decide)) rfl ?_
-  refine .atom (b := a6) ⟨rfl,rfl⟩ (.pack q (fresh 5)) rfl ?_
-  refine .join (b := a7) ⟨rfl,rfl⟩ (fresh 6) rfl ?_
-  exact .give ⟨rfl,rfl⟩
+def l : LinearIR.Kind := .tree "Leaf"
+theorem syntax_ok : Multi.Program {} ts [] {} [] (tasks (f.code,f.last)) :=
+  Coverage.of_check (Coverage.synth {} ts [] 20 {} [] _) rfl
 
 example (s : State) (g : Good s.heap) (clean : s.tickets = [])
-    (size : 2 ∈ s.heap.sizes) (small : s.val 0 < modulus) (fault : Fault) :
+    (size : 2 ∈ s.heap.sizes) (small : Bounds s)
+    (constants : BoundedConstants ts.defs s.heap.start) (fault : Fault) :
     ¬ Fails c f s (.violation fault) := by
-  refine safe_body accepted rfl rfl
-    (populated_of_check (n := 10) rfl) rfl (abi := {}) (.empty calls) g clean
-    (ns := []) ⟨by simp,by simp⟩ ?_ (a := {}) rfl syntax_ok ?_
-  · change [2] ⊆ s.heap.sizes
-    simpa using size
-  · exact ⟨[],[],⟨by simp,by simp,by simp,[],.nil,by simp,by simp [Linear]⟩,
-      .num,by simp [CurrentAt],small⟩
+  refine Multi.safe_body (D := D) (ss := []) (c := c) (abi := {}) accepted rfl rfl
+    (populated_of_check (n := 10) rfl) (.empty calls) g clean
+    (ns := []) ⟨by simp,by simp⟩ ?_ constants small (a := {}) rfl syntax_ok
+    ⟨[],.nil,by simp,by simp [Linear]⟩ (by simp) (by simp) (by simp [Multi.Locals])
+  change [2] ⊆ s.heap.sizes
+  simpa using size
 
 end DerivedExample
 
@@ -137,32 +114,19 @@ def cert : Certificate := match localPlan ts 0 f sig with
   | .error _ => ⟨[],⟨[]⟩,by simp,by simp,by simp⟩
 theorem accepted : localPlan ts 0 f sig = .ok cert := by rfl
 def c : Path.Context := ⟨ts.info,cert.plan,invoke,{}⟩
-def a1 := DerivedExample.a1
-def a2 : Facts := {roots := [(2,.cell "Leaf")],retired := [1],log := [.put 2,.take 1,.put 1]}
-def a3 : Facts := {roots := [(3,.closure [some "Leaf"])],retired := [2,1],log := .put 3::.take 2::a2.log}
-def a4 : Facts := {roots := [(4,.cell "Leaf")],retired := [3,2,1],log := .put 4::.openCell ⟨4,3,[2]⟩::a3.log}
-
-theorem syntax_ok : Code D ts abi [] {} (.localAt 0 .num) (tasks (f.code,f.last)) := by
-  have fresh : ∀ d, FreshName [] d := by simp [FreshName]
-  have p : Packs D (word 0) .num (some "Leaf") l :=
-    .box (rows := [[none]]) rfl rfl rfl rfl
-  have q : Packs D (word 0) l none (.clo (word 0) l) := .clo rfl
-  refine .atom (b := a1) ⟨rfl,rfl⟩ (.pack p (fresh 1)) rfl ?_
-  refine .atom (b := a2) ⟨rfl,rfl⟩ (.direct (out := l) (by decide) (fresh 2)) rfl ?_
-  refine .atom (b := a3) ⟨rfl,rfl⟩ (.pack q (fresh 3)) rfl ?_
-  refine .atom (b := a4) ⟨rfl,rfl⟩ (.ptr (by decide) (fresh 4) (by decide)) rfl ?_
-  exact .give ⟨rfl,rfl⟩
+theorem syntax_ok : Multi.Program abi ts [] {} [] (tasks (f.code,f.last)) :=
+  Coverage.of_check (Coverage.synth abi ts [] 20 {} [] _) rfl
 
 example (s : State) (g : Good s.heap) (clean : s.tickets = [])
-    (size : 2 ∈ s.heap.sizes) (small : s.val 0 < modulus) (fault : Fault) :
+    (size : 2 ∈ s.heap.sizes) (small : Bounds s)
+    (constants : BoundedConstants ts.defs s.heap.start) (fault : Fault) :
     ¬ Fails c f s (.violation fault) := by
-  refine safe_body accepted rfl rfl
-    (populated_of_check (n := 8) rfl) rfl protocol g clean
-    (ns := []) ⟨by simp,by simp⟩ ?_ (a := {}) rfl syntax_ok ?_
-  · change [2] ⊆ s.heap.sizes
-    simpa using size
-  · exact ⟨[],[],⟨by simp,by simp,by simp,[],.nil,by simp,by simp [Linear]⟩,
-      .num,by simp [CurrentAt],small⟩
+  refine Multi.safe_body (D := D) (ss := []) (c := c) (abi := abi) accepted rfl rfl
+    (populated_of_check (n := 10) rfl) protocol g clean
+    (ns := []) ⟨by simp,by simp⟩ ?_ constants small (a := {}) rfl syntax_ok
+    ⟨[],.nil,by simp,by simp [Linear]⟩ (by simp) (by simp) (by simp [Multi.Locals])
+  change [2] ⊆ s.heap.sizes
+  simpa using size
 
 def runTest : RunM State := do
   let s : State := {heap := initial 1 0 [2] (fun _ => word 0)}
@@ -238,31 +202,24 @@ def cert : Certificate := match localPlan ts 0 f sig with
   | .error _ => ⟨[],⟨[]⟩,by simp,by simp,by simp⟩
 theorem accepted : localPlan ts 0 f sig = .ok cert := by rfl
 #guard widths cert.plan 2 1 == [2] && widths cert.plan 4 3 == []
-def source := LinearIR.Kind.shared "D"
-def a1 : Facts := {roots := [(1,.cell "H")], log := [.put 1]}
-def a2 : Facts := {a1.retire 1 (.openCell ⟨2,1,[2]⟩) with opened := [(2,1,[[none]])]}
-def a3 : Facts := {a2 with opened := [],fields := [(3,1,8,none)]}
-def a4 : Facts := {a3 with log := .lookAt 4 :: a3.log}
+theorem typed : Multi.Program {} ts [(0,"D")] {} [] (tasks (f.code,f.last)) :=
+  Coverage.of_check (Coverage.synth {} ts [(0,"D")] 20 {} [] _) rfl
 
-theorem typed : Code D ts {} [] {} (.localAt 0 source) (tasks (f.code,f.last)) := by
-  have fresh : ∀ d, FreshName [] d := by simp [FreshName]
-  have p : Packs D (word 0) source (some "H") (.box "H" (word 0) source) :=
-    .box (rows := [[none]]) rfl rfl rfl rfl
-  refine .atom (b := a1) ⟨rfl,rfl⟩ (.pack p (fresh 1)) rfl ?_
-  refine .atom (b := a2) ⟨rfl,rfl⟩ (.tag (fresh 2) (by decide)) rfl ?_
-  refine .choose (b := a3) (d := 3) (code := [.set 3 (.load (.var 1) 8),
-    .set 4 (.tag (.var 3))]) (ys := [.var 4]) ⟨rfl,rfl⟩ rfl rfl (by decide) ?_
-  refine .atom (b := a3) ⟨rfl,rfl⟩ (.load (by decide) (fresh 3) (by decide)) rfl ?_
-  refine .atom (b := a4) ⟨rfl,rfl⟩ (.sharedField rfl (fresh 4) (by decide) (by decide)) rfl ?_
-  refine .copy (b := a4) ⟨rfl,rfl⟩ (fresh 5) (by decide) (by decide) rfl ?_
-  exact .give ⟨rfl,rfl⟩
-
-example {c : Path.Context} {api : Interface} {s : State} {ns : Bank} {fault : Fault}
+example {c : Path.Context} {api : Interface} {s : State} {ns ss : Bank} {fault : Fault}
     (plan : c.plan = cert.plan) (info : c.info = ts.info) (calls : CallEffects api c.invoke)
     (entry : Good s.heap) (clean : s.tickets = []) (back : Backed s.heap ns)
-    (reg : c.plan.sizes ⊆ s.heap.sizes) (input : Local D (view s) ns [] 0 source) :
+    (reg : c.plan.sizes ⊆ s.heap.sizes) (small : BoundedConstants ts.defs s.heap.start)
+    (words : Bounds s) (sharedCells : ss ⊆ ns) (pub : ∀ x ∈ ss, x.privateCell = false)
+    (locals : Multi.Locals D (view s) ss [(0,"D")]) :
     ¬ Fails c f s (.violation fault) := by
-  refine safe_body accepted plan info (populated_of_check (n := 9) rfl)
-    rfl (abi := {}) (.empty calls) entry clean back reg (a := {}) rfl ?_ input
-  · exact typed
+  exact Multi.safe_body accepted plan info (populated_of_check (n := 9) rfl)
+    (.empty calls) entry clean back reg small words (a := {}) rfl typed
+    ⟨[],.nil,by simp,by simp [Linear]⟩ sharedCells pub locals
+
+-- In contrast, a shared parameter supplies no opened row.
+example (ts : Types) (r v d n j off : Nat) :
+    (do
+      let b ← scan ts {} (.set v (.tag (.var r)))
+      let a ← Pool.arm ts b (.var v) n j
+      scan ts a (.set d (.load (.var r) off))) = .error .late := by rfl
 end SharedRead

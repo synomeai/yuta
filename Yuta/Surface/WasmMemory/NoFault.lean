@@ -122,13 +122,14 @@ theorem no_stop (typed : Typing p.ts c api mark) (calls : CallEffects api c.invo
 theorem walk (typed : Typing p.ts c api mark) (calls : CallEffects api c.invoke)
     (steps : Steps c s k t l) (prev : At p.ts f sig a k)
     (sched : Schedule p a k) (inv : Corresponds c mark a k s ns) :
-    ∃ b more, At p.ts f sig b l ∧ Schedule p b l ∧ Corresponds c mark b l t more := by
+    ∃ b more, t.heap.sizes = s.heap.sizes ∧ At p.ts f sig b l ∧ Schedule p b l ∧ Corresponds c mark b l t more := by
   induction steps generalizing a ns with
-  | nil => exact ⟨_,_,prev,sched,inv⟩
+  | nil => exact ⟨_,_,rfl,prev,sched,inv⟩
   | cons one _ ih =>
     obtain ⟨b,ok,nextSched⟩ := schedule_next sched one
-    obtain ⟨_,nextInv⟩ := corresponds_next typed calls inv one ok
-    exact ih (at_next prev one ok) nextSched nextInv
+    obtain ⟨_,sz,nextInv⟩ := corresponds_next typed calls inv one ok
+    obtain ⟨_,_,eq,rest⟩ := ih (at_next prev one ok) nextSched nextInv
+    exact ⟨_,_,eq.trans sz,rest⟩
 
 theorem no_violation {ts : Types} {id : Nat} {cert : Certificate}
     (accepted : localPlan ts id f sig = .ok cert)
@@ -144,7 +145,7 @@ theorem no_violation {ts : Types} {id : Nat} {cert : Certificate}
   obtain ⟨a,b,sched⟩ := schedule_plan accepted
   have inv : Corresponds c mark a (tasks (f.code,f.last)) s ns :=
     ⟨⟨entry,by simp [Ready,clean]⟩,init a b,back,reg⟩
-  obtain ⟨_,_,prev,last,d⟩ := walk (f := f) (sig := sig) typed calls steps (.start b) sched inv
+  obtain ⟨_,_,_,prev,last,d⟩ := walk (f := f) (sig := sig) typed calls steps (.start b) sched inv
   refine no_stop typed calls info (by rw [plan]; exact uniform_sites accepted pop) ?_ pop prev last d stop
   obtain ⟨_,_,_,_,valid⟩ := done_plan accepted
   intro es m site h

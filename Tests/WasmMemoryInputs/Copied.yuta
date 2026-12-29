@@ -1,0 +1,10 @@
+Library Copied {
+  data Nat { 0; S(Nat) = 1; }
+  type Box { Nil; Full(Nat); }
+  type Tree { Leaf; Node(Tree, Nat, Tree); }
+  // Owned values move through joins, fields and results.
+  fn swap(t: Tree): Tree { match t { Leaf => Leaf; Node(l, x, r) => Node(swap(r), x, swap(l)); } }
+  fn grow(n: Nat): Tree { match n { 0 => Leaf; S(k) => Node(grow(k), k, Leaf); } }
+  fn join(n: Nat, a: Tree, b: Tree): Tree { match n { 0 => Node(a, n, b); S(k) => let x: Tree = match k { 0 => a; S(j) => Node(a, j, Leaf); }; match x { Leaf => join(k, b, Leaf); Node(l, y, r) => join(k, b, Node(r, y, l)); }; } }
+  fn main(n: Nat, m: Nat): (Tree, Tree) { (swap(swap(join(n, grow(m), grow(2)))), join(m, Leaf, swap(grow(n)))) }
+}

@@ -1,0 +1,12 @@
+Library Target {
+  data Nat { 0; S(Nat) = 1; }
+  data D { A; P(Nat, Nat); }
+  type Box { Nil; Full(Nat); }
+  type Two { None; Pack(Box, Box); }
+  // target: the owned version chosen for literals, entry arguments and shared values.
+  fn work(n: Nat, b: Box, d: D): (Box, D) {
+    match n { 0 => (b, d); S(k) => match b { Nil => work(k, Full(k), d); Full(x) => work(k, Nil, d); }; }
+  }
+  fn main(n: Nat, b: Box): (Box, D) { work(n, b, P(n, n)) }
+  fn twice(n: Nat, m: Nat): ((Box, D), (Box, D)) { let reuse d: D = P(m, n); (work(n, Nil, d), work(m, Nil, d)) }
+}

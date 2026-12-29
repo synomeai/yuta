@@ -51,7 +51,7 @@ theorem Saved.field {j i : Nat} {row : Row} (saved : Saved ts u ns ms xs)
     (decl : (d,i+1) ∈ slots ts.info v j) : Field ts.info u ns d r (8*(i+1)) := by
   induction saved with
   | nil => contradiction
-  | target _ _ ih => exact ih (by simpa using m)
+  | memo _ _ ih | target _ _ ih => exact ih (by simpa using m)
   | pending _ _ _ _ ih => exact ih (by simpa using m)
   | @active _ _ _ _ ws _ _ _ ch loan _ ih =>
     rcases List.mem_cons.mp m with e|mem
@@ -66,6 +66,9 @@ theorem Saved.permute {ls : List Phase} (p : ms.Perm ls) (h : Saved ts u ns ms x
   | nil => exact ⟨_,h,.refl _⟩
   | cons _ _ ih =>
     cases h with
+    | memo known rest =>
+      obtain ⟨_,b,q⟩ := ih rest
+      exact ⟨_,.memo known b,q⟩
     | target known rest =>
       obtain ⟨_,b,q⟩ := ih rest
       exact ⟨_,.target known b,q⟩
@@ -79,18 +82,27 @@ theorem Saved.permute {ls : List Phase} (p : ms.Perm ls) (h : Saved ts u ns ms x
     have swap : ∀ a b c : Bank, (b ++ (a ++ c)).Perm (a ++ (b ++ c)) := by
       intro a b c; rw [← List.append_assoc,← List.append_assoc]; exact List.perm_append_comm.append_right _
     cases h with
+    | memo h1 t1 =>
+      cases t1 with
+      | memo h2 t2 => exact ⟨_,.memo h2 (.memo h1 t2),.refl _⟩
+      | target h2 t2 => exact ⟨_,.target h2 (.memo h1 t2),.refl _⟩
+      | pending h2 c2 l2 t2 => exact ⟨_,.pending h2 c2 l2 (.memo h1 t2),.refl _⟩
+      | active c2 l2 t2 => exact ⟨_,.active c2 l2 (.memo h1 t2),.refl _⟩
     | target h1 t1 =>
       cases t1 with
+      | memo h2 t2 => exact ⟨_,.memo h2 (.target h1 t2),.refl _⟩
       | target h2 t2 => exact ⟨_,.target h2 (.target h1 t2),.refl _⟩
       | pending h2 c2 l2 t2 => exact ⟨_,.pending h2 c2 l2 (.target h1 t2),.refl _⟩
       | active c2 l2 t2 => exact ⟨_,.active c2 l2 (.target h1 t2),.refl _⟩
     | pending h1 c1 l1 t1 =>
       cases t1 with
+      | memo h2 t2 => exact ⟨_,.memo h2 (.pending h1 c1 l1 t2),.refl _⟩
       | target h2 t2 => exact ⟨_,.target h2 (.pending h1 c1 l1 t2),.refl _⟩
       | pending h2 c2 l2 t2 => exact ⟨_,.pending h2 c2 l2 (.pending h1 c1 l1 t2),swap _ _ _⟩
       | active c2 l2 t2 => exact ⟨_,.active c2 l2 (.pending h1 c1 l1 t2),swap _ _ _⟩
     | active c1 l1 t1 =>
       cases t1 with
+      | memo h2 t2 => exact ⟨_,.memo h2 (.active c1 l1 t2),.refl _⟩
       | target h2 t2 => exact ⟨_,.target h2 (.active c1 l1 t2),.refl _⟩
       | pending h2 c2 l2 t2 => exact ⟨_,.pending h2 c2 l2 (.active c1 l1 t2),swap _ _ _⟩
       | active c2 l2 t2 => exact ⟨_,.active c2 l2 (.active c1 l1 t2),swap _ _ _⟩

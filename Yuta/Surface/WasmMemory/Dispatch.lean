@@ -52,9 +52,9 @@ theorem receive (words : Bounds s) (back : Backed s.heap ns)
 theorem dispatch {op : Operand}
     (calls : Calls (layout ts.defs) abi api c.invoke)
     (words : Bounds s) (g : Good s.heap) (back : Backed s.heap ns)
-    (res : Resource D ts a (view s) ns Γ [.target r j row.length])
+    (res : Resource D ts a (view s) ns Γ (.target r abi.unpack row.length::ms))
     (nd : (a.roots.map Prod.fst).Nodup) (root : a.roots.lookup r = some (.closure row))
-    (clear : ∀ q ∈ d::ds, Clear Γ q) (target : (j,row.length) ∈ abi.unpack) (hit : widths c.plan d r = [row.length+1])
+    (clear : ∀ q ∈ d::ds, Clear Γ q) (hit : widths c.plan d r = [row.length+1])
     (dest : attach (d::ds) row (a.roots.filter (·.1 != r)) = some b.roots)
     (ok : scan ts a (.callPtr (d::ds) (.var r) [op]) = .ok b)
     (step : Step c s (.ins (.callPtr (d::ds) (.var r) [op])::tail) t l) :
@@ -74,7 +74,7 @@ theorem dispatch {op : Operand}
         ⟨orig.shared,orig.publicCells,inc.1,rest,remaining,inc.2,linear_perm p lin⟩
       have ref : Ref (view s) r x := ⟨eq.symm,cur x children rfl⟩
       have mem := inc.1 (show x ∈ x::children by simp)
-      obtain ⟨_,h,_⟩ := known x mem ref
+      obtain ⟨_,_,h,_,target⟩ := known x mem ref
       rw [data] at h; cases h
       have live := back.valid _ mem
       have rd := header_read g live ref data

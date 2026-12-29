@@ -1,0 +1,17 @@
+Library Opened {
+  data Nat { 0; S(Nat) = 1; }
+  data D { A; P(Nat, Nat); }
+  type Box { Nil; Full(Nat); }
+  type Two { None; Pack(Box, Box); }
+  // opened and fields: two cells opened with nothing between, fields used late.
+  fn work(n: Nat, t: Two): Two {
+    match n { 0 => t; S(k) => match t {
+      None => work(k, Pack(Full(k), Nil));
+      Pack(a, b) => match a {
+        Nil => match b { Nil => work(k, Pack(Nil, Full(n))); Full(y) => work(k, Pack(Full(y), Full(k))); };
+        Full(x) => match b { Nil => work(k, Pack(Full(x), Full(k))); Full(y) => work(k, Pack(Full(y), Nil)); };
+      };
+    }; }
+  }
+  fn main(n: Nat, m: Nat): (Two, Two) { (work(n, Pack(Full(m), Nil)), work(m, None)) }
+}

@@ -1,3 +1,4 @@
+import Yuta.Surface.WasmMemory.SharedFields
 import Yuta.Surface.WasmMemory.Dispatch
 namespace Surface.Wasm.Memory.Path.LinearIR.Rows.Multi
 open Pool
@@ -5,6 +6,17 @@ open Pool
 variable {ts : Types} {u z : View} {ns bs xs ss : Bank} {s t : State} {ms : List Phase}
   {r v d : Nat} {c : Context} {api : Interface} {ys : List Value} {tail : List Task}
   {D : Layout} {a b : Facts} {Γ : Env} {abi : Targets} {l : List Task}
+
+theorem plain_arm {w : Operand} {j n : Nat} (plain : Plain ms w)
+    (ok : Pool.arm ts a w n j = .ok b) (res : Resource D ts a (view s) ns Γ ms) :
+    Resource D ts b (view (Path.arm c.info s w j)) ns Γ ms := by
+  obtain ⟨ss,xs,locals,saved,stock⟩ := res
+  unfold Resource
+  rw [arm_roots ok]
+  cases w with
+  | const => exact ⟨ss,xs,locals,saved,stock⟩
+  | var => exact ⟨ss,xs,locals.keep rfl (fun _ _ _ => ⟨rfl,rfl⟩),
+      saved.shift (arm_shift c.info j) plain,stock.keep rfl rfl (fun _ _ _ => ⟨rfl,rfl⟩)⟩
 
 theorem advance (info : c.info = ts.info) (calls : Calls (layout ts.defs) abi api c.invoke) (code : Program abi ts Γ a ms l)
     (constants : BoundedConstants ts.defs s.heap.start) (words : Bounds s)
@@ -14,21 +26,28 @@ theorem advance (info : c.info = ts.info) (calls : Calls (layout ts.defs) abi ap
     mark abi D ts b tail (view t) (update c.plan api (view s) ns (view t) ys l) := by
   induction code with
   | reorder _ p _ ih => exact ih (res.permute p) step answer auditOk
-  | make _ nd clear tag size ok next =>
+  | @make Γ a b m j d args key _ notes _ nd clear tag size ok track next _ =>
     cases step with
     | set e =>
       simp only [audit,ok] at auditOk
       cases auditOk
       obtain ⟨st,small⟩ := make_bounds safe.1 words (by simp) (by simpa using size) e
-      exact ⟨by simpa [view,st] using constants,small,_,_,next,res.make clear e
-        (make_forest constants words tag size nd ok res.forest safe.1 back e)⟩
+      obtain ⟨_,_,placed,_⟩ := transfer_set (v := d) (e := .make (.const j::args) key)
+        (api := api) (a := a) (rest := tail) safe.1 back ⟨by simp,by simpa using size⟩ e
+      have new := res.make (api := api) (tail := tail) (ys := ys) clear e
+        (make_forest constants words tag size nd ok res.forest safe.1 back e)
+      obtain ⟨ss,xs,locals,saved,stock⟩ := new
+      cases saved
+      exact ⟨by simpa [view,st] using constants,small,_,_,next,ss,[],locals,
+        track.saved (api := api) (tail := tail) (ys := ys) clear words e placed,stock⟩
   | tag _ nd root decl clear avoid fresh ne ok next =>
     cases step with
     | set e =>
       simp only [audit,ok] at auditOk
       cases auditOk
+      have source := tag_source_live (ts := ts) res.forest safe.1 root
       obtain ⟨ss,xs,locals,saved,stock⟩ := res
-      have shift := tag_shift (ns := ns) (api := api) (ys := ys) (tail := tail) e
+      have shift := tag_shift (ns := ns) (api := api) (ys := ys) (tail := tail) back source e
       obtain ⟨⟨row,sel,children,ws,bank,ch,loan⟩,st,bound⟩ :=
         unbox (api := api) (ys := ys) (tail := tail) nd root decl (record.cell ok root decl) fresh ne stock safe.1 back e
       refine ⟨by simpa [view,st] using constants,?_,_,_,next,ss,_,locals.shift shift clear,
@@ -69,7 +88,7 @@ theorem advance (info : c.info = ts.info) (calls : Calls (layout ts.defs) abi ap
           locals.keep rfl (fun _ _ _ => ⟨rfl,rfl⟩),
           .active ch' loan' (saved.shift (arm_shift ts.info _) avoid),?_⟩
         rw [arm_roots auditOk]; exact bank
-  | @load Γ a ms _ r v j row i k d _ _ avoid clear field kind decl fresh ne ok next _ =>
+  | @load Γ a ms _ r v j row i k d _ _ _ avoid clear field kind decl fresh ne ok learn next _ =>
     cases step with
     | set e =>
       simp only [audit,ok] at auditOk
@@ -81,11 +100,13 @@ theorem advance (info : c.info = ts.info) (calls : Calls (layout ts.defs) abi ap
             (some (slots ts.info v j)) ss right := ⟨left,ws,stock,ch,loan⟩
         obtain ⟨⟨_,_,bank,ch',loan'⟩,bound⟩ :=
           payload.load kind decl fresh ne safe.1 (info ▸ safe.2) back e
-        simp only [setExp,Path.next] at e
-        split at e <;> try contradiction
-        split at e <;> try contradiction
-        cases e
-        refine ⟨constants,?_,_,_,next,ss,_,locals.shift (bind_shift (ns := ns)) clear,
+        have lt : i < ws.length := by rw [ch.length]; exact (List.getElem?_eq_some_iff.mp kind).choose
+        have slot := loan i _ (List.getElem?_eq_getElem lt)
+        have rd := slot.read decl safe.1 (info ▸ safe.2) back
+        have loc := learn.locals clear locals saved slot back stock.shared
+        simp [setExp,rd,Path.next] at e
+        subst t
+        refine ⟨constants,?_,_,_,next,ss,_,loc,
           .active ch' loan' (saved.shift bind_shift avoid),?_⟩
         · intro q; exact (bound q).elim (fun x => x) (fun h => Nat.lt_of_le_of_lt (Nat.le_of_eq h) (words q))
         · rw [scan_read field ok]; exact bank
@@ -95,7 +116,7 @@ theorem advance (info : c.info = ts.info) (calls : Calls (layout ts.defs) abi ap
     cases auditOk
     exact ⟨by simp only [view,(assign_eq _ _ _).1]; exact constants,assign_bounds words,_,_,next,
       res.join constants avoid clear fresh apart nd ok⟩
-  | @closure Γ a b ms j d args _ _ nd clear tag size ok next _ =>
+  | @closure Γ a b ms j d args _ _ nd clear tag size ok decl next _ =>
     cases step with
     | set e =>
       simp only [audit,ok] at auditOk
@@ -113,12 +134,12 @@ theorem advance (info : c.info = ts.info) (calls : Calls (layout ts.defs) abi ap
       let y := freshCell ((view t).val d) ((view t).gen d) nums
       have eq : x = y := bank_unique placed.unique m (List.mem_cons_self) ref.1
       subst x
-      exact ⟨args.map (fun op => word (arg (view s) op).1),
-        by simp [y,nums,freshCell,arg,reword,Function.comp_def],by simp⟩
-  | ptr _ nd root target clear dest ok next =>
+      exact ⟨word j,args.map (fun op => word (arg (view s) op).1),
+        by simp [y,nums,freshCell,arg,reword,Function.comp_def],by simp,decl⟩
+  | ptr _ nd root clear dest ok next =>
     simp only [audit,ok] at auditOk
     cases auditOk
-    obtain ⟨rfl,st,bound,new⟩ := dispatch (ys := ys) calls words safe.1 back res nd root clear target (record.ptr ok root) dest ok step
+    obtain ⟨rfl,st,bound,new⟩ := dispatch (ys := ys) calls words safe.1 back res nd root clear (record.ptr ok root) dest ok step
     exact ⟨by simpa [view,st] using constants,bound,_,_,next,new⟩
   | @direct _ a b t ms ds id args input output _ _ nd _ target moved clear dest ok next _ =>
     cases step with
@@ -157,7 +178,17 @@ theorem advance (info : c.info = ts.info) (calls : Calls (layout ts.defs) abi ap
       · exact Locals.assign (s := z) (ys := ys)
           (locals.keep st (fun _ _ _ => ⟨rfl,rfl⟩)) clear (congrArg Heap.start (assign_eq ds ys z).1) rfl rfl
       simp only [view,(assign_eq _ _ _).1] at forest ⊢; exact forest
-  | done => cases step
+  | @split _ _ _ w cs _ _ _ plain arms _ =>
+    cases step with
+    | choose hit =>
+      cases w <;> exact ⟨constants,words,_,_,arms _ _ _ _ hit auditOk,
+        plain_arm (c := c) (n := cs.length) plain auditOk res⟩
+  | @cases _ _ _ w cs _ plain arms _ =>
+    cases step with
+    | endCase hit =>
+      cases w <;> exact ⟨constants,words,_,_,arms _ _ _ hit auditOk,
+        plain_arm (c := c) (n := cs.length) plain auditOk res⟩
+  | done | tail | again => cases step
   | @bin _ _ _ d op x y _ _ clear avoid fresh ok next _ =>
     cases step with
     | set e =>

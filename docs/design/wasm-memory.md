@@ -24,16 +24,18 @@
 - [recorded_typing](../../Yuta/Surface/WasmMemory/Recorded.lean) は到達した命令の記録を終端ログに延ばす。所有する tag は宣言行の幅、共有の tag は空の幅、callPtr は先頭の宛先と根をキーに捕捉数に 1 を足した幅になる。静的規則に計画を渡す必要はない。
 - [no_violation](../../Yuta/Surface/WasmMemory/NoFault.lean) は型と台帳の対応が保たれるとき、任意の fault について `¬ Fails c f s (.violation fault)` を示す。確保や呼出しの trap は許す。終了性は主張しない。
 
-## 検査だけでは得られない条件
+## 本体から次の入口へ
 
-[Multi.safe_body](../../Yuta/Surface/WasmMemory/MultiSound.lean) は次の条件で違反を排除する。[Multi.Program](../../Yuta/Surface/WasmMemory/MultiRules.lean) から `Typing` を証明するので、命令ごとの木の保存を仮定する必要はない。
+[Multi.safe_activation](../../Yuta/Surface/WasmMemory/Exits.lean) は 1 回の実行で違反を排除し、正常終了なら Good、Frame、幅一覧の保存、台帳と出口の型・所有を示す。give は結果、again は自分の引数、末尾 call は同じ結果行を持つ宛先の引数を渡す。所有印のある欄を木としてたどり、入口前の箱に限り重複を許す。印のない値には語幅だけを保証する。
 
-1. `localPlan` の受理、計画と宣言の一致、`Populated`、幅の登録。入口は Good で権限は空。局所値は語幅内、空の構築子の番号は start 未満。引数の所有の木と共有グラフは実メモリに対応する。入口前の箱に限り所有の重複を許す。
-2. 静的規則が要求する根の一意性、代入先の新しさ、欄・分岐・呼出宣言の一致。[複数行の台帳](../../Yuta/Surface/WasmMemory/Many.lean)は未読の子を根と分離し、共有局所・世代・権限を追う。[試験](../../Tests/WasmMemoryMulti.lean)には返却をまたぐ読み出し、共有値の合流と演算、複数欄の unpack がある。
-3. [Calls](../../Yuta/Surface/WasmMemory/Contracts.lean) は呼出しの進行または trap、成功時の Good と外の保存、結果の型と台帳を要求する。返る所有は渡した箱、呼出し前の top 以降の箱、または世代が進んだ箱に限る。間接呼出しはヒープを変えず、捕捉欄を順に現世代で返す。[偽の戻り値](../../Tests/WasmMemoryCallBoundary.lean)は弱い CallEffects を満たすが Calls を満たさない。
+必要な前提は localPlan の受理、計画・宣言・自分の番号の一致、Populated、幅の登録、Good、空の権限、局所の語幅、即値の上限、引数の木と共有グラフの台帳、[静的規則](../../Yuta/Surface/WasmMemory/MultiRules.lean)、[Calls](../../Yuta/Surface/WasmMemory/Contracts.lean)。静的規則は根の一意性、代入先、欄、分岐、呼出し先を照合する。数・定数・共有の tag でも分岐できる。共有の tag だけでは欄は開かず、対応する登録のない load は late になる。所有する箱に格納した共有値は、元の局所との一致を使って再び読める。callPtr は合流後も台帳の先頭語と捕捉数を照合する。
+
+[生成例](../../Tests/WasmMemoryExamples.lean)では specialize 後の所有版 45 本すべてで規則の証明を構成した。うち 1 本は生成時に別の直接再利用を優先する。IRCheck からの一般的な導出は未証明。
+
+[Workers.safe_closed](../../Yuta/Surface/WasmMemory/Workers.lean) は共有局所の型を要さず、呼出しが末尾だけの所有版の表で、相互再帰・again の任意の有限列に適用できる。途中の呼出しがある場合の safe_chain は Calls を仮定する。普通版からの入口 FromBorrow には共有引数の配置・世代も必要になる。
 
 ## 未証明と対象外
 
-[静的検査](../../Tests/WasmMemoryCoverage.lean)は対応する構文で規則の証明を作る。全 IR を網羅しない。Multi.Program の switch は所有する箱の tag で分けるものに限り、数や共有の tag で分ける switch、give 以外の終わり方（末尾の call と again）は規則に入っていない。再帰関数の多くはこのため対象外になる。生成した 20 本で所有の候補は 5 本、規則を満たすと示せたのは 3 本。Multi で所有印のない欄・直接呼出し結果は語として扱い、そこから共有ポインタの型を復元しない。共有欄を開く例は[単一欄の規則](../../Yuta/Surface/WasmMemory/Derived.lean)で扱う。Multi の間接呼出しは構築したクロージャの宛先が分かる場合に限る。IRCheck から一般の規則を導く証明、specialize 後の関数表から Calls を導く証明、普通版と所有版の相互呼出し、末尾呼出し・again の反復、Deep の保存枠と resume の合成は未証明。[unpack_run](../../Yuta/Surface/WasmMemory/Captures.lean) は検査済み単体の実行を扱う。
+Calls は trap または成功、外の保存、戻る木の型・由来、unpack の捕捉値を要求する。現仕様では関数表から一般に導けない。[反例](../../Tests/WasmMemoryResult.lean)では同じ引数・結果でも空き一覧によって子の番地が異なり、結果の台帳を一意に決められない。実行ごとの台帳、呼出しをまたぐ所有の保存、共有値の受け渡し、普通版、Deep の保存枠と resume の合成は未証明。[unpack_run](../../Yuta/Surface/WasmMemory/Captures.lean) は単体を扱う。
 
 WebAssembly 固有の依存は 32 ビット番地と 2^32 の上限、64 ビット語、ページと top の伸長・grow 失敗時の trap、表と空き一覧の配置、入口を保存する global、ホストの reset。これらは機械と Good の両方に入っており、共通部分の定理への分離は未実施。列操作、生成バイト列との対応も対象外。固定断片の対応には park の load/store と global 操作、spend の分岐、allocCode の size/grow と trap を扱う命令意味論が必要になる。

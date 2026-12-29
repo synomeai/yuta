@@ -1,4 +1,4 @@
-import Yuta.Surface.WasmMemory.Projecting
+import Yuta.Surface.WasmMemory.Values
 
 namespace Surface.Wasm.Memory.Path.LinearIR
 
@@ -53,11 +53,6 @@ theorem Calls.empty {D : Layout} {api : Interface} {invoke : Invoke}
   ⟨effects,by simp,by simp⟩
 
 variable {D : Layout} {u : View} {ns : Bank} {r : Nat} {k : Kind} {rs : List (Nat × Pool.Root)}
-
-theorem Local.datum (loc : Local D u ns rs r k) :
-    ∃ xs, Tuple D u.start ns [k] [(u.val r,u.gen r)] xs := by
-  obtain ⟨ss,xs,b,v,cur,lt⟩ := loc
-  exact ⟨xs ++ [],.cons ⟨ss,b.shared,b.publicCells,b.present,v,cur,lt⟩ .nil⟩
 
 theorem Tuple.present {start : Nat} {ks vs xs} (t : Tuple D start ns ks vs xs) : xs ⊆ ns := by
   induction t with

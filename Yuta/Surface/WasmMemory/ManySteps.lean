@@ -9,7 +9,9 @@ variable {ts : Types} {u z : View} {ns bs xs ss : Bank} {s t : State} {ms : List
 theorem bind_shift {x g : Nat} :
     Shift (view s) (view (Path.bind s d x g)) ns ns d :=
   ⟨rfl,rfl,rfl,fun _ ne => put_ne ne _ _,fun _ ne => put_ne ne _ _,
-    fun _ m _ => m,fun _ m _ => m⟩
+    fun _ m _ => m,List.Subset.refl _,by
+      intro r i src ne neq old
+      simpa only [Memo,Ref,view,Path.bind,put_ne ne,put_ne neq] using old,fun _ m _ => m⟩
 
 theorem Resource.bind {x g : Nat} (res : Resource D ts a (view s) ns Γ ms)
     (clear : Clear Γ d) (avoid : Avoid ms d) (fresh : FreshName a.roots d) :
@@ -49,17 +51,37 @@ theorem Locals.assign {ds : List Nat} (h : Locals D (view s) ss Γ)
   · simp only [view,(assign_eq _ _ _).1,start]
   · exact fun _ _ _ => ⟨congrFun val _,congrFun gen _⟩
 
+theorem Saved.renamed {ds : List Nat} {args : List Operand}
+    (old : Saved ts (view s) ns ms xs)
+    (keep : Saved ts (view (assign s ds (args.map (eval s)))) ns ms xs) :
+    Saved ts (view (assign s ds (args.map (eval s)))) ns (renameTargets ms ds args) xs := by
+  unfold renameTargets
+  split
+  · next r table n ms d q =>
+      split
+      · next eq =>
+          subst q
+          cases old with
+          | target known =>
+            cases keep with
+            | target _ tail =>
+              refine .target ?_ tail
+              intro x m ref
+              exact known x m (by simpa [Ref,view,assign,eval,Path.bind,put_at] using ref)
+      · exact keep
+  · exact keep
+
 theorem Resource.join {ds : List Nat} {args : List Operand}
     (res : Resource D ts a (view s) ns Γ ms) (small : BoundedConstants ts.defs s.heap.start)
     (avoid : ∀ d ∈ ds, Avoid ms d) (clear : ∀ d ∈ ds, Clear Γ d)
     (fresh : ∀ d ∈ ds, d ∉ a.roots.map Prod.fst) (apart : ∀ d ∈ ds, Operand.var d ∉ args)
     (nd : (a.roots.map Prod.fst).Nodup) (ok : rename ts a ds args = .ok b) :
-    Resource D ts b (view (assign s ds (args.map (eval s)))) ns Γ ms := by
+    Resource D ts b (view (assign s ds (args.map (eval s)))) ns Γ (renameTargets ms ds args) := by
   obtain ⟨ss,xs,locals,saved,stock⟩ := res
   obtain ⟨p,q⟩ := retain (ys := args.map (eval s)) locals saved clear avoid
   obtain ⟨used,tr,sub,lin⟩ := stock.rest
   obtain ⟨zs,roots,perm⟩ := rename_roots small fresh apart nd ok tr
-  refine ⟨ss,xs,p,q,stock.shared,stock.publicCells,stock.present,zs,roots,
+  refine ⟨ss,xs,p,saved.renamed q,stock.shared,stock.publicCells,stock.present,zs,roots,
     fun _ m => sub (perm.mem_iff.mp m),?_⟩
   simp only [view,(assign_eq _ _ _).1]
   exact linear_perm (perm.append_left _) lin

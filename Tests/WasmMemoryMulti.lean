@@ -21,13 +21,8 @@ def cert : Certificate := match localPlan ts 0 f sig with
 theorem accepted : localPlan ts 0 f sig = .ok cert := by rfl
 
 def a := (Facts.bindRow {} [0,1] sig.args).toOption.getD {}
-theorem of_check {P : Prop} (x : Except String (Coverage.Evidence P)) (ok : x.isOk = true) : P := by
-  cases x with
-  | ok h => exact h.down
-  | error => contradiction
-
 theorem typed : Multi.Program {} ts [] a [] (tasks (f.code,f.last)) :=
-  of_check (Coverage.synth {} ts 20 a [] _) rfl
+  Coverage.of_check (Coverage.synth {} ts [] 20 a [] _) rfl
 
 example {c : Path.Context} {api : Interface} {s : State} {ns : Bank} {fault : Fault}
     (plan : c.plan = cert.plan) (info : c.info = ts.info) (calls : CallEffects api c.invoke)
@@ -95,5 +90,5 @@ theorem typed : Multi.Program {} ts [(1,"S")] a [] (tasks (f.code,f.last)) := by
     refine .scalar (k := "S") (vis rfl) (by simp) (by simp [Clear]; intros; omega) (by simp [Avoid])
       (by intro q k h; contradiction) rfl ?_
     exact .scalar (k := "S") (vis rfl) (by simp) (by simp [Clear]; intros; omega) (by simp [Avoid])
-      (by intro q k h; contradiction) rfl (.done (vis rfl))
+      (by intro q k h; contradiction) rfl (.done (vis rfl) (by decide))
 end SharedJoin

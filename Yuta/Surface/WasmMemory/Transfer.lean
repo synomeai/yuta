@@ -167,9 +167,9 @@ theorem transfer_bank (calls : CallEffects api c.invoke) (good : Good s.heap)
 theorem corresponds_next (typed : Typing ts c api mark) (calls : CallEffects api c.invoke)
     (inv : Corresponds c mark a k s ns)
     (one : Step c s k u l) (ok : audit ts a s k = .ok b) :
-    ∃ more, Corresponds c mark b l u more := by
+    ∃ more, u.heap.sizes = s.heap.sizes ∧ Corresponds c mark b l u more := by
   obtain ⟨ys,d,back,sz⟩ := transfer_bank calls inv.safe.1 inv.placed
     (typed.shape inv.assigned).operands one ok
-  exact ⟨_,(step_effect calls.success inv.safe one).1,typed.transfer inv.assigned inv.safe inv.placed one ok d,
+  exact ⟨_,sz,(step_effect calls.success inv.safe one).1,typed.transfer inv.assigned inv.safe inv.placed one ok d,
     back,by rw [sz]; exact inv.registered⟩
 end Surface.Wasm.Memory.Path
