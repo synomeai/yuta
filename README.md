@@ -40,8 +40,8 @@ Work and memory are proved for a model defined in the `Spec`, not for seconds or
 
 | Language | Where Yuta is stronger |
 |---|---|
-| [Dafny](https://dafny.org/) | **Whether a proof is accepted does not depend on an SMT solver.** Dafny's verifier uses [Boogie and Z3](https://dafny.org/dafny/DafnyRef/DafnyRef), and Z3 can time out on some expressions. In Yuta the proof itself is kept as a term, and it is checked by a checker proved to follow the rules exactly. |
-| [Verus](https://verus-lang.github.io/verus/guide/overview.html) | **The checker is proved correct.** Verus checks proofs with Z3, and verifying the verifier itself is not among its goals. In Yuta, propositions are also types, so you can pass proofs around as values. |
+| [Dafny](https://dafny.org/) | **Whether a proof is accepted does not depend on an SMT solver.** Dafny's verifier uses [Boogie and Z3](https://dafny.org/dafny/DafnyRef/DafnyRef), and Z3 can time out on some expressions. In Yuta the proof itself is kept as a term, and the kernel's rules alone decide whether it is accepted. |
+| [Verus](https://verus-lang.github.io/verus/guide/overview.html) | **The checker is proved correct.** Verus checks proofs with Z3, and verifying the verifier itself is not among its goals. Yuta's checker is proved in Lean to decide exactly the kernel's rules. |
 | [Lean 4](https://lean-lang.org/) | **Types enforce how a resource is used.** Lean manages resources at run time by [reference counting](https://lean-lang.org/doc/reference/latest/Run-Time-Code/Reference-Counting/). Yuta's type checker rejects a resource that is forgotten or used twice. The division into `Spec`, `Impl`, and `Proof` is also part of the language's syntax. |
 | [Rust](https://www.rust-lang.org/) | **You can prove that a function computes what you intend.** In Rust this is [left to tests](https://doc.rust-lang.org/book/ch11-00-testing.html). Rust also [does not guarantee the absence of memory leaks](https://doc.rust-lang.org/book/ch15-06-reference-cycles.html), whereas dropping a linear value in Yuta is a compile-time error. |
 
