@@ -196,12 +196,12 @@ def addPart (out : World) (p : Part) (linkAll : World → World → Err Linking 
     shapes := names.linkShapes out.defs w.shapes out.shapes},⟨p,names,fills⟩)
 
 /-- Put the checked parts together, fillers before their users. -/
-def link (parts : List Part) : Err (World × List Placed) := do
+def link (parts : List Part) (assume := false) : Err (World × List Placed) := do
   let specs := parts.filterMap (·.spec)
   if let some s := specs.find? fun s => specs.count s > 1 then throw s!"{s} is filled twice, by two parts"
   (parts.filter (·.adds)).foldlM (fun (out,done) p => do
     let (out,q) ← addPart out p
-    return (out,done ++ [q])) (({} : World),[])
+    return (out,done ++ [q])) (({assume} : World),[])
 
 /-- What the authors of a part still have to give: the holes in its bodies,
 and the holes of the Spec that it set out to fill. -/
@@ -244,8 +244,10 @@ def assessing (all : List Module) (diagnose : Bool) : Steps (Except Refused Buil
     return .ok {world := p.world, owed := p.owes, trials}
   if let some p := parts.head? then
     unless owed.isEmpty do return .ok {world := p.world, owed, trials}
-  if let (p,x)::_ := holes then fail p s!"nothing fills {x}"
-  let (w,placed) ← link parts
+  -- 担当する仕様の穴は残せない。外から使う仕様だけは仮定のまま結合する。
+  for (p,x) in holes do
+    if specs.contains ((x.splitOn ".").headD "") then fail p s!"nothing fills {x}"
+  let (w,placed) ← link parts (!holes.isEmpty)
   return .ok ⟨{w with fillers := all.filterMap fun m => m.of.map (·,m.name)},[],trials,placed⟩
 
 /-- The one builder that decides what is accepted. It stops at the first fault.

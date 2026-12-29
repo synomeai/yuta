@@ -42,3 +42,37 @@ with tempfile.TemporaryDirectory() as tmp:
     check([q, i, part("Bare", PROOF.replace("Q(I)", "Q"))], "Proof P : Q(I)")
     check([q, i, p, p], "module P appears twice")
 print("Each Impl and each Proof fills its own holes.")
+
+
+def program(source, *args, error=None, says="checked"):
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder, "Parts.yuta")
+        path.write_text(source)
+        cmd = ["run", path, "--", *args] if args else [path]
+        p = subprocess.run([YUTA, *cmd], text=True, capture_output=True, timeout=30)
+        out = p.stdout + p.stderr
+        assert p.returncode == int(error is not None), (source, args, out)
+        assert (error in out if error else out.startswith(says)), (source, args, out)
+
+
+# 外部の仮定は一つの位置を共有する。担当する仕様には穴を残せない。
+EXTERNAL = """Spec Queue { data Bit { On; Off; } data State; fn start: State; fn read(s: State): Bit; }
+Spec Client { use Queue; fn test: Bit; fn local: Bit; law good: local == On; }
+Impl I : Client { use Queue; fn test { read(start) } fn local { On } }
+Proof P : Client(I) { use Queue; law good { refl } }"""
+program(EXTERNAL, says="checked, open: Queue.State, Queue.start, Queue.read")
+program(EXTERNAL, "Client.local", says="On")
+program(EXTERNAL, "Client.test", error="does not exist at run time")
+program(EXTERNAL.split("Proof")[0], error="nothing fills Client.good")
+program(EXTERNAL.replace("fn local { On }", ""), error="nothing fills Client.local")
+program(EXTERNAL.replace("law good { refl }", "law good { start }"), error="type mismatch")
+program(EXTERNAL + """
+Impl Ring : Queue { data State { S; } fn start { S } fn read(s) { Off } }
+""", "Client.test", says="Off")
+program(EXTERNAL + """
+Spec More { use Queue; fn f: Bit; }
+Impl J : More { use Queue; fn f { read(start) } }
+""", says="checked, open: Queue.State, Queue.start, Queue.read")
+program("""Spec X { data B { T; F; } fn id[A](a: A): A; law ok: id(T) == T; }
+Spec Y { use X; law okY: id(T) == T; }
+Proof P : Y { use X; law okY { ok } }""", says="checked, open: X.id, X.ok")

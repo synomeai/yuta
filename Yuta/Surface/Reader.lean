@@ -1678,7 +1678,11 @@ def joined (all : List Module) (out : World) (p : Placed) : Err Unit := do
       unless fill.isNone && p.names.name k == k && same do wrong ()
     else if let some i := w.insts.find? (·.family == k) then
       let some j := out.insts.find? (·.ref == filledRef all i.ref) | wrong ()
-      unless fill == some k && p.names.fams.get? k == some j.family && out.env.kernel.bodies.get? k == some (← j.whole out) do wrong ()
+      unless fill == some k && p.names.fams.get? k == some j.family do wrong ()
+      if j.opaque_ then
+        unless j.ref.key == i.ref.key && j.family == k && out.env.kernel.open_.contains k do wrong ()
+      else
+        unless out.env.kernel.bodies.get? k == some (← j.whole out) do wrong ()
     else
       let some (e : FnEntry) := w.fns.lookup k | wrong ()
       let some to := fill | wrong ()

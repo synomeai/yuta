@@ -60,7 +60,7 @@ def linkType (w : World) (e : Elaborator) (l : Linking) (k : String) (share hole
   if hole then
     let some i := inst | throw (.said s!"nothing fills {k}")
     let ref := fillRef l.out i.ref
-    if ref.key == i.ref.key && !l.single then throw (.said s!"nothing fills {i.ref.show true}")
+    if ref.key == i.ref.key && !l.single && !l.out.assume then throw (.said s!"nothing fills {i.ref.show true}")
     let (j,next) ← atUse (i.ref.show false) l.out (instance_ e.check e.synth ref)
     let l := {l with out := next}
     let l := to l j.family
@@ -123,6 +123,12 @@ def linkTerm (w : World) (e : Elaborator) (l : Linking) (k : String) (b : Binder
   let some body := body | do
     let some (used : FnEntry) := w.fns.lookup k | throw (.said s!"nothing fills {k}")
     let base := if used.tps.isEmpty then k else (k.splitOn "[").head!
+    -- 外部の仕様で初めて現れた穴にも核の位置を与える。
+    -- 後続の部品は同じ位置に対して型と使用条件を照合する。
+    if !l.single && l.out.assume && !l.out.fns.any (·.1 == base) then
+      let ty := expand l.out.defs (l.names.act b.ty)
+      let env ← (l.out.env.constant k b.mode ty).mapError (.untyped k ·)
+      return {to l k with out := {l.out with env}, fills := some k::l.fills}
     unless l.out.fns.any (·.1 == base) do throw (.said s!"nothing fills {k}")
     let (f,next) ← atUse (short k) l.out (e.demand used.decl.pos base (used.tps.map fun (_,t) => fillRef l.out t))
     let l := {l with out := next}
