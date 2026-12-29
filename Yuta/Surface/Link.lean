@@ -182,7 +182,7 @@ def addPart (out : World) (p : Part) (linkAll : World → World → Err Linking 
     base := match out.base,w.base with
       | some a,some b => some {a with
           typeBy := ⟨_,rfl⟩, types := Fresh.merge a.types b.types
-          bySource := ⟨_,rfl⟩, fns := a.fns ++ LinkIndex.fresh Prod.fst Prod.fst a.fns b.fns}
+          bySource := LoadIndex.joined _, fns := a.fns ++ LinkIndex.fresh Prod.fst Prod.fst a.fns b.fns}
       | a,b => a.or b}
   let {out, names, fills, ..} ← linkAll w out
   -- A part leaves alone what it does not use of the other modules.
@@ -192,7 +192,7 @@ def addPart (out : World) (p : Part) (linkAll : World → World → Err Linking 
   let done := done ++ LinkIndex.fresh Prod.fst Prod.fst done (made.filter (isDone ·.2))
   let fns := out.fns ++ LinkIndex.fresh Prod.fst Prod.fst out.fns made
   return ({out with
-    bySource := ⟨_,rfl⟩, fns := LinkIndex.fresh Prod.fst Prod.fst done fns ++ done
+    bySource := LoadIndex.joined _, fns := LinkIndex.fresh Prod.fst Prod.fst done fns ++ done
     shapes := names.linkShapes out.defs w.shapes out.shapes},⟨p,names,fills⟩)
 
 /-- Put the checked parts together, fillers before their users. -/

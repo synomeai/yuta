@@ -159,4 +159,76 @@ private def retryFast (w : World) (k : String) (d : FnDecl) :=
     cases w; rfl
   · rw [LoadIndex.functions_eq]
 
+/-- Taking a function can change its type arguments as well as its state. -/
+private def sameDecl (a b : FnDecl) :=
+  withPtrEq a b (fun _ => matchesDecl a b) (by intro h; simp [matchesDecl_eq,h])
+
+private def sameSource (a b : FnEntry) :=
+  sameDecl a.decl b.decl && a.scope == b.scope &&
+    a.tps.map Prod.fst == b.tps.map Prod.fst &&
+    SourceEq.refs (a.tps.map Prod.snd) (b.tps.map Prod.snd) &&
+    sameDecl a.source.1 b.source.1
+
+private theorem sameSource_eq (a b : FnEntry) (h : sameSource a b) :
+    a.sourceOnly = b.sourceOnly := by
+  have refs (xs ys) : SourceEq.refs xs ys = true ↔ xs = ys := by
+    simpa [SourceEq.ref] using SourceEq.ref_eq (.mk "" xs) (.mk "" ys)
+  rcases a with ⟨d,s,t,_,⟨u,x⟩⟩
+  rcases b with ⟨e,r,v,_,⟨z,y⟩⟩
+  simp only [sameSource,sameDecl,withPtrEq,matchesDecl_eq,refs,beq_iff_eq,Bool.and_eq_true] at h
+  obtain ⟨⟨⟨⟨rfl,rfl⟩,h₁⟩,h₂⟩,rfl⟩ := h
+  have tv : t = v := by
+    have eq : List.zip (t.map Prod.fst) (t.map Prod.snd) = List.zip (v.map Prod.fst) (v.map Prod.snd) := by rw [h₁,h₂]
+    simpa [List.zip_map',show (fun x : String × TRef => (x.1,x.2)) = id from rfl] using eq
+  have xy : x = y := Thunk.ext (Subtype.ext (x.get.property.trans y.get.property.symm))
+  subst v y
+  rfl
+
+private def written (xs : Entries) (k : String) (f : FnEntry) :=
+  xs.map fun (x,old) => (x,if x == k then f else old)
+
+private theorem kept (xs : Entries) (k f)
+    (h : (xs.lookup k).any (sameSource f)) : sources (written xs k f) = sources xs := by
+  have keys : (written xs k f).map Prod.fst = xs.map Prod.fst := by
+    simp [written,List.map_map,Function.comp_def]
+  unfold sources
+  rw [keys]
+  congr 1
+  funext a
+  have look (xs : Entries) : (written xs k f).lookup a =
+      (xs.lookup a).map (fun e => if a == k then f else e) := by
+    induction xs with
+    | nil => rfl
+    | cons p xs ih =>
+      rcases p with ⟨b,e⟩
+      by_cases ha : a = b
+      · simp [written,ha]
+      · simpa [written,List.lookup_cons,show (a == b) = false by simp [ha]] using ih
+  rw [look]
+  by_cases ha : a = k
+  · subst a
+    cases e : xs.lookup k with
+    | none => rfl
+    | some b =>
+      simp [e] at h
+      simp [sameSource_eq f b h]
+  · simp [ha]
+
+def install (w : World) (k : String) (f : FnEntry) :=
+  {w with fns := written w.fns k f, bySource := ⟨_,rfl⟩}
+
+private def installFast (w : World) (k : String) (f : FnEntry) :=
+  if h : (w.fns.lookup k).any (sameSource f) then
+    putEntries w (written w.fns k f) (kept _ _ _ h)
+  else {w with fns := written w.fns k f, bySource := LoadIndex.joined _}
+
+@[csimp] theorem install_eq : @install = @installFast := by
+  funext w k f
+  unfold installFast
+  split
+  · unfold install putEntries
+    congr 1
+    exact Subtype.ext (by simp [w.bySource.property,kept _ _ _ (by assumption)])
+  · rfl
+
 end Surface.EntryState

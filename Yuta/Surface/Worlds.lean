@@ -102,7 +102,7 @@ private def identity? (t : Terms) : Option (Shown (t.map id = {})) := do
 
 /-- For a completed site use the kernel's existing closed judgment directly.
 For a site with parameters use that judgment under the closing substitution. -/
-private def members? (l d : Kernel) (p : Placing) {σ}
+private def members? (l d : Kernel) (p : Placing) (cells : {f // f = cell? d}) {σ}
     (table : ∀ k f, d.fams.sig.find k = some f → stillDecl f = true)
     (gn : Given d.fams.sig l.fams.sig d.module.scope.ctx p.holes p.filling σ) :
     Option (Shown (∀ k e f, (k,e) ∈ p.world.fns → e.state = .done f →
@@ -127,7 +127,7 @@ private def members? (l d : Kernel) (p : Placing) {σ}
           (p.filling.act (p.ground.glob f.key)) (p.filling.act (p.ground.act f.ty)))) from do
         match trivial? with
         | some ⟨z,id⟩ =>
-          let ⟨pair,typed,_⟩ ← cell? d f.key
+          let ⟨pair,typed,_⟩ ← cells.val f.key
           let ⟨term⟩ ← even? pair.1 (p.ground.glob f.key)
           let ⟨type⟩ ← even? pair.2 (p.ground.act f.ty)
           some ⟨by
@@ -154,7 +154,7 @@ def baseVia (l : Kernel) (qs : List Site)
   have z : l.module.scope.ctx = [] := by rw [l.module.eq]; exact OneContext.wholeCtx (List.all_eq_true.mp whole)
   let ⟨G⟩ ← ground? p.own p.holes v₀ w.env.kernel fun _ => rfl
   let ⟨_,F⟩ ← fitAddresses? p v₀ w.env.kernel l z
-  let ⟨members⟩ ← members? l w.env.kernel p G.table F.given
+  let ⟨members⟩ ← members? l w.env.kernel p (placedCells w.env.kernel p.mods) G.table F.given
   let ⟨M⟩ ← marks.val p.piece (List.mem_map_of_mem mem) v rfl
   let bs := bodiesOf (comparedWorld w)
   let ⟨names⟩ ← every (P := fun pair : String × Thunk (Option (Nat × Expr)) =>
