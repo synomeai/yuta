@@ -5,7 +5,7 @@ other declarations. Compute the two closed applications in UK2 independently. -/
 open Surface UK2 UK2.Expr
 namespace Swap
 
-def readSource (s : String) := IO.ofExcept (parse "swap" ("Library M { data N { Z; S(N); } " ++ s ++ " }"))
+def readSource (s : String) := IO.ofExcept (parse "swap" ("Spec M { data N { Z; S(N); } " ++ s ++ " }"))
 
 def load (s : String) : IO (List Module × Built) := do
   let ms ← readSource s

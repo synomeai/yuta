@@ -47,7 +47,7 @@ Proof Q : S(I) { law b { refl } }'''
     for client in ['fn g: B { f }','fn g: B { bad }','law t: f == H { refl }']:
         outs=[]
         for sel in ['(I, P) : ','(J, Q) : ','         ']:
-            put(base.replace('(I, P) : ',sel)+'Library U { use S; '+client+' }')
+            put(base.replace('(I, P) : ',sel)+'Spec U { use S; '+client+' }')
             outs.append(run(y,p))
         assert outs[0]==outs[1] and (outs[0]==outs[2] or all(x[0]==0 for x in outs)),outs
     put((d/'implicit.yuta').read_text())

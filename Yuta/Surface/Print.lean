@@ -115,7 +115,7 @@ def Item.text : Item → String
 
 def Module.text (m : Module) : String :=
   let role := match m.role with
-    | .spec => "Spec" | .impl => "Impl" | .proof => "Proof" | .library => "Library"
+    | .spec => "Spec" | .impl => "Impl" | .proof => "Proof"
   let term := match m.adoption with
     | none => ""
     | some a => match a.evidence with

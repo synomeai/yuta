@@ -1,4 +1,4 @@
-Library Cell {
+Spec Cell {
   use Word;
   data N { 0; S(N) = 1; }
   type State { Empty; Push(Byte, Bit, State); }

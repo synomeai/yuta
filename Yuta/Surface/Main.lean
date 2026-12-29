@@ -331,10 +331,6 @@ private def exchangeProgram (old new move : List Module) (rest : List String) : 
         IO.println (← printed (program.filter fun m => !old.contains m.text))
       IO.println "exchangeable"
       IO.println "The same remaining work gives the same answers if it type-checks in every version you move to."
-    unless v.uncompared.isEmpty do
-      let m := s!"not compared, because the Library is another program now: {", ".intercalate v.uncompared}"
-      -- Beside the value of a function, which has the output for itself.
-      if rest.isEmpty then IO.println m else IO.eprintln m
     runs program checked rest
   return 0
 

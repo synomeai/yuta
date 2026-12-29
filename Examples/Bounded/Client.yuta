@@ -1,5 +1,5 @@
 // Written against the laws of Bounded alone.
-Library Client {
+Spec Client {
   use Bounded;
   data Tray { Tray(Pages, State); }
 
@@ -17,6 +17,13 @@ Library Client {
     }
   }
   // With no room, exactly the oldest page comes back, and the new one is inside.
+  law pushed(n: Count, s: State, y: Page, xs: Pages, x: Page, h: Holds(n, s, First(y, xs)),
+      f: less(size(First(y, xs)), n) == No, g: less(size(xs), n) == Yes):
+      (t: State, push(s, x) == Tray(First(y, None), t), Holds(n, t, cat(xs, First(x, None))));
+}
+
+Proof ClientLaws : Client {
+  use Bounded;
   law pushed(n: Count, s: State, y: Page, xs: Pages, x: Page, h: Holds(n, s, First(y, xs)),
       f: less(size(First(y, xs)), n) == No, g: less(size(xs), n) == Yes):
       (t: State, push(s, x) == Tray(First(y, None), t), Holds(n, t, cat(xs, First(x, None)))) {

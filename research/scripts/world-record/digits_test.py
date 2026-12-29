@@ -35,9 +35,9 @@ def test():
         calls.append(f'Parse({term(bs)})')
         expected.append('Parsed(Not)')
     src = (HERE/'DigitsSaid.yuta').read_text()
-    code = src[src.index('Spec Digits'):src.index('  fn show(')].replace('Spec Digits', 'Library Reader') + '}'
+    code = src[src.index('Spec Digits'):src.index('  fn show(')].replace('Spec Digits', 'Spec Reader') + '}'
     code += '''
-Library Probe {
+Spec Probe {
   use Word; use Bytes; use Reader; use Decimal;
   data Input { Print(U64, Bytes); Parse(Bytes); }
   data Result { Printed(Bytes, Bytes, Bytes, Read); Parsed(Read); }

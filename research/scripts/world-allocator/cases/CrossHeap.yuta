@@ -1,5 +1,5 @@
 // Accepted. The ticket's indices say where and how large, but not which arena.
-Library CrossHeap {
+Spec CrossHeap {
   use Allocator;
   fn wrong(g: Grant(0)): Unit {
     match g {

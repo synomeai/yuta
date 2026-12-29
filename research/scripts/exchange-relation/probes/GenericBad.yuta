@@ -1,4 +1,4 @@
-Library Base { data Bit { Off; On; } }
+Spec Base { data Bit { Off; On; } }
 Spec Old { use Base; data X; fn start: X; fn test[T](k: X -> T, p: T -> X): Bit; }
 Spec New { use Base; data Y; fn start2: Y; fn test2[T](k: Y -> T, p: T -> Y): Bit; }
 Spec Exchange { use Old; use New;
@@ -28,7 +28,7 @@ Proof P : Exchange(M) {
     rewrite <- a(A,B,All(A,B)); rewrite <- a(A,C,All(A,C)); diagonal(q(k(A)))
   }
 }
-Library Client { use Old; use New;
+Spec Client { use Old; use New;
   fn before: Bit { test[X](fn(x) { x }, fn(x) { x }) }
   fn after: Bit { test2[Y](fn(x) { x }, fn(x) { x }) }
   fn both: (Bit,Bit) { (before,after) }

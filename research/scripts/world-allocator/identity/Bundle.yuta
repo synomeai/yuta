@@ -1,5 +1,5 @@
 // A single linear constructor binds both fields at once.
-Library Bundle {
+Spec Bundle {
   use Allocator;
   use Mixed;
   type Package { Pack(h: Id, State(h)); }
@@ -8,7 +8,7 @@ Library Bundle {
     match p { Pack(h, s) => match close(h, s) { Done => h; }; }
   }
   fn drop(p: Package): Unit { match p { Pack(h, s) => close(h, s); } }
-  law dropped(c: N): drop(start(c)) == Done { match drop(start(c)) { Done => refl; } }
+  law dropped(c: N): drop(start(c)) == Done;
   fn extract(p: Package): type (e: drop(p) == Done) -> State(label(p)) {
     match p { Pack(h, s) => fn(e) { rewrite e; s }; }
   }
@@ -16,4 +16,10 @@ Library Bundle {
   fn bundled: Observation {
     both(label(start(1)), alloc(label(start(1)), arena(1), 0), arena(1))
   }
+}
+
+Proof ByBundle : Bundle {
+  use Allocator;
+  use Mixed;
+  law dropped(c: N): drop(start(c)) == Done { match drop(start(c)) { Done => refl; } }
 }

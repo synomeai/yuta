@@ -108,8 +108,6 @@ Impl YutaAction : Action {
         File => match ws {
           Part(Heading(n, a), Word(b, Part(is, Part(r, z)))) =>
             Program(Cons(Module(t, n, Without, Without, members(is), a), program(r)));
-          Word(n, Word(b, Part(is, Part(r, z)))) =>
-            Program(Cons(Module(t, n, Without, Without, members(is), Without), program(r)));
           Word(n, Word(c, Word(o, Word(b, Part(is, Part(r, z)))))) =>
             Program(Cons(Module(t, n, With(o), Without, members(is), Without), program(r)));
           Word(n, Word(c, Word(o, Part(v, Word(b, Part(is, Part(r, z))))))) =>

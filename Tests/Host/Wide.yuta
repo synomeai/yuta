@@ -1,4 +1,4 @@
-Library Wide {
+Spec Wide {
   data Bit { 0; 1; }
   data Byte { B(Bit, Bit, Bit, Bit, Bit, Bit, Bit, Bit) = 0; }
   data U64 { U(Byte, Byte, Byte, Byte, Byte, Byte, Byte, Byte) = 0; }

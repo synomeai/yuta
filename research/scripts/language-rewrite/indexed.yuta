@@ -1,5 +1,9 @@
-Library Q {
+Spec Q {
  data N { Z; }
  data V(n:N) { C(index n:N): V(n); }
- law go(n:N, a:V(n), b:V(n), e:a == b): a == a { rewrite <- e; refl }
+ law go(n:N, a:V(n), b:V(n), e:a == b): a == a;
+}
+
+Proof ByQ : Q {
+  law go(n:N, a:V(n), b:V(n), e:a == b): a == a { rewrite <- e; refl }
 }

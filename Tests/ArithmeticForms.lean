@@ -26,7 +26,7 @@ def wrong : List (String × String × List String) := [
 /-- More forms than those of `Word`: from the highest digit down, from the lowest
 up with a match on the carry, a type that is not a power of two, and a function
 that is a number of one type read as another. -/
-def more := "Library More { use Word;
+def more := "Spec More { use Word;
   data Six { 0; 1; 2; 3; 4; 5; }
   data Wide { W(Bit, Byte) = 0; }
   data Gap { Low(Bit) = 0; High(Byte) = 2; }

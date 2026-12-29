@@ -60,15 +60,15 @@ def trial (name : String) (all : List Module) (w : World) (r : Tally) : Tally :=
 /-- Calls that reach every case of a function that has an impossible one. A
 change in the impossible case cannot be noticed, and never matters. -/
 def reached : List (String × List (List String)) :=
-  [("Local.pred",[["S(0)","0","refl"],["S(S(0))","S(0)","refl"],
+  [("LocalOps.pred",[["S(0)","0","refl"],["S(S(0))","S(0)","refl"],
     ["S(S(S(0)))","S(S(0))","refl"]]),
-   ("Pairs.read",[["Empty","0"],["Bind(Two(Unit, Unit), Empty)","0"],["Bind(Unit, Bind(Shut(Empty), Empty))","S(0)"]]),
-   ("Large.head[Large.Nat]",[["Cons(0, Nil)","refl"],["Cons(S(0), Cons(0, Nil))","refl"]]),
+   ("PairsOps.read",[["Empty","0"],["Bind(Two(Unit, Unit), Empty)","0"],["Bind(Unit, Bind(Shut(Empty), Empty))","S(0)"]]),
+   ("LargeOps.head[Large.Nat]",[["Cons(0, Nil)","refl"],["Cons(S(0), Cons(0, Nil))","refl"]]),
    ("Large.join[Large.Rose[Large.Nat]]",[["Nil","Cons(Node(0, Nil), Nil)"],
     ["Cons(Node(0, Nil), Cons(Node(S(0), Nil), Nil))","Cons(Node(0, Cons(Node(0, Nil), Nil)), Nil)"]]),
-   ("Large.open",[["End","Ticket(0)"],["And(Leaf(Ticket(0)), End)","Ticket(S(0))"],
+   ("LargeOps.open",[["End","Ticket(0)"],["And(Leaf(Ticket(0)), End)","Ticket(S(0))"],
     ["And(Fork(And(Leaf(Ticket(S(0))), End)), And(Leaf(Ticket(0)), End))","Ticket(0)"]]),
-   ("Indexed.zip[Indexed.Nat, Indexed.Bit]",[["0","None","None"],
+   ("IndexedOps.zip[Indexed.Nat, Indexed.Bit]",[["0","None","None"],
     ["S(0)","More(0, S(0), None)","More(0, On, None)"],
     ["S(S(0))","More(S(0), 0, More(0, S(0), None))","More(S(0), On, More(0, Off, None))"]])]
 
@@ -126,7 +126,21 @@ def suite (paths : List String) (most : Nat) : IO Tally := do
       r := trial s!"{k} trivial" all (put {f with rows := [{row with result := row.result.set last (.var 1)}]}) r
   return r
 
+/-- 展開器を通さず、同じ大域名を数える項と数えない項から直接参照する。 -/
+private def lawMode : IO Unit := do
+  let spec := "Spec S { data B { T; } law eq: T == T; }"
+  for (src,k) in [(spec,"S.eq"), (spec ++ " Proof P : S { law eq { refl } }","P.eq")] do
+    let ms ← IO.ofExcept (parse "law" src)
+    let b ← IO.ofExcept (build ms)
+    IO.ofExcept (Reread.everything ms b)
+    let env := b.world.env
+    let some e := env.globals.find? (·.name == k) | throw (IO.userError k)
+    let push := fun mode => env.kernel.push (.const "test" ⟨mode,e.binding.ty⟩ (some (.global k)))
+    unless (push .index).isSome && (push reuse).isNone && !env.kernel.accepts (.global k) e.binding.ty do
+      throw (IO.userError s!"kernel usage of {k}")
+
 def main : IO Unit := do
+  lawMode
   let work ← [(["Lex"],1000),(["Words"],12),(["Laws"],6),(["Count"],12),(["Local"],60),(["Nest"],12),(["Large"],12),(["Deep"],12),(["Indexed"],12),(["Box/Spec","Box/Twice","Box/Client"],12),(["Compiler"],12),(["Desk"],12),(["Frame/Spec","Frame/Direct"],12),
     (["Loans/Spec","Loans/Slips","Loans/Promises"],2),(["Queue/Spec","Queue/Chain","Queue/Client"],12),
     (["Machine/Spec","Machine/Counter"],12),(["Policy/Spec","Policy/Recent"],12),(["Guarded"],12),(["Shelf"],6),(["Pairs"],12),

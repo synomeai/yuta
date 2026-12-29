@@ -38,7 +38,7 @@ def cases():
             if not c.strip():continue
             h,_,body=c.partition('\n')
             name,_,args=h.partition('|')
-            text=body if re.match(r'\s*(Spec|Library|Impl|Proof) ',body) else 'Library M {\n'+base+body+'\n}'
+            text=body if re.match(r'\s*(Spec|Impl|Proof) ',body) else 'Spec M {\n'+base+body+'\n}'
             with tempfile.TemporaryDirectory(dir=TMP) as td:
                 f=Path(td)/'C.yuta'
                 f.write_text(text)

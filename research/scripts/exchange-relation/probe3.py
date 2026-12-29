@@ -27,7 +27,7 @@ Impl I : P {
 }
 """
 new = old.replace("Old", "New").replace("A; B;", "C; B; A;")
-client = """Library Client {
+client = """Spec Client {
   use P;
   fn view(t: Tree): Bit {
     match t { End => On; Put(a, _) => match a { A => Off; _ => On; }; }
@@ -52,7 +52,7 @@ Proof R : Exchange(M) {
     }; }
   }
 }
-Library Live {
+Spec Live {
   use Exchange; use Client; use Client@2;
   fn both: (Bit, Bit) { (job(start), job@2(moveX(start))) }
 }
@@ -78,9 +78,9 @@ assert yuta("run", "$0", "--", "check", texts=[bad + client]) == (0, "On")
 refused("l(Put(C, End))", *way, "--", "$2", texts=[old + client, bad + client, move])
 print("nested match: Off on both sides; missing case and changed callback argument refused")
 
-# An indexed hole only reaches a run-time argument via a Library record.
+# An indexed hole only reaches a run-time argument via a Spec record.
 store = (ROOT / "research/scripts/exchange-relation/probes/Store.yuta").read_text()
-wrap = """Library Extra { use Store;
+wrap = """Spec Extra { use Store;
   data Box { Wrap(Holds(start)); }
   fn keep(b: Box): Box { b }
 }
@@ -89,10 +89,10 @@ code, out = yuta(*way, texts=[store, store])
 assert code == 1 and "law keeps_Holds(" in out and "fn moveHolds(" not in out, out
 code, out = yuta(*way, texts=[store + wrap, store + wrap])
 assert code == 1 and "fn moveHolds(" in out and "law keeps_Holds(" not in out, out
-print("Library field: Holds changes from predicate to state")
+print("Spec field: Holds changes from predicate to state")
 
 # The library can change an answer through a transitive use of a number.
-lib = """Library L {
+lib = """Spec L {
   data Digit { Low = 0; High = 1; }
   data Pair { Two(Digit, Digit) = 0; }
   data Lamp { Off; On; }
@@ -110,4 +110,4 @@ assert code == 0 and out.startswith(EXCHANGEABLE), out
 assert "not compared" in out and out.endswith("L.Digit, L.Pair, L.read, L.say"), out
 uses = simple.replace("data Bit", "use L; fn speak: Lamp { say } data Bit")
 refused("Digit has numbers", *way, texts=[lib + uses, lib2 + uses])
-print("Library numeral: On vs Off reported as not compared; refused when used by Spec")
+print("Spec numeral: On vs Off reported as not compared; refused when used by Spec")

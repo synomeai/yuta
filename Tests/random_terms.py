@@ -1,7 +1,7 @@
 """Typed productions shared by the short and long differential tests."""
 from dataclasses import dataclass
 import random
-from typed_random import EDGES, MAX, KINDS, generate, library
+from typed_random import EDGES, MAX, KINDS, generate, spec_module
 
 # The type on the left determines all subgoals on the right. The last
 # component gives the denotation, independent of printing and the two VMs.
@@ -181,5 +181,5 @@ def make(seed,i,mix=False):
     return kind,render(defs,t),"Mix.go",t
 
 def render(defs,t):
-    return library("Mix", defs+
+    return spec_module("Mix", defs+
             "  fn go(a: Bytes, x: U64): U64 { "+t.show()+" }\n")

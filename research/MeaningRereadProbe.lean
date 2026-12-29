@@ -34,14 +34,14 @@ def describe (label : String) (ms : List Module) (expect := true) : IO Unit := d
   (← IO.getStdout).flush
 
 def run : IO Unit := do
-  let ms ← IO.ofExcept (parse "input" "Library M { data N { Z; S; } fn f(n: N): N { Z } }")
+  let ms ← IO.ofExcept (parse "input" "Spec M { data N { Z; S; } fn f(n: N): N { Z } }")
   for (name,arg) in [("f","n"),("refl","n"),("F","n"),("f","refl"),("f","F"),("$0","n"),("f","$0")] do
     describe s!"{name}({arg})" (ms.map fun m => {m with items := m.items.map fun
       | .fn d => .fn {d with name, params := d.params.map fun p => .mk p.pos p.usage arg p.ty}
       | i => i}) (name != "refl" && name != "F")
   for text in ["Spec A { data N { Z; } fn f: N; fn g: N { f } }",
       "Spec A { data N; fn id(n: N): N { n } }",
-      "Library M { data N { Z; S; } fn f(n: N): N { n } fn g(n: N): N { f(n) } }"] do
+      "Spec M { data N { Z; S; } fn f(n: N): N { n } fn g(n: N): N { f(n) } }"] do
     describe text (← IO.ofExcept (parse "input" text))
   for ps in [["Lex"],["Indexed"],["Nest"],["Compiler"],["Box/Spec","Box/Twice","Box/Client"],
       ["Queue/Spec","Queue/Chain","Queue/Client"]] do

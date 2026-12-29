@@ -1,4 +1,4 @@
-Library Q {
+Spec Q {
  data N { Z; }
  type R { K(erase N); }
  fn go(erase e:Z == Z): R { K({ rewrite e; Z }) }

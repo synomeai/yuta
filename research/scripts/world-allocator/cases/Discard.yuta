@@ -1,4 +1,4 @@
-Library Discard {
+Spec Discard {
   type T { T; }
   data U { Done; }
   fn finish(t: T): U { match t { T => Done; } }

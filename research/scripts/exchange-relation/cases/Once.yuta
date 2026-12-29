@@ -1,4 +1,4 @@
-Library Base { data Bit { Off; On; } }
+Spec Base { data Bit { Off; On; } }
 Spec Old { use Base; type State; fn start: State; fn tick(s: State): State; fn each(s: State, k: State -> Bit): Bit; }
 Spec New { use Base; type State2; fn start2: State2; fn tick2(s: State2): State2; fn each2(s: State2, k: State2 -> Bit): Bit; }
 Spec Exchange { use Old; use New;

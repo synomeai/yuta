@@ -6,7 +6,7 @@ open Surface
 
 def program (name : String) (n : Nat) : String :=
   let t := (List.range n).foldl (fun x _ => s!"{name}({x})") "x"
-  "Library Main {
+  "Spec Main {
     data T { Leaf; Node(T, T); }
     fn f(x: T): T { Node(x, x) }
     fn g(x: T): T { Node(x, x) }

@@ -1,4 +1,4 @@
-Library M {
+Spec M {
   data N { Z; S(N); }
   fn test: N {
     let make: N -> N -> N = fn(x) {

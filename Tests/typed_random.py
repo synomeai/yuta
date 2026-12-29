@@ -3,7 +3,7 @@ Use COUNT=1 --start N --show to inspect one case. An increase, wrong answer,
 refusal, failed generation or batch failure returns 1 after printing totals.
 Requires lake build yuta yuta-wasm and Node 22+. If ../JOIN is built, also
 compare translation and allocation with its yuta-wasm. Defaults to 101 100.
-Each generated Library is independent. Batch.test amortizes parsing and certify.
+Each generated Spec is independent. Batch.test amortizes parsing and certify.
 """
 import argparse
 from collections import Counter
@@ -41,9 +41,9 @@ class Case:
         return f"I{i}\t{value}\t{self.x}\n"
 
 
-def library(name, body, imports=()):
+def spec_module(name, body, imports=()):
     uses = " ".join(f"use {mod};" for mod in ("Word", "Bytes", *imports))
-    return f"Library {name} {{ {uses}\n{body}}}\n"
+    return f"Spec {name} {{ {uses}\n{body}}}\n"
 
 
 def generate(seed, index):
@@ -256,7 +256,7 @@ def generate(seed, index):
                 x = arithmetic(x,y)
             return x
         expr = f"match loop(a,{initial}) {{ Empty => x; Full(z) => z; }}"
-    source = library(f"C{index}", f"{defs}  fn go(a: Bytes, x: U64): U64 {{ {expr} }}\n")
+    source = spec_module(f"C{index}", f"{defs}  fn go(a: Bytes, x: U64): U64 {{ {expr} }}\n")
     return Case(index, kind, source, row, x, oracle)
 
 
@@ -264,7 +264,7 @@ def program(cases):
     imports = [f"C{c.index}" for c in cases]
     tags = " ".join(f"I{i};" for i in range(len(cases)+1))
     arms = " ".join(f"I{i} => C{c.index}.go(a,x);" for i,c in enumerate(cases))
-    return "".join(c.source for c in cases) + library("Batch", f"""  data Tag {{ {tags} }}
+    return "".join(c.source for c in cases) + spec_module("Batch", f"""  data Tag {{ {tags} }}
   fn test(i: Tag, a: Bytes, x: U64): U64 {{ match i {{ {arms} _ => x; }} }}
 """, imports)
 

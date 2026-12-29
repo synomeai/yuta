@@ -5,7 +5,7 @@ def comb(x,n,y='Z'):
     return 'P('*n+x+(','+y+')')*n
 def check(label,t,reps=1,run=()):
     path=w/'stress.yuta'
-    path.write_text('Library L { data T { Z; P(T,T); } '+t+' }\n')
+    path.write_text('Spec L { data T { Z; P(T,T); } '+t+' }\n')
     for i in range(reps):
         pair(label,['run',str(path),'--',*run] if run else [str(path)],i)
 

@@ -11,7 +11,7 @@ fn add(a: N, b: N): N { match a { Z => b; S(k) => S(add(k, b)); } }
 """
 def one(c):
     head,_,body=c.partition('\n'); name,_,args=head.partition('|')
-    src=body if re.match(r'\s*(Spec|Library|Impl|Proof) ',body) else 'Library M {\n'+BASE+body+'\n}'
+    src=body if re.match(r'\s*(Spec|Impl|Proof) ',body) else 'Spec M {\n'+BASE+body+'\n}'
     with tempfile.TemporaryDirectory() as d:
         p=pathlib.Path(d)/'C.yuta'; p.write_text(src)
         a=args.split() if args else []

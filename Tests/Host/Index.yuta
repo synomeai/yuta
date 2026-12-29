@@ -1,6 +1,6 @@
 // Rows that carry their length as an index, which is gone when the program runs, and
 // a case that a proof excludes.
-Library Index {
+Spec Index {
   use Word; use Bytes;
   data Nat { 0; S(Nat) = 1; }
   fn below(i: Nat, n: Nat): Bit { match n { 0 => 0; S(m) => match i { 0 => 1; S(j) => below(j, m); }; } }

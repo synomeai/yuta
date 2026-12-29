@@ -1,5 +1,5 @@
 // This library belongs to the client. Choose it before checking a tool.
-Library Policy {
+Spec Policy {
   use Word; use Bytes; use System; use World;
   fn makes(arg: Bytes, read: Bytes): Bytes { read }
   data Claim { Placed; Same; Either; }
@@ -93,8 +93,19 @@ Spec Careful {
       run(begin(arg, old), cs) == At(s, Files(all(p), 1, End, makes(arg, all(p)))), turn(s) == Stop(0))));
 }
 // Any number of steps. This holds for every tool that keeps the laws.
-Library Promises {
+Spec Promises {
   use Word; use Bytes; use System; use World; use Careful;
+  law always(arg: Bytes, old: Bytes, cs: Choices): Good(run(begin(arg, old), cs), arg, old);
+  law told(arg: Bytes, old: Bytes, cs: Choices, s: State, f: Files, e: run(begin(arg, old), cs) == At(s, f)): Told(turn(s), f, arg, old);
+  law good(arg: Bytes, old: Bytes, cs: Choices, s: State, f: Files, e: run(begin(arg, old), cs) == At(s, f)): Good(At(s, f), arg, old);
+}
+
+Proof ByPromises : Promises {
+  use Word;
+  use Bytes;
+  use System;
+  use World;
+  use Careful;
   law always(arg: Bytes, old: Bytes, cs: Choices): Good(run(begin(arg, old), cs), arg, old) {
     match cs { Now => starts(arg, old); Then(r, c) => keeps(run(begin(arg, old), r), arg, old, c, always(arg, old, r)); }
   }

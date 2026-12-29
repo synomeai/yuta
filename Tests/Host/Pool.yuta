@@ -1,4 +1,4 @@
-Library Pool {
+Spec Pool {
   use Word;
   data Nat { 0; S(Nat) = 1; }
   type Table { Empty; Entry(U64, U64, Table); }

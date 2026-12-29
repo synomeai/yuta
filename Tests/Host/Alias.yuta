@@ -1,4 +1,4 @@
-Library Alias {
+Spec Alias {
   use Word; use Bytes; use Row;
   type Go { Go; }
   fn stop(once g: Go): Row { match g { Go => Stop; } }

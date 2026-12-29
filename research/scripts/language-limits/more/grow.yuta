@@ -1,4 +1,4 @@
-Library M {
+Spec M {
   data N { Z; S(N); }
   fn f[A](n:N,a:A):N { S(match n { Z => Z; S(k) => f[(A,A)](k,(a,a)); }) }
 }

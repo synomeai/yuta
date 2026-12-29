@@ -40,7 +40,7 @@ def source(edges, first):
 
     inner = 1 - first
     body = match(first, match(inner, "Z", call(first)), match(inner, call(inner), call(2)))
-    return "Library M { data N { Z; S(N); } fn f(a: N, b: N): N { " + body + " } }"
+    return "Spec M { data N { Z; S(N); } fn f(a: N, b: N): N { " + body + " } }"
 
 
 def main():
@@ -65,6 +65,8 @@ def main():
                 result = subprocess.run([BIN, path], capture_output=True, text=True, timeout=10)
                 expected = ordered(es, first)
                 assert result.returncode == (0 if expected else 1), (path.read_text(), result)
+                if expected:
+                    assert result.stdout == "checked\n", result
                 assert not (cyclic and expected), es
                 made += 1
                 accepted += expected

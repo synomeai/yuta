@@ -142,8 +142,8 @@ def checked_output(spec):
         assert 'Impl ' in out and 'Proof ' in out, (spec, out)
         assert yuta('$0', '$1', texts=[spec, out]) == (0, 'checked'), (spec, out)
         return 'filled', out
-    assert 'law no: Never' in out and 'Library ' in out, (spec, out)
-    code, msg = yuta('$0', '$1', texts=[spec, out[out.index('Library '):]])
+    assert 'law no: Never' in out and 'Spec Refutation' in out, (spec, out)
+    code, msg = yuta('$0', '$1', texts=[spec, out[out.index('Spec Refutation'):]])
     assert code == 0 and msg.startswith('checked, open:'), (spec, out, msg)
     return 'Never', out
 
