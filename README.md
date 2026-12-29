@@ -8,93 +8,35 @@ Yuta is a programming language in which you can prove that a program is correct 
 
 ## Properties of Yuta
 
-Yuta has the following properties. Together they let you state what a program must satisfy, prove that it does, and have the proof checked by machine.
+Yuta has the following properties.
 
-**Dependent types.** Types can depend on values, so you write a specification as a type and its proof as a program, in the same language. "The output equals the input" and "this takes 2n steps" are both types. When the proof type-checks, it has been verified, and the property holds for every input the specification allows.
+**Dependent types.** Specifications, programs, and proofs share one language. A proof that type-checks covers every input the specification allows, not only the ones you tested. Cost can be part of the specification: a copy function that reads each bit twice is [rejected with a counterexample](Examples/CopyCost/README.md), even though its result is correct.
 
-**Linear types.** A value declared as a resource must be used exactly once. Using it twice or dropping it is a compile-time error. If an API hands out a memory block or a session as a linear value, forgetting to release it and releasing it twice are both rejected before the program runs.
+**Linear types.** A resource must be used exactly once, so using it twice or dropping it is a compile-time error. If an API hands out memory blocks or sessions as linear values, the type checker catches a forgotten release as well as a double free.
 
-**Referential transparency.** Replacing an expression with its value does not change the result. You can reason about a program by rewriting equals for equals, and use the same step in a proof. This is proved in Lean 4 for the kernel, and for source programs [under stated conditions](Yuta/Surface/Transparency/README.md).
+**Referential transparency.** You can derive properties of a program by equational reasoning, and prove in the same way that a refactoring keeps its meaning. That substitution preserves results is proved in Lean 4 for the kernel, and for source programs [under stated conditions](Yuta/Surface/Transparency/README.md).
 
-**Separate `Spec`, `Impl`, and `Proof`.** Client code is checked against the `Spec` alone, without seeing the implementation. You can replace an implementation and prove the new one against the same `Spec`, and the client's proofs still hold. To know what is guaranteed, a reviewer reads the `Spec`.
+**Separate `Spec`, `Impl`, and `Proof`.** Clients depend only on the `Spec`. Swap in a faster implementation, prove that it meets the same `Spec`, and the clients' proofs stand as they are. In review, the `Spec` tells you what is guaranteed.
 
-**A small kernel.** The rules that decide what is accepted take [about 1,000 lines of Lean](Yuta/Kernel/README.md). The checker is proved in Lean to accept exactly what those rules accept, and every accepted term is proved to terminate. Proofs may come from a person, a search, or an AI: they all pass the same check, so you do not have to trust their author.
+**A small kernel.** You can accept a proof written by an AI or found by a search without trusting its author. Every proof goes through the same check, and the rules of acceptance fit in [about 1,000 lines of Lean](Yuta/Kernel/README.md). The checker is proved in Lean to decide exactly those rules.
 
 ## What you can prove
 
-In Yuta you can specify and prove not only that an answer is correct, but also cost, memory isolation, authorization, and compatibility. These requirements are usually covered by tests, reviews, and monitoring. Yuta accepts each of these examples today:
+Requirements that are usually left to tests, reviews, and monitoring can be specified and proved. Yuta accepts each of these examples today:
 
 | Requirement | What is proved |
 |---|---|
-| [Amount of work](Examples/CopyCost/Spec.yuta) | Copying n bits takes exactly 2n reads and writes. |
-| [Memory use](Examples/CopyCost/Spec.yuta) | Copying n bits fills exactly n output cells. |
+| [Amount of work](Examples/CopyCost/README.md) | Copying n bits takes exactly 2n reads and writes. |
+| [Memory use](Examples/CopyCost/README.md) | Copying n bits fills exactly n output cells. |
 | [No leaks](Examples/Allocator/Client.yuta) | When all nested allocation scopes end, the memory map, including free space, is back in its initial state. |
 | [Memory isolation](Examples/Allocator/Laws.yuta) | Writing to one live block does not change what is read from another. |
 | [Authorization](Examples/SignedCommand.yuta) | Only authorized commands are accepted, assuming that verified signatures are authentic and the signer signs only authorized commands. |
 | [Backward compatibility](Examples/Compatibility.yuta) | The new reader recovers every message written by the old encoder. |
 | [Data migration](Examples/Queue/Move.yuta) | Moving a queue to another implementation preserves item order, and adding the same item to both keeps them in agreement. |
 
-**These are statements about a model written in the `Spec`.** Work and memory are counted in the units the `Spec` defines, not in seconds or in the memory of the whole process. The allocator is a model of a memory map, not of a machine's RAM.
+Work and memory are proved for a model defined in the `Spec`, not for seconds or the memory of the whole process. `yuta build`, which generates executables, is experimental, and its translation is not proved correct. See [what is proved and what is not](docs/scope.md).
 
-## Example: put the cost in the specification
-
-You write the specification, the implementation, and the proof separately. Take the amount of work and memory use from the table above, for a function that copies a list of bits.
-
-First, the `Spec` states the correct result, the number of reads and writes, and the number of output cells as laws:
-
-```text
-Spec CopyCost {
-  // ... data types, and the functions output, steps, cells, length, twice
-
-  fn copy(xs: Bits): Run;    // Run is a sequence of Read and Write
-
-  law correct(xs: Bits): output(copy(xs)) == xs;
-  law work(xs: Bits): steps(copy(xs)) == twice(length(xs));
-  law space(xs: Bits): cells(copy(xs)) == length(xs);
-}
-```
-
-Next come the implementation, in an `Impl`, and the proof by induction on the list, in a `Proof`:
-
-```text
-Impl OnePass : CopyCost {
-  fn copy(xs) {
-    match xs { Nil => Done; Cons(b, r) => Read(Write(b, copy(r))); }
-  }
-}
-
-Proof ByInduction : CopyCost(OnePass) {
-  law correct(xs) { match xs { Nil => refl; Cons(b, r) => rewrite correct(r); refl; } }
-  law work(xs) { match xs { Nil => refl; Cons(b, r) => rewrite work(r); refl; } }
-  law space(xs) { match xs { Nil => refl; Cons(b, r) => rewrite space(r); refl; } }
-}
-```
-
-Yuta rejects an implementation that breaks the specification. If it reads each bit twice, for example, the copy is still correct, but the law about work fails, and Yuta gives a counterexample:
-
-```text
-the law work is false at xs = Cons(Off, Nil)
-```
-
-Full source: [Spec](Examples/CopyCost/Spec.yuta) · [Impl](Examples/CopyCost/OnePass.yuta) · [Proof](Examples/CopyCost/Proof.yuta)
-
-## What is proved and what is not
-
-The kernel's rules and the checker are proved correct. The translation from source to the kernel and the generation of executables still have unproved parts.
-
-| Part | Status |
-|---|---|
-| Accepted terms have the stated type, and their evaluation terminates | Proved in Lean |
-| The checker decides exactly the kernel's rules | Proved in Lean |
-| When no hole is left, an empty type has no accepted term (consistency) | Proved in Lean |
-| `yuta run` agrees with the kernel's computation | Proved in Lean, for a large enough step limit |
-| Execution on an abstract heap machine never reads freed memory, never frees twice, and leaves nothing unreachable from the result | Proved in Lean. It [covers the abstract machine](docs/design/memory-safety.md), not the machine behind `yuta run` or WebAssembly's real memory |
-| Translation from `.yuta` source to the kernel | **Not proved in general.** Each program is read a second time by a separate procedure and compared with what the kernel checked |
-| `yuta build`, which writes a WebAssembly executable | **Experimental.** The proof that it preserves results is not finished, so it relies on tests |
-
-So trusting a proof like the one above means trusting, besides the kernel, Lean 4 itself, Yuta's parser and name resolution, the comparison above, and that the `Spec` says what you mean. If the output says `checked, open: ...`, the result also assumes that the listed items can be filled in. [Theory](docs/theory.md) lists every theorem, its assumptions, and the open gaps.
-
-## Compared with other languages
+## How Yuta differs from other languages
 
 Yuta is at the research stage. If you need a track record, these languages are a better fit. They are also ahead of Yuta in libraries, editor support, and proof automation.
 
@@ -111,19 +53,11 @@ That said, Yuta differs in these ways:
 - **Compared with Lean,** Yuta builds in resources that must be used exactly once, and the division into `Spec`, `Impl`, and `Proof`.
 - **Compared with Rust,** Yuta can prove what a function computes. A linear value also cannot be silently dropped, whereas Rust [does not guarantee the absence of leaks](https://doc.rust-lang.org/book/ch15-06-reference-cycles.html).
 
-Counting work or memory in a model, as in the example, is not unique to Yuta. Dafny, Lean, and Verus can state such properties too.
-
-## Goal
-
-The goal is to write systems software in Yuta, up to an operating-system kernel, with its proofs. That is not possible yet. Next on the way are proofs that:
-
-- a generated executable, not only the abstract machine, never reads or writes freed memory
-- no permitted schedule leads to deadlock
-- after a power failure during a write, the last committed state can be restored
+Proving work or memory use for a model is not unique to Yuta. Dafny, Lean, and Verus can state such properties too.
 
 ## Try it
 
-Once Yuta is built, you can check the example above as it stands. Install [elan](https://github.com/leanprover/elan), then run these commands. The build takes a few minutes.
+Install [elan](https://github.com/leanprover/elan), then run these commands. The build takes a few minutes.
 
 ```sh
 git clone https://github.com/synomeai/yuta.git
@@ -146,9 +80,18 @@ lake build -q
 
 `yuta fill` finds both for this example. The search is heuristic and often finds nothing for larger specifications.
 
+## Goal
+
+The goal is to write systems software in Yuta, up to an operating-system kernel, with its proofs. That is not possible yet. Next on the way are proofs that:
+
+- a generated executable never reads or writes freed memory
+- no permitted schedule leads to deadlock
+- after a power failure during a write, the last committed state can be restored
+
 ## Learn more
 
 - [Examples](Examples/README.md)
+- [What is proved and what is not](docs/scope.md)
 - [Language guide](docs/language.md)
 - [Kernel and its proofs](Yuta/Kernel/README.md)
 - [Building an executable](docs/surface/build.md) (experimental)
