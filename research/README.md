@@ -35,7 +35,7 @@ yuta の規則と保証について調べた、証明、反例、実験の記録
 
 - **言えること。** 変数への経路を数え、許す配線を決めれば、使用の判断を組み直せる。許可だけを問うなら5つの区別で足りる([説明](ResourcesPath.md))。1種類の位置で置換と両立する使用回数の許可は、完全に分類できた([説明](ResourcesSubstitution.md))。
 - **言えないこと。** 捨ててよいか、複製してよいかは、置換の法則だけからは決まらない。言語が選ぶ。
-- **ほかに。** [型と資源のノートの総覧](ResourcesOverview.md)、[所有権の発行](ResourcesOwnership.md)、部品どうしで資源を分け合う一般論と反例(`ResourcesFrame*.lean`)、複製できる型の判断(`ResourcesCopy*.lean`)。
+- **ほかに。** [型と資源のノートの総覧](ResourcesOverview.md)、[所有権の発行](ResourcesOwnership.md)、[箱と領域の解放条件](ResourcesAutoRegion.md)、部品どうしで資源を分け合う一般論と反例(`ResourcesFrame*.lean`)、複製できる型の判断(`ResourcesCopy*.lean`)。
 
 ### 3. 検査を通ると何が言えるか
 
