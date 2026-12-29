@@ -1,3 +1,4 @@
+import Tests.WasmMemoryCold
 import Yuta.Surface.Compile
 import Yuta.Surface.Link
 import Tests.WasmMemoryTable
@@ -30,7 +31,7 @@ def closedCount (lib : String) (make : Array (Option Pool.Signature) → Workers
   throw (IO.userError "table did not stabilize")
 
 -- Check the numbered workers, using the metadata of their originals.
-def inspectFile (lib : String) (names : List String) : IO (Nat × Nat × Nat × Nat × Nat × Nat) := do
+def inspectFile (lib : String) (names : List String) : IO (Nat × Nat × Nat × Nat × Nat × Nat × Bool) := do
   let host := ["Pool","Forest","Reuse","Once"].contains lib
   let dir := if host then "Tests/Host/" else if ["Opened","Target","Copied"].contains lib then
     "Tests/WasmMemoryInputs/" else "Examples/"
@@ -90,7 +91,7 @@ def inspectFile (lib : String) (names : List String) : IO (Nat × Nat × Nat × 
     if ts.info.sig.role == .recursive && (Reuse.plan fs[j]! ts.info).isSome then reused := reused+1
     accepted := accepted+1
     if ts.info.sig.result.all (Borrow.covered keys) then recovered := recovered+1
-    else IO.println s!"  {lib} {i} needs erased result evidence"
+    else IO.println s!"  {lib} {i} checking erased result provenance"
     match Coverage.classify ts i f with
     | .ok _ => typed := typed+1
     | .error msg => IO.println s!"FAIL {lib} {i} (original {j}) {msg}"
@@ -100,11 +101,7 @@ def inspectFile (lib : String) (names : List String) : IO (Nat × Nat × Nat × 
     ctx := fun i => ⟨s.infos[report.origin i]?.getD {},report.plans[i]?.join.getD ⟨[]⟩,
       Workers.unused,{}⟩
     abi := Coverage.targets {defs,fns,captures}
-    sharedField := fun name j i => do
-      let rows ← s.layouts.lookup name
-      let row ← rows[j]?
-      let .data key false ← row[i]? | none
-      some key } : Workers)
+    sharedField := MixedCoverage.field schema } : Workers)
   let full := mk fns
   let _ ← IO.ofExcept (Coverage.checkedWorkers full (fun i => Coverage.inputs (full.types i)))
   let _ ← IO.ofExcept (Coverage.checkedUnpack ⟨report.bodies,s.infos⟩ full.abi)
@@ -112,11 +109,36 @@ def inspectFile (lib : String) (names : List String) : IO (Nat × Nat × Nat × 
   let shared := fun i => if closed == accepted then [] else Coverage.inputs (full.types i)
   let _ ← IO.ofExcept (Coverage.checkedWorkers full shared)
   let _ ← IO.ofExcept (BorrowCoverage.forwarding full shared)
-  IO.println s!"{lib} {recovered}/{accepted} recoverable results"
+  IO.println s!"{lib} {recovered}/{accepted} results closed by shape"
   IO.println s!"{lib} {typed}/{accepted} workers, closed with shared inputs {accepted}, closed without {closed}, empty env {noShared}, empty env + no nested calls {tailOnly}, direct reuse {reused}"
-  return (report.bodies.size,accepted,typed,closed,borrowed,recovered)
+  unless MixedCoverage.replay fs ex s.infos schema report do throw (IO.userError s!"{lib} replay")
+  let mut mixed := !ex.isEmpty
+  let m : Mixed.Image := ⟨full,⟨report.bodies,s.infos⟩,schema,shared,keys⟩
+  let mut proven := 0
+  for (sg,i) in fns.toList.zipIdx do
+    if sg.isSome then
+      let f := signatures[i]!
+      let _ ← IO.ofExcept (MixedCoverage.returns m i f.args f.result)
+      proven := proven + 1
+  unless proven == accepted do throw (IO.userError "worker results")
+  for (_,i) in ex do
+    unless schema.signatures[i]?.any (·.role == .entry) && fns[i]?.join.isNone do mixed := false
+  match MixedCoverage.certify m (MixedCoverage.projection schema) (MixedCoverage.compatible schema) with
+  | .ok proof =>
+    let mut starts := 0
+    for (_,i) in ex do
+      if (MixedCoverage.launch m proof.down i).isOk then starts := starts+1
+    IO.println s!"{lib} {starts}/{ex.length} concrete cold entries"
+    if starts == 0 then throw (IO.userError s!"{lib} no concrete entry")
+  | .error why =>
+    mixed := false
+    IO.println s!"  {lib} mixed failure {why}"
+  IO.println s!"{lib} replay ok, mixed {mixed}"
+  return (report.bodies.size,accepted,typed,closed,borrowed,recovered,mixed)
 
 def main : IO Unit := do
+  let mut tables := 0
+  let mut bodies := 0
   let mut total := 0
   let mut ordinary := 0
   let mut results := 0
@@ -129,7 +151,10 @@ def main : IO Unit := do
       ("Once",["bench"]),("Opened",["main"]),("Target",["main","twice"]),("Copied",["main"]),
       ("Count",["size","turn","add","close"]),("Desk",["write","read","clear","copy"]),
       ("Handler",["busy","open"]),("LinearMerge",["le","run"])] do
-    let (n,k,t,c,b,r) ← inspectFile lib ns
+    let (n,k,t,c,b,r,mixed) ← inspectFile lib ns
+    if mixed then
+      tables := tables+1
+      bodies := bodies+n
     ordinary := ordinary+b
     results := results+r
     closed := closed+c
@@ -138,5 +163,7 @@ def main : IO Unit := do
     typed := typed+t
   IO.println s!"{total} bodies, {candidates} accepted workers, {typed} closed with checked forwarding, {closed} closed without"
   IO.println s!"{ordinary}/{total-candidates} ordinary bodies passed static checks"
-  IO.println s!"{results}/{candidates} worker results need no erased reference evidence"
+  IO.println s!"{results}/{candidates} worker results closed by shape, {candidates-results} more by provenance"
+  IO.println s!"{tables}/11 mixed tables, {bodies}/{total} bodies in complete tables"
+  unless tables == 10 && bodies == 105 do throw (IO.userError "mixed coverage")
   unless candidates == typed do throw (IO.userError "uncovered worker")

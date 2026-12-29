@@ -1,0 +1,140 @@
+import Tests.WasmMemoryMixedTests
+
+open Surface.Wasm Memory Memory.Path LinearIR LinearIR.Rows.Multi Borrow Mixed MixedCoverage
+namespace MemoryStage9
+
+def k := IR.Kind.data "B" true
+def api : IR.Sig := {role := .entry,args := [k],result := [k]}
+def idSig : IR.Sig := {role := .internal,args := [k],result := [k]}
+def infos : Array IR.Info := #[{sig := api,locals := [(0,k)]},{sig := idSig,locals := [(0,k)]}]
+def src : Array Body := #[⟨1,1,1,[],.call 1 [.var 0]⟩,⟨1,1,1,[],.give [.var 0]⟩]
+def D : Schema := ⟨[("B",[[]])],#[api,idSig,idSig]⟩
+def exports := [("run",0)]
+def bodies : Array Body := #[⟨1,1,1,[],.call 2 [.var 0]⟩,src[1]!,src[1]!]
+def report : Pool.Report := ⟨bodies,#[none,none,some ⟨[]⟩],#[0,1,1],1,0,0,1,[]⟩
+#guard replay src exports infos D report
+#guard !replay src exports infos {D with signatures := #[api,idSig,api]} report
+#guard !replay src exports infos D {report with originals := #[0,1,0]}
+#guard !replay src exports infos D {report with bodies := bodies.set! 0 src[0]!}
+#guard match Pool.specialize src exports infos D.shapes with
+  | .ok r => r.bodies == bodies && r.originals == report.originals && replay src exports infos D r
+  | _ => false
+
+def w : Workers := {
+  defs := defs D, sharedField := field D
+  fns := #[none,none,some ⟨[some "B"],[some "B"]⟩], captures := #[none,none]
+  body := fun i => bodies[i]?.getD default
+  ctx := fun i => ⟨infos[report.origin i]?.getD {},⟨[]⟩,Workers.unused,{}⟩
+  abi := {} }
+def m : Mixed.Image := ⟨w,⟨bodies,infos⟩,D,fun _ => [],["B"]⟩
+
+theorem checked : Mixed.Checked m :=
+  Coverage.of_check (MixedCoverage.certify m (projection D) (compatible D)) (by decide +kernel)
+
+def h := initial 0 0 [] (fun _ => word 0)
+def vs : List Value := [(0,0)]
+theorem typed : Values D h.start [] api.args vs :=
+  .cons ⟨.imm (rows := [[]]) (by decide) rfl rfl,by decide,by simp⟩ .nil
+
+theorem host : Host m 0 api h [] vs := by
+  apply cold (count := 0) (bytes := 0) (sizes := []) (image := fun _ => word 0)
+    rfl (by decide) rfl rfl rfl _ _ typed
+  · intro key rows n shape hit
+    change [("B",[([] : List IR.Kind)])].lookup key = some rows at shape
+    simp only [List.lookup_cons] at shape
+    split at shape <;> cases shape
+    cases n <;> first | decide | simp at hit
+  · constructor
+    · intro i sg _
+      exact List.nil_subset _
+    · intro key j imm
+      change Pool.immediate [("B",[[]])] key j = true at imm
+      simp only [Pool.immediate,List.lookup_cons] at imm
+      split at imm
+      · cases j <;> first | decide | simp at imm
+      · contradiction
+
+example (n : Nat) : OK (Mixed.Eval m n (.enter 0 h vs)) (Mixed.Result D h [] api.result) :=
+  program checked host n
+
+theorem actual : Mixed.Eval m 3 (.enter 0 h vs) (.ok (h,vs)) := by
+  change ∃ ev : Workers.Eval w m.p (.enter 2 h vs) (.ok (h,vs)),
+    Workers.cost ev ≤ 1 ∧ ((.ok (h,vs) : Workers.Outcome) = .error .fuel → Workers.cost ev = 1)
+  exact ⟨.enter (.give (.give)),Nat.le_refl _,by intro e; cases e⟩
+
+theorem second : Host m 0 api (reset h) [] vs :=
+  restart host (by decide) ((program checked host 3).2 _ actual) typed
+
+example (n : Nat) : OK (Mixed.Eval m n (.enter 0 (reset h) vs)) (Mixed.Result D (reset h) [] api.result) :=
+  program checked second n
+
+#guard !Mixed.gate m 0 false 2 [.var 0]
+#guard !Mixed.gate m 0 true 2 [.var 1]
+#guard !Mixed.gate m 0 true 2 [.const 1]
+#guard !Mixed.gate {m with env := fun _ => [(0,"B")]} 0 true 2 [.var 0]
+#guard !Mixed.gate m 1 false 0 [.var 0]
+#guard !(MixedCoverage.inspect {m with keys := []} 2 idSig).isOk
+#guard !(MixedCoverage.inspect m 2 {idSig with result := [.num]}).isOk
+
+-- Losing the provenance of a shared word invalidates the return proof.
+#guard echo 1 4 [.last (.again [.var 0,.var 1])]
+#guard !echo 1 4 [.last (.again [.var 0,.var 0])]
+#guard !echo 1 4 [.ins (.set 1 (.bin .add (.var 1) (.const 1))),.last (.give [.var 0,.var 1])]
+#guard !echo 1 4 [.last (.give [.var 1,.var 0])]
+
+def change (callee tag page link dest : Nat) : List Task :=
+  [.ins (.call [1] callee [.var 0]),
+   .ins (.set 2 (.make [.const tag,.const page,.var link] (some "Slots"))),
+   .last (.give [.var dest])]
+#guard (builds 5 4 (change 5 1 0 1 2)).isOk
+#guard !(builds 5 4 (change 4 1 0 1 2)).isOk
+#guard !(builds 5 4 (change 5 0 0 1 2)).isOk
+#guard !(builds 5 4 (change 5 1 1 1 2)).isOk
+#guard !(builds 5 4 (change 5 1 0 0 2)).isOk
+#guard !(builds 5 4 (change 5 1 0 1 1)).isOk
+
+-- The relation exposes faults even when the static checker rejects a body.
+def bad (e : Exp) : Mixed.Image :=
+  {m with w := {w with body := fun _ => ⟨1,1,2,[.set 1 e],.give [.var 0]⟩}}
+#guard !(MixedCoverage.inspect (bad (.load (.var 0) 8)) 0 api).isOk
+example : Mixed.Eval (bad (.load (.var 0) 8)) 2 (.enter 0 h vs) (.error (.violation .bounds)) := by
+  rfl
+example : Mixed.Eval (bad (.load8 (.var 0) 0)) 2 (.enter 0 h vs) (.error .unsupported) := by
+  rfl
+example : ¬ Host m 0 api h [] [] := by
+  intro a
+  have t : Values D h.start [] [k] [] := a.typed
+  cases t
+example : ¬ Host m 0 api {h with entry := 0} [] vs := by
+  intro a
+  have e : 0 = 8 := a.entry
+  contradiction
+example : ¬ Host m 2 idSig h [] vs := by
+  intro a
+  have e := a.plain
+  contradiction
+
+-- Pool.target alone accepts the alias. The additional gate requires
+-- disjointness when the second parameter will be dereferenced.
+def aliasSig : Pool.Signature := ⟨[some "B",none],[some "B"]⟩
+def aliasImage : Mixed.Image := {m with
+  w := {w with fns := #[none,none,some aliasSig]}
+  env := fun _ => [(1,"B")]}
+#guard ((Pool.target ⟨{fns := #[some aliasSig]},.borrow,some 1⟩
+  0 [.var 0,.var 0] true).run {}).1 == 1
+#guard !Mixed.gate aliasImage 0 true 2 [.var 0,.var 0]
+#guard Mixed.gate aliasImage 0 true 2 [.const 0,.var 0]
+
+def extraPlan : Workers :=
+  {w with ctx := fun i => {w.ctx i with plan := ⟨[⟨1,0,[2]⟩]⟩}}
+#guard !(Coverage.checkedWorkers extraPlan).isOk
+example : ¬ extraPlan.Registered h := by
+  intro reg
+  have missing := reg 2 ⟨[some "B"],[some "B"]⟩ rfl (show 2 ∈ (extraPlan.ctx 2).plan.sizes by decide)
+  contradiction
+
+def callsOrdinary : Workers := {w with body := fun _ => src[0]!}
+#guard !(Coverage.checkedWorkers callsOrdinary).isOk
+#guard !(MixedCoverage.inspect m 2 {idSig with role := .closure}).isOk
+
+end MemoryStage9
