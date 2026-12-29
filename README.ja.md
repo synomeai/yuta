@@ -10,40 +10,40 @@ Yuta は、プログラムの正しさに加えて、計算量、メモリ安全
 
 Yuta は次の性質を持っています。
 
-**依存型（dependent types）** — テストケースを選ぶ代わりに、仕様が許すすべての入力について確かめられます。正しさも計算量も型として書き、型検査がその証明を確かめます。
+**依存型（dependent types）** — 仕様、プログラム、証明を 1 つの言語で書けます。型検査に通った証明は、テストで試した入力だけでなく、仕様が許すすべての入力に効きます。計算量も仕様に書けるので、各ビットを 2 回読むコピー関数は、結果が正しくても[反例つきで断られます](Examples/CopyCost/README.ja.md)。
 
-**線形型（linear types）** — メモリやセッションの解放忘れと二重解放を、レビューや本番で探す前に型検査で見つけられます。資源として宣言した値は、ちょうど 1 回使わないとコンパイルエラーになります。
+**線形型（linear types）** — 資源はちょうど 1 回使わなければならず、2 回使っても、使わずに捨ててもコンパイルエラーになります。API がメモリブロックやセッションを線形な値として渡せば、二重解放だけでなく、解放忘れも型検査で見つかります。
 
-**参照透過性（referential transparency）** — 隠れた状態を追わずに、コードを式の置き換えだけで読み、書き換えられます。置換が結果を変えないことは、核については Lean 4 で証明済みで、ソースについては[条件付きで](Yuta/Surface/Transparency/README.md)証明しています。
+**参照透過性（referential transparency）** — 等しい式どうしを置き換えて、プログラムの性質を等式の変形で導けます。リファクタリングの前後で意味が同じことも、同じ方法で証明できます。置換が結果を変えないことは、核については Lean 4 で証明済みで、ソースについては[条件付きで](Yuta/Surface/Transparency/README.md)証明しています。
 
-**`Spec`・`Impl`・`Proof` の分離** — 実装を差し替えても、利用側のコードと証明を書き直さずに済みます。利用側は `Spec` だけに依存するので、レビューでも、何が保証されているかは `Spec` を読めばわかります。
+**`Spec`・`Impl`・`Proof` の分離** — 利用側は `Spec` だけに依存します。実装を速いものに差し替えても、それが同じ `Spec` を満たすことを証明すれば、利用側の証明は書き直さずに済みます。レビューでは、`Spec` を読めば何が保証されているかがわかります。
 
-**小さな核（small kernel）** — AI や外部の人が書いた証明も、書き手を信用せずに受け取れます。どの証明も同じ検査を通ります。受理の規則は[約 1,000 行の Lean](Yuta/Kernel/README.md) で、検査器がその規則どおりに判定することは証明済みです。
+**小さな核（small kernel）** — AI や自動探索が書いた証明も、書き手を信用せずに受け取れます。どの証明も同じ検査を通り、受理の規則は[約 1,000 行の Lean](Yuta/Kernel/README.md) に収まっています。検査器がこの規則どおりに判定することは、Lean で証明済みです。
 
 ## 証明できること
 
-開発や運用で問題になりやすい場面ごとに、いまの Yuta で検査が通る例を挙げます。
+ふつうはテスト、レビュー、監視で確かめる要件も、仕様に書いて証明できます。次の例は、いまの Yuta で検査が通ります。
 
-| 場面 | Yuta で証明できること | 何がうれしいか |
-|---|---|---|
-| 変更で処理が重くなる | [n ビットのコピーは、読み書きがちょうど 2n 回、出力がちょうど n セル](Examples/CopyCost/README.ja.md) | 余分な読み書きが混ざると、結果が正しくても、検査の時点で反例つきで断られる |
-| メモリを返し忘れる、壊す | [確保処理がすべて終わるとメモリマップが元に戻る](Examples/Allocator/Client.yuta)。[あるブロックへの書き込みは、使用中の別のブロックに影響しない](Examples/Allocator/Laws.yuta) | 再現しにくい不具合を、負荷試験で探すのではなく、どの操作列でも起きないと示せる |
-| 権限の確認が抜ける | [受理するのは許可された命令だけ](Examples/SignedCommand.yuta)。検証を通った署名が本物で、署名者が許可された命令だけに署名することを前提にする | 前提が仕様に明記されるので、監査で見るべき所がはっきりする |
-| 版を上げると古いデータが読めない | [旧版が書いたすべてのメッセージを、新版が元の内容に復元できる](Examples/Compatibility.yuta) | 手元にある古いデータだけでなく、旧版が書きうるすべてのデータについて、公開前に確かめられる |
-| データ移行で内容が変わる | [キューを別の実装に移しても、順序と、その後に追加した結果が一致する](Examples/Queue/Move.yuta) | 移行先でも同じ結果になることを、移行する前に確かめられる |
-| 実装を書き直す | [2 通りの実装が、同じファイル形式の仕様を満たす](Examples/Format/Spec.yuta) | 利用側に影響しないことを、`Spec` に照らして確かめられる |
-| AI や自動生成のコードを受け入れる | [`yuta fill` が見つけた実装と証明](#試す)も、人が書いたものと同じ検査を通る | 生成されたコードを 1 行ずつ追う代わりに、`Spec` のレビューに集中できる |
+| 要件 | 証明したこと |
+|---|---|
+| [計算量](Examples/CopyCost/README.ja.md) | n ビットのコピーに必要な読み書きは、ちょうど 2n 回である。 |
+| [メモリ使用量](Examples/CopyCost/README.ja.md) | n ビットのコピーで書き込む出力セルは、ちょうど n 個である。 |
+| [メモリリークの防止](Examples/Allocator/Client.yuta) | 入れ子の確保処理がすべて終わると、空き領域を含むメモリマップが元に戻る。 |
+| [メモリの分離](Examples/Allocator/Laws.yuta) | あるブロックに書き込んでも、使用中の別のブロックから読み出す値は変わらない。 |
+| [認可](Examples/SignedCommand.yuta) | 検証を通った署名が本物で、署名者が許可された命令だけに署名するなら、許可された命令だけを受理する。 |
+| [後方互換性](Examples/Compatibility.yuta) | 旧版が書き出したすべてのメッセージを、新版が元の内容に復元できる。 |
+| [データ移行](Examples/Queue/Move.yuta) | キューを別の実装に移しても順序が保たれ、同じ要素を追加した後も新旧の内容が一致する。 |
 
 計算量とメモリは、`Spec` で決めたモデルの上で証明したもので、実際の秒数やプロセス全体のメモリではありません。実行ファイルを作る `yuta build` は試験中で、変換の正しさは未証明です。詳しくは[証明した範囲と、していない範囲](docs/scope.ja.md)を見てください。
 
 ## ほかの言語との違い
 
-| 言語 | Yuta が優れている点 |
+| 言語 | Yuta を使うと何がうれしいか |
 |---|---|
-| [Dafny](https://dafny.org/) | **証明の合否が SMT ソルバーに左右されません。** Dafny の検証器は [Boogie と Z3](https://dafny.org/dafny/DafnyRef/DafnyRef) を使い、式によっては Z3 がタイムアウトします。Yuta では証明そのものが項として残り、合否は核の規則だけで決まります。 |
-| [Verus](https://verus-lang.github.io/verus/guide/overview.html) | **証明の合否を Z3 に任せず、正しさを Lean で証明した検査器で決めます。** Verus は[検証器自体の検証を目標に含めていません](https://verus-lang.github.io/verus/guide/overview.html)。また、Verus では仕様を関数や[トレイト](https://verus-lang.github.io/verus/guide/traits.html)に付けますが、Yuta では独立した `Spec` に書き、実装も証明も別のモジュールとして差し替えられます。 |
-| [Lean 4](https://lean-lang.org/) | **資源の使い方を型で強制できます。** Lean は資源を[参照カウント](https://lean-lang.org/doc/reference/latest/Run-Time-Code/Reference-Counting/)によって実行時に管理します。Yuta は、使い忘れと二重使用を型検査で断ります。`Spec`・`Impl`・`Proof` の分離も言語の構文に組み込んでいます。 |
-| [Rust](https://www.rust-lang.org/) | **関数が意図どおりの値を計算することまで証明できます。** Rust ではこれを[テストで確かめます](https://doc.rust-lang.org/book/ch11-00-testing.html)。また、Rust は[メモリリークがないことを保証しません](https://doc.rust-lang.org/book/ch15-06-reference-cycles.html)が、Yuta の線形な値は捨てるとコンパイルエラーになります。 |
+| [Dafny](https://dafny.org/) | **ソルバーの時間切れで、CI の検証が落ちることがありません。** Dafny は [Z3 で検証するので、式によっては時間切れになります](https://dafny.org/dafny/DafnyRef/DafnyRef)が、Yuta では核の規則だけで合否が決まります。 |
+| [Verus](https://verus-lang.github.io/verus/guide/overview.html) | **検証を通った根拠を、監査や取引先に説明しやすくなります。** Verus は[検証器自体の検証を目標に含めていません](https://verus-lang.github.io/verus/guide/overview.html)が、Yuta では検査器の正しさを Lean で証明し、確認すべき仕様も `Spec` として独立させています。 |
+| [Lean 4](https://lean-lang.org/) | **資源の解放漏れを、コンパイル時に見つけられます。** Lean は資源を[参照カウントで実行時に管理します](https://lean-lang.org/doc/reference/latest/Run-Time-Code/Reference-Counting/)が、Yuta では線形型で宣言した資源の使い忘れと二重使用を型検査が断ります。 |
+| [Rust](https://www.rust-lang.org/) | **メモリの事故だけでなく、計算結果の間違いも出荷前に見つけられます。** Rust では[意図どおりの値を返すかをテストで確かめます](https://doc.rust-lang.org/book/ch11-00-testing.html)が、Yuta では仕様が許すすべての入力について証明できます。 |
 
 Yuta はまだ研究段階で、実績、ライブラリ、開発環境では、どの言語にも及びません。
 
