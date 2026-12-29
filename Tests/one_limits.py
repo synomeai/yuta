@@ -1266,9 +1266,22 @@ def call(program, run=()):
     return p.returncode, (p.stdout + p.stderr).replace(f"{path}:", "").strip()
 
 
+# 未知の型のまま等式、状態、箱、依存する型をそれぞれ検査する。
+OPEN = {
+    "the same with an unknown type": "Q.V, Q.len",
+    "hidden": "Q.State, Q.st",
+    "open only": "Q.Box, Q.wrap, Q.open_, Q.ow",
+    "unknown types, each over the ones before it": "Q.State, Q.H, Q.K, Q.next, Q.step",
+}
+assert OPEN.keys() <= {name for name, _, run, _ in ACCEPTED if not run}
+
+
 def accepted(case):
     name, program, run, says = case
     code, out = call(program, run)
+    if not run:
+        result = "checked, open: " + OPEN[name] if name in OPEN else "checked"
+        assert out.splitlines()[0] == result, (name, out)
     assert code == 0 and says in (None, out), (name, out)
 
 

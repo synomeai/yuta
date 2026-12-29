@@ -13,6 +13,8 @@ def check(files, *errors):
     result = subprocess.run([YUTA, *files], text=True, capture_output=True, timeout=30)
     out = result.stdout + result.stderr
     assert result.returncode == int(bool(errors)), out
+    if not errors:
+        assert result.stdout == "checked\n", out
     for error in errors:
         assert error in out, (error, out)
 
@@ -52,7 +54,7 @@ def program(source, *args, error=None, says="checked"):
         p = subprocess.run([YUTA, *cmd], text=True, capture_output=True, timeout=30)
         out = p.stdout + p.stderr
         assert p.returncode == int(error is not None), (source, args, out)
-        assert (error in out if error else out.startswith(says)), (source, args, out)
+        assert (error in out if error else p.stdout.strip() == says), (source, args, out)
 
 
 # 外部の仮定は一つの位置を共有する。担当する仕様には穴を残せない。
@@ -125,7 +127,7 @@ DROP = "Spec S { data B { T; F; } type R { Mk; } fn drop[X](x: X): B; }"
 IGNORE = "Impl I : S { fn drop[X](x) { T } }"
 USE = "Spec U { use S; fn f: B { drop[R](Mk) } }"
 program(DROP + IGNORE)
-program(DROP + USE)
+program(DROP + USE, says="checked, open: S.drop")
 program(DROP + IGNORE + USE, error="does not use every value")
 program(DROP + IGNORE + USE.replace("Spec U", "Spec I"), error="module I appears twice")
 
@@ -143,3 +145,17 @@ program(LAW.split("Proof")[0], error="only laws may use it")
 program(LAW.replace("fn call(a: N): plus(Z, a) == a { zero(a) }", "law call(a: N): plus(Z, a) == a;")
         .replace("law zero(a) { refl }", "law zero(a) { refl } law call(a) { zero(a) }"))
 program("Spec S { data B { T; } law ok: T == T { refl } }", error="in a Proof")
+
+# 片側の証明で残った仮定を、反対側の証明で循環させてはならない。
+base = "Spec Base { data B { T; } } "
+for specs, left, right, a, b in [
+    ("Spec X { use Base; law x: T == T; } Spec W { use Base; law w: T == T; }",
+     "Proof PX : X { use W; law x { w } }", "Proof PW : W { use X; law w { x } }", "X.x", "W.w"),
+    ("Spec A { use Base; law a: T == T; } Spec Bx { use A; use Base; law b: T == T; }",
+     "Proof PA : A { use Bx; law a { b } }", "Proof PB : Bx { law b { a } }", "A.a", "Bx.b"),
+]:
+    program(base + specs + left, says="checked, open: " + b)
+    program(base + specs + right, says="checked, open: " + a)
+    program(base + specs + left + right, error="Specs are filled in a circle")
+program("Spec S { data B { T; } law a: T == T; law b: T == T; } Proof P : S { law a { b } law b { a } }",
+        error="calls itself through others")

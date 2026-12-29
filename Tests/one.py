@@ -26,6 +26,8 @@ BESIDES = "This compares laws about the same operations. Whether an Impl of one 
 def accepts(files, *run, says=None, timeout=120):
     code, out = call(files, *run, timeout=timeout)
     assert code == 0, (files, run, out)
+    if not run and files[0] != "fill" and says is None:
+        says = "checked"
     if says is not None:
         assert out == says, (files, run, out, says)
 
@@ -176,7 +178,7 @@ mutant(FRAME / "Direct.yuta", "law layout", "law other(fs) { refl } law layout",
 
 # A box for every type, filled at types that only its user has.
 box = [HERE / "Box" / f"{n}.yuta" for n in ("Spec", "Twice", "Client")]
-accepts([box[0], box[2]])
+accepts([box[0], box[2]], says="checked, open: Box.Box, Box.wrap, Box.open, Box.opens")
 accepts(box, says="checked")
 accepts(box, "through", "Coin(Yes)", says="Coin(Yes)")
 accepts(box, "deep", "Yes", says="No")
@@ -190,7 +192,7 @@ mutant(NEST, "fn tags(a: List[Nat], b: List[Bit]): List[(Nat, Bit)]", "fn tags(a
 
 # A queue known only by the name of its state, and a user of it.
 spec, client = QUEUE / "Spec.yuta", QUEUE / "Client.yuta"
-accepts([spec, client])
+accepts([spec, client], says="checked, open: Queue.State, Queue.start, Queue.put, Queue.close, Queue.starts, Queue.puts")
 for part in ("Chain", "Tagged"):
     accepts([spec, QUEUE / f"{part}.yuta", client], "two", "A", "B", says="Held(Held(End, A), B)")
     accepts([spec, QUEUE / f"{part}.yuta"], "start", says="<State>")
@@ -331,7 +333,7 @@ assert code == 1 and out.startswith("unfinished") and out.count(": ?rest") == 1,
 
 # Users that know only the laws of what they use.
 sort = HERE / "Sort"
-accepts([sort / "Spec.yuta", sort / "Order.yuta"])
+accepts([sort / "Spec.yuta", sort / "Order.yuta"], says="checked, open: Cells.left, Cells.middle, Cells.right, Cells.lefts, Cells.middles, Cells.rights")
 accepts([sort / f"{n}.yuta" for n in ("Spec", "Direct", "Order")], "arrange", "Quad(High, Low, High, Low)",
         says="Quad(Low, Low, High, High)")
 mutant(sort / "Order.yuta", "left(middle(right(left(middle(left(r))))))", "left(middle(right(left(middle(r)))))",
@@ -339,7 +341,7 @@ mutant(sort / "Order.yuta", "left(middle(right(left(middle(left(r))))))", "left(
 mutant(sort / "Direct.yuta", "Quad(Low, High, c, d); _", "Quad(High, Low, c, d); _", "the two sides differ",
        [sort / "Spec.yuta"], [sort / "Order.yuta"])
 machine = HERE / "Machine"
-accepts([machine / "Spec.yuta"])
+accepts([machine / "Spec.yuta"], says="checked, open: Machine.Op, Machine.State, Machine.Model, Machine.begin, Machine.step, Machine.view, Machine.start, Machine.next, Machine.begins, Machine.steps")
 accepts([machine / "Spec.yuta", machine / "Counter.yuta"], says="checked")
 mutant(machine / "Counter.yuta", "Clear => Cell(0)", "Clear => Cell(n)", "the two sides differ", [machine / "Spec.yuta"])
 
@@ -460,6 +462,8 @@ with tempfile.TemporaryDirectory() as d:
         for given in ("", GIVEN):
             path.write_text(GIVES % body + given)
             code, out = call([path])
+            if code == 0:
+                assert out == ("checked" if given else "checked, open: S.H, S.pick, S.held, S.hidden, S.same, S.no, S.via, S.one, S.any"), out
             assert reason in out and (code == 0) == (reason == "checked"), (body, given, out)
     # An input is a program as well.
     path.write_text(GIVES % "fn echo(b: B): B { b } fn at(b: B, h: b == A): B { b }" + GIVEN)
@@ -480,7 +484,7 @@ with tempfile.TemporaryDirectory() as d:
     ]:
         path.write_text(FILL % ("Impl I : Q { %s }" % body))
         code, out = call([path])
-        assert reason in out and (code == 0) == (reason == "checked"), (body, out)
+        assert (out == "checked" if code == 0 else reason in out) and (code == 0) == (reason == "checked"), (body, out)
 
 # Type parameters: checked once, at types nobody knows.
 FLIP = """Spec Flip { fn flip[T, U](p: (T, U)): (U, T);
@@ -499,7 +503,7 @@ with tempfile.TemporaryDirectory() as d:
     ]:
         path.write_text(FLIP.replace(old, new) if old else FLIP)
         code, out = call([path])
-        assert reason in out and (code == 0) == (reason == "checked"), (new, out)
+        assert (out == "checked" if code == 0 else reason in out) and (code == 0) == (reason == "checked"), (new, out)
 
 # What a name means: a name with type arguments is a declaration, and types and values do not hide each other.
 NAMES = "Library M { data N { Z; S(N); } data L[A] { E; C(A, L[A]); } %s }"
