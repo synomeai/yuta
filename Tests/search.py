@@ -103,6 +103,9 @@ def fill_case(seed):
         judged(laws, out)
         assert yuta("$0", "$1", texts=[spec(laws), out]) == (0, "checked"), (seed, laws, out)
         return "fill found"
+    # Diagnostics now precede the heuristic, including its contradiction.
+    status, out = out.split("\n", 1)
+    assert status.startswith("// outside window class:"), (seed, laws, status)
     if out.startswith("contradiction"):
         # The laws it names contradict each other, and no fewer of them do.
         core = [laws[int(i)] for i in re.findall(r"S\.l(\d)", out.split("\n")[0])]

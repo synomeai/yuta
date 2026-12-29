@@ -34,10 +34,16 @@ class Case:
     source: str
     row: list
     x: int
+    oracle: object = None
 
     def line(self, i):
         value = "".join(f"More({v}," for v in self.row) + "End" + ")"*len(self.row)
         return f"I{i}\t{value}\t{self.x}\n"
+
+
+def library(name, body, imports=()):
+    uses = " ".join(f"use {mod};" for mod in ("Word", "Bytes", *imports))
+    return f"Library {name} {{ {uses}\n{body}}}\n"
 
 
 def generate(seed, index):
@@ -49,13 +55,21 @@ def generate(seed, index):
     b = pick([0, 1, 254, 255, r.randrange(256)])
     op = pick(["add", "sub"])
     row = [r.randrange(256) for _ in range(pick([0, 1, 2, 5, 8]))]
+    def arithmetic(u,v):
+        return (u+v if op=="add" else u-v) & MAX
+
     defs = ""
     if kind in ("tree", "share", "closure"):
         # Generate a tree expression and vary traversal order independently.
         def tree(depth):
             if not depth or r.randrange(4) == 0:
-                return f"Leaf({pick(['x', str(k), str(r.randrange(256))])})"
-            return f"Fork({tree(depth-1)},{tree(depth-1)})"
+                return pick(["x", str(k), str(r.randrange(256))])
+            return tree(depth-1),tree(depth-1)
+
+        def show(node):
+            if isinstance(node,str):
+                return f"Leaf({node})"
+            return f"Fork({show(node[0])},{show(node[1])})"
 
         left, right = pick([("l", "r"), ("r", "l")])
         defs = f"""
@@ -73,9 +87,26 @@ def generate(seed, index):
             defs += """
   fn read(t: T): U64 { match t { Leaf(y) => y; Fork(l,r) => sub(read(l),read(r)); } }
 """
-        t = f"Fork({tree(2)},{tree(1)})"
+        root = tree(2),tree(1)
+        t = show(root)
+        def oracle(a,x):
+            def read(node,n):
+                if isinstance(node,str):
+                    return (x if node=="x" else int(node)) + n*arithmetic(0,k)
+                l,r = node[::-1] if left=="r" and n%2 else node
+                return read(l,n)-read(r,n)
+            if kind=="tree":
+                return read(root,changes)
+            old,new = read(root,0),read(root,1)
+            if kind=="share":
+                return arithmetic(new-old,old)
+            def f(y):
+                return y-old-a[0] if index%20==3 and a else arithmetic(new,y)
+            return arithmetic(f(x)+f(b),old)
+
         if kind == "tree":
-            for _ in range(r.randint(1, 3)):
+            changes = r.randint(1, 3)
+            for _ in range(changes):
                 t = f"change({t})"
             expr = f"match read({t}) {{ Out(y) => y; }}"
         elif kind == "share":
@@ -106,21 +137,46 @@ def generate(seed, index):
   fn readB(u: Bs): U64 {{ match u {{ Done => 1; Pair(y,v) => let z = read(v); sub(y,z); }} }}
 """
         t = pick(["Stop", "Wrap(Done)"])
-        for _ in range(r.randint(2, 5)):
-            t = f"Wrap(Pair({pick(['x', str(b)])},{t}))"
+        end = int(t!="Stop")
+        fields = [pick(["x",str(b)]) for _ in range(r.randint(2,5))]
+        for field in fields:
+            t = f"Wrap(Pair({field},{t}))"
+        def oracle(a,x):
+            acc = end
+            for field in fields:
+                acc = arithmetic(arithmetic(x if field=="x" else b,k),k)-acc
+            return acc
         expr = f"read(visit(visit({t})))"
     elif kind == "width":
         digits = [f"d{i}" for i in range(8)]
         args = [pick(digits + ["s", "s", str(b)]) for _ in digits]
         args[r.randrange(8)] = "s"
+        digit,carry = pick(digits),r.randrange(2)
+        def oracle(a,x):
+            z = arithmetic(x,k)
+            env = dict(zip(digits,z.to_bytes(8,"big")))
+            total = env[digit]+b+carry
+            env["s"] = total%256
+            y = int.from_bytes(bytes(env.get(d,b) for d in args),"big")
+            return y+z if total>=256 else y-x
         expr = f"""let z = {op}(x,{k});
     match z {{ U64({','.join(digits)}) =>
-      let (c,s) = addByte({pick(digits)},{b},{r.randrange(2)});
+      let (c,s) = addByte({digit},{b},{carry});
       let y = U64({','.join(args)});
       match c {{ 0 => sub(y,x); 1 => add(y,z); }}; }}"""
     elif kind == "rebuild":
+        byte = pick(["y","flipByte(y)"])
+        def oracle(a,x):
+            if not a:
+                return x
+            copy = a if byte=="y" else [255-y for y in a]
+            parts = {"cat(t,copy(a))":a[1:]+copy, "cat(copy(t),a)":copy[1:]+a,
+                     "cat(copy(a),t)":copy+a[1:]}
+            for y in [b]+parts[pair]:
+                x = arithmetic(~x,y)
+            return x
         defs = f"""
-  fn copy(a: Bytes): Bytes {{ match a {{ End => End; More(y,t) => More({pick(['y','flipByte(y)'])},copy(t)); }} }}
+  fn copy(a: Bytes): Bytes {{ match a {{ End => End; More(y,t) => More({byte},copy(t)); }} }}
   fn fold(a: Bytes, s: U64): U64 {{ match a {{ End => s;
     More(y,t) => fold(t,{op}(flipU64(s),U64(0,0,0,0,0,0,0,y))); }} }}
 """
@@ -139,9 +195,13 @@ def generate(seed, index):
     match hit(y) {{ 1 => {op}(s,{k}); 0 => seek(t,add(s,1)); }}; }} }}
 """
         expr = "seek(a,x)"
+        def oracle(a,x):
+            return arithmetic(x+a.index(stop),k) if stop in a else x+len(a)
         if r.randrange(3) == 0:
             # Vary the byte selected from a wide argument (including high bits).
             digit = r.randrange(8)
+            def oracle(a,x):
+                return x if x.to_bytes(8,"big")[digit] in a else k
             target = (x >> (8*(7-digit))) & 255
             row = [target if y == stop else y for y in row]
             defs = f"""
@@ -157,9 +217,13 @@ def generate(seed, index):
   fn get[A](p: Box[A]): A { match p { Box(y) => y; } }
   fn keep(index u: U64, once v: U64): U64 { v }
 """
+        def oracle(a,x):
+            return arithmetic(x,k)+b
         expr = f"""let p: Box[Byte] = Box({b}); let q: Box[U64] = Box({op}(x,{k}));
     keep(x,add(get(q),U64(0,0,0,0,0,0,0,get(p))))"""
         if r.randrange(2):
+            def oracle(a,x):
+                return arithmetic(x,k)-(a[0] if a else 0)
             expr = f"""let u: Box[Bytes] = Box(a); let v: Box[U64] = Box({op}(x,{k}));
     match get(u) {{ End => get(v); More(y,t) =>
       keep(x,sub(get(v),U64(0,0,0,0,0,0,0,y))); }}"""
@@ -174,44 +238,49 @@ def generate(seed, index):
             n = f"twice({n})"
         if r.randrange(2):
             n = f"S({n})"
-        expr = f"match back({n},{r.randrange(2)}) {{ 0 => x; 1 => {k}; }}"
+        bit = r.randrange(2)
+        def oracle(a,x):
+            return k if bit ^ n.startswith("S") else x
+        expr = f"match back({n},{bit}) {{ 0 => x; 1 => {k}; }}"
     else:
         defs = f"""
   type Cell {{ Empty; Full(U64); }}
   fn loop(a: Bytes, c: Cell): Cell {{ match a {{ End => c; More(y,t) =>
     match c {{ Empty => loop(t,Full({k})); Full(z) => loop(t,Full({op}(z,U64(0,0,0,0,0,0,0,y)))); }}; }} }}
 """
-        expr = f"match loop(a,{pick(['Empty','Full(x)'])}) {{ Empty => x; Full(z) => z; }}"
-    source = f"""Library C{index} {{
-  use Word; use Bytes;
-{defs}  fn go(a: Bytes, x: U64): U64 {{ {expr} }}
-}}
-"""
-    return Case(index, kind, source, row, x)
+        initial = pick(["Empty","Full(x)"])
+        def oracle(a,x):
+            if initial=="Empty" and a:
+                x,a = k,a[1:]
+            for y in a:
+                x = arithmetic(x,y)
+            return x
+        expr = f"match loop(a,{initial}) {{ Empty => x; Full(z) => z; }}"
+    source = library(f"C{index}", f"{defs}  fn go(a: Bytes, x: U64): U64 {{ {expr} }}\n")
+    return Case(index, kind, source, row, x, oracle)
 
 
 def program(cases):
-    imports = " ".join(f"use C{c.index};" for c in cases)
+    imports = [f"C{c.index}" for c in cases]
     tags = " ".join(f"I{i};" for i in range(len(cases)+1))
     arms = " ".join(f"I{i} => C{c.index}.go(a,x);" for i,c in enumerate(cases))
-    return "".join(c.source for c in cases) + f"""Library Batch {{
-  use Word; use Bytes; {imports}
-  data Tag {{ {tags} }}
+    return "".join(c.source for c in cases) + library("Batch", f"""  data Tag {{ {tags} }}
   fn test(i: Tag, a: Bytes, x: U64): U64 {{ match i {{ {arms} _ => x; }} }}
-}}
-"""
+""", imports)
 
 
 NODE = """
 const fs = require('fs');
 const mod = new WebAssembly.Module(fs.readFileSync(process.argv[1]));
-for (const [i,bs,x] of JSON.parse(fs.readFileSync(0,'utf8'))) {
+for (const [i,bs,...words] of JSON.parse(fs.readFileSync(0,'utf8'))) {
   const w = new WebAssembly.Instance(mod).exports;
   const p = w.top.value, q = p + BigInt(bs.length);
   new Uint8Array(w.memory.buffer).set(bs, Number(p));
   w.top.value = q;
   try {
-    const v = w['Batch.test'](BigInt(i), p, q, BigInt(x));
+    const args = [p, q, ...words.map(BigInt)];
+    if (!process.argv[2]) args.unshift(BigInt(i));
+    const v = w[process.argv[2] || 'Batch.test'](...args);
     console.log(JSON.stringify([String(BigInt.asUintN(64,v)), Number(w.top.value-q)]));
   } catch(e) { console.log(JSON.stringify([String(e),null])); }
 }
@@ -248,7 +317,8 @@ def run(cmd, stdin="", allow_failure=False):
                 except sp.TimeoutExpired:
                     stdin = None
                     if time.monotonic() > deadline or rss(p.pid) > 2**31:
-                        raise RuntimeError(f"time or memory limit: {cmd[0]}")
+                        reason = "time" if time.monotonic() > deadline else "memory"
+                        raise RuntimeError(f"{reason} limit: {cmd[0]}")
         finally:
             if p.poll() is None:
                 os.killpg(p.pid, 9)

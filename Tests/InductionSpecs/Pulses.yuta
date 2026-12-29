@@ -1,0 +1,21 @@
+// Two lamps driven by the same pulses. The monitor trips if they disagree.
+Spec Pulses {
+  data Light { Dark; Lit; }
+  data Panel { Lamps(Light, Light, Light); }
+  data Train { Empty; Pulse(Train); Reset(Train); }
+  fn run(t: Train): Panel;
+  fn toggle(l: Light): Light { match l { Dark => Lit; Lit => Dark; } }
+  fn tick(p: Panel): Panel {
+    match p {
+      Lamps(Dark, Dark, a) => Lamps(Lit, Lit, a);
+      Lamps(Lit, Lit, a) => Lamps(Dark, Dark, a);
+      Lamps(x, y, _) => Lamps(toggle(x), toggle(y), Lit);
+    }
+  }
+  fn wiring(t: Train): Panel {
+    match t { Empty => Lamps(Dark, Dark, Dark); Pulse(u) => tick(wiring(u)); Reset(_) => Lamps(Dark, Dark, Dark); }
+  }
+  fn alarm(p: Panel): Light { match p { Lamps(_, _, a) => a; } }
+  law circuit(t: Train): run(t) == wiring(t);
+  law quiet(t: Train): alarm(run(t)) == Dark;
+}

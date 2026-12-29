@@ -1,0 +1,16 @@
+// An automatic signal cannot display the maintenance warning.
+Spec Signal {
+  data Aspect { Stop; Go; Slow; Service; Warning; }
+  data Clock { Zero; Next(Clock); }
+  data Mode { Normal; Fault; }
+  fn display(c: Clock): Aspect;
+  fn advance(a: Aspect): Aspect {
+    match a { Stop => Go; Go => Slow; Slow => Stop; Service => Warning; Warning => Stop; }
+  }
+  fn cycle(c: Clock): Aspect {
+    match c { Zero => Stop; Next(t) => advance(cycle(t)); }
+  }
+  fn mode(a: Aspect): Mode { match a { Warning => Fault; _ => Normal; } }
+  law timing(c: Clock): display(c) == cycle(c);
+  law normal(c: Clock): mode(display(c)) == Normal;
+}

@@ -1,0 +1,11 @@
+Spec Channels {
+  data Bit { Off; On; }
+  data Tree { Tip(Bit); Fork(Tree, Tree, Tree); }
+  data Apart(x: Bit, y: Bit) { First: Apart(On, Off); Second: Apart(Off, On); }
+  fn choose(x: Bit, y: Bit, z: Bit): Bit { match (x, y) { (On, On) => On; (Off, Off) => Off; _ => z; } }
+  fn phase(b: Bit, v: Bit): Bit { match (b, v) { (Off, On) => On; (On, Off) => On; _ => Off; } }
+  fn sample(b: Bit, t: Tree): Bit {
+    match t { Tip(v) => phase(b, v); Fork(a, c, d) => choose(sample(b, a), sample(b, c), sample(b, d)); }
+  }
+  law split(t: Tree): Apart(sample(On, t), sample(Off, t));
+}
