@@ -81,6 +81,22 @@ with tempfile.TemporaryDirectory() as d:
 }""")
     accepts([path], "outer", "Suc(Zero)", "Suc(Zero)", says="Suc(Zero)")
 
+# A part of a tuple that is only an index does not make the tuple a resource.
+with tempfile.TemporaryDirectory() as d:
+    path = pathlib.Path(d) / "Parts.yuta"
+    parts = "Library Parts { data Nat { 0; S(Nat) = 1; } type R { R(Nat); } %s }"
+    for said in ("law ex(n: Nat): (index m: Nat, index r: R, m == n) { (n, R(n), refl) }",
+                 "law ex(n: Nat): (index q: R, index r: R, n == n) { (R(n), R(n), refl) }",
+                 "law ex(n: Nat): (index m: Nat, r: R, m == n) { (n, R(n), refl) }",
+                 "fn ex(n: Nat): (index m: Nat, index r: R, Nat) { (n, R(n), n) } fn twice(p: (index r: R, Nat)): (Nat, Nat) { let (r, n) = p; (n, n) }"):
+        path.write_text(parts % said)
+        accepts([path], says="checked")
+    # A resource that is no index is still used once.
+    path.write_text(parts % "fn twice(p: (index m: Nat, r: R, Nat)): (R, R) { let (m, r, n) = p; (r, r) }")
+    rejects([path], "does not use every value as declared")
+    path.write_text(parts % "fn out(p: (index r: R, Nat)): R { let (r, n) = p; r }")
+    rejects([path], "does not use every value as declared")
+
 # Passing a computed value to a reusable input. Both ways of moving the
 # consumption outside that input are checked as complete programs.
 with tempfile.TemporaryDirectory() as d:
