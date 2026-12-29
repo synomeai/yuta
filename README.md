@@ -10,29 +10,29 @@ Yuta is a programming language in which you can prove that a program is correct 
 
 Yuta has the following properties.
 
-**Dependent types.** Specifications, programs, and proofs share one language. A proof that type-checks covers every input the specification allows, not only the ones you tested. Cost can be part of the specification: a copy function that reads each bit twice is [rejected with a counterexample](Examples/CopyCost/README.md), even though its result is correct.
+**Dependent types.** Instead of choosing test cases, you check every input the specification allows. You write correctness and cost as types, and the type checker verifies the proof.
 
-**Linear types.** A resource must be used exactly once, so using it twice or dropping it is a compile-time error. If an API hands out memory blocks or sessions as linear values, the type checker catches a forgotten release as well as a double free.
+**Linear types.** The type checker finds a forgotten release or a double free of memory or a session, before you have to look for it in review or in production. A value declared as a resource must be used exactly once, or the program does not compile.
 
-**Referential transparency.** You can derive properties of a program by equational reasoning, and prove in the same way that a refactoring keeps its meaning. That substitution preserves results is proved in Lean 4 for the kernel, and for source programs [under stated conditions](Yuta/Surface/Transparency/README.md).
+**Referential transparency.** You can read and rewrite code by replacing expressions, without tracking hidden state. That substitution preserves results is proved in Lean 4 for the kernel, and for source programs [under stated conditions](Yuta/Surface/Transparency/README.md).
 
-**Separate `Spec`, `Impl`, and `Proof`.** Clients depend only on the `Spec`. Swap in a faster implementation, prove that it meets the same `Spec`, and the clients' proofs stand as they are. In review, the `Spec` tells you what is guaranteed.
+**Separate `Spec`, `Impl`, and `Proof`.** You can replace an implementation without rewriting the code and proofs that use it. Clients depend only on the `Spec`, and in review the `Spec` tells you what is guaranteed.
 
-**A small kernel.** You can accept a proof written by an AI or found by a search without trusting its author. Every proof goes through the same check, and the rules of acceptance fit in [about 1,000 lines of Lean](Yuta/Kernel/README.md). The checker is proved in Lean to decide exactly those rules.
+**A small kernel.** You can accept a proof written by an AI or an outside contributor without trusting its author. Every proof goes through the same check. The rules of acceptance are [about 1,000 lines of Lean](Yuta/Kernel/README.md), and the checker is proved to decide exactly those rules.
 
 ## What you can prove
 
-Requirements that are usually left to tests, reviews, and monitoring can be specified and proved. Yuta accepts each of these examples today:
+Here are situations that often cause trouble in development and operations. Yuta accepts each of these examples today.
 
-| Requirement | What is proved |
-|---|---|
-| [Amount of work](Examples/CopyCost/README.md) | Copying n bits takes exactly 2n reads and writes. |
-| [Memory use](Examples/CopyCost/README.md) | Copying n bits fills exactly n output cells. |
-| [No leaks](Examples/Allocator/Client.yuta) | When all nested allocation scopes end, the memory map, including free space, is back in its initial state. |
-| [Memory isolation](Examples/Allocator/Laws.yuta) | Writing to one live block does not change what is read from another. |
-| [Authorization](Examples/SignedCommand.yuta) | Only authorized commands are accepted, assuming that verified signatures are authentic and the signer signs only authorized commands. |
-| [Backward compatibility](Examples/Compatibility.yuta) | The new reader recovers every message written by the old encoder. |
-| [Data migration](Examples/Queue/Move.yuta) | Moving a queue to another implementation preserves item order, and adding the same item to both keeps them in agreement. |
+| Situation | What you can prove in Yuta | What you gain |
+|---|---|---|
+| A change makes the code do more work | [Copying n bits takes exactly 2n reads and writes, and exactly n output cells](Examples/CopyCost/README.md) | An extra read or write is rejected at check time with a counterexample, even if the result is correct |
+| Memory is leaked or corrupted | [The memory map is back in its initial state when all allocation scopes end](Examples/Allocator/Client.yuta). [Writing to one live block does not affect another](Examples/Allocator/Laws.yuta) | Instead of hunting for hard-to-reproduce bugs under load, you show that no sequence of operations causes them |
+| A permission check is missing | [Only authorized commands are accepted](Examples/SignedCommand.yuta), assuming that verified signatures are authentic and the signer signs only authorized commands | The assumptions are written in the specification, so an audit knows where to look |
+| A new version cannot read old data | [The new reader recovers every message the old version wrote](Examples/Compatibility.yuta) | Before release, you cover everything the old version could have written, not only the samples you have |
+| A migration changes the data | [Moving a queue to another implementation keeps its order and the result of adding to it afterwards](Examples/Queue/Move.yuta) | You know before migrating that the new side gives the same results |
+| An implementation is rewritten | [Two implementations meet the same file-format specification](Examples/Format/Spec.yuta) | You check against the `Spec` that clients are not affected |
+| Code comes from an AI or a generator | [An implementation and a proof found by `yuta fill`](#try-it) pass the same check as those written by hand | You can focus your review on the `Spec` instead of following generated code line by line |
 
 Work and memory are proved for a model defined in the `Spec`, not for seconds or the memory of the whole process. `yuta build`, which generates executables, is experimental, and its translation is not proved correct. See [what is proved and what is not](docs/scope.md).
 
