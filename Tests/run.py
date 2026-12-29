@@ -33,6 +33,8 @@ TESTS = [
     [sys.executable, "Tests/worker.py"],
     [sys.executable, "Tests/compiled.py"],
     [sys.executable, "Tests/typed_random.py"],
+    [sys.executable, "Tests/random_wasm.py", "17", "18", "--mix", "--ordered", "--inputs", "14", "--smoke"],
+    [sys.executable, "Tests/random_defs.py", "17", "12"],
     [sys.executable, "Tests/rows.py"],
     [sys.executable, "Tests/seek.py"],
     [sys.executable, "Tests/found.py"],
