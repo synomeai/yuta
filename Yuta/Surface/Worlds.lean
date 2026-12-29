@@ -4,7 +4,7 @@ import Yuta.Surface.Spellings
 /-! The linked world and each part have a common interface. The record
 keeps the selection used by compareWith. No hint comes from this record. -/
 namespace Surface.Reread
-attribute [local csimp] BodyTable.comparison_eq
+attribute [local csimp] BodyComparison.comparison_eq
 open UK2 UK3
 open _root_.Param (Sig)
 open OneContext.Moves (Ev)
@@ -102,7 +102,7 @@ private def identity? (t : Terms) : Option (Shown (t.map id = {})) := do
 
 /-- For a completed site use the kernel's existing closed judgment directly.
 For a site with parameters use that judgment under the closing substitution. -/
-private def members? (l d : Kernel) (p : Placing) {σ}
+private def members? (l d : Kernel) (p : Placing) (cells : {f // f = cell? d}) {σ}
     (table : ∀ k f, d.fams.sig.find k = some f → stillDecl f = true)
     (gn : Given d.fams.sig l.fams.sig d.module.scope.ctx p.holes p.filling σ) :
     Option (Shown (∀ k e f, (k,e) ∈ p.world.fns → e.state = .done f →
@@ -127,7 +127,7 @@ private def members? (l d : Kernel) (p : Placing) {σ}
           (p.filling.act (p.ground.glob f.key)) (p.filling.act (p.ground.act f.ty)))) from do
         match trivial? with
         | some ⟨z,id⟩ =>
-          let ⟨pair,typed,_⟩ ← cell? d f.key
+          let ⟨pair,typed,_⟩ ← cells.val f.key
           let ⟨term⟩ ← even? pair.1 (p.ground.glob f.key)
           let ⟨type⟩ ← even? pair.2 (p.ground.act f.ty)
           some ⟨by
@@ -141,7 +141,7 @@ private def members? (l d : Kernel) (p : Placing) {σ}
       some ⟨fun _ e => by cases st.symm.trans e; exact ⟨⟨plainOf key,inOf _ ty⟩,valid⟩⟩
   some ⟨fun _ _ f i h => all _ i f h⟩
 
-def baseVia (test : {f : BodyTable.Test // f = BodyTable.plain}) (l : Kernel) (qs : List Site)
+def baseVia (l : Kernel) (qs : List Site)
     (marks : {f // f = marked? (pieces qs)}) (q : Site) (mem : q ∈ qs) :
     Option (Shown (Base l qs q)) := do
   let ms := q.mods
@@ -154,11 +154,9 @@ def baseVia (test : {f : BodyTable.Test // f = BodyTable.plain}) (l : Kernel) (q
   have z : l.module.scope.ctx = [] := by rw [l.module.eq]; exact OneContext.wholeCtx (List.all_eq_true.mp whole)
   let ⟨G⟩ ← ground? p.own p.holes v₀ w.env.kernel fun _ => rfl
   let ⟨_,F⟩ ← fitAddresses? p v₀ w.env.kernel l z
-  let ⟨members⟩ ← members? l w.env.kernel p G.table F.given
+  let ⟨members⟩ ← members? l w.env.kernel p (placedCells w.env.kernel p.mods) G.table F.given
   let ⟨M⟩ ← marks.val p.piece (List.mem_map_of_mem mem) v rfl
-  let bs := bodiesVia test.val (comparedWorld w)
-  have bsEq : bs = bodiesOf (comparedWorld w) := by
-    unfold bs; rw [test.property]; rfl
+  let bs := bodiesOf (comparedWorld w)
   let ⟨names⟩ ← every (P := fun pair : String × Thunk (Option (Nat × Expr)) =>
       ∀ i t, pair.2.get = some (i,t) → Plain pair.1 ∧ In Plain 0 t ∧ Agree θ (.global pair.1) t)
     bs.toList fun (key,value) _ => do
@@ -186,10 +184,9 @@ def baseVia (test : {f : BodyTable.Test // f = BodyTable.plain}) (l : Kernel) (q
         Plain k ∧ In Plain 0 t ∧ Agree θ (.global k) t := by
       intro k i t q
       change (bodiesOf (comparedWorld w))[k]?.bind (·.get) = _ at q
-      rw [← bsEq] at q
       obtain ⟨r,found,ok⟩ := Option.bind_eq_some_iff.mp q
       exact names _ (Std.HashMap.mem_toList_iff_getElem?_eq_some.mpr found) _ _ ok
-  let ⟨defs⟩ ← definitions? θ (fun k => bs[k]?.bind (·.get)) (by rw [bsEq]; exact fact) q.defs
+  let ⟨defs⟩ ← definitions? θ (fun k => bs[k]?.bind (·.get)) fact q.defs
   some ⟨by
     rw [q.correct] at defs
     have log := l.log.tabled.table
@@ -204,10 +201,6 @@ def baseVia (test : {f : BodyTable.Test // f = BodyTable.plain}) (l : Kernel) (q
         rw [actAfter (θ := p.ground) F.given.fills G.bare]
         exact (members k e f m h).2⟩,E,J,K⟩,
       ⟨mk.names,mk.same,mk.once,mk.eq,mk.data,mk.known⟩⟩⟩
-
-
-def base? (test : {f : BodyTable.Test // f = BodyTable.plain}) (l : Kernel) (qs : List Site) :=
-  baseVia test l qs ⟨_,rfl⟩
 
 @[noinline] private def shared (ps : List Piece) : {f // f = marked? ps} :=
   let t := ConstructorIndex.prepare ps
@@ -679,9 +672,9 @@ private def resolves? (l : Kernel) (qs : List Site) (dest : List (Destination l 
     obtain ⟨n,i,j,rfl,rfl,rfl⟩ := requested im ix h mb db
     exact all q iq f st n (by rw [show get.get q.1 = _ from byKey_eq needs q.1]; exact List.mem_filter.mpr ⟨by simpa only [needs,needed_eq] using i,j⟩)⟩
 
-private def validVia (test : {f : BodyTable.Test // f = BodyTable.plain}) (l : Kernel) (qs : List Site) (src : List Module)
+private def validVia (l : Kernel) (qs : List Site) (src : List Module)
     (marks : {f // f = marked? (pieces qs)}) : Option (Shown (Valid l qs src)) := do
-  let dest : List (Destination l qs) := qs.attach.reverse.map fun q => ⟨q,.mk fun _ => baseVia test l qs marks q.val q.property,catalogue q.val⟩
+  let dest : List (Destination l qs) := qs.attach.reverse.map fun q => ⟨q,.mk fun _ => baseVia l qs marks q.val q.property,catalogue q.val⟩
   let ⟨names⟩ ← every (P := fun p : Site => ∀ x ∈ fnNames p.mods, (x == "refl") = false ∧
     isUpper x = false) qs fun _ _ => every _ fun _ _ => sure _
   let ⟨found⟩ ← every (P := fun a : Destination l qs => let p := a.1.val; ∀ mod ∈ p.mods, ∀ x ∈ fnNames p.mods, ∀ q ∈ p.w.fns,
@@ -690,17 +683,17 @@ private def validVia (test : {f : BodyTable.Test // f = BodyTable.plain}) (l : K
         Located l qs p f m' g b) dest fun ⟨⟨p,ip⟩,initial,cat⟩ _ =>
           resolves? l qs dest src p cat ip initial
   some ⟨names,fun p ip =>
-    found ⟨⟨p,ip⟩,.mk fun _ => baseVia test l qs marks p ip,catalogue p⟩
+    found ⟨⟨p,ip⟩,.mk fun _ => baseVia l qs marks p ip,catalogue p⟩
       (List.mem_map_of_mem (List.mem_reverse.mpr (List.mem_attach qs ⟨p,ip⟩)))⟩
 
-def valid? (test : {f : BodyTable.Test // f = BodyTable.plain}) (l : Kernel) (qs : List Site) (src : List Module) :=
-  validVia test l qs src ⟨_,rfl⟩
+def valid? (l : Kernel) (qs : List Site) (src : List Module) :=
+  validVia l qs src ⟨_,rfl⟩
 
-private def checked (test : {f : BodyTable.Test // f = BodyTable.plain}) (l : Kernel) (qs : List Site) (src : List Module) :=
-  validVia test l qs src (shared (pieces qs))
+private def checked (l : Kernel) (qs : List Site) (src : List Module) :=
+  validVia l qs src (shared (pieces qs))
 
 @[csimp] theorem valid_eq : @valid? = @checked := by
-  funext test l qs src
+  funext l qs src
   unfold checked valid?
   rw [show shared (pieces qs) = ⟨_,rfl⟩ from Subtype.ext (shared _).property]
 

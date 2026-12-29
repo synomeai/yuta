@@ -1,0 +1,12 @@
+Spec Vault {
+  data Switch { Off; On; }
+  data History { Initial; Arm(History); Clear(History); }
+  data Panel { Lights(Switch, Switch); }
+  fn show(t: History): Panel {
+    match t { Initial => Lights(Off, Off); Arm(p) => engage(show(p)); Clear(_) => Lights(Off, Off); }
+  }
+  fn engage(a: Panel): Panel { match a { Lights(_, _) => Lights(On, On); } }
+  fn armed(a: Panel): Switch { match a { Lights(x, _) => x; } }
+  fn locked(a: Panel): Switch { match a { Lights(_, y) => y; } }
+  law secure(t: History, h: armed(show(t)) == On): On == locked(show(t));
+}

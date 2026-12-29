@@ -85,6 +85,19 @@ private def table (fns : List (String × FnEntry)) : {f // f = sources fns} :=
     simp [m,Names.index_eq,sources,sourceIndex]
     exact Quot.sound trivial⟩
 
+/-- Intermediate worlds may be extended again before the first lookup. -/
+def joined (xs : List (String × FnEntry)) : {f // f = sources xs} := ⟨_,rfl⟩
+
+private def delayed (xs : List (String × FnEntry)) : {f // f = sources xs} :=
+  let m := Thunk.mk fun _ => Names.index xs
+  ⟨sourceIndex (fun k => m.get[k]?.map FnEntry.sourceOnly) (Thunk.mk fun _ => xs.map Prod.fst) true,by
+    simp [m,Thunk.get,Names.index_eq,sources,sourceIndex]
+    exact Quot.sound trivial⟩
+
+@[csimp] theorem joined_eq : @joined = @delayed := by
+  funext xs
+  exact Subtype.ext (delayed xs).property.symm
+
 def functions (w : World) := {w with bySource := table w.fns}
 
 theorem functions_eq (w) : functions w = w := by

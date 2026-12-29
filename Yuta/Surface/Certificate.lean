@@ -6,7 +6,7 @@ import Yuta.Surface.ReadIndex
 premises of the program argument. The theorem about the meaning of a
 body is separate. Candidate lookup is confined to the reader. -/
 namespace Surface.Reread
-attribute [local csimp] BodyTable.comparison_eq
+attribute [local csimp] BodyComparison.comparison_eq
 open UK2 UK2.Expr UK3
 open _root_.Param (Sig Declared Decl Types TypeOf)
 open OneContext.Moves (Even El Ty Vals Shut Ev First Front SameTypes indicesFrom indicesAt fieldsAt resultAt)
@@ -354,9 +354,11 @@ private def cellAt? (sub : {s : Sub // s = d.module.scope.sub}) (k : String) : O
       simp only [Address.term,sub.property,p.1]
       exact p.2⟩
 
-def cell? (k : String) := do
-  let ⟨p,h⟩ ← cellAt? d ⟨d.module.scope.sub,rfl⟩ k
+private def cellUsing? (sub : {s : Sub // s = d.module.scope.sub}) (k : String) := do
+  let ⟨p,h⟩ ← cellAt? d sub k
   return (⟨(p.1.term,p.2),h⟩ : {q : Expr × Expr // Types d.fams.sig d.module.scope.ctx q.1 q.2 ∧ TypeOf d.fams.sig d.module.scope.ctx q.2})
+
+def cell? (k : String) := cellUsing? d ⟨d.module.scope.sub,rfl⟩ k
 /-- The log already has the derivation of this cell, and a closed
 body carries its scope proof. Substitution for no holes is the identity. -/
 private def atCell? (hs : List Expr) (x : OneContext.Cell)
@@ -1149,6 +1151,15 @@ theorem cellSub_eq (d : Kernel) :
   | none => rfl
   | some c => exact (d.module.known.typed _ _ h).2.1.symm
 
+private def placingSub (d : Kernel) (mods : List Module) (n : Nat) :
+    {s : Sub // s = d.module.scope.sub} :=
+  if n ≥ 256 && mods.any (·.of.isSome) then ⟨_,cellSub_eq d⟩ else ⟨_,rfl⟩
+
+/-- Read both sides of a member comparison through the same cells as placing. -/
+def placedCells (d : Kernel) (mods : List Module) : {f // f = cell? d} :=
+  let sub := placingSub d mods d.module.items.length
+  ⟨cellUsing? d sub,by rw [show sub = ⟨_,rfl⟩ from Subtype.ext sub.property]; rfl⟩
+
 /-- The names of a part. An unknown type is `λ i. ?H i`. -/
 def placing (mods : List Module) (built : World) (l : Kernel) (names : Renaming) : Placing :=
   let d := built.env.kernel
@@ -1160,8 +1171,7 @@ def placing (mods : List Module) (built : World) (l : Kernel) (names : Renaming)
   let holes := open_.map fun k => match indices k with
     | some n => (List.range n).foldr (fun _ t => .lam .many .index (.univ 0) t) (.fam ("?" ++ k) ((List.range n).reverse.map .var))
     | none => .global k
-  let sub : {s : Sub // s = d.module.scope.sub} :=
-    if n ≥ 256 && mods.any (·.of.isSome) then ⟨_,cellSub_eq d⟩ else ⟨_,rfl⟩
+  let sub := placingSub d mods n
   let final : {s : Sub // s = l.module.scope.sub} := ⟨l.module.scope.sub,rfl⟩
   let globs := d.level.fold (fun m k i => match d.module.known.cells[n-1-i]? with
     | some _ => m.insert k (if holes.isEmpty then stored d sub (n-1-i) else openedEntry d holes (n-1-i))

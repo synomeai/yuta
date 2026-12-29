@@ -214,7 +214,8 @@ partial def take (e : Elaborator) (k : String) : M Unit := do
   if let some f := mine then
     if let some {state := .busy, ..} := w.fns.lookup k then failAt f.decl.pos (.needsItself (short k))
     let busy := {f with state := .busy}
-    set {w with bySource := ⟨_,rfl⟩, fns := if w.fns.any (·.1 == k) then w.fns.map fun (x,old) => (x,if x == k then busy else old) else w.fns ++ [(k,busy)]}
+    if w.fns.any (·.1 == k) then set (EntryState.install w k busy)
+    else set {w with bySource := LoadIndex.joined _, fns := w.fns ++ [(k,busy)]}
   for x in i.needs do take e x
   if let .const _ _ none := i then
     if let some f := rest.fns.lookup k then
@@ -228,8 +229,7 @@ partial def take (e : Elaborator) (k : String) : M Unit := do
   let out := {l.out with taken := l.names}
   let some f := mine | set out
   let f := l.names.entry out f
-  set {out with
-    bySource := ⟨_,rfl⟩, fns := out.fns.map fun (x,old) => (x,if x == k then f else old)
+  set {EntryState.install out k f with
     shapes := l.names.takeShapes out.defs k rest.shapes out.shapes}
 
 /-- Whether the types that `ks` need refer to each other here as they do where

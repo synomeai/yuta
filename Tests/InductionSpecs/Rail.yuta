@@ -1,0 +1,23 @@
+// Trains share a single track. A change of direction passes through all red.
+Spec Rail {
+  data Lamp { Red; Green; }
+  data Control { Westbound; Waiting; Eastbound; Testing; Manual; }
+  data Lights { Pair(Lamp, Lamp); }
+  data Events { Begin; Reverse(Events); Wait(Events); }
+  fn panel(e: Events): Control;
+  fn change(c: Control): Control {
+    match c { Westbound => Waiting; Waiting => Eastbound; Eastbound => Waiting; Testing => Manual; Manual => Manual; }
+  }
+  fn delay(c: Control): Control {
+    match c { Waiting => Westbound; Westbound => Westbound; Eastbound => Eastbound; Testing => Manual; Manual => Manual; }
+  }
+  fn state(e: Events): Control {
+    match e { Begin => Westbound; Reverse(t) => change(state(t)); Wait(t) => delay(state(t)); }
+  }
+  fn view(c: Control): Lights {
+    match c { Westbound => Pair(Green, Red); Eastbound => Pair(Red, Green); Waiting => Pair(Red, Red); Testing => Pair(Red, Red); Manual => Pair(Green, Green); }
+  }
+  fn together(l: Lights): Lamp { match l { Pair(Green, Green) => Green; _ => Red; } }
+  law interlock(e: Events): panel(e) == state(e);
+  law safe(e: Events): together(view(panel(e))) == Red;
+}

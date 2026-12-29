@@ -207,7 +207,7 @@ private partial def allQueries (p : Problem) (t : Expr) : StateT Nat (Except Str
     qs := qs ++ (← allQueries p e)
   return qs.eraseDups
 
-private def claim (s : Signature) : Expr → Bool
+def claim (s : Signature) : Expr → Bool
   | .fam k ix => isEq k || (s.w.instOf k ix).any fun inst => ix.length > inst.sort.length
   | _ => false
 
@@ -229,20 +229,26 @@ private def hiddenWitness (p : Problem) : Expr → Bool
   | .fam k _ => k == p.key p.i.state
   | _ => false
 
+/-- Specialize a checked telescope. The caller supplies values for ordinary
+arguments (including symbolic observations). The rest are premises. -/
+def conditions (l : FnDecl) (ps : List Expr) (t : Expr) (row : Row) :
+    Err (List (String × Expr) × Expr) := do
+  let mut env := []
+  let mut premises := []
+  for (q,a) in l.params.zip ps do
+    if let some v := row.lookup q.name then env := v::env
+    else
+      premises := premises ++ [(q.name,← compute (subst env a))]
+      env := Expr.global (":" ++ q.name)::env
+  return (premises,← compute (subst env t))
+
 private def rulesFor (p : Problem) (l : FnDecl) : Err (List Rule) := do
   let (ps,t) ← p.info l
   let x := (l.params.find? p.i.stateParam).map Param.name
   let mut rules := []
   for row in ← ground p.toSignature l ps do
-    let mut env := []
-    let mut premises := []
-    for (q,a) in l.params.zip ps do
-      if let some v := row.lookup q.name then env := v::env
-      else if some q.name == x then env := Expr.global ":input"::env
-      else
-        premises := premises ++ [(q.name,← compute (subst env a))]
-        env := Expr.global (":" ++ q.name)::env
-    let goal ← compute (subst env t)
+    let inputs := x.toList.map fun a => (a,Expr.global ":input")
+    let (premises,goal) ← conditions l ps t (row ++ inputs)
     if hiddenWitness p goal then throw s!"the conclusion requires a witness of hidden type {p.i.state}"
     let (reads,_) ← ((goal::premises.map Prod.snd).mapM (allQueries p)).run 4096
     let qs := reads.flatten.eraseDups

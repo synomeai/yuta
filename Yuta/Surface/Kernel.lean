@@ -1,4 +1,3 @@
-import Yuta.Kernel.OneContext.Portable
 import Yuta.Kernel.Parameters.Given
 import Yuta.Kernel.OneContext.Tables
 import Yuta.Surface.Machine
@@ -247,11 +246,8 @@ def closed (d : Kernel) (name : String) (share : Bool) (f : Family) : Needs × P
     if (d.level.get? k).any fun l => d.module.scope.names[d.module.items.length-1-l]? == some .copied then some i else none
   (⟨own,args,types⟩,decl,copied)
 
-def extend (d : Kernel) (name : String) (i : Item) (f : Kernel → Kernel)
-    (saved : Option OneContext.ClosedItem := none) : Option Kernel := do
-  let m ← match saved with
-    | none => d.module.push d.log.tabled.table.2.ready i
-    | some c => c.use? d.module i
+def extend (d : Kernel) (name : String) (i : Item) (f : Kernel → Kernel) : Option Kernel := do
+  let m ← d.module.push d.log.tabled.table.2.ready i
   return f {d with module := m, level := d.level.insert name d.module.items.length}
 
 def family (d : Kernel) (name : String) (f : Param.Decl) (need : List Nat) (n : Needs) : Option Kernel :=
@@ -308,7 +304,7 @@ def alias (d : Kernel) (k : String) (share : Bool) (f : Family) (a : Alias) : Op
 def uses (d : Kernel) (k : String) (share : Bool) (f : Family) (a : Alias) : Bool :=
   (d.alias k share ⟨f.indices.map d.view.act,f.rows.map d.view.row⟩ a).isSome
 
-def pushUsing (d : Kernel) (saved : Option OneContext.ClosedItem) : Made → Option Kernel
+def push (d : Kernel) : Made → Option Kernel
   | .data k share hole f known => do
     guard (familyScoped k f)
     let place := d.view
@@ -322,11 +318,9 @@ def pushUsing (d : Kernel) (saved : Option OneContext.ClosedItem) : Made → Opt
       d.family k g need n
   | .const k b body => do
     guard (fixedAt 0 b.ty && body.all (fixedAt 0))
-    d.extend k ⟨b.mode,d.entry b.ty,body.map d.entry⟩ (fun d' => match body with
+    d.extend k ⟨b.mode,d.entry b.ty,body.map d.entry⟩ fun d' => match body with
       | some t => {d' with bodies := d'.bodies.insert k t}
-      | none => {d' with open_ := d'.open_.insert k (d.explicit (d.view.act b.ty))}) saved
-
-def push (d : Kernel) : Made → Option Kernel := d.pushUsing none
+      | none => {d' with open_ := d'.open_.insert k (d.explicit (d.view.act b.ty))}
 
 /-- The family `k` of `p` is called `name` here, and the entry `x` is `rename x`. -/
 def learn (d p : Kernel) (k name : String) (rename : String → String) : Kernel :=
@@ -449,24 +443,18 @@ where go (table : List (String × String × Thunk (E (List Expr)))) (t : Expr) :
   | .elim g p m bs x => return .elim g p (← go m) (← bs.mapM go) (← go x)
 end Kernel
 
-/-- A replayable prefix. Incremental checking only asks for the last
-closed item, so keep that projection separate from the name tables. -/
+/-- A replayable prefix. -/
 structure Snapshot where
   restore : Unit → Kernel
-  last : Unit → Option OneContext.ClosedItem
-  valid : last () = (restore ()).module.closedItem?
 
 def Kernel.snapshot (k : Kernel) : Snapshot :=
-  ⟨fun _ => k, fun _ => k.module.closedItem?, rfl⟩
+  ⟨fun _ => k⟩
 
 def Snapshot.get (s : Snapshot) := s.restore ()
 
 theorem Snapshot.exact (s : Snapshot) : s.get.snapshot = s := by
   cases s with
-  | mk f g h =>
-    have e : (fun _ : Unit => (f ()).module.closedItem?) = g := by
-      funext u; cases u; exact h.symm
-    subst g
+  | mk f =>
     have a : (fun _ : Unit => f ()) = f := by funext u; cases u; rfl
     cases a
     rfl
@@ -501,12 +489,9 @@ theorem Env.reset_self (d : Env) : d.reset d.kernel = d := by
   unfold reset
   rw [Kernel.backup_eq _ d.backup]
 
-private def lastItem {D} (m : OneContext.Module D) (_ : Unit) := m.closedItem?
-
 private def Env.before (d : Env) : Snapshot := d.kernel.snapshot
 
-private def Env.saved (d : Env) : Snapshot :=
-  ⟨d.backup.val,lastItem d.kernel.module,by rw [d.backup.property]; rfl⟩
+private def Env.saved (d : Env) : Snapshot := ⟨d.backup.val⟩
 
 @[csimp] theorem Env.before_eq : @Env.before = @Env.saved := by
   funext d
@@ -515,8 +500,8 @@ private def Env.saved (d : Env) : Snapshot :=
   simp only [d.backup.property]
 
 /-- The original update, retaining the kernel before the declaration. -/
-def Env.advance (d : Env) (i : Made) (saved : Option OneContext.ClosedItem)
-    (step : Kernel → Option Kernel) (_same : step d.kernel = d.kernel.pushUsing saved i) : Option Env := do
+def Env.advance (d : Env) (i : Made)
+    (step : Kernel → Option Kernel) (_same : step d.kernel = d.kernel.push i) : Option Env := do
   let k ← step d.kernel
   return {toEnv := table d.toEnv i, kernel := k, log := (i,d.toEnv,d.before)::d.log}
 
@@ -568,16 +553,16 @@ private theorem aliasMaps {d e : Kernel} {k share f a} (h : d.alias k share f a 
     obtain ⟨_,_,h⟩ := Option.bind_eq_some_iff.mp h
     cases h; exact ⟨_,rfl⟩
 
-private theorem edit_eq {d e : Kernel} {saved i} (h : d.pushUsing saved i = some e) :
+private theorem edit_eq {d e : Kernel} {i} (h : d.push i = some e) :
     (edit e i).apply d.maps = e.maps := by
-  unfold Kernel.pushUsing at h
+  unfold Kernel.push at h
   cases i with
   | const k b body =>
     dsimp only at h
     obtain ⟨_,_,h⟩ := Option.bind_eq_some_iff.mp h
     unfold Kernel.extend at h
-    cases saved <;> obtain ⟨_,_,h⟩ := Option.bind_eq_some_iff.mp h <;>
-      cases h <;> cases body <;> simp [edit,Edit.apply,Kernel.maps]
+    obtain ⟨_,_,h⟩ := Option.bind_eq_some_iff.mp h
+    cases h <;> cases body <;> simp [edit,Edit.apply,Kernel.maps]
   | data k share hole f known =>
     dsimp only at h
     obtain ⟨_,_,h⟩ := Option.bind_eq_some_iff.mp h
@@ -606,8 +591,8 @@ private theorem edit_eq {d e : Kernel} {saved i} (h : d.pushUsing saved i = some
 
 /-- Keep the checked module and replay just the insertions. The recipe
 has to reproduce the entire accepted kernel, not only its lookups. -/
-private def nextBackup {d e : Kernel} {saved i} (old : Backup d)
-    (ok : d.pushUsing saved i = some e) : Backup e :=
+private def nextBackup {d e : Kernel} {i} (old : Backup d)
+    (ok : d.push i = some e) : Backup e :=
   if e.level.size + e.needs.size < 32 then e.backup else
   let delta := edit e i
   let fams := e.fams
@@ -619,15 +604,15 @@ private def nextBackup {d e : Kernel} {saved i} (old : Backup d)
       dsimp only
       rw [old.property,edit_eq ok]; rfl⟩
 
-private def Env.replaying (d : Env) (i : Made) (saved : Option OneContext.ClosedItem)
-    (step : Kernel → Option Kernel) (same : step d.kernel = d.kernel.pushUsing saved i) : Option Env :=
+private def Env.replaying (d : Env) (i : Made)
+    (step : Kernel → Option Kernel) (same : step d.kernel = d.kernel.push i) : Option Env :=
   match h : step d.kernel with
   | none => none
   | some k => some {toEnv := table d.toEnv i, kernel := k, log := (i,d.toEnv,d.before)::d.log,
                     backup := nextBackup d.backup (same.symm.trans h)}
 
 @[csimp] theorem Env.advance_eq : @Env.advance = @Env.replaying := by
-  funext d i saved step same
+  funext d i step same
   unfold advance replaying
   split
   · rename_i h; rw [h]; rfl
@@ -635,10 +620,7 @@ private def Env.replaying (d : Env) (i : Made) (saved : Option OneContext.Closed
     rw [← Kernel.backup_eq k (nextBackup d.backup (same.symm.trans h)),h]
     rfl
 
-def Env.pushUsing (d : Env) (saved : Option OneContext.ClosedItem) (i : Made) : Option Env :=
-  d.advance i saved (fun k => k.pushUsing saved i) rfl
-
-def Env.push (d : Env) : Made → Option Env := d.pushUsing none
+def Env.push (d : Env) (i : Made) : Option Env := d.advance i (fun k => k.push i) rfl
 
 /-- Repeat for the elaborator what the kernel gets by linking. -/
 def Env.know (d : Env) (i : Made) : Env := {d with toEnv := table d.toEnv i, log := (i,d.toEnv,d.before)::d.log}
@@ -712,10 +694,10 @@ def Env.reason (d : Env) (a : Expr) (body : Option Expr) : Reason :=
 
 /-- Trials that are discarded, or retried at another mode, do not need
 the second traversal that explains a refusal. -/
-def Env.attempt (d : Env) (name : String) (mode : Mode) (ty : Expr) (body : Option Expr)
-    (saved : Option OneContext.ClosedItem := none) : Except (Thunk Reason) Env := do
+def Env.attempt (d : Env) (name : String) (mode : Mode) (ty : Expr) (body : Option Expr) :
+    Except (Thunk Reason) Env := do
   if d.globals.any (·.name == name) then throw (Thunk.mk fun _ => .said "duplicate global")
-  let some e := d.pushUsing saved (.const name ⟨mode,ty⟩ body) | throw (Thunk.mk fun _ => d.reason ty body)
+  let some e := d.push (.const name ⟨mode,ty⟩ body) | throw (Thunk.mk fun _ => d.reason ty body)
   return e
 
 /-- Add a constant. Without a body it is unknown. With mode `index` its body
@@ -761,12 +743,12 @@ def Env.history (d : Env) : List (Made × UK2.Env × Kernel) :=
 theorem Env.know_history (d : Env) (i : Made) :
     (d.know i).history = (i,d.toEnv,d.kernel)::d.history := rfl
 
-theorem Env.pushUsing_history (d : Env) (saved i) :
-    (d.pushUsing saved i).map (fun e => (e.toEnv,e.kernel,e.history)) =
-    (d.kernel.pushUsing saved i).map fun k =>
+theorem Env.push_history (d : Env) (i) :
+    (d.push i).map (fun e => (e.toEnv,e.kernel,e.history)) =
+    (d.kernel.push i).map fun k =>
       (table d.toEnv i,k,(i,d.toEnv,d.kernel)::d.history) := by
-  dsimp only [pushUsing,advance]
-  cases d.kernel.pushUsing saved i <;> rfl
+  dsimp only [push,advance]
+  cases d.kernel.push i <;> rfl
 
 /-- Change some declarations, and check them and every later one again. What is
 older than the first change stays as it was accepted. -/
