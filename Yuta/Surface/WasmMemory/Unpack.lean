@@ -118,10 +118,6 @@ def Dispatch (fs : Array Body) (infos : Array IR.Info) (invoke : Invoke) :=
     ∃ f info c s t, fs[req.id]? = some f ∧ infos[req.id]? = some info ∧
       info.unpack = true ∧ s.heap = h ∧ t.heap = u ∧ Run c f s t (.give out)
 
-def CheckedTable (fs : Array Body) (infos : Array IR.Info) :=
-  ∀ (j : Nat) (f : Body) (info : IR.Info), fs[j]? = some f → infos[j]? = some info → info.unpack = true →
-    checkUnpack f info.sig = true
-
 theorem table_unpack {fs infos invoke} (check : CheckedTable fs infos)
     (dispatch : Dispatch fs infos invoke) : Unpack invoke := by
   intro h req u out indirect ok

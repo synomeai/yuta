@@ -1,3 +1,4 @@
+import Yuta.Surface.WasmMemory.Block
 import Yuta.Surface.WasmMemory.BorrowShared
 
 namespace Surface.Wasm.Memory.Path.LinearIR.Rows.Multi.Workers
@@ -6,34 +7,6 @@ open Pool
 variable {w : Workers} {env : Nat → Env} {i j n : Nat} {s t : State}
   {ss ns extra : Bank} {k l : List Task} {args : List Operand} {ds : List Nat}
   {p : UnpackTable} {sig : Signature} {a : Facts} {h : Heap}
-
--- Only shared inputs used for reads are threaded. Positions can change.
-def passes (w : Workers) (env : Nat → Env) (i j : Nat) (args : List Operand) :=
-  (env j).all fun (d,key) => d < (w.body j).params && match args[d]? with
-    | some (.var r) => (env i).contains (r,key)
-    | _ => false
-
-def apart (env : Nat → Env) (i : Nat) (ds : List Nat) :=
-  (env i).all fun x => !ds.contains x.1
-
-def checkFlow (w : Workers) (env : Nat → Env) (i : Nat) : Nat → List Task → Bool
-  | 0,_ => false
-  | n+1,.ins (.set d _)::l => apart env i [d] && checkFlow w env i n l
-  | n+1,.join ds _::l | n+1,.ins (.callPtr ds ..)::l =>
-    apart env i ds && checkFlow w env i n l
-  | n+1,.ins (.call ds j xs)::l =>
-    passes w env i j xs && apart env i ds && checkFlow w env i n l
-  | n+1,.ins (.switch _ cs ds)::l =>
-    cs.all fun (code,ys) => checkFlow w env i n (code.map Task.ins ++ .join ds ys :: l)
-  | _+1,[.last (.give _)] => true
-  | _+1,[.last (.again xs)] => passes w env i i xs
-  | _+1,[.last (.call j xs)] => passes w env i j xs
-  | n+1,[.last (.switch _ cs)] => cs.all fun block => checkFlow w env i n (tasks block)
-  | _,_ => false
-
-def Forward (w : Workers) (env : Nat → Env) :=
-  ∀ i sig, w.fns[i]?.join = some sig →
-    ∃ n, checkFlow w env i n (tasks ((w.body i).code,(w.body i).last)) = true
 
 def Reads (w : Workers) (env : Nat → Env) (ss : Bank) (i : Nat) (s : State) :=
   Locals w.dataLayout (view s) ss (env i)
@@ -99,6 +72,17 @@ theorem Reads.keep (read : Reads w env ss i s) (start : t.heap.start = s.heap.st
     Reads w env ss i t :=
   Locals.keep read start fun r k m => Prod.ext_iff.mp (same r k m)
 
+theorem flow_prepend {code : List Ins} {rest : List Task} {fuel : Nat}
+    (prefixOk : blockOK (flowIns w env i) code = true)
+    (ok : checkFlow w env i fuel rest = true) :
+    checkFlow w env i (fuel + code.length) (code.map Task.ins ++ rest) = true := by
+  induction code with
+  | nil => exact ok
+  | cons ins code ih =>
+    cases ins <;> simp only [blockOK,flowIns,Bool.and_eq_true] at prefixOk <;>
+      simp only [List.map_cons,List.cons_append,List.length_cons,Nat.add_succ,checkFlow,Bool.and_eq_true] <;>
+      first | exact ih prefixOk.2 | exact ⟨prefixOk.1,ih prefixOk.2⟩ | exact ⟨prefixOk.1.2,ih prefixOk.2⟩
+
 theorem Tracked.step {c : Context} (tr : Tracked w env ss i s k)
     (one : Step c s k t l) (start : t.heap.start = s.heap.start) :
     Tracked w env ss i t l := by
@@ -120,8 +104,10 @@ theorem Tracked.step {c : Context} (tr : Tracked w env ss i s k)
       obtain ⟨ne,rest⟩ := Bool.and_eq_true_iff.mp ok
       exact ⟨read.keep start (fun r key m => Borrow.assign_source (off ne m)),n,rest⟩
     | @choose x cs ds code ys l hit =>
-      refine ⟨read.keep start (by intros; cases x <;> rfl),n,?_⟩
-      exact List.all_eq_true.mp ok (code,ys) (List.mem_of_getElem? hit)
+      obtain ⟨pair,rest⟩ := Bool.and_eq_true_iff.mp ok
+      obtain ⟨apart,arms⟩ := Bool.and_eq_true_iff.mp pair
+      exact ⟨read.keep start (by intros; cases x <;> rfl),_,flow_prepend (arm_ok arms hit)
+        (fuel := n+1) (Bool.and_eq_true_iff.mpr ⟨apart,rest⟩)⟩
     | @endCase x cs b hit =>
       refine ⟨read.keep start (by intros; cases x <;> rfl),n,?_⟩
       exact List.all_eq_true.mp ok b (List.mem_of_getElem? hit)

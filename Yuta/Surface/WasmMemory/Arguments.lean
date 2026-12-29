@@ -9,9 +9,6 @@ variable {ts : Types} {u z : View} {ns bs xs ss : Bank} {s t : State} {ms : List
 variable {defs : Shapes} {row : Row} {args : List Operand}
 
 -- Erasure permits a word to be copied, never to be dereferenced.
-def erased : Option String → Kind
-  | none => .num
-  | some key => .tree key
 
 theorem move_args (small : BoundedConstants defs u.start)
     (wordSize : ∀ r, u.val r < modulus)
@@ -57,12 +54,6 @@ theorem move_args (small : BoundedConstants defs u.start)
           obtain ⟨zs,us,ch,rest,q⟩ := ih next (nd.sublist (List.filter_sublist.map _)) rem incl.2
           exact ⟨_,_,.cons ⟨[],by simp,by simp,incl.1,.tree tr,⟨cur,by simp⟩,wordSize r⟩ ch,
             rest,by rw [List.append_assoc]; exact (q.append_left xs).trans p⟩
-
-def attach : List Nat → Row → List (Nat × Root) → Option (List (Nat × Root))
-  | [], [], rs => some rs
-  | d::ds, k::ks, rs =>
-    if d ∈ rs.map Prod.fst then none else attach ds ks (addField rs d k)
-  | _, _, _ => none
 
 theorem install {ds : List Nat} {rs out : List (Nat × Root)} {rest : Bank}
     (small : Bounds s) (ok : attach ds row rs = some out)

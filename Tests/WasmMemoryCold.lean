@@ -1,4 +1,4 @@
-import Tests.WasmMemoryMixedTests
+import Yuta.Surface.WasmMemory.PoolGate
 
 open Surface.Wasm Memory Memory.Path LinearIR LinearIR.Rows.Multi Borrow Mixed Coverage
 namespace MixedCoverage

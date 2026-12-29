@@ -6,18 +6,6 @@ variable {D : Schema} {h t : Heap} {ns bs : Bank} {ks : List IR.Kind} {vs : List
   {out : Workers.Outcome}
 variable {m : Image} {pt : Workers.Point} {l : List Task} {ds : List Nat} {Δ : List Fact}
 
--- Follow an unchanged shared parameter through back edges.
-def echo (r : Nat) : Nat → List Task → Bool
-  | n+1,.ins (.set d _)::l => r != d && echo r n l
-  | n+1,[.last (.switch _ cs)] => cs.all fun b => echo r n (tasks b)
-  | _+1,[.last (.again xs)] => match xs[r]? with
-    | some (.var d) => d == r
-    | _ => false
-  | _+1,[.last (.give xs)] => match xs[(1 : Nat)]? with
-    | some (.var d) => d == r
-    | _ => false
-  | _,_ => false
-
 variable {w : Workers} {p : UnpackTable} {r : Nat} {v : Value}
 
 def Tracks (i r : Nat) (v : Value) : Workers.Point → Prop

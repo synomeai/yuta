@@ -3,24 +3,9 @@ import Yuta.Surface.WasmMemory.Exits
 namespace Surface.Wasm.Memory.Path.LinearIR.Rows.Multi
 open Pool
 
--- Ordinary entries are absent from the signature array. Every declared
--- index has one body and uses the same numbering for its tail edges.
-structure Workers where
-  defs : Shapes
-  fns : Array (Option Signature)
-  captures : Array (Option Row)
-  body : Nat → Body
-  ctx : Nat → Context
-  abi : Targets
-  sharedField : String → Nat → Nat → Option String := fun _ _ _ => none
-
 namespace Workers
 variable (w : Workers)
 
-def dataLayout : Layout := ⟨w.defs,w.sharedField⟩
-
-def types (i : Nat) : Types := ⟨w.defs,w.fns,w.captures,(w.ctx i).info⟩
-def params (i : Nat) := List.range (w.body i).params
 def start (i : Nat) (h : Heap) (vs : List Value) : State :=
   assign {heap := h} (w.params i) vs
 
@@ -90,9 +75,6 @@ theorem FromBorrow.activation {api : Interface} {sig D Γ ns ss cert a}
       exact forest) sub pub locals
   rw [eq] at done
   exact ⟨safe,done⟩
-
--- Used by isolated projections, whose code has no call instructions.
-def unused : Invoke := fun _ _ => .error .unsupported
 
 end Workers
 end Surface.Wasm.Memory.Path.LinearIR.Rows.Multi

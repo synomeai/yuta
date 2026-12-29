@@ -2,7 +2,6 @@ import Yuta.Surface.WasmMemory.Effects
 
 namespace Surface.Wasm.Memory.Path
 
-abbrev Value := Nat × Nat
 def eval (s : State) : Operand → Value
   | .const j => ((word j).val,0)
   | .var v => (s.val v,s.gen v)
@@ -10,19 +9,6 @@ def eval (s : State) : Operand → Value
 -- Evaluate all sources before installing any destination.
 def assign (s : State) (ds : List Nat) (ys : List Value) :=
   (ds.zip ys).foldl (fun t (v,x) => bind t v x.1 x.2) s
-
-structure Request where
-  id : Nat
-  args : List Value
-  indirect : Bool
-
-abbrev Invoke := Heap → Request → RunM (Heap × List Value)
-
-structure Context where
-  info : IR.Info
-  plan : PoolPlan
-  invoke : Invoke
-  grow : Grow := {}
 
 -- The emitter looks up this key even on paths that logged no open.
 def widths (plan : PoolPlan) (v r : Nat) :=
@@ -61,17 +47,11 @@ def call (c : Context) (s : State) (ds : List Nat) (req : Request)
     next (release c a ds root) fun u _ => {a with heap := u}
 
 -- A continuation for an inner switch includes its simultaneous join.
-inductive Task where
-  | ins (i : Ins)
-  | join (ds : List Nat) (xs : List Operand)
-  | last (e : Last)
 
 inductive Exit where
   | give (ys : List Value)
   | tail (req : Request)
   | again (ys : List Value)
-
-def tasks (b : List Ins × Last) := b.1.map Task.ins ++ [.last b.2]
 
 -- A tail call or back edge ends this activation's path. No post-call park.
 inductive Step (c : Context) (s : State) : List Task → State → List Task → Prop where

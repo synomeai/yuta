@@ -1,11 +1,6 @@
 import Yuta.Surface.WasmMemory.BorrowHeap
 
 namespace Surface.Wasm.Memory.Path.LinearIR.Rows.Multi.Borrow
-inductive Fact where
-  | slot (r : Nat) (k : IR.Kind)
-  | tag (d r : Nat) (rows : List (List IR.Kind))
-  | opened (r : Nat) (row : List IR.Kind)
-
 section
 variable {D : Schema} {h u : Heap} {ns bs : Bank} {k : IR.Kind} {Γ Δ : List Fact}
   {v : Value} {s t : State} {d r i : Nat} {c : Context}
@@ -20,11 +15,6 @@ def Fact.holds (D : Schema) (s : State) (ns : Bank) : Fact → Prop
   | .tag d q rows => ∀ j row, branch rows.length (s.val d) = j → rows[j]? = some row →
       row ≠ [] → Payload D s.heap.start ns (eval s (.var q)) row
 
-def Fact.avoids (v : Nat) : Fact → Prop
-  | .slot q _ | .opened q _ => q ≠ v
-  | .tag d q _ => d ≠ v ∧ q ≠ v
-
-def Fresh (Γ : List Fact) (v : Nat) := ∀ f ∈ Γ, Fact.avoids v f
 def Models (D : Schema) (s : State) (ns : Bank) (Γ : List Fact) :=
   ∀ f ∈ Γ, Fact.holds D s ns f
 
@@ -36,6 +26,9 @@ structure Valid (D : Schema) (s : State) (ns : Bank) (Γ : List Fact) : Prop whe
   small : Small D s.heap.start
   bounds : Bounds s
   regs : Models D s ns Γ
+
+theorem Valid.restrict (a : Valid D s ns Γ) (keep : Δ ⊆ Γ) : Valid D s ns Δ :=
+  {a with regs := fun f h => a.regs f (keep h)}
 
 theorem Payload.grow (val : Payload D h.start ns v ks) (g : Growth h ns u bs) :
     Payload D u.start bs v ks := by
@@ -67,14 +60,6 @@ theorem Valid.bind (a : Valid D s ns Γ) (fresh : Fresh Γ d) (b : Typed D s.hea
   | tag => simpa only [Fact.holds,eval,Path.bind,put_ne ne.1,put_ne ne.2] using q
 
 end
-inductive Has (D : Schema) (Γ : List Fact) : IR.Kind → Operand → Prop where
-  | slot {k v} (m : Fact.slot v k ∈ Γ) : Has D Γ k (.var v)
-  | num {n} : Has D Γ .num (.const n)
-  | byte {n} : Has D Γ .byte (.const n)
-  | widen {v} (m : Fact.slot v .byte ∈ Γ) : Has D Γ .num (.var v)
-  | imm {n key rows own} (sh : D.shapes.lookup key = some rows)
-      (hit : rows[n]? = some []) : Has D Γ (.data key own) (.const n)
-
 section
 variable {D : Schema} {h u : Heap} {ns bs : Bank} {k : IR.Kind} {Γ Δ : List Fact}
   {v : Value} {s t : State} {d r i : Nat} {c : Context}
@@ -104,11 +89,6 @@ theorem operands (argsOk : Paired (Has D Γ) ks args) (a : Valid D s ns Γ) :
 
 -- Match the left-to-right writes of assign, after all reads.
 end
-inductive Bind : List Fact → List Nat → List IR.Kind → List Fact → Prop where
-  | nil {Γ} : Bind Γ [] [] Γ
-  | cons {Γ Δ d ds k ks} (fresh : Fresh Γ d) (rest : Bind (.slot d k::Γ) ds ks Δ) :
-      Bind Γ (d::ds) (k::ks) Δ
-
 variable {D : Schema} {h u : Heap} {ns bs : Bank} {k : IR.Kind} {Γ Δ : List Fact}
   {v : Value} {s t : State} {d r i : Nat} {c : Context}
   {ks : List IR.Kind} {vs : List Value} {ds : List Nat} {args : List Operand}
@@ -120,6 +100,5 @@ theorem Bind.assign (bind : Bind Γ ds ks Δ) (a : Valid D s ns Γ)
   | cons fresh _ ih =>
     cases values with
     | cons head rest => exact ih (a.bind fresh head) rest
-
 
 end Surface.Wasm.Memory.Path.LinearIR.Rows.Multi.Borrow

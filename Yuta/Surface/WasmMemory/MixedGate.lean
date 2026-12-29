@@ -5,18 +5,18 @@ variable {D : Schema} {h t : Heap} {ns bs : Bank} {ks : List IR.Kind} {vs : List
   {i j n : Nat} {s : State} {Γ : List Fact} {args : List Operand} {f : IR.Sig}
   {out : Workers.Outcome}
 
-variable {m : Image} {front : Bool} {r : Nat}
+variable {scope : Scope} {m : Image} {front : Bool} {r : Nat}
 
-theorem direct (c : Checked m) (a : Borrow.Valid m.D s ns Γ) (reg : Reg m s.heap)
-    (ok : gate m i front j args = true) (first : front = true → s.heap.entry = s.heap.top)
+theorem direct (c : CheckedOn m scope) (a : Borrow.Valid m.D s ns Γ) (reg : Reg m s.heap)
+    (allow : scope.has j = true) (ok : gate m i front j args = true) (first : front = true → s.heap.entry = s.heap.top)
     (route : Route m.D Γ none j args ks) :
-    Ready m (.enter j s.heap (args.map (eval s))) s.heap ns ks := by
+    Ready m scope (.enter j s.heap (args.map (eval s))) s.heap ns ks := by
   cases route with
   | @direct _ _ f hit plain inputs =>
     unfold gate at ok
     split at ok
     · next ordinary =>
-      exact .plain hit ordinary a.world a.small reg (operands inputs a)
+      exact .plain allow hit ordinary a.world a.small reg (operands inputs a)
         (fun e => False.elim (plain e)) (fun e => False.elim (by simp [e] at ok))
     next sg decl =>
       obtain ⟨_,row,res,slots,known⟩ := c.copy _ _ _ hit decl
@@ -39,9 +39,9 @@ theorem direct (c : Checked m) (a : Borrow.Valid m.D s ns Γ) (reg : Reg m s.hea
           by simp,by simp,by simp [old.1.2,Locals]⟩ tuple prev a.world.back ?_ res known (claimedValues (operands inputs a))
         rw [List.map_map]; rfl
 
-theorem indirect (c : Checked m) (a : Borrow.Valid m.D s ns Γ) (reg : Reg m s.heap)
-    (route : Route m.D Γ (some r) 0 args ks) :
-    ∃ q, request s r args = .ok q ∧ Ready m (.enter q.id s.heap q.args) s.heap ns ks := by
+theorem indirect (c : CheckedOn m scope) (a : Borrow.Valid m.D s ns Γ) (reg : Reg m s.heap)
+    (allow : scope.indirect = true) (route : Route m.D Γ (some r) 0 args ks) :
+    ∃ q, request s r args = .ok q ∧ Ready m scope (.enter q.id s.heap q.args) s.heap ns ks := by
   cases route with
   | ptr root agree typed =>
     have g := root.typed a
@@ -56,7 +56,7 @@ theorem indirect (c : Checked m) (a : Borrow.Valid m.D s ns Γ) (reg : Reg m s.h
     unfold request
     simp only [rd,small]
     rw [← output]
-    refine ⟨_,rfl,.plain hit ordinary a.world a.small reg ?_
+    refine ⟨_,rfl,.plain (c.closures allow _ _ hit role) hit ordinary a.world a.small reg ?_
       (fun _ => ⟨_,_,rfl,x,mx,j,ws,eq,data,edges⟩) ?_⟩
     · rw [input]; exact .cons g (operands typed a)
     · intro e

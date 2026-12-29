@@ -1,16 +1,18 @@
+import Yuta.Surface.WasmMemory.Block
 import Yuta.Surface.WasmMemory.Prefix
 namespace Surface.Wasm.Memory.Path
 open Pool
 
-def nonemptyBranches : Nat → List Task → Bool
-  | 0,_ => false
-  | n+1,.ins (.switch _ cs ds)::rest =>
-    !cs.isEmpty && cs.all fun (code,ys) =>
-      nonemptyBranches n (code.map Task.ins ++ .join ds ys :: rest)
-  | n+1,.ins _::rest | n+1,.join ..::rest => nonemptyBranches n rest
-  | n+1,[.last (.switch _ cs)] =>
-    !cs.isEmpty && cs.all fun block => nonemptyBranches n (tasks block)
-  | _,_ => true
+theorem population_prepend {code : List Ins} {rest : List Task} {fuel : Nat}
+    (prefixOk : blockOK populatedIns code = true)
+    (ok : nonemptyBranches fuel rest = true) :
+    nonemptyBranches (fuel + code.length) (code.map Task.ins ++ rest) = true := by
+  induction code with
+  | nil => exact ok
+  | cons ins code ih =>
+    cases ins <;> simp only [blockOK,populatedIns,Bool.and_eq_true] at prefixOk <;>
+      simp only [List.map_cons,List.cons_append,List.length_cons,Nat.add_succ,nonemptyBranches,Bool.and_eq_true] <;>
+      first | exact ih prefixOk.2 | exact ⟨prefixOk.1,ih prefixOk.2⟩ | exact ⟨prefixOk.1.2,ih prefixOk.2⟩
 
 theorem populated_of_check {ts : Types} {f : Body} {sig : Signature} {n : Nat}
     (h : nonemptyBranches n (tasks (f.code,f.last)) = true) : Populated ts f sig := by
@@ -25,7 +27,12 @@ theorem populated_of_check {ts : Types} {f : Body} {sig : Signature} {n : Nat}
       cases i with
       | switch => contradiction
       | set | call | callPtr => exact ⟨n,q⟩
-    | choose _ hit _ ih | endCase _ hit _ ih =>
+    | choose _ hit _ ih =>
+      obtain ⟨_|n,q⟩ := ih
+      · contradiction
+      simp only [nonemptyBranches,Bool.and_eq_true] at q
+      exact ⟨_,population_prepend (arm_ok q.1.2 hit) (fuel := n+1) (by exact q.2)⟩
+    | endCase _ hit _ ih =>
       obtain ⟨_|n,q⟩ := ih
       · contradiction
       simp only [nonemptyBranches,Bool.and_eq_true] at q

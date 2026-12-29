@@ -1,4 +1,5 @@
-import Tests.WasmMemoryMixedTests
+import Tests.WasmMemoryTable
+import Yuta.Surface.WasmMemory.PoolGate
 
 open Surface.Wasm Memory Memory.Path LinearIR LinearIR.Rows.Multi Borrow Mixed MixedCoverage
 namespace MemoryStage9
@@ -20,16 +21,12 @@ def report : Pool.Report := ⟨bodies,#[none,none,some ⟨[]⟩],#[0,1,1],1,0,0,
   | .ok r => r.bodies == bodies && r.originals == report.originals && replay src exports infos D r
   | _ => false
 
-def w : Workers := {
-  defs := defs D, sharedField := field D
-  fns := #[none,none,some ⟨[some "B"],[some "B"]⟩], captures := #[none,none]
-  body := fun i => bodies[i]?.getD default
-  ctx := fun i => ⟨infos[report.origin i]?.getD {},⟨[]⟩,Workers.unused,{}⟩
-  abi := {} }
-def m : Mixed.Image := ⟨w,⟨bodies,infos⟩,D,fun _ => [],["B"]⟩
+def source : PoolCheck.Input := ⟨src,exports,infos,D.shapes⟩
+def m := PoolCheck.image source report
+def w := m.w
 
 theorem checked : Mixed.Checked m :=
-  Coverage.of_check (MixedCoverage.certify m (projection D) (compatible D)) (by decide +kernel)
+  PoolCheck.checked (x := source) (r := report) (by decide +kernel)
 
 def h := initial 0 0 [] (fun _ => word 0)
 def vs : List Value := [(0,0)]
@@ -37,16 +34,22 @@ theorem typed : Values D h.start [] api.args vs :=
   .cons ⟨.imm (rows := [[]]) (by decide) rfl rfl,by decide,by simp⟩ .nil
 
 theorem host : Host m 0 api h [] vs := by
-  apply cold (count := 0) (bytes := 0) (sizes := []) (image := fun _ => word 0)
-    rfl (by decide) rfl rfl rfl _ _ typed
+  refine cold (count := 0) (bytes := 0) (sizes := []) (image := fun _ => word 0)
+    rfl (by decide) (by with_unfolding_all rfl) rfl (by with_unfolding_all rfl) ?_ ?_
+    (by with_unfolding_all exact typed)
   · intro key rows n shape hit
     change [("B",[([] : List IR.Kind)])].lookup key = some rows at shape
     simp only [List.lookup_cons] at shape
     split at shape <;> cases shape
     cases n <;> first | decide | simp at hit
   · constructor
-    · intro i sg _
-      exact List.nil_subset _
+    · intro i sg hit
+      have e : m.w.fns = #[none,none,some ⟨[some "B"],[some "B"]⟩] := by with_unfolding_all rfl
+      rw [e] at hit
+      match i with
+      | 0 | 1 => contradiction
+      | 2 => with_unfolding_all exact List.nil_subset _
+      | n+3 => simp at hit
     · intro key j imm
       change Pool.immediate [("B",[[]])] key j = true at imm
       simp only [Pool.immediate,List.lookup_cons] at imm
@@ -55,18 +58,19 @@ theorem host : Host m 0 api h [] vs := by
       · contradiction
 
 example (n : Nat) : OK (Mixed.Eval m n (.enter 0 h vs)) (Mixed.Result D h [] api.result) :=
-  program checked host n
+  by with_unfolding_all exact program checked host n
 
 theorem actual : Mixed.Eval m 3 (.enter 0 h vs) (.ok (h,vs)) := by
-  change ∃ ev : Workers.Eval w m.p (.enter 2 h vs) (.ok (h,vs)),
-    Workers.cost ev ≤ 1 ∧ ((.ok (h,vs) : Workers.Outcome) = .error .fuel → Workers.cost ev = 1)
+  with_unfolding_all
+    change ∃ ev : Workers.Eval w m.p (.enter 2 h vs) (.ok (h,vs)),
+      Workers.cost ev ≤ 1 ∧ ((.ok (h,vs) : Workers.Outcome) = .error .fuel → Workers.cost ev = 1)
   exact ⟨.enter (.give (.give)),Nat.le_refl _,by intro e; cases e⟩
 
 theorem second : Host m 0 api (reset h) [] vs :=
-  restart host (by decide) ((program checked host 3).2 _ actual) typed
+  by with_unfolding_all exact restart host (by decide) ((program checked host 3).2 _ actual) typed
 
 example (n : Nat) : OK (Mixed.Eval m n (.enter 0 (reset h) vs)) (Mixed.Result D (reset h) [] api.result) :=
-  program checked second n
+  by with_unfolding_all exact program checked second n
 
 #guard !Mixed.gate m 0 false 2 [.var 0]
 #guard !Mixed.gate m 0 true 2 [.var 1]
@@ -98,21 +102,21 @@ def bad (e : Exp) : Mixed.Image :=
   {m with w := {w with body := fun _ => ⟨1,1,2,[.set 1 e],.give [.var 0]⟩}}
 #guard !(MixedCoverage.inspect (bad (.load (.var 0) 8)) 0 api).isOk
 example : Mixed.Eval (bad (.load (.var 0) 8)) 2 (.enter 0 h vs) (.error (.violation .bounds)) := by
-  rfl
+  with_unfolding_all rfl
 example : Mixed.Eval (bad (.load8 (.var 0) 0)) 2 (.enter 0 h vs) (.error .unsupported) := by
-  rfl
+  with_unfolding_all rfl
 example : ¬ Host m 0 api h [] [] := by
   intro a
-  have t : Values D h.start [] [k] [] := a.typed
+  with_unfolding_all have t : Values D h.start [] [k] [] := a.typed
   cases t
 example : ¬ Host m 0 api {h with entry := 0} [] vs := by
   intro a
   have e : 0 = 8 := a.entry
-  contradiction
+  with_unfolding_all contradiction
 example : ¬ Host m 2 idSig h [] vs := by
   intro a
   have e := a.plain
-  contradiction
+  with_unfolding_all contradiction
 
 -- Pool.target alone accepts the alias. The additional gate requires
 -- disjointness when the second parameter will be dereferenced.
@@ -130,8 +134,8 @@ def extraPlan : Workers :=
 #guard !(Coverage.checkedWorkers extraPlan).isOk
 example : ¬ extraPlan.Registered h := by
   intro reg
-  have missing := reg 2 ⟨[some "B"],[some "B"]⟩ rfl (show 2 ∈ (extraPlan.ctx 2).plan.sizes by decide)
-  contradiction
+  with_unfolding_all have missing := reg 2 ⟨[some "B"],[some "B"]⟩ rfl (show 2 ∈ (extraPlan.ctx 2).plan.sizes by decide)
+  with_unfolding_all contradiction
 
 def callsOrdinary : Workers := {w with body := fun _ => src[0]!}
 #guard !(Coverage.checkedWorkers callsOrdinary).isOk

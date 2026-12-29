@@ -1,31 +1,11 @@
-import Yuta.Surface.Wasm
+import Yuta.Surface.PoolSyntax
 
 namespace Surface.Wasm.Memory
 
-abbrev limit : Nat := 4294967296
-abbrev page : Nat := 65536
-abbrev modulus : Nat := 18446744073709551616
-abbrev Word := Fin modulus
-def word (v : Nat) : Word := ⟨v % modulus, Nat.mod_lt _ (by decide)⟩
 -- Wasm.lean:498,573,601. Only the base is wrapped, before the static offset.
 def addr (p i : Nat) := p % limit + 8*i
 
 def put (f : Nat → α) (p : Nat) (v : α) := fun q => if q = p then v else f q
-
--- Byte addresses of aligned i64 slots. The last four fields are ghost state.
-structure Heap where
-  start : Nat
-  base : Nat
-  top : Nat
-  entry : Nat
-  pages : Nat
-  sizes : List Nat
-  mem : Nat → Word
-  head : Nat → Nat
-  width : Nat → Nat
-  free : Nat → List Nat
-  outside : Nat → Bool
-  epoch : Nat → Nat
 
 -- Wasm.lean:43,881-886,901,942-950. Image includes the packed table words.
 def initial (count bytes : Nat) (sizes : List Nat) (image : Nat → Word) : Heap :=
@@ -37,20 +17,10 @@ def initial (count bytes : Nat) (sizes : List Nat) (image : Nat → Word) : Heap
 -- Wasm.lean:699,707. Globals 1,2,4,5 belong to the row helpers.
 def enter (s : Heap) := {s with entry := s.top}
 
-inductive Fault where
-  | empty | bounds | doubleFree | freedRead | freedWrite | borrowed | overflow
-  | badSize | badHead | stale
-  deriving BEq, Repr
-
 inductive Result where
   | ok (heap : Heap) (value : Nat)
   | trap (heap : Heap)
   | violation (why : Fault)
-
--- Wasm.lean:721-736. The two grow attempts may fail independently.
-structure Grow where
-  extra : Bool := true
-  exact : Bool := true
 
 def capacity (g : Grow) (pages endPos : Nat) : Option Nat :=
   if endPos ≤ pages * page then some pages

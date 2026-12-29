@@ -29,7 +29,7 @@ theorem separated {sg ss spent}
     ∀ x ∈ spent, ∀ y ∈ ss, x.ptr ≠ y.ptr :=
   disjoint boundary.backed (tuple_private tuple) tuple.present boundary.shared boundary.publicCells
 
-theorem sound (c : Checked m) (n : Nat) : SafeAt m n := by
+theorem sound {scope} (c : CheckedOn m scope) (n : Nat) : SafeAt m scope n := by
   induction n with
   | zero =>
     intro pt h ns ks _
@@ -38,8 +38,8 @@ theorem sound (c : Checked m) (n : Nat) : SafeAt m n := by
   | succ n ih =>
     intro pt h ns ks ready
     cases ready with
-    | @plain i h ns vs f hit ordinary world small reg typed cap first =>
-      obtain ⟨code,fuel,ok⟩ := c.plain i f hit ordinary
+    | @plain i h ns vs f allow hit ordinary world small reg typed cap first =>
+      obtain ⟨code,fuel,ok⟩ := c.plain i f allow hit ordinary
       have a := Borrow.install code world small typed cap
       have eq : (Borrow.start (m.w.body i) h vs).heap = h := (assign_eq _ _ _).1
       have ready := ih (.running hit ordinary a (by rw [eq]; exact reg) ok
@@ -81,9 +81,9 @@ def Result (D : Schema) (h : Heap) (ns : Bank) (ks : List IR.Kind) : Workers.Out
   | .error why => Workers.Allowed why
   | .ok (t,ys) => Preserved h t ∧ ∃ bs, Growth h ns t bs ∧ Values D t.start bs ks ys
 
-theorem program (c : Checked m) (host : Host m i f h ns vs) (n : Nat) :
+theorem programOn {scope : Scope} (c : CheckedOn m scope) (allow : scope.has i = true) (host : Host m i f h ns vs) (n : Nat) :
     OK (Eval m n (.enter i h vs)) (Result m.D h ns f.result) := by
-  have ok := sound c n (.plain host.decl host.plain host.world host.small host.reg host.typed
+  have ok := sound c n (.plain allow host.decl host.plain host.world host.small host.reg host.typed
     (fun e => False.elim (by rw [host.role] at e; contradiction)) (fun _ => host.entry))
   refine ⟨ok.1,fun out ev => ?_⟩
   have ans := ok.2 out ev
@@ -96,6 +96,10 @@ theorem program (c : Checked m) (host : Host m i f h ns vs) (n : Nat) :
     intro p w live
     obtain ⟨x,mem,rfl,rfl⟩ := host.allLive p w live
     exact g.immutable host.world.back mem
+
+theorem program (c : Checked m) (host : Host m i f h ns vs) (n : Nat) :
+    OK (Eval m n (.enter i h vs)) (Result m.D h ns f.result) :=
+  programOn c rfl host n
 
 -- The host may hand over a heap before the public prologue updates entry.
 structure HostArgs (m : Image) (i : Nat) (f : IR.Sig) (h : Heap) (ns : Bank) (vs : List Value) : Prop where

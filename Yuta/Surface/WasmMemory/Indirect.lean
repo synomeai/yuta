@@ -3,19 +3,8 @@ import Yuta.Surface.WasmMemory.Captures
 
 namespace Surface.Wasm.Memory.Path.LinearIR.Rows.Multi
 
--- Indirect entries use the original function numbers, not worker numbers.
-structure UnpackTable where
-  bodies : Array Body
-  infos : Array IR.Info
-
 namespace UnpackTable
 variable (p : UnpackTable)
-
-structure Valid (abi : Targets) : Prop where
-  check : CheckedTable p.bodies p.infos
-  index : ∀ j n, (j,n) ∈ abi.unpack → ∃ f info,
-    j.val < limit ∧ p.bodies[j.val]? = some f ∧ p.infos[j.val]? = some info ∧
-    info.unpack = true ∧ Deep.Check.locals f = true ∧ n = info.sig.captures.length
 
 def init (h : Heap) (q : Request) : State := assign {heap := h} [0,1] q.args
 def context (info : IR.Info) : Context := ⟨info,⟨[]⟩,Workers.unused,{}⟩

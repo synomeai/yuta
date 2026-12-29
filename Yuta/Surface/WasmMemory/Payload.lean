@@ -58,10 +58,6 @@ theorem Payload.activate {ss extra : Bank} (h : Payload defs (view s) ns rs r v 
   exact List.mem_map_of_mem (eq ▸ (show Path.activate info v j x ∈ s.tickets.map
     (Path.activate info v j) from List.mem_map_of_mem h))
 
-def addField (rs : List (Nat × Root)) (d : Nat) : Option String → List (Nat × Root)
-  | none => rs
-  | some key => (d,.cell key)::rs
-
 theorem Payload.load {ss extra : Bank} {k : Option String} {c : Context}
     (h : Payload defs (view s) ns rs r v j row (some (slots info v j)) ss extra)
     (kind : row[i]? = some k) (decl : (d,i+1) ∈ slots info v j)

@@ -7,18 +7,6 @@ variable {D : Schema} {h t : Heap} {ns bs : Bank} {ks : List IR.Kind} {vs : List
   {out : Workers.Outcome}
 variable {m : Image} {pt : Workers.Point} {l : List Task} {ds : List Nat} {Δ : List Fact}
 
-inductive Returns (m : Image) (i : Nat) (input : List IR.Kind) : List IR.Kind → Prop where
-  | closed {output} (known : output.all (covered m.keys) = true) : Returns m i input output
-  | forward {key k r n} (known : covered m.keys k = true)
-      (slot : input[r]? = some (.data key false)) (lt : r < (m.w.body i).params)
-      (code : echo r n (tasks ((m.w.body i).code,(m.w.body i).last)) = true) :
-      Returns m i input [k,.data key false]
-  | rebuild {key page rows}
-      (shape : m.D.shapes.lookup key = some [[],[.data page false,.data key true]])
-      (pages : m.D.shapes.lookup page = some rows) (blank : rows[0]? = some [])
-      (code : Builds i (tasks ((m.w.body i).code,(m.w.body i).last))) :
-      Returns m i input [.data key true]
-
 theorem claimedValues (vsok : Values D h.start ns ks vs) :
     Values D h.start (ns.map claim) ks vs := by
   induction vsok with

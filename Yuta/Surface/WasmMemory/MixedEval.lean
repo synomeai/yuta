@@ -2,13 +2,6 @@ import Yuta.Surface.WasmMemory.MixedBank
 namespace Surface.Wasm.Memory.Path.LinearIR.Rows.Multi.Mixed
 open Borrow
 
-structure Image where
-  w : Workers
-  p : UnpackTable
-  D : Schema
-  env : Nat → Env
-  keys : List String
-
 def ctx (m : Image) (i : Nat) : Context := {m.w.ctx i with plan := ⟨[]⟩}
 
 open Workers (Point Outcome)

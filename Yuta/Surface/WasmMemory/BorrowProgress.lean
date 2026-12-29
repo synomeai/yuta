@@ -22,7 +22,7 @@ theorem Code.total {sig l} (code : Code D sig Γ l) : PathEnd c s l := by
     cases eq : setExp c s d e with
     | error => exact .inl ⟨_,_,_,.nil,.set eq⟩
     | ok => exact .prepend (.set eq) ih
-  | join _ _ _ ih => exact .prepend .join ih
+  | join _ _ _ _ ih => exact .prepend .join ih
   | @direct Γ j args ks ds Δ l _ _ _ ih =>
     cases eq : call c s ds ⟨j,args.map (eval s),false⟩ none with
     | error => exact .inl ⟨_,_,_,.nil,.direct eq⟩

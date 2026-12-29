@@ -3,7 +3,7 @@ import Yuta.Surface.Approval
 import Yuta.Surface.Arithmetic
 import Yuta.Surface.Rows
 import Yuta.Surface.DeepCheck
-import Yuta.Surface.Pool
+import Yuta.Surface.PoolCheck
 
 /-! UK-H54 (an experiment, nothing is proved). **The compiler is the machine, run
 with values that are not known yet.** A value is known as far as the program
@@ -1345,6 +1345,22 @@ def layout (text : Bool) (makers : String → Nat → String) (names : List Stri
   let fns := types.map fun (n,t) => s!"{repr n}: \{\"args\": [{", ".intercalate (t.domains.map (reprStr ·.key))}], \"result\": {repr t.result.key}}"
   return s!"\{\"functions\": \{{", ".intercalate fns}},\n \"closures\": \{{", ".intercalate closures}},\n \"types\": \{{",\n  ".intercalate (all.reverse.map fun (k,v) => s!"{repr k}: {v}")}}}\n"
 
+-- Keep the original coordinates for discarded versions. The exported
+-- spelling takes priority over an internal kernel name.
+private def irNames (w : World) (s : State) (exports : List (String × Nat)) : Array String := Id.run do
+  let source := fun i => (w.entries.getD i default).name
+  let mut labels := Array.replicate s.fns.size "closure"
+  for (i,j) in s.globals do labels := labels.setIfInBounds j (source i)
+  for (i,_,_,_,j) in s.shared do labels := labels.setIfInBounds j (source i)
+  for (.mk _ i ..,_,_,j) in s.recs do labels := labels.setIfInBounds j (source i)
+  for ((_,_,sym),j) in s.closures do
+    match sym with
+    | .fn _ i .. | .global i _ | .recur (.mk _ i ..) .. =>
+      labels := labels.setIfInBounds j (source i ++ " (closure)")
+    | _ => pure ()
+  for (name,j) in exports do labels := labels.setIfInBounds j name
+  return labels
+
 /-- The module of WebAssembly with these functions for the outside, and its layout.
 Only a finished program comes here: `certify` alone says what that is, for `yuta`
 and for this. A function that nobody gave to a Spec has no code, and is refused
@@ -1369,14 +1385,18 @@ def compile {prepare : Builder} {all : List Module} (c : CheckedWorld prepare al
     let reuse := fun i => (s.infos[i]?).any fun info =>
       info.sig.role == .recursive && (fs[i]?.bind (Reuse.plan · info)).isSome
     unless fs.all Deep.Check.locals do throw "invalid local scope before reuse"
-    let report ← Pool.specialize fs exports s.infos s.layouts
+    let directFlags := Array.ofFn fun i : Fin fs.size => reuse i
+    let reuse := fun i => directFlags[i]?.getD false
+    let selected ← PoolCheck.select ⟨fs,exports,s.infos,s.layouts⟩
+    let report := selected.report
+    let ir := PoolCheck.describe selected (irNames w s exports) directFlags
     let fs := report.bodies
     let pools := report.plans.mapIdx fun i p => if reuse (report.origin i) then none else p
     let direct := (List.range s.fns.size).countP reuse
     let reuse := fun i => reuse (report.origin i)
     let skipped := s.globals.length + s.shared.length + s.recs.length - report.candidates
     let reasons := [Pool.Reason.use,.layout,.late,.indirect,.join,.call,.certificate].map report.reasons.count
-    let stats := s!"\"reuse\": \{\"direct\": {direct}, \"unsupported\": {skipped}, \"candidates\": {report.candidates}, \"rejected\": {report.rejected}, \"blocked\": {report.blocked}, \"guarded\": {report.guarded}, \"reasons\": {repr reasons}, \"workers\": {(pools.filter (·.isSome)).size}}"
+    let stats := s!"\"reuse\": \{\"direct\": {direct}, \"unsupported\": {skipped}, \"candidates\": {report.candidates}, \"rejected\": {report.rejected}, \"blocked\": {report.blocked}, \"guarded\": {report.guarded}, \"reasons\": {repr reasons}, \"workers\": {(pools.filter (·.isSome)).size}, \"ir\": {ir}}"
     let kinds := fs.mapIdx fun i _ => (annotated[report.origin i]?).map Prod.snd |>.getD []
     let p ← Deep.Check.checked fs 64 s.fns.size kinds
     let entries := exports.map fun (name,id) => (name,p.start+id)

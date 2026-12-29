@@ -36,7 +36,7 @@ example {c : Path.Context} {api : Interface} {s : State} {ns : Bank} {fault : Fa
     (reg : c.plan.sizes ⊆ s.heap.sizes) (regCalls : api.required ⊆ s.heap.sizes) (constants : BoundedConstants ts.defs s.heap.start)
     (words : Bounds s) (input : Forest ts.defs (view s) a ns) :
     ¬ Fails c f s (.violation fault) := by
-  refine Multi.safe_body (D := layout ts.defs) (ss := []) (Γ := []) (abi := {}) accepted plan info (populated_of_check (n := 10) rfl)
+  refine Multi.safe_body (D := layout ts.defs) (ss := []) (Γ := []) (abi := {}) accepted plan info (populated_of_check (n := 10) (by decide +kernel))
     (.empty calls) entry clean back reg regCalls constants words (a := a) rfl typed input
     (by simp) (by simp) (by simp [Multi.Locals])
 

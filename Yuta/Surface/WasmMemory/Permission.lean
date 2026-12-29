@@ -21,11 +21,6 @@ structure State where
 
 def barrier (s : State) : State := {s with tickets := []}
 
--- Pool.arm: only the matching switch may activate a pending ticket.
-def slots (info : IR.Info) (tag j : Nat) :=
-  info.fields.filterMap fun (v,t,a,i) =>
-    if t == tag && a == j then some (v,i+1) else none
-
 def activate (info : IR.Info) (tag j : Nat) (x : Ticket) : Ticket :=
   if x.fields.isNone && x.tag == tag && x.arm == j then
     {x with fields := some (slots info tag j)}
@@ -62,14 +57,6 @@ def afterTag (s : State) (t : Heap) (v root j : Nat) (ws : List Nat) : State :=
   let x : Ticket := ⟨v,root,j,p,s.gen root,s.heap.mem,none⟩
   let issue := decide (s.heap.entry ≤ p) && (tagWidth ws j).isSome
   bind {s with heap := t, tickets := if issue then x :: s.tickets else s.tickets} v j 0
-
-inductive Stop where
-  | trap (heap : Heap)
-  | violation (fault : Fault)
-  | fuel
-  | unsupported
-
-abbrev RunM := Except Stop
 
 def next (r : Result) (f : Heap → Nat → State) : RunM State :=
   match r with

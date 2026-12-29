@@ -2,17 +2,6 @@ import Yuta.Surface.WasmMemory.WorkerProgress
 
 namespace Surface.Wasm.Memory.Path.LinearIR.Rows.Multi.Borrow
 
--- A closed collection of recursive types may have arbitrary sharing
--- of numeric words, but no erased pointer fields.
-def covered (keys : List String) : IR.Kind → Bool
-  | .num | .byte => true
-  | .data key true => keys.contains key
-  | _ => false
-
-def complete (D : Schema) (keys : List String) :=
-  keys.all fun key => (D.shapes.lookup key).any fun rs =>
-    rs.all fun row => row.all (covered keys)
-
 -- A worker's erased signature preserves neither the graph of a shared
 -- field nor the generation of an erased result. State these gaps only
 -- at the missing positions, without requiring an owned edge to be live.
@@ -39,7 +28,6 @@ def Projected (D : Schema) (defs : Pool.Shapes) :=
 variable {D : Schema} {h u : Heap} {ns bs : Bank} {k : IR.Kind} {Γ Δ : List Fact}
   {v : Value} {s t : State} {d r i : Nat} {c : Context}
   {ks : List IR.Kind} {vs : List Value} {ds : List Nat} {args : List Operand}
-
 
 variable {defs : Pool.Shapes} {base : Nat} {xs : Bank}
 

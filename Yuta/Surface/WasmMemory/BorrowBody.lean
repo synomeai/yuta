@@ -37,8 +37,8 @@ theorem Inside.step (calls : Contract D c.invoke) (empty : c.plan.sites = [])
       exact resume (call_safe calls empty a input bind) ok next
   | join =>
     cases code with
-    | join typed bind next =>
-      exact ⟨ns,by rw [(assign_eq _ _ _).1]; exact .refl a.world,_,bind.assign a (operands typed a),next⟩
+    | join typed keep bind next =>
+      exact ⟨ns,by rw [(assign_eq _ _ _).1]; exact .refl a.world,_,bind.assign (a.restrict keep) (operands typed a),next⟩
   | choose hit =>
     cases code with
     | choose pick narrow arms =>

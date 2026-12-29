@@ -14,10 +14,6 @@ inductive Tuple (D : Layout) (start : Nat) (ns : Bank) :
       (tail : Tuple D start ns ks vs ys) :
       Tuple D start ns (k::ks) (v::vs) (xs ++ ys)
 
-structure Targets where
-  direct : List (Nat × List Kind × List Kind) := []
-  unpack : List (Word × Nat) := []
-
 -- Returned ownership can use the transferred addresses (including reuse)
 -- and fresh addresses. Every other live record stays in the caller's bank.
 structure Exchange (h : Heap) (ns spent bs gained : Bank) : Prop where

@@ -324,7 +324,7 @@ def Report.origin (r : Report) (i : Nat) := r.originals.getD i i
 /-- Intern a direct specialization at the point where its arguments are
 transferred. Closures always carry the ordinary index. -/
 structure Copies where
-  ids : List (Nat × Nat) := []
+  ids : Array (Option Nat) := #[]
   queue : Array Nat := #[]
   guarded : Nat := 0
   deriving Inhabited
@@ -347,9 +347,11 @@ def target (ctx : Context) (j : Nat) (xs : List Operand) (tail : Bool) : StateM 
         unless tail && ctx.entryParams.any (v < ·) do return j
         guarded := true
     if guarded then modify fun s => {s with guarded := s.guarded+1}
-  if let some k := (← getThe Copies).ids.lookup j then return k
+  if let some k := (← getThe Copies).ids[j]?.join then return k
   let k := ctx.ts.fns.size + (← getThe Copies).queue.size
-  modify fun s => {s with ids := (j,k)::s.ids, queue := s.queue.push j}
+  modify fun s =>
+    let ids := if s.ids.isEmpty then Array.replicate ctx.ts.fns.size none else s.ids
+    {s with ids := ids.setIfInBounds j (some k), queue := s.queue.push j}
   return k
 
 mutual
@@ -387,11 +389,45 @@ def ownership (info : IR.Info) : Option Signature := do
   guard ((args ++ result).any Option.isSome)
   return ⟨args,result⟩
 
+-- Reverse dependencies serve both version selection and entry diagnostics.
+-- The extra vertex joins all indirect calls to potential closure entries.
+mutual
+def uses (hub : Nat) : List Ins → List Nat → List Nat
+  | [], acc => acc
+  | .call _ j _::l, acc => uses hub l (j::acc)
+  | .callPtr ..::l, acc => uses hub l (hub::acc)
+  | .switch _ cs _::l, acc => uses hub l (armUses hub cs acc)
+  | _::l, acc => uses hub l acc
+def armUses (hub : Nat) : List (List Ins × List Operand) → List Nat → List Nat
+  | [], acc => acc
+  | (code,_)::l, acc => armUses hub l (uses hub code acc)
+end
+
+mutual
+def exitsTo (hub : Nat) : Last → List Nat → List Nat
+  | .call j _, acc => j::acc
+  | .callPtr .., acc => hub::acc
+  | .switch _ cs, acc => endUses hub cs acc
+  | _, acc => acc
+def endUses (hub : Nat) : List (List Ins × Last) → List Nat → List Nat
+  | [], acc => acc
+  | (code,e)::l, acc => endUses hub l (exitsTo hub e (uses hub code acc))
+end
+
+def users (fs : Array Body) (closure : Nat → Bool) : Array (List Nat) := Id.run do
+  let hub := fs.size
+  let mut edges := Array.replicate (hub+1) []
+  for (b,i) in fs.toList.zipIdx do
+    for j in exitsTo hub b.last (uses hub b.code []) do
+      edges := edges.modify j (i :: ·)
+    if closure i then edges := edges.modify i (hub :: ·)
+  return edges
+
 /-- Ordinary signatures are always available. Check each proposed linear
 signature against the others, without inspecting any caller or guessing
 the target of an indirect call. Materialize only requested versions. -/
 def specialize (fs : Array Body) (exports : List (String × Nat)) (infos : Array IR.Info)
-    (layouts : List (String × List (List IR.Kind))) : Except String Report := do
+    (layouts : List (String × List (List IR.Kind))) (skip : Array Bool := #[]) : Except String Report := do
   unless infos.size == fs.size && decide (layouts.map Prod.fst).Nodup do throw "Check: invalid declarations"
   let defs := layouts.map fun (k,rs) => (k,rs.map fun r => r.map IR.Kind.root)
   let mut captures := #[]
@@ -404,27 +440,36 @@ def specialize (fs : Array Body) (exports : List (String × Nat)) (infos : Array
     captures := captures.push (if info.unpack then some (info.sig.captures.map IR.Kind.root) else none)
   let mut ts : Types := {defs, fns := infos.map ownership, captures}
   let n := (ts.fns.filter Option.isSome).size
+  ts := {ts with fns := ts.fns.mapIdx fun i sg => if skip[i]?.getD false then none else sg}
   let mut reasons := []
   let mut plans := Array.replicate fs.size none
-  for _ in [:n+1] do
-    let mut changed := false
-    let mut next := ts.fns
-    for (f,i) in fs.toList.zipIdx do
-      let some a := ts.fns[i]?.join | continue
-      match localPlan {ts with info := infos[i]!} i f a with
-      | .ok p => plans := plans.setIfInBounds i (some p.plan)
-      | .error e =>
-        reasons := e::reasons
-        changed := true
-        next := next.setIfInBounds i none
-    ts := {ts with fns := next}
-    if !changed then break
+  -- Only direct callers can lose a previously valid local plan. Each
+  -- removed signature schedules its reverse edges once.
+  let edges := users fs (fun _ => false)
+  let mut todo := (List.range fs.size).toArray
+  let mut queued := Array.replicate fs.size true
+  let mut live := ts.fns
+  for k in [:fs.size + edges.foldl (fun n xs => n+xs.length) 0] do
+    let some i := todo[k]? | break
+    queued := queued.setIfInBounds i false
+    let some a := live[i]?.join | continue
+    match localPlan {ts with info := infos[i]!, fns := live} i fs[i]! a with
+    | .ok p => plans := plans.setIfInBounds i (some p.plan)
+    | .error e =>
+      reasons := e::reasons
+      live := live.setIfInBounds i none
+      for j in edges[i]?.getD [] do
+        if !queued[j]?.getD true && live[j]?.join.isSome then
+          queued := queued.setIfInBounds j true
+          todo := todo.push j
+  ts := {ts with fns := live}
   let mut state : Copies := {}
   let mut bodies := #[]
   let mut active := Array.replicate fs.size none
   let mut originals := (List.range fs.size).toArray
+  let publicIds := exports.foldl (fun a e => a.setIfInBounds e.2 true) (Array.replicate fs.size false)
   for (f,i) in fs.toList.zipIdx do
-    let entry := infos[i]!.sig.role == .entry && exports.any (·.2 == i) && f.code.isEmpty
+    let entry := infos[i]!.sig.role == .entry && publicIds[i]?.getD false && f.code.isEmpty
     let (b,s) := (version ⟨ts,.borrow,if entry then some f.params else none⟩ f).run state
     bodies := bodies.push b
     state := s
@@ -435,6 +480,7 @@ def specialize (fs : Array Body) (exports : List (String × Nat)) (infos : Array
     originals := originals.push j
     active := active.push plans[j]!
     state := s
-  return ⟨bodies,active,originals,n,reasons.length,n-reasons.length-state.queue.size,state.guarded,reasons⟩
+  let left := (ts.fns.filter Option.isSome).size
+  return ⟨bodies,active,originals,n,n-left,left-state.queue.size,state.guarded,reasons⟩
 
 end Surface.Wasm.Pool

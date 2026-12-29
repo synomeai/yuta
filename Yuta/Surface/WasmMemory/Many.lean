@@ -2,22 +2,13 @@ import Yuta.Surface.WasmMemory.Suspended
 namespace Surface.Wasm.Memory.Path.LinearIR.Rows.Multi
 open Pool
 
-abbrev Env := List (Nat × String)
-
 def Locals (D : Layout) (u : View) (ss : Bank) (Γ : Env) :=
   ∀ r key, (r,key) ∈ Γ → Shared D u.start ss key (u.val r) ∧
     ∀ x ∈ ss, x.ptr = u.val r → x.gen = u.gen r
 
-def Clear (Γ : Env) (d : Nat) := ∀ r key, (r,key) ∈ Γ → r ≠ d
-
 def Resource (D : Layout) (ts : Types) (a : Facts) (u : View) (ns : Bank)
     (Γ : Env) (ms : List Phase) :=
   ∃ ss xs, Locals D u ss Γ ∧ Saved ts u ns ms xs ∧ Stock (layout ts.defs) u ns ss a.roots xs
-
-def Visible (info : IR.Info) (a : Facts) (ms : List Phase) :=
-  ∀ d r off k, a.fields.lookup d = some (r,off,k) →
-    ∃ v j row i, Phase.active r v j row ∈ ms ∧ off = 8*(i+1) ∧
-      (d,i+1) ∈ slots info v j ∧ i < row.length
 
 variable {ts : Types} {u z : View} {ns bs xs ss : Bank} {s t : State} {ms : List Phase}
   {r v d : Nat} {c : Context} {api : Interface} {ys : List Value} {tail : List Task}

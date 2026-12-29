@@ -8,14 +8,6 @@ variable {m : Image} {pt : Workers.Point} {l : List Task} {ds : List Nat} {Δ : 
 
 variable {w : Workers} {p : UnpackTable} {env : Nat → Env} {ss : Bank}
 
-inductive Builds (i : Nat) : List Task → Prop where
-  | skip {d e k} (rest : Builds i k) : Builds i (.ins (.set d e)::k)
-  | branch {op cs} (arms : ∀ (j : Nat) b, cs[j]? = some b → Builds i (tasks b)) :
-      Builds i [.last (.switch op cs)]
-  | nil : Builds i [.last (.give [.const 0])]
-  | cons {d args v name} : Builds i [.ins (.call [d] i args),
-      .ins (.set v (.make [.const 1,.const 0,.var d] name)),.last (.give [.var v])]
-
 def Makes (out : Workers.Outcome) :=
   ∀ h ys, out = .ok (h,ys) → ∃ v, ys = [v] ∧ Built h v.1
 
