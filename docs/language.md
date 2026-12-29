@@ -1,6 +1,6 @@
 # yuta の書き方(一つの言葉)
 
-2026-12-25、[UK-H10](hypotheses.md) の成果。Spec、Impl、Proof、Library を同じ書き方で書く。処理系は `Yuta/Surface/`、コマンドは `yuta`。以前の書き方の例は[書き直した](surface/one-examples.md)。穴を自動で埋めること、仕様の比較、動いている状態の交換は[別の文書](one-search.md)にある。
+2026-12-25、[UK-H10](hypotheses.md) の成果。Spec、Impl、Proof を同じ書き方で書く。処理系は `Yuta/Surface/`、コマンドは `yuta`。以前の書き方の例は[書き直した](surface/one-examples.md)。穴を自動で埋めること、仕様の比較、動いている状態の交換は[別の文書](one-search.md)にある。
 
 ## 例
 
@@ -44,17 +44,25 @@ Proof ByChain : Queue(Chain) {
 
 担当する Spec 以外の仕様は、穴が開いたままでもよい。例えば Queue を使う Client の Impl と Proof を検査するのに、Queue の実装はいらない。結果の `checked, open` に残る型、関数、法則を列挙する。値を求めるのにその穴が必要な呼び出しは断り、ほかの呼び出しは実行できる。Client 自身の穴を埋める宣言が足りなければ断る。
 
-何も埋めないモジュール(Spec と Library)は、どの穴も知らないまま1回だけ検査する。Proof や Impl が `use` したときも検査し直さず、検査した宣言を1つずつ接続して渡す。このため次のことが成り立つ。
+### 何をどこに書くか
 
-- 仕様だけから証明した Library の法則を、その仕様を埋める Proof の中で使える。
-- 法則を埋める証明が、Library を通って自分自身に戻る場合は `depends on itself` と断る。
-- Spec に書いた関数の本体は実装を知らずに検査できるものに限る。法則の証明は Proof に書く。
+- データと、使う側の型や証明が計算する関数は、本体まで Spec に書く。この計算は穴の中身を知らずにできなければならない。ほかの関数は型を Spec に、本体を Impl に書く。
+- Spec の `law` は文だけで、末尾は `;`。証明は必ず Proof に書く。その証明だけで使う補題は、文と証明を一緒にその Proof に置く。実行時に使う等式は `fn` で渡す。
+- どの実装でも同じ証明で済むなら、元の仕様を `use` する別の Spec に結論を書き、Proof を一つ置く。
 
-`Impl` と `Proof` は、別の Spec を埋める `Impl` も `use` できる。そのときは、その Spec の穴に何が入ったかを知って検査する。例えば、文法 `Grammar` を埋める `Brackets` があるとき、`Impl BracketSets : Sets { use Brackets; ... }` は、その文法だけの表を書ける。知っているのは、同じ組の Impl か Proof が、直接か、ほかの部品を通して `use` した `Impl` の中身だけである。Library と、`Grammar` だけを `use` する部品は、中身を知らないままである。モジュールの参照は一方向にする。自分自身の `use`、2つ以上のモジュールが(間にほかを挟む場合も)互いを参照する形、同じ `use` を2度書くことは断る([規則と計算量](surface/one-way.md))。モジュールの参照が一方向でも、Spec の埋め方が輪になる形は `Specs are filled in a circle` と断る。
+```text
+Spec A { data B { T; F; } fn get: B; law yes: get == T; }
+Spec Facts { use A; law back: T == get; }
+Proof Derived : Facts { use A; law back { rewrite yes; refl } }
+```
+
+このままでは `A.get` と `A.yes` が仮定として残る。A の実装と証明を足せば閉じる。A の証明から Facts に頼ると、A を埋めるのに Facts が要り、Facts を埋めるのに A が要る。部品がこのように循環すると、個々の法則が互いを呼ばなくても `Specs are filled in a circle` と断る。A の証明だけが使う補題なら、その Proof に置く。
+
+`Impl` と `Proof` は、別の Spec を埋める `Impl` も `use` できる。そのときは、その Spec の穴に何が入ったかを知って検査する。例えば、文法 `Grammar` を埋める `Brackets` があるとき、`Impl BracketSets : Sets { use Brackets; ... }` は、その文法だけの表を書ける。知っているのは、同じ組の Impl か Proof が、直接か、ほかの部品を通して `use` した `Impl` の中身だけである。Spec と、`Grammar` だけを `use` する部品は、中身を知らないままである。モジュールの参照は一方向にする。自分自身の `use`、2つ以上のモジュールが(間にほかを挟む場合も)互いを参照する形、同じ `use` を2度書くことは断る([規則と計算量](surface/one-way.md))。モジュールの参照が一方向でも、Spec の埋め方が輪になる形は `Specs are filled in a circle` と断る。
 
 同じ組の Impl と Proof は一緒に検査する。書いてよい名前はそれぞれの `use` で決まる。例えば Proof だけが別の実装 `J` を `use` しているとき、同じ組の Impl の検査でも J の中身を使って計算できる。別の候補の宣言はこの組に入らない。
 
-中身は `use` をたどって届く。`P` が `V` を、`V` が `I` を `use` していると、`P` は `I` を `use` していなくても、`I` と、`I` と同じ組の部品の中身に頼れる。`P` に `I` の名前を直接書くことはできない。だから部品を1つ替えたら、同じ組のほかの部品と、そのどれかに `use` をたどって届く部品を、全部検査し直す。直接 `use` している部品だけでは足りない。何も埋めない Library と、Spec だけを `use` する部品には、中身は届かない。
+中身は `use` をたどって届く。`P` が `V` を、`V` が `I` を `use` していると、`P` は `I` を `use` していなくても、`I` と、`I` と同じ組の部品の中身に頼れる。`P` に `I` の名前を直接書くことはできない。だから部品を1つ替えたら、同じ組のほかの部品と、そのどれかに `use` をたどって届く部品を、全部検査し直す。直接 `use` している部品だけでは足りない。Spec と、Spec だけを `use` する部品には、中身は届かない。
 
 例えば `head[T](a: List[T], e: some(a) == On)` の型を計算すると、`some` の名前が消えることがある。別の部品へ `head[Bit]` を渡すときには、原文の再読に要る `some[Bit]` も渡し、核と再読の両方で検査する。
 
@@ -77,7 +85,7 @@ Impl I : S { fn drop[X](x) { T } }
 Spec U { use S; fn f: B { drop[R](Mk) } }
 ```
 
-型引数を持つ型は、どこからも使われなくても、中身を知らない型を当てはめて検査する。型引数を持つ Library の関数と法則も同じで、`s[H]` は、`H` の中身を知らないまま1回だけ作り、接続して渡す。部品だけが宣言した型は、中身のわからない型として扱う。例外は、型引数の型が、その型を使う Library の型と互いに参照する場合である。例えば `data K { K0; K1(List[K]); }` の `s[K]` は、部品の中身が見える状態で作る。`K` と `List[K]` は核で1つの族になり、中身のわからない型での `List` とは別の族だからである。
+型引数を持つ型は、どこからも使われなくても、中身を知らない型を当てはめて検査する。型引数を持つ Spec の関数と法則も同じで、`s[H]` は、`H` の中身を知らないまま1回だけ作り、接続して渡す。部品だけが宣言した型は、中身のわからない型として扱う。例外は、型引数の型が、その型を使う Spec の型と互いに参照する場合である。例えば `data K { K0; K1(List[K]); }` の `s[K]` は、部品の中身が見える状態で作る。`K` と `List[K]` は核で1つの族になり、中身のわからない型での `List` とは別の族だからである。
 
 ```sh
 yuta Spec.yuta Client.yuta                            # 穴を残したまま検査
@@ -89,7 +97,7 @@ yuta exchange OLD.yuta -- NEW.yuta                    # 動いたまま交換す
 
 最初の1語が何をするかを決め、`--` がファイルの組、呼び出しの順に区切る。1語がなければ検査する。`run` という名前のファイルは `./run` と書く。
 
-[`exchange` の条件](one-search.md#交換)を証明すると `exchangeable` と表示される。仕様を通して作った状態を移しても、移らずに続けたときと答えが同じになる。元の版で検査を通った仕事のうち、**残りの同じ仕事が、移るたびにその版でも検査を通ること**が条件である。例えば構成子が増え、残りの `match` に枝が足りなくなれば、この約束の範囲から外れる。済んだ仕事を検査し直す必要はない。`not compared` に挙がった Library の宣言には、同じ答えの保証はない。
+[`exchange` の条件](one-search.md#交換)を証明すると `exchangeable` と表示される。仕様を通して作った状態を移しても、移らずに続けたときと答えが同じになる。元の版で検査を通った仕事のうち、**残りの同じ仕事が、移るたびにその版でも検査を通ること**が条件である。例えば構成子が増え、残りの `match` に枝が足りなくなれば、この約束の範囲から外れる。済んだ仕事を検査し直す必要はない。本体を公開した Spec の関数も比較の対象になる。
 
 ### 比較と反例の読み方
 
@@ -143,9 +151,14 @@ law reads(n: Count, s: State, x: Page, xs: Pages, h: Holds(n, s, First(x, xs))):
 まだ書いていない所に `?名前` と書く。書けている所だけが検査され、残りは「使えるもの ⊢ 求める型」の形で表示される。
 
 ```text
-fn add(a: Nat, b: Nat): Nat { match a { 0 => b; S(k) => ?step; } }
-law zero(a: Nat): add(a, 0) == a { match a { 0 => refl; S(k) => ?rest; } }
-law suc(a: Nat): add(1, a) == S(a) { refl }
+Spec Sum {
+  data Nat { 0; S(Nat) = 1; }
+  fn add(a: Nat, b: Nat): Nat { match a { 0 => b; S(k) => ?step; } }
+}
+Proof Addition : Sum {
+  law zero(a: Nat): add(a, 0) == a { match a { 0 => refl; S(k) => ?rest; } }
+  law suc(a: Nat): add(1, a) == S(a) { refl }
+}
 ```
 
 `?step` に `S(add(k, b))` と書くと、`?rest` の表示は次のようになる。帰納法の仮定も並ぶ。
