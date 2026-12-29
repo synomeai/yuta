@@ -186,53 +186,8 @@ structure World where
   entries : Array Entry
   names : List (String × Nat)
 
-/-- Only the demand bit needs to survive the traversal of a let body. -/
-private abbrev demanded (t : Expr) := (Machine.free t).headD false
-private abbrev Demands := Shared.Table (β := fun _ => Bool) demanded
-
-open Shared in
-private def demandOf (t : Expr) (scan : StateM Demands (Result (Machine.free t))) :
-    StateM Demands (Result (demanded t)) :=
-  memo (f := demanded) t 0 t exprEq do
-    let r ← scan
-    return ⟨r.val.headD false,by rw [r.property]⟩
-
-open Machine Shared in
-/-- One traversal of the body on a miss also supplies the decisions for nested
-direct applications. Only visit an argument when its binder is used. -/
-private def collectFree : Nat → (t : Expr) → StateM Demands (Result (Machine.free t))
-  | 0,t => pure ⟨Machine.free t,rfl⟩
-  | n+1,t =>
-    let visit := fun x => Subtype.val <$> collectFree n x
-    let walk : StateM Demands (List Bool) := do
-      match t with
-      | .var i => return Machine.free (.var i)
-      | .global _ | .univ _ => return []
-      | .lam _ _ a t | .pi _ _ a t | .sigma _ _ a t => return either (← visit a) (← visit t).tail
-      | .app (.lam _ _ _ b) x =>
-        let r ← collectFree n b
-        let used ← demandOf b (pure r)
-        if used.val then return either (← visit x) r.val.tail else return r.val.tail
-      | .app f x => return either (← visit f) (← visit x)
-      | .pack a x y => return either (← visit a) (either (← visit x) (← visit y))
-      | .split x m t => return either (← visit x) (either (← visit m).tail (← visit t).tail.tail)
-      | .fam _ xs | .intro _ _ xs => return (← xs.mapM visit).foldr either []
-      | .elim _ _ m bs x => return either (← visit x) (either (← visit m) ((← bs.mapM visit).foldr either []))
-    have ok : value walk = Machine.free t := by
-      have all (xs : List Expr) : (xs.map Machine.free).foldr either [] = freeAll xs := by
-        induction xs <;> simp [freeAll, *]
-      have read (x) : value (visit x) = Machine.free x := by simp only [visit,valMap,resultEq]
-      unfold walk
-      cases t
-      case' app f x => cases f
-      all_goals simp only [valBind,valPure,valList,resultEq,demanded,read,all,Machine.free]
-      split <;> simp only [valBind,valPure,read]
-    fun s =>
-      let v := walk s
-      (⟨v.1,by change (walk s).1 = _; rw [Subsingleton.elim s default]; exact ok⟩,v.2)
-
 structure State where
-  demands : Demands := default
+  demands : Machine.Demands := default
   /-- The code of the block that is being written, the last first. -/
   code : List Ins := []
   next : Nat := 0
@@ -264,7 +219,7 @@ def attempt (act : M α) (fallback : α) : M α := do
     return fallback
 
 private def usesArgument (t : Expr) : M Bool := modifyGet fun s =>
-  let (used,ds) := demandOf t (collectFree limit t) s.demands
+  let (used,ds) := Machine.demand t s.demands
   (used.val,{s with demands := ds})
 
 def put (i : Ins) : M Unit := modify fun s => {s with code := i::s.code}
@@ -1264,11 +1219,11 @@ end
 /-! ### A module -/
 
 /-- The entries, the oldest first. -/
-def world (w : Surface.World) : Except String World := do
+private def prepareWorld (w : Surface.World) : Except String (World × Machine.Demands) := do
   let k := w.env.kernel
   let s := Arithmetic.shapes w
   let items := k.module.items
-  let es ← Arithmetic.entries s k.families items
+  let (es,ds) ← Arithmetic.entriesWithDemands s k.families items
   let level := k.level.toList
   -- Constructor numbers are local to a family, starting at zero. Reserve zero
   -- even for an empty program (it also marks the end of a list of cells).
@@ -1282,7 +1237,9 @@ def world (w : Surface.World) : Except String World := do
     if !i.mode.live then out := out.push {name := n, live := false, body := i.body}; continue
     let (ty,_) ← (typeOf limit [] out.size i.ty).run {empty with entries := out} |>.run {}
     out := out.push {name := n, ty, parameters := parameters i.ty, body := i.body, way := e.way, table := e.table, size := (i.body.map sizeE).getD 0}
-  return {empty with entries := out}
+  return ({empty with entries := out},ds)
+
+def world (w : Surface.World) : Except String World := Prod.fst <$> prepareWorld w
 
 /-- Information needed for text input and output, in addition to the words.
 The host must reject an out-of-range input before it reaches the code. -/
@@ -1393,7 +1350,7 @@ Only a finished program comes here: `certify` alone says what that is, for `yuta
 and for this. A function that nobody gave to a Spec has no code, and is refused
 where it is used. -/
 def compile {prepare : Builder} {all : List Module} (c : CheckedWorld prepare all) (makers : String → Nat → String) (names : List String) (text := false) : Except String (ByteArray × String) := do
-  let w ← world c.world
+  let (w,demands) ← prepareWorld c.world
   -- The names of the program. A function that fills a Spec has another one in the kernel.
   let w := {w with names := ← names.mapM fun name => do
     let some e := c.world.fns.lookup name | throw s!"no function {name}"
@@ -1427,7 +1384,7 @@ def compile {prepare : Builder} {all : List Module} (c : CheckedWorld prepare al
       "{" ++ stats ++ ", " ++ (layout.drop 1).toString)
 
   -- Some programs require static constructors or suspended arguments.
-  translate {} <|> translate {inlineLeft := none}
+  translate {demands} <|> translate {demands, inlineLeft := none}
 
 /-- Name the constructors by their position in the source declaration. -/
 def named {all : List Module} (checked : CheckedWorld build all) (names : List String) (text := false) :

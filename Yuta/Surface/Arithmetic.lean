@@ -1,3 +1,4 @@
+import Yuta.Surface.Demand
 import Yuta.Surface.Link
 
 /-! Numeric layouts, polynomial recognition and small lookup tables for compilation.
@@ -412,16 +413,20 @@ def tabled (s : Shapes) (f : Value) (ty : Expr) : Option (Array Value) := do
   return all
 
 /-- Keep symbolic bindings alongside the concrete frame, sharing both tails. -/
-def entries (s : Shapes) (d : UK2.Env) (items : List OneContext.Item) : E (List Entry) := do
+def entriesWithDemands (s : Shapes) (d : UK2.Env) (items : List OneContext.Item) : E (List Entry × Machine.Demands) := do
+  let mut demands := default
   let mut values := []
   let mut symbols := []
   let mut result := []
-  let mut older := []
+  let mut older : List OneContext.Item := []
   for i in items.reverse do
-    let code : Option Code := do
-      guard i.mode.live
-      let t ← i.body
-      (Machine.genAt d limit (fun j => (OneContext.scope older).sub j) (older.map (·.mode.live)) t).toOption
+    let (code,next) := match i.mode.live,i.body with
+      | true,some t =>
+        let (r,ds) := Machine.prepareCode demands d limit (fun j => (OneContext.scope older).sub j)
+          (older.map (fun (item : OneContext.Item) => item.mode.live)) t
+        (r.toOption,ds)
+      | _,_ => (none,demands)
+    demands := next
     let c := code.getD .absent
     let v ← Machine.evalAt limit values c
     let k : Known := {shapes := s}
@@ -437,6 +442,9 @@ def entries (s : Shapes) (d : UK2.Env) (items : List OneContext.Item) : E (List 
     older := i::older
     values := v::values
     symbols := (match way with | some w => .way w [] | none => sym)::symbols
-  return result
+  return (result,demands)
+
+def entries (s : Shapes) (d : UK2.Env) (items : List OneContext.Item) : E (List Entry) :=
+  Prod.fst <$> entriesWithDemands s d items
 
 end Surface.Arithmetic
