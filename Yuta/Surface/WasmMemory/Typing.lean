@@ -39,7 +39,8 @@ def update (plan : PoolPlan) (api : Interface) (u : View) (ns : Bank)
   | .ins (.set d (.tag (.var r)))::_ =>
     if u.entry ≤ u.val r ∧ widths plan d r ≠ [] then removeAt ns (u.val r) else ns
   | .ins (.call _ id xs)::_ => api.result ns (directReq u id xs) answers
-  | .ins (.callPtr _ (.var r) _)::_ => removeAt ns (u.val r)
+  | .ins (.callPtr _ (.var r) _)::_ =>
+    if u.entry ≤ u.val r then removeAt ns (u.val r) else ns
   | _ => ns
 
 def Needs (api : Interface) (u : View) (ns : Bank) (a : Facts) : List Task → Prop

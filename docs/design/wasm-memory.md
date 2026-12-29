@@ -72,19 +72,47 @@ Library Join {
 [no_violation](../../Yuta/Surface/WasmMemory/NoFault.lean) は、次の条件で各 fault について `¬ Fails c f s (.violation fault)` を示す。正常終了は仮定しない。停止性や trap の不在は主張しない。確保、呼出先、算術自体が trap になり得る。
 
 - 上の plan、info、Good、空の権限、UniformSites に加え、登録された幅をヒープが備える。[Schedule](../../Yuta/Surface/WasmMemory/Schedule.lean) は localPlan の成功から各分岐の後続の検査を復元する。[Prefix](../../Yuta/Surface/WasmMemory/Prefix.lean) は失敗する命令のサイトも終端ログに現れることを示す。静的に到達する switch はすべて枝を持つと仮定する（Populated）。空の switch では直前までの記録に終端ログがないことがある。
-- [Forest](../../Yuta/Surface/WasmMemory/Forest.lean) で、入口の根から宣言の some 欄を再帰的にたどる。即値は空行に対応し start 未満。箱は実タグが指す非空の行と同じ欄数を持つ。Backed は台帳内の全番地の重複なし、生存、世代、各語とメモリの一致を要求する。所有する箱は入口以降なら outside でない。入口前も木は分離していると仮定し、返却はせず通常の load を使う。[shared_apart](../../Yuta/Surface/WasmMemory/Separation.lean) は全子孫と台帳に載せた共有箱の区間が交わらないことを示す。none は任意の語を許す。外から見える共有の子孫まで台帳に載せたことは個別に確かめる必要がある。
-- [Typing](../../Yuta/Surface/WasmMemory/Typing.lean) は命令位置ごとの論理的な型と配置の証明を受け取る。入口でラベルが成立し、ラベルから根の木、fields の権限または入口前の参照、scalar の tag に使う即値または共有箱、make の語数、呼出の定義域を導けることが必要。さらに各成功ステップで、指定の台帳更新後にも次のラベルが成立することを仮定する。これは強い仮定で、所有の木が scan、rename、arm に沿って保たれることの証明はここに残っている。no_violation が示すのは、その論理的な保存から実際のヒープでの違反の不在が出ることまで。[Transfer](../../Yuta/Surface/WasmMemory/Transfer.lean) はこの条件と呼出仕様を使い、物理的な生存、世代、内容と権限の整合性を保存する。[Operands](../../Yuta/Surface/WasmMemory/Operands.lean) はその対応から読み出しの成功を導く。[実例](../../Tests/WasmMemoryNoFault.lean) では箱を一つ受け取り tag で返却する本体で全前提を証明した。
+- [Forest](../../Yuta/Surface/WasmMemory/Forest.lean) で、入口の根から宣言の some 欄を再帰的にたどる。即値は空行に対応し start 未満。箱は実タグが指す非空の行と同じ欄数を持つ。Backed は台帳内の全番地の重複なし、生存、世代、各語とメモリの一致を要求する。所有する箱は入口以降なら outside でない。木に同じ番地が複数回現れてよいのは、その番地が入口より前にある場合だけ。子孫にも個別に適用する。入口前の箱は回収せず通常の load を使い、callPtr の後も台帳に残す。[shared_apart](../../Yuta/Surface/WasmMemory/Separation.lean) は全子孫と台帳に載せた共有箱の区間が交わらないことを示す。none は任意の語を許す。外から見える共有の子孫まで台帳に載せたことは個別に確かめる必要がある。
+- [Typing](../../Yuta/Surface/WasmMemory/Typing.lean) は命令位置ごとの論理的な型と配置の証明を受け取る。入口でラベルが成立し、ラベルから根の木、fields の権限または入口前の参照、scalar の tag に使う即値または共有箱、make の語数、呼出の定義域を導けることが必要。さらに各成功ステップで、指定の台帳更新後にも次のラベルが成立することを仮定する。一般の no_violation ではこの保存が強い仮定になる。下記の構文上の規則については保存を別に証明した。[Transfer](../../Yuta/Surface/WasmMemory/Transfer.lean) はこの条件と呼出仕様を使い、物理的な生存、世代、内容と権限の整合性を保存する。[Operands](../../Yuta/Surface/WasmMemory/Operands.lean) はその対応から読み出しの成功を導く。[実例](../../Tests/WasmMemoryNoFault.lean) では箱を一つ受け取り tag で返却する本体で全前提を証明した。
 - Calls は CallSpec と Unpack に加え、成功時のサイズ一覧の保存、許された引数での成功または trap、直接呼出後の台帳とヒープの一致を要求する。元の CallSpec は常に違反を返す関数でも満たせる。
 
 [Declarations](../../Yuta/Surface/WasmMemory/Declarations.lean) では IR.Check.assignment の tag の型検査と matchesData、make の行、非空性、語数と cells の対応を示した。IR.Check.load では tables の項目でなければ、fields から arm、根と欄型の比較、オフセットを取り出せる。immediate_lt は対応する行数が start 以下という上限を別に使う。最適化後までの型の保存、共有値の追跡、再利用された局所名と世代、合流時の対応から一般の Typing を構成することは**未証明**。
 
 [Uniform](../../Yuta/Surface/WasmMemory/Uniform.lean) の uniform_of_noMixed と check_uniform は、提案された混在の拒否から UniformSites を導く。実際の Join.work では共有引数 1 を合流先 7 に渡す枝で tag 8 は scalar となり、生成側の検索結果は [0,3] になる。照合するのは全静的接頭部の scalar の tag と、全サイトの (tag,root) であり、callPtr 由来の openCell も含む。終端ログには scalar の観測が残らないため、ログ同士の比較だけでは足りない。checkBody は証明用の独立した検査で、燃料切れを拒否する。生成側には組み込んでいない。
 
+## 型と所有の対応を導いた範囲
+
+`Typing.transfer` を仮定せずに、一命令の前後で型と所有の対応が保たれることを二つの範囲で証明した。どちらも構文上の規則が扱う範囲は IRCheck より狭い。規則を満たすことは本体、宣言、Facts、plan だけで述べる。入口では実際の値と所有の対応が必要になる。
+
+### 複数の根と欄
+
+[Rows.derived と Rows.safe_body](../../Yuta/Surface/WasmMemory/RowSound.lean) は [Rows.Program](../../Yuta/Surface/WasmMemory/RowRules.lean) に従う本体について、`c.info = ts.info` からラベルの Typing を導く。localPlan の受理と上記の入口条件、UniformSites、Populated、Calls の下で、任意の fault について `¬ Fails c f s (.violation fault)` が成り立つ。入口の局所値は 64 ビットに収まり、即値が start 未満であることも必要。bounded_constants は Good と各型の行数の上限から後者を導く。
+
+- [move_split](../../Yuta/Surface/WasmMemory/Moving.lean) は、任意長の行について、渡す子の木と残った根の木を合わせた列が元の木の並べ替えになることを使い、台帳への所属と分離を示す。none_is_scalar は、none に渡す局所が move 開始時から scalar であることを示す。関数内で構築した data の箱は共有型の宣言でも根になるので、そのまま none の欄や引数へ渡せない。
+- [make_forest](../../Yuta/Surface/WasmMemory/Constructing.lean) は構築子とクロージャの両方で scan の成功から実際の move と bind を取り出す。新しい先頭語と子を結ぶ木を作り、他の根と重ならないことを示す。
+- [unbox](../../Yuta/Surface/WasmMemory/Unbox.lean) は実際のタグに対応する行を選ぶ。空行は即値。箱の場合は入口前の生存記録か、返却時に保存した各欄の語と権限を得る。[Payload](../../Yuta/Surface/WasmMemory/Payload.lean) は arm が許した欄を読む。[extract_local](../../Yuta/Surface/WasmMemory/Children.lean) は読み出した子を残りの行から外して根に移す。読み出しで付ける世代が子の台帳記録と一致するのは Backed による。
+- [rename_forest](../../Yuta/Surface/WasmMemory/Renaming.lean) は、合流先が既存の根や合流元の局所と重ならないとき、任意長の一括代入と rename の逐次処理が同じ所有を移すことを示す。
+
+この規則は根の名前の一意性、宛先の新しさ、サイトの幅、arm の欄と残りの行の対応も検査条件に含める。[二つの子の交換](../../Tests/WasmMemoryRows.lean) では、即値の枝と、箱の二欄を逆順に読み、作り直して合流する枝を扱った。開いた行を同時に保持するのは一つ。共有値を含む none はこの規則では中身を開かない。非末尾呼出は含まない。
+
+### 共有の参照と呼出
+
+[LinearIR.derived](../../Yuta/Surface/WasmMemory/Derived.lean) は [Code](../../Yuta/Surface/WasmMemory/Rules.lean) に対し、操作する局所を一つ選び、ほかの根を保持する。操作する所有箱は一欄で、入れ子にできる。箱の型には構築子番号も含める。[Shared](../../Yuta/Surface/WasmMemory/Values.lean) は共有の箱の宣言に沿って全欄の参照先を再帰的に台帳へ結び付ける。複数の名前や欄による同じ共有箱への参照を禁止しない。共有の子は引き続き共有として扱う。共有参照の型情報は Pool が none に消すため、追加の配置宣言が必要。全局所の型を同時に追跡する規則は未証明。
+
+非末尾呼出を含めない場合は derived_base が元の Calls だけを使う。含める場合は次の追加仕様 Protocol が必要になる。この仕様は呼出前後の Facts や継続のラベルを要求しない。
+
+- [Echo](../../Yuta/Surface/WasmMemory/Routing.lean) は一引数をそのまま返し、start と論理台帳を変えない直接呼出に限る。
+- [Projection](../../Yuta/Surface/WasmMemory/Pointer.lean) は一欄のクロージャの中身と現在世代を返す間接呼出に限る。どちらも対応する要求が呼出の定義域に入ることを要求する。
+
+[Calls の反例](../../Tests/WasmMemoryCallBoundary.lean) では、本体は IRCheck、checkUnpack、localPlan、UniformSites を通る。抽象的な呼出先はヒープを変えず、捕捉した箱の代わりに番地 123 を返す。Calls を満たすが、クロージャの回収後、次の tag で bounds 違反になる。CallBoundary.impossible は、この入口で成立して Typing を満たすラベルが存在しないことを示す。これは抽象仕様の不足で、実際の unpack 本体がその値を返したという誤答ではない。
+
+[具体例](../../Tests/WasmMemoryDerived.lean) では二重の箱の構築、返却、読み出し、再構築と合流、共有欄の読み出しと tag、直接呼出と callPtr の回収を確認した。呼出の例は局所的な試験用関数を使う。任意の結果を返す呼出、複数の未処理の arm、共有値と任意個の所有根を同時に扱う保存、既存の検査から両規則を導くことは**未証明**。
+
 ## 段階 3 の範囲
 
 [Unpack](../../Yuta/Surface/WasmMemory/Unpack.lean) の table_unpack は、関数表の unpack 印に checkUnpack の裏付けがあり、成功した間接呼出が該当本体の実行に対応すれば Unpack を導く。さらに Deep.Check.locals が通り、局所 0 が宣言どおりの幅の生存箱を現世代で指せば、unpack_safe は違反を排除し、[unpack_run](../../Yuta/Surface/WasmMemory/Captures.lean) は先頭語を除く全欄を順番に返しヒープが変わらない実行の存在を示す。
 
-**未証明**なのは specialize が作る表と呼出先の対応、普通版と所有版をまたぐ CallSpec と Calls、末尾呼出と again の反復。特に target は公開入口の末尾で同じ入口引数を二つの所有引数に渡し得る。手書き IR でこの振り分けを確認した。入口前の箱は回収されないが、現在の木の分離条件には入らない。借用した部分木を重複して参照できる規則か、呼出側の分離証明が必要になる。Deep.save の復帰には arm がないため、継続固有の権限付与も別途必要になる。
+**未証明**なのは specialize が作る表と呼出先の対応、普通版と所有版をまたぐ CallSpec と Calls、末尾呼出と again の反復。特に target は公開入口の末尾で同じ入口引数を二つの所有引数に渡し得る。手書き IR でこの振り分けを確認した。入口前の木の重複は現在の Forest が許す。重複する全子孫が入口前であることを実際の呼出側から導く証明が必要になる。Deep.save の復帰には arm がないため、継続固有の権限付与も別途必要になる。
 
 ## 対応の範囲
 

@@ -4,19 +4,19 @@ open Pool
 
 variable {h t : Heap} {g : Grow} {xs : List Nat} {p : Nat}
 
-theorem make_sizes (e : make h true xs g = .ok t p) : t.sizes = h.sizes := by
-  have fresh : ∀ u q, alloc h xs.length g = .ok u q → u.sizes = h.sizes := by
+theorem make_layout (e : make h true xs g = .ok t p) : t.sizes = h.sizes ∧ t.start = h.start := by
+  have fresh : ∀ u q, alloc h xs.length g = .ok u q → u.sizes = h.sizes ∧ u.start = h.start := by
     intro u q d
     unfold alloc at d
     dsimp only at d
     split at d <;> try contradiction
     split at d <;> try contradiction
     split at d <;> cases d
-    rfl
+    exact ⟨rfl,rfl⟩
   unfold make at e
   split at e
   · next u q d =>
-      have eq : u.sizes = h.sizes := by
+      have eq : u.sizes = h.sizes ∧ u.start = h.start := by
         split at d
         · unfold spend at d
           split at d
@@ -26,12 +26,14 @@ theorem make_sizes (e : make h true xs g = .ok t p) : t.sizes = h.sizes := by
           unfold pop at d
           dsimp only at d
           repeat first | contradiction | split at d
-          cases d; rfl
+          cases d; exact ⟨rfl,rfl⟩
         · exact fresh _ _ d
       unfold write at e
       repeat first | contradiction | split at e
       cases e; exact eq
   · next _ bad => exact False.elim (bad t p e)
+
+theorem make_sizes (e : make h true xs g = .ok t p) : t.sizes = h.sizes := (make_layout e).1
 
 variable {s u : State} {ns : Bank} {c : Context} {api : Interface} {k l : List Task}
     {a b : Facts} {ts : Types} {mark : Label}
@@ -127,8 +129,32 @@ theorem transfer_bank (calls : Calls api c.invoke) (good : Good s.heap)
       (ds := ds) (r := r) (xs := args) auditOK
     refine ⟨[],rfl,?_⟩
     by_cases eq : u.heap = s.heap
-    · rw [eq]; exact ⟨back.filter _,rfl⟩
-    · exact drop_backed good back (ptr_return calls.unpack ne get ok eq)
+    · rw [eq]
+      simp only [update]
+      split
+      · exact ⟨back.filter _,trivial⟩
+      · exact ⟨back,trivial⟩
+    · have ret := ptr_return calls.unpack ne get ok eq
+      have ge : s.heap.entry ≤ s.val r := by
+        apply Nat.le_of_not_lt
+        intro lt
+        unfold call at ok
+        split at ok <;> try contradiction
+        next h ys e =>
+          have indirect : req.indirect = true := by
+            unfold request at get
+            split at get <;> cases get
+            rfl
+          have same := calls.unpack _ _ _ _ indirect e
+          subst h
+          cases ds with
+          | nil => contradiction
+          | cons d rest =>
+            simp only [release,assign_other ne,(assign_eq _ _ _).1,barrier,callPtr,reclaim,
+              lt,↓reduceIte,next] at ok
+            cases ok; contradiction
+      simp only [update,view,ge,↓reduceIte]
+      exact drop_backed good back ret
   | choose | endCase =>
     have same : ∀ w j, (arm c.info s w j).heap = s.heap := by intro w j; cases w <;> rfl
     refine ⟨[],rfl,?_⟩

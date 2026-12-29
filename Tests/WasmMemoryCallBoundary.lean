@@ -1,0 +1,80 @@
+import Yuta.Surface.WasmMemory.Branches
+import Yuta.Surface.WasmMemory.NoFault
+import Yuta.Surface.IRCheck
+open Surface.Wasm Memory Memory.Path Pool
+namespace CallBoundary
+
+-- The checked callee really is an unpack body. The abstract invoke below
+-- has no obligation in Calls to return the payload of that body.
+def owned := IR.Kind.data "T" true
+def fnTy := IR.Kind.clo "C"
+def callee : IR.Info := {
+  sig := {args := [fnTy,.num], captures := [owned], result := [owned],role := .closure}
+  locals := [(0,fnTy),(1,.num),(2,owned)],unpack := true}
+def unpack : Fn := ⟨2,1,3,[.set 2 (.load (.var 0) 8)],[.var 2]⟩
+def ty : Types := {defs := [("T",[[none]])], captures := #[some [some "T"]], info := {
+  cells := [(0,"T",0,2)],closures := [(1,0)], matchesData := [(3,"T")]
+  locals := [(0,owned),(1,fnTy),(2,owned),(3,.num)], calls := [(.var 1,callee.sig)]}}
+def clo : Body := ⟨0,0,4,[.set 0 (.make [.const 0,.const 42] (some "T")),
+  .set 1 (.make [.const 0,.var 0] none), .callPtr [2] (.var 1) [.const 0],
+  .set 3 (.tag (.var 2))],.give []⟩
+#guard (IR.Check.program [("T",[[.num]])] #[callee,ty.info] #[unpack,⟨0,0,4,clo.code,[]⟩]).isOk
+#guard checkUnpack unpack.plain callee.sig
+def bogus : Invoke := fun h _ => .ok (h,[(123,0)])
+def api : Interface := ⟨⟨fun _ _ => [],fun _ _ => [],fun _ _ _ => False⟩,
+  fun _ _ => True, fun ns _ _ => ns⟩
+theorem satisfies : Calls api bogus := by
+  constructor
+  · constructor
+    · intro s req t ys g e; cases e; exact ⟨g,.refl _⟩
+    · intros; simp [api]
+    · intro s req t ys p n g e live _; cases e; exact ⟨live,rfl,fun _ _ => rfl⟩
+  · intro h req t ys _ e; cases e; rfl
+  · intro h req t ys e; cases e; rfl
+  · intros; exact .inl ⟨_,_,rfl⟩
+  · intro h ns req t ys g back _ _ e; cases e; exact back
+#guard match localPlan ty 1 clo ⟨[],[]⟩ with
+  | .ok cert =>
+    let c : Path.Context := ⟨ty.info,cert.plan,bogus,{}⟩
+    let s : State := {heap := initial 1 0 cert.plan.sizes (fun _ => word 0)}
+    checkBody ty clo ⟨[],[]⟩ cert.plan 8 &&
+    match build s 0 [0,42] {} with
+    | .ok a => match build a 1 [0,a.val 0] {} with
+      | .ok b => match call c b [2] ⟨0,[(b.val 1,0),(0,0)],true⟩ (some 1) with
+        | .ok d => d.heap.head 2 == b.val 1 && match setExp c d 3 (.tag (.var 2)) with
+          | .error (.violation .bounds) => true
+          | _ => false
+        | _ => false
+      | _ => false
+    | _ => false
+  | _ => false
+-- A join destination needs a freshness check even for a scalar source.
+#guard match rename ty {roots := [(1,.cell "T")]} [1] [.var 2] with
+  | .ok b => b.roots.length == 1
+  | _ => false
+def cert : Certificate := match localPlan ty 1 clo ⟨[],[]⟩ with
+  | .ok d => d
+  | .error _ => ⟨[],⟨[]⟩,by simp,by simp⟩
+def ctx : Path.Context := ⟨ty.info,cert.plan,bogus,{}⟩
+def start : State := {heap := initial 1 0 cert.plan.sizes (fun _ => word 0)}
+def first := (build start 0 [0,42] {}).toOption.getD start
+def second := (build first 1 [0,first.val 0] {}).toOption.getD start
+def req : Request := ⟨0,[(second.val 1,second.gen 1),(0,0)],true⟩
+def released := (call ctx second [2] req (some 1)).toOption.getD start
+theorem accepted : localPlan ty 1 clo ⟨[],[]⟩ = .ok cert := by rfl
+theorem uniform : UniformSites ty clo ⟨[],[]⟩ ctx.plan := check_uniform (fuel := 9) rfl
+theorem good : Good start.heap := initial_good 1 0 cert.plan.sizes (fun _ => word 0) (by decide)
+theorem fails : Fails ctx clo start (.violation .bounds) := by
+  refine ⟨released, [.ins (.set 3 (.tag (.var 2))),.last (.give [])], ?_, .set rfl⟩
+  refine .cons (t := first) (.set rfl) ?_
+  refine .cons (t := second) (.set rfl) ?_
+  exact .cons (.indirect (req := req) rfl rfl) .nil
+theorem impossible (label : Label) (typed : Typing ty ctx api label) :
+    ¬ label {} (tasks (clo.code,clo.last)) (view start) [] := by
+  intro init
+  apply no_violation accepted rfl rfl uniform (populated_of_check (n := 8) rfl)
+    typed satisfies good rfl (ns := []) ⟨by simp,by simp⟩ (List.Subset.refl _) _ fails
+  intro a e
+  change Except.ok ({} : Facts) = Except.ok a at e
+  cases e; exact init
+end CallBoundary

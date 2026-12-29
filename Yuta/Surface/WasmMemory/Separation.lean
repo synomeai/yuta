@@ -23,22 +23,16 @@ theorem Roots.internal {defs u rs xs} (d : Roots defs u rs xs) : Internal xs := 
 
 theorem shared_apart {h : Heap} {a : Pool.Facts} {u : View} {defs ns}
     (good : Good h) (back : Backed h ns) (f : Forest defs u a ns) :
-    ∃ used, Roots defs u a.roots used ∧ (used.map Cell.ptr).Nodup ∧
+    ∃ used, Roots defs u a.roots used ∧ Linear u.entry used ∧
       ∀ x ∈ used, ∀ y ∈ ns, y.privateCell = false → Apart x.ptr x.width y.ptr y.width := by
-  obtain ⟨xs,ys,d,p⟩ := f
-  have nd := (p.map Cell.ptr).nodup_iff.mpr back.unique
-  rw [List.map_append] at nd
-  refine ⟨xs,d,nd.sublist (List.sublist_append_left _ _),?_⟩
+  obtain ⟨xs,d,sub,nd⟩ := f
+  refine ⟨xs,d,nd,?_⟩
   intro x m y n shared
-  have right : y ∈ ys := by
-    rcases List.mem_append.mp (p.mem_iff.mpr n) with l | r
-    · rw [d.internal _ l] at shared; contradiction
-    · exact r
   have ne : x.ptr ≠ y.ptr := by
     intro eq
-    have both := List.pairwise_append.mp nd
-    exact both.2.2 _ (List.mem_map_of_mem m) _ (List.mem_map_of_mem right) eq
-  obtain ⟨px,wx,_⟩ := (back.valid x (p.mem_iff.mp (List.mem_append_left _ m))).live
+    rw [← bank_unique back.unique (sub m) n eq,d.internal _ m] at shared
+    contradiction
+  obtain ⟨px,wx,_⟩ := (back.valid x (sub m)).live
   obtain ⟨py,wy,_⟩ := (back.valid y n).live
   rw [← wx,← wy]
   exact good.separate _ _ (by rwa [wx]) (by rwa [wy]) ne

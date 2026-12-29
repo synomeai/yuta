@@ -49,7 +49,7 @@ theorem typed : Typing ts c api Mark := by
     | start eq =>
       subst u
       constructor
-      · refine ⟨[x],[],?_,.refl _⟩
+      · refine ⟨[x],?_,List.Subset.refl _,by simp [Linear]⟩
         have tree : Tree ts.defs (view s).start (.cell "T") (view s |>.val 0) [x] :=
           .cell (key := "T") (defs := ts.defs) (x := x) (j := word 0) (payload := [word 42]) (row := [none])
             (rows := [[none]]) rfl rfl (by decide) rfl rfl (.skip .nil)
@@ -58,7 +58,7 @@ theorem typed : Typing ts c api Mark := by
       · intro bad; contradiction
     | done roots fields =>
       constructor
-      · refine ⟨[],_,?_,.refl _⟩
+      · refine ⟨[],?_,by simp,by simp [Linear]⟩
         rw [roots]; exact .nil
       · simp [fields]
       · trivial

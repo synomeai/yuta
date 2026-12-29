@@ -81,10 +81,12 @@ inductive Roots (defs : Shapes) (u : View) : List (Nat × Root) → Bank → Pro
       (current : ∀ x rest, xs = x::rest → x.gen = u.gen r)
       (tail : Roots defs u rs ys) : Roots defs u ((r,k)::rs) (xs ++ ys)
 
--- The spare part holds unopened children, pending projections and shared
--- records. A shared record may be referenced by many scalar names.
+-- The bank has one record per address. Only pre-entry occurrences can repeat.
+def Linear (entry : Nat) (xs : Bank) :=
+  xs.Pairwise fun x y => x.ptr ≠ y.ptr ∨ x.ptr < entry
+
 def Forest (defs : Shapes) (u : View) (a : Facts) (ns : Bank) :=
-  ∃ used spare, Roots defs u a.roots used ∧ (used ++ spare).Perm ns
+  ∃ used, Roots defs u a.roots used ∧ used ⊆ ns ∧ Linear u.entry used
 
 def ScalarBox (u : View) (ns : Bank) (r : Nat) :=
   u.val r < u.start ∨ ∃ x ∈ ns, Ref u r x ∧ x.privateCell = false
@@ -120,19 +122,28 @@ theorem Forest.get {defs u a ns r k} (forest : Forest defs u a ns)
     (m : a.roots.lookup r = some k) :
     ∃ xs, Tree defs u.start k (u.val r) xs ∧ xs ⊆ ns ∧
       ∀ x rest, xs = x::rest → x.gen = u.gen r := by
-  obtain ⟨_,_,t,perm⟩ := forest
+  obtain ⟨_,t,inc,_⟩ := forest
   obtain ⟨l₁,l₂,e,_⟩ := List.lookup_eq_some_iff.mp m
   obtain ⟨_,tr,sub,cur⟩ := t.get (r := r) (k := k) (by simp [e])
-  exact ⟨_,tr,fun _ h => perm.mem_iff.mp (List.mem_append_left _ (sub h)),cur⟩
+  exact ⟨_,tr,fun _ h => inc (sub h),cur⟩
 
 theorem forest_separate {h : Heap} {a : Facts} {u : View} {defs ns}
     (b : Backed h ns) (f : Forest defs u a ns) :
-    ∃ used, Roots defs u a.roots used ∧ (used.map Cell.ptr).Nodup ∧
+    ∃ used, Roots defs u a.roots used ∧ Linear u.entry used ∧
       ∀ x ∈ used, Resides h x := by
-  obtain ⟨xs,ys,d,p⟩ := f
-  have nd := (p.map Cell.ptr).nodup_iff.mpr b.unique
-  rw [List.map_append] at nd
-  exact ⟨xs,d,nd.sublist (List.sublist_append_left _ _),
-    fun x m => b.valid x (p.mem_iff.mp (List.mem_append_left _ m))⟩
+  obtain ⟨xs,d,sub,nd⟩ := f
+  exact ⟨xs,d,nd,fun x m => b.valid x (sub m)⟩
+
+theorem bank_unique {ns : Bank} (nd : (ns.map Cell.ptr).Nodup)
+    {x y : Cell} (m : x ∈ ns) (n : y ∈ ns) (eq : x.ptr = y.ptr) : x = y := by
+  induction ns with
+  | nil => contradiction
+  | cons z zs ih =>
+    obtain ⟨ne,tail⟩ := List.nodup_cons.mp nd
+    rcases List.mem_cons.mp m with rfl | a <;> rcases List.mem_cons.mp n with rfl | b
+    · rfl
+    · exact False.elim (ne (eq.symm ▸ List.mem_map_of_mem b))
+    · exact False.elim (ne (eq ▸ List.mem_map_of_mem a))
+    · exact ih tail a b
 
 end Surface.Wasm.Memory.Path
