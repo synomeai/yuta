@@ -1,3 +1,5 @@
+import Yuta.Surface.SyntaxEq
+import Yuta.Surface.LoadIndex
 import Yuta.Surface.Mates
 
 /-! Updating a state keeps the source index and the tail after the last match. -/
@@ -86,5 +88,75 @@ private def preserving (w : World) (k : String) (s : State) :=
   unfold change putEntries
   congr 1
   exact Subtype.ext ((same ..).trans w.bySource.property.symm)
+
+/-- Retry one declaration during diagnosis. A key can occur more than
+once, so replacing only the first match is not sufficient in general. -/
+private def replaceDecl (key : String) (d : FnDecl) (p : String × FnEntry) :=
+  if p.1 == key then (p.1,{p.2 with decl := d}) else p
+
+def retry (w : World) (key : String) (d : FnDecl) :=
+  {w with fns := w.fns.map (replaceDecl key d), bySource := ⟨_,rfl⟩}
+
+private def matchesDecl (x y : FnDecl) :=
+  SourceEq.pos x.pos y.pos && x.name == y.name && x.law == y.law &&
+    x.tparams == y.tparams && SourceEq.params x.params y.params &&
+    SourceEq.opt x.out y.out && SourceEq.opt x.body y.body
+
+private theorem matchesDecl_eq (x y) : matchesDecl x y = true ↔ x = y := by
+  have opt (a b) : SourceEq.opt a b = true ↔ a = b := by
+    cases a <;> cases b <;> simp [SourceEq.opt,SourceEq.syn_eq]
+  cases x; cases y
+  simp [matchesDecl,SourceEq.pos_eq,SourceEq.params_eq,opt,and_assoc]
+
+private def unchanged (w : World) (k : String) (d : FnDecl) :=
+  w.bySource.val.2.1.get.2.getD k 0 == 1 &&
+    (w.bySource.val.1 k).any fun e => matchesDecl e.decl d
+
+private theorem keep (xs : Entries) (k d)
+    (one : (xs.map Prod.fst).count k = 1)
+    (same : (xs.lookup k).any (fun e => matchesDecl e.decl d) = true) :
+    xs.map (replaceDecl k d) = xs := by
+  induction xs with
+  | nil => rfl
+  | cons p xs ih =>
+    rcases p with ⟨a,e⟩
+    by_cases eq : a = k
+    · subst a
+      simp [matchesDecl_eq] at same
+      simp at one
+      rw [List.map_cons,show replaceDecl k d (k,e) = (k,e) by simp [replaceDecl,← same]]
+      congr 1
+      conv => rhs; rw [← List.map_id xs]
+      apply List.map_congr_left
+      intro p hp
+      have ne : p.1 ≠ k := by
+        intro h
+        have mem : k ∈ xs.map Prod.fst := h ▸ List.mem_map_of_mem (f := Prod.fst) hp
+        exact (Nat.lt_irrefl _ (one ▸ List.count_pos_iff.mpr mem)).elim
+      simp [replaceDecl,ne]
+    · simp [eq] at one
+      simp [List.lookup_cons,show (k == a) = false by simp [Ne.symm eq]] at same
+      simp [replaceDecl,eq,show xs.map (replaceDecl k d) = xs from ih one same]
+
+private def retryFast (w : World) (k : String) (d : FnDecl) :=
+  if unchanged w k d then w else LoadIndex.functions (retry w k d)
+
+@[csimp] theorem retry_eq : @retry = @retryFast := by
+  funext w k d
+  unfold retryFast
+  split
+  · rename_i h
+    simp only [unchanged,w.bySource.property,sources,sourceIndex,Thunk.get,Names.get_count,
+      Bool.and_eq_true,beq_iff_eq] at h
+    have e := keep w.fns k d h.1 (by
+      have q := h.2
+      revert q; cases w.fns.lookup k <;> exact id)
+    let assign := fun xs => {w with fns := xs, bySource := ⟨_,rfl⟩}
+    change assign _ = w
+    rw [e]
+    unfold assign
+    rw [show (⟨_,rfl⟩ : {x // x = sources w.fns}) = w.bySource from Subtype.ext w.bySource.property.symm]
+    cases w; rfl
+  · rw [LoadIndex.functions_eq]
 
 end Surface.EntryState

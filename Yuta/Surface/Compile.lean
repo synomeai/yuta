@@ -1,6 +1,6 @@
 import Yuta.Surface.IRCheck
 import Yuta.Surface.Approval
-import Yuta.Surface.Fast
+import Yuta.Surface.Arithmetic
 import Yuta.Surface.Rows
 import Yuta.Surface.DeepCheck
 import Yuta.Surface.Pool
@@ -20,10 +20,10 @@ What comes out has only three kinds of code:
   becomes a tail call;
 - a function has to be kept in words: a closure.
 
-`intro` and `out` of `Surface.Fast` are here instructions instead of values. -/
+`Arithmetic.Digits` describes the numeric layouts used by these instructions. -/
 namespace Surface.Compile
 open UK2 Wasm
-open Fast (Shapes Digits Way Out Poly)
+open Arithmetic (Shapes Digits Way Out Poly)
 
 /-- How a value is laid out in words. Its size follows from it (`words`). -/
 inductive Ty where
@@ -157,7 +157,7 @@ structure Entry where
   body : Option Expr := none
   way : Option Way := none
   /-- What it gives for each value of its only argument. -/
-  table : Option (Array Fast.Value) := none
+  table : Option (Array Machine.Value) := none
   size : Nat := 0
   deriving Inhabited
 
@@ -255,7 +255,7 @@ def block (x : M α) : M (List Ins × α) := do
 
 /-! ### Types -/
 
-def kindOf (k : String) : M (Nat × Fast.Kind) := do
+def kindOf (k : String) : M (Nat × Arithmetic.Kind) := do
   let s := (← read).shapes
   match s.findIdx? (·.name == k) with
   | some t => return (t,(s.getD t default).kind)
@@ -425,7 +425,7 @@ def outWords : Out → Operand → M (List Operand)
 /-- A polynomial modulo how many results there are, in words. -/
 def callWay (w : Way) (xs : List Operand) : M Sym := do
   let size := w.out.size
-  let product := fun (m : List Fast.Var) => m.foldlM (fun r v => match v with
+  let product := fun (m : List Arithmetic.Var) => m.foldlM (fun r v => match v with
     | .arg i => bin .mul r (xs.getD i (.const 0)) | _ => throw "a way with an unknown") (Operand.const 1)
   let sum := do
     let mut n := Operand.const 0
@@ -612,10 +612,12 @@ def write (id : Nat) (sig : IR.Sig) (body : M (List Operand)) : M Unit :=
   writeResult id sig do return ((),← body)
 
 /-- A value that is known, as one that may not be. -/
-def constant : Nat → Ty → Fast.Value → M Sym
+def constant : Nat → Ty → Machine.Value → M Sym
   | 0,_,_ => throw tooDeep
-  | _+1,_,.num t n => return .dyn (.num t) [.const n]
-  | n+1,.pair a b,.pair x y => return .pair (← constant n a x) (← constant n b y)
+  | _+1,.num t,v => do
+    let some n := Arithmetic.number (← read).shapes t v | throw "not a number"
+    return .dyn (.num t) [.const n]
+  | n+1,.pair a b,.pair _ _ x y => return .pair (← constant n a x) (← constant n b y)
   | n+1,.data k args,.node _ j xs => do
     let fs ← fieldsOf k args j
     return .node (.data k args) j (← (fs.zip xs).mapM fun | (.inl s,_) => pure s | (.inr t,x) => constant n t x)
@@ -859,7 +861,7 @@ def global (depth : Nat) (i : Nat) (st : List Sym) : M Sym := do
   apply deep (row r (ds.map .var)) more
 
 /-- All results in words, when these are numbers that are known. -/
-def constants (depth : Nat) (r : Ty) (all : Array Fast.Value) : M (Option (Array (List Nat))) := do
+def constants (depth : Nat) (r : Ty) (all : Array Machine.Value) : M (Option (Array (List Nat))) := do
   let deep+1 := depth | throw tooDeep
   let mut out := #[]
   for v in all do
@@ -956,7 +958,7 @@ def branches (depth : Nat) (x : Sym) (r : Ty) (arm : Nat → List Sym → M Sym)
   | .dyn (.num t) [n] =>
     let .num _ cs := ((← read).shapes.getD t default).kind | throw "not a number"
     if let .const v := n then
-      let j := Fast.tagOf cs v
+      let j := Arithmetic.tagOf cs v
       return ← arm j (← outNum (← digitsAt t j) n)
     if cs.size == 1 then return ← arm 0 (← outNum (← digitsAt t 0) n)
     -- Which constructor: how many start at or below the number.
@@ -966,7 +968,7 @@ def branches (depth : Nat) (x : Sym) (r : Ty) (arm : Nat → List Sym → M Sym)
     several which (order.map fun (c,j) => do arm j (← outNum c n))
   | .dyn (.bytes t) [a,e] =>
     let .list end_ more byte there := ((← read).shapes.getD t default).kind | throw "not a list"
-    let fields := fun (n : Operand) (r : List Operand) => Fast.spread Sym.absent there [.dyn (.num byte) [n],.dyn (.bytes t) r]
+    let fields := fun (n : Operand) (r : List Operand) => Arithmetic.spread Sym.absent there [.dyn (.num byte) [n],.dyn (.bytes t) r]
     let exclusive ← alone (.bytes t)
     if a == .const 0 && e == .const 0 then return ← arm end_ []
     let first := (← get).next
@@ -1101,7 +1103,7 @@ def wordsAs (depth : Nat) (t : Ty) (x : Sym) : M (List Operand) := do
   | .bytes i,.node _ j xs => do
     let .list end_ _ byte there := ((← read).shapes.getD i default).kind | throw "not a list"
     if j == end_ then return [.const 0,.const 0]
-    let [b,rest] := Fast.gather there xs | throw "not a list"
+    let [b,rest] := Arithmetic.gather there xs | throw "not a list"
     let ws ← wordsAs deep t rest
     let b ← wordsAs deep (.num byte) b
     let ds ← freshes 2
@@ -1145,9 +1147,9 @@ end
 /-- The entries, the oldest first. -/
 def world (w : Surface.World) : Except String World := do
   let k := w.env.kernel
-  let s := Fast.shapes w
+  let s := Arithmetic.shapes w
   let items := k.module.items
-  let (m,es) ← Fast.entries s k.families items
+  let es ← Arithmetic.entries s k.families items
   let level := k.level.toList
   -- Constructor numbers are local to a family, starting at zero. Reserve zero
   -- even for an empty program (it also marks the end of a list of cells).
@@ -1155,21 +1157,12 @@ def world (w : Surface.World) : Except String World := do
   let dataStart := Wasm.dataStart count
   let empty : World := ⟨s,k.families,dataStart,#[],level⟩
   let mut out := #[]
-  for ((i,e),j) in (items.zip es.toList).reverse.zipIdx do
+  for ((i,e),j) in (items.zip es).reverse.zipIdx do
     -- What fills a hole can have no name.
     let n := ((level.find? (·.2 == j)).map (·.1)).getD s!"entry {j}"
     if !i.mode.live then out := out.push {name := n, live := false, body := i.body}; continue
     let (ty,_) ← (typeOf limit [] out.size i.ty).run {empty with entries := out} |>.run {}
-    let table := match e.value,e.way with
-      | .op o _ _,none =>
-        let run := (m.ops.getD o default).run
-        match ty with
-        | .fn (.num t) _ => match (s.getD t default).kind with
-          | .num n _ => (Array.range n).mapM fun i => run [.num t i]
-          | _ => none
-        | _ => none
-      | _,_ => none
-    out := out.push {name := n, ty, parameters := parameters i.ty, body := i.body, way := e.way, table, size := (i.body.map sizeE).getD 0}
+    out := out.push {name := n, ty, parameters := parameters i.ty, body := i.body, way := e.way, table := e.table, size := (i.body.map sizeE).getD 0}
   return {empty with entries := out}
 
 /-- Information needed for text input and output, in addition to the words.

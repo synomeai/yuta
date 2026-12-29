@@ -1,3 +1,4 @@
+import Yuta.Surface.EntryState
 import Yuta.Surface.Types
 import Yuta.Surface.Names
 
@@ -245,6 +246,22 @@ def fits (rest : World) (ks : List String) : M Bool := do
     if here.length != there.length then return false
   return true
 
+private def markTaken (w : World) (key : String) (f : FnInfo) :=
+  {w with bySource := ⟨_,rfl⟩, fns := w.fns.map fun (x,(old : FnEntry)) => (x,if x == key then {old with state := .done f} else old)}
+
+private def markState (w : World) (key : String) (f : FnInfo) :=
+  EntryState.change w key (.done f)
+
+@[csimp] theorem markTaken_eq : @markTaken = @markState := by
+  funext w key f
+  have same : (fun (x,old) => (x,if x == key then {old with state := State.done f} else old)) =
+      EntryState.put key (.done f) := by
+    funext p; rcases p with ⟨x,e⟩
+    simp only [EntryState.put]
+    split <;> rfl
+  unfold markTaken
+  exact congrArg (fun fn => {w with bySource := ⟨_,rfl⟩, fns := w.fns.map fn}) same
+
 /-- The function `key` of a module that fills nothing, as it was made there. At
 types that only the filler has, it is made there with these unknown. Without a
 result it has to be read again here. -/
@@ -271,7 +288,7 @@ def takeFn (e : Elaborator) (key base : String) (entry : FnEntry) : M (Option Fn
     if ← fits (w.rest.getD rest) [k] then throw m
     return none
   let some {state := .done f, ..} := (← get).fns.lookup k | return none
-  modify fun w => {w with bySource := ⟨_,rfl⟩, fns := w.fns.map fun (x,old) => (x,if x == key then {old with state := .done f} else old)}
+  modify fun w => markTaken w key f
   return some f
 
 end Surface
