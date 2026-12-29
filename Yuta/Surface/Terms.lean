@@ -1574,8 +1574,7 @@ partial def define (key base : String) (entry : FnEntry) : M FnInfo := do
   let body? := entry.decl.body
   let again := fun (r : Recovery) (b : Option Syn) (refusal : Refusal) => do
     let e : FnEntry := {entry with decl := {entry.decl with body := b}}
-    let put := fun ((k,f) : String × FnEntry) => if k == key then (k,{f with decl := e.decl}) else (k,f)
-    set {before with bySource := ⟨_,rfl⟩, fns := before.fns.map put, refusal}
+    set {EntryState.retry before key e.decl with refusal}
     let f ← recovering r (defined key base e)
     modify ({· with refusal := before.refusal})
     return f

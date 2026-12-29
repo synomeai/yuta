@@ -346,7 +346,7 @@ private def sharedGroup (w : World) (owner base : String) :=
     let rs := explore (fun k => if k == base then roots else next k) n {dList := roots} counts
     selectMates base rs (returning rs base)
 
-@[csimp] theorem sharedGroup_eq : @group = @sharedGroup := by
+theorem sharedGroup_eq : @group = @sharedGroup := by
   funext w owner base
   rw [← sparse_eq]
   simp only [indexedGroup,mates,index_eq,sharedGroup,ref_eq]
@@ -400,7 +400,7 @@ private theorem noCycle {next keys} (rank : Counts) (base : String)
 private def rankedGroup (w : World) (owner base : String) :=
   let get := w.bySource.val.1
   let next := references w.fillers owner get (fun k => (get k).isSome) sourceRefs
-  if w.bySource.val.2.1.get.1 ≥ 32 && w.bySource.val.2.2.get.any (fun rank =>
+  if w.bySource.val.2.1.get.1 ≥ 32 && w.bySource.val.2.2.1.get.any (fun rank =>
       (next base).all fun y => rank.getD y 0 < rank.getD base 0) then []
   else sharedGroup w owner base
 
@@ -413,7 +413,7 @@ theorem rankedGroup_eq : @group = @rankedGroup := by
     let get := w.bySource.val.1
     let keys := w.fns.map Prod.fst
     let next := references w.fillers owner get (fun k => (get k).isSome) sourceRefs
-    have cert : w.bySource.val.2.2.get = ordered get keys := by
+    have cert : w.bySource.val.2.2.1.get = ordered get keys := by
       simp only [get,keys,w.bySource.property,sources,sourceIndex,Thunk.get]
     rw [cert] at hit
     cases he : ordered get keys with
@@ -427,5 +427,21 @@ theorem rankedGroup_eq : @group = @rankedGroup := by
       rw [← sparse_eq]
       simpa only [indexedGroup,index_eq,next,get,keys,funext (ref_eq w owner)] using e
   · exact congrFun (congrFun (congrFun sharedGroup_eq w) owner) base
+
+/-- A plain list lookup would make checking all the edges quadratic.
+Reserve ranking for the index installed when loading the declarations. -/
+private def chooseGroup (w : World) (owner base : String) :=
+  let answer : Bool → {xs // group w owner base = xs} := fun indexed =>
+    if indexed then ⟨rankedGroup w owner base,by rw [rankedGroup_eq]⟩
+    else ⟨sharedGroup w owner base,by rw [sharedGroup_eq]⟩
+  (Quot.lift answer (by
+    intro a b _
+    exact Subtype.ext ((answer a).property.symm.trans (answer b).property))
+    w.bySource.val.2.2.2).val
+
+@[csimp] theorem chooseGroup_eq : @group = @chooseGroup := by
+  funext w owner base
+  unfold chooseGroup
+  exact Subtype.property _
 
 end Surface.Names
