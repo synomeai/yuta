@@ -43,7 +43,7 @@ def test (w : World) (ks : List String) :=
   check w (Names.counts ks) (Names.index w.fns)
 
 def message (what : String) (g : Entry) :=
-  s!"{what} uses the law {short g.name}, which gives a value: another proof could give another one. Only an equation can be used from a law; write {short g.name} with fn to use what it gives"
+  s!"{what} uses the law {short g.name}, which gives a value. For a fact needed by a function, write {short g.name} with fn to use what it gives"
 
 /-- One mentioned name needs at most one function lookup. -/
 private def first (w : World) (ks : List String) : Option Entry :=

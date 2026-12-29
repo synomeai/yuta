@@ -7,7 +7,7 @@ apart. -/
 namespace Tests.SourceGaps
 open Surface UK2 UK2.Expr
 
-def head := "Library M { data N { Z; S(N); } data B { T; F; } type R { K; } data L[A] { E; C(A, L[A]); } "
+def head := "Spec M { data N { Z; S(N); } data B { T; F; } type R { K; } data L[A] { E; C(A, L[A]); } "
 
 def passes (kernel source : String) : IO Bool := do
   let all ← IO.ofExcept (parse "kernel" (head ++ kernel ++ " }"))
@@ -33,7 +33,7 @@ def talk (say : String) := "data W { W(N -> N); } fn get(t: W, n: N): N { match 
   fn ask(q: N, k: N -> W): W { W(fn(h) { match h { Z => q; S(r) => get(k(r), r); } }) }
   fn one(r: N): W { W(fn(h) { r }) } fn say(b: N): W { ask(b, fn(r) { " ++ say ++ " }) }"
 
-def empty := "data V { } fn boom(h: N -> V): V { h(Z) } law lie(h: N -> V): Z == S(Z) { match h(Z) { } } "
+def empty := "data V { } fn boom(h: N -> V): V { h(Z) } fn lie(h: N -> V): Z == S(Z) { match h(Z) { } } "
 
 def inner := "at0(fn(y) { match y { Z => Z; S(k) => match h(fn(x) { match x { Z => k; S(j) => j; } }) { Z => Z; S(i) => i; }; } })"
 /-- What `h` answers is unknown, so it is opened while the outer function is read. -/
@@ -63,7 +63,7 @@ def trials : List (String × Bool × String × String) := [
   ("let of another type, used",true,"fn f(n: N): N { n }","fn f(n: N): N { let e: B = n; e }"),
   ("resource dropped",true,"fn f(r: R, n: N): N { match r { K => n; } }","fn f(r: R, n: N): N { n }"),
   ("resource used twice",true,"fn f(r: R): (R, R) { match r { K => (K, K); } }","fn f(r: R): (R, R) { (r, r) }"),
-  ("proof of a law",false,"law f(n: N): n == n { refl }","law f(n: N): n == n { match n { } }"),
+  ("proof of a law",true,"} Proof ByM : M { law f(n: N): n == n { refl }","} Proof ByM : M { law f(n: N): n == n { match n { } }"),
   ("wrong rewrite",false,"fn f(n: N, e: n == Z): N { n }","fn f(n: N, e: n == Z): N { rewrite e; n }"),
   ("rewrite the wrong way",true,at_ ++ "{ rewrite e; p }",at_ ++ "{ rewrite <- e; p }"),
   ("a reply",false,talk "match r { Z => one(b); S(k) => one(k); }",talk "match r { Z => one(b); S(k) => one(k); }"),
@@ -130,7 +130,7 @@ def swapRows (w : World) : World :=
 and declarations made at an unknown type. -/
 def tables : IO Unit := do
   let src := head ++ "fn app[A](a: L[A], b: L[A]): L[A] { match a { E => b; C(x, r) => C(x, app(r, b)); } }
-    law end_[A](a: L[A]): app(a, E) == a { match a { E => refl; C(x, r) => { rewrite end_(r); refl } } }
+    } Proof ByM : M { law end_[A](a: L[A]): app(a, E) == a { match a { E => refl; C(x, r) => { rewrite end_(r); refl } } }
     fn g[A](p: A): A { p } fn h(r: R): R { g(r) } fn i(n: N): N { g(n) } }"
   let all ← IO.ofExcept (parse "kernel" src)
   let b ← IO.ofExcept (build all)
@@ -139,23 +139,23 @@ def tables : IO Unit := do
   let flip := {b.world with insts := b.world.insts.map fun i => {i with info := !i.info}}
   say "whether a type is information, in the table" (Reread.compare all flip)
   for (ms,key,w) in b.trials do
-    unless key == "M.end_" do continue
+    unless key == "ByM.end_" do continue
     say "another function under the same name, at an unknown type" (Reread.compare ms (swapApp w) (some key))
     say "other constructors at an unknown type" (Reread.compare ms (swapRows w) (some key))
 
 /-- A law proved at an unknown type, about a function that is another one there. -/
 def unknown : IO Unit := do
-  let program := fun app => head ++ "fn app[A](a: L[A], b: L[A]): L[A] " ++ app ++ " law same[A](a: L[A]): app(a, E) == a { match a { E => refl; C(x, r) => { rewrite same(r); refl } } } }"
+  let program := fun app => head ++ "fn app[A](a: L[A], b: L[A]): L[A] " ++ app ++ " } Proof ByM : M { law same[A](a: L[A]): app(a, E) == a { match a { E => refl; C(x, r) => { rewrite same(r); refl } } } }"
   let written ← IO.ofExcept (parse "kernel" (program "{ match a { E => b; C(x, r) => C(x, app(r, b)); } }"))
   let made ← IO.ofExcept (parse "kernel" ((program "{ a }").replace "{ rewrite same(r); refl }" "refl"))
   let b ← IO.ofExcept (build made)
   for (_,key,w) in b.trials do
-    if key == "M.same" then
+    if key == "ByM.same" then
       tell "a law about another function, at an unknown type" true !(Reread.compare written w (some key)).isOk
 
 /-- A match on a type without known constructors has no cases to compare. -/
 def hidden : IO Unit := do
-  let program := fun body => "Spec H { data N { Z; S(N); } data T; } Library U { use H; fn f(t: T, n: N): N { " ++ body ++ " } }"
+  let program := fun body => "Spec H { data N { Z; S(N); } data T; } Spec U { use H; fn f(t: T, n: N): N { " ++ body ++ " } }"
   let made ← IO.ofExcept (parse "kernel" (program "n"))
   let written ← IO.ofExcept (parse "kernel" (program "match t { x => S(n); Z => n; }"))
   let b ← IO.ofExcept (build made)
@@ -187,7 +187,7 @@ def taken : IO Unit := do
   for program in ["law some(n: N): (m: N, m == m) { (n, refl) } fn f(n: N): N { let (m, e) = some(n); m } }",
       "law some(index a: N, index b: N, e: S(a) == S(b), n: N): (m: N, a == b) { (n, match e { refl => refl; }) }
         fn f(n: N): N { let (m, e) = some(Z, Z, refl, n); m } }"] do
-    let all ← IO.ofExcept (parse "kernel" (head ++ program))
+    let all ← IO.ofExcept (parse "kernel" (head ++ "} Proof ByM : M { " ++ program))
     let told := match build all with | .error e => ((toString e).splitOn "which gives a value").length == 2 | .ok _ => false
     tell "a function takes a value from a law" true told
 
@@ -207,7 +207,7 @@ def names : IO Unit := do
   for x in ["absurd", "inject"] do
     for text in [s!"fn {x}(n: N): N \{ n } fn g(n: N): N \{ {x}(n) }",s!"fn f({x}: N): N \{ {x} }"] do
       discard <| IO.ofExcept (parse "names" (head ++ text ++ " }") >>= build)
-    if ((parse "names" (head ++ s!"law l(h: Z == S(Z)): T == F \{ {x}(h) }" ++ " }")) >>= build).isOk then
+    if ((parse "names" (head ++ "} Proof ByM : M { " ++ s!"law l(h: Z == S(Z)): T == F \{ {x}(h) }" ++ " }")) >>= build).isOk then
       throw (IO.userError s!"{x} is known without a declaration")
   IO.println "names with type arguments, reserved names: as expected"
 

@@ -48,7 +48,7 @@ def swap (builder : Builder) : Err Bool := do
   let a ← parse "C3" (injected "")
   let c ← parse "C3" changed
   let d ← Surface.certify builder c
-  return (Reread.everything a d.val).isOk && (← d.val.world.run "M.one" []) == "S(Z)" &&
+  return !(Reread.everything a d.val).isOk && (← d.val.world.run "M.one" []) == "S(Z)" &&
     (basis? d.val.world.env.kernel (parts d.val.world (← d.val.world.written a)) (← d.val.world.written a)).isNone &&
     (mixed? d.val.world (← d.val.world.written a)).isNone
 
@@ -72,10 +72,12 @@ def general (text : String) : Err Bool := do
 #guard (general small).toOption == some true
 #guard (general nested).toOption == some true
 
-def renamed := "Library Renamed { data T { A; B(T); }
+def renamed := "Spec Renamed { data T { A; B(T); }
   fn apply_(g: (item: T) -> T, val: T): T { g(val) }
   fn go(arg: T): T { apply_(fn(inner) { inner }, arg) }
   law pair(index left: T, index right: T, proof: B(left) == B(right), value: T):
+    (z: T, left == right); }
+Proof ByRenamed : Renamed {  law pair(index left: T, index right: T, proof: B(left) == B(right), value: T):
     (z: T, left == right) { (value, match proof { refl => refl; }) } }"
 #guard (general renamed).toOption == some true
 #guard (general changed).toOption == some true
@@ -143,8 +145,8 @@ theorem concrete (a : List Module) (p q r i : Pos) :
         let d := c.world.env.kernel
         unless (Reread.entry? d p g).isSome do throw (.userError s!"no entry: {g.key}")
         resolved := resolved+1
-  unless totalKeys == 190 && specialized == 29 && aliases == 33 && new == 17 && resolved == 136 && generic == 23 && laws == 54 && fns == 105 do
-    throw (.userError "the set of tested declarations changed")
+  unless totalKeys == 245 && specialized == 29 && aliases == 88 && new == 17 && resolved == 136 && generic == 23 && laws == 54 && fns == 105 do
+    throw (.userError s!"検査した宣言が変わった {totalKeys} {specialized} {aliases} {new} {resolved} {generic} {laws} {fns}")
   IO.println s!"{old} -> {new} of {examples.length}, {fns} functions, {laws} laws, {generic} generic, {resolved} linked"
   IO.println s!"{totalKeys} linked keys, {specialized} specializations, {aliases} aliases"
 

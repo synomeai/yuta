@@ -140,6 +140,8 @@ structure Cell where
   depth : Nat
   value : Thunk Body
   type : Thunk Body
+  /-- Only values need an exact flag. Types may conservatively request a lift. -/
+  exactValue : value.get.closed = within 0 value.get.term
 
 def Cell.val (c : Cell) := c.value.get.term
 def Cell.ty (c : Cell) := c.type.get.term
@@ -153,7 +155,9 @@ theorem raiseIs (n t) : raise n t = lift n t := by
   · rfl
 
 def Body.make (x : Expr) : Body := if h : within 0 x = true then ⟨x,true,fun _ => h⟩ else ⟨x,false,fun e => nomatch e⟩
-def Cell.make (d : Nat) (x a : Thunk Expr) : Cell := ⟨d,.mk fun _ => .make x.get,.mk fun _ => .make a.get⟩
+def Cell.make (d : Nat) (x a : Thunk Expr) : Cell := ⟨d,.mk fun _ => .make x.get,.mk fun _ => .make a.get,by
+  change (Body.make x.get).closed = within 0 (Body.make x.get).term
+  unfold Body.make; split <;> simp_all⟩
 theorem Cell.makeIs (d x a) : (make d x a).depth = d ∧ (make d x a).val = x.get ∧ (make d x a).ty = a.get := by
   have h : ∀ x, (Body.make x).term = x := by intro x; unfold Body.make; split <;> rfl
   exact ⟨rfl,h _,h _⟩
@@ -187,7 +191,7 @@ structure Known (D : Fams) (S : Scope) where
 def Known.empty : Known D {} := ⟨[],0,rfl,.nil,fun _ _ h => by simp at h⟩
 
 def Known.bind (ok : Ready D.sig) (k : Known D S) (b : Binder) (u : TypeOf D.sig S.ctx b.ty) : Known D (S.bind b) where
-  cells := ⟨k.depth+1,.pure ⟨.var 0,false,fun e => nomatch e⟩,.pure ⟨raise 1 b.ty,false,fun e => nomatch e⟩⟩::k.cells
+  cells := ⟨k.depth+1,.pure ⟨.var 0,false,fun e => nomatch e⟩,.pure ⟨raise 1 b.ty,false,fun e => nomatch e⟩,rfl⟩::k.cells
   depth := k.depth+1
   length := by simp [Scope.bind,k.length]
   formed := formedOn k.formed u
@@ -275,8 +279,9 @@ private def Cell.checked (n : Nat) (x a : Thunk Expr) (_j : Types D.sig g x.get 
 
 private def Cell.typed (n : Nat) (x a : Thunk Expr) (j : Types D.sig g x.get a.get) : Cell :=
   if h : g = [] then
-    ⟨n,.mk fun _ => ⟨x.get,true,fun _ => closedOfTyped (d := D.sig) (a := a.get) (h ▸ j)⟩,.mk fun _ => .make a.get⟩
-  else ⟨n,.mk fun _ => Body.checked x.get,.mk fun _ => .make a.get⟩
+    ⟨n,.mk fun _ => ⟨x.get,true,fun _ => closedOfTyped (d := D.sig) (a := a.get) (h ▸ j)⟩,.mk fun _ => .make a.get,
+      (closedOfTyped (d := D.sig) (x := x.get) (a := a.get) (h ▸ j)).symm⟩
+  else ⟨n,.mk fun _ => Body.checked x.get,.mk fun _ => .make a.get,closedBody_eq x.get⟩
 
 @[csimp] theorem Cell.checked_eq : @Cell.checked = @Cell.typed := by
   funext D g n x a j
@@ -322,7 +327,7 @@ def Known.put (k : Known D S) {m : Mode} {x a : Expr} (j : Types D.sig S.ctx x a
 /-- The cells say what `s` says, among `n` entries without a body. -/
 def Reads (s : Sub) (cells : List Cell) (n : Nat) : Prop := ∀ i c, cells[i]? = some c → c.depth ≤ n ∧ s i = lift (n-c.depth) c.val
 
-def Cell.fresh (n : Nat) : Cell := ⟨n+1,.pure ⟨.var 0,false,fun e => nomatch e⟩,.pure ⟨.univ 0,false,fun e => nomatch e⟩⟩
+def Cell.fresh (n : Nat) : Cell := ⟨n+1,.pure ⟨.var 0,false,fun e => nomatch e⟩,.pure ⟨.univ 0,false,fun e => nomatch e⟩,rfl⟩
 
 theorem Reads.bind {s cells n} (h : Reads s cells n) : Reads (up s) (.fresh n::cells) (n+1) := by
   intro i c e
@@ -1145,15 +1150,151 @@ private def saveBody (n : Known D S) (i : Item) (h : ItemOK D S i)
     (r : Types D.sig S.ctx x a) (j : TypeOf D.sig S.ctx a) : Step D S i :=
   .yes h (S.put i.mode x) (by simp only [Scope.add,e,p]) (n.put r j)
 
+/-- Lifting the ambient context preserves the closedness test under binders. -/
+private theorem withinLift (n k : Nat) (t : Expr) :
+    within (k+n) (lift n t) = within k t := by
+  let f := fun (d i : Nat) => Expr.var (i+n+d)
+  suffices ∀ d, d ≤ k → within (k+n) (mapVars f d t) = within k t from this 0 (Nat.zero_le _)
+  induction t using Expr.rec (motive_2 := fun xs => ∀ k d, d ≤ k →
+      withinAll (k+n) (xs.map (mapVars f d)) = withinAll k xs) generalizing k with
+  | var i =>
+    try intro d h
+    rw [mapVars]
+    split <;> simp [f,within] <;> omega
+  | _ =>
+    try intro d h
+    simp only [mapVars,within,withinAll,List.map_nil,List.map_cons,
+      Nat.add_right_comm _ n 1,Nat.add_right_comm _ n 2]
+    <;> simp_all
+
+private def underBinder (p : Nat → Bool) : Nat → Bool
+  | 0 => true
+  | i+1 => p i
+
+private def assign (p : Nat → Bool) (v : Bool) : Nat → Bool
+  | 0 => v
+  | i+1 => p i
+
+mutual
+/-- Follow place on the written term, substituting closedness bits for bodies. -/
+private def closedPlace (p : Nat → Bool) : Expr → Bool
+  | .var i => p i
+  | .global _ | .univ _ => true
+  | .lam _ _ a e | .pi _ _ a e | .sigma _ _ a e =>
+    closedPlace p a && closedPlace (underBinder p) e
+  | .app (.lam _ _ _ e) x => closedPlace (assign p (closedPlace p x)) e
+  | .app f x => closedPlace p f && closedPlace p x
+  | .pack a x y => closedPlace p a && closedPlace p x && closedPlace p y
+  | .split x m t =>
+    closedPlace p x && closedPlace (underBinder p) m && closedPlace (underBinder (underBinder p)) t
+  | .fam _ xs | .intro _ _ xs => closedEach p xs
+  | .elim _ _ m bs x => closedPlace p m && closedEach p bs && closedPlace p x
+private def closedEach (p : Nat → Bool) : List Expr → Bool
+  | [] => true
+  | x::xs => closedPlace p x && closedEach p xs
+end
+
+private theorem closedPlace_eq (s : Sub) (t : Expr) : ∀ k p, (∀ i, p i = within k (s i)) →
+    closedPlace p t = within k (place s t) := by
+  have bind {s : Sub} {k p} (h : ∀ i, p i = within k (s i)) :
+      ∀ i, underBinder p i = within (k+1) (up s i) := by
+    intro i
+    cases i <;> simp [underBinder,up,within,withinLift,h]
+  induction s,t using place.induct (motive_2 := fun s xs => ∀ k p, (∀ i, p i = within k (s i)) →
+    closedEach p xs = withinAll k (placeAll s xs)) with
+  | case1 => intro k p h; rw [place,closedPlace,h]
+  | case2 | case3 | case14 => intros; rfl
+  | case4 _ _ _ _ _ a b | case5 _ _ _ _ _ a b | case6 _ _ _ _ _ a b =>
+    intro k p h; rw [place,closedPlace,within,a _ _ h,b _ _ (bind h)]
+  | case7 _ _ _ _ _ _ a b =>
+    intro k p h; rw [place,closedPlace,a _ _ h]
+    apply b
+    intro i; cases i <;> simp [assign,put,h]
+  | case8 _ _ _ no a b =>
+    intro k p h; rw [place,closedPlace,within,a _ _ h,b _ _ h] <;> exact no
+  | case9 _ _ _ _ a b c =>
+    intro k p h; rw [place,closedPlace,within,a _ _ h,b _ _ h,c _ _ h]
+  | case10 _ _ _ _ a b c =>
+    intro k p h; rw [place,closedPlace,within,a _ _ h,b _ _ (bind h),c _ _ (bind (bind h))]
+  | case11 _ _ _ a | case12 _ _ _ _ a =>
+    intro k p h; rw [place,closedPlace,within,a _ _ h]
+  | case13 _ _ _ _ _ _ a b c =>
+    intro k p h; rw [place,closedPlace,within,a _ _ h,b _ _ h,c _ _ h]
+  | case15 _ _ _ a b =>
+    rename_i h; rw [placeAll,closedEach,withinAll,a _ _ h,b _ _ h]
+
+private def Known.closedAt (n : Known D S) (i : Nat) : Bool :=
+  match n.cells[i]? with
+  | some c => c.value.get.closed
+  | none => closedBody (S.sub i)
+
+private theorem Known.closedAt_eq (n : Known D S) (i : Nat) :
+    n.closedAt i = within 0 (S.sub i) := by
+  unfold closedAt
+  split
+  · rename_i c h
+    rw [(n.typed i c h).2.1, Cell.atIs, c.exactValue]
+    change within 0 c.val = within 0 (lift (n.depth-c.depth) c.val)
+    apply Bool.eq_iff_iff.mpr
+    constructor
+    · intro h; rwa [closedLift h]
+    · intro h
+      rw [← withinLift (n.depth-c.depth) 0 c.val, ← required_le]
+      exact Nat.le_trans ((required_le _ _).mpr h) (Nat.zero_le _)
+  · exact closedBody_eq _
+
+open IdleTest in
+/-- A shared source may itself be a large DAG. Keep the original table path for it. -/
+private def Known.closedSource (n : Known D S) (t x : Expr) : Bool :=
+  if fastVisit 0 0 (budget+2) t == 1 then closedBody x else closedPlace n.closedAt t
+
+private theorem Known.closedSource_eq (n : Known D S) (t x : Expr) (p : x = S.at_ t) :
+    n.closedSource t x = within 0 x := by
+  unfold closedSource
+  split
+  · exact closedBody_eq x
+  · rw [p]; exact closedPlace_eq S.sub t 0 n.closedAt n.closedAt_eq
+
+private def Known.sourceCell (n : Known D S) (t : Expr) (x a : Thunk Expr)
+    (p : x.get = S.at_ t) : Cell :=
+  have h : n.closedSource t x.get = within 0 x.get :=
+    n.closedSource_eq t x.get p
+  ⟨n.depth,.mk fun _ => ⟨x.get,n.closedSource t x.get,fun u => h.symm.trans u⟩,
+    .mk fun _ => .make a.get,h⟩
+
+private theorem Known.sourceCell_eq (n : Known D S) (t : Expr) (x a : Thunk Expr)
+    (p : x.get = S.at_ t) : n.sourceCell t x a p = Cell.make n.depth x a := by
+  simp only [sourceCell, Cell.make]
+  congr 1
+  apply Thunk.ext
+  have h : n.closedSource t x.get = within 0 x.get := n.closedSource_eq t x.get p
+  by_cases z : within 0 x.get = true <;> simp [Thunk.get] at h z <;> simp [Thunk.get,Body.make,z,h]
+
+private def Known.putSource (n : Known D S) {m : Mode} (t : Expr) {x a : Thunk Expr}
+    (p : x.get = S.at_ t) (j : Types D.sig S.ctx x.get a.get) (u : TypeOf D.sig S.ctx a.get) :
+    Known D ⟨m::S.names,S.ctx,OneContext.putLazy S.sub x⟩ where
+  cells := n.sourceCell t x a p :: n.cells
+  depth := n.depth
+  length := by simp [n.length]
+  formed := n.formed
+  typed := by
+    rw [sourceCell_eq]
+    exact (n.putLazy (m := m) (x := x) (a := a) j u).typed
+
+private theorem Known.putSource_eq (n : Known D S) {m : Mode} (t : Expr) {x a : Thunk Expr}
+    (p : x.get = S.at_ t) (j : Types D.sig S.ctx x.get a.get) (u : TypeOf D.sig S.ctx a.get) :
+    n.putSource (m := m) t (x := x) (a := a) p j u = n.putLazy (x := x) (a := a) j u := by
+  simp [putSource,sourceCell_eq,putLazy,Cell.checked]
+
 private def delayBody (n : Known D S) (i : Item) (h : ItemOK D S i)
     (t x a : Expr) (e : i.body = some t) (p : x = S.at_ t)
     (r : Types D.sig S.ctx x a) (j : TypeOf D.sig S.ctx a) : Step D S i :=
-  if n.depth != 0 && nestedRedex t then
-    let v := Thunk.mk fun _ => n.place t
-    have q : v.get = S.at_ t := n.placeIs t
+  if n.depth != 0 then
+    let v := if nestedRedex t then Thunk.mk fun _ => n.place t else Thunk.pure x
+    have q : v.get = S.at_ t := by unfold v; split; exact n.placeIs t; exact p
     .yes h ⟨i.mode::S.names,S.ctx,putLazy S.sub v⟩
       (by simp only [Scope.add,e,putLazyIs,q]; rfl)
-      (n.putLazy (x := v) (a := .pure a) ((p.trans q.symm) ▸ r) j)
+      (n.putSource t (x := v) (a := .pure a) q ((p.trans q.symm) ▸ r) j)
   else saveBody n i h t x a e p r j
 
 @[csimp] theorem saveBody_eq : @saveBody = @delayBody := by
@@ -1163,10 +1304,12 @@ private def delayBody (n : Known D S) (i : Item) (h : ItemOK D S i)
   · have same {T R : Scope} (q : T = S.add i) (u : R = S.add i) (k : Known D T) (l : Known D R)
         (c : k.cells = l.cells) (d : k.depth = l.depth) : Step.yes h T q k = Step.yes h R u l := by
       cases q; cases u; cases k; cases l; simp_all
+    dsimp only
+    erw [Known.putSource_eq]
     unfold saveBody
     apply same
-    · have eq : (Thunk.mk fun _ => n.place t) = Thunk.pure x :=
-        Thunk.ext ((n.placeIs t).trans p.symm)
+    · have eq : (if nestedRedex t then Thunk.mk fun _ => n.place t else Thunk.pure x) = Thunk.pure x := by
+        split; exact Thunk.ext ((n.placeIs t).trans p.symm); rfl
       simp [Known.put, Known.putLazy, Cell.checked, eq]
     · simp [Known.put, Known.putLazy]
   · rfl

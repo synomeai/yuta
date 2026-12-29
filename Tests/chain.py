@@ -6,9 +6,10 @@ import tempfile
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 BIN = ROOT / ".lake/build/bin/yuta"
 
-CHAIN = """Library Chain {
+CHAIN = """Spec Chain {
   data Nat { Z; S(Nat); }
   fn add(a: Nat, b: Nat): Nat { match a { Z => b; S(k) => S(add(k, b)); } }
+} Proof ByChain : Chain {
   law l0(a: Nat): add(a, Z) == a { match a { Z => refl; S(k) => rewrite l0(k); refl; } }
 """
 PAIR = """  fn even(n: N): B { match n { Z => T; S(k) => odd(k); } }
@@ -18,7 +19,7 @@ TRIPLE = """  fn red(n: N): B { match n { Z => T; S(k) => green(k); } }
   fn green(n: N): B { match n { Z => F; S(k) => blue(k); } }
   fn blue(n: N): B { match n { Z => F; S(k) => red(k); } }
 """
-BASE = """Library Cycle {
+BASE = """Spec Cycle {
   data N { Z; S(N); }
   data B { T; F; }
 """

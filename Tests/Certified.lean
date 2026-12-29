@@ -41,12 +41,13 @@ def linked (text : String) (m f : String) : Option Bool := do
 
 /-- Data, data with a type argument, functions that call each other and a law
 about them. `two` and `lengths` have no parameters, so they have values. -/
-def small : String := "Library M { data N { Z; S(N); } data List[T] { Nil; Cons(T, List[T]); }
+def small : String := "Spec M { data N { Z; S(N); } data List[T] { Nil; Cons(T, List[T]); }
   fn add(reuse a: N, reuse b: N): N { match a { Z => b; S(k) => S(add(k, b)); } }
   fn length(l: List[N]): N { match l { Nil => Z; Cons(x, r) => add(S(Z), length(r)); } }
   fn two: N { add(S(Z), S(Z)) }
   fn lengths: N { match two { Z => Z; S(k) => length(Cons(k, Cons(two, Nil))); } }
-  law zero(a: N): add(a, Z) == a { match a { Z => refl; S(k) => { rewrite zero(k); refl } } } }"
+  law zero(a: N): add(a, Z) == a; }
+Proof ByM : M {  law zero(a: N): add(a, Z) == a { match a { Z => refl; S(k) => { rewrite zero(k); refl } } } }"
 
 def isTwo : Meaning.Val → Bool | .con "S" [.con "S" [.con "Z" []]] => true | _ => false
 
@@ -70,7 +71,7 @@ def totals (text : String) (fs : List (String × String)) : Option (List (Option
 
 /-- Both calls are needed. The inner one keeps the first parameter by name.
 Check the actual plan entry and supply closed arguments to the theorem. -/
-def lex : String := "Library M { data N { Z; S(N); }
+def lex : String := "Spec M { data N { Z; S(N); }
   fn ack(m: N, n: N): N { match m { Z => S(n); S(j) => match n {
     Z => ack(j, S(Z)); S(k) => ack(j, ack(m, k)); }; } }
   fn one: N { S(Z) } }"
@@ -78,7 +79,7 @@ def lex : String := "Library M { data N { Z; S(N); }
 #guard ((load lex).bind fun x => x.certified?.map fun ⟨h⟩ =>
   (applied? h "M" "ack" ["one","one"]).isSome) == some true
 /-- Both nested projections are read, including the dependent result. -/
-def nested : String := "Library M { data N { Z; S(N); }
+def nested : String := "Spec M { data N { Z; S(N); }
   data V(n: N) { E: V(Z); C(index n: N, N, V(n)): V(S(n)); }
   fn second(index n: N, v: V(S(S(n)))): N { match v { C(m,x,C(k,y,r)) => y; } }
   fn rest(index n: N, v: V(S(S(n)))): V(n) { match v { C(m,x,C(k,y,r)) => r; } }
@@ -97,7 +98,7 @@ def nested : String := "Library M { data N { Z; S(N); }
 
 /-- What is not structural is outside of the plan, also where `yuta` accepts it:
 a function that is a parameter is called, and an argument is put together again. -/
-def outside : String := "Library M { data N { Z; S(N); }
+def outside : String := "Spec M { data N { Z; S(N); }
   fn at(f: (n: N) -> N, n: N): N { f(n) }
   fn half(reuse n: N): N { match n { Z => Z; S(k) => match k { Z => Z; S(j) => S(half(j)); } } }
   fn again(reuse n: N): N { match n { Z => Z; S(k) => match k { Z => Z; S(j) => again(S(j)); } } }
@@ -105,7 +106,7 @@ def outside : String := "Library M { data N { Z; S(N); }
 #guard (totals outside (["at","half","again","after"].map ("M",·))).map (·.map (·.isSome)) == some [false,true,false,false]
 
 /-- An anonymous function checked at the domain of its use is covered too. -/
-def anonymous (more : String) : String := "Library M { data N { Z; S(N); }
+def anonymous (more : String) : String := "Spec M { data N { Z; S(N); }
   fn at(f: (n: N) -> N, n: N): N { f(n) }
   fn use_(n: N): N { at(fn(x) { x }, n) } " ++ more ++ " }"
 def waiting : String := anonymous ""
@@ -115,7 +116,7 @@ def waiting : String := anonymous ""
 
 /-- A law that uses what an equation says. No function can take a value
 from it. -/
-def injected (took : String) : String := "Library M { data N { Z; S(N); }
+def injected (took : String) : String := "Spec Input { } Proof M : Input { data N { Z; S(N); }
   law some(index a: N, index b: N, e: S(a) == S(b), n: N): (m: N, a == b) { (n, match e { refl => refl; }) }
   fn one: N { S(Z) } " ++ took ++ " }"
 #guard holds (injected "") == some true
@@ -124,39 +125,41 @@ def injected (took : String) : String := "Library M { data N { Z; S(N); }
 
 /-! ### Parts -/
 
-/-- A Spec with an unknown type, a Library that uses it at a type with a
+/-- A Spec with an unknown type, a Spec that uses it at a type with a
 parameter, and what fills it: `fields` are those of the type `H`. -/
 def filledBy (fields impl : String) : String := "Spec Q { data N { Z; S(N); } data H; fn mk(n: N): H; fn get(h: H): N; law ok(n: N): get(mk(n)) == n; }
-  Library U { use Q; data P[A] { P0; P1(A, P[A]); } fn len[X](p: P[X]): N { match p { P0 => Z; P1(a, r) => S(len(r)); } }
-    fn via(n: N): N { get(mk(n)) } fn two: N { len(P1(mk(Z), P1(mk(S(Z)), P0))) } law t(n: N): via(n) == n { ok(n) } }
+  Spec U { use Q; data P[A] { P0; P1(A, P[A]); } fn len[X](p: P[X]): N { match p { P0 => Z; P1(a, r) => S(len(r)); } }
+    fn via(n: N): N { get(mk(n)) } fn two: N { len(P1(mk(Z), P1(mk(S(Z)), P0))) } }
+  Spec Facts { use U; use Q; law t(n: N): via(n) == n; }
+  Proof ByU : Facts { use U; use Q; law t(n: N): via(n) == n { ok(n) } }
   Impl I : Q { use U; data H { K(" ++ fields ++ "); } " ++ impl ++ " }
   Proof W : Q(I) { use U; law ok(n) { refl } }
-  Library C { use U; use Q; fn main: N { via(two) } }"
+  Spec C { use U; use Q; fn main: N { via(two) } }"
 def byNumber : String := filledBy "N" "fn mk(n) { K(n) } fn get(h) { match h { K(n) => n; } }"
-/-- The type that fills `H` has a field of the Library's type `P`, at another type. -/
-def byLibrary : String := filledBy "N, P[N]" "fn mk(n) { K(n, P1(n, P0)) } fn get(h) { match h { K(n, p) => n; } } fn inner(h: H): N { match h { K(n, p) => len(p); } }"
+/-- The type that fills `H` has a field of the Spec's type `P`, at another type. -/
+def byList : String := filledBy "N, P[N]" "fn mk(n) { K(n, P1(n, P0)) } fn get(h) { match h { K(n, p) => n; } } fn inner(h: H): N { match h { K(n, p) => len(p); } }"
 /-- `H` and `P[H]` refer to each other. In `I` they are one family of the
-kernel, and in the Library, which does not know `H`, `P[H]` is `P` at an unknown
-type. `fits` is false, and what `I` uses of the Library is made again in `I`. -/
+kernel, and in the Spec, which does not know `H`, `P[H]` is `P` at an unknown
+type. `fits` is false, and what `I` uses of the Spec is made again in `I`. -/
 def byItself : String := filledBy "N, P[H]" "fn mk(n) { K(n, P1(K(n, P0), P0)) } fn get(h) { match h { K(n, p) => n; } } fn inner(h: H): N { match h { K(n, p) => len(p); } }"
 
-/-! The Library is read once, with `H` unknown, and the theorem holds for each of the three. -/
-#guard [byNumber,byLibrary,byItself].map holds == [some true,some true,some true]
-#guard [byNumber,byLibrary,byItself].map (fun t => (load t).map (·.placed.map (·.holes.length))) == [some [0,4],some [0,4],some [0,4]]
-#guard [byNumber,byLibrary,byItself].map (fun t => (value t "C" "main").map isTwo) == [some true,some true,some true]
-#guard [byNumber,byLibrary,byItself].map (fun t => linked t "C" "main") == [some true,some true,some true]
-#guard [byNumber,byLibrary,byItself].map (fun t => totals t [("U","two"),("C","main"),("I","mk")]) == List.replicate 3 (some [some 0,some 0,some 1])
+/-! The Spec is read once, with `H` unknown, and the theorem holds for each of the three. -/
+#guard [byNumber,byList,byItself].map holds == [some true,some true,some true]
+#guard [byNumber,byList,byItself].map (fun t => (load t).map (·.placed.map (·.holes.length))) == [some [0,4,5],some [0,4,5],some [0,4,5]]
+#guard [byNumber,byList,byItself].map (fun t => (value t "C" "main").map isTwo) == [some true,some true,some true]
+#guard [byNumber,byList,byItself].map (fun t => linked t "C" "main") == [some true,some true,some true]
+#guard [byNumber,byList,byItself].map (fun t => totals t [("U","two"),("C","main"),("I","mk")]) == List.replicate 3 (some [some 0,some 0,some 1])
 /-! Two families of the kernel stand for `P[H]` in the linked world of the last
 one, so its linked world as a whole does not meet the premises. `yuta` accepts
 the program, because it reads each part in its own world (`Reread.everything`). -/
-#guard [byNumber,byLibrary,byItself].map (holds · .whole) == [some true,some true,some false]
+#guard [byNumber,byList,byItself].map (holds · .whole) == [some true,some true,some false]
 
 /-- A field whose type is an unknown type at an earlier field. The kernel's
 family takes `D` as an argument, so there the field has the type `(λ s. D s) s`:
 types are compared by computation. -/
 def dependent : String := "Spec Q { data N { Z; S(N); } data H; data D(s: H); fn mk(n: N): H; fn mark(s: H): D(s); fn read(s: H, d: D(s)): N; }
   Impl I : Q { data H { K(N); } data D(s: H) { D(s: H, N): D(s); } fn mk(n) { K(n) } fn mark(s) { match s { K(n) => D(K(n), S(n)); } } fn read(s, d) { match d { D(t, n) => n; } } }
-  Library M { use Q; data Box { Box(s: H, d: D(s)); } fn open(b: Box): N { match b { Box(s, d) => read(s, d); } }
+  Spec M { use Q; data Box { Box(s: H, d: D(s)); } fn open(b: Box): N { match b { Box(s, d) => read(s, d); } }
     fn main: N { open(Box(mk(S(Z)), mark(mk(S(Z))))) } }"
 #guard [holds dependent,holds dependent .whole] == [some true,some true]
 #guard (value dependent "M" "main").map isTwo == some true

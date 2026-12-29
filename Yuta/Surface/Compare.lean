@@ -300,9 +300,10 @@ def choices (all filled : List Module) : Choices := Id.run do
         match can with
         | v::w::_ => free := some (o.text,v.text,w.text)
         | [v] =>
-          let claim : Module := {pos := {file := "search", line := 1}, role := .library, name := "Answer_", items := [.use {} m.name
+          let question : Module := {pos := {}, role := .spec, name := "Question_", items := [.use {} m.name]}
+          let claim : Module := {pos := {file := "search", line := 1}, role := .proof, name := "Answer_", of := some question.name, items := [.use {} m.name
             ,.fn {pos := {file := "search", line := 2}, name := "answer_", law := true, out := some (.same {} o v), body := some (.hole {file := "search", line := 3} "answer")}]}
-          let shown := match fillHoles now [claim] 1 plan with | .ok (_::_,_) => true | _ => false
+          let shown := match fillHoles now [question,claim] 1 {plan with look := allAtOnce} with | .ok (_::_,_) => true | _ => false
           -- Of values that can all be listed, the others may each be impossible.
           let listed := now.any fun n => n.items.any fun | .data t => t.ctors.any (·.any fun c => c.name == v.text) && t.ctors.any fun cs => cs.all (·.fields.isEmpty) && cs.length == answers.length | _ => false
           let ruled := listed && far.all fun w => match contradiction (with_ now m.name o w) 1 2 plan.left with | .ok (some _) => true | _ => false

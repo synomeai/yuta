@@ -9,4 +9,4 @@ Impl B : Plugin {
   fn issue { High }
   fn read(h) { match h { Low => Off; High => On; } }
 }
-Library Client { use Plugin; fn answer: Bit { read(issue) } }
+Spec Client { use Plugin; fn answer: Bit { read(issue) } }

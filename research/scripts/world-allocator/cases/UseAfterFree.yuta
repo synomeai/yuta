@@ -1,4 +1,4 @@
-Library UseAfterFree {
+Spec UseAfterFree {
   use Allocator;
   fn stale(s: State, a: N, n: N, k: Key(a, n)): IO(a, n) {
     read(free(s, a, n, k), a, n, k, First(n))

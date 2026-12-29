@@ -84,7 +84,7 @@ for k in range(12):
         calls.append([f"Random.f{k}", rows, x, run(p, {**dict(zip(names, rows)), "x": x})])
         back = run(p, {**dict(zip(names, [a[::-1] for a in rows])), "x": x})
         calls.append([f"Random.g{k}", rows, x, back[::-1]])
-(out / "Random.yuta").write_text("""Library Random {
+(out / "Random.yuta").write_text("""Spec Random {
   use Word; use Bytes; use Row;
   fn join(a: Row, b: Row): Row { match a { Stop => b; Then(x, q) => Then(x, join(q, b)); } }
 """ + "\n".join(code) + "\n}\n")

@@ -71,9 +71,11 @@ theorem shape {i j l o u v w z A B C D S h t k m key E xs i₁ j₁ l₁ o₁ u�
 The proof quantifies over inputs, including values never used by the tests. -/
 def Preserves (w : World) (full : List Module) (key : String) :=
   let d := w.env.kernel
-  let t := Expr.global key
+  -- 法則名は実行できない。保存された本体そのものを別に検査する。
   ∃ entry : FnEntry, ∃ f : FnInfo, w.fns.lookup key = some entry ∧
-    entry.state = .done f ∧ f.key = key ∧ f.law = true ∧ d.accepts t f.ty = true ∧
+    entry.state = .done f ∧ f.key = key ∧ f.law = true ∧
+    d.accepts (.global key) f.ty = false ∧
+    ∃ t, d.bodies.get? key = some t ∧ d.accepts t f.ty = true ∧
     ∃ v X, Meaning.Runs full "M" [] (.name {} "some" []) v ∧
     ∀ (a b c n : Val) (x y e u : Expr),
       Meaning.Comp.gives (applyAt full · v [a,b,c,n]) (.pair n .proof) ∧
@@ -139,18 +141,22 @@ def mixed? (w : World) (full : List Module) : Option (Shown (Preserves w full "M
     | .done f =>
       let ⟨key⟩ ← same? f.key "M.some"
       let ⟨law⟩ ← sure (f.law = true)
-      let ⟨ok⟩ ← sure (w.env.kernel.accepts (.global "M.some") f.ty = true)
-      let ⟨kernel⟩ ← kernelProof w _ _ ok
-      match ev : evalAt full 1 "M" [] (.name {} "some" []) with
+      let ⟨blocked⟩ ← sure (w.env.kernel.accepts (.global "M.some") f.ty = false)
+      match body : w.env.kernel.bodies.get? "M.some" with
       | none => none
-      | some v => do
-        let ⟨src⟩ ← dataProof full v
-        some ⟨by
-          obtain ⟨X,all⟩ := kernel
-          refine ⟨entry,f,h,st,key,law,ok,v,X,⟨1,ev⟩,?_⟩
-          intro a b c n x y e u
-          obtain ⟨T,g,k,m,B,term,ty,proof⟩ := all x y e u
-          refine ⟨src a b c n,fun K atN => ?_⟩
-          exact ((pair_iff (S := T) (y := g) ty proof K).mpr atN).conv term (.refl _)⟩
+      | some t => do
+        let ⟨ok⟩ ← sure (w.env.kernel.accepts t f.ty = true)
+        let ⟨kernel⟩ ← kernelProof w _ _ ok
+        match ev : evalAt full 1 "M" [] (.name {} "some" []) with
+        | none => none
+        | some v => do
+          let ⟨src⟩ ← dataProof full v
+          some ⟨by
+            obtain ⟨X,all⟩ := kernel
+            refine ⟨entry,f,h,st,key,law,blocked,t,body,ok,v,X,⟨1,ev⟩,?_⟩
+            intro a b c n x y e u
+            obtain ⟨T,g,k,m,B,term,ty,proof⟩ := all x y e u
+            refine ⟨src a b c n,fun K atN => ?_⟩
+            exact ((pair_iff (S := T) (y := g) ty proof K).mpr atN).conv term (.refl _)⟩
     | _ => none
 end Yuta.Computation.Mixed

@@ -1,5 +1,36 @@
-Library Exact {
+Spec Exact {
   use Word; use Decimal; use Shift; use Magnitudes;
+  law swap(a: N, b: N): plus(a, b) == plus(b, a);
+  law assoc(a: N, b: N, c: N): plus(plus(a, b), c) == plus(a, plus(b, c));
+  law cancel(c: N, a: N, b: N): lt(plus(c, a), plus(c, b)) == lt(a, b);
+  law suffix(a: N, b: N, c: N): lt(a, b) == lt(S(plus(a, c)), S(plus(b, c)));
+  law inverse(a: N, b: N): lt(a, S(b)) == flipBit(lt(b, a));
+  law left(a: N, b: N, m: N, h: lt(plus(a, b), m) == 1): lt(a, m) == 1;
+  law equal(a: N, b: N, l: lt(a, b) == 0, r: lt(b, a) == 0): a == b;
+
+  fn cap(k: Bit): N { word(1, fixed(k, 0)) }
+  fn top(k: Bit): U64 { fixed(k, 18446744073709551615) }
+  law room(x: U64, k: Bit): lt(mag(x), cap(k)) == 1;
+  law flipTop(k: Bit): flipU64(top(k)) == 0;
+  law ceiling(k: Bit): cap(k) == S(mag(top(k)));
+  law bounded(x: U64, k: Bit): lt(mag(top(k)), mag(x)) == 0;
+  law opposite(a: N, b: N, e: lt(a, S(b)) == 1): lt(b, a) == 0;
+  law overflow(x: U64, k: Bit): lt(word(1, x), cap(k)) == 0;
+  law carry(x: U64, d: Bit, k: Bit): lt(word(val(d), x), cap(k)) == flipBit(d);
+  law shifted(a: N, b: N, c: N, z: N, m: N, h: S(plus(a, c)) == z, g: S(plus(b, c)) == m):
+      lt(a, b) == lt(z, m);
+  law compare(x: U64, y: U64): less(x, y) == lt(mag(x), mag(y));
+  law exact(x: U64, y: U64, k: Bit, h: lt(plus(mag(x), mag(y)), cap(k)) == 1):
+      mag(add(x, y)) == plus(mag(x), mag(y));
+  law noCarry(d: Bit, f: flipBit(d) == 1): d == 0;
+  law recover(d: Bit, z: U64, a: N, k: Bit, h: lt(a, cap(k)) == 1, v: a == word(val(d), z)): mag(z) == a;
+}
+
+Proof ByExact : Exact {
+  use Word;
+  use Decimal;
+  use Shift;
+  use Magnitudes;
   law swap(a: N, b: N): plus(a, b) == plus(b, a) {
     match a { 0 => rewrite nil(b); refl; S(i) => rewrite right(b, i); rewrite swap(i, b); refl; }
   }
@@ -30,9 +61,6 @@ Library Exact {
       S(i) => match b { 0 => match conflict(lt(0, S(i)), r, refl) { }; S(j) => rewrite equal(i, j, l, r); refl; };
     }
   }
-
-  fn cap(k: Bit): N { word(1, fixed(k, 0)) }
-  fn top(k: Bit): U64 { fixed(k, 18446744073709551615) }
   law room(x: U64, k: Bit): lt(mag(x), cap(k)) == 1 { wordLt(0, 1, x, fixed(k, 0), refl) }
   law flipTop(k: Bit): flipU64(top(k)) == 0 { rewrite reveal(k, 18446744073709551615); refl }
   law ceiling(k: Bit): cap(k) == S(mag(top(k))) {

@@ -1,13 +1,24 @@
 // Intentionally ambiguous client. Identity / Flows still satisfies all laws.
-Library Wanted {
+Spec Wanted {
   use Word; use Bytes;
   fn makes(a: Bytes, r: Bytes): Bytes { r }
   fn code(a: Bytes, r: Bytes): Byte { 0 }
   fn kept: Byte { 0 }
   fn unsure: Byte { 0 }
 }
-Library Ambiguous {
+Spec Ambiguous {
   use Word; use Bytes; use System; use World; use Careful;
+  law success: Told(Stop(0), Files(End, 1, End, End, Well), End, More(9, End));
+  law failed: Told(Stop(0), Files(End, 0, End, More(9, End), Badly), End, More(9, End));
+  law unknown: Told(Stop(0), Files(End, 1, End, More(9, End), Unheard), End, More(9, End));
+}
+
+Proof ByAmbiguous : Ambiguous {
+  use Word;
+  use Bytes;
+  use System;
+  use World;
+  use Careful;
   law success: Told(Stop(0), Files(End, 1, End, End, Well), End, More(9, End)) {
     Placed(End, Well, End, More(9, End))
   }

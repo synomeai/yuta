@@ -147,7 +147,7 @@ def main():
         folder.mkdir(exist_ok=True)
         for i, (family, body, args, expected) in enumerate(cases()):
             path = folder / f"{i}-{family}.yuta"
-            path.write_text("Library M { data N { Z; S(N); } " + body + " }")
+            path.write_text("Spec M { data N { Z; S(N); } " + body + " }")
             old, _ = run(MAIN, path, args)
             new, why = run(MERGED, path, args)
             totals[family, old is not None, new is not None] += 1

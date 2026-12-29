@@ -1,4 +1,4 @@
-Library Core { data Bit { Off; On; } }
+Spec Core { data Bit { Off; On; } }
 Spec Old { use Core; data S; fn start: S; fn see(s: S): Bit;
   data Holds(s: S, m: Bit); data Joint(s: S, t: S);
   law init: Holds(start,Off); law pair: Joint(start,start); }
@@ -30,4 +30,4 @@ Proof P : Exchange(M) {
   law keeps(s,t,h) { ((Off,Left(s)),(On,Right(t))) }
   law sees(s,t,h) { refl }
 }
-Library Client { use Exchange; fn both: (Bit,Bit) { (see(start),see2(move(start))) } }
+Spec Client { use Exchange; fn both: (Bit,Bit) { (see(start),see2(move(start))) } }

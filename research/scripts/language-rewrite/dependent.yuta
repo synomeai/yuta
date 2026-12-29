@@ -1,4 +1,4 @@
-Library Q {
+Spec Q {
  data N { Z; }
  data V(n:N) { C(index n:N): V(n); }
  fn cast(x:N,e:x == x): N { rewrite e; x }

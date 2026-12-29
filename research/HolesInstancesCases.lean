@@ -6,17 +6,17 @@ def readPart (s : String) : Except String Kernel := do
 
 def machines := "Spec A { data State; fn begin: State; }
 Spec B { data State; fn begin: State; } "
-def branches := "Library Histories { use A; fn run: A.State { A.begin } }
-Library Other { use A; fn read(s: A.State): A.State { s } }
-Library Client { use A; use Histories; use Other; fn both: A.State { read(run) } }"
-def lists := "Library Lists { data List[X] { Nil; Cons(X, List[X]); } }
-Library Use { use A; use B; use Lists; data T { C(List[A.State]); }
+def branches := "Spec Histories { use A; fn run: A.State { A.begin } }
+Spec Other { use A; fn read(s: A.State): A.State { s } }
+Spec Client { use A; use Histories; use Other; fn both: A.State { read(run) } }"
+def lists := "Spec Lists { data List[X] { Nil; Cons(X, List[X]); } }
+Spec Use { use A; use B; use Lists; data T { C(List[A.State]); }
 fn a: List[A.State] { Cons(A.begin, Nil) }
 fn b: List[B.State] { Cons(B.begin, Nil) }
 fn ok: T { C(a) } "
-def ctors := "Library A { data H { Then; } }
-Library B { data H { Then; } }
-Library Client { use A; use B; "
+def ctors := "Spec A { data H { Then; } }
+Spec B { data H { Then; } }
+Spec Client { use A; use B; "
 def twice := "Spec M { data Bit { O; I; } fn step(x: Bit): Bit; }
 Spec N { use M; fn step(x: Bit): Bit; }
 Impl Count : M { fn step(x) { match x { O => I; I => O; } } }
@@ -26,9 +26,9 @@ Spec B { fn b: BBit; data BBit { Y; } }
 Impl X1 : A { use B; fn a { match b { Y => X; } } }
 Impl Y1 : B { use A; fn b { match a { X => Y; } } }"
 def exampleCases : List (String × Bool × String) := [
-  ("own",true,machines ++ "Library C { use A; use B; fn f: B.State { B.begin } }"),
-  ("cross",false,machines ++ "Library C { use A; use B; fn f: B.State { A.begin } }"),
-  ("shared",true,machines ++ "Library C { use A; fn f: A.State { A.begin } }"),
+  ("own",true,machines ++ "Spec C { use A; use B; fn f: B.State { B.begin } }"),
+  ("cross",false,machines ++ "Spec C { use A; use B; fn f: B.State { A.begin } }"),
+  ("shared",true,machines ++ "Spec C { use A; fn f: A.State { A.begin } }"),
   ("diamond",true,machines ++ branches),
   ("lists",true,machines ++ lists ++ "}"),
   ("wrong list",false,machines ++ lists ++ "fn bad: T { C(b) } }"),
@@ -41,14 +41,16 @@ def exampleCases : List (String × Bool × String) := [
   ("ambiguous",false,ctors ++ "fn f: A.H { let x = Then; A.Then } }"),
   ("reverse ambiguous",false,(ctors.replace "use A; use B;" "use B; use A;") ++
     "fn f: A.H { let x = Then; A.Then } }"),
-  ("resource",true,"Spec S { type State; } Library L { use S; type T { C(once s: State); } }"),
-  ("copied",true,"Spec S { data State; } Library L { use S; type T { C(once s: State); } }"),
+  ("resource",true,"Spec S { type State; } Spec L { use S; type T { C(once s: State); } }"),
+  ("copied",true,"Spec S { data State; } Spec L { use S; type T { C(once s: State); } }"),
   ("law",true,"Spec S { data B { Z; W; } law eq(x: B): x == x; }
-      Library L { use S; law again(x: B): x == x { eq(x) } }"),
+      Spec L { use S; law again(x: B): x == x; }
+Proof ByL : L { use S; law again(x: B): x == x { eq(x) } }"),
   ("proof",true,"Spec S { data B { Z; W; } law eq(x: B): x == x; }
       Impl X : S { } Proof P : S(X) { law eq(x) { match x { Z => refl; W => refl; } } }"),
   ("empty",true,"Spec Bad { data Void { } law absurdity: Void; }
-    Library Use { use Bad; law boom: Void { absurdity } }")]
+    Spec Use { use Bad; law boom: Void; }
+Proof ByUse : Use { use Bad; law boom: Void { absurdity } }")]
 def requireTrue (b : Bool) (msg : String) : IO Unit :=
   unless b do throw (IO.userError msg)
 
@@ -78,7 +80,7 @@ def attach (d p : Kernel) (tag : String) (args : List (String × String)) : Opti
   return p.needs.toList.foldl (fun acc (k,_) => acc.learn p k (tag ++ k) rename) out
 
 def base : IO Kernel := do
-  let mut d ← IO.ofExcept (readPart "Library Base { data Count { Z; W; } data Flip { Off; On; } type Coin { Pay; } }")
+  let mut d ← IO.ofExcept (readPart "Spec Base { data Count { Z; W; } data Flip { Off; On; } type Coin { Pay; } }")
   for (ty,mode) in [("Count",YutaUsage.Mode.copied),("Flip",.copied),("Coin",.index)] do
     let name := "Base." ++ ty
     d ← get (d.push (.const ty ⟨mode,.univ 0⟩ (some (.fam name [])))) ty
@@ -232,7 +234,7 @@ def randomized (d : Kernel) : IO Unit := do
   let mut bad := 0
   let ps ← ["diamond","lists","resource","own","empty"].mapM part
   -- 既知の need 衝突は families で別に検査し、ここでは表の合併後の判断を比べる。
-  let cp ← IO.ofExcept (readPart "Spec S { data State; } Library Copy { use S; type T { C(once s: State); } }")
+  let cp ← IO.ofExcept (readPart "Spec S { data State; } Spec Copy { use S; type T { C(once s: State); } }")
   let ps := cp :: ps
   for round in [:80] do
     let mut k := d

@@ -40,7 +40,7 @@ def numbered := "Proof RealOk : Two(Real) {
   law paired: (On, Off) == (On, Off) { refl }
   law sized { refl }
 }
-Library Base { data Nat { Z; S(Nat); } data Bit { On; Off; } }
+Spec Base { data Nat { Z; S(Nat); } data Bit { On; Off; } }
 Spec Two {
   use Base;
   type State;
@@ -53,15 +53,16 @@ Impl Real : Two {
   fn start { Here }
   fn both(s) { match s { Here => (Z, Z); } }
 }
-Library Use {
+Spec Use {
   use Two;
   use Base;
-  law again: both(start) == (Z, Z) { sized }
-}"
+  law again: both(start) == (Z, Z);
+}
+Proof ByUse : Use { use Two; use Base; law again: both(start) == (Z, Z) { sized } }"
 
 /-- Linking makes the law `same` at the type `Coin`, which only `Use` knows.
 Its proof names the coin twice, so nothing may count its uses. -/
-def uncounted := "Library Base { data Bit { No; Yes; } }
+def uncounted := "Spec Base { data Bit { No; Yes; } }
 Spec Cell {
   type Box[T];
   fn wrap[T](x: T): Box[T];
@@ -76,12 +77,13 @@ Impl One : Cell {
 Proof OneOk : Cell(One) {
   law same[T](b) { match b { Box(x) => refl; } }
 }
-Library Use {
+Spec Use {
   use Cell;
   use Base;
   type Coin { Coin(Bit); }
-  law coin(once c: Coin): turn(wrap(c)) == wrap(c) { same(wrap(c)) }
-}"
+  law coin(once c: Coin): turn(wrap(c)) == wrap(c);
+}
+Proof ByUse : Use { use Cell; use Base; law coin(once c: Coin): turn(wrap(c)) == wrap(c) { same(wrap(c)) } }"
 
 /-- `reply` and `hold` are written over the hole `step`. `Cl` knew only the
 hole and `Hp` knew what fills it, so the two write them differently. -/
@@ -100,8 +102,9 @@ Impl H : P {
   fn step(s) { (C, S0) }
 }
 Proof Hp : P(H) { law keep(s) { refl } }
-Library Cl { use P; fn first: B { reply(start) } 
-  law again(ghost s: State): reply(s) == C { hold(s, keep(s)) } }"
+Spec Cl { use P; fn first: B { reply(start) }
+  law again(ghost s: State): reply(s) == C; }
+Proof ByCl : Cl { use P; law again(ghost s: State): reply(s) == C { hold(s, keep(s)) } }"
 /-- `S` was checked knowing what filled `T`. With another part for `T` it still
 links, as nothing in it names a value of `T`, but the source is not this one. -/
 def mixed (bit : String) : String := "Spec T { data Bit { On; Off; } fn bit: Bit; }

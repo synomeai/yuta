@@ -1,4 +1,4 @@
-Library Privacy {
+Spec Privacy {
   use Protocol; use Notes; use Consequences;
 
   // Replace any bodies, including pages that were once authorized.
@@ -8,6 +8,14 @@ Library Privacy {
     Replace(h: History, g: History, i: Num, u: Name, x: Word, y: Word, p: Alike(h, g)):
       Alike(More(h, Hear(i, Note(u, x))), More(g, Hear(i, Note(u, y))));
   }
+  data Never { }
+  law private(h: History, g: History, p: Alike(h, g), i: Num, u: Name, x: Word, y: Word,
+      other: phase(serve(h)) == Loading(u) -> Never):
+      serve(More(h, Hear(i, Note(u, x)))) == serve(More(g, Hear(i, Note(u, y))));
+}
+
+Proof PrivacyLaws : Privacy {
+  use Protocol; use Notes; use Consequences;
   law forget(n: Num, s: Phase, i: Num, u: Name, x: Word, y: Word):
       phase(rule(n, s, Hear(i, Note(u, x)))) == phase(rule(n, s, Hear(i, Note(u, y)))) {
     match equal(i, n) {
@@ -34,7 +42,6 @@ Library Privacy {
     let (n, s) = alike(h, g, p);
     rewrite next(h, e); rewrite next(g, e); rewrite n; rewrite s; refl
   }
-  data Never { }
   law hidden(s: Phase, u: Name, x: Word, y: Word, other: s == Loading(u) -> Never):
       answer(s, Note(u, x)) == answer(s, Note(u, y)) {
     match (s, u) {

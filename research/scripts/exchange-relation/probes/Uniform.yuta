@@ -1,4 +1,4 @@
-Library Generic {
+Spec Generic {
   data Nat { Z; N(Nat); }
   fn walk[T](n: Nat, index i: T, x: T, h: i == x): T {
     match n { Z => x; N(m) => walk[T](m,i,x,h); }

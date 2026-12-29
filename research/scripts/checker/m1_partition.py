@@ -56,7 +56,7 @@ def queue():
             body = (QUEUE / (b + ".yuta")).read_text().split("Proof ")[1]
             proof.write_text("Proof " + body.replace("(" + b + ") {", "(TestImpl) {"))
             args = "y), x" if reverse else "x), y"
-            client.write_text("Library User { use Queue; fn two(x: Page, y: Page): Rest {"
+            client.write_text("Spec User { use Queue; fn two(x: Page, y: Page): Rest {"
                               " close(put(put(start, " + args + ")) } }")
             p = subprocess.run([ROOT / ".lake/build/bin/yuta", "run", QUEUE / "Spec.yuta", impl,
                                 proof, client, "--", "two", "A", "B"],

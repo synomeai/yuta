@@ -33,7 +33,7 @@ def limits():
         got=0
         for name,prog,*_ in ns[kind]:
             if 'rewrite ' not in prog:continue
-            src=prog if prog.startswith(('Spec','Library')) else 'Library M {\n%s\n%s\n}'%(ns['BASE'],prog)
+            src=prog if prog.startswith(('Spec','Proof')) else 'Spec M {\n%s\n%s\n}'%(ns['BASE'],prog)
             path=work/'limits.yuta';path.write_text(src)
             rc,o,t=cli('IR',path)
             count=o.count('this rewrite leaves')

@@ -63,7 +63,7 @@ def main():
     check('movable context',pair.replace(mat,good),args=['next','Z','K(Z)','K(Z)'],value='(K(Z), K(Z))')
     check('double h',pair.replace(mat,good.replace('(h,u)','(h,h)')),False)
     # T14. Keep the term binder; substitute only in the subsequent annotation.
-    v='Library M { data N { Z; S(N); } data V(n:N){ C(n:N):V(S(n)); } fn f(a:N):V(S(a)) { let b = S(a); let x:V(b) = C(a); x } }'
+    v='Spec M { data N { Z; S(N); } data V(n:N){ C(n:N):V(S(n)); } fn f(a:N):V(S(a)) { let b = S(a); let x:V(b) = C(a); x } }'
     check('let before',v,False)
     check('let value',v.replace('x:V(b)','x:V(S(a))'),args=['f','Z'],value='C(Z)')
 if __name__=='__main__':main()

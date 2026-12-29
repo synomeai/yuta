@@ -70,16 +70,16 @@ def refused(job):
 def checked(job):
     folder, names, says = job
     p = call(folder, names)
-    assert p.returncode == 0 and p.stdout.startswith(says), (folder, names, p.stdout)
+    assert p.returncode == 0 and p.stdout == says, (folder, names, p.stdout)
 
 
 # What is proved from the laws alone does not need a part; then each part is linked.
-parts = [("Bounded", ["Spec", "History", "Client"], "checked, open"),
-         ("Loans", ["Spec", "Promises", "Client"], "checked, open")]
+parts = [("Bounded", ["Spec", "History", "Client"], 'checked, open: Bounded.State, Bounded.init, Bounded.offer, Bounded.take, Bounded.Holds, Bounded.starts, Bounded.saves, Bounded.refuses, Bounded.reads, Bounded.misses\n'),
+         ("Loans", ["Spec", "Promises", "Client"], 'checked, open: Loans.Desk, Loans.Kept, Loans.open, Loans.holder, Loans.lend, Loans.giveBack, Loans.starts, Loans.opens, Loans.lends, Loans.refuses, Loans.returns, Loans.not_lent\n')]
 parts += [("Bounded", ["Spec", *q, "History", "Client"], "checked\n") for q in QUEUES]
 parts += [("Loans", ["Spec", d, "Promises", "Client"], "checked\n") for d in ("Shelf", "Slips")]
 notes = ["Protocol", "Spec", "Safety", "Consequences", "Privacy", "Success"]
-parts += [("Notes", notes, "checked, open"), ("Notes", [*notes, "Impl", "Proof", "Run"], "checked\n")]
+parts += [("Notes", notes, 'checked, open: Notes.serve, Notes.conversation\n'), ("Notes", [*notes, "Impl", "Proof", "Run"], "checked\n")]
 rng = random.Random(1)
 jobs = [(q, requests(rng)) for q in QUEUES for _ in range(12)]
 jobs += [(q, round_trips(n, rng)) for q in QUEUES for n in (1, 2, 3, 7)]

@@ -1,4 +1,4 @@
-Library Forest {
+Spec Forest {
   use Word;
   data N { 0; S(N) = 1; }
   type Heap { Empty; Leaf(U64); Fork(Heap, U64, Heap); }

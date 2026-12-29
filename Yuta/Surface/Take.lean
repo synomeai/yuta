@@ -60,7 +60,7 @@ def linkType (w : World) (e : Elaborator) (l : Linking) (k : String) (share hole
   if hole then
     let some i := inst | throw (.said s!"nothing fills {k}")
     let ref := fillRef l.out i.ref
-    if ref.key == i.ref.key && !l.single then throw (.said s!"nothing fills {i.ref.show true}")
+    if ref.key == i.ref.key && !l.single && !l.out.assume then throw (.said s!"nothing fills {i.ref.show true}")
     let (j,next) ← atUse (i.ref.show false) l.out (instance_ e.check e.synth ref)
     let l := {l with out := next}
     let l := to l j.family
@@ -123,6 +123,15 @@ def linkTerm (w : World) (e : Elaborator) (l : Linking) (k : String) (b : Binder
   let some body := body | do
     let some (used : FnEntry) := w.fns.lookup k | throw (.said s!"nothing fills {k}")
     let base := if used.tps.isEmpty then k else (k.splitOn "[").head!
+    -- 外部の仕様で初めて現れた穴にも核の位置を与える。
+    -- 後続の部品は同じ位置に対して型と使用条件を照合する。
+    -- 名前だけが先に届いた場合もある。埋める部品がなく、核にもまだ
+    -- 位置がなければ、検査済みの型を使う。ここで原文を展開し直さない。
+    if !l.single && l.out.assume && !l.out.env.kernel.level.contains k &&
+        !l.out.fillers.any (fun (owner,_) => base.startsWith (owner ++ ".")) then
+      let ty := expand l.out.defs (l.names.act b.ty)
+      let env ← (l.out.env.constant k b.mode ty).mapError (.untyped k ·)
+      return {to l k with out := {l.out with env}, fills := some k::l.fills}
     unless l.out.fns.any (·.1 == base) do throw (.said s!"nothing fills {k}")
     let (f,next) ← atUse (short k) l.out (e.demand used.decl.pos base (used.tps.map fun (_,t) => fillRef l.out t))
     let l := {l with out := next}
@@ -217,6 +226,9 @@ partial def take (e : Elaborator) (k : String) : M Unit := do
     if w.fns.any (·.1 == k) then set (EntryState.install w k busy)
     else set {w with bySource := LoadIndex.joined _, fns := w.fns ++ [(k,busy)]}
   for x in i.needs do take e x
+  -- 例えば head の引数の型にある some は正規化で消える。
+  -- 元の具体化を同じ経路で核に渡してから、宣言そのものを移す。
+  for x in rest.readDeps.getD k [] do take e x
   if let .const _ _ none := i then
     if let some f := rest.fns.lookup k then
       let w ← get

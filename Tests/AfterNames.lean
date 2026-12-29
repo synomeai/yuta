@@ -11,7 +11,7 @@ private def program (src : String) : Err World := do
   return (release (← certify build all)).world
 
 private def code (src : String) : Err UK2.Expr := do
-  let w ← program ("Library A { data N { Z; S(N); } " ++ src ++ " }")
+  let w ← program ("Spec A { data N { Z; S(N); } " ++ src ++ " }")
   let some e := w.env.globals.find? (·.name == "A.f") | throw "missing f"
   let .definition t := e.source | throw "no body"
   return t
@@ -43,7 +43,7 @@ private def checkShadow (x : String) : Bool :=
 -- A public reference is observable. A helper can change spelling
 -- when every reference to it is changed as well.
 private def result (helper body entry : String) : Err String := do
-  let w ← program ("Library A { data N { Z; } fn " ++ helper ++ ": N { Z } fn f: N { " ++ body ++ " } }")
+  let w ← program ("Spec A { data N { Z; } fn " ++ helper ++ ": N { Z } fn f: N { " ++ body ++ " } }")
   w.run entry []
 
 #guard (result "inner" "inner" "A.f").toOption == some "Z"
@@ -64,8 +64,8 @@ private def branch (k : String) (j : Nat) : Option Nat := do
 -- Renaming a module is invisible to this closed client after updating its
 -- import, but the old spelling of its exported entry no longer works.
 private def client (provider imported entry : String) : Option String := do
-  let w ← (program ("Library " ++ provider ++ " { data N { Z; } fn zero: N { Z } } " ++
-    "Library Client { use " ++ imported ++ "; fn f: N { zero } }")).toOption
+  let w ← (program ("Spec " ++ provider ++ " { data N { Z; } fn zero: N { Z } } " ++
+    "Spec Client { use " ++ imported ++ "; fn f: N { zero } }")).toOption
   (w.run entry []).toOption
 
 #guard client "Before" "Before" "Client.f" == some "Z"

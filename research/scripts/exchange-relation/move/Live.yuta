@@ -1,4 +1,4 @@
-Library Live {
+Spec Live {
   use Exchange;
   // Typed and erased in the old part, moved, then undone in the new one.
   fn old: Buffer { press(press(press(blank, Type(A)), Type(B)), Erase) }

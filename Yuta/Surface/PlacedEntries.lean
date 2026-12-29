@@ -55,7 +55,7 @@ private def spine {D : OneContext.Fams} : (is : List OneContext.Item) → OneCon
         rw [eq]
         exact scopedOfTyped typed
       let cell : Cell := ⟨0,.mk fun _ => ⟨u.get,true,fun _ => sh⟩,
-        .pure ⟨.univ 0,true,fun _ => rfl⟩⟩
+        .pure ⟨.univ 0,true,fun _ => rfl⟩,sh.symm⟩
       ⟨putLazy p.sub u,by rw [scope,Scope.add,e,putLazyIs,p.eq,eq]; rfl,
         cell::p.cells,by
           intro j c h
@@ -91,6 +91,45 @@ theorem shareEntries_eq (d : Kernel) : shareEntries d = d := by
   unfold shareEntries
   dsimp only
   rw [rescope_eq]
+
+attribute [local csimp] UK2.Shared.comparison_eq
+
+private def sameBodies : List OneContext.Item → List OneContext.Item → Bool
+  | [],[] => true
+  | i::is,j::js => i.body == j.body && sameBodies is js
+  | _,_ => false
+
+/-- Only the bodies, including the positions of holes, determine the substitution. -/
+private theorem sameSub (xs ys : List OneContext.Item) (h : sameBodies xs ys = true) :
+    (scope xs).sub = (scope ys).sub := by
+  induction xs generalizing ys with
+  | nil => cases ys <;> simp_all [sameBodies]
+  | cons i is ih =>
+    cases ys with
+    | nil => contradiction
+    | cons j js =>
+      simp only [sameBodies,Bool.and_eq_true,beq_iff_eq] at h
+      obtain ⟨b,t⟩ := h
+      cases u : j.body <;> simp [scope,Scope.add,b,u,Scope.bind,Scope.put,Scope.at_,ih js t]
+
+/-- A single part may already have computed the entire linked substitution. -/
+def validationKernel (b : Built) : Kernel :=
+  let d := b.world.env.kernel
+  match b.parts with
+  | [p] =>
+    let m := p.part.world.env.kernel.module
+    if h : sameBodies m.items d.module.items then
+      have e : m.scope.sub = d.module.scope.sub := by
+        rw [m.eq,d.module.eq]
+        exact sameSub _ _ h
+      {d with module := rescope d.module m.scope.sub e}
+    else shareEntries d
+  | _ => shareEntries d
+
+theorem validationKernel_eq (b : Built) : validationKernel b = b.world.env.kernel := by
+  unfold validationKernel
+  split <;> simp only [shareEntries_eq]
+  split <;> simp [rescope_eq]
 
 #print axioms shareEntries_eq
 end Surface.Reread

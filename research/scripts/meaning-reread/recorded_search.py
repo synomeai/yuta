@@ -8,7 +8,7 @@ ROOT = Path(__file__).resolve().parents[3]
 OUT = ROOT / ".lake" / "recorded"
 OUT.mkdir(exist_ok=True)
 R = random.Random(0x5B02)
-BASE = """Library M { data N { Z; S(N); }
+BASE = """Spec M { data N { Z; S(N); }
 fn at0(f: N -> N): N { f(Z) }
 fn run1(f: N -> N): N { f(ARG) }
 fn test: N { let f: N -> N = fn(a) { OLD };

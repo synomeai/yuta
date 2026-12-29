@@ -167,6 +167,9 @@ def share (fresh : Nat → Bool) (s : Seen) : List Ins → List Ins × Seen
 def shareOne (fresh : Nat → Bool) (s : Seen) : Ins → List Ins × Seen
   | .set v e =>
     let e := e.under s.names
+    -- Sharing runs before pruning. A use inside an impossible arm must
+    -- not keep an otherwise dead trapping addition alive outside it.
+    if e matches .bin .addTrap .. then ([.set v e],s) else
     match s.exps.lookup e with
     | some w => ([],{s with names := (v,.var w)::s.names})
     | none => ([.set v e],{s with exps := (e,v)::s.exps})

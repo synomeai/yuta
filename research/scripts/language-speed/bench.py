@@ -74,7 +74,7 @@ def prepare():
         for f in ['d','e']:
             t=t.replace((f+'(')*n+x+')'*n,(f+'(')*40+x+')'*40)
         (work/(kind+'40.yuta')).write_text(t)
-    t='Library G { data T { Z; P(T,T); } fn f0(x: T): T { x }\n'
+    t='Spec G { data T { Z; P(T,T); } fn f0(x: T): T { x }\n'
     for i in range(1,19):
         t+=f'fn f{i}(x: T): T {{ P(f{i-1}(P(Z,x)), f{i-1}(P(P(Z,Z),x))) }}\n'
     (work/'growth.yuta').write_text(t+'law go: f18(Z) == f18(Z) { refl } }\n')

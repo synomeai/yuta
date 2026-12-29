@@ -12,7 +12,7 @@ def go(j):
     return n,r
 d=pathlib.Path(tempfile.mkdtemp()); jobs=[]
 for i,(n,s) in enumerate(progs):
-    f=d/f'{i}.yuta'; f.write_text(s if s.startswith(('Spec','Library')) else 'Library M {\n%s\n%s\n}'%(m.BASE,s)); jobs.append((n,[str(f)]))
+    f=d/f'{i}.yuta'; f.write_text(s if s.startswith(('Spec','Proof')) else 'Spec M {\n%s\n%s\n}'%(m.BASE,s)); jobs.append((n,[str(f)]))
 for f in sorted((H/'y/Examples').glob('*.yuta')): jobs.append((f.name,[str(f)]))
 for q in sorted((H/'y/Examples').iterdir()):
     if q.is_dir() and (q/'Spec.yuta').exists():

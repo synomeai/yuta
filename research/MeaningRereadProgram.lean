@@ -28,7 +28,7 @@ def ignoreDecl : FnDecl := {
   pos := {},name := "h",law := false,
   params := [.mk {} none "f" (some (.arrow {} false [.mk {} none "" (some (nm "E"))] (nm "N")))],
   out := some (nm "N"),body := some (nm "Z")}
-def lib : List Module := [{pos := {},name := "M",role := .library,items := [
+def lib : List Module := [{pos := {},name := "M",role := .spec,items := [
   .fn runDecl,.fn ignoreDecl,
   .data {pos := {},name := "N",info := true,ctors := some [⟨{},"Z",[],none,none⟩,⟨{},"S",[],none,none⟩]},
   .data {pos := {},name := "E",info := true,ctors := some []}]}]
@@ -60,7 +60,7 @@ def run : IO Unit := do
       IO.println s!"hidden={f == h}, hints={hs.length}, result={why}"
       if out.isOk then throw (IO.userError "Program10")
   -- Supply the declarations of E and N to the temporary kernel.
-  let ms ← IO.ofExcept (parse "Program15" "Library M {
+  let ms ← IO.ofExcept (parse "Program15" "Spec M {
     data N { Z; S; } data E {}
     fn h(f: E -> N): N { Z }
     fn run: N { h(fn(x) { match x {} }) }

@@ -39,7 +39,7 @@ def run(binary, files, output=None):
 
 
 def alias_chain(length, n, power=24):
-    src = """Library Main {
+    src = """Spec Main {
     data T { Leaf; Node(T, T); }
     fn dup(x: T): T { Node(x, x) }
     fn a0(k: T -> T): T -> T { k }
@@ -58,11 +58,11 @@ def alias_chain(length, n, power=24):
 
 def sources():
     for i, line in enumerate((HERE / "cases").read_text().splitlines(), 1):
-        yield f"word{i}", [HERE / "Word.yuta"], "Library Main { use Word; " + line + " }"
+        yield f"word{i}", [HERE / "Word.yuta"], "Spec Main { use Word; " + line + " }"
 
     for length, n in [(1, 198), (1, 199), (10, 36), (10, 37)]:
         yield f"alias{length}-{n}", [], alias_chain(length, n)
-    yield "nested", [], """Library Main {
+    yield "nested", [], """Spec Main {
       data B { T; F; }
       fn f(x: B): (B, B) { (x, x) }
       fn g(x: B): (B, B) { (x, x) }

@@ -31,17 +31,17 @@ EXAMPLES = [
 def source(kind, n):
     if kind == "record":
         rows = "".join(f"data T{i+1} {{ C{i}(T{i}, T{i}); }} " for i in range(n))
-        return "Library A { data T0 { X; Y; } " + rows + f"fn f(x:T{n}):T{n} {{ x }} }}"
+        return "Spec A { data T0 { X; Y; } " + rows + f"fn f(x:T{n}):T{n} {{ x }} }}"
     if kind == "chain":
         rows = "".join(f"fn f{i+1}(x:L):L {{ f{i}(f{i}(x)) }} " for i in range(n))
-        return ("Library A { data L { Nil; Cons(L); } fn f0(x:L):L { Cons(x) } "
+        return ("Spec A { data L { Nil; Cons(L); } fn f0(x:L):L { Cons(x) } "
                 + rows + f"fn f(x:L):L {{ f{n}(x) }} }}")
     x = "v"
     lets = ""
     for i in range(n):
         lets += f"let z{i}: Bit = match {x} {{ 0 => 1; 1 => 0; }}; "
         x = f"z{i}"
-    head = "Library A { data Bit { 0; 1; } "
+    head = "Spec A { data Bit { 0; 1; } "
     if kind == "type":
         return (head + "type L { Nil; Cons(Bit,L); } fn f(x:L):L { match x { Nil => Nil; Cons(v,r) => "
                 + lets + "Cons(" + x + ",f(r)); } } }")
@@ -183,7 +183,7 @@ def corpus():
     sources = {p: re.sub(r"//.*", "", p.read_text()) for p in paths}
     modules = {}
     for p, s in sources.items():
-        for name in re.findall(r"\b(?:Library|Spec)\s+(?:\([^)]*\)\s*:\s*)?(\w+)\s*\{", s):
+        for name in re.findall(r"\bSpec\s+(?:\([^)]*\)\s*:\s*)?(\w+)\s*\{", s):
             modules.setdefault(name, []).append(p)
 
     def collect(p, seen):
@@ -203,7 +203,7 @@ def corpus():
         return files + [p]
 
     def functions(p):
-        parts = re.split(r"\b(?:Library|Spec|Impl|Proof)\s+(?:\([^)]*\)\s*:\s*)?(\w+)(?:\s*:\s*(\w+))?", sources[p])
+        parts = re.split(r"\b(?:Spec|Impl|Proof)\s+(?:\([^)]*\)\s*:\s*)?(\w+)(?:\s*:\s*(\w+))?", sources[p])
         for mod, spec, body in zip(parts[1::3], parts[2::3], parts[3::3]):
             for fn in re.findall(r"\bfn\s+(\w+)", body):
                 yield (spec or mod) + "." + fn

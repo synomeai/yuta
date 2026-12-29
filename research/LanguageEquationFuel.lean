@@ -165,7 +165,7 @@ def check : IO Unit := do
   let again ← IO.ofExcept (alt.world.run "M.run" [])
   unless answer == again do throw (IO.userError "reversed order")
   IO.println s!"reversed order checked, kernel={again}"
-  let binary := "Library M {
+  let binary := "Spec M {
     data N { Z; F(N,N); }
     fn test(f:N -> N, a:N, e:f(a) == F(f(f(Z)),f(f(Z)))):N {
       match e { refl => match a { Z => Z; F(l,r) => Z; }; }

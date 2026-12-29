@@ -60,7 +60,7 @@ def test(tmp):
             template += f" fn step{depth}(x:B):B {{ {name}(x) }}"
             name = f"step{depth}"
         if kind in ("library", "spec"):
-            template = ("Library" if kind == "library" else "Spec") + " D { " + template + " } Spec S { use D;"
+            template = "Spec" + " D { " + template + " } Spec S { use D;"
         else:
             template = "Spec S { " + template
         template += " fn want(x:B):B { " + fun(target) + " } fn f(x:B):B; "

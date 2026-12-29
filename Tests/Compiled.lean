@@ -38,7 +38,7 @@ partial def json (makers : String → Nat → String) (t : Compile.Ty) (v : Mean
   | .num .. ,_ => return s!"\"{← number makers t v}\""
   | .bytes _,_ => return s!"[{", ".intercalate ((← bytes makers t v).map toString)}]"
   | .pair a b,.pair x y => return s!"[{← json makers a x}, {← json makers b y}]"
-  | .data k args,.con c xs => do
+  | .data k args _,.con c xs => do
     let (j,fs) ← fields makers k args c xs
     return s!"[{j}, [{", ".intercalate (← fs.mapM fun (t,x) => json makers t x)}]]"
   | _,_ => throw "a function"
@@ -54,7 +54,7 @@ partial def words (makers : String → Nat → String) (t : Compile.Ty) (v : Mea
     let b : ByteArray := ⟨((← bytes makers t v).map UInt8.ofNat).toArray⟩
     return [.byte ⟨0,b⟩ 0,.byte ⟨0,b⟩ b.size]
   | .pair a b,.pair x y => return (← words makers a x) ++ (← words makers b y)
-  | .data k args,.con c xs => do
+  | .data k args _,.con c xs => do
     let (j,fs) ← fields makers k args c xs
     let ws := (← fs.mapM fun (t,x) => words makers t x).flatten
     if ← Compile.isRecord k args then return ws
@@ -84,7 +84,7 @@ partial def holds (makers : String → Nat → String) (t : Compile.Ty) (ws : Li
   | .num .. ,_ => let n ← number makers t v; return ws matches [.num _] && (ws.all fun | .num m => m == n | _ => false)
   | .bytes _,_ => return listed ws == some (← bytes makers t v)
   | .pair a b,.pair x y => let n ← Compile.words a; return (← holds makers a (ws.take n) x) && (← holds makers b (ws.drop n) y)
-  | .data k args,.con c xs => do
+  | .data k args _,.con c xs => do
     let (j,fs) ← fields makers k args c xs
     let side := fun (ws : List Word) => do
       let mut (left,ok) := (ws,true)

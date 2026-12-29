@@ -8,10 +8,13 @@ BIN = ROOT / ".lake/build/bin"
 QUEUE = ROOT / "Examples/Queue"
 
 
-def call(*args, exe="yuta", code=0, says=None, mentions=()):
+def call(*args, exe="yuta", code=0, says=None, mentions=(), holes=""):
     p = subprocess.run([BIN / exe, *args], input="", capture_output=True, text=True, timeout=120)
     out = (p.stdout + p.stderr).strip()
     assert p.returncode == code, (args, p.returncode, out)
+    if exe == "yuta" and code == 0 and isinstance(args[0], Path):
+        expected = "checked" + (", open: " + holes if holes else "")
+        assert p.stdout == expected + "\n", (args, expected, p.stdout)
     if says is not None:
         assert out == says, (out, says)
     for word in mentions:
@@ -57,7 +60,8 @@ Impl Y : T { use S; fn g { R } }"""
     orphan = draft.replace("?p", "P") + " Proof Q : S(I) { law a { bad } }"
     q = put("Orphan", orphan)
     notice = "Q was not checked because I was not given"
-    call(q, mentions=["checked, open", notice])
+    # 採用先がなく、仕様だけを検査する。
+    call(q, mentions=[notice], holes="S.f, S.a")
     for cmd, clean in [("compare", empty), ("exchange", side)]:
         for args in [(q, "--", clean), (clean, "--", q), (clean, "--", clean, "--", q)]:
             out = call(cmd, *args, code=1, mentions=[notice])
@@ -75,13 +79,15 @@ Impl Y : T { use S; fn g { R } }"""
 
     a = select("(Chain, ByChain)")
     b = select("(Tagged, ByTagged)")
+    # 候補が決まらないか、選んだ実装と証明の組が揃っていない。
+    queue = "Queue.State, Queue.start, Queue.put, Queue.close, Queue.starts, Queue.puts"
     for files in ([chain, tagged], [tagged, chain]):
-        call(spec, *files, client)
+        call(spec, *files, client, holes=queue)
         call("run", spec, *files, client, "--", "two", "A", "B", code=1,
              mentions=["(Chain, ByChain)", "(Tagged, ByTagged)"])
         for picked in [a, b]:
             call("run", picked, *files, client, "--", "two", "A", "B", says="Held(Held(End, A), B)")
-            call(picked, *files, put("Leak", "Library Leak { use Queue; fn make: State { Chain(End) } }"),
+            call(picked, *files, put("Leak", "Spec Leak { use Queue; fn make: State { Chain(End) } }"),
                  code=1, mentions=["not public"])
     call(select("(Tagged, ByChain)"), chain, tagged, code=1,
          mentions=["type mismatch", "ByChain", "Queue(Chain)", "expected Queue(Tagged)"])
@@ -90,18 +96,18 @@ Impl Y : T { use S; fn g { R } }"""
     pending = call(select("(Chain, ?order)"), client, code=1,
                    mentions=["?order : Queue(Chain)", "Queue.starts", "Queue.puts"])
     assert "nothing fills Queue.start\n" not in pending, pending
-    call(a, client)
-    call(a, tagged, client)
+    call(a, client, holes=queue)
+    call(a, tagged, client, holes=queue)
     call("run", a, tagged, client, "--", "two", "A", "B", code=1, mentions=["Chain", "was not given"])
     half = put("Half", chain.read_text().split("Proof ByChain")[0])
-    call(a, half, client)
+    call(a, half, client, holes=queue)
     body = put("OnlyProof", "Proof ByChain" + chain.read_text().split("Proof ByChain")[1])
-    call(a, body, client)
+    call(a, body, client, holes=queue)
     call("compare", a, body, "--", spec, code=1, mentions=["ByChain was not checked because Chain was not given"])
     call(a, chain, put("JustTagged", tagged.read_text().split("Proof ByTagged")[0]), says="checked")
     call("run", a, half, client, "--", "two", "A", "B", code=1, mentions=["ByChain", "was not given"])
     call(spec, put("Old", "Proof P : Queue for Chain {}"), code=1, mentions=["expected '{' before 'for'"])
-    call(spec, put("Override", "Library L { use Queue = Chain; }"), code=1)
+    call(spec, put("Override", "Spec L { use Queue = Chain; }"), code=1)
     wrong = put("Wrong", tagged.read_text().replace("Held(under(o, r), x)", "Held(under(x, r), o)"))
     call("run", a, chain, wrong, "--", "start", code=1, mentions=["Wrong.yuta", "the two sides differ"])
     wrong = put("Wrong", tagged.read_text().replace("law starts { refl }", "law starts { bad }"))
@@ -109,7 +115,7 @@ Impl Y : T { use S; fn g { R } }"""
     # A second proof for the same implementation is another choice.
     other = put("Other", "Proof Again" + chain.read_text().split("Proof ByChain")[1])
     call(a, chain, other, says="checked")
-    call(spec, chain, other)
+    call(spec, chain, other, holes=queue)
     call("run", spec, chain, other, "--", "start", code=1, mentions=["(Chain, Again)", "(Chain, ByChain)"])
     call("0", a, chain, select("(Chain, ?order)"), exe="round-trip")
     # The very same input files, except for the header term.
@@ -128,13 +134,14 @@ Impl J : S { fn f { H } }"""
     for name, answer in [("I", "L"), ("J", "H")]:
         selected = put("Chosen", source.replace("Spec S", f"Spec {name} : S"))
         call("run", selected, "--", "f", says=answer)
-        draft = put("Draft", "Library Draft { use S; law same: f == f { ?it } }")
+        draft = put("Draft", "Spec Request { use S; } Proof Draft : Request { use S; law same: f == f { ?it } }")
         call("fill", selected, draft, mentions=["refl"])
     law = put("Law", """Spec P : X { data D { D; } law l: D == D; }
 Proof P : X { law l { refl } } Proof R : X { law l { refl } }""")
     call(law, says="checked")
     t = "Spec T { use S; fn g: B; } Impl K : T { fn g { f } }"
-    call(s, put("Good", t))
+    # S の候補が二つあり、T の実装はどちらにも依存しない。
+    call(s, put("Good", t), holes="S.f")
     call(s, put("Bad", t.replace("g { f", "g { bad")), code=1, mentions=["bad"])
     u = put("U", "Spec U { data C { A; } fn g: C; } Impl V : U { fn g { A } }")
     call("run", s, u, "--", "g", says="A")

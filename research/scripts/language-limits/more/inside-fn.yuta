@@ -1,4 +1,4 @@
-Library M {
+Spec M {
   data N { Z; }
   fn test:N {
     let f:N -> N = fn(x) { match x { Z => Z; } };

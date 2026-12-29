@@ -184,14 +184,15 @@ def programs : List (List String) := [["Words"],["Laws"],["Count"],["Local"],["N
 
 /-- Equations where one side does not tell the whole type, and a type indexed by
 functions: `At(a)` and `At(b)` are one type, since `a` and `b` compute alike. -/
-def readings : String := "Library Readings { data N { Z; S(N); } data B { T; F; } data P[A] { O; W(A, P[A]); } data Two[A, C] { L(A); R(C); }
+def readings : String := "Spec Readings { data N { Z; S(N); } data B { T; F; } data P[A] { O; W(A, P[A]); } data Two[A, C] { L(A); R(C); }
   data At(f: N -> N) { Here(index g: N -> N, N): At(g); }
   fn a(x: N): N { x } fn b(y: N): N { y }
   fn move(h: At(a)): At(b) { h } fn there(n: N): At(b) { move(Here(a, n)) }
   fn id(f: P[N -> N]): P[N -> N] { f } fn u[A](p: P[A], z: A): P[A] { W(z, p) } fn left(n: N): Two[N, B] { L(n) }
   fn both(n: N): (P[P[N]], N) { (W(W(n, O), O), n) }
-  law one(x: N): u(O, x) == u(O, x) { refl } law two(x: N): L(x) == left(x) { refl }
-  law three(x: N): u(u(O, x), x) == u(W(x, O), x) { refl } law four(x: N): (W(u(O, x), O), x) == both(x) { refl } }"
+  law one(x: N): u(O, x) == u(O, x); law two(x: N): L(x) == left(x);
+  law three(x: N): u(u(O, x), x) == u(W(x, O), x); law four(x: N): (W(u(O, x), O), x) == both(x); }
+Proof ByReadings : Readings {  law one(x: N): u(O, x) == u(O, x) { refl } law two(x: N): L(x) == left(x) { refl } law three(x: N): u(u(O, x), x) == u(W(x, O), x) { refl } law four(x: N): (W(u(O, x), O), x) == both(x) { refl } }"
 
 def main (args : List String) : IO Unit := do
   let programs := if args.isEmpty then ["Readings"]::programs else [args]

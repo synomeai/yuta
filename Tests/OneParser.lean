@@ -45,7 +45,7 @@ private def signs : List (String × String) :=
   [("{","BraceL"),("}","BraceR"),("(","ParenL"),(")","ParenR"),("[","BrackL"),("]","BrackR"),(",","Comma"),
    (";","Semi"),(":","Colon"),("=","Equal"),("==","Same"),("=>","Arm"),("->","Arrow"),("<-","Back"),
    ("data","Data"),("type","Kept"),("fn","Fn"),("law","Law"),("use","Use"),("match","Match"),("as","As"),("let","Let"),
-   ("rewrite","Rewrite"),("Spec","Contract"),("Library","Role"),("Impl","Filler"),("Proof","Prover"),("_","Under")] ++
+   ("rewrite","Rewrite"),("Spec","Contract"),("Impl","Filler"),("Proof","Prover"),("_","Under")] ++
   usages.map (fun (x,_) => (x,"Usage")) ++ builtin.map (·,"Own")
 
 private def kind (t : Tok) (after : Tok) : String :=
@@ -169,7 +169,7 @@ private def item (fillingVersion : Bool) (v : Value) : E Item := do
 private def module (v : Value) : E Module := do
   let ("Module",[k,x,o,b,is,a]) ← title n v | throw "expected a module"
   let k ← tok n toks k
-  let role := (([("Spec",.spec),("Impl",.impl),("Proof",.proof)] : List (String × Role)).lookup k.text).getD .library
+  let some role := ([("Spec",.spec),("Impl",.impl),("Proof",.proof)] : List (String × Role)).lookup k.text | bad
   let adoption ← may n (fun v => do
     let ("Adopt",[t,i,e]) ← title n v | throw "expected an adoption"
     let evidence ← may n (text n toks) e
@@ -269,23 +269,23 @@ def run (by_ : String) : IO Unit := do
       "((A) -> B) -> C","type (once x: A) -> B","() -> A","() -> A == A == A","(A) -> A == A == A","type A","type (A -> B)","type A -> B -> C","A -> type B -> C","type A == B -> C",
       "A == type B -> C","A == (type B -> C)","type (A, B) -> C","type ((A, B)) -> C","type type A -> B -> C","match type A -> B { }","match (type A -> B) { }","()","(x: A)","f(x): A","(f(x): A, B)","(_: A, B)","(_, B)",
       "match e { refl => t; }","match e { refl(x) => t; }","match e { (refl, a) => t; }","match e { S(refl) => t; refl => u; }","match e { M.refl => t; }","let refl = e; t"] do
-    if ← compare w names parser t s!"Library L \{ law l: {t}; }" then good := good+1 else bad := bad+1
+    if ← compare w names parser t s!"Spec L \{ law l: {t}; }" then good := good+1 else bad := bad+1
   -- A number with a module in front of it is a name.
   for t in ["fn f: B { A.0 }","fn f: B { A.0(x) }","fn f(b: B): B { match b { A.0 => 1; A.1(x) => x; } }","data D { A.0; }","fn A.0: B { x }",
       "data D { K = A.0; }","fn f: A.0 { x }","fn f(A.0: B): B { x }"] do
-    if ← compare w names parser t s!"Library L \{ {t} }" then good := good+1 else bad := bad+1
+    if ← compare w names parser t s!"Spec L \{ {t} }" then good := good+1 else bad := bad+1
   -- Versioned references are allowed, including the names of holes being filled.
   for t in ["Spec S { data B { L@2; } }", "Spec S { data B { L(x@2: T); } }",
       "Spec S { fn f[A@2](x: A): A; }", "Spec S { fn f(x@2): T; }",
-      "Library M { fn f { let L(x@2) = a; x } }", "Library M { fn f { match a as e@2 { L => a; } } }",
-      "Library M { use S@2; fn f: B@2 { L@2 } }", "Proof P : S@2 { law a@2 { refl } }"] do
+      "Spec M { fn f { let L(x@2) = a; x } }", "Spec M { fn f { match a as e@2 { L => a; } } }",
+      "Spec M { use S@2; fn f: B@2 { L@2 } }", "Proof P : S@2 { law a@2 { refl } }"] do
     if ← compare w names parser t t then good := good+1 else bad := bad+1
   -- What names a module.
-  for t in ["Spec S@2 {}","Spec S { fn f@2: T; }","Library l { }","Library L { use m; }","Library L { use M; }","Impl i : S { }","Impl I : s { }","Impl I : S { }",
-      "Proof P : S(i) { }","Proof P : S(I) { }","Library refl { }","Library L { use M.N; }",
+  for t in ["Library L { }","Spec S@2 {}","Spec S { fn f@2: T; }","Spec l { }","Spec L { use m; }","Spec L { use M; }","Impl i : S { }","Impl I : s { }","Impl I : S { }",
+      "Proof P : S(i) { }","Proof P : S(I) { }","Spec refl { }","Spec L { use M.N; }",
       "Spec (Chain, InOrder) : Queue { }","Spec (Chain, ?order) : Queue { }","Spec Chain : Queue { }",
       "Spec (I, ) : S { }","Spec (I, ? q) : S { }","Spec (I, Q) S { }","Proof P : S() { }",
-      "Proof P : S for I { }","Library L { use S = I; }","Impl I : S for J { }","Library L for I { }"] do
+      "Proof P : S for I { }","Spec L { use S = I; }","Impl I : S for J { }","Spec L for I { }"] do
     if ← compare w names parser t t then good := good+1 else bad := bad+1
   IO.println s!"{by_}: {good+bad} changed programs, the same, {bad} of them refused by both"
 

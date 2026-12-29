@@ -15,6 +15,7 @@ LEAN = ["lake", "env", "lean", "--run"]
 TESTS = [
     [BIN + "one-parser"],
     [sys.executable, "Tests/codegen.py"],
+    [sys.executable, "Tests/examples.py"],
     [BIN + "source-meaning", "holes", "4000"],
     [BIN + "one-link", "long"],
     [sys.executable, "Tests/search.py"],

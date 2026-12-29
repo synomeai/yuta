@@ -6,7 +6,7 @@ comparison does not believe what the elaborator says a number is, and
 namespace Tests.ShortForms
 open Surface UK2 UK3 Reread
 
-def text : String := "Library M { data Bit { 0; 1; } data Byte { B(Bit, Bit, Bit, Bit, Bit, Bit, Bit, Bit) = 0; } data N { 0; S(N) = 1; }
+def text : String := "Spec M { data Bit { 0; 1; } data Byte { B(Bit, Bit, Bit, Bit, Bit, Bit, Bit, Bit) = 0; } data N { 0; S(N) = 1; }
   fn high: Byte { 250 }
   fn three: N { 3 }
   fn is(b: Byte): N { match b { 250 => 3; _ => 0; } }
@@ -41,10 +41,11 @@ def isThree : Meaning.Val → Bool | .con "S" [.con "S" [.con "S" [.con "0" []]]
 #guard (Certified.value text "M" "got").map isThree == some true
 #guard (Certified.totals text [("M","is")]).map (·.map (·.isSome)) == some [true]
 
-def parts : String := "Library D { data N { 0; S(N) = 1; } } Spec C { use D; type T; fn make(n: N): T; fn size(t: T): N; law same(n: N): size(make(n)) == n; }
+def parts : String := "Spec D { data N { 0; S(N) = 1; } } Spec C { use D; type T; fn make(n: N): T; fn size(t: T): N; law same(n: N): size(make(n)) == n; }
   Impl I : C { data T { T(N); } fn make(n: N): T { T(n) } fn size(t: T): N { match t { T(n) => n; } } }
   Proof P : C(I) { law same(n: N): size(make(n)) == n { refl } }
-  Library U { use D; use C; fn got: N { size(make(3)) } law is: got == 3 { same(3) } }"
+  Spec U { use D; use C; fn got: N { size(make(3)) } law is: got == 3; }
+Proof ByU : U { use D; use C; law is: got == 3 { same(3) } }"
 #guard Certified.holds parts == some true
 /-! Every part is read as the linked world wrote it out. -/
 #guard ((built parts).map fun (all,b) => (everything all b).isOk).toOption == some true

@@ -6,7 +6,7 @@ exe=Path(sys.argv[1]).resolve() if len(sys.argv)>1 else Path(__file__).resolve()
 
 def probe(name,body):
     p=Path(tmp)/'test.yuta'
-    p.write_text('Library Probe { '+body+' }')
+    p.write_text('Spec Probe { '+body+' }')
     r=run([str(exe),str(p)],text=True,capture_output=True,timeout=30)
     failure = name[0]=='type' and (name[-1] in ['reuse','ghost'] or
         (len(name)==3 and name[-1]!='index'))

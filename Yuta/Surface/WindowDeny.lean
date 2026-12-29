@@ -226,6 +226,6 @@ def deny (p : Problem) (groups : List Table) : Tree String := do
     for (nm,t) in parts do
       if proof.contains (nm ++ "(") then proof := transport p r t nm ++ proof
   proof := String.join (← get).2.eraseDups ++ proof
-  return "Library Contradiction { use " ++ p.i.spec.name ++ "; data Never { }\n" ++ proof
+  return "Spec Refutation { data Never { } }\nProof Contradiction : Refutation { use " ++ p.i.spec.name ++ ";\n" ++ proof
 
 end Surface.Window

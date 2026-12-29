@@ -1,5 +1,5 @@
 // Both arenas have capacity one. Write B with A's ticket, read with B's.
-Library Mixed {
+Spec Mixed {
   use Allocator;
   use Project;
   data Observation { Failed; Seen(N); }

@@ -1,5 +1,5 @@
 // What a tool may ask of the outside, and how it may be answered.
-Library System {
+Spec System {
   use Word; use Bytes;
   data Request {
     Read;                   // the next piece of the input
