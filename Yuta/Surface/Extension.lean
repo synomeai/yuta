@@ -113,12 +113,14 @@ theorem add_eq (d k share f known) : add d k share f known = d.push (.data k sha
 def push (d : Surface.Env) (k : String) (share hole : Bool) (f : Family) (known : Option Alias) :
     Option Surface.Env := do
   let i := Made.data k share hole f known
-  if hole then d.push i else
-    return {toEnv := table d.toEnv i, kernel := ← add d.kernel k share f known, log := (i,d.toEnv,d.kernel)::d.log}
+  if h : hole then d.push i else
+    d.advance i (fun old => add old k share f known) (by
+      simp [i,Bool.eq_false_iff.mpr h,add_eq,Kernel.push])
 
 theorem push_eq (d k share hole f known) : push d k share hole f known =
     d.push (.data k share hole f known) := by
-  cases hole <;> simp only [push,add_eq,Bool.false_eq_true,↓reduceIte] <;> rfl
+  cases hole <;> simp only [push,add_eq,Kernel.push,Surface.Env.push,
+    Bool.false_eq_true,↓reduceIte] <;> rfl
 
 def family (d : Surface.Env) (name : String) (data : Bool) (f : Family)
     (hole : Bool) (known : Option Alias) : Except Reason Surface.Env := do
