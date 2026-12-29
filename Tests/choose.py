@@ -81,7 +81,7 @@ Impl Y : T { use S; fn g { R } }"""
              mentions=["(Chain, ByChain)", "(Tagged, ByTagged)"])
         for picked in [a, b]:
             call("run", picked, *files, client, "--", "two", "A", "B", says="Held(Held(End, A), B)")
-            call(picked, *files, put("Leak", "Library Leak { use Queue; fn make: State { Chain(End) } }"),
+            call(picked, *files, put("Leak", "Spec Leak { use Queue; fn make: State { Chain(End) } }"),
                  code=1, mentions=["not public"])
     call(select("(Tagged, ByChain)"), chain, tagged, code=1,
          mentions=["type mismatch", "ByChain", "Queue(Chain)", "expected Queue(Tagged)"])
@@ -101,7 +101,7 @@ Impl Y : T { use S; fn g { R } }"""
     call(a, chain, put("JustTagged", tagged.read_text().split("Proof ByTagged")[0]), says="checked")
     call("run", a, half, client, "--", "two", "A", "B", code=1, mentions=["ByChain", "was not given"])
     call(spec, put("Old", "Proof P : Queue for Chain {}"), code=1, mentions=["expected '{' before 'for'"])
-    call(spec, put("Override", "Library L { use Queue = Chain; }"), code=1)
+    call(spec, put("Override", "Spec L { use Queue = Chain; }"), code=1)
     wrong = put("Wrong", tagged.read_text().replace("Held(under(o, r), x)", "Held(under(x, r), o)"))
     call("run", a, chain, wrong, "--", "start", code=1, mentions=["Wrong.yuta", "the two sides differ"])
     wrong = put("Wrong", tagged.read_text().replace("law starts { refl }", "law starts { bad }"))
@@ -128,7 +128,7 @@ Impl J : S { fn f { H } }"""
     for name, answer in [("I", "L"), ("J", "H")]:
         selected = put("Chosen", source.replace("Spec S", f"Spec {name} : S"))
         call("run", selected, "--", "f", says=answer)
-        draft = put("Draft", "Library Draft { use S; law same: f == f { ?it } }")
+        draft = put("Draft", "Spec Request { use S; } Proof Draft : Request { use S; law same: f == f { ?it } }")
         call("fill", selected, draft, mentions=["refl"])
     law = put("Law", """Spec P : X { data D { D; } law l: D == D; }
 Proof P : X { law l { refl } } Proof R : X { law l { refl } }""")

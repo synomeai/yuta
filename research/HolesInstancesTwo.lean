@@ -3,10 +3,11 @@ import Yuta.Surface.Approval
 open Surface UK2 UK3
 def spec := "Spec Machine { data Op; data State; data Model; fn begin: State; fn step(s: State, o: Op): State; fn view(s: State): Model; fn start: Model;
   fn next(m: Model, o: Op): Model; law begins: view(begin) == start; law steps(s: State, o: Op): view(step(s, o)) == next(view(s), o); }"
-def library := "Library Histories { use Machine; data History { Start; Then(History, Op); }
+def library := "Spec Histories { use Machine; data History { Start; Then(History, Op); }
   fn run(h: History): State { match h { Start => begin; Then(r, o) => step(run(r), o); } }
   fn model(h: History): Model { match h { Start => start; Then(r, o) => next(model(r), o); } }
-  law follows(h: History): view(run(h)) == model(h) { match h { Start => begins; Then(r, o) => rewrite steps(run(r), o); rewrite follows(r); refl; } } }"
+  law follows(h: History): view(run(h)) == model(h); }
+Proof ByHistories : Histories { use Machine; law follows(h: History): view(run(h)) == model(h) { match h { Start => begins; Then(r, o) => rewrite steps(run(r), o); rewrite follows(r); refl; } } }"
 def impl (name zero one flip : String) := s!"Impl {name} : Machine \{ data Op \{ Tick{name}; } data State \{ {zero}; {one}; } data Model \{ M{zero}; M{one}; }
   fn begin \{ {zero} } fn step(s, o) \{ match s \{ {zero} => {one}; {one} => {flip}; } } fn view(s) \{ match s \{ {zero} => M{zero}; {one} => M{one}; } }
   fn start \{ M{zero} } fn next(m, o) \{ match m \{ M{zero} => M{one}; M{one} => M{flip}; } } }

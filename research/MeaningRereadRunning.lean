@@ -6,7 +6,7 @@ open Surface Surface.Reread UK2
 
 open Typed11
 
-def pre := "Library M {
+def pre := "Spec Input { } Proof M : Input {
   data N { Z; S; }
   data At(f: N) { Here(index g: N, N): At(g); }
   law keep: N { Z }

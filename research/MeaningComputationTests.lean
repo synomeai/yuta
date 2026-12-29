@@ -22,14 +22,14 @@ def probe (text m x : String) : Except String Bool := do
 
 #guard (probe small "M" "two").toOption == some true
 #guard (probe small "M" "lengths").toOption == some true
-#guard [byNumber,byLibrary,byItself].all fun text => (probe text "C" "main").toOption == some true
+#guard [byNumber,byList,byItself].all fun text => (probe text "C" "main").toOption == some true
 #guard (probe dependent "M" "main").toOption == some true
 #guard holds waiting == some true
 -- The source certificate succeeds. A unary entry is still not a nullary call.
 #guard match probe waiting "M" "use_" with | .error "named" => true | _ => false
 
 /-- Two functions have no data view. The same argument distinguishes them. -/
-def functions : String := "Library M { data N { Z; S(N); }
+def functions : String := "Spec M { data N { Z; S(N); }
   fn keep(x: N): N { x }
   fn discard(x: N): N { Z }
   fn one: N { S(Z) } }"

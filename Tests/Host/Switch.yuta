@@ -1,4 +1,4 @@
-Library Switch {
+Spec Switch {
   data N { 0; S(N) = 1; }
   data Answer { Zero; One; More; }
   fn two(n: N): Answer { match n { 0 => Zero; S(k) => More; } }

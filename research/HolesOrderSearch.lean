@@ -103,7 +103,7 @@ def Case.run (c : Case) (loud : Bool) : IO (List Nat) := do
   IO.println s!"  stops {stops}; joins {joins}, clash {clash}; quiet joins {quietJoins}, quiet clash {quietClash}; joined though not quiet {loudGood}"
   return [stops,joins,clash,quietJoins,quietClash,loudGood]
 
-def prelude_ := "Library D {
+def prelude_ := "Spec D {
   data Nat { Zero; Suc(Nat); }
   data Bit { Off; On; }
   data List[T] { Nil; Cons(T, List[T]); }

@@ -1,6 +1,6 @@
 // A row of one byte that lies right before another row. When the first one is opened its
 // byte is free, but only once.
-Library Next {
+Spec Next {
   use Word; use Bytes; use Row;
   fn join(a: Row, b: Row): Row { match a { Stop => b; Then(x, q) => Then(x, join(q, b)); } }
   // The byte is known only when the program runs, so the row is in memory.

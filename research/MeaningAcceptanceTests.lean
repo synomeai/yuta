@@ -12,15 +12,15 @@ def trial (s : String) (q : Call) (depth := 100) : Err Bool := do
 
 def lambda := (waiting.dropEnd 1).toString ++ " fn one: N { S(Z) } }"
 def higher := (outside.dropEnd 1).toString ++ " fn two: N { S(S(Z)) } }"
-def number := "Library M { data N { 0; S(N) = 1; } fn main: N { 1 } }"
-def pairs := "Library M { data N { Z; S(N); } fn both: (N, N) { (S(Z),Z) } }"
+def number := "Spec M { data N { 0; S(N) = 1; } fn main: N { 1 } }"
+def pairs := "Spec M { data N { Z; S(N); } fn both: (N, N) { (S(Z),Z) } }"
 def cases3 : List (String × Call) :=
   [(lambda,⟨"M","use_",["one"]⟩),(injected "",⟨"M","one",[]⟩),
    (small,⟨"M","add",["two","lengths"]⟩),(number,⟨"M","main",[]⟩),
    (higher,⟨"M","after",["two"]⟩),(pairs,⟨"M","both",[]⟩),
-   (dependent,⟨"M","main",[]⟩)] ++ [byNumber,byLibrary,byItself].map (·,⟨"C","main",[]⟩)
+   (dependent,⟨"M","main",[]⟩)] ++ [byNumber,byList,byItself].map (·,⟨"C","main",[]⟩)
 #guard cases3.length == 10 && cases3.all fun (s,q) => (trial s q).toOption == some true
-def higherArg := "Library M { data N { Z; S(N); }
+def higherArg := "Spec M { data N { Z; S(N); }
  fn identity(x: N): N { x }
  fn force(f: (n: N) -> N): N { f(Z) }
  fn good: N { force(identity) } }"
@@ -44,7 +44,7 @@ def lost : Err Bool := do
 #guard (trial lambda ⟨"M","use_",["one"]⟩ 0).isOk == false
 #guard (trial small ⟨"M","absent",[]⟩).isOk == false
 #guard (trial small ⟨"M","zero",["two"]⟩).isOk == false
-#guard (trial "Library M { data N { Z; } fn bad: N { missing } }" ⟨"M","bad",[]⟩).isOk == false
+#guard (trial "Spec M { data N { Z; } fn bad: N { missing } }" ⟨"M","bad",[]⟩).isOk == false
 
 #eval show IO Unit from do
   let mut count := 0

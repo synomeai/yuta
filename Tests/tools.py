@@ -135,17 +135,18 @@ def check_build():
         assert p.returncode == 1 and why in p.stdout + p.stderr and not bad.exists(), p
 
     refuses(ROOT / "Tests/Host/Unfinished.yuta", "g", b"?rest")
-    source.write_text("""Library L {
+    source.write_text("""Spec L {
       data B { A; B; }
       fn id(x: B): B { x }
-      law same(x: B): id(x) == x { ?why }
+      law same(x: B): id(x) == x;
+    } Proof ByL : L { law same(x) { ?why }
     }""")
     refuses(source, "id", b"?why")
-    source.write_text(source.read_text().replace("Library", "Spec").replace(" { ?why }", ";"))
+    source.write_text(source.read_text().split(" Proof ByL")[0])
     p = invoke(yuta, source)
     assert p.returncode == 0 and p.stdout == b"checked, open: L.same\n", p
     refuses(source, "id", b"nothing fills L.same")
-    source.write_text("""Library L {
+    source.write_text("""Spec L {
       data B { A; B; }
       fn give: B -> B { fn(x) { x } }
       fn apply(f: B -> B, x: B): B { f(x) }

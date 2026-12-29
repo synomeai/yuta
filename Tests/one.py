@@ -77,7 +77,7 @@ accepts([DESK], "clear", "Full(Cell(Ink), Full(Cell(Blank), Empty))",
 # A ghost value may be computed with where the result is a ghost too; nothing of it is there at run time.
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "Case.yuta"
-    path.write_text("""Library Case {
+    path.write_text("""Spec Case {
   data Nat { Zero; Suc(Nat); }
   fn pred(n: Nat): Nat { match n { Zero => Zero; Suc(k) => k; } }
   fn keep(ghost p: Nat, n: Nat): Nat { n }
@@ -88,7 +88,7 @@ with tempfile.TemporaryDirectory() as d:
 # A part of a tuple that is only an index does not make the tuple a resource.
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "Parts.yuta"
-    parts = "Library Parts { data Nat { 0; S(Nat) = 1; } type R { R(Nat); } %s }"
+    parts = "Spec Parts { data Nat { 0; S(Nat) = 1; } type R { R(Nat); } } Proof Check : Parts { %s }"
     for said in ("law ex(n: Nat): (index m: Nat, index r: R, m == n) { (n, R(n), refl) }",
                  "law ex(n: Nat): (index q: R, index r: R, n == n) { (R(n), R(n), refl) }",
                  "law ex(n: Nat): (index m: Nat, r: R, m == n) { (n, R(n), refl) }",
@@ -105,7 +105,7 @@ with tempfile.TemporaryDirectory() as d:
 # consumption outside that input are checked as complete programs.
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "Restore.yuta"
-    restore = """Library Restore {
+    restore = """Spec Restore {
   data Page { A; B; }
   data Rest { End; Held(Rest, Page); }
   type State { Mk(Rest); }
@@ -209,7 +209,7 @@ for body, reason in [
 ]:
     with tempfile.TemporaryDirectory() as d:
         user = pathlib.Path(d) / "User.yuta"
-        user.write_text("Library User { use Queue; %s }" % body)
+        user.write_text("Spec User { use Queue; } Proof Try : User { use Queue; %s }" % body)
         rejects([spec, user], reason)
         rejects([spec, QUEUE / "Chain.yuta", user], reason)
 
@@ -242,7 +242,7 @@ mutant(HERE / "Shelf.yuta", "Next(q) => match walk(q)", "Next(q) => match walk(p
 # fields, even inside another constructor or a dependent pair.
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d, "View.yuta")
-    path.write_text("""Library View {
+    path.write_text("""Spec View {
   data Nat { 0; S(Nat) = 1; }
   data Box { Box(index n: Nat, Nat); }
   data Wrap[X] { Wrap(X); }
@@ -359,8 +359,8 @@ LISTS = """Spec S { data List[T] { Nil; Cons(T, List[T]); } data Op; fn one: Op;
   fn same(x: List[Op]): List[Op]; law ones: all == Cons(one, Nil); law sames(x: List[Op]): same(x) == x; }
 Impl I : S { data Op { A; } fn one { A } fn all { Cons(A, Nil) } fn same(x) { x } }
 Proof P : S(I) { law ones { refl } law sames(x) { refl } }
-Library U { use S; fn two: List[Op] { Cons(one, same(all)) }
-  law known: two == Cons(one, Cons(one, Nil)) { rewrite sames(all); rewrite ones; refl } }"""
+Spec U { use S; fn two: List[Op] { Cons(one, same(all)) }
+} Proof ByU : U { use S; law known: two == Cons(one, Cons(one, Nil)) { rewrite sames(all); rewrite ones; refl } }"""
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "Lists.yuta"
     path.write_text(LISTS)
@@ -377,7 +377,7 @@ with tempfile.TemporaryDirectory() as d:
 
 # Nothing follows from a value of a hidden type, whichever way it is matched.
 HIDDEN = """Spec Q { type State; data Page; data N { Z; O; } data Never { } fn page: Page; }
-Library U { use Q; data Box { Box(Page); } data L[T] { Nil; Cons(T, L[T]); } %s }"""
+Spec U { use Q; data Box { Box(Page); } data L[T] { Nil; Cons(T, L[T]); } } Proof ByU : U { use Q; %s }"""
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "Hidden.yuta"
     for body, reason in [
@@ -406,8 +406,8 @@ COUNT = """Spec Q { data N { Z; O; } data V(n: N) { V: V(Z); } type State; fn st
 Impl I : Q { type State { A; B(State); } fn st { A } fn g(s) { B(s) } fn v(s) { match s { A => Z; B(r) => v(r); } } }
 Proof P : Q(I) { law zero(index s: State): v(s) == Z { match s { A => refl; B(r) => zero(r); } }
   law a(s) { let e = zero(s); zero(s) } %s }
-Library U { use Q; type C { C; D(C); } fn size(c: C): N { match c { C => Z; D(r) => size(r); } }
-  law none(index c: C): size(c) == Z { match c { C => refl; D(r) => none(r); } }
+Spec U { use Q; type C { C; D(C); } fn size(c: C): N { match c { C => Z; D(r) => size(r); } }
+} Proof ByU : U { use Q; law none(index c: C): size(c) == Z { match c { C => refl; D(r) => none(r); } }
   law both(once s: State): (v(g(s)) == Z, v(g(s)) == Z) { (a(s), a(s)) }
   law on(index s: State): v(g(g(s))) == Z { let (x, y) = both(g(s)); y }
   fn go: N { v(g(st)) } %s }"""
@@ -475,7 +475,7 @@ with tempfile.TemporaryDirectory() as d:
     rejects([path], "the input uses the law pick", "echo", "pick")
 
 # What fills a type hole has the usage and the indices that its users were told.
-FILL = "Spec Q { data N { Z; S(N); } data M { Y; } data P(n: N); type R; } %s Library U { use Q; fn two(index n: N, p: P(n)): N { Z } }"
+FILL = "Spec Q { data N { Z; S(N); } data M { Y; } data P(n: N); type R; } %s Spec U { use Q; fn two(index n: N, p: P(n)): N { Z } }"
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "Fill.yuta"
     for body, reason in [
@@ -499,16 +499,16 @@ with tempfile.TemporaryDirectory() as d:
         ("", "", "checked"),
         ("(y, x) }", "(x, y) }", "type mismatch"),
         ("(y, x) }", "(y, y) }", "type mismatch"),
-        ("Impl Open", "Library Pair { fn dup[T](x: T): (T, T) { (x, x) } } Impl Open", "checked"),
-        ("Impl Open", "Library Pair { data N { Z; } fn odd[T](x: T): N { x } } Impl Open", "type mismatch"),
-        ("Impl Open", "Library Pair { data N { Z; O; } law odd[T](x: T): Z == O { refl } } Impl Open", "the two sides differ"),
+        ("Impl Open", "Spec Pair { fn dup[T](x: T): (T, T) { (x, x) } } Impl Open", "checked"),
+        ("Impl Open", "Spec Pair { data N { Z; } fn odd[T](x: T): N { x } } Impl Open", "type mismatch"),
+        ("Impl Open", "Spec Pair { data N { Z; O; } } Proof ByPair : Pair { law odd[T](x: T): Z == O { refl } } Impl Open", "the two sides differ"),
     ]:
         path.write_text(FLIP.replace(old, new) if old else FLIP)
         code, out = call([path])
         assert (out == "checked" if code == 0 else reason in out) and (code == 0) == (reason == "checked"), (new, out)
 
 # What a name means: a name with type arguments is a declaration, and types and values do not hide each other.
-NAMES = "Library M { data N { Z; S(N); } data L[A] { E; C(A, L[A]); } %s }"
+NAMES = "Spec M { data N { Z; S(N); } data L[A] { E; C(A, L[A]); } %s }"
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "Names.yuta"
     for body, run, says in [
@@ -524,7 +524,7 @@ with tempfile.TemporaryDirectory() as d:
         accepts([path], *run, says=says)
     path.write_text(NAMES % "data P[a] { P(x: a); }")
     rejects([path], "type parameter a must start with a capital letter")
-    for text in ("Library q { }", "Library Q { use q; }", "Spec S { } Impl i : S { }", "Spec S { } Impl I : s { }", "Spec S { } Impl I : S { } Proof P : S(i) { }"):
+    for text in ("Spec q { }", "Spec Q { use q; }", "Spec S { } Impl i : S { }", "Spec S { } Impl I : s { }", "Spec S { } Impl I : S { } Proof P : S(i) { }"):
         path.write_text(text)
         rejects([path], " must start with a capital letter")
     # A part of a pair that is not used still has to end.
@@ -535,7 +535,7 @@ with tempfile.TemporaryDirectory() as d:
     for body in ("fn f(Z: N): N { Z }", "Spec Q { fn f(n: N): N; } Impl I : Q { fn f(n) { let g = fn(Z: N) { Z }; g(n) } }",
                  "fn f(n: N): N { match n as Z { _ => n; } }", "fn f(p: (Z: N, N)): N { Z }", "fn f(n: N): (N, N) { (Z: n, n) }",
                  "fn f(g: (Z: N) -> N): N { g(Z) }", "data D { D(Z: N); }"):
-        path.write_text(NAMES % body if "Impl" not in body else "Library L { data N { Z; S(N); } } " + body)
+        path.write_text(NAMES % body if "Impl" not in body else "Spec L { data N { Z; S(N); } } " + body)
         rejects([path], "variable Z must start with a small letter")
     # `_` gives no name. As the name of a law it hid a recursion that does not end.
     for body in ("law _(n: N): S(n) == Z { _(n) }", "fn _(n: N): N { n }", "fn f(_: N): N { _ }", "data D { D(_); }", "fn f: (N, N) { (_, Z) }"):
@@ -544,7 +544,7 @@ with tempfile.TemporaryDirectory() as d:
     path.write_text(NAMES % "fn at(g: (_: N, _: N) -> N): N { g(Z, Z) } fn f(_: N, _: N): N { at(fn(_, _) { S(Z) }) }")
     accepts([path], "f", "Z", "Z", says="S(Z)")
     # A recursion has no equation, and `e` is not the law outside.
-    path.write_text(NAMES % "law e: Z == Z { refl } law l(n: N): Z == Z { match n as e { Z => e; S(k) => { let h = l(k); e }; } }")
+    path.write_text(NAMES % "} Proof ByM : M { law e: Z == Z { refl } law l(n: N): Z == Z { match n as e { Z => e; S(k) => { let h = l(k); e }; } }")
     rejects([path], "there is no equation e here")
     # Two versions differ in `f[T]`, beside a variable `f`.
     old, new = (pathlib.Path(d) / f"{n}.yuta" for n in ("Old", "New"))
@@ -611,12 +611,12 @@ with tempfile.TemporaryDirectory() as d:
     accepts(["exchange", old, impl, "--", old, impl2, "--", path], says=EXCHANGEABLE)
     # The order in which modules are read is no part of what a name means.
     for p, x in ((old, "use A; use C;"), (new, "use C; use A;")):
-        p.write_text("Library A { data X { K; L; } } Library C { data Y { K; } } Spec P { %s fn f(X): X; law l: f(K) == K; law m(y: Y): y == K; }" % x)
+        p.write_text("Spec A { data X { K; L; } } Spec C { data Y { K; } } Spec P { %s fn f(X): X; law l: f(K) == K; law m(y: Y): y == K; }" % x)
     accepts(["compare", old, "--", new], says=EQUIVALENT)
     # A constructor that stands for one type here and for another there. No type is expected, so its neighbour decides.
     for l, r in (("A.K == K", "K == C.K"), ("g(A.K, K) == K", "g(K, C.K) == K")):
         for p, x in ((old, l), (new, r)):
-            p.write_text("Library A { data U { K; } } Library C { data V { K; } } Spec P { use A; use C; fn g[X](x: X, y: X): X { x } law r: %s; }" % x)
+            p.write_text("Spec A { data U { K; } } Spec C { data V { K; } } Spec P { use A; use C; fn g[X](x: X, y: X): X { x } law r: %s; }" % x)
         out = subprocess.run([BIN, "compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
         assert "no other law to prove" not in out, out
     # Parameters without a name can be filled.
@@ -627,8 +627,8 @@ with tempfile.TemporaryDirectory() as d:
     out = subprocess.run([BIN, "compare", old, "--", new], capture_output=True, text=True, timeout=60).stdout
     assert out and not out.startswith("equivalent"), out
     for p, x in ((old, "Z"), (new, "S(Z)")):
-        p.write_text("Library B { data N { Z; S(N); } fn f[T]: N { %s } fn h(f: N): N { f[N] } } "
-                     "Spec A { use B; fn out(x: N): N; } Impl I : A { use B; fn out(x) { h(x) } }" % x)
+        p.write_text("Spec B { data N { Z; S(N); } } "
+                     "Spec A { use B; fn out(x: N): N; } Impl I : A { use B; fn f[T]: N { %s } fn h(f: N): N { f[N] } fn out(x) { h(x) } }" % x)
     path.write_text("Proof P : Exchange { law out_same(x) { refl } }")
     p = subprocess.run([BIN, "exchange", old, "--", new, "--", path], capture_output=True, text=True, timeout=60)
     assert p.returncode and "the two sides differ" in p.stdout + p.stderr, (p.stdout, p.stderr)
@@ -636,10 +636,10 @@ with tempfile.TemporaryDirectory() as d:
 # A function that is a resource has `type` in front, always with an arrow.
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "Once.yuta"
-    L = "Library L { data B { 0; S(B); } type U { K; } type P { Q(type B -> B); } %s } Library M { }"
+    L = "Spec L { data B { 0; S(B); } type U { K; } type P { Q(type B -> B); } %s } Spec M { }"
     for body in ("fn f(u: U): type (B, B) -> U { fn(a, b) { u } }", "fn f(u: U): type B -> type B -> U { fn(a) { fn(b) { u } } }",
                  "fn f(once g: type B -> B): B { g(0) }", "fn f(p: (B, type B -> B)): B { let (a, g) = p; g(a) } type T { C; }",
-                 "law l(x: B, e: type x == x -> B): x == x { refl }"):
+                 "} Proof ByL : L { law l(x: B, e: type x == x -> B): x == x { refl }"):
         path.write_text(L % body)
         accepts([path], says="checked")
     for body, reason in (("fn f(g: B -o B): B { g(0) }", "unexpected character '-'"),
@@ -654,7 +654,7 @@ with tempfile.TemporaryDirectory() as d:
 # An empty list, a comma at the end, and a name or a usage in a value say nothing.
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "Empty.yuta"
-    L = "Library L { data B { 0; S(B); } fn id[T](x: T): T { x } %s }"
+    L = "Spec L { data B { 0; S(B); } fn id[T](x: T): T { x } %s }"
     for body in ("fn f(): B { 0 }", "fn f[]: B { 0 }", "fn f(x: B,): B { x }", "fn f: B { 0() }", "fn f: B { id[](0) }", "fn f: B { id[B,](0) }",
                  "fn f: B { id(0,) }", "data D[] { E; }", "data D { E(); }", "data D() { E; }", "fn f(x: B): B { match x { 0() => 0; S(k) => k; } }",
                  "fn f(x: B): B { match x { 0 => 0; S(k,) => k; } }", "fn f: () { 0 }", "fn f: B { let g: () -> B = 0; g }", "fn f: B -> B { fn() { 0 } }"):
@@ -670,7 +670,7 @@ with tempfile.TemporaryDirectory() as d:
 # The first word selects what is done. No flag stands in its place.
 with tempfile.TemporaryDirectory() as d:
     path = pathlib.Path(d) / "run"
-    path.write_text("Library L { data B { L; H; } fn f(b: B): B { b } }")
+    path.write_text("Spec L { data B { L; H; } fn f(b: B): B { b } }")
     for words, code, says in (
             (["./run"], 0, "checked"), (["run", "run", "--", "f", "H"], 0, "H"), (["run", "run"], 2, "usage: yuta"), ([], 2, "usage: yuta"),
             (["run", "run", "--", "f", "--run"], 1, "input:1:1: unexpected character '-'"), (["build"], 2, "usage: yuta"), (["build", "run"], 2, "usage: yuta"),
@@ -682,7 +682,7 @@ with tempfile.TemporaryDirectory() as d:
         assert p.returncode == code and out.startswith(says), (words, p.returncode, out)
 
 # Unfinished programs. A hole shows what it may use and what it must give.
-DRAFT = """Library Draft {
+DRAFT = """Spec Start { } Proof Draft : Start {
   data Nat { Zero; Suc(Nat); }
   type Cell { Cell(Nat); }
   type Two { Two(Cell, Cell); }

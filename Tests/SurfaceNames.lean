@@ -65,18 +65,18 @@ private def depends (x src : String) : Option Bool := do return (← (parseTerm 
 /-! A declaration is the same as what is printed for it, wherever that is written. -/
 private def again (src : String) : Bool :=
   let items := fun (s : String) => ((parse "" s).toOption.getD []).flatMap (·.items)
-  let xs := items s!"Library M {"{"} {src} {"}"}"
+  let xs := items s!"Spec M {"{"} {src} {"}"}"
   let ys := items ("\n\n" ++ (Module.text {pos := {}, role := .library, name := "M", items := xs}))
   !xs.isEmpty && xs.length == ys.length && (xs.zip ys).all fun (a,b) => a.same b
 #guard again "data N { 0; S(N) = 1; } data B { A = 0; B(x: N) = 2; } type D[T](n: N) { C(once x: T, x == x): D[T](Z); }"
 #guard again "fn f[T](g: type (x: T) -> (T, T), ghost n: N): (a: N, a == n) { let (a, _) = g(n); rewrite <- h; match a as e { S(k) => (x: k, fn(y, _) { y }); _ => ?q; } } law l;"
-#guard !((parse "" "Library M { data N { A = 0; B = 1; } data N { A = 1; B = 0; } }").toOption.getD []).any fun m =>
+#guard !((parse "" "Spec M { data N { A = 0; B = 1; } data N { A = 1; B = 0; } }").toOption.getD []).any fun m =>
   match m.items with | [a,b] => a.same b | _ => true
 
 /-! What a declaration means does not depend on the names of its variables, and
 writing the meaning gives back what was read. -/
 private def both (f g : String) : Option (Resolved × Resolved × Bool) := do
-  let [m] ← (parse "" ("Library M { data N { Z; S(N); } fn h(n: N): N { n } " ++ f ++ " " ++ g ++ " }")).toOption | none
+  let [m] ← (parse "" ("Spec M { data N { Z; S(N); } fn h(n: N): N { n } " ++ f ++ " " ++ g ++ " }")).toOption | none
   let s := Place.at [m] m
   let [a,b] := m.items.drop 2 | none
   return (a.resolve s,b.resolve s,(oneName [m]).all fun n => (n.items.zip m.items).all fun (i,j) => i.text == j.text)
@@ -122,21 +122,21 @@ private def owner (source : String) : Option (Option String × Option String) :=
   let m ← ms.find? (·.name == "M")
   return (declares ms m "f", (Meaning.body ms "M" "f").map Prod.fst)
 
-#guard owner "Library A { fn f: N { Z } } Library B { use A; } Library C { use A; }
-  Library M { use B; use C; }" == some (some "A.f", some "A")
+#guard owner "Spec A { fn f: N { Z } } Spec B { use A; } Spec C { use A; }
+  Spec M { use B; use C; }" == some (some "A.f", some "A")
 #guard owner "Spec A { fn f: N; } Impl B : A { fn f { Z } }
-  Library M { use A; use B; }" == some (some "B.f", some "B")
+  Spec M { use A; use B; }" == some (some "B.f", some "B")
 #guard owner "Spec A { fn f: N; } Impl B : A { fn f { Z } } Impl C : A { fn f { S(Z) } }
-  Library M { use A; use B; use C; }" == some (none,none)
+  Spec M { use A; use B; use C; }" == some (none,none)
 #guard owner "Spec A { fn f: N; } Impl B : A { fn f { Z } }
   Proof M : A(B) { }" == some (some "B.f",some "B")
-#guard owner "Library A { fn f: N { Z } } Library B { use A; fn f: N { S(Z) } }
-  Library M { use B; }" == some (none,none)
+#guard owner "Spec A { fn f: N { Z } } Spec B { use A; fn f: N { S(Z) } }
+  Spec M { use B; }" == some (none,none)
 #guard Surface.Names.walk (fun _ => []) (List.replicate 4096 "x" ++ ["y"]) ["x","y"] == ["x","y"]
 
 -- What is written out is read back as the same program.
 private def back (e : String) : Bool := Id.run do
-  let .ok ms := parse "test" ("Library L { fn f: " ++ e ++ " { match " ++ e ++ " as h { _ => x; } } }") | return false
+  let .ok ms := parse "test" ("Spec L { fn f: " ++ e ++ " { match " ++ e ++ " as h { _ => x; } } }") | return false
   let .ok ns := parse "test" ("\n".intercalate (ms.map Module.text)) | return false
   return ms.length == ns.length && (ms.zip ns).all fun (m,n) => m.same n
 #guard ["(A)","(A, B)","((A, B), C)","((A, B) -> C)","((A) -> C)","(type (a: A, B) -> C)","(x == y)","(x == (a, b))",

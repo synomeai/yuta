@@ -3,7 +3,7 @@ Use COUNT=1 --start N --show to inspect one case. An increase, wrong answer,
 refusal, failed generation or batch failure returns 1 after printing totals.
 Requires lake build yuta yuta-wasm and Node 22+. If ../JOIN is built, also
 compare translation and allocation with its yuta-wasm. Defaults to 101 100.
-Each generated Library is independent. Batch.test amortizes parsing and certify.
+Each generated Spec is independent. Batch.test amortizes parsing and certify.
 """
 import argparse
 from collections import Counter
@@ -43,7 +43,7 @@ class Case:
 
 def library(name, body, imports=()):
     uses = " ".join(f"use {mod};" for mod in ("Word", "Bytes", *imports))
-    return f"Library {name} {{ {uses}\n{body}}}\n"
+    return f"Spec {name} {{ {uses}\n{body}}}\n"
 
 
 def generate(seed, index):

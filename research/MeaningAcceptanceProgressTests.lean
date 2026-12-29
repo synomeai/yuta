@@ -3,12 +3,12 @@ import research.MeaningAcceptanceContractsTests
 namespace Tests.C3Progress
 open Surface Tests.Certified Tests.C3 Tests.C3Contracts Yuta.Computation.Original
 
-def closedRec := "Library M { data N { Z; S(N); }
+def closedRec := "Spec M { data N { Z; S(N); }
   fn add(reuse a: N, reuse b: N): N { match a { Z => b; S(k) => S(add(k,b)); } }
   fn two: N { add(S(Z),S(Z)) } }"
 
 def fills (body : String) := unfilled ++ " Impl I : Q { fn get { " ++ body ++ " } }"
-def capturing := "Library M { data N { Z; S(N); }
+def capturing := "Spec M { data N { Z; S(N); }
   fn at(f: (n: N) -> N, n: N): N { f(n) }
   fn go(y: N): N { at(fn(x) { y }, Z) }
   fn took: N { go(S(Z)) } }"
@@ -32,7 +32,7 @@ def refuted (builder : Builder) (s : String) :=
 
 #guard [build].all fun b =>
   refuted b unfilled == some true && refuted b (fills "Z") == some false
-#guard [closedRec,small,lex,nested,injected "",changed,byNumber,byLibrary,fills "Z",fills "S(Z)"].all fun s => check s == some true
+#guard [closedRec,small,lex,nested,injected "",changed,byNumber,byList,fills "Z",fills "S(Z)"].all fun s => check s == some true
 #guard [higherArg,capturing,unfilled,byItself].all fun s =>
   check s == some false
 #guard (trial capturing ⟨"M","took",[]⟩).toOption == some true

@@ -60,7 +60,7 @@ def run : IO Unit := do
       IO.println s!"hidden={f == h}, hints={hs.length}, result={why}"
       if out.isOk then throw (IO.userError "Program10")
   -- Supply the declarations of E and N to the temporary kernel.
-  let ms ← IO.ofExcept (parse "Program15" "Library M {
+  let ms ← IO.ofExcept (parse "Program15" "Spec M {
     data N { Z; S; } data E {}
     fn h(f: E -> N): N { Z }
     fn run: N { h(fn(x) { match x {} }) }

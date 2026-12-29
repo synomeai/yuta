@@ -1,4 +1,4 @@
-Library RowArms {
+Spec RowArms {
   use Word; use Bytes;
   data N { 0; S(N) = 1; }
   fn reset(a: Bytes, k: N): N {

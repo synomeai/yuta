@@ -17,7 +17,7 @@ def check_wide(d):
     """Numbers of a pair together are above a word: 2^64 is no shift by 64."""
     from build_scale import build, timed
     src, out = d / "Wide.yuta", d / "wide"
-    src.write_text("""Library Wide { use Word;
+    src.write_text("""Spec Wide { use Word;
       data One { Z; }
       fn zero(v: U64): (U64,U64) { (sub(v,v),v) }
       fn half(v: U64,w: U64): (U64,U64) { (sub(v,w),v) }
@@ -43,7 +43,7 @@ def check_sorts(d):
     """A match on a known constructor of one of two types that mention each other."""
     from build_scale import build, timed
     src, out = d / "Sorts.yuta", d / "sorts"
-    src.write_text("""Library Sorts { use Word;
+    src.write_text("""Spec Sorts { use Word;
       data Up { Top; Down(Low); }
       data Low { Floor; Lift(U64,Up); }
       fn up(v: Up): U64 { match v { Top => 2; Down(w) => low(w); } }
@@ -100,14 +100,14 @@ def main : IO Unit := do
          "fn count(index k:N,x:V(k)):N { match x { E => 0; C(j,r) => S(count(j,r)); } }",
          "(index k:N,x:V(k))", "k,", "V(k)", "C(k,x)", "fn f:N { count(0,f10(0,E)) }", "1024"),
     ]:
-        text = "Library A { " + head + f" fn f0{param}:{ty} {{ {step} }} "
+        text = "Spec A { " + head + f" fn f0{param}:{ty} {{ {step} }} "
         for i in range(10):
             call = f"f{i}" + ("[T]" if param.startswith("[") else "") + "(" + prefix
             text += f"fn f{i+1}{param}:{ty} {{ {call}{call}x)) }} "
         check_case(text + end + " }", answer)
 
     # A different closure at each edge must not create a separate body for every path.
-    text = """Library A {
+    text = """Spec A {
       data L { Nil; Cons(L); }
       data N { 0; S(N)=1; }
       fn count(x:L):N { match x { Nil => 0; Cons(y) => S(count(y)); } }
@@ -134,7 +134,7 @@ with tempfile.TemporaryDirectory(dir=root / ".work") as tmp:
     run(bin_dir/"yuta-wasm", d/"probe", *word, "Tests/Host/Row.yuta",
         "research/scripts/execution-index/Probe.yuta", "--", "Probe.rowTest")
     walk = d/"Walk.yuta"
-    walk.write_text("""Library Walk {
+    walk.write_text("""Spec Walk {
       use Word; use Bytes;
       data N { 0; S(N) = 1; }
       fn walk(a: Bytes, k: N): N {
@@ -143,7 +143,7 @@ with tempfile.TemporaryDirectory(dir=root / ".work") as tmp:
     }""")
     run(bin_dir/"yuta-wasm", d/"rows", *word, walk, "Tests/Host/Seek.yuta", "--", "Walk.walk", "Seek.has")
     plus = d/"Plus.yuta"
-    plus.write_text("""Library Plus {
+    plus.write_text("""Spec Plus {
       use Word; use Bytes;
       fn cat(a: Bytes, n: U64): Bytes {
         match a { End => End; More(x,r) => match less(add(n,0),2) {
@@ -151,7 +151,7 @@ with tempfile.TemporaryDirectory(dir=root / ".work") as tmp:
       }
     }""")
     fold = d/"Fold.yuta"
-    fold.write_text("""Library Fold {
+    fold.write_text("""Spec Fold {
       use Word; use Bytes;
       fn join(xs: Bytes, k: U64): Bytes {
         match xs { End => End; More(y,ys) => match less(add(k,sub(1,1)),2) {
