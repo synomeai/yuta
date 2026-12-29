@@ -42,25 +42,68 @@ def public_ (s : Scope) (k : String) (ix : List Expr) (p : Pos) : M Unit := do
   if inst.opaque_ || !s.mods.contains inst.owner then
     failAt p s!"the contents of {inst.ref.show false} are not public here"
 
+/-- Carry `t : k ix` along `h : a == b` at the index `j`, where `a` stands. Its
+type is `at_`, which is closed. The result is at `b`, and is `t` itself if `h` is `refl`. -/
+def castIndex (k : String) (ix : List Expr) (j : Nat) (at_ h t : Expr) : M Expr := do
+  let (q,_) ← eqFamily at_
+  let some row := (← family (← get).env q).rows.head? | throw (.said "rewrite needs an equation")
+  let bits := row.fields.map fun _ => false
+  -- Under the motive are `a`, `b` and the equation, and then the value.
+  let to := fun (n i : Nat) => .fam k ((ix.map (lift n)).set j (.var i))
+  let motive := .lam .many .index at_ (.lam .many .index at_ (.lam .many .index (.fam q [.var 1,.var 0])
+    (.pi .once lin (to 3 2) (to 4 2))))
+  let scope ← branchScope q row bits motive
+  let .pi _ _ a _ ← normal (scope.goal q 0 row motive) | throw (.said "rewrite")
+  return .app (.elim q [bits] motive [scope.abstractBody (.lam .once lin a (.var 0))] h) t
+
 /-- Given `e : x == y` and a proof of the goal about `y`, prove the goal about
-`x`. The goal about `z` is `at_ z n`, under `n` more binders. -/
+`x`. The goal about `z` is `at_ z n`, under `n` more binders.
+
+The motive is about two values at any indices, but the goal makes sense only at
+the indices `ix` of `x`: other values in it have types with `ix`. So the motive
+also takes a proof that its indices are `ix`, and says the goal about the two
+values carried there. With `refl` for these proofs nothing is carried. -/
 def transport (e eqTy : Expr) (at_ : Expr → Nat → Expr) (body : Expr) : M Expr := do
   let .fam k all := eqTy | throw (.said "rewrite needs an equation")
   let n := all.length-2
   let ix := all.take n
   let f ← family (← get).env k
-  -- Under the motive the last binder is the equation, then its two sides.
-  let side := fun (i : Nat) => ix.zipIdx.foldl (fun g (i,j) => match i with
-    | .var _ => replace (lift (n+3) i) (.var (n+2-j)) 0 g
-    | _ => g) (at_ (.var i) (n+3))
   let vars := (List.range (n+2)).reverse.map Expr.var
+  let types := f.indices.take n
+  -- An index whose type has indices itself would have to be carried too. There
+  -- the goal only follows the indices that are variables.
+  let carried ← types.allM fun t => do
+    if anyVar (fun _ => true) t then return false else return (← eqFamily t).2.isEmpty
+  let types := if carried then types else []
+  let m := types.length
+  let same ← (types.zip ix).zipIdx.mapM fun ((t,i),j) => do
+    let (q,_) ← eqFamily t
+    return (Expr.fam q [.var (n+2),lift (n+3+j) i],Expr.intro q 0 [i])
+  -- Under the motive are the indices, two sides, the equation, and `same`.
+  let d := n+3+m
+  let slot := fun (j : Nat) => Expr.var (d-1-j)
+  let side := fun (i : Nat) => do
+    if !carried then
+      return ix.zipIdx.foldl (fun g (i,j) => match i with
+        | .var _ => replace (lift d i) (slot j) 0 g
+        | _ => g) (at_ (.var i) d)
+    let some (.fam c _) := if n == 0 then some unit else f.indices[n]? | throw (.said "rewrite needs an equation")
+    let (z,_) ← types.zipIdx.foldlM (fun (z,now) (t,j) => do
+      return (← castIndex c now j t (.var (m-1-j)) z,now.set j (lift d (ix[j]?.getD default))))
+      (Expr.var i,(List.range n).map slot)
+    return at_ z d
+  let goal := Expr.pi .once lin (← side (m+1)) (lift 1 (← side (m+2)))
   let motive := f.indices.foldr (.lam .many .index)
-    (.lam .many .index (.fam k vars) (.pi .once lin (side 1) (lift 1 (side 2))))
+    (.lam .many .index (.fam k vars) (same.foldr (fun (t,_) g => .pi .many .index t g) goal))
   let some row := f.rows.head? | throw (.said "rewrite needs an equation")
   let bits := row.fields.map fun _ => false
   let scope ← branchScope k row bits motive
-  let .pi _ _ a _ ← normal (scope.goal k 0 row motive) | throw (.said "rewrite")
-  return .app (.elim k [bits] motive [scope.abstractBody (.lam .once lin a (.var 0))] e) body
+  let rec arm : Nat → Expr → M Expr
+    | 0,.pi _ _ a _ => return .lam .once lin a (.var 0)
+    | m+1,.pi _ _ a t => return .lam .many .index a (← arm m t)
+    | _,_ => throw (.said "rewrite")
+  let arm ← arm m (← normal (scope.goal k 0 row motive))
+  return .app (apps (.elim k [bits] motive [scope.abstractBody arm] e) (same.map Prod.snd)) body
 
 /-- The same, where the goal is written with `x`. -/
 def rewriteGoal (e eqTy goal body : Expr) : M Expr := do
