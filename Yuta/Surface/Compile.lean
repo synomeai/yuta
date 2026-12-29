@@ -231,9 +231,18 @@ def bin (o : Op) (x y : Operand) : M Operand := match o,x,y with
   | .add,x,.const 0 | .sub,x,.const 0 | .div,x,.const 1 | .mul,x,.const 1 => return x
   | .mul,.const 1,y => return y
   | .mul,.const 0,_ | .mul,_,.const 0 | .rem,_,.const 1 => return .const 0
-  | .mul,x,.const b | .mul,.const b,x => if isPower b then emit (.bin .shl x (.const b.log2)) else emit (.bin .mul x (.const b))
-  | .div,x,.const b => if isPower b then emit (.bin .shr x (.const b.log2)) else emit (.bin o x y)
-  | .rem,x,.const b => if isPower b then emit (.bin .and x (.const (b-1))) else emit (.bin o x y)
+  -- A word is below `wordSize`, and a shift by 64 is a shift by 0.
+  | .mul,x,.const b | .mul,.const b,x =>
+    let b := b % wordSize
+    if b == 0 then return .const 0
+    else if b == 1 then return x
+    else if isPower b then emit (.bin .shl x (.const b.log2)) else emit (.bin .mul x (.const b))
+  | .div,x,.const b =>
+    if b ≥ wordSize then return .const 0
+    else if isPower b then emit (.bin .shr x (.const b.log2)) else emit (.bin o x y)
+  | .rem,x,.const b =>
+    if b ≥ wordSize then return x
+    else if isPower b then emit (.bin .and x (.const (b-1))) else emit (.bin o x y)
   | _,_,_ => emit (.bin o x y)
 
 /-- Words that are never needed: the case that gives them cannot be. Whoever asks
@@ -824,7 +833,8 @@ def global (depth : Nat) (i : Nat) (st : List Sym) : M Sym := do
   if let some w := e.way then
     let (xs,_) ← forceAll deep e.ty mine
     let ns ← xs.mapM fun | .dyn (.num _) [n] => pure n | .dyn (.only _) [] => pure (.const 0) | .absent => nowhere | _ => throw "not a number"
-    return ← apply deep (← callWay w ns) more
+    -- A way that does not fit in two words is not used.
+    if let some r ← (try some <$> callWay w ns catch _ => pure none) then return ← apply deep r more
   if let (some all,.fn (.num _) r) := (e.table,e.ty) then
     if let some rows ← constants deep r all then
       let (xs,_) ← forceAll deep e.ty mine

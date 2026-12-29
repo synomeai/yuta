@@ -13,6 +13,32 @@ def run(*args):
     subprocess.run(args, cwd=root, check=True, timeout=90)
 
 
+def check_wide(d):
+    """Numbers of a pair together are above a word: 2^64 is no shift by 64."""
+    from build_scale import build, timed
+    src, out = d / "Wide.yuta", d / "wide"
+    src.write_text("""Library Wide { use Word;
+      data One { Z; }
+      fn zero(v: U64): (U64,U64) { (sub(v,v),v) }
+      fn half(v: U64,w: U64): (U64,U64) { (sub(v,w),v) }
+      fn three(v: U64): (U64,U64) { (3,v) }
+      fn swap(v: U64,w: U64): (U64,U64) { (w,v) }
+      fn one(v: U64): (One,U64) { (Z,v) }
+      fn deep(v: U64): ((One,U64),U64) { ((Z,sub(v,v)),v) }
+      fn all(x: U64): (U64,(U64,(U64,(U64,(U64,(U64,U64)))))) {
+        let (a,b) = zero(x); let (c,e) = half(x,x); let (f,g) = half(x,9);
+        let (h,i) = three(x); let (j,k) = swap(x,5); let (l,m) = one(x);
+        let (p,q) = deep(x); let (r,s) = p;
+        (a,(add(b,e),(c,(add(f,g),(add(h,i),(add(j,k),add(add(m,q),s))))))) }
+    }""")
+    build(bin_dir / "yuta", ["Examples/Word/Word.yuta", src], "Wide.all", out)
+    for x in [0, 1, 7, 300, 2**32, 2**64-1]:
+        want = [0, 2*x, 0, 2*x-9, x+3, x+5, 2*x]
+        for cmd in ([bin_dir/"yuta", "run", "Examples/Word/Word.yuta", src, "--", "Wide.all", str(x)], [out, str(x)]):
+            got = [int(n) for n in timed(cmd)[2].replace("(", " ").replace(")", " ").replace(",", " ").split()]
+            assert got == [n % 2**64 for n in want], (x, cmd[0], got)
+
+
 def check_inline(binary, d):
     # 1024 constructors, but only ten doublings in the source.
     from build_scale import build, source, timed
@@ -77,6 +103,7 @@ with tempfile.TemporaryDirectory(dir=root / ".work") as tmp:
     assert check(root, tmp) == 0
     d = Path(tmp)
     check_inline(bin_dir/"yuta", d)
+    check_wide(d)
     run("lake", "env", "lean", "--run", "Tests/PoolCalls.lean", d)
     run(bin_dir/"yuta-wasm", d/"switch", "Tests/Host/Switch.yuta", "--", "Switch.two", "Switch.three")
     run(bin_dir/"yuta-wasm", d/"probe", *word, "Tests/Host/Row.yuta",
