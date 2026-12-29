@@ -42,68 +42,67 @@ def public_ (s : Scope) (k : String) (ix : List Expr) (p : Pos) : M Unit := do
   if inst.opaque_ || !s.mods.contains inst.owner then
     failAt p s!"the contents of {inst.ref.show false} are not public here"
 
-/-- Carry `t : k ix` along `h : a == b` at the index `j`, where `a` stands. Its
-type is `at_`, which is closed. The result is at `b`, and is `t` itself if `h` is `refl`. -/
-def castIndex (k : String) (ix : List Expr) (j : Nat) (at_ h t : Expr) : M Expr := do
-  let (q,_) ← eqFamily at_
-  let some row := (← family (← get).env q).rows.head? | throw (.said "rewrite needs an equation")
-  let bits := row.fields.map fun _ => false
-  -- Under the motive are `a`, `b` and the equation, and then the value.
-  let to := fun (n i : Nat) => .fam k ((ix.map (lift n)).set j (.var i))
-  let motive := .lam .many .index at_ (.lam .many .index at_ (.lam .many .index (.fam q [.var 1,.var 0])
-    (.pi .once lin (to 3 2) (to 4 2))))
-  let scope ← branchScope q row bits motive
-  let .pi _ _ a _ ← normal (scope.goal q 0 row motive) | throw (.said "rewrite")
-  return .app (.elim q [bits] motive [scope.abstractBody (.lam .once lin a (.var 0))] h) t
+/-- The indices of a type as one value, and its type: nested pairs up to `nothing`.
+Every index may occur in the types of the later ones. The pair type is closed. -/
+def indexTuple (types ix : List Expr) : Expr × Expr :=
+  let all := types.foldr (.sigma .index .index) unit
+  (all,go all ix)
+where
+  go : Expr → List Expr → Expr
+    | a@(.sigma _ _ _ t),i::is => .pack a i (go (subst [i] t) is)
+    | _,_ => nothing
+
+/-- The type `k` at the indices in the tuple `t`. -/
+def atTuple (k : String) (n : Nat) (t : Expr) : Expr :=
+  let slots := (List.range n).map fun j => Expr.var (2*(n-1-j)+1)
+  match n with
+  | 0 => .fam k []
+  | n+1 => .split t (.univ 0) ((List.range n).foldr (fun _ b => .split (.var 0) (.univ 0) b) (.fam k slots))
 
 /-- Given `e : x == y` and a proof of the goal about `y`, prove the goal about
 `x`. The goal about `z` is `at_ z n`, under `n` more binders.
 
 The motive is about two values at any indices, but the goal makes sense only at
 the indices `ix` of `x`: other values in it have types with `ix`. So the motive
-also takes a proof that its indices are `ix`, and says the goal about the two
-values carried there. With `refl` for these proofs nothing is carried. -/
+also takes a proof that its indices, as one tuple, are `ix`, and says the goal
+about the two values carried along it. With `refl` nothing is carried. -/
 def transport (e eqTy : Expr) (at_ : Expr → Nat → Expr) (body : Expr) : M Expr := do
   let .fam k all := eqTy | throw (.said "rewrite needs an equation")
   let n := all.length-2
   let ix := all.take n
   let f ← family (← get).env k
-  let vars := (List.range (n+2)).reverse.map Expr.var
-  let types := f.indices.take n
-  -- An index whose type has indices itself would have to be carried too. There
-  -- the goal only follows the indices that are variables.
-  let carried ← types.allM fun t => do
-    if anyVar (fun _ => true) t then return false else return (← eqFamily t).2.isEmpty
-  let types := if carried then types else []
-  let m := types.length
-  let same ← (types.zip ix).zipIdx.mapM fun ((t,i),j) => do
-    let (q,_) ← eqFamily t
-    return (Expr.fam q [.var (n+2),lift (n+3+j) i],Expr.intro q 0 [i])
-  -- Under the motive are the indices, two sides, the equation, and `same`.
-  let d := n+3+m
-  let slot := fun (j : Nat) => Expr.var (d-1-j)
-  let side := fun (i : Nat) => do
-    if !carried then
-      return ix.zipIdx.foldl (fun g (i,j) => match i with
-        | .var _ => replace (lift d i) (slot j) 0 g
-        | _ => g) (at_ (.var i) d)
-    let some (.fam c _) := if n == 0 then some unit else f.indices[n]? | throw (.said "rewrite needs an equation")
-    let (z,_) ← types.zipIdx.foldlM (fun (z,now) (t,j) => do
-      return (← castIndex c now j t (.var (m-1-j)) z,now.set j (lift d (ix[j]?.getD default))))
-      (Expr.var i,(List.range n).map slot)
-    return at_ z d
-  let goal := Expr.pi .once lin (← side (m+1)) (lift 1 (← side (m+2)))
-  let motive := f.indices.foldr (.lam .many .index)
-    (.lam .many .index (.fam k vars) (same.foldr (fun (t,_) g => .pi .many .index t g) goal))
   let some row := f.rows.head? | throw (.said "rewrite needs an equation")
   let bits := row.fields.map fun _ => false
+  let vars := (List.range (n+2)).reverse.map Expr.var
+  let over := fun g => f.indices.foldr (.lam .many .index) (.lam .many .index (.fam k vars) g)
+  let same := fun (a : Expr) => Expr.lam .once lin a (.var 0)
+  if n == 0 then
+    let motive := over (.pi .once lin (at_ (.var 1) 3) (lift 1 (at_ (.var 2) 3)))
+    let scope ← branchScope k row bits motive
+    let .pi _ _ a _ ← normal (scope.goal k 0 row motive) | throw (.said "rewrite")
+    return .app (.elim k [bits] motive [scope.abstractBody (same a)] e) body
+  makeUnit
+  let types := f.indices.take n
+  let (tuple,here) := indexTuple types ix
+  let (q,_) ← eqFamily tuple
+  let some (.fam c _) := f.indices[n]? | throw (.said "rewrite needs an equation")
+  -- `carry : a == b → c a → c b`, for tuples `a` and `b`.
+  let carried := Expr.lam .many .index tuple (.lam .many .index tuple (.lam .many .index (.fam q [.var 1,.var 0])
+    (.pi .once lin (atTuple c n (.var 2)) (atTuple c n (.var 2)))))
+  let some point := (← family (← get).env q).rows.head? | throw (.said "rewrite needs an equation")
+  let mask := point.fields.map fun _ => false
+  let scope ← branchScope q point mask carried
+  let .pi _ _ a _ ← normal (scope.goal q 0 point carried) | throw (.said "rewrite")
+  let carry := Expr.elim q [mask] carried [scope.abstractBody (same a)] (.var 0)
+  -- Under the motive are the indices, two sides, the equation, and that of the tuples.
+  let there := (indexTuple types ((List.range n).map fun j => .var (n+2-j))).2
+  let goal := Expr.pi .once lin (at_ (.app carry (.var 2)) (n+4)) (lift 1 (at_ (.app carry (.var 3)) (n+4)))
+  let motive := over (.pi .many .index (.fam q [there,lift (n+3) here]) goal)
   let scope ← branchScope k row bits motive
-  let rec arm : Nat → Expr → M Expr
-    | 0,.pi _ _ a _ => return .lam .once lin a (.var 0)
-    | m+1,.pi _ _ a t => return .lam .many .index a (← arm m t)
-    | _,_ => throw (.said "rewrite")
-  let arm ← arm m (← normal (scope.goal k 0 row motive))
-  return .app (apps (.elim k [bits] motive [scope.abstractBody arm] e) (same.map Prod.snd)) body
+  let .pi _ _ h g ← normal (scope.goal k 0 row motive) | throw (.said "rewrite")
+  let .pi _ _ a _ := g | throw (.said "rewrite")
+  let arm := scope.abstractBody (.lam .many .index h (same a))
+  return .app (.app (.elim k [bits] motive [arm] e) (.intro q 0 [here])) body
 
 /-- The same, where the goal is written with `x`. -/
 def rewriteGoal (e eqTy goal body : Expr) : M Expr := do
@@ -230,17 +229,6 @@ def underEquation (e : Expr) (p d : String) (a : Expr) (arm : Nat → Branch →
   let m := b.ctx.length
   return .elim p [mask] motive [b.abstractBody (refl (look m (b.originals.headD default)) m)] e
 
-def equalFields (s : Scope) (h : Expr) (p d : String) (i : Nat)
-    (ps : List (Expr × Expr)) : M (List (Expr × Expr)) :=
-  ps.zipIdx.mapM fun ((u,v),n) => do
-    let a ← typeOf s u
-    let (q,ix) ← eqFamily a
-    let t ← underEquation h p d a
-      (fun j b => if j == i then b.originals.reverse[n]?.getD default else lift b.ctx.length u)
-      (fun look m => .fam q (ix.map (lift m) ++ [look m (.var 2),look m (.var 1)]))
-      (fun x m => .intro q 0 (ix.map (lift m) ++ [x]))
-    return (t,.fam q (ix ++ [u,v]))
-
 /-- Transport the identity from the left constructor to the right. -/
 def disjointCases (s : Scope) (goal e : Expr) (p d : String) (i : Nat) : M Expr := do
   let goal ← normal goal
@@ -279,42 +267,6 @@ def widen (s : Scope) (is : List Nat) (goal : Expr) : Expr :=
   is.reverse.foldl (fun g i => match s.ctx[i]? with
     | some b => .pi .once b.mode (lift (i+1) b.ty) (abstractAt (.var i) g)
     | none => g) goal
-
-/-- Unify: refine variables by the equations left by the motive. An equation
-that cannot be solved yet waits, and is read again after every solution. The
-second list has what still waits at the end. A clash consumes even linear fields. -/
-partial def constraints (s : Scope) (n : Nat) (goal : Expr) (todo : List (Expr × Expr))
-    (solved : List (Nat × Expr × Expr × Expr) := []) (later : List (Expr × Expr) := []) :
-    M (Except Expr (List (Nat × Expr × Expr × Expr) × List (Expr × Expr))) := do
-  let (h,a)::rest := todo | return .ok (solved,later)
-  let wait := constraints s n goal rest solved (later ++ [(h,a)])
-  -- The value may be younger than the variable, but not made from what depends on it.
-  let apart := fun (i : Nat) (t : Expr) =>
-    !uses i t && !(dependents s [.var i] fun _ => false).any (uses · t)
-  -- What runs may only be replaced by a value that can be made from what runs.
-  let runs := fun (j : Nat) => (s.ctx[j]?).any (·.mode == reuse)
-  let solves := fun (i : Nat) (t : Expr) => apart i t && (s.ctx[i]?).any fun b =>
-    s.law || b.mode == .index || (b.mode == reuse && (List.range s.ctx.length).all fun j => !uses j t || runs j)
-  let .fam q args := a | throw (.said "expected an equation")
-  let (h,a) ← match args.reverse with
-    | .var i::x::_ =>
-      let back := match x with | .var j => !solves j (.var i) || (i < j && solves i x) | _ => true
-      if back && solves i x then flip s h a else pure (h,a)
-    | _ => pure (h,a)
-  match equationStep a with
-  | .fields d i ps => constraints s n goal ((← equalFields s h q d i ps) ++ rest) solved later
-  | .clash d i =>
-    let held := (List.range n).reverse.filter fun j => (s.ctx[j]?).any (!YutaUsage.unrestricted ·.mode)
-    return .error (apps (← disjointCases s (widen s held goal) h q d i) (held.map .var))
-  | .bind i t =>
-    unless solves i t do return ← wait
-    let rest ← (later ++ rest).mapM fun (u,b) => do
-      unless uses i b do return (u,b)
-      let (rev,ty) ← flip s h a
-      let v ← transport rev ty (fun z d => replace (.var (i+d)) z 0 (lift d b)) u
-      return (v,← normal (replace (.var i) t 0 b))
-    constraints s n goal rest (solved ++ [(i,t,h,a)])
-  | .wait => wait
 
 /-- Whether every part that a recursion visits may be used many times. -/
 def reusableParts (f : Family) (routes : List (List Bool)) : Bool :=
@@ -1334,6 +1286,67 @@ partial def spell (inst : Inst) (c : Nat) (r : Rule) : M Rule := do
   shorten p (.number t)
   let some q := patternOf t | return r
   return {r with pats := r.pats.set c q}
+
+/-- Unify: refine variables by the equations left by the motive. An equation
+that cannot be solved yet waits, and is read again after every solution. The
+second list has what still waits at the end. A clash consumes even linear fields. -/
+partial def constraints (s : Scope) (n : Nat) (goal : Expr) (todo : List (Expr × Expr))
+    (solved : List (Nat × Expr × Expr × Expr) := []) (later : List (Expr × Expr) := []) :
+    M (Except Expr (List (Nat × Expr × Expr × Expr) × List (Expr × Expr))) := do
+  let (h,a)::rest := todo | return .ok (solved,later)
+  let wait := constraints s n goal rest solved (later ++ [(h,a)])
+  -- The value may be younger than the variable, but not made from what depends on it.
+  let apart := fun (i : Nat) (t : Expr) =>
+    !uses i t && !(dependents s [.var i] fun _ => false).any (uses · t)
+  -- What runs may only be replaced by a value that can be made from what runs.
+  let runs := fun (j : Nat) => (s.ctx[j]?).any (·.mode == reuse)
+  let solves := fun (i : Nat) (t : Expr) => apart i t && (s.ctx[i]?).any fun b =>
+    s.law || b.mode == .index || (b.mode == reuse && (List.range s.ctx.length).all fun j => !uses j t || runs j)
+  let .fam q args := a | throw (.said "expected an equation")
+  let (h,a) ← match args.reverse with
+    | .var i::x::_ =>
+      let back := match x with | .var j => !solves j (.var i) || (i < j && solves i x) | _ => true
+      if back && solves i x then flip s h a else pure (h,a)
+    | _ => pure (h,a)
+  match equationStep a with
+  | .fields d i ps => constraints s n goal ((← equalFields s h a d i ps) ++ rest) solved later
+  | .clash d i =>
+    let held := (List.range n).reverse.filter fun j => (s.ctx[j]?).any (!YutaUsage.unrestricted ·.mode)
+    return .error (apps (← disjointCases s (widen s held goal) h q d i) (held.map .var))
+  | .bind i t =>
+    unless solves i t do return ← wait
+    let rest ← (later ++ rest).mapM fun (u,b) => do
+      unless uses i b do return (u,b)
+      let (rev,ty) ← flip s h a
+      let v ← transport rev ty (fun z d => replace (.var (i+d)) z 0 (lift d b)) u
+      return (v,← normal (replace (.var i) t 0 b))
+    constraints s n goal rest (solved ++ [(i,t,h,a)])
+  | .wait => wait
+
+/-- The equations of the fields, from `h : C us == C vs`. A field is taken out of a
+value by a `match` that gives the left one for every other constructor. Its type
+may need earlier fields, as far as the indices of the value tell them. The fields
+about which they do not are left out. -/
+partial def equalFields (s : Scope) (h eqTy : Expr) (d : String) (i : Nat)
+    (ps : List (Expr × Expr)) : M (List (Expr × Expr)) := do
+  let .fam _ all := eqTy | throw (.said "expected an equation")
+  let some x := all[all.length-2]? | throw (.said "expected an equation")
+  let a ← normal (← typeOf s x)
+  let .fam _ ix := a | throw (.said "expected an equation")
+  let some inst := (← get).instOf d ix | return []
+  let some (name,_) := inst.ctors.find? (·.2 == i) | return []
+  let p : Pos := default
+  let inner := {s with law := true, live := false, mods := inst.owner :: s.mods}.push ⟨.index,a⟩ ""
+  ps.zipIdx.filterMapM fun ((u,v),n) => do
+    let t ← normal (← typeOf s u)
+    unless t == (← normal (← typeOf s v)) do return none
+    let pats := (List.range ps.length).map fun j => if j == n then Pat.var p "x" else .wild p
+    let rows : List Rule := [⟨[.ctor p name pats],[],.name p "x" [],p⟩,⟨[.wild p],[("x",lift 1 u)],.name p "x" [],p⟩]
+    let some look ← trial (matrix inner (lift 1 t) [.var 0] rows p) | return none
+    let look := Expr.lam .many .index a look
+    let (q,ix) ← eqFamily t
+    let proof ← transport h eqTy (fun z m => .fam q (ix.map (lift m) ++ [.app (lift m look) z,lift m v])) (.intro q 0 (ix ++ [v]))
+    return some (proof,.fam q (ix ++ [u,v]))
 
 /-- Case analysis on several values at once. The first row decides which value
 to open next. -/
