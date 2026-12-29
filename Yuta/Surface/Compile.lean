@@ -195,6 +195,8 @@ structure State where
   infos : Array IR.Info := #[]
   current : IR.Info := {}
   layouts : List (String × List (List IR.Kind)) := []
+  /-- Physical width and inline flag for each instantiated data family. -/
+  recordSizes : List (Ty × (Nat × Bool)) := []
   globals : List (Nat × Nat) := []
   -- Shared across blocks and exports. none selects the original translation.
   inlineLeft : Option Nat := some 512
@@ -376,7 +378,7 @@ def rowsOf (k : String) : M Nat := do return (← ofExcept (family (← read).en
 /-- One constructor, and no value of the type inside a value of the type: its
 fields side by side. Anything else is a word: a number for a constructor
 without fields, or where the fields are. -/
-def isRecord (k : String) (args : List Ty) : M Bool := do
+private def canInline (k : String) (args : List Ty) : M Bool := do
   if (← rowsOf k) != 1 then return false
   return !(← inside limit [] (.data k args)).contains (.data k args)
 where
@@ -397,18 +399,33 @@ where
     | t@(.data ..) => [t]
     | _ => []
 
-def wordsIn (depth : Nat) (t : Ty) : M Nat := do
+/-- Only flatten a record if its fields, after choosing their own layouts,
+fit in this many words. Wider records use the ordinary tagged cell. -/
+def inlineWords := 16
+
+private def sizeIn (depth : Nat) (t : Ty) : M (Nat × Bool) := do
   let deep+1 := depth | throw tooDeep
   match t with
-  | .unit | .univ | .only _ => return 0
-  | .opt t => wordsIn deep t
+  | .unit | .univ | .only _ => return (0,false)
+  | .opt t => sizeIn deep t
   | .open_ => throw "a type without a layout"
-  | .num _ | .fn .. => return 1
-  | .bytes _ => return 2
-  | .pair a b => return (← wordsIn deep a) + (← wordsIn deep b)
+  | .num _ | .fn .. => return (1,false)
+  | .bytes _ => return (2,false)
+  | .pair a b => return ((← sizeIn deep a).1 + (← sizeIn deep b).1,false)
   | .data k args _ => do
-    if !(← isRecord k args) then return 1
-    return (← (← fieldsOf k args 0).mapM fun | .inl _ => pure 0 | .inr t => wordsIn deep t).sum
+    if let some size := (← get).recordSizes.lookup t then return size
+    if !(← canInline k args) then return (1,false)
+    let ns ← (← fieldsOf k args 0).mapM fun
+      | .inl _ => pure 0
+      | .inr u => do return (← sizeIn deep u).1
+    let size := if ns.sum ≤ inlineWords then (ns.sum,true) else (1,false)
+    modify fun s => {s with recordSizes := (t,size)::s.recordSizes}
+    return size
+
+def isRecord (k : String) (args : List Ty) : M Bool := do
+  return (← sizeIn limit (.data k args)).2
+
+def wordsIn (depth : Nat) (t : Ty) : M Nat := do return (← sizeIn depth t).1
 def words (t : Ty) : M Nat := wordsIn limit t
 def fieldWords (k : String) (args : List Ty) (j : Nat) : M (List Nat) := do
   (← fieldsOf k args j).mapM fun | .inl _ => pure 0 | .inr t => words t
