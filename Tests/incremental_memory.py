@@ -24,9 +24,12 @@ def measure(n):
         for i in range(201):
             # 5 回ごとに初版へ。エラー直後は直前の成功に戻す。
             j = 2 + (i//5*3 + min(i%5,2)) % (n-2)
-            src = initial.replace(f"fn f{j}: B {{ A }}", f"fn f{j}: B {{ Z }}") if i%5 else initial
-            if i%5==3:
-                src = src.replace("{ Z }","{ K }")
+            if j%10==8:
+                j += 1
+            old = f"fn f{j}(x: B): B {{ match x {{ A => Z; Z => A; }} }}"
+            new = f"fn f{j}(x: B): B {{ {'K' if i%5==3 else 'x'} }}"
+            src = initial.replace(old,new) if i%5 else initial
+            assert not i%5 or src!=initial
             path.write_text(src)
             r = request(p)
             assert r["code"] == int(i%5==3) and r["rows"]<=8192, (i,r)

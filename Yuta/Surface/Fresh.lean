@@ -39,4 +39,41 @@ def fast (old new : Rows) :=
     simp [Names.mem_counts,List.mem_map]
     grind
 
+def extended (w : World) (new holes : Rows) : World :=
+  {w with types := merge (merge w.types new) holes, typeBy := ⟨_,rfl⟩}
+
+private def kept (w : World) (new holes : Rows) :=
+  if holes.isEmpty && same w.types new then w else extended w new holes
+
+@[csimp] theorem extended_eq : @extended = @kept := by
+  funext w new holes
+  unfold kept
+  split
+  · rename_i h
+    simp only [Bool.and_eq_true] at h
+    have e : merge (merge w.types new) holes = w.types := by
+      simp only [merge_eq,fast,h.1,h.2,Bool.true_or,Bool.or_true,ite_true]
+    exact World.sameTypes w _ _ e
+  · rfl
+
+/-- After checking the constructors, the temporary entry is usually the
+only one to remove. Keep the remaining registry in that case. -/
+@[specialize] def retain {α : Type} (p : α → Bool) (xs : List α) := xs.filter p
+
+@[inline] private def rest {α : Type} (p : α → Bool) (xs : List α) :=
+  if xs.all p then xs else xs.filter p
+
+@[inline] private def skip {α : Type} (p : α → Bool) : List α → List α
+  | [] => []
+  | x::xs => if p x then x :: rest p xs else rest p xs
+
+@[csimp] theorem retain_eq : @retain = @skip := by
+  funext α p xs
+  have e (ys : List α) : rest p ys = ys.filter p := by
+    unfold rest
+    split
+    · exact (List.filter_eq_self.mpr (List.all_eq_true.mp (by assumption))).symm
+    · rfl
+  cases xs <;> simp [retain,skip,e,List.filter_cons]
+
 end Surface.Fresh

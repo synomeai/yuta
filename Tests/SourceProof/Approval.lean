@@ -17,14 +17,8 @@ theorem accepted {all : List Module} {b : Built} (ok : accept all = .ok b)
     rw [made] at ok
     cases ok
     have read := r.property.2.2
-    unfold Reread.everything at read
-    cases written : r.val.world.written all with
-    | error e =>
-      unfold Reread.everythingWith at read
-      rw [written] at read
-      obtain ⟨_,_,read⟩ := Reread.passed read
-      cases read
-    | ok ms => exact ⟨ms,rfl,Reread.acceptedWith _ written read whole⟩
+    obtain ⟨ms,written⟩ := Reread.sourceWritten read
+    exact ⟨ms,written,Reread.acceptedWith _ written read whole⟩
 
 #print axioms accepted
 
@@ -37,15 +31,8 @@ theorem Closed.preserves {prepare : Builder} {all : List Module} (c : Closed pre
   have whole : Reread.Whole b.world := by
     rw [eq]
     exact List.all_eq_true.mpr c.whole
-  unfold Reread.everything at read
-  cases written : b.world.written all with
-  | error e =>
-    unfold Reread.everythingWith at read
-    rw [written] at read
-    obtain ⟨_,_,read⟩ := Reread.passed read
-    cases read
-  | ok ms =>
-    exact ⟨b,ms,made,eq,by rw [← eq]; exact written,Reread.acceptedWith _ written read whole⟩
+  obtain ⟨ms,written⟩ := Reread.sourceWritten read
+  exact ⟨b,ms,made,eq,by rw [← eq]; exact written,Reread.acceptedWith _ written read whole⟩
 
 #print axioms Closed.preserves
 end Surface

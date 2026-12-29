@@ -82,7 +82,7 @@ def units (ms : List Module) : Err (World × List (String × World) × Parts × 
         pure (u,true)
     if out.2 then retries := retries + 1
     result := (keys,out.1)::result
-  return ({core with fns := core.fns.filter (keep ·.2)},trials,result.reverse,retries)
+  return ({core with bySource := ⟨_,rfl⟩, fns := core.fns.filter (keep ·.2)},trials,result.reverse,retries)
 
 /-- 新しい宣言だけを先頭に積み、最後に一度だけ並べ直す。 -/
 def joinUnits (core : World) (rows : Parts) : Err World := do
@@ -93,8 +93,8 @@ def joinUnits (core : World) (rows : Parts) : Err World := do
     for key in keys do
       let some e := u.fns.lookup key | throw key
       fns := (key,l.names.entry l.out e)::fns
-    w := {l.out with fns, shapes := u.shapes.map (l.names.shape l.out) ++ l.out.shapes}
-  return {w with fns := w.fns.reverse}
+    w := {l.out with bySource := ⟨_,rfl⟩, fns, shapes := .pure (u.shapes.get.map (l.names.shape l.out) ++ l.out.shapes.get)}
+  return {w with bySource := ⟨_,rfl⟩, fns := w.fns.reverse}
 
 def finishParts (all common : List Module) (trials : List (String × World)) (w : World) : Err Built := do
   let rest : Basis := some (common,w,trials)

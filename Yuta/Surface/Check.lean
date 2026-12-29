@@ -1,5 +1,6 @@
 import Yuta.Surface.Terms
 import Yuta.Surface.Resolve
+import Yuta.Surface.LoadIndex
 
 /-! Which names each module sees, and checking the modules seen together. -/
 namespace Surface
@@ -47,11 +48,11 @@ def load (all : List Module) (fillers : List (String × String)) (assume : Bool)
       | .use .. => pure ()
       | .data d =>
         if d.ctors.isNone && m.role != .spec then fail d.pos s!"only a Spec may leave {d.name} open"
-        w := {w with types := w.types ++ [(key,d,scope)]}
+        w := {w with typeBy := ⟨_,rfl⟩, types := w.types ++ [(key,d,scope)]}
       | .fn d =>
         if d.body.isNone && m.role != .spec then fail d.pos s!"only a Spec may leave {d.name} open"
         if d.law && m.role == .impl then fail d.pos s!"put the law {d.name} in a Proof or a Library"
-        w := {w with fns := w.fns ++ [(key,{decl := d, scope})]}
+        w := {w with bySource := ⟨_,rfl⟩, fns := w.fns ++ [(key,{decl := d, scope})]}
   for m in all do
     for i in m.items do
       if i matches .use .. then continue
@@ -68,7 +69,7 @@ def generic (key : String) (d : FnDecl) : M (String × World) := do
   let attempt := fun (recovery : Recovery) (info : Bool) => do
     let types := d.tparams.map fun t => (s!"{key}.{t}",({pos := d.pos, name := t, info, ctors := none} : DataDecl),([] : List String))
     let trial : M Unit := do
-      modify fun w => {w with types := w.types ++ types}
+      modify fun w => {w with typeBy := ⟨_,rfl⟩, types := w.types ++ types}
       discard <| demand d.pos key (types.map fun (k,_) => .mk k [])
     return (trial.run {start with recovery}).map Prod.snd
   let found ← match ← attempt .stop false,← attempt .stop true with
@@ -90,7 +91,7 @@ it is, which is asked where the type is used. -/
 def genericData (key : String) (d : DataDecl) : M (String × World) := do
   let types := d.tparams.map fun t => (s!"{key}.{t}",({pos := d.pos, name := t, info := true, ctors := none} : DataDecl),([] : List String))
   let trial : M Unit := do
-    modify fun w => {w with types := w.types ++ types}
+    modify fun w => {w with typeBy := ⟨_,rfl⟩, types := w.types ++ types}
     discard <| instance_ check synth (.mk key (types.map fun (k,_) => .mk k []))
   let (_,found) ← (trial.run (← get) : Except Refusal (Unit × World))
   return (key,found)
@@ -141,13 +142,14 @@ def inOrder (fillers : List (String × String)) (fns : List (String × FnEntry))
   let users := uses.fold (fun m k ks => ks.foldl (fun m u => m.insert u (k :: m.getD u [])) m) ({} : Std.HashMap String (List String))
   let start : Std.HashSet String × List String := ({},[])
   -- Those that use each other are together: each is reached from the other, both ways round.
-  let (_,late) := fns.foldl (fun st (k,_) => visit uses fns.length k st) start
+  let fuel := fns.length
+  let (_,late) := fns.foldl (fun st (k,_) => visit uses fuel k st) start
   let (_,mates) := late.foldl (fun (seen,mates) k =>
-    let (seen,group) := visit users fns.length k (seen,[])
+    let (seen,group) := visit users fuel k (seen,[])
     (seen,group.foldl (fun m x => m.insert x group) mates)) (start.1,({} : Std.HashMap String (List String)))
   let next := uses.map fun k _ => ((mates.getD k []).flatMap fun x => uses.getD x []).filter fun x => !(mates.getD k []).contains x
-  let (_,order) := fns.foldl (fun st (k,_) => visit next fns.length k st) start
-  order.reverse.filterMap fun k => (fns.lookup k).map (k,·)
+  let (_,order) := fns.foldl (fun st (k,_) => visit next fuel k st) start
+  LoadIndex.entries fns order.reverse
 where
   visit (next : Std.HashMap String (List String)) : Nat → String → Std.HashSet String × List String → Std.HashSet String × List String
     | 0,_,st => st

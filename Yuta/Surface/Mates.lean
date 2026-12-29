@@ -9,15 +9,7 @@ namespace Surface.Names
 open Std
 
 abbrev Row := String × List String
-abbrev Counts := HashMap String Nat
 abbrev Graph := HashMap String (List String)
-
-def countsFrom (cap : Nat) : List String → Counts
-  | [] => HashMap.emptyWithCapacity cap
-  | x::xs =>
-    (countsFrom cap xs).alter x fun n => some (n.getD 0 + 1)
-
-def counts (xs : List String) := countsFrom xs.length xs
 
 theorem get_count (xs : List String) (x : String) : (counts xs).getD x 0 = xs.count x := by
   unfold counts
@@ -276,26 +268,39 @@ theorem index_eq (xs : List (String × FnEntry)) (k : String) :
     rw [indexFrom,HashMap.getElem?_insert,List.lookup_cons,ih]
     simp only [beq_iff_eq]; grind
 
-def references (fillers : List (String × String)) (owner : String)
-    (lookup : String → Option FnEntry) (has : String → Bool) (refs : FnEntry → List String) (k : String) :=
-  let spec := (fillers.find? (·.2 == owner)).map (·.1)
-  let ours := fun m => m == owner || spec.any fun s => fillers.contains (s,m)
-  match lookup k with
-  | some e => (refs e).filterMap fun x => do
-    let (k,f) ← e.scope.findSome? fun m =>
-      let k := m ++ "." ++ bare m x
-      (lookup k).map (k,·)
-    let m := (k.splitOn ".").head!
-    if f.decl.body.isSome then if ours m then some k else none else
-      guard (some m == spec)
-      fillers.findSome? fun (h,by_) =>
-        let k := by_ ++ "." ++ f.decl.name
-        if h == m && has k then some k else none
-  | none => []
-
-def group (w : World) (owner base : String) :=
+private def indexedGroup (w : World) (owner base : String) :=
   let m := index w.fns
   mates (references w.fillers owner (fun k => m[k]?) (fun k => m[k]?.isSome) sourceRefs) (w.fns.map Prod.fst) base
+
+/-- Try the root without materializing the domain or indexing all functions.
+Bound the number of linear probes, even in a large import scope. -/
+private def isolated (w : World) (owner base : String) : Bool :=
+  match w.fns.lookup base with
+  | none => true
+  | some e =>
+    w.fillers.isEmpty && e.scope.length == 1 && (sourceRefs e).length ≤ 8 &&
+      (references w.fillers owner (fun k => w.fns.lookup k) (fun k => (w.fns.lookup k).isSome) (fun f => (sourceRefs f).eraseDups) base).all (· == base)
+
+def group (w : World) (owner base : String) :=
+  if isolated w owner base then [] else indexedGroup w owner base
+
+theorem sparse_eq : @indexedGroup = @group := by
+  funext w owner base
+  unfold group
+  split
+  · rename_i h
+    simp only [indexedGroup,mates,index_eq]
+    apply ite_eq_left
+    unfold isolated at h
+    split at h
+    · rename_i miss
+      simp [references,miss]
+    · simp only [Bool.and_eq_true] at h
+      have r := h.2
+      rename_i e
+      simp only [references,e,List.all_eq_true,List.mem_filterMap,List.mem_eraseDups] at r ⊢
+      exact r
+  · rfl
 
 def original (w : World) (owner base : String) :=
   let next := references w.fillers owner (fun k => w.fns.lookup k)
@@ -309,7 +314,118 @@ theorem group_eq (w owner base) : group w owner base = original w owner base := 
     apply Bool.eq_iff_iff.mpr
     simp only [List.lookup_isSome_iff,List.any_eq_true,beq_iff_eq]
     grind
-  simp only [group,original,mates_eq,index_eq,has]
+  simp only [← sparse_eq,indexedGroup,original,mates_eq,index_eq,has]
   rw [show sourceRefs = (fun e => (Item.fn e.decl).refs) from funext sourceRefs_eq]
+
+private theorem ref_eq (w : World) (owner k : String) :
+    references w.fillers owner w.bySource.val.1 (fun k => (w.bySource.val.1 k).isSome) sourceRefs k =
+    references w.fillers owner (fun k => w.fns.lookup k) (fun k => (w.fns.lookup k).isSome) sourceRefs k := by
+  simp only [w.bySource.property,sources,sourceIndex,Option.isSome_map,references]
+  cases w.fns.lookup k with
+  | none => rfl
+  | some e =>
+    simp only [Option.map_some,sourceRefs_eq,FnEntry.sourceOnly]
+    congr 1
+    funext x
+    let reset := fun (p : String × FnEntry) => (p.1,p.2.sourceOnly)
+    have h := List.map_findSome? (l := e.scope) (g := reset) (f := fun m =>
+      let k := m ++ "." ++ bare m x
+      (w.fns.lookup k).map (k,·))
+    simp only [Option.map_map,Function.comp_def,reset,FnEntry.sourceOnly] at h ⊢
+    rw [← h]
+    cases e.scope.findSome? (fun m =>
+      let k := m ++ "." ++ bare m x
+      (w.fns.lookup k).map (k,·)) <;> rfl
+
+private def sharedGroup (w : World) (owner base : String) :=
+  let get := w.bySource.val.1
+  let next := references w.fillers owner get (fun k => (get k).isSome) sourceRefs
+  let roots := next base
+  if roots.all (· == base) then [] else
+    let (n,counts) := w.bySource.val.2.1.get
+    let rs := explore (fun k => if k == base then roots else next k) n {dList := roots} counts
+    selectMates base rs (returning rs base)
+
+@[csimp] theorem sharedGroup_eq : @group = @sharedGroup := by
+  funext w owner base
+  rw [← sparse_eq]
+  simp only [indexedGroup,mates,index_eq,sharedGroup,ref_eq]
+  simp only [search,w.bySource.property,sources,sourceIndex,Thunk.get,List.length_map]
+
+private theorem included {get keys fillers owner x y} (hy : y ∈ keys)
+    (h : y ∈ references fillers owner get (fun k => (get k).isSome) sourceRefs x) :
+    y ∈ possible get keys x := by
+  unfold references at h
+  unfold possible
+  cases he : get x with
+  | none => simp [he] at h
+  | some e =>
+    simp only [he,sourceRefs_eq,List.mem_filterMap] at h
+    obtain ⟨z,hz,r⟩ := h
+    apply List.mem_flatMap.mpr
+    refine ⟨z,hz,?_⟩
+    cases hf : e.scope.findSome? (fun m =>
+      let a := m ++ "." ++ bare m z
+      (get a).map (a,·)) with
+    | none => simp [hf] at r
+    | some p =>
+      rcases p with ⟨a,f⟩
+      simp only [hf,bind,Option.bind] at r
+      split at r
+      · rename_i body
+        split at r <;> simp_all
+      · rename_i hole
+        simp [hole,hy]
+        simp [guard] at r
+        split at r <;> simp at r
+        obtain ⟨⟨m,b⟩,_,hh⟩ := List.exists_of_findSome?_eq_some r
+        split at hh <;> simp at hh
+        subst y
+        exact ⟨b.toList,by simp [List.append_assoc]⟩
+
+private theorem noCycle {next keys} (rank : Counts) (base : String)
+    (weak : ∀ x ∈ keys, ∀ y ∈ next x, y ∈ keys → rank.getD y 0 ≤ rank.getD x 0)
+    (strict : (next base).all fun y => rank.getD y 0 < rank.getD base 0) :
+    mates next keys base = [] := by
+  rw [mates_eq,List.filter_eq_nil_iff]
+  intro k hk hit
+  simp only [Bool.and_eq_true,List.contains_iff_mem] at hit
+  have loop := extend hk hit.2
+  have lower := least next (next base) keys
+    (fun x => x ∈ keys ∧ rank.getD x 0 < rank.getD base 0)
+    (fun y hy mem => ⟨mem,of_decide_eq_true (List.all_eq_true.mp strict y hy)⟩)
+    (fun x hx y hy mem => ⟨mem,Nat.lt_of_le_of_lt (weak x hx.1 y hy mem) hx.2⟩) base loop
+  exact (Nat.lt_irrefl _ lower.2).elim
+
+private def rankedGroup (w : World) (owner base : String) :=
+  let get := w.bySource.val.1
+  let next := references w.fillers owner get (fun k => (get k).isSome) sourceRefs
+  if w.bySource.val.2.1.get.1 ≥ 32 && w.bySource.val.2.2.get.any (fun rank =>
+      (next base).all fun y => rank.getD y 0 < rank.getD base 0) then []
+  else sharedGroup w owner base
+
+theorem rankedGroup_eq : @group = @rankedGroup := by
+  funext w owner base
+  unfold rankedGroup
+  dsimp only
+  split
+  · rename_i hit
+    let get := w.bySource.val.1
+    let keys := w.fns.map Prod.fst
+    let next := references w.fillers owner get (fun k => (get k).isSome) sourceRefs
+    have cert : w.bySource.val.2.2.get = ordered get keys := by
+      simp only [get,keys,w.bySource.property,sources,sourceIndex,Thunk.get]
+    rw [cert] at hit
+    cases he : ordered get keys with
+    | none => simp [he] at hit
+    | some rank =>
+      simp only [he,Bool.and_eq_true,Option.any_some] at hit
+      have weak : ∀ x ∈ keys, ∀ y ∈ next x, y ∈ keys → rank.getD y 0 ≤ rank.getD x 0 := by
+        intro x hx y hy mem
+        exact ordered_le he x hx y (included mem hy)
+      have e := noCycle rank base weak hit.2
+      rw [← sparse_eq]
+      simpa only [indexedGroup,index_eq,next,get,keys,funext (ref_eq w owner)] using e
+  · exact congrFun (congrFun (congrFun sharedGroup_eq w) owner) base
 
 end Surface.Names

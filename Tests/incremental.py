@@ -120,8 +120,65 @@ once = lib.replace("a(x:", "a(once x:")
 more = once[:-1] + " fn extra: B { c } }"
 r = sequence([(x,) for x in [lib,body,lib,once,more,more.replace("{ c }","{ bad }"),more]],["L.c"])
 assert [v[0][1].strip() for v in r] == ["A","Z","A","A","A","","A"], r
-assert [int(r[i][1]["kernelReused"]) for i in [1,3,4]] == [1,1,1], r
+assert [int(r[i][1]["kernelReused"]) for i in [1,3,4]] == [1,1,2], r
 assert [int(r[i][1]["replayed"]) for i in [1,3,4]] == [3,2,4], r
 assert r[-1][1]["whole"] == "true"
 assert int(sequence([good,changed])[1][1]["replayed"]) == 2
+# 同じ参照名の値が変わった時、展開後の比較は呼出し側でもやり直す。
+assert int(r[1][1]["bodyMisses"]) >= 2 and int(r[1][1]["bodyHits"]) >= 1, r[1]
+shadow = lib.replace("fn b: B { a(A) }", "fn b: B { let a: B = A; a }")
+renamed = shadow.replace("let a: B = A; a", "let x: B = A; x")
+order = renamed.replace("fn c: B { b } fn other: B { Z }","fn other: B { Z } fn c: B { b }")
+r = sequence([(x,) for x in [lib, shadow, renamed, order, body]],["L.c"])
+assert [v[0][1].strip() for v in r] == ["A","A","A","A","Z"],r
+# 引数の使用と各枝を含む核の判断を移す。外の定義を読む b は移さない。
+match_fn = lib[:-1]+" fn flip(x: B): B { match x { A => Z; Z => A; } } }"
+r = sequence([(match_fn,),(match_fn.replace("other: B { Z }","other: B { A }"),)])
+assert int(r[1][1]["kernelReused"]) == 2, r
+# 仕様の型と実装、呼出しを同じ回に替える。無関係な関数の項を残す。
+use = user[:-1]+" fn other(x: B): B { x } }"
+typed = (spec.replace("a:", "a(x: B):"),impl.replace("a { A", "a(x) { x"),use.replace("{ a }","{ a(Z) }"))
+r = sequence([(spec,impl,use),typed,(typed[0],impl,typed[2]),typed],["U.read"])
+assert [v[0][1].strip() for v in r] == ["A","Z","","Z"], r
+assert int(r[1][1]["replayed"]) == 1 and r[3][1]["whole"] == "true",r
+# 三つ目の成功で追い出された版に戻る。直前の二版の間では取り消しを繰り返せる。
+third = lib.replace("{ x }", "{ A }")
+r = sequence([(x,) for x in (lib,body,third,lib,third,lib)],["L.c"])
+assert [x[1]["whole"] for x in r] == "false false false false true true".split(),r
+assert [x[0][1].strip() for x in r] == ["A","Z","A","A","A","A"]
+# 変更の二件目と追記で明らかな型違いを見つけた時は候補を作らない。
+
+two = (a[:-1]+" fn more: B { Z } }",)
+r = sequence([two,(two[0][:-1]+" fn wrong: B { K } }",), (two[0].replace("a: B { A","a: B { Z").replace("more: B { Z","more: B { K"),),two])
+assert [x[0][0] for x in r] == [0,1,1,0]
+assert [x[1]["attempted"] for x in r[1:3]] == ["false","false"]
+assert r[-1][1]["whole"]=="true"
+# 法則で拒まれた候補の後も成功した表からやり直す。修正は以前と違う本文。
+fixed = law.replace("a: B { A","a: B { Z").replace("a == A","a == Z")
+r = sequence([(law,),(law.replace("a: B { A","a: B { Z"),),(fixed,),(fixed,)])
+assert [x[0][0] for x in r] == [0,1,0,0] and r[1][1]["attempted"]=="true",r
+assert r[3][1]["whole"]=="true"
+# 数の読み方も候補に付け、行がずれた後の位置へ移す。読み方がないと再読で必ず拒まれる。
+digits = """Library L { data N { 0; S(N) = 1; } data B { A; Z; }
+  fn two: N { 2 }
+  fn far(x: B): N { match x { A => 3; Z => 1; } }
+  fn low(x: N): B { match x { 0 => A; 1 => Z; S(S(y)) => A; } }
+  fn other(x: B): B { x }
+}"""
+r = sequence([(x,) for x in (digits, digits.replace("{ x }","{ match x { A => Z; Z => A; } }"),
+    digits.replace("  fn two","\n\n  fn two").replace("{ x }","{ A }"),
+    digits.replace("2 }","4 }"), digits.replace("A => 3","A => Z"))],["L.far","A"])
+assert [x[0][1].strip() for x in r[:4]] == [r[0][0][1].strip()]*4 and r[4][0][0] == 1, r
+assert [int(x[1]["replayed"]) for x in r[1:4]] == [3,3,2], r
+# `rewrite` の警告は毎回の展開で決まる。ほかの関数や利用先の本体を替えても通常と同じ。
+idle = """Library L { data B { A; Z; }
+  fn k(x: B): B { x }
+  law kk(x: B): k(x) == x { refl }
+  fn p(x: B): k(x) == k(x) { rewrite kk(x); refl }
+  fn other(x: B): B { x }
+}"""
+r = sequence([(x,) for x in (idle, idle.replace("other(x: B): B { x","other(x: B): B { A"),
+    idle.replace("k(x: B): B { x","k(x: B): B { match x { A => A; Z => Z; }").replace("== x { refl","== x { match x { A => refl; Z => refl; }"), idle)])
+assert all(x[0][0]==0 for x in r) and "this rewrite leaves the goal" in r[1][0][1], r
+assert int(r[1][1]["replayed"]) >= 1, r
 print(f"増分検査と通常検査が {total} 件で一致")

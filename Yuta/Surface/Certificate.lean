@@ -1,11 +1,12 @@
 import Yuta.Surface.PlacedEntries
 import Yuta.Surface.Runs
+import Yuta.Surface.ReadIndex
 
 /-! A successful certificate supplies the declaration and linking
 premises of the program argument. The theorem about the meaning of a
 body is separate. Candidate lookup is confined to the reader. -/
 namespace Surface.Reread
-attribute [local csimp] UK2.Shared.comparison_eq
+attribute [local csimp] BodyTable.comparison_eq
 open UK2 UK2.Expr UK3
 open _root_.Param (Sig Declared Decl Types TypeOf)
 open OneContext.Moves (Even El Ty Vals Shut Ev First Front SameTypes indicesFrom indicesAt fieldsAt resultAt)
@@ -817,10 +818,71 @@ def marksOf (ps : List Piece) : Marks where
   ctor := fun k j x => ∃ p ∈ ps, ∃ i ∈ p.world.insts, (p.map.fam i.family).name = k ∧ (x,j) ∈ i.ctors
   eq := fun k => ∃ q ∈ ps, ∃ p ∈ q.world.env.families, isEq p.1 = true ∧ (q.map.fam p.1).name = k
 
-def marked? (ps : List Piece) (q : Piece) (m : q ∈ ps) (v : View) (e : v.w = q.world) : Sure (Marked (marksOf ps) q.map v v.w.env.families) := do
-  let ⟨same⟩ ← every (P := fun i : Inst => ∀ r ∈ ps, ∀ h ∈ r.world.insts, (r.map.fam h.family).name = (q.map.fam i.family).name → ∀ a ∈ i.ctors, ∀ b ∈ h.ctors, b.2 = a.2 → b.1 = a.1) v.w.insts fun i _ =>
-    let n := (q.map.fam i.family).name
-    every _ fun r _ => every _ fun h _ => sure _
+namespace ConstructorIndex
+
+def AgreeOn (i h : Inst) := ∀ a ∈ i.ctors, ∀ b ∈ h.ctors, b.2 = a.2 → b.1 = a.1
+
+def Fits (ps : List Piece) (k : String) (i : Inst) :=
+  ∀ r ∈ ps, ∀ h ∈ r.world.insts, (r.map.fam h.family).name = k → AgreeOn i h
+
+def plain (ps : List Piece) (k : String) (i : Inst) : Option (Shown (Fits ps k i)) :=
+  every _ fun r _ => every _ fun h _ => by unfold AgreeOn; exact sure _
+
+private theorem complete {α} {P : α → Prop} (xs : List α) (f : ∀ x ∈ xs, Option (Shown (P x)))
+    (ok : ∀ x h, P x → (f x h).isSome) (p : ∀ x ∈ xs, P x) : (every xs f).isSome := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    rw [every]
+    have a := ok x (.head _) (p x (.head _))
+    have b := ih (fun y h => f y (.tail _ h)) (fun y h => ok y _) (fun y h => p y (.tail _ h))
+    obtain ⟨u,e⟩ := Option.isSome_iff_exists.mp a
+    obtain ⟨v,d⟩ := Option.isSome_iff_exists.mp b
+    rw [e,d]; rfl
+
+private def rows (ps : List Piece) :=
+  ps.flatMap fun r => r.world.insts.map fun h => ((r.map.fam h.family).name,h)
+
+private theorem fits (ps k i) : Fits ps k i ↔
+    ∀ p ∈ (Index.groups Prod.fst (rows ps)).get k, AgreeOn i p.2 := by
+  simp [Fits,Index.groups_eq,rows]
+  exact ⟨fun f _ _ x hx y hy e d h => d ▸ f x hx y hy (e.trans h),
+    fun f x hx y hy e => f _ _ x hx y hy rfl rfl e⟩
+
+abbrev Test (ps : List Piece) := {f // f = plain ps}
+
+/-- Check only constructors with the same image in the linked world. -/
+@[noinline] def prepare (ps : List Piece) : Test ps :=
+  if ps.length < 16 then ⟨_,rfl⟩ else
+  let idx := Index.groups Prod.fst (rows ps)
+  ⟨fun k i => if h : ∀ p ∈ idx.get k, ∀ a ∈ i.ctors, ∀ b ∈ p.2.ctors, b.2 = a.2 → b.1 = a.1
+    then some ⟨(fits ps k i).mpr h⟩ else none, by
+    funext k i
+    split
+    · rename_i h
+      have p := (fits ps k i).mpr h
+      have ok : (plain ps k i).isSome := by
+        unfold plain
+        apply complete _ _ _ p
+        intro r _ pr
+        apply complete _ _ _ pr
+        intro j _ pj
+        unfold sure
+        split
+        · rfl
+        · contradiction
+      obtain ⟨⟨_⟩,e⟩ := Option.isSome_iff_exists.mp ok
+      rw [e]
+    · rename_i h
+      cases plain ps k i with
+      | none => rfl
+      | some p => exact False.elim (h ((fits ps k i).mp p.proof))⟩
+
+end ConstructorIndex
+
+def markedVia (ps : List Piece) (test : ConstructorIndex.Test ps) (q : Piece) (m : q ∈ ps) (v : View) (e : v.w = q.world) : Sure (Marked (marksOf ps) q.map v v.w.env.families) := do
+  let ⟨same⟩ ← every (P := fun i : Inst => ConstructorIndex.Fits ps (q.map.fam i.family).name i)
+    v.w.insts fun i _ => test.val (q.map.fam i.family).name i
   let ⟨once⟩ ← every (P := fun i : Inst => ∀ p ∈ i.ctors, ∀ q ∈ i.ctors, p.1 = q.1 → p.2 = q.2) v.w.insts fun _ _ => sure _
   let ⟨data⟩ ← every (P := fun i : Inst => ∀ r ∈ ps, ∀ p ∈ r.world.env.families, isEq p.1 = true → (r.map.fam p.1).name ≠ (q.map.fam i.family).name) v.w.insts fun _ _ => every _ fun _ _ => sure _
   -- The converse view of the same separation, for a match on an equation.
@@ -836,6 +898,12 @@ def marked? (ps : List Piece) (q : Piece) (m : q ∈ ps) (v : View) (e : v.w = q
       fun _ _ ⟨r,mr,i,mi,eq,_⟩ => distinct (k,p) (lookupMem h) k' r mr i mi eq⟩
     data := fun i m ⟨r,n,p,n',k,h⟩ => data i m r n p n' k h
     known := fun i m => Option.isSome_iff_exists.mp (known i m)}⟩
+
+def marked? (ps : List Piece) := markedVia ps ⟨_,rfl⟩
+
+theorem markedVia_eq (ps) (test : ConstructorIndex.Test ps) : markedVia ps test = marked? ps := by
+  rw [show test = ⟨_,rfl⟩ from Subtype.ext test.property]
+  rfl
 
 /-! ### Types of proofs -/
 
@@ -963,7 +1031,7 @@ theorem ownerMem {v : View} {x m d} (h : ownerOf v x = some (m,d)) : ∃ mod ∈
     exact bare_or mod.name x
   · cases h
 /-- Both names of every function. -/
-def fnNames (all : List Module) : List String := (all.flatMap fun m => m.items.filterMap fun | .fn d => some [d.name,m.name ++ "." ++ d.name] | _ => none).flatten.eraseDups
+def fnNames (all : List Module) : List String := LinkIndex.distinct (all.flatMap fun m => m.items.filterMap fun | .fn d => some [d.name,m.name ++ "." ++ d.name] | _ => none).flatten
 theorem fnNamed {all : List Module} {mod d} (h : mod ∈ all) (i : .fn d ∈ mod.items) {x}
     (n : x = d.name ∨ x = mod.name ++ "." ++ d.name) : x ∈ fnNames all :=
   List.mem_eraseDups.mpr (List.mem_flatten.mpr ⟨[d.name,mod.name ++ "." ++ d.name],List.mem_flatMap.mpr ⟨mod,h,List.mem_filterMap.mpr ⟨_,i,rfl⟩⟩,by simpa using n⟩)
@@ -1066,6 +1134,21 @@ def Needs.placed (globs : Std.HashMap String Stored) (f : Needs) : Needs :=
     (compute t).toOption.getD t
   {f with args := f.args.map go}
 
+/-- A linked part may read each address many times. The cells already
+give the substitution at all the positions they cover. -/
+private def cellSub (cells : Array OneContext.Cell) (depth : Nat) (sub : Sub) : Sub :=
+  fun i => match cells[i]? with
+    | some c => (c.at_ depth).1
+    | none => sub i
+
+theorem cellSub_eq (d : Kernel) :
+    cellSub d.module.known.cells.toArray d.module.known.depth d.module.scope.sub = d.module.scope.sub := by
+  funext i
+  simp only [cellSub,List.getElem?_toArray]
+  cases h : d.module.known.cells[i]? with
+  | none => rfl
+  | some c => exact (d.module.known.typed _ _ h).2.1.symm
+
 /-- The names of a part. An unknown type is `λ i. ?H i`. -/
 def placing (mods : List Module) (built : World) (l : Kernel) (names : Renaming) : Placing :=
   let d := built.env.kernel
@@ -1077,7 +1160,8 @@ def placing (mods : List Module) (built : World) (l : Kernel) (names : Renaming)
   let holes := open_.map fun k => match indices k with
     | some n => (List.range n).foldr (fun _ t => .lam .many .index (.univ 0) t) (.fam ("?" ++ k) ((List.range n).reverse.map .var))
     | none => .global k
-  let sub : {s : Sub // s = d.module.scope.sub} := ⟨d.module.scope.sub,rfl⟩
+  let sub : {s : Sub // s = d.module.scope.sub} :=
+    if n ≥ 256 && mods.any (·.of.isSome) then ⟨_,cellSub_eq d⟩ else ⟨_,rfl⟩
   let final : {s : Sub // s = l.module.scope.sub} := ⟨l.module.scope.sub,rfl⟩
   let globs := d.level.fold (fun m k i => match d.module.known.cells[n-1-i]? with
     | some _ => m.insert k (if holes.isEmpty then stored d sub (n-1-i) else openedEntry d holes (n-1-i))

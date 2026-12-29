@@ -133,12 +133,35 @@ def Item.uses (i : Item Name) : List String := (i.names.flatMap Name.uses).erase
 
 /-! Where a name is looked up. -/
 
+private def own (m : Module) (x : String) :=
+  m.items.any fun i => !(i matches .use ..) && i.name == x
+
+private def localNames (m : Module) : {f : String → Bool // f = own m} :=
+  if m.items.length < 32 then ⟨own m,rfl⟩ else
+  let keys := (m.items.filter fun i => !(i matches .use ..)).map Item.name
+  let table := Names.counts keys
+  ⟨table.contains,by
+    funext x
+    apply Bool.eq_iff_iff.mpr
+    simp [table,Names.mem_counts,keys,List.mem_map,own,List.any_eq_true,and_assoc]⟩
+
+private def dataRows (all : List Module) (sight : List String) :=
+  (sight.filterMap fun k => all.find? (·.name == k)).map fun m =>
+    (m,m.items.filter fun i => i matches .data ..)
+
 structure Place where
   all : List Module
   home : Module
-  sight : List String
+  view : Thunk (List String)
+  locals : {f : String → Bool // f = own home} := localNames home
+  rows : Option (Thunk {xs // xs = dataRows all view.get}) := none
 
-def Place.at (all : List Module) (m : Module) : Place := {all, home := m, sight := visible all m}
+def Place.sight (s : Place) := s.view.get
+
+def Place.at (all : List Module) (m : Module) : Place :=
+  {all, home := m, view := Thunk.mk fun _ => visible all m, locals := ⟨own m,rfl⟩}
+
+@[simp] theorem Place.sight_at (all m) : (Place.at all m).sight = visible all m := rfl
 
 /-- A Spec and what fills it declare one thing, which has the key of the Spec. -/
 def Place.key (s : Place) (m : Module) (x : String) : String :=
@@ -148,19 +171,110 @@ def Place.key (s : Place) (m : Module) (x : String) : String :=
     return n.name
   spec.getD m.name ++ "." ++ x
 
+private def Place.directKey (s : Place) (m : Module) (x : String) :=
+  if m.of.isNone then m.name ++ "." ++ x else s.key m x
+
+@[csimp] theorem Place.key_eq : @Place.key = @Place.directKey := by
+  funext s m x
+  unfold directKey
+  split
+  · rename_i h
+    have miss : s.all.find? (fun (n : Module) => some n.name == m.of) = none := by
+      simp [Option.isNone_iff_eq_none.mp h,List.find?_eq_none]
+    simp [key,miss]
+  · rfl
+
+private def Place.scope (s : Place) (x : String) :=
+  if s.locals.val x then [s.home.name] else declaring s.all s.sight x
+
+/-- A failed local lookup already excludes the home module, unless the
+qualified spelling changes when the module prefix is removed. -/
+private def Place.importItem (s : Place) (m : Module) (x : String) :=
+  if h : s.locals.val (bare m.name x) = false then
+    if withPtrEq m s.home (fun _ => (itemOf m x).isNone) (by
+        intro e
+        subst m
+        rw [s.locals.property] at h
+        simp [own,itemOf,List.find?_eq_none,List.any_eq_false] at h ⊢
+        intro i hi
+        cases i <;> exact h _ hi) then none else itemOf m x
+  else itemOf m x
+
+private def Place.indexedScope (s : Place) (x : String) :=
+  if s.locals.val x then [s.home.name] else
+  let found := s.all.filterMap fun m => do
+    guard (s.sight.contains m.name)
+    return (m,← s.importItem m x)
+  (found.filter fun (m,_) => !found.any fun (n,_) => n.of == some m.name).map (·.1.name)
+
+@[csimp] theorem Place.indexedScope_eq : @Place.scope = @Place.indexedScope := by
+  funext s x
+  have same (m : Module) : s.importItem m x = itemOf m x := by
+    unfold importItem
+    simp only [withPtrEq]
+    split
+    · exact (show ∀ o : Option Item, (if o.isNone then none else o) = o from by intro o; cases o <;> rfl) _
+    · rfl
+  simp only [scope,indexedScope,declaring,same]
+
+theorem Place.scope_eq (s : Place) (x) :
+    s.scope x = Names.front (nameScopes s.all s.home s.sight x) := by
+  unfold scope
+  rw [s.locals.property]
+  change _ = Names.front [if own s.home x then [s.home.name] else [], declaring s.all s.sight x]
+  split
+  · rfl
+  · cases declaring s.all s.sight x <;> rfl
+
+private def Place.matchesCtor (s : Place) (x : String) (m : Module) : Item → Option (String × String)
+  | .data d => if (d.ctors.getD []).any (·.name == bare m.name x) then some (s.key m d.name,m.name ++ "." ++ d.name) else none
+  | _ => none
+
+private def Place.ctors (s : Place) (x : String) : List (String × String) :=
+  match s.rows with
+  | none => (s.sight.filterMap fun k => s.all.find? (·.name == k)).flatMap
+      fun m => m.items.filterMap (s.matchesCtor x m)
+  | some rows => rows.get.val.flatMap fun (m,is) => is.filterMap (s.matchesCtor x m)
+
+theorem Place.ctors_eq (s : Place) (x) :
+    s.ctors x = (s.sight.filterMap fun k => s.all.find? (·.name == k)).flatMap
+      fun m => m.items.filterMap (s.matchesCtor x m) := by
+  unfold ctors
+  split
+  · rfl
+  rename_i rows _
+  rw [rows.get.property]
+  simp only [dataRows,sight,List.flatMap_map]
+  congr 1
+  funext m
+  induction m.items with
+  | nil => rfl
+  | cons i is ih => cases i <;> simp [List.filterMap_cons,ih,matchesCtor]
+
 /-- What `x` means here when no variable has that name: a type, or else a
 function or constructor. The own module comes first for all but constructors. -/
 def Place.means (s : Place) (type : Bool) (x : String) : Name :=
   let from_ := fun (k : String) => s.all.find? (·.name == k)
   let named := fun (none_ : Bool) => if none_ then x else lastName x
   if isUpper x && !type then
-    let ks := (s.sight.filterMap from_).flatMap fun m => m.items.filterMap fun
-      | .data d => if (d.ctors.getD []).any (·.name == bare m.name x) then some (s.key m d.name,m.name ++ "." ++ d.name) else none
-      | _ => none
+    let ks := s.ctors x
     .ctors ks (named (ks.isEmpty || isNumeral (lastName x)))
   else
-    let ks := (Names.front (nameScopes s.all s.home s.sight x)).filterMap fun k => (from_ k).map (s.key · (bare k x))
+    let ks := (s.scope x).filterMap fun k => (from_ k).map (s.key · (bare k x))
     .decls ks (named ks.isEmpty)
+
+theorem Place.means_eq (s : Place) (type x) :
+    s.means type x =
+      (let from_ := fun (k : String) => s.all.find? (·.name == k)
+       let named := fun (empty : Bool) => if empty then x else lastName x
+       if isUpper x && !type then
+         let ks := (s.sight.filterMap from_).flatMap fun m => m.items.filterMap (s.matchesCtor x m)
+         Name.ctors ks (named (ks.isEmpty || isNumeral (lastName x)))
+       else
+         let ks := (Names.front (nameScopes s.all s.home s.sight x)).filterMap fun k =>
+           (from_ k).map (s.key · (bare k x))
+         Name.decls ks (named ks.isEmpty)) := by
+  simp only [means,ctors_eq,scope_eq]
 
 /-! Reading. -/
 
@@ -333,8 +447,9 @@ def Resolved.apart (r : Resolved) : Resolved := Id.run do
 /-- The program with each name written once: without its module where that changes
 nothing, and with no variable that has the name of a declaration used beside it. -/
 def oneName (all : List Module) : List Module :=
+  let index := ImportIndex.index all
   all.map fun m =>
-    let s := Place.at all m
+    let s : Place := {all, home := m, view := Thunk.mk fun _ => index.get m, rows := some (Thunk.mk fun _ => ⟨_,rfl⟩)}
     {m with items := m.items.map fun i => (i.resolve s).write s}
 
 end Surface

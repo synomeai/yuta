@@ -209,10 +209,37 @@ def Known.bind (ok : Ready D.sig) (k : Known D S) (b : Binder) (u : TypeOf D.sig
       simp only [Cell.atIs,up1] at e j t ⊢
       exact ⟨by omega,by rw [← e]; rfl,j,⟨_,t⟩⟩
 
+/-- A body typed in the empty context is already known to be closed.
+Do not traverse the expansion of all earlier declarations to rediscover it. -/
+private theorem closedOfTyped {d x a} (j : Types d [] x a) : within 0 x = true := by
+  rw [← withinTest, beq_iff_eq]
+  have e : (fun (_ _ : Nat) => Expr.univ 0) = atDepth (fun _ => .univ 0) := by funext; simp [atDepth,lift,mapVars]
+  rw [e]; exact typedFixed j _ (by simp)
+
+private def Cell.checked (n : Nat) (x a : Thunk Expr) (_j : Types D.sig g x.get a.get) :=
+  Cell.make n x a
+
+private def Cell.typed (n : Nat) (x a : Thunk Expr) (j : Types D.sig g x.get a.get) : Cell :=
+  if h : g = [] then
+    ⟨n,.mk fun _ => ⟨x.get,true,fun _ => closedOfTyped (d := D.sig) (a := a.get) (h ▸ j)⟩,.mk fun _ => .make a.get⟩
+  else .make n x a
+
+@[csimp] theorem Cell.checked_eq : @Cell.checked = @Cell.typed := by
+  funext D g n x a j
+  unfold checked typed
+  split
+  · subst g
+    unfold make
+    congr 1
+    apply Thunk.ext
+    change Body.make x.get = _
+    simp [Body.make,closedOfTyped j]; rfl
+  · rfl
+
 /-- As `Scope.put`, for a body that nobody may ever look at. -/
 def Known.putLazy (k : Known D S) {m : Mode} {x a : Thunk Expr} (j : Types D.sig S.ctx x.get a.get) (u : TypeOf D.sig S.ctx a.get) :
     Known D ⟨m::S.names,S.ctx,OneContext.putLazy S.sub x⟩ where
-  cells := .make k.depth x a::k.cells
+  cells := .checked k.depth x a j::k.cells
   depth := k.depth
   length := by simp [k.length]
   formed := k.formed
@@ -222,7 +249,7 @@ def Known.putLazy (k : Known D S) {m : Mode} {x a : Thunk Expr} (j : Types D.sig
     | zero =>
       cases h
       obtain ⟨p,q,r⟩ := Cell.makeIs k.depth x a
-      simp only [Cell.atIs,p,q,r,Nat.sub_self,lift_zero]
+      simp only [Cell.checked,Cell.atIs,p,q,r,Nat.sub_self,lift_zero]
       exact ⟨Nat.le_refl _,rfl,j,u⟩
     | succ i => exact k.typed i c h
 
@@ -296,6 +323,23 @@ theorem placeFromIs (s : Sub) (t : Expr) : ∀ cells n, Reads s cells n → plac
   | case15 s x xs p q => rename_i h; rw [placeEach,placeAll,p _ _ h,q _ _ h]
 
 
+namespace DAG
+private def pairs : Nat → Expr → Bool
+  | 0, _ => true
+  | n+1, .sigma _ _ _ t => pairs n t
+  | _, _ => false
+
+/-- Follow the projection to its motive. Checking pays off for shorter
+groups than sharing the whole result of a substitution. -/
+private def projection (width : Nat) : Expr → Bool
+  | .lam _ _ _ e | .app e _ | .split e _ _ | .elim _ _ e _ _ => projection width e
+  | t => pairs width t
+
+def group := projection 2
+def longGroup := projection 8
+
+end DAG
+
 namespace Placing
 open UK2.Shared
 variable (s : Sub) (cs : List Cell) (n : Nat)
@@ -327,14 +371,20 @@ def run : (s : Sub) → (cs : List Cell) → (n : Nat) → (t : Expr) → Result
     ⟨.pi k b (placeFrom s cs n a) v.val,by rw [v.property,placeFrom]⟩
   | s,cs,n,t => value (visit s cs n limit t)
 
-def shared (t : Expr) := if large t then (run s cs n t).val else placeFrom s cs n t
+/-- Both linked entries and rereading keep the placed body in a thunk.
+Merge projection prefixes again after substitution and reduction. -/
+def shared (t : Expr) :=
+  if large t then (run s cs n t).val
+  else
+    let x := placeFrom s cs n t
+    if DAG.longGroup t then ShareCommon.shareCommon' x else x
 
 @[csimp] theorem shared_eq : @placeFrom = @shared := by
   funext s cs n t
   unfold shared
   split
   · exact (run s cs n t).property.symm
-  · rfl
+  · dsimp only; split <;> rfl
 end Placing
 
 def Known.place (k : Known D S) (t : Expr) : Expr := placeFrom S.sub k.cells k.depth t
@@ -610,10 +660,33 @@ def whenR {p q : Prop} [Decidable p] (d : p → Decidable q) : Decidable (p → 
     | .isFalse n => .isFalse fun f => n (f h)
   else .isTrue fun x => absurd x h
 
+/-- Sparse demands only need the modes at the positions they mention. -/
+private def frameEach (S : Scope) (s : Sparse) {P : Mode → Count → Prop}
+    (dec : ∀ m d, Decidable (P m d)) :
+    Decidable (∀ i b, S.frame[i]? = some b → (s.den i).get 0 ≠ 0 → P b.mode (s.den i)) :=
+  @decidable_of_iff _ (∀ i, (s.den i).get 0 ≠ 0 → ∀ b, S.frame[i]? = some b → P b.mode (s.den i))
+    ⟨fun h i b e n => h i n b e,fun h i n b e => h i b e n⟩
+    (s.allR (P := fun i d => ∀ b, S.frame[i]? = some b → P b.mode d) fun i d => by
+      rw [Scope.frame,List.getElem?_map]
+      match S.names[i]? with
+      | none => exact .isTrue fun _ h => nomatch h
+      | some m =>
+        match dec m d with
+        | .isTrue h => exact .isTrue fun _ k => by cases k; exact h
+        | .isFalse h => exact .isFalse fun k => h (k _ rfl))
+
+private def sparseCapture (S : Scope) (s : Sparse) : Decidable (Capture S.frame s.den) :=
+  @decidable_of_iff _ _ ⟨fun h i b e => (Decidable.em ((s.den i).get 0 = 0)).elim .inr fun n => .inl (h i b e n),
+    fun h i b e n => (h i b e).resolve_right n⟩
+    (frameEach S s (P := fun m _ => m.weight.get 0 = .many) fun _ _ => inferInstance)
+
+omit ok w in
+theorem frameCapture_eq (S s) : captureR S.frame s = sparseCapture S s := Subsingleton.elim ..
+
 def closeR (live : Bool) (S : Scope) (k : Calls) (b : Mode) (s : Sparse) (v : Uses) (e : v = s.den) :
     Decidable (live = true → Fits b (v 0) ∧ (k = .many → Capture S.frame (tail v))) :=
   whenR fun _ => both (by subst e; infer_instance) fun _ => whenR fun _ => by
-    subst e; exact Sparse.denTail s ▸ captureR S.frame s.tail
+    subst e; exact Sparse.denTail s ▸ sparseCapture S s.tail
 
 def lamW {k b a e A} (eq : A = S.at_ a) (ty : TypeOf D.sig S.ctx A) (l : Nat) (j : Types D.sig S.ctx A (.univ l))
     (use : (live : Bool) → Paid (Admit D S live a)) : Walk D (S.bind ⟨b,A⟩) e → Walk D S (.lam k b a e)
@@ -931,12 +1004,19 @@ def scan : (fuel : Nat) → {S : Scope} → (n : Known D S) → (t : Expr) →
       return ⟨elimW ok n.formed k p (walk ok n m) (gather ws.val) v.val,by rw [v.property,ws.property,walk]⟩
     | t => pure ⟨walk ok n t,rfl⟩
 
-/-- A projection out of a recursive group. Inspect just the path to the
-motive. A single pair has no chain of intermediate projections. -/
-def group : Expr → Bool
-  | .lam _ _ _ e | .app e _ | .split e _ _ | .elim _ _ e _ _ => group e
-  | .sigma _ _ _ (.sigma ..) => true
-  | _ => false
+/-- A projection can hide a large group from the branching test. Keep
+common prefixes when writing names, with the depth as part of the key. -/
+def writeGroup (a : UK2.Shared.Action) (f : Nat → Expr → Expr) (law : ∀ d t, a.step d t f = f d t)
+    (d : Nat) (t : Expr) :=
+  if longGroup t then (value (transform a f law limit d t)).val
+  else UK2.Shared.run a f law d t
+
+@[csimp] theorem writeGroup_eq : @UK2.Shared.run = @writeGroup := by
+  funext a f law d t
+  unfold writeGroup
+  split
+  · rw [run_eq, resultEq]
+  · rfl
 
 def cached (ok : Ready D.sig) {S : Scope} (n : Known D S) (t : Expr) :=
   if group t then (value (scan ok limit n t)).val else walk ok n t
@@ -969,6 +1049,11 @@ def typeR (ok : Ready D.sig) (n : Known D S) (a : Expr) : Decidable (TypeOf D.si
 
 def reusableR (r : Ctx) (s : Sparse) : Decidable (Reusable r s.den) := eachR r s (P := fun m d => m.weight.get 0 = .many ∧ Fits m d) fun _ _ => inferInstance
 
+private def sparseReuse (S : Scope) (s : Sparse) : Decidable (Reusable S.frame s.den) :=
+  frameEach S s (P := fun m d => m.weight.get 0 = .many ∧ Fits m d) fun _ _ => inferInstance
+
+theorem frameReuse_eq (S s) : reusableR S.frame s = sparseReuse S s := Subsingleton.elim ..
+
 def budgetR (r : Ctx) (u : Uses) : Decidable (Budget r u) :=
   @decidable_of_iff _ (∀ i : Fin r.length, Fits r[i.val].mode (u i.val))
     ⟨fun h i b e => by obtain ⟨l,rfl⟩ := List.getElem?_eq_some_iff.mp e; exact h ⟨i,l⟩,
@@ -988,6 +1073,44 @@ inductive Step (D : Fams) (S : Scope) (i : Item) where
   | yes (ok : ItemOK D S i) (T : Scope) (eq : T = S.add i) (known : Known D T)
   | no (bad : ¬ ItemOK D S i)
 
+/-- An open substitution under binders can copy large arguments into both
+the body and its annotations. Keep the redex until the entry is used. -/
+private def nestedRedex : Expr → Bool
+  | .lam _ _ _ t => nestedRedex t
+  | .app (.app (.lam ..) _) _ => true
+  | _ => false
+
+private def saveBody (n : Known D S) (i : Item) (h : ItemOK D S i)
+    (t x a : Expr) (e : i.body = some t) (p : x = S.at_ t)
+    (r : Types D.sig S.ctx x a) (j : TypeOf D.sig S.ctx a) : Step D S i :=
+  .yes h (S.put i.mode x) (by simp only [Scope.add,e,p]) (n.put r j)
+
+private def delayBody (n : Known D S) (i : Item) (h : ItemOK D S i)
+    (t x a : Expr) (e : i.body = some t) (p : x = S.at_ t)
+    (r : Types D.sig S.ctx x a) (j : TypeOf D.sig S.ctx a) : Step D S i :=
+  if n.depth != 0 && nestedRedex t then
+    let v := Thunk.mk fun _ => n.place t
+    have q : v.get = S.at_ t := n.placeIs t
+    .yes h ⟨i.mode::S.names,S.ctx,putLazy S.sub v⟩
+      (by simp only [Scope.add,e,putLazyIs,q]; rfl)
+      (n.putLazy (x := v) (a := .pure a) ((p.trans q.symm) ▸ r) j)
+  else saveBody n i h t x a e p r j
+
+@[csimp] theorem saveBody_eq : @saveBody = @delayBody := by
+  funext D S n i h t x a e p r j
+  unfold delayBody
+  split
+  · have same {T R : Scope} (q : T = S.add i) (u : R = S.add i) (k : Known D T) (l : Known D R)
+        (c : k.cells = l.cells) (d : k.depth = l.depth) : Step.yes h T q k = Step.yes h R u l := by
+      cases q; cases u; cases k; cases l; simp_all
+    unfold saveBody
+    apply same
+    · have eq : (Thunk.mk fun _ => n.place t) = Thunk.pure x :=
+        Thunk.ext ((n.placeIs t).trans p.symm)
+      simp [Known.put, Known.putLazy, Cell.checked, eq]
+    · simp [Known.put, Known.putLazy]
+  · rfl
+
 def step (ok : Ready D.sig) (n : Known D S) (i : Item) : Step D S i :=
   match (sharedWalk ok n i.ty).sorted ok n.formed with
   | .no bad => .no fun h => bad ⟨h.type,⟨_,h.type.choose_spec⟩,false,h.shown⟩
@@ -1004,10 +1127,10 @@ def step (ok : Ready D.sig) (n : Known D S) (i : Item) : Step D S i :=
           | .isTrue r => match givesAt ok n.formed i.mode x.eq ⟨_,x.typed⟩ with
             | .isFalse bad => .no fun h => bad (h.body t e).2.1
             | .isTrue g => match satisfies (x.use i.mode.consumes) (test := fun u => i.mode.consumes = true → Reusable S.frame u)
-                (fun s _ e => whenR fun _ => by subst e; exact reusableR S.frame s) with
+                (fun s _ e => whenR fun _ => by subst e; exact sparseReuse S s) with
               | .isFalse bad => .no fun h => bad (h.body t e).2.2
-              | .isTrue u => .yes ⟨T,sh,fun t' h => by rw [e] at h; cases h; exact ⟨x.eq ▸ a.eq ▸ r,g,u⟩⟩
-                  (S.put i.mode x.out) (by simp only [Scope.add,e,x.eq]) (n.put r ⟨l,j⟩)
+              | .isTrue u => saveBody n i ⟨T,sh,fun t' h => by rw [e] at h; cases h; exact ⟨x.eq ▸ a.eq ▸ r,g,u⟩⟩
+                  t x.out a.out e x.eq r ⟨l,j⟩
 
 def itemR (ok : Ready D.sig) (n : Known D S) (i : Item) : Decidable (ItemOK D S i) := match step ok n i with
   | .yes h _ _ _ => .isTrue h
