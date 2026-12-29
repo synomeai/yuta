@@ -9,15 +9,7 @@ namespace Surface.Names
 open Std
 
 abbrev Row := String × List String
-abbrev Counts := HashMap String Nat
 abbrev Graph := HashMap String (List String)
-
-def countsFrom (cap : Nat) : List String → Counts
-  | [] => HashMap.emptyWithCapacity cap
-  | x::xs =>
-    (countsFrom cap xs).alter x fun n => some (n.getD 0 + 1)
-
-def counts (xs : List String) := countsFrom xs.length xs
 
 theorem get_count (xs : List String) (x : String) : (counts xs).getD x 0 = xs.count x := by
   unfold counts
@@ -341,5 +333,40 @@ theorem group_eq (w owner base) : group w owner base = original w owner base := 
     grind
   simp only [← sparse_eq,indexedGroup,original,mates_eq,index_eq,has]
   rw [show sourceRefs = (fun e => (Item.fn e.decl).refs) from funext sourceRefs_eq]
+
+private theorem ref_eq (w : World) (owner k : String) :
+    references w.fillers owner w.bySource.val.1 (fun k => (w.bySource.val.1 k).isSome) sourceRefs k =
+    references w.fillers owner (fun k => w.fns.lookup k) (fun k => (w.fns.lookup k).isSome) sourceRefs k := by
+  simp only [w.bySource.property,sources,Option.isSome_map,references]
+  cases w.fns.lookup k with
+  | none => rfl
+  | some e =>
+    simp only [Option.map_some,sourceRefs_eq,FnEntry.sourceOnly]
+    congr 1
+    funext x
+    let reset := fun (p : String × FnEntry) => (p.1,p.2.sourceOnly)
+    have h := List.map_findSome? (l := e.scope) (g := reset) (f := fun m =>
+      let k := m ++ "." ++ bare m x
+      (w.fns.lookup k).map (k,·))
+    simp only [Option.map_map,Function.comp_def,reset,FnEntry.sourceOnly] at h ⊢
+    rw [← h]
+    cases e.scope.findSome? (fun m =>
+      let k := m ++ "." ++ bare m x
+      (w.fns.lookup k).map (k,·)) <;> rfl
+
+private def sharedGroup (w : World) (owner base : String) :=
+  let get := w.bySource.val.1
+  let next := references w.fillers owner get (fun k => (get k).isSome) sourceRefs
+  let roots := next base
+  if roots.all (· == base) then [] else
+    let (n,counts) := w.bySource.val.2.get
+    let rs := explore (fun k => if k == base then roots else next k) n {dList := roots} counts
+    selectMates base rs (returning rs base)
+
+@[csimp] theorem sharedGroup_eq : @group = @sharedGroup := by
+  funext w owner base
+  rw [← sparse_eq]
+  simp only [indexedGroup,mates,index_eq,sharedGroup,ref_eq]
+  simp only [search,w.bySource.property,sources,Thunk.get,List.length_map]
 
 end Surface.Names

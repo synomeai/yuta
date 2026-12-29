@@ -1,5 +1,5 @@
 import Yuta.Surface.Resolution
-import Yuta.Surface.Link
+import Yuta.Surface.Resolve
 
 /-! 同名の候補を元の順で残す。先頭の一致だけを使う探索も同じ表から作る。 -/
 namespace Surface.Reread.Index

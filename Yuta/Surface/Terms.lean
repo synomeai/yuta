@@ -1,3 +1,4 @@
+import Yuta.Surface.EntryState
 import Yuta.Surface.Indices
 import Yuta.Surface.Group
 import Yuta.Surface.Reuse
@@ -770,7 +771,7 @@ def instanceKey (base : String) (targs : List TRef) : M String := do
   let w ← get
   if (w.fns.lookup key).isNone then
     let some (generic : FnEntry) := w.fns.lookup base | throw (.said s!"unknown name {short base}")
-    set {w with fns := w.fns ++ [(key,{generic with tps := generic.decl.tparams.zip targs, state := .pending})]}
+    set {w with bySource := ⟨_,rfl⟩, fns := w.fns ++ [(key,{generic with tps := generic.decl.tparams.zip targs, state := .pending})]}
   return key
 
 /-- Give one case of a law a name of its own in the kernel. A proof is then a
@@ -1493,7 +1494,7 @@ partial def demand (p : Pos) (base : String) (targs : List TRef) : M FnInfo := d
     define key base entry
 
 partial def setState (key : String) (st : State) : M Unit :=
-  modify fun w => {w with fns := w.fns.map fun (k,e) => if k == key then (k,{e with state := st}) else (k,e)}
+  modify fun w => EntryState.change w key st
 
 /-- Parameters, result and usage of a function. A filler may leave out what
 the hole already says, and may not contradict it. -/
@@ -1557,7 +1558,7 @@ partial def define (key base : String) (entry : FnEntry) : M FnInfo := do
   let again := fun (r : Recovery) (b : Option Syn) (refusal : Refusal) => do
     let e : FnEntry := {entry with decl := {entry.decl with body := b}}
     let put := fun ((k,f) : String × FnEntry) => if k == key then (k,{f with decl := e.decl}) else (k,f)
-    set {before with fns := before.fns.map put, refusal}
+    set {before with bySource := ⟨_,rfl⟩, fns := before.fns.map put, refusal}
     let f ← recovering r (defined key base e)
     modify ({· with refusal := before.refusal})
     return f

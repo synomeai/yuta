@@ -203,7 +203,7 @@ partial def take (e : Elaborator) (k : String) : M Unit := do
   if let some f := mine then
     if let some {state := .busy, ..} := w.fns.lookup k then failAt f.decl.pos (.needsItself (short k))
     let busy := {f with state := .busy}
-    set {w with fns := if w.fns.any (·.1 == k) then w.fns.map fun (x,old) => (x,if x == k then busy else old) else w.fns ++ [(k,busy)]}
+    set {w with bySource := ⟨_,rfl⟩, fns := if w.fns.any (·.1 == k) then w.fns.map fun (x,old) => (x,if x == k then busy else old) else w.fns ++ [(k,busy)]}
   for x in i.needs do take e x
   if let .const _ _ none := i then
     if let some f := rest.fns.lookup k then
@@ -218,7 +218,7 @@ partial def take (e : Elaborator) (k : String) : M Unit := do
   let some f := mine | set out
   let f := l.names.entry out f
   set {out with
-    fns := out.fns.map fun (x,old) => (x,if x == k then f else old)
+    bySource := ⟨_,rfl⟩, fns := out.fns.map fun (x,old) => (x,if x == k then f else old)
     shapes := (rest.shapes.filter fun (f : Shape) => f.key == k && !out.shapes.any (·.key == k)).map (l.names.shape out) ++ out.shapes}
 
 /-- Whether the types that `ks` need refer to each other here as they do where
@@ -248,7 +248,7 @@ def takeFn (e : Elaborator) (key base : String) (entry : FnEntry) : M (Option Fn
     let unknown := w.types.filter fun (k,_) => !rest.types.any (·.1 == k)
     let types := rest.types ++ unknown.map fun (k,d,mods) => (k,{d with ctors := none},mods)
     let make : M FnInfo := e.demand entry.decl.pos base (entry.tps.map fun (_,t) => openRef w t)
-    let (f,after) ← make.run {rest with types}
+    let (f,after) ← make.run {rest with types, typeBy := ⟨_,rfl⟩}
     k := f.key
     -- A call that computes leaves no trace in the term, but the source has it.
     new := (after.env.log.take (after.env.log.length-rest.env.log.length)).reverse.map (·.1.name)
@@ -261,7 +261,7 @@ def takeFn (e : Elaborator) (key base : String) (entry : FnEntry) : M (Option Fn
     if ← fits (w.rest.getD rest) [k] then throw m
     return none
   let some {state := .done f, ..} := (← get).fns.lookup k | return none
-  modify fun w => {w with fns := w.fns.map fun (x,old) => (x,if x == key then {old with state := .done f} else old)}
+  modify fun w => {w with bySource := ⟨_,rfl⟩, fns := w.fns.map fun (x,old) => (x,if x == key then {old with state := .done f} else old)}
   return some f
 
 end Surface

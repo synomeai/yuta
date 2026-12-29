@@ -307,13 +307,36 @@ structure LambdaHint where
 def LambdaHint.rename (h : LambdaHint) (n : Renaming) : LambdaHint :=
   {h with owner := n.name h.owner, term := n.map.act h.term, type := n.map.act h.type}
 
+def FnEntry.sourceOnly (e : FnEntry) : FnEntry := {e with state := .pending}
+
+namespace Names
+open Std
+abbrev Counts := HashMap String Nat
+
+def countsFrom (cap : Nat) : List String → Counts
+  | [] => HashMap.emptyWithCapacity cap
+  | x::xs =>
+    (countsFrom cap xs).alter x fun n => some (n.getD 0 + 1)
+
+def counts (xs : List String) := countsFrom xs.length xs
+
+end Names
+
+def sources (xs : List (String × FnEntry)) :=
+  (fun k => (xs.lookup k).map FnEntry.sourceOnly,
+   Thunk.mk fun _ => (xs.length,Names.counts (xs.map Prod.fst)))
+
 structure World where
   hints : List LambdaHint := []
   holes : List Hole := []
   env : Env := {}
   types : List (String × DataDecl × List String) := []
+  /-- General instances reuse the same declarations across calls to the elaborator. -/
+  typeBy : {get // get = fun k : String => types.find? (·.1 == k)} := ⟨_,rfl⟩
   insts : List Inst := []
   fns : List (String × FnEntry) := []
+  /-- Function references are independent of the current checking state. -/
+  bySource : {get // get = sources fns} := ⟨_,rfl⟩
   /-- Which module fills the holes of a given module. -/
   fillers : List (String × String) := []
   /-- Whether a missing filler leaves an unknown instead of an error. -/
@@ -349,6 +372,13 @@ structure World where
   changed a goal. -/
   rewrites : Std.HashMap Pos (Option String) := {}
   deriving Inhabited
+
+theorem World.sameTypes (w : World) (xs) (f : {get // get = fun k : String =>
+    List.find? (·.1 == k) (xs : List (String × DataDecl × List String))}) (e : xs = w.types) :
+    {w with types := xs, typeBy := f} = w := by
+  subst xs
+  rw [show f = w.typeBy from Subtype.ext (f.property.trans w.typeBy.property.symm)]
+  cases w; rfl
 
 /-- What a reading of the `rewrite` at `p` did. -/
 def World.rewrote (w : World) (p : Pos) (idle : Option String) : World :=

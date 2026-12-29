@@ -92,8 +92,17 @@ private def typeEntry (rows : Fresh.Rows) (t : TRef) :=
 
 theorem typeEntry_eq (rows t) : typeEntry rows t = rows.find? (·.1 == t.key) := rfl
 
+def declared (w : World) (t : TRef) := typeEntry w.types t
+
+private def indexedDecl (w : World) (t : TRef) := w.typeBy.val t.key
+
+@[csimp] theorem declared_eq : @declared = @indexedDecl := by
+  funext w t
+  rw [indexedDecl,w.typeBy.property]
+  rfl
+
 def lookupDecl (t : TRef) : M (DataDecl × List String) := do
-  let some (_,d) := typeEntry (← get).types t | throw (.said s!"unknown type {t.show false}")
+  let some (_,d) := declared (← get) t | throw (.said s!"unknown type {t.show false}")
   return d
 
 def declScope (t : TRef) : M (DataDecl × Scope) := do
@@ -380,7 +389,6 @@ partial def general (term : Checker) (synth : Synth) (wide : Bool) (t : TRef) (g
   let kinds := targs.map (refInfo w [])
   let names := (d.tparams.zip kinds).map fun (x,info) => s!"?{key}.{x}{if info then "" else "!"}"
   let holes := (d.tparams.zip (names.zip kinds)).map fun (x,n,info) => (n,({pos := d.pos, name := x, info, ctors := none} : DataDecl),([] : List String))
-  let types := Fresh.merge (Fresh.merge mine.types w.types) holes
   let rec fill : TRef → TRef
     | .mk k [] => match names.idxOf? k with
       | some j => targs[j]?.getD (.mk k [])
@@ -390,7 +398,7 @@ partial def general (term : Checker) (synth : Synth) (wide : Bool) (t : TRef) (g
     | .fn once m x y => .fn once m (fill x) (fill y)
   let whole := if wide then .mk key (names.map (.mk · [])) else openRef w t
   if w.base.isNone && whole == t || w.making.contains whole then return none
-  let start := {mine with types, making := whole::w.making}
+  let start := {Fresh.extended mine w.types holes with making := whole::w.making}
   let (i,b) ← (instance_ term synth whole).run start
   let b := {b with making := w.making}
   if w.base.isSome then modify ({· with base := some b}) else set b
@@ -485,7 +493,8 @@ partial def instance_ (term : Checker) (synth : Synth) (t : TRef) : M Inst := do
           pure ix
       rows := rows ++ [⟨fields,result⟩]
     modify fun w => {w with env := {w.env with
-      families := w.env.families.filter (·.1 != label), data := w.env.data.filter (· != label)}}
+      families := Fresh.retain (·.1 != label) w.env.families
+      data := Fresh.retain (· != label) w.env.data}}
   let (d,_) ← lookupDecl t
   let shape : Family := ⟨indices,rows⟩
   -- The group may have fewer types here than at unknown arguments, or another

@@ -1,5 +1,6 @@
 import Yuta.Surface.PlacedEntries
 import Yuta.Surface.Runs
+import Yuta.Surface.ReadIndex
 
 /-! A successful certificate supplies the declaration and linking
 premises of the program argument. The theorem about the meaning of a
@@ -817,10 +818,71 @@ def marksOf (ps : List Piece) : Marks where
   ctor := fun k j x => ∃ p ∈ ps, ∃ i ∈ p.world.insts, (p.map.fam i.family).name = k ∧ (x,j) ∈ i.ctors
   eq := fun k => ∃ q ∈ ps, ∃ p ∈ q.world.env.families, isEq p.1 = true ∧ (q.map.fam p.1).name = k
 
-def marked? (ps : List Piece) (q : Piece) (m : q ∈ ps) (v : View) (e : v.w = q.world) : Sure (Marked (marksOf ps) q.map v v.w.env.families) := do
-  let ⟨same⟩ ← every (P := fun i : Inst => ∀ r ∈ ps, ∀ h ∈ r.world.insts, (r.map.fam h.family).name = (q.map.fam i.family).name → ∀ a ∈ i.ctors, ∀ b ∈ h.ctors, b.2 = a.2 → b.1 = a.1) v.w.insts fun i _ =>
-    let n := (q.map.fam i.family).name
-    every _ fun r _ => every _ fun h _ => sure _
+namespace ConstructorIndex
+
+def AgreeOn (i h : Inst) := ∀ a ∈ i.ctors, ∀ b ∈ h.ctors, b.2 = a.2 → b.1 = a.1
+
+def Fits (ps : List Piece) (k : String) (i : Inst) :=
+  ∀ r ∈ ps, ∀ h ∈ r.world.insts, (r.map.fam h.family).name = k → AgreeOn i h
+
+def plain (ps : List Piece) (k : String) (i : Inst) : Option (Shown (Fits ps k i)) :=
+  every _ fun r _ => every _ fun h _ => by unfold AgreeOn; exact sure _
+
+private theorem complete {α} {P : α → Prop} (xs : List α) (f : ∀ x ∈ xs, Option (Shown (P x)))
+    (ok : ∀ x h, P x → (f x h).isSome) (p : ∀ x ∈ xs, P x) : (every xs f).isSome := by
+  induction xs with
+  | nil => rfl
+  | cons x xs ih =>
+    rw [every]
+    have a := ok x (.head _) (p x (.head _))
+    have b := ih (fun y h => f y (.tail _ h)) (fun y h => ok y _) (fun y h => p y (.tail _ h))
+    obtain ⟨u,e⟩ := Option.isSome_iff_exists.mp a
+    obtain ⟨v,d⟩ := Option.isSome_iff_exists.mp b
+    rw [e,d]; rfl
+
+private def rows (ps : List Piece) :=
+  ps.flatMap fun r => r.world.insts.map fun h => ((r.map.fam h.family).name,h)
+
+private theorem fits (ps k i) : Fits ps k i ↔
+    ∀ p ∈ (Index.groups Prod.fst (rows ps)).get k, AgreeOn i p.2 := by
+  simp [Fits,Index.groups_eq,rows]
+  exact ⟨fun f _ _ x hx y hy e d h => d ▸ f x hx y hy (e.trans h),
+    fun f x hx y hy e => f _ _ x hx y hy rfl rfl e⟩
+
+abbrev Test (ps : List Piece) := {f // f = plain ps}
+
+/-- Check only constructors with the same image in the linked world. -/
+@[noinline] def prepare (ps : List Piece) : Test ps :=
+  if ps.length < 16 then ⟨_,rfl⟩ else
+  let idx := Index.groups Prod.fst (rows ps)
+  ⟨fun k i => if h : ∀ p ∈ idx.get k, ∀ a ∈ i.ctors, ∀ b ∈ p.2.ctors, b.2 = a.2 → b.1 = a.1
+    then some ⟨(fits ps k i).mpr h⟩ else none, by
+    funext k i
+    split
+    · rename_i h
+      have p := (fits ps k i).mpr h
+      have ok : (plain ps k i).isSome := by
+        unfold plain
+        apply complete _ _ _ p
+        intro r _ pr
+        apply complete _ _ _ pr
+        intro j _ pj
+        unfold sure
+        split
+        · rfl
+        · contradiction
+      obtain ⟨⟨_⟩,e⟩ := Option.isSome_iff_exists.mp ok
+      rw [e]
+    · rename_i h
+      cases plain ps k i with
+      | none => rfl
+      | some p => exact False.elim (h ((fits ps k i).mp p.proof))⟩
+
+end ConstructorIndex
+
+def markedVia (ps : List Piece) (test : ConstructorIndex.Test ps) (q : Piece) (m : q ∈ ps) (v : View) (e : v.w = q.world) : Sure (Marked (marksOf ps) q.map v v.w.env.families) := do
+  let ⟨same⟩ ← every (P := fun i : Inst => ConstructorIndex.Fits ps (q.map.fam i.family).name i)
+    v.w.insts fun i _ => test.val (q.map.fam i.family).name i
   let ⟨once⟩ ← every (P := fun i : Inst => ∀ p ∈ i.ctors, ∀ q ∈ i.ctors, p.1 = q.1 → p.2 = q.2) v.w.insts fun _ _ => sure _
   let ⟨data⟩ ← every (P := fun i : Inst => ∀ r ∈ ps, ∀ p ∈ r.world.env.families, isEq p.1 = true → (r.map.fam p.1).name ≠ (q.map.fam i.family).name) v.w.insts fun _ _ => every _ fun _ _ => sure _
   -- The converse view of the same separation, for a match on an equation.
@@ -836,6 +898,12 @@ def marked? (ps : List Piece) (q : Piece) (m : q ∈ ps) (v : View) (e : v.w = q
       fun _ _ ⟨r,mr,i,mi,eq,_⟩ => distinct (k,p) (lookupMem h) k' r mr i mi eq⟩
     data := fun i m ⟨r,n,p,n',k,h⟩ => data i m r n p n' k h
     known := fun i m => Option.isSome_iff_exists.mp (known i m)}⟩
+
+def marked? (ps : List Piece) := markedVia ps ⟨_,rfl⟩
+
+theorem markedVia_eq (ps) (test : ConstructorIndex.Test ps) : markedVia ps test = marked? ps := by
+  rw [show test = ⟨_,rfl⟩ from Subtype.ext test.property]
+  rfl
 
 /-! ### Types of proofs -/
 
