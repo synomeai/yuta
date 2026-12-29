@@ -153,7 +153,7 @@ def checkJobs (rest : Basis) (diagnose : Bool) : List FillingJob → Steps (List
 def partsOf (all : List Module) (rest : Basis) (out : List Part) : List Part :=
   let specs := (all.filterMap (·.of)).eraseDups
   let others := all.filter (·.of.isNone)
-  let seen := (others.filter fun m => !specs.contains m.name).flatMap (visible all)
+  let seen := (others.filter fun m => !specs.contains m.name).flatMap (ImportIndex.index all).get
   out ++ rest.toList.map fun (ms,w,trials) => ⟨none,ms,w,trials,!seen.isEmpty⟩
 
 def splitting (all : List Module) (diagnose := false) : Steps (List Part) := do

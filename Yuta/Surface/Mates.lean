@@ -293,9 +293,39 @@ def references (fillers : List (String × String)) (owner : String)
         if h == m && has k then some k else none
   | none => []
 
-def group (w : World) (owner base : String) :=
+private def indexedGroup (w : World) (owner base : String) :=
   let m := index w.fns
   mates (references w.fillers owner (fun k => m[k]?) (fun k => m[k]?.isSome) sourceRefs) (w.fns.map Prod.fst) base
+
+/-- Try the root without materializing the domain or indexing all functions.
+Bound the number of linear probes, even in a large import scope. -/
+private def isolated (w : World) (owner base : String) : Bool :=
+  match w.fns.lookup base with
+  | none => true
+  | some e =>
+    w.fillers.isEmpty && e.scope.length == 1 && (sourceRefs e).length ≤ 8 &&
+      (references w.fillers owner (fun k => w.fns.lookup k) (fun k => (w.fns.lookup k).isSome) (fun f => (sourceRefs f).eraseDups) base).all (· == base)
+
+def group (w : World) (owner base : String) :=
+  if isolated w owner base then [] else indexedGroup w owner base
+
+theorem sparse_eq : @indexedGroup = @group := by
+  funext w owner base
+  unfold group
+  split
+  · rename_i h
+    simp only [indexedGroup,mates,index_eq]
+    apply ite_eq_left
+    unfold isolated at h
+    split at h
+    · rename_i miss
+      simp [references,miss]
+    · simp only [Bool.and_eq_true] at h
+      have r := h.2
+      rename_i e
+      simp only [references,e,List.all_eq_true,List.mem_filterMap,List.mem_eraseDups] at r ⊢
+      exact r
+  · rfl
 
 def original (w : World) (owner base : String) :=
   let next := references w.fillers owner (fun k => w.fns.lookup k)
@@ -309,7 +339,7 @@ theorem group_eq (w owner base) : group w owner base = original w owner base := 
     apply Bool.eq_iff_iff.mpr
     simp only [List.lookup_isSome_iff,List.any_eq_true,beq_iff_eq]
     grind
-  simp only [group,original,mates_eq,index_eq,has]
+  simp only [← sparse_eq,indexedGroup,original,mates_eq,index_eq,has]
   rw [show sourceRefs = (fun e => (Item.fn e.decl).refs) from funext sourceRefs_eq]
 
 end Surface.Names

@@ -507,10 +507,55 @@ private theorem byKey_eq (ns k) : (byKey ns).get k = ns.filter (·.selects k) :=
     simp only [Need.selects,g,Bool.false_eq_true,ite_false]
     rw [Bool.eq_iff_iff,beq_iff_eq,beq_iff_eq]; exact eq_comm
 
+/-- The spellings that can pass an item lookup, including qualified names. -/
+private def spellings (mods : List (Option Module)) :=
+  mods.flatMap fun o => o.toList.flatMap fun m =>
+    m.items.flatMap fun i => [i.name, m.name ++ "." ++ i.name]
+
+private theorem spelling {mods x y} (h : owners mods x = some y) : x ∈ spellings mods := by
+  obtain ⟨o,ho,he⟩ := List.exists_of_findSome?_eq_some h
+  cases o with
+  | none => cases he
+  | some m =>
+    simp only [Option.bind_some] at he
+    split at he
+    · rename_i d hd
+      have e := List.find?_some hd
+      simp only [Bool.and_eq_true] at e
+      have eq := eq_of_beq e.2
+      refine List.mem_flatMap.mpr ⟨some m,ho,List.mem_flatMap.mpr ⟨m,by simp,?_⟩⟩
+      refine List.mem_flatMap.mpr ⟨.fn d,List.mem_of_find?_eq_some hd,?_⟩
+      simp only [eq,List.mem_cons,List.not_mem_nil,or_false]
+      exact bare_or _ _
+    · cases he
+
+@[noinline] private def screened (mods : List (Option Module)) : Index.Search (Option (String × FnDecl)) :=
+  let get := indexed mods
+  let keys := Names.counts (spellings mods)
+  ⟨fun x => if keys.contains x then get.get x else none⟩
+
+private theorem screened_eq (mods) : (screened mods).get = (indexed mods).get := by
+  funext x
+  simp only [screened,Index.search,indexed_eq]
+  split
+  · rfl
+  · rename_i h
+    cases e : owners mods x with
+    | none => rfl
+    | some y => exact False.elim (h (Std.HashMap.contains_iff_mem.mpr ((Names.mem_counts ..).mpr (spelling e))))
+
+private def selectOwners (many : Bool) (mods : List (Option Module)) :=
+  if many then screened mods else indexed mods
+
+theorem selectOwners_eq (many mods) : (selectOwners many mods).get = owners mods := by
+  unfold selectOwners
+  split <;> simp only [screened_eq,indexed_eq]
+
 private def collect (src : List Module) (p : Site) (names : List String) : List Need :=
+  let many := names.length > 64 && p.mods.length > 8
   p.mods.flatMap fun m =>
     let v := viewOf p.mods p.w m [] false
-    let get := indexed (choices v)
+    let get := selectOwners many (choices v)
     let readBody := Index.bodies src m.name
     names.filterMap fun x => do
       let (owner,d) ← get.get x
@@ -541,7 +586,7 @@ private theorem requested {src : List Module} {p : Site} {mod x k home g b}
   · rename_i owner d o
     refine ⟨⟨baseOf (viewOf p.mods p.w mod [] false) owner d,!d.tparams.isEmpty,home,g,b⟩,
       List.mem_flatMap.mpr ⟨mod,im,List.mem_filterMap.mpr ⟨x,ix,?_⟩⟩,?_,rfl,rfl,rfl⟩
-    · simp [indexed_eq,Index.bodies_eq,owners_eq,o,mb,db]
+    · simp [selectOwners_eq,Index.bodies_eq,owners_eq,o,mb,db]
     · cases t : d.tparams.isEmpty <;> simpa [Need.selects,t] using h
   · cases h
 

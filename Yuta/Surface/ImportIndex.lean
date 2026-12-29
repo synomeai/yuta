@@ -41,12 +41,105 @@ theorem full_eq : @visible = @full := by
   funext ms m
   simp only [full,next_eq,search_eq,keys_rows,visible]
 
+/- A module with just one earlier import shares its entire tail with it.
+Stop indexing at the first unsupported edge. Missing keys use the general walk. -/
+private abbrev Views := HashMap String (List String)
+
+private def extend (t : Views) (m : Module) : Option (List String) :=
+  match usesOf m ++ m.via.toList ++ m.of.toList with
+  | [] => some []
+  | [x] => t[x]?
+  | _ => none
+
+private def scan (stop : Module → Bool) (t : Views) : List Module → Views
+  | [] => t
+  | m::ms =>
+    if m.name ∈ t then t else
+    match extend t m with
+    | none => t
+    | some xs =>
+      let more := t.insert m.name (m.name::xs)
+      if stop m then more else scan stop more ms
+
+private def Valid (next : String → List String) (t : Views) :=
+  ∀ x xs, t[x]? = some xs → ∀ dom : List String, (∀ y ∈ t, y ∈ dom) →
+    xs = walk next [x] dom
+
+private theorem scan_eq (stop next t ms)
+    (ok : Valid next t) (rest : ∀ y ∉ t, next y = importsOf ms y) :
+    Valid next (scan stop t ms) ∧
+      ∀ y ∈ scan stop t ms, y ∈ t ∨ y ∈ ms.map Module.name := by
+  induction ms generalizing t with
+  | nil => simp [scan,ok]
+  | cons m ms ih =>
+    rw [scan]
+    split
+    · exact ⟨ok,fun _ h => .inl h⟩
+    rename_i fresh
+    split
+    · exact ⟨ok,fun _ h => .inl h⟩
+    rename_i xs e
+    have a : next m.name = usesOf m ++ m.via.toList ++ m.of.toList := by
+      simp [rest _ fresh,importsOf]
+    have b : Valid next (t.insert m.name (m.name::xs)) := by
+      intro x ys h dom cover
+      rw [HashMap.getElem?_insert] at h
+      split at h
+      · rename_i eq
+        have := eq_of_beq eq
+        subst x
+        cases h
+        have mem := cover m.name (by simp)
+        rw [walk,dite_eq_left mem,a,List.nil_append]
+        unfold extend at e
+        split at e
+        · rename_i he
+          cases e
+          rw [he,walk]
+        · rename_i z he
+          rw [he]
+          exact congrArg (m.name :: ·) (ok z _ e _ fun y hy =>
+            List.mem_erase_of_ne (by rintro rfl; contradiction) |>.mpr (cover y (by simp [hy])))
+        · cases e
+      · exact ok _ _ h _ fun y hy => cover y (by simp [hy])
+    have c : ∀ y ∉ t.insert m.name (m.name::xs), next y = importsOf ms y := by
+      intro y hy
+      simp only [HashMap.mem_insert,not_or] at hy
+      simp [rest _ hy.2,importsOf,hy.1]
+    split
+    · refine ⟨b,fun y hy => ?_⟩
+      simp only [HashMap.mem_insert,List.map_cons,List.mem_cons] at *
+      grind
+    obtain ⟨d,f⟩ := ih _ b c
+    refine ⟨d,fun y hy => ?_⟩
+    have := f y hy
+    simp only [HashMap.mem_insert,List.map_cons,List.mem_cons,beq_iff_eq] at *
+    grind
+
+structure Index where
+  get : Module → List String
+
+private def ordered (ms : List Module) (stop : Module → Bool) : Index :=
+  let t := scan stop ∅ ms
+  ⟨fun m => match t[m.name]? with
+    | some xs => xs
+    | none => full ms m⟩
+
+private theorem ordered_eq (ms stop) : (ordered ms stop).get = visible ms := by
+  unfold ordered
+  funext m
+  have ⟨a,b⟩ := scan_eq stop (importsOf ms) ∅ ms (by simp [Valid]) (by simp)
+  dsimp
+  split
+  · exact a _ _ (by assumption) _ fun y h => (b y h).resolve_left (by simp)
+  · rw [full_eq]
+
 /-- An isolated module needs no queue. Use the first matching declaration
 even when the supplied module is a different one with the same name. -/
 def sight (ms : List Module) (m : Module) :=
   if (importsOf ms m.name).isEmpty then
     if ms.any (·.name == m.name) then [m.name] else []
-  else full ms m
+  else (ordered ms (·.name == m.name)).get m
 
 @[csimp] theorem visible_eq : @visible = @sight := by
   funext ms m
@@ -59,14 +152,30 @@ def sight (ms : List Module) (m : Module) :=
     rw [walk]
     simp only [List.isEmpty_iff.mp h,List.nil_append,e]
     split <;> rw [walk]
-  · rw [full_eq]
+  · rw [ordered_eq]
+
+def views (ms : List Module) : Index :=
+  if ms.length < 32 then ⟨visible ms⟩ else ordered ms (fun _ => false)
+
+def index (ms : List Module) : Index := ⟨visible ms⟩
+
+@[csimp] theorem index_eq : @index = @views := by
+  funext ms
+  unfold index views
+  split
+  · rfl
+  · rw [← ordered_eq ms (fun _ => false)]
 
 def cycle (ms : List Module) (m : Module) (xs : List String) :=
+  if xs.length ≤ 1 then circle ms m xs else
   let read := readImports (build ms.length ms)
   xs.find? fun x => (read x).contains m.name
 
 @[csimp] theorem circle_eq : @circle = @cycle := by
   funext ms m xs
-  simp only [cycle,next_eq,circle]
+  unfold cycle
+  split
+  · rfl
+  · simp only [next_eq,circle]
 
 end Surface.ImportIndex

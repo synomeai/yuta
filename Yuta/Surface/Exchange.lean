@@ -438,7 +438,7 @@ def Versions.exchange (v : Versions) : Err Module := do
   let spec : Module := {pos := home.pos, role := .spec, name := st.home, items := specs.flatMap fun m => [Item.use m.pos m.name,.use m.pos (second m.name)]}
   let blank := fun (i : Item Name) => (Id.run (i.walk (m := Id) (fun _ => "") (fun p _ ts => .name p "" ts) (fun _ => "")) : Item)
   let s := Place.at (v.all ++ [spec]) {spec with items := spec.items ++ items.map blank}
-  let s := {s with all := v.all ++ [s.home]}
+  let s : Place := {all := v.all ++ [s.home], home := s.home, view := s.view}
   return {spec with items := spec.items ++ items.map fun i => (Resolved.apart ⟨i,st.shown⟩).write s}
 
 end Surface

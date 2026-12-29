@@ -1,3 +1,4 @@
+import Yuta.Surface.ImportIndex
 import Std.Data.HashMap
 import Yuta.Surface.BodyTable
 import Yuta.Surface.FactIndex
@@ -1339,9 +1340,16 @@ def sameBody (H : Hints) (p : Pos) (name : String) (body : Syn) (a t : Expr) : R
   unless ← equalAt deep a t r do
     wrong p s!"{name} was translated to something else:\n  source {(← read).w.print [] (← settle r)}\n  kernel {(← read).w.print [] (← settle t)}"
 
+private def equationRows (env : UK2.Env) :=
+  (env.families.filter (isEq ·.1)).reverse
+
+theorem equationRows_eq (env) :
+    equationRows env = env.families.reverse.filter (isEq ·.1) := by
+  simp [equationRows,List.filter_reverse]
+
 /-- Several families may mean the same equality. -/
 private def oneEquality (env : UK2.Env) (t : Expr) : Expr :=
-  let eqs := env.families.reverse.filter (isEq ·.1)
+  let eqs := equationRows env
   (⟨fun k => ((eqs.filterMap fun (k,_,f) => (eqs.find? (·.2.2 == f)).map fun (j,_) => (k,j)).lookup k).getD k,.global⟩ : UK3.SigMap).act t
 
 private def sameType (a b : Expr) : R Bool := do
@@ -1592,8 +1600,9 @@ def compareVia (checkRecord : RecordCheck) (test : BodyTable.Test) (H : Hints) (
   let bodies : UK3.Names.Bodies := fun k => checked[k]?.bind (·.get)
   -- What `only` uses at the unknown types was made for it alone.
   let mine := fun (ts : List TRef) => only.all fun key => ts.any (·.anyKey (·.startsWith (key ++ ".")))
+  let index := ImportIndex.index all
   for m in all do
-    let base : View := {w, all, mods := visible all m, bodies}
+    let base : View := {w, all, mods := index.get m, bodies}
     for item in m.items do
       let key := m.name ++ "." ++ item.name
       match item with
@@ -1612,7 +1621,7 @@ def compareVia (checkRecord : RecordCheck) (test : BodyTable.Test) (H : Hints) (
           | some (.fn h) => if h.body.isNone then some (s,h) else none
           | _ => none
         let (says,view) := match hole with
-          | some (s,h) => (h,{base with mods := visible all s})
+          | some (s,h) => (h,{base with mods := index.get s})
           | none => (d,base)
         let mut found := (if only.isNone then !d.tparams.isEmpty else only != some key) || d.body.isNone || !what.whole
         for (k,e) in candidates.get key do

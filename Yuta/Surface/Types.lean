@@ -86,8 +86,14 @@ where
     let some t ← typeRef s a | failAt a.pos "a type argument must be a type without values in it"
     return t
 
+private def typeEntry (rows : Fresh.Rows) (t : TRef) :=
+  let key := t.key
+  rows.find? (·.1 == key)
+
+theorem typeEntry_eq (rows t) : typeEntry rows t = rows.find? (·.1 == t.key) := rfl
+
 def lookupDecl (t : TRef) : M (DataDecl × List String) := do
-  let some (_,d) := (← get).types.find? (·.1 == t.key) | throw (.said s!"unknown type {t.show false}")
+  let some (_,d) := typeEntry (← get).types t | throw (.said s!"unknown type {t.show false}")
   return d
 
 def declScope (t : TRef) : M (DataDecl × Scope) := do
@@ -263,6 +269,33 @@ def eqType (a x y : Expr) : M Expr := do
   let (k,ix) ← eqFamily (← normal a)
   return .fam k (ix ++ [x,y])
 
+/-- A reference in the world that fills the holes. -/
+private def placed (w : World) : TRef → TRef
+  | .mk k as => .mk (fillType w k) (as.map (placed w))
+  | .pair b c x y => .pair b c (placed w x) (placed w y)
+  | .fn once m x y => .fn once m (placed w x) (placed w y)
+
+private theorem placed_id (w : World) (h : w.fillers = []) (t : TRef) : placed w t = t := by
+  have key (k) : fillType w k = k := by
+    unfold fillType
+    split <;> simp [h]
+  induction t using TRef.rec (motive_2 := fun xs => xs.map (placed w) = xs) with
+  | _ => simp [placed, *]
+
+private def placedInstance (w : World) (is : List Inst) (t : TRef) :=
+  is.find? fun h => placed w h.ref == t
+
+private def placedFast (w : World) (is : List Inst) (t : TRef) :=
+  if w.fillers.isEmpty then is.find? (·.ref == t) else placedInstance w is t
+
+@[csimp] theorem placedInstance_eq : @placedInstance = @placedFast := by
+  funext w is t
+  unfold placedFast
+  split
+  · rename_i h
+    simp only [placedInstance,placed_id w (List.isEmpty_iff.mp h)]
+  · rfl
+
 mutual
 partial def elabType (term : Checker) (synth : Synth) (s0 : Scope) (e : Syn) : M Expr := do
   let s := s0.still
@@ -362,11 +395,7 @@ partial def general (term : Checker) (synth : Synth) (wide : Bool) (t : TRef) (g
   let b := {b with making := w.making}
   if w.base.isSome then modify ({· with base := some b}) else set b
   -- A type that the declaration needed has been made there for itself.
-  let rec placed : TRef → TRef
-    | .mk k as => .mk (fillType w k) (as.map placed)
-    | .pair b c x y => .pair b c (placed x) (placed y)
-    | .fn once m x y => .fn once m (placed x) (placed y)
-  let i := (b.insts.find? fun h => placed h.ref == t).getD i
+  let i := (placedInstance w b.insts t).getD i
   let some n := b.env.kernel.needs.get? i.family | return none
   let filled := fun k => (b.insts.find? (·.family == k)).map fun h => fill h.ref
   let back := n.args.any fun | .global k => (filled k).any group.contains | _ => false
