@@ -186,7 +186,53 @@ structure World where
   entries : Array Entry
   names : List (String × Nat)
 
+/-- Only the demand bit needs to survive the traversal of a let body. -/
+private abbrev demanded (t : Expr) := (Machine.free t).headD false
+private abbrev Demands := Shared.Table (β := fun _ => Bool) demanded
+
+open Shared in
+private def demandOf (t : Expr) (scan : StateM Demands (Result (Machine.free t))) :
+    StateM Demands (Result (demanded t)) :=
+  memo (f := demanded) t 0 t exprEq do
+    let r ← scan
+    return ⟨r.val.headD false,by rw [r.property]⟩
+
+open Machine Shared in
+/-- One traversal of the body on a miss also supplies the decisions for nested
+direct applications. Only visit an argument when its binder is used. -/
+private def collectFree : Nat → (t : Expr) → StateM Demands (Result (Machine.free t))
+  | 0,t => pure ⟨Machine.free t,rfl⟩
+  | n+1,t =>
+    let visit := fun x => Subtype.val <$> collectFree n x
+    let walk : StateM Demands (List Bool) := do
+      match t with
+      | .var i => return Machine.free (.var i)
+      | .global _ | .univ _ => return []
+      | .lam _ _ a t | .pi _ _ a t | .sigma _ _ a t => return either (← visit a) (← visit t).tail
+      | .app (.lam _ _ _ b) x =>
+        let r ← collectFree n b
+        let used ← demandOf b (pure r)
+        if used.val then return either (← visit x) r.val.tail else return r.val.tail
+      | .app f x => return either (← visit f) (← visit x)
+      | .pack a x y => return either (← visit a) (either (← visit x) (← visit y))
+      | .split x m t => return either (← visit x) (either (← visit m).tail (← visit t).tail.tail)
+      | .fam _ xs | .intro _ _ xs => return (← xs.mapM visit).foldr either []
+      | .elim _ _ m bs x => return either (← visit x) (either (← visit m) ((← bs.mapM visit).foldr either []))
+    have ok : value walk = Machine.free t := by
+      have all (xs : List Expr) : (xs.map Machine.free).foldr either [] = freeAll xs := by
+        induction xs <;> simp [freeAll, *]
+      have read (x) : value (visit x) = Machine.free x := by simp only [visit,valMap,resultEq]
+      unfold walk
+      cases t
+      case' app f x => cases f
+      all_goals simp only [valBind,valPure,valList,resultEq,demanded,read,all,Machine.free]
+      split <;> simp only [valBind,valPure,read]
+    fun s =>
+      let v := walk s
+      (⟨v.1,by change (walk s).1 = _; rw [Subsingleton.elim s default]; exact ok⟩,v.2)
+
 structure State where
+  demands : Demands := default
   /-- The code of the block that is being written, the last first. -/
   code : List Ins := []
   next : Nat := 0
@@ -216,6 +262,10 @@ def attempt (act : M α) (fallback : α) : M α := do
   try act catch _ =>
     modify fun s => {s with inlineLeft := s.inlineLeft.map fun _ => 0}
     return fallback
+
+private def usesArgument (t : Expr) : M Bool := modifyGet fun s =>
+  let (used,ds) := demandOf t (collectFree limit t) s.demands
+  (used.val,{s with demands := ds})
 
 def put (i : Ins) : M Unit := modify fun s => {s with code := i::s.code}
 def fresh : M Nat := modifyGet fun s => (s.next,{s with next := s.next+1})
@@ -675,7 +725,12 @@ def eval (depth : Nat) (g : List Sym) (base : Nat) (e : Expr) (st : List Sym := 
   | .lam _ b _ t => match st with
     | [] => return .fn g base b.live t
     | x::st => do eval deep ((← force deep b.live x)::g) base t st
-  | .app f x => eval deep g base f (.later g base x::st)
+  | .app f x =>
+    -- As in Machine.genAt, an unused let has no argument to evaluate.
+    -- Machine.free may already have dropped its free variables from a closure.
+    if let .lam _ _ _ t := f then
+      unless ← usesArgument t do return ← eval deep (.absent::g) base t st
+    eval deep g base f (.later g base x::st)
   | .pack s x y =>
     if let .left::st := st then return ← eval deep g base x st
     if let .right::st := st then return ← eval deep g base y st

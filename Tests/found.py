@@ -105,6 +105,25 @@ def check_sorts(d):
         assert interpreted == compiled, (a, interpreted, compiled)
 
 
+def check_unused_capture(d):
+    """The unused size call must not read fields omitted from the closure."""
+    from build_scale import build, timed
+    src, out = d / "Capture.yuta", d / "capture"
+    src.write_text("""Library Capture { use Word; use Bytes;
+      fn f(a: Bytes): Byte {
+        let h: Byte -> Byte = match a {
+          End => flipByte;
+          More(c,s) => fn(u) { let b: U64 = size(a); u };
+        };
+        h(0) }
+    }""")
+    build(bin_dir / "yuta", [*word, src], "Capture.f", out)
+    for a, want in [("End", "255"), ("More(7,End)", "0"), ("More(1,More(2,End))", "0")]:
+        interpreted = timed([bin_dir / "yuta", "run", *word, src, "--", "Capture.f", a])[2].strip()
+        compiled = timed([out, a])[2].strip()
+        assert interpreted == compiled == want, (a, interpreted, compiled)
+
+
 def check_join(d):
     """After a join `x` is a new cell on one path and the shared `d` on the other."""
     from build_scale import build, timed
@@ -198,6 +217,7 @@ with tempfile.TemporaryDirectory(dir=root / ".work") as tmp:
     check_inline(bin_dir/"yuta", d)
     check_wide(d)
     check_sorts(d)
+    check_unused_capture(d)
     check_join(d)
     run("lake", "env", "lean", "--run", "Tests/PoolCalls.lean", d)
     run(bin_dir/"yuta-wasm", d/"switch", "Tests/Host/Switch.yuta", "--", "Switch.two", "Switch.three")
