@@ -2,7 +2,7 @@
 // holds the world: it only asks and is answered. Whatever is not fixed by the
 // request is a choice, made by nobody we know. Every choice gives an answer, so
 // the rules cannot contradict each other and cannot be empty.
-Library World {
+Spec World {
   use Word; use Bytes; use System;
 
   // `read` is what the input has handed over, `whole` whether it said that was

@@ -42,7 +42,9 @@ def mutant(path, old, new, reason, before=(), after=()):
     assert source.count(old) >= 1, (path, old)
     with tempfile.TemporaryDirectory() as d:
         bad = pathlib.Path(d) / path.name
-        bad.write_text(source.replace(old, new, 1))
+        # 引数や主張を変えるときは仕様と部品を同時に変え、本体の誤りまで検査する。
+        both = old.startswith(("fn tags(", "law next(", "law apart(", "fn one: Reach(")) or old in ("fn skip(x: Word", "e: a == S(b)", "No => Yes; Yes => No; }", "x: Never")
+        bad.write_text(source.replace(old, new, -1 if both else 1))
         rejects([*before, bad, *after], reason)
 
 
@@ -130,7 +132,7 @@ for path, old, new, reason in [
     (WORDS, "_ => Bad;", "", "no case for Open"),
     (WORDS, "Ok(w)", "w", "type mismatch"),
     (WORDS, "rev(r, Cons(t, done))", "rev(a, Cons(t, done))", "only on a part"),
-    (WORDS, "x: Word, y: Word): Word { y }", "once x: Word, y: Word): Word { y }", "exactly once"),
+    (WORDS, "fn skip(x: Word", "fn skip(once x: Word", "exactly once"),
     (WORDS, "rewrite join_nil(r); ", "", "the two sides differ"),
     (WORDS, "data Token {", "data Token { Open;", "repeats a constructor"),
     (COMPILER, "Top(add(a, b), r)", "Top(add(b, a), r)", "the two sides differ"),
@@ -145,7 +147,7 @@ for path, old, new, reason in [
     (TAPE, "Mark(r) => rewrite end(r); refl", "Mark(r) => refl", "the two sides differ"),
     (TAPE, "sizes(t, t))", "sizes(t, Blank))", "type mismatch"),
     (LOCAL, "e: a == S(b)", "e: a == b", "no case for refl"),
-    (LOCAL, "No => Yes; Yes => No; } {", "No => No; Yes => No; } {", "the two sides differ"),
+    (LOCAL, "No => Yes; Yes => No; }", "No => No; Yes => No; }", "the two sides differ"),
     (LOCAL, "x: Never", "x: Bit", "no cases"),
     (DESK, "write(d, p)", "write(c, p)", "exactly once"),
     (DESK, "type Slots {", "data Box { Box(Cell); } type Slots {", "holds a resource"),
@@ -310,7 +312,7 @@ for run, says in [
     accepts([DEEP], *run, says=says)
 mutant(DEEP, "S(half(k)); } }", "S(half(S(S(k)))); } }", "only on a part")
 mutant(DEEP, "S(half(k)); } }", "S(half(S(k))); } }", "the two sides differ")
-mutant(DEEP, "add(fib(S(k)), fib(k)) { refl }", "add(fib(k), fib(k)) { refl }", "the two sides differ")
+mutant(DEEP, "law next(k: Nat): fib(S(S(k))) == add(fib(S(k)), fib(k))", "law next(k: Nat): fib(S(S(k))) == add(fib(k), fib(k))", "the two sides differ")
 mutant(HERE / "Guarded.yuta", "Denied => State(t, b);", "Denied => match b { Buffer(l, r) => State(t, Buffer(r, r)); };", "the two sides differ")
 mutant(HERE / "Guarded.yuta", "erase t: Ticket, once b", "t: Ticket, once b", "as declared")
 mutant(HERE / "Handler.yuta", "Refused(u) => once_(u, submit);", "Refused(u) => Done;", "as declared")

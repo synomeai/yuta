@@ -1,5 +1,5 @@
 // Types that refer to each other, and laws that are proved together.
-Library Pairs {
+Spec Pairs {
   data Nat { 0; S(Nat) = 1; }
   data Value { Unit; Two(Value, Value); Shut(Scope); }
   data Scope { Empty; Bind(Value, Scope); }
@@ -9,10 +9,27 @@ Library Pairs {
   }
   fn copies(g: Scope): Scope { match g { Empty => Empty; Bind(v, r) => Bind(copy(v), copies(r)); } }
   // The part `v` is a value of another type than `g`, and used as it is.
+  fn read(g: Scope, i: Nat): Value;
+  law first(a: Value, b: Value, c: Value, d: Value, e: Two(a, b) == Two(c, d)): a == c;
+  law apart(a: Value, b: Value, e: Two(a, b) == Unit): a == b;
+
+  // Each law looks at the parts beside the hypotheses about them.
+  fn left(v: Value): Nat { match v { Unit => 0; Two(a, b) => S(right(b)); Shut(g) => 0; } }
+  fn right(v: Value): Nat { match v { Unit => 0; Two(a, b) => S(left(b)); Shut(g) => 0; } }
+
+  // Recursion on a resource, with an argument that changes.
+  type Stack { None; Push(once x: Value, Stack); }
+  fn flip(s: Stack, t: Stack): Stack;
+}
+
+Impl PairsOps : Pairs {
   fn read(g: Scope, i: Nat): Value {
     match g { Empty => Unit; Bind(v, r) => match i { 0 => v; S(j) => read(r, j); }; }
   }
+  fn flip(s: Stack, t: Stack): Stack { match s { None => t; Push(x, r) => flip(r, Push(x, t)); } }
+}
 
+Proof PairsLaws : Pairs(PairsOps) {
   // Both sides are values of a type that shares its family with another.
   law copy_same(v: Value): copy(v) == v {
     match v {
@@ -28,10 +45,6 @@ Library Pairs {
     match e { refl => refl; }
   }
   law apart(a: Value, b: Value, e: Two(a, b) == Unit): a == b { match e { } }
-
-  // Each law looks at the parts beside the hypotheses about them.
-  fn left(v: Value): Nat { match v { Unit => 0; Two(a, b) => S(right(b)); Shut(g) => 0; } }
-  fn right(v: Value): Nat { match v { Unit => 0; Two(a, b) => S(left(b)); Shut(g) => 0; } }
   law sides(v: Value): left(copy(v)) == right(v) {
     match v {
       Unit => refl;
@@ -42,8 +55,4 @@ Library Pairs {
   law turned(v: Value): right(copy(v)) == left(v) {
     match v { Unit => refl; Two(a, b) => rewrite sides(b); refl; Shut(g) => refl; }
   }
-
-  // Recursion on a resource, with an argument that changes.
-  type Stack { None; Push(once x: Value, Stack); }
-  fn flip(s: Stack, t: Stack): Stack { match s { None => t; Push(x, r) => flip(r, Push(x, t)); } }
 }

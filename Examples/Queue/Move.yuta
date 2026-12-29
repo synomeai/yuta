@@ -14,7 +14,12 @@ Proof Moved : Exchange(Move) {
   law put_same(s, t, h, x) { Seen(put(s, x), put@2(t, x), { rewrite puts(s, x); rewrite puts@2(t, x); rewrite close_same(s, t, h); refl }) }
   law close_same(s, t, h) { match h { Seen(a, b, e) => e; } }
 }
-Library Live {
+Spec Live {
+  use Exchange;
+  fn live(x: Page, y: Page, z: Page): Rest;
+}
+
+Impl LiveOps : Live {
   use Exchange;
   fn live(x: Page, y: Page, z: Page): Rest { close@2(put@2(moveState(put(put(start, x), y)), z)) }
 }

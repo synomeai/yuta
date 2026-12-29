@@ -143,7 +143,7 @@ theorem concrete (a : List Module) (p q r i : Pos) :
         let d := c.world.env.kernel
         unless (Reread.entry? d p g).isSome do throw (.userError s!"no entry: {g.key}")
         resolved := resolved+1
-  unless totalKeys == 197 && specialized == 29 && aliases == 40 && new == 17 && resolved == 136 && generic == 23 && laws == 54 && fns == 105 do
+  unless totalKeys == 245 && specialized == 29 && aliases == 88 && new == 17 && resolved == 136 && generic == 23 && laws == 54 && fns == 105 do
     throw (.userError s!"検査した宣言が変わった {totalKeys} {specialized} {aliases} {new} {resolved} {generic} {laws} {fns}")
   IO.println s!"{old} -> {new} of {examples.length}, {fns} functions, {laws} laws, {generic} generic, {resolved} linked"
   IO.println s!"{totalKeys} linked keys, {specialized} specializations, {aliases} aliases"
