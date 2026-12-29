@@ -2,21 +2,11 @@ import Yuta.Surface.WasmMemory.BorrowBody
 
 namespace Surface.Wasm.Memory.Path.LinearIR.Rows.Multi.Borrow
 
-def initialFacts (sig : IR.Sig) (Γ : List Fact) : List Fact :=
-  match sig.role with
-  | .closure => .opened 0 sig.captures::Γ
-  | _ => Γ
-
-def Checked (D : Schema) (sig : IR.Sig) (f : Body) :=
-  ∃ Γ, Bind [] (List.range f.params) sig.args Γ ∧
-    Code D sig (initialFacts sig Γ) (tasks (f.code,f.last))
-
 def start (f : Body) (h : Heap) (vs : List Value) := assign {heap := h} (List.range f.params) vs
 
 variable {D : Schema} {h u : Heap} {ns bs : Bank} {k : IR.Kind} {Γ Δ : List Fact}
   {v : Value} {s t : State} {d r i : Nat} {c : Context}
   {ks : List IR.Kind} {vs : List Value} {ds : List Nat} {args : List Operand}
-
 
 theorem assign_source (ne : r ∉ ds) :
     eval (assign s ds vs) (.var r) = eval s (.var r) := by

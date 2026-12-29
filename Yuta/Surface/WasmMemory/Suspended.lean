@@ -29,12 +29,6 @@ inductive Saved (ts : Types) (u : View) (ns : Bank) : List Phase → Bank → Pr
       (tail : Saved ts u ns ms xs) : Saved ts u ns (.target r allowed n::ms) xs
   | nil : Saved ts u ns [] []
 
-def Avoid (ms : List Phase) (d : Nat) :=
-  ∀ m ∈ ms, match m with
-    | .pending r v _ | .active r v .. => r ≠ d ∧ v ≠ d
-    | .memo r _ src => r ≠ d ∧ src ≠ d
-    | .target r .. => r ≠ d
-
 variable {ts : Types} {u z : View} {ns bs xs ss : Bank} {s t : State} {ms : List Phase}
   {r v d : Nat} {c : Context} {api : Interface} {ys : Receipt} {tail : List Task}
 

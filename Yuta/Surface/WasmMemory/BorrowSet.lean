@@ -2,22 +2,9 @@ import Yuta.Surface.WasmMemory.BorrowFacts
 
 namespace Surface.Wasm.Memory.Path.LinearIR.Rows.Multi.Borrow
 
-inductive Set (D : Schema) (Γ : List Fact) (d : Nat) : Exp → List Fact → Prop where
-  | bin {op x y k} (number : k = IR.Kind.num ∨ k = .byte) :
-      Set D Γ d (.bin op x y) (.slot d k::Γ)
-  | make {n xs key k row} (head : Header D k n row) (small : n < modulus)
-      (size : xs.length+1 < limit) (args : Paired (Has D Γ) row xs) :
-      Set D Γ d (.make (.const n::xs) key) (.slot d k::Γ)
-  | tag {r key own rows} (arg : Has D Γ (.data key own) (.var r)) (ne : r ≠ d)
-      (look : D.shapes.lookup key = some rows) :
-      Set D Γ d (.tag (.var r)) (.tag d r rows::.slot d .num::Γ)
-  | load {r row i k} (m : Fact.opened r row ∈ Γ) (field : row[i]? = some k) :
-      Set D Γ d (.load (.var r) (8*(i+1))) (.slot d k::Γ)
-
 variable {D : Schema} {h u : Heap} {ns bs : Bank} {k : IR.Kind} {Γ Δ : List Fact}
   {v : Value} {s t : State} {d r i : Nat} {c : Context}
   {ks : List IR.Kind} {vs : List Value} {ds : List Nat} {args : List Operand}
-
 
 def Post (D : Schema) (s : State) (ns : Bank) (Δ : List Fact) : RunM State → Prop
   | .ok t => ∃ bs, Growth s.heap ns t.heap bs ∧ Valid D t bs Δ

@@ -49,7 +49,7 @@ example (s : State) (g : Good s.heap) (clean : s.tickets = [])
     (constants : BoundedConstants ts.defs s.heap.start) (fault : Fault) :
     ¬ Fails c f s (.violation fault) := by
   refine Multi.safe_body (D := D) (ss := []) (c := c) (abi := {}) accepted rfl rfl
-    (populated_of_check (n := 10) rfl) (.empty calls) g clean
+    (populated_of_check (n := 10) (by decide +kernel)) (.empty calls) g clean
     (ns := []) ⟨by simp,by simp⟩ ?_ (by simp [api]) constants small (a := {}) rfl syntax_ok
     ⟨[],.nil,by simp,by simp [Linear]⟩ (by simp) (by simp) (by simp [Multi.Locals])
   change [2] ⊆ s.heap.sizes
@@ -123,7 +123,7 @@ example (s : State) (g : Good s.heap) (clean : s.tickets = [])
     (constants : BoundedConstants ts.defs s.heap.start) (fault : Fault) :
     ¬ Fails c f s (.violation fault) := by
   refine Multi.safe_body (D := D) (ss := []) (c := c) (abi := abi) accepted rfl rfl
-    (populated_of_check (n := 10) rfl) protocol g clean
+    (populated_of_check (n := 10) (by decide +kernel)) protocol g clean
     (ns := []) ⟨by simp,by simp⟩ ?_ (by simp [api]) constants small (a := {}) rfl syntax_ok
     ⟨[],.nil,by simp,by simp [Linear]⟩ (by simp) (by simp) (by simp [Multi.Locals])
   change [2] ⊆ s.heap.sizes
@@ -213,7 +213,7 @@ example {c : Path.Context} {api : Interface} {s : State} {ns ss : Bank} {fault :
     (words : Bounds s) (sharedCells : ss ⊆ ns) (pub : ∀ x ∈ ss, x.privateCell = false)
     (locals : Multi.Locals D (view s) ss [(0,"D")]) :
     ¬ Fails c f s (.violation fault) := by
-  exact Multi.safe_body accepted plan info (populated_of_check (n := 9) rfl)
+  exact Multi.safe_body accepted plan info (populated_of_check (n := 9) (by decide +kernel))
     (.empty calls) entry clean back reg regCalls small words (a := {}) rfl typed
     ⟨[],.nil,by simp,by simp [Linear]⟩ sharedCells pub locals
 

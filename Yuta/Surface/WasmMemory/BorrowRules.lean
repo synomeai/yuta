@@ -2,14 +2,6 @@ import Yuta.Surface.WasmMemory.BorrowSet
 
 namespace Surface.Wasm.Memory.Path.LinearIR.Rows.Multi.Borrow
 
-inductive Route (D : Schema) (Γ : List Fact) : Option Nat → Nat → List Operand → List IR.Kind → Prop where
-  | direct {j args f} (hit : D.signatures[j]? = some f) (plain : f.role ≠ .closure)
-      (typed : Paired (Has D Γ) f.args args) : Route D Γ none j args f.result
-  | ptr {r key args input output} (root : Has D Γ (.clo key) (.var r))
-      (agree : ∀ (j : Nat) (f : IR.Sig), D.signatures[j]? = some f → f.role = .closure →
-        f.args.head? = some (.clo key) → f.args = .clo key::input ∧ f.result = output)
-      (typed : Paired (Has D Γ) input args) : Route D Γ (some r) 0 args output
-
 -- A closure body receives the captures of the exact selected function.
 def Input (D : Schema) (h : Heap) (ns : Bank) (req : Request) (output : List IR.Kind) :=
   ∃ f, D.signatures[req.id]? = some f ∧ f.result = output ∧
@@ -22,41 +14,9 @@ def Contract (D : Schema) (invoke : Invoke) :=
     | .error why => Workers.Allowed why
     | .ok (t,ys) => ∃ bs, Growth h ns t bs ∧ Values D t.start bs output ys
 
-inductive Refine (Γ : List Fact) : Operand → Nat → Nat → List Fact → Prop where
-  | skip {w n j} : Refine Γ w n j Γ
-  | openRow {v r rows j row} (m : Fact.tag v r rows ∈ Γ) (hit : rows[j]? = some row)
-      (ne : row ≠ []) : Refine Γ (.var v) rows.length j (.opened r row::Γ)
-
-inductive Code (D : Schema) (sig : IR.Sig) : List Fact → List Task → Prop where
-  | set {Γ d e Δ l} (fresh : Fresh Γ d) (rule : Set D Γ d e Δ) (next : Code D sig Δ l) :
-      Code D sig Γ (.ins (.set d e)::l)
-  | join {Γ ds args ks Δ l} (typed : Paired (Has D Γ) ks args)
-      (bind : Bind Γ ds ks Δ) (next : Code D sig Δ l) : Code D sig Γ (.join ds args::l)
-  | direct {Γ j args ks ds Δ l} (route : Route D Γ none j args ks)
-      (bind : Bind Γ ds ks Δ) (next : Code D sig Δ l) :
-      Code D sig Γ (.ins (.call ds j args)::l)
-  | ptr {Γ r args ks ds Δ l} (route : Route D Γ (some r) 0 args ks)
-      (bind : Bind Γ ds ks Δ) (next : Code D sig Δ l) :
-      Code D sig Γ (.ins (.callPtr ds (.var r) args)::l)
-  | choose {Γ w} {cs : List (List Ins × List Operand)} {ds l} (pick : Nat → List Fact)
-      (refineRow : ∀ j, j < cs.length → Refine Γ w cs.length j (pick j)) (arms : ∀ (j : Nat) (code : List Ins) (ys : List Operand), cs[j]? = some (code,ys) →
-      Code D sig (pick j) (code.map Task.ins ++ .join ds ys::l)) :
-      Code D sig Γ (.ins (.switch w cs ds)::l)
-  | branch {Γ w} {cs : List (List Ins × Last)} (pick : Nat → List Fact)
-      (refineRow : ∀ j, j < cs.length → Refine Γ w cs.length j (pick j)) (arms : ∀ (j : Nat) (b : List Ins × Last), cs[j]? = some b →
-      Code D sig (pick j) (tasks b)) :
-      Code D sig Γ [.last (.switch w cs)]
-  | give {Γ xs} (typed : Paired (Has D Γ) sig.result xs) : Code D sig Γ [.last (.give xs)]
-  | again {Γ xs} (plain : sig.role ≠ .closure) (typed : Paired (Has D Γ) sig.args xs) :
-      Code D sig Γ [.last (.again xs)]
-  | tail {Γ j xs} (route : Route D Γ none j xs sig.result) : Code D sig Γ [.last (.call j xs)]
-  | indirect {Γ r xs} (route : Route D Γ (some r) 0 xs sig.result) :
-      Code D sig Γ [.last (.callPtr (.var r) xs)]
-
 variable {D : Schema} {h u : Heap} {ns bs : Bank} {k : IR.Kind} {Γ Δ : List Fact}
   {v : Value} {s t : State} {d r i : Nat} {c : Context}
   {ks : List IR.Kind} {vs : List Value} {ds : List Nat} {args : List Operand}
-
 
 theorem Route.directInput (rule : Route D Γ none i args ks) (a : Valid D s ns Γ) :
     Input D s.heap ns ⟨i,args.map (eval s),false⟩ ks := by

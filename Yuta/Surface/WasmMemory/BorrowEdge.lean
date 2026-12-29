@@ -9,10 +9,6 @@ def Guard (defs : Shapes) (entry : Option Nat) (tail : Bool) : Option String →
   | some k, .const n => Pool.immediate defs k n = true
   | some _, .var v => tail = true ∧ entry.any (v < ·) = true
 
-inductive Paired {α β : Type} (R : α → β → Prop) : List α → List β → Prop where
-  | nil : Paired R [] []
-  | cons {a b as bs} (head : R a b) (rest : Paired R as bs) : Paired R (a::as) (b::bs)
-
 theorem target_guard (hit : ts.fns[j]?.join = some sig)
     (changed : ((target ⟨ts,.borrow,entry⟩ j args tail).run copies).1 ≠ j) :
     Paired (Guard ts.defs entry tail) sig.args args := by

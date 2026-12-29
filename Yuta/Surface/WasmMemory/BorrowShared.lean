@@ -5,7 +5,6 @@ variable {D : Schema} {h u : Heap} {ns bs : Bank} {k : IR.Kind} {Γ Δ : List Fa
   {v : Value} {s t : State} {d r i : Nat} {c : Context}
   {ks : List IR.Kind} {vs : List Value} {ds : List Nat} {args : List Operand}
 
-
 -- The two layout tables agree about all data edges. Opaque words do
 -- not become references merely because their bits resemble an address.
 structure Compatible (D : Schema) (L : Layout) : Prop where
@@ -61,9 +60,6 @@ theorem assigned (nd : ds.Nodup) (slot : ds[i]? = some r) (value : vs[i]? = some
         rw [assign_source (List.nodup_cons.mp nd).1]
         simp [eval,Path.bind]
       | succ i => exact ih (List.nodup_cons.mp nd).2 slot value
-
-def Slots (w : Workers) (i : Nat) (ks : List IR.Kind) (env : Env) :=
-  ∀ r key, (r,key) ∈ env → r < (w.body i).params ∧ ks[r]? = some (.data key false)
 
 -- The ordinary graph supplies the shared locals of this invocation.
 theorem locals {env} (compat : Compatible D w.dataLayout)

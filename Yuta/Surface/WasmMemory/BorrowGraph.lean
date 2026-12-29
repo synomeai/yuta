@@ -2,18 +2,6 @@ import Yuta.Surface.WasmMemory.BorrowEdge
 
 namespace Surface.Wasm.Memory.Path.LinearIR.Rows.Multi.Borrow
 
--- Unabridged layouts. In particular a non-linear field is not erased.
-structure Schema where
-  shapes : IR.Shapes
-  signatures : Array IR.Sig
-
-inductive Header (D : Schema) : IR.Kind → Nat → List IR.Kind → Prop where
-  | data {key own j rows row} (shape : D.shapes.lookup key = some rows)
-      (hit : rows[j]? = some row) (ne : row ≠ []) : Header D (.data key own) j row
-  | closure {key j f} (small : j < limit) (hit : D.signatures[j]? = some f)
-      (role : f.role = .closure) (kind : f.args.head? = some (.clo key)) :
-      Header D (.clo key) j f.captures
-
 -- Aliases are unrestricted. Every non-immediate edge has a finite
 -- description in the same bank, including every closure capture.
 inductive Graph (D : Schema) (start : Nat) (ns : Bank) : IR.Kind → Nat → Prop where

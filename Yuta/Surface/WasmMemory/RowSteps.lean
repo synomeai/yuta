@@ -5,12 +5,6 @@ import Yuta.Surface.WasmMemory.Recorded
 namespace Surface.Wasm.Memory.Path.LinearIR.Rows
 open Pool
 
-inductive Phase where
-  | memo (r i src : Nat)
-  | target (r : Nat) (allowed : List (Word × Nat)) (n : Nat)
-  | pending (r v : Nat) (rows : List Row)
-  | active (r v j : Nat) (row : Row)
-
 variable {ts : Types} {a b : Facts} {s t : State} {ns : Bank}
     {c : Context} {api : Interface} {r v i j d : Nat} {k : Option String}
 
@@ -95,6 +89,5 @@ theorem actual_arm {α : Type} {cs : List α} {rows : List Row} {row : Row}
   have h := (List.getElem?_eq_some_iff.mp hit).choose
   change min (s.val v) (cs.length-1) = s.val v
   omega
-
 
 end Surface.Wasm.Memory.Path.LinearIR.Rows
