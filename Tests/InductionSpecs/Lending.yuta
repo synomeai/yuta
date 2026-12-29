@@ -1,0 +1,49 @@
+// A desk that lends two books, and what its report must say.
+Spec Lending {
+  data Member { Ann; Bob; Cy; }
+  data Book { Novel; Atlas; }
+  data Slot { Free; Held(Member); }
+  data Script { Open; Lend(Script, Book, Member); Return(Script, Book); }
+  data Log { Nil; Lent(Log); Busy(Log, Member); Back(Log, Member); Missing(Log); }
+  data Report { Closing(Slot, Slot, Log); }
+
+  fn run(p: Script): Report;
+
+  fn lend(r: Report, b: Book, m: Member): Report {
+    match (b, r) {
+      (Novel, Closing(Free, y, h)) => Closing(Held(m), y, Lent(h));
+      (Novel, Closing(Held(k), y, h)) => Closing(Held(k), y, Busy(h, m));
+      (Atlas, Closing(x, Free, h)) => Closing(x, Held(m), Lent(h));
+      (Atlas, Closing(x, Held(k), h)) => Closing(x, Held(k), Busy(h, m));
+    }
+  }
+  fn give_back(r: Report, b: Book): Report {
+    match (b, r) {
+      (Novel, Closing(Free, y, h)) => Closing(Free, y, Missing(h));
+      (Novel, Closing(Held(k), y, h)) => Closing(Free, y, Back(h, k));
+      (Atlas, Closing(x, Free, h)) => Closing(x, Free, Missing(h));
+      (Atlas, Closing(x, Held(k), h)) => Closing(x, Free, Back(h, k));
+    }
+  }
+  fn desk(p: Script): Report {
+    match p {
+      Open => Closing(Free, Free, Nil);
+      Lend(q, b, m) => lend(desk(q), b, m);
+      Return(q, b) => give_back(desk(q), b);
+    }
+  }
+  law history(p: Script): run(p) == desk(p);
+
+  // Until the novel comes back, its holder keeps it.
+  data Meanwhile { Soon; ThenLend(Meanwhile, Book, Member); ThenAtlasBack(Meanwhile); }
+  fn after(p: Script, w: Meanwhile): Script {
+    match w {
+      Soon => p;
+      ThenLend(v, b, m) => Lend(after(p, v), b, m);
+      ThenAtlasBack(v) => Return(after(p, v), Atlas);
+    }
+  }
+  law until_returned(p: Script, m: Member, w: Meanwhile, n: Member):
+    (k: Member, y: Slot, h: Log,
+      run(Lend(after(Lend(p, Novel, m), w), Novel, n)) == Closing(Held(k), y, Busy(h, n)));
+}
