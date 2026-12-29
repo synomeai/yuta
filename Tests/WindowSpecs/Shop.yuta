@@ -1,0 +1,22 @@
+// A machine that sells one drink for two coins. It may give change or keep a third coin out.
+Spec Shop {
+  data Coins { C0; C1; C2; }
+  data Out { Nothing; Drink; Coin; }
+  data Act { Insert; Buy; Cancel; }
+  data Less(a: Coins, b: Coins) { L10: Less(C1, C0); L21: Less(C2, C1); }
+  data Shop;
+  fn coins(m: Shop): Coins;
+  fn do(m: Shop, a: Act): (Out, Shop);
+  fn out(m: Shop, a: Act): Out { let (o, n) = do(m, a); o }
+  fn next(m: Shop, a: Act): Shop { let (o, n) = do(m, a); n }
+  data Fine(b: Coins, a: Act, o: Out, c: Coins) {
+    Adds(index x: Coins, index y: Coins, l: Less(y, x)): Fine(x, Insert, Nothing, y);
+    Rejects: Fine(C2, Insert, Coin, C2);
+    Sells: Fine(C2, Buy, Drink, C0);
+    Waits(index x: Coins, l: Less(C2, x)): Fine(x, Buy, Nothing, x);
+    Poor: Fine(C0, Buy, Nothing, C0);
+    Returns(index x: Coins, index y: Coins, l: Less(x, y)): Fine(x, Cancel, Coin, y);
+    Quiet: Fine(C0, Cancel, Nothing, C0);
+  }
+  law fine(m: Shop, a: Act): Fine(coins(m), a, out(m, a), coins(next(m, a)));
+}

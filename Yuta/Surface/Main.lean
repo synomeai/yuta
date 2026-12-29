@@ -1,3 +1,4 @@
+import Yuta.Surface.WindowSearch
 import Yuta.Surface.Conflict
 import Yuta.Surface.Compare
 import Yuta.Surface.Choose
@@ -214,16 +215,55 @@ private def executable (files : List String) (out : String) (fn : Option String)
     IO.eprintln "experimental: the WebAssembly translation has not been proved correct"
     return 0
 
+private def windowStatus (result : String) : IO Unit :=
+  IO.println ("// window: " ++ result ++ ". In theory this class is decidable " ++
+    "(a nonempty implementation or a contradiction). This command is not proved to reach a decision.")
+
+private def printChoices (notes : List String) : IO Unit := do
+  let limit := 12
+  for note in notes.take limit do IO.println ("// not decided by the laws: " ++ note)
+  if notes.length > limit then IO.println s!"// remaining undecided choices: {notes.length - limit}"
+
 /-- Fill holes, and Specs that nobody filled. Prints the modules that are new
 or changed; nothing is written to a file. -/
 private def fill (files : List String) (most : Nat) : Run UInt32 := do
   let all := oneName (← MonadExcept.ofExcept (Choose.decided (← readAll files)))
   -- Only to say what is wrong. Each answer below was checked by itself.
-  discard <| MonadExcept.ofExcept (build all)
+  let built ← MonadExcept.ofExcept (build all)
+  let specOnly := all.all (·.role == .spec)
+  let mut status := ""
+  if specOnly then
+    match Window.search all built.world with
+    | .yes proposal answer =>
+      windowStatus "checked solution"
+      printChoices proposal.notes
+      for line in proposal.fixed do IO.println ("// decided where tried: " ++ line)
+      IO.println (← printed (answer.program.drop all.length))
+      return 0
+    | .no answer _ =>
+      let refs := (answer.program.drop all.length).flatMap fun m => m.items.flatMap Item.refs
+      let laws := all.flatMap fun m => m.items.filterMap fun
+        | .fn f => if f.law && refs.contains f.name then some (m.name ++ "." ++ f.name) else none
+        | _ => none
+      IO.println ("contradiction: nothing can satisfy " ++ ", ".intercalate laws ++ " together")
+      windowStatus "checked proof of Never"
+      IO.println (← printed (answer.program.drop all.length))
+      return 1
+    | .limit =>
+      windowStatus "work limit reached, no conclusion"
+      return 1
+    | .noStart laws =>
+      windowStatus s!"no nonempty model found for {laws}, no closed starting state for a refutation, no conclusion"
+      return 1
+    | .unsupported reason =>
+      status := "// not supported yet: " ++ reason.replace "\n" " " ++ ". Search is heuristic, a miss proves nothing.\n"
+    | .outside reason =>
+      status := "// outside window class: " ++ reason ++ ". Search is heuristic, a miss proves nothing.\n"
   if let some c ← MonadExcept.ofExcept (contradiction all) then
-    IO.println (c.show ++ "\n\n" ++ (← printed (c.program.drop all.length)))
+    IO.println (c.show ++ "\n\n" ++ status ++ (← printed (c.program.drop all.length)))
     return 1
   -- As comments, so that all of the output can be read as a file.
+  IO.print status
   let laws := overlap all
   for (l,from_,proof) in laws.extra do
     IO.println s!"// redundant: {l} follows from {if from_.isEmpty then "no other law" else ", ".intercalate from_}: {" ".intercalate ((proof.split Char.isWhitespace).toList.map (·.toString) |>.filter (· != ""))}"
@@ -231,10 +271,10 @@ private def fill (files : List String) (most : Nat) : Run UInt32 := do
     unless ls.isEmpty do IO.println s!"// {what}: {", ".intercalate ls}"
   let (found,out) := fillSpecs all most
   if found.isEmpty then
-    IO.println ((if out then "nothing found within the budget" else "nothing found") ++ ": neither a way to fill it nor a contradiction")
+    IO.println ((if out then "nothing found within the budget" else "nothing found") ++ ", no conclusion")
     return 1
   let told := choices all (found.head?.elim [] (·.program))
-  for (o,v,w) in told.free do IO.println s!"// not decided by the laws: {o} may be {v} or {w}"
+  printChoices (told.free.map fun (o,v,w) => s!"{o} may be {v} or {w}")
   for (f,os) in told.fixed do IO.println s!"// decided where tried: {f}: {", ".intercalate os}"
   unless told.open_.isEmpty do IO.println s!"// not known whether the laws decide it: {", ".intercalate told.open_}"
   let old := all.map Module.text

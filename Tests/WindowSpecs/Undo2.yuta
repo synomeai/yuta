@@ -1,0 +1,13 @@
+// Undo twice.
+Spec UndoTwice {
+  data Ink { Black; White; Grey; }
+  data Page;
+  fn blank: Page;
+  fn paint(p: Page, i: Ink): Page;
+  fn undo(p: Page): Page;
+  fn color(p: Page): Ink;
+  law white: color(blank) == White;
+  law painted(p: Page, i: Ink): color(paint(p, i)) == i;
+  law single(p: Page, i: Ink): color(undo(paint(p, i))) == color(p);
+  law twice(p: Page, i: Ink): color(undo(undo(paint(p, i)))) == color(undo(p));
+}

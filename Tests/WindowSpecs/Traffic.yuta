@@ -1,0 +1,11 @@
+Spec Traffic {
+  data Light { Red; Green; Amber; }
+  data Signal;
+  fn start: Signal;
+  fn tick(s: Signal): Signal;
+  fn light(s: Signal): Light;
+  law stop: Red == light(start);
+  law go(s: Signal, h: light(s) == Red): light(tick(s)) == Green;
+  law slow(s: Signal, h: light(s) == Green): light(tick(s)) == Amber;
+  law halt(s: Signal, h: light(s) == Amber): light(tick(s)) == Red;
+}

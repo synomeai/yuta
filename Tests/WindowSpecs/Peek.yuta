@@ -1,0 +1,14 @@
+// A queue of two that shows only its first element.
+Spec Peek {
+  data Bit { L; H; }
+  data Seen { No; Yes(Bit); }
+  data Queue;
+  fn new: Queue;
+  fn put(q: Queue, x: Bit): Queue;
+  fn drop(q: Queue): Queue;
+  fn peek(q: Queue): Seen;
+  law empty: (peek(new) == No, peek(drop(new)) == No);
+  law one(q: Queue, x: Bit, h: peek(q) == No): (peek(put(q, x)) == Yes(x), peek(drop(put(q, x))) == No);
+  law two(q: Queue, x: Bit, y: Bit, h: peek(q) == Yes(x), i: peek(drop(q)) == No):
+    (peek(put(q, y)) == Yes(x), peek(drop(put(q, y))) == Yes(y));
+}

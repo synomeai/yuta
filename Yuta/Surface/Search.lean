@@ -543,9 +543,8 @@ where
     | i => i}
 
 /-- One Impl and one Proof with a hole for everything that a Spec leaves open
-and nobody fills. A hidden type is the author's to choose, unless `shape` says
-how to guess it. -/
-def outline (all : List Module) (which : Module → Bool := fun _ => true) (shape : Option Choice := none) : Err (List Module) := do
+and nobody fills. A hidden type is the author's to choose, unless a representation is requested. -/
+def outline (all : List Module) (which : Module → Bool := fun _ => true) (representation : Option (Module → List Item × List Item) := none) : Err (List Module) := do
   let mut out := []
   for s in all do
     if s.role != .spec || !which s then continue
@@ -566,9 +565,9 @@ def outline (all : List Module) (which : Module → Bool := fun _ => true) (shap
     let mut found := impl
     if impl.isNone then
       if let some t := holes.find? fun | .data _ => true | _ => false then
-        match shape with
+        match representation with
         | none => fail t.pos s!"write an Impl that chooses the type {t.name}; its functions may be holes"
-        | some shape => (chosen,shown) := choose all s shape
+        | some make => (chosen,shown) := make s
       unless fns.isEmpty && chosen.isEmpty do
         let items := chosen ++ fns.filter fun f => !chosen.any (·.name == f.name)
         let name := called out "Found"
@@ -636,7 +635,8 @@ def fillSpecs (all : List Module) (most : Nat := 1) (plan : Plan := {}) : List (
     (more,{plan with left := min plan.left left, length := 600 + textLength all})
   let ways := match outline all with
     | .ok more => [(more,plan)]
-    | .error _ => [Choice.seen,.built,.point].filterMap fun shape => (outline all (shape := some shape)).toOption.map guessed
+    | .error _ => [false,true].filterMap fun constant =>
+      (outline all (representation := some (choose all · constant))).toOption.map guessed
   let mut out := false
   for (more,plan) in ways do
     if let .ok (found@(_::_),short) := fillHoles all more most plan then return (found,short)

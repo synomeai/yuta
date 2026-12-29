@@ -1,0 +1,17 @@
+// A two-place FIFO. A write to a full buffer is ignored.
+Spec Buffer {
+  data Bit { L; H; }
+  data Contents { Empty; One(Bit); Two(Bit, Bit); }
+  data Buffer;
+  fn empty: Buffer;
+  fn put(b: Buffer, x: Bit): Buffer;
+  fn drop(b: Buffer): Buffer;
+  fn contents(b: Buffer): Contents;
+  law initial: contents(empty) == Empty;
+  law first(b: Buffer, x: Bit, h: contents(b) == Empty): contents(put(b, x)) == One(x);
+  law second(b: Buffer, x: Bit, y: Bit, h: contents(b) == One(x)): contents(put(b, y)) == Two(x, y);
+  law full(b: Buffer, x: Bit, y: Bit, z: Bit, h: contents(b) == Two(x, y)): contents(put(b, z)) == Two(x, y);
+  law idle(b: Buffer, h: contents(b) == Empty): contents(drop(b)) == Empty;
+  law last(b: Buffer, x: Bit, h: contents(b) == One(x)): contents(drop(b)) == Empty;
+  law head(b: Buffer, x: Bit, y: Bit, h: contents(b) == Two(x, y)): contents(drop(b)) == One(y);
+}
