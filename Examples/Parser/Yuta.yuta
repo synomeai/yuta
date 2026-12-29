@@ -5,8 +5,8 @@ Impl Yuta : Grammar {
     Big; Small; Under; Number; BigFrom; SmallFrom; Own;
     // Only asked for: a variable, a constructor, anything with a meaning.
     Variable; Made; Called;
-    // Keywords. `Kept` is `type`, `Role` is Library, `Contract` is Spec, `Filler` is Impl, `Prover` is Proof.
-    Data; Kept; Fn; Law; Use; Match; As; Let; Rewrite; Role; Contract; Filler; Prover; Usage;
+    // Keywords. `Kept` is `type`, `Contract` is Spec, `Filler` is Impl, `Prover` is Proof.
+    Data; Kept; Fn; Law; Use; Match; As; Let; Rewrite; Contract; Filler; Prover; Usage;
     // Signs. `AskNear` is a question mark that touches the word after it.
     BraceL; BraceR; ParenL; ParenR; BrackL; BrackR; Comma; Semi; Colon; Equal; Ask; AskNear;
     Same; Arm; Arrow; Back;
@@ -48,7 +48,6 @@ Impl Yuta : Grammar {
       As => match k { As => Yes; _ => No; };
       Let => match k { Let => Yes; _ => No; };
       Rewrite => match k { Rewrite => Yes; _ => No; };
-      Role => match k { Role => Yes; _ => No; };
       Contract => match k { Contract => Yes; _ => No; };
       Filler => match k { Filler => Yes; _ => No; };
       Prover => match k { Prover => Yes; _ => No; };
@@ -93,9 +92,8 @@ Impl Yuta : Grammar {
       File =>
         Way(None,
         Way(five(Eat(Contract), Read(Header), Eat(BraceL), Read(Items), Read(File)),
-        Way(five(Eat(Role), Eat(Big), Eat(BraceL), Read(Items), Read(File)),
         Way(Then(Eat(Filler), six(Eat(Big), Eat(Colon), Eat(Big), Eat(BraceL), Read(Items), Read(File))),
-        Way(Then(Eat(Prover), Then(Eat(Big), six(Eat(Colon), Eat(Big), Read(Via), Eat(BraceL), Read(Items), Read(File)))), NoWay)))));
+        Way(Then(Eat(Prover), Then(Eat(Big), six(Eat(Colon), Eat(Big), Read(Via), Eat(BraceL), Read(Items), Read(File)))), NoWay))));
       Header => or(two(Eat(Big), Read(Target)),
         Then(Eat(ParenL), six(Eat(Big), Eat(Comma), Read(Evidence), Eat(ParenR), Eat(Colon), Eat(Big))));
       Target => may(two(Eat(Colon), Eat(Big)));

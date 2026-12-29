@@ -41,7 +41,7 @@ class Case:
         return f"I{i}\t{value}\t{self.x}\n"
 
 
-def library(name, body, imports=()):
+def spec_module(name, body, imports=()):
     uses = " ".join(f"use {mod};" for mod in ("Word", "Bytes", *imports))
     return f"Spec {name} {{ {uses}\n{body}}}\n"
 
@@ -256,7 +256,7 @@ def generate(seed, index):
                 x = arithmetic(x,y)
             return x
         expr = f"match loop(a,{initial}) {{ Empty => x; Full(z) => z; }}"
-    source = library(f"C{index}", f"{defs}  fn go(a: Bytes, x: U64): U64 {{ {expr} }}\n")
+    source = spec_module(f"C{index}", f"{defs}  fn go(a: Bytes, x: U64): U64 {{ {expr} }}\n")
     return Case(index, kind, source, row, x, oracle)
 
 
@@ -264,7 +264,7 @@ def program(cases):
     imports = [f"C{c.index}" for c in cases]
     tags = " ".join(f"I{i};" for i in range(len(cases)+1))
     arms = " ".join(f"I{i} => C{c.index}.go(a,x);" for i,c in enumerate(cases))
-    return "".join(c.source for c in cases) + library("Batch", f"""  data Tag {{ {tags} }}
+    return "".join(c.source for c in cases) + spec_module("Batch", f"""  data Tag {{ {tags} }}
   fn test(i: Tag, a: Bytes, x: U64): U64 {{ match i {{ {arms} _ => x; }} }}
 """, imports)
 

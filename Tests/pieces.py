@@ -144,7 +144,8 @@ program(LAW, error="only laws may use it")
 program(LAW.split("Proof")[0], error="only laws may use it")
 program(LAW.replace("fn call(a: N): plus(Z, a) == a { zero(a) }", "law call(a: N): plus(Z, a) == a;")
         .replace("law zero(a) { refl }", "law zero(a) { refl } law call(a) { zero(a) }"))
-program("Spec S { data B { T; } law ok: T == T { refl } }", error="in a Proof")
+program("Library L { }", error="write a Spec, put implementations in an Impl and proofs in a Proof")
+program("Spec S { data B { T; } law ok: T == T { refl } }", error="put the proof of ok in a Proof")
 
 # 片側の証明で残った仮定を、反対側の証明で循環させてはならない。
 base = "Spec Base { data B { T; } } "

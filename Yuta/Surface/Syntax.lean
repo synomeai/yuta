@@ -1,6 +1,6 @@
 import Yuta.Kernel.Usage.Mode
 
-/-! One grammar for Spec, Impl, Proof and Library. The role of a module only
+/-! One grammar for Spec, Impl and Proof. The role of a module only
 decides whether it may leave a declaration open; it never changes how a type,
 a function or a proof is written. -/
 namespace Surface
@@ -124,7 +124,7 @@ def Item.pos : Item ν → Pos
   | .use p _ => p
 
 inductive Role where
-  | spec | impl | proof | library
+  | spec | impl | proof
   deriving BEq, Inhabited, Repr
 
 section

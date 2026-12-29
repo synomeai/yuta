@@ -302,10 +302,8 @@ where
 /-- `all` with the proofs of other laws left out. No type depends on them, and
 the contents of a hole may be checked while other holes are unknown (UK-H15).
 A law that refers back to the one with the hole stays, because the two must
-descend together. A Library is proved over what it uses alone: how that is
-filled, it does not see. -/
-private def around (m : Module) (law : String) (all : List Module) : List Module :=
-  let all := if m.role == .library then all.filter fun n => (visible all m).contains n.name else all
+descend together. -/
+private def around (law : String) (all : List Module) : List Module :=
   let laws := all.flatMap fun m => m.items.filterMap fun | .fn f => if f.law then f.body.map fun b => (f.name,b.refs []) else none | _ => none
   let back := laws.foldl (fun seen _ => laws.foldl (fun seen (y,ys) =>
     if !seen.contains y && ys.any (seen.contains ·) then y::seen else seen) seen) [law]
@@ -317,7 +315,7 @@ private def around (m : Module) (law : String) (all : List Module) : List Module
 partial def prove (all : List Module) (x : String) (depth splits : Nat) (seen : List Expr) (opened : List String := [])
     (seen_ : Option Built := none) : S (Option (List Module)) := do
   let some (m,d) := siteOf all x | return none
-  let some b ← (match seen_ with | some b => pure (some b) | none => look (around m d.name all)) | return none
+  let some b ← (match seen_ with | some b => pure (some b) | none => look (around d.name all)) | return none
   let some h := wanted b x | return (if b.owed.any fun h => holeName h == x then none else some all)
   if depth == 0 || seen.contains h.goal then return none
   let w := withGeneric b.world all m
@@ -333,10 +331,10 @@ partial def prove (all : List Module) (x : String) (depth splits : Nat) (seen : 
     if opens > splits || subject.any opened.contains then continue
     let mut now := plug x step all
     if new.isEmpty then
-      if (← look (around m d.name now)).any fun b => !b.owed.any fun h => h.key.startsWith (m.name ++ ".?") && h.pos == step.pos && (h.kind matches .waiting _) then
+      if (← look (around d.name now)).any fun b => !b.owed.any fun h => h.key.startsWith (m.name ++ ".?") && h.pos == step.pos && (h.kind matches .waiting _) then
         return some now
       continue
-    let some b ← look (around m d.name now) | continue
+    let some b ← look (around d.name now) | continue
     let mut fresh := some b
     let mut done := true
     for y in new do

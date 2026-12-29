@@ -218,9 +218,9 @@ def pasted_cases():
 
 def offered_cases():
     """What a Spec offers with a body is compared like what it leaves open."""
-    def version(offers, library=""):
+    def version(offers, extra=""):
         return ("Spec Box { data Bit { Off; On; } data State; fn start: State; fn tick(s: State): State; fn look(s: State): Bit; %s }\n"
-                "Impl I : Box { data State { Cell; } fn start { Cell } fn tick(s) { s } fn look(s) { Off } }\n%s" % (offers, library))
+                "Impl I : Box { data State { Cell; } fn start { Cell } fn tick(s) { s } fn look(s) { Off } }\n%s" % (offers, extra))
     def laws(old, new):
         code, out = yuta("exchange", "$0", "--", "$1", texts=[old, new])
         assert code == 1, out

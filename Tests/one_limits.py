@@ -1132,6 +1132,7 @@ REFUSED += [
     ("it is filled with something else", GET % "Off", "the two sides differ"),
     ("a Proof for an Impl of another Spec", "Spec T { data B { A; } fn b: B; } Spec S { use T; fn p: b == A; } "
      "Impl J : T { fn b { A } } Proof P : S(J) { fn p { refl } }", "P is for J, which is not an Impl of S"),
+    ("the removed role cannot fill a Spec", "Spec T { data B { A; } fn b: B; } Library L : T { fn b { A } }", "Library was removed"),
     ("a second Spec with the name of the first", "Spec T { data B { A; } fn b: B; } Spec L : T { fn b { A } }", "module T appears twice"),
     ("an Impl of a Proof", "Spec Base { data B { A; } } Proof T : Base { } Impl L : T { }", "L fills T, which is not a Spec"),
 ]

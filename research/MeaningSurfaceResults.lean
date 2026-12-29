@@ -56,7 +56,7 @@ namespace Example
 def z : Ctor := {pos := {}, name := "Z", fields := [], result := none}
 def natD : DataDecl := {pos := {}, name := "N", info := true, ctors := some [z]}
 def f : FnDecl := {pos := {}, name := "f", law := false, out := some (.name {} "N" []), body := some (.name {} "Z" [])}
-def home : Module := {pos := {}, role := .library, name := "A", items := [.data natD,.fn f]}
+def home : Module := {pos := {}, role := .spec, name := "A", items := [.data natD,.fn f]}
 def table : Inst := {ref := .mk "A.N" [], owner := "A", family := "A.N", info := true, ctors := [("Z",0)]}
 def term : Expr := .intro "A.N" 0 []
 

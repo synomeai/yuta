@@ -28,7 +28,7 @@ def ignoreDecl : FnDecl := {
   pos := {},name := "h",law := false,
   params := [.mk {} none "f" (some (.arrow {} false [.mk {} none "" (some (nm "E"))] (nm "N")))],
   out := some (nm "N"),body := some (nm "Z")}
-def lib : List Module := [{pos := {},name := "M",role := .library,items := [
+def lib : List Module := [{pos := {},name := "M",role := .spec,items := [
   .fn runDecl,.fn ignoreDecl,
   .data {pos := {},name := "N",info := true,ctors := some [⟨{},"Z",[],none,none⟩,⟨{},"S",[],none,none⟩]},
   .data {pos := {},name := "E",info := true,ctors := some []}]}]
