@@ -634,6 +634,38 @@ def replaceAll (x y : Expr) (d : Nat) : List Expr → List Expr
   | e::es => replace x y d e::replaceAll x y d es
 end
 
+/-- Replacing a variable is a variable map with one lifted image. -/
+private def imageAt (i : Nat) (y : Expr) (d j : Nat) : Expr :=
+  if j == i then lift d y else .var (j+d)
+
+private theorem replace_var (i : Nat) (y : Expr) (d : Nat) (e : Expr) :
+    replace (.var i) y d e = mapVars (imageAt i y) d e := by
+  induction e using Expr.rec (motive_2 := fun es => ∀ d,
+      replaceAll (.var i) y d es = es.map (mapVars (imageAt i y) d)) generalizing d with
+  | var j =>
+    have h : lift d (.var i) = .var (i+d) := by simp [lift, mapVars]
+    simp only [replace, sameHead, h, Bool.true_and, beq_iff_eq, Expr.var.injEq, mapVars, imageAt]
+    by_cases hj : j < d
+    · simp [hj, show j ≠ i+d by omega]
+    · simp [hj, Nat.sub_add_cancel (by omega : d ≤ j), show j-d = i ↔ j = i+d by omega]
+  | _ => simp only [replace, replaceAll, sameHead, Bool.false_and, Bool.false_eq_true,
+      ↓reduceIte, mapVars, List.map_nil, List.map_cons, *]
+
+/-- Keep unchanged subtrees and use the shared traversal on large inputs. -/
+def replaceFast (x y : Expr) (d : Nat) (e : Expr) : Expr :=
+  match x with
+  | .var i =>
+    -- With an empty index range this only tests the size. Avoid the
+    -- callback and intermediate options on small, usually unshared terms.
+    if Param.IdleTest.fastVisit 0 0 34 e == 1 then Shared.varsFast (imageAt i y) d e
+    else replace x y d e
+  | _ => replace x y d e
+
+@[csimp] theorem replace_eq : @replace = @replaceFast := by
+  funext x y d e
+  cases x <;> try rfl
+  simp only [replaceFast, replace_var, Shared.vars_eq, Shared.varsFast_eq, ite_self]
+
 partial def namesFamily (k : String) : Expr → Bool
   | .fam i xs | .intro i _ xs => i == k || xs.any (namesFamily k)
   | .pi _ _ a t | .lam _ _ a t | .sigma _ _ a t | .app a t => namesFamily k a || namesFamily k t
