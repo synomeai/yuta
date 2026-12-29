@@ -4,7 +4,7 @@
 
 **Let's build a world without software bugs.**
 
-Yuta is a programming language for proving, before a program runs, that its behavior, its amount of work, and its memory use meet a specification. You write the specification with dependent types, and a small kernel checks the implementation and the proof. Once a proof is accepted, the property holds for every input the specification allows, not only for the inputs you tested.
+Yuta is a programming language in which you can prove, before a program runs, that it is correct and that it meets non-functional requirements such as limits on work, memory safety, and memory use. You write the specification with dependent types, and a small kernel checks the implementation and the proof. Once a proof is accepted, the property holds for every input the specification allows, not only for the inputs you tested.
 
 Yuta is a research preview. See [what is proved and what is not](#what-is-proved-and-what-is-not).
 
@@ -128,6 +128,7 @@ lake build -q
 | The checker decides exactly the kernel's rules | Proved in Lean |
 | When no hole is left, an empty type has no accepted term (consistency) | Proved in Lean |
 | `yuta run` agrees with the kernel's computation | Proved in Lean, for a large enough step limit |
+| Execution on an abstract heap machine never reads freed memory, never frees twice, and leaves nothing unreachable from the result | Proved in Lean. It [covers the abstract machine](docs/design/memory-safety.md), not the machine behind `yuta run` or WebAssembly's real memory |
 | Translation from `.yuta` source to the kernel | **Not proved in general.** Each program is read a second time by a separate procedure and compared with what the kernel checked |
 | `yuta build`, which writes a WebAssembly executable | **Experimental.** The proof that it preserves results is not finished, so it relies on tests |
 
@@ -137,7 +138,7 @@ So a guarantee rests on more than the kernel: on Lean 4 itself, on Yuta's parser
 
 The goal is to write systems software in Yuta, up to an operating-system kernel, with its proofs. That is not possible yet. Next on the way are proofs that:
 
-- a stale reference cannot read or write freed memory
+- a generated executable, not only the abstract machine, never reads or writes freed memory
 - no permitted schedule leads to deadlock
 - after a power failure during a write, the last committed state can be restored
 
