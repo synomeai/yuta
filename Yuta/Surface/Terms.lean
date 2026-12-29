@@ -801,8 +801,11 @@ def ownEntry (s : Scope) (goal t : Expr) : M Expr := do
   -- Counted within the law, so that every world gives it the same name.
   let stem := s!"{s.inside}.case "
   let key := s!"{stem}{(w.env.globals.filter (·.name.startsWith stem)).length}"
-  -- 分けた枝も法則の一部で、別の法則を参照できる。実行用の位置ではその参照が断られ、枝が親に何度も展開される。
-  match w.env.attempt key .index (bind .pi goal) (bind .lam t) with
+  -- 法則やその枝を使う補助項を実行用の位置に置くと、検査に失敗して
+  -- 親に何度も展開される。それ以外の補助項は使用回数も検査する。
+  let only := w.lawOnly
+  let mode := if !only.isEmpty && anyGlobal only.contains t then .index else reuse
+  match w.env.attempt key mode (bind .pi goal) (bind .lam t) with
   | .error _ => return t
   | .ok env =>
     set {w with env}
