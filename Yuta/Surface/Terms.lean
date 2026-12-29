@@ -1721,19 +1721,7 @@ partial def finish (key : String) (d : FnDecl) (names : List String) (ty term : 
       failAt d.pos (.uncounted d.name)
     set {w with env, defs := if d.law then w.defs else (key,whole)::w.defs}
     unless d.law do
-      let rec strip : Nat → Expr → Option Expr
-        | 0,t => some t
-        | n+1,.lam _ _ _ t => strip n t
-        | _,_ => none
-      if let some t := (brief whole).bind (strip names.length) then
-        let trivial := match t with | .var _ | .intro .. => true | _ => false
-        unless trivial do
-          let rec small : Expr → List (List Expr)
-            | .pi _ _ (.fam k []) t => ((w.env.families.lookup k).elim [] fun (_,f) =>
-                f.rows.zipIdx.filterMap fun (r,j) => if r.fields.isEmpty then some (.intro k j []) else none) :: small t
-            | .pi _ _ _ t => [] :: small t
-            | _ => []
-          modify fun w => {w with shapes := ⟨key,names.length,t,small ty⟩::w.shapes}
+      modify fun out => {out with shapes := Shape.delay key names.length whole ty w.env.families out.shapes}
     let f : FnInfo := ⟨key,names,d.law,ty⟩
     setState key (.done f)
     return f

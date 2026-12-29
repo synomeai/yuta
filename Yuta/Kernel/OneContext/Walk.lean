@@ -209,10 +209,37 @@ def Known.bind (ok : Ready D.sig) (k : Known D S) (b : Binder) (u : TypeOf D.sig
       simp only [Cell.atIs,up1] at e j t ⊢
       exact ⟨by omega,by rw [← e]; rfl,j,⟨_,t⟩⟩
 
+/-- A body typed in the empty context is already known to be closed.
+Do not traverse the expansion of all earlier declarations to rediscover it. -/
+private theorem closedOfTyped {d x a} (j : Types d [] x a) : within 0 x = true := by
+  rw [← withinTest, beq_iff_eq]
+  have e : (fun (_ _ : Nat) => Expr.univ 0) = atDepth (fun _ => .univ 0) := by funext; simp [atDepth,lift,mapVars]
+  rw [e]; exact typedFixed j _ (by simp)
+
+private def Cell.checked (n : Nat) (x a : Thunk Expr) (_j : Types D.sig g x.get a.get) :=
+  Cell.make n x a
+
+private def Cell.typed (n : Nat) (x a : Thunk Expr) (j : Types D.sig g x.get a.get) : Cell :=
+  if h : g = [] then
+    ⟨n,.mk fun _ => ⟨x.get,true,fun _ => closedOfTyped (d := D.sig) (a := a.get) (h ▸ j)⟩,.mk fun _ => .make a.get⟩
+  else .make n x a
+
+@[csimp] theorem Cell.checked_eq : @Cell.checked = @Cell.typed := by
+  funext D g n x a j
+  unfold checked typed
+  split
+  · subst g
+    unfold make
+    congr 1
+    apply Thunk.ext
+    change Body.make x.get = _
+    simp [Body.make,closedOfTyped j]; rfl
+  · rfl
+
 /-- As `Scope.put`, for a body that nobody may ever look at. -/
 def Known.putLazy (k : Known D S) {m : Mode} {x a : Thunk Expr} (j : Types D.sig S.ctx x.get a.get) (u : TypeOf D.sig S.ctx a.get) :
     Known D ⟨m::S.names,S.ctx,OneContext.putLazy S.sub x⟩ where
-  cells := .make k.depth x a::k.cells
+  cells := .checked k.depth x a j::k.cells
   depth := k.depth
   length := by simp [k.length]
   formed := k.formed
@@ -222,7 +249,7 @@ def Known.putLazy (k : Known D S) {m : Mode} {x a : Thunk Expr} (j : Types D.sig
     | zero =>
       cases h
       obtain ⟨p,q,r⟩ := Cell.makeIs k.depth x a
-      simp only [Cell.atIs,p,q,r,Nat.sub_self,lift_zero]
+      simp only [Cell.checked,Cell.atIs,p,q,r,Nat.sub_self,lift_zero]
       exact ⟨Nat.le_refl _,rfl,j,u⟩
     | succ i => exact k.typed i c h
 
@@ -1080,7 +1107,7 @@ private def delayBody (n : Known D S) (i : Item) (h : ItemOK D S i)
     apply same
     · have eq : (Thunk.mk fun _ => n.place t) = Thunk.pure x :=
         Thunk.ext ((n.placeIs t).trans p.symm)
-      simp [Known.put, Known.putLazy, eq]
+      simp [Known.put, Known.putLazy, Cell.checked, eq]
     · simp [Known.put, Known.putLazy]
   · rfl
 

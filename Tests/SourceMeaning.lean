@@ -74,7 +74,7 @@ def kernel (w : World) (key : String) (types : List TRef) (inputs : List String)
     (world,ty,t) := (w',UK2.subst [x] b,.app t x)
   -- The source keeps `S(S(0))`, so no value may be shown as a number.
   let types := world.types.map fun (k,d,x) => (k,{d with ctors := d.ctors.map (·.map ({· with adds := none}))},x)
-  return {world with readers := none, shapes := [], types, typeBy := ⟨_,rfl⟩}.print [] (← world.env.kernel.read (← world.env.kernel.answer t))
+  return {world with readers := none, shapes := .pure [], types, typeBy := ⟨_,rfl⟩}.print [] (← world.env.kernel.read (← world.env.kernel.answer t))
 
 /-- Whether a value belongs to a type. What a function does is not asked. -/
 def member (all : List Module) : Nat → Ty → Val → Bool

@@ -93,7 +93,7 @@ def joinUnits (core : World) (rows : Parts) : Err World := do
     for key in keys do
       let some e := u.fns.lookup key | throw key
       fns := (key,l.names.entry l.out e)::fns
-    w := {l.out with bySource := ⟨_,rfl⟩, fns, shapes := u.shapes.map (l.names.shape l.out) ++ l.out.shapes}
+    w := {l.out with bySource := ⟨_,rfl⟩, fns, shapes := .pure (u.shapes.get.map (l.names.shape l.out) ++ l.out.shapes.get)}
   return {w with bySource := ⟨_,rfl⟩, fns := w.fns.reverse}
 
 def finishParts (all common : List Module) (trials : List (String × World)) (w : World) : Err Built := do
