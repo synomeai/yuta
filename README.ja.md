@@ -38,12 +38,12 @@ Yuta は次の性質を持っています。
 
 ## ほかの言語との違い
 
-| 言語 | Yuta を使うと何がうれしいか |
-|---|---|
-| [Dafny](https://dafny.org/) | **ソルバーの時間切れで、CI の検証が落ちることがありません。** Dafny は [Z3 で検証するので、式によっては時間切れになります](https://dafny.org/dafny/DafnyRef/DafnyRef)が、Yuta では核の規則だけで合否が決まります。 |
-| [Verus](https://verus-lang.github.io/verus/guide/overview.html) | **検証を通った根拠を、監査や取引先に説明しやすくなります。** Verus は[検証器自体の検証を目標に含めていません](https://verus-lang.github.io/verus/guide/overview.html)が、Yuta では検査器の正しさを Lean で証明し、確認すべき仕様も `Spec` として独立させています。 |
-| [Lean 4](https://lean-lang.org/) | **資源の解放漏れを、コンパイル時に見つけられます。** Lean は資源を[参照カウントで実行時に管理します](https://lean-lang.org/doc/reference/latest/Run-Time-Code/Reference-Counting/)が、Yuta では線形型で宣言した資源の使い忘れと二重使用を型検査が断ります。 |
-| [Rust](https://www.rust-lang.org/) | **メモリの事故だけでなく、計算結果の間違いも出荷前に見つけられます。** Rust では[意図どおりの値を返すかをテストで確かめます](https://doc.rust-lang.org/book/ch11-00-testing.html)が、Yuta では仕様が許すすべての入力について証明できます。 |
+| 言語 | 困ること | Yuta なら |
+|---|---|---|
+| [Rust](https://www.rust-lang.org/) | コンパイルが通っても、[関数が意図どおりの値を返すかは確かめられない](https://doc.rust-lang.org/book/ch11-00-testing.html)。言語だけではテストに頼る。 | 仕様が許すすべての入力で、仕様どおりの値を返すと証明できる。 |
+| [Dafny](https://dafny.org/) | 検証に使う Z3 が、[式によっては時間切れになり](https://dafny.org/dafny/DafnyRef/DafnyRef)、検証が落ちる。 | SMT ソルバーを使わないので、合否がソルバーの時間切れに左右されない。 |
+| [Verus](https://verus-lang.github.io/verus/guide/overview.html) | [検証器自体の正しさは、検証の目標に入っていない](https://verus-lang.github.io/verus/guide/overview.html)。 | 検査器が核の規則どおりに判定することを、Lean で証明している。 |
+| [Lean 4](https://lean-lang.org/) | 標準では、[値が共有されていないかを実行時に調べる](https://lean-lang.org/doc/reference/latest/Run-Time-Code/Reference-Counting/)。資源をちょうど 1 回使うことを型で強制しない。 | 線形型で宣言した資源は、使い忘れも二重使用も型検査で落ちる。 |
 
 Yuta はまだ研究段階で、実績、ライブラリ、開発環境では、どの言語にも及びません。
 

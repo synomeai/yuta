@@ -38,12 +38,12 @@ Work and memory are proved for a model defined in the `Spec`, not for seconds or
 
 ## How Yuta differs from other languages
 
-| Language | What you gain with Yuta |
-|---|---|
-| [Dafny](https://dafny.org/) | **Verification in CI does not fail because a solver timed out.** Dafny [verifies with Z3, which can time out on some expressions](https://dafny.org/dafny/DafnyRef/DafnyRef), whereas in Yuta the kernel's rules alone decide. |
-| [Verus](https://verus-lang.github.io/verus/guide/overview.html) | **It is easier to explain to an auditor or a customer why a verified result can be trusted.** [Verifying the verifier itself is not a goal of Verus](https://verus-lang.github.io/verus/guide/overview.html), whereas Yuta's checker is proved correct in Lean, and the specification to review stands on its own as a `Spec`. |
-| [Lean 4](https://lean-lang.org/) | **You find a leaked resource at compile time.** Lean [manages resources at run time by reference counting](https://lean-lang.org/doc/reference/latest/Run-Time-Code/Reference-Counting/), whereas Yuta's type checker rejects a linear resource that is forgotten or used twice. |
-| [Rust](https://www.rust-lang.org/) | **You find wrong results before release, not only memory errors.** In Rust, [tests check that a function returns what you intend](https://doc.rust-lang.org/book/ch11-00-testing.html), whereas in Yuta you can prove it for every input the specification allows. |
+| Language | The problem | With Yuta |
+|---|---|---|
+| [Rust](https://www.rust-lang.org/) | Code that compiles [may still not return what you intend](https://doc.rust-lang.org/book/ch11-00-testing.html). The language alone leaves that to tests. | You can prove that it returns what the specification says for every input the specification allows. |
+| [Dafny](https://dafny.org/) | Verification fails when Z3, the solver behind it, [times out on some expressions](https://dafny.org/dafny/DafnyRef/DafnyRef). | No SMT solver is involved, so a solver timeout never decides whether a proof is accepted. |
+| [Verus](https://verus-lang.github.io/verus/guide/overview.html) | [Verifying the verifier itself is not a goal](https://verus-lang.github.io/verus/guide/overview.html). | The checker is proved in Lean to decide exactly the kernel's rules. |
+| [Lean 4](https://lean-lang.org/) | By default, [whether a value is shared is checked at run time](https://lean-lang.org/doc/reference/latest/Run-Time-Code/Reference-Counting/). Types do not enforce that a resource is used exactly once. | Forgetting a linear resource or using it twice is a type error. |
 
 Yuta is still at the research stage, and it does not yet match any of these languages in track record, libraries, or development tools.
 
