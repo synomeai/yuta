@@ -45,9 +45,35 @@ def test (w : World) (ks : List String) :=
 def message (what : String) (g : Entry) :=
   s!"{what} uses the law {short g.name}, which gives a value: another proof could give another one. Only an equation can be used from a law; write {short g.name} with fn to use what it gives"
 
+/-- One mentioned name needs at most one function lookup. -/
+private def first (w : World) (ks : List String) : Option Entry :=
+  match ks with
+  | [k] =>
+    if (w.fns.lookup (k.splitOn "[").head!).any (fun (e : FnEntry) => e.decl.law) then
+      w.env.globals.find? fun (g : Entry) => g.name == k && !w.silent g.binding.ty
+    else none
+  | _ => w.env.globals.find? (check w (Names.counts ks) (Names.index w.fns))
+
+theorem first_eq (w ks) : first w ks = w.env.globals.find? (test w ks) := by
+  unfold first
+  split
+  · rename_i k
+    have h : test w [k] = fun g => g.name == k &&
+        (w.fns.lookup (k.splitOn "[").head!).any (·.decl.law) && !w.silent g.binding.ty := by
+      funext g
+      apply Bool.eq_iff_iff.mpr
+      simp only [test,check,Names.index_eq,Bool.and_eq_true,HashMap.contains_iff_mem,
+        Names.mem_counts,List.mem_singleton,beq_iff_eq]
+      grind
+    rw [h]
+    split <;> rename_i e <;> simp [e]
+    symm
+    simp [List.find?_eq_none]
+  · rfl
+
 def fast (w : World) (what : String) (t : Expr) : Option String :=
   let ks := visit keep t []
-  if ks.isEmpty then none else (w.env.globals.find? (check w (Names.counts ks) (Names.index w.fns))).map (message what)
+  if ks.isEmpty then none else (first w ks).map (message what)
 
 @[csimp] theorem telling_eq : @World.telling = @fast := by
   funext w what t
@@ -63,7 +89,7 @@ def fast (w : World) (what : String) (t : Expr) : Option String :=
     apply Bool.eq_iff_iff.mpr
     simp only [Bool.and_eq_true, HashMap.contains_iff_mem, Names.mem_counts, List.contains_iff_mem]
   unfold World.telling fast
-  dsimp only
+  simp only [first_eq]
   change _ = if (visit keep t []).isEmpty then none else
     (w.env.globals.find? (test w (visit keep t []))).map (message what)
   rw [← e]
