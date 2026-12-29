@@ -32,8 +32,8 @@ theorem Backed.park (b : Backed h ns) (good : Good h) (own : Owned h p n) :
     unfold Apart at sep
     omega
 
-theorem reserve_old (good : Good h) (live : Live h q k)
-    (d : (if true && n ∈ h.sizes then spend h n g else alloc h n g) = .ok t p) :
+theorem reserve_old {eligible : Bool} (good : Good h) (live : Live h q k)
+    (d : (if eligible && n ∈ h.sizes then spend h n g else alloc h n g) = .ok t p) :
     Live t q k ∧ t.epoch q = h.epoch q := by
   obtain ⟨pos,w,f⟩ := live
   have bumpOld : ∀ t p, alloc h n g = .ok t p → Live t q k ∧ t.epoch q = h.epoch q := by
@@ -69,8 +69,8 @@ theorem reserve_old (good : Good h) (live : Live h q k)
     · exact f
   · exact bumpOld _ _ d
 
-theorem make_old (good : Good h) (live : Live h q k)
-    (e : make h true xs g = .ok t p) : Live t q k ∧ t.epoch q = h.epoch q := by
+theorem make_old {eligible : Bool} (good : Good h) (live : Live h q k)
+    (e : make h eligible xs g = .ok t p) : Live t q k ∧ t.epoch q = h.epoch q := by
   unfold make at e
   split at e
   · next u z d =>
@@ -83,8 +83,8 @@ theorem make_old (good : Good h) (live : Live h q k)
     exact a
   · next _ bad => exact False.elim (bad t p e)
 
-theorem Backed.make (b : Backed h ns) (good : Good h)
-    (e : Memory.make h true xs g = .ok t p) (a : Made h xs (.ok t p)) :
+theorem Backed.make {eligible : Bool} (b : Backed h ns) (good : Good h)
+    (e : Memory.make h eligible xs g = .ok t p) (a : Made h xs (.ok t p)) :
     Backed t (freshCell p (t.epoch p) xs :: ns) := by
   have ⟨fresh,_,mem,_,_⟩ := a
   have frame := (make_frame good e).2

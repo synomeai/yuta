@@ -4,7 +4,7 @@ open Pool
 
 variable {h t : Heap} {g : Grow} {xs : List Nat} {p : Nat}
 
-theorem make_layout (e : make h true xs g = .ok t p) : t.sizes = h.sizes ∧ t.start = h.start := by
+theorem make_layout {eligible : Bool} (e : make h eligible xs g = .ok t p) : t.sizes = h.sizes ∧ t.start = h.start := by
   have fresh : ∀ u q, alloc h xs.length g = .ok u q → u.sizes = h.sizes ∧ u.start = h.start := by
     intro u q d
     unfold alloc at d

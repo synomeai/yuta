@@ -1,6 +1,9 @@
 import Yuta.Surface.Compile
 import Yuta.Surface.Link
 import Tests.WasmMemoryTable
+import Yuta.Surface.WasmMemory.BorrowCheck
+import Tests.WasmMemoryBorrow
+import Yuta.Surface.WasmMemory.BorrowReturn
 import Yuta.Surface.WasmMemory.Branches
 
 open Surface Surface.Wasm Memory.Path.LinearIR.Rows.Multi
@@ -27,7 +30,7 @@ def closedCount (lib : String) (make : Array (Option Pool.Signature) → Workers
   throw (IO.userError "table did not stabilize")
 
 -- Check the numbered workers, using the metadata of their originals.
-def inspectFile (lib : String) (names : List String) : IO (Nat × Nat × Nat × Nat) := do
+def inspectFile (lib : String) (names : List String) : IO (Nat × Nat × Nat × Nat × Nat × Nat) := do
   let host := ["Pool","Forest","Reuse","Once"].contains lib
   let dir := if host then "Tests/Host/" else if ["Opened","Target","Copied"].contains lib then
     "Tests/WasmMemoryInputs/" else "Examples/"
@@ -46,6 +49,25 @@ def inspectFile (lib : String) (names : List String) : IO (Nat × Nat × Nat × 
   let fns := report.originals.mapIdx fun i j =>
     if report.plans[i]?.join.isSome then Pool.ownership s.infos[j]! else none
   let captures := s.infos.map fun m => if m.unpack then some (m.sig.captures.map IR.Kind.root) else none
+  let signatures := report.originals.map fun j => s.infos[j]!.sig
+  match BorrowCoverage.allOrdinary s.layouts fs s.infos with
+  | .ok _ => IO.println s!"{lib} closed before specialization ({fs.size})"
+  | .error why => IO.println s!"{lib} open before specialization: {why}"
+  -- Remove types with erased pointer fields, including transitive ones.
+  let schema : Borrow.Schema := ⟨s.layouts,signatures⟩
+  let mut keys := s.layouts.map Prod.fst
+  for _ in [:keys.length] do
+    keys := keys.filter fun key => (s.layouts.lookup key).any fun rows =>
+      rows.all fun row => row.all (Borrow.covered keys)
+  unless Borrow.complete schema keys do throw (IO.userError "result shapes")
+  let mut recovered := 0
+  let mut borrowed := 0
+  for (info,i) in s.infos.toList.zipIdx do
+    match (Borrow.check s.layouts signatures info report.bodies[i]! *>
+        BorrowCoverage.body ⟨s.layouts,signatures⟩ info report.bodies[i]!) with
+    | .ok _ => borrowed := borrowed+1
+    | .error why => IO.println s!"  {lib} ordinary {i}: {why}, rows={info.rows.length}, tables={info.tables.length}"
+  IO.println s!"{lib} {borrowed}/{s.infos.size} ordinary"
   let mut accepted := 0
   let mut noShared := 0
   let mut tailOnly := 0
@@ -67,6 +89,8 @@ def inspectFile (lib : String) (names : List String) : IO (Nat × Nat × Nat × 
     if (Coverage.synth {} ts [] 128 a [] tasks).isOk then tailOnly := tailOnly+1
     if ts.info.sig.role == .recursive && (Reuse.plan fs[j]! ts.info).isSome then reused := reused+1
     accepted := accepted+1
+    if ts.info.sig.result.all (Borrow.covered keys) then recovered := recovered+1
+    else IO.println s!"  {lib} {i} needs erased result evidence"
     match Coverage.classify ts i f with
     | .ok _ => typed := typed+1
     | .error msg => IO.println s!"FAIL {lib} {i} (original {j}) {msg}"
@@ -85,11 +109,17 @@ def inspectFile (lib : String) (names : List String) : IO (Nat × Nat × Nat × 
   let _ ← IO.ofExcept (Coverage.checkedWorkers full (fun i => Coverage.inputs (full.types i)))
   let _ ← IO.ofExcept (Coverage.checkedUnpack ⟨report.bodies,s.infos⟩ full.abi)
   let closed ← closedCount lib mk ⟨report.bodies,s.infos⟩ fns
+  let shared := fun i => if closed == accepted then [] else Coverage.inputs (full.types i)
+  let _ ← IO.ofExcept (Coverage.checkedWorkers full shared)
+  let _ ← IO.ofExcept (BorrowCoverage.forwarding full shared)
+  IO.println s!"{lib} {recovered}/{accepted} recoverable results"
   IO.println s!"{lib} {typed}/{accepted} workers, closed with shared inputs {accepted}, closed without {closed}, empty env {noShared}, empty env + no nested calls {tailOnly}, direct reuse {reused}"
-  return (report.bodies.size,accepted,typed,closed)
+  return (report.bodies.size,accepted,typed,closed,borrowed,recovered)
 
 def main : IO Unit := do
   let mut total := 0
+  let mut ordinary := 0
+  let mut results := 0
   let mut closed := 0
   let mut candidates := 0
   let mut typed := 0
@@ -99,10 +129,14 @@ def main : IO Unit := do
       ("Once",["bench"]),("Opened",["main"]),("Target",["main","twice"]),("Copied",["main"]),
       ("Count",["size","turn","add","close"]),("Desk",["write","read","clear","copy"]),
       ("Handler",["busy","open"]),("LinearMerge",["le","run"])] do
-    let (n,k,t,c) ← inspectFile lib ns
+    let (n,k,t,c,b,r) ← inspectFile lib ns
+    ordinary := ordinary+b
+    results := results+r
     closed := closed+c
     total := total+n
     candidates := candidates+k
     typed := typed+t
-  IO.println s!"{total} bodies, {candidates} accepted workers, {typed} closed with shared inputs, {closed} closed without"
+  IO.println s!"{total} bodies, {candidates} accepted workers, {typed} closed with checked forwarding, {closed} closed without"
+  IO.println s!"{ordinary}/{total-candidates} ordinary bodies passed static checks"
+  IO.println s!"{results}/{candidates} worker results need no erased reference evidence"
   unless candidates == typed do throw (IO.userError "uncovered worker")

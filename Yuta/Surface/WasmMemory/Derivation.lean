@@ -78,7 +78,7 @@ structure Inside (w : Workers) (p : UnpackTable) (i : Nat) (s : State) (k : List
   reach : At (w.types i) (w.body i) sig a k
   assigned : mark w.abi w.dataLayout (w.types i) a k (view s) ns
 
-def Allowed (why : Stop) := ∀ v, why ≠ .violation v
+def Allowed (why : Stop) := (∀ v, why ≠ .violation v) ∧ why ≠ .unsupported
 
 def ReturnedTo (w : Workers) (h : Heap) (ns spent extra : Bank) (row : Row) :
     Outcome → Prop
@@ -119,11 +119,13 @@ theorem ReturnedTo.done (reply : w.ReturnedTo h ns spent extra row out) :
 
 theorem start_heap : (w.start i h vs).heap = h := (assign_eq _ _ _).1
 
-theorem CheckedFor.enter {env ss} (table : w.CheckedFor env)
+theorem CheckedFor.prepare {env ss} (table : w.CheckedFor env)
     (pub : ∀ x ∈ ss, Cell.privateCell x = false)
     (locals : Locals w.dataLayout (view (w.start i h vs)) ss (env i)) (input : w.Input i h vs sig ns spent extra)
-    (inc : ss ⊆ ns) (body : w.Sound p ss (.run i (w.start i h vs) (tasks ((w.body i).code,(w.body i).last))) out) :
-    w.ReturnedTo h ns spent extra sig.result out := by
+    (inc : ss ⊆ ns) :
+    ∃ a bank rest, w.Inside p i (w.start i h vs) (tasks ((w.body i).code,(w.body i).last))
+        sig a bank (rest ++ extra) ∧ ss ⊆ bank ∧ (bank ++ rest).Perm ns ∧
+        (∀ x ∈ bank, x ∈ spent ∨ x.privateCell = false) := by
   obtain ⟨decl,g,reg,small,back,args,lin⟩ := input
   obtain ⟨_,a,_,_,_,bind,dest,code⟩ := table.code i sig decl
   obtain ⟨bank,rest,perm,only,sub,publicBank,placed⟩ := protect back args.present
@@ -141,6 +143,14 @@ theorem CheckedFor.enter {env ss} (table : w.CheckedFor env)
       by rw [start_heap]; exact placed,.start bind,
       by simp only [view,start_heap]; exact small,bound,env i,[],code,ss,[],locals,
       .nil,shared,pub,by simp,fs⟩
+  exact ⟨a,bank,rest,entry,shared,perm,only⟩
+
+theorem CheckedFor.enter {env ss} (table : w.CheckedFor env)
+    (pub : ∀ x ∈ ss, Cell.privateCell x = false)
+    (locals : Locals w.dataLayout (view (w.start i h vs)) ss (env i)) (input : w.Input i h vs sig ns spent extra)
+    (inc : ss ⊆ ns) (body : w.Sound p ss (.run i (w.start i h vs) (tasks ((w.body i).code,(w.body i).last))) out) :
+    w.ReturnedTo h ns spent extra sig.result out := by
+  obtain ⟨a,bank,rest,entry,shared,perm,only⟩ := table.prepare (p := p) pub locals input inc
   have done := body sig a bank _ entry shared
   rw [start_heap] at done
   cases out with

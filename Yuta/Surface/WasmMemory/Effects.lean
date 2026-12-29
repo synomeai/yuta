@@ -131,11 +131,11 @@ theorem reserve_frame (h : Good s) (b : Bool)
         · exact m
   · exact fresh _ _ e
 
-theorem make_frame (h : Good s) (e : make s true xs g = .ok t p) : Good t ∧ Frame s t := by
+theorem make_frame {eligible : Bool} (h : Good s) (e : make s eligible xs g = .ok t p) : Good t ∧ Frame s t := by
   unfold make at e
   split at e
   · next u q d =>
-      have a := reserve_frame h true d
+      have a := reserve_frame h eligible d
       have good : Good u := by
         split at d
         · exact (spend_fresh h d).1

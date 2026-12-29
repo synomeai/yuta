@@ -34,12 +34,62 @@ theorem Inside.step (table : w.CheckedFor env) (valid : p.Valid w.abi)
 
 theorem Inside.excludes (table : w.CheckedFor env) (valid : p.Valid w.abi)
     (inv : w.Inside p i s k sig a ns extra) {why}
-    (fail : Stops (w.localContext p i) s k why) : Allowed why := by
-  intro v eq; subst why
+    (fail : Stops (w.localContext p i) s k why)
+    (localOnly : ∀ ds j args l, k ≠ .ins (.call ds j args)::l) : Allowed why ∧ why ≠ .fuel := by
   obtain ⟨cert,_,acc,plan,pop,_⟩ := table.code _ _ inv.decl
   have calls := valid.calls w.defs
   have ty := derived (D := w.dataLayout) (c := w.localContext p i) acc plan pop rfl calls
   have reach := inv.reach
+  suffices (∀ v, why ≠ .violation v) ∧ (why ≠ .unsupported ∧ why ≠ .fuel) from ⟨⟨this.1,this.2.1⟩,this.2.2⟩
+  constructor
+  case right =>
+    constructor <;> intro eq <;> subst why <;> (
+    have sched := schedule_at acc reach
+    have sh := ty.shape (show along (w.types i) (w.body i) sig
+      (mark w.abi w.dataLayout (w.types i)) a k (view s) ns from ⟨reach,inv.assigned⟩)
+    cases fail with
+    | @set v e l _ bad =>
+      cases sched with
+      | atom ok =>
+        cases e with
+        | load8 => contradiction
+        | bin => simp only [setExp] at bad; split at bad <;> cases bad
+        | make => simp only [setExp,build,next] at bad; split at bad <;> cases bad
+        | tag x =>
+          cases x with
+          | const => contradiction
+          | var => simp only [setExp,openTag,next] at bad; split at bad <;> cases bad
+        | load x =>
+          cases x with
+          | const => contradiction
+          | var =>
+            simp only [setExp,next] at bad
+            split at bad <;> try cases bad
+            split at bad <;> cases bad
+    | direct => exact localOnly _ _ _ _ rfl
+    | header bad | tail bad => unfold request at bad; split at bad <;> cases bad
+    | @indirect ds r xs l req _ get bad =>
+      cases sched with
+      | atom ok =>
+        obtain ⟨_,_,_,root,_⟩ := scan_ptr ok
+        obtain ⟨_,tree,sub,cur⟩ := sh.forest.get root
+        generalize eq : (view s).val r = q at tree
+        cases tree with
+        | @closure _ x j data children words own ch =>
+          have m : x ∈ ns := sub (by simp)
+          have ref : Ref (view s) r x := ⟨eq.symm,cur x children rfl⟩
+          have rd := header_read inv.safe.1 ((front inv.backed).valid x m) ref words
+          have same : req = ptrReq (view s) r xs j := by
+            unfold request at get; rw [rd] at get; cases get; rfl
+          subst req
+          rcases sh.operands x m ref j data words s.heap with no | ⟨y,my,j',ws,arg,d,hit,e⟩
+          · contradiction
+          simp only [call,localContext] at bad
+          rw [e,(valid.project hit _ _ _ arg inv.safe.1 ((front inv.backed).valid y my) d rfl).1] at bad
+          simp only [next] at bad
+          split at bad <;> cases bad
+    )
+  intro v eq; subst why
   refine no_stop ty calls.toCallEffects (by simp [UnpackTable.interface]) rfl (by
     change UniformSites _ _ _ (w.ctx i).plan
     rw [plan]; exact uniform_sites acc pop) ?_ pop reach (schedule_at acc reach)
@@ -95,7 +145,7 @@ theorem sound_shared (table : w.CheckedFor env) (valid : p.Valid w.abi) {q : Poi
     intro sig a ns extra inv inc
     obtain ⟨b,bs,flow,next⟩ := Inside.step table valid inv one
     exact Done.prepend flow (ih reads sig b bs extra next (flow.shared inc pub))
-  | stop fail => exact fun _ _ _ _ inv _ => Inside.excludes table valid inv fail
+  | stop fail loc => exact fun _ _ _ _ inv _ => (Inside.excludes table valid inv fail loc).1
   | give last =>
     intro sig a ns extra inv inc
     obtain ⟨xs,tuple,lin⟩ := Inside.close table inv last
@@ -115,22 +165,22 @@ theorem sound_shared (table : w.CheckedFor env) (valid : p.Valid w.abi) {q : Poi
     rw [resume_heap] at done
     exact Done.prepend flow done
   | propagate _ ih => exact fun _ _ _ _ inv inc => Inside.nested inv inc (ih reads)
-  | fuel => rename_i q; cases q <;> intro _ _ _ _ _ _ v e <;> cases e
+  | fuel => rename_i q; cases q <;> intro _ _ _ _ _ _ <;> exact ⟨(by intro v e; cases e),(by intro e; cases e)⟩
 
 theorem direct_shared (table : w.CheckedFor env) (valid : p.Valid w.abi)
     (input : w.Input i h vs sig ns spent []) (ev : Eval w p (.enter i h vs) out)
     (inc : ss ⊆ ns) (pub : ∀ x ∈ ss, x.privateCell = false) (reads : SharedArgs env ss ev) :
-    (∀ v, out ≠ .error (.violation v)) ∧
+    (∀ why, out = .error why → Allowed why) ∧
     ∀ t ys, out = .ok (t,ys) → Reply w.defs h ns spent [] sig.result t ys := by
   have result := sound_shared table valid ev pub reads sig ns spent [] input inc
   constructor
-  · intro v eq; subst out; exact result v rfl
+  · intro why eq; subst out; exact result
   · intro t ys eq; subst out; exact result
 
 theorem direct (table : w.Checked) (valid : p.Valid w.abi)
     (input : w.Input i h vs sig ns spent [])
     (ev : Eval w p (.enter i h vs) out) :
-    (∀ v, out ≠ .error (.violation v)) ∧
+    (∀ why, out = .error why → Allowed why) ∧
     ∀ t ys, out = .ok (t,ys) → Reply w.defs h ns spent [] sig.result t ys :=
   direct_shared table valid input ev (by simp) (by simp) (shared_nil ev)
 
@@ -140,7 +190,7 @@ theorem Entry.composed {row} (table : w.Checked) (valid : p.Valid w.abi)
     (entry : w.Entry i h vs row) :
     ∃ (sig : Signature) (ns spent : Bank), sig.result = row ∧ w.Input i h vs sig ns spent [] ∧
       ∀ {out}, Eval w p (.enter i h vs) out →
-        (∀ v, out ≠ .error (.violation v)) ∧
+        (∀ why, out = .error why → Allowed why) ∧
         ∀ t ys, out = .ok (t,ys) → Reply w.defs h ns spent [] row t ys := by
   obtain ⟨good,sizes,constants,sig,ns,hit,rfl,back,xs,args,lin⟩ := entry
   have input : w.Input i h vs sig ns xs [] :=
@@ -150,7 +200,7 @@ theorem Entry.composed {row} (table : w.Checked) (valid : p.Valid w.abi)
 theorem FromBorrow.composed (table : w.CheckedFor env) (valid : p.Valid w.abi)
     (boundary : w.FromBorrow i h vs sig w.dataLayout (env i) ns ss)
     (ev : Eval w p (.enter i h vs) out) (reads : SharedArgs env ss ev) :
-    (∀ v, out ≠ .error (.violation v)) ∧ ∃ spent,
+    (∀ why, out = .error why → Allowed why) ∧ ∃ spent,
       Tuple (layout w.defs) h.start ns (sig.args.map erased) vs spent ∧
       ∀ t ys, out = .ok (t,ys) → Reply w.defs h ns spent [] sig.result t ys := by
   obtain ⟨xs,args,lin⟩ := boundary.args
