@@ -54,14 +54,14 @@ structure Placed where
 def linkAll (w out : World) : Err Linking := do
   let made := w.env.log.reverse.map (·.1)
   let some kernel := out.env.kernel.adopt ⟨_,w.env.kernel.log⟩ | throw "the parts do not have the same types"
-  let out := {out with env := {out.env with kernel}}
+  let out := {out with env := out.env.reset kernel}
   let step : Linking → Made → Except Refusal Linking := fun l i => match i with
     | .data k share hole f _ => linkType w ⟨check,synth,demand⟩ l k share hole f
     | .const k b body => linkTerm w ⟨check,synth,demand⟩ l k b body
   let l ← (made.foldlM step {out}).mapError Refusal.show
   let d := l.out.env.kernel
   if let some kernel := d.link w.env.kernel l.fills l.names.name l.names.act then
-    return {l with out := {l.out with env := {l.out.env with kernel}}}
+    return {l with out := {l.out with env := l.out.env.reset kernel}}
   -- A type of the part may be one family with what fills a hole in it. The part
   -- was checked with a type of its own there.
   let joined := (w.insts.find? fun i => i.sort.isEmpty && !i.opaque_ &&

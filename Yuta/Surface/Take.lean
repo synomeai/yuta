@@ -71,7 +71,7 @@ def linkType (w : World) (e : Elaborator) (l : Linking) (k : String) (share hole
     if l.single then return ← l.constant k ⟨if share then .copied else .index,ty⟩ (← j.whole next)
     let some kernel := next.env.kernel.push (.const k ⟨if share then .copied else .index,ty⟩ (some (← j.whole next)))
       | throw (.said s!"{j.ref.show true} does not have the indices or the usage of {i.ref.show true}")
-    return {l with out := {next with env := {next.env with kernel}}, fills := some k::l.fills}
+    return {l with out := {next with env := next.env.reset kernel}, fills := some k::l.fills}
   let out := l.out
   let known := fun name => out.env.families.lookup name
   let same := fun name (shape : Family) => (known name).any fun (s,g) => (!share || s) &&
@@ -105,7 +105,7 @@ def linkType (w : World) (e : Elaborator) (l : Linking) (k : String) (share hole
   let out := if found then out else {out with env := out.env.know made}
   let l := to {l with out} name
   let kernel := l.out.env.kernel.learn w.env.kernel k name fun x => l.names.consts.getD x x
-  let out := {out with env := {out.env with kernel}}
+  let out := {out with env := out.env.reset kernel}
   let mut equalities := out.equalities
   if let some (a,_) := w.equalities.find? (·.2 == k) then
     let a ← compute (l.names.act a)
@@ -201,7 +201,7 @@ def World.beside (w rest : World) : Err World := do
   let w := w.learn rest
   if more.isEmpty then return {w with rest := some rest, made} else
   let some kernel := w.env.kernel.adopt ⟨_,rest.env.kernel.log⟩ | throw "the parts do not have the same types"
-  return {w with rest := some rest, made, env := {w.env with kernel}}
+  return {w with rest := some rest, made, env := w.env.reset kernel}
 
 /-- Take the declaration `k` of the other modules, after everything that it needs. -/
 partial def take (e : Elaborator) (k : String) : M Unit := do
