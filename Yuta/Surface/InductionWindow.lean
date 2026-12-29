@@ -333,14 +333,14 @@ private def context (all : List Module) (w : World) : Option Context := do
   let ops := holes.filter (!·.law)
   let laws := holes.filter (·.law)
   let s : Signature := ⟨⟨m,":none",ds,ops,laws⟩,w⟩
-  guard (!ops.isEmpty && fs.any (fun f => f.body.any fun b => (b.refs []).contains f.name))
+  guard (!laws.isEmpty && fs.any (fun f => f.body.any fun b => (b.refs []).contains f.name))
   let bodies ← ops.mapM fun f => do return (f.name,← definitionFor s f)
   return ⟨s,fs,bodies⟩
 
 def propose (all : List Module) (w : World) : Err (Option (String × List String)) := do
   let some s := context all w | return none
   let sourceText := s.i.spec.text
-  if sourceText.length > 64000 then return none
+  if sourceText.length > 64000 then throw "work limit"
   let mut notes := []
   let mut proofs := []
   let mut proven := []
@@ -357,14 +357,21 @@ def propose (all : List Module) (w : World) : Err (Option (String × List String
     if candidates.isEmpty then return none
     let mut got := none
     let mut failure := ""
-    let pre := s!"window{j}_"
+    -- Neither the induction hypothesis nor its pattern variables may
+    -- capture a name used by the author.
+    let mut pre := s!"window{j}_"
+    for _ in List.range (sourceText.length+1) do
+      unless sourceText.contains pre || sourceText.contains ("Reach" ++ pre.capitalize) do break
+      pre := pre ++ "_"
     if candidates.length > 32 || notes.length ≥ 16 then throw s!"{l.name}: work limit"
     for f in candidates do
       match statement s g f pre with
       | .ok (aux,body,n,m) =>
         got := some (aux,body,s!"{l.name}: {n} of {m} tuples in the invariant for {f.term.text}")
         break
-      | .error e => failure := e
+      | .error e =>
+        if e == "work limit" then throw s!"{l.name}: {e}"
+        failure := e
     let some (aux,body,note) := got | throw s!"{l.name}: {failure}"
     proven := (key,l.name)::proven
     proofs := proofs ++ [aux,define l body]
@@ -372,8 +379,10 @@ def propose (all : List Module) (w : World) : Err (Option (String × List String
   if notes.isEmpty then return none
   let spec := s.i.spec.name
   let impl := s.i.ops.map fun d => define d ((s.bodies.lookup d.name).getD default).text
-  let source := "Impl Found" ++ spec ++ " : " ++ spec ++ " {\n" ++ String.join impl ++ "}\n" ++
-    "Proof Shown" ++ spec ++ " : " ++ spec ++ "(Found" ++ spec ++ ") {\n" ++ String.join proofs ++ "}"
+  let (implementation,via) := if impl.isEmpty then ("","") else
+    ("Impl Found" ++ spec ++ " : " ++ spec ++ " {\n" ++ String.join impl ++ "}\n", "(Found" ++ spec ++ ")")
+  let source := implementation ++
+    "Proof Shown" ++ spec ++ " : " ++ spec ++ via ++ " {\n" ++ String.join proofs ++ "}"
   if source.length > 1000000 then throw "work limit"
   return some (source,notes)
 
