@@ -1,5 +1,5 @@
 import Yuta.Surface.ComparedEntry
-import Yuta.Surface.ReadIndex
+import Yuta.Surface.Spellings
 
 /-! The linked world and each part have a common interface. The record
 keeps the selection used by compareWith. No hint comes from this record. -/
@@ -141,20 +141,21 @@ private def members? (l d : Kernel) (p : Placing) {σ}
       some ⟨fun _ e => by cases st.symm.trans e; exact ⟨⟨plainOf key,inOf _ ty⟩,valid⟩⟩
   some ⟨fun _ _ f i h => all _ i f h⟩
 
-def base? (test : {f : BodyTable.Test // f = BodyTable.plain}) (l : Kernel) (qs : List Site) (q : Site) (mem : q ∈ qs) :
+def baseVia (test : {f : BodyTable.Test // f = BodyTable.plain}) (l : Kernel) (qs : List Site)
+    (marks : {f // f = marked? (pieces qs)}) (q : Site) (mem : q ∈ qs) :
     Option (Shown (Base l qs q)) := do
   let ms := q.mods
   let w := q.w
   let p := q.placement
   let v := viewOf ms p.world default [] false
-  let v₀ := {v with w := {v.w with defs := [], fns := []}}
+  let v₀ := {v with w := {v.w with defs := [], bySource := ⟨_,rfl⟩, fns := []}}
   let θ := p.piece.map
   let ⟨whole⟩ ← sure (l.module.items.all (·.body.isSome) = true)
   have z : l.module.scope.ctx = [] := by rw [l.module.eq]; exact OneContext.wholeCtx (List.all_eq_true.mp whole)
   let ⟨G⟩ ← ground? p.own p.holes v₀ w.env.kernel fun _ => rfl
   let ⟨_,F⟩ ← fitAddresses? p v₀ w.env.kernel l z
   let ⟨members⟩ ← members? l w.env.kernel p G.table F.given
-  let ⟨M⟩ ← marked? (pieces qs) p.piece (List.mem_map_of_mem mem) v rfl
+  let ⟨M⟩ ← marks.val p.piece (List.mem_map_of_mem mem) v rfl
   let bs := bodiesVia test.val (comparedWorld w)
   have bsEq : bs = bodiesOf (comparedWorld w) := by
     unfold bs; rw [test.property]; rfl
@@ -204,6 +205,13 @@ def base? (test : {f : BodyTable.Test // f = BodyTable.plain}) (l : Kernel) (qs 
         exact (members k e f m h).2⟩,E,J,K⟩,
       ⟨mk.names,mk.same,mk.once,mk.eq,mk.data,mk.known⟩⟩⟩
 
+
+def base? (test : {f : BodyTable.Test // f = BodyTable.plain}) (l : Kernel) (qs : List Site) :=
+  baseVia test l qs ⟨_,rfl⟩
+
+@[noinline] private def shared (ps : List Piece) : {f // f = marked? ps} :=
+  let t := ConstructorIndex.prepare ps
+  ⟨markedVia ps t,markedVia_eq ps t⟩
 
 /-- The key that was compared can differ from the key in the caller.
 In particular a recorded declaration must have a real comparison somewhere. -/
@@ -563,6 +571,38 @@ private def collect (src : List Module) (p : Site) (names : List String) : List 
       let b ← g.body
       return ⟨baseOf v owner d,!d.tparams.isEmpty,home,g,b⟩
 
+private def sparse (src : List Module) (p : Site) (names : List String) : List Need :=
+  if names.length > 64 && p.mods.length > 8 then
+    let idx := Index.positions names
+    p.mods.flatMap fun m =>
+      let v := viewOf p.mods p.w m [] false
+      let mods := choices v
+      let get := selectOwners true mods
+      let readBody := Index.bodies src m.name
+      (idx.find (spellings mods)).filterMap fun x => do
+        let (owner,d) ← get.get x
+        let (home,g) ← readBody.get x
+        let b ← g.body
+        return ⟨baseOf v owner d,!d.tparams.isEmpty,home,g,b⟩
+  else collect src p names
+
+@[csimp] theorem collect_eq : @collect = @sparse := by
+  funext src p names
+  unfold sparse
+  split
+  · rename_i h
+    simp only [collect,h]
+    congr 1
+    funext m
+    symm
+    apply Index.positions_eq
+    intro x y e
+    rw [selectOwners_eq] at e
+    cases a : owners (choices (viewOf p.mods p.w m [] false)) x with
+    | none => simp [a] at e
+    | some t => exact spelling a
+  · rfl
+
 private def requests (src : List Module) (p : Site) := collect src p (fnNames p.mods)
 
 private def needed (src : List Module) (p : Site) :=
@@ -639,8 +679,9 @@ private def resolves? (l : Kernel) (qs : List Site) (dest : List (Destination l 
     obtain ⟨n,i,j,rfl,rfl,rfl⟩ := requested im ix h mb db
     exact all q iq f st n (by rw [show get.get q.1 = _ from byKey_eq needs q.1]; exact List.mem_filter.mpr ⟨by simpa only [needs,needed_eq] using i,j⟩)⟩
 
-def valid? (test : {f : BodyTable.Test // f = BodyTable.plain}) (l : Kernel) (qs : List Site) (src : List Module) : Option (Shown (Valid l qs src)) := do
-  let dest : List (Destination l qs) := qs.attach.reverse.map fun q => ⟨q,.mk fun _ => base? test l qs q.val q.property,catalogue q.val⟩
+private def validVia (test : {f : BodyTable.Test // f = BodyTable.plain}) (l : Kernel) (qs : List Site) (src : List Module)
+    (marks : {f // f = marked? (pieces qs)}) : Option (Shown (Valid l qs src)) := do
+  let dest : List (Destination l qs) := qs.attach.reverse.map fun q => ⟨q,.mk fun _ => baseVia test l qs marks q.val q.property,catalogue q.val⟩
   let ⟨names⟩ ← every (P := fun p : Site => ∀ x ∈ fnNames p.mods, (x == "refl") = false ∧
     isUpper x = false) qs fun _ _ => every _ fun _ _ => sure _
   let ⟨found⟩ ← every (P := fun a : Destination l qs => let p := a.1.val; ∀ mod ∈ p.mods, ∀ x ∈ fnNames p.mods, ∀ q ∈ p.w.fns,
@@ -649,8 +690,19 @@ def valid? (test : {f : BodyTable.Test // f = BodyTable.plain}) (l : Kernel) (qs
         Located l qs p f m' g b) dest fun ⟨⟨p,ip⟩,initial,cat⟩ _ =>
           resolves? l qs dest src p cat ip initial
   some ⟨names,fun p ip =>
-    found ⟨⟨p,ip⟩,.mk fun _ => base? test l qs p ip,catalogue p⟩
+    found ⟨⟨p,ip⟩,.mk fun _ => baseVia test l qs marks p ip,catalogue p⟩
       (List.mem_map_of_mem (List.mem_reverse.mpr (List.mem_attach qs ⟨p,ip⟩)))⟩
+
+def valid? (test : {f : BodyTable.Test // f = BodyTable.plain}) (l : Kernel) (qs : List Site) (src : List Module) :=
+  validVia test l qs src ⟨_,rfl⟩
+
+private def checked (test : {f : BodyTable.Test // f = BodyTable.plain}) (l : Kernel) (qs : List Site) (src : List Module) :=
+  validVia test l qs src (shared (pieces qs))
+
+@[csimp] theorem valid_eq : @valid? = @checked := by
+  funext test l qs src
+  unfold checked valid?
+  rw [show shared (pieces qs) = ⟨_,rfl⟩ from Subtype.ext (shared _).property]
 
 #print axioms valid?
 #print axioms Valid.program

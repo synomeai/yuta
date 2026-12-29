@@ -1,5 +1,5 @@
 import Yuta.Surface.LinkIndex
-import Yuta.Surface.Check
+import Yuta.Surface.Load
 import Yuta.Surface.Observation
 import Yuta.Surface.Resolve
 
@@ -166,12 +166,12 @@ def splitParts (all : List Module) (diagnose := false) : Err (List Part) := (spl
 def addPart (out : World) (p : Part) (linkAll : World → World → Err Linking := linkAll) : Err (World × Placed) := do
   let w := p.world
   let out := {out.learn w with
-    types := Fresh.merge out.types w.types
+    typeBy := ⟨_,rfl⟩, types := Fresh.merge out.types w.types
     fillers := LinkIndex.distinct (out.fillers ++ w.fillers)
     base := match out.base,w.base with
       | some a,some b => some {a with
-          types := Fresh.merge a.types b.types
-          fns := a.fns ++ LinkIndex.fresh Prod.fst Prod.fst a.fns b.fns}
+          typeBy := ⟨_,rfl⟩, types := Fresh.merge a.types b.types
+          bySource := ⟨_,rfl⟩, fns := a.fns ++ LinkIndex.fresh Prod.fst Prod.fst a.fns b.fns}
       | a,b => a.or b}
   let {out, names, fills, ..} ← linkAll w out
   -- A part leaves alone what it does not use of the other modules.
@@ -182,7 +182,7 @@ def addPart (out : World) (p : Part) (linkAll : World → World → Err Linking 
   let fns := out.fns ++ LinkIndex.fresh Prod.fst Prod.fst out.fns made
   let shapes := w.shapes.map (names.shape out)
   return ({out with
-    fns := LinkIndex.fresh Prod.fst Prod.fst done fns ++ done
+    bySource := ⟨_,rfl⟩, fns := LinkIndex.fresh Prod.fst Prod.fst done fns ++ done
     shapes := out.shapes ++ LinkIndex.fresh Shape.key Shape.key out.shapes shapes},⟨p,names,fills⟩)
 
 /-- Put the checked parts together, fillers before their users. -/

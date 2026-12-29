@@ -92,11 +92,11 @@ def links (all : List Module) (b : Built) (most : Nat) : List Change := Id.run d
     out := out ++ here
   let world := fun (what : String) (f : World → World) => (what,fun (_ : Unit) => (pure {b with world := f b.world} : Err Built))
   for (k,f) in fns do
-    out := world s!"{k} is gone" (fun w => {w with fns := w.fns.filter (·.1 != k)})::out
+    out := world s!"{k} is gone" (fun w => {w with bySource := ⟨_,rfl⟩, fns := w.fns.filter (·.1 != k)})::out
     for (k',g) in fns do
       if k != k' && f.ty == g.ty then
-        out := world s!"{k} means {k'}" (fun w => {w with fns := w.fns.map fun (x,(e : FnEntry)) => if x == k then (x,{e with state := .done g}) else (x,e)})::out
-    out := world s!"{k} has another type" (fun w => {w with fns := w.fns.map fun (x,(e : FnEntry)) => if x == k then (x,{e with state := .done {f with ty := .univ 0}}) else (x,e)})::out
+        out := world s!"{k} means {k'}" (fun w => {w with bySource := ⟨_,rfl⟩, fns := w.fns.map fun (x,(e : FnEntry)) => if x == k then (x,{e with state := .done g}) else (x,e)})::out
+    out := world s!"{k} has another type" (fun w => {w with bySource := ⟨_,rfl⟩, fns := w.fns.map fun (x,(e : FnEntry)) => if x == k then (x,{e with state := .done {f with ty := .univ 0}}) else (x,e)})::out
   for i in b.world.insts do
     out := world s!"{i.family} has other constructors" (fun w => {w with insts := w.insts.map fun j => if j.family == i.family then {j with ctors := (j.ctors.map (·.1)).zip (j.ctors.map (·.2)).reverse} else j})::out
     out := world s!"{i.family} is information or not" (fun w => {w with insts := w.insts.map fun j => if j.family == i.family then {j with info := !j.info} else j})::out

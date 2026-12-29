@@ -1348,13 +1348,21 @@ theorem equationRows_eq (env) :
   simp [equationRows,List.filter_reverse]
 
 /-- Several families may mean the same equality. -/
-private def oneEquality (env : UK2.Env) (t : Expr) : Expr :=
-  let eqs := equationRows env
+private def renameEqualities (eqs : List (String × Bool × Family)) (t : Expr) : Expr :=
   (⟨fun k => ((eqs.filterMap fun (k,_,f) => (eqs.find? (·.2.2 == f)).map fun (j,_) => (k,j)).lookup k).getD k,.global⟩ : UK3.SigMap).act t
+
+private def oneEquality (env : UK2.Env) (t : Expr) : Expr :=
+  renameEqualities (equationRows env) t
 
 private def sameType (a b : Expr) : R Bool := do
   let env := (← get).env
   return oneEquality env (← settle a) == oneEquality env (← settle b)
+
+private def compareTypes (a b : Expr) : R Bool := do
+  let eqs := equationRows (← get).env
+  return renameEqualities eqs (← settle a) == renameEqualities eqs (← settle b)
+
+@[csimp] theorem sameType_eq : @sameType = @compareTypes := rfl
 
 private def pretty (t : Expr) : R String := do
   return (← read).w.print [] ((← settle t))

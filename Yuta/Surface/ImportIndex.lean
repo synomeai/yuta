@@ -62,7 +62,9 @@ private def scan (stop : Module → Bool) (t : Views) : List Module → Views
       if stop m then more else scan stop more ms
 
 private def Valid (next : String → List String) (t : Views) :=
-  ∀ x xs, t[x]? = some xs → ∀ dom : List String, (∀ y ∈ t, y ∈ dom) →
+  ∀ x xs, t[x]? = some xs →
+    (∀ y ∈ xs, ∀ z ∈ next y, z ∈ t ∧ z ≠ x) ∧
+    ∀ dom : List String, (∀ y ∈ t, y ∈ dom) →
     xs = walk next [x] dom
 
 private theorem scan_eq (stop next t ms)
@@ -82,13 +84,32 @@ private theorem scan_eq (stop next t ms)
     have a : next m.name = usesOf m ++ m.via.toList ++ m.of.toList := by
       simp [rest _ fresh,importsOf]
     have b : Valid next (t.insert m.name (m.name::xs)) := by
-      intro x ys h dom cover
+      intro x ys h
       rw [HashMap.getElem?_insert] at h
       split at h
       · rename_i eq
         have := eq_of_beq eq
         subst x
         cases h
+        constructor
+        · have old : ∀ y ∈ m.name::xs, ∀ z ∈ next y, z ∈ t := by
+            unfold extend at e
+            split at e
+            · rename_i he
+              cases e
+              simp [a,he]
+            · rename_i z he
+              intro y hy u hu
+              rcases List.mem_cons.mp hy with rfl | hy
+              · rw [a,he,List.mem_singleton] at hu
+                subst u
+                exact HashMap.mem_iff_isSome_getElem?.mpr (by simp [e])
+              · exact ((ok _ _ e).1 _ hy _ hu).1
+            · cases e
+          intro y hy z hz
+          have := old y hy z hz
+          exact ⟨by simp [this],by rintro rfl; contradiction⟩
+        intro dom cover
         have mem := cover m.name (by simp)
         rw [walk,dite_eq_left mem,a,List.nil_append]
         unfold extend at e
@@ -98,10 +119,14 @@ private theorem scan_eq (stop next t ms)
           rw [he,walk]
         · rename_i z he
           rw [he]
-          exact congrArg (m.name :: ·) (ok z _ e _ fun y hy =>
+          exact congrArg (m.name :: ·) ((ok z _ e).2 _ fun y hy =>
             List.mem_erase_of_ne (by rintro rfl; contradiction) |>.mpr (cover y (by simp [hy])))
         · cases e
-      · exact ok _ _ h _ fun y hy => cover y (by simp [hy])
+      · constructor
+        · intro y hy z hz
+          obtain ⟨mem,ne⟩ := (ok _ _ h).1 y hy z hz
+          exact ⟨by simp [mem],ne⟩
+        · exact fun dom cover => (ok _ _ h).2 _ fun y hy => cover y (by simp [hy])
     have c : ∀ y ∉ t.insert m.name (m.name::xs), next y = importsOf ms y := by
       intro y hy
       simp only [HashMap.mem_insert,not_or] at hy
@@ -131,7 +156,7 @@ private theorem ordered_eq (ms stop) : (ordered ms stop).get = visible ms := by
   have ⟨a,b⟩ := scan_eq stop (importsOf ms) ∅ ms (by simp [Valid]) (by simp)
   dsimp
   split
-  · exact a _ _ (by assumption) _ fun y h => (b y h).resolve_left (by simp)
+  · exact (a _ _ (by assumption)).2 _ fun y h => (b y h).resolve_left (by simp)
   · rw [full_eq]
 
 /-- An isolated module needs no queue. Use the first matching declaration
@@ -177,5 +202,56 @@ def cycle (ms : List Module) (m : Module) (xs : List String) :=
   split
   · rfl
   · simp only [next_eq,circle]
+
+/-- An indexed path only points back to earlier modules. -/
+structure Checked where
+  get : Module → List String × Option String
+
+def plain (ms : List Module) : Checked :=
+  ⟨fun m => let xs := visible ms m; (xs,circle ms m xs)⟩
+
+/-- General walks share both the import table and the initial multiplicities. -/
+@[noinline] private def walks (ms : List Module) : Checked :=
+  let next := readImports (build ms.length ms)
+  let domain := ms.map Module.name
+  let n := domain.length
+  let initial := counts domain
+  ⟨fun m =>
+    let xs := (explore next n {dList := [m.name]} initial).map Prod.fst
+    (xs,xs.find? fun y => (next y).contains m.name)⟩
+
+private theorem walks_eq (ms) : walks ms = plain ms := by
+  have e (next roots domain) :
+      explore next (List.length domain) {dList := roots} (counts domain) =
+      rows next (walk next roots domain) := search_eq next roots domain
+  simp only [walks,plain,next_eq,e,keys_rows,visible,circle]
+
+@[noinline] def checked (ms : List Module) : Checked :=
+  if ms.length < 16 then plain ms else
+  let t := scan (fun _ => false) ∅ ms
+  let rest := Thunk.mk fun _ => walks ms
+  ⟨fun m => match t[m.name]? with
+    | some xs => (xs,none)
+    | none => rest.get.get m⟩
+
+theorem checked_eq (ms) : checked ms = plain ms := by
+  unfold checked
+  split
+  · rfl
+  simp only [Thunk.get,walks_eq,plain]
+  congr 1
+  funext m
+  split
+  · rename_i xs h
+    obtain ⟨ok,keys⟩ := scan_eq (fun _ => false) (importsOf ms) ∅ ms (by simp [Valid]) (by simp)
+    obtain ⟨clean,eq⟩ := ok _ _ h
+    have e : xs = visible ms m := eq _ fun y hy => (keys y hy).resolve_left (by simp)
+    simp only [← e,circle]
+    symm
+    congr 1
+    apply List.find?_eq_none.mpr
+    intro y hy mem
+    exact (clean y hy _ (List.contains_iff_mem.mp mem)).2 rfl
+  · rfl
 
 end Surface.ImportIndex

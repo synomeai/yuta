@@ -1,4 +1,5 @@
 import Yuta.Surface.ReadIndex
+import Yuta.Surface.Link
 import Yuta.Kernel.UK2.Sharing
 
 /-! 宣言が参照する大域名を、出現順に値または未定義と組にする。
