@@ -306,8 +306,9 @@ private def partName (type : Bool) (x : String) : Read Name := do
     let k := spec ++ "." ++ x
     return if ks.contains k then .decl [k] n else y
   | .ctor ks@(_::_::_) n =>
-    let own := ks.filter fun (_,k) => k.startsWith (s.home.name ++ ".")
-    let near := if own.isEmpty then ks.filter (·.1.startsWith (spec ++ ".")) else own
+    -- 同じ組の中では、同名の構成子を期待する型で区別する。
+    let near := ks.filter fun (k,owner) =>
+      owner.startsWith (s.home.name ++ ".") || k.startsWith (spec ++ ".")
     return if near.isEmpty then y else .ctor near n
   | _ => return y
 
