@@ -41,11 +41,11 @@ private theorem first_eq (k s) (xs acc : Entries) (one : (xs.map Prod.fst).count
       simp [changed,put,e]
 
 def update (w : World) (k : String) (s : State) :=
-  if w.bySource.val.2.get.2.getD k 0 == 1 then first k s w.fns []
+  if w.bySource.val.2.1.get.2.getD k 0 == 1 then first k s w.fns []
   else changed k s w.fns
 
 theorem update_eq (w k s) : update w k s = changed k s w.fns := by
-  simp only [update,w.bySource.property,sources,Thunk.get,Names.get_count,beq_iff_eq]
+  simp only [update,w.bySource.property,sources,sourceIndex,Thunk.get,Names.get_count,beq_iff_eq]
   split
   · rename_i h
     exact first_eq k s w.fns [] h
@@ -59,7 +59,7 @@ private theorem same (k s xs) : sources (changed k s xs) = sources xs := by
     simp only [Function.comp_apply,put]
     split <;> rfl
   unfold sources
-  rw [keys,show (changed k s xs).length = xs.length by simp [changed]]
+  rw [keys]
   congr 1
   funext a
   clear keys

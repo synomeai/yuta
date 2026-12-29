@@ -6,7 +6,7 @@ import Yuta.Surface.ReadIndex
 premises of the program argument. The theorem about the meaning of a
 body is separate. Candidate lookup is confined to the reader. -/
 namespace Surface.Reread
-attribute [local csimp] UK2.Shared.comparison_eq
+attribute [local csimp] BodyTable.comparison_eq
 open UK2 UK2.Expr UK3
 open _root_.Param (Sig Declared Decl Types TypeOf)
 open OneContext.Moves (Even El Ty Vals Shut Ev First Front SameTypes indicesFrom indicesAt fieldsAt resultAt)
@@ -1134,6 +1134,21 @@ def Needs.placed (globs : Std.HashMap String Stored) (f : Needs) : Needs :=
     (compute t).toOption.getD t
   {f with args := f.args.map go}
 
+/-- A linked part may read each address many times. The cells already
+give the substitution at all the positions they cover. -/
+private def cellSub (cells : Array OneContext.Cell) (depth : Nat) (sub : Sub) : Sub :=
+  fun i => match cells[i]? with
+    | some c => (c.at_ depth).1
+    | none => sub i
+
+theorem cellSub_eq (d : Kernel) :
+    cellSub d.module.known.cells.toArray d.module.known.depth d.module.scope.sub = d.module.scope.sub := by
+  funext i
+  simp only [cellSub,List.getElem?_toArray]
+  cases h : d.module.known.cells[i]? with
+  | none => rfl
+  | some c => exact (d.module.known.typed _ _ h).2.1.symm
+
 /-- The names of a part. An unknown type is `λ i. ?H i`. -/
 def placing (mods : List Module) (built : World) (l : Kernel) (names : Renaming) : Placing :=
   let d := built.env.kernel
@@ -1145,7 +1160,8 @@ def placing (mods : List Module) (built : World) (l : Kernel) (names : Renaming)
   let holes := open_.map fun k => match indices k with
     | some n => (List.range n).foldr (fun _ t => .lam .many .index (.univ 0) t) (.fam ("?" ++ k) ((List.range n).reverse.map .var))
     | none => .global k
-  let sub : {s : Sub // s = d.module.scope.sub} := ⟨d.module.scope.sub,rfl⟩
+  let sub : {s : Sub // s = d.module.scope.sub} :=
+    if n ≥ 256 && mods.any (·.of.isSome) then ⟨_,cellSub_eq d⟩ else ⟨_,rfl⟩
   let final : {s : Sub // s = l.module.scope.sub} := ⟨l.module.scope.sub,rfl⟩
   let globs := d.level.fold (fun m k i => match d.module.known.cells[n-1-i]? with
     | some _ => m.insert k (if holes.isEmpty then stored d sub (n-1-i) else openedEntry d holes (n-1-i))
