@@ -13,6 +13,37 @@ def run(*args):
     subprocess.run(args, cwd=root, check=True, timeout=90)
 
 
+def check_records(d):
+    from build_scale import build, timed
+    src, out = d / "Records.yuta", d / "records"
+    rows = "".join(f"data T{n} {{ C{n}({','.join(['B']*n)}); }} " for n in [15,16])
+    src.write_text("Spec A { data B { X; Y; } " + rows + """
+      data T17 { C17(T16,B); }
+      data Box { Wrap(T17,T15); }
+      data L { End; Next(L); }
+      data F { Id; Apply(T17 -> T17); }
+      fn loop(l:L,x:T17):T17 { match l {
+        End => x; Next(r) => loop(r,x); } }
+      fn go(l:L,b:B,p:Box):Box { match p { Wrap(x,t) =>
+        let f:F = match b { X => Id; Y => Apply(fn(z){ loop(l,z) }); };
+        let y:T17 = match f { Id => x; Apply(g) => g(x); };
+        match y { C17(a,c) => Wrap(C17(a,b),t); }; } }
+    }""")
+    _, _, _, layout = build(bin_dir/"yuta", [src], "A.go", out)
+    widths = {v["makers"][0][0]: (v["words"], v["record"])
+              for v in layout["types"].values() if v.get("makers")}
+    assert widths["C15"] == (15, True) and widths["C16"] == (16, True)
+    assert widths["C17"] == (1, False) and widths["Wrap"] == (16, True)
+    def row(n):
+        return f"C{n}(" + ", ".join(("X","Y")[i%2] for i in range(n)) + ")"
+    def box(b):
+        return f"Wrap(C17({row(16)}, {b}), {row(15)})"
+    for b in ["X", "Y"]:
+        args = ["Next(Next(End))", b, box("X")]
+        for cmd in ([out], [bin_dir/"yuta", "run", src, "--", "A.go"]):
+            assert timed([*cmd, *args])[2].strip() == box(b)
+
+
 def check_wide(d):
     """Numbers of a pair together are above a word: 2^64 is no shift by 64."""
     from build_scale import build, timed
@@ -215,6 +246,7 @@ with tempfile.TemporaryDirectory(dir=root / ".work") as tmp:
     assert check(root, tmp) == 0
     d = Path(tmp)
     check_inline(bin_dir/"yuta", d)
+    check_records(d)
     check_wide(d)
     check_sorts(d)
     check_unused_capture(d)

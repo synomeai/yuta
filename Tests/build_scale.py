@@ -59,7 +59,7 @@ def has_time_l():
     return b"maximum resident set size" in probe.stderr
 
 
-def timed(cmd, data=b"", *, env=None):
+def timed(cmd, data=b"", *, env=None, timeout=30):
     # On restricted macOS, time -l fails at sysctl(kern.clockrate).
     # wait4 returns the same maximum resident set size in bytes.
     wrapped = len(cmd) > 1 and cmd[1] == "build" and has_time_l()
@@ -91,7 +91,7 @@ def timed(cmd, data=b"", *, env=None):
             if pid:
                 p.returncode = os.waitstatus_to_exitcode(status)
                 break
-            if time.monotonic() - start > 30 or over_limit(p.pid):
+            if time.monotonic() - start > timeout or over_limit(p.pid):
                 os.killpg(p.pid, signal.SIGKILL)
                 p.wait()
                 raise TimeoutError
@@ -107,7 +107,7 @@ def timed(cmd, data=b"", *, env=None):
         return elapsed * 1000, rss, msg
 
 
-def build(binary, files, name, out):
+def build(binary, files, name, out, *, timeout=30):
     out.unlink(missing_ok=True)
     if name is None:
         # Outside.own supplies these five modules when building a Tool.
@@ -117,7 +117,7 @@ def build(binary, files, name, out):
     cmd = [binary, "build", *files, "--", out]
     if name:
         cmd.extend(["--", name])
-    ms, rss, _ = timed(cmd)
+    ms, rss, _ = timed(cmd, timeout=timeout)
     return ms, rss, *extract(out)
 
 
