@@ -4,7 +4,7 @@
 
 **Let's build a world without software bugs.**
 
-Yuta is a programming language in which you can prove, before a program runs, that it is correct and that it meets non-functional requirements such as limits on work, memory safety, and memory use. You write the specification with dependent types, and a small kernel checks the implementation and the proof. Once a proof is accepted, the property holds for every input the specification allows, not only for the inputs you tested.
+Yuta is a programming language in which you can prove that a program is correct and that it meets non-functional requirements such as limits on work, memory safety, and memory use. You write the specification with dependent types, and a small kernel checks the implementation and the proof. Once a proof is accepted, the property holds for every input the specification allows, not only for the inputs you tested.
 
 Yuta is a research preview. See [what is proved and what is not](#what-is-proved-and-what-is-not).
 
