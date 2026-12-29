@@ -6,7 +6,30 @@ import Yuta.Kernel.UK2.Sharing
 展開は見つけた値に再帰しない。値の中の変更は値そのものの比較で拾う。 -/
 namespace Surface.Reread.BodyTable
 open UK2
-attribute [local csimp] UK2.Shared.comparison_eq
+/-- Expanding two copies of a call can leave the same function under
+different binders. Compare that child before traversing its body. -/
+private def calls (a b : Expr) :=
+  match a,b with
+  | .lam k m x (.app f u),.lam l n y (.app g v) =>
+    k == l && m == n && Shared.equal x y && (Shared.equal f g && Shared.equal u v)
+  | _,_ => Shared.equal a b
+
+private theorem calls_eq (a b) : calls a b = (a == b) := by
+  unfold calls
+  split
+  · simp only [Shared.equal_eq]
+    rfl
+  · exact Shared.equal_eq ..
+
+private def equal (a b : @& Expr) :=
+  withPtrEq a b (fun _ => calls a b) (by intro e; simp [calls_eq,e])
+
+private abbrev comparison : BEq Expr := ⟨equal⟩
+
+theorem comparison_eq : instBEqExpr = comparison :=
+  congrArg BEq.mk (funext fun a => funext fun b => (calls_eq a b).symm)
+
+attribute [local csimp] comparison_eq
 
 abbrev Defs := List (String × Expr)
 abbrev Read := String → Option Expr

@@ -187,6 +187,36 @@ private def Place.directKey (s : Place) (m : Module) (x : String) :=
 private def Place.scope (s : Place) (x : String) :=
   if s.locals.val x then [s.home.name] else declaring s.all s.sight x
 
+/-- A failed local lookup already excludes the home module, unless the
+qualified spelling changes when the module prefix is removed. -/
+private def Place.importItem (s : Place) (m : Module) (x : String) :=
+  if h : s.locals.val (bare m.name x) = false then
+    if withPtrEq m s.home (fun _ => (itemOf m x).isNone) (by
+        intro e
+        subst m
+        rw [s.locals.property] at h
+        simp [own,itemOf,List.find?_eq_none,List.any_eq_false] at h ⊢
+        intro i hi
+        cases i <;> exact h _ hi) then none else itemOf m x
+  else itemOf m x
+
+private def Place.indexedScope (s : Place) (x : String) :=
+  if s.locals.val x then [s.home.name] else
+  let found := s.all.filterMap fun m => do
+    guard (s.sight.contains m.name)
+    return (m,← s.importItem m x)
+  (found.filter fun (m,_) => !found.any fun (n,_) => n.of == some m.name).map (·.1.name)
+
+@[csimp] theorem Place.indexedScope_eq : @Place.scope = @Place.indexedScope := by
+  funext s x
+  have same (m : Module) : s.importItem m x = itemOf m x := by
+    unfold importItem
+    simp only [withPtrEq]
+    split
+    · exact (show ∀ o : Option Item, (if o.isNone then none else o) = o from by intro o; cases o <;> rfl) _
+    · rfl
+  simp only [scope,indexedScope,declaring,same]
+
 theorem Place.scope_eq (s : Place) (x) :
     s.scope x = Names.front (nameScopes s.all s.home s.sight x) := by
   unfold scope

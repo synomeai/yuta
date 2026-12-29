@@ -320,11 +320,91 @@ def countsFrom (cap : Nat) : List String → Counts
 
 def counts (xs : List String) := countsFrom xs.length xs
 
+def references (fillers : List (String × String)) (owner : String)
+    (lookup : String → Option FnEntry) (has : String → Bool) (refs : FnEntry → List String) (k : String) :=
+  let spec := (fillers.find? (·.2 == owner)).map (·.1)
+  let ours := fun m => m == owner || spec.any fun s => fillers.contains (s,m)
+  match lookup k with
+  | some e => (refs e).filterMap fun x => do
+    let (k,f) ← e.scope.findSome? fun m =>
+      let k := m ++ "." ++ bare m x
+      (lookup k).map (k,·)
+    let m := (k.splitOn ".").head!
+    if f.decl.body.isSome then if ours m then some k else none else
+      guard (some m == spec)
+      fillers.findSome? fun (h,by_) =>
+        let k := by_ ++ "." ++ f.decl.name
+        if h == m && has k then some k else none
+  | none => []
+
+/-- Ignore ownership. A reference to a hole can go to any implementation
+whose key ends in the declared name. -/
+def possible (get : String → Option FnEntry) (keys : List String) (k : String) :=
+  match get k with
+  | none => []
+  | some e => (Item.fn e.decl).refs.flatMap fun x =>
+    match e.scope.findSome? (fun m =>
+      let a := m ++ "." ++ bare m x
+      (get a).map (a,·)) with
+    | none => []
+    | some (a,f) => if f.decl.body.isSome then [a] else
+        keys.filter fun y => ("." ++ f.decl.name).toList.isSuffixOf y.toList
+
+/-- Guess a postorder, then tie the intervals crossed by back edges.
+The result is used only after checking every edge. -/
+private def visit (next : String → List String) : Nat → Counts × List String → String → Counts × List String
+  | 0, s, _ => s
+  | n+1, (seen,order), x =>
+    if seen.contains x then (seen,order) else
+    let (seen,order) := (next x).foldl (visit next n) (seen.insert x 0,order)
+    (seen,x::order)
+
+private def ranks (next : String → List String) (keys : List String) : Counts := Id.run do
+  let mut pos : Counts := {}
+  let sorted := (keys.foldl (visit next keys.length) ({},[])).2.reverse
+  for x in sorted do pos := pos.insert x pos.size
+  let mut stop := 0
+  let mut start := 0
+  let mut rank : Counts := {}
+  for x in sorted do
+    let i := pos.getD x 0
+    if stop < i then start := i
+    for y in next x do stop := max stop (pos.getD y 0)
+    rank := rank.insert x start
+  return rank
+
+def ordered (get : String → Option FnEntry) (keys : List String) : Option Counts := do
+  -- Type instances are appended between calls, without a source index.
+  guard (!(keys.getLast?.any (·.endsWith "]")))
+  let rows := keys.map fun x => (x,possible get keys x)
+  let check := fun (rank : Counts) => rows.all fun (x,ys) =>
+    ys.all fun y => rank.getD y 0 ≤ rank.getD x 0
+  let first := keys.foldl (fun (t : Counts) x => t.insert x t.size) {}
+  if check first then return first
+  let edges := rows.foldl (fun (t : HashMap String (List String)) (x,ys) => t.insert x ys) {}
+  let rank := ranks (edges.getD · []) keys
+  guard (check rank)
+  return rank
+
+theorem ordered_le {get keys rank} (h : ordered get keys = some rank) :
+    ∀ x ∈ keys, ∀ y ∈ possible get keys x, rank.getD y 0 ≤ rank.getD x 0 := by
+  unfold ordered at h
+  simp [guard] at h
+  split at h <;> simp [failure] at h
+  split at h
+  · cases h; assumption
+  split at h <;> simp at h
+  subst rank
+  assumption
+
 end Names
 
+def sourceIndex (get : String → Option FnEntry) (keys : Thunk (List String)) :=
+  (get,Thunk.mk fun _ => (keys.get.length,Names.counts keys.get),
+   Thunk.mk fun _ => Names.ordered get keys.get)
+
 def sources (xs : List (String × FnEntry)) :=
-  (fun k => (xs.lookup k).map FnEntry.sourceOnly,
-   Thunk.mk fun _ => (xs.length,Names.counts (xs.map Prod.fst)))
+  sourceIndex (fun k => (xs.lookup k).map FnEntry.sourceOnly) (Thunk.mk fun _ => xs.map Prod.fst)
 
 structure World where
   hints : List LambdaHint := []
@@ -373,6 +453,27 @@ structure World where
   rewrites : Std.HashMap Pos (Option String) := {}
   deriving Inhabited
 
+/-- Reading a signature does not depend on the state of its body. -/
+def World.sourceDecl (w : World) (k : String) := (w.fns.lookup k).map FnEntry.decl
+
+private def World.indexedDecl (w : World) (k : String) :=
+  (w.bySource.val.1 k).map FnEntry.decl
+
+@[csimp] theorem World.sourceDecl_eq : @World.sourceDecl = @World.indexedDecl := by
+  funext w k
+  simp only [sourceDecl,indexedDecl,w.bySource.property,sources,sourceIndex]
+  cases w.fns.lookup k <;> rfl
+
+def World.firstDecl (w : World) (ms : List String) (x : String) :=
+  (ms.findSome? fun m => w.fns.lookup (m ++ "." ++ bare m x)).map FnEntry.decl
+
+private def World.indexedFirst (w : World) (ms : List String) (x : String) :=
+  ms.findSome? fun m => w.sourceDecl (m ++ "." ++ bare m x)
+
+@[csimp] theorem World.firstDecl_eq : @World.firstDecl = @World.indexedFirst := by
+  funext w ms x
+  exact List.map_findSome? ..
+
 theorem World.sameTypes (w : World) (xs) (f : {get // get = fun k : String =>
     List.find? (·.1 == k) (xs : List (String × DataDecl × List String))}) (e : xs = w.types) :
     {w with types := xs, typeBy := f} = w := by
@@ -414,6 +515,24 @@ def attempt (x : M α) : M (Except Refusal α) := do
 
 def trial (x : M α) : M (Option α) := return (← attempt x).toOption
 
+section
+
+/-- Expanded forwarding calls pass the first value straight through.
+Both the lambda and its argument need one step of fuel. -/
+private def forward : Nat → List Val → Expr → E Val
+  | n+2,x::g,.app (.lam _ _ _ t) (.var 0) => forward (n+1) (x::x::g) t
+  | n,g,t => Val.eval n g t
+
+theorem forward_eq : @Val.eval = @forward := by
+  funext n g t
+  induction n, g, t using forward.induct with
+  | case1 n x g k m a t ih =>
+    rw [forward,← ih]
+    rfl
+  | case2 => rw [forward] <;> assumption
+
+attribute [local csimp] forward_eq
+
 /-- The normal form, written out in at most as many steps as the state allows.
 Evaluation shares what it finds; writing the result out does not. -/
 def readBriefly : Nat → Nat → Val → StateT Nat E Expr
@@ -427,6 +546,8 @@ def readBriefly : Nat → Nat → Val → StateT Nat E Expr
 def brief (t : Expr) : Option Expr :=
   let read : StateT Nat E Expr := do readBriefly limit 0 (← (Val.eval limit [] t : E Val))
   (read.run 20000).toOption.map Prod.fst
+
+end
 
 def full (t : Expr) : M Expr := return expand (← get).defs t
 

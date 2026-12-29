@@ -1083,8 +1083,7 @@ partial def synth (s : Scope) (e : Syn) (want : Option Expr) : M (Expr × Expr) 
 /-- Type parameters left out of a call, read off its arguments and result. -/
 partial def guess (s : Scope) (p : Pos) (x : String) (xs : List Syn) (want : Option Expr) : M (List Syn) := do
   let w ← get
-  let some (e : FnEntry) := s.mods.findSome? fun m => w.fns.lookup (m ++ "." ++ bare m x) | return []
-  let d := e.decl
+  let some d := w.firstDecl s.mods x | return []
   if d.tparams.isEmpty then return []
   let mut found : List (String × TRef) := []
   -- What the call still takes is a part of its type.
@@ -1495,9 +1494,9 @@ partial def resolveFn (s : Scope) (p : Pos) (e : Syn) : M FnInfo := do
 it back. -/
 partial def demand (p : Pos) (base : String) (targs : List TRef) : M FnInfo := do
   let w ← get
-  let some generic := w.fns.lookup base | failAt p s!"unknown name {base}"
-  unless generic.decl.tparams.length == targs.length do
-    failAt p s!"{short base} takes {generic.decl.tparams.length} type parameters; write {short base}[...]"
+  let some generic := w.sourceDecl base | failAt p s!"unknown name {base}"
+  unless generic.tparams.length == targs.length do
+    failAt p s!"{short base} takes {generic.tparams.length} type parameters; write {short base}[...]"
   let key ← instanceKey base targs
   let some entry := (← get).fns.lookup key | failAt p "unknown name"
   match entry.state with

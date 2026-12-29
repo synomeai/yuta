@@ -4,7 +4,7 @@ import Yuta.Surface.Spellings
 /-! The linked world and each part have a common interface. The record
 keeps the selection used by compareWith. No hint comes from this record. -/
 namespace Surface.Reread
-attribute [local csimp] UK2.Shared.comparison_eq
+attribute [local csimp] BodyTable.comparison_eq
 open UK2 UK3
 open _root_.Param (Sig)
 open OneContext.Moves (Ev)

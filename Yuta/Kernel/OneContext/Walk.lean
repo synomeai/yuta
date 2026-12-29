@@ -633,10 +633,33 @@ def whenR {p q : Prop} [Decidable p] (d : p → Decidable q) : Decidable (p → 
     | .isFalse n => .isFalse fun f => n (f h)
   else .isTrue fun x => absurd x h
 
+/-- Sparse demands only need the modes at the positions they mention. -/
+private def frameEach (S : Scope) (s : Sparse) {P : Mode → Count → Prop}
+    (dec : ∀ m d, Decidable (P m d)) :
+    Decidable (∀ i b, S.frame[i]? = some b → (s.den i).get 0 ≠ 0 → P b.mode (s.den i)) :=
+  @decidable_of_iff _ (∀ i, (s.den i).get 0 ≠ 0 → ∀ b, S.frame[i]? = some b → P b.mode (s.den i))
+    ⟨fun h i b e n => h i n b e,fun h i n b e => h i b e n⟩
+    (s.allR (P := fun i d => ∀ b, S.frame[i]? = some b → P b.mode d) fun i d => by
+      rw [Scope.frame,List.getElem?_map]
+      match S.names[i]? with
+      | none => exact .isTrue fun _ h => nomatch h
+      | some m =>
+        match dec m d with
+        | .isTrue h => exact .isTrue fun _ k => by cases k; exact h
+        | .isFalse h => exact .isFalse fun k => h (k _ rfl))
+
+private def sparseCapture (S : Scope) (s : Sparse) : Decidable (Capture S.frame s.den) :=
+  @decidable_of_iff _ _ ⟨fun h i b e => (Decidable.em ((s.den i).get 0 = 0)).elim .inr fun n => .inl (h i b e n),
+    fun h i b e n => (h i b e).resolve_right n⟩
+    (frameEach S s (P := fun m _ => m.weight.get 0 = .many) fun _ _ => inferInstance)
+
+omit ok w in
+theorem frameCapture_eq (S s) : captureR S.frame s = sparseCapture S s := Subsingleton.elim ..
+
 def closeR (live : Bool) (S : Scope) (k : Calls) (b : Mode) (s : Sparse) (v : Uses) (e : v = s.den) :
     Decidable (live = true → Fits b (v 0) ∧ (k = .many → Capture S.frame (tail v))) :=
   whenR fun _ => both (by subst e; infer_instance) fun _ => whenR fun _ => by
-    subst e; exact Sparse.denTail s ▸ captureR S.frame s.tail
+    subst e; exact Sparse.denTail s ▸ sparseCapture S s.tail
 
 def lamW {k b a e A} (eq : A = S.at_ a) (ty : TypeOf D.sig S.ctx A) (l : Nat) (j : Types D.sig S.ctx A (.univ l))
     (use : (live : Bool) → Paid (Admit D S live a)) : Walk D (S.bind ⟨b,A⟩) e → Walk D S (.lam k b a e)
@@ -999,6 +1022,11 @@ def typeR (ok : Ready D.sig) (n : Known D S) (a : Expr) : Decidable (TypeOf D.si
 
 def reusableR (r : Ctx) (s : Sparse) : Decidable (Reusable r s.den) := eachR r s (P := fun m d => m.weight.get 0 = .many ∧ Fits m d) fun _ _ => inferInstance
 
+private def sparseReuse (S : Scope) (s : Sparse) : Decidable (Reusable S.frame s.den) :=
+  frameEach S s (P := fun m d => m.weight.get 0 = .many ∧ Fits m d) fun _ _ => inferInstance
+
+theorem frameReuse_eq (S s) : reusableR S.frame s = sparseReuse S s := Subsingleton.elim ..
+
 def budgetR (r : Ctx) (u : Uses) : Decidable (Budget r u) :=
   @decidable_of_iff _ (∀ i : Fin r.length, Fits r[i.val].mode (u i.val))
     ⟨fun h i b e => by obtain ⟨l,rfl⟩ := List.getElem?_eq_some_iff.mp e; exact h ⟨i,l⟩,
@@ -1072,7 +1100,7 @@ def step (ok : Ready D.sig) (n : Known D S) (i : Item) : Step D S i :=
           | .isTrue r => match givesAt ok n.formed i.mode x.eq ⟨_,x.typed⟩ with
             | .isFalse bad => .no fun h => bad (h.body t e).2.1
             | .isTrue g => match satisfies (x.use i.mode.consumes) (test := fun u => i.mode.consumes = true → Reusable S.frame u)
-                (fun s _ e => whenR fun _ => by subst e; exact reusableR S.frame s) with
+                (fun s _ e => whenR fun _ => by subst e; exact sparseReuse S s) with
               | .isFalse bad => .no fun h => bad (h.body t e).2.2
               | .isTrue u => saveBody n i ⟨T,sh,fun t' h => by rw [e] at h; cases h; exact ⟨x.eq ▸ a.eq ▸ r,g,u⟩⟩
                   t x.out a.out e x.eq r ⟨l,j⟩
