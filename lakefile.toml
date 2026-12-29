@@ -46,15 +46,10 @@ root = "Tests.Host.Main"
 name = "host-cost"
 root = "Tests.Host.Cost"
 
-# Two machines on the same file.
+# The ways that `Arithmetic.find` finds against the code.
 [[lean_exe]]
-name = "host-speed"
-root = "Tests.Host.Speed"
-
-# The ways that `Fast.find` finds against the code.
-[[lean_exe]]
-name = "fast-forms"
-root = "Tests.FastForms"
+name = "arithmetic-forms"
+root = "Tests.ArithmeticForms"
 
 # The compiler to WebAssembly (UK-H54).
 [[lean_exe]]

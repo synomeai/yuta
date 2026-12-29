@@ -1,0 +1,15 @@
+// Three wrong passwords block the account; a right one before that clears the count.
+Spec Login {
+  data Status { Out; In; Blocked; }
+  data Account;
+  fn new: Account;
+  fn wrong(a: Account): Account;
+  fn right(a: Account): Account;
+  fn status(a: Account): Status;
+  law starts: status(new) == Out;
+  law first: status(wrong(new)) == Out;
+  law second: status(wrong(wrong(new))) == Out;
+  law third: status(wrong(wrong(wrong(new)))) == Blocked;
+  law enters(a: Account, h: status(a) == Out): status(right(a)) == In;
+  law blocked(a: Account, h: status(a) == Blocked): (status(right(a)) == Blocked, status(wrong(a)) == Blocked);
+}

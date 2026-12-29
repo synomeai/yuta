@@ -399,9 +399,12 @@ theorem ordered_le {get keys rank} (h : ordered get keys = some rank) :
 
 end Names
 
-def sourceIndex (get : String → Option FnEntry) (keys : Thunk (List String)) :=
+/-- A lookup hint can only select between provably equal answers. -/
+def IndexHint := Quot (fun _ _ : Bool => True)
+
+def sourceIndex (get : String → Option FnEntry) (keys : Thunk (List String)) (indexed := false) :=
   (get,Thunk.mk fun _ => (keys.get.length,Names.counts keys.get),
-   Thunk.mk fun _ => Names.ordered get keys.get)
+   Thunk.mk fun _ => Names.ordered get keys.get, (Quot.mk _ indexed : IndexHint))
 
 def sources (xs : List (String × FnEntry)) :=
   sourceIndex (fun k => (xs.lookup k).map FnEntry.sourceOnly) (Thunk.mk fun _ => xs.map Prod.fst)

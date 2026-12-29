@@ -1,0 +1,17 @@
+Spec Door {
+  data Position { Shut; Open; }
+  data Alarm { Quiet; Ringing; }
+  data Door;
+  fn new: Door;
+  fn force(d: Door): Door;
+  fn close(d: Door): Door;
+  fn reset(d: Door): Door;
+  fn position(d: Door): Position;
+  fn alarm(d: Door): Alarm;
+  law initial: (position(new) == Shut, alarm(new) == Quiet);
+  law forced(d: Door): (position(force(d)) == Open, alarm(force(d)) == Ringing);
+  law closed(d: Door): (position(close(d)) == Shut, alarm(close(d)) == alarm(d));
+  law reset_keeps(d: Door): position(reset(d)) == position(d);
+  law silence(d: Door, h: position(d) == Shut): alarm(reset(d)) == Quiet;
+  law still_open(d: Door, h: position(d) == Open): alarm(reset(d)) == alarm(d);
+}

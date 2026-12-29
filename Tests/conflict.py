@@ -91,7 +91,11 @@ def case(job):
         assert again.startswith("checked, open:"), (name, again)
         # None of these laws can be left out.
         for l in got:
-            rest = yuta("fill", "$0", texts=[laws_out(text, [l])])[1]
+            reduced = laws_out(text, [l])
+            status, rest = yuta("fill", "$0", texts=[reduced])
+            if (name, l) in {("Loans", "lends"), ("evidence", "allowed"), ("evidence", "busy")}:
+                assert status == 0 and "Impl " in rest and "Proof " in rest, (name, l, rest)
+                assert yuta("$0", "$1", texts=[reduced, rest]) == (0, "checked")
             assert not blamed(rest) or not blamed(rest) <= got, (name, l, rest)
     # Without `fill` it is a warning: the Spec is accepted either way.
     code, out = yuta("$0", texts=[text])

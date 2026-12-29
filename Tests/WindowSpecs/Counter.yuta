@@ -1,0 +1,19 @@
+// Count up to three. At the limit report overflow and keep the count.
+Spec Counter {
+  data Count { Zero; One; Two; Three; }
+  data Result { Added; Full; }
+  data Counter;
+  fn new: Counter;
+  fn read(c: Counter): Count;
+  fn increment(c: Counter): (Counter, Result);
+  fn next(c: Counter): Counter { let (n, r) = increment(c); n }
+  fn result(c: Counter): Result { let (n, r) = increment(c); r }
+  data Increase(before: Count, after: Count, r: Result) {
+    A: Increase(Zero, One, Added);
+    B: Increase(One, Two, Added);
+    C: Increase(Two, Three, Added);
+    D: Increase(Three, Three, Full);
+  }
+  law empty: read(new) == Zero;
+  law counts(c: Counter): Increase(read(c), read(next(c)), result(c));
+}
