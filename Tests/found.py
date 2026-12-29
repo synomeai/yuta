@@ -63,6 +63,33 @@ def check_sorts(d):
             assert got.replace("(", "").replace(")", "") == want.replace("(", "").replace(")", ""), (x, got)
 
 
+def check_join(d):
+    """After a join `x` is a new cell on one path and the shared `d` on the other."""
+    from build_scale import build, timed
+    head = """
+      data Nat { 0; S(Nat) = 1; }
+      data D { A; P(Nat, Nat); }
+      type Box { Nil; Full(Nat); }
+      fn work(n: Nat, m: Nat, d: D): Box { match n { 0 => """
+    pick = "S(k) => let x: D = match m { 0 => P(k, k); S(j) => d; }; match x { A => "
+    tail = """
+      fn both(n: Nat, m: Nat, d: D): (Box, D) { (work(n, m, d), d) }
+      fn main(n: Nat, m: Nat): (Box, D) { both(n, m, P(m, n)) } }"""
+    works = {"Join": "Nil; " + pick + "work(k, m, d); P(_, _) => Full(k); }; } }",
+             "Two": "Full(m); " + pick + """Nil; P(_, _) => match work(k, m, d) {
+               Nil => Nil; Full(y) => Full(S(y)); }; }; } }"""}
+    for name, body in works.items():
+        src, out = d / f"{name}.yuta", d / name
+        src.write_text(f"Library {name} {{" + head + body + tail)
+        build(bin_dir / "yuta", [src], f"{name}.main", out)
+        for n in range(4):
+            for m in range(3):
+                box = ("Nil" if n == 0 else f"Full({n-1})") if name == "Join" else f"Full({n+m})"
+                for cmd in ([bin_dir/"yuta", "run", src, "--", f"{name}.main"], [out]):
+                    got = timed([*cmd, str(n), str(m)])[2].strip()
+                    assert got == f"({box}, P({m}, {n}))", (name, n, m, cmd[0], got)
+
+
 def check_inline(binary, d):
     # 1024 constructors, but only ten doublings in the source.
     from build_scale import build, source, timed
@@ -129,6 +156,7 @@ with tempfile.TemporaryDirectory(dir=root / ".work") as tmp:
     check_inline(bin_dir/"yuta", d)
     check_wide(d)
     check_sorts(d)
+    check_join(d)
     run("lake", "env", "lean", "--run", "Tests/PoolCalls.lean", d)
     run(bin_dir/"yuta-wasm", d/"switch", "Tests/Host/Switch.yuta", "--", "Switch.two", "Switch.three")
     run(bin_dir/"yuta-wasm", d/"probe", *word, "Tests/Host/Row.yuta",

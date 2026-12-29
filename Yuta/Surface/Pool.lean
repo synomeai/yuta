@@ -29,12 +29,15 @@ inductive Event where
   | put (v : Nat)
   | take (v : Nat)
   | openCell (site : ParkSite)
-  deriving Repr
+  /-- This tag was read from a value that is not owned here. -/
+  | lookAt (tag : Nat)
+  deriving DecidableEq, Repr
 
 def step (live : List Nat) : Event → Option (List Nat)
   | .put v => if live.contains v then none else some (v::live)
   | .take v => if live.contains v then some (live.erase v) else none
   | .openCell s => if live.contains s.root then some (live.erase s.root) else none
+  | .lookAt _ => some live
 
 def check (live : List Nat) (es : List Event) := es.foldlM step live
 
@@ -90,7 +93,7 @@ def move (defs : Shapes) (s : Facts) (r : Row) (xs : List Operand) : Test Facts 
 
 def scan (ts : Types) (s : Facts) : Ins → Test Facts
   | .set v (.tag (.var i)) => do
-    if s.scalar (.var i) then return s
+    if s.scalar (.var i) then return {s with log := .lookAt v::s.log}
     let some (.cell key) := s.roots.lookup i | throw .use
     unless ts.info.matchesData.lookup v == some key do throw .layout
     let some rows := ts.defs.lookup key | throw .layout
@@ -169,6 +172,9 @@ structure Certificate where
   plan : PoolPlan
   checked : ∀ es ∈ logs, check [] es = some []
   covered : ∀ a ∈ plan.sites, ∃ es ∈ logs, Event.openCell a ∈ es
+  /-- A site is one instruction for all paths. After a join the same variable can
+  be an owned cell on one path and a shared one on another. -/
+  owned : ∀ a ∈ plan.sites, ∀ es ∈ logs, Event.lookAt a.tag ∉ es
 
 def validate (logs : List (List Event)) : Test Certificate := do
   let mut sites : List ParkSite := []
@@ -181,14 +187,19 @@ def validate (logs : List (List Event)) : Test Certificate := do
   if h : logs.all (fun es => check [] es == some []) then
     let raw := logs.flatten.filterMap fun | .openCell a => some a | _ => none
     if h' : sites.all raw.contains then
-      return ⟨logs,⟨sites⟩,fun es he => eq_of_beq (List.all_eq_true.mp h es he),by
+      let looked := logs.flatten.filterMap fun | .lookAt v => some v | _ => none
+      if shared : sites.any (fun a => looked.contains a.tag) then throw .join
+      else return ⟨logs,⟨sites⟩,fun es he => eq_of_beq (List.all_eq_true.mp h es he),by
         intro a ha
         have mem := List.contains_iff_mem.mp (List.all_eq_true.mp h' a ha)
         obtain ⟨e,he,eq⟩ := List.mem_filterMap.mp mem
         obtain ⟨es,hes,inList⟩ := List.mem_flatten.mp he
         cases e <;> simp at eq
         subst a
-        exact ⟨es,hes,inList⟩⟩
+        exact ⟨es,hes,inList⟩,by
+        intro a ha es hes inList
+        exact shared (List.any_eq_true.mpr ⟨a,ha,List.contains_iff_mem.mpr
+          (List.mem_filterMap.mpr ⟨_,List.mem_flatten.mpr ⟨es,hes,inList⟩,rfl⟩)⟩)⟩
   throw .certificate
 
 namespace Budget
