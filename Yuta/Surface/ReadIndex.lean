@@ -28,6 +28,23 @@ theorem groups_eq (key : α → String) (xs : List α) (k : String) :
     simp only [groups,search,List.foldr_cons,HashMap.getElem?_insert,List.filter_cons] at *
     by_cases h : key a = k <;> simp [h,ih]
 
+/-- 同名の項目が複数あっても、列を先頭から調べたときの一件を返す。 -/
+def first (key : α → String) (xs : List α) : Search (Option α) :=
+  ⟨fun k => xs.find? fun x => key x == k⟩
+
+@[noinline] private def firstByName (key : α → String) (xs : List α) : Search (Option α) :=
+  ⟨let g := groups key xs
+   fun k => (g.get k).head?⟩
+
+@[csimp] theorem first_eq : @first = @firstByName := by
+  funext α key xs
+  unfold first firstByName
+  congr 1
+  funext k
+  rw [groups_eq, List.head?_filter]
+
+#print axioms first_eq
+
 @[noinline] def items (m : Module) : Search (Option Item) :=
   ⟨
      let get := groups Item.name (m.items.filter fun i => !(i matches .use ..))

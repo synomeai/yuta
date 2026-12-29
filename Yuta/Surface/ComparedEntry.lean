@@ -42,9 +42,9 @@ def comparedWorld (w : World) := {w with defs := running w}
 def withBodies (w : World) (v : View) :=
   {v with bodies := fun k => (bodiesOf (comparedWorld w))[k]?.bind (·.get)}
 
-private theorem declarationEnter {f : FnInfo} {says d : FnDecl} {v own : View} {c y} {b whole}
-    (body : d.body = some b) (df : v.w.defs.lookup f.key = some whole)
-    (q : declaration hs f says d own v c = .ok y) :
+private theorem declarationEnter {entries} {ds : List (String × Expr)} {f : FnInfo} {says d : FnDecl} {v own : View} {c y} {b whole}
+    (body : d.body = some b) (df : ds.lookup f.key = some whole)
+    (q : declaration hs entries (Index.lookup ds) f says d own v c = .ok y) :
     ∃ u, enter hs d.pos d.name own b (d.params.map Param.name) f.ty
       (if (own.bodies f.key).isSome then .global f.key else whole) [] v c = .ok u := by
   unfold declaration at q
@@ -56,8 +56,7 @@ private theorem declarationEnter {f : FnInfo} {says d : FnDecl} {v own : View} {
     obtain ⟨_,_,_,q⟩ := runBind.mp q
     obtain ⟨_,_,_,q⟩ := runBind.mp q
     rw [body] at q
-    have q := readAt q
-    rw [df] at q
+    rw [Index.lookup_eq,df] at q
     exact ⟨_,q⟩
 
 set_option maxHeartbeats 1600000 in
@@ -103,7 +102,7 @@ theorem compareEnterAt {m : Module} {d : FnDecl} {k e f b whole}
   obtain ⟨_,go,_⟩ := passed r
   split at go
   · rename_i y ok
-    split at ok <;> obtain ⟨u,run⟩ := declarationEnter body (whole := whole) df ok
+    split at ok <;> obtain ⟨u,run⟩ := declarationEnter (ds := running w) body (whole := whole) df ok
     all_goals
       refine ⟨_,u,?_,?_,?_,run⟩ <;> rfl
   all_goals cases go
