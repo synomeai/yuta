@@ -448,6 +448,10 @@ structure World where
   rest : Option World := none
   made : Std.HashMap String Made := {}
   taken : Renaming := {}
+  /-- 今の宣言の型や本体を読む途中で具体化した関数。 -/
+  calls : List String := []
+  /-- 計算後の項から消えても、原文の再読には同じ具体化が要る。 -/
+  readDeps : Std.HashMap String (List String) := {}
   /-- The short forms, by where they are written. -/
   shorts : Std.HashMap Pos Short := {}
   /-- For each `rewrite`, by where it is written, a goal that it left as it was.

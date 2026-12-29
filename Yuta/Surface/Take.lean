@@ -222,6 +222,9 @@ partial def take (e : Elaborator) (k : String) : M Unit := do
     let busy := {f with state := .busy}
     set {w with bySource := ⟨_,rfl⟩, fns := if w.fns.any (·.1 == k) then w.fns.map fun (x,old) => (x,if x == k then busy else old) else w.fns ++ [(k,busy)]}
   for x in i.needs do take e x
+  -- 例えば head の引数の型にある some は正規化で消える。
+  -- 元の具体化を同じ経路で核に渡してから、宣言そのものを移す。
+  for x in rest.readDeps.getD k [] do take e x
   if let .const _ _ none := i then
     if let some f := rest.fns.lookup k then
       let w ← get

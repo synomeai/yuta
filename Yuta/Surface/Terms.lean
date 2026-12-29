@@ -1541,6 +1541,7 @@ partial def demand (p : Pos) (base : String) (targs : List TRef) : M FnInfo := d
   unless generic.tparams.length == targs.length do
     failAt p s!"{short base} takes {generic.tparams.length} type parameters; write {short base}[...]"
   let key ← instanceKey base targs
+  unless targs.isEmpty do modify fun w => {w with calls := key :: w.calls}
   let some entry := (← get).fns.lookup key | failAt p "unknown name"
   match entry.state with
   | .done f => return f
@@ -1551,7 +1552,12 @@ partial def demand (p : Pos) (base : String) (targs : List TRef) : M FnInfo := d
       e.state matches .busy && e.decl.pos == entry.decl.pos && e.decl.name == entry.decl.name
     if again && (← endlessCalls base) then failAt p s!"{short base} calls itself at larger and larger types"
     if let some f ← takeFn ⟨check,synth,demand⟩ key base entry then return f
-    define key base entry
+    -- 子の読み取りを親のものと分ける。既にできた具体化の呼び出しも上で記録した。
+    let outer := (← get).calls
+    unless outer.isEmpty do modify fun w => {w with calls := []}
+    let f ← define key base entry
+    unless outer.isEmpty && (← get).calls.isEmpty do modify fun w => {w with calls := outer}
+    return f
 
 partial def setState (key : String) (st : State) : M Unit :=
   modify fun w => EntryState.change w key st
@@ -1760,7 +1766,8 @@ partial def finish (key : String) (d : FnDecl) (names : List String) (ty term : 
   | .ok env =>
     if (← countedHole key) && (env.globals.head?.any (·.binding.mode == .index)) then
       failAt d.pos (.uncounted d.name)
-    set {w with env, defs := if d.law then w.defs else (key,whole)::w.defs}
+    let readDeps := if w.calls.isEmpty then w.readDeps else w.readDeps.insert key w.calls.eraseDups
+    set {w with env, readDeps, defs := if d.law then w.defs else (key,whole)::w.defs}
     unless d.law do
       modify fun out => {out with shapes := Shape.delay key names.length whole ty w.env.families out.shapes}
     let f : FnInfo := ⟨key,names,d.law,ty⟩

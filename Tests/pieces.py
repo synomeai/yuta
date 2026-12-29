@@ -90,3 +90,21 @@ program("""Spec A { data B { T; F; } fn x: B { T } }
 Spec Bx { use A; fn x: B { F } }
 Spec S { use A; fn f: B; }
 Impl I : S { use A; use Bx; fn f { x } }""", error="declared in")
+
+# head の型を正規化すると some の呼び出しは消える。再読では両方の型で必要。
+GENERIC = """Spec L {
+  data Bit { On; Off; }
+  data List[T] { Nil; Cons(T, List[T]); }
+  fn some[T](a: List[T]): Bit { match a { Nil => Off; Cons(x, r) => On; } }
+  fn head[T](a: List[T], e: some(a) == On): T {
+    match a { Nil => match e { }; Cons(x, r) => x; }
+  }
+  fn first: Bit { head(Cons(On, Nil), refl) }
+  law z: first == On;
+}
+Proof LP : L { law z { refl } }"""
+program(GENERIC, "first", says="On")
+program(GENERIC.replace("fn first:", "fn other: List[Bit] { head(Cons(Cons(Off, Nil), Nil), refl) } fn first:"),
+        "other", says="Cons(Off, Nil)")
+program(GENERIC.replace("first == On", "first == Off"), error="the two sides differ")
+program(GENERIC.replace("head(Cons(On, Nil), refl)", "head[Bit](Nil, refl)"), error="the two sides differ")
