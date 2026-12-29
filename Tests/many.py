@@ -12,7 +12,7 @@ def check(root, tmp):
     base = pathlib.Path(tmp) / "many"
     source = base.with_suffix(".yuta")
     tags = " ".join(f"C{i};" for i in range(1100))
-    source.write_text("""Library Many {
+    source.write_text("""Spec Many {
   data Bit { 0; 1; }
   data D { """ + tags + """ Pair(D, D); }
   data L { E; K(Bit, L); }

@@ -2,7 +2,7 @@
 from common import *
 import random,itertools
 from collections import Counter
-base='Library Q { data N { Z; S(N); } '
+base='Spec Nat { data N { Z; S(N); } } Proof Q : Nat { '
 marks=['','reuse ','once ','index ','erase ','ghost ']
 def matrix():
     for what,q,d in itertools.product(['fn','law'],marks,['','<- ']):

@@ -1,5 +1,5 @@
 // Facts derived without seeing State, Key or any constructor of Holds.
-Library Laws {
+Spec Laws {
   use Allocator;
   data Never { }
   // Live is a whole interval, not just the cell at its base.
@@ -7,6 +7,145 @@ Library Laws {
     Block(m: Mem, a: N, n: N,
       (i: Offset(n)) -> (x: N, at(m, add(a, indexOf(n, i))) == Here(Mark(a, n, x)))): Live(m, a, n);
   }
+  law unpack(m: Mem, a: N, n: N, l: Live(m, a, n)):
+      (i: Offset(n)) -> (x: N, at(m, add(a, indexOf(n, i))) == Here(Mark(a, n, x)));
+  law cell(m: Mem, a: N, n: N, l: Live(m, a, n), i: Offset(n)):
+      (x: N, at(m, add(a, indexOf(n, i))) == Here(Mark(a, n, x)));
+  law inside(m: Mem, j: N, c: Cell, e: at(m, j) == Here(c)): lt(j, capacity(m)) == Yes;
+  law bounds(m: Mem, a: N, n: N, l: Live(m, a, n), i: Offset(n)):
+      lt(add(a, indexOf(n, i)), capacity(m)) == Yes;
+  // If two live intervals share even one address, they are the same block.
+  law disjoint(m: Mem, a: N, n: N, b: N, k: N, l: Live(m, a, n), r: Live(m, b, k),
+      i: Offset(n), j: Offset(k), eq: add(a, indexOf(n, i)) == add(b, indexOf(k, j))):
+      (a == b, n == k);
+
+  law emptySize(k: N): capacity(blanks(k, End)) == k;
+  law fillSize(len: N, m: Mem, c: Cell): capacity(fill(m, len, c)) == capacity(m);
+  law fixed(a: N, m: Mem, len: N, c: Cell): capacity(paint(m, a, len, c)) == capacity(m);
+
+  law clearPrefix(n: N, i: Offset(n), m: Mem, ok: prefix(m, n) == Yes):
+      at(m, indexOf(n, i)) == Here(Free);
+  law clear(a: N, m: Mem, n: N, i: Offset(n), ok: fits(m, a, n) == Yes):
+      at(m, add(a, indexOf(n, i))) == Here(Free);
+  law fillAt(n: N, i: Offset(n), m: Mem, c: Cell, d: Cell, e: at(m, indexOf(n, i)) == Here(d)):
+      at(fill(m, S(n), c), indexOf(n, i)) == Here(c);
+  law painted(a: N, m: Mem, n: N, i: Offset(n), c: Cell, d: Cell,
+      e: at(m, add(a, indexOf(n, i))) == Here(d)):
+      at(paint(m, a, S(n), c), add(a, indexOf(n, i))) == Here(c);
+  law allocated(m: Mem, a: N, n: N, ok: fits(m, a, n) == Yes): Live(reserve(m, a, n), a, n);
+
+  law allFree(n: N, m: Mem, f: (i: Offset(n)) -> at(m, indexOf(n, i)) == Here(Free)):
+      prefix(m, n) == Yes;
+  law available(a: N, m: Mem, n: N, f: (i: Offset(n)) -> at(m, add(a, indexOf(n, i))) == Here(Free)):
+      fits(m, a, n) == Yes;
+  law reusable(m: Mem, a: N, n: N, l: Live(m, a, n)): fits(release(m, a, n), a, n) == Yes;
+  law granted(id: Id, m: Mem, n: N, g: Grant(id, n), h: Step(id, m, n, g), b: N, ok: fits(m, b, n) == Yes):
+      (t: State(id), a: N, k: Key(id, a, n), g == Got(id, n, t, a, k), Holds(id, t, reserve(m, a, n)),
+       Live(reserve(m, a, n), a, n));
+  // Any adequate interval forces success. Policy may choose another interval.
+  law again(id: Id, s: State(id), m: Mem, a: N, n: N, k: Key(id, a, n), h: Holds(id, s, m), l: Live(m, a, n)):
+      (t: State(id), b: N, q: Key(id, b, n), alloc(id, free(id, s, a, n, k), n) == Got(id, n, t, b, q),
+       Holds(id, t, reserve(release(m, a, n), b, n)), Live(reserve(release(m, a, n), b, n), b, n));
+
+  law undoFill(n: N, m: Mem, c: Cell, ok: prefix(m, n) == Yes):
+      fill(fill(m, S(n), c), S(n), Free) == m;
+  law undoPaint(a: N, m: Mem, n: N, c: Cell, ok: fits(m, a, n) == Yes):
+      paint(paint(m, a, S(n), c), a, S(n), Free) == m;
+  law undo(m: Mem, a: N, n: N, ok: fits(m, a, n) == Yes):
+      release(reserve(m, a, n), a, n) == m;
+
+  law lift(a: N, b: N, e: a == b): S(a) == S(b);
+  law fillOutside(n: N, m: Mem, c: Cell, j: N,
+      avoid: (i: Offset(n)) -> indexOf(n, i) == j -> Never):
+      at(fill(m, S(n), c), j) == at(m, j);
+  law outside(a: N, m: Mem, n: N, c: Cell, j: N,
+      avoid: (i: Offset(n)) -> add(a, indexOf(n, i)) == j -> Never):
+      at(paint(m, a, S(n), c), j) == at(m, j);
+  law retained(m: Mem, t: Mem, b: N, k: N, l: Live(m, b, k),
+      same: (j: Offset(k)) -> at(t, add(b, indexOf(k, j))) == at(m, add(b, indexOf(k, j)))):
+      Live(t, b, k);
+  law oldCell(m: Mem, a: N, n: N, b: N, k: N, ok: fits(m, a, n) == Yes, l: Live(m, b, k), j: Offset(k)):
+      at(reserve(m, a, n), add(b, indexOf(k, j))) == at(m, add(b, indexOf(k, j)));
+  law keepsOld(m: Mem, a: N, n: N, b: N, k: N, ok: fits(m, a, n) == Yes, l: Live(m, b, k)):
+      Live(reserve(m, a, n), b, k);
+  law freeOther(m: Mem, a: N, n: N, b: N, k: N, l: Live(m, a, n), r: Live(m, b, k),
+      diff: a == b -> Never, j: Offset(k)):
+      at(release(m, a, n), add(b, indexOf(k, j))) == at(m, add(b, indexOf(k, j)));
+  law keepsOther(m: Mem, a: N, n: N, b: N, k: N, l: Live(m, a, n), r: Live(m, b, k),
+      diff: a == b -> Never): Live(release(m, a, n), b, k);
+
+  law zero(a: N): add(a, 0) == a;
+  law changed(a: N, m: Mem, c: Cell, d: Cell, e: at(m, a) == Here(d)):
+      at(paint(m, a, 1, c), a) == Here(c);
+  law untouched(a: N, m: Mem, c: Cell, j: N, diff: a == j -> Never):
+      at(paint(m, a, 1, c), j) == at(m, j);
+  law stored(m: Mem, a: N, n: N, l: Live(m, a, n), i: Offset(n), x: N):
+      at(update(m, a, n, i, x), add(a, indexOf(n, i))) == Here(Mark(a, n, x));
+  law writeOther(m: Mem, a: N, n: N, b: N, k: N, l: Live(m, a, n), r: Live(m, b, k),
+      diff: a == b -> Never, i: Offset(n), x: N, j: Offset(k)):
+      at(update(m, a, n, i, x), add(b, indexOf(k, j))) == at(m, add(b, indexOf(k, j)));
+  law keepsWrittenOther(m: Mem, a: N, n: N, b: N, k: N, l: Live(m, a, n), r: Live(m, b, k),
+      diff: a == b -> Never, i: Offset(n), x: N): Live(update(m, a, n, i, x), b, k);
+  law stillMarked(p: N, m: Mem, j: N, a: N, n: N, x: N, y: N, e: at(m, j) == Here(Mark(a, n, y))):
+      (z: N, at(paint(m, p, 1, Mark(a, n, x)), j) == Here(Mark(a, n, z)));
+  law keepsWritten(m: Mem, a: N, n: N, l: Live(m, a, n), i: Offset(n), x: N):
+      Live(update(m, a, n, i, x), a, n);
+
+  // Observable consequences for a client, including the state and tickets returned.
+  law known(id: Id, t: State(id), m: Mem, a: N, n: N, q: Key(id, a, n), i: Offset(n), h: Holds(id, t, m),
+      x: N, e: word(at(m, add(a, indexOf(n, i)))) == x): read(id, t, a, n, q, i) == Back(id, a, n, t, q, x);
+  law readBack(id: Id, s: State(id), m: Mem, a: N, n: N, q: Key(id, a, n), i: Offset(n), x: N,
+      h: Holds(id, s, m), l: Live(m, a, n)):
+      (t: State(id), write(id, s, a, n, q, i, x) == Back(id, a, n, t, q, x),
+       read(id, t, a, n, q, i) == Back(id, a, n, t, q, x));
+  law isolated(id: Id, s: State(id), m: Mem, a: N, n: N, b: N, k: N, q: Key(id, a, n), z: Key(id, b, k),
+      i: Offset(n), x: N, j: Offset(k), h: Holds(id, s, m), l: Live(m, a, n), r: Live(m, b, k),
+      diff: a == b -> Never):
+      (t: State(id), y: N, write(id, s, a, n, q, i, x) == Back(id, a, n, t, q, x),
+       read(id, s, b, k, z, j) == Back(id, b, k, s, z, y), read(id, t, b, k, z, j) == Back(id, b, k, t, z, y));
+
+  // The converse of granted. No fitting address means failure with no change.
+  law exhausted(id: Id, m: Mem, n: N, g: Grant(id, n), h: Step(id, m, n, g),
+      no: (a: N) -> fits(m, a, n) == No): (t: State(id), g == Full(id, n, t), Holds(id, t, m));
+  law fresh(m: Mem, a: N, n: N, b: N, k: N, ok: fits(m, a, n) == Yes, l: Live(m, b, k),
+      eq: a == b): Never;
+
+  // Non-vacuity. The very first request can force a grant, and two
+  // different writes with the same ticket must give distinguishable states.
+  fn success(id: Id, n: N, g: Grant(id, n)): Bit {
+    match g {
+      Full(id, j, t) => match close(id, t) { Done => No; };
+      Got(id, j, t, a, k) => match close(id, free(id, t, a, j, k)) { Done => Yes; };
+    }
+  }
+  law conflict(id: Id, n: N, g: Grant(id, n), u: State(id), a: N, q: Key(id, a, n), t: State(id),
+      p: g == Got(id, n, u, a, q), r: g == Full(id, n, t)): Never;
+  law forced(id: Id, s: State(id), h: Holds(id, s, blanks(1, End)), t: State(id),
+      fail: alloc(id, s, 0) == Full(id, 0, t)): Never;
+  law firstRequest(pair: (id: Id, State(id)), h: Start(1, pair)):
+      (id: Id, s: State(id), pair == (id, s), (t: State(id)) -> alloc(id, s, 0) == Full(id, 0, t) -> Never);
+  law notAlwaysFull:
+      (id: Id, s: State(id), init(1) == (id, s), (t: State(id)) -> alloc(id, s, 0) == Full(id, 0, t) -> Never);
+  fn result(id: Id, a: N, n: N, w: IO(id, a, n)): N {
+    match w { Back(id, b, j, s, q, x) => match close(id, free(id, s, b, j, q)) { Done => x; }; }
+  }
+  law unit(d: Unit): d == Done;
+  law decode(id: Id, a: N, n: N, q: Key(id, a, n), u: State(id), w: IO(id, a, n), x: N,
+      p: w == Back(id, a, n, u, q, x)): result(id, a, n, w) == x;
+  law disagree(id: Id, a: N, n: N, q: Key(id, a, n), u: State(id), w: IO(id, a, n),
+      p: w == Back(id, a, n, u, q, 0), r: w == Back(id, a, n, u, q, 1)): Never;
+  law transfer(id: Id, u: State(id), v: State(id), eq: u == v, m: Mem, h: Holds(id, v, m)):
+      Holds(id, u, m);
+  law distinctWrites(id: Id, m: Mem, a: N, n: N, q: Key(id, a, n), i: Offset(n), l: Live(m, a, n),
+      u: State(id), v: State(id), left: Holds(id, u, update(m, a, n, i, 0)),
+      right: Holds(id, v, update(m, a, n, i, 1)), eq: u == v): Never;
+  law remembers(id: Id, s: State(id), m: Mem, a: N, n: N, q: Key(id, a, n), i: Offset(n), h: Holds(id, s, m), l: Live(m, a, n)):
+      (u: State(id), v: State(id), write(id, s, a, n, q, i, 0) == Back(id, a, n, u, q, 0),
+       write(id, s, a, n, q, i, 1) == Back(id, a, n, v, q, 1), u == v -> Never);
+}
+
+Proof ByLaws : Laws {
+  use Allocator;
   law unpack(m: Mem, a: N, n: N, l: Live(m, a, n)):
       (i: Offset(n)) -> (x: N, at(m, add(a, indexOf(n, i))) == Here(Mark(a, n, x))) {
     match l { Block(_, _, _, f) => f; }
@@ -24,7 +163,6 @@ Library Laws {
     let (x, e) = cell(m, a, n, l, i);
     inside(m, add(a, indexOf(n, i)), Mark(a, n, x), e)
   }
-  // If two live intervals share even one address, they are the same block.
   law disjoint(m: Mem, a: N, n: N, b: N, k: N, l: Live(m, a, n), r: Live(m, b, k),
       i: Offset(n), j: Offset(k), eq: add(a, indexOf(n, i)) == add(b, indexOf(k, j))):
       (a == b, n == k) {
@@ -33,7 +171,6 @@ Library Laws {
     let same: Here(Mark(a, n, x)) == Here(Mark(b, k, y)) = { rewrite <- u; rewrite eq; v };
     match same { refl => (refl, refl); }
   }
-
   law emptySize(k: N): capacity(blanks(k, End)) == k {
     match k { 0 => refl; S(j) => rewrite emptySize(j); refl; }
   }
@@ -45,7 +182,6 @@ Library Laws {
     match a { 0 => fillSize(len, m, c); S(j) => match m { End => refl;
       Next(d, t) => rewrite fixed(j, t, len, c); refl; }; }
   }
-
   law clearPrefix(n: N, i: Offset(n), m: Mem, ok: prefix(m, n) == Yes):
       at(m, indexOf(n, i)) == Here(Free) {
     match i {
@@ -77,7 +213,6 @@ Library Laws {
       (0, painted(a, m, n, i, Mark(a, n, 0), Free, clear(a, m, n, i, ok)))
     })
   }
-
   law allFree(n: N, m: Mem, f: (i: Offset(n)) -> at(m, indexOf(n, i)) == Here(Free)):
       prefix(m, n) == Yes {
     match n {
@@ -107,14 +242,12 @@ Library Laws {
       Failure(id, _, _, t, no, u) => let bad: No == Yes = { rewrite <- no(b); ok }; match bad { };
     }
   }
-  // Any adequate interval forces success. Policy may choose another interval.
   law again(id: Id, s: State(id), m: Mem, a: N, n: N, k: Key(id, a, n), h: Holds(id, s, m), l: Live(m, a, n)):
       (t: State(id), b: N, q: Key(id, b, n), alloc(id, free(id, s, a, n, k), n) == Got(id, n, t, b, q),
        Holds(id, t, reserve(release(m, a, n), b, n)), Live(reserve(release(m, a, n), b, n), b, n)) {
     granted(id, release(m, a, n), n, alloc(id, free(id, s, a, n, k), n),
       allocates(id, free(id, s, a, n, k), release(m, a, n), n, frees(id, s, m, a, n, k, h)), a, reusable(m, a, n, l))
   }
-
   law undoFill(n: N, m: Mem, c: Cell, ok: prefix(m, n) == Yes):
       fill(fill(m, S(n), c), S(n), Free) == m {
     match n {
@@ -131,7 +264,6 @@ Library Laws {
   }
   law undo(m: Mem, a: N, n: N, ok: fits(m, a, n) == Yes):
       release(reserve(m, a, n), a, n) == m { undoPaint(a, m, n, Mark(a, n, 0), ok) }
-
   law lift(a: N, b: N, e: a == b): S(a) == S(b) { rewrite e; refl }
   law fillOutside(n: N, m: Mem, c: Cell, j: N,
       avoid: (i: Offset(n)) -> indexOf(n, i) == j -> Never):
@@ -184,7 +316,6 @@ Library Laws {
       diff: a == b -> Never): Live(release(m, a, n), b, k) {
     retained(m, release(m, a, n), b, k, r, fn(j) { freeOther(m, a, n, b, k, l, r, diff, j) })
   }
-
   law zero(a: N): add(a, 0) == a { match a { 0 => refl; S(j) => rewrite zero(j); refl; } }
   law changed(a: N, m: Mem, c: Cell, d: Cell, e: at(m, a) == Here(d)):
       at(paint(m, a, 1, c), a) == Here(c) {
@@ -228,8 +359,6 @@ Library Laws {
       stillMarked(add(a, indexOf(n, i)), m, add(a, indexOf(n, j)), a, n, x, y, e)
     })
   }
-
-  // Observable consequences for a client, including the state and tickets returned.
   law known(id: Id, t: State(id), m: Mem, a: N, n: N, q: Key(id, a, n), i: Offset(n), h: Holds(id, t, m),
       x: N, e: word(at(m, add(a, indexOf(n, i)))) == x): read(id, t, a, n, q, i) == Back(id, a, n, t, q, x) {
     rewrite <- e; reads(id, t, m, a, n, q, i, h)
@@ -251,8 +380,6 @@ Library Laws {
       known(id, t, update(m, a, n, i, x), b, k, z, j, u, word(at(m, add(b, indexOf(k, j)))),
         { rewrite writeOther(m, a, n, b, k, l, r, diff, i, x, j); refl }))
   }
-
-  // The converse of granted. No fitting address means failure with no change.
   law exhausted(id: Id, m: Mem, n: N, g: Grant(id, n), h: Step(id, m, n, g),
       no: (a: N) -> fits(m, a, n) == No): (t: State(id), g == Full(id, n, t), Holds(id, t, m)) {
     match h {
@@ -266,15 +393,6 @@ Library Laws {
     let f: at(m, add(a, 0)) == Here(Free) = clear(a, m, n, First(n), ok);
     let bad: Here(Free) == Here(Mark(b, k, x)) = { rewrite <- f; rewrite eq; e };
     match bad { }
-  }
-
-  // Non-vacuity. The very first request can force a grant, and two
-  // different writes with the same ticket must give distinguishable states.
-  fn success(id: Id, n: N, g: Grant(id, n)): Bit {
-    match g {
-      Full(id, j, t) => match close(id, t) { Done => No; };
-      Got(id, j, t, a, k) => match close(id, free(id, t, a, j, k)) { Done => Yes; };
-    }
   }
   law conflict(id: Id, n: N, g: Grant(id, n), u: State(id), a: N, q: Key(id, a, n), t: State(id),
       p: g == Got(id, n, u, a, q), r: g == Full(id, n, t)): Never {
@@ -296,9 +414,6 @@ Library Laws {
   law notAlwaysFull:
       (id: Id, s: State(id), init(1) == (id, s), (t: State(id)) -> alloc(id, s, 0) == Full(id, 0, t) -> Never) {
     firstRequest(init(1), starts(1))
-  }
-  fn result(id: Id, a: N, n: N, w: IO(id, a, n)): N {
-    match w { Back(id, b, j, s, q, x) => match close(id, free(id, s, b, j, q)) { Done => x; }; }
   }
   law unit(d: Unit): d == Done { match d { Done => refl; } }
   law decode(id: Id, a: N, n: N, q: Key(id, a, n), u: State(id), w: IO(id, a, n), x: N,

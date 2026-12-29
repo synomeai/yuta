@@ -1,6 +1,6 @@
 // Numbers of the machine. Everything here is written with digits; a machine may
 // have a faster way, but these are what they mean.
-Library Word {
+Spec Word {
   data Bit { 0; 1; }
   data Byte { B(Bit, Bit, Bit, Bit, Bit, Bit, Bit, Bit) = 0; }
   data U64 { U64(Byte, Byte, Byte, Byte, Byte, Byte, Byte, Byte) = 0; }

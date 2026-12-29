@@ -21,6 +21,6 @@ def silent():
 def closure():
     for v in ['','once ','ghost ','erase ','index ']:
         for w in ['','once ','ghost ','erase ','index ']:
-            yield (v,w),'Library Q { data N { Z; } fn id('+w+'e:Z == Z): Z == Z { e } fn go('+v+'e:Z == Z): N { rewrite id(e); Z } }'
+            yield (v,w),'Spec Q { data N { Z; } fn id('+w+'e:Z == Z): Z == Z { e } fn go('+v+'e:Z == Z): N { rewrite id(e); Z } }'
 if __name__=='__main__':
     for tag,xs in [('silent',silent()),('ix',ix()),('hidden',hidden()),('closure',closure())]:runset(tag,list(xs))

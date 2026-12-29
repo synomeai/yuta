@@ -1,4 +1,4 @@
-Library Once {
+Spec Once {
   use Word;
   data Bit { Zero; One; }
   data N { 0; S(N) = 1; }

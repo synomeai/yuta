@@ -1,4 +1,4 @@
-Library Base { data Bit { Off; On; } }
+Spec Base { data Bit { Off; On; } }
 Spec Old { use Base; data Key { A; B; } data S;
   fn start: S; fn put(s: S, x: Key): S; fn see(s: S): Bit;
   data Kept(s: S); law begins: Kept(start);
@@ -35,6 +35,6 @@ Proof P : Exchange(M) {
   law puts(s,t,r,x,y,h) { match h { Shared => Pair; } }
   law sees(s,t,r) { match r { Pair => refl; } }
 }
-Library Client { use Exchange;
+Spec Client { use Exchange;
   fn both: (Bit,Bit) { let s = put(start,B); (see(s),see2(move(s))) }
 }

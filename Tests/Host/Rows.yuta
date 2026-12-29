@@ -1,5 +1,5 @@
 // Recursions on bytes, for Tests/rows.py.
-Library Main {
+Spec Main {
   use Word; use Bytes;
   fn sum(a: Bytes, s: U64): U64 { match a { End => s; More(x, r) => sum(r, add(s, U64(0, 0, 0, 0, 0, 0, 0, x))); } }
   fn flips(a: Bytes): Bytes { match a { End => End; More(x, r) => More(flipByte(x), flips(r)); } }

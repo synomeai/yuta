@@ -1,4 +1,4 @@
-Library M {
+Spec M {
   data N { Z; }
   type R { E; }
   fn f(r:R):N { match r { E => Z; E => g(E); } }

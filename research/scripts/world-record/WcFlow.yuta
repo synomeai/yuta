@@ -1,10 +1,28 @@
-Library Totals {
+Spec Totals {
   use Word; use Bytes; use Count; use Wanted;
   // One byte contributes at most one to each counter. Slide this
   // contribution through the fold, leaving its inside flag untouched.
   fn bump(c: Count, u: Bit, v: Bit): Count {
     match c { Count(l, w, n, i) => Count(one(l, u), one(w, v), add(n, 1), i); }
   }
+  law commute(c: Count, b: Byte, u: Bit, v: Bit):
+      see(bump(c, u, v), b) == bump(see(c, b), u, v);
+  law slide(r: Bytes, c: Count, u: Bit, v: Bit): count(r, bump(c, u, v)) == bump(count(r, c), u, v);
+  fn init(i: Bit): Count { Count(0, 0, 0, i) }
+  fn invalid(x: Bit, y: Bit): Bit { match x { 0 => 0; 1 => y; } }
+  law flags(b: Byte): (space(b) == flipBit(letters(b)), line(b) == newline(b),
+      invalid(letters(b), newline(b)) == 0);
+  law first(b: Byte, i: Bit, l: U64, w: U64, n: U64):
+      see(Count(l, w, n, i), b) == bump(Count(l, w, n, letters(b)), newline(b), begins(i, b));
+  fn inside(r: Bytes, i: Bit): Bit { match r { End => i; More(b, q) => inside(q, letters(b)); } }
+  law total(r: Bytes, i: Bit): count(r, init(i)) == Count(lines(r), words(i, r), size(r), inside(r, i));
+}
+
+Proof ByTotals : Totals {
+  use Word;
+  use Bytes;
+  use Count;
+  use Wanted;
   law commute(c: Count, b: Byte, u: Bit, v: Bit):
       see(bump(c, u, v), b) == bump(see(c, b), u, v) {
     match c { Count(l, w, n, i) => match space(b) {
@@ -18,8 +36,6 @@ Library Totals {
       More(b, q) => rewrite commute(c, b, u, v); slide(q, see(c, b), u, v);
     }
   }
-  fn init(i: Bit): Count { Count(0, 0, 0, i) }
-  fn invalid(x: Bit, y: Bit): Bit { match x { 0 => 0; 1 => y; } }
   law flags(b: Byte): (space(b) == flipBit(letters(b)), line(b) == newline(b),
       invalid(letters(b), newline(b)) == 0) {
     match b {
@@ -37,7 +53,6 @@ Library Totals {
       1 => rewrite g; match i { 0 => refl; 1 => refl; };
     }
   }
-  fn inside(r: Bytes, i: Bit): Bit { match r { End => i; More(b, q) => inside(q, letters(b)); } }
   law total(r: Bytes, i: Bit): count(r, init(i)) == Count(lines(r), words(i, r), size(r), inside(r, i)) {
     match r {
       End => refl;

@@ -1,6 +1,6 @@
 // grep -F に頼むこと。入力を行に分け、`arg` のある行だけを順に並べる。
 // 0 はあった、1 はなかった(どちらも、出力は書けた)。2 は失敗して元のまま、3 はわからない。
-Library Wanted {
+Spec Wanted {
   use Word; use Bytes; use System;
   data Lines { Done; Line(Bytes, Lines); }
   fn newline(x: Byte): Bit { match x { 10 => 1; _ => 0; } }
@@ -27,6 +27,16 @@ Library Wanted {
   fn kept: Byte { 2 }
   fn unsure: Byte { 3 }
   // 3つの番号は、どの入力でも見分けられる。
+  law apart(arg: Bytes, read: Bytes):
+    (differ(code(arg, read), kept) == 1, (differ(code(arg, read), unsure) == 1, differ(kept, unsure) == 1));
+  law each(p: Bytes, ls: Lines):
+    (differ(found(p, ls), kept) == 1, (differ(found(p, ls), unsure) == 1, differ(kept, unsure) == 1));
+}
+
+Proof ByWanted : Wanted {
+  use Word;
+  use Bytes;
+  use System;
   law apart(arg: Bytes, read: Bytes):
     (differ(code(arg, read), kept) == 1, (differ(code(arg, read), unsure) == 1, differ(kept, unsure) == 1)) { each(arg, lines(read)) }
   law each(p: Bytes, ls: Lines):

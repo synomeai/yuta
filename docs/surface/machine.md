@@ -78,7 +78,7 @@ fn round(c: Count): Round[Request, Reply, Count, Exit] {
 
 ## 言語への要望
 
-- 2つの Library に同じ名前があると、どちらも使えない(`Count.next` と `Talk.next`)。`Talk.next` のように書きたい。
+- 2つの Spec に同じ名前があると、どちらも使えない(`Count.next` と `Talk.next`)。`Talk.next` のように書きたい。
 - 型に短い名前を付けられず、`Talk[Request, Reply, After[Seen, Exit]]` を何度も書く。
 - 文字を `10` や `48` と書く。`'\n'` や `"..."` を、数と同じ「型から決まる短い書き方」にできる。
 - 桁ごとに同じ行を8回書く。

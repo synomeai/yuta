@@ -92,8 +92,6 @@ inductive Refusal where
   | needsItself (f : String)
   /-- The kernel does not take the declaration `f`. -/
   | kernel (f : String) (why : Reason)
-  /-- `f` fills a law that functions may use, and does not count its uses. -/
-  | uncounted (f : String)
   /-- The kernel does not take the type of `what`, which has no body yet. -/
   | untyped (what : String) (why : Reason)
   /-- The declaration `f` of a part, with what fills its holes in their places. -/
@@ -118,7 +116,6 @@ def Refusal.show : Refusal → String
   | .kernel f why => refused f why
   | .untyped what why => s!"the type of {what} does not hold together here: {why.show.take 400}"
   | .unfit f why => s!"{f} does not fit what fills its holes: {refused f why}"
-  | .uncounted f => s!"{f} fills a law that functions may use, so its proof must count every use; {miscounted f}"
   | .at_ p r => s!"{p.show}: {r.show}"
   | .filling what r => s!"what fills {what} does not work at these types: {r.show}"
 
@@ -133,7 +130,7 @@ def core : Refusal → Refusal
 def noResult (r : Refusal) : Bool := r.core matches .notSmaller .. | .needsItself _
 
 /-- Values are not used as declared. -/
-def usage (r : Refusal) : Bool := r.core matches .kernel _ .usage | .uncounted _
+def usage (r : Refusal) : Bool := r.core matches .kernel _ .usage
 
 end Refusal
 
@@ -448,6 +445,10 @@ structure World where
   rest : Option World := none
   made : Std.HashMap String Made := {}
   taken : Renaming := {}
+  /-- 今の宣言の型や本体を読む途中で具体化した関数。 -/
+  calls : List String := []
+  /-- 計算後の項から消えても、原文の再読には同じ具体化が要る。 -/
+  readDeps : Std.HashMap String (List String) := {}
   /-- The short forms, by where they are written. -/
   shorts : Std.HashMap Pos Short := {}
   /-- For each `rewrite`, by where it is written, a goal that it left as it was.
@@ -1041,6 +1042,6 @@ def World.telling (w : World) (what : String) (t : Expr) : Option String :=
   let t := OneContext.Many.erase t
   let found := w.env.globals.find? fun g =>
     (w.fns.lookup (g.name.splitOn "[").head!).any (·.decl.law) && anyGlobal (· == g.name) t && !w.silent g.binding.ty
-  found.map fun g => s!"{what} uses the law {short g.name}, which gives a value: another proof could give another one. Only an equation can be used from a law; write {short g.name} with fn to use what it gives"
+  found.map fun g => s!"{what} uses the law {short g.name}, which gives a value. For a fact needed by a function, write {short g.name} with fn to use what it gives"
 
 end Surface

@@ -2,7 +2,7 @@ from run import *
 def source(n,fixed=True,end='refl'):
     typ='W(Z)' if fixed else 'W(a)'
     args=','.join(f'w{j}:{typ}' for j in range(n))
-    return ('Library M { data N { Z; } data W(i:N) { K(index n:N):W(n); } fn f(a:N,'+
+    return ('Spec M { data N { Z; } data W(i:N) { K(index n:N):W(n); } fn f(a:N,'+
         args+'):N { '+''.join(f'match w{j} {{ K(_) => ' for j in range(n))+end+'; }'*n+' } }')
 if __name__=='__main__':
     for n in [6,8,10,12,14,16]:

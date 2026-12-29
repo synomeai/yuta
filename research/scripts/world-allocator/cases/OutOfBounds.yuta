@@ -1,4 +1,4 @@
-Library OutOfBounds {
+Spec OutOfBounds {
   use Allocator;
   fn bad(s: State, a: N, k: Key(a, 0)): IO(a, 0) {
     read(s, a, 0, k, Later(0, First(0)))

@@ -5,7 +5,7 @@ open Surface UK2
 
 namespace HintTests
 
-def pre := "Library M {
+def pre := "Spec M {
   data N { Z; S; }
   data At(f: N -> N -> N) { Here(index g: N -> N -> N, N): At(g); }
   fn ident(x: N): N { x }
@@ -19,7 +19,7 @@ def pre := "Library M {
   fn right: At(special) { Here(special, S) }
 "
 
-def program (b : String) : String := "Library M {
+def program (b : String) : String := "Spec M {
   data N { Z; S; }
   fn test: N -> N -> N { " ++ b ++ " }
   fn observe: N { test(Z)(S) }
@@ -64,7 +64,7 @@ def swap (name s t : String) (different := true) : IO Unit := do
   check (name ++ " swap") ms k (!different)
   check (name ++ " swap with source hints") ms {k with world := {k.world with hints := b.world.hints}} (!different)
 
-def basic := "Library M {
+def basic := "Spec M {
   data N { Z; S; }
   data E {}
   fn dead: E -> N { fn(x) { match x {} } }
@@ -168,7 +168,7 @@ def scopes : IO Unit := do
     ("recursive", "data L { E; C(L); }
       fn f(l: L): N -> N { match l { E => fn(x) { Z }; C(r) => fn(x) { match x { Z => f(r)(S); S => S; } }; } }")]
   for (label,body) in samples do
-    let ms ← parsed ("Library M { data N { Z; S; } " ++ body ++ " }")
+    let ms ← parsed ("Spec M { data N { Z; S; } " ++ body ++ " }")
     match build ms with
     | .error e => throw (IO.userError s!"{label} build: {e}")
     | .ok b =>
@@ -183,18 +183,18 @@ def scopes : IO Unit := do
       if label == "instances" then
         if (Reread.everythingWith {Reread.Tables.ofBuilt b with trials := []} ms b).isOk then
           throw (IO.userError "missing trial hint")
-  let (captured,cap) ← own "Library M { data N { Z; S; }
+  let (captured,cap) ← own "Spec M { data N { Z; S; }
     fn pick(a: N, b: N): N -> N { fn(x) { match x { Z => a; S => b; } } }
     fn observe: N { pick(Z,S)(Z) }
   }"
   check "reversed captures" captured (change cap "pick" fun h => {h with slots := h.slots.reverse}) false
-  let (_linked,placed) ← own "Spec A { data X; fn give: X; } Impl I : A { data X { One; } fn give { One } }\n    Library Client { use A; data N { Z; S; } fn f: N -> X { fn(x) { match x { Z => give; S => give; } } } }"
+  let (_linked,placed) ← own "Spec A { data X; fn give: X; } Impl I : A { data X { One; } fn give { One } }\n    Spec Client { use A; data N { Z; S; } fn f: N -> X { fn(x) { match x { Z => give; S => give; } } } }"
   IO.println s!"linked parts={placed.parts.length} names={placed.world.hints.map LambdaHint.owner}"
   unless placed.parts.length == 2 && placed.world.hints.any (fun h =>
       h.owner == "Client.f" && namesFamily "I.X" h.type && anyGlobal (· == "I.give") h.term) do
     throw (IO.userError "linked hint did not follow the filler")
 
-  let ms ← parsed "Library M { data N { Z; S; }
+  let ms ← parsed "Spec M { data N { Z; S; }
     fn f: N -> N { fn(x) { match x { Z => ?hole; S => S; } } } }"
   let (found,_) ← IO.ofExcept (fillHoles ms)
   if found.isEmpty then throw (IO.userError "no fill")

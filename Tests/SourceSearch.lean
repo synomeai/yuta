@@ -168,10 +168,10 @@ def function (fs mates : List Fun) (f : Fun) : G String := do
 The last two call each other. -/
 def program : G String := do
   let any := [Kind.n,.l,.n,.l,.b,.pair .n .l]
-  let mut out := "Library A { data N { Z; S(N); } data B { T; F; } data L { E; C(N, L); } "
+  let mut out := "Spec A { data N { Z; S(N); } data B { T; F; } data L { E; C(N, L); } "
   let f ← signature "f" any
   let g ← signature "g" any
-  out := out ++ s!"{← function [] [f] f} {← function [f] [g] g} }\nLibrary M \{ use A; "
+  out := out ++ s!"{← function [] [f] f} {← function [f] [g] g} }\nSpec M \{ use A; "
   let g ← signature "g" any
   let h ← signature "h" any
   out := out ++ s!"{← function [f] [g] g} {← function [f,g] [h] h} "
@@ -216,7 +216,7 @@ def parts : G String := do
     return (⟨name,first::.t::more,out⟩ : Fun)
   let u ← any "u"
   let v ← any "v"
-  let mut out := "Library A { data N { Z; S(N); } data B { T; F; } data L { E; C(N, L); } data P[Any] { O; W(Any, P[Any]); } "
+  let mut out := "Spec A { data N { Z; S(N); } data B { T; F; } data L { E; C(N, L); } data P[Any] { O; W(Any, P[Any]); } "
   let us := uses u [.t,.n,.p .t]
   out := out ++ s!"{← function [] [u] u} {← function us [v] v} }\n"
   let make : Fun := ⟨"make",[.n],.h⟩
@@ -237,7 +237,7 @@ def parts : G String := do
   let f ← sign "f" every every every
   let g ← sign "g" every every every
   let w ← any "w"
-  return out ++ s!"{filled} }\nLibrary M \{ use A; use Q; {← function tools [f] f} {← function (tools++[f]) [g] g} {← function (tools ++ uses u [.t] ++ uses v [.t]) [w] w} {client} }"
+  return out ++ s!"{filled} }\nSpec M \{ use A; use Q; {← function tools [f] f} {← function (tools++[f]) [g] g} {← function (tools ++ uses u [.t] ++ uses v [.t]) [w] w} {client} }"
 
 structure Tally where
   made : Nat := 0
@@ -259,7 +259,7 @@ def equations (src : String) (all : List Module) : List (String × Bool) := Id.r
     return (", ".intercalate (← vs.mapM SourceMeaning.text),← SourceMeaning.text v)
   let some (xs,v) := made[made.length/2]? | return []
   let other := (made.find? (·.2 != v)).map (·.2)
-  let whole := fun v => s!"{src}\nLibrary P \{ use M; law same: h({xs}) == {v} \{ refl } }"
+  let whole := fun v => s!"{src}\nSpec P \{ use M; } Proof ByP : P \{ use M; law same: h({xs}) == {v} \{ refl } }"
   return (whole v,true) :: (other.map (whole ·,false)).toList
 
 def holds (src : String) : Bool := Except.isOk do
@@ -321,7 +321,7 @@ def lexProgram : G (String × String × Bool × Bool) := do
   let branch := fun v => inc extra (call v "k")
   let middle := if depth == 2 then s!"S(Z) => {go}; " else ""
   let src := fun v =>
-    s!"Library M \{ data N \{ Z; S(N); } data L \{ E; C(N, L); }
+    s!"Spec M \{ data N \{ Z; S(N); } data L \{ E; C(N, L); }
       fn f({params}): N \{ match a \{ {zero} => {base}; {step} => match b \{
         Z => {go}; {middle}{inc depth "k"} => {branch v}; }; } } }"
   return (src same,src "j",list,depth == 2)
@@ -369,7 +369,7 @@ def nestedProgram : G (String × String × Bool × Bool) := do
   let flip ← chance 2
   let src := fun x =>
     let bit := if flip then s!"match {x} \{ T => F; F => T; }" else x
-    s!"Library M \{ data I \{ {z}; {s}(I); } data B \{ T; F; }
+    s!"Spec M \{ data I \{ {z}; {s}(I); } data B \{ T; F; }
       {decl} V(n: I) \{ {e}: V({z}); {c}(index n: I, B, V(n)): V({s}(n)); }
       fn f(index n: I, v: V({len})): (B, V(n)) \{ match v \{ {pat} => ({bit}, r); } } }"
   return (src fields[i]!,src fields[(i+1)%depth]!,linear,deep)

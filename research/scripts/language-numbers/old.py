@@ -8,7 +8,7 @@ exec(f.read_text().split('with concurrent.futures.ThreadPoolExecutor')[0],ns)
 cases=[]
 for kind in ['ACCEPTED','REFUSED']:
     for name,prog,*_ in ns[kind]:
-        src=prog if prog.startswith(('Spec','Library')) else 'Library M {\n%s\n%s\n}'%(ns['BASE'],prog)
+        src=prog if prog.startswith(('Spec','Proof')) else 'Spec M {\n%s\n%s\n}'%(ns['BASE'],prog)
         cases.append((name,src))
 copy('MN')
 src=work/'Old.lean'

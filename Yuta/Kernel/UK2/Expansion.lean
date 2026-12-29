@@ -30,6 +30,24 @@ def expand (defs : List (String × Expr)) : Expr → Expr
   | .elim k p m bs x =>
     (step (.elim k p m bs x)).isNone && normal allowGlobals m && (bs.map (normal allowGlobals)).all id && normal allowGlobals x
 
+/-- Check the fields and branches without building a list of booleans. -/
+@[specialize allowGlobals] def normalAll (allowGlobals : Bool) : Expr → Bool
+  | .global _ => allowGlobals
+  | .var _ | .univ _ => true
+  | .pi _ _ a b | .lam _ _ a b | .sigma _ _ a b => normalAll allowGlobals a && normalAll allowGlobals b
+  | .app f x => (step (.app f x)).isNone && normalAll allowGlobals f && normalAll allowGlobals x
+  | .pack a x y => normalAll allowGlobals a && normalAll allowGlobals x && normalAll allowGlobals y
+  | .split x m t => (step (.split x m t)).isNone && normalAll allowGlobals x && normalAll allowGlobals m && normalAll allowGlobals t
+  | .intro _ _ xs | .fam _ xs => xs.all (normalAll allowGlobals)
+  | .elim k p m bs x =>
+    (step (.elim k p m bs x)).isNone && normalAll allowGlobals m && bs.all (normalAll allowGlobals) && normalAll allowGlobals x
+
+@[csimp] theorem normalAll_eq : @normal = @normalAll := by
+  funext g t
+  induction t using Expr.rec
+    (motive_2 := fun xs => (xs.map (normal g)).all id = xs.all (normalAll g)) <;>
+    first | rfl | simp_all only [normal, normalAll, List.map_cons, List.all_cons, id_eq]
+
 theorem headStable {allowGlobals} (t : Expr) (h : normal allowGlobals t = true) : step t = none := by
   cases t <;> try rfl
   all_goals simp [normal] at h

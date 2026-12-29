@@ -4,7 +4,7 @@ open Surface Surface.Reread
 
 namespace Right.EtaGap
 
-def program (b : String) : String := "Library M {
+def program (b : String) : String := "Spec M {
   data N { Z; S; }
   fn test: N -> N -> N { " ++ b ++ " }
   fn observe: N { test(Z)(S) }

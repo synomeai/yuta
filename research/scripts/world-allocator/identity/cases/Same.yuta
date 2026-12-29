@@ -1,4 +1,4 @@
-Library Same {
+Spec Same {
   use Mini;
   fn cross(c: N): Unit {
     let (h, s) = init(c);

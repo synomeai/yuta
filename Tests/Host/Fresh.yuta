@@ -1,4 +1,4 @@
-Library Fresh {
+Spec Fresh {
   use Word; use Bytes; use Row;
   data Factory { F(Bytes -> Row); }
   fn create(a: Bytes): Row { fill(a, Stop) }

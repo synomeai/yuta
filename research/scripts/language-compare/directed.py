@@ -30,7 +30,7 @@ def cases(folder):
 
     # A Proof that operations drops can still trip the namespace guard.
     a.write_text("Spec S { data B { A; Z; } fn f: B; }")
-    b.write_text("Library P { } Spec S { data B { A; Z; } fn f: B; law l: f == Z; }")
+    b.write_text("Spec P { } Spec S { data B { A; Z; } fn f: B; law l: f == Z; }")
     i.write_text("Impl I : S { fn f { A } }")
     p.write_text("Proof P : S { }")
     assert guards() == "meant=true, alike=true"

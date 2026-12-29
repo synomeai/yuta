@@ -21,8 +21,8 @@ tests=load_part('Tests/one_limits.py','def call(')
 for good in [True,False]:
     for name,t,*rest in tests['ACCEPTED' if good else 'REFUSED']:
         if name=='shared normal forms': continue  # compare smaller depths below
-        if not t.startswith(('Spec','Library')):
-            t='Library M {\n'+tests['BASE']+'\n'+t+'\n}'
+        if not t.startswith(('Spec','Proof')):
+            t='Spec M {\n'+tests['BASE']+'\n'+t+'\n}'
         run=rest[0] if good else rest[1:]
         code,out=source(t,*run)
         assert code==int(not good),(name,out)

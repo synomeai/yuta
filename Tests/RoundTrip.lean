@@ -116,7 +116,7 @@ def item (n : Nat) : G Item := do
     return .fn {pos := {}, name := ← one ["f","g'"], law := (← pick 2) == 0, tparams := ts, params := ← params n, out, body}
 
 def module (n : Nat) : G Module := do
-  let role ← one [Role.spec,.library,.impl,.proof]
+  let role ← one [Role.spec,.impl,.proof]
   let filled ← one ["S","S@2"]
   let for_ ← maybe (one ["I","J"])
   let of := if role == .impl || role == .proof then some filled else none

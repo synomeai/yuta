@@ -1,12 +1,23 @@
 // The types that the client puts in a box are its own.
-Library Client {
+Spec Client {
   use Box;
   data Bit { No; Yes; }
   type Coin { Coin(Bit); }
   fn flip(b: Bit): Bit { match b { No => Yes; Yes => No; } }
+  fn keep(c: Coin): (Box[Coin], Bit);
+  fn through(c: Coin): Coin;
+  fn deep(b: Bit): Bit { open(open(wrap(wrap(flip(b))))) }
+  law deep_flips(b: Bit): deep(b) == flip(b);
+}
+
+Impl ClientOps : Client {
+  use Box;
   fn keep(c: Coin): (Box[Coin], Bit) { (wrap(c), No) }
   fn through(c: Coin): Coin { open(wrap(c)) }
-  fn deep(b: Bit): Bit { open(open(wrap(wrap(flip(b))))) }
+}
+
+Proof ClientLaws : Client(ClientOps) {
+  use Box;
   law deep_flips(b: Bit): deep(b) == flip(b) {
     rewrite opens(wrap(flip(b)));
     rewrite opens(flip(b));

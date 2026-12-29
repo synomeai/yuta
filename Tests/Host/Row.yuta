@@ -1,5 +1,5 @@
 // Rows that are used once, written in place by the compiler.
-Library Row {
+Spec Row {
   use Word; use Bytes;
   // The same shape as Bytes, but used once.
   type Row { Stop; Then(Byte, Row); }

@@ -9,7 +9,7 @@ from bounded import EX
 
 def separate(path, library, name, helper, args, result, params, laws, proofs):
     src = (EX / path).read_text()
-    module = f'Library {library} {{'
+    module = f'Spec {library} {{'
     head = f'  fn {name}({args}): {result}'
     if src.count(module) != 1 or src.count(head + ' {') != 1:
         raise ValueError(f'expected one definition of {library}.{name}')

@@ -116,7 +116,9 @@ uses them, ask for them at the types that the program mentions. -/
 def withGeneric (w : World) (all : List Module) (m : Module) : World :=
   let types := (w.fns.flatMap fun (_,e) => e.tps.map (·.2)).foldl (fun ts t => if ts.any (·.show true == t.show true) then ts else ts ++ [t]) []
   let asks := w.fns.flatMap fun (k,e) =>
-    if e.decl.law && !e.decl.tparams.isEmpty && e.tps.isEmpty && declares all m (short k) == some k then
+    -- 仕様だけを使う証明では、型引数のない法則も初めて使うまで保留される。
+    if e.decl.law && e.tps.isEmpty && declares all m (short k) == some k &&
+        (!e.decl.tparams.isEmpty || (e.state matches .pending)) then
       ((e.decl.tparams.foldr (fun _ acc => types.flatMap fun t => acc.map (t :: ·)) [[]]).take 8).map ((k,·)) else []
   asks.foldl (fun w (k,ts) => match (demand {} k ts).run w with | .ok (_,w) => w | .error _ => w) w
 
@@ -302,10 +304,10 @@ where
 /-- `all` with the proofs of other laws left out. No type depends on them, and
 the contents of a hole may be checked while other holes are unknown (UK-H15).
 A law that refers back to the one with the hole stays, because the two must
-descend together. A Library is proved over what it uses alone: how that is
-filled, it does not see. -/
+descend together. -/
 private def around (m : Module) (law : String) (all : List Module) : List Module :=
-  let all := if m.role == .library then all.filter fun n => (visible all m).contains n.name else all
+  -- 別の仕様に対する候補が同時にあっても、補題は自分の組から見える仮定だけで探す。
+  let all := if m.role == .proof && m.via.isNone then beside all [m] else all
   let laws := all.flatMap fun m => m.items.filterMap fun | .fn f => if f.law then f.body.map fun b => (f.name,b.refs []) else none | _ => none
   let back := laws.foldl (fun seen _ => laws.foldl (fun seen (y,ys) =>
     if !seen.contains y && ys.any (seen.contains ·) then y::seen else seen) seen) [law]

@@ -1,5 +1,5 @@
 // Any order, any number of requests. This holds for every desk that keeps the laws.
-Library Promises {
+Spec Promises {
   use Loans;
   data Request { Lend(Book, Member); GiveBack(Book); }
   data History { Start; Then(History, Request); }
@@ -32,6 +32,36 @@ Library Promises {
     match h { Start => No; Then(g, r) => or(gives(r, b), returned(g, b)); }
   }
 
+  law steps(d: Desk, w: Kept(d), r: Request, b: Book): holder(step(d, r), b) == next(r, b, holder(d, b));
+
+  law keeps(d: Desk, w: Kept(d), r: Request): Kept(step(d, r));
+  law in_use(h: History): Kept(after(open, h));
+  law stays_refused(d: Desk, w: Kept(d), h: History, b: Book, k: Member, m: Member,
+      taken: holder(d, b) == Held(k), out: returned(h, b) == No):
+      lend(after(d, h), b, m) == Refused;
+
+  // The answer to a request, and the one that the earlier requests call for.
+  data Reply { WasLent; WasRefused; CameBack(Member); WasNotLent; }
+  fn about(r: Request): Book { match r { Lend(b, m) => b; GiveBack(b) => b; } }
+  fn reply(d: Desk, r: Request): Reply {
+    match r {
+      Lend(b, m) => match lend(d, b, m) { Lent(e) => WasLent; Refused => WasRefused; };
+      GiveBack(b) => match giveBack(d, b) { Returned(k, e) => CameBack(k); NotLent => WasNotLent; };
+    }
+  }
+  fn due(r: Request, now: Holder): Reply {
+    match r {
+      Lend(b, m) => match now { Nobody => WasLent; Held(k) => WasRefused; };
+      GiveBack(b) => match now { Nobody => WasNotLent; Held(k) => CameBack(k); };
+    }
+  }
+  law replies(h: History, r: Request): reply(after(open, h), r) == due(r, borrower(h, about(r)));
+  law until_returned(p: History, b: Book, m: Member, w: History, n: Member, out: returned(w, b) == No):
+      lend(after(after(open, Then(p, Lend(b, m))), w), b, n) == Refused;
+}
+
+Proof PromisesLaws : Promises {
+  use Loans;
   law steps(d: Desk, w: Kept(d), r: Request, b: Book): holder(step(d, r), b) == next(r, b, holder(d, b)) {
     match r {
       Lend(x, m) => match holder(d, x) as q {
@@ -64,7 +94,6 @@ Library Promises {
       };
     }
   }
-
   law keeps(d: Desk, w: Kept(d), r: Request): Kept(step(d, r)) {
     match r {
       Lend(x, m) => match holder(d, x) as q {
@@ -133,22 +162,6 @@ Library Promises {
       taken: holder(d, b) == Held(k), out: returned(h, b) == No):
       lend(after(d, h), b, m) == Refused {
     refuses(after(d, h), kept(d, w, h), b, m, k, stays(d, w, h, b, k, taken, out))
-  }
-
-  // The answer to a request, and the one that the earlier requests call for.
-  data Reply { WasLent; WasRefused; CameBack(Member); WasNotLent; }
-  fn about(r: Request): Book { match r { Lend(b, m) => b; GiveBack(b) => b; } }
-  fn reply(d: Desk, r: Request): Reply {
-    match r {
-      Lend(b, m) => match lend(d, b, m) { Lent(e) => WasLent; Refused => WasRefused; };
-      GiveBack(b) => match giveBack(d, b) { Returned(k, e) => CameBack(k); NotLent => WasNotLent; };
-    }
-  }
-  fn due(r: Request, now: Holder): Reply {
-    match r {
-      Lend(b, m) => match now { Nobody => WasLent; Held(k) => WasRefused; };
-      GiveBack(b) => match now { Nobody => WasNotLent; Held(k) => CameBack(k); };
-    }
   }
   law replies(h: History, r: Request): reply(after(open, h), r) == due(r, borrower(h, about(r))) {
     match r {

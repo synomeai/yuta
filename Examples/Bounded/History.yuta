@@ -1,6 +1,6 @@
 // What a user of any Bounded queue may rely on, over every sequence of requests.
 // Proved from the laws alone, so a new part does not touch this file.
-Library History {
+Spec History {
   use Bounded;
   data Log { Nil; Stored(Log); Rejected(Log, Page); Got(Log, Page); Vacant(Log); }
   data Ops { Start; Enqueue(Ops, Page); Dequeue(Ops); }
@@ -17,7 +17,7 @@ Library History {
   }
   fn log(r: Run): Log { match r { Run(s, h) => h; } }
 
-  fn fromNew(c: Capacity, p: Ops): Log { log(run(p, init(c))) }
+  fn fromNew(c: Capacity, p: Ops): Log;
 
   // The same requests on a plain list.
   data Model { Model(Pages, Log); }
@@ -41,6 +41,27 @@ Library History {
   data Along(n: Count, r: Run, m: Model) {
     Along(n: Count, s: State, xs: Pages, h: Log, Holds(n, s, xs)): Along(n, Run(s, h), Model(xs, h));
   }
+  law state(c: Capacity, p: Ops):
+      (s: State, xs: Pages, h: Log, run(p, init(c)) == Run(s, h), fifo(cap(c), p) == Model(xs, h), Holds(cap(c), s, xs));
+
+  // No page is lost: each one put in is still inside, or was handed back.
+  fn plus(a: Count, b: Count): Count { match b { 0 => a; S(k) => S(plus(a, k)); } }
+  fn issued(p: Ops): Count { match p { Start => 0; Enqueue(t, x) => S(issued(t)); Dequeue(t) => issued(t); } }
+  fn returned(h: Log): Count {
+    match h { Nil => 0; Stored(t) => returned(t); Vacant(t) => returned(t); Rejected(t, x) => S(returned(t)); Got(t, x) => S(returned(t)); }
+  }
+  fn total(m: Model): Count { match m { Model(xs, h) => plus(size(xs), returned(h)); } }
+  law resources(c: Capacity, p: Ops):
+      plus(size(inside(fifo(cap(c), p))), returned(log(run(p, init(c))))) == issued(p);
+}
+
+Impl HistoryOps : History {
+  use Bounded;
+  fn fromNew(c: Capacity, p: Ops): Log { log(run(p, init(c))) }
+}
+
+Proof HistoryLaws : History(HistoryOps) {
+  use Bounded;
   law enqueued(n: Count, r: Run, m: Model, x: Page, a: Along(n, r, m)): Along(n, enqueue(r, x), put(n, m, x)) {
     match a { Along(_, s, xs, h, k) => match less(size(xs), n) as f {
       Yes => let (t, e, j) = saves(n, s, xs, x, k, f); rewrite e; Along(n, t, cat(xs, First(x, None)), Stored(h), j);
@@ -76,14 +97,6 @@ Library History {
       (s: State, xs: Pages, h: Log, run(p, init(c)) == Run(s, h), fifo(cap(c), p) == Model(xs, h), Holds(cap(c), s, xs)) {
     seen(cap(c), run(p, init(c)), fifo(cap(c), p), follows(c, p))
   }
-
-  // No page is lost: each one put in is still inside, or was handed back.
-  fn plus(a: Count, b: Count): Count { match b { 0 => a; S(k) => S(plus(a, k)); } }
-  fn issued(p: Ops): Count { match p { Start => 0; Enqueue(t, x) => S(issued(t)); Dequeue(t) => issued(t); } }
-  fn returned(h: Log): Count {
-    match h { Nil => 0; Stored(t) => returned(t); Vacant(t) => returned(t); Rejected(t, x) => S(returned(t)); Got(t, x) => S(returned(t)); }
-  }
-  fn total(m: Model): Count { match m { Model(xs, h) => plus(size(xs), returned(h)); } }
   law resources(c: Capacity, p: Ops):
       plus(size(inside(fifo(cap(c), p))), returned(log(run(p, init(c))))) == issued(p) {
     rewrite history(c, p); rewrite <- split(fifo(cap(c), p)); balance(cap(c), p)
@@ -115,5 +128,4 @@ Library History {
       Dequeue(t) => rewrite get_total(fifo(n, t)); balance(n, t);
     }
   }
-
 }

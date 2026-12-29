@@ -7,4 +7,4 @@ Impl I : Q {
   data F[A] { K(A); }
   fn f(t) { t }
 }
-Library U { use Q; fn test:T { f(L) } }
+Spec U { use Q; fn test:T { f(L) } }

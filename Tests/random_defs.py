@@ -225,7 +225,7 @@ class Program:
             if self.mode=="pool" and t=="D1":
                 cs = "0; S(D1) = 1;"
             decls.append(f"{tag} {t.replace('[U64]','[A]')} {{ {cs} }}")
-        return base.library(f"C{self.index}", "  "+"\n  ".join(decls+[f.show() for f in self.fns.values()])+"\n")
+        return base.spec_module(f"C{self.index}", "  "+"\n  ".join(decls+[f.show() for f in self.fns.values()])+"\n")
 
     def shape(self):
         return tuple(f.body.shape() for f in self.fns.values())

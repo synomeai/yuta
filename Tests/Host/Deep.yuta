@@ -1,4 +1,4 @@
-Library Deep {
+Spec Deep {
   use Word; use Bytes;
   data N { 0; S(N) = 1; }
   fn fib(n: N): U64 { match n { 0 => 0; S(0) => 1; S(S(k)) => add(fib(S(k)), fib(k)); } }

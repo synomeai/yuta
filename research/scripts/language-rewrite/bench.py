@@ -2,7 +2,7 @@ from common import *
 from statistics import median
 def source(n,k):
     x='S('*n+'a'+')'*n
-    return 'Library Q { data N { Z; S(N); } law go(a:N,b:N,e:b == b): '+x+' == '+x+' { '+'rewrite e; '*k+'refl } }'
+    return 'Spec Nat { data N { Z; S(N); } } Proof Q : Nat { law go(a:N,b:N,e:b == b): '+x+' == '+x+' { '+'rewrite e; '*k+'refl } }'
 def measure(n,k):
     p=work/'bench.yuta';p.write_text(source(n,k))
     xs={'RP':[],'IR':[]}

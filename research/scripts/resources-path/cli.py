@@ -14,7 +14,7 @@ def source(mode,w):
     fields=', '.join(('erase' if c=='E' else 'once')+' Bit' for c in w)
     ctor=f'Wrap({fields})' if w else 'Wrap'
     value='Wrap('+', '.join('x' for _ in w)+')' if w else 'Wrap'
-    return f'''Library Probe {{
+    return f'''Spec Probe {{
       data Bit {{ A; B; }}
       type Box {{ {ctor}; }}
       fn f({mode} x: Bit): Box {{ {value} }}

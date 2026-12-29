@@ -48,7 +48,7 @@ def put(name,text):
     (tmp/name).write_text(text)
 
 def observe(name, expr):
-    put('p.yuta',f'Library P {{ use M; fn observe: Bit {{ out({expr}) }} }}')
+    put('p.yuta',f'Spec P {{ use M; fn observe: Bit {{ out({expr}) }} }}')
     return cli('run','m.yuta',name+'.yuta','p.yuta','--','observe')
 
 def probe(left,right):
@@ -91,7 +91,7 @@ def example(label,old,new,move,pairs):
     if label=='identity':
         ours=['m.yuta','a.yuta']
         assert probe(ours,ours)=='same'
-        put('hidden','Library Hidden { use M; fn copy: Bit { out(begin) } }')
+        put('hidden','Spec Hidden { use M; fn copy: Bit { out(begin) } }')
         result=probe(ours,ours+['hidden'])
         print('extra library',result)
         assert result.startswith('different lookup'),result
