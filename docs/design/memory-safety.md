@@ -18,7 +18,7 @@
 
 まとめて使うには `guarantees` を使う。[Yuta/Surface/Memory.lean](../../Yuta/Surface/Memory.lean) の `Surface.Kernel.memory` は `d.accepts t ty = true` と `Whole d.module.items` だけから同じ保証を導く。対象は `(scope d.module.items).at_ (d.entry t)`。使用する公理は `propext`、`Classical.choice`、`Quot.sound` の範囲に限る。
 
-**対象外** はホストが渡す値、`yuta run` の実機と定義名を一度評価して共有する方式、WebAssembly の実メモリ、関数の値の読み戻しの一意性。展開で定義名の各出現に本体が入り、構文上の直接の β 簡約も行われる。展開後に残った簡約は機械が実行する。使用量 1 だけから参照の一意性は導けない。
+**対象外** はホストが渡す値、`yuta run` の実機と定義名を一度評価して共有する方式、WebAssembly の実メモリ（[別の模型](wasm-memory.md)で一部を証明）、関数の値の読み戻しの一意性。展開で定義名の各出現に本体が入り、構文上の直接の β 簡約も行われる。展開後に残った簡約は機械が実行する。使用量 1 だけから参照の一意性は導けない。
 
 ## 証明と試験
 

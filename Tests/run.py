@@ -41,6 +41,8 @@ TESTS = [
     [sys.executable, "Tests/found.py"],
     [sys.executable, "Tests/deep.py"],
     [BIN + "arithmetic-forms"],
+    LEAN + ["Tests/WasmMemoryExamples.lean"],
+    ["bash", "research/MemoryReuse/verify-complete.sh"],
     [sys.executable, "Tests/spec_parts.py"],
     [sys.executable, "Tests/pieces.py"],
     [sys.executable, "Tests/one_limits.py"],

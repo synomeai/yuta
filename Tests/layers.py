@@ -22,6 +22,10 @@ for top, allowed in MAY.items():
                 assert (ROOT / (m.replace(".", "/") + ".lean")).exists(), f"{f.relative_to(ROOT)}: no module {m}"
 assert count > 300, count
 
+listed = set(re.findall(r'"research\.(\w+)"', (ROOT / "lakefile.toml").read_text().split('name = "Research"')[1].split("]")[0]))
+there = {f.stem for f in (ROOT / "research").glob("*.lean")}
+assert listed == there, f"the Research library in lakefile.toml: {sorted(listed ^ there)}"
+
 pages = [ROOT / "README.md", ROOT / "README.ja.md", *(p for d in ("docs", "research", "Yuta", "Examples") for p in (ROOT / d).rglob("*.md"))]
 broken = []
 for page in pages:
