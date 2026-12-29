@@ -40,7 +40,7 @@ def check_wide(d):
 
 
 def check_sorts(d):
-    """A match on a known constructor of one of two types that mention each other."""
+    """Known and dynamic subjects of mutually defined types."""
     from build_scale import build, timed
     src, out = d / "Sorts.yuta", d / "sorts"
     src.write_text("""Library Sorts { use Word;
@@ -61,6 +61,30 @@ def check_sorts(d):
         for cmd in ([bin_dir/"yuta", "run", "Examples/Word/Word.yuta", src, "--", "Sorts.all", str(x)], [out, str(x)]):
             got = timed(cmd)[2].strip().replace("((", "(").replace("))", ")")
             assert got.replace("(", "").replace(")", "") == want.replace("(", "").replace(")", ""), (x, got)
+
+    # A numeric input can turn the entire function into a lookup table.
+    src.write_text("""Library Sorts { use Word;
+      data Flag { F; G; }
+      data A { Z; S(B); }
+      data B { T(A); Wide(U64,A); }
+      fn tag(a: A): Flag { match a { Z => F; _ => G; } }
+      fn joined(x: Flag): Flag { tag(match x { F => Z; G => S(T(Z)); }) }
+      fn number(a: A): U64 { match a { Z => 0; _ => 1; } }
+      fn separate(x: Flag): U64 { number(S(T(Z))) }
+      fn make(x: Flag): A { S(Wide(7,Z)) }
+      fn returned(x: Flag): Flag { match make(x) { Z => F; _ => G; } }
+      fn relay(a: A): A { match a { Z => Z; _ => a; } }
+      fn nested(x: Flag): Flag {
+        match relay(match x { F => Z; G => S(T(Z)); }) { Z => F; _ => G; } }
+    }""")
+    files = [word[0], src]
+    for name, answers in [("Sorts.joined", ["F", "G"]), ("Sorts.separate", ["1", "1"]),
+                          ("Sorts.returned", ["G", "G"]), ("Sorts.nested", ["F", "G"])]:
+        build(bin_dir / "yuta", files, name, out)
+        for x, want in zip(["F", "G"], answers):
+            interpreted = timed([bin_dir / "yuta", "run", *files, "--", name, x])[2].strip()
+            compiled = timed([out, x])[2].strip()
+            assert interpreted == compiled == want, (name, x, interpreted, compiled)
 
 
 def check_join(d):

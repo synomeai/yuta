@@ -25,6 +25,15 @@ namespace Surface.Compile
 open UK2 Wasm
 open Arithmetic (Shapes Digits Way Out Poly)
 
+/-- Closed constructor indices refine a motive, never the layout or its key. -/
+abbrev Indices := List (Option (String × Nat))
+
+/-- Nullary constructors are independent of the context that supplied the indices. -/
+def closedIndices (ix : List Expr) : Indices :=
+  if ix.any (· matches .intro _ _ []) then
+    ix.map fun | .intro d j [] => some (d,j) | _ => none
+  else []
+
 /-- How a value is laid out in words. Its size follows from it (`words`). -/
 inductive Ty where
   /-- What does not exist when the program runs: types, proofs, indices. -/
@@ -35,7 +44,7 @@ inductive Ty where
   /-- A list of bytes. Two words `(a, e)`: the bytes from `a` to `e`, or with `e = 0`
   a cell at `a`, or nothing. -/
   | bytes (t : Nat)
-  | data (k : String) (args : List Ty)
+  | data (k : String) (args : List Ty) (indices : Indices := [])
   | pair (a b : Ty)
   | fn (a b : Ty)
   /-- `t`, or a value that need not exist: the type depends on an unknown value.
@@ -51,20 +60,20 @@ inductive Ty where
 /- Compare trees and their argument lists structurally. Keeping this
    transparent lets the proof of closure lookup recover both types. -/
 mutual
-def Ty.beq : Ty → Ty → Bool
+def Ty.beq (precise : Bool) : Ty → Ty → Bool
   | .unit,.unit | .univ,.univ | .open_,.open_ => true
   | .only a,.only b => a == b
   | .num a,.num b | .bytes a,.bytes b => a == b
-  | .data a xs,.data b ys => a == b && Ty.beqList xs ys
-  | .pair a b,.pair c d | .fn a b,.fn c d => a.beq c && b.beq d
-  | .opt a,.opt b => a.beq b
+  | .data a xs i,.data b ys j => a == b && (!precise || i == j) && Ty.beqList precise xs ys
+  | .pair a b,.pair c d | .fn a b,.fn c d => a.beq precise c && b.beq precise d
+  | .opt a,.opt b => a.beq precise b
   | _,_ => false
-def Ty.beqList : List Ty → List Ty → Bool
+def Ty.beqList (precise : Bool) : List Ty → List Ty → Bool
   | [],[] => true
-  | a::as_,b::bs => a.beq b && Ty.beqList as_ bs
+  | a::as_,b::bs => a.beq precise b && Ty.beqList precise as_ bs
   | _,_ => false
 end
-instance : BEq Ty := ⟨Ty.beq⟩
+instance : BEq Ty := ⟨Ty.beq false⟩
 
 def Ty.key : Ty → String
   | .unit => "unit"
@@ -74,7 +83,7 @@ def Ty.key : Ty → String
   | .opt t => "opt " ++ t.key
   | .num t => s!"num {t}"
   | .bytes t => s!"bytes {t}"
-  | .data k args => s!"{k}[{", ".intercalate (args.map key)}]"
+  | .data k args _ => s!"{k}[{", ".intercalate (args.map key)}]"
   | .pair a b => s!"({a.key}, {b.key})"
   | .fn a b => s!"({a.key} -> {b.key})"
 
@@ -82,6 +91,14 @@ def Ty.bare : Ty → Ty
   | .opt t => t.bare
   | .pair a b => .pair a.bare b.bare
   | .fn a b => .fn a.bare b.bare
+  | t => t
+
+/-- Equal layouts may describe different indices, even inside type arguments. -/
+def Ty.forgetIndices : Ty → Ty
+  | .data k args _ => .data k (args.map forgetIndices)
+  | .pair a b => .pair a.forgetIndices b.forgetIndices
+  | .fn a b => .fn a.forgetIndices b.forgetIndices
+  | .opt t => .opt t.forgetIndices
   | t => t
 
 /-- One layout for both types. -/
@@ -94,7 +111,7 @@ def Ty.join : Ty → Ty → Option Ty
   | .only _,t | t,.only _ => some (.opt t)
   | .pair a b,.pair c d => do return .pair (← a.join c) (← b.join d)
   | .fn a b,.fn c d => do return .fn (← a.join c) (← b.join d)
-  | a,b => if a == b then some a else none
+  | a,b => if a.beq true b then some a else if a == b then some a.forgetIndices else none
 
 mutual
 /-- A value, as far as it is known. -/
@@ -130,9 +147,9 @@ partial def Sym.show : Sym → String
 mutual
 def Sym.beq : Sym → Sym → Bool
   | .absent,.absent | .left,.left | .right,.right => true
-  | .type a,.type b => a == b
-  | .dyn a xs,.dyn b ys => a == b && xs == ys
-  | .node a j xs,.node b k ys => a == b && j == k && beqs xs ys
+  | .type a,.type b => a.beq true b
+  | .dyn a xs,.dyn b ys => a.beq true b && xs == ys
+  | .node a j xs,.node b k ys => a.beq true b && j == k && beqs xs ys
   | .pair x y,.pair u v => x.beq u && y.beq v
   | .fn g b l e,.fn h c m f => b == c && l == m && beqs g h && e == f
   | .global i xs,.global j ys => i == j && beqs xs ys
@@ -270,14 +287,14 @@ def kindOf (k : String) : M (Nat × Arithmetic.Kind) := do
   | some t => return (t,(s.getD t default).kind)
   | none => throw s!"unknown type {k}"
 
-def dataTy (k : String) (args : List Ty) : M Ty := do
+def dataTy (k : String) (args : List Ty) (ix : List Expr) : M Ty := do
   let rows := (← ofExcept (family (← read).env k)).rows
   let empty := rows.length == 1 && rows.all (·.fields.all fun f => !(f.binding k).mode.live)
   return match ← kindOf k with
     | (_,.num 1 _) => .only k
     | (t,.num ..) => .num t
     | (t,.list ..) => .bytes t
-    | _ => if empty then .only k else .data k args
+    | _ => if empty then .only k else .data k args (closedIndices ix)
 
 def Ty.known : Ty → Bool
   | .open_ => false
@@ -315,7 +332,7 @@ def argsOf (k : String) (f : Nat → Expr → M Ty) (xs : List Expr) : M (List T
 def typeAt (depth : Nat) (g : List Sym) (e : Expr) : M Ty := do
   let deep+1 := depth | throw tooDeep
   match e with
-  | .fam k xs => do dataTy k (← argsOf k (fun _ => typeAt deep g) xs)
+  | .fam k xs => do dataTy k (← argsOf k (fun _ => typeAt deep g) xs) xs
   | .app f _ => typeAt deep g f
   | .var i => return (g.getD i .absent).toTy
   | .pi _ b a t => do return .fn (← if b.live then typeAt deep g a else pure .unit) (← typeAt deep (.absent::g) t)
@@ -364,7 +381,7 @@ where
     match t with
     | .pair a b => inside deep (← inside deep seen a) b
     | .opt t => inside deep seen t
-    | .data k args =>
+    | .data k args _ =>
       let rows ← (List.range (← rowsOf k)).mapM (fieldsOf k args)
       let parts := rows.flatten.flatMap fun | .inr u => parts u | .inl _ => []
       parts.foldlM (fun seen u => if seen.contains u then pure seen else inside deep (u::seen) u) seen
@@ -372,7 +389,7 @@ where
   parts : Ty → List Ty
     | .pair a b => parts a ++ parts b
     | .opt t => parts t
-    | .data k xs => [.data k xs]
+    | t@(.data ..) => [t]
     | _ => []
 
 def wordsIn (depth : Nat) (t : Ty) : M Nat := do
@@ -384,7 +401,7 @@ def wordsIn (depth : Nat) (t : Ty) : M Nat := do
   | .num _ | .fn .. => return 1
   | .bytes _ => return 2
   | .pair a b => return (← wordsIn deep a) + (← wordsIn deep b)
-  | .data k args => do
+  | .data k args _ => do
     if !(← isRecord k args) then return 1
     return (← (← fieldsOf k args 0).mapM fun | .inl _ => pure 0 | .inr t => wordsIn deep t).sum
 def words (t : Ty) : M Nat := wordsIn limit t
@@ -543,7 +560,7 @@ def Ty.higher : Ty → Bool
 /-- A closure can use its declared signature only if no layout depends on
 specialization. In particular a polymorphic argument may still be unit. -/
 def Ty.concrete : Ty → Bool
-  | .only _ | .num _ | .bytes _ | .data _ [] => true
+  | .only _ | .num _ | .bytes _ | .data _ [] _ => true
   | .pair a b | .fn a b => a.concrete && b.concrete
   | _ => false
 
@@ -568,7 +585,7 @@ def kinds : Nat → Ty → M (List IR.Kind)
     | .bytes _ => return [.beginRow (← alone t),.endRow]
     | .fn .. => return [.clo t.key]
     | .pair a b => return (← kinds d a) ++ (← kinds d b)
-    | .data k args =>
+    | .data k args _ =>
       let fields : Nat → M (List IR.Kind) := fun j => do
         let fs ← fieldsOf k args j
         return (← fs.mapM fun | .inl _ => pure [] | .inr u => kinds d u).flatten
@@ -627,9 +644,9 @@ def constant : Nat → Ty → Machine.Value → M Sym
     let some n := Arithmetic.number (← read).shapes t v | throw "not a number"
     return .dyn (.num t) [.const n]
   | n+1,.pair a b,.pair _ _ x y => return .pair (← constant n a x) (← constant n b y)
-  | n+1,.data k args,.node _ j xs => do
+  | n+1,t@(.data k args _),.node _ j xs => do
     let fs ← fieldsOf k args j
-    return .node (.data k args) j (← (fs.zip xs).mapM fun | (.inl s,_) => pure s | (.inr t,x) => constant n t x)
+    return .node t j (← (fs.zip xs).mapM fun | (.inl s,_) => pure s | (.inr t,x) => constant n t x)
   | _+1,_,_ => throw "not a constant"
 
 /-- The shape `x` with these words in it. -/
@@ -670,7 +687,7 @@ def eval (depth : Nat) (g : List Sym) (base : Nat) (e : Expr) (st : List Sym := 
     let row ← match (← ofExcept (family (← read).env k)).rows[j]? with | some r => pure r | none => throw "unknown constructor"
     let ys ← (row.fields.zip xs).mapM fun (f,x) => force deep (f.binding k).mode.live (.later g base x)
     let args := row.result.map fun r => match r with | .var v => (ys.reverse.getD v .absent).toTy | _ => .unit
-    match ← dataTy k args with
+    match ← dataTy k args row.result with
     | .num t =>
       let ns ← ys.mapM fun | .dyn (.num _) [n] => pure n | .dyn (.only _) [] => pure (.const 0) | .absent => nowhere | _ => throw "not a digit"
       return .dyn (.num t) [← introNum t j ns]
@@ -706,7 +723,7 @@ def typeAlong (depth : Nat) (steps : Nat) (g : List Sym) (base : Nat) (e : Expr)
   | .sigma b c a t,[] => return ([],.pair (← if b.live then typeOf deep g base a else pure .unit) (← if c.live then typeOf deep (.absent::g) base t else pure .unit))
   | .lam _ _ _ t,x::st => typeAlong deep steps (x::g) base t st
   | .app f x,_ => typeAlong deep steps g base f (.later g base x::st)
-  | .fam k xs,[] => return ([],← dataTy k (← argsOf k (fun n x => do return (← typeAlong deep steps g base x (List.replicate n .absent)).2) xs))
+  | .fam k xs,[] => return ([],← dataTy k (← argsOf k (fun n x => do return (← typeAlong deep steps g base x (List.replicate n .absent)).2) xs) xs)
   | .univ _,[] => done .univ
   | .var i,_ => if h : i < g.length then typeHead deep steps g[i] st else typeHead deep steps (.global (base-1-(i-g.length)) []) st
   | .elim k routes m bs x,_ => do
@@ -744,7 +761,7 @@ def typeMatch (depth : Nat) (steps : Nat) (r : Rec) (x : Sym) (st : List Sym) : 
   | .node _ j xs => arm j xs
   | _ =>
     if again && st.isEmpty then return ([],.open_)
-    let args := match x with | .dyn (.data _ args) _ => args | _ => []
+    let args := match x with | .dyn (.data _ args _) _ => args | _ => []
     let all ← (List.range bs.length).mapM fun j => do
       let xs ← match ← kindOf k with
         | (_,.num ..) | (_,.list ..) => pure ((routes.getD j []).map fun _ => .absent)
@@ -926,23 +943,30 @@ def unpair (depth : Nat) (x : Sym) : M (Sym × Sym) := do
 def elim (depth : Nat) (g : List Sym) (base : Nat) (k : String) (routes : List (List Bool)) (m : Expr) (bs : List Expr) (x : Sym) (st : List Sym) : M Sym := do
   let deep+1 := depth | throw tooDeep
   let fam ← ofExcept (family (← read).env k)
-  let ix := match x with
-    | .dyn (.data _ args) _ | .node (.data _ args) .. => args.map Sym.type
-    | _ => fam.indices.map fun _ => .absent
   let again := routes.any (·.any id)
-  -- The function of a recursion is for every value of the type.
+  -- A recursive motive must work at every constructor, including recursive calls.
+  let (ix,known) := match x with
+    | .dyn (.data _ args is_) _ | .node (.data _ args is_) .. =>
+      (args.map Sym.type, if again then [] else is_)
+    | _ => (fam.indices.map fun _ => Sym.absent,[])
   let any := match x with | .node t .. => if again then .dyn t [] else x | _ => x
-  let (live,r) ← try typeAlong deep 30 g base m (ix ++ any::st) catch err =>
-    -- Value indices are erased from the layout. For a known constructor
-    -- its result still determines closed indices (e.g. a mutual sort).
-    -- A recursive motive must work for every constructor.
-    let .node _ j _ := x | throw err
-    if again || err != "types with two layouts" then throw err
-    let some row := fam.rows[j]? | throw err
-    let exactIx := (row.result.zip ix).map fun (e,v) => match e with
-      | .intro d i [] => Sym.node (.data d []) i []
-      | _ => v
-    typeAlong deep 30 g base m (exactIx ++ any::st)
+  let motive := fun indices => typeAlong deep 30 g base m (indices ++ any::st)
+  let refine := fun () =>
+    let exact := (known.zip ix).map fun (e,v) => match e with
+      | some (d,i) => Sym.node (.data d []) i []
+      | none => v
+    motive exact
+  let (live,r,indices) ← try
+    let (live,r) ← motive ix
+    if known.isEmpty then pure (live,r,[]) else
+      -- Joining equal layouts can still lose an index needed by the next match.
+      -- Preserve the original calling convention and code for these branches.
+      let (_,t) ← attempt (refine ()) (live,r)
+      pure (live,if t == r then t else r,[])
+  catch err =>
+    if known.isEmpty || err != "types with two layouts" then throw err
+    let (live,r) ← refine ()
+    pure (live,r,known)
   -- The index and the subject belong to the motive.
   let st ← (st.zip (live.drop (live.length-st.length))).mapM fun (x,live) => force deep live x
   if r == .univ then return .type (← typeMatch deep 30 (.mk g base k routes m bs 0) x st).2
@@ -953,6 +977,12 @@ def elim (depth : Nat) (g : List Sym) (base : Nat) (k : String) (routes : List (
   if again && marks then return ← recursion deep (.mk g base k routes m bs 1000) x st r
   if again then recursion deep (.mk g base k routes m bs st.length) x st r
   else branches deep x r fun j xs => do
+    -- Other indices can have a different result layout. Their arms are unreachable.
+    unless indices.isEmpty do
+      let some ctor := fam.rows[j]? | throw "unknown constructor"
+      if (indices.zip ctor.result).any (fun (v,e) => match v,e with
+        | some (d,i),.intro d' i' _ => d == d' && i != i'
+        | _,_ => false) then return row r (← never (← words r))
     let some arm := bs[j]? | throw "unknown constructor"
     eval deep g base arm (xs ++ st)
 
@@ -1005,7 +1035,7 @@ def branches (depth : Nat) (x : Sym) (r : Ty) (arm : Nat → List Sym → M Sym)
       arm more (fields (← emitAs .byte (.load8 a 0))
         [← emitAs (.beginRow exclusive) (.bin (if exclusive then .step else .add) a (.const 1)),e])
     several which [arm end_ [],cell,piece]
-  | .dyn (.data k args) xs =>
+  | .dyn (.data k args _) xs =>
     if ← isRecord k args then return ← arm 0 (← fieldsFrom k args 0 xs)
     let [p] := xs | throw "not a place"
     if let .const j := p then return ← arm j (← fieldsFrom k args j [])
@@ -1090,6 +1120,11 @@ def recursion (depth : Nat) (rec_ : Rec) (x : Sym) (st : List Sym) (r : Ty) : M 
   let .mk g base k routes m bs arity := rec_
   let ((x',g',st'),(_params,ops)) ← (do
     return (← shape deep x,← (trim (Machine.freeAll bs) g).mapM (shape deep),← st.mapM (shape deep)) : StateT (Nat × List Operand) M _) (0,[])
+  -- The recursive subject ranges over every sort. Its outer index must
+  -- neither specialize the function nor split the recursion cache.
+  let x' := match x' with
+    | .dyn (.data d args _) ops => Sym.dyn (.data d args) ops
+    | _ => x'
   let key := Rec.mk g' base k routes m bs arity
   let id ← match (← get).recs.find? fun (q,t,ys,_) => q == key && t == r && beqs ys (x'::st') with
     | some (_,_,_,id) => pure id
@@ -1130,7 +1165,7 @@ def wordsAs (depth : Nat) (t : Ty) (x : Sym) : M (List Operand) := do
     note ds (← kinds 256 t)
     put (if ← alone t then .call ds Helper.near.id (b ++ ws ++ [.const 0]) else .call ds Helper.cons.id (b ++ ws))
     return ds.map .var
-  | .data k args,.node _ j xs => do
+  | .data k args _,.node _ j xs => do
     let fs ← fieldsOf k args j
     let ws := (← (fs.zip xs).mapM fun | (.inl _,_) => pure [] | (.inr t,x) => wordsAs deep t x).flatten
     if ← isRecord k args then return ws
@@ -1140,8 +1175,8 @@ def wordsAs (depth : Nat) (t : Ty) (x : Sym) : M (List Operand) := do
     return [← emitAs kind (.make (.const j::ws) (some t.key))]
   | .fn a b,.fn .. | .fn a b,.global .. | .fn a b,.recur .. => do
     let (x',(n,ops)) ← shape deep x (0,[])
-    let id ← match (← get).closures.lookup (a,b,x') with
-      | some id => pure id
+    let id ← match (← get).closures.find? fun ((c,d,y),_) => a.beq true c && b.beq true d && x' == y with
+      | some (_,id) => pure id
       | none =>
         let id := (← get).fns.size
         modify fun s => {s with fns := s.fns.push default, infos := s.infos.push {}, closures := ((a,b,x'),id)::s.closures}
@@ -1216,7 +1251,7 @@ partial def layouts (text : Bool) (names : String → Nat → String) (todo : Li
   | t::todo => if (done.lookup t.key).isSome then layouts text names todo done else
     match t with
     | .pair a b => layouts text names (a::b::todo) ((t.key,s!"\{\"pair\": [{repr a.key}, {repr b.key}], \"words\": {← words t}}")::done)
-    | .data k args => do
+    | .data k args _ => do
       let rows ← (List.range (← rowsOf k)).mapM fun j => do return (names k j,← fieldsOf k args j)
       if text then
         if args.contains .unit then throw "the command cannot check an index of a value"
