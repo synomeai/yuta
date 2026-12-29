@@ -231,9 +231,18 @@ def bin (o : Op) (x y : Operand) : M Operand := match o,x,y with
   | .add,x,.const 0 | .sub,x,.const 0 | .div,x,.const 1 | .mul,x,.const 1 => return x
   | .mul,.const 1,y => return y
   | .mul,.const 0,_ | .mul,_,.const 0 | .rem,_,.const 1 => return .const 0
-  | .mul,x,.const b | .mul,.const b,x => if isPower b then emit (.bin .shl x (.const b.log2)) else emit (.bin .mul x (.const b))
-  | .div,x,.const b => if isPower b then emit (.bin .shr x (.const b.log2)) else emit (.bin o x y)
-  | .rem,x,.const b => if isPower b then emit (.bin .and x (.const (b-1))) else emit (.bin o x y)
+  -- A word is below `wordSize`, and a shift by 64 is a shift by 0.
+  | .mul,x,.const b | .mul,.const b,x =>
+    let b := b % wordSize
+    if b == 0 then return .const 0
+    else if b == 1 then return x
+    else if isPower b then emit (.bin .shl x (.const b.log2)) else emit (.bin .mul x (.const b))
+  | .div,x,.const b =>
+    if b ≥ wordSize then return .const 0
+    else if isPower b then emit (.bin .shr x (.const b.log2)) else emit (.bin o x y)
+  | .rem,x,.const b =>
+    if b ≥ wordSize then return x
+    else if isPower b then emit (.bin .and x (.const (b-1))) else emit (.bin o x y)
   | _,_,_ => emit (.bin o x y)
 
 /-- Words that are never needed: the case that gives them cannot be. Whoever asks
@@ -824,7 +833,8 @@ def global (depth : Nat) (i : Nat) (st : List Sym) : M Sym := do
   if let some w := e.way then
     let (xs,_) ← forceAll deep e.ty mine
     let ns ← xs.mapM fun | .dyn (.num _) [n] => pure n | .dyn (.only _) [] => pure (.const 0) | .absent => nowhere | _ => throw "not a number"
-    return ← apply deep (← callWay w ns) more
+    -- A way that does not fit in two words is not used.
+    if let some r ← (try some <$> callWay w ns catch _ => pure none) then return ← apply deep r more
   if let (some all,.fn (.num _) r) := (e.table,e.ty) then
     if let some rows ← constants deep r all then
       let (xs,_) ← forceAll deep e.ty mine
@@ -922,7 +932,17 @@ def elim (depth : Nat) (g : List Sym) (base : Nat) (k : String) (routes : List (
   let again := routes.any (·.any id)
   -- The function of a recursion is for every value of the type.
   let any := match x with | .node t .. => if again then .dyn t [] else x | _ => x
-  let (live,r) ← typeAlong deep 30 g base m (ix ++ any::st)
+  let (live,r) ← try typeAlong deep 30 g base m (ix ++ any::st) catch err =>
+    -- Value indices are erased from the layout. For a known constructor
+    -- its result still determines closed indices (e.g. a mutual sort).
+    -- A recursive motive must work for every constructor.
+    let .node _ j _ := x | throw err
+    if again || err != "types with two layouts" then throw err
+    let some row := fam.rows[j]? | throw err
+    let exactIx := (row.result.zip ix).map fun (e,v) => match e with
+      | .intro d i [] => Sym.node (.data d []) i []
+      | _ => v
+    typeAlong deep 30 g base m (exactIx ++ any::st)
   -- The index and the subject belong to the motive.
   let st ← (st.zip (live.drop (live.length-st.length))).mapM fun (x,live) => force deep live x
   if r == .univ then return .type (← typeMatch deep 30 (.mk g base k routes m bs 0) x st).2
