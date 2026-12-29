@@ -6,7 +6,7 @@ def branches():
     # k=S(b) is needed even to construct the output. Injectivity leaves a=b.
     for subject,pre,as_,idx in itertools.product(['a','b','w','add(a,Z)'],['','let u = a; '],['',' as q'],['','index ']):
         for j in range(4):
-            s="""Library M { data N { Z; S(N); }
+            s="""Spec M { data N { Z; S(N); }
 data W(x:N,y:N) { K(index k:N):W(k,k); }
 type V(x:N) { C(index k:N):V(k); }
 fn add(x:N,y:N):N { match x { Z => y; S(t) => S(add(t,y)); } }
@@ -32,7 +32,7 @@ def sites():
     # Vary the child, index and recursive target independently.
     c=collections.Counter()
     for idx,target,once in itertools.product(['v','Z','S(Z)'],['g','k','D(v,g)','A','other','j'],['','once ']):
-        s="""Library M { data N { Z; S(N); }
+        s="""Spec M { data N { Z; S(N); }
 data T(i:N) { A:T(Z); B:T(S(Z)); D(index v:N, """+once+'g:T('+idx+')):T(v); } fn f(k:T(Z),other:T(Z)):N { match k { A => Z; D(v,g) => S(f('+target+',other)); } } }'
         # A linear call cannot feed a reusable field.
         if once: s=s.replace('fn f(k:', 'fn f(once k:').replace('S(N);','S(once N);')

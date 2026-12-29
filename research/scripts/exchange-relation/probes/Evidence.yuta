@@ -1,4 +1,4 @@
-Library Data { data Bit { Off; On; } data Empty { } data Void { } }
+Spec Data { data Bit { Off; On; } data Empty { } data Void { } }
 Spec Left { use Data; data X; fn start: X; fn see(x: X): Bit;
   fn ask(x: X,h: see(x) == Off): Bit; fn no(e: Empty): Bit; }
 Spec Right { use Data; data Y; fn start2: Y; fn see2(y: Y): Bit;

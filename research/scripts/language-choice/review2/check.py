@@ -105,7 +105,7 @@ print("deferred", count)
 
 side = put("Side", "Spec S { data C { R; } fn f: C; } Impl J : S { fn f { R } }")
 wide = put("Wide", "Spec S { data C { R; } fn g: C; }")
-padding = put("Pad", "Library Pad {}")
+padding = put("Pad", "Spec Pad {}")
 proof = "Spec T { data B { L; H; } law a: L == L; } Proof P : T { law a { refl } }"
 operation = "Spec T { data B { L; } fn h: B; } Impl K : T { fn h { L } }"
 errors = [
@@ -113,7 +113,7 @@ errors = [
     (proof.replace("L == L", "L == H"), "differ"),
     (operation.replace("h { L", "h { bad"), "bad"),
     (operation.replace("fn h:", "data D { N; } fn h:").replace("h { L", "h { N"), "not a constructor of B"),
-    ("Library Lib { data B { L; } fn h: B { bad } }", "bad"),
+    ("Spec Lib { data B { L; } fn h: B { bad } }", "bad"),
     (proof.replace("Spec T", "Spec P : T") + " Proof Q : T { law a { bad } }", "bad"),
     (operation.replace("Spec T", "Spec K : T") + " Impl V : T { fn h { bad } }", "bad"),
 ]

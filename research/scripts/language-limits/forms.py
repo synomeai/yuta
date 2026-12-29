@@ -9,11 +9,11 @@ as_eq=(D/'more/as-equation.yuta').read_text().split('  law passes')[0]+"""
   law aux(j:N,w:B(j)):N { match w as e { F(_) => 0; } }
   law ex(a:N,w:B(S(a)),c:N):N { match c { 0 => 0; S(_) => aux(S(a),w); } }
 }"""
-index="""Library M { data N { Z; S(N); } data W(x:N,y:N) { K(index k:N):W(k,k); }
+index="""Spec M { data N { Z; S(N); } data W(x:N,y:N) { K(index k:N):W(k,k); }
 fn f(index a:N,w:W(S(a),S(Z))):N { match w { K(k) => a; } } }"""
-rec="""Library M { data N { Z; S(N); } type R { E; }
+rec="""Spec M { data N { Z; S(N); } type R { E; }
 fn f(n:N,r:R):N { match n { Z => Z; S(k) => f(k,r); } } }"""
-mut="""Library M { data N { Z; S(N); } type R { E; }
+mut="""Spec M { data N { Z; S(N); } type R { E; }
 fn f(n:N,r:R):R { match n { Z => r; S(k) => g(k,r); } }
 fn g(n:N,r:R):R { match n { Z => r; S(k) => f(k,r); } } }"""
 def show(tag,s,args=()):

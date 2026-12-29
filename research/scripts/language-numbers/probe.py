@@ -47,7 +47,7 @@ def inputs():
     for m,d in product(['A','A@2','X2','Ab\'','Aあ'],['0','1','250','12345678901234567890']):
         n=m+'.'+d
         for part in ['fn f: B { # }','fn f: B { #(x) }','fn f: B { ?# }','fn f: B { let # = t; t }','fn f(#:B): B;','fn f(#) { # }','fn #: B;','data # { X; }','data B { #; }','data B { X = #; }','fn f: #;','fn f: V(#);','fn f: (#,B) -> #;','law l: # == #;','fn f: B { match b { # => x; 0 => y; } }','fn f: B { match b { #(x) => x; } }','fn f: B { let #(x) = b; x }','fn f: B { fn(#) { # } }','fn f[#]: B;','use #;','fn f: B { ? # }','fn f: B { #.0 }']:
-            yield 'Library L { '+part.replace('#',n)+' }'
+            yield 'Spec L { '+part.replace('#',n)+' }'
 if __name__=='__main__':
     b=native(probe.relative_to(root),'Probe','yuta')
     alphabet="Aaz0_1'.@/ αあ"

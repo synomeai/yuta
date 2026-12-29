@@ -1,4 +1,4 @@
-Library Base { data Bit { Off; On; } }
+Spec Base { data Bit { Off; On; } }
 Spec Old { use Base; data Key { A = 0; B = 1; } fn get(x: Key): Bit; }
 Spec New { use Base; data Key2 { A = 1; B = 0; } fn get2(x: Key2): Bit; }
 Spec Exchange { use Old; use New;
@@ -8,4 +8,4 @@ Spec Exchange { use Old; use New;
 Impl O : Old { fn get(x) { match x { A => Off; B => On; } } }
 Impl N : New { fn get2(x) { match x { A => Off; B => On; } } }
 Proof P : Exchange { use O; use N; law gets(x,y,h) { match h { First => refl; Second => refl; } } }
-Library Client { use Old; use New; fn both: (Bit,Bit) { (get(0),get2(0)) } }
+Spec Client { use Old; use New; fn both: (Bit,Bit) { (get(0),get2(0)) } }

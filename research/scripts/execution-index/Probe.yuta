@@ -1,4 +1,4 @@
-Library Probe {
+Spec Probe {
   use Word; use Bytes; use Row;
   type State { Empty; Full(Byte); }
   fn save(s: State): State { match s { Empty => Empty; Full(x) => Full(flipByte(x)); } }

@@ -10,7 +10,7 @@ with tempfile.TemporaryDirectory() as directory:
     source = Path(directory) / "trial.yuta"
     for mode, expected in EXPECTED.items():
         for args, bit in zip(("Z, Z", "Z, x", "x, Z"), expected):
-            source.write_text(f"""Library Trial {{
+            source.write_text(f"""Spec Trial {{
   data Bit {{ Z; O; }}
   data Out {{ Make(erase Bit, once Bit); }}
   fn test({mode} x: Bit): Out {{ Make({args}) }}

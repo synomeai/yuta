@@ -1,4 +1,4 @@
-Library M {
+Spec M {
   data N { Z; }
   data W(i:N) { K(index n:N):W(n); }
   fn f(x:W(Z),y:W(Z)):N {

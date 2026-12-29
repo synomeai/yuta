@@ -16,7 +16,7 @@ def graph(rows):
 def program(rows,plan=None):
     names=[s for s,_,_ in rows]
     edges,order=plan or ({s:set(names)-{s} for s in names},names)
-    out='Library S {data N {Z;}} '
+    out='Spec S {data N {Z;}} '
     for s,k,_ in rows:out+='Spec '+s+' {use S; fn '+k+':N;} '
     for s in order:
         k,v=next((k,v) for t,k,v in rows if s==t)
@@ -24,7 +24,7 @@ def program(rows,plan=None):
     return out
 
 def relation(old,new):
-    return ('Library M { data N {Z; S(N);} data Old(n:N) {OLD(n:N):Old(n);} data New(n:N) {NEW(n:N):New(n);} '
+    return ('Spec M { data N {Z; S(N);} data Old(n:N) {OLD(n:N):Old(n);} data New(n:N) {NEW(n:N):New(n);} '
       'data Rel(n:N,x:Old(n),y:New(n)){ Is(n:N):Rel(n,OLD(n),NEW(n)); } '
       'fn move(index n:N,x:Old(n)):New(n){match x { OLD(k)=>NEW(k); }} '
       'law moved(n:N,x:Old(n)):Rel(n,x,move(n,x)){ match x {OLD(k)=> Is(k);} } }').replace('OLD',old).replace('NEW',new)
@@ -45,9 +45,9 @@ def main():
     joined=(D/'more/join3.yuta').read_text()
     check('join fails',joined,False,value='refers back to T')
     spec,tail=joined.split('Impl I : Q')
-    impl,client=tail.split('Library U { use Q;')
+    impl,client=tail.split('Spec U { use Q;')
     decl=client.rstrip()[:-1]
-    check('open client',spec+'Library U { use Q;'+client)
+    check('open client',spec+'Spec U { use Q;'+client)
     def regroup(where):
         before='Impl I : Q'
         if where=='spec':return spec.rstrip()[:-1]+decl+'} '+before+impl

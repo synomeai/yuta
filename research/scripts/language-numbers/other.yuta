@@ -1,6 +1,10 @@
-Library A {
+Spec A {
   data D { 2; }
   data N { 0; S(N) = 1; }
   fn f: N { A.2 }
+  law value: f == S(S(0));
+}
+
+Proof ByA : A {
   law value: f == S(S(0)) { refl }
 }

@@ -2,7 +2,7 @@
 from lab3 import *
 
 def lib(x):
-    return 'Library M { data N {Z; S(N);} data V(n:N) { V(n:N):V(n); } '+x+' }'
+    return 'Spec M { data N {Z; S(N);} data V(n:N) { V(n:N):V(n); } '+x+' }'
 
 def family(name,params,rows):
     # Already resolved telescope. Each row supplies its result indices.

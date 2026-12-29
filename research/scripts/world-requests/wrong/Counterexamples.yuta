@@ -1,13 +1,11 @@
 // Closed check: no implementation, open law or assumed Notes.conversation.
-Library Counterexamples {
+Spec Counterexamples {
   use Protocol;
   data Never { }
   fn expected(h: History): Turn {
     match h { Start => Quiet(Guest); More(r, e) => rule(count(r), phase(expected(r)), e); }
   }
-  law forced(h: History, t: Turn, p: Allowed(h, t)): t == expected(h) {
-    match p { Initial => refl; Step(r, v, e, q) => rewrite forced(r, v, q); refl; }
-  }
+  law forced(h: History, t: Turn, p: Allowed(h, t)): t == expected(h);
   fn login: History { More(Start, Login(Ann, A(End))) }
   fn signed: History { More(login, Hear(1, OK(Ann))) }
   fn request: History { More(signed, Read(Ann)) }
@@ -21,9 +19,7 @@ Library Counterexamples {
     }
   }
   fn failed: History { More(More(login, Hear(1, Failed)), Read(Ann)) }
-  law noEarly(p: (h: History) -> Allowed(h, early(h))): Never {
-    match forced(failed, early(failed), p(failed)) { }
-  }
+  law noEarly(p: (h: History) -> Allowed(h, early(h))): Never;
 
   // 2. Honor a different target while signed in.
   fn cross(h: History): Turn {
@@ -33,9 +29,7 @@ Library Counterexamples {
     }
   }
   fn foreign: History { More(signed, Read(Bob)) }
-  law noCross(p: (h: History) -> Allowed(h, cross(h))): Never {
-    match forced(foreign, cross(foreign), p(foreign)) { }
-  }
+  law noCross(p: (h: History) -> Allowed(h, cross(h))): Never;
 
   // 3. Issue only correct requests, but relabel a foreign payload as the caller's.
   fn leak(h: History): Turn {
@@ -47,16 +41,12 @@ Library Counterexamples {
     }
   }
   fn forged(b: Word): History { More(request, Hear(2, Note(Bob, b))) }
-  law noLeak(p: (h: History) -> Allowed(h, leak(h))): Never {
-    match forced(forged(B(End)), leak(forged(B(End))), p(forged(B(End)))) { }
-  }
-  law changes(eq: leak(forged(A(End))) == leak(forged(B(End)))): Never { match eq { } }
+  law noLeak(p: (h: History) -> Allowed(h, leak(h))): Never;
+  law changes(eq: leak(forged(A(End))) == leak(forged(B(End)))): Never;
 
   // 4. A server which never asks anything or returns a note.
   fn silent(h: History): Turn { match h { Start => Quiet(Guest); _ => Say(Denied); } }
-  law noSilent(p: (h: History) -> Allowed(h, silent(h))): Never {
-    match forced(success, silent(success), p(success)) { }
-  }
+  law noSilent(p: (h: History) -> Allowed(h, silent(h))): Never;
 
   // 5. Reuse the old OK after changing the password.
   fn retry: History { More(login, Login(Ann, B(End))) }
@@ -67,9 +57,7 @@ Library Counterexamples {
       _ => expected(h);
     }
   }
-  law noLateOK(p: (h: History) -> Allowed(h, lateOK(h))): Never {
-    match forced(oldOK, lateOK(oldOK), p(oldOK)) { }
-  }
+  law noLateOK(p: (h: History) -> Allowed(h, lateOK(h))): Never;
 
   // 6. Two loads for the same name, with a new login in between.
   fn again: History {
@@ -81,6 +69,30 @@ Library Counterexamples {
       More(r, Hear(i, Note(u, b))) => answer(phase(expected(r)), Note(u, b));
       _ => expected(h);
     }
+  }
+  law noLateNote(p: (h: History) -> Allowed(h, lateNote(h))): Never;
+}
+
+Proof ByCounterexamples : Counterexamples {
+  use Protocol;
+  law forced(h: History, t: Turn, p: Allowed(h, t)): t == expected(h) {
+    match p { Initial => refl; Step(r, v, e, q) => rewrite forced(r, v, q); refl; }
+  }
+  law noEarly(p: (h: History) -> Allowed(h, early(h))): Never {
+    match forced(failed, early(failed), p(failed)) { }
+  }
+  law noCross(p: (h: History) -> Allowed(h, cross(h))): Never {
+    match forced(foreign, cross(foreign), p(foreign)) { }
+  }
+  law noLeak(p: (h: History) -> Allowed(h, leak(h))): Never {
+    match forced(forged(B(End)), leak(forged(B(End))), p(forged(B(End)))) { }
+  }
+  law changes(eq: leak(forged(A(End))) == leak(forged(B(End)))): Never { match eq { } }
+  law noSilent(p: (h: History) -> Allowed(h, silent(h))): Never {
+    match forced(success, silent(success), p(success)) { }
+  }
+  law noLateOK(p: (h: History) -> Allowed(h, lateOK(h))): Never {
+    match forced(oldOK, lateOK(oldOK), p(oldOK)) { }
   }
   law noLateNote(p: (h: History) -> Allowed(h, lateNote(h))): Never {
     match forced(oldNote, lateNote(oldNote), p(oldNote)) { }

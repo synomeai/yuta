@@ -1,5 +1,5 @@
 // Determinism between input events. No knowledge of State or Good is used.
-Library Normal {
+Spec Normal {
   use Word; use Bytes; use System; use World; use Policy; use Careful;
 
   // The only possible difference at the same (p,w) is a sequence of
@@ -13,6 +13,126 @@ Library Normal {
     Forward(a: Bytes, o: Bytes, x: Choices, y: Choices, h: Steps(a, o, x, y)): Order(a, o, x, y);
     Backward(a: Bytes, o: Bytes, x: Choices, y: Choices, h: Steps(a, o, y, x)): Order(a, o, x, y);
   }
+  law snoc(a: Bytes, o: Bytes, x: Choices, y: Choices, h: Steps(a, o, x, y),
+      e: nonread(atStep(a, o, y)) == 1): Steps(a, o, x, Then(y, Works));
+  law left(a: Bytes, o: Bytes, x: Choices, y: Choices, h: Order(a, o, x, y),
+      e: nonread(atStep(a, o, x)) == 1): Order(a, o, Then(x, Works), y);
+  law blocked(a: Bytes, o: Bytes, x: Choices, y: Choices, h: Steps(a, o, x, y),
+      e: nonread(atStep(a, o, x)) == 0): x == y;
+  fn zero: Bit { 0 }
+  law clash(b: Bit, l: b == 0, r: b == 1): zero == 1;
+  law meet(a: Bytes, o: Bytes, x: Choices, y: Choices, h: Order(a, o, x, y),
+      e: nonread(atStep(a, o, x)) == 0, f: nonread(atStep(a, o, y)) == 0): x == y;
+  // Split off the final run of non-Read requests (possibly empty).
+  data Stem(a: Bytes, o: Bytes, y: Choices, p: Chunks, w: Bit) {
+    Initial(a: Bytes, o: Bytes, y: Choices, k: Steps(a, o, Now, y)): Stem(a, o, y, Last, 0);
+    Input(a: Bytes, o: Bytes, y: Choices, t: Choices, r: Chunks, b: Bytes,
+      g: Smooth(a, o, t, r, 0), f: atStep(a, o, t) == Ask(Read), k: Steps(a, o, Then(t, Hands(b)), y)):
+      Stem(a, o, y, Piece(r, b), 0);
+    EofAt(a: Bytes, o: Bytes, y: Choices, t: Choices, r: Chunks,
+      g: Smooth(a, o, t, r, 0), f: atStep(a, o, t) == Ask(Read), k: Steps(a, o, Then(t, Works), y)):
+      Stem(a, o, y, r, 1);
+  }
+  law extend(a: Bytes, o: Bytes, y: Choices, p: Chunks, w: Bit, h: Stem(a, o, y, p, w),
+      e: nonread(atStep(a, o, y)) == 1): Stem(a, o, Then(y, Works), p, w);
+  law split(a: Bytes, o: Bytes, y: Choices, p: Chunks, w: Bit, h: Smooth(a, o, y, p, w)): Stem(a, o, y, p, w);
+
+  law sameRead(a: Bytes, o: Bytes, x: Choices, t: Choices, y: Choices, h: Order(a, o, x, t),
+      e: atStep(a, o, x) == Ask(Read), f: atStep(a, o, t) == Ask(Read),
+      c: Choice, k: Steps(a, o, Then(t, c), y)): Order(a, o, Then(x, c), y);
+  law compare(a: Bytes, o: Bytes, x: Choices, y: Choices, p: Chunks, w: Bit,
+      h: Smooth(a, o, x, p, w), k: Smooth(a, o, y, p, w)): Order(a, o, x, y);
+
+  // Prefix(x,y) adds arbitrary choices on the right of x, never on the left.
+  data Prefix(x: Choices, y: Choices) {
+    Self(x: Choices): Prefix(x, x);
+    Push(x: Choices, y: Choices, c: Choice, h: Prefix(x, y)): Prefix(x, Then(y, c));
+  }
+  law trans(x: Choices, y: Choices, z: Choices, h: Prefix(x, y), k: Prefix(y, z)): Prefix(x, z);
+  law prefix(a: Bytes, o: Bytes, x: Choices, y: Choices, h: Steps(a, o, x, y)): Prefix(x, y);
+  // A Read or Stop on the right rules out any proper extension on the left.
+  law ahead(a: Bytes, o: Bytes, x: Choices, y: Choices, h: Order(a, o, x, y),
+      e: nonread(atStep(a, o, y)) == 0): Steps(a, o, x, y);
+  // The input in Smooth records only pieces already delivered.
+  data Part(p: Chunks, q: Chunks) {
+    Whole(p: Chunks): Part(p, p);
+    Extra(p: Chunks, q: Chunks, b: Bytes, h: Part(p, q)): Part(p, Piece(q, b));
+  }
+  law cross(a: Bytes, o: Bytes, x: Choices, t: Choices, y: Choices,
+      h: Prefix(x, t), c: Choice, tail: Steps(a, o, Then(t, c), y)): Prefix(x, y);
+  law toRead(a: Bytes, o: Bytes, x: Choices, y: Choices, p: Chunks, q: Chunks, d: Part(p, q),
+      h: Smooth(a, o, x, p, 0), k: Smooth(a, o, y, q, 0), e: atStep(a, o, y) == Ask(Read)): Prefix(x, y);
+  law beforeEof(a: Bytes, o: Bytes, x: Choices, y: Choices, p: Chunks, q: Chunks, d: Part(p, q),
+      h: Smooth(a, o, x, p, 0), k: Smooth(a, o, y, q, 1)): Prefix(x, y);
+  law bounded(a: Bytes, o: Bytes, x: Choices, y: Choices, p: Chunks, w: Bit, n: Byte,
+      h: Smooth(a, o, x, p, w), k: Smooth(a, o, y, p, 1), e: atStep(a, o, y) == Stop(n)): Prefix(x, y);
+  law unique(a: Bytes, o: Bytes, x: Choices, y: Choices, p: Chunks, m: Byte, n: Byte,
+      h: Smooth(a, o, x, p, 1), k: Smooth(a, o, y, p, 1),
+      e: atStep(a, o, x) == Stop(m), f: atStep(a, o, y) == Stop(n)): x == y;
+  law stopAt(a: Bytes, o: Bytes, y: Choices, s: State, f: Files,
+      e: run(begin(a, o), y) == At(s, f), k: turn(s) == Stop(0)): atStep(a, o, y) == Stop(0);
+  law stopped(a: Bytes, o: Bytes, x: Choices, p: Chunks, n: Byte, h: Smooth(a, o, x, p, 1),
+      e: atStep(a, o, x) == Stop(n)):
+      (atStep(a, o, x) == Stop(0), (s: State, run(begin(a, o), x) == At(s, Files(all(p), 1, End, makes(a, all(p))))));
+
+  // An open history can still accept the rest of p. After EOF all of p is fixed.
+  data SoFar(a: Bytes, o: Bytes, x: Choices, p: Chunks) {
+    Open(a: Bytes, o: Bytes, x: Choices, r: Chunks, p: Chunks,
+      d: Part(r, p), h: Smooth(a, o, x, r, 0)): SoFar(a, o, x, p);
+    Closed(a: Bytes, o: Bytes, x: Choices, p: Chunks, h: Smooth(a, o, x, p, 1)): SoFar(a, o, x, p);
+  }
+  law within(a: Bytes, o: Bytes, x: Choices, y: Choices, p: Chunks,
+      h: SoFar(a, o, x, p), k: Smooth(a, o, y, p, 1), e: atStep(a, o, y) == Stop(0)): Prefix(x, y);
+  data Success(a: Bytes, o: Bytes, y: Choices, p: Chunks) {
+    Won(a: Bytes, o: Bytes, y: Choices, p: Chunks, s: State, k: Smooth(a, o, y, p, 1),
+      r: run(begin(a, o), y) == At(s, Files(all(p), 1, End, makes(a, all(p)))),
+      f: turn(s) == Stop(0)): Success(a, o, y, p);
+  }
+  // One finite success for this input, bounding every normal history.
+  law succeeds(a: Bytes, o: Bytes, p: Chunks):
+      (y: Choices, (Success(a, o, y, p), (x: Choices) -> SoFar(a, o, x, p) -> Prefix(x, y)));
+
+  fn append(x: Choices, rest: Choices): Choices {
+    match rest { Now => x; Then(r, c) => Then(append(x, r), c); }
+  }
+  law suffix(x: Choices, y: Choices, h: Prefix(x, y)): (rest: Choices, append(x, rest) == y);
+  law continues(a: Bytes, o: Bytes, x: Choices, p: Chunks, h: SoFar(a, o, x, p)):
+      (rest: Choices, Success(a, o, append(x, rest), p));
+
+  data Comparable(x: Choices, y: Choices) {
+    Shorter(x: Choices, y: Choices, h: Prefix(x, y)): Comparable(x, y);
+    Longer(x: Choices, y: Choices, h: Prefix(y, x)): Comparable(x, y);
+  }
+  law common(x: Choices, y: Choices, z: Choices, h: Prefix(x, z), k: Prefix(y, z)): Comparable(x, y);
+  law comparable(a: Bytes, o: Bytes, x: Choices, y: Choices, p: Chunks,
+      h: SoFar(a, o, x, p), k: SoFar(a, o, y, p)): Comparable(x, y);
+
+  // Unbounded natural numbers, not machine words.
+  data Count { Z; S(Count); }
+  fn length(x: Choices): Count { match x { Now => Z; Then(t, c) => S(length(t)); } }
+  data Le(x: Count, y: Count) {
+    Equal(x: Count): Le(x, x);
+    Increase(x: Count, y: Count, h: Le(x, y)): Le(x, S(y));
+  }
+  law shorter(x: Choices, y: Choices, h: Prefix(x, y)): Le(length(x), length(y));
+  law limit(a: Bytes, o: Bytes, p: Chunks):
+      (n: Count, (x: Choices) -> SoFar(a, o, x, p) -> Le(length(x), n));
+
+  // No open normal history can be stopped: its next Read exists.
+  law waiting(a: Bytes, o: Bytes, x: Choices, p: Chunks, h: Smooth(a, o, x, p, 0)):
+      (t: Choices, (Steps(a, o, x, t), atStep(a, o, t) == Ask(Read)));
+  law stillAsking(a: Bytes, o: Bytes, x: Choices, p: Chunks, h: Smooth(a, o, x, p, 0)):
+      asking(atStep(a, o, x)) == 1;
+  law asks(t: Turn, e: nonread(t) == 1): asking(t) == 1;
+}
+
+Proof ByNormal : Normal {
+  use Word;
+  use Bytes;
+  use System;
+  use World;
+  use Policy;
+  use Careful;
   law snoc(a: Bytes, o: Bytes, x: Choices, y: Choices, h: Steps(a, o, x, y),
       e: nonread(atStep(a, o, y)) == 1): Steps(a, o, x, Then(y, Works)) {
     match h {
@@ -34,7 +154,6 @@ Library Normal {
       e: nonread(atStep(a, o, x)) == 0): x == y {
     match h { Here(i, j, t) => refl; MoreWork(i, j, t, u, f, k) => match clash(nonread(atStep(i, j, t)), e, f) { }; }
   }
-  fn zero: Bit { 0 }
   law clash(b: Bit, l: b == 0, r: b == 1): zero == 1 { rewrite <- l; r }
   law meet(a: Bytes, o: Bytes, x: Choices, y: Choices, h: Order(a, o, x, y),
       e: nonread(atStep(a, o, x)) == 0, f: nonread(atStep(a, o, y)) == 0): x == y {
@@ -42,16 +161,6 @@ Library Normal {
       Forward(i, j, t, u, k) => blocked(i, j, t, u, k, e);
       Backward(i, j, t, u, k) => rewrite blocked(i, j, u, t, k, f); refl;
     }
-  }
-  // Split off the final run of non-Read requests (possibly empty).
-  data Stem(a: Bytes, o: Bytes, y: Choices, p: Chunks, w: Bit) {
-    Initial(a: Bytes, o: Bytes, y: Choices, k: Steps(a, o, Now, y)): Stem(a, o, y, Last, 0);
-    Input(a: Bytes, o: Bytes, y: Choices, t: Choices, r: Chunks, b: Bytes,
-      g: Smooth(a, o, t, r, 0), f: atStep(a, o, t) == Ask(Read), k: Steps(a, o, Then(t, Hands(b)), y)):
-      Stem(a, o, y, Piece(r, b), 0);
-    EofAt(a: Bytes, o: Bytes, y: Choices, t: Choices, r: Chunks,
-      g: Smooth(a, o, t, r, 0), f: atStep(a, o, t) == Ask(Read), k: Steps(a, o, Then(t, Works), y)):
-      Stem(a, o, y, r, 1);
   }
   law extend(a: Bytes, o: Bytes, y: Choices, p: Chunks, w: Bit, h: Stem(a, o, y, p, w),
       e: nonread(atStep(a, o, y)) == 1): Stem(a, o, Then(y, Works), p, w) {
@@ -69,7 +178,6 @@ Library Normal {
       Work(i, j, u, r, v, g, e) => extend(i, j, u, r, v, split(i, j, u, r, v, g), e);
     }
   }
-
   law sameRead(a: Bytes, o: Bytes, x: Choices, t: Choices, y: Choices, h: Order(a, o, x, t),
       e: atStep(a, o, x) == Ask(Read), f: atStep(a, o, t) == Ask(Read),
       c: Choice, k: Steps(a, o, Then(t, c), y)): Order(a, o, Then(x, c), y) {
@@ -91,12 +199,6 @@ Library Normal {
       };
     }
   }
-
-  // Prefix(x,y) adds arbitrary choices on the right of x, never on the left.
-  data Prefix(x: Choices, y: Choices) {
-    Self(x: Choices): Prefix(x, x);
-    Push(x: Choices, y: Choices, c: Choice, h: Prefix(x, y)): Prefix(x, Then(y, c));
-  }
   law trans(x: Choices, y: Choices, z: Choices, h: Prefix(x, y), k: Prefix(y, z)): Prefix(x, z) {
     match k {
       Self(t) => h;
@@ -109,18 +211,12 @@ Library Normal {
       MoreWork(i, j, t, u, e, k) => trans(t, Then(t, Works), u, Push(t, t, Works, Self(t)), prefix(i, j, Then(t, Works), u, k));
     }
   }
-  // A Read or Stop on the right rules out any proper extension on the left.
   law ahead(a: Bytes, o: Bytes, x: Choices, y: Choices, h: Order(a, o, x, y),
       e: nonread(atStep(a, o, y)) == 0): Steps(a, o, x, y) {
     match h {
       Forward(i, j, t, u, k) => k;
       Backward(i, j, t, u, k) => rewrite blocked(i, j, u, t, k, e); Here(i, j, t);
     }
-  }
-  // The input in Smooth records only pieces already delivered.
-  data Part(p: Chunks, q: Chunks) {
-    Whole(p: Chunks): Part(p, p);
-    Extra(p: Chunks, q: Chunks, b: Bytes, h: Part(p, q)): Part(p, Piece(q, b));
   }
   law cross(a: Bytes, o: Bytes, x: Choices, t: Choices, y: Choices,
       h: Prefix(x, t), c: Choice, tail: Steps(a, o, Then(t, c), y)): Prefix(x, y) {
@@ -164,13 +260,6 @@ Library Normal {
     let d = stopAt(a, o, y, s, Files(all(p), 1, End, makes(a, all(p))), r, f);
     rewrite unique(a, o, x, y, p, n, 0, h, k, e, d); (d, (s, r))
   }
-
-  // An open history can still accept the rest of p. After EOF all of p is fixed.
-  data SoFar(a: Bytes, o: Bytes, x: Choices, p: Chunks) {
-    Open(a: Bytes, o: Bytes, x: Choices, r: Chunks, p: Chunks,
-      d: Part(r, p), h: Smooth(a, o, x, r, 0)): SoFar(a, o, x, p);
-    Closed(a: Bytes, o: Bytes, x: Choices, p: Chunks, h: Smooth(a, o, x, p, 1)): SoFar(a, o, x, p);
-  }
   law within(a: Bytes, o: Bytes, x: Choices, y: Choices, p: Chunks,
       h: SoFar(a, o, x, p), k: Smooth(a, o, y, p, 1), e: atStep(a, o, y) == Stop(0)): Prefix(x, y) {
     match h {
@@ -178,21 +267,11 @@ Library Normal {
       Closed(i, j, t, r, g) => bounded(i, j, t, y, r, 1, 0, g, k, e);
     }
   }
-  data Success(a: Bytes, o: Bytes, y: Choices, p: Chunks) {
-    Won(a: Bytes, o: Bytes, y: Choices, p: Chunks, s: State, k: Smooth(a, o, y, p, 1),
-      r: run(begin(a, o), y) == At(s, Files(all(p), 1, End, makes(a, all(p)))),
-      f: turn(s) == Stop(0)): Success(a, o, y, p);
-  }
-  // One finite success for this input, bounding every normal history.
   law succeeds(a: Bytes, o: Bytes, p: Chunks):
       (y: Choices, (Success(a, o, y, p), (x: Choices) -> SoFar(a, o, x, p) -> Prefix(x, y))) {
     let (y, (s, (k, r, f))) = finishes(a, o, p);
     let d = stopAt(a, o, y, s, Files(all(p), 1, End, makes(a, all(p))), r, f);
     (y, (Won(a, o, y, p, s, k, r, f), fn(x) { fn(h) { within(a, o, x, y, p, h, k, d) } }))
-  }
-
-  fn append(x: Choices, rest: Choices): Choices {
-    match rest { Now => x; Then(r, c) => Then(append(x, r), c); }
   }
   law suffix(x: Choices, y: Choices, h: Prefix(x, y)): (rest: Choices, append(x, rest) == y) {
     match h {
@@ -205,11 +284,6 @@ Library Normal {
     let (y, (s, bound)) = succeeds(a, o, p);
     let (r, e) = suffix(x, y, bound(x, h));
     (r, { rewrite e; s })
-  }
-
-  data Comparable(x: Choices, y: Choices) {
-    Shorter(x: Choices, y: Choices, h: Prefix(x, y)): Comparable(x, y);
-    Longer(x: Choices, y: Choices, h: Prefix(y, x)): Comparable(x, y);
   }
   law common(x: Choices, y: Choices, z: Choices, h: Prefix(x, z), k: Prefix(y, z)): Comparable(x, y) {
     match h {
@@ -225,14 +299,6 @@ Library Normal {
     let (z, (s, bound)) = succeeds(a, o, p);
     common(x, y, z, bound(x, h), bound(y, k))
   }
-
-  // Unbounded natural numbers, not machine words.
-  data Count { Z; S(Count); }
-  fn length(x: Choices): Count { match x { Now => Z; Then(t, c) => S(length(t)); } }
-  data Le(x: Count, y: Count) {
-    Equal(x: Count): Le(x, x);
-    Increase(x: Count, y: Count, h: Le(x, y)): Le(x, S(y));
-  }
   law shorter(x: Choices, y: Choices, h: Prefix(x, y)): Le(length(x), length(y)) {
     match h {
       Self(t) => Equal(length(t));
@@ -244,8 +310,6 @@ Library Normal {
     let (y, (s, bound)) = succeeds(a, o, p);
     (length(y), fn(x) { fn(h) { shorter(x, y, bound(x, h)) } })
   }
-
-  // No open normal history can be stopped: its next Read exists.
   law waiting(a: Bytes, o: Bytes, x: Choices, p: Chunks, h: Smooth(a, o, x, p, 0)):
       (t: Choices, (Steps(a, o, x, t), atStep(a, o, t) == Ask(Read))) {
     let (y, (s, (k, r, f))) = finishes(a, o, p);

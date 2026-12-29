@@ -1,5 +1,5 @@
 // Keep the full Careful, including its proofs, when running the search.
-Library Observe {
+Spec Observe {
   use Word; use Bytes; use System; use World; use Careful;
   data View { View(Turn, Files); }
   fn now(cs: Choices): View {
