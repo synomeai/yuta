@@ -108,3 +108,19 @@ program(GENERIC.replace("fn first:", "fn other: List[Bit] { head(Cons(Cons(Off, 
         "other", says="Cons(Off, Nil)")
 program(GENERIC.replace("first == On", "first == Off"), error="the two sides differ")
 program(GENERIC.replace("head(Cons(On, Nil), refl)", "head[Bit](Nil, refl)"), error="the two sides differ")
+
+# 利用者がいなくても、仕様を開いたまま作った核の型に接続できなければならない。
+BACK = """Spec Q { data N { Z; S(N); } data G; data P { C(G); L; } fn mk: P; }
+Impl I : Q { data G { G(P, P); E; } fn mk: P { C(G(L, L)) } }"""
+program(BACK, error="refers back to P")
+program(BACK.replace("G(P, P)", "G(N, N)").replace("G(L, L)", "G(Z, Z)"))
+program("""Spec Q { data N { Z; } data P(n: N); } Impl I : Q { data P { U; } }""", error="indices")
+
+# 型引数の具体化と名前の衝突は、別々に通っても同時には通らない。
+DROP = "Spec S { data B { T; F; } type R { Mk; } fn drop[X](x: X): B; }"
+IGNORE = "Impl I : S { fn drop[X](x) { T } }"
+USE = "Spec U { use S; fn f: B { drop[R](Mk) } }"
+program(DROP + IGNORE)
+program(DROP + USE)
+program(DROP + IGNORE + USE, error="does not use every value")
+program(DROP + IGNORE + USE.replace("Spec U", "Spec I"), error="module I appears twice")

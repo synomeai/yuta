@@ -199,7 +199,13 @@ def addPart (out : World) (p : Part) (linkAll : World → World → Err Linking 
 def link (parts : List Part) (assume := false) : Err (World × List Placed) := do
   let specs := parts.filterMap (·.spec)
   if let some s := specs.find? fun s => specs.count s > 1 then throw s!"{s} is filled twice, by two parts"
-  (parts.filter (·.adds)).foldlM (fun (out,done) p => do
+  parts.foldlM (fun (out,done) p => do
+    unless p.adds do
+      -- 利用側がなくても、型の穴を残して検査した仕様を同じ核で接続できることを確かめる。
+      -- 宣言はすべて実装側にもあるので、二重には登録しない。
+      if p.world.env.log.any (fun (i,_) => i matches .data _ _ true ..) then
+        discard <| linkAll p.world out
+      return (out,done)
     let (out,q) ← addPart out p
     return (out,done ++ [q])) (({assume} : World),[])
 

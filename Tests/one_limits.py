@@ -280,13 +280,21 @@ OPEN_F = """Spec Q { data N { Z; S(N); } data F[A]; data T { L; Nd(F[T]); }
   fn leaf(t: T): N { match t { L => Z; Nd(f) => S(Z); } } fn all(t: T): N; }
 """
 ACCEPTED += [
-    ("a hole filled at the type around it", OPEN_F + "Impl I : Q { data F[A] { F(A, A); E; } fn all(t: T): N { S(leaf(t)) } fn mk: T { Nd(F(L, L)) } }", ("I.all", "Nd(F(L, L))"), "S(S(Z))"),
-    ("a hole without parameters filled so", "Spec Q { data N { Z; S(N); } data X; data P { C(X); L; } fn u(p: P): N { match p { C(g) => Z; L => S(Z); } } } Impl I : Q { data X { K; Nd(P); } }", ("u", "L"), "S(Z)"),
+    # 互いに参照する型を同じ実装に置く。抽象のままの場合と同じ計算を確かめる。
+    ("a hole filled at the type around it", """Spec Q { data N { Z; S(N); } data F[A]; data T; fn all(t: T): N; }
+Impl I : Q { data T { L; Nd(F[T]); } data F[A] { F(A, A); E; }
+  fn leaf(t: T): N { match t { L => Z; Nd(f) => S(Z); } }
+  fn all(t: T): N { S(leaf(t)) } fn mk: T { Nd(F(L, L)) } }""", ("I.all", "Nd(F(L, L))"), "S(S(Z))"),
+    ("a hole without parameters filled so", """Spec Q { data N { Z; S(N); } data X; data P; fn u(p: P): N; }
+Impl I : Q { data X { K; Nd(P); } data P { C(X); L; }
+  fn u(p: P): N { match p { C(g) => Z; L => S(Z); } } }""", ("I.u", "L"), "S(Z)"),
     ("a function at a larger type once", "fn g[A](n: N, a: A): N { match n { Z => Z; S(k) => h[List[A]](k, Nil); } } fn h[A](n: N, a: A): N { match n { Z => Z; S(k) => h[A](k, a); } }", (), "checked"),
     ("a function at one other type", "fn g[A](n: N, a: A): N { match n { Z => Z; S(k) => g[(N, N)](k, (Z, Z)); } }", (), "checked"),
 ]
 
 REFUSED = [
+    ("a hole changes the meaning of leaf", OPEN_F + "Impl I : Q { data F[A] { F(A, A); E; } fn all(t: T): N { S(leaf(t)) } fn mk: T { Nd(F(L, L)) } }", "Q.leaf has two different meanings"),
+    ("a hole changes the meaning of u", "Spec Q { data N { Z; S(N); } data X; data P { C(X); L; } fn u(p: P): N { match p { C(g) => Z; L => S(Z); } } } Impl I : Q { data X { K; Nd(P); } }", "Q.u has two different meanings"),
     ('an equation between values with an index says nothing about a third',
      'data V(n: N) { E: V(Z); C(index n: N, h: N, t: V(n)): V(S(n)); } law third(n: N, r: V(n), s: V(n), u: V(n), e: r == s): r == u { rewrite e; refl }',
      'the two sides differ'),
