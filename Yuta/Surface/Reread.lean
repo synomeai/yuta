@@ -87,13 +87,13 @@ private def validate (ms : List Module) (b : Built) (done : Std.HashSet String) 
 -- Share one closed substitution across all parts, both as the destination
 -- of the link and as the kernel of the public world.
 private def sharedValidation (ms : List Module) (b : Built) (done : Std.HashSet String) :=
-  let d := shareEntries b.world.env.kernel
+  let d := validationKernel b
   validate ms {b with world := {b.world with env := b.world.env.reset d}} done
 
 @[csimp] private theorem validation_eq : @validate = @sharedValidation := by
   funext ms b done
   unfold sharedValidation
-  simp only [shareEntries_eq,Env.reset_self]
+  simp only [validationKernel_eq,Env.reset_self]
   cases b with | mk w => cases w; rfl
 
 theorem source_eq (all : List Module) (m : Module) :

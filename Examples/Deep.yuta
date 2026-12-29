@@ -1,5 +1,5 @@
 // Recursion on parts that are deeper than the first match.
-Library Deep {
+Spec Deep {
   data Nat { 0; S(Nat) = 1; }
   data List[X] { Nil; Cons(X, List[X]); }
   data Bit { Off; On; }
@@ -12,15 +12,30 @@ Library Deep {
   fn double(n: Nat): Nat { match n { 0 => 0; S(k) => S(S(double(k))); } }
   fn half(n: Nat): Nat { match n { 0 => 0; 1 => 0; S(S(k)) => S(half(k)); } }
   fn fib(n: Nat): Nat { match n { 0 => 0; 1 => 1; S(S(k)) => add(fib(S(k)), fib(k)); } }
+  fn pairs[X](xs: List[X]): List[(X, X)];
+  fn paired(xs: List[Nat]): List[(Nat, Nat)];
+  // Every other element, where the length says how many there are.
+  fn sum(index n: Nat, v: Vec(n)): Nat;
+  // The other argument goes down at the same time.
+  fn minus(a: Nat, b: Nat): Nat;
+  fn size(t: Tree): Nat;
+  fn sizes(f: Trees): Nat;
+
+  law step(k: Nat): half(S(S(k))) == S(half(k));
+  law next(k: Nat): fib(S(S(k))) == add(fib(S(k)), fib(k));
+  law halved(n: Nat): half(double(n)) == n;
+  // The proof goes down two steps as well.
+  law smaller(n: Nat): Le(half(n), n);
+}
+
+Impl DeepOps : Deep {
   fn pairs[X](xs: List[X]): List[(X, X)] {
     match xs { Nil => Nil; Cons(a, r) => match r { Nil => Nil; Cons(b, s) => Cons((a, b), pairs[X](s)); }; }
   }
   fn paired(xs: List[Nat]): List[(Nat, Nat)] { pairs[Nat](xs) }
-  // Every other element, where the length says how many there are.
   fn sum(index n: Nat, v: Vec(n)): Nat {
     match v { None => 0; Put(m, a, r) => match r { None => a; Put(k, b, s) => add(a, sum(k, s)); }; }
   }
-  // The other argument goes down at the same time.
   fn minus(a: Nat, b: Nat): Nat {
     match a { 0 => 0; S(m) => match m {
       0 => match b { 0 => 1; S(j) => 0; };
@@ -31,14 +46,15 @@ Library Deep {
     match t { Node(n, f) => match f { Bare => 1; Grow(u, r) => add(size(u), sizes(r)); }; }
   }
   fn sizes(f: Trees): Nat { match f { Bare => 1; Grow(t, r) => add(size(t), sizes(r)); } }
+}
 
+Proof DeepLaws : Deep(DeepOps) {
   law step(k: Nat): half(S(S(k))) == S(half(k)) { refl }
   law next(k: Nat): fib(S(S(k))) == add(fib(S(k)), fib(k)) { refl }
   law halved(n: Nat): half(double(n)) == n { match n { 0 => refl; S(k) => { rewrite halved(k); refl }; } }
   law up(index a: Nat, index b: Nat, h: Le(a, b)): Le(a, S(b)) {
     match h { Least(b) => Least(S(b)); Both(a, b, r) => Both(a, S(b), up(a, b, r)); }
   }
-  // The proof goes down two steps as well.
   law smaller(n: Nat): Le(half(n), n) {
     match n { 0 => Least(0); S(m) => match m {
       0 => Least(1);

@@ -5,7 +5,7 @@ R=pathlib.Path(os.environ['REPO']);E=R/'Examples';Y=R/'.lake/build/bin/yuta';G=p
 base=['Word/Word.yuta','Word/Bytes.yuta','Outside/System.yuta','Outside/Tool.yuta','Outside/World.yuta']
 st="Enough"
 for _ in range(16): st=f"Next({st})"
-obs=C/'FObs.yuta'; obs.write_text('''Library Observe {
+obs=C/'FObs.yuta'; obs.write_text('''Spec Observe {
   use Word; use Bytes; use System; use World; use Wanted; use Careful;
   data Case { Case(Bytes, Pieces, Steps); }
   data View { View(Turn, Bytes, Bytes, Byte); }

@@ -8,7 +8,7 @@ def rewind(*args):
 bench.measure=rewind
 p=w/'batch.yuta'
 for n in [10,12,32,96]:
-    p.write_text('Library L { data T { Z; P(T,T); } fn f(x:T):T { '+'P('*n+'x'+',Z)'*n+' } }\n')
+    p.write_text('Spec L { data T { Z; P(T,T); } fn f(x:T):T { '+'P('*n+'x'+',Z)'*n+' } }\n')
     for count in ([128,1024,4096] if n==32 else [512]):
         data=w/'input'
         data.write_text('Z\nP(Z,Z)\n'*(count//2))

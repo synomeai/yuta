@@ -11,7 +11,7 @@ def term : Nat → String
     (if n == 0 then "S" else "ones" ++ toString n ++ "()") ++ "; } }"
 
 def source (d : Nat) : String := Id.run do
-  let mut out := "Library M { data N { Z; S; } "
+  let mut out := "Spec M { data N { Z; S; } "
   for i in [1:d] do
     let ps := ", ".intercalate ((List.range i).map fun j => "y" ++ toString j)
     out := out ++ "fn ones" ++ toString i ++ "(): " ++ ty i ++ " { fn(" ++ ps ++ ") { S } } "

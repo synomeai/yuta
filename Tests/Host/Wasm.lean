@@ -48,7 +48,10 @@ private abbrev Run := ExceptT String IO
 private def ok (x : Except String α) : Run α := MonadExcept.ofExcept x
 
 private def write (out : String) {all : List Module} (checked : CheckedWorld build all) (names : List String) : Run Unit := do
+  let start ← IO.monoNanosNow
   let (code,layout) ← ok (Compile.named checked names)
+  let elapsed := (← IO.monoNanosNow) - start
+  if (← IO.getEnv "YUTA_BUILD_TIME").isSome then IO.println s!"compile_ns {elapsed}"
   if let some path ← IO.getEnv "YUTA_ROWS_AUDIT" then
     let ctx ← ok (Compile.world checked.world)
     let ctx := {ctx with names := ← names.mapM fun name => do

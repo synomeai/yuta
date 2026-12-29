@@ -1,4 +1,4 @@
-Library Base { data Bit { Off; On; } }
+Spec Base { data Bit { Off; On; } }
 Spec Old { use Base;
   data Tree { Leaf; More(Tree); Edit(Bit); Gone; }
   fn sample: Tree; fn visit(x: Tree): Bit;
@@ -27,6 +27,6 @@ Proof P : Exchange { use A; use B;
   law outputs { M(Leaf,Leaf,L) }
   law inputs(x,y,h) { match h { L => refl; M(a,b,r) => inputs(a,b,r); } }
 }
-Library Client { use Old; use New;
+Spec Client { use Old; use New;
   fn check: (Bit,(Bit,Bit)) { (visit(sample),(visit2(sample2),visit2(Added))) }
 }

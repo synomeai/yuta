@@ -69,7 +69,7 @@ with TemporaryDirectory() as tmp:
          '''Impl New : Fibre { data Base { A; B; } data Part(b: Base) { X: Part(A); Y: Part(B); }
          fn see(b,p) { match p { X => L; Y => H; } } }''')
     for expr in ['Pair(t,t)','Pair(t,U)','Pair(U,U)']:
-        put('r',f'''Library Budget {{ type Token {{ U; }} type Both {{ Pair(Token,Token); }}
+        put('r',f'''Spec Budget {{ type Token {{ U; }} type Both {{ Pair(Token,Token); }}
           fn move(once t: Token): Both {{ {expr} }} }}''')
         code,out=call('r')
         if expr=='Pair(t,U)':
@@ -78,7 +78,7 @@ with TemporaryDirectory() as tmp:
             assert code==1 and 'once' in out and 'exactly once' in out,out
         print(expr,code)
     for expr in ['Pair(t,U)','Pair(U,U)','Pair(t,t)']:
-        put('branch',f'''Library Branch {{
+        put('branch',f'''Spec Branch {{
           data Bit {{ L; H; }}
           type Token {{ U; }}
           type Both {{ Pair(Token,Token); }}

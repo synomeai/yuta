@@ -1,5 +1,5 @@
 // Same call sequence as the original CrossHeap, with explicit heap indices.
-Library CrossHeap {
+Spec CrossHeap {
   use Allocator;
   fn wrong(id: Id, g: Grant(id, 0)): Unit {
     match g {

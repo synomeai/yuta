@@ -103,13 +103,13 @@ def hide (all : List Module) : W (List Module) := do
           | d => d
       | i => pure i}
 
-/-- A second library with the declarations of the first module, in sight of all
+/-- A second Spec with the declarations of the first module, in sight of all
 the others. Only the module says now which one is meant. -/
 def double (all : List Module) : List Module := match all with
   | m::ms =>
     let use := Item.use {} "Other"
     let own := fun (x : String) => if x.startsWith (m.name ++ ".") then "Other" ++ x.drop m.name.length else x
-    {m with role := .library, name := "Other", items := m.items.map (·.map own .hole)}::if ms.isEmpty then [{m with items := use::m.items}]
+    {m with role := .spec, name := "Other", items := m.items.map (·.map own .hole)}::if ms.isEmpty then [{m with items := use::m.items}]
       else m::ms.map fun n => {n with items := use::n.items}
   | [] => []
 

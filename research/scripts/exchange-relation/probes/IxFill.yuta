@@ -20,4 +20,4 @@ Proof P : Exchange(M) {
   law part_same(a,b,h) { Pair(a,b,h,part(a),part2(b)) }
   law see_same(a,b,h,p,q,r) { refl }
 }
-Library Client { use Exchange; fn both: (Bit,Bit) { (see(doc,part(doc)),see2(moveDoc(doc),movePart(doc,part(doc)))) } }
+Spec Client { use Exchange; fn both: (Bit,Bit) { (see(doc,part(doc)),see2(moveDoc(doc),movePart(doc,part(doc)))) } }

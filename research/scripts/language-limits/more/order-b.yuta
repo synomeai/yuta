@@ -1,5 +1,9 @@
-Library M {
+Spec M {
   data N { Z; }
   data W(i:N,j:N) { K(p:N -> N):W(p(p(Z)),p(Z)); }
+  law f(w:W(Z,Z)):N;
+}
+
+Proof ByM : M {
   law f(w:W(Z,Z)):N { match w { K(p) => { let h:p(p(Z)) == Z = refl; Z }; } }
 }

@@ -1,6 +1,6 @@
 // Regression trace for both policies. Three singletons fill the arena.
 // Free the two ends, try length two, free the middle, try length three.
-Library Trace {
+Spec Trace {
   use Allocator;
   data TraceResult { EarlyFailure; UnexpectedFit; NotMerged; Merged(N, N, N); }
   fn endWith(s: State, x: TraceResult): TraceResult { match close(s) { Done => x; } }

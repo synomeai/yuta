@@ -22,8 +22,8 @@ with TemporaryDirectory(dir=tmp) as td:
         parts=[f'Spec {{}}{s} {{ data B {{ L; H; }} fn f: B; law ok: f == f; }}',
                f'Impl {i} : {s} {{ fn f {{ {a} }} }}',f'Proof {p} : {s}({i}) {{ law ok {{ refl }} }}',
                f'Impl {j} : {s} {{ fn f {{ {b} }} }}',f'Proof {q} : {s}({j}) {{ law ok {{ refl }} }}',
-               f'Library D {{ use {s}; fn read: B {{ f }} }}',
-               'Library C { use D; fn answer: B { read } }']
+               f'Spec D {{ use {s}; fn read: B {{ f }} }}',
+               'Spec C { use D; fn answer: B { read } }']
         def files(term,idx,old=False):
             fs=[]
             for k in idx:
@@ -67,7 +67,7 @@ with TemporaryDirectory(dir=tmp) as td:
         parts=['Spec '+term+'S { data B { L; H; } fn f: B; law a: f == L; }',
             'Impl I : S { fn f { '+a+' } }','Proof P : S(I) { law a { refl } }',
             'Impl J : S { fn f { '+b+' } }','Proof Q : S(J) { law a { refl } }',
-            'Library C { use S; fn answer: B { f } }']
+            'Spec C { use S; fn answer: B { f } }']
         fs=[]
         for k,t in enumerate(parts):
             path=Path(td,f'{k}.yuta')
@@ -96,7 +96,7 @@ for size in range(2, 5):
                     f'Spec {pick}{k} : S{k} {{ data B{k} {{ L{k}; }} fn f{k}: B{k}; }}',
                     f'Impl Base{k} : S{k} {{ fn f{k} {{ L{k} }} }}',
                     f'Impl Edge{k} : S{k} {{ use S{(k+1)%size}; fn f{k} {{ L{k} }} }}'])
-            parts.append('Library C { use S0; fn answer: B0 { f0 } }')
+            parts.append('Spec C { use S0; fn answer: B0 { f0 } }')
             r.shuffle(parts)
             path = Path(td, 'ring.yuta')
             path.write_text('\n'.join(parts))

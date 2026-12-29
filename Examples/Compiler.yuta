@@ -1,5 +1,5 @@
 // A compiler for sums and its correctness, for every later program and stack.
-Library Compiler {
+Spec Compiler {
   data Num { 0; S(Num) = 1; }
   data Term { Lit(Num); Add(Term, Term); }
   data Code { Halt; Push(Num, Code); Sum(Code); }
@@ -17,6 +17,11 @@ Library Compiler {
     match c { Halt => s; Push(n, k) => exec(k, Top(n, s)); Sum(k) => exec(k, plus(s)); }
   }
 
+  law correct(t: Term, index k: Code, index s: Stack):
+      exec(compile(t, k), s) == exec(k, Top(value(t), s));
+}
+
+Proof CompilerLaws : Compiler {
   law correct(t: Term, index k: Code, index s: Stack):
       exec(compile(t, k), s) == exec(k, Top(value(t), s)) {
     match t {

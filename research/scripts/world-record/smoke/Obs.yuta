@@ -1,4 +1,4 @@
-Library Observe {
+Spec Observe {
   use Word; use Bytes; use System; use World; use Careful;
   data View { View(Turn, Files); }
   fn view(m: Moment): View { match m { At(s, f) => View(turn(s), f); } }

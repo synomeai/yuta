@@ -1,4 +1,5 @@
 """Run from the repository root. --full includes record 16.
+--lets runs just the compiler scaling test after lake build yuta-wasm.
 YUTA_BINS=old:previous:new compares several builds of yuta, in that order.
 --corpus compares command exports in Examples and Tests/Host.
 --linked checks additional combinations of clients and implementations.
@@ -31,17 +32,17 @@ EXAMPLES = [
 def source(kind, n):
     if kind == "record":
         rows = "".join(f"data T{i+1} {{ C{i}(T{i}, T{i}); }} " for i in range(n))
-        return "Library A { data T0 { X; Y; } " + rows + f"fn f(x:T{n}):T{n} {{ x }} }}"
+        return "Spec A { data T0 { X; Y; } " + rows + f"fn f(x:T{n}):T{n} {{ x }} }}"
     if kind == "chain":
         rows = "".join(f"fn f{i+1}(x:L):L {{ f{i}(f{i}(x)) }} " for i in range(n))
-        return ("Library A { data L { Nil; Cons(L); } fn f0(x:L):L { Cons(x) } "
+        return ("Spec A { data L { Nil; Cons(L); } fn f0(x:L):L { Cons(x) } "
                 + rows + f"fn f(x:L):L {{ f{n}(x) }} }}")
     x = "v"
     lets = ""
     for i in range(n):
         lets += f"let z{i}: Bit = match {x} {{ 0 => 1; 1 => 0; }}; "
         x = f"z{i}"
-    head = "Library A { data Bit { 0; 1; } "
+    head = "Spec A { data Bit { 0; 1; } "
     if kind == "type":
         return (head + "type L { Nil; Cons(Bit,L); } fn f(x:L):L { match x { Nil => Nil; Cons(v,r) => "
                 + lets + "Cons(" + x + ",f(r)); } } }")
@@ -58,7 +59,7 @@ def has_time_l():
     return b"maximum resident set size" in probe.stderr
 
 
-def timed(cmd, data=b""):
+def timed(cmd, data=b"", *, env=None):
     # On restricted macOS, time -l fails at sysctl(kern.clockrate).
     # wait4 returns the same maximum resident set size in bytes.
     wrapped = len(cmd) > 1 and cmd[1] == "build" and has_time_l()
@@ -84,7 +85,7 @@ def timed(cmd, data=b""):
     with tempfile.TemporaryFile(dir=".work") as log, tempfile.TemporaryFile(dir=".work") as inp:
         inp.write(data)
         inp.seek(0)
-        p = subprocess.Popen(cmd, stdin=inp, stdout=log, stderr=log, start_new_session=True)
+        p = subprocess.Popen(cmd, stdin=inp, stdout=log, stderr=log, start_new_session=True, env=env)
         while True:
             pid, status, usage = os.wait4(p.pid, os.WNOHANG)
             if pid:
@@ -183,7 +184,7 @@ def corpus():
     sources = {p: re.sub(r"//.*", "", p.read_text()) for p in paths}
     modules = {}
     for p, s in sources.items():
-        for name in re.findall(r"\b(?:Library|Spec)\s+(?:\([^)]*\)\s*:\s*)?(\w+)\s*\{", s):
+        for name in re.findall(r"\bSpec\s+(?:\([^)]*\)\s*:\s*)?(\w+)\s*\{", s):
             modules.setdefault(name, []).append(p)
 
     def collect(p, seen):
@@ -203,7 +204,7 @@ def corpus():
         return files + [p]
 
     def functions(p):
-        parts = re.split(r"\b(?:Library|Spec|Impl|Proof)\s+(?:\([^)]*\)\s*:\s*)?(\w+)(?:\s*:\s*(\w+))?", sources[p])
+        parts = re.split(r"\b(?:Spec|Impl|Proof)\s+(?:\([^)]*\)\s*:\s*)?(\w+)(?:\s*:\s*(\w+))?", sources[p])
         for mod, spec, body in zip(parts[1::3], parts[2::3], parts[3::3]):
             for fn in re.findall(r"\bfn\s+(\w+)", body):
                 yield (spec or mod) + "." + fn
@@ -312,6 +313,25 @@ def compare(d):
                   "same" if len(set(results)) == 1 else "DIFF", flush=True)
 
 
+def lets(d):
+    # Time only Compile.named. Separate process times for check and build
+    # fluctuate by more than the entire code generation time.
+    times = {}
+    src = d / "Lets.yuta"
+    for n in (200, 400, 200, 400):
+        rows = [f"let v{i}: U64 = add(v{i-1},x);" for i in range(1, n)]
+        src.write_text("Spec Lets { use Word; fn f(x: U64): U64 { let v0: U64 = x;\n"
+                       + "\n".join(rows) + f"\nv{n-1} }} }}")
+        cmd = [".lake/build/bin/yuta-wasm", d / "lets", *WORD, src, "--", "Lets.f"]
+        _, _, log = timed(cmd, env=dict(os.environ, YUTA_BUILD_TIME="1"))
+        elapsed = int(re.search(r"compile_ns (\d+)", log)[1])
+        times[n] = min(times.get(n, elapsed), elapsed)
+    ratio = times[400] / times[200]
+    print(f"let 200 → 400: {ratio:.2f}×", flush=True)
+    if ratio >= 3.5:
+        raise AssertionError(("let scaling", times))
+
+
 def main():
     os.environ["LEAN_NUM_THREADS"] = "2"
     Path(".work").mkdir(exist_ok=True)
@@ -320,6 +340,9 @@ def main():
         if "--corpus" in sys.argv or "--linked" in sys.argv:
             assert len(BINS) == 3, "set YUTA_BINS to three builds"
             return compare(d)
+        lets(d)
+        if "--lets" in sys.argv:
+            return
         src = d / "A.yuta"
         for kind in ("match", "type", "chain", "record"):
             for n in (2, 4, 8, 16) if "--full" in sys.argv or kind != "record" else (2, 4, 8):

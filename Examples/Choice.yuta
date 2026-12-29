@@ -10,8 +10,13 @@ Proof LowOnce : Switch(Low) { law twice(b) { refl } }
 Impl High : Switch { fn set(b) { H } }
 Proof HighOnce : Switch(High) { law twice(b) { refl } }
 
-Library Client {
+Spec Client {
   use Switch;
   fn answer: Bit { set(L) }
+  law stable: set(answer) == answer;
+}
+
+Proof ClientLaws : Client {
+  use Switch;
   law stable: set(answer) == answer { twice(L) }
 }

@@ -1,4 +1,4 @@
-Library Prefix {
+Spec Prefix {
   use Word; use Decimal; use Magnitudes; use Exact; use Quotients;
   fn value(r: Ten): Byte {
     match r { 0 => 0; 1 => 1; 2 => 2; 3 => 3; 4 => 4; 5 => 5; 6 => 6; 7 => 7; 8 => 8; 9 => 9; }
@@ -8,6 +8,31 @@ Library Prefix {
     match less(q, 1844674407370955161) { 1 => 1; 0 => match less(1844674407370955161, q) { 1 => 0; 0 => less(d, 6); }; }
   }
   fn unpack(p: (Byte, Ten)): N { let (q, r) = p; dec(octet(0, q), r) }
+  law smallPair(r: Ten): tenByte(0, value(r)) == (0, r);
+  law octetValue(b: Byte): octet(0, b) == unpack(tenByte(0, b));
+  law digitMag(r: Ten): mag(unit(r)) == number(r);
+  law below(x: U64): isZero(x) == lt(mag(x), 1);
+  law isNil(x: U64, h: isZero(x) == 1): x == 0;
+  law positive(a: N, h: lt(a, 1) == 0): lt(0, a) == 1;
+  law nonzero(x: U64, h: isZero(x) == 0): less(0, x) == 1;
+  law fitsDigit(x: U64, q: U64, r: Ten, d: U64, k: Bit,
+      m: mag(d) == number(r), h: mag(x) == dec(mag(q), r)): allowed(q, d) == 1;
+  law transfer(d: U64, x: U64, e: d == x, p: less(0, x) == 1): less(0, d) == 1;
+  law divide(x: U64, q: U64, r: Ten, h: ten(x) == (q, r)): mag(x) == dec(mag(q), r);
+  law initial(x: U64, q: U64, r: Ten, h: ten(x) == (q, r), z: isZero(x) == 0, e: isZero(q) == 1):
+      (unit(r) == x, less(0, unit(r)) == 1);
+  law extend(x: U64, q: U64, r: Ten, h: ten(x) == (q, r)):
+      (allowed(q, unit(r)) == 1, add(timesTen(q), unit(r)) == x);
+  law bound(n: N, k: Bit, e: n == 20): down(n, top(k)) == 0;
+  law enough(n: N, x: U64, e: n == 20): down(n, x) == 0;
+}
+
+Proof ByPrefix : Prefix {
+  use Word;
+  use Decimal;
+  use Magnitudes;
+  use Exact;
+  use Quotients;
   law smallPair(r: Ten): tenByte(0, value(r)) == (0, r) {
     match r { 0 => refl; 1 => refl; 2 => refl; 3 => refl; 4 => refl;
               5 => refl; 6 => refl; 7 => refl; 8 => refl; 9 => refl; }

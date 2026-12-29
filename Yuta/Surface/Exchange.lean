@@ -104,7 +104,7 @@ private def numbered (ts : List (Syn Name)) : List (Syn Name) :=
 
 /-- The declarations of one version that others may use. -/
 private def offered (v : Versions) (new : Bool) : List (String × Item Name) :=
-  let open_ := fun (ms : List Module) => (ms.filter fun m => m.role == .spec || m.role == .library).map (·.name)
+  let open_ := fun (ms : List Module) => (ms.filter fun m => m.role == .spec).map (·.name)
   let own := fun ms (k : String) => ms.contains ((k.splitOn ".").headD "")
   let rs := if new then v.after.filter fun (k,_) => own (open_ v.new) k || v.same.contains k && own (open_ v.old) k
     else v.before.filter fun (k,_) => own (open_ v.old) k
@@ -340,17 +340,6 @@ private partial def Versions.spoken (v : Versions) : List String :=
       | none | some ⟨.fn {law := true, ..},_⟩ => go seen ks
       | some r => go (k::seen) (r.item.uses ++ ks)
   go [] (keysOf (v.old.filter (·.role == .spec)))
-
-/-- What a Library offers that may mean something else in the new version. A
-Library is a program over the Specs. If it is another program now, an exchange
-says nothing about its answers, and that has to be said. -/
-def Versions.uncompared (v : Versions) : List String :=
-  let (settled,spoken) := (v.settled,v.spoken)
-  (keysOf (v.old.filter (·.role == .library))).filter fun k => !v.same.contains k && !settled.contains k &&
-    (v.after.lookup (v.moved k)).isSome && (v.before.lookup k).any fun r => match r.item with
-      | .fn d => !d.law
-      | .data d => !spoken.contains k && !(grown v d.pos k).isOk
-      | .use .. => false
 
 /-- What has to be given to exchange the fillers of the holes in `v.old` for
 those in `v.new` while a state is alive. -/

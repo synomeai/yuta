@@ -1,4 +1,4 @@
-Library M {
+Spec M {
   data N { Z; S(N); }
   fn at0(f: N -> N): N { f(Z) }
   fn inner(k: N, y: N): N { match y { Z => k; S(j) => j; } }

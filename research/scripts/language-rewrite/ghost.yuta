@@ -1,4 +1,4 @@
-Library Q {
+Spec Q {
  data N { Z; }
  fn go(ghost e:Z == Z): N { rewrite e; Z }
 }

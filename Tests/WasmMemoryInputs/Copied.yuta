@@ -1,4 +1,4 @@
-Library Copied {
+Spec Copied {
   data Nat { 0; S(Nat) = 1; }
   type Box { Nil; Full(Nat); }
   type Tree { Leaf; Node(Tree, Nat, Tree); }

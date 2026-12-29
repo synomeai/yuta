@@ -80,10 +80,10 @@ def fits():
     twisted = "data Bit { 1; 0; } data Byte { B(Bit, Bit, Bit, Bit, Bit, Bit, Bit, Bit) = 0; } "
     cases = {
         "a number": (tool % "5", 5, ""),
-        "its own Bit": ("Library Other { " + twisted + "}\n" + tool % "5", 5, ""),
+        "its own Bit": ("Spec Other { " + twisted + "}\n" + tool % "5", 5, ""),
         "its own Bit in the tool": (tool.replace("{ data", "{ " + twisted + "data", 1) % "5", 5, ""),
-        "another System": ("Library System { data Turn { Stop; } }\n" + tool % "5", 3, "System appears twice"),
-        "no tool": ("Library Main { }\n", 3, "nothing fills Tool.State"),
+        "another System": ("Spec System { data Turn { Stop; } }\n" + tool % "5", 3, "System appears twice"),
+        "no tool": ("Spec Main { }\n", 3, "nothing fills Tool.State"),
         "unfinished": (tool % "?n", 3, "unfinished"),
     }
     with tempfile.TemporaryDirectory() as d:

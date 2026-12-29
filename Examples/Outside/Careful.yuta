@@ -1,6 +1,6 @@
 // A tool that writes a file, and what it promises whatever the outside chooses. What the
 // output is and what the numbers mean is not for the tool to say: whoever uses it
-// writes `Library Wanted` first, with `makes`, `code`, `kept` and `unsure`, and the law
+// writes `Spec Wanted` first, with `makes`, `code`, `kept` and `unsure`, and the law
 // `apart`: without it `Promises` is refused, since equal numbers would say nothing.
 Spec Careful {
   use Word; use Bytes; use System; use World; use Wanted;
@@ -62,7 +62,25 @@ Spec Careful {
   law ends(m: Moment, arg: Bytes, old: Bytes, p: Pieces, h: Good(m, arg, old)): (n: Steps, stops(play(n, m, p)) == 1);
 }
 // Any number of steps. This holds for every tool that keeps the laws.
-Library Promises {
+Spec Promises {
+  use Word; use Bytes; use System; use World; use Wanted; use Careful;
+  law told(arg: Bytes, old: Bytes, cs: Choices, s: State, f: Files, e: run(begin(arg, old), cs) == At(s, f)): Told(turn(s), f, arg, old);
+  fn file(m: Moment): Files { match m { At(s, f) => f; } }
+  fn left(w: Bit, p: Pieces): Bit { match w { 0 => 1; 1 => match p { Last => 1; Piece(b, r) => 0; }; } }
+  data Track(f: Files, p: Pieces, x: Bytes) {
+    On(r: Bytes, w: Bit, t: Bytes, d: Bytes, p: Pieces, x: Bytes, e: cat(r, all(p)) == x, l: left(w, p) == 1):
+      Track(Files(r, w, t, d, Well), p, x);
+  }
+  fn over(t: Turn): Bit { match t { Ask(q) => 0; Stop(n) => 1; } }
+  // The user has shown that the number tells which of the three it is.
+  law numbers(arg: Bytes, read: Bytes):
+    (differ(code(arg, read), kept) == 1, (differ(code(arg, read), unsure) == 1, differ(kept, unsure) == 1));
+  // When nothing goes wrong, the whole output is put in place, and the number says so.
+  law finishes(arg: Bytes, old: Bytes, p: Pieces):
+    (n: Steps, (s: State, (play(n, begin(arg, old), p) == At(s, Files(all(p), 1, End, makes(arg, all(p)), Well)), turn(s) == Stop(code(arg, all(p))))));
+}
+
+Proof PromisesLaws : Promises {
   use Word; use Bytes; use System; use World; use Wanted; use Careful;
   law always(arg: Bytes, old: Bytes, cs: Choices): Good(run(begin(arg, old), cs), arg, old) {
     match cs { Now => starts(arg, old); Then(r, c) => keeps(run(begin(arg, old), r), arg, old, c, always(arg, old, r)); }
@@ -78,12 +96,6 @@ Library Promises {
   }
   law empty(a: Bytes): cat(a, End) == a {
     match a { End => refl; More(x, r) => rewrite empty(r); refl; }
-  }
-  fn file(m: Moment): Files { match m { At(s, f) => f; } }
-  fn left(w: Bit, p: Pieces): Bit { match w { 0 => 1; 1 => match p { Last => 1; Piece(b, r) => 0; }; } }
-  data Track(f: Files, p: Pieces, x: Bytes) {
-    On(r: Bytes, w: Bit, t: Bytes, d: Bytes, p: Pieces, x: Bytes, e: cat(r, all(p)) == x, l: left(w, p) == 1):
-      Track(Files(r, w, t, d, Well), p, x);
   }
   // A successful step consumes a piece exactly when Read receives Hands.
   law work(m: Moment, p: Pieces, x: Bytes, h: Track(file(m), p, x), z: reads(m) == 0):
@@ -131,7 +143,6 @@ Library Promises {
       };
     }
   }
-  fn over(t: Turn): Bit { match t { Ask(q) => 0; Stop(n) => 1; } }
   law result(t: Turn, f: Files, a: Bytes, o: Bytes, p: Pieces, x: Bytes, h: Told(t, f, a, o), k: Track(f, p, x), z: over(t) == 1):
       (f == Files(x, 1, End, makes(a, x), Well), t == Stop(code(a, x))) {
     match h {
@@ -156,10 +167,8 @@ Library Promises {
       (s, ({ rewrite e; refl }, v));
     }
   }
-  // The user has shown that the number tells which of the three it is.
   law numbers(arg: Bytes, read: Bytes):
     (differ(code(arg, read), kept) == 1, (differ(code(arg, read), unsure) == 1, differ(kept, unsure) == 1)) { apart(arg, read) }
-  // When nothing goes wrong, the whole output is put in place, and the number says so.
   law finishes(arg: Bytes, old: Bytes, p: Pieces):
     (n: Steps, (s: State, (play(n, begin(arg, old), p) == At(s, Files(all(p), 1, End, makes(arg, all(p)), Well)), turn(s) == Stop(code(arg, all(p)))))) {
     let (n, z) = ends(begin(arg, old), arg, old, p, starts(arg, old));

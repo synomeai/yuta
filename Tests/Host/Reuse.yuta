@@ -1,4 +1,4 @@
-Library Reuse {
+Spec Reuse {
   use Word; use Bytes;
   // Explicit digits let Surface.Meaning read the same values without type-directed numerals.
   fn wide(x: Byte): U64 { let z = B(0,0,0,0,0,0,0,0); U64(z,z,z,z,z,z,z,x) }

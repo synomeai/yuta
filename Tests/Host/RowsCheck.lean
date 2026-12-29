@@ -3,7 +3,7 @@ import Yuta.Surface.Compile
 open Surface Surface.Wasm Surface.Wasm.Rows
 namespace Tests.RowsCheck
 
-def source := "Library Mix {
+def source := "Spec Mix {
  data Bit { 0; 1; }
  data Byte { B(Bit,Bit,Bit,Bit,Bit,Bit,Bit,Bit) = 0; }
  data Bytes { End; More(Byte, Bytes); }

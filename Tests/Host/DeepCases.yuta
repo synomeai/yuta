@@ -1,4 +1,4 @@
-Library Cases {
+Spec Cases {
   data N { 0; S(N) = 1; }
   data Bit { Off; On; }
   fn count(n: N): N { match n { 0 => 0; S(k) => S(count(k)); } }

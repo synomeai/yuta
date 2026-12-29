@@ -1,6 +1,6 @@
 // The same text at types with other words: one for a byte, two for bytes, none for U.
 // Which value `kept` gives is not known before it runs, so the functions are words.
-Library Main {
+Spec Main {
   use Word; use Bytes;
   data U { U; }
   data Kept { No; Same(Byte -> Byte, Bytes -> Bytes); One(Byte -> U, Bytes -> U, U -> Byte); }
@@ -24,7 +24,7 @@ Library Main {
 }
 
 // Same two words, distinct field layouts. Only the second pair may share.
-Library Layout {
+Spec Layout {
   data A { Z; S(A); }
   data B { E; C(B); }
   fn pair: (A, B) { (S(Z), C(E)) }

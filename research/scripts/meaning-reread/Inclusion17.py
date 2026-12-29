@@ -23,7 +23,7 @@ for name in ("refl", "F"):
         cases.append((src, src, [], 1))
 # U is shared. Its function len acquires another instance in I, C or both.
 mutual = next(src for name, src, _, _ in suite["ACCEPTED"]
-              if name == "what fills a hole and a type of the Library refer to each other")
+              if name == "what fills a hole and a type of the Spec refer to each other")
 for place in ("I", "C", "IC"):
     for typ, value in [("N", "Z"), ("P[N]", "P1(Z, P0)")]:
         src = mutual

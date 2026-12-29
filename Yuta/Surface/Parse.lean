@@ -407,8 +407,8 @@ private def moduleP : P Module := do
     | "Spec" => pure Role.spec
     | "Impl" => pure .impl
     | "Proof" => pure .proof
-    | "Library" => pure .library
-    | _ => fail t.pos s!"expected Spec, Impl, Proof or Library before {describe t}"
+    | "Library" => fail t.pos "Library was removed; write a Spec, put implementations in an Impl and proofs in a Proof"
+    | _ => fail t.pos s!"expected Spec, Impl or Proof before {describe t}"
   let (x,adoption) ← if role == .spec && (← is "(") then do
       let p ← next
       let impl ← moduleName

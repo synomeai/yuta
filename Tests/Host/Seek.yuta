@@ -1,4 +1,4 @@
-Library Seek {
+Spec Seek {
   use Word; use Bytes;
   fn zero(x: Byte): Bit { match x { 0 => 1; _ => 0; } }
   fn same(x: Byte, y: Byte): Bit { let (c, d) = addByte(x, flipByte(y), 0); zero(flipByte(d)) }

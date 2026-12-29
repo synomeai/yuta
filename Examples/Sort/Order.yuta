@@ -1,5 +1,5 @@
 // Six steps sort every row and keep what is in it, for any filled Cells.
-Library Order {
+Spec Order {
   use Cells;
   data Nat { 0; S(Nat) = 1; }
 
@@ -20,6 +20,13 @@ Library Order {
   fn known3(a: Bit, b: Bit, c: Bit, d: Bit): Row { known4(a, b, min(c, d), max(c, d)) }
   fn known4(a: Bit, b: Bit, c: Bit, d: Bit): Row { known5(a, min(b, c), max(b, c), d) }
   fn known5(a: Bit, b: Bit, c: Bit, d: Bit): Row { Quad(min(a, b), max(a, b), c, d) }
+
+  law in_order(r: Row): sorted(arrange(r)) == High;
+  law same_count(r: Row): highs(arrange(r)) == highs(r);
+}
+
+Proof OrderLaws : Order {
+  use Cells;
   law steps1(a: Bit, b: Bit, c: Bit, d: Bit): left(Quad(a, b, c, d)) == known5(a, b, c, d) { lefts(a, b, c, d) }
   law steps2(a: Bit, b: Bit, c: Bit, d: Bit): left(middle(Quad(a, b, c, d))) == known4(a, b, c, d) {
     rewrite middles(a, b, c, d); steps1(a, min(b, c), max(b, c), d)
@@ -36,7 +43,6 @@ Library Order {
   law steps(a: Bit, b: Bit, c: Bit, d: Bit): arrange(Quad(a, b, c, d)) == known(a, b, c, d) {
     rewrite lefts(a, b, c, d); steps5(min(a, b), max(a, b), c, d)
   }
-
   law in_order(r: Row): sorted(arrange(r)) == High {
     match r { Quad(a, b, c, d) => rewrite steps(a, b, c, d); all_sorted(a, b, c, d); }
   }

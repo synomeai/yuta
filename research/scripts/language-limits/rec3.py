@@ -3,7 +3,7 @@ from lab3 import *
 import re
 
 def lib(decls):
-    return 'Library M { data N { Z; S(N); } '+decls+' }'
+    return 'Spec M { data N { Z; S(N); } '+decls+' }'
 
 def fold(rows):
     # Each row is a closed demand or a demand with an environment, its result
@@ -58,5 +58,5 @@ def main():
         header,_,body=block.partition('\n')
         if header.startswith(('hand-','wish-')):
             name,_,args=header.partition('|')
-            check(name,'Library M { '+base+body+' }',name.startswith('hand-'),args.split()[1:])
+            check(name,'Spec M { '+base+body+' }',name.startswith('hand-'),args.split()[1:])
 if __name__=='__main__':main()

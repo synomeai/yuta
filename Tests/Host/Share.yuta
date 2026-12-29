@@ -1,12 +1,12 @@
 // Equal calls may share immutable trees. A writable row, including a
 // captured one, must stay separate even when its enclosing cell is immutable.
-Library CopyCell {
+Spec CopyCell {
   data T { E; S(T); }
   fn copy(t: T): T { match t { E => E; S(u) => S(copy(u)); } }
   fn go(t: T): (T,T) { (copy(t),copy(t)) }
 }
 
-Library Share {
+Spec Share {
   use Word; use Bytes; use Row;
   data N { Z; S(N); }
   type Box { Empty; Hold(Row); }

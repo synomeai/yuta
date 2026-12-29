@@ -97,7 +97,8 @@ def roots():
     mixed = spec[:-1] + "law same(s: X): get(s) == get(new); }"
     code, out = yuta("fill", "$0", texts=[mixed])
     assert code == 1 and "law no: Never" in out and window_status("checked proof of Never") in out.splitlines(), out
-    assert yuta("$0", "$1", texts=[mixed, out[out.index("Library "):]])[0] == 0
+    code, msg = yuta("$0", "$1", texts=[mixed, out[out.index("Spec Refutation"):]])
+    assert code == 0 and msg.startswith("checked, open:"), msg
 
 
 def boundaries():
@@ -267,7 +268,7 @@ def random_case(seed):
         # A checked solution can require more than three states.
         return "model" if possible else "larger"
     assert not possible and code == 1 and "law no: Never" in out, (seed, spec, out)
-    checked, msg = yuta("$0", "$1", texts=[spec, out[out.index("Library "):]])
+    checked, msg = yuta("$0", "$1", texts=[spec, out[out.index("Spec Refutation"):]])
     assert checked == 0 and msg.startswith("checked, open:"), (seed, msg)
     return "Never"
 

@@ -1,5 +1,5 @@
 // wc に頼むこと。道具の計算とは別に、簡単な定義で書く。
-Library Wanted {
+Spec Wanted {
   use Word; use Bytes; use System; use Digits;
   fn one(n: U64, b: Bit): U64 { match b { 0 => n; 1 => add(n, 1); } }
   fn newline(x: Byte): Bit { match x { 10 => 1; _ => 0; } }
@@ -15,6 +15,15 @@ Library Wanted {
   fn kept: Byte { 1 }
   fn unsure: Byte { 2 }
   // 3つの番号は、どの入力でも見分けられる。
+  law apart(arg: Bytes, read: Bytes):
+    (differ(code(arg, read), kept) == 1, (differ(code(arg, read), unsure) == 1, differ(kept, unsure) == 1));
+}
+
+Proof ByWanted : Wanted {
+  use Word;
+  use Bytes;
+  use System;
+  use Digits;
   law apart(arg: Bytes, read: Bytes):
     (differ(code(arg, read), kept) == 1, (differ(code(arg, read), unsure) == 1, differ(kept, unsure) == 1)) { (refl, (refl, refl)) }
 }

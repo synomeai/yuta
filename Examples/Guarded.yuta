@@ -1,5 +1,5 @@
 // A write needs a ticket. The ticket is evidence only: it is gone when running.
-Library Guarded {
+Spec Guarded {
   data Page { Blank; Ink; }
   data Reply { Granted; Denied; }
   type Ticket { Ticket; }
@@ -15,6 +15,14 @@ Library Guarded {
   fn again(reply: Reply, s: State): State {
     match s { State(t, b) => edit(reply, t, b); }
   }
+  law granted(t: Ticket, l: Page, r: Page):
+      edit(Granted, t, Buffer(l, r)) == State(t, Buffer(Blank, r));
+  law denied(t: Ticket, b: Buffer): edit(Denied, t, b) == State(t, b);
+  law retried(t: Ticket, l: Page, r: Page):
+      again(Granted, edit(Denied, t, Buffer(l, r))) == State(t, Buffer(Blank, r));
+}
+
+Proof GuardedLaws : Guarded {
   law granted(t: Ticket, l: Page, r: Page):
       edit(Granted, t, Buffer(l, r)) == State(t, Buffer(Blank, r)) { refl }
   law denied(t: Ticket, b: Buffer): edit(Denied, t, b) == State(t, b) { refl }

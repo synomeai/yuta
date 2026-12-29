@@ -4,9 +4,9 @@
 
 | 書いた形 | 表示 |
 |---|---|
-| `Library A { use A; }` | `A uses itself` |
-| `Library A { use B; }` と `Library B { use A; }`。間にほかのモジュールを挟む場合も同じ | `A and B use each other, directly or through other modules` |
-| `Library A { use B; use B; }` | `A uses B twice` |
+| `Spec A { use A; }` | `A uses itself` |
+| `Spec A { use B; }` と `Spec B { use A; }`。間にほかのモジュールを挟む場合も同じ | `A and B use each other, directly or through other modules` |
+| `Spec A { use B; use B; }` | `A uses B twice` |
 
 参照に数えるのは、`use`、`Impl I : S` の `S`、`Proof P : S(I)` の `S` と `I` である。`Spec (I, P) : S` の採用の指定は数えない。参照ではなく候補の選択だからである。
 

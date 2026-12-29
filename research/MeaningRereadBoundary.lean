@@ -29,7 +29,7 @@ theorem logInsufficient (w : World) (qs : List Site) :
 
 def linked := "Spec Q { data N { Z; S(N); } fn make: N; }
 Impl I : Q { fn make { Z } }
-Library U { use Q; fn get: N { make } }"
+Spec U { use Q; fn get: N { make } }"
 
 def run : IO Unit := do
   let ms ← IO.ofExcept (parse "parts" linked)
@@ -46,7 +46,7 @@ def run : IO Unit := do
   IO.println s!"conflicting copies, original first={(everything (ms ++ other) b).isOk}, changed first={(everything (other ++ ms) b).isOk}"
   for src in ["fn refl(n: N): N { n }", "fn F(n: N): N { n }",
               "fn f(refl: N): N { Z }", "fn f(F: N): N { Z }"] do
-    if (parse "name" ("Library M { data N { Z; } " ++ src ++ " }")).isOk then
+    if (parse "name" ("Spec M { data N { Z; } " ++ src ++ " }")).isOk then
       throw (.userError s!"unexpected parsed name: {src}")
 
 #eval run

@@ -15,6 +15,7 @@ LEAN = ["lake", "env", "lean", "--run"]
 TESTS = [
     [BIN + "one-parser"],
     [sys.executable, "Tests/codegen.py"],
+    [sys.executable, "Tests/examples.py"],
     [BIN + "source-meaning", "holes", "4000"],
     [BIN + "one-link", "long"],
     [sys.executable, "Tests/search.py"],
@@ -40,6 +41,8 @@ TESTS = [
     [sys.executable, "Tests/found.py"],
     [sys.executable, "Tests/deep.py"],
     [BIN + "arithmetic-forms"],
+    LEAN + ["Tests/WasmMemoryExamples.lean"],
+    ["bash", "research/MemoryReuse/verify-complete.sh"],
     [sys.executable, "Tests/spec_parts.py"],
     [sys.executable, "Tests/pieces.py"],
     [sys.executable, "Tests/one_limits.py"],

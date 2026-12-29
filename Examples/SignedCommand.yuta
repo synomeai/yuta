@@ -11,12 +11,18 @@ Spec TrustedSigner {
   law policy(c: Command, h: signed(c) == Yes): authorized(c) == Yes;
 }
 
-Library Gate {
+Spec Gate {
   use TrustedSigner;
   fn both(a: Bit, b: Bit): Bit { match a { No => No; Yes => b; } }
   fn accept(enabled: Bit, c: Command, sig: Signature): Bit {
     both(enabled, verify(c, sig))
   }
+  law permitted(enabled: Bit, c: Command, sig: Signature, h: accept(enabled, c, sig) == Yes):
+      authorized(c) == Yes;
+}
+
+Proof GateLaws : Gate {
+  use TrustedSigner;
   law checked(a: Bit, b: Bit, h: both(a, b) == Yes): b == Yes {
     match a { No => match h { }; Yes => h; }
   }

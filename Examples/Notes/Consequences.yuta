@@ -1,5 +1,30 @@
 // These laws use only the contract.
-Library Consequences {
+Spec Consequences {
+  use Protocol; use Notes; use Safety;
+  law loads(h: History, i: Num, u: Name, eq: serve(h) == Ask(i, Load(u))):
+      (r: History, h == More(r, Read(u)), i == S(count(r)), Trace(r, Member(u)));
+  law pages(h: History, u: Name, b: Word, eq: serve(h) == Say(Page(u, b))):
+      (r: History, h == More(r, Hear(count(r), Note(u, b))), Trace(r, Loading(u)));
+  law next(h: History, e: Event): serve(More(h, e)) == rule(count(h), phase(serve(h)), e);
+  // No new request or reply. Both the phase and the number stay put.
+  law stale(h: History, i: Num, a: Answer, old: equal(i, count(h)) == No):
+      (serve(More(h, Hear(i, a))) == Quiet(phase(serve(h))), count(More(h, Hear(i, a))) == count(h));
+
+  data Prefix(h: History, g: History) {
+    Here(h: History): Prefix(h, h);
+    Extend(h: History, g: History, e: Event, p: Prefix(h, g)): Prefix(h, More(g, e));
+  }
+  // The next number after any extension differs from this prefix's number.
+  data Le(i: Num, j: Num) {
+    Zero(j: Num): Le(0, j);
+    Both(i: Num, j: Num, p: Le(i, j)): Le(S(i), S(j));
+  }
+  law fresh(h: History, g: History, e: Event, i: Num, j: Num, q: Query, v: Query,
+      p: Prefix(h, g), first: serve(h) == Ask(i, q), second: serve(More(g, e)) == Ask(j, v)):
+      equal(i, j) == No;
+}
+
+Proof ConsequencesLaws : Consequences {
   use Protocol; use Notes; use Safety;
   law origin(h: History, t: Turn, eq: serve(h) == t): Origin(h, t) {
     rewrite <- eq; audit(h, serve(h), conversation(h))
@@ -22,20 +47,9 @@ Library Consequences {
     unique(More(h, e), serve(More(h, e)), conversation(More(h, e)),
       rule(count(h), phase(serve(h)), e), Step(h, serve(h), e, conversation(h)))
   }
-  // No new request or reply. Both the phase and the number stay put.
   law stale(h: History, i: Num, a: Answer, old: equal(i, count(h)) == No):
       (serve(More(h, Hear(i, a))) == Quiet(phase(serve(h))), count(More(h, Hear(i, a))) == count(h)) {
     rewrite next(h, Hear(i, a)); rewrite old; (refl, refl)
-  }
-
-  data Prefix(h: History, g: History) {
-    Here(h: History): Prefix(h, h);
-    Extend(h: History, g: History, e: Event, p: Prefix(h, g)): Prefix(h, More(g, e));
-  }
-  // The next number after any extension differs from this prefix's number.
-  data Le(i: Num, j: Num) {
-    Zero(j: Num): Le(0, j);
-    Both(i: Num, j: Num, p: Le(i, j)): Le(S(i), S(j));
   }
   law reflexive(i: Num): Le(i, i) { match i { 0 => Zero(0); S(x) => Both(x, x, reflexive(x)); } }
   law up(i: Num, j: Num, p: Le(i, j)): Le(i, S(j)) {

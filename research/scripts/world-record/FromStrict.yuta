@@ -1,7 +1,7 @@
 // 主張4。1歩ずつの手順で言う約束(Codex の Strict)を満たす道具は、記録で言う約束も満たす。
 // `Strict` は claim5/Strict.yuta を、新しい `World` と、先に決めた `Wanted`(Copy のもの)に合わせただけである。
 // 変えた所: `Files` に具合の欄、`makes` は `Wanted` から。
-Library Policy {
+Spec Policy {
   use Word; use Bytes; use System; use World; use Wanted;
   data Claim { Placed; Same; Either; }
   fn says(n: Byte): Claim { match n { 0 => Placed; 1 => Same; _ => Either; } }
@@ -94,7 +94,7 @@ Spec Strict {
       run(begin(arg, old), cs) == At(s, Files(all(p), 1, End, makes(arg, all(p)), Well)), turn(s) == Stop(0))));
 }
 // Determinism between input events. No knowledge of State or Good is used.
-Library Normal {
+Spec Normal {
   use Word; use Bytes; use System; use World; use Policy; use Strict; use Wanted;
 
   // The only possible difference at the same (p,w) is a sequence of
@@ -108,6 +108,64 @@ Library Normal {
     Forward(a: Bytes, o: Bytes, x: Choices, y: Choices, h: Steps(a, o, x, y)): Order(a, o, x, y);
     Backward(a: Bytes, o: Bytes, x: Choices, y: Choices, h: Steps(a, o, y, x)): Order(a, o, x, y);
   }
+  law snoc(a: Bytes, o: Bytes, x: Choices, y: Choices, h: Steps(a, o, x, y),
+      e: nonread(atStep(a, o, y)) == 1): Steps(a, o, x, Then(y, Works));
+  law left(a: Bytes, o: Bytes, x: Choices, y: Choices, h: Order(a, o, x, y),
+      e: nonread(atStep(a, o, x)) == 1): Order(a, o, Then(x, Works), y);
+  law blocked(a: Bytes, o: Bytes, x: Choices, y: Choices, h: Steps(a, o, x, y),
+      e: nonread(atStep(a, o, x)) == 0): x == y;
+  fn zero: Bit { 0 }
+  law clash(b: Bit, l: b == 0, r: b == 1): zero == 1;
+  law meet(a: Bytes, o: Bytes, x: Choices, y: Choices, h: Order(a, o, x, y),
+      e: nonread(atStep(a, o, x)) == 0, f: nonread(atStep(a, o, y)) == 0): x == y;
+  // Split off the final run of non-Read requests (possibly empty).
+  data Stem(a: Bytes, o: Bytes, y: Choices, p: Chunks, w: Bit) {
+    Initial(a: Bytes, o: Bytes, y: Choices, k: Steps(a, o, Now, y)): Stem(a, o, y, Last, 0);
+    Input(a: Bytes, o: Bytes, y: Choices, t: Choices, r: Chunks, b: Bytes,
+      g: Smooth(a, o, t, r, 0), f: atStep(a, o, t) == Ask(Read), k: Steps(a, o, Then(t, Hands(b)), y)):
+      Stem(a, o, y, Piece(r, b), 0);
+    EofAt(a: Bytes, o: Bytes, y: Choices, t: Choices, r: Chunks,
+      g: Smooth(a, o, t, r, 0), f: atStep(a, o, t) == Ask(Read), k: Steps(a, o, Then(t, Works), y)):
+      Stem(a, o, y, r, 1);
+  }
+  law extend(a: Bytes, o: Bytes, y: Choices, p: Chunks, w: Bit, h: Stem(a, o, y, p, w),
+      e: nonread(atStep(a, o, y)) == 1): Stem(a, o, Then(y, Works), p, w);
+  law split(a: Bytes, o: Bytes, y: Choices, p: Chunks, w: Bit, h: Smooth(a, o, y, p, w)): Stem(a, o, y, p, w);
+
+  law sameRead(a: Bytes, o: Bytes, x: Choices, t: Choices, y: Choices, h: Order(a, o, x, t),
+      e: atStep(a, o, x) == Ask(Read), f: atStep(a, o, t) == Ask(Read),
+      c: Choice, k: Steps(a, o, Then(t, c), y)): Order(a, o, Then(x, c), y);
+  law compare(a: Bytes, o: Bytes, x: Choices, y: Choices, p: Chunks, w: Bit,
+      h: Smooth(a, o, x, p, w), k: Smooth(a, o, y, p, w)): Order(a, o, x, y);
+
+  // A Read or Stop on the right rules out any proper extension on the left.
+  law ahead(a: Bytes, o: Bytes, x: Choices, y: Choices, h: Order(a, o, x, y),
+      e: nonread(atStep(a, o, y)) == 0): Steps(a, o, x, y);
+  law unique(a: Bytes, o: Bytes, x: Choices, y: Choices, p: Chunks, m: Byte, n: Byte,
+      h: Smooth(a, o, x, p, 1), k: Smooth(a, o, y, p, 1),
+      e: atStep(a, o, x) == Stop(m), f: atStep(a, o, y) == Stop(n)): x == y;
+  law stopAt(a: Bytes, o: Bytes, y: Choices, s: State, f: Files,
+      e: run(begin(a, o), y) == At(s, f), k: turn(s) == Stop(0)): atStep(a, o, y) == Stop(0);
+  law stopped(a: Bytes, o: Bytes, x: Choices, p: Chunks, n: Byte, h: Smooth(a, o, x, p, 1),
+      e: atStep(a, o, x) == Stop(n)):
+      (atStep(a, o, x) == Stop(0), (s: State, run(begin(a, o), x) == At(s, Files(all(p), 1, End, makes(a, all(p)), Well))));
+
+  // No open normal history can be stopped: its next Read exists.
+  law waiting(a: Bytes, o: Bytes, x: Choices, p: Chunks, h: Smooth(a, o, x, p, 0)):
+      (t: Choices, (Steps(a, o, x, t), atStep(a, o, t) == Ask(Read)));
+  law stillAsking(a: Bytes, o: Bytes, x: Choices, p: Chunks, h: Smooth(a, o, x, p, 0)):
+      asking(atStep(a, o, x)) == 1;
+  law asks(t: Turn, e: nonread(t) == 1): asking(t) == 1;
+}
+
+Proof ByNormal : Normal {
+  use Word;
+  use Bytes;
+  use System;
+  use World;
+  use Policy;
+  use Strict;
+  use Wanted;
   law snoc(a: Bytes, o: Bytes, x: Choices, y: Choices, h: Steps(a, o, x, y),
       e: nonread(atStep(a, o, y)) == 1): Steps(a, o, x, Then(y, Works)) {
     match h {
@@ -129,7 +187,6 @@ Library Normal {
       e: nonread(atStep(a, o, x)) == 0): x == y {
     match h { Here(i, j, t) => refl; MoreWork(i, j, t, u, f, k) => match clash(nonread(atStep(i, j, t)), e, f) { }; }
   }
-  fn zero: Bit { 0 }
   law clash(b: Bit, l: b == 0, r: b == 1): zero == 1 { rewrite <- l; r }
   law meet(a: Bytes, o: Bytes, x: Choices, y: Choices, h: Order(a, o, x, y),
       e: nonread(atStep(a, o, x)) == 0, f: nonread(atStep(a, o, y)) == 0): x == y {
@@ -137,16 +194,6 @@ Library Normal {
       Forward(i, j, t, u, k) => blocked(i, j, t, u, k, e);
       Backward(i, j, t, u, k) => rewrite blocked(i, j, u, t, k, f); refl;
     }
-  }
-  // Split off the final run of non-Read requests (possibly empty).
-  data Stem(a: Bytes, o: Bytes, y: Choices, p: Chunks, w: Bit) {
-    Initial(a: Bytes, o: Bytes, y: Choices, k: Steps(a, o, Now, y)): Stem(a, o, y, Last, 0);
-    Input(a: Bytes, o: Bytes, y: Choices, t: Choices, r: Chunks, b: Bytes,
-      g: Smooth(a, o, t, r, 0), f: atStep(a, o, t) == Ask(Read), k: Steps(a, o, Then(t, Hands(b)), y)):
-      Stem(a, o, y, Piece(r, b), 0);
-    EofAt(a: Bytes, o: Bytes, y: Choices, t: Choices, r: Chunks,
-      g: Smooth(a, o, t, r, 0), f: atStep(a, o, t) == Ask(Read), k: Steps(a, o, Then(t, Works), y)):
-      Stem(a, o, y, r, 1);
   }
   law extend(a: Bytes, o: Bytes, y: Choices, p: Chunks, w: Bit, h: Stem(a, o, y, p, w),
       e: nonread(atStep(a, o, y)) == 1): Stem(a, o, Then(y, Works), p, w) {
@@ -164,7 +211,6 @@ Library Normal {
       Work(i, j, u, r, v, g, e) => extend(i, j, u, r, v, split(i, j, u, r, v, g), e);
     }
   }
-
   law sameRead(a: Bytes, o: Bytes, x: Choices, t: Choices, y: Choices, h: Order(a, o, x, t),
       e: atStep(a, o, x) == Ask(Read), f: atStep(a, o, t) == Ask(Read),
       c: Choice, k: Steps(a, o, Then(t, c), y)): Order(a, o, Then(x, c), y) {
@@ -186,8 +232,6 @@ Library Normal {
       };
     }
   }
-
-  // A Read or Stop on the right rules out any proper extension on the left.
   law ahead(a: Bytes, o: Bytes, x: Choices, y: Choices, h: Order(a, o, x, y),
       e: nonread(atStep(a, o, y)) == 0): Steps(a, o, x, y) {
     match h {
@@ -211,8 +255,6 @@ Library Normal {
     let d = stopAt(a, o, y, s, Files(all(p), 1, End, makes(a, all(p)), Well), r, f);
     rewrite unique(a, o, x, y, p, n, 0, h, k, e, d); (d, (s, r))
   }
-
-  // No open normal history can be stopped: its next Read exists.
   law waiting(a: Bytes, o: Bytes, x: Choices, p: Chunks, h: Smooth(a, o, x, p, 0)):
       (t: Choices, (Steps(a, o, x, t), atStep(a, o, t) == Ask(Read))) {
     let (y, (s, (k, r, f))) = finishes(a, o, p);

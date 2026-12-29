@@ -52,7 +52,7 @@ def exchange():
 
 def main():
     exchange()
-    base='Library M { data N { Z; S(N); } '
+    base='Spec M { data N { Z; S(N); } '
     key=Key('M.test','lambda',('N','N'),(0,))
     table=[(key,'outer'),(Key('M.test','lambda',key.params,(1,)),'inner')]
     reject(table,Key('M.test','lambda',key.params,(2,)))

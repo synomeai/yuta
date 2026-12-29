@@ -24,7 +24,7 @@ act   : Files → Request → Choice → Reply × Files // 外の世界。Choice
 
 `Tool` は、つながることだけを決める。何を約束するかは、必要な道具だけが別の Spec に書く。[Careful](../../Examples/Outside/Careful.yuta) は、ファイルを書く道具の約束である。
 
-**何が欲しいかは、使う側が先に決める。** 使う側は閉じた `Library Wanted` を書いてから、道具を渡す。道具はその中身を変えられない。写す道具のものは [Wanted](../../Examples/Copy/Wanted.yuta)。
+**何が欲しいかは、使う側が先に決める。** 使う側は閉じた `Spec Wanted` を書いてから、道具を渡す。道具はその中身を変えられない。写す道具のものは [Wanted](../../Examples/Copy/Wanted.yuta)。
 
 | 使う側が決めるもの | 意味 |
 |---|---|
@@ -50,7 +50,7 @@ act   : Files → Request → Choice → Reply × Files // 外の世界。Choice
 
 「何も失敗しなければ、出力の全部を置いて `code` で終わる」は、道具ごとの法則ではなく、4つから1度だけ示す定理である(`Promises.finishes`)。止まることは `ends` から、番号は表から出る。`kept` と `unsure` は `Well` では選べない。
 
-選択の列についての帰納法は `Library Promises` に1度だけ書き、`Careful` を埋める道具の全部に使う。`Impl Plain : Tool` も1度だけで、`Careful` を埋めた道具はそのままループにつながる。
+選択の列についての帰納法は `Proof PromisesLaws : Promises` に1度だけ書き、`Careful` を埋める道具の全部に使う。`Impl Plain : Tool` も1度だけで、`Careful` を埋めた道具はそのままループにつながる。
 
 作りの違う道具も通る。1片ごとに書く `Copy`、全部を読んでから1度に書き、読めなければすぐ止まる道具、失敗しても終わるまでやり直す道具の3つを、選択の列を4歩まで総当たりして確かめた。
 
@@ -123,7 +123,7 @@ act   : Files → Request → Choice → Reply × Files // 外の世界。Choice
 ## 不足と、言語への要望
 
 - **遅かった。** 20,000バイトを写すのに約2秒かかった。UK-H42 で、値のまま渡して 7 ms にした。1バイトを8個の `Bit` で持つことが原因という見立ては誤りだった([bytes.md](bytes.md))。
-- **状態を手で書く。** `Reading`、`Writing(b)` などは、普通の書き方の「次に何をするか」を手で型にしたもの。普通の順番の書き方から `turn` と `next` を作る変換があるとよい。UK-H48 で、構文を足さずに Library として書けた([machine.md](machine.md))。
+- **状態を手で書く。** `Reading`、`Writing(b)` などは、普通の書き方の「次に何をするか」を手で型にしたもの。普通の順番の書き方から `turn` と `next` を作る変換があるとよい。UK-H48 で、構文を足さずに Spec として書けた([machine.md](machine.md))。
 - **`Prog = Ret(A) | Do(Request, Reply → Prog)` は書けない。** 関数の欄に自分自身を入れる制限による。この例では要らなかった。
 - **Spec は、使う側の Spec の `State` の構成子を見られない。** `Careful` を `Tool` の上に書くと、`Copy` の証明が `State` を場合分けできない。そのため `Careful` は同じ4つの穴を自分でも持ち、`Plain` で `Tool` に直す。
 - **`data State;` の穴を、既にある型の名前で直接埋められない。** `Wc` は `data State { At(Talk[..]); }` と1枚包む。

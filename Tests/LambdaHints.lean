@@ -5,7 +5,7 @@ the usable candidate comes last. The input world stays unchanged. -/
 namespace Tests.LambdaHints
 open Surface UK2
 
-def wildcard := "Library M {
+def wildcard := "Spec M {
   data N { Z; S; T; }
   data B { F; Y; }
   data Box[A](i: N) { Pack(index j: N, A): Box[A](j); }
@@ -42,7 +42,7 @@ def check : IO Unit := do
   if accepted bad then throw (IO.userError "open candidates accepted")
   unless accepted (bad ++ hs) do throw (IO.userError "failed candidates changed later checks")
 
-  let ex ← IO.ofExcept (parse "swap" "Library M {
+  let ex ← IO.ofExcept (parse "swap" "Spec M {
     data N { Z; S; }
     fn f: N -> N { fn(x) { match x { Z => S; S => Z; } } }
   }")

@@ -56,7 +56,7 @@ namespace Example
 def z : Ctor := {pos := {}, name := "Z", fields := [], result := none}
 def natD : DataDecl := {pos := {}, name := "N", info := true, ctors := some [z]}
 def f : FnDecl := {pos := {}, name := "f", law := false, out := some (.name {} "N" []), body := some (.name {} "Z" [])}
-def home : Module := {pos := {}, role := .library, name := "A", items := [.data natD,.fn f]}
+def home : Module := {pos := {}, role := .spec, name := "A", items := [.data natD,.fn f]}
 def table : Inst := {ref := .mk "A.N" [], owner := "A", family := "A.N", info := true, ctors := [("Z",0)]}
 def term : Expr := .intro "A.N" 0 []
 
@@ -134,10 +134,10 @@ private def solveY := plug "y" (.name {} "Z" [])
 #guard (build (deferX pending)).toOption.any fun b => b.owed.length == 1
 
 private def renamed : Err Bool := do
-  let src := fun x (y : String) => parse "alpha" ("Library A { data N { Z; } fn f(" ++ x ++ ": N, " ++ y ++ ": N): N { " ++ x ++ " } }")
+  let src := fun x (y : String) => parse "alpha" ("Spec A { data N { Z; } fn f(" ++ x ++ ": N, " ++ y ++ ": N): N { " ++ x ++ " } }")
   let a ← src "x" "y"
   let b ← src "y" "x"
-  let c ← parse "alpha" "Library A { data N { Z; } fn f(x: N, y: N): N { y } }"
+  let c ← parse "alpha" "Spec A { data N { Z; } fn f(x: N, y: N): N { y } }"
   -- The name of a parameter is no part of what a declaration says; its place is.
   return (common a a false).contains "A.f" && (common a b false).contains "A.f" && !(common a c false).contains "A.f"
 

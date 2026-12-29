@@ -10,8 +10,8 @@ import research.PrinciplesDeriveTests
 
 namespace Yuta.Foundation.Tests
 open Source
-def beforeA := Surface.parse "a" "Library A {}"
-def beforeB := Surface.parse "a" "Library B {}"
+def beforeA := Surface.parse "a" "Spec A {}"
+def beforeB := Surface.parse "a" "Spec B {}"
 def sameBare : Surface.Err Bool := do
   let a ← Surface.certify Surface.build (← beforeA)
   let b ← Surface.certify Surface.build (← beforeB)
@@ -23,13 +23,13 @@ def after (x : Input) (text : String) : Option Bool :=
 
 #guard sameBare.toOption == some true
 #guard (read beforeA).isOk && (read beforeB).isOk
-#guard after beforeA "Library C { use A; }" == some true
-#guard after beforeB "Library C { use A; }" == some false
-#guard after beforeA "Library A { data N { Z; } }" == some false
-#guard after beforeB "Library A { data N { Z; } }" == some true
+#guard after beforeA "Spec C { use A; }" == some true
+#guard after beforeB "Spec C { use A; }" == some false
+#guard after beforeA "Spec A { data N { Z; } }" == some false
+#guard after beforeB "Spec A { data N { Z; } }" == some true
 
 def request := Surface.parse "goal"
-  "Library F { data N { Z; S(N); } fn main: N { ?x } }"
+  "Spec F { data N { Z; S(N); } fn main: N { ?x } }"
 #guard ((advance request (.fill 1 0)).map fun x => (read x).isOk) == some true
 #guard (advance request (.fill 1 1)).isNone
 
