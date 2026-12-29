@@ -86,6 +86,24 @@ def check_sorts(d):
             compiled = timed([out, x])[2].strip()
             assert interpreted == compiled == want, (name, x, interpreted, compiled)
 
+    # An erased polynomial argument used to emit an unconditional trap.
+    # Sharing with the impossible arms below kept it alive through pruning.
+    src.write_text("""Library Sorts { use Word; use Bytes;
+      data A { Z; Next(Low); }
+      data Low { T; Back(A); }
+      fn keep(index i: U64,x: U64): U64 { x }
+      fn go(a: Bytes,x: U64): (U64,Bytes) {
+        (keep(x,x),{ let b: Low = match a { End => T; _ => Back(Z); };
+          match b { T => End; Back(_) => More(1,End); } }) }
+    }""")
+    files = [*word, src]
+    build(bin_dir / "yuta", files, "Sorts.go", out)
+    for a in ["End", "More(5,End)"]:
+        args = ["Sorts.go", a, "254"]
+        interpreted = timed([bin_dir / "yuta", "run", *files, "--", *args])[2].strip()
+        compiled = timed([out, a, "254"])[2].strip()
+        assert interpreted == compiled, (a, interpreted, compiled)
+
 
 def check_join(d):
     """After a join `x` is a new cell on one path and the shared `d` on the other."""

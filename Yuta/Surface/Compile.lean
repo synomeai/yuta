@@ -449,17 +449,22 @@ def outWords : Out → Operand → M (List Operand)
   | .pair a b,n => do return (← outWords a (← bin .div n (.const b.size))) ++ (← outWords b (← bin .rem n (.const b.size)))
 
 /-- A polynomial modulo how many results there are, in words. -/
-def callWay (w : Way) (xs : List Operand) : M Sym := do
+def callWay (w : Way) (xs : List (Option Operand)) : M Sym := do
   let size := w.out.size
+  -- Bounds may use the whole domain of an erased argument. Evaluation
+  -- must fall back to the body if a monomial actually needs its value.
   let product := fun (m : List Arithmetic.Var) => m.foldlM (fun r v => match v with
-    | .arg i => bin .mul r (xs.getD i (.const 0)) | _ => throw "a way with an unknown") (Operand.const 1)
+    | .arg i => match xs.getD i none with
+      | some x => bin .mul r x
+      | none => throw "missing arithmetic argument"
+    | _ => throw "a way with an unknown") (Operand.const 1)
   let sum := do
     let mut n := Operand.const 0
     -- What is added first, so that nothing is below 0 when the whole is exact.
     for (m,c) in w.poly do if c > 0 then n ← bin .add n (← bin .mul (← product m) (.const c.toNat))
     for (m,c) in w.poly do if c < 0 then n ← bin .sub n (← bin .mul (← product m) (.const (-c).toNat))
     return n
-  let (low,high) := w.bounds ((xs.zip w.args).map fun (x,_,n) => match x with | .const c => ((c : Int),(c : Int)) | _ => (0,(n : Int)-1))
+  let (low,high) := w.bounds ((xs.zip w.args).map fun (x,_,n) => match x with | some (.const c) => ((c : Int),(c : Int)) | _ => (0,(n : Int)-1))
   if wordSize % size == 0 then
     let n ← sum
     return .dyn (outTy w.out) (← outWords w.out (← if size == wordSize then pure n else bin .rem n (.const size)))
@@ -849,8 +854,12 @@ def global (depth : Nat) (i : Nat) (st : List Sym) : M Sym := do
   let (mine,more) := (st.take arity,st.drop arity)
   if let some w := e.way then
     let (xs,_) ← forceAll deep e.ty mine
-    let ns ← xs.mapM fun | .dyn (.num _) [n] => pure n | .dyn (.only _) [] => pure (.const 0) | .absent => nowhere | _ => throw "not a number"
-    -- A way that does not fit in two words is not used.
+    -- Arithmetic.signature includes erased numeric binders. Keep argument
+    -- positions, but never emit a trap for a missing polynomial input.
+    let ns := xs.map fun
+      | .dyn (.num _) [n] => some n
+      | .dyn (.only _) [] => some (.const 0)
+      | _ => none
     if let some r ← (try some <$> callWay w ns catch _ => pure none) then return ← apply deep r more
   if let (some all,.fn (.num _) r) := (e.table,e.ty) then
     if let some rows ← constants deep r all then
@@ -946,8 +955,8 @@ def elim (depth : Nat) (g : List Sym) (base : Nat) (k : String) (routes : List (
   let again := routes.any (·.any id)
   -- A recursive motive must work at every constructor, including recursive calls.
   let (ix,known) := match x with
-    | .dyn (.data _ args is_) _ | .node (.data _ args is_) .. =>
-      (args.map Sym.type, if again then [] else is_)
+    | .dyn (.data d args is_) _ | .node (.data d args is_) .. =>
+      (args.map Sym.type, if again || d != k then [] else is_)
     | _ => (fam.indices.map fun _ => Sym.absent,[])
   let any := match x with | .node t .. => if again then .dyn t [] else x | _ => x
   let motive := fun indices => typeAlong deep 30 g base m (indices ++ any::st)
@@ -1126,7 +1135,7 @@ def recursion (depth : Nat) (rec_ : Rec) (x : Sym) (st : List Sym) (r : Ty) : M 
     | .dyn (.data d args _) ops => Sym.dyn (.data d args) ops
     | _ => x'
   let key := Rec.mk g' base k routes m bs arity
-  let id ← match (← get).recs.find? fun (q,t,ys,_) => q == key && t == r && beqs ys (x'::st') with
+  let id ← match (← get).recs.find? fun (q,t,ys,_) => q == key && t.beq true r && beqs ys (x'::st') with
     | some (_,_,_,id) => pure id
     | none =>
       let id := (← get).fns.size
