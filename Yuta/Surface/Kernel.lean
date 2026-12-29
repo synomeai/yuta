@@ -449,10 +449,41 @@ where go (table : List (String × String × Thunk (E (List Expr)))) (t : Expr) :
   | .elim g p m bs x => return .elim g p (← go m) (← bs.mapM go) (← go x)
 end Kernel
 
+/-- A replayable prefix. Incremental checking only asks for the last
+closed item, so keep that projection separate from the name tables. -/
+structure Snapshot where
+  restore : Unit → Kernel
+  last : Unit → Option OneContext.ClosedItem
+  valid : last () = (restore ()).module.closedItem?
+
+def Kernel.snapshot (k : Kernel) : Snapshot :=
+  ⟨fun _ => k, fun _ => k.module.closedItem?, rfl⟩
+
+def Snapshot.get (s : Snapshot) := s.restore ()
+
+theorem Snapshot.exact (s : Snapshot) : s.get.snapshot = s := by
+  cases s with
+  | mk f g h =>
+    have e : (fun _ : Unit => (f ()).module.closedItem?) = g := by
+      funext u; cases u; exact h.symm
+    subst g
+    have a : (fun _ : Unit => f ()) = f := by funext u; cases u; rfl
+    cases a
+    rfl
+
+abbrev Backup (k : Kernel) := {f : Unit → Kernel // f () = k}
+
+def Kernel.backup (k : Kernel) : Backup k := ⟨fun _ => k,rfl⟩
+
+theorem Kernel.backup_eq (k : Kernel) (b : Backup k) : k.backup = b := by
+  apply Subtype.ext
+  funext u; cases u; exact b.property.symm
+
 structure Env extends UK2.Env where
   kernel : Kernel := default
   /-- How the declarations were made, newest first, and what there was before each. -/
-  log : List (Made × UK2.Env × Kernel) := []
+  log : List (Made × UK2.Env × Snapshot) := []
+  backup : Backup kernel := kernel.backup
 
 instance : Inhabited Env := ⟨{toEnv := {}}⟩
 instance : Coe Env UK2.Env := ⟨Env.toEnv⟩
@@ -464,13 +495,153 @@ def table (d : UK2.Env) : Made → UK2.Env
   | .const name b body => {d with globals :=
       ⟨name,b,match body with | some t => .definition t | none => .external⟩::d.globals}
 
-def Env.pushUsing (d : Env) (saved : Option OneContext.ClosedItem) (i : Made) : Option Env := do
-  return {toEnv := table d.toEnv i, kernel := ← d.kernel.pushUsing saved i, log := (i,d.toEnv,d.kernel)::d.log}
+def Env.reset (d : Env) (k : Kernel) : Env := {d with kernel := k, backup := k.backup}
+
+theorem Env.reset_self (d : Env) : d.reset d.kernel = d := by
+  unfold reset
+  rw [Kernel.backup_eq _ d.backup]
+
+private def lastItem {D} (m : OneContext.Module D) (_ : Unit) := m.closedItem?
+
+private def Env.before (d : Env) : Snapshot := d.kernel.snapshot
+
+private def Env.saved (d : Env) : Snapshot :=
+  ⟨d.backup.val,lastItem d.kernel.module,by rw [d.backup.property]; rfl⟩
+
+@[csimp] theorem Env.before_eq : @Env.before = @Env.saved := by
+  funext d
+  rw [← Snapshot.exact d.saved]
+  unfold before saved Snapshot.get
+  simp only [d.backup.property]
+
+/-- The original update, retaining the kernel before the declaration. -/
+def Env.advance (d : Env) (i : Made) (saved : Option OneContext.ClosedItem)
+    (step : Kernel → Option Kernel) (_same : step d.kernel = d.kernel.pushUsing saved i) : Option Env := do
+  let k ← step d.kernel
+  return {toEnv := table d.toEnv i, kernel := k, log := (i,d.toEnv,d.before)::d.log}
+
+/-- The four name maps, in insertion order when replayed. -/
+private structure Maps where
+  level : Std.HashMap String Nat
+  bodies : Std.HashMap String Expr
+  open_ : Std.HashMap String Expr
+  needs : Std.HashMap String Needs
+
+private def Kernel.maps (k : Kernel) : Maps := ⟨k.level,k.bodies,k.open_,k.needs⟩
+
+private inductive Edit where
+  | entry (name : String) (level : Nat) (body : Bool) (t : Expr)
+  | family (name : String) (n : Needs)
+  | skip
+
+private def Edit.apply (e : Edit) (m : Maps) : Maps :=
+  match e with
+  | .entry k l true t => {m with level := m.level.insert k l, bodies := m.bodies.insert k t}
+  | .entry k l false t => {m with level := m.level.insert k l, open_ := m.open_.insert k t}
+  | .family k n => {m with needs := m.needs.insert k n}
+  | .skip => m
+
+private def edit (e : Kernel) (i : Made) : Edit :=
+  match i with
+  | .const k _ (some t) => .entry k (e.level[k]?.getD 0) true t
+  | .const k _ none | .data k _ true .. =>
+    match e.open_[k]? with
+    | some t => .entry k (e.level[k]?.getD 0) false t
+    | none => .skip
+  | .data k _ false .. =>
+    match e.needs[k]? with
+    | some n => .family k n
+    | none => .skip
+
+private theorem aliasMaps {d e : Kernel} {k share f a} (h : d.alias k share f a = some e) :
+    ∃ n, e.maps = {d.maps with needs := d.needs.insert k n} := by
+  unfold Kernel.alias at h
+  split at h
+  · obtain ⟨_,q,h⟩ := Option.bind_eq_some_iff.mp h; cases q
+    obtain ⟨_,_,h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨_,_,h⟩ := Option.bind_eq_some_iff.mp h
+    cases h; exact ⟨_,rfl⟩
+  · obtain ⟨_,q,h⟩ := Option.bind_eq_some_iff.mp h
+    unfold Kernel.adopt at q
+    obtain ⟨_,_,q⟩ := Option.bind_eq_some_iff.mp q; cases q
+    obtain ⟨_,_,h⟩ := Option.bind_eq_some_iff.mp h
+    obtain ⟨_,_,h⟩ := Option.bind_eq_some_iff.mp h
+    cases h; exact ⟨_,rfl⟩
+
+private theorem edit_eq {d e : Kernel} {saved i} (h : d.pushUsing saved i = some e) :
+    (edit e i).apply d.maps = e.maps := by
+  unfold Kernel.pushUsing at h
+  cases i with
+  | const k b body =>
+    dsimp only at h
+    obtain ⟨_,_,h⟩ := Option.bind_eq_some_iff.mp h
+    unfold Kernel.extend at h
+    cases saved <;> obtain ⟨_,_,h⟩ := Option.bind_eq_some_iff.mp h <;>
+      cases h <;> cases body <;> simp [edit,Edit.apply,Kernel.maps]
+  | data k share hole f known =>
+    dsimp only at h
+    obtain ⟨_,_,h⟩ := Option.bind_eq_some_iff.mp h
+    cases hole
+    · have added : ∃ n, e.maps = {d.maps with needs := d.needs.insert k n} := by
+        simp only [Bool.false_eq_true,↓reduceIte] at h
+        split at h
+        · rename_i q
+          obtain ⟨_,_,q⟩ := Option.bind_eq_some_iff.mp q
+          cases h; exact aliasMaps q
+        · unfold Kernel.family at h
+          dsimp only at h
+          split at h
+          · cases h; exact ⟨_,rfl⟩
+          · split at h
+            · cases h
+            · cases h; exact ⟨_,rfl⟩
+      obtain ⟨n,he⟩ := added
+      have ne : e.needs = d.needs.insert k n := congrArg Maps.needs he
+      simp [edit,ne,Edit.apply,he]; rfl
+    · simp only [↓reduceIte] at h
+      unfold Kernel.extend at h
+      obtain ⟨_,_,h⟩ := Option.bind_eq_some_iff.mp h
+      cases h
+      simp [edit,Edit.apply,Kernel.maps]
+
+/-- Keep the checked module and replay just the insertions. The recipe
+has to reproduce the entire accepted kernel, not only its lookups. -/
+private def nextBackup {d e : Kernel} {saved i} (old : Backup d)
+    (ok : d.pushUsing saved i = some e) : Backup e :=
+  if e.level.size + e.needs.size < 32 then e.backup else
+  let delta := edit e i
+  let fams := e.fams
+  let log := e.log
+  let m := e.module
+  ⟨fun _ =>
+    let r := delta.apply (old.val ()).maps
+    ⟨fams,log,m,r.level,r.bodies,r.open_,r.needs⟩, by
+      dsimp only
+      rw [old.property,edit_eq ok]; rfl⟩
+
+private def Env.replaying (d : Env) (i : Made) (saved : Option OneContext.ClosedItem)
+    (step : Kernel → Option Kernel) (same : step d.kernel = d.kernel.pushUsing saved i) : Option Env :=
+  match h : step d.kernel with
+  | none => none
+  | some k => some {toEnv := table d.toEnv i, kernel := k, log := (i,d.toEnv,d.before)::d.log,
+                    backup := nextBackup d.backup (same.symm.trans h)}
+
+@[csimp] theorem Env.advance_eq : @Env.advance = @Env.replaying := by
+  funext d i saved step same
+  unfold advance replaying
+  split
+  · rename_i h; rw [h]; rfl
+  · rename_i k h
+    rw [← Kernel.backup_eq k (nextBackup d.backup (same.symm.trans h)),h]
+    rfl
+
+def Env.pushUsing (d : Env) (saved : Option OneContext.ClosedItem) (i : Made) : Option Env :=
+  d.advance i saved (fun k => k.pushUsing saved i) rfl
 
 def Env.push (d : Env) : Made → Option Env := d.pushUsing none
 
 /-- Repeat for the elaborator what the kernel gets by linking. -/
-def Env.know (d : Env) (i : Made) : Env := {d with toEnv := table d.toEnv i, log := (i,d.toEnv,d.kernel)::d.log}
+def Env.know (d : Env) (i : Made) : Env := {d with toEnv := table d.toEnv i, log := (i,d.toEnv,d.before)::d.log}
 
 /-- The type of a term that has one, read off its shape. Nothing is checked
 here: the kernel does that, once, when the declaration is finished. `unfold` puts
@@ -583,14 +754,46 @@ def equalities : Nat → Option Table
     | .isTrue ok => some ⟨_,T.log.push (equality m) [] ok⟩
     | .isFalse _ => none
 
+/-- Observe a snapshot as the old log entry, including every name table. -/
+def Env.history (d : Env) : List (Made × UK2.Env × Kernel) :=
+  d.log.map fun (i,e,k) => (i,e,k.get)
+
+theorem Env.know_history (d : Env) (i : Made) :
+    (d.know i).history = (i,d.toEnv,d.kernel)::d.history := rfl
+
+theorem Env.pushUsing_history (d : Env) (saved i) :
+    (d.pushUsing saved i).map (fun e => (e.toEnv,e.kernel,e.history)) =
+    (d.kernel.pushUsing saved i).map fun k =>
+      (table d.toEnv i,k,(i,d.toEnv,d.kernel)::d.history) := by
+  dsimp only [pushUsing,advance]
+  cases d.kernel.pushUsing saved i <;> rfl
+
 /-- Change some declarations, and check them and every later one again. What is
 older than the first change stays as it was accepted. -/
 def Env.revise (d : Env) (change : Made → Made) : Option Env :=
+  let old := d.history.reverse
+  let same := (old.takeWhile fun (i,_) => change i == i).length
+  match old.drop same with
+  | [] => some d
+  | (i,env,kernel)::later =>
+    let log := (d.history.drop (d.history.length-same)).map fun (m,e,k) => (m,e,k.snapshot)
+    ((i::later.map (·.1)).map change).foldlM Env.push {toEnv := env,kernel,log}
+
+private def Env.reviseFast (d : Env) (change : Made → Made) : Option Env :=
   let old := d.log.reverse
   let same := (old.takeWhile fun (i,_) => change i == i).length
   match old.drop same with
   | [] => some d
   | (i,env,kernel)::later =>
-    ((i::later.map (·.1)).map change).foldlM Env.push {toEnv := env, kernel, log := d.log.drop (d.log.length-same)}
+    ((i::later.map (·.1)).map change).foldlM Env.push {toEnv := env, kernel := kernel.get, log := d.log.drop (d.log.length-same)}
+
+@[csimp] theorem Env.revise_eq : @Env.revise = @Env.reviseFast := by
+  funext d change
+  unfold revise reviseFast history
+  simp only [← List.map_reverse, List.takeWhile_map, List.length_map, ← List.map_drop,
+    List.map_map, Function.comp_def, Snapshot.exact]
+  cases d.log.reverse.drop (d.log.reverse.takeWhile fun (i,_) => change i == i).length with
+  | nil => rfl
+  | cons a xs => simp [List.map_map,Function.comp_def]
 
 end Surface

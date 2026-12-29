@@ -11,7 +11,7 @@ def examine (src : String) : String := Id.run do
   let mut bodies := []
   for (entry,_,k) in b.world.env.log do
     let .const key _ (some t) := entry | continue
-    if (k.push entry).isNone then return "kernel " ++ key
+    if (k.get.push entry).isNone then return "kernel " ++ key
     bodies := (key ++ "=" ++ (reprStr t).replace "\n" " ") :: bodies
   return "ok " ++ flags ++ " " ++ String.intercalate "|" bodies
 

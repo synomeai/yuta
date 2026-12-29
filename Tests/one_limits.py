@@ -17,6 +17,27 @@ fn add(a: N, b: N): N { match a { Z => b; S(k) => S(add(k, b)); } }"""
 
 # Name, program, inputs of a run, and its answer.
 ACCEPTED = [
+    ('an equation between values with an index: its sides swapped',
+     'data V(n: N) { E: V(Z); C(index n: N, h: N, t: V(n)): V(S(n)); } law to0(n: N, r: V(n), s: V(n), e: r == s): s == r { rewrite e; refl } law to1(r: V(Z), s: V(Z), e: r == s): s == r { rewrite e; refl } law to2(n: N, r: V(S(n)), s: V(S(n)), e: r == s): s == r { rewrite e; refl } law from0(n: N, r: V(n), s: V(n), e: r == s): s == r { rewrite <- e; refl } law from1(r: V(Z), s: V(Z), e: r == s): s == r { rewrite <- e; refl } law from2(n: N, r: V(S(n)), s: V(S(n)), e: r == s): s == r { rewrite <- e; refl } law by0(n: N, r: V(n), s: V(n), e: r == s): s == r { match e { refl => refl; } } law by1(r: V(Z), s: V(Z), e: r == s): s == r { match e { refl => refl; } } law by2(n: N, r: V(S(n)), s: V(S(n)), e: r == s): s == r { match e { refl => refl; } } ',
+     [], None),
+    ('the same beside other values with that index',
+     'data V(n: N) { E: V(Z); C(index n: N, h: N, t: V(n)): V(S(n)); } law trans(n: N, r: V(n), s: V(n), u: V(n), e: r == s, f: s == u): r == u { rewrite e; f } law cong(n: N, r: V(n), s: V(n), e: r == s, f: V(n) -> V(S(n))): f(r) == f(s) { rewrite e; refl } law cons(n: N, h: N, r: V(n), s: V(n), e: r == s): C(n, h, r) == C(n, h, s) { rewrite e; refl }',
+     [], None),
+    ('the same for a value to use once',
+     'type R(n: N) { Make(n: N): R(n); } law cong(v: R(Z), w: R(Z), e: v == w, f: (once z: R(Z)) -> N): f(v) == f(w) { rewrite e; refl }',
+     [], None),
+    ('the same with two indices',
+     'data M(a: N, b: N) { E: M(Z, Z); C(index a: N, index b: N, t: M(a, b)): M(S(a), b); } law both(a: N, b: N, r: M(S(a), b), s: M(S(a), b), e: r == s, f: M(S(a), b) -> N): (s == r, f(r) == f(s)) { rewrite e; (refl, refl) }',
+     [], None),
+    ('the same with an unknown type',
+     'Spec Q { data N { Z; S(N); } type V(n: N); fn len(once v: V(Z)): N; } Library M { use Q; law both(r: V(Z), s: V(Z), e: r == s): (s == r, len(r) == len(s)) { rewrite e; (refl, refl) } }',
+     [], None),
+    ('a value moved along such an equation, and what it computes to',
+     'data V(n: N) { E: V(Z); C(index n: N, h: N, t: V(n)): V(S(n)); } data W(n: N, v: V(n)) { K(index n: N, index v: V(n), k: N): W(n, v); } fn move(index n: N, index r: V(n), index s: V(n), e: r == s, w: W(n, s)): W(n, r) { match e { refl => w; } } law still(n: N, v: V(n), k: N): move(n, v, v, refl, K(n, v, k)) == K(n, v, k) { refl } fn number(index n: N, index v: V(n), w: W(n, v)): N { match w { K(m, u, k) => k; } } fn run(k: N): N { number(Z, E, move(Z, E, E, refl, K(Z, E, k))) }',
+     ['run', 'S(Z)'], 'S(Z)'),
+    ('an index whose type has an index, where nothing else has it',
+     'data V(n: N) { E: V(Z); C(index n: N, h: N, t: V(n)): V(S(n)); } data W(n: N, v: V(n)) { K(index n: N, index v: V(n), k: N): W(n, v); } fn number(index n: N, index v: V(n), w: W(n, v)): N { match w { K(m, u, k) => k; } } law cong(n: N, v: V(n), r: W(n, v), s: W(n, v), e: r == s): number(n, v, r) == number(n, v, s) { rewrite e; refl }',
+     [], None),
     ('what is known before a match',
      'Library B { data N { Z; S(N); } data C { C(N, N); } data A { No; Yes; } fn from(t: N, m: N): C { match t { Z => C(Z, Z); S(r) => match from(r, m) { C(a, b) => C(Z, S(b)); }; } } fn fits(a: C): A { match a { C(x, y) => match x { Z => Yes; S(k) => No; }; } } law f(t: N, m: N): fits(from(t, m)) == Yes { match t { Z => refl; S(r) => match from(r, m) { C(a, b) => refl; }; } } law g(t: N): fits(from(t, Z)) == Yes { let h = f(t, Z); match t { Z => refl; S(r) => match from(r, Z) { C(a, b) => h; }; } } }',
      [], None),
@@ -266,6 +287,12 @@ ACCEPTED += [
 ]
 
 REFUSED = [
+    ('an equation between values with an index says nothing about a third',
+     'data V(n: N) { E: V(Z); C(index n: N, h: N, t: V(n)): V(S(n)); } law third(n: N, r: V(n), s: V(n), u: V(n), e: r == s): r == u { rewrite e; refl }',
+     'the two sides differ'),
+    ('the same at a known index',
+     'data V(n: N) { E: V(Z); C(index n: N, h: N, t: V(n)): V(S(n)); } law third(r: V(S(Z)), s: V(S(Z)), u: V(S(Z)), e: r == s, f: V(S(Z)) -> N): f(r) == f(u) { rewrite e; refl }',
+     'the two sides differ'),
     ('no clash',
      'fn f(a: N, e: S(Z) == S(a)): N { match e { } }',
      'no case for refl: S(Z) == S(a) may hold'),
