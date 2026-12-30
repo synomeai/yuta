@@ -40,7 +40,7 @@ def each {α β : Type} (go : α → M β) : List α → M (List β)
   | x::xs => do return (← go x)::(← each go xs)
 
 /-- Give an arm its fields, each recursive one followed by its result. -/
-def feed (call : Val → Val → M Val) (again : Val → M Val) : Val → List (Val × Bool) → M Val
+def feed {α : Type} (call : α → α → M α) (again : α → M α) : α → List (α × Bool) → M α
   | f,[] => pure f
   | f,(x,r)::xs => do
     let f ← call f x

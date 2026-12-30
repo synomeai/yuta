@@ -98,12 +98,8 @@ def genAt (d : Env) : Nat → Sub → List Bool → Expr → E Code
 
 def gen (d : Env) := genAt d limit
 
-/-- Gives a function the fields, and after a recursive one its result. -/
-def feed (call : Value → Value → E Value) (again : Value → E Value) : Value → List (Value × Bool) → E Value
-  | f,[] => return f
-  | f,(x,r)::xs => do
-    let f ← call f x
-    if r then feed call again (← call f (← again x)) xs else feed call again f xs
+-- The kernel and the machine pass fields and recursive results in the same order.
+export UK2.Val (feed)
 
 def enter (go : List Value → Code → E Value) : Value → Value → E Value
   | .fn g body,x => go (x::g) body
