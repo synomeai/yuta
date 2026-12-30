@@ -1,9 +1,11 @@
 #!/bin/sh
-# Usage: sh check.sh [kernel checkout] [all|direct|common-step|physical-sub|paid-code|origin-drop|local-release]
+# Usage: sh check.sh [kernel checkout] [all|extended|direct|common-step|physical-sub|paid-code|origin-drop|local-release]
 set -eu
 proofs=$(cd "$(dirname "$0")" && pwd)
 cd "${1:-$proofs/../..}"
 suite=${2:-all}
+extra=false
+if [ "$suite" = extended ]; then extra=true; suite=all; fi
 case "$suite" in
   common-step|physical-sub|paid-code|origin-drop|local-release)
     test -f .lake/build/lib/lean/Yuta/Surface/Memory.olean || {
@@ -185,4 +187,14 @@ fi
 if grep -E 'Memory_Tree|l_Generate_(build|derive|generate)(_|\()|l_Arena_(PortCut|ShapeCut|Bare|Transfer)_|l_Arena_Conserve_(due|rights)\(' "$out/Direct.c" "$out/Conserve.c" "$out/Returning.c" "$out/ContextRun.c"; then
   echo 'Unexpected dependency in direct execution.' >&2
   exit 1
+fi
+
+if [ "$extra" = true ]; then
+  modules StockRoute BindingFlow BindingRelease ContextRelease RecursiveRelease InlineRelease
+  modules UnifiedRelease StaticRelease DirectAfter ResultSub UseSplit Audit
+  modules PaidRights SharedLifetime ContextLease BillMinimal PlacedBill PaidMinimal
+  modules CheckedSupport BillMinimalTests BindingFlowTests StockRouteTests BindingReleaseTests Bridge
+  modules ContextLeaseTests ContextReleaseTests StaticReleaseTests DirectAfterTests ForwardRelease RecursiveReleaseTests
+  modules ForwardReleaseTests InlineReleaseTests PaidRightsTests ResultComposition ScopeProjection ScopeProjectionTests
+  modules UnifiedReleaseTests UseSplitTests
 fi
