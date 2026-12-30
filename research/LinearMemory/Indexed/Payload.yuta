@@ -1,0 +1,26 @@
+Spec Payload {
+  data Bit { Off; On; }
+  data Cell { Cell(Bit); }
+  type Owner { Own(Cell); }
+  fn splitOwner(once s: Owner): (Owner, Owner) {
+    match s { Own(v) => (Own(v), Own(v)); }
+  }
+  fn flip(once s: Owner): Owner {
+    match s { Own(v) => match v { Cell(b) =>
+      match b { Off => Own(Cell(On)); On => Own(Cell(Off)); };
+    }; }
+  }
+  fn value(once s: Owner): Bit { match s { Own(v) => match v { Cell(b) => b; }; } }
+  data Pair { Two(once Bit, once Bit); }
+  fn inspect(x: Bit): Pair {
+    let (a,b) = splitOwner(Own(Cell(x)));
+    Two(value(flip(a)), value(b))
+  }
+  law both(x: Bit): inspect(x) == Two(value(flip(Own(Cell(x)))), x);
+}
+
+Proof PayloadLaws : Payload {
+  law both(x: Bit): inspect(x) == Two(value(flip(Own(Cell(x)))), x) {
+    match x { Off => refl; On => refl; }
+  }
+}

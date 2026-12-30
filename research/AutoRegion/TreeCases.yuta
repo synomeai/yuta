@@ -1,0 +1,29 @@
+Spec TreeCases {
+  data Bit { Off; On; }
+  data Tree { Leaf(Bit); Fork(Tree, Tree); }
+
+  fn flip(x: Bit): Bit { match x { Off => On; On => Off; } }
+  fn change(t: Tree): Tree {
+    match t {
+      Leaf(x) => Leaf(flip(x));
+      Fork(l,r) => Fork(change(l),change(r));
+    }
+  }
+
+  fn xor(x: Bit, y: Bit): Bit { match x { Off => y; On => flip(y); } }
+  fn fold(t: Tree): Bit {
+    match t { Leaf(x) => x; Fork(l,r) => xor(fold(l),fold(r)); }
+  }
+  fn full(t: Tree): Bit { fold(change(t)) }
+
+  // An asymmetric operation catches exchanged recursive results.
+  fn implies(x: Bit, y: Bit): Bit { match x { Off => On; On => y; } }
+  fn checkOrder(t: Tree): Bit {
+    match t { Leaf(x) => x; Fork(l,r) => implies(checkOrder(l),checkOrder(r)); }
+  }
+  fn ordered(t: Tree): Bit { checkOrder(change(t)) }
+
+  // The mapped left subtree escapes. Keep the original call.
+  fn left(t: Tree): Tree { match t { Leaf(x) => Leaf(x); Fork(l,r) => l; } }
+  fn escapes(t: Tree): Tree { left(change(t)) }
+}
