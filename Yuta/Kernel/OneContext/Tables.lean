@@ -8,6 +8,9 @@ namespace OneContext
 open UK2 UK3 Expr Param
 open YutaUsage (Mode Fits Calls)
 
+abbrev CheckedTerm (D : Fams) (S : Scope) (t a : Expr) :=
+  TypeOf D.sig S.ctx (S.at_ a) ∧ (∃ u, Admit D S false a u) ∧ ∃ u, TermOK D S t a u
+
 deriving instance ReflBEq, LawfulBEq for Binder
 deriving instance ReflBEq, LawfulBEq for Field
 deriving instance ReflBEq, LawfulBEq for Row
@@ -76,6 +79,9 @@ theorem Built.grow {is} (h : Built D is) : Built L is := by
   | cons _ i ih => exact .cons ih (i.grow w K T)
 
 theorem TermOK.grow {S t a u} (h : TermOK D S t a u) : TermOK L S t a u := ⟨typesGrow w K T h.typed,h.admit.grow w K T,h.budget⟩
+
+theorem CheckedTerm.grow {S t a} (h : CheckedTerm D S t a) : CheckedTerm L S t a :=
+  ⟨typeGrow w K T h.1,h.2.1.imp fun _ s => s.grow w K T,h.2.2.imp fun _ j => j.grow w K T⟩
 
 theorem TypeW.grow {g a} (h : TypeW D g a) : TypeW L g a := ⟨typeGrow w K T h.1,h.2.imp fun _ s => s.grow w K T⟩
 theorem SmallW.grow {g a} (h : SmallW D g a) : SmallW L g a := ⟨typesGrow w K T h.1,h.2.imp fun _ s => s.grow w K T⟩
@@ -199,6 +205,28 @@ theorem Extends.follow (ok : Ready D.sig) {r S' S''} (x : Extends D r S S') (f :
     simp only [Function.comp,Scope.map] at e ⊢
     rw [e,runRun]
 
+/-- Names from a cached judgment through two successive scope changes. -/
+def Ren.then (r q : Ren) : Ren where
+  to := q.to ∘ r.to
+  back i := (q.back i).bind r.back
+  hit i := by simp [q.hit,r.hit]
+  only i j h := by
+    obtain ⟨k,e,f⟩ := Option.bind_eq_some_iff.mp h
+    rw [Function.comp_apply,r.only i k f,q.only k j e]
+
+theorem Ren.pull_then (r q : Ren) (u : Uses) :
+    (r.then q).pull u = q.pull (r.pull u) := by
+  funext i
+  simp only [Ren.pull,Ren.then]
+  cases q.back i <;> rfl
+
+theorem Extends.trans (ok : Ready D.sig) {r q S' S''}
+    (x : Extends D r S S') (y : Extends D q S' S'') : Extends D (r.then q) S S'' := by
+  obtain ⟨_,f,b⟩ := y
+  obtain ⟨_,g,a⟩ := x.follow ok f
+  refine ⟨_,g,fun i => (b.names _).trans (a.names i),b.ctx.trans a.ctx,?_⟩
+  exact (congrArg (· ∘ r.to) b.sub).trans a.sub
+
 /-- A checked module over a larger table. -/
 def Module.larger {L : Fams} (m : Module D) (w : Larger D L) (K : Param.Known D.sig) (T : Tidy L.sig) : Module L where
   items := m.items
@@ -253,6 +281,19 @@ theorem Module.growScope (ok : Ready D.sig) (m : Module D) (i : Item) (h : ItemO
 def Linked.add (ok : Ready D.sig) {is} (l : Linked D is) (i : Item) (a : ItemOK D (scope is) i) : Linked D (i::is) :=
   ⟨l.ren.up,l.out.grow ok (i.rename l.ren) (l.ext.item ok a),by rw [Module.growScope]; exact l.ext.add ok a⟩
 
+/-- Both a linked name and an edited body discharge the same assumption. -/
+def Linked.supply (T : Table D) {is} (l : Linked D is) (i : Item)
+    (a : ItemOK D (scope is) i) (hole : i.body = none) (body : Expr)
+    (b : ItemOK D l.out.scope ⟨i.mode,run l.ren.sub i.ty,some body⟩) : Linked D (i::is) :=
+  ⟨l.ren.up,l.out.grow T.ready _ b,by
+    have x := l.ext.add T.ready a
+    have e : i.rename l.ren = ⟨i.mode,run l.ren.sub i.ty,none⟩ := by simp [Item.rename,hole]
+    rw [e] at x
+    rw [Module.growScope]
+    refine x.follow T.ready ?_
+    rw [l.out.eq] at b ⊢
+    exact fillHole T l.out.built b⟩
+
 /-- The next entry is a hole, and the name `j` fills it. Only the types are compared. -/
 def Linked.fill (T : Table D) {is} (l : Linked D is) (i : Item) (a : ItemOK D (scope is) i) (hole : i.body = none) (j : Nat) : Option (Linked D (i::is)) :=
   match e : l.out.known.cells[j]? with
@@ -276,28 +317,172 @@ def Linked.fill (T : Table D) {is} (l : Linked D is) (i : Item) (a : ItemOK D (s
           have at_ : S.at_ (.var j) = S.sub j := by unfold Scope.at_; rw [place]
           have b : ItemOK D S ⟨i.mode,ty,some (.var j)⟩ := ⟨h.type,h.shown,fun x e => by
             cases e; rw [at_]; exact ⟨t,g,_,.var lt,u⟩⟩
-          some ⟨l.ren.up,l.out.grow T.ready _ b,by
-            have x := l.ext.add T.ready a
-            have e : i.rename l.ren = ⟨i.mode,ty,none⟩ := by simp [Item.rename,hole,ty]
-            rw [e] at x
-            rw [Module.growScope]
-            refine x.follow T.ready ?_
-            have key : ∀ S, S = OneContext.scope l.out.items → ItemOK D S ⟨i.mode,ty,some (.var j)⟩ →
-                Follows D (S.add ⟨i.mode,ty,none⟩) (S.add ⟨i.mode,ty,some (.var j)⟩) := by
-              rintro _ rfl b; exact fillHole T l.out.built b
-            exact key _ l.out.eq b⟩
+          some (l.supply T i a hole (.var j) b)
 
-/-- Put the entries `is` into `out`. A hole of `is` may be filled by an entry of
-`out`, counted from the oldest. -/
-def linkAll (T : Table D) (out : Module D) : (is : List Item) → Built D is → List (Option Nat) → Option (Linked D is)
-  | [],_,_ => some ⟨.over out.items.length,out,by rw [out.eq]; exact .empty T out.built⟩
+/-- Resume at a certified boundary. The suffix is newest first, just like
+the module. Only connections to new fillers require a comparison. -/
+@[specialize] def Linked.resumeWith {α : Type} (T : Table D)
+    (plug : ∀ {xs}, Linked D xs → (i : Item) → ItemOK D (scope xs) i →
+      i.body = none → α → Option (Linked D (i::xs)))
+    {base : List Item} (start : Linked D base) :
+    (late : List Item) → Built D (late ++ base) → List (Option α) → Option (Linked D (late ++ base))
+  | [],_,_ => some start
   | i::is,h,fills =>
-    have ⟨h,a⟩ : Built D is ∧ ItemOK D (scope is) i := by cases h; constructor <;> assumption
-    match linkAll T out is h fills.tail with
+    have ⟨h,a⟩ : Built D (is ++ base) ∧ ItemOK D (scope (is ++ base)) i := by
+      cases h; constructor <;> assumption
+    match start.resumeWith T plug is h fills.tail with
     | none => none
     | some l => match hole : i.body, fills.head? with
-      | none,some (some j) => l.fill T i a hole (l.out.items.length-1-j)
+      | none,some (some j) => plug l i a hole j
       | _,_ => some (l.add T.ready i a)
+
+def Linked.resume (T : Table D) {base : List Item} (start : Linked D base) :=
+  start.resumeWith (α := Nat) T fun l i a hole j => l.fill T i a hole (l.out.items.length-1-j)
+
+/-- Linking from scratch starts with the empty source prefix. -/
+def linkAll (T : Table D) (out : Module D) (is : List Item) (h : Built D is)
+    (fills : List (Option Nat)) : Option (Linked D is) :=
+  let start : Linked D [] := ⟨.over out.items.length,out,by rw [out.eq]; exact .empty T out.built⟩
+  List.append_nil is ▸ start.resume T is (by simpa using h) fills
+
+private theorem same_up : Ren.same.up = Ren.same := by
+  have toEq : Ren.same.up.to = Ren.same.to := by funext i; cases i <;> rfl
+  have backEq : Ren.same.up.back = Ren.same.back := by funext i; cases i <;> rfl
+  have ext : ∀ a b : Ren, a.to = b.to → a.back = b.back → a = b := by
+    rintro ⟨_,_,_,_⟩ ⟨_,_,_,_⟩ rfl rfl; rfl
+  exact ext _ _ toEq backEq
+
+private theorem rename_same (i : Item) : i.rename .same = i := by
+  have e : run Ren.same.sub = id := idRun
+  simp [Item.rename,e]
+
+/-- With names fixed and no further fillers, the client is retained verbatim. -/
+theorem Linked.resume_same (T : Table D) {base} (start : Linked D base)
+    (same : start.ren = .same) (late : List Item) (h : Built D (late ++ base)) :
+    ∃ l, start.resume T late h [] = some l ∧ l.ren = .same ∧
+      l.out.items = late ++ start.out.items := by
+  unfold Linked.resume
+  induction late with
+  | nil => exact ⟨start,rfl,same,rfl⟩
+  | cons i is ih =>
+    cases h with
+    | cons prev a =>
+      obtain ⟨l,e,r,items⟩ := ih prev
+      refine ⟨l.add T.ready i a,?_,?_,?_⟩
+      · rw [Linked.resumeWith]
+        simp only [List.tail_nil,e]
+        split <;> first | rfl | contradiction
+      · change l.ren.up = _
+        rw [r,same_up]
+      · change i.rename l.ren :: l.out.items = _
+        rw [r,rename_same,items]; rfl
+
+/-- A client checked against a hole can be reused with any implementation
+accepted at its interface. Only the replacement goes through the checker. -/
+def Module.install (T : Table D) (base : Module D) (m : Mode) (a : Expr)
+    (late : List Item) (client : Built D (late ++ ⟨m,a,none⟩::base.items)) (body : Expr) :
+    Option (Linked D (late ++ ⟨m,a,none⟩::base.items)) :=
+  let i : Item := ⟨m,a,some body⟩
+  match step T.ready base.known i with
+  | .no _ => none
+  | .yes valid _ _ _ =>
+    let start : Linked D (⟨m,a,none⟩::base.items) :=
+      ⟨.same,base.grow T.ready i valid,by
+        rw [Module.growScope,base.eq]
+        exact ⟨_,fillHole T base.built (base.eq ▸ valid),fun _ => rfl,rfl,rfl⟩⟩
+    start.resume T late client []
+
+theorem Module.install_iff (T : Table D) (base : Module D) (m : Mode) (a : Expr)
+    (late : List Item) (client : Built D (late ++ ⟨m,a,none⟩::base.items)) (body : Expr) :
+    (∃ l, base.install T m a late client body = some l ∧ l.ren = .same ∧
+      l.out.items = late ++ ⟨m,a,some body⟩::base.items) ↔ ItemOK D base.scope ⟨m,a,some body⟩ := by
+  unfold install
+  dsimp only
+  cases step T.ready base.known ⟨m,a,some body⟩ with
+  | no bad => simp [bad]
+  | yes good => exact iff_of_true (Linked.resume_same T _ rfl late client) good
+
+/-- Observe just a successful usage result. The sparse representation and
+the closure used to compute it are private to a particular walk. -/
+def Walk.bill {t} (live : Bool) : Walk D S t → Option Uses
+  | .no _ => none
+  | .yes g => (g.use live).run.map Sparse.den
+
+theorem Walk.bill_iff {live t u} (w : Walk D S t) :
+    w.bill live = some u ↔ Has D.sig S.ctx (S.at_ t) ∧ Admit D S live t u := by
+  cases w with
+  | no bad => exact iff_of_false (by simp [bill]) fun h => bad ⟨h.1,live,u,h.2⟩
+  | yes g => exact ((g.use live).iff_run u).trans (and_iff_right g.has).symm
+
+/-- A hit for one liveness demand can be reused at any extension. This
+also covers a walk performed without memoization. No converse for misses. -/
+theorem Extends.bill (ok : Ready D.sig) {r S' t live u} (x : Extends D r S S')
+    {before : Walk D S t} (hit : before.bill live = some u)
+    (after : Walk D S' (run r.sub t)) : after.bill live = some (r.pull u) := by
+  obtain ⟨⟨A,j⟩,a⟩ := before.bill_iff.mp hit
+  obtain ⟨σ,_,send⟩ := x.reuse ok
+  obtain ⟨ty,b,_⟩ := send j a
+  exact after.bill_iff.mpr ⟨⟨_,ty⟩,b⟩
+
+/-- Even allowing the checker to pick any usage cannot evade a required
+new linear name: the usage of the transported term is determined. -/
+theorem Extends.accepted_iff (ok : Ready D.sig) {r S' t a u} (x : Extends D r S S')
+    (n : Known D S') (j : TermOK D S t a u) :
+    (∃ v, TermOK D S' (run r.sub t) (run r.sub a) v) ↔
+    ∀ i m, r.back i = none → S'.names[i]? = some m → Fits m 0 := by
+  rw [← x.term_iff ok j]
+  refine ⟨?_,fun h => ⟨_,h⟩⟩
+  rintro ⟨v,h⟩
+  obtain ⟨_,_,send⟩ := x.reuse ok
+  obtain ⟨ty,b,_⟩ := send j.typed j.admit
+  have eq := fun {u} => (sharedWalk ok n (run r.sub t)).bill_iff (live := true) (u := u)
+  have same : v = r.pull u := Option.some.inj
+    (((eq (u := v)).mpr ⟨⟨_,h.typed⟩,h.admit⟩).symm.trans ((eq (u := r.pull u)).mpr ⟨⟨_,ty⟩,b⟩))
+  exact same ▸ h
+
+-- Check only new modes. Traverse the list once, without repeated indexing.
+private def freeAt (r : Ren) (k : Nat) : List Mode → Bool
+  | [] => true
+  | m::ms => ((r.back k).isSome || decide (Fits m 0)) && freeAt r (k+1) ms
+
+private theorem freeAt_iff (r : Ren) (k : Nat) (ms : List Mode) :
+    freeAt r k ms = true ↔ ∀ i m, r.back (k+i) = none → ms[i]? = some m → Fits m 0 := by
+  induction ms generalizing k with
+  | nil => simp [freeAt]
+  | cons m ms ih =>
+    rw [freeAt,Bool.and_eq_true,ih]
+    constructor
+    · rintro ⟨head,tail⟩ (_|i) b no e
+      · cases e; simpa [show r.back k = none from no] using head
+      · exact tail i b (by rwa [Nat.add_right_comm]) e
+    · intro h
+      refine ⟨?_,fun i b no e => h (i+1) b (by rwa [← Nat.add_assoc,Nat.add_right_comm]) e⟩
+      cases e : r.back k with
+      | none => simp [h 0 m e rfl]
+      | some => rfl
+
+/-- Re-check an accepted request after a certified change of scope. Only
+the modes of names outside the image of the renaming have to be tested. -/
+def Extends.recheck (ok : Ready D.sig) {r S' t a} (x : Extends D r S S')
+    (n : Known D S') (old : CheckedTerm D S t a) :
+    Decidable (CheckedTerm D S' (run r.sub t) (run r.sub a)) :=
+  @decidable_of_iff _
+    (freeAt r 0 S'.names = true)
+    (by
+      obtain ⟨⟨l,ty⟩,⟨_,paid⟩,⟨_,term⟩⟩ := old
+      obtain ⟨_,_,send⟩ := x.reuse ok
+      obtain ⟨ty',paid',_⟩ := send ty paid
+      rw [runUniv] at ty'
+      have accept := x.accepted_iff ok n term
+      rw [freeAt_iff]
+      simp only [Nat.zero_add]
+      exact ⟨fun h => ⟨⟨l,ty'⟩,⟨_,paid'⟩,accept.mpr h⟩,fun h => accept.mp h.2.2⟩)
+    inferInstance
+
+theorem Extends.recheck_eq (ok : Ready D.sig) {r S' t a} (x : Extends D r S S')
+    (n : Known D S') (old : CheckedTerm D S t a) :
+    x.recheck ok n old = termR ok n (run r.sub t) (run r.sub a) :=
+  Subsingleton.elim ..
 
 /-- A term over the entries `is` needs no check either. -/
 theorem Linked.term (ok : Ready D.sig) {is t a u} (l : Linked D is) (j : TermOK D (scope is) t a u)

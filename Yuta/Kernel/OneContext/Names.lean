@@ -76,6 +76,7 @@ theorem Ren.pullDelta (i : Nat) : r.pull (delta i) = delta (r.to i) := by
     simp [this]
 theorem Ren.pullTail (u : Uses) : tail (r.up.pull u) = r.pull (tail u) := by
   funext j; simp only [tail,Ren.pull,Ren.up]; cases r.back j <;> rfl
+theorem Ren.pullTop (u : Uses) : r.up.pull u 0 = u 0 := rfl
 
 theorem Ren.pullSpent (ps : Bills) : r.pull (spent ps) = spent (through r.pull ps) := by
   funext j
@@ -175,65 +176,101 @@ theorem Wide.reusable {r} (w : Wide r S S') {u} (h : Reusable S.frame u) : Reusa
   | some i => rw [r.pullAt e]; exact h i b (w.frame e f)
   | none => rw [r.pullNo e]; exact fun n => absurd rfl n
 
+/-- Restrict visible names, keeping the interpretation of names unchanged. -/
+def Scope.limit (S : Scope) (n : Nat) : Scope := { S with names := S.names.take n }
+
+theorem Scope.limitFrame {n : Nat} {i : Nat} {b} (h : (S.limit n).frame[i]? = some b) : S.frame[i]? = some b := by
+  simp only [Scope.frame,Scope.limit,List.map_take,List.getElem?_take] at h
+  split at h
+  · exact h
+  · contradiction
+
+private theorem limitAt (S : Scope) (n : Nat) : (S.limit n).at_ = S.at_ := rfl
+private theorem limitCtx (S : Scope) (n : Nat) : (S.limit n).ctx = S.ctx := rfl
+private theorem limitBind (S : Scope) (n : Nat) (b : Binder) :
+    (S.limit n).bind b = (S.bind b).limit (n+1) := rfl
+
+def Ren.inRange (r : Ren) (S : Scope) (n i : Nat) := i < S.names.length → r.to i < n
+
+private theorem visibleUp (r : Ren) (S : Scope) (n : Nat) (m : Mode) :
+    Ren.inRange r.up { S with names := m::S.names } (n+1) 0 ∧
+    ∀ i, Ren.inRange r S n i → Ren.inRange r.up { S with names := m::S.names } (n+1) (i+1) :=
+  ⟨fun _ => Nat.zero_lt_succ _,fun _ h l => Nat.succ_lt_succ (h (Nat.lt_of_succ_lt_succ l))⟩
+
+/-- Only a variable rule needs evidence that its renamed position survives. -/
+theorem Admit.renameLimit {live t u} (a : Admit D S live t u) :
+    ∀ {r S'}, Wide r S S' → ∀ n, On (Ren.inRange r S n) (footprint t) →
+      Admit D (S'.limit n) live (run r.sub t) (r.pull u) := by
+  induction a using Admit.rec
+    (motive_2 := fun S live ms xs u _ => ∀ {r S'}, Wide r S S' →
+      ∀ n, On (Ren.inRange r S n) (footprint.all xs) → Hands D (S'.limit n) live ms (xs.map (run r.sub)) (r.pull u))
+    (motive_3 := fun S live n key cs ps _ => ∀ {r S'}, Wide r S S' →
+      ∀ k, (∀ z ∈ cs, On (Ren.inRange r S k) (footprint z.2.2)) →
+      Branches D (S'.limit k) live n key (cs.map fun c => (c.1,c.2.1,run r.sub c.2.2)) (through r.pull ps)) <;>
+    (first | intro r S' w n h | rename_i r S' w n h) <;>
+    try simp only [footprint,footprint.all,On.union,On.var] at h
+  case var l =>
+    rw [runVar,Ren.sub,r.pullDelta]
+    apply Admit.var
+    simp only [Scope.limit,List.length_take]
+    exact Nat.lt_min.mpr ⟨h l,w.known l⟩
+  case univ => rw [runUniv,r.pullZero]; exact .univ
+  case pi q _ _ x y =>
+    rw [runPi,r.pullZero,Ren.upSub]
+    exact .pi (by rw [limitAt,w.at_,limitCtx,w.ctx]; exact q) (x w n h.1)
+      (by rw [limitAt,w.at_]; exact y (w.bind _) _ (h.2.shift (visibleUp _ _ _ _)))
+  case sigma q q' _ _ x y =>
+    rw [runSigma,r.pullZero,Ren.upSub]
+    exact .sigma (by rw [limitAt,w.at_,limitCtx,w.ctx]; exact q)
+      (by rw [limitBind,limitAt,limitAt,w.at_,(w.bind _).at_,limitCtx,w.ctx]; exact q') (x w n h.1)
+      (by rw [limitAt,w.at_]; exact y (w.bind _) _ (h.2.shift (visibleUp _ _ _ _)))
+  case lam q _ _ close x y =>
+    rw [runLam,← r.pullTail,Ren.upSub]
+    exact .lam (by rw [limitAt,w.at_,limitCtx,w.ctx]; exact q) (x w n h.1)
+      (by rw [limitAt,w.at_]; exact y (w.bind _) _ (h.2.shift (visibleUp _ _ _ _)))
+      fun l => ⟨(close l).1,fun e i b f => by rw [r.pullTail]; exact w.capture ((close l).2 e) i b (Scope.limitFrame f)⟩
+  case redex q ty arg gives _ _ _ close a x y =>
+    rw [runApp,runLam,r.pullPlus,r.pullTimes,← r.pullTail,Ren.upSub]
+    exact .redex (by rw [limitAt,w.at_,limitCtx,w.ctx]; exact q) (by rw [limitAt,w.at_,limitCtx,w.ctx]; exact ty)
+      (by rw [limitAt,w.at_,w.at_,limitCtx,w.ctx]; exact arg)
+      (by rw [limitAt,w.at_,limitCtx,w.ctx]; exact gives) (a w n h.1.1) (x w n h.2)
+      (by rw [limitAt,w.at_]; exact y (w.put _ _) _ (h.1.2.shift (visibleUp _ _ _ _))) close
+  case app no f _ _ gives x y =>
+    rw [runApp,r.pullPlus,r.pullTimes]
+    exact .app (by rw [lambdaRen]; exact no) (by rw [limitAt,w.at_,limitCtx,w.ctx]; exact f) (x w n h.1) (y w n h.2)
+      (by rw [limitAt,w.at_,limitCtx,w.ctx]; exact gives)
+  case pack v _ _ _ q q' a b c =>
+    rw [runPack,r.pullPlus,r.pullTimes,r.pullTimes]
+    exact .pack (by rw [limitAt,w.at_]; exact v) (a w n h.1.1) (b w n h.1.2) (c w n h.2)
+      (by rw [limitAt,w.at_,limitCtx,w.ctx]; exact q) (by rw [limitAt,w.at_,limitCtx,w.ctx]; exact q')
+  case split f ty _ _ _ close x y z =>
+    rw [runSplit,r.pullPlus,← r.pullTail,← r.up.pullTail,Ren.upSub,Ren.upSub]
+    rw [show 2 = 1+1 from rfl,Nat.shiftRight_add] at h
+    exact .split (by rw [limitAt,w.at_,limitCtx,w.ctx]; exact f) (by rw [limitCtx,w.ctx]; exact ty) (x w n h.1.1)
+      (y (w.bind _) _ (h.1.2.shift (visibleUp _ _ _ _)))
+      (z ((w.bind _).bind _) _ ((h.2.shift (visibleUp _ _ _ _)).shift (visibleUp _ _ _ _))) close
+  case fam f _ q x =>
+    rw [runFam,r.pullZero]
+    exact .fam f (x w n h) (by rw [limitAt,w.all,limitCtx,w.ctx]; exact q)
+  case intro f t _ q x =>
+    rw [runIntro]
+    exact .intro f t (x w n h) (by rw [limitAt,w.all,limitCtx,w.ctx]; exact q)
+  case elim f lp lb _ _ _ x y z =>
+    rw [runElim,r.pullPlus,r.pullSpent]
+    refine .elim f lp (by simpa using lb) (x w n h.1.1) (y w n h.2) ?_
+    simp only [List.zip_map_right]; exact z w n fun _ mem => h.1.2.mem (List.of_mem_zip (List.of_mem_zip mem).2).2
+  case nil => rw [r.pullZero]; exact .nil
+  case cons _ q _ x y =>
+    rw [r.pullPlus,r.pullTimes]
+    exact .cons (x w n h.1) (by rw [limitAt,w.at_,limitCtx,w.ctx]; exact q) (y w n h.2)
+  case empty => exact .empty
+  case branch s _ _ x y => exact .branch s (x w n (h _ (List.mem_cons_self ..))) (y w n fun z m => h z (List.mem_cons_of_mem _ m))
+
 /-- Renaming the names keeps what is accepted, and what is paid for each of them. -/
 theorem Admit.rename {live t u} (a : Admit D S live t u) : ∀ {r S'}, Wide r S S' → Admit D S' live (run r.sub t) (r.pull u) := by
-  induction a using Admit.rec
-    (motive_2 := fun S live ms xs u _ => ∀ {r S'}, Wide r S S' → Hands D S' live ms (xs.map (run r.sub)) (r.pull u))
-    (motive_3 := fun S live n key cs ps _ => ∀ {r S'}, Wide r S S' →
-      Branches D S' live n key (cs.map fun c => (c.1,c.2.1,run r.sub c.2.2)) (through r.pull ps)) with
-  | var l => intro r S' w; rw [runVar,Ren.sub,r.pullDelta]; exact .var (w.known l)
-  | univ => intro r S' w; rw [runUniv,r.pullZero]; exact .univ
-  | pi q _ _ x y =>
-    intro r S' w
-    rw [runPi,r.pullZero,Ren.upSub]
-    exact .pi (by rw [w.at_,w.ctx]; exact q) (x w) (y (by rw [w.at_]; exact w.bind _))
-  | @sigma b c T a _ e _ _ q q' _ _ x y =>
-    intro r S' w
-    have w' : Wide r.up (T.bind ⟨b,T.at_ a⟩) (S'.bind ⟨b,S'.at_ (run r.sub a)⟩) := by rw [w.at_]; exact w.bind _
-    rw [runSigma,r.pullZero,Ren.upSub]
-    exact .sigma (by rw [w.at_,w.ctx]; exact q) (by rw [w'.at_,w.at_,w.ctx]; exact q') (x w) (y w')
-  | lam q _ _ close x y =>
-    intro r S' w
-    rw [runLam,← r.pullTail,Ren.upSub]
-    exact .lam (by rw [w.at_,w.ctx]; exact q) (x w) (y (by rw [w.at_]; exact w.bind _))
-      fun l => ⟨(close l).1,fun e => by rw [r.pullTail]; exact w.capture ((close l).2 e)⟩
-  | redex q ty arg gives _ _ _ close a x y =>
-    intro r S' w
-    rw [runApp,runLam,r.pullPlus,r.pullTimes,← r.pullTail,Ren.upSub]
-    exact .redex (by rw [w.at_,w.ctx]; exact q) (by rw [w.at_,w.ctx]; exact ty) (by rw [w.at_,w.at_,w.ctx]; exact arg)
-      (by rw [w.at_,w.ctx]; exact gives) (a w) (x w) (y (by rw [w.at_]; exact w.put _ _)) close
-  | app no f _ _ gives x y =>
-    intro r S' w
-    rw [runApp,r.pullPlus,r.pullTimes]
-    exact .app (by rw [lambdaRen]; exact no) (by rw [w.at_,w.ctx]; exact f) (x w) (y w) (by rw [w.at_,w.ctx]; exact gives)
-  | pack v _ _ _ q q' a b c =>
-    intro r S' w
-    rw [runPack,r.pullPlus,r.pullTimes,r.pullTimes]
-    exact .pack (by rw [w.at_]; exact v) (a w) (b w) (c w) (by rw [w.at_,w.ctx]; exact q) (by rw [w.at_,w.ctx]; exact q')
-  | split f ty _ _ _ close x y z =>
-    intro r S' w
-    rw [runSplit,r.pullPlus,← r.pullTail,← r.up.pullTail,Ren.upSub,Ren.upSub]
-    exact .split (by rw [w.at_,w.ctx]; exact f) (by rw [w.ctx]; exact ty) (x w) (y (w.bind _)) (z ((w.bind _).bind _)) close
-  | fam f _ q x =>
-    intro r S' w
-    rw [runFam,r.pullZero]
-    exact .fam f (x w) (by rw [w.all,w.ctx]; exact q)
-  | intro f t _ q x =>
-    intro r S' w
-    rw [runIntro]
-    exact .intro f t (x w) (by rw [w.all,w.ctx]; exact q)
-  | elim f lp lb _ _ _ x y z =>
-    intro r S' w
-    rw [runElim,r.pullPlus,r.pullSpent]
-    refine .elim f lp (by simpa using lb) (x w) (y w) ?_
-    simp only [List.zip_map_right]; exact z w
-  | nil => rename_i r S' w; rw [r.pullZero]; exact .nil
-  | cons _ q _ x y =>
-    rename_i r S' w
-    rw [r.pullPlus,r.pullTimes]
-    exact .cons (x w) (by rw [w.at_,w.ctx]; exact q) (y w)
-  | empty => exact .empty
-  | branch s _ _ x y => rename_i r S' w; exact .branch s (x w) (y w)
+  intro r S' w
+  have k := a.renameLimit w S'.names.length (fun _ _ l => w.known l)
+  simpa [Scope.limit] using k
 
 /-! ## Modules -/
 
@@ -251,14 +288,48 @@ def Item.moved (r : Ren) (i : Item) : Item :=
   rw [← Shared.vars_eq]
   rfl
 
+def Ren.same : Ren := ⟨id,some,fun _ => rfl,fun _ _ e => (Option.some.inj e).symm⟩
+
+theorem Follows.refl (n : Formed D.sig S.ctx) : Follows D S S := by
+  have h := Follows.mk (S := S) (r := Expr.var) (h := S.ctx) (Renamed.moved
+    ⟨fun i b e => by rw [runIdentity]; exact .var e,n,fun i => ⟨i,rfl⟩,fun i m => ⟨i,rfl,m⟩⟩)
+  have e : S.map Expr.var S.ctx = S := by
+    simp only [Scope.map]
+    congr 1
+    funext i; exact runIdentity _
+  rwa [e] at h
+
+theorem Extends.refl (n : Formed D.sig S.ctx) : Extends D .same S S :=
+  ⟨S,.refl n,fun _ => rfl,rfl,rfl⟩
+
+/-- One typed substitution acts on every successful judgment in the source
+scope. It may change the expanded type. Only the renaming acts on usage. -/
+theorem Extends.reuse (ok : Ready D.sig) {r} (x : Extends D r S S') :
+    ∃ σ : Sub, (∀ a, S'.at_ (run r.sub a) = run σ (S.at_ a)) ∧
+      ∀ {t A live u}, Types D.sig S.ctx (S.at_ t) A → Admit D S live t u →
+        Types D.sig S'.ctx (S'.at_ (run r.sub t)) (run σ A) ∧
+        Admit D S' live (run r.sub t) (r.pull u) ∧
+        ∀ m, Gives D.sig S.ctx m (S.at_ t) → Gives D.sig S'.ctx m (S'.at_ (run r.sub t)) := by
+  obtain ⟨_,⟨move⟩,w⟩ := x
+  rename_i σ g
+  refine ⟨σ,fun a => (w.at_ a).trans (atMap ..),fun j a => ?_⟩
+  refine ⟨?_,(a.move ok ⟨_,j⟩ move).rename w,fun m h => ?_⟩
+  · rw [w.at_,w.ctx,atMap]; exact substitution ok.tidy j move.typed
+  · rw [w.at_,w.ctx,atMap]; exact h.sub move
+
 theorem Extends.item (ok : Ready D.sig) {r S' i} (x : Extends D r S S') (a : ItemOK D S i) : ItemOK D S' (i.rename r) := by
-  obtain ⟨T,f,w⟩ := x
-  have a := f.item ok a
+  obtain ⟨σ,place,send⟩ := x.reuse ok
+  obtain ⟨l,ty⟩ := a.type
   obtain ⟨u,s⟩ := a.shown
-  refine ⟨by rw [Item.rename,w.at_,w.ctx]; exact a.type,⟨_,s.rename w⟩,fun t e => ?_⟩
+  obtain ⟨ty',s',_⟩ := send ty s
+  rw [runUniv] at ty'
+  refine ⟨⟨l,ty'⟩,⟨_,s'⟩,fun t e => ?_⟩
   obtain ⟨t',e',rfl⟩ := Option.map_eq_some_iff.mp (show i.body.map _ = some t from e)
-  obtain ⟨j,g,v,s,c⟩ := a.body t' e'
-  exact ⟨by rw [Item.rename,w.at_,w.at_,w.ctx]; exact j,by rw [w.at_,w.ctx]; exact g,_,s.rename w,fun l => w.reusable (c l)⟩
+  obtain ⟨j,g,v,b,c⟩ := a.body t' e'
+  obtain ⟨j',b',give⟩ := send j b
+  rw [← place] at j'
+  obtain ⟨_,⟨_⟩,w⟩ := x
+  exact ⟨j',give _ g,_,b',fun l => w.reusable (c l)⟩
 
 theorem Extends.add (ok : Ready D.sig) {r S' i} (x : Extends D r S S') (a : ItemOK D S i) : Extends D r.up (S.add i) (S'.add (i.rename r)) := by
   obtain ⟨T,f,w⟩ := x
@@ -268,11 +339,22 @@ theorem Extends.add (ok : Ready D.sig) {r S' i} (x : Extends D r S S') (a : Item
   | none => simp only [Option.map_none,w.at_]; exact w.bind _
   | some t => simp only [Option.map_some,w.at_]; exact w.put _ _
 
-theorem Extends.term (ok : Ready D.sig) {r S' t a u} (x : Extends D r S S') (j : TermOK D S t a u)
-    (free : ∀ i m, r.back i = none → S'.names[i]? = some m → Fits m 0) : TermOK D S' (run r.sub t) (run r.sub a) (r.pull u) := by
-  obtain ⟨T,f,w⟩ := x
-  have j := f.term ok j
-  refine ⟨by rw [w.at_,w.at_,w.ctx]; exact j.typed,j.admit.rename w,fun i b e => ?_⟩
+/-- Exactly the new names must permit zero uses. The old names retain
+their modes and charges even if the substitution fills a hole. -/
+theorem Extends.term_iff (ok : Ready D.sig) {r S' t a u} (x : Extends D r S S') (j : TermOK D S t a u) :
+    TermOK D S' (run r.sub t) (run r.sub a) (r.pull u) ↔
+    ∀ i m, r.back i = none → S'.names[i]? = some m → Fits m 0 := by
+  constructor
+  · intro h i m fresh e
+    have b := h.budget i ⟨m,.univ 0⟩ (by simp [Scope.frame,e])
+    rw [r.pullNo fresh] at b
+    exact b
+  intro free
+  obtain ⟨σ,place,send⟩ := x.reuse ok
+  obtain ⟨typed,paid,_⟩ := send j.typed j.admit
+  rw [← place] at typed
+  obtain ⟨_,⟨_⟩,w⟩ := x
+  refine ⟨typed,paid,fun i b e => ?_⟩
   cases h : r.back i with
   | some k => rw [r.pullAt h]; exact j.budget k b (w.frame h e)
   | none =>
@@ -281,6 +363,10 @@ theorem Extends.term (ok : Ready D.sig) {r S' t a u} (x : Extends D r S S') (j :
     obtain ⟨m,e,rfl⟩ := e
     exact free i m h e
 
+theorem Extends.term (ok : Ready D.sig) {r S' t a u} (x : Extends D r S S') (j : TermOK D S t a u)
+    (free : ∀ i m, r.back i = none → S'.names[i]? = some m → Fits m 0) : TermOK D S' (run r.sub t) (run r.sub a) (r.pull u) :=
+  (x.term_iff ok j).mpr free
+
 /-- One new entry in front. -/
 theorem Extends.fresh (T : Table D) (h : Built D is) {i : Item} (a : ItemOK D (scope is) i) : Extends D .fresh (scope is) (scope (i::is)) := by
   have n := (h.stands T).formed
@@ -288,14 +374,7 @@ theorem Extends.fresh (T : Table D) (h : Built D is) {i : Item} (a : ItemOK D (s
   unfold Scope.add
   cases i.body with
   | some t =>
-    refine ⟨scope is,?_,fun _ => rfl,rfl,rfl⟩
-    have := Follows.mk (S := scope is) (r := fun i => .var i) (h := (scope is).ctx) (Renamed.moved
-      ⟨fun i b e => by rw [runIdentity]; exact .var e,n,fun i => ⟨i,rfl⟩,fun i m => ⟨i,rfl,m⟩⟩)
-    have e : (scope is).map (fun i => .var i) (scope is).ctx = scope is := by
-      simp only [Scope.map]
-      congr 1
-      funext i; exact runIdentity _
-    rwa [e] at this
+    exact ⟨scope is,.refl n,fun _ => rfl,rfl,rfl⟩
   | none =>
     refine ⟨_,.mk (shifted n ⟨i.mode,_⟩ a.type).moved,fun _ => rfl,rfl,?_⟩
     funext j; exact (congrFun (runShift 1) _).symm
@@ -354,6 +433,8 @@ theorem Built.beside (T : Table D) {first second : List Item} (a : Built D first
   rwa [List.append_nil] at this
 
 #print axioms Admit.rename
+#print axioms Extends.reuse
+#print axioms Extends.term_iff
 #print axioms Extends.term
 #print axioms Built.insert
 #print axioms Built.beside
