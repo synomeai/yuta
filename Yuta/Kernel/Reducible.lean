@@ -161,7 +161,7 @@ theorem Red.inertApp {f x u} (i : inert f = true) (r : Red (.app f x) u) :
 
 theorem Both.candidate {T : Expr} : Candidate (Both T P R) := by
   refine Packed.candidate (pack := Expr.pack) (reach := Reds) (join := Join)
-    (T := T) (fields := fun x y => P x ∧ ∀ Q, R x Q → Q y) strongCandidate Reds.cons Reds.inertPack
+    (T := T) (fields := fun x y => P x ∧ ∀ Q, R x Q → Q y) strongCandidate StepsOf.cons Reds.inertPack
 
 theorem Arrow.candidate (cp : Candidate P) (t : ∀ x, P x → ∃ Q, R x Q)
     (cq : ∀ x Q, R x Q → Candidate Q)

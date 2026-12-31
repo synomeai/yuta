@@ -71,27 +71,16 @@ theorem reserve_cases {eligible : Bool}
     (e : (if eligible && n ∈ s.sizes then spend s n g else alloc s n g) = .ok t p) :
     (∃ pages, t = bump s n pages ∧ p = s.top) ∨
     (∃ tail, s.free n = p :: tail ∧ t = takeHead s n p) := by
-  have fresh : alloc s n g = .ok t p → ∃ pages, t = bump s n pages ∧ p = s.top := by
-    intro d
-    unfold alloc at d
-    dsimp only at d
-    repeat first | contradiction | split at d
-    cases d
-    exact ⟨_,rfl,rfl⟩
+  have fresh (d : alloc s n g = .ok t p) : ∃ pages, t = bump s n pages ∧ p = s.top := by
+    obtain ⟨k,_,eq,atTop,_⟩ := alloc_inv d
+    exact ⟨k,eq,atTop⟩
   split at e
   · unfold spend at e
     split at e
     · contradiction
     split at e
     · exact .inl (fresh e)
-    unfold pop at e
-    dsimp only at e
-    repeat first | contradiction | split at e
-    rename_i hd
-    cases e
-    cases eq : s.free n with
-    | nil => simp [eq] at hd
-    | cons x xs => simp [eq] at hd; exact .inr ⟨xs,by rw [hd],rfl⟩
+    · exact .inr (pop_inv e)
   · exact .inl (fresh e)
 
 theorem make_inv {eligible : Bool} (e : make s eligible xs g = .ok t p) :

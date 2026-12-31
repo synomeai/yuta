@@ -29,11 +29,7 @@ theorem reset_good {s : Heap} (a : ImageFits s) : Good (reset s) := by
 theorem reset_after_trap {s t : Heap} {n : Nat} {g : Grow}
     (a : ImageFits s) (e : alloc s n g = .trap t) :
     Good (reset t) ∧ (reset t).mem = s.mem ∧ (reset t).pages = s.pages := by
-  unfold alloc at e
-  dsimp only at e
-  split at e <;> try contradiction
-  split at e <;> try contradiction
-  split at e <;> cases e
+  cases alloc_trap e
   exact ⟨reset_good ⟨a.start,a.table,a.aligned,a.room,a.bound⟩,rfl,rfl⟩
 
 theorem small_tag {j count : Nat} (lt : j < count) : j < dataStart count := by

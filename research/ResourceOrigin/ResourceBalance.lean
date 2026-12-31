@@ -117,14 +117,6 @@ theorem balance (v : Valid s.h s.a f) (h : enabled s c) (p : Addr) (k : Port) :
     · subst p; cases k <;> simp [stock,cost,after,exchange,put,e,a,b] <;> rfl
     · cases k <;> simp [stock,cost,after,exchange,put,d,e] <;> rfl
 
-def finish (s : State) (cs : List Cmd) := cs.foldl after s
-
-theorem execution {cs : List Cmd} (ok : safe s cs) :
-    Trace s.h s.a (finish s cs).h (finish s cs).a := by
-  induction cs generalizing s with
-  | nil => exact .done
-  | cons c cs ih => exact .more (actual _ _ ok.1) (ih ok.2)
-
 /-- The lower bound enforces every intermediate payment. No execution
 or heap appears on the right except for the initial stock. -/
 theorem safety (v : Valid s.h s.a f) (cs : List Cmd) :
@@ -163,7 +155,8 @@ theorem summary_append (p k) (xs ys : List Cmd) :
 initial availability. Contents and generations may change. -/
 theorem repeat_iff (v : Valid s.h s.a f) {cs : List Cmd} (ok : safe s cs) :
     safe s (cs ++ cs) ↔ ∀ p k, stock (finish s cs) p k = stock s p k := by
-  rw [safety v]
+  have final := (traceValid (execution ok) v).1
+  rw [safe_append,and_iff_right ok,safety final]
   have upper (w : State) (p k) : stock w p k ≤ 1 := by
     cases k <;> simp only [stock] <;> split <;> decide
   have conserved (p) : stock (finish s cs) p vacant + stock (finish s cs) p held =
@@ -172,12 +165,12 @@ theorem repeat_iff (v : Valid s.h s.a f) {cs : List Cmd} (ok : safe s cs) :
         stock w p vacant + stock w p held = if f p = none then 1 else 0 := by
       rcases valid p with ⟨l,r⟩|⟨l,r⟩ <;>
         cases e : (w.h p).value <;> simp [stock,l,r,active,e]
-    exact (splitStock (traceValid (execution ok) v).1).trans (splitStock v).symm
+    exact (splitStock final).trans (splitStock v).symm
   constructor
   · intro h p k
     have le (i) : stock s p i ≤ stock (finish s cs) p i := by
       have b := (conservation v ok p i).2
-      have a := h p i; simp only [summary_append,Flow.seq] at a
+      have a := h p i
       have u := upper s p i
       omega
     have q := conserved p
@@ -185,26 +178,20 @@ theorem repeat_iff (v : Valid s.h s.a f) {cs : List Cmd} (ok : safe s cs) :
     have z := le vacant
     cases k <;> omega
   · intro h p k
-    have b := conservation v ok p k
-    rw [h] at b
-    unfold Flow.rel at b; simp only [summary_append,Flow.seq]; omega
+    rw [h]
+    exact (safety v cs).mp ok p k
 
 theorem allRepeats (v : Valid s.h s.a f) {cs : List Cmd} (ok : safe s cs)
     (twice : safe s (cs ++ cs)) (n : Nat) : safe s (List.replicate n cs).flatten := by
   have e := (repeat_iff v ok).mp twice
-  have idemp (p k) : (summary p k cs).seq (summary p k cs) = summary p k cs := by
-    rw [Flow.repeatable]
-    have b := (conservation v ok p k).2
-    rw [e] at b; omega
-  cases n with
+  induction n with
   | zero => exact trivial
-  | succ n =>
-    rw [safety v]; intro p k
-    have same : summary p k (List.replicate (n+1) cs).flatten = summary p k cs := by
-      induction n with
-      | zero => simp
-      | succ n ih => rw [List.replicate_succ,List.flatten_cons,summary_append,ih,idemp]
-    rw [same]; exact (safety v cs).mp ok p k
+  | succ n ih =>
+    rw [List.replicate_succ,List.flatten_cons,safe_append,and_iff_right ok,
+      safety (traceValid (execution ok) v).1]
+    intro p k
+    rw [e]
+    exact (safety v _).mp ih p k
 
 /-! A unit account has a starting token and a required closing balance.
 Each use takes one token and returns the closing balance. Returning one

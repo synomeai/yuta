@@ -51,14 +51,20 @@ theorem Links.agree {m m' : Nat → Word} {l : List Nat} {b : Nat}
     rw [eq p (by simp)]
     exact ⟨h.1,ih h.2 (fun q a => eq q (by simp [a]))⟩
 
-theorem Good.off (h : Good s) (a : Live s p n) (b : q ∈ s.free k) :
-    q < p ∨ p + 8*n ≤ q := by
-  obtain ⟨_,d,w,_⟩ := h.listed k q b
-  obtain ⟨f,u,z⟩ := a
+theorem Good.disjoint_free (h : Good s) (a : Live s p n) (b : q ∈ s.free k) :
+    Apart p n q k := by
+  obtain ⟨_,pos,w,_⟩ := h.listed k q b
+  obtain ⟨d,u,f⟩ := a
   have ne : p ≠ q := by
     rintro rfl
-    exact z (by rwa [← u,w])
-  have sep := h.separate p q (by omega) (by omega) ne
+    exact f (by rwa [← u,w])
+  rw [← u,← w]
+  exact h.separate p q (by omega) (by omega) ne
+
+theorem Good.off (h : Good s) (a : Live s p n) (b : q ∈ s.free k) :
+    q < p ∨ p + 8*n ≤ q := by
+  have pos := (h.listed k q b).2.1
+  have sep := h.disjoint_free a b
   unfold Apart at sep
   omega
 

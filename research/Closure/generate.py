@@ -155,8 +155,8 @@ for g,r,n,c in rules:
 """
         continue
     dest={'path_nil':'.refl','path_cons':'.cons (Red.par (toRed h0)) h1','meet_join':'⟨_,h0,h1⟩','ok_term':'⟨h0,h1,h2⟩'}.get(n,dest)
-    if n=='ty_forward': dest='Yuta.Typing.Derivation.conv h0 (Reds.one (toRed h1)).star.join'
-    if n=='ty_backward': dest='Yuta.Typing.Derivation.conv h0 (Reds.one (toRed h1)).star.join.symm'
+    if n=='ty_forward': dest='Yuta.Typing.Derivation.conv h0 (toRed h1).par.join'
+    if n=='ty_backward': dest='Yuta.Typing.Derivation.conv h0 (toRed h1).par.join.symm'
     proof+='  | '+n+''.join(' '+x for x in xs)+' => exact '+dest+'\n'
 proof=proof.replace('theorem model','private theorem toRed {x y} (p : Step x y) : Red x y := step_eq ▸ p\n\ntheorem model')
 proof+='''

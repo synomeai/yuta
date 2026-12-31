@@ -15,30 +15,18 @@ theorem idem : cl r (cl r P) = cl r P := by unfold cl; rw [show polar r (polar (
 theorem principal (x z : X) :
     cl r (fun u => u = x) z ↔ ∀ y, r x y → r z y :=
   ⟨fun h y g => h y (by rintro _ rfl; exact g), fun h y g => h y (g x rfl)⟩
-def sep (a b : Rights) := ∃ c, Join a b c
-theorem disjoint (a b : Rights) : sep a b ↔ ∀ p, a p = none ∨ b p = none := by
-  constructor
-  · rintro ⟨c,h⟩ p; exact (h p).imp And.left And.left
-  · intro h; refine ⟨fun p => if a p = none then b p else a p,?_⟩
-    intro p; by_cases e : a p = none
-    · exact .inl ⟨e,by simp [e]⟩
-    · exact .inr ⟨(h p).resolve_left e,by simp [e]⟩
+
 theorem frameClosure (A : Rights → Prop) (a : Rights) :
-    cl sep A a ↔ ∀ p, (∀ b, A b → b p = none) → a p = none := by
+    cl Joinable A a ↔ ∀ p, (∀ b, A b → b p = none) → a p = none := by
   constructor
   · intro h p k
-    have j : sep a (ticket p 0) := h (ticket p 0) (by
-      intro b hb; rw [disjoint]; intro i
-      by_cases e : i = p
-      · subst i; exact .inl (k b hb)
-      · exact .inr (by simp [ticket,put,noneHeld,e]))
-    exact ((disjoint _ _).mp j p).resolve_right (by simp [ticket,put])
-  · intro h b k; rw [disjoint]; intro p
+    exact (Joinable.ticket_iff (g := 0)).mp (h _ fun b hb => Joinable.ticket_iff.mpr (k b hb))
+  · intro h b k; rw [Joinable.iff_disjoint]; intro p
     by_cases e : b p = none
     · exact .inr e
-    · exact .inl (h p fun c hc => ((disjoint _ _).mp (k c hc) p).resolve_right e)
-theorem duplicate (a : Rights) : sep a a ↔ a = noneHeld := by
-  rw [disjoint]; constructor
+    · exact .inl (h p fun c hc => ((Joinable.iff_disjoint _ _).mp (k c hc) p).resolve_right e)
+theorem duplicate (a : Rights) : Joinable a a ↔ a = noneHeld := by
+  rw [Joinable.iff_disjoint]; constructor
   · intro h; funext p; exact (h p).elim id id
   · rintro rfl p; exact .inl rfl
 
@@ -69,9 +57,7 @@ theorem actual (s : State) (c : Cmd) (e : enabled s c) :
   have got (p) (h : own s p) : ∃ g, s.a p = some g := Option.ne_none_iff_exists'.mp h
   cases c with
   | issue p v =>
-    change (s.h p).value = none at e
-    apply Step.issue (p := p) (v := v)
-    simp [alloc,e,after]
+    exact .issue (p := p) (v := v) (alloc_iff.mpr ⟨e,rfl,rfl⟩)
   | store p v => obtain ⟨g,h⟩ := got p e; exact .store h
   | dispose p => obtain ⟨g,h⟩ := got p e; exact .dispose h
   | swap p q =>
@@ -139,13 +125,20 @@ theorem operational (A : State → Prop) (s : State) :
 #print axioms frameClosure
 #print axioms actual
 
-theorem trace (s : State) (cs : List Cmd) (ok : safe s cs) :
-    ∃ h a, Trace s.h s.a h a := by
+def finish (s : State) (cs : List Cmd) := cs.foldl after s
+
+theorem execution {s : State} {cs : List Cmd} (ok : safe s cs) :
+    Trace s.h s.a (finish s cs).h (finish s cs).a := by
   induction cs generalizing s with
-  | nil => exact ⟨_,_,.done⟩
-  | cons c cs ih =>
-    obtain ⟨h,a,r⟩ := ih (after s c) ok.2
-    exact ⟨h,a,.more (actual s c ok.1) r⟩
+  | nil => exact .done
+  | cons c cs ih => exact .more (actual _ _ ok.1) (ih ok.2)
+
+theorem safe_append {s : State} {xs ys : List Cmd} :
+    safe s (xs ++ ys) ↔ safe s xs ∧ safe (finish s xs) ys := by
+  induction xs generalizing s with
+  | nil => simp [safe,finish]
+  | cons c cs ih => simp only [List.cons_append,safe,ih,and_assoc,finish,List.foldl_cons]
+
 def emptyS : State := ⟨empty,noneHeld⟩
 def heap0 := put empty 0 ⟨0,some 0⟩
 def extS : State := ⟨heap0,noneHeld⟩
@@ -153,11 +146,9 @@ def mine : State := ⟨heap0,ticket 0 0⟩
 def A (s : State) := s = emptyS ∨ s = extS
 def valid (s : State) := ∃ f, Valid s.h s.a f
 theorem validAll : valid emptyS ∧ valid extS ∧ valid mine := by
-  have eq : active heap0 = ticket 0 0 := by
-    funext p; by_cases e : p = 0 <;> simp [active,heap0,ticket,put,noneHeld,empty,e]
-  have h : Valid heap0 noneHeld (ticket 0 0) := fun p => .inl ⟨rfl,congrFun eq.symm p⟩
-  exact ⟨⟨_,initial⟩,⟨_,h⟩,⟨_,h.comm⟩⟩
-theorem gap : cl safe A mine ∧ (∀ s, A s → sep s.a s.a) ∧ ¬sep mine.a mine.a := by
+  have h := (allocValid initial (show alloc empty noneHeld 0 0 = some (heap0,mine.a) from rfl)).1
+  exact ⟨⟨_,initial⟩,⟨_,h.comm⟩,⟨_,h⟩⟩
+theorem gap : cl safe A mine ∧ (∀ s, A s → Joinable s.a s.a) ∧ ¬Joinable mine.a mine.a := by
   refine ⟨(operational A mine).mpr ⟨⟨emptyS,.inl rfl⟩,?_,?_⟩,?_,?_⟩
   · exact fun p k => k extS (.inr rfl)
   · intro p k; exact (k emptyS (.inl rfl) rfl).elim
@@ -180,11 +171,11 @@ theorem noRepeatFree (s : State) (p : Addr) :
 
 def both (s : State) : Sum (List Cmd) Rights → Prop
  | .inl cs => safe s cs
- | .inr f => sep s.a f
+ | .inr f => Joinable s.a f
 theorem joint (P : State → Prop) (s : State) :
     cl both P s ↔ cl safe P s ∧ (∀ p, (∀ t, P t → t.a p = none) → s.a p = none) := by
   let R := fun a => ∃ t, P t ∧ t.a = a
-  have h : cl both P s ↔ cl safe P s ∧ cl sep R s.a := by
+  have h : cl both P s ↔ cl safe P s ∧ cl Joinable R s.a := by
     constructor
     · intro z
       refine ⟨fun w k => z (.inl w) k,fun f k => z (.inr f) (fun t g => k _ ⟨t,g,rfl⟩)⟩
@@ -194,7 +185,7 @@ theorem joint (P : State → Prop) (s : State) :
   rw [h,frameClosure]
   simp [R]
 theorem jointCopy (P : State → Prop) (s : State) (e : cl both P s)
-    (c : ∀ t, P t → sep t.a t.a) : sep s.a s.a := by
+    (c : ∀ t, P t → Joinable t.a t.a) : Joinable s.a s.a := by
   apply (duplicate _).mpr; funext p
   exact ((joint P s).mp e).2 p fun t h => congrFun ((duplicate _).mp (c t h)) p
 theorem strict : ¬cl both A mine := fun h => gap.2.2 (jointCopy _ _ h gap.2.1)

@@ -4,10 +4,6 @@ open Yuta.Term Yuta.Metatheory Yuta.Decision.Total
 
 abbrev Step := Expr → Expr → Prop
 
-inductive Path (R : Step) : Step where
-  | nil : Path R x x
-  | more : R x y → Path R y z → Path R x z
-
 def Accelerate (R : Step) : Step :=
   fun x z => R x z ∨ ∃ y, R x y ∧ R y z
 def Stops (R : Step) (x : Expr) := ∀ y, ¬ R x y
@@ -15,19 +11,14 @@ def Strong (R : Step) (x : Expr) := Acc (fun y x => R x y) x
 
 variable {R : Step} {x y : Expr}
 
-theorem paths : Path (Accelerate R) x y ↔ Path R x y := by
+theorem paths : StepsOf (Accelerate R) x y ↔ StepsOf R x y := by
   constructor
   · intro p
-    induction p with
-    | nil => exact .nil
-    | more r _ ih =>
-      rcases r with h | ⟨_,a,b⟩
-      · exact .more h ih
-      · exact .more a (.more b ih)
-  · intro p
-    induction p with
-    | nil => exact .nil
-    | more r _ ih => exact .more (.inl r) ih
+    refine p.expand ?_
+    rintro _ _ (h | ⟨_,a,b⟩)
+    · exact .one h
+    · exact .cons a (.one b)
+  · exact fun p => p.expand fun h => .one (.inl h)
 
 theorem stops : Stops (Accelerate R) x ↔ Stops R x := by
   constructor
@@ -48,25 +39,13 @@ theorem strong : Strong (Accelerate R) x ↔ Strong R x := by
       · exact ih y r
       · exact (ih z a).inv (.inl b)
 
-theorem basePath : Path Red x y ↔ Star x y := by
-  constructor
-  · intro p
-    induction p with
-    | nil => exact .refl
-    | more h _ ih => exact .cons h.par ih
-  · intro p
-    replace p := p.reds
-    induction p with
-    | refl => exact .nil
-    | cons h _ ih => exact .more h ih
-
 theorem skipJoin :
-    (∃ z, Path (Accelerate Red) x z ∧ Path (Accelerate Red) y z) ↔ Join x y := by
-  simp only [paths,basePath,Join]
+    (∃ z, StepsOf (Accelerate Red) x z ∧ StepsOf (Accelerate Red) y z) ↔ Join x y := by
+  simp only [paths,reds_iff_star,Join]
 
 theorem skipNF :
-    (Path (Accelerate Red) x y ∧ Stops (Accelerate Red) y) ↔ Normalizes x y := by
-  rw [paths,basePath,stops]
+    (StepsOf (Accelerate Red) x y ∧ Stops (Accelerate Red) y) ↔ Normalizes x y := by
+  simp only [paths,reds_iff_star,stops]
   rfl
 
 def wrap (t : Expr) := Expr.app (.lam .many .index (.univ 1) (.var 0)) t
@@ -104,7 +83,7 @@ theorem aliases (d : Yuta.Typing.Sig) (ok : Yuta.Typing.Tidy d) :
     ∀ t A, Yuta.Typing.Types d g t A ↔ Yuta.Typing.Types d h t A := by
   intro g h
   refine ⟨.cons .nil (l := 1) .univ,.cons .nil (l := 1) (wrapped .univ),(show g ≠ h from by unfold g h; intro e; cases e),?_⟩
-  have eq := (Reds.one (unwrapped u)).star.join
+  have eq := (unwrapped u).par.join
   exact fun _ _ => ⟨(Yuta.Typing.Retypes.refl.cons eq.symm).typed ok,
     (Yuta.Typing.Retypes.refl.cons eq).typed ok⟩
 end Yuta.Primitive

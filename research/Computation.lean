@@ -22,7 +22,7 @@ theorem retract (y : Normal) : canonical (includeNormal y) = y :=
 
 theorem canonical_step {a b : Input} (p : Red a.val b.val) : canonical a = canonical b :=
   Subtype.ext (normalUnique (nfSpec a.property)
-    ⟨(Reds.one p).star.trans (nfSpec b.property).1,(nfSpec b.property).2⟩)
+    ⟨.cons p.par (nfSpec b.property).1,(nfSpec b.property).2⟩)
 
 /-- Exactly the observations that are invariant under a single reduction
 factor uniquely through normal forms. No choice or code for a decoder needed. -/

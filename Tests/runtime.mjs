@@ -1,6 +1,7 @@
 // Run with node Tests/runtime.mjs. Only memory, two globals and reset are needed.
 import assert from "node:assert/strict";
 import { instantiate } from "../Yuta/Runtime/values.mjs";
+import { caller, Refused } from "../Yuta/Runtime/text.mjs";
 import * as memory from "../Yuta/Runtime/move.mjs";
 
 const module = new WebAssembly.Module(Uint8Array.of(
@@ -11,7 +12,7 @@ const module = new WebAssembly.Module(Uint8Array.of(
   10,8,1,6,0,66,32,36,0,11
 ));
 const types = {
-  num: { words: 1 }, bytes: { words: 2 },
+  num: { words: 1, below: "18446744073709551616" }, bytes: { words: 2, bytes: ["Nil", "Cons"] },
   unit: { words: 0, record: true, makers: [["Unit", []]] },
   pair: { words: 3, pair: ["num", "bytes"] },
   box: { words: 1, makers: [["Empty", []], ["Box", [null, "unit", "pair"]]] },
@@ -37,3 +38,13 @@ const before = wasm.memory.buffer.slice(0);
 assert.throws(() => move("shared", roots), /conflicting cell layout/);
 assert.deepEqual(wasm.memory.buffer, before);
 assert.equal(wasm.top.value, 72n);
+
+// Text omits erased indices, but retains named values with zero physical words.
+const echo = caller({ functions: { echo: { args: ["box"], result: "box" } },
+  types, wasm, put, get, call: (_, ...words) => words });
+for (const input of ["Empty", "Box(Unit, (18446744073709551615, Cons(255, Nil)))"])
+  assert.equal(echo([input]), input);
+for (const input of ["Unknown", "Box((0, Nil))", "Box(Unit, (01, Nil))",
+  "Box(Unit, (18446744073709551616, Nil))", "Box(Unit, (0, Cons(256, Nil)))"])
+  assert.throws(() => echo([input]), Refused);
+assert.equal(wasm.top.value, 32n);

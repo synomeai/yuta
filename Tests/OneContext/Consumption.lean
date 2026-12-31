@@ -239,7 +239,7 @@ example (d : Yuta.Typing.Sig) :
   have red : Red B (.univ 1) := by
     simpa [B,Yuta.Term.subst,mapVars,lift] using
       Red.beta (k := .once) (b := .index) (a := .univ 2) (t := .var 0) (x := .univ 1)
-  have eq := (Reds.one red).star.join.symm
+  have eq := red.par.join.symm
   exact ⟨.conv .univ eq,(fun h => by unfold B at h; cases h),.lam .univ (.conv .univ eq)⟩
 
 -- The result of an application alone cannot discharge its argument premise.

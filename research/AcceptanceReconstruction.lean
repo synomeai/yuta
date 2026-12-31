@@ -3,11 +3,10 @@ import research.JudgmentSchema
 
 namespace Yuta.Foundation
 open Yuta.Term Yuta.Metatheory Yuta.Admission Schema
-open Yuta.Primitive (Path basePath)
 
 -- Only the new relation, the fixed declaration/usage language and structural
 -- data enter the right hand sides of these definitions.
-def derived : API := ⟨Common,Path Step,Ty Common⟩
+def derived : API := ⟨Common,StepsOf Step,Ty Common⟩
 def Accepts (d : Fams) (s : Scope) (x a : Expr) (u : Uses) :=
   derived.ty d.sig s.ctx (s.at_ x) (s.at_ a) ∧
   Use derived d s true x u ∧ Yuta.Typing.Budget s.frame u
@@ -49,9 +48,9 @@ private theorem usage : Use reference = Admit := by
 
 theorem reconstructed : derived = reference := by
   have c : Common = Join := funext fun _ => funext fun _ => propext common
-  have p : Path Step = Star := by
+  have p : StepsOf Step = Star := by
     rw [step_eq]
-    exact funext fun _ => funext fun _ => propext basePath
+    exact funext fun _ => funext fun _ => propext reds_iff_star
   unfold derived reference
   rw [c,p,typing]
 

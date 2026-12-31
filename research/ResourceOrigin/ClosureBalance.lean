@@ -319,13 +319,9 @@ theorem physicalDichotomy (v : Valid s.h s.a f) (ok : safe s cs) :
   | 1 => simpa using ok
   | n+2 =>
     refine iff_of_false (fun z => h ?_) (by omega)
-    have pre (l r : List Cmd) (s : State) (j : safe s (l ++ r)) : safe s l := by
-      induction l generalizing s with
-      | nil => trivial
-      | cons c cs ih => exact ⟨j.1,ih _ j.2⟩
     rw [List.replicate_succ,List.replicate_succ,List.flatten_cons,List.flatten_cons,
       ← List.append_assoc] at z
-    exact pre _ _ _ z
+    exact (safe_append.mp z).1
 
 theorem repeatNoSplit :
     (∀ n, safe mine (List.replicate n (.store 0 1))) ∧

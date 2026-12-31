@@ -212,7 +212,7 @@ def shortNF (t : Expr) : Option Expr :=
 theorem shortNF_eq {t u} (sn : SN t) (e : shortNF t = some u) : Yuta.Decision.Total.nf t sn = u := by
   have h : Join t ((Yuta.Term.step t).getD t) := by
     cases a : Yuta.Term.step t with
-    | none => exact Star.join .refl
+    | none => exact Join.refl _
     | some _ => exact (headPar a).join
   unfold shortNF at e
   dsimp only at e

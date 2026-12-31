@@ -54,41 +54,30 @@ theorem Good.bump_ok (h : Good s) (room : s.top + 8*n ≤ k*page) (bound : k ≤
     have a := h.borrowed p o
     rwa [h.old a]
 
-theorem Good.disjoint_free (h : Good s) (a : Live s p n) (b : q ∈ s.free k) :
-    Apart p n q k := by
-  obtain ⟨_,pos,w,_⟩ := h.listed k q b
-  obtain ⟨d,u,f⟩ := a
-  have ne : p ≠ q := by
-    rintro rfl
-    exact f (by rwa [← u,w])
-  rw [← u,← w]
-  exact h.separate p q (by omega) (by omega) ne
-
-theorem alloc_fresh (h : Good s) (e : alloc s n g = .ok t p) : Fresh s t p n := by
+theorem alloc_inv (e : alloc s n g = .ok t p) :
+    ∃ k, capacity g s.pages (s.top + 8*n) = some k ∧ t = bump s n k ∧ p = s.top ∧ 0 < n := by
   unfold alloc at e
   dsimp only at e
-  split at e
-  · contradiction
-  split at e
-  · contradiction
+  split at e <;> try contradiction
+  split at e <;> try contradiction
   next nz =>
-    split at e
-    · contradiction
-    next k cap =>
-      cases e
-      obtain ⟨room,bound⟩ := capacity_ok h.bound cap
-      have good := h.bump_ok room bound
-      have a : Live (bump s n k) s.top n := by
-        refine ⟨by omega,put_at _ _ _,fun d => ?_⟩
-        obtain ⟨_,pos,w,_⟩ := h.listed n s.top d
-        exact Nat.lt_irrefl _ (h.below (q := s.top) (by omega))
-      refine ⟨good,⟨a,?_⟩,?_,fun _ _ d => good.disjoint_free a d⟩
-      · change s.outside s.top = false
-        cases o : s.outside s.top with
-        | false => rfl
-        | true => exact False.elim (Nat.lt_irrefl _ (h.below (h.borrowed _ o)))
-      · rintro q m ⟨pos,w,_⟩
-        exact Or.inr (by have := h.fit q (by omega); omega)
+    split at e <;> try contradiction
+    cases e
+    exact ⟨_,by assumption,rfl,rfl,Nat.pos_of_ne_zero nz⟩
+
+theorem alloc_fresh (h : Good s) (e : alloc s n g = .ok t p) : Fresh s t p n := by
+  obtain ⟨k,cap,rfl,rfl,pos⟩ := alloc_inv e
+  obtain ⟨room,bound⟩ := capacity_ok h.bound cap
+  have empty : s.width s.top = 0 :=
+    Nat.eq_zero_of_not_pos fun a => Nat.lt_irrefl _ (h.below a)
+  refine ⟨h.bump_ok room bound,⟨⟨pos,put_at _ _ _,?_⟩,?_⟩,?_⟩
+  · intro d
+    have w := (h.listed n s.top d).2.2.1
+    omega
+  · change s.outside s.top = false
+    exact Bool.eq_false_iff.mpr fun o => Nat.lt_irrefl _ (h.below (h.borrowed _ o))
+  · rintro q m ⟨pos,w,_⟩
+    exact Or.inr (by have := h.fit q (by omega); omega)
 
 theorem take_fresh (h : Good s) {tail : List Nat} (l : s.free n = p :: tail) :
     Fresh s (takeHead s n p) p n := by
@@ -115,29 +104,23 @@ theorem take_fresh (h : Good s) {tail : List Nat} (l : s.free n = p :: tail) :
       · subst k; simp only [takeHead,put_at,l,List.tail_cons]; exact links.2
       · simpa only [takeHead,put_ne e] using h.links k
   have a : Live (takeHead s n p) p n := ⟨pos,w,by simp [takeHead,l,u.1]⟩
-  refine ⟨good,⟨a,o⟩,?_,fun _ _ d => good.disjoint_free a d⟩
+  refine ⟨good,⟨a,o⟩,?_⟩
   intro q m live
   exact Or.symm (h.disjoint_free live (k := n) (q := p) (by simp [l]))
 
-theorem pop_fresh (h : Good s) (e : pop s n = .ok t p) : Fresh s t p n := by
+theorem pop_inv (e : pop s n = .ok t p) :
+    ∃ tail, s.free n = p :: tail ∧ t = takeHead s n p := by
   unfold pop at e
   dsimp only at e
-  split at e
-  · contradiction
-  split at e
-  · contradiction
-  next nz =>
-    split at e
-    · contradiction
-    split at e
-    · contradiction
-    cases e
-    have d := h.links n
-    cases l : s.free n with
-    | nil => rw [l] at d; exact False.elim (nz d)
-    | cons q qs =>
-      rw [l,Links] at d
-      exact take_fresh h (tail := qs) (by rwa [d.1])
+  repeat first | contradiction | split at e
+  rename_i hd
+  cases e
+  obtain ⟨tail,eq⟩ := List.head?_eq_some_iff.mp (Decidable.of_not_not hd)
+  exact ⟨tail,eq,rfl⟩
+
+theorem pop_fresh (h : Good s) (e : pop s n = .ok t p) : Fresh s t p n := by
+  obtain ⟨_,head,rfl⟩ := pop_inv e
+  exact take_fresh h head
 
 theorem spend_fresh (h : Good s) (e : spend s n g = .ok t p) : Fresh s t p n := by
   unfold spend at e
@@ -148,12 +131,12 @@ theorem spend_fresh (h : Good s) (e : spend s n g = .ok t p) : Fresh s t p n := 
   · exact pop_fresh h e
 
 theorem alloc_trap (e : alloc s n g = .trap t) :
-    t.mem = s.mem ∧ t.pages = s.pages ∧ t.top = s.top + 8*n := by
+    t = {s with top := s.top + 8*n} := by
   unfold alloc at e
   dsimp only at e
   split at e <;> try contradiction
   split at e <;> try contradiction
   split at e <;> cases e
-  exact ⟨rfl,rfl,rfl⟩
+  rfl
 
 end Surface.Wasm.Memory

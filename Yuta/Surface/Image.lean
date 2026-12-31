@@ -118,12 +118,18 @@ theorem idleUnder (f : Needs) (c t) : Under f.types.length (f.idle c t) t := by
     | nil => exact .bare
     | cons q qs ih => exact .under ih
   simpa using this f.types.zipIdx
-theorem idleStar (f : Needs) (c) {t u} (h : Star t u) : Star (f.idle c t) (f.idle c u) := by
+/-- Both the identity and placement commute with an unused index binder.
+This suffices for reduction under all the binders inserted by `idle`. -/
+theorem idleStar (image : Expr → Expr)
+    (wrap : ∀ c a t, image (.lam c .index a (lift 1 t)) = .lam c .index (image a) (lift 1 (image t)))
+    (f : Needs) (c) {t u} (h : Star (image t) (image u)) :
+    Star (image (f.idle c t)) (image (f.idle c u)) := by
   unfold Needs.idle
-  generalize f.types.zipIdx = qs
-  induction qs with
+  induction f.types.zipIdx with
   | nil => exact h
-  | cons q qs ih => exact starLam .refl (ih.map _ fun p => p.shifted 1)
+  | cons q qs ih =>
+    rw [List.foldr_cons, List.foldr_cons, wrap, wrap]
+    exact starLam .refl (ih.map _ fun p => p.shifted 1)
 
 theorem inputsKept {key p m bs as xs bits} : inputs key p m bs (as ++ xs) (List.replicate as.length false ++ bits) = as ++ inputs key p m bs xs bits := by
   induction as with
@@ -136,12 +142,22 @@ theorem actInputs (key p m bs xs bits) : (inputs key p m bs xs bits).map θ.act 
 
 theorem starsFront (as : List Expr) {xs ys} (h : Stars xs ys) : Stars (as ++ xs) (as ++ ys) := by
   induction as with | nil => exact h | cons a _ ih => exact .cons .refl ih
-theorem starsMap (f : Expr → Expr) (k : ∀ {t u}, Star t u → Star (f t) (f u)) {xs ys} (h : Stars xs ys) : Stars (xs.map f) (ys.map f) := by
-  induction h with | nil => exact .nil | cons a _ ih => exact .cons (k a) ih
+theorem starsMap (image result : Expr → Expr)
+    (k : ∀ {t u}, Star (image t) (image u) → Star (result t) (result u))
+    {xs ys : List Expr} (h : Stars (xs.map image) (ys.map image)) :
+    Stars (xs.map result) (ys.map result) := by
+  induction xs generalizing ys with
+  | nil => cases ys <;> cases h; exact .nil
+  | cons x xs ih =>
+    cases ys <;> cases h
+    exact .cons (k (by assumption)) (ih (by assumption))
+
 /-- Computing below the head. -/
 theorem elimStar {k p m m' bs bs' x x'} (a : Star (θ.act m) (θ.act m')) (b : Stars (bs.map θ.act) (bs'.map θ.act)) (c : Star (θ.act x) (θ.act x')) :
     Star (θ.act (.elim k p m bs x)) (θ.act (.elim k p m' bs' x')) := by
-  rw [act,act]; exact starElim (idleStar _ _ a) (starsMap _ (idleStar _ _) b) c
+  rw [act,act,List.map_map,List.map_map]
+  exact starElim (idleStar id (fun _ _ _ => rfl) _ _ a)
+    (starsMap _ _ (fun h => idleStar id (fun _ _ _ => rfl) _ _ h) b) c
 
 /-- **What a term computes to, its image computes to.** -/
 theorem par (cl : θ.Steady) {t u} (p : Par t u) : Star (θ.act t) (θ.act u) := by

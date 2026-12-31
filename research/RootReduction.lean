@@ -3,7 +3,7 @@ import research.DerivationRules
 
 namespace Yuta.Foundation
 open Yuta.Term Yuta.Metatheory Yuta.Term.Expr Rules
-open Yuta.Primitive (Path Stops basePath)
+open Yuta.Primitive (Stops)
 open Yuta.Decision.Total (Normalizes)
 
 /-- Three independent head rules. Positions are generated from the syntax. -/
@@ -74,14 +74,14 @@ theorem three : Compute e = Red ↔ ∀ i, e i := by
 abbrev Step := Compute (fun _ => True)
 theorem step_eq : Step = Red := three.mpr fun _ => trivial
 
-def Common (t u : Expr) := ∃ v, Path Step t v ∧ Path Step u v
-def Result (t n : Expr) := Path Step t n ∧ Stops Step n
+def Common (t u : Expr) := ∃ v, StepsOf Step t v ∧ StepsOf Step u v
+def Result (t n : Expr) := StepsOf Step t n ∧ Stops Step n
 
 theorem common : Common x y ↔ Join x y := by
-  simp only [Common,step_eq,basePath,Join]
+  simp only [Common,step_eq,reds_iff_star,Join]
 
 theorem result : Result x y ↔ Normalizes x y := by
   unfold Result
-  rw [step_eq,basePath]
+  simp only [step_eq,reds_iff_star]
   rfl
 end Yuta.Foundation

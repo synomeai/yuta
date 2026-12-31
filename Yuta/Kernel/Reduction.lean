@@ -57,9 +57,56 @@ inductive Pars : List Expr → List Expr → Prop where
   | cons : Par x x' → Pars X X' → Pars (x::X) (x'::X')
 end
 
-inductive Star : Expr → Expr → Prop where
-  | refl : Star t t
-  | cons : Par t u → Star u w → Star t w
+/-- Zero or more steps, in execution order. -/
+inductive StepsOf (R : Expr → Expr → Prop) : Expr → Expr → Prop where
+  | refl : StepsOf R t t
+  | cons : R t u → StepsOf R u w → StepsOf R t w
+
+namespace StepsOf
+variable {R : Expr → Expr → Prop} {a b c : Expr}
+
+theorem trans (p : StepsOf R a b) (q : StepsOf R b c) : StepsOf R a c := by
+  induction p with
+  | refl => exact q
+  | cons h _ ih => exact .cons h (ih q)
+
+theorem one (h : R a b) : StepsOf R a b := .cons h .refl
+
+/-- Replace each step by a path in a second relation. -/
+theorem expand {S : Expr → Expr → Prop} (p : StepsOf R a b)
+    (step : ∀ {x y}, R x y → StepsOf S x y) : StepsOf S a b := by
+  induction p with
+  | refl => exact .refl
+  | cons h _ ih => exact (step h).trans ih
+
+theorem map (p : StepsOf R a b) (f : Expr → Expr)
+    (lift : ∀ {u v}, R u v → R (f u) (f v)) : StepsOf R (f a) (f b) := by
+  induction p with
+  | refl => exact .refl
+  | cons h _ ih => exact .cons (lift h) ih
+
+variable (diamond : ∀ {x y z}, R x y → R x z → ∃ w, R y w ∧ R z w)
+include diamond
+
+theorem strip (p : StepsOf R a b) (q : R a c) : ∃ z, R b z ∧ StepsOf R c z := by
+  induction p generalizing c with
+  | refl => exact ⟨_,q,.refl⟩
+  | cons h _ ih =>
+    obtain ⟨_,l,r⟩ := diamond h q
+    obtain ⟨_,s,t⟩ := ih l
+    exact ⟨_,s,.cons r t⟩
+
+theorem confluence (p : StepsOf R a b) (q : StepsOf R a c) :
+    ∃ z, StepsOf R b z ∧ StepsOf R c z := by
+  induction p generalizing c with
+  | refl => exact ⟨_,q,.refl⟩
+  | cons h _ ih =>
+    obtain ⟨_,u,v⟩ := strip diamond q h
+    obtain ⟨_,s,t⟩ := ih v
+    exact ⟨_,s,.cons u t⟩
+end StepsOf
+
+abbrev Star := StepsOf Par
 
 def Join (a b : Expr) := ∃ z, Star a z ∧ Star b z
 

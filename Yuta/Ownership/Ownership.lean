@@ -113,18 +113,29 @@ theorem Sep.tickets (s : Sep (Own p g) (Own q j) a) :
   have hq : ticket q j q = some j := by simp [ticket,put]
   exact ⟨join.distinct hp hq,(join.exclusive hp).2,(join.comm.exclusive hq).2⟩
 
-theorem separated (s : Sep (Own p g) (Own q j) a) : p ≠ q := s.tickets.1
+def Joinable (a b : Rights) := ∃ c, Join a b c
 
--- Exact characterization of simultaneous ownership. The forward
--- direction ignores tags: generations do not allow two current owners.
-theorem compatible : (∃ r, Sep (Own p g) (Own q j) r) ↔ p ≠ q := by
+theorem Joinable.iff_disjoint (a b : Rights) : Joinable a b ↔ ∀ p, a p = none ∨ b p = none := by
   constructor
-  · rintro ⟨_,s⟩
-    exact separated s
-  · intro ne
-    refine ⟨put (ticket q j) p (some g),ticket p g,ticket q j,?_,rfl,rfl⟩
-    have start : Join noneHeld (ticket q j) (ticket q j) := fun _ => .inl ⟨rfl,rfl⟩
-    exact start.update (p := p) (by simp [ticket,put,ne,noneHeld]) _
+  · rintro ⟨c,h⟩ p; exact (h p).imp And.left And.left
+  · intro h; refine ⟨fun p => if a p = none then b p else a p,?_⟩
+    intro p; by_cases e : a p = none
+    · exact .inl ⟨e,by simp [e]⟩
+    · exact .inr ⟨(h p).resolve_left e,by simp [e]⟩
+
+/-- A single ticket tests precisely the absence of a local owner. -/
+theorem Joinable.ticket_iff : Joinable a (ticket p g) ↔ a p = none := by
+  rw [Joinable.iff_disjoint]
+  constructor
+  · intro h; exact (h p).resolve_right (by simp [ticket,put])
+  · intro z i; by_cases e : i = p <;> simp [ticket,put,noneHeld,e,z]
+
+-- Generations do not allow two owners at one address.
+theorem compatible : (∃ r, Sep (Own p g) (Own q j) r) ↔ p ≠ q := by
+  refine ⟨fun ⟨_,s⟩ => s.tickets.1,fun ne => ?_⟩
+  have h : Joinable (ticket p g) (ticket q j) :=
+    Joinable.ticket_iff.mpr (by simp [ticket,put,noneHeld,Ne.symm ne])
+  exact h.imp fun _ s => ⟨_,_,s,rfl,rfl⟩
 
 -- Transfer the whole ticket from one component to another; the heap stays put.
 theorem transfer (s : Join a f c) (l : a p = some g) :

@@ -21,29 +21,33 @@ theorem preserved {d : Kernel} {t a u} (j : HasType d t a)
     _root_.Yuta.Typing.Types d.fams.sig d.module.scope.ctx u (d.module.scope.at_ (d.entry a)) :=
   _root_.Yuta.Typing.multiType d.log.tabled.table.1.tidy j p
 
-def AllTyped (w : World) : Prop :=
-  ∀ entry ∈ running w, ∃ g ∈ w.env.globals, g.name = entry.1 ∧
+def TypedEntries (w : World) (xs : List (String × Expr)) : Prop :=
+  ∀ entry ∈ xs, ∃ g ∈ w.env.globals, g.name = entry.1 ∧
     HasType w.env.kernel entry.2 g.binding.ty
 
+theorem TypedEntries.cons {w xs k t g} (tail : TypedEntries w xs)
+    (mem : g ∈ w.env.globals) (name : g.name = k) (typed : HasType w.env.kernel t g.binding.ty) :
+    TypedEntries w ((k,t)::xs) := by
+  intro e h
+  rcases List.mem_cons.mp h with rfl|m
+  · exact ⟨g,mem,name,typed⟩
+  · exact tail e m
+
+def AllTyped (w : World) := TypedEntries w (running w)
+
 def checkAll (w : World) : Option (Shown (AllTyped w)) :=
-  let rec loop (xs : List (String × Expr)) : Option (Shown
-      (∀ e ∈ xs, ∃ g ∈ w.env.globals, g.name = e.1 ∧ HasType w.env.kernel e.2 g.binding.ty)) :=
+  let rec loop (xs : List (String × Expr)) : Option (Shown (TypedEntries w xs)) :=
     match xs with
-    | [] => some ⟨by simp⟩
+    | [] => some ⟨by simp [TypedEntries]⟩
     | x::xs => do
       match hfind : w.env.globals.find? (·.name == x.1) with
       | none => none
       | some g => do
-        if h : g.name = x.1 then
-          let j := checkEntry w.env.kernel x.2 g.binding.ty
-          if valid : j.val then do
-            let tail ← loop xs
-            return ⟨by
-              intro e mem
-              rcases List.mem_cons.mp mem with rfl|m
-              · exact ⟨g,List.mem_of_find?_eq_some hfind,h,j.property valid⟩
-              · exact tail.proof _ m⟩
-          else none
+        let j := checkEntry w.env.kernel x.2 g.binding.ty
+        if valid : j.val then do
+          let tail ← loop xs
+          have found := List.find?_some hfind
+          return ⟨tail.proof.cons (List.mem_of_find?_eq_some hfind) (eq_of_beq found) (j.property valid)⟩
         else none
   loop (running w)
 

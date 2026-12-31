@@ -5,22 +5,7 @@ import Yuta.Kernel.Judgment
 namespace Yuta.Metatheory
 open Yuta.Term Expr
 
-inductive Reds : Expr → Expr → Prop where
-  | refl : Reds t t
-  | cons : Red t u → Reds u w → Reds t w
-
-theorem Reds.trans {a b c} (p : Reds a b) (q : Reds b c) : Reds a c := by
-  induction p with
-  | refl => exact q
-  | cons h _ ih => exact .cons h (ih q)
-
-theorem Reds.one {a b} (h : Red a b) : Reds a b := .cons h .refl
-
-theorem Reds.map {a b} (p : Reds a b) (f : Expr → Expr)
-    (h : ∀ {u v}, Red u v → Red (f u) (f v)) : Reds (f a) (f b) := by
-  induction p with
-  | refl => exact .refl
-  | cons r _ ih => exact .cons (h r) ih
+abbrev Reds := StepsOf Red
 
 theorem Pars.at {x x' : Expr} (h : Par x x') (l r : List Expr) :
     Pars (l ++ x::r) (l ++ x'::r) := by
@@ -38,10 +23,8 @@ theorem Red.par {t u} (h : Red t u) : Par t u := by
   | elimB _ ih => exact .elim (.same _) (Pars.at ih _ _) (.same _)
   | _ => constructor <;> first | assumption | exact Par.same _ | exact Pars.same _
 
-theorem Reds.star {t u} (h : Reds t u) : Star t u := by
-  induction h with
-  | refl => exact .refl
-  | cons r _ ih => exact .cons r.par ih
+theorem StepsOf.star {t u} (h : Reds t u) : Star t u :=
+  h.expand fun r => .one r.par
 
 -- A pointwise family of reductions under a list context.
 def RedsL (xs ys : List Expr) := ∀ (F : List Expr → Expr),
@@ -84,10 +67,9 @@ theorem Par.reds {t u} (h : Par t u) : Reds t u := by
     exact (((a.map (fun w => .elim _ _ w _ _) .elimM).trans (b (fun w => .elim _ _ _ w _) .elimB)).trans
       (c (fun w => .elim _ _ _ _ (.intro _ _ w)) (fun h => .elimX (.intro h)))).trans (.one (.iota e f g))
 
-theorem Star.reds {t u} (h : Star t u) : Reds t u := by
-  induction h with
-  | refl => exact .refl
-  | cons r _ ih => exact r.reds.trans ih
+theorem StepsOf.reds {t u} (h : Star t u) : Reds t u := h.expand Par.reds
+
+theorem reds_iff_star {t u} : Reds t u ↔ Star t u := ⟨StepsOf.star, StepsOf.reds⟩
 
 theorem runAt (s : Sub) (l : List Expr) (x : Expr) (r : List Expr) :
     (l ++ x::r).map (run s) = l.map (run s) ++ run s x :: r.map (run s) := by simp

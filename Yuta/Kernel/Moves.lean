@@ -411,38 +411,19 @@ theorem Late.diamond (p : Late a b) (q : Late a c) : ∃ z, Late b z ∧ Late c 
   obtain ⟨_,m,n⟩ := Yuta.Metatheory.confluence v z
   exact ⟨_,⟨_,x,u.trans m⟩,⟨_,y,w.trans n⟩⟩
 
-inductive Lates : Expr → Expr → Prop where
-  | refl : Lates t t
-  | cons : Late t u → Lates u w → Lates t w
-theorem Drift.lates (p : Drift a b) : Lates a b := by
+theorem Drift.lates (p : Drift a b) : StepsOf Late a b := by
   induction p with
   | refl => exact .refl
   | par h _ ih => exact .cons ⟨_,.same _,.cons h .refl⟩ ih
   | drop h _ ih => exact .cons ⟨_,h,.refl⟩ ih
-theorem Lates.drift (p : Lates a b) : Drift a b := by
+theorem driftOfLates (p : StepsOf Late a b) : Drift a b := by
   induction p with
   | refl => exact .refl
   | cons h _ ih => obtain ⟨_,x,y⟩ := h; exact .drop x ((Drift.star y).trans ih)
-theorem Lates.strip (p : Lates a b) (q : Late a c) : ∃ z, Late b z ∧ Lates c z := by
-  induction p generalizing c with
-  | refl => exact ⟨_,q,.refl⟩
-  | cons h _ ih =>
-    obtain ⟨_,l,r⟩ := h.diamond q
-    obtain ⟨_,s,t⟩ := ih l
-    exact ⟨_,s,.cons r t⟩
-
 /-- **The new rule does not disturb computation.** -/
 theorem Drift.confluence (p : Drift a b) (q : Drift a c) : ∃ z, Drift b z ∧ Drift c z := by
-  have : ∀ {a b c}, Lates a b → Lates a c → ∃ z, Lates b z ∧ Lates c z := by
-    intro a b c p q
-    induction p generalizing c with
-    | refl => exact ⟨_,q,.refl⟩
-    | cons h _ ih =>
-      obtain ⟨_,u,v⟩ := q.strip h
-      obtain ⟨_,s,t⟩ := ih v
-      exact ⟨_,s,.cons u t⟩
-  obtain ⟨_,l,r⟩ := this p.lates q.lates
-  exact ⟨_,l.drift,r.drift⟩
+  obtain ⟨_,l,r⟩ := StepsOf.confluence Late.diamond p.lates q.lates
+  exact ⟨_,driftOfLates l,driftOfLates r⟩
 
 /-- Equal by computation and the new rule. -/
 def Even (a b : Expr) := ∃ z, Drift a z ∧ Drift b z
@@ -459,16 +440,13 @@ theorem Even.map (p : Even a b) (f : Expr → Expr) (l : ∀ {u v}, Par u v → 
   obtain ⟨_,x,y⟩ := p
   exact ⟨_,x.map f l r,y.map f l r⟩
 open Yuta.Admission.Many (Each)
-theorem parsAlong (h : Par a b) (vs) : ∀ us, Pars (us ++ a::vs) (us ++ b::vs)
-  | [] => .cons h (.same vs)
-  | u::us => .cons (.same u) (parsAlong h vs us)
 theorem dropsAlong (h : Drop a b) (vs) : ∀ us, Drops (us ++ a::vs) (us ++ b::vs)
   | [] => .cons h (.same vs)
   | u::us => .cons (.same u) (dropsAlong h vs us)
 theorem Even.along {xs ys} (h : Each Even xs ys) (F : List Expr → Expr) (p : ∀ {us vs}, Pars us vs → Par (F us) (F vs))
     (d : ∀ {us vs}, Drops us vs → Drop (F us) (F vs)) : Even (F xs) (F ys) :=
   h.along .refl .trans F fun us {_ _} vs e => e.map (fun x => F (us ++ x::vs))
-    (fun q => p (parsAlong q vs us)) fun q => d (dropsAlong q vs us)
+    (fun q => p (Pars.at q us vs)) fun q => d (dropsAlong q vs us)
 theorem Even.inst {a b xs ys} (p : Even a b) (q : Each Even xs ys) : Even (Yuta.Term.subst xs a) (Yuta.Term.subst ys b) :=
   (p.map (Yuta.Term.subst xs) (fun h => h.inst (.same _)) fun h => h.inst (.same _)).trans
     (.along q (fun xs => Yuta.Term.subst xs b) (fun h => (Par.same _).inst h) fun h => (Drop.same _).inst h)

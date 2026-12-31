@@ -52,7 +52,7 @@ theorem steps {m} (h : m < 4) :
   have : m = 0 ∨ m = 1 ∨ m = 2 ∨ m = 3 := by omega
   constructor <;> intro i <;> cases i <;> rcases this with rfl | rfl | rfl | rfl <;>
     simp only [code,erase,cases_,at_,key,tag,List.map_cons,List.map_nil] <;>
-    refine Star.join (Compute.star (n := 8) ?_) <;> rfl
+    refine StepsOf.join (Compute.star (n := 8) ?_) <;> rfl
 
 def bits : Yuta.Typing.Decl := ⟨"B",0,some [],[],[⟨[],[]⟩,⟨[],[]⟩]⟩
 

@@ -74,8 +74,8 @@ theorem model : Closed Layer original := by
   | bills_empty => exact .useEmpty
   | bills_branch h0 h1 h2 => exact .useBranch h0 h1 h2
   | ok_term h0 h1 h2 => exact ⟨h0,h1,h2⟩
-  | ty_forward h0 h1 => exact Yuta.Typing.Derivation.conv h0 (Reds.one (toRed h1)).star.join
-  | ty_backward h0 h1 => exact Yuta.Typing.Derivation.conv h0 (Reds.one (toRed h1)).star.join.symm
+  | ty_forward h0 h1 => exact Yuta.Typing.Derivation.conv h0 (toRed h1).par.join
+  | ty_backward h0 h1 => exact Yuta.Typing.Derivation.conv h0 (toRed h1).par.join.symm
 
 theorem sound {x : Fact} (p : Holds x) : original x := p _ model
 

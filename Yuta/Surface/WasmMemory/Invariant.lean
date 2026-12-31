@@ -30,10 +30,10 @@ structure Good (s : Heap) : Prop where
   links : ∀ n, Links s.mem (s.head n) (s.free n)
   borrowed : ∀ p, s.outside p = true → 0 < s.width p
 
+-- Separation from the resulting free list follows from Good.disjoint_free.
 def Fresh (s t : Heap) (p n : Nat) : Prop :=
   Good t ∧ Owned t p n ∧
-  (∀ q k, Live s q k → Apart p n q k) ∧
-  (∀ q k, q ∈ t.free k → Apart p n q k)
+  ∀ q k, Live s q k → Apart p n q k
 
 def UnchangedOff (s t : Heap) (p n : Nat) :=
   ∀ q, q < p ∨ p + 8*n ≤ q → t.mem q = s.mem q

@@ -8,8 +8,8 @@ open Surface Surface.Reread Yuta.Term Yuta.Admission
 open Yuta.Metatheory hiding place
 open Yuta.Metatheory.Compute (Stars starElim starSplit starPack)
 open Yuta.Admission.Moves (starPi starSigma starLam starInst starSpine)
-open Typed11 (AllTyped)
-open Surface.Reread.SigMap (starsFront starsMap)
+open Typed11 (AllTyped TypedEntries)
+open Surface.Reread.SigMap (idleStar starsFront starsMap)
 
 def Under (s : Sub) (a b : Expr) :=
   Star (place s a) (place s b) ∧
@@ -42,33 +42,14 @@ theorem placeLift (s : Sub) (t : Expr) :
   rw [← runShift,runPlace]
   exact placeRen _ t Ren.fresh _ (by funext i; simp [Ren.fresh,up,runShift])
 
-theorem idle (f : Needs) (c) (h : Star (place s a) (place s b)) :
-    Star (place s (f.idle c a)) (place s (f.idle c b)) := by
-  unfold Needs.idle
-  induction f.types.zipIdx with
-  | nil => exact h
-  | cons q qs ih =>
-    simp only [List.foldr_cons,place,placeLift]
-    exact starLam .refl (ih.map (lift 1) (fun p => p.shifted _))
-
-theorem noApps {a} (no : IsLambda a = false) (xs : List Expr) :
-    IsLambda (apps a xs) = false := by
-  induction xs generalizing a with
-  | nil => exact no
-  | cons _ _ ih => exact ih rfl
-
-theorem appList {a} (no : IsLambda a = false) {xs ys}
+theorem appList (f : Under s a b) {xs ys : List Expr}
     (h : Stars (xs.map (place s)) (ys.map (place s))) :
-    Star (place s (apps a xs)) (place s (apps a ys)) := by
-  have eq (u : Expr) (n : IsLambda u = false) (zs : List Expr) :
-      place s (apps u zs) = apps (place s u) (zs.map (place s)) := by
-    induction zs generalizing u with
-    | nil => rfl
-    | cons z zs ih =>
-      change place s (apps (.app u z) zs) = apps (.app (place s u) (place s z)) _
-      rw [ih _ rfl,place.eq_8 _ _ _ (by rintro _ _ _ _ rfl; contradiction)]
-  rw [eq a no,eq a no]
-  exact starSpine .refl h
+    Under s (apps a xs) (apps b ys) := by
+  induction xs generalizing a b ys with
+  | nil => cases ys <;> cases h; exact f
+  | cons x xs ih =>
+    cases ys <;> cases h
+    exact ih (appStep f (by assumption)) (by assumption)
 
 def placed (d : Kernel) (n : Nat) (t : Expr) :=
   place (raises d.module.scope.sub n) (d.writeAt n t)
@@ -126,7 +107,7 @@ theorem expansion (al : Aligned d defs) (t : Expr) (n : Nat) :
     · refine plain ?_ rfl
       rw [place,place,placeMap,placeMap,List.map_append,List.map_append]
       exact (starsFront _ (ih n)).under (.fam _) .fam
-    · exact plain (appList (noLook ..) (ih n)) (noApps (noLook ..) _)
+    · exact appList (plain .refl (noLook ..)) (ih n)
   | intro k j xs ih =>
     simp only [expand,write]; refine plain ?_ rfl
     rw [place,place,placeMap,placeMap,List.map_append,List.map_append]
@@ -134,16 +115,12 @@ theorem expansion (al : Aligned d defs) (t : Expr) (n : Nat) :
   | elim k p m bs x im ib ix =>
     simp only [expand,write]; refine plain ?_ rfl
     rw [place,place,placeMap,placeMap]
-    refine starElim (idle _ _ (im n).1) ?_ (ix n).1
-    have mapIdle (f : Needs) (s : Sub) {us vs : List Expr}
-        (h : Stars (us.map (place s)) (vs.map (place s))) :
-        Stars ((us.map (f.idle .once)).map (place s)) ((vs.map (f.idle .once)).map (place s)) := by
-      induction us generalizing vs with
-      | nil => cases vs <;> cases h; exact .nil
-      | cons u us ih =>
-        cases vs <;> cases h
-        exact .cons (idle _ _ (by assumption)) (ih (by assumption))
-    exact mapIdle _ _ (ib n)
+    have wrap (s : Sub) (c a t) :
+        place s (.lam c .index a (lift 1 t)) = .lam c .index (place s a) (lift 1 (place s t)) := by
+      rw [place,placeLift]
+    rw [List.map_map,List.map_map]
+    exact starElim (idleStar _ (wrap _) _ _ (im n).1)
+      (starsMap _ _ (idleStar _ (wrap _) _ _) (ib n)) (ix n).1
 
 theorem expanded {t a} (al : Aligned d defs) (j : HasType d t a) :
     HasType d (expand defs t) a := Typed11.preserved j (expansion al t 0).1
@@ -153,7 +130,7 @@ theorem expanded {t a} (al : Aligned d defs) (j : HasType d t a) :
 its body in any binder context is a forward reduction. -/
 structure TableOK (w : World) (xs : List (String × Expr)) : Prop where
   names : Aligned w.env.kernel xs
-  typed : ∀ e ∈ xs, ∃ g ∈ w.env.globals, g.name = e.1 ∧ HasType w.env.kernel e.2 g.binding.ty
+  typed : TypedEntries w xs
 
 def Entries (w : World) :=
   ∀ g ∈ w.env.globals, ∀ t, g.source = .definition t →
@@ -176,32 +153,22 @@ theorem TableOK.push {g : Yuta.Term.Entry} {t} (p : TableOK w defs) (h : Entries
       cases e
       exact (red n).trans (expansion p.names t n).1
     · exact p.names k u e n
-  · intro x hx
-    rcases List.mem_cons.mp hx with rfl|hx
-    · exact ⟨g,mem,rfl,expanded p.names j⟩
-    · exact p.typed x hx
-
-theorem fold (ok : TableOK w w.defs) (h : Entries w) (use : List String)
-    (xs : List Yuta.Term.Entry) (sub : ∀ g ∈ xs, g ∈ w.env.globals) :
-    TableOK w (xs.foldr (fun g ds => match g.source with
-      | .definition t => if use.any (fun l => g.name == l || g.name.startsWith (l ++ ".case ")) then (g.name,expand ds t)::ds else ds
-      | _ => ds) w.defs) := by
-  induction xs with
-  | nil => exact ok
-  | cons g xs ih =>
-    have tail := ih fun x m => sub x (.tail _ m)
-    rw [List.foldr_cons]
-    cases src : g.source <;> simp only
-    · exact tail
-    · exact tail
-    · split
-      · exact tail.push h (sub _ (.head _)) src
-      · exact tail
+  · exact p.typed.cons mem rfl (expanded p.names j)
 
 theorem runningOK (ok : TableOK w w.defs) (h : Entries w) : TableOK w (running w) := by
   unfold running
   dsimp only
-  repeat' first | exact ok | exact fold ok h _ _ (fun _ m => m) | split
+  split <;> try exact ok
+  split
+  · exact ok
+  refine List.foldrRecOn (motive := TableOK w) _ _ ok ?_
+  intro ds tail g mem
+  cases src : g.source <;> simp only
+  · exact tail
+  · exact tail
+  · split
+    · exact tail.push h mem src
+    · exact tail
 
 theorem runningTyped (ok : TableOK w w.defs) (h : Entries w) : AllTyped w :=
   (runningOK ok h).typed
@@ -228,7 +195,7 @@ theorem constant {env env' : Surface.Env} {k m a t}
   · simp [seen,bind,Except.bind,Except.mapError,throw,throwThe,MonadExceptOf.throw] at ok
   · cases h : env.kernel.push (.const k ⟨m,a⟩ (some t)) with
     | some e => exact Typed11.pushed h
-    | none => simp [seen,Surface.Env.push,h,bind,Except.bind,pure,Except.pure,Except.mapError,throw,throwThe,MonadExceptOf.throw] at ok
+    | none => simp [seen,Surface.Env.push,h,bind,pure,Except.mapError,throw,throwThe,MonadExceptOf.throw] at ok
 
 #print axioms constant
 #print axioms fromBuild

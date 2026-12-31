@@ -72,7 +72,7 @@ theorem park_payload (h : Good s) (e : park s p n = .ok t v) (pos : 0 < i) :
 theorem made_preserves (h : Good s) (a : Made s xs (.ok t p))
     (live : Live s q k) (lt : i < k) : t.mem (addr q i) = s.mem (addr q i) := by
   obtain ⟨fresh,off,_⟩ := a
-  have sep := fresh.2.2.1 q k live
+  have sep := fresh.2.2 q k live
   apply off
   rw [(slot_range h live.2.1 lt).1]
   unfold Apart at sep
@@ -85,7 +85,7 @@ theorem outside_live (h : Good s) (o : s.outside q = true) : Live s q (s.width q
 
 theorem made_table (a : Made s xs (.ok t p)) (lt : q < s.base) :
     t.mem q = s.mem q := by
-  obtain ⟨⟨good,own,_,_⟩,off,_,base,_⟩ := a
+  obtain ⟨⟨good,own,_⟩,off,_,base,_⟩ := a
   have fit := good.fit p (by rw [own.1.2.1]; exact own.1.1)
   apply off
   left

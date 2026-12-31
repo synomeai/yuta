@@ -40,14 +40,11 @@ theorem alloc_progress (h : Good s) (pos : 0 < n) (size : n < limit) :
   generalize e : alloc s n g = r
   cases r with
   | ok t p =>
-    refine ⟨alloc_fresh h e,?_⟩
-    simp only [alloc,Nat.not_le_of_lt ok,Nat.ne_of_gt pos,↓reduceIte] at e
-    split at e <;> cases e
-    exact ⟨rfl,rfl,rfl⟩
+    obtain ⟨k,_,rfl,rfl,_⟩ := alloc_inv e
+    exact ⟨alloc_fresh h e,rfl,rfl,rfl⟩
   | trap t =>
-    obtain ⟨m,b,u⟩ := alloc_trap e
-    refine ⟨m,b,u,?_⟩
-    rw [u]
+    cases alloc_trap e
+    refine ⟨rfl,rfl,rfl,?_⟩
     apply Nat.lt_of_not_ge
     intro d
     simp [alloc,capacity,d,Nat.not_le_of_lt ok,Nat.ne_of_gt pos] at e
@@ -100,11 +97,11 @@ theorem make_safe (h : Good s) (pos : 0 < xs.length) (size : xs.length < limit)
   | violation f => exact False.elim a
   | trap t => exact a
   | ok t p =>
-    obtain ⟨⟨good,own,prev,rest⟩,mem,base,entry⟩ := a
+    obtain ⟨⟨good,own,prev⟩,mem,base,entry⟩ := a
     have eq := write_progress good own
     obtain ⟨g',loc⟩ := write_local good eq
     simp only [eq,Made]
-    refine ⟨⟨g',own,prev,rest⟩,?_,?_,base,entry⟩
+    refine ⟨⟨g',own,prev⟩,?_,?_,base,entry⟩
     · intro q b
       exact (loc q b).trans (congrFun mem q)
     · exact congrArg (fun m => stores m p 0 xs) mem

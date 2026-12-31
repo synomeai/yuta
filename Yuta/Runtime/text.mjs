@@ -1,4 +1,9 @@
 // A value at a known type. No expressions, names of functions or evaluation.
+function constructorFields(makers, j) {
+  const row = makers[j][1];
+  return row.includes(null) ? row.filter(t => t !== null) : row;
+}
+
 function read(types, type, source) {
   const tokens = source.match(/[^\s(),]+|[(),]/gu) ?? [];
   let pos = 0;
@@ -7,9 +12,10 @@ function read(types, type, source) {
   }
   function number(below) {
     const word = tokens[pos++];
-    if (!/^(0|[1-9][0-9]*)$/.test(word) || BigInt(word) >= BigInt(below))
-      throw new Error(`expected a number from 0 to ${BigInt(below) - 1n}`);
-    return BigInt(word);
+    const n = /^(0|[1-9][0-9]*)$/.test(word) ? BigInt(word) : null;
+    const limit = BigInt(below);
+    if (n === null || n >= limit) throw new Error(`expected a number from 0 to ${limit - 1n}`);
+    return n;
   }
   function fields(row) {
     if (!row.length) return [];
@@ -38,9 +44,9 @@ function read(types, type, source) {
       return Uint8Array.from(data);
     }
     const maker = tokens[pos++];
-    const row = makers.find(([name]) => maker === name);
-    if (!row) throw new Error(`expected a constructor of ${t.split(/[#\[]/)[0]}`);
-    return { maker, fields: fields(row[1].filter(u => u !== null)) };
+    const j = makers.findIndex(row => row[0] === maker);
+    if (j < 0) throw new Error(`expected a constructor of ${t.split(/[#\[]/)[0]}`);
+    return { maker, j, fields: fields(constructorFields(makers, j)) };
   }
   const result = value(type);
   if (pos !== tokens.length) throw new Error(`unexpected ${tokens[pos]}`);
@@ -54,7 +60,7 @@ function show(types, t, value) {
     const parts = Array.from(value, n => `${bytes[1]}(${n}, `);
     return parts.join("") + bytes[0] + ")".repeat(parts.length);
   }
-  const row = pair ?? makers[value.j][1].filter(u => u !== null);
+  const row = pair ?? constructorFields(makers, value.j);
   const fields = (pair ? value.pair : value.fields).map((x, i) => show(types, row[i], x));
   return (pair ? "" : value.maker) + (fields.length ? `(${fields.join(", ")})` : "");
 }

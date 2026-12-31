@@ -48,14 +48,7 @@ theorem Par.act (P : Sub → Sub → Prop) (v : ∀ {s r}, P s r → ∀ i, Par 
 
 theorem Par.shifted {t w} (h : Par t w) (n) : Par (lift n t) (lift n w) := by
   rw [← runShift]
-  apply Par.act (fun s r => s = r ∧ ∀ i, ∃ j, s i = .var j) _ _ h ⟨rfl,fun i => ⟨_,rfl⟩⟩
-  · rintro _ _ ⟨rfl,_⟩ i; exact .same _
-  · rintro s _ ⟨rfl,h⟩
-    refine ⟨rfl,?_⟩
-    intro i
-    cases i with
-    | zero => exact ⟨_,rfl⟩
-    | succ i => obtain ⟨j,h⟩ := h i; simp [up,h,lift,mapVars]
+  exact Par.act (· = ·) (by rintro _ _ rfl i; exact .same _) (by rintro _ _ rfl; rfl) h rfl
 
 theorem Par.sub {t w} (h : Par t w) {s r : Sub} (e : ∀ i, Par (s i) (r i)) :
     Par (run s t) (run r w) := by
@@ -215,32 +208,8 @@ theorem diamond {a b c} (h : Par a b) (q : Par a c) : ∃ z, Par b z ∧ Par c z
       exact ⟨_,br.spine (Pars.args l s u _ _ _),br'.spine (Pars.args r t v _ _ _)⟩
 
 variable {a b c : Expr}
-theorem Star.trans (p : Star a b) (q : Star b c) : Star a c := by
-  induction p with
-  | refl => exact q
-  | cons l _ ih => exact .cons l (ih q)
-
-theorem Star.map (p : Star a b) (f : Expr → Expr)
-    (lift : ∀ {u v}, Par u v → Par (f u) (f v)) : Star (f a) (f b) := by
-  induction p with
-  | refl => exact .refl
-  | cons l _ ih => exact .cons (lift l) ih
-
-theorem strip (p : Star a b) (q : Par a c) : ∃ z, Par b z ∧ Star c z := by
-  induction p generalizing c with
-  | refl => exact ⟨_,q,.refl⟩
-  | cons h _ ih =>
-    obtain ⟨_,l,r⟩ := diamond h q
-    obtain ⟨_,s,t⟩ := ih l
-    exact ⟨_,s,.cons r t⟩
-
-theorem confluence (p : Star a b) (q : Star a c) : Join b c := by
-  induction p generalizing c with
-  | refl => exact ⟨_,q,.refl⟩
-  | cons h _ ih =>
-    obtain ⟨_,u,v⟩ := strip q h
-    obtain ⟨_,s,t⟩ := ih v
-    exact ⟨_,s,.cons u t⟩
+theorem confluence (p : Star a b) (q : Star a c) : Join b c :=
+  StepsOf.confluence diamond p q
 
 theorem Join.trans (p : Join a b) (q : Join b c) : Join a c := by
   obtain ⟨_,l,r⟩ := p
@@ -248,9 +217,9 @@ theorem Join.trans (p : Join a b) (q : Join b c) : Join a c := by
   obtain ⟨_,u,v⟩ := confluence r s
   exact ⟨_,l.trans u,t.trans v⟩
 theorem Join.symm (p : Join a b) : Join b a := by obtain ⟨_,l,r⟩ := p; exact ⟨_,r,l⟩
-theorem Star.join (p : Star a b) : Join a b := ⟨_,p,.refl⟩
-theorem Par.join (p : Par a b) : Join a b := Star.join (.cons p .refl)
-theorem Join.refl (a) : Join a a := Star.join .refl
+theorem StepsOf.join (p : Star a b) : Join a b := ⟨_,p,.refl⟩
+theorem Par.join (p : Par a b) : Join a b := StepsOf.join (.cons p .refl)
+theorem Join.refl (a) : Join a a := StepsOf.join .refl
 theorem Join.map (p : Join a b) (f : Expr → Expr)
     (lift : ∀ {u v}, Par u v → Par (f u) (f v)) : Join (f a) (f b) := by
   obtain ⟨_,l,r⟩ := p

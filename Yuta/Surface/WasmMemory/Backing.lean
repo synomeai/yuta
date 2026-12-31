@@ -63,7 +63,7 @@ theorem Backed.make {eligible : Bool} (b : Backed h ns) (good : Good h)
     intro m
     obtain ⟨y,m,eq⟩ := List.mem_map.mp m
     change y.ptr = p at eq
-    have sep := fresh.2.2.1 _ _ (b.valid y m).live
+    have sep := fresh.2.2 _ _ (b.valid y m).live
     have := (b.valid y m).live.1
     have := fresh.2.1.1.1
     unfold Apart at sep
