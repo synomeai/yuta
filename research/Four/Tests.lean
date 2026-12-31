@@ -4,10 +4,10 @@ import research.Four.Surface
 import research.Four.Limits
 
 namespace Tests.Four
-open UK2 UK3 Surface Yuta.Four
+open Yuta.Term Yuta.Metatheory Surface Yuta.Four
 
 def pair (x y : String) : String :=
-  s!"Library M \{ data N \{ Z; S(N); } fn {x}: N \{ Z } fn {y}: N \{ S(Z) } }"
+  s!"Spec M \{ data N \{ Z; S(N); } fn {x}: N \{ Z } fn {y}: N \{ S(Z) } }"
 
 def swapped (p : Builder) : Err Bool := do
   let a ← parse "a" (pair "left" "right")
@@ -22,52 +22,51 @@ def swapped (p : Builder) : Err Bool := do
 #guard (swapped build).toOption == some true
 
 def synth : Err Bool := do
-  let a ← parse "goal" "Library F { data N { Z; S(N); } fn main: N { ?x } }"
+  let a ← parse "goal" "Spec F { data N { Z; S(N); } fn main: N { ?x } }"
   let (xs,_) ← fillHoles a
   return !xs.isEmpty && xs.all fun v => (Surface.certify build v.program).isOk
 #guard synth.toOption == some true
 
-open OneContext.Instances.Witness
+open Yuta.Admission.Instances.Witness
 def both : Expr := .pi .many .index (.var 0) (.var 2)
 
-theorem usesBoth : OneContext.TermOK D₀ (OneContext.scope [hole,hole]) both (.univ 1) UK3.zero := by
+theorem usesBoth : Yuta.Admission.TermOK D₀ (Yuta.Admission.scope [hole,hole]) both (.univ 1) Yuta.Metatheory.zero := by
   refine ⟨?_,?_,accepted.budget⟩
-  · simp only [both,OneContext.Scope.at_,OneContext.place,OneContext.scope,OneContext.Scope.add,OneContext.Scope.bind,up,lift,mapVars]
+  · simp only [both,Yuta.Admission.Scope.at_,Yuta.Admission.place,Yuta.Admission.scope,Yuta.Admission.Scope.add,Yuta.Admission.Scope.bind,up,lift,mapVars]
     have var {g : Ctx} {i : Nat} (e : g[i]? = some (Binder.index (.univ 1))) :
-        Param.Types D₀.sig g (.var i) (.univ 1) := by
-      simpa [Binder.index,lift,mapVars] using (Param.Types.var (d := D₀.sig) e)
-    apply Param.Types.pi (l := 1) (r := 1)
+        Yuta.Typing.Types D₀.sig g (.var i) (.univ 1) := by
+      simpa [Binder.index,lift,mapVars] using (Yuta.Typing.Derivation.var (d := D₀.sig) e)
+    apply Yuta.Typing.Derivation.pi (l := 1) (r := 1)
     · apply var; rfl
     · simp [mapVars]; apply var; rfl
-  · exact .pi (fun h => by cases h) (.var (by decide)) (.var (by decide))
+  · exact .usePi (fun h => by cases h) (.useVar (by decide)) (.useVar (by decide))
 
 theorem linked :
-    ∃ l n, OneContext.linkAll tab out [hole,hole] OneContext.Instances.Witness.built fs = some l ∧
+    ∃ l n, Yuta.Admission.linkAll tab out [hole,hole] Yuta.Admission.Instances.Witness.prepared fs = some l ∧
       Output l both (.univ 1) n := by
   obtain ⟨l,h⟩ := made
-  obtain ⟨n,p⟩ := deliver (D := D₀) OneContext.Log.nil.tabled closedBase canDrop full h usesBoth
+  obtain ⟨n,p⟩ := deliver (D := D₀) Yuta.Admission.Log.nil.tabled closedBase canDrop full h usesBoth
   exact ⟨l,n,h,p⟩
 
 #print axioms linked
 #print axioms maps_iff
-#print axioms fill_iff
+#print axioms Yuta.Typing.Maps.push_iff
 #print axioms exactRequirement
 #print axioms residualOutput
 #print axioms Yuta.Four.reuse
 #print axioms typeOnly
 #print axioms recoverMode
-#print axioms reconstruct
 #print axioms generated
 #print axioms ambiguity?
 #print axioms policy
 end Tests.Four
 
 namespace Tests.Four
-open UK2 UK3 Yuta.Four OneContext.Instances.Witness
-def extra (m : OneContext.Module D₀) :=
-  (OneContext.linkAll tab m [] .nil []).map Yuta.Four.scan
+open Yuta.Term Yuta.Metatheory Yuta.Four Yuta.Admission.Instances.Witness
+def extra (m : Yuta.Admission.Module D₀) :=
+  (Yuta.Admission.linkAll tab m [] .nil []).map Yuta.Four.scan
 #guard extra out == some true && extra linear == some false
-#guard (OneContext.linkAll tab out [hole,hole] OneContext.Instances.Witness.built fs).map Yuta.Four.scan == some true
+#guard (Yuta.Admission.linkAll tab out [hole,hole] Yuta.Admission.Instances.Witness.prepared fs).map Yuta.Four.scan == some true
 #print axioms tracedClients
 #print axioms batch
 #print axioms transportDecision

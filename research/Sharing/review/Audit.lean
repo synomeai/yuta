@@ -1,7 +1,7 @@
 import Tests.SourceProof.Approval
 import Tests.SourceProof.SingleWorld
-import Yuta.Kernel.OneContext.Walk
-import Yuta.Kernel.Parameters.Decide
+import Yuta.Kernel.Walk
+import Yuta.Kernel.Decide
 
 set_option pp.fullNames true
 set_option pp.explicit true
@@ -11,7 +11,7 @@ set_option pp.explicit true
 #print axioms Surface.Reread.acceptedWith
 #check @Surface.Reread.acceptedSingle
 #print axioms Surface.Reread.acceptedSingle
-#check @OneContext.push_iff
-#print axioms OneContext.push_iff
-#check @OneContext.termR
-#print axioms OneContext.termR
+#check @Yuta.Admission.push_iff
+#print axioms Yuta.Admission.push_iff
+#check @Yuta.Admission.termR
+#print axioms Yuta.Admission.termR

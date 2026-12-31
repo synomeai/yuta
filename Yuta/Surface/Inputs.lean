@@ -2,12 +2,12 @@ import Yuta.Surface.Meets
 
 /-! Interpretations before and after a source reading. -/
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
-open _root_.Param (Sig Declared Decl)
-open OneContext.Many (erase)
-open OneContext.Moves (Even El Ty Vals Shut Ev Tells)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared Decl)
+open Yuta.Admission.Many (erase)
+open Yuta.Admission.Moves (Even El Ty Vals Shut Ev Tells)
 
-variable {s : Sig} {M : Marks} {all : List Module} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case}
+variable {s : Sig} {M : Marks} {all : List Spec} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case}
 
 /-- One value for the unknown constants. -/
 abbrev One (θ : SigMap) (η : SigMap) : Prop := η = θ
@@ -17,7 +17,7 @@ def Names (v : View) (x : String) (f : FnInfo) : Prop := ∃ m d key e, ownerOf 
   if d.tparams.isEmpty then key = baseOf v m d else key.startsWith (baseOf v m d ++ "[") = true
 
 /-- The marks tell apart what the types of the source tell apart. -/
-structure Marked (M : Marks) (θ : SigMap) (v : View) (fs : Fams) : Prop where
+structure Marked (M : Marks) (θ : SigMap) (v : View) (fs : Yuta.Typing.Ordered.Entries) : Prop where
   names : ∀ i ∈ v.w.insts, ∀ x j, (x,j) ∈ i.ctors → M.ctor (θ.fam i.family).name j x
   same : ∀ i ∈ v.w.insts, ∀ x y j, (x,j) ∈ i.ctors → M.ctor (θ.fam i.family).name j y → y = x
   once : ∀ i ∈ v.w.insts, ∀ x j k, (x,j) ∈ i.ctors → (x,k) ∈ i.ctors → j = k

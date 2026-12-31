@@ -1,10 +1,11 @@
 import Std
+import research.OutcomePreconditions
 
 namespace Z5
 variable {X Y Z W I B : Type}
 
 abbrev Pred (A : Type) := A → Prop
-abbrev Rel (A B : Type) := A → B → Prop
+abbrev Rel := Yuta.B6.Policy.Relation
 
 -- The strongest pointwise envelope. Equality precisely when allowed
 -- individual observations suffice, even for a restricted implementation space.
@@ -29,21 +30,30 @@ def allOf (q : I → Pred X) (x : X) := ∀ i, q i x
 theorem singleton (p : Pred X) : allOf (fun _ : Unit => p) = p :=
   funext fun _ => propext ⟨fun h => h (),fun h _ => h⟩
 
+def rows (declared : Pred X) (R : Rel X Y) (x : X) (y : Y) := declared x ∧ R x y
+
 structure Contract (X Y : Type) where
   req : Pred X
   allow : Rel X Y
 
 namespace Contract
+open Yuta.B6.Policy (wp enabledAt chain guardNeeded)
 def ok (s : Contract X Y) (r : Rel X Y) :=
-  ∀ x, s.req x → (∃ y, r x y) ∧ ∀ y, r x y → s.allow x y
-def feasible (s : Contract X Y) := ∀ x, s.req x → ∃ y, s.allow x y
+  ∀ x, s.req x → wp r (s.allow x) x
+def feasible (s : Contract X Y) := ∀ x, s.req x → enabledAt s.allow x
+
+-- A feasible contract admits exactly its permitted rows as a witness.
+theorem realizes (s : Contract X Y) (f : s.feasible) : s.ok (rows s.req s.allow) := by
+  intro x hx
+  obtain ⟨y,hy⟩ := f x hx
+  exact ⟨⟨y,hx,hy⟩,fun _ h => h.2⟩
 
 theorem possible (s : Contract X Y) : (∃ r, s.ok r) ↔ s.feasible := by
   constructor
   · rintro ⟨r,h⟩ x hx
     obtain ⟨⟨y,hy⟩,k⟩ := h x hx
     exact ⟨y,k y hy⟩
-  · exact fun h => ⟨s.allow,fun x hx => ⟨h x hx,fun _ a => a⟩⟩
+  · exact fun h => ⟨_,s.realizes h⟩
 
 -- All partial relations are candidates. A missing output is observable.
 def refines (s t : Contract X Y) := ∀ r, s.ok r → t.ok r
@@ -51,28 +61,23 @@ theorem refinement (s t : Contract X Y) (f : s.feasible) :
     s.refines t ↔ ∀ x, t.req x → s.req x ∧ ∀ y, s.allow x y → t.allow x y := by
   constructor
   · intro h x hx
-    have a : s.ok (fun i j => s.req i ∧ s.allow i j) := by
-      intro i hi
-      obtain ⟨j,hj⟩ := f i hi
-      exact ⟨⟨j,hi,hj⟩,fun _ z => z.2⟩
-    obtain ⟨⟨_,hi,_⟩,k⟩ := h _ a x hx
+    obtain ⟨⟨_,hi,_⟩,k⟩ := h _ (s.realizes f) x hx
     exact ⟨hi,fun j hj => k j ⟨hi,hj⟩⟩
   · intro h r hr x hx
     obtain ⟨hi,k⟩ := h x hx
     exact ⟨(hr x hi).1,fun j hj => k j ((hr x hi).2 j hj)⟩
 
-def seq (r : Rel X Y) (u : Rel Y Z) : Rel X Z := fun x z => ∃ y, r x y ∧ u y z
 def link (s : Contract X Y) (t : Contract Y Z) : Contract X Z :=
-  ⟨fun x => s.req x ∧ ∀ y, s.allow x y → t.req y, seq s.allow t.allow⟩
+  ⟨fun x => s.req x ∧ ∀ y, s.allow x y → t.req y, chain s.allow t.allow⟩
 
 theorem compose {s : Contract X Y} {t : Contract Y Z} {r : Rel X Y} {u : Rel Y Z}
-    (a : s.ok r) (b : t.ok u) : (s.link t).ok (seq r u) := by
+    (a : s.ok r) (b : t.ok u) : (s.link t).ok (chain r u) := by
   rintro x ⟨hx,safe⟩
-  obtain ⟨⟨y,hy⟩,k⟩ := a x hx
-  obtain ⟨z,hz⟩ := (b y (safe y (k y hy))).1
-  refine ⟨⟨z,y,hy,hz⟩,?_⟩
-  rintro z' ⟨v,hv,hw⟩
-  exact ⟨v,k v hv,(b v (safe v (k v hv))).2 _ hw⟩
+  refine ((guardNeeded r u x (chain s.allow t.allow x)).mp ?_).1
+  obtain ⟨enabled,post⟩ := a x hx
+  refine ⟨enabled,fun y hy => ?_⟩
+  obtain ⟨runs,result⟩ := b y (safe y (post y hy))
+  exact ⟨runs,fun z hz => ⟨y,post y hy,result z hz⟩⟩
 
 theorem assoc (s : Contract X Y) (t : Contract Y Z) (u : Contract Z W) :
     (s.link t).link u = s.link (t.link u) := by
@@ -95,23 +100,8 @@ theorem boundary (s : Contract X Y) (t : Contract Y Z) (f : s.feasible) (x : X) 
     (s.link t).req x ↔ s.req x ∧ ∀ r, s.ok r → ∀ y, r x y → t.req y := by
   constructor
   · exact fun h => ⟨h.1,fun _ hr y hy => h.2 y ((hr x h.1).2 y hy)⟩
-  · exact fun h => ⟨h.1,h.2 s.allow (fun i hi => ⟨f i hi,fun _ a => a⟩)⟩
+  · exact fun h => ⟨h.1,fun y hy => h.2 _ (s.realizes f) y ⟨h.1,hy⟩⟩
 end Contract
-end Z5
-
-namespace Z5
-variable {C B : Type}
--- No choice or decidability needed for a Prop-valued behavior test.
-theorem shape (run : C → B) (p : Pred C) :
-    (∃ q : Pred B, ∀ c, p c ↔ q (run c)) ↔
-    ∀ c d, run c = run d → p c → p d := by
-  constructor
-  · rintro ⟨q,h⟩ c d e pc
-    apply (h d).mpr
-    rw [← e]; exact (h c).mp pc
-  · intro h
-    exact ⟨fun b => ∃ c, p c ∧ run c = b,fun d =>
-      ⟨fun hd => ⟨d,hd,rfl⟩,fun ⟨c,hc,e⟩ => h c d e hc⟩⟩
 
 -- Separate existential witnesses for shape and behavior are insufficient.
 theorem incoherent :

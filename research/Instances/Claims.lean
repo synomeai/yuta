@@ -1,11 +1,11 @@
-import Yuta.Kernel.OneContext.Tables
+import Yuta.Kernel.Tables
 
 /-! 同じ Spec を何回でも埋める形(README.md)について、核の側で成り立つ主張。
 
 `is` は Spec の穴の上で1回だけ検査した部品 `Δ ⊢ P`。`fills` が代入 `σ : Γ → Δ` で、新しい順に、
 `out` の中で穴に入る項目の番号(古い方から数える)を持つ。 -/
-namespace OneContext.Instances
-open UK2 UK3
+namespace Yuta.Admission.Instances
+open Yuta.Term Yuta.Metatheory
 
 /-- 穴には全部、入るものが書いてある。 -/
 def Filled (is : List Item) (fills : List (Option Nat)) : Prop :=
@@ -38,19 +38,6 @@ private structure Effect (a : Module D) (is : List Item) (f : List (Option Nat))
   hit : Whole a.items → Filled is f → ∀ (i : Nat) (x : Item) (j : Nat), is[i]? = some x → x.body = none →
     f[i]? = some (some j) → j < a.items.length → l.out.scope.sub (l.ren.to i) = value a j
   free : Droppable a → ∀ i b, l.ren.back i = none → l.out.scope.names[i]? = some b → YutaUsage.Fits b 0
-
-private theorem stepShape {is} (p : Linked D is) (i : Item) (ok : ItemOK D (scope is) i)
-    (hole : i.body = none) (j : Nat) {l} (made : p.fill T i ok hole j = some l) :
-    l.ren = p.ren.up ∧ ∃ y, l.out.items = y :: p.out.items ∧ y.body = some (.var j) := by
-  unfold Linked.fill at made
-  split at made
-  · contradiction
-  dsimp only at made
-  split at made <;> try contradiction
-  split at made <;> try contradiction
-  split at made <;> try contradiction
-  cases made
-  exact ⟨rfl,_,rfl,rfl⟩
 
 include T in
 private theorem more {a : Module D} {is f} {p : Linked D is} {i : Item} {l : Linked D (i::is)}
@@ -85,7 +72,7 @@ private theorem more {a : Module D} {is f} {p : Linked D is} {i : Item} {l : Lin
       rw [old,← runShift]
       obtain ⟨_,typed⟩ := ((a.built.stands T).shown (a.items.length-1-n) (by rw [namesLen]; omega)).1
       rw [a.eq]
-      exact Param.typedFixed typed _ (by rw [wholeCtx w]; simp)
+      exact Yuta.Typing.typedFixed typed _ (by rw [wholeCtx w]; simp)
   · intro w f'
     rw [items]
     obtain ⟨t,e⟩ := body f'
@@ -117,30 +104,35 @@ private theorem effect {a : Module D} {is h f l} (made : linkAll T a is h f = so
     Effect a is f l := by
   induction is generalizing f with
   | nil =>
-    rw [linkAll] at made
     cases made
     exact ⟨Nat.le_refl _,fun _ _ _ => rfl,fun w _ => w,
       fun i _ n x j e => by simp at e,fun d i b _ e => d i b e⟩
   | cons i is ih =>
-    rw [linkAll] at made
-    split at made
-    · contradiction
-    rename_i p prev
-    have e := ih prev
-    split at made
-    · rename_i j z head
-      obtain ⟨rn,y,ys,eq⟩ := stepShape T _ _ _ _ _ made
-      refine more T e rn y ys (fun h => (h z).elim) ?_
-      intro k _ g
-      rw [List.head?_eq_getElem?] at head
-      rw [head] at g
-      cases g
-      exact eq
-    · rename_i no
-      cases made
-      refine more T e rfl (i.rename p.ren) rfl ?_ ?_
-      · simp [Item.rename]
-      · intro j z g
+    rw [linkAll,linkEntries,linkSuffix,← linkEntries] at made
+    cases prev : linkEntries T a is h.tail f.tail with
+    | none => rw [prev] at made; contradiction
+    | some pair =>
+      obtain ⟨p,fixed⟩ := pair
+      rw [prev] at made
+      have e := ih (h := h.tail) (f := f.tail) (l := p) (by rw [linkAll,prev]; rfl)
+      dsimp only at made
+      split at made
+      · rename_i j z head
+        split at made
+        · contradiction
+        · rename_i next success
+          cases made
+          obtain ⟨rn,y,ys,eq,_⟩ := Linked.fillShape success
+          refine more T e rn y ys (fun h => (h z).elim) ?_
+          intro k _ g
+          rw [List.head?_eq_getElem?] at head
+          rw [head] at g
+          cases g
+          exact eq
+      · rename_i no
+        cases made
+        refine more T e rfl i rfl id ?_
+        intro j z g
         exact (no j z (by rwa [List.head?_eq_getElem?])).elim
 
 /-- 1. 何回つないでも閉じている。2回目の `out` が1回目の結果である場合を含む。 -/
@@ -174,7 +166,7 @@ private theorem fromHole {is : List Item} {i : Nat} {x : Item} (hx : is[i]? = so
     | succ i =>
       obtain ⟨n,e,a⟩ := ih (i := i) hx
       cases z : y.body with
-      | some t => exact ⟨n,by simp [scope,Scope.add,z,Scope.put,put,e],by simp [slot,z,a]⟩
+      | some t => exact ⟨n,by simp [scope,Scope.add,z,Scope.put,Sub.put,e],by simp [slot,z,a]⟩
       | none => exact ⟨n+1,by simp [scope,Scope.add,z,Scope.bind,up,e,lift,mapVars],by simp [slot,z,a]⟩
 
 private theorem toHole {is : List Item} {n : Nat} (lt : n < (scope is).ctx.length) :
@@ -185,7 +177,7 @@ private theorem toHole {is : List Item} {n : Nat} (lt : n < (scope is).ctx.lengt
     cases z : y.body with
     | some t =>
       obtain ⟨i,x,h,o,e⟩ := ih (n := n) (by simpa [scope,Scope.add,z,Scope.put] using lt)
-      exact ⟨i+1,x,h,o,by simp [scope,Scope.add,z,Scope.put,put,e]⟩
+      exact ⟨i+1,x,h,o,by simp [scope,Scope.add,z,Scope.put,Sub.put,e]⟩
     | none =>
       cases n with
       | zero => exact ⟨0,y,rfl,z,by simp [scope,Scope.add,z,Scope.bind,up]⟩
@@ -193,10 +185,10 @@ private theorem toHole {is : List Item} {n : Nat} (lt : n < (scope is).ctx.lengt
         obtain ⟨i,x,h,o,e⟩ := ih (n := n) (by simpa [scope,Scope.add,z,Scope.bind] using lt)
         exact ⟨i+1,x,h,o,by simp [scope,Scope.add,z,Scope.bind,up,e,lift,mapVars]⟩
 
-private theorem agree {d : Param.Sig} {g t a} (j : Param.Types d g t a) {s r : UK3.Sub}
+private theorem agree {d : Yuta.Typing.Sig} {g t a} (j : Yuta.Typing.Types d g t a) {s r : Yuta.Metatheory.Sub}
     (h : ∀ i, i < g.length → s i = r i) : run s t = run r t := by
-  let cut : UK3.Sub := fun i => if i < g.length then .var i else .univ 0
-  have fixed := Param.typedFixed j cut (fun i l => ite_eq_left l)
+  let cut : Yuta.Metatheory.Sub := fun i => if i < g.length then .var i else .univ 0
+  have fixed := Yuta.Typing.typedFixed j cut (fun i l => ite_eq_left l)
   have eq : run s ∘ cut = run r ∘ cut := by
     funext i
     by_cases l : i < g.length
@@ -222,7 +214,7 @@ theorem coherent {a b : Module D} {is h h' f g l m} {T' : Table D}
   obtain ⟨r,_,er⟩ := m.values (right.whole wb fg)
   intro i lt
   rw [es,er]
-  obtain ⟨_,j⟩ := ((h.stands T).shown i (by rwa [namesLen])).1
+  obtain ⟨_,j⟩ := ((h.built.stands T).shown i (by rwa [namesLen])).1
   apply agree j
   intro n bound
   obtain ⟨p,x,hx,ox,e⟩ := toHole bound
@@ -249,7 +241,7 @@ theorem apart {us : List Item} (_b : Built D us) {i j : Nat} {x y : Item} (ne : 
   obtain ⟨k,ek,ak⟩ := fromHole hy oy
   simp only [Scope.at_,place,en,ek]
   rintro ⟨z,p,q⟩
-  have eq := Expr.var.inj ((Param.starVar p).symm.trans (Param.starVar q))
+  have eq := Expr.var.inj ((Yuta.Typing.starVar p).symm.trans (Yuta.Typing.starVar q))
   exact ne (an.symm.trans ((congrArg (slot us) eq).trans ak))
 
 /-- 同じ核の項を、異なる型の穴の両方で受理することはできない。 -/
@@ -257,7 +249,7 @@ theorem noMix {us : List Item} (b : Built D us) {i j : Nat} {x y : Item} (ne : i
     (hx : us[i]? = some x) (hy : us[j]? = some y) (ox : x.body = none) (oy : y.body = none)
     {t u v} (a : TermOK D (scope us) t (.var i) u) :
     ¬ TermOK D (scope us) t (.var j) v :=
-  fun c => apart b ne hx hy ox oy (Param.typeUnique a.typed c.typed)
+  fun c => apart b ne hx hy ox oy (Yuta.Typing.typeUnique a.typed c.typed)
 
 #print axioms noMix
 #print axioms whole
@@ -271,22 +263,26 @@ namespace Witness
 abbrev D₀ : Fams := {sig := {}}
 theorem tab : Table D₀ := Log.nil.tabled.table.2
 abbrev hole : Item := ⟨.index,.univ 1,none⟩
-abbrev body (m : YutaUsage.Mode) : Item := ⟨m,.univ 1,some (.univ 0)⟩
+abbrev body (m : YutaUsage.Grant) : Item := ⟨m,.univ 1,some (.univ 0)⟩
 
-theorem bodyOK (m : YutaUsage.Mode) (ne : m ≠ .copied) : ItemOK D₀ {} (body m) := by
-  refine ⟨⟨2,.univ⟩,⟨_,.univ⟩,?_⟩
+theorem bodyOK (m : YutaUsage.Grant) (ne : m ≠ .copied) : ItemOK D₀ {} (body m) := by
+  refine ⟨⟨2,.univ⟩,⟨_,.useUniv⟩,?_⟩
   intro t e
   cases e
-  exact ⟨.univ,fun h => (ne h).elim,_,.univ,fun _ => Param.reusableZero⟩
+  exact ⟨.univ,fun h => (ne h).elim,_,.useUniv,fun _ => Yuta.Typing.reusableZero⟩
 
-def base (m : YutaUsage.Mode) (ne : m ≠ .copied) := Module.grow tab.ready .empty (body m) (bodyOK m ne)
+def base (m : YutaUsage.Grant) (ne : m ≠ .copied) :=
+  Module.grow tab.ready .empty (body m) (bodyOK m ne)
+    (saveBody (t := .univ 0) rfl (.pure (Surface.Machine.Direct.absent _ _ _ trivial)) .none .useUniv)
 theorem ok (S : Scope) : ItemOK D₀ S hole :=
-  ⟨⟨2,.univ⟩,⟨_,.univ⟩,fun _ h => by cases h⟩
+  ⟨⟨2,.univ⟩,⟨_,.useUniv⟩,fun _ h => by cases h⟩
 
-theorem built : Built D₀ [hole,hole] := .cons (.cons .nil (ok _)) (ok _)
+def preparedOne : Prepared D₀ [hole] := .cons .nil (ok _) (noBody _ rfl)
+def prepared : Prepared D₀ [hole,hole] := .cons preparedOne (ok _) (noBody _ rfl)
+theorem built : Built D₀ [hole,hole] := prepared.built
 
 private theorem fillable {is} (p : Linked D₀ is) (j : Nat)
-    (size : j < p.out.items.length) (v : Param.Types D₀.sig p.out.scope.ctx (p.out.scope.sub j) (.univ 1)) :
+    (size : j < p.out.items.length) (v : Yuta.Typing.Types D₀.sig p.out.scope.ctx (p.out.scope.sub j) (.univ 1)) :
     ∃ l, p.fill tab hole (ok _) rfl j = some l := by
   have lt : j < p.out.known.cells.length := by
     rw [p.out.known.length,p.out.eq,namesLen]
@@ -319,7 +315,7 @@ theorem closedBase : Whole out.items := by
 theorem canDrop : Droppable out := by
   intro i b e
   rw [out.eq] at e
-  change [YutaUsage.Mode.index][i]? = some b at e
+  change [YutaUsage.Grant.index][i]? = some b at e
   cases i with
   | zero => cases e; decide
   | succ => simp at e
@@ -338,8 +334,8 @@ theorem range : InRange [hole,hole] fs out.items.length := by
   subst j
   exact Nat.zero_lt_succ _
 
-theorem accepted : TermOK D₀ (scope [hole,hole]) (.univ 0) (.univ 1) UK3.zero := by
-  refine ⟨.univ,.univ,?_⟩
+theorem accepted : TermOK D₀ (scope [hole,hole]) (.univ 0) (.univ 1) Yuta.Metatheory.zero := by
+  refine ⟨.univ,.useUniv,?_⟩
   intro i b e
   have mem := List.mem_of_getElem? e
   change b ∈ [Binder.index (.univ 0),Binder.index (.univ 0)] at mem
@@ -348,26 +344,37 @@ theorem accepted : TermOK D₀ (scope [hole,hole]) (.univ 0) (.univ 1) UK3.zero 
   change YutaUsage.Fits .index 0
   decide
 
-theorem made : ∃ l, linkAll tab out [hole,hole] built fs = some l := by
+private theorem plug {is} {h : Prepared D₀ is} {f p j l}
+    (prev : linkAll tab out is h f = some p)
+    (fill : p.fill tab hole (ok _) rfl (p.out.items.length-1-j) = some l) :
+    linkAll tab out (hole::is) (h.cons (ok _) (noBody _ rfl)) (some j::f) = some l := by
+  obtain ⟨⟨p,fixed⟩,e,rfl⟩ := Option.map_eq_some_iff.mp prev
+  rw [linkAll,linkEntries,linkSuffix,← linkEntries]
+  simp only [List.tail_cons,show (h.cons (ok _) (noBody hole rfl)).tail = h from rfl,e,List.head?_cons]
+  split
+  · rename_i miss; cases fill.symm.trans miss
+  · rename_i next success
+    cases Option.some.inj (fill.symm.trans success)
+    rfl
+
+theorem made : ∃ l, linkAll tab out [hole,hole] prepared fs = some l := by
   let z : Linked D₀ [] := ⟨.over out.items.length,out,by rw [out.eq]; exact .empty tab out.built⟩
   obtain ⟨p,ep⟩ := fillable z 0 (Nat.zero_lt_succ _) .univ
-  have first : linkAll tab out [hole] (.cons .nil (ok _)) [some 0] = some p := ep
+  have first : linkAll tab out [hole] preparedOne [some 0] = some p :=
+    plug (h := .nil) (f := []) (p := z) rfl ep
   have kept := keeps tab closedBase first
   have last : p.out.scope.sub (p.out.items.length-1-0) = .univ 0 :=
     (kept.2 0 (Nat.zero_lt_succ _)).trans rfl
   obtain ⟨l,el⟩ := fillable p (p.out.items.length-1-0) (by
     have : 1 ≤ p.out.items.length := kept.1
     omega) (by rw [last]; exact .univ)
-  refine ⟨l,?_⟩
-  rw [linkAll]
-  simp only [fs,List.tail_cons,first]
-  exact el
+  exact ⟨l,plug first el⟩
 
 theorem simultaneous :
     Whole out.items ∧ Droppable out ∧ Filled [hole,hole] fs ∧ InRange [hole,hole] fs out.items.length ∧
-    (∃ l, linkAll tab out [hole,hole] built fs = some l) ∧
+    (∃ l, linkAll tab out [hole,hole] prepared fs = some l) ∧
     (∀ i j k : Nat, fs[i]? = some (some j) → fs[i]? = some (some k) → value out j = value out k) ∧
-    TermOK D₀ (scope [hole,hole]) (.univ 0) (.univ 1) UK3.zero ∧
+    TermOK D₀ (scope [hole,hole]) (.univ 0) (.univ 1) Yuta.Metatheory.zero ∧
     ¬ Join ((scope [hole,hole]).at_ (.var 0)) ((scope [hole,hole]).at_ (.var 1)) := by
   refine ⟨closedBase,canDrop,full,range,made,?_,accepted,
     apart built (x := hole) (y := hole) (by decide) rfl rfl rfl rfl⟩
@@ -375,33 +382,36 @@ theorem simultaneous :
   cases e.symm.trans f
   rfl
 
-abbrev linear := base (.pass .linear) (by decide)
+abbrev linear := base (.linear) (by decide)
 theorem clientCounter :
-    Whole linear.items ∧ Filled [] [] ∧ TermOK D₀ (scope []) (.univ 0) (.univ 1) UK3.zero ∧
+    Whole linear.items ∧ Filled [] [] ∧ TermOK D₀ (scope []) (.univ 0) (.univ 1) Yuta.Metatheory.zero ∧
     ∃ l, linkAll tab linear [] .nil [] = some l ∧
       ¬ ∃ v, TermOK D₀ (scope l.out.items) (run l.ren.sub (.univ 0)) (run l.ren.sub (.univ 1)) v := by
-  refine ⟨?_,fun i _ h => by simp at h,⟨.univ,.univ,fun i b h => by simp [scope,Scope.frame] at h⟩,_,rfl,?_⟩
-  · change Whole [body (.pass .linear)]
+  refine ⟨?_,fun i _ h => by simp at h,⟨.univ,.useUniv,Yuta.Typing.Budget.nil⟩,_,rfl,?_⟩
+  · change Whole [body (.linear)]
     simp [Whole,body]
   · rintro ⟨v,h⟩
     rw [runUniv,runUniv] at h
     have a := h.admit
     cases a
-    have bad := h.budget 0 ⟨.pass .linear,.univ 0⟩ rfl
-    exact (by decide : ¬ YutaUsage.Fits (.pass .linear) 0) bad
+    have bad := h.budget 0 ⟨.linear,.univ 0⟩ rfl
+    exact (by decide : ¬ YutaUsage.Fits (.linear) 0) bad
 
 abbrev other := Expr.pi .many .index (.univ 0) (.univ 0)
 abbrev defn : Item := ⟨.index,.univ 1,some other⟩
 
 theorem okDef : ItemOK D₀ {} defn := by
-  refine ⟨⟨2,.univ⟩,⟨_,.univ⟩,?_⟩
+  refine ⟨⟨2,.univ⟩,⟨_,.useUniv⟩,?_⟩
   intro t e
   cases e
   exact ⟨.pi (l := 1) (r := 1) .univ .univ,(fun h => by cases h),_,
-    .pi (fun h => by cases h) .univ .univ,fun h => by cases h⟩
+    .usePi (fun h => by cases h) .useUniv .useUniv,fun h => by cases h⟩
 
 abbrev mix := [hole,defn]
-theorem checkedMix : Built D₀ mix := .cons (.cons .nil okDef) (ok _)
+def savedDef : Saved D₀ {} defn := saveBody (t := other) rfl
+  (.pure (Surface.Machine.Direct.absent _ _ _ trivial)) .none
+  (.usePi (fun h => by cases h) .useUniv .useUniv)
+def checkedMix : Prepared D₀ mix := .cons (.cons .nil okDef savedDef) (ok _) (noBody _ rfl)
 abbrev args (n : Nat) : List (Option Nat) := [some n,none]
 
 theorem coherentCounter :
@@ -425,20 +435,21 @@ theorem coherentCounter :
     subst j k
     rfl
   · let z : Linked D₀ [] := ⟨.over out.items.length,out,by rw [out.eq]; exact .empty tab out.built⟩
-    let p := z.add tab.ready defn okDef
+    let p := z.retain tab.ready (fun _ lt => absurd lt (Nat.not_lt_zero _)) defn okDef savedDef
     have at0 : p.out.scope.sub 0 = other := by
       rw [p.out.eq]
-      change (scope out.items).at_ (run z.ren.sub other) = other
-      simp only [other,runPi,runUniv,Scope.at_,place]
+      change (scope out.items).at_ other = other
+      simp only [other,Scope.at_,place]
     have at1 : p.out.scope.sub 1 = .univ 0 := by rw [p.out.eq]; rfl
     obtain ⟨l,el⟩ := fillable p 0 (by exact Nat.zero_lt_succ _) (by
       rw [at0]; exact .pi (l := 1) (r := 1) .univ .univ)
     obtain ⟨m,em⟩ := fillable p 1 (by exact Nat.succ_lt_succ (Nat.zero_lt_succ _)) (by
       rw [at1]; exact .univ)
-    refine ⟨l,m,el,em,?_⟩
+    have first : linkAll tab out [defn] (.cons .nil okDef savedDef) [none] = some p := rfl
+    refine ⟨l,m,plug first el,plug first em,?_⟩
     have get {q j} (e : p.fill tab hole (ok _) rfl j = some q) :
         q.out.scope.sub (q.ren.to 0) = p.out.scope.sub j := by
-      obtain ⟨rn,y,ys,ey⟩ := stepShape tab _ _ _ _ _ e
+      obtain ⟨rn,y,ys,ey,_⟩ := Linked.fillShape e
       rw [rn,q.out.eq,ys,scope,Scope.add,ey,p.out.eq]
       rfl
     intro eq
@@ -450,4 +461,4 @@ theorem coherentCounter :
 #print axioms clientCounter
 #print axioms coherentCounter
 end Witness
-end OneContext.Instances
+end Yuta.Admission.Instances

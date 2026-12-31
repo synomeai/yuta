@@ -2,12 +2,12 @@ import Yuta.Surface.Speech
 import Yuta.Surface.SpokenLambda
 
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
-open _root_.Param (Sig Declared Decl)
-open OneContext.Many (erase)
-open OneContext.Moves (Even El Ty Vals Shut Ev Tells)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared Decl)
+open Yuta.Admission.Many (erase)
+open Yuta.Admission.Moves (Even El Ty Vals Shut Ev Tells)
 
-variable {hs : Hints} {s : Sig} {M : Marks} {all : List Module} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case}
+variable {hs : Hints} {s : Sig} {M : Marks} {all : List Spec} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case}
 variable (D : Declared s) (full : s.holes = []) {n : Nat}
 
 include D full in

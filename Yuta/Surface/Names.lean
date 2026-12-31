@@ -188,43 +188,43 @@ def isHole : Item → Bool
   | .fn d => d.body.isNone
   | .use .. => false
 
-def itemOf (m : Module) (x : String) : Option Item := m.items.find? fun i => !(i matches .use ..) && i.name == bare m.name x
+def itemOf (m : Spec) (x : String) : Option Item := m.items.find? fun i => !(i matches .use ..) && i.name == bare m.name x
 
-def usesOf (m : Module) : List String := m.items.filterMap fun
+def usesOf (m : Spec) : List String := m.items.filterMap fun
   | .use _ x => some x
   | _ => none
 
-def importsOf (all : List Module) (x : String) : List String :=
+def importsOf (all : List Spec) (x : String) : List String :=
   match all.find? (·.name == x) with
   | none => []
   | some m => usesOf m ++ m.via.toList ++ m.of.toList
 
 /-- Distance affects enumeration only. An import has no priority over another. -/
-def visible (all : List Module) (m : Module) : List String :=
-  Names.walk (importsOf all) [m.name] (all.map Module.name)
+def visible (all : List Spec) (m : Spec) : List String :=
+  Names.walk (importsOf all) [m.name] (all.map Spec.name)
 
-theorem visible_iff (all : List Module) (m : Module) (x : String) :
-    x ∈ visible all m ↔ Names.Reach (importsOf all) [m.name] (all.map Module.name) x :=
+theorem visible_iff (all : List Spec) (m : Spec) (x : String) :
+    x ∈ visible all m ↔ Names.Reach (importsOf all) [m.name] (all.map Spec.name) x :=
   Names.walk_iff ..
 
 /-- What the modules `ms` are checked with. Everything that fills one Spec is one
 implementation of it, however many modules it is written in: a hole of the Spec
 goes to one declaration, and whatever knows one of them may rely on all. A name
 is another matter. What a module may write is `visible`, by its own `use` lines. -/
-def beside (all : List Module) (ms : List Module) : List Module :=
+def beside (all : List Spec) (ms : List Spec) : List Spec :=
   let fellows := fun x => match (all.find? (·.name == x)).bind (·.of) with
     | none => []
     | some s => (all.filter (·.of == some s)).map (·.name)
-  let near := Names.walk (fun x => importsOf all x ++ fellows x) (ms.map (·.name)) (all.map Module.name)
+  let near := Names.walk (fun x => importsOf all x ++ fellows x) (ms.map (·.name)) (all.map Spec.name)
   all.filter fun m => near.contains m.name
 
 /-- The modules that fill the hole `x` of the Spec `s`. What kind of module it is
 makes no difference: a hole goes to one declaration, wherever that is written. -/
-def fillersOf (all : List Module) (s x : String) : List Module :=
+def fillersOf (all : List Spec) (s x : String) : List Spec :=
   all.filter fun m => m.of == some s && (itemOf m x).isSome
 
 /-- The modules of `ms` that declare a name. A hole and what fills it are one. -/
-def declaring (all : List Module) (ms : List String) (x : String) : List String :=
+def declaring (all : List Spec) (ms : List String) (x : String) : List String :=
   let found := all.filterMap fun m => do
     guard (ms.contains m.name)
     return (m,← itemOf m x)
@@ -232,18 +232,18 @@ def declaring (all : List Module) (ms : List String) (x : String) : List String 
 
 /-- Local declarations take priority. All imports compete at one level,
 regardless of the number or length of paths by which they are reached. -/
-def nameScopes (all : List Module) (m : Module) (sight : List String) (x : String) : List (List String) :=
+def nameScopes (all : List Spec) (m : Spec) (sight : List String) (x : String) : List (List String) :=
   let own := m.items.any fun i => !(i matches .use ..) && i.name == x
   [if own then [m.name] else [], declaring all sight x]
 
-theorem own_wins (all : List Module) (m : Module) (sight : List String) (x : String)
+theorem own_wins (all : List Spec) (m : Spec) (sight : List String) (x : String)
     (own : (m.items.any fun i => !(i matches .use ..) && i.name == x) = true) :
     Names.resolve (nameScopes all m sight x) = some m.name := by
   simp only [nameScopes, own, ↓reduceIte]
   rfl
 
 /-- The unique declaration meant here, with its module. -/
-def declares (all : List Module) (m : Module) (x : String) : Option String :=
+def declares (all : List Spec) (m : Spec) (x : String) : Option String :=
   (Names.resolve (nameScopes all m (visible all m) x)).map fun k => k ++ "." ++ bare k x
 
 end Surface

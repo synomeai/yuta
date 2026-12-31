@@ -3,13 +3,13 @@ import Yuta.Surface.ComparedEntry
 /-! The linked world and each part have a common interface. The record
 keeps the selection used by compareWith. No hint comes from this record. -/
 namespace Surface.Reread
-attribute [local csimp] UK2.Shared.comparison_eq
-open UK2 UK3
-open _root_.Param (Sig)
-open OneContext.Moves (Ev)
+attribute [local csimp] Yuta.Term.Shared.comparison_eq
+open Yuta.Term Yuta.Metatheory
+open _root_.Yuta.Typing (Sig)
+open Yuta.Admission.Moves (Ev)
 
 structure Site where
-  mods : List Module
+  mods : List Spec
   w : World
   rules : Reading
   own : Terms
@@ -19,7 +19,7 @@ structure Site where
   defs : List (String × Expr)
   correct : defs = running w
 
-def site (ms : List Module) (w : World) (l : Kernel) (ρ : Renaming) (r : Reading) : Site :=
+def site (ms : List Spec) (w : World) (l : Kernel) (ρ : Renaming) (r : Reading) : Site :=
   let p := placing ms w l ρ
   ⟨ms,w,r,p.own,p.holes,p.fill,p.values,running w,rfl⟩
 
@@ -52,7 +52,7 @@ scope proofs along this expansion instead of normalizing the expanded DAG. -/
 private def SoundDefs (θ : SigMap) (ds : List (String × Expr)) :=
   ∀ k t, ds.lookup k = some t → Plain k ∧ In Plain 0 t ∧ Agree θ (.global k) t
 
-private def definitions? (θ : SigMap) (body : UK3.Names.Bodies)
+private def definitions? (θ : SigMap) (body : Yuta.Metatheory.Names.Bodies)
     (checked : ∀ k i t, body k = some (i,t) → Plain k ∧ In Plain 0 t ∧ Agree θ (.global k) t) :
     (ds : List (String × Expr)) → Option (Shown (SoundDefs θ ds))
   | [] => some ⟨fun _ _ h => by cases h⟩
@@ -106,7 +106,7 @@ private def members? (l d : Kernel) (p : Placing) {σ}
     (gn : Given d.fams.sig l.fams.sig d.module.scope.ctx p.holes p.filling σ) :
     Option (Shown (∀ k e f, (k,e) ∈ p.world.fns → e.state = .done f →
       (Plain f.key ∧ In Plain 0 f.ty) ∧
-      OneContext.Moves.El l.fams.sig.fams (p.filling.act (p.ground.glob f.key))
+      Yuta.Admission.Moves.El l.fams.sig.fams (p.filling.act (p.ground.glob f.key))
         (p.filling.act (p.ground.act f.ty)))) := do
   let trivial? : Option (Shown (d.module.scope.ctx = [] ∧ p.filling = {})) := do
     let ⟨z⟩ ← sure (d.module.scope.ctx.isEmpty = true)
@@ -115,14 +115,14 @@ private def members? (l d : Kernel) (p : Placing) {σ}
   have log := l.log.tabled.table
   let ⟨all⟩ ← every (P := fun q : String × FnEntry => ∀ f, q.2.state = .done f →
       (Plain f.key ∧ In Plain 0 f.ty) ∧
-      OneContext.Moves.El l.fams.sig.fams (p.filling.act (p.ground.glob f.key))
+      Yuta.Admission.Moves.El l.fams.sig.fams (p.filling.act (p.ground.glob f.key))
         (p.filling.act (p.ground.act f.ty))) p.world.fns fun q _ => do
     match st : q.2.state with
     | .pending | .busy => some ⟨fun _ h => by cases st.symm.trans h⟩
     | .done f =>
       let ⟨key⟩ ← sure (plainB f.key = true)
       let ⟨ty⟩ ← sure (inB 0 f.ty = true)
-      let ⟨valid⟩ ← (show Option (Shown (OneContext.Moves.El l.fams.sig.fams
+      let ⟨valid⟩ ← (show Option (Shown (Yuta.Admission.Moves.El l.fams.sig.fams
           (p.filling.act (p.ground.glob f.key)) (p.filling.act (p.ground.act f.ty)))) from do
         match trivial? with
         | some ⟨z,id⟩ =>
@@ -133,7 +133,7 @@ private def members? (l d : Kernel) (p : Placing) {σ}
             have h := gn.grow typed
             rw [z] at h
             rw [id,SigMap.actId,SigMap.actId]
-            exact ((OneContext.Moves.El.of log.1 log.2.closed h).conv type).even term⟩
+            exact ((Yuta.Admission.Moves.El.of log.1 log.2.closed h).conv type).even term⟩
         | none =>
           let ⟨h⟩ ← placedMember? d p table f <|> member? d p.holes f.key (p.ground.glob f.key) (p.ground.act f.ty)
           some ⟨h.given gn log.1 log.2.closed⟩)
@@ -148,8 +148,8 @@ def base? (l : Kernel) (qs : List Site) (q : Site) (mem : q ∈ qs) :
   let v := viewOf ms p.world default [] false
   let v₀ := {v with w := {v.w with defs := [], fns := []}}
   let θ := p.piece.map
-  let ⟨whole⟩ ← sure (l.module.items.all (·.body.isSome) = true)
-  have z : l.module.scope.ctx = [] := by rw [l.module.eq]; exact OneContext.wholeCtx (List.all_eq_true.mp whole)
+  let ⟨empty⟩ ← sure (l.isClosed = true)
+  have z : l.module.scope.ctx = [] := List.isEmpty_iff.mp empty
   let ⟨G⟩ ← ground? p.own p.holes v₀ w.env.kernel fun _ => rfl
   let ⟨_,F⟩ ← fitAddresses? p v₀ w.env.kernel l z
   let ⟨members⟩ ← members? l w.env.kernel p G.table F.given
@@ -194,7 +194,7 @@ def base? (l : Kernel) (qs : List Site) (q : Site) (mem : q ∈ qs) :
       ⟨⟨⟨old.closed,fun key n t q => (fact _ _ _ q).2.2⟩,fun k t e => (defs k t e).2.2,fun key n f q => by
         obtain ⟨g,s⟩ := B key n f q
         exact ⟨g,s.found,s.front,s.size,s.rows,s.indices⟩,C,fun k e f m h => by
-        change OneContext.Moves.El _ _ ((after p.filling p.ground).act _)
+        change Yuta.Admission.Moves.El _ _ ((after p.filling p.ground).act _)
         rw [actAfter (θ := p.ground) F.given.fills G.bare]
         exact (members k e f m h).2⟩,E,J,K⟩,
       ⟨mk.names,mk.same,mk.once,mk.eq,mk.data,mk.known⟩⟩⟩
@@ -214,14 +214,14 @@ def Located (l : Kernel) (qs : List Site) (p : Site) (f : FnInfo)
       q.rules.done.contains k = false ∧ (running q.w).lookup f'.key = some whole ∧
       Ev (p.map.glob f.key) (q.map.glob f'.key) ∧ Ev (p.map.act f.ty) (q.map.act f'.ty)
 
-structure Valid (l : Kernel) (qs : List Site) (src : List Module) : Prop where
+structure Valid (l : Kernel) (qs : List Site) (src : List Spec) : Prop where
   names : ∀ p ∈ qs, ∀ x ∈ fnNames p.mods, (x == "refl") = false ∧ isUpper x = false
   resolve : ∀ p ∈ qs, ∀ mod ∈ p.mods, ∀ x ∈ fnNames p.mods, ∀ q ∈ p.w.fns,
     ∀ f, q.2.state = .done f → named (viewOf p.mods p.w mod [] false) x q.1 = true →
       ∀ m' g b, Meaning.body src mod.name x = some (m',g) → g.body = some b →
         Located l qs p f m' g b
 
-variable {l : Kernel} {qs : List Site} {src : List Module}
+variable {l : Kernel} {qs : List Site} {src : List Spec}
 
 theorem Valid.exported (h : Valid l qs src) (ran : ∀ q ∈ qs, q.ran)
     {p : Site} (i : p ∈ qs) {θ c home v x f m' g b}
@@ -381,7 +381,7 @@ private structure Need where
 private def Need.selects (n : Need) (k : String) :=
   if n.generic then k.startsWith (n.base ++ "[") else k == n.base
 
-private def requests (src : List Module) (p : Site) : List Need :=
+private def requests (src : List Spec) (p : Site) : List Need :=
   let names := fnNames p.mods
   p.mods.flatMap fun m =>
     let v := viewOf p.mods p.w m [] false
@@ -391,7 +391,7 @@ private def requests (src : List Module) (p : Site) : List Need :=
       let b ← g.body
       return ⟨baseOf v owner d,!d.tparams.isEmpty,home,g,b⟩
 
-private theorem requested {src : List Module} {p : Site} {mod x k home g b}
+private theorem requested {src : List Spec} {p : Site} {mod x k home g b}
     (im : mod ∈ p.mods) (ix : x ∈ fnNames p.mods)
     (h : named (viewOf p.mods p.w mod [] false) x k = true)
     (mb : Meaning.body src mod.name x = some (home,g)) (db : g.body = some b) :
@@ -420,7 +420,7 @@ private def reuse? {p f} (n u : Need) (h : n.ok l qs p f) :
     rw [home,params,len,(SourceEq.syn_eq _ _).mp body]
     exact h⟩
 
-private def resolves? (l : Kernel) (qs : List Site) (dest : List (Destination l qs)) (src : List Module)
+private def resolves? (l : Kernel) (qs : List Site) (dest : List (Destination l qs)) (src : List Spec)
     (p : Site) (ip : p ∈ qs) (initial : Thunk (Option (Shown (Base l qs p)))) :
     Option (Shown (∀ mod ∈ p.mods, ∀ x ∈ fnNames p.mods, ∀ q ∈ p.w.fns,
       ∀ f, q.2.state = .done f → named (viewOf p.mods p.w mod [] false) x q.1 = true →
@@ -453,7 +453,7 @@ private def resolves? (l : Kernel) (qs : List Site) (dest : List (Destination l 
     obtain ⟨n,i,j,rfl,rfl,rfl⟩ := requested im ix h mb db
     exact all q iq f st n (List.mem_filter.mpr ⟨i,j⟩)⟩
 
-def valid? (l : Kernel) (qs : List Site) (src : List Module) : Option (Shown (Valid l qs src)) := do
+def valid? (l : Kernel) (qs : List Site) (src : List Spec) : Option (Shown (Valid l qs src)) := do
   let dest : List (Destination l qs) := qs.attach.reverse.map fun q => ⟨q,.mk fun _ => base? l qs q.val q.property⟩
   let ⟨names⟩ ← every (P := fun p : Site => ∀ x ∈ fnNames p.mods, (x == "refl") = false ∧
     isUpper x = false) qs fun _ _ => every _ fun _ _ => sure _

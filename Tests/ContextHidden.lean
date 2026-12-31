@@ -1,4 +1,4 @@
-import Yuta.Kernel.OneContext.Tables
+import Yuta.Kernel.Tables
 
 /-! Can a client tell two implementations of a hidden type apart, when the type
 is a variable of the context? The client is a random term over
@@ -7,9 +7,9 @@ is a variable of the context? The client is a random term over
 implementations related by one relation on their values must then give the same
 value. Each control breaks one condition. -/
 namespace Tests.ContextHidden
-open UK2 UK2.Expr YutaUsage OneContext
+open Yuta.Term Yuta.Term.Expr YutaUsage Yuta.Admission
 
-abbrev many : Mode := .pass .reuse
+abbrev many : Grant := .reuse
 def N := fam "N" []
 def B := fam "B" []
 def Q := fam "Q" []
@@ -27,7 +27,7 @@ def Eq (a x y : Expr) := fam "E" [a,x,y]
 def S (g : Ctx) : Expr := .var (g.length-1)
 def C (g : Ctx) (b : Expr) : Expr := app (.var (g.length-2)) b
 
-def fams : List (Param.Decl × List Nat) :=
+def fams : List (Yuta.Typing.Decl × List Nat) :=
   let par : Field := .stored (.index (univ 0))
   [(⟨"N",0,some [],[],[⟨[],[]⟩,⟨[.child many []],[]⟩]⟩,[]),
    (⟨"B",0,some [],[],[⟨[],[]⟩,⟨[],[]⟩]⟩,[]),

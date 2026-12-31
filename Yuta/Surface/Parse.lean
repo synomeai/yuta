@@ -1,7 +1,7 @@
 import Yuta.Surface.Syntax
 
 namespace Surface
-open YutaUsage (Mode)
+open YutaUsage (Grant)
 
 abbrev Err := Except String
 
@@ -88,11 +88,11 @@ private def want (s : String) : P Unit := do
     let t ← peek
     fail t.pos s!"expected '{s}' before {describe t}"
 
-def usages : List (String × Mode) := [("once",.pass .linear),("reuse",.pass .reuse),
-  ("index",.index),("erase",.pass .erased),("ghost",.pass .ghostReuse)]
+def usages : List (String × Grant) := [("once",.linear),("reuse",.reuse),
+  ("index",.index),("erase",.erased),("ghost",.ghostReuse),("reuseOnce",.mixed)]
 
 private def keywords := ["data","type","fn","law","use","match","as","let","rewrite","Spec","Impl",
-  "Proof","Library","for"] ++ usages.map Prod.fst
+  "Proof","for"] ++ usages.map Prod.fst
 
 /-- A name, with or without its module in front. -/
 private def reference (blank := false) : P (Pos × String) := do
@@ -191,7 +191,7 @@ private partial def pattern : P Pat := do
   let args ← if ← eat "(" then sepBy ")" pattern else pure []
   return .ctor p x args
 
-private def usage : P (Option Mode) := do
+private def usage : P (Option Grant) := do
   match usages.lookup (← peek).text with
   | some m => discard next; return some m
   | none => return none
@@ -385,63 +385,68 @@ private def evidence : P String := do
     fail p "expected a proof hole such as '?order'"
   return "?" ++ x
 
-private def moduleP : P Module := do
+/-- A named pair gives one implementation and its indexed proof. Imports
+belong to the implementation and are visible through it to the proof.
+Separate offers keep proof-only imports out of the implementation. -/
+def specPair (pos : Pos) (x proof target : String) (body : List Item) : List Spec :=
+  let (laws,ops) := body.partition fun
+    | .fn f => f.law
+    | _ => false
+  [⟨pos,x,some target,none,ops,none⟩,
+   ⟨pos,proof,some target,some x,laws,none⟩]
+
+private def moduleP : P (List Spec) := do
   let t ← next
-  let role ← match t.text with
-    | "Spec" => pure Role.spec
-    | "Impl" => pure .impl
-    | "Proof" => pure .proof
-    | "Library" => pure .library
-    | _ => fail t.pos s!"expected Spec, Impl, Proof or Library before {describe t}"
-  let (x,adoption) ← if role == .spec && (← is "(") then do
-      let p ← next
+  if t.text == "Spec" then
+    let p ← peek
+    if ← eat "(" then
       let impl ← moduleName
       want ","
-      let proof ← evidence
-      want ")"
+      let steps ← sepBy ")" evidence
+      if steps.dropLast.any (·.startsWith "?") then fail p.pos "only the final step may be open"
+      if ← eat "->" then
+        let [proof] := steps | fail p.pos "use separate Specs for a path longer than two"
+        if proof.startsWith "?" then fail p.pos "a provided proof needs a name"
+        let target ← moduleName
+        want "{"
+        return specPair t.pos impl proof target (← items)
       want ":"
-      pure (← moduleName, some (⟨p.pos,impl,some proof⟩ : Adoption))
-    else do
-      let p := (← peek).pos
-      let x ← moduleName
-      if role == .spec && (← is ":") then
-        discard next
-        pure (← moduleName,some ⟨p,x,none⟩)
-      else pure (x,none)
-  let fills := role == .impl || role == .proof
-  let named := fun (may : Bool) (word : String) => do
-    unless ← is word do return none
-    unless may do fail t.pos s!"{t.text} {x} cannot have '{word}'"
-    discard next
-    some <$> moduleName
-  let of ← named fills ":"
-  if ← is "for" then
-    let p ← next
-    let i := (← peek).text
-    fail p.pos s!"'for' is no longer used; write 'Proof {x} : {of.getD "Spec"}({i})'"
-  let via ← if role == .proof && (← is "(") then do
-      discard next
-      let i ← moduleName
-      want ")"
-      pure (some i)
-    else pure none
-  if fills && of.isNone then
-    fail t.pos s!"{t.text} {x} must name the Spec it fills, as in '{t.text} {x} : Name'"
-  want "{"
-  return ⟨t.pos,role,x,of,via,← items,adoption⟩
+      let target ← moduleName
+      want "{"
+      return [⟨t.pos,target,none,none,← items,some ⟨p.pos,impl,steps⟩⟩]
+    let x ← moduleName
+    if !(← eat "->") then
+      let (name,adoption) ← if ← eat ":" then
+          pure (← moduleName,some (⟨p.pos,x,[]⟩ : Adoption))
+        else pure (x,none)
+      want "{"
+      return [⟨t.pos,name,none,none,← items,adoption⟩]
+    return [← extension t.pos x]
+  unless ["Impl","Proof"].contains t.text do fail t.pos s!"expected Spec before {describe t}"
+  let x ← moduleName
+  want ":"
+  return [← extension t.pos x]
+where
+  extension (pos : Pos) (x : String) : P Spec := do
+    let target ← moduleName
+    let indexed ← eat "("
+    let via ← if indexed && !(← is ")") then some <$> moduleName else pure none
+    if indexed then want ")"
+    want "{"
+    return ⟨pos,x,some target,via,← items,none⟩
 
-private partial def modules : P (List Module) := do
+private partial def modules : P (List Spec) := do
   if (← peek).text == "" then return []
   let m ← moduleP
-  return m :: (← modules)
+  return m ++ (← modules)
 
 /-- Read what was printed. It may be a version. -/
-def reparse (file src : String) : Err (List Module) := do
+def reparse (file src : String) : Err (List Spec) := do
   (·.1) <$> modules.run (← lex file src,0)
 
 /-- Read what somebody wrote. Only what fills a Spec of the second version has
 the names of its holes. -/
-def parse (file src : String) : Err (List Module) := do
+def parse (file src : String) : Err (List Spec) := do
   let ms ← reparse file src
   for m in ms do
     noVersion m.pos m.name

@@ -48,7 +48,7 @@ UK2 では定数二種も含む4関数について x, y, 反射律の引数を�
 再現手順（リポジトリ直下）
 
 ~~~sh
-lake build research.UKModel.Unification
+lake build research.EvaluationUnification
 lake env lean -DwarningAsError=true research/tests/UKUnification.lean
 lake env lean -DwarningAsError=true research/tests/UKResidualExchange.lean
 ~~~

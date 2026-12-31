@@ -1,8 +1,8 @@
 import Yuta.Surface.Transparency.Reading.All
 
 namespace Surface.Reread.Reduce
-open UK2 UK3 Judgement
-open _root_.Param (Declared)
+open Yuta.Term Yuta.Metatheory Judgement
+open _root_.Yuta.Typing (Declared)
 variable {D : Language} {θ : SigMap} {v : View} {L : String → Prop} {hs : Hints}
   (decl : Declared D.sig) (full : D.sig.holes = [])
 include decl full
@@ -49,7 +49,7 @@ theorem enterReads {p name own b} (ps : List Surface.Param)
       have at_ : η.act (.global (freshName c.next)) = u' := by unfold η; rw [SigMap.act,setHere]
       have sub : ∀ k, L k → More L c k := fun _ => .inl
       have H₁ := H.more ka'.1 sh j
-      have tB : η.act (UK2.subst [.global (freshName c.next)] B) = UK2.subst [u'] (θ.act B) := by
+      have tB : η.act (Yuta.Term.subst [.global (freshName c.next)] B) = Yuta.Term.subst [u'] (θ.act B) := by
         rw [SigMap.actSub H₁.good.right.names.closed,List.map_cons,List.map_nil,at_,x.act ka'.2]
       have added := H₁.bind z.name (u := .global (freshName c.next)) (a := X)
         (.inr rfl) (ka'.1.mono sub) (by rw [at_,x.act ka'.1]; exact j)

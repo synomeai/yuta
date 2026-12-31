@@ -1,7 +1,7 @@
 import Yuta.Surface.Entry
-import Yuta.Kernel.UK3.Similar
-import Yuta.Kernel.OneContext.Live
-import Yuta.Kernel.OneContext.Moves
+import Yuta.Kernel.Similar
+import Yuta.Kernel.Live
+import Yuta.Kernel.Moves
 
 /-! The kernel term of a term of the elaborator. `θ` gives every name a closed
 term, and every family of the elaborator a family of the kernel with its first
@@ -10,10 +10,10 @@ arguments: the equality of the type `A` is the kernel's one equality family at
 skip them (`Needs.idle`), as `Surface.write` does. It commutes with
 substitution (`SigMap.actSub`) and computation (`SigMap.star`). -/
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
-open OneContext.Many (Under)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open Yuta.Admission.Many (Under)
 open Compute (Stars starPack starSplit starElim)
-open OneContext.Moves (starPi starSigma starLam starInst starSpine starArgs)
+open Yuta.Admission.Moves (starPi starSigma starLam starInst starSpine starArgs)
 
 structure SigMap where
   fam : String → Needs := fun k => {name := k}
@@ -37,7 +37,7 @@ def act (θ : SigMap) : Expr → Expr
       ((bs.map θ.act).map ((θ.fam key).idle .once)) (θ.act x)
 
 
-private def actShared (θ : SigMap) := UK2.Shared.run {
+private def actShared (θ : SigMap) := Yuta.Term.Shared.run {
     glob := fun _ => θ.glob
     fam := fun _ k xs => .fam (θ.fam k).name ((θ.fam k).args ++ xs)
     intro := fun _ k i xs => .intro (θ.fam k).name i ((θ.fam k).args ++ xs)
@@ -47,26 +47,20 @@ private def actShared (θ : SigMap) := UK2.Shared.run {
   } (fun _ => θ.act) (by intro d t; cases t <;> rw [act] <;> rfl) 0
 
 @[csimp] private theorem act_eq : @act = @actShared := by
-  funext θ t; unfold actShared; rw [UK2.Shared.run_eq]
+  funext θ t; unfold actShared; rw [Yuta.Term.Shared.run_eq]
 
 def binder (θ : SigMap) (b : Binder) : Binder := ⟨b.mode,θ.act b.ty⟩
 
-/-- The terms that `θ` gives have no variables, and one family of the kernel
-has the same number of first arguments wherever it is used. -/
-structure Closed (θ : SigMap) : Prop where
-  glob : ∀ key s, run s (θ.glob key) = θ.glob key
-  args : ∀ key, ∀ a ∈ (θ.fam key).args, ∀ s, run s a = a
-  types : ∀ key, (θ.fam key).Closed
-  even : ∀ key, (θ.fam key).types.length = (θ.fam key).args.length
-  alike : ∀ key key', (θ.fam key).name = (θ.fam key').name → (θ.fam key).args.length = (θ.fam key').args.length
-
-/-- What substitution and computation need of `θ`: all but the last clause. -/
+/-- Substitution and computation need only closed images with matching arity. -/
 structure Steady (θ : SigMap) : Prop where
   glob : ∀ key s, run s (θ.glob key) = θ.glob key
   args : ∀ key, ∀ a ∈ (θ.fam key).args, ∀ s, run s a = a
   types : ∀ key, (θ.fam key).Closed
   even : ∀ key, (θ.fam key).types.length = (θ.fam key).args.length
-theorem Closed.steady {θ : SigMap} (cl : θ.Closed) : θ.Steady := ⟨cl.glob,cl.args,cl.types,cl.even⟩
+
+/-- Equal target names must also agree on the number of leading arguments. -/
+structure Closed (θ : SigMap) : Prop extends steady : Steady θ where
+  alike : ∀ key key', (θ.fam key).name = (θ.fam key').name → (θ.fam key).args.length = (θ.fam key').args.length
 instance {θ : SigMap} : Coe θ.Closed θ.Steady := ⟨Closed.steady⟩
 
 variable {θ η : SigMap}
@@ -79,9 +73,6 @@ theorem Steady.idle (cl : θ.Steady) (key c s t) : (θ.fam key).idle c (run s t)
 theorem Steady.idles (cl : θ.Steady) (key c s ts) : (List.map ((θ.fam key).idle c) ts).map (run s) = (ts.map (run s)).map ((θ.fam key).idle c) := by
   rw [List.map_map,List.map_map]; exact List.map_congr_left fun t _ => (cl.idle ..).symm
 
-theorem Closed.argsRun (cl : θ.Closed) (key s) : (θ.fam key).args.map (run s) = (θ.fam key).args := cl.steady.argsRun key s
-theorem Closed.idle (cl : θ.Closed) (key c s t) : (θ.fam key).idle c (run s t) = run s ((θ.fam key).idle c t) := cl.steady.idle key c s t
-theorem Closed.idles (cl : θ.Closed) (key c s ts) : (List.map ((θ.fam key).idle c) ts).map (run s) = (ts.map (run s)).map ((θ.fam key).idle c) := cl.steady.idles key c s ts
 
 theorem natural (cl : θ.Steady) (s r : Sub)
     (stable : ∀ n i, θ.act (lift n (s i)) = lift n (r i)) (t : Expr) :
@@ -111,12 +102,8 @@ theorem actLift (cl : θ.Steady) (n t) : θ.act (lift n t) = lift n (θ.act t) :
   intros; simp [lift,mapVars,act]
 theorem actRun (cl : θ.Steady) (s t) : θ.act (run s t) = run (θ.act ∘ s) (θ.act t) :=
   natural cl _ _ (fun n i => actLift cl n (s i)) _
-theorem actSub (cl : θ.Steady) (xs t) : θ.act (UK2.subst xs t) = UK2.subst (xs.map θ.act) (θ.act t) := by
-  rw [← runPlug,← runPlug,actRun cl]
-  congr 1
-  funext i
-  simp only [Function.comp_apply,plug,List.getElem?_map,List.length_map]
-  cases xs[i]? <;> simp [act]
+theorem actSub (cl : θ.Steady) (xs t) : θ.act (Yuta.Term.subst xs t) = Yuta.Term.subst (xs.map θ.act) (θ.act t) := by
+  rw [← runPlug,← runPlug,actRun cl,mapPlug θ.act (by intro i; rw [act])]
 theorem actApps (t : Expr) (xs : List Expr) : θ.act (apps t xs) = apps (θ.act t) (xs.map θ.act) := by
   induction xs generalizing t <;> simp_all [apps,act]
 
@@ -125,7 +112,7 @@ theorem actApps (t : Expr) (xs : List Expr) : θ.act (apps t xs) = apps (θ.act 
 /-- What skips the first arguments is itself once it has them. -/
 theorem idleUnder (f : Needs) (c t) : Under f.types.length (f.idle c t) t := by
   unfold Needs.idle
-  have : ∀ qs : List (Expr × Nat), Under qs.length (qs.foldr (fun (a,i) t => .lam c .index (UK2.subst (f.args.take i).reverse a) (lift 1 t)) t) t := by
+  have : ∀ qs : List (Expr × Nat), Under qs.length (qs.foldr (fun (a,i) t => .lam c .index (Yuta.Term.subst (f.args.take i).reverse a) (lift 1 t)) t) t := by
     intro qs
     induction qs with
     | nil => exact .bare
@@ -144,12 +131,8 @@ theorem inputsKept {key p m bs as xs bits} : inputs key p m bs (as ++ xs) (List.
   | cons a as ih => unfold inputs at *; simp [List.replicate_succ,ih]
 theorem actInputs (key p m bs xs bits) : (inputs key p m bs xs bits).map θ.act =
     inputs (θ.fam key).name (p.map (List.replicate (θ.fam key).args.length false ++ ·)) ((θ.fam key).idle .many (θ.act m)) ((bs.map θ.act).map ((θ.fam key).idle .once)) (xs.map θ.act) bits := by
-  induction xs generalizing bits with
-  | nil => simp [inputs]
-  | cons x xs ih =>
-    cases bits with
-    | nil => simp [inputs]
-    | cons bit bits => unfold inputs at *; cases bit <;> simp [ih,act]
+  apply mapInputs
+  intro x; rw [act]
 
 theorem starsFront (as : List Expr) {xs ys} (h : Stars xs ys) : Stars (as ++ xs) (as ++ ys) := by
   induction as with | nil => exact h | cons a _ ih => exact .cons .refl ih
@@ -213,7 +196,7 @@ end SigMap
 variable {L : String → Prop} {θ η : SigMap}
 mutual
 /-- A term with no other variables than its own is not changed by a substitution above them. -/
-theorem actedIn (cl : θ.Closed) (s : Sub) : ∀ {t n}, In L n t → UK3.run (raises s n) (θ.act t) = θ.act t
+theorem actedIn (cl : θ.Steady) (s : Sub) : ∀ {t n}, In L n t → Yuta.Metatheory.run (raises s n) (θ.act t) = θ.act t
   | .univ _,_,_ => by simp [SigMap.act]
   | .var i,n,h => by rw [SigMap.act]; exact belowVar (L := L) s h
   | .global k,_,_ => by simp only [SigMap.act]; exact cl.glob k _
@@ -230,7 +213,7 @@ theorem actedIn (cl : θ.Closed) (s : Sub) : ∀ {t n}, In L n t → UK3.run (ra
   | .elim ..,n,h => by
     simp only [SigMap.act]
     rw [runElim,← cl.idle,actedIn cl s h.1,actedIn cl s h.2.2,cl.idles,actedAll cl s h.2.1]
-theorem actedAll (cl : θ.Closed) (s : Sub) : ∀ {xs n}, Ins L n xs → (xs.map θ.act).map (UK3.run (raises s n)) = xs.map θ.act
+theorem actedAll (cl : θ.Steady) (s : Sub) : ∀ {xs n}, Ins L n xs → (xs.map θ.act).map (Yuta.Metatheory.run (raises s n)) = xs.map θ.act
   | [],_,_ => rfl
   | _::_,_,h => by rw [List.map_cons,List.map_cons,actedIn cl s h.1,actedAll cl s h.2]
 end

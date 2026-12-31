@@ -1,13 +1,13 @@
-import Yuta.Kernel.Parameters.Check
+import Yuta.Kernel.Declarations
 
 /-! Families with parameters, cases written out. -/
 namespace ParameterCases
-open Param
-open UK2 (Expr E lin Row Family subst lift)
-open UK2.Expr
-open YutaUsage (Mode)
+open Yuta.Typing
+open Yuta.Term (Expr E lin Row Family subst lift)
+open Yuta.Term.Expr
+open YutaUsage (Grant)
 
-def reuse := Mode.pass .reuse
+def reuse := Grant.reuse
 def ok (x : E α) : Bool := x.isOk
 def no (x : E α) (why : String) : Bool := match x with | .ok _ => false | .error m => (m.splitOn why).length > 1
 
@@ -17,7 +17,7 @@ def s (x : Expr) := intro "N" 1 [x]
 def nat : Decl := ⟨"N",0,some [],[],[⟨[],[]⟩,⟨[.child lin []],[]⟩]⟩
 def token : Decl := ⟨"T",0,none,[],[⟨[],[]⟩]⟩
 def T := fam "T" []
-def p (a : Expr) : UK2.Field := .stored (.index a)
+def p (a : Expr) : Yuta.Term.Field := .stored (.index a)
 /-- `List (A : Type)`: the parameter is variable 0 under it, and one more under each field. -/
 def list : Decl := ⟨"L",1,some [0],[univ 0],[⟨[p (univ 0)],[.var 0]⟩,
   ⟨[p (univ 0),.stored ⟨lin,.var 0⟩,.child lin [.var 1]],[.var 2]⟩]⟩
@@ -31,7 +31,7 @@ def table (ds : List Decl) : E Sig := ([nat,token,list,eq,pair] ++ ds).foldlM (f
 def judge (a t : Expr) (ds : List Decl := []) : E Unit := do
   let d ← table ds
   discard <| infer d 512 false [] a
-  UK2.same (← infer d 512 true [] t).ty a
+  Yuta.Term.same (← infer d 512 true [] t).ty a
 #guard ok (table [])
 
 -- The same type everywhere: a list of lists of numbers.
@@ -47,7 +47,7 @@ def sum (x : Expr) := elim "L" [[false],[false,false,true]] (lam .many .index (u
   [lam .once .index (univ 0) z,
    lam .once .index (univ 0) (lam .once lin N (lam .once .index (L N) (lam .once lin N (add2 (.var 2) (.var 0)))))] x
 #guard ok (judge N (sum (cons N (s z) (cons N (s z) (nil N)))))
-#guard (UK2.compute (sum (cons N (s z) (cons N (s z) (nil N))))).toOption == some (s (s z))
+#guard (Yuta.Term.compute (sum (cons N (s z) (cons N (s z) (nil N))))).toOption == some (s (s z))
 -- The same function does not apply to a list of tokens.
 #guard no (judge N (sum (cons T (intro "T" 0 []) (nil T)))) "type mismatch"
 
@@ -67,8 +67,8 @@ def symmTy := pi .many .index (univ 0) (pi .many .index (.var 0) (pi .many .inde
 #guard ok (judge symmTy symm)
 
 -- Copying a list needs a type whose values may be copied.
-def twice (a : Expr) (m : Mode) := lam .many m (L a) (intro "P" 0 [L a,L a,.var 0,.var 0])
-def twiceTy (a : Expr) (m : Mode) := pi .many m (L a) (fam "P" [L (lift 1 a),L (lift 1 a)])
+def twice (a : Expr) (m : Grant) := lam .many m (L a) (intro "P" 0 [L a,L a,.var 0,.var 0])
+def twiceTy (a : Expr) (m : Grant) := pi .many m (L a) (fam "P" [L (lift 1 a),L (lift 1 a)])
 #guard ok (judge (twiceTy N reuse) (twice N reuse))
 #guard no (judge (twiceTy T reuse) (twice T reuse)) "sharing requires evidence"
 #guard no (judge (twiceTy T lin) (twice T lin)) "binder usage"
@@ -145,7 +145,7 @@ def back (x : Expr) := elim "Tr" [[false,false],[],[false,true]]
 def proves (a t : Expr) (ds : List Decl) : E Unit := do
   let d ← table ds
   discard <| infer d 512 false [] a
-  UK2.same (← infer d 512 false [] t).ty a
+  Yuta.Term.same (← infer d 512 false [] t).ty a
 #guard ok (proves (pi .many .index (L Tree) (Eq (L Tree) (toL (ofL (.var 0))) (.var 0))) (ix (L Tree) (there (.var 0))) [two,tree])
 #guard ok (proves (pi .many .index Trees (Eq Trees (ofL (toL (.var 0))) (.var 0))) (ix Trees (back (.var 0))) [two,tree])
 #guard no (proves (pi .many .index Trees (Eq Trees (ofL (toL (.var 0))) none')) (ix Trees (back (.var 0))) [two,tree]) "type mismatch"
@@ -154,7 +154,7 @@ def labels (x : Expr) := elim "Tr" [[false,true],[],[true,true]] (ix B (ix (Tr (
   [bl N (bi Trees (bl N (add2 (.var 2) (.var 0)))),z,bi Tree (bl N (bi Trees (bl N (add2 (.var 2) (.var 0)))))] x
 def leaf (n : Expr) := node n none'
 #guard ok (judge N (labels (node (s z) (ofL (cons Tree (leaf (s z)) (cons Tree (leaf z) (nil Tree)))))) [two,tree])
-#guard (UK2.compute (labels (node (s z) (ofL (cons Tree (leaf (s z)) (cons Tree (leaf z) (nil Tree))))))).toOption == some (s (s z))
+#guard (Yuta.Term.compute (labels (node (s z) (ofL (cons Tree (leaf (s z)) (cons Tree (leaf z) (nil Tree))))))).toOption == some (s (s z))
 
 /-! ## Constants without a body, in one column with the families -/
 inductive Item where | data (f : Decl) | const (c : Const)
@@ -163,7 +163,7 @@ def column (is : List Item) : E Sig := do
 def holds (is : List Item) (a t : Expr) : E Unit := do
   let d ← column is
   discard <| infer d 512 false [] a
-  UK2.same (← infer d 512 true [] t).ty a
+  Yuta.Term.same (← infer d 512 true [] t).ty a
 def State := global "State"
 def state (share : Option Nat) : Item := .const ⟨"State",.index (univ 0),share⟩
 def start : Item := .const ⟨"start",⟨reuse,State⟩,none⟩

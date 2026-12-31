@@ -1,10 +1,10 @@
-import Yuta.Kernel.OneContext.Copies
+import Yuta.Kernel.Copies
 
 /-! Search raw terms for failure of preservation under one parallel step.
 Run with `lake env lean --run Tests/OneContext/Copies.lean`. -/
 namespace CopySearch
-open UK2 UK3 Expr OneContext
-open Param (Sig Decl)
+open Yuta.Term Yuta.Metatheory Expr Yuta.Admission
+open Yuta.Typing (Sig Decl)
 
 def d : Sig := { fams := [
   ⟨"F",2,some [1],⟨[.univ 0,.univ 0],[]⟩⟩,
@@ -47,8 +47,8 @@ def gen : Nat → Nat → Trial
     match (n/256)%15 with
     | 0 => ⟨_,_,.app p q⟩
     | 1 => ⟨lam1 u,_,.lam .univ q⟩
-    | 2 => ⟨sigma .copied (.pass .linear) x u,_,.sigma p q⟩
-    | 3 => ⟨sigma (.pass .reuse) (.pass .linear) x u,_,.sigma p q⟩
+    | 2 => ⟨sigma .copied (.linear) x u,_,.sigma p q⟩
+    | 3 => ⟨sigma (.reuse) (.linear) x u,_,.sigma p q⟩
     | 4 => ⟨fam "F" [x,u],_,.fam (.cons p (.cons q .nil))⟩
     | 5 => ⟨fam "G" [x,u],_,.fam (.cons p (.cons q .nil))⟩
     | 6 => ⟨fam "F" [u],_,.fam (.cons q .nil)⟩
@@ -84,8 +84,8 @@ def test : IO Unit := do
         let ⟨p,_,h⟩ := beta t x
         let trials : Array Trial := #[
           beta t x, beta (lam1 (app t (var 0))) x, ⟨app p x,_,.app h (.same _)⟩,
-          beta (sigma .copied (.pass .reuse) x (app t (var 1))) x,
-          ⟨sigma .copied (.pass .reuse) x p,_,.sigma (.same _) h⟩,
+          beta (sigma .copied (.reuse) x (app t (var 1))) x,
+          ⟨sigma .copied (.reuse) x p,_,.sigma (.same _) h⟩,
           ⟨fam "F" [x,p],_,.fam (.cons (.same _) (.cons h .nil))⟩,
           ⟨fam "F" [p],_,.fam (.cons h .nil)⟩,
           ⟨fam "G" [p,p],_,.fam (.cons h (.cons h .nil))⟩,

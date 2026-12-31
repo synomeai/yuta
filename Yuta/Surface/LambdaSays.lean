@@ -1,9 +1,9 @@
 import Yuta.Surface.LambdaMember
 
 namespace Surface.Reread
-open UK2 UK3 Judgement
-open _root_.Param (Sig Declared)
-open OneContext.Moves (Ty El Shut Ev)
+open Yuta.Term Yuta.Metatheory Judgement
+open _root_.Yuta.Typing (Sig Declared)
+open Yuta.Admission.Moves (Ty El Shut Ev)
 
 namespace Hints
 variable {v : View} {c : Case} {e : Stop}

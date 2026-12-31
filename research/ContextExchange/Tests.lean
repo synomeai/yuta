@@ -1,3 +1,5 @@
+import research.Information
+import research.SharedRequirements
 import research.ContextExchange.Replay
 import research.ContextExchange.Bridge
 import research.ContextExchange.Mixed
@@ -24,13 +26,15 @@ def cycle (seed : Bool) : Finite.Table Bool where
 #print axioms Replay.retained
 #print axioms Replay.kernel
 #print axioms Replay.circular
+#print axioms Compatible.observe
 #print axioms witness
 #print axioms local_iff
 #print axioms every
 #print axioms compose
 #print axioms transfer
 #print axioms trans
-#print axioms faithful
+#print axioms Yuta.Information.faithful
+#print axioms largest_iff
 #print axioms unary
 #print axioms infinite
 #print axioms Join.noLargest
@@ -41,7 +45,7 @@ def cycle (seed : Bool) : Finite.Table Bool where
 #print axioms Resources.legalClients
 #print axioms Resources.kernelGap
 #print axioms Resources.distinguishes
-#print axioms Resources.exactlyOnce
+#print axioms Yuta.Decision.Sharing.linearOne
 #print axioms Resources.sameValue
 #print axioms Mixed.exactMixed
 #print axioms Mixed.jointGap

@@ -3,8 +3,8 @@ import Yuta.Surface.Extraction
 /-! Transport derivations along agreement of the visible bindings.
 Only a successful pattern introduces bindings in an arm. -/
 namespace Surface.Reread.Judgement
-open UK2 UK3
-open OneContext.Moves (Ev)
+open Yuta.Term Yuta.Metatheory
+open Yuta.Admission.Moves (Ev)
 
 /-- A possible lookup in the outer environment. The pattern and equation
 rules use the names actually supplied to the selected arm. -/
@@ -35,7 +35,7 @@ inductive Match : Option (Expr × Expr) → Option (Expr × Expr) → Prop where
   | absent : Match none none
   | hit : Ev t u → Ev a b → Match (some (t,a)) (some (u,b))
 
-variable {D : Language} {Γ Δ B : Context} {Φ : Facts} {x : String}
+variable {D : Language} {Γ Δ B : Context} {Φ : Equations} {x : String}
   {e : Syn} {t a : Expr}
 
 def Matches (Γ Δ : Context) (x : String) := Match (Γ.lookup x) (Δ.lookup x)

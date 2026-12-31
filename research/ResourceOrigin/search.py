@@ -1,15 +1,19 @@
 """Explore which distinctions survive permission, substitution and branching."""
 from itertools import product
 from collections import Counter
+from functools import cache
 
 D=[(l,r) for l in range(3) for r in range(l+1)]
-weights=[d for d in D if d!=(2,1)]
+# index and copied agree on bills. The mark is a separate type premise.
+grants = ((0,0), *D)
+coarse = tuple(m for m in grants if m != (2,1))
 def fits(m,d):
     if m[0]<2:
         return m==d
-    return m[1]>0 or d[1]==0
+    return m[1] == 2 or d[1] == m[1]
 
-def sig(d):
+@cache
+def sig(d, weights=grants):
     return tuple(fits(m,d) for m in weights)
 
 def branches(rows):
@@ -29,22 +33,34 @@ def grade(w):
 def main():
     classes={}
     for d in D:
-        classes.setdefault(sig(d),[]).append(d)
-    print('permission classes',list(classes.values()))
+        classes.setdefault(sig(d,coarse),[]).append(d)
+    print('without mixed',list(classes.values()))
     assert len(classes)==5
+    assert classes[sig((2,1),coarse)] == [(2,1),(2,2)]
+    assert len({sig(d) for d in D}) == len(D)
+    print("all grants distinguish all six bills")
+    for mask in product((False,True),repeat=len(grants)):
+        selected = tuple(m for m,take in zip(grants,mask) if take)
+        factors = all(len({sig(x,selected) for x in group}) == 1 for group in classes.values())
+        assert factors == ((2,1) not in selected)
+    print('all 128 grant subsets checked')
     seen={}
     for x,y in product(raw(6),repeat=2):
         for op,z in [('sum',x+y),('sub',tuple(a*b for a in x for b in y))]:
-            key=op,sig(grade(x)),sig(grade(y))
-            assert seen.setdefault(key,sig(grade(z)))==sig(grade(z))
+            for tests in (coarse, grants):
+                key=op,sig(grade(x),tests),sig(grade(y),tests)
+                result=sig(grade(z),tests)
+                assert seen.setdefault(key,result)==result
     print('word pairs',127**2,'operation entries',len(seen))
     rows=list(product(D,D))
     counts=Counter()
     for size in range(4):
         for arms in product(rows,repeat=size):
-            key=tuple((sig(p),s) for p,s in arms)
             res=branches(arms)
-            assert seen.setdefault(key,sig(res))==sig(res)
+            for tests in (coarse, grants):
+                key=tests,tuple((sig(p,tests),s) for p,s in arms)
+                result=sig(res,tests)
+                assert seen.setdefault(key,result)==result
             counts[size]+=1
     print('branch cases',dict(counts))
     # Alternatives to the current local conventions

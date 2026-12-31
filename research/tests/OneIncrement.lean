@@ -1,17 +1,16 @@
 import Yuta.Surface.Versions
 import Yuta.Surface.Reread
-import research.UK4.Dependencies
-import research.UK4.Agreement
-import research.UK35.Allocation
-import research.UK35.Execution
-import research.kernel.Parameters.Canonical
-import research.kernel.Parameters.Renaming
+import research.ProgramDependencies
+import research.MachineAgreement
+import research.SlotAllocation
+import research.ProjectExecution
+import research.ParameterizedRenaming
 
-/-! The caches of `research/UK4` and `research/UK35` over programs in yuta.
+/-! The caches of `ProgramIncrement` and `IncrementalProject` over programs in yuta.
 Which text changes make a cache miss, and that a hit never skips a check. -/
 namespace Tests.OneIncrement
-open UK2 hiding Source
-open UK2.Expr UK35 UK4.Increment
+open Yuta.Term hiding Source
+open Yuta.Term.Expr Yuta.ProjectChecking Yuta.ProgramEvaluation.Increment
 
 private def lower {α : Type} : Surface.Err α → E α
   | .ok a => .ok a
@@ -27,9 +26,9 @@ def verify (s : Source) : E Project := lower do
   let some i := impl.head? | throw "no Impl"
   let some c := spec.head? | throw "no Spec"
   let names := c.items.filterMap fun | .fn d => if d.law then none else some s!"{i.name}.{d.name}" | _ => none
-  Project.of c.name i.name b.world.env names
+  Project.of c.name i.name b.core.env names
 
-abbrev Stored := UK4.Increment.Stored verify
+abbrev Stored := Yuta.ProgramEvaluation.Increment.Stored verify
 
 private def source : Source := ⟨"Spec S {
   data Bit { O; I; }
@@ -46,12 +45,12 @@ private def source : Source := ⟨"Spec S {
 
 private def turned := ": Bit { match x { O => I; I => O; } }"
 
-private def bit (i : Nat) := UK25.View.node "S.Bit" i []
+private def bit (i : Nat) := Yuta.Observation.View.node "S.Bit" i []
 
 def caches : E Unit := do
   let r : Receiver Allocation.Problem := ⟨"S","P",Allocation.check Allocation.distinct⟩
-  let go := fun (old : Cache verify UK4.compile) s r (fuel : Nat) =>
-    incremental UK4.compile old s r fuel
+  let go := fun (old : Cache verify Yuta.ProgramEvaluation.compile) s r (fuel : Nat) =>
+    incremental Yuta.ProgramEvaluation.compile old s r fuel
   let cold ← (go {} source r 64).mapError reprStr
   let warm ← (go cold.cache source r 64).mapError reprStr
   unless (reuse source cold.cache.source).isSome && cold.report.hits == 0 &&
@@ -70,7 +69,7 @@ def caches : E Unit := do
   let result ← (go warm.cache next r 64).mapError reprStr
   unless result.report.hits == 1 do throw s!"wrong helper invalidation {result.report.hits}"
   let some code := result.report.entries.find? (·.key.name == "P.id") | throw "missing code"
-  unless (← UK4.run code.code 64 (bit 0)) == bit 1 do throw "bad output"
+  unless (← Yuta.ProgramEvaluation.run code.code 64 (bit 0)) == bit 1 do throw "bad output"
   -- Add a public operation over an unrelated family. The conservative
   -- whole-table cache misses, but both previous programs are still valid.
   let extra : Source := ⟨next.spec.replace "fn id" "data One { U; } fn unit(once x: One): One; fn id",
@@ -122,8 +121,8 @@ def shadowing : E Unit := do
     throw "negative dependency missing"
   let second := Q.refresh first (look added 64)
   let .ok ("local",b) := second.result.1 | throw "local.sort not resolved"
-  let z := UK25.View.node "Sort.Bit" 0 []
-  unless (← UK4.run a 64 z) == z && (← UK4.run b 64 z) == .node "Sort.Bit" 1 [] do
+  let z := Yuta.Observation.View.node "Sort.Bit" 0 []
+  unless (← Yuta.ProgramEvaluation.run a 64 z) == z && (← Yuta.ProgramEvaluation.run b 64 z) == .node "Sort.Bit" 1 [] do
     throw "counterexample ineffective"
   let priority := {added with order := ["standard","local"]}
   if Q.hit second (look priority 64) then throw "stale priority"
@@ -140,18 +139,18 @@ def shadowing : E Unit := do
 #eval shadowing
 #guard shadowing.isOk
 
-/-! Running a compiled function, and the cache that does not depend on `UK4`. -/
+/-! Running a compiled function, and the cache that does not depend on `Yuta.ProgramEvaluation`. -/
 
 def programs : E Unit := do
   let p ← verify source
-  let a ← UK4.prepare p "P.id"
+  let a ← Yuta.ProgramEvaluation.prepare p "P.id"
   for i in [0,1] do
     let x := intro "S.Bit" i []
     unless (← a.invoke x) == bit i do throw "wrong answer"
     let r ← p.apply "P.id" x
-    unless (← UK25.observe p.env r.part.expected r.part.term) == bit i do throw "wrong reduction"
-  if (UK4.prepare p "P.inner").isOk then throw "private function offered"
-  let .error "compilation budget" := UK4.prepare p "P.id" 0 | throw "masked compilation error"
+    unless (← Yuta.Observation.observe p.env r.part.expected r.part.term) == bit i do throw "wrong reduction"
+  if (Yuta.ProgramEvaluation.prepare p "P.inner").isOk then throw "private function offered"
+  let .error "compilation budget" := Yuta.ProgramEvaluation.prepare p "P.id" 0 | throw "masked compilation error"
   let .error "execution budget exhausted" := a.invoke (intro "S.Bit" 0 []) 0 | throw "masked machine error"
   let .error "expected a closed constructor tree" := a.invoke (.global "P.id") | throw "open argument"
   let .error _ := a.invoke (intro "S.Bit" 2 []) | throw "ill-typed argument"

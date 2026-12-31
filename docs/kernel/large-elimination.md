@@ -18,11 +18,11 @@ P : Π (i : I). F i → Type₀
 P : Π (i : I). F i → Typeₗ
 ```
 
-検査器の変更は、`motiveTy` に `l` を足し、動機の型を計算した結果の末尾から `l` を読み取る `motiveLevel` を足したことだけ([Check.lean](../../Yuta/Kernel/UK2/Check.lean))。データ型の欄と添字が `Type₀` に属する条件、Π と Σ の宇宙が `max` で決まる条件は変えていない。
+検査器の変更は、`motiveTy` に `l` を足し、動機の型を計算した結果の末尾から `l` を読み取る `motiveLevel` を足したことだけ([Check.lean](../../Yuta/Kernel/Environment.lean))。データ型の欄と添字が `Type₀` に属する条件、Π と Σ の宇宙が `max` で決まる条件は変えていない。
 
 ## 反例の探索
 
-証明の前に、危ない組み合わせを検査器に渡した。すべて期待どおりに拒否した([ReducibleTests.lean](../../research/UK3/ReducibleTests.lean))。
+証明の前に、危ない組み合わせを検査器に渡した。すべて期待どおりに拒否した([ReducibilityTests.lean](../../research/ReducibilityTests.lean))。
 
 | 狙い | 例 | 結果 |
 |---|---|---|
@@ -36,10 +36,10 @@ P : Π (i : I). F i → Typeₗ
 
 | 定理 | 必要だった変更 |
 |---|---|
-| `UK3.strongNormalization`、`UK3.consistency`、`UK3.canonicity` | 動機の解釈 `motiveAt` と除去 `eliminate` を任意の `l` で述べ直した。解釈はもとから全部の宇宙にあり、証明の筋は同じ |
-| 型の保存、使用量の保存 `UK3.multiSafety` | 規則の `l` を引き回すだけ |
-| 署名の射 `UK3.Morphism.typed` | 同上 |
-| M1-N1 `M1.Total.complete` | 新しい証明が要る。動機の型の正規形から `l` を読めば足りることを、`Lands`(末尾の宇宙は計算で変わらない)で示した |
+| `Yuta.Metatheory.strongNormalization`、`Yuta.Metatheory.consistency`、`Yuta.Metatheory.canonicity` | 動機の解釈 `motiveAt` と除去 `eliminate` を任意の `l` で述べ直した。解釈はもとから全部の宇宙にあり、証明の筋は同じ |
+| 型の保存、使用量の保存 `Yuta.Metatheory.multiSafety` | 規則の `l` を引き回すだけ |
+| 署名の射 `Yuta.Metatheory.Morphism.typed` | 同上 |
+| M1-N1 `Yuta.Decision.Total.complete` | 新しい証明が要る。動機の型の正規形から `l` を読めば足りることを、`Lands`(末尾の宇宙は計算で変わらない)で示した |
 | M1-N2〜N4 `motiveForm`、`useMotive`、`auditedSchema`、`acceptIn_iff` | `l` について一般化した |
 | UK4(実行と抽出) | 変更なしで通る |
 

@@ -2,9 +2,9 @@ import Yuta.Surface.Checked
 
 /-! Statements of the simultaneous induction for the second reading. -/
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
-open _root_.Param (Sig)
-open OneContext.Moves (El Vals)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open _root_.Yuta.Typing (Sig)
+open Yuta.Admission.Moves (El Vals)
 
 variable {s : Sig} {L : String → Prop}
 

@@ -4,7 +4,7 @@ import Yuta.Surface.Parse
 /- A small builder for a law of congruence over one index. No change to
    kernel admission or to rereading. Only the original modules are certified. -/
 namespace Limits4.Indexed
-open Surface UK2 UK2.Expr
+open Surface Yuta.Term Yuta.Term.Expr
 
 def make (key : String) (entry : FnEntry) : M Unit := do
   let (names,bs,out) ← signature key key entry
@@ -33,13 +33,13 @@ def make (key : String) (entry : FnEntry) : M Unit := do
   let body := Expr.app (.elim k [bits] motive [arm] (.var 1)) (.var 0)
   discard <| finish key entry.decl names (pis false bs out) (lams bs body)
 
-def prepare (all : List Surface.Module) : Err Built := do
+def prepare (all : List Surface.Spec) : Err World := do
   let w ← load all [] false
   let [(key,entry)] := w.fns | throw "one law only"
   unless entry.decl.law do throw "not a law"
   let (w,_) ← (checkAll w (· != key)).last
   let (_,w) ← (make key entry w).mapError Refusal.show
-  return {world := w, owed := w.holes}
+  return w
 
 def test (source : String) : Err Unit := do
   let ms ← Surface.parse "case" source

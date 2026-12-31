@@ -86,7 +86,7 @@ def case(job):
     if got:
         assert code == 1, (name, out)
         # The proof that was printed passes as a file.
-        proof = out[out.index("Library "):]
+        proof = out[out.index("Spec "):]
         again = yuta("$0", "$1", texts=[text, proof])[1]
         assert again.startswith("checked, open:"), (name, again)
         # None of these laws can be left out.

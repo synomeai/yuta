@@ -4,7 +4,7 @@ open Surface Surface.Reread
 
 namespace Right.EtaGap
 
-def program (b : String) : String := "Library M {
+def program (b : String) : String := "Spec M {
   data N { Z; S; }
   fn test: N -> N -> N { " ++ b ++ " }
   fn observe: N { test(Z)(S) }
@@ -24,9 +24,9 @@ def run : IO Unit := do
   let k ← IO.ofExcept (parse "kernel" alt)
   let b ← IO.ofExcept (Surface.build k)
   let showR := fun (r : Err Unit) => match r with | .ok _ => "OK" | .error e => e
-  IO.println s!"base {showR (everything k b)}, swapped {showR (everything ms b)}, kernel {← IO.ofExcept (b.world.run "M.observe" [])}, source {((Meaning.evalAt ms 400 "M" [] (.name {} "observe" [])).bind Tests.SourceMeaning.text)}"
+  IO.println s!"base {showR (everything k b)}, swapped {showR (everything ms b)}, kernel {← IO.ofExcept (b.core.run "M.observe" [])}, source {((Meaning.evalAt ms 400 "M" [] (.name {} "observe" [])).bind Tests.SourceMeaning.text)}"
   let own ← IO.ofExcept (Surface.build ms)
-  IO.println s!"own {showR (everything ms own)}, kernel {← IO.ofExcept (own.world.run "M.observe" [])}"
+  IO.println s!"own {showR (everything ms own)}, kernel {← IO.ofExcept (own.run "M.observe" [])}"
 
 end Right.EtaGap
 

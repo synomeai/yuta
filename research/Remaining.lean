@@ -2,15 +2,21 @@ import research.FoundState
 
 /-! B3.2g. A residual is a requirement on completions at a chosen boundary. -/
 namespace Remaining
-variable {A B C D : Type}
-
-def pull (plug : A → B) (post : B → C) : A → C := post ∘ plug
-theorem stages (f : A → B) (g : B → C) (p : C → D) :
-    pull f (pull g p) = pull (g ∘ f) p := rfl
+variable {A B C : Type}
 
 namespace Words
 abbrev Goal (A B : Type) := List A → List B
-def atPrefix (g : Goal A B) (p : List A) := pull (p ++ ·) g
+def atPrefix (g : Goal A B) (p : List A) := g ∘ (p ++ ·)
+
+-- With no access to the rest of the prefix, a summary must carry enough
+-- information even if the producer may have already emitted some output.
+structure Stream (A B S : Type) where
+  state : List A → S
+  emitted : List A → List B
+  finish : S → Goal A B
+
+def Realizes (p : Stream A B C) (spec : Goal A B) :=
+  ∀ xs rest, p.emitted xs ++ p.finish (p.state xs) rest = spec (xs ++ rest)
 
 -- No as-yet-unreported common prefix.
 def Normal (r : Goal A B) := ∀ u : List B, (∀ t, u <+: r t) → u = []
@@ -64,58 +70,96 @@ noncomputable def norm (g : Goal A B) := Classical.choice (splitExists g)
 noncomputable def R (g : Goal A B) (p : List A) := (norm (atPrefix g p)).rest
 noncomputable def advance (r : Goal A B) (a : A) := norm (atPrefix r [a])
 
--- Prefix extension induces both the output and the next residual.
+/-- Normalizing after irreversible output appends any further common prefix
+to that output. The normalized remainder is independent of the split point. -/
+theorem normalizeAfter {g f : Goal A B} {u : List B}
+    (law : ∀ t, u ++ f t = g t) :
+    (norm g).sent = u ++ (norm f).sent ∧ (norm g).rest = (norm f).rest := by
+  apply cancel (norm g).ready (norm f).ready
+  intro t
+  rw [← (norm g).law, List.append_assoc, ← (norm f).law, law]
+
 theorem step (g : Goal A B) (p : List A) (a : A) :
     (norm (atPrefix g (p++[a]))).sent =
       (norm (atPrefix g p)).sent ++ (advance (R g p) a).sent ∧
     R g (p++[a]) = (advance (R g p) a).rest := by
-  apply cancel (norm _).ready (advance _ _).ready
+  apply normalizeAfter (f := atPrefix (R g p) [a])
   intro t
-  rw [← (norm (atPrefix g (p++[a]))).law,List.append_assoc,
-    ← (advance (R g p) a).law]
-  change g ((p++[a])++t) = _ ++ (norm (atPrefix g p)).rest ([a]++t)
+  change _ ++ (norm (atPrefix g p)).rest ([a] ++ t) = g ((p++[a])++t)
   rw [← (norm (atPrefix g p)).law,List.append_assoc]
   rfl
 
--- Any implementation with irreversible output must distinguish different
--- normalized residuals, even if it buffers MORE than needed.
-theorem minimal (g : Goal A B) (state : List A → C) (emit : List A → List B)
-    (finish : C → Goal A B)
-    (ok : ∀ p t, g (p++t) = emit p ++ finish (state p) t) {p q}
-    (h : state p = state q) : R g p = R g q := by
-  have factor (s : List A) : R g s = (norm (finish (state s))).rest := by
-    apply (cancel (norm (atPrefix g s)).ready (norm (finish (state s))).ready
-      (u := (norm (atPrefix g s)).sent)
-      (v := emit s ++ (norm (finish (state s))).sent) ?_).2
-    intro t
-    rw [← (norm (atPrefix g s)).law,List.append_assoc,← (norm (finish (state s))).law]
-    exact ok s t
-  rw [factor p,factor q,h]
+open Yuta.Information (Image emit Factors Keeps)
 
--- Obtain a reachable carrier. Unreachable encodings are never required.
-def State (g : Goal A B) := {r : Goal A B // ∃ p, R g p = r}
-noncomputable def start (g : Goal A B) : State g := ⟨R g [],[],rfl⟩
+/-- Even when a stream buffers extra output, its state determines the
+normalized remainder. Normalizing its finish function supplies the decoder. -/
+theorem minimal {g : Goal A B} (p : Stream A B C) (ok : Realizes p g) :
+    Keeps p.state (R g) := by
+  have factor : Factors (R g) p.state :=
+    ⟨fun s => (norm (p.finish s)).rest, fun xs =>
+      (normalizeAfter (g := atPrefix g xs) (f := p.finish (p.state xs))
+        (u := p.emitted xs) (ok xs)).2.symm⟩
+  exact factor.keeps
+
+abbrev State (g : Goal A B) := Image (R g)
+noncomputable def start (g : Goal A B) : State g := emit (R g) []
 noncomputable def update {g : Goal A B} (s : State g) (a : A) : State g :=
   ⟨(advance s.val a).rest,by
     obtain ⟨p,e⟩ := s.property
     exact ⟨p++[a],by rw [(step g p a).2,e]⟩⟩
 
+/-- A stream with no common prefix left to send already computes the
+canonical residual. -/
+theorem residualOfNormal {g : Goal A B} (p : Stream A B C) (ok : Realizes p g)
+    (xs : List A) (ready : Normal (p.finish (p.state xs))) :
+    R g xs = p.finish (p.state xs) :=
+  (cancel (norm (atPrefix g xs)).ready ready (u := (norm (atPrefix g xs)).sent)
+    (v := p.emitted xs) (fun t => ((norm (atPrefix g xs)).law t).symm.trans
+      (ok xs t).symm)).2
+
+def immediate : Stream A A Unit := ⟨fun _ => (), id, fun _ rest => rest⟩
+theorem immediateCopy : Realizes (immediate (A := A)) id := fun _ _ => rfl
+
+def buffer : Stream A A (List A) :=
+  ⟨List.reverse,fun _ => [],fun acc rest => rest.reverse ++ acc⟩
+theorem bufferReverse : Realizes (buffer (A := A)) List.reverse := by
+  intro xs rest; simp [buffer]
+
 theorem copy (p : List A) : R (id : Goal A A) p = id := by
-  have n : Normal (id : Goal A A) := by intro s h; simpa using h []
-  exact (cancel (norm (atPrefix id p)).ready n (u := (norm (atPrefix id p)).sent)
-    (v := p) (fun t => ((norm (atPrefix id p)).law t).symm)).2
+  apply residualOfNormal immediate immediateCopy p
+  intro s h
+  simpa [immediate] using h []
+
+-- Two distinct possible last letters rule out any common output prefix.
+theorem reverseNormal (acc : List Bool) :
+    Normal (fun xs : List Bool => xs.reverse ++ acc) := by
+  intro s h
+  cases s with
+  | nil => rfl
+  | cons b bs =>
+    obtain ⟨_, f⟩ := h [false]
+    obtain ⟨_, t⟩ := h [true]
+    have e : false = true := (List.cons.inj f).1.symm.trans (List.cons.inj t).1
+    contradiction
 
 theorem reverse (p : List Bool) :
-    R List.reverse p = fun xs => xs.reverse ++ p.reverse := by
-  have n : Normal (fun xs : List Bool => xs.reverse ++ p.reverse) := by
-    intro s h
-    have f := h [false]
-    have t := h [true]
-    cases s <;> simp_all
-  exact (cancel (norm (atPrefix List.reverse p)).ready n
-    (u := (norm (atPrefix List.reverse p)).sent) (v := []) (fun t => by
-      rw [← (norm (atPrefix List.reverse p)).law]
-      simp [atPrefix,pull])).2
+    R List.reverse p = fun xs => xs.reverse ++ p.reverse :=
+  residualOfNormal buffer bufferReverse p (reverseNormal p.reverse)
+
+-- This lower bound needs no choice of a normalized split.
+theorem delayed (p : Stream Bool Bool C) (h : Realizes p List.reverse) (xs : List Bool) :
+    p.emitted xs = [] := by
+  apply reverseNormal xs.reverse
+  intro t
+  exact ⟨p.finish (p.state xs) t, (h xs t).trans (List.reverse_append ..)⟩
+
+theorem reverseNeedsMemory (p : Stream Bool Bool C) (h : Realizes p List.reverse) :
+    Function.Injective p.state := by
+  intro xs ys eq
+  have a := h xs []
+  have b := h ys []
+  simp only [delayed p h, List.nil_append,List.append_nil,eq] at a b
+  simpa using congrArg List.reverse (a.symm.trans b)
 
 structure Machine (A B C : Type) where
   last : C → List B
@@ -149,12 +193,27 @@ noncomputable def canonical (g : Goal A B) : Machine A B (State g) :=
 theorem localLaw (g : Goal A B) : Local (canonical g) Subtype.val :=
   ⟨fun _ => rfl,fun s a xs => ((advance s.val a).law xs).symm⟩
 
-theorem realizes (g : Goal A B) (xs : List A) :
-    (norm g).sent ++ eval (canonical g) (start g) xs = g xs := by
-  rw [(certificate _ _).mp (localLaw g)]
-  have e : atPrefix g [] = g := by funext t; simp [atPrefix,pull]
-  change _ ++ R g [] xs = _
-  rw [R,e,← (norm g).law]
+/-- Running the transitions actually reaches the representative named by
+each prefix. This also holds when resuming after an earlier prefix. -/
+theorem resume (g : Goal A B) (p xs : List A) :
+    xs.foldl update (emit (R g) p) = emit (R g) (p ++ xs) := by
+  induction xs generalizing p with
+  | nil => simp
+  | cons a xs ih =>
+    have next : update (emit (R g) p) a = emit (R g) (p ++ [a]) :=
+      Subtype.ext (step g p a).2.symm
+    rw [List.foldl_cons, next, ih, List.append_assoc]
+    rfl
+
+noncomputable def canonicalStream (g : Goal A B) : Stream A B (State g) :=
+  ⟨fun p => p.foldl update (start g), fun p => (norm (atPrefix g p)).sent, eval (canonical g)⟩
+
+/-- The lower bound is attained at every prefix, including the empty one. -/
+theorem realizes (g : Goal A B) : Realizes (canonicalStream g) g := by
+  intro p xs
+  change _ ++ eval (canonical g) (p.foldl update (emit (R g) [])) xs = _
+  rw [resume, List.nil_append, (certificate _ _).mp (localLaw g)]
+  exact ((norm (atPrefix g p)).law xs).symm
 
 -- In the reverse example the pending output is an ordinary list. Its
 -- meaning forces the update; the lemma does not depend on a search order.
@@ -181,16 +240,7 @@ end Words
 -- Multi-answer contracts: what can be forgotten depends on whether one
 -- implementation or all allowed replacements are to be retained.
 namespace Choices
-def Uniform (obs : A → B) (allow : A → C → Prop) :=
-  ∃ f : B → C, ∀ a, allow a (f (obs a))
-
-theorem uniformIff (obs : A → B) (allow : A → C → Prop) :
-    Uniform obs allow ↔ ∀ b, ∃ c, ∀ a, obs a = b → allow a c := by
-  constructor
-  · rintro ⟨f,h⟩ b
-    exact ⟨f b,fun a e => e ▸ h a⟩
-  · intro h
-    exact ⟨fun b => (h b).choose,fun a => (h _).choose_spec a rfl⟩
+open Yuta.Information (Uniform)
 
 theorem lossy :
     Uniform (fun _ : Bool => ()) (fun x y : Bool => x = y ∨ y = false) ∧

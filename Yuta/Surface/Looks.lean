@@ -3,9 +3,9 @@ import Yuta.Surface.Tables
 /-! Steps of the second reading that only look: they change nothing, and stop
 only with a message. -/
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
-open YutaUsage (Mode)
-open _root_.Param (Sig Declared Decl)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open YutaUsage (Grant)
+open _root_.Yuta.Typing (Sig Declared Decl)
 
 variable {α β : Type} {x : R α}
 abbrev Looks (x : R α) : Prop := Quiet x fun _ _ _ => True

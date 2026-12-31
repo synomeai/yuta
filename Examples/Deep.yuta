@@ -1,5 +1,5 @@
 // Recursion on parts that are deeper than the first match.
-Library Deep {
+Spec Deep {
   data Nat { 0; S(Nat) = 1; }
   data List[X] { Nil; Cons(X, List[X]); }
   data Bit { Off; On; }

@@ -1,5 +1,5 @@
 // Histories grow to the right. Only client requests take a number.
-Library Protocol {
+Spec Protocol {
   data Name { Ann; Bob; }
   data Word { End; A(Word); B(Word); }
   data Num { 0; S(Num) = 1; }

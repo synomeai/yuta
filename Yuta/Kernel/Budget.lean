@@ -1,0 +1,106 @@
+import Yuta.Kernel.Typing
+
+/-!
+# Linear budgets
+
+The specification uses `Yuta.Typing.Budget` (lookup by name). Enumeration uses
+`Yuta.Metatheory.InBudget` (bounded positions). `Within` preserves both limits in each
+channel. `Usage.Upper` forgets the lower limit and the execution channel.
+-/
+namespace Yuta.Metatheory
+open Yuta.Term
+open YutaUsage (D Q Grant Fits rank)
+
+/-- Finite-index view of `Yuta.Typing.Budget` for enumeration and matrix proofs. -/
+abbrev InBudget (g : Ctx) (u : Uses) :=
+  ∀ i : Fin g.length, Fits (g.get i).mode (u i.val)
+
+end Yuta.Metatheory
+
+namespace Yuta.Typing.Budget
+open Yuta.Term Yuta.Metatheory
+
+/-- A lookup proof and a bounded index select exactly the same bindings.
+This is the only change of indices needed by the executable decision. -/
+theorem iff_fin {g : Ctx} {u : Uses} : Budget g u ↔ InBudget g u := by
+  constructor
+  · exact fun h i => h i _ (List.getElem?_eq_getElem i.isLt)
+  · intro h i b e
+    obtain ⟨l,rfl⟩ := List.getElem?_eq_some_iff.mp e
+    exact h ⟨i,l⟩
+
+end Yuta.Typing.Budget
+
+namespace Yuta.Metatheory
+open Yuta.Term
+open YutaUsage (D Q Grant Fits rank)
+
+abbrev Usage.Small (x y : Q) := rank x ≤ rank y ∧ (rank y ≤ 1 → x = y)
+
+/-- Demand can shrink only where the original grade was unbounded. -/
+def Within (v u : Uses) := ∀ i c, Usage.Small ((v i).get c) ((u i).get c)
+
+namespace Usage
+variable {g : Ctx} {u v w : Uses}
+
+theorem Small.trans {x y z : Q} (a : Small x y) (b : Small y z) : Small x z :=
+  ⟨Nat.le_trans a.1 b.1,fun h => (a.2 (Nat.le_trans b.1 h)).trans (b.2 h)⟩
+
+theorem small_iff (x y : Q) : Small x y ↔ x = y ∨ y = .many := by
+  cases x <;> cases y <;> decide
+
+/-- Every finite channel is exact. Only a repeated channel permits weakening. -/
+theorem fits_iff {m : Grant} {x : D} : Fits m x ↔ ∀ c, Small (x.get c) (m.weight.get c) := by
+  rcases m.cases with rfl|rfl|rfl|rfl|rfl|rfl|rfl
+  all_goals
+    have le := x.ordered 0 1 (by decide)
+    simp only [Fits,Fin.forall_fin_two,small_iff]
+    revert le
+    generalize x.get 0 = a
+    generalize x.get 1 = b
+    cases a <;> cases b <;> decide
+
+theorem self (u : Uses) : Within u u := fun _ _ => ⟨Nat.le_refl _,fun _ => rfl⟩
+theorem trans (a : Within u v) (b : Within v w) : Within u w :=
+  fun i c => Small.trans (a i c) (b i c)
+
+theorem fits {m : Grant} (a : Within u v) (i) (k : Fits m (v i)) : Fits m (u i) :=
+  fits_iff.mpr fun c => Small.trans (a i c) (fits_iff.mp k c)
+
+-- Only the logical upper bound is needed to rule out capture.
+def Upper (frame : Ctx) (u : Uses) := ∀ i b, frame[i]? = some b →
+  rank ((u i).get 0) ≤ rank (b.mode.weight.get 0)
+theorem _root_.Yuta.Typing.Budget.upper (a : Yuta.Typing.Budget g u) : Upper g u :=
+  fun i b e => (a i b e 0).2
+
+theorem upperBudget (a : InBudget g u) : Upper g u :=
+  (Yuta.Typing.Budget.iff_fin.mpr a).upper
+
+theorem Upper.lower (h : Upper g v) (e : Within u v) : Upper g u :=
+  fun i b f => Nat.le_trans (e i 0).1 (h i b f)
+
+end Usage
+
+/-- The pointwise preservation of Fits lifts to every binding. -/
+theorem _root_.Yuta.Typing.Budget.within {u v frame} (ok : Yuta.Typing.Budget frame u) (h : Within v u) :
+    Yuta.Typing.Budget frame v :=
+  fun i b e => Usage.fits h i (ok i b e)
+
+theorem Within.budget {u v frame} (h : Within v u) (ok : InBudget frame u) :
+    InBudget frame v :=
+  Yuta.Typing.Budget.iff_fin.mp ((Yuta.Typing.Budget.iff_fin.mpr ok).within h)
+
+end Yuta.Metatheory
+
+namespace Yuta.Typing
+open Yuta.Metatheory
+open YutaUsage (D Grant Fits)
+
+theorem noPaid {x : D} (h : x.get 0 = 0) : x = 0 := by
+  apply YutaUsage.Grade.ext
+  intro c
+  have le := x.ordered 0 c (Nat.zero_le _)
+  rw [h] at le
+  exact YutaUsage.rank_injective (Nat.le_antisymm le (Nat.zero_le _))
+
+end Yuta.Typing

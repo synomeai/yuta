@@ -1,6 +1,6 @@
 // Programs of yuta as the rest of the toolchain reads them. A name is the token
 // where it is written, so nothing here depends on how letters are kept.
-Library Syntax {
+Spec Syntax {
   use Grammar;
   data List[T] { Nil; Cons(T, List[T]); }
   data Maybe[T] { Without; With(T); }

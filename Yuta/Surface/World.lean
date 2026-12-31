@@ -1,19 +1,21 @@
+import Yuta.Kernel.ContextMovement
+import Yuta.Kernel.Support
 import Yuta.Surface.Parse
-import Yuta.Kernel.OneContext.Erase
+import Yuta.Kernel.Erase
 import Yuta.Surface.Kernel
-import Yuta.Kernel.UK2.Check
-import Yuta.Kernel.UK3.Weaving
+import Yuta.Kernel.Environment
+import Yuta.Kernel.Weaving
 
 /-! Names in scope and the kernel declarations made so far. Everything here
 produces kernel terms; nothing here decides whether a term is accepted. -/
 namespace Surface
-open UK2 UK2.Expr
-open YutaUsage (Mode Calls)
+open Yuta.Term Yuta.Term.Expr
+open YutaUsage (Grant Calls)
 
 /-- The name in the source, without its module and its type arguments. -/
 def short (key : String) : String := ((key.splitOn "[").head!.splitOn ".").getLast!
 
-def modeName (m : Mode) : String := ((usages.find? (·.2 == m)).map Prod.fst).getD ""
+def modeName (m : Grant) : String := ((usages.find? (·.2 == m)).map Prod.fst).getD ""
 
 /-- In full, the text tells different types apart. Otherwise `say` writes a name. -/
 partial def TRef.show (full : Bool) (say : String → String := short) : TRef → String
@@ -22,7 +24,7 @@ partial def TRef.show (full : Bool) (say : String → String := short) : TRef �
   | .mk k [] => if full then k else say k
   | .mk k as => (if full then k else say k) ++ "[" ++ ", ".intercalate (as.map (TRef.show full say)) ++ "]"
 where
-  part (m : Mode) (t : TRef) := (if full then modeName m ++ " " else "") ++ t.show full say
+  part (m : Grant) (t : TRef) := (if full then modeName m ++ " " else "") ++ t.show full say
 
 /-- A name in a text that is not finished: only `readTogether` knows what else is there. -/
 private def bar := "\u0001"
@@ -233,7 +235,7 @@ structure Renaming where
   sorts : Std.HashMap String (List Expr) := {}
 
 def Renaming.name (n : Renaming) (k : String) : String := (n.consts.get? k).getD (n.fams.getD k k)
-private def Renaming.map (n : Renaming) : UK3.SigMap := ⟨fun k => n.fams.getD k k,fun k => .global (n.consts.getD k k)⟩
+private def Renaming.map (n : Renaming) : Yuta.Metatheory.SigMap := ⟨fun k => n.fams.getD k k,fun k => .global (n.consts.getD k k)⟩
 
 private def Renaming.sorted (n : Renaming) (t : Expr) : Expr := if n.sorts.isEmpty then t else go t
 where go : Expr → Expr
@@ -249,6 +251,19 @@ where go : Expr → Expr
   | t => t
 
 def Renaming.act (n : Renaming) (t : Expr) : Expr := n.map.act (n.sorted t)
+private def Renaming.moved (n : Renaming) (t : Expr) : Expr :=
+  let x := n.sorted t
+  if Shared.large x then n.map.act x
+  else (Reuse.Names.visit (fun k => n.consts.getD k k) (fun k => n.fams.getD k k) x).getD x
+
+@[csimp] theorem Renaming.act_eq : @Renaming.act = @Renaming.moved := by
+  funext n t
+  unfold Renaming.moved
+  dsimp only
+  split
+  · rfl
+  · rw [Reuse.Names.visit_eq]; rfl
+
 def Renaming.family (n : Renaming) (f : Family) : Family :=
   let field := fun | .stored b => Field.stored {b with ty := n.sorted b.ty} | .child m xs => .child m (xs.map n.sorted)
   ⟨f.indices.map n.act,f.rows.map fun r => n.map.row ⟨r.fields.map field,r.result.map n.sorted⟩⟩
@@ -268,7 +283,7 @@ inductive Recovery where
   | stop
   /-- The step is left out as a hole, and the rest is read. -/
   | go
-  /-- The same, also for a term that `UK2.infer` refuses in these words. The
+  /-- The same, also for a term that `Yuta.Term.infer` refuses in these words. The
   kernel has no other way to say why. -/
   | probe (why : String)
   /-- The kernel has refused the declaration, and is not asked about a proof again. -/
@@ -289,8 +304,57 @@ structure LambdaHint where
 def LambdaHint.rename (h : LambdaHint) (n : Renaming) : LambdaHint :=
   {h with owner := n.name h.owner, term := n.map.act h.term, type := n.map.act h.type}
 
+/-- A generic premise is checked in its own scope. Only a substitution
+extends the running context. The last two parameters are empty during
+source replay. An editing session instantiates them with certified results. -/
+inductive DerivationStep (α : Type) (check : Type := Empty) (chain : Type := Empty) where
+  | generic (scope : List String) (src : α)
+  | subst (target : Option String) (input : List Spec) (src : α) (names : Renaming)
+  | checked (judgment : check)
+  | composed (judgment : chain)
+
+namespace DerivationStep
+variable {α : Type}
+
+def source : DerivationStep α → α
+  | .generic _ w | .subst _ _ w _ => w
+  | .checked e | .composed e => nomatch e
+
+def generic? : DerivationStep α → Option (List String × α)
+  | .generic scope w => some (scope,w)
+  | _ => none
+
+def substitution? : DerivationStep α → Option ((Option String × List Spec × α) × Renaming)
+  | .subst target ms w names => some ((target,ms,w),names)
+  | _ => none
+
+variable {C P : Type}
+
+def embed : DerivationStep α → DerivationStep α C P
+  | .generic scope w => .generic scope w
+  | .subst target ms w names => .subst target ms w names
+  | .checked e | .composed e => nomatch e
+
+def premise? : DerivationStep α C P → Option (DerivationStep α)
+  | .generic scope w => some (.generic scope w)
+  | .subst target ms w names => some (.subst target ms w names)
+  | _ => none
+
+@[simp] theorem premise_embed (s : DerivationStep α) :
+    (embed (C := C) (P := P) s).premise? = some s := by
+  cases s with
+  | generic | subst => rfl
+  | checked e | composed e => cases e
+
+end DerivationStep
+
 structure World where
+  /-- Successful global substitutions during elaboration, by owning declaration.
+  A read is not by itself evidence that a body is indispensable. -/
+  unfolds : Std.HashMap String (List String) := {}
   hints : List LambdaHint := []
+  /-- During elaboration all holes, after construction only undischarged
+  obligations. Open assumptions remain in the kernel context. -/
   holes : List Hole := []
   env : Env := {}
   types : List (String × DataDecl × List String) := []
@@ -330,7 +394,18 @@ structure World where
   One text can be read for several cases or types, so there is none once it has
   changed a goal. -/
   rewrites : Std.HashMap Pos (Option String) := {}
+  /-- Premises in replay order. Execution uses only the resulting context. -/
+  history : List (DerivationStep World) := []
   deriving Inhabited
+
+/-- Ordered projections for statements about just one kind of premise. -/
+def World.substitutions (w : World) := w.history.filterMap DerivationStep.substitution?
+def World.generics (w : World) := w.history.filterMap DerivationStep.generic?
+
+/-- Release the replay evidence before execution or further substitution. -/
+def World.core (w : World) : World := {w with history := []}
+
+@[simp] theorem World.core_idem (w : World) : w.core.core = w.core := rfl
 
 /-- What a reading of the `rewrite` at `p` did. -/
 def World.rewrote (w : World) (p : Pos) (idle : Option String) : World :=
@@ -338,6 +413,8 @@ def World.rewrote (w : World) (p : Pos) (idle : Option String) : World :=
 
 /-- Take over what `v` found out about places in the source. -/
 def World.learn (w v : World) : World :=
+  let w := v.unfolds.fold (fun (w : World) k ks =>
+    {w with unfolds := w.unfolds.insert k ((w.unfolds.getD k [] ++ ks).eraseDups)}) w
   v.rewrites.fold World.rewrote {w with shorts := v.shorts.fold (·.insert) w.shorts}
 
 abbrev M := StateT World (Except Refusal)
@@ -373,7 +450,7 @@ def readBriefly : Nat → Nat → Val → StateT Nat E Expr
   | n+1,d,v => do
     if (← get) == 0 then throw "too large"
     modify (· - 1)
-    Val.readLayer (fun g t => (Val.eval limit g t : E Val)) (readBriefly n) List.mapM List.mapM d v
+    Val.readLayer (fun g t => (Val.eval limit g t : E Val)) (readBriefly n) d v
 
 /-- The normal form, unless it is large. -/
 def brief (t : Expr) : Option Expr :=
@@ -381,6 +458,23 @@ def brief (t : Expr) : Option Expr :=
   (read.run 20000).toOption.map Prod.fst
 
 def full (t : Expr) : M Expr := return expand (← get).defs t
+
+/-- expand substitutes already expanded definitions in one pass. Log the
+names actually found in the same table, not every free name. -/
+def expansionReads (defs : List (String × Expr)) (t : Expr) :=
+  (namesIn t []).filter fun k => (defs.lookup k).isSome
+
+theorem expansionReads_iff (defs : List (String × Expr)) (t : Expr) (k : String) :
+    k ∈ expansionReads defs t ↔ k ∈ namesIn t [] ∧ ∃ b, defs.lookup k = some b := by
+  simp [expansionReads,Option.isSome_iff_exists]
+
+def expandFor (owner : String) (t : Expr) : M Expr := do
+  let w ← get
+  let reads := expansionReads w.defs t
+  unless owner.isEmpty || reads.isEmpty do
+    set {w with unfolds := w.unfolds.insert owner ((w.unfolds.getD owner [] ++ reads).eraseDups)}
+  return expand w.defs t
+
 
 def isEq (k : String) : Bool := k.startsWith "="
 
@@ -393,18 +487,7 @@ def anyVar (p : Nat → Bool) (t : Expr) : Bool :=
 def uses (i : Nat) : Expr → Bool := anyVar (· == i)
 
 /-- The free variables of a term, as the bits of a number. -/
-def free : Expr → Nat
-  | .var i => 1 <<< i
-  | .univ _ | .global _ => 0
-  | .pi _ _ a t | .lam _ _ a t | .sigma _ _ a t => free a ||| free t >>> 1
-  | .app f x => free f ||| free x
-  | .pack a x y => free a ||| free x ||| free y
-  | .split x m b => free x ||| free m >>> 1 ||| free b >>> 2
-  | .fam _ xs | .intro _ _ xs => all xs
-  | .elim _ _ m bs x => free m ||| all bs ||| free x
-where all : List Expr → Nat
-  | [] => 0
-  | x::xs => free x ||| all xs
+abbrev free := Yuta.Metatheory.footprint
 
 /-- A cheap test that two terms may be equal, before comparing them whole. -/
 def sameHead : Expr → Expr → Bool
@@ -499,7 +582,7 @@ def World.instOf (w : World) (k : String) (ix : List Expr) : Option Inst :=
 
 /-- Whether the types that share a family are told apart by their first index:
 a constructor of one of them never builds another. -/
-def World.sorted (w : World) : Bool := w.insts.all fun i => match UK2.family w.env i.family with
+def World.sorted (w : World) : Bool := w.insts.all fun i => match Yuta.Term.family w.env i.family with
   | .error _ => true
   | .ok f => f.rows.zipIdx.all fun (row,j) => i.ctors.any (·.2 == j) || (i.sort.zip row.result).any fun
     | (.intro _ a [],.intro _ b []) => a != b
@@ -561,12 +644,7 @@ def Numeral.split (c : Numeral) (n : Nat) : List Nat := Id.run do
     n := n / s.getD 1
   return if c.fields.isEmpty then [] else n::out
 
-def usageWord : Mode → String
-  | .pass .linear => "once"
-  | .pass .reuse => "reuse"
-  | .index | .copied => "index"
-  | .pass .erased => "erase"
-  | .pass _ => "ghost"
+def usageWord (m : Grant) : String := if m.marked then "index" else modeName m
 
 /-- The number that `t` is, if its type `i` has numbers. -/
 partial def World.numberOf (w : World) (i : Inst) (t : Expr) : Option Nat := do
@@ -786,12 +864,40 @@ partial def unsettled (w : World) : Expr → Bool
   | .elim _ _ m bs x => (m::x::bs).any (unsettled w)
   | _ => false
 
+/-- The type of a term that has one, read off its shape. Nothing is checked
+here: the kernel does that, once, when the declaration is finished. `unfold` puts
+the definitions in their places. -/
+partial def readType (d : Yuta.Term.Env) (unfold : Expr → M Expr) (g : Ctx) (t : Expr) : M Expr := do
+  let read := fun g t => do normal (← unfold (← readType d unfold g t))
+  match t with
+  | .var i => match g[i]? with
+    | some b => return lift (i+1) b.ty
+    | none => throw (.said "unbound index")
+  | .global k => match d.globals.find? (·.name == k) with
+    | some e => return e.binding.ty
+    | none => throw (.said "unknown global")
+  | .univ l => return .univ (l+1)
+  | .pi _ b a e | .sigma b _ a e => return .univ (max (← sortLevel (← read g a)) (← sortLevel (← read (⟨b,a⟩::g) e)))
+  | .lam k b a e => return .pi k b a (← readType d unfold (⟨b,a⟩::g) e)
+  | .app f x => do
+    let .pi _ _ _ e ← read g f | throw (.said "expected pi")
+    return subst [x] e
+  | .pack s _ _ => return s
+  | .split x m _ => return subst [x] m
+  | .fam .. => return .univ 0
+  | .intro k j xs => do
+    let some row := (← family d k).rows[j]? | throw (.said "invalid constructor")
+    return .fam k (row.result.map (subst xs.reverse))
+  | .elim _ _ m _ x => do
+    let .fam _ ix ← read g x | throw (.said "expected family")
+    return apps m (ix ++ [x])
+
 def typeOf (s : Scope) (t : Expr) : M Expr := do
   let w ← get
-  normal (← full (← readType w.env (expand w.defs) s.ctx t))
+  normal (← expandFor s.owner (← readType w.env (expandFor s.owner) s.ctx t))
 
 /-- Whether a term names a constant with property `p`. -/
-def anyGlobal : (String → Bool) → Expr → Bool := UK3.mentions
+def anyGlobal : (String → Bool) → Expr → Bool := Yuta.Metatheory.mentions
 
 /-- Laws that only other laws may use. Their mode is `index`: nothing counted
 the uses in their proofs, or in the proof that will fill the hole. -/
@@ -809,7 +915,7 @@ def World.silent (w : World) : Expr → Bool
 so it would answer otherwise with another proof. A type in it may name any law:
 nothing computes with it. -/
 def World.telling (w : World) (what : String) (t : Expr) : Option String :=
-  let t := OneContext.Many.erase t
+  let t := Yuta.Admission.Many.erase t
   let found := w.env.globals.find? fun g =>
     (w.fns.lookup (g.name.splitOn "[").head!).any (·.decl.law) && anyGlobal (· == g.name) t && !w.silent g.binding.ty
   found.map fun g => s!"{what} uses the law {short g.name}, which gives a value: another proof could give another one. Only an equation can be used from a law; write {short g.name} with fn to use what it gives"

@@ -1,64 +1,73 @@
+import Yuta.Kernel.SlotCode
 import research.Closure.Cut
 import research.Closure.Cycles
 namespace Yuta.Closure.Separation
-open UK2 UK3 OneContext Cut
-open YutaUsage (Mode Fits)
+open Yuta.Term Yuta.Metatheory Yuta.Admission Cut
+open YutaUsage (Grant Fits)
 
 def d : Fams := { sig := {} }
-def input : Item := ⟨.pass .reuse,.univ 1,none⟩
+def input : Item := ⟨.reuse,.univ 1,none⟩
 abbrev s := scope [input]
 
 theorem formed : Built d [input] := by
-  apply Built.cons .nil
-  exact ⟨⟨2,.univ⟩,⟨_,.univ⟩,fun _ h => by cases h⟩
+  apply BuiltWith.cons .nil
+  exact ⟨⟨2,.univ⟩,⟨_,.useUniv⟩,fun _ h => by cases h⟩
 
-def drop (b : Mode) := call .many b (.univ 1) (.univ 0) (.var 0)
-def cost (b : Mode) := plus (times b.weight (delta 0)) (tail UK3.zero)
-def accepts (b : Mode) := ∃ u, Holds (.ok d s (drop b) (.univ 1) u)
+def drop (b : Grant) := call .many b (.univ 1) (.univ 0) (.var 0)
+def cost (b : Grant) := chargeArg (delta 0) b.weight (tail Yuta.Metatheory.zero)
+def accepts (b : Grant) := ∃ u, Holds (.ok d s (drop b) (.univ 1) u)
 
-theorem sameStep (b : Mode) : Holds (.step (drop b) (.univ 0)) := by
-  have p : Holds (.step (drop b) (UK2.subst [.var 0] (.univ 0))) := build (.step_fire .fn)
-  simpa [UK2.subst,mapVars] using p
+theorem sameStep (b : Grant) : Holds (.step (drop b) (.univ 0)) := by
+  have p : Holds (.step (drop b) (Yuta.Term.subst [.var 0] (.univ 0))) := build (.step_fire .fn)
+  simpa [Yuta.Term.subst,mapVars] using p
 
-theorem paid (b : Mode) (free : Fits b 0) (ordinary : b ≠ .copied) :
-    Holds (.ok d s (drop b) (.univ 1) (cost b)) := by
-  have j : Param.Types d.sig s.ctx (s.at_ (.var 0)) (s.at_ (.univ 1)) := by
-    have h := Param.Types.var (d := d.sig) (g := s.ctx) (i := 0)
-      (b := ⟨.pass .reuse,.univ 1⟩) rfl
-    simpa [Scope.at_,scope,Scope.add,Scope.bind,input,place,up,lift,mapVars] using h
-  apply acceptance.mpr
-  refine ⟨?_,?_,?_⟩
-  · simp only [drop,call,Scope.at_,place]
-    exact .univ
-  · refine .redex ?_ ⟨2,.univ⟩ j (fun e => (ordinary e).elim)
-      .univ (.var (by decide)) .univ (fun _ => free)
-    intro _
-    exact ⟨_,.refl,by simp [Scope.at_,place,copies]⟩
-  · change Param.Budget [⟨.pass .reuse,.univ 0⟩] _
-    rintro (_|i) c e
-    · cases e
-      cases b with
-      | index | copied => decide
-      | pass m => cases m <;> decide
-    · simp at e
+theorem inputType : Yuta.Typing.Types d.sig s.ctx (.var 0) (.univ 1) := by
+  have h := Yuta.Typing.Derivation.var (resolve := Yuta.Typing.Selected) (conversion := true) (d := d.sig) (g := s.ctx) (i := 0)
+    (b := ⟨.reuse,.univ 1⟩) rfl
+  simpa [lift,mapVars] using h
 
-theorem unique {b u} (p : Holds (.ok d s (drop b) (.univ 1) u)) :
-    Fits b 0 ∧ u = cost b := by
-  have a := (acceptance.mp p).admit
-  unfold drop call at a
-  cases a with
-  | app h => cases h
-  | redex _ _ _ _ _ v w fit =>
-    cases v
-    cases w
-    exact ⟨fit rfl,rfl⟩
+theorem singletonBudget {m : Grant} {u : Uses} (cap : Fits m (u 0)) :
+    Yuta.Typing.Budget [⟨m,.univ 0⟩] u := by
+  rintro (_|i) k h
+  · cases h; exact cap
+  · simp at h
+
+theorem inputBudget (u : Uses) : Yuta.Typing.Budget s.frame u :=
+  singletonBudget (m := .reuse) (u := u)
+    (Usage.fits_iff.mpr fun c => (Usage.small_iff ..).mpr (.inr (by cases c using Fin.cases <;> rfl)))
+
+theorem placedDrop (b : Grant) : s.at_ (drop b) = .univ 0 := by
+  simp only [drop,call,Scope.at_,place]
+
+/-- Discarding the input fixes the bill and tests two independent obligations.
+The input is reusable but it has no copied-slot mark. -/
+theorem drop_iff {b u} : Holds (.ok d s (drop b) (.univ 1) u) ↔
+    Fits b 0 ∧ b ≠ .copied ∧ u = cost b := by
+  constructor
+  · intro p
+    obtain ⟨_,_,_,_,give,_,⟨_,_,arg,bod,fit,rfl⟩,_⟩ := Cut.visible.mp p
+    cases arg
+    cases bod
+    refine ⟨fit,fun e => ?_,rfl⟩
+    obtain ⟨n,h,k⟩ := give e
+    have step : Star (.var 0) n := h
+    rw [← Compute.starSettled step (by rw [Compute.settled]),copies] at k
+    cases k
+  · rintro ⟨free,ordinary,rfl⟩
+    apply Cut.visible.mpr
+    refine ⟨.univ,?_,⟨2,.univ⟩,inputType,fun e => (ordinary e).elim,⟨_,.useUniv⟩,
+      ⟨_,_,.useVar (by decide),.useUniv,free,rfl⟩,inputBudget _⟩
+    exact fun _ => ⟨_,.refl,by simp [Scope.at_,place,copies]⟩
+
+theorem paid (b : Grant) (free : Fits b 0) (ordinary : b ≠ .copied) :
+    Holds (.ok d s (drop b) (.univ 1) (cost b)) := drop_iff.mpr ⟨free,ordinary,rfl⟩
 
 theorem difference :
-    accepts .index ∧ accepts (.pass .reuse) ∧ ¬ accepts (.pass .linear) ∧
-    cost .index ≠ cost (.pass .reuse) := by
+    accepts .index ∧ accepts (.reuse) ∧ ¬ accepts (.linear) ∧
+    cost .index ≠ cost (.reuse) := by
   refine ⟨⟨_,paid _ (by decide) (by decide)⟩,⟨_,paid _ (by decide) (by decide)⟩,?_,?_⟩
   · rintro ⟨u,h⟩
-    exact (by decide : ¬ Fits (.pass .linear) 0) (unique h).1
+    exact (by decide : ¬ Fits (.linear) 0) (drop_iff.mp h).1
   · intro e
     have p := congrArg (fun u : Uses => (u 0).get 0) e
     cases p
@@ -70,10 +79,21 @@ theorem noBill :
       Holds (.ok d s (drop b) (.univ 1) (f (s.at_ (drop b)) (.univ 1))) := by
   rintro ⟨f,h⟩
   obtain ⟨p,q,_,ne⟩ := difference
-  have eq (b : Mode) : s.at_ (drop b) = .univ 0 := by
-    simp only [drop,call,Scope.at_,place]
-  have l := (unique (h _ p)).2
-  have r := (unique (h _ q)).2
-  rw [eq] at l r
+  have l := (drop_iff.mp (h _ p)).2.2
+  have r := (drop_iff.mp (h _ q)).2.2
+  rw [placedDrop] at l r
   exact ne (l.symm.trans r)
 end Yuta.Closure.Separation
+
+namespace Yuta.Origin.History
+open Yuta.Term Yuta.Metatheory Yuta.Admission YutaUsage Yuta.Closure.Separation
+open Surface.Machine (Generates)
+theorem identical {A : Type} (op : Surface.Machine.Emission.Ops A)
+    (live : List Bool) (m : Grant) :
+    Generates op d.sig s live (drop m) (op.beta op.empty op.empty) := by
+  have e := Generates.redex (o := op) (d := d.sig) (s := s) (l := live)
+    (k := .many) (b := m) (a := .univ 1) (e := .univ 0) (x := .var 0)
+    .univ .slot
+  simpa [drop,Yuta.Closure.Cut.call,Surface.Machine.betaDemand,Surface.Machine.free] using e
+
+end Yuta.Origin.History

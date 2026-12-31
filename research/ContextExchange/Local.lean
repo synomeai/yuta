@@ -51,13 +51,30 @@ theorem positive : Mono (Layer M N a b) := by
 
 abbrev Generated := Least (Layer M N a b)
 def Agree (p : Pairing M N) := M.view p.1 p.2.1 = N.view p.1 p.2.2
-def Compatible := ∃ P, Closed (Layer M N a b) P ∧ ∀ p, P p → Agree M N p
+def Safe (P : Rel M N) := Closed (Layer M N a b) P ∧ ∀ p, P p → Agree M N p
+def Compatible := ∃ P, Safe M N a b P
 
 theorem generate {i} (t : Client S V i) :
     Generated M N a b ⟨i,eval M a t,eval N b t⟩ := by
   induction t with
   | input x => exact close _ (positive M N a b) (.input x)
   | call o args ih => exact close _ (positive M N a b) (.call o _ _ ih)
+
+/-- Each call has finitely many arguments, even when the sorts are infinite. -/
+private theorem assemble {n : Nat} {X : Fin n → Type} {P : ∀ i, X i → Prop}
+    (h : ∀ i, ∃ x, P i x) : ∃ f : ∀ i, X i, ∀ i, P i (f i) := by
+  induction n with
+  | zero => exact ⟨fun i => Fin.elim0 i,fun i => Fin.elim0 i⟩
+  | succ n ih =>
+    obtain ⟨x,hx⟩ := h ⟨0,Nat.zero_lt_succ n⟩
+    obtain ⟨f,hf⟩ := ih (X := fun i => X i.succ) (P := fun i => P i.succ) (fun i => h i.succ)
+    let args : ∀ i, X i
+      | ⟨0,_⟩ => x
+      | ⟨j+1,hj⟩ => f ⟨j,Nat.lt_of_succ_lt_succ hj⟩
+    refine ⟨args,?_⟩
+    rintro ⟨_|j,hj⟩
+    · exact hx
+    · exact hf ⟨j,Nat.lt_of_succ_lt_succ hj⟩
 
 theorem witness {p} (h : Generated M N a b p) :
     ∃ t : Client S V p.1, eval M a t = p.2.1 ∧ eval N b t = p.2.2 := by
@@ -66,12 +83,12 @@ theorem witness {p} (h : Generated M N a b p) :
   cases r with
   | input x => exact ⟨.input x,rfl,rfl⟩
   | call o x y z =>
-    let ts := fun j => Classical.choose (z j)
+    obtain ⟨ts,ht⟩ := assemble z
     refine ⟨.call o ts,?_,?_⟩
     · rw [eval]
-      exact congrArg (M.run o) (funext fun j => (Classical.choose_spec (z j)).1)
+      exact congrArg (M.run o) (funext fun j => (ht j).1)
     · rw [eval]
-      exact congrArg (N.run o) (funext fun j => (Classical.choose_spec (z j)).2)
+      exact congrArg (N.run o) (funext fun j => (ht j).2)
 
 theorem leastTest : Compatible M N a b ↔ ∀ p, Generated M N a b p → Agree M N p := by
   constructor
@@ -79,17 +96,20 @@ theorem leastTest : Compatible M N a b ↔ ∀ p, Generated M N a b p → Agree 
     exact ok p (h P c)
   · exact fun h => ⟨_,close _ (positive M N a b),h⟩
 
+/-- A concrete client generates its pair directly. No choice of witnesses is needed. -/
+theorem Compatible.observe {M N : Model S} {a : Env M V} {b : Env N V}
+    (h : Compatible M N a b) {i} (t : Client S V i) :
+    M.view i (eval M a t) = N.view i (eval N b t) :=
+  (leastTest M N a b).mp h _ (generate M N a b t)
+
 theorem local_iff : Compatible M N a b ↔ profile M a = profile N b := by
-  rw [leastTest]
-  constructor
-  · intro ok
-    funext i t
-    exact ok _ (generate M N a b t)
-  · intro eq p h
-    obtain ⟨t,l,r⟩ := witness M N a b h
-    unfold Agree
-    rw [← l,← r]
-    exact congrFun (congrFun eq p.1) t
+  refine ⟨fun h => funext fun _ => funext fun t => h.observe t,fun eq => ?_⟩
+  apply (leastTest M N a b).mpr
+  intro p h
+  obtain ⟨t,l,r⟩ := witness M N a b h
+  unfold Agree
+  rw [← l,← r]
+  exact congrFun (congrFun eq p.1) t
 
 /-- This is inclusion of images in a common space, even for distinct carriers. -/
 def Included (V : S.I → Type) :=
@@ -97,6 +117,21 @@ def Included (V : S.I → Type) :=
 
 def diag (M : Model S) : Env M M.X := fun _ x => x
 def Exchange := ∃ f : Env N M.X, Compatible M N (diag M) f
+
+/-- An operation-preserving map suffices for compatibility. Arbitrary
+compatible maps need only preserve observations, not the underlying values. -/
+theorem Compatible.ofHom {M N : Model S} {f : Env N M.X}
+    (read : ∀ i x, M.view i x = N.view i (f i x))
+    (run : ∀ {k} {d : Fin k → S.I} {i} (o : S.Op d i) (x : ∀ j, M.X (d j)),
+      f i (M.run o x) = N.run o (fun j => f (d j) (x j))) :
+    Compatible M N (diag M) f := by
+  refine ⟨fun p => f p.1 p.2.1 = p.2.2,?_,?_⟩
+  · intro p h
+    cases h with
+    | input => rfl
+    | call o x y e => exact (run o x).trans (congrArg (N.run o) (funext e))
+  · rintro ⟨i,x,y⟩ h
+    exact (read i x).trans (congrArg (N.view i) h)
 
 theorem reuse {f : Env N M.X} (ok : Compatible M N (diag M) f) :
     Compatible M N a (fun i x => f i (a i x)) := by
@@ -107,19 +142,19 @@ theorem reuse {f : Env N M.X} (ok : Compatible M N (diag M) f) :
   | input x => exact c (.input (a _ x))
   | call o x y z => exact c (.call o x y z)
 
-theorem universal : Exchange M N ↔ Included M N M.X := by
-  constructor
-  · rintro ⟨f,h⟩ _ ⟨e,rfl⟩
-    exact ⟨_,((local_iff _ _ _ _).mp (reuse M N e h)).symm⟩
-  · intro h
-    obtain ⟨f,e⟩ := h _ ⟨diag M,rfl⟩
-    exact ⟨f,(local_iff _ _ _ _).mpr e.symm⟩
+theorem Exchange.included {M N : Model S} (h : Exchange M N) (W : S.I → Type) :
+    Included M N W := by
+  obtain ⟨f,h⟩ := h
+  rintro _ ⟨e,rfl⟩
+  exact ⟨_,((local_iff _ _ _ _).mp (reuse M N e h)).symm⟩
 
-theorem every : Exchange M N ↔ ∀ W : S.I → Type, Included M N W := by
-  constructor
-  · rintro ⟨f,h⟩ W _ ⟨e,rfl⟩
-    exact ⟨_,((local_iff _ _ _ _).mp (reuse M N e h)).symm⟩
-  · exact fun h => (universal M N).mpr (h M.X)
+theorem universal : Exchange M N ↔ Included M N M.X := by
+  refine ⟨fun h => h.included _,fun h => ?_⟩
+  obtain ⟨f,e⟩ := h _ ⟨diag M,rfl⟩
+  exact ⟨f,(local_iff _ _ _ _).mpr e.symm⟩
+
+theorem every : Exchange M N ↔ ∀ W : S.I → Type, Included M N W :=
+  ⟨Exchange.included,fun h => (universal M N).mpr (h M.X)⟩
 
 theorem compose {f : Env N M.X} {g : Env K N.X}
     (l : Compatible M N (diag M) f) (r : Compatible N K (diag N) g) :

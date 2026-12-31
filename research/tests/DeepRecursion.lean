@@ -1,19 +1,19 @@
-import research.kernel.UK2.Request
+import research.ReductionRequest
 /-! Recursion that may use the result at every smaller part, written with the
 kernel's direct recursion alone. The results are kept in `below`, a type that a
 match computes. While the part is a variable that match waits, and a waiting
 type may not be copied; but a function that may be called many times always may,
 so the results are passed as `held`. -/
 namespace DeepRecursion
-open UK2 UK2.Expr
-open YutaUsage (Mode Calls)
+open Yuta.Term Yuta.Term.Expr
+open YutaUsage (Grant Calls)
 
 /-- Terms under `n` binders; a variable remembers its level. -/
 abbrev H := Nat → Expr
-def reuse := Mode.pass .reuse
+def reuse := Grant.reuse
 def vr (l : Nat) : H := fun n => .var (n-1-l)
-def lam' (k : Calls) (b : Mode) (a : H) (e : H → H) : H := fun n => .lam k b (a n) (e (vr n) (n+1))
-def pi' (k : Calls) (b : Mode) (a : H) (e : H → H) : H := fun n => .pi k b (a n) (e (vr n) (n+1))
+def lam' (k : Calls) (b : Grant) (a : H) (e : H → H) : H := fun n => .lam k b (a n) (e (vr n) (n+1))
+def pi' (k : Calls) (b : Grant) (a : H) (e : H → H) : H := fun n => .pi k b (a n) (e (vr n) (n+1))
 def ap (f : H) (xs : List H) : H := fun n => apps (f n) (xs.map (· n))
 def fam' (k : String) (xs : List H := []) : H := fun n => .fam k (xs.map (· n))
 def con (k : String) (j : Nat) (xs : List H := []) : H := fun n => .intro k j (xs.map (· n))

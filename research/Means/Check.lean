@@ -1,6 +1,6 @@
 import Yuta.Surface.Compare
 open Surface
-def read (file : String) : IO (List Surface.Module) := do
+def read (file : String) : IO (List Surface.Spec) := do
   IO.ofExcept (parse file (← IO.FS.readFile file))
 
 def main (args : List String) : IO Unit := do
@@ -9,10 +9,10 @@ def main (args : List String) : IO Unit := do
   let right ← read b
   let model := (← files.mapM read).flatten
   let mine := (model.map fun m => {m with items := m.items.filter fun | .fn d => !d.law | _ => true}).filter fun m =>
-    m.role == .impl || m.items.any fun i => !(i matches .use ..)
+    m.of.isSome || m.items.any fun i => !(i matches .use ..)
   let r ← IO.ofExcept (certify build (left ++ model))
   let s ← IO.ofExcept (build (right ++ mine))
-  let (x,y) := (r.val.world,s.world)
+  let (x,y) := (r.val,s)
   let (here,there) := (meant (left ++ model),meant (right ++ mine))
   let old := mine.all fun m => m.items.all fun i => i matches .use .. ||
     match here.lookup (m.name ++ "." ++ i.name),there.lookup (m.name ++ "." ++ i.name) with

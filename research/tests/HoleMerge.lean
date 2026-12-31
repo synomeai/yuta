@@ -1,13 +1,13 @@
 import research.tests.SignatureSearch
-import research.kernel.UK2.Acceptance
+import research.RequestAcceptance
 
 /-! UK-H15 on kernel terms. Each hole is filled by someone who saw only the
 common open signature: older holes stay unknown, and the filler is checked
 against the type of its own hole. The search then merges all fillers, or
 applies them one at a time in a random order, and checks every state. -/
 namespace HoleMerge
-open UK2 UK3 UK2.Expr SignatureSearch
-open YutaUsage (Mode Calls Fits D Q rank)
+open Yuta.Term Yuta.Metatheory Yuta.Term.Expr SignatureSearch
+open YutaUsage (Grant Calls Fits D Q rank)
 
 inductive Drop where
   /-- Nothing dropped: the statement itself. -/
@@ -44,7 +44,7 @@ structure Tally where
 def single (k : String) (x : Expr) : SigMap := {glob := fun j => if j == k then x else .global j}
 def mentions (k : String) (t : Expr) : Bool := (single k (.univ 7)).act t != t
 
-def atMost (m : Mode) (u : D) : Bool :=
+def atMost (m : Grant) (u : D) : Bool :=
   rank (u.get 0) ≤ rank (m.weight.get 0) && rank (u.get 1) ≤ rank (m.weight.get 1)
 
 def shuffle : List α → G (List α)

@@ -1,4 +1,4 @@
-import research.Ownership
+import Yuta.Ownership.Ownership
 
 /- A sequential reference model. The registry, serialization and the relation
    to actual storage are assumptions. No authority is encoded by a Nat alone. -/

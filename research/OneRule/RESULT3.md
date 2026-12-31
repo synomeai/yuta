@@ -11,15 +11,17 @@
 
 ## 模型
 
-[Claims3.lean](Claims3.lean) で、反例のあった2回目の文から条件を変えたのは `Play.move` だけ。前回の A ↦ A、B ↦ C、C ↦ A は中間版で B の枝が書けず、残したまま移れない。先に実行してから移ることはできる。
+[Versioned.lean](Versioned.lean) の `Play` は、移行先と未処理の仕事に対する条件を受け取る。[Claims3.lean](Claims3.lean) は `FitsAll` を、[反例](Counterexample2.lean) は常に真の条件を使う。`Play.weaken` は条件を緩めても同じ実行ができることを示す。逆に、検査を省いたときの応答を、検査を通るどの経路でも再現できない例がある（`strict`）。
+
+前回の A ↦ A、B ↦ C、C ↦ A は中間版で B の枝が書けず、残したまま移れない。先に実行してから移ることはできる。
 
 - `abstraction` は移行元の `Fits` だけで1回の比較を示す。`split` は同じ既知の値の枝に進む。移行のたびに残りの仕事の `Fits` を取り直すので、次の比較にも使える。
 - `Reached.valid` は次の交換があるときの主張。開始と操作はその交換の `closed` から関係を得て `keeps` の左側を使う。移行直後は直前の交換の `moved` と `keeps` の右側を使う。過去の仕事を移行先で評価し直す必要はない。
-- `span` は `Q` を満たす組を `P` に取り、左右の射影で復元する。空関係も含む。公理依存は `grown` が `propext`、`span` が `propext` と `Quot.sound`。
+- `span` は `Q` を満たす組を `P` に取り、左右の射影で復元する。空関係も含む。各入力での同値を `Rel.congr` で型全体に拡張する。`grown` と `span` はどちらも公理に依存しない。
 
 証明前の[有限探索](search3.py)では、2状態、構成子1→2→3、全27通りのコールバックで、版・述語・関係・移行を固定種723で10万組生成。両交換を満たす133組の全てに中間版で書けない仕事を済ませた履歴があり、104組は中間版の有効状態が1個だった。到達状態と移行あり・なしの状態対を閉包まで調べ、`Valid` 違反も応答差も0。左右各0〜3要素の全689関係も復元できた。
 
-再現はルートで `python3 -B research/OneRule/search3.py`、`LEAN_NUM_THREADS=2 lean -j2 -M1600 research/OneRule/Claims3.lean`。
+再現はルートで `python3 -B research/OneRule/search3.py`、`lake build research.OneRule.Claims3`。
 
 ## 試作
 

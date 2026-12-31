@@ -1,4 +1,4 @@
-import Yuta.Surface.Fast
+import Tests.Host.Fast
 import Yuta.Surface.Closed
 import Yuta.Surface.Choose
 
@@ -23,15 +23,15 @@ def texts : List (String × String) := [
   ("Examples/Outside/Tool.yuta",include_str "../../Examples/Outside/Tool.yuta"),
   ("Examples/Outside/World.yuta",include_str "../../Examples/Outside/World.yuta")]
 
-def own : Err (List Module) := return (← texts.mapM fun (p,t) => parse p t).flatten
+def own : Err (List Spec) := return (← texts.mapM fun (p,t) => parse p t).flatten
 
 /-- A tool with the loop. -/
 structure Connected where
-  own : List Module
-  tool : List Module
+  own : List Spec
+  tool : List Spec
   program : Closed build (own ++ tool)
 
-def connect (tool : List Module) : Err Connected := do
+def connect (tool : List Spec) : Err Connected := do
   let own ← own
   -- The loop supplies only Specs and Libraries, so its prefix stays in place.
   let tool := (← Choose.decided (own ++ tool)).drop own.length
@@ -52,7 +52,7 @@ partial def Data.beq : Data → Data → Bool
 instance : BEq Data := ⟨Data.beq⟩
 
 /-- A declaration of the loop, by the name of the type alone. -/
-def declared (own : List Module) (ty : String) : Err (String × DataDecl) :=
+def declared (own : List Spec) (ty : String) : Err (String × DataDecl) :=
   match own.flatMap fun m => m.items.filterMap fun | .data d => if d.name == ty then some (m.name ++ "." ++ ty,d) else none | _ => none with
   | [x] => .ok x
   | _ => .error s!"the loop has no type {ty}"
@@ -77,7 +77,7 @@ structure Machines where
   getBytes : R → Option ByteArray := fun _ => none
 
 namespace Machines
-variable (m : Machines) (own : List Module)
+variable (m : Machines) (own : List Spec)
 
 def call (f : String) (xs : List m.V) : Err m.V := do xs.foldlM m.apply (← m.fn f)
 
@@ -135,16 +135,16 @@ partial def get (ty : String) (v : m.R) : Err Data := match ty with
 end Machines
 
 /-- The constructors of the loop's types as functions, each checked by the kernel once. -/
-def constructors {all : List Module} (c : Closed build all) (own : List Module) :
+def constructors {all : List Spec} (c : Closed build all) (own : List Spec) :
     Err (List ((String × Nat) × Fed c.world.env.kernel)) := do
   let ds := own.flatMap fun m => m.items.filterMap fun | .data d => some (m.name ++ "." ++ d.name,d) | _ => none
   return (← ds.mapM fun (key,d) => (d.ctors.getD []).zipIdx.mapM fun (k,j) => do
-    let args ← (← fieldTypes k).mapM fun t => do return UK2.Expr.fam (← declared own t).1 []
-    let f := UK2.Expr.intro key j ((List.range args.length).reverse.map .var)
-    return ((key,j),← c.load (args.foldr (.lam .many (.pass .reuse)) f) (args.foldr (.pi .many (.pass .reuse)) (.fam key [])))).flatten
+    let args ← (← fieldTypes k).mapM fun t => do return Yuta.Term.Expr.fam (← declared own t).1 []
+    let f := Yuta.Term.Expr.intro key j ((List.range args.length).reverse.map .var)
+    return ((key,j),← c.load (args.foldr (.lam .many (.reuse)) f) (args.foldr (.pi .many (.reuse)) (.fam key [])))).flatten
 
 /-- The machine of `yuta run`, where each application is proved (`Fed.apply`). -/
-def proved {all : List Module} (c : Closed build all) (made : List ((String × Nat) × Fed c.world.env.kernel)) : Machines where
+def proved {all : List Spec} (c : Closed build all) (made : List ((String × Nat) × Fed c.world.env.kernel)) : Machines where
   V := Fed c.world.env.kernel
   R := Machine.Value
   look := (·.value)
@@ -159,11 +159,11 @@ def proved {all : List Module} (c : Closed build all) (made : List ((String × N
     | _ => .error "not a constructor"
 
 /-- The machine with words and arrays (UK-H48), which has no proof yet, and what it has loaded. -/
-def fast {all : List Module} (c : Closed build all) (s : Fast.Shapes) (m : Fast.Tables) (es : Array Fast.Entry) : Machines where
+def fast {all : List Spec} (c : Closed build all) (s : Fast.Shapes) (m : Fast.Tables) (es : Array Fast.Entry) : Machines where
   V := Fast.Value
   R := Fast.Value
   look := id
-  apply := Fast.enter m UK2.limit
+  apply := Fast.enter m Yuta.Term.limit
   fn key := do
     let some e := c.world.fns.lookup key | throw s!"no function {key}"
     let .done f := e.state | throw s!"{key} is not finished"

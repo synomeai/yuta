@@ -17,12 +17,12 @@ def agree : Nat → Val → Val → Bool
   | _,.proof,.proof => true
   | _,_,_ => false
 
-def declared (all : List Module) (m x : String) : Option DataDecl := do
+def declared (all : List Spec) (m x : String) : Option DataDecl := do
   (← all.find? (·.name == m)).items.findSome? (dataItem x)
 
 /-- Small values of a type, at most `n` constructors deep. `none` when the
 type has values that a finite list cannot stand for. -/
-def samples (all : List Module) (most : Nat) : Nat → Ty → Option (List Val)
+def samples (all : List Spec) (most : Nat) : Nat → Ty → Option (List Val)
   | 0,_ => some []
   | n+1,t => match t with
     | .eq _ x y => match x enough,y enough with
@@ -66,18 +66,18 @@ partial def text : Val → Option String
 def kernel (w : World) (key : String) (types : List TRef) (inputs : List String) : Err String := do
   let some (e : FnEntry) := w.fns.lookup key | throw "unknown"
   let (f,w) ← w.step (demand {} key types)
-  let mut (world,ty,t) := (w,f.ty,UK2.Expr.global f.key)
+  let mut (world,ty,t) := (w,f.ty,Yuta.Term.Expr.global f.key)
   let mods := (w.types.map fun (k,_) => (k.splitOn ".").head!).eraseDups
   for src in inputs do
-    let .pi _ _ a b ← UK2.compute ty | throw "arity"
+    let .pi _ _ a b ← Yuta.Term.compute ty | throw "arity"
     let (x,w') ← world.step (do full (← check {mods := e.scope ++ mods} (← parseTerm src) a))
-    (world,ty,t) := (w',UK2.subst [x] b,.app t x)
+    (world,ty,t) := (w',Yuta.Term.subst [x] b,.app t x)
   -- The source keeps `S(S(0))`, so no value may be shown as a number.
   let types := world.types.map fun (k,d,x) => (k,{d with ctors := d.ctors.map (·.map ({· with adds := none}))},x)
   return {world with readers := none, shapes := [], types}.print [] (← world.env.kernel.read (← world.env.kernel.answer t))
 
 /-- Whether a value belongs to a type. What a function does is not asked. -/
-def member (all : List Module) : Nat → Ty → Val → Bool
+def member (all : List Spec) : Nat → Ty → Val → Bool
   | 0,_,_ => false
   | n+1,t,v => match t,v with
     | .pi ..,_ => true
@@ -110,7 +110,7 @@ structure Tally where
 def Tally.add (a b : Tally) : Tally := ⟨a.same+b.same,a.laws+b.laws,a.skipped++b.skipped,a.wrong++b.wrong⟩
 
 /-- Every small choice of the parameters, with the type that is left. -/
-def calls (all : List Module) (most deep : Nat) : Nat → Ty → Option (List (List Val × Ty))
+def calls (all : List Spec) (most deep : Nat) : Nat → Ty → Option (List (List Val × Ty))
   | 0,t => some [([],t)]
   | k+1,.pi a b => do
     let rows ← (← samples all most deep a).mapM fun v => do
@@ -125,7 +125,7 @@ def pis : Ty → Nat
   | _ => 0
 
 /-- Whether a proposition without parameters is true, where that can be computed. -/
-def true_ (all : List Module) : Nat → Ty → Option Bool
+def true_ (all : List Spec) : Nat → Ty → Option Bool
   | n+1,.eq a x y => match x enough,y enough with
     | some v,some w => if !(member all enough a v && member all enough a w) then some false else if agree enough v v && agree enough w w then some (agree enough v w) else
       let _ := n; none
@@ -134,7 +134,7 @@ def true_ (all : List Module) : Nat → Ty → Option Bool
   | _,_ => none
 
 /-- A plain type of the program, to put in place of a type parameter. -/
-def plain (all : List Module) (home : String) : Option (Ty × TRef) := do
+def plain (all : List Spec) (home : String) : Option (Ty × TRef) := do
   let (m,d) ← (near all all.length [home]).findSome? fun x => do
     let m ← all.find? (·.name == x)
     return (x,← m.items.findSome? fun
@@ -142,7 +142,7 @@ def plain (all : List Module) (home : String) : Option (Ty × TRef) := do
       | _ => none)
   return (.data m d.name [] [],.mk (m ++ "." ++ d.name) [])
 
-def suite (all : List Module) (w : World) (most deep : Nat) : Tally := Id.run do
+def suite (all : List Spec) (w : World) (most deep : Nat) : Tally := Id.run do
   let mut r : Tally := {}
   for m in all do
     for i in m.items do
@@ -174,7 +174,7 @@ def suite (all : List Module) (w : World) (most deep : Nat) : Tally := Id.run do
           | .error e => r := {r with skipped := s!"{key}{inputs}: {e}" :: r.skipped}; break
   return r
 
-def read (paths : List String) : IO (List Module) := do
+def read (paths : List String) : IO (List Spec) := do
   return (← paths.mapM fun p => do IO.ofExcept (parse p (← IO.FS.readFile s!"Examples/{p}.yuta"))).flatten
 
 def programs : List (List String) := [["Words"],["Laws"],["Count"],["Local"],["Nest"],["Large"],["Deep"],["Indexed"],
@@ -184,7 +184,7 @@ def programs : List (List String) := [["Words"],["Laws"],["Count"],["Local"],["N
 
 /-- Equations where one side does not tell the whole type, and a type indexed by
 functions: `At(a)` and `At(b)` are one type, since `a` and `b` compute alike. -/
-def readings : String := "Library Readings { data N { Z; S(N); } data B { T; F; } data P[A] { O; W(A, P[A]); } data Two[A, C] { L(A); R(C); }
+def readings : String := "Spec Readings { data N { Z; S(N); } data B { T; F; } data P[A] { O; W(A, P[A]); } data Two[A, C] { L(A); R(C); }
   data At(index f: N -> N) { Here(index g: N -> N, N): At(g); }
   fn a(x: N): N { x } fn b(y: N): N { y }
   fn move(h: At(a)): At(b) { h } fn there(n: N): At(b) { move(Here(a, n)) }
@@ -198,7 +198,7 @@ def main (args : List String) : IO Unit := do
   let work ← programs.mapM fun ps => return (ps,← IO.asTask do
     let all ← if ps == ["Readings"] then IO.ofExcept (parse "Readings" readings) else read ps
     let b ← IO.ofExcept (build all)
-    return suite (← IO.ofExcept (b.world.written all)) b.world 12 4)
+    return suite (← IO.ofExcept (b.core.written all)) b.core 12 4)
   let mut sum : Tally := {}
   for (ps,t) in work do
     let r ← IO.ofExcept t.get

@@ -1,8 +1,8 @@
 import Yuta.Surface.Transparency.Reading.Forms
 
 namespace Surface.Reread.Reduce
-open UK2 UK3 Judgement
-open _root_.Param (Declared)
+open Yuta.Term Yuta.Metatheory Judgement
+open _root_.Yuta.Typing (Declared)
 variable {D : Language} {θ : SigMap} {v : View} {L : String → Prop} {hs : Hints}
   {p : Pos} {ps : List Surface.Param} {body : Syn}
 

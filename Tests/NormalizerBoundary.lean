@@ -5,11 +5,11 @@ import Yuta.Surface.Main
 -- A proof module importing the legacy evaluator would also pull it into yuta.
 run_cmd do
   let env ← Lean.getEnv
-  unless env.contains ``UK2.computeAt do throwError "missing kernel evaluator"
-  if env.contains `UK2.norm then throwError "Surface imports the legacy normalizer"
+  unless env.contains ``Yuta.Term.computeAt do throwError "missing kernel evaluator"
+  if env.contains `Yuta.Term.norm then throwError "Surface imports the legacy normalizer"
 
 namespace Tests.NormalizerBoundary
-open UK2 Expr
+open Yuta.Term Expr
 
 -- Raw conversion must keep its explicit failure mode. Never retry this term.
 private def delta := lam .once lin (.univ 0) (app (var 0) (var 0))

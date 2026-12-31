@@ -1,4 +1,6 @@
 import Yuta.Surface.Versions
+import Yuta.Surface.Dependencies
+import Yuta.Surface.Choose
 
 /-! ## Exchange of a running state
 
@@ -54,7 +56,7 @@ private def adopt (r : Resolved) : L (Item Name) :=
 
 private def var (x : Name) (ts : List (Syn Name) := []) : Syn Name := .name {} x ts
 private def app (f : Syn Name) (xs : List (Syn Name)) : Syn Name := if xs.isEmpty then f else .call {} f xs
-private def arg (x : Name) (t : Syn Name) (u : Option YutaUsage.Mode := none) : Param Name := .mk {} u x (some t)
+private def arg (x : Name) (t : Syn Name) (u : Option YutaUsage.Grant := none) : Param Name := .mk {} u x (some t)
 private def known (k : String) : Name := .decl [k] (lastName k)
 /-- A declaration of the new Spec. -/
 private def here (x : String) : L Name := return known ((← get).home ++ "." ++ x)
@@ -64,11 +66,11 @@ private def unused (used : List String) (x : String) (tail := "") : String :=
 
 /-- `once` for a resource. A law with such a parameter is used by laws alone,
 so its proof may speak of the state as often as it needs to. -/
-private def usageIn (v : Versions) (t : Syn Name) : Option YutaUsage.Mode :=
+private def usageIn (v : Versions) (t : Syn Name) : Option YutaUsage.Grant :=
   if t matches .arrow .. then none else
   if t.names.any fun x => x.uses.any fun k => v.old.any fun m => m.items.any fun
     | .data d => m.name ++ "." ++ d.name == k && !d.info
-    | _ => false then some (.pass .linear) else none
+    | _ => false then some (.linear) else none
 
 private def shownBy (shown : Array String) : Name → String
   | .bound i => shown[i]?.getD ""
@@ -104,7 +106,7 @@ private def numbered (ts : List (Syn Name)) : List (Syn Name) :=
 
 /-- The declarations of one version that others may use. -/
 private def offered (v : Versions) (new : Bool) : List (String × Item Name) :=
-  let open_ := fun (ms : List Module) => (ms.filter fun m => m.role == .spec || m.role == .library).map (·.name)
+  let open_ := fun (ms : List Spec) => (ms.filter fun m => m.of.isNone).map (·.name)
   let own := fun ms (k : String) => ms.contains ((k.splitOn ".").headD "")
   let rs := if new then v.after.filter fun (k,_) => own (open_ v.new) k || v.same.contains k && own (open_ v.old) k
     else v.before.filter fun (k,_) => own (open_ v.old) k
@@ -234,7 +236,7 @@ private partial def named_ (v : Versions) (quiet : List String) (p : Pos) (e : L
   -- One constructor on both sides, with related fields.
   let lifted := fun (c : String) (fields : List (Param Name)) (result : List Two → List (Syn Name)) (make : Bool → List (Syn Name) → Syn Name) => do
     let (ps,e) ← again
-    let (gs,e') ← pairs v quiet e (fields.zipIdx.map fun (f,i) => (s!"x{i}",some YutaUsage.Mode.index,f))
+    let (gs,e') ← pairs v quiet e (fields.zipIdx.map fun (f,i) => (s!"x{i}",some YutaUsage.Grant.index,f))
     let mine := e'.drop e.length
     let proofs ← (gs.filterMap Prod.snd).mapM fun (_,t) => return arg (← intro_ "") t
     let ends := result e' ++ [make false (mine.map (·.left)),make true (mine.map (·.right))]
@@ -279,7 +281,7 @@ private partial def spanned (t u z : Name) : L (List (Param Name) × Span) := do
 
 /-- Values for the parameters `ps` on both sides: one where the type is the
 same, two related ones otherwise. -/
-private partial def pairs (v : Versions) (quiet : List String) (e : List Two) (ps : List (String × Option YutaUsage.Mode × Param Name)) :
+private partial def pairs (v : Versions) (quiet : List String) (e : List Two) (ps : List (String × Option YutaUsage.Grant × Param Name)) :
     L (List (List (Param Name) × Option (String × Syn Name)) × List Two) := do
   let mut (out,e) := ([],e)
   for (x,u,a) in ps do
@@ -331,44 +333,75 @@ private def said (v : Versions) (new : Bool) (key : String) (is : List (Syn Name
     if let some (others,holds) ← about states d rel key is x then out := out ++ [(original d.name,others,holds)]
   return out
 
-/-- All that the Specs of the old version speak of, except in their laws. A
-program may use any type there, whether or not a function takes it. -/
-private partial def Versions.spoken (v : Versions) : List String :=
-  let rec go (seen : List String) : List String → List String
-    | [] => seen
-    | k::ks => if seen.contains k then go seen ks else match v.before.lookup k with
-      | none | some ⟨.fn {law := true, ..},_⟩ => go seen ks
-      | some r => go (k::seen) (r.item.uses ++ ks)
-  go [] (keysOf (v.old.filter (·.role == .spec)))
+/-- Follow resolved declaration keys, not module imports. Laws carry
+no runtime value and therefore do not introduce observable types. -/
+def Versions.runtimeKeys (v : Versions) : List String :=
+  v.before.filterMap fun (k,r) => match r.item with
+    | .fn {law := true, ..} => none
+    | _ => some k
 
-/-- What a Library offers that may mean something else in the new version. A
-Library is a program over the Specs. If it is another program now, an exchange
-says nothing about its answers, and that has to be said. -/
+def Versions.dependencies (v : Versions) (k : String) : List String :=
+  ((v.before.lookup k).map (·.item.uses)).getD []
+
+def Versions.spoken (v : Versions) : List String :=
+  Names.walk v.dependencies (keysOf v.contracts) v.runtimeKeys
+
+theorem Versions.spoken_iff (v : Versions) (k : String) :
+    k ∈ v.spoken ↔ Names.Reach v.dependencies (keysOf v.contracts) v.runtimeKeys k :=
+  Names.walk_iff ..
+
+/-- A changed client outside the exchange contract has no equivalence
+guarantee. Tell the caller exactly which answers are not covered. -/
 def Versions.uncompared (v : Versions) : List String :=
   let (settled,spoken) := (v.settled,v.spoken)
-  (keysOf (v.old.filter (·.role == .library))).filter fun k => !v.same.contains k && !settled.contains k &&
+  let roots := keysOf v.contracts
+  (keysOf (interface v.old)).filter fun k => !roots.contains k && !v.same.contains k && !settled.contains k &&
     (v.after.lookup (v.moved k)).isSome && (v.before.lookup k).any fun r => match r.item with
       | .fn d => !d.law
       | .data d => !spoken.contains k && !(grown v d.pos k).isOk
       | .use .. => false
 
+def Versions.typeDependencies (v : Versions) (k : String) : List String :=
+  ((v.before.lookup k).map fun (r : Resolved) => (typed r.item).uses).getD []
+
+def Versions.observationTypes (v : Versions) (roots : List String) :=
+  Names.walk v.typeDependencies roots v.runtimeKeys
+
+theorem Versions.observationTypes_iff (v : Versions) (roots : List String) (k : String) :
+    k ∈ v.observationTypes roots ↔ Names.Reach v.typeDependencies roots v.runtimeKeys k :=
+  Names.walk_iff ..
+
 /-- What has to be given to exchange the fillers of the holes in `v.old` for
 those in `v.new` while a state is alive. -/
-def Versions.exchange (v : Versions) : Err Module := do
-  let settled := v.settled
+def Versions.exchangeDraft (v : Versions) (observe : Option (List String) := none) : Err Spec := do
+  -- A caller may observe a derived result without promising equivalence
+  -- of the operations that it calls. Compare that result directly.
+  if let some roots := observe then
+    for k in roots do
+      unless (keysOf (interface v.old)).contains k &&
+          (v.before.lookup k).any (·.item matches .fn {law := false, ..}) do
+        throw s!"expected an observable operation at {k}"
+  let settled := if observe.isSome then [] else v.settled
+  -- Only state crossing the observation's type needs transport. State
+  -- internal to its body is already accounted for by comparing results.
+  let spoken := match observe with
+    | none => v.spoken
+    | some roots => v.observationTypes roots
   let (states,quiet) := sorted v false
   -- What a Spec offers a program: its hidden types, and each function that
   -- could answer otherwise in the new version, whoever wrote its body.
-  let open_ := fun (m : Module) => (itemsOf m).filterMap fun i =>
+  let open_ := fun (m : Spec) => (itemsOf m).filterMap fun i =>
     let key := m.name ++ "." ++ i.name
     let asked := match i with
-      | .data _ => states.contains key
-      | .fn d => !d.law && (isHole i || !settled.contains key)
+      | .data _ => states.contains key && (observe.isNone || spoken.contains key)
+      | .fn d => !d.law && match observe with
+        | some roots => roots.contains key
+        | none => isHole i || !settled.contains key
       | .use .. => false
     if asked && !v.same.contains key then some key else none
-  let specs := v.old.filter fun m => m.role == .spec && !(open_ m).isEmpty
+  let specs := (if observe.isSome then interface v.old else v.contracts).filter fun m => !(open_ m).isEmpty
   let some home := specs.head? | throw "nothing here is filled differently"
-  for k in v.spoken do
+  for k in spoken do
     if let some ⟨.data {pos, ctors := some _, ..},_⟩ := v.before.lookup k then unless v.same.contains k do discard (grown v pos k)
   let go : L (List (Item Name) × List (Item Name)) := do
     let mut moves : List (Item Name) := []
@@ -429,16 +462,73 @@ def Versions.exchange (v : Versions) : Err Module := do
           let (gs,e') ← pairs v quiet e (d.params.map fun a => (shownBy shown a.name,a.usage <|> a.ty.bind (usageIn v),a))
           let mine := e'.drop e.length
           let f := known key
-          let some result ← related v quiet d.pos e' out (app (var f (e.map (·.left))) (mine.map (·.left))) (app (var (f.keys v.moved) (e.map (·.right))) (mine.map (·.right))) | continue
+          let some result ← related v quiet d.pos e' out (app (var f (e.map (·.left))) (mine.map (·.left))) (app (var (f.keys v.moved) (e.map (·.right))) (mine.map (·.right))) | do
+            if observe.isSome then fail d.pos s!"no result relation for {key}"
+            continue
           laws := laws ++ [.fn {pos := d.pos, name := free d.name "_same", law := true, tparams := types, params := ps ++ (← flat gs), out := some result, body := none}]
         | .use .. => pure ()
     return (moves,laws)
   let ((moves,laws),st) ← go.run {home := unused (v.all.map (·.name)) "Exchange"}
   let items := st.made.map (fun (_,d) => Item.data d) ++ moves ++ laws
-  let spec : Module := {pos := home.pos, role := .spec, name := st.home, items := specs.flatMap fun m => [Item.use m.pos m.name,.use m.pos (second m.name)]}
+  let spec : Spec := {pos := home.pos, name := st.home, items := specs.flatMap fun m => [Item.use m.pos m.name,.use m.pos (second m.name)]}
   let blank := fun (i : Item Name) => (Id.run (i.walk (m := Id) (fun _ => "") (fun p _ ts => .name p "" ts) (fun _ => "")) : Item)
   let s := Place.at (v.all ++ [spec]) {spec with items := spec.items ++ items.map blank}
   let s := {s with all := v.all ++ [s.home]}
   return {spec with items := spec.items ++ items.map fun i => (Resolved.apart ⟨i,st.shown⟩).write s}
+
+/-- Try reflexivity only on a closed goal over the two actual versions.
+Keep an explicit proof in the generated contract, so the final joint
+check must still verify it in the presence of any supplied moves. -/
+def Versions.probe (v : Versions) (s : Spec) (f : FnDecl) : List Spec :=
+  let imports := s.items.filter (· matches .use ..)
+  let goal := Item.fn {f with body := some (.name f.pos "refl" [])}
+  oneName (v.all ++ [{s with items := imports ++ [goal]}])
+
+def Versions.automatic (v : Versions) (s : Spec) (env : Env) (f : FnDecl) : Bool :=
+  match env.inputs? (s.name ++ "." ++ f.name) with
+  | none => false
+  | some deps => deps.positions.isEmpty && (certify allAtOnce (v.probe s f)).isOk
+
+theorem Versions.automatic_iff (v : Versions) (s : Spec) (env : Env) (f : FnDecl) :
+    v.automatic s env f = true ↔
+    (∃ d, env.inputs? (s.name ++ "." ++ f.name) = some d ∧ d.positions = []) ∧
+    ∃ b, Approved allAtOnce (v.probe s f) b := by
+  unfold automatic
+  cases env.inputs? (s.name ++ "." ++ f.name) with
+  | none => simp
+  | some d =>
+    simp only [Option.some.injEq, Bool.and_eq_true,List.isEmpty_iff]
+    apply and_congr
+    · exact ⟨fun e => ⟨d,rfl,e⟩,fun ⟨_,eq,h⟩ => eq.symm ▸ h⟩
+    simp only [← certify_iff]
+    cases certify allAtOnce (v.probe s f) <;> simp [Except.isOk] <;> rfl
+
+/-- Even a closed goal needs an actual derivation. Keep the declaration
+and its proof so that the final check sees precisely what was discharged. -/
+def Versions.completeLaw (v : Versions) (s : Spec) (env : Env) (f : FnDecl) : FnDecl :=
+  if v.automatic s env f then {f with body := some (.name f.pos "refl" [])} else f
+
+theorem Versions.remaining_iff (v : Versions) (s : Spec) (env : Env) (f : FnDecl)
+    (hole : f.body = none) :
+    (v.completeLaw s env f).body = none ↔
+    ¬ ((∃ d, env.inputs? (s.name ++ "." ++ f.name) = some d ∧ d.positions = []) ∧
+      ∃ b, Approved allAtOnce (v.probe s f) b) := by
+  rw [← v.automatic_iff]
+  unfold completeLaw
+  split <;> simp_all
+
+/-- A failed probe leaves the original obligation intact. User-supplied
+proofs must be checked even when refl would have worked. -/
+def Versions.exchange (v : Versions) (extra : List Spec := [])
+    (observe : Option (List String) := none) : Err Spec := do
+  let s ← v.exchangeDraft observe
+  let wanted := fun (f : FnDecl) =>
+    f.law && f.body.isNone && (fillersOf extra s.name f.name).isEmpty
+  unless s.items.any (fun | .fn f => wanted f | _ => false) do return s
+  let .ok all := Choose.decided (v.all ++ [s]) | return s
+  let .ok b := allAtOnce (oneName all) | return s
+  return {s with items := s.items.map fun
+    | .fn f => .fn (if wanted f then v.completeLaw s b.core.env f else f)
+    | i => i}
 
 end Surface

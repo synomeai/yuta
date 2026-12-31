@@ -1,0 +1,20 @@
+Spec DeforestCases {
+  data Bit { Off; On; }
+  data List { End; Next(Bit, List); }
+
+  fn flip(x: Bit): Bit { match x { Off => On; On => Off; } }
+  fn change(xs: List): List {
+    match xs { End => End; Next(x,t) => Next(flip(x),change(t)); }
+  }
+  fn xor(x: Bit, y: Bit): Bit { match x { Off => y; On => flip(y); } }
+  fn parity(xs: List): Bit {
+    match xs { End => Off; Next(x,t) => xor(x,parity(t)); }
+  }
+  fn full(xs: List): Bit { parity(change(xs)) }
+  fn head(xs: List): Bit { match xs { End => On; Next(x,t) => x; } }
+  fn short(xs: List): Bit { head(change(xs)) }
+
+  // The intermediate tail escapes. It cannot be replaced by a folded value.
+  fn tail(xs: List): List { match xs { End => End; Next(x,t) => t; } }
+  fn escapes(xs: List): List { tail(change(xs)) }
+}

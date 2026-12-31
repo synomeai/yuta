@@ -1,5 +1,26 @@
 import research.StructuralOrigin.Rigidity
 
+/-- Once zero and two uses together permit every arity, the two
+implications below characterize exactly the unrestricted and linear cases. -/
+theorem Yuta.Arity.criterion_of_unrestricted {A : Nat → Prop} (one : A 1)
+    (free : A 0 → A 2 → ∀ n, A n) :
+    ((∀ n, A n) ∨ (∀ n, A n ↔ n = 1)) ↔
+      ((A 0 → A 2) ∧ (∀ m, 1 < m → A m → A 0)) := by
+  constructor
+  · rintro (a|a)
+    · exact ⟨fun _ => a _,fun _ _ _ => a _⟩
+    · simp only [a]; constructor <;> intros <;> omega
+  · rintro ⟨d,k⟩
+    by_cases z : A 0
+    · exact .inl (free z (d z))
+    right
+    intro n
+    refine ⟨fun e => ?_,by rintro rfl; exact one⟩
+    have le := Nat.le_of_not_lt fun l => z (k n l e)
+    cases n with
+    | zero => exact (z e).elim
+    | succ n => omega
+
 namespace Yuta.Rigidity
 
 structure Forward where
@@ -41,26 +62,20 @@ theorem period (a : Nat) : ∃ p : Nat, ∀ k, F.R a (a+k) ↔ p ∣ k := by
   by_cases h : ∃ k, 0 < k ∧ F.R a (a+k)
   · obtain ⟨k,h⟩ := h
     obtain ⟨p,⟨pos,hp⟩,small⟩ := first (fun i => 0 < i ∧ F.R a (a+i)) k h
-    have again (i) : F.R (a+i) (a+(i+p)) := by
-      rw [show a+(i+p) = a+p+i by omega]
-      exact F.shift hp i
-    refine ⟨p,fun i => ⟨?_,?_⟩⟩
-    · induction i using Nat.strongRecOn with
-      | ind i ih =>
-        intro e
-        by_cases z : i = 0
-        · rw [z]; exact Nat.dvd_zero _
-        have le := small i ⟨by omega,e⟩
-        have b := again (i-p)
-        rw [Nat.sub_add_cancel le] at b
-        have recDvd := ih (i-p) (by omega) (F.eqv.trans e (F.eqv.symm b))
-        simpa only [Nat.sub_add_cancel le] using Nat.dvd_add recDvd (Nat.dvd_refl p)
-    · rintro ⟨n,rfl⟩
+    have repeatAt (i n : Nat) : F.R (a+i) (a+i+p*n) := by
       induction n with
       | zero => exact F.eqv.refl _
       | succ n ih =>
-        rw [Nat.mul_succ]
-        exact F.eqv.trans ih (again _)
+        rw [Nat.mul_succ,← Nat.add_assoc]
+        exact F.eqv.trans ih (by simpa only [Nat.add_assoc,Nat.add_comm,Nat.add_left_comm] using F.shift hp (i+p*n))
+    refine ⟨p,fun i => ⟨fun e => ?_,?_⟩⟩
+    · apply Nat.dvd_iff_mod_eq_zero.mpr
+      have b := repeatAt (i%p) (i/p)
+      rw [Nat.add_assoc,Nat.mod_add_div] at b
+      exact Nat.eq_zero_of_not_pos fun l =>
+        (Nat.not_le_of_lt (Nat.mod_lt i pos)) (small _ ⟨l,F.eqv.trans e (F.eqv.symm b)⟩)
+    · rintro ⟨n,rfl⟩
+      exact repeatAt 0 n
   · refine ⟨0,fun k => ?_⟩
     rw [Nat.zero_dvd]
     exact ⟨fun e => Classical.byContradiction fun ne => h ⟨k,by omega,e⟩,by rintro rfl; exact F.eqv.refl _⟩
@@ -87,23 +102,9 @@ theorem trichotomy :
 
 theorem criterion :
     ((∀ n, F.R 1 n) ∨ (∀ n, F.R 1 n ↔ n = 1)) ↔
-      (∀ n, 1 < n → F.R 1 n → F.R 1 0) := by
-  constructor
-  · rintro (a|b) n l h
-    · exact a _
-    · have := (b n).mp h; omega
-  · intro e
-    by_cases h : F.R 1 0
-    · exact .inl (F.free h)
-    right
-    intro n
-    cases n with
-    | zero => simp [h]
-    | succ n =>
-      exact ⟨fun p => by
-        by_cases z : n = 0
-        · omega
-        · exact False.elim (h (e _ (by omega) p)),by rintro h'; rw [h']; exact F.eqv.refl _⟩
+      (∀ n, 1 < n → F.R 1 n → F.R 1 0) :=
+  (Yuta.Arity.criterion_of_unrestricted (A := F.R 1) (F.eqv.refl _) (fun h _ => F.free h)).trans
+    (and_iff_right fun h => F.free h 2)
 
 def capped : Forward where
   R x y := min x 2 = min y 2

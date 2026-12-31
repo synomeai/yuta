@@ -39,7 +39,7 @@ theorem omitted (d c : Bool) (ne : d ≠ c) :
 /-- Algebraic order: adding more paths can only increase a bill. -/
 def Below (s t : Shape) := ∃ x, add s x = t
 
-private theorem refl (s : Shape) : Below s s := ⟨empty,by
+theorem Below.refl (s : Shape) : Below s s := ⟨empty,by
   unfold add; rw [show rep empty = [] from rfl,List.append_nil,onto]⟩
 
 private theorem antisymm {x y} (p : Below x y) (q : Below y x) : x = y := by
@@ -55,10 +55,10 @@ theorem maximum (p : Port) (s : Shape) :
     rcases p with _|(_|_)|(_|_) <;> simp [ceiling,permits,shape]
   have up (t) (h : permits p t) : Below t (ceiling p) := by
     rcases p with _|(_|_)|(_|_) <;> cases t <;> simp [permits] at h <;>
-      first | exact refl _ | exact ⟨ceiling _,rfl⟩ | exact ⟨hiddenMany,rfl⟩ | exact ⟨other,rfl⟩
+      first | exact Below.refl _ | exact ⟨ceiling _,rfl⟩ | exact ⟨hiddenMany,rfl⟩ | exact ⟨other,rfl⟩
   exact ⟨fun h => antisymm (up _ h.1) (h.2 _ hi),by rintro rfl; exact ⟨hi,up⟩⟩
 
-theorem repeatFromTests (b : Mode) :
+theorem repeatFromTests (b : Grant) :
     canRepeat b ↔ permits (policy b) empty ∧ ∃ s, permits (policy b) s ∧ s ≠ empty := by
   constructor
   · rintro ⟨r,h⟩
@@ -74,7 +74,7 @@ theorem repeatFromTests (b : Mode) :
 /-- A copy mark is independent of every path permission. -/
 theorem mark :
     (∀ w, allows (policy .index) w ↔ allows (policy .copied) w) ∧
-    OneContext.marks [⟨.index,.univ 0⟩] 0 ≠ OneContext.marks [⟨.copied,.univ 0⟩] 0 :=
+    Yuta.Admission.marks [⟨.index,.univ 0⟩] 0 ≠ Yuta.Admission.marks [⟨.copied,.univ 0⟩] 0 :=
   ⟨fun _ => Iff.rfl,by decide⟩
 
 theorem noCollapse :
@@ -82,5 +82,21 @@ theorem noCollapse :
     shape [true,false] = shape [true,true] ∧
     oneLive [true,false] ∧ ¬ oneLive [true,true] := by
   simp [shape,oneLive]
+
+open Yuta.Metatheory in
+/-- A substitution coefficient obtained without reading Grant.weight. -/
+theorem cut (p : Port) (x y : Paths) (b : Grant) (h : policy b = p) :
+    forget (b.weight * measure x + measure y) =
+      shape (plug (rep (ceiling p)) x ++ y) := by
+  rw [merge,scale,(coeff b).1,h,projects,projects,append,subst,onto]
+
+/-- Looking only at the projected path contract cannot choose between
+one surviving path with hidden uses and multiple surviving paths. -/
+theorem nonUnique :
+    mixed ≠ top ∧ forget mixed = forget top ∧
+    (∀ p, permits p (forget mixed) ↔ permits p (forget top)) ∧
+    (∀ s, permits (.free true) s → Below s (forget mixed)) := by
+  refine ⟨?_,rfl,fun _ => Iff.rfl,((maximum (.free true) _).mpr rfl).2⟩
+  exact fun h => absurd (congrArg (fun d : D => d.get 1) h) (by decide)
 
 end Yuta.Origin

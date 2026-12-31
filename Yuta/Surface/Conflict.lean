@@ -11,7 +11,7 @@ until one of them has a type without values. Constructors, functions, laws and
 hypotheses are all used in the same way, as things that take arguments. -/
 namespace Surface
 namespace Conflict
-open UK2 UK2.Expr
+open Yuta.Term Yuta.Term.Expr
 
 /-- A line for people. Its reasons are other lines and laws. -/
 structure Said where
@@ -534,7 +534,7 @@ private partial def search (splits size : Nat) (s : St) : Option Proof × St := 
   return (none,s)
 
 /-- What `Γ` has, seen from the module `m`. Laws outside `allowed` are left out. -/
-def start (w : World) (all : List Module) (m : Module) (never : String) (allowed : String → Bool) (left : Nat) : St := Id.run do
+def start (w : World) (all : List Spec) (m : Spec) (never : String) (allowed : String → Bool) (left : Nat) : St := Id.run do
   let mut makers := []
   for (k,e) in w.fns do
     let .done f := e.state | continue
@@ -619,7 +619,7 @@ end Conflict
 /-- A proof that a Spec contradicts itself, checked like any other. -/
 structure Contradiction where
   /-- The module with the proof stands last. -/
-  program : List Module
+  program : List Spec
   checked : CheckedWorld build program
   /-- Evidence taken from a definition in the checked kernel, including index laws. -/
   refuted : checked.world.env.kernel.ProvesEmpty
@@ -630,14 +630,14 @@ structure Contradiction where
 /-- No implementation can be linked with the checked part to obtain a closed world. -/
 theorem Contradiction.noCompletion (c : Contradiction) :
     ¬ ∃ (i : World) (l : Linking), linkAll c.checked.world i = .ok l ∧
-      OneContext.Whole l.out.env.kernel.module.items := by
+      Yuta.Admission.Whole l.out.env.kernel.module.items := by
   rintro ⟨_,_,linked,whole⟩
   exact linkAllConflict c.refuted linked whole
 
 #print axioms Contradiction.noCompletion
 
 /-- A name that means nothing yet. -/
-private def unused (all : List Module) (x : String) : String :=
+private def unused (all : List Spec) (x : String) : String :=
   let words := all.flatMap fun m => m.name :: m.items.flatMap fun
     | .data d => d.name :: (d.ctors.getD []).map (·.name) ++ d.tparams
     | i => [i.name]
@@ -646,7 +646,7 @@ private def unused (all : List Module) (x : String) : String :=
 /-- Look for a contradiction among what `all` leaves open. `size` bounds the
 terms that laws are used at, `splits` the cases inside each other, and `left`
 the steps. -/
-def contradiction (all : List Module) (splits : Nat := 3) (size : Nat := 3) (left : Nat := 4000) : Err (Option Contradiction) := do
+def contradiction (all : List Spec) (splits : Nat := 3) (size : Nat := 3) (left : Nat := 4000) : Err (Option Contradiction) := do
   let specs := all.filter fun m => m.items.any isHole
   if (openHoles all).isEmpty then return none
   let never := unused all "Never"
@@ -658,12 +658,12 @@ def contradiction (all : List Module) (splits : Nat := 3) (size : Nat := 3) (lef
     let goal : FnDecl := {pos := {}, name := no, law := true, out := some (.name {} never []), body := some body}
     let empty : DataDecl := {pos := {}, name := never, info := true, ctors := some []}
     let items := specs.map (fun m => Item.use {} m.name) ++ [Item.data empty] ++ more.map Item.fn ++ [Item.fn goal]
-    ({pos := {}, role := .library, name := title, items} : Module)
+    ({pos := {}, name := title, items} : Spec)
   let open_ : Syn := .hole {file := "search"} "no"
   let search := fun (more : List FnDecl) (n left : Nat) (allowed : String → Bool) => do
     let ask := asking more open_
     let b ← build (all ++ [ask])
-    return Conflict.search n size (Conflict.start (withGeneric b.world (all ++ [ask]) ask) (all ++ [ask]) ask never allowed left)
+    return Conflict.search n size (Conflict.start (withGeneric b.core (all ++ [ask]) ask) (all ++ [ask]) ask never allowed left)
   let mut more : List FnDecl := []
   let mut answer := none
   -- One budget for all of it.

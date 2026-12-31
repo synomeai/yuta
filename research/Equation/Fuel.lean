@@ -1,6 +1,6 @@
 import Yuta.Surface.Reread
 
-open Surface UK2 Surface.Reread
+open Surface Yuta.Term Surface.Reread
 
 namespace Fuel
 
@@ -128,7 +128,7 @@ def boundary : IO Unit := do
   let b := varAt 1
   let n := Expr.fam "M.N" []
   let z := Expr.intro "M.N" 0 []
-  let idN := Expr.lam .many (.pass .reuse) n (.var 0)
+  let idN := Expr.lam .many (.reuse) n (.var 0)
   let app := Expr.app f z
   let .ok table := Ground.solve [(f,idN),(app,b)] | throw (IO.userError "beta")
   let raw ← IO.ofExcept (compute (.app idN z))
@@ -138,7 +138,7 @@ def boundary : IO Unit := do
     throw (IO.userError "ground congruence")
   IO.println s!"mixed beta: g=id, g(Z)=b, kernel id(Z)=Z, reader b=Z: {left == right}"
   let .ok r := Ground.solve [(.app f app,z)] | throw (IO.userError "nested")
-  let lifted := fun t => Expr.lam .many (.pass .reuse) n (.app (.app (varAt 2) (.var 0)) t)
+  let lifted := fun t => Expr.lam .many (.reuse) n (.app (.app (varAt 2) (.var 0)) t)
   unless canon r (lifted (.app f (.app f app))) == canon r (lifted app) do
     throw (IO.userError "nested under binder")
 
@@ -147,11 +147,11 @@ def check : IO Unit := do
   let src ← IO.FS.readFile file
   let ms ← IO.ofExcept (parse file src)
   let b ← IO.ofExcept (Surface.build ms)
-  let answer ← IO.ofExcept (b.world.run "M.run" [])
+  let answer ← IO.ofExcept (b.core.run "M.run" [])
   unless answer == "Z" do throw (IO.userError answer)
   IO.ofExcept (everything ms b)
   IO.println s!"kernel={answer}, reader=ok"
-  let v : View := {w := b.world, all := ms, mods := ["M"]}
+  let v : View := {w := b.core, all := ms, mods := ["M"]}
   replay v
   stress v
   boundary
@@ -162,10 +162,10 @@ def check : IO Unit := do
   let other ← IO.ofExcept (parse file swapped)
   let alt ← IO.ofExcept (Surface.build other)
   IO.ofExcept (everything other alt)
-  let again ← IO.ofExcept (alt.world.run "M.run" [])
+  let again ← IO.ofExcept (alt.run "M.run" [])
   unless answer == again do throw (IO.userError "reversed order")
   IO.println s!"reversed order checked, kernel={again}"
-  let binary := "Library M {
+  let binary := "Spec M {
     data N { Z; F(N,N); }
     fn test(f:N -> N, a:N, e:f(a) == F(f(f(Z)),f(f(Z)))):N {
       match e { refl => match a { Z => Z; F(l,r) => Z; }; }
@@ -175,10 +175,10 @@ def check : IO Unit := do
   }"
   let bs ← IO.ofExcept (parse "binary" binary)
   let bb ← IO.ofExcept (Surface.build bs)
-  unless (← IO.ofExcept (bb.world.run "M.run" [])) == "Z" do throw (IO.userError "binary")
+  unless (← IO.ofExcept (bb.core.run "M.run" [])) == "Z" do throw (IO.userError "binary")
   IO.ofExcept (everything bs bb)
   IO.println "binary kernel=Z, reader=ok"
-  replay {w := bb.world, all := bs, mods := ["M"]} true
+  replay {w := bb.core, all := bs, mods := ["M"]} true
   for n in [4,8,16,32,64] do bench v 1 n
   for n in [4,6,8,10,12,14] do bench v 2 n
 

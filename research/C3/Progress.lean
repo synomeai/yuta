@@ -1,12 +1,12 @@
 import research.C3.Coverage
 
 namespace Yuta.Computation.Original
-open Surface Reread UK3 Contracts
-open UK2 hiding Val cost
+open Surface Reread Yuta.Metatheory Contracts
+open Yuta.Term hiding Val cost
 open Meaning (Val evalAt applyAt Below)
-open OneContext.Moves (Ev)
-variable {a b : List Module} {m x : String} {ρ : Vars₀} {body : Syn}
-  {P : Spec} {Q : Val → Spec}
+open Yuta.Admission.Moves (Ev)
+variable {a b : List Surface.Spec} {m x : String} {ρ : Meaning.Bindings} {body : Syn}
+  {P : Contracts.Spec} {Q : Val → Contracts.Spec}
 
 /-- The precise obligation of closing over an arbitrary environment. -/
 theorem closure_iff :
@@ -43,7 +43,7 @@ restriction is imposed on the body. -/
 theorem closureAt {s M t k u X B}
     (localProof : ∀ J v y, At s M a J v y X →
       ∃ o, Meaning.Runs a m ((x,v)::ρ) body o ∧
-        At s M a J o (.app t y) (UK2.subst [y] B)) :
+        At s M a J o (.app t y) (Yuta.Term.subst [y] B)) :
     ∀ K, At s M a K (.fn m ρ [x] body) t (.pi k u X B) := by
   intro K
   apply Direct.introFn
@@ -66,7 +66,7 @@ theorem capture {y : String} {v : Val} (ne : y ≠ x) (p : Pos) :
 
 /-- Filling a missing declaration may introduce a value, but must not
 redirect an existing resolution. This concerns the expanded source. -/
-def Extends (a b : List Module) :=
+def Extends (a b : List Surface.Spec) :=
   ∀ home name, Below (Meaning.body a home name) (Meaning.body b home name)
 
 theorem Extends.steps (ext : Extends a b) : ∀ n, (∀ home vars e, Below (evalAt a n home vars e) (evalAt b n home vars e)) ∧
@@ -145,7 +145,7 @@ theorem forward {p q r : Pos} {d : FnDecl} {o : Val}
     exact ⟨n+2,(step n).trans ev⟩
 
 
-def blocked? (a : List Module) (m : String) :
+def blocked? (a : List Surface.Spec) (m : String) :
     Option (Shown (∀ p o, ¬ source a m "use_" p [] o)) := do
   let ⟨miss⟩ ← sure ((Meaning.body a m "get").isNone = true)
   match lookup : Meaning.body a m "use_" with
@@ -164,7 +164,7 @@ def blocked? (a : List Module) (m : String) :
 
 variable {w : World} {r : Root}
 
-def Progress (w : World) (a : List Module) (r : Root) (n : Nat) :=
+def Progress (w : World) (a : List Surface.Spec) (r : Root) (n : Nat) :=
   ∀ A, signature w r = some A → ∀ ws xs,
     Suits w.env.kernel.fams.sig (marksOf (pieces w a)) a ws xs A →
     ws.length = n → ∀ p, ∃ o, source a r.home r.name p ws o
@@ -177,11 +177,11 @@ theorem changeType {s M ws xs A B} (args : Suits s M a ws xs A)
 
 /-- Use the plan for the actual full source. In particular there is no
 replacement of law bodies to obtain a structural plan. -/
-def Scheduled (a : List Module) (plan : Structural.Plan) (r : Root) :=
+def Scheduled (a : List Surface.Spec) (plan : Structural.Plan) (r : Root) :=
   ∃ m d b rank i, Meaning.body a r.home r.name = some (m,d) ∧
     d.body = some b ∧ plan m d.name = some (rank,i)
 
-def scheduled? (a : List Module) (plan : Structural.Plan) (r : Root) :
+def scheduled? (a : List Surface.Spec) (plan : Structural.Plan) (r : Root) :
     Option (Shown (Scheduled a plan r)) :=
   match hb : Meaning.body a r.home r.name with
   | none => none
@@ -189,7 +189,7 @@ def scheduled? (a : List Module) (plan : Structural.Plan) (r : Root) :
     | some b, some (rank,i) => some ⟨m,d,b,rank,i,hb,db,hp⟩
     | _,_ => none
 
-def Preserves (w : World) (a : List Module) (r : Root) (n : Nat) :=
+def Preserves (w : World) (a : List Surface.Spec) (r : Root) (n : Nat) :=
   let d := w.env.kernel
   let marks := marksOf (pieces w a)
   let head := Expr.global r.target
@@ -198,8 +198,7 @@ def Preserves (w : World) (a : List Module) (r : Root) (n : Nat) :=
     ∃ B, ∀ p, ∃ o, source a r.home r.name p ws o ∧
       (∀ K, At d.fams.sig marks a K o (placed d (xs.foldl .app head)) B) ∧
       ∀ ty, Ev (placed d ty) B → d.accepts (xs.foldl .app head) ty = true →
-        Machine.Runs (fun i => Machine.loadAt d.families i d.module.items
-          (d.entry (xs.foldl .app head)))
+        Machine.Runs (fun i => d.loadAt i (xs.foldl .app head))
           (Realizes d marks a (placed d ty) o (placed d (xs.foldl .app head)))
 
 theorem Covered.preserve {n} (c : Covered w a) (member : r ∈ entries w a)
@@ -213,10 +212,10 @@ theorem Covered.preserve {n} (c : Covered w a) (member : r ∈ entries w a)
   obtain ⟨o,ev⟩ := progress _ sig _ _ args len p
   exact ⟨o,ev,rel p o ev⟩
 
-def arity (a : List Module) (r : Root) :=
+def arity (a : List Surface.Spec) (r : Root) :=
   (Meaning.body a r.home r.name).map fun (_,g) => g.params.length
 
-def AllEntries (w : World) (a : List Module) :=
+def AllEntries (w : World) (a : List Surface.Spec) :=
   ∀ r ∈ entries w a, ∃ n, arity a r = some n ∧ Preserves w a r n
 
 def all? {prepare input} (c : CheckedWorld prepare input) :
@@ -249,7 +248,7 @@ def Unconditional (prepare : Builder) :=
   ∀ input (c : CheckedWorld prepare input), ∃ a,
     c.world.written input = .ok a ∧ AllEntries c.world a
 
-theorem notAll {a : List Module} {w : World} {r : Root}
+theorem notAll {a : List Surface.Spec} {w : World} {r : Root}
     (listed : r ∈ entries w a) (empty : arity a r = some 0)
     (stuck : ∀ p o, ¬ source a r.home r.name p [] o) : ¬ AllEntries w a := by
   intro all
@@ -261,7 +260,7 @@ theorem notAll {a : List Module} {w : World} {r : Root}
 
 /-- A positive witness to failure, independent of the structural planner
 and independent of any bound used by an evaluator. -/
-def counter? (prepare : Builder) (input : List Module) (home : String) :
+def counter? (prepare : Builder) (input : List Surface.Spec) (home : String) :
     Option (Shown (¬ Unconditional prepare)) := do
   let .ok checked := Surface.certify prepare input | none
   let c := release checked
@@ -292,7 +291,7 @@ theorem Covered.afterLink (c : Covered w b) (ext : Extends a b)
     ∃ B, source b r.home r.name p ws o ∧
       (∀ K, At d.fams.sig (marksOf (pieces w b)) b K o (placed d t) B) ∧
       ∀ ty, Ev (placed d ty) B → d.accepts t ty = true →
-        Machine.Runs (fun i => Machine.loadAt d.families i d.module.items (d.entry t))
+        Machine.Runs (fun i => d.loadAt i t)
           (Realizes d (marksOf (pieces w b)) b (placed d ty) o (placed d t)) := by
   obtain ⟨_,eq,calls⟩ := c.allCalls member
   cases Option.some.inj (sig.symm.trans eq)

@@ -2,7 +2,7 @@
 
 ## 結論
 
-両方の `similarTells` は元の主張のまま証明できた。通常のCLIで試した20本のうち、旧版が監視上限に達した4本と、1行修正で新たに上限に達した10本を含め、最終版は全て受理した。指定の試験も全て成功した。最大RSSは `time -l` の制限により `wait4` で別に測定した。
+調査時の両方の `similarTells` は元の主張のまま証明できた。通常のCLIで試した20本のうち、旧版が監視上限に達した4本と、1行修正で新たに上限に達した10本を含め、最終版は全て受理した。指定の試験も全て成功した。最大RSSは `time -l` の制限により `wait4` で別に測定した。
 
 ### 証明着手前の判断
 
@@ -94,19 +94,19 @@ Library Main {
 
 - もとの再帰を `similarBy tryParts` とし、弱頭部への簡約後に `if tryParts a b then parts … else pure false` を使う。展開する名前の順序、深さの減らし方、`tick`、`compute` は変えていない。
 - `similar` は `retry` で、最初に `fun x y => blocks x == blocks y`、失敗時のみ `fun _ _ => true` を選ぶ。入れ子の比較の中で再試行しない。返す残り歩数は最後に実行した探索のもの。
-- `Tells.guard` は既存の `Tells.ite` と `Tells.pureFalse` から、任意の条件 c と命題 P について `Tells x P → Tells (if c then x else pure false) P` を導く。どちらの帰納証明でも `(partsTells ih _ _).guard` を渡すだけでよい。条件が成立する理由は不要。
+- `Tells.guard` は既存の `Tells.ite` と `Tells.pureFalse` から、任意の条件 c と命題 P について `Tells x P → Tells (if c then x else pure false) P` を導く。共通の帰納証明で `(partsTells ih _ _).guard` を渡すだけでよい。条件が成立する理由は不要。
 - `retry_true` は任意の初期歩数 s で `(retry x y s).1 = true ↔ (x s).1 = true ∨ (y s).1 = true` を示す。したがって、元の部分比較か条件版のいずれかが成功する組は、合成後も成功する。これは計算結果についての定理で、実行機のメモリや時間の保証ではない。
-- `Tells.retry` はこの選言を消去する。それぞれの `similarByTells` が任意の探索条件について `Same` と `Agree` を示すので、両 `similarTells` は元の型のまま `.retry` で2つの証明を合わせられる。
+- `Tells.retry` はこの選言を消去する。現在は `Names.similarTellsOf` が任意の探索条件に対する証明を `.retry` で合わせる。弱頭部の簡約と名前の展開は `Names.weakOf` と `Names.revealOf` を共有する。Kernel は `Reads` から `Same` を、Surface は `BodyAgreement` から `Agree` を導く。
 
 `import Yuta.Surface.Agreement` に続けて各名に `#print axioms` を実行した。
 
 ```text
-'UK3.Names.Tells.guard' depends on axioms: [propext]
-'UK3.Names.retry_true' depends on axioms: [propext]
-'UK3.Names.Tells.retry' depends on axioms: [propext]
-'UK3.Names.similarTells' depends on axioms: [propext, Classical.choice, Quot.sound]
-'Surface.Reread.similarTells' depends on axioms: [propext, Classical.choice, Quot.sound]
-'UK3.Names.equalAgrees' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Yuta.Metatheory.Names.Tells.guard' depends on axioms: [propext]
+'Yuta.Metatheory.Names.retry_true' depends on axioms: [propext]
+'Yuta.Metatheory.Names.Tells.retry' depends on axioms: [propext]
+'Yuta.Metatheory.Names.similarTells' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Surface.Reread.similarAgrees' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Yuta.Metatheory.Names.equalAgrees' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Surface.Reread.equalSame' depends on axioms: [propext, Classical.choice, Quot.sound]
 ```
 
@@ -166,7 +166,7 @@ lean --run research/Similar/Reread.lean 24
 
 ## 変更ファイルと残る点
 
-- `Yuta/Kernel/UK3/Similar.lean`（比較と共通補題、カーネルの証明）
+- `Yuta/Kernel/Similar.lean`（比較と共通補題、カーネルの証明）
 - `Yuta/Surface/Agreement.lean`（再読の証明）
 - `Tests/Similar.lean`（回帰試験）
 - `research/Similar/compare.py`（監視付きのCLI比較とソース生成）

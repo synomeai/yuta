@@ -1,15 +1,15 @@
 import research.C3.Boundary
 
 namespace Yuta.Computation.Original
-open Surface Reread UK3 Contracts
-open UK2 hiding Val cost
+open Surface Reread Yuta.Metatheory Contracts
+open Yuta.Term hiding Val cost
 open Meaning (Val evalAt applyAt)
-open OneContext.Moves (Ev)
+open Yuta.Admission.Moves (Ev)
 
-variable {a : List Module} {ws : List Val} {f : Val} {R : Spec}
+variable {a : List Surface.Spec} {ws : List Val} {f : Val} {R : Contracts.Spec}
 
 /-- The exact demand made by a finite spine of applications. -/
-def demand (a : List Module) : List Val → Spec → Spec
+def demand (a : List Surface.Spec) : List Val → Contracts.Spec → Contracts.Spec
   | [],R => R
   | x::xs,R => Arrow a (AtValue x) (fun _ => demand a xs R)
 
@@ -57,7 +57,7 @@ theorem Covered.exactDemand {w r} (c : Covered w a) (member : r ∈ entries w a)
     demand a ws R f ↔ ∃ B o, source a r.home r.name p ws o ∧ R o ∧
       (∀ K, At d.fams.sig (marksOf (pieces w a)) a K o (placed d t) B) ∧
       ∀ ty, Ev (placed d ty) B → d.accepts t ty = true →
-        Machine.Runs (fun i => Machine.loadAt d.families i d.module.items (d.entry t))
+        Machine.Runs (fun i => d.loadAt i t)
           (Realizes d (marksOf (pieces w a)) a (placed d ty) o (placed d t)) := by
   constructor
   · intro live
@@ -70,18 +70,18 @@ theorem Covered.exactDemand {w r} (c : Covered w a) (member : r ∈ entries w a)
 applications are required to satisfy the client's contract only *after*
 filling. Neither the results of applications nor a Coverage certificate
 are inputs. The comparison uses the linked source, including law erasure. -/
-theorem acceptedClient {all ms : List Module} {b : Built} (H : Tables)
-    (written : b.world.written all = .ok ms) (ok : everythingWith H all b = .ok ())
-    (whole : Whole b.world) (ext : Extends a (sourceOf ms b.world))
-    {m x r p} (entry : meant? [wholePiece ms b.world] m x = some r)
+theorem acceptedClient {all ms : List Surface.Spec} {b : World} (H : Tables)
+    (written : b.core.written all = .ok ms) (ok : everythingWith H all b = .ok ())
+    (whole : Whole b.core) (ext : Extends a (sourceOf ms b.core))
+    {m x r p} (entry : meant? [wholePiece ms b.core] m x = some r)
     (start : Meaning.Runs a m [] (.name p x []) f)
-    {P} (client : Client (sourceOf ms b.world) P ws R) (valid : P f)
-    {us} (args : Suits b.world.env.kernel.fams.sig
-      (marksOf (Worlds.pieces (sites ms b {}))) (sourceOf ms b.world)
+    {P} (client : Client (sourceOf ms b.core) P ws R) (valid : P f)
+    {us} (args : Suits b.core.env.kernel.fams.sig
+      (marksOf (Worlds.pieces (sites ms b {}))) (sourceOf ms b.core)
       ws us (r.val.1.map.act r.val.2.ty)) :
-    ∃ B o, source (sourceOf ms b.world) m x p ws o ∧ R o ∧
-      ∀ K, At b.world.env.kernel.fams.sig (marksOf (Worlds.pieces (sites ms b {})))
-        (sourceOf ms b.world) K o (us.foldl .app (r.val.1.map.glob r.val.2.key)) B := by
+    ∃ B o, source (sourceOf ms b.core) m x p ws o ∧ R o ∧
+      ∀ K, At b.core.env.kernel.fams.sig (marksOf (Worlds.pieces (sites ms b {})))
+        (sourceOf ms b.core) K o (us.foldl .app (r.val.1.map.glob r.val.2.key)) B := by
   obtain ⟨n,h⟩ := start
   have run := (ext.steps n).1 _ _ _ _ h
   obtain ⟨o,⟨i,ap⟩,post⟩ := demand_iff.mp (weakest client valid)
@@ -101,19 +101,19 @@ theorem Covered.clientAfterLink {w r b} (c : Covered w b) (ext : Extends a b)
     ∃ B o, source b r.home r.name p ws o ∧ R o ∧
       (∀ K, At d.fams.sig (marksOf (pieces w b)) b K o (placed d t) B) ∧
       ∀ ty, Ev (placed d ty) B → d.accepts t ty = true →
-        Machine.Runs (fun i => Machine.loadAt d.families i d.module.items (d.entry t))
+        Machine.Runs (fun i => d.loadAt i t)
           (Realizes d (marksOf (pieces w b)) b (placed d ty) o (placed d t)) := by
   obtain ⟨n,h⟩ := start
   exact (c.exactDemand member sig args ⟨n,(ext.steps n).1 _ _ _ _ h⟩).mp (weakest client valid)
 
 /-- Every leaf is a checked entry of the completed world. The obligation
 on a supplied function is its source contract, never a machine run. -/
-def Provided (ms : List Module) (b : Built) (x : String) (v : Val)
-    (t A : Expr) (P : Spec) : Prop :=
-  let d := b.world.env.kernel
+def Provided (ms : List Surface.Spec) (b : World) (x : String) (v : Val)
+    (t A : Expr) (P : Contracts.Spec) : Prop :=
+  let d := b.core.env.kernel
   P v ∧ ∃ m r p ty,
-    meant? [wholePiece ms b.world] m x = some r ∧
-    Meaning.Runs (sourceOf ms b.world) m [] (.name p x []) v ∧
+    meant? [wholePiece ms b.core] m x = some r ∧
+    Meaning.Runs (sourceOf ms b.core) m [] (.name p x []) v ∧
     d.accepts (.global r.val.2.key) ty = true ∧
     t = placed d (.global r.val.2.key) ∧ A = placed d ty ∧
     Ev t (r.val.1.map.glob r.val.2.key) ∧ Ev A (r.val.1.map.act r.val.2.ty)
@@ -121,14 +121,14 @@ def Provided (ms : List Module) (b : Built) (x : String) (v : Val)
 /-- Every finite call constructed from provided names has a source result
 and a machine result satisfying the same contract. No obligation for a
 compound call is assumed. Names and marks are those of acceptedWith. -/
-theorem acceptedAssembly {all ms : List Module} {b : Built} (H : Tables)
-    (written : b.world.written all = .ok ms) (ok : everythingWith H all b = .ok ())
-    (whole : Whole b.world) {t A P}
-    (call : Assembly b.world.env.kernel (marksOf (Worlds.pieces (sites ms b {})))
-      (sourceOf ms b.world) (Provided ms b) t A P) :
-    let d := b.world.env.kernel
+theorem acceptedAssembly {all ms : List Surface.Spec} {b : World} (H : Tables)
+    (written : b.core.written all = .ok ms) (ok : everythingWith H all b = .ok ())
+    (whole : Whole b.core) {t A P}
+    (call : Assembly b.core.env.kernel (marksOf (Worlds.pieces (sites ms b {})))
+      (sourceOf ms b.core) (Provided ms b) t A P) :
+    let d := b.core.env.kernel
     let M := marksOf (Worlds.pieces (sites ms b {}))
-    let src := sourceOf ms b.world
+    let src := sourceOf ms b.core
     ∃ v z, Trace d M src (Provided ms b) call v z ∧ Live d M src A P v t z := by
   apply assemble call
   rintro x v u B Q ⟨contract,m,r,p,ty,entry,⟨n,start⟩,typed,rfl,rfl,term,type⟩

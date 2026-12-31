@@ -1,3 +1,4 @@
+import research.Information
 import research.PlannedStream
 
 namespace RequirementRules
@@ -116,52 +117,26 @@ example : ¬ (∀ f : Seq → Nat, (∀ xs, f xs ≤ xs.length) →
   have e := h (fun _ => 0) (fun _ => Nat.zero_le _) [0]
   simp at e
 
--- One wire value must suffice for a downstream observation.
-variable {X M Y : Type}
-def Factors (obs : X → Y) (send : X → M) :=
-  ∃ read : M → Y, ∀ x, read (send x) = obs x
-
-theorem necessary {obs : X → Y} {send : X → M} (hf : Factors obs send)
-    {x y : X} (e : send x = send y) : obs x = obs y := by
-  obtain ⟨read,h⟩ := hf
-  rw [← h x, ← h y, e]
-
--- For inhabited answers, a mathematical decoder exists. No executable
--- decoder or complexity bound can be extracted from this proof alone.
-theorem factor_iff [Nonempty Y] (obs : X → Y) (send : X → M) :
-    Factors obs send ↔ ∀ x y, send x = send y → obs x = obs y := by
-  constructor
-  · exact fun h _ _ e => necessary h e
-  · intro h
-    classical
-    have pick (m : M) : ∃ y, ∀ x, send x = m → y = obs x := by
-      by_cases e : ∃ x, send x = m
-      · obtain ⟨z,hz⟩ := e
-        exact ⟨obs z,fun x hx => h z x (hz.trans hx.symm)⟩
-      · exact ⟨Classical.ofNonempty,fun x hx => (e ⟨x,hx⟩).elim⟩
-    exact ⟨fun m => Classical.choose (pick m),
-      fun x => Classical.choose_spec (pick (send x)) x rfl⟩
-
+open Yuta.Information (Factors)
 abbrev Counts := Nat × Nat
 def total (x : Counts) := x.1 + x.2
 example : Factors total id := ⟨total,fun _ => rfl⟩
 example : Factors total total := ⟨id,fun _ => rfl⟩
 example : ¬ Factors total Prod.fst := by
   intro h
-  have e := necessary h (x := (0,0)) (y := (0,1)) rfl
+  have e := h.keeps (0,0) (0,1) rfl
   contradiction
 example : ¬ Factors (@id Counts) total := by
   intro h
-  have e := necessary h (x := (1,0)) (y := (0,1)) rfl
+  have e := h.keeps (1,0) (0,1) rfl
   contradiction
 
--- Reuse the previous generated invariant instead of assuming arbitrary
--- counters: a derived sum also agrees on reachable states.
+-- The increment is computed from the two counts, not stored separately.
 open StreamPlans
 example (xs : List Event) :
-    total ((CrossLeft.view xs).v2, (CrossLeft.view xs).v3) =
-      (CrossLeft.view xs).v1 :=
-  congrArg CrossLeft.State.v1 (CrossLeft.recover xs)
+    total ((CrossLeft.view xs).first, (CrossLeft.view xs).second) =
+      SymbolicStream.score [[Event.a],[Event.b]] xs :=
+  CrossLeft.increment xs
 
 -- Per snapshot, one producer and q reads. Same answers; caching wins iff
 -- the additional storage charge is covered by saved constructions.

@@ -4,10 +4,10 @@ namespace Surface.Meaning
 
 /-- Source interpretation has its own traversal of the import graph. It
 uses no elaboration tables. Candidate order has no semantic significance. -/
-def opened (m : Module) : List String :=
+def opened (m : Spec) : List String :=
   m.items.filterMap (fun | .use _ x => some x | _ => none) ++ m.via.toList ++ m.of.toList
 
-def near (all : List Module) : Nat → List String → List String
+def near (all : List Spec) : Nat → List String → List String
   | 0,ms => ms
   | n+1,ms => near all n (ms ++ (ms.flatMap fun x =>
       ((all.find? (·.name == x)).map opened).getD []).filter (!ms.contains ·)).eraseDups
@@ -25,7 +25,7 @@ theorem onlyMem {xs : List α} {a} (h : only xs = some a) : a ∈ xs := by
 /-- Independent interpretation on parsed modules. A declaration of the
 current module wins. Else compare all providers, counting a filled Spec
 and the implementation of that name only once. -/
-def named (all : List Module) (home x : String) (pick : String → Item → Option α) : Option (String × α) := do
+def named (all : List Spec) (home x : String) (pick : String → Item → Option α) : Option (String × α) := do
   let m ← all.find? (·.name == home)
   if let some d := m.items.findSome? (pick (bare home x)) then return (home,d)
   let offers := (near all all.length [home]).filterMap fun k => do
@@ -41,7 +41,7 @@ def named (all : List Module) (home x : String) (pick : String → Item → Opti
     if hole && offers.any (fun o => o.1.of == some n.name) then none else some (n.name,d))
 
 /-- The module that fills a hole of `spec`. -/
-def filler (all : List Module) (spec : String) (pick : Item → Option α) : Option (String × α) :=
+def filler (all : List Spec) (spec : String) (pick : Item → Option α) : Option (String × α) :=
   only (all.filterMap fun m =>
     if m.of == some spec then (m.items.findSome? pick).map (m.name,·) else none)
 
@@ -54,7 +54,7 @@ def dataItem (x : String) : Item → Option DataDecl
   | _ => none
 
 /-- The declaration whose body runs. -/
-def body (all : List Module) (home x : String) : Option (String × FnDecl) := do
+def body (all : List Spec) (home x : String) : Option (String × FnDecl) := do
   let (m,d) ← named all home x fnItem
   if d.body.isSome then return (m,d) else filler all m (fnItem d.name)
 

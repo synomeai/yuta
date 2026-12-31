@@ -2,9 +2,9 @@ import Yuta.Surface.Transparency.Reading.Reader
 import Yuta.Surface.HintReads
 
 namespace Surface.Reread.Reduce
-open UK2 UK3 Judgement
-open _root_.Param (Declared)
-open OneContext.Moves (Ev)
+open Yuta.Term Yuta.Metatheory Judgement
+open _root_.Yuta.Typing (Declared)
+open Yuta.Admission.Moves (Ev)
 
 variable {D : Language} {θ : SigMap} {v : View} {L : String → Prop} {hs : Hints}
 
@@ -76,7 +76,7 @@ theorem extractTuple {p b x} {a₀ : Surface.Param} (ax : a₀.ty = some x)
     · cases q
   | none =>
     dsimp only at q
-    have mode : ∀ (w : World) a, Keeps (do return if shareShape w.env.data (← Reread.settle a) then reuse else lin : R YutaUsage.Mode) :=
+    have mode : ∀ (w : World) a, Keeps (do return if shareShape w.env.data (← Reread.settle a) then reuse else lin : R YutaUsage.Grant) :=
       fun _ a => (Looks.bind (Quiet.looks (.settle _)) fun _ => .pure _).keeps
     obtain ⟨⟨t₁,a₁⟩,e₁,p₁,q₁⟩ := runBind.mp q
     obtain ⟨⟨t₂,a₂⟩,e₂,p₂,q₂⟩ := runBind.mp q₁

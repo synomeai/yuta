@@ -1,25 +1,48 @@
-import research.ResourceOrigin.Simultaneous
-import research.ResourceOrigin.Boundary
+import research.ResourceOrigin.Structural
 import research.ResourceOrigin.Observation
 import research.ResourceOrigin.Balance
-import research.ResourceOrigin.Cut
-import research.ResourceOrigin.Witness
+import research.ResourceOrigin.Choices
+import research.Closure.Cut
+import research.ResourceOrigin.History
 
 namespace Yuta.Origin
+
+open Closure Yuta.Term Yuta.Metatheory YutaUsage in
+/-- UK-H67 fixes the linear action. Covering all permitted paths and
+being permitted fixes the scalar after projection. -/
+theorem forcedCut (p : Port) (v : Uses) (F : D → Uses → Uses) (h : Cut.Extends v F)
+    (a : D) (legal : permits p (forget a))
+    (covers : ∀ s, permits p s → Below s (forget a)) (u : Uses) (i : Nat) :
+    proj (F a u) i = add (mul (ceiling p) (proj v i)) (proj u i) := by
+  rw [Cut.forced h]
+  simp only [Cut.chargeArg,proj,plus,times,merge,scale,(maximum p _).mp ⟨legal,covers⟩]
 
 /-- Exact demands refine the permission quotient strictly, on real
 declarations over one and the same already built frame. -/
 theorem kernelGap :
-    OneContext.Built Closure.Separation.d [Closure.Separation.input] ∧
+    Yuta.Admission.Built Closure.Separation.d [Closure.Separation.input] ∧
     ∃ t a u w b v,
-      OneContext.TermOK Closure.Separation.d Closure.Separation.s t a u ∧
-      OneContext.TermOK Closure.Separation.d Closure.Separation.s w b v ∧
+      Yuta.Admission.TermOK Closure.Separation.d Closure.Separation.s t a u ∧
+      Yuta.Admission.TermOK Closure.Separation.d Closure.Separation.s w b v ∧
       forget (u 0) = forget (v 0) ∧ (u 0).get 1 ≠ (v 0).get 1 := by
   obtain ⟨t,a,u,x,p⟩ := Real.allSix mixed
   obtain ⟨w,b,v,y,q⟩ := Real.allSix top
   refine ⟨Closure.Separation.formed,t,a,u,w,b,v,x,y,?_⟩
   rw [p,q]
   exact ⟨rfl,by decide⟩
+
+/-- The obstruction persists even when a test only has to answer on
+bills realized by checked terms in a single fixed frame. -/
+theorem noMixedTest :
+    ¬ ∃ check : Shape → Prop, ∀ t a u,
+      Yuta.Admission.TermOK Closure.Separation.d Closure.Separation.s t a u →
+      (YutaUsage.Fits .mixed (u 0) ↔ check (forget (u 0))) := by
+  rintro ⟨check,h⟩
+  apply (five_iff (· = .mixed)).mp _ rfl
+  refine ⟨fun _ => check, ?_⟩
+  rintro _ rfl x
+  obtain ⟨t,a,u,ok,rfl⟩ := Real.allSix x
+  exact h t a u ok
 
 #guard shape [true,false] == shape [true,true]
 #guard shape [true] != shape [true,false]
@@ -54,6 +77,7 @@ theorem kernelGap :
 #print axioms precise
 #print axioms cap
 #print axioms reuse
+#print axioms cut
 #print axioms forcedCut
 #print axioms nonUnique
 #print axioms leastBalance
@@ -61,10 +85,12 @@ theorem kernelGap :
 #print axioms Real.noDecision
 #print axioms Real.allSix
 #print axioms kernelGap
-#print axioms Rebuilt.usage
-#print axioms Rebuilt.term
-#print axioms Rebuilt.least
-#print axioms Rebuilt.entry
-#print axioms Rebuilt.moduleOK
+#print axioms noMixedTest
+#print axioms five_iff
+#print axioms faithful
+#print axioms preciseAll
+#print axioms History.observational
+#print axioms bound
+#print axioms History.traceTerm
 
 end Yuta.Origin

@@ -11,20 +11,19 @@ from the syntax alone. So the proof follows the reader once more (`Halts`), and
 the functions follow each other by rank and by the lexicographic order on two sizes
 (`Program.halts`). -/
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
-open _root_.Param (Sig Declared Decl)
-open OneContext.Moves (Even El Ty Vals Shut Ev Tells)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared Decl)
+open Yuta.Admission.Moves (Even El Ty Vals Shut Ev Tells)
 open Meaning (evalAt applyAt Below)
 open Structural
 
-variable {hs : Hints} {s : Sig} {M : Marks} {all : List Module} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case} {plan : Plan} {rank : Nat} {B : Bounds}
-abbrev Vars₀ := List (String × Meaning.Val)
+variable {hs : Hints} {s : Sig} {M : Marks} {all : List Spec} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case} {plan : Plan} {rank : Nat} {B : Bounds}
 
 /-! ### Having a value -/
 
 /-- `e` has a value. -/
-def Has (all : List Module) (home : String) (ρ : Vars₀) (e : Syn) : Prop := ∃ N o, evalAt all N home ρ e = some o
-def Hass (all : List Module) (home : String) (ρ : Vars₀) (xs : List Syn) : Prop := ∃ N ws, xs.mapM (evalAt all N home ρ) = some ws
+def Has (all : List Spec) (home : String) (ρ : Meaning.Bindings) (e : Syn) : Prop := ∃ N o, evalAt all N home ρ e = some o
+def Hass (all : List Spec) (home : String) (ρ : Meaning.Bindings) (xs : List Syn) : Prop := ∃ N ws, xs.mapM (evalAt all N home ρ) = some ws
 theorem evalUp {N N' ρ e o} (le : N ≤ N') (h : evalAt all N home ρ e = some o) : evalAt all N' home ρ e = some o := Meaning.mono all le home ρ e o h
 theorem evalsUp {N N' ρ} {xs : List Syn} {ws} (le : N ≤ N') (h : xs.mapM (evalAt all N home ρ) = some ws) : xs.mapM (evalAt all N' home ρ) = some ws :=
   Below.mapM (fun a => Meaning.mono all le home ρ a) xs _ h
@@ -38,7 +37,7 @@ theorem Hass.cons {ρ x xs} (h : Has all home ρ x) (k : Hass all home ρ xs) : 
   exact ⟨max N N',o::ws,by rw [List.mapM_cons,evalUp (Nat.le_max_left ..) h,evalsUp (Nat.le_max_right ..) k]; rfl⟩
 
 /-- The parameters `ps` with the values `ws`, as `applyAt` binds them. -/
-def pushed : List String → List Meaning.Val → Vars₀ → Vars₀
+def pushed : List String → List Meaning.Val → Meaning.Bindings → Meaning.Bindings
   | p::ps,w::ws,ρ => pushed ps ws ((p,w)::ρ)
   | _,_,ρ => ρ
 theorem applyHas {m b} : ∀ {ps : List String} {ws : List Meaning.Val} {ρ}, ws.length = ps.length → ps ≠ [] → Has all m (pushed ps ws ρ) b → ∃ N o, applyAt all N (.fn m ρ ps b) ws = some o
@@ -89,33 +88,33 @@ theorem evalsGet {f : Syn → Option Meaning.Val} : ∀ {xs : List Syn} {ws : Li
 
 /-- With arguments for the parameters `ps` that belong to the type `A`, the body
 `b` has a value, if they satisfy `P`. -/
-def Ready (s : Sig) (M : Marks) (all : List Module) (m : String) (b : Syn) (P : Vars₀ → Prop) : List String → Vars₀ → Expr → Prop
+def Ready (s : Sig) (M : Marks) (all : List Spec) (m : String) (b : Syn) (P : Meaning.Bindings → Prop) : List String → Meaning.Bindings → Expr → Prop
   | [],ρ,_ => P ρ → Has all m ρ b
-  | x::xs,ρ,A => ∀ k m' X C, Ev A (.pi k m' X C) → ∀ w u, Shut u → El s.fams u X → (∀ K, At s M all K w u X) → Ready s M all m b P xs ((x,w)::ρ) (UK2.subst [u] C)
+  | x::xs,ρ,A => ∀ k m' X C, Ev A (.pi k m' X C) → ∀ w u, Shut u → El s.fams u X → (∀ K, At s M all K w u X) → Ready s M all m b P xs ((x,w)::ρ) (Yuta.Term.subst [u] C)
 theorem Ready.conv {m b P ps ρ A A'} (h : Ready s M all m b P ps ρ A) (e : Ev A' A) : Ready s M all m b P ps ρ A' := by
   cases ps with
   | nil => exact h
   | cons => exact fun _ _ _ _ e' => h _ _ _ _ (e.symm.trans e')
-theorem Ready.any {m b} {ι : Type} {P : ι → Vars₀ → Prop} : ∀ {ps ρ A}, (∀ i, Ready s M all m b (P i) ps ρ A) → Ready s M all m b (fun ρ => ∃ i, P i ρ) ps ρ A
+theorem Ready.any {m b} {ι : Type} {P : ι → Meaning.Bindings → Prop} : ∀ {ps ρ A}, (∀ i, Ready s M all m b (P i) ps ρ A) → Ready s M all m b (fun ρ => ∃ i, P i ρ) ps ρ A
   | [],_,_,h => fun ⟨i,p⟩ => h i p
   | _::_,_,_,h => fun _ _ _ _ e w u sh j a => Ready.any fun i => h i _ _ _ _ e w u sh j a
-theorem Ready.given {m b} {P : Vars₀ → Prop} {Q : Prop} : ∀ {ps ρ A}, (Q → Ready s M all m b P ps ρ A) → Ready s M all m b (fun ρ => Q ∧ P ρ) ps ρ A
+theorem Ready.given {m b} {P : Meaning.Bindings → Prop} {Q : Prop} : ∀ {ps ρ A}, (Q → Ready s M all m b P ps ρ A) → Ready s M all m b (fun ρ => Q ∧ P ρ) ps ρ A
   | [],_,_,h => fun ⟨q,p⟩ => h q p
   | _::_,_,_,h => fun _ _ _ _ e w u sh j a => Ready.given fun q => h q _ _ _ _ e w u sh j a
-theorem Ready.has {m b} {P : Vars₀ → Prop} : ∀ {ps ρ A}, (∀ ws, ws.length = ps.length → Has all m (pushed ps ws ρ) b) → Ready s M all m b P ps ρ A
+theorem Ready.has {m b} {P : Meaning.Bindings → Prop} : ∀ {ps ρ A}, (∀ ws, ws.length = ps.length → Has all m (pushed ps ws ρ) b) → Ready s M all m b P ps ρ A
   | [],_,_,h => fun _ => h [] rfl
   | _::_,_,_,h => fun _ _ _ _ _ w _ _ _ _ => Ready.has fun ws len => h (w::ws) (by simp [len])
 
 /-- What a call of the function `d` of `m` may rest on: a lower rank, or a
 smaller argument at the same one. -/
-def Lower (rank : Nat) (B : Bounds) (r i : Nat) (d : FnDecl) (ρ : Vars₀) : Prop := ∃ B', (r < rank ∨ r = rank ∧ Prod.Lex Nat.lt Nat.lt B' B) ∧ Sized B' ρ (paramMarks i (d.params.map Param.name) [])
+def Lower (rank : Nat) (B : Bounds) (r i : Nat) (d : FnDecl) (ρ : Meaning.Bindings) : Prop := ∃ B', (r < rank ∨ r = rank ∧ Prod.Lex Nat.lt Nat.lt B' B) ∧ Sized B' ρ (paramMarks i (d.params.map Param.name) [])
 /-- The functions that can be called. -/
-def Calls (s : Sig) (M : Marks) (all : List Module) (plan : Plan) (rank : Nat) (B : Bounds) (home : String) (θ : SigMap) (v : View) : Prop :=
+def Calls (s : Sig) (M : Marks) (all : List Spec) (plan : Plan) (rank : Nat) (B : Bounds) (home : String) (θ : SigMap) (v : View) : Prop :=
   ∀ {x f m d b r i}, Names v x f → Meaning.body all home x = some (m,d) → d.body = some b → plan m d.name = some (r,i) →
     Ready s M all m b (Lower rank B r i d) (d.params.map Param.name) [] (θ.act f.ty)
 
 /-- All that the values of the variables satisfy. -/
-structure Full (s : Sig) (M : Marks) (all : List Module) (plan : Plan) (rank : Nat) (B : Bounds) (home : String) (θ : SigMap) (v : View) (ρ : Vars₀) (ms : Sizes) : Prop where
+structure Full (s : Sig) (M : Marks) (all : List Spec) (plan : Plan) (rank : Nat) (B : Bounds) (home : String) (θ : SigMap) (v : View) (ρ : Meaning.Bindings) (ms : Sizes) : Prop where
   sees : ∀ K, Sees s M all home K θ v ρ
   calls : Calls s M all plan rank B home θ v
   marked : Sized B ρ ms
@@ -129,7 +128,7 @@ theorem Calls.on {home} (H : Here s M L θ v c) (e : Ext L θ θ') (h : Calls s 
   exact h nm hb db hp
 
 /-- What every reader says of the values that there are, with the bound `n`. -/
-structure Halts (s : Sig) (M : Marks) (all : List Module) (plan : Plan) (rank : Nat) (B : Bounds) (home : String) (hs : Hints) (n : Nat) : Prop where
+structure Halts (s : Sig) (M : Marks) (all : List Spec) (plan : Plan) (rank : Nat) (B : Bounds) (home : String) (hs : Hints) (n : Nat) : Prop where
   term : ∀ {L θ v c d e want t a ρ ms}, Here s M L θ v c → Wants s (One θ) L want → term hs n e want v c = .ok ((t,a),d) →
     Structural.ok all plan home rank ms e = true → Full s M all plan rank B home θ v ρ ms → Has all home ρ e
   check : ∀ {L θ v c d e a t ρ ms}, Here s M L θ v c → IsTy s (One θ) L a → check hs n e a v c = .ok (t,d) →
@@ -198,7 +197,7 @@ theorem haltApply {p f a xs t b ρ ms} (H : Here s M L θ v c) (i : Is s (One θ
       · rename_i e'; cases eq_of_beq e'
         have ir' := ir.one kd.live (e₂.trans e₃.symm)
         have next := ir'.sub H.closed i'
-        have ty : θ.act (UK2.subst [r] C) = UK2.subst [θ.act r] (θ.act C) := SigMap.actSub (H.closed θ rfl) ..
+        have ty : θ.act (Yuta.Term.subst [r] C) = Yuta.Term.subst [θ.act r] (θ.act C) := SigMap.actSub (H.closed θ rfl) ..
         obtain ⟨here,rest⟩ := h.apply H₁ next q os F
         refine ⟨.cons (h.term H kd.want p₁ ox F) here,fun {N ws m b P ps ρ₀} es len R k => ?_⟩
         rw [List.mapM_cons] at es
@@ -444,7 +443,7 @@ theorem haltFunction {p x ts xs want t a ρ ms} (H : Here s M L θ v c) (q : fun
 
 /-! ### Terms -/
 
-theorem localNone {ρ : Vars₀} {ms x ts} (k : Sized B ρ ms) (h : local_ ms x ts = none) : local_ ρ x ts = none := by
+theorem localNone {ρ : Meaning.Bindings} {ms x ts} (k : Sized B ρ ms) (h : local_ ms x ts = none) : local_ ρ x ts = none := by
   have := k.locals (x := x) (ts := ts)
   rw [h] at this
   exact Option.isSome_eq_false_iff.mp this |> Option.isNone_iff_eq_none.mp
@@ -659,7 +658,7 @@ theorem haltTuple {p a₀ b want t a ρ ms} (H : Here s M L θ v c) (w : Wants s
     · cases q
   | none =>
     dsimp only at q
-    have mode : ∀ (w : World) a, Keeps (do return if shareShape w.env.data (← Reread.settle a) then reuse else lin : R YutaUsage.Mode) :=
+    have mode : ∀ (w : World) a, Keeps (do return if shareShape w.env.data (← Reread.settle a) then reuse else lin : R YutaUsage.Grant) :=
       fun _ a => (Looks.bind (Quiet.looks (.settle _)) fun _ => .pure _).keeps
     obtain ⟨⟨t₁,a₁⟩,e₁,p₁,q₁⟩ := runBind.mp q
     obtain ⟨⟨t₂,a₂⟩,e₂,p₂,q₂⟩ := runBind.mp q₁
@@ -777,7 +776,7 @@ theorem enterReady {p name own m b θ₀ c₀ ms} (H₀ : Here s M Plain θ₀ o
       have at_ : (SigMap.set θ (freshName c.next) u').act (.global (freshName c.next)) = u' := by rw [SigMap.act,setHere]
       have sub : ∀ k, L k → More L c k := fun _ => .inl
       have H₁ := H.more kX.live sh j
-      have tB : (SigMap.set θ (freshName c.next) u').act (UK2.subst [.global (freshName c.next)] B) = UK2.subst [u'] (θ.act B) := by
+      have tB : (SigMap.set θ (freshName c.next) u').act (Yuta.Term.subst [.global (freshName c.next)] B) = Yuta.Term.subst [u'] (θ.act B) := by
         rw [SigMap.actSub (H₁.closed _ rfl),List.map_cons,List.map_nil,at_,x.act ka'.2]
       have vs : Vars s (One (SigMap.set θ (freshName c.next) u')) (More L c) [(n₁,.global (freshName c.next),X)] :=
         oneVar ⟨.inr rfl,kX.live.mono sub,fun _ e => by cases e; rw [at_,x.act kX.live]; exact j⟩
@@ -792,7 +791,7 @@ theorem enterReady {p name own m b θ₀ c₀ ms} (H₀ : Here s M Plain θ₀ o
 theorem namedMem {α} {home} {x} {pick : String → Item → Option α} {m d} (h : Meaning.named all home x pick = some (m,d)) : ∃ mod ∈ all, mod.name = m ∧ ∃ i ∈ mod.items, ∃ y, pick y i = some d := by
   unfold Meaning.named at h
   obtain ⟨mod,q,h⟩ := Option.bind_eq_some_iff.mp h
-  have here := eq_of_beq (List.find?_some (p := fun n : Module => n.name == home) q)
+  have here := eq_of_beq (List.find?_some (p := fun n : Spec => n.name == home) q)
   dsimp only at h
   split at h
   · rename_i e
@@ -854,7 +853,7 @@ theorem Program.ready {views} (P : Program s M all views) (S : structured all pl
   have names : d.params.map Param.name = d.params.map Param.name := rfl
   rcases P.told vw nm hb db with ⟨p',rfl,ne,_⟩ | ⟨θ',c',own,a,whole,vo,kf,eq,kw,_,hs,p',name,u,r,Hu,q⟩
   · refine Ready.has fun ws len => ⟨1,.proof,?_⟩
-    have l : ∀ {ps : List String} {ws : List Meaning.Val} {ρ : Vars₀}, "refl" ∉ ps → ρ.lookup "refl" = none → (pushed ps ws ρ).lookup "refl" = none := by
+    have l : ∀ {ps : List String} {ws : List Meaning.Val} {ρ : Meaning.Bindings}, "refl" ∉ ps → ρ.lookup "refl" = none → (pushed ps ws ρ).lookup "refl" = none := by
       intro ps
       induction ps with
       | nil => intro ws ρ _ h; cases ws <;> exact h
@@ -884,11 +883,11 @@ theorem Program.ready {views} (P : Program s M all views) (S : structured all pl
 
 /-- `ws` are values for the parameters of a function of type `A`, and `us` are
 the kernel's terms for them. -/
-inductive Suits (s : Sig) (M : Marks) (all : List Module) : List Meaning.Val → List Expr → Expr → Prop
+inductive Suits (s : Sig) (M : Marks) (all : List Spec) : List Meaning.Val → List Expr → Expr → Prop
   | nil : Suits s M all [] [] A
-  | cons : Ev A (.pi k m X C) → Shut u → El s.fams u X → (∀ K, At s M all K w u X) → Suits s M all ws us (UK2.subst [u] C) → Suits s M all (w::ws) (u::us) A
+  | cons : Ev A (.pi k m X C) → Shut u → El s.fams u X → (∀ K, At s M all K w u X) → Suits s M all ws us (Yuta.Term.subst [u] C) → Suits s M all (w::ws) (u::us) A
 
-theorem Ready.run {m b} {P : Vars₀ → Prop} {A us} : ∀ {ps ws ρ}, Ready s M all m b P ps ρ A → Suits s M all ws us A → ws.length = ps.length → P (pushed ps ws ρ) → Has all m (pushed ps ws ρ) b := by
+theorem Ready.run {m b} {P : Meaning.Bindings → Prop} {A us} : ∀ {ps ws ρ}, Ready s M all m b P ps ρ A → Suits s M all ws us A → ws.length = ps.length → P (pushed ps ws ρ) → Has all m (pushed ps ws ρ) b := by
   intro ps ws ρ h k
   induction k generalizing ps ρ with
   | nil => intro len p; cases ps with | nil => exact h p | cons => cases len

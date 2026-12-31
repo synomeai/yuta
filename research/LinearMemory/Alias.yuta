@@ -1,0 +1,10 @@
+Spec Alias {
+  data Bit { Off; On; }
+  data Box { Box(Bit); }
+  fn toggle(once x: Box): Box {
+    match x { Box(b) => match b { Off => Box(On); On => Box(Off); }; }
+  }
+  fn observe(reuse x: Box): (Box, Box) { (toggle(x), x) }
+  fn fresh(once b: Bit): Box { match b { Off => toggle(Box(Off)); On => toggle(Box(On)); } }
+  law old: observe(Box(Off)) == (Box(On), Box(Off)) { refl }
+}

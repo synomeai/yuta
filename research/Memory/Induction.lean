@@ -1,0 +1,74 @@
+import research.Memory.Provenance
+namespace Yuta.Memory
+open Yuta.Term Yuta.Metatheory Yuta.Admission
+
+structure Checked (D : Fams) (t : Expr) : Prop where
+  has : Yuta.Typing.Has D.sig [] t
+  shown : Shown D [] t
+
+def Future (b : Book) (P : Names → Prop) := ∀ names ty, Agrees b names ty → P ty
+
+def ResultOf (D : Fams) (T : Expr) (b : Book) (r : Rho) (tree : Tree) :=
+  ∃ c v w, Ext b c ∧ SoundBook D.sig c ∧ Star T w ∧ Points c v w ∧
+    Future c (fun ty => Eval (shareAt D.sig ty) b.objs r tree c.objs (burn tree.reads r) v)
+
+def Task (D : Fams) (T : Expr) :=
+  ∀ ⦃g e tree u σ b r⦄, Yuta.Metatheory.run σ e = T → Paid (Yuta.Typing.flat D.sig) g e tree u →
+    Yuta.Typing.Maps D.sig σ g [] → Stock D.sig b g σ r u tree.reads →
+    SoundBook D.sig b → Checked D T → ResultOf D T b r tree
+
+def Smaller (D : Fams) (T : Expr) := ∀ U, Relation.TransGen Below U T → Task D U
+
+variable {D : Fams} {T U x y A B : Expr} {g : Ctx} {σ : Sub} {b : Book}
+
+theorem Checked.star (q : Checked D T) (tab : Tabled D) (st : Star T U) : Checked D U :=
+  ⟨⟨_,Yuta.Typing.multiType tab.table.2.ready.tidy q.has.choose_spec st⟩,
+    multiShown tab.table.2.ready tab.table.2.plain .nil q.shown q.has st⟩
+
+theorem Checked.app (q : Checked D (.app x y)) :
+    ∃ k m A B, Yuta.Typing.Types D.sig [] x (.pi k m A B) ∧ Yuta.Typing.Types D.sig [] y A ∧
+      Checked D x ∧ Checked D y := by
+  obtain ⟨k,m,A,B,f,a⟩ := q.has.app
+  cases q.shown with
+  | app _ _ fx ax _ => exact ⟨k,m,A,B,f,a,⟨⟨_,f⟩,fx⟩,⟨⟨_,a⟩,ax⟩⟩
+
+theorem Checked.split (q : Checked D (.split x A B)) : Checked D x := by
+  cases q.shown with
+  | split j _ sh _ _ => exact ⟨⟨_,j⟩,sh⟩
+
+theorem Checked.elim {key p bs} (q : Checked D (.elim key p A bs x)) : Checked D x := by
+  obtain ⟨_,_,_,_,j,_⟩ := Yuta.Typing.Types.elimination q.has.choose_spec
+  cases q.shown with
+  | elim _ _ sh => exact ⟨⟨_,j⟩,sh⟩
+
+theorem burn_false (r : Rho) : burn (fun _ => false) r = r := by
+  induction r <;> simp [burn, *]
+
+theorem evalImm {r} (ok : SoundBook D.sig b) (say : Says b.terms .unit T) :
+    ResultOf D T b r .imm := by
+  refine ⟨b,.unit,T,.refl _,ok,.refl,⟨say,by simp⟩,?_⟩
+  intro names ty eq
+  rw [show Tree.imm.reads = (fun _ => false) by rfl,burn_false]
+  exact .imm
+
+theorem evalVar {r i} (ok : SoundBook D.sig b)
+    (st : Stock D.sig b g σ r (delta i) (Tree.var i).reads) :
+    ResultOf D (σ i) b r (.var i) := by
+  obtain ⟨⟨m,v⟩,a,e,_,_,on,pt,_⟩ := st.read i (by simp [Tree.reads])
+  obtain ⟨z,h⟩ := liveFetch on v
+  refine ⟨b,v,σ i,.refl _,ok,.refl,pt,?_⟩
+  intro names ty eq
+  have same : burn (Tree.var i).reads r = r.set i (some z) := by
+    apply List.ext_getElem?
+    intro j
+    rw [burn_at,Tree.reads]
+    by_cases p : i = j
+    · subst j
+      have lt := (List.getElem?_eq_some_iff.mp e).choose
+      rw [e]
+      cases h <;> simp [lt,show (1 : YutaUsage.Q) = .once from rfl,retire,reuse,YutaUsage.Grant.reuse]
+    · rw [List.getElem?_set_ne p]; simp [Ne.symm p]
+  rw [same]
+  exact .var e h
+
+end Yuta.Memory

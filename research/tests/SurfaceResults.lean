@@ -1,62 +1,58 @@
-import research.Information
-import Yuta.Kernel.Parameters.Unique
+import research.RequirementComposition
+import Yuta.Kernel.TypeUniqueness
 import Yuta.Surface.AfterNames
 import Tests.SourceProof.Branches
 import Tests.SourceProof.Witness
 import Yuta.Surface.Search
-import research.kernel.Parameters.Canonical
-import research.kernel.Parameters.Renaming
+import research.ParameterizedRenaming
 
 namespace Surface.Results
-open UK2 UK3 M1.Requirements Yuta.Information
+open Yuta.Term Yuta.Metatheory Yuta.Decision.Requirements Yuta.Information
 
-theorem infer_check {d : _root_.Param.Sig} {g : Ctx} {t a b : Expr} (h : _root_.Param.Types d g t a) :
-    _root_.Param.Types d g t b ↔ Join a b := ⟨_root_.Param.typeUnique h, h.conv⟩
+theorem infer_check {d : _root_.Yuta.Typing.Sig} {g : Ctx} {t a b : Expr} (h : _root_.Yuta.Typing.Types d g t a) :
+    _root_.Yuta.Typing.Types d g t b ↔ Join a b := ⟨_root_.Yuta.Typing.typeUnique h, h.conv⟩
 
 /-- What is left to ask once a type `a` of the term is known: that the wanted
 type agrees with it, what the term may use, and the budget. -/
-theorem infer_request (D : OneContext.Fams) (S : OneContext.Scope) (t a b : Expr) (u : UK2.Uses)
-    (h : _root_.Param.Types D.sig S.ctx (S.at_ t) (S.at_ a)) :
-    OneContext.TermOK D S t b u ↔
-      Join (S.at_ a) (S.at_ b) ∧ OneContext.Admit D S true t u ∧ _root_.Param.Budget S.frame u :=
+theorem infer_request (D : Yuta.Admission.Fams) (S : Yuta.Admission.Scope) (t a b : Expr) (u : Yuta.Term.Uses)
+    (h : _root_.Yuta.Typing.Types D.sig S.ctx (S.at_ t) (S.at_ a)) :
+    Yuta.Admission.TermOK D S t b u ↔
+      Join (S.at_ a) (S.at_ b) ∧ Yuta.Admission.Admit D S true t u ∧ _root_.Yuta.Typing.Budget S.frame u :=
   ⟨fun k => ⟨(infer_check h).mp k.typed,k.admit,k.budget⟩,fun ⟨j,m,k⟩ => ⟨(infer_check h).mpr j,m,k⟩⟩
 
-def approvedWorld (prepare : Builder) (src : List Module) : Option World :=
+def approvedWorld (prepare : Builder) (src : List Surface.Spec) : Option World :=
   (certify prepare src).toOption.map fun r => (release r).world
 
-theorem completion {X : Type} (propose : X → Option (List Module)) (prepare : Builder)
+theorem completion {X : Type} (propose : X → Option (List Surface.Spec)) (prepare : Builder)
     (post : World → Prop) (x : X) :
-    M1.Requirements.Needs (chain (graph propose) (graph (approvedWorld prepare))) post x ↔
-      ∃ src b, propose x = some src ∧ Approved prepare src b ∧ post b.world := by
-  rw [chain_iff,graph_iff]
-  cases propose x with
-  | none => simp [M1.Requirements.Good]
-  | some src =>
-    simp only [M1.Requirements.Good,graph_iff,Option.some.injEq]
-    constructor
-    · unfold approvedWorld
-      cases e : certify prepare src with
-      | error => exact fun h => False.elim h
-      | ok r => exact fun h => ⟨src,r.val,rfl,r.property,h⟩
-    · rintro ⟨_,b,rfl,h,ok⟩
-      obtain ⟨r,e,rfl⟩ := (certify_iff ..).mpr h
-      unfold approvedWorld
-      rw [e]
-      exact ok
+    Yuta.Decision.Requirements.Needs (chain (graph propose) (graph (approvedWorld prepare))) post x ↔
+      ∃ src b, propose x = some src ∧ Approved prepare src b ∧ post b.core := by
+  rw [chain_graph, graph_pre, Yuta.Foundation.OutcomeWP.bind]
+  simp only [Yuta.Foundation.OutcomeWP.pre, approvedWorld,
+    Option.map_eq_some_iff]
+  constructor
+  · rintro ⟨src,proposed,w,⟨r,_,rfl⟩,ok⟩
+    exact ⟨src,r.val,proposed,r.property,ok⟩
+  · rintro ⟨src,b,proposed,approved,ok⟩
+    obtain ⟨r,certified,rfl⟩ := (certify_iff ..).mpr approved
+    exact ⟨src,proposed,_,⟨r,by rw [certified]; rfl,rfl⟩,ok⟩
 
 def executions (w : World) := fun key inputs => w.run key inputs
 
 theorem world_sufficient (prepare : Builder) :
     Keeps (fun r : Σ src, {b // Approved prepare src b} => (release r.2).world)
-      (fun r => executions r.2.val.world) :=
-  fun _ _ h => congrArg executions h
+      (fun r => executions r.2.val) :=
+  fun x y h => by
+    funext key inputs
+    exact (x.2.val.run_core key inputs).symm.trans
+      ((congrArg (fun w : World => w.run key inputs) h).trans (y.2.val.run_core key inputs))
 
 open Meaning
 namespace Example
 def z : Ctor := {pos := {}, name := "Z", fields := [], result := none}
 def natD : DataDecl := {pos := {}, name := "N", info := true, ctors := some [z]}
 def f : FnDecl := {pos := {}, name := "f", law := false, out := some (.name {} "N" []), body := some (.name {} "Z" [])}
-def home : Module := {pos := {}, role := .library, name := "A", items := [.data natD,.fn f]}
+def home : Surface.Spec := {pos := {}, name := "A", items := [.data natD,.fn f]}
 def table : Inst := {ref := .mk "A.N" [], owner := "A", family := "A.N", info := true, ctors := [("Z",0)]}
 def term : Expr := .intro "A.N" 0 []
 
@@ -131,13 +127,13 @@ private def deferX := plug "x" (.hole {} "y")
 private def solveY := plug "y" (.name {} "Z" [])
 #guard (certify build (solveY (deferX pending))).isOk
 #guard !(certify build (deferX (solveY pending))).isOk
-#guard (build (deferX pending)).toOption.any fun b => b.owed.length == 1
+#guard (build (deferX pending)).toOption.any fun b => b.holes.length == 1
 
 private def renamed : Err Bool := do
-  let src := fun x (y : String) => parse "alpha" ("Library A { data N { Z; } fn f(" ++ x ++ ": N, " ++ y ++ ": N): N { " ++ x ++ " } }")
+  let src := fun x (y : String) => parse "alpha" ("Spec A { data N { Z; } fn f(" ++ x ++ ": N, " ++ y ++ ": N): N { " ++ x ++ " } }")
   let a ← src "x" "y"
   let b ← src "y" "x"
-  let c ← parse "alpha" "Library A { data N { Z; } fn f(x: N, y: N): N { y } }"
+  let c ← parse "alpha" "Spec A { data N { Z; } fn f(x: N, y: N): N { y } }"
   -- The name of a parameter is no part of what a declaration says; its place is.
   return (common a a false).contains "A.f" && (common a b false).contains "A.f" && !(common a c false).contains "A.f"
 
@@ -164,16 +160,16 @@ theorem position_minimal {M : Type} (send : Option Nat → M) :
 
 /-- What an accepted call returns is the one normal form of its term, whichever
 way that was computed. -/
-theorem answer_agrees (d : Kernel) (whole : OneContext.Whole d.module.items) {t ty r out : Expr} {n : Nat}
+theorem answer_agrees (d : Kernel) (whole : Yuta.Admission.Whole d.module.items) {t ty r out : Expr} {n : Nat}
     (ok : d.accepts t ty = true) (h : d.answer t = .ok r) (old : computeAt n (d.module.scope.at_ (d.entry t)) = .ok out) :
     r = out := by
   obtain ⟨p,s,_⟩ := d.answer_safe whole ok h
-  obtain ⟨q,s'⟩ := UK3.Compute.correct old
+  obtain ⟨q,s'⟩ := Yuta.Metatheory.Compute.correct old
   exact Compute.starSettled (Machine.meets p q s') s
 
 /-- Moving a bound occurrence cannot change its value if its binding is
 preserved. Both sides must resolve locally to exclude global fallbacks. -/
-theorem local_value (all : List Module) (n : Nat) (m : String) (p q : Pos) (x y : String)
+theorem local_value (all : List Surface.Spec) (n : Nat) (m : String) (p q : Pos) (x y : String)
     (a b : Bindings) (v : Meaning.Val) (ha : a.lookup x = some v)
     (pos : Surface.Names.position x (a.map Prod.fst) = Surface.Names.position y (b.map Prod.fst))
     (env : a.map Prod.snd = b.map Prod.snd) :
@@ -191,13 +187,13 @@ theorem local_value (all : List Module) (n : Nat) (m : String) (p q : Pos) (x y 
 end Surface.Results
 
 namespace Surface.Results
-open UK2
+open Yuta.Term
 #guard !agreeOnIndex (.error "x") (.error "x")
 #guard !agreeOnIndex (.error "x") (.ok (.univ 0))
 #guard agreeOnIndex (.ok (.univ 0)) (.ok (.univ 0))
-#guard !Observation.same (.pair [.node "A" 0 []]) (.pair [.node "B" 0 []])
-#guard !Observation.same (.node "A" 0 []) (.node "A" 1 [])
-#guard !Observation.same (.pair []) (.pair [.pair []])
+#guard !Yuta.Observation.View.same (.pair [.node "A" 0 []]) (.pair [.node "B" 0 []])
+#guard !Yuta.Observation.View.same (.node "A" 0 []) (.node "A" 1 [])
+#guard !Yuta.Observation.View.same (.pair []) (.pair [.pair []])
 
 #print axioms Kernel.observe_iff
 #print axioms Requirements.order_independent

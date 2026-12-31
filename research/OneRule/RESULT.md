@@ -1,20 +1,22 @@
 | 文 | 判定 | 範囲 |
 |---|---|---|
 | `abstraction` | 証明済み | `closed` だけで十分 |
-| `anywhere` | 証明済み | 共通の閉項から作った複数状態 |
+| `anywhere` | 証明済み | 各版での操作・移行を経て到達した複数状態 |
 | `route` | 証明済み | 同じ Spec・同じ各区間の項、版ごとに固定した Valid |
-| `compose` | 証明済み | `simple`。外すと反例 |
-| `generic` | 証明済み | `simple` と `same`。どちらを外しても反例 |
+| `compose` | 証明済み | 階数1以下（`Ty.orderLE 1`）。外すと反例 |
+| `generic` | 証明済み | 階数1以下（`Ty.orderLE 1`）と `same`。どちらを外しても反例 |
 | 任意の多相操作で型引数を等号だけで比較 | 反例 | 両版が個別に `same` を満たしても Off → On |
 | 共通構成子だけで旧版固有の履歴・両端だけの要求まで保証 | 反例 | 一回でも二回でも変わる |
 | 上記の拡張で履歴の不変条件・中間の対応を要求 | 直した文で証明 | [Boundary.lean](Boundary.lean) の状態を1つ持ち、要求型が変わる模型 |
 | 全 yuta 関数の検査から Lean の `same` への接続 | 未決 | 核の定理と手書き例の範囲は下記 |
 
-**そのままの実装は勧めない。** 型引数を等号で済ませるのは当面 `simple` かつ一様性を確認した範囲に限る。ほかは異なる型間の任意の関係を渡す法則を要求し、表せないものは断る。移行対象の履歴と利用できる要求の範囲も明示する。原文5つは変更していない。
+**そのままの実装は勧めない。** 型引数を等号で済ませるのは当面、階数1以下で一様性を確認した範囲に限る。ほかは異なる型間の任意の関係を渡す法則を要求し、表せないものは断る。移行対象の履歴と利用できる要求の範囲も明示する。
 
 ## 法則が全部通り、応答が変わった例
 
 以下は提案の法則を手で書き、通常の yuta で `checked` を確認したもの。現行の自動生成器の判定ではない。
+
+`check.py` の実行例と生成例は現行の `Spec` 構文を使う。旧 `Library` と `Spec` の交換条件の違いは、この試験の対象に含めない。
 
 | 最小例 | 実行結果 | 理由 |
 |---|---|---|
@@ -34,21 +36,22 @@ python3 -B "$D/check.py"  # 型の照合、全証明、探索、yuta の正負�
 
 **GenericBad の仕組み**　旧 X は A のみ、新 Y は B,C。R は全組。操作は `(状態 → T) → (T → 状態) → Bit`。旧は常に Off、新は `p(k(B))` と `p(k(C))` が異なると On。同じ T での法則は、旧コールバックの A での値が新の B,C 両方での値に等しいので証明できる。ところが X と Y をそれぞれ T に入れると、恒等関数を2本渡せる。これらは R を保つのに、新では B,C が区別される。[Proofs.lean](Proofs.lean) の `Gap.genericGap` は両版の一様性も証明する。`composeGap` は同じ例で中間を旧版の T = Bool としたもの。
 
-**構成子の境界**　Drop で `moved` が求めるのは Cold だけ。Hot は旧版で実際に作れても、共通の `Made` では作れない。旧版固有の操作にも Valid の保存を課すと `localHistory` が使える。Route は両端の項が書けても中間で書けない。`through` は中間の対応する要求を仮定する。どちらも隣接2版の法則からは出ない。[現行実装](../../Yuta/Surface/Versions.lean) はこうした異なる公開型を拒否しており、拡張時には各版で不変条件を証明し、全経路で要求を照合する必要がある。新しい引数だけなら旧版に比較対象がなく、共通の項への保証は壊れない。
+**構成子の境界**　Drop で `moved` が求めるのは Cold だけ。Hot は旧版で実際に作れても、共通の閉項からは作れない。旧版固有の操作にも Valid の保存を課すと `localHistory` が使える。Route は両端の項が書けても中間で書けない。`through` は中間の対応する要求を仮定する。どちらも隣接2版の法則からは出ない。[現行実装](../../Yuta/Surface/Versions.lean) はこうした異なる公開型を拒否しており、拡張時には各版で不変条件を証明し、全経路で要求を照合する必要がある。新しい引数だけなら旧版に比較対象がなく、共通の項への保証は壊れない。
 
 [Tree](probes/Tree.yuta) は並びを変え、再帰する More と Leaf だけを対応させた。欄が変わった Edit、削除・追加した枝は除外。追加の入力は On を返せるが、共通の結果を Added や Gone に替えると証明は拒否された。同名でも意味の変更を名前だけで検出できない。公開の観測には法則を課し、数やパターンは展開・名前解決後の対応を調べる必要がある。
 
 ## 証明の要点
 
-[Proofs.lean](Proofs.lean) の `fundamental` は `abstraction` から移行の条件を除いた形。項の帰納法は一度だけ行った。
+[Proofs.lean](Proofs.lean) は [Versioned](Versioned.lean) で拡張可能な公開型の添字を Empty とし、すべての宣言を有効にした場合を扱う。したがって任意の項が Fits を満たす（fits）。移行先でも more により全宣言が使える。型、項、評価器、移行の実行規則は共通である。
+[Claims3.lean](Claims3.lean) の `fundamental` は移行関数や Valid を仮定せず、移行元で有効な宣言についての関係保存だけを使う。固定仕様での同名の定理はこれを特殊化したもの。
 
-- `anywhere` は各閉項に適用し、`keeps` で旧 Valid、`moved` で移行後の対応を得て、最後に共通の利用側へ適用する。
+- `anywhere` は各状態の到達履歴 `Reached` から `Reached.valid` で移行時の `Valid` を得る。閉項から直接作った状態は `Reached.start` に当たる。複数の状態をまとめて移す際も、各状態について `moved` を使えば利用側に必要な関係が得られる。
 - `route` は「次の交換があれば Valid」を保つ。開始は閉項、各区間は移行先と同じ項を実行して `keeps` の左側、移行時は右側を使う。関係の合成は不要。版の定義だけでは開始の Valid は出ない（`invalidStart`）。交換ごとに Valid を変えると、前回の移行先を次の `moved` が引き受けない。共通操作で崩れる述語を要求すれば交換自体が成立しない。
-- `genericTerm` は旧 T → 旧 U に `same`、旧 U → 新 U に対角の法則を使い、両方で基本定理を適用する。結果が `simple` なら `compose` でつながる。引数が `plain` なら中間値を成分ごとに選べるため。空型も含み、非空性は使わない。`generic` は宣言1個の場合。全高階型が失敗するという主張ではない。
+- `generic` は旧 T → 旧 U に `same`、旧 U → 新 U に対角の法則を使い、`compose` でつなぐ。結果の階数が1以下なら関数の引数の階数は0で、中間値を成分ごとに選べる。空型も扱える。`Rel.congr` により各入力で関係が同値なら十分である。`genericTerm` は基本定理を2回使って `generic` の前提を満たす。階数の制限は項の結果だけに課す。
 
 ## yuta 側の確認と限界
 
-- [Check.generic](../../Yuta/Surface/Check.lean#L56) は構成子が未知の型で検査する。[Many.abstraction](../../Yuta/Kernel/OneContext/Interchange.lean#L100) は同じ核の項について、変換で閉じた関係と環境の `Keeps` の下で関係保存を与える。[Uniform](probes/Uniform.yuta) では任意の X,Y,Q を穴として、再帰・match・等式・`index i:T` を含む例を証明した。index を値として返す変更は拒否。具体化した全ソースと任意の Lean の型・関係を結ぶ証明はない。`noSame` は型の非空性で答えを変える Lean の族で、yuta での反例ではない。
+- [Check.generic](../../Yuta/Surface/Check.lean#L56) は構成子が未知の型で検査する。[Many.abstraction](../../Yuta/Kernel/Interchange.lean#L100) は同じ核の項について、変換で閉じた関係と環境の `Keeps` の下で関係保存を与える。[Uniform](probes/Uniform.yuta) では任意の X,Y,Q を穴として、再帰・match・等式・`index i:T` を含む例を証明した。index を値として返す変更は拒否。具体化した全ソースと任意の Lean の型・関係を結ぶ証明はない。`noSame` は型の非空性で答えを変える Lean の族で、yuta での反例ではない。
 - [IxFill](probes/IxFill.yuta) は `movedPart` で `movedDoc(d)` に言及できた。[Evidence](probes/Evidence.yuta) は両側の等式証拠を独立に受け取り、空型は空の match で閉じる。証拠を用意する義務は消えない。[Once](cases/Once.yuta) は受理、コールバックの片側の once を外すと拒否。
 - [Holds](probes/Holds.yuta) では左右の証人を別に存在量化でき、Off と On でも観測は一致。2状態の Joint を Valid から外すと Spare も移行義務に入る。[Store](probes/Store.yuta) 単独で法則にしか出ない Holds が、[Plugin](probes/Plugin.yuta) をつなぐと発行・判別できる値になる。値を返す law の直接利用は [Terms.finish](../../Yuta/Surface/Terms.lean#L1509) と [World.silent](../../Yuta/Surface/World.lean#L688) で拒否された。分類は接続後の公開型全体で確定し、次の交換で同じ版の Valid を変えないこと。
 

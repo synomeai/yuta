@@ -1,0 +1,39 @@
+// Run with node Tests/runtime.mjs. Only memory, two globals and reset are needed.
+import assert from "node:assert/strict";
+import { instantiate } from "../Yuta/Runtime/values.mjs";
+import * as memory from "../Yuta/Runtime/move.mjs";
+
+const module = new WebAssembly.Module(Uint8Array.of(
+  0,97,115,109,1,0,0,0, 1,4,1,96,0,0, 3,2,1,0, 5,3,1,0,1,
+  6,11,2,126,1,66,32,11,126,0,66,8,11,
+  7,36,4,6,...Buffer.from("memory"),2,0,3,...Buffer.from("top"),3,0,
+  9,...Buffer.from("dataStart"),3,1,5,...Buffer.from("reset"),0,0,
+  10,8,1,6,0,66,32,36,0,11
+));
+const types = {
+  num: { words: 1 }, bytes: { words: 2 },
+  unit: { words: 0, record: true, makers: [["Unit", []]] },
+  pair: { words: 3, pair: ["num", "bytes"] },
+  box: { words: 1, makers: [["Empty", []], ["Box", [null, "unit", "pair"]]] },
+  alias: { words: 1, makers: [null, ["Box", ["pair"]]] },
+  shared: { words: 2, pair: ["box", "alias"] },
+};
+const { wasm, put, get, move } = instantiate(module, { types, closures: [] }, memory);
+const value = { maker: "Box", j: 1, fields: [
+  { maker: "Unit", j: 0, fields: [] }, { pair: [23n, Uint8Array.of(4, 5, 6)] }
+] };
+assert.deepEqual(put("box", { j: 0, fields: [] }), [0n]);
+const [p] = put("box", value);
+assert.deepEqual(get("box", [p]), value);
+const stats = {};
+const roots = move("shared", [p, p], stats);
+assert.deepEqual(roots, [32n, 32n]);
+assert.deepEqual(stats, { reads: 4, steps: 6, cells: 1, writes: 4, arrays: 1, bytes: 40 });
+assert.deepEqual(get("box", roots), value);
+
+// An incompatible interpretation of the same pointer must fail before reset.
+types.alias.makers[1][1] = ["num"];
+const before = wasm.memory.buffer.slice(0);
+assert.throws(() => move("shared", roots), /conflicting cell layout/);
+assert.deepEqual(wasm.memory.buffer, before);
+assert.equal(wasm.top.value, 72n);

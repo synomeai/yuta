@@ -26,7 +26,7 @@ private def branches (x : Nat) : List (Unit × Nat) :=
 #guard !Certificate.check (· == 3) branches [(0,1),(2,2)]
 #guard Certificate.check (· == 3) branches [(0,0),(2,2)]
 
-theorem gap : Initial stranded single ∧ ¬ Possible stranded single := by
+theorem gap : Agree stranded single stranded.start single.start ∧ ¬ Possible stranded single := by
   constructor
   · intro w
     have stay (x : Bool) : w.foldl stranded.step x = x := by
@@ -35,18 +35,16 @@ theorem gap : Initial stranded single ∧ ¬ Possible stranded single := by
       | cons a w ih => exact ih
     rw [stay]
     rfl
-  · intro h
-    obtain ⟨y,e⟩ := ((possible stranded single).mp h).2 true
-    exact Bool.false_ne_true (e []).symm
+  · rintro ⟨_,⟨_,h⟩,move⟩
+    exact Bool.false_ne_true (h.see (move true)).symm
 
-theorem wrong : ¬ ∃ R, Exchange delayed delayed (!·) R := by
-  rw [fixed]
-  intro h
-  exact Bool.false_ne_true (h.2 false [])
+theorem wrong : ¬ ∃ c : Representation delayed delayed, ∀ x, c.val x (!x) := by
+  rintro ⟨⟨_,h⟩,move⟩
+  exact Bool.false_ne_true (h.see (move false))
 
-theorem tooLarge : ¬ Exchange delayed delayed id (fun _ _ => True) := by
+theorem tooLarge : ¬ B64D.Laws delayed delayed (fun _ _ => True) := by
   intro h
-  exact Bool.false_ne_true (h.out (x := false) (y := true) trivial)
+  exact Bool.false_ne_true (h.see (s := false) (m := true) trivial)
 
 def empty : Kernel := default
 def extra := KernelTest.setCache empty (({} : KernelTest.Cache).insert "x" (.univ 0))

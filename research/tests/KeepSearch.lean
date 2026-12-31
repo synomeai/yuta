@@ -1,28 +1,28 @@
-import research.kernel.UK2.Request
+import research.ReductionRequest
 
 /-! UK-H28: what may stay of a field beside the recursive result made from it?
 First every use a field can have, then random recursions over families whose
-fields have each of the five uses. A recursion that the kernel accepts has to
+fields have each available value grant. A recursion that the kernel accepts has to
 be accepted after every step it runs, by the same context: a value that may be
 used once is then not used twice. -/
 namespace Tests.KeepSearch
-open UK2 UK2.Expr YutaUsage
+open Yuta.Term Yuta.Term.Expr YutaUsage
 
-def modes : List Mode := [.index,.pass .linear,.pass .erased,.pass .reuse,.pass .ghostReuse]
+def modes : List Grant := [.index,.linear,.erased,.reuse,.ghostReuse,.mixed]
 
 /-- `keep b` is the most that costs nothing beside the result: any other use
 `c` that costs nothing weighs no more than it does. -/
-theorem most (b c : Mode) (free : c.weight + b.weight = b.weight) (i : Fin 2) :
+theorem most (b c : Grant) (uniform : b ≠ .mixed) (free : c.weight + b.weight = b.weight) (i : Fin 2) :
     rank (c.weight.get i) ≤ rank ((keep b).weight.get i) := by
   have free : c.weight.get i + b.weight.get i = b.weight.get i := congrArg (·.get i) free
   revert free
-  rcases (show i = 0 ∨ i = 1 by omega) with rfl|rfl <;> cases b with
-  | index | copied => cases c with
-    | index | copied => decide
-    | pass c => cases c <;> decide
-  | pass b => cases c with
-    | index | copied => cases b <;> decide
-    | pass c => cases b <;> cases c <;> decide
+  rcases (show i = 0 ∨ i = 1 by omega) with rfl|rfl <;>
+    rcases b.cases with rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
+      rcases c.cases with rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> first | contradiction | decide
+
+-- A mixed field can leave a hidden use even though keep drops the field.
+example : Grant.erased.weight + Grant.mixed.weight = Grant.mixed.weight ∧
+    (keep .mixed).weight.get 0 = 0 := ⟨by apply Grade.ext; intro i; match i with | 0 | 1 => rfl,rfl⟩
 
 /-! ### Random recursions -/
 

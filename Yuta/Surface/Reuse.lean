@@ -3,7 +3,7 @@ import Yuta.Surface.Types
 /-! Explain a use after the kernel has refused a declaration and the offending
 part has been located. All readings here run on a private copy of the world. -/
 namespace Surface
-open UK2 UK2.Expr
+open Yuta.Term Yuta.Term.Expr
 
 namespace Reused
 
@@ -13,7 +13,7 @@ private partial def original (p : Pos) (e : Syn) : Option Syn :=
 /-- One input to the kernel's argument rule, before its demand is scaled. -/
 private structure Input where
   value : Expr
-  mode : YutaUsage.Mode
+  mode : YutaUsage.Grant
   receiver : Receiver
   name : String := ""
   param : Option (String × Nat) := none

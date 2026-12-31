@@ -1,23 +1,17 @@
-import research.Remaining
+import research.Information
+import research.Residual
 
 /-! B3.2h. The messages are the remaining functions on the other
 inputs. A local cost model is a separate argument. -/
 namespace ResidualPlan
 variable {A B C Y M N : Type}
 
-/-- The carrier includes reachable rows only. -/
-def Msg (f : A → B → Y) := {r : B → Y // ∃ a, f a = r}
-
-def send (f : A → B → Y) (a : A) : Msg f := ⟨f a,a,rfl⟩
+open Yuta.Information (Image emit decode_iff Factors Keeps Uniform together)
 
 -- Any implementation using a single message must refine this partition.
 theorem lower (f : A → B → Y) (enc : A → M) (read : M → B → Y)
-    (ok : ∀ a b, read (enc a) b = f a b)
-    {x y} (eq : enc x = enc y) : send f x = send f y := by
-  apply Subtype.ext
-  funext b
-  change f x b = f y b
-  rw [← ok,← ok,eq]
+    (ok : ∀ a b, read (enc a) b = f a b) : Keeps enc f :=
+  Factors.keeps (show Factors f enc from ⟨read,fun a => funext (ok a)⟩)
 
 section Merge
 variable (f : A → B → C → Y)
@@ -26,54 +20,49 @@ def joint (ab : A × B) := f ab.1 ab.2
 
 -- The context for one child includes the entire sibling, plus the
 -- surrounding environment. No access to the original inputs at the join.
-noncomputable def merge (l : Msg f) (r : Msg (right f)) : Msg (joint f) :=
-  send (joint f) (l.property.choose,r.property.choose)
+noncomputable def merge (u : A → M) (v : B → N)
+    (l : Image u) (r : Image v) : Image (joint f) :=
+  emit (joint f) (l.property.choose,r.property.choose)
 
-theorem localLaw (x : A) (y : B) :
-    merge f (send f x) (send (right f) y) = send (joint f) (x,y) := by
-  let l := send f x
-  let r := send (right f) y
-  have a : f l.property.choose = f x := l.property.choose_spec
-  have b : right f r.property.choose = right f y := r.property.choose_spec
+theorem localLaw {u : A → M} {v : B → N}
+    (left : Keeps u f) (rightSide : Keeps v (right f)) (x : A) (y : B) :
+    merge f u v (emit u x) (emit v y) = emit (joint f) (x,y) := by
+  let l := emit u x
+  let r := emit v y
   apply Subtype.ext
   change f l.property.choose r.property.choose = f x y
-  rw [a]
-  exact congrFun b x
+  rw [left _ x l.property.choose_spec]
+  exact congrFun (rightSide _ y r.property.choose_spec) x
 
 -- Both lower bounds hold simultaneously for any independent senders.
 theorem independent (u : A → M) (v : B → N) (join : M → N → C → Y)
     (ok : ∀ a b c, join (u a) (v b) c = f a b c) :
-    (∀ a a', u a = u a' → send f a = send f a') ∧
-    (∀ b b', v b = v b' → send (right f) b = send (right f) b') :=
-  ⟨fun _ _ h => lower f u (fun m b => join m (v b))
-     (fun a b => funext (ok a b)) h,
-   fun _ _ h => lower (right f) v (fun n a => join (u a) n)
-     (fun b a => funext (ok a b)) h⟩
+    Keeps u f ∧ Keeps v (right f) :=
+  ⟨lower f u (fun m b => join m (v b)) (fun a b => funext (ok a b)),
+   lower (right f) v (fun n a => join (u a) n) (fun b a => funext (ok a b))⟩
+
+/-- On reachable messages the two lower bounds are also sufficient.
+No default result for unreachable pairs is needed. -/
+theorem independent_iff (u : A → M) (v : B → N) :
+    (∃ join : Image u → Image v → C → Y,
+      ∀ a b c, join (emit u a) (emit v b) c = f a b c) ↔
+    Keeps u f ∧ Keeps v (right f) := by
+  constructor
+  · rintro ⟨join,ok⟩
+    obtain ⟨l,r⟩ := independent f (emit u) (emit v) join ok
+    exact ⟨fun a b h => l a b (Subtype.ext h), fun a b h => r a b (Subtype.ext h)⟩
+  · rintro ⟨l,r⟩
+    refine ⟨fun a b => (merge f u v a b).val, fun a b c => ?_⟩
+    exact congrArg (fun m => m.val c) (localLaw f l r a b)
+
 end Merge
 
 -- Migration is possible on reachable states precisely when old equality
 -- implies new equality. For several promised upgrades use the joint key.
-def Range (u : A → M) := {m // ∃ a, u a = m}
-def pack (u : A → M) (a : A) : Range u := ⟨u a,a,rfl⟩
-
-theorem migrate (u : A → M) (v : A → N) :
-    (∃ m : Range u → N, ∀ a, m (pack u a) = v a) ↔
-      ∀ a b, u a = u b → v a = v b := by
-  constructor
-  · rintro ⟨m,h⟩ a b eq
-    have same : pack u a = pack u b := Subtype.ext eq
-    rw [← h,← h,same]
-  · intro h
-    exact ⟨fun x => v x.property.choose,fun a => h _ _ (pack u a).property.choose_spec⟩
-
 theorem jointMinimal {I : Type} (u : A → M) (v : I → A → N) :
-    (∀ i, ∃ m : Range u → N, ∀ a, m (pack u a) = v i a) ↔
-    ∃ m : Range u → I → N, ∀ a, m (pack u a) = fun i => v i a := by
-  constructor
-  · intro h
-    exact ⟨fun x i => (h i).choose x,fun a => funext fun i => (h i).choose_spec a⟩
-  · rintro ⟨m,h⟩ i
-    exact ⟨fun x => m x i,fun a => congrFun (h a) i⟩
+    (∀ i, Factors (v i) (emit u)) ↔ Factors (fun a i => v i a) (emit u) := by
+  exact (forall_congr' fun i => decode_iff u (v i)).trans
+    ((together u v).symm.trans (decode_iff u (fun a i => v i a)).symm)
 
 -- Selecting one deterministic outcome for every input gives a common
 -- witness for every cut. Independently selecting one at each cut does not.
@@ -111,11 +100,11 @@ theorem bellman (bound : I → Nat)
 -- A single old message can hand off to each promised future operation
 -- precisely when none of its collisions is observable by those clients.
 theorem portable {I : Type} (old : A → M) (future : I → A → B → Y) :
-    (∃ adapt : Range old → I → B → Y,
-      ∀ a, adapt (pack old a) = fun i => future i a) ↔
+    (∃ adapt : Image old → I → B → Y,
+      ∀ a, adapt (emit old a) = fun i => future i a) ↔
     ∀ a b, old a = old b → ∀ i r, future i a r = future i b r := by
-  rw [migrate old (fun a i => future i a)]
-  simp only [funext_iff]
+  simpa only [Factors, Uniform, Keeps, funext_iff] using
+    decode_iff old (fun a i => future i a)
 
 -- Correlated inputs invalidate the full-product lower bound. An XOR
 -- observed only on the diagonal needs no information at all.
@@ -133,9 +122,8 @@ theorem diagonal :
 theorem equalityBarrier (enc : A → M) (accept : M → A → Prop)
     (law : ∀ x y, accept (enc x) y ↔ x = y) : Function.Injective enc := by
   intro x y eq
-  apply (law _ _).mp
-  rw [eq]
-  exact (law _ _).mpr rfl
+  exact Residual.necessary (Residual.kernel (@id A) id (fun a => ⟨a,rfl⟩))
+    enc accept law eq
 
 -- Fixed child interfaces: increasing any cost cannot improve the parent.
 structure Score where

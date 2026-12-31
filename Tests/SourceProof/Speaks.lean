@@ -3,13 +3,13 @@ import Yuta.Surface.Keeps
 
 /-! **What is read is what the source says.** Every successful reading agrees with source evaluation. -/
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
-open _root_.Param (Sig Declared Decl)
-open OneContext.Many (erase)
-open OneContext.Moves (Even El Ty Vals Shut Ev Tells)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared Decl)
+open Yuta.Admission.Many (erase)
+open Yuta.Admission.Moves (Even El Ty Vals Shut Ev Tells)
 open Meaning (evalAt applyAt)
 
-variable {hs : Hints} {s : Sig} {M : Marks} {all : List Module} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case}
+variable {hs : Hints} {s : Sig} {M : Marks} {all : List Spec} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case}
 
 variable (D : Declared s) (full : s.holes = []) {n : Nat} (h : Speaks s M all home hs n)
 
@@ -43,7 +43,7 @@ theorem speakApply {p f a xs t b} (H : Here s M L θ v c) (i : Is s (One θ) L f
         have ir' := ir.one kd.live (e₂.trans e₃.symm)
         have jx := (h.term H kd.want p₁ S ex).conv (.refl _) (e₃.trans e₂.symm)
         have next := ir'.sub H.closed i'
-        have ty : θ.act (UK2.subst [r] B) = UK2.subst [θ.act r] (θ.act B) := SigMap.actSub (H.closed θ rfl) ..
+        have ty : θ.act (Yuta.Term.subst [r] B) = Yuta.Term.subst [θ.act r] (θ.act B) := SigMap.actSub (H.closed θ rfl) ..
         have j' : At s M all (K+m*(cost m+1)) g (θ.act f) (.pi k u (θ.act y) (θ.act B)) := j.conv (.refl _) (by have := ea.symm; unfold Agree at this; rwa [SigMap.act] at this)
         rcases j'.ofPi with ⟨rfl,pr⟩ | ⟨h',ρ',ps,bd,rfl⟩
         · refine h.apply H₁ next q S ?_ es' (g := .proof) (by rw [applyProof] at ap ⊢; exact ap)

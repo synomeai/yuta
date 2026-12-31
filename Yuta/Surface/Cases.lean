@@ -1,5 +1,5 @@
 import Yuta.Surface.EquationScope
-import Yuta.Kernel.OneContext.Placed
+import Yuta.Kernel.Placed
 import Std.Data.String.ToNat
 
 /-! Every case is compared. A case of `Reread` has constants for the fields of
@@ -8,11 +8,11 @@ term of its type, and that the equations of the case hold. When a value of data
 or a pair is opened, a closed term has a constructor at its head, so one of the
 shapes is good for some extension of `θ` (`shapesCover`). -/
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
-open _root_.Param (Sig Types Insts Declared Value Meet)
-open OneContext.Many (erase eraseJoin)
-open OneContext.Moves (Even Ev El Ty Vals Shut Front First SameTypes indicesFrom indicesAt fieldsAt resultAt)
-open OneContext.Many (Each)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Types Insts Declared Value Meet)
+open Yuta.Admission.Many (erase eraseJoin)
+open Yuta.Admission.Moves (Even Ev El Ty Vals Shut Front First SameTypes indicesFrom indicesAt fieldsAt resultAt)
+open Yuta.Admission.Many (Each)
 
 /-! ### Names of unknown values -/
 
@@ -63,17 +63,15 @@ theorem Ext.tele (h : Ext L θ θ') : ∀ {bs n}, Tele L n bs → bs.map θ'.bin
 
 /-! ### Good cases -/
 
-abbrev Fams := List (String × Bool × Family)
-
 /-- A row that the declaration `i` does not have builds another type. -/
-def Sorted (v : View) (fs : Fams) : Prop := ∀ k b f ix i j (row : Row), fs.lookup k = some (b,f) → v.w.instOf k ix = some i →
+def Sorted (v : View) (fs : Yuta.Typing.Ordered.Entries) : Prop := ∀ k b f ix i j (row : Row), fs.lookup k = some (b,f) → v.w.instOf k ix = some i →
   f.rows[j]? = some row → i.ctors.any (·.2 == j) = false →
   ∃ (p : Nat) (l : String) (a : Nat) (l' : String) (b : Nat), ix[p]? = some (.intro l a []) ∧ row.result[p]? = some (.intro l' b []) ∧ a ≠ b
 
 /-- `compare` asks for `World.sorted` before it reads anything. -/
 theorem sortedView {v : View} (h : v.w.sorted = true) : Sorted v v.w.env.families := by
   intro k b f ix i j row e m r n
-  have e : UK2.family v.w.env k = .ok f := by unfold UK2.family; simp only [e]; rfl
+  have e : Yuta.Term.family v.w.env k = .ok f := by unfold Yuta.Term.family; simp only [e]; rfl
   have mem := List.mem_of_find?_eq_some m
   have ok := List.find?_some m
   simp only [Bool.and_eq_true,beq_iff_eq] at ok
@@ -97,7 +95,7 @@ theorem sortedView {v : View} (h : v.w.sorted = true) : Sorted v v.w.env.familie
 
 
 /-- What the checked declarations look like. None of them has an unknown value. -/
-structure Known (v : View) (fs : Fams) : Prop where
+structure Known (v : View) (fs : Yuta.Typing.Ordered.Entries) : Prop where
   bodies : ∀ k i t, v.bodies k = some (i,t) → Plain k ∧ In Plain 0 t
   defs : ∀ k t, v.w.defs.lookup k = some t → Plain k ∧ In Plain 0 t
   tables : ∀ k b f, fs.lookup k = some (b,f) → Tele Plain 0 (f.indices.map Binder.index) ∧
@@ -117,7 +115,7 @@ def Hidden (v : View) (k : String) : Prop := ∃ i ∈ v.w.insts, i.family = k �
 def rowsOf (θ : SigMap) (k : String) (f : Family) : List (Ctx × List Expr) :=
   f.rows.map fun r => ((r.fields.map (Field.binding k)).map θ.binder,r.result.map θ.act)
 /-- What is left of them at the first arguments of `k`. -/
-def rowsAt (θ : SigMap) (k : String) (g : Param.Decl) : List (Ctx × List Expr) :=
+def rowsAt (θ : SigMap) (k : String) (g : Yuta.Typing.Decl) : List (Ctx × List Expr) :=
   g.shape.rows.map fun r => (fieldsAt g (θ.fam k).name (θ.fam k).args r,resultAt g (θ.fam k).args r)
 
 /-- As many constructors, with fields and results that are the same by `E`. -/
@@ -126,7 +124,7 @@ def RowsBy (E : Expr → Expr → Prop) (xs ys : List (Ctx × List Expr)) : Prop
 
 /-- The kernel's family `g`, at the first arguments that `θ` gives, is `f`. For
 a hidden type these may go on with some of the indices of `g`. -/
-structure Stands (θ : SigMap) (s : Sig) (v : View) (k : String) (f : Family) (g : Param.Decl) : Prop where
+structure Stands (θ : SigMap) (s : Sig) (v : View) (k : String) (f : Family) (g : Yuta.Typing.Decl) : Prop where
   found : s.find (θ.fam k).name = some g
   front : Front s.fams g (θ.fam k).args
   size : ¬ Hidden v k → (θ.fam k).args.length = g.params
@@ -152,7 +150,7 @@ theorem Stands.tag {θ s v k f g} {j : Nat} {row : Row} (S : Stands θ s v k f g
   cases tag.symm.trans h'; exact ⟨r,h,e⟩
 
 /-- `θ` is right about the declarations of `s`. -/
-structure Right (θ : SigMap) (s : Sig) (v : View) (fs : Fams) : Prop where
+structure Right (θ : SigMap) (s : Sig) (v : View) (fs : Yuta.Typing.Ordered.Entries) : Prop where
   names : BodyAgreement θ v.bodies
   defs : Defines θ v.w.defs
   tables : ∀ k b f, fs.lookup k = some (b,f) → ∃ g, Stands θ s v k f g
@@ -203,8 +201,8 @@ theorem Good.facts {s v c} (g : Good L θ s v c) : Holds θ c.facts :=
   (EquationStep.solveIff g.right.names.closed g.valid.2).mpr g.valid.1
 
 theorem Good.fits {s v c} (g : Good L θ s v c) : Fits θ v c := ⟨g.right.names,g.right.defs,g.facts,g.valid.1⟩
-theorem familyOf {env : UK2.Env} {k f} (h : UK2.family env k = .ok f) : ∃ b, env.families.lookup k = some (b,f) := by
-  unfold UK2.family at h
+theorem familyOf {env : Yuta.Term.Env} {k f} (h : Yuta.Term.family env k = .ok f) : ∃ b, env.families.lookup k = some (b,f) := by
+  unfold Yuta.Term.family at h
   cases q : env.families.lookup k with
   | none => simp only [q] at h; cases h
   | some p => simp only [q] at h; cases h; exact ⟨p.1,rfl⟩
@@ -238,15 +236,12 @@ theorem Made.learn (m : Made L v c) {a b fs} (ka : In L 0 a) (kb : In L 0 b)
     (q : Ground.solve ((a,b)::c.equations) = .ok fs) :
     Made L v {c with equations := (a,b)::c.equations, facts := fs} := by
   refine ⟨m.known,m.plain,m.fresh,m.parts,m.below,⟨?_,q⟩,m.typed,m.vars⟩
-  intro p i
-  rcases List.mem_cons.mp i with rfl | i
-  · exact ⟨ka,kb⟩
-  · exact m.prepared.source p i
+  exact List.forall_mem_cons.mpr ⟨⟨ka,kb⟩,m.prepared.source⟩
 
 theorem Good.learn (g : Good L θ s v c) {a b fs} (h : Agree θ a b)
     (q : Ground.solve ((a,b)::c.equations) = .ok fs) :
     Good L θ s v {c with equations := (a,b)::c.equations, facts := fs} :=
-  ⟨g.right,⟨EquationStep.holdsCons.mpr ⟨h,g.valid.1⟩,q⟩,g.typed,g.vars⟩
+  ⟨g.right,⟨List.forall_mem_cons.mpr ⟨h,g.valid.1⟩,q⟩,g.typed,g.vars⟩
 
 theorem Good.extendFacts (g : Good L θ s v c) (m : Made L v c) (ext : Ext L θ θ') :
     Holds θ' c.equations ∧ Ground.solve c.equations = .ok c.facts :=
@@ -275,7 +270,7 @@ theorem partsRun {k : String} : ∀ {fs seen c}, ∃ y, partsOf k fs seen v c = 
   | [],_,_ => ⟨_,rfl⟩
   | f::fs,seen,c => by
     obtain ⟨y,h⟩ := partsRun (k := k) (fs := fs) (seen := .global (partName c.parts)::seen)
-      (c := {c with parts := c.parts+1, env := {c.env with globals := ⟨partName c.parts,⟨reuse,UK2.subst seen (f.binding k).ty⟩,.external⟩ :: c.env.globals}})
+      (c := {c with parts := c.parts+1, env := {c.env with globals := ⟨partName c.parts,⟨reuse,Yuta.Term.subst seen (f.binding k).ty⟩,.external⟩ :: c.env.globals}})
     exact ⟨y,h⟩
 
 /-- Two indices that are equal are never said to clash, and what is learned holds. -/
@@ -302,7 +297,7 @@ theorem agreeGood : ∀ {n a b c r d}, agree n a b v c = .ok (r,d) → Made L v 
     · rename_i k i xs l j ys _
       have w := e
       simp only [Agree,SigMap.act,erase] at w
-      obtain ⟨same,rfl,w'⟩ := OneContext.Moves.Even.ofIntro w
+      obtain ⟨same,rfl,w'⟩ := Yuta.Admission.Moves.Even.ofIntro w
       have w' := w'.drop (θ.fam k).args.length
       rw [← List.map_drop,← List.map_drop,List.drop_left,g.right.names.closed.alike _ _ same,List.drop_left] at w'
       have len := w'.size
@@ -381,7 +376,7 @@ theorem partsGood {k : String} : ∀ {fs seen c L θ out xs}, partsOf k fs seen 
     unfold partsOf at h
     obtain ⟨y,e,p,h⟩ := runBind.mp h
     have cl := g.right.names.closed
-    have kt : In L 0 (UK2.subst seen (f.binding k).ty) := In.subst (by rw [Nat.zero_add]; exact kf.1.mono m.plain) ks
+    have kt : In L 0 (Yuta.Term.subst seen (f.binding k).ty) := In.subst (by rw [Nat.zero_add]; exact kf.1.mono m.plain) ks
     obtain ⟨L₁,θ₁,w₁,e₁,m₁,g₁,ay,ky,ef,ev,en⟩ := partGood p m g kt (by rw [SigMap.actSub cl]; exact j) (sh _ (.head _))
     obtain ⟨L₂,θ₂,w₂,e₂,m₂,g₂,ao,ko,ef',ev',en',len⟩ := partsGood (xs := xs) h m₁ g₁ kf.2 ⟨ky,ks.mono w₁⟩ (by
         rw [List.map_cons,ay,e₁.acts ks]
@@ -407,9 +402,9 @@ theorem shapesCover (D : Declared s) (full : s.holes = []) (m : Made L v c) (g :
     obtain ⟨x,y,sx,sy,st,jx,jy⟩ := j.pair (g.shut kt) (θ.act (.sigma mul mul' A B)) (g.shut ka)
     refine ⟨_,.head _,?_⟩
     obtain ⟨u,c1,p⟩ : ∃ u c1, part A v c = .ok (u,c1) := ⟨_,_,rfl⟩
-    obtain ⟨w,c2,q⟩ : ∃ w c2, part (UK2.subst [u] B) v c1 = .ok (w,c2) := ⟨_,_,rfl⟩
+    obtain ⟨w,c2,q⟩ : ∃ w c2, part (Yuta.Term.subst [u] B) v c1 = .ok (w,c2) := ⟨_,_,rfl⟩
     obtain ⟨L₁,θ₁,w₁,e₁,m₁,g₁,ax,kx,_,_,n₁⟩ := partGood p m g ka.1 jx sx
-    have kB : In L₁ 0 (UK2.subst [u] B) := In.subst (xs := [u]) (ka.2.mono w₁) ⟨kx,trivial⟩
+    have kB : In L₁ 0 (Yuta.Term.subst [u] B) := In.subst (xs := [u]) (ka.2.mono w₁) ⟨kx,trivial⟩
     obtain ⟨L₂,θ₂,w₂,e₂,m₂,g₂,ay,ky,_,_,n₂⟩ := partGood q m₁ g₁ kB (by
       rw [SigMap.actSub g₁.right.names.closed,List.map_cons,List.map_nil,ax,e₁.act ka.2]; exact jy) sy
     have eT := e₁.trans e₂ w₁
@@ -418,7 +413,7 @@ theorem shapesCover (D : Declared s) (full : s.holes = []) (m : Made L v c) (g :
       unfold Agree
       rw [eT.act kt]
       simp only [SigMap.act,erase,ay,e₂.act kx,ax]
-      simpa only [OneContext.Moves.Ev,erase] using st
+      simpa only [Yuta.Admission.Moves.Ev,erase] using st
     rcases fine _ (.head _) with bad | ⟨e,ok⟩
     · rcases EquationStep.learned g₂.fits pair with ⟨_,h⟩ | ⟨_,_,h,_⟩ <;>
         simp only [ReaderT.bind,StateT.bind,bind,Except.bind,p,q,h] at bad <;> cases bad
@@ -483,8 +478,8 @@ theorem shapesCover (D : Declared s) (full : s.holes = []) (m : Made L v c) (g :
           exfalso
           obtain ⟨p,l,a,l',b,h1,h2,ne⟩ := m.known.sorted k b f ix inst j row found hi tag b'
           have := land.get (i := p) (by simp [h1]; rfl) (by simp [h2]; rfl)
-          simp only [OneContext.Moves.Ev,SigMap.act,List.map_nil,UK2.subst,mapVars,erase] at this
-          exact ne (OneContext.Moves.Even.ofIntro this).2.1)
+          simp only [Yuta.Admission.Moves.Ev,SigMap.act,List.map_nil,Yuta.Term.subst,mapVars,erase] at this
+          exact ne (Yuta.Admission.Moves.Even.ofIntro this).2.1)
       refine ⟨_,mm,?_⟩
       have here := fine _ mm
       have size : xs.length = row.fields.length := by simpa using args.length
@@ -495,7 +490,7 @@ theorem shapesCover (D : Declared s) (full : s.holes = []) (m : Made L v c) (g :
           rwa [List.map_map] at args) sx
         exact ⟨L',θ',a,b,c,d,by simpa using e,f,g,by simpa using h⟩
       have index : ∀ {out L' θ'}, (∀ k, L k → L' k) → Ext L θ θ' → θ'.Closed → out.map θ'.act = xs.reverse → Ins L' 0 out → out.length = row.fields.length →
-          ∀ p ∈ ix.zip row.result, In L' 0 p.1 ∧ In L' 0 (UK2.subst out p.2) ∧ Agree θ' p.1 (UK2.subst out p.2) := by
+          ∀ p ∈ ix.zip row.result, In L' 0 p.1 ∧ In L' 0 (Yuta.Term.subst out p.2) ∧ Agree θ' p.1 (Yuta.Term.subst out p.2) := by
         intro out L' θ' w e cl' ao ko len p i
         obtain ⟨i,q⟩ := List.mem_iff_getElem?.mp i
         obtain ⟨p1,p2⟩ := List.getElem?_zip_eq_some.mp q
@@ -508,7 +503,7 @@ theorem shapesCover (D : Declared s) (full : s.holes = []) (m : Made L v c) (g :
       unfold shapeOf at here ⊢
       -- The indices never clash.
       have after : ∀ {out d r e}, partsOf k row.fields [] v c = .ok (out,d) →
-          ((ix.zip row.result).allM (fun (i,r) => agree Reread.deep i (UK2.subst out r)) : R Bool) v d = .ok (r,e) →
+          ((ix.zip row.result).allM (fun (i,r) => agree Reread.deep i (Yuta.Term.subst out r)) : R Bool) v d = .ok (r,e) →
           r = true ∧ ∃ L' θ', (∀ k, L k → L' k) ∧ Ext L θ θ' ∧ Made L' v e ∧ Good L' θ' s v e ∧ e.next = c.next ∧ out.map θ'.act = xs.reverse ∧ Ins L' 0 out := by
         intro out d r e h q
         obtain ⟨L',θ',w,x,m',g',ao,ko,n',len⟩ := runs h
@@ -591,7 +586,7 @@ theorem Steady.shapeOf (t k ix row j) : Steady (shapeOf t k ix row j) := (Steady
 theorem shapesSatisfy {P : R Unit → Prop} {t a r}
     (pair : ∀ b c s u, P (do
       let x ← part s
-      let y ← part (UK2.subst [x] u)
+      let y ← part (Yuta.Term.subst [x] u)
       learn t (.pack (.sigma b c s u) x y)))
     (ctor : ∀ k ix r j, P (shapeOf t k ix r j))
     (q : shapes t a v c = .ok r) : ∀ x ∈ r.1, P x := by

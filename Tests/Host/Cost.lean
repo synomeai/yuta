@@ -1,7 +1,7 @@
 import Yuta.Surface.Link
 /-! UK-H42. Where the time of one step goes, and the same step on
 machine values. -/
-open Surface UK2
+open Surface Yuta.Term
 private abbrev Run := ExceptT String IO
 private def lift' (x : Except String α) : Run α := MonadExcept.ofExcept x
 
@@ -25,13 +25,15 @@ def parts (w : World) (key : String) (inputs : List String) : Run (Array (String
     world := w'; call := .app call x; ty := subst [x] t
   t1 ← IO.monoNanosNow; ts := ts.push ("elaborate",t1-t0); t0 := t1
   let k := world.env.kernel
-  unless k.accepts call ty do throw "refused"
+  let some code := k.compileCall call ty | throw "refused"
   t1 ← IO.monoNanosNow; ts := ts.push ("kernel check",t1-t0); t0 := t1
-  let v ← lift' (k.load call)
+  let v ← if h : k.module.items.all (·.body.isSome) then
+    lift' (k.executeCall (List.all_eq_true.mp h) code)
+  else throw "open module"
   let seen ← lift' (Machine.view k.families v)
   t1 ← IO.monoNanosNow; ts := ts.push ("machine",t1-t0); t0 := t1
   let a ← lift' (k.answer call)
-  unless seen == (← lift' (UK25.payload k.families limit a)) do throw "disagree"
+  unless seen == (← lift' (Yuta.Observation.payload k.families limit a)) do throw "disagree"
   t1 ← IO.monoNanosNow; ts := ts.push ("kernel compute",t1-t0); t0 := t1
   let s := (({world with readers := some e.scope, shapes := []} : World).print [] (← lift' (k.read a)) : String)
   if s.isEmpty then throw "nothing is shown"
@@ -45,10 +47,12 @@ def value (w : World) (key : String) : Run (Machine.Value × Expr) := do
   let some (e : FnEntry) := w.fns.lookup key | throw key
   let .done f := e.state | throw "?"
   let k := w.env.kernel
-  unless k.accepts (.global f.key) f.ty do throw "refused"
-  return (← lift' (k.load (.global f.key)),f.ty)
+  let some code := k.compileCall (.global f.key) f.ty | throw "refused"
+  if h : k.module.items.all (·.body.isSome) then
+    return (← lift' (k.executeCall (List.all_eq_true.mp h) code),f.ty)
+  else throw "open module"
 
-def apply (f x : Machine.Value) : Run Machine.Value := lift' (Machine.enter (Machine.evalAt UK2.limit) f x)
+def apply (f x : Machine.Value) : Run Machine.Value := lift' (Machine.enter (Machine.evalAt Yuta.Term.limit) f x)
 
 /-- How the constructors of `Bytes` look to the machine. -/
 structure Shapes where
@@ -100,13 +104,13 @@ def main (files : List String) : IO UInt32 := do
   let go : Run Unit := do
     let all := (← files.mapM fun (p : String) => do lift' (parse p (← IO.FS.readFile p))).flatten
     let b ← lift' (build all)
-    for n in [4096,40000] do quick b.world n
+    for n in [4096,40000] do quick b.core n
     for n in [64,512,4096] do
       let data := ByteArray.mk ((Array.range n).map fun i => UInt8.ofNat (i*37))
       let text := bytesText data
-      let (a,_) ← parts b.world "Tool.next" ["start(End)",s!"Got({text})"]
-      let (c,_) ← parts b.world "Tool.turn" [s!"next(start(End), Got({text}))"]
-      let (d,_) ← parts b.world "Tool.next" [s!"next(start(End), Got({text}))","Done"]
+      let (a,_) ← parts b.core "Tool.next" ["start(End)",s!"Got({text})"]
+      let (c,_) ← parts b.core "Tool.turn" [s!"next(start(End), Got({text}))"]
+      let (d,_) ← parts b.core "Tool.next" [s!"next(start(End), Got({text}))","Done"]
       let sum := (a.toList.zip (c.toList.zip d.toList)).map fun (x,y,z) => (x.1,x.2+y.2+z.2)
       let whole := sum.foldl (· + ·.2) 0
       IO.println s!"{n} bytes: {whole/n} ns a byte. {", ".intercalate (sum.map fun (x,t) => s!"{x} {t*100/whole}%")}"

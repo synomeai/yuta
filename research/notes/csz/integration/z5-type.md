@@ -62,13 +62,15 @@ $$
 \forall s.\ P(s)\Rightarrow\exists a,t.\ c(s)=some(a,t)\land Q(s,a,t)
 $$
 
+legal_iff はこの条件を [Z5.Contract.ok](../../../CSZ/Z5.lean) と結びつける。コマンドの返答を組 (a,t) とし、成功した実行だけを関係に含めれば、上の条件と契約への適合は同値になる。
+
 この条件は、次の依存関数 p が存在し、許された入力ごとに **元の c と同じ値と状態を返す** ことと同値である（corresponds）。
 
 $$
 p : \prod_{s:\{x:S\mid P(x)\}} \{(a,t):A\times S\mid Q(s.val,a,t)\}.
 $$
 
-extract は元の計算の結果を直接使って p を構築し、agrees が一致を証明する。別実装の存在を示して元の c の検証にすり替えることを防ぐ。wpSeq は逐次合成の事前条件を、次の処理が要求する条件の逆算として導く。
+extract は元の計算の結果を直接使って p を構築し、agrees が一致を証明する。別実装の存在を示して元の c の検証にすり替えることを防ぐ。wpSeq は [OutcomeWP.bind](../../../OutcomePreconditions.lean) を状態と返り値の組に適用し、逐次合成の事前条件を、次の処理が要求する条件の逆算として導く。
 
 二つのセルに対し「左を真にする」という条件では右を破壊しても通る。frame は「右は元のまま」を追加すると破壊する実装だけが落ちることを証明する。状態を型に現すときにも、何を保存するかを指定する必要がある。並行性、ポインタの別名、実ヒープへの対応、発散はこのモデルの範囲外である。
 
@@ -109,13 +111,11 @@ fuelGap は閉じた項 U0 と、型 U1 を一度の β 簡約で得る目標を
 3. 実装交換では、どの公開保証を保存し、何の変更を許すかを契約に含める。増分検証では、論理証拠の再利用と、同じ予算の完全検査を再現するキャッシュを区別する。
 4. 次の検証候補は、今回 Lean で扱った2セルの状態契約を yuta の公開型族で記述し、発行されたコードが実行時に同じ遷移を行うことまで結ぶ例。今回の記号的な更新例と状態モデルの間にはまだこの橋がない。
 
-## 再現と範囲
+## 状態契約の再現と範囲
 
 ```sh
-lake build Research
-for f in research/CSZ/Z5Type.lean research/CSZ/Z5State.lean research/CSZ/Z5System.lean; do
-  lake env lean -DwarningAsError=true "$f" || exit 1
-done
+lake build research.CSZ.Z5State
+lake env lean -DwarningAsError=true research/CSZ/Z5State.lean
 python3 research/scripts/z5_type_finite.py
 ```
 

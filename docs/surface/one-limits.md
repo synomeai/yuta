@@ -58,14 +58,14 @@ fun (i : Nat) (v : Vec T i) => (match i { Z => fun v => Vec T Z ; S(m) => fun v 
 
 ## 何が保証されるか
 
-**偽の法則が通らないこと**は、変わらず核が受け持つ。できた項は、部品ごとに検査器が全部検査し、つないだ後も受理されることは `Param.Linked.const` と `Linked.data` が保証する([接続](../kernel/declarations.md#接続))。受理された項の無矛盾性は `Param.Built.consistent` による。変換を変えても、この保証は変わらない。
+**偽の法則が通らないこと**は、変わらず核が受け持つ。できた項は、部品ごとに検査器が全部検査し、つないだ後も受理されることは `Yuta.Typing.Linked.const` と `Linked.data` が保証する([接続](../kernel/declarations.md#接続))。受理された項の無矛盾性は `Yuta.Typing.Built.consistent` による。変換を変えても、この保証は変わらない。
 
 **書いた法則と、検査した法則が同じこと**は、照合が受け持つ。照合の正しさは証明していない。緩めた後も、次のことを試験で確かめた。
 
 - 19の例で、変換後の関数、法則、型を一か所ずつ変えた1492件を、照合がすべて見つけた([試験](../../Tests/OneReread.lean))。結果に影響しない変更39件は数えていない。
 - 外した制限ごとに、通るはずの例と、隣り合う誤った例を並べた([試験](../../Tests/one_limits.py))。
 
-照合は `match e { }` で、`refl` の場合が起こりえないことを確かめる。`e` は異なる構築子の間の等式なので、その場合は起こらない。監査に通った環境に、そのような等式の閉じた証明がないことは `UK3.apart` で証明した([Apart.lean](../../research/UK3/Apart.lean)、`sorry` なし)。定理が扱うのは、添字のない型の等式である。構築子のない型は `UK3.uninhabited` による。
+照合は `match e { }` で、`refl` の場合が起こりえないことを確かめる。`e` は異なる構築子の間の等式なので、その場合は起こらない。監査に通った環境に、そのような等式の閉じた証明がないことは `Yuta.Metatheory.apart` で証明した([EnvironmentNormalization.lean](../../research/EnvironmentNormalization.lean)、`sorry` なし)。定理が扱うのは、添字のない型の等式である。構築子のない型は `Yuta.Metatheory.uninhabited` による。
 
 ## 残した制限
 
@@ -84,7 +84,7 @@ fun (i : Nat) (v : Vec T i) => (match i { Z => fun v => Vec T Z ; S(m) => fun v 
 ## 再現
 
 ```sh
-lake build yuta Tests research.UK3.Apart
+lake build yuta Tests research.EnvironmentNormalization
 python3 Tests/one.py
 python3 Tests/one_limits.py
 lake env lean --run Tests/OneReread.lean

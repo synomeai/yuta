@@ -1,4 +1,4 @@
-import research.ContextExchange.Local
+import research.ContextExchange.Boundary
 
 namespace Yuta.ContextExchange.Join
 open Closure
@@ -29,27 +29,20 @@ theorem exactTable : Exchange (model t) (model u) ↔ Uniform t u := by
     refine ⟨f Port.left,f Port.right,fun x y => ?_⟩
     let test : Client S (model t).X Port.result :=
       .call Op.see (fun j => .input (if j = 0 then x else y))
-    exact congrFun (congrFun ((local_iff _ _ _ _).mp h) Port.result) test
+    exact h.observe test
   · rintro ⟨f,g,h⟩
     let m : Port → Bool → Bool
       | .left => f
       | .right => g
       | .result => id
-    refine ⟨m,(fun p => m p.1 p.2.1 = p.2.2),?_,?_⟩
-    · intro q r
-      cases r with
-      | input => rfl
-      | call o x y z =>
-        change Op _ _ at o
-        cases o
-        change t (x 0) (x 1) = u (y 0) (y 1)
-        exact (h _ _).trans (congr (congrArg u (z 0)) (z 1))
-    · rintro ⟨i,x,y⟩ p
+    refine ⟨m,Compatible.ofHom ?_ ?_⟩
+    · intro i x
       change Port at i
-      cases i
-      · rfl
-      · rfl
-      · exact p
+      cases i <;> rfl
+    · intro k d i o x
+      change Op _ _ at o
+      cases o
+      exact h _ _
 
 def choices : List (Bool → Bool) := [fun _ => false,fun _ => true,id,(!·)]
 theorem allMaps (f : Bool → Bool) : f ∈ choices := by
@@ -79,12 +72,12 @@ theorem gap : (∀ x y, ∃ a b, xorT x y = orT a b) ∧
 -- Without input commitments either side on its own can be related freely.
 -- Any upper bound would have to relate a mismatching pair of results.
 def blank (t : Table) : Env (model t) (fun _ => Empty) := fun _ x => nomatch x
-abbrev F := Layer (model xorT) (model orT) (blank xorT) (blank orT)
-def Safe (P : Rel (model xorT) (model orT)) :=
-  Closed F P ∧ ∀ p, P p → Agree (model xorT) (model orT) p
 
-theorem noLargest : ¬ ∃ P, Safe P ∧ ∀ Q, Safe Q → ∀ p, Q p → P p := by
-  have small (i : Port) (ne : i ≠ .result) : Safe (fun p => p.1 = i) := by
+theorem noLargest :
+    Compatible (model xorT) (model orT) (blank xorT) (blank orT) ∧
+    ¬ HasLargest (blank xorT) (blank orT) := by
+  have small (i : Port) (ne : i ≠ .result) :
+      Safe (model xorT) (model orT) (blank xorT) (blank orT) (fun p => p.1 = i) := by
     constructor
     · intro q r
       cases r with
@@ -98,11 +91,13 @@ theorem noLargest : ¬ ∃ P, Safe P ∧ ∀ Q, Safe Q → ∀ p, Q p → P p :=
       change j = i at e
       subst j
       cases i <;> first | rfl | contradiction
-  rintro ⟨P,⟨c,ok⟩,great⟩
-  have r : ∀ j, P ⟨ports j,false,true⟩ := by
-    intro j
-    exact great _ (small (ports j) (by unfold ports; split <;> decide)) _ rfl
-  have q : P ⟨Port.result,false,true⟩ := c (Layer.call (M := model xorT) (N := model orT) (a := blank xorT) (b := blank orT) (P := P) (i := Port.result) (d := ports) Op.see (fun _ => false) (fun _ => true) r)
-  exact Bool.false_ne_true (ok _ q)
+  refine ⟨⟨_,small .left (by decide)⟩,fun largest => ?_⟩
+  have r : ∀ j, safeUnion (blank xorT) (blank orT) ⟨ports j,false,true⟩ :=
+    fun j => ⟨_,small (ports j) (by unfold ports; split <;> decide),rfl⟩
+  obtain ⟨_,h,q⟩ : safeUnion (blank xorT) (blank orT) ⟨Port.result,false,true⟩ :=
+    largest_iff.mp largest (Layer.call (M := model xorT) (N := model orT)
+      (a := blank xorT) (b := blank orT) (P := safeUnion (blank xorT) (blank orT))
+      (i := Port.result) (d := ports) Op.see (fun _ => false) (fun _ => true) r)
+  exact Bool.false_ne_true (h.2 _ q)
 
 end Yuta.ContextExchange.Join

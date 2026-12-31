@@ -16,7 +16,7 @@
 
 ## 主張への反例
 
-- [indexed.yuta](indexed.yuta) の `a,b : V(n)`、`e : a == b`、目標 `a == a` では IR と IRF だけが `rewrite <- e; refl` を使用量エラーで断る。順向きなら全版通る。`b == b` では向きが逆転。[Motive.lean](Motive.lean) で `UK2.infer` の使用量検査を切っても、逆向きの動機は `V(var 7)` と `V(var 3)` で型不一致。添字を抽象化したのに自由な `a` は元の添字に属したまま。よって主張1を全体の合否には広げられない。
+- [indexed.yuta](indexed.yuta) の `a,b : V(n)`、`e : a == b`、目標 `a == a` では IR と IRF だけが `rewrite <- e; refl` を使用量エラーで断る。順向きなら全版通る。`b == b` では向きが逆転。[Motive.lean](Motive.lean) で `Yuta.Term.infer` の使用量検査を切っても、逆向きの動機は `V(var 7)` と `V(var 3)` で型不一致。添字を抽象化したのに自由な `a` は元の添字に属したまま。よって主張1を全体の合否には広げられない。
 - [ghost.yuta](ghost.yuta) の `ghost e` は `index` でも `once` でもない。IR で初めて実行時の使用として数えられ断られる。
 - 逆に [erase.yuta](erase.yuta) は IR と IRF だけ通る。消える欄 `K(erase N)` の中で `erase e` を使う。表記は `once` でないが、`Mode.low` は消える使用を1回要求する。「1回必須」の意味ならこれも含まれる。
 - [silent.yuta](silent.yuta) は `match f(x)` の `A` 枝で `x` を書き換えるが、目標は常に `A == A`。4版とも警告なし。目標を `D == D` にすると4版とも警告する。`hidden` が構成子に確定した名前も拾い、変更ありを記録する。一方 `Scope.spell` は未確定の名前しか開かない。

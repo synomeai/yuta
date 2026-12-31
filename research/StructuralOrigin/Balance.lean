@@ -21,18 +21,20 @@ structure Slot where
   supply : Option Bool
   meter : Bool
 
-def describe : Mode → Slot
-  | .index | .copied => ⟨none,true⟩
-  | .pass .linear => ⟨some true,true⟩
-  | .pass .erased => ⟨some false,true⟩
-  | .pass .reuse => ⟨some true,false⟩
-  | .pass .ghostReuse => ⟨some false,false⟩
+def describe (m : Grant) : Slot :=
+  ⟨if m.logical == 0 then none else some m.live, m.logical != .many⟩
+
+private theorem description (m : Grant) : describe m = (match policy m with
+  | .absent => ⟨none,true⟩
+  | .exact b => ⟨some b,true⟩
+  | .free b => ⟨some b,false⟩ : Slot) := by
+  rcases m.cases with rfl|rfl|rfl|rfl|rfl|rfl|rfl <;> rfl
 
 def Legal (s : Slot) (w : Paths) :=
   balance s.meter s.supply.toList.length w.length ∧
   balance s.meter (s.supply.toList.count true) (w.count true)
 
-def Accept (m : Mode) := Legal (describe m)
+def Accept (m : Grant) := Legal (describe m)
 
 private theorem singleton (b : Bool) (w : Paths) :
     Legal ⟨some b,true⟩ w ↔ w = [b] := by
@@ -41,53 +43,46 @@ private theorem singleton (b : Bool) (w : Paths) :
   | [x] => cases x <;> cases b <;> simp [Legal,balance]
   | x::y::t => simp [Legal,balance]
 
-theorem path (m : Mode) (w : Paths) : Accept m w ↔ allows (policy m) w := by
-  cases m with
-  | index | copied =>
-    simp [Accept,describe,Legal,balance,policy,allows]
-    intro h; simp [h]
-  | pass p =>
-    cases p with
-    | linear | erased => exact singleton _ _
-    | ghostReuse => simp [Accept,describe,Legal,balance,policy,allows,List.count_eq_zero]
-    | reuse => simp [Accept,describe,Legal,balance,policy,allows]
+theorem path (m : Grant) (w : Paths) : Accept m w ↔ allows (policy m) w := by
+  unfold Accept
+  rw [description]
+  cases policy m with
+  | absent => simp [Legal,balance,allows]; intro h; simp [h]
+  | exact b => exact singleton b w
+  | free b => cases b <;> simp [Legal,balance,allows,List.count_eq_zero]
 
-theorem original (m : Mode) (w : Paths) :
+theorem original (m : Grant) (w : Paths) :
     Accept m w ↔ Closure.Least Rule (policy m,w) := by rw [permission,path]
 
-def permit (m : Mode) (x : Shape) := Accept m (rep x)
-theorem permit_iff (m : Mode) (x : Shape) :
-    permit m x ↔ permits (policy m) x := by rw [permit,path,reflect,onto]
+def Carries (m : Grant) := (describe m).supply.isSome
+def Open (m : Grant) := Carries m = true ∧ (describe m).meter = false
 
-def Carries (m : Mode) := (describe m).supply.isSome
-def Open (m : Mode) := Carries m = true ∧ (describe m).meter = false
+theorem carries (m : Grant) : Carries m = active m := by
+  unfold Carries active
+  rw [description]
+  cases policy m <;> rfl
 
-theorem carries (m : Mode) : Carries m = active m := by
-  cases m with
-  | index | copied => rfl
-  | pass b => cases b <;> rfl
+theorem open_iff (m : Grant) : Open m ↔ canRepeat m := by
+  unfold Open Carries canRepeat
+  rw [description]
+  cases policy m <;> simp
 
-theorem copiesPath (m : Mode) :
+theorem copiesPath (m : Grant) :
     Open m ↔ ∃ b, Accept m [b,b] := by
-  simp only [path]
-  cases m with
-  | index | copied => simp [Open,Carries,describe,allows,policy]
-  | pass b =>
-    cases b <;> simp [Open,Carries,describe,allows,policy]
+  simp only [path,open_iff,canRepeat]
+  rcases policy m with _|(_|_)|(_|_) <;> simp [allows]
 
-theorem discards (m : Mode) :
+theorem discards (m : Grant) :
     Open m ↔ Carries m = true ∧ Accept m [] := by
-  simp only [path]
-  cases m with
-  | index | copied => simp [Open,Carries,describe,allows,policy]
-  | pass b => cases b <;> simp [Open,Carries,describe,allows,policy]
+  simp only [path,open_iff,canRepeat,carries,active]
+  rcases policy m with _|(_|_)|(_|_) <;> simp [allows]
 
-theorem noCreation {m : Mode} {w : Paths} (h : Accept m w)
+theorem noCreation {m : Grant} {w : Paths} (h : Accept m w)
     (z : true ∉ (describe m).supply.toList) : true ∉ w := by
   have c := List.count_eq_zero_of_not_mem z
   exact List.count_eq_zero.mp ((h.2 (.inr c)).trans c)
 
-theorem privateLive (w : Paths) : Accept (.pass .linear) w ↔ w = [true] := singleton true w
-theorem privateHidden (w : Paths) : Accept (.pass .erased) w ↔ w = [false] := singleton false w
+theorem privateLive (w : Paths) : Accept (.linear) w ↔ w = [true] := singleton true w
+theorem privateHidden (w : Paths) : Accept (.erased) w ↔ w = [false] := singleton false w
 
 end Yuta.Structural

@@ -1,7 +1,7 @@
-import Yuta.Kernel.UK2.Sharing
+import Yuta.Kernel.Sharing
 
 namespace Tests.Sharing
-open UK2 Expr
+open Yuta.Term Expr
 
 -- Exercise the compiled shared evaluator, including failures below the
 -- minimum depth, open binders, and both stuck and firing eliminations.

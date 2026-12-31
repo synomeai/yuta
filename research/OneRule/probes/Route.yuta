@@ -1,4 +1,4 @@
-Library Base { data Bit { Off; On; } data K { A; B; } data Small { A; } }
+Spec Base { data Bit { Off; On; } data K { A; B; } data Small { A; } }
 Spec First { use Base; data X; fn start: X; fn read(x: X,k: K): Bit; }
 Spec Middle { use Base; data Y; fn start2: Y; fn read2(y: Y,k: Small): Bit; }
 Spec Last { use Base; data Z; fn start3: Z; fn read3(z: Z,k: K): Bit; }
@@ -26,6 +26,6 @@ Proof P : Exchange(Move) {
   law first(x,y,r,k,m,a) { refl }
   law last(y,z,r,m,k,a) { match a { A23 => refl; } }
 }
-Library Client { use Exchange;
+Spec Client { use Exchange;
   fn both: (Bit,Bit) { (read(start,B),read3(g(f(start)),B)) }
 }

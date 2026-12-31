@@ -3,13 +3,13 @@ import Yuta.Surface.Reads
 
 /-! A typed substitution is given by a scope and a good interpretation.
 No syntactic typing of a subterm erased by computation is required. -/
-namespace OneContext.Moves
-open UK2 UK3 Many
+namespace Yuta.Admission.Moves
+open Yuta.Term Yuta.Metatheory Many
 attribute [-instance] Many.byComputing
 attribute [local instance] byClosing
 
 theorem El.byApplication {T f k b A B} (ty : Ty T (.pi k b A B))
-    (test : ∀ x, Shut x → El T x A → El T (.app f x) (UK2.subst [x] B)) :
+    (test : ∀ x, Shut x → El T x A → El T (.app f x) (Yuta.Term.subst [x] B)) :
     El T f (.pi k b A B) := by
   obtain ⟨P,p⟩ := ty
   obtain ⟨P',R,a,_,q,rfl⟩ := p.ofPi nothingGood (k := k) (b := b) (a := fun _ => A) (e := fun _ => B) (.refl _)
@@ -18,12 +18,12 @@ theorem El.byApplication {T f k b A B} (ty : Ty T (.pi k b A B))
   have h := (test _ (shutClose (x ())) m'.close).move (openClose _ _).symm
   exact (h.swap ((Same.refl (fun _ => f)).app (closeSame (x ())).symm)).at_ (q _ _ r)
 
-end OneContext.Moves
+end Yuta.Admission.Moves
 
 namespace Surface.Reread
-open UK2 UK3 Judgement
-open _root_.Param (Sig Declared)
-open OneContext.Moves (Ty El Shut Ev)
+open Yuta.Term Yuta.Metatheory Judgement
+open _root_.Yuta.Typing (Sig Declared)
+open Yuta.Admission.Moves (Ty El Shut Ev)
 
 variable {s : Sig} {L : String → Prop} {θ : SigMap} {v base : View} {c d : Case}
   {a t r : Expr} {readBody : Expr → R Expr}
@@ -175,7 +175,7 @@ theorem ChecksBody.direct (h : ChecksBody s readBody) (i : TypedSub s L θ v c)
     have ky := directLive h.live child.made kb inner
     have out := ih child kb (by rw [inst]; exact tp.ofPi.2 _ j) inner
     rw [inst] at out
-    rw [unlift ky,← runPlug,show UK3.run (plug [u]) (θ.act (replace (.global (freshName c.next)) (.var 0) 0 y)) =
+    rw [unlift ky,← runPlug,show Yuta.Metatheory.run (plug [u]) (θ.act (replace (.global (freshName c.next)) (.var 0) 0 y)) =
       (SigMap.set θ (freshName c.next) u).act y from boundAct i.good.right.names.closed sh ky]
     rwa [runPlug]
 

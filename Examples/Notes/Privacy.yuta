@@ -1,4 +1,4 @@
-Library Privacy {
+Spec Privacy {
   use Protocol; use Notes; use Consequences;
 
   // Replace any bodies, including pages that were once authorized.

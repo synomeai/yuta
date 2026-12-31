@@ -5,9 +5,9 @@ import Yuta.Surface.Feed
 /-! A common result for three semantics. No cost or execution depth is
 part of its identity. This file does not change the executable. -/
 namespace Yuta.Computation
-open UK2 UK3 Surface Reread M1.Total
-open OneContext.Moves (Ev Even)
-open OneContext.Many (eraseJoin)
+open Yuta.Term Yuta.Metatheory Surface Reread Yuta.Decision.Total
+open Yuta.Admission.Moves (Ev Even)
+open Yuta.Admission.Many (eraseJoin)
 
 /-! The universal property of normal forms. -/
 abbrev Input := {t : Expr // SN t}
@@ -49,18 +49,18 @@ theorem factor {Y : Type} (see : Input → Y) :
 /-- A closing substitution may expose new redexes. A normalized open term
 is reusable, but its substituted image must be normalized again. -/
 theorem substitute {x y : Expr} (e : Normalizes x y) (σ : Sub)
-    (h : SN (UK3.run σ x)) :
-    ∃ sy : SN (UK3.run σ y), nf (UK3.run σ x) h = nf (UK3.run σ y) sy := by
-  have p := e.1.reds.map (UK3.run σ) (fun r => r.run σ)
+    (h : SN (Yuta.Metatheory.run σ x)) :
+    ∃ sy : SN (Yuta.Metatheory.run σ y), nf (Yuta.Metatheory.run σ x) h = nf (Yuta.Metatheory.run σ y) sy := by
+  have p := e.1.reds.map (Yuta.Metatheory.run σ) (fun r => r.run σ)
   have sy := h.reds p
   exact ⟨sy,normalUnique (nfSpec h) ⟨p.star.trans (nfSpec sy).1,(nfSpec sy).2⟩⟩
 
-theorem link {s : Sub} {t y : Expr} (e : Normalizes (OneContext.place s t) y) (σ : Sub)
-    (h : SN (OneContext.place (UK3.run σ ∘ s) t)) :
-    ∃ sy : SN (UK3.run σ y),
-      nf (OneContext.place (UK3.run σ ∘ s) t) h = nf (UK3.run σ y) sy := by
-  rw [← OneContext.runPlace] at h
-  simpa only [OneContext.runPlace] using substitute e σ h
+theorem link {s : Sub} {t y : Expr} (e : Normalizes (Yuta.Admission.place s t) y) (σ : Sub)
+    (h : SN (Yuta.Admission.place (Yuta.Metatheory.run σ ∘ s) t)) :
+    ∃ sy : SN (Yuta.Metatheory.run σ y),
+      nf (Yuta.Admission.place (Yuta.Metatheory.run σ ∘ s) t) h = nf (Yuta.Metatheory.run σ y) sy := by
+  rw [← Yuta.Admission.runPlace] at h
+  simpa only [Yuta.Admission.runPlace] using substitute e σ h
 
 variable {d : Kernel} {t ty : Expr}
 
@@ -68,34 +68,29 @@ abbrev placed (d : Kernel) (t : Expr) := d.module.scope.at_ (d.entry t)
 
 /-- Recover a declarative judgement from the executable boundary. -/
 theorem accepted (ok : d.accepts t ty = true) :
-    ∃ u, OneContext.TermOK d.fams (OneContext.scope d.module.items) (d.entry t) (d.entry ty) u := by
-  simp only [Kernel.accepts,Bool.and_eq_true] at ok
-  have good := ok.2
-  split at good
-  · rename_i h _
-    rw [d.module.eq] at h
-    exact h.2.2
-  · contradiction
+    ∃ u, Yuta.Admission.TermOK d.fams (Yuta.Admission.scope d.module.items) (d.entry t) (d.entry ty) u := by
+  rw [← d.module.eq]
+  exact d.acceptedTerm ok
 
 /-- Open entries are allowed. Strong normalization applies in their context. -/
 theorem terminates {u}
-    (j : OneContext.TermOK d.fams (OneContext.scope d.module.items) (d.entry t) (d.entry ty) u) :
+    (j : Yuta.Admission.TermOK d.fams (Yuta.Admission.scope d.module.items) (d.entry t) (d.entry ty) u) :
     SN (placed d t) := by
   have T := d.log.tabled.table.2
   unfold placed
   rw [d.module.eq]
-  exact Param.rawSN T.ready (d.module.built.stands T).formed j.typed
+  exact Yuta.Typing.rawSN T.ready (d.module.built.stands T).formed j.typed
 
-/-- Total reference computation for OneContext. Placing every body may
+/-- Total reference computation for Yuta.Admission. Placing every body may
 expand shared definitions, so this need not be a fast execution strategy. -/
 def result (ok : d.accepts t ty = true) : {r // Normalizes (placed d t) r} :=
   certified _ ((accepted ok).elim fun _ j => terminates j)
 
 /-- Preservation follows from the path, independent of the normalizer. -/
 theorem safe (ok : d.accepts t ty = true) {r : Expr} (h : Normalizes (placed d t) r) :
-    Param.Types d.fams.sig d.module.scope.ctx r (placed d ty) ∧
-    ∃ u, Param.Spends (Param.flat d.fams.sig) d.module.scope.ctx r u ∧
-      Param.Budget (Param.frame d.fams.sig d.module.scope.ctx) u := by
+    Yuta.Typing.Types d.fams.sig d.module.scope.ctx r (placed d ty) ∧
+    ∃ u, Yuta.Typing.Spends (Yuta.Typing.flat d.fams.sig) d.module.scope.ctx r u ∧
+      Yuta.Typing.Budget (Yuta.Typing.frame d.fams.sig d.module.scope.ctx) u := by
   obtain ⟨_,j⟩ := accepted ok
   have p := h.1
   unfold placed at p ⊢
@@ -104,36 +99,36 @@ theorem safe (ok : d.accepts t ty = true) {r : Expr} (h : Normalizes (placed d t
   exact ⟨typed,u,sp,b⟩
 
 /-- An observable tree, when one exists. Functions need an argument first. -/
-def machine (d : Kernel) (t : Expr) (b : UK25.View) : Prop :=
-  ∃ n v l, Machine.loadAt d.families n d.module.items (d.entry t) = .ok v ∧
+def machine (d : Kernel) (t : Expr) (b : Yuta.Observation.View) : Prop :=
+  ∃ n v l, d.loadAt n t = .ok v ∧
     Machine.viewAt d.families l v = .ok b
 
-def visible (d : Kernel) (r : Expr) (b : UK25.View) : Prop :=
-  ∃ l, UK25.payload d.families l r = .ok b
+def visible (d : Kernel) (r : Expr) (b : Yuta.Observation.View) : Prop :=
+  ∃ l, Yuta.Observation.payload d.families l r = .ok b
 
 structure Executes (d : Kernel) (t r : Expr) : Prop where
   normal : Normalizes (placed d t) r
-  loads : ∃ v n, ∀ m ≥ n, Machine.loadAt d.families m d.module.items (d.entry t) = .ok v
-  agrees : ∀ n w, Machine.answerAt n d.module.items (d.entry t) = .ok w → w = r
+  loads : ∃ v n, ∀ m ≥ n, d.loadAt m t = .ok v
+  agrees : ∀ n w, computeAt n (placed d t) = .ok w → w = r
   shows : ∀ b, machine d t b ↔ visible d r b
 
-theorem executes (whole : OneContext.Whole d.module.items) (ok : d.accepts t ty = true) :
+theorem executes (whole : Yuta.Admission.Whole d.module.items) (ok : d.accepts t ty = true) :
     Executes d t (result ok).val := by
   obtain ⟨_,j⟩ := accepted ok
-  obtain ⟨v,w,⟨n,h⟩,p,s,a,b⟩ := Machine.runs d.log.tabled.table.2 d.module.built whole j
+  obtain ⟨v,w,⟨n,h⟩,p,s,a,b⟩ := Machine.runs d.log.tabled.table.2 d.module whole j
   have nf := (result ok).property
-  rw [← d.module.eq] at p
+  rw [← d.module.eq] at p a
   have eq := irreducibleFixed nf.2 (Machine.meets nf.1 p s)
   rw [← eq] at a b
   refine ⟨nf,⟨v,n,h⟩,a,fun x => ⟨?_,?_⟩⟩
   · rintro ⟨m,y,l,ev,view⟩
-    have same : y = v := Machine.Agree.load m n _ _ _ _ ev (h n (Nat.le_refl _))
+    have same : y = v := Machine.Agree.load d.log.tabled.table.2 d.module (d.entry t) m n _ _ ev (h n (Nat.le_refl _))
     subst y
     exact ⟨l,(b l x).mp view⟩
   · rintro ⟨l,view⟩
     exact ⟨n,v,l,h n (Nat.le_refl _),(b l x).mpr view⟩
 
-theorem executes_iff (whole : OneContext.Whole d.module.items) (ok : d.accepts t ty = true) (r) :
+theorem executes_iff (whole : Yuta.Admission.Whole d.module.items) (ok : d.accepts t ty = true) (r) :
     Executes d t r ↔ Normalizes (placed d t) r := by
   refine ⟨Executes.normal,fun nf => ?_⟩
   rw [normalUnique nf (result ok).property]
@@ -142,12 +137,10 @@ theorem executes_iff (whole : OneContext.Whole d.module.items) (ok : d.accepts t
 theorem single_view {b c} (x : machine d t b) (y : machine d t c) : b = c := by
   obtain ⟨n,v,l,h,e⟩ := x
   obtain ⟨m,w,k,g,f⟩ := y
-  cases Machine.Agree.load n m _ _ _ _ h g
-  have u := Machine.keepsUpto (fun i => Machine.viewNext i v) (Nat.le_max_left l k) b e
-  have z := Machine.keepsUpto (fun i => Machine.viewNext i v) (Nat.le_max_right l k) c f
-  exact Except.ok.inj (u.symm.trans z)
+  cases Machine.Agree.load d.log.tabled.table.2 d.module (d.entry t) n m _ _ h g
+  exact Machine.agreeUpto (fun i => Machine.viewNext i v) l k b c e f
 
-variable {s : Param.Sig} {M : Marks} {all : List Module}
+variable {s : Yuta.Typing.Sig} {M : Marks} {all : List Surface.Spec}
 open Meaning (applyAt evalAt)
 
 /-- The result type can be fixed before the source runs, even for dependent
@@ -177,7 +170,7 @@ theorem uniform {ws us A} (k : Suits s M all ws us A) :
     exact ih (fun K => ((J (K+cost n₁+1)).conv (.refl _) e.symm).app (Nat.lt_succ_self _) sh j (a _) p) q
 
 /-- Evaluation and application are observations, not a shared clock. -/
-def source (all : List Module) (m x : String) (p : Pos) (ws : List Meaning.Val)
+def source (all : List Surface.Spec) (m x : String) (p : Pos) (ws : List Meaning.Val)
     (o : Meaning.Val) := ∃ h n l,
   evalAt all n m [] (.name p x []) = some h ∧ applyAt all l h ws = some o
 
@@ -187,7 +180,7 @@ theorem common {ps : List Piece} (P : Certified d.fams.sig all ps)
     {θ c m v x f ws us} (vw : Joined ps θ c m v) (nm : Names v x f)
     (args : Suits d.fams.sig (marksOf ps) all ws us (θ.act f.ty))
     (entry : Ev (placed d t) (us.foldl .app (θ.act (.global f.key))))
-    (whole : OneContext.Whole d.module.items) (ok : d.accepts t ty = true) :
+    (whole : Yuta.Admission.Whole d.module.items) (ok : d.accepts t ty = true) :
     ∃ B, Executes d t (result ok).val ∧
       ∀ p o, source all m x p ws o →
         ∀ K, At d.fams.sig (marksOf ps) all K o (result ok).val B := by
@@ -204,7 +197,7 @@ theorem common_total {ps : List Piece} (P : Certified d.fams.sig all ps)
     {θ c m v x f ws us} (vw : Joined ps θ c m v) (nm : Names v x f)
     (args : Suits d.fams.sig (marksOf ps) all ws us (θ.act f.ty))
     (entry : Ev (placed d t) (us.foldl .app (θ.act (.global f.key))))
-    (whole : OneContext.Whole d.module.items) (ok : d.accepts t ty = true)
+    (whole : Yuta.Admission.Whole d.module.items) (ok : d.accepts t ty = true)
     (total : Total d.fams.sig (marksOf ps) all θ m x f ws.length) (p : Pos) :
     ∃ o B, source all m x p ws o ∧ Executes d t (result ok).val ∧
       ∀ K, At d.fams.sig (marksOf ps) all K o (result ok).val B := by
@@ -225,21 +218,21 @@ theorem single_source {m x p ws a b} (l : source all m x p ws a)
 
 /-! Compositional form. The same term carries typing, the interpretation of
 a source value at every observation index, and a machine realization. -/
-structure Realizes (d : Kernel) (M : Marks) (all : List Module) (A : Expr)
+structure Realizes (d : Kernel) (M : Marks) (all : List Surface.Spec) (A : Expr)
     (v : Meaning.Val) (t : Expr) (z : Machine.Value) : Prop where
-  typed : Param.Types d.fams.sig [] t A
+  typed : Yuta.Typing.Types d.fams.sig [] t A
   reads : ∀ K, At d.fams.sig M all K v t A
   holds : Machine.Holds d.fams true z t
 
-theorem realize_load (whole : OneContext.Whole d.module.items) (ok : d.accepts t ty = true)
+theorem realize_load (whole : Yuta.Admission.Whole d.module.items) (ok : d.accepts t ty = true)
     {v} (rel : ∀ K, At d.fams.sig M all K v (placed d t) (placed d ty)) :
-    Machine.Runs (fun n => Machine.loadAt d.families n d.module.items (d.entry t))
+    Machine.Runs (fun n => d.loadAt n t)
       (Realizes d M all (placed d ty) v (placed d t)) := by
   obtain ⟨_,j⟩ := accepted ok
-  obtain ⟨z,h,r⟩ := Machine.loadRuns d.log.tabled.table.2 d.module.built whole j
+  obtain ⟨z,h,r⟩ := (Machine.loadRuns d.log.tabled.table.2 d.module whole j).runs
   refine ⟨z,⟨?_,rel,?_⟩,r⟩
   · have typed := j.typed
-    rw [OneContext.wholeCtx whole] at typed
+    rw [Yuta.Admission.wholeCtx whole] at typed
     unfold placed
     rw [d.module.eq]
     exact typed
@@ -253,16 +246,16 @@ related value at every sufficiently large depth, with no shared clock. -/
 theorem Realizes.apply {k m A B f x v w vf vx o}
     (fn : Realizes d M all (.pi k m A B) v f vf)
     (arg : Realizes d M all A w x vx)
-    (sh : OneContext.Moves.Shut x)
+    (sh : Yuta.Admission.Moves.Shut x)
     (done : Meaning.Comp.gives (applyAt all · v [w]) o) :
     Machine.Runs (fun n => Machine.enter (Machine.evalAt n) vf vx)
-      (Realizes d M all (UK2.subst [x] B) o (.app f x)) := by
+      (Realizes d M all (Yuta.Term.subst [x] B) o (.app f x)) := by
   obtain ⟨n,ap⟩ := done
   have T := d.log.tabled.table.2
-  have j : Param.Types d.fams.sig [] (.app f x) (UK2.subst [x] B) :=
+  have j : Yuta.Typing.Types d.fams.sig [] (.app f x) (Yuta.Term.subst [x] B) :=
     .app fn.typed (.refl _) (.cons (by simpa using arg.typed) .nil)
-  have sn := Param.rawSN T.ready .nil j
-  have el := OneContext.Moves.El.of d.log.tabled.table.1 T.closed arg.typed
+  have sn := Yuta.Typing.rawSN T.ready .nil j
+  have el := Yuta.Admission.Moves.El.of d.log.tabled.table.1 T.closed arg.typed
   obtain ⟨z,h,r⟩ := Machine.enterRuns T.ready.tidy (T := .app f x) (b := m)
     (fun t p => (Machine.allAt T.ready.tidy (sn.below.transGen.inv p)).1)
     j (.inl rfl) fn.holds arg.holds.less ⟨_,_,_,_,fn.typed,.refl _⟩
@@ -270,8 +263,8 @@ theorem Realizes.apply {k m A B f x v w vf vx o}
 
 theorem Realizes.observe {A v z} (h : Realizes d M all A v t z) :
     ∃ r, Normalizes t r ∧ (∀ K, At d.fams.sig M all K v r A) ∧
-      ∀ l b, Machine.viewAt d.families l z = .ok b ↔ UK25.payload d.families l r = .ok b := by
-  have sn := Param.rawSN d.log.tabled.table.2.ready .nil h.typed
+      ∀ l b, Machine.viewAt d.families l z = .ok b ↔ Yuta.Observation.payload d.families l r = .ok b := by
+  have sn := Yuta.Typing.rawSN d.log.tabled.table.2.ready .nil h.typed
   obtain ⟨p,q⟩ := reaches sn
   exact ⟨_,nfSpec sn,fun K => (h.reads K).conv (Even.of (eraseJoin p.join.symm)) (.refl _),
     fun l _ => Machine.shows l h.holds p q⟩
@@ -282,7 +275,7 @@ def named? (d : Kernel) {ps : List Piece} (P : Certified d.fams.sig all ps) (m x
     Option {r : Expr // ∃ f : FnInfo, d.accepts (.global f.key) f.ty = true ∧
       Executes d (.global f.key) r ∧ ∃ o, source all m x {} [] o ∧
         (∀ K, At d.fams.sig (marksOf ps) all K o r (placed d f.ty)) ∧
-        Machine.Runs (fun n => Machine.loadAt d.families n d.module.items (d.entry (.global f.key)))
+        Machine.Runs (fun n => d.loadAt n (.global f.key))
           (Realizes d (marksOf ps) all (placed d f.ty) o (placed d (.global f.key)))} := do
   let ⟨(p,f),nm⟩ ← meant? ps m x
   let plan := Structural.findPlan all
@@ -295,7 +288,7 @@ def named? (d : Kernel) {ps : List Piece} (P : Certified d.fams.sig all ps) (m x
   let ⟨tyEq⟩ ← even? (placed d f.ty) (p.map.act f.ty)
   some ⟨(result ok).val,by
     obtain ⟨v,vw,name⟩ := nm
-    have whole : OneContext.Whole d.module.items := List.all_eq_true.mp allBodies
+    have whole : Yuta.Admission.Whole d.module.items := List.all_eq_true.mp allBodies
     obtain ⟨N,o,_,ev,_,_⟩ := tot.1 .nil noArgs.symm ({} : Pos)
     have rel := fun K => (P.program.right P.declared P.closed vw name ev K).conv entry tyEq
     have e := executes whole ok

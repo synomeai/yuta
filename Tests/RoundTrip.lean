@@ -1,21 +1,21 @@
 import Yuta.Surface.Print
 
 /-! **What is written out is read back as the same program**: `parse` after
-`Module.text` gives the modules that were written, apart from where things
-stand. This holds for every tree that the parser can give (`Module.plain` below
+`Spec.text` gives the modules that were written, apart from where things
+stand. This holds for every tree that the parser can give (`Spec.plain` below
 makes them at random, and the examples are the others). -/
 namespace Tests.RoundTrip
 open Surface
-open YutaUsage (Mode)
+open YutaUsage (Grant)
 
-def same (ms ns : List Module) : Bool := ms.length == ns.length && (ms.zip ns).all fun (m,n) => m.same n
+def same (ms ns : List Spec) : Bool := ms.length == ns.length && (ms.zip ns).all fun (m,n) => m.same n
 
 /-- What is wrong with the text of `ms`, if anything is. -/
-def wrong (ms : List Module) : Option String :=
-  let text := "\n".intercalate (ms.map Module.text)
+def wrong (ms : List Spec) : Option String :=
+  let text := "\n".intercalate (ms.map Spec.text)
   match reparse "text" text with
   | .error e => some s!"{e}\n{text}"
-  | .ok ns => if same ms ns then none else some s!"read as\n{"\n".intercalate (ns.map Module.text)}\nfor\n{text}"
+  | .ok ns => if same ms ns then none else some s!"read as\n{"\n".intercalate (ns.map Spec.text)}\nfor\n{text}"
 
 /-! Trees at random. They keep to what the parser gives: a variable starts with
 a small letter, a pair ends in a part without a name, only a name can be
@@ -23,7 +23,7 @@ applied, no list between parentheses is empty, and names that stand together are
 
 abbrev G := StateM StdGen
 def pick (n : Nat) : G Nat := modifyGet fun g => let (k,g) := randNat g 0 (n-1); (k,g)
-instance : Inhabited Mode := ⟨.index⟩
+instance : Inhabited Grant := ⟨.index⟩
 def one [Inhabited α] (xs : List α) : G α := return xs[← pick xs.length]!
 def few (n : Nat) (x : G α) : G (List α) := do (List.range (← pick (n+1))).mapM fun _ => x
 def some_ (n : Nat) (x : G α) : G (List α) := do (List.range ((← pick n)+1)).mapM fun _ => x
@@ -32,7 +32,7 @@ def maybe (x : G α) : G (Option α) := do if (← pick 2) == 0 then return none
 def smalls := ["x","y","f","L.g","refl"]
 def bigs := ["A","S","Pair","L.T","0","7","L.0","L.250"]
 def own := ["a","b","c'","d1","e_","h"]
-def usage : G (Option Mode) := do if (← pick 3) == 0 then return some (← one usages).2 else return none
+def usage : G (Option Grant) := do if (← pick 3) == 0 then return some (← one usages).2 else return none
 
 /-- Different names, some left out. -/
 def binders (n : Nat) : G (List String) := do
@@ -111,16 +111,13 @@ def item (n : Nat) : G Item := do
     let (out,body) := (← maybe (tree n),← maybe (tree n))
     return .fn {pos := {}, name := ← one ["f","g'"], law := (← pick 2) == 0, tparams := ts, params := ← params n, out, body}
 
-def module (n : Nat) : G Module := do
-  let role ← one [Role.spec,.library,.impl,.proof]
-  let filled ← one ["S","S@2"]
-  let for_ ← maybe (one ["I","J"])
-  let of := if role == .impl || role == .proof then some filled else none
-  let via := if role == .proof then for_ else none
-  let adoption ← if role == .spec then
-      one [none, some (⟨{},"I",none⟩ : Adoption), some ⟨{},"I@2",some "P"⟩, some ⟨{},"I",some "?order"⟩]
+def module (n : Nat) : G Spec := do
+  let of ← maybe (one ["S","S@2"])
+  let via ← if of.isSome then maybe (one ["I","J"]) else pure none
+  let adoption ← if of.isNone then
+      one [none, some (⟨{},"I",[]⟩ : Adoption), some ⟨{},"I@2",["P"]⟩, some ⟨{},"I",["P","?order"]⟩]
     else pure none
-  return {pos := {}, role, name := ← one ["M","N@2"], of, via, items := ← few 3 (item n), adoption}
+  return {pos := {}, name := ← one ["M","N@2"], of, via, items := ← few 3 (item n), adoption}
 
 end Tests.RoundTrip
 

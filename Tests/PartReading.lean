@@ -4,15 +4,17 @@ import Tests.SourceSearch
 linked world noticed (`linkedOnly`, the way it was done before). The linking or
 the source is changed behind the back of the readers, and both are asked. -/
 namespace Tests.PartReading
-open Surface UK2 UK2.Expr
+open Surface Yuta.Term Yuta.Term.Expr
 
 /-- The whole program in the linked world, and nothing else. -/
-def linkedOnly (all : List Module) (b : Built) : Err Unit := do
-  Reread.compare all b.world
-  for (ms,key,w) in b.trials do Reread.compare (all.filter fun m => ms.any (·.name == m.name)) w (some key)
+def linkedOnly (all : List Spec) (b : World) : Err Unit := do
+  Reread.compare all b.core
+  for (names,w) in b.generics do
+    let some key := w.genericKey? | throw "missing generic key"
+    Reread.compare (all.filter fun m => names.contains m.name) w (some key)
 
 /-- The parts alone, without asking what the linking did. -/
-def partsOnly (all : List Module) (b : Built) : Err Unit := Reread.everything all b (joins := false)
+def partsOnly (all : List Spec) (b : World) : Err Unit := Reread.everything all b (joins := false)
 
 /-- `linkAll` with a change to what fills the holes, before the kernel sees it. -/
 def linkAll (change : Linking → Linking) (w out : World) : Err Linking := do
@@ -27,14 +29,14 @@ def linkAll (change : Linking → Linking) (w out : World) : Err Linking := do
   return {l with out := {l.out with env := {l.out.env with kernel}}}
 
 /-- The program again, with a changed linking of the part `n`. -/
-def relink (b : Built) (n : Nat) (change : Linking → Linking) (after : World → World := id) : Err Built := do
+def relink (b : World) (n : Nat) (change : Linking → Linking) (after : World → World := id) : Err World := do
   let mut out : World := {}
-  let mut done : List Placed := []
-  for (p,i) in b.parts.zipIdx do
-    let (w,q) ← addPart out p.part (linkAll (if i == n then change else id))
-    out := w
-    done := done ++ [q]
-  return {b with world := after {out with fillers := b.world.fillers}, parts := done}
+  let mut done : List (DerivationStep World) := []
+  for ((p,_),i) in b.substitutions.zipIdx do
+    let l ← out.substitute p.2.2 (linkAll (if i == n then change else id))
+    out := l.out
+    done := done ++ [.subst p.1 p.2.1 p.2.2 l.names]
+  return World.withGenerics {after {out with fillers := b.fillers} with history := done, holes := b.holes} b.generics
 
 /-- Put `to` in the hole that `k` fills. -/
 def refill (k to : String) (names fills : Bool) (l : Linking) : Linking := {l with
@@ -43,7 +45,7 @@ def refill (k to : String) (names fills : Bool) (l : Linking) : Linking := {l wi
 def reshape (k to : String) (l : Linking) : Linking :=
   {l with names := {l.names with fams := l.names.fams.fold (fun m x y => m.insert x (if y == k && x != k then to else y)) {}}}
 
-abbrev Change := String × (Unit → Err Built)
+abbrev Change := String × (Unit → Err World)
 
 structure Tally where
   /-- The kernel or the elaborator refused the change. -/
@@ -60,14 +62,14 @@ structure Tally where
   /-- Shown by the linked world, and not by the parts without `joined`. -/
   joined : Nat := 0
 
-def Tally.add (t : Tally) (what : String) (all : List Module) (b : Err Built) : Tally :=
+def Tally.add (t : Tally) (what : String) (all : List Spec) (b : Err World) : Tally :=
   match b with
   | .error _ => {t with refused := t.refused+1}
   | .ok b =>
     let old := !(linkedOnly all b).isOk
     let new := !(Reread.everything all b).isOk
     let t := if new then t else
-      let s := SourceMeaning.suite all b.world 8 4
+      let s := SourceMeaning.suite all b.core 8 4
       {t with calls := t.calls+s.same, wrong := t.wrong ++ s.wrong.map (what ++ ": " ++ ·)}
     let t := if old && (partsOnly all b).isOk then {t with joined := t.joined+1} else t
     if old && new then {t with both := t.both+1}
@@ -76,28 +78,29 @@ def Tally.add (t : Tally) (what : String) (all : List Module) (b : Err Built) : 
     else {t with none_ := t.none_ ++ [what]}
 
 /-- Changes to the linking of a program that both readers accept. -/
-def links (all : List Module) (b : Built) (most : Nat) : List Change := Id.run do
-  let fns := b.world.fns.filterMap fun (k,(e : FnEntry)) => match e.state with | .done f => some (k,f) | _ => none
+def links (all : List Spec) (b : World) (most : Nat) : List Change := Id.run do
+  let fns := b.core.fns.filterMap fun (k,(e : FnEntry)) => match e.state with | .done f => some (k,f) | _ => none
   let mut out : List Change := []
-  for (p,n) in b.parts.zipIdx do
+  for (((_,_,src),names),n) in b.substitutions.zipIdx do
+    let fills := src.destinations names
     let mut here : List Change := []
-    for to in p.fills.filterMap id do
+    for to in fills.filterMap id do
       for (k,_) in fns do
         if k == to then continue
         for (names,fills) in [(true,true),(true,false),(false,true)] do
           here := (s!"part {n}: {k} for {to}, names {names}, fills {fills}",fun _ => relink b n (refill to k names fills))::here
-    for i in b.world.insts do
-      for j in b.world.insts do
+    for i in b.core.insts do
+      for j in b.core.insts do
         if i.family != j.family then here := (s!"part {n}: type {j.family} for {i.family}",fun _ => relink b n (reshape i.family j.family))::here
     out := out ++ here
-  let world := fun (what : String) (f : World → World) => (what,fun (_ : Unit) => (pure {b with world := f b.world} : Err Built))
+  let world := fun (what : String) (f : World → World) => (what,fun (_ : Unit) => (pure (f b) : Err World))
   for (k,f) in fns do
     out := world s!"{k} is gone" (fun w => {w with fns := w.fns.filter (·.1 != k)})::out
     for (k',g) in fns do
       if k != k' && f.ty == g.ty then
         out := world s!"{k} means {k'}" (fun w => {w with fns := w.fns.map fun (x,(e : FnEntry)) => if x == k then (x,{e with state := .done g}) else (x,e)})::out
     out := world s!"{k} has another type" (fun w => {w with fns := w.fns.map fun (x,(e : FnEntry)) => if x == k then (x,{e with state := .done {f with ty := .univ 0}}) else (x,e)})::out
-  for i in b.world.insts do
+  for i in b.core.insts do
     out := world s!"{i.family} has other constructors" (fun w => {w with insts := w.insts.map fun j => if j.family == i.family then {j with ctors := (j.ctors.map (·.1)).zip (j.ctors.map (·.2)).reverse} else j})::out
     out := world s!"{i.family} is information or not" (fun w => {w with insts := w.insts.map fun j => if j.family == i.family then {j with info := !j.info} else j})::out
   let step := Nat.max 1 (out.length / most)
@@ -139,7 +142,7 @@ def verdicts (n : Nat) : IO Unit := do
   for i in List.range n do
     let text := ((SourceSearch.parts).run (mkStdGen i)).1
     let .ok (all,b) := (do let all ← parse "source" text; return (all,← build all) : Err _) | continue
-    if b.parts.isEmpty then continue
+    if b.substitutions.isEmpty then continue
     let t0 ← IO.monoMsNow
     let x := linkedOnly all b
     if x.isOk then old := old+1
@@ -167,15 +170,15 @@ def verdicts (n : Nat) : IO Unit := do
       | .ok _ => pure ()
       | .error m => IO.println s!"{d}: {m}"
       let t2 ← IO.monoMsNow
-      IO.println s!"{d}: {b.parts.length} parts, linked world {t1-t0} ms, parts {t2-t1} ms"
+      IO.println s!"{d}: {b.substitutions.length} parts, linked world {t1-t0} ms, parts {t2-t1} ms"
   IO.println s!"{n} programs: accepted by the linked world {old}, by the parts {new}, by both {both}; {slow.1} ms and {slow.2} ms"
 
 def itself : List String := ["fn mk(n) { K(n, P1(K(n, P0), P0)) } fn get(h) { match h { K(n, p) => n; } }","fn mk(n) { match n { Z => K(Z, P0); S(k) => K(S(k), P1(mk(k), P0)); } } fn get(h) { match h { K(n, P0) => n; K(n, P1(a, r)) => n; } }"].map fun impl =>
   "Spec Q { data N { Z; S(N); } data H; fn mk(n: N): H; fn up(h: H): H; fn same(h: H): H; fn get(h: H): N; }
-  Library U { use Q; data P[A] { P0; P1(A, P[A]); } fn len[X](p: P[X]): N { match p { P0 => Z; P1(a, r) => S(len(r)); } }
+  Spec U { use Q; data P[A] { P0; P1(A, P[A]); } fn len[X](p: P[X]): N { match p { P0 => Z; P1(a, r) => S(len(r)); } }
     fn via(n: N): N { get(up(mk(n))) } fn back(n: N): N { get(same(mk(n))) } fn two: N { len(P1(mk(Z), P1(mk(S(Z)), P0))) } }
   Impl I : Q { use U; data H { K(N, P[H]); } " ++ impl ++ " fn up(h) { match h { K(n, p) => K(S(n), P1(h, p)); } } fn same(h) { h } fn inner(h: H): N { match h { K(n, p) => len(p); } } }
-  Library C { use U; use Q; fn main: N { via(two) } fn other: N { back(S(Z)) } }"
+  Spec C { use U; use Q; fn main: N { via(two) } fn other: N { back(S(Z)) } }"
 
 def examples : List (List String) := [["Box/Spec","Box/Twice","Box/Client"],["Frame/Spec","Frame/Direct"],["Queue/Spec","Queue/Chain","Queue/Client"],["Machine/Spec","Machine/Counter"],["Policy/Spec","Policy/Recent"],["Sort/Spec","Sort/Direct"]]
 

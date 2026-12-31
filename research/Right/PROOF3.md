@@ -110,7 +110,7 @@ unless SourceEq.params f.params ps && SourceEq.syn f.body body do return false
 `QuietFacts c` は次の条件。空の表では `quietFactsOfEmpty` で従う。
 
 ```lean
-∀ f ∈ c.facts, UK3.mentions (c.waiting.map (·.name)).contains f.1 = false
+∀ f ∈ c.facts, Yuta.Metatheory.mentions (c.waiting.map (·.name)).contains f.1 = false
 ```
 
 `quietCounterexample` と `quietMeaningFails` は、それぞれ比較の実行結果と意味について旧条件では足りないことを示す。

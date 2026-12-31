@@ -1,3 +1,4 @@
+import Yuta.Surface.Incremental
 import Yuta.Surface.Indices
 import Yuta.Surface.Reuse
 import Yuta.Surface.Take
@@ -9,9 +10,9 @@ import Yuta.Surface.Requirements
 proposition, so `match` is also case analysis and a self call is also an
 induction hypothesis. -/
 namespace Surface
-attribute [local csimp] UK2.Shared.comparison_eq
-open UK2 UK2.Expr
-open YutaUsage (Mode Calls)
+attribute [local csimp] Yuta.Term.Shared.comparison_eq
+open Yuta.Term Yuta.Term.Expr
+open YutaUsage (Grant Calls)
 
 def lams (bs : List Binder) (body : Expr) : Expr :=
   go false bs body
@@ -314,7 +315,7 @@ def branchGoal (b : Branch) (k : String) (j : Nat) (row : Row) (motive : Expr) :
 
 
 namespace WaitingCalls
-open UK2.Shared
+open Yuta.Term.Shared
 partial def go (soon : List Nat) (d : Nat) (t : Expr) (out : List Expr) : List Expr :=
     match t with
     | .pi _ _ a t | .lam _ _ a t | .sigma _ _ a t => go soon d a (go soon (d+1) t out)
@@ -356,7 +357,7 @@ def all (soon : List Nat) : Nat → Request → List Expr
   | fuel+1,(d,t) => if own soon d t then [lower d 0 t]
     else merge ((children d t).map (all soon fuel))
 
-abbrev Store (soon : List Nat) := UK2.Shared.Table (β := fun _ : Nat × Request => List Expr)
+abbrev Store (soon : List Nat) := Yuta.Term.Shared.Table (β := fun _ : Nat × Request => List Expr)
   (fun p => all soon p.1 p.2)
 
 def visit (soon : List Nat) : (fuel : Nat) → (p : Request) → StateM (Store soon) (Result (all soon fuel p))
@@ -376,7 +377,7 @@ end WaitingCalls
 /-- The calls in `t` that wait for a variable, apart from those that wait for
 one of `soon`. Small ones are not worth a name. -/
 def waitingCalls (soon : List Nat) (t : Expr) : List Expr :=
-  if UK2.Shared.large t then (UK2.Shared.value (WaitingCalls.visit soon limit (0,t))).val
+  if Yuta.Term.Shared.large t then (Yuta.Term.Shared.value (WaitingCalls.visit soon limit (0,t))).val
   else (WaitingCalls.go soon 0 t []).eraseDups
 
 /-- Names for waiting calls in a value, and calls for names that can go on. -/
@@ -730,7 +731,7 @@ here; `finish` decides which holes use them. -/
 def leave (s : Scope) (p : Pos) (x : String) (goal : Expr) (kind : Missing)
     (reused : Thunk (List (Nat × Reused)) := .pure []) : M Expr := do
   let w ← get
-  let goal ← full goal
+  let goal ← expandFor s.owner goal
   let owner := s.mods.head?.getD ""
   let vars := (List.range s.ctx.length).reverse.map Expr.var
   let mine := w.holes.filter fun h => !(h.kind matches .assumed)
@@ -772,6 +773,14 @@ def instanceKey (base : String) (targs : List TRef) : M String := do
     set {w with fns := w.fns ++ [(key,{generic with tps := generic.decl.tparams.zip targs, state := .pending})]}
   return key
 
+/-- A law and its lifted branches use the same mode selection. Equations
+usable by functions need a counted proof. A branch referring to an index-only
+law can still be named, without expanding it into each enclosing case. -/
+private def checkBody (env : Env) (key : String) (law : Bool) (ty term : Expr) :=
+  match env.attempt key reuse ty term with
+  | .error m => if law then (env.attempt key .index ty term).mapError fun _ => m else .error m
+  | ok => ok
+
 /-- Give one case of a law a name of its own in the kernel. A proof is then a
 list of small ones, and the kernel counts uses in each of them once: counted
 through nested cases, the work doubles at every level. -/
@@ -779,7 +788,7 @@ def ownEntry (s : Scope) (goal t : Expr) : M Expr := do
   let w ← get
   -- Only the entry of a proof is written out. The kernel knows the names.
   if !s.proving then return t
-  let t ← full t
+  let t ← expandFor s.owner t
   if unsettled {w with holes := w.holes.map ({· with kind := .wanted})} t then return t
   -- What the types of these variables mention stands further out in `ctx`.
   let used := ((s.ctx.zipIdx.foldl (fun (out,all) (b,i) =>
@@ -788,14 +797,14 @@ def ownEntry (s : Scope) (goal t : Expr) : M Expr := do
   -- Variable `i`, counted without the ones that are left out.
   let new := fun (above : Nat) (e : Expr) => mapVars (fun d i =>
     .var ((used.filter fun j => above ≤ j && j < above+i).length+d)) 0 e
-  let bind := fun (f : YutaUsage.Calls → Mode → Expr → Expr → Expr) (e : Expr) => used.foldl (fun e i =>
+  let bind := fun (f : YutaUsage.Calls → Grant → Expr → Expr → Expr) (e : Expr) => used.foldl (fun e i =>
     match s.ctx[i]? with
     | some b => f .many b.mode (new (i+1) b.ty) e
     | none => e) (new 0 e)
   -- Counted within the law, so that every world gives it the same name.
   let stem := s!"{s.inside}.case "
   let key := s!"{stem}{(w.env.globals.filter (·.name.startsWith stem)).length}"
-  match w.env.attempt key reuse (bind .pi goal) (bind .lam t) with
+  match checkBody w.env key true (bind .pi goal) (bind .lam t) with
   | .error _ => return t
   | .ok env =>
     set {w with env}
@@ -874,7 +883,7 @@ partial def check (s : Scope) (e : Syn) (want : Expr) : M Expr := do
   | .probe why => do
     let t ← try checked s e want catch m => refused m
     if unsettled (← get) t then return t
-    match infer (← get).env limit false s.ctx (← full t) with
+    match infer (← get).env limit false s.ctx (← expandFor s.owner t) with
     | .error m => if m == why then refused m else return t
     | .ok _ => return t
 
@@ -888,7 +897,7 @@ partial def checked (s : Scope) (e : Syn) (want : Expr) : M Expr := do
   | .cases p x e arms => do
     let (v,a) ← proofOf s x none
     let equation := match ← normal a with | .fam k _ => isEq k | _ => false
-    let v ← if equation then pure v else if s.law then s.speakValue (← normal (← full v)) a else pure v
+    let v ← if equation then pure v else if s.law then s.speakValue (← normal (← expandFor s.owner v)) a else pure v
     let arms := arms.map fun (q,b) => (⟨[q],[],b,q.pos⟩ : Rule)
     -- With a name for a waiting call, what is known about it follows into the cases.
     -- The value of a proof is never looked at.
@@ -913,7 +922,7 @@ partial def checked (s : Scope) (e : Syn) (want : Expr) : M Expr := do
       -- never matters.
       let evidence := match a with | .fam k _ => isEq k | .pi .. | .sigma .. => true | _ => false
       if s.law && u.isNone && !evidence then
-        let v ← s.speakValue (← normal (← full v)) a
+        let v ← s.speakValue (← normal (← expandFor s.owner v)) a
         return ← check {s with vars := (n,v)::s.vars} body goal
       let m ← match u with | some m => pure m | none => defaultMode {s with law := false} a
       let b : Binder := ⟨m,a⟩
@@ -960,7 +969,7 @@ partial def checked (s : Scope) (e : Syn) (want : Expr) : M Expr := do
     let .sigma c d x t := goal | failAt p s!"a pair cannot have type {← pretty s goal}"
     let some a ← part a | failAt p "expected a pair"
     let u ← check {s with live := s.live && c.consumes} a x
-    let v ← check {s with live := s.live && d.consumes} b (subst [← full u] t)
+    let v ← check {s with live := s.live && d.consumes} b (subst [← expandFor s.owner u] t)
     return .pack (.sigma c d x t) u v
   | .name p "refl" [] => do
     let .fam k all := goal | failAt p s!"refl proves an equation, but the goal is {← pretty s goal}"
@@ -979,7 +988,7 @@ partial def matched (s : Scope) (goal v a : Expr) (e : String) (arms : List Rule
   if e == "" then return ← matrix s goal [v] arms p
   -- Prove it for every value equal to `x`, then use it at `x` itself.
   let a ← normal a
-  let x ← s.speakValue (← normal (← full v)) a
+  let x ← s.speakValue (← normal (← expandFor s.owner v)) a
   let m ← defaultMode {s with law := false} a
   let same ← eqType (lift 1 a) (lift 1 x) (.var 0)
   let .fam q all ← eqType a x x | failAt p "missing equation"
@@ -1022,7 +1031,7 @@ partial def applyArgs (s : Scope) (p : Pos) (what : String) (f a : Expr) : List 
   | x::xs => do
     let .pi _ m d t ← normal a | failAt p s!"{what} takes fewer arguments"
     let v ← check {s with live := s.live && m.consumes} x d
-    applyArgs s p what (.app f v) (subst [← full v] t) xs
+    applyArgs s p what (.app f v) (subst [← expandFor s.owner v] t) xs
 
 partial def synth (s : Scope) (e : Syn) (want : Option Expr) : M (Expr × Expr) := do
   match e with
@@ -1107,11 +1116,11 @@ partial def checkIndices (s : Scope) (r : RecSite) (part : Expr) (xs : List Syn)
       args := default :: args
     else if let some v := given.lookup i then
       if b.ty matches .fam _ (_::_) then
-        unless (← normal (← full (subst args b.ty))) == (← typeOf s v) do
+        unless (← normal (← expandFor s.owner (subst args b.ty))) == (← typeOf s v) do
           failAt y.pos "an argument of another type: index does not match the smaller part"
       args := v :: args
     else
-      args := (← full (← check s.still y (subst args b.ty))) :: args
+      args := (← expandFor s.owner (← check s.still y (subst args b.ty))) :: args
 
 partial def selfCall (s : Scope) (p : Pos) (x : String) (xs : List Syn) : M (Expr × Expr) := do
   let sites := s.sites.filter (·.fn == x)
@@ -1128,7 +1137,7 @@ partial def selfCall (s : Scope) (p : Pos) (x : String) (xs : List Syn) : M (Exp
       let t ← match arg,r.course with
         | .name _ v [],_ => pure (s.vars.lookup v)
         | _,some c => if arg.open_ then pure none else
-          trial (normal =<< full =<< check s.still arg c.sort)
+          trial (normal =<< expandFor s.owner =<< check s.still arg c.sort)
         | _,none => pure none
       if let some (part,result) := (← r.all s).find? (some ·.1 == t) then
         -- Reread checks function arguments with the branch equations.
@@ -1245,7 +1254,7 @@ partial def construct (s : Scope) (p : Pos) (f : Syn) (xs : List Syn) (want : Op
   for (x,fd) in xs.zip row.fields do
     let b := fd.binding inst.family
     let v ← check {s with live := s.live && b.mode.consumes} x (subst seen b.ty)
-    seen := (← if dependent then full v else pure v)::seen
+    seen := (← if dependent then expandFor s.owner v else pure v)::seen
     out := out ++ [v]
   return (.intro inst.family tag out,.fam inst.family (row.result.map (subst seen)))
 where
@@ -1253,7 +1262,7 @@ where
     | .pi _ _ _ t => let (a,n) := after t; (a,n+1)
     | a => (a,0)
 
-/-- `Module.c` as `c`, when that is a constructor of `inst`. -/
+/-- `Spec.c` as `c`, when that is a constructor of `inst`. -/
 partial def ownCtor (inst : Inst) (c : String) : String :=
   let x := bare inst.owner c
   if inst.ctors.any (·.1 == x) then x else c
@@ -1697,11 +1706,7 @@ partial def finish (key : String) (d : FnDecl) (names : List String) (ty term : 
   unless d.law do
     if let some why := w.telling s!"{d.name} is a function, but it" term then failAt d.pos why
   let whole := expand w.defs term
-  let attempt := match w.env.attempt key reuse ty term with
-    -- A proof is never run, so it may be checked where nothing is consumed.
-    | .error m => if d.law then (w.env.attempt key .index ty term).mapError fun _ => m else .error m
-    | ok => ok
-  match attempt with
+  match checkBody w.env key d.law ty term with
   | .error m => do
     -- What is left of a body with a refused part may fail for that part alone.
     if !partly && !(w.recovery matches .stop) && (w.holes.any fun h => h.law == key && (h.kind matches .wrong _)) then
@@ -1745,13 +1750,10 @@ partial def share (d : FnDecl) (w : World) (key : String) (ty term : Expr) : M W
   let pairs := mine.flatMap fun h => h.budget.map fun (i,_) => (h.key,i)
   if pairs.isEmpty then return w
   if pairs.length > 10 then failAt d.pos s!"{d.name} has too many single-use values at its holes to divide them; fill some holes first"
-  let retype := fun (chosen : List (String × Nat)) => w.env.revise fun i => match i with
-    | .const k b body => match mine.find? (·.key == k) with
-      | some h =>
-        let takes := chosen.filterMap fun (k,i) => if k == h.key then some i else none
-        .const k {b with ty := h.type takes} body
-      | none => i
-    | _ => i
+  let retype := fun (chosen : List (String × Nat)) => w.env.revise (Env.retype fun k => do
+    let h ← mine.find? (·.key == k)
+    let takes := chosen.filterMap fun (k,i) => if k == h.key then some i else none
+    return h.type takes)
   let choices := (pairs.foldr (fun p acc => acc ++ acc.map (p :: ·)) [[]]).filter fun c =>
     (retype c).any fun env => (env.attempt key reuse ty term).isOk
   let some first := choices.head? | return w

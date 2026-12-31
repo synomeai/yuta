@@ -3,27 +3,12 @@ import Yuta.Surface.HintScope
 /-! The reader may be given any candidates. The checks, including the
 temporary kernel and each source branch, are the only evidence exported. -/
 namespace Surface.Reread.Hints
-open UK2 UK3
-open _root_.Param (Sig)
-open OneContext.Moves (Ty)
+open Yuta.Term Yuta.Metatheory
+open _root_.Yuta.Typing (Sig)
+open Yuta.Admission.Moves (Ty)
 
-def HasType (d : Kernel) (t a : Expr) : Prop :=
-  _root_.Param.Types d.fams.sig d.module.scope.ctx (d.module.scope.at_ (d.entry t))
-    (d.module.scope.at_ (d.entry a))
-
-theorem typed_sound {d t a} (q : typed d t a = true) : HasType d t a := by
-  unfold typed at q
-  obtain ⟨_,q⟩ := Bool.and_eq_true_iff.mp q
-  dsimp only at q
-  split at q
-  · rename_i A _ l j g _ _
-    split at q
-    · rename_i h _
-      unfold HasType
-      rw [← g.eq, ← A.eq]
-      exact h
-    · cases q
-  · cases q
+theorem typed_sound {d t a} (q : typed d t a = true) : HasType d t a :=
+  (checkEntry d t a).property (Bool.and_eq_true_iff.mp q).2
 
 variable {v : View} {c d : Case} {h : LambdaHint} {t g : Expr}
 

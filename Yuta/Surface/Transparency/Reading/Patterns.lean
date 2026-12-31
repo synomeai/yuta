@@ -1,9 +1,9 @@
 import Yuta.Surface.Transparency.Reading.Data
 
 namespace Surface.Reread.Reduce
-open UK2 UK3 Judgement
-open _root_.Param (Declared)
-open OneContext.Moves (Ev SameTypes)
+open Yuta.Term Yuta.Metatheory Judgement
+open _root_.Yuta.Typing (Declared)
+open Yuta.Admission.Moves (Ev SameTypes)
 variable {D : Language} {θ : SigMap} {v : View} {L : String → Prop} {hs : Hints}
 
 theorem retypePatterns {ps xs seen bs cs out} (h : Patterns D [] ps xs seen bs out)

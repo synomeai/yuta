@@ -1,15 +1,15 @@
 import Yuta.Surface.PlacedEntries
-import Yuta.Kernel.OneContext.Runs
+import Yuta.Kernel.Runs
 
 /-! A successful certificate supplies the declaration and linking
 premises of the program argument. The theorem about the meaning of a
 body is separate. Candidate lookup is confined to the reader. -/
 namespace Surface.Reread
-attribute [local csimp] UK2.Shared.comparison_eq
-open UK2 UK2.Expr UK3
-open _root_.Param (Sig Declared Decl Types TypeOf)
-open OneContext.Moves (Even El Ty Vals Shut Ev First Front SameTypes indicesFrom indicesAt fieldsAt resultAt)
-open OneContext.Many (erase eraseJoin Each)
+attribute [local csimp] Yuta.Term.Shared.comparison_eq
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared Decl Types TypeOf)
+open Yuta.Admission.Moves (Even El Ty Vals Shut Ev First Front SameTypes indicesFrom indicesAt fieldsAt resultAt)
+open Yuta.Admission.Many (erase eraseJoin Each)
 
 structure Shown (P : Prop) : Type where
   proof : P
@@ -53,9 +53,9 @@ def insB : Nat → List Expr → Bool
 end
 
 namespace ScopeTest
-open UK2.Shared
+open Yuta.Term.Shared
 
-abbrev Store := UK2.Shared.Table (β := fun _ : Request => Bool) (fun p => inB p.1 p.2)
+abbrev Store := Yuta.Term.Shared.Table (β := fun _ : Request => Bool) (fun p => inB p.1 p.2)
 
 private theorem everyField (n xs) : (xs.map (inB n)).all id = insB n xs := by
   induction xs <;> simp [insB, *]
@@ -79,13 +79,13 @@ def visit : (fuel n : Nat) → (t : Expr) → StateM Store (Result (inB n t))
       all_goals rw [inB]; simp only [everyField])
 
 def check (n : Nat) (t : Expr) :=
-  if large t then (value (visit UK2.limit n t)).val else inB n t
+  if large t then (value (visit Yuta.Term.limit n t)).val else inB n t
 
 @[csimp] theorem check_eq : @inB = @check := by
   funext n t
   unfold check
   split
-  · exact (value (visit UK2.limit n t)).property.symm
+  · exact (value (visit Yuta.Term.limit n t)).property.symm
   · rfl
 end ScopeTest
 
@@ -109,7 +109,7 @@ theorem teleOf : ∀ {bs n}, teleB n bs = true → Tele Plain n bs
 
 /-! ### The tables -/
 
-def known? (v : View) (b : ∀ k, v.bodies k = none) (fs : Fams) (e : fs = v.w.env.families) : Sure (Known v fs) := do
+def known? (v : View) (b : ∀ k, v.bodies k = none) (fs : Yuta.Typing.Ordered.Entries) (e : fs = v.w.env.families) : Sure (Known v fs) := do
   let ⟨defs⟩ ← every (P := fun p : String × Expr => plainB p.1 = true ∧ inB 0 p.2 = true) v.w.defs fun _ _ => sure _
   let ⟨tables⟩ ← every (P := fun p : String × Bool × Family => teleB 0 (p.2.2.indices.map Binder.index) = true ∧
     ∀ r ∈ p.2.2.rows, teleB 0 (r.fields.map (Field.binding p.1)) = true ∧ insB r.fields.length r.result = true) fs fun _ _ => sure _
@@ -159,8 +159,8 @@ def Address.term (x : Address) := x.sub x.idx
 
 /-- An address in a closed kernel cell needs no scope traversal. -/
 structure Stored extends Address where
-  fixed : Option (Shown (∀ σ, UK3.run σ toAddress.term = toAddress.term)) := none
-  source : Option {q : Address × List Expr // toAddress.term = UK2.subst q.2 q.1.term} := none
+  fixed : Option (Shown (∀ σ, Yuta.Metatheory.run σ toAddress.term = toAddress.term)) := none
+  source : Option {q : Address × List Expr // toAddress.term = Yuta.Term.subst q.2 q.1.term} := none
 
 def Stored.term (x : Stored) := x.toAddress.term
 
@@ -172,44 +172,44 @@ private def stored (d : Kernel) (s : {s : Sub // s = d.module.scope.sub}) (i : N
     match c : d.module.known.cells[i]? with
     | none => ⟨⟨s.val,i⟩,none,none⟩
     | some x => ⟨⟨s.val,i⟩,some ⟨by
-        change ∀ σ, UK3.run σ (s.val i) = s.val i
+        change ∀ σ, Yuta.Metatheory.run σ (s.val i) = s.val i
         rw [s.property,(d.module.known.typed _ _ c).2.1]
         have j := (d.module.known.typed _ _ c).2.2.1
         rw [z] at j
-        exact fun σ => _root_.Param.typedFixed j σ (by simp)⟩,none⟩
+        exact fun σ => _root_.Yuta.Typing.typedFixed j σ (by simp)⟩,none⟩
   else ⟨⟨s.val,i⟩,none,none⟩
 
 private theorem fixedSub {D : Sig} {g t a} (j : Types D g t a)
     {hs : List Expr} (size : hs.length = g.length)
-    (fix : ∀ u ∈ hs, OneContext.within 0 u = true) :
-    ∀ σ, UK3.run σ (UK2.subst hs t) = UK2.subst hs t := by
+    (fix : ∀ u ∈ hs, Yuta.Admission.within 0 u = true) :
+    ∀ σ, Yuta.Metatheory.run σ (Yuta.Term.subst hs t) = Yuta.Term.subst hs t := by
   intro σ
   let r : Sub := fun i => if i < g.length then .var i else .univ 0
-  have h := _root_.Param.typedFixed j r (by intro i hi; simp [r,hi])
+  have h := _root_.Yuta.Typing.typedFixed j r (by intro i hi; simp [r,hi])
   rw [← runPlug,← h,runRun (plug hs) r,runRun]
-  have eq : UK3.run σ ∘ (UK3.run (plug hs) ∘ r) = UK3.run (plug hs) ∘ r := by
+  have eq : Yuta.Metatheory.run σ ∘ (Yuta.Metatheory.run (plug hs) ∘ r) = Yuta.Metatheory.run (plug hs) ∘ r := by
     funext i
     by_cases e : i < g.length
     · have l : i < hs.length := size.symm ▸ e
       simp only [Function.comp_apply,r,ite_eq_left e,runVar,plug,List.getElem?_eq_getElem l,Option.getD_some]
       exact (runWithin _ (s := σ) (r := Expr.var) (fix _ (List.getElem_mem l))
-        (fun j h => (Nat.not_lt_zero j h).elim)).trans (runIdentity _)
+        (fun j h => (Nat.not_lt_zero j h).elim)).trans (congrFun idRun _)
     · simp [r,e]
   rw [eq]
 
 private def openedEntry (d : Kernel) (hs : List Expr) (i : Nat) : Stored :=
   let s := d.module.scope.sub
   let source : Address := ⟨s,i⟩
-  let image : Address := ⟨fun j => UK2.subst hs (s j),i⟩
-  let fixed : Option (Shown (∀ σ, UK3.run σ image.term = image.term)) := do
+  let image : Address := ⟨fun j => Yuta.Term.subst hs (s j),i⟩
+  let fixed : Option (Shown (∀ σ, Yuta.Metatheory.run σ image.term = image.term)) := do
     let ⟨size⟩ ← same? hs.length d.module.scope.ctx.length
-    let ⟨scope⟩ ← sure (∀ u ∈ hs, OneContext.within 0 u = true)
+    let ⟨scope⟩ ← sure (∀ u ∈ hs, Yuta.Admission.within 0 u = true)
     match c : d.module.known.cells[i]? with
     | none => none
     | some x =>
       have h := (d.module.known.typed _ _ c).2
       return ⟨by
-        change ∀ σ, UK3.run σ (UK2.subst hs (d.module.scope.sub i)) = _
+        change ∀ σ, Yuta.Metatheory.run σ (Yuta.Term.subst hs (d.module.scope.sub i)) = _
         have j := h.2.1
         rw [← h.1] at j
         exact fixedSub j size scope⟩
@@ -236,12 +236,12 @@ theorem Terms.globAt (t : Terms) (o k) : (∃ x, (k,x) ∈ t.globs.toList ∧ (t
 def Terms.steady? (t : Terms) (o) : Sure ((t.map o).Steady) := do
   let ⟨fams⟩ ← every (P := fun p : String × Needs => (∀ a ∈ p.2.args, fixedAt 0 a = true) ∧ (∀ q ∈ p.2.types.zipIdx, fixedAt q.2 q.1 = true) ∧ p.2.types.length = p.2.args.length) t.fams.toList fun _ _ => sure _
   -- Only the support is needed, not a freshly renamed copy of each body.
-  let ⟨globs⟩ ← every (P := fun p : String × Stored => ∀ σ, UK3.run σ p.2.term = p.2.term)
+  let ⟨globs⟩ ← every (P := fun p : String × Stored => ∀ σ, Yuta.Metatheory.run σ p.2.term = p.2.term)
     t.globs.toList fun p _ => do
       if let some proved := p.2.fixed then return proved
-      let ⟨scope⟩ ← sure (OneContext.within 0 p.2.term = true)
+      let ⟨scope⟩ ← sure (Yuta.Admission.within 0 p.2.term = true)
       some ⟨fun σ => (runWithin p.2.term (s := σ) (r := Expr.var) scope
-        (fun i h => (Nat.not_lt_zero i h).elim)).trans (runIdentity _)⟩
+        (fun i h => (Nat.not_lt_zero i h).elim)).trans (congrFun idRun _)⟩
   some ⟨by
     refine ⟨fun k s => ?_,fun k => ?_,fun k => ?_,fun k => ?_⟩
     · rcases t.globAt o k with ⟨f,m,e⟩ | e <;> rw [e]
@@ -299,14 +299,6 @@ def types? (bs cs : Ctx) : Sure (SameTypes bs cs) :=
 
 /-! ### Types -/
 
-/-- Entries and terms over them, typed among the entries without a body. -/
-def typed? {D : OneContext.Fams} {S : OneContext.Scope} (ok : _root_.Param.Ready D.sig) (n : OneContext.Known D S) (t a : Expr) : Option {p : Expr × Expr // Types D.sig S.ctx p.1 p.2} :=
-  match (OneContext.walk ok n a).sorted ok n.formed,OneContext.walk ok n t with
-  | .yes A _ l j,.yes g => match _root_.Param.against ok n.formed (a := A.out) ⟨l,j⟩ g.ans with
-    | .isTrue h => some ⟨(g.out,A.out),h⟩
-    | .isFalse _ => none
-  | _,_ => none
-
 variable (d : Kernel)
 /-- A name, and a type hole, as an entry. -/
 def back (t : Expr) : Expr :=
@@ -316,15 +308,15 @@ abbrev OpenIn (hs : List Expr) (t a : Expr) : Prop := Open d.fams.sig d.module.s
 /-- What was typed among the holes is what `t` and `a` say. -/
 def said? (hs : List Expr) (p : Expr × Expr) (h : Types d.fams.sig d.module.scope.ctx p.1 p.2) (t a : Expr) : Sure (OpenIn d hs t a) := do
   let n := d.module.scope.ctx.length
-  let ⟨x⟩ ← sure (still p.1 = true ∧ OneContext.within n p.1 = true)
-  let ⟨y⟩ ← sure (still p.2 = true ∧ OneContext.within n p.2 = true)
-  let ⟨u⟩ ← level? (UK2.subst hs p.1) t
-  let ⟨v⟩ ← level? (UK2.subst hs p.2) a
+  let ⟨x⟩ ← sure (still p.1 = true ∧ Yuta.Admission.within n p.1 = true)
+  let ⟨y⟩ ← sure (still p.2 = true ∧ Yuta.Admission.within n p.2 = true)
+  let ⟨u⟩ ← level? (Yuta.Term.subst hs p.1) t
+  let ⟨v⟩ ← level? (Yuta.Term.subst hs p.2) a
   some ⟨p.1,p.2,h,x,y,u,v⟩
 /-- `t'` and `a'` are how the kernel writes `t` and `a` over its entries. -/
-def open? (hs : List Expr) (t a t' a' : Expr) : Sure (OpenIn d hs t a) := do
-  let ⟨p,h⟩ ← typed? d.log.tabled.table.2.ready d.module.known t' a'
-  said? d hs p h t a
+def open? (hs : List Expr) (t a t' a' : Expr) : Sure (OpenIn d hs t a) :=
+  withTyped d.log.tabled.table.2.ready d.module.known t' a' none fun x y _ _ h =>
+    said? d hs (x,y) h t a
 /-- The entry `k`. -/
 private def cellAt? (sub : {s : Sub // s = d.module.scope.sub}) (k : String) : Option {p : Address × Expr // Types d.fams.sig d.module.scope.ctx p.1.term p.2 ∧ TypeOf d.fams.sig d.module.scope.ctx p.2} := do
   let l ← d.level.get? k
@@ -340,28 +332,29 @@ def cell? (k : String) := do
   return (⟨(p.1.term,p.2),h⟩ : {q : Expr × Expr // Types d.fams.sig d.module.scope.ctx q.1 q.2 ∧ TypeOf d.fams.sig d.module.scope.ctx q.2})
 /-- The log already has the derivation of this cell, and a closed
 body carries its scope proof. Substitution for no holes is the identity. -/
-private def atCell? (hs : List Expr) (x : OneContext.Cell)
+private def atCell? (hs : List Expr) (x : Yuta.Admission.Cell)
     (h : let p := x.at_ d.module.known.depth
          Types d.fams.sig d.module.scope.ctx p.1 p.2) (t a : Expr) : Sure (OpenIn d hs t a) := do
   let p := x.at_ d.module.known.depth
   let n := d.module.scope.ctx.length
-  let ⟨scope⟩ ← (show Option (Shown (OneContext.within n p.1 = true)) from
-    if z : n = 0 ∧ x.value.get.closed = true then
+  let ⟨scope⟩ ← (show Option (Shown (Yuta.Admission.within n p.1 = true)) from
+    if z : n = 0 ∧ x.value.get.closed.get = true then
       some ⟨by
-        change OneContext.within n (x.value.get.at_ _) = true
-        rw [z.1,OneContext.Body.at_,ite_eq_left z.2]
-        exact x.value.get.fix z.2⟩
+        change Yuta.Admission.within n (x.value.get.at_ _) = true
+        have h := x.value.get.closed_eq.symm.trans z.2
+        rw [z.1,Yuta.Admission.Body.atIs,Yuta.Admission.closedLift h]
+        exact h⟩
     else sure _)
   let ⟨fixed⟩ ← sure (still p.1 = true)
-  let ⟨ty⟩ ← sure (still p.2 = true ∧ OneContext.within n p.2 = true)
+  let ⟨ty⟩ ← sure (still p.2 = true ∧ Yuta.Admission.within n p.2 = true)
   match eq : hs with
   | [] =>
     let ⟨u⟩ ← level? p.1 t
     let ⟨v⟩ ← level? p.2 a
     some ⟨p.1,p.2,h,⟨fixed,scope⟩,ty,by rw [eq,runEmpty]; exact u,by rw [eq,runEmpty]; exact v⟩
   | x::xs =>
-    let ⟨u⟩ ← level? (UK2.subst (x::xs) p.1) t
-    let ⟨v⟩ ← level? (UK2.subst (x::xs) p.2) a
+    let ⟨u⟩ ← level? (Yuta.Term.subst (x::xs) p.1) t
+    let ⟨v⟩ ← level? (Yuta.Term.subst (x::xs) p.2) a
     some ⟨p.1,p.2,h,⟨fixed,scope⟩,ty,by rw [eq]; exact u,by rw [eq]; exact v⟩
 
 def member? (hs : List Expr) (k : String) (t a : Expr) : Sure (OpenIn d hs t a) := do
@@ -373,7 +366,7 @@ def member? (hs : List Expr) (k : String) (t a : Expr) : Sure (OpenIn d hs t a) 
 def opens? (hs : List Expr) : (seen seen' : List Expr) → (bs : Ctx) → (xs ts ys : List Expr) → Sure (OpenAll d.fams.sig d.module.scope.ctx hs seen bs xs)
   | _,_,[],[],_,_ => some ⟨trivial⟩
   | seen,seen',b::bs,x::xs,t::ts,y::ys => do
-    let ⟨h⟩ ← open? d hs x (UK2.subst seen b.ty) y (UK2.subst seen' t)
+    let ⟨h⟩ ← open? d hs x (Yuta.Term.subst seen b.ty) y (Yuta.Term.subst seen' t)
     let ⟨k⟩ ← opens? hs (x::seen) (y::seen') bs xs ts ys
     some ⟨⟨h,k⟩⟩
   | _,_,_,_,_,_ => none
@@ -384,7 +377,7 @@ def opens? (hs : List Expr) : (seen seen' : List Expr) → (bs : Ctx) → (xs ts
 constants `holes`. The rest says what fills the holes: the entries `values` of
 the linked kernel, and `fill` says the same of the names in `holes`. -/
 structure Placing where
-  mods : List Module
+  mods : List Spec
   world : World
   own : Terms
   holes : List Expr := []
@@ -394,31 +387,31 @@ def Placing.ground (p : Placing) : SigMap := p.own.map ("?" ++ ·)
 def Placing.filling (p : Placing) : SigMap := p.fill.map id
 def Placing.piece (p : Placing) : Piece := ⟨p.mods,p.world,after p.filling p.ground⟩
 
-theorem tableFind {T : _root_.Param.Table} {k f} (h : T.find k = some f) : f ∈ T ∧ f.name = k := ⟨List.mem_of_find?_eq_some h,eq_of_beq (List.find?_some (p := fun g : Decl => g.name == k) h)⟩
+theorem tableFind {T : _root_.Yuta.Typing.Table} {k f} (h : T.find k = some f) : f ∈ T ∧ f.name = k := ⟨List.mem_of_find?_eq_some h,eq_of_beq (List.find?_some (p := fun g : Decl => g.name == k) h)⟩
 
 /-- Every typed entry uses only its context and declared families. -/
 theorem entryScope {D : Sig} (closed : D.holes = [])
     (table : ∀ k f, D.find k = some f → stillDecl f = true)
     {g t a} (j : Types D g t a) :
-    still t = true ∧ OneContext.within g.length t = true := by
+    still t = true ∧ Yuta.Admission.within g.length t = true := by
   have name : ∀ {k f}, D.find k = some f → unknown k = false := by
     intro k f e
     have h := table k f e
     have eq := (tableFind e).2
     simp only [stillDecl,Bool.and_eq_true,Bool.not_eq_true'] at h
     exact eq ▸ h.1
-  induction j using Types.rec
-    (motive_2 := fun g _ _ xs _ => stills xs = true ∧ OneContext.withinAll g.length xs = true)
+  induction j using Types.induct
+    (motive_2 := fun g _ _ xs _ => stills xs = true ∧ Yuta.Admission.withinAll g.length xs = true)
     (motive_3 := fun g _ _ _ _ _ cs _ => ∀ z ∈ cs,
-      still z.2.2 = true ∧ OneContext.within g.length z.2.2 = true) with
-  | var e => exact ⟨rfl,by simpa [OneContext.within] using (List.getElem?_eq_some_iff.mp e).choose⟩
-  | global e => simp [_root_.Param.Sig.hole?,closed] at e
+      still z.2.2 = true ∧ Yuta.Admission.within g.length z.2.2 = true) with
+  | var e => exact ⟨rfl,by simpa [Yuta.Admission.within] using (List.getElem?_eq_some_iff.mp e).choose⟩
+  | global e => simp [_root_.Yuta.Typing.Selected,_root_.Yuta.Typing.Sig.hole?,closed] at e
   | univ | nil => exact ⟨rfl,rfl⟩
   | fam e _ a | intro e _ _ a =>
-    simp [still,OneContext.within,name e,a.1,a.2]
+    simp [still,Yuta.Admission.within,name e,a.1,a.2]
   | @elim _ _ ctx _ _ _ _ _ _ bs f routes arms _ _ _ _ _ _ a b c =>
-    have all : ∀ (n : Nat) (xs : List Expr), (∀ x ∈ xs, still x = true ∧ OneContext.within n x = true) →
-        stills xs = true ∧ OneContext.withinAll n xs = true := by
+    have all : ∀ (n : Nat) (xs : List Expr), (∀ x ∈ xs, still x = true ∧ Yuta.Admission.within n x = true) →
+        stills xs = true ∧ Yuta.Admission.withinAll n xs = true := by
       intro n xs
       induction xs with
       | nil => exact fun _ => ⟨rfl,rfl⟩
@@ -426,8 +419,8 @@ theorem entryScope {D : Sig} (closed : D.holes = [])
         intro h
         have h1 := h x (.head _)
         have h2 := ih fun y m => h y (.tail _ m)
-        simp [stills,OneContext.withinAll,h1,h2]
-    simp only [still,OneContext.within,name f,Bool.not_false,Bool.true_and,Bool.and_eq_true]
+        simp [stills,Yuta.Admission.withinAll,h1,h2]
+    simp only [still,Yuta.Admission.within,name f,Bool.not_false,Bool.true_and,Bool.and_eq_true]
     refine ⟨⟨b.1,?_,a.1⟩,⟨b.2,?_⟩,a.2⟩
     all_goals
       first | refine (all ctx.length bs ?_).1 | refine (all ctx.length bs ?_).2
@@ -443,7 +436,7 @@ theorem entryScope {D : Sig} (closed : D.holes = [])
     · exact a
     · exact b z mem
   | _ =>
-    simp_all only [still,stills,OneContext.within,OneContext.withinAll,List.length_cons,
+    simp_all only [still,stills,Yuta.Admission.within,Yuta.Admission.withinAll,List.length_cons,
       Bool.and_eq_true,and_true]
 
 /-- The address carried by the entry gives the term comparison directly.
@@ -459,7 +452,7 @@ def placedMember? (d : Kernel) (p : Placing)
     let ⟨q,h⟩ ← cellAt? d ⟨d.module.scope.sub,rfl⟩ f.key
     let ⟨idx⟩ ← same? q.1.idx r.idx
     let ⟨e⟩ ← sure (equalAtIndex q.1.sub r.sub q.1.idx = true)
-    let ⟨ty⟩ ← level? (UK2.subst p.holes q.2) (p.ground.act f.ty)
+    let ⟨ty⟩ ← level? (Yuta.Term.subst p.holes q.2) (p.ground.act f.ty)
     some ⟨by
       have same : q.1.term = r.term := by
         unfold Address.term
@@ -469,7 +462,7 @@ def placedMember? (d : Kernel) (p : Placing)
       have scope := @entryScope d.fams.sig d.log.tabled.table.2.closed table
       refine ⟨q.1.term,q.2,h.1,scope h.1,scope j,?_,ty⟩
       simp only [Placing.ground,Terms.map,g]
-      change y.term = UK2.subst hs r.term at src
+      change y.term = Yuta.Term.subst hs r.term at src
       rw [same,← size,src]
       exact .refl _⟩
 
@@ -517,14 +510,14 @@ def ground? (own : Terms) (hs : List Expr) (v : View) (d : Kernel) (nb : ∀ k, 
     match p.2.state with
     | .done f => do let ⟨h⟩ ← member? d hs f.key (θ.glob f.key) (θ.act f.ty); some ⟨fun _ e => by cases e; exact h⟩
     | .pending | .busy => some ⟨fun _ e => by cases e⟩
-  let ⟨globals⟩ ← every (P := fun x : UK2.Entry => plainB x.name = true ∧ (x.source = .external → In Plain 0 x.binding.ty ∧ OpenIn d hs (θ.glob x.name) (θ.act x.binding.ty))) v.w.env.globals fun x _ => do
+  let ⟨globals⟩ ← every (P := fun x : Yuta.Term.Entry => plainB x.name = true ∧ (x.source = .external → In Plain 0 x.binding.ty ∧ OpenIn d hs (θ.glob x.name) (θ.act x.binding.ty))) v.w.env.globals fun x _ => do
     let ⟨a⟩ ← sure (plainB x.name = true)
     if e : (x.source matches .external) = true then
       let ⟨b⟩ ← sure (inB 0 x.binding.ty = true)
       let ⟨h⟩ ← member? d hs x.name (θ.glob x.name) (θ.act x.binding.ty)
       some ⟨a,fun _ => ⟨inOf _ b,h⟩⟩
     else some ⟨a,fun h => by rw [h] at e; exact (e rfl).elim⟩
-  have mark : ∀ k : String, unknown ("?" ++ k) = true := fun k => by simp [unknown,String.toList_append]
+  have mark : ∀ k : String, unknown ("?" ++ k) = true := fun k => by simp [unknown,String.front?_eq,String.toList_append]
   some ⟨{
     known, bodies := nb, steady
     bare := ⟨fun k => by
@@ -553,7 +546,7 @@ theorem Ground.view {D g hs θ w} {all mod tps law all' mod' tps' law' owner} (G
 
 def holesSub : List Expr → Sub
   | [] => .var
-  | x::xs => OneContext.put (holesSub xs) x
+  | x::xs => Yuta.Metatheory.Sub.put (holesSub xs) x
 
 def addressSub : List Address → Sub
   | [] => .var
@@ -562,7 +555,7 @@ def addressSub : List Address → Sub
     | j+1 => addressSub xs j
 
 private theorem addressPut (x : Address) (xs) :
-    addressSub (x::xs) = OneContext.put (addressSub xs) x.term := by
+    addressSub (x::xs) = Yuta.Metatheory.Sub.put (addressSub xs) x.term := by
   funext i
   cases i <;> rfl
 
@@ -600,14 +593,14 @@ private def addressEven? (xs : List Address) (fill : Terms) (i : Nat) (u : Expr)
 /-- The entries `ks` of the linked kernel `l` are members of the types of the holes `g`. -/
 private def valuesAt? (l : Kernel) (sub : {s : Sub // s = l.module.scope.sub}) (z : l.module.scope.ctx = []) {D : Sig} (grow : ∀ {t a}, Types D [] t a → Types l.fams.sig [] t a)
     (grow' : ∀ {g t a}, Types D g t a → Types l.fams.sig g t a) :
-    (g : Ctx) → _root_.Param.Formed D g → List String → Option {xs : List Address // _root_.Param.Maps l.fams.sig (addressSub xs) g []}
+    (g : Ctx) → _root_.Yuta.Typing.Formed D g → List String → Option {xs : List Address // _root_.Yuta.Typing.Maps l.fams.sig (addressSub xs) g []}
   | [],_,[] => some ⟨[],fun _ _ h => by simp at h⟩
   | b::g,w,k::ks => do
-    have w' : _root_.Param.Formed D g ∧ TypeOf D g b.ty := by cases w with | cons a b => exact ⟨a,_,b⟩
+    have w' : _root_.Yuta.Typing.Formed D g ∧ TypeOf D g b.ty := by cases w with | cons a b => exact ⟨a,_,b⟩
     let ⟨xs,m⟩ ← valuesAt? l sub z grow grow' g w'.1 ks
     let ⟨p,h⟩ ← cellAt? l sub k
-    match _root_.Param.against (a := UK3.run (addressSub xs) b.ty) l.log.tabled.table.2.ready .nil
-        (by obtain ⟨u,j⟩ := w'.2; have := _root_.Param.substitution l.log.tabled.table.1.tidy (grow' j) m; rw [runUniv] at this; exact ⟨u,this⟩)
+    match _root_.Yuta.Typing.against (a := Yuta.Metatheory.run (addressSub xs) b.ty) l.log.tabled.table.2.ready .nil
+        (by obtain ⟨u,j⟩ := w'.2; have := _root_.Yuta.Typing.substitution l.log.tabled.table.1.tidy (grow' j) m; rw [runUniv] at this; exact ⟨u,this⟩)
         (.yes p.2 (z ▸ h.1) (z ▸ h.2)) with
     | .isFalse _ => none
     | .isTrue j => some ⟨p.1::xs,by
@@ -616,12 +609,12 @@ private def valuesAt? (l : Kernel) (sub : {s : Sub // s = l.module.scope.sub}) (
         cases i with
         | zero =>
           cases e
-          show Types _ [] p.1.term (UK3.run (OneContext.put (addressSub xs) p.1.term) (lift 1 b.ty))
-          rw [Surface.Machine.skipPut]; exact j
+          show Types _ [] p.1.term (Yuta.Metatheory.run (Yuta.Metatheory.Sub.put (addressSub xs) p.1.term) (lift 1 b.ty))
+          rw [Yuta.Metatheory.snocLift]; exact j
         | succ i =>
           have := m i c e
-          show Types _ [] (addressSub xs i) (UK3.run (OneContext.put (addressSub xs) p.1.term) (lift (i+1+1) c.ty))
-          rw [show lift (i+1+1) c.ty = lift 1 (lift (i+1) c.ty) from (UK3.lift_add (i+1) 1 c.ty).symm,Surface.Machine.skipPut]; exact this⟩
+          show Types _ [] (addressSub xs i) (Yuta.Metatheory.run (Yuta.Metatheory.Sub.put (addressSub xs) p.1.term) (lift (i+1+1) c.ty))
+          rw [show lift (i+1+1) c.ty = lift 1 (lift (i+1) c.ty) from (Yuta.Metatheory.lift_add (i+1) 1 c.ty).symm,Yuta.Metatheory.snocLift]; exact this⟩
   | [],_,_::_ | _::_,_,[] => none
 
 private def addresses? (l : Kernel) (z : l.module.scope.ctx = []) {D : Sig} (grow : ∀ {t a}, Types D [] t a → Types l.fams.sig [] t a)
@@ -636,8 +629,8 @@ theorem addressSub_eq (xs : List Address) :
 
 def values? (l : Kernel) (z : l.module.scope.ctx = []) {D : Sig} (grow : ∀ {t a}, Types D [] t a → Types l.fams.sig [] t a)
     (grow' : ∀ {g t a}, Types D g t a → Types l.fams.sig g t a)
-    (g : Ctx) (w : _root_.Param.Formed D g) (ks : List String) :
-    Option {xs : List Expr // _root_.Param.Maps l.fams.sig (holesSub xs) g []} := do
+    (g : Ctx) (w : _root_.Yuta.Typing.Formed D g) (ks : List String) :
+    Option {xs : List Expr // _root_.Yuta.Typing.Maps l.fams.sig (holesSub xs) g []} := do
   let ⟨xs,m⟩ ← addresses? l z grow grow' g w ks
   return ⟨xs.map Address.term,by rw [← addressSub_eq]; exact m⟩
 
@@ -647,12 +640,13 @@ def found? (L : Sig) (f : Decl) : Sure (L.find f.name = some f) := match e : L.f
 
 def vals? (l : Kernel) (z : l.module.scope.ctx = []) : (seen : List Expr) → (bs : Ctx) → (xs : List Expr) → Sure (Vals l.fams.sig.fams seen bs xs)
   | _,[],[] => some ⟨trivial⟩
-  | seen,b::bs,x::xs => do
-    let ⟨p,h⟩ ← typed? l.log.tabled.table.2.ready l.module.known (back l x) (back l (UK2.subst seen b.ty))
-    let ⟨u⟩ ← even? p.1 x
-    let ⟨v⟩ ← even? p.2 (UK2.subst seen b.ty)
-    let ⟨k⟩ ← vals? l z (x::seen) bs xs
-    some ⟨⟨((El.of l.log.tabled.table.1 l.log.tabled.table.2.closed (z ▸ h)).conv v).even u,k⟩⟩
+  | seen,b::bs,x::xs =>
+    let ty := Yuta.Term.subst seen b.ty
+    withTyped l.log.tabled.table.2.ready l.module.known (back l x) (back l ty) none fun t a _ _ h => do
+      let ⟨u⟩ ← even? t x
+      let ⟨v⟩ ← even? a ty
+      let ⟨k⟩ ← vals? l z (x::seen) bs xs
+      some ⟨⟨((El.of l.log.tabled.table.1 l.log.tabled.table.2.closed (z ▸ h)).conv v).even u,k⟩⟩
   | _,_::_,[] | _,[],_::_ => none
 
 /-- **What is compared when a part is linked**: the types of what fills its
@@ -674,9 +668,9 @@ def fitAddresses? (p : Placing) (v : View) (d l : Kernel) (z : l.module.scope.ct
     let ⟨b⟩ ← same? (l.fams.need f.name) (d.fams.need f.name)
     some ⟨a,b⟩
   let ⟨names⟩ ← every (P := fun f : Decl => unknown f.name = false) d.fams.sig.fams fun _ _ => sure _
-  have larger : OneContext.Larger d.fams l.fams := ⟨fun k f h => by obtain ⟨m,rfl⟩ := tableFind h; exact (find f m).1,
-    fun k c h => by simp [_root_.Param.Sig.hole?,d.log.tabled.table.2.closed] at h,fun k f h => by obtain ⟨m,rfl⟩ := tableFind h; exact (find f m).2⟩
-  have grow : ∀ {g t a}, Types d.fams.sig g t a → Types l.fams.sig g t a := fun j => OneContext.typesGrow larger d.log.tabled.table.1.known l.log.tabled.table.1.tidy j
+  have larger : Yuta.Admission.Larger d.fams l.fams := ⟨fun k f h => by obtain ⟨m,rfl⟩ := tableFind h; exact (find f m).1,
+    fun k c h => by simp [_root_.Yuta.Typing.Sig.hole?,d.log.tabled.table.2.closed] at h,fun k f h => by obtain ⟨m,rfl⟩ := tableFind h; exact (find f m).2⟩
+  have grow : ∀ {g t a}, Types d.fams.sig g t a → Types l.fams.sig g t a := fun j => Yuta.Admission.typesGrow larger j
   let ⟨xs,typed⟩ ← addresses? l z grow grow d.module.scope.ctx d.module.known.formed p.values
   let ⟨size⟩ ← same? p.holes.length d.module.scope.ctx.length
   let ⟨same⟩ ← every (P := fun q : Expr × Nat => Ev (addressSub xs q.2) (τ.act q.1)) p.holes.zipIdx fun q _ => addressEven? xs p.fill q.2 q.1
@@ -771,9 +765,9 @@ theorem proofAt_eq (eqs θ n t) : proofAt eqs θ n t = proofB eqs n (θ.act t) :
   | zero => cases t <;> simp [proofAt,proofB,SigMap.act]
   | succ n ih => cases t <;> simp [proofAt,proofB,SigMap.act,ih]
 
-theorem proofSub {eqs} (f : Nat → Nat → Expr) : ∀ {n t c}, proofB eqs n t = true → proofB eqs n (UK2.mapVars f c t) = true
-  | 0,.fam .. ,_,h => by simpa [proofB,UK2.mapVars] using h
-  | n+1,.pi .. ,_,h => by simp only [proofB,UK2.mapVars] at h ⊢; exact proofSub f h
+theorem proofSub {eqs} (f : Nat → Nat → Expr) : ∀ {n t c}, proofB eqs n t = true → proofB eqs n (Yuta.Term.mapVars f c t) = true
+  | 0,.fam .. ,_,h => by simpa [proofB,Yuta.Term.mapVars] using h
+  | n+1,.pi .. ,_,h => by simp only [proofB,Yuta.Term.mapVars] at h ⊢; exact proofSub f h
 theorem endsOf {s : Sig} {M : Marks} {eqs} (e : ∀ k ∈ eqs, M.eq k) : ∀ {n t}, proofB eqs n t = true → Ends s M n t
   | 0,.fam k _,h => .eq (.refl _) (e k (by simpa [proofB] using h))
   | n+1,.pi k m a t,h => ⟨k,m,a,t,.refl _,fun u _ _ => endsOf e (proofSub _ h)⟩
@@ -783,7 +777,7 @@ theorem endsOf {s : Sig} {M : Marks} {eqs} (e : ∀ k ∈ eqs, M.eq k) : ∀ {n 
 /-- The sources as the theorem reads them. The body of a law that no function
 takes a value from was not compared. The proof of an equation is `refl` here,
 and any other such law has no body. -/
-def sources (all : List Module) (w : World) (θ : SigMap) (eqs : List String) : List Module := all.map fun m => {m with items := m.items.map fun
+def sources (all : List Spec) (w : World) (θ : SigMap) (eqs : List String) : List Spec := all.map fun m => {m with items := m.items.map fun
   | .fn d =>
     let base := m.name ++ "." ++ d.name
     let made := w.fns.filterMap fun (k,(e : FnEntry)) => if k == base || k.startsWith (base ++ "[") then (match e.state with | .done f => some f | _ => none) else none
@@ -798,7 +792,7 @@ theorem eqsMark {ps} : ∀ k ∈ eqsOf ps, (marksOf ps).eq k := fun k h => by
   obtain ⟨a,b⟩ := List.mem_filter.mp h
   exact ⟨q,m,p,a,b,e⟩
 /-- `sources` for every part. -/
-def Placing.sources (all : List Module) (ps : List Placing) : List Module :=
+def Placing.sources (all : List Spec) (ps : List Placing) : List Spec :=
   let eqs := eqsOf (ps.map (·.piece))
   ps.foldl (fun all p => Reread.sources all p.world p.piece.map eqs) all
 
@@ -808,14 +802,14 @@ def named (v : View) (x key : String) : Bool := match ownerOf v x with
   | none => false
 
 /-- Read the body `b` of `g` in the part `q`, as its function `f`. What fills the holes is not used. -/
-def read? (H : Hints) (mods : List Module) (w : World) (e : FnEntry) (f : FnInfo) (m : String) (g : FnDecl) (b : Syn) : Sure (Read mods w f m g b) :=
+def read? (H : Hints) (mods : List Spec) (w : World) (e : FnEntry) (f : FnInfo) (m : String) (g : FnDecl) (b : Syn) : Sure (Read mods w f m g b) :=
     match q : mods.find? (·.name == m) with
     | none => none
     | some mod => match l : w.defs.lookup f.key with
       | none => none
       | some whole => match r : enter H g.pos g.name (viewOf mods w mod e.tps g.law f.key) b (g.params.map Param.name) f.ty whole [] (viewOf mods w mod e.tps g.law f.key) (startOf w) with
         | .error _ => none
-        | .ok y => some ⟨H,g.pos,g.name,_,whole,y,⟨mod,List.mem_of_find?_eq_some q,eq_of_beq (List.find?_some (p := fun n : Module => n.name == m) q),_,_,_,rfl⟩,l,r⟩
+        | .ok y => some ⟨H,g.pos,g.name,_,whole,y,⟨mod,List.mem_of_find?_eq_some q,eq_of_beq (List.find?_some (p := fun n : Spec => n.name == m) q),_,_,_,rfl⟩,l,r⟩
 
 /-- What `Program.join` asks of the function `f` of the part `p`, whose body is `b`. -/
 def Told (L : Sig) (ps : List Piece) (p : Piece) (f : FnInfo) (m : String) (g : FnDecl) (b : Syn) : Prop :=
@@ -878,23 +872,23 @@ theorem ownerMem {v : View} {x m d} (h : ownerOf v x = some (m,d)) : ∃ mod ∈
     exact bare_or mod.name x
   · cases h
 /-- Both names of every function. -/
-def fnNames (all : List Module) : List String := (all.flatMap fun m => m.items.filterMap fun | .fn d => some [d.name,m.name ++ "." ++ d.name] | _ => none).flatten.eraseDups
-theorem fnNamed {all : List Module} {mod d} (h : mod ∈ all) (i : .fn d ∈ mod.items) {x}
+def fnNames (all : List Spec) : List String := (all.flatMap fun m => m.items.filterMap fun | .fn d => some [d.name,m.name ++ "." ++ d.name] | _ => none).flatten.eraseDups
+theorem fnNamed {all : List Spec} {mod d} (h : mod ∈ all) (i : .fn d ∈ mod.items) {x}
     (n : x = d.name ∨ x = mod.name ++ "." ++ d.name) : x ∈ fnNames all :=
   List.mem_eraseDups.mpr (List.mem_flatten.mpr ⟨[d.name,mod.name ++ "." ++ d.name],List.mem_flatMap.mpr ⟨mod,h,List.mem_filterMap.mpr ⟨_,i,rfl⟩⟩,by simpa using n⟩)
 
 /-- What `certify` says: the sources `srcs` are the program that the parts `ps` make over the table `L`. -/
-structure Certified (L : Sig) (srcs : List Module) (ps : List Piece) : Prop where
+structure Certified (L : Sig) (srcs : List Spec) (ps : List Piece) : Prop where
   declared : Declared L
   closed : L.holes = []
   program : Program L (marksOf ps) srcs (Joined ps)
 
 /-- Check the declarations and readings for the parts linked in `l`. -/
-def certifyWith (H : Piece → Hints) (l : Kernel) (ps : List Placing) (srcs : List Module) : Sure (Certified l.fams.sig srcs (ps.map (·.piece))) := do
+def certifyWith (H : Piece → Hints) (l : Kernel) (ps : List Placing) (srcs : List Spec) : Sure (Certified l.fams.sig srcs (ps.map (·.piece))) := do
   let pieces := ps.map (·.piece)
   let L := l.fams.sig
-  let ⟨whole⟩ ← sure (l.module.items.all (·.body.isSome) = true)
-  have z : l.module.scope.ctx = [] := by rw [l.module.eq]; exact OneContext.wholeCtx (List.all_eq_true.mp whole)
+  let ⟨empty⟩ ← sure (l.isClosed = true)
+  have z : l.module.scope.ctx = [] := List.isEmpty_iff.mp empty
   have D := l.log.tabled.table.1
   have full := l.log.tabled.table.2.closed
   let ⟨here⟩ ← every (P := fun p : Placing => ∀ m v, Views p.mods p.world m v → Here L (marksOf pieces) Plain p.piece.map v (startOf p.world)) ps fun p mem => do
@@ -940,7 +934,7 @@ def certifyWith (H : Piece → Hints) (l : Kernel) (ps : List Placing) (srcs : L
       · rw [ite_eq_right z]; exact k)⟩
 
 /-- Extract each table once at the boundary. -/
-def certify (l : Kernel) (ps : List Placing) (srcs : List Module) :=
+def certify (l : Kernel) (ps : List Placing) (srcs : List Spec) :=
   certifyWith (fun p => p.world.hints) l ps srcs
 
 /-! ### One function of a program -/
@@ -960,7 +954,7 @@ def meant? (ps : List Piece) (m x : String) : Option {r : Piece × FnInfo // ∃
             | none => none
             | some (key,e) => match st : e.state with
               | .done f => if t : d.tparams.isEmpty = true then
-                  some ⟨(p,f),v,⟨p,sub p (.head _),rfl,rfl,mod,List.mem_of_find?_eq_some q,eq_of_beq (List.find?_some (p := fun n : Module => n.name == m) q),_,_,_,rfl⟩,
+                  some ⟨(p,f),v,⟨p,sub p (.head _),rfl,rfl,mod,List.mem_of_find?_eq_some q,eq_of_beq (List.find?_some (p := fun n : Spec => n.name == m) q),_,_,_,rfl⟩,
                     m',d,key,e,o,List.mem_of_find?_eq_some h,st,by rw [ite_eq_left t]; exact eq_of_beq (List.find?_some (p := fun p : String × FnEntry => p.1 == baseOf v m' d) h)⟩
                 else none
               | _ => none
@@ -982,7 +976,7 @@ def Needs.placed (globs : Std.HashMap String Stored) (f : Needs) : Needs :=
   {f with args := f.args.map go}
 
 /-- The names of a part. An unknown type is `λ i. ?H i`. -/
-def placing (mods : List Module) (built : World) (l : Kernel) (names : Renaming) : Placing :=
+def placing (mods : List Spec) (built : World) (l : Kernel) (names : Renaming) : Placing :=
   let d := built.env.kernel
   let world := {built with defs := running built}
   let n := d.module.items.length
@@ -1010,21 +1004,22 @@ def placing (mods : List Module) (built : World) (l : Kernel) (names : Renaming)
   {mods, world, own := ⟨d.needs.map fun _ => Needs.placed globs,globs⟩, holes, fill, values := open_.map fun k => if (indices k).isSome then k else names.consts.getD k k}
 
 /-- A program as one part without holes. -/
-def wholeOf (all : List Module) (b : World) : List Placing := [placing all b b.env.kernel {}]
+def wholeOf (all : List Spec) (b : World) : List Placing := [placing all b b.env.kernel {}]
 /-- The parts that `build` links, and the linked world. What fills a hole with
 type parameters is made while linking, at types that only the user of the hole
 has. The linked world is then one more part, for the modules that fill the hole. -/
-def placedParts (all : List Module) : Err (World × List Placing) := do
+def placedParts (all : List Spec) : Err (World × List Placing) := do
   let parts ← splitParts all
-  let specs := parts.filterMap (·.spec)
+  let specs := parts.filterMap Prod.fst
   if specs.isEmpty then
-    let some p := parts.head? | throw "no modules"
-    return (p.world,wholeOf all p.world)
+    let some (_,_,w) := parts.head? | throw "no modules"
+    return (w,wholeOf all w)
   let parts ← order specs (parts.length+1) parts []
-  let (w,placed) ← link parts
-  let made := fun k => parts.any fun p => p.world.fns.any fun (x,e) => x == k && (e.state matches .done _)
-  let late := parts.filter fun p => p.spec.any fun s => placed.any fun q => q.names.consts.toList.any fun (k,x) => k != x && k.contains '[' && k.startsWith (s ++ ".") && !made x
-  return (w,placed.map (fun p => placing p.part.modules p.part.world w.env.kernel p.names) ++ late.map fun p => placing p.modules w w.env.kernel {})
+  let w ← link parts
+  let made := fun k => parts.any fun (_,_,src) => src.fns.any fun (x,e) => x == k && (e.state matches .done _)
+  let late := parts.filter fun (target,_,_) => target.any fun s => w.substitutions.any fun (_,names) => names.consts.toList.any fun (k,x) => k != x && k.contains '[' && k.startsWith (s ++ ".") && !made x
+  return (w.core,w.substitutions.map (fun ((_,ms,src),names) => placing ms src w.env.kernel names) ++
+    late.map fun (_,ms,_) => placing ms w.core w.env.kernel {})
 #print axioms certifyWith
 #print axioms certify
 end Surface.Reread

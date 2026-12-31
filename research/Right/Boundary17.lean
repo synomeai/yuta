@@ -29,24 +29,25 @@ theorem logInsufficient (w : World) (qs : List Site) :
 
 def linked := "Spec Q { data N { Z; S(N); } fn make: N; }
 Impl I : Q { fn make { Z } }
-Library U { use Q; fn get: N { make } }"
+Spec U { use Q; fn get: N { make } }"
 
 def run : IO Unit := do
   let ms ← IO.ofExcept (parse "parts" linked)
   let b ← IO.ofExcept (Surface.build ms)
-  unless !b.parts.isEmpty && b.world.env.kernel.module.items.all (·.body.isSome) do
+  unless !b.substitutions.isEmpty && b.core.env.kernel.module.items.all (·.body.isSome) do
     throw (.userError "expected completed link")
   IO.ofExcept (everything ms b)
   let dup := ms ++ ms
   unless (Surface.build dup).isOk == false do throw (.userError "duplicate admitted by build")
-  -- Comparison concerns the written list, even when build would reject it.
-  IO.ofExcept (everything dup b)
+  -- A trace of the original source no longer covers a doubled input.
+  if (everything dup b).isOk then throw (.userError "duplicate scope replayed")
   let other ← IO.ofExcept (parse "changed" (linked.replace "{ Z }" "{ S(Z) }"))
   unless !(everything other b).isOk do throw (.userError "changed implementation")
-  IO.println s!"conflicting copies, original first={(everything (ms ++ other) b).isOk}, changed first={(everything (other ++ ms) b).isOk}"
+  if (everything (ms ++ other) b).isOk || (everything (other ++ ms) b).isOk then
+    throw (.userError "conflicting copies replayed")
   for src in ["fn refl(n: N): N { n }", "fn F(n: N): N { n }",
               "fn f(refl: N): N { Z }", "fn f(F: N): N { Z }"] do
-    if (parse "name" ("Library M { data N { Z; } " ++ src ++ " }")).isOk then
+    if (parse "name" ("Spec M { data N { Z; } " ++ src ++ " }")).isOk then
       throw (.userError s!"unexpected parsed name: {src}")
 
 #eval run

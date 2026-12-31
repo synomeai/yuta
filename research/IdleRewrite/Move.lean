@@ -1,7 +1,7 @@
 import Yuta.Surface.Exchange
 open Surface
 
-def readQueue (name : String) : IO (List Surface.Module) := do
+def readQueue (name : String) : IO (List Surface.Spec) := do
   let path := ".work/IR/Examples/Queue/" ++ name ++ ".yuta"
   IO.ofExcept (parse path (← IO.FS.readFile path))
 
@@ -12,5 +12,5 @@ def main : IO Unit := do
   let v ← IO.ofExcept (sideBySide (release a).readable (release b).readable false)
   let s ← IO.ofExcept v.exchange
   let checked ← IO.ofExcept (certify allAtOnce (oneName (v.all ++ [s] ++ (← readQueue "Move"))))
-  let sites := checked.val.world.rewrites.toList.filter fun (p,_) => p.file.endsWith "Move.yuta"
+  let sites := checked.val.core.rewrites.toList.filter fun (p,_) => p.file.endsWith "Move.yuta"
   IO.println s!"Move {sites.length} idle {(sites.filter (·.2.isSome)).length}"

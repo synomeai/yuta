@@ -53,17 +53,17 @@ def good (v w : Ops) (r m : Nat) : Bool :=
 abbrev G := [st, st]
 abbrev StateTerm := Term sig G st
 abbrev Client := Term sig G bit
-def tick {g} (x : Term sig g st) : Term sig g st := .app (Term.use (S := sig) Name.tick) x
-def see {g} (x y : Term sig g st) : Term sig g bit := .app (.app (Term.use (S := sig) Name.see) x) y
-def start : Term sig [] st := Term.use (S := sig) Name.start
+def tick {g} (x : Term sig g st) : Term sig g st := .app (Versioned.Term.use (S := sig.fixed) Name.tick) x
+def see {g} (x y : Term sig g st) : Term sig g bit := .app (.app (Versioned.Term.use (S := sig.fixed) Name.see) x) y
+def start : Term sig [] st := Versioned.Term.use (S := sig.fixed) Name.start
 def made := [start, tick start, tick (tick start)]
-def seeds : List StateTerm := [.here, .there .here, Term.use (S := sig) Name.start]
+def seeds : List StateTerm := [.here, .there .here, Versioned.Term.use (S := sig.fixed) Name.start]
 def clients : List Client :=
   let ss := seeds ++ seeds.map tick
   ss.flatMap fun x => ss.flatMap fun y =>
     let b := see x y
     let k : Term sig G (.arrow st bit) := .lam (see .here (.there y))
-    [b, .app k x, .app (.app (Term.use (S := sig) Name.each) x) k,
+    [b, .app k x, .app (.app (Versioned.Term.use (S := sig.fixed) Name.each) x) k,
      .snd (.pack x b), .cases b (fun a => if a then see y x else .val true),
      see (.fst (.pack (tick x) b)) y]
 

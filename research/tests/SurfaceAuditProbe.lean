@@ -1,10 +1,10 @@
+import Tests.ClosedCode
 import Yuta.Surface.Versions
-import research.M1.NormalContract
-import research.kernel.Parameters.Canonical
-import research.kernel.Parameters.Renaming
+import research.NormalizationContract
+import research.ParameterizedRenaming
 
 /- Run with lake env lean --run research/tests/SurfaceAuditProbe.lean from the repository root.
-   First build Surface.Versions and research.M1.NormalContract.
+   First build Surface.Versions and research.NormalizationContract.
    The two environments deliberately differ for proof-only declarations. -/
 namespace SurfaceAuditProbe
 
@@ -15,9 +15,9 @@ def casesToTry : List (List String) :=
    ["Queue/Spec","Queue/Client","Queue/Tagged"], ["Frame/Spec","Frame/Direct"],
    ["Frame/Spec","Frame/Routed"]]
 
-open Surface UK2
+open Surface Yuta.Term
 
-/-! `M1.Total.audit` counts the uses in every proof. A law that `yuta` checks
+/-! `Yuta.Decision.Total.audit` counts the uses in every proof. A law that `yuta` checks
 without counting is therefore given to it inside a constant function, where an
 index argument is not counted. Since UK-H21 `yuta` itself does not need this. -/
 
@@ -40,15 +40,15 @@ def bindGlobals (ks : List String) (d : Nat) : Expr → Expr
 
 /-- `yuta` finds the type of a term with every body in its place, and makes a
 constant afresh at each mention, also when it is a resource (UK-H27).
-`M1.Total.audit` does neither. It is therefore given the declarations with the
+`Yuta.Decision.Total.audit` does neither. It is therefore given the declarations with the
 bodies already in place, and without the constants that are resources. -/
 def written (w : World) : World :=
   let step := fun (e : Entry) ((made,kept) : List (String × Expr) × List Entry) =>
-    let go := (UK3.place id made).act
+    let go := (Yuta.Metatheory.place id made).act
     let e := {e with binding := {e.binding with ty := go e.binding.ty}
                      source := match e.source with | .definition t => .definition (go t) | s => s}
-    match e.binding.mode,e.source with
-    | .pass _,.definition t => ((e.name,t)::made,if shareShape w.env.data e.binding.ty then e::kept else kept)
+    match e.binding.mode.consumes,e.source with
+    | true,.definition t => ((e.name,t)::made,if shareShape w.env.data e.binding.ty then e::kept else kept)
     | _,_ => (made,e::kept)
   {w with env := {w.env with globals := (w.env.globals.foldr step ([],[])).2}}
 
@@ -75,7 +75,7 @@ def witness (w : World) (key : String) : Err Expr := do
 
 /-- The declarations as the kernel audits them: each law checked without
 counting is replaced by the constant function that holds its proof. -/
-def audited (w : World) : Err UK2.Env := do
+def audited (w : World) : Err Yuta.Term.Env := do
   let w := written w
   if (uncounted w).isEmpty then return w.env.toEnv
   let names := (uncounted w).map (·.1)
@@ -96,23 +96,23 @@ def call (w : World) (name : String) (inputs : List String) : Err String := do
   let mut ty := f.ty
   for src in inputs do
     let sig ← audited world
-    let .isTrue valid := M1.Total.build sig | throw "argument environment"
-    let some head := M1.Total.normalizeTyped ⟨sig,valid⟩ [] ty | throw "unformed function type"
+    let .isTrue valid := Yuta.Decision.Total.build sig | throw "argument environment"
+    let some head := Yuta.Decision.Total.normalizeTyped ⟨sig,valid⟩ [] ty | throw "unformed function type"
     unless head == (← compute ty) do throw "function type normalization mismatch"
     let .pi _ _ a b := head | throw "expected pi"
     let (x,next) ← world.step (do full (← check {mods := e.scope} (← parseTerm src) a))
     world := next
     t := .app t x
-    ty := UK2.subst [x] b
+    ty := Yuta.Term.subst [x] b
   let env ← audited world
-  match M1.Total.build env with
+  match Yuta.Decision.Total.build env with
   | .isFalse _ => throw "input environment rejected"
   | .isTrue h =>
-    let c : M1.Total.Checked := ⟨env,h⟩
-    let some directNF := M1.Total.normalizeIn c ⟨[],ty⟩ t | throw "call rejected"
+    let c : Yuta.Decision.Total.Checked := ⟨env,h⟩
+    let some directNF := Yuta.Decision.Total.normalizeIn c ⟨[],ty⟩ t | throw "call rejected"
     unless directNF == (← compute t) do throw "old and direct normal forms differ"
-    let val ← Machine.view env (← Machine.load env [] t)
-    unless val == (← UK25.payload env limit directNF) do throw "payload mismatch"
+    let val ← Machine.view env (← Tests.ClosedCode.eval (← Tests.ClosedCode.table env) t)
+    unless val == (← Yuta.Observation.payload env limit directNF) do throw "payload mismatch"
     return ← w.run key inputs
 
 def probe (paths : List String) : ExceptT String IO String := do
@@ -122,12 +122,14 @@ def probe (paths : List String) : ExceptT String IO String := do
   let all := modules.flatten
   let b ← MonadExcept.ofExcept (Surface.build all)
   if paths.contains "Format/Draft" then
-    unless b.owed.length == 7 do throw "unexpected draft obligations"
-    return s!"unfinished={b.owed.length}"
-  unless b.owed.isEmpty do throw "unexpected unfinished input"
+    let missing := (Surface.openHoles all).map Prod.snd
+    unless b.holes.map (·.key) == ["Draft.?rest"] && missing.length == 6 do
+      throw s!"unexpected draft obligations: {b.holes.map (·.key)}, {missing}"
+    return s!"unfinished={b.holes.length + missing.length}"
+  unless b.holes.isEmpty do throw "unexpected unfinished input"
   MonadExcept.ofExcept (Surface.Reread.everything all b)
-  let a ← MonadExcept.ofExcept (audited b.world)
-  let w := b.world
+  let a ← MonadExcept.ofExcept (audited b.core)
+  let w := b.core
   let test := match paths.head? with
     | some "Count" => call w "size" ["Mark(Blank)"]
     | some "Queue/Spec" => call w "two" ["A","B"]
@@ -136,15 +138,15 @@ def probe (paths : List String) : ExceptT String IO String := do
     | _ => pure "-"
   let output ← MonadExcept.ofExcept test
   let n := (Surface.openHoles all).length
-  let raw := M1.Total.audit w.env
-  let audited := M1.Total.audit a
+  let raw := Yuta.Decision.Total.audit w.env
+  let audited := Yuta.Decision.Total.audit a
   let specOnly := paths == ["Format/Spec"]
   let count := paths.contains "Count"
   let queue := paths.contains "Queue/Spec"
   -- A proof here compares types only after a name in it is replaced by its body.
   let short := paths == ["Laws"]
   let held := if count then 3 else if queue then 1 else 0
-  let want := if count then "Suc(Zero)" else if queue then "Held(Held(End, A), B)"
+  let want := if count then "1" else if queue then "Held(Held(End, A), B)"
     else if paths.contains "Format/Spec" && !specOnly then "Ok(Cons(V2, Cons(Data, Nil)))" else "-"
   let summary := s!"run={output} open={n} held={(uncounted w).length} raw={raw} audited={audited}"
   unless n == (if specOnly then 8 else 0) && (uncounted w).length == held &&

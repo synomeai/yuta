@@ -1,8 +1,8 @@
 import research.Four.Surface
 import research.Four.Reuse
 namespace Yuta.Four
-open UK2 UK3 Surface
-open OneContext (Linked TermOK scope Whole)
+open Yuta.Term Yuta.Metatheory Surface
+open Yuta.Admission (Linked TermOK scope Whole)
 
 private theorem fold {X : Type} (f : Kernel → X → Kernel)
     (step : ∀ k x, bareKernel (f k x) = bareKernel k) (xs : List X) (k : Kernel) :
@@ -16,11 +16,11 @@ variable {base part out : Kernel} {fills : List (Option String)}
 
 /-- Keep the exact family union and link used, not a fresh search. -/
 def Actual (base part : Kernel) (fills : List (Option String))
-    (u : OneContext.Union part.fams base.fams) (l : Linked u.fams part.module.items) :=
-  OneContext.union base.log part.log = some u ∧
-  OneContext.linkAll u.log.tabled.table.2
-    (base.module.larger u.right base.log.tabled.table.1.known u.log.tabled.table.1.tidy)
-    part.module.items (part.module.built.grow u.left part.log.tabled.table.1.known u.log.tabled.table.1.tidy)
+    (u : Yuta.Admission.Union part.fams base.fams) (l : Linked u.fams part.module.items) :=
+  Yuta.Admission.union base.log part.log = some u ∧
+  Yuta.Admission.linkStored u.log.tabled.table.2
+    (base.module.larger u.right)
+    (part.module.larger u.left)
     (fills.map fun k => k.bind (base.level.get? ·)) = some l
 
 theorem trace (made : base.link part fills rename act = some out) :
@@ -46,7 +46,7 @@ theorem tracedClients (made : base.link part fills rename act = some out) :
   obtain ⟨u,l,actual,eq⟩ := trace made
   refine ⟨u,l,actual,eq,?_⟩
   intro t A v j
-  have client := j.grow u.left part.log.tabled.table.1.known u.log.tabled.table.1.tidy
+  have client := j.grow u.left
   refine ⟨(scan_iff l).trans (free_iff u.log.tabled.table.2.ready l client),?_⟩
   intro yes complete
   have e : out.module.items = l.out.items := congrArg Prod.snd eq

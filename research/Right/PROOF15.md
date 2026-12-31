@@ -74,7 +74,7 @@ programBodies (D : Declared s) (full : s.holes = []) :
 |`speaks`、`halts` および各帰納段|`∀ n, Speaks … n`、`∀ n, Halts … n`。各成功で `d.waiting = []`|任意の hs を引数に `∀ n, Speaks … hs n`、`∀ n, Halts … hs n`。表の空性を削除。`ClearLambda`、`speakLambdaWithClear` は登録名を含まない条件に依存するため `Represents` に置換。旧 `lambda (n+1)` の段は `Hints.lambda hs … (check hs n body)` を直接扱う|
 |`programBodies`、`entered`、`enterReady`|`BodyRule s M all (Rests s)`、`rest` と `c.waiting = []`|全構文の `BodyRule s M all (fun _ _ _ => True)`、`Entries s M all`、任意の hs による停止性。表の条件を削除|
 |`Program.compared` と `compared?`|`check deep … = .ok (r,d)`。前者はさらに `d.waiting = []`|`∃ hs, … check hs deep … = .ok (r,d) …`。実際の読みの証人を返す。全ての候補列で同じ読みが成功するという主張は空列で失敗する例に反する|
-|`Fits.names`、`Right.names`|`Bodies θ v.bodies`|`BodyAgreement θ v.bodies`。上記の Words 等が理由。元の完全一致の `Bodies`、`weakSame`、`revealSame`、`similarTells`、`byNameSame` も保持。`Bodies.agrees` で旧前提から新前提が従う|
+|`Fits.names`、`Right.names`|`Bodies θ v.bodies`|`BodyAgreement θ v.bodies`。上記の Words 等が理由。旧前提の完全一致からもこの条件が従う。現在は `weakAgrees`、`revealAgrees`、`similarAgrees`、`byNameAgrees` を直接使う|
 
 ## 空の match と試験
 

@@ -23,7 +23,7 @@
 
 最終項の部分項であることには頼れない。let の右辺を使わないときや、特殊化、部品の付け替え、計算後に消えるときにも照合はその式を読む。さらに差し替えた候補は元の宣言の部分項とは限らない。
 
-Hints.context は必要な新しい定数とその型の依存先を集め、古い順に一時的な Kernel に外部の添字として足す。Hints.typed は Typed11.checkEntry と同じ OneContext.walk、sorted、Param.against で項と型を検査する。候補の型とその場所の期待型の両方を調べる。資源使用の検査は実際の宣言の核検査が受け持つ。手がかり自体は実行しない。
+Hints.context は必要な新しい定数とその型の依存先を集め、古い順に一時的な Kernel に外部の添字として足す。Hints.typed は Surface.Reread.checkEntry を通じて項と型を検査する。候補の型とその場所の期待型の両方を調べる。資源使用の検査は実際の宣言の核検査が受け持つ。手がかり自体は実行しない。
 
 Hints.direct が本体を読めれば通常の λ として返す。外側の変数への要求は外へ返す。引数を開く場合などは、候補の型を検査し、引数全体を新しい定数にして、everywhere の各場合で check の結果と候補の適用を比べる。残りが関数型ならさらに引数を入れる。leaveBinder を出た後で返すのは代入した候補。再試行の間に候補を書き換えず、later は呼ばない。旧方式との比較用に待ち表のコード自体は残した。
 
@@ -63,7 +63,7 @@ Shift の `fn(y,w) { match y { Z => Z; S => S; } }` を使った `guarded(refl)`
 
 以下は必要な文の概略であり、証明済みの定理ではない。
 
-1. `Hints.typed d t a = true → Typed11.HasType d t a`。一時文脈の各新定数を、もとの入力の対応する型の閉じた値で置き換えてもメンバーシップが保たれること。局所の名前と型、枝の等式、世界から核への写像の整合がここで要る。
+1. `Hints.typed d t a = true → Surface.Reread.HasType d t a`。一時文脈の各新定数を、もとの入力の対応する型の閉じた値で置き換えてもメンバーシップが保たれること。局所の名前と型、枝の等式、世界から核への写像の整合がここで要る。
 2. `Hints.same n a t u` の成功から、解釈後の `Same D Φ A T U`。比較のために入れた引数だけを局所化する。`Hints.under` は任意の引数ごとに本体の読みを取り出し、`Reads.compare` と `Reads.fn` で `Reads D Φ Γ (.lam p ps body) T A` を作る。候補を得た経路はこの規則に入れない。
 3. 型付きの環境で読みの各関数を相互帰納する。成功なら `Reads`、`Types`、`Args` 等と返り値の型、停止なら `TypedRequest` または `DeadEnd`。新方式で開始した空の表が全ての経路で空であることも必要。分岐は `Cover`、`Reads.split`、`Reads.impossible`、型変換は `Equal` と `Reads.conv` を使う。
 4. 完全な実行からの `ExtractsNamed`、`BodyRule`、`Program.rightFromBodies` への接続。Judgement の規則、`Reads.sound` と `typeSound` の文はそのまま使う。新方式に一本化した後は待つ定数に関する Origin、Trail、Expansion、Deferred、Case.keep、sameWaiting、stuckOn の証明が不要になる。分岐の被覆、局所変数の導入、引数列の型付けは引き続き必要。
@@ -74,7 +74,7 @@ Shift の `fn(y,w) { match y { Z => Z; S => S; } }` を使った `guarded(refl)`
 下は略記。T、A、Γ はその枝の写像で移した項、型、入力。TypedFrame はまだ定義していない。Here に加え、実際の核の文脈と解釈の対応、局所と実行時の定義の型、比較対象の型、新方式の選択、空の待ち表をまとめる。候補が正しいという前提は置かない。
 
 ```lean
-Hints.typed d t a = true → Typed11.HasType d t a
+Hints.typed d t a = true → Surface.Reread.HasType d t a
 
 TypedFrame s M L θ v c Φ → Hints.instantiate h g v c = .ok (t,d) →
   d = c ∧ Member (language s M v θ) Φ (θ.act t) (θ.act g)

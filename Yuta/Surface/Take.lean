@@ -5,7 +5,7 @@ import Yuta.Surface.Names
 module that uses a Spec is checked with that Spec's holes unknown. Whoever fills
 them gets each declaration of it from there, and never elaborates it again. -/
 namespace Surface
-open UK2 UK2.Expr
+open Yuta.Term Yuta.Term.Expr
 
 /-- The elaborator of terms, given by the later module. -/
 structure Elaborator where

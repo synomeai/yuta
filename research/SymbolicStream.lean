@@ -53,12 +53,13 @@ theorem append (p xs ys : List A) :
       · simp [e,hits,Nat.add_assoc]
       · simp [e,hits,vanish]
 
+private theorem hits_snoc_nil (p : List A) (a : A) : hits (p ++ [a]) [] = 0 := by
+  cases p <;> simp [hits]
+
 theorem snoc (p : List A) (a : A) (xs : List A) (x : A) :
     hits (p++[a]) (xs++[x]) = hits (p++[a]) xs + if a = x then hits p xs else 0 := by
   induction xs generalizing p with
-  | nil =>
-    have empty (q : List A) : hits (q++[a]) [] = 0 := by cases q <;> simp [hits]
-    cases p <;> simp [hits,empty]
+  | nil => cases p <;> simp [hits,hits_snoc_nil]
   | cons y ys ih =>
     have eq := ih p
     cases p with
@@ -75,42 +76,30 @@ theorem snoc (p : List A) (a : A) (xs : List A) (x : A) :
 theorem reverse (p xs : List A) :
     hits p.reverse xs.reverse = hits p xs := by
   induction xs generalizing p with
-  | nil =>
-    have h (q : List A) (a : A) : hits (q++[a]) [] = 0 := by cases q <;> simp [hits]
-    cases p <;> simp [hits,h]
+  | nil => cases p <;> simp [hits,hits_snoc_nil]
   | cons x xs ih =>
     cases p with
     | nil => simp [hits]
     | cons a p =>
       rw [List.reverse_cons,List.reverse_cons,snoc,hits,ih,← List.reverse_cons,ih]
 
-structure Machine (A S : Type) where
-  init : S
-  update : S → A → S
-  out : S → Nat
-
-variable {S T : Type}
+variable {S : Type}
 omit [DecidableEq A] in
-theorem certify (m : Machine A S) (view : List A → S)
-    (step : ∀ p a, m.update (view p) a = view (p++[a]))
+theorem certify (update : S → A → S) (view : List A → S)
+    (step : ∀ p a, update (view p) a = view (p++[a]))
     (p xs : List A) :
-    xs.foldl m.update (view p) = view (p ++ xs) := by
+    xs.foldl update (view p) = view (p ++ xs) := by
   induction xs generalizing p with
   | nil => simp
   | cons x xs ih =>
     rw [List.foldl_cons,step,ih]; simp
 
 omit [DecidableEq A] in
-theorem congruent (m : Machine A S) (view : List A → S)
-    (step : ∀ p a, m.update (view p) a = view (p++[a]))
+theorem congruent (update : S → A → S) (view : List A → S)
+    (step : ∀ p a, update (view p) a = view (p++[a]))
     {p q} (e : view p = view q) (t : List A) :
     view (p++t) = view (q++t) := by
-  induction t generalizing p q with
-  | nil => simpa
-  | cons a t ih =>
-    have h : view (p++[a]) = view (q++[a]) := by rw [← step,← step,e]
-    simpa using ih h
-
+  rw [← certify update view step, ← certify update view step, e]
 
 -- A sum of pattern counts. Keep multiplicity; for mixed lengths, the
 -- empty pattern contributes a constant and is never a live register.
@@ -129,20 +118,17 @@ theorem delta (ps : List (List A)) (xs : List A) (a : A) :
   | cons p ps ih =>
     cases eq : p.reverse with
     | nil =>
-      have h : p = [] := by simpa using congrArg List.reverse eq
+      have h := List.reverse_eq_nil_iff.mp eq
       subst p
       simp only [score,part,hits,List.map_cons,List.sum_cons,List.filterMap_cons,List.reverse_nil] at ih ⊢
       omega
     | cons b q =>
-      have h : p = q.reverse ++ [b] := by simpa using (congrArg List.reverse eq)
+      have h : p = q.reverse ++ [b] := by simpa using congrArg List.reverse eq
       unfold score part at *
-      by_cases be : b = a
-      · simp only [List.map_cons,List.sum_cons,List.filterMap_cons,eq,ite_eq_left be]
-        rw [h,snoc,ite_eq_left be]
-        omega
-      · simp only [List.map_cons,List.sum_cons,List.filterMap_cons,eq,ite_eq_right be]
-        rw [h,snoc,ite_eq_right be]
-        omega
+      rw [List.filterMap_cons,eq]
+      by_cases e : b = a <;>
+        simp only [List.map_cons,List.sum_cons,ite_true,ite_false,e] <;>
+        rw [h,snoc] <;> simp only [e,ite_true,ite_false] <;> omega
 
 def Future (ps : List (List A)) (p q : List A) :=
   ∀ t, score ps (p++t) = score ps (q++t)
@@ -159,12 +145,35 @@ theorem forced (ps : List (List A)) {p q : List A} (h : Future ps p q) (a : A) :
 theorem now (ps : List (List A)) {p q : List A} (h : Future ps p q) :
     score ps p = score ps q := by simpa using h []
 
-omit [DecidableEq A] in
-theorem rightFold (m : Machine A S) (xs : List A) :
-    xs.foldr (fun a s => m.update s a) m.init = xs.reverse.foldl m.update m.init := by
-  induction xs with
-  | nil => rfl
-  | cons x xs ih => rw [List.foldr_cons,ih,List.reverse_cons,List.foldl_append]; rfl
+/-- The first register is the requested score. The other two count
+patterns left after removing specified suffix letters, last letter first. -/
+structure Registers where
+  value : Nat
+  first : Nat
+  second : Nat
+
+def derived (ps : List (List A)) (suffix : List A) :=
+  suffix.foldl (fun qs a => part a qs) ps
+
+def registers (ps : List (List A)) (u v : List A) (p : List A) : Registers :=
+  ⟨score ps p, score (derived ps u) p, score (derived ps v) p⟩
+
+theorem forcedSuffix (ps : List (List A)) {p q : List A} (h : Future ps p q) (w : List A) :
+    Future (derived ps w) p q := by
+  induction w generalizing ps with
+  | nil => exact h
+  | cons a w ih => exact ih _ (forced _ h a)
+
+/-- The update law makes the registers sufficient. Each field is forced
+by the observations, so the representation is also necessary. -/
+theorem registers_exact (ps : List (List A)) (u v : List A)
+    (update : Registers → A → Registers)
+    (step : ∀ p a, update (registers ps u v p) a = registers ps u v (p ++ [a]))
+    (p q : List A) : registers ps u v p = registers ps u v q ↔ Future ps p q := by
+  constructor
+  · exact fun h t => congrArg Registers.value (congruent update _ step h t)
+  · intro h
+    rw [registers,registers,now _ h,now _ (forcedSuffix ps h u),now _ (forcedSuffix ps h v)]
 
 theorem mirror (ps : List (List A)) (xs : List A) :
     score (ps.map List.reverse) xs.reverse = score ps xs := by

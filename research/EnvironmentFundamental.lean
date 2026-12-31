@@ -1,0 +1,248 @@
+import Yuta.Kernel.FundamentalLemma
+import Yuta.Kernel.ReducibleElimination
+import research.TypedReduction
+
+open Yuta.Typing (TypesWith Listed)
+open Yuta.Typing.Ordered (asSig)
+
+-- Every typing rule respects the interpretation, for the whole syntax except
+-- global names, which are expanded beforehand.
+namespace Yuta.Metatheory
+open Yuta.Term Expr
+
+section
+variable {M : Model} (good : M.Good)
+include good
+
+theorem fundamental {d g t a} (sig : Signature d) (noGlobals : d.globals = [])
+    (ad : Adequate d M) (scopes : RowScopes d) (j : TypesWith Listed (asSig d) g t a) :
+    ∀ s, Valid M s g → ∃ P, Means M (run s a) P ∧ P (run s t) := by
+  induction j using Yuta.Typing.Types.induct
+    (motive_2 := fun g seen bs xs _ => ∀ s, Valid M s g →
+      Args (Means M) (seen.map (run s)) (tel (raises s seen.length) bs) (xs.map (run s)))
+    (motive_3 := fun g n Ps key ps m cs _ => (n,Ps,ps) = (0,[],[]) → (∀ z ∈ cs, LocalRow key z.1.1) → ∀ s, Valid M s g →
+      ∀ z ∈ cs, ∃ sc P, branchScope key z.1.1 z.2.1 (run s m) = .ok sc ∧
+        Means M (sc.expected key z.1.2 z.1.1 (run s m)) P ∧ P (run s z.2.2)) with
+  | var e => intro s v; rw [runVar]; exact v _ _ e
+  | global e => simp [Yuta.Typing.Listed,Yuta.Typing.Ordered.asSig,noGlobals] at e
+  | univ =>
+    rename_i l
+    intro s _
+    simp only [runUniv]
+    exact ⟨_,.univ trivial,levelIff.mpr ⟨.intro _ fun _ r => (nomatch r),_,.univ (Nat.lt_succ_self l)⟩⟩
+  | pi _ _ l r =>
+    intro s v
+    rw [runUniv,runPi]
+    exact ⟨_,.univ trivial,(Logical.formation (Level.means (M := M)) (Means.candidate good) l r v).1 _⟩
+  | sigma _ _ l r =>
+    intro s v
+    rw [runUniv,runSigma]
+    exact ⟨_,.univ trivial,(Logical.formation (Level.means (M := M)) (Means.candidate good) l r v).2 _⟩
+  | lam _ _ l r =>
+    rename_i e u _ _ _
+    intro s v
+    simp only [runPi,runLam]
+    have m := Logical.Member.universe (l s v)
+    obtain ⟨sa,P,hP,_⟩ := m.means
+    have body : ∀ x, P x → ∃ Q, Means M (Yuta.Term.subst [x] (run (up s) u)) Q ∧
+        Q (Yuta.Term.subst [x] (run (up s) e)) := by
+      intro x hx
+      obtain ⟨Q,q,m⟩ := r (Yuta.Metatheory.Sub.put s x) (v.snoc hP hx)
+      rw [Compute.beta,Compute.beta]; exact ⟨Q,q,m⟩
+    refine ⟨_,.pi (fun x Q => P x ∧ Means M (Yuta.Term.subst [x] (run (up s) u)) Q) hP
+      (fun x hx => (body x hx).imp fun _ h => ⟨hx,h.1⟩) fun _ _ h => h.2,?_⟩
+    rintro x hx Q ⟨_,q⟩
+    obtain ⟨Q',q',n⟩ := body x hx
+    cases q.unique good q'
+    obtain ⟨_,q₀,n₀⟩ := body _ ((hP.candidate good).var 0)
+    exact (q.candidate good).beta sa (reflectPlug ((q₀.candidate good).strong n₀))
+      ((hP.candidate good).strong hx) n
+  | app _ w _ l r =>
+    intro s v
+    obtain ⟨P,p,m⟩ := l s v
+    have p' := p.join good (w.runBoth s)
+    rw [runPi] at p'
+    obtain ⟨P',R,a,t,q,rfl⟩ := p'.ofPi
+    cases r s v with
+    | cons x n _ =>
+      simp only [List.map_nil,runEmpty,id_eq,onBinder,raises,List.length_nil] at x
+      cases Interp.unique good a x
+      obtain ⟨Q,hQ⟩ := t _ n
+      refine ⟨Q,?_,by rw [runApp]; exact m _ n _ hQ⟩
+      rw [runSub]
+      exact q _ _ hQ
+  | pack _ w _ l r =>
+    rename_i body _ _ _ _
+    intro s v
+    have m := Logical.Member.universe (l s v)
+    obtain ⟨ss,P,hP,_⟩ := m.means
+    refine ⟨P,hP,?_⟩
+    have j := w.runBoth s
+    have p' := hP.join good j
+    rw [runSigma] at p' j
+    obtain ⟨P',R,a,t,q,rfl⟩ := p'.ofSigma
+    cases r s v with
+    | cons x n rest =>
+      cases rest with
+      | cons y k _ =>
+        simp only [List.map_nil,runEmpty,id_eq,onBinder,raises,List.length_nil] at x y
+        cases Interp.unique good a x
+        rw [runPack]
+        refine ⟨ss.triple ((x.candidate good).strong n) ((y.candidate good).strong k),?_⟩
+        intro s' x' y' red
+        obtain ⟨rs,rx,ry⟩ := red.packParts
+        refine ⟨rs.star.join.symm.trans j,(x.candidate good).many n rx,fun Q hQ => ?_⟩
+        have e : Join (Yuta.Term.subst [_] (run (up s) body)) (Yuta.Term.subst [x'] (run (up s) body)) :=
+          rx.star.join.map (fun z => Yuta.Term.subst [z] (run (up s) body)) (fun h => (Par.same _).inst (.cons h .nil))
+        cases y.agree good (q _ _ hQ) e
+        exact (y.candidate good).many k ry
+  | split _ w _ _ l r z =>
+    rename_i x ty b c a u m lv e _ _ _
+    intro s v
+    obtain ⟨P,p,hx⟩ := l s v
+    have motive : ∀ y, P y → Level M lv (Yuta.Term.subst [y] (run (up s) m)) := by
+      intro y hy
+      rw [Compute.beta]
+      exact Logical.Member.universe (r _ (v.snoc p hy))
+    obtain ⟨_,Q,hQ,_⟩ := (motive _ hx).means
+    refine ⟨Q,by rw [runSub]; exact hQ,?_⟩
+    have p' := p.join good (w.runBoth s)
+    rw [runSigma] at p'
+    obtain ⟨P',R,ha,t,q,rfl⟩ := p'.ofSigma
+    replace ha : Means M _ P' := ha
+    replace q : ∀ y Q, R y Q → Means M _ Q := q
+    have body : ∀ y z' Q, P' y → R y Q → Q z' → ∃ B,
+        Means M (Yuta.Term.subst [.pack (run s ty) y z'] (run (up s) m)) B ∧
+          B (Yuta.Term.subst [z',y] (run (up (up s)) e)) := by
+      intro y z' Q hy hQ hz
+      have second := q _ _ hQ
+      rw [Compute.beta] at second
+      obtain ⟨B,hB,n⟩ := z (Yuta.Metatheory.Sub.put (Yuta.Metatheory.Sub.put s y) z') ((v.snoc ha hy).snoc second hz)
+      rw [← Compute.two] at hB n
+      rw [runExpose,unpack_expose] at hB
+      exact ⟨B,hB,n⟩
+    have cx := p.candidate good
+    have v0 := (ha.candidate good).var 0
+    obtain ⟨Q0,hQ0⟩ := t _ v0
+    obtain ⟨B0,hB0,n0⟩ := body _ _ _ v0 hQ0 (((q _ _ hQ0).candidate good).var 0)
+    rw [runSplit]
+    refine (hQ.candidate good).split (cx.strong hx) (reflectPlug (motive _ (cx.var 0)).means.1)
+      (reflectPlug ((hB0.candidate good).strong n0)) ?_
+    intro s' y z' red
+    obtain ⟨js,hy,hz⟩ := hx.2 _ _ _ red
+    obtain ⟨Q1,hQ1⟩ := t _ hy
+    obtain ⟨B,hB,n⟩ := body y z' Q1 hy hQ1 (hz _ hQ1)
+    have jt : Join (run s ty) s' := by
+      have := w.runBoth s
+      rw [runSigma] at this
+      exact this.trans js.symm
+    have e1 : Join (.pack (run s ty) y z') (run s x) :=
+      (jt.map (fun w => .pack w y z') (fun h => .pack h (.same _) (.same _))).trans red.star.join.symm
+    have e2 := e1.map (fun w => Yuta.Term.subst [w] (run (up s) m)) (fun h => (Par.same _).inst (.cons h .nil))
+    cases hB.agree good hQ e2
+    exact n
+  | @fam key _ _ xs h _ ih =>
+    obtain ⟨f,found,rfl⟩ := Yuta.Typing.Ordered.sourceFamily h
+    intro s v
+    obtain ⟨N,F⟩ := ad _ _ found
+    have h := ih s v
+    simp only [List.map_nil,List.length_nil,raises,Yuta.Typing.Ordered.decl,sig.indices _ _ found] at h
+    have i := F.args good h F.tel
+    rw [← F.index] at i
+    simp only [runUniv,runFam]
+    exact ⟨_,.univ trivial,levelIff.mpr ⟨.family (h.strong fun _ _ h => h.candidate good) _,_,.fam F.known i⟩⟩
+  | @intro key _ j row g xs h tag args ih =>
+    obtain ⟨f,found,rfl⟩ := Yuta.Typing.Ordered.sourceFamily h
+    intro s v
+    obtain ⟨N,F⟩ := ad _ _ found
+    have mem := List.mem_of_getElem? tag
+    have loc := sig.rows _ _ found _ mem
+    have h := ih s v
+    simp only [List.map_nil,List.length_nil,raises,loc.1] at h
+    obtain ⟨fields,i⟩ := F.fields good h (F.rows _ mem)
+    rw [List.append_nil] at i
+    have len : xs.reverse.length = row.fields.length := by simpa using Yuta.Typing.instLength args
+    have eq : (row.result.map (Yuta.Term.subst xs.reverse)).map (run s) =
+        row.result.map (Yuta.Term.subst (xs.map (run s)).reverse) := by
+      rw [List.map_map]
+      apply List.map_congr_left
+      intro a ha
+      rw [Function.comp_apply,runSub,len,loc.2.1 _ _ ha,List.map_reverse]
+    rw [runFam,runIntro,eq]
+    refine ⟨_,.fam trivial i,?_⟩
+    rw [F.data] at fields ⊢
+    exact Data.intro (smallTame F.good) tag fields (.constructor (h.strong fun _ _ h => h.candidate good) _ _)
+  | @elim key _ g x ty ix m lv p bs h routes arms _ w _ _ _ _ r l z =>
+    obtain ⟨f,found,rfl⟩ := Yuta.Typing.Ordered.sourceFamily h
+    rw [Yuta.Typing.Ordered.motiveZero] at l
+    simp only [Yuta.Typing.Ordered.decl] at routes arms
+    intro s v
+    obtain ⟨N,F⟩ := ad _ _ found
+    obtain ⟨T,tm,hm⟩ := l s v
+    rw [sig.motive _ _ found] at tm
+    obtain ⟨P,px,hx⟩ := r s v
+    have px' := px.join good (w.runBoth s)
+    rw [runFam] at px'
+    obtain ⟨rfl,_,ys,st,iy⟩ := px'.ofFam good
+    have cs := z rfl (localZip (sig.rows _ _ found) _ _) s v
+    have pick : ∀ j row b bits, f.rows[j]? = some row → bs[j]? = some b → p[j]? = some bits →
+        ((row,j),bits,b) ∈ f.rows.zipIdx.zip (p.zip bs) := fun j row b bits h k n =>
+      List.mem_of_getElem? (zipAt (i := j) (by simp [h]) (zipAt n k))
+    have A : Arms M key f p (run s m) (bs.map (run s)) := by
+      refine ⟨?_,?_⟩
+      · intro b hb
+        obtain ⟨b,inside,rfl⟩ := List.mem_map.mp hb
+        obtain ⟨j,lt,e⟩ := List.getElem_of_mem inside
+        have hj : j < f.rows.length := by omega
+        obtain ⟨_,_,_,q,n⟩ := cs _ (pick j _ b _ (List.getElem?_eq_getElem hj)
+          (by rw [List.getElem?_eq_getElem lt,e]) (List.getElem?_eq_getElem (by omega : j < p.length)))
+        exact (q.candidate good).strong n
+      · intro j row b bits h k n
+        rw [List.getElem?_map] at k
+        obtain ⟨b,found,rfl⟩ := Option.map_eq_some_iff.mp k
+        exact cs _ (pick j row b bits h found n)
+    have e : M.data key (ix.map (run s)) = M.data key ys := good.stable st.join
+    obtain ⟨Q,q⟩ := motiveAt good F tm hm iy (e ▸ hx)
+    have q' : Means M (apps (run s m) (ix.map (run s) ++ [run s x])) Q := by
+      refine q.join good ?_
+      unfold apps; rw [List.foldl_append,List.foldl_append]
+      exact (Join.fam st.join.symm _).app (.refl _)
+    rw [runApps,List.map_append,runElim]
+    exact ⟨Q,q',eliminate good F (scopes _ _ found) tm hm A hx _ q'⟩
+  | conv _ c ih =>
+    intro s v
+    obtain ⟨P,p,m⟩ := ih s v
+    exact ⟨P,p.join good (c.runBoth s),m⟩
+  | nil => exact .nil
+  | cons _ _ i k =>
+    rename_i s v
+    obtain ⟨P,p,m⟩ := i s v
+    rw [runSub] at p
+    exact .cons p m (k s v)
+  | empty => rename_i h; cases h
+  | branch raw _ _ _ i k =>
+    rename_i zeroParams loc s v z h
+    cases zeroParams
+    have scope := Yuta.Typing.Ordered.scopeZero.mpr raw
+    cases h with
+    | head =>
+      obtain ⟨sc,ok,eq⟩ := (loc _ (List.mem_cons_self ..)).2.2 _ _ _ scope s _
+      obtain ⟨P,p,m⟩ := i s v
+      simp only [Yuta.Typing.given] at p
+      rw [eq] at p
+      exact ⟨sc,P,ok,p,m⟩
+    | tail _ h => exact k rfl (fun x hx => loc x (List.mem_cons_of_mem _ hx)) s v z h
+
+theorem fundamentalArgs {d g seen bs xs} (sig : Signature d) (noGlobals : d.globals = [])
+    (ad : Adequate d M) (scopes : RowScopes d) (j : Inst d g seen bs xs) (s : Sub) (v : Valid M s g) :
+    Args (Means M) (seen.map (run s)) (tel (raises s seen.length) bs) (xs.map (run s)) := by
+  induction bs generalizing seen xs with
+  | nil => cases j; exact .nil
+  | cons b bs ih =>
+    cases j with
+    | cons a k =>
+      obtain ⟨P,p,m⟩ := fundamental good sig noGlobals ad scopes a s v
+      rw [runSub] at p
+      exact .cons p m (ih k)
+end
+end Yuta.Metatheory

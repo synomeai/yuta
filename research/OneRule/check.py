@@ -1,4 +1,4 @@
-"""Run from OL. Build only a temporary olean under research/OneRule."""
+"""Run from OL. Build temporary oleans under research/OneRule."""
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import os
@@ -14,9 +14,10 @@ if __name__ == "__main__":
     checked(sys.executable,"-B",HERE/"finite.py")
     with TemporaryDirectory(dir=HERE) as tmp:
         env["LEAN_PATH"] = tmp + os.pathsep + str(ROOT/".lake/build/lib/lean")
-        out = Path(tmp)/"research/OneRule/Proofs.olean"
-        out.parent.mkdir(parents=True)
-        checked(*lean,"-R",ROOT,"-o",out,HERE/"Proofs.lean")
+        out = Path(tmp)/"research/OneRule"
+        out.mkdir(parents=True)
+        for module in ("Versioned", "Claims3", "Proofs"):
+            checked(*lean, "-R", ROOT, "-o", out/f"{module}.olean", HERE/f"{module}.lean")
         checked(*lean,HERE/"Boundary.lean")
         checked(*lean,"--run",HERE/"Search.lean")
     # Each yuta call has its own limit.

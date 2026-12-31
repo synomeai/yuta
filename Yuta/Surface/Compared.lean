@@ -4,15 +4,15 @@ import Yuta.Surface.Branch
 /-! Only the body reader needs a mutual induction. Comparison and the
 case tree are discharged here for an arbitrary candidate list. -/
 namespace Surface.Reread.Judgement
-open UK2 UK3
-open _root_.Param (Sig Declared)
+open Yuta.Term Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared)
 
 variable {s : Sig} {M : Marks}
 
 /-- All three exits of one invocation of check. The comparison may
 use the additional names introduced by a successful reading. -/
 structure CheckAt (s : Sig) (M : Marks) (L : String → Prop) (θ : SigMap)
-    (v : View) (c : Case) (Φ : Facts) (e : Syn) (a : Expr) (x : R Expr) : Prop where
+    (v : View) (c : Case) (Φ : Equations) (e : Syn) (a : Expr) (x : R Expr) : Prop where
   done : ∀ {r d}, x v c = .ok (r,d) →
     ∃ J η, (∀ k, L k → J k) ∧ Ext L θ η ∧ Made J v d ∧ Good J η s v d ∧ In J 0 r ∧
       Reads (language s M v θ) Φ (inputs θ v.vars) e (η.act r) (θ.act a)

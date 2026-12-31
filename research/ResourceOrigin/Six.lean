@@ -37,23 +37,36 @@ theorem projects (w : Paths) : forget (measure w) = shape w := by
     have h : forget (edge b) = shape [b] := by cases b <;> rfl
     rw [measure,merge,h,ih,← append]; rfl
 
-theorem fitsPaths (b : Mode) (w : Paths) :
-    Fits b (measure w) ↔ Closure.Least Rule (policy b,w) := by
+theorem fitsPaths (b : Grant) (w : Paths) :
+    Fits b (measure w) ↔ Closure.Least Rule (policy b,w) ∧ (b = .mixed → (measure w).get 1 = 1) := by
   rw [fit,projects,permission,reflect]
 
-theorem ontoD (d : D) : ∃ w, measure w = d := by
-  rcases casesD d with rfl|rfl|rfl|rfl|rfl|rfl
-  · exact ⟨[],rfl⟩
-  · refine ⟨[false],?_⟩
-    rw [measure,measure,Rig.ac,Rig.za]; rfl
-  · refine ⟨[true],?_⟩
-    rw [measure,measure,Rig.ac,Rig.za]; rfl
-  · refine ⟨[false,false],?_⟩
-    apply Grade.ext; intro i; rcases (show i = 0 ∨ i = 1 by omega) with rfl|rfl <;> rfl
-  · refine ⟨[true,false],?_⟩
-    apply Grade.ext; intro i; rcases (show i = 0 ∨ i = 1 by omega) with rfl|rfl <;> rfl
-  · refine ⟨[true,true],?_⟩
-    apply Grade.ext; intro i; rcases (show i = 0 ∨ i = 1 by omega) with rfl|rfl <;> rfl
+/-- A canonical witness for an observed grade, not the original trace. -/
+def sample (d : D) : Paths :=
+  match d.get 0, d.get 1 with
+  | .none, _ => []
+  | .once, .none => [false]
+  | .once, _ => [true]
+  | .many, .none => [false,false]
+  | .many, .once => [true,false]
+  | .many, .many => [true,true]
+
+theorem sampled (d : D) : Origin.measure (sample d) = d := by
+  rcases casesD d with rfl|rfl|rfl|rfl|rfl|rfl <;>
+    apply Grade.ext <;> intro i <;> rcases (show i = 0 ∨ i = 1 by omega) with rfl|rfl <;> rfl
+
+theorem ontoD (d : D) : ∃ w, measure w = d := ⟨sample d, sampled d⟩
+
+/-- Conversely, the traces accepted by a contract determine its weight.
+The two canonical traces suffice, even when the copy marks differ. -/
+theorem countOnly (b c : Grant) :
+    (∀ w, Fits b (measure w) ↔ Fits c (measure w)) ↔ b.weight = c.weight := by
+  constructor
+  · intro h
+    have test (x : D) : Fits b x ↔ Fits c x := by simpa only [sampled] using h (sample x)
+    exact mutualFits ((test _).mpr (fitsWeight _)) ((test _).mp (fitsWeight _))
+  · intro eq w
+    simp only [Yuta.Metatheory.Usage.fits_iff,eq]
 
 def oneLive (w : Paths) := w.count true = 1
 
@@ -62,24 +75,31 @@ def clip : Nat → Q
   | 1 => .once
   | _ => .many
 
-private theorem classify (w : Paths) : (measure w).get 1 = clip (w.count true) := by
+/-- Both coordinates count paths, saturating at two. -/
+theorem measure_counts (w : Paths) :
+    (measure w).get 0 = clip (w.count false + w.count true) ∧
+    (measure w).get 1 = clip (w.count true) := by
+  have next (k : Nat) : clip (k+1) = 1 + clip k := by
+    match k with | 0 | 1 | _+2 => rfl
   induction w with
-  | nil => rfl
+  | nil => exact ⟨rfl,rfl⟩
   | cons b w ih =>
-    change (edge b).get 1 + (measure w).get 1 = clip (List.count true (b::w))
-    rw [ih,List.count_cons]
-    generalize List.count true w = n
-    cases b <;> cases n with
-    | zero => rfl
-    | succ n => cases n <;> rfl
+    change (edge b).get 0 + (measure w).get 0 = _ ∧ (edge b).get 1 + (measure w).get 1 = _
+    rw [ih.1,ih.2]
+    cases b <;> simp [Nat.add_right_comm _ 1, ← Nat.add_assoc, next]
+    · exact ⟨rfl,Rig.za _⟩
+    · exact ⟨rfl,rfl⟩
+
+theorem measure_zero (w : Paths) : measure w = 0 ↔ w = [] := by
+  refine ⟨fun h => (reflect .absent w).mpr ?_, by rintro rfl; rfl⟩
+  change shape w = .empty
+  rw [← projects,h]; rfl
+
+theorem clip_one (n : Nat) : clip n = 1 ↔ n = 1 := by
+  match n with | 0 | 1 | _+2 => simp [clip] <;> decide
 
 theorem live_iff (w : Paths) : oneLive w ↔ (measure w).get 1 = 1 := by
-  rw [classify]
-  unfold oneLive
-  generalize w.count true = n
-  cases n with
-  | zero => decide
-  | succ n => cases n <;> simp [clip] <;> decide
+  rw [(measure_counts w).2,clip_one]; rfl
 
 theorem refined (x y : Paths) :
     ((∀ c p, allows p (Context.put c x) ↔ allows p (Context.put c y)) ∧
@@ -87,15 +107,9 @@ theorem refined (x y : Paths) :
   have h : (∀ c p, allows p (Context.put c x) ↔ allows p (Context.put c y)) ↔
       shape x = shape y := by simpa only [permission] using contextual x y
   rw [h,← projects,← projects,live_iff,live_iff]
-  generalize measure x = a
-  generalize measure y = b
   constructor
   · rintro ⟨r,s⟩
-    rcases casesD a with rfl|rfl|rfl|rfl|rfl|rfl <;>
-      rcases casesD b with rfl|rfl|rfl|rfl|rfl|rfl <;>
-      first | rfl | cases r
-    · have bad := s.mp rfl; cases bad
-    · have bad := s.mpr rfl; cases bad
-  · rintro rfl; exact ⟨rfl,Iff.rfl⟩
+    exact (preciseAll _ _).mp fun b => by rw [fit,fit,r,s]
+  · intro e; rw [e]; simp
 
 end Yuta.Origin

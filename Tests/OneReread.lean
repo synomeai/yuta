@@ -4,7 +4,7 @@ import Yuta.Surface.Reread
 must be noticed by reading the source again, even where the kernel would
 accept the changed term. -/
 namespace Tests.OneReread
-open UK2 UK2.Expr Surface
+open Yuta.Term Yuta.Term.Expr Surface
 
 /-- All terms that differ from `t` in one place that can matter: another
 constructor, variable or function, or two exchanged branches or fields.
@@ -34,10 +34,10 @@ partial def changes (w : World) (n : Nat) (t : Expr) : List Expr :=
   | .elim k r m bs x => list bs (.elim k r m · x) ++ swaps bs (.elim k r m · x) ++ (changes w n x).map (.elim k r m bs)
   | _ => []
 
-def load (paths : List String) : IO (List Module × World) := do
-  let mut all : List Module := []
+def load (paths : List String) : IO (List Spec × World) := do
+  let mut all : List Spec := []
   for p in paths do all := all ++ (← IO.ofExcept (parse p (← IO.FS.readFile s!"Examples/{p}.yuta")))
-  let {world := w, ..} ← IO.ofExcept (build all)
+  let w ← IO.ofExcept (build all)
   -- The numbers written out, which is what the reader compares.
   all ← IO.ofExcept (w.written all)
   IO.ofExcept (Reread.compare all w)
@@ -54,7 +54,7 @@ def spread (most : Nat) (xs : List α) : List α :=
   let step := xs.length / most + 1
   xs.zipIdx.filterMap fun (x,i) => if i % step == 0 then some x else none
 
-def trial (name : String) (all : List Module) (w : World) (r : Tally) : Tally :=
+def trial (name : String) (all : List Spec) (w : World) (r : Tally) : Tally :=
   if (Reread.compare all w).isOk then {r with missed := name :: r.missed} else {r with noticed := r.noticed+1}
 
 /-- Calls that reach every case of a function that has an impossible one. A
@@ -125,7 +125,21 @@ def suite (paths : List String) (most : Nat) : IO Tally := do
       r := trial s!"{k} trivial" all (put {f with rows := [{row with result := row.result.set last (.var 1)}]}) r
   return r
 
+-- Lifting must keep both branches. Only the branch using the
+-- uncounted lemma needs index mode. The other can still be counted.
+private def lawBranches : IO Unit := do
+  let ms ← IO.ofExcept (parse "law" "Spec S { data B { T; F; }
+    law lemma(once x:B): x == x { refl }
+    law branch(x:B): x == x { match x { T => lemma(T); F => refl; } } }")
+  let w ← IO.ofExcept (build ms)
+  IO.ofExcept (Reread.compare (← IO.ofExcept (w.written ms)) w)
+  let branches := w.env.globals.filter (·.name.startsWith "S.branch.case ")
+  unless branches.length == 2 && branches.any (·.binding.mode == .index) &&
+      branches.any (·.binding.mode == reuse) do
+    throw (IO.userError "lost a lifted law branch or its usage mode")
+
 def main : IO Unit := do
+  lawBranches
   let work ← [(["Lex"],1000),(["Words"],12),(["Laws"],6),(["Count"],12),(["Local"],60),(["Nest"],12),(["Large"],12),(["Deep"],12),(["Indexed"],12),(["Box/Spec","Box/Twice","Box/Client"],12),(["Compiler"],12),(["Desk"],12),(["Frame/Spec","Frame/Direct"],12),
     (["Loans/Spec","Loans/Slips","Loans/Promises"],2),(["Queue/Spec","Queue/Chain","Queue/Client"],12),
     (["Machine/Spec","Machine/Counter"],12),(["Policy/Spec","Policy/Recent"],12),(["Guarded"],12),(["Shelf"],6),(["Pairs"],12),

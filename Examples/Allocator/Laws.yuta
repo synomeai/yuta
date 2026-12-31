@@ -1,5 +1,5 @@
 // Facts derived without seeing State, Key or any constructor of Holds.
-Library Laws {
+Spec Laws {
   use Allocator;
   data Never { }
   // Live is a whole interval, not just the cell at its base.

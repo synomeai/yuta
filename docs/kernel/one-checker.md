@@ -1,4 +1,4 @@
-# 本番の検査器と M1.Total の合否を比べる
+# 本番の検査器と Yuta.Decision.Total の合否を比べる
 
 2026-12-25、UK-H26 と UK-H29。核の規則は変えていない。合否の比較は証明ではなく、反例探しと計測の記録である。
 
@@ -12,10 +12,10 @@
 
 | | 本番 | M1 |
 |---|---|---|
-| 大域の宣言 | `UK3.surveyOne`(`Env.extend` を含む)と `fixedAt` | `globalR`。未解決の宣言と数えない法則では、その各条件 |
+| 大域の宣言 | `Yuta.Metatheory.surveyOne`(`Env.extend` を含む)と `fixedAt` | `globalR`。未解決の宣言と数えない法則では、その各条件 |
 | 族 | `declareData`、`declare` と `familyScoped` | `addFamily` |
 | 要求 | `Request.check` から環境の監査を除いたもの | `decideRequest` |
-| 環境全体 | `UK3.survey` | `M1.Total.audit` |
+| 環境全体 | `Yuta.Metatheory.survey` | `Yuta.Decision.Total.audit` |
 
 `Built` には未解決の宣言がない。そこで比較では、古い宣言についての `Ready` を公理 `assumed` として渡した。未解決の宣言は型、共有、型の使用許可だけを調べ、数えない法則の本体は `Allow` の `live = false` で調べ、数える宣言からの参照は拒否する。**したがって、未解決の宣言を含む行は「`Built` をこう広げたら何を受理するか」の実験で、広げた体系の正しさは示していない。** 環境全体の行と族の行はこの公理を使わない。
 
@@ -61,20 +61,16 @@ M1 の条件を1つ外して比べた。最後の行だけは112本、ほかは6
 
 以前の `allowR` は、適用、組、`split`、共有する束縛に来るたびに、文脈全体の形成と先頭の項の型を最初から求め直していた。`Correct.right`(65,671節)では、この再検査が使用量の時間の大半を占めた。
 
-今は [Infer.lean](../../research/kernel/M1/Infer.lean) の `walk` が、文脈の形成の証明を受け取り、部分項を1度だけたどって次の2つを返す。
+[ColumnCheck.lean](../../Yuta/Kernel/ColumnCheck.lean) の `Column.checkWith` が、文脈の形成の証明と束縛ごとの共有判定を受け取り、型と使用量を一度の走査で求める。[EnvironmentInference.lean](../../research/EnvironmentInference.lean) の `Basis.ready` は、大域名が一意で族にパラメータがない環境をこの検査器に渡せることを示す。
 
-```lean
-structure Walk (d : Env) (g : Ctx) (t : Expr) where
-  ans : Answer d g t
-  use : Has d g t → (live : Bool) → Real (Allow d g live t)
-```
+[AdmissionRealization.lean](../../research/AdmissionRealization.lean) の `project` は、定義を展開しない列に環境の共有判定を渡し、次の2つを取り出す。
 
-- `ans` は型とその導出、または型がないことの証明。
-- `use` は、型が付くときの使用量。`Real` は、計算の結果が `some u` であることと `Allow d g live t u` の同値を持つ。したがって健全性と完全性は `walk` の型に入っている。
+- `AnswerFor (Judges d g) t` は型とその導出、または型がないことの証明。
+- `Has d g t → ∀ live, Real (Allow d g live t)` は、型が付く場合の使用量の判定。`allowEq` はこの条件の下で、共通規則と環境の使用量規則が等しいことを示す。
 
 `live` は外側の適用の引数モードで決まり、そのモードは先頭の型から決まるので、使用量は `live` を受け取るまで計算しない。先頭の型は、子の `ans` から読む。`split` では、型の側で求めた安定な対の型をそのまま使う。この型は一意なので、`Allow` が存在で述べる対の型と一致する。
 
-型だけの判定 `infer` は `walk` の第1成分で、別の実装はない。`globalR`、`familyR`、`decideRequest`、`checkBatch` はどれも `walk` の両成分を使う。`allowR` は削除した。使用量の一意性は、実行を通さず、`Allow` の定義から直接示した(`One.allow`)。
+型だけの判定 `infer` は同じ規則の `inferType` を使う。`globalR`、`familyR`、`decideRequest`、`checkBatch` はどれも `project` の両成分を使う。`allowR` は削除した。使用量の一意性は、実行を通さず、`Allow` の定義から直接示した(`One.allow`)。
 
 **`Allow`、`RequestOK`、`GlobalOK`、`FamilyOK`、`Built` と、`audit_iff`、`accepts_iff`、`checkBatch_iff` の主張は変えていない。** `sorry` はなく、公理は `propext`、`Classical.choice`、`Quot.sound` だけ。
 
@@ -97,7 +93,7 @@ structure Walk (d : Env) (g : Ctx) (t : Expr) where
 
 1. **`Built` を未解決の宣言へ広げる。** `Foundation` の `images` と `expandedSN` は、展開後の環境の `globals` が空であることを使う。未解決の定数は展開しても残るので、強正規化の証明を直す必要がある。宣言の形は UK-H27 の結果を待って決める。
 2. 使用回数を数えない法則、接続 `weave`、拒否の理由。
-3. 「本番が受理すれば M1 も受理する」の証明を、未解決の宣言と数えない法則へ広げる。閉じた環境については証明した(`M1.Total.production`、UK-H32)。
+3. 「本番が受理すれば M1 も受理する」の証明を、未解決の宣言と数えない法則へ広げる。閉じた環境については証明した(`Yuta.Decision.Total.production`、UK-H32)。
 
 ## 再現
 

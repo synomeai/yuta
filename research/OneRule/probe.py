@@ -64,7 +64,7 @@ def random_program(rng):
         return " ".join(f"R{i}{j} => {p(i,j)};" for i,j in r)
     def out(b): return ["Off","On"][b]
     rows = " ".join(f"R{i}{j}: R(A{i},B{j});" for i,j in r)
-    return f"""Library Data {{ data Bit {{ Off; On; }} }}
+    return f"""Spec Data {{ data Bit {{ Off; On; }} }}
 Spec Old {{ use Data; data X; fn start: X; fn tick(x: X): X; fn see(x: X): Bit; }}
 Spec New {{ use Data; data Y; fn start2: Y; fn tick2(y: Y): Y; fn see2(y: Y): Bit; }}
 Spec Exchange {{ use Old; use New;
@@ -90,7 +90,7 @@ Proof P : Exchange(M) {{
   law ticks(x,y,r) {{ match r {{ {arms(lambda i,j:f'R{f[i]}{g[j]}')} }} }}
   law sees(x,y,r) {{ match r {{ {arms(lambda i,j:'refl')} }} }}
 }}
-Library Client {{ use Exchange;
+Spec Client {{ use Exchange;
   fn both: (Bit,(Bit,Bit)) {{ let s = tick(start);
     (see(tick(s)),(see2(tick2(move(s))),see2(tick2(tick2(start2))))) }}
 }}"""

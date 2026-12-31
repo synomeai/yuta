@@ -1,3 +1,5 @@
+import Yuta.Kernel.Budget
+import research.ResourceOrigin.Six
 import research.StructuralOrigin.Rigidity
 import research.StructuralOrigin.Balance
 
@@ -50,20 +52,20 @@ an instance may be used twice. This question is extra information. -/
 def latent (s : Interface) :=
   s.slot = none ∧ Maps s.observe 1 2
 
-noncomputable def decode (s : Interface) : Mode :=
+noncomputable def decode (s : Interface) : Grant :=
   match s.slot,Meter s.observe with
   | none,true => .index
   | none,false => .copied
-  | some false,true => .pass .erased
-  | some false,false => .pass .ghostReuse
-  | some true,true => .pass .linear
-  | some true,false => .pass .reuse
+  | some false,true => .erased
+  | some false,false => .ghostReuse
+  | some true,true => .linear
+  | some true,false => .reuse
 
 theorem classify (s : Interface) (w : Paths) :
     request s w ↔ Accept (decode s) w := by
   rcases s with ⟨(_|(_|_)),t⟩ <;>
     simp only [request,reduce,decode,Accept] <;> cases Meter t <;>
-    simp [describe,Legal,balance]
+    simp [Legal,balance,describe,Grant.index,Grant.copied,Grant.linear,Grant.erased,Grant.ghostReuse,Grant.reuse,Grant.live,show (Q.many != 0) = true by decide,show ((1 : Q) != 0) = true by decide]
 
 theorem classifyMark (s : Interface) :
     latent s ↔ decode s = .copied := by
@@ -71,37 +73,50 @@ theorem classifyMark (s : Interface) :
     rw [reduce,balance]; simp
   rw [latent,h]
   unfold decode
-  cases s.slot <;> cases Meter s.observe <;> simp
-  all_goals rename_i b; cases b <;> simp
+  rcases s with ⟨(_|(_|_)),t⟩ <;> cases Meter t <;> simp <;> decide
 
-def encode : Mode → Interface
-  | .index => ⟨none,discrete⟩
-  | .copied => ⟨none,blind⟩
-  | .pass .erased => ⟨some false,discrete⟩
-  | .pass .linear => ⟨some true,discrete⟩
-  | .pass .ghostReuse => ⟨some false,blind⟩
-  | .pass .reuse => ⟨some true,blind⟩
+theorem decode_ne (s : Interface) : decode s ≠ .mixed := by
+  unfold decode
+  rcases s.slot with _|(_|_) <;> cases Meter s.observe <;> decide
 
-theorem decodeEncode (m : Mode) : decode (encode m) = m := by
+def encode (m : Grant) : Interface :=
+  ⟨(describe m).supply, if m.marked || m.logical == .many then blind else discrete⟩
+
+theorem decodeEncode (m : Grant) (h : m ≠ .mixed) : decode (encode m) = m := by
   have d := (meter discrete).mpr (by intro h; cases h)
   have b : Meter blind = false := Bool.eq_false_iff.mpr (fun h => (meter _).mp h trivial)
-  cases m with
-  | index | copied => simp [encode,decode,d,b]
-  | pass p => cases p <;> simp [encode,decode,d,b]
+  rcases m.cases with rfl|rfl|rfl|rfl|rfl|rfl|rfl <;>
+    first | contradiction | simp [encode,decode,describe,Grant.index,Grant.copied,Grant.linear,
+      Grant.erased,Grant.ghostReuse,Grant.reuse,Grant.live,d,b] <;> rfl
 
-theorem unique (s t : Interface) :
-    ((∀ w, request s w ↔ request t w) ∧ (latent s ↔ latent t)) ↔ decode s = decode t := by
-  simp only [classify,classifyMark]
-  generalize decode s = m
-  generalize decode t = n
+/-- A single shared meter expresses exactly the grants other than mixed. -/
+theorem decode_range (m : Grant) : (∃ s, decode s = m) ↔ m ≠ .mixed :=
+  ⟨by rintro ⟨s,rfl⟩; exact decode_ne s, fun h => ⟨encode m,decodeEncode m h⟩⟩
+
+theorem pathClasses (s t : Interface) :
+    (∀ w, request s w ↔ request t w) ↔ policy (decode s) = policy (decode t) := by
+  simp only [classify,path]
+  generalize policy (decode s) = p
+  generalize policy (decode t) = q
   constructor
-  · rintro ⟨h,k⟩
+  · intro h
     have a := h []
     have b := h [true]
     have c := h [false]
-    rcases m with _|_|(_|_|_|_) <;> rcases n with _|_|(_|_|_|_) <;>
-      first | rfl | simp [path,policy,allows] at a b c k
-  · rintro rfl; exact ⟨fun _ => Iff.rfl,Iff.rfl⟩
+    rcases p with _|(_|_)|(_|_) <;> rcases q with _|(_|_)|(_|_) <;>
+      first | rfl | simp [allows] at a b c
+  · rintro rfl; simp
+
+/-- With one shared meter the mixed contract is unreachable, so the
+ordinary path test already observes both counts. -/
+theorem request_iff (s : Interface) (w : Paths) :
+    request s w ↔ Fits (decode s) (measure w) := by
+  simp only [classify,path,fitsPaths,permission,decode_ne, false_implies,and_true]
+
+theorem unique (s t : Interface) :
+    ((∀ w, request s w ↔ request t w) ∧ (latent s ↔ latent t)) ↔ decode s = decode t := by
+  simp only [request_iff,countOnly,classifyMark]
+  exact Reference.weight_mark.symm
 
 /-- Monitoring the two views differently admits contracts unavailable
 under a single test. One hidden and one visible use are interchangeable
@@ -115,22 +130,21 @@ theorem asymmetric :
   have a := h [false]
   have b := h [true]
   have c := h []
-  rcases m with _|_|(_|_|_|_) <;>
-    simp [splitView,maps,discrete,blind,path,policy,allows] at a b c
+  simp only [path] at a b c
+  generalize policy m = p at a b c
+  rcases p with _|(_|_)|(_|_) <;> simp [splitView,maps,discrete,blind,allows] at a b c
 
+theorem weight_range (w : D) (mark : Bool) :
+    (∃ m : Grant, m.weight = w ∧ (m == .copied) = mark) ↔
+      (mark = true → w = 0) := by
+  have marked (m : Grant) : (m == .copied) = m.marked :=
+    Bool.eq_iff_iff.mpr (beq_iff_eq.trans m.marked_iff.symm)
+  simpa only [marked] using Reference.represented w mark
 
-theorem pathClasses (s t : Interface) :
-    (∀ w, request s w ↔ request t w) ↔ policy (decode s) = policy (decode t) := by
-  simp only [classify,path]
-  generalize decode s = m
-  generalize decode t = n
-  constructor
-  · intro h
-    have a := h []
-    have b := h [true]
-    have c := h [false]
-    rcases m with _|_|(_|_|_|_) <;> rcases n with _|_|(_|_|_|_) <;>
-      first | rfl | simp [policy,allows] at a b c
-  · intro h; rw [h]; exact fun _ => Iff.rfl
+/-- Counting only runtime transfers exactly gives the missing contract. -/
+theorem mixed_view (w : Paths) :
+    splitView blind discrete w ↔ (measure w).get 1 = 1 := by
+  rw [← live_iff]
+  simp [oneLive,splitView,maps,blind,discrete,eq_comm]
 
 end Yuta.Structural

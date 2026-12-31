@@ -3,12 +3,12 @@ import research.StructuralOrigin.Balance
 /-! Extract exposed positions before asking anything about use.
 none is a rigid position, some i refers to the i-th slot of the context. -/
 namespace Yuta.Structural
-open YutaUsage UK2 UK3 Param
+open YutaUsage Yuta.Term Yuta.Metatheory Yuta.Typing
 
 abbrev Atom := Option Nat
 abbrev Mask := Nat → Bool
 
-def leave (b : Mode) : Atom → List Atom
+def leave (b : Grant) : Atom → List Atom
   | none => [none]
   | some 0 => if b == .copied then [] else [none]
   | some (i+1) => [some i]
@@ -87,7 +87,7 @@ def Hand (d : Sig) (m : Mask) (b : Binder) :=
   Preserves (Supports d m b.ty) (Accept b.mode)
     (fun w => if Carries b.mode then w.length else 1)
 
-def Provide (d : Sig) (m : Mask) (b : Mode) (x : Expr) :=
+def Provide (d : Sig) (m : Mask) (b : Grant) (x : Expr) :=
   b = .copied → Diagonal d m x
 
 def Supply (d : Sig) (m : Mask) (need : List Nat) (xs : List Expr) :=

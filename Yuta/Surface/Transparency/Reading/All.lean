@@ -1,8 +1,8 @@
 import Yuta.Surface.Transparency.Reading.Branches
 
 namespace Surface.Reread.Reduce
-open UK2 UK3 Judgement
-open _root_.Param (Declared)
+open Yuta.Term Yuta.Metatheory Judgement
+open _root_.Yuta.Typing (Declared)
 variable {D : Language} {hs : Hints}
   (decl : Declared D.sig) (full : D.sig.holes = [])
 include decl full

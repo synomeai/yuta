@@ -1,8 +1,8 @@
-import research.UK4.IncrementQuery
-import research.kernel.UK3.Normalization
-import research.kernel.UK3.ResourceSteps
+import research.IncrementalQuery
+import research.EnvironmentNormalization
+import research.ResourceReduction
 
-namespace UKModel.Boundary
+namespace Yuta.EvaluationModel.Boundary
 
 -- A statement about arbitrary deterministic machines, independent of code generation.
 def run {A S : Type} (step : S → A → S) (s : S) (xs : List A) := xs.foldl step s
@@ -36,7 +36,7 @@ example : ∃ (view : Nat → Nat) (next : Nat → Nat) (x y : Nat),
 
 -- The receiver resolves the reference semantics. Both providers must
 -- implement this deterministic relation at the supplied input.
-open UK4.Increment in
+open Yuta.ProgramEvaluation.Increment in
 theorem anchored {K V X Y : Type} (q : Q K V (X → Y → Prop))
     (receiver left right : Q.World K V)
     (hl : Q.Agrees left (q.run receiver).2) (hr : Q.Agrees right (q.run receiver).2)
@@ -50,4 +50,4 @@ theorem anchored {K V X Y : Type} (q : Q K V (X → Y → Prop))
 #print axioms simulate
 #print axioms traceAgreement
 #print axioms anchored
-end UKModel.Boundary
+end Yuta.EvaluationModel.Boundary

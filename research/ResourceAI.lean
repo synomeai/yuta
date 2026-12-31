@@ -75,89 +75,18 @@ theorem order (a b : Box n) : refines a b ↔ ∀ v, gamma a v → gamma b v := 
 
 private theorem low {X : Type} (p : X → Prop) (ne : ∃ x, p x) (f : X → Q) :
     ∃ x, p x ∧ ∀ y, p y → rank (f x) ≤ rank (f y) := by
-  by_cases z : ∃ x, p x ∧ rank (f x) = 0
-  · obtain ⟨x,a,b⟩ := z
-    exact ⟨x,a,fun y _ => by rw [b]; exact Nat.zero_le _⟩
-  have l (y) (e : p y) : rank (f y) ≠ 0 := fun h => z ⟨y,e,h⟩
-  by_cases o : ∃ x, p x ∧ rank (f x) = 1
-  · obtain ⟨x,a,b⟩ := o
-    exact ⟨x,a,fun y e => by have := l y e; omega⟩
-  obtain ⟨x,a⟩ := ne
-  refine ⟨x,a,fun y e => ?_⟩
-  have b := l y e
-  have t : rank (f y) ≠ 1 := fun h => o ⟨y,e,h⟩
-  unfold rank at *; omega
+  obtain ⟨x,hx⟩ := ne
+  induction x using (measure (fun x => rank (f x))).wf.induction with
+  | h x ih =>
+    by_cases h : ∃ y, p y ∧ rank (f y) < rank (f x)
+    · obtain ⟨y,hy,lt⟩ := h
+      exact ih y lt hy
+    · exact ⟨x,hx,fun y hy => Nat.le_of_not_gt fun lt => h ⟨y,hy,lt⟩⟩
 
 private theorem high {X : Type} (p : X → Prop) (ne : ∃ x, p x) (f : X → Q) :
     ∃ x, p x ∧ ∀ y, p y → rank (f y) ≤ rank (f x) := by
-  obtain ⟨x,a,b⟩ := low p ne (fun y => ⟨2-(f y).val,by omega⟩)
-  refine ⟨x,a,fun y e => ?_⟩
-  specialize b y e
-  change 2 - (f x).val ≤ 2 - (f y).val at b
-  unfold rank; omega
-
-private theorem hull (S : Sem n) (ne : ∃ v, S v) :
-    ∃ b : Band n, ∀ k : Band n, refines (some b) (some k) ↔
-      ∀ v, S v → gamma (some k) v := by
-  let l := fun (i : Fin n) (c : Fin 2) => low S ne (fun v => (v i).get c)
-  let h := fun (i : Fin n) (c : Fin 2) => high S ne (fun v => (v i).get c)
-  let L : Demand n := fun i => ⟨fun c => ((l i c).choose i).get c, by
-    intro a b e
-    exact Nat.le_trans ((l i b).choose_spec.2 _ (l i a).choose_spec.1)
-      (((l i a).choose i).ordered a b e)⟩
-  let H : Demand n := fun i => ⟨fun c => ((h i c).choose i).get c, by
-    intro a b e
-    exact Nat.le_trans (((h i b).choose i).ordered a b e)
-      ((h i a).choose_spec.2 _ (h i b).choose_spec.1)⟩
-  have inside (v) (e : S v) : Below L v ∧ Below v H :=
-    ⟨fun i c => (l i c).choose_spec.2 _ e,fun i c => (h i c).choose_spec.2 _ e⟩
-  obtain ⟨v,hv⟩ := ne
-  refine ⟨⟨L,H,(inside v hv).1.trans (inside v hv).2⟩,fun k => ?_⟩
-  constructor
-  · exact fun a v e => (order _ _).mp a v (inside v e)
-  · intro a
-    exact ⟨fun i c => (a _ (l i c).choose_spec.1).1 i c,
-           fun i c => (a _ (h i c).choose_spec.1).2 i c⟩
-
-open Classical in
-noncomputable def alpha (S : Sem n) : Box n :=
-  if h : ∃ v, S v then some (hull S h).choose else none
-
-theorem galois (S : Sem n) (b : Box n) :
-    refines (alpha S) b ↔ ∀ v, S v → gamma b v := by
-  unfold alpha
-  split
-  · rename_i h
-    cases b with
-    | none => exact ⟨fun e => False.elim e,fun f => f _ h.choose_spec⟩
-    | some k => exact (hull S h).choose_spec k
-  · rename_i h
-    exact ⟨fun _ v e => (h ⟨v,e⟩).elim,fun _ => by cases b <;> trivial⟩
-
--- AI-3: abstract multiplication assumes every input vector and every
--- matrix between the two endpoints is available independently.
-def ColLe (M N : Mat D m n) := ∀ j, Below (fun i => M i j) (fun i => N i j)
-def products (A B : Mat D m n) (x : Band n) : Sem m := fun w =>
-  ∃ M v, ColLe A M ∧ ColLe M B ∧ gamma (some x) v ∧ w = act M v
-
-def estimate {A B : Mat D m n} (ok : ColLe A B) (x : Band n) : Band m :=
-  ⟨act A x.lo,act B x.hi,(rowMono ok _).trans (monotone _ x.ok)⟩
-
-theorem bestProduct {A B : Mat D m n} (ok : ColLe A B) (x : Band n) (b : Box m) :
-    refines (some (estimate ok x)) b ↔ refines (alpha (products A B x)) b := by
-  rw [galois]
-  constructor
-  · rintro e _ ⟨M,v,p,q,⟨l,r⟩,rfl⟩
-    exact (order _ _).mp e _ ⟨(rowMono p _).trans (monotone M l),
-      (monotone M r).trans (rowMono q _)⟩
-  · intro e
-    have l := e (act A x.lo) ⟨A,x.lo,fun _ _ _ => Nat.le_refl _,ok,
-      ⟨fun _ _ => Nat.le_refl _,x.ok⟩,rfl⟩
-    have r := e (act B x.hi) ⟨B,x.hi,ok,fun _ _ _ => Nat.le_refl _,
-      ⟨x.ok,fun _ _ => Nat.le_refl _⟩,rfl⟩
-    cases b with
-    | none => exact (l : False).elim
-    | some k => exact ⟨l.1,r.2⟩
+  obtain ⟨x,hx,h⟩ := low p ne (fun y => (f y).rev)
+  exact ⟨x,hx,fun y hy => Fin.rev_le_rev.mp (h y hy)⟩
 
 -- AI-2: attained endpoints suffice. Different coordinates may have
 -- different witnesses. No enumeration of complete demand vectors.
@@ -166,9 +95,8 @@ def Tight (S : Sem n) (b : Band n) :=
   (∀ i c, ∃ v, S v ∧ (v i).get c = (b.lo i).get c) ∧
   (∀ i c, ∃ v, S v ∧ (v i).get c = (b.hi i).get c)
 
-theorem optimal {S : Sem n} {b : Band n} (ne : ∃ v, S v) (a : Tight S b) (z : Box n) :
-    refines (some b) z ↔ refines (alpha S) z := by
-  rw [galois]
+private theorem Tight.best {S : Sem n} {b : Band n} (a : Tight S b) (ne : ∃ v, S v) (z : Box n) :
+    refines (some b) z ↔ ∀ v, S v → gamma z v := by
   constructor
   · exact fun e v h => (order _ _).mp e _ (a.1 v h)
   · intro e
@@ -182,6 +110,58 @@ theorem optimal {S : Sem n} {b : Band n} (ne : ∃ v, S v) (a : Tight S b) (z : 
       · intro i c
         obtain ⟨v,r,t⟩ := a.2.2 i c
         rw [← t]; exact (e v r).2 i c
+
+private theorem hull (S : Sem n) (ne : ∃ v, S v) : ∃ b, Tight S b := by
+  let l := fun (i : Fin n) (c : Fin 2) => low S ne (fun v => (v i).get c)
+  let h := fun (i : Fin n) (c : Fin 2) => high S ne (fun v => (v i).get c)
+  let L : Demand n := fun i => ⟨fun c => ((l i c).choose i).get c, by
+    intro a b e
+    exact Nat.le_trans ((l i b).choose_spec.2 _ (l i a).choose_spec.1)
+      (((l i a).choose i).ordered a b e)⟩
+  let H : Demand n := fun i => ⟨fun c => ((h i c).choose i).get c, by
+    intro a b e
+    exact Nat.le_trans (((h i b).choose i).ordered a b e)
+      ((h i a).choose_spec.2 _ (h i b).choose_spec.1)⟩
+  have inside (v) (e : S v) : Below L v ∧ Below v H :=
+    ⟨fun i c => (l i c).choose_spec.2 _ e,fun i c => (h i c).choose_spec.2 _ e⟩
+  obtain ⟨v,hv⟩ := ne
+  exact ⟨⟨L,H,(inside v hv).1.trans (inside v hv).2⟩,inside,
+    fun i c => ⟨_,(l i c).choose_spec.1,rfl⟩,fun i c => ⟨_,(h i c).choose_spec.1,rfl⟩⟩
+
+open Classical in
+noncomputable def alpha (S : Sem n) : Box n :=
+  if h : ∃ v, S v then some (hull S h).choose else none
+
+theorem galois (S : Sem n) (b : Box n) :
+    refines (alpha S) b ↔ ∀ v, S v → gamma b v := by
+  unfold alpha
+  split
+  · rename_i h; exact (hull S h).choose_spec.best h b
+  · rename_i h
+    exact ⟨fun _ v e => (h ⟨v,e⟩).elim,fun _ => by cases b <;> trivial⟩
+
+theorem optimal {S : Sem n} {b : Band n} (ne : ∃ v, S v) (a : Tight S b) (z : Box n) :
+    refines (some b) z ↔ refines (alpha S) z :=
+  (a.best ne z).trans (galois S z).symm
+
+-- AI-3: abstract multiplication assumes every input vector and every
+-- matrix between the two endpoints is available independently.
+def ColLe (M N : Mat D m n) := ∀ j, Below (fun i => M i j) (fun i => N i j)
+def products (A B : Mat D m n) (x : Band n) : Sem m := fun w =>
+  ∃ M v, ColLe A M ∧ ColLe M B ∧ gamma (some x) v ∧ w = act M v
+
+def estimate {A B : Mat D m n} (ok : ColLe A B) (x : Band n) : Band m :=
+  ⟨act A x.lo,act B x.hi,(rowMono ok _).trans (monotone _ x.ok)⟩
+
+theorem bestProduct {A B : Mat D m n} (ok : ColLe A B) (x : Band n) (b : Box m) :
+    refines (some (estimate ok x)) b ↔ refines (alpha (products A B x)) b := by
+  have lo : products A B x (act A x.lo) :=
+    ⟨A,x.lo,fun _ _ _ => Nat.le_refl _,ok,⟨fun _ _ => Nat.le_refl _,x.ok⟩,rfl⟩
+  have hi : products A B x (act B x.hi) :=
+    ⟨B,x.hi,ok,fun _ _ _ => Nat.le_refl _,⟨x.ok,fun _ _ => Nat.le_refl _⟩,rfl⟩
+  refine optimal ⟨_,lo⟩ ⟨?_,fun _ _ => ⟨_,lo,rfl⟩,fun _ _ => ⟨_,hi,rfl⟩⟩ b
+  rintro _ ⟨M,v,p,q,⟨l,r⟩,rfl⟩
+  exact ⟨(rowMono p _).trans (monotone M l),(monotone M r).trans (rowMono q _)⟩
 
 def seq (x y : Band n) : Band n :=
   ⟨fun i => x.lo i + y.lo i, fun i => x.hi i + y.hi i,
@@ -224,13 +204,16 @@ theorem altBest (x y : Band n) (z : Box n) :
   cases z with
   | none => simp [refines]
   | some k =>
-    simp only [refines,Below,alt,meetD,joinD,rank]
-    constructor
-    · rintro ⟨l,u⟩; constructor <;> constructor <;> intro i c <;>
-        specialize l i c <;> specialize u i c <;> simp at * <;> omega
-    · rintro ⟨⟨a,b⟩,⟨p,q⟩⟩
-      constructor <;> intro i c <;> specialize a i c <;> specialize b i c <;>
-        specialize p i c <;> specialize q i c <;> simp at * <;> omega
+    simp only [refines, Below, alt, meetD, joinD, rank, Fin.val_min, Fin.val_max,
+      Nat.le_min, Nat.max_le, forall_and]
+    exact and_and_and_comm
+
+-- Narrowing both sites preserves any certified bound on their sum.
+private theorem seqBound {x y a b g : Band n}
+    (p : refines (some x) (some a)) (q : refines (some y) (some b))
+    (h : refines (some (seq a b)) (some g)) : refines (some (seq x y)) (some g) :=
+  ⟨h.1.trans (fun i c => addMono _ _ _ _ (p.1 i c) (q.1 i c)),
+   Below.trans (v := (seq a b).hi) (fun i c => addMono _ _ _ _ (p.2 i c) (q.2 i c)) h.2⟩
 
 -- AI-4/5/6. The caller fixes the relation, the two sites and the budget.
 -- The untrusted producer supplies only a flat finite cover, never rules.
@@ -273,11 +256,7 @@ theorem replay {g : Band n} {r : Pairs} {f t : Site n} {cs : Cert}
     (ok : valid g r f t cs) : respects g r f t := by
   intro a b e
   obtain ⟨z,m,l,u⟩ := ok.1 a b e
-  have p := member f l
-  have q := member t u
-  have h := ok.2 z m
-  exact ⟨h.1.trans (fun i c => addMono _ _ _ _ (p.1 i c) (q.1 i c)),
-    Below.trans (v := (seq (group f z.1) (group t z.2)).hi) (fun i c => addMono _ _ _ _ (p.2 i c) (q.2 i c)) h.2⟩
+  exact seqBound (member f l) (member t u) (ok.2 z m)
 
 theorem checked {g : Band n} {r : Pairs} [DecidableRel r] {f t : Site n} {cs : Cert}
     (ok : check g r f t cs = true) : respects g r f t :=
@@ -336,13 +315,7 @@ theorem reuse {g : Band n} {r r' : Pairs} {f t f' t' : Site n} {cs : Cert}
     (ok : valid g r f t cs) (feasible : ∀ a b, r' a b → r a b)
     (l : Narrow f' f) (u : Narrow t' t) : valid g r' f' t' cs := by
   refine ⟨fun a b h => ok.1 a b (feasible a b h),?_⟩
-  intro z m
-  have p := narrowGroup l z.1
-  have q := narrowGroup u z.2
-  have h := ok.2 z m
-  exact ⟨h.1.trans (fun i c => addMono _ _ _ _ (p.1 i c) (q.1 i c)),
-    Below.trans (v := (seq (group f z.1) (group t z.2)).hi)
-      (fun i c => addMono _ _ _ _ (p.2 i c) (q.2 i c)) h.2⟩
+  exact fun z m => seqBound (narrowGroup l z.1) (narrowGroup u z.2) (ok.2 z m)
 
 -- AI-3: precise source alternatives both cost one when identified.
 -- Treating the old marginal bounds as independent includes zero and two.
@@ -372,11 +345,9 @@ theorem splitComplete (g : Band n) (r : Pairs) [DecidableRel r] (f t : Site n) :
     simp [e]
   · intro z m
     obtain ⟨⟨i,j⟩,_,p⟩ := List.mem_filterMap.mp m
-    by_cases e : r i j
-    · simp [e] at p
-      subst z
-      exact h i j e
-    · simp [e] at p
+    simp at p
+    obtain ⟨e,rfl⟩ := p
+    exact h i j e
 
 #guard check ticket diagonal (yes ticket) (no ticket) (splitPlan diagonal)
 #guard !check ticket independent (yes ticket) (no ticket) (splitPlan independent)

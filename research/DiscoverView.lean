@@ -12,34 +12,54 @@ def run (step : Op → A → A) : List Op → A → A
 def Same (step : Op → A → A) (goal : A → O) (tests : List (List Op)) (x y : A) :=
   ∀ w ∈ tests, goal (run step w x) = goal (run step w y)
 
+/-- Agreement after every continuation, including the empty one. -/
+def Future (step : Op → A → A) (goal : A → O) (x y : A) :=
+  ∀ w, goal (run step w x) = goal (run step w y)
+
 def Exact (step : Op → A → A) (goal : A → O) (tests : List (List Op)) :=
-  ∀ x y, Same step goal tests x y ↔ ∀ w, goal (run step w x) = goal (run step w y)
+  ∀ x y, Same step goal tests x y ↔ Future step goal x y
 
 def Closed (step : Op → A → A) (goal : A → O) (tests : List (List Op)) :=
   ∀ x y, Same step goal tests x y → ∀ a, Same step goal tests (step a x) (step a y)
 
 variable (step : Op → A → A) (goal : A → O)
 
-theorem exactOfClosed {ts} (init : [] ∈ ts) (closed : Closed step goal ts) :
-    Exact step goal ts := by
-  intro x y
-  constructor
-  · intro h w
-    induction w generalizing x y with
-    | nil => exact h [] init
-    | cons a w ih => exact ih _ _ (closed x y h a)
-  · exact fun h w _ => h w
+/-- Any relation preserving the current observation and each step
+preserves observations along arbitrary continuations. -/
+theorem futureOfClosed {R : A → A → Prop}
+    (now : ∀ x y, R x y → goal x = goal y)
+    (closed : ∀ x y, R x y → ∀ a, R (step a x) (step a y))
+    {x y} (h : R x y) : Future step goal x y := by
+  intro w
+  induction w generalizing x y with
+  | nil => exact now x y h
+  | cons a w ih => exact ih (closed x y h a)
 
--- Every deterministic compositional encoding must distinguish at least
--- these pairs. This does not mandate a particular concrete encoding.
+/-- The empty test is sufficient, but need not literally occur in the suite. -/
+theorem exact_iff {ts} : Exact step goal ts ↔
+    (∀ x y, Same step goal ts x y → goal x = goal y) ∧ Closed step goal ts := by
+  constructor
+  · intro exactTests
+    refine ⟨fun x y h => (exactTests x y).mp h [], ?_⟩
+    intro x y h a w _
+    exact (exactTests x y).mp h (a :: w)
+  · rintro ⟨now, closed⟩ x y
+    exact ⟨futureOfClosed step goal now closed, fun h w _ => h w⟩
+
+theorem exactOfClosed {ts} (init : [] ∈ ts) (closed : Closed step goal ts) :
+    Exact step goal ts :=
+  (exact_iff step goal).mpr ⟨fun _ _ h => h [] init, closed⟩
+
+-- Equality of codes is another such relation, independently of the test suite.
 theorem necessary {V : Type} (enc : A → V) (act : Op → V → V) (out : V → O)
     (comm : ∀ a x, enc (step a x) = act a (enc x))
     (obs : ∀ x, goal x = out (enc x))
-    (ts : List (List Op)) (x y : A) (h : enc x = enc y) : Same step goal ts x y := by
-  intro w mem; clear mem
-  induction w generalizing x y with
-  | nil => simp [run,obs,h]
-  | cons a w ih => exact ih (step a x) (step a y) (by rw [comm,comm,h])
+    {x y} (h : enc x = enc y) : Future step goal x y := by
+  apply futureOfClosed step goal (R := fun x y => enc x = enc y) _ _ h
+  · intro x y e
+    rw [obs, obs, e]
+  · intro x y e a
+    rw [comm, comm, e]
 
 -- Two independent replacements work by changing one hole at a time.
 theorem binary {ts} (closed : Closed step goal ts) (f : A → A → A)
@@ -168,27 +188,11 @@ def bit (x : Fin 8) := x.val % 2
 #guard learn shift bit (List.finRange 8) [()] 2 [[]] == some [[()],[]]
 
 theorem lowBits (x y : Fin 8) :
-    (∀ w, bit (run shift w x) = bit (run shift w y)) ↔ x.val % 4 = y.val % 4 := by
+    Future shift bit x y ↔ x.val % 4 = y.val % 4 := by
   have exactView := correct shift bit (xs := List.finRange 8) (ops := [()])
     (fun i => by simp) (fun a => by simp) (ts := [[]]) (by simp)
     (k := 2) (out := [[()],[]]) (by decide)
   rw [← exactView x y]
   simp [Same,bit,run,shift]; omega
-
--- No future view is sufficient to justify using an erased bit at run time.
--- A bit may enter proof summaries, but the chosen code must factor through
--- the projection to live data.
-theorem factors {V B : Type} (live : A → V) (answer : A → B) [Nonempty B] :
-    (∃ f : V → B, ∀ x, f (live x) = answer x) ↔
-      ∀ x y, live x = live y → answer x = answer y := by
-  constructor
-  · rintro ⟨f,h⟩ x y e
-    rw [← h x,← h y,e]
-  · intro h
-    classical
-    refine ⟨fun v => if p : ∃ x, live x = v then answer p.choose else Classical.choice (inferInstance : Nonempty B),?_⟩
-    intro x
-    simp only [dite_eq_left (show ∃ y, live y = live x from ⟨x,rfl⟩)]
-    exact h _ _ (Exists.choose_spec (show ∃ y, live y = live x from ⟨x,rfl⟩))
 
 end DiscoverView

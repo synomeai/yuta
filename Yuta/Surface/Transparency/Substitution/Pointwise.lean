@@ -1,15 +1,15 @@
 import Yuta.Surface.Transparency.OpenTransparency
 
 namespace PureYuta
-open UK2 UK3 OneContext.Many
+open Yuta.Term Yuta.Metatheory Yuta.Admission.Many
 
-variable {s : Param.Sig} {g : Ctx} {k : YutaUsage.Calls} {m : YutaUsage.Mode}
+variable {s : Yuta.Typing.Sig} {g : Ctx} {k : YutaUsage.Calls} {m : YutaUsage.Grant}
   {A B f h : Expr}
 
 /-- Applying related functions to related arguments, including dependent results. -/
 theorem OpenEq.applyRelated (eq : OpenEq s g (.pi k m A B) f h)
     {θ x} (env : Valid s.fams hidden.reading hidden.reading θ g) (arg : Related s (image θ A) x) :
-    Related s (image (OneContext.Many.bind θ x) B)
+    Related s (image (Yuta.Admission.Many.bind θ x) B)
       (fun i => .app (sides θ f h i) (x i)) := by
   obtain ⟨P,p,v⟩ := eq θ env
   obtain ⟨D,R,dom,total,cod,rfl⟩ := p.ofPi good.given (k := k) (b := m)
@@ -20,12 +20,12 @@ theorem OpenEq.applyRelated (eq : OpenEq s g (.pi k m A B) f h)
   rw [bindOpen]
   exact ⟨Q,cod x Q q,v x dx Q q⟩
 
-variable (d : Param.Declared s) (closed : s.holes = []) (wf : Param.Formed s g)
+variable (d : Yuta.Typing.Declared s) (closed : s.holes = []) (wf : Yuta.Typing.Formed s g)
 include d closed wf
 
 /-- At every related input it suffices to compare both functions on the
 same right-hand argument. The left application is transported by typing. -/
-theorem ofPointwiseJoin (typed : Param.Types s g f (.pi k m A B))
+theorem ofPointwiseJoin (typed : Yuta.Typing.Types s g f (.pi k m A B))
     (agree : ∀ θ, Valid s.fams hidden.reading hidden.reading θ g → ∀ x, Related s (image θ A) x →
       Join (erase (.app (run (θ true) f) (x true)))
            (erase (.app (run (θ true) h) (x true)))) :
@@ -42,8 +42,8 @@ theorem ofPointwiseJoin (typed : Param.Types s g f (.pi k m A B))
   · exact Conv.refl _
   · exact agree θ env x ⟨D,dom,dx⟩
 
-variable {key : String} {family : Param.Decl}
-  (fresh : key ≠ Param.self) (lookup : s.find key = some family)
+variable {key : String} {family : Yuta.Typing.Decl}
+  (fresh : key ≠ Yuta.Typing.self) (lookup : s.find key = some family)
   (params : family.params = 0) (empty : ∀ r ∈ family.shape.rows, r.fields = [])
 
 omit d closed wf in
@@ -63,7 +63,7 @@ theorem canonicalEnum {t : Tup Bool} (rel : Related s (fun _ => .fam key []) t) 
 include fresh lookup params empty in
 /-- For a finite enumeration, one application and erased joinability
 characterize OpenEq. The two substitutions and arguments may differ. -/
-theorem enumIff (typed : Param.Types s g f (.pi k m A (.fam key []))) :
+theorem enumIff (typed : Yuta.Typing.Types s g f (.pi k m A (.fam key []))) :
     OpenEq s g (.pi k m A (.fam key [])) f h ↔
     ∀ θ, Valid s.fams hidden.reading hidden.reading θ g → ∀ x, Related s (image θ A) x →
       Join (erase (.app (run (θ false) f) (x false)))
@@ -73,40 +73,40 @@ theorem enumIff (typed : Param.Types s g f (.pi k m A (.fam key []))) :
       Join (erase (.app (run (θ false) f) (x false)))
            (erase (.app (run (θ true) u) (x true))) := by
     have r := eq.applyRelated env arg
-    rw [show image (OneContext.Many.bind θ x) (.fam key []) = (fun _ => .fam key []) by funext i; simp [image]] at r
+    rw [show image (Yuta.Admission.Many.bind θ x) (.fam key []) = (fun _ => .fam key []) by funext i; simp [image]] at r
     obtain ⟨_,_,_,same⟩ := canonicalEnum fresh lookup params empty r
     exact Join.trans (same false) (Join.symm (same true))
   refine ⟨fun eq => use eq,fun agree => ofPointwiseJoin d closed wf typed ?_⟩
   intro θ env x arg
-  have refl := OneContext.Many.OpenTransparency.selfRelated d closed wf typed
+  have refl := Yuta.Admission.Many.OpenTransparency.selfRelated d closed wf typed
   exact (use refl θ env x arg).symm.trans (agree θ env x arg)
 
 /-- An enumeration argument can be eliminated one constructor at a time.
 The result may itself be a function or depend on that constructor. -/
-theorem inputIff {src : String} {input : Param.Decl}
-    (ne : src ≠ Param.self) (find : s.find src = some input)
+theorem inputIff {src : String} {input : Yuta.Typing.Decl}
+    (ne : src ≠ Yuta.Typing.self) (find : s.find src = some input)
     (zero : input.params = 0)
     (rows : ∀ r ∈ input.shape.rows, r.fields = [] ∧ r.result = [])
-    (typed : Param.Types s g f (.pi k m (.fam src []) B)) :
+    (typed : Yuta.Typing.Types s g f (.pi k m (.fam src []) B)) :
     OpenEq s g (.pi k m (.fam src []) B) f h ↔
     ∀ j r, input.shape.rows[j]? = some r →
       let c := Expr.intro src j []
-      OpenEq s g (UK2.subst [c] B) (.app f c) (.app h c) := by
-  have place (θ : OneContext.Many.Env Bool) (c : Expr) :
-      image θ (UK2.subst [c] B) = image (OneContext.Many.bind θ (image θ c)) B := by
+      OpenEq s g (Yuta.Term.subst [c] B) (.app f c) (.app h c) := by
+  have place (θ : Yuta.Admission.Many.Env Bool) (c : Expr) :
+      image θ (Yuta.Term.subst [c] B) = image (Yuta.Admission.Many.bind θ (image θ c)) B := by
     funext i
-    exact OneContext.Many.OpenTransparency.plugRun _ _ _
-  have apps (θ : OneContext.Many.Env Bool) (c : Expr) :
+    exact Yuta.Admission.Many.OpenTransparency.plugRun _ _ _
+  have apps (θ : Yuta.Admission.Many.Env Bool) (c : Expr) :
       sides θ (.app f c) (.app h c) = fun i => Expr.app (sides θ f h i) (image θ c i) := by
     funext i
     cases i <;> simp [sides,image]
   constructor
   · intro eq j r atJ c θ env
     obtain ⟨fields,result⟩ := rows r (List.mem_of_getElem? atJ)
-    have ctor : Param.Types s g (.intro src j []) (.fam src []) := by
-      have args : Param.Insts s g [] (r.fields.map (Field.binding src)) [] := by
+    have ctor : Yuta.Typing.Types s g (.intro src j []) (.fam src []) := by
+      have args : Yuta.Typing.Insts s g [] (r.fields.map (Field.binding src)) [] := by
         rw [fields]; exact .nil
-      simpa [result] using Param.Types.intro find atJ args
+      simpa [result] using Yuta.Typing.Derivation.intro find atJ args
     rw [place,apps]
     exact eq.applyRelated env (fundamentalBody d closed wf ctor env)
   · intro agree θ env
@@ -131,31 +131,31 @@ omit wf in
 include fresh lookup params empty in
 /-- For closed functions between enumerations there are only as many
 comparisons as input constructors. No semantic assumptions on inputs. -/
-theorem finiteIff {src : String} {input : Param.Decl}
-    (ne : src ≠ Param.self) (find : s.find src = some input)
+theorem finiteIff {src : String} {input : Yuta.Typing.Decl}
+    (ne : src ≠ Yuta.Typing.self) (find : s.find src = some input)
     (zero : input.params = 0)
     (rows : ∀ r ∈ input.shape.rows, r.fields = [] ∧ r.result = [])
-    (typed : Param.Types s [] f (.pi k m (.fam src []) (.fam key []))) :
+    (typed : Yuta.Typing.Types s [] f (.pi k m (.fam src []) (.fam key []))) :
     OpenEq s [] (.pi k m (.fam src []) (.fam key [])) f h ↔
     ∀ j r, input.shape.rows[j]? = some r →
       Join (erase (.app f (.intro src j []))) (erase (.app h (.intro src j []))) := by
   rw [inputIff d closed .nil ne find zero rows typed]
   constructor
   · intro eq j r atJ
-    let θ : OneContext.Many.Env Bool := fun _ => Expr.var
+    let θ : Yuta.Admission.Many.Env Bool := fun _ => Expr.var
     have rel := eq j r atJ θ (by intro i b a; cases a)
-    rw [show image θ (UK2.subst [.intro src j []] (.fam key [])) =
-        (fun _ => Expr.fam key []) by funext i; simp [image,UK2.subst,mapVars]] at rel
+    rw [show image θ (Yuta.Term.subst [.intro src j []] (.fam key [])) =
+        (fun _ => Expr.fam key []) by funext i; simp [image,Yuta.Term.subst,mapVars]] at rel
     obtain ⟨_,_,_,same⟩ := canonicalEnum fresh lookup params empty rel
     have e := Join.trans (same false) (Join.symm (same true))
     simpa [sides,θ,idRun] using e
   · intro agree j r atJ c
     obtain ⟨fields,result⟩ := rows r (List.mem_of_getElem? atJ)
-    have args : Param.Insts s [] [] (r.fields.map (Field.binding src)) [] := by
+    have args : Yuta.Typing.Insts s [] [] (r.fields.map (Field.binding src)) [] := by
       rw [fields]; exact .nil
-    have ctor : Param.Types s [] c (.fam src []) := by
-      simpa [result,c] using Param.Types.intro find atJ args
-    apply OneContext.Many.OpenTransparency.relatedOfErased d closed .nil _ (agree j r atJ)
+    have ctor : Yuta.Typing.Types s [] c (.fam src []) := by
+      simpa [result,c] using Yuta.Typing.Derivation.intro find atJ args
+    apply Yuta.Admission.Many.OpenTransparency.relatedOfErased d closed .nil _ (agree j r atJ)
     exact .app typed (.refl _) (.cons (by rw [runEmpty]; exact ctor) .nil)
 
 #print axioms inputIff

@@ -1,6 +1,6 @@
 // Proof shapes: induction with other laws about the parts, induction over types
 // that refer to each other, predicates, hypotheses, witnesses.
-Library Laws {
+Spec Laws {
   data Nat { 0; S(Nat) = 1; }
   data Bit { No; Yes; }
   data List[T] { Nil; Cons(T, List[T]); }

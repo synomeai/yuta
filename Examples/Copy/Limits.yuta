@@ -1,5 +1,5 @@
 // What goes wrong when a number of the machine is taken for a number.
-Library Limits {
+Spec Limits {
   use Word; use Bytes; use Work;
   fn hold(b: Bit, a: Bit, c: Bit): Bit { match b { 1 => a; 0 => c; } }
   // x < y, from the lowest bit up: the highest one that differs decides.

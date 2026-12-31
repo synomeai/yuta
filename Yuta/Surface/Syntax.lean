@@ -1,10 +1,8 @@
-import Yuta.Kernel.Usage.Mode
+import Yuta.Kernel.Mode
 
-/-! One grammar for Spec, Impl, Proof and Library. The role of a module only
-decides whether it may leave a declaration open; it never changes how a type,
-a function or a proof is written. -/
+/-! A Spec can declare an interface or extend a previous filling. -/
 namespace Surface
-open YutaUsage (Mode)
+open YutaUsage (Grant)
 
 structure Pos where
   file : String := ""
@@ -24,8 +22,8 @@ module, such as `List[Page]`, a pair or a function. Usage is written out, so
 equal types are equal here. A function of several parameters is nested. -/
 inductive TRef where
   | mk (key : String) (args : List TRef)
-  | pair (b c : Mode) (x y : TRef)
-  | fn (once : Bool) (m : Mode) (x y : TRef)
+  | pair (b c : Grant) (x y : TRef)
+  | fn (once : Bool) (m : Grant) (x y : TRef)
   deriving BEq, Repr, Inhabited
 
 /-- Empty for a pair or a function. -/
@@ -48,20 +46,20 @@ inductive Syn (ν : Type := String) where
   | lam (p : Pos) (params : List (Param ν)) (body : Syn ν)
   /-- With a name, each arm also gets the equation between `x` and its pattern. -/
   | cases (p : Pos) (x : Syn ν) (eq : ν) (arms : List (Pat ν × Syn ν))
-  | bind (p : Pos) (usage : Option Mode) (pat : Pat ν) (ty : Option (Syn ν)) (x body : Syn ν)
+  | bind (p : Pos) (usage : Option Grant) (pat : Pat ν) (ty : Option (Syn ν)) (x body : Syn ν)
   | rewrite (p : Pos) (back : Bool) (e body : Syn ν)
   /-- `?name`: a part still to be written. -/
   | hole (p : Pos) (x : String)
 /-- A missing name is empty, also where `_` is written. A missing type comes from the hole being filled
 or from the expected function type. -/
 inductive Param (ν : Type := String) where
-  | mk (p : Pos) (usage : Option Mode) (name : ν) (ty : Option (Syn ν))
+  | mk (p : Pos) (usage : Option Grant) (name : ν) (ty : Option (Syn ν))
 end
 deriving instance Inhabited for Syn
 deriving instance Inhabited for Param
 
 def Param.pos : Param ν → Pos | .mk p .. => p
-def Param.usage : Param ν → Option Mode | .mk _ u .. => u
+def Param.usage : Param ν → Option Grant | .mk _ u .. => u
 def Param.name : Param ν → ν | .mk _ _ x _ => x
 def Param.ty : Param ν → Option (Syn ν) | .mk _ _ _ t => t
 
@@ -123,10 +121,6 @@ def Item.pos : Item ν → Pos
   | .fn f => f.pos
   | .use p _ => p
 
-inductive Role where
-  | spec | impl | proof | library
-  deriving BEq, Inhabited, Repr
-
 section
 /-- Where something is written is no part of what it says. -/
 local instance (priority := high) : BEq Pos := ⟨fun _ _ => true⟩
@@ -141,29 +135,26 @@ def Item.same [BEq ν] : Item ν → Item ν → Bool
   | _,_ => false
 end
 
-/-- The term before the colon in a Spec header. A single name when only
-one component is needed, otherwise an implementation and its evidence.
-A named hole in the evidence retains its leading question mark. -/
+/-- The path before the colon. Its last step may be a named hole. -/
 structure Adoption where
   pos : Pos
   first : String
-  evidence : Option String := none
+  rest : List String := []
   deriving Inhabited, Repr
 
-structure Module (ν : Type := String) where
+structure Spec where
   pos : Pos
-  role : Role
   name : String
   of : Option String := none
   via : Option String := none
-  items : List (Item ν)
+  items : List Item
   adoption : Option Adoption := none
   deriving Inhabited
 
 /-- Whether two modules say the same, wherever they are written. -/
-def Module.same (m n : Module) : Bool :=
-  m.role == n.role && m.name == n.name && m.of == n.of && m.via == n.via &&
-    m.adoption.map (fun a => (a.first,a.evidence)) == n.adoption.map (fun a => (a.first,a.evidence)) &&
+def Spec.same (m n : Spec) : Bool :=
+  m.name == n.name && m.of == n.of && m.via == n.via &&
+    m.adoption.map (fun a => (a.first,a.rest)) == n.adoption.map (fun a => (a.first,a.rest)) &&
     m.items.length == n.items.length && (m.items.zip n.items).all fun (i,j) => i.same j
 
 /-- A name written in digits. -/
@@ -290,9 +281,6 @@ def Syn.external (bound : List String) (t : Syn) : List Occurrence :=
 /-- The names that a value uses. -/
 def Syn.refs (bound : List String) (t : Syn) : List String :=
   (t.external bound).map Occurrence.name
-
-/-- The names that a type uses. -/
-def Syn.typeRefs (t : Syn) : List String := (t.free true []).map Occurrence.name
 
 /-- Whether a type depends on the variable `x`. -/
 def Syn.dependsOn (t : Syn) (x : String) : Bool := (t.free true []).any fun o => o.name == x && !o.outside [x]

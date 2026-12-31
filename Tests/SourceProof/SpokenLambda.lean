@@ -2,9 +2,9 @@ import Yuta.Surface.SpokenLambda
 import Tests.SourceProof.Here
 
 namespace Surface.Reread
-open UK2 UK3 Judgement
-open _root_.Param (Sig Declared)
-open OneContext.Moves (El Ev Shut)
+open Yuta.Term Yuta.Metatheory Judgement
+open _root_.Yuta.Typing (Sig Declared)
+open Yuta.Admission.Moves (El Ev Shut)
 open Meaning (evalAt applyAt)
 
 variable {s : Sig} {M : Marks} {L : String → Prop} {θ : SigMap} {v : View} {c d : Case}
@@ -12,7 +12,7 @@ variable {s : Sig} {M : Marks} {L : String → Prop} {θ : SigMap} {v : View} {c
 
 variable (D : Declared s) (full : s.holes = [])
 include D full
-variable {hs : Hints} {n : Nat} {all : List Module} {home : String} (h : Speaks s M all home hs n)
+variable {hs : Hints} {n : Nat} {all : List Spec} {home : String} (h : Speaks s M all home hs n)
 include h
 
 theorem speakRepresented {body g} (H : Here s M L θ v c) (k : IsTy s (One θ) L g)
@@ -52,7 +52,7 @@ theorem speakRepresented {body g} (H : Here s M L θ v c) (k : IsTy s (One θ) L
     have S' := ((S.down (Nat.le_of_lt lt)).on H ext).within (ρ' := [(x.name,w)])
       (vars := [(x.name,.global (freshName c.next),X)]) (.cons (by rw [at_,ext.act kp.1]; exact wj') .nil)
     have ih := inner H' ⟨kb,fun _ eq => by cases eq; rw [tB]; exact ((k.mean θ rfl).conv eg).ofPi.2 _ j'⟩ live child
-    have done : At s M all J r ((SigMap.set θ (freshName c.next) u).act b) ((SigMap.set θ (freshName c.next) u).act (UK2.subst [.global (freshName c.next)] B)) := by
+    have done : At s M all J r ((SigMap.set θ (freshName c.next) u).act b) ((SigMap.set θ (freshName c.next) u).act (Yuta.Term.subst [.global (freshName c.next)] B)) := by
       cases N with
       | zero => simp [applyAt] at ap
       | succ N =>

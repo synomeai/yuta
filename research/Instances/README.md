@@ -30,7 +30,7 @@ use Histories(Machine = A) as H;     // A の上の Histories。H.follows
 
 ## 核は変えなくてよい見込み
 
-`OneContext.linkAll` は、部品 `is` を任意の `out` の後ろに置く。名前(`rename`)と埋めるもの(`fills`)は引数である。`Two.lean` で、`Machine` と `Histories` を1回だけ検査し、`Kernel.link` を2回呼んで確かめた。
+`Yuta.Admission.linkAll` は、部品 `is` を任意の `out` の後ろに置く。名前(`rename`)と埋めるもの(`fills`)は引数である。`Two.lean` で、`Machine` と `Histories` を1回だけ検査し、`Kernel.link` を2回呼んで確かめた。
 
 ```sh
 lake env lean --run Two.lean     # 処理系をビルドした checkout で

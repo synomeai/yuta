@@ -1,5 +1,5 @@
 // Functions and laws about every type, resources included.
-Library Generic {
+Spec Generic {
   fn flip[A](p: (A, A)): (A, A) { let (x, y) = p; (y, x) }
   fn rotate[A](t: (A, A, A)): (A, A, A) { let (x, y, z) = t; (y, z, x) }
   fn twice[A](p: (A, A)): (A, A) { flip(flip(p)) }

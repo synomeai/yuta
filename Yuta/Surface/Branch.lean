@@ -3,9 +3,9 @@ import Yuta.Surface.Looks
 
 /-! The part of a comparison that can ask the caller for another case. -/
 namespace Surface.Reread
-open UK2 UK3
-open _root_.Param (Sig Declared)
-open OneContext.Moves (El Ty)
+open Yuta.Term Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared)
+open Yuta.Admission.Moves (El Ty)
 
 variable {s : Sig} {L : String → Prop} {θ : SigMap} {v : View} {c d : Case}
 variable {p : Pos} {name : String} {body : Syn} {a t : Expr}

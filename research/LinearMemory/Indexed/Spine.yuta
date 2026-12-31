@@ -1,0 +1,67 @@
+Impl Spine : Arena {
+  type Region(r: N, n: N) {
+    Empty(index r: N): Region(r,0);
+    More(index r: N, index n: N, Bit, Region(r,n)): Region(r,S(n));
+  }
+  fn start { Ready(0,Empty(0)) }
+  fn push(r,n,s,x) { More(r,n,x,s) }
+  fn alloc(r,n,s,x) { Got(r,n,More(r,n,x,s),Here(r,n)) }
+  fn close(r,n,s) { match s { Empty(a) => Done; More(a,k,b,t) => close(a,k,t); } }
+  fn see(r,n,s,i) {
+    match i {
+      Here(a,k) => match s { More(b,j,x,t) => match close(b,j,t) { Done => x; }; };
+      Older(a,k,u) => match s { More(b,j,x,t) => see(a,k,t,u); };
+    }
+  }
+  fn write(r,n,s,i,x) {
+    match i {
+      Here(a,k) => match s { More(b,j,y,t) => More(b,j,x,t); };
+      Older(a,k,u) => match s { More(b,j,y,t) => More(b,j,y,write(a,k,t,u,x)); };
+    }
+  }
+  fn extend(index r: N, index n: N, x: Bit, q: Reply(r,n)): Reply(r,S(n)) {
+    match q { Back(c,l,w,z) => Back(c,S(l),More(c,l,x,w),z); }
+  }
+  fn read(r,n,s,i) {
+    match i {
+      Here(a,k) => match s { More(b,j,x,t) => Back(a,S(k),More(b,j,x,t),x); };
+      Older(a,k,u) => match s { More(b,j,x,t) =>
+        extend(a,k,x,read(a,k,t,u));
+      };
+    }
+  }
+}
+Proof BySpine : Arena(Spine) {
+  law closed(r,n,s) { match s { Empty(a) => refl; More(a,k,b,t) => closed(a,k,t); } }
+  law allocated(r,n,s,x) { refl }
+  law newest(r,n,s,x) { rewrite closed(r,n,s); refl }
+  law preserved(r,n,s,x,i) { refl }
+  law extendRead(r: N, n: N, index t: Region(r,n), b: Bit, x: Bit, index q: Reply(r,n),
+      h: Returned(r,n,t,b,q)): Returned(r,S(n),More(r,n,x,t),b,extend(r,n,x,q)) {
+    match h { Same(a,k,s,y) => Same(a,S(k),More(a,k,x,s),y); }
+  }
+  law reads(r,n,s,i) {
+    match i {
+      Here(a,k) => match s { More(b,j,x,t) => rewrite closed(b,j,t); Same(b,S(j),More(b,j,x,t),x); };
+      Older(a,k,u) => match s { More(b,j,x,t) => extendRead(b,j,t,see(b,j,t,u),x,read(b,j,t,u),reads(b,j,t,u)); };
+    }
+  }
+  law written(r,n,s,i,x) {
+    match i {
+      Here(a,k) => match s { More(b,j,y,t) => rewrite closed(b,j,t); refl; };
+      Older(a,k,u) => match s { More(b,j,y,t) => written(a,k,t,u,x); };
+    }
+  }
+  law frame(r,n,s,i,j,x) {
+    match i {
+      Here(a,k) => match j {
+        Here(b,m) => match s { More(c,l,y,t) => rewrite closed(c,l,t); refl; };
+        Older(b,m,w) => match s { More(c,l,y,t) => refl; };
+      };
+      Older(a,k,u) => match j {
+        Here(b,m) => match s { More(c,l,y,t) => rewrite closed(c,l,write(c,l,t,u,x)); rewrite closed(c,l,t); refl; };
+        Older(b,m,w) => match s { More(c,l,y,t) => frame(a,k,t,u,w,x); };
+      };
+    }
+  }
+}

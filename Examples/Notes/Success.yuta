@@ -1,4 +1,4 @@
-Library Progress {
+Spec Progress {
   use Protocol; use Safety; use Notes; use Consequences;
 
   // Any number of unrelated answers. Between requests even duplicates are harmless.

@@ -1,19 +1,19 @@
 import research.C3.Progress
 namespace Yuta.Computation.Original
-open Surface Reread UK3 Contracts
-open UK2 hiding Val cost
+open Surface Reread Yuta.Metatheory Contracts
+open Yuta.Term hiding Val cost
 open Meaning (Val evalAt applyAt)
-open OneContext.Moves (Ev El Shut)
+open Yuta.Admission.Moves (Ev El Shut)
 open C3 (force stuck)
 
 def forceRoot : Root := ⟨"M","force","M.force","M.force"⟩
 
 /-- Closing the world alone does not make Suits a total relation. -/
 def ClosedClaim (prepare : Builder) :=
-  ∀ input (c : CheckedWorld prepare input), OneContext.Whole c.world.env.kernel.module.items →
+  ∀ input (c : CheckedWorld prepare input), Yuta.Admission.Whole c.world.env.kernel.module.items →
     ∃ a, c.world.written input = .ok a ∧ AllEntries c.world a
 
-def closedCounter? (prepare : Builder) (input : List Module) :
+def closedCounter? (prepare : Builder) (input : List Surface.Spec) :
     Option (Shown (¬ ClosedClaim prepare)) := do
   let .ok checked := Surface.certify prepare input | none
   let c := release checked
@@ -24,7 +24,7 @@ def closedCounter? (prepare : Builder) (input : List Module) :
   let ⟨whole⟩ ← sure (d.module.items.all (·.body.isSome) = true)
   let ⟨ok⟩ ← sure (d.accepts (.global g.key) g.ty = true)
   let t := placed d (.global g.key)
-  let ⟨cl⟩ ← same? (UK3.run OneContext.Moves.closing t) t
+  let ⟨cl⟩ ← same? (Yuta.Metatheory.run Yuta.Admission.Moves.closing t) t
   match written : w.written input, eq : signature w forceRoot with
   | .ok a, some (.pi _ _ (.pi k m X B) _) =>
     let ⟨member⟩ ← sure (∃ r ∈ entries w a, r.home = "M" ∧ r.name = "force" ∧
@@ -34,16 +34,16 @@ def closedCounter? (prepare : Builder) (input : List Module) :
     match ev : evalAt a 1 "M" [] (.name {} "force" []) with
     | some (.fn "M" [] ["f"] (.call x (.name y "f" []) [.name z "Z" []])) =>
       some ⟨by
-        have closed : OneContext.Whole d.module.items := List.all_eq_true.mp whole
+        have closed : Yuta.Admission.Whole d.module.items := List.all_eq_true.mp whole
         obtain ⟨_,judgement⟩ := accepted ok
         have jt := judgement.typed
-        rw [OneContext.wholeCtx closed] at jt
-        have typed : Param.Types d.fams.sig [] t (placed d g.ty) := by
+        rw [Yuta.Admission.wholeCtx closed] at jt
+        have typed : Yuta.Typing.Types d.fams.sig [] t (placed d g.ty) := by
           unfold t placed
           rw [d.module.eq]
           exact jt
         have el := (El.of d.log.tabled.table.1 d.log.tabled.table.2.closed typed).conv ty
-        have sh : Shut t := by have h := OneContext.Moves.shutClose t; rw [cl] at h; exact h
+        have sh : Shut t := by have h := Yuta.Admission.Moves.shutClose t; rw [cl] at h; exact h
         intro claim
         obtain ⟨b,e',all⟩ := claim input c closed
         cases Except.ok.inj (written.symm.trans e')

@@ -1,0 +1,12 @@
+Spec Fallback {
+  data Nat { 0; S(Nat) = 1; }
+  data D { A; P(Nat, Nat); }
+  type Box { Nil; Full(D); }
+  fn work(n: Nat, b: Box, d: D): (Box, D) {
+    match n {
+      0 => (b, d);
+      S(k) => match b { Nil => work(k, Full(d), d); Full(x) => work(k, Nil, d); };
+    }
+  }
+  fn main(n: Nat): (Box, D) { work(n, Nil, P(n, n)) }
+}

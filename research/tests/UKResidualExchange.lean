@@ -1,9 +1,9 @@
-import research.UKModel.Unification
-import research.kernel.UK3.Normalization
-import research.kernel.UK3.ResourceSteps
+import research.EvaluationUnification
+import research.EnvironmentNormalization
+import research.ResourceReduction
 
-namespace UKModel.ResidualExchange
-open UK2 UK2.Expr
+namespace Yuta.EvaluationModel.ResidualExchange
+open Yuta.Term Yuta.Term.Expr
 
 -- C is a joint assignment still visible to the client. W is private evidence.
 -- R includes every check required of the assembled candidate.
@@ -108,4 +108,4 @@ def trial : E Unit := do
 #print axioms reuse
 #print axioms strict
 #print axioms lostCorrelation
-end UKModel.ResidualExchange
+end Yuta.EvaluationModel.ResidualExchange

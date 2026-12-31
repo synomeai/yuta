@@ -9,6 +9,10 @@ IMPORT = re.compile(r"^(?:public )?import +([\w.]+)", re.M)
 LINK = re.compile(r"\]\(([^)\s]+)\)")
 
 assert IMPORT.findall("import Yuta.A\npublic import Tests.B\n") == ["Yuta.A", "Tests.B"]
+kernel = ROOT / "Yuta/Kernel"
+for source in kernel.rglob("*.lean"):
+    assert source.parent == kernel, f"nested kernel module: {source.relative_to(ROOT)}"
+
 count = 0
 for top, allowed in MAY.items():
     for f in (ROOT / top).rglob("*.lean"):

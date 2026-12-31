@@ -1,5 +1,5 @@
 // Matches that return types: what they make possible.
-Library Large {
+Spec Large {
   data Nat { 0; S(Nat) = 1; }
   data Bit { On; Off; }
   data List[T] { Nil; Cons(T, List[T]); }

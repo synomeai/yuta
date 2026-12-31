@@ -5,9 +5,23 @@ import Tests.SourceProof.Meaning
 and then reads another in its place; `passes` says that the two were not told
 apart. -/
 namespace Tests.SourceGaps
-open Surface UK2 UK2.Expr
+open Surface Yuta.Term Yuta.Term.Expr
 
-def head := "Library M { data N { Z; S(N); } data B { T; F; } type R { K; } data L[A] { E; C(A, L[A]); } "
+-- Evaluate the parsed arm shapes for arbitrary predecessors. In particular
+-- this does not require allocating 2^63 unary nodes to justify the test.
+theorem two_more (all : List Spec) (k : Meaning.Val) (a b c d e f g : Pos) :
+    Meaning.applyAt all 20 (.fn "Switch" [] ["n"]
+      (.cases a (.name b "n" []) "" [(.ctor c "0" [],.name d "Zero" []),
+        (.ctor e "S" [.var f "k"],.name g "More" [])])) [.con "S" [k]] =
+    some (.con "More" []) := by with_unfolding_all rfl
+
+theorem three_more (all : List Spec) (k : Meaning.Val) (a b c d e f g h i : Pos) :
+    Meaning.applyAt all 20 (.fn "Switch" [] ["n"]
+      (.cases a (.name b "n" []) "" [(.ctor c "0" [],.name d "Zero" []),
+        (.ctor e "1" [],.name f "One" []),(.ctor g "H" [.var h "k"],.name i "More" [])]))
+      [.con "H" [k]] = some (.con "More" []) := by with_unfolding_all rfl
+
+def head := "Spec M { data N { Z; S(N); } data B { T; F; } type R { K; } data L[A] { E; C(A, L[A]); } "
 
 def passes (kernel source : String) : IO Bool := do
   let all ← IO.ofExcept (parse "kernel" (head ++ kernel ++ " }"))
@@ -16,8 +30,11 @@ def passes (kernel source : String) : IO Bool := do
   IO.ofExcept (Reread.everything all b)
   -- The candidate positions and bodies belong to the source being read.
   -- Ill-formed sources may have no candidates. Keep the original kernel.
-  let tables := ((build other).toOption.map Reread.Tables.ofBuilt).getD {}
-  match Reread.everythingWith tables other {b with trials := b.trials.map fun (_,k,w) => (other,k,w)} with
+  let tables := ((build other).toOption.map Reread.Tables.ofWorld).getD {}
+  let history := b.history.map fun
+    | .generic _ w => DerivationStep.generic (other.map Spec.name) w
+    | step => step
+  match Reread.everythingWith tables other {b with history} with
   | .ok _ => return true
   | .error _ => return false
 
@@ -111,7 +128,7 @@ def sameReply : IO Unit := do
   let alt ← IO.ofExcept (build other)
   IO.ofExcept (Reread.everything ms b)
   IO.ofExcept (Reread.everything other alt)
-  let .error m := Reread.everythingWith (Reread.Tables.ofBuilt alt) other b
+  let .error m := Reread.everythingWith (Reread.Tables.ofWorld alt) other b
     | throw (IO.userError "comparison under W changed")
   unless m.contains "say was translated to something else" do throw (IO.userError m)
 
@@ -136,9 +153,11 @@ def tables : IO Unit := do
   let b ← IO.ofExcept (build all)
   IO.ofExcept (Reread.everything all b)
   let say := fun (x : String) (r : Err Unit) => tell x true !r.isOk
-  let flip := {b.world with insts := b.world.insts.map fun i => {i with info := !i.info}}
+  let flip := {b.core with insts := b.core.insts.map fun i => {i with info := !i.info}}
   say "whether a type is information, in the table" (Reread.compare all flip)
-  for (ms,key,w) in b.trials do
+  for (names,w) in b.generics do
+    let ms := all.filter fun m => names.contains m.name
+    let some key := w.genericKey? | throw (IO.userError "missing generic key")
     unless key == "M.end_" do continue
     say "another function under the same name, at an unknown type" (Reread.compare ms (swapApp w) (some key))
     say "other constructors at an unknown type" (Reread.compare ms (swapRows w) (some key))
@@ -149,18 +168,19 @@ def unknown : IO Unit := do
   let written ← IO.ofExcept (parse "kernel" (program "{ match a { E => b; C(x, r) => C(x, app(r, b)); } }"))
   let made ← IO.ofExcept (parse "kernel" ((program "{ a }").replace "{ rewrite same(r); refl }" "refl"))
   let b ← IO.ofExcept (build made)
-  for (_,key,w) in b.trials do
+  for (_,w) in b.generics do
+    let some key := w.genericKey? | throw (IO.userError "missing generic key")
     if key == "M.same" then
       tell "a law about another function, at an unknown type" true !(Reread.compare written w (some key)).isOk
 
 /-- A match on a type without known constructors has no cases to compare. -/
 def hidden : IO Unit := do
-  let program := fun body => "Spec H { data N { Z; S(N); } data T; } Library U { use H; fn f(t: T, n: N): N { " ++ body ++ " } }"
+  let program := fun body => "Spec H { data N { Z; S(N); } data T; } Spec U { use H; fn f(t: T, n: N): N { " ++ body ++ " } }"
   let made ← IO.ofExcept (parse "kernel" (program "n"))
   let written ← IO.ofExcept (parse "kernel" (program "match t { x => S(n); Z => n; }"))
   let b ← IO.ofExcept (build made)
-  IO.ofExcept (Reread.compare made b.world)
-  tell "match on a type without known constructors" true !(Reread.compare written b.world).isOk
+  IO.ofExcept (Reread.compare made b.core)
+  tell "match on a type without known constructors" true !(Reread.compare written b.core).isOk
 
 /-- `h` is asked about two functions that wait for their argument. Once `n` is
 known the first two functions do not wait, and the second question would get the
@@ -177,8 +197,8 @@ def waiting : IO Unit := do
        T => match n { Z => match h(fn(x) { match x { Z => S(Z); S(k) => k; } }) { T => Z; F => S(Z); }; S(m) => Z; };
        F => Z; }"))
   let b ← IO.ofExcept (build made)
-  IO.ofExcept (Reread.compare made b.world)
-  tell "one constant for two functions that wait" true !(Reread.compare written b.world).isOk
+  IO.ofExcept (Reread.compare made b.core)
+  tell "one constant for two functions that wait" true !(Reread.compare written b.core).isOk
 
 /-- What a law returns cannot be part of what a function computes, so another
 body of the law is never another answer. Such programs are refused before the
@@ -198,7 +218,7 @@ def names : IO Unit := do
     fn f(reuse id: (reuse x: N) -> N, n: N): N { let g: (reuse x: N) -> N = id[N]; g(id[N](n)) } fn r(n: N): N { f(two, n) } }"))
   let b ← IO.ofExcept (build all)
   IO.ofExcept (Reread.everything all b)
-  let ran ← IO.ofExcept (b.world.run "M.r" ["Z"])
+  let ran ← IO.ofExcept (b.core.run "M.r" ["Z"])
   let meant := Meaning.evalAt all 60 "M" [] (← IO.ofExcept (parseTerm "r(Z)"))
   unless ran == "Z" && (meant matches some (.con "Z" [])) do throw (IO.userError "a name with type arguments is not the declaration")
   for x in builtin do

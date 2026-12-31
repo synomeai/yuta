@@ -1,5 +1,5 @@
-import Yuta.Kernel.OneContext.Module
+import Yuta.Kernel.Module
 
 /-! The original claims now live with the kernel's filling lemmas. -/
-#check OneContext.Filling.term
-#check OneContext.Filling.conflict
+#check Yuta.Admission.Filling.term
+#check Yuta.Admission.Filling.conflict

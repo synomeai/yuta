@@ -1,0 +1,21 @@
+Spec CrossCases {
+  data Bit { Off; On; }
+  data Box { Box(Bit); }
+  data Row { Empty; Three(Bit, Bit, Bit); }
+
+  fn take(once x: Box): Bit { match x { Box(a) => a; } }
+  fn direct(x: Bit): Bit { take(Box(x)) }
+
+  fn select(r: Row): Bit {
+    match r { Empty => Off; Three(a,b,c) => b; }
+  }
+  fn wide(x: Bit,y: Bit,z: Bit): Bit { select(Three(z,x,y)) }
+  fn empty(x: Bit): Bit { select(Empty) }
+
+  fn second(p: (Bit, Bit)): Bit { let (x,y) = p; y }
+  fn project(x: Bit,y: Bit): Bit { second((y,x)) }
+
+  // Reusing the box twice must not copy its allocation.
+  fn duplicate(x: Box): (Box, Box) { (x,x) }
+  fn sharing(x: Bit): (Box, Box) { duplicate(Box(x)) }
+}

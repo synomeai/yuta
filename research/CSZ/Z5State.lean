@@ -1,25 +1,15 @@
-import research.CSZ.Z5Evidence
-import research.CSZ.Z4
-import research.kernel.Usage.Matrix
-import research.ResourceAI
-import research.CSZ.Origins
+import research.CSZ.Z5
+
 namespace Z5Type.State
+open Yuta.Foundation
 variable {S A B : Type}
 abbrev Cmd (S A : Type) := S → Option (A × S)
-def wp (c : Cmd S A) (Q : A → S → Prop) (s : S) :=
-  ∃ a t, c s = some (a,t) ∧ Q a t
+abbrev wp (c : Cmd S A) (Q : A → S → Prop) := OutcomeWP.pre c (Function.uncurry Q)
 def seq (c : Cmd S A) (f : A → Cmd S B) : Cmd S B :=
-  fun s => (c s).bind fun r => f r.1 r.2
+  fun s => (c s).bind (Function.uncurry f)
 theorem wpSeq (c : Cmd S A) (f : A → Cmd S B) (Q : B → S → Prop) (s : S) :
-    wp (seq c f) Q s ↔ wp c (fun a => wp (f a) Q) s := by
-  constructor
-  · rintro ⟨b,t,e,q⟩
-    unfold seq at e
-    cases h : c s with
-    | none => rw [h] at e; contradiction
-    | some r => rw [h] at e; exact ⟨r.1,r.2,h,b,t,e,q⟩
-  · rintro ⟨a,u,h,b,t,e,q⟩
-    exact ⟨b,t,by unfold seq; rw [h]; exact e,q⟩
+    wp (seq c f) Q s ↔ wp c (fun a => wp (f a) Q) s :=
+  OutcomeWP.bind c (Function.uncurry f) (Function.uncurry Q) s
 
 -- Same transition both as a specification of an existing command and
 -- as an executable function on the admissible states.
@@ -29,24 +19,22 @@ abbrev Program (P : S → Prop) (Q : S → A → S → Prop) :=
   (s : {x // P x}) → {r : A × S // Q s.val r.1 r.2}
 variable {P : S → Prop} {Q : S → A → S → Prop}
 
+theorem legal_iff (c : Cmd S A) :
+    Legal P Q c ↔ (Z5.Contract.mk P (fun s => Function.uncurry (Q s))).ok
+      (fun s r => c s = some r) :=
+  ⟨fun h s hs => (OutcomeWP.relational c _ s).mp (h s hs),
+   fun h s hs => (OutcomeWP.relational c _ s).mpr (h s hs)⟩
+
 -- Executable extraction from the command, with no classical choice.
 def extract (c : Cmd S A) (h : Legal P Q c) : Program P Q := fun s =>
-  match e : c s.val with
-  | none => False.elim (by
-      obtain ⟨_,_,k,_⟩ := h _ s.property
-      rw [e] at k; contradiction)
-  | some r => ⟨r,by
-      obtain ⟨a,t,k,q⟩ := h _ s.property
-      have eq := Option.some.inj (e.symm.trans k)
-      rw [eq]; exact q⟩
+  have ok := (legal_iff c).mp h _ s.property
+  have runs : (c s.val).isSome = true := by
+    obtain ⟨r,e⟩ := ok.1
+    exact congrArg Option.isSome e
+  ⟨_,ok.2 _ (Option.some_get runs).symm⟩
 
 theorem agrees (c : Cmd S A) (h : Legal P Q c) (s : {x // P x}) :
-    c s.val = some (extract c h s).val := by
-  unfold extract
-  split
-  · obtain ⟨_,_,k,_⟩ := h _ s.property
-    simp_all
-  · assumption
+    c s.val = some (extract c h s).val := (Option.some_get _).symm
 
 theorem corresponds (c : Cmd S A) :
     Legal P Q c ↔ ∃ p : Program P Q, ∀ s, c s.val = some (p s).val := by
@@ -54,27 +42,22 @@ theorem corresponds (c : Cmd S A) :
   · exact fun h => ⟨extract c h,agrees c h⟩
   · rintro ⟨p,e⟩ s hs
     let x : {x // P x} := ⟨s,hs⟩
-    exact ⟨_,_,e x,(p x).property⟩
+    exact ⟨_,e x,(p x).property⟩
 
 theorem replace (c d : Cmd S A) :
     (∀ Q : S → A → S → Prop, Legal P Q c → Legal P Q d) ↔
     (Legal P (fun _ _ _ => True) c → ∀ s, P s → d s = c s) := by
   constructor
   · intro h hc s hs
-    have e : Legal P (fun x a t => c x = some (a,t)) c := by
-      intro x hx
-      obtain ⟨a,t,k,_⟩ := hc x hx
-      exact ⟨a,t,k,k⟩
-    obtain ⟨_,_,l,r⟩ := h _ e s hs
+    have e : Legal P (fun x a t => c x = some (a,t)) c :=
+      fun x hx => ⟨_,agrees c hc ⟨x,hx⟩,agrees c hc ⟨x,hx⟩⟩
+    obtain ⟨_,l,r⟩ := h _ e s hs
     exact l.trans r.symm
   · intro h R hc s hs
-    have total : Legal P (fun _ _ _ => True) c := by
-      intro x hx
-      obtain ⟨a,t,k,_⟩ := hc x hx
-      exact ⟨a,t,k,trivial⟩
-    unfold wp
-    rw [h total s hs]
-    exact hc s hs
+    have total : Legal P (fun _ _ _ => True) c :=
+      fun x hx => ⟨_,agrees c hc ⟨x,hx⟩,trivial⟩
+    obtain ⟨r,e,q⟩ := hc s hs
+    exact ⟨r,(h total s hs).trans e,q⟩
 
 -- Changing the unmentioned frame can satisfy a weaker state predicate.
 abbrev Mem := Bool × Bool
@@ -85,9 +68,9 @@ def framed (s : Mem) (a : Unit) (t : Mem) := localPost s a t ∧ t.2 = s.2
 theorem frame :
     Legal (fun _ => True) localPost smash ∧ Legal (fun _ => True) framed write ∧
     ¬ Legal (fun _ => True) framed smash := by
-  refine ⟨fun _ _ => ⟨_,_,rfl,rfl⟩,fun _ _ => ⟨_,_,rfl,rfl,rfl⟩,?_⟩
+  refine ⟨fun _ _ => ⟨_,rfl,rfl⟩,fun _ _ => ⟨_,rfl,rfl,rfl⟩,?_⟩
   intro h
-  obtain ⟨a,t,e,_,k⟩ := h (false,true) trivial
+  obtain ⟨⟨a,t⟩,e,_,k⟩ := h (false,true) trivial
   cases e; contradiction
 
 #print axioms agrees

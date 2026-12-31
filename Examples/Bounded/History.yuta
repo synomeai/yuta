@@ -1,6 +1,6 @@
 // What a user of any Bounded queue may rely on, over every sequence of requests.
 // Proved from the laws alone, so a new part does not touch this file.
-Library History {
+Spec History {
   use Bounded;
   data Log { Nil; Stored(Log); Rejected(Log, Page); Got(Log, Page); Vacant(Log); }
   data Ops { Start; Enqueue(Ops, Page); Dequeue(Ops); }

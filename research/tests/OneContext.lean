@@ -7,10 +7,10 @@ A hole, a law, a hidden type and a definition become variables. A family that
 uses some of them has them as parameters. The question is whether the verdicts
 stay the same, for the declarations as they are and with one place changed. -/
 namespace OneContextTest
-open UK2 UK2.Expr
-open Param (Column Slot Decl Item)
-open ColumnKernels (Stop R pick oneOf spin)
-open YutaUsage (Mode Calls)
+open Yuta.Term Yuta.Term.Expr
+open Yuta.Typing (Column Slot Decl Item)
+open KernelCases (Stop R pick oneOf spin)
+open YutaUsage (Grant Calls)
 open OneContextTrial (Tel Ent mark)
 
 instance : Inhabited Decl := ⟨⟨"",0,none,⟨[],[]⟩⟩⟩
@@ -46,7 +46,7 @@ structure State where
   vars : List Var := []
   /-- Which variables a family has as parameters, oldest first. -/
   needs : List (String × List String) := []
-  table : Param.Table := []
+  table : Yuta.Typing.Table := []
   tel : Tel := []
 
 def State.find (s : State) (k : String) : Option Var := s.vars.find? (·.name == k)
@@ -104,7 +104,7 @@ def State.lift (s : State) (f : Decl) : List String × Decl :=
   let s := {s with needs := (f.name,ks)::s.needs}
   let look := indexOf ks
   let Ps := ks.zipIdx.map fun (k,i) => s.type (indexOf (ks.take i)) (s.find k).get!
-  let pars := fun (depth : Nat) => Param.paramVars n depth
+  let pars := fun (depth : Nat) => Yuta.Typing.paramVars n depth
   let field := fun (x : Field) (i : Nat) => match x with
     | .stored b => .stored {b with ty := s.act look i b.ty}
     | .child m ix => Field.child m (pars i ++ ix.map (s.act look i))
@@ -132,7 +132,7 @@ def State.push (s : State) (c : Column) (i : Item) (check : Bool := true) (optio
   unless closedItem i do throw "unbound variable"
   match i with
   | .data f =>
-    let f := Param.SigMap.decl c.view f
+    let f := Yuta.Typing.SigMap.decl c.view f
     if s.hidden.contains f.name then
       let plain := f.shape.indices.foldr (Expr.pi .many .index) (.univ 0)
       let v : Var := {name := f.name, plain, binding := .index (if f.share.isSome then mark f.shape.indices.length plain else plain)}
@@ -156,9 +156,9 @@ def said : E α → Stop
   | .error m => some ((m.take 60).toString)
 
 def old (c : Column) : Item → Stop
-  | .data f => match Param.familyR (ColumnKernels.declared c) (ColumnKernels.ready c) f with
+  | .data f => match Yuta.Typing.familyR (ColumnKernels.declared c) (ColumnKernels.ready c) f with
     | .isTrue _ => none | .isFalse _ => some "family"
-  | .const s => match Param.constR (ColumnKernels.ready c) s with
+  | .const s => match Yuta.Typing.constR (ColumnKernels.ready c) s with
     | .isTrue _ => none | .isFalse _ => some "constant"
 
 /-- As a declaration of a column, where a family may name the entries before it. -/
@@ -171,18 +171,18 @@ def terms : Item → List Expr
   | .const s => s.binding.ty :: s.body.toList
 
 partial def takenApart (t : Expr) : List String :=
-  (ColumnKernels.subterms t).filterMap fun | .elim k .. => some k | _ => none
+  (KernelCases.subterms t).filterMap fun | .elim k .. => some k | _ => none
 
 def change (pool : Array Expr) (names : List String) : Item → R Item
   | .data f => do
-    let (k,b,g) ← ColumnKernels.changeFam pool (f.name,f.share.isSome,f.shape)
+    let (k,b,g) ← KernelCases.changeFam pool (f.name,f.share.isSome,f.shape)
     return .data {name := k,params := 0,share := if b then some [] else none,shape := g}
   | .const s => do
     let e : Entry := {name := s.name, binding := s.binding, source := match s.body with | some t => .definition t | none => .external}
-    let e ← ColumnKernels.changeEntry pool names e
+    let e ← KernelCases.changeEntry pool names e
     return .const {s with binding := e.binding, body := match e.source with | .definition t => some t | _ => none}
 
-deriving instance Repr for Decl, Param.Const, Slot, Item
+deriving instance Repr for Decl, Yuta.Typing.Const, Slot, Item
 
 structure Count where
   families : Nat := 0
@@ -190,7 +190,7 @@ structure Count where
   hidden : Nat := 0
   most : Nat := 0
 
-def compare (ref : IO.Ref ColumnKernels.Tallies) (gen : IO.Ref StdGen) (label : String) (is : List Item) (n : Nat) : IO Count := do
+def compare (ref : IO.Ref KernelCases.Tallies) (gen : IO.Ref StdGen) (label : String) (is : List Item) (n : Nat) : IO Count := do
   let cut := is.flatMap fun i => (terms i).flatMap takenApart
   let hidden := is.filterMap fun | .data f => if f.shape.rows.isEmpty && !cut.contains f.name then some f.name else none | _ => none
   let mut s : State := {hidden}
@@ -201,16 +201,16 @@ def compare (ref : IO.Ref ColumnKernels.Tallies) (gen : IO.Ref StdGen) (label : 
     let c0 := c
     let s0 := s
     let kind := match i with
-      | .data f => if hidden.contains f.name then "hidden type" else if (s.lift (Param.SigMap.decl c.view f)).1.isEmpty then "family" else "family over variables"
+      | .data f => if hidden.contains f.name then "hidden type" else if (s.lift (Yuta.Typing.SigMap.decl c.view f)).1.isEmpty then "family" else "family over variables"
       | .const v => if v.body.isSome then (if v.binding.mode == .index then "law" else "definition") else (if v.binding.mode == .index then "open law" else "hole")
-    let _ ← ColumnKernels.judge ref kind true (fun _ => old c0 i) (fun _ => said (s0.push c0 i)) fun _ => s!"{label}\n{(repr i).pretty.take 3000}"
+    let _ ← KernelCases.judge ref kind true (fun _ => old c0 i) (fun _ => said (s0.push c0 i)) fun _ => s!"{label}\n{(repr i).pretty.take 3000}"
     let known := s.vars.map (·.name) |>.filter fun k => !hidden.contains k
-    let parts := (terms i).flatMap ColumnKernels.subterms
+    let parts := (terms i).flatMap KernelCases.subterms
     let here := pool ++ parts.toArray
     for _ in List.range (if parts.length ≤ 400 then n else 0) do
       let j ← spin gen (change here known i)
       if j != i then
-        let _ ← ColumnKernels.judge ref (if large hidden j then "hidden type over types*" else kind ++ "*") false (fun _ => old c0 j) (fun _ => said (s0.push c0 j)) fun _ => s!"{label}\n{(repr j).pretty.take 3000}"
+        let _ ← KernelCases.judge ref (if large hidden j then "hidden type over types*" else kind ++ "*") false (fun _ => old c0 j) (fun _ => said (s0.push c0 j)) fun _ => s!"{label}\n{(repr j).pretty.take 3000}"
     match s.push c i with
     | .ok t => s := t
     | .error _ => match s.push c i false with
@@ -225,18 +225,18 @@ def compare (ref : IO.Ref ColumnKernels.Tallies) (gen : IO.Ref StdGen) (label : 
       for (r,j) in f.shape.rows.zipIdx do if r.fields.isEmpty then pool := pool.push (.intro f.name j [])
   return count
 
-def environments (all : List Surface.Module) : Except String (List (String × List Item)) := do
-  let parts ← Surface.splitParts all
+def environments (all : List Surface.Spec) : Except String (List (String × List Item)) := do
+  let (parts,trials) ← (Surface.splitting all).last
   let one := fun (name : String) (w : Surface.World) => (name,(w.env.log.map (item ·.1)).reverse)
-  let mut out := parts.flatMap fun p =>
-    one s!"part {p.spec.getD "-"}" p.world :: p.trials.map fun (k,w) => one s!"trial {k}" w
+  let mut out := (parts.map fun (target,_,w) => one s!"part {target.getD "-"}" w) ++
+    trials.map fun (_,w) => one s!"trial {w.genericKey?.getD "-"}" w
   if let .ok b := Surface.build all then
-    if parts.any (·.spec.isSome) && b.owed.isEmpty then out := out ++ [one "linked" b.world]
+    if parts.any (·.1.isSome) && b.holes.isEmpty then out := out ++ [one "linked" b.core]
   return out
 
 def main (args : List String) : IO Unit := do
   let n :: seed :: dirs := args | throw (IO.userError "usage: one-context CHANGES SEED DIR ...")
-  let ref ← IO.mkRef ([] : ColumnKernels.Tallies)
+  let ref ← IO.mkRef ([] : KernelCases.Tallies)
   let gen ← IO.mkRef (mkStdGen seed.toNat!)
   let mut seen : List (List Item) := []
   let mut total : Count := {}

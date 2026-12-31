@@ -4,20 +4,20 @@ import Tests.SourceProof.Preservation
 The expression returned by reaching a pair may contain a different
 representative of a function in a component. -/
 namespace Surface.Reread.Judgement
-open UK2 UK3
+open Yuta.Term Yuta.Metatheory
 open Meaning (evalAt)
 
-def Semantic (D : Language) (Φ : Facts) (Γ : Context) (e : Syn) (t a : Expr) :=
+def Semantic (D : Language) (Φ : Equations) (Γ : Context) (e : Syn) (t a : Expr) :=
   ∀ all home, Result D all home Φ Γ e t a
 
-variable {D : Language} {Φ : Facts} {Γ Δ Θ : Context} {p : Pos} {q : Pat}
+variable {D : Language} {Φ : Equations} {Γ Δ Θ : Context} {p : Pos} {q : Pat}
     {x y t a u b : Expr} {e f : Syn} {out : Option Context}
 
 /-- Demand only the behaviour that the continuation can observe. -/
-def MatchAt (D : Language) (Φ : Facts) (q : Pat) (x a : Expr) (out : Option Context) :=
+def MatchAt (D : Language) (Φ : Equations) (q : Pat) (x a : Expr) (out : Option Context) :=
   ∀ {all K w}, TrueAt Φ → Relates D all K w x a → Fits D all K (Meaning.fits q w) out
 
-def ObserveAt (D : Language) (Φ : Facts) (x y a : Expr) :=
+def ObserveAt (D : Language) (Φ : Equations) (x y a : Expr) :=
   ∀ {all K w}, TrueAt Φ → Relates D all K w x a → Relates D all K w y a
 
 theorem Pattern.observed (pat : Pattern D Φ q y a out) (step : ObserveAt D Φ x y a) :
@@ -54,7 +54,7 @@ theorem Semantic.bind {mode ann} (first : Semantic D Φ Γ e x a)
     have sm := Nat.le_trans (Nat.le_add_right _ _) le
     exact body all home ok (g.down sm) (j.append (env.down sm)) eb
 
-inductive Selects (D : Language) (Φ : Facts) (x a : Expr) :
+inductive Selects (D : Language) (Φ : Equations) (x a : Expr) :
     List (Pat × Syn) → Context → Syn → Prop where
   | hit {q Δ f alts} : MatchAt D Φ q x a (some Δ) → Selects D Φ x a ((q,f)::alts) Δ f
   | skip {q Δ e f alts} : MatchAt D Φ q x a none → Selects D Φ x a alts Δ f →

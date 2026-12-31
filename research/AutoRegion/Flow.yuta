@@ -1,0 +1,57 @@
+Spec Flow {
+  data Bit { Off; On; }
+  data Box { Box(Bit); }
+  data Chain { End; Next(Box, Chain); }
+  fn flip(once x: Box): Box {
+    match x { Box(b) => match b { Off => Box(On); On => Box(Off); }; }
+  }
+  fn copy(x: Box): Box { x }
+  fn choose(b: Bit, x: Box, y: Box): Box { match b { Off => x; On => y; } }
+  fn take(x: Box): Bit { match x { Box(b) => b; } }
+  fn test(x: Box): Bit { match take(x) { Off => On; On => Off; } }
+  fn scratch(x: Bit): Bit { test(Box(x)) }
+  fn local(x: Bit): Box { flip(Box(x)) }
+  fn keep(x: Bit): Box { copy(Box(x)) }
+  fn pick(x: Bit): Box { choose(x, Box(Off), Box(On)) }
+  fn alias(x: Box): (Box, Box) { (flip(x), x) }
+  fn twice(x: Bit): (Bit, Bit) { (scratch(x), scratch(x)) }
+  fn change(xs: Chain): Chain {
+    match xs { End => End; Next(b,t) => Next(flip(b), change(t)); }
+  }
+  fn first(xs: Chain): Bit { match xs { End => Off; Next(b,t) => test(b); } }
+  fn pipeline(xs: Chain): Bit { first(change(xs)) }
+  fn duo(xs: Chain): (Bit, Bit) { (first(change(xs)), first(change(xs))) }
+  fn share(x: Box): Box {
+    match x { Box(b) => match b { Off => Box(On); On => Box(Off); }; }
+  }
+  fn shared(x: Bit): Box { share(Box(x)) }
+  fn nested(x: Bit): Bit { test(flip(Box(x))) }
+  fn through(x: Bit): Bit { test(copy(Box(x))) }
+  fn forward(once x: Box): Box { x }
+  fn keepOnce(x: Bit): Box { forward(Box(x)) }
+  data Envelope { Enclose(once Box); }
+  fn wrapOnce(once x: Box): Envelope { Enclose(x) }
+  fn keepChild(x: Bit): Envelope { wrapOnce(Box(x)) }
+  fn replaceSecond(b: Bit, once x: Box): Box {
+    match x { Box(z) => match z { Off => Box(b); On => Box(Off); }; }
+  }
+  fn second(x: Bit): Box { replaceSecond(On, Box(x)) }
+  fn unpackPair(once p: (Bit, Bit)): Box {
+    let (x, y) = p;
+    match x { Off => Box(On); On => match y { Off => Box(Off); On => Box(On); }; }
+  }
+  fn pairCall(x: Bit, y: Bit): Box { unpackPair((x,y)) }
+  fn firstOfTwo(once x: Box, y: Box): Box {
+    match x { Box(b) => match b { Off => match y { Box(z) => Box(z); }; On => Box(Off); }; }
+  }
+  fn siblings(x: Bit): Box { firstOfTwo(Box(x), Box(x)) }
+  data Trail { Stop; Step(once Trail); }
+  fn drain(once t: Trail): Box {
+    match t {
+      Stop => Box(Off);
+      Step(k) => match drain(k) { Box(b) => match b { Off => Box(On); On => Box(Off); }; };
+    }
+  }
+  fn drainCall(once x: Trail): Box { drain(Step(x)) }
+  fn delayed(x: Bit): (b: Bit) -> Bit { fn(b) { x } }
+}

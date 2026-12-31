@@ -10,7 +10,7 @@ Impl I : S {
   fn helper(z: Unit): Unit { z }
 }
 
-Library Use {
+Spec Use {
   use S;
   fn read: Unit { x }
 }

@@ -1,7 +1,7 @@
-import Yuta.Surface.Fast
+import Tests.Host.Fast
 import Yuta.Surface.Closed
 /-! UK-H48. Counting a file with the two machines. -/
-open Surface UK2
+open Surface Yuta.Term
 private def ok (x : Except String α) : IO α := IO.ofExcept x
 def main (args : List String) : IO Unit := do
   let (path,rest) := (args.head!,args.tail!)
@@ -13,7 +13,7 @@ def main (args : List String) : IO Unit := do
   let w := c.world
   let k := w.env.kernel
   let s := Fast.shapes w
-  let (m,es) ← ok (Fast.entries s k.families k.module.items)
+  let (m,es) ← ok (Fast.entries s k c.whole)
   let names := w.env.log.filterMap fun (e,_) => match e with | .const n _ _ => some n | _ => none
   let t2 ← IO.monoMsNow
   for (n,e) in names.zip es.toList do if let some o := e.way then IO.println s!"{n}: {match o with | .add .. => "add" | .plus .. => "plus" | .flip .. => "flip" | .step .. => "step"}"

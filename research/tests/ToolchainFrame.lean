@@ -1,16 +1,15 @@
-import research.UK4.Driver
+import research.ProgramDriver
 import Yuta.Surface.Versions
 import Yuta.Surface.Reread
-import research.kernel.Parameters.Canonical
-import research.kernel.Parameters.Renaming
+import research.ParameterizedRenaming
 
 /-! The frame layout that the Lean code generator computes, against the parts
 of Examples/Frame, for every short field list. -/
 namespace Tests.ToolchainFrame
-open UK2 UK4 UK25
+open Yuta.Term Yuta.ProgramEvaluation Yuta.Observation
 
 private def fields : List (String × Field × Bool) :=
-  let linear := YutaUsage.Mode.pass .linear
+  let linear := YutaUsage.Grant.linear
   [("Kept",.stored ⟨linear,.univ 0⟩,false),("Child",.child linear [],true),
    ("Erased",.stored ⟨.index,.univ 0⟩,false),("ErasedChild",.child .index [],true)]
 
@@ -33,10 +32,10 @@ private def compare (l : List (String × Field × Bool)) (got : View) : E Unit :
   let want := slots (extend (routeList "k" (l.map (·.2.1)) (l.map (·.2.2))) [])
   unless got == want do throw s!"{l.map (·.1)}"
 
-private def project (name impl : String) : E UK35.Project := do
+private def project (name impl : String) : E Yuta.ProjectChecking.Project := do
   let ms := do return (← Surface.parse "Spec" spec) ++ (← Surface.parse name impl)
   match ms.bind Surface.accept with
-  | .ok b => UK35.Project.of "Frame" name b.world.env [s!"{name}.frame"]
+  | .ok b => Yuta.ProjectChecking.Project.of "Frame" name b.core.env [s!"{name}.frame"]
   | .error e => throw e
 
 /-- By the kernel's own reduction. -/

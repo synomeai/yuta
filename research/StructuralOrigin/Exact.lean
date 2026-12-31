@@ -1,14 +1,14 @@
 import research.StructuralOrigin.Support
-import Yuta.Kernel.OneContext.Copies
+import Yuta.Kernel.Copies
 
 namespace Yuta.Structural
-open YutaUsage UK2 UK3 Param OneContext
+open YutaUsage Yuta.Term Yuta.Metatheory Yuta.Typing Yuta.Admission
 
-theorem pop (b : Mode) (m : Mask) (l : List Atom) :
-    Clear m (l.flatMap (leave b)) ↔ Clear (OneContext.under b m) l := by
+theorem pop (b : Grant) (m : Mask) (l : List Atom) :
+    Clear m (l.flatMap (leave b)) ↔ Clear (Yuta.Admission.under b m) l := by
   rw [flatClear]
   apply forall_congr'
-  rintro (_|(_|i)) <;> simp [Clear,leave,released,OneContext.under]
+  rintro (_|(_|i)) <;> simp [Clear,leave,released,Yuta.Admission.under]
 
 theorem exactEdges (d : Sig) (m : Mask) (t : Expr) :
     Clear m (edges d t) ↔ copies d m t = true := by
@@ -22,7 +22,7 @@ theorem exactEdges (d : Sig) (m : Mask) (t : Expr) :
   | lam _ _ _ _ _ ih => rw [edges,copies,pop,ih]
   | sigma b c a t x y =>
     rw [edges,copies,appendClear,Bool.and_eq_true_iff]
-    have act (v : Mode) : Carries v = v.consumes :=
+    have act (v : Grant) : Carries v = v.consumes :=
       (carries v).trans (Origin.coeff v).2.symm
     rw [act,act]
     cases b.consumes <;> cases c.consumes <;> simp [pop,x,y,show Clear m [] by simp [Clear]]
@@ -45,14 +45,18 @@ theorem exactEdges (d : Sig) (m : Mask) (t : Expr) :
     · exact b x h m
   | _ => simp [edges,copies,Clear,released]
 
-theorem exactCopy (d m t) : Diagonal d m t ↔ Copyable d m t := by
-  simp [Diagonal,supports,exactEdges,Copyable]
+/-- Only one request is unconditional. Every other multiplicity has
+the same copying obligation, including zero requests. -/
+theorem supports_iff (d m t j) : Supports d m t j ↔ j = 1 ∨ Copyable d m t := by
+  simp only [supports, exactEdges, Copyable]
 
-theorem openMode (v : Mode) :
-    Open v ↔ (v == .pass .reuse || v == .pass .ghostReuse) = true := by
-  cases v with
-  | index | copied => simp [Open,Carries,describe]
-  | pass p => cases p <;> simp [Open,Carries,describe]
+theorem exactCopy (d m t) : Diagonal d m t ↔ Copyable d m t := by
+  simp [Diagonal,supports_iff]
+
+theorem openMode (v : Grant) :
+    Open v ↔ (v.logical == .many) = true := by
+  rw [open_iff,← Origin.repeatable,Grant.logical_eq,beq_iff_eq]
+
 
 theorem hand (d m b) :
     Hand d m b ↔ (Open b.mode → Diagonal d m b.ty) := by
@@ -67,14 +71,14 @@ theorem hand (d m b) :
     · exact (structural d m _).2.mp (h u) _
     · apply (supports _ _ _ _).mpr
       left
-      generalize b.mode = v at *
-      cases v with
-      | index | copied => rfl
-      | pass k =>
-        cases k with
-        | reuse | ghostReuse => exact (u ⟨rfl,rfl⟩).elim
-        | linear => rw [(privateLive _).mp p]; rfl
-        | erased => rw [(privateHidden _).mp p]; rfl
+      split
+      · rename_i c
+        have metered : (describe b.mode).meter = true :=
+          by simpa using (show (describe b.mode).meter ≠ false from fun e => u ⟨c,e⟩)
+        change w.length = 1
+        rw [p.1 (.inl metered)]
+        exact Option.length_toList_eq_one_iff.mpr c
+      · rfl
 
 theorem exactAsk (d g b) : Hand d (mask g) b ↔ Asks d g b := by
   rw [hand,openMode,exactCopy]; rfl

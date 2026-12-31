@@ -1,5 +1,5 @@
 // Six steps sort every row and keep what is in it, for any filled Cells.
-Library Order {
+Spec Order {
   use Cells;
   data Nat { 0; S(Nat) = 1; }
 

@@ -1,4 +1,4 @@
-Library Demo {
+Spec Demo {
   use Protocol; use Notes;
   // Retry a login. A late answer comes before the new OK.
   fn demo(a: Answer, b: Word): (Turn, Turn, Turn, Turn, Turn, Turn) {

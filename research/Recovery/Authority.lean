@@ -1,3 +1,4 @@
+import research.Information
 import research.Recovery.Boundary
 
 /-! Cancellation racing with a commit. Each generation of a request ends once,
@@ -70,34 +71,6 @@ abbrev Request := Ticket × Action
 def attempt (s : Cell) (r : Request) := (move s r.1 r.2).getD s
 def exec (s : Cell) (rs : List Request) := rs.foldl attempt s
 
-theorem monotone (s : Cell) (rs : List Request) :
-    s.ticket.generation ≤ (exec s rs).ticket.generation := by
-  induction rs generalizing s with
-  | nil => exact Nat.le_refl _
-  | cons r rs ih =>
-    apply Nat.le_trans _ (ih (attempt s r))
-    unfold attempt move
-    by_cases e : r.1 = s.ticket
-    · cases h : edge s.phase r.2 <;> cases k : terminal r.2 <;> simp [e,next]
-    · simp [e]
-
-theorem oldTicket {t : Ticket} {z : Cell} (h : z.ticket = next t)
-    (rs : List Request) (a : Action) : move (exec z rs) t a = none := by
-  have old : t ≠ (exec z rs).ticket := by
-    intro e
-    have le := monotone z rs
-    rw [← e,h] at le
-    exact Nat.not_succ_le_self _ le
-  simp [move,old]
-
-theorem retired {s z : Cell} {t : Ticket} {a : Action}
-    (ok : move s t a = some z) (done : terminal a = true)
-    (rs : List Request) (b : Action) : move (exec z rs) t b = none := by
-  have eq := ((enabled s t a).mp ⟨z,ok⟩).1
-  cases h : edge s.phase a <;> simp [move,← eq,h,done] at ok
-  apply oldTicket
-  rw [← ok]
-
 -- At a single generation, every accepted non-timeout transition
 -- strictly increases rank or advances to another generation.
 def rank : Phase → Nat
@@ -109,27 +82,83 @@ def rank : Phase → Nat
 
 def progress (s : Cell) := 5*s.ticket.generation + rank s.phase
 
+theorem rank_le (p : Phase) : rank p ≤ 4 := by cases p <;> decide
+
+/-- A real step either advances within the ticket or returns ownership
+with the next ticket. Both safety and liveness use this order. -/
+theorem move_order {s z : Cell} {t : Ticket} {a : Action}
+    (ok : move s t a = some z) (effect : a ≠ .timeout) :
+    (z.ticket = s.ticket ∧ rank s.phase < rank z.phase) ∨
+    (z.ticket = next s.ticket ∧ z.phase = .owned) := by
+  have he := ((enabled s t a).mp ⟨z,ok⟩).1
+  subst t
+  obtain ⟨t,p⟩ := s
+  cases p <;> cases a <;> simp [move,edge,terminal] at ok effect <;>
+    subst z <;> simp [rank]
+
 theorem gain {s z : Cell} {t : Ticket} {a : Action}
     (ok : move s t a = some z) (effect : a ≠ .timeout) :
     progress s < progress z := by
-  have he := ((enabled s t a).mp ⟨z,ok⟩).1
-  subst t
-  cases s with
-  | mk t p =>
-    cases p <;> cases a <;> simp [move,edge,terminal] at ok effect <;>
-      subst z <;> simp [progress,next,rank] <;> omega
+  have := rank_le s.phase
+  rcases move_order ok effect with ⟨eq,h⟩ | ⟨eq,h⟩ <;> simp only [progress,eq,next] <;> omega
 
-theorem grows (s : Cell) (rs : List Request) : progress s ≤ progress (exec s rs) := by
+theorem attempt_ne_iff (s : Cell) (r : Request) :
+    attempt s r ≠ s ↔ r.2 ≠ .timeout ∧ May s r.1 r.2 := by
+  by_cases timeout : r.2 = .timeout
+  · by_cases e : r.1 = s.ticket <;> simp [attempt,move,e,timeout,edge,terminal]
+  cases ok : move s r.1 r.2 with
+  | none => simp [attempt,May,ok]
+  | some z =>
+    have ne : z ≠ s := fun eq => Nat.ne_of_lt (gain ok timeout) (congrArg progress eq.symm)
+    simp [attempt,May,ok,timeout,ne]
+
+/-- Equal progress throughout a run forces the cell itself to be unchanged. -/
+theorem exec_order (s : Cell) (rs : List Request) :
+    exec s rs = s ∨ progress s < progress (exec s rs) := by
   induction rs generalizing s with
-  | nil => exact Nat.le_refl _
+  | nil => exact .inl rfl
   | cons r rs ih =>
-    apply Nat.le_trans _ (ih (attempt s r))
-    by_cases h : r.2 = .timeout
-    · by_cases e : r.1 = s.ticket <;> simp [attempt,move,e,h,edge,terminal]
-    · unfold attempt
-      cases e : move s r.1 r.2 with
-      | none => exact Nat.le_refl _
-      | some z => exact Nat.le_of_lt (gain e h)
+    change exec (attempt s r) rs = s ∨ progress s < progress (exec (attempt s r) rs)
+    by_cases e : attempt s r = s
+    · rw [e]; exact ih s
+    obtain ⟨nt,z,ok⟩ := (attempt_ne_iff s r).mp e
+    have lt : progress s < progress (attempt s r) := by
+      simpa only [attempt,ok,Option.getD_some] using gain ok nt
+    right
+    rcases ih (attempt s r) with eq | h
+    · rwa [eq]
+    · exact Nat.lt_trans lt h
+
+theorem grows (s : Cell) (rs : List Request) : progress s ≤ progress (exec s rs) :=
+  (exec_order s rs).elim (fun e => by rw [e]; exact Nat.le_refl _) Nat.le_of_lt
+
+theorem monotone (s : Cell) (rs : List Request) :
+    s.ticket.generation ≤ (exec s rs).ticket.generation := by
+  have h := grows s rs
+  unfold progress at h
+  have := rank_le (exec s rs).phase
+  omega
+
+theorem oldTicket {t : Ticket} {z : Cell} (h : z.ticket = next t)
+    (rs : List Request) (a : Action) : move (exec z rs) t a = none := by
+  have old : t ≠ (exec z rs).ticket := by
+    intro e
+    have le := monotone z rs
+    rw [← e,h] at le
+    exact Nat.not_succ_le_self _ le
+  simp [move,old]
+
+theorem terminal_ticket {s z : Cell} {t : Ticket} {a : Action}
+    (ok : move s t a = some z) (done : terminal a = true) : z.ticket = next t := by
+  unfold move at ok
+  split at ok <;> simp_all only [Option.map_eq_some_iff, reduceCtorEq]
+  obtain ⟨_,_,rfl⟩ := ok
+  rfl
+
+theorem retired {s z : Cell} {t : Ticket} {a : Action}
+    (ok : move s t a = some z) (done : terminal a = true)
+    (rs : List Request) (b : Action) : move (exec z rs) t b = none :=
+  oldTicket (terminal_ticket ok done) rs b
 
 theorem singleStart {s z : Cell} {t : Ticket} (ok : move s t .start = some z)
     (rs : List Request) : ¬ May (exec z rs) t .start := by
@@ -139,53 +168,28 @@ theorem singleStart {s z : Cell} {t : Ticket} (ok : move s t .start = some z)
   have k := Nat.lt_of_lt_of_le (gain ok (by decide)) (grows z rs)
   simp [progress,← e,← ht,hp,f] at k
 
--- A failed race loser cannot settle even after arbitrarily many retries.
-def locked (p : Phase) (t : Ticket) (s : Cell) : Prop :=
-  t.generation < s.ticket.generation ∨ (s.ticket = t ∧ s.phase = p)
-
-theorem persists {p : Phase} (hp : p = .revoked ∨ p = .committed)
-    (t : Ticket) (s : Cell) (rs : List Request) (h : locked p t s) :
-    locked p t (exec s rs) := by
-  induction rs generalizing s with
-  | nil => exact h
-  | cons r rs ih =>
-    apply ih
-    rcases h with old | ⟨e,f⟩
-    · exact .inl (Nat.lt_of_lt_of_le old (monotone s [r]))
-    by_cases er : r.1 = t
-    · rcases hp with rfl|rfl <;> cases k : r.2 <;>
-        simp [locked,attempt,move,er,e,f,k,terminal,edge,next]
-    · simp [locked,attempt,move,er,e,f]
+/-- A decided cell is already at maximum rank for this generation. -/
+theorem persists {s : Cell} (hp : s.phase = .revoked ∨ s.phase = .committed)
+    (rs : List Request) (same : s.ticket.generation = (exec s rs).ticket.generation) :
+    exec s rs = s := by
+  refine (exec_order s rs).resolve_right ?_
+  have := rank_le (exec s rs).phase
+  have top : rank s.phase = 4 := by rcases hp with h|h <;> rw [h] <;> rfl
+  simp only [progress,same,top]; omega
 
 theorem noLateCommit (t : Ticket) (rs : List Request) :
     ¬ May (exec ⟨t,.revoked⟩ rs) t .commit := by
-  have h := persists (.inl rfl) t ⟨t,.revoked⟩ rs (.inr ⟨rfl,rfl⟩)
   rw [enabled]
   rintro ⟨e,u⟩
-  rcases h with old|⟨_,k⟩
-  · exact Nat.lt_irrefl _ (congrArg Ticket.generation e ▸ old : t.generation < t.generation)
-  · simp [k,edge] at u
+  have h := persists (s := ⟨t,.revoked⟩) (.inl rfl) rs (congrArg Ticket.generation e)
+  simp [h,edge] at u
 
 theorem noLateRecovery (t : Ticket) (rs : List Request) :
     ¬ May (exec ⟨t,.committed⟩ rs) t .recover := by
-  have h := persists (.inr rfl) t ⟨t,.committed⟩ rs (.inr ⟨rfl,rfl⟩)
   rw [(rights _ _).2.2.2]
   rintro ⟨e,u⟩
-  rcases h with old|⟨_,k⟩
-  · rw [← e] at old; exact Nat.lt_irrefl _ old
-  · simp [k] at u
-
--- Exactly when can a public view decide a private predicate?
-theorem observable {W O : Type} (view : W → O) (safe : W → Prop) :
-    (∃ decideOn : O → Prop, ∀ w, decideOn (view w) ↔ safe w) ↔
-    ∀ x y, view x = view y → (safe x ↔ safe y) := by
-  constructor
-  · rintro ⟨d,h⟩ x y e
-    rw [← h x,← h y,e]
-  · intro h
-    refine ⟨fun o => ∃ w, view w = o ∧ safe w, fun w => ⟨?_,fun p => ⟨w,rfl,p⟩⟩⟩
-    rintro ⟨x,e,k⟩
-    exact (h x w e).mp k
+  have h := persists (s := ⟨t,.committed⟩) (.inr rfl) rs (congrArg Ticket.generation e)
+  simp [h] at u
 
 -- With incomplete observations, the largest sound policy requires
 -- safety in every compatible concrete state.
@@ -205,7 +209,7 @@ def visible (s : Cell) := (s.ticket,s.phase == .owned)
 theorem unknown (t : Ticket) :
     ¬ ∃ d : Ticket × Bool → Prop, ∀ s, d (visible s) ↔ May s t .recover := by
   intro h
-  have k := (observable visible (fun s => May s t .recover)).mp h
+  have k := (Yuta.Information.factor visible (fun s => May s t .recover)).mp h
     ⟨t,.revoked⟩ ⟨t,.committed⟩ rfl
   simp [enabled,edge] at k
 
@@ -238,11 +242,7 @@ theorem gateOnce {s z : Cell} {b : State A X L} {m : Message A} {r : Change A X 
       obtain ⟨rfl,rfl⟩ := h
       have d : terminal (exitOf m) = true := by unfold exitOf; split <;> rfl
       obtain ⟨ht,hr,hc⟩ := accepted k
-      have vt : v.ticket = next m.ticket := by
-        have he := ((enabled s m.ticket (exitOf m)).mp ⟨v,e⟩).1
-        cases f : edge s.phase (exitOf m) <;> simp [move,he,f,d] at e
-        subst v
-        rw [he]
+      have vt := terminal_ticket e d
       refine ⟨?_,rfl,hc,oldTicket vt⟩
       change v.ticket = _
       rw [vt,ht,hr]
@@ -292,22 +292,15 @@ theorem uniqueWinner {expected : C} {s u : Cell} {m : Message A} {d : Decision A
     (same : n.ticket = m.ticket) : install (exec u rs) expected n = none := by
   by_cases matchOp : n.op = expected
   case neg => simp [install,matchOp]
-  have hu := congrArg Prod.fst (installed h)
+  have hu : (record m.ticket d).1 = u := congrArg Prod.fst (installed h)
   have k : u.phase = .revoked ∨ u.phase = .committed := by
-    change (record m.ticket d).1 = u at hu
     rw [← hu]; cases d <;> simp [record]
-  have t : u.ticket = m.ticket := by
-    change (record m.ticket d).1 = u at hu
-    rw [← hu]; cases d <;> rfl
-  rcases persists k m.ticket u rs (.inr ⟨t,rfl⟩) with old|⟨ht,hp⟩
-  · have ne : n.ticket ≠ (exec u rs).ticket := by
-      rw [same]
-      intro eq
-      rw [← eq] at old
-      exact Nat.lt_irrefl _ old
-    cases e : n.answer <;> simp [install,matchOp,e,move,ne]
-  · rcases k with a|a <;> cases e : n.answer <;>
-      simp [install,matchOp,e,move,same,ht,hp,a,edge]
+  have t : u.ticket = m.ticket := by rw [← hu]; cases d <;> rfl
+  by_cases eq : n.ticket = (exec u rs).ticket
+  · have hp := persists k rs (congrArg Ticket.generation (t.trans (same.symm.trans eq)))
+    rcases k with a|a <;> cases e : n.answer <;>
+      simp [install,matchOp,e,move,eq,hp,a,edge]
+  · cases e : n.answer <;> simp [install,matchOp,e,move,eq]
 
 def deliverDecision (t : Ticket) (d : Decision A) (b : State A X L) :=
   gate (record t d).1 b (record t d).2

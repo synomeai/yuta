@@ -7,42 +7,34 @@ From YutaB7.lean (tag archive/before-proof-cleanup). -/
 namespace Recovery.Progress.Trace
 
 def often (p : Nat → Prop) := ∀ n, ∃ k, n ≤ k ∧ p k
-theorem descent (r : Nat → Nat) (start : Nat)
-    (down : ∀ n, start ≤ n → r (n+1) < r n) : False := by
-  have h (k : Nat) : r (start+k) + k ≤ r start := by
-    induction k with
-    | zero => simp
-    | succ k ih =>
-      have := down (start+k) (by omega)
-      change r (start+k+1) + (k+1) ≤ r start
-      omega
-  have := h (r start + 1)
-  omega
 
--- The rank cannot increase during a period in which the goal is absent.
+-- A useful step either follows a goal in this interval or lowers the initial rank.
+theorem interval {r : Nat → Nat} {goal : Nat → Prop}
+    (stay : ∀ n, ¬ goal n → r (n+1) ≤ r n) {i j} (le : i ≤ j)
+    (drop : ¬ goal j → r (j+1) < r j) :
+    (∃ k, i ≤ k ∧ k ≤ j ∧ goal k) ∨ r (j+1) < r i := by
+  apply Classical.or_iff_not_imp_left.mpr
+  intro no
+  have pending (k) (a : i ≤ k) (b : k ≤ j) : ¬ goal k := fun g => no ⟨k,a,b,g⟩
+  apply Nat.lt_of_lt_of_le (drop (pending j le (Nat.le_refl _)))
+  have weak (k) (a : i ≤ k) (b : k ≤ j) : r k ≤ r i := by
+    induction a with
+    | refl => exact Nat.le_refl _
+    | step l ih => exact Nat.le_trans (stay _ (pending _ l (by omega))) (ih (by omega))
+  exact weak j le (Nat.le_refl _)
+
 theorem progress (r : Nat → Nat) (goal tick : Nat → Prop)
     (stay : ∀ n, ¬ goal n → r (n+1) ≤ r n)
     (drop : ∀ n, ¬ goal n → tick n → r (n+1) < r n)
     (fair : often tick) : often goal := by
   intro n
-  apply Classical.byContradiction
-  intro no
-  have never : ∀ i, n ≤ i → ¬ goal i := fun i e g => no ⟨i,e,g⟩
-  have weak (i j : Nat) (e : n ≤ i) (u : i ≤ j) : r j ≤ r i := by
-    induction u with
-    | refl => exact Nat.le_refl _
-    | step v ih => exact Nat.le_trans (stay _ (never _ (Nat.le_trans e v))) ih
-  have more (b : Nat) : ∃ i, n ≤ i ∧ r i + b ≤ r n := by
-    induction b with
-    | zero => exact ⟨n,Nat.le_refl _,Nat.le_refl _⟩
-    | succ b ih =>
-      obtain ⟨i,u,v⟩ := ih
-      obtain ⟨j,h,t⟩ := fair i
-      have := weak i j u h
-      have := drop j (never j (by omega)) t
-      exact ⟨j+1,by omega,by omega⟩
-  obtain ⟨i,_,bad⟩ := more (r n+1)
-  omega
+  induction n using (measure r).wf.induction with
+  | h n ih =>
+    obtain ⟨j,h,t⟩ := fair n
+    rcases interval stay h (fun e => drop j e t) with ⟨k,l,_,g⟩ | lower
+    · exact ⟨k,l,g⟩
+    · obtain ⟨k,l,g⟩ := ih (j+1) lower
+      exact ⟨k,by omega,g⟩
 end Recovery.Progress.Trace
 
 namespace Recovery.Progress.Parts
@@ -62,14 +54,10 @@ structure Network (I : Type) where
 theorem compose (d : Network I) (level : I → Nat)
     (order : ∀ i j, d.waits i j → level j < level i) (i : I) :
     often (d.goal i) := by
-  suffices aux : ∀ n j, level j < n → often (d.goal j) from aux _ i (Nat.lt_succ_self _)
-  intro n
-  induction n with
-  | zero => intro j h; omega
-  | succ n ih =>
-    intro j h
-    apply progress _ _ _ (d.stable j) (d.advance j)
-    exact d.supply j (fun k r => ih k (by have := order _ _ r; omega))
+  induction i using (measure level).wf.induction with
+  | h i ih =>
+    exact progress _ _ _ (d.stable i) (d.advance i)
+      (d.supply i fun j wait => ih j (order i j wait))
 
 -- Progress of each stage in order, with no simultaneous-event assumption.
 inductive Visit (g : I → Nat → Prop) : List I → Nat → Nat → Prop
@@ -127,95 +115,77 @@ end Recovery.Progress.Parts
 
 namespace Recovery.Progress.Resource
 open Recovery.Authority Recovery.Boundary
-def cost : Phase → Nat
-  | .owned => 0
-  | .ready => 4
-  | .busy => 3
-  | .stopping => 2
-  | .committed | .revoked => 1
-def useful (s : Cell) (r : Request) := r.2 ≠ .timeout ∧ May s r.1 r.2
+/-- Distance back to ownership, using the same rank as ticket safety. -/
+def cost (p : Phase) := if p = .owned then 0 else 5 - rank p
+
 def law (x : Nat → Cell) (e : Nat → Request) := ∀ i, x (i+1) = attempt (x i) (e i)
 -- Weak fairness for requests that are continuously available in a pending state.
 def fair (x : Nat → Cell) (e : Nat → Request) :=
-  ∀ (n : Nat) (r : Request), (∀ j, n ≤ j → (x j).phase ≠ .owned ∧ useful (x j) r) →
+  ∀ (n : Nat) (r : Request), (∀ j, n ≤ j → (x j).phase ≠ .owned ∧ attempt (x j) r ≠ x j) →
     ∃ k, n ≤ k ∧ e k = r
 
-theorem available (s : Cell) (h : s.phase ≠ .owned) : ∃ r, useful s r := by
+theorem available (s : Cell) (h : s.phase ≠ .owned) : ∃ r, attempt s r ≠ s := by
   obtain ⟨t,p⟩ := s
   cases p with
   | owned => contradiction
-  | ready => exact ⟨(t,.start),by simp,by rw [enabled]; exact ⟨rfl,rfl⟩⟩
-  | busy => exact ⟨(t,.commit),by simp,by rw [enabled]; exact ⟨rfl,rfl⟩⟩
-  | stopping => exact ⟨(t,.fence),by simp,by rw [enabled]; exact ⟨rfl,rfl⟩⟩
-  | committed => exact ⟨(t,.resume),by simp,by rw [enabled]; exact ⟨rfl,rfl⟩⟩
-  | revoked => exact ⟨(t,.recover),by simp,by rw [enabled]; exact ⟨rfl,rfl⟩⟩
+  | ready => exact ⟨(t,.start),by simp [attempt,move,edge,terminal]⟩
+  | busy => exact ⟨(t,.commit),by simp [attempt,move,edge,terminal]⟩
+  | stopping => exact ⟨(t,.fence),by simp [attempt,move,edge,terminal]⟩
+  | committed => exact ⟨(t,.resume),by simp [attempt,move,edge,terminal]⟩
+  | revoked => exact ⟨(t,.recover),by simp [attempt,move,edge,terminal]⟩
 
-theorem idle (s : Cell) (r : Request) (h : ¬ useful s r) : attempt s r = s := by
-  obtain ⟨t,a⟩ := r
-  by_cases ma : May s t a
-  · have eq : a = .timeout := Classical.byContradiction fun ne => h ⟨ne,ma⟩
-    have ht := ((enabled _ _ _).mp ma).1
-    subst a; subst t; simp [attempt,move,edge,terminal]
-  · have m : move s t a = none := by
-      cases e : move s t a with
-      | none => rfl
-      | some z => exact False.elim (ma ⟨z,e⟩)
-    simp [attempt,m]
-
-theorem drop (s : Cell) (r : Request) (h : s.phase ≠ .owned) (u : useful s r) :
+theorem drop (s : Cell) (r : Request) (h : s.phase ≠ .owned) (u : attempt s r ≠ s) :
     cost (attempt s r).phase < cost s.phase := by
-  obtain ⟨t,p⟩ := s
-  obtain ⟨v,a⟩ := r
-  obtain ⟨nt,ma⟩ := u
-  obtain ⟨rfl,ok⟩ := (enabled _ _ _).mp ma
-  cases p <;> cases a <;> simp_all [attempt,move,edge,cost]
+  obtain ⟨nt,z,ok⟩ := (attempt_ne_iff s r).mp u
+  simp only [attempt,ok,Option.getD_some,cost,ite_eq_right h]
+  have := rank_le s.phase
+  rcases move_order ok nt with ⟨_,inc⟩ | ⟨_,own⟩
+  · split <;> omega
+  · rw [ite_eq_left own]; omega
+
+theorem law.stay {x e} (step : law x e) (n) (h : (x n).phase ≠ .owned) :
+    cost (x (n+1)).phase ≤ cost (x n).phase := by
+  rw [step]
+  by_cases eq : attempt (x n) (e n) = x n
+  · rw [eq]; exact Nat.le_refl _
+  · exact Nat.le_of_lt (drop _ _ h eq)
 
 theorem recurring (x : Nat → Cell) (e : Nat → Request) (step : law x e) (wf : fair x e) :
     Trace.often (fun n => (x n).phase = .owned) := by
-  apply Trace.progress (fun i => cost (x i).phase) _ (fun i => (x i).phase = .owned ∨ useful (x i) (e i))
-  · intro n h
-    rw [step]
-    by_cases u : useful (x n) (e n)
-    · exact Nat.le_of_lt (drop _ _ h u)
-    · rw [idle _ _ u]; exact Nat.le_refl _
+  apply Trace.progress (fun i => cost (x i).phase) _
+    (fun i => (x i).phase = .owned ∨ x (i+1) ≠ x i) step.stay
   · intro n h u
-    rw [step]
+    rw [step] at u ⊢
     exact drop _ _ h (u.resolve_left h)
   · intro n
     apply Classical.byContradiction
     intro no
-    have z (j : Nat) (l : n ≤ j) : (x j).phase ≠ .owned ∧ ¬ useful (x j) (e j) :=
-      ⟨fun h => no ⟨j,l,.inl h⟩,fun h => no ⟨j,l,.inr h⟩⟩
+    have z (j : Nat) (l : n ≤ j) : (x j).phase ≠ .owned ∧ x (j+1) = x j :=
+      ⟨fun h => no ⟨j,l,.inl h⟩,Classical.byContradiction fun h => no ⟨j,l,.inr h⟩⟩
     have same (j : Nat) (l : n ≤ j) : x j = x n := by
       induction l with
       | refl => rfl
-      | step a ih => rw [step,idle _ _ (z _ a).2,ih]
+      | step a ih => exact (z _ a).2.trans ih
     obtain ⟨r,u⟩ := available _ (z n (Nat.le_refl _)).1
     obtain ⟨k,l,f⟩ := wf n r (fun j b => ⟨(z j b).1,by rw [same j b]; exact u⟩)
-    exact (z k l).2 (by rw [same k l,f]; exact u)
+    exact u (by simpa only [step k,same k l,f] using (z k l).2)
 
 theorem timeoutOnly (t : Ticket) :
     let x : Nat → Cell := fun _ => ⟨t,.busy⟩
     let e : Nat → Request := fun _ => (t,.timeout)
     law x e ∧ ¬ fair x e ∧ ¬ Trace.often (fun n => (x n).phase = .owned) := by
   intro x e
-  refine ⟨?_,?_,?_⟩
-  · intro n; simp [x,e,attempt,move,edge,terminal]
-  · intro wf
-    obtain ⟨_,_,z⟩ := wf 0 (t,.commit) (fun _ _ =>
-      ⟨by simp [x],by simp,by rw [enabled]; exact ⟨rfl,rfl⟩⟩)
-    cases z
-  · intro h
+  have step : law x e := by intro n; simp [x,e,attempt,move,edge,terminal]
+  have stuck : ¬ Trace.often (fun n => (x n).phase = .owned) := by
+    intro h
     obtain ⟨_,_,bad⟩ := h 0
     cases bad
-end Recovery.Progress.Resource
+  exact ⟨step,fun wf => stuck (recurring x e step wf),stuck⟩
 
-namespace Recovery.Progress.Resource
-open Recovery.Authority Recovery.Boundary
 -- Bounded service is an additional quantitative assumption, not weak fairness.
 def bounded (x : Nat → Cell) (e : Nat → Request) (B : Nat) :=
   ∀ n, (x n).phase ≠ .owned →
-    ∃ j, n ≤ j ∧ j < n+B ∧ useful (x j) (e j)
+    ∃ j, n ≤ j ∧ j < n+B ∧ attempt (x j) (e j) ≠ x j
 
 theorem deadline (x : Nat → Cell) (e : Nat → Request) (step : law x e) {B : Nat}
     (wf : bounded x e B) (n : Nat) :
@@ -225,30 +195,22 @@ theorem deadline (x : Nat → Cell) (e : Nat → Request) (step : law x e) {B : 
     induction m generalizing i with
     | zero =>
       have own : (x i).phase = .owned := by
-        cases eq : (x i).phase <;> simp [eq,cost] at r ⊢
+        apply Classical.byContradiction; intro h
+        rw [cost,ite_eq_right h] at r
+        have := rank_le (x i).phase
+        omega
       exact ⟨i,by omega,by omega,own⟩
     | succ m ih =>
-      by_cases done : ∃ k, i ≤ k ∧ k < i+B ∧ (x k).phase = .owned
-      · obtain ⟨k,u,v,w⟩ := done
-        exact ⟨k,u,by rw [Nat.succ_mul]; omega,w⟩
-      have pending (k) (l : i ≤ k) (h : k < i+B) : (x k).phase ≠ .owned :=
-        fun z => done ⟨k,l,h,z⟩
       by_cases own : (x i).phase = .owned
       · exact ⟨i,by omega,by omega,own⟩
       obtain ⟨j,a,b,use⟩ := wf i own
-      have weak (k : Nat) (l : i ≤ k) (h : k ≤ j) : cost (x k).phase ≤ m+1 := by
-        induction l with
-        | refl => exact r
-        | @step t le ih =>
-          have prev := ih (by omega)
-          rw [step]
-          by_cases u : useful (x t) (e t)
-          · exact Nat.le_trans (Nat.le_of_lt (drop _ _ (pending t le (by omega)) u)) prev
-          · rw [idle _ _ u]; exact prev
-      have low := drop _ _ (pending j a b) use
-      have now := weak j a (by omega)
-      obtain ⟨k,l,g,z⟩ := ih (j+1) (by rw [step]; omega)
-      exact ⟨k,by omega,by rw [Nat.succ_mul]; omega,z⟩
+      rw [Nat.succ_mul]
+      rcases Trace.interval (goal := fun k => (x k).phase = .owned)
+          (r := fun k => cost (x k).phase) step.stay a
+          (fun h => by rw [step]; exact drop _ _ h use) with ⟨k,l,u,g⟩ | lower
+      · exact ⟨k,l,by omega,g⟩
+      · obtain ⟨k,l,g,z⟩ := ih (j+1) (by omega)
+        exact ⟨k,by omega,by omega,z⟩
   exact aux 4 n (by cases (x n).phase <;> decide)
 end Recovery.Progress.Resource
 
@@ -343,9 +305,7 @@ theorem perTicket {I : Type} (start finish : I → Nat → Prop)
   apply progress (r i) _ _ _ _ (fair i)
   · intro n h; exact stable i n (Classical.byContradiction h)
   · intro n h; exact step i n (Classical.byContradiction h)
-end Recovery.Progress.Debt
 
-namespace Recovery.Progress.Debt
 -- Both stages are obligations for the same ticket, with the handoff shared.
 theorem stages {I : Type} (start handoff finish : I → Nat → Prop)
     (first : ∀ i, responds (start i) (handoff i))

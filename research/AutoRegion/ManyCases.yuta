@@ -1,0 +1,31 @@
+Spec ManyCases {
+  data Bit { Off; On; }
+  // The recursive row comes first, followed by a nullary and a unary row.
+  data T { Three(T,T,T); Tip; Mark(Bit); }
+  fn flip(x: Bit): Bit { match x { Off => On; On => Off; } }
+  fn change(t: T): T {
+    match t {
+      Three(a,b,c) => Three(change(a),change(b),change(c));
+      Tip => Tip;
+      Mark(x) => Mark(flip(x));
+    }
+  }
+  fn choose(x: Bit,y: Bit,z: Bit): Bit { match x { Off => y; On => z; } }
+  fn fold(t: T): Bit {
+    match t {
+      Three(a,b,c) => choose(fold(a),fold(b),fold(c));
+      Tip => On;
+      Mark(x) => x;
+    }
+  }
+  fn full(t: T): Bit { fold(change(t)) }
+  // Duplicating a recursive result cannot implement the same row law.
+  fn repeat(t: T): T {
+    match t {
+      Three(a,b,c) => Three(repeat(a),repeat(a),repeat(c));
+      Tip => Tip;
+      Mark(x) => Mark(x);
+    }
+  }
+  fn unsafeShape(t: T): Bit { fold(repeat(t)) }
+}

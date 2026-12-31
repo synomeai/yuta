@@ -59,25 +59,21 @@ def localUpdate (h : Heap I S) (i : I) (f : S → Option S) : Option (Heap I S) 
   let y ← f x
   return writeAt h i y
 
+theorem updated {h u : Heap I S} {i : I} {f : S → Option S} :
+    localUpdate h i f = some u ↔ ∃ x, h i = some x ∧ ∃ y, f x = some y ∧ writeAt h i y = u := by
+  simp [localUpdate,Option.bind_eq_some_iff]
+
 theorem frame {h g u : Heap I S} {i : I} {f : S → Option S}
     (ok : localUpdate h i f = some u) (sep : Apart h g) :
     localUpdate (union h g) i f = some (union u g) ∧ Apart u g := by
-  cases a : h i with
-  | none => simp [localUpdate,a] at ok
-  | some x =>
-    cases b : f x with
-    | none => simp [localUpdate,a,b] at ok
-    | some y =>
-      simp [localUpdate,a,b] at ok
-      subst u
-      have eq : writeAt (union h g) i y = union (writeAt h i y) g := by
-        funext j; by_cases e : j = i <;> simp [writeAt,union,e]
-      have r : union h g i = some x := by simp [union,a]
-      refine ⟨by simp [localUpdate,r,b,eq],?_⟩
-      intro j
-      by_cases e : j = i
-      · subst j; exact .inr ((sep i).resolve_left (by simp [a]))
-      · simpa [writeAt,e] using sep j
+  obtain ⟨x,a,y,b,rfl⟩ := updated.mp ok
+  refine ⟨updated.mpr ⟨x,by simp [union,a],y,b,?_⟩,?_⟩
+  · funext j
+    by_cases e : j = i <;> simp [writeAt,union,e]
+  · intro j
+    by_cases e : j = i
+    · subst j; exact .inr ((sep i).resolve_left (by simp [a]))
+    · simpa [writeAt,e] using sep j
 
 -- Changing generation or kind of right cannot make overlapping allocations disjoint.
 def Has (h : Heap I Cell) (i : I) (t : Ticket) (a : Action) :=
@@ -94,8 +90,7 @@ theorem frameTrace {h g : Heap I Cell} {i : I} {s : Cell}
     (atKey : h i = some s) (sep : Apart h g) (rs : List Request) :
     let u := writeAt h i (exec s rs)
     localUpdate (union h g) i (fun x => some (exec x rs)) = some (union u g) ∧ Apart u g :=
-  frame (by simp [localUpdate,atKey]) sep
-
+  frame (updated.mpr ⟨_,atKey,_,rfl,rfl⟩) sep
 
 end Frames.Heap
 
@@ -110,13 +105,6 @@ structure Extension (R : Type) where
   seed : ∀ r, add r empty = some r
   swap : ∀ f g x, (add f x).bind (add g) = (add g x).bind (add f)
 
-structure PCM (R : Type) where
-  unit : R
-  plus : R → R → Option R
-  right : ∀ a, plus a unit = some a
-  comm : ∀ a b, plus a b = plus b a
-  assoc : ∀ a b c, (plus a b).bind (fun x => plus x c) = (plus b c).bind (plus a)
-
 namespace Extension
 variable (e : Extension R)
 
@@ -128,20 +116,22 @@ theorem assoc (a b c : R) :
   rw [show (fun x => e.add x c) = e.add c from funext (fun x => e.comm x c),
     e.swap,e.comm c b]
 
-def algebra : PCM R := ⟨e.empty,e.add,e.seed,e.comm,e.assoc⟩
 end Extension
 
-def PCM.extensions (p : PCM R) : Extension R where
-  empty := p.unit
-  add := p.plus
-  seed := p.right
-  swap f g x := by
-    have h := p.assoc g x f
-    rw [p.comm x f,p.comm g x] at h
-    rw [← h, p.comm x g, show (fun y => p.plus y f) = p.plus f from funext (fun y => p.comm y f)]
-
-theorem roundTrip (e : Extension R) : e.algebra.extensions = e := rfl
-theorem back (p : PCM R) : p.extensions.algebra = p := rfl
+-- For a fixed operation with a right unit, swapping frames is precisely
+-- the pair of partial commutative monoid laws, including failure.
+theorem swap_iff {empty : R} {add : R → R → Option R} (seed : ∀ x, add x empty = some x) :
+    (∀ f g x, (add f x).bind (add g) = (add g x).bind (add f)) ↔
+    (∀ a b, add a b = add b a) ∧
+      ∀ a b c, (add a b).bind (fun x => add x c) = (add b c).bind (add a) := by
+  constructor
+  · intro swap
+    let e : Extension R := ⟨empty,add,seed,swap⟩
+    exact ⟨e.comm,e.assoc⟩
+  · rintro ⟨comm,assoc⟩ f g x
+    have h := assoc g x f
+    rw [comm x f,comm g x] at h
+    rw [← h,comm x g,show (fun y => add y f) = add f from funext (fun y => comm y f)]
 
 -- External extension names need not be states. A commuting family
 -- reaching every state from the empty state fixes the addition uniquely.
@@ -154,13 +144,22 @@ structure Basis (R L : Type) where
 namespace Basis
 variable (b : Basis R L)
 
+def Commutes (f : R → Option R) :=
+  ∀ a x, (b.plug a x).bind f = (f x).bind (b.plug a)
+
+/-- Two operations commuting with every plug agree wherever the basis reaches,
+provided they agree on empty. This includes failure at the empty state. -/
+theorem determined {f g : R → Option R}
+    (l : b.Commutes f) (r : b.Commutes g) (same : f b.empty = g b.empty) (x : R) :
+    f x = g x := by
+  obtain ⟨a,h⟩ := b.cover x
+  have eq : (b.plug a b.empty).bind f = (b.plug a b.empty).bind g := by
+    rw [l a b.empty,r a b.empty,same]
+  simpa only [h,Option.bind_some] using eq
+
 theorem unique {a c : L} (same : b.plug a b.empty = b.plug c b.empty) :
-    b.plug a = b.plug c := by
-  funext x
-  obtain ⟨d,h⟩ := b.cover x
-  have k : (b.plug d b.empty).bind (b.plug a) = (b.plug d b.empty).bind (b.plug c) := by
-    rw [b.swap d a,b.swap d c,same]
-  simpa [h] using k
+    b.plug a = b.plug c :=
+  funext (b.determined (fun d => b.swap d a) (fun d => b.swap d c) same)
 
 noncomputable def extensions : Extension R where
   empty := b.empty
@@ -174,11 +173,10 @@ theorem forced {a : L} {x : R} (h : b.plug a b.empty = some x) :
 
 -- Every operation commuting strictly with all extensions is determined
 -- by its action on empty. A read requiring ownership cannot be such an operation.
-theorem strict (f : R → Option R)
-    (law : ∀ a x, (b.plug a x).bind f = (f x).bind (b.plug a))
-    (h : f b.empty = none) (x : R) : f x = none := by
-  obtain ⟨a,k⟩ := b.cover x
-  simpa [k,h] using law a b.empty
+theorem strict (f : R → Option R) (law : b.Commutes f)
+    (h : f b.empty = none) (x : R) : f x = none :=
+  b.determined (g := fun _ => none) law
+    (fun a y => by cases b.plug a y <;> rfl) h x
 end Basis
 
 -- A label may include both command and public reply.
@@ -203,18 +201,6 @@ theorem regroup (e : Extension R) (g f x v : R) :
     (∃ k, e.add g f = some k ∧ e.add k x = some v) := by
   simpa only [Option.bind_eq_some_iff,eq_iff_iff] using
     (congrArg (fun q => q = some v) (e.assoc g f x).symm)
-
-theorem greatest (e : Extension R) : Local e (fun x (_ : L) y => Safe e x y) := by
-  intro x a y f z h j
-  obtain ⟨w,k⟩ := h j
-  refine ⟨w,k,?_⟩
-  intro g v l
-  obtain ⟨u,d,b⟩ := (regroup e g f x v).mp ⟨z,j,l⟩
-  obtain ⟨r,m⟩ := h b
-  obtain ⟨w',k',l'⟩ := (regroup e g f y r).mpr ⟨u,d,m⟩
-  rw [k] at k'
-  cases k'
-  exact ⟨r,l'⟩
 
 -- Smallest local relation containing a given set of elementary rules.
 def lift (e : Extension R) (p : Step R L) : Step R L := fun z a w =>
@@ -244,6 +230,21 @@ theorem liftLocal {e : Extension R} {p : Step R L}
   cases k'
   exact ⟨r,l',x,y,u,b,i,m⟩
 
+/-- Locality separates availability of the result under each frame from
+closure under applying the same frame on both sides of a step. -/
+theorem local_iff {e : Extension R} {p : Step R L} :
+    Local e p ↔ (∀ ⦃x a y⦄, p x a y → Safe e x y) ∧
+      ∀ ⦃x a y⦄, lift e p x a y → p x a y := by
+  refine ⟨fun h => ⟨fun _ _ _ b => necessary h b,fun _ _ _ b => least h (fun _ _ _ => id) b⟩,?_⟩
+  rintro ⟨safe,closed⟩ x a y f z b j
+  obtain ⟨w,k⟩ := safe b j
+  exact ⟨w,k,closed ⟨x,y,f,b,j,k⟩⟩
+
+theorem greatest (e : Extension R) : Local e (fun x (_ : L) y => Safe e x y) := by
+  refine local_iff.mpr ⟨fun _ _ _ h => h,?_⟩
+  intro _ _ _ h
+  exact necessary (liftLocal (fun _ _ _ s => s)) h
+
 -- Reply-labelled transitions on disjoint parts commute, with the same
 -- local replies. Their two global event sequences need not be equal.
 theorem square {e : Extension R} {p : Step R L} (h : Local e p)
@@ -254,10 +255,7 @@ theorem square {e : Extension R} {p : Step R L} (h : Local e p)
   obtain ⟨k,jk,rk⟩ := h r j
   obtain ⟨w,jw,rw'⟩ := h r ji
   rw [e.comm] at jk jw
-  obtain ⟨w',jw',lw⟩ := h l jk
-  rw [jw] at jw'
-  cases jw'
-  exact ⟨i,k,w,li,rw',rk,lw,jw⟩
+  exact ⟨i,k,w,li,rw',rk,(local_iff.mp h).2 ⟨x,y,v,l,jk,jw⟩,jw⟩
 
 def Determinate (p : Step R L) := ∀ ⦃x a y z⦄, p x a y → p x a z → y = z
 
@@ -282,16 +280,16 @@ theorem merged {a b c : Heap I S} : merge a b = some c ↔ Join a b c := by
   classical
   by_cases h : Apart a b <;> simp [merge,Join,h,eq_comm]
 
-noncomputable def heaps (I S : Type) : PCM (Heap I S) where
-  unit := fun _ => none
-  plus := merge
-  right x := merged.mpr (comm (Heap.unit x))
-  comm a b := by
+noncomputable def heaps (I S : Type) : Extension (Heap I S) := by
+  have seed : ∀ x : Heap I S, merge x (fun _ => none) = some x :=
+    fun x => merged.mpr (comm (Heap.unit x))
+  refine ⟨_,merge,seed,(swap_iff seed).mpr ⟨?_,?_⟩⟩
+  · intro a b
     apply Option.ext
     intro c
     simp only [merged]
     exact ⟨comm,comm⟩
-  assoc a b c := by
+  · intro a b c
     apply Option.ext
     intro z
     simp only [Option.bind_eq_some_iff,merged]
@@ -304,7 +302,7 @@ noncomputable def heaps (I S : Type) : PCM (Heap I S) where
       exact ⟨_,comm k,comm m⟩
 
 theorem existing [DecidableEq I] (f : S → L → Option S) (i : I) :
-    Local (heaps I S).extensions (fun x a y =>
+    Local (heaps I S) (fun x a y =>
       localUpdate x i (fun s => f s a) = some y) := by
   intro x a y g z ok j
   obtain ⟨d,rfl⟩ := comm (merged.mp j)
@@ -315,38 +313,35 @@ variable [DecidableEq I]
 
 def single (i : I) (x : S) : Heap I S := writeAt (fun _ => none) i x
 
+theorem updateSingle {i : I} {f : S → Option S} {x y} (ok : f x = some y) :
+    localUpdate (single i x) i f = some (single i y) := by
+  refine updated.mpr ⟨x,by simp [single,writeAt],y,ok,?_⟩
+  funext j
+  by_cases e : j = i <;> simp [single,writeAt,e]
+
 def rule (f : S → L → Option S) (i : I) : Step (Heap I S) L :=
   fun h a k => ∃ x y, h = single i x ∧ k = single i y ∧ f x a = some y
 
 -- Recover the existing implementation *exactly* from one-cell rules,
 -- even with an infinite key space. The frame can be arbitrary.
 theorem reconstruct (f : S → L → Option S) (i : I) (h : Heap I S) (a : L) (k : Heap I S) :
-    lift (heaps I S).extensions (rule f i) h a k ↔
+    lift (heaps I S) (rule f i) h a k ↔
     localUpdate h i (fun s => f s a) = some k := by
   constructor
   · apply least (existing f i)
     rintro _ l _ ⟨x,y,rfl,rfl,b⟩
-    simp [localUpdate,single,writeAt,b]
-    funext j
-    by_cases e : j = i <;> simp [writeAt,e]
+    exact updateSingle b
   · intro ok
-    cases x : h i with
-    | none => simp [localUpdate,x] at ok
-    | some s =>
-      cases y : f s a with
-      | none => simp [localUpdate,x,y] at ok
-      | some t =>
-        simp [localUpdate,x,y] at ok
-        subst k
-        let g : Heap I S := fun j => if j = i then none else h j
-        have sep (v : S) : Apart g (single i v) := by
-          intro j
-          by_cases e : j = i <;> simp [g,single,writeAt,e]
-        refine ⟨_,_,g,⟨s,t,rfl,rfl,y⟩,merged.mpr ⟨sep s,?_⟩,merged.mpr ⟨sep t,?_⟩⟩
-        · funext j
-          by_cases e : j = i <;> simp [union,g,single,writeAt,e,x]
-        · funext j
-          by_cases e : j = i <;> simp [union,g,single,writeAt,e]
+    obtain ⟨s,x,t,y,rfl⟩ := updated.mp ok
+    let g : Heap I S := fun j => if j = i then none else h j
+    have split (v : S) : Join g (single i v) (writeAt h i v) := by
+      constructor
+      · intro j; by_cases e : j = i <;> simp [g,single,writeAt,e]
+      · funext j; by_cases e : j = i <;> simp [union,g,single,writeAt,e]
+    refine ⟨_,_,g,⟨s,t,rfl,rfl,y⟩,merged.mpr ?_,merged.mpr (split t)⟩
+    have same : writeAt h i s = h := by
+      funext j; by_cases e : j = i <;> simp [writeAt,e,x]
+    exact same ▸ split s
 
 end Heap
 end Frames

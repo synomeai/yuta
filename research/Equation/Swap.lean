@@ -2,26 +2,26 @@ import Yuta.Surface.Reread
 
 /-! Replace one expanded body, preserving the source, type, environment and all
 other declarations. Compute the two closed applications in UK2 independently. -/
-open Surface UK2 UK2.Expr
+open Surface Yuta.Term Yuta.Term.Expr
 namespace Swap
 
-def readSource (s : String) := IO.ofExcept (parse "swap" ("Library M { data N { Z; S(N); } " ++ s ++ " }"))
+def readSource (s : String) := IO.ofExcept (parse "swap" ("Spec M { data N { Z; S(N); } " ++ s ++ " }"))
 
-def load (s : String) : IO (List Module × Built) := do
+def load (s : String) : IO (List Surface.Spec × World) := do
   let ms ← readSource s
   let b ← IO.ofExcept (build ms)
   IO.ofExcept (Reread.everything ms b)
   return (ms,b)
 
-def term (b : Built) : IO Expr := do
-  let some t := b.world.defs.lookup "M.test" | throw (IO.userError "missing test")
+def term (b : World) : IO Expr := do
+  let some t := b.core.defs.lookup "M.test" | throw (IO.userError "missing test")
   return t
 
-def replaceBody (b : Built) (t : Expr) : Built :=
-  {b with world := {b.world with defs := b.world.defs.map fun (k,u) => (k,if k == "M.test" then t else u)}}
+def replaceBody (b : World) (t : Expr) : World :=
+  {b with defs := b.defs.map fun (k,u) => (k,if k == "M.test" then t else u)}
 
-def result (b : Built) (args : List String) : IO Expr := do
-  let w := b.world
+def result (b : World) (args : List String) : IO Expr := do
+  let w := b.core
   let some (e : FnEntry) := w.fns.lookup "M.test" | throw (IO.userError "entry")
   let .done f := e.state | throw (IO.userError "type")
   let t ← term b
@@ -41,7 +41,7 @@ def trial (label sig l r : String) (args : List String) (diff := true) : IO Unit
   let x ← result b args
   let y ← result alt args
   let verdict := Reread.everything ms alt
-  IO.println s!"{label}: {b.world.print [] x} / {b.world.print [] y}, changed term={(← term b) != (← term donor)}, accepted={verdict.isOk}"
+  IO.println s!"{label}: {b.core.print [] x} / {b.core.print [] y}, changed term={(← term b) != (← term donor)}, accepted={verdict.isOk}"
   unless (x != y) == diff && (!diff || !verdict.isOk) do throw (IO.userError label)
 
 def hints : IO Unit := do
@@ -53,11 +53,11 @@ def hints : IO Unit := do
   let x ← result b args
   let y ← result alt args
   unless x != y do throw (IO.userError "bad hint witness")
-  IO.println s!"hint witness: {b.world.print [] x} / {b.world.print [] y}"
-  let [h] := b.world.hints | throw (IO.userError "expected one hint")
-  let [u] := other.world.hints | throw (IO.userError "expected one alternative")
+  IO.println s!"hint witness: {b.core.print [] x} / {b.core.print [] y}"
+  let [h] := b.core.hints | throw (IO.userError "expected one hint")
+  let [u] := other.hints | throw (IO.userError "expected one alternative")
   let test := fun (name : String) (hs : Reread.Hints) (expected : Bool) => do
-    let tables := {Reread.Tables.ofBuilt b with linked := hs}
+    let tables := {Reread.Tables.ofWorld b with linked := hs}
     let original := Reread.everythingWith tables ms b
     let changed := Reread.everythingWith tables ms alt
     IO.println s!"hint {name}: original={original.isOk}, swapped={changed.isOk}"
@@ -84,8 +84,8 @@ def impossible : IO Unit := do
   for bad in ["match e { }","match a { S(k) => match e { }; }",
               "match a { S(k) => match e { }; Z => match e { }; }"] do
     let parsed ← readSource (sig ++ "{ " ++ bad ++ " }")
-    if (Reread.compare parsed b.world).isOk then throw (IO.userError bad)
-  IO.ofExcept (Reread.compare ms b.world)
+    if (Reread.compare parsed b.core).isOk then throw (IO.userError bad)
+  IO.ofExcept (Reread.compare ms b.core)
   IO.println "reachable empty: 3 rejected"
   for (name,ty,es) in [
       ("self","a:N,e:a == S(a)",["e"]),
@@ -101,7 +101,7 @@ def impossible : IO Unit := do
 -- Type directly, separately from the closed, kernel-checked trials.
 def typeEquality : IO Unit := do
   let (ms,b) ← load "data B { T; F; } fn on: B { T } fn test: N { Z }"
-  let ((k,_),w) ← IO.ofExcept (b.world.step (eqFamily (.univ 0)))
+  let ((k,_),w) ← IO.ofExcept (b.core.step (eqFamily (.univ 0)))
   let n := Expr.fam "M.N" []
   let a := Expr.fam "M.B" []
   let ty := Expr.fam k [a,a]

@@ -1,5 +1,5 @@
 // What follows from the sets, for every parser that chooses a way by the next token.
-Library Lookahead {
+Spec Lookahead {
   use Grammar;
   use Sets;
   fn first(ts: Tokens): Kind { match ts { End => end; Next(t, r) => kind(t); } }

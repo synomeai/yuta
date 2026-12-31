@@ -1,11 +1,11 @@
-import Yuta.Kernel.UK3.Action
+import Yuta.Kernel.SubstitutionAction
 
 namespace Yuta.Primitive
-open UK2 UK3
+open Yuta.Term Yuta.Metatheory
 
 /-- The binding arity of each argument determines how to descend.
 Only weakening is needed to extend an assignment under a binder. -/
-def layer (f : UK3.Sub → Expr → Expr) (s : UK3.Sub) : Expr → Expr
+def layer (f : Yuta.Metatheory.Sub → Expr → Expr) (s : Yuta.Metatheory.Sub) : Expr → Expr
   | .var i => s i
   | .univ l => .univ l
   | .global n => .global n
@@ -19,10 +19,10 @@ def layer (f : UK3.Sub → Expr → Expr) (s : UK3.Sub) : Expr → Expr
   | .intro n j xs => .intro n j (xs.map (f s))
   | .elim n p m bs x => .elim n p (f s m) (bs.map (f s)) (f s x)
 
-theorem fixed (s : UK3.Sub) (t : Expr) : run s t = layer run s t := by
+theorem fixed (s : Yuta.Metatheory.Sub) (t : Expr) : run s t = layer run s t := by
   cases t <;> simp [layer]
 
-theorem forced (f : UK3.Sub → Expr → Expr)
+theorem forced (f : Yuta.Metatheory.Sub → Expr → Expr)
     (law : ∀ s t, f s t = layer f s t) : f = run := by
   funext s t
   induction t using Expr.rec
@@ -32,7 +32,7 @@ theorem forced (f : UK3.Sub → Expr → Expr)
   | _ => rw [law,fixed]; clear law; simp only [layer, *]
 
 /-- The identity and composition laws alone leave the action unspecified. -/
-def inert (_ : UK3.Sub) (t : Expr) := t
+def inert (_ : Yuta.Metatheory.Sub) (t : Expr) := t
 
 theorem loose :
     inert Expr.var = id ∧
@@ -44,7 +44,7 @@ theorem loose :
   cases p
 
 /-- A stronger countermodel fixes variables, but treats applications as opaque. -/
-def opaqueApp (s : UK3.Sub) (t : Expr) := match t with
+def opaqueApp (s : Yuta.Metatheory.Sub) (t : Expr) := match t with
   | .var i => s i
   | x => x
 

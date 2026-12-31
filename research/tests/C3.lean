@@ -7,20 +7,20 @@ def trial (s : String) (q : Call) (depth := 100) : Err Bool := do
   let a ← parse "C3" s
   let r ← Yuta.Computation.C3.check a q depth
   let b ← accept a
-  let orig ← b.world.env.kernel.observe q.term
+  let orig ← b.core.env.kernel.observe q.term
   return orig.val == r.val
 
 def lambda := (waiting.dropEnd 1).toString ++ " fn one: N { S(Z) } }"
 def higher := (outside.dropEnd 1).toString ++ " fn two: N { S(S(Z)) } }"
-def number := "Library M { data N { 0; S(N) = 1; } fn main: N { 1 } }"
-def pairs := "Library M { data N { Z; S(N); } fn both: (N, N) { (S(Z),Z) } }"
+def number := "Spec M { data N { 0; S(N) = 1; } fn main: N { 1 } }"
+def pairs := "Spec M { data N { Z; S(N); } fn both: (N, N) { (S(Z),Z) } }"
 def cases3 : List (String × Call) :=
   [(lambda,⟨"M","use_",["one"]⟩),(injected "",⟨"M","one",[]⟩),
    (small,⟨"M","add",["two","lengths"]⟩),(number,⟨"M","main",[]⟩),
    (higher,⟨"M","after",["two"]⟩),(pairs,⟨"M","both",[]⟩),
-   (dependent,⟨"M","main",[]⟩)] ++ [byNumber,byLibrary,byItself].map (·,⟨"C","main",[]⟩)
+   (dependent,⟨"M","main",[]⟩)] ++ [byNumber,bySpec,byItself].map (·,⟨"C","main",[]⟩)
 #guard cases3.length == 10 && cases3.all fun (s,q) => (trial s q).toOption == some true
-def higherArg := "Library M { data N { Z; S(N); }
+def higherArg := "Spec M { data N { Z; S(N); }
  fn identity(x: N): N { x }
  fn force(f: (n: N) -> N): N { f(Z) }
  fn good: N { force(identity) } }"
@@ -44,7 +44,7 @@ def lost : Err Bool := do
 #guard (trial lambda ⟨"M","use_",["one"]⟩ 0).isOk == false
 #guard (trial small ⟨"M","absent",[]⟩).isOk == false
 #guard (trial small ⟨"M","zero",["two"]⟩).isOk == false
-#guard (trial "Library M { data N { Z; } fn bad: N { missing } }" ⟨"M","bad",[]⟩).isOk == false
+#guard (trial "Spec M { data N { Z; } fn bad: N { missing } }" ⟨"M","bad",[]⟩).isOk == false
 
 #eval show IO Unit from do
   let mut count := 0
@@ -57,7 +57,7 @@ def lost : Err Bool := do
         unless !f.law && f.body.isSome && f.params.isEmpty && f.tparams.isEmpty do continue
         let q : Call := ⟨m.name,f.name,[]⟩
         let r ← IO.ofExcept (Yuta.Computation.C3.check a q 100)
-        let answer ← IO.ofExcept (b.world.env.kernel.observe q.term)
+        let answer ← IO.ofExcept (b.core.env.kernel.observe q.term)
         unless answer.val == r.val do throw (.userError f.name)
         count := count + 1
   unless count == 6 do throw (.userError s!"unexpected coverage: {count}")
@@ -69,9 +69,9 @@ def altered : Err Bool := do
   let a ← parse "C3" (injected "")
   let b ← accept a
   let q : Call := ⟨"M","one",[]⟩
-  let some A := q.type? b.world | throw "type"
-  let r ← b.world.env.kernel.answer q.term
-  let agrees := fun v => (readData b.world v r (Yuta.Computation.placed (D b.world) A)).isSome
+  let some A := q.type? b.core | throw "type"
+  let r ← b.core.env.kernel.answer q.term
+  let agrees := fun v => (readData b.core v r (Yuta.Computation.placed (D b.core) A)).isSome
   return agrees (.con "S" [.con "Z" []]) && !agrees (.con "Z" [.con "Z" []]) &&
     !agrees (.con "S" []) && !agrees (.con "S" [.con "S" []])
 #guard altered.toOption == some true

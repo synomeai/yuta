@@ -2,10 +2,10 @@ import Tests.SourceSearch
 
 /- Run with "source" to check generated programs. Otherwise compare all three
    searches on open terms, including deliberately small bounds. -/
-open UK2 UK3.Names Tests.SourceSearch
+open Yuta.Term Yuta.Metatheory.Names Tests.SourceSearch
 
 def tree : Expr := .fam "T" []
-def lam (t : Expr) : Expr := .lam .many (.pass .reuse) tree t
+def lam (t : Expr) : Expr := .lam .many (.reuse) tree t
 def repeatTerm (n : Nat) (f : Expr → Expr) (x : Expr) :=
   (List.range n).foldl (fun x _ => f x) x
 

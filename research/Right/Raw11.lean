@@ -1,30 +1,30 @@
 import research.Right.Typed11
-import Yuta.Kernel.Parameters.Infer
-import Yuta.Kernel.UK3.SigAction
+import Yuta.Kernel.ColumnCheck
+import Yuta.Kernel.SigAction
 
 namespace Right.Raw11
-open Surface UK2 UK3
-open _root_.Param (Types Column TypeOf)
+open Surface Yuta.Term Yuta.Metatheory
+open _root_.Yuta.Typing (Types Column TypeOf)
 
 def col (d : Kernel) : Column := {sig := d.fams.sig}
 theorem ready (d : Kernel) : (col d).Ready :=
   ⟨d.log.tabled.table.2.ready,fun _ _ h => (by cases h),fun k _ => by
     change d.fams.sig.hole? k = none
-    rw [Param.Sig.hole?,d.log.tabled.none]; rfl⟩
+    rw [Yuta.Typing.Sig.hole?,d.log.tabled.none]; rfl⟩
 
-def raw (d : Kernel) (t : Expr) := UK3.run d.module.scope.sub (d.entry t)
+def raw (d : Kernel) (t : Expr) := Yuta.Metatheory.run d.module.scope.sub (d.entry t)
 
 def walks (d : Kernel) (t a : Expr) : Decidable
     (TypeOf d.fams.sig d.module.scope.ctx a ∧ Types d.fams.sig d.module.scope.ctx t a) := by
   let w := d.module.known.formed
   let ok := ready d
-  let A := Param.walk ok w a
-  let T := Param.walk ok w t
+  let A := Yuta.Typing.Column.check ok w a
+  let T := Yuta.Typing.Column.check ok w t
   have hA : A.out = a := A.eq.trans (SigMap.actId a)
   have hT : T.out = t := T.eq.trans (SigMap.actId t)
   rw [← hA,← hT]
   exact match A.sort ok.sig w with
-    | .yes l j => match Param.against ok.sig w ⟨l,j⟩ T.ans with
+    | .yes l j => match Yuta.Typing.against ok.sig w ⟨l,j⟩ T.ans with
       | .isTrue h => .isTrue ⟨⟨l,j⟩,h⟩
       | .isFalse h => .isFalse (fun p => h p.2)
     | .no h => .isFalse (fun p => h p.1)

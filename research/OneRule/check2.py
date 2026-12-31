@@ -11,4 +11,4 @@ if __name__ == "__main__":
     with TemporaryDirectory(dir=work) as tmp:
         env["TMPDIR"] = tmp
         run([sys.executable, "-B", HERE / "search2.py"]).check_returncode()
-        run(["lean", "-j2", "-M1600", HERE / "Counterexample2.lean"]).check_returncode()
+        run(["lake", "build", "research.OneRule.Counterexample2"]).check_returncode()

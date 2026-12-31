@@ -1,17 +1,18 @@
+import Yuta.Surface.Observation
 import Tests.SourceProof.Approval
 import Yuta.Surface.Witness
 import Tests.SourceProof.Translation
-import Yuta.Kernel.OneContext.Runs
+import Yuta.Kernel.Runs
 
 /-! A sufficient fragment for semantic evidence, separate from operational
 approval. Constructor identity comes from the checked table, not its tag alone. -/
 namespace Surface
-open UK2 UK3 UK25
+open Yuta.Term Yuta.Metatheory Yuta.Observation
 
 namespace Meaning
 open Translation
 
-variable (own all : List Module) (n : Nat) (w : World)
+variable (own all : List Spec) (n : Nat) (w : World)
 
 /-- Simple evidence for closed nullary data constructors, products and
 equations on data and functions acting as the identity on a data type. No rereading hypothesis. -/
@@ -65,10 +66,10 @@ theorem Witness.sound {a v t} (h : Witness own all w a v t)
 
 /-- The per-declaration evidence is independent of the logical relation
 chosen to interpret the data declarations. -/
-def Supported (m : Module) (d : FnDecl) (args : List Ty) (t : Expr) :=
+def Supported (m : Spec) (d : FnDecl) (args : List Ty) (t : Expr) :=
   ∃ v, Runs all m.name [] (.name d.pos d.name []) v ∧ Witness own all w (stated all n m d args) v t
 
-theorem faithful_of_supported (more : List Module) (made : Module → FnDecl → List Ty → Expr → Prop)
+theorem faithful_of_supported (more : List Spec) (made : Spec → FnDecl → List Ty → Expr → Prop)
     (cover : ∀ m ∈ own, ∀ d, .fn d ∈ m.items → d.body.isSome = true →
       ∀ args t, made m d args t → Supported own (own ++ more) n w m d args t) :
     (target w).Faithful own more n made := by
@@ -79,38 +80,37 @@ theorem faithful_of_supported (more : List Module) (made : Module → FnDecl →
 open YutaUsage
 
 /-- Quantifying over the spelling and position also covers local shadowing. -/
-theorem apply_identity (all : List Module) (home name : String) (p : Pos) (v : Val) :
+theorem apply_identity (all : List Spec) (home name : String) (p : Pos) (v : Val) :
     applyAt all 2 (.fn home [] [name] (.name p name [])) [v] = some v := by
   simp [applyAt,evalAt,local_,List.lookup]
 
 theorem identity_witness (home name m x : String)
-    (args : List Ty) (ix : List Comp) (p : Pos) (k : Calls) (mode : Mode) (a : Expr) :
+    (args : List Ty) (ix : List Comp) (p : Pos) (k : Calls) (mode : Grant) (a : Expr) :
     Witness own all w (.pi (.data m x args ix) (fun _ => .data m x args ix))
       (.fn home [] [name] (.name p name [])) (.lam k mode a (.var 0)) := by
   apply Witness.identity
   · exact fun v => ⟨2,apply_identity all home name p v⟩
   · intro u
-    have h : Star (.app (.lam k mode a (.var 0)) u) (UK2.subst [u] (.var 0)) :=
+    have h : Star (.app (.lam k mode a (.var 0)) u) (Yuta.Term.subst [u] (.var 0)) :=
       .cons (.beta (.same _) (.same _)) .refl
-    simpa [UK2.subst,UK2.mapVars,lift_zero] using h
+    simpa [Yuta.Term.subst,Yuta.Term.mapVars,lift_zero] using h
 
 theorem dead_fields {k : String} : ∀ {fs : List Field} {xs : List Expr}, (∀ f ∈ fs, (f.binding k).mode.live = false) →
-    UK25.retained ((fs.zip xs).map fun (b,x) => ((b.binding k).mode,x)) = []
-  | [],_,_ => by simp [UK25.retained]
-  | _::_,[],_ => by simp [UK25.retained]
+    Yuta.Observation.retained ((fs.zip xs).map fun (b,x) => ((b.binding k).mode,x)) = []
+  | [],_,_ => by simp [Yuta.Observation.retained]
+  | _::_,[],_ => by simp [Yuta.Observation.retained]
   | f::fs,x::xs,h => by
     have ih := dead_fields (xs := xs) fun g m => h g (List.mem_cons_of_mem _ m)
     have a := h f (List.mem_cons_self ..)
-    simp only [UK25.retained,List.zip_cons_cons,List.map_cons,List.flatMap_cons] at ih ⊢
+    simp only [Yuta.Observation.retained,List.zip_cons_cons,List.map_cons,List.flatMap_cons] at ih ⊢
     rw [ih]
-    simp [UK25.visible,a]
+    simp [Yuta.Observation.visible,a]
 
 /-- A nullary constructor certified from the source has the same family
 and tag in the actual machine observation. The table must contain the
 corresponding row, with nothing in it that is there at run time. No claim
 about the printed spelling. -/
 theorem leaf_to_machine {m x : String} {src r : Expr} {v : Val}
-    (whole : OneContext.Whole w.env.kernel.module.items)
     (e : Witness own all w (.data m x [] []) v (w.env.kernel.module.scope.at_ (w.env.kernel.entry src)))
     (obs : w.env.kernel.Observed src r)
     (rows : ∀ c k j ps, v = .con c [] → ctorAt w k j m x c ps →
@@ -125,17 +125,15 @@ theorem leaf_to_machine {m x : String} {src r : Expr} {v : Val}
     obtain ⟨k,j,ps,at_,path⟩ := made
     obtain ⟨f,row,hf,hr,len,dead⟩ := rows _ k j _ rfl at_
     obtain ⟨answer,z,b,load,view,proj⟩ := obs
-    simp only [Kernel.answer,Machine.answer] at answer
-    rw [w.env.kernel.module.eq] at path
-    obtain ⟨p,settled⟩ := Machine.answerSound whole answer
+    obtain ⟨p,settled⟩ := Compute.correct answer
     obtain ⟨u,a,q⟩ := path
     obtain ⟨xs,eq,size,_⟩ := Machine.introParts (q.trans (Machine.meets a p settled))
     subst r
     refine ⟨_,k,j,_,z,rfl,at_,load,?_⟩
     have size : xs.length = ps.length := size.trans (congrArg List.length (List.append_nil (α := Expr) ps))
-    have shown : UK25.payload w.env.kernel.families limit (.intro k j xs) = .ok (.node k j []) := by
+    have shown : Yuta.Observation.payload w.env.kernel.families limit (.intro k j xs) = .ok (.node k j []) := by
       have next : limit = (limit - 1) + 1 := by decide
-      rw [next,UK25.payload]
+      rw [next,Yuta.Observation.payload]
       have bindOK {α β : Type} (a : α) (k : α → E β) : (Except.ok a >>= k) = k a := rfl
       have same : row.fields.length = xs.length := len.trans size.symm
       simp [hf,hr,same,dead_fields dead,bindOK]
@@ -144,6 +142,21 @@ theorem leaf_to_machine {m x : String} {src r : Expr} {v : Val}
   | _ => cases ty
 
 end Meaning
+
+/-- Two aliases of the same family differ only in their open parameter.
+Reading them back must also distinguish those parameters under a binder. -/
+private def readOpenAliases : Option Bool := do
+  let d ← (default : Kernel).push (.const "A" ⟨.index,.univ 0⟩ none)
+  let d ← d.push (.const "B" ⟨.index,.univ 0⟩ none)
+  let shape : String → Family := fun k => ⟨[],[⟨[.stored ⟨.index,.global k⟩],[]⟩]⟩
+  let d ← d.push (.data "P" false false (shape "A") none)
+  let f ← d.needs.get? "P"
+  let d ← d.alias "Q" false (shape "B") ⟨f.name,[.global "B"],⟨d.fams,d.log⟩⟩
+  let t := Expr.pi .many .index (.fam "P" []) (.fam "Q" [])
+  let u ← (d.answer t).toOption
+  return (d.read u).toOption == some t
+#guard readOpenAliases == some true
+
 end Surface
 
 #print axioms Surface.Meaning.faithful_of_supported

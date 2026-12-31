@@ -1,7 +1,7 @@
 import Yuta.Surface.Sample
-import Yuta.Kernel.OneContext.Runs
+import Yuta.Kernel.Runs
 
-open UK2 UK2.Expr UK3 Surface
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory Surface
 namespace Evidence
 
 abbrev Facts := List (Nat × Expr)
@@ -63,7 +63,7 @@ theorem forcedComputed (xs : List Expr) (r i : Expr) (a : Facts)
     (h : compute (subst xs r) = .ok i)
     (prior : ∀ p ∈ a, Star (subst xs (.var p.1)) p.2) :
     ∃ out, forced r i a = some out ∧ ∀ p ∈ out, Star (subst xs (.var p.1)) p.2 := by
-  obtain ⟨out,e,ok⟩ := forcedAdds xs r i a (UK3.Compute.star h)
+  obtain ⟨out,e,ok⟩ := forcedAdds xs r i a (Yuta.Metatheory.Compute.star h)
   exact ⟨out,e,fun p m => (ok p m).elim (prior p) id⟩
 
 -- An arbitrary initial table can already contradict the requested substitution.

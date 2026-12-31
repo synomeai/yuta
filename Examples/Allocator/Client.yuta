@@ -1,6 +1,6 @@
 // Only the public contract and its consequences. A scope may nest further
 // requests; if its own allocation fails it skips the body.
-Library Client {
+Spec Client {
   use Allocator;
   use Laws;
   data Jobs { Stop; Then(Jobs, Jobs); Scope(N, Jobs); }

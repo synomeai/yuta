@@ -1,4 +1,4 @@
-import research.ContextExchange.Regulated
+import research.ContextExchange.Fibres
 
 /-! One operation on an indexed value and a second abstract carrier.
 Each base has a usage contract, shared by its children. -/
@@ -9,7 +9,7 @@ structure Family where
   Base : Type
   Child : Base → Type
   Key : Type
-  mode : Base → Mode
+  mode : Base → Grant
   see : ∀ x, Child x → Key → Bool
 
 inductive Port where | base | child | key | result
@@ -45,79 +45,55 @@ def world : World R where
   forget := project A
   permits := permit A
 
-def Condition :=
-  ∃ g : A.Key → B.Key, ∀ x, ∃ y,
-    (∀ u, Fits (B.mode y) u → Fits (A.mode x) u) ∧
-    ∀ p : A.Child x, ∃ q : B.Child y, ∀ k, A.see x p k = B.see y q (g k)
-
 def args (x : A.Base) (p : A.Child x) (k : A.Key) : ∀ j, X A (ports j) :=
   fun j => if h : j = 0 then by rw [h]; exact ⟨x,p⟩
     else by unfold ports; rw [ite_eq_right h]; exact k
 
-theorem necessary (h : Migrate (world A) (world B)) : Condition A B := by
-  obtain ⟨f,law,P,c,ok⟩ := h
-  refine ⟨f Port.key,fun x => ⟨f Port.base x,law.budget Port.base x,?_⟩⟩
-  intro p
-  have e : (f Port.child ⟨x,p⟩ : Sigma B.Child).1 = (f Port.base x : B.Base) :=
-    law.square Wire.parent ⟨x,p⟩
-  rw [← e]
-  refine ⟨(f Port.child ⟨x,p⟩).2,fun k => ?_⟩
-  let a := args A x p k
-  have r : ∀ j, P ⟨ports j,a j,f (ports j) (a j)⟩ := fun j => c (Layer.input (M := (world A).toModel) (N := (world B).toModel) (a := diag (world A).toModel) (b := f) (P := P) (i := ports j) (a j))
-  have fact := c (Layer.call (M := (world A).toModel) (N := (world B).toModel)
-    (a := diag (world A).toModel) (b := f) (P := P) (d := ports) (i := Port.result)
-    Op.see a (fun j => f (ports j) (a j)) r)
-  exact ok _ fact
-
-theorem sufficient (h : Condition A B) : Migrate (world A) (world B) := by
-  obtain ⟨g,h⟩ := h
-  let b (x : A.Base) := Classical.choose (h x)
-  have pay (x : A.Base) : ∀ u, Fits (B.mode (b x)) u → Fits (A.mode x) u :=
-    (Classical.choose_spec (h x)).1
-  have v (x : A.Base) (p : A.Child x) : ∃ q : B.Child (b x), ∀ k,
-      A.see x p k = B.see (b x) q (g k) := (Classical.choose_spec (h x)).2 p
-  let f : ∀ i, X A i → X B i
-    | .base,x => b x
-    | .child,p => ⟨b p.1,Classical.choose (v p.1 p.2)⟩
-    | .key,k => g k
-    | .result,x => x
-  refine ⟨f,⟨?_,?_⟩,(fun r => f r.1 r.2.1 = r.2.2),?_,?_⟩
-  · intro i j w p
-    change Wire i j at w
-    cases w
-    rfl
-  · intro i x
-    change Port at i
-    cases i with
-    | base => exact pay x
-    | child => exact pay x.1
-    | key | result => exact fun _ u => u
-  · intro q d
-    cases d with
-    | input => rfl
-    | call o x y z =>
+/-- Choose one key map before selecting any parent or child. -/
+theorem exactMixed : Migrate (world A) (world B) ↔
+    ∃ g : A.Key → B.Key, Nested A.Child B.Child
+      (fun x y => ∀ u, Fits (B.mode y) u → Fits (A.mode x) u)
+      (fun p q => ∀ k, A.see p.1 p.2 k = B.see q.1 q.2 (g k)) := by
+  constructor
+  · rintro ⟨f,law,ok⟩
+    refine ⟨f Port.key,(nested_iff ..).mpr ⟨f Port.base,f Port.child,
+      law.budget Port.base,law.square Wire.parent,?_⟩⟩
+    intro p k
+    exact ok.observe (@Client.call S (world A).X 2 ports Port.result Op.see
+      (fun j => .input (args A p.1 p.2 k j)))
+  · rintro ⟨g,h⟩
+    obtain ⟨b,c,pay,square,test⟩ := (nested_iff ..).mp h
+    let f : ∀ i, X A i → X B i
+      | .base => b
+      | .child => c
+      | .key => g
+      | .result => id
+    refine ⟨f,⟨?_,?_⟩,Compatible.ofHom ?_ ?_⟩
+    · intro i j w p
+      change Wire i j at w
+      cases w
+      exact square p
+    · intro i x
+      change Port at i
+      cases i with
+      | base => exact pay x
+      | child =>
+        change ∀ u, Fits (B.mode (c x).1) u → _
+        rw [square x]
+        exact pay x.1
+      | key | result => exact fun _ u => u
+    · intro i x
+      change Port at i
+      cases i <;> rfl
+    · intro k d i o x
       change Op _ _ at o
       cases o
-      have e : f .child (x 0) = y 0 := z 0
-      have l : g (x 1) = y 1 := z 1
-      change A.see (x 0).1 (x 0).2 (x 1) = B.see (y 0).1 (y 0).2 (y 1)
-      rw [← e,← l]
-      exact Classical.choose_spec (v (x 0).1 (x 0).2) (x 1)
-  · rintro ⟨i,x,y⟩ e
-    change Port at i
-    cases i
-    · rfl
-    · rfl
-    · rfl
-    · exact e
-
-theorem exactMixed : Migrate (world A) (world B) ↔ Condition A B :=
-  ⟨necessary A B,sufficient A B⟩
+      exact test (x 0) (x 1)
 
 def old : Family :=
-  ⟨Bool,fun _ => Unit,Bool,fun _ => .pass .linear,fun x _ k => x && !k⟩
+  ⟨Bool,fun _ => Unit,Bool,fun _ => .linear,fun x _ k => x && !k⟩
 def new : Family :=
-  ⟨Bool,fun _ => Unit,Bool,fun x => if x then .pass .linear else .pass .reuse,fun x _ k => x && !k⟩
+  ⟨Bool,fun _ => Unit,Bool,fun x => if x then .linear else .reuse,fun x _ k => x && !k⟩
 
 /-- Identical ungraded tables. Every separate parent has a legal solution.
 They require incompatible images of the *same* old key. -/
@@ -128,21 +104,14 @@ theorem jointGap :
       ∀ k : Bool, old.see x () k = new.see y () (g k)) ∧
     ¬ Migrate (world old) (world new) := by
   refine ⟨?_,?_,?_⟩
-  · refine ⟨diag (world old).toModel,(fun r => r.2.1 = r.2.2),?_,?_⟩
-    · intro r h
-      cases h with
-      | input => rfl
-      | call o x y z =>
-        change Op _ _ at o
-        cases o
-        have e : x = y := funext z
-        cases e
-        rfl
-    · rintro ⟨i,x,y⟩ e
-      change x = y at e
-      cases e
+  · refine ⟨diag (world old).toModel,Compatible.ofHom ?_ ?_⟩
+    · intro i x
       change Port at i
       cases i <;> rfl
+    · intro k d i o x
+      change Op _ _ at o
+      cases o
+      rfl
   · intro x
     refine ⟨fun k => !(x && !k),true,fun _ p => p,?_⟩
     intro k
@@ -153,7 +122,7 @@ theorem jointGap :
       obtain ⟨y,pay,e⟩ := p x
       change Bool at y
       cases y with
-      | false => exact False.elim ((by decide : ¬ Fits (.pass .linear) 0) (pay 0 (by decide)))
+      | false => exact False.elim ((by decide : ¬ Fits (.linear) 0) (pay 0 (by decide)))
       | true =>
         obtain ⟨q,h⟩ := e ()
         have eq : (x && !false) = (true && !(g false)) := h false

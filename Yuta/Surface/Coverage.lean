@@ -2,9 +2,9 @@ import Yuta.Surface.Capture
 
 /-! The scope of every possible local lookup is accounted for by Syn.free. -/
 namespace Surface.Reread.Judgement
-open UK2 UK3
+open Yuta.Term Yuta.Metatheory
 
-variable {D : Language} {Φ : Facts} {Γ Δ : Context} {x : String}
+variable {D : Language} {Φ : Equations} {Γ Δ : Context} {x : String}
   {p : Pat} {t a : Expr}
 
 private theorem absent (h : (Γ ++ Δ).lookup x = none) :

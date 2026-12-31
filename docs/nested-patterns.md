@@ -100,7 +100,7 @@ law whole(index n:N,v:V(S(S(n)))):f(n,v)==f(n,v) { match v { C(i,x,r) => refl; }
 - 結果の型が外側と内側で決まる二つの添字を使う例は通る。一方、等式の残る位置で、場合分けした**値そのもの**を元の型のまま関数へ渡す目標は断られる場合がある。例えば次は `whole` の動機の中で `f` の要求する長さが合わない。法則自体は `match` を省いて `refl` と書けばよい。
 
 ```yuta
-Library M {
+Spec M {
   data N { Z; S(N); }
   data V(n:N) { E:V(Z); C(index n:N,N,V(n)):V(S(n)); }
   fn f(index n:N,v:V(S(S(n)))):V(S(n)) { match v { C(i,x,r) => r; } }

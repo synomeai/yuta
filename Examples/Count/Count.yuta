@@ -1,5 +1,5 @@
 // What `wc` counts.
-Library Count {
+Spec Count {
   use Word; use Bytes;
   // `inside` says whether the last byte was in a word.
   data Count { Count(lines: U64, words: U64, bytes: U64, inside: Bit); }

@@ -40,7 +40,7 @@ def source(edges, first):
 
     inner = 1 - first
     body = match(first, match(inner, "Z", call(first)), match(inner, call(inner), call(2)))
-    return "Library M { data N { Z; S(N); } fn f(a: N, b: N): N { " + body + " } }"
+    return "Spec M { data N { Z; S(N); } fn f(a: N, b: N): N { " + body + " } }"
 
 
 def main():

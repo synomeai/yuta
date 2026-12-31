@@ -1,5 +1,5 @@
 // Matches inside `fn(...)` and inside types, and cases that cannot happen.
-Library Local {
+Spec Local {
   data Nat { 0; S(Nat) = 1; }
   data Bit { No; Yes; }
   data Never { }

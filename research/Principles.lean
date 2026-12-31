@@ -1,26 +1,26 @@
 import Lean
-import Yuta.Kernel.OneContext.Exchange
-import Yuta.Kernel.OneContext.Tables
-import Yuta.Kernel.OneContext.Data
-import Yuta.Kernel.OneContext.Walk
+import Yuta.Kernel.Exchange
+import Yuta.Kernel.Tables
+import Yuta.Kernel.DataRenaming
+import Yuta.Kernel.Walk
 import Tests.SourceProof.Programs
 import Yuta.Surface.Parts
 import research.BasisChange
 import research.Closure.Agreement
 import research.ContextExchange.Join
 import research.ContextExchange.Replay
-import research.Foundation.Observe
+import research.ObservationOrder
 import research.Instances.Claims
-import research.M1.Component
-import research.M1.Dependence
-import research.M1.Exchange
-import research.M1.Parallel
-import research.M1.Partition
-import research.M1.Refinement
+import research.ComponentService
+import research.RequiredInputs
+import research.RequirementExchange
+import research.ParallelAdmission
+import research.ResourcePartition
+import research.RequirementRefinement
 import research.PolicyRefinement
 import research.PublicSame.Public
-import research.UK3.Termination
-import research.kernel.M1.Preservation
+import research.ProgramTermination
+import research.AdmissionPreservation
 
 /-! `docs/principles.md` の定理と、その証明の対応。
 
@@ -36,75 +36,75 @@ elab "principle " num:str claim:str names:ident+ : command => do
         throwErrorAt n "定理 {num.getString}({claim.getString}): {c} が公理 {a} を使う"
 
 principle "1" "Acc(Γ ⊢ t : A) は決定可能。Γ に穴があってもよい"
-  OneContext.termR
-  OneContext.push_iff
-  OneContext.dataR
+  Yuta.Admission.termR
+  Yuta.Admission.push_iff
+  Yuta.Admission.dataR
 
 principle "2" "簡約は合流し、型は共通の簡約先を除いて1つに決まる"
-  UK3.confluence
-  Param.typeUnique
+  Yuta.Metatheory.confluence
+  Yuta.Typing.typeUnique
 
 principle "3" "t →* t′ は型と複製の証拠を保ち、使用量は u′ ≼ u"
-  Param.multiType
-  OneContext.multiShown
-  Param.multiUse
-  OneContext.Built.safe
+  Yuta.Typing.multiType
+  Yuta.Admission.multiShown
+  Yuta.Typing.multiUse
+  Yuta.Admission.Built.safe
 
 principle "4" "u′ ≼ u は、どの文脈でも費用の条件が保たれることと同値"
-  M1.Total.within_iff_clients
-  M1.Total.budgetTestsMissBranch
+  Yuta.Decision.Total.within_iff_clients
+  Yuta.Decision.Total.budgetTestsMissBranch
 
 principle "5" "型の付く項は必ず止まる。穴がなければ値になり、⊥ の項はない"
-  Param.strong
-  OneContext.Built.canonical
-  OneContext.Built.consistent
-  UK3.Termination.insufficient
+  Yuta.Typing.strong
+  Yuta.Admission.Built.canonical
+  Yuta.Admission.Built.consistent
+  Yuta.Metatheory.Termination.insufficient
 
 principle "6" "Δ ⊢ t : ⊥ なら、Δ の穴を全部埋める部品はない"
-  OneContext.Linked.conflict
+  Yuta.Admission.Linked.conflict
 
 principle "7" "穴を埋めても受理と使用量は変わらない。代入は合成で閉じる"
-  OneContext.TermOK.fill
-  OneContext.Built.fill
-  OneContext.Admit.move
-  OneContext.Moved.then
-  UK3.runRun
-  OneContext.Admit.pays
+  Yuta.Admission.TermOK.fill
+  Yuta.Admission.Built.fill
+  Yuta.Admission.Admit.move
+  Yuta.Admission.Moved.then
+  Yuta.Metatheory.runRun
+  Yuta.Admission.Admit.pays
 
 principle "8" "受理された部品は、つないでも受理される"
-  OneContext.linkAll
-  OneContext.Linked.term
-  OneContext.Built.beside
-  OneContext.union
+  Yuta.Admission.linkAll
+  Yuta.Admission.Linked.term
+  Yuta.Admission.Built.beside
+  Yuta.Admission.union
 
 principle "8b" "Δ への2つの射は混ざらず、値は穴に入る値だけで決まる"
-  OneContext.Instances.whole
-  OneContext.Instances.keeps
-  OneContext.Instances.apart
-  OneContext.Instances.noMix
-  OneContext.Instances.coherent
-  OneContext.Instances.client
-  OneContext.Instances.Witness.coherentCounter
-  OneContext.Instances.Witness.clientCounter
+  Yuta.Admission.Instances.whole
+  Yuta.Admission.Instances.keeps
+  Yuta.Admission.Instances.apart
+  Yuta.Admission.Instances.noMix
+  Yuta.Admission.Instances.coherent
+  Yuta.Admission.Instances.client
+  Yuta.Admission.Instances.Witness.coherentCounter
+  Yuta.Admission.Instances.Witness.clientCounter
 
 principle "9" "P(x;y) = P(x);y は、P が1つの射との合成であることと同値"
-  M1.Wiring.characterize
+  Yuta.Decision.Wiring.characterize
 
 principle "10" "全操作が R を保てば、(σ₁*t, σ₂*t) ∈ ⟦A⟧ᴿ。一階の答えは一致する"
-  OneContext.Many.abstraction
-  OneContext.Many.interchange
-  OneContext.Many.modules
-  OneContext.Many.simulation
+  Yuta.Admission.Many.abstraction
+  Yuta.Admission.Many.interchange
+  Yuta.Admission.Many.modules
+  Yuta.Admission.Many.simulation
 
 principle "11" "線形資源の割り当て c を固定すれば、埋め方は穴ごとの直積"
-  M1.Parallel.merge
-  M1.Parallel.allocated
-  M1.Parallel.touched
-  M1.Parallel.pairsFit
+  Yuta.Decision.Parallel.merge
+  Yuta.Decision.Parallel.allocated
+  Yuta.Decision.Parallel.touched
+  Yuta.Decision.Parallel.pairsFit
 
 principle "12" "独立に選べる欄への最も細かい分割が、一意にある"
-  M1.Partition.finest
-  M1.Partition.assemble
+  Yuta.Decision.Partition.finest
+  Yuta.Decision.Partition.assemble
 
 principle "13" "a を満たす実装が全部 b を満たすことを、a と b だけで判定する式"
   BasisChange.reuseIff
@@ -125,27 +125,27 @@ principle "13b" "s ≈ t は、観測と1歩を保つ最大の関係。正確な
 
 principle "14" "応答が一意で、必ず答えるなら、同じ仕様の実装は同じ動作をする"
   PolicyRefinement.exchange
-  M1.Refinement.sharedSpecOnly
+  Yuta.Decision.Refinement.sharedSpecOnly
 
 principle "15" "状態を複製できる利用者かどうかで、交換の基準が変わる"
-  M1.Refinement.linearClients
-  M1.Refinement.copyingClients
-  M1.Refinement.copyingMatters
+  Yuta.Decision.Refinement.linearClients
+  Yuta.Decision.Refinement.copyingClients
+  Yuta.Decision.Refinement.copyingMatters
 
 principle "16" "文脈による同値は、合成で保たれる最大の関係"
-  M1.Exchange.equiv
-  M1.Exchange.both
-  M1.Exchange.largestStable
-  M1.Exchange.Pair.hidden
+  Yuta.Decision.Exchange.equiv
+  Yuta.Decision.Exchange.both
+  Yuta.Decision.Exchange.largestStable
+  Yuta.Decision.Exchange.Pair.hidden
 
 principle "17" "シミュレーションは合成できる"
   PolicyRefinement.Sim.compose
-  M1.Refinement.agreeNotTransitive
+  Yuta.Decision.Refinement.agreeNotTransitive
 
 principle "18" "対応する全部の状態で t ⊑ s なら、移行は履歴を増やさない"
-  M1.Refinement.Safe.unseen
-  M1.Refinement.Safe.twice
-  M1.Refinement.Fresh.notTwice
+  Yuta.Decision.Refinement.Safe.unseen
+  Yuta.Decision.Refinement.Safe.twice
+  Yuta.Decision.Refinement.Fresh.notTwice
 
 principle "18b" "移行が存在するのは、s₀ ≈ t₀ かつ ∀s ∃t. s ≈ t のとき"
   Yuta.Foundation.PublicSame.possible
@@ -159,13 +159,18 @@ principle "18c" "操作が2つの状態を取ると、組ごとに合っても�
   Yuta.ContextExchange.every
 
 principle "19" "復旧できるのは、途中の保存内容が状態を区別するとき"
-  M1.Refinement.recoverable
+  Yuta.Decision.Refinement.recoverable
 
-principle "20" "Enough(K) は、必要な欄が全部 K に入ることと同値"
-  M1.Dependence.exactSupport
-  M1.Dependence.coupled
+principle "20" "有限直積では必要な欄の全体が最小の十分集合になる"
+  Yuta.Decision.Dependence.needed_iff
+  Yuta.Decision.Dependence.leastSupport
+  Yuta.Decision.Dependence.support_of_path
+  Yuta.Decision.Dependence.exactSupport
+  Yuta.Decision.Dependence.coupled
 
 principle "20b" "μ(F ∪ C) = μF は C ⊆ μF と同値"
+  Yuta.Closure.redundant
+  Yuta.Closure.laterLayer
   Yuta.Closure.exactAll
   Yuta.Closure.acceptance
   Yuta.ContextExchange.Replay.exactCache

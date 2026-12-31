@@ -1,4 +1,4 @@
-Library LinearMerge {
+Spec LinearMerge {
   // Each branch requests exactly one result from the tail.
   data N { 0; S(N) = 1; }
   data B { T; F; }

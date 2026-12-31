@@ -1,5 +1,5 @@
 // A compiler for sums and its correctness, for every later program and stack.
-Library Compiler {
+Spec Compiler {
   data Num { 0; S(Num) = 1; }
   data Term { Lit(Num); Add(Term, Term); }
   data Code { Halt; Push(Num, Code); Sum(Code); }

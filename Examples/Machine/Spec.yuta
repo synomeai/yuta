@@ -11,7 +11,7 @@ Spec Machine {
   law begins: view(begin) == start;
   law steps(s: State, o: Op): view(step(s, o)) == next(view(s), o);
 }
-Library Histories {
+Spec Histories {
   use Machine;
   data History { Start; Then(History, Op); }
   fn run(h: History): State { match h { Start => begin; Then(r, o) => step(run(r), o); } }

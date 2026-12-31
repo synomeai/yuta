@@ -54,21 +54,26 @@ Arity.criterion による二択の必要十分条件は「0 を許せば 2 を�
 | 消去 | false 一本 | false のみ任意本 |
 | 残存 | true 一本 | 任意の列 |
 
-classify、pathClasses、decodeEncode が五種類の経路許可との一致と実現を示す。位置なしに限り、型の実例を二度要求できるかも観測すると index と copied を分けられる（unique）。この追加情報は空列から復元できない。asymmetric では総数だけを厳密にすると true と false のどちらでも一本という第六の経路許可が生じる。
+同一の計測条件を両成分に使うと、実現できる使用権は mixed を除く6種類に限られる（decode_range）。経路の許可だけを見ると五分類になる（pathClasses）。実行側だけを厳密に数える mixed_view が mixed の追加条件を与える。位置なしに限り、型の実例を二度要求できるかも観測すると index と copied を分けられる（unique）。この追加情報は空列から復元できない。asymmetric では総数だけを厳密にすると true と false のどちらでも一本という第六の経路許可が生じる。
 
 [Balance.lean](Balance.lean) の balance が上の割当条件の簡約形。原始入力として消去後の可視性を残す。消去される一本と、そもそも渡さないことは異なる。UK-H70 の経路規則の最小閉包との一致を original が示す。
 
 [Support.lean](Support.lean) は型の構文から必要な位置を取り出し、各位置で同じ balance を用いる。簡約先のいずれかで全位置が n 回に対応できることを Supports とする。0 回、2 回、任意回への対応は同値で、2 回への対応は元の Copyable と一致する（[Exact.lean](Exact.lean)）。渡す側が受け手の全経路を支えられるという Hand から Asks を得る。消去経路も論理的には数える。これは型に対する要求で、特定の once 変数を捨てる許可とは別である。
 
-[Principal.lean](Principal.lean) では全ての自由変数の印に共通する一つの簡約先が存在する。合流性と有限な依存位置を用いる存在証明であり、正規化の停止を仮定しない。[Transport.lean](Transport.lean) は全式・全回数での要求保存が、印付き変数の各置換像が二回に対応することと同値だと示す。恒等・合成と最大の許容元の印も得る。betaGap は単一の式では足りない構文上の反例。型付けの保存までを Pull に含めていない。
+[Principal.lean](Principal.lean) では全ての自由変数の印に共通する一つの簡約先が存在する。合流性と有限な依存位置を用いる存在証明であり、正規化の停止を仮定しない。[Transport.lean](Transport.lean) は全式・全回数での要求保存が、印付き変数の各置換像が二回に対応することと同値だと示す。[Exact.lean](Exact.lean) の `supports_iff` により、要求が一回なら無条件に成立し、それ以外の回数ではコピー可能性と一致する。`transfer` はこれを使って要求保存を核の代入条件 `Images` に直接結び付ける。恒等・合成と最大の許容元の印も得る。betaGap は単一の式では足りない構文上の反例。型付けの保存までを Pull に含めていない。
 
-残る入力は型構文ごとの依存位置、関数の多重度、族の share と要求する引数、束縛時の印、経路と再帰枝の集計方法など。[Examples.lean](Examples.lean) は同じ族の形でも share を変えると結果が逆転する例と index/copied の例を示す。生の署名上の例と、実際に CLI が受理する宣言の比較を区別した。型の依存位置の選び方まで一意に導いたわけではない。
+残る入力は型構文ごとの依存位置、関数の多重度、族の share と要求する引数、束縛時の印、経路と再帰枝の集計方法など。[Tests.lean](Tests.lean) は同じ族の形でも share を変えると結果が逆転する例と index/copied の例を示す。生の署名上の例と、実際に CLI が受理する宣言の比較を区別した。型の依存位置の選び方まで一意に導いたわけではない。
 
-[Bills.lean](Bills.lean)、[Judgment.lean](Judgment.lean)、[Kernel.lean](Kernel.lean) で再帰枝を含む判断を構成し、任意の項で TermOK の存在、項目で ItemOK、宣言列で Built と双方向に一致する。UK-H67 の最小閉包とも一致する。定義の依存は [Boundary.lean](Boundary.lean) が検査する。旧許可・コピー判定・旧受理や判定器への指定した依存を拒否する。対応証明では旧定理を利用する。実行機械や C3j の意味保存は対象外。
+
+型の入力 `Yuta.Typing.Types` に限り、[TypeProjection](../TypeProjection.lean) で等しさを証明した独立の `Schema.Ty Yuta.Metatheory.Join` をたどる。共有帰納型の全構成子をたどると使用量側まで含むため、この箇所の独立性は証明済みの表示に関するもの。型の適用・変換規則に到達することを確認し、`Claim` や `Derivation` の直接参照は拒否する。
+
+[Kernel.lean](Kernel.lean) は [共通の構文規則](../ResourceOrigin/Judgment.lean) に、論理・実行の各成分を 0、1、2 以上に分ける計算を渡す。分岐でも両成分の一回性を独立に調べる。`projection` はこの計算が核の使用量を保存することを示し、`route_exact` は同じ使用量での導出を双方向に復元する。項・項目・宣言列はそれぞれ TermOK の存在、ItemOK、Built と一致する。
+
+[Tests.lean](Tests.lean) は定義が五分類や旧コピー判定、核の使用量演算に依存しないことを調べる。Grant の構成に必要な Q と rank は共有し、Q の加算・乗算、Grade、Fits、weight、使用判断、判定器への依存を禁止する。比較証明は両側を参照する。
 
 ## 再現
 
-archive/UK-H71 でリポジトリ直下から実行する。
+リポジトリ直下から実行する。
 
 ```sh
 lake build yuta Tests.SpecBoundary research.StructuralOrigin.Tests

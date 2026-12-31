@@ -3,10 +3,10 @@ from itertools import product, combinations
 from collections import Counter, deque
 assert __debug__
 D=((0,0),(1,0),(1,1),(2,0),(2,1),(2,2))
-modes=('index','erase','linear','ghost','reuse')
+grants=('index','erase','linear','ghost','reuse','mixed')
 def probes(d):
     l,r=d
-    return (l==0,(l,r)==(1,0),(l,r)==(1,1),r==0,True)
+    return (l==0,(l,r)==(1,0),(l,r)==(1,1),r==0,True,r==1)
 def add(a,b): return tuple(min(x+y,2) for x,y in zip(a,b))
 def mul(a,b): return tuple(min(x*y,2) for x,y in zip(a,b))
 def minimal_tests(rows):
@@ -26,26 +26,27 @@ def grade_contexts():
         if more<=fs: break
         fs|=more
     base=[probes(x) for x in D]
-    assert len(set(base))==5
-    assert all(probes(f[4])==probes(f[5]) for f in fs)
+    assert len(set(base))==6
+    assert len({p[:-1] for p in base})==5
+    assert all(probes(f[4])[:-1]==probes(f[5])[:-1] for f in fs)
     assert all((x[0],x[1]!=0)==(y[0],y[1]!=0)
-               for x,y in product(D,repeat=2) if probes(x)==probes(y))
-    stronger=[p+(d[1]==1,) for d,p in zip(D,base)]
-    assert len(set(stronger))==6
-    print('Signatures [index,erase,linear,ghost,reuse]')
+               for x,y in product(D,repeat=2) if probes(x)[:-1]==probes(y)[:-1])
+    print('Signatures',grants)
     for d,p in zip(D,base): print(d,''.join(str(int(x)) for x in p))
-    print('Mode identification, minimum tests by demand index:',minimal_tests(zip(*base)))
-    print('Demand profiles, minimum direct mode tests:',minimal_tests(base))
+    print('Grant identification, minimum tests by demand index:',minimal_tests(zip(*base)))
+    print('Demand profiles, minimum direct grant tests:',minimal_tests(base))
     print('Unary polynomial functions:',len(fs))
-    keys={tuple(probes(f[i])[j] for i in range(6)) for f in fs for j in range(5)}
-    assert len(set(zip(*keys)))==5
+    keys={tuple(probes(f[i])[j] for i in range(6)) for f in fs for j in range(len(grants))}
+    assert len(set(zip(*keys)))==6
+    coarse={tuple(probes(f[i])[j] for i in range(6)) for f in fs for j in range(len(grants)-1)}
+    assert len(set(zip(*coarse)))==5
     probes3=[(probes(d)[0],probes(d)[3],probes(mul(d,(1,0)))[1]) for d in D]
-    assert len(set(probes3))==5 and len(minimal_tests(zip(*keys))[0])==3
-    assert len(fs)==19 and len(keys)==7
+    assert len(set(probes3))==5 and len(minimal_tests(zip(*coarse))[0])==3
+    assert len(fs)==19 and len(coarse)==7
     print('Distinct Boolean contextual tests:',len(keys),'minimum number:',len(minimal_tests(zip(*keys))[0]))
     # Is agreement under a chosen observer set itself a congruence?
     counts=Counter()
-    for mask in range(32):
+    for mask in range(1 << len(grants)):
         def sig(d): return tuple(x for i,x in enumerate(probes(d)) if mask>>i&1)
         direct=len({sig(d) for d in D})
         deep=len({tuple(sig(f[i]) for f in fs) for i in range(6)})

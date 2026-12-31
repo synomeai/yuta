@@ -33,11 +33,11 @@
 
 | 定理 | 内容 |
 |---|---|
-| `UK3.shares_iff` | 検査器の判定と、判断 `Shares` が一致する |
-| `UK3.Shares.anywhere` | 代入で保たれる |
-| `UK3.Shares.par` | 簡約で保たれる |
-| `UK3.Shares.moved` | 部品の接続で保たれる |
-| `UK3.Shares.closed` | 閉じた具体例の正規形には待っている `match` が残らず、以前の規則の形になる。組の2番目は、1番目の値ごとに同じことを言う |
+| `Yuta.Metatheory.shares_iff` | 検査器の判定と、判断 `Shares` が一致する |
+| `Yuta.Metatheory.Shares.anywhere` | 代入で保たれる |
+| `Yuta.Metatheory.Shares.par` | 簡約で保たれる |
+| `Yuta.Metatheory.Shares.moved` | 部品の接続で保たれる |
+| `Yuta.Metatheory.Shares.closed` | 閉じた具体例の正規形には待っている `match` が残らず、以前の規則の形になる。組の2番目は、1番目の値ごとに同じことを言う |
 
 UK3 と M1 の既存の定理は、主張を変えずに通った。強正規化と使用量の保存の証明は、共有の判定に依存していない。
 
@@ -64,6 +64,6 @@ UK3 と M1 の既存の定理は、主張を変えずに通った。強正規化
 ```sh
 lake build research.tests.DeepRecursion
 git switch --detach archive/UK-H25
-lake build research.UK3.Copyable research.UK3.Sharing Research
+lake build research.UK3.Copyable research.SharedDeclarations Research
 lake env lean --run Tests/ShareSearch.lean 60000
 ```

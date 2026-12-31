@@ -1,6 +1,8 @@
 # 正しい短いプログラムの検査でメモリが足りなくなる不具合
 
-担当は Codex。main に小さく入れられる直しで、残りは証明1行だけである。
+解決済み。測定と証明は [RESULT.md](RESULT.md) を参照。現在は Kernel の `Names.weakOf`、`Names.revealOf`、`Names.similarTellsOf` を共有し、Kernel では `Names.similarTells`、Surface では `Reread.similarAgrees` を導く。
+
+以下は調査開始時の依頼と再現手順。
 
 ## 起きること
 
@@ -14,7 +16,7 @@ Library Main { use Word; fn square(x: U64): U64 { mul(x, x) } }
 
 ## 原因
 
-`UK3.Names.similar`(`Yuta/Kernel/UK3/Similar.lean`)は、`square $0` と `mul $0 $0` を比べるとき、`square` を展開する前に部分どうし(`square` と `mul $0`)を比べる。頭の名前が違うのに中を展開し続け、歩数 1000 を使い切って「分からない」と答える。その後、全部を展開して比べるので、メモリが足りなくなる。
+`Yuta.Metatheory.Names.similar`(`Yuta/Kernel/Similar.lean`)は、`square $0` と `mul $0 $0` を比べるとき、`square` を展開する前に部分どうし(`square` と `mul $0`)を比べる。頭の名前が違うのに中を展開し続け、歩数 1000 を使い切って「分からない」と答える。その後、全部を展開して比べるので、メモリが足りなくなる。
 
 ## 直し
 

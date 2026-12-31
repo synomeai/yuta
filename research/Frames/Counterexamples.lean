@@ -50,10 +50,8 @@ theorem lostFrame : Safe shared true false ∧ ¬ Local shared drop := by
   · intro f z _
     exact ⟨_,rfl⟩
   · intro h
-    obtain ⟨w,e,_,v⟩ := h (x := true) (a := ()) (y := false) (f := true) (z := true)
-      ⟨rfl,rfl⟩ rfl
-    subst w
-    contradiction
+    have forced : lift shared drop true () true := ⟨true,false,true,⟨rfl,rfl⟩,rfl,rfl⟩
+    exact Bool.noConfusion ((local_iff.mp h).2 forced).2
 
 -- One primitive rule for each input, and each is safe; frame closure
 -- nevertheless forces two different results on true.
@@ -70,7 +68,7 @@ theorem clash :
   · rw [deterministicExtension]
     rintro ⟨_,d⟩
     have l : lift excl reset true () true := ⟨false,false,true,rfl,rfl,rfl⟩
-    have r : lift excl reset true () false := ⟨true,false,false,rfl,rfl,rfl⟩
+    have r : lift excl reset true () false := contains _ _ rfl
     exact Bool.noConfusion (d l r)
 
 -- Two half permissions: read on either share, write with both.
@@ -114,21 +112,17 @@ open Frames.Heap Recovery.Authority
 def transition (s : Cell) (r : Recovery.Authority.Request) := move s r.1 r.2
 
 example {I : Type} [DecidableEq I] (i : I) (h k : Heap I Cell) (r : Recovery.Authority.Request) :
-    lift (heaps I Cell).extensions (rule transition i) h r k ↔
+    lift (heaps I Cell) (rule transition i) h r k ↔
       localUpdate h i (fun s => move s r.1 r.2) = some k :=
   reconstruct transition i h r k
 
 -- Spatial compatibility cannot forbid forging a committed state.
 theorem spatiallyAllowed (t : Recovery.Boundary.Ticket) :
-    Safe (heaps Unit Cell).extensions
+    Safe (heaps Unit Cell)
       (single () ⟨t,.revoked⟩) (single () ⟨t,.committed⟩) ∧
     move ⟨t,.revoked⟩ t .commit = none := by
   refine ⟨?_,by simp [move,edge]⟩
-  intro g h z
-  have sep := (merged.mp z).1
-  refine ⟨_,merged.mpr ⟨?_,rfl⟩⟩
-  intro i
-  cases i
-  exact .inl ((sep ()).resolve_right (by simp [single,writeAt]))
+  let update := fun (_ : Cell) (_ : Unit) => some (Cell.mk t .committed)
+  exact necessary (existing update ()) (a := ()) (updateSingle rfl)
 
 end Frames.Tests

@@ -2,18 +2,18 @@ import Yuta.Surface.Approval
 
 /-! Executable premise checks, independent of the two claims. -/
 namespace HoleConflict
-open OneContext UK2
+open Yuta.Admission Yuta.Term
 
 /-- Take the law's body from the checked client, then check it over the Spec alone.
 The client and its law are absent from the context of the second check. -/
-def witness : Option (PLift (∃ (D : Fams) (is : List Item) (key : String) (g : Param.Decl) (u : Uses),
-    Table D ∧ Param.Declared D.sig ∧ Built D is ∧ ¬ Whole is ∧
+def witness : Option (PLift (∃ (D : Fams) (is : List Item) (key : String) (g : Yuta.Typing.Decl) (u : Uses),
+    Table D ∧ Yuta.Typing.Declared D.sig ∧ Built D is ∧ ¬ Whole is ∧
     D.sig.find key = some g ∧ g.shape.rows = [] ∧
     TermOK D (scope is) (.app (.var 0) (.var 1)) (.fam key []) u)) := do
   let [spec, client] ← (Surface.parse "Conflict.yuta" (include_str "Conflict.yuta")).toOption | none
   let all ← (Surface.accept [spec, client]).toOption
-  let body ← all.world.env.kernel.bodies.get? "Client.impossible"
-  let d := (← (Surface.accept [spec]).toOption).world.env.kernel
+  let body ← all.env.kernel.bodies.get? "Client.impossible"
+  let d := (← (Surface.accept [spec]).toOption).env.kernel
   let .app (.var 0) (.var 1) := d.entry body | none
   let .fam key [] := d.entry (.fam "Clash.Never" []) | none
   let T := d.log.tabled.table
@@ -39,21 +39,21 @@ def witness : Option (PLift (∃ (D : Fams) (is : List Item) (key : String) (g :
 
 /-- A linear name may be used once in a term, but a reusable definition
 cannot capture it. A prior unrestricted name can supply the same body. -/
-def usage (m : YutaUsage.Mode) : Option (Bool × Bool × Bool) := do
+def usage (m : YutaUsage.Grant) : Option (Bool × Bool × Bool) := do
   let T := Log.nil.tabled.table.2
   let x ← Module.empty.push T.ready ⟨m, .univ 1, none⟩
   let term := fun t => @decide _ (termR T.ready x.known t (.univ 1))
-  let y := x.push T.ready ⟨.pass .reuse, .univ 1, some (.var 0)⟩
+  let y := x.push T.ready ⟨.reuse, .univ 1, some (.var 0)⟩
   return (term (.var 0), term (.univ 0), y.isSome)
 
 #guard usage lin == some (true, false, false)
-#guard usage (.pass .reuse) == some (true, true, true)
+#guard usage (.reuse) == some (true, true, true)
 
 /-- Newest first, the lists are [y, x]. Fill y with the still-open x,
 then fill x under y. Check every stage, including the usage of linear y. -/
 def stages : Option Bool := do
   let empty : Surface.Kernel := {log := .nil, module := .empty}
-  let x := fun body => empty.push (.const "x" ⟨.pass .reuse, .univ 1⟩ body)
+  let x := fun body => empty.push (.const "x" ⟨.reuse, .univ 1⟩ body)
   let y := fun (d : Surface.Kernel) body => d.push (.const "y" ⟨lin, .univ 1⟩ body)
   let xOpen ← x none
   let start ← y xOpen none
@@ -70,8 +70,8 @@ def stages : Option Bool := do
 def linkSizes : Surface.Err (Nat × Nat × Bool) := do
   let spec :: impl :: [client] ← Surface.parse "Helper.yuta" (include_str "Helper.yuta")
     | throw "expected a Spec, an Impl and a client"
-  let before := (← Surface.accept [spec, client]).world.env.kernel.module.items
-  let after := (← Surface.accept [spec, impl, client]).world.env.kernel.module.items
+  let before := (← Surface.accept [spec, client]).env.kernel.module.items
+  let after := (← Surface.accept [spec, impl, client]).env.kernel.module.items
   return (before.length, after.length, after.all (·.body.isSome))
 
 #guard linkSizes.toOption == some (3, 6, true)

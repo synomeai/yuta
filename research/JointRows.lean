@@ -78,3 +78,30 @@ theorem factor (r : β × γ → Prop) :
       exact h x y hx hy
 
 end JointRows
+
+namespace Yuta.Decision.Requirements
+variable {X Y : Type}
+
+def Independent (r : X → Y → Prop) :=
+  ∃ (p : X → Prop) (q : Y → Prop), ∀ x y, r x y ↔ p x ∧ q y
+
+theorem independent_iff (r : X → Y → Prop) :
+    Independent r ↔ ∀ x x' y y', r x y → r x' y' → r x y' := by
+  constructor
+  · rintro ⟨p,q,h⟩ x x' y y' a b
+    exact (h ..).mpr ⟨((h ..).mp a).1,((h ..).mp b).2⟩
+  · intro h
+    let joint := fun p : X × Y => r p.1 p.2
+    exact ⟨JointRows.possible joint Prod.fst, JointRows.possible joint Prod.snd,
+      (JointRows.factor joint).mpr (fun x y => h x.1 y.1 x.2 y.2)⟩
+
+theorem sameRemainders (r : X → Y → Prop) :
+    Independent r ↔ ∀ x x', (∃ y, r x y) → (∃ y, r x' y) → r x = r x' := by
+  rw [independent_iff]
+  constructor
+  · rintro h x z ⟨_,a⟩ ⟨_,b⟩
+    exact funext fun _ => propext ⟨h _ _ _ _ b,h _ _ _ _ a⟩
+  · intro h x z y w a b
+    rw [h x z ⟨_,a⟩ ⟨_,b⟩]; exact b
+
+end Yuta.Decision.Requirements

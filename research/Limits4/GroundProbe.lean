@@ -1,6 +1,6 @@
 import Yuta.Surface.Reader
 
-open UK2 Surface.Reread
+open Yuta.Term Surface.Reread
 namespace Limits4
 
 def eqIn (fs : Equations) (x y : Expr) : Bool :=

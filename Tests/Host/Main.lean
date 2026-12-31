@@ -164,7 +164,7 @@ private def drive (opts : Options) (files : List String) (arg : String) : Run UI
     return ← loop opts c {m with putBytes := some bytes} arg
   let k := c.program.world.env.kernel
   let s := Fast.shapes c.program.world
-  let (m,es) ← ok (Fast.entries s k.families k.module.items)
+  let (m,es) ← ok (Fast.entries s k c.program.whole)
   loop opts c (fast c.program s m es) arg
 
 private def options (o : Options) : List String → Option (Options × List String)

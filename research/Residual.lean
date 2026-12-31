@@ -1,4 +1,4 @@
-import research.DiscoverView
+import research.Information
 
 /-! B3.2f. Representation lower bounds depend on an observation boundary.
 The encoder is allowed any implementation, not just the synthesis grammar. -/
@@ -15,7 +15,7 @@ theorem kernel (key : A → B) (query : S → B)
     Exact (fun x q => key x = query q) key := by
   intro x y
   constructor
-  · intro e q; simp only [e]
+  · intro e q; exact ⟨e.symm.trans, e.trans⟩
   · intro same
     obtain ⟨q,h⟩ := onto x
     exact h.symm.trans ((same q).mp h.symm).symm
@@ -26,7 +26,7 @@ theorem necessary {T : Type} {ask : A → B → Prop} {index : A → S}
     index x = index y := by
   apply (minimal x y).mpr
   intro q
-  rw [← ok,← ok, h]
+  exact (ok x q).symm.trans ((iff_of_eq (congrArg (fun m => out m q) h)).trans (ok y q))
 
 theorem thresholds (height : A → Nat) :
     Exact (fun x k => height x ≤ k) height := by
@@ -36,39 +36,14 @@ theorem thresholds (height : A → Nat) :
   · intro h
     exact Nat.le_antisymm ((h _).mpr (Nat.le_refl _)) ((h _).mp (Nat.le_refl _))
 
--- With no access to the rest of the prefix, a summary must carry enough
--- information even if the producer may have already emitted some output.
-structure Stream (A S : Type) where
-  state : List A → S
-  emitted : List A → List A
-  finish : S → List A → List A
-
-def Realizes (p : Stream A S) (spec : List A → List A) :=
-  ∀ xs rest, p.emitted xs ++ p.finish (p.state xs) rest = spec (xs ++ rest)
-
-theorem delayed (p : Stream Bool S) (h : Realizes p List.reverse) (xs : List Bool) :
-    p.emitted xs = [] := by
-  have a := h xs [true]
-  have b := h xs [false]
-  cases eq : p.emitted xs with
-  | nil => rfl
-  | cons x tail => simp [eq] at a b; grind
-
-theorem reverseNeedsMemory (p : Stream Bool S) (h : Realizes p List.reverse) :
-    Function.Injective p.state := by
-  intro xs ys eq
-  have a := h xs []
-  have b := h ys []
-  simp only [delayed p h, List.nil_append,List.append_nil,eq] at a b
-  simpa using congrArg List.reverse (a.symm.trans b)
-
-def immediate : Stream A Unit := ⟨fun _ => (), id, fun _ rest => rest⟩
-theorem immediateCopy : Realizes (immediate (A := A)) id := fun _ _ => rfl
-
-def buffer : Stream A (List A) :=
-  ⟨List.reverse,fun _ => [],fun acc rest => rest.reverse ++ acc⟩
-theorem bufferReverse : Realizes (buffer (A := A)) List.reverse := by
-  intro xs rest; simp [buffer]
+/-- A counter answering a family of threshold questions is already exact:
+two different values can be separated by a threshold. -/
+theorem exactOfThresholds {ask : A → Nat → Prop} {height : A → Nat}
+    (spec : ∀ x k, height x ≤ k ↔ ask x k) : Exact ask height := by
+  intro x y
+  exact (thresholds height x y).trans
+    ⟨fun h k => (spec x k).symm.trans ((h k).trans (spec y k)),
+     fun h k => (spec x k).trans ((h k).trans (spec y k).symm)⟩
 
 -- Decide what kind of repair a failed fold equation calls for.
 -- If two equal child results require different parents, no library
@@ -77,13 +52,7 @@ theorem helperExists (g : List A → B) :
     (∃ op : A → B → B, ∀ x xs, op x (g xs) = g (x::xs)) ↔
       ∀ x xs ys, g xs = g ys → g (x::xs) = g (x::ys) := by
   letI : Nonempty B := ⟨g []⟩
-  constructor
-  · rintro ⟨op,h⟩ x xs ys eq
-    rw [← h,← h,eq]
-  · intro law
-    have choice (x : A) : ∃ op : B → B, ∀ xs, op (g xs) = g (x::xs) :=
-      (DiscoverView.factors g (fun xs => g (x::xs))).mpr (law x)
-    exact ⟨fun x => (choice x).choose,fun x => (choice x).choose_spec⟩
+  exact Yuta.Information.indexed_iff (fun _ : A => g) (fun x xs => g (x::xs))
 
 -- If every result can occur, two helpers satisfying the same parent
 -- equation must agree even outside the observed sample.
@@ -141,11 +110,15 @@ theorem valueOnly :
     ∃ xs : List (Nat × Bool), xs.map Prod.snd = xs.reverse.map Prod.snd ∧ xs ≠ xs.reverse :=
   ⟨[(0,false),(1,false)],rfl,by decide⟩
 
+/-- The question chooses which counter to inspect as well as its limit. -/
+def withinBudget (xs : List Bool) (q : Bool × Nat) := xs.count q.1 ≤ q.2
+
 -- Two independent budgets cannot be represented by one counter updated
 -- by fixed nonnegative increments, even with an arbitrary decoder.
 theorem noScalar (a b : Nat) :
-    ¬ Exact (fun (xs : List Bool) (q : Bool × Nat) => xs.count q.1 ≤ q.2)
+    ¬ Exact withinBudget
       (fun xs => a * xs.count false + b * xs.count true) := by
+  unfold withinBudget
   intro h
   by_cases e : a = 0
   · have bad := (h [false] []).mp (by simp [e]) (false,0)
