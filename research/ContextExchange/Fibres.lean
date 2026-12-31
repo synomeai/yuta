@@ -9,13 +9,8 @@ theorem noCalls {S : Schema} (empty : ∀ {k} {d : Fin k → S.I} {i}, S.Op d i 
     Compatible M N (diag M) f ↔ ∀ i x, M.view i x = N.view i (f i x) := by
   constructor
   · intro h i x
-    exact congrFun (congrFun ((local_iff _ _ _ _).mp h) i) (.input x)
-  · intro p
-    refine ⟨Agree M N,?_,fun _ h => h⟩
-    intro q h
-    cases h with
-    | input x => exact p _ x
-    | call o => exact (empty o).elim
+    exact h.observe (.input (i := i) x)
+  · exact fun p => Compatible.ofHom p fun o => (empty o).elim
 
 namespace Fibres
 structure Family where

@@ -181,16 +181,7 @@ end Words
 -- Multi-answer contracts: what can be forgotten depends on whether one
 -- implementation or all allowed replacements are to be retained.
 namespace Choices
-def Uniform (obs : A → B) (allow : A → C → Prop) :=
-  ∃ f : B → C, ∀ a, allow a (f (obs a))
-
-theorem uniformIff (obs : A → B) (allow : A → C → Prop) :
-    Uniform obs allow ↔ ∀ b, ∃ c, ∀ a, obs a = b → allow a c := by
-  constructor
-  · rintro ⟨f,h⟩ b
-    exact ⟨f b,fun a e => e ▸ h a⟩
-  · intro h
-    exact ⟨fun b => (h b).choose,fun a => (h _).choose_spec a rfl⟩
+open Yuta.Information (Uniform)
 
 theorem lossy :
     Uniform (fun _ : Bool => ()) (fun x y : Bool => x = y ∨ y = false) ∧

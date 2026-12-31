@@ -6,7 +6,7 @@
 
 ## B′1　何を残せば保証を復元できるか
 
-[Reconstruction](../../research/M1/Reconstruction.lean) の reconstruct は、環境形成 Built と
+[BillReconstruction](../../research/BillReconstruction.lean) の reconstruct は、環境形成 Built と
 「ある使用量 u で Factor が成立し、u が予算内」という条件から、ValidEnv、Foundation、
 Ready、Schema、Admits、同じ u の Unified と Account、元の項と展開した項の強正規化を復元する。
 逆向きには Built と Admits だけを用いる。uniqueBill は形成済み環境で同じ文脈・要求型・項の使用量が一意と示す。
@@ -16,15 +16,15 @@ Admits だけでは環境監査を通らず、Built と Account だけでも局�
 
 ## B′2　共通の出力規則
 
-[Admission](../../Yuta/Kernel/M1/Admission.lean) の Output に局所条件を集約した。
+[Admission](../../Yuta/Kernel/Admission.lean) の Output に局所条件を集約した。
 Factor は使用量を外へ渡し、RequestOK はその場で予算を検査する。同時要求では全出力を加算してから一度検査する。
-[OutputReview](../../research/M1/OutputReview.lean) の single と batch が旧規則との同値を任意長の列まで保証する。
+[OutputReview](../../research/OutputReview.lean) の single と batch が旧規則との同値を任意長の列まで保証する。
 Factor の証拠の連言の括りが変わったため、直接分解する Lean コードは修正が必要になる。
 Judges、Unified、Account は異なる保証を述べるため維持した。
 
 ## B′3　捕捉と共有
 
-[Repetition](../../research/M1/Repetition.lean) の arbitrary は、捕捉分 x と周囲 r の和が予算内という仮定の下で次を示す。
+[RepeatedDemand](../../research/RepeatedDemand.lean) の arbitrary は、捕捉分 x と周囲 r の和が予算内という仮定の下で次を示す。
 
 - FreeCapture が成立する。
 - x を二回、r を一回使ってもよい。
@@ -37,7 +37,7 @@ share_iff と triggerOnly が示すように、証拠を要求する条件を満
 
 ## B′4　資源代数を変える
 
-[BudgetAlgebra](../../research/M1/BudgetAlgebra.lean) では合成を任意の二項演算 ⊕、受理条件を述語 P とした。
+[BudgetAlgebra](../../research/BudgetAlgebra.lean) では合成を任意の二項演算 ⊕、受理条件を述語 P とした。
 
 | 性質 | 必要な条件または反例 |
 | --- | --- |
@@ -49,12 +49,12 @@ share_iff と triggerOnly が示すように、証拠を要求する条件を満
 
 ## B′5　観測を実際の項で実現する
 
-[ProbeTerms](../../research/M1/ProbeTerms.lean) の exactTests は、空の大域環境、一変数の文脈、任意の局所検査済み先頭列を対象にする。
+[ProbeTerms](../../research/ProbeTerms.lean) の exactTests は、空の大域環境、一変数の文脈、任意の局所検査済み先頭列を対象にする。
 消去位置と通常位置を一つずつ持つ同一の対型で、定数だけ、通常位置に変数、消去位置に変数の三項を追加する。
 二つの先頭列でこの三つの合否が一致することと、任意の追加使用量に対する予算判定が一致することは同値。
 restricted は最初の二つだけでは index と ghost を区別できないことを示す。
 
-[PrimeTests](../../research/M1/PrimeTests.lean) は五モードと六種類の先頭列で計 90 回の追加判定を照合する。
+[ModeMatrixTests](../../research/ModeMatrixTests.lean) は五モードと六種類の先頭列で計 90 回の追加判定を照合する。
 [Surface の試験](../../research/tests/m1_context_probes.py) は対の代わりに Bit の二引数構築子を用い、先頭の使用がない場合を CLI で確認する。
 
 | 引数モード | Make(Z, Z) | Make(Z, x) | Make(x, Z) |

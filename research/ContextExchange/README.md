@@ -6,7 +6,7 @@
 
 ## once はどこにあるか
 
-[Mode.lean](../../Yuta/Kernel/Usage/Mode.lean) の引数モード pass linear は、使用量の下限も上限も 1。1 は二成分とも一回という需要である。[Resources.lean](Resources.lean) の exactlyOnce と distinguishes で次を現行核に対して証明した。
+[Mode.lean](../../Yuta/Kernel/Mode.lean) の引数モード pass linear は、使用量の下限も上限も 1。1 は二成分とも一回という需要である。[Resources.lean](Resources.lean) の exactlyOnce と distinguishes で次を現行核に対して証明した。
 
 - Fits (.pass .linear) u が成立する必要十分条件は u = 1。
 - 現行の六モードで、需要 1 を許し需要 0 を禁じるモードはこれ一つ。したがって他の五つのいずれか一つで代用すると許可集合が変わる。
@@ -48,7 +48,7 @@ kernelGap は旧実験の同じ簡約結果と異なる最終判断を直接参�
 ## 依存と資源を保つ文脈
 
 [Regulated.lean](Regulated.lean) では、親への射影を含む文脈間の写像を指定する。Legal は射影と移行が可換で、新側が許す需要が旧側でも許されること。これらは観測一致を使わずに判定する。恒等と合成で閉じる。
-固定した文脈 T から各世界に入る合法な環境を、全クライアントへの応答が等しいとき同一視する。faithful は商を応答で忠実に表せることを示す。transfer は次の同値を示す。
+固定した文脈 T から各世界に入る合法な環境を、全クライアントへの応答が等しいとき同一視する。[Information.faithful](../Information.lean) は商を応答で忠実に表せることを示す。transfer は次の同値を示す。
 
     A から B に移行できる
     ⇔ 全ての T について Image(T,A) ⊆ Image(T,B)

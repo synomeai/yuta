@@ -47,6 +47,6 @@ executable は引数列の長さ、分割回数、続きの項を限定しない
 - 次に、先頭の項を非公開にしても残りの解を保てる条件を調べる。UK-H3 では内部状態の異なる FIFO を例に、利用者が観測できる操作列と内部状態の対応を検証する。
 
 ~~~sh
-lake build research.UKModel.Unification
+lake build research.EvaluationUnification
 lake env lean -DwarningAsError=true research/tests/UKHandoff.lean
 ~~~

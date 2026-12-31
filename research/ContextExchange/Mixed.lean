@@ -55,19 +55,15 @@ def args (x : A.Base) (p : A.Child x) (k : A.Key) : ∀ j, X A (ports j) :=
     else by unfold ports; rw [ite_eq_right h]; exact k
 
 theorem necessary (h : Migrate (world A) (world B)) : Condition A B := by
-  obtain ⟨f,law,P,c,ok⟩ := h
+  obtain ⟨f,law,ok⟩ := h
   refine ⟨f Port.key,fun x => ⟨f Port.base x,law.budget Port.base x,?_⟩⟩
   intro p
   have e : (f Port.child ⟨x,p⟩ : Sigma B.Child).1 = (f Port.base x : B.Base) :=
     law.square Wire.parent ⟨x,p⟩
   rw [← e]
   refine ⟨(f Port.child ⟨x,p⟩).2,fun k => ?_⟩
-  let a := args A x p k
-  have r : ∀ j, P ⟨ports j,a j,f (ports j) (a j)⟩ := fun j => c (Layer.input (M := (world A).toModel) (N := (world B).toModel) (a := diag (world A).toModel) (b := f) (P := P) (i := ports j) (a j))
-  have fact := c (Layer.call (M := (world A).toModel) (N := (world B).toModel)
-    (a := diag (world A).toModel) (b := f) (P := P) (d := ports) (i := Port.result)
-    Op.see a (fun j => f (ports j) (a j)) r)
-  exact ok _ fact
+  exact ok.observe (@Client.call S (world A).X 2 ports Port.result Op.see
+    (fun j => .input (args A x p k j)))
 
 theorem sufficient (h : Condition A B) : Migrate (world A) (world B) := by
   obtain ⟨g,h⟩ := h
@@ -81,7 +77,7 @@ theorem sufficient (h : Condition A B) : Migrate (world A) (world B) := by
     | .child,p => ⟨b p.1,Classical.choose (v p.1 p.2)⟩
     | .key,k => g k
     | .result,x => x
-  refine ⟨f,⟨?_,?_⟩,(fun r => f r.1 r.2.1 = r.2.2),?_,?_⟩
+  refine ⟨f,⟨?_,?_⟩,Compatible.ofHom ?_ ?_⟩
   · intro i j w p
     change Wire i j at w
     cases w
@@ -92,24 +88,13 @@ theorem sufficient (h : Condition A B) : Migrate (world A) (world B) := by
     | base => exact pay x
     | child => exact pay x.1
     | key | result => exact fun _ u => u
-  · intro q d
-    cases d with
-    | input => rfl
-    | call o x y z =>
-      change Op _ _ at o
-      cases o
-      have e : f .child (x 0) = y 0 := z 0
-      have l : g (x 1) = y 1 := z 1
-      change A.see (x 0).1 (x 0).2 (x 1) = B.see (y 0).1 (y 0).2 (y 1)
-      rw [← e,← l]
-      exact Classical.choose_spec (v (x 0).1 (x 0).2) (x 1)
-  · rintro ⟨i,x,y⟩ e
+  · intro i x
     change Port at i
-    cases i
-    · rfl
-    · rfl
-    · rfl
-    · exact e
+    cases i <;> rfl
+  · intro k d i o x
+    change Op _ _ at o
+    cases o
+    exact Classical.choose_spec (v (x 0).1 (x 0).2) (x 1)
 
 theorem exactMixed : Migrate (world A) (world B) ↔ Condition A B :=
   ⟨necessary A B,sufficient A B⟩
@@ -128,21 +113,14 @@ theorem jointGap :
       ∀ k : Bool, old.see x () k = new.see y () (g k)) ∧
     ¬ Migrate (world old) (world new) := by
   refine ⟨?_,?_,?_⟩
-  · refine ⟨diag (world old).toModel,(fun r => r.2.1 = r.2.2),?_,?_⟩
-    · intro r h
-      cases h with
-      | input => rfl
-      | call o x y z =>
-        change Op _ _ at o
-        cases o
-        have e : x = y := funext z
-        cases e
-        rfl
-    · rintro ⟨i,x,y⟩ e
-      change x = y at e
-      cases e
+  · refine ⟨diag (world old).toModel,Compatible.ofHom ?_ ?_⟩
+    · intro i x
       change Port at i
       cases i <;> rfl
+    · intro k d i o x
+      change Op _ _ at o
+      cases o
+      rfl
   · intro x
     refine ⟨fun k => !(x && !k),true,fun _ p => p,?_⟩
     intro k

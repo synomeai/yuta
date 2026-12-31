@@ -2,8 +2,8 @@
 import research.Closure.Language
 import research.Closure.Ports
 namespace Yuta.Closure
-open UK2 UK3 UK2.Expr OneContext Yuta.Foundation
-open Param (Idle Budget given motiveTy branchScope)
+open Yuta.Term Yuta.Metatheory Yuta.Term.Expr Yuta.Admission Yuta.Foundation
+open Yuta.Typing (Idle Budget given motiveTy branchScope)
 open YutaUsage (Fits)
 inductive Layer (P : Family) : Fact → Prop where
   | step_fire : Connect t body xs → Layer P (.step t (splice body xs))
@@ -17,14 +17,14 @@ inductive Layer (P : Family) : Fact → Prop where
   | ty_pi : P (.ty d g a (.univ l)) → P (.ty d (⟨b,a⟩::g) e (.univ r)) → Layer P (.ty d g (.pi k b a e) (.univ (max l r)))
   | ty_sigma : P (.ty d g a (.univ l)) → P (.ty d (⟨b,a⟩::g) e (.univ r)) → Layer P (.ty d g (.sigma b c a e) (.univ (max l r)))
   | ty_lam : P (.ty d g a (.univ l)) → P (.ty d (⟨b,a⟩::g) e u) → Layer P (.ty d g (.lam k b a e) (.pi k b a u))
-  | ty_app : P (.ty d g f ty) → P (.meet ty (.pi k b a e)) → P (.args d g [] [⟨b,a⟩] [x]) → Layer P (.ty d g (.app f x) (UK2.subst [x] e))
+  | ty_app : P (.ty d g f ty) → P (.meet ty (.pi k b a e)) → P (.args d g [] [⟨b,a⟩] [x]) → Layer P (.ty d g (.app f x) (Yuta.Term.subst [x] e))
   | ty_pack : P (.ty d g s (.univ l)) → P (.meet s (.sigma b c a e)) → P (.args d g [] [⟨b,a⟩,⟨c,e⟩] [x,y]) → Layer P (.ty d g (.pack s x y) s)
-  | ty_split : P (.ty d g x ty) → P (.meet ty (.sigma b c a u)) → P (.ty d (.index ty::g) m (.univ l)) → P (.ty d (⟨c,u⟩::⟨b,a⟩::g) e (exposePair ty m)) → Layer P (.ty d g (.split x m e) (UK2.subst [x] m))
+  | ty_split : P (.ty d g x ty) → P (.meet ty (.sigma b c a u)) → P (.ty d (.index ty::g) m (.univ l)) → P (.ty d (⟨c,u⟩::⟨b,a⟩::g) e (exposePair ty m)) → Layer P (.ty d g (.split x m e) (Yuta.Term.subst [x] m))
   | ty_fam : d.find key = some f → P (.args d g [] (f.shape.indices.map Binder.index) xs) → Layer P (.ty d g (.fam key xs) (.univ 0))
-  | ty_intro : d.find key = some f → f.shape.rows[j]? = some row → P (.args d g [] (row.fields.map (Field.binding key)) xs) → Layer P (.ty d g (.intro key j xs) (.fam key (row.result.map (UK2.subst xs.reverse))))
-  | ty_elim {d : Param.Sig} {routes : Routes} {bs : List Expr} : d.find key = some f → routes.length = f.shape.rows.length → bs.length = f.shape.rows.length → P (.ty d g x ty) → P (.meet ty (.fam key ix)) → (ix.take f.params).length = f.params → Idle f.params m → P (.ty d g m (given .many [] (f.shape.indices.take f.params) (ix.take f.params) (UK2.subst (ix.take f.params).reverse (motiveTy key f l)))) → P (.casesOK d g f.params (f.shape.indices.take f.params) key (ix.take f.params) m (f.shape.rows.zipIdx.zip (routes.zip bs))) → Layer P (.ty d g (.elim key routes m bs x) (apps m (ix ++ [x])))
+  | ty_intro : d.find key = some f → f.shape.rows[j]? = some row → P (.args d g [] (row.fields.map (Field.binding key)) xs) → Layer P (.ty d g (.intro key j xs) (.fam key (row.result.map (Yuta.Term.subst xs.reverse))))
+  | ty_elim {d : Yuta.Typing.Sig} {routes : Routes} {bs : List Expr} : d.find key = some f → routes.length = f.shape.rows.length → bs.length = f.shape.rows.length → P (.ty d g x ty) → P (.meet ty (.fam key ix)) → (ix.take f.params).length = f.params → Idle f.params m → P (.ty d g m (given .many [] (f.shape.indices.take f.params) (ix.take f.params) (Yuta.Term.subst (ix.take f.params).reverse (motiveTy key f l)))) → P (.casesOK d g f.params (f.shape.indices.take f.params) key (ix.take f.params) m (f.shape.rows.zipIdx.zip (routes.zip bs))) → Layer P (.ty d g (.elim key routes m bs x) (apps m (ix ++ [x])))
   | args_nil : Layer P (.args d g seen [] [])
-  | args_cons : P (.ty d g x (UK2.subst seen b.ty)) → P (.args d g (x::seen) bs xs) → Layer P (.args d g seen (b::bs) (x::xs))
+  | args_cons : P (.ty d g x (Yuta.Term.subst seen b.ty)) → P (.args d g (x::seen) bs xs) → Layer P (.args d g seen (b::bs) (x::xs))
   | casesOK_empty : Layer P (.casesOK d g n Ps key ps m [])
   | casesOK_branch : branchScope n key ps row bits m = .ok s → Idle n arm → P (.ty d g arm (given .once [] Ps ps (s.expected key j row m))) → P (.casesOK d g n Ps key ps m rest) → Layer P (.casesOK d g n Ps key ps m (((row,j),bits,arm)::rest))
   | use_var : i < S.names.length → Layer P (.use D S live (.var i) (delta i))

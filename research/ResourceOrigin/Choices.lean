@@ -74,7 +74,7 @@ theorem repeatFromTests (b : Mode) :
 /-- A copy mark is independent of every path permission. -/
 theorem mark :
     (∀ w, allows (policy .index) w ↔ allows (policy .copied) w) ∧
-    OneContext.marks [⟨.index,.univ 0⟩] 0 ≠ OneContext.marks [⟨.copied,.univ 0⟩] 0 :=
+    Yuta.Admission.marks [⟨.index,.univ 0⟩] 0 ≠ Yuta.Admission.marks [⟨.copied,.univ 0⟩] 0 :=
   ⟨fun _ => Iff.rfl,by decide⟩
 
 theorem noCollapse :

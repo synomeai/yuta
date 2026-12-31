@@ -1,6 +1,6 @@
-import Yuta.Kernel.UK25.Payload
-import Yuta.Kernel.UK2.Compute
-import Yuta.Kernel.Spec.Terms
+import Yuta.Kernel.Payload
+import Yuta.Kernel.Compute
+import Yuta.Kernel.Families
 
 /-! A small machine for checked functions, with function values. The binder
 modes say what need not exist at run time. Such a part is `absent`, a type is
@@ -8,12 +8,10 @@ modes say what need not exist at run time. Such a part is `absent`, a type is
 running too deep. For every accepted term some depth is enough, and the result
 shown is the kernel's (`Surface.Machine.runs`). -/
 namespace Surface.Machine
-open UK2 UK2.Expr UK25
-open UK3 (Sub up)
-open OneContext (Item)
+open Yuta.Term Yuta.Term.Expr Yuta.Observation
 
 /-- The families of a table, as the machine looks them up. -/
-def families (d : Param.Sig) : Env := {families := d.fams.map fun f => (f.name,f.share.isSome,f.shape)}
+def families (d : Yuta.Typing.Sig) : Env := {families := d.fams.map fun f => (f.name,f.share.isSome,f.shape)}
 
 inductive Code where
   | slot (i : Nat)
@@ -28,21 +26,23 @@ inductive Code where
   | elim (routes : List (List Bool)) (arms : List Code) (x : Code)
   deriving Repr, Inhabited
 
-inductive Value where
+/-- Observation never inspects a closure's body. The reference machine
+uses instructions. Direct execution stores the body with its captures. -/
+inductive WithBody (B : Type) where
   | absent
-  | node (key : String) (tag : Nat) (args : List Value)
-  | pair (l r : Bool) (x y : Value)
-  | fn (frame : List Value) (body : Code)
+  | node (key : String) (tag : Nat) (args : List (WithBody B))
+  | pair (l r : Bool) (x y : WithBody B)
+  | fn (frame : List (WithBody B)) (body : B)
   deriving Inhabited
 
+abbrev Value := WithBody Code
+
+@[match_pattern] abbrev Value.node := @WithBody.node Code
+@[match_pattern] abbrev Value.pair := @WithBody.pair Code
+@[match_pattern] abbrev Value.fn := @WithBody.fn Code
+@[match_pattern] abbrev Value.absent := @WithBody.absent Code
+
 def tooDeep : String := "the machine ran too deep"
-
-def only (live : Bool) (code : E Code) : E Code := if live then code else return .absent
-
-/-- The names under a visible redex. What `x` stands for is computed when a type asks. -/
-def bound (s : Sub) (x : Expr) : Sub
-  | 0 => OneContext.place s x
-  | i+1 => s i
 
 def either : List Bool → List Bool → List Bool
   | [],r => r
@@ -66,109 +66,78 @@ def freeAll : List Expr → List Bool
   | x::xs => either (free x) (freeAll xs)
 end
 
-/-- `live` says which slots may be read, and `s` what the names stand for in
-types. The number bounds the depth. -/
-def genAt (d : Env) : Nat → Sub → List Bool → Expr → E Code
-  | 0,_,_,_ => throw tooDeep
-  | n+1,s,live,t => do
-  let go := genAt d n s live
-  match t with
-  | .var i => return if live[i]? == some true then .slot i else .absent
-  | .lam _ b _ t => return .fn (← genAt d n (up s) (b.live :: live) t)
-  -- A type in the body may need to know what the name stands for, and a value
-  -- that nobody asks for is not made.
-  | .app (.lam _ b _ t) x =>
-    return .call (.fn (← genAt d n (bound s x) (b.live :: live) t)) (← only ((free t).headD false) (go x))
-  | .app f x => return .call (← go f) (← go x)
-  | .pack a x y =>
-    let part := fun (b c : YutaUsage.Mode) => do
-      return .pair b.live c.live (← only b.live (go x)) (← only c.live (go y))
-    match a with
-    | .sigma b c _ _ => part b c
-    | _ =>
-      let .sigma b c _ _ ← computeAt n (OneContext.place s a) | throw "expected the type of a pair"
-      part b c
-  | .split x _ t => return .split (← go x) (← genAt d n (up (up s)) (true::true::live) t)
-  | .intro k j xs =>
-    let some row := (← family d k).rows[j]? | throw "unknown constructor"
-    return .node k j (← (row.fields.zip xs).mapM fun (f,x) => only (f.binding k).mode.live (go x))
-  | .elim _ routes _ bs x => return .elim routes (← bs.mapM go) (← go x)
-  | .fam .. | .pi .. | .sigma .. | .univ _ => return .absent
-  | .global k => throw s!"{k} is still a name"
+export Yuta.Term.Val (feed)
 
-def gen (d : Env) := genAt d limit
+@[inline] def enter {B : Type} (go : List (WithBody B) → B → E (WithBody B)) : WithBody B → WithBody B → E (WithBody B)
+  | .fn g body,x => Eval.beta go x g body
+  | _,_ => pure .absent
 
-/-- Gives a function the fields, and after a recursive one its result. -/
-def feed (call : Value → Value → E Value) (again : Value → E Value) : Value → List (Value × Bool) → E Value
-  | f,[] => return f
-  | f,(x,r)::xs => do
-    let f ← call f x
-    if r then feed call again (← call f (← again x)) xs else feed call again f xs
+/-- The instruction and closure machines eliminate the same erased values. -/
+@[inline] abbrev unpack {B : Type} (v : WithBody B)
+    (next : WithBody B → WithBody B → E (WithBody B)) : E (WithBody B) :=
+  match v with
+  | .pair _ _ a b => next a b
+  | _ => pure .absent
 
-def enter (go : List Value → Code → E Value) : Value → Value → E Value
-  | .fn g body,x => go (x::g) body
-  | _,_ => return .absent
+@[inline] abbrev lookupSlot {V : Type} (g : List V) (absent : V) (i : Nat) :=
+  g[i]?.getD absent
+
+theorem lookupSlot_map {V W : Type} (f : V → W) (g : List V) (v : V) (i : Nat) :
+    lookupSlot (g.map f) (f v) i = f (lookupSlot g v i) := by
+  unfold lookupSlot
+  rw [List.getElem?_map]
+  cases g[i]? <;> rfl
+
+/-- One layer of emitted instructions. Only the storage operations depend
+on whether values live directly in the environment or at addresses. -/
+@[inline] abbrev Code.layer {V : Type} {M : Type → Type} [Monad M]
+    (ev : List V → Code → M V) (branch : List V → List (List Bool) → List Code → V → M V)
+    (absent : V) (fn : List V → Code → M V) (node : String → Nat → List V → M V)
+    (pair : Bool → Bool → V → V → M V) (call : V → V → M V)
+    (unpack : V → (V → V → M V) → M V) (g : List V) (c : Code) : M V :=
+  let go := ev g
+  match c with
+  | .slot i => pure (lookupSlot g absent i)
+  | .absent => pure absent
+  | .fn body => fn g body
+  | .node k j xs => do node k j (← xs.mapM go)
+  | .pair l r x y => Eval.binary go (pair l r) x y
+  | .call f x => Eval.binary go call f x
+  | .split x body => Eval.split ev g x body unpack
+  | .elim rs bs x => go x >>= branch g rs bs
+
+/-- Only the handling of recursive fields varies. Instructions, evaluation
+order, environments and the depth bound are shared by both strategies. -/
+abbrev Fields := (Value → Value → E Value) → (Value → E Value) →
+  Value → List Value → List Bool → E Value
 
 mutual
-def evalAt : Nat → List Value → Code → E Value
+@[specialize] def evalWith (fields : Fields) : Nat → List Value → Code → E Value
   | 0,_,_ => throw tooDeep
-  | n+1,g,c => do
-    let go := evalAt n g
-    match c with
-    | .slot i => return g[i]?.getD .absent
-    | .absent => return .absent
-    | .node k j xs => return .node k j (← xs.mapM go)
-    | .pair l r x y => return .pair l r (← go x) (← go y)
-    | .split x body =>
-      match ← go x with
-      | .pair _ _ a b => evalAt n (b::a::g) body
-      | _ => return .absent
-    | .fn body => return .fn g body
-    | .call f x => enter (evalAt n) (← go f) (← go x)
-    | .elim routes arms x => dispatchAt n g routes arms (← go x)
+  | n+1,g,c =>
+    Code.layer (evalWith fields n) (dispatchWith fields n) .absent
+      (fun env b => pure (.fn env b)) (fun k j vs => pure (.node k j vs))
+      (fun l r a b => pure (.pair l r a b)) (enter (evalWith fields n))
+      unpack g c
 
-def dispatchAt : Nat → List Value → List (List Bool) → List Code → Value → E Value
+@[specialize] def dispatchWith (fields : Fields) : Nat → List Value → List (List Bool) → List Code → Value → E Value
   | 0,_,_,_,_ => throw tooDeep
   | n+1,g,routes,arms,v =>
     match v with
     | .node _ j xs =>
-      match routes[j]?,arms[j]? with
-      | some bits,some arm => do
-        feed (enter (evalAt n)) (dispatchAt n g routes arms) (← evalAt n g arm) (xs.zip bits)
-      | _,_ => return .absent
-    | _ => return .absent
+      Eval.select routes arms j (fun _ => pure .absent) fun bits arm =>
+        Eval.applyArm (evalWith fields n g)
+          (fields (enter (evalWith fields n)) (dispatchWith fields n g routes arms)) arm xs bits
+    | _ => pure .absent
 end
 
-/-! ### The entries of a module -/
+@[inline] def strict : Fields := Val.strictFields
 
-/-- One value for each entry, newest first. An entry whose name is not marked,
-or that `want` leaves out, gets `none`. -/
-def entries (none : α) (want : Item → Bool) (one : List Item → List α → Expr → E α) : List Item → List Bool → E (List α)
-  | [],_ => return []
-  | i::is,r => match i.body with
-    | some t => if r.headD false && want i then do
-        let g ← entries none want one is (either (free t) r.tail)
-        return (← one is g t)::g
-      else return none::(← entries none want one is r.tail)
-    | _ => return none::(← entries none want one is r.tail)
-
-/-- The value of a term over the entries `is`, made from the values of these. -/
-def evalIn (d : Env) (n : Nat) (is : List Item) (g : List Value) (t : Expr) : E Value := do
-  evalAt n g (← genAt d n (fun i => (OneContext.scope is).sub i) (is.map (·.mode.live)) t)
-
-def loadAt (d : Env) (n : Nat) (is : List Item) (t : Expr) : E Value := do
-  evalIn d n is (← entries .absent (·.mode.live) (evalIn d n) is (free t)) t
-
-def load (d : Env) := loadAt d limit
-
-/-- What the kernel computes for the same term. -/
-def answerAt (n : Nat) (is : List Item) (t : Expr) : E Expr := do
-  Val.readback n 0 (← Val.eval n (← entries (.global "") (fun _ => true) (fun _ g t => Val.eval n g t) is (free t)) t)
-
-def answer := answerAt limit
+abbrev evalAt := evalWith strict
+abbrev dispatchAt := dispatchWith strict
 
 /-- The visible part of a result. -/
-def viewAt (d : Env) : Nat → Value → E View
+def viewAt {B : Type} (d : Env) : Nat → WithBody B → E View
   | 0,_ => throw tooDeep
   | n+1,v => match v with
     | .node k j xs => do
@@ -179,6 +148,6 @@ def viewAt (d : Env) : Nat → Value → E View
     | .fn .. => throw "the result is a function"
     | .absent => throw "the result does not exist at run time"
 
-def view (d : Env) := viewAt d limit
+def view (d : Env) : Value → E View := viewAt d limit
 
 end Surface.Machine

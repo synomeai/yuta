@@ -1,3 +1,4 @@
+import research.Information
 import research.DiscoverView
 
 /-! B3.2f. Representation lower bounds depend on an observation boundary.
@@ -77,13 +78,7 @@ theorem helperExists (g : List A → B) :
     (∃ op : A → B → B, ∀ x xs, op x (g xs) = g (x::xs)) ↔
       ∀ x xs ys, g xs = g ys → g (x::xs) = g (x::ys) := by
   letI : Nonempty B := ⟨g []⟩
-  constructor
-  · rintro ⟨op,h⟩ x xs ys eq
-    rw [← h,← h,eq]
-  · intro law
-    have choice (x : A) : ∃ op : B → B, ∀ xs, op (g xs) = g (x::xs) :=
-      (DiscoverView.factors g (fun xs => g (x::xs))).mpr (law x)
-    exact ⟨fun x => (choice x).choose,fun x => (choice x).choose_spec⟩
+  exact Yuta.Information.indexed_iff (fun _ : A => g) (fun x xs => g (x::xs))
 
 -- If every result can occur, two helpers satisfying the same parent
 -- equation must agree even outside the observed sample.

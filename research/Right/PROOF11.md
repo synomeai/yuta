@@ -8,15 +8,15 @@
 
 ```lean
 pushed (h : d.push (.const k b (some t)) = some d') : HasType d t b.ty
-preserved (j : HasType d t a) (p : UK3.Star (d.module.scope.at_ (d.entry t)) u) :
-  Param.Types d.fams.sig d.module.scope.ctx u (d.module.scope.at_ (d.entry a))
+preserved (j : HasType d t a) (p : Yuta.Metatheory.Star (d.module.scope.at_ (d.entry t)) u) :
+  Yuta.Typing.Types d.fams.sig d.module.scope.ctx u (d.module.scope.at_ (d.entry a))
 certified (h : (checkAll w).isSome = true) : AllTyped w
 expanded (al : Aligned d defs) (j : HasType d t a) : HasType d (expand defs t) a
 runningTyped (ok : TableOK w w.defs) (h : Entries w) : AllTyped w
 accepted : (Let11.d.push Let11.decl).isSome = true
-unplaced {a} : ¬ Param.Types Let11.d.fams.sig [] Let11.term a
-visit : ¬ ∀ e ∈ Visit10.v.vars, Param.Types s [] e.2.1 e.2.2
-program : ¬ ∀ e ∈ Program10.world.defs, ∃ a, Param.Types s [] e.2 a
+unplaced {a} : ¬ Yuta.Typing.Types Let11.d.fams.sig [] Let11.term a
+visit : ¬ ∀ e ∈ Visit10.v.vars, Yuta.Typing.Types s [] e.2.1 e.2.2
+program : ¬ ∀ e ∈ Program10.world.defs, ∃ a, Yuta.Typing.Types s [] e.2 a
 dead (D : Declared s) (full : s.holes = []) (h : Subject s L θ t a)
     (H : Here s M L θ v c) (stop : Reason v c a) : DeadEnd s v
 noDomain : ¬ (∀ a b, SameType a b → Includes d b a)
@@ -33,17 +33,17 @@ noTransport : ¬ (∀ {a b w t K}, SameType a b →
 
 ## 入口
 
-`Typed11.pushed` は `Kernel.push` の成功から `OneContext.push_iff` を通じて `ItemOK.body` を取り出す。型付けの対象は `d.module.scope.at_ (d.entry t)`。名前を文脈の変数に書き換え、族に必要なパラメータを入れ、文脈の定義を代入した項である。`preserved` には核の `Param.multiType` を使った。
+`Typed11.pushed` は `Kernel.push` の成功から `Yuta.Admission.push_iff` を通じて `ItemOK.body` を取り出す。型付けの対象は `d.module.scope.at_ (d.entry t)`。名前を文脈の変数に書き換え、族に必要なパラメータを入れ、文脈の定義を代入した項である。`preserved` には核の `Yuta.Typing.multiType` を使った。
 
-`Running11` の `law keep(): N { Z }` と `data Box { Pack(At(keep())); }` では、`running` が `give` の本体を `Pack(Here(Z, Z))` に展開する。名前が残る環境では `UK2.infer` が `At(Z)` と `At(keep)` の違いで失敗する。核の文脈では `checkAll` が成功する。原文と核の結果はともに Z。原文だけ S に替えた照合は拒否。空型からの関数を渡した版も同じで、直接 `f(Z)` を書くと翻訳時に拒否される。
+`Running11` の `law keep(): N { Z }` と `data Box { Pack(At(keep())); }` では、`running` が `give` の本体を `Pack(Here(Z, Z))` に展開する。名前が残る環境では `Yuta.Term.infer` が `At(Z)` と `At(keep)` の違いで失敗する。核の文脈では `checkAll` が成功する。原文と核の結果はともに Z。原文だけ S に替えた照合は拒否。空型からの関数を渡した版も同じで、直接 `f(Z)` を書くと翻訳時に拒否される。
 
 ## 核が調べる段階と表の展開
 
 同じ項に見えても、次の三つの検査の対象は異なる。
 
-1. `UK2.infer w.env` は名前が残った項を調べる。上記の `Pack` で失敗する。
-2. `Raw11.raw d t = UK3.run d.module.scope.sub (d.entry t)` は名前を核での値にし、書かれている β 赤式を残す。`Raw11.walks` は空の列を使った `Param.walk` と `against` で型を判定し、`Raw11.typed` は成功からその項の導出を返す。実行中の `θ.act` と常に同一という主張はしていない。
-3. `Typed11.HasType` は `OneContext.place` の後の型付け。ここでは `(.app (.lam _ _ _ e) x)` は先に `x` を代入してから本体を調べる。`OneContext.walk` の `redexW` へ行く前に `x` 自身も定義域に対して検査される。消える引数にもこの検査がある。
+1. `Yuta.Term.infer w.env` は名前が残った項を調べる。上記の `Pack` で失敗する。
+2. `Raw11.raw d t = Yuta.Metatheory.run d.module.scope.sub (d.entry t)` は名前を核での値にし、書かれている β 赤式を残す。`Raw11.walks` は空の列を使った `Yuta.Typing.walk` と `against` で型を判定し、`Raw11.typed` は成功からその項の導出を返す。実行中の `θ.act` と常に同一という主張はしていない。
+3. `Surface.Reread.HasType` は `Yuta.Admission.place` の後の型付け。ここでは `(.app (.lam _ _ _ e) x)` は先に `x` を代入してから本体を調べる。`Yuta.Admission.walk` の `redexW` へ行く前に `x` 自身も定義域に対して検査される。消える引数にもこの検査がある。
 
 `Let11` は 3 から 2 へ逆向きに戻れない例。核に直接与えた項を略記すると
 
@@ -60,7 +60,7 @@ U₀
 この定理の入力条件は、既存の表の `TableOK` と、各 `.definition` の元の項の型と名前からの簡約を表す `Entries`。これらを `Program` に仮定していない。`pushed` が保証するのは登録時点であり、最終文脈、特にリンク後にも同じ名前と項が対応するという証明は残る。
 
 - `Terms.lean` の関数登録で通常の本体は既存の表で展開される。`Reread.everything` から呼ぶ `Reread.compare` と `Certify.placing` がそれぞれ `running` を使う。
-- `Take.lean` の 132 行付近では元の部品の `defs` にある名前に対して `expand out.defs (act body)` を入れる。`Linking.constant` の `single` の経路では `Env.push` を呼ぶ。ほかは `Env.know` で名前表を作り、核では `Kernel.link` が `OneContext.linkAll` で部品を移す。ここで全項を改めて `push` したという証明は使えない。
+- `Take.lean` の 132 行付近では元の部品の `defs` にある名前に対して `expand out.defs (act body)` を入れる。`Linking.constant` の `single` の経路では `Env.push` を呼ぶ。ほかは `Env.know` で名前表を作り、核では `Kernel.link` が `Yuta.Admission.linkAll` で部品を移す。ここで全項を改めて `push` したという証明は使えない。
 - `Certify.ground?` が表について持つのは `Level (θ.glob k) (θ.act t)`。計算して注釈を消した結果の一致である。`cell?` からは核のセルに導出が付く。`said?` は置換後の項への対応に再び `Level` を使う。これだけで任意の展開前の項に導出が付くという推論はしなかった。`read?` は今も `noFn` を検査する。
 - `Reread.term` は `local_` の次に型引数なしの `refl` を扱い、期待型を等式として開いて両辺が一致するときに限って構築子を返す。`proofOnly` の法則を `running` が採用しないことと、核がその本体を検査することは別である。`unmoved` は等式の除去で枝が添字を使わないときにその移動を落とす。この操作の根拠は `Ev` であり、一般の `Star` には含めていない。
 
@@ -129,7 +129,7 @@ fn test(): N {
 |---|---|
 | `lake build Yuta yuta Tests` | 終了値 1。冒頭の2目標 |
 | 追加した11モジュール、`yuta`、`Tests.OneReread`、`Tests.SourceMain`、`Tests.SourceGaps`、`Tests.SurfaceNames`、`Tests.SourceSearch` の個別ビルド | 成功。547 jobs |
-| `lake env lean --run research/Right/Scan11.lean` | `SourceMeaning.programs` の19組で `build` と `everything` 成功。最終環境19個で125項、部品10個で37項、試行36個で334項。延べ496項で `UK2.infer` の型の計算結果が一致し、`Raw11.test` と `Typed11.checkAll` も成功。展開前の定義延べ954件の `checkEntry` が成功し、深さ0の名前と本体を核の文脈に置いた結果はすべて一致。任意の深さの証明ではない |
+| `lake env lean --run research/Right/Scan11.lean` | `SourceMeaning.programs` の19組で `build` と `everything` 成功。最終環境19個で125項、部品10個で37項、試行36個で334項。延べ496項で `Yuta.Term.infer` の型の計算結果が一致し、`Raw11.test` と `Typed11.checkAll` も成功。展開前の定義延べ954件の `checkEntry` が成功し、深さ0の名前と本体を核の文脈に置いた結果はすべて一致。任意の深さの証明ではない |
 | `lake env lean --run Tests/OneReread.lean` | 21組、変更検出1727、効果なし42、見逃し0 |
 | `lake env lean --run Tests/SourceMain.lean 400` | 既存例は1680呼び出し、法則609件、スキップ18件。生成400本は30544呼び出しと等式127件で相違0。lex 400本は7960呼び出しで相違0、照合の指摘0 |
 | `ThirdGap.lean`、`EtaGap.lean` の `--run` | Third の差し替えは順に拒否、拒否、受理（最後は同じ Z）。Eta の差し替えは拒否。自身の訳はすべて受理 |

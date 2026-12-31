@@ -6,16 +6,16 @@ import Yuta.Surface.Inputs
 under its parameters. Only the declaration selected for this lookup
 needs to be considered. -/
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
-open _root_.Param (Sig Declared Decl)
-open OneContext.Moves (Even El Ty Vals Shut Ev)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared Decl)
+open Yuta.Admission.Moves (Even El Ty Vals Shut Ev)
 
-variable {s : Sig} {M : Marks} {all : List Module} {L : String → Prop} {θ θ₀ : SigMap} {c c₀ : Case}
+variable {s : Sig} {M : Marks} {all : List Spec} {L : String → Prop} {θ θ₀ : SigMap} {c c₀ : Case}
 
 /-- A type whose values, given `n` arguments, are proofs. -/
 def Ends (s : Sig) (M : Marks) : Nat → Expr → Prop
   | 0,A => Proofs s M A
-  | n+1,A => ∃ k m X B, Ev A (.pi k m X B) ∧ ∀ u, Shut u → El s.fams u X → Ends s M n (UK2.subst [u] B)
+  | n+1,A => ∃ k m X B, Ev A (.pi k m X B) ∧ ∀ u, Shut u → El s.fams u X → Ends s M n (Yuta.Term.subst [u] B)
 theorem Ends.conv : ∀ {n A B}, Ends s M n A → Ev B A → Ends s M n B
   | 0,_,_,h,e => Proofs.conv h e
   | _+1,_,_,⟨k,m,X,B,e',f⟩,e => ⟨k,m,X,B,e.trans e',f⟩
@@ -27,7 +27,7 @@ has one `θ`. One that was put together from parts has one for each part. -/
 abbrev Views₀ := SigMap → Case → String → View → Prop
 
 /-- A program as it was compared. -/
-structure Program (s : Sig) (M : Marks) (all : List Module) (views : Views₀) : Prop where
+structure Program (s : Sig) (M : Marks) (all : List Spec) (views : Views₀) : Prop where
   here : ∀ {θ c m v}, views θ c m v → v.vars = [] ∧ Here s M Plain θ v c
   names : ∀ {θ c m v x f}, views θ c m v → Names v x f → (x == "refl") = false ∧ isUpper x = false
   /-- The function that a name means was compared with the body that the source
@@ -43,7 +43,7 @@ structure Program (s : Sig) (M : Marks) (all : List Module) (views : Views₀) :
 
 /-- A client can name a function without itself being a site where a
 body was read. Only the destination needs an initial interpretation. -/
-abbrev EntryFor (s : Sig) (M : Marks) (all : List Module) (views : Views₀)
+abbrev EntryFor (s : Sig) (M : Marks) (all : List Spec) (views : Views₀)
     (θ : SigMap) (f : FnInfo) (m' : String) (d : FnDecl) (b : Syn) : Prop :=
     (∃ p, b = .name p "refl" [] ∧ "refl" ∉ d.params.map Surface.Param.name ∧ Ends s M d.params.length (θ.act f.ty)) ∨
     ∃ θ' c' own a whole, views θ' c' m' own ∧ IsTy s (One θ') Plain a ∧ Ev (θ.act f.ty) (θ'.act a) ∧ In Plain 0 whole ∧ Ev (θ.act (.global f.key)) (θ'.act whole) ∧

@@ -62,9 +62,12 @@ classify、pathClasses、decodeEncode が五種類の経路許可との一致と
 
 [Principal.lean](Principal.lean) では全ての自由変数の印に共通する一つの簡約先が存在する。合流性と有限な依存位置を用いる存在証明であり、正規化の停止を仮定しない。[Transport.lean](Transport.lean) は全式・全回数での要求保存が、印付き変数の各置換像が二回に対応することと同値だと示す。恒等・合成と最大の許容元の印も得る。betaGap は単一の式では足りない構文上の反例。型付けの保存までを Pull に含めていない。
 
-残る入力は型構文ごとの依存位置、関数の多重度、族の share と要求する引数、束縛時の印、経路と再帰枝の集計方法など。[Examples.lean](Examples.lean) は同じ族の形でも share を変えると結果が逆転する例と index/copied の例を示す。生の署名上の例と、実際に CLI が受理する宣言の比較を区別した。型の依存位置の選び方まで一意に導いたわけではない。
+残る入力は型構文ごとの依存位置、関数の多重度、族の share と要求する引数、束縛時の印、経路と再帰枝の集計方法など。[Tests.lean](Tests.lean) は同じ族の形でも share を変えると結果が逆転する例と index/copied の例を示す。生の署名上の例と、実際に CLI が受理する宣言の比較を区別した。型の依存位置の選び方まで一意に導いたわけではない。
 
-[Bills.lean](Bills.lean)、[Judgment.lean](Judgment.lean)、[Kernel.lean](Kernel.lean) で再帰枝を含む判断を構成し、任意の項で TermOK の存在、項目で ItemOK、宣言列で Built と双方向に一致する。UK-H67 の最小閉包とも一致する。定義の依存は [Boundary.lean](Boundary.lean) が検査する。旧許可・コピー判定・旧受理や判定器への指定した依存を拒否する。対応証明では旧定理を利用する。実行機械や C3j の意味保存は対象外。
+
+型の入力 `Yuta.Typing.Types` に限り、[TypeProjection](../TypeProjection.lean) で等しさを証明した独立の `Schema.Ty Yuta.Metatheory.Join` をたどる。共有帰納型の全構成子をたどると使用量側まで含むため、この箇所の独立性は証明済みの表示に関するもの。型の適用・変換規則に到達することを確認し、`Claim` や `Derivation` の直接参照は拒否する。
+
+[Kernel.lean](Kernel.lean) では [共通の構文規則](../ResourceOrigin/Judgment.lean) に代入による条件を渡す。`rules_eq` は各条件の一致から規則全体の等しさを示す。これにより、任意の項で TermOK の存在、項目で ItemOK、宣言列で Built と双方向に一致する。UK-H67 の最小閉包とも一致する。定義の依存は [Tests.lean](Tests.lean) が検査する。旧許可・コピー判定・旧受理や判定器への指定した依存を拒否する。対応証明では旧定理を利用する。実行機械や C3j の意味保存は対象外。
 
 ## 再現
 

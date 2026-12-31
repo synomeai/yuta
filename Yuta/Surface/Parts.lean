@@ -8,22 +8,15 @@ closed term, and `after τ θ` is both steps. What was found of `θ` once is tru
 of `after τ θ` for every `τ` that gives each hole a member of its type
 (`Ground.here`). So a part is read once, whatever fills its holes. -/
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
-open _root_.Param (Sig Declared Decl Types)
-open OneContext.Moves (Even El Ty Vals Shut Ev First Front SameTypes indicesFrom indicesSame indicesAt fieldsAt resultAt)
-open OneContext.Many (erase eraseJoin eraseSub Each)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared Decl Types)
+open Yuta.Admission.Moves (Even El Ty Vals Shut Ev First Front SameTypes indicesFrom indicesSame indicesAt fieldsAt resultAt)
+open Yuta.Admission.Many (erase eraseJoin eraseSub Each)
 
 /-! ### Terms that a filling does not change -/
 
 /-- The family that an unknown type is, until it is filled. -/
-def unknown (k : String) : Bool := k.toList.head? == some '?'
-
--- Look at one character when checking the family names of a large body.
-private def unknownFront (k : String) : Bool := k.front? == some '?'
-
-@[csimp] private theorem unknown_front : @unknown = @unknownFront := by
-  funext k
-  simp only [unknown,unknownFront,String.front?_eq]
+def unknown (k : String) : Bool := k.front? == some '?'
 
 mutual
 /-- Without constants and unknown types. -/
@@ -84,8 +77,8 @@ theorem Fills.idle (F : Fills τ) (f : Needs) (h : ∀ a ∈ f.types, Reread.sti
     τ.act (f.idle c t) = ({f with args := f.args.map τ.act} : Needs).idle c (τ.act t) := by
   unfold Needs.idle
   have : ∀ qs : List (Expr × Nat), (∀ q ∈ qs, Reread.still q.1 = true) →
-      τ.act (qs.foldr (fun (a,i) t => .lam c .index (UK2.subst (f.args.take i).reverse a) (lift 1 t)) t) =
-      qs.foldr (fun (a,i) t => .lam c .index (UK2.subst ((f.args.map τ.act).take i).reverse a) (lift 1 t)) (τ.act t) := by
+      τ.act (qs.foldr (fun (a,i) t => .lam c .index (Yuta.Term.subst (f.args.take i).reverse a) (lift 1 t)) t) =
+      qs.foldr (fun (a,i) t => .lam c .index (Yuta.Term.subst ((f.args.map τ.act).take i).reverse a) (lift 1 t)) (τ.act t) := by
     intro qs
     induction qs with
     | nil => intro; rfl
@@ -144,51 +137,51 @@ theorem Levels.act (cl : τ.Steady) {bs cs} (h : Levels bs cs) : SameTypes (bs.m
   rw [List.map_map] at this ⊢
   rwa [List.map_map] at this ⊢
 
-theorem evSubst {xs ys : List Expr} (h : Each Ev xs ys) (t : Expr) : Ev (UK2.subst xs t) (UK2.subst ys t) := by
-  unfold OneContext.Moves.Ev
+theorem evSubst {xs ys : List Expr} (h : Each Ev xs ys) (t : Expr) : Ev (Yuta.Term.subst xs t) (Yuta.Term.subst ys t) := by
+  unfold Yuta.Admission.Moves.Ev
   rw [eraseSub,eraseSub]
   refine Even.inst (.refl _) ?_
   induction h with | nil => exact .nil | cons a _ ih => exact .cons a ih
 
-theorem runWithin (t : Expr) : ∀ {n} {s r : Sub}, OneContext.within n t = true → (∀ i, i < n → s i = r i) → UK3.run s t = UK3.run r t := by
-  have next : ∀ {n} {s r : Sub}, (∀ i, i < n → s i = r i) → ∀ i, i < n+1 → UK3.up s i = UK3.up r i := by
+theorem runWithin (t : Expr) : ∀ {n} {s r : Sub}, Yuta.Admission.within n t = true → (∀ i, i < n → s i = r i) → Yuta.Metatheory.run s t = Yuta.Metatheory.run r t := by
+  have next : ∀ {n} {s r : Sub}, (∀ i, i < n → s i = r i) → ∀ i, i < n+1 → Yuta.Metatheory.up s i = Yuta.Metatheory.up r i := by
     intro n s r h i l
     cases i with
     | zero => rfl
     | succ i => exact congrArg (lift 1) (h i (by omega))
-  induction t using Expr.rec (motive_2 := fun xs => ∀ {n} {s r : Sub}, OneContext.withinAll n xs = true → (∀ i, i < n → s i = r i) → xs.map (UK3.run s) = xs.map (UK3.run r)) with
+  induction t using Expr.rec (motive_2 := fun xs => ∀ {n} {s r : Sub}, Yuta.Admission.withinAll n xs = true → (∀ i, i < n → s i = r i) → xs.map (Yuta.Metatheory.run s) = xs.map (Yuta.Metatheory.run r)) with
   | nil => rfl
-  | cons _ _ a b => rename_i h e; simp only [OneContext.withinAll,Bool.and_eq_true] at h; rw [List.map_cons,List.map_cons,a h.1 e,b h.2 e]
+  | cons _ _ a b => rename_i h e; simp only [Yuta.Admission.withinAll,Bool.and_eq_true] at h; rw [List.map_cons,List.map_cons,a h.1 e,b h.2 e]
   | univ => intros; rw [runUniv,runUniv]
   | global => intros; rw [runGlobal,runGlobal]
-  | var i => intro n s r h e; rw [runVar,runVar]; exact e i (by simpa [OneContext.within] using h)
-  | pi _ _ _ _ a b => intro n s r h e; simp only [OneContext.within,Bool.and_eq_true] at h; rw [runPi,runPi,a h.1 e,b h.2 (next e)]
-  | lam _ _ _ _ a b => intro n s r h e; simp only [OneContext.within,Bool.and_eq_true] at h; rw [runLam,runLam,a h.1 e,b h.2 (next e)]
-  | sigma _ _ _ _ a b => intro n s r h e; simp only [OneContext.within,Bool.and_eq_true] at h; rw [runSigma,runSigma,a h.1 e,b h.2 (next e)]
-  | app _ _ a b => intro n s r h e; simp only [OneContext.within,Bool.and_eq_true] at h; rw [runApp,runApp,a h.1 e,b h.2 e]
-  | pack _ _ _ a b c => intro n s r h e; simp only [OneContext.within,Bool.and_eq_true] at h; rw [runPack,runPack,a h.1.1 e,b h.1.2 e,c h.2 e]
-  | split _ _ _ a b c => intro n s r h e; simp only [OneContext.within,Bool.and_eq_true] at h; rw [runSplit,runSplit,a h.1.1 e,b h.1.2 (next e),c h.2 (next (next e))]
-  | fam _ _ a => intro n s r h e; simp only [OneContext.within] at h; rw [runFam,runFam,a h e]
-  | intro _ _ _ a => intro n s r h e; simp only [OneContext.within] at h; rw [runIntro,runIntro,a h e]
-  | elim _ _ _ _ _ a b c => intro n s r h e; simp only [OneContext.within,Bool.and_eq_true] at h; rw [runElim,runElim,a h.1.1 e,b h.1.2 e,c h.2 e]
+  | var i => intro n s r h e; rw [runVar,runVar]; exact e i (by simpa [Yuta.Admission.within] using h)
+  | pi _ _ _ _ a b => intro n s r h e; simp only [Yuta.Admission.within,Bool.and_eq_true] at h; rw [runPi,runPi,a h.1 e,b h.2 (next e)]
+  | lam _ _ _ _ a b => intro n s r h e; simp only [Yuta.Admission.within,Bool.and_eq_true] at h; rw [runLam,runLam,a h.1 e,b h.2 (next e)]
+  | sigma _ _ _ _ a b => intro n s r h e; simp only [Yuta.Admission.within,Bool.and_eq_true] at h; rw [runSigma,runSigma,a h.1 e,b h.2 (next e)]
+  | app _ _ a b => intro n s r h e; simp only [Yuta.Admission.within,Bool.and_eq_true] at h; rw [runApp,runApp,a h.1 e,b h.2 e]
+  | pack _ _ _ a b c => intro n s r h e; simp only [Yuta.Admission.within,Bool.and_eq_true] at h; rw [runPack,runPack,a h.1.1 e,b h.1.2 e,c h.2 e]
+  | split _ _ _ a b c => intro n s r h e; simp only [Yuta.Admission.within,Bool.and_eq_true] at h; rw [runSplit,runSplit,a h.1.1 e,b h.1.2 (next e),c h.2 (next (next e))]
+  | fam _ _ a => intro n s r h e; simp only [Yuta.Admission.within] at h; rw [runFam,runFam,a h e]
+  | intro _ _ _ a => intro n s r h e; simp only [Yuta.Admission.within] at h; rw [runIntro,runIntro,a h e]
+  | elim _ _ _ _ _ a b c => intro n s r h e; simp only [Yuta.Admission.within,Bool.and_eq_true] at h; rw [runElim,runElim,a h.1.1 e,b h.1.2 e,c h.2 e]
 
 /-- `t` is a member of `a` for every value of the holes `g`, which are called `hs` in both. -/
 def Open (D : Sig) (g : Ctx) (hs : List Expr) (t a : Expr) : Prop :=
-  ∃ t' a', Types D g t' a' ∧ (still t' = true ∧ OneContext.within g.length t' = true) ∧ (still a' = true ∧ OneContext.within g.length a' = true) ∧
-    Level (UK2.subst hs t') t ∧ Level (UK2.subst hs a') a
+  ∃ t' a', Types D g t' a' ∧ (still t' = true ∧ Yuta.Admission.within g.length t' = true) ∧ (still a' = true ∧ Yuta.Admission.within g.length a' = true) ∧
+    Level (Yuta.Term.subst hs t') t ∧ Level (Yuta.Term.subst hs a') a
 
 /-- The holes `g`, called `hs`, have the values `σ` in the table `L`, and `τ` says so. -/
 structure Given (D L : Sig) (g : Ctx) (hs : List Expr) (τ : SigMap) (σ : Sub) : Prop where
   fills : Fills τ
   grow : ∀ {t a}, Types D g t a → Types L g t a
-  typed : _root_.Param.Maps L σ g []
+  typed : _root_.Yuta.Typing.Maps L σ g []
   size : hs.length = g.length
   same : ∀ i h, hs[i]? = some h → Ev (σ i) (τ.act h)
   find : ∀ k f, D.find k = some f → L.find k = some f
 
 /-- A term of the part, with the values in place of the holes. -/
-theorem Given.term {D L : Sig} {g hs σ u} (G : Given D L g hs τ σ) (s : still u = true) (w : OneContext.within g.length u = true) :
-    Ev (UK3.run σ u) (τ.act (UK2.subst hs u)) := by
+theorem Given.term {D L : Sig} {g hs σ u} (G : Given D L g hs τ σ) (s : still u = true) (w : Yuta.Admission.within g.length u = true) :
+    Ev (Yuta.Metatheory.run σ u) (τ.act (Yuta.Term.subst hs u)) := by
   rw [SigMap.actSub G.fills.steady,G.fills.still _ s,← runPlug,
     runWithin u (s := σ) (r := plug ((List.range hs.length).map σ)) w (fun i l => by simp [plug,G.size,l]),runPlug,runPlug]
   refine evSubst ?_ u
@@ -205,13 +198,13 @@ theorem Given.term {D L : Sig} {g hs σ u} (G : Given D L g hs τ σ) (s : still
 theorem Open.given {D L : Sig} {g hs σ t a} (G : Given D L g hs τ σ) (d : Declared L) (full : L.holes = []) (h : Open D g hs t a) :
     El L.fams (τ.act t) (τ.act a) := by
   obtain ⟨t',a',j,⟨st,wt⟩,⟨sa,wa⟩,et,ea⟩ := h
-  have j := _root_.Param.substitution d.tidy (G.grow j) G.typed
+  have j := _root_.Yuta.Typing.substitution d.tidy (G.grow j) G.typed
   exact ((El.of d full j).conv ((G.term sa wa).trans (ea.act G.fills.steady))).even ((G.term st wt).trans (et.act G.fills.steady))
 
 /-- The same of a list of arguments. -/
 def OpenAll (D : Sig) (g : Ctx) (hs : List Expr) : List Expr → Ctx → List Expr → Prop
   | _,[],[] => True
-  | seen,b::bs,x::xs => Open D g hs x (UK2.subst seen b.ty) ∧ OpenAll D g hs (x::seen) bs xs
+  | seen,b::bs,x::xs => Open D g hs x (Yuta.Term.subst seen b.ty) ∧ OpenAll D g hs (x::seen) bs xs
   | _,_,_ => False
 theorem OpenAll.given {D L : Sig} {g hs σ} (G : Given D L g hs τ σ) (d : Declared L) (full : L.holes = []) :
     ∀ {bs seen ys}, OpenAll D g hs seen bs ys → Vals L.fams (seen.map τ.act) (bs.map τ.binder) (ys.map τ.act)
@@ -220,8 +213,8 @@ theorem OpenAll.given {D L : Sig} {g hs σ} (G : Given D L g hs τ σ) (d : Decl
   | [],_,_::_,h => h.elim
   | _::_,_,[],h => h.elim
 
-theorem shutAct (cl : τ.Steady) {t : Expr} (h : ∀ s, UK3.run s t = t) (s : Sub) : UK3.run s (τ.act t) = τ.act t := by
-  have e : τ.act t = UK3.run (fun _ => .univ 0) (τ.act t) := by
+theorem shutAct (cl : τ.Steady) {t : Expr} (h : ∀ s, Yuta.Metatheory.run s t = t) (s : Sub) : Yuta.Metatheory.run s (τ.act t) = τ.act t := by
+  have e : τ.act t = Yuta.Metatheory.run (fun _ => .univ 0) (τ.act t) := by
     conv => lhs; rw [← h fun _ => .univ 0,SigMap.actRun cl]
     congr 1; funext i; simp [SigMap.act]
   rw [e,runRun]
@@ -236,17 +229,17 @@ theorem plugAct (xs : List Expr) : τ.act ∘ plug xs = plug (xs.map τ.act) := 
 theorem raisesAct (cl : τ.Steady) (s : Sub) : ∀ n, τ.act ∘ raises s n = raises (τ.act ∘ s) n
   | 0 => rfl
   | n+1 => by
-    show τ.act ∘ UK3.up (raises s n) = UK3.up (raises (τ.act ∘ s) n)
+    show τ.act ∘ Yuta.Metatheory.up (raises s n) = Yuta.Metatheory.up (raises (τ.act ∘ s) n)
     rw [← raisesAct cl s n]
     funext i
     cases i with
-    | zero => simp [UK3.up,SigMap.act]
+    | zero => simp [Yuta.Metatheory.up,SigMap.act]
     | succ i => exact SigMap.actLift cl 1 _
 theorem telAct (cl : τ.Steady) : ∀ (bs : Ctx) (s : Sub), (tel s bs).map τ.binder = tel (τ.act ∘ s) (bs.map τ.binder)
   | [],_ => rfl
   | b::bs,s => by
     simp only [tel,List.map_cons]
-    rw [telAct cl bs,show τ.act ∘ UK3.up s = UK3.up (τ.act ∘ s) from raisesAct cl s 1]
+    rw [telAct cl bs,show τ.act ∘ Yuta.Metatheory.up s = Yuta.Metatheory.up (τ.act ∘ s) from raisesAct cl s 1]
     congr 1
     simp only [SigMap.binder,onBinder,SigMap.actRun cl]
 
@@ -432,45 +425,43 @@ end
 
 /-! ### What the kernel's linking gives -/
 
-/-- **`linkAll` gives such values.** When no hole is left, what the entries of
+/- **`Yuta.Admission.Linked.values` provides the substitution.** When no hole is left, what the entries of
 the part stand for in the result is what they stood for in the part, with
 closed members of the types of the holes in their place. So `same` and what
 `Fit` says of unknown types is all that is left to compare. -/
-theorem linkedValues {D : OneContext.Fams} {is : List OneContext.Item} (l : OneContext.Linked D is) (w : OneContext.Whole l.out.items) :
-    ∃ σ, _root_.Param.Maps D.sig σ (OneContext.scope is).ctx [] ∧ ∀ i, l.out.scope.sub (l.ren.to i) = UK3.run σ ((OneContext.scope is).sub i) := l.values w
 
 /-- An entry of a part, in the linked program: what `after τ θ` says of its name
 is what the kernel has for it. -/
-theorem linkedEntry {D : OneContext.Fams} {is : List OneContext.Item} {P : Sig} {l : OneContext.Linked D is} {hs σ k i}
-    (G : Given P D.sig (OneContext.scope is).ctx hs τ σ) (e : l.out.scope.sub (l.ren.to i) = UK3.run σ ((OneContext.scope is).sub i))
-    (s : still ((OneContext.scope is).sub i) = true) (w : OneContext.within (OneContext.scope is).ctx.length ((OneContext.scope is).sub i) = true)
-    (h : θ.glob k = UK2.subst hs ((OneContext.scope is).sub i)) : Ev (l.out.scope.sub (l.ren.to i)) ((after τ θ).glob k) := by
+theorem linkedEntry {D : Yuta.Admission.Fams} {is : List Yuta.Admission.Item} {P : Sig} {l : Yuta.Admission.Linked D is} {hs σ k i}
+    (G : Given P D.sig (Yuta.Admission.scope is).ctx hs τ σ) (e : l.out.scope.sub (l.ren.to i) = Yuta.Metatheory.run σ ((Yuta.Admission.scope is).sub i))
+    (s : still ((Yuta.Admission.scope is).sub i) = true) (w : Yuta.Admission.within (Yuta.Admission.scope is).ctx.length ((Yuta.Admission.scope is).sub i) = true)
+    (h : θ.glob k = Yuta.Term.subst hs ((Yuta.Admission.scope is).sub i)) : Ev (l.out.scope.sub (l.ren.to i)) ((after τ θ).glob k) := by
   rw [e]; show Ev _ (τ.act (θ.glob k)); rw [h]; exact G.term s w
 
 /-! ### Several parts -/
 
 /-- How a module reads a declaration. -/
-def viewOf (all : List Module) (w : World) (m : Module) (tps : List (String × TRef)) (law : Bool) (owner := "") : View :=
+def viewOf (all : List Spec) (w : World) (m : Spec) (tps : List (String × TRef)) (law : Bool) (owner := "") : View :=
   {w, owner, all, mods := visible all m, tps, law}
 /-- The ways in which the modules read. -/
-def Views (all : List Module) (w : World) (m : String) (v : View) : Prop := ∃ mod ∈ all, mod.name = m ∧ ∃ tps law owner, v = viewOf all w mod tps law owner
+def Views (all : List Spec) (w : World) (m : String) (v : View) : Prop := ∃ mod ∈ all, mod.name = m ∧ ∃ tps law owner, v = viewOf all w mod tps law owner
 
 /-- A part, as it was read: the modules that it saw, its world, and what its names are in the linked program. -/
 structure Piece where
-  mods : List Module
+  mods : List Spec
   world : World
   map : SigMap
 def Joined (ps : List Piece) : Views₀ := fun θ c m v => ∃ p ∈ ps, θ = p.map ∧ c = startOf p.world ∧ Views p.mods p.world m v
 
 /-- The part read the body `b` of `g` of the module `m`, as the function `f`. What fills the holes does not occur here. -/
-def Read (mods : List Module) (w : World) (f : FnInfo) (m : String) (g : FnDecl) (b : Syn) : Prop :=
+def Read (mods : List Spec) (w : World) (f : FnInfo) (m : String) (g : FnDecl) (b : Syn) : Prop :=
   ∃ hs p name own whole r, Views mods w m own ∧ w.defs.lookup f.key = some whole ∧
     enter hs p name own b (g.params.map Param.name) f.ty whole [] own (startOf w) = .ok r
 
 /-- **Parts that were read apart make one program.** For a name `x` that a part
 uses, some part read the body that the source runs (`Read`), and both parts have
 the same kernel term and the same type for it. -/
-theorem Program.join {s : Sig} {M : Marks} {all : List Module} {ps : List Piece}
+theorem Program.join {s : Sig} {M : Marks} {all : List Spec} {ps : List Piece}
     (here : ∀ p ∈ ps, ∀ m v, Views p.mods p.world m v → Here s M Plain p.map v (startOf p.world))
     (names : ∀ p ∈ ps, ∀ m v x f, Views p.mods p.world m v → Names v x f → (x == "refl") = false ∧ isUpper x = false)
     (told : ∀ p ∈ ps, ∀ m v x f m' d b, Views p.mods p.world m v → Names v x f → Meaning.body all m x = some (m',d) → d.body = some b →
@@ -496,7 +487,7 @@ theorem Program.join {s : Sig} {M : Marks} {all : List Module} {ps : List Piece}
       et,(H.made.known.defs _ _ df).2,?_,hs,pos,name,own,r,H,en⟩
     exact (by rw [SigMap.act,SigMap.act]; exact eg : Ev (p.map.act (.global f.key)) (q.map.act (.global f'.key))).trans (H.good.right.defs _ _ df)
 #print axioms Ground.here
-#print axioms linkedValues
+#print axioms Yuta.Admission.Linked.values
 #print axioms linkedEntry
 #print axioms Program.join
 end Surface.Reread

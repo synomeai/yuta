@@ -1,9 +1,9 @@
-import research.UKModel.Unification
-import research.kernel.UK3.Normalization
-import research.kernel.UK3.ResourceSteps
+import research.EvaluationUnification
+import research.EnvironmentNormalization
+import research.ResourceReduction
 
-namespace UKModel.Handoff
-open UK2 UK2.Expr UK3
+namespace Yuta.EvaluationModel.Handoff
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
 
 abbrev Inspect := Bool → Expr → E Info
 
@@ -107,7 +107,7 @@ theorem stagedIff (i : Inspect) (g : Ctx) (s : State) (chunks : List (List Expr)
 #print axioms full
 
 def settle (i : Inspect) (g : Ctx) (s : State) (ys : List Expr) :=
-  UK35.finish g false (do return plus s.spent (← checkArgsFrom i true s.seen s.remaining ys))
+  Yuta.ProjectChecking.finish g false (do return plus s.spent (← checkArgsFrom i true s.seen s.remaining ys))
 
 -- A spent upper bound can already refute every possible continuation.
 def underCap (g : Ctx) (u : Uses) :=
@@ -128,9 +128,9 @@ theorem settleExact (i : Inspect) (g : Ctx) (s : State) (ys : List Expr) :
     (settle i g s ys).isOk = true ↔ completes i g s ys := by
   unfold settle completes
   cases h : checkArgsFrom i true s.seen s.remaining ys with
-  | error msg => simp [UK35.finish,Bind.bind,Except.bind,Except.isOk,Except.toBool]
+  | error msg => simp [Yuta.ProjectChecking.finish,Bind.bind,Except.bind,Except.isOk,Except.toBool]
   | ok v =>
-    simp [UK35.finish,Bind.bind,Except.bind,pure,Except.pure]
+    simp [Yuta.ProjectChecking.finish,Bind.bind,Except.bind,pure,Except.pure]
     split
     · rename_i hfit
       exact ⟨fun _ => hfit,fun _ => rfl⟩
@@ -145,11 +145,11 @@ def resumeCheck (i : Inspect) (g : Ctx) (s : State) (chunks : List (List Expr))
 theorem executable (i : Inspect) (g : Ctx) (fields : Ctx) (chunks : List (List Expr))
     (ys : List Expr) :
     (resumeCheck i g (start fields) chunks ys).isOk =
-      (UK35.finish g false (checkArgs i true fields (chunks.flatten ++ ys))).isOk := by
+      (Yuta.ProjectChecking.finish g false (checkArgs i true fields (chunks.flatten ++ ys))).isOk := by
   have eq := stagedIff i g (start fields) chunks ys
   rw [← settleExact] at eq
   have base : settle i g (start fields) (chunks.flatten ++ ys) =
-      UK35.finish g false (checkArgs i true fields (chunks.flatten ++ ys)) := by
+      Yuta.ProjectChecking.finish g false (checkArgs i true fields (chunks.flatten ++ ys)) := by
     unfold settle start checkArgs
     dsimp only
     cases checkArgsFrom i true [] fields (chunks.flatten ++ ys) <;>
@@ -203,7 +203,7 @@ def trial : E Unit := do
         let e := reflAt "EqB" w
         let args := [a,c,e]
         let expected := a != c && a == w
-        let direct := UK35.finish frame false (checkArgs i true fields args)
+        let direct := Yuta.ProjectChecking.finish frame false (checkArgs i true fields args)
         unless direct.isOk == expected do throw "unexpected direct decision"
         for chunks in [[],[[a]],[[a,c]],[[a],[c]],[[a],[c],[e]],[args],[[],[a,c],[],[e]]] do
           let result := resumeCheck i frame (start fields) chunks (args.drop chunks.flatten.length)
@@ -213,4 +213,4 @@ def trial : E Unit := do
   IO.ofExcept trial
   IO.println "UK-H2: 8 assignments × 7 handoffs and resource/substitution controls passed"
 
-end UKModel.Handoff
+end Yuta.EvaluationModel.Handoff

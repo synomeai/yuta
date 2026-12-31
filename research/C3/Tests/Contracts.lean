@@ -6,12 +6,12 @@ namespace Tests.C3Contracts
 open Surface Tests.Certified Tests.C3 Yuta.Computation.Contracts
 open Yuta.Computation.Original
 
-def via (builder : Builder) (text : String) (f : World → List Module → Err Bool) : Err Bool := do
+def via (builder : Builder) (text : String) (f : World → List Surface.Spec → Err Bool) : Err Bool := do
   let a ← parse "C3" text
   let c := release (← Surface.certify builder a)
   f c.world (← c.world.written a)
 
-def functions (w : World) (full : List Module) : Err Bool := do
+def functions (w : World) (full : List Surface.Spec) : Err Bool := do
   let id := Yuta.Computation.Contracts.entry? w full "M" "identity" _ (identity? full)
   let use := Yuta.Computation.Contracts.entry? w full "M" "force" _ (force? full)
   return id.isSome && use.isSome
@@ -40,7 +40,7 @@ def refusal (text : String) : Option String :=
 #guard [taking,taking.replace "(n, match" "(S(n), match"].all fun s =>
   ((refusal s).map fun m => (m.splitOn "which gives a value").length == 2) == some true
 
-def law (w : World) (full : List Module) : Err Bool :=
+def law (w : World) (full : List Surface.Spec) : Err Bool :=
   return (mixed? w full).isSome
 
 /-- Without that function the two bodies of the law stay apart as well. -/
@@ -48,16 +48,16 @@ def swap (builder : Builder) : Err Bool := do
   let a ← parse "C3" (injected "")
   let c ← parse "C3" changed
   let d ← Surface.certify builder c
-  return (Reread.everything a d.val).isOk && (← d.val.world.run "M.one" []) == "S(Z)" &&
-    (basis? d.val.world.env.kernel (parts d.val.world (← d.val.world.written a)) (← d.val.world.written a)).isNone &&
-    (mixed? d.val.world (← d.val.world.written a)).isNone
+  return (Reread.everything a d.val).isOk && (← d.val.core.run "M.one" []) == "S(Z)" &&
+    (basis? d.val.core.env.kernel (parts d.val.core (← d.val.core.written a)) (← d.val.core.written a)).isNone &&
+    (mixed? d.val.core (← d.val.core.written a)).isNone
 
 #guard (via build totalLaw law).toOption == some true
 #guard (swap build).toOption == some true
 
 def unfilled := "Spec Q { data N { Z; S(N); } fn get: N; fn use_: N { get } fn own: N { Z } }"
 
-def checkOpen (w : World) (full : List Module) : Err Bool := do
+def checkOpen (w : World) (full : List Surface.Spec) : Err Bool := do
   return (Meaning.body full "Q" "get").isNone && !(w.run "Q.use_" []).isOk &&
     (w.run "Q.own" []).toOption == some "Z" && !(w.env.kernel.module.items.all (·.body.isSome))
 #guard (via build unfilled checkOpen).toOption == some true
@@ -72,7 +72,7 @@ def general (text : String) : Err Bool := do
 #guard (general small).toOption == some true
 #guard (general nested).toOption == some true
 
-def renamed := "Library Renamed { data T { A; B(T); }
+def renamed := "Spec Renamed { data T { A; B(T); }
   fn apply_(g: (item: T) -> T, val: T): T { g(val) }
   fn go(arg: T): T { apply_(fn(inner) { inner }, arg) }
   law pair(index left: T, index right: T, proof: B(left) == B(right), value: T):
@@ -84,7 +84,7 @@ def renamed := "Library Renamed { data T { A; B(T); }
 #guard (trial changed ⟨"M","one",[]⟩).toOption == some true
 
 /-- A same-typed target is still not the declaration selected by the name. -/
-def falseLink (w : World) (full : List Module) : Err Bool := do
+def falseLink (w : World) (full : List Surface.Spec) : Err Bool := do
   let good : Root := ⟨"M","two","M.two","M.two"⟩
   let other := {good with target := "M.one"}
   let both := {other with lookup := "M.one"}
@@ -96,7 +96,7 @@ def falseLink (w : World) (full : List Module) : Err Bool := do
 
 /-- The higher-order example has an answer without a run of the composite
 expression as a premise. -/
-theorem concrete (a : List Module) (p q r i : Pos) :
+theorem concrete (a : List Surface.Spec) (p q r i : Pos) :
     ∃ o, Meaning.Comp.gives (Meaning.applyAt a · (Yuta.Computation.C3.force p q r)
       [Yuta.Computation.Contracts.identity i]) o ∧ o = zero := by
   have value := idLive a (fun _ => True) i zero trivial

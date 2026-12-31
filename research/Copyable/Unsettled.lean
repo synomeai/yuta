@@ -1,30 +1,20 @@
-import Yuta.Kernel.OneContext.Walk
+import Yuta.Kernel.Walk
 
 /-! Comparison with the former judgment. Only the decision procedure needs
 a normal form. The reduction lemmas themselves live in Copies. -/
-namespace OneContext.Unsettled
-open UK2 UK3 Expr
-open Param (Sig)
-open UK3.Compute (settled)
-
-abbrev Copyable := OneContext.Copyable
+namespace Yuta.Admission.Unsettled
+open Yuta.Term Yuta.Metatheory Expr
+open Yuta.Typing (Sig)
+open Yuta.Metatheory.Compute (settled)
 
 def Old.Copyable (d : Sig) (free : Nat → Bool) (a : Expr) :=
   ∃ n, Star a n ∧ settled n = true ∧ copies d free n = true
-
-theorem copiesPar {d free t u} (h : copies d free t = true) (p : Par t u) : copies d free u = true :=
-  OneContext.copiesPar h p
-
-theorem copiesStar {d free t u} (h : copies d free t = true) (p : Star t u) : copies d free u = true :=
-  OneContext.copiesStar h p
 
 theorem forget {d free a} : Old.Copyable d free a → Copyable d free a :=
   fun ⟨n,p,_,c⟩ => ⟨n,p,c⟩
 
 theorem same {d free a} (sn : SN a) : Copyable d free a ↔ Old.Copyable d free a :=
-  ⟨fun h => ⟨_,(M1.Total.reaches sn).1,(M1.Total.reaches sn).2,(copiesNF sn).mpr h⟩,forget⟩
-
-abbrev copyR {d free a} (sn : SN a) : Decidable (Copyable d free a) := OneContext.copyR sn
+  ⟨fun h => ⟨_,(Yuta.Decision.Total.reaches sn).1,(Yuta.Decision.Total.reaches sn).2,(copiesNF sn).mpr h⟩,forget⟩
 
 open Discarded in
 /-- A function that may be called many times passes immediately. Its domain
@@ -32,11 +22,11 @@ can be Ω, whose only parallel reduct is itself. -/
 theorem differ : ∃ d free a, Copyable d free a ∧ ¬ Old.Copyable d free a := by
   have fixed : ∀ {t}, Par omega t → t = omega := by
     intro t p
-    have dupN : settled dup = true := by simp [dup,settled,UK2.step]
+    have dupN : settled dup = true := by simp [dup,settled,Yuta.Term.step]
     cases p with
     | app l r => rw [← Compute.stable l dupN,← Compute.stable r dupN]; rfl
     | beta l r =>
-      rw [← Compute.stable l (by simp [settled,UK2.step]),← Compute.stable r dupN]
+      rw [← Compute.stable l (by simp [settled,Yuta.Term.step]),← Compute.stable r dupN]
       exact Option.some.inj spin
   have stuck : ∀ {t n}, Star t n → t = omega → n = omega := by
     intro t n p
@@ -47,12 +37,12 @@ theorem differ : ∃ d free a, Copyable d free a ∧ ¬ Old.Copyable d free a :=
   rintro ⟨_,p,s,_⟩
   obtain ⟨_,_,rfl,l,_⟩ := p.pi
   rw [stuck l rfl] at s
-  simp [settled,omega,dup,UK2.step] at s
+  simp [settled,omega,dup,Yuta.Term.step] at s
 
 #print axioms copiesPar
 #print axioms copiesStar
 #print axioms same
 #print axioms differ
 #print axioms copyR
-#print axioms OneContext.Copyable.sub
-end OneContext.Unsettled
+#print axioms Yuta.Admission.Copyable.sub
+end Yuta.Admission.Unsettled

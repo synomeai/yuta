@@ -1,4 +1,7 @@
+import research.Information
 import research.CSZ.SemanticType
+
+open Yuta.Information (Uniform uniform_iff)
 
 namespace Origins
 variable {X Y Z I : Type}
@@ -109,24 +112,12 @@ end Origins
 namespace Origins
 variable {I V A R : Type}
 
--- One output includes the operation, its use plan and the resulting world when needed.
-def implement (view : I → V) (ok : I → A → Prop) :=
-  ∃ f : V → A, ∀ i, ok i (f (view i))
-
-theorem uniform (view : I → V) (ok : I → A → Prop) :
-    implement view ok ↔ ∀ v, ∃ a, ∀ i, view i = v → ok i a := by
-  constructor
-  · rintro ⟨f,h⟩ v
-    exact ⟨f v,fun i e => e ▸ h i⟩
-  · intro h
-    exact ⟨fun v => (h v).choose,fun i => (h _).choose_spec i rfl⟩
-
 -- Joint feasibility is stronger than separate erasure checks for each requirement.
 theorem joint (view : I → V) (dep use own : I → A → Prop) :
-    implement view (fun i a => dep i a ∧ use i a ∧ own i a) ↔
+    Uniform view (fun i a => dep i a ∧ use i a ∧ own i a) ↔
     ∀ v, ∃ a, (∀ i, view i = v → dep i a) ∧
       (∀ i, view i = v → use i a) ∧ (∀ i, view i = v → own i a) := by
-  rw [uniform]
+  rw [uniform_iff]
   constructor
   · intro h v
     obtain ⟨a,t⟩ := h v
@@ -139,7 +130,7 @@ theorem joint (view : I → V) (dep use own : I → A → Prop) :
 theorem hidden (view : I → V) (ok : I → A → R → Prop) :
     (∃ f : V → A, ∀ i, ∃ r, ok i (f (view i)) r) ↔
     ∀ v, ∃ a, ∀ i, view i = v → ∃ r, ok i a r :=
-  uniform view (fun i a => ∃ r, ok i a r)
+  uniform_iff view (fun i a => ∃ r, ok i a r)
 
 -- Graphs: totality plus uniqueness gives a function in the metatheory.
 theorem graph (rel : I → A → Prop) :
@@ -205,9 +196,9 @@ theorem deny (k : Interaction X Y Z) (A : Y → Prop) (B : Y → Z → Prop) (x 
 -- may depend on the full input, but every possible outcome must meet the law.
 theorem erasedService {I V : Type} (view : I → V)
     (k : I → Interaction X Y Z) (A : I → Y → Prop) (B : I → Y → Z → Prop) :
-    implement view (fun i => service (k i) (A i) (B i)) ↔
+    Uniform view (fun i => service (k i) (A i) (B i)) ↔
     ∀ v, ∃ x, ∀ i, view i = v → ¬ fail (k i) (A i) (B i) x := by
-  simp only [uniform,deny]
+  simp only [uniform_iff,deny]
 
 theorem foldUnique (z : X) (s : X → X) (b : Y) (step : Y → Y) (f g : X → Y)
     (a : f z = b) (c : g z = b)

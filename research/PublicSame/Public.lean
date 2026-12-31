@@ -1,4 +1,4 @@
-import research.Foundation.Source
+import research.History
 
 /-! UK-H68. One abstract state sort, a total transition and a visible output.
 The carrier types of the two implementations need not coincide. -/
@@ -25,17 +25,18 @@ abbrev system := History.model (view m n) (next m n)
 theorem same {x : X} {y : Y} :
     Same (system m n) (.inl x) (.inr y) ↔ Agree m n x y := by
   rw [← saved, History.test]
-  have left (v : X) (w : List A) :
-      History.ask (view m n) (next m n) (.inl v) w = some (m.out (w.foldl m.step v)) := by
-    induction w generalizing v with
+  have run {Z : Type} (i : Z → X ⊕ Y) (step : Z → A → Z)
+      (h : ∀ z a, next m n (i z) a = some (i (step z a))) (z : Z) (w : List A) :
+      History.ask (view m n) (next m n) (i z) w = some (view m n (i (w.foldl step z))) := by
+    induction w generalizing z with
     | nil => rfl
-    | cons a w ih => exact ih (m.step v a)
-  have right (v : Y) (w : List A) :
-      History.ask (view m n) (next m n) (.inr v) w = some (n.out (w.foldl n.step v)) := by
-    induction w generalizing v with
-    | nil => rfl
-    | cons a w ih => exact ih (n.step v a)
-  simp only [left,right,Option.some.injEq,Agree]
+    | cons a w ih => rw [History.ask, h]; exact ih (step z a)
+  unfold Agree
+  apply forall_congr'
+  intro w
+  rw [run Sum.inl m.step (fun _ _ => rfl), run Sum.inr n.step (fun _ _ => rfl),
+    Option.some.injEq]
+  rfl
 
 structure Closed (R : X → Y → Prop) : Prop where
   out : ∀ {x y}, R x y → m.out x = n.out y

@@ -1,19 +1,27 @@
 import research.ResourceOrigin.Simultaneous
-import research.ResourceOrigin.Boundary
+import research.TypeProjection
 import research.ResourceOrigin.Observation
 import research.ResourceOrigin.Balance
 import research.ResourceOrigin.Cut
 import research.ResourceOrigin.Witness
+import research.ResourceOrigin.History
+
+open Yuta in
+run_cmd do
+  Foundation.auditUsage [``Rebuilt.Valid, ``Rebuilt.Module]
+    [``Origin.Rules.Route.redex, ``Origin.Rules.Route.elim, ``Origin.plug,
+     ``Origin.permits, ``Origin.spend, ``Admission.Copyable]
+    [] [``Origin.forget]
 
 namespace Yuta.Origin
 
 /-- Exact demands refine the permission quotient strictly, on real
 declarations over one and the same already built frame. -/
 theorem kernelGap :
-    OneContext.Built Closure.Separation.d [Closure.Separation.input] ∧
+    Yuta.Admission.Built Closure.Separation.d [Closure.Separation.input] ∧
     ∃ t a u w b v,
-      OneContext.TermOK Closure.Separation.d Closure.Separation.s t a u ∧
-      OneContext.TermOK Closure.Separation.d Closure.Separation.s w b v ∧
+      Yuta.Admission.TermOK Closure.Separation.d Closure.Separation.s t a u ∧
+      Yuta.Admission.TermOK Closure.Separation.d Closure.Separation.s w b v ∧
       forget (u 0) = forget (v 0) ∧ (u 0).get 1 ≠ (v 0).get 1 := by
   obtain ⟨t,a,u,x,p⟩ := Real.allSix mixed
   obtain ⟨w,b,v,y,q⟩ := Real.allSix top

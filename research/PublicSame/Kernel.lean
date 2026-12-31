@@ -1,9 +1,9 @@
-import research.Foundation.Link
+import research.LinkObservation
 
 /-! A finite sufficient test for the original unrestricted Link.sys. -/
 namespace Yuta.Foundation.PublicSame.KernelTest
-open Surface UK2
-open OneContext (Fams Log)
+open Surface Yuta.Term
+open Yuta.Admission (Fams Log)
 open Link
 
 abbrev Cache := Std.HashMap String Expr
@@ -46,16 +46,9 @@ private theorem forward {x y : Kernel} (h : strip x = strip y) :
   | left r p => exact ⟨_,liftLink (x := x) (y := p) y.open_ p.open_ r e,rfl⟩
   | right r p => exact ⟨_,liftLink (x := p) (y := x) p.open_ y.open_ r e,rfl⟩
 
-theorem cacheStable : Stable sys (fun x y => strip x = strip y) where
-  see := by
-    intro x y h
-    change read (strip x) = read (strip y)
-    rw [h]
-  go := forward
-  back := by
-    intro x y h a z e
-    obtain ⟨w,p,q⟩ := forward h.symm a z e
-    exact ⟨w,p,q.symm⟩
+theorem cacheStable : Stable sys (Information.indist strip).r :=
+  Stable.of_forward sys (Information.indist strip)
+    (fun {x y} h => (congrArg read h : read (strip x) = read (strip y))) forward
 
 private theorem logs {D E : Fams} (p : Log D) (q : Log E)
     (h : Four.record p = Four.record q) : (⟨D,p⟩ : Sigma Log) = ⟨E,q⟩ := by
@@ -103,17 +96,20 @@ private theorem faithful (f : V → W) (g : W → V) (inv : ∀ v, g (f v) = v)
   rfl
 
 private def need (a : Needs) := (a.name,a.args,a.types)
-private def body (b : OneContext.Body) := (b.term,b.closed)
-private def cell (c : OneContext.Cell) := (c.depth,body c.value.get,body c.type.get)
-private theorem thunks {a b : Thunk OneContext.Body} (e : body a.get = body b.get) : a = b := by
+private def cell (c : Yuta.Admission.Cell) := (c.depth,c.val,c.ty)
+
+-- The delayed scope test is determined by the body itself.
+private theorem thunks {a b : Thunk Yuta.Admission.Body} (e : a.get.term = b.get.term) : a = b := by
   apply Thunk.ext
   generalize a.get = u, b.get = v at *
-  cases u; cases v
-  simp [body] at e
-  obtain ⟨rfl,rfl⟩ := e
+  rcases u with ⟨t,c,h⟩
+  rcases v with ⟨s,d,k⟩
+  change t = s at e
+  subst s
+  cases (show c = d from Thunk.ext (h.trans k.symm))
   rfl
 
-private theorem cells {a b : List OneContext.Cell} (e : a.map cell = b.map cell) : a = b := by
+private theorem cells {a b : List Yuta.Admission.Cell} (e : a.map cell = b.map cell) : a = b := by
   induction a generalizing b with
   | nil => simpa using e.symm
   | cons x xs ih =>
@@ -122,15 +118,51 @@ private theorem cells {a b : List OneContext.Cell} (e : a.map cell = b.map cell)
     | cons y ys =>
       obtain ⟨h,t⟩ := List.cons.inj e
       cases x; cases y
-      simp only [cell,Prod.mk.injEq] at h
+      simp only [cell,Yuta.Admission.Cell.val,Yuta.Admission.Cell.ty,Prod.mk.injEq] at h
       obtain ⟨rfl,f,g⟩ := h
       cases thunks f
       cases thunks g
       rw [ih t]
 
+-- A module also stores the instructions and cost of each entry. Only this
+-- sufficient test for exchange forces the suspended instructions to compare them.
+local instance : DecidableEq YutaUsage.D := fun x y =>
+  decidable_of_iff (∀ i, x.get i = y.get i) ⟨YutaUsage.Grade.ext, by rintro rfl _; rfl⟩
+deriving instance DecidableEq for Yuta.Admission.Sparse
+
+-- Lean does not derive DecidableEq for this nested inductive.
+mutual
+private def same : Machine.Code → Machine.Code → Bool
+  | .absent, .absent => true
+  | .slot i, .slot j => i == j
+  | .node k i xs, .node l j ys => k == l && i == j && sameList xs ys
+  | .pair l r x y, .pair a b u v => l == a && r == b && same x u && same y v
+  | .split x y, .split u v | .call x y, .call u v => same x u && same y v
+  | .fn x, .fn y => same x y
+  | .elim r xs x, .elim s ys y => r == s && sameList xs ys && same x y
+  | _,_ => false
+private def sameList : List Machine.Code → List Machine.Code → Bool
+  | [],[] => true
+  | x::xs,y::ys => same x y && sameList xs ys
+  | _,_ => false
+end
+
+private theorem same_iff (a b : Machine.Code) : same a b = true ↔ a = b := by
+  induction a using Machine.Code.rec (motive_2 := fun xs => ∀ ys, sameList xs ys = true ↔ xs = ys) generalizing b with
+  | nil | cons => rename_i ys; cases ys <;> simp_all [sameList]
+  | _ => cases b <;> simp [same, *, and_assoc]
+
+local instance : DecidableEq Machine.Code := fun a b => decidable_of_iff _ (same_iff a b)
+local instance : DecidableEq Yuta.Admission.EntryCode := fun a b =>
+  decidable_of_iff (a.cost = b.cost ∧ a.code = b.code ∧ a.issued.get.2 = b.issued.get.2) ⟨by
+    cases a; cases b
+    rintro ⟨rfl,h,metadata⟩
+    cases Thunk.ext (Prod.ext (Machine.Native.Fragment.ext h) metadata)
+    rfl, by rintro rfl; exact ⟨rfl,rfl,rfl⟩⟩
+
 private def known (k : Kernel) := (k.module.known.depth,k.module.known.cells.map cell)
 def signature (k : Kernel) :=
-  (known k,Four.code k,raw id k.level,raw id k.bodies,raw need k.needs)
+  (known k,Four.code k,raw id k.level,raw id k.bodies,raw need k.needs,k.module.entries)
 
 def check (x y : Kernel) : Bool := signature x == signature y
 
@@ -141,7 +173,8 @@ theorem sound {x y : Kernel} (h : check x y = true) : Same sys x y := by
   have vals := cells cs
   obtain ⟨c,t⟩ := Prod.mk.inj eq'
   obtain ⟨l,t⟩ := Prod.mk.inj t
-  obtain ⟨b,n⟩ := Prod.mk.inj t
+  obtain ⟨b,t⟩ := Prod.mk.inj t
+  obtain ⟨n,entries⟩ := Prod.mk.inj t
   have level := faithful id id (fun _ => rfl) l
   have bodies := faithful id id (fun _ => rfl) b
   have needs := faithful need (fun a => ⟨a.1,a.2.1,a.2.2⟩) (fun _ => rfl) n
@@ -150,7 +183,7 @@ theorem sound {x y : Kernel} (h : check x y = true) : Same sys x y := by
   refine ⟨_,cacheStable,?_⟩
   rcases x with ⟨_,_,⟨_,_,ex,_,⟨_,_,_,_,_⟩⟩,_,_,_,_⟩
   rcases y with ⟨_,_,⟨_,_,ey,_,⟨_,_,_,_,_⟩⟩,_,_,_,_⟩
-  dsimp only at d p items level bodies needs depth vals
+  dsimp only at d p items level bodies needs depth vals entries
   cases d
   cases p
   cases items
@@ -158,6 +191,7 @@ theorem sound {x y : Kernel} (h : check x y = true) : Same sys x y := by
   cases ey
   cases depth
   cases vals
+  cases entries
   cases level
   cases bodies
   cases needs

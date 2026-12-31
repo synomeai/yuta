@@ -1,3 +1,3 @@
 import research.tests.SignatureSearch
-import research.kernel.UK2.Acceptance
+import research.RequestAcceptance
 def main := SignatureSearch.cli

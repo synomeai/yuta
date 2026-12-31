@@ -2,12 +2,12 @@ import Yuta.Surface.Declarations
 import Tests.SourceProof.Inputs
 
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
-open _root_.Param (Sig Declared Decl)
-open OneContext.Moves (Even El Ty Vals Shut Ev)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared Decl)
+open Yuta.Admission.Moves (Even El Ty Vals Shut Ev)
 open Meaning (evalAt applyAt)
 
-variable {s : Sig} {M : Marks} {all : List Module} {L : String → Prop} {θ θ₀ : SigMap} {c c₀ : Case}
+variable {s : Sig} {M : Marks} {all : List Spec} {L : String → Prop} {θ θ₀ : SigMap} {c c₀ : Case}
 
 /-- `refl` is a value of such a type, whatever the kernel's proof is. -/
 theorem Ends.at {m p} : ∀ {xs ρ A t K}, xs ≠ [] → Ends s M xs.length A → "refl" ∉ xs → local_ ρ "refl" [] = none → At s M all K (.fn m ρ xs (.name p "refl" [])) t A
@@ -44,7 +44,7 @@ theorem Ends.at {m p} : ∀ {xs ρ A t K}, xs ≠ [] → Ends s M xs.length A �
         exact Ends.at no f' (fun h => ne (.tail _ h)) l'
 
 /-- The two conclusions of a comparison below the formal parameters. -/
-def EntryResult (s : Sig) (M : Marks) (all : List Module) (m : String) (θ : SigMap)
+def EntryResult (s : Sig) (M : Marks) (all : List Spec) (m : String) (θ : SigMap)
     (xs : List String) (b : Syn) (a t : Expr) (K : Nat) : Prop :=
   (xs = [] → ∀ {J N o}, J+cost N < K → evalAt all N m [] b = some o →
     At s M all J o (θ.act t) (θ.act a)) ∧
@@ -73,7 +73,7 @@ theorem Program.byExport (P : Program s M all views)
   cases N with
   | zero => simp [evalAt] at ev
   | succ N =>
-  have lt : cost N + 1 < cost (N+1) := by have := costStep N; have := Nat.zero_le (N*(cost N+1)); omega
+  have lt : cost N + 1 < cost (N+1) := by have := costGrowth N; omega
   obtain ⟨n₁,n₂⟩ := names
   have l : local_ ([] : List (String × Meaning.Val)) x ts = none := by unfold local_; split <;> rfl
   rw [evalAt.eq_def] at ev
@@ -130,7 +130,7 @@ theorem Program.byEntry (P : Program s M all views) (vw : views θ c m v) (nm : 
 
 /-- The remaining body theorem, in the form used by the existing
 declaration proof. All program-level recursion is below this interface. -/
-def Entries (s : Sig) (M : Marks) (all : List Module) : Prop :=
+def Entries (s : Sig) (M : Marks) (all : List Spec) : Prop :=
   ∀ {θ₀ c₀ hs p name own m b}, Here s M Plain θ₀ own c₀ →
     ∀ {xs a t vars u c L θ ρ K y}, (∀ J, J < K → Knows s M all m J θ₀ own) → Ext Plain θ₀ θ → Here s M L θ u c → Here s M L θ {own with vars} c →
       IsTy s (One θ) L a → In L 0 t → enter hs p name own b xs a t vars u c = .ok y → Env s M all K θ ρ vars →
@@ -172,7 +172,7 @@ theorem entriesOfBodies (bodies : BodyRule s M all (fun _ _ _ => True)) : Entrie
       have at_ : (SigMap.set θ (freshName c.next) u').act (.global (freshName c.next)) = u' := by rw [SigMap.act,setHere]
       have sub : ∀ k, L k → More L c k := fun _ => .inl
       have H₁ := H.more ka'.1 sh j
-      have tB : (SigMap.set θ (freshName c.next) u').act (UK2.subst [.global (freshName c.next)] B) = UK2.subst [u'] (θ.act B) := by
+      have tB : (SigMap.set θ (freshName c.next) u').act (Yuta.Term.subst [.global (freshName c.next)] B) = Yuta.Term.subst [u'] (θ.act B) := by
         rw [SigMap.actSub (H₁.good.right.names.closed),List.map_cons,List.map_nil,at_,x.act ka'.2]
       have added := H₁.bind n₁ (u := .global (freshName c.next)) (a := X)
         (.inr rfl) (ka'.1.mono sub) (by rw [at_,x.act ka'.1]; exact j)
@@ -180,11 +180,11 @@ theorem entriesOfBodies (bodies : BodyRule s M all (fun _ _ _ => True)) : Entrie
         ⟨In.subst (xs := [.global (freshName c.next)]) (ka'.2.mono sub) ⟨.inr rfl,trivial⟩,fun _ e => by cases e; rw [tB]; exact ty.ofPi.2 _ j⟩
         (show In (More L c) 0 (.app t (.global (freshName c.next))) from ⟨kt.mono sub,.inr rfl⟩) q₁
         (.cons (by rw [at_,x.act ka'.1]; exact wj.down le) ((E.down (Nat.le_trans le (Nat.le_of_lt lt))).on x H.made.vars))
-      have done : At s M all J r ((SigMap.set θ (freshName c.next) u').act (.app t (.global (freshName c.next)))) ((SigMap.set θ (freshName c.next) u').act (UK2.subst [.global (freshName c.next)] B)) := by
+      have done : At s M all J r ((SigMap.set θ (freshName c.next) u').act (.app t (.global (freshName c.next)))) ((SigMap.set θ (freshName c.next) u').act (Yuta.Term.subst [.global (freshName c.next)] B)) := by
         cases N with
         | zero => simp [applyAt] at ap
         | succ N =>
-          have le : cost N < cost (N+1) := by have := costStep N; have := Nat.zero_le (N*(cost N+1)); omega
+          have le : cost N < cost (N+1) := by have := costGrowth N; omega
           rw [applyAt.eq_def] at ap
           dsimp only at ap
           split at ap

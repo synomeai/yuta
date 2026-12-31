@@ -1,12 +1,12 @@
 import research.tests.SignatureSearch
-import Yuta.Kernel.UK3.Weaving
-import research.kernel.UK2.Normalization
+import Yuta.Kernel.Weaving
+import research.NormalizationReplay
 
 /-! UK-H21: search for a linked environment that `weave` accepts and a full
 check of every declaration rejects. Parts, fillers and wrong fillers are
 generated; each mutation leaves out one condition. -/
 namespace WeaveSearch
-open UK2 UK3 UK2.Expr SignatureSearch
+open Yuta.Term Yuta.Metatheory Yuta.Term.Expr SignatureSearch
 open YutaUsage (Mode)
 
 inductive Drop where | nothing | hidden | type | data | free | mode
@@ -37,7 +37,7 @@ def twice (d : Env) (t a : Expr) : Option (Expr × Expr) :=
   let b := sigma lin lin a (lift 1 a)
   let t := pack b t t
   match infer d 512 false [] t with
-  | .ok p => if (UK2.same p.ty b).isOk then some (t,b) else none
+  | .ok p => if (Yuta.Term.same p.ty b).isOk then some (t,b) else none
   | _ => none
 
 /-- The same type, by a proof that uses its values twice. -/
@@ -137,7 +137,7 @@ def attempt (drop : Drop) : G (Count × Option String) := do
         else
           -- Is the filler really wrong?
           let ok := match infer s.env 512 a.binding.mode.consumes [] (expand s.table (.global key)) with
-            | .ok p => (UK2.same p.ty ty).isOk | _ => false
+            | .ok p => (Yuta.Term.same p.ty ty).isOk | _ => false
           let same := ((s.env.globals.find? (·.name == key)).map (·.binding.mode)) == some a.binding.mode
           if ok && same && (m.splitOn "hidden type").length > 1 then return ({c with strict := 1},none)
           return ({c with lost := if ok && same then 1 else 0, agree := if ok && same then 0 else 1},if ok && same then some s!"lost {m}" else none)

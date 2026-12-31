@@ -1,8 +1,8 @@
 import Yuta.Surface.Reread
 namespace Tests.EmptyArms
-open Surface UK2
+open Surface Yuta.Term
 
-def source (index arms : String) := "Library M {
+def source (index arms : String) := "Spec M {
   data N { Z; S(N); }
   data Fin(n:N) { FZ(index n:N):Fin(S(n)); FS(index n:N,Fin(n)):Fin(S(n)); }
   fn f(v: Fin(" ++ index ++ ")): N { match v { " ++ arms ++ " } }

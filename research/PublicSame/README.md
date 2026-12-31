@@ -94,7 +94,7 @@ check は初期一致と移行の存在を順に返す。pairs から各行の�
 
 ## 全リンクに対する実用的な十分条件
 
-[Kernel.lean](Kernel.lean) は UK-H66 の Link.sys 自体を対象とする。KernelTest.check は宣言ログ、項目、既知のセルと深さ、level、bodies、needs を比較する。open_ は捨てる。
+[Kernel.lean](Kernel.lean) は UK-H66 の Link.sys 自体を対象とする。KernelTest.check は宣言ログ、項目、既知のセルと深さ、level、bodies、needs と、各宣言に保存した使用量と命令を比較する。open_ は捨てる。セルの閉性は項から一意に決まるため、比較のために調べ直す必要はない。保存した命令を比較するときにはその遅延生成が実行される。
 遅延セルの値と型を読み、ハッシュ表は内部の順序まで含めて比較する。ハッシュ値の一致に依存しない。順序違いや無関係な差を許す最小判定ではない。
 cacheStable は open_ を取り替えても現在の全項の観測が等しく、任意の相手・改名・変換・穴充足について左右のリンクの成功を互いに模倣できることを示す。
 sound により肯定結果が Same を含意する。これだけで Surface の追記、穴探索、Source.code 全体の同値までは言えない。

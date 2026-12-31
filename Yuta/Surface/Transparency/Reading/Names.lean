@@ -2,8 +2,8 @@ import Yuta.Surface.Transparency.Reading.Patterns
 import Yuta.Surface.Transparency.Reading.Lambda
 
 namespace Surface.Reread.Reduce
-open UK2 UK3 Judgement
-open _root_.Param (Declared)
+open Yuta.Term Yuta.Metatheory Judgement
+open _root_.Yuta.Typing (Declared)
 variable {D : Language} {θ : SigMap} {v : View} {L : String → Prop} {hs : Hints}
 
 theorem absent {x ts} (h : local_ v.vars x ts = none) :

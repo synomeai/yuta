@@ -1,8 +1,8 @@
-import research.kernel.UK3.Conservation
-import Yuta.Kernel.UK3.Weaving
+import research.ResourceConservation
+import Yuta.Kernel.Weaving
 
-namespace M1.CompositionTests
-open UK2 UK2.Expr UK3
+namespace Yuta.Decision.CompositionTests
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
 
 /-- Global names replaced by terms, as linking does it. -/
 def rename (globals : List (String × Expr)) : Expr → Expr := (place id globals).act
@@ -70,4 +70,4 @@ def trial : E Unit := do
 #eval show IO Unit from do
   IO.ofExcept trial
   IO.println "M1-K4: dependent DI, capture, 29 resource cases and global linking passed"
-end M1.CompositionTests
+end Yuta.Decision.CompositionTests

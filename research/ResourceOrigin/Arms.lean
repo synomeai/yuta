@@ -4,7 +4,7 @@ import research.ResourceOrigin.Projection
 path. A proposed singleton must survive every local expansion, including
 the recursive holes. Failure of both tests is not a dynamic path count. -/
 namespace Yuta.Origin
-open UK2 UK3 YutaUsage Shape
+open Yuta.Term Yuta.Metatheory YutaUsage Shape
 
 abbrev Plans := List (List Mode × Origin.Row)
 def plans (ps : Bills) : Plans := ps.map fun p => (p.1,proj p.2)
@@ -17,15 +17,18 @@ def runtime : Shape → Nat
   | visible => 1
   | other => 2
 
-def keepOne (read : Shape → Nat) (bs : List Mode) (s : Shape) :=
-  read s + (bs.map fun b => read (ceiling (policy b))).sum == 1
+def keepWith (limit : Mode → Shape) (read : Shape → Nat) (bs : List Mode) (s : Shape) :=
+  read s + (bs.map fun b => read (limit b)).sum == 1
 
-def spend (ps : Plans) : Origin.Row := fun i =>
+def spendWith (limit : Mode → Shape) (ps : Plans) : Origin.Row := fun i =>
   if ps.all (fun p => logical (p.2 i) == 0) then empty
   else if ps.all (fun p => runtime (p.2 i) == 0) then
-    if ps.all (fun p => keepOne logical p.1 (p.2 i)) then hidden else hiddenMany
-  else if ps.all (fun p => keepOne logical p.1 (p.2 i) && keepOne runtime p.1 (p.2 i))
+    if ps.all (fun p => keepWith limit logical p.1 (p.2 i)) then hidden else hiddenMany
+  else if ps.all (fun p => keepWith limit logical p.1 (p.2 i) && keepWith limit runtime p.1 (p.2 i))
     then visible else other
+
+abbrev keepOne := keepWith (fun b => ceiling (policy b))
+def spend := spendWith (fun b => ceiling (policy b))
 
 private theorem desc (bs : List Mode) :
     (bs.map fun b => logical (ceiling (policy b))).sum = descentCost bs 0 ∧
@@ -48,13 +51,13 @@ private theorem count (x : D) : logical (forget x) = rank (x.get 0) ∧
 private theorem joint (x : D) (bs : List Mode) :
     (keepOne logical bs (forget x) && keepOne runtime bs (forget x)) =
     ((rank (x.get 0) + descentCost bs 0 == 1) && (rank (x.get 1) + descentCost bs 1 == 1)) := by
-  simp only [keepOne,(desc bs).1,(desc bs).2]
+  simp only [keepOne,keepWith,(desc bs).1,(desc bs).2]
   rcases casesD x with rfl|rfl|rfl|rfl|rfl|rfl <;> try rfl
   have k (n : Nat) : (2 + n == 1) = false := by simp; omega
   change ((2 + _ == 1) && _) = ((2 + _ == 1) && _)
   rw [k]; rfl
 
-private def inputs (ps : Bills) : List (List Mode × Info) :=
+private def inputs (ps : Bills) : BranchPlans :=
   ps.map fun p => (p.1,⟨.univ 0,p.2⟩)
 private def z (ps : Bills) (i : Nat) (c : Fin 2) :=
   (inputs ps).all fun (_,p) => (p.use i).get c == 0
@@ -74,7 +77,7 @@ private theorem tests (ps : Bills) (i : Nat) :
     simp only [plans,z,o,inputs,List.map_cons,List.all_cons,proj] at *
     rw [(count (u i)).2.2,(count (u i)).2.1,joint,ih.1,ih.2.1,ih.2.2.1,ih.2.2.2]
     have l : keepOne logical b (forget (u i)) = (rank ((u i).get 0) + descentCost b 0 == 1) := by
-      rw [keepOne,(count _).1,(desc b).1]
+      rw [keepOne,keepWith,(count _).1,(desc b).1]
     simp only [l,Bool.and_assoc,Bool.and_left_comm,and_self]
 
 private theorem ordered (ps : Bills) (i : Nat) : z ps i 0 = true → z ps i 1 = true := by
@@ -97,10 +100,10 @@ private theorem finish (a b c d : Bool) (h : a = true → b = true) :
       else if c && d then visible else other) := by
   cases a <;> cases b <;> cases c <;> cases d <;> first | rfl | exact (Bool.false_ne_true (h rfl)).elim
 
-theorem branch (ps : Bills) : proj (OneContext.spent ps) = spend (plans ps) := by
+theorem branch (ps : Bills) : proj (Yuta.Admission.spent ps) = spend (plans ps) := by
   funext i
   obtain ⟨a,b,c,d⟩ := tests ps i
-  unfold spend
+  unfold spend spendWith
   rw [a,b,c,d]
   exact finish _ _ _ _ (ordered ps i)
 end Yuta.Origin

@@ -1,7 +1,7 @@
 import research.Closure.Cut
 import research.Closure.Cycles
 namespace Yuta.Closure.Separation
-open UK2 UK3 OneContext Cut
+open Yuta.Term Yuta.Metatheory Yuta.Admission Cut
 open YutaUsage (Mode Fits)
 
 def d : Fams := { sig := {} }
@@ -9,21 +9,21 @@ def input : Item := ⟨.pass .reuse,.univ 1,none⟩
 abbrev s := scope [input]
 
 theorem formed : Built d [input] := by
-  apply Built.cons .nil
-  exact ⟨⟨2,.univ⟩,⟨_,.univ⟩,fun _ h => by cases h⟩
+  apply BuiltWith.cons .nil
+  exact ⟨⟨2,.univ⟩,⟨_,.useUniv⟩,fun _ h => by cases h⟩
 
 def drop (b : Mode) := call .many b (.univ 1) (.univ 0) (.var 0)
-def cost (b : Mode) := plus (times b.weight (delta 0)) (tail UK3.zero)
+def cost (b : Mode) := plus (times b.weight (delta 0)) (tail Yuta.Metatheory.zero)
 def accepts (b : Mode) := ∃ u, Holds (.ok d s (drop b) (.univ 1) u)
 
 theorem sameStep (b : Mode) : Holds (.step (drop b) (.univ 0)) := by
-  have p : Holds (.step (drop b) (UK2.subst [.var 0] (.univ 0))) := build (.step_fire .fn)
-  simpa [UK2.subst,mapVars] using p
+  have p : Holds (.step (drop b) (Yuta.Term.subst [.var 0] (.univ 0))) := build (.step_fire .fn)
+  simpa [Yuta.Term.subst,mapVars] using p
 
 theorem paid (b : Mode) (free : Fits b 0) (ordinary : b ≠ .copied) :
     Holds (.ok d s (drop b) (.univ 1) (cost b)) := by
-  have j : Param.Types d.sig s.ctx (s.at_ (.var 0)) (s.at_ (.univ 1)) := by
-    have h := Param.Types.var (d := d.sig) (g := s.ctx) (i := 0)
+  have j : Yuta.Typing.Types d.sig s.ctx (s.at_ (.var 0)) (s.at_ (.univ 1)) := by
+    have h := Yuta.Typing.Derivation.var (conversion := true) (d := d.sig) (g := s.ctx) (i := 0)
       (b := ⟨.pass .reuse,.univ 1⟩) rfl
     simpa [Scope.at_,scope,Scope.add,Scope.bind,input,place,up,lift,mapVars] using h
   apply acceptance.mpr
@@ -31,10 +31,10 @@ theorem paid (b : Mode) (free : Fits b 0) (ordinary : b ≠ .copied) :
   · simp only [drop,call,Scope.at_,place]
     exact .univ
   · refine .redex ?_ ⟨2,.univ⟩ j (fun e => (ordinary e).elim)
-      .univ (.var (by decide)) .univ (fun _ => free)
+      .useUniv (.useVar (by decide)) .useUniv (fun _ => free)
     intro _
     exact ⟨_,.refl,by simp [Scope.at_,place,copies]⟩
-  · change Param.Budget [⟨.pass .reuse,.univ 0⟩] _
+  · change Yuta.Typing.Budget [⟨.pass .reuse,.univ 0⟩] _
     rintro (_|i) c e
     · cases e
       cases b with
@@ -47,8 +47,8 @@ theorem unique {b u} (p : Holds (.ok d s (drop b) (.univ 1) u)) :
   have a := (acceptance.mp p).admit
   unfold drop call at a
   cases a with
-  | app h => cases h
-  | redex _ _ _ _ _ v w fit =>
+  | useApp h => cases h
+  | useRedex _ _ _ _ _ v w fit =>
     cases v
     cases w
     exact ⟨fit rfl,rfl⟩

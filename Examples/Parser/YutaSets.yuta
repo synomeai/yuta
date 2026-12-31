@@ -3,16 +3,16 @@
 Impl YutaSets : Sets {
   use Yuta;
   fn end { Stop }
-  fn set0(k: Kind): Answer { match k { Role => Yes; Contract => Yes; Filler => Yes; Prover => Yes; _ => No; } }
+  fn set0(k: Kind): Answer { match k { Contract => Yes; Filler => Yes; Prover => Yes; _ => No; } }
   fn set1(k: Kind): Answer { match k { Big => Yes; ParenL => Yes; _ => No; } }
   fn set2(k: Kind): Answer { match k { Colon => Yes; _ => No; } }
   fn set3(k: Kind): Answer { match k { Big => Yes; AskNear => Yes; _ => No; } }
   fn set4(k: Kind): Answer { match k { ParenL => Yes; _ => No; } }
-  fn set5(k: Kind): Answer { match k { Data => Yes; Kept => Yes; Fn => Yes; Law => Yes; Use => Yes; BraceR => Yes; _ => No; } }
-  fn set6(k: Kind): Answer { match k { BraceL => Yes; Semi => Yes; _ => No; } }
-  fn set7(k: Kind): Answer { match k { Big => Yes; Number => Yes; BraceR => Yes; _ => No; } }
-  fn set8(k: Kind): Answer { match k { BrackL => Yes; _ => No; } }
-  fn set9(k: Kind): Answer { match k { Big => Yes; _ => No; } }
+  fn set5(k: Kind): Answer { match k { Big => Yes; _ => No; } }
+  fn set6(k: Kind): Answer { match k { Data => Yes; Kept => Yes; Fn => Yes; Law => Yes; Use => Yes; BraceR => Yes; _ => No; } }
+  fn set7(k: Kind): Answer { match k { BraceL => Yes; Semi => Yes; _ => No; } }
+  fn set8(k: Kind): Answer { match k { Big => Yes; Number => Yes; BraceR => Yes; _ => No; } }
+  fn set9(k: Kind): Answer { match k { BrackL => Yes; _ => No; } }
   fn set10(k: Kind): Answer { match k { BrackR => Yes; Comma => Yes; _ => No; } }
   fn set11(k: Kind): Answer { match k { Big => Yes; Small => Yes; Under => Yes; Number => Yes; BigFrom => Yes; SmallFrom => Yes; Own => Yes; Kept => Yes; Fn => Yes; Match => Yes; Usage => Yes; BraceL => Yes; ParenL => Yes; Ask => Yes; AskNear => Yes; _ => No; } }
   fn set12(k: Kind): Answer { match k { ParenR => Yes; Comma => Yes; _ => No; } }
@@ -32,7 +32,7 @@ Impl YutaSets : Sets {
   fn set26(k: Kind): Answer { match k { Big => Yes; Small => Yes; Under => Yes; Number => Yes; BigFrom => Yes; Own => Yes; ParenL => Yes; _ => No; } }
   fn set27(k: Kind): Answer { match k { Stop => Yes; _ => No; } }
   fn set28(k: Kind): Answer { match k { ParenR => Yes; _ => No; } }
-  fn set29(k: Kind): Answer { match k { Role => Yes; Contract => Yes; Filler => Yes; Prover => Yes; Stop => Yes; _ => No; } }
+  fn set29(k: Kind): Answer { match k { Contract => Yes; Filler => Yes; Prover => Yes; Stop => Yes; _ => No; } }
   fn set30(k: Kind): Answer { match k { BraceL => Yes; ParenL => Yes; Semi => Yes; Colon => Yes; _ => No; } }
   fn set31(k: Kind): Answer { match k { BraceL => Yes; Semi => Yes; Colon => Yes; Equal => Yes; _ => No; } }
   fn set32(k: Kind): Answer { match k { As => Yes; BraceL => Yes; BraceR => Yes; ParenR => Yes; BrackR => Yes; Comma => Yes; Semi => Yes; Colon => Yes; Equal => Yes; Same => Yes; Arrow => Yes; _ => No; } }
@@ -43,7 +43,7 @@ Impl YutaSets : Sets {
   fn set37(k: Kind): Answer { match k { BraceL => Yes; BraceR => Yes; ParenR => Yes; BrackR => Yes; Comma => Yes; Semi => Yes; Colon => Yes; Equal => Yes; Arrow => Yes; _ => No; } }
   fn set38(k: Kind): Answer { match k { As => Yes; BraceL => Yes; BraceR => Yes; ParenL => Yes; ParenR => Yes; BrackR => Yes; Comma => Yes; Semi => Yes; Colon => Yes; Equal => Yes; Same => Yes; Arrow => Yes; _ => No; } }
   fn set39(k: Kind): Answer { match k { ParenR => Yes; Comma => Yes; Colon => Yes; Equal => Yes; Arm => Yes; _ => No; } }
-  fn empty(x) { match x { File => Yes; Target => Yes; Via => Yes; TypeNames => Yes; ParamsMay => Yes; Out => Yes; Adds => Yes; UsageMay => Yes; BackMay => Yes; SameMay => Yes; ArrowMay => Yes; AsMay => Yes; TypesMay => Yes; Calls => Yes; PatternsMay => Yes; _ => No; } }
+  fn empty(x) { match x { File => Yes; Target => Yes; Via => Yes; IndexMay => Yes; TypeNames => Yes; ParamsMay => Yes; Out => Yes; Adds => Yes; UsageMay => Yes; BackMay => Yes; SameMay => Yes; ArrowMay => Yes; AsMay => Yes; TypesMay => Yes; Calls => Yes; PatternsMay => Yes; _ => No; } }
   fn begins(x, k) {
     match x {
       File => set0(k);
@@ -51,12 +51,13 @@ Impl YutaSets : Sets {
       Target => set2(k);
       Evidence => set3(k);
       Via => set4(k);
-      Items => set5(k);
-      DataBody => set6(k);
-      Ctors => set7(k);
-      FnBody => set6(k);
-      TypeNames => set8(k);
-      TypeNamesIn => set9(k);
+      IndexMay => set5(k);
+      Items => set6(k);
+      DataBody => set7(k);
+      Ctors => set8(k);
+      FnBody => set7(k);
+      TypeNames => set9(k);
+      TypeNamesIn => set5(k);
       TypeNamesMore => set10(k);
       ParamsMay => set4(k);
       ParamsIn => set11(k);
@@ -77,7 +78,7 @@ Impl YutaSets : Sets {
       AsMay => set23(k);
       Arms => set24(k);
       ArmsMore => set25(k);
-      TypesMay => set8(k);
+      TypesMay => set9(k);
       TypesIn => set19(k);
       TypesMore => set10(k);
       Calls => set4(k);
@@ -96,10 +97,11 @@ Impl YutaSets : Sets {
       Target => set15(k);
       Evidence => set28(k);
       Via => set15(k);
+      IndexMay => set28(k);
       Items => set29(k);
-      DataBody => set5(k);
-      Ctors => set5(k);
-      FnBody => set5(k);
+      DataBody => set6(k);
+      Ctors => set6(k);
+      FnBody => set6(k);
       TypeNames => set30(k);
       TypeNamesIn => set30(k);
       TypeNamesMore => set30(k);
@@ -136,11 +138,12 @@ Impl YutaSets : Sets {
   }
   fn pick(x, k) {
     match x {
-      File => match k { Role => 2; Contract => 1; Filler => 3; Prover => 4; _ => 0; };
+      File => match k { Contract => 1; Filler => 2; Prover => 3; _ => 0; };
       Header => match k { ParenL => 1; _ => 0; };
       Target => match k { Colon => 1; _ => 0; };
       Evidence => match k { AskNear => 1; _ => 0; };
       Via => match k { ParenL => 1; _ => 0; };
+      IndexMay => match k { Big => 1; _ => 0; };
       Items => match k { Data => 2; Kept => 3; Fn => 4; Law => 5; Use => 1; _ => 0; };
       DataBody => match k { BraceL => 1; _ => 0; };
       Ctors => match k { Big => 1; Number => 2; _ => 0; };
@@ -186,6 +189,7 @@ Impl YutaSets : Sets {
       Target => 1;
       Evidence => 0;
       Via => 1;
+      IndexMay => 1;
       Items => 0;
       DataBody => 0;
       Ctors => 0;
@@ -228,10 +232,10 @@ Impl YutaSets : Sets {
   fn kinds {
     Kind(Big, Kind(Small, Kind(Under, Kind(Number, Kind(BigFrom, Kind(SmallFrom, Kind(Own, Kind(Variable,
     Kind(Made, Kind(Called, Kind(Word, Kind(Data, Kind(Kept, Kind(Fn, Kind(Law, Kind(Use, Kind(Match, Kind(As,
-    Kind(Let, Kind(Rewrite, Kind(Role, Kind(Contract, Kind(Filler, Kind(Prover, Kind(For, Kind(Usage,
-    Kind(BraceL, Kind(BraceR, Kind(ParenL, Kind(ParenR, Kind(BrackL, Kind(BrackR, Kind(Comma, Kind(Semi,
-    Kind(Colon, Kind(Equal, Kind(Ask, Kind(AskNear, Kind(Same, Kind(Arm, Kind(Arrow, Kind(Back, Kind(Stop,
-    Last)))))))))))))))))))))))))))))))))))))))))))
+    Kind(Let, Kind(Rewrite, Kind(Contract, Kind(Filler, Kind(Prover, Kind(For, Kind(Usage, Kind(BraceL,
+    Kind(BraceR, Kind(ParenL, Kind(ParenR, Kind(BrackL, Kind(BrackR, Kind(Comma, Kind(Semi, Kind(Colon,
+    Kind(Equal, Kind(Ask, Kind(AskNear, Kind(Same, Kind(Arm, Kind(Arrow, Kind(Back, Kind(Stop,
+    Last))))))))))))))))))))))))))))))))))))))))))
   }
   fn number(k) {
     match k {
@@ -255,29 +259,28 @@ Impl YutaSets : Sets {
       As => 17;
       Let => 18;
       Rewrite => 19;
-      Role => 20;
-      Contract => 21;
-      Filler => 22;
-      Prover => 23;
-      For => 24;
-      Usage => 25;
-      BraceL => 26;
-      BraceR => 27;
-      ParenL => 28;
-      ParenR => 29;
-      BrackL => 30;
-      BrackR => 31;
-      Comma => 32;
-      Semi => 33;
-      Colon => 34;
-      Equal => 35;
-      Ask => 36;
-      AskNear => 37;
-      Same => 38;
-      Arm => 39;
-      Arrow => 40;
-      Back => 41;
-      Stop => 42;
+      Contract => 20;
+      Filler => 21;
+      Prover => 22;
+      For => 23;
+      Usage => 24;
+      BraceL => 25;
+      BraceR => 26;
+      ParenL => 27;
+      ParenR => 28;
+      BrackL => 29;
+      BrackR => 30;
+      Comma => 31;
+      Semi => 32;
+      Colon => 33;
+      Equal => 34;
+      Ask => 35;
+      AskNear => 36;
+      Same => 37;
+      Arm => 38;
+      Arrow => 39;
+      Back => 40;
+      Stop => 41;
     }
   }
 }
@@ -285,7 +288,7 @@ Impl YutaSets : Sets {
 Proof YutaFine : Sets(YutaSets) {
   use Yuta;
   law last { refl }
-  law listed(k) { match k { Big => refl; Small => refl; Under => refl; Number => refl; BigFrom => refl; SmallFrom => refl; Own => refl; Variable => refl; Made => refl; Called => refl; Word => refl; Data => refl; Kept => refl; Fn => refl; Law => refl; Use => refl; Match => refl; As => refl; Let => refl; Rewrite => refl; Role => refl; Contract => refl; Filler => refl; Prover => refl; For => refl; Usage => refl; BraceL => refl; BraceR => refl; ParenL => refl; ParenR => refl; BrackL => refl; BrackR => refl; Comma => refl; Semi => refl; Colon => refl; Equal => refl; Ask => refl; AskNear => refl; Same => refl; Arm => refl; Arrow => refl; Back => refl; Stop => refl; } }
+  law listed(k) { match k { Big => refl; Small => refl; Under => refl; Number => refl; BigFrom => refl; SmallFrom => refl; Own => refl; Variable => refl; Made => refl; Called => refl; Word => refl; Data => refl; Kept => refl; Fn => refl; Law => refl; Use => refl; Match => refl; As => refl; Let => refl; Rewrite => refl; Contract => refl; Filler => refl; Prover => refl; For => refl; Usage => refl; BraceL => refl; BraceR => refl; ParenL => refl; ParenR => refl; BrackL => refl; BrackR => refl; Comma => refl; Semi => refl; Colon => refl; Equal => refl; Ask => refl; AskNear => refl; Same => refl; Arm => refl; Arrow => refl; Back => refl; Stop => refl; } }
   // Every name, with each of its ways and every kind, is tried here.
   law table(x) {
     match x {
@@ -294,6 +297,7 @@ Proof YutaFine : Sets(YutaSets) {
       Target => refl;
       Evidence => refl;
       Via => refl;
+      IndexMay => refl;
       Items => refl;
       DataBody => refl;
       Ctors => refl;

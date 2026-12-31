@@ -53,14 +53,14 @@ partial def Syn.walk [Inhabited μ] (bind : ν → m μ) (use : Pos → ν → L
   | .name p x ts => use p x (← ts.mapM go)
   | .call p f xs => return .call p (← go f) (← xs.mapM go)
   | .same p a b => return .same p (← go a) (← go b)
-  | .arrow p o ps t => return .arrow p o (← ps.mapM (Param.walk bind use ctor)) (← go t)
-  | .tuple p a b => return .tuple p (← Param.walk bind use ctor a) (← go b)
-  | .lam p ps b => return .lam p (← ps.mapM (Param.walk bind use ctor)) (← go b)
+  | .arrow p o ps t => return .arrow p o (← ps.mapM (Yuta.Typing.walk bind use ctor)) (← go t)
+  | .tuple p a b => return .tuple p (← Yuta.Typing.walk bind use ctor a) (← go b)
+  | .lam p ps b => return .lam p (← ps.mapM (Yuta.Typing.walk bind use ctor)) (← go b)
   | .cases p x e arms => return .cases p (← go x) (← bind e) (← arms.mapM fun (q,b) => return (← Pat.walk bind ctor q,← go b))
   | .bind p u q t x b => return .bind p u (← Pat.walk bind ctor q) (← t.mapM go) (← go x) (← go b)
   | .rewrite p k a b => return .rewrite p k (← go a) (← go b)
 
-partial def Param.walk [Inhabited μ] (bind : ν → m μ) (use : Pos → ν → List (Syn μ) → m (Syn μ)) (ctor : ν → m μ) : Param ν → m (Param μ)
+partial def Yuta.Typing.walk [Inhabited μ] (bind : ν → m μ) (use : Pos → ν → List (Syn μ) → m (Syn μ)) (ctor : ν → m μ) : Param ν → m (Param μ)
   | .mk p u x t => return .mk p u (← bind x) (← t.mapM (Syn.walk bind use ctor))
 
 partial def Pat.walk [Inhabited μ] (bind : ν → m μ) (ctor : ν → m μ) : Pat ν → m (Pat μ)
@@ -74,14 +74,14 @@ def Item.walk [Inhabited μ] (bind : ν → m μ) (use : Pos → ν → List (Sy
   | .use p x => return .use p x
   | .data d => do
     let go := Syn.walk bind use ctor
-    let ps := fun (ps : List (Param ν)) => ps.mapM (Param.walk bind use ctor)
+    let ps := fun (ps : List (Param ν)) => ps.mapM (Yuta.Typing.walk bind use ctor)
     return .data {d with
       tparams := ← d.tparams.mapM bind, indices := ← ps d.indices
       ctors := ← d.ctors.mapM (·.mapM fun c => return {c with fields := ← ps c.fields, result := ← c.result.mapM go})}
   | .fn d => do
     let go := Syn.walk bind use ctor
     return .fn {d with
-      tparams := ← d.tparams.mapM bind, params := ← d.params.mapM (Param.walk bind use ctor)
+      tparams := ← d.tparams.mapM bind, params := ← d.params.mapM (Yuta.Typing.walk bind use ctor)
       out := ← d.out.mapM go, body := ← d.body.mapM go}
 end Traverse
 
@@ -134,16 +134,16 @@ def Item.uses (i : Item Name) : List String := (i.names.flatMap Name.uses).erase
 /-! Where a name is looked up. -/
 
 structure Place where
-  all : List Module
-  home : Module
+  all : List Spec
+  home : Spec
   sight : List String
 
-def Place.at (all : List Module) (m : Module) : Place := {all, home := m, sight := visible all m}
+def Place.at (all : List Spec) (m : Spec) : Place := {all, home := m, sight := visible all m}
 
 /-- A Spec and what fills it declare one thing, which has the key of the Spec. -/
-def Place.key (s : Place) (m : Module) (x : String) : String :=
+def Place.key (s : Place) (m : Spec) (x : String) : String :=
   let spec := do
-    let n ← s.all.find? (fun (n : Module) => some n.name == m.of)
+    let n ← s.all.find? (fun (n : Spec) => some n.name == m.of)
     guard (itemOf n x).isSome
     return n.name
   spec.getD m.name ++ "." ++ x
@@ -332,7 +332,7 @@ def Resolved.apart (r : Resolved) : Resolved := Id.run do
 
 /-- The program with each name written once: without its module where that changes
 nothing, and with no variable that has the name of a declaration used beside it. -/
-def oneName (all : List Module) : List Module :=
+def oneName (all : List Spec) : List Spec :=
   all.map fun m =>
     let s := Place.at all m
     {m with items := m.items.map fun i => (i.resolve s).write s}

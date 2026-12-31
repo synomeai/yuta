@@ -4,18 +4,18 @@ import research.Computation
 not a list of independent requests. These results concern local substitutions
 at fixed signature. They make no decision about provider selection. -/
 namespace Yuta.Four
-open UK2 UK3 Surface M1.Total
-open Param (Types Maps Tidy Declared Formed)
-variable {d : Param.Sig} {g h k : Ctx} {s r q : Sub} {t A : Expr}
+open Yuta.Term Yuta.Metatheory Surface Yuta.Decision.Total
+open Yuta.Typing (Types Maps Tidy Declared Formed)
+variable {d : Yuta.Typing.Sig} {g h k : Ctx} {s r q : Sub} {t A : Expr}
 
 /-- Reconstruct the typed substitutions by testing preservation. -/
 theorem maps_iff (ok : Tidy d) :
     Maps d s g h ↔ ∀ t A, Types d g t A → Types d h (run s t) (run s A) := by
-  refine ⟨fun m _ _ j => Param.substitution ok j m,?_⟩
+  refine ⟨fun m _ _ j => Yuta.Typing.substitution ok j m,?_⟩
   intro all i b found
   simpa only [runVar] using all _ _ (.var found)
 
-theorem identity (d : Param.Sig) (g : Ctx) : Maps d Expr.var g g := by
+theorem identity (d : Yuta.Typing.Sig) (g : Ctx) : Maps d Expr.var g g := by
   intro i b found
   rw [idRun]
   exact .var found
@@ -23,7 +23,7 @@ theorem identity (d : Param.Sig) (g : Ctx) : Maps d Expr.var g g := by
 theorem compose (ok : Tidy d) (a : Maps d s g h) (b : Maps d r h k) :
     Maps d (run r ∘ s) g k := by
   intro i x found
-  simpa only [runRun,Function.comp_apply] using Param.substitution ok (a i x found) b
+  simpa only [runRun,Function.comp_apply] using Yuta.Typing.substitution ok (a i x found) b
 
 /-- The type demand for one hole after two fillings is the same as the
 demand passed back through each filling in reverse order. -/
@@ -34,10 +34,10 @@ theorem residual (P : Expr → Prop) : need (run r ∘ s) P = need s (need r P) 
   simp only [need,runRun]
 
 /-- The cost of a term belongs to the judgment. -/
-def Paid (d : Param.Sig) (g : Ctx) (t A : Expr) :=
-  Types d g t A ∧ ∃ u, Param.Spends (Param.flat d) g t u ∧ Param.Budget (Param.frame d g) u
+def Paid (d : Yuta.Typing.Sig) (g : Ctx) (t A : Expr) :=
+  Types d g t A ∧ ∃ u, Yuta.Typing.Spends (Yuta.Typing.flat d) g t u ∧ Yuta.Typing.Budget (Yuta.Typing.frame d g) u
 
-def Safe (d : Param.Sig) (s : Sub) (g h : Ctx) :=
+def Safe (d : Yuta.Typing.Sig) (s : Sub) (g h : Ctx) :=
   ∀ t A, Paid d g t A → Paid d h (run s t) (run s A)
 
 theorem Safe.comp (a : Safe d s g h) (b : Safe d r h k) : Safe d (run r ∘ s) g k := by
@@ -51,7 +51,7 @@ now linear. Even the constant universe term distinguishes the contexts. -/
 theorem typeOnly :
     let g := frame1 (.pass .reuse)
     let h := frame1 (.pass .linear)
-    Param.Maps {} Expr.var g h ∧ ¬ Safe {} Expr.var g h := by
+    Yuta.Typing.Maps {} Expr.var g h ∧ ¬ Safe {} Expr.var g h := by
   intro g h
   constructor
   · intro i b f
@@ -77,13 +77,13 @@ theorem typeOnly :
 
 /-- A replacement is tested by every typed user, then by every further
 substitution. Variables themselves are legitimate type-level tests. -/
-def Exchange (d : Param.Sig) (g : Ctx) (s r : Sub) :=
+def Exchange (d : Yuta.Typing.Sig) (g : Ctx) (s r : Sub) :=
   ∀ t A, Types d g t A → ∀ q : Sub, Join (run q (run s t)) (run q (run r t))
 
 def cut (g : Ctx) (s : Sub) : Sub := fun i => if i < g.length then s i else .univ 0
 
 theorem cut_run (j : Types d g t A) (s : Sub) : run (cut g s) t = run s t := by
-  conv => rhs; rw [← Param.typedFixed j (cut g Expr.var) fun _ lt => ite_eq_left lt]
+  conv => rhs; rw [← Yuta.Typing.typedFixed j (cut g Expr.var) fun _ lt => ite_eq_left lt]
   rw [runRun]
   congr 1
   funext i
@@ -120,7 +120,7 @@ types are also substituted. -/
 theorem solutions (ok : Declared d) (formed : Formed d h)
     (j : Types d g t A) (a : Maps d s g h) :
     ∃ x, Normalizes (run s t) x ∧ ∀ y, Normalizes (run s t) y → y = x := by
-  have sn := Param.strong ok formed (Param.substitution ok.tidy j a)
+  have sn := Yuta.Typing.strong ok formed (Yuta.Typing.substitution ok.tidy j a)
   exact ⟨_,nfSpec sn,fun _ b => normalUnique b (nfSpec sn)⟩
 
 theorem normalTests (ok : Declared d) (formed : Formed d h)

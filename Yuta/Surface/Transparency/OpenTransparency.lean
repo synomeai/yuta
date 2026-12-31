@@ -1,40 +1,40 @@
-import Yuta.Kernel.Parameters.Reduction
-import Yuta.Kernel.OneContext.Moves
-import Yuta.Kernel.OneContext.Interchange
+import Yuta.Kernel.FamilyReduction
+import Yuta.Kernel.Moves
+import Yuta.Kernel.Interchange
 
 namespace PureYuta
-open UK2 UK3 OneContext.Many
+open Yuta.Term Yuta.Metatheory Yuta.Admission.Many
 def hidden : Hidden Bool := fun _ => none
 theorem good : hidden.Good := ⟨nofun,nofun⟩
-def Related (s : Param.Sig) (A t : Tup Bool) :=
+def Related (s : Yuta.Typing.Sig) (A t : Tup Bool) :=
   ∃ P, Means s.fams hidden.reading hidden.reading A P ∧ P t
 
-variable {s : Param.Sig}
-theorem fundamentalBody (decl : Param.Declared s) (closed : s.holes = [])
-    {g body a θ} (formed : Param.Formed s g) (typed : Param.Types s g body a)
+variable {s : Yuta.Typing.Sig}
+theorem fundamentalBody (decl : Yuta.Typing.Declared s) (closed : s.holes = [])
+    {g body a θ} (formed : Yuta.Typing.Formed s g) (typed : Yuta.Typing.Types s g body a)
     (args : Valid s.fams hidden.reading hidden.reading θ g) : Related s (image θ a) (image θ body) := by
   have ad := adequate good.hides decl closed (T := s.fams) fun _ _ e => e
-  exact fundamental good.given good.given (fun _ _ h => h) (Regular.of decl.ready closed)
+  exact fundamental good.given good.given (fun _ _ h => h) (Regular.of decl.ready)
     closed (θ := {}) (fun _ _ => runGlobal ..) ad _ _ (Nat.le_refl _) (SigMap.actId _)
     typed formed _ args
 
-def sides (θ : OneContext.Many.Env Bool) (x y : Expr) : Tup Bool :=
+def sides (θ : Yuta.Admission.Many.Env Bool) (x y : Expr) : Tup Bool :=
   fun i => run (θ i) (if i then y else x)
 
 -- Open semantic equivalence only mentions the input environment and the type.
-def OpenEq (s : Param.Sig) (g : Ctx) (a x y : Expr) :=
+def OpenEq (s : Yuta.Typing.Sig) (g : Ctx) (a x y : Expr) :=
   ∀ θ, Valid s.fams hidden.reading hidden.reading θ g → Related s (image θ a) (sides θ x y)
 
 end PureYuta
 
-namespace OneContext.Many.OpenTransparency
-open UK2 UK3
-open Param (Sig Types Declared Formed)
+namespace Yuta.Admission.Many.OpenTransparency
+open Yuta.Term Yuta.Metatheory
+open Yuta.Typing (Sig Types Declared Formed)
 
-theorem plugRun (s : UK3.Sub) (c x : Expr) :
-    run s (UK2.subst [x] c) = run (snoc s (run s x)) c := by
-  rw [← runPlug,show UK3.plug [x] = snoc Expr.var x by funext i; cases i <;> rfl,runRun]
-  have eq : run s ∘ snoc Expr.var x = snoc s (run s x) := by
+theorem plugRun (s : Yuta.Metatheory.Sub) (c x : Expr) :
+    run s (Yuta.Term.subst [x] c) = run (Yuta.Metatheory.Sub.put s (run s x)) c := by
+  rw [← runPlug,show Yuta.Metatheory.plug [x] = Yuta.Metatheory.Sub.put Expr.var x by funext i; cases i <;> rfl,runRun]
+  have eq : run s ∘ Yuta.Metatheory.Sub.put Expr.var x = Yuta.Metatheory.Sub.put s (run s x) := by
     funext i
     cases i with
     | zero => rfl
@@ -57,8 +57,8 @@ theorem compatible (rel : PureYuta.OpenEq d g a x y)
     (w : Formed d (⟨m,a⟩ :: g)) (j : Types d (⟨m,a⟩ :: g) c b)
     (s : Many.Env Bool) (v : Many.Valid d.fams PureYuta.hidden.reading PureYuta.hidden.reading s g) :
     ∃ P, Many.Means d.fams PureYuta.hidden.reading PureYuta.hidden.reading
-      (fun i => run (s i) (UK2.subst [if i then y else x] b)) P ∧
-      P (fun i => run (s i) (UK2.subst [if i then y else x] c)) := by
+      (fun i => run (s i) (Yuta.Term.subst [if i then y else x] b)) P ∧
+      P (fun i => run (s i) (Yuta.Term.subst [if i then y else x] c)) := by
   obtain ⟨Q,q,r⟩ := rel s v
   simp only [plugRun]
   exact PureYuta.fundamentalBody h shut w j (v.bind q r)
@@ -69,8 +69,8 @@ theorem observations (rel : PureYuta.OpenEq d g a x y)
     (w : Formed d (⟨m,a⟩ :: g)) (j : Types d (⟨m,a⟩ :: g) c b)
     (first : firstTy d.fams (firstOrder d.fams) (fun _ => false) b = true)
     (s : Many.Env Bool) (v : Many.Valid d.fams PureYuta.hidden.reading PureYuta.hidden.reading s g) :
-    ∃ z, Shows d.fams z (erase (run (s false) (UK2.subst [x] c))) ∧
-         Shows d.fams z (erase (run (s true) (UK2.subst [y] c))) := by
+    ∃ z, Shows d.fams z (erase (run (s false) (Yuta.Term.subst [x] c))) ∧
+         Shows d.fams z (erase (run (s true) (Yuta.Term.subst [y] c))) := by
   obtain ⟨P,p,r⟩ := compatible h shut rel w j s v
   simp only [plugRun] at p r ⊢
   let env := Many.bind s (fun i => run (s i) (if i then y else x))
@@ -93,14 +93,14 @@ theorem relatedOfErased (w : Formed d g) (jx : Types d g x a)
     rw [eraseRun,eraseRun]
     exact eq.runBoth _
 
-end OneContext.Many.OpenTransparency
-open OneContext.Many.OpenTransparency
+end Yuta.Admission.Many.OpenTransparency
+open Yuta.Admission.Many.OpenTransparency
 #print axioms observations
 #print axioms relatedOfErased
 
-namespace OneContext.Many.OpenTransparency
-open UK2 UK3
-open Param (Sig Types Declared Formed Spends flat frame Budget Maps)
+namespace Yuta.Admission.Many.OpenTransparency
+open Yuta.Term Yuta.Metatheory
+open Yuta.Typing (Sig Types Declared Formed Spends flat frame Budget Maps)
 variable {d : Sig} {g : Ctx} {x y a c b : Expr} {m : YutaUsage.Mode}
 
 theorem spends (h : Declared d) {u q : Uses}
@@ -109,10 +109,10 @@ theorem spends (h : Declared d) {u q : Uses}
     (cap : Usage.Upper (frame d g) (times m.weight u))
     (cost : Spends (flat d) (⟨m,a⟩ :: g) c q)
     (hi : Usage.Upper (frame d (⟨m,a⟩ :: g)) q) :
-    Spends (flat d) g (UK2.subst [x] c) (Usage.replaceTop u q) := by
-  have sub := Param.plugOne (b := ⟨m,a⟩) j pay cap
+    Spends (flat d) g (Yuta.Term.subst [x] c) (Usage.replaceTop u q) := by
+  have sub := Yuta.Typing.plugOne (b := ⟨m,a⟩) j pay cap
   rw [← runPlug]
-  exact Param.spendSub h.tidy (Param.flatClosed d) cost sub hi
+  exact Yuta.Typing.spendSub h.tidy (Yuta.Typing.flatClosed d) cost sub hi
 
 /-- No precondition about the observations of either filled context. -/
 theorem openReplacement (h : Declared d) (shut : d.holes = [])
@@ -122,33 +122,33 @@ theorem openReplacement (h : Declared d) (shut : d.holes = [])
     (first : firstTy d.fams (firstOrder d.fams) (fun _ => false) b = true)
     (s : Many.Env Bool) (v : Many.Valid d.fams PureYuta.hidden.reading PureYuta.hidden.reading s g)
     (cl : ∀ i, Maps d (s i) g []) :
-    ∃ z, Shows d.fams z (run (s false) (UK2.subst [x] c)) ∧
-         Shows d.fams z (run (s true) (UK2.subst [y] c)) := by
+    ∃ z, Shows d.fams z (run (s false) (Yuta.Term.subst [x] c)) ∧
+         Shows d.fams z (run (s true) (Yuta.Term.subst [y] c)) := by
   obtain ⟨z,l,r⟩ := observations h shut rel w j first s v
-  exact ⟨z,Moves.Shows.back h shut l (Param.substitution h.tidy (Param.applyOne h.tidy j jx) (cl false)) (.refl _),
-    Moves.Shows.back h shut r (Param.substitution h.tidy (Param.applyOne h.tidy j jy) (cl true)) (.refl _)⟩
+  exact ⟨z,Moves.Shows.back h shut l (Yuta.Typing.substitution h.tidy (Yuta.Typing.applyOne h.tidy j jx) (cl false)) (.refl _),
+    Moves.Shows.back h shut r (Yuta.Typing.substitution h.tidy (Yuta.Typing.applyOne h.tidy j jy) (cl true)) (.refl _)⟩
 
 theorem conversion (h : Declared d) (shut : d.holes = []) (w : Formed d g)
     (jx : Types d g x a) (eq : Join x y) : PureYuta.OpenEq d g a x y :=
   relatedOfErased h shut w jx (eraseJoin eq)
-end OneContext.Many.OpenTransparency
+end Yuta.Admission.Many.OpenTransparency
 #print axioms openReplacement
 #print axioms spends
 #print axioms conversion
 
-namespace OneContext.Many.OpenTransparency
-open UK2 UK3
-open Param (Sig Types Declared Formed Maps)
+namespace Yuta.Admission.Many.OpenTransparency
+open Yuta.Term Yuta.Metatheory
+open Yuta.Typing (Sig Types Declared Formed Maps)
 variable {d : Sig} {g : Ctx} {x y a c b : Expr} {m : YutaUsage.Mode}
 
 /-- Self-relatedness of the environment is derived, not requested. -/
 theorem diagonal (h : Declared d) (shut : d.holes = [])
-    {σ : UK3.Sub} (cl : Maps d σ g []) :
+    {σ : Yuta.Metatheory.Sub} (cl : Maps d σ g []) :
     Many.Valid d.fams PureYuta.hidden.reading PureYuta.hidden.reading (fun _ => σ) g := by
   intro i z mem
   have r := PureYuta.fundamentalBody h shut .nil (cl i z mem) (θ := fun _ => Expr.var)
     (by intro k e he; simp at he)
-  have ii (t : Expr) : image (ι := Bool) (fun _ => Expr.var) t = fun _ => t := by funext k; exact congrFun UK3.idRun t
+  have ii (t : Expr) : image (ι := Bool) (fun _ => Expr.var) t = fun _ => t := by funext k; exact congrFun Yuta.Metatheory.idRun t
   simp only [PureYuta.Related,ii] at r
   exact r
 
@@ -157,15 +157,15 @@ theorem allClosings (h : Declared d) (shut : d.holes = [])
     (rel : PureYuta.OpenEq d g a x y)
     (w : Formed d (⟨m,a⟩ :: g)) (j : Types d (⟨m,a⟩ :: g) c b)
     (first : firstTy d.fams (firstOrder d.fams) (fun _ => false) b = true)
-    {σ : UK3.Sub} (cl : Maps d σ g []) :
-    ∃ z, Shows d.fams z (run σ (UK2.subst [x] c)) ∧ Shows d.fams z (run σ (UK2.subst [y] c)) :=
+    {σ : Yuta.Metatheory.Sub} (cl : Maps d σ g []) :
+    ∃ z, Shows d.fams z (run σ (Yuta.Term.subst [x] c)) ∧ Shows d.fams z (run σ (Yuta.Term.subst [y] c)) :=
   openReplacement h shut jx jy rel w j first (fun _ => σ) (diagonal h shut cl) (fun _ => cl)
-end OneContext.Many.OpenTransparency
+end Yuta.Admission.Many.OpenTransparency
 #print axioms allClosings
 
-namespace OneContext.Many.OpenTransparency
-open UK2 UK3
-open Param (Sig Types Declared Formed Maps Spends flat frame Budget)
+namespace Yuta.Admission.Many.OpenTransparency
+open Yuta.Term Yuta.Metatheory
+open Yuta.Typing (Sig Types Declared Formed Maps Spends flat frame Budget)
 variable {d : Sig} {g : Ctx} {x y a c b : Expr} {m : YutaUsage.Mode}
 
 /-- A resource-compatible replacement. The two expressions have the same
@@ -182,12 +182,12 @@ theorem resourceReplacement (h : Declared d) (shut : d.holes = [])
     (hi : Usage.Upper (frame d (⟨m,a⟩ :: g)) q)
     (budget : Budget (frame d g) (Usage.replaceTop u q))
     (first : firstTy d.fams (firstOrder d.fams) (fun _ => false) b = true) :
-    Types d g (UK2.subst [x] c) (UK2.subst [x] b) ∧ Types d g (UK2.subst [y] c) (UK2.subst [y] b) ∧
-    (∃ r, Spends (flat d) g (UK2.subst [x] c) r ∧ Spends (flat d) g (UK2.subst [y] c) r ∧ Budget (frame d g) r) ∧
-    ∀ σ, Maps d σ g [] → ∃ z, Shows d.fams z (run σ (UK2.subst [x] c)) ∧
-      Shows d.fams z (run σ (UK2.subst [y] c)) :=
-  ⟨Param.applyOne h.tidy j jx,Param.applyOne h.tidy j jy,
+    Types d g (Yuta.Term.subst [x] c) (Yuta.Term.subst [x] b) ∧ Types d g (Yuta.Term.subst [y] c) (Yuta.Term.subst [y] b) ∧
+    (∃ r, Spends (flat d) g (Yuta.Term.subst [x] c) r ∧ Spends (flat d) g (Yuta.Term.subst [y] c) r ∧ Budget (frame d g) r) ∧
+    ∀ σ, Maps d σ g [] → ∃ z, Shows d.fams z (run σ (Yuta.Term.subst [x] c)) ∧
+      Shows d.fams z (run σ (Yuta.Term.subst [y] c)) :=
+  ⟨Yuta.Typing.applyOne h.tidy j jx,Yuta.Typing.applyOne h.tidy j jy,
     ⟨_,spends h jx px cap cost hi,spends h jy py cap cost hi,budget⟩,
     fun _ cl => allClosings h shut jx jy rel w j first cl⟩
-end OneContext.Many.OpenTransparency
+end Yuta.Admission.Many.OpenTransparency
 #print axioms resourceReplacement

@@ -1,13 +1,12 @@
 import Yuta.Surface.Reread
-import research.kernel.Parameters.Canonical
-import research.kernel.Parameters.Renaming
+import research.ParameterizedRenaming
 
 /-! Order independence of filling holes, on the real front end. Every partial
 filling of every case is checked. Then three questions are answered apart:
 does the final verdict depend on the order (it cannot, the text is the same),
 does some order stop halfway, and do two fillings accepted separately from one
 state stay accepted together. -/
-open Surface UK2
+open Surface Yuta.Term
 
 structure Case where
   name : String
@@ -42,8 +41,7 @@ def judge (src : String) : Verdict :=
   let run : Err Verdict := do
     let ms ← parse "case" src
     let b ← build ms
-    unless b.owed.isEmpty do return .open_ b.owed
-    if b.world.holes.any (fun h => !(h.kind matches .assumed)) then return .open_ b.world.holes
+    unless b.holes.isEmpty do return .open_ b.holes
     Reread.everything ms b
     return .done
   match run with | .ok v => v | .error e => .no e
@@ -103,7 +101,7 @@ def Case.run (c : Case) (loud : Bool) : IO (List Nat) := do
   IO.println s!"  stops {stops}; joins {joins}, clash {clash}; quiet joins {quietJoins}, quiet clash {quietClash}; joined though not quiet {loudGood}"
   return [stops,joins,clash,quietJoins,quietClash,loudGood]
 
-def prelude_ := "Library D {
+def prelude_ := "Spec D {
   data Nat { Zero; Suc(Nat); }
   data Bit { Off; On; }
   data List[T] { Nil; Cons(T, List[T]); }
@@ -168,15 +166,15 @@ def textAgainstTerm : Err (Bool × Bool) := do
   let some c := cases.find? (·.name == "filler splits on an unknown result") | throw "case"
   let text := (judge (c.source [some 0,some 2])).ok
   let ms ← parse "case" (c.source [none,some 2])
-  let w := (← build ms).world
+  let w := (← build ms).core
   let some h := w.holes.find? (short ·.key == "?x") | throw "hole"
   -- The other filler, `On` under the variables of its own hole.
   let some bit := w.insts.find? (short ·.ref.key == "Bit") | throw "Bit"
   let on := bit.ctors.lookup "On"
   let filler := lams h.ctx.reverse (.intro bit.family (on.getD 9) [])
   -- One hole is filled and one body is checked; the rest is not read again.
-  let env ← UK3.fillOne (fun _ => false) w.env h.key filler
-  UK3.survey (fun _ => false) env
+  let env ← Yuta.Metatheory.fillOne (fun _ => false) w.env h.key filler
+  Yuta.Metatheory.survey (fun _ => false) env
   return (text,true)
 
 def main (args : List String) : IO Unit := do

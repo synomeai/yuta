@@ -1,27 +1,27 @@
 import Yuta.Surface.Transparency.Substitution.Inline
 import Yuta.Surface.Approval
-import Yuta.Kernel.OneContext.Conversion
+import Yuta.Kernel.RelationalConversion
 
 namespace Surface.Reread.Reduce
-open UK2 UK3 Judgement Worlds
+open Yuta.Term Yuta.Metatheory Judgement Worlds
 
-private theorem acceptedReading {all written : List Module} {built : Built}
+private theorem acceptedReading {all written : List Spec} {built : World}
     {θ : SigMap} {c d : Case} {v : View} {home z : String}
     {hs : Hints} {n e want a t b f x nx dx wx}
-    (ok : accept all = .ok built) (whole : Whole built.world)
-    (source : built.world.written all = .ok written)
-    (base : Base built.world.env.kernel (sites written built {})
-      (site written built.world built.world.env.kernel {} {}))
-    (actual : actualViews written built.world (wholePiece written built.world).map θ c home v)
+    (ok : accept all = .ok built) (whole : Whole built.core)
+    (source : built.core.written all = .ok written)
+    (base : Base built.core.env.kernel (sites written built {})
+      (site written built.core built.core.env.kernel {} {}))
+    (actual : actualViews written built.core (wholePiece written built.core).map θ c home v)
     (q : term hs n e want {v with vars := (z,.global (freshName c.next),a)::v.vars}
       (c.more a) = .ok ((t,b),d))
     (left : term hs nx f wx v c = .ok ((x,a),dx))
-    (lx : Wants built.world.env.kernel.fams.sig (One θ) Plain wx)
-    (wx' : Wants built.world.env.kernel.fams.sig
+    (lx : Wants built.core.env.kernel.fams.sig (One θ) Plain wx)
+    (wx' : Wants built.core.env.kernel.fams.sig
       (One (SigMap.set θ (freshName c.next) (θ.act x))) (More Plain c) want) :
-    let s := built.world.env.kernel.fams.sig
+    let s := built.core.env.kernel.fams.sig
     let D := language s (marksOf (pieces (sites written built {}))) v θ
-    let plug := fun r => UK2.subst [θ.act x]
+    let plug := fun r => Yuta.Term.subst [θ.act x]
       (θ.act (replace (.global (freshName c.next)) (.var 0) 0 r))
     Reads D [] [] f (θ.act x) (θ.act a) ∧
       Reads D [] [(z,θ.act x,θ.act a)] e (plug t) (plug b) := by
@@ -31,7 +31,7 @@ private theorem acceptedReading {all written : List Module} {built : Built}
     cases made : Surface.certify Surface.build all with
     | error e => rw [made] at ok; cases ok
     | ok r => rw [made] at ok; cases ok; exact r.property.2.2
-  obtain ⟨done,h,_⟩ := programOfEverything (Tables.ofBuilt built) source checked whole
+  obtain ⟨done,h,_⟩ := programOfEverything (Tables.ofWorld built) source checked whole
   have empty : v.vars = [] := by
     obtain ⟨_,_,_,_,_,_,_,_,rfl⟩ := actual
     rfl
@@ -45,7 +45,7 @@ private theorem acceptedReading {all written : List Module} {built : Built}
     obtain ⟨_,_,_,_,own,_⟩ := nm
     obtain ⟨_,a,b,e⟩ := ownerMem own
     exact (h.names _ (.head _) _ (fnNamed a b e)).1
-  have log := built.world.env.kernel.log.tabled.table
+  have log := built.core.env.kernel.log.tabled.table
   have decl := log.1
   have full := log.2.closed
   have arg := typedTerm decl full H lx left
@@ -56,22 +56,22 @@ private theorem acceptedReading {all written : List Module} {built : Built}
 
 /-- Read the body once. Substituting either argument gives a reading at
 the corresponding kernel term and dependent type. Both pairs join. -/
-theorem acceptedSubstitution {all written : List Module} {built : Built}
+theorem acceptedSubstitution {all written : List Spec} {built : World}
     {θ : SigMap} {c d : Case} {v : View} {home z : String}
     {hs : Hints} {n e want a t b f g x y nx ny dx dy wx wy}
-    (ok : accept all = .ok built) (whole : Whole built.world)
-    (source : built.world.written all = .ok written)
-    (base : Base built.world.env.kernel (sites written built {})
-      (site written built.world built.world.env.kernel {} {}))
-    (actual : actualViews written built.world (wholePiece written built.world).map θ c home v)
+    (ok : accept all = .ok built) (whole : Whole built.core)
+    (source : built.core.written all = .ok written)
+    (base : Base built.core.env.kernel (sites written built {})
+      (site written built.core built.core.env.kernel {} {}))
+    (actual : actualViews written built.core (wholePiece written built.core).map θ c home v)
     (q : term hs n e want {v with vars := (z,.global (freshName c.next),a)::v.vars}
       (c.more a) = .ok ((t,b),d))
     (left : term hs nx f wx v c = .ok ((x,a),dx))
     (right : term hs ny g wy v c = .ok ((y,a),dy))
     (eq : Join (θ.act x) (θ.act y)) (p pos : Pos) (usage : Option YutaUsage.Mode) :
-    let s := built.world.env.kernel.fams.sig
+    let s := built.core.env.kernel.fams.sig
     let D := language s (marksOf (pieces (sites written built {}))) v θ
-    let plug := fun u r => UK2.subst [θ.act u]
+    let plug := fun u r => Yuta.Term.subst [θ.act u]
       (θ.act (replace (.global (freshName c.next)) (.var 0) 0 r))
     let read := fun arg u => Reads D [] [] (.bind p usage (.var pos z) none arg e) (plug u t) (plug u b)
     Wants s (One θ) Plain wx → Wants s (One θ) Plain wy →
@@ -82,27 +82,27 @@ theorem acceptedSubstitution {all written : List Module} {built : Built}
   obtain ⟨l,bl⟩ := acceptedReading ok whole source base actual q left lx wx'
   obtain ⟨r,br⟩ := acceptedReading ok whole source base actual q right ly wy'
   exact ⟨.bind .none l .var bl, .bind .none r .var br,
-    OneContext.Many.joinOpen (.refl _) eq, OneContext.Many.joinOpen (.refl _) eq⟩
+    Yuta.Admission.Many.joinOpen (.refl _) eq, Yuta.Admission.Many.joinOpen (.refl _) eq⟩
 
 
 /-- Eliminating the binder preserves the same kernel term and type. -/
-theorem acceptedInline {all written : List Module} {built : Built}
+theorem acceptedInline {all written : List Spec} {built : World}
     {θ : SigMap} {c d : Case} {v : View} {home z : String}
     {hs : Hints} {n e want a t b f x nx dx wx}
-    (ok : accept all = .ok built) (whole : Whole built.world)
-    (source : built.world.written all = .ok written)
-    (base : Base built.world.env.kernel (sites written built {})
-      (site written built.world built.world.env.kernel {} {}))
-    (actual : actualViews written built.world (wholePiece written built.world).map θ c home v)
+    (ok : accept all = .ok built) (whole : Whole built.core)
+    (source : built.core.written all = .ok written)
+    (base : Base built.core.env.kernel (sites written built {})
+      (site written built.core built.core.env.kernel {} {}))
+    (actual : actualViews written built.core (wholePiece written built.core).map θ c home v)
     (q : term hs n e want {v with vars := (z,.global (freshName c.next),a)::v.vars}
       (c.more a) = .ok ((t,b),d))
     (left : term hs nx f wx v c = .ok ((x,a),dx))
     (ordinary : Ordinary [] [] f)
     (fresh : z ∉ f.refs []) (gone : z ∉ (Syn.inlineLocal z f e).refs [])
     (p pos : Pos) (usage : Option YutaUsage.Mode) :
-    let s := built.world.env.kernel.fams.sig
+    let s := built.core.env.kernel.fams.sig
     let D := language s (marksOf (pieces (sites written built {}))) v θ
-    let plug := fun r => UK2.subst [θ.act x]
+    let plug := fun r => Yuta.Term.subst [θ.act x]
       (θ.act (replace (.global (freshName c.next)) (.var 0) 0 r))
     Wants s (One θ) Plain wx →
     Wants s (One (SigMap.set θ (freshName c.next) (θ.act x))) (More Plain c) want →

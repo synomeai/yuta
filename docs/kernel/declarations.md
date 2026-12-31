@@ -1,7 +1,7 @@
 # 宣言 Σ を1本の依存する列にする
 
 2026-12-25、UK-H27。`yuta` の検査器をこの形に置き換え、2026-12-26 に main へ入れた。前の main はタグ `archive/before-UK-H27` にある。
-規則、検査器、証明は `Yuta/Kernel/Parameters/`(`sorry` なし)、`yuta` の入口は [Kernel.lean](../../Yuta/Surface/Kernel.lean)、接続は [Link.lean](../../Yuta/Surface/Link.lean)。
+規則、検査器、証明は `Yuta/Kernel/`(`sorry` なし)、`yuta` の入口は [Kernel.lean](../../Yuta/Surface/Kernel.lean)、接続は [Link.lean](../../Yuta/Surface/Link.lean)。
 
 **2026-12-26 の後の変更で、`yuta` の検査器と接続は [1つの文脈](one-context.md) の形になった(UK-H39)。** 大域の定数も局所変数と同じ文脈の変数で、隠した型は変数、型引数は `Surface` も使う。以下は UK-H27 の時点の記録で、定理は今も通る。
 
@@ -71,7 +71,7 @@
 - 型引数は核にあるが、`Surface` は使っていない。`List[T]` と等式は、使う型ごとに族を作る。
 - 仕様 A の実装が B を使い、B の実装が A を使うと、宣言に循環がなくても `Specs are filled in a circle` と拒否する。
 - `data State` を `data State { Node(List[State]); }` で埋め、使う側も `List[State]` を使うと拒否する。
-- `Surface` が型を読むときに、以前の推論 `UK2.infer` を使う。受理の判定には使わない。
+- `Surface` が型を読むときに、以前の推論 `Yuta.Term.infer` を使う。受理の判定には使わない。
 - 一般の `List (A : Type)` から取り出した要素は、`A` が複製できる型でも2回使えない。
 - 核 UK2 について証明した定理のうち、実行機械が必ず答えを返すこと(`Surface.Machine.runs`、UK-H33)、隠した型のパラメトリシティ(UK-H34)、M1 の受理との関係(UK-H32)は、この列へは移していない。`runs` は [1つの文脈](one-context.md) の形で証明し直した。
 - δ を持つ以前の試作(`research/Declarations/`、約2,700行)は使わず、main から外した。タグは `archive/before-proof-cleanup`。
@@ -92,7 +92,7 @@ data Tr : B → Type { node : N → Tr many → Tr one;  nil : Tr many;  more : 
 
 - 無作為な列 160,000 本を、本体の一部を隠して検査し、全部見える列で検査し直した。食い違い0件。隠した資源を捕まえることを許した変異では、5,000本で29件の誤りが見つかる。
 - 書いた意味と核の計算の照合(`source-meaning 4000`): 4,000個のプログラムを受理し、305,456回の呼び出しと1,236本の等式で食い違い0件。
-- [SurfaceAuditProbe.lean](../../research/tests/SurfaceAuditProbe.lean) は、`yuta` が受理した例を、本体を全部入れた形で `M1.Total.audit` にも渡す。完成した11の例で全部受理された。名前のままの形では、法則の証明が名前の本体を見ないと型の合わない例(`Laws`)を M1 は拒否する。
+- [SurfaceAuditProbe.lean](../../research/tests/SurfaceAuditProbe.lean) は、`yuta` が受理した例を、本体を全部入れた形で `Yuta.Decision.Total.audit` にも渡す。完成した11の例で全部受理された。名前のままの形では、法則の証明が名前の本体を見ないと型の合わない例(`Laws`)を M1 は拒否する。
 - `python3 research/tests/one_kernels.py 1 23 columns` は、以前の検査器と新しい検査器の合否を宣言ごとに比べる。146のプログラムで違いは886件あり、どれも新しい方だけが受理した。理由は2種類で、複製できない型の定数を何度も名前で呼べること(752件)と、名前の本体を見て型を比べること(134件)である。どちらも上の規則で意図した違いで、以前の検査器だけが受理した例は0件。比べるための [ColumnKernels.lean](../../research/tests/ColumnKernels.lean) は2つの公理を仮定するので、証明ではない。
 - 複製の印の仮定「引数が複製できるなら」を、欄の束縛のモードの検査に使う規則には反例があった。いまの規則では使わない。
 

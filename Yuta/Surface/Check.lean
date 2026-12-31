@@ -3,12 +3,12 @@ import Yuta.Surface.Resolve
 
 /-! Which names each module sees, and checking the modules seen together. -/
 namespace Surface
-open UK2 UK2.Expr
+open Yuta.Term Yuta.Term.Expr
 open YutaUsage (Mode)
 
 /-- A name means what its own module declares, or else the only declaration in
 sight. How a module is reached makes no difference. -/
-def settled (all : List Module) (m : Module) (p : Pos) (who : String) (names : List Name) : Err Unit := do
+def settled (all : List Spec) (m : Spec) (p : Pos) (who : String) (names : List Name) : Err Unit := do
   for x in names.eraseDups do
     match x with
     | .decl [] x | .ctor [] x =>
@@ -21,17 +21,17 @@ def settled (all : List Module) (m : Module) (p : Pos) (who : String) (names : L
       fail p s!"{who} uses {x}, which is declared in {" and in ".intercalate ks}; write {" or ".intercalate (ks.map (· ++ "." ++ x))}"
     | _ => pure ()
 
-def load (all : List Module) (fillers : List (String × String)) (assume : Bool) (diagnose := false) : Err World := do
+def load (all : List Spec) (fillers : List (String × String)) (assume : Bool) (diagnose := false) : Err World := do
   let mut w : World := {fillers, assume, recovery := if diagnose then .go else .stop}
   for m in all do
     if (all.filter (·.name == m.name)).length > 1 then fail m.pos s!"module {m.name} appears twice"
     for x in m.of.toList ++ m.via.toList ++ usesOf m do
       unless all.any (·.name == x) do fail m.pos s!"{m.name} refers to {x}, which was not given"
     if let some s := m.of then
-      unless all.any fun n => n.name == s && n.role == .spec do fail m.pos s!"{m.name} fills {s}, which is not a Spec"
+      unless all.any fun n => n.name == s && n.of.isNone do fail m.pos s!"{m.name} fills {s}, which is not a Spec"
     if let some i := m.via then
-      unless all.any fun n => n.name == i && n.role == .impl && n.of == m.of do
-        fail m.pos s!"{m.name} is for {i}, which is not an Impl of {m.of.getD ""}"
+      unless all.any fun n => n.name == i && n.name != m.name && m.of.isSome && n.of == m.of do
+        fail m.pos s!"{m.name} is for {i}, which does not extend {m.of.getD ""}"
     if let some a := m.adoption then fail a.pos "resolve the Spec selection before checking a part"
     let scope := visible all m
     let names := m.items.filterMap fun | .use .. => none | i => some i.name
@@ -42,30 +42,35 @@ def load (all : List Module) (fillers : List (String × String)) (assume : Bool)
       match i with
       | .use .. => pure ()
       | .data d =>
-        if d.ctors.isNone && m.role != .spec then fail d.pos s!"only a Spec may leave {d.name} open"
+        if d.ctors.isNone && m.of.isSome then fail d.pos s!"only a Spec may leave {d.name} open"
         w := {w with types := w.types ++ [(key,d,scope)]}
       | .fn d =>
-        if d.body.isNone && m.role != .spec then fail d.pos s!"only a Spec may leave {d.name} open"
-        if d.law && m.role == .impl then fail d.pos s!"put the law {d.name} in a Proof or a Library"
+        if d.body.isNone && m.of.isSome then fail d.pos s!"only a Spec may leave {d.name} open"
         w := {w with fns := w.fns ++ [(key,{decl := d, scope})]}
   for m in all do
     for i in m.items do
       if i matches .use .. then continue
+      if let .data h := i then
+        for n in fillersOf all m.name i.name do
+          if let some (.data d) := itemOf n i.name then
+            unless h.tparams.length == d.tparams.length && h.indices.length == d.indices.length do
+              fail d.pos s!"{n.name}.{d.name} has different parameters from {m.name}.{h.name}"
       if let a::b::_ := (if isHole i then [] else [m]) ++ fillersOf all m.name i.name then
         fail (((itemOf b i.name).map Item.pos).getD b.pos) s!"{m.name}.{i.name} is filled twice, by {a.name} and by {b.name}"
   return {w with base := some {w with fillers := [], assume := true}}
 
-/-- Check a function with type parameters at types nobody knows: what holds for
+/-- Check a declaration with type parameters at types nobody knows: what holds for
 them holds for every type. A parameter is a resource, or information when the
-function needs that. The world it was checked in is returned to be read again;
+declaration needs that. The world it was checked in is returned to be read again;
 here only the holes are kept. -/
-def generic (key : String) (d : FnDecl) : M (String × World) := do
+def generic (key : String) (pos : Pos) (params : List String)
+    (run : List TRef → M Unit) : M (String × World) := do
   let start ← get
   let attempt := fun (recovery : Recovery) (info : Bool) => do
-    let types := d.tparams.map fun t => (s!"{key}.{t}",({pos := d.pos, name := t, info, ctors := none} : DataDecl),([] : List String))
+    let types := params.map fun t => (s!"{key}.{t}",({pos, name := t, info, ctors := none} : DataDecl),([] : List String))
     let trial : M Unit := do
       modify fun w => {w with types := w.types ++ types}
-      discard <| demand d.pos key (types.map fun (k,_) => .mk k [])
+      run (types.map fun (k,_) => .mk k [])
     return (trial.run {start with recovery}).map Prod.snd
   let found ← match ← attempt .stop false,← attempt .stop true with
     | .ok w,_ | _,.ok w => pure w
@@ -161,7 +166,12 @@ def checkAll (w : World) (wanted : String → Bool := fun _ => true) : Steps (Wo
     let fns := w.fns.filter (wanted ·.1)
     for (key,e) in inOrder w.fillers fns do
       if e.decl.tparams.isEmpty then discard <| step (demand e.decl.pos key [])
-    (fns.filter fun (_,e) => !e.decl.tparams.isEmpty).filterMapM fun (key,e) => step (generic key e.decl)
+    let families ← (w.types.filter fun (k,d,_) => wanted k && !d.tparams.isEmpty).filterMapM fun (key,d,_) =>
+      step (generic key d.pos d.tparams fun args =>
+        discard <| instance_ check synth (.mk key args))
+    let functions ← (fns.filter fun (_,e) => !e.decl.tparams.isEmpty).filterMapM fun (key,e) =>
+      step (generic key e.decl.pos e.decl.tparams fun args => discard <| demand e.decl.pos key args)
+    return families ++ functions
   let (trials,w) ← work.run w
   if !w.assume && w.holes.isEmpty then
     if let some e := w.env.globals.find? (·.source matches .external) then (throw s!"nothing fills {e.name}" : Err Unit)

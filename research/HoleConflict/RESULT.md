@@ -28,7 +28,7 @@ Library Client {
 
 [Examples.lean](Examples.lean) の `witness` は全体を `Surface.accept` に通して `Client.impossible` の本体を取得し、次に **Spec だけ**を独立に検査する。新しい順に `[deny, a, A]` が並び、取り出した本体は `.app (.var 0) (.var 1)` になる。法則自身はこの文脈にない。`Kernel.entry` で解決した族のキーを使い、`termR` でこの項を再検査した。
 
-- `#guard witness.isSome` が通った。成功時には `Table D`、`Param.Declared D.sig`、`Built D is`、`¬ Whole is`、族の検索結果、行が空であること、ある `u` についての `TermOK` の証拠をまとめて返す。これは具体例を実行して確認するテストで、一般定理の証明はこの計算に依存しない。
+- `#guard witness.isSome` が通った。成功時には `Table D`、`Yuta.Typing.Declared D.sig`、`Built D is`、`¬ Whole is`、族の検索結果、行が空であること、ある `u` についての `TermOK` の証拠をまとめて返す。これは具体例を実行して確認するテストで、一般定理の証明はこの計算に依存しない。
 - `.copied` の穴 `A` に `Never` を入れる一段も `itemR` が受理した。`late = [deny, a]` とすれば `Filling.refl` の後に `step` が使える。まだ `a : Never` が残る。`Whole` を外して矛盾を主張すると、この例が反例になる。
 - `conflict` の全前提を同時に満たす例は、結論が `False` なので存在しない。ここで実現したのは開いた側の前提である。矛盾のない別の例で、空でない手順と `Whole` の両立も確認した。
 
@@ -40,7 +40,7 @@ Library Client {
 
 - `HoleConflict.stages` では、再利用できる `x` と線形の `y` をともに `.univ 1` の穴とした。先に `y := x`、次に `x := .univ 0` とした。最初の段は `late = []`、次の段は `late = [y := x]` になる。3段階とも項 `y` を受理し、最後は全項目に本体がある。既知の大域名 `x` は `.var 0` に変わり、未登録の `missing` は拒否された。核の `Table.closed` は署名側の未解決な大域定数を許さない。
 - 相互に相手の値をそのまま要求する循環は、この固定順の `js` には書けない。下の `Helper.yuta` で `y` の本体を `x` にすると循環呼び出しで拒否された。`Clash` に `A` と `a` を実装し、`deny` の証明に `Client.impossible` を使う試みも `deny depends on itself` で拒否された。
-- `usage` では、線形の穴を一度使う項は通り、無視する項と再利用可能な定義への取り込みは落ちた。`.pass .reuse` に変えると3件とも通った。項の `Budget` と宣言本体の `Reusable` は別の検査である。[Walk.lean](../../Yuta/Kernel/OneContext/Walk.lean) の `push_iff` により、同じ文脈と同じ宣言なら `ItemOK` は `Module.push` の成功と同値である。[Tables.lean](../../Yuta/Kernel/OneContext/Tables.lean) の `Linked.fill` も、接続先の変数を本体とする `ItemOK` を型、`Gives`、必要な `Reusable` から作る。
+- `usage` では、線形の穴を一度使う項は通り、無視する項と再利用可能な定義への取り込みは落ちた。`.pass .reuse` に変えると3件とも通った。項の `Budget` と宣言本体の `Reusable` は別の検査である。[Walk.lean](../../Yuta/Kernel/Walk.lean) の `push_iff` により、同じ文脈と同じ宣言なら `ItemOK` は `Module.push` の成功と同値である。[Tables.lean](../../Yuta/Kernel/Tables.lean) の `Linked.fill` も、接続先の変数を本体とする `ItemOK` を型、`Gives`、必要な `Reusable` から作る。
 
 ### 空の型の表し方
 
@@ -69,22 +69,22 @@ theorem Filling.conflict (T : Table D) (K : _root_.Param.Declared D.sig) {is js}
 
 指定の2定理では `Filling.term` だけを `f` で帰納した。`refl` は元の証拠を返す。`step` では `Built.fill` の結果の両方を使い、`Built` を得ると同時に `Follows.term` で同じ `x, A, u` を保つ。これは `TermOK.fill` の内部と同じ処理である。各段で展開後の項や型が同じとは主張していない。`Filling.conflict` は第1の定理を空の族に特殊化し、`Built.consistent` に渡す1行で済んだ。
 
-**前提の強さ**も別に検証した。`term` は `refl` でも `Built` を返すため、初期文脈の正しさが必要である。たとえば、存在しない変数を型に書いた未使用の再利用可能な穴があっても、定数項 `.univ 0 : .univ 1` 自体の `TermOK` は成立する。一方、矛盾だけなら `Built D is` を外せる。補足の `Filling.conflictOfTypes` は `K`、`D.sig.holes = []`、`f`、`w`、`found`、`none` と、変数文脈での `Param.Types D.sig (scope is).ctx t (.fam key xs)` だけを要求する。元の `ok.typed` は `atFam` でこの形になる。各段の本体の型付けから `Param.Maps` を作り、代入した項と添字の存在だけを運ぶ。したがって矛盾の導出には `Table` のうち `closed` だけで足り、元の項の使用量の証拠も省ける。`Filling.step` 自体の条件は両方の証明で共通である。
+**前提の強さ**も別に検証した。`term` は `refl` でも `Built` を返すため、初期文脈の正しさが必要である。たとえば、存在しない変数を型に書いた未使用の再利用可能な穴があっても、定数項 `.univ 0 : .univ 1` 自体の `TermOK` は成立する。一方、矛盾だけなら `Built D is` を外せる。補足の `Filling.conflictOfTypes` は `K`、`D.sig.holes = []`、`f`、`w`、`found`、`none` と、変数文脈での `Yuta.Typing.Types D.sig (scope is).ctx t (.fam key xs)` だけを要求する。元の `ok.typed` は `atFam` でこの形になる。各段の本体の型付けから `Yuta.Typing.Maps` を作り、代入した項と添字の存在だけを運ぶ。したがって矛盾の導出には `Table` のうち `closed` だけで足り、元の項の使用量の証拠も省ける。`Filling.step` 自体の条件は両方の証明で共通である。
 
 `#print axioms` の実出力は以下のとおり。
 
 ```text
-'OneContext.Filling.term' depends on axioms: [propext, Classical.choice, Quot.sound]
-'OneContext.Filling.conflict' depends on axioms: [propext, Classical.choice, Quot.sound]
-'OneContext.Linked.conflict' depends on axioms: [propext, Classical.choice, Quot.sound]
-'OneContext.Filling.conflictOfTypes' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Yuta.Admission.Filling.term' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Yuta.Admission.Filling.conflict' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Yuta.Admission.Linked.conflict' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Yuta.Admission.Filling.conflictOfTypes' depends on axioms: [propext, Classical.choice, Quot.sound]
 ```
 
 ## 残ることと置き場所
 
 - この複製の [Main.lean](../../Yuta/Surface/Main.lean) の `fill` には、README にある「この仕様を満たすものはない」という表示分岐がない。`Conflict.yuta --fill` は型 `A` の選択を求めた。型の穴を具体型に替えた例では `nothing found` だった。どちらも矛盾の証明を返した結果ではない。
 - [Kernel.link](../../Yuta/Surface/Kernel.lean) は表を合併してから `linkAll` を呼ぶ。表が広がる場合は `Larger.find` と `TermOK.grow` で前提を合併後の表へ移せる。表示まで保証するには、探索が得た項を該当する Spec の文脈で検査し、対象とする全実装についてその文脈からの閉じた接続が得られることを示す必要がある。今回、ソースからその対応を作る一般定理や探索の完全性は証明していない。
-- 本体への移植先は [Module.lean](../../Yuta/Kernel/OneContext/Module.lean) の `Built.consistent` 直後に `Filling` と指定の2定理、[Tables.lean](../../Yuta/Kernel/OneContext/Tables.lean) の `Linked.term` 直後に `Linked.conflict` が適する。前提を弱めた版は検討用に分けておける。`Yuta/` と元の `Claims.lean` は変更していない。
+- 本体への移植先は [Module.lean](../../Yuta/Kernel/Module.lean) の `Built.consistent` 直後に `Filling` と指定の2定理、[Tables.lean](../../Yuta/Kernel/Tables.lean) の `Linked.term` 直後に `Linked.conflict` が適する。前提を弱めた版は検討用に分けておける。`Yuta/` と元の `Claims.lean` は変更していない。
 
 ### 再検査
 

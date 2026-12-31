@@ -1,5 +1,5 @@
 import research.ResourceOrigin.Structural
-import research.Foundation.Least
+import research.LeastSystem
 import research.ContextExchange.Local
 
 namespace Yuta.Origin
@@ -28,18 +28,15 @@ theorem same (x y : Paths) : Same observer x y ↔ shape x = shape y := by
   constructor
   · exact fun h => (sameAnswers x y).mp ((stable observer).see h)
   · intro h
-    have step {p q} (e : shape p = shape q) (a : Action) :
-        shape (act a p) = shape (act a q) := by
-      cases a <;> simp only [act,append,subst,e]
-    refine ⟨fun p q => shape p = shape q,⟨fun e => (sameAnswers _ _).mpr e,?_,?_⟩,h⟩
-    · intro p q e a z t
-      change act a p = z at t
-      subst z
-      exact ⟨_,rfl,step e a⟩
-    · intro p q e a z t
-      change act a q = z at t
-      subst z
-      exact ⟨_,rfl,step e a⟩
+    refine ⟨_, Stable.of_forward observer (Information.indist shape)
+      (fun e => (sameAnswers _ _).mpr e) ?_, h⟩
+    intro p q e a z t
+    change act a p = z at t
+    subst z
+    refine ⟨act a q, rfl, ?_⟩
+    change shape p = shape q at e
+    change shape (act a p) = shape (act a q)
+    cases a <;> simp only [act,append,subst,e]
 
 namespace Joint
 open ContextExchange
@@ -68,36 +65,19 @@ theorem visible (w : Paths) (s : Shape) (h : shape w = s) :
   exact propext ((permission p w).trans (reflect p w))
 
 theorem compress : Compatible raw small (diag raw) (fun _ => shape) := by
-  refine ⟨fun p => shape p.2.1 = p.2.2,?_,fun p => visible _ _⟩
-  intro p a
-  cases a with
-  | input => rfl
-  | call o x y e =>
-    change Op _ _ at o
-    dsimp only at e
-    cases o with
-    | combine =>
-      change shape (x 0 ++ x 1) = add (y 0) (y 1)
-      rw [append,e 0,e 1]
-    | replace =>
-      change shape (plug (x 0) (x 1)) = mul (y 0) (y 1)
-      rw [subst,e 0,e 1]
+  refine Compatible.ofHom (fun _ x => visible x _ rfl) ?_
+  intro k d i o x
+  change Op _ _ at o
+  cases o with
+  | combine => exact append _ _
+  | replace => exact subst _ _
 
 theorem expand : Compatible small raw (diag small) (fun _ => rep) := by
-  refine ⟨fun p => shape p.2.2 = p.2.1,?_,fun _ h => (visible _ _ h).symm⟩
-  intro p a
-  cases a with
-  | input s => exact onto s
-  | call o x y e =>
-    change Op _ _ at o
-    dsimp only at e
-    cases o with
-    | combine =>
-      change shape (y 0 ++ y 1) = add (x 0) (x 1)
-      rw [append,e 0,e 1]
-    | replace =>
-      change shape (plug (y 0) (y 1)) = mul (x 0) (x 1)
-      rw [subst,e 0,e 1]
+  have h := (local_iff _ _ _ _).mp (ContextExchange.reuse raw small (fun _ => rep) compress)
+  have sectionEq : (fun (_ : S.I) (x : Shape) => shape (rep x)) = diag small :=
+    funext fun _ => funext onto
+  rw [sectionEq] at h
+  exact (local_iff _ _ _ _).mpr h.symm
 
 theorem both (V : S.I → Type) : Included raw small V ∧ Included small raw V :=
   ⟨(every _ _).mp ⟨_,compress⟩ V,(every _ _).mp ⟨_,expand⟩ V⟩

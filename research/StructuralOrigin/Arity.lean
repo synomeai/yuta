@@ -53,21 +53,8 @@ theorem classify :
 /-- Exactly two independent obstacles to the yuta alternatives. -/
 theorem criterion (h : Closed A) :
     ((∀ n, A n) ∨ (∀ n, A n ↔ n = 1)) ↔
-      ((A 0 → A 2) ∧ (∀ m, 1 < m → A m → A 0)) := by
-  constructor
-  · rintro (a|a)
-    · exact ⟨fun _ => a _,fun _ _ _ => a _⟩
-    · simp only [a]; constructor <;> intros <;> omega
-  · rintro ⟨d,k⟩
-    by_cases z : A 0
-    · exact .inl (unrestricted h z (by decide : 1 < 2) (d z))
-    right
-    intro n
-    refine ⟨fun e => ?_,by rintro rfl; exact h.1⟩
-    have le := Nat.le_of_not_lt fun l => z (k n l e)
-    cases n with
-    | zero => exact (z e).elim
-    | succ n => omega
+      ((A 0 → A 2) ∧ (∀ m, 1 < m → A m → A 0)) :=
+  criterion_of_unrestricted h.1 fun z => unrestricted h z (by decide : 1 < 2)
 
 theorem forward (F : Rigidity.Forward) : Closed (F.R 1) := by
   refine ⟨F.eqv.refl _,fun n k a b => ?_⟩

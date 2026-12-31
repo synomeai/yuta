@@ -14,7 +14,7 @@ Library Main { use Word; fn square(x: U64): U64 { mul(x, x) } }
 
 ## 原因
 
-`UK3.Names.similar`(`Yuta/Kernel/UK3/Similar.lean`)は、`square $0` と `mul $0 $0` を比べるとき、`square` を展開する前に部分どうし(`square` と `mul $0`)を比べる。頭の名前が違うのに中を展開し続け、歩数 1000 を使い切って「分からない」と答える。その後、全部を展開して比べるので、メモリが足りなくなる。
+`Yuta.Metatheory.Names.similar`(`Yuta/Kernel/Similar.lean`)は、`square $0` と `mul $0 $0` を比べるとき、`square` を展開する前に部分どうし(`square` と `mul $0`)を比べる。頭の名前が違うのに中を展開し続け、歩数 1000 を使い切って「分からない」と答える。その後、全部を展開して比べるので、メモリが足りなくなる。
 
 ## 直し
 

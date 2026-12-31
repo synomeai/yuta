@@ -1,15 +1,38 @@
 # research の案内
 
+[Lean の定義と証明の所在](proof-map.md) から、現行の定義、独立した比較対象、依存関係の索引、旧 C3 の復元方法を確認できます。
+
 研究の結論から探すときは [研究・開発索引](../docs/index.md) を参照してください。ここではファイルの種類から探せます。ノートに `docs/b32h.md` のようにリンクなしで書いてあり、`docs/` にない文書は、タグ `archive/old-docs` で読めます([読み方と、残した結論](../docs/history/archived-docs.md))。
 
-`yuta` はここの Lean を使わない。`lake build Research` で検査できる。
+## 数学的な問いから読む
+
+[核](../Yuta/Kernel/README.md) は処理系が使う定義と一般定理を持つ。ここには別の仮定での証明、独立した特徴付け、反例、比較用の実装を置く。同じ名前空間に属する定理でも、核から研究への import はない。
+
+| 問い | 基本となる定義・一般定理 | 研究側の結論・検査 |
+|---|---|---|
+| 文脈の写像だけで何が復元できるか | [ContextMap](../Yuta/Kernel/ContextMap.lean)、[TypingSubstitution](../Yuta/Kernel/TypingSubstitution.lean) | [ContextBasis](ContextBasis.lean) の `typeSection`、`copySection`、`budgetSection` と `aliasGap` |
+| 変数の型と使用権のうち何が必要か | [ContextStrengthening](../Yuta/Kernel/ContextStrengthening.lean)、[Minimality](Minimality.lean) | [DerivationMinimum](DerivationMinimum.lean) の `joint` と、消去で情報を失う `erasedGap` |
+| 別の型付け体系でも代入を保てるか | [EnvironmentJudgment](EnvironmentJudgment.lean)、[EnvironmentSubstitution](EnvironmentSubstitution.lean) | [EnvironmentNormalization](EnvironmentNormalization.lean) と [ResourceConservation](ResourceConservation.lean) |
+| 型と使用量を同じ帰納法で扱えるか | [Typing](../Yuta/Kernel/Typing.lean) の `Derivation` | [JointDerivation](JointDerivation.lean)、[JointDerivationTests](JointDerivationTests.lean) |
+| 簡約と受理はどこまで分解できるか | [RootReduction](RootReduction.lean)、[JudgmentSchema](JudgmentSchema.lean) | [AcceptanceReconstruction](AcceptanceReconstruction.lean)、[導出の境界検査](DerivationBoundary.lean) |
+| 部品を交換しても検査結果を使えるか | [ProjectInterface](ProjectInterface.lean)、[DeclarationLinking](DeclarationLinking.lean) | [InterfaceReuse](InterfaceReuse.lean)、[IncrementalProject](IncrementalProject.lean)、[ProgramIncrement](ProgramIncrement.lean) |
+| 評価結果は何を観測すれば一致するか | [ValueProjection](ValueProjection.lean)、[ProgramMachine](ProgramMachine.lean) | [MachineAgreement](MachineAgreement.lean)、[EvaluationUnification](EvaluationUnification.lean) |
+
+## 検証と配置
+
+現行の核と一緒に検査する数学のモジュールは、この階層に対象と性質で命名して置く。たとえば `import research.ContextBasis` と書く。配置や名前空間から仮定の違いが見えにくいときは、上の表から定理の型に戻る。
+
+```sh
+lake build research.ContextBasis research.DerivationMinimum research.EnvironmentSubstitution
+lake build research.FoundationTests research.JointDerivationTests research.DerivationBoundary
+```
+
+所有権付き実行は [AutoRegion の手順](AutoRegion/CertifiedExecution.md) で検査する。[ExecutionCommon](ExecutionCommon/README.md) には現行の核で検査するものと旧版を固定した実験がある。独自のモジュール探索パスや別のチェックアウトを使う実験は、それぞれの手順に従う。
 
 | 場所 | 内容 |
 |---|---|
-| `*.lean` | 単独の模型。文書が根拠にしているもの |
-| `UK2/`、`UK25/`、`UK3/`、`M1/`、`Parameters/` | [核](../Yuta/Kernel/README.md)と同じ名前のフォルダのうち、今の証明が使わない定理と試験 |
-| `kernel/` | [核](../Yuta/Kernel/README.md)から分けた、`yuta` も今の核の証明も使わない部分。以前の検査器(`UK2.Request.check`、`UK3.weave`、`M1.Total.accept`)とその証明。`import Yuta.Kernel.X` の残りを同じ名前の `research.kernel.X` に置く |
-| `UK35/`、`UK4/`、`UKModel/`、`YutaRun/` | 一階の関数のコンパイラとその正しさの証明、検査済みの項の再利用 |
+| [数学的基盤](mathematical-foundations.md) | 簡約、受理、最小性、観測の関係と反例 |
+| `YutaRun/` | 比較用の実行機械 |
 | `CSZ/`、`B64D/` | 要求、資源、状態の模型 |
 | `Recovery/` | 中断、再送、取消、途中からの再開、進行性の模型。UK より前の証明から戻した |
 | `Frames/` | 資源を分け合う部品の一般論と反例。UK より前の証明から戻した |
@@ -38,7 +61,7 @@
 - [道具の約束を、起きたことの記録で言う](Record/README.md)　UK-H41 の続き。`Careful` の[証明と反例](Record/RESULT.md)、写し、wc、grep を1つの形 `Flow` で埋めたもの。
 - [文脈・判断・置換・簡約からどこまで導けるか](Four/README.md)　UK-H64。交換、部分適用、要求の分解をこの4つから導く定理と、導けないもの(公開名、解の選択、運用方針)の反例
 - [文脈・判断・置換・簡約のうち何を原始とするか](Primitive/README.md)　UK-H65。4つのどれが他の観測から一意に復元できるかと、復元できない場合の反例
-- [yuta の規則と観測をどこまで削れるか](Foundation/README.md)　UK-H66。一段簡約は3つの根の規則と、構文から作る19の位置で足りる。型と資源の規則を引数として `TermOK` と `Built` を組み直す。決めた観測と操作を保つ最も粗い状態の区別。Lean、`yuta` は変えない。
+- [yuta の規則と観測をどこまで削れるか](mathematical-foundations.md)　UK-H66。一段簡約は3つの根の規則と、構文から作る19の位置で足りる。型と資源の規則を引数として `TermOK` と `Built` を組み直す。決めた観測と操作を保つ最も粗い状態の区別。Lean、`yuta` は変えない。
 - [型・資源・計算を1つの原理で導けるか](Closure/README.md)　UK-H67。全部の判断を局所規則の最小閉包として組み直す。配線の順とモードの選び方は決まらない。
 - [何が同じなら、何を交換できるか](PublicSame/README.md)　UK-H68。`compare` と `exchange` の条件。開始からの動きが同じでも移行できない例と、移行がある必要十分条件。
 - [何を一緒に移せば、使い方を保てるか](ContextExchange/README.md)　UK-H69。一般の Spec の交換と再利用。値や型ごとに確かめるだけでは足りない反例。

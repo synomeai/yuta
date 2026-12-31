@@ -2,7 +2,7 @@ import Tests.SourceMeaning
 import research.Right.Raw11
 
 namespace Right.Scan11
-open Surface Surface.Reread UK2
+open Surface Surface.Reread Yuta.Term
 
 def audit (w : World) : IO Unit := do
   let defs := running w
@@ -13,7 +13,7 @@ def audit (w : World) : IO Unit := do
   for g in w.env.globals do
     let .definition t := g.source | continue
     names := names + 1
-    unless (Typed11.checkEntry d t g.binding.ty).isSome do throw (IO.userError s!"original {g.name}")
+    unless (checkEntry d t g.binding.ty).val do throw (IO.userError s!"original {g.name}")
     if value (.global g.name) != value t then
       changed := changed+1
       if changed == 1 then IO.println s!"body differs {g.name}"
@@ -22,7 +22,7 @@ def audit (w : World) : IO Unit := do
     let some e := w.env.globals.find? (·.name == key) | throw (IO.userError "missing")
     unless Raw11.test w.env.kernel t e.binding.ty do throw (IO.userError s!"unplaced failure {key}")
     let probe : E Unit := do
-      let actual := (← UK2.infer w.env 500 false [] t).ty
+      let actual := (← Yuta.Term.infer w.env 500 false [] t).ty
       unless (← compute actual) == (← compute e.binding.ty) do
         throw s!"{w.print [] actual} expected {w.print [] e.binding.ty}"
     if let .error msg := probe then
@@ -40,9 +40,9 @@ def run (ps : List String) : IO Unit := do
     audit w
     unless (Typed11.checkAll w).isSome do
       throw (IO.userError "missing kernel derivation")
-  checkWorld "built" b.world
-  for p in b.parts do checkWorld "part" p.part.world
-  for (_,_,w) in b.trials do checkWorld "trial" w
+  checkWorld "built" b.core
+  for ((_,_,src),_) in b.substitutions do checkWorld "part" src
+  for (_,w) in b.generics do checkWorld "trial" w
 end Right.Scan11
 def main (args : List String) : IO Unit := do
   if args.isEmpty then

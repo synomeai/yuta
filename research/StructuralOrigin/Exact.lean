@@ -1,14 +1,14 @@
 import research.StructuralOrigin.Support
-import Yuta.Kernel.OneContext.Copies
+import Yuta.Kernel.Copies
 
 namespace Yuta.Structural
-open YutaUsage UK2 UK3 Param OneContext
+open YutaUsage Yuta.Term Yuta.Metatheory Yuta.Typing Yuta.Admission
 
 theorem pop (b : Mode) (m : Mask) (l : List Atom) :
-    Clear m (l.flatMap (leave b)) ↔ Clear (OneContext.under b m) l := by
+    Clear m (l.flatMap (leave b)) ↔ Clear (Yuta.Admission.under b m) l := by
   rw [flatClear]
   apply forall_congr'
-  rintro (_|(_|i)) <;> simp [Clear,leave,released,OneContext.under]
+  rintro (_|(_|i)) <;> simp [Clear,leave,released,Yuta.Admission.under]
 
 theorem exactEdges (d : Sig) (m : Mask) (t : Expr) :
     Clear m (edges d t) ↔ copies d m t = true := by

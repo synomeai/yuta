@@ -3,7 +3,7 @@ import Yuta.Surface.HintSound
 
 /-! A successful reading preserves old names and equations. -/
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
 
 def Keeps (x : R α) : Prop := ∀ v c r d, x v c = .ok (r,d) → Later c d
 

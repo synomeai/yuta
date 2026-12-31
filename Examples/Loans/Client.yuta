@@ -1,5 +1,5 @@
 // Ann wants a book that Bob may have. Written against Spec alone.
-Library Client {
+Spec Client {
   use Loans;
   use Promises;
 

@@ -1,5 +1,5 @@
 // These laws use only the contract.
-Library Consequences {
+Spec Consequences {
   use Protocol; use Notes; use Safety;
   law origin(h: History, t: Turn, eq: serve(h) == t): Origin(h, t) {
     rewrite <- eq; audit(h, serve(h), conversation(h))

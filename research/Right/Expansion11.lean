@@ -1,13 +1,13 @@
 import research.Right.Typed11
 import Yuta.Surface.Image
-import Yuta.Kernel.OneContext.Runs
-import Yuta.Kernel.OneContext.Names
+import Yuta.Kernel.Runs
+import Yuta.Kernel.Names
 
 namespace Right.Expansion11
-open Surface Surface.Reread UK2 OneContext
-open UK3 hiding place
-open UK3.Compute (Stars starElim starSplit starPack)
-open OneContext.Moves (starPi starSigma starLam starInst starSpine)
+open Surface Surface.Reread Yuta.Term Yuta.Admission
+open Yuta.Metatheory hiding place
+open Yuta.Metatheory.Compute (Stars starElim starSplit starPack)
+open Yuta.Admission.Moves (starPi starSigma starLam starInst starSpine)
 open Typed11 (HasType AllTyped)
 open Surface.Reread.SigMap (starsFront starsMap)
 
@@ -162,7 +162,7 @@ def Entries (w : World) :=
 
 variable {w : World}
 
-theorem TableOK.push {g : UK2.Entry} {t} (p : TableOK w defs) (h : Entries w)
+theorem TableOK.push {g : Yuta.Term.Entry} {t} (p : TableOK w defs) (h : Entries w)
     (mem : g ∈ w.env.globals) (src : g.source = .definition t) :
     TableOK w ((g.name,expand defs t)::defs) := by
   obtain ⟨j,red⟩ := h g mem t src
@@ -182,7 +182,7 @@ theorem TableOK.push {g : UK2.Entry} {t} (p : TableOK w defs) (h : Entries w)
     · exact p.typed x hx
 
 theorem fold (ok : TableOK w w.defs) (h : Entries w) (use : List String)
-    (xs : List UK2.Entry) (sub : ∀ g ∈ xs, g ∈ w.env.globals) :
+    (xs : List Yuta.Term.Entry) (sub : ∀ g ∈ xs, g ∈ w.env.globals) :
     TableOK w (xs.foldr (fun g ds => match g.source with
       | .definition t => if use.any (fun l => g.name == l || g.name.startsWith (l ++ ".case ")) then (g.name,expand ds t)::ds else ds
       | _ => ds) w.defs) := by
@@ -209,8 +209,8 @@ theorem runningTyped (ok : TableOK w w.defs) (h : Entries w) : AllTyped w :=
 #print axioms runningTyped
 
 /-- The worlds used by Reread.everything, before the local update of defs. -/
-def worlds (b : Surface.Built) : List World :=
-  b.world :: (b.parts.map (·.part.world) ++ b.trials.map (·.2.2))
+def worlds (b : Surface.World) : List World :=
+  b.core :: (b.substitutions.map (·.1.2.2) ++ b.generics.map (·.2))
 
 /-- The remaining input to runningTyped, stated at the build boundary. -/
 def FromBuild : Prop :=

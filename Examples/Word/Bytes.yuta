@@ -1,5 +1,5 @@
 // What is read from a file.
-Library Bytes {
+Spec Bytes {
   use Word;
   data Bytes { End; More(Byte, Bytes); }
   fn cat(a: Bytes, b: Bytes): Bytes { match a { End => b; More(x, r) => More(x, cat(r, b)); } }

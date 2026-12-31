@@ -1,12 +1,12 @@
 import Tests.SourceProof.Values
 
 namespace Right.Transport11
-open Surface Surface.Reread UK2 OneContext.Moves
-open _root_.Param (Sig)
+open Surface Surface.Reread Yuta.Term Yuta.Admission.Moves
+open _root_.Yuta.Typing (Sig)
 
-variable {s : Sig} {M : Marks} {ms : List Module} {X Y B C : Expr}
+variable {s : Sig} {M : Marks} {ms : List Surface.Spec} {X Y B C : Expr}
 
-def Transfers (s : Sig) (M : Marks) (ms : List Module) (X Y : Expr) :=
+def Transfers (s : Sig) (M : Marks) (ms : List Surface.Spec) (X Y : Expr) :=
   ∀ {K w t}, At s M ms K w t X → At s M ms K w t Y
 
 def Includes (s : Sig) (Y X : Expr) :=
@@ -21,7 +21,7 @@ theorem Transfers.proof (h : Transfers s M ms X Y) (p : Proofs s M X) : Proofs s
 old type. No equality of the two index expressions is needed. -/
 theorem Transfers.pi {k m} (dom : Transfers s M ms Y X) (mem : Includes s Y X)
     (cod : ∀ u, Shut u → El s.fams u Y →
-      Transfers s M ms (UK2.subst [u] B) (UK2.subst [u] C)) :
+      Transfers s M ms (Yuta.Term.subst [u] B) (Yuta.Term.subst [u] C)) :
     Transfers s M ms (.pi k m X B) (.pi k m Y C) := by
   intro K w t h
   rcases h.ofPi with ⟨rfl,p⟩ | ⟨home,ρ,ps,body,rfl⟩
@@ -37,7 +37,7 @@ theorem Transfers.pi {k m} (dom : Transfers s M ms Y X) (mem : Includes s Y X)
     exact (cod u sh y out).conv (.refl _) (ce.inst (.refl _)).symm
 
 theorem Transfers.sigma {m n} (dom : Transfers s M ms X Y) (mem : Includes s Y X)
-    (cod : ∀ u, Transfers s M ms (UK2.subst [u] B) (UK2.subst [u] C)) :
+    (cod : ∀ u, Transfers s M ms (Yuta.Term.subst [u] B) (Yuta.Term.subst [u] C)) :
     Transfers s M ms (.sigma m n X B) (.sigma m n Y C) := by
   intro K w t h
   rw [At.eq] at h
@@ -56,7 +56,7 @@ theorem Transfers.sigma {m n} (dom : Transfers s M ms X Y) (mem : Includes s Y X
 
 /-- Only the parameters are used for the types of constructor fields. -/
 theorem Transfers.fam {k xs ys f} (found : s.find k = some f)
-    (pars : OneContext.Many.Each Ev (ys.take f.params) (xs.take f.params)) :
+    (pars : Yuta.Admission.Many.Each Ev (ys.take f.params) (xs.take f.params)) :
     Transfers s M ms (.fam k xs) (.fam k ys) := by
   intro K w t h
   rw [At.eq] at h ⊢
@@ -68,18 +68,18 @@ theorem Transfers.fam {k xs ys f} (found : s.find k = some f)
     obtain ⟨rfl,all⟩ := e.ofFam
     cases found.symm.trans g
     exact .con (.refl _) a c g r (Rels.conv (F := Gives s M ms K) (fun h e e' => h.conv e e') fields
-      (OneContext.Many.Each.trans (E := Ev) (fun p q => p.trans q) pars (all.take _)).reverse (.refl Ev.refl _))
+      (Yuta.Admission.Many.Each.trans (E := Ev) (fun p q => p.trans q) pars (all.take _)).reverse (.refl Ev.refl _))
 
 #print axioms Transfers.fam
 /-- Keeping the un-erased common reduct is sufficient, even with
 dependent types. Erasing the annotations before joining is weaker. -/
-theorem common (D : _root_.Param.Declared s) {t u w K}
-    (j : _root_.Param.Types s [] t X) (l : _root_.Param.Types s [] u Y) (eq : UK3.Join t u) :
+theorem common (D : _root_.Yuta.Typing.Declared s) {t u w K}
+    (j : _root_.Yuta.Typing.Types s [] t X) (l : _root_.Yuta.Typing.Types s [] u Y) (eq : Yuta.Metatheory.Join t u) :
     At s M ms K w t X ↔ At s M ms K w u Y := by
-  have e : Ev t u := Even.of (OneContext.Many.eraseJoin eq)
+  have e : Ev t u := Even.of (Yuta.Admission.Many.eraseJoin eq)
   obtain ⟨_,p,q⟩ := eq
-  have ty : Ev X Y := Even.of (OneContext.Many.eraseJoin (Param.typeUnique
-    (Param.multiType D.tidy j p) (Param.multiType D.tidy l q)))
+  have ty : Ev X Y := Even.of (Yuta.Admission.Many.eraseJoin (Yuta.Typing.typeUnique
+    (Yuta.Typing.multiType D.tidy j p) (Yuta.Typing.multiType D.tidy l q)))
   exact ⟨fun h => h.conv e.symm ty.symm,fun h => h.conv e ty⟩
 
 #print axioms common

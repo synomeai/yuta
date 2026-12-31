@@ -55,7 +55,7 @@ the functions that are to have values. -/
 abbrev Plan := String → String → Option (Nat × Nat)
 
 section
-variable (all : List Module) (plan : Plan) (home : String) (rank : Nat)
+variable (all : List Spec) (plan : Plan) (home : String) (rank : Nat)
 
 /-- Whether `x`, with these arguments, may be called. -/
 def callOK (ms : Sizes) (x : String) (xs : List Syn) : Bool :=
@@ -100,13 +100,13 @@ def paramMarks (i : Nat) : List String → Sizes → Sizes
       | y::ys => paramMarks ys.length ys ((y,.whole .second)::(x,.whole .first)::ms)
     | i+1 => paramMarks i xs ((x,.any)::ms)
 
-def structuredFn (all : List Module) (plan : Plan) (m : String) (d : FnDecl) : Bool :=
+def structuredFn (all : List Spec) (plan : Plan) (m : String) (d : FnDecl) : Bool :=
   match plan m d.name,d.body with
   | some (r,i),some b => ok all plan m r (paramMarks i (d.params.map Param.name) []) b
   | _,_ => true
 /-- **Every function of the plan is defined by structural recursion**, with
 functions of the plan. -/
-def structured (all : List Module) (plan : Plan) : Bool := all.all fun m => m.items.all fun
+def structured (all : List Spec) (plan : Plan) : Bool := all.all fun m => m.items.all fun
   | .fn d => structuredFn all plan m.name d
   | _ => true
 
@@ -124,7 +124,7 @@ partial def firstMatch (ps : List String) : Syn → Nat
 
 /-- Rank by the number of functions that can be reached, and leave out what does
 not fit until the rest does. -/
-def findPlan (all : List Module) : Plan :=
+def findPlan (all : List Spec) : Plan :=
   let fns := all.flatMap fun m => m.items.filterMap fun | .fn d => d.body.map fun b => (m.name,d,b) | _ => none
   let next := fns.map fun (m,d,b) => ((m,d.name),((b.refs (d.params.map Param.name)).filterMap fun x => (Meaning.body all m x).map fun (k,e) => (k,e.name)).eraseDups)
   let step := fun (xs : List (String × String)) => (xs ++ xs.flatMap fun x => (next.lookup x).getD []).eraseDups

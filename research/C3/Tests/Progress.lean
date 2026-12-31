@@ -3,17 +3,17 @@ import research.C3.Tests.Contracts
 namespace Tests.C3Progress
 open Surface Tests.Certified Tests.C3 Tests.C3Contracts Yuta.Computation.Original
 
-def closedRec := "Library M { data N { Z; S(N); }
+def closedRec := "Spec M { data N { Z; S(N); }
   fn add(reuse a: N, reuse b: N): N { match a { Z => b; S(k) => S(add(k,b)); } }
   fn two: N { add(S(Z),S(Z)) } }"
 
 def fills (body : String) := unfilled ++ " Impl I : Q { fn get { " ++ body ++ " } }"
-def capturing := "Library M { data N { Z; S(N); }
+def capturing := "Spec M { data N { Z; S(N); }
   fn at(f: (n: N) -> N, n: N): N { f(n) }
   fn go(y: N): N { at(fn(x) { y }, Z) }
   fn took: N { go(S(Z)) } }"
 
-def inspectAll (a : List Module) : Err Bool := do
+def inspectAll (a : List Surface.Spec) : Err Bool := do
   let c := release (← Surface.certify build a)
   return (all? c).isSome
 
@@ -21,7 +21,7 @@ def check (s : String) := (parse "C3" s >>= inspectAll).toOption
 
 /-- `counter?` speaks of a call of `get` with no arguments. The source has no
 empty lists any more, so the tree is made here. -/
-def calling (m : Module) : Module := {m with items := m.items.map fun
+def calling (m : Surface.Spec) : Surface.Spec := {m with items := m.items.map fun
   | .fn d => .fn {d with body := d.body.map fun
     | .name p "get" [] => .call p (.name p "get" []) []
     | b => b}
@@ -32,7 +32,7 @@ def refuted (builder : Builder) (s : String) :=
 
 #guard [build].all fun b =>
   refuted b unfilled == some true && refuted b (fills "Z") == some false
-#guard [closedRec,small,lex,nested,injected "",changed,byNumber,byLibrary,fills "Z",fills "S(Z)"].all fun s => check s == some true
+#guard [closedRec,small,lex,nested,injected "",changed,byNumber,bySpec,fills "Z",fills "S(Z)"].all fun s => check s == some true
 #guard [higherArg,capturing,unfilled,byItself].all fun s =>
   check s == some false
 #guard (trial capturing ⟨"M","took",[]⟩).toOption == some true

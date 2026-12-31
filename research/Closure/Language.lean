@@ -1,25 +1,25 @@
 import research.Closure.Principle
-import research.Foundation.Slot
-import Yuta.Kernel.Spec.Terms
+import research.ExpressionSlot
+import Yuta.Kernel.Terms
 
 namespace Yuta.Closure
-open UK2 UK3 OneContext
+open Yuta.Term Yuta.Metatheory Yuta.Admission
 open YutaUsage (Mode)
 
 inductive Fact where
   | step : Expr → Expr → Fact
   | path : Expr → Expr → Fact
   | meet : Expr → Expr → Fact
-  | ty : Param.Sig → Ctx → Expr → Expr → Fact
-  | args : Param.Sig → Ctx → List Expr → Ctx → List Expr → Fact
-  | casesOK : Param.Sig → Ctx → Nat → List Expr → String → List Expr → Expr → Cases → Fact
+  | ty : Yuta.Typing.Sig → Ctx → Expr → Expr → Fact
+  | args : Yuta.Typing.Sig → Ctx → List Expr → Ctx → List Expr → Fact
+  | casesOK : Yuta.Typing.Sig → Ctx → Nat → List Expr → String → List Expr → Expr → Cases → Fact
   | use : Fams → Scope → Bool → Expr → Uses → Fact
   | pass : Fams → Scope → Bool → List Mode → List Expr → Uses → Fact
   | bills : Fams → Scope → Bool → Nat → String → Cases → Bills → Fact
   | ok : Fams → Scope → Expr → Expr → Uses → Fact
 
 abbrev Family := Fact → Prop
-variable (P : Family) (d : Param.Sig) (g : Ctx)
+variable (P : Family) (d : Yuta.Typing.Sig) (g : Ctx)
 def Kind (a : Expr) := ∃ l, P (.ty d g a (.univ l))
 def Copy (a : Expr) := ∃ n, P (.path a n) ∧ copies d (marks g) n = true
 def Ask (b : Binder) :=

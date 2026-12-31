@@ -64,13 +64,16 @@
 
 ## 5　核への接続と循環の検査
 
-[Judgment.lean](Judgment.lean) は構文、スコープ、型、コピー可能性、再帰先の指定を保持し、項・引数列・枝列の使用判断を五分類で定義する。[Projection.lean](Projection.lean) の比較定理と相互帰納法で次を証明した。
+[Judgment.lean](Judgment.lean) の `Origin.Rules` は項・引数列・分岐列の構文規則を共有する。`Rebuilt.rules` は構文、スコープ、型、コピー可能性、再帰先の指定を保持し、項・引数列・枝列の使用判断を五分類で定義する。[Projection.lean](Projection.lean) の比較定理と相互帰納法で次を証明した。
 
 - Route の各導出に元の Admit の導出が存在し、その使用量を射影すると元の分類に一致する。逆も成立する。
 - Valid は、ある使用量で TermOK が成立すること、また UK-H67 の最小閉包で最終判断が成立することと同値。
 - Entry は ItemOK と同値。宣言列全体で Module は Built と同値。捕捉と再利用の条件も対象に含む。
 
-[Boundary.lean](Boundary.lean) は Valid と Module の定義・型・帰納型の構成子を依存先までたどる。現行の Q、Grade、D、Fits、weight、使用量演算、予算、Admit、TermOK、Built、Surface と M1 などが混入すると失敗する。比較証明は当然ながら両側を参照する。対照として既存の演算や判断を渡したときに検出する試験もある。
+
+型の入力 `Yuta.Typing.Types` に限り、[TypeProjection](../TypeProjection.lean) で等しさを証明した独立の `Schema.Ty Yuta.Metatheory.Join` をたどる。共有帰納型の全構成子をたどると使用量側まで含むため、この箇所の独立性は証明済みの表示に関するもの。型の適用・変換規則に到達することを確認し、`Claim` や `Derivation` の直接参照は拒否する。
+
+[Tests.lean](Tests.lean) は Valid と Module の定義・型・帰納型の構成子を依存先までたどる。現行の Q、Grade、D、Fits、weight、使用量演算、予算、Admit、TermOK、Built、Surface と M1 などが混入すると失敗する。比較証明は当然ながら両側を参照する。対照として既存の演算や判断を渡したときに検出する試験もある。
 
 ここでの一致は宣言的な成立に関するもの。現行の探索順、上限、診断、実行機械、全リンクでの交換、抽出されたコードの等価性は対象外。五分類だけで元の使用量を返す API を一律に置き換える根拠にはならない。
 

@@ -1,5 +1,5 @@
 // Types that refer to each other, and laws that are proved together.
-Library Pairs {
+Spec Pairs {
   data Nat { 0; S(Nat) = 1; }
   data Value { Unit; Two(Value, Value); Shut(Scope); }
   data Scope { Empty; Bind(Value, Scope); }

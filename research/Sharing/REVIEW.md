@@ -37,7 +37,7 @@ review/diff.py は bench.py の入力一覧と資源監視を再利用し、過�
 
 ## Lean の照合
 
-両版の既存 olean を別プロセスで読み、完全修飾名と暗黙引数を表示した #check と #print axioms の出力を比較した。Surface.accepted、Surface.Reread.acceptedWith、Surface.Reread.acceptedSingle、OneContext.push_iff、OneContext.termR で一致。UK2.Shared の12定理も含め、公理は propext、Classical.choice、Quot.sound のみ。Yuta と Tests の追加行に axiom、sorry、admit、unsafe、native_decide、implemented_by、extern は見つからない。
+両版の既存 olean を別プロセスで読み、完全修飾名と暗黙引数を表示した #check と #print axioms の出力を比較した。Surface.accepted、Surface.Reread.acceptedWith、Surface.Reread.acceptedSingle、Yuta.Admission.push_iff、Yuta.Admission.termR で一致。Yuta.Term.Shared の12定理も含め、公理は propext、Classical.choice、Quot.sound のみ。Yuta と Tests の追加行に axiom、sorry、admit、unsafe、native_decide、implemented_by、extern は見つからない。
 
 ## 共有を狙った試験
 

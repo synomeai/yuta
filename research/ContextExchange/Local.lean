@@ -91,12 +91,32 @@ theorem local_iff : Compatible M N a b ↔ profile M a = profile N b := by
     rw [← l,← r]
     exact congrFun (congrFun eq p.1) t
 
+theorem Compatible.observe {M N : Model S} {a : Env M V} {b : Env N V}
+    (h : Compatible M N a b) {i} (t : Client S V i) :
+    M.view i (eval M a t) = N.view i (eval N b t) :=
+  congrFun (congrFun ((local_iff _ _ _ _).mp h) i) t
+
 /-- This is inclusion of images in a common space, even for distinct carriers. -/
 def Included (V : S.I → Type) :=
   ∀ q : Answer S V, (∃ a, profile M a = q) → ∃ b, profile N b = q
 
 def diag (M : Model S) : Env M M.X := fun _ x => x
 def Exchange := ∃ f : Env N M.X, Compatible M N (diag M) f
+
+/-- An operation-preserving map suffices for compatibility. Arbitrary
+compatible maps need only preserve observations, not the underlying values. -/
+theorem Compatible.ofHom {M N : Model S} {f : Env N M.X}
+    (read : ∀ i x, M.view i x = N.view i (f i x))
+    (run : ∀ {k} {d : Fin k → S.I} {i} (o : S.Op d i) (x : ∀ j, M.X (d j)),
+      f i (M.run o x) = N.run o (fun j => f (d j) (x j))) :
+    Compatible M N (diag M) f := by
+  refine ⟨fun p => f p.1 p.2.1 = p.2.2,?_,?_⟩
+  · intro p h
+    cases h with
+    | input => rfl
+    | call o x y e => exact (run o x).trans (congrArg (N.run o) (funext e))
+  · rintro ⟨i,x,y⟩ h
+    exact (read i x).trans (congrArg (N.view i) h)
 
 theorem reuse {f : Env N M.X} (ok : Compatible M N (diag M) f) :
     Compatible M N a (fun i x => f i (a i x)) := by
@@ -107,19 +127,19 @@ theorem reuse {f : Env N M.X} (ok : Compatible M N (diag M) f) :
   | input x => exact c (.input (a _ x))
   | call o x y z => exact c (.call o x y z)
 
-theorem universal : Exchange M N ↔ Included M N M.X := by
-  constructor
-  · rintro ⟨f,h⟩ _ ⟨e,rfl⟩
-    exact ⟨_,((local_iff _ _ _ _).mp (reuse M N e h)).symm⟩
-  · intro h
-    obtain ⟨f,e⟩ := h _ ⟨diag M,rfl⟩
-    exact ⟨f,(local_iff _ _ _ _).mpr e.symm⟩
+theorem Exchange.included {M N : Model S} (h : Exchange M N) (W : S.I → Type) :
+    Included M N W := by
+  obtain ⟨f,h⟩ := h
+  rintro _ ⟨e,rfl⟩
+  exact ⟨_,((local_iff _ _ _ _).mp (reuse M N e h)).symm⟩
 
-theorem every : Exchange M N ↔ ∀ W : S.I → Type, Included M N W := by
-  constructor
-  · rintro ⟨f,h⟩ W _ ⟨e,rfl⟩
-    exact ⟨_,((local_iff _ _ _ _).mp (reuse M N e h)).symm⟩
-  · exact fun h => (universal M N).mpr (h M.X)
+theorem universal : Exchange M N ↔ Included M N M.X := by
+  refine ⟨fun h => h.included _,fun h => ?_⟩
+  obtain ⟨f,e⟩ := h _ ⟨diag M,rfl⟩
+  exact ⟨f,(local_iff _ _ _ _).mpr e.symm⟩
+
+theorem every : Exchange M N ↔ ∀ W : S.I → Type, Included M N W :=
+  ⟨Exchange.included,fun h => (universal M N).mpr (h M.X)⟩
 
 theorem compose {f : Env N M.X} {g : Env K N.X}
     (l : Compatible M N (diag M) f) (r : Compatible N K (diag N) g) :

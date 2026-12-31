@@ -1,13 +1,13 @@
-import Yuta.Kernel.Parameters.Unique
-import Yuta.Kernel.Parameters.Rules
-import Yuta.Kernel.M1.Conversion
+import Yuta.Kernel.TypeUniqueness
+import Yuta.Kernel.DeclarationTyping
+import Yuta.Kernel.Conversion
 
 /-! UK-H65. These are reconstruction tests. None of the observations below
 is taken as an independent definition of the relations used to prove it. -/
 namespace Yuta.Primitive
-open UK2 UK3 M1.Total
-open Param (Types Maps)
-variable {d : Param.Sig} {g h : Ctx} {t A B : Expr}
+open Yuta.Term Yuta.Metatheory Yuta.Decision.Total
+open Yuta.Typing (Types Maps)
+variable {d : Yuta.Typing.Sig} {g h : Ctx} {t A B : Expr}
 
 theorem cancel (k : Nat) (a b : Expr) :
     Join (lift k a) (lift k b) ↔ Join a b := by
@@ -32,19 +32,18 @@ theorem query {i : Nat} {b : Binder} (atI : g[i]? = some b) :
   constructor
   · intro p
     obtain ⟨_,q,j⟩ := p.origin
-    rw [Param.Origin] at q
-    obtain ⟨c,e,rfl⟩ := q
+    cases q; rename_i e
     cases atI.symm.trans e
     exact j
   · exact fun j => .conv (.var atI) j
 
 /-- Probing a fresh variable recovers conversion, including on open raw terms
 if arbitrary contexts are allowed. -/
-theorem conversion (d : Param.Sig) (g : Ctx) (a b : Expr) :
+theorem conversion (d : Yuta.Typing.Sig) (g : Ctx) (a b : Expr) :
     Join a b ↔ Types d (.index a :: g) (.var 0) (lift 1 b) :=
   (query (b := .index a) rfl).symm
 
-def Profile (d : Param.Sig) (g : Ctx) (i : Nat) (a : Expr) :=
+def Profile (d : Yuta.Typing.Sig) (g : Ctx) (i : Nat) (a : Expr) :=
   Types d g (.var i) (lift (i+1) a)
 
 def Includes (g h : Ctx) :=
@@ -55,18 +54,16 @@ theorem profile_iff :
   constructor
   · intro tests i b e
     have v := tests i b.ty (.var e)
-    obtain ⟨_,o,_⟩ := Param.Types.origin v
-    rw [Param.Origin] at o
-    obtain ⟨c,f,_⟩ := o
-    exact ⟨c,f,(query f).mp v⟩
+    obtain ⟨_,o,_join⟩ := Yuta.Typing.Types.origin v
+    cases o; rename_i f
+    exact ⟨_,f,(query f).mp v⟩
   · intro inc i a j
-    obtain ⟨_,o,_⟩ := Param.Types.origin j
-    rw [Param.Origin] at o
-    obtain ⟨b,e,_⟩ := o
+    obtain ⟨_,o,_join⟩ := Yuta.Typing.Types.origin j
+    cases o; rename_i b e
     obtain ⟨c,f,k⟩ := inc i b e
     exact (query f).mpr (k.trans ((query e).mp j))
 
-theorem all_iff (ok : Param.Tidy d) :
+theorem all_iff (ok : Yuta.Typing.Tidy d) :
     (∀ t A, Types d g t A → Types d h t A) ↔ Includes g h := by
   constructor
   · intro all
@@ -76,7 +73,7 @@ theorem all_iff (ok : Param.Tidy d) :
       intro i b e
       rw [idRun]
       exact (profile_iff (d := d)).mpr inc i b.ty (.var e)
-    simpa only [idRun,id_eq] using Param.substitution ok j m
+    simpa only [idRun,id_eq] using Yuta.Typing.substitution ok j m
 
 def Settled (g : Ctx) := ∀ (i : Nat) (b : Binder), g[i]? = some b → Irreducible b.ty
 

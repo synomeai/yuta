@@ -16,7 +16,7 @@ KINDS = {**{ord(c): "Blank" for c in "\t\n "},
 
 def program(laws=""):
     kinds = " ".join(f"C{c} => {KINDS.get(c, 'Mark')};" for c in CHARS)
-    return """Library Long {
+    return """Spec Long {
   data Char { %s }
   data Text { End; Put(Char, Text); }
   data Kind { Blank; Letter; Open; Close; Mark; }

@@ -13,52 +13,62 @@ before by one check:
 
 A builder determines which assumptions may remain open. -/
 namespace Surface
-abbrev Builder := List Module → Err Built
+abbrev Builder := List Spec → Err World
 
 /-- Modules that `prepare` can read. -/
 structure Readable (prepare : Builder) where
-  modules : List Module
+  modules : List Spec
   reads : ∃ b, prepare modules = .ok b
 
-def readable (prepare : Builder) (all : List Module) : Err (Readable prepare) :=
+def readable (prepare : Builder) (all : List Spec) : Err (Readable prepare) :=
   match made : prepare all with
   | .error e => .error e
   | .ok b => .ok ⟨all,b,made⟩
 
-def Approved (prepare : Builder) (all : List Module) (b : Built) :=
-  prepare all = .ok b ∧ b.owed = [] ∧ Reread.everything all b = .ok ()
+def Approved (prepare : Builder) (all : List Spec) (b : World) :=
+  prepare all = .ok b ∧ b.holes = [] ∧ Reread.everything all b = .ok ()
+
+/-- A standalone reread can also validate a joint world. Approval for
+a particular builder pins down every step, even when no step is stored. -/
+theorem Approved.history_unique {prepare all a b}
+    (ha : Approved prepare all a) (hb : Approved prepare all b) : a.history = b.history :=
+  congrArg World.history (Except.ok.inj (ha.1.symm.trans hb.1))
 
 /-- Only the world is relevant after checking. Trial worlds and the proof
 that each was read are not carried into execution. -/
-structure CheckedWorld (prepare : Builder) (all : List Module) where
+structure CheckedWorld (prepare : Builder) (all : List Spec) where
   world : World
-  valid : ∃ b, Approved prepare all b ∧ b.world = world
+  valid : ∃ b, Approved prepare all b ∧ b.core = world
 
-def CheckedWorld.readable {prepare : Builder} {all : List Module} (c : CheckedWorld prepare all) : Readable prepare :=
+def CheckedWorld.readable {prepare : Builder} {all : List Spec} (c : CheckedWorld prepare all) : Readable prepare :=
   ⟨all,c.valid.imp fun _ h => h.1.1⟩
 
 /-- A hole that is still open stops the calls that need it, and no others. -/
-def CheckedWorld.run {prepare : Builder} {all : List Module} (c : CheckedWorld prepare all) (key : String) (inputs : List String) : Err String :=
+def CheckedWorld.run {prepare : Builder} {all : List Spec} (c : CheckedWorld prepare all) (key : String) (inputs : List String) : Err String :=
   c.world.run key inputs
 
-def release {prepare : Builder} {all : List Module}
-    (b : {b // Approved prepare all b}) : CheckedWorld prepare all :=
-  ⟨b.val.world,b.val,b.property,rfl⟩
+def CheckedWorld.runParsed {prepare : Builder} {all : List Spec}
+    (c : CheckedWorld prepare all) (key : String) (inputs : List Syn) : Err String :=
+  c.world.runWith key inputs .ok
 
-def finishBuild (prepare : Builder) (all : List Module) (b : Built) (made : prepare all = .ok b) :
+def release {prepare : Builder} {all : List Spec}
+    (b : {b // Approved prepare all b}) : CheckedWorld prepare all :=
+  ⟨b.val.core,b.val,b.property,rfl⟩
+
+def finishBuild (prepare : Builder) (all : List Spec) (b : World) (made : prepare all = .ok b) :
     Err {out // Approved prepare all out} :=
-  match pending : b.owed with
+  match pending : b.holes with
   | h::_ => .error s!"unfinished\n{h.show}"
   | [] => match read : Reread.everything all b with
     | .error e => .error e
     | .ok () => .ok ⟨b,made,pending,read⟩
 
-def certify (prepare : Builder) (all : List Module) : Err {b // Approved prepare all b} :=
+def certify (prepare : Builder) (all : List Spec) : Err {b // Approved prepare all b} :=
   match made : prepare all with
   | .error e => .error e
   | .ok b => finishBuild prepare all b made
 
-theorem certify_iff (prepare : Builder) (all : List Module) (b : Built) :
+theorem certify_iff (prepare : Builder) (all : List Spec) (b : World) :
     (∃ r, certify prepare all = .ok r ∧ r.val = b) ↔ Approved prepare all b := by
   constructor
   · rintro ⟨r,_,rfl⟩; exact r.property
@@ -76,7 +86,16 @@ theorem certify_iff (prepare : Builder) (all : List Module) (b : Built) :
         · rename_i h; simp [read] at h
         · exact ⟨_,rfl,rfl⟩
 
-/-- Backwards-compatible API for clients inspecting the full build. -/
-def accept (all : List Module) : Err Built := Except.map Subtype.val (certify build all)
+/-- Retain replay evidence for incremental checking. -/
+def accept (all : List Spec) : Err World := Except.map Subtype.val (certify build all)
+
+/-- Check the same public scopes in independently chosen blocks. -/
+def acceptBy (p : Partition FillerScope) (all : List Spec) : Err World :=
+  (certify (buildBy p) all).map Subtype.val
+
+theorem accept_independent (p : Partition FillerScope) : acceptBy p = accept := by
+  funext all
+  rw [acceptBy,build_independent]
+  rfl
 
 end Surface

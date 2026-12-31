@@ -17,21 +17,21 @@ law both(index t: Tape): (P(t), Q(t)) { (p(t), q(t)) }
 
 ## 仕組み
 
-証明 `p : T` を、`UK2.infer` の `live = false` で推論し、型が法則 `T` と一致することを確かめる。`live = false` は、`index` の引数を調べるときに核が使うのと同じ検査で、使用量を0とする。
+証明 `p : T` を、`Yuta.Term.infer` の `live = false` で推論し、型が法則 `T` と一致することを確かめる。`live = false` は、`index` の引数を調べるときに核が使うのと同じ検査で、使用量を0とする。
 
-部品の検査 `UK3.survey` は、この種の法則だけを `live = false` で推論し、ほかの定義は `Env.extend` で検査する。名前の一覧は [World.lean](../../Yuta/Surface/World.lean) の `World.lawOnly`。はじめは証明を定数関数の引数に包んで `Env.audit` に渡していたが、[UK-H21](uk-linking.md) で直接調べる形に替えた。
+部品の検査 `Yuta.Metatheory.survey` は、この種の法則だけを `live = false` で推論し、ほかの定義は `Env.extend` で検査する。名前の一覧は [World.lean](../../Yuta/Surface/World.lean) の `World.lawOnly`。はじめは証明を定数関数の引数に包んで `Env.audit` に渡していたが、[UK-H21](uk-linking.md) で直接調べる形に替えた。
 
 ## 証明したこと
 
 | 内容 | Lean の名前 |
 |---|---|
-| 監査に通った環境で、何も消費しない検査は、構築子のない型の閉じた項を受理しない | `UK3.unspentConsistency` |
-| 部品の検査に通れば、数えなかった証明にも法則の型が付く | `UK3.surveySound` |
-| 数えなかった証明を含む環境でも、つないだ後に、構築子のない型に項は付かない | `UK3.Good.consistent` |
+| 監査に通った環境で、何も消費しない検査は、構築子のない型の閉じた項を受理しない | `Yuta.Metatheory.unspentConsistency` |
+| 部品の検査に通れば、数えなかった証明にも法則の型が付く | `Yuta.Metatheory.surveySound` |
+| 数えなかった証明を含む環境でも、つないだ後に、構築子のない型に項は付かない | `Yuta.Metatheory.Good.consistent` |
 
-`sorry` はなく、公理は `propext`、`Classical.choice`、`Quot.sound` だけである([Unspent.lean](../../research/UK3/Unspent.lean)、[Weave.lean](../../research/UK3/Weave.lean))。
+`sorry` はなく、公理は `propext`、`Classical.choice`、`Quot.sound` だけである([EnvironmentNormalization.lean](../../research/EnvironmentNormalization.lean)、[SignatureWeaving.lean](../../research/SignatureWeaving.lean))。
 
-根拠は、型の判断 `UK3.Judges` が使用量を含まず、強正規化と無矛盾性がこの判断だけで成り立つことにある。
+根拠は、型の判断 `Yuta.Metatheory.Judges` が使用量を含まず、強正規化と無矛盾性がこの判断だけで成り立つことにある。
 
 法則の型が元の文どおりかは、照合(Reread)が見る。
 
@@ -60,7 +60,7 @@ law both(index t: Tape): (P(t), Q(t)) { (p(t), q(t)) }
 ## 再現
 
 ```sh
-lake build yuta Tests research.UK3.Unspent
+lake build yuta Tests research.EnvironmentNormalization
 python3 Tests/one.py
 lake env lean --run Tests/OneReread.lean
 ```

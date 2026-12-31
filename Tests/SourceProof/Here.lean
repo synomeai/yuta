@@ -2,17 +2,17 @@ import Yuta.Surface.Here
 import Tests.SourceProof.Inputs
 
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
-open _root_.Param (Sig Declared Decl)
-open OneContext.Many (erase)
-open OneContext.Moves (Even El Ty Vals Shut Ev Tells)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared Decl)
+open Yuta.Admission.Many (erase)
+open Yuta.Admission.Moves (Even El Ty Vals Shut Ev Tells)
 open Meaning (evalAt applyAt)
 
-variable {s : Sig} {M : Marks} {all : List Module} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case}
+variable {s : Sig} {M : Marks} {all : List Spec} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case}
 
 variable {hs : Hints}
 /-- What every reader says of the values that the source gives, with the bound `n`. -/
-structure Speaks (s : Sig) (M : Marks) (all : List Module) (home : String) (hs : Hints) (n : Nat) : Prop where
+structure Speaks (s : Sig) (M : Marks) (all : List Spec) (home : String) (hs : Hints) (n : Nat) : Prop where
   term : ∀ {L θ v c d e want t a}, Here s M L θ v c → Wants s (One θ) L want → term hs n e want v c = .ok ((t,a),d) →
     ∀ {N K ρ w}, Sees s M all home (K+cost N) θ v ρ → evalAt all N home ρ e = some w → At s M all K w (θ.act t) (θ.act a)
   check : ∀ {L θ v c d e a t}, Here s M L θ v c → IsTy s (One θ) L a → check hs n e a v c = .ok (t,d) →

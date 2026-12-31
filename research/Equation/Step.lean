@@ -1,7 +1,7 @@
 import Tests.SourceProof.EquationStep
 namespace Surface.Reread.EquationStep
-open UK2 UK3
-open OneContext.Many (erase)
+open Yuta.Term Yuta.Metatheory
+open Yuta.Admission.Many (erase)
 
 variable {θ : SigMap} {v : View} {c d : Case} {x y : Expr}
 
@@ -73,8 +73,8 @@ theorem reflReal {t k a b T}
   intro p hp
   simp only [List.zip_cons_cons,List.zip_nil_left,List.mem_cons,List.not_mem_nil,or_false] at hp
   rcases hp with rfl | rfl
-  · simpa [UK2.subst, UK2.lift, mapVars] using l
-  · simpa [UK2.subst, UK2.lift, mapVars] using r
+  · simpa [Yuta.Term.subst, Yuta.Term.lift, mapVars] using l
+  · simpa [Yuta.Term.subst, Yuta.Term.lift, mapVars] using r
 
 theorem rowMem {t k ix f row ss}
     (eq : isEq k = true) (fam : family c.env k = .ok f) (tag : f.rows[0]? = some row)
@@ -240,7 +240,7 @@ theorem comparedAt (H : Hints) {p name body a u n z t k ix f row j ys s M all K 
 theorem hintLeaf {l : Hints.Leaf} {candidate k ix}
     (h : Fits θ v l.state) (ty : settle l.goal v l.state = .ok (.fam k ix,l.state))
     (ok : Hints.same v candidate l = true) :
-    Agree θ (UK2.apps candidate l.args) l.value := by
+    Agree θ (Yuta.Term.apps candidate l.args) l.value := by
   unfold Hints.same at ok
   split at ok
   · exact dataEqual h ty ‹_›

@@ -1,3 +1,4 @@
+import research.Information
 import research.ContextExchange.Replay
 import research.ContextExchange.Bridge
 import research.ContextExchange.Mixed
@@ -30,7 +31,7 @@ def cycle (seed : Bool) : Finite.Table Bool where
 #print axioms compose
 #print axioms transfer
 #print axioms trans
-#print axioms faithful
+#print axioms Yuta.Information.faithful
 #print axioms unary
 #print axioms infinite
 #print axioms Join.noLargest

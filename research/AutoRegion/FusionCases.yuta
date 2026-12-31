@@ -1,0 +1,44 @@
+Spec FusionCases {
+  data Bit { Off; On; }
+  data Row { Empty; Three(Bit, Bit, Bit); }
+  data Box { Box(Bit); }
+  data Outer { Outer(Box); }
+  data Ticket { Ticket(once Bit); }
+
+  // The second arm has three binders. Return a permutation to expose shifts.
+  fn wide(x: Bit, y: Bit, z: Bit): Row {
+    match Three(x,y,z) {
+      Empty => Empty;
+      Three(a,b,c) => Three(c,a,b);
+    }
+  }
+
+  // The split body needs both slots and an outer binding.
+  fn splitPair(x: Bit, y: Bit, z: Bit): Row {
+    let (a,b) = (y,x);
+    Three(a,z,b)
+  }
+
+  // A nullary iota step first exposes a pair to the split rule.
+  fn exposed(x: Bit, y: Bit, z: Bit): Row {
+    let (a,b): (Bit, Bit) = match Off { Off => (y,x); On => (x,y); };
+    Three(a,z,b)
+  }
+
+  // Removing Outer must not duplicate the computation of Box.
+  fn shared(x: Bit): (Box, Box) {
+    match Outer(Box(x)) { Outer(b) => (b,b); }
+  }
+
+  // The inner and outer constructor matches can both disappear in one sweep.
+  fn nested(x: Bit): Bit {
+    match Box(match Box(x) { Box(a) => a; }) {
+      Box(b) => b;
+    }
+  }
+
+  // Consume exactly one linear field, without allocating its wrapper.
+  fn linear(once x: Bit): Bit {
+    match Ticket(x) { Ticket(b) => b; }
+  }
+}

@@ -3,10 +3,10 @@ import Tests.SourceProof.Inputs
 import Tests.SourceProof.Preservation
 
 namespace Surface.Reread.Judgement
-open UK2 UK3
-open _root_.Param (Sig)
+open Yuta.Term Yuta.Metatheory
+open _root_.Yuta.Typing (Sig)
 
-variable {s : Sig} {M : Marks} {all : List Module} {L : String → Prop}
+variable {s : Sig} {M : Marks} {all : List Spec} {L : String → Prop}
   {v : View} {c : Case} {θ : SigMap} {home : String} {K : Nat}
 
 theorem globals (h : Knows s M all home K θ v) :
@@ -29,12 +29,12 @@ theorem Extracts.bodies {fragment} (h : Extracts s M fragment) : BodyRule s M al
 end Surface.Reread.Judgement
 
 namespace Surface.Reread.Judgement
-open UK2 UK3
-open _root_.Param (Sig Declared)
-open OneContext.Moves (El)
+open Yuta.Term Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared)
+open Yuta.Admission.Moves (El)
 
-variable {s : Sig} {M : Marks} {all : List Module} {L : String → Prop}
-  {v : View} {c first d : Case} {θ : SigMap} {x : R Unit} {Φ : Facts}
+variable {s : Sig} {M : Marks} {all : List Spec} {L : String → Prop}
+  {v : View} {c first d : Case} {θ : SigMap} {x : R Unit} {Φ : Equations}
 
 /- The extra condition on the view already follows from Sees, before
 the use of the source evaluation in the body theorem. -/

@@ -3,7 +3,7 @@ import research.StructuralOrigin.Balance
 /-! Extract exposed positions before asking anything about use.
 none is a rigid position, some i refers to the i-th slot of the context. -/
 namespace Yuta.Structural
-open YutaUsage UK2 UK3 Param
+open YutaUsage Yuta.Term Yuta.Metatheory Yuta.Typing
 
 abbrev Atom := Option Nat
 abbrev Mask := Nat → Bool

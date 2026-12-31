@@ -1,11 +1,11 @@
-import research.kernel.UK2.Request
+import research.ReductionRequest
 /-! Recursion that may use the result at every smaller part, written with the
 kernel's direct recursion alone. The results are kept in `below`, a type that a
 match computes. While the part is a variable that match waits, and a waiting
 type may not be copied; but a function that may be called many times always may,
 so the results are passed as `held`. -/
 namespace DeepRecursion
-open UK2 UK2.Expr
+open Yuta.Term Yuta.Term.Expr
 open YutaUsage (Mode Calls)
 
 /-- Terms under `n` binders; a variable remembers its level. -/

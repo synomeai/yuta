@@ -25,7 +25,7 @@ ModelInput.lean(`YutaLang/ModelInput.lean`) が Spec・Impl・Proof の対応、
 
 Driver.lean(`research/UKModel/Driver.lean`) は各宣言から Receipt(`research/UKModel/Coverage.lean`) を作り、入力の法則一覧に沿って全件を回収する。各 Receipt の型が環境と名前を固定する。Receipt.sound は要求型との対応、環境監査、UK3.Judges、資源需要と予算充足を導く。replay は定義展開と正規化後にも再検査する。条件付き証明を未適用のまま渡す試験は型不一致で失敗し、3 法則しか渡さない試験は open goal history で止まる。
 
-この保証は翻訳された型に相対的である。原言語の異なる観測が同じ項に翻訳されるバグは Receipt.sound だけでは検出できない。公開欄 events の位置は受信側の要求から選ぶ。内部表現を抽象列にする observe は提供者の定義である。実行時には [UK4.Program.invoke_success](../../research/UK4/Driver.lean) の範囲で VM と UK25 の観測を照合する。独立の Lean 定義との二重実行は廃止した。
+この保証は翻訳された型に相対的である。原言語の異なる観測が同じ項に翻訳されるバグは Receipt.sound だけでは検出できない。公開欄 events の位置は受信側の要求から選ぶ。内部表現を抽象列にする observe は提供者の定義である。実行時には [UK4.Program.invoke_success](../../research/ProgramDriver.lean) の範囲で VM と UK25 の観測を照合する。独立の Lean 定義との二重実行は廃止した。
 
 ## 観測と資源
 

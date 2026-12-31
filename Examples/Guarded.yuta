@@ -1,5 +1,5 @@
 // A write needs a ticket. The ticket is evidence only: it is gone when running.
-Library Guarded {
+Spec Guarded {
   data Page { Blank; Ink; }
   data Reply { Granted; Denied; }
   type Ticket { Ticket; }

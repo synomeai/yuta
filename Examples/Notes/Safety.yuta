@@ -1,4 +1,4 @@
-Library Safety {
+Spec Safety {
   use Protocol;
   law self(i: Num): equal(i, i) == Yes {
     match i { 0 => refl; S(j) => self(j); }

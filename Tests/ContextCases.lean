@@ -3,9 +3,9 @@ import Tests.ContextChecker
 /-! One context, cases written out. -/
 namespace ContextCases
 open OneContextTrial
-open UK2 (Expr E lin Binder apps lift)
-open UK2.Expr
-open Param (Decl Table)
+open Yuta.Term (Expr E lin Binder apps lift)
+open Yuta.Term.Expr
+open Yuta.Typing (Decl Table)
 open YutaUsage (Mode)
 
 def reuse := Mode.pass .reuse
@@ -51,7 +51,7 @@ def both := pack (pair (.var 1)) (.var 0) (.var 0)
 
 /-! `data Reach (State : Type) (start : State) (step : State → State) : State → Type`. -/
 def Ps := [star,.var 0,pi .many lin (.var 1) (.var 2)]
-def par (a : Expr) : UK2.Field := .stored (.index a)
+def par (a : Expr) : Yuta.Term.Field := .stored (.index a)
 def reach : Decl := ⟨"Reach",3,none,Ps ++ [.var 2],
   [⟨Ps.map par,[.var 2,.var 1,.var 0,.var 1]⟩,
    ⟨Ps.map par ++ [par (.var 2),.child lin [.var 3,.var 2,.var 1,.var 0]],[.var 4,.var 3,.var 2,app (.var 2) (.var 1)]⟩]⟩

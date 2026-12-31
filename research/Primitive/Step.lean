@@ -1,6 +1,6 @@
 import research.Primitive.Basic
 namespace Yuta.Primitive
-open UK2 UK3 M1.Total
+open Yuta.Term Yuta.Metatheory Yuta.Decision.Total
 
 abbrev Step := Expr → Expr → Prop
 
@@ -74,36 +74,36 @@ theorem skipNF :
 def wrap (t : Expr) := Expr.app (.lam .many .index (.univ 1) (.var 0)) t
 def u := Expr.univ 0
 
-theorem wrapped {d : Param.Sig} {g : Ctx} (j : Param.Types d g x (.univ 1)) :
-    Param.Types d g (wrap x) (.univ 1) := by
-  have b : Param.Types d (Binder.index (.univ 1)::g) (.var 0) (.univ 1) :=
-    by simpa [Binder.index,lift,mapVars] using Param.Types.var (d := d) (i := 0) (g := Binder.index (.univ 1)::g) (b := .index (.univ 1)) rfl
-  simpa [UK2.subst,mapVars,wrap] using Param.Types.app (x := x) (e := .univ 1) (a := .univ 1) (b := .index) (k := .many)
-    (.lam .univ b) (.refl _) (.cons (by simpa [UK2.subst,mapVars] using j) .nil)
+theorem wrapped {d : Yuta.Typing.Sig} {g : Ctx} (j : Yuta.Typing.Types d g x (.univ 1)) :
+    Yuta.Typing.Types d g (wrap x) (.univ 1) := by
+  have b : Yuta.Typing.Types d (Binder.index (.univ 1)::g) (.var 0) (.univ 1) :=
+    by simpa [Binder.index,lift,mapVars] using Yuta.Typing.Derivation.var (d := d) (i := 0) (g := Binder.index (.univ 1)::g) (b := .index (.univ 1)) rfl
+  simpa [Yuta.Term.subst,mapVars,wrap] using Yuta.Typing.Derivation.app (x := x) (e := .univ 1) (a := .univ 1) (b := .index) (k := .many)
+    (.lam .univ b) (.refl _) (.cons (by simpa [Yuta.Term.subst,mapVars] using j) .nil)
 
 theorem unwrapped (x : Expr) : Red (wrap x) x := by
-  have h : Red (wrap x) (UK2.subst [x] (.var 0)) := .beta
-  simpa [UK2.subst,mapVars,lift_zero] using h
+  have h : Red (wrap x) (Yuta.Term.subst [x] (.var 0)) := .beta
+  simpa [Yuta.Term.subst,mapVars,lift_zero] using h
 
 theorem distinct :
-    Param.Types {} [] (wrap (wrap u)) (.univ 1) ∧
+    Yuta.Typing.Types {} [] (wrap (wrap u)) (.univ 1) ∧
     Accelerate Red (wrap (wrap u)) u ∧ ¬ Red (wrap (wrap u)) u := by
   refine ⟨wrapped (wrapped .univ),.inr ⟨_,unwrapped _,unwrapped _⟩,?_⟩
   intro h
   have one (z : Expr) (p : Red (wrap (wrap u)) z) : z ≠ u := by
     unfold wrap at p
     cases p with
-    | beta => simp [UK2.subst,mapVars,lift_zero,u]
+    | beta => simp [Yuta.Term.subst,mapVars,lift_zero,u]
     | appL | appR => intro e; cases e
   exact one _ h rfl
 
 /-- Identical variable judgments, including every conversion test, cannot
 recover the syntax of a non-normal assumption, even in formed contexts. -/
-theorem aliases (d : Param.Sig) (ok : Param.Tidy d) :
+theorem aliases (d : Yuta.Typing.Sig) (ok : Yuta.Typing.Tidy d) :
     let g : Ctx := [.index u]
     let h : Ctx := [.index (wrap u)]
-    Param.Formed d g ∧ Param.Formed d h ∧ g ≠ h ∧
-    ∀ t A, Param.Types d g t A ↔ Param.Types d h t A := by
+    Yuta.Typing.Formed d g ∧ Yuta.Typing.Formed d h ∧ g ≠ h ∧
+    ∀ t A, Yuta.Typing.Types d g t A ↔ Yuta.Typing.Types d h t A := by
   intro g h
   refine ⟨.cons .nil (l := 1) .univ,.cons .nil (l := 1) (wrapped .univ),(show g ≠ h from by unfold g h; intro e; cases e),?_⟩
   have eq := (Reds.one (unwrapped u)).star.join

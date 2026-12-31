@@ -1,11 +1,11 @@
-import research.UK4.Machine
-import research.kernel.UK2.Normalization
+import research.ProgramMachine
+import research.NormalizationReplay
 
-/-! What the kernel and the UK4 code generator already accept for the shapes
+/-! What the kernel and the Yuta.ProgramEvaluation code generator already accept for the shapes
 that a language processor needs. Terms are written directly in UK2, so a
 failure here is a kernel or code generator limit, not a syntax limit. -/
 namespace Tests.ToolchainReach
-open UK2 UK2.Expr UK4 UK25
+open Yuta.Term Yuta.Term.Expr Yuta.ProgramEvaluation Yuta.Observation
 
 private def reuse := YutaUsage.Mode.pass .reuse
 private def ty (k : String) (ix : List Expr := []) := fam k ix

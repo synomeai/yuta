@@ -1,5 +1,5 @@
 // Any order, any number of requests. This holds for every desk that keeps the laws.
-Library Promises {
+Spec Promises {
   use Loans;
   data Request { Lend(Book, Member); GiveBack(Book); }
   data History { Start; Then(History, Request); }

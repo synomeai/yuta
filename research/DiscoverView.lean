@@ -175,20 +175,4 @@ theorem lowBits (x y : Fin 8) :
   rw [← exactView x y]
   simp [Same,bit,run,shift]; omega
 
--- No future view is sufficient to justify using an erased bit at run time.
--- A bit may enter proof summaries, but the chosen code must factor through
--- the projection to live data.
-theorem factors {V B : Type} (live : A → V) (answer : A → B) [Nonempty B] :
-    (∃ f : V → B, ∀ x, f (live x) = answer x) ↔
-      ∀ x y, live x = live y → answer x = answer y := by
-  constructor
-  · rintro ⟨f,h⟩ x y e
-    rw [← h x,← h y,e]
-  · intro h
-    classical
-    refine ⟨fun v => if p : ∃ x, live x = v then answer p.choose else Classical.choice (inferInstance : Nonempty B),?_⟩
-    intro x
-    simp only [dite_eq_left (show ∃ y, live y = live x from ⟨x,rfl⟩)]
-    exact h _ _ (Exists.choose_spec (show ∃ y, live y = live x from ⟨x,rfl⟩))
-
 end DiscoverView

@@ -14,18 +14,18 @@ namespace Surface
 
 inductive Verdict where
   /-- With the modules that prove it. -/
-  | follows (proof : List Module)
+  | follows (proof : List Spec)
   /-- A checked contradiction at the displayed input in the joint world.
   `fits` describes only whether the operations can be read unchanged in b. -/
-  | fails (law input : String) (model : List Module) (fits : Bool)
+  | fails (law input : String) (model : List Spec) (fits : Bool)
   /-- Different closed results, without a certificate to display. -/
   | separated
   /-- What is still to be proved. -/
-  | unsettled (asked : List Module)
+  | unsettled (asked : List Spec)
   /-- A function or type of the second Spec that the first one does not have. -/
   | lacks (name : String)
 
-private def openLaws (ms : List Module) : List String :=
+private def openLaws (ms : List Spec) : List String :=
   ms.flatMap fun m => m.items.filterMap fun | .fn d => if d.law && d.body.isNone then some (m.name ++ "." ++ d.name) else none | _ => none
 
 /-- The second Spec over the holes of the first. -/
@@ -38,7 +38,7 @@ def asks (v : Versions) : Err Unit := do
 
 /-- An open function or type of `v.new` with no counterpart of its name. Whatever
 fills the first Spec says nothing about it. -/
-private def lacking (v : Versions) (a : List Module) : Option String :=
+private def lacking (v : Versions) (a : List Spec) : Option String :=
   v.new.findSome? fun m => (a.find? fun n => second n.name == m.name).bind fun n => m.items.findSome? fun i =>
     let left := match i with
       | .fn d => d.body.isNone && !d.law
@@ -47,31 +47,32 @@ private def lacking (v : Versions) (a : List Module) : Option String :=
     if left && !n.items.any (second ·.name == i.name) then some (original i.name) else none
 
 /-- Check a program in which the holes of the first Spec stay unknown. -/
-private def look (v : Versions) (all : List Module) : Err Built := do
+private def look (v : Versions) (all : List Spec) : Err World := do
   let b ← allAtOnce all
-  return {b with owed := Requirements.remaining (Requirements.delegated fun key =>
-    v.old.any fun m => key.startsWith (m.name ++ ".")) b.owed}
+  return {b with holes := Requirements.remaining (Requirements.delegated fun key =>
+    v.old.any fun m => key.startsWith (m.name ++ ".")) b.holes}
 
 /-- Ways to fill `a`: the given one, or some that the search finds. -/
-private def models (a : List Module) (plan : Plan) : List (List Module) :=
+private def models (a : List Spec) (plan : Plan) : List (List Spec) :=
   let mine := a.filter (·.of.isSome)
   if !mine.isEmpty then (if (certify build a).isOk then [mine] else []) else
   (fillSpecs a 12 plan).1.map fun f => f.program.filter (·.of.isSome)
 
 /-- What `model` gives without its proofs, which are about the first Spec. A
 hole counts by what it is, not by the kind of module that fills it. -/
-private def operations (model : List Module) : List Module :=
+private def operations (model : List Spec) : List Spec :=
   (model.map fun m => {m with items := m.items.filter fun | .fn d => !d.law | _ => true}).filter fun m =>
-    m.role == .impl || m.items.any fun i => !(i matches .use ..)
+    (m.items.any fun i => !(i matches .use ..)) ||
+      model.any fun n => (importsOf model n.name).contains m.name
 
 /-- Compare checked definitions, including the definitions behind every
 reference. Kernel.view follows the declaration order all the way to assumptions.
 Explicit families retain their checked shapes and parameters. -/
-def alike (ms : List Module) (w w' : World) : Bool :=
+def alike (ms : List Spec) (w w' : World) : Bool :=
   let own := fun (k : String) => ms.any fun m => k.startsWith (m.name ++ ".")
   let (d,d') := (w.env.kernel,w'.env.kernel)
   let meaning := fun (d : Kernel) t => d.explicit (d.view.act t)
-  let same := fun (s t : UK2.Expr) =>
+  let same := fun (s t : Yuta.Term.Expr) =>
     let (x,y) := (meaning d s,meaning d' t)
     x == y && (d.close [x]).all fun k => d.open_.get? k == d'.open_.get? k
   (d'.bodies.toList.all fun (k,t) => !own k || (d.bodies.get? k).any fun s => same s t) &&
@@ -80,11 +81,11 @@ def alike (ms : List Module) (w w' : World) : Bool :=
 
 /-- Read the operations alone to decide the portability note. No observation
 or counterexample is taken from this reading. -/
-private def portable (model b : List Module) (w : World) : Bool :=
+private def portable (model b : List Spec) (w : World) : Bool :=
   let mine := operations model
   let there := interface b
   !mine.any (fun m => there.any (·.name == m.name)) &&
-    (build (there ++ mine)).toOption.any fun r => alike mine w r.world
+    (build (there ++ mine)).toOption.any fun r => alike mine w r.core
 
 /-- Modules whose Specs are finished. With a hole in a body, or a proof that is
 still to be read again, a Spec says nothing yet that could be compared. The
@@ -92,12 +93,12 @@ modules that fill them may be unfinished. -/
 structure Stated extends Readable build where
   specs : CheckedWorld build (interface modules)
 
-def toCompare (all : List Module) : Err Stated := do
+def toCompare (all : List Spec) : Err Stated := do
   let r ← readable build all
   return {r with specs := release (← certify build (interface r.modules))}
 
 /-- Whether whatever fills `a` keeps the laws of `b`. `proofs` may prove some. -/
-def follows (a b : Stated) (proofs : List Module) (plan : Plan) : Err Verdict := do
+def follows (a b : Stated) (proofs : List Spec) (plan : Plan) : Err Verdict := do
   let v ← sideBySide a.toReadable b.toReadable true
   if let some x := lacking v a.modules then return .lacks x
   asks v
@@ -107,12 +108,10 @@ def follows (a b : Stated) (proofs : List Module) (plan : Plan) : Err Verdict :=
   unfilled v.old proofs "must stay unknown while the Specs are compared"
   let mut other := none
   for model in models a.modules plan do
-    -- Even a Proof with no definitions may carry imports for another part.
-    -- Check and print exactly the same modules.
-    let m := model.filter fun part => part.role != .proof || !part.items.isEmpty ||
-      part.via.isSome || model.any fun n => (importsOf model n.name).contains part.name
+    let m := model.filter fun part => !part.items.isEmpty ||
+      model.any fun n => (importsOf model n.name).contains part.name
     let some joint := (allAtOnce (v.all ++ m)).toOption | continue
-    let some found := counterexample joint.world laws | continue
+    let some found := counterexample joint.core laws | continue
     let whole := v.old ++ m
     unless (openHoles whole).isEmpty do continue
     let .ok checked := certify build whole | continue
@@ -120,7 +119,7 @@ def follows (a b : Stated) (proofs : List Module) (plan : Plan) : Err Verdict :=
       other := other.or (some Verdict.separated)
       continue
     let law := ".".intercalate ((k.splitOn ".").map original)
-    if portable m b.modules checked.val.world then return .fails law x m true
+    if portable m b.modules checked.val.core then return .fails law x m true
     other := some (.fails law x m false)
   if let some verdict := other then return verdict
   let start := oneName (v.all ++ proofs)
@@ -134,17 +133,17 @@ def follows (a b : Stated) (proofs : List Module) (plan : Plan) : Err Verdict :=
   | [] => return .unsettled v.new
 
 /-- The holes of `all` alone, and what they are written with. -/
-private def holesOnly (all : List Module) : List Module :=
-  let near := (all.filter (·.role == .spec)).flatMap (visible all)
+private def holesOnly (all : List Spec) : List Spec :=
+  let near := (all.filter fun m => m.of.isNone && m.items.any isHole).flatMap (visible all)
   interface (all.filter fun m => near.contains m.name)
 
 /-- Every look checks all of it again. -/
-private def looks (all : List Module) : Nat :=
+private def looks (all : List Spec) : Nat :=
   max 20 (min 150 (120000 / (400 + (all.map fun m => m.text.length).sum)))
 
 /-- Closed terms of a type, the smaller ones first: constructors where the type
 shows them, and the operations of the Specs where it is hidden. -/
-private partial def closed (all : List Module) (depth : Nat) (t : Syn) : List Syn :=
+private partial def closed (all : List Spec) (depth : Nat) (t : Syn) : List Syn :=
   match depth,t with
   | n+1,.name _ x [] => (all.flatMap fun m => m.items.flatMap fun
     | .data d => if d.name != x || !d.tparams.isEmpty || !d.indices.isEmpty then [] else match d.ctors with
@@ -171,21 +170,21 @@ private partial def unlike : Syn → Syn → Bool
 where up : Syn → Bool | .name _ f _ => isUpper f | _ => false
 
 /-- Answers of a function that differ from each other. -/
-private def answers (all : List Module) (f : String) : List Syn :=
+private def answers (all : List Spec) (f : String) : List Syn :=
   let outs := all.flatMap fun m => m.items.filterMap fun | .fn d => if d.name == f && !d.law && d.tparams.isEmpty then d.out else none | _ => none
   (outs.take 1).flatMap fun t => (closed all 3 t).foldl (fun vs v => if vs.all (unlike v) then vs ++ [v] else vs) []
 
 /-- `Γ, o == v`, as a law of the module `m`. -/
-private def with_ (all : List Module) (m : String) (o v : Syn) : List Module := all.map fun n => if n.name != m then n else
+private def with_ (all : List Spec) (m : String) (o v : Syn) : List Spec := all.map fun n => if n.name != m then n else
   {n with items := n.items ++ [.fn {pos := {file := "search", line := 1, col := 200000}, name := "answer_", law := true, out := some (.same {} o v), body := none}]}
 
-private def argsOf (all : List Module) (ps : List Param) : List (List Syn) :=
+private def argsOf (all : List Spec) (ps : List Param) : List (List Syn) :=
   ps.foldr (fun p rest => (p.ty.elim [] (closed all 2 ·)).flatMap fun a => rest.map (a :: ·)) [[]]
 
 /-- Whether something fills `less` and gives another answer than the law `d`
 of `m` at one of its smallest inputs. -/
-private def broken (less : List Module) (m : Module) (d : FnDecl) (plan : Plan)
-    (confirm : List Module → Bool) : Bool :=
+private def broken (less : List Spec) (m : Spec) (d : FnDecl) (plan : Plan)
+    (confirm : List Spec → Bool) : Bool :=
   match d.tparams,d.out with
   | [],some (.same _ (.call _ (.name _ f []) xs) v) => try_ f (some xs) v
   | [],some (.same _ (.name _ f []) v) => try_ f none v
@@ -217,11 +216,11 @@ structure Overlap where
 
 /-- Compare `Γ` without a law with `Γ`. A law that follows stays out, so that
 all of those can go at once, and the others are judged without them. -/
-def overlap (all : List Module) : Overlap := Id.run do
-  let specs := all.filter (·.role == .spec)
+def overlap (all : List Spec) : Overlap := Id.run do
+  let specs := all.filter (·.of.isNone)
   let mut now := holesOnly all
   let left := looks now
-  let compared := fun (a b : List Module) => do follows (← toCompare a) (← toCompare b) [] {left}
+  let compared := fun (a b : List Spec) => do follows (← toCompare a) (← toCompare b) [] {left}
   let mut out : Overlap := {}
   -- What was added last is the likelier addition.
   for l in ((openLaws specs).filter ((openHoles all).map Prod.snd).contains).reverse do
@@ -265,15 +264,15 @@ second can be filled for two answers that differ, `Γ` does not say which. When
 it follows from `Γ`, that is the answer. A value of a hidden type is no answer:
 only what the operations tell about it is. `filled` is `all` with its holes filled
 in some way. -/
-def choices (all filled : List Module) : Choices := Id.run do
+def choices (all filled : List Spec) : Choices := Id.run do
   let now := holesOnly all
   let plan : Plan := {left := looks now}
   let some seen := (allAtOnce filled).toOption | return {}
-  let mods := filled.map Module.name
+  let mods := filled.map Spec.name
   let shown := now.flatMap fun m => m.items.flatMap fun | .data d => (d.ctors.getD []).map (·.name) | _ => []
   let mut out : Choices := {}
   for m in now do
-    if m.role != .spec then continue
+    if m.of.isSome then continue
     for i in m.items do
       let .fn d := i | continue
       if d.law || d.body.isSome then continue
@@ -290,7 +289,7 @@ def choices (all filled : List Module) : Choices := Id.run do
       for o in (tried.mergeSort fun a b => a.text.length ≤ b.text.length).take 4 do
         if free.isSome then break
         -- One answer is what the Impl found first gives.
-        let given := answer seen.world mods (m.name ++ "." ++ d.name) o
+        let given := answer seen.core mods (m.name ++ "." ++ d.name) o
         -- Unless it names what only that Impl has.
         let spelled := given.filter fun v => (v.refs []).all fun x => !isUpper x || shown.contains x
         let (near,far) := answers.partition fun v => !given.any (unlike v)
@@ -300,7 +299,7 @@ def choices (all filled : List Module) : Choices := Id.run do
         match can with
         | v::w::_ => free := some (o.text,v.text,w.text)
         | [v] =>
-          let claim : Module := {pos := {file := "search", line := 1}, role := .library, name := "Answer_", items := [.use {} m.name
+          let claim : Spec := {pos := {file := "search", line := 1}, name := "Answer_", items := [.use {} m.name
             ,.fn {pos := {file := "search", line := 2}, name := "answer_", law := true, out := some (.same {} o v), body := some (.hole {file := "search", line := 3} "answer")}]}
           let shown := match fillHoles now [claim] 1 plan with | .ok (_::_,_) => true | _ => false
           -- Of values that can all be listed, the others may each be impossible.

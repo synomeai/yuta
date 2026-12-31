@@ -3,8 +3,8 @@ import Yuta.Surface.Coverage
 
 namespace Surface
 namespace Reread.Judgement
-open UK2
-variable {D : Language} {Φ : Facts} {Γ Δ : Context} {t A : Expr}
+open Yuta.Term
+variable {D : Language} {Φ : Equations} {Γ Δ : Context} {t A : Expr}
 
 /-- Only a name in the written pattern can be introduced by a match. -/
 private theorem Pattern.absent {p k} (h : Pattern D Φ p t A (some Γ))
@@ -71,8 +71,8 @@ decreasing_by
   omega
 
 namespace Reread.Judgement
-open UK2
-variable {D : Language} {Φ : Facts} {Γ Δ base : Context} {t A u B : Expr}
+open Yuta.Term
+variable {D : Language} {Φ : Equations} {Γ Δ base : Context} {t A u B : Expr}
   {z : String} {arg e : Syn}
 
 private theorem extend {more : Context} (visible : Γ.lookup z = some (u,B))
@@ -338,15 +338,15 @@ theorem Reads.eliminateLet (body : Reads D Φ ((z,u,B)::Γ) e t A)
 end Reread.Judgement
 
 namespace Reread.Reduce
-open UK2 UK3 Judgement
-variable {D : Language} {Φ : Facts} {Γ : Context} {t A u B : Expr}
+open Yuta.Term Yuta.Metatheory Judgement
+variable {D : Language} {Φ : Equations} {Γ : Context} {t A u B : Expr}
     {z : String} {arg e : Syn}
 
 /-- A successful open reading gives the kernel substitution of the
 inlined source, for both the result term and its dependent type. -/
 theorem readInline {θ : SigMap} {c d : Case} {v : View} {L : String → Prop}
     {a b : Expr} {hs : Hints} {n : Nat} {want : Option Expr} {nx wx dx}
-    (decl : _root_.Param.Declared D.sig) (full : D.sig.holes = [])
+    (decl : _root_.Yuta.Typing.Declared D.sig) (full : D.sig.holes = [])
     (H : Here D.sig D.marks L θ v c) (scope : Resolves D θ v)
     (input : term hs nx arg wx v c = .ok ((u,a),dx)) (w : Wants D.sig (One θ) L wx)
     (q : term hs n e want {v with vars := (z,.global (freshName c.next),a)::v.vars}
@@ -354,7 +354,7 @@ theorem readInline {θ : SigMap} {c d : Case} {v : View} {L : String → Prop}
     (out : Wants D.sig (One (SigMap.set θ (freshName c.next) (θ.act u))) (More L c) want)
     (ordinary : Ordinary (inputs θ v.vars) [] arg)
     (fresh : ¬ Uses z false arg) (gone : ¬ Uses z false (Syn.inlineLocal z arg e)) :
-    let plug := fun r => UK2.subst [θ.act u] (θ.act (replace (.global (freshName c.next)) (.var 0) 0 r))
+    let plug := fun r => Yuta.Term.subst [θ.act u] (θ.act (replace (.global (freshName c.next)) (.var 0) 0 r))
     Reads D [] (inputs θ v.vars) (Syn.inlineLocal z arg e) (plug t) (plug b) := by
   have a₁ := typedTerm decl full H w input
   have body := readUnder decl full H scope a₁.type q (H.good.shut a₁.live) (a₁.mean θ rfl) out

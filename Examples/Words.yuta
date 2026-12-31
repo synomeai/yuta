@@ -1,5 +1,5 @@
 // The shapes a language processor needs, in one language.
-Library Words {
+Spec Words {
   data Letter { A; B; }
   data Word { End; Next(Word, Letter); }
   data Token { Open; Close; Name(Word); }

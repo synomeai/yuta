@@ -44,7 +44,7 @@ Library Contradiction {
 
 1. [Conflict.lean](../../Yuta/Surface/Conflict.lean) 648–652 行で、引数なしの `law` と構築子0個の `data` を Library に置く。695–698 行では入力も含めて文字列化・再構文解析し、`certify build program` を通す。[Main.lean](../../Yuta/Surface/Main.lean) 81–86 行はこの結果を表示する。
 2. [Terms.lean](../../Yuta/Surface/Terms.lean) 1499–1500 行は線形引数のある法則の穴 `bad` を `.index` にする。1545–1552 行の `finish` では、本体付き法則は `reuse` で通らないと `.index` で再度検査する。この例の `no` も `.index` になる。
-3. [ItemOK.body](../../Yuta/Kernel/Spec/Terms.lean) が与えるのは型付け、`Gives`、`Admit D S i.mode.consumes t u`、消費する場合の `Reusable` である。`.index.consumes = false` なのでここでは `Admit ... false` まででよい。`TermOK` は `Admit ... true` と `Budget` を要求する。通常検査が意図的に許す法則と、実行できる項の判定がここで分かれる。
+3. [ItemOK.body](../../Yuta/Kernel/Terms.lean) が与えるのは型付け、`Gives`、`Admit D S i.mode.consumes t u`、消費する場合の `Reusable` である。`.index.consumes = false` なのでここでは `Admit ... false` まででよい。`TermOK` は `Admit ... true` と `Budget` を要求する。通常検査が意図的に許す法則と、実行できる項の判定がここで分かれる。
 
 ### 核での切り分け
 
@@ -58,7 +58,7 @@ Library Contradiction {
 
 - 3例とも、実際の `no` に対する `itemR` は成功。`no` が最新の項目で、その型が `.fam key []`、`D.sig.find key = some g`、`g.shape.rows = []` であることを確認した。生成した族は元の Spec だけの表にはない。
 - 本体の検査には **Library を含む表を維持し、宣言列から `no` だけを外した**。残りの宣言列が Spec 単体のものと一致することを確認し、古い順に `Module.push` で再構築した。これで表の不足、自己参照、変数番号のずれを除外した。登録後の名前で試す列では `no` も含めた。
-- [Walk.lean](../../Yuta/Kernel/OneContext/Walk.lean) の `termR` は、目標型の `TypeOf` と `Admit ... false` と `∃ u, TermOK ...` の連言を判定する。最初の2条件を判定する `typeR` がどちらの文脈でも成功したため、失敗は最後の条件に絞れる。1引数の例でも失敗するので、二重使用を探索から除くだけでは解消しない。
+- [Walk.lean](../../Yuta/Kernel/Walk.lean) の `termR` は、目標型の `TypeOf` と `Admit ... false` と `∃ u, TermOK ...` の連言を判定する。最初の2条件を判定する `typeR` がどちらの文脈でも成功したため、失敗は最後の条件に絞れる。1引数の例でも失敗するので、二重使用を探索から除くだけでは解消しない。
 - `#guard` は具体的な計算の回帰テストである。一般定理や探索手続きの正しさの証明としては扱っていない。
 
 ## 2. 補助 Library、実装、接続の違い
@@ -93,7 +93,7 @@ Library Client { use S; data Never { } law ok: x == x { refl } }
 
 | 前提 | 受理結果から言える範囲 |
 |---|---|
-| `Table D` と `Param.Declared D.sig` | 各 `Kernel` の `log.tabled.table` から得られる。それぞれの表についての証拠。 |
+| `Table D` と `Yuta.Typing.Declared D.sig` | 各 `Kernel` の `log.tabled.table` から得られる。それぞれの表についての証拠。 |
 | `found` と `rows = []` | この3例では追加後の表で確認した。一般には、生成された目標の実際のキーと宣言の対応が必要。`Contradiction.checked` の型だけには入っていない。 |
 | `TermOK` | 上記2例で生成された本体にも登録名にも成立しない。 |
 | `Linked D is` | 実際に接続した部品と合併後の表については `linkAll` が作る。任意の完成世界の受理から、探索時の部品について取り出す対応は未証明。 |
@@ -109,7 +109,7 @@ Library Client { use S; data Never { } law ok: x == x { refl } }
 
 次の方針を候補とする。今回は反例の報告で止めており、いずれも新しい定理としては実装していない。
 
-- **核では型付けだけを運ぶ形を選ぶ。** `Built` から対象の宣言の `ItemOK.body` を取り出し、展開後の `Param.Types` を使う。`Linked.ext` が含む型付き代入で移し、閉じた先で `Param.Declared.consistent` を使う形なら、法則のモードに依存しない。既存の `Linked.conflict` の文を維持するなら、これを特殊例として扱える。単一の閉じた文脈に関する補題は `Module.lean` の `Built.consistent` の隣、`Linked` を使う補題はその型を定義する `Tables.lean` の `Linked.term` の隣が候補。
+- **核では型付けだけを運ぶ形を選ぶ。** `Built` から対象の宣言の `ItemOK.body` を取り出し、展開後の `Yuta.Typing.Types` を使う。`Linked.ext` が含む型付き代入で移し、閉じた先で `Yuta.Typing.Declared.consistent` を使う形なら、法則のモードに依存しない。既存の `Linked.conflict` の文を維持するなら、これを特殊例として扱える。単一の閉じた文脈に関する補題は `Module.lean` の `Built.consistent` の隣、`Linked` を使う補題はその型を定義する `Tables.lean` の `Linked.term` の隣が候補。
 - **表層の結論は任意の完成実装を量化する。** 検査した目標が本体付きの引数なし宣言で、その結果の族に構築子がないことを証拠として保持する。元の入力を満たす完成実装から、必要な族と補題を含む文脈の閉じた型付き代入を作れることが別途必要。入力の再印字・再解析、部品の省略、型引数ごとの具体化もここに属する。探索の手順を信頼する必要はない。
 - **採らない形。** `TermOK` への直接変換は今回の反例で崩れる。全ての出力に追加で実行用の検査を要求すると、現在受理される法則の一部を捨てる。`Filling` だけでは補助宣言と改名を表せない。「完成世界」の定義に最初から探索側の `Linked` を入れると、通常受理された全実装を覆うという核心が前提に残る。
 

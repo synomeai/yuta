@@ -1,5 +1,5 @@
 // The usual last steps of a tool in the usual order.
-Library Steps {
+Spec Steps {
   use Word; use Bytes; use System; use Talk;
   fn exit[S](n: Byte): Talk[Request, Reply, After[S, Byte]] { ret(Done(n)) }
   // Have the output put in place, and end with `n`, or with 2 when that fails.

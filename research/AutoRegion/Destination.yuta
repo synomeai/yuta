@@ -1,0 +1,22 @@
+Spec Destination {
+  data Bit { Off; On; }
+  data Box { Box(Bit); }
+
+  // A local scrutinee used only for control. No recursive result is involved.
+  fn inspect(x: Bit): Bit {
+    match Box(x) { Box(b) => match b { Off => On; On => Off; }; }
+  }
+  // Two scrutinees with different lifetimes share one group bit.
+  fn both(x: Bit, y: Bit): (Bit, Bit) {
+    (match Box(x) { Box(a) => a; },
+     match Box(y) { Box(b) => match b { Off => On; On => Off; }; })
+  }
+  // Only one branch constructs a new root. The other forwards the input.
+  fn mixed(b: Bit, once x: Box): Box {
+    match b {
+      Off => x;
+      On => match x { Box(y) => match y { Off => Box(On); On => Box(Off); }; };
+    }
+  }
+  fn caller(b: Bit, y: Bit): Box { mixed(b,Box(y)) }
+}

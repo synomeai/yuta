@@ -1,5 +1,5 @@
 import research.PublicSame.Kernel
-import research.Foundation.Source
+import research.SourceObservation
 
 open Surface Yuta.Foundation
 open PublicSame.KernelTest

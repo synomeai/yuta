@@ -3,18 +3,18 @@ import Yuta.Surface.Judgement
 
 /-! Soundness of a source derivation, independently of the comparison algorithm. -/
 namespace Surface.Reread.Judgement
-open UK2 UK3
-open OneContext.Moves (Ev El Shut Ty Vals fieldsAt)
+open Yuta.Term Yuta.Metatheory
+open Yuta.Admission.Moves (Ev El Shut Ty Vals fieldsAt)
 open Meaning (evalAt applyAt)
-open _root_.Param (Declared)
+open _root_.Yuta.Typing (Declared)
 
-variable {D : Language} {Φ : Facts} {Γ Δ : Context} {all : List Module} {home : String}
+variable {D : Language} {Φ : Equations} {Γ Δ : Context} {all : List Spec} {home : String}
   {K N J : Nat} {ρ σ : List (String × Meaning.Val)} {a b u t : Expr} {w : Meaning.Val} {e : Syn}
 
-abbrev Relates (D : Language) (all : List Module) (K : Nat) :=
+abbrev Relates (D : Language) (all : List Spec) (K : Nat) :=
   At D.sig D.marks all K
 
-inductive Values (D : Language) (all : List Module) (K : Nat) :
+inductive Values (D : Language) (all : List Spec) (K : Nat) :
     List (String × Meaning.Val) → Context → Prop where
   | nil : Values D all K [] []
   | cons {w t a ρ Γ : _} : Relates D all K w t a → Values D all K ρ Γ →
@@ -51,7 +51,7 @@ theorem Values.absent (h : Values D all K ρ Γ) {x ts} (no : local_ Γ x ts = n
   · exact z.2
   · rw [no] at i; cases i
 
-def Fits (D : Language) (all : List Module) (K : Nat)
+def Fits (D : Language) (all : List Spec) (K : Nat)
     (result : Option (List (String × Meaning.Val))) (out : Option Context) :=
   match out with
   | none => result = none
@@ -73,7 +73,7 @@ theorem Fits.join {x y l r} (h : Fits D all K x l) (g : Fits D all K y r) :
       obtain ⟨rs,rfl,vr⟩ := g
       exact ⟨_,rfl,vr.append vl⟩
 
-def FieldLaw (D : Language) (all : List Module) (K : Nat) (ps : List Pat)
+def FieldLaw (D : Language) (all : List Spec) (K : Nat) (ps : List Pat)
     (xs seen : List Expr) (bs : Ctx) (out : Option Context) :=
   ∀ {ws}, Ats D.sig D.marks all K ws seen bs xs → Fits D all K (Meaning.fits.go ps ws) out
 
@@ -163,7 +163,7 @@ theorem Equation.sound {x} (h : Equation D x Δ) :
     rw [ite_eq_right (by simpa using ne)]
     exact .cons (At.proof (.eq (.refl _) mark)) .nil
 
-def Globals (D : Language) (all : List Module) (home : String) (K : Nat) :=
+def Globals (D : Language) (all : List Spec) (home : String) (K : Nat) :=
   ∀ {x t a}, D.names x t a → ∀ {p ts N J w}, J + cost N ≤ K →
     evalAt all N home [] (.name p x ts) = some w → Relates D all J w t a
 
@@ -203,19 +203,19 @@ theorem Constructor.eval {xs x} (h : Constructor Γ x e xs) (v : Values D all K 
     obtain ⟨ws,j,k⟩ := Option.bind_eq_some_iff.mp ev
     cases k; exact ⟨ws,j,rfl⟩
 
-def Result (D : Language) (all : List Module) (home : String) (Φ : Facts)
+def Result (D : Language) (all : List Spec) (home : String) (Φ : Equations)
     (Γ : Context) (e : Syn) (t a : Expr) :=
   ∀ {N K ρ w}, TrueAt Φ → Globals D all home (K+cost N) → Values D all (K+cost N) ρ Γ →
     evalAt all N home ρ e = some w → Relates D all K w t a
 
-def Arguments (D : Language) (all : List Module) (home : String) (Φ : Facts)
+def Arguments (D : Language) (all : List Spec) (home : String) (Φ : Equations)
     (Γ : Context) (f a : Expr) (xs : List Syn) (t b : Expr) :=
   ∀ {N m K ρ g ws w}, TrueAt Φ → Globals D all home (K+m*(cost m+1)+cost N) →
     Values D all (K+m*(cost m+1)+cost N) ρ Γ → Relates D all (K+m*(cost m+1)) g f a →
     xs.mapM (evalAt all N home ρ) = some ws → applyAt all m g ws = some w →
     Relates D all K w t b
 
-def Components (D : Language) (all : List Module) (home : String) (Φ : Facts)
+def Components (D : Language) (all : List Spec) (home : String) (Φ : Equations)
     (Γ : Context) (es : List Syn) (seen : List Expr) (bs : Ctx) (xs : List Expr) :=
   ∀ {N K ρ ws}, TrueAt Φ → Globals D all home (K+cost N) → Values D all (K+cost N) ρ Γ →
     es.mapM (evalAt all N home ρ) = some ws → Ats D.sig D.marks all K ws seen bs xs
@@ -238,15 +238,9 @@ theorem typeSound (h : Types D Φ Γ e a) (ok : TrueAt Φ) : Ty D.sig.fams a := 
   | index _ x _ _ ih good => exact ⟨(x good).2,ih good⟩
   | _ => trivial
 
-theorem stepCost (K n) : K + cost n + cost n ≤ K + cost (n+1) := by
-  rw [costStep]; have := Nat.zero_le (n*(cost n+1)); omega
-
-theorem callCost (K n) : K + n*(cost n+1) + cost n ≤ K + cost (n+1) := by
-  rw [costStep]; omega
-
 theorem Results.fn {X B z zs p k m} (body : ∀ u, Shut u → El D.sig.fams u X →
     Result D all home Φ ((Surface.Param.name z,u,X)::Γ)
-      (Closure.resume p ⟨(Surface.Param.name z,u,X)::Γ,zs,e⟩) (.app t u) (UK2.subst [u] B)) :
+      (Closure.resume p ⟨(Surface.Param.name z,u,X)::Γ,zs,e⟩) (.app t u) (Yuta.Term.subst [u] B)) :
     Result D all home Φ Γ (.lam p (z::zs) e) t (.pi k m X B) := by
   intro N K ρ w ok g v ev
   cases N with
@@ -261,7 +255,7 @@ theorem Results.fn {X B z zs p k m} (body : ∀ u, Shut u → El D.sig.fams u X 
     obtain ⟨left,right⟩ := eq.ofPi
     have env : Values D all (J+cost n) ((Surface.Param.name z,w)::ρ) ((Surface.Param.name z,u,X)::Γ) :=
       .cons (val.conv (.refl _) left) (v.down (by omega))
-    refine At.conv (t := .app t u) (A := UK2.subst [u] B) ?_ (.refl _) (right.inst (.refl _)).symm
+    refine At.conv (t := .app t u) (A := Yuta.Term.subst [u] B) ?_ (.refl _) (right.inst (.refl _)).symm
     cases n with
     | zero => cases ap
     | succ n =>
@@ -282,7 +276,7 @@ theorem Results.fn {X B z zs p k m} (body : ∀ u, Shut u → El D.sig.fams u X 
 theorem Arguments.step {f X B x es k m}
     (eq : Equal Φ a (.pi k m X B)) (typed : Member D Φ x X)
     (arg : Result D all home Φ Γ e x X)
-    (next : Arguments D all home Φ Γ (.app f x) (UK2.subst [x] B) es t b) :
+    (next : Arguments D all home Φ Γ (.app f x) (Yuta.Term.subst [x] B) es t b) :
     Arguments D all home Φ Γ f a (e::es) t b := by
   intro N j K ρ z ws w ok g v ft es' ap
   rw [List.mapM_cons] at es'

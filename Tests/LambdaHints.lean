@@ -3,9 +3,9 @@ import Yuta.Surface.Reread
 /-! The reader must handle all instances and branch copies, even when
 the usable candidate comes last. The input world stays unchanged. -/
 namespace Tests.LambdaHints
-open Surface UK2
+open Surface Yuta.Term
 
-def wildcard := "Library M {
+def wildcard := "Spec M {
   data N { Z; S; T; }
   data B { F; Y; }
   data Box[A](i: N) { Pack(index j: N, A): Box[A](j); }
@@ -26,7 +26,7 @@ def wildcard := "Library M {
 def check : IO Unit := do
   let ms ← IO.ofExcept (parse "wildcard" wildcard)
   let b ← IO.ofExcept (build ms)
-  let tables := Reread.Tables.ofBuilt b
+  let tables := Reread.Tables.ofWorld b
   let accepted := fun hs => (Reread.everythingWith {tables with linked := hs} ms b).isOk
   let hs := tables.linked
   unless accepted hs && accepted hs.reverse do throw (IO.userError "valid alternatives rejected")
@@ -42,23 +42,23 @@ def check : IO Unit := do
   if accepted bad then throw (IO.userError "open candidates accepted")
   unless accepted (bad ++ hs) do throw (IO.userError "failed candidates changed later checks")
 
-  let ex ← IO.ofExcept (parse "swap" "Library M {
+  let ex ← IO.ofExcept (parse "swap" "Spec M {
     data N { Z; S; }
     fn f: N -> N { fn(x) { match x { Z => S; S => Z; } } }
   }")
   let built ← IO.ofExcept (build ex)
-  let h := Reread.Tables.ofBuilt built
+  let h := Reread.Tables.ofWorld built
   let swapped := h.linked.map fun k => {k with term := .lam .many reuse (.fam "M.N" []) (.var 0)}
   IO.ofExcept (Reread.everythingWith h ex built)
   if (Reread.everythingWith {h with linked := swapped} ex built).isOk then
     throw (IO.userError "a typed identity was accepted as a flip")
   IO.ofExcept (Reread.everythingWith {h with linked := swapped ++ h.linked} ex built)
 
-  let full ← IO.ofExcept (built.world.written ex)
-  let ps := Reread.wholeOf full built.world
+  let full ← IO.ofExcept (built.core.written ex)
+  let ps := Reread.wholeOf full built.core
   let srcs := Reread.Placing.sources full ps
   let certified := fun hints =>
-    (Reread.certifyWith (fun _ => hints) built.world.env.kernel ps srcs).isSome
+    (Reread.certifyWith (fun _ => hints) built.core.env.kernel ps srcs).isSome
   unless certified h.linked && certified (swapped ++ h.linked) do
     throw (IO.userError "valid candidate failed certificate")
   if certified [] || certified swapped then throw (IO.userError "unchecked certificate")

@@ -124,13 +124,13 @@ MACHINE = """Spec M {
 
 
 def machine(name, m, apart):
-    """`apart` puts the outputs into a Library, so versions can differ there alone."""
+    """`apart` puts the outputs into a Spec, so versions can differ there alone."""
     begin, step, out = m
     rows = " ".join(f"(S{s}, {x}) => S{t};" for (s, x), t in step.items())
     if apart:
         shows = " ".join(f"N{s} => {b};" for s, b in out.items())
         names = " ".join(f"S{s} => N{s};" for s in out)
-        return (f"Library Shows {{\n  use M;\n  data Name {{ {' '.join(f'N{s};' for s in out)} }}\n"
+        return (f"Spec Shows {{\n  use M;\n  data Name {{ {' '.join(f'N{s};' for s in out)} }}\n"
                 f"  fn show(n: Name): Bit {{ match n {{ {shows} }} }}\n}}\n"
                 f"Impl {name} : M {{\n  use Shows;\n  data State {{ {' '.join(f'S{s};' for s in out)} }}\n  fn begin {{ S{begin} }}\n"
                 f"  fn step(s, x) {{ match (s, x) {{ {rows} }} }}\n"
@@ -207,9 +207,9 @@ def pasted_cases():
     """A proof that `compare` found is accepted as it was shown."""
     spec = "Spec S { data B { L; H; } fn f(b: B): B; %s } "
     one, two = spec % "law r(b: B): f(b) == b;", spec % "law p(b: B): f(b) == f(b); law q: f(L) == L;"
-    for more in ("", "Library ShownS { }"):
+    for more in ("", "Spec ShownS { }"):
         _, out = yuta("compare", "$0", "--", "$1", texts=[one + more, two])
-        proof = out[out.index("Proof "):].split("\n}")[0] + "\n}"
+        proof = out[out.index("Spec ", out.index("proved\n")):].split("\n}")[0] + "\n}"
         assert "proved\n" + proof in yuta("compare", "$0", "--", "$1", "--", "$2", texts=[one + more, two, proof])[1], (out, proof)
 
 
@@ -224,10 +224,16 @@ def offered_cases():
         return [l.split("law ")[1].split(":")[0].split("(")[0] for l in out.splitlines() if "  law " in l][4:] if out.startswith("Spec") else out
     see, g = "fn see(s: State): Bit { look(tick(s)) }", "fn g(s: State): Bit { %s } fn see(s: State): Bit { g(tick(s)) }"
     each = "fn each(s: State, k: State -> Bit): Bit { k(tick(s)) }"
-    lib = "Library L { use Box; data C { P; Q; } fn say(c: C): Bit { %s } fn both(s: State): Bit { say(P) } }"
-    shared = "Library W { data Bit { Off; On; } fn say(b: Bit): Bit { %s } }\n"
+    lib = "Spec L { use Box; data C { P; Q; } fn say(c: C): Bit { %s } fn both(s: State): Bit { say(P) } }"
+    shared = "Spec W { data Bit { Off; On; } fn say(b: Bit): Bit { %s } }\n"
     over = lambda body: shared % body + version("use W; " + see.replace("look(tick(s))", "say(look(s))")).replace("data Bit { Off; On; } ", "")
+    def indirect(body, ignored):
+        return (shared % body + "Spec H { use W; fn call(b: Bit): Bit { say(b) } fn extra(b: Bit): Bit { %s } }\n" % ignored +
+                version("use H; " + see.replace("look(tick(s))", "call(look(s))")).replace("data Bit { Off; On; } ", ""))
     for old, new, want in [
+        # An indirect dependency matters. An unused declaration in the same import does not.
+        (indirect("b", "b"), indirect("Off", "b"), ["see_same"]),
+        (indirect("b", "b"), indirect("b", "Off"), []),
         # The same words about holes, whatever the variables are called.
         (version(see), version(see.replace("s: State", "z: State").replace("(s)", "(z)")), []),
         (version(each), version(each), []),
@@ -235,7 +241,7 @@ def offered_cases():
         (version(see), version(see.replace("tick(s)", "s")), ["see_same"]),
         (version(g % "look(s)"), version(g % "look(tick(s))"), ["g_same"]),
         (version("fn say(b: Bit): Bit { b }"), version("fn say(b: Bit): Bit { Off }"), ["say_same"]),
-        # The same words in the Spec, over a Library that says something else.
+        # The same words in the Spec, over a Spec that says something else.
         (over("b"), over("b"), []), (over("b"), over("Off"), ["see_same"]),
         (version(each), version(each.replace("tick(s)", "s")), ["each_same"]),
         (version(see), version(""), "the new version has no see with the same type"),
@@ -249,7 +255,7 @@ def offered_cases():
     call = lambda old, new: yuta("exchange", "$0", "--", "$1", "--", "$2", texts=[old, new, move])
     off, on = version("fn see(s: State): Bit { Off }"), version("fn see(s: State): Bit { On }")
     code, out = call(off, on)
-    assert code == 1 and "P: nothing fills Exchange.see_same" in out, out
+    assert code == 1 and "nothing fills Exchange.see_same" in out, out
     draft = move.replace("law look_same", "law see_same(s, t, h) { ?see } law look_same")
     code, out = yuta("exchange", "$0", "--", "$1", "--", "$2", texts=[off, on, draft])
     assert code == 1 and "Off == On" in out, out
@@ -279,10 +285,10 @@ def offered_cases():
     taken = """Impl M : Exchange { use I; use I@2; data SameT(a: T, b: T@2) { All(a: T, b: T@2): SameT(a, b); } fn moveT(s) { match f@2 { S@2.0(x) => x; S@2.1 => I@2.X; } } }
       Proof P : Exchange(M) { law movedT(s) { All(s, I@2.X) } }"""
     assert yuta("exchange", "$0", "--", "$1", "--", "$2", texts=[first, box, taken]) == (0, EXCHANGEABLE)
-    # A Library is a program over the Specs, and another one now: that is said.
+    # A changed client outside the exchange interface is reported.
     assert call(version("", lib % "On"), version("", lib % "On")) == (0, EXCHANGEABLE)
     assert call(version("", lib % "On"), version("", lib % "Off")) == (
-        0, EXCHANGEABLE + "\nnot compared, because the Library is another program now: L.say, L.both")
+        0, EXCHANGEABLE + "\nnot compared, outside the exchange interface: L.say, L.both")
 
 
 def rule_cases():
@@ -350,10 +356,10 @@ def rule_cases():
         refused(reason, "exchange", "$0", "--", "$1", texts=[version(one_, (one, bodies(one_, "A"))), version(two_, (two, bodies(two_, "C")))])
 
 
-    # A type that only a Library has is no part of the Specs. If a number means another value there, that is said.
-    own = lambda ctors: "Library L { data D { %s } } " % ctors
+    # A type used only by a client is outside the exchange interface. If a number means another value there, that is said.
+    own = lambda ctors: "Spec L { data D { %s } } " % ctors
     see, off = "fn see(s: X): Bit;", "fn see(s) { Off }"
-    for ctors, note in [("1; 0;", "\nnot compared, because the Library is another program now: L.D"), ("0; 1;", "")]:
+    for ctors, note in [("1; 0;", "\nnot compared, outside the exchange interface: L.D"), ("0; 1;", "")]:
         assert exchange(own("0; 1;") + version(see, (one, off)), own(ctors) + version(see, (two, off)), every, "", "law see_same(s, t, h) { refl }") == (0, EXCHANGEABLE + note)
 
     # Move a live editor after erasing B. Undo needs the history as well as the screen.
@@ -401,10 +407,10 @@ def queue_cases():
     assert yuta(*call, "--", "live", "A", "B", "C", texts=texts) == (0, "Held(Held(Held(End, A), B), C)")
     assert yuta("compare", "$0", "--", "$0", texts=texts)[1].startswith("equivalent")
     # Only the names of a version have a number, and nothing new takes one.
-    for text in ("Library L@2 { }", "Library L { data A@2 { B; } }", "Library L { data A { B@2; } }", "Library L { data A { B; } fn f@2: A { B } }",
-                 "Library L { data A { B; } fn f(x@2: A): A { B } }", "Library L { data A { B; } fn f(x: A): A { let y@2 = x; B } }",
-                 "Library L { data A { B(A); C; } fn f(x: A): A { match x { B(y@2) => C; C => C; } } }", "Library L { data A[T@2] { B; } }",
-                 "Library L { data A { B; } fn f(x: A) : A -> A { fn(y@2) { y@2 } } }"):
+    for text in ("Spec L@2 { }", "Spec L { data A@2 { B; } }", "Spec L { data A { B@2; } }", "Spec L { data A { B; } fn f@2: A { B } }",
+                 "Spec L { data A { B; } fn f(x@2: A): A { B } }", "Spec L { data A { B; } fn f(x: A): A { let y@2 = x; B } }",
+                 "Spec L { data A { B(A); C; } fn f(x: A): A { match x { B(y@2) => C; C => C; } } }", "Spec L { data A[T@2] { B; } }",
+                 "Spec L { data A { B; } fn f(x: A) : A -> A { fn(y@2) { y@2 } } }"):
         refused("is a name of another version", "$0", texts=[text])
     # What a version leaves open is not filled by the move.
     chain = (HERE / "Queue/Chain.yuta").read_text()
@@ -437,7 +443,7 @@ def spec_cases():
     # What no law speaks of may differ all the same, and is named. What only
     # uses it, or writes it with other variables, is not.
     base = """Spec S { data B { F; T; } fn f(b: B): B; law l: f(F) == T; }
-      Library L { use S; fn say(b: B): B { match b { F => T; T => F; } } fn twice(b: B): B { say(say(b)) } }"""
+      Spec L { use S; fn say(b: B): B { match b { F => T; T => F; } } fn twice(b: B): B { say(say(b)) } }"""
     say = "fn say(b: B): B { match b { F => T; T => F; } }"
     for change, names in [(say, ""), ("fn say(c: B): B { match c { F => T; T => F; } }", ""),
                           ("fn say(b: B): B { b }", "L.say"), (say + " fn more: B { F }", "L.more")]:
@@ -474,20 +480,20 @@ def joint_cases():
             assert code == 0 and out.startswith(verdict) and "S.l is false at x = Z" in out, out
             assert "no Impl to try" in out and "is false at x = A" not in out, out
 
-    # The difference is two references away, through a Library.
-    lib = ("Library D { data B { A; Z; } fn first: B { %s } fn next:B { first } } "
+    # The difference is two references away, through a Spec.
+    lib = ("Spec D { data B { A; Z; } fn first: B { %s } fn next:B { first } } "
            "Spec S { use D; fn f(x:B):B; ")
     texts = [lib % "A" + "}", "Impl I : S { fn f(x) { next } }", lib % "Z" + "law l(x:B): f(x) == x; }"]
     code, out = yuta("compare", "$0", "$1", "--", "$2", texts=texts)
     assert code == 0 and "is false at x = Z" in out and "no Impl to try" in out, out
 
     # Different names for the same definition. An empty Proof contributes no operation.
-    same = "Library D { data B { A; Z; } } Library %s { use D; fn g:B { A } } Spec S { use %s; fn f:B; "
+    same = "Spec D { data B { A; Z; } } Spec %s { use D; fn g:B { A } } Spec S { use %s; fn f:B; "
     texts = [same % ("L", "L") + "}", "Impl I : S { fn f { g } }",
-             "Library P { } " + same % ("R", "R") + "law l: f == Z; }", "Proof P : S(I) { }"]
+             "Spec P { } " + same % ("R", "R") + "law l: f == Z; }", "Proof P : S(I) { }"]
     for files in [("$0", "$1"), ("$0", "$1", "$3")]:
         code, out = yuta("compare", *files, "--", "$2", texts=texts)
-        assert code == 0 and "S.l is false for\nImpl" in out and "no Impl to try" not in out, out
+        assert code == 0 and "S.l is false for\nSpec" in out and "no Impl to try" not in out, out
 
     # An index-only term is legal inside the proof of a contradiction.
     head = ("Spec S { data B { A; Z; } data D(B) { W(x:B):D(x); } "
@@ -533,18 +539,18 @@ def moved_cases(count=40):
             seen["named"] += 1
     assert seen["shown"] and seen["named"], seen
     # The same words for another module: only the `use` line differs.
-    both = ("Library L { data U { C; D; } fn g: U { C } } Library R { use L; fn g: U { D } } "
+    both = ("Spec L { data U { C; D; } fn g: U { C } } Spec R { use L; fn g: U { D } } "
             "Spec S { use %s; fn f: L.U; law l: f == L.C; }")
     texts = [both % x for x in "LR"]
     code, out = yuta("compare", "$0", "--", "$1", texts=texts)
     assert code == 0 and "use L in S, use R in S" == differing(out), out
     # An Impl is no counterexample for the second Spec when its words name something else there.
-    texts = ["Library L { data T { A; B; C; } fn g: T { B } } Library R { use L; fn g: T { C } } Spec S { use L; fn f: T; }",
-             "Proof Q : S(I) { use L; } Impl I : S { use Q; fn f { g } }"]
-    texts.append(texts[0].replace("Spec S { use L; fn f: T; }", "Library Q { use R; } Spec S { use L; fn f: T; law l: f == A; }"))
+    texts = ["Spec L { data T { A; B; C; } fn g: T { B } } Spec R { use L; fn g: T { C } } Spec S { use L; fn f: T; }",
+             "Spec Q -> S { use L; } Spec I -> S(Q) { use Q; fn f { g } }"]
+    texts.append(texts[0].replace("Spec S { use L; fn f: T; }", "Spec Q { use R; } Spec S { use L; fn f: T; law l: f == A; }"))
     code, out = yuta("compare", "$0", "$1", "--", "$2", texts=texts)
     assert "S.l is false" in out and "it is no Impl to try here" in out, out
-    assert "Proof Q" in out and "use L;" in out, out
+    assert "Spec Q" in out and "use L;" in out, out
     # A constructor is what the type asked for makes of its name, and other types may use the name too.
     texts = ["Spec S { data T { A; B; } fn f: T; }", "Impl I : S { fn f { B } }", "Spec S { data T { A; B; } data U { B; } fn f: T; law l: f == A; }"]
     code, out = yuta("compare", "$0", "$1", "--", "$2", texts=texts)
@@ -554,9 +560,9 @@ def moved_cases(count=40):
     code, out = yuta("compare", "$0", "$1", "--", "$2", texts=texts)
     assert "S.l is false" in out and "no Impl to try" not in out, out
     # A type of the Impl that is made of another one there.
-    texts = ["Library L { data V { O; } } Library R { data V { O; P; } } Spec S { data T { A; B; } fn f: T; }",
-             "Proof Q : S(I) { use L; } Impl I : S { use Q; data W { C(V); } fn g(w: W): T { match w { C(t) => B; } } fn f { B } }"]
-    texts.append(texts[0].replace("Spec S", "Library Q { use R; } Spec S").replace("fn f: T;", "fn f: T; law l: f == A;"))
+    texts = ["Spec L { data V { O; } } Spec R { data V { O; P; } } Spec S { data T { A; B; } fn f: T; }",
+             "Spec Q -> S { use L; } Spec I -> S(Q) { use Q; data W { C(V); } fn g(w: W): T { match w { C(t) => B; } } fn f { B } }"]
+    texts.append(texts[0].replace("Spec S", "Spec Q { use R; } Spec S").replace("fn f: T;", "fn f: T; law l: f == A;"))
     code, out = yuta("compare", "$0", "$1", "--", "$2", texts=texts)
     assert "S.l is false" in out and "it is no Impl to try here" in out, out
     # A hole in a body says nothing that could be compared.
@@ -597,10 +603,125 @@ def hidden_cases():
         code, out = yuta("fill", "$0", texts=[spec_])
         assert code == 0 and said in out, (name, out)
         assert yuta("$0", "$1", texts=[spec_, out]) == (0, "checked"), (name, out)
-    # A Library is proved from the laws alone, whatever fills them here.
-    use = "Library T { use Queue; law q: close(put(start, A)) == Held(End, A) { ?it } }"
+    # A generated filler for an unrelated Spec must not hide M.C or
+    # pollute the model search for the redundant law S.l.
+    code, out = yuta("fill", "$0", texts=["Spec S { data B; } Spec M { data A { C; } law l: A { ?p } }"])
+    assert code == 0 and "law l: A { C }" in out, out
+    code, out = yuta("fill", "$0", texts=["Spec S { data B { T; } law l: T == T; } Spec M { use S; fn q: B { ?p } }"])
+    assert code == 0 and "redundant: S.l" in out and "fn q: B { T }" in out, out
+    # A Spec is proved from the laws alone, whatever fills them here.
+    use = "Spec T { use Queue; law q: close(put(start, A)) == Held(End, A) { ?it } }"
     code, out = yuta("fill", "$0", "$1", texts=[specs["Queue"][0], use])
     assert code == 0 and "rewrite puts(start, A)" in out, out
+
+
+def application_cases():
+    """The constructor is private. Each application leaves one premise."""
+    rules = """Spec Rules {
+  data N { Z; S(N); }
+  type Good(n: N);
+  fn f(n: N): N;
+  law sound(index n: N, h: Good(n)): f(n) == n;
+  law step(index n: N, h: Good(n)): Good(S(n));
+}
+Impl Model : Rules {
+  fn f(n) { n }
+  type Good(n: N) { Ok(index n: N): Good(n); }
+}
+Proof Valid : Rules(Model) {
+  law sound(n, h) { refl }
+  law step(n, h) { Ok(S(n)) }
+}
+"""
+    client = """Spec Client {
+  use Rules;
+  law twice(index n: N, h: Good(n)): Good(S(S(n))) { ?twice }
+  law lift(index n: N, h: Good(n)): S(f(n)) == S(n) { ?proof }
+}
+"""
+    code, out = yuta("fill", "$0", "$1", texts=[rules, client])
+    assert code == 0 and "step(S(n), step(n, h))" in out, out
+    assert "rewrite sound(n, h)" in out, out
+    assert yuta("$0", "$1", texts=[rules, out]) == (0, "checked"), out
+    # A law providing evidence of Good cannot implement an executable step.
+    code, out = yuta("fill", "$0", "$1", texts=[rules, client.replace("law twice", "fn twice")])
+    assert code == 1 and "nothing found" in out, out
+    # Without the initial evidence the step law alone cannot start the chain.
+    missing = "Spec Client { use Rules; law missing: Good(S(S(Z))) { ?proof } }"
+    code, out = yuta("fill", "$0", "$1", texts=[rules, missing])
+    assert code == 1 and "nothing found" in out, out
+
+
+def implementation_cases():
+    """The same application step builds data, public calls and certificates."""
+    rules = """Spec Rules {
+  data N { Z; S(N); }
+  type Good(n: N);
+  fn step(index n: N, h: Good(n)): Good(S(n));
+  fn read(n: N): N;
+  law same(n: N): read(n) == n;
+}
+Impl Model : Rules {
+  type Good(n: N) { Ok(index n: N): Good(n); }
+  fn step(n, h) { match h { Ok(k) => Ok(S(k)); } }
+  fn read(n) { n }
+}
+Proof Valid : Rules(Model) {
+  law same(n) { refl }
+}
+"""
+    client = """Spec Client {
+  use Rules;
+  fn twice(index n: N, h: Good(n)): Good(S(S(n))) { ?body }
+  fn certified(n: N): (m: N, m == read(n), m == n) { ?pair }
+}
+"""
+    code, out = yuta("fill", "$0", "$1", texts=[rules, client])
+    assert code == 0 and "step(S(n), step(n, h))" in out, out
+    assert "(read(n), refl, same(n))" in out, out
+    assert yuta("$0", "$1", texts=[rules, out]) == (0, "checked"), out
+
+    assert yuta("run", "$0", "$1", "--", "certified", "S(Z)", texts=[rules, out]) == (
+        0, "(S(Z), (refl, refl))")
+
+    # Composition through a public value must consume a linear input once.
+    store = """Spec Store {
+  data N { Z; S(N); }
+  data Box { Put(N); }
+  type A;
+  type B;
+  fn unpack(a: A): Box;
+  fn pack(x: Box): B;
+}
+Impl StoreImpl : Store {
+  type A { Old(Box); }
+  type B { New(Box); }
+  fn unpack(a) { match a { Old(x) => x; } }
+  fn pack(x) { New(x) }
+}
+"""
+    move = """Spec Client {
+  use Store;
+  fn move(a: A): B { ?move }
+}
+"""
+    code, out = yuta("fill", "$0", "$1", texts=[store, move])
+    assert code == 0 and "match unpack(a)" in out and "pack(Put(" in out, out
+    assert yuta("$0", "$1", texts=[store, out]) == (0, "checked"), out
+
+    # Indexed constructors, a deeper chain, and recursion on a smaller value.
+    body = """Spec Copy {
+  data N { Z; S(N); }
+  data Good(n: N) { Start: Good(Z); Next(index n: N, Good(n)): Good(S(n)); }
+  fn three(index n: N, h: Good(n)): Good(S(S(S(n)))) { ?body }
+  data M { E; T(M); }
+  fn copy(a: N): M { match a { Z => E; S(b) => T(?rest); } }
+  law succ(a: N): copy(S(a)) == T(copy(a)) { refl }
+}
+"""
+    code, out = yuta("fill", "$0", texts=[body])
+    assert code == 0 and "Next(S(S(n)), Next(S(n), Next(n, h)))" in out, out
+    assert "T(copy(b))" in out and yuta("$0", texts=[out]) == (0, "checked"), out
 
 
 def proof_cases():
@@ -614,11 +735,11 @@ def proof_cases():
         assert code == 0 and yuta("$0", texts=[out]) == (0, "checked"), (name, out)
     # User holes must stay distinct from placeholders for the other laws.
     for hole in ("other_T_b", "h0_", "it_rest"):
-        src = ("Library T { data N { Z; } law a: (x: N) -> x == x { ?" + hole
+        src = ("Spec T { data N { Z; } law a: (x: N) -> x == x { ?" + hole
                + " } law b: Z == Z { ?b } }")
         code, out = yuta("fill", "$0", texts=[src])
         assert code == 0 and yuta("$0", texts=[out]) == (0, "checked"), (hole, out)
-    bad = "Library T { data Bit { L; H; } data Bits { E; C(Bit, Bits); } law %s }"
+    bad = "Spec T { data Bit { L; H; } data Bits { E; C(Bit, Bits); } law %s }"
     for law in ("all(a: Bit): a == L { ?it }", "eq(a: Bits, b: Bits): a == b { ?it }",
                 "a1(x: Bit): x == L { a2(x) } law a2(x: Bit): x == L { ?it }"):
         code, out = yuta("fill", "$0", texts=[bad % law])
@@ -634,6 +755,8 @@ def main():
     joint_cases()
     moved_cases()
     hidden_cases()
+    application_cases()
+    implementation_cases()
     proof_cases()
     count = int(sys.argv[1]) if len(sys.argv) > 1 else 60
     jobs = [(f, seed) for f in (compare_case, fill_case, exchange_case) for seed in range(count)]

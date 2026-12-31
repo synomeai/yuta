@@ -2,7 +2,7 @@ import research.ResourceOrigin.Equivalence
 import research.Closure.Separation
 
 namespace Yuta.Origin.Real
-open UK2 UK3 OneContext YutaUsage Closure.Separation
+open Yuta.Term Yuta.Metatheory Yuta.Admission YutaUsage Closure.Separation
 
 def ty (b c : Mode) := Expr.sigma b c (.univ 1) (.univ 1)
 def useTwice (b c : Mode) := Expr.pack (ty b c) (.var 0) (.var 0)
@@ -10,8 +10,8 @@ def amount (b c : Mode) := plus (times b.weight (delta 0)) (times c.weight (delt
 
 theorem pairOK (b c : Mode) (hb : b ≠ .copied) (hc : c ≠ .copied) :
     TermOK d s (useTwice b c) (ty b c) (amount b c) := by
-  have j : Param.Types d.sig s.ctx (.var 0) (.univ 1) := by
-    have h := Param.Types.var (d := d.sig) (g := s.ctx) (i := 0)
+  have j : Yuta.Typing.Types d.sig s.ctx (.var 0) (.univ 1) := by
+    have h := Yuta.Typing.Derivation.var (conversion := true) (d := d.sig) (g := s.ctx) (i := 0)
       (b := ⟨.pass .reuse,.univ 1⟩) rfl
     simpa [lift,mapVars] using h
   have give (v : Mode) (h : v ≠ .copied) : Gives d.sig s.ctx v (s.at_ (.var 0)) :=
@@ -20,14 +20,14 @@ theorem pairOK (b c : Mode) (hb : b ≠ .copied) (hc : c ≠ .copied) :
   · simp only [Scope.at_,useTwice,ty,place]
     refine .pack (a := .univ 1) (e := .univ 1) (b := b) (c := c)
       (.sigma (l := 2) (r := 2) .univ .univ) (.refl _) (.cons ?_ (.cons ?_ .nil))
-    · simpa [s,scope,Scope.add,Scope.bind,input,up,UK2.subst,mapVars] using j
-    · simpa [s,scope,Scope.add,Scope.bind,input,up,UK2.subst,mapVars] using j
-  · refine .pack (b := b) (c := c) (a := ty b c) (l := .univ 1) (r := .univ 1) ?_
-      (.sigma (fun _ => ⟨_,.refl,by simp [Scope.at_,place,copies]⟩)
-        (fun _ => ⟨_,.refl,by simp [Scope.at_,place,copies]⟩) .univ .univ)
-      (.var (by decide)) (.var (by decide)) (give b hb) (give c hc)
+    · simpa [s,scope,Scope.add,Scope.bind,input,up,Yuta.Term.subst,mapVars] using j
+    · simpa [s,scope,Scope.add,Scope.bind,input,up,Yuta.Term.subst,mapVars] using j
+  · refine .usePack (b := b) (c := c) (s := ty b c) (l := .univ 1) (r := .univ 1) ?_
+      (.useSigma (fun _ => ⟨_,.refl,by simp [Scope.at_,place,copies]⟩)
+        (fun _ => ⟨_,.refl,by simp [Scope.at_,place,copies]⟩) .useUniv .useUniv)
+      (.useVar (by decide)) (.useVar (by decide)) (give b hb) (give c hc)
     simp only [ty,Scope.at_,place]; exact .refl _
-  · change Param.Budget [⟨.pass .reuse,.univ 0⟩] _
+  · change Yuta.Typing.Budget [⟨.pass .reuse,.univ 0⟩] _
     rintro (_|i) k h
     · cases h
       generalize amount b c 0 = v

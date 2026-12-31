@@ -16,8 +16,8 @@ def main : IO Unit := do
     let start ← IO.monoNanosNow
     IO.ofExcept (everything ms b)
     let compareEnd ← IO.monoNanosNow
-    let mut n ← probeWorld b.world
-    for p in b.parts do n := n + (← probeWorld p.part.world)
-    for (_,_,w) in b.trials do n := n + (← probeWorld w)
+    let mut n ← probeWorld b.core
+    for ((_,_,src),_) in b.substitutions do n := n + (← probeWorld src)
+    for (_,w) in b.generics do n := n + (← probeWorld w)
     let stop ← IO.monoNanosNow
     IO.println s!"{ps}: {n} entries, compare {(compareEnd-start)/1000} us, audit {(stop-compareEnd)/1000} us"

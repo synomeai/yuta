@@ -1,9 +1,9 @@
 import Yuta.Surface.Approval
 /-! 核の `Kernel.link` で、`Histories` を2つの機械に2回つなぐ。処理系は変えない。 -/
-open Surface UK2 UK3
+open Surface Yuta.Term Yuta.Metatheory
 def spec := "Spec Machine { data Op; data State; data Model; fn begin: State; fn step(s: State, o: Op): State; fn view(s: State): Model; fn start: Model;
   fn next(m: Model, o: Op): Model; law begins: view(begin) == start; law steps(s: State, o: Op): view(step(s, o)) == next(view(s), o); }"
-def library := "Library Histories { use Machine; data History { Start; Then(History, Op); }
+def library := "Spec Histories { use Machine; data History { Start; Then(History, Op); }
   fn run(h: History): State { match h { Start => begin; Then(r, o) => step(run(r), o); } }
   fn model(h: History): Model { match h { Start => start; Then(r, o) => next(model(r), o); } }
   law follows(h: History): view(run(h)) == model(h) { match h { Start => begins; Then(r, o) => rewrite steps(run(r), o); rewrite follows(r); refl; } } }"
@@ -18,7 +18,7 @@ def once (d p : Kernel) (from_ : List String) (tag : String) : Option Kernel :=
   let rename := fun k => if p.bodies.contains k then tag ++ k else (of k).getD k
   d.link p fills rename (SigMap.act {glob := fun k => .global (rename k)})
 def main : IO Unit := do
-  let w := fun s => IO.ofExcept (do return (← build (← parse "two" s)).world.env.kernel : Except String Kernel)
+  let w := fun s => IO.ofExcept (do return (← build (← parse "two" s)).env.kernel : Except String Kernel)
   let p ← w (spec ++ library)
   let a ← w (spec ++ impl "Count" "Zero" "One" "One")
   let b ← w (spec ++ impl "Flip" "Off" "On" "Off")
@@ -41,7 +41,7 @@ def main : IO Unit := do
     let some l := two.level.get? k | throw (.userError k)
     let n := two.module.items.length-1-l
     let some i := two.module.items[n]? | throw (.userError k)
-    let ty ← IO.ofExcept (compute ((OneContext.scope (two.module.items.drop (n+1))).at_ i.ty))
+    let ty ← IO.ofExcept (compute ((Yuta.Admission.scope (two.module.items.drop (n+1))).at_ i.ty))
     let rec fams : Expr → List String := fun | .fam g xs | .intro g _ xs => g :: (xs.map fams).flatten | .pi _ _ a t | .lam _ _ a t | .sigma _ _ a t | .app a t => fams a ++ fams t | .elim g _ m bs x => g :: fams m ++ (bs.map fams).flatten ++ fams x | _ => []
     IO.println s!"{k} : {(fams ty).eraseDups}"
   -- 値も見る。Then(Then(Start, op), op) を両方で計算する。

@@ -1,15 +1,15 @@
 import research.StructuralOrigin.Principal
 
 namespace Yuta.Structural
-open UK2 UK3 Param OneContext
-variable {d : Sig} {m n k : Mask} {s r : UK3.Sub}
+open Yuta.Term Yuta.Metatheory Yuta.Typing Yuta.Admission
+variable {d : Sig} {m n k : Mask} {s r : Yuta.Metatheory.Sub}
 
-def Lawful (d : Sig) (m n : Mask) (s : UK3.Sub) :=
+def Lawful (d : Sig) (m n : Mask) (s : Yuta.Metatheory.Sub) :=
   ∀ i, m i = true → Diagonal d n (s i)
 
 /-- A substitution acts on a client's type and leaves its number of
 requests unchanged. The new context must cover all old clients. -/
-def Pull (d : Sig) (m n : Mask) (s : UK3.Sub) :=
+def Pull (d : Sig) (m n : Mask) (s : Yuta.Metatheory.Sub) :=
   Preserves (fun p : Expr × Nat => Supports d n p.1 p.2)
     (fun p : Expr × Nat => Supports d m p.1 p.2)
     (fun p => (run s p.1,p.2))
@@ -42,9 +42,9 @@ theorem chain (h : Pull d m n s) (g : Pull d n k r) : Pull d m k (run r ∘ s) :
   rintro ⟨t,j⟩ p
   change Supports d k (run (run r ∘ s) t) j
   rw [← runRun]
-  exact g (run s t,j) (h (t,j) p)
+  exact comp g h (t,j) p
 
-theorem weakest (d : Sig) (s : UK3.Sub) (n : Mask) :
+theorem weakest (d : Sig) (s : Yuta.Metatheory.Sub) (n : Mask) :
     ∃ p : Mask, Pull d p n s ∧ ∀ m, Pull d m n s ↔ ∀ i, m i = true → p i = true := by
   classical
   refine ⟨fun i => decide (Diagonal d n (s i)),?_,?_⟩
@@ -66,9 +66,9 @@ theorem betaGap :
   · exact ⟨_,.refl,(accounts _ _ _).mpr (.inr (by simp [target,Clear,edges,released,marked]))⟩
   · rw [target,runApp,runVar,runUniv]
     have r : Star (.app idTy (.univ 0)) (.univ 0) := by
-      have h : Star (.app idTy (.univ 0)) (UK2.subst [.univ 0] (.var 0)) :=
+      have h : Star (.app idTy (.univ 0)) (Yuta.Term.subst [.univ 0] (.var 0)) :=
         .cons (.beta (.same _) (.same _)) .refl
-      simpa [UK2.subst,lift,mapVars] using h
+      simpa [Yuta.Term.subst,lift,mapVars] using h
     exact ⟨_,r,(accounts _ _ _).mpr (.inr (by simp [Clear,edges]))⟩
   · intro h
     have bad := transfer.mp h 0 rfl

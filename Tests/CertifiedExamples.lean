@@ -1,7 +1,7 @@
 import Tests.Certified
 
 namespace Tests.Certified
-open Surface UK2 UK3 Reread
+open Surface Yuta.Term Yuta.Metatheory Reread
 
 /-! The theorem reads the sources that `sources` gives. There a law that the
 reader does not compare has the body `refl` or none, so of such a law it says

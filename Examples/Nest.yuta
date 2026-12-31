@@ -1,6 +1,6 @@
 // Pairs and functions as type arguments, and functions with type parameters
 // that call each other.
-Library Nest {
+Spec Nest {
   data Nat { 0; S(Nat) = 1; }
   data Bit { No; Yes; }
   data List[T] { Nil; Cons(T, List[T]); }

@@ -44,7 +44,7 @@ git switch --detach archive/before-proof-cleanup   # 当時のコマンドを動
 - [外した書き方と残した書き方](surface/dropped-forms.md)　以前の書き方、理由、戻し方。
 - [不要だった制限](surface/one-limits.md)　外した制限、残した制限と理由。UK-H19。
 - [入力の深さの上限](kernel/input-size.md)　長い入力で止まる原因と、環境による正規化。UK-H14、UK-H17。
-- [評価と正規化の実装](kernel/evaluators.md)　UK-H23 の整理と、その後に導入した M1 の直接正規化。
+- [評価と正規化の実装](kernel/evaluators.md)　型検査から実行までの流れ、Machine と核の計算結果の一致、所有権管理との統合方針。
 - [yuta で書いたコード生成](surface/yuta-codegen.md)、[字句解析](surface/yuta-lexer.md)、[構文解析](surface/yuta-parser.md)　処理系の部品を yuta で書き、正しさを yuta で証明した例。
 - [仕様に実装が入り込むか](surface/spec-leak.md)　状態の表す関係を仕様の穴にする書き方。UK-H36。
 - [外の世界とつなぐ](surface/outside.md)　道具を1歩の関数、外の世界を選択を受け取る関数で書く。UK-H41。
@@ -66,9 +66,9 @@ git switch --detach archive/before-proof-cleanup   # 当時のコマンドを動
 - [観測の統一](kernel/uk-observation.md)　交換、状態の移行、コンパイラの正しさを1つの関係で扱う UK-H16。
 - [使用回数を数えない法則](kernel/uk-uncounted.md)　UK-H18。[型を返す match](kernel/large-elimination.md)　UK-H24。[待っている match の型の共有](kernel/shared-matches.md)　核の共有の規則を広げる検証と、今の核で書く深い再帰。UK-H25。[再帰した部品を、結果と一緒に使う](kernel/kept-parts.md)　UK-H28。
 - 保存則: [全体](kernel/uk3.md)、[置換](kernel/uk3-substitution.md)、[簡約](kernel/uk3-reduction.md)、[資源と実行](kernel/uk3-execution.md)、[計算の証拠](kernel/uk3g1-9.md)
-- 共通項の再利用と実行: [UK3.5](kernel/uk35.md)、[再生と実行の接続](kernel/uk35-integration.md)、[UK4](kernel/uk4.md)
+- 共通項の再利用と実行: [Yuta.Metatheory.5](kernel/uk35.md)、[再生と実行の接続](kernel/uk35-integration.md)、[UK4](kernel/uk4.md)
 - 統一仮説: [受理の統一](history/uk-unification.md)、[部分解の引き継ぎ](history/uk-handoff.md)、[交換後に何が解けるか](history/uk-residual-exchange.md)、[モデルを証明項に還元する](history/uk-model.md)
-- 規則を決めた経緯: [UK0](history/uk0.md)、[UK1.0](history/uk10.md)、[UK1.1](history/uk11.md)、[UK2](history/uk2.md)、[UK2.G1](history/uk2g1.md)、[UK2.G2〜G8](history/uk2g2-8.md)、[UK2.G9〜G13](history/uk2g9-13.md)、[UK2.5](history/uk25.md)
+- 規則を決めた経緯: [UK0](history/uk0.md)、[UK1.0](history/uk10.md)、[UK1.1](history/uk11.md)、[UK2](history/uk2.md)、[Yuta.Term.G1](history/uk2g1.md)、[Yuta.Term.G2〜G8](history/uk2g2-8.md)、[Yuta.Term.G9〜G13](history/uk2g9-13.md)、[Yuta.Term.5](history/uk25.md)
 
 ## M1　自己適用に必要な論理核
 

@@ -1,16 +1,16 @@
-import research.kernel.Parameters.Audit
+import research.ParameterizedUnfolding
 
 /-! Random families with parameters and random terms over them. What the new
 checker accepts is written out again without parameters, one family for each
 instance, and the unchanged kernel UK2 checks that. -/
 namespace ParameterSearch
-open Param
-open UK2 (Expr E lift subst mapVars apps lin Ctx Binder Field Row Family compute)
-open UK2.Expr
+open Yuta.Typing
+open Yuta.Term (Expr E lift subst mapVars apps lin Ctx Binder Field Row Family compute)
+open Yuta.Term.Expr
 open YutaUsage (Mode Calls)
 
 abbrev G := OptionT (StateM StdGen)
-deriving instance Inhabited for YutaUsage.Mode, YutaUsage.Calls, UK2.Row, UK2.Family, UK2.Binder, Param.Decl
+deriving instance Inhabited for YutaUsage.Mode, YutaUsage.Calls, Yuta.Term.Row, Yuta.Term.Family, Yuta.Term.Binder, Yuta.Typing.Decl
 def pick (n : Nat) : G Nat := do
   let (x,s) := randNat (← get) 0 (n-1)
   set s
@@ -23,10 +23,10 @@ def chance (p : Nat) : G Bool := return (← pick 100) < p
 /-! ## Writing instances out -/
 
 structure Out where
-  env : UK2.Env := {}
+  env : Yuta.Term.Env := {}
   names : List ((String × List Expr) × String) := []
 
-def closed (t : Expr) : Bool := UK2.fixedAt 0 t
+def closed (t : Expr) : Bool := Yuta.Term.fixedAt 0 t
 /-- A branch may name its copies of the parameters, so they are put in. -/
 def strip : List Expr → Expr → E Expr
   | [],t => .ok t
@@ -55,7 +55,7 @@ partial def inst (d : Table) (k : String) (ps : List Expr) : StateT Out E String
   let s ← get
   let name := if n == 0 then k else s!"{k}#{s.names.length}"
   let g : Family := ⟨ix,rows⟩
-  let env ← if copy then UK2.declareData s.env name g else UK2.declare s.env name g
+  let env ← if copy then Yuta.Term.declareData s.env name g else Yuta.Term.declare s.env name g
   set ({env,names := ((k,ps),name)::s.names} : Out)
   return name
 partial def mono (d : Table) : Expr → StateT Out E Expr
@@ -106,7 +106,7 @@ def base : Table := Sig.fams <| ([⟨"N",0,some [],[],[⟨[],[]⟩,⟨[.child li
   ⟨"=",2,some [],[univ 0,.var 0,.var 1],[⟨[par (univ 0),par (.var 0)],[.var 1,.var 0,.var 0]⟩]⟩] : List Decl).foldl
     (fun d f => match add d f with | .ok d => d | .error _ => {}) {}
 
-def nm (t : Expr) : G Expr := match UK2.computeAt 300 t with | .ok t => pure t | _ => failure
+def nm (t : Expr) : G Expr := match Yuta.Term.computeAt 300 t with | .ok t => pure t | _ => failure
 def types (g : Ctx) : List (Expr × Expr) := g.zipIdx.map fun (b,i) => (.var i,lift (i+1) b.ty)
 
 def modeFor (d : Table) (a : Expr) : G Mode := do
@@ -265,7 +265,7 @@ def attempt (mu : Mutation) (size : Nat) : G (Stats × Option String) := do
     let some (a,t) ← (some <$> (do let a ← genTy ch false [] 2; return (a,← gen ch [] a 4))) <|> pure none | continue
     st := {st with tried := st.tried+1}
     let ok := match infer ch 512 true [] t with
-      | .ok p => (UK2.same p.ty a).isOk
+      | .ok p => (Yuta.Term.same p.ty a).isOk
       | _ => false
     if !ok then continue
     match (do let t ← mono d t; let a ← mono d a; return (t,a) : StateT Out E _).run {} with
@@ -273,7 +273,7 @@ def attempt (mu : Mutation) (size : Nat) : G (Stats × Option String) := do
     | .error m => return ({st with bad := st.bad+1},some s!"[instance: {m}] {repr t} : {repr a}\n{"\n".intercalate (d.map fun f => s!"{f.name} {f.params} {repr f.share} {repr f.shape.indices} {f.shape.rows.map fun r => (r.fields.map fun | .stored b => s!"{repr b}" | .child m xs => s!"child {repr m} {repr xs}", repr r.result)}")}")
     | .ok ((t',a'),o) =>
       st := {st with terms := st.terms+1, instances := st.instances + (o.names.filter fun ((_,ps),_) => !ps.isEmpty).length}
-      if let .error m := (do o.env.audit true; let p ← UK2.infer o.env 512 true [] t'; UK2.same p.ty a' : E Unit) then
+      if let .error m := (do o.env.audit true; let p ← Yuta.Term.infer o.env 512 true [] t'; Yuta.Term.same p.ty a' : E Unit) then
         return ({st with bad := st.bad+1},some s!"[term: {m}] {repr t} : {repr a}")
   return (st,none)
 
@@ -348,17 +348,17 @@ def kernel (c : Column) (a t : Expr) : E Unit := do
   let types := c.sig.holes.filter (·.binding.ty == univ 0)
   let ks := types.map (·.name)
   let d : Table := types.map (fun h => ⟨h.name,0,if h.share.isSome then some [] else .none,[],[]⟩) ++ c.sig.fams
-  let run : StateT Out E (Expr × Expr × List UK2.Entry) := do
+  let run : StateT Out E (Expr × Expr × List Yuta.Term.Entry) := do
     for k in ks do discard <| inst d k []
     let gs ← (c.sig.holes.filter fun h => !ks.contains h.name).mapM fun h => do
-      return ({name := h.name, binding := ⟨h.binding.mode,← mono d (hide ks h.binding.ty)⟩, source := .moduleInput} : UK2.Entry)
+      return ({name := h.name, binding := ⟨h.binding.mode,← mono d (hide ks h.binding.ty)⟩, source := .moduleInput} : Yuta.Term.Entry)
     return (← mono d (hide ks (c.view.act t)),← mono d (hide ks (c.view.act a)),gs)
   let ((t,a,gs),o) ← run.run {}
   let env := {o.env with globals := gs}
   -- A constant may have a mode that its type does not justify, so only the families are asked about.
   o.env.audit true
-  let p ← UK2.infer env 512 true [] t
-  UK2.same p.ty a
+  let p ← Yuta.Term.infer env 512 true [] t
+  Yuta.Term.same p.ty a
   unless gs.zipIdx.all fun (e,i) => decide (YutaUsage.Fits e.binding.mode (p.use i)) do throw "budget"
 
 def attemptColumn (slip : Slip) : G (ColStats × Option String) := do
@@ -405,7 +405,7 @@ def attemptColumn (slip : Slip) : G (ColStats × Option String) := do
     | .ok _ => st := {st with terms := st.terms+1, naming := st.naming + if c.view.act t != t then 1 else if hide (c.sig.holes.map (·.name)) t != t then 1 else 0}
     | .error m =>
       -- The kernel has no family that names a constant.
-      if m == "open" || m == "unknown global" || m == UK2.checkingExhausted then st := {st with skipped := st.skipped+1} else
+      if m == "open" || m == "unknown global" || m == Yuta.Term.checkingExhausted then st := {st with skipped := st.skipped+1} else
       return ({st with bad := st.bad+1},some s!"[{m}] {repr t}\n : {repr a}\n{"\n".intercalate (c.slots.map fun s => s!"{s.name} [{repr s.binding.mode}] {repr s.share} : {repr s.binding.ty} := {repr s.body}")}")
   return (st,.none)
 

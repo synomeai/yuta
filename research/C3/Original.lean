@@ -4,13 +4,13 @@ import research.C3.Fields
 rewrite may compute arbitrarily before it returns. A successful evaluation
 must return proof, including under locally bound pattern variables. -/
 namespace Yuta.Computation.Original
-open Surface Reread UK3
-open UK2 hiding Val cost
+open Surface Reread Yuta.Metatheory
+open Yuta.Term hiding Val cost
 open Meaning (Val evalAt applyAt fits choose)
-open OneContext.Moves (Ev)
-open _root_.Param (Sig Declared)
+open Yuta.Admission.Moves (Ev)
+open _root_.Yuta.Typing (Sig Declared)
 
-variable {s : Sig} {M : Marks} {all : List Module}
+variable {s : Sig} {M : Marks} {all : List Surface.Spec}
 /-- A result can be discharged without comparing a body if all its
 successful evaluations are proof values at proof types. For an empty
 elimination no success is possible. The auxiliary marks are only used
@@ -82,7 +82,7 @@ theorem pureAt {m b aux reserved} (pb : Terminal s M aux b reserved) : ∀ {xs �
 
 -- Discharge the table obligations with the existing checker. The empty
 -- list in tables is only used for its Here and names projections.
-structure Basis (s : Sig) (all : List Module) (ps : List Piece) : Prop where
+structure Basis (s : Sig) (all : List Surface.Spec) (ps : List Piece) : Prop where
   tables : Certified s [] ps
   bodies : ∀ p ∈ ps, ∀ m v x f m' d b, Views p.mods p.world m v → Names v x f →
     Meaning.body all m x = some (m',d) → d.body = some b →
@@ -163,7 +163,7 @@ theorem Basis.right (P : Basis s all ps) {θ c m v x f p ts w}
   obtain ⟨n,h⟩ := ev
   exact (P.knows (K+cost n) vw x f nm).2 p ts n K w (Nat.le_refl _) h
 
-def basis? (l : Kernel) (ps : List Placing) (srcs : List Module) :
+def basis? (l : Kernel) (ps : List Placing) (srcs : List Surface.Spec) :
     Option (Shown (Basis l.fams.sig srcs (ps.map (·.piece)))) := do
   let pieces := ps.map (·.piece)
   let L := l.fams.sig
@@ -212,12 +212,12 @@ The kernel is unchanged. ground? checks the body/entry correspondence. -/
 def complete (p : Placing) : Placing :=
   let w := p.world
   let defs := w.env.globals.foldr (fun g defs => match g.source with
-    | .definition t => if (defs.lookup g.name).isSome then defs else (g.name,UK2.expand defs t)::defs
+    | .definition t => if (defs.lookup g.name).isSome then defs else (g.name,Yuta.Term.expand defs t)::defs
     | _ => defs) w.defs
   {p with world := {w with defs}}
 
-def parts (w : World) (full : List Module) := (wholeOf full w).map complete
-def pieces (w : World) (full : List Module) := (parts w full).map (·.piece)
+def parts (w : World) (full : List Surface.Spec) := (wholeOf full w).map complete
+def pieces (w : World) (full : List Surface.Spec) := (parts w full).map (·.piece)
 
 /-- Only the acceptance boundary supplies the world and the source. No
 altered law, re-built world or external certificate is accepted as input. -/
@@ -237,11 +237,11 @@ theorem Basis.calls {d : Kernel} {θ c m v x f ws us t ty}
     (P : Basis d.fams.sig all ps) (vw : Joined ps θ c m v) (nm : Names v x f)
     (args : Suits d.fams.sig (marksOf ps) all ws us (θ.act f.ty))
     (entry : Ev (placed d t) (us.foldl .app (θ.act (.global f.key))))
-    (whole : OneContext.Whole d.module.items) (ok : d.accepts t ty = true) :
+    (whole : Yuta.Admission.Whole d.module.items) (ok : d.accepts t ty = true) :
     ∃ B, Executes d t (result ok).val ∧ ∀ p o, source all m x p ws o →
       (∀ K, At d.fams.sig (marksOf ps) all K o (result ok).val B) ∧
       (Ev (placed d ty) B →
-        Machine.Runs (fun n => Machine.loadAt d.families n d.module.items (d.entry t))
+        Machine.Runs (fun n => d.loadAt n t)
           (Realizes d (marksOf ps) all (placed d ty) o (placed d t))) := by
   obtain ⟨B,go⟩ := uniform args
   have exec := executes whole ok
@@ -250,7 +250,7 @@ theorem Basis.calls {d : Kernel} {θ c m v x f ws us t ty}
   have first := P.right (p := p) (ts := []) (w := h) vw nm ⟨n,ev⟩
   have rel := fun K => (go first ap K).conv entry (.refl _)
   have step : Ev (result ok).val (placed d t) :=
-    OneContext.Moves.Even.of (OneContext.Many.eraseJoin exec.normal.1.join.symm)
+    Yuta.Admission.Moves.Even.of (Yuta.Admission.Many.eraseJoin exec.normal.1.join.symm)
   exact ⟨fun K => (rel K).conv step (.refl _),
     fun same => realize_load whole ok fun K => (rel K).conv (.refl _) same⟩
 end Yuta.Computation.Original

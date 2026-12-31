@@ -1,5 +1,5 @@
 // Values whose type says something about them, and matches that use it.
-Library Indexed {
+Spec Indexed {
   data Nat { 0; S(Nat) = 1; }
   data Bit { On; Off; }
   data Never { }

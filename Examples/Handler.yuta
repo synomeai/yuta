@@ -1,5 +1,5 @@
 // A program that asks an unknown handler, and what holds for every handler.
-Library Handler {
+Spec Handler {
   data Page { Blank; Ink; }
   type Ticket { Ticket(Page); }
   type Reply { Accepted; Refused(Ticket); }

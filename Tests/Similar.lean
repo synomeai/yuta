@@ -1,7 +1,7 @@
-import Yuta.Kernel.UK3.Similar
+import Yuta.Kernel.Similar
 
 namespace Tests.Similar
-open UK2 UK3.Names
+open Yuta.Term Yuta.Metatheory.Names
 
 private def lam (t : Expr) := Expr.lam .many (.pass .reuse) (.fam "T" []) t
 private def x := Expr.var 0

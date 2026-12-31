@@ -1,4 +1,5 @@
-import research.kernel.Usage.Matrix
+import research.Information
+import research.UsageMatrix
 
 namespace Boundary
 variable {A G O : Type} (F : List A → G → O)
@@ -169,10 +170,10 @@ theorem paired (x z : List A) (y w : List B)
 
 -- Common information derivable locally on both sides, with no communication.
 variable {S : Type} (l : S → X) (r : S → Y)
-def determined (p : S → X) (v : S → O) := ∀ x y, p x = p y → v x = v y
+open Yuta.Information (Keeps)
 def link (x y : S) := l x = l y ∨ r x = r y
 theorem common (v : S → O) :
-    determined l v ∧ determined r v ↔
+    Keeps l v ∧ Keeps r v ↔
     ∀ x y, Together (link l r) x y → v x = v y := by
   constructor
   · rintro ⟨hl,hr⟩ x y e
@@ -184,7 +185,7 @@ theorem common (v : S → O) :
   · intro h
     exact ⟨fun x y e => h x y (.one (.inl e)),fun x y e => h x y (.one (.inr e))⟩
 
-theorem fullProduct (v : S → O) (both : determined l v ∧ determined r v)
+theorem fullProduct (v : S → O) (both : Keeps l v ∧ Keeps r v)
     (mix : ∀ x y, ∃ z, l x = l z ∧ r z = r y) (x y : S) : v x = v y := by
   obtain ⟨z,a,b⟩ := mix x y
   exact (both.1 x z a).trans (both.2 z y b)

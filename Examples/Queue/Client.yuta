@@ -1,5 +1,5 @@
 // Written against the names alone, so it holds for every filled Queue.
-Library Client {
+Spec Client {
   use Queue;
   fn two(x: Page, y: Page): Rest { close(put(put(start, x), y)) }
   law two_kept(x: Page, y: Page): two(x, y) == Held(Held(End, x), y) {

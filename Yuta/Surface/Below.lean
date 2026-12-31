@@ -1,15 +1,15 @@
 import Yuta.Surface.LambdaSays
 
 namespace Surface.Reread
-open UK2 UK3
-open _root_.Param (Sig)
-open OneContext.Moves (El Ty Shut)
+open Yuta.Term Yuta.Metatheory
+open _root_.Yuta.Typing (Sig)
+open Yuta.Admission.Moves (El Ty Shut)
 
 variable {s : Sig} {P : SigMap → Prop} {L : String → Prop} {v : View} {c d : Case}
   {a r : Expr}
 
 abbrev under (c : Case) (r : Expr) : Expr :=
-  replace (.global (freshName c.next)) (.var 0) 0 (UK2.lift 1 r)
+  replace (.global (freshName c.next)) (.var 0) 0 (Yuta.Term.lift 1 r)
 abbrev Below (s : Sig) (P : SigMap → Prop) (L : String → Prop) (v : View) (c : Case)
     (a : Expr) (B : SigMap → Prop) (θ : SigMap) : Prop :=
   P θ ∧ Good L θ s v c ∧ Body s L c a B θ
@@ -21,14 +21,14 @@ theorem underIn (k : In (More L c) 0 r) : In L 1 (under c r) := by
 
 theorem underAct {θ η : SigMap} {u} (k : In (More L c) 0 r) (cl : θ.Closed) (sh : Shut u)
     (x : Ext (More L c) (SigMap.set θ (freshName c.next) u) η) :
-    UK2.subst [u] (θ.act (under c r)) = η.act r := by
+    Yuta.Term.subst [u] (θ.act (under c r)) = η.act r := by
   unfold under
   rw [Judgement.unlift k,x.act k,← runPlug]
   exact boundAct cl sh k
 
 theorem Quiet.bindIn (k : String) (r : Expr) :
     Quiet (Reread.bindIn (.global k) r) fun _ _ t =>
-      t = replace (.global k) (.var 0) 0 (UK2.lift 1 r) :=
+      t = replace (.global k) (.var 0) 0 (Yuta.Term.lift 1 r) :=
   .pure fun _ _ => by rw [← runShift,runGlobal]
 
 theorem runBelow {x : R Expr} {k : String} :

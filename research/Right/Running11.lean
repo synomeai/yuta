@@ -2,11 +2,11 @@ import Tests.SourceMeaning
 import research.Right.Raw11
 
 namespace Right.Running11
-open Surface Surface.Reread UK2
+open Surface Surface.Reread Yuta.Term
 
 open Typed11
 
-def pre := "Library M {
+def pre := "Spec M {
   data N { Z; S; }
   data At(index f: N) { Here(index g: N, N): At(g); }
   law keep: N { Z }
@@ -31,7 +31,7 @@ def run (s : String) : IO Unit := do
   let ms ← IO.ofExcept (parse "Running11" (program s "n"))
   let alt ← IO.ofExcept (parse "Running11" (program s "S"))
   let b ← IO.ofExcept (Surface.build ms)
-  let w : World := b.world
+  let w : World := b.core
   let src := (Meaning.evalAt ms 400 "M" [] (.name {} "observe" [])).bind Tests.SourceMeaning.text
   let other := (Meaning.evalAt alt 400 "M" [] (.name {} "observe" [])).bind Tests.SourceMeaning.text
   let kernel ← IO.ofExcept (w.run "M.observe" [])
@@ -42,9 +42,9 @@ def run (s : String) : IO Unit := do
     throw (IO.userError "unexpected result")
   let mut failed := false
   for (key,t) in running w do
-    let some e := w.env.globals.find? (fun (e : UK2.Entry) => e.name == key) | throw (IO.userError "missing")
+    let some e := w.env.globals.find? (fun (e : Yuta.Term.Entry) => e.name == key) | throw (IO.userError "missing")
     unless Raw11.test w.env.kernel t e.binding.ty do throw (IO.userError s!"failed before placement {key}")
-    match UK2.infer w.env 500 false [] t with
+    match Yuta.Term.infer w.env 500 false [] t with
     | .error msg =>
       unless key == "M.give" && msg.contains "type mismatch" do throw (IO.userError msg)
       failed := true

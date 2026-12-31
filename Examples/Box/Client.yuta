@@ -1,5 +1,5 @@
 // The types that the client puts in a box are its own.
-Library Client {
+Spec Client {
   use Box;
   data Bit { No; Yes; }
   type Coin { Coin(Bit); }

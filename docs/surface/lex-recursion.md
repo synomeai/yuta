@@ -12,7 +12,7 @@ UK-H50。タグ `archive/before-lex-recursion` が入れる前の main。
 `f(S(Z), Z)` と `f(Z, S(Z))` を往復する。
 
 ```yuta
-Library M {
+Spec M {
   data N { Z; S(N); }
   fn f(a: N, b: N): N {
     match a {
@@ -33,7 +33,7 @@ Library M {
 `type` の部品と再帰の結果を枝によって使い分けるだけでも、直接の変換は失敗する。
 
 ```yuta
-Library M {
+Spec M {
   data B { T; F; }
   type R { E; C(R); }
   fn f(r: R, b: B): R {

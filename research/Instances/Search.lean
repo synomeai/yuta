@@ -1,5 +1,5 @@
 import Yuta.Surface.Approval
-open UK2 UK3 OneContext
+open Yuta.Term Yuta.Metatheory Yuta.Admission
 open YutaUsage (Mode)
 
 def ensure (p : Bool) (msg : String) : IO Unit :=
@@ -26,7 +26,7 @@ def accepts (m : Module emptyD) (t a : Expr) : Bool :=
 def counterexamples : IO Unit := do
   let a ← checked (buildItems [⟨.index,higher,some U⟩]) "out"
   let p ← checked (buildItems [⟨.index,higher,some other⟩,⟨.index,higher,none⟩]) "is"
-  let link := linkAll table a p.items p.built
+  let link := linkAll table a p.items p.prepared
   let l ← checked (link [some 1,none]) "out of range"
   let m ← checked (link [some 0,none]) "in range"
   let v := fun j => a.scope.sub (a.items.length-1-j)
@@ -43,8 +43,8 @@ def counterexamples : IO Unit := do
     ensure (z.out.items.all (·.body.isSome) == !f.isEmpty) "whole"
   let q ← checked (buildItems [⟨.index,higher,none⟩,⟨.index,higher,some other⟩,
     ⟨.index,higher,some (.var 1)⟩]) "mixed"
-  let x ← checked (linkAll table a q.items q.built [some 100,some 1,some 0]) "mixed A"
-  let h' := q.built.grow (Larger.refl _) Log.nil.tabled.table.1.known table.ready.tidy
+  let x ← checked (linkAll table a q.items q.prepared [some 100,some 1,some 0]) "mixed A"
+  let h' := (q.larger (Larger.refl _)).prepared
   let y ← checked (linkAll ⟨table.ready,table.plain,table.closed⟩ a q.items h' [none,none,some 0]) "mixed B"
   for i in [:3] do
     ensure (x.out.scope.sub (x.ren.to i) == y.out.scope.sub (y.ren.to i)) "ignored"

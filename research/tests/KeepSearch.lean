@@ -1,4 +1,4 @@
-import research.kernel.UK2.Request
+import research.ReductionRequest
 
 /-! UK-H28: what may stay of a field beside the recursive result made from it?
 First every use a field can have, then random recursions over families whose
@@ -6,7 +6,7 @@ fields have each of the five uses. A recursion that the kernel accepts has to
 be accepted after every step it runs, by the same context: a value that may be
 used once is then not used twice. -/
 namespace Tests.KeepSearch
-open UK2 UK2.Expr YutaUsage
+open Yuta.Term Yuta.Term.Expr YutaUsage
 
 def modes : List Mode := [.index,.pass .linear,.pass .erased,.pass .reuse,.pass .ghostReuse]
 

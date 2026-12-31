@@ -1,3 +1,4 @@
+import research.OutcomePreconditions
 import research.Recovery.Boundary
 
 /-! Cancellation racing with a commit. Each generation of a request ends once,
@@ -175,18 +176,6 @@ theorem noLateRecovery (t : Ticket) (rs : List Request) :
   · rw [← e] at old; exact Nat.lt_irrefl _ old
   · simp [k] at u
 
--- Exactly when can a public view decide a private predicate?
-theorem observable {W O : Type} (view : W → O) (safe : W → Prop) :
-    (∃ decideOn : O → Prop, ∀ w, decideOn (view w) ↔ safe w) ↔
-    ∀ x y, view x = view y → (safe x ↔ safe y) := by
-  constructor
-  · rintro ⟨d,h⟩ x y e
-    rw [← h x,← h y,e]
-  · intro h
-    refine ⟨fun o => ∃ w, view w = o ∧ safe w, fun w => ⟨?_,fun p => ⟨w,rfl,p⟩⟩⟩
-    rintro ⟨x,e,k⟩
-    exact (h x w e).mp k
-
 -- With incomplete observations, the largest sound policy requires
 -- safety in every compatible concrete state.
 def certain {W O : Type} (view : W → O) (safe : W → Prop) (o : O) :=
@@ -205,7 +194,7 @@ def visible (s : Cell) := (s.ticket,s.phase == .owned)
 theorem unknown (t : Ticket) :
     ¬ ∃ d : Ticket × Bool → Prop, ∀ s, d (visible s) ↔ May s t .recover := by
   intro h
-  have k := (observable visible (fun s => May s t .recover)).mp h
+  have k := (Yuta.Foundation.OutcomeWP.factor visible (fun s => May s t .recover)).mp h
     ⟨t,.revoked⟩ ⟨t,.committed⟩ rfl
   simp [enabled,edge] at k
 

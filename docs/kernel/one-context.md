@@ -1,7 +1,274 @@
 # 大域の定数と局所変数を1つの文脈にする
 
 2026-12-26、UK-H39。UK-H27 の1本の列を、局所変数も同じ文脈に置く形へ進めた。sanami さんが採用を決めた。前の main はタグ `archive/before-UK-H39` にある。`yuta` の検査器、接続、`yuta run` がこの形を使う。
-証明は [Yuta/Kernel/OneContext](../../Yuta/Kernel/OneContext)。反例探しに使った、証明のない検査器は [ContextChecker.lean](../../Tests/ContextChecker.lean)、手で書いた例は [ContextCases.lean](../../Tests/ContextCases.lean)。
+証明は [核の案内](../../Yuta/Kernel/README.md)。反例探しに使った、証明のない検査器は [ContextChecker.lean](../../Tests/ContextChecker.lean)、手で書いた例は [ContextCases.lean](../../Tests/ContextCases.lean)。
+
+## 型と使用量を一緒に扱う範囲
+
+[Yuta.Typing.Derivation](../../Yuta/Kernel/Typing.lean) は一つの帰納的判断で、何を証明するかを `Claim` で指定する。
+
+| 対象 | 型の判断 | 使用量の判断 |
+|---|---|---|
+| 項 | `tyAt true`（Types）、`tyAt false`（Origin） | `use`（Admit） |
+| 引数列 | `args`（Insts） | `pass`（Hands） |
+| 分岐列 | `arms`（Arms） | `bills`（Branches） |
+
+### 最後の構文規則と変換
+
+`Origin d g t b` は、項 `t` を型 `b` に導く最後の規則が構文規則であることを表す。
+`Derivation` の型付け構成子はどちらの判断にも使え、`conv` だけが `tyAt true` に限られる。
+前提は通常の `Types` なので、例えばラムダ本体の型には変換を適用できる。
+この区別は `Prop` の添字にだけ現れる。
+
+[types_iff_origin](../../Yuta/Kernel/FamilySubjectReduction.lean) は次の同値を示す。
+
+```lean
+Types d g t a ↔ ∃ b, Origin d g t b ∧ Join b a
+```
+
+`b` は正規形に限らない。関数適用では関数の型と引数列の検査がともに必要であり、引数が未束縛なら由来も得られない。
+[has_iff_origin](../../Yuta/Kernel/Decide.lean) では、結果型の選択を忘れると次の同値が得られる。
+
+```lean
+Has d g t ↔ ∃ b, Origin d g t b
+```
+
+構文ごとの前提は `Derivation` の構成子に置く。反転には `Has.origin` を使い、その項に対応する構成子だけを調べる。
+例えば `Has.pack` は対の注釈、Σ 型への変換、両成分の型付けを取り出す。第二成分の型には第一成分を代入する。
+`Has.split` は型の一意性と文脈の変換を使い、検査器が求めた Σ 型に動機と本体の型をそろえる。
+
+`Answer.byRule` は残りの前提の判定を実行する。成功時は構成子の結論から結果型を得る。失敗時は仮に型付けできたとすると
+同じ前提が反転で得られるため、矛盾する。反転と整形式性の証明は消去される。
+子の検査に必要な文脈と型の形は、次の前提を受け取る関数の引数に現れる。
+分解、型族、構築子、消去子でこの関数を共有する。適用と対の構築は使用量に必要なモードも返すので継続を使い、引数の照合は同じ `against` に任せる。
+
+[Descent.lean](../../Yuta/Kernel/Descent.lean) の `descend` は文脈に必要な証拠を引数とする。
+[Column.rule](../../Yuta/Kernel/ColumnCheck.lean) には `Formed` の証明を、`WalkWith.rule` には
+`Known` の代入環境を渡す。`descend.unique` と `Column.check_unique` は一段の方程式から
+出力式・型の答え・遅延した使用量を含む戻り値全体が一意に決まることを示す。
+両経路の `Answer.demand` は期待型を先に照合し、成功したときだけ使用量を求める。
+
+`Yuta.Typing.inferType` は本体のないスロットだけを持つ `flat d` で `Column.check` を使う。
+この段階では宣言済みの定数が有効で、ラムダを直接適用した式でも元の引数を検査する。
+一方、配置済みの型と元の式の使用量を同時に求める場合、未解決の大域名には `Admit` の規則がない。
+直接適用は代入で本体を検査する。`projectDemand_inferType` は `Admit D S live t u` が成立すれば、
+同時検査で使用量 `u` を観測できることと `Yuta.Typing.inferType` で **配置後の** `S.at_ t` が期待型に合うことが
+同値であると示す。実行時に二度検査する必要はない。
+
+`Checked.resolve_origin_iff` は、配置した項に対するこの由来と元の項の使用量・予算の組が検査成功と同値であることを示す。
+
+### 一段の実行規則から得る帰納的判断
+
+`Requests A t` は、既知の文脈と `t` より小さい式を受け取る依存関数である。
+[Descent.lean](../../Yuta/Kernel/Descent.lean) では一段の関数 `node` を次の二通りに使う。
+
+- `descend node` は要求された子を再帰的に計算する。
+- `descend.Graph node` は一つの構成子を持つ帰納的判断で、子への応答が正しければ `node` が返す答えを導く。拒否も答えに含む。
+
+`descend.graph_iff` は任意の一段の関数について、帰納的に導ける答えが実行結果と等しいことを双方向に示す。
+この判断は `Prop` にあり、実行時に証明木を作らない。帰納法の仮定は既知の文脈における小さい式すべてに使える。
+実際に要求した式の集合や最小性を表す判断ではない。
+
+型検査には `node := inferStep e ok` を使う。`project.induct` はこの判断の帰納法であり、
+[DerivationFold.unique](../../research/AutoRegion/DerivationFold.lean) も同じ同値定理を使う。
+`graph_joint_iff` は検査のみの場合も実行処理を生成する場合も、次の対応を示す。
+
+```text
+検査の帰納的判断で型 a と使用量 u を同時に観測できる
+  ↔ Types D.sig S.ctx (S.at_ t) a ∧ Admit D S live t u
+```
+
+この同値を実行するのが `projectDemand` である。[Real.lean](../../Yuta/Kernel/Realization.lean) の
+`Via den p` は、実行結果を `den` で読むとちょうど規則 `p` が成立することを保証する。
+直接の答えには `Real := Via id`、疎な使用量には `Via Sparse.den` を使う。
+`descend.real` は拒否も含む答えを一つ返し、`descend.realize` はその導出を後続の観測に渡す。
+`projectDemand_run` は、実行が一回の `project` と `Walk.demand` に定義的に等しいことを示す。
+期待型と一致した場合にだけ、指定した使用量を求める。
+
+[Conversion](../../Yuta/Kernel/Decide.lean) は強正規化する二項について
+`Decidable (Join a b)` を返す。左辺が既に正規形なら `settled` でその計算を省ける。
+`project_conversion` は、どの正しい判定手続きでも拒否を含めた答えが等しいことを示す。
+変換関係そのものは固定され、型の形を知るための正規化と `Ready` の仮定は残る。
+
+`Yuta.Typing.Derivation` の各構成子をこのグラフから生成したわけではない。
+[typedWithoutUsage と usageWithoutType](../../Tests/OneContext/Consumption.lean) は上の連言から片側だけの判断を回収できない例である。
+型付けは配置後、使用量は配置前の項を扱う。片側だけでも成立する導出を使う代入・弱化の証明には、元の独立した判断が必要になる。
+
+### 結論の型をいつ正規化するか
+
+通常の適用では代入後の型、消去子では動機を添字と対象に適用した型をそのまま返す。
+例えば関数の結果型が `F X` なら、`F` に恒等関数を渡すと結果型には β 簡約が残る。
+この型は、引数の型との比較が構文的に成功すれば簡約せずに使える。
+
+[Answer.withHead](../../Yuta/Kernel/Decide.lean) は、宇宙・Π・Σ・型族の形や動機のレベルを読む前提に
+正規形とその型付けを渡す。ここで使う `nf` は全正規化である。弱頭正規化への変更は行っていない。
+`Types.toHead` は型の一意性と `starOf` から、同じ項に付く任意の型がこの正規形に簡約されることを導く。
+`Answer.withHead_eq` により、同じ項の二つの検査結果について、この関数を通した任意の観測は等しい。
+生の結果型を構文として比較した場合や、実行時間についての等しさは含まない。
+
+### 前提が決める順序
+
+| 構文 | 同じ文脈で検査できるもの | 証拠を待つもの |
+|---|---|---|
+| π・σ・ラムダ | 定義域 | `binder` が定義域の型付けから文脈を拡張する。Π・Σ では `formation` が本体にも宇宙を要求する |
+| ラムダの直接適用 | 定義域と引数 | 型の一致を確かめてから `Known.put` で代入した本体を検査する |
+| 通常の適用 | 関数と引数 | 両結果を使って適用可能性を判定する |
+| 対の分解 | 対 | `Known.bindPair` で本体を、対全体を添字とする文脈で動機を検査する |
+| 対の構築・消去子 | 三つの入力（分岐列は一まとまり） | 入力を照合し、依存型と使用量の条件を判定する |
+
+`siblings` と `siblings3` は各入力の検査結果を他の入力の検査に渡さない。状態だけを左から右へ渡す。
+各入力の答えが状態によらなければ、`siblings_exchange` により二入力の順序を入れ替えても結論は等しい。
+[applicationOrders](../../research/AutoRegion/PremiseFold.lean) は異なる部分式を持つ通常の適用で、同じ結論と異なる訪問履歴を同時に示す。
+この自由度は使用量を加算する回数や構文上の引数位置を変える自由ではない。
+
+`rule_result` は、同じ文脈での各要求が純粋な検査と同じ答えを返すなら、一段の結果が `inferStep` と等しいことを示す。
+状態の一致は要求しない。`DAG.cached` と訪問履歴の証明 `kernelLog` はこの定理を共有する。
+`Derivation` 自体は成功の証明なので、失敗時の短絡、変換先の探索、独立な前提の間の順序は検査側で選ぶ。
+
+### 使用量の前提を共有する
+
+`Demand.input` が引数の使用量を問い合わせる添字を計算する。関数適用、直接代入、対の両成分、引数列で同じ関数を使う。
+添字が偽でも、元の式の使用量を検査する。`Demand.closure`、`Demand.substitution`、`Demand.fields` は束縛を閉じる条件である。
+`Derivation` と `Admit.induct` はこれらの命題を前提に持ち、検査器は同じ命題の `Decidable` を疎な使用量から構成する。
+`asksR` と `givesR` の短絡条件もそれぞれ `Asks` と `Gives` から推論する。
+
+### 結論をそのまま計算に使う
+
+[Typing.lean](../../Yuta/Kernel/Typing.lean) の `Derivation` は通常の Lean の帰納的判断である。
+[WalkWith.rule](../../Yuta/Kernel/Walk.lean) は、どの前提をどの文脈で検査するかを決める。
+検査が終わった前提から結論を作るとき、次の二つの方法で計算式を共有する。
+
+- **型**　`Walk.derived` に型付けの証拠を渡す。その証拠の型 `Types d g out ty` から Lean が `out` と `ty` を補う。例えば `piW` は `Derivation.pi` を適用するだけで、宇宙レベルの最大値の式は型付け規則に一度だけ現れる。変数は文脈の `Known.typed` を使う。
+- **使用量**　`Demand` の引数列・直接代入・関数適用・対の構築・対の分解・分岐の六つの式を、名前ごとの関数 `Uses` と [Sparse](../../Yuta/Kernel/Sparse.lean) の両方に適用する。例えば関数適用は `add f (scale b.weight x)`。関数と引数の使用量についての等式から `Demand.app_den` を得ると、`Via.done _` の空欄が実行する疎な加算と倍率計算で埋まる。等式の証明は実行時に消える。
+
+`WalkWith.rule_iff` は、成立すれば `Fine` が従う任意の問い合わせについて、その一段の結果と宣言的判断が同値であることを示す。
+子の検査結果は `Checked` の証拠を伴うため、状態の型・キャッシュの有無・実行処理の生成の有無を固定しない。
+
+### 型と使用量を返す実行規則
+
+`Walk D S t` は `Checked false D S t` の略記。キャッシュから読んだ値もそのまま子の検査結果として使える。
+`Checked true` では同じ `Good` のペイロードに実行処理のサンクを入れる。
+どちらも `Checked.resolve` が指定された `live` の使用量を求め、呼び出し側の条件 `P` を確認する。
+部分式なら `True`、文脈全体なら `Budget S.frame` を選べる。
+
+- `Checked.resolve_iff` は、得られた型が `A` と変換可能で使用量が `u` となる成功と、`Types D.sig S.ctx (S.at_ t) A ∧ Admit D S live t u ∧ P u` の同値を示す。
+- `Checked.resolve_forget` は型と疎な使用量だけを受け取る任意の関数について、実行処理の有無で失敗理由を含む結果が変わらないことを示す。
+- [AdmissionWP.emit_eq_scan](../../research/AdmissionPreconditions.lean) はこの等式を型と論理使用量の観測に適用する。`scanWP` と `minimal` は生成側にも同じ形で適用できる。
+
+[History.noAdmission](../../research/ResourceOrigin/History.lean) の反例では、同じ生成結果に対して受理の可否が異なる。
+[検査例](../../Tests/OneContext/Consumption.lean) の `dropped` は、同じ宇宙に簡約される適用を両経路で検査する。`index` と `ghostReuse` は実行需要が共にゼロでも論理使用量が異なる。線形引数の未使用は拒否される。
+
+### 消去と実行コストの非干渉性
+
+`applyW` は関数型の照合で得た束縛モードを使用量計算とコード生成で共有する。
+`Mode.live = false` でも引数の型と論理使用量は検査する。[Direct.app](../../Yuta/Kernel/SlotCode.lean) はこの場合、引数のサンクを開かず、空値を渡す。関数型は文脈に依存するため、生成判断の添字には `Scope` を使う。
+
+同じ文脈・スロット配置・関数に対して、消去対象の引数だけを変えた二つの通常適用が生成できるとする。
+[Generates.cost_noninterference](../../Yuta/Kernel/Noninterference.lean) は、生成物から決まる任意のコストが一致することを示す。
+`Execution.erasedCall` では同じ環境での評価が深さ制限ごとに一致し、深さ不足による失敗も一致する。
+
+直接適用では `betaDemand b e = b.live && (free e).headD false` とする。
+型や論理上の使用のために引数が現れても、消去される束縛なら引数の計算を実行用の閉包に残さない。
+結果の所有権の由来が引数そのものなら、生成時に引数の由来だけを参照することがある。
+
+`SameRuntime` は二つの項をそれぞれの文脈で比較する。変数の位置、実行に残る引数・フィールド、
+分岐や直接適用の評価判定が一致すれば、消去される部分の一致は要求しない。
+`SameRuntime.generated` は同じ宣言表とスロット配置で両項から生成できるときに、
+任意の `Native.Ops` で生成結果が一致することを示す。`SameRuntime.build` では生きた位置で一致する改名も許す。
+`SameRuntime.eval` と `SameRuntime.cost` は共通の環境と深さでの評価結果、および生成物から決まるコストについての定理である。
+型検査・生成に要する費用、実機の経過時間は対象に含まない。
+
+直接適用では消去対象の引数も型検査時に代入する。`SameRuntime.erasedBeta` は代入後の両文脈で本体を比較する。
+[反例](../../Tests/OneContext/ErasureBoundary.lean) の `layout` は同じ型の同じ値を返すが、
+型引数によって対の第1成分の計算が残るかが変わる。また `outer` では内側の消去対象にある変数の出現が、
+外側の生きた引数を評価するかどうかに影響する。そのため消去対象だけの変更でも無条件にはコストが一致しない。
+
+### 配置と本体の実行需要
+
+`Stable p q t` は、二つの代入で型に依存する生成上の選択が保たれるための十分条件を与える。
+例えば通常適用では代入後の関数が等しいことを求める。対の構築では型全体の一致は要らない。
+`SameLayout.iff_of_join` により、両方の注釈がΣ型に変換できれば、二つのフィールドの
+`live` がそれぞれ一致することと配置の一致は同値になる。フィールドの実行部分も対応していれば、
+`Emits.layout_iff` により、この条件は対の命令が同一になるために必要かつ十分である。
+
+`Stable.same` は宣言表の整合性、文脈の型の対応、片側の `Admit` から、
+上の十分条件のもとで `SameRuntime` を構成する。`Stable.checked` は消去される引数を変えた
+二つの直接適用について、この結果を検査器の出力に適用する。
+
+本体の検査結果を保持している場合は `betaWithBill` を使える。
+`needsOperand` は本体の先頭スロットの実行需要が正で、かつ `free` に出現するときだけ引数を要求する。
+需要がゼロなら `free` の走査も引数の生成も省く。`Execution.betaWithBill_sound` は
+この生成規則を既存の評価定理に結び付ける。`SameRuntime.betaWithBill_eq` は両方の需要がゼロなら、
+変数の出現の有無が異なっても、対応する本体から同じ実行処理を得ることを示す。
+
+通常の `Direct.redex` には本体の使用量が渡らないため、引き続き `betaDemand` を使う。
+外側の使用量からは束縛変数の成分が落ちている。`withBill` は本体の検査結果を直接使う試験であり、
+通常経路に本体の再検査は追加していない。
+
+### 同時検査の結果から復元できる範囲
+
+`Walk.projections_iff` は項と実行モードを固定したとき、同時に成功した型と使用量の組から、両方の判断を別々に復元できる必要十分条件を与える。型の証拠が存在することと使用量の証拠が存在することが同値ならよい。両方とも空の場合も含む。
+
+[反例](../../Tests/OneContext/Consumption.lean) の `placedTypeLost` では、直接代入で未束縛の大域名を含む引数が消え、展開後の項には型が付く。検査器は元の引数を調べるので、実行処理の生成の有無によらず拒否する。`usageLost` では逆に、使用量が成立しても型の証拠を持つ検査結果は作れない。
+したがって、すべての項で `Types` と `Admit` を同時成功の射影として定義すると意味が変わる。前提の探索、型変換、失敗の証明は引き続き検査器が担う。
+
+六つの名前は判断の略記である。`useApp`、`useRedex`、`useSplit` が要求する型の証拠も同じ導出の子になる。
+[宣言表の拡張](../../Yuta/Kernel/Tables.lean) の `Larger.transport` はこの子にも帰納法の仮定を使い、六つの判断を一度に移す。既存の宣言の検索結果と複製条件が保存されればよく、表全体の `Known` や `Tidy` は要らない。
+片側の性質には [Derivation.rec の特殊化](../../Yuta/Kernel/Induction.lean) を使う。
+
+[Judgment](../../Yuta/Kernel/Terms.lean) は、原式 `t` について型と使用量のどの条件を求めるかを引数に取る。
+型は本体を代入した `S.at_ t` について、使用量は元の名前を含む `t` について述べる。
+[検査器](../../Yuta/Kernel/Walk.lean) の `Issued.derivation` は両方を要求し、`TermOK` はさらに予算を要求する。
+予算は文脈全体で検査することもあるため、部分式の導出から独立させている。
+
+`Admit.preservation` は `Admit.induct` で項・引数列・分岐列を同時にたどり、各規則で代入後の型の前提を取り出す。
+例えば `(λx. e) a` の型を調べるとき、既に `a` が消えていることがある。
+元の適用規則には引数の型と使用量が残るので、`Scope.put` で本体へ進み、`Pays.put` で引数の使用量を配分できる。
+三つの結論はそれぞれ必要な仮定だけを取る。
+
+- `Admit.move` は `Moved` が与える型と複製の印を保存する代入で、名前の使用量を等しく保つ。
+  `Judgment.move` は既存の `Yuta.Typing.substitution` を使って結果型を移し、`Copyable.sub` で展開後の項の複製可能性を保つ。`Gives` は印を要求されたときにこの性質を使う。
+- `Admit.shown` は文脈の各名前に証拠があるとき、展開後の項の複製の根拠を与える。
+- `Admit.pays` は使用量を移す線形写像 `F` と上限の仮定から、展開後の使用量が `F u` 以下になることを示す。
+  `Judgment.place` は後二つを同時に取り出す。展開で引数が消えるため、一般には等号を要求できない。
+
+### 同時導出と片側だけの問い合わせ
+
+[M1 の証明](m1-unified.md) の `Joint.project` は同時導出から型と使用量の両方を取り出し、`fuse` は両方の証明から同時導出を組み立てる。
+現行の `Walk.joint_iff` は同じ往復を、検査済みの `w` に対して行う。
+推論型が指定型と変換可能で、指定したモードの使用量がちょうど `u` になることと、`Types` と `Admit` がともに成り立つことは同値である。
+M1 は二つの文脈で同一の構文をたどった。現行では代入により構文が変わるので、`Admit` の元の項と `Types` の展開済みの項を区別する。
+
+`Good.judgment_iff` は成功した検査結果から任意の論理条件を読み取れることを示す。条件をすべて決定できるという主張は含まない。
+失敗を常に偽と読む場合、すべての `Walk` について正確に答えられる必要十分条件は、求める条件が `Fine` を含意することである。
+`Fine` は何らかの型と、いずれかのモードでの使用量の存在を要求する。
+`Walk.typeGiven` は既知の使用量の証明を、`Walk.useGiven` は既知の型の証明を使って、この条件を満たす。
+
+[反例と非存在定理](../../Tests/OneContext/Consumption.lean) の `noExactProjections` は、
+空文脈の生きた項でも、任意の関係 `J t A u` から型または使用量を存在量化して元の二判断を両方とも完全に復元することはできないと示す。
+例えば同じ複製可能な関数型でも、線形引数を返す関数は受理され、その引数を捨てる定数関数は拒否される。
+このため受理された項では導出を共有し、片側だけの前提も扱う証明には元の二判断を残す。
+
+### 論理上の複製と実行時の複製
+
+`Copyable d free A` は型 `A` の値を複製できるという性質である。
+`Good.copyable_iff` により、変換可能な別の結果型を選んでも判定は変わらない。
+一方、どの使用を許すかは束縛の `weight`、実際にどう数えたかは導出の使用量で表す。
+どちらも第 0 成分が論理上の使用、第 1 成分が実行に残る使用である。
+
+| 束縛 | 論理上の上限 | 実行時の上限 | 型に対する `Asks` |
+|---|---|---|---|
+| `linear` | 1 | 1 | 追加条件なし |
+| `erased` | 1 | 0 | 追加条件なし |
+| `ghostReuse` | 複数 | 0 | `Copyable` |
+| `reuse` | 複数 | 複数 | `Copyable` |
+
+[複製と消費の証明](../../Yuta/Kernel/Consumption.lean) では、`Asks.iff_channels` が各成分の許容使用量から型への要求を特徴づける。
+`Reusable.iff_channels` は、捕捉した名前を使う成分では、その名前を何度でも使えることが必要十分だと示す。
+`Issued.copyChannels` は繰り返し呼べる関数について、引数を複数回使ったときの型の条件と、捕捉値の使用条件を型検査の結果から取り出す。
+
+例えば消去される使用と実行に残る使用を一回ずつ足すと、使用量は `(many, once)` になる。
+`runtimeMany` により逆の `(once, many)` は生じない。`many` は使用量の区分であり、物理的な箱を複製した回数を表さない。
 
 ## 証明したこと
 
@@ -11,7 +278,11 @@
 |---|---|---|
 | 複製の証拠は、代入と簡約で保たれる | `moveShown`、`multiShown` | Evidence |
 | 穴を埋めること、弱化、代入は1つの定理で、受理と使用量を保つ | `Admit.move` | Rules |
-| 本体を展開した項の使用量は、名前のまま数えた使用量を超えない | `Admit.pays` | Paying |
+| 代入・複製の根拠・使用量の上限を同じ帰納法で保存する | `Admit.preservation` | Rules |
+| 本体を展開した項の使用量は、名前のまま数えた使用量を超えない | `Admit.pays` | Rules |
+| 検査成功時の任意の条件と拒否を含む場合の必要十分条件 | `Good.judgment_iff`、`Walk.exact_iff` | Walk |
+| 型と使用量を同時に取り出す向きと組み立てる向き | `Walk.joint_iff` | Walk |
+| 型と使用量を同時に持つ導出と、使用量条件を満たす検査成功は同値 | `WalkWith.Checked.resolve_iff` | Walk |
 | 受理された項は、本体を入れて何回簡約しても、型、複製の証拠、使用量の上限を保つ | `Built.safe` | Module |
 | 穴を埋めた後、後の項目と項に再検査は要らない | `Built.fill`、`TermOK.fill` | Module |
 | 穴のない部品では、項は型に合う値まで計算でき、空の型の項はない | `Built.canonical`、`Built.consistent` | Module |
@@ -25,7 +296,7 @@
 `runs` の前提は、穴の残っていない部品 `d` と、`d` の検査器が項を受理したことだけである。上限が十分大きいときの定理で、固定の `2^40` で足りることは示していない。
 
 `Extends.term` には、足した項目のモードが使用0回を許すという条件がある。必ず1回使う変数を足して使わなければ、受理できないからである。
-部品を並べてから穴を埋めれば接続になる。データの表が違う部品は、先に表を合わせる。次の定理は [Tables.lean](../../Yuta/Kernel/OneContext/Tables.lean) にある。
+部品を並べてから穴を埋めれば接続になる。データの表が違う部品は、先に表を合わせる。次の定理は [Tables.lean](../../Yuta/Kernel/Tables.lean) にある。
 
 | 主張 | 定理 |
 |---|---|
@@ -33,6 +304,105 @@
 | 同じ名前の宣言が等しい2つの表は、1つにまとめられる | `union` |
 | 部品を並べて穴を埋めた列は受理される。検査するのは、埋める項の型が穴の型に合うことだけ | `linkAll` |
 | 部品で受理された項は、接続した後も受理される | `Linked.term` |
+
+## 検査結果を別の文脈で使う
+
+[Names.lean](../../Yuta/Kernel/Names.lean) の `Extends D r S S'` を使う。
+`Follows` が型と複製の証拠を保つ代入を与え、`Wide` が名前とモードの対応を与える。
+`Extends.substitution` は文脈の間に一つの型付き代入 σ を与える。
+移動先で名前を付け替えてから展開した項は、元の展開結果に σ を適用した項に等しい。
+この等式を変数に適用し、移動先に穴がないことを使うと `Linked.values` が得られる。
+`Extends.reuse` は同じ σ で型を移し、名前の使用量は `r.pull` で移す。
+追加の名前の使用量は 0 になる。
+
+[CodeTransport.lean](../../Yuta/Kernel/CodeTransport.lean) の
+`Extends.issuedSubstitution` は、移動前後の発行済み導出すべてに同じ σ を使えることを示す。
+移動先の推論型と代入後の型は共通の項に簡約でき、使用量と生成結果は名前の対応に従う。
+実行計画の対応は `Issued.Transports.fragment` から得られる。
+
+[Tables.lean](../../Yuta/Kernel/Tables.lean) の `Linked.compose` は
+一段目の出力宣言列を二段目の入力とする。最終モジュールをそのまま保持し、
+`Extends.trans` で文脈の対応を合成する。`Linked.compose_usage` は
+合成したリンクで一度に使用量を移しても、順に二度移しても同じことを示す。
+
+`linkSuffix` は新しい順に並んだ宣言列を、検査済みの境界に近い古い宣言から処理する。
+各宣言は補充リストの同じ位置に対応し、穴に対して補充が指定されたときだけ実装を検査する。
+指定のない穴は開いたまま残り、定義済みの宣言に対する指定と余分な指定は無視する。
+
+| 入口 | 穴に与えるもの | 既存の宣言 |
+|---|---|---|
+| `linkAll` | 接続先の宣言番号 | 位置が変わらない証明を使い、宣言と実行情報をそのまま保持 |
+| `Linked.resume` | 接続先の宣言番号 | 検査済みの境界から名前を付け替えて移送 |
+| `Linked.revise` | 接続先の文脈で書いた式 | `Linked.resume` と同じ移送 |
+
+| 場面 | 再利用の範囲 |
+|---|---|
+| 部分式 | 同じ文脈とキーでは `DAG.cached` が `walk` の結果全体を保存する。異なる文脈では `Extends.bill` が、指定した生存フラグで成功した使用量を移す。 |
+| モジュール | `Linked.resume` は検査済みの境界から結合を続ける。`linkAll` は空の境界から始める場合。表を広げる場合は先に `CheckedTerm.grow` を使える。 |
+| 実装変更 | `Module.install` は穴を残したまま検査した後続の列を使う。新しい宣言を受理できることと、同じ名前のまま指定した列を構成できることが同値になる。 |
+
+項全体では、元の検査が成功し、`Extends` が成立する場合に限って、
+追加の全ての名前が 0 回の使用を許すことが再受理の必要十分条件になる。
+`Extends.recheck` は新しい文脈のモード列を走査してこの条件を判定する。
+`Extends.recheck_eq` は受理の判定が `termR` に一致することを示す。
+推論型の構文、使用量の内部表現、生成した命令の一致までは主張しない。
+
+[Reuse.lean](../../Tests/OneContext/Reuse.lean) には、同じカウンターの利用側を
+2 状態と 4 状態の実装に接続する例がある。逆に、期待する型が穴を参照すると、
+本体の使用量が全て 0 でも穴を埋めた後に不受理から受理に変わり得る。
+任意の編集を使用量だけで判別することはできない。
+`Env.revise` は引き続き、最初の変更以降を検査し直す。
+
+## 検査済みの判断が必要とする文脈
+
+例として `A : U, B : U, x : A, y : B ⊢ x : A` を考える。
+項が読むのは x だけで、x の型を読むと A も必要になる。y を残さなければ
+y の型にしか現れない B も省ける。縮小した判断は `A : U, x : A ⊢ x : A`。
+元の添字 1 と 3 は、それぞれ 0 と 1 に変わる。
+
+前提を選ぶときは項と期待型の両方を見る。従来の `Surface.free` を
+[Yuta.Metatheory.footprint](../../Yuta/Kernel/Support.lean) に移し、同じビット集合を使う。
+型注釈や、すぐに適用するラムダの引数も検査の対象になる。
+`Types` と `Admit` は Prop なので、実行時には証明をパターン照合できない。
+参照位置は証明の添字である式から計算し、その位置の前提だけで足りることを
+既存の代入と名前変更の帰納法で証明した。通常の検査にはこの計算を追加しない。
+
+- [文脈間の写像](../../Yuta/Kernel/ContextMap.lean) の `ImageAt J s g h i` は、
+  文脈 `g` の位置 `i` に束縛があれば、その代入像が `h` で代入後の型を持つという条件。
+  `Ren.images` は変数規則からこの条件を導く。`Ren.shift` による改名から弱化を得て、
+  弱化と変数規則から `ImageAt.bind` により依存する束縛の下へ写像を延長する。
+  ここまでの証明は判断 `J` に共通である。
+- [型を保つ代入](../../Yuta/Kernel/TypingSubstitution.lean) の `Yuta.Typing.substitutionOn` は、
+  項の自由変数上だけで `ImageAt` を要求する。すべての位置に適用すると `substitution` を得る。
+- [依存文脈](../../Yuta/Kernel/ContextStrengthening.lean) では
+  `shrinkCtx` は新しい束縛から順に、残す束縛の型の参照位置だけを次の要求に加える。
+  `strengthen` は文脈の整合性、項の型付け、期待型の型付けを保存する。
+  `shrink_min` は根を含み、書かれた束縛型の参照について閉じた任意の選択と
+  比べて要素数が最小であることを示す。変換で型を書き換えてから選び直す場合は含まない。
+- [名前と使用量](../../Yuta/Kernel/ScopeStrengthening.lean) では
+  `selectNames_ok` が保持位置とビットの一致を示す。`TermOK.select` は
+  項と期待型の名前を振り直し、使用量を同じ逆写像で移す。
+  `CheckedTerm.select` と `Known.select` を使えば、残す名前の検査済みセルも引き継げる。
+  使用量が 0 の名前でも期待型が参照すれば残る。元の判断の受理が前提なので、
+  不使用の線形変数を消して不受理を受理に変える規則には使えない。
+
+必要な位置の集合は `dependencies_iff` で特徴づけられる。`dependencies_sublist` は、
+元の添字の順序を保ち、同じ位置を二度数えないことを保証する。この二つの性質から
+`shrink_min` の個数の下界が従う。項と期待型の要求を別々に閉じても、
+`dependencies_union` により、まとめて閉じたときと同じ位置が残る。
+[検査済みの文脈の射影](../../Yuta/Kernel/Dependencies.lean) は位置と型付き文脈の両方を返す。
+`projection_eq` の等式でコンパイル時に一回の走査に置き換える。
+
+定義を持つ名前は `S.sub` で展開されるため、`S.names` と `S.ctx` は添字が異なる。
+`CheckedTerm.select` は元の解釈と `S.ctx` を保つ。`CheckedTerm.strengthen` は
+同じ検査証拠から `S.at_` を施した項と期待型について、縮小後の `Types` を導く。
+両方を同時に縮めた一つの `Known` や、任意のモジュール編集の再利用判定は未導出。
+
+所有権については [ScopeProjection](../../research/ExecutionCommon/ScopeProjection.lean)
+を参照。検査時に省ける名前の集合だけから解放先は決まらない。
+
+`lake build Tests.OneContext.Strengthening` で、途中の束縛の除去、束縛の深さ、
+期待型だけが使う名前、縮小前後の線形使用の受理と拒否を検査する。
 
 ## 証明のために決めた規則
 
@@ -143,7 +513,7 @@ Codegen だけが約3秒遅い。核の検査の時間は両方とも約15秒で
 - `yuta` が import する Lean の行数は 31,206 から 33,837 に増えた。UK3 と Parameters の規則を、まだ評価と型の読み取りに使っている。
 - 循環の理由を伝えるメッセージのために、隠した型を含むかの判定が1か所残る。合否には使わない。
 
-**受理する項と実行する項。** 同じ1つの項である。変換の最後の段 `Kernel.entry` が、名前で書いた項を核の項にする。検査器はそれを受理し、`yuta run` は受理した項と受理した項目をそのまま計算する(`Machine.load`)。定義は、展開せずに環境の値として渡す。
+**受理する項と実行する項。** 同じ1つの項である。変換の最後の段 `Kernel.entry` が、名前で書いた項を核の項にする。検査器はそれを受理し、`yuta run` は受理した項と受理した項目をそのまま計算する（全宣言に本体があれば `Kernel.directAt`、未定義の宣言が残れば `Kernel.normalize`）。定義は、展開せずに環境の値として渡す。
 `entry` は、項の形についての1つの全域関数 `write` で、名前が何を表すか(`look`)と、族がどの型引数を取るか(`needs`)だけを受け取る。
 
 変換が最初から核の項を作れば `entry` は要らない。調べたところ、`Yuta/Surface/` の約250か所が、型の実例ごとに別の `data` があることを前提にしていたので、今回は書き直していない。

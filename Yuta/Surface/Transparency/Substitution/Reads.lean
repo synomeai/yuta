@@ -100,8 +100,8 @@ theorem fillEdit {R : Syn → Syn → Prop} {x y : Syn} (site : R x y)
 end Surface.Syn
 
 namespace Surface.Reread.Judgement
-variable {D : Language} {Φ Φ₀ : Facts} {Γ Γ₀ : Context} {R : Syn → Syn → Prop}
-    {e e' : Syn} {t A : UK2.Expr}
+variable {D : Language} {Φ Φ₀ : Equations} {Γ Γ₀ : Context} {R : Syn → Syn → Prop}
+    {e e' : Syn} {t A : Yuta.Term.Expr}
 
 private theorem Arm.edit {alts alts' Δ}
     (h : Arm D Φ t A alts Δ e) (ed : Syn.Arms R alts alts') :

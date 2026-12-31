@@ -2,8 +2,8 @@ import Yuta.Surface.EquationStep
 import Tests.SourceProof.Values
 
 namespace Surface.Reread.EquationStep
-open UK2 UK3
-open OneContext.Many (erase)
+open Yuta.Term Yuta.Metatheory
+open Yuta.Admission.Many (erase)
 /-- The source-side pattern step. marksOf and marked? must rule out a
 data constructor with the same mapped family as equality. -/
 theorem chooseRefl {s M all K w t k ix p body rest}

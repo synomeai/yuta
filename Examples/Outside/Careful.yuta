@@ -1,6 +1,6 @@
 // A tool that writes a file, and what it promises whatever the outside chooses. What the
 // output is and what the numbers mean is not for the tool to say: whoever uses it
-// writes `Library Wanted` first, with `makes`, `code`, `kept` and `unsure`, and the law
+// writes `Spec Wanted` first, with `makes`, `code`, `kept` and `unsure`, and the law
 // `apart`: without it `Promises` is refused, since equal numbers would say nothing.
 Spec Careful {
   use Word; use Bytes; use System; use World; use Wanted;
@@ -62,7 +62,7 @@ Spec Careful {
   law ends(m: Moment, arg: Bytes, old: Bytes, p: Pieces, h: Good(m, arg, old)): (n: Steps, stops(play(n, m, p)) == 1);
 }
 // Any number of steps. This holds for every tool that keeps the laws.
-Library Promises {
+Spec Promises {
   use Word; use Bytes; use System; use World; use Wanted; use Careful;
   law always(arg: Bytes, old: Bytes, cs: Choices): Good(run(begin(arg, old), cs), arg, old) {
     match cs { Now => starts(arg, old); Then(r, c) => keeps(run(begin(arg, old), r), arg, old, c, always(arg, old, r)); }

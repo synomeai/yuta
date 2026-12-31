@@ -1,6 +1,6 @@
 import research.Closure.Layer
 namespace Yuta.Closure
-open UK2 UK3
+open Yuta.Term Yuta.Metatheory
 
 /-- Height of a derivation tree, never an evaluation parameter. -/
 def stage : Nat → Family

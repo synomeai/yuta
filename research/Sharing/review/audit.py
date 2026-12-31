@@ -10,8 +10,8 @@ def run(root,path):
     return out
 assert run('../MN',here/'Audit.lean')==run('.',here/'Audit.lean')
 p=w/'SharingAudit.lean'
-p.write_text('import Yuta.Kernel.Parameters.Decide\n'+''.join(
-    '#print axioms UK2.Shared.'+n+'_eq\n' for n in
+p.write_text('import Yuta.Kernel.Decide\n'+''.join(
+    '#print axioms Yuta.Term.Shared.'+n+'_eq\n' for n in
     'eval run normal equal vars shift liftFast substFast choose comparison nf same'.split()))
 run('.',p)
 run('.','Tests/Sharing.lean')

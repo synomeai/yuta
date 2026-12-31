@@ -11,9 +11,9 @@ is visible under its binder. For a random accepted `Γ ⊢ t : A`:
 * what is accepted when a redex hides its term is accepted when it shows it;
 * a normal form without marks is accepted by the checker without marks. -/
 namespace ContextSearch
-open UK2 (Expr E lift subst mapVars apps Ctx Binder Field Row Family compute lin)
-open UK2.Expr
-open Param (Decl Table)
+open Yuta.Term (Expr E lift subst mapVars apps Ctx Binder Field Row Family compute lin)
+open Yuta.Term.Expr
+open Yuta.Typing (Decl Table)
 open OneContextTrial
 open ParameterSearch (G pick oneOf chance reuse ghost erased N z s par calls)
 open YutaUsage (Mode Calls Fits)
@@ -32,7 +32,7 @@ def base : Table := ([⟨"N",0,some [],[],[⟨[],[]⟩,⟨[.child lin []],[]⟩]
   ⟨"=",2,some [],[univ 0,.var 0,.var 1],[⟨[par (univ 0),par (.var 0)],[.var 1,.var 0,.var 0]⟩]⟩] : List Decl).foldl
     (fun d f => match accept d {} f with | .ok _ => f::d | .error m => dbgTrace s!"{f.name}: {m}" fun _ => d) []
 
-def nm (g : Tel) (t : Expr) : G Expr := match UK2.computeAt 300 (view g t) with | .ok t => pure t | _ => failure
+def nm (g : Tel) (t : Expr) : G Expr := match Yuta.Term.computeAt 300 (view g t) with | .ok t => pure t | _ => failure
 def types (g : Tel) : List (Expr × Expr) := g.zipIdx.map fun (e,i) => (.var i,lift (i+1) (unmark e.binding.ty).2)
 def bind (b : Binder) (g : Tel) : Tel := {binding := b}::g
 
@@ -96,12 +96,12 @@ partial def genElim (d : Table) (g : Tel) (goal : Expr) (n : Nat) : G Expr := do
     | i+1,.pi c b a t => .lam c b a (lams i t)
     | _,t => t
   let wrap := fun (c : Calls) (t : Expr) => ((f.shape.indices.take f.params).zipIdx.foldr (fun (a,i) t => .lam c .index (subst (ps.take i).reverse a) (lift 1 t)) t)
-  let m := wrap .many (lams (ix.length-f.params+1) (subst ps.reverse (Param.motiveTy k f 0)))
+  let m := wrap .many (lams (ix.length-f.params+1) (subst ps.reverse (Yuta.Typing.motiveTy k f 0)))
   let mut routes := []
   let mut arms := []
   for (r,j) in f.shape.rows.zipIdx do
     let bits ← r.fields.mapM fun | .child .. => (do chance 50 : G Bool) | _ => pure false
-    let .ok sc := Param.branchScope f.params k ps r bits m | failure
+    let .ok sc := Yuta.Typing.branchScope f.params k ps r bits m | failure
     let h := sc.ctx.map (fun b => ({binding := b} : Ent)) ++ g
     let arm ← gen d h (sc.goal k j r m) (n-1)
     routes := routes ++ [bits]
@@ -173,7 +173,7 @@ def genDecl (d : Table) (i : Nat) : G Decl := do
       let depth := g.length - n
       let f ← if ← chance 20 then
           let xs ← ix.mapM fun a => gen d g (lift depth a) 1
-          pure (Field.child (← oneOf [lin,reuse,.index]) (Param.paramVars n depth ++ xs))
+          pure (Field.child (← oneOf [lin,reuse,.index]) (Yuta.Typing.paramVars n depth ++ xs))
         else if ← chance 10 then pure (.stored ⟨← oneOf [lin,.index],← genPoly d g 1⟩)
         else do
           let a ← genTy d g 1
@@ -181,14 +181,14 @@ def genDecl (d : Table) (i : Nat) : G Decl := do
       fs := fs ++ [f]
       g := bind (f.binding s!"F{i}") g
     let depth := g.length - n
-    rows := rows ++ [⟨fs,Param.paramVars n depth ++ (← ix.mapM fun a => gen d g (lift depth a) 1)⟩]
+    rows := rows ++ [⟨fs,Yuta.Typing.paramVars n depth ++ (← ix.mapM fun a => gen d g (lift depth a) 1)⟩]
   let share ← if ← chance 65 then some <$> (List.range n).filterM fun _ => (chance 40 : G Bool) else pure none
   return ⟨s!"F{i}",n,share,⟨ps++ix,rows⟩⟩
 
 /-- One step at any place. -/
 partial def reducts (t : Expr) : List Expr :=
   let many := fun (xs : List Expr) => (List.range xs.length).flatMap fun i => (reducts xs[i]!).map fun x => xs.set i x
-  (UK2.step t).toList ++ match t with
+  (Yuta.Term.step t).toList ++ match t with
   | .pi k b a t => (reducts a).map (.pi k b · t) ++ (reducts t).map (.pi k b a ·)
   | .lam k b a t => (reducts a).map (.lam k b · t) ++ (reducts t).map (.lam k b a ·)
   | .app f x => (reducts f).map (.app · x) ++ (reducts x).map (.app f ·)
@@ -218,7 +218,7 @@ def isLet (t : Expr) : Bool := t matches .app (.lam ..) _
 def judge (d : Table) (slip : Slip) (g : Tel) (t a : Expr) (live := true) : E Got := do
   let p ← infer d (o slip) live g t
   let (a,_) ← sort d (o slip) g a
-  UK2.same p.ty a
+  Yuta.Term.same p.ty a
   if live then for (e,i) in g.zipIdx do
     unless Fits e.binding.mode (p.use i) do throw "budget"
   return p
@@ -299,7 +299,7 @@ def attempt (slip : Slip) : G (Stats × Option String) := do
     let say := fun (why : String) (u : Expr) => some s!"[{why}]\nΓ (newest first)\n{showTel fit}\nt = {repr t}\n: {repr a}\nover {(d.take (d.length-base.length)).map fun f => s!"{f.name} {f.params} {repr f.share} {repr f.shape.indices} {f.shape.rows.map fun r => (r.fields.map fun | .stored b => s!"{repr b}" | .child m xs => s!"child {repr m} {repr xs}", repr r.result)}"}\nbecomes\n{repr u}"
     if let .ok q := infer d {slip,lets := false} true fit t then
       st := {st with plain := st.plain+1}
-      if let .error m := (do UK2.same q.ty p.ty; if (List.range fit.length).any fun i => (p.use i).get 0 != (q.use i).get 0 || (p.use i).get 1 != (q.use i).get 1 then throw "demand" : E Unit) then
+      if let .error m := (do Yuta.Term.same q.ty p.ty; if (List.range fit.length).any fun i => (p.use i).get 0 != (q.use i).get 0 || (p.use i).get 1 != (q.use i).get 1 then throw "demand" : E Unit) then
         return ({st with bad := st.bad+1},say s!"hidden redex: {m.take 200}" t)
     let rs := reducts t
     for _ in List.range (min 6 rs.length) do
@@ -340,12 +340,12 @@ def attempt (slip : Slip) : G (Stats × Option String) := do
       if let .error m := judge d slip h u c then
         return ({st with bad := st.bad+1},(say s!"filling: {m.take 200}" u).map (· ++ s!"\nwith {repr x}"))
     if h.isEmpty then
-      if let .ok v := UK2.computeAt 2000 u then
+      if let .ok v := Yuta.Term.computeAt 2000 u then
         unless marks d v || marks d c do
           st := {st with bare := st.bare+1}
-          match Param.infer d UK2.limit true [] v with
+          match Yuta.Typing.infer d Yuta.Term.limit true [] v with
           | .error m => return ({st with bad := st.bad+1},say s!"without marks: {m}" v)
-          | .ok q => if let .error m := UK2.same q.ty c then return ({st with bad := st.bad+1},say s!"without marks: {m.take 200}" v)
+          | .ok q => if let .error m := Yuta.Term.same q.ty c then return ({st with bad := st.bad+1},say s!"without marks: {m.take 200}" v)
   return (st,none)
 
 def main (args : List String) : IO UInt32 := do

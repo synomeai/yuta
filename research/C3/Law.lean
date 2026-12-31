@@ -3,17 +3,17 @@ import research.C3.Contracts
 /-! A mixed law can return data. Keep its data projection; only an equation
 field may be ignored in the relation, after the kernel has accepted the law. -/
 namespace Yuta.Computation.Mixed
-open Surface Reread UK3
-open UK2 hiding Val
+open Surface Reread Yuta.Metatheory
+open Yuta.Term hiding Val
 open Meaning (Val evalAt applyAt)
-open OneContext.Moves (Ev Even)
-open OneContext.Many (eraseJoin)
+open Yuta.Admission.Moves (Ev Even)
+open Yuta.Admission.Many (eraseJoin)
 
-variable {s : Param.Sig} {M : Marks} {a : List Module}
+variable {s : Yuta.Typing.Sig} {M : Marks} {a : List Surface.Spec}
 
 /-- In a pair of data and equality, only the data field remains to be proved. -/
 theorem pair_iff {A k m X B S x y v} (eq : Ev A (.sigma k m X B))
-    (h : Proofs s M (UK2.subst [x] B)) (K) :
+    (h : Proofs s M (Yuta.Term.subst [x] B)) (K) :
     At s M a K (.pair v .proof) (.pack S x y) A ↔ At s M a K v x X := by
   constructor
   · intro paired
@@ -31,26 +31,26 @@ theorem fourth {i j l o u v w z A B C D S h t}
     (eq : Ev t (.lam i u A (.lam j v B (.lam l w C (.lam o z D (.pack S (.var 0) h))))))
     (x y e n : Expr) : ∃ T g, Ev (four t x y e n) (.pack T n g) := by
   have a := ((eq.app (.refl x)).trans .beta)
-  simp only [UK2.subst,mapVars] at a
+  simp only [Yuta.Term.subst,mapVars] at a
   have b := ((a.app (.refl y)).trans .beta)
-  simp only [UK2.subst,mapVars] at b
+  simp only [Yuta.Term.subst,mapVars] at b
   have c := ((b.app (.refl e)).trans .beta)
-  simp only [UK2.subst,mapVars] at c
+  simp only [Yuta.Term.subst,mapVars] at c
   have d := ((c.app (.refl n)).trans .beta)
-  simp [UK2.subst,mapVars,lift_zero] at d
+  simp [Yuta.Term.subst,mapVars,lift_zero] at d
   exact ⟨_,_,d⟩
 
 def peel (A x : Expr) : Expr :=
   match A with
-  | .pi _ _ _ B => UK2.subst [x] B
+  | .pi _ _ _ B => Yuta.Term.subst [x] B
   | _ => .univ 0
 
 def output (A x y e n : Expr) :=
   peel (peel (peel (peel A x) y) e) n
 
-def Shape (s : Param.Sig) (M : Marks) (t A X : Expr) :=
+def Shape (s : Yuta.Typing.Sig) (M : Marks) (t A X : Expr) :=
   ∀ x y e n, ∃ T g k m B, Ev (four t x y e n) (.pack T n g) ∧
-    Ev (output A x y e n) (.sigma k m X B) ∧ Proofs s M (UK2.subst [n] B)
+    Ev (output A x y e n) (.sigma k m X B) ∧ Proofs s M (Yuta.Term.subst [n] B)
 
 /-- Check the type in the same open context as the body. -/
 theorem shape {i j l o u v w z A B C D S h t k m key E xs i₁ j₁ l₁ o₁ u₁ v₁ w₁ z₁ A₁ B₁ C₁}
@@ -60,7 +60,7 @@ theorem shape {i j l o u v w z A B C D S h t k m key E xs i₁ j₁ l₁ o₁ u�
       (.pi o₁ z₁ (.fam key []) (.sigma k m (.fam key []) (.fam E xs)))))) (.fam key []) := by
   intro x y e n
   obtain ⟨T,g,ev⟩ := fourth eq x y e n
-  simp only [output,peel,UK2.subst,mapVars,List.map_nil]
+  simp only [output,peel,Yuta.Term.subst,mapVars,List.map_nil]
   refine ⟨T,g,k,m,_,ev,.refl _,?_⟩
   rw [mapVars]
   exact .eq (.refl _) mark
@@ -69,7 +69,7 @@ theorem shape {i j l o u v w z A B C D S h t k m key E xs i₁ j₁ l₁ o₁ u�
 
 /-- A checked law returns its fourth input and an equality witness.
 The proof quantifies over inputs, including values never used by the tests. -/
-def Preserves (w : World) (full : List Module) (key : String) :=
+def Preserves (w : World) (full : List Surface.Spec) (key : String) :=
   let d := w.env.kernel
   let t := Expr.global key
   ∃ entry : FnEntry, ∃ f : FnInfo, w.fns.lookup key = some entry ∧
@@ -94,7 +94,7 @@ private theorem pick {p q r t} (c : Val) :
     · exact ⟨t,by simp [Meaning.choose,List.findSome?_cons,Meaning.fits,eq]⟩
   | _ => exact ⟨t,rfl⟩
 
-def dataProof (full : List Module) (v : Val) : Option (Shown
+def dataProof (full : List Surface.Spec) (v : Val) : Option (Shown
     (∀ a b c n, Meaning.Comp.gives (applyAt full · v [a,b,c,n]) (.pair n .proof))) :=
   match v with
   | .fn _ [] [p,q,r,s] (.tuple _ (.mk _ _ _ (some (.name _ n [])))
@@ -131,7 +131,7 @@ def kernelProof (w : World) (t A : Expr) (ok : w.env.kernel.accepts t A = true) 
         exact ⟨_,shape red mark⟩⟩
   | _,_ => none
 
-def mixed? (w : World) (full : List Module) : Option (Shown (Preserves w full "M.some")) := do
+def mixed? (w : World) (full : List Surface.Spec) : Option (Shown (Preserves w full "M.some")) := do
   match h : w.fns.lookup "M.some" with
   | none => none
   | some entry =>

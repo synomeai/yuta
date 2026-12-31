@@ -3,7 +3,7 @@ import Yuta.Surface.Terms
 /-! Small closed values, to look for an input where a law is false. A law that
 survives is not proved by this; one that fails has a counterexample. -/
 namespace Surface
-open UK2 UK2.Expr
+open Yuta.Term Yuta.Term.Expr
 
 /-- How many values of one type are listed. A value left out can only hide a
 counterexample. -/
@@ -45,7 +45,7 @@ mutual
 other. Functions are not listed. A field that the index names is read off it, so
 it is as large as it is there: a proof about a value is no deeper than one about
 another. -/
-partial def valuesIn (d : UK2.Env) (n : Nat) (a : Expr) : Tries (List Expr) := do
+partial def valuesIn (d : Yuta.Term.Env) (n : Nat) (a : Expr) : Tries (List Expr) := do
   match n,← tried a with
   | n+1,.ok (.fam k ix) => match d.families.lookup k with
     | none => return []
@@ -69,7 +69,7 @@ partial def valuesIn (d : UK2.Env) (n : Nat) (a : Expr) : Tries (List Expr) := d
 
 /-- Every field varies, also when not every combination is listed, but for the
 ones in `known`, by their variables under all of the fields. -/
-partial def fieldsIn (d : UK2.Env) (n : Nat) (k : String) (known : List (Nat × Expr)) : List Field → List (List Expr) → Tries (List (List Expr))
+partial def fieldsIn (d : Yuta.Term.Env) (n : Nat) (k : String) (known : List (Nat × Expr)) : List Field → List (List Expr) → Tries (List (List Expr))
   | [],done => return done
   | f::fs,done => do
     if let some x := known.lookup fs.length then return ← fieldsIn d n k known fs (done.map (x :: ·))
@@ -77,7 +77,7 @@ partial def fieldsIn (d : UK2.Env) (n : Nat) (k : String) (known : List (Nat × 
     fieldsIn d n k known fs (next.take (4 * few))
 end
 
-def valuesOf (d : UK2.Env) (n : Nat) (a : Expr) : List Expr := ((valuesIn d n a).run allTries).1
+def valuesOf (d : Yuta.Term.Env) (n : Nat) (a : Expr) : List Expr := ((valuesIn d n a).run allTries).1
 
 /-- Whether a normal term is a value all the way down, with nothing unknown. -/
 partial def isValue : Expr → Bool
@@ -86,7 +86,7 @@ partial def isValue : Expr → Bool
   | _ => false
 
 /-- Whether a closed proposition holds, where that can be computed. -/
-partial def holds (d : UK2.Env) (n : Nat) (p : Expr) : Tries (Option Bool) := do
+partial def holds (d : Yuta.Term.Env) (n : Nat) (p : Expr) : Tries (Option Bool) := do
   match ← tried p with
   | .ok (.fam k ix) =>
     if !isEq k then return if (← valuesIn d n (.fam k ix)).isEmpty then none else some true
@@ -176,7 +176,9 @@ def counterexample (w : World) (laws : List String) : Option (Option (String × 
   for (k,e) in w.fns do
     let .done f := e.state | continue
     unless k == f.key && f.law && laws.contains k do continue
-    let some xs := refute w f | continue
+    -- A filler can wrap a visible value in one hidden state constructor.
+    -- Keep the shallow witness when possible, then allow that extra layer.
+    let some (depth,xs) := [3,4].findSome? fun n => (refute w f n).map (n,·) | continue
     let h := apps (.global k) xs
     let mut p := expand w.defs f.ty
     for x in xs do
@@ -184,7 +186,7 @@ def counterexample (w : World) (laws : List String) : Option (Option (String × 
       p := subst [x] t
     -- An index-only proof need not be an executable argument.
     unless (w.env.constant "#application" .index p h).isOk do continue
-    let some (term,eq) := negative w 3 h p | continue
+    let some (term,eq) := negative w depth h p | continue
     unless term == h || (w.env.constant "#equation" .index eq term).isOk do continue
     if impossible w term eq then
       let input := ", ".intercalate ((f.names.zip xs).map fun (n,x) => s!"{n} = {w.print [] x}")

@@ -19,7 +19,7 @@
 
 証明前の[有限探索](search3.py)では、2状態、構成子1→2→3、全27通りのコールバックで、版・述語・関係・移行を固定種723で10万組生成。両交換を満たす133組の全てに中間版で書けない仕事を済ませた履歴があり、104組は中間版の有効状態が1個だった。到達状態と移行あり・なしの状態対を閉包まで調べ、`Valid` 違反も応答差も0。左右各0〜3要素の全689関係も復元できた。
 
-再現はルートで `python3 -B research/OneRule/search3.py`、`LEAN_NUM_THREADS=2 lean -j2 -M1600 research/OneRule/Claims3.lean`。
+再現はルートで `python3 -B research/OneRule/search3.py`、`lake build research.OneRule.Claims3`。
 
 ## 試作
 

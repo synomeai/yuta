@@ -2,9 +2,9 @@ import Yuta.Surface.Transparency.Reading.Reader
 import Yuta.Surface.HintReads
 
 namespace Surface.Reread.Reduce
-open UK2 UK3 Judgement
-open _root_.Param (Declared)
-open OneContext.Moves (Ev)
+open Yuta.Term Yuta.Metatheory Judgement
+open _root_.Yuta.Typing (Declared)
+open Yuta.Admission.Moves (Ev)
 
 variable {D : Language} {θ : SigMap} {v : View} {L : String → Prop} {hs : Hints}
 

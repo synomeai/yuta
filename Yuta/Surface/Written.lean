@@ -57,7 +57,7 @@ where
     return (← k.least.toList) + n
 
 /-- Whether `t` is the number `n`. -/
-def counts (all : List Module) (n : Nat) (t : Syn) : Bool :=
+def counts (all : List Spec) (n : Nat) (t : Syn) : Bool :=
   (numbersOf (all.flatMap fun m => m.items.filterMap fun | .data d => some d | _ => none) t).contains n
 
 mutual
@@ -129,7 +129,7 @@ def Item.numerals : Item → List (Pos × Nat)
 
 /-- The modules without short forms, as the world `w` understood them. The types
 of the numbers are declared in `known`. -/
-def World.written (w : World) (all : List Module) (known := all) : Err (List Module) := do
+def World.written (w : World) (all : List Spec) (known := all) : Err (List Spec) := do
   let all := oneName all
   for m in all do for i in m.items do for (p,n) in i.numerals do
     if let some (.number t) := w.shorts.get? p then

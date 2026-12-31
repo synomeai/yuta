@@ -1,53 +1,122 @@
-import Yuta.Surface.Check
-import Yuta.Surface.Observation
+import Yuta.Surface.Partition
+import Yuta.Surface.NativeRun
 import Yuta.Surface.Resolve
 
 /-! Filling holes. A module that uses a Spec is checked with that Spec's holes
 unknown, so it cannot depend on what fills them. Linking puts its declarations
 after those that fill them. Only the types of what fills a hole are compared
-(`OneContext.linkAll`). The rest of this file finds what fills each hole and
+(`Yuta.Admission.linkAll`). The rest of this file finds what fills each hole and
 keeps the names of the source. -/
 namespace Surface
-open UK2 UK2.Expr
+open Yuta.Term Yuta.Term.Expr
 
-/-- Modules checked together: the fillers of one Spec, or everything that
-fills nothing. -/
-structure Part where
-  spec : Option String
-  modules : List Module
-  world : World
-  /-- Functions with type parameters, each checked at unknown types. -/
-  trials : List (String × World) := []
-  /-- False when other parts have everything in this one already. -/
-  adds : Bool := true
+section
+/- The cached dependent context is exactly empty when every entry has
+a body. No second scan of the declaration list is needed at run time. -/
+open Yuta.Admission
+theorem whole_iff_empty {xs : List Yuta.Admission.Item} :
+    Whole xs ↔ (scope xs).ctx = [] := by
+  refine ⟨wholeCtx,?_⟩
+  induction xs with
+  | nil => intro _ i h; cases h
+  | cons i xs ih =>
+    intro h
+    cases e : i.body with
+    | none => simp [scope, Scope.add, e, Scope.bind] at h
+    | some t =>
+      simp only [scope, Scope.add, e] at h
+      intro j hj
+      rcases List.mem_cons.mp hj with rfl | mem
+      · simp [e]
+      · exact ih h j mem
 
-def openHoles (ms : List Module) : List (Pos × String) :=
-  ms.flatMap fun m => (m.items.filter fun
-    | .data d => d.ctors.isNone
-    | .fn d => d.body.isNone
-    | _ => false).filterMap fun i =>
-      if !(fillersOf ms m.name i.name).isEmpty then none
-      else some (i.pos,s!"{m.name}.{i.name}")
+def Kernel.isClosed (d : Kernel) := d.module.scope.ctx.isEmpty
 
-/-- Specs whose fillers must be in place before this part. -/
-def Part.needs (p : Part) : List String :=
-  p.modules.filterMap fun m => if m.role == .spec && some m.name != p.spec then some m.name else none
+theorem Kernel.isClosed_iff (d : Kernel) :
+    d.isClosed = true ↔ Yuta.Admission.Whole d.module.items := by
+  simp [isClosed,d.module.eq,whole_iff_empty]
+end
 
-def order (specs : List String) : Nat → List Part → List Part → Err (List Part)
+/-- An unknown-argument check must be reread with its own source scope. -/
+abbrev Trial := List String × World
+
+/-- Generic premises are established before the substitutions. They
+survive even if the interface itself is omitted by skip_iff. -/
+def World.withGenerics (w : World) (ts : List Trial) : World :=
+  {w with history := ts.map (fun (scope,src) => .generic scope src) ++ w.history}
+
+@[simp] theorem World.withGenerics_substitutions (w : World) (ts : List Trial) :
+    (w.withGenerics ts).substitutions = w.substitutions := by
+  induction ts with
+  | nil => rfl
+  | cons t ts ih =>
+    change (w.withGenerics ts).substitutions = _
+    exact ih
+
+@[simp] theorem World.withGenerics_generics (w : World) (ts : List Trial) :
+    (w.withGenerics ts).generics = ts ++ w.generics := by
+  induction ts with
+  | nil => rfl
+  | cons t ts ih =>
+    change t :: (w.withGenerics ts).generics = t :: (ts ++ w.generics)
+    rw [ih]
+
+/-- Generic checking extends the type context with fresh, qualified
+variables. Read the owner of the last one, never a concrete specialization. -/
+def World.genericKey? (w : World) : Option String := do
+  let (x,d,scope) ← w.types.getLast?
+  guard (scope.isEmpty && d.ctors.isNone && x.endsWith ("." ++ d.name))
+  return (x.dropEnd (d.name.length + 1)).toString
+
+/-- Forget a label only if its reconstruction agrees with the checker. -/
+def retainTrials (ms : List Spec) (ts : List (String × World)) : Err (List Trial) :=
+  let names := ms.map Spec.name
+  if ts.all (fun (k,w) => w.genericKey? == some k) then
+    .ok (ts.map fun (_,w) => (names,w))
+  else .error "missing generic type context"
+
+theorem retainTrials_exact {ms ts kept} (h : retainTrials ms ts = .ok kept) :
+    kept.map (fun (_,w) => (w.genericKey?,w)) = ts.map (fun (k,w) => (some k,w)) := by
+  simp only [retainTrials] at h
+  split at h
+  · rename_i good
+    cases h
+    rw [List.map_map]
+    apply List.map_congr_left
+    rintro ⟨k,w⟩ mem
+    have eq : w.genericKey? = some k := eq_of_beq (List.all_eq_true.mp good _ mem)
+    simp [eq]
+  · cases h
+
+/-- Subtract declarations supplied by a sequence of extensions. -/
+def remainingItems (ms : List Spec) (s : String) (xs : List Item) :=
+  xs.filter fun i => (fillersOf ms s i.name).isEmpty
+
+theorem remainingItems_append (a b : List Spec) (s : String) (xs : List Item) :
+    remainingItems (a ++ b) s xs = remainingItems b s (remainingItems a s xs) := by
+  have empty (x y : List Spec) : (x ++ y).isEmpty = (y.isEmpty && x.isEmpty) := by
+    cases x <;> simp
+  simp [remainingItems, fillersOf, List.filter_append, List.filter_filter, empty]
+
+def residual (ms : List Spec) (m : Spec) :=
+  remainingItems ms m.name (m.items.filter isHole)
+
+def openHoles (ms : List Spec) : List (Pos × String) :=
+  ms.flatMap fun m => (residual ms m).map fun i => (i.pos,s!"{m.name}.{i.name}")
+
+/-- The same dependency order applies to contexts before and after checking. -/
+def orderContexts {α : Type} (target : α → Option String) (input : α → List Spec)
+    (specs : List String) : Nat → List α → List α → Err (List α)
   | 0,_,_ => throw "linking did not finish"
   | _,[],done => return done.reverse
   | n+1,todo,done => do
-    let ready := fun p : Part => p.needs.all fun s =>
-      !specs.contains s || done.any (·.spec == some s)
+    let ready := fun p => (input p).all fun m =>
+      m.of.isSome || target p == some m.name || !specs.contains m.name ||
+        done.any fun q => target q == some m.name
     let some p := todo.find? ready | throw "Specs are filled in a circle"
-    order specs n (todo.filter fun q => q.spec != p.spec) (p::done)
+    orderContexts target input specs n (todo.filter fun q => target q != target p) (p::done)
 
-/-- A part, with what its names became. -/
-structure Placed where
-  part : Part
-  names : Renaming := {}
-  /-- For each entry of the part, newest first, the name that fills it. -/
-  fills : List (Option String) := []
+def order := orderContexts (α := Option String × List Spec × World) Prod.fst (·.2.1)
 
 /-- Link the declarations of the part `w`, oldest first. -/
 def linkAll (w out : World) : Err Linking := do
@@ -79,10 +148,9 @@ private theorem afterOk {α β} {x : Err α} {k : α → Err β} {b}
   | error => cases h
   | ok a => exact ⟨a,h⟩
 
-/-- A successful surface link uses the same kernel link, even if preparing
-the implementation introduced new entries or specialized generic functions. -/
-theorem linkAllConflict {w i : World} {l : Linking} (bad : w.env.kernel.ProvesEmpty)
-    (made : linkAll w i = .ok l) : ¬ OneContext.Whole l.out.env.kernel.module.items := by
+/-- Extract the actual substitution after specialization and name resolution. -/
+theorem linkAll_kernel {w i : World} {l : Linking} (made : linkAll w i = .ok l) :
+    ∃ d : Kernel, d.link w.env.kernel l.fills l.names.name l.names.act = some l.out.env.kernel := by
   unfold linkAll at made
   split at made
   · obtain ⟨_,h⟩ := afterOk made
@@ -90,18 +158,23 @@ theorem linkAllConflict {w i : World} {l : Linking} (bad : w.env.kernel.ProvesEm
     split at h
     · rename_i _ linked
       cases h
-      exact Kernel.linkConflict bad linked
+      exact ⟨_,linked⟩
     · obtain ⟨_,fail⟩ := afterOk h
       cases fail
   · cases made
+
+theorem linkAllConflict {w i : World} {l : Linking} (bad : w.env.kernel.ProvesEmpty)
+    (made : linkAll w i = .ok l) : ¬ Yuta.Admission.Whole l.out.env.kernel.module.items := by
+  obtain ⟨_,h⟩ := linkAll_kernel made
+  exact Kernel.linkConflict bad h
 
 #print axioms linkAllConflict
 
 /-- Elaborate the fillers `fill` of a Spec, which see the modules `ms`. `rest`
 is the world of the modules that fill nothing. -/
-def checkFillers (ms fill : List Module) (spec : String) (rest : World) (diagnose := false) : Steps (World × List (String × World)) := do
+def checkFillers (ms fill : List Spec) (spec : String) (rest : World) (diagnose := false) : Steps (World × List (String × World)) := do
   let w ← load ms (ms.filterMap fun m => m.of.map (·,m.name)) true diagnose
-  let within := fun (ms : List Module) (k : String) => ms.any fun m => k.startsWith (m.name ++ ".")
+  let within := fun (ms : List Spec) (k : String) => ms.any fun m => k.startsWith (m.name ++ ".")
   -- With something still to write, nothing can be taken: it may be needed.
   if !rest.failed.isEmpty || rest.holes.any fun h => !(h.kind matches .assumed) then return ← checkAll w
   let w ← w.beside rest
@@ -109,19 +182,20 @@ def checkFillers (ms fill : List Module) (spec : String) (rest : World) (diagnos
   let alone := fun (w : World) => {w with rest := none, made := {}, taken := {}}
   return (alone w,(trials.filter (within fill ·.1)).map fun (k,w) => (k,alone w))
 
-def splitting (all : List Module) (diagnose := false) : Steps (List Part) := do
-  let specs := (all.filterMap (·.of)).eraseDups
-  let mut out : List Part := []
-  -- Modules that fill nothing are checked once, with every hole unknown.
-  let others := all.filter (·.of.isNone)
-  let rest ← if others.isEmpty then pure none else do
-    let (w,trials) ← checkAll (← load others [] true diagnose)
-    pure (some (others,w,trials))
-  for spec in specs do
-    let fill := all.filter (·.of == some spec)
-    let ms := beside all fill
-    let missing := (openHoles ms).filter fun (_,x) => x.startsWith (spec ++ ".")
-    if let some (p,x) := missing.find? fun (_,x) => isUpper (short x) then fail p s!"nothing fills {x}"
+/-- Source scopes in discovery order, before any bodies are checked. -/
+def sourceScopes (all : List Spec) :=
+  let groups := (all.filterMap Spec.of).eraseDups.map fun target =>
+    let fill := all.filter (·.of == some target)
+    (target,fill,beside all fill)
+  (groups,all.filter (·.of.isNone))
+
+abbrev FillerScope := String × List Spec × List Spec
+
+/-- Each filler group sees only its imports and the common open context.
+Its result can be produced without seeing any other group's result. -/
+def checkScope (all : List Spec) (diagnose : Bool) (base : World) (scope : FillerScope) :
+    Steps ((Option String × List Spec × World) × List Trial) := do
+    let (spec,fill,ms) := scope
     -- Users may copy and drop a value of an open `data`, so a resource cannot fill it.
     for hole in (all.filter (·.name == spec)).flatMap (·.items) do
       let .data h := hole | continue
@@ -129,17 +203,45 @@ def splitting (all : List Module) (diagnose := false) : Steps (List Part) := do
         let .data d := item | continue
         if h.ctors.isNone && h.name == d.name && h.info && !d.info then
           fail d.pos s!"{spec} says data {d.name}, so a type of resources cannot fill it"
-    let (w,trials) ← checkFillers ms fill spec ((rest.map (·.2.1)).getD {}) diagnose
-    out := out ++ [⟨some spec,ms,w,trials,true⟩]
-  -- A Spec that only its fillers see is in their part already.
-  let seen := (others.filter fun m => !specs.contains m.name).flatMap (visible all)
-  return out ++ rest.toList.map fun (ms,w,trials) => ⟨none,ms,w,trials,!seen.isEmpty⟩
+    let (w,trials) ← checkFillers ms fill spec base diagnose
+    return ((some spec,ms,w),← retainTrials ms trials)
 
-def splitParts (all : List Module) (diagnose := false) : Err (List Part) := (splitting all diagnose).last
+def splittingBy (p : Partition FillerScope) (all : List Spec) (diagnose : Bool) :
+    Steps (List (Option String × List Spec × World) × List Trial) := do
+  let (groups,others) := sourceScopes all
+  -- Modules that fill nothing are checked once, with every hole unknown.
+  let rest ← if others.isEmpty then pure none else do
+    let (w,trials) ← checkAll (← load others [] true diagnose)
+    pure (some (w,trials))
+  let results ← Steps.blocks (checkScope all diagnose ((rest.map Prod.fst).getD {})) (p groups).val
+  let out := results.map Prod.fst
+  let checks := results.flatMap Prod.snd
+  if let some (w,trials) := rest then
+    return (out ++ [(none,others,w)],checks ++ (← retainTrials others trials))
+  return (out,checks)
 
-/-- Add one checked part. -/
-def addPart (out : World) (p : Part) (linkAll : World → World → Err Linking := linkAll) : Err (World × Placed) := do
-  let w := p.world
+def splitting (all : List Spec) (diagnose := false) := splittingBy .whole all diagnose
+
+theorem splitting_independent (p : Partition FillerScope) :
+    splittingBy p = splittingBy .whole := by
+  funext all diagnose
+  simp only [splittingBy,Steps.partition_eq]
+
+def splitParts (all : List Spec) (diagnose := false) : Err (List (Option String × List Spec × World)) :=
+  (splitting all diagnose).last.map Prod.fst
+
+/-- Match the kernel order. A type assumption keeps its kernel slot,
+a term assumption follows the substitution, and definitions introduce slots. -/
+def World.destinations (w : World) (names : Renaming) : List (Option String) :=
+  w.env.log.filterMap fun (i,_) => match i with
+    | .data k _ true .. => some (some k)
+    | .data _ _ false .. => none
+    | .const k _ none => some (names.consts.get? k)
+    | .const _ _ (some _) => some none
+
+/-- Substitute into an open derivation. Source grouping is needed only
+by the caller recording locations for rereading. -/
+def World.substitute (out w : World) (applyCtx : World → World → Err Linking := linkAll) : Err Linking := do
   let out := {out.learn w with
     types := out.types ++ w.types.filter fun (k,_) => !out.types.any (·.1 == k)
     fillers := (out.fillers ++ w.fillers).eraseDups
@@ -148,7 +250,10 @@ def addPart (out : World) (p : Part) (linkAll : World → World → Err Linking 
           types := a.types ++ b.types.filter fun (k,_) => !a.types.any (·.1 == k)
           fns := a.fns ++ b.fns.filter fun (k,_) => !a.fns.any (·.1 == k)}
       | a,b => a.or b}
-  let {out, names, fills, ..} ← linkAll w out
+  let l ← applyCtx w out
+  if l.fills != w.destinations l.names then throw "inconsistent substitution destinations"
+  let out := l.out
+  let names := l.names
   -- A part leaves alone what it does not use of the other modules.
   let made := (w.fns.filter fun (k,_) => names.consts.getD k k == k).map fun (k,e) => (k,names.entry out e)
   let isDone := fun (e : FnEntry) => e.state matches .done _
@@ -156,32 +261,41 @@ def addPart (out : World) (p : Part) (linkAll : World → World → Err Linking 
   let done := done ++ made.filter fun (k,e) => isDone e && !done.any (·.1 == k)
   let fns := out.fns ++ made.filter fun (k,_) => !out.fns.any (·.1 == k)
   let shapes := w.shapes.map (names.shape out)
-  return ({out with
+  return {l with out := {out with
     fns := (fns.filter fun (k,_) => !done.any (·.1 == k)) ++ done
-    shapes := out.shapes ++ shapes.filter fun f => !out.shapes.any (·.key == f.key)},⟨p,names,fills⟩)
+    shapes := out.shapes ++ shapes.filter fun f => !out.shapes.any (·.key == f.key)}}
 
-/-- Put the checked parts together, fillers before their users. -/
-def link (parts : List Part) : Err (World × List Placed) := do
-  let specs := parts.filterMap (·.spec)
-  if let some s := specs.find? fun s => specs.count s > 1 then throw s!"{s} is filled twice, by two parts"
-  (parts.filter (·.adds)).foldlM (fun (out,done) p => do
-    let (out,q) ← addPart out p
-    return (out,done ++ [q])) (({} : World),[])
+/-- An interface already supplied by a substitution need not be appended
+again. Its generic checks are retained independently of this decision. -/
+def contributes (targets : List String) (target : Option String) (ms : List Spec) :=
+  target.isSome || ms.any fun m => !targets.contains m.name
 
-/-- What the authors of a part still have to give: the holes in its bodies,
-and the holes of the Spec that it set out to fill. -/
-def Part.owes (p : Part) : List Hole :=
+theorem skip_iff (targets : List String) (target : Option String) (ms : List Spec) :
+    contributes targets target ms = false ↔
+      target = none ∧ ∀ m ∈ ms, m.name ∈ targets := by
+  simp [contributes, List.any_eq_false]
+
+/-- Apply the selected substitutions in order. The accumulator holds the
+source scopes and the action actually returned by each successful step. -/
+def World.compose (out : World)
+    (steps : List (DerivationStep World)) :
+    List (Option String × List Spec × World) → Err World
+  | [] => .ok {out with history := steps.reverse}
+  | (target,ms,w)::rest =>
+    match out.substitute w with
+    | .error e => .error e
+    | .ok l => l.out.compose (.subst target ms w l.names :: steps) rest
+
+def link (parts : List (Option String × List Spec × World)) : Err World :=
+  let specs := parts.filterMap Prod.fst
+  match specs.find? fun s => specs.count s > 1 with
+  | some s => .error s!"{s} is filled twice, by two parts"
+  | none => World.compose {} [] (parts.filter fun (target,ms,_) => contributes specs target ms)
+
+/-- Only assumptions outside the selected specification are delegated. -/
+def owes (target : Option String) (w : World) : List Hole :=
   Requirements.remaining (Requirements.delegated fun key =>
-    !(p.spec.any fun s => key.startsWith (s ++ "."))) p.world.holes
-
-/-- A checked program. `trials` still have to be read again with the source. -/
-structure Built where
-  world : World
-  /-- The holes that the authors still have to fill. -/
-  owed : List Hole := []
-  trials : List (List Module × String × World) := []
-  /-- The parts that were linked. Without any, `world` is all there is. -/
-  parts : List Placed := []
+    !(target.any fun s => key.startsWith (s ++ "."))) w.holes
 
 /-- What is wrong in modules that were read to the end. -/
 structure Refused where
@@ -190,35 +304,62 @@ structure Refused where
   /-- The holes that were left for what is wrong, and for what needs it. -/
   faults : List (World × Hole)
 
-/-- Check every module. When nothing fills a hole anywhere, the holes stay
-unknown and nothing can be run. Nothing is linked while a part is unfinished.
-With `diagnose`, the modules are read on after a refusal. -/
-def assessing (all : List Module) (diagnose : Bool) : Steps (Except Refused Built) := do
+/-- Check modules with every filler in its place, for programs that work with
+the contents of several parts at once. Whatever is still open is reported. -/
+def allAtOnce (all : List Spec) : Err World := do
+  let (w,trials) ← (checkAll (← load all (all.filterMap fun m => m.of.map (·,m.name)) true)).last
+  return w.withGenerics (← retainTrials all trials)
+
+/-- Open programs retain exactly the assumptions named by the residual.
+A missing body in a supplied definition cannot be discharged here. -/
+def outstanding (ms : List Spec) (hs : List Hole) :=
+  Requirements.remaining (Requirements.delegated fun k => (openHoles ms).any (·.2 == k)) hs
+
+theorem outstanding_iff (ms : List Spec) (hs : List Hole) :
+    outstanding ms hs = [] ↔ ∀ h ∈ hs, h.kind = .assumed ∧
+      (openHoles ms).any (·.2 == h.key) = true :=
+  Requirements.discharged _ _
+
+/-- Check open scopes before combining them, even when linking a partial program. -/
+def assessingBy (p : Partition FillerScope) (all : List Spec) (diagnose : Bool) : Steps (Except Refused World) := do
   let all := oneName all
-  let parts ← splitting all diagnose
-  let specs := parts.filterMap (·.spec)
+  let (parts,trials) ← splittingBy p all diagnose
+  let specs := parts.filterMap Prod.fst
   let holes := openHoles all
   let parts ← order specs (parts.length+1) parts []
-  let trials := parts.flatMap fun p => p.trials.map fun t => (p.modules,t)
-  let owed := parts.flatMap Part.owes
-  let failed := (parts.flatMap (·.world.failed)).eraseDups
+  let owed := parts.flatMap fun (target,_,w) => owes target w
+  let failed := (parts.flatMap fun (_,_,w) => w.failed).eraseDups
   if owed.any (·.kind matches .wrong _) || !failed.isEmpty then
-    return .error ⟨failed,parts.flatMap fun p => p.owes.map (p.world,·)⟩
+    return .error ⟨failed,parts.flatMap fun (target,_,w) => (owes target w).map (w,·)⟩
   if specs.isEmpty then
-    let some p := parts.head? | (throw "no modules" : Err _)
-    return .ok {world := p.world, owed := p.owes, trials}
-  if let some p := parts.head? then
-    unless owed.isEmpty do return .ok {world := p.world, owed, trials}
-  if let (p,x)::_ := holes then fail p s!"nothing fills {x}"
-  let (w,placed) ← link parts
-  return .ok ⟨{w with fillers := all.filterMap fun m => m.of.map (·,m.name)},[],trials,placed⟩
+    let some (target,_,w) := parts.head? | (throw "no modules" : Err _)
+    return .ok {w.withGenerics trials with holes := owes target w}
+  if let some (_,_,w) := parts.head? then
+    let left := outstanding all owed
+    unless left.isEmpty do return .ok {w.withGenerics trials with holes := left}
+  if !holes.isEmpty then
+    if let some (_,ms,w) := parts.find? (·.1.isSome) then
+      if specs.length == 1 && ms.length == all.length then
+        return .ok {w.withGenerics trials with holes := []}
+    -- The separate checks above prevent a client from depending on a
+    -- hidden definition. Rebuild the joint open context before rereading.
+    let b ← allAtOnce all
+    return .ok {b.withGenerics trials with holes := outstanding all b.holes}
+  let w ← link parts
+  return .ok {w.withGenerics trials with fillers := all.filterMap fun m => m.of.map (·,m.name)}
 
-/-- The one builder that decides what is accepted. It stops at the first fault.
-To tell the others, `assessing` reads what was refused once more. -/
-def build (all : List Module) : Err Built := do
-  match ← (assessing all false).last with
+def assessing := assessingBy .whole
+
+def buildBy (p : Partition FillerScope) (all : List Spec) : Err World := do
+  match ← (assessingBy p all false).last with
   | .ok b => return b
   | .error _ => throw "refused"
+
+def build : List Spec → Err World := buildBy .whole
+
+theorem build_independent (p : Partition FillerScope) : buildBy p = build := by
+  funext all
+  simp only [build,buildBy,assessingBy,splitting_independent p]
 
 /-! Running. The machine and the kernel compute the same call, and must agree. -/
 
@@ -259,10 +400,24 @@ private def Kernel.blocked (d : Kernel) (t : Expr) : Option String :=
     (if l.live then d.blocked x else none) <|> (if r.live then d.blocked y else none)
   | _ => some "the result does not exist at run time"
 
+/-- One checked observation. An open context needs neutral values, while
+a closed one runs the functions produced by checking. Both project
+the scoped normal form (Kernel.runView_safe). -/
+def Kernel.runView (d : Kernel) (t ty : Expr) (refused : Unit → String) : E Yuta.Observation.View :=
+  if whole : d.isClosed then
+    match d.compileCall t ty with
+    | none => .error (refused ())
+    | some c => d.directAt (d.isClosed_iff.mp whole) c limit >>= Machine.viewAt d.families limit
+  else
+    match d.checkedScope t ty with
+    | none => .error (refused ())
+    | some x => compute x >>= fun answer =>
+      (Yuta.Observation.payload d.families limit answer).mapError fun why => (d.blocked answer).getD why
+
 /-- The checked result type retains the surface name of each instance and
 the live sides of a pair. Only inspect the outer type constructors: indices
 can mention earlier fields, including ones that have been erased. -/
-private def World.readView (w : World) (ty : Expr) (v : UK25.View) : Option Expr :=
+private def World.readView (w : World) (ty : Expr) (v : Yuta.Observation.View) : Option Expr :=
   match v with
   | .pair xs => do
     let .sigma l r a b := ty | none
@@ -291,8 +446,10 @@ private def World.readView (w : World) (ty : Expr) (v : UK25.View) : Option Expr
     guard rest.isEmpty
     return .intro k j args.toList
 
-/-- For a world that nobody vouches for. A program is run by `CheckedWorld.run`. -/
-def World.run (w : World) (key : String) (inputs : List String) : Err String := do
+/-- The CLI already has syntax from checking names. For string callers,
+parse at the original point so arity and type errors retain their order. -/
+def World.runWith {α : Type} (w : World) (key : String) (inputs : List α) (read : α → Err Syn) : Err String := do
+  let w := w.core
   let some (e : FnEntry) := w.fns.lookup key | throw s!"unknown function {short key}"
   let .done f := e.state | throw s!"{short key} was not checked"
   if f.law then throw s!"{short key} is a law, not a function"
@@ -303,29 +460,25 @@ def World.run (w : World) (key : String) (inputs : List String) : Err String := 
   let mut call := Expr.global f.key
   for src in inputs do
     let .pi _ _ a t ← compute ty | throw "arity"
-    let (x,w') ← {world with shorts := {}}.step (do full (← check {mods := e.scope} (← parseTerm src) a))
+    let (x,w') ← {world with shorts := {}}.step (do full (← check {mods := e.scope} (← read src) a))
     world := w'
     call := .app call x
     ty := subst [x] t
   if let some why := world.telling "the input" call then throw why
   let env := world.env
-  unless env.kernel.accepts call ty do throw (Refusal.kernel "the input" (env.reason ty call)).show
+  let refused := fun _ : Unit => (Refusal.kernel "the input" (env.reason ty call)).show
   -- What fills a type hole stays hidden in the output as well.
   let printer := {world with readers := some e.scope, shapes := []}
   let d := env.kernel
-  -- Select the evaluator before running. Both branches produce the same
-  -- kind of observation, with no term to run again during printing.
-  let view ← if d.module.items.all (·.body.isSome) then do
-    -- Kernel.view_safe applies to the accepted call in this final world.
-    Machine.view d.families (← d.load call)
-  else do
-    -- Kernel.compute_safe also holds with holes. The shared normalizer
-    -- leaves them as distinct free variables until a result needs them.
-    let answer ← compute (d.module.scope.at_ (d.entry call))
-    match UK25.payload d.families limit answer with
-    | .ok v => pure v
-    | .error why => throw ((d.blocked answer).getD why)
+  let view ← d.runView call ty refused
   let some result := world.readView ty view | throw "the result does not match its declared type"
   return printer.print [] result
+
+def World.run (w : World) (key : String) (inputs : List String) : Err String :=
+  w.runWith key inputs parseTerm
+
+/-- Replay metadata cannot affect an observed result, including errors. -/
+theorem World.run_core (w : World) (key : String) (inputs : List String) :
+    w.core.run key inputs = w.run key inputs := rfl
 
 end Surface

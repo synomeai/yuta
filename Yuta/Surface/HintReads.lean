@@ -3,8 +3,8 @@ import Yuta.Surface.Extraction
 /-! Discharge the lambda binders with the ordinary source rule. The
 remaining premise concerns the actual reading of the innermost body. -/
 namespace Surface.Reread.Judgement
-open UK2 UK3
-open OneContext.Moves (Ev Shut El)
+open Yuta.Term Yuta.Metatheory
+open Yuta.Admission.Moves (Ev Shut El)
 open Hints (Below atLeaf)
 
 theorem inputs_ext {L θ η v c} (m : Made L v c) (e : Ext L θ η) :
@@ -17,7 +17,7 @@ theorem inputs_ext {L θ η v c} (m : Made L v c) (e : Ext L θ η) :
 
 /-- At the end of the parameter list the body is a normal comparison.
 The obligations are exactly the three cases of Steps. -/
-def BodySteps (D : Language) (Φ : Facts) (base : View) (readBody : Expr → R Expr)
+def BodySteps (D : Language) (Φ : Equations) (base : View) (readBody : Expr → R Expr)
     (body : Syn) (t : Expr) (L₀ : String → Prop) (θ₀ : SigMap) : Prop :=
   ∀ {v c args a L θ}, v.w = base.w → v.bodies = base.bodies →
     (∀ x f, Names v x f ↔ Names base x f) → Ext L₀ θ₀ θ →
@@ -86,9 +86,9 @@ def LiveBody (readBody : Expr → R Expr) :=
 
 theorem unlift {L t} (k : In L 0 t) : lift 1 t = t := by
   rw [← runShift]
-  have h := In.acted (L := L) (θ := ({} : UK3.SigMap)) (fun _ _ => runGlobal ..)
+  have h := In.acted (L := L) (θ := ({} : Yuta.Metatheory.SigMap)) (fun _ _ => runGlobal ..)
     (fun i => .var (i+1)) k
-  rwa [UK3.SigMap.actId] at h
+  rwa [Yuta.Metatheory.SigMap.actId] at h
 
 theorem directStep {readBody p z zs a v c r d}
     (q : Hints.direct readBody p (z::zs) a v c = .ok (r,d)) :
@@ -131,7 +131,7 @@ theorem directLive {readBody p ps a v c r d L} (live : LiveBody readBody)
     rw [unlift ky]
     exact ⟨kp.1,boundIn ky⟩
 
-def DirectBody (D : Language) (Φ : Facts) (base : View) (readBody : Expr → R Expr)
+def DirectBody (D : Language) (Φ : Equations) (base : View) (readBody : Expr → R Expr)
     (body : Syn) (L₀ : String → Prop) (θ₀ : SigMap) :=
   ∀ {v c a r d L θ}, v.w = base.w → v.bodies = base.bodies →
     (∀ x f, Names v x f ↔ Names base x f) → Ext L₀ θ₀ θ →
@@ -189,7 +189,7 @@ theorem directReads {D Φ base readBody body r L₀ θ₀ v c ps a d L θ p}
     rw [unlift ky,SigMap.act]
     refine Ev.beta.trans ?_
     rw [← runPlug]
-    exact (show UK3.run (plug [u]) (θ.act (replace (.global (freshName c.next)) (.var 0) 0 y)) = η.act y from
+    exact (show Yuta.Metatheory.run (plug [u]) (θ.act (replace (.global (freshName c.next)) (.var 0) 0 y)) = η.act y from
       boundAct h.good.right.names.closed sh ky) ▸ Ev.refl _
 
 /-- Both successful paths give the same unannotated source rule.

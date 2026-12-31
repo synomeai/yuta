@@ -1,11 +1,11 @@
 import research.C3.Original
 namespace Yuta.Computation.Original
-open Surface Reread UK3
-open UK2 hiding Val cost
-open OneContext.Moves (Ev)
+open Surface Reread Yuta.Metatheory
+open Yuta.Term hiding Val cost
+open Yuta.Admission.Moves (Ev)
 open Meaning (Val evalAt applyAt)
 
-variable {w : World} {full : List Module} {m x : String} {d : Kernel}
+variable {w : World} {full : List Surface.Spec} {m x : String} {d : Kernel}
 
 structure Root where
   home : String
@@ -22,7 +22,7 @@ def signature (w : World) (r : Root) : Option Expr := do
 
 /-- Include all source declarations with a body and no type parameters.
 Also check every actual instance, including aliases of filled Specs. -/
-def declarations (full : List Module) : List Root := full.flatMap fun m => m.items.filterMap fun
+def declarations (full : List Surface.Spec) : List Root := full.flatMap fun m => m.items.filterMap fun
   | .fn f => if f.tparams.isEmpty && f.body.isSome then
       let k := m.name ++ "." ++ f.name
       some ⟨m.name,f.name,k,k⟩ else none
@@ -35,9 +35,9 @@ def instances (w : World) : List Root := w.fns.filterMap fun (k,e) =>
     some ⟨(base.splitOn ".").headD "",lastName base,k,f.key⟩
   | _ => none
 
-def entries (w : World) (full : List Module) := declarations full ++ instances w
+def entries (w : World) (full : List Surface.Spec) := declarations full ++ instances w
 
-def Resolved (w : World) (full : List Module) (r : Root) :=
+def Resolved (w : World) (full : List Surface.Spec) (r : Root) :=
   let d := w.env.kernel
   ∃ p : Piece, ∃ f : FnInfo, ∃ v,
     Joined (pieces w full) p.map (startOf p.world) r.home v ∧ Names v r.name f ∧
@@ -46,7 +46,7 @@ def Resolved (w : World) (full : List Module) (r : Root) :=
     Ev (placed d (.global f.key)) (p.map.act (.global f.key)) ∧
     Ev (placed d f.ty) (p.map.act f.ty)
 
-def resolve? (w : World) (full : List Module) (r : Root) :
+def resolve? (w : World) (full : List Surface.Spec) (r : Root) :
     Option (Shown (Resolved w full r)) := do
   let d := w.env.kernel
   match head : pieces w full with
@@ -70,15 +70,15 @@ def resolve? (w : World) (full : List Module) (r : Root) :
           some ⟨by
             have mem : p ∈ pieces w full := by rw [head]; exact .head _
             exact ⟨p,f,v,⟨p,mem,rfl,rfl,mod,List.mem_of_find?_eq_some home,
-              eq_of_beq (List.find?_some (p := fun n : Module => n.name == r.home) home),_,_,_,rfl⟩,
+              eq_of_beq (List.find?_some (p := fun n : Surface.Spec => n.name == r.home) home),_,_,_,rfl⟩,
               ⟨m,g,r.target,e,decl,lookupMem found,st,nm⟩,key,sig,body,term,ty⟩⟩
         | _ => none
       | _,_ => none
 
 variable {r : Root}
-structure Covered (w : World) (full : List Module) : Prop where
+structure Covered (w : World) (full : List Surface.Spec) : Prop where
   basis : Basis w.env.kernel.fams.sig full (pieces w full)
-  closed : OneContext.Whole w.env.kernel.module.items
+  closed : Yuta.Admission.Whole w.env.kernel.module.items
   resolves : ∀ key ∈ entries w full, Resolved w full key
 
 def cover? {prepare input} (c : CheckedWorld prepare input) :
@@ -93,7 +93,7 @@ def cover? {prepare input} (c : CheckedWorld prepare input) :
     some ⟨full,e,base,List.all_eq_true.mp cl,names⟩
 
 theorem spine {f g : Expr} (h : Ev (placed d f) g)
-    (no : OneContext.IsLambda (d.entry f) = false) (xs : List Expr) :
+    (no : Yuta.Admission.IsLambda (d.entry f) = false) (xs : List Expr) :
     Ev (placed d (xs.foldl .app f)) ((xs.map (placed d)).foldl .app g) := by
   induction xs generalizing f g with
   | nil => exact h
@@ -101,14 +101,14 @@ theorem spine {f g : Expr} (h : Ev (placed d f) g)
     simp only [List.map_cons,List.foldl_cons]
     apply ih
     · change Ev (d.module.scope.at_ (.app (d.entry f) (d.entry x))) _
-      rw [OneContext.atApp no]
+      rw [Yuta.Admission.atApp no]
       exact h.app (.refl _)
     · rfl
 
 theorem globalSpine {k g} (h : Ev (placed d (.global k)) g) (xs : List Expr) :
     Ev (placed d (xs.foldl .app (.global k))) ((xs.map (placed d)).foldl .app g) := by
   apply spine h _ xs
-  change OneContext.IsLambda (d.look k 0) = false
+  change Yuta.Admission.IsLambda (d.look k 0) = false
   unfold Kernel.look
   split <;> rfl
 
@@ -122,8 +122,7 @@ theorem Covered.allCalls (c : Covered w full) (key : r ∈ entries w full) :
       ∃ B, ∀ p o, source full r.home r.name p ws o →
         (∀ K, At d.fams.sig marks full K o (placed d (xs.foldl .app head)) B) ∧
         ∀ ty, Ev (placed d ty) B → d.accepts (xs.foldl .app head) ty = true →
-          Machine.Runs (fun n => Machine.loadAt d.families n d.module.items
-            (d.entry (xs.foldl .app head)))
+          Machine.Runs (fun n => d.loadAt n (xs.foldl .app head))
             (Realizes d marks full (placed d ty) o (placed d (xs.foldl .app head))) := by
   intro d marks head
   obtain ⟨p,f,v,joined,names,k,sig,_,e,ty⟩ := c.resolves _ key
@@ -139,12 +138,12 @@ theorem Covered.allCalls (c : Covered w full) (key : r ∈ entries w full) :
 
 open Contracts
 /-- Compatibility with a dependent chain of termination contracts. -/
-inductive Client (a : List Module) : Spec → List Val → Spec → Prop where
+inductive Client (a : List Surface.Spec) : Contracts.Spec → List Val → Contracts.Spec → Prop where
   | nil {P} : Client a P [] P
   | cons {P Q R x xs} (arg : P x) (tail : Client a (Q x) xs R) :
       Client a (Arrow a P Q) (x::xs) R
 
-variable {a : List Module}
+variable {a : List Surface.Spec}
 theorem combine {f v x xs n m o}
     (h : applyAt a n f [x] = some v) (g : applyAt a m v xs = some o) :
     ∃ k, applyAt a k f (x::xs) = some o := by
@@ -190,7 +189,7 @@ theorem Client.progress {P ws R} (c : Client a P ws R) {v} (h : P v) :
 /-- Obtain a result for every call satisfying a source contract, not just
 for executions for which a source result is supplied afterwards. -/
 theorem Covered.totalCalls (c : Covered w full) (key : r ∈ entries w full)
-    {P : Spec} {p : Pos} {v : Val}
+    {P : Contracts.Spec} {p : Pos} {v : Val}
     (start : Meaning.Runs full r.home [] (.name p r.name []) v) (live : P v) :
     let d := w.env.kernel
     let marks := marksOf (pieces w full)
@@ -200,8 +199,7 @@ theorem Covered.totalCalls (c : Covered w full) (key : r ∈ entries w full)
       ∃ B o, source full r.home r.name p ws o ∧ R o ∧
         (∀ K, At d.fams.sig marks full K o (placed d (xs.foldl .app head)) B) ∧
         ∀ ty, Ev (placed d ty) B → d.accepts (xs.foldl .app head) ty = true →
-          Machine.Runs (fun n => Machine.loadAt d.families n d.module.items
-            (d.entry (xs.foldl .app head)))
+          Machine.Runs (fun n => d.loadAt n (xs.foldl .app head))
             (Realizes d marks full (placed d ty) o (placed d (xs.foldl .app head))) := by
   intro d marks head A sig ws xs R client suits
   obtain ⟨_,e,calls⟩ := c.allCalls key

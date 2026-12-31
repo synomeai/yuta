@@ -248,7 +248,7 @@ def givenNames (used : List String) (ps : List Param) : List String :=
 
 /-- What a Spec says about how its hidden types are chosen: the types, and the
 functions that the choice already decides, and laws about the choice. -/
-def choose (all : List Module) (s : Module) (shape : Choice) : List Item × List Item := Id.run do
+def choose (all : List Spec) (s : Spec) (shape : Choice) : List Item := Id.run do
   let hidden := s.items.filterMap fun | .data d => if d.ctors.isNone then some d else none | _ => none
   let fns := s.items.filterMap fun | .fn d => if d.body.isNone then some d else none | _ => none
   let datas := all.flatMap fun m => m.items.filterMap fun | .data d => some d | _ => none
@@ -342,6 +342,6 @@ def choose (all : List Module) (s : Module) (shape : Choice) : List Item × List
     types := types ++ [Item.data {t with ctors := some ctors}]
   let known := done.filterMap fun | .fn d => some d.name | _ => none
   let rest := (fns.filter fun d => !d.law && !known.contains d.name).filterMap fun d => ((told values fns views d) <|> cases datas fns views d).map .fn
-  return (types ++ done ++ rest,shown)
+  return types ++ done ++ rest ++ shown
 
 end Surface

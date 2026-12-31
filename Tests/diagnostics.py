@@ -8,7 +8,7 @@ import time
 
 ROOT = pathlib.Path(__file__).resolve().parents[1]
 YUTA = ROOT / ".lake/build/bin/yuta"
-BASE = """Library M {
+BASE = """Spec M {
   data N { Z; S(N); }
   data B { Y; T; }
   type R { R(N); }
@@ -81,7 +81,7 @@ told("""  data U { U(N, N); }
   law l(u: U, h: Q(u)): Q(u) { match h { Q(a, l, w) => match w as e { F(_) => ?h; }; } }
 """, [(9, "?h")], (1, 0), "the type of e does not hold together here: type mismatch")
 # Two types with one short name are written with their modules, wherever they are read together.
-TWICE = "}\nLibrary A { data T { O; } }\nLibrary B { data T { I; } }\nLibrary C { use A; use B;\n  data L[X] { L(X); }\n"
+TWICE = "}\nSpec A { data T { O; } }\nSpec B { data T { I; } }\nSpec C { use A; use B;\n  data L[X] { L(X); }\n"
 told(TWICE + "  fn g(x: A.T): B.T { x }\n", [(11, "x")], (1, 0), "found    A.T\n  expected B.T\n    x: A.T\n  ⊢ B.T")
 told(TWICE + "  fn g(x: L[A.T]): L[B.T] { x }\n", [(11, "x")], (1, 0), "found    L[A.T]\n  expected L[B.T]")
 told(TWICE + "  fn g: A.T -> A.T { fn(x: B.T) { x } }\n", [(11, "x: B")], (1, 0), "parameter x has type B.T, but A.T was expected")

@@ -1,12 +1,12 @@
 import Yuta.Surface.Here
 
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
-open _root_.Param (Sig Declared Decl)
-open OneContext.Many (erase)
-open OneContext.Moves (Even El Ty Vals Shut Ev Tells)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared Decl)
+open Yuta.Admission.Many (erase)
+open Yuta.Admission.Moves (Even El Ty Vals Shut Ev Tells)
 
-variable {hs : Hints} {s : Sig} {M : Marks} {all : List Module} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case}
+variable {hs : Hints} {s : Sig} {M : Marks} {all : List Spec} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case}
 variable (D : Declared s) (full : s.holes = []) {n : Nat}
 
 theorem iteRun {α} {b : Prop} [Decidable b] {x y : R α} {r} (q : (if b then x else y) v c = r) : x v c = r ∨ y v c = r := by
@@ -15,7 +15,7 @@ theorem iteRun {α} {b : Prop} [Decidable b] {x y : R α} {r} (q : (if b then x 
   · exact .inr q
 theorem openNot {α} {t a : Expr} {r} (q : (openUp t a : R α) v c = .ok r) : False := by
   cases q
-theorem actHead (cl : θ.Closed) (seen : List Expr) (b : Binder) : θ.act (UK2.subst seen b.ty) = UK2.subst (seen.map θ.act) (θ.binder b).ty := SigMap.actSub cl ..
+theorem actHead (cl : θ.Closed) (seen : List Expr) (b : Binder) : θ.act (Yuta.Term.subst seen b.ty) = Yuta.Term.subst (seen.map θ.act) (θ.binder b).ty := SigMap.actSub cl ..
 
 include D full in
 /-- The constructor of a value belongs to the type of the value. -/
@@ -40,8 +40,8 @@ theorem tagInfo {k k' ix i xs inst b f} (H : Here s M L θ v c) (j : Is s (One �
     exfalso
     obtain ⟨p,l,a,l',b,h1,h2,ne⟩ := H.made.known.sorted k b f ix inst i row at_ hi tag b'
     have := land.get (i := p) (by simp [h1]; rfl) (by simp [h2]; rfl)
-    simp only [OneContext.Moves.Ev,SigMap.act,List.map_nil,UK2.subst,mapVars,erase] at this
-    exact ne (OneContext.Moves.Even.ofIntro this).2.1
+    simp only [Yuta.Admission.Moves.Ev,SigMap.act,List.map_nil,Yuta.Term.subst,mapVars,erase] at this
+    exact ne (Yuta.Admission.Moves.Even.ofIntro this).2.1
 
 /-- What fits was made in some case. -/
 theorem fittingRun {α β : Type} {f : α → R β} (kf : ∀ x, Keeps (f x)) : ∀ {xs : List α} {c rs d}, fitting xs f v c = .ok (rs,d) →

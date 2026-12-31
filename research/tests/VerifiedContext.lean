@@ -1,7 +1,6 @@
 import research.tests.OneContext
-import Yuta.Kernel.OneContext.Data
-import research.kernel.Parameters.Canonical
-import research.kernel.Parameters.Renaming
+import Yuta.Kernel.DataRenaming
+import research.ParameterizedRenaming
 
 /-! The verified checker of one context against the unverified one, on every
 column that the example programs make, as it is and with one place changed.
@@ -9,12 +8,12 @@ column that the example programs make, as it is and with one place changed.
 The table comes first, as in the theorems: a family is closed, so nothing that
 it uses stands in the module. -/
 namespace VerifiedContext
-open UK2 UK2.Expr
-open Param (Column Decl)
-open ColumnKernels (Stop)
+open Yuta.Term Yuta.Term.Expr
+open Yuta.Typing (Column Decl)
+open KernelCases (Stop)
 open YutaUsage (Mode)
 open OneContextTest (State)
-open OneContext (Fams Tabled Module)
+open Yuta.Admission (Fams Tabled Module)
 open OneContextTrial (unmark)
 
 /-- In the unverified checker a mark is written on a type. -/
@@ -37,15 +36,15 @@ def stripField : Field → Field
 /-- What an item is in the new context. -/
 inductive New where
   | data (f : Decl) (need : List Nat)
-  | item (i : OneContext.Item)
-deriving instance Repr for OneContext.Item, New
+  | item (i : Yuta.Admission.Item)
+deriving instance Repr for Yuta.Admission.Item, New
 
-def translate (s : State) (c : Column) (i : Param.Item) : Except String New := do
+def translate (s : State) (c : Column) (i : Yuta.Typing.Item) : Except String New := do
   unless OneContextTest.closedItem i do throw "unbound variable"
   let here := fun t => strip (s.act s.here 0 t)
   match i with
   | .data f =>
-    let f := Param.SigMap.decl c.view f
+    let f := Yuta.Typing.SigMap.decl c.view f
     if s.hidden.contains f.name then
       return .item ⟨if f.share.isSome then .copied else .index,here (f.shape.indices.foldr (Expr.pi .many .index) (.univ 0)),none⟩
     let g := (s.lift f).2
@@ -62,30 +61,30 @@ structure Known where
   ok : Tabled fams
 
 def Known.data (t : Known) (f : Decl) (need : List Nat) : Option Known :=
-  match OneContext.dataR t.ok.table.1 f need with
+  match Yuta.Admission.dataR t.ok.table.1 f need with
   | .isTrue h => some ⟨_,.push t.ok h⟩
   | .isFalse _ => none
 
-def Known.item (t : Known) (m : Module t.fams) (i : OneContext.Item) : Option (Module t.fams) := m.push t.ok.table.2.ready i
+def Known.item (t : Known) (m : Module t.fams) (i : Yuta.Admission.Item) : Option (Module t.fams) := m.push t.ok.table.2.ready i
 
 def verdict (t : Known) (m : Module t.fams) : Except String New → Stop
   | .error e => some e
   | .ok (.data f need) => if (t.data f need).isSome then none else some "family"
   | .ok (.item i) => if (t.item m i).isSome then none else some "entry"
 
-def kindOf (s : State) (c : Column) : Param.Item → String
-  | .data f => if s.hidden.contains f.name then "hidden type" else if (s.lift (Param.SigMap.decl c.view f)).1.isEmpty then "family" else "family over variables"
+def kindOf (s : State) (c : Column) : Yuta.Typing.Item → String
+  | .data f => if s.hidden.contains f.name then "hidden type" else if (s.lift (Yuta.Typing.SigMap.decl c.view f)).1.isEmpty then "family" else "family over variables"
   | .const v => if v.body.isSome then (if v.binding.mode == .index then "law" else "definition") else (if v.binding.mode == .index then "open law" else "hole")
 
 structure Step where
-  item : Param.Item
+  item : Yuta.Typing.Item
   column : Column
   state : State
   /-- The table that a family at this place is checked in. -/
   table : Known
   pool : Array Expr
 
-def compare (ref : IO.Ref ColumnKernels.Tallies) (gen : IO.Ref StdGen) (label : String) (is : List Param.Item) (n : Nat) : IO Unit := do
+def compare (ref : IO.Ref KernelCases.Tallies) (gen : IO.Ref StdGen) (label : String) (is : List Yuta.Typing.Item) (n : Nat) : IO Unit := do
   let cut := is.flatMap fun i => (OneContextTest.terms i).flatMap OneContextTest.takenApart
   let hidden := is.filterMap fun | .data f => if f.shape.rows.isEmpty && !cut.contains f.name then some f.name else none | _ => none
   let mut x : Step := {item := .data default, column := {}, state := {hidden}, table := ⟨_,.nil⟩, pool := #[.univ 0]}
@@ -106,27 +105,27 @@ def compare (ref : IO.Ref ColumnKernels.Tallies) (gen : IO.Ref StdGen) (label : 
   for y in steps do
     let kind := kindOf y.state y.column y.item
     -- A family is checked in the table before it, an entry in the whole table.
-    let new := fun (m : Module whole.fams) (i : Param.Item) => match translate y.state y.column i with
+    let new := fun (m : Module whole.fams) (i : Yuta.Typing.Item) => match translate y.state y.column i with
       | .ok (.data f need) => verdict y.table .empty (.ok (.data f need))
       | r => verdict whole m r
     let old := fun i => OneContextTest.said (y.state.push y.column i (options := {}))
     let m0 := m
-    let _ ← ColumnKernels.judge ref kind true (fun _ => old y.item) (fun _ => new m0 y.item) fun _ => s!"{label}\n{(repr y.item).pretty.take 3000}"
+    let _ ← KernelCases.judge ref kind true (fun _ => old y.item) (fun _ => new m0 y.item) fun _ => s!"{label}\n{(repr y.item).pretty.take 3000}"
     let names := y.state.vars.map (·.name) |>.filter fun k => !hidden.contains k
-    let parts := (OneContextTest.terms y.item).flatMap ColumnKernels.subterms
+    let parts := (OneContextTest.terms y.item).flatMap KernelCases.subterms
     for _ in List.range (if parts.length ≤ 400 then n else 0) do
-      let j ← ColumnKernels.spin gen (OneContextTest.change (y.pool ++ parts.toArray) names y.item)
+      let j ← KernelCases.spin gen (OneContextTest.change (y.pool ++ parts.toArray) names y.item)
       if j != y.item then
-        let _ ← ColumnKernels.judge ref (kind ++ "*") false (fun _ => old j) (fun _ => new m0 j) fun _ => s!"{label}\n{(repr j).pretty.take 3000}"
+        let _ ← KernelCases.judge ref (kind ++ "*") false (fun _ => old j) (fun _ => new m0 j) fun _ => s!"{label}\n{(repr j).pretty.take 3000}"
     if let .ok (.item i) := translate y.state y.column y.item then
       let some m' := whole.item m i | return
       m := m'
 
 def main (args : List String) : IO Unit := do
   let n :: seed :: dirs := args | throw (IO.userError "usage: verified-context CHANGES SEED DIR ...")
-  let ref ← IO.mkRef ([] : ColumnKernels.Tallies)
+  let ref ← IO.mkRef ([] : KernelCases.Tallies)
   let gen ← IO.mkRef (mkStdGen seed.toNat!)
-  let mut seen : List (List Param.Item) := []
+  let mut seen : List (List Yuta.Typing.Item) := []
   for dir in dirs do
     let files : Array String := ((← System.FilePath.readDir dir).map (·.path.toString)).qsort fun a b => decide (a < b)
     let mods ← files.toList.mapM fun (p : String) => do return ((← IO.FS.readFile p,p) : String × String)

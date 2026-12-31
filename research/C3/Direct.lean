@@ -1,16 +1,16 @@
 import research.C3.Law
 
 namespace Yuta.Computation.Direct
-open Surface Reread UK3 Mixed
-open UK2 hiding Val cost
+open Surface Reread Yuta.Metatheory Mixed
+open Yuta.Term hiding Val cost
 open Meaning (Val evalAt applyAt)
-open OneContext.Moves (Ev)
-variable {s : Param.Sig} {M : Marks} {a : List Module}
+open Yuta.Admission.Moves (Ev)
+variable {s : Yuta.Typing.Sig} {M : Marks} {a : List Surface.Spec}
 
 theorem introFn {m ρ xs b t K k u X B}
     (h : ∀ J n w x o, At s M a J w x X →
       applyAt a n (.fn m ρ xs b) [w] = some o →
-      At s M a J o (.app t x) (UK2.subst [x] B)) :
+      At s M a J o (.app t x) (Yuta.Term.subst [x] B)) :
     At s M a K (.fn m ρ xs b) t (.pi k u X B) := by
   rw [At.eq]
   refine .fn (.refl _) fun {k' u' X' B'} e J n _ w x o _ _ rel ap => ?_
@@ -19,7 +19,7 @@ theorem introFn {m ρ xs b t K k u X B}
     (.refl _) (r.inst (.refl _)).symm
 
 theorem more {m ρ name xs b t K k u X B} (ne : xs ≠ [])
-    (h : ∀ J w x, At s M a J (.fn m ((name,w)::ρ) xs b) (.app t x) (UK2.subst [x] B)) :
+    (h : ∀ J w x, At s M a J (.fn m ((name,w)::ρ) xs b) (.app t x) (Yuta.Term.subst [x] B)) :
     At s M a K (.fn m ρ (name::xs) b) t (.pi k u X B) := by
   apply introFn
   intro J n w x o _ ap
@@ -37,16 +37,16 @@ theorem more {m ρ name xs b t K k u X B} (ne : xs ≠ [])
 
 /-- A declaration-level rule. Its conclusion is independent of any
 particular test input and of how the call was reached. -/
-def Valid (s : Param.Sig) (M : Marks) (all : List Module) (m : String)
+def Valid (s : Yuta.Typing.Sig) (M : Marks) (all : List Surface.Spec) (m : String)
     (xs : List String) (b : Syn) (t A : Expr) :=
   xs ≠ [] ∧ ∀ K, At s M all K (.fn m [] xs b) t A
 
-theorem selfEval (a : List Module) (m : String) (i : Nat) (ρ : List (String × Val))
+theorem selfEval (a : List Surface.Spec) (m : String) (i : Nat) (ρ : List (String × Val))
     (p : Pos) (x : String) (v : Val) :
     evalAt a (i+1) m ((x,v)::ρ) (.name p x []) = some v := by
   rw [evalAt.eq_def]; simp [local_,List.lookup]
 
-theorem callLocal {f y : String} (diff : f ≠ y) (a : List Module)
+theorem callLocal {f y : String} (diff : f ≠ y) (a : List Surface.Spec)
     (H : String) (k o z : Pos) (id v : Val) :
     evalAt a 5 H [(y,v),(f,id)] (.call k (.name o f []) [.name z y []]) = applyAt a 4 id [v] := by
   have h : local_ [(y,v),(f,id)] f [] = some id := by
@@ -56,7 +56,7 @@ theorem callLocal {f y : String} (diff : f ≠ y) (a : List Module)
   rw [evalAt.eq_def]
   simp [h,lookup,selfEval]
 
-theorem helper {f y : String} (diff : f ≠ y) (a : List Module)
+theorem helper {f y : String} (diff : f ≠ y) (a : List Surface.Spec)
     (H : String) (k o z : Pos) (id v : Val) :
     applyAt a 7 (.fn H [] [f,y] (.call k (.name o f []) [.name z y []])) [id,v] =
     applyAt a 4 id [v] := by
@@ -99,11 +99,11 @@ theorem identityAt {name : String} {m b k u key t i l A K}
     (x := w) ⟨n,ap⟩ ⟨9,src w⟩
   subst o
   have eq := (red.app (.refl x)).trans .beta
-  simp [UK2.subst,mapVars,lift_zero] at eq
-  simp only [UK2.subst,mapVars,List.map_nil]
+  simp [Yuta.Term.subst,mapVars,lift_zero] at eq
+  simp only [Yuta.Term.subst,mapVars,List.map_nil]
   exact rel.conv eq (.refl _)
 
-def identityBody? (s : Param.Sig) (ps : List Piece) (all : List Module) (m : String)
+def identityBody? (s : Yuta.Typing.Sig) (ps : List Piece) (all : List Surface.Spec) (m : String)
     (xs : List String) (b : Syn) (t A : Expr) :
     Option (Shown (Valid s (marksOf ps) all m xs b t A)) := do
   let .ok u := compute t | none

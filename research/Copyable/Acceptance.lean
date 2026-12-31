@@ -1,11 +1,11 @@
 import research.Copyable.Unsettled
-import Yuta.Kernel.OneContext.Data
+import Yuta.Kernel.DataRenaming
 
 /-! The former rules are frozen here for comparison. We only need to copy
 rules that depend on the judgment, directly or through their premises. -/
-namespace OneContext.Unsettled
-open M1.Total (earlier)
-open UK2 UK3 Expr Param
+namespace Yuta.Admission.Unsettled
+open Yuta.Decision.Total (earlier)
+open Yuta.Term Yuta.Metatheory Expr Yuta.Typing
 open YutaUsage (Mode Fits Calls)
 
 namespace Old
@@ -66,9 +66,7 @@ structure ItemOK (D : Fams) (S : Scope) (i : Item) : Prop where
   body : ∀ t, i.body = some t → Types D.sig S.ctx (S.at_ t) (S.at_ i.ty) ∧ Gives D.sig S.ctx i.mode (S.at_ t) ∧
     ∃ u, Admit D S i.mode.consumes t u ∧ (i.mode.consumes = true → Reusable S.frame u)
 
-inductive Built (D : Fams) : List Item → Prop where
-  | nil : Built D []
-  | cons : Built D is → ItemOK D (scope is) i → Built D (i::is)
+abbrev Built (D : Fams) := BuiltWith (ItemOK D)
 
 structure TermOK (D : Fams) (S : Scope) (t a : Expr) (u : Uses) : Prop where
   typed : Types D.sig S.ctx (S.at_ t) (S.at_ a)
@@ -116,23 +114,23 @@ theorem forgetAdmit {live t u} (a : Old.Admit D S live t u) : Admit D S live t u
   induction a using Old.Admit.rec
     (motive_2 := fun S live ms xs u _ => Hands D S live ms xs u)
     (motive_3 := fun S live n k cs ps _ => Branches D S live n k cs ps) with
-  | var l => exact .var l
-  | univ => exact .univ
-  | pi q _ _ x y => exact .pi (fun m => forget (q m)) x y
-  | sigma q r _ _ x y => exact .sigma (fun m => forget (q m)) (fun m => forget (r m)) x y
-  | lam q _ _ c x y => exact .lam (fun m => forget (q m)) x y c
+  | var l => exact .useVar l
+  | univ => exact .useUniv
+  | pi q _ _ x y => exact .usePi (fun m => forget (q m)) x y
+  | sigma q r _ _ x y => exact .useSigma (fun m => forget (q m)) (fun m => forget (r m)) x y
+  | lam q _ _ c x y => exact .useLam (fun m => forget (q m)) x y c
   | redex q ty j g _ _ _ c x y z =>
     exact .redex (fun m => forget (q m)) ty j (fun m => forget (g m)) x y z c
-  | app no f _ _ q x y => exact .app no f x y (fun m => forget (q m))
-  | pack v _ _ _ q r x y z => exact .pack v x y z (fun m => forget (q m)) (fun m => forget (r m))
+  | app no f _ _ q x y => exact .useApp no f x y (fun m => forget (q m))
+  | pack v _ _ _ q r x y z => exact .usePack v x y z (fun m => forget (q m)) (fun m => forget (r m))
   | split f ty _ _ _ c x y z => exact .split f ty x y z c
-  | fam f _ q x => exact .fam f x fun i m y e => forget (q i m y e)
-  | intro f t _ q x => exact .intro f t x fun i m y e => forget (q i m y e)
-  | elim f l b _ _ _ x y z => exact .elim f l b x y z
-  | nil => exact .nil
-  | cons _ q _ x y => exact .cons x (fun m => forget (q m)) y
-  | empty => exact .empty
-  | branch s _ _ x y => exact .branch s x y
+  | fam f _ q x => exact .useFam f x fun i m y e => forget (q i m y e)
+  | intro f t _ q x => exact .useIntro f t x fun i m y e => forget (q i m y e)
+  | elim f l b _ _ _ x y z => exact .useElim f l b x y z
+  | nil => exact .useNil
+  | cons _ q _ x y => exact .useCons x (fun m => forget (q m)) y
+  | empty => exact .useEmpty
+  | branch s _ _ x y => exact .useBranch s x y
 
 /-! ## Recover a normal witness from the independent typing premises -/
 
@@ -147,7 +145,7 @@ theorem filled (ok : Ready d) (w : Formed d g) {ns xs} (j : ∀ x ∈ xs, Has d 
 
 theorem restore (ok : Ready D.sig) {live t u} (a : Admit D S live t u) :
     Formed D.sig S.ctx → Has D.sig S.ctx (S.at_ t) → Old.Admit D S live t u := by
-  induction a using Admit.rec
+  induction a using Admit.induct
     (motive_2 := fun S live ms xs u _ => Formed D.sig S.ctx → (∀ x ∈ xs, Has D.sig S.ctx (S.at_ x)) → Old.Hands D S live ms xs u)
     (motive_3 := fun S live n k cs ps _ => Formed D.sig S.ctx → (∀ c ∈ cs, Has D.sig S.ctx (S.at_ c.2.2)) → Old.Branches D S live n k cs ps) with
   | var l => intro _ _; exact .var l
@@ -155,18 +153,18 @@ theorem restore (ok : Ready D.sig) {live t u} (a : Admit D S live t u) :
   | pi q _ _ x y =>
     intro w j
     rw [atPi] at j
-    obtain ⟨u,v⟩ := needs j.choose_spec
+    obtain ⟨u,v⟩ := j.pi
     exact .pi (asks ok w u q) (x w ⟨_,u.choose_spec⟩) (y (.cons w u.choose_spec) ⟨_,v.choose_spec⟩)
   | sigma q r _ _ x y =>
     intro w j
     rw [atSigma] at j
-    obtain ⟨u,v⟩ := needs j.choose_spec
+    obtain ⟨u,v⟩ := j.sigma
     exact .sigma (asks ok w u q) (asks ok (.cons w u.choose_spec) v r)
       (x w ⟨_,u.choose_spec⟩) (y (.cons w u.choose_spec) ⟨_,v.choose_spec⟩)
   | lam q _ _ c x y =>
     intro w j
     rw [atLam] at j
-    obtain ⟨u,v⟩ := needs j.choose_spec
+    obtain ⟨u,v⟩ := j.lam
     exact .lam (asks ok w u q) (x w ⟨_,u.choose_spec⟩) (y (.cons w u.choose_spec) v) c
   | redex q ty arg g _ _ _ c a x y =>
     intro w j
@@ -176,34 +174,32 @@ theorem restore (ok : Ready D.sig) {live t u} (a : Admit D S live t u) :
   | app no f _ _ q x y =>
     intro w j
     rw [atApp no] at j
-    obtain ⟨_,_,_,_,_,z⟩ := needs j.choose_spec
+    obtain ⟨_,_,_,_,_,z⟩ := j.app
     exact .app no f (x w ⟨_,f⟩) (y w ⟨_,z⟩) (gives ok w ⟨_,z⟩ q)
   | pack v _ _ _ q r a b c =>
     intro w j
     rw [atPack] at j
-    obtain ⟨⟨_,i⟩,_,_,_,_,_,x,y⟩ := packNeeds j
+    obtain ⟨⟨_,i⟩,_,_,_,_,_,x,y⟩ := j.pack
     exact .pack v (a w ⟨_,i⟩) (b w ⟨_,x⟩) (c w ⟨_,y⟩) (gives ok w ⟨_,x⟩ q) (gives ok w ⟨_,y⟩ r)
   | @split b c a e S _ _ _ _ _ _ _ f ty _ _ _ close x y z =>
     intro w j
     rw [atSplit (.index (.sigma b c a e)) ⟨b,a⟩ ⟨c,e⟩] at j
-    obtain ⟨n,t⟩ := splitNeeds ok f j
-    obtain ⟨l,r⟩ := needs ty.choose_spec
+    obtain ⟨n,t⟩ := Has.split ok.tidy f j
+    obtain ⟨l,r⟩ := Has.sigma ⟨_,ty.choose_spec⟩
     exact .split f ty (x w ⟨_,f⟩) (y (.cons w ty.choose_spec) ⟨_,n.choose_spec⟩)
       (z (.cons (.cons w l.choose_spec) r.choose_spec) ⟨_,t⟩) close
   | fam f _ q x =>
     intro w j
     rw [atFam] at j
-    obtain ⟨_,_,i⟩ := declNeeds j
-    exact .fam f (x w (allMap (instHas i))) (filled ok w (instHas i) q)
+    exact .fam f (x w (allMap j.indices)) (filled ok w j.indices q)
   | intro f t _ q x =>
     intro w j
     rw [atIntro] at j
-    obtain ⟨_,_,_,_,i⟩ := declNeeds j
-    exact .intro f t (x w (allMap (instHas i))) (filled ok w (instHas i) q)
+    exact .intro f t (x w (allMap j.fields)) (filled ok w j.fields q)
   | elim f lp lb _ _ _ x y z =>
     intro w j
     rw [atElim] at j
-    obtain ⟨_,_,_,_,lp',lb',s,_,_,n,i⟩ := declNeeds j
+    obtain ⟨_,_,_,⟨_,lp',lb',_,_,⟨_,n⟩,i⟩,s,_⟩ := j.choose_spec.elimination
     exact .elim f lp lb (x w ⟨_,n⟩) (y w ⟨_,s⟩) (z w (casesMem (allMap (armsAll lp' lb' i))))
   | nil => exact .nil
   | cons _ q _ x y =>
@@ -256,16 +252,8 @@ theorem formed {is} (h : Built D is) : Formed D.sig (scope is).ctx := by
     | none => exact .cons ih j.type.choose_spec
     | some => exact ih
 
-theorem built_iff (ok : Ready D.sig) {is} : Built D is ↔ Old.Built D is := by
-  constructor
-  · intro h
-    induction h with
-    | nil => exact .nil
-    | cons a j ih => exact .cons ih ((itemOK_iff ok (formed a)).mp j)
-  · intro h
-    induction h with
-    | nil => exact .nil
-    | cons _ j ih => exact .cons ih ((itemOK_iff ok (formed ih)).mpr j)
+theorem built_iff (ok : Ready D.sig) {is} : Built D is ↔ Old.Built D is :=
+  BuiltWith.congr fun h => itemOK_iff ok (formed h)
 
 /-! ## Declarations
 
@@ -351,4 +339,4 @@ theorem program_iff {is t a u} :
 #print axioms dataOK_iff
 #print axioms tabled_iff
 #print axioms program_iff
-end OneContext.Unsettled
+end Yuta.Admission.Unsettled

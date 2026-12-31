@@ -19,9 +19,11 @@ inductive Val where
   | fn (home : String) (vars : List (String × Val)) (params : List String) (body : Syn)
   deriving Inhabited
 
+abbrev Bindings := List (String × Val)
+
 /-- Without an expected type two constructors with the same spelling are
 ambiguous even in one module. -/
-private def constructorOwner (all : List Module) (home c : String) : Option (String × DataDecl) :=
+private def constructorOwner (all : List Spec) (home c : String) : Option (String × DataDecl) :=
   let sight := near all all.length [home]
   only (all.flatMap fun m =>
     if !sight.contains m.name then [] else m.items.filterMap fun
@@ -29,7 +31,7 @@ private def constructorOwner (all : List Module) (home c : String) : Option (Str
       | _ => none)
 
 /-- The names that a pattern gives to the parts of a value. -/
-def fits : Pat → Val → Option (List (String × Val))
+def fits : Pat → Val → Option (Bindings)
   | .wild _,_ => some []
   | .var _ x,v => some [(x,v)]
   | .tuple _ a b,.pair x y => return (← fits b y) ++ (← fits a x)
@@ -38,17 +40,17 @@ def fits : Pat → Val → Option (List (String × Val))
   | .ctor _ "refl" [],.proof => some []
   | _,_ => none
 where
-  go : List Pat → List Val → Option (List (String × Val))
+  go : List Pat → List Val → Option (Bindings)
     | [],[] => some []
     | p::ps,v::vs => return (← go ps vs) ++ (← fits p v)
     | _,_ => none
 
 /-- The first arm that fits. -/
-def choose (arms : List (Pat × Syn)) (v : Val) : Option (List (String × Val) × Syn) :=
+def choose (arms : List (Pat × Syn)) (v : Val) : Option (Bindings × Syn) :=
   arms.findSome? fun (p,b) => (fits p v).map (·,b)
 
 mutual
-def evalAt (all : List Module) : Nat → String → List (String × Val) → Syn → Option Val
+def evalAt (all : List Spec) : Nat → String → Bindings → Syn → Option Val
   | 0,_,_,_ => none
   | n+1,home,vars,e =>
     let go := evalAt all n home vars
@@ -80,7 +82,7 @@ def evalAt (all : List Module) : Nat → String → List (String × Val) → Syn
     | .rewrite _ _ _ b => go b
     | .same .. | .arrow .. | .known .. | .hole .. => none
 
-def applyAt (all : List Module) : Nat → Val → List Val → Option Val
+def applyAt (all : List Spec) : Nat → Val → List Val → Option Val
   | _,v,[] => some v
   | _,.proof,_ => some .proof
   | 0,_,_ => none
@@ -99,7 +101,7 @@ abbrev Comp := Nat → Option Val
 def Comp.gives (c : Comp) (v : Val) : Prop := ∃ n, c n = some v
 
 /-- `e ⇓ v`, for an expression of module `home`. -/
-def Runs (all : List Module) (home : String) (vars : List (String × Val)) (e : Syn) (v : Val) : Prop :=
+def Runs (all : List Spec) (home : String) (vars : Bindings) (e : Syn) (v : Val) : Prop :=
   Comp.gives (fun n => evalAt all n home vars e) v
 
 /-- A type, as written, with its names resolved. How often a value may be used
@@ -136,7 +138,7 @@ structure Names where
 
 def Names.put (s : Names) (x : String) (c : Comp) (a : Ty) : Names := {s with vars := (x,c,a)::s.vars}
 
-def Names.run (all : List Module) (s : Names) (e : Syn) : Comp := fun n => do
+def Names.run (all : List Spec) (s : Names) (e : Syn) : Comp := fun n => do
   evalAt all n s.home (← s.vars.mapM fun (x,c,_) => return (x,← c n)) e
 
 /-- All that is learned about each name. -/
@@ -157,7 +159,7 @@ def learn (ps : List String) : Nat → Syn → Ty → List (String × Ty)
 mutual
 /-- The type that an expression in type position means. The number bounds the
 nesting of types and signatures, never a computation. -/
-def typeAt (all : List Module) : Nat → Names → Syn → Ty
+def typeAt (all : List Spec) : Nat → Names → Syn → Ty
   | 0,_,_ => .bad
   | n+1,s,e =>
     let go := typeAt all n s
@@ -185,7 +187,7 @@ def typeAt (all : List Module) : Nat → Names → Syn → Ty
     | _ => .bad
 
 /-- The type of an expression that shows it. -/
-def inferAt (all : List Module) : Nat → Names → Syn → Option Ty
+def inferAt (all : List Spec) : Nat → Names → Syn → Option Ty
   | 0,_,_ => none
   | n+1,s,e =>
     let known := fun (ps : List String) (ts : List Syn) (as : List Param) (xs : List Syn) =>
@@ -239,7 +241,7 @@ abbrev Declared := String → String → List Ty → List Comp → Val → Val �
 /-- When two values of a type are the same. A value belongs to a type when it
 is the same as itself. Functions are the same when they agree on every
 argument, whatever their text. -/
-def Same (all : List Module) (D : Declared) : Ty → Val → Val → Prop
+def Same (all : List Spec) (D : Declared) : Ty → Val → Val → Prop
   | .data m x args ix,v,w => D m x args ix v w
   | .pi a b,f,g => ∀ v w, Same all D a v w →
       ∃ x y, Comp.gives (applyAt all · f [v]) x ∧ Comp.gives (applyAt all · g [w]) y ∧ Same all D (b fun _ => some v) x y
@@ -248,7 +250,7 @@ def Same (all : List Module) (D : Declared) : Ty → Val → Val → Prop
   | .bad,_,_ => False
 
 /-- The fields of a constructor, each read after the ones before it. -/
-def Fields (all : List Module) (D : Declared) (n : Nat) : Names → List Param → List Val → List Val → (Names → Prop) → Prop
+def Fields (all : List Spec) (D : Declared) (n : Nat) : Names → List Param → List Val → List Val → (Names → Prop) → Prop
   | s,[],[],[],k => k s
   | s,a::as,v::vs,w::ws,k =>
     let t := (a.ty.map (typeAt all n s)).getD .bad
@@ -258,7 +260,7 @@ def Fields (all : List Module) (D : Declared) (n : Nat) : Names → List Param �
 /-- Two lists of indices are the same, each at the type that the declaration
 gives it. Equal text is not asked: `At(f)` and `At(g)` are one type when `f`
 and `g` agree on every argument. -/
-def Places (all : List Module) (D : Declared) (n : Nat) : Names → List Param → List Comp → List Comp → Prop
+def Places (all : List Spec) (D : Declared) (n : Nat) : Names → List Param → List Comp → List Comp → Prop
   | _,[],[],[] => True
   | s,a::as,x::xs,y::ys =>
     let t := (a.ty.map (typeAt all n s)).getD .bad
@@ -268,9 +270,9 @@ def Places (all : List Module) (D : Declared) (n : Nat) : Names → List Param �
 /-- `D` reads every declaration as it is written: a value is a constructor of
 the type with fields of their types, and it lies at the indices that the
 constructor states. `n` must be enough for every type of the program. -/
-def Reads (all : List Module) (n : Nat) (D : Declared) : Prop :=
+def Reads (all : List Spec) (n : Nat) (D : Declared) : Prop :=
   ∀ m x args ix v w, D m x args ix v w ↔
-    ∃ (md : Module) (d : DataDecl) (c : Ctor) (vs ws : List Val),
+    ∃ (md : Spec) (d : DataDecl) (c : Ctor) (vs ws : List Val),
       all.find? (·.name == m) = some md ∧ md.items.findSome? (dataItem x) = some d ∧
       (d.ctors.getD []).find? (·.name == c.name) = some c ∧ v = .con c.name vs ∧ w = .con c.name ws ∧
       Fields all D n {home := m, types := d.tparams.zip args} c.fields vs ws fun s =>
@@ -281,14 +283,14 @@ def Reads (all : List Module) (n : Nat) (D : Declared) : Prop :=
 
 /-- The type that a declaration states, for given type arguments. A filler
 takes it from the hole. -/
-def stated (all : List Module) (n : Nat) (m : Module) (d : FnDecl) (args : List Ty) : Ty :=
+def stated (all : List Spec) (n : Nat) (m : Spec) (d : FnDecl) (args : List Ty) : Ty :=
   let (home,d) := ((m.of.bind fun s => do
     let h ← (← all.find? (·.name == s)).items.findSome? (fnItem d.name)
     if h.body.isNone then return (s,h) else none).getD (m.name,d))
   typeAt all n {home, types := d.tparams.zip args} (.arrow d.pos false d.params (d.out.getD default))
 
 /-- A law holds when some value belongs to the proposition that it states. -/
-def Holds (all : List Module) (D : Declared) (t : Ty) : Prop := ∃ v, Same all D t v v
+def Holds (all : List Spec) (D : Declared) (t : Ty) : Prop := ∃ v, Same all D t v v
 
 /-! ### One meaning -/
 
@@ -306,7 +308,7 @@ theorem Below.mapM {f g : α → Option β} (k : ∀ a, Below (f a) (g a)) : ∀
     simp only [List.mapM_cons]
     exact Below.bind (k x) fun a => Below.bind (Below.mapM k xs) fun _ => .refl _
 
-theorem more (all : List Module) : ∀ n, (∀ home vars e, Below (evalAt all n home vars e) (evalAt all (n+1) home vars e)) ∧
+theorem more (all : List Spec) : ∀ n, (∀ home vars e, Below (evalAt all n home vars e) (evalAt all (n+1) home vars e)) ∧
     ∀ f vs, Below (applyAt all n f vs) (applyAt all (n+1) f vs)
   | 0 => by
     refine ⟨fun _ _ _ _ h => by simp [evalAt] at h,fun f vs v h => ?_⟩
@@ -353,7 +355,7 @@ theorem more (all : List Module) : ∀ n, (∀ home vars e, Below (evalAt all n 
           · exact ap _ _
         | _ => exact .refl _
 
-theorem mono (all : List Module) {n m} (le : n ≤ m) : ∀ home vars e, Below (evalAt all n home vars e) (evalAt all m home vars e) := by
+theorem mono (all : List Spec) {n m} (le : n ≤ m) : ∀ home vars e, Below (evalAt all n home vars e) (evalAt all m home vars e) := by
   induction le with
   | refl => intros; exact .refl _
   | step _ ih => intro h vs e v p; exact (more all _).1 h vs e v (ih h vs e v p)
@@ -385,7 +387,7 @@ abbrev Target.Data (K : Target) := String → String → List Ty → List Comp �
 /-- The term stands for the value. For functions: at every argument that some
 term stands for, the source has a value, and the applied term stands for it. A
 term for an equation says that both sides have the same value. -/
-def Target.Stands (K : Target) (all : List Module) (D : Declared) (R : K.Data) : Ty → Val → K.Term → Prop
+def Target.Stands (K : Target) (all : List Spec) (D : Declared) (R : K.Data) : Ty → Val → K.Term → Prop
   | .data m x args ix,v,t => R m x args ix v t
   | .pi a b,f,t => ∀ v u, K.Stands all D R a v u →
       ∃ w, Comp.gives (applyAt all · f [v]) w ∧ K.Stands all D R (b fun _ => some v) w (K.app t u)
@@ -395,7 +397,7 @@ def Target.Stands (K : Target) (all : List Module) (D : Declared) (R : K.Data) :
   | .bad,_,_ => False
 
 /-- Two types mean the same. -/
-def Target.Alike (K : Target) (all : List Module) (D : Declared) (R : K.Data) (a b : Ty) : Prop :=
+def Target.Alike (K : Target) (all : List Spec) (D : Declared) (R : K.Data) (a b : Ty) : Prop :=
   (∀ v w, Same all D a v w ↔ Same all D b v w) ∧ ∀ v t, K.Stands all D R a v t ↔ K.Stands all D R b v t
 
 /-- The declarations of `own` are read as `Reads` does, with a term on one side.
@@ -403,13 +405,13 @@ A type of another module fills a hole or a type parameter. What its terms look
 like is then not known here, and any relation may be given for it that keeps
 three things: the value is one of the type, computation of the term, and types
 that mean the same. -/
-def Target.Renders (K : Target) (own all : List Module) (n : Nat) (D : Declared) (R : K.Data) : Prop :=
+def Target.Renders (K : Target) (own all : List Spec) (n : Nat) (D : Declared) (R : K.Data) : Prop :=
   (∀ m x args ix v t, R m x args ix v t → D m x args ix v v) ∧
   (∀ m x args ix v t u, K.same t u → R m x args ix v t → R m x args ix v u) ∧
-  (∀ (md : Module) (d : DataDecl) (args : List (Ty × Ty)) ix iy v t, md ∈ all → md.items.findSome? (dataItem d.name) = some d →
+  (∀ (md : Spec) (d : DataDecl) (args : List (Ty × Ty)) ix iy v t, md ∈ all → md.items.findSome? (dataItem d.name) = some d →
     (∀ a ∈ args, K.Alike all D R a.1 a.2) → Places all D n {home := md.name, types := d.tparams.zip (args.map (·.1))} d.indices ix iy →
     R md.name d.name (args.map (·.1)) ix v t → R md.name d.name (args.map (·.2)) iy v t) ∧
-  ∀ (md : Module) (d : DataDecl), md ∈ own → own.find? (·.name == md.name) = some md → md.items.findSome? (dataItem d.name) = some d → d.ctors.isSome = true →
+  ∀ (md : Spec) (d : DataDecl), md ∈ own → own.find? (·.name == md.name) = some md → md.items.findSome? (dataItem d.name) = some d → d.ctors.isSome = true →
     ∀ args ix v t, R md.name d.name args ix v t ↔ D md.name d.name args ix v v ∧
       ∃ (c : Ctor) (vs : List Val) (ts : List K.Term),
         (d.ctors.getD []).find? (·.name == c.name) = some c ∧ v = .con c.name vs ∧ K.builds t md.name d.name c.name ts ∧
@@ -425,7 +427,7 @@ where
 /-- The term `t` for a declaration stands for some value of the type that the
 source states, at the types `args` for its type parameters. For a function this
 is the value that its source runs to; for a law it says that the law holds. -/
-def Target.Gives (K : Target) (all : List Module) (n : Nat) (D : Declared) (R : K.Data) (m : Module) (d : FnDecl) (args : List Ty) (t : K.Term) : Prop :=
+def Target.Gives (K : Target) (all : List Spec) (n : Nat) (D : Declared) (R : K.Data) (m : Spec) (d : FnDecl) (args : List Ty) (t : K.Term) : Prop :=
   ∃ v, K.Stands all D R (stated all n m d args) v t ∧ (d.law = false → Runs all m.name [] (.name d.pos d.name []) v)
 
 /-- The specification, for modules that may have holes. `more` are any modules
@@ -434,7 +436,7 @@ filled. If the terms put into the holes stand for what `more` says, then the
 terms of all other declarations stand for what they say. Nothing is asked of how
 `more` was translated, so it is one statement about a finished program (`more`
 is empty), about a part that was checked by itself, and about exchange. -/
-def Target.Faithful (K : Target) (own more : List Module) (n : Nat) (made : Module → FnDecl → List Ty → K.Term → Prop) : Prop :=
+def Target.Faithful (K : Target) (own more : List Spec) (n : Nat) (made : Spec → FnDecl → List Ty → K.Term → Prop) : Prop :=
   let all := own ++ more
   ∀ D R, Reads all n D → K.Renders own all n D R →
     (∀ m ∈ own, ∀ d, .fn d ∈ m.items → d.body = none → ∀ args t, made m d args t → K.Gives all n D R m d args t) →

@@ -4,11 +4,11 @@ import research.C3.Direct
 rewrite may compute arbitrarily before it returns. A successful evaluation
 must return proof, including under locally bound pattern variables. -/
 namespace Yuta.Computation.Original
-open Surface Reread UK3
-open UK2 hiding Val cost
+open Surface Reread Yuta.Metatheory
+open Yuta.Term hiding Val cost
 open Meaning (Val evalAt applyAt fits choose)
-open OneContext.Moves (Ev)
-open _root_.Param (Sig Declared)
+open Yuta.Admission.Moves (Ev)
+open _root_.Yuta.Typing (Sig Declared)
 
 mutual
 def fresh : Pat → Bool
@@ -88,7 +88,7 @@ theorem selected {xs v ρ b} (h : branches xs = true)
       obtain ⟨rfl,rfl⟩ := e
       exact ⟨matched h.1.1 k,h.1.2⟩
 
-variable {s : Sig} {M : Marks} {all : List Module}
+variable {s : Sig} {M : Marks} {all : List Surface.Spec}
 theorem proofValue {m b ρ n v} (h : pureProof b = true) (z : Clear ρ)
     (e : evalAt all n m ρ b = some v) : v = .proof := by
   induction n generalizing ρ b with

@@ -3,11 +3,11 @@ import Yuta.Surface.HintReads
 
 /-! Use the same three outcomes under a lambda as for a declaration. -/
 namespace Surface.Reread.Judgement
-open UK2 UK3
-open _root_.Param (Sig Declared)
+open Yuta.Term Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared)
 
 variable {s : Sig} {M : Marks} {base v : View} {first c : Case}
-  {L : String → Prop} {θ : SigMap} {body : Syn} {Φ : Facts} {readBody : Expr → R Expr}
+  {L : String → Prop} {θ : SigMap} {body : Syn} {Φ : Equations} {readBody : Expr → R Expr}
 
 private theorem language_ext {η} (home : Here s M L θ base first)
     (names : ∀ x f, Names v x f ↔ Names base x f) (ext : Ext L θ η) :

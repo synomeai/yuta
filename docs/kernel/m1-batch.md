@@ -4,14 +4,14 @@
 
 ## 使用例
 
-`import research.M1.Batch` の下で次を実行できる。
+`import research.BatchAdmission` の下で次を実行できる。
 
 ```lean
 open UK2
 #eval show Bool from
   let a := Expr.univ 1
   let x : Binder := ⟨lin,a⟩
-  M1.Total.checkBatch {} [x,x] [a,a] [.var 0,.var 1]
+  Yuta.Decision.Total.checkBatch {} [x,x] [a,a] [.var 0,.var 1]
 ```
 
 この例は true。文脈の二つの線形変数を二出力に分けて使う。各出力を一つずつ閉じると、もう一方の変数が余る。
@@ -22,13 +22,13 @@ open UK2
 | 線形 x, y | x, y | 両方失敗 | 成功 |
 | 再利用可能な x | x, x | 両方成功 | 成功 |
 
-最初の二例は [BatchTests.lean](../../research/M1/BatchTests.lean) の doubleUse と complementary で証明した。
+最初の二例は [BatchTests.lean](../../research/BatchTests.lean) の doubleUse と complementary で証明した。
 
 ## 宣言と判定
 
-[Admission.lean](../../Yuta/Kernel/M1/Admission.lean) の Factor は文脈の形成、期待型の形成、項の型、文脈と期待型の許可、項の使用量をまとめる。factor_unified は項の部分が Unified と同値であることを示す。個々のラムダでの束縛や捕捉はここで検査する。
+[EnvironmentAdmission.lean](../../research/EnvironmentAdmission.lean) の Factor は文脈の形成、期待型の形成、項の型、文脈と期待型の許可、項の使用量をまとめる。factor_unified は項の部分が Unified と同値であることを示す。個々のラムダでの束縛や捕捉はここで検査する。
 
-[Batch.lean](../../research/M1/Batch.lean) の Factors は要求と回答を位置で対応させ、空列では使用量 0、先頭の追加ではその使用量と残りの和を返す。片方だけが空の場合の規則はない。
+[BatchAdmission.lean](../../research/BatchAdmission.lean) の Factors は要求と回答を位置で対応させ、空列では使用量 0、先頭の追加ではその使用量と残りの和を返す。片方だけが空の場合の規則はない。
 
 ```text
 BatchOK d g As ts =
@@ -36,7 +36,7 @@ BatchOK d g As ts =
   ∃ u, Factors d g As ts u ∧ InBudget (resources d g) u
 ```
 
-予算は局所変数と大域定義の双方を含む。二つのチャネルで使用義務と上限を同時に調べる。検査器は [Realize.lean](../../Yuta/Kernel/M1/Realize.lean) の factorR を単一要求と共有し、環境・文脈の検査結果を同じ列の各出力に渡す。
+予算は局所変数と大域定義の双方を含む。二つのチャネルで使用義務と上限を同時に調べる。検査器は [AdmissionRealization.lean](../../research/AdmissionRealization.lean) の factorR を単一要求と共有し、環境・文脈の検査結果を同じ列の各出力に渡す。
 
 | 入口または定理 | 保証 |
 |---|---|
@@ -54,4 +54,4 @@ BatchOK d g As ts =
 
 `lake build Research` で証明、判定器への依存、生成された C の旧評価経路を確認する。二変数のモード 5×5、二出力の候補 5×5 の計 625 通りを、独立に数えた使用回数と比較した。監査済み環境、順序を反転した両列、空列、列長不一致、不正な共有・捕捉、偽の環境、深い項も試験する。
 
-判定の完全性は与えられた候補列についての結果である。候補の自動探索、後続の型が先行回答に依存する列、選択分岐、未解決の宣言、Surface や CLI の移行は範囲外。旧 UK2.checkBatch との一般的な互換性は仮定しない。
+判定の完全性は与えられた候補列についての結果である。候補の自動探索、後続の型が先行回答に依存する列、選択分岐、未解決の宣言、Surface や CLI の移行は範囲外。旧 Yuta.Term.checkBatch との一般的な互換性は仮定しない。

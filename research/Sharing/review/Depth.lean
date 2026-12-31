@@ -1,6 +1,6 @@
 import Yuta.Surface.Terms
 
-open UK2 UK2.Expr Surface
+open Yuta.Term Yuta.Term.Expr Surface
 
 private def spine : Nat → Expr → Expr
   | 0,t => t

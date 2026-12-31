@@ -8,12 +8,12 @@ values counts down, and running a call costs something, so what a function
 needs of the others is needed for less (`Program.knows`). Termination is not
 used: where the source gives a value, the kernel term is that value. -/
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
-open _root_.Param (Sig Declared Decl)
-open OneContext.Moves (Even El Ty Vals Shut Ev)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared Decl)
+open Yuta.Admission.Moves (Even El Ty Vals Shut Ev)
 open Meaning (evalAt applyAt)
 
-variable {s : Sig} {M : Marks} {all : List Module} {L : String → Prop} {θ θ₀ : SigMap} {c c₀ : Case}
+variable {s : Sig} {M : Marks} {all : List Spec} {L : String → Prop} {θ θ₀ : SigMap} {c c₀ : Case}
 
 /-- The three possible informative exits of a visit to a source body.
 A success relates the very term returned, in the original substitution. -/

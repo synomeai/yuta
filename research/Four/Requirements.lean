@@ -1,48 +1,17 @@
 import research.Four.Link
 
 namespace Yuta.Four
-open UK2 UK3 M1.Total
-open Param (Types)
-variable {d : Param.Sig} {g h : Ctx} {s r : Sub} {b : Binder} {x t A n : Expr}
-
-theorem dropHead (s : Sub) (x t : Expr) :
-    run (OneContext.put s x) (lift 1 t) = run s t := by
-  rw [← runShift,runRun]
-  congr 1
-  funext i
-  rw [Function.comp_apply,runVar]
-  rfl
-
-/-- Extending a telescope adds exactly one dependent obligation.
-The term solving it can depend on the target context. -/
-theorem fill_iff :
-    Param.Maps d (OneContext.put s x) (b::g) h ↔
-      Param.Maps d s g h ∧ Types d h x (run s b.ty) := by
-  have next (i : Nat) (a : Expr) :
-      run (OneContext.put s x) (lift (i+1+1) a) = run s (lift (i+1) a) := by
-    rw [← lift_add,dropHead]
-  constructor
-  · intro p
-    constructor
-    · intro i c e
-      have j := p (i+1) c (by simpa using e)
-      rw [next] at j
-      exact j
-    · have j := p 0 b rfl
-      rw [dropHead] at j
-      exact j
-  · rintro ⟨m,j⟩ i c e
-    cases i with
-    | zero => cases e; rw [dropHead]; exact j
-    | succ i => rw [next]; exact m i _ (by simpa using e)
+open Yuta.Term Yuta.Metatheory Yuta.Decision.Total
+open Yuta.Typing (Types)
+variable {d : Yuta.Typing.Sig} {g h : Ctx} {s r : Sub} {b : Binder} {x t A n : Expr}
 
 /-- A possibly open solution is stable under subsequent fillings. -/
-theorem fillLater (ok : Param.Tidy d) {k}
-    (a : Param.Maps d s g h) (j : Types d h x (run s b.ty))
-    (f : Param.Maps d r h k) :
-    Param.Maps d (OneContext.put (run r ∘ s) (run r x)) (b::g) k := by
-  refine fill_iff.mpr ⟨compose ok a f,?_⟩
-  simpa only [runRun] using Param.substitution ok j f
+theorem fillLater (ok : Yuta.Typing.Tidy d) {k}
+    (a : Yuta.Typing.Maps d s g h) (j : Types d h x (run s b.ty))
+    (f : Yuta.Typing.Maps d r h k) :
+    Yuta.Typing.Maps d (Yuta.Metatheory.Sub.put (run r ∘ s) (run r x)) (b::g) k := by
+  refine (compose ok a f).snoc ?_
+  simpa only [runRun] using Yuta.Typing.substitution ok j f
 
 /-- A result predicate is pulled back through an open computation.
 The definition contains only substitution and the reduction relation. -/
@@ -64,8 +33,8 @@ theorem asks_nf (p : Normalizes t n) (P : Expr → Prop) :
   · rintro ⟨y,h,post⟩
     exact ⟨y,⟨q.trans h.1,h.2⟩,post⟩
 
-theorem exactRequirement (ok : Param.Declared d) (formed : Param.Formed d h)
-    (a : Param.Maps d s g h) (c : Param.Maps d r g h) :
+theorem exactRequirement (ok : Yuta.Typing.Declared d) (formed : Yuta.Typing.Formed d h)
+    (a : Yuta.Typing.Maps d s g h) (c : Yuta.Typing.Maps d r g h) :
     Exchange d g s r ↔ ∀ t A, Types d g t A →
       ∀ P, asks t P s ↔ asks t P r := by
   rw [normalTests ok formed a c]
@@ -87,11 +56,11 @@ theorem exactRequirement (ok : Param.Declared d) (formed : Param.Formed d h)
 
 /-- A precomputed residual is exact for the actual machine witness,
 including the case of a failed postcondition. -/
-theorem residualOutput {D is u} (table : OneContext.Tabled D)
-    (l : OneContext.Linked D is) (whole : OneContext.Whole l.out.items)
-    (free : Free l) (client : OneContext.TermOK D (OneContext.scope is) t A u)
-    (norm : Normalizes ((OneContext.scope is).at_ t) n) :
-    ∃ σ, Param.Maps D.sig σ (OneContext.scope is).ctx [] ∧
+theorem residualOutput {D is u} (table : Yuta.Admission.Tabled D)
+    (l : Yuta.Admission.Linked D is) (whole : Yuta.Admission.Whole l.out.items)
+    (free : Free l) (client : Yuta.Admission.TermOK D (Yuta.Admission.scope is) t A u)
+    (norm : Normalizes ((Yuta.Admission.scope is).at_ t) n) :
+    ∃ σ, Yuta.Typing.Maps D.sig σ (Yuta.Admission.scope is).ctx [] ∧
       ∀ P : Expr → Prop, asks n P σ ↔ ∃ y, Output l t A y ∧ P y := by
   obtain ⟨σ,m,link⟩ := cached l whole
   refine ⟨σ,m,?_⟩

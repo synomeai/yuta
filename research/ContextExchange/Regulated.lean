@@ -1,5 +1,5 @@
 import research.ContextExchange.Local
-import Yuta.Kernel.Usage.Mode
+import Yuta.Kernel.Mode
 
 /-! The allowed maps have structure *before* any observations are compared.
 A wire forgets part of a context. Its square must commute strictly.
@@ -50,20 +50,5 @@ theorem trans (p : Migrate A B) (q : Migrate B C) : Migrate A C := by
 theorem unrestricted (p : Migrate A B) : Exchange A.toModel B.toModel := by
   obtain ⟨f,_,h⟩ := p
   exact ⟨f,h⟩
-
-/- The profile presents the quotient faithfully. -/
-variable (M : Model S) (V : S.I → Type)
-def obsEq : Setoid (Env M V) :=
-  ⟨fun x y => profile M x = profile M y,
-    ⟨fun _ => rfl,fun h => h.symm,fun p q => p.trans q⟩⟩
-
-def readClass : Quotient (obsEq M V) → Answer S V :=
-  Quotient.lift (profile M) (fun _ _ h => h)
-
-theorem faithful {x y : Quotient (obsEq M V)} :
-    readClass M V x = readClass M V y ↔ x = y := by
-  induction x using Quotient.inductionOn
-  induction y using Quotient.inductionOn
-  exact ⟨fun h => Quotient.sound h,congrArg _⟩
 
 end Yuta.ContextExchange

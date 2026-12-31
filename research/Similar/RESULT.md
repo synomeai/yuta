@@ -101,12 +101,12 @@ Library Main {
 `import Yuta.Surface.Agreement` に続けて各名に `#print axioms` を実行した。
 
 ```text
-'UK3.Names.Tells.guard' depends on axioms: [propext]
-'UK3.Names.retry_true' depends on axioms: [propext]
-'UK3.Names.Tells.retry' depends on axioms: [propext]
-'UK3.Names.similarTells' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Yuta.Metatheory.Names.Tells.guard' depends on axioms: [propext]
+'Yuta.Metatheory.Names.retry_true' depends on axioms: [propext]
+'Yuta.Metatheory.Names.Tells.retry' depends on axioms: [propext]
+'Yuta.Metatheory.Names.similarTells' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Surface.Reread.similarTells' depends on axioms: [propext, Classical.choice, Quot.sound]
-'UK3.Names.equalAgrees' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Yuta.Metatheory.Names.equalAgrees' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Surface.Reread.equalSame' depends on axioms: [propext, Classical.choice, Quot.sound]
 ```
 
@@ -166,7 +166,7 @@ lean --run research/Similar/Reread.lean 24
 
 ## 変更ファイルと残る点
 
-- `Yuta/Kernel/UK3/Similar.lean`（比較と共通補題、カーネルの証明）
+- `Yuta/Kernel/Similar.lean`（比較と共通補題、カーネルの証明）
 - `Yuta/Surface/Agreement.lean`（再読の証明）
 - `Tests/Similar.lean`（回帰試験）
 - `research/Similar/compare.py`（監視付きのCLI比較とソース生成）

@@ -1,11 +1,11 @@
 import Tests.SourceMeaning
 import Yuta.Surface.Search
 
-open Surface UK2
+open Surface Yuta.Term
 
 namespace HintTests
 
-def pre := "Library M {
+def pre := "Spec M {
   data N { Z; S; }
   data At(index f: N -> N -> N) { Here(index g: N -> N -> N, N): At(g); }
   fn ident(x: N): N { x }
@@ -19,7 +19,7 @@ def pre := "Library M {
   fn right: At(special) { Here(special, S) }
 "
 
-def program (b : String) : String := "Library M {
+def program (b : String) : String := "Spec M {
   data N { Z; S; }
   fn test: N -> N -> N { " ++ b ++ " }
   fn observe: N { test(Z)(S) }
@@ -36,7 +36,7 @@ def alt := program "fn(x) { fn(y) { Z } }"
 
 def parsed (source : String) := IO.ofExcept (parse "test" source)
 
-def check (name : String) (ms : List Module) (b : Built) (expected : Bool) : IO Unit := do
+def check (name : String) (ms : List Surface.Spec) (b : World) (expected : Bool) : IO Unit := do
 
   let r := Reread.everything ms b
 
@@ -44,11 +44,11 @@ def check (name : String) (ms : List Module) (b : Built) (expected : Bool) : IO 
   IO.println s!"{name}: {msg}"
   unless r.isOk == expected do throw (IO.userError name)
 
-def change (b : Built) (key : String) (f : LambdaHint → LambdaHint) : Built :=
-  {b with world := {b.world with hints := b.world.hints.map fun h =>
-    if h.owner == "M." ++ key then f h else h}}
+def change (b : World) (key : String) (f : LambdaHint → LambdaHint) : World :=
+  {b with hints := b.hints.map fun h =>
+    if h.owner == "M." ++ key then f h else h}
 
-def own (s : String) : IO (List Module × Built) := do
+def own (s : String) : IO (List Surface.Spec × World) := do
   let ms ← parsed s
   let b ← IO.ofExcept (build ms)
   check "own" ms b true
@@ -58,13 +58,13 @@ def swap (name s t : String) (different := true) : IO Unit := do
   let (ms,b) ← own s
   let (_,k) ← own t
   let v := (Meaning.evalAt ms 400 "M" [] (.name {} "observe" [])).bind Tests.SourceMeaning.text
-  let r ← IO.ofExcept (k.world.run "M.observe" [])
+  let r ← IO.ofExcept (k.run "M.observe" [])
   IO.println s!"{name} source={v}, kernel={r}"
   unless (v != some r) == different do throw (IO.userError "values")
   check (name ++ " swap") ms k (!different)
-  check (name ++ " swap with source hints") ms {k with world := {k.world with hints := b.world.hints}} (!different)
+  check (name ++ " swap with source hints") ms {k with hints := b.hints} (!different)
 
-def basic := "Library M {
+def basic := "Spec M {
   data N { Z; S; }
   data E {}
   fn dead: E -> N { fn(x) { match x {} } }
@@ -89,11 +89,11 @@ def alter : IO Unit := do
   check "type" ms (change b "test" fun h => {h with type := n}) false
   check "term and type" ms (change b "test" fun h => {h with term := z, type := n}) false
   check "empty domain" ms (change b "dead" fun h => {h with term := dead}) false
-  check "missing" ms {b with world := {b.world with hints := []}} false
+  check "missing" ms {b with hints := []} false
   let other ← parsed (basic.replace "Z => S; S => Z" "Z => Z; S => S")
   let k ← IO.ofExcept (build other)
   let forged := change b "test" fun h => {h with term := ident}
-  check "both changed" ms {k with world := {k.world with hints := forged.world.hints}} false
+  check "both changed" ms {k with hints := forged.hints} false
 
 def shift : IO Unit := do
   let a := "fn(y,w) { match y { Z => Z; S => S; } }"
@@ -111,11 +111,11 @@ def shift : IO Unit := do
       -- Same source positions and bodies as the generic spelling, but
       -- supply the term of special in the world that uses refl.
       let special ← IO.ofExcept (build (← parsed (use c "guarded(refl)")))
-      let hints := (change b "test" fun h => {h with term := t}).world.hints
-      let supplied := {special with world := {special.world with hints}}
+      let hints := (change b "test" fun h => {h with term := t}).hints
+      let supplied := {special with hints}
       check "generic spelling with special witness" ms' supplied true
       let v := (Meaning.evalAt ms' 400 "M" [] (.name {} "observe" [])).bind Tests.SourceMeaning.text
-      let r ← IO.ofExcept (special.world.run "M.observe" [])
+      let r ← IO.ofExcept (special.run "M.observe" [])
       IO.println s!"alternative witness source={v} kernel={r}"
       unless v == some r do throw (IO.userError "alternative result")
       check "wrong use of alternative" (← parsed (use a "S")) supplied false
@@ -127,7 +127,7 @@ def shift : IO Unit := do
       check "refl" ms' k true
       check "refl with generic" ms' (change k "test" fun h => {h with term := t}) false
       let v := (Meaning.evalAt ms' 400 "M" [] (.name {} "observe" [])).bind Tests.SourceMeaning.text
-      unless v == some "Z" && (← IO.ofExcept (k.world.run "M.observe" [])) == "Z" do
+      unless v == some "Z" && (← IO.ofExcept (k.run "M.observe" [])) == "Z" do
         throw (IO.userError "refl result")
 
 def gaps : IO Unit := do
@@ -141,13 +141,13 @@ def gaps : IO Unit := do
   let constant := Expr.lam .many reuse n (.lam .many reuse n (.intro "M.N" 0 []))
   let fake := change thirdB "test" fun h =>
     if h.slots.isEmpty then {h with term := constant} else h
-  check "Third both changed" thirdMs {thirdK with world := {thirdK.world with hints := fake.world.hints}} false
+  check "Third both changed" thirdMs {thirdK with hints := fake.hints} false
   swap "Eta" src alt
   let (ms,b) ← own src
   let k ← IO.ofExcept (build (← parsed alt))
   let forged := change b "test" fun h =>
-    if h.slots.isEmpty then {h with term := (k.world.defs.lookup "M.test").get!} else h
-  check "Eta both changed" ms {k with world := {k.world with hints := forged.world.hints}} false
+    if h.slots.isEmpty then {h with term := (k.defs.lookup "M.test").get!} else h
+  check "Eta both changed" ms {k with hints := forged.hints} false
 
 def scopes : IO Unit := do
   let samples := [
@@ -168,33 +168,33 @@ def scopes : IO Unit := do
     ("recursive", "data L { E; C(L); }
       fn f(l: L): N -> N { match l { E => fn(x) { Z }; C(r) => fn(x) { match x { Z => f(r)(S); S => S; } }; } }")]
   for (label,body) in samples do
-    let ms ← parsed ("Library M { data N { Z; S; } " ++ body ++ " }")
+    let ms ← parsed ("Spec M { data N { Z; S; } " ++ body ++ " }")
     match build ms with
     | .error e => throw (IO.userError s!"{label} build: {e}")
     | .ok b =>
 
       let new := Reread.everything ms b
-      let stripped := Reread.everythingWith {Reread.Tables.ofBuilt b with linked := []} ms b
-      IO.println s!"{label} new={repr new} without={stripped.isOk} owners={b.world.hints.map (·.owner)} trials={b.trials.map fun (_,_,(w : World)) => w.hints.map LambdaHint.owner}"
+      let stripped := Reread.everythingWith {Reread.Tables.ofWorld b with linked := []} ms b
+      IO.println s!"{label} new={repr new} without={stripped.isOk} owners={b.hints.map (·.owner)} trials={b.generics.map fun (_,(w : World)) => w.hints.map LambdaHint.owner}"
       unless new.isOk && !stripped.isOk do throw (IO.userError label)
       if label == "erased" then
-        let some t := b.world.defs.lookup "M.f" | throw (IO.userError label)
+        let some t := b.defs.lookup "M.f" | throw (IO.userError label)
         let .lam _ _ _ (.var 0) ← IO.ofExcept (compute t) | throw (IO.userError "lambda still used")
       if label == "instances" then
-        if (Reread.everythingWith {Reread.Tables.ofBuilt b with trials := []} ms b).isOk then
+        if (Reread.everythingWith {Reread.Tables.ofWorld b with history := []} ms b).isOk then
           throw (IO.userError "missing trial hint")
-  let (captured,cap) ← own "Library M { data N { Z; S; }
+  let (captured,cap) ← own "Spec M { data N { Z; S; }
     fn pick(a: N, b: N): N -> N { fn(x) { match x { Z => a; S => b; } } }
     fn observe: N { pick(Z,S)(Z) }
   }"
   check "reversed captures" captured (change cap "pick" fun h => {h with slots := h.slots.reverse}) false
-  let (_linked,placed) ← own "Spec A { data X; fn give: X; } Impl I : A { data X { One; } fn give { One } }\n    Library Client { use A; data N { Z; S; } fn f: N -> X { fn(x) { match x { Z => give; S => give; } } } }"
-  IO.println s!"linked parts={placed.parts.length} names={placed.world.hints.map LambdaHint.owner}"
-  unless placed.parts.length == 2 && placed.world.hints.any (fun h =>
+  let (_linked,placed) ← own "Spec A { data X; fn give: X; } Impl I : A { data X { One; } fn give { One } }\n    Spec Client { use A; data N { Z; S; } fn f: N -> X { fn(x) { match x { Z => give; S => give; } } } }"
+  IO.println s!"linked parts={placed.substitutions.length} names={placed.hints.map LambdaHint.owner}"
+  unless placed.substitutions.length == 2 && placed.hints.any (fun h =>
       h.owner == "Client.f" && namesFamily "I.X" h.type && anyGlobal (· == "I.give") h.term) do
     throw (IO.userError "linked hint did not follow the filler")
 
-  let ms ← parsed "Library M { data N { Z; S; }
+  let ms ← parsed "Spec M { data N { Z; S; }
     fn f: N -> N { fn(x) { match x { Z => ?hole; S => S; } } } }"
   let (found,_) ← IO.ofExcept (fillHoles ms)
   if found.isEmpty then throw (IO.userError "no fill")

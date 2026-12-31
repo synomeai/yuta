@@ -3,22 +3,22 @@ import research.C3
 /-! The source must terminate on the arguments the client is entitled to give.
 This is a predicate of the independent source semantics, with no kernel. -/
 namespace Yuta.Computation.Contracts
-open Surface Reread UK3
-open UK2 hiding Val
+open Surface Reread Yuta.Metatheory
+open Yuta.Term hiding Val
 open Meaning (Val evalAt applyAt)
-open OneContext.Moves (Ev Shut El)
+open Yuta.Admission.Moves (Ev Shut El)
 open C3 (force stuck)
 
 abbrev Spec := Val → Prop
-def Returns (a : List Module) (f x : Val) (Q : Spec) :=
+def Returns (a : List Surface.Spec) (f x : Val) (Q : Spec) :=
   ∃ y, Meaning.Comp.gives (applyAt a · f [x]) y ∧ Q y
-def Arrow (a : List Module) (P : Spec) (Q : Val → Spec) : Spec :=
+def Arrow (a : List Surface.Spec) (P : Spec) (Q : Val → Spec) : Spec :=
   fun f => ∀ x, P x → Returns a f x (Q x)
 def Pair (P : Spec) (Q : Val → Spec) : Spec :=
   fun v => ∃ x y, v = .pair x y ∧ P x ∧ Q x y
 def AtValue (x : Val) : Spec := fun y => y = x
 
-variable {a : List Module} {x y f : Val} {P : Spec} {Q : Val → Spec}
+variable {a : List Surface.Spec} {x y f : Val} {P : Spec} {Q : Val → Spec}
 
 theorem returns_unique {z} (h : Meaning.Comp.gives (applyAt a · f [x]) y)
     (g : Meaning.Comp.gives (applyAt a · f [x]) z) : y = z := by
@@ -28,7 +28,7 @@ theorem returns_unique {z} (h : Meaning.Comp.gives (applyAt a · f [x]) y)
     (applyUp (Nat.le_max_right n m) v))
 
 /-- An application has no additional premise about source execution. -/
-def Live (d : Kernel) (M : Marks) (a : List Module) (A : Expr) (P : Spec)
+def Live (d : Kernel) (M : Marks) (a : List Surface.Spec) (A : Expr) (P : Spec)
     (v : Val) (t : Expr) (z : Machine.Value) := P v ∧ Realizes d M a A v t z
 
 theorem Live.apply {d M k m X B t u vf vx}
@@ -36,20 +36,20 @@ theorem Live.apply {d M k m X B t u vf vx}
     (arg : Live d M a X P x u vx) (sh : Shut u) :
     ∃ y, Meaning.Comp.gives (applyAt a · f [x]) y ∧
       Machine.Runs (fun n => Machine.enter (Machine.evalAt n) vf vx)
-        (Live d M a (UK2.subst [u] B) (Q x) y (.app t u)) := by
+        (Live d M a (Yuta.Term.subst [u] B) (Q x) y (.app t u)) := by
   obtain ⟨o,ev,post⟩ := fn.1 _ arg.1
   obtain ⟨z,r,loads⟩ := fn.2.apply arg.2 sh ev
   exact ⟨o,ev,z,⟨post,r⟩,loads⟩
 
 def zero := Val.con "Z" []
 
-theorem bad (a : List Module) (S : Spec) : ¬ Returns a stuck zero S := by
+theorem bad (a : List Surface.Spec) (S : Spec) : ¬ Returns a stuck zero S := by
   rintro ⟨v,⟨n,h⟩,_⟩
   cases ((C3.never a n zero).symm.trans h)
 
 def identity (p : Pos) := Val.fn "M" [] ["x"] (.name p "x" [])
 
-theorem idLive (a : List Module) (P : Spec) (p : Pos) :
+theorem idLive (a : List Surface.Spec) (P : Spec) (p : Pos) :
     Arrow a P AtValue (identity p) := by
   intro v _
   exact ⟨v,⟨2,rfl⟩,rfl⟩
@@ -77,7 +77,7 @@ theorem forceLive {p q r : Pos} {S : Spec} :
 def partialFn := Val.fn "M" [] ["x"]
   (.cases {} (.name {} "x" []) "" [(.ctor {} "Z" [],.name {} "Z" [])])
 
-theorem strict (a : List Module) :
+theorem strict (a : List Surface.Spec) :
     Returns a partialFn zero (AtValue zero) ∧
     ¬ Arrow a (fun _ => True) (fun _ _ => True) partialFn := by
   refine ⟨⟨zero,⟨3,rfl⟩,rfl⟩,?_⟩
@@ -94,7 +94,7 @@ theorem original {prepare input} (c : CheckedWorld prepare input) :
     ∃ full, c.world.written input = .ok full := by
   obtain ⟨b,⟨_,_,ok⟩,eq⟩ := c.valid
   rw [← eq]
-  cases h : b.world.written input with
+  cases h : b.core.written input with
   | ok f => exact ⟨f,rfl⟩
   | error =>
     unfold Reread.everything Reread.everythingWith at ok
@@ -105,16 +105,16 @@ theorem original {prepare input} (c : CheckedWorld prepare input) :
 /-- A basis of names suffices for any finite assembly by application.
 Leaves may be imported or supplied by a client. No premise about the
 source answer of a compound expression occurs in the derivation. -/
-inductive Assembly (d : Kernel) (M : Marks) (a : List Module)
+inductive Assembly (d : Kernel) (M : Marks) (a : List Surface.Spec)
     (leaf : String → Val → Expr → Expr → Spec → Prop) :
     Expr → Expr → Spec → Type where
   | name {v t A P} (x : String) (h : leaf x v t A P) : Assembly d M a leaf t A P
   | app {t u k m X B P R} (fn : Assembly d M a leaf t (.pi k m X B) (Arrow a P (fun _ => R)))
       (arg : Assembly d M a leaf u X P) (sh : Shut u) :
-      Assembly d M a leaf (.app t u) (UK2.subst [u] B) R
+      Assembly d M a leaf (.app t u) (Yuta.Term.subst [u] B) R
 
 variable {d : Kernel} {M : Marks} {leaf : String → Val → Expr → Expr → Spec → Prop}
-inductive Trace (d : Kernel) (M : Marks) (a : List Module)
+inductive Trace (d : Kernel) (M : Marks) (a : List Surface.Spec)
     (leaf : String → Val → Expr → Expr → Spec → Prop) :
     ∀ {t A P}, Assembly d M a leaf t A P → Val → Machine.Value → Prop where
   | name {x v t A P z} {h : leaf x v t A P}
@@ -142,18 +142,18 @@ theorem assemble {t A P} (e : Assembly d M a leaf t A P)
 
 /-- The entry in the linked kernel is related at *every* index to the
 actual closure in the original source. -/
-def Entry (w : World) (full : List Module) (m x : String) (P : Spec) :=
+def Entry (w : World) (full : List Surface.Spec) (m x : String) (P : Spec) :=
   let d := w.env.kernel
   let t := Expr.global (m ++ "." ++ x)
   ∃ e : FnEntry, ∃ f : FnInfo, w.fns.lookup (m ++ "." ++ x) = some e ∧
     e.state = .done f ∧ f.key = m ++ "." ++ x ∧ d.accepts t f.ty = true ∧
     ∃ v, Meaning.Runs full m [] (.name {} x []) v ∧
-      Machine.Runs (fun n => Machine.loadAt d.families n d.module.items (d.entry t))
+      Machine.Runs (fun n => d.loadAt n t)
         (Live d (marksOf ((wholeOf full w).map (·.piece))) full (placed d f.ty) P v (placed d t))
 
 /-- A reusable declaration certificate. The local source obligation concerns
 only termination; partial correctness is supplied independently by Program. -/
-def entry? (w : World) (full : List Module) (m x : String) (P : Spec)
+def entry? (w : World) (full : List Surface.Spec) (m x : String) (P : Spec)
     (prove : (v : Val) → Option (Shown (P v))) :
     Option (Shown (Entry w full m x P)) := do
   let d := w.env.kernel
@@ -182,13 +182,13 @@ def entry? (w : World) (full : List Module) (m x : String) (P : Spec)
           exact ⟨e,f,h,st,eq,ok,v,⟨1,ev⟩,z,⟨progress,real⟩,vm⟩⟩
     | _ => none
 
-def force? (a : List Module) (v : Val) :
+def force? (a : List Surface.Spec) (v : Val) :
     Option (Shown (∀ S, Arrow a (fun f => Returns a f zero S) (fun _ => S) v)) :=
   match v with
   | .fn "M" [] ["f"] (.call _ (.name _ "f" []) [.name _ "Z" []]) => some ⟨fun _ => forceLive⟩
   | _ => none
 
-def identity? (a : List Module) (v : Val) :
+def identity? (a : List Surface.Spec) (v : Val) :
     Option (Shown (∀ P, Arrow a P AtValue v)) :=
   match v with
   | .fn "M" [] ["x"] (.name _ "x" []) => some ⟨fun P => idLive a P _⟩

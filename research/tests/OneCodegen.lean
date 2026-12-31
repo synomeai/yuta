@@ -1,13 +1,13 @@
+import Tests.ClosedCode
 import Yuta.Surface.Link
-import research.UK4.Machine
-import research.kernel.Parameters.Canonical
-import research.kernel.Parameters.Renaming
+import research.ProgramMachine
+import research.ParameterizedRenaming
 
-/-! The first-order functions of the single language also run on the UK4 code
+/-! The first-order functions of the single language also run on the Yuta.ProgramEvaluation code
 generator, which has a correctness proof. Its answers must equal the ones the
 new machine gives; both are compared with the kernel. -/
 namespace Tests.OneCodegen
-open Surface UK2 UK2.Expr
+open Surface Yuta.Term Yuta.Term.Expr
 
 /-- Pass the arguments of a known function one at a time. -/
 private partial def straighten (t : Expr) : Expr :=
@@ -26,7 +26,7 @@ private def compare (w : World) (key : String) (inputs : List String) : Err Unit
   let .done f := e.state | throw "unchecked function"
   let some whole := w.defs.lookup key | throw "missing body"
   let mut (ty,body,world) := (f.ty,whole,w)
-  let mut frame : UK4.Frame := []
+  let mut frame : Yuta.ProgramEvaluation.Frame := []
   let mut source := whole
   for src in inputs do
     let .pi _ m a t := ty | throw "arity"
@@ -35,16 +35,16 @@ private def compare (w : World) (key : String) (inputs : List String) : Err Unit
     let (x,w) ← world.step (do full (← check {mods := e.scope} (← parseTerm src) a))
     (ty,body,world) := (t,b,w)
     source := .app source x
-    frame := some (← UK25.payload w.env 256 x) :: frame
-  let code ← UK4.gen world.env 512 (frame.map Option.isSome) (straighten body)
-  let answer ← UK25.payload world.env 256 (← computeAt 512 source)
-  unless (← UK4.eval 2048 frame code) == answer do throw "UK4 disagrees"
-  unless (← Machine.view world.env (← Machine.load world.env [] source)) == answer do
+    frame := some (← Yuta.Observation.payload w.env 256 x) :: frame
+  let code ← Yuta.ProgramEvaluation.gen world.env 512 (frame.map Option.isSome) (straighten body)
+  let answer ← Yuta.Observation.payload world.env 256 (← computeAt 512 source)
+  unless (← Yuta.ProgramEvaluation.eval 2048 frame code) == answer do throw "Yuta.ProgramEvaluation disagrees"
+  unless (← Machine.view world.env (← Tests.ClosedCode.eval (← Tests.ClosedCode.table world.env) source)) == answer do
     throw "the machine disagrees"
 
 def main : IO Unit := do
   let path := "Examples/Words.yuta"
-  let {world := w, ..} ← IO.ofExcept (build (← IO.ofExcept (parse path (← IO.FS.readFile path))))
+  let w ← IO.ofExcept (build (← IO.ofExcept (parse path (← IO.FS.readFile path))))
   for (name,inputs) in [
       ("join",["Cons(Open, Cons(Name(Next(End, A)), Nil))","Cons(Close, Nil)"]),
       ("skip",["Next(End, A)","End"]),
@@ -53,7 +53,7 @@ def main : IO Unit := do
       ("name",["Close"]),
       ("swap",["Call(A, More(Call(B, None), More(Call(A, None), None)))"])] do
     match compare w ("Words." ++ name) inputs with
-    | .ok _ => IO.println s!"{name}: UK4, the machine and the kernel agree"
+    | .ok _ => IO.println s!"{name}: Yuta.ProgramEvaluation, the machine and the kernel agree"
     | .error e => throw (IO.userError s!"{name}: {e}")
 
 end Tests.OneCodegen

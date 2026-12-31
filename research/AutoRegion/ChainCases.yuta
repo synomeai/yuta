@@ -1,0 +1,20 @@
+Spec ChainCases {
+  data Bit { Off; On; }
+  data Packet { Packet(once Bit); }
+  data Box { Box(Bit); }
+
+  fn wrap(once x: Bit): Packet { Packet(x) }
+  fn forward(once x: Packet): Packet { x }
+  fn unwrap(once x: Packet): Bit { match x { Packet(y) => y; } }
+  fn roundTrip(once x: Bit): Bit { unwrap(forward(wrap(x))) }
+  fn deep(once x: Bit): Bit { roundTrip(roundTrip(roundTrip(x))) }
+
+  fn repeat(x: Bit): (Bit, Bit) { (x,x) }
+  fn second(p: (Bit, Bit)): Bit { let (a,b) = p; b }
+  fn pairs(x: Bit): Bit { second(repeat(second(repeat(x)))) }
+
+  // Copying the wrapper would allocate twice. Keep the original call.
+  fn make(x: Bit): Box { Box(x) }
+  fn duplicate(x: Box): (Box, Box) { (x,x) }
+  fn shared(x: Bit): (Box, Box) { duplicate(make(x)) }
+}

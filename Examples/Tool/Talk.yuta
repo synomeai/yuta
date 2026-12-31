@@ -1,6 +1,6 @@
 // A program in the usual order, as the questions it asks. `Talk` is what is
 // left to do: for each list of replies, the question that comes after them.
-Library Talk {
+Spec Talk {
   data Replies[A] { Now; Then(A, Replies[A]); }
   data Turn[Q, R] { Next(Q); Stop(R); }
   data Talk[Q, A, R] { Talk(Replies[A] -> Turn[Q, R]); }

@@ -2,7 +2,8 @@
 import re
 from pathlib import Path
 
-ir = Path(__file__).resolve().parents[2] / ".lake/build/ir"
+project = Path(__file__).resolve().parents[2]
+ir = project / ".lake/build/ir"
 symbol = re.compile(r"\blp_yuta_[A-Za-z0-9_]+")
 definition = re.compile(
     r"^(?:LEAN_EXPORT |static )?[\w*]+ ((?:_init_)?lp_yuta_\w+)\([^;\n]*\)\s*\{", re.M
@@ -12,8 +13,10 @@ definition = re.compile(
 literal = re.compile(r"^static const lean_object\* (lp_yuta_\w+) = .*&_?\1_value;", re.M)
 literals = set()
 bodies = {}
-for folder in ("Yuta/Kernel/M1", "Yuta/Kernel/UK2", "research/M1", "research/UK2"):
+for folder in ("Yuta/Kernel", "research"):
     for source in (ir / folder).glob("*.c"):
+        if not (project / source.relative_to(ir).with_suffix(".lean")).is_file():
+            continue
         code = source.read_text()
         literals.update(literal.findall(code))
         for match in definition.finditer(code):
@@ -30,7 +33,7 @@ for folder in ("Yuta/Kernel/M1", "Yuta/Kernel/UK2", "research/M1", "research/UK2
 
 
 def reachable(entry):
-    root = "lp_yuta_M1_Total_" + entry
+    root = "lp_yuta_Yuta_Decision_Total_" + entry
     if root not in bodies:
         raise RuntimeError(f"missing compiled entry {root}")
     seen, pending = set(), [root]
@@ -42,16 +45,16 @@ def reachable(entry):
     return seen
 
 
-legacy = "lp_yuta_UK2_Env_audit"
+legacy = "lp_yuta_Yuta_Term_Env_audit"
 if legacy not in reachable("accept"):
     raise RuntimeError("control failed to detect the previous audit")
 for entry in ("nf", "normalCertificate", "normalizeIn", "normalizeTyped", "audit", "accepts", "addFamily", "addGlobal", "checkIn", "checkBatch", "checkBatchIn", "checkNamed", "prepare", "finishBatch"):
     names = reachable(entry)
     bad = [n for n in names if n not in literals and re.match(
-        r"lp_yuta_UK2_(Env_(audit|extend|rebuild)|limit|infer|computeAt|compute|Val_(eval|dispatch|readback)|norm|same|registerFamily)(?:$|_)", n
+        r"lp_yuta_Yuta_Term_(Env_(audit|extend|rebuild)|limit|infer|computeAt|compute|Val_(eval|dispatch|readback)|norm|same|registerFamily)(?:$|_)", n
     ) or "1099511627776" in bodies.get(n, "")]
-    bad += [n for n in names if re.match(r"lp_yuta_M1_(Total_seek|Direct_(test|old))(?:$|_)", n)]
-    if bad or not any("M1_Direct_solve" in n for n in names):
+    bad += [n for n in names if re.match(r"lp_yuta_Yuta_Decision_(Total_seek|Direct_(test|old))(?:$|_)", n)]
+    if bad or not any("Yuta_Decision_Direct_solve" in n for n in names):
         raise RuntimeError(f"inspect {entry}: forbidden calls {bad}, or missing Direct.solve")
     print(f"{entry}: Direct.solve reachable, no legacy evaluator or retry")
 
@@ -59,15 +62,14 @@ for entry in ("nf", "normalCertificate", "normalizeIn", "normalizeTyped", "audit
 # Keep the inventory of direct references small across all compiled project
 # modules. Deleted sources can leave stale C behind in incremental builds.
 # Proof-only uses disappear during erasure. Surface also checks imports in Lean.
-project = Path(__file__).resolve().parents[2]
 references = set()
-legacy_symbol = re.compile(r"\blp_yuta_UK2_norm(?:___|\b)")
+legacy_symbol = re.compile(r"\blp_yuta_Yuta_Term_norm(?:___|\b)")
 for source in ir.rglob("*.c"):
     module = source.relative_to(ir).with_suffix(".lean")
     if (project / module).is_file() and legacy_symbol.search(source.read_text()):
         references.add(module.as_posix())
-if "lp_yuta_UK2_computeAt" not in bodies:
+if "lp_yuta_Yuta_Term_computeAt" not in bodies:
     raise RuntimeError("missing evaluator control, run lake build Research")
 if references:
-    raise RuntimeError(f"unexpected UK2.norm references: {sorted(references)}")
-print("No UK2.norm references in generated project C")
+    raise RuntimeError(f"unexpected Yuta.Term.norm references: {sorted(references)}")
+print("No Yuta.Term.norm references in generated project C")

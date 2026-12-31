@@ -1,6 +1,6 @@
 import research.CSZ.Z5
 namespace Z5
-variable {S I C O : Type}
+variable {S I C : Type}
 
 -- A family of evidence types can include checked derivations and metadata.
 structure Entry (E : S → I → Type) where
@@ -39,17 +39,6 @@ theorem unique (E : S → I → Type) :
     cases e
     rw [(h s i).elim p q]
 end Entry
-
--- Exactly which questions can be answered after projection?
-theorem sufficient (keep : S → I) (ask : S → O) :
-    (∃ answer : {i // ∃ s, keep s = i} → O, ∀ s, answer ⟨keep s,s,rfl⟩ = ask s) ↔
-      ∀ s t, keep s = keep t → ask s = ask t := by
-  constructor
-  · rintro ⟨a,h⟩ s t e
-    rw [← h s,← h t]
-    exact congrArg a (Subtype.ext e)
-  · intro h
-    exact ⟨fun i => ask i.property.choose,fun s => h _ _ (Exists.choose_spec (show ∃ t, keep t = keep s from ⟨s,rfl⟩))⟩
 
 -- Sound and complete checking recovers truth, not a particular certificate.
 structure Checker (R : S → I → Prop) (C : Type) where

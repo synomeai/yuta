@@ -1,0 +1,26 @@
+Spec Fusion {
+  data Bit { Off; On; }
+  data List[T] { Nil; Cons(T, List[T]); }
+  fn map[T,U](f: T -> U, xs: List[T]): List[U] {
+    match xs { Nil => Nil; Cons(x,r) => Cons(f(x), map(f,r)); }
+  }
+  law fuse[T,U,V](index f: T -> U, index g: U -> V, xs: List[T]):
+      map(g,map(f,xs)) == map(fn(x) { g(f(x)) },xs) {
+    match xs {
+      Nil => refl;
+      Cons(x,r) => rewrite fuse(f,g,r); refl;
+    }
+  }
+  fn flip(x: Bit): Bit { match x { Off => On; On => Off; } }
+  fn clear(x: Bit): Bit { Off }
+  fn seed: List[Bit] { Cons(Off,Nil) }
+  fn before(xs: List[Bit]): List[Bit] { map(flip,map(clear,xs)) }
+  fn other(xs: List[Bit]): List[Bit] { map(clear,map(flip,xs)) }
+  fn append[T](a: List[T], b: List[T]): List[T] {
+    match a { Nil => b; Cons(x,r) => Cons(x,append(r,b)); }
+  }
+  law rightUnit[T](a: List[T]): append(a,Nil) == a {
+    match a { Nil => refl; Cons(x,r) => rewrite rightUnit(r); refl; }
+  }
+  fn copyBits(xs: List[Bit]): List[Bit] { append(xs,Nil) }
+}

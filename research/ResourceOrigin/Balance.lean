@@ -30,7 +30,7 @@ private theorem conflict (ps : Plans) (i : Nat)
     (r : ps.all (fun p => runtime (p.2 i) == 0) = true)
     (h : ps.all (fun p => keepOne logical p.1 (p.2 i) && keepOne runtime p.1 (p.2 i)) = true) :
     ps.all (fun p => logical (p.2 i) == 0) = true := by
-  simp only [List.all_eq_true,Bool.and_eq_true,keepOne,beq_iff_eq] at *
+  simp only [List.all_eq_true,Bool.and_eq_true,keepOne,keepWith,beq_iff_eq] at *
   intro p m
   have l := costs p.1
   obtain ⟨a,b⟩ := h p m
@@ -44,7 +44,7 @@ private theorem belowTop (t) : Below t other := ⟨other,by cases t <;> rfl⟩
 
 theorem leastBalance (ps : Plans) (i : Nat) :
     invariant ps i (spend ps i) ∧ ∀ t, invariant ps i t → Below (spend ps i) t := by
-  unfold spend
+  unfold spend spendWith
   by_cases z : ps.all (fun p => logical (p.2 i) == 0) = true
   · rw [ite_eq_left z]
     exact ⟨List.all_eq_true.mp z,fun t _ => below0 t⟩

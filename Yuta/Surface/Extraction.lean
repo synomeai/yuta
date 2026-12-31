@@ -5,10 +5,10 @@ import Yuta.Surface.HintCover
 
 /-! Connecting a complete comparison to a closed source derivation. -/
 namespace Surface.Reread.Judgement
-open UK2 UK3
-open _root_.Param (Sig)
+open Yuta.Term Yuta.Metatheory
+open _root_.Yuta.Typing (Sig)
 
-variable {s : Sig} {M : Marks} {all : List Module} {L : String → Prop}
+variable {s : Sig} {M : Marks} {all : List Spec} {L : String → Prop}
   {v : View} {c : Case} {θ : SigMap} {home : String} {K : Nat}
 
 def language (s : Sig) (M : Marks) (v : View) (θ : SigMap) : Language :=
@@ -17,7 +17,7 @@ def language (s : Sig) (M : Marks) (v : View) (θ : SigMap) : Language :=
 def inputs (θ : SigMap) (Γ : Context) : Context :=
   Γ.map fun (x,t,a) => (x,θ.act t,θ.act a)
 
-def facts (θ : SigMap) (fs : Facts) : Facts :=
+def facts (θ : SigMap) (fs : Equations) : Equations :=
   fs.map fun (x,y) => (θ.act x,θ.act y)
 
 theorem factsTrue {fs} (h : Holds θ fs) : TrueAt (facts θ fs) := by
@@ -36,7 +36,7 @@ def Extracts (s : Sig) (M : Marks) (fragment : View → Syn → Expr → Prop) :
 with its representative. A split only needs a covering family of continuations.
 The relation I records which closed inputs a case describes. -/
 structure Steps (D : Language) (Γ : Context) (e : Syn) (t a : Expr)
-    (x : R Unit) (v : View) (I : Case → Facts → Prop) : Prop where
+    (x : R Unit) (v : View) (I : Case → Equations → Prop) : Prop where
   returned : ∀ {c Φ r}, I c Φ → x v c = .ok r →
     ∃ u, Reads D Φ Γ e u a ∧ Same D Φ a t u
   impossibleLeaf : ∀ {c Φ}, I c Φ → x v c = .error .never → ¬ TrueAt Φ
@@ -99,10 +99,10 @@ theorem returned {hs p name e a t y Φ}
  Only the observable
 families, field counter and equations must agree. -/
 theorem openedCover {c₀ d : Case} {ss u b Φ}
-    (D : _root_.Param.Declared s) (full : s.holes = [])
+    (D : _root_.Yuta.Typing.Declared s) (full : s.holes = [])
     (m : Made L v c₀) (g : Good L θ s v c₀)
     (proj : Derivation.atSplit c₀ = Derivation.atSplit c)
-    (ku : In L 0 u) (kb : In L 0 b) (j : OneContext.Moves.El s.fams (θ.act u) (θ.act b))
+    (ku : In L 0 u) (kb : In L 0 b) (j : Yuta.Admission.Moves.El s.fams (θ.act u) (θ.act b))
     (plan : shapes u b v c = .ok (ss,d))
     (fine : ∀ y ∈ ss, y v c = .error .impossible ∨ ∃ z, y v c = .ok ((),z)) :
     Cover Φ (fun Ψ => ∃ y ∈ ss, ∃ z, y v c = .ok ((),z) ∧

@@ -1,6 +1,6 @@
 import Tests.LambdaHints
 
-open Surface UK2
+open Surface Yuta.Term
 
 namespace Depth14
 
@@ -11,7 +11,7 @@ def term : Nat → String
     (if n == 0 then "S" else "ones" ++ toString n ++ "()") ++ "; } }"
 
 def source (d : Nat) : String := Id.run do
-  let mut out := "Library M { data N { Z; S; } "
+  let mut out := "Spec M { data N { Z; S; } "
   for i in [1:d] do
     let ps := ", ".intercalate ((List.range i).map fun j => "y" ++ toString j)
     out := out ++ "fn ones" ++ toString i ++ "(): " ++ ty i ++ " { fn(" ++ ps ++ ") { S } } "
@@ -24,10 +24,10 @@ def zero : Expr → Expr
 def run (depth : Nat) (count : Nat) : IO Unit := do
   let ms ← IO.ofExcept (parse "depth" (source depth))
   let b ← IO.ofExcept (build ms)
-  let hs := b.world.hints.flatMap fun h =>
+  let hs := b.core.hints.flatMap fun h =>
     if h.owner == "M.test" then List.replicate (count - 1) {h with term := zero h.type} ++ [h] else [h]
   let start ← IO.monoNanosNow
-  IO.ofExcept (Reread.everythingWith {Reread.Tables.ofBuilt b with linked := hs} ms b)
+  IO.ofExcept (Reread.everythingWith {Reread.Tables.ofWorld b with linked := hs} ms b)
   let stop ← IO.monoNanosNow
   IO.println s!"depth={depth} candidates={count} us={(stop-start)/1000}"
   (← IO.getStdout).flush

@@ -1,4 +1,4 @@
-Library Lex {
+Spec Lex {
   // The same order is used for both kinds of call.
   data N { 0; S(N) = 1; }
   data B { T; F; }

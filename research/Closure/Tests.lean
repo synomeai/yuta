@@ -1,11 +1,22 @@
 import research.Closure.Order
-import research.Closure.Boundary
+import research.TypeProjection
+
+open Yuta.Closure in
+run_cmd do
+  Yuta.Foundation.audit [``Holds]
+    [``Layer.ty_forward, ``Layer.use_redex, ``Layer.step_fire, ``Connect.family, ``Layer.ok_term]
+    [``Yuta.Metatheory.Red, ``Yuta.Metatheory.Star, ``Yuta.Metatheory.Par, ``Yuta.Metatheory.Join,
+     ``Yuta.Typing.Derivation, ``Yuta.Typing.Types, ``Yuta.Typing.Insts, ``Yuta.Typing.Arms,
+     ``Yuta.Admission.Admit, ``Yuta.Admission.Branches, ``Yuta.Admission.Hands, ``Yuta.Admission.Copyable,
+     ``Yuta.Admission.TermOK, ``Yuta.Admission.Built, ``Yuta.Admission.ItemOK,`Yuta.Term.infer,`Yuta.Term.compute]
+    [``Yuta.Admission.TermOK.typed]
+
 namespace Yuta.Closure
 
 theorem finiteExact (f : Fact) : original f ↔ ∃ n, stage n f :=
   exactAll ▸ (show Holds f ↔ ∃ n, stage n f from founded)
 
-theorem kernelStep (x y : UK2.Expr) : Holds (.step x y) ↔ UK3.Red x y := by
+theorem kernelStep (x y : Yuta.Term.Expr) : Holds (.step x y) ↔ Yuta.Metatheory.Red x y := by
   rw [exactAll]
   change Foundation.Step x y ↔ _
   rw [Foundation.step_eq]

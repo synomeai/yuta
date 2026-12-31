@@ -3,11 +3,11 @@ import Tests.LambdaHints
 import Tests.EmptyArms
 
 namespace Right.Check15
-open Surface Surface.Reread UK2 UK3
+open Surface Surface.Reread Yuta.Term Yuta.Metatheory
 
 /-- Test-only construction of the static facts. No reading of a declaration,
 and no call to certifyWith. -/
-def context? (ms : List Module) (w : World) :
+def context? (ms : List Surface.Spec) (w : World) :
     Option (Shown (Here w.env.kernel.fams.sig (marksOf [wholePiece ms w]) Plain
       (wholePiece ms w).map (actualView ms w default [] false "") (startOf w))) := do
   let l := w.env.kernel
@@ -15,7 +15,7 @@ def context? (ms : List Module) (w : World) :
   let v := viewOf ms p.world default [] false
   let θ := p.piece.map
   let ⟨whole⟩ ← sure (l.module.items.all (·.body.isSome) = true)
-  have z : l.module.scope.ctx = [] := by rw [l.module.eq]; exact OneContext.wholeCtx (List.all_eq_true.mp whole)
+  have z : l.module.scope.ctx = [] := by rw [l.module.eq]; exact Yuta.Admission.wholeCtx (List.all_eq_true.mp whole)
   let ⟨G⟩ ← ground? p.own p.holes v l fun _ => rfl
   let ⟨_,F⟩ ← fit? p v l l z
   let ⟨M⟩ ← marked? [p.piece] p.piece (.head _) v rfl
@@ -45,7 +45,7 @@ def context? (ms : List Module) (w : World) :
         exact ⟨g,s.found,s.front,s.size,s.rows,s.indices⟩,C,D⟩,E,J,K⟩,
       ⟨mk.names,mk.same,mk.once,mk.eq,mk.data,mk.known⟩⟩⟩
 
-private def resolves? (ms : List Module) (w : World) (m : Module) (x : String) :
+private def resolves? (ms : List Surface.Spec) (w : World) (m : Surface.Spec) (x : String) :
     Option (Shown (∀ owner d home g,
       let v := actualView ms w m [] false ""
       ownerOf v x = some (owner,d) →
@@ -61,7 +61,7 @@ private def resolves? (ms : List Module) (w : World) (m : Module) (x : String) :
       let ⟨eq⟩ ← same? (baseOf v o d) (home ++ "." ++ g.name)
       some ⟨fun _ _ _ _ h j => by cases a.symm.trans h; cases b.symm.trans j; exact eq⟩
 
-private def available? (w : World) (m : Module) (d : FnDecl) :
+private def available? (w : World) (m : Surface.Spec) (d : FnDecl) :
     Option (Shown (d.law = false → d.body.isSome = true →
       ∀ k e f, (k,e) ∈ w.fns → e.state = .done f →
       (k == m.name ++ "." ++ d.name || k.startsWith (m.name ++ "." ++ d.name ++ "[")) = true →
@@ -78,7 +78,7 @@ private def available? (w : World) (m : Module) (d : FnDecl) :
       | .pending | .busy => some ⟨fun _ _ _ eq => by cases a.symm.trans eq⟩
   some ⟨fun a b k e f mem st q => Option.isSome_iff_exists.mp (h (k,e) mem a b f st q)⟩
 
-def single? (ms : List Module) (w : World) : Option (Shown (SingleWorld ms w)) := do
+def single? (ms : List Surface.Spec) (w : World) : Option (Shown (SingleWorld ms w)) := do
   let ⟨context⟩ ← context? ms w
   let ⟨names⟩ ← every (P := fun x => (x == "refl") = false ∧ isUpper x = false) (fnNames ms) fun _ _ => sure _
   let ⟨keys⟩ ← every (P := fun r : String × FnEntry => ∀ f, r.2.state = .done f → f.key = r.1)
@@ -88,7 +88,7 @@ def single? (ms : List Module) (w : World) : Option (Shown (SingleWorld ms w)) :
         let ⟨k⟩ ← same? f.key r.1
         some ⟨fun _ eq => by cases a.symm.trans eq; exact k⟩
       | .pending | .busy => some ⟨fun _ eq => by cases a.symm.trans eq⟩
-  let ⟨defs⟩ ← every (P := fun m : Module => ∀ i ∈ m.items, ∀ d : FnDecl, i = .fn d →
+  let ⟨defs⟩ ← every (P := fun m : Surface.Spec => ∀ i ∈ m.items, ∀ d : FnDecl, i = .fn d →
       "refl" ∉ d.params.map Param.name ∧ (d.law = false → d.body.isSome = true →
       ∀ k e f, (k,e) ∈ w.fns → e.state = .done f →
       (k == m.name ++ "." ++ d.name || k.startsWith (m.name ++ "." ++ d.name ++ "[")) = true →
@@ -99,7 +99,7 @@ def single? (ms : List Module) (w : World) : Option (Shown (SingleWorld ms w)) :
           let ⟨q⟩ ← available? w m d
           some ⟨fun _ e => by cases item.symm.trans e; exact ⟨p,q⟩⟩
         | .data .. | .use .. => some ⟨fun _ e => by cases item.symm.trans e⟩
-  let ⟨lookup⟩ ← every (P := fun m : Module => ∀ x ∈ fnNames ms, ∀ owner d home g,
+  let ⟨lookup⟩ ← every (P := fun m : Surface.Spec => ∀ x ∈ fnNames ms, ∀ owner d home g,
     let v := actualView ms w m [] false ""
     ownerOf v x = some (owner,d) →
     Meaning.body (Placing.sources ms (wholeOf ms w)) m.name x = some (home,g) →
@@ -111,36 +111,36 @@ def single? (ms : List Module) (w : World) : Option (Shown (SingleWorld ms w)) :
       exact lookup m i x (fnNamed mem j e) owner d home g a⟩⟩
 
 /-- Exercise the direct theorem with exactly the table used by the run. -/
-def answer? (H : Tables) (all : List Module) (b : Built) (m x : String) :
-    Option {val : Meaning.Val // ∃ ms r, b.world.written all = .ok ms ∧
-      meant? [wholePiece ms b.world] m x = some r ∧
-      ∀ K, At b.world.env.kernel.fams.sig (marksOf [wholePiece ms b.world])
-        (Placing.sources ms (wholeOf ms b.world)) K val
+def answer? (H : Tables) (all : List Surface.Spec) (b : World) (m x : String) :
+    Option {val : Meaning.Val // ∃ ms r, b.core.written all = .ok ms ∧
+      meant? [wholePiece ms b.core] m x = some r ∧
+      ∀ K, At b.core.env.kernel.fams.sig (marksOf [wholePiece ms b.core])
+        (Placing.sources ms (wholeOf ms b.core)) K val
         (r.val.1.map.glob r.val.2.key) (r.val.1.map.act r.val.2.ty)} := do
-  match parts : b.parts with
+  match parts : b.substitutions with
   | _::_ => none
   | [] =>
-    match written : b.world.written all with
+    match written : b.core.written all with
     | .error _ => none
     | .ok ms =>
-      let ⟨facts⟩ ← single? ms b.world
+      let ⟨facts⟩ ← single? ms b.core
       match q : everythingWith H all b with
       | .error _ => none
       | .ok _ =>
-        match find : meant? [wholePiece ms b.world] m x with
+        match find : meant? [wholePiece ms b.core] m x with
         | none => none
         | some r =>
-          match run : Meaning.evalAt (Placing.sources ms (wholeOf ms b.world)) 100 m [] (.name {} x []) with
+          match run : Meaning.evalAt (Placing.sources ms (wholeOf ms b.core)) 100 m [] (.name {} x []) with
           | none => none
           | some val => some ⟨val,ms,r,written,find,SingleWorld.answer H parts written q facts find run⟩
 
 #print axioms answer?
 #print axioms single?
-def inspect (ms : List Module) : IO Unit := do
+def inspect (ms : List Surface.Spec) : IO Unit := do
   let b ← IO.ofExcept (Surface.build ms)
   IO.ofExcept (everything ms b)
-  let full ← IO.ofExcept (b.world.written ms)
-  let w := b.world
+  let full ← IO.ofExcept (b.core.written ms)
+  let w := b.core
   unless (single? full w).isSome do throw (.userError "single world")
   let p := wholePiece full w
   let bodies := bodiesOf p.world
@@ -148,18 +148,18 @@ def inspect (ms : List Module) : IO Unit := do
     if let some (_,t) := thunk.get then
       unless p.map.glob key == p.map.act t do
         IO.println s!"uses computation: {key}"
-  IO.println s!"{bodies.size} entries, {b.parts.length} parts"
+  IO.println s!"{bodies.size} entries, {b.substitutions.length} parts"
 
 def mainCheck : IO Unit := do
   let ms ← IO.ofExcept (parse "direct" Tests.LambdaHints.wildcard)
   let b ← IO.ofExcept (Surface.build ms)
-  let h := Tables.ofBuilt b
+  let h := Tables.ofWorld b
   for f in ["p","q"] do
     unless (answer? {h with linked := h.linked.reverse} ms b "M" f).isSome do
       throw (.userError s!"no answer for {f}")
   if (answer? {} ms b "M" "p").isSome then throw (.userError "unexpected answer without hints")
   for src in [Tests.LambdaHints.wildcard,Tests.EmptyArms.source "Z" "",
-      "Library M { data N { Z; S; } fn flip: N -> N { fn(x) { match x { Z => S; S => Z; } } } fn t: N { flip(Z) } }"] do
+      "Spec M { data N { Z; S; } fn flip: N -> N { fn(x) { match x { Z => S; S => Z; } } } fn t: N { flip(Z) } }"] do
     inspect (← IO.ofExcept (parse "test" src))
   for name in ["Words","Laws","Local","Nest","Generic","Deep"] do
     IO.println name

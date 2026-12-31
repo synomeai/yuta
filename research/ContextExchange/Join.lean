@@ -29,27 +29,20 @@ theorem exactTable : Exchange (model t) (model u) ↔ Uniform t u := by
     refine ⟨f Port.left,f Port.right,fun x y => ?_⟩
     let test : Client S (model t).X Port.result :=
       .call Op.see (fun j => .input (if j = 0 then x else y))
-    exact congrFun (congrFun ((local_iff _ _ _ _).mp h) Port.result) test
+    exact h.observe test
   · rintro ⟨f,g,h⟩
     let m : Port → Bool → Bool
       | .left => f
       | .right => g
       | .result => id
-    refine ⟨m,(fun p => m p.1 p.2.1 = p.2.2),?_,?_⟩
-    · intro q r
-      cases r with
-      | input => rfl
-      | call o x y z =>
-        change Op _ _ at o
-        cases o
-        change t (x 0) (x 1) = u (y 0) (y 1)
-        exact (h _ _).trans (congr (congrArg u (z 0)) (z 1))
-    · rintro ⟨i,x,y⟩ p
+    refine ⟨m,Compatible.ofHom ?_ ?_⟩
+    · intro i x
       change Port at i
-      cases i
-      · rfl
-      · rfl
-      · exact p
+      cases i <;> rfl
+    · intro k d i o x
+      change Op _ _ at o
+      cases o
+      exact h _ _
 
 def choices : List (Bool → Bool) := [fun _ => false,fun _ => true,id,(!·)]
 theorem allMaps (f : Bool → Bool) : f ∈ choices := by

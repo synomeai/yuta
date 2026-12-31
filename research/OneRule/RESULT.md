@@ -48,7 +48,7 @@ python3 -B "$D/check.py"  # 型の照合、全証明、探索、yuta の正負�
 
 ## yuta 側の確認と限界
 
-- [Check.generic](../../Yuta/Surface/Check.lean#L56) は構成子が未知の型で検査する。[Many.abstraction](../../Yuta/Kernel/OneContext/Interchange.lean#L100) は同じ核の項について、変換で閉じた関係と環境の `Keeps` の下で関係保存を与える。[Uniform](probes/Uniform.yuta) では任意の X,Y,Q を穴として、再帰・match・等式・`index i:T` を含む例を証明した。index を値として返す変更は拒否。具体化した全ソースと任意の Lean の型・関係を結ぶ証明はない。`noSame` は型の非空性で答えを変える Lean の族で、yuta での反例ではない。
+- [Check.generic](../../Yuta/Surface/Check.lean#L56) は構成子が未知の型で検査する。[Many.abstraction](../../Yuta/Kernel/Interchange.lean#L100) は同じ核の項について、変換で閉じた関係と環境の `Keeps` の下で関係保存を与える。[Uniform](probes/Uniform.yuta) では任意の X,Y,Q を穴として、再帰・match・等式・`index i:T` を含む例を証明した。index を値として返す変更は拒否。具体化した全ソースと任意の Lean の型・関係を結ぶ証明はない。`noSame` は型の非空性で答えを変える Lean の族で、yuta での反例ではない。
 - [IxFill](probes/IxFill.yuta) は `movedPart` で `movedDoc(d)` に言及できた。[Evidence](probes/Evidence.yuta) は両側の等式証拠を独立に受け取り、空型は空の match で閉じる。証拠を用意する義務は消えない。[Once](cases/Once.yuta) は受理、コールバックの片側の once を外すと拒否。
 - [Holds](probes/Holds.yuta) では左右の証人を別に存在量化でき、Off と On でも観測は一致。2状態の Joint を Valid から外すと Spare も移行義務に入る。[Store](probes/Store.yuta) 単独で法則にしか出ない Holds が、[Plugin](probes/Plugin.yuta) をつなぐと発行・判別できる値になる。値を返す law の直接利用は [Terms.finish](../../Yuta/Surface/Terms.lean#L1509) と [World.silent](../../Yuta/Surface/World.lean#L688) で拒否された。分類は接続後の公開型全体で確定し、次の交換で同じ版の Valid を変えないこと。
 

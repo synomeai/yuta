@@ -1,7 +1,7 @@
 # M1-N6　型と使用量の同時導出
 
 [空環境からの監査](m1-audit.md) に続き、項の受理と簡約後の保証を調べた。
-[導出と保存の証明](../../research/kernel/M1/Unified.lean) と [反例・有限試験](../../research/M1/UnifiedTests.lean) を
+[導出と保存の証明](../../research/JointDerivation.lean) と [反例・有限試験](../../research/JointDerivationTests.lean) を
 `lake build Research` で再検査できる。
 
 ## 一つの導出から二つの情報を得る
@@ -31,7 +31,7 @@
 ## 簡約で何を保存するか
 
 `Account` は Judges、Spends、InBudget をまとめる。既存の
-[ResourceSteps](../../Yuta/Kernel/UK3/ResourceSteps.lean) の証明から旧監査の仮定を分離し、スコープと大域名の一意性を Built から供給した。
+[ResourceSteps](../../Yuta/Kernel/ResourceSteps.lean) の証明から旧監査の仮定を分離し、スコープと大域名の一意性を Built から供給した。
 `acceptedReduction` は受理された項からの任意の有限な Star 簡約で、同じ型と元の予算に合う使用量 v の存在を保証する。
 v と元の u の間には各変数・各チャネルで次が成り立つ。
 

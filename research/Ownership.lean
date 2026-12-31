@@ -158,19 +158,21 @@ theorem writeValid (s : Valid h a f) (l : a p = some g) (v : Nat) :
 def exchange (h : Heap) (p q : Addr) :=
   put (put h p ⟨(h p).gen,(h q).value⟩) q ⟨(h q).gen,(h p).value⟩
 
+theorem exchangeWrites (s : Valid h a f) (l : a p = some g) (r : a q = some j)
+    (ne : p ≠ q) : ∃ v w, exchange h p q = write (write h p w) q v := by
+  obtain ⟨_,v,hv⟩ := current s l
+  obtain ⟨_,w,hw⟩ := current s r
+  exact ⟨v,w,by simp [exchange,write,hv,hw]; simp [put,Ne.symm ne]⟩
+
 theorem swapValid (s : Valid h a f) (l : a p = some g) (r : a q = some j)
     (ne : p ≠ q) :
     Valid (exchange h p q) a f ∧
     (exchange h p q p).value = (h q).value ∧
     (exchange h p q q).value = (h p).value ∧
     (∀ i, i ≠ p → i ≠ q → exchange h p q i = h i) := by
-  obtain ⟨_,v,hv⟩ := current s l
-  obtain ⟨_,w,hw⟩ := current s r
+  obtain ⟨v,w,eq⟩ := exchangeWrites s l r ne
   refine ⟨?_,by simp [exchange,put,ne],by simp [exchange,put],
     fun i x y => by simp [exchange,put,x,y]⟩
-  have eq : exchange h p q = write (write h p w) q v := by
-    simp [exchange,write,hv,hw]
-    simp [put,Ne.symm ne]
   rw [eq]
   exact writeValid (writeValid s l w) r v
 

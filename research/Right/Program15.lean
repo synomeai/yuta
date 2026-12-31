@@ -3,7 +3,7 @@ import Tests.SourceMeaning
 
 /-! Replay Program10 without its deleted waiting-table model. -/
 namespace Right.Program15
-open Surface Surface.Reread UK2 UK3
+open Surface Surface.Reread Yuta.Term Yuta.Metatheory
 
 def nm (x : String) : Syn := .name {} x []
 def ps : List Surface.Param := [.mk {} none "x" none]
@@ -28,7 +28,7 @@ def ignoreDecl : FnDecl := {
   pos := {},name := "h",law := false,
   params := [.mk {} none "f" (some (.arrow {} false [.mk {} none "" (some (nm "E"))] (nm "N")))],
   out := some (nm "N"),body := some (nm "Z")}
-def lib : List Module := [{pos := {},name := "M",role := .library,items := [
+def lib : List Surface.Spec := [{pos := {},name := "M",items := [
   .fn runDecl,.fn ignoreDecl,
   .data {pos := {},name := "N",info := true,ctors := some [⟨{},"Z",[],none,none⟩,⟨{},"S",[],none,none⟩]},
   .data {pos := {},name := "E",info := true,ctors := some []}]}]
@@ -60,7 +60,7 @@ def run : IO Unit := do
       IO.println s!"hidden={f == h}, hints={hs.length}, result={why}"
       if out.isOk then throw (IO.userError "Program10")
   -- Supply the declarations of E and N to the temporary kernel.
-  let ms ← IO.ofExcept (parse "Program15" "Library M {
+  let ms ← IO.ofExcept (parse "Program15" "Spec M {
     data N { Z; S; } data E {}
     fn h(f: E -> N): N { Z }
     fn run: N { h(fn(x) { match x {} }) }
@@ -72,9 +72,9 @@ def run : IO Unit := do
   let e := Expr.fam "M.E" []
   let f := Expr.pi .many reuse e n
   let bad := Expr.lam .many reuse f (.elim "One" [[]] (.lam .many reuse n n) [z'] (.app (.var 0) z'))
-  let hs := b.world.hints.map fun k => {k with owner := "", pos := {}, params := ps, body := empty}
-  let first : Case := {env := b.world.env}
-  let vv : View := {w := b.world, all := ms, mods := ["M"]}
+  let hs := b.core.hints.map fun k => {k with owner := "", pos := {}, params := ps, body := empty}
+  let first : Case := {env := b.core.env}
+  let vv : View := {w := b.core, all := ms, mods := ["M"]}
   unless (check hs deep (.lam {} ps empty) f vv first).isOk do
     throw (IO.userError "typed hint rejected")
   for impl in [bad, Expr.lam .many reuse f z'] do

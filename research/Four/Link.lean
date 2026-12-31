@@ -1,13 +1,14 @@
+import Yuta.Surface.Observation
 import research.Four.Basic
 import research.Instances.Claims
 
 /-! The application to actual module links needs more than the type action:
 a resource condition on new entries, the declaration table and closure. -/
 namespace Yuta.Four
-open UK2 UK3 Surface M1.Total
-open OneContext (Fams Linked Whole TermOK scope)
+open Yuta.Term Yuta.Metatheory Surface Yuta.Decision.Total
+open Yuta.Admission (Fams Linked Whole TermOK scope)
 
-variable {D : Fams} {is : List OneContext.Item} {t A : Expr} {u : Uses}
+variable {D : Fams} {is : List Yuta.Admission.Item} {t A : Expr} {u : Uses}
 
 def Free (l : Linked D is) :=
   ∀ i m, l.ren.back i = none → l.out.scope.names[i]? = some m → YutaUsage.Fits m 0
@@ -18,24 +19,24 @@ def image (l : Linked D is) (t : Expr) :=
 /-- One and the same substitution works for every input and its type,
 independently of any evaluation. -/
 theorem linking (l : Linked D is) (whole : Whole l.out.items) :
-    ∃ s, Param.Maps D.sig s (scope is).ctx [] ∧
+    ∃ s, Yuta.Typing.Maps D.sig s (scope is).ctx [] ∧
       ∀ t, image l t = run s ((scope is).at_ t) := by
   obtain ⟨s,typed,onVar⟩ := l.values whole
   refine ⟨s,typed,fun t => ?_⟩
-  unfold image OneContext.Scope.at_
-  rw [← l.out.eq,OneContext.runPlace]
-  exact OneContext.placeRen _ t _ _ (funext onVar)
+  unfold image Yuta.Admission.Scope.at_
+  rw [← l.out.eq,Yuta.Admission.runPlace]
+  exact Yuta.Admission.placeRen _ t _ _ (funext onVar)
 
 def Output (l : Linked D is) (t A n : Expr) :=
   Normalizes (image l t) n ∧ Paid D.sig [] n (image l A) ∧
-  ∃ v, (∃ i, ∀ j ≥ i, Machine.loadAt (Machine.families D.sig) j l.out.items
+  ∃ v, (∃ ready : Yuta.Typing.Ready D.sig, ∃ i, ∀ j ≥ i, Machine.loadAt ready j l.out
         (run l.ren.sub t) = .ok v) ∧
-    (∀ j y, Machine.answerAt j l.out.items (run l.ren.sub t) = .ok y → y = n) ∧
+    (∀ j y, computeAt j (image l t) = .ok y → y = n) ∧
     ∀ j b, Machine.viewAt (Machine.families D.sig) j v = .ok b ↔
-      UK25.payload (Machine.families D.sig) j n = .ok b
+      Yuta.Observation.payload (Machine.families D.sig) j n = .ok b
 
 /-- The linking and reduction square, with a machine witness. -/
-theorem executeWith (table : OneContext.Tabled D) (l : Linked D is) (whole : Whole l.out.items)
+theorem executeWith (table : Yuta.Admission.Tabled D) (l : Linked D is) (whole : Whole l.out.items)
     (client : TermOK D (scope is) t A u)
     {v} (use : TermOK D (scope l.out.items) (run l.ren.sub t) (run l.ren.sub A) v) :
     ∃ n, Output l t A n := by
@@ -44,40 +45,40 @@ theorem executeWith (table : OneContext.Tabled D) (l : Linked D is) (whole : Who
   obtain ⟨n,norm,_⟩ := solutions decl .nil client.typed typed
   rw [← eq] at norm
   obtain ⟨ty,_,paid⟩ := l.out.built.safe T use norm.1
-  rw [OneContext.wholeCtx whole] at ty paid
-  obtain ⟨v,w,load,step,last,answer,see⟩ := Machine.runs T l.out.built whole use
+  rw [Yuta.Admission.wholeCtx whole] at ty paid
+  obtain ⟨v,w,load,step,last,answer,see⟩ := Machine.runs T l.out whole use
   have same := irreducibleFixed norm.2 (Machine.meets norm.1 step last)
   subst w
-  exact ⟨n,norm,⟨ty,paid⟩,v,load,answer,see⟩
+  exact ⟨n,norm,⟨ty,paid⟩,v,⟨T.ready,load⟩,answer,see⟩
 
-theorem execute (table : OneContext.Tabled D) (l : Linked D is) (whole : Whole l.out.items)
+theorem execute (table : Yuta.Admission.Tabled D) (l : Linked D is) (whole : Whole l.out.items)
     (free : Free l) (client : TermOK D (scope is) t A u) :
     ∃ n, Output l t A n :=
   executeWith table l whole client (l.term table.table.2.ready client free)
 
 /-- End-to-end for the actual linker, including its check of the providers.
 Success alone would not justify discarding extra linear resources. -/
-theorem deliver (table : OneContext.Tabled D) {base : OneContext.Module D}
-    {built : OneContext.Built D is} {fills l}
-    (closed : Whole base.items) (drop : OneContext.Instances.Droppable base)
-    (full : OneContext.Instances.Filled is fills)
-    (made : OneContext.linkAll table.table.2 base is built fills = some l)
+theorem deliver (table : Yuta.Admission.Tabled D) {base : Yuta.Admission.Module D}
+    {built : Yuta.Admission.Prepared D is} {fills l}
+    (closed : Whole base.items) (drop : Yuta.Admission.Instances.Droppable base)
+    (full : Yuta.Admission.Instances.Filled is fills)
+    (made : Yuta.Admission.linkAll table.table.2 base is built fills = some l)
     (client : TermOK D (scope is) t A u) :
     ∃ n, Output l t A n := by
-  obtain ⟨_,use⟩ := OneContext.Instances.client table.table.2 drop made client
-  exact executeWith table l (OneContext.Instances.whole table.table.2 closed full made) client use
+  obtain ⟨_,use⟩ := Yuta.Admission.Instances.client table.table.2 drop made client
+  exact executeWith table l (Yuta.Admission.Instances.whole table.table.2 closed full made) client use
 
 def supplies (l : Linked D is) : Sub := l.out.scope.sub ∘ l.ren.to
 
 theorem byName (l : Linked D is) (t : Expr) :
-    image l t = OneContext.place (supplies l) t := by
-  unfold image OneContext.Scope.at_
+    image l t = Yuta.Admission.place (supplies l) t := by
+  unfold image Yuta.Admission.Scope.at_
   rw [← l.out.eq]
-  exact OneContext.placeRen _ _ _ _ rfl
+  exact Yuta.Admission.placeRen _ _ _ _ rfl
 
 /-- A client-specific sufficient test. Unread slots, including additional
 providers and the order of the output items, need not be compared. -/
-theorem reuse (table : OneContext.Tabled D) (l r : Linked D is)
+theorem reuse (table : Yuta.Admission.Tabled D) (l r : Linked D is)
     (cl : Whole l.out.items) (cr : Whole r.out.items) (fl : Free l) (fr : Free r)
     (client : TermOK D (scope is) t A u)
     (same : ∀ i, Machine.Reads t i → Join (supplies l i) (supplies r i)) :
@@ -93,7 +94,7 @@ theorem reuse (table : OneContext.Tabled D) (l r : Linked D is)
 
 /-- An open normal form can be stored before any provider is chosen. -/
 theorem cached (l : Linked D is) (whole : Whole l.out.items) :
-    ∃ s, Param.Maps D.sig s (scope is).ctx [] ∧ ∀ t n,
+    ∃ s, Yuta.Typing.Maps D.sig s (scope is).ctx [] ∧ ∀ t n,
       Normalizes ((scope is).at_ t) n → ∀ y,
         Normalizes (image l t) y ↔ Normalizes (run s n) y := by
   obtain ⟨s,m,e⟩ := linking l whole
@@ -109,18 +110,18 @@ theorem cached (l : Linked D is) (whole : Whole l.out.items) :
 /-- A typed open client admits the same computation through a stored
 normal form, for every completed link. The substitution is supplied by
 the link, and termination follows from typing in the empty context. -/
-theorem linkedNormal (table : OneContext.Tabled D) (l : Linked D is)
+theorem linkedNormal (table : Yuta.Admission.Tabled D) (l : Linked D is)
     (whole : Whole l.out.items) (client : TermOK D (scope is) t A u)
     {y} (norm : Normalizes ((scope is).at_ t) y) :
-    ∃ σ, Param.Maps D.sig σ (scope is).ctx [] ∧
+    ∃ σ, Yuta.Typing.Maps D.sig σ (scope is).ctx [] ∧
       ∃ h : SN (image l t), ∃ hy : SN (run σ y), nf (image l t) h = nf (run σ y) hy := by
   obtain ⟨σ,m,eq⟩ := linking l whole
-  have j := Param.substitution table.table.1.tidy client.typed m
-  have h := Param.rawSN table.table.2.ready .nil j
+  have j := Yuta.Typing.substitution table.table.1.tidy client.typed m
+  have h := Yuta.Typing.rawSN table.table.2.ready .nil j
   refine ⟨σ,m,?_⟩
   rw [eq]
-  unfold OneContext.Scope.at_ at norm h ⊢
-  rw [OneContext.runPlace] at h ⊢
+  unfold Yuta.Admission.Scope.at_ at norm h ⊢
+  rw [Yuta.Admission.runPlace] at h ⊢
   exact ⟨h,Computation.link norm σ h⟩
 
 #print axioms linkedNormal

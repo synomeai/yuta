@@ -20,4 +20,4 @@
 
 - 出発点は main の `924c9ea1`。言語の側の変更には依存しない。別の worktree、ブランチ `exp/conflict-proof`。push と `git add -A` は使わない。
 - `lake env lean Claims.lean` は `sorry` の警告2つだけで通ることを確かめてある。
-- 置き場所の案は `Yuta/Kernel/OneContext/Module.lean` の `Built.consistent` の後。
+- 置き場所の案は `Yuta/Kernel/Module.lean` の `Built.consistent` の後。

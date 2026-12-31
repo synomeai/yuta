@@ -28,7 +28,7 @@ def edit(text, old, new):
 def composition(tmp):
     files = [EXAMPLES / "Data" / f"{name}.yuta" for name in ("List", "Spine")]
     client = tmp / "Mix.yuta"
-    src = """Library Mix {
+    src = """Spec Mix {
   use Sequences;
   use Spine;
   fn pipe(xs: List[Bit]): Tree[Bit] { fromList(mark(xs)) }
@@ -40,7 +40,7 @@ def composition(tmp):
     bit = "  data Bit { Off; On; }"
     seq = "  data List[A] { Nil; Cons(A, List[A]); }"
     shared = tmp / "Data.yuta"
-    shared.write_text(f"Library Data {{\n{bit}\n{seq}\n}}\n")
+    shared.write_text(f"Spec Data {{\n{bit}\n{seq}\n}}\n")
     for f in files:
         text = edit(edit(f.read_text(), bit, "  use Data;"), seq, "")
         (tmp / f.name).write_text(text)
@@ -53,7 +53,7 @@ def composition(tmp):
 def policy(tmp):
     origin = EXAMPLES / "Policy"
     client = tmp / "Client.yuta"
-    client.write_text("""Library Client {
+    client.write_text("""Spec Client {
   use Policy;
   fn first: Reply { reply(start, Take) }
 }

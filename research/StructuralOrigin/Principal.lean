@@ -3,7 +3,7 @@ import research.StructuralOrigin.Exact
 /-! A single reduct suffices for every environment of marks, even in
 the absence of a normalization hypothesis. This is an existence theorem. -/
 namespace Yuta.Structural
-open UK2 UK3 Param OneContext
+open Yuta.Term Yuta.Metatheory Yuta.Typing Yuta.Admission
 variable {d : Sig} {m : Mask} {t u v : Expr}
 
 theorem advance (h : Clear m (edges d u)) (s : Star u v) : Clear m (edges d v) :=
@@ -60,13 +60,12 @@ theorem principal (d : Sig) (t : Expr) :
 
 theorem normal (r : Star t u) (s : Compute.settled u = true) :
     Diagonal d m t ↔ Clear m (edges d u) := by
-  rw [exactCopy]
+  rw [exactCopy,exactEdges]
   constructor
-  · rintro ⟨v,tv,h⟩
-    obtain ⟨w,uw,vw⟩ := confluence r tv
-    cases Compute.starSettled uw s
-    exact advance ((exactEdges _ _ _).mpr h) vw
-  · exact fun h => ⟨_,r,(exactEdges _ _ _).mp h⟩
+  · intro h
+    obtain ⟨_,p,c⟩ := h.step r
+    exact (Compute.starSettled p s).symm ▸ c
+  · exact fun h => ⟨_,r,h⟩
 
 /-- A mark matters exactly when releasing every *other* slot still fails,
 provided there is at least one successful assignment. -/

@@ -1,11 +1,11 @@
 import research.C3.Pure
 
 namespace Yuta.Computation.Direct
-open Surface Reread UK3 Mixed
-open UK2 hiding Val cost
+open Surface Reread Yuta.Metatheory Mixed
+open Yuta.Term hiding Val cost
 open Meaning (Val evalAt applyAt)
-open OneContext.Moves (Ev fieldsAt)
-variable {s : Param.Sig} {M : Marks} {a : List Module}
+open Yuta.Admission.Moves (Ev fieldsAt)
+variable {s : Yuta.Typing.Sig} {M : Marks} {a : List Surface.Spec}
 
 def underAt (d : Nat) (x : Expr) := mapVars (fun n i =>
   match [x][i]? with
@@ -15,12 +15,12 @@ def underAt (d : Nat) (x : Expr) := mapVars (fun n i =>
 def open4 (u x y r n : Expr) :=
   underAt 0 n (underAt 1 r (underAt 2 y (underAt 3 x u)))
 
-def FieldOK (s : Param.Sig) (M : Marks) (key name : String) (e : Syn) (u : Expr) :=
-  ∀ (a : List Module) m ρ v K x y r n, (∀ c, isUpper c = true → local_ ρ c [] = none) → local_ ρ name [] = some v →
+def FieldOK (s : Yuta.Typing.Sig) (M : Marks) (key name : String) (e : Syn) (u : Expr) :=
+  ∀ (a : List Surface.Spec) m ρ v K x y r n, (∀ c, isUpper c = true → local_ ρ c [] = none) → local_ ρ name [] = some v →
     At s M a K v n (.fam key []) →
     ∃ w, Meaning.Runs a m ρ e w ∧ At s M a K w (open4 u x y r n) (.fam key [])
 
-def field? (s : Param.Sig) (ps : List Piece) (key name : String) (e : Syn) (u : Expr) :
+def field? (s : Yuta.Typing.Sig) (ps : List Piece) (key name : String) (e : Syn) (u : Expr) :
     Option (Shown (FieldOK s (marksOf ps) key name e u)) :=
   match e,u with
   | .name _ z [], .var 0 => do
@@ -58,7 +58,7 @@ def field? (s : Param.Sig) (ps : List Piece) (key name : String) (e : Syn) (u : 
               rw [introEq]
               apply At.con (as := []) (as' := []) (ix := []) mark found row sz.symm _ sz.symm
               rw [fs]
-              exact Ats.cons (by simp only [ty,UK2.subst,mapVars,List.map_nil]; exact atW) .nil⟩
+              exact Ats.cons (by simp only [ty,Yuta.Term.subst,mapVars,List.map_nil]; exact atW) .nil⟩
         | _ => none
   | _,_ => none
 termination_by sizeOf u
@@ -75,13 +75,13 @@ theorem mixedField {α β γ δ : String} {m k l i j u v w z A B C key d e E xs 
       (.pi k u A (.pi l v B (.pi i w C (.pi j z (.fam key []) (.sigma d e (.fam key []) (.fam E xs)))))) := by
   apply more (by simp)
   intro _ x X
-  simp only [UK2.subst,mapVars,List.map_nil]
+  simp only [Yuta.Term.subst,mapVars,List.map_nil]
   apply more (by simp)
   intro _ y' Y
-  simp only [UK2.subst,mapVars,List.map_nil]
+  simp only [Yuta.Term.subst,mapVars,List.map_nil]
   apply more (by simp)
   intro _ r' R
-  simp only [UK2.subst,mapVars,List.map_nil]
+  simp only [Yuta.Term.subst,mapVars,List.map_nil]
   apply introFn
   intro J n val N out atN ap
   let ρ := [(δ,val),(γ,r'),(β,y'),(α,x)]
@@ -113,21 +113,21 @@ theorem mixedField {α β γ δ : String} {m k l i j u v w z A B C key d e E xs 
     cases eq
     cases Original.proofValue pure clearRefl h₂
     have a' := ((red.app (.refl X)).trans .beta)
-    simp only [UK2.subst,mapVars] at a'
+    simp only [Yuta.Term.subst,mapVars] at a'
     have b' := ((a'.app (.refl Y)).trans .beta)
-    simp only [UK2.subst,mapVars] at b'
+    simp only [Yuta.Term.subst,mapVars] at b'
     have c' := ((b'.app (.refl R)).trans .beta)
-    simp only [UK2.subst,mapVars] at c'
+    simp only [Yuta.Term.subst,mapVars] at c'
     have d' := ((c'.app (.refl N)).trans .beta)
-    simp only [UK2.subst,mapVars] at d'
-    simp only [UK2.subst,mapVars,List.map_nil]
+    simp only [Yuta.Term.subst,mapVars] at d'
+    simp only [Yuta.Term.subst,mapVars,List.map_nil]
     apply At.conv _ d' (.refl _)
     apply At.pair rel
     apply At.proof
-    simp only [UK2.subst,mapVars]
+    simp only [Yuta.Term.subst,mapVars]
     exact .eq (.refl _) mark
 
-def fields? (s : Param.Sig) (ps : List Piece) (all : List Module) (m : String)
+def fields? (s : Yuta.Typing.Sig) (ps : List Piece) (all : List Surface.Spec) (m : String)
     (xs : List String) (b : Syn) (t A : Expr) :
     Option (Shown (Valid s (marksOf ps) all m xs b t A)) := do
   match names : xs, body : b with

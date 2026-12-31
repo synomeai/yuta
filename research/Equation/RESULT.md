@@ -76,7 +76,7 @@ lake build Yuta.Surface.Agreement Yuta.Surface.Values
 lake env lean research/Equation/Step.lean
 ```
 
-`Swap.lean` は同じ型の2版を別々に構築し、一方の `Built.world.defs` の `M.test` だけを他方の核の項に差し替える。両方の閉じた適用を元の環境の `Kernel.accepts` で検査し、`UK2.compute` の結果を比べる。差し替え後の `World.run` は元の宣言を参照するため、この判定には使わない。照合は `everything` または `everythingWith` で行う。
+`Swap.lean` は同じ型の2版を別々に構築し、一方の `Built.world.defs` の `M.test` だけを他方の核の項に差し替える。両方の閉じた適用を元の環境の `Kernel.accepts` で検査し、`Yuta.Term.compute` の結果を比べる。差し替え後の `World.run` は元の宣言を参照するため、この判定には使わない。照合は `everything` または `everythingWith` で行う。
 
 | 試験 | 結果 |
 |---|---|

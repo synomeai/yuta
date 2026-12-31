@@ -1,17 +1,17 @@
-import Yuta.Kernel.OneContext.Tables
+import Yuta.Kernel.Tables
 import Yuta.Surface.Machine
-import Yuta.Kernel.UK2.Expansion
+import Yuta.Kernel.Expansion
 import Std.Data.HashMap
 
 /-! The declarations made so far. They are a checked table of families and a
 checked module over it, so there is no other way to add one than to have it
-accepted (`OneContext.push_iff`, `OneContext.dataR`), and nothing is checked
+accepted (`Yuta.Admission.push_iff`, `Yuta.Admission.dataR`), and nothing is checked
 again later. The lists repeat what the elaborator looks up.
 
 The elaborator writes names. In the kernel a hole, a law, an unknown type and a
 definition are all entries of one context, and a family is closed: the entries
 that it needs are its first parameters, and `List[Page]` is `List` at `Page`. -/
-namespace UK2.Shared
+namespace Yuta.Term.Shared
 def expanded (defs : List (String × Expr)) := run
   {glob := fun _ k => (defs.lookup k).getD (.global k)}
   (fun _ => expand defs) (by intro d t; cases t <;> rw [expand.eq_def] <;> rfl) 0
@@ -19,14 +19,14 @@ def expanded (defs : List (String × Expr)) := run
 @[csimp] theorem expanded_eq : @expand = @expanded := by
   funext defs t; unfold expanded; rw [run_eq]
 
-def renamed (θ : UK3.SigMap) := run {
+def renamed (θ : Yuta.Metatheory.SigMap) := run {
     glob := fun _ => θ.glob
     fam := fun _ k => .fam (θ.fam k)
     intro := fun _ k => .intro (θ.fam k)
     elim := fun _ k => .elim (θ.fam k)
-  } (fun _ => θ.act) (by intro d t; cases t <;> rw [UK3.SigMap.act] <;> rfl) 0
+  } (fun _ => θ.act) (by intro d t; cases t <;> rw [Yuta.Metatheory.SigMap.act] <;> rfl) 0
 
-@[csimp] theorem renamed_eq : @UK3.SigMap.act = @renamed := by
+@[csimp] theorem renamed_eq : @Yuta.Metatheory.SigMap.act = @renamed := by
   funext θ t; unfold renamed; rw [run_eq]
 
 def scope (n : Nat) (t : Expr) := equal (vars (restrictVars n) 0 t) t
@@ -34,12 +34,12 @@ def scope (n : Nat) (t : Expr) := equal (vars (restrictVars n) 0 t) t
   funext n t; unfold fixedAt scope; rw [vars_eq,equal_eq]
 
 attribute [csimp] choose_eq
-end UK2.Shared
+end Yuta.Term.Shared
 
 namespace Surface
-open UK2 UK2.Expr
+open Yuta.Term Yuta.Term.Expr
 open YutaUsage (Mode Calls)
-open OneContext (Fams Item)
+open Yuta.Admission (Fams Item)
 
 /-- The mode of information. -/
 def reuse : Mode := .pass .reuse
@@ -47,7 +47,7 @@ def reuse : Mode := .pass .reuse
 /-- A table of closed families. -/
 structure Table where
   fams : Fams := {sig := {}}
-  log : OneContext.Log fams
+  log : Yuta.Admission.Log fams
 
 instance : Inhabited Table := ⟨{log := .nil}⟩
 
@@ -123,7 +123,7 @@ private theorem writeMap (look needs d xs) :
   induction xs <;> simp [writeAll, *]
 
 private def written (look : String → Nat → Expr) (needs : String → Nat → Option Needs) :=
-  UK2.Shared.run {
+  Yuta.Term.Shared.run {
     glob := fun d k => look k d
     fam := fun d k xs => match needs k d with
       | some f => .fam f.name (f.args ++ xs)
@@ -137,10 +137,10 @@ private def written (look : String → Nat → Expr) (needs : String → Nat →
         (bs.map (f.idle .once)) x
     } (write look needs) (by
       intro d t
-      cases t <;> rw [write] <;> simp only [UK2.Shared.Action.step,writeMap])
+      cases t <;> rw [write] <;> simp only [Yuta.Term.Shared.Action.step,writeMap])
 
 @[csimp] private theorem written_eq : @write = @written := by
-  funext look needs d t; exact (UK2.Shared.run_eq ..).symm
+  funext look needs d t; exact (Yuta.Term.Shared.run_eq ..).symm
 
 /-- Put `look k n` for the names, and leave the families as they are. -/
 def bindNames (look : String → Nat → Expr) (n : Nat) (t : Expr) : Expr := write look (fun k _ => some {name := k}) n t
@@ -165,8 +165,8 @@ end
 
 structure Kernel where
   fams : Fams := {sig := {}}
-  log : OneContext.Log fams
-  module : OneContext.Module fams
+  log : Yuta.Admission.Log fams
+  module : Yuta.Admission.Module fams
   /-- Where an entry stands, counted from the oldest. -/
   level : Std.HashMap String Nat := {}
   /-- The bodies of the definitions. -/
@@ -180,8 +180,8 @@ instance : Inhabited Kernel := ⟨{log := .nil, module := .empty}⟩
 
 /-- Names with a body give way to the body. A body names older entries only, so
 the number of entries is enough. -/
-def view (d : Kernel) : UK3.SigMap := go d.level.size
-where go : Nat → UK3.SigMap
+def view (d : Kernel) : Yuta.Metatheory.SigMap := go d.level.size
+where go : Nat → Yuta.Metatheory.SigMap
   | 0 => {}
   | n+1 => {glob := fun k => match d.bodies.get? k with | some t => (go n).act t | none => .global k}
 
@@ -211,12 +211,12 @@ def entry (d : Kernel) (t : Expr) : Expr := d.writeAt 0 t
 
 def typeOfHole (f : Family) : Expr := f.indices.foldr (.pi .many .index) (.univ 0)
 
-deriving instance Hashable for YutaUsage.Calls, YutaUsage.PassMode, YutaUsage.Mode, UK2.Expr, UK2.Binder, UK2.Field, UK2.Row, UK2.Family
+deriving instance Hashable for YutaUsage.Calls, YutaUsage.PassMode, YutaUsage.Mode, Yuta.Term.Expr, Yuta.Term.Binder, Yuta.Term.Field, Yuta.Term.Row, Yuta.Term.Family
 
 /-- The closed form of a family, with its bodies in place, and which of its
 parameters must be types whose values can be copied. Two parts may see different
 bodies behind one name, so the name in the table tells the content as well. -/
-def closed (d : Kernel) (name : String) (share : Bool) (f : Family) : Needs × Param.Decl × List Nat :=
+def closed (d : Kernel) (name : String) (share : Bool) (f : Family) : Needs × Yuta.Typing.Decl × List Nat :=
   let terms := f.indices ++ f.rows.flatMap fun r => r.fields.flatMap (fun | .stored b => [b.ty] | .child _ ix => ix) ++ r.result
   let ks := d.close (terms.map d.explicit)
   let n := ks.length
@@ -227,11 +227,11 @@ def closed (d : Kernel) (name : String) (share : Bool) (f : Family) : Needs × P
   let go := write (look ks) fun k n => (all.get? k).map (·.bind (look ks) n)
   let fields := fun (r : Row) => types.map (Field.stored ∘ Binder.index) ++ r.fields.zipIdx.map fun
     | (.stored b,i) => .stored {b with ty := go i b.ty}
-    | (.child m ix,i) => .child m (Param.paramVars n i ++ ix.map (go i))
-  let rows := f.rows.map fun r => (⟨fields r,Param.paramVars n r.fields.length ++ r.result.map (go r.fields.length)⟩ : Row)
+    | (.child m ix,i) => .child m (Yuta.Typing.paramVars n i ++ ix.map (go i))
+  let rows := f.rows.map fun r => (⟨fields r,Yuta.Typing.paramVars n r.fields.length ++ r.result.map (go r.fields.length)⟩ : Row)
   let shape : Family := ⟨types ++ f.indices.zipIdx.map fun (a,i) => go i a,rows⟩
   let own := s!"{name}#{hash (n,share,shape)}"
-  let decl : Param.Decl := ⟨own,n,if share then some [] else none,shape⟩
+  let decl : Yuta.Typing.Decl := ⟨own,n,if share then some [] else none,shape⟩
   let copied := ks.zipIdx.filterMap fun (k,i) =>
     if (d.level.get? k).any fun l => d.module.scope.names[d.module.items.length-1-l]? == some .copied then some i else none
   (⟨own,args,types⟩,decl,copied)
@@ -240,28 +240,28 @@ def extend (d : Kernel) (name : String) (i : Item) (f : Kernel → Kernel) : Opt
   let m ← d.module.push d.log.tabled.table.2.ready i
   return f {d with module := m, level := d.level.insert name d.module.items.length}
 
-def family (d : Kernel) (name : String) (f : Param.Decl) (need : List Nat) (n : Needs) : Option Kernel :=
+def family (d : Kernel) (name : String) (f : Yuta.Typing.Decl) (need : List Nat) (n : Needs) : Option Kernel :=
   -- The table of another part may have it.
   if d.fams.sig.find f.name == some f && d.fams.need f.name == need then some {d with needs := d.needs.insert name n} else
   let T := d.log.tabled.table
-  match OneContext.dataR T.1 f need with
+  match Yuta.Admission.dataR T.1 f need with
   | .isFalse _ => none
   | .isTrue ok =>
     let log := d.log.push f need ok
-    have w : OneContext.Larger d.fams (d.fams.push f need) := (OneContext.Larger.refl _).more need ok.1.1.2.1
-    some {d with fams := _, log, module := d.module.larger w T.1.known log.tabled.table.1.tidy, needs := d.needs.insert name n}
+    have w : Yuta.Admission.Larger d.fams (d.fams.push f need) := (Yuta.Admission.Larger.refl _).more need ok.1.1.2.1
+    some {d with fams := _, log, module := d.module.larger w, needs := d.needs.insert name n}
 
 /-- The same entries over a table that has the families of `T` as well. -/
 def adopt (d : Kernel) (T : Table) : Option Kernel := do
-  let u ← OneContext.union T.log d.log
+  let u ← Yuta.Admission.union T.log d.log
   return {d with
     fams := u.fams, log := u.log
-    module := d.module.larger u.left d.log.tabled.table.1.known u.log.tabled.table.1.tidy}
+    module := d.module.larger u.left}
 
 /-- Whether the family `g` at `args` is the family `f`. -/
-def agrees (d : Kernel) (n : Needs) (g : Param.Decl) (share : Bool) (f : Family) : Bool :=
+def agrees (d : Kernel) (n : Needs) (g : Yuta.Typing.Decl) (share : Bool) (f : Family) : Bool :=
   let ps := (n.args.map (bindNames d.look 0)).reverse
-  let at_ := fun (i : Nat) (t : Expr) => UK2.mapVars (fun b j =>
+  let at_ := fun (i : Nat) (t : Expr) => Yuta.Term.mapVars (fun b j =>
     if j < i then .var (j+b) else match ps[j-i]? with
       | some x => lift (i+b) x
       | none => .var (j-ps.length+b)) 0 t
@@ -316,19 +316,19 @@ def push (d : Kernel) : Made → Option Kernel
 def learn (d p : Kernel) (k name : String) (rename : String → String) : Kernel :=
   match p.needs.get? k with
   | some a => if d.needs.contains name then d else
-    {d with needs := d.needs.insert name {a with args := a.args.map (UK3.SigMap.act {glob := d.explicit ∘ d.view.glob ∘ rename})}}
+    {d with needs := d.needs.insert name {a with args := a.args.map (Yuta.Metatheory.SigMap.act {glob := d.explicit ∘ d.view.glob ∘ rename})}}
   | none => d
 
 /-- Put the declarations of `p` after those of `d`. `fills` gives, newest first,
 the names in `d` that fill the holes of `p`. Only the types of these are compared
-with what the holes ask for (`OneContext.linkAll`); no declaration is checked
-again. `rename` says what the names of `p` are called now. -/
+with what the holes ask for. The original slots and saved emissions of
+the client are retained by `Yuta.Admission.linkStored`. `rename` says what the names of `p` are called now. -/
 def link (d p : Kernel) (fills : List (Option String)) (rename : String → String) (act : Expr → Expr) : Option Kernel := do
-  let u ← OneContext.union d.log p.log
+  let u ← Yuta.Admission.union d.log p.log
   let T := u.log.tabled.table
-  let out := d.module.larger u.right d.log.tabled.table.1.known T.1.tidy
-  let l ← OneContext.linkAll T.2 out p.module.items (p.module.built.grow u.left p.log.tabled.table.1.known T.1.tidy)
-    (fills.map fun k => k.bind (d.level.get? ·))
+  let out := d.module.larger u.right
+  let client := p.module.larger u.left
+  let l ← Yuta.Admission.linkStored T.2 out client (fills.map fun k => k.bind (d.level.get? ·))
   let n := p.module.items.length
   let m := l.out.items.length
   let place := fun (level : Nat) => m-1-l.ren.to (n-1-level)
@@ -343,7 +343,7 @@ def link (d p : Kernel) (fills : List (Option String)) (rename : String → Stri
 Only typing matters here, including for laws checked in index mode. -/
 def ProvesEmpty (d : Kernel) : Prop :=
   ∃ key g xs t, d.fams.sig.find key = some g ∧ g.shape.rows = [] ∧
-    _root_.Param.Types d.fams.sig (OneContext.scope d.module.items).ctx t (.fam key xs)
+    _root_.Yuta.Typing.Types d.fams.sig (Yuta.Admission.scope d.module.items).ctx t (.fam key xs)
 
 /-- Recover the evidence from the actual checked declaration. A function into
 an empty family, or an assumption with no body, is not a certificate. -/
@@ -364,28 +364,39 @@ def emptyLaw? (d : Kernel) (name : String) : Option (PLift d.ProvesEmpty) := do
 
 /-- A link into any larger checked table still cannot close this part. -/
 theorem ProvesEmpty.notWhole {p : Kernel} (bad : p.ProvesEmpty) {L : Fams}
-    (log : OneContext.Log L) (larger : OneContext.Larger p.fams L)
-    (l : OneContext.Linked L p.module.items) : ¬ OneContext.Whole l.out.items := by
+    (log : Yuta.Admission.Log L) (larger : Yuta.Admission.Larger p.fams L)
+    (l : Yuta.Admission.Linked L p.module.items) : ¬ Yuta.Admission.Whole l.out.items := by
   obtain ⟨key,g,xs,t,found,empty,j⟩ := bad
   obtain ⟨K,T⟩ := log.tabled.table
   exact fun w => l.conflict T K w (larger.find _ _ found) empty
-    (OneContext.typesGrow larger p.log.tabled.table.1.known K.tidy j)
+    (Yuta.Admission.typesGrow larger j)
 
-/-- The name bookkeeping after `linkAll` leaves the linked items unchanged. -/
-theorem linkConflict {d p out : Kernel} {fills rename act} (bad : p.ProvesEmpty)
-    (made : d.link p fills rename act = some out) : ¬ OneContext.Whole out.module.items := by
+/-- Forget only the public spelling. The actual link determines a typed
+map from the open assumptions, even when the result is still open. -/
+theorem link_context {d p out : Kernel} {fills rename act}
+    (made : d.link p fills rename act = some out) :
+    ∃ u : Yuta.Admission.Union p.fams d.fams, ∃ l : Yuta.Admission.Linked u.fams p.module.items,
+      Yuta.Admission.union d.log p.log = some u ∧
+      out.fams = u.fams ∧ out.module.items = l.out.items := by
   unfold link at made
-  obtain ⟨u,_,made⟩ := Option.bind_eq_some_iff.mp made
+  obtain ⟨u,hu,made⟩ := Option.bind_eq_some_iff.mp made
   obtain ⟨l,_,made⟩ := Option.bind_eq_some_iff.mp made
-  have same : out.module.items = l.out.items := by
-    cases made
-    apply List.foldlRecOn (motive := fun k : Kernel => k.module.items = l.out.items)
-    · rfl
-    · rintro k h ⟨key,i⟩ _
-      dsimp only
-      by_cases b : k.level.contains (rename key) = true
-      · rw [ite_eq_left b]; exact h
-      · rw [ite_eq_right b]; exact h
+  refine ⟨u,l,hu,?_⟩
+  cases made
+  apply List.foldlRecOn (motive := fun k : Kernel =>
+    k.fams = u.fams ∧ k.module.items = l.out.items)
+  · exact ⟨rfl,rfl⟩
+  · rintro k h ⟨key,i⟩ _
+    dsimp only
+    constructor
+    · split <;> exact h.1
+    · by_cases b : k.level.contains (rename key) = true
+      · rw [ite_eq_left b]; exact h.2
+      · rw [ite_eq_right b]; exact h.2
+
+theorem linkConflict {d p out : Kernel} {fills rename act} (bad : p.ProvesEmpty)
+    (made : d.link p fills rename act = some out) : ¬ Yuta.Admission.Whole out.module.items := by
+  obtain ⟨u,l,_,_,same⟩ := link_context made
   rw [same]
   exact bad.notWhole u.log u.left l
 
@@ -393,55 +404,106 @@ theorem linkConflict {d p out : Kernel} {fills rename act} (bad : p.ProvesEmpty)
 #print axioms ProvesEmpty.notWhole
 #print axioms linkConflict
 
-/-- Whether a closed term may run once. `OneContext.Built.safe` says what this establishes. -/
+/-- Translate the term and its annotation once. The caller chooses what
+to keep from the checked judgment without requesting machine code. -/
+@[inline] def withChecked {α : Type} (d : Kernel) (t ty : Expr)
+    (keep : ∀ x a, Yuta.Admission.CheckedTerm d.fams d.module.scope x a → α) : Option α := do
+  guard (fixedAt 0 t && fixedAt 0 ty)
+  let x := d.entry t
+  let a := d.entry ty
+  match Yuta.Admission.termR d.log.tabled.table.2.ready d.module.known x a with
+  | .isTrue j => some (keep x a j)
+  | .isFalse _ => none
+
 def accepts (d : Kernel) (t ty : Expr) : Bool :=
-  fixedAt 0 t && fixedAt 0 ty && match OneContext.termR d.log.tabled.table.2.ready d.module.known (d.entry t) (d.entry ty) with
-    | .isTrue _ => true
-    | .isFalse _ => false
+  (d.withChecked t ty fun _ _ _ => ()).isSome
+
+theorem withChecked_iff {α : Type} (d : Kernel) (t ty : Expr)
+    (keep : ∀ x a, Yuta.Admission.CheckedTerm d.fams d.module.scope x a → α) {r : α} :
+    d.withChecked t ty keep = some r ↔ (fixedAt 0 t && fixedAt 0 ty) = true ∧
+      ∃ j, keep (d.entry t) (d.entry ty) j = r := by
+  unfold withChecked
+  cases h : fixedAt 0 t && fixedAt 0 ty <;> simp [guard]
+  · exact nofun
+  cases Yuta.Admission.termR d.log.tabled.table.2.ready d.module.known (d.entry t) (d.entry ty) with
+  | isTrue j => exact ⟨fun e => ⟨j,Option.some.inj e⟩,fun ⟨_,e⟩ => congrArg some e⟩
+  | isFalse bad => exact iff_of_false nofun fun ⟨j,_⟩ => bad j
+
+theorem accepts_iff (d : Kernel) (t ty : Expr) :
+    d.accepts t ty = true ↔ (fixedAt 0 t && fixedAt 0 ty) = true ∧
+      Yuta.Admission.CheckedTerm d.fams d.module.scope (d.entry t) (d.entry ty) := by
+  simp [accepts,Option.isSome_iff_exists,withChecked_iff]
+
+/-- For normalization retain the term after context substitution. The
+checking-only entry does not need to retain this result. -/
+def checkedScope (d : Kernel) (t ty : Expr) : Option Expr := do
+  guard (fixedAt 0 t && fixedAt 0 ty)
+  Yuta.Admission.checkedOutput d.log.tabled.table.2.ready d.module.known (d.entry t) (d.entry ty)
+
+theorem checkedScope_iff (d : Kernel) (t ty : Expr) {x} :
+    d.checkedScope t ty = some x ↔
+      d.accepts t ty = true ∧ d.module.scope.at_ (d.entry t) = x := by
+  rw [accepts_iff]
+  unfold checkedScope
+  cases e : fixedAt 0 t && fixedAt 0 ty <;> simp [guard,Yuta.Admission.checkedOutput_iff]
+  exact nofun
 
 /-! ### Running
 
 What runs is the accepted term over the accepted entries. -/
 
-def families (d : Kernel) : UK2.Env := Machine.families d.fams.sig
+def families (d : Kernel) : Yuta.Term.Env := Machine.families d.fams.sig
 
-def load (d : Kernel) (t : Expr) : E Machine.Value := Machine.load d.families d.module.items (d.entry t)
-def answer (d : Kernel) (t : Expr) : E Expr := Machine.answer d.module.items (d.entry t)
+-- A definition may refer to an earlier definition twice, even when its
+-- syntax has no branching constructors. Keep that sharing during evaluation.
+def normalize (d : Kernel) (x : Expr) : E Expr := compute (d.module.scope.at_ x)
+private def sharedNormal (d : Kernel) (x : Expr) : E Expr := Shared.normal limit (d.module.scope.at_ x)
+
+@[csimp] private theorem normalize_eq : @normalize = @sharedNormal := by
+  funext d x
+  exact (Shared.normal_eq ..).symm
+
+/-- Normalize in the checked scope. Imported names without a body remain
+distinct free variables, including when comparing the parameters of aliases. -/
+def answer (d : Kernel) (t : Expr) : E Expr := d.normalize (d.entry t)
 
 /-- A computed term with the names of the elaborator, to print it. -/
 partial def read (d : Kernel) (t : Expr) : E Expr :=
-  go (d.needs.toList.map fun (k,n) => (k,n.name,Thunk.mk fun _ => n.args.mapM (Machine.answer d.module.items ∘ bindNames d.look 0))) t
-where go (table : List (String × String × Thunk (E (List Expr)))) (t : Expr) : E Expr := do
-  let go := go table
+  go (d.needs.toList.map fun (k,n) =>
+    (k,n.name,Thunk.mk fun _ => n.args.mapM (d.normalize ∘ bindNames d.look 0))) 0 t
+where go (table : List (String × String × Thunk (E (List Expr)))) (depth : Nat) (t : Expr) : E Expr := do
+  let under := go table
+  let go := under depth
   let name := fun (g : String) (ps : List Expr) => do
     match table.filter fun (_,h,_) => h == g with
     | [(k,_)] => return k
     | ks => for (k,_,args) in ks do
-        if (← args.get) == ps then return k
+        -- Alias arguments refer to the outer context, even under local binders.
+        if (← args.get).map (lift depth) == ps then return k
       throw s!"{g} has no name here"
   let arity := fun g => ((d.fams.sig.find g).map (·.params)).getD 0
   match t with
   | .var _ | .global _ | .univ _ => return t
-  | .pi k b a t => return .pi k b (← go a) (← go t)
-  | .lam k b a t => return .lam k b (← go a) (← go t)
-  | .sigma b c a t => return .sigma b c (← go a) (← go t)
+  | .pi k b a t => return .pi k b (← go a) (← under (depth+1) t)
+  | .lam k b a t => return .lam k b (← go a) (← under (depth+1) t)
+  | .sigma b c a t => return .sigma b c (← go a) (← under (depth+1) t)
   | .app f x => return .app (← go f) (← go x)
   | .pack a x y => return .pack (← go a) (← go x) (← go y)
-  | .split x m t => return .split (← go x) (← go m) (← go t)
+  | .split x m t => return .split (← go x) (← under (depth+1) m) (← under (depth+2) t)
   | .fam g xs => return .fam (← name g (xs.take (arity g))) (← (xs.drop (arity g)).mapM go)
   | .intro g j xs => return .intro (← name g (xs.take (arity g))) j (← (xs.drop (arity g)).mapM go)
   | .elim g p m bs x => return .elim g p (← go m) (← bs.mapM go) (← go x)
 end Kernel
 
-structure Env extends UK2.Env where
+structure Env extends Yuta.Term.Env where
   kernel : Kernel := default
   /-- How the declarations were made, newest first, and what there was before each. -/
-  log : List (Made × UK2.Env × Kernel) := []
+  log : List (Made × Yuta.Term.Env × Kernel) := []
 
 instance : Inhabited Env := ⟨{toEnv := {}}⟩
-instance : Coe Env UK2.Env := ⟨Env.toEnv⟩
+instance : Coe Env Yuta.Term.Env := ⟨Env.toEnv⟩
 
-def table (d : UK2.Env) : Made → UK2.Env
+def table (d : Yuta.Term.Env) : Made → Yuta.Term.Env
   | .data name share _ f _ => {d with
       families := (name,share,f)::d.families
       data := if share then name::d.data else d.data}
@@ -453,34 +515,6 @@ def Env.push (d : Env) (i : Made) : Option Env := do
 
 /-- Repeat for the elaborator what the kernel gets by linking. -/
 def Env.know (d : Env) (i : Made) : Env := {d with toEnv := table d.toEnv i, log := (i,d.toEnv,d.kernel)::d.log}
-
-/-- The type of a term that has one, read off its shape. Nothing is checked
-here: the kernel does that, once, when the declaration is finished. `unfold` puts
-the definitions in their places. -/
-partial def readType (d : UK2.Env) (unfold : Expr → Expr) (g : Ctx) (t : Expr) : E Expr := do
-  let read := fun g t => do compute (unfold (← readType d unfold g t))
-  match t with
-  | .var i => match g[i]? with
-    | some b => return lift (i+1) b.ty
-    | none => throw "unbound index"
-  | .global k => match d.globals.find? (·.name == k) with
-    | some e => return e.binding.ty
-    | none => throw "unknown global"
-  | .univ l => return .univ (l+1)
-  | .pi _ b a e | .sigma b _ a e => return .univ (max (← sortLevel (← read g a)) (← sortLevel (← read (⟨b,a⟩::g) e)))
-  | .lam k b a e => return .pi k b a (← readType d unfold (⟨b,a⟩::g) e)
-  | .app f x => do
-    let .pi _ _ _ e ← read g f | throw "expected pi"
-    return subst [x] e
-  | .pack s _ _ => return s
-  | .split x m _ => return subst [x] m
-  | .fam .. => return .univ 0
-  | .intro k j xs => do
-    let some row := (← family d k).rows[j]? | throw "invalid constructor"
-    return .fam k (row.result.map (subst xs.reverse))
-  | .elim _ _ m _ x => do
-    let .fam _ ix ← read g x | throw "expected family"
-    return apps m (ix ++ [x])
 
 /-- Why the kernel does not take a declaration. It answers only yes or no, so
 this is found out afterwards. -/
@@ -509,7 +543,7 @@ type can fail to use its values as declared. Without a body there is nothing to
 use, so the fault is in the type. -/
 def Env.reason (d : Env) (a : Expr) (body : Option Expr) : Reason :=
   -- An unknown type is a variable in the kernel, so nothing takes its values apart.
-  if (a::body.toList).any fun t => !UK3.avoids d.kernel.open_.contains t then .hidden else
+  if (a::body.toList).any fun t => !Yuta.Metatheory.avoids d.kernel.open_.contains t then .hidden else
   let unfold := d.kernel.view.act
   let fits : E Bool := do
     let some t := body | do
@@ -543,7 +577,7 @@ def Env.family (d : Env) (name : String) (data : Bool) (f : Family) (hole := fal
 
 /-- The equality of a type with `m` indices, for every such type. Its parameters
 are the types of the indices, each over the ones before it, and the type. -/
-def equality (m : Nat) : Param.Decl :=
+def equality (m : Nat) : Yuta.Typing.Decl :=
   let vars := fun (n from_ : Nat) => (List.range n).reverse.map fun i => Expr.var (i+from_)
   -- `A₁ : Type`, `A₂ : A₁ → Type`, …, and the index `i_j : A_j i₁ … i_{j-1}`.
   let over := fun (j : Nat) (body : Expr) =>
@@ -555,24 +589,32 @@ def equality (m : Nat) : Param.Decl :=
   let types := (List.range m).map index ++ [apps (.var m) (vars m 0)]
   let last := apps (.var (m+1)) (vars m 1)
   ⟨s!"={m}",n,some [],⟨params ++ types ++ [last],
-    [⟨(params ++ types).map (Field.stored ∘ Binder.index),Param.paramVars n (m+1) ++ vars m 1 ++ [.var 0,.var 0]⟩]⟩⟩
+    [⟨(params ++ types).map (Field.stored ∘ Binder.index),Yuta.Typing.paramVars n (m+1) ++ vars m 1 ++ [.var 0,.var 0]⟩]⟩⟩
 
 def equalities : Nat → Option Table
   | 0 => some default
   | m+1 => do
     let T ← equalities m
-    match OneContext.dataR T.log.tabled.table.1 (equality m) [] with
+    match Yuta.Admission.dataR T.log.tabled.table.1 (equality m) [] with
     | .isTrue ok => some ⟨_,T.log.push (equality m) [] ok⟩
     | .isFalse _ => none
 
-/-- Change some declarations, and check them and every later one again. What is
-older than the first change stays as it was accepted. -/
-def Env.revise (d : Env) (change : Made → Made) : Option Env :=
-  let old := d.log.reverse
+/-- One chunk of elaborated declarations, in source order. The input
+environment contains the checked module, scope and family table. -/
+def Env.checkChunk (base : Env) (xs : List Made) : Option Env := xs.foldlM Env.push base
+
+-- old is the chronological suffix remaining after a checked prefix.
+def Env.reviseFrom (d : Env) (old : List (Made × Yuta.Term.Env × Kernel)) (change : Made → Made) : Option Env :=
   let same := (old.takeWhile fun (i,_) => change i == i).length
   match old.drop same with
   | [] => some d
   | (i,env,kernel)::later =>
-    ((i::later.map (·.1)).map change).foldlM Env.push {toEnv := env, kernel, log := d.log.drop (d.log.length-same)}
+    Env.checkChunk {toEnv := env, kernel, log := d.log.drop (old.length-same)}
+      ((i::later.map (·.1)).map change)
+
+/-- Change some declarations, and check them and every later one again. What is
+older than the first change stays as it was accepted. -/
+def Env.revise (d : Env) (change : Made → Made) : Option Env :=
+  d.reviseFrom d.log.reverse change
 
 end Surface

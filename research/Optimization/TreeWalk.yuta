@@ -1,0 +1,13 @@
+Spec TreeWalk {
+  data Bit { No; Yes; }
+  data Nat { Z; S(Nat); }
+  data Tree { Leaf; Hit(Tree); Branch(Tree, Tree); }
+  fn grow(n: Nat): Tree {
+    match n { Z => Leaf; S(k) => let t = grow(k); Branch(t,t); }
+  }
+  fn both(x: Bit, y: Bit): Bit { match x { No => No; Yes => y; } }
+  fn find(t: Tree): Bit {
+    match t { Leaf => No; Hit(r) => Yes; Branch(l,r) => both(find(l),find(r)); }
+  }
+  fn test(n: Nat): Bit { find(Hit(grow(n))) }
+}

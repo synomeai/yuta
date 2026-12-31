@@ -12,9 +12,9 @@ equation is its body (`Agree`). Closed terms of data that are equal in this way
 show one value (`Agree.value`), and so does every closed program of data around
 them, whether the terms are functions or not (`Agree.inside`). -/
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
-open OneContext.Many (erase eraseJoin eraseRun eraseLift Under)
-open OneContext.Moves (Even Drop Drops)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open Yuta.Admission.Many (erase eraseJoin eraseRun eraseLift Under)
+open Yuta.Admission.Moves (Even Drop Drops)
 
 variable {θ : SigMap}
 
@@ -39,10 +39,10 @@ theorem Agree.two {a a' b b'} (f : Expr → Expr → Expr) (h : Agree θ a a') (
 /-- `n` binders that `t` does not use. -/
 def skip (c : YutaUsage.Calls) : Nat → Expr → Expr
   | 0,t => t
-  | n+1,t => .lam c .index (.univ 0) (UK2.lift 1 (skip c n t))
+  | n+1,t => .lam c .index (.univ 0) (Yuta.Term.lift 1 (skip c n t))
 theorem eraseIdle (f : Needs) (c t) : erase (f.idle c t) = skip c f.types.length (erase t) := by
   unfold Needs.idle
-  have : ∀ qs : List (Expr × Nat), erase (qs.foldr (fun (a,i) t => .lam c .index (UK2.subst (f.args.take i).reverse a) (UK2.lift 1 t)) t) = skip c qs.length (erase t) := by
+  have : ∀ qs : List (Expr × Nat), erase (qs.foldr (fun (a,i) t => .lam c .index (Yuta.Term.subst (f.args.take i).reverse a) (Yuta.Term.lift 1 t)) t) = skip c qs.length (erase t) := by
     intro qs
     induction qs with
     | nil => rfl
@@ -222,18 +222,16 @@ theorem expandSame {defs} (h : Defines θ defs) (e : Expr) : Agree θ e (expand 
 
 theorem computeSame (cl : θ.Closed) {t u} (h : compute t = .ok u) : Agree θ t u := .of (SigMap.join cl (Compute.star h))
 
-theorem lookupEdge {x y : Expr} : ∀ {fs : Equations}, fs.lookup x = some y → (x,y) ∈ fs
-  | [],h => by cases h
-  | (_,_)::_,h => by
-    rw [List.lookup_cons] at h
-    split at h
-    · rename_i e; cases h; cases eq_of_beq e; exact .head _
-    · exact .tail _ (lookupEdge h)
+theorem lookupEdge {x y : Expr} {fs : Equations} (h : fs.lookup x = some y) : (x,y) ∈ fs := by
+  obtain ⟨_,_,rfl,_⟩ := List.lookup_eq_some_iff.mp h
+  simp
 
-theorem targetSame {fs} (h : Holds θ fs) (t) : Agree θ t (target fs t) := by
+/-- Selecting an equation only needs reflexivity for missing keys. -/
+theorem targetRel {rel : Expr → Expr → Prop} (refl : ∀ t, rel t t)
+    {fs : Equations} (h : ∀ p ∈ fs, rel p.1 p.2) (t) : rel t (target fs t) := by
   unfold target
   cases p : fs.lookup t with
-  | none => exact .refl _
+  | none => exact refl _
   | some u => exact h _ (lookupEdge p)
 
 theorem layerSame {f : Expr → Expr} (h : ∀ t, Agree θ t (f t)) (t) : Agree θ t (layer f t) := by
@@ -262,7 +260,7 @@ theorem canonSame {fs} (h : Holds θ fs) (t) : Agree θ t (canon fs t) := by
   | cons _ _ a b => exact .cons a b
   | _ =>
     rw [canon_layer]; simp only [layer]
-    refine Agree.trans ?_ (targetSame h _)
+    refine Agree.trans ?_ (targetRel Agree.refl h _)
     first
     | exact .refl _
     | exact .pi (by assumption) (by assumption)
@@ -507,9 +505,9 @@ theorem runOfE {α} {x : E α} {v c a d} (h : ofE x v c = .ok (a,d)) : x = .ok a
   | error => cases h
   | ok => cases h; exact ⟨rfl,rfl⟩
 
-theorem mentionsNone (t : Expr) : UK3.mentions (fun _ => false) t = false := by
-  induction t using Expr.rec (motive_2 := fun xs => (xs.map (UK3.mentions (fun _ => false))).any id = false)
-    <;> simp_all [UK3.mentions]
+theorem mentionsNone (t : Expr) : Yuta.Metatheory.mentions (fun _ => false) t = false := by
+  induction t using Expr.rec (motive_2 := fun xs => (xs.map (Yuta.Metatheory.mentions (fun _ => false))).any id = false)
+    <;> simp_all [Yuta.Metatheory.mentions]
 
 def opened (c : Case) := openedAt (c.facts.filter (·.1 matches .global _))
 
@@ -529,8 +527,8 @@ theorem equalSame {n v c c' l r} (f : Fits θ v c)
     · cases h
 
 section
-open _root_.Param (Sig Types Declared)
-open OneContext.Many (Shows firstTy firstOrder)
+open _root_.Yuta.Typing (Sig Types Declared)
+open Yuta.Admission.Many (Shows firstTy firstOrder)
 variable {s : Sig} (h : Declared s) (shut : s.holes = []) {l r a b c : Expr} (e : Agree θ l r)
   (first : firstTy s.fams (firstOrder s.fams) (fun _ => false) a = true) (first' : firstTy s.fams (firstOrder s.fams) (fun _ => false) b = true)
 include h shut e first first'
@@ -540,8 +538,8 @@ theorem Agree.value (j : Types s [] (θ.act l) a) (k : Types s [] (θ.act r) b) 
   Even.value h shut e j k first first'
 
 /-- No closed program `c` of data tells terms apart that agree, functions among them. -/
-theorem Agree.inside (j : Types s [] (UK2.subst [θ.act l] c) a) (k : Types s [] (UK2.subst [θ.act r] c) b) :
-    ∃ v, Shows s.fams v (UK2.subst [θ.act l] c) ∧ Shows s.fams v (UK2.subst [θ.act r] c) :=
+theorem Agree.inside (j : Types s [] (Yuta.Term.subst [θ.act l] c) a) (k : Types s [] (Yuta.Term.subst [θ.act r] c) b) :
+    ∃ v, Shows s.fams v (Yuta.Term.subst [θ.act l] c) ∧ Shows s.fams v (Yuta.Term.subst [θ.act r] c) :=
   Even.inside h shut e j k first first'
 end
 

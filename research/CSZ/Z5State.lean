@@ -1,6 +1,6 @@
 import research.CSZ.Z5Evidence
 import research.CSZ.Z4
-import research.kernel.Usage.Matrix
+import research.UsageMatrix
 import research.ResourceAI
 import research.CSZ.Origins
 namespace Z5Type.State

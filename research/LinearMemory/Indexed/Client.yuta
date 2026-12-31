@@ -1,0 +1,55 @@
+Library Use {
+  use Arena;
+  fn unwrap(index r: N, index n: N, g: Grant(r,n)): (Region(r,S(n)), Ref(r,S(n))) {
+    match g { Got(a,k,t,i) => (t,i); }
+  }
+  fn unpack(index r: N, index n: N, q: Reply(r,n)): (Region(r,n), Bit) {
+    match q { Back(a,k,t,x) => (t,x); }
+  }
+  fn allocate(index r: N, index n: N, s: Region(r,n), x: Bit): (Region(r,S(n)), Ref(r,S(n))) {
+    unwrap(r,n,alloc(r,n,s,x))
+  }
+  fn query(index r: N, index n: N, s: Region(r,n), i: Ref(r,n)): (Region(r,n), Bit) {
+    unpack(r,n,read(r,n,s,i))
+  }
+  fn session(o: Opened, x: Bit, y: Bit): (Bit, Bit, Bit) {
+    match o { Ready(r,s) =>
+      let (a,i) = allocate(r,0,s,x);
+      let (b,j) = allocate(r,1,a,y);
+      let (c,u) = query(r,2,b,Older(r,1,i));
+      let (d,v) = query(r,2,write(r,2,c,Older(r,1,i),y),Older(r,1,i));
+      let (e,w) = query(r,2,d,j);
+      match close(r,2,e) { Done => (u,v,w); };
+    }
+  }
+  fn example(x: Bit, y: Bit): (Bit, Bit, Bit) { session(start,x,y) }
+  // A reference can be stored in a reusable closure. It still needs an owner.
+  fn later(index r: N, index n: N, i: Ref(r,n)): (once s: Region(r,n)) -> Bit {
+    fn(s) { see(r,n,s,i) }
+  }
+  fn rename(index r: N, index t: N, index n: N, i: Ref(r,n)): Ref(t,n) {
+    match i { Here(a,k) => Here(t,k); Older(a,k,u) => Older(t,k,rename(a,t,k,u)); }
+  }
+  fn again(x: Bit, y: Bit): Bit {
+    match start { Ready(r,s) =>
+      let (a,i) = allocate(r,0,s,x);
+      match close(r,1,a) { Done =>
+        match start { Ready(t,b) => later(t,1,rename(r,t,1,i))(push(t,0,b,y)); };
+      };
+    }
+  }
+  data Which { A; B; C; D; }
+  fn position(index r: N, p: Which): Ref(r,4) {
+    match p {
+      A => Here(r,3);
+      B => Older(r,3,Here(r,2));
+      C => Older(r,3,Older(r,2,Here(r,1)));
+      D => Older(r,3,Older(r,2,Older(r,1,Here(r,0))));
+    }
+  }
+  fn probe(a: Bit, b: Bit, c: Bit, d: Bit, i: Which, j: Which, x: Bit): Bit {
+    match start { Ready(r,s) =>
+      see(r,4,write(r,4,push(r,3,push(r,2,push(r,1,push(r,0,s,d),c),b),a),position(r,i),x),position(r,j));
+    }
+  }
+}

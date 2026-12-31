@@ -170,9 +170,6 @@ theorem noOutputOnly :
   rw [eq] at bad; contradiction
 
 
--- Incremental output: copy immediately. Reverse: introduce a carrier.
-theorem copy {A : Type} : Realizes (immediate (A := A)) id := immediateCopy
-
 def worker {A : Type} : List A → List A → List A
   | [],acc => acc
   | x::xs,acc => worker xs (x::acc)

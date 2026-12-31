@@ -2,7 +2,7 @@ import research.ResourceOrigin.Choices
 import research.Closure.Cut
 
 namespace Yuta.Origin
-open Closure UK2 UK3 YutaUsage
+open Closure Yuta.Term Yuta.Metatheory YutaUsage
 
 /-- UK-H67 fixes the linear action. Covering all permitted paths and
 being permitted fixes the scalar after projection. -/

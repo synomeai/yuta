@@ -12,7 +12,7 @@
 実際の取り込み元は `MERGE_HEAD = a7144df` で、fddeede 後の印字の変更も含む。作業木の衝突を次のように解いた。インデックスは未操作。
 
 * Reread は手がかりと `Worlds` を使う側に、main の原文の確認を `sameSources` として入れた。対応する成功の取り出しを Approval、Closed と研究側にも足した。
-* Values は Image、Meaning と main の OneContext.Placed の依存を維持した。Calm はこの枝で削除済みだったので削除を維持した。旧照合への依存は戻していない。
+* Values は Image、Meaning と main の Yuta.Admission.Placed の依存を維持した。Calm はこの枝で削除済みだったので削除を維持した。旧照合への依存は戻していない。
 * C3 の入口、環境の所有者、`enter` から得る比較、`told?` への手がかりを現行に合わせた。Indexed の7実例も成功するため全入口の試験を14組156件から15組163件に更新した。research/tests/Computation では無名関数のある例の証明書は成功する。単項関数を引数なしで呼び出す検査は named の段階で引き続き断る。
 
 ## 原文が一つであること
@@ -36,9 +36,9 @@ theorem accepted {all : List Module} {b : Built} (ok : accept all = .ok b)
 |対象|処理|根拠と実行時に残る仕事|
 |---|---|---|
 |宣言本体の核での型付け|証明で消した|`Known.typed` と `Given.grow`、型付き代入を使う。宣言本体の再検査はしない。|
-|閉じた項のスコープと付け替え|証明で消した|`Param.typedFixed` と `scopedOfTyped`。閉じたモジュールで `placeFromIs` によって置換の結果を共有する。`shareEntries_eq` は核のデータとの等号。|
+|閉じた項のスコープと付け替え|証明で消した|`Yuta.Typing.typedFixed` と `scopedOfTyped`。閉じたモジュールで `placeFromIs` によって置換の結果を共有する。`shareEntries_eq` は核のデータとの等号。|
 |開いた項の定数と変数の範囲|証明で消した|`entryScope` が相互帰納法で `still` と `within` を与える。`fixedSub` が穴の数と各穴の閉性から置換後の閉性を与える。|
-|穴を満たす値|安い検査に替えた|`Address` は代入と添字。代入の同一性と添字が同じなら値を展開せず、異なるときは項の等しさを比較する。`withPtrEq` の使用には反射性の証明がある。型の一致は `Param.against` で確認する。|
+|穴を満たす値|安い検査に替えた|`Address` は代入と添字。代入の同一性と添字が同じなら値を展開せず、異なるときは項の等しさを比較する。`withPtrEq` の使用には反射性の証明がある。型の一致は `Yuta.Typing.against` で確認する。|
 |開いた宣言の値と型|安い検査に替えた|`placedMember?` が登録時の代入、添字、穴列から値の等号を導く。表面の型は核の項目の型と比較する。記録を利用できない一般の配置では従来の `member?` が必要。|
 |`defs` の展開と `Agree`|安い検査に替えた|未展開の本体について一致を確認し、後続の定義についての帰納法と `expandSame`、`expandIn` で展開済みの一致を移す。順序の異なる法則など、これで示せない場合は従来の比較を行う。|
 |`running` と実例の探索|安い検査に替えた|`Site.correct` を使う `placement_eq` で再計算を省く。`requests`、`requested` と `reuse?` で実際の検索先をまとめる。`localEntry?` は同じ部品の項と型には反射性を使う。|

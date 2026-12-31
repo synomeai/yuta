@@ -4,7 +4,7 @@ import research.Primitive.Context
 import research.Primitive.Step
 
 namespace Yuta.Primitive
-open UK2 UK3 M1.Total
+open Yuta.Term Yuta.Metatheory Yuta.Decision.Total
 
 /-- All three observations on the *same* pair of relations. -/
 theorem invisible :
@@ -17,17 +17,17 @@ theorem invisible :
   exact distinct.2.2 (e.symm ▸ distinct.2.1 : Red (wrap (wrap u)) u)
 
 /-- The variable query for a genuine type can use a formed extension. -/
-theorem formedTest {d : Param.Sig} {g : Ctx} {a b : Expr} {l : Nat}
-    (f : Param.Formed d g) (j : Param.Types d g a (.univ l)) :
-    Param.Formed d (.index a :: g) ∧
-    (Join a b ↔ Param.Types d (.index a :: g) (.var 0) (lift 1 b)) :=
+theorem formedTest {d : Yuta.Typing.Sig} {g : Ctx} {a b : Expr} {l : Nat}
+    (f : Yuta.Typing.Formed d g) (j : Yuta.Typing.Types d g a (.univ l)) :
+    Yuta.Typing.Formed d (.index a :: g) ∧
+    (Join a b ↔ Yuta.Typing.Types d (.index a :: g) (.var 0) (lift 1 b)) :=
   ⟨.cons f j, conversion d g a b⟩
 
 /-- The two-step alternative also preserves every previous typing derivation. -/
-theorem skipPreserves {d : Param.Sig} {g : Ctx} {t A y : Expr}
-    (ok : Param.Tidy d) (j : Param.Types d g t A) (e : Accelerate Red t y) :
-    Param.Types d g y A :=
-  Param.multiType ok j (basePath.mp (paths.mp (.more e .nil)))
+theorem skipPreserves {d : Yuta.Typing.Sig} {g : Ctx} {t A y : Expr}
+    (ok : Yuta.Typing.Tidy d) (j : Yuta.Typing.Types d g t A) (e : Accelerate Red t y) :
+    Yuta.Typing.Types d g y A :=
+  Yuta.Typing.multiType ok j (basePath.mp (paths.mp (.more e .nil)))
 
 #print axioms conversion
 #print axioms section_iff

@@ -1,12 +1,12 @@
 import Yuta.Surface.Compare
-open Surface UK2 UK2.Expr
+open Surface Yuta.Term Yuta.Term.Expr
 def main (args : List String) : IO Unit := do
   for file in args do
     let src ← IO.FS.readFile file
     match parse file src >>= build with
     | .error s => throw (IO.userError s)
     | .ok b =>
-      let w := b.world
+      let w := b.core
       for (k,e) in w.fns do
         let .done f := e.state | continue
         unless k == f.key do continue

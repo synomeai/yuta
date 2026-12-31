@@ -6,9 +6,9 @@ members of types, or values for the binders of a row. `Q` is what the values of
 the unknown constants satisfy at the time. Such a fact stays when a step gives
 values to more constants (`Stays`). -/
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
-open _root_.Param (Sig Declared Decl)
-open OneContext.Moves (Even El Ty Vals Shut Ev Tells)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared Decl)
+open Yuta.Admission.Moves (Even El Ty Vals Shut Ev Tells)
 
 variable {s : Sig} {Q Q' Q'' P P' : SigMap → Prop} {L L' L'' : String → Prop} {v : View} {c d : Case}
 
@@ -53,15 +53,15 @@ theorem AreVals.on {seen bs xs} (t : IsTele s Q L seen bs) (h : AreVals s Q L se
 def Closes (Q : SigMap → Prop) : Prop := ∀ θ, Q θ → θ.Closed
 theorem Now.closes : Closes (Now s P L v c) := fun _ q => q.2.right.names.closed
 
-theorem liveSub {seen : List Expr} {a : Expr} (h : In L seen.length a) (k : Ins L 0 seen) : In L 0 (UK2.subst seen a) := In.subst (by rwa [Nat.zero_add]) k
-theorem IsTele.head {seen b bs} (cl : Closes Q) (h : IsTele s Q L seen (b::bs)) : IsTy s Q L (UK2.subst seen b.ty) :=
+theorem liveSub {seen : List Expr} {a : Expr} (h : In L seen.length a) (k : Ins L 0 seen) : In L 0 (Yuta.Term.subst seen a) := In.subst (by rwa [Nat.zero_add]) k
+theorem IsTele.head {seen b bs} (cl : Closes Q) (h : IsTele s Q L seen (b::bs)) : IsTy s Q L (Yuta.Term.subst seen b.ty) :=
   ⟨liveSub h.tele.1 h.live,fun θ q => by rw [SigMap.actSub (cl θ q)]; exact (h.mean θ q).1⟩
-theorem IsTele.tail {seen b bs x} (cl : Closes Q) (h : IsTele s Q L seen (b::bs)) (m : Is s Q L x (UK2.subst seen b.ty)) : IsTele s Q L (x::seen) bs :=
+theorem IsTele.tail {seen b bs x} (cl : Closes Q) (h : IsTele s Q L seen (b::bs)) (m : Is s Q L x (Yuta.Term.subst seen b.ty)) : IsTele s Q L (x::seen) bs :=
   ⟨⟨m.live,h.live⟩,h.tele.2,fun θ q => (h.mean θ q).2 _ (by have := m.mean θ q; rwa [SigMap.actSub (cl θ q)] at this)⟩
 theorem AreVals.nil {seen} : AreVals s Q L seen [] [] := ⟨trivial,fun _ _ => trivial⟩
-theorem AreVals.cons {seen b bs x xs} (cl : Closes Q) (m : Is s Q L x (UK2.subst seen b.ty)) (h : AreVals s Q L (x::seen) bs xs) : AreVals s Q L seen (b::bs) (x::xs) :=
+theorem AreVals.cons {seen b bs x xs} (cl : Closes Q) (m : Is s Q L x (Yuta.Term.subst seen b.ty)) (h : AreVals s Q L (x::seen) bs xs) : AreVals s Q L seen (b::bs) (x::xs) :=
   ⟨⟨m.live,h.live⟩,fun θ q => ⟨by have := m.mean θ q; rwa [SigMap.actSub (cl θ q)] at this,h.mean θ q⟩⟩
-theorem AreVals.head {seen b bs x xs} (cl : Closes Q) (t : IsTele s Q L seen (b::bs)) (h : AreVals s Q L seen (b::bs) (x::xs)) : Is s Q L x (UK2.subst seen b.ty) :=
+theorem AreVals.head {seen b bs x xs} (cl : Closes Q) (t : IsTele s Q L seen (b::bs)) (h : AreVals s Q L seen (b::bs) (x::xs)) : Is s Q L x (Yuta.Term.subst seen b.ty) :=
   ⟨h.live.1,(t.head cl).live,fun θ q => by rw [SigMap.actSub (cl θ q)]; exact (h.mean θ q).1⟩
 theorem AreVals.tail {seen b bs x xs} (h : AreVals s Q L seen (b::bs) (x::xs)) : AreVals s Q L (x::seen) bs xs := ⟨h.live.2,fun θ q => (h.mean θ q).2⟩
 

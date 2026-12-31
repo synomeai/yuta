@@ -2,17 +2,17 @@ import Yuta.Surface.Inputs
 import Tests.SourceProof.Values
 
 namespace Surface.Reread
-open UK2 UK2.Expr UK3
-open _root_.Param (Sig Declared Decl)
-open OneContext.Many (erase)
-open OneContext.Moves (Even El Ty Vals Shut Ev Tells)
+open Yuta.Term Yuta.Term.Expr Yuta.Metatheory
+open _root_.Yuta.Typing (Sig Declared Decl)
+open Yuta.Admission.Many (erase)
+open Yuta.Admission.Moves (Even El Ty Vals Shut Ev Tells)
 open Meaning (evalAt applyAt)
 
-variable {s : Sig} {M : Marks} {all : List Module} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case}
+variable {s : Sig} {M : Marks} {all : List Spec} {home : String} {L : String → Prop} {θ θ' : SigMap} {v : View} {c d : Case}
 
 /-! ### Names and their values -/
 
-inductive Env (s : Sig) (M : Marks) (all : List Module) (K : Nat) (θ : SigMap) : List (String × Meaning.Val) → List (String × Expr × Expr) → Prop
+inductive Env (s : Sig) (M : Marks) (all : List Spec) (K : Nat) (θ : SigMap) : List (String × Meaning.Val) → List (String × Expr × Expr) → Prop
   | nil : Env s M all K θ [] []
   | cons : At s M all K w (θ.act t) (θ.act a) → Env s M all K θ ρ vars → Env s M all K θ ((x,w)::ρ) ((x,t,a)::vars)
 theorem Env.down {J K ρ vars} (le : J ≤ K) (h : Env s M all K θ ρ vars) : Env s M all J θ ρ vars := by
@@ -34,10 +34,10 @@ theorem Env.found {K ρ vars x} (h : Env s M all K θ ρ vars) : (ρ.lookup x = 
     | false => exact ih
 
 /-- What is known of the functions: for less than `K`, each is what the source says. -/
-def Knows (s : Sig) (M : Marks) (all : List Module) (home : String) (K : Nat) (θ : SigMap) (v : View) : Prop :=
+def Knows (s : Sig) (M : Marks) (all : List Spec) (home : String) (K : Nat) (θ : SigMap) (v : View) : Prop :=
   ∀ x f, Names v x f → (x == "refl") = false ∧ ∀ p ts N J w, J+cost N ≤ K → evalAt all N home [] (.name p x ts) = some w → At s M all J w (θ.act (.global f.key)) (θ.act f.ty)
 /-- What the names of the source mean, for less than `K`. -/
-structure Sees (s : Sig) (M : Marks) (all : List Module) (home : String) (K : Nat) (θ : SigMap) (v : View) (ρ : List (String × Meaning.Val)) : Prop where
+structure Sees (s : Sig) (M : Marks) (all : List Spec) (home : String) (K : Nat) (θ : SigMap) (v : View) (ρ : List (String × Meaning.Val)) : Prop where
   env : Env s M all K θ ρ v.vars
   knows : Knows s M all home K θ v
 
@@ -48,7 +48,7 @@ theorem Sees.within {K ρ ρ' vars} (h : Sees s M all home K θ v ρ) (k : Env s
 
 /-- A completed comparison below the parameters. The source computation
 and the result of the original kernel term are the only endpoints. -/
-def BodyRule (s : Sig) (M : Marks) (all : List Module)
+def BodyRule (s : Sig) (M : Marks) (all : List Spec)
     (fragment : View → Syn → Expr → Prop) : Prop :=
   ∀ {H v c L θ p name e a t y home K N ρ w}, Here s M L θ v c →
     IsTy s (One θ) L a → In L 0 t →

@@ -3,7 +3,7 @@ import Yuta.Surface.World
 /-! Types: names, holes, generic instances and groups of types that refer to
 each other. Terms may occur in a type, so their elaborator is a parameter. -/
 namespace Surface
-open UK2 UK2.Expr
+open Yuta.Term Yuta.Term.Expr
 open YutaUsage (Mode Calls)
 
 /-- Elaborate a term against a type, given by the later module. -/
@@ -202,7 +202,7 @@ partial def groupOf (t : TRef) : M (List TRef × List TRef) := do
 /-- The type as a function of its indices. A hole is a name. -/
 def Inst.whole (i : Inst) (w : World) : E Expr := do
   if i.opaque_ then return .global i.family
-  let f : Family ← UK2.family w.env i.family
+  let f : Family ← Yuta.Term.family w.env i.family
   let ix := f.indices.drop i.sort.length
   return ix.foldr (.lam .many .index) (.fam i.family (i.sort ++ (List.range ix.length).reverse.map .var))
 
@@ -273,8 +273,8 @@ partial def elabType (term : Checker) (synth : Synth) (s0 : Scope) (e : Syn) : M
       | none => do
         let (y,t) ← synth s b none
         pure (← term s a t,y,t)
-    let x ← full x
-    let y ← full y
+    let x ← expandFor s.owner x
+    let y ← expandFor s.owner y
     try eqType t x y catch m => failAt p m
   | .arrow _ once ps t =>
     let (s',bs) ← telescope term synth s ps
@@ -306,7 +306,7 @@ partial def applied (term : Checker) (synth : Synth) (s : Scope) (p : Pos) (t : 
     failAt p s!"{t.show false} takes {wanted.length} indices, but {xs.length} were given"
   let mut done := i.sort.reverse
   for (x,a) in xs.zip wanted do
-    done := (← full (← term s x (subst done a)))::done
+    done := (← expandFor s.owner (← term s x (subst done a)))::done
   return .fam i.family done.reverse
 
 /-- The kernel type of a closed type. -/

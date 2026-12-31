@@ -1,12 +1,12 @@
 import research.tests.SignatureSearch
-import research.kernel.UK2.Acceptance
+import research.RequestAcceptance
 
 /-! UK-H15 on kernel terms. Each hole is filled by someone who saw only the
 common open signature: older holes stay unknown, and the filler is checked
 against the type of its own hole. The search then merges all fillers, or
 applies them one at a time in a random order, and checks every state. -/
 namespace HoleMerge
-open UK2 UK3 UK2.Expr SignatureSearch
+open Yuta.Term Yuta.Metatheory Yuta.Term.Expr SignatureSearch
 open YutaUsage (Mode Calls Fits D Q rank)
 
 inductive Drop where

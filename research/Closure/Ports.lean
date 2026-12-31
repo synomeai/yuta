@@ -1,6 +1,6 @@
-import Yuta.Kernel.Spec.Terms
+import Yuta.Kernel.Terms
 namespace Yuta.Closure
-open UK2 UK3 UK2.Expr
+open Yuta.Term Yuta.Metatheory Yuta.Term.Expr
 
 /-- An arm receives its fields in source order. Its free variables remain free. -/
 def openArm (b : Expr) (n : Nat) :=
@@ -15,5 +15,5 @@ inductive Connect : Expr → Expr → List Expr → Prop where
       Connect (.elim key p m bs (.intro key j xs))
         (openArm b (inputs key p m bs xs bits).length) (inputs key p m bs xs bits)
 
-def splice (body : Expr) (fields : List Expr) := UK2.subst fields.reverse body
+def splice (body : Expr) (fields : List Expr) := Yuta.Term.subst fields.reverse body
 end Yuta.Closure

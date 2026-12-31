@@ -1,4 +1,4 @@
-import research.Foundation.Least
+import research.LeastSystem
 
 /-! Finite witnesses even for infinite carriers, with nondeterministic steps.
 The supplied list must enumerate every outgoing edge of each tested state. -/

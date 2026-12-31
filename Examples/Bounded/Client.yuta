@@ -1,5 +1,5 @@
 // Written against the laws of Bounded alone.
-Library Client {
+Spec Client {
   use Bounded;
   data Tray { Tray(Pages, State); }
 

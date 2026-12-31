@@ -8,7 +8,7 @@
 -- 旧
 TermOK D (scope is) t (.fam key xs) u
 -- 新
-Param.Types D.sig (scope is).ctx t (.fam key xs)
+Yuta.Typing.Types D.sig (scope is).ctx t (.fam key xs)
 ```
 
 新しい `t` と `xs` は名前を展開した後の項と添字である。旧前提からは `ok.typed` に `atFam` を適用すれば、新しい前提の一例が得られる。法則のモードも、実行用の使用量検査も要求しない。
@@ -22,7 +22,7 @@ Param.Types D.sig (scope is).ctx t (.fam key xs)
 ```lean
 theorem Contradiction.noCompletion (c : Contradiction) :
     ¬ ∃ (i : World) (l : Linking), linkAll c.checked.world i = .ok l ∧
-      OneContext.Whole l.out.env.kernel.module.items
+      Yuta.Admission.Whole l.out.env.kernel.module.items
 ```
 
 **UK-H53 は無条件の主張としては「条件付き」のまま。** 元の仕様を満たす任意の完成実装から、生成した補助宣言と具体化を含む C に対しても、表を保って穴を閉じる型付き代入が得られることが残る条件である。
@@ -75,7 +75,7 @@ Library Contradiction {
 
 S + Impl は受理され全項目に本体がある。S + Library も受理される。直接接続では `Contradiction.Never has two different meanings`、全ソースを一緒に読むと `module Contradiction appears twice` となる。生成名は探索時の入力に対して新鮮でも、後で足す実装に対しては衝突し得る。実装を `Impl I` とし、実装側に `Never` を置かない対照例では直接接続に成功し、出力が完成する。
 
-表層の名前と核のキーは区別した。[Kernel.closed](../../Yuta/Surface/Kernel.lean) は形などのハッシュをキーに含める。上の直接接続の失敗は表層の `linkType` による。核の [union](../../Yuta/Kernel/OneContext/Tables.lean) は共通キーでは宣言と `need` の一致を要求する。成功すれば両側の `Larger` が得られる。新しい空の族を加えること自体に問題はない。型の穴には `linkType` が埋める型の項目を用意することもある。生の I と空の充足リストだけではこの処理は得られない。
+表層の名前と核のキーは区別した。[Kernel.closed](../../Yuta/Surface/Kernel.lean) は形などのハッシュをキーに含める。上の直接接続の失敗は表層の `linkType` による。核の [union](../../Yuta/Kernel/Tables.lean) は共通キーでは宣言と `need` の一致を要求する。成功すれば両側の `Larger` が得られる。新しい空の族を加えること自体に問題はない。型の穴には `linkType` が埋める型の項目を用意することもある。生の I と空の充足リストだけではこの処理は得られない。
 
 ### 部品の省略と番号
 
@@ -92,7 +92,7 @@ S + Impl は受理され全項目に本体がある。S + Library も受理さ�
 
 ## 2. 核の証明
 
-[Module.lean](../../Yuta/Kernel/OneContext/Module.lean) の `Built.consistent` の近くに、代入先が空の文脈である場合の共通定理を置いた。
+[Module.lean](../../Yuta/Kernel/Module.lean) の `Built.consistent` の近くに、代入先が空の文脈である場合の共通定理を置いた。
 
 ```lean
 theorem noClosedMap {d : Sig} (K : Declared d) (cl : d.holes = []) {g s}
@@ -102,7 +102,7 @@ theorem noClosedMap {d : Sig} (K : Declared d) (cl : d.holes = []) {g s}
 
 `substitution K.tidy j maps` と `runFam` で同じ族の閉じた項を得る。添字は代入に伴って変わってよい。`K.consistent` がこれを排除する。表の穴がないことと、宣言列が `Whole` であることは別の条件である。
 
-[Tables.lean](../../Yuta/Kernel/OneContext/Tables.lean) の `Linked.term` の隣に次を置いた。
+[Tables.lean](../../Yuta/Kernel/Tables.lean) の `Linked.term` の隣に次を置いた。
 
 ```lean
 theorem Linked.conflict (T : Table D) (K : Declared D.sig) {is}
@@ -111,7 +111,7 @@ theorem Linked.conflict (T : Table D) (K : Declared D.sig) {is}
     (j : Types D.sig (scope is).ctx t (.fam key xs)) : False
 ```
 
-- `Linked.values` が `l.ext` と `wholeCtx w` から閉じた型付き代入を取り出す。[Parts.lean](../../Yuta/Surface/Parts.lean) の `Reread.linkedValues` もこの証明を使う。
+- `Linked.values` が `l.ext` と `wholeCtx w` から閉じた型付き代入を取り出す。[Parts.lean](../../Yuta/Surface/Parts.lean) からもこの定理を直接参照する。
 - 逐次充足には `Filling.maps` が各段階の代入を合成する。`Filling.conflictOfTypes` は `wholeCtx w` で代入先を閉じ、同じ `noClosedMap` を使う。`Filling.conflict` はその特殊例である。1つの変数を置換する `plugTyped` と、名前の展開が一致する `plugBind` も既存の充足処理と共有した。
 - `Filling` だけでは追加宣言や改名を扱えない。一方、型付けだけの逐次充足に `Linked` が持つ使用量の証拠まで要求する必要はない。そこで両者に共通する `Maps` を選んだ。使用量も保存する元の `Filling.term` は `Built.fill` を使う。
 
@@ -162,15 +162,15 @@ python3 Tests/layers.py
 [Proof.lean](Proof.lean) の `#print axioms` の出力は次のとおり。
 
 ```text
-'OneContext.plugTyped' depends on axioms: [propext, Classical.choice, Quot.sound]
-'OneContext.Built.inhabitedFamily' depends on axioms: [propext, Classical.choice, Quot.sound]
-'OneContext.noClosedMap' depends on axioms: [propext, Classical.choice, Quot.sound]
-'OneContext.Filling.term' depends on axioms: [propext, Classical.choice, Quot.sound]
-'OneContext.Filling.maps' depends on axioms: [propext, Classical.choice, Quot.sound]
-'OneContext.Filling.conflictOfTypes' depends on axioms: [propext, Classical.choice, Quot.sound]
-'OneContext.Filling.conflict' depends on axioms: [propext, Classical.choice, Quot.sound]
-'OneContext.Linked.values' depends on axioms: [propext, Classical.choice, Quot.sound]
-'OneContext.Linked.conflict' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Yuta.Admission.plugTyped' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Yuta.Admission.Built.inhabitedFamily' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Yuta.Admission.noClosedMap' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Yuta.Admission.Filling.term' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Yuta.Admission.Filling.maps' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Yuta.Admission.Filling.conflictOfTypes' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Yuta.Admission.Filling.conflict' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Yuta.Admission.Linked.values' depends on axioms: [propext, Classical.choice, Quot.sound]
+'Yuta.Admission.Linked.conflict' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Surface.Kernel.emptyLaw?' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Surface.Kernel.ProvesEmpty.notWhole' depends on axioms: [propext, Classical.choice, Quot.sound]
 'Surface.Kernel.linkConflict' depends on axioms: [propext, Classical.choice, Quot.sound]

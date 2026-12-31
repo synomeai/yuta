@@ -1,4 +1,4 @@
-import Init
+import research.Information
 namespace Z2
 variable {W V C A : Type}
 
@@ -8,7 +8,7 @@ def Checks (ok : W → Prop) (see : W → C) :=
   ∃ test : C → Prop, ∀ w, test (see w) ↔ ok w
 
 def Executes (ok : W → Prop) (see : W → V) (allows : W → A → Prop) :=
-  ∃ run : V → A, ∀ w, ok w → allows w (run (see w))
+  Yuta.Information.Uniform see fun w a => ok w → allows w a
 
 theorem checkIff (ok : W → Prop) (see : W → C) :
     Checks ok see ↔ ∀ x y, see x = see y → (ok x ↔ ok y) := by
@@ -22,27 +22,17 @@ theorem checkIff (ok : W → Prop) (see : W → C) :
 
 theorem runIff (ok : W → Prop) (see : W → V) (allows : W → A → Prop) :
     Executes ok see allows ↔ ∀ v, ∃ a, ∀ w, ok w → see w = v → allows w a := by
-  constructor
-  · rintro ⟨f,h⟩ v
-    exact ⟨f v,fun w p e => e ▸ h w p⟩
-  · intro h
-    obtain ⟨f,k⟩ := Classical.axiomOfChoice h
-    exact ⟨f,fun w p => k _ w p rfl⟩
+  exact (Yuta.Information.uniform_iff see (fun w a => ok w → allows w a)).trans
+    (forall_congr' fun _ => exists_congr fun _ => forall_congr' fun _ => forall_comm)
 
 -- Exact, single-valued results have a coarsest observation on legal inputs.
 theorem exactIff [Nonempty A] (ok : W → Prop) (see : W → V) (answer : W → A) :
     Executes ok see (fun w a => a = answer w) ↔
       ∀ x y, ok x → ok y → see x = see y → answer x = answer y := by
-  constructor
-  · rintro ⟨f,h⟩ x y hx hy e
-    exact (h x hx).symm.trans ((congrArg f e).trans (h y hy))
-  · intro h
-    apply (runIff ..).mpr
-    intro v
-    by_cases reach : ∃ x, ok x ∧ see x = v
-    · obtain ⟨x,p,e⟩ := reach
-      exact ⟨answer x,fun w q d => h x w p q (e.trans d.symm)⟩
-    · exact ⟨Classical.choice inferInstance,fun w p e => (reach ⟨w,p,e⟩).elim⟩
+  have h := Yuta.Information.total_iff (fun w : Subtype ok => see w) (fun w => answer w)
+  simp only [Yuta.Information.Factors, Yuta.Information.Uniform, Yuta.Information.Keeps,
+    Subtype.forall] at h
+  exact h.trans ⟨fun f x y p q => f x p y q, fun f x p y q => f x y p q⟩
 
 -- An interface can be sufficient today and fail after one legal operation.
 theorem afterStep (ok : W → Prop) (see : W → V) (step : W → W)

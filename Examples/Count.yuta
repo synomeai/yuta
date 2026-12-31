@@ -1,6 +1,6 @@
 // Laws about a single-use value. A proof is never run, so it may take the same
 // value apart, or hand it to other laws, any number of times.
-Library Count {
+Spec Count {
   data Nat { 0; S(once Nat) = 1; }
   data Done { Closed(once Nat); }
   type Tape { Blank; Mark(Tape); }

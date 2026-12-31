@@ -1,13 +1,13 @@
 import research.Closure.Ports
-import research.Foundation.Kernel
-import Yuta.Kernel.UK3.Elimination
+import research.RootReduction
+import Yuta.Kernel.ReducibleElimination
 
 namespace Yuta.Closure
-open UK2 UK3 UK2.Expr Yuta.Foundation
+open Yuta.Term Yuta.Metatheory Yuta.Term.Expr Yuta.Foundation
 
 theorem armSplice (b : Expr) (xs : List Expr) :
     splice (openArm b xs.length) xs = apps b xs := by
-  have shift : UK2.subst xs.reverse (lift xs.length b) = b := by
+  have shift : Yuta.Term.subst xs.reverse (lift xs.length b) = b := by
     simpa using dropPrefix xs.reverse [] b
   unfold splice openArm
   rw [← runPlug,runApps,runPlug,shift,indexVars xs _ rfl]
@@ -18,7 +18,7 @@ theorem connectStep {x b xs} (p : Connect x b xs) : Step x (splice b xs) := by
   | pair => exact .pair trivial
   | family a b c => rw [armSplice]; exact .iota trivial a b c
 
-theorem natural (s : UK3.Sub) (t : Expr) (xs : List Expr) :
+theorem natural (s : Yuta.Metatheory.Sub) (t : Expr) (xs : List Expr) :
     run s (splice t xs) = splice (run (raises s xs.length) t) (xs.map (run s)) := by
   unfold splice
   rw [runSub,List.length_reverse,List.map_reverse]

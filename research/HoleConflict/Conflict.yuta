@@ -5,7 +5,7 @@ Spec Clash {
   law deny(x: A): Never;
 }
 
-Library Client {
+Spec Client {
   use Clash;
   law impossible: Never { deny(a) }
 }

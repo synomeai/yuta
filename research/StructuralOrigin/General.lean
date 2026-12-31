@@ -1,5 +1,26 @@
 import research.StructuralOrigin.Rigidity
 
+/-- Once zero and two uses together permit every arity, the two
+implications below characterize exactly the unrestricted and linear cases. -/
+theorem Yuta.Arity.criterion_of_unrestricted {A : Nat → Prop} (one : A 1)
+    (free : A 0 → A 2 → ∀ n, A n) :
+    ((∀ n, A n) ∨ (∀ n, A n ↔ n = 1)) ↔
+      ((A 0 → A 2) ∧ (∀ m, 1 < m → A m → A 0)) := by
+  constructor
+  · rintro (a|a)
+    · exact ⟨fun _ => a _,fun _ _ _ => a _⟩
+    · simp only [a]; constructor <;> intros <;> omega
+  · rintro ⟨d,k⟩
+    by_cases z : A 0
+    · exact .inl (free z (d z))
+    right
+    intro n
+    refine ⟨fun e => ?_,by rintro rfl; exact one⟩
+    have le := Nat.le_of_not_lt fun l => z (k n l e)
+    cases n with
+    | zero => exact (z e).elim
+    | succ n => omega
+
 namespace Yuta.Rigidity
 
 structure Forward where
@@ -87,23 +108,9 @@ theorem trichotomy :
 
 theorem criterion :
     ((∀ n, F.R 1 n) ∨ (∀ n, F.R 1 n ↔ n = 1)) ↔
-      (∀ n, 1 < n → F.R 1 n → F.R 1 0) := by
-  constructor
-  · rintro (a|b) n l h
-    · exact a _
-    · have := (b n).mp h; omega
-  · intro e
-    by_cases h : F.R 1 0
-    · exact .inl (F.free h)
-    right
-    intro n
-    cases n with
-    | zero => simp [h]
-    | succ n =>
-      exact ⟨fun p => by
-        by_cases z : n = 0
-        · omega
-        · exact False.elim (h (e _ (by omega) p)),by rintro h'; rw [h']; exact F.eqv.refl _⟩
+      (∀ n, 1 < n → F.R 1 n → F.R 1 0) :=
+  (Yuta.Arity.criterion_of_unrestricted (A := F.R 1) (F.eqv.refl _) (fun h _ => F.free h)).trans
+    (and_iff_right fun h => F.free h 2)
 
 def capped : Forward where
   R x y := min x 2 = min y 2

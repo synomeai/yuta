@@ -1,9 +1,9 @@
-import research.UKModel.Unification
-import research.kernel.UK3.Normalization
-import research.kernel.UK3.ResourceSteps
+import research.EvaluationUnification
+import research.EnvironmentNormalization
+import research.ResourceReduction
 
-namespace UKModel.Unification.Tests
-open UK2 UK2.Expr
+namespace Yuta.EvaluationModel.Unification.Tests
+open Yuta.Term Yuta.Term.Expr
 
 def bit := fam "B" []
 def val (i : Nat) := intro "B" i []
@@ -21,13 +21,13 @@ def resourceTests : E Unit := do
   reject "duplicate" "binder usage" (checkBatch d [b] [p,p])
   reject "left alone" "binder usage" (two.fill d p.term)
   reject "right alone" "binder usage" (two.fill d r.term)
-  let a ← UK35.inspect d [b,b] p
-  let c ← UK35.inspect d [b,b] r
+  let a ← Yuta.ProjectChecking.inspect d [b,b] p
+  let c ← Yuta.ProjectChecking.inspect d [b,b] r
   discard <| (a.single.append c.single).settle
   discard <| checkBatch d [b,b] [p,r]
-  discard <| UK35.discharge d [b,b] [p,r]
-  reject "same demand twice" "binder usage" (UK35.discharge d [b,b] [p,p])
-  reject "wrong type" "type mismatch" (UK35.discharge d [b] [⟨.univ 0,p.term⟩])
+  discard <| Yuta.ProjectChecking.discharge d [b,b] [p,r]
+  reject "same demand twice" "binder usage" (Yuta.ProjectChecking.discharge d [b,b] [p,p])
+  reject "wrong type" "type mismatch" (Yuta.ProjectChecking.discharge d [b] [⟨.univ 0,p.term⟩])
 
 -- Same erased bit, same term, same resource demand. An equation may
 -- constrain the bit, or merely refer to it. Both examples are closed.
@@ -41,7 +41,7 @@ def roleTests : E Unit := do
   for s in [fixed,free] do
     let t := build s (val 0)
     discard <| Request.fill ⟨[],s⟩ d t
-    unless (← UK25.observe d s t) == .pair [] do throw "unexpected payload"
+    unless (← Yuta.Observation.observe d s t) == .pair [] do throw "unexpected payload"
   discard <| Request.fill ⟨[],free⟩ d (build free (val 1))
   reject "erased choice still matters" "type mismatch"
     (Request.fill ⟨[],fixed⟩ d (build fixed (val 1)))
@@ -49,7 +49,7 @@ def roleTests : E Unit := do
   let kept := sigma lin lin bit (fam "EqB" [.var 0,.var 0])
   let t := build kept (val 0)
   discard <| Request.fill ⟨[],kept⟩ d t
-  unless (← UK25.observe d kept t) == .pair [.node "B" 0 [],.node "EqB" 0 []] do
+  unless (← Yuta.Observation.observe d kept t) == .pair [.node "B" 0 [],.node "EqB" 0 []] do
     throw "expected a retained equality constructor"
 
 -- Two independent occurrences of the same closed problem. A patch fills
@@ -121,7 +121,7 @@ def residualTests : E Unit := do
   let pair := sigma lin lin bit bit
   for a in [x,y] do
     for b in [x,y] do
-      let out ← UK25.observe d pair (pack pair a b)
+      let out ← Yuta.Observation.observe d pair (pack pair a b)
       unless out == .pair [.node "B" (if a == x then 1 else 0) [],
           .node "B" (if b == x then 1 else 0) []] do throw "pair observation"
 
@@ -152,19 +152,19 @@ def synthesisTests : E Unit := do
   let keep := lam .once lin bit (elim "B" [[],[]] (lam .many .index bit bit)
     [val 1,val 1] (.var 0))
   discard <| Request.fill ⟨[],spec⟩ d (pack spec keep proof.val)
-  unless (← UK25.observe d bit (app keep (val 0))) == .node "B" 1 [] &&
-         (← UK25.observe d bit (app f (val 0))) == .node "B" 0 [] do
+  unless (← Yuta.Observation.observe d bit (app keep (val 0))) == .node "B" 1 [] &&
+         (← Yuta.Observation.observe d bit (app f (val 0))) == .node "B" 0 [] do
     throw "expected a distinguishing observation"
   -- Same opaque request under equal signatures, different expanded bodies.
   let install := fun t => {d with globals := [⟨"op",⟨lin,fn⟩,.definition t⟩]}
   let old := install idFn
   let new := install flip
   let s ← goal.fill old (.global "op")
-  let h : UK35.SameInterface old new := ⟨rfl,rfl,rfl⟩
+  let h : Yuta.ProjectChecking.SameInterface old new := ⟨rfl,rfl,rfl⟩
   match fresh : new.audit true with
   | .error msg => throw msg
   | .ok _ =>
-    let moved := UK35.replayOpaque h (sound s).1 fresh s
+    let moved := Yuta.ProjectChecking.replayOpaque h (sound s).1 fresh s
     discard <| goal.fill new moved.val
   same (app (expanded old s.val) (val 1)) (val 1)
   same (app (expanded new s.val) (val 1)) (val 0)
@@ -231,4 +231,4 @@ def modelTests : E Unit := do
   IO.ofExcept modelTests
   IO.println "UK2: history induction from finite covers passed"
 
-end UKModel.Unification.Tests
+end Yuta.EvaluationModel.Unification.Tests

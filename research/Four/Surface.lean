@@ -2,14 +2,14 @@ import research.Four.Basic
 import Yuta.Surface.Search
 
 namespace Yuta.Four
-open Surface UK2
-open OneContext (Fams Log)
+open Surface Yuta.Term
+open Yuta.Admission (Fams Log)
 
-def record : {D : Fams} → Log D → List (Param.Decl × List Nat)
+def record : {D : Fams} → Log D → List (Yuta.Typing.Decl × List Nat)
   | _,.nil => []
   | _,.push old f need _ => (f,need)::record old
 
-def replay : List (Param.Decl × List Nat) → Fams
+def replay : List (Yuta.Typing.Decl × List Nat) → Fams
   | [] => {sig := {}}
   | (f,need)::xs => (replay xs).push f need
 
@@ -18,8 +18,8 @@ theorem replay_record {D : Fams} (h : Log D) : replay (record h) = D := by
   | nil => rfl
   | push old f need _ ih => simp only [record,replay,ih]
 
-def storeItem (i : OneContext.Item) := (i.mode,i.ty,i.body)
-def readItem (x : YutaUsage.Mode × Expr × Option Expr) : OneContext.Item :=
+def storeItem (i : Yuta.Admission.Item) := (i.mode,i.ty,i.body)
+def readItem (x : YutaUsage.Mode × Expr × Option Expr) : Yuta.Admission.Item :=
   ⟨x.1,x.2.1,x.2.2⟩
 def bareKernel (k : Kernel) := (k.fams,k.module.items)
 
@@ -40,20 +40,20 @@ declaration list determine the scope used by the four kernel operations. -/
 theorem scope_eq {k l : Kernel} (same : bareKernel k = bareKernel l) :
     k.module.scope = l.module.scope := by
   rw [k.module.eq,l.module.eq]
-  exact congrArg OneContext.scope (congrArg Prod.snd same)
+  exact congrArg Yuta.Admission.scope (congrArg Prod.snd same)
 
 def RecoverRun (p : Builder) (key : String) :=
-  ∃ read : Fams × List OneContext.Item → Err String,
+  ∃ read : Fams × List Yuta.Admission.Item → Err String,
     ∀ a (c : CheckedWorld p a), read (bareKernel c.world.env.kernel) = c.run key []
 
 def RecoverName (p : Builder) (key : String) :=
-  ∃ read : Fams × List OneContext.Item → Expr,
+  ∃ read : Fams × List Yuta.Admission.Item → Expr,
     ∀ a (c : CheckedWorld p a), read (bareKernel c.world.env.kernel) =
       c.world.env.kernel.look key 0
 
 /-- A pair of approved inputs refutes both recovery claims, without
 assuming that failure of a bounded search proves non-existence. -/
-def ambiguity? (p : Builder) (a b : List Module) (key : String) :
+def ambiguity? (p : Builder) (a b : List Surface.Spec) (key : String) :
     Option (Reread.Shown (¬ RecoverName p key ∧ ¬ RecoverRun p key)) := do
   let .ok x := Surface.certify p a | none
   let .ok y := Surface.certify p b | none
@@ -88,9 +88,9 @@ theorem lookup_iff (k l : Kernel) (key : String) :
 
 /-- Every answer, regardless of search order or proposer, can be replayed
 by the same public certification boundary. -/
-theorem generated {p : Builder} {all : List Module} (answer : Surface.Filled p all) :
+theorem generated {p : Builder} {all : List Surface.Spec} (answer : Surface.Filled p all) :
     ∃ checked, Surface.certify p answer.program = .ok checked ∧
-      checked.val.world = answer.checked.world := by
+      checked.val.core = answer.checked.world := by
   obtain ⟨b,h,e⟩ := answer.checked.valid
   obtain ⟨r,k,s⟩ := (certify_iff _ _ _).mpr h
   exact ⟨r,k,by rw [s,e]⟩

@@ -24,7 +24,7 @@ theorem retained (old new shared : (X → Prop) → X → Prop)
 
 theorem kernel {saved : Fact → Prop} (ok : ∀ x, saved x → Holds x)
     {d s x a u} :
-    Least (seeded Closure.Layer saved) (.ok d s x a u) ↔ OneContext.TermOK d s x a u := by
+    Least (seeded Closure.Layer saved) (.ok d s x a u) ↔ Yuta.Admission.TermOK d s x a u := by
   rw [(exactCache _ _ positive).mpr ok]
   exact acceptance
 

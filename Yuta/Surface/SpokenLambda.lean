@@ -1,9 +1,9 @@
 import Yuta.Surface.Selected
 
 namespace Surface.Reread
-open UK2 UK3 Judgement
-open _root_.Param (Sig Declared)
-open OneContext.Moves (El Ev Shut)
+open Yuta.Term Yuta.Metatheory Judgement
+open _root_.Yuta.Typing (Sig Declared)
+open Yuta.Admission.Moves (El Ev Shut)
 
 variable {s : Sig} {M : Marks} {L : String → Prop} {θ : SigMap} {v : View} {c d : Case}
   {readBody : Expr → R Expr} {p : Pos} {a t : Expr} {ps : List Param}
@@ -41,7 +41,7 @@ theorem Represents.step {x : Param} (h : ChecksBody s readBody)
     refine ⟨ky,?_⟩
     rw [SigMap.act,unlift ky]
     refine Ev.beta.trans ?_
-    rw [← runPlug,show UK3.run (plug [u]) (θ.act (replace (.global (freshName c.next)) (.var 0) 0 y)) =
+    rw [← runPlug,show Yuta.Metatheory.run (plug [u]) (θ.act (replace (.global (freshName c.next)) (.var 0) 0 y)) =
       (SigMap.set θ (freshName c.next) u).act y from boundAct H.good.right.names.closed sh ky]
     exact .refl _
   · cases tree with

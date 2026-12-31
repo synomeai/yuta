@@ -68,7 +68,7 @@ def probe(tmp, rng):
     src = Path("../MN/Yuta/Surface/Sample.lean").read_text()
     previous = src[src.index("mutual\n"):src.index("/-- Whether a normal term")]
     driver = tmp / "SampleCheck.lean"
-    driver.write_text("import Yuta.Surface.Compare\nopen Surface UK2 UK2.Expr\n"
+    driver.write_text("import Yuta.Surface.Compare\nopen Surface UK2 Yuta.Term.Expr\n"
                       "namespace Previous\n" + previous + DRIVER)
     files = []
     for j in range(16):

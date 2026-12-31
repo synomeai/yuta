@@ -20,7 +20,7 @@
 | 何度でも(`reuse`) | 何度でも | 何度でも(以前は `index`) |
 | 何度でも、実行時に消える(`ghostReuse`) | 何度でも、実行時に消える | 何度でも、実行時に消える(以前は `index`) |
 
-使用量の計算では、`keep(b)·x + b·x = b·x` がすべての使用量 `x` で成り立つ(`UK2.keepDemand`)。左辺は欄と結果の両方に値を渡した分、右辺は結果だけに渡した分である。つまり、欄を残しても使用量は増えない。逆に、この等式を満たす使い方の重みは、どれも `keep(b)` の重み以下である(`Tests.KeepSearch.most`)。これより多くは残せない。
+使用量の計算では、`keep(b)·x + b·x = b·x` がすべての使用量 `x` で成り立つ(`Yuta.Term.keepDemand`)。左辺は欄と結果の両方に値を渡した分、右辺は結果だけに渡した分である。つまり、欄を残しても使用量は増えない。逆に、この等式を満たす使い方の重みは、どれも `keep(b)` の重み以下である(`Tests.KeepSearch.most`)。これより多くは残せない。
 
 ## 反例探し
 
@@ -39,13 +39,13 @@
 
 | 定理 | 内容 |
 |---|---|
-| `UK3.iotaSafety` | `elim` の計算の1段で、型と使用量の上限が保たれる |
-| `UK3.checkedSubstitution`、`UK3.consistency` | 代入での保存、無矛盾性 |
-| `UK4.Agreement.agreement` | 生成したコードの結果が、核の計算と一致する |
+| `Yuta.Metatheory.iotaSafety` | `elim` の計算の1段で、型と使用量の上限が保たれる |
+| `Yuta.Metatheory.checkedSubstitution`、`Yuta.Metatheory.consistency` | 代入での保存、無矛盾性 |
+| `Yuta.ProgramEvaluation.Agreement.agreement` | 生成したコードの結果が、核の計算と一致する |
 | `Surface.Machine.runs` | `yuta run` の機械が必ず結果を返し、核の計算と一致する |
-| `M1.Total.acceptIn_iff` | 燃料なしの判定が、宣言的な規則と一致する |
+| `Yuta.Decision.Total.acceptIn_iff` | 燃料なしの判定が、宣言的な規則と一致する |
 
-生成したコードには、部品と結果の両方をフレームに置く欄の種類 `both` を足した。`UK4.Agreement.agreement` は、この種類を含めた証明である。yuta で書いたコード生成でも、欄の印を1つ増やして `same` を証明し直した。
+生成したコードには、部品と結果の両方をフレームに置く欄の種類 `both` を足した。`Yuta.ProgramEvaluation.Agreement.agreement` は、この種類を含めた証明である。yuta で書いたコード生成でも、欄の印を1つ増やして `same` を証明し直した。
 
 ## 何が変わったか
 
@@ -93,4 +93,4 @@ python3 Tests/one_limits.py
 python3 Tests/codegen.py
 ```
 
-誤った規則は、`Yuta/Kernel/UK2/Binder.lean` の `keep` を書き換えると試せる。
+誤った規則は、`Yuta/Kernel/Binder.lean` の `keep` を書き換えると試せる。
