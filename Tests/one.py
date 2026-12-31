@@ -47,6 +47,16 @@ def mutant(path, old, new, reason, before=(), after=()):
 WORDS, LAWS, DESK, COMPILER, TAPE, LOCAL, NEST = (HERE / f"{n}.yuta" for n in ("Words", "Laws", "Desk", "Compiler", "Count", "Local", "Nest"))
 FRAME, QUEUE = HERE / "Frame", HERE / "Queue"
 
+# A redundant read preserves the copy but violates the work law.
+copy_spec, one_pass, copy_proof = (HERE / "CopyCost" / f"{name}.yuta"
+                                   for name in ("Spec", "OnePass", "Proof"))
+copy_files = [copy_spec, one_pass, copy_proof]
+accepts(copy_files, says="checked")
+accepts(copy_files, "copy", "Cons(On, Cons(Off, Nil))",
+        says="Read(Write(On, Read(Write(Off, Done))))")
+mutant(one_pass, "Read(Write(b, copy(r)))", "Read(Read(Write(b, copy(r))))",
+       "the law work is false at xs = Cons(Off, Nil)", before=[copy_spec], after=[copy_proof])
+
 # One module at a time.
 for f in (WORDS, LAWS, DESK, COMPILER, TAPE, LOCAL, NEST):
     accepts([f], says="checked")

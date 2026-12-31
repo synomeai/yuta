@@ -12,6 +12,7 @@
 |---|---|
 | [Format](Format/Spec.yuta) | ヘッダーの更新。仕様1つに実装が2つ([Direct](Format/Direct.yuta)、[Rebuild](Format/Rebuild.yuta))、書きかけが1つ([Draft](Format/Draft.yuta)) |
 | [Queue](Queue/Spec.yuta) | 中身を隠したキュー。2つの実装、使う側、状態の移し替え([Move](Queue/Move.yuta)) |
+| [CopyCost](CopyCost/README.md) | ビット列のコピー結果、読み書きの回数、出力セル数を帰納法で証明する |
 | [Desk](Desk.yuta) | 1回だけ使える値と、何度でも使える値 |
 | [Generic](Generic.yuta) | どの型にも使える関数と法則 |
 | [Words](Words.yuta) | よく使う書き方 |
