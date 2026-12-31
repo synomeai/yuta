@@ -400,16 +400,10 @@ def Placing.piece (p : Placing) : Piece := ⟨p.mods,p.world,after p.filling p.g
 theorem tableFind {T : _root_.Yuta.Typing.Table} {k f} (h : T.find k = some f) : f ∈ T ∧ f.name = k := ⟨List.mem_of_find?_eq_some h,eq_of_beq (List.find?_some (p := fun g : Decl => g.name == k) h)⟩
 
 /-- Every typed entry uses only its context and declared families. -/
-theorem entryScope {D : Sig} (closed : D.holes = [])
-    (table : ∀ k f, D.find k = some f → stillDecl f = true)
+theorem entryScopeOfKnown {D : Sig} (closed : D.holes = [])
+    (name : ∀ {k f}, D.find k = some f → unknown k = false)
     {g t a} (j : Types D g t a) :
     still t = true ∧ Yuta.Admission.within g.length t = true := by
-  have name : ∀ {k f}, D.find k = some f → unknown k = false := by
-    intro k f e
-    have h := table k f e
-    have eq := (tableFind e).2
-    simp only [stillDecl,Bool.and_eq_true,Bool.not_eq_true'] at h
-    exact eq ▸ h.1
   induction j using Types.induct
     (motive_2 := fun g _ _ xs _ => stills xs = true ∧ Yuta.Admission.withinAll g.length xs = true)
     (motive_3 := fun g _ _ _ _ _ cs _ => ∀ z ∈ cs,
@@ -447,6 +441,18 @@ theorem entryScope {D : Sig} (closed : D.holes = [])
   | _ =>
     simp_all only [still,stills,Yuta.Admission.within,Yuta.Admission.withinAll,List.length_cons,
       Bool.and_eq_true,and_true]
+
+theorem entryScope {D : Sig} (closed : D.holes = [])
+    (table : ∀ k f, D.find k = some f → stillDecl f = true)
+    {g t a} (j : Types D g t a) :
+    still t = true ∧ Yuta.Admission.within g.length t = true := by
+  have name : ∀ {k f}, D.find k = some f → unknown k = false := by
+    intro k f e
+    have h := table k f e
+    have eq := (tableFind e).2
+    simp only [stillDecl,Bool.and_eq_true,Bool.not_eq_true'] at h
+    exact eq ▸ h.1
+  exact entryScopeOfKnown closed name j
 
 /-- The address carried by the entry gives the term comparison directly.
 The surface type is still checked against the type in the log. -/
